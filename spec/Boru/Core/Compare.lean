@@ -286,6 +286,8 @@ def valuesEqual : Nat → Value → Value → Bool
     | .record ea, .record eb => ea.length == eb.length && entriesIn fuel ea eb
     | .options ea, .options eb => ea.length == eb.length && entriesIn fuel ea eb
     | .table ea, .table eb => ea.length == eb.length && entriesIn fuel ea eb
+    -- two `Type of [B]` are equal where their bounds are one node
+    | .typesUnder ba _, .typesUnder bb _ => ba.typeOf == bb.typeOf
     | x, y => sameValue x y
 def listsEqual : Nat → List Value → List Value → Bool
   | 0, _, _ => false

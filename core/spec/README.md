@@ -283,7 +283,15 @@ call is written as a paren expression in an EVALUATED list — `recq [ {
 next: p( ofq Self [q T ] ) } ]` is `refine Record [{next:(Self of
 [T])}]`. NO ROW instantiates a schema whose body asks for itself with a
 GROWING argument (`Self of [[:T]]`): the kernel does not end (NUR474).
-`Type of […]` is not in these fixtures. `makeq Schema { … }` and `tagq
+`ofq Type [q B ]` is `Type of [B]` — what `B/t` and `Type<B>` are: the
+type of the TYPES under one bound, which reads as `B/t`. The handler
+reads the bound's NAME before its value, as the shipped one does: a
+word in a quoted list — `[q Un ]`, what the atom `Un/t` desugars to —
+carries a named type's CONTENT along, and an evaluated list — `[ Un ]`,
+what `(Type of [Un])` hands over — the node alone (NUR481). For a
+named type whose content is a literal, a bounded scalar, a record, an
+options or a table type, a function shape, a predicate or another `Type
+of`, the first form is not specified in Lean (`unmodelled`). `makeq Schema { … }` and `tagq
 Schema { … }` follow the shipped `make` and typed bind: a schema where
 a type is wanted INFERS its arguments from the value — a map's fields,
 each evidence of its value's type — and is instantiated with them
@@ -429,7 +437,7 @@ than silently re-baselined. Each runner also **fails a row whose `go` and
 belongs in, or this stops being an honest debt list. Shrink-only, exactly as
 `parser/spec/divergent.tsv` is.
 
-It holds **2263 rows**. 2215 are a mechanism `core/ts` does not have at
+It holds **2312 rows**. 2264 are a mechanism `core/ts` does not have at
 all: closures (61 rows, the `afn` fixture — and, for an anonymous
 function of no parameters and the application that calls it, the
 `afn0q` and `applyq` fixtures; two of them NUR417, pinned as the kernel
@@ -559,7 +567,12 @@ as the kernel has it); and a schema's arguments inferred from a value
 typed container's elements, evidence from several places, what cannot
 be inferred, a default and a bound, and which operand is the target —
 five of them NUR476, two NUR477 and two NUR478, pinned as the kernel
-has it). Ten are a difference in a mechanism both have:
+has it); and the type of the types under a bound (49 rows, through
+`ofq Type`: the type and what a bound may be, its members — a type
+within the bound, and nothing else — two of them against each other,
+a name bound to one, a bound written as a name and as an evaluated
+type — two of them NUR479, three NUR480, four NUR481 and three NUR482,
+pinned as the kernel has it). Ten are a difference in a mechanism both have:
 `core/ts` puts a list argument's quoted BINDING in the args list, where
 the kernel puts the argument (two rows), and hands a waiting word the
 paren expression a name is bound to as code, where the kernel runs it as

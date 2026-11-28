@@ -209,7 +209,11 @@ program named cannot be found again from its instantiation, so `Self of
 inferred as the node the value sits at — a String's leaf, a type's
 parent (NUR476) — and from a map alone (NUR477); and `make` takes a
 schema met as itself for its target only where it is written first
-(NUR478). One more
+(NUR478); and of `Type of [B]`: a name bound to one admits no type
+(NUR479), `Any` has no meet with it (NUR480), a bound written as a name
+carries its content where the evaluated type does not (NUR481), and a
+named type with a rule is not within the types under itself (NUR482).
+One more
 is recorded and not modelled: `make Integer` of a number text beyond 64
 bits is the processor's answer (NUR452). And on three the specification
 states the rule where the kernel departs from it, with no row to pin

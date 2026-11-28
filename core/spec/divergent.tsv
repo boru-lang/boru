@@ -3297,3 +3297,85 @@ run ; typeq Box ( genq [q T ] classq {q value: T } ) ; def i ( makeq ( ofq Box [
 run ; def s ( genq [q T ] classq {q value: T } ) ; makeq {q value: 5 } s	ERROR:make_error	ERROR:undefined_word	NUR478: A SCHEMA NO PROGRAM NAMED, WRITTEN SECOND, is not taken for the target: the map is, and is no type
 run ; typeq Box ( genq [q T ] classq {q value: T } ) ; makeq {q value: 5 } ( refineq Box )	ERROR:make_error	ERROR:undefined_word	NUR478: nor is a named schema's content
 run ; typeq Box ( genq [q T ] classq {q value: T } ) ; makeq ( refineq Box ) {q value: 5 }	Box of [Integer]{value:5}	ERROR:undefined_word	written first, it is
+
+# --- The type of the types under a bound: `Type of [B]` (NUR479, NUR480, NUR481, NUR482) ---
+# `ofq Type [q B ]` is `Type of [B]` — what `B/t` and `Type<B>` are (basic's `OfHandler`, its
+# `Type` arm; core/go `NewBoundedType`, `unifyBoundedType`): a value at `Type`, and a type, whose
+# members are TYPES — the bare types at the bound's node or under it. The bound is ONE node: a
+# builtin, or a type a program named. It reads as `B/t`.
+#
+run ofq Type [q Integer ]	Integer/t	ERROR:undefined_word	`Type of [Integer]`: THE TYPE OF THE TYPES UNDER `Integer`, which reads as the suffix sugar
+run ofq Type [q Any ]	Any/t	ERROR:undefined_word	the widest: every type
+run ; typeq Pos ( refineq Integer ) ; ofq Type [q Pos ]	Pos/t	ERROR:undefined_word	a type a program named is a bound
+run ofq Type [q Integer String ]	ERROR:type_error	ERROR:undefined_word	ONE BOUND: two are refused
+run ofq Type [q ]	ERROR:type_error	ERROR:undefined_word	and none
+run ofq Type [q 5 ]	ERROR:type_error	ERROR:undefined_word	A BOUND IS A TYPE WITH A NODE: a value is refused
+run ofq Type [q d( Integer String ) ]	ERROR:type_error	ERROR:undefined_word	a union written in place has no node of its own
+run ofq Type [q [: Integer ] ]	ERROR:type_error	ERROR:undefined_word	nor has a typed container
+run ofq Type [q Nope ]	ERROR:type_error	ERROR:undefined_word	a name bound to nothing is no bound
+run typeq T ( ofq Type [q Integer ] ) ; T	T	ERROR:undefined_word	it is a type's body: a program may name it
+run ifq [q ( ofq Type [q Integer ] ) ] [q 'y' ] [q 'n' ]	'y'	ERROR:undefined_word	and true as a condition
+run makeq String ( ofq Type [q Integer ] )	'Integer/t'	ERROR:undefined_word	its text is its print
+run unifyq ( ofq Type [q Integer ] ) ( ofq Type [ Integer ] )	true	ERROR:undefined_word	two of the same bound are equal, however each was written
+#
+# ITS MEMBERS ARE TYPES. Unified with a type within the bound, the meet is that type; with a
+# type outside it, a value, or a type's body that has no node under the bound, there is none.
+#
+run meetq ( ofq Type [q Integer ] ) Integer	Integer	ERROR:undefined_word	THE BOUND ITSELF is within it: the meet is the type
+run meetq Integer ( ofq Type [q Integer ] )	Integer	ERROR:undefined_word	from either side
+run ; typeq Pos ( refineq Integer ) ; meetq ( ofq Type [q Integer ] ) Pos	Pos	ERROR:undefined_word	a type under the bound is within it
+run ; typeq Pos ( refineq Integer ) ; unifyq ( ofq Type [q Pos ] ) Integer	false	ERROR:undefined_word	the type ABOVE the bound is not
+run unifyq ( ofq Type [q Integer ] ) String	false	ERROR:undefined_word	a type beside it is not
+run unifyq ( ofq Type [q Integer ] ) 5	false	ERROR:undefined_word	A VALUE of the bound's type is no member: the members are types
+run unifyq ( ofq Type [q Map ] ) {q a: 1 }	false	ERROR:undefined_word	a map is no member of the types under `Map`
+run meetq ( ofq Type [q Any ] ) List	List	ERROR:undefined_word	under `Any`, every type
+run meetq ( ofq Type [q Any ] ) d( Integer String )	Integer tor String	ERROR:undefined_word	a union written in place is a type: within `Any`
+run unifyq ( ofq Type [q Integer ] ) d( Integer String )	false	ERROR:undefined_word	and within no narrower bound: it has no node
+run meetq ( ofq Type [q Integer ] ) ( gtq 10 Integer )	(Integer gt 10)	ERROR:undefined_word	a bounded scalar over the bound is a type within it
+run ; typeq Cl ( classq {q a: 1 } ) ; typeq Sb ( subq {q b: 2 } Cl ) ; meetq ( ofq Type [q Cl ] ) Sb	Sb	ERROR:undefined_word	a class under a class is within the types under it
+run ; typeq Cl ( classq {q a: 1 } ) ; def cv ( makeq Cl {q } ) ; unifyq ( ofq Type [q Cl ] ) cv	false	ERROR:undefined_word	and an instance of the class is not: it is a value
+run meetq ( ofq Type [q Integer ] ) ( ofq Type [q Any ] )	Integer/t	ERROR:undefined_word	TWO OF THEM: the meet is the one with the narrower bound
+run meetq ( ofq Type [q Any ] ) ( ofq Type [q Integer ] )	Integer/t	ERROR:undefined_word	whichever side it is on
+run unifyq ( ofq Type [q Integer ] ) ( ofq Type [q String ] )	false	ERROR:undefined_word	two bounds neither of which is under the other have none
+#
+# NUR480, as the kernel has it: `Type of [B]`'s rule comes BEFORE the roots' and `Any`'s, and puts
+# each to the bound as it puts any type. `Any` is no type under `Integer`, so it has no meet with
+# `Integer/t` — the one type `Any` does not leave standing; `None` likewise.
+#
+run unifyq ( ofq Type [q Integer ] ) Any	false	ERROR:undefined_word	NUR480: `Any` HAS NO MEET WITH `Integer/t`: it is put to the bound, and is no type under `Integer`
+run unifyq Any ( ofq Type [q Integer ] )	false	ERROR:undefined_word	NUR480: from either side
+run meetq ( ofq Type [q Any ] ) Any	Any	ERROR:undefined_word	under `Any` it is within the bound, and the meet is `Any`
+run unifyq ( ofq Type [q Integer ] ) None	false	ERROR:undefined_word	NUR480: nor has `None`
+run meetq None ( ofq Type [q None ] )	None	ERROR:undefined_word	but within the types under itself
+#
+# NUR479, as the kernel has it: a NAME bound to `Type of [B]` is a named type whose content is
+# that value — and a named type with content asks whether a VALUE unifies with its content. A
+# type is no value to it: the pair is left to the lattice, where the name sits apart.
+#
+run ; typeq T ( ofq Type [q Integer ] ) ; unifyq T Integer	false	ERROR:undefined_word	NUR479: A NAME BOUND TO `Type of [Integer]` ADMITS NO TYPE: not the bound
+run ; typeq T ( ofq Type [q Integer ] ) ; unifyq Integer T	false	ERROR:undefined_word	NUR479: from either side
+run ; typeq T ( ofq Type [q Integer ] ) ; unifyq T T	true	ERROR:undefined_word	it is itself
+run ; typeq T ( ofq Type [q Integer ] ) ; meetq T ( ofq Type [q Integer ] )	Integer/t	ERROR:undefined_word	against the unnamed `Type of [Integer]` — a VALUE, to the name's rule — it unifies with its content, and the meet is that
+#
+# NUR482, as the kernel has it: a named type WITH A RULE of its own — a union, a bounded scalar —
+# speaks before `Type of [B]`'s rule does, and puts it to its alternatives or its bounds. So such
+# a type is not within the types under ITSELF, where a newtype and a class are.
+#
+run ; typeq Pos ( refineq Integer ) ; meetq Pos ( ofq Type [ Pos ] )	Pos	ERROR:undefined_word	A NEWTYPE IS WITHIN THE TYPES UNDER ITSELF
+run ; typeq Cl ( classq {q a: 1 } ) ; meetq Cl ( ofq Type [ Cl ] )	Cl	ERROR:undefined_word	and so is a class
+run ; typeq Un d( Integer String ) ; unifyq Un ( ofq Type [ Un ] )	false	ERROR:undefined_word	NUR482: A NAMED UNION IS NOT: its own rule speaks first
+run ; typeq Un d( Integer String ) ; unifyq ( ofq Type [ Un ] ) Un	false	ERROR:undefined_word	NUR482: from either side
+run ; typeq Big ( gtq 10 Integer ) ; unifyq Big ( ofq Type [ Big ] )	false	ERROR:undefined_word	NUR482: nor is a named bounded scalar
+#
+# NUR481, as the kernel has it: the bound may be handed over as a NAME not yet evaluated — a word
+# in a quoted list here, the atom `B/t` desugars to in the shipped words — or as the evaluated
+# type. For a type a program named WITH CONTENT the two are different values that are equal and
+# print alike: the first carries the content along, and a type that unifies with the content is
+# within the bound though it sits nowhere under it.
+#
+run ; typeq Un d( Integer String ) ; unifyq ( ofq Type [ Un ] ) Integer	false	ERROR:undefined_word	THE EVALUATED BOUND is the node: `Integer` is no type under the union's node
+run ; typeq Un d( Integer String ) ; meetq ( ofq Type [q Un ] ) Integer	Integer	ERROR:undefined_word	NUR481: THE NAMED BOUND carries the union: `Integer` unifies with it, and is within
+run ; typeq Un d( Integer String ) ; unifyq ( ofq Type [q Un ] ) Boolean	false	ERROR:undefined_word	what is in neither alternative is not
+run ; typeq Un d( Integer String ) ; unifyq ( ofq Type [q Un ] ) ( ofq Type [ Un ] )	true	ERROR:undefined_word	NUR481: the two are equal — one bound, one node
+run ; typeq Un d( Integer String ) ; ofq Type [q Un ] ; ofq Type [ Un ]	Un/t Un/t	ERROR:undefined_word	NUR481: and print alike
+run ; typeq Un d( Integer String ) ; meetq ( ofq Type [q Un ] ) Un	Integer tor String	ERROR:undefined_word	NUR481: (and by its content the union is within itself, where by its node it is not — NUR482)
