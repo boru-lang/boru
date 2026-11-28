@@ -25,7 +25,7 @@ The specification is three things at once, on purpose:
 | [`Boru/Core/Value.lean`](Boru/Core/Value.lean) | the value universe: what a tape holds |
 | [`Boru/Core/Canon.lean`](Boru/Core/Canon.lean) | the canonical source form of a value |
 | [`Boru/Core/Compare.lean`](Boru/Core/Compare.lean) | the one total order; a disjunct's canonical alternatives |
-| [`Boru/Core/Unify.lean`](Boru/Core/Unify.lean) | unification — the meet of two values |
+| [`Boru/Core/Unify.lean`](Boru/Core/Unify.lean) | unification — the meet of two values — and the oracle it asks where a declared predicate stands |
 | [`Boru/Core/Truth.lean`](Boru/Core/Truth.lean) | the one truthiness rule |
 | [`Boru/Core/Match.lean`](Boru/Core/Match.lean) | the binding store, slot admission, the plan: which signature a call takes and where its arguments come from |
 | [`Boru/Core/Engine.lean`](Boru/Core/Engine.lean) | the step loop |
@@ -151,7 +151,16 @@ rendered as source (NUR432), and the complement of a type directly under
 build it over the bound's type and drop the type they were given
 (NUR433); it passes for a value of its base, and is read as zero
 (NUR434); and a named one does not meet a union or a complement that its
-bounds meet (NUR435).
+bounds meet (NUR435); and of a declared predicate: a Boolean verdict is
+taken for a value wherever the input type admits a Boolean, so a
+predicate over `Any` admits everything (NUR437); the predicate's output
+is used by a unification and not by a parameter or a return (NUR438); an
+error in its body is a silent "not a member" (NUR439); inside a union or
+a typed container it is not asked at a parameter or a return (NUR440);
+its type's name is taken for a function's, and cannot be redefined
+(NUR441); a type that sits directly under `Function` cannot be bound
+to a name at all (NUR442); and an atom that names a type is taken for
+the type only where the type is a predicate (NUR443).
 Each is marked where it is modelled and where it is pinned. One more is
 stated in the model as the kernel has it but cannot be written in the
 corpus notation: the value `none` in a declaration constrains nothing

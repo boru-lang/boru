@@ -135,7 +135,7 @@ def canon : Value → String
   | .bounded base lo li hi hInc =>
     "(" ++ leafOf base ++ canonBound (if li then "gte" else "gt") lo
       ++ canonBound (if hInc then "lte" else "lt") hi ++ ")"
-  | .fn _ sigs _ => "fn [" ++ " ".intercalate (canonSigs sigs) ++ "]"
+  | .fn _ sigs _ _ => "fn [" ++ " ".intercalate (canonSigs sigs) ++ "]"
   | .forward info _ => "__FW(" ++ info.funcName ++ ")"
   | .defCleanup _ _ _ => "__DC"
   | .returnCheck _ _ _ => "__RC"
@@ -171,6 +171,16 @@ def debugValue : Value → String
   | .list elems _ => "[" ++ " ".intercalate (debugList elems) ++ "]"
   | .map entries _ => "{" ++ " ".intercalate (debugEntries entries) ++ "}"
   | .quoted v => debugValue v
+  -- a FUNCTION is summarised (core/go `formatFnDefAs`): its name, and the
+  -- argument types of each signature that takes any
+  | .fn name sigs _ _ =>
+    let parts := (sigs.filter fun s => match s with | .mk ps _ _ _ _ => !ps.isEmpty).map fun s =>
+      match s with
+      | .mk ps _ _ _ _ => "(" ++ ", ".intercalate (ps.map fun p => match p with | .mk _ t _ _ _ _ _ => leafOf t) ++ ")"
+    let sigPart := " or ".intercalate parts
+    if name.isEmpty && sigPart.isEmpty then "fn"
+    else if name.isEmpty then "fn " ++ sigPart
+    else "fn " ++ name ++ sigPart
   | v => canon v
 
 /-- One bound of a bounded scalar: its comparison word and the bound, as

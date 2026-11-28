@@ -87,7 +87,7 @@ namespace Value
 def isType (v : Value) : Bool :=
   match v.unquote with
   | typeLit _ | named _ _ | newtype _ | typedList _ _ | typedMap _ _ | disjunct _ | negation _
-  | bounded _ _ _ _ _ | fn _ _ _ => true
+  | bounded _ _ _ _ _ | fn _ _ _ _ => true
   | _ => false
 
 /-- `v` is a value of type `t` (the kernel's `Value.Is`). By default the
@@ -97,6 +97,16 @@ def isType (v : Value) : Bool :=
     the Integer node is a Scalar. -/
 def is (v : Value) (t : TypeId) : Bool :=
   if t == TType then v.isType || conforms v.typeOf t else conforms v.typeOf t
+
+/-- A BARE TYPE THAT SITS DIRECTLY UNDER `Function`: a newtype of
+    Function, a predicate type with no one input type. The kernel's
+    definition install reads a value's PARENT to tell a function, finds
+    Function, finds no function to install — and binds nothing (NUR442,
+    as the kernel has it). -/
+def bindsNothing (v : Value) : Bool :=
+  match v with
+  | .named path _ | .newtype path => mintedParent? path == some "Type/Function"
+  | _ => false
 
 /-- `v` carries a real, readable payload. -/
 def isConcrete (v : Value) : Bool := !v.isBareTypeNode

@@ -793,6 +793,24 @@ func coreSpecRegistry(t *testing.T) *Registry {
 				}
 				return []Value{MintRetagged(&a[1], def)}, nil
 			}
+			// A DECLARED PREDICATE's typed bind (basic's defFnPredicateBind):
+			// the predicate is run over the value, and its OUTPUT is bound —
+			// retagged with the predicate type where the predicate declares
+			// an input type.
+			if IsPredicateTypeNode(a[0]) {
+				pred, _ := TypeContentOf(a[0])
+				out, matched, err := reg.RunPredicate(pred, a[1])
+				if err != nil {
+					return nil, fmt.Errorf("tagq: predicate type: %w", err)
+				}
+				if !matched {
+					return nil, refused
+				}
+				if PredicateInputType(pred) != nil {
+					out = MintRetagged(&out, ValueType(a[0]))
+				}
+				return []Value{out}, nil
+			}
 			unified, ok := UnifyR(a[1], a[0], reg)
 			if !ok {
 				return nil, refused
@@ -800,6 +818,19 @@ func coreSpecRegistry(t *testing.T) *Registry {
 			return []Value{unified}, nil
 		}),
 		BarrierPos: 2,
+	})
+	// fnpredq DECLARES a function a predicate — the mark basic's `fnpred`
+	// puts on the function it builds (MarkPredicateFn): `typeq Even (
+	// fnpredq ( fn [q [q n:Integer ] [q Any ] [q … ] ] ) )` is `def Even
+	// fnpred n:Integer […]`. The declared output is `Any`, as `fnpred`
+	// supplies it: the body's result is the verdict, whatever its type.
+	r.Register("fnpredq", Signature{
+		Params:  []FnParam{{Name: "f", Type: TAny}},
+		Returns: []*Type{TAny},
+		Impl: Go(func(a []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
+			return []Value{MarkPredicateFn(a[0])}, nil
+		}),
+		BarrierPos: 1,
 	})
 	// notq is the COMPLEMENT constructor — the kernel's own `tnot` handler
 	// (TnotHandler → NegateType), under the signature the shipped word

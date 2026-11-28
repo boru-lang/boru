@@ -302,7 +302,7 @@ theorem an_arguments_shape_is_resolved_in_its_own_turn :
     before the function arm, so a lowercase name over a function is the
     name's error. -/
 theorem what_the_installer_refuses :
-    (let f : Value := .fn "g" [slotSig TInteger none] 9301
+    (let f : Value := .fn "g" [slotSig TInteger none] 9301 false
      refusal fixtureDefs "foo" (.int 1) == "type_error" &&
      refusal fixtureDefs "" (.int 1) == "type_error" &&
      (TypeInstall.builtinParts.all fun part => refusal fixtureDefs part (.int 1) == "type_error") &&

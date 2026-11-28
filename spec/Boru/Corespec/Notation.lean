@@ -162,7 +162,7 @@ partial def item : List String → Except String (Value × List String)
         -- its frame-state question is answered when the row is read
         -- (`install`, below): the item itself does not know the bindings
         pure (.fn "__corespec_fn" [.mk ps [rt] ps.length (.boru elems [] false none []) false]
-                (1000 + rest.length), rest)
+                (1000 + rest.length) false, rest)
       | _, _ => throw "fn( body must be a list closed by )"
     | none => throw "fn( types must be corpus-known type names"
   | tok :: rest => pure (token tok, rest)
@@ -205,7 +205,7 @@ mutual
     none the program will make. Every `fn(` in the item is installed,
     whatever holds it. -/
 partial def install (defs : Defs) : Value → Value
-  | .fn name sigs ident => .fn name (sigs.map (installSig defs)) ident
+  | .fn name sigs ident pred => .fn name (sigs.map (installSig defs)) ident pred
   | .list elems ev => .list (elems.map (install defs)) ev
   | .quoted v => .quoted (install defs v)
   | .map entries ev => .map (entries.map fun (k, v) => (k, install defs v)) ev

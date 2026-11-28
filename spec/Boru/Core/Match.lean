@@ -80,7 +80,7 @@ def pop (d : Defs) (name : String) : Defs :=
     so such a word is not equal to itself: as the kernel has it, not as it
     should be (NUR391). -/
 def soleIdent? (d : Defs) (name : String) : Option Nat :=
-  match (d.stack name).filterMap (fun v => match v with | .fn _ _ i => some i | _ => none) with
+  match (d.stack name).filterMap (fun v => match v with | .fn _ _ i _ => some i | _ => none) with
   | [i] => some i
   | _ => none
 
@@ -244,9 +244,23 @@ where
 /-- The function a name dispatches to: the overloads of every function
     value on the name's stack, newest binding first, in dispatch order. -/
 def lookup? (d : Defs) (name : String) : Option (List Sig) :=
-  let fns := (d.stack name).filterMap (fun v => match v with | .fn _ sigs _ => some sigs | _ => none)
+  let fns := (d.stack name).filterMap (fun v => match v with | .fn _ sigs _ _ => some sigs | _ => none)
   if fns.isEmpty then none
   else some (fns.flatten.foldl (fun acc s => insertSig s acc) [])
+
+/-- Does the kernel's dispatch LOOKUP answer for this name (core/go
+    `Registry.Lookup`, which gathers every function a name's bindings
+    hold). A function word's does — and so does the name of a PREDICATE
+    TYPE, whose binding holds the predicate's function as its content.
+    Stepped, such a name is its type; but the two places that ask the
+    lookup rather than the binding take it for a function word: the plan
+    walk, to which it is a boundary, and the type installer, which will
+    not bind a function's name (NUR441, as the kernel has it). -/
+def looksUpAsFn (d : Defs) (name : String) : Bool :=
+  (d.stack name).any fun v =>
+    match v with
+    | .fn _ _ _ _ | .typeBind (.named _ (.fn _ _ _ _)) true => true
+    | _ => false
 
 end Defs
 
@@ -318,15 +332,15 @@ def sigTypeMatchesAsType (v : Value) (t : TypeId) : Bool :=
   | .typeLit n => conforms n t
   | .named path _ => conforms path t
   | .newtype path => conforms path t
-  | .typedList _ _ | .typedMap _ _ | .disjunct _ | .negation _ | .fn _ _ _ => conforms v.typeOf t
+  | .typedList _ _ | .typedMap _ _ | .disjunct _ | .negation _ | .fn _ _ _ _ => conforms v.typeOf t
   | _ => false
 
 /-- Does `v` fit slot `i` of `s` by type. A slot of a NAMED type asks
     the type whether `v` is a member. -/
-def sigArgMatches (s : Sig) (i : Nat) (v : Value) : Bool :=
+def sigArgMatches (o : Oracle) (s : Sig) (i : Nat) (v : Value) : Bool :=
   if s.isTypeArg i then sigTypeMatchesAsType v (s.ptype i)
   else match s.named? i with
-    | some node => memberMatch node v
+    | some node => memberMatchO o node v
     | none => v.is (s.ptype i)
 
 /-- A bare type literal is declined at a concrete-payload slot: `Integer`
@@ -358,18 +372,18 @@ def mapPatternPair (pat v : Value) : Bool :=
     pattern. A map pattern never rules a written map out: the plan
     claims it, and the pattern is judged when the call completes with the
     map on the stack. -/
-def forwardPatternRejects (s : Sig) (pos : Nat) (v : Value) : Bool :=
+def forwardPatternRejects (o : Oracle) (s : Sig) (pos : Nat) (v : Value) : Bool :=
   match s.pattern? pos with
   | none => false
   | some pat =>
     if mapPatternPair pat v then false
     else if !pat.isConcrete then false
-    else !unifies v pat
+    else !unifiesO o.unarmed v pat
 
 /-- Check every patterned slot against the value the plan put there.
     `positions` are tape indices in signature order; the first `fwd` are
     forward positions. -/
-def patternsOk (tape : List Value) (defs : Defs) (s : Sig) (positions : List Nat) (fwd : Nat) : Bool :=
+def patternsOk (o : Oracle) (tape : List Value) (defs : Defs) (s : Sig) (positions : List Nat) (fwd : Nat) : Bool :=
   (List.range s.arity).all fun idx =>
     match s.pattern? idx, positions[idx]? with
     | some pat, some p =>
@@ -381,11 +395,11 @@ def patternsOk (tape : List Value) (defs : Defs) (s : Sig) (positions : List Nat
         | _ => val
       if mapPatternPair pat val then
         isForward || (match pat, val with
-          | .map pe _, .map ce _ => openUnifyEntries (2 * (pat.size + val.size) + 8) pe ce
+          | .map pe _, .map ce _ => openUnifyEntries o.unarmed (2 * (pat.size + val.size) + 8) pe ce
           -- a typed map has no members to walk: the unifier answers
-          | _, _ => unifies val pat)
+          | _, _ => unifiesO o.unarmed val pat)
       else if isForward && !pat.isConcrete then true
-      else unifies val pat
+      else unifiesO o.unarmed val pat
     | _, _ => true
 
 /-- Does a pattern's verdict read a container operand's CONTENTS — a map
@@ -407,7 +421,7 @@ def patternReadsContents : Value → Bool
 
     A slot that takes its operand RAW does not wait: a list at a list-raw
     slot, a map at a map-raw slot, is judged as it was written. -/
-def patternNeed (tape : List Value) (defs : Defs) (s : Sig) (positions : List Nat) (fwd : Nat) :
+def patternNeed (o : Oracle) (tape : List Value) (defs : Defs) (s : Sig) (positions : List Nat) (fwd : Nat) :
     Option (Nat × Value) :=
   let waits (idx : Nat) (val : Value) : Bool :=
     val.isPendingActive && !(match val with
@@ -429,12 +443,12 @@ def patternNeed (tape : List Value) (defs : Defs) (s : Sig) (positions : List Na
             if isForward then go fuel (idx + 1)
             else if waits idx val then some (p, val)
             else if (match pat, val with
-                | .map pe _, .map ce _ => openUnifyEntries (2 * (pat.size + val.size) + 8) pe ce
-                | _, _ => unifies val pat) then go fuel (idx + 1)
+                | .map pe _, .map ce _ => openUnifyEntries o.unarmed (2 * (pat.size + val.size) + 8) pe ce
+                | _, _ => unifiesO o.unarmed val pat) then go fuel (idx + 1)
             else none
           else if isForward && !pat.isConcrete then go fuel (idx + 1)
           else if patternReadsContents pat && waits idx val then some (p, val)
-          else if unifies val pat then go fuel (idx + 1)
+          else if unifiesO o.unarmed val pat then go fuel (idx + 1)
           else none
         | _, _ => go fuel (idx + 1)
   go (s.arity + 1) 0
@@ -509,13 +523,13 @@ classify the tokens after the word, claiming one per parameter until a
 boundary. It never evaluates. -/
 
 /-- Does the token at the scan head fill forward slot `fwd` of `s`. -/
-def scanAdmits (defs : Defs) (s : Sig) (fwd : Nat) (tok : Value) : Bool :=
+def scanAdmits (o : Oracle) (defs : Defs) (s : Sig) (fwd : Nat) (tok : Value) : Bool :=
   let expected := s.ptype fwd
   -- the `Any` escape is for a gradual VALUE slot: a type-arg slot declared
   -- `Any` still takes only a type, and the plan must not claim a literal
   -- the arrival will decline
   let literal (v : Value) : Bool :=
-    (sigArgMatches s fwd v || (expected == TAny && !s.isTypeArg fwd))
+    (sigArgMatches o s fwd v || (expected == TAny && !s.isTypeArg fwd))
       && !(!s.isTypeArg fwd && rejectsTypeLiteral v expected)
   -- A word literal, or an unbound word, is read by the plan as "a Boolean
   -- — an atom — will stand here", not as the value: a PROBE of that type
@@ -530,7 +544,7 @@ def scanAdmits (defs : Defs) (s : Sig) (fwd : Nat) (tok : Value) : Bool :=
   -- `undefined_word`, not a signature that did not match.
   let probe (v : Value) : Bool :=
     (s.named? fwd).isNone
-      && (if s.isTypeArg fwd then conforms v.typeOf expected else sigArgMatches s fwd v)
+      && (if s.isTypeArg fwd then conforms v.typeOf expected else sigArgMatches o s fwd v)
   -- a word that is not claimed through its binding
   let bareWord (w : WordInfo) : Bool :=
     if (defs.lookup? w.name).isSome then false                    -- a function word is a boundary
@@ -538,7 +552,7 @@ def scanAdmits (defs : Defs) (s : Sig) (fwd : Nat) (tok : Value) : Bool :=
       probe (.bool true) || expected == TAny
     else match resolveTypeName? w.name with
       | some t =>
-        sigArgMatches s fwd (.typeLit t)
+        sigArgMatches o s fwd (.typeLit t)
           && !(!s.isTypeArg fwd && rejectsTypeLiteral (.typeLit t) expected)
       | none => probe (.atom w.name) || expected == TAny
   match tok with
@@ -551,14 +565,14 @@ def scanAdmits (defs : Defs) (s : Sig) (fwd : Nat) (tok : Value) : Bool :=
     else match defs.top? w.name with
       | some top =>
         if top.isBareTypeNode && !s.isTypeArg fwd && rejectsTypeLiteral top expected then false
-        else if (sigArgMatches s fwd top && (!top.isFn || w.forceVal)) || expected == TAny then true
+        else if (sigArgMatches o s fwd top && (!top.isFn || w.forceVal)) || expected == TAny then true
         else if !top.isFn then false
         else bareWord w
       | none => bareWord w
   | v => (s.raw fwd).form || literal v
 
 /-- Forward positions claimed by `s`, in signature order. -/
-def candidateScan (tape : List Value) (defs : Defs) (s : Sig) (limit : Nat) :
+def candidateScan (o : Oracle) (tape : List Value) (defs : Defs) (s : Sig) (limit : Nat) :
     Nat → Nat → Nat → List Nat
   | 0, _, _ => []
   | fuel + 1, fwd, scanIdx =>
@@ -566,7 +580,7 @@ def candidateScan (tape : List Value) (defs : Defs) (s : Sig) (limit : Nat) :
     else match tape[scanIdx]? with
       | none => []
       | some tok =>
-        if scanAdmits defs s fwd tok then scanIdx :: candidateScan tape defs s limit fuel (fwd + 1) (scanIdx + 1)
+        if scanAdmits o defs s fwd tok then scanIdx :: candidateScan o tape defs s limit fuel (fwd + 1) (scanIdx + 1)
         else []
 
 /-! ## The plan -/
@@ -582,10 +596,10 @@ structure Plan where
 /-- Where one signature's arguments stand for the word at `ptr`: the tape
     index of each, in signature order, and how many of them are forward —
     before any pattern is consulted. -/
-def planPositions (tape : List Value) (defs : Defs) (w : WordInfo) (resolved : List Value)
+def planPositions (o : Oracle) (tape : List Value) (defs : Defs) (w : WordInfo) (resolved : List Value)
     (ptr : Nat) (insideForward : Bool) (s : Sig) : Option (List Nat × Nat) :=
   let n := s.arity
-  let fwdPos := candidateScan tape defs s (s.forwardLimit w) (tape.length + 1) 0 (ptr + 1)
+  let fwdPos := candidateScan o tape defs s (s.forwardLimit w) (tape.length + 1) 0 (ptr + 1)
   let fwd := fwdPos.length
   let resolvedIdx := resolvedIndicesBefore tape ptr (min resolved.length n)
   let rtop (j : Nat) : Option Value := resolved[resolved.length - 1 - j]?
@@ -596,7 +610,7 @@ def planPositions (tape : List Value) (defs : Defs) (w : WordInfo) (resolved : L
     -- inside another word's pending collection: forward first, the rest
     -- only if the stack already satisfies it
     if resolved.length ≥ remaining
-        && (List.range remaining).all (fun j => (rtop j).any (sigArgMatches s (fwd + j))) then
+        && (List.range remaining).all (fun j => (rtop j).any (sigArgMatches o s (fwd + j))) then
       let positions := fwdPos ++ (List.range remaining).filterMap itop
       if positions.length == n then some (positions, fwd) else none
     else none
@@ -606,7 +620,7 @@ def planPositions (tape : List Value) (defs : Defs) (w : WordInfo) (resolved : L
     let ok := (List.range remaining).all fun j =>
       match rtop j with
       | some v =>
-        sigArgMatches s (fwd + j) v
+        sigArgMatches o s (fwd + j) v
           && !(!s.isTypeArg (fwd + j) && rejectsTypeLiteral v (s.ptype (fwd + j)))
       | none => false
     if !ok then none
@@ -616,10 +630,10 @@ def planPositions (tape : List Value) (defs : Defs) (w : WordInfo) (resolved : L
 
 /-- Try one signature at the word at `ptr`: its positions, if its
     patterns admit what stands there. -/
-def planSig (tape : List Value) (defs : Defs) (w : WordInfo) (resolved : List Value)
+def planSig (o : Oracle) (tape : List Value) (defs : Defs) (w : WordInfo) (resolved : List Value)
     (ptr : Nat) (insideForward : Bool) (s : Sig) : Option (List Nat) :=
-  match planPositions tape defs w resolved ptr insideForward s with
-  | some (positions, fwd) => if patternsOk tape defs s positions fwd then some positions else none
+  match planPositions o tape defs w resolved ptr insideForward s with
+  | some (positions, fwd) => if patternsOk o tape defs s positions fwd then some positions else none
   | none => none
 
 /-- THE FIRST OPERAND THE MATCH MUST EVALUATE (core/go `matchForDispatch`
@@ -629,20 +643,20 @@ def planSig (tape : List Value) (defs : Defs) (w : WordInfo) (resolved : List Va
     so a candidate behind it never has its patterns read; unless the next
     token is a WORD and the match does not capture a name, for then the
     matcher looks on for one that does. -/
-def planNeed (tape : List Value) (defs : Defs) (sigs : List Sig) (w : WordInfo)
+def planNeed (o : Oracle) (tape : List Value) (defs : Defs) (sigs : List Sig) (w : WordInfo)
     (resolved : List Value) (ptr : Nat) (insideForward : Bool) : Option (Nat × Value) :=
   let preferWordSig := (tape[ptr + 1]?).any Value.isWord
   let rec go : List Sig → Option (Nat × Value)
     | [] => none
     | s :: rest =>
       if s.arity == 0 || w.argCount.any (· != s.arity) then go rest
-      else match planPositions tape defs w resolved ptr insideForward s with
+      else match planPositions o tape defs w resolved ptr insideForward s with
         | none => go rest
         | some (positions, fwd) =>
-          match patternNeed tape defs s positions fwd with
+          match patternNeed o tape defs s positions fwd with
           | some need => some need
           | none =>
-            if patternsOk tape defs s positions fwd && !(preferWordSig && !s.isQuote 0) then none
+            if patternsOk o tape defs s positions fwd && !(preferWordSig && !s.isQuote 0) then none
             else go rest
   go sigs
 
@@ -650,7 +664,7 @@ def planNeed (tape : List Value) (defs : Defs) (sigs : List Sig) (w : WordInfo)
     the first match wins — except that when the next token is a WORD, an
     overload capturing a name (`/q` at slot 0) is preferred over one that
     would take a value. A zero-argument overload is the last resort. -/
-def planMatch (tape : List Value) (defs : Defs) (sigs : List Sig) (w : WordInfo)
+def planMatch (o : Oracle) (tape : List Value) (defs : Defs) (sigs : List Sig) (w : WordInfo)
     (resolved : List Value) (ptr : Nat) (insideForward : Bool) : Option Plan :=
   let preferWordSig := (tape[ptr + 1]?).any Value.isWord
   let candidates := (List.range sigs.length).filterMap fun i =>
@@ -658,7 +672,7 @@ def planMatch (tape : List Value) (defs : Defs) (sigs : List Sig) (w : WordInfo)
     | some s =>
       if s.arity == 0 then none
       else if w.argCount.any (· != s.arity) then none
-      else (planSig tape defs w resolved ptr insideForward s).map fun ps =>
+      else (planSig o tape defs w resolved ptr insideForward s).map fun ps =>
         (Plan.mk i ps, preferWordSig && s.isQuote 0)
     | none => none
   let preferred := candidates.find? (fun (_, pref) => pref || !preferWordSig)
@@ -677,7 +691,7 @@ a word and nothing else. It reads the values BOTTOM-first: the deepest of
 the top `n` is slot 0. The step loop uses it to decide whether a parked
 forward can be resolved; the dispatch itself is always `planMatch`. -/
 
-def positionalMatch (s : Sig) (values : List Value) : Bool :=
+def positionalMatch (o : Oracle) (s : Sig) (values : List Value) : Bool :=
   (List.range s.arity).all fun i =>
     match values[i]? with
     | none => false
@@ -685,24 +699,24 @@ def positionalMatch (s : Sig) (values : List Value) : Bool :=
       let t := s.ptype i
       if s.isQuote i && v.isWord then conforms TAtom t
       else
-        sigArgMatches s i v
+        sigArgMatches o s i v
           && !(!s.isTypeArg i && v.isBareTypeNode
                 && (conforms t TMap || conforms t TList || rejectsTypeLiteral v t))
 
-def matchStack (sigs : List Sig) (stack : List Value) (w : WordInfo) : Option Sig :=
+def matchStack (o : Oracle) (sigs : List Sig) (stack : List Value) (w : WordInfo) : Option Sig :=
   sigs.find? fun s =>
     let n := s.arity
     if w.argCount.any (· != n) then false
     else if stack.length < n then false
     else
       let top := stack.drop (stack.length - n)
-      positionalMatch s top
+      positionalMatch o s top
         && (List.range n).all fun idx =>
           match s.pattern? idx, top[idx]? with
           | some pat, some v =>
             (match pat, v with
-              | .map pe _, .map ce _ => openUnifyEntries (2 * (pat.size + v.size) + 8) pe ce
-              | _, _ => unifies v pat)
+              | .map pe _, .map ce _ => openUnifyEntries o.unarmed (2 * (pat.size + v.size) + 8) pe ce
+              | _, _ => unifiesO o.unarmed v pat)
           | _, _ => true
 
 end Boru.Core

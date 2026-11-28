@@ -175,6 +175,13 @@ inductive Value where
           exactly when they are the same function — one written or bound
           once — whatever their text (core/go/compare.go `sameFnIdentity`) -/
        (ident : Nat)
+       /- a DECLARED PREDICATE (core/go `FnDefInfo.Predicate`, the mark
+          `fnpred` puts on the function it builds): a function whose
+          result is a VERDICT on its one argument. It is a function like
+          any other wherever it is called; the mark is what lets a
+          capitalised name be bound to it, as a type whose members are the
+          values it accepts -/
+       (predicate : Bool)
   /-- `Word/__IN/__DC` — a call frame's cleanup marker: the parameter
       names to unbind when the frame closes. -/
   | defCleanup (names : List String)
@@ -364,7 +371,9 @@ def isOpenParen : Value → Bool | openParen | frameOpen _ => true | _ => false
 def openSpan : Value → Nat | frameOpen k => k | _ => 0
 def isCloseParen : Value → Bool | closeParen => true | _ => false
 def isEnd : Value → Bool | endMark => true | _ => false
-def isFn : Value → Bool | fn _ _ _ => true | _ => false
+def isFn : Value → Bool | fn _ _ _ _ => true | _ => false
+/-- A function DECLARED a predicate (core/go `IsDeclaredPredicateFn`). -/
+def isPredicateFn : Value → Bool | fn _ _ _ p => p | _ => false
 /-- A loop's mark or move: transparent to the value stack, a boundary to
     a forward scan. -/
 def isLoopToken : Value → Bool | mark _ | move _ _ => true | _ => false
@@ -402,7 +411,7 @@ def typeOf : Value → TypeId
   | endMark => "Word/__ED"
   | dispatchMod _ => "Word/__DM"
   | forward _ _ => "Word/__FW"
-  | fn _ _ _ => "Type/Function"
+  | fn _ _ _ _ => "Type/Function"
   | defCleanup _ _ _ => "Word/__IN/__DC"
   | returnCheck _ _ _ => "Word/__RC"
   | mark _ => "Word/__MK"
@@ -523,7 +532,7 @@ def Value.mapTypes (f : TypeId → TypeId) : Value → Value
   | .splice v => .splice (v.mapTypes f)
   | .quoted v => .quoted (v.mapTypes f)
   | .applied v => .applied (v.mapTypes f)
-  | .fn name sigs ident => .fn name (mapTypesSigs f sigs) ident
+  | .fn name sigs ident pred => .fn name (mapTypesSigs f sigs) ident pred
   | v => v
 def mapTypesList (f : TypeId → TypeId) : List Value → List Value
   | [] => []

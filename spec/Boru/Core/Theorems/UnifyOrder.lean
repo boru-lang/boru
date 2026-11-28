@@ -165,7 +165,7 @@ theorem map_alternatives_meet_as_patterns :
     and an `Any` like every other. -/
 theorem function_identity :
     let f (ident : Nat) : Value :=
-      .fn "f" [.mk [.mk "n" TInteger none false false false {}] [TInteger] 1 (.boru [.word { name := "n" }] [] false none []) false] ident
+      .fn "f" [.mk [.mk "n" TInteger none false false false {}] [TInteger] 1 (.boru [.word { name := "n" }] [] false none []) false] ident false
     (unifies (f 1) (f 1) && !unifies (f 1) (f 2)
       && canon (f 1) == canon (f 2)
       && (simplifyDisjunctAlts [f 1, f 1]).length == 1
@@ -186,7 +186,7 @@ theorem function_identity :
 theorem every_type_is_a_Type :
     (([Value.typeLit TInteger, .typeLit "Any", .typeLit "None", .typeLit TList, .typeLit "Word",
         .typedList (.typeLit TInteger) [], .typedMap (.typeLit TString) [],
-        .disjunct [.typeLit TInteger, .typeLit TString], .fn "f" [] 0].all (·.is TType))
+        .disjunct [.typeLit TInteger, .typeLit TString], .fn "f" [] 0 false].all (·.is TType))
       && ([Value.int 1, .str "a", .bool true, .none, .atom "x", .list [] false, .map [] false].all
             (fun v => !v.is TType))) = true := by
   native_decide

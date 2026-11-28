@@ -188,6 +188,21 @@ base is the handler's own message and no taxonomy code — a row pins
 none. A bound a program here can write is an Integer, a String or a
 Boolean.
 
+`fnpredq f` DECLARES a function a predicate — the mark basic's `fnpred`
+puts on the function it builds (`MarkPredicateFn`) — so `typeq Name (
+fnpredq ( fn [q [q n:Integer ] [q Any ] [q … ] ] ) )` is `def Name fnpred
+n:Integer […]`: a type whose members are the values the function
+accepts. The declared return is `Any`, as `fnpred` supplies it. The
+fixture vocabulary has no comparison, so a body here tests its argument
+by unifying it — `unifyq n ( gtq 0 Integer )` is "n is above 0". Over a
+predicate type `tagq T v` is the typed bind's predicate branch
+(`defFnPredicateBind`): the predicate is run over `v` — an error of its
+body is the bind's — and its OUTPUT is handed back, tagged with the type
+where the predicate declares an input type. `unifyq` and `meetq` unify
+with the bindings in hand (`UnifyR`), which is what lets a predicate's
+function, met inside a shape, be looked up. A predicate whose body asks
+its own type does not end, and is in no row.
+
 ### A splice marker
 
 `s( item )` writes a SPLICE MARKER (`Word/__SP`) wrapping one item, as
@@ -325,7 +340,7 @@ than silently re-baselined. Each runner also **fails a row whose `go` and
 belongs in, or this stops being an honest debt list. Shrink-only, exactly as
 `parser/spec/divergent.tsv` is.
 
-It holds **1237 rows**. 1192 are a mechanism `core/ts` does not have at
+It holds **1371 rows**. 1326 are a mechanism `core/ts` does not have at
 all: closures (61 rows, the `afn` fixture — and, for an anonymous
 function of no parameters and the application that calls it, the
 `afn0q` and `applyq` fixtures; two of them NUR417, pinned as the kernel
@@ -381,7 +396,15 @@ fixtures: the constructors and what they refuse, the meet with a value,
 with another bounded scalar and with a type, the complement within the
 base, a named one at a slot and a return — two of them NUR411, one
 NUR421, four NUR433, six NUR434 and four NUR435, pinned as the kernel
-has it). Seven are a difference in a mechanism both have:
+has it); and the declared predicate (125 rows, the `fnpredq` fixture,
+with `tagq` for its typed bind: the type and its members, the verdict's
+conventions, the one-value application, a slot and a return, a predicate
+inside a shape, the bindings a run is made against, a function put to a
+predicate — four of them NUR437, two NUR438, five NUR439, six NUR440,
+three NUR441 and four NUR443, with one NUR421, one NUR426 and two
+NUR435, pinned as the kernel has it); and a
+type that sits directly under Function (9 rows — four of them NUR442,
+pinned as the kernel has it). Seven are a difference in a mechanism both have:
 `core/ts` puts a list argument's quoted BINDING in the args list, where
 the kernel puts the argument (two rows), and hands a waiting word the
 paren expression a name is bound to as code, where the kernel runs it as

@@ -38,13 +38,13 @@ WORDS = ["addq", "negq", "pairq", "sumq", "boomq", "patq", "dupq", "__pa", "unde
          "forq", "forq", "rangeq", "whileq", "breakq", "contq", "ifq", "ifq", "replayq", "callq", "callq",
          "argsq", "def", "bindq", "rawlq", "rawmq", "rawpq", "formq", "raw2q", "form2q",
          "mpatq", "rawmpatq", "lpatq", "rawlpatq", "spliceq", "afn0q", "applyq", "applyq", "typeq",
-         "gtq", "ltq", "gteq", "lteq", "betweenq"]
+         "gtq", "ltq", "gteq", "lteq", "betweenq", "fnpredq"]
 RAW = ("rawlq", "rawmq", "rawpq", "formq", "raw2q", "form2q", "mpatq", "rawmpatq", "lpatq", "rawlpatq")
 LITS = ["0", "1", "2", "5", "7", "-3", "'a'", "'x'", "true", "false", "none", "null"]
 TYPES = ["Integer", "String", "Any", "None", "List", "Map", "Boolean", "Word", "Scalar/String"]
 # names a program may have bound as TYPES (`typeq`): a union, a singleton,
 # a typed list, a map shape, an alias
-USER_TYPES = ["Foo", "One", "Lst", "Shp", "Pos", "Q", "Neg", "Al", "Big"]
+USER_TYPES = ["Foo", "One", "Lst", "Shp", "Pos", "Q", "Neg", "Al", "Big", "Pr"]
 TYPES += USER_TYPES
 NAMES = ["x", "y", "n", "nosuchword", "w", "w", "m", "z", "z"]
 MARKS = ["(", ")", ";"]
@@ -325,6 +325,10 @@ def gen_spec(rng):
     return out + ["]"]
 
 
+def _pred(inp, body):
+    return f"( fnpredq ( fn [q [q {inp} ] [q Any ] [q {body} ] ] ) )"
+
+
 TYPE_BODIES = {"Foo": ["d( Integer String )", "d( Integer String )", "d( 1 2 )", "d( Integer None )", "d( 'a' Boolean )",
                        "d( [: Integer ] String )", "d( )"],
                "One": ["1", "1", "7", "'a'", "true", "none", "0"],
@@ -346,7 +350,22 @@ TYPE_BODIES = {"Foo": ["d( Integer String )", "d( Integer String )", "d( 1 2 )",
                "Big": ["( gtq 10 Integer )", "( gtq 10 Integer )", "( gtq 10 Integer )", "( ltq 20 Integer )",
                        "( betweenq 1 5 Integer )", "( gteq 'm' String )", "( gtq 0 Pos )", "( lteq 5 Number )",
                        "( gtq true Boolean )", "( betweenq 5 1 Integer )", "( notq ( gtq 10 Integer ) )",
-                       "( betweenq 1 5 Number )"]}
+                       "( betweenq 1 5 Number )"],
+               # a DECLARED PREDICATE: `fnpredq f` is the mark `fnpred` puts on
+               # the function it builds. The bodies are fixed, and none names
+               # its own type: a predicate that asks itself does not end
+               "Pr": [_pred("n:Integer", "unifyq n ( gtq 0 Integer )"), _pred("n:Integer", "unifyq n ( gtq 0 Integer )"),
+                      _pred("n:Integer", "unifyq n ( gtq 0 Integer )"),
+                      _pred("n:Integer", "ifq [q unifyq n ( gtq 0 Integer ) ] [q n ] [q none ]"),
+                      _pred("n:Integer", "addq n 1"), _pred("n:Any", "unifyq n 5"), _pred("b:Boolean", "b"),
+                      _pred("n:Integer", "boomq 1"), _pred("n:Integer", "n n"), _pred("n:Integer", ""),
+                      _pred("n:Integer", "none"), _pred("n:Integer", "true"), _pred("Integer", "true"),
+                      _pred("n:Any", "ifq [q unifyq n 5 ] [q n ] [q none ]"), _pred("xs:List", "xs"),
+                      _pred("n:Scalar", "unifyq n 5"), _pred("n:String", "unifyq n 'a'"),
+                      "( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] [q s:String ] "
+                      "[q Any ] [q unifyq s 'a' ] ] ) )",
+                      "( fnpredq ( fn [q [q a:Integer b:Integer ] [q Any ] [q true ] ] ) )",
+                      "( fn [q [q n:Integer ] [q Any ] [q true ] ] )"]}
 
 
 def type_uses(rng):
@@ -375,7 +394,12 @@ def type_uses(rng):
                             "( betweenq 6 20 Integer )", "( gtq 'a' String )", "( notq ( gtq 10 Integer ) )",
                             "( notq Big )", "( gtq 12 Big )", "( ltq 5 Big )", "[: Big ]", "d( Big String )", "11", "15",
                             "( tagq Big 11 )", "( gtq 1 Number )", "( betweenq 1 5 Number )", "( refineq Big )",
-                            "[q 11 15 ]", "d( 5 15 )", "( gtq ( gtq 10 Integer ) Integer )"]
+                            "[q 11 15 ]", "d( 5 15 )", "( gtq ( gtq 10 Integer ) Integer )",
+                            # a declared predicate: its type, a value bound under
+                            # it, and shapes over it
+                            "Pr", "Pr", "( tagq Pr 5 )", "( tagq Pr 0 )", "( tagq Pr 'a' )", "[: Pr ]", "{: Pr }",
+                            "d( Pr String )", "d( Pr 0 )", "( notq Pr )", "-3", "0", "[q 5 0 ]", "{q a: 5 }",
+                            "( refineq Pr )", "[q Pr ]"]
     uses = []
     for _ in range(rng.randint(1, 3)):
         a, b, t = rng.choice(ops).split(), rng.choice(ops).split(), rng.choice(USER_TYPES)
