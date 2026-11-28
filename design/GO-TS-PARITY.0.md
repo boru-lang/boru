@@ -575,6 +575,10 @@ Three things from it are worth carrying even if the tables are never read:
   type — through the `recq` fixture, the kernel's own field rule — and
   the 78 that pin `make` — through `makeq`, the kernel's dispatcher —
   are on the Go column.
+- **The options type is not ported** (2026-11-28). core/ts has no
+  `OptionsTypeInfo` and no options arm in its map unifier: the 59 rows
+  of `core/spec/divergent.tsv` that pin one — built through `makeq
+  Options` — are on the Go column.
 - NUR059: canon still renders sugar tags, `/r` and `/N` word modifiers,
   and paren groups in debug spelling. Both engines agree, so it is render
   quality rather than parity — pinned by corpus rows so a one-sided fix

@@ -2461,3 +2461,78 @@ run ; typeq Pos ( refineq Integer ) ; makeq Integer ( tagq Pos 3 )	3	ERROR:undef
 run ; typeq Pos ( refineq Integer ) ; makeq String ( tagq Pos 3 )	'3'	ERROR:undefined_word	and converts by its payload
 run ; typeq U d( Integer String ) ; makeq U 5	ERROR:make_error	ERROR:undefined_word	a name bound to a UNION stands for the union, which is no type `make` builds over
 run ; typeq Al String ; makeq Al 5	'5'	ERROR:undefined_word	an alias is the type it names
+
+# --- an options type ---------------------------------------------------------------
+# `makeq Options {q field: … }` BUILDS an options type (core/go `MakeHandler`, the
+# Options arm): a map's schema with DEFAULTS. A field that is a bare type is
+# REQUIRED; a field that is a value is that value where the map leaves it out.
+# core/ts has no options type.
+run makeq Options {q a: 1 b: Integer }	options{a:1 b:Integer}	ERROR:undefined_word	AN OPTIONS TYPE: `a` has the default 1, `b` is a required Integer
+run makeq Options {q }	options{}	ERROR:undefined_word	of no fields
+run makeq Options 5	ERROR:make_error	ERROR:undefined_word	built only from a map
+run makeq Options {: Integer }	ERROR:make_error	ERROR:undefined_word	and not from a typed one
+run ; typeq U d( Integer String ) ; makeq Options {q a: U }	options{a:Integer tor String}	ERROR:undefined_word	a field that names a type is resolved as a record's is: the type's content
+run tyq ( makeq Options {q a: 1 b: Integer } )	options{a:1 b:Integer}	ERROR:undefined_word	an options type is a type
+run ifq [q ( makeq Options {q a: 1 b: Integer } ) ] [q 'y' ] [q 'n' ]	'y'	ERROR:undefined_word	and true as a condition
+run makeq ( makeq Options {q a: 1 b: Integer } ) {q b: 2 }	ERROR:make_error	ERROR:undefined_word	it is no type `make` builds over
+
+# --- an options type against a map -------------------------------------------------
+# core/go `unifyOptionsFamily`: a plain map is checked against the options type,
+# and its missing fields filled. The meet is the filled map, in the options' order.
+run meetq ( makeq Options {q a: 1 b: Integer } ) {q b: 2 }	{a:1 b:2}	ERROR:undefined_word	THE DEFAULT IS FILLED IN: `a` was left out, and is 1
+run meetq {q b: 2 } ( makeq Options {q a: 1 b: Integer } )	{a:1 b:2}	ERROR:undefined_word	from either side
+run meetq ( makeq Options {q a: 1 b: Integer } ) {q a: 5 b: 2 }	{a:5 b:2}	ERROR:undefined_word	a field given replaces the default
+run meetq ( makeq Options {q a: 1 b: Integer } ) {q b: 2 a: 5 }	{a:5 b:2}	ERROR:undefined_word	the meet is in the OPTIONS' order
+run meetq ( makeq Options {q a: 1 b: Integer } ) {q }	ERROR:fixture_no_meet	ERROR:undefined_word	a REQUIRED field left out: no meet
+run meetq ( makeq Options {q a: 1 b: Integer } ) {q b: 'x' }	ERROR:fixture_no_meet	ERROR:undefined_word	or of the wrong type
+run meetq ( makeq Options {q a: 1 b: Integer } ) {q a: 5 b: 2 c: 3 }	ERROR:fixture_no_meet	ERROR:undefined_word	a key the options type does not have: no meet
+run meetq ( makeq Options {q a: 1 b: Integer } ) {q a: 'x' b: 2 }	ERROR:fixture_no_meet	ERROR:undefined_word	a default takes a value of ITS OWN TYPE: a String for an Integer default is refused
+run meetq ( makeq Options {q a: 1 b: Integer } ) Map	options{a:1 b:Integer}	ERROR:undefined_word	`Map` leaves the options type standing
+run meetq ( makeq Options {q a: 1 b: Integer } ) Node	options{a:1 b:Integer}	ERROR:undefined_word	and so does `Node`
+run meetq ( makeq Options {q a: 1 b: Integer } ) {: Integer }	ERROR:fixture_no_meet	ERROR:undefined_word	a typed map has no meet with it
+run meetq ( makeq Options {q a: 1 b: Integer } ) ( recq [q {q a: Integer b: Integer } ] )	ERROR:fixture_no_meet	ERROR:undefined_word	nor a record type
+run meetq ( makeq Options {q a: 1 b: Integer } ) 5	ERROR:fixture_no_meet	ERROR:undefined_word	nor anything that is no map
+run meetq ( makeq Options {q a: 'd' } ) {q }	{a:'d'}	ERROR:undefined_word	a String default
+run meetq ( makeq Options {q a: {q x: 1 } } ) {q a: {q y: 2 } }	{a:{y:2}}	ERROR:undefined_word	a MAP default any map
+run meetq ( makeq Options {q a: Any } ) {q }	ERROR:fixture_no_meet	ERROR:undefined_word	`Any` is a type, and required
+run meetq ( makeq Options {q a: Any } ) {q a: 5 }	{a:5}	ERROR:undefined_word	it takes anything
+run meetq ( makeq Options {q a: None } ) {q }	{a:None}	ERROR:undefined_word	`None` is its own default
+# A union: `None` among its alternatives makes the field optional; otherwise the
+# first alternative that is a VALUE is the default.
+run ; typeq F d( Integer None ) ; meetq ( makeq Options {q a: F } ) {q }	{a:None}	ERROR:undefined_word	A UNION WITH `None`: left out, the field is `None`
+run ; typeq F d( Integer None ) ; meetq ( makeq Options {q a: F } ) {q a: 5 }	{a:5}	ERROR:undefined_word	given, it is the value an alternative takes
+run ; typeq F d( Integer None ) ; meetq ( makeq Options {q a: F } ) {q a: 'x' }	ERROR:fixture_no_meet	ERROR:undefined_word	and refused where none does
+run ; typeq F d( Integer 'dflt' ) ; meetq ( makeq Options {q a: F } ) {q }	{a:'dflt'}	ERROR:undefined_word	a union of a type and a VALUE: the value is the default
+run ; typeq F d( Integer 'dflt' ) ; meetq ( makeq Options {q a: F } ) {q a: 'q' }	{a:'q'}	ERROR:undefined_word	and its alternative takes any value of its type
+run ; typeq F d( 1 2 ) ; meetq ( makeq Options {q a: F } ) {q }	{a:1}	ERROR:undefined_word	a union of two values: the first is the default
+run ; typeq F d( 1 2 ) ; meetq ( makeq Options {q a: F } ) {q a: 3 }	{a:3}	ERROR:undefined_word	NUR456: and each is read as a default — so the field takes ANY Integer, 3 among them
+run ; typeq F ( gtq 10 Integer ) ; meetq ( makeq Options {q a: F } ) {q a: 5 }	{a:5}	ERROR:undefined_word	NUR456: a BOUNDED SCALAR as a field is a default too: 5 passes, whatever its bounds
+run ; typeq F ( gtq 10 Integer ) ; meetq ( makeq Options {q a: F } ) {q }	{a:(Integer gt 10)}	ERROR:undefined_word	NUR456: and left out, the field IS the bounded scalar
+run meetq ( makeq Options {q a: [: Integer ] } ) {q a: [q 'x' ] }	{a:['x']}	ERROR:undefined_word	NUR456: a TYPED LIST as a field takes any list — one of Strings
+run meetq ( makeq Options {q a: [: Integer ] } ) {q }	{a:[:Integer]}	ERROR:undefined_word	NUR456: and left out, the field is the type
+
+# --- an options type against an options type ---------------------------------------
+run meetq ( makeq Options {q a: 1 b: Integer } ) ( makeq Options {q a: 1 b: Integer } )	options{a:1 b:Integer}	ERROR:undefined_word	with itself
+run meetq ( makeq Options {q a: 1 b: Integer } ) ( makeq Options {q b: Integer a: 1 } )	options{a:1 b:Integer}	ERROR:undefined_word	THE FIELDS MEET BY NAME: the order does not matter, and the left one's is kept
+run meetq ( makeq Options {q b: Integer a: 1 } ) ( makeq Options {q a: 1 b: Integer } )	options{b:Integer a:1}	ERROR:undefined_word	either way
+run meetq ( makeq Options {q a: 1 b: Integer } ) ( makeq Options {q a: Integer b: 5 } )	options{a:1 b:5}	ERROR:undefined_word	a default against a type is the default; a type against a value the value
+run meetq ( makeq Options {q a: 1 b: Integer } ) ( makeq Options {q a: 2 b: Integer } )	ERROR:fixture_no_meet	ERROR:undefined_word	two defaults that differ: no meet
+run meetq ( makeq Options {q a: 1 b: Integer } ) ( makeq Options {q a: 1 } )	ERROR:fixture_no_meet	ERROR:undefined_word	another number of fields: no meet
+
+# --- a named options type ----------------------------------------------------------
+run ; typeq O ( makeq Options {q a: 1 b: Integer } ) ; O	O	ERROR:undefined_word	A NAMED OPTIONS TYPE is a node under Map
+run ; typeq O ( makeq Options {q a: 1 b: Integer } ) ; meetq O {q b: 2 }	{a:1 b:2}	ERROR:undefined_word	its meet with a map is the filled map
+run ; typeq O ( makeq Options {q a: 1 b: Integer } ) ; meetq O Map	O	ERROR:undefined_word	with `Map` it is the node
+run ; typeq O ( makeq Options {q a: 1 b: Integer } ) ; meetq O ( makeq Options {q a: 1 b: Integer } )	options{a:1 b:Integer}	ERROR:undefined_word	with its content, the content
+run ; typeq O ( makeq Options {q a: 1 b: Integer } ) ; tagq O {q b: 2 }	{a:1 b:2}	ERROR:undefined_word	the typed bind hands back the filled map
+run ; typeq O ( makeq Options {q a: 1 b: Integer } ) ; meetq [ {q b: 2 } ] [: O ]	[{a:1 b:2}]	ERROR:undefined_word	a typed list of it fills each element
+run ; typeq O ( makeq Options {q a: 1 b: Integer } ) ; meetq ( notq O ) {q b: 2 }	ERROR:fixture_no_meet	ERROR:undefined_word	its complement: a map it takes is outside
+run ; typeq O ( makeq Options {q a: 1 b: Integer } ) ; meetq ( notq O ) {q z: 2 }	{z:2}	ERROR:undefined_word	and one it refuses, inside
+run ; typeq O ( makeq Options {q a: 1 b: Integer } ) ; def f ( fn [q [q m:O ] [q Any ] [q m ] ] ) ; f {q b: 2 }	{b:2}	ERROR:undefined_word	a slot spelt as the name takes a map it would take — and binds it as it came, the default NOT filled
+run ; typeq O ( makeq Options {q a: 1 b: Integer } ) ; def f ( fn [q [q m:O ] [q Any ] [q m ] ] ) ; f {q }	ERROR:signature_error	ERROR:undefined_word	and refuses one it would not
+run ; typeq O ( makeq Options {q a: 1 b: Integer } ) ; def f ( fn [q [q m:Any ] [q O ] [q m ] ] ) ; f {q b: 2 }	{b:2}	ERROR:undefined_word	A RETURN DECLARED AS IT is `Map` with the options type as the pattern: a map it takes passes, as it is
+run ; typeq O ( makeq Options {q a: 1 b: Integer } ) ; def f ( fn [q [q m:Any ] [q O ] [q m ] ] ) ; f {q }	ERROR:type_error	ERROR:undefined_word	a required field missing: refused
+run ; typeq O ( makeq Options {q a: 1 b: Integer } ) ; def f ( fn [q [q m:Any ] [q O ] [q m ] ] ) ; f {q b: 2 c: 3 }	ERROR:type_error	ERROR:undefined_word	an unknown key: refused
+run ; typeq O ( makeq Options {q a: 1 b: Integer } ) ; def f ( fn [q [q m:Any ] [q O ] [q m ] ] ) ; f/v	fn [[m:Any][Map][m]]	ERROR:undefined_word	the return reads as `Map`
+run ; typeq O ( makeq Options {q a: 1 b: Integer } ) ; makeq ( recq [q {q o: O } ] ) {q o: {q b: 2 } }	{o:{a:1 b:2}}	ERROR:undefined_word	as a RECORD's field: the instance's field is the filled map
+run ; typeq O ( makeq Options {q a: 1 b: Integer } ) ; makeq O {q b: 2 }	ERROR:make_error	ERROR:undefined_word	the name is no type `make` builds over either

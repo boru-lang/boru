@@ -72,7 +72,7 @@ def registerPart (d : Defs) (part : String) : Defs :=
 /-- A TYPE body (core/go `IsTypeBody`): a bare node, a union, a typed
     container, a function. -/
 def isTypeBody : Value → Bool
-  | .typeLit _ | .named _ _ | .newtype _ | .disjunct _ | .negation _ | .bounded _ _ _ _ _ | .fnShape _ | .record _
+  | .typeLit _ | .named _ _ | .newtype _ | .disjunct _ | .negation _ | .bounded _ _ _ _ _ | .fnShape _ | .record _ | .options _
   | .typedList _ _ | .typedMap _ _ | .fn _ _ _ _ => true
   | _ => false
 

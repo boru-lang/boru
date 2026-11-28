@@ -49,7 +49,7 @@ LITS = ["0", "1", "2", "5", "7", "-3", "'a'", "'x'", "true", "false", "none", "n
 TYPES = ["Integer", "String", "Any", "None", "List", "Map", "Boolean", "Word", "Scalar/String"]
 # names a program may have bound as TYPES (`typeq`): a union, a singleton,
 # a typed list, a map shape, an alias
-USER_TYPES = ["Foo", "One", "Lst", "Shp", "Pos", "Q", "Neg", "Al", "Big", "Pr", "Sg", "Rc"]
+USER_TYPES = ["Foo", "One", "Lst", "Shp", "Pos", "Q", "Neg", "Al", "Big", "Pr", "Sg", "Rc", "Op"]
 TYPES += USER_TYPES
 NAMES = ["x", "y", "n", "nosuchword", "w", "w", "m", "z", "z"]
 MARKS = ["(", ")", ";"]
@@ -387,7 +387,14 @@ TYPE_BODIES = {"Foo": ["d( Integer String )", "d( Integer String )", "d( 1 2 )",
                       "( recq [q {q a: Integer } ] )", "( recq [q {q a: Number } {q b: Boolean } ] )",
                       "( recq [q {q a: d( Integer None ) b: String } ] )", "( recq [q {q a: 5 } ] )",
                       "( recq [q {q a: Any } ] )", "( recq [q {q } ] )", "( recq [q {q a: Atom b: String } ] )",
-                      "( recq [q {q a: {q x: Integer } } ] )", "( recq [q {q a: [: Integer ] } ] )"]}
+                      "( recq [q {q a: {q x: Integer } } ] )", "( recq [q {q a: [: Integer ] } ] )"],
+               # an OPTIONS TYPE: `makeq Options` builds one from a map
+               "Op": ["( makeq Options {q a: 1 b: Integer } )", "( makeq Options {q a: 1 b: Integer } )",
+                      "( makeq Options {q a: 1 } )", "( makeq Options {q a: Integer } )",
+                      "( makeq Options {q a: 'd' b: true } )", "( makeq Options {q } )",
+                      "( makeq Options {q a: d( Integer None ) b: String } )", "( makeq Options {q a: d( 1 2 ) } )",
+                      "( makeq Options {q a: [: Integer ] } )", "( makeq Options {q a: Any b: None } )",
+                      "( makeq Options {q a: {q x: 1 } } )"]}
 
 
 def type_uses(rng):
@@ -451,7 +458,11 @@ def type_uses(rng):
                             "{q a: 5 b: 'x' }", "{q b: 'x' a: 5 }", "{q a: 5 }", "{q a: 5 b: 'x' c: 1 }", "[q 5 'x' ]",
                             "[q {q a: 5 } {q b: 'x' } ]", "{q a: '7' b: 9 }", "{q a: none b: 'x' }", "{q a: true }",
                             "( makeq Rc {q a: 5 b: 'x' } )", "( makeq Rc [q 5 'x' ] )", "( makeq Integer '42' )",
-                            "( makeq String 42 )", "( makeq Boolean 0 )", "'42'", "'-7'", "'1.5'", "'abc'", "''"]
+                            "( makeq String 42 )", "( makeq Boolean 0 )", "'42'", "'-7'", "'1.5'", "'abc'", "''",
+                            # an options type, and the maps put to it
+                            "Op", "Op", "( makeq Options {q a: 1 b: Integer } )", "( makeq Options {q b: Integer a: 2 } )",
+                            "{q b: 2 }", "{q a: 5 b: 2 }", "{q }", "{q a: 'x' }", "{q a: none }", "{q b: 2 c: 3 }",
+                            "{q a: {q y: 2 } }", "{q a: [q 1 ] }", "[: Op ]", "{: Op }", "d( Op String )", "( notq Op )"]
     uses = []
     for _ in range(rng.randint(1, 3)):
         a, b, t = rng.choice(ops).split(), rng.choice(ops).split(), rng.choice(USER_TYPES)

@@ -35,7 +35,7 @@ def notSpecified {α : Type} (what : String) : M α := fail "unmodelled" what
     record type. Where the first argument is not one and the second is,
     the two change places. -/
 def isTypeLike (v : Value) : Bool :=
-  v.isBareTypeNode || (match v with | .record _ => true | _ => false)
+  v.isBareTypeNode || (match v with | .record _ | .options _ => true | _ => false)
 
 /-- THE TEXT OF A VALUE (core/go `ValToString`): a string's characters, an
     atom's and a word's name, an integer's digits, `true` and `false`; a
@@ -112,8 +112,7 @@ def parseNumber (text : String) : Num :=
     ABOVE it, which is what a bare type's parent is (NUR450, as the
     kernel has it: `make Integer Integer` converts the type's name, and
     fails). A root has none. -/
-def sourceType (v : Value) : Option TypeId :=
-  if v.isBareTypeNode then ((typeChain v.typeOf).drop 1).head? else some v.typeOf
+def sourceType (v : Value) : Option TypeId := v.parentType?
 
 /-- A root has no node above it, and is of `Any` alone. -/
 def sourceIs (v : Value) (t : TypeId) : Bool :=
@@ -236,7 +235,17 @@ def make (o : Oracle) (d : Defs) (a b : Value) : M Value :=
   match target with
   | .record fields => record o d fields src
   | .typeLit t =>
-    if t == "Ideal/Options" then notSpecified "make: an options type"
+    if t == "Ideal/Options" then
+      -- `make Options {...}` BUILDS an options type: each field's type
+      -- resolved by the rule a record's is
+      match src with
+      | .map entries _ => do
+        let fields ← entries.mapM fun (k, v) =>
+          match FnSpec.resolveFieldType d v with
+          | .ok t => pure (k, t)
+          | .error _ => notSpecified "make: an options field outside the model"
+        pure (.options fields)
+      | _ => fail "make_error" "make: Options requires a concrete map"
     else if t == "Ideal/Record" || t == "Ideal/Table" then
       fail "make_error" "make: expected a constructed type of the kind"
     else if sourceIs src t then pure src

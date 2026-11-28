@@ -147,6 +147,10 @@ inductive Value where
       builds): named fields, each with the type its value must be of, in
       the order they were written. A value node at `Map`, and a type. -/
   | record (fields : List (String × Value))
+  /-- AN OPTIONS TYPE (core/go `OptionsTypeInfo`, what `make Options {...}`
+      builds): named fields, each a type its value must be of or a
+      DEFAULT its value may replace. A value node at `Map`, and a type. -/
+  | options (fields : List (String × Value))
   /-- `Word/__PE` — a deferred paren expression held as ONE value (what a
       map value like `{a: (1 add 2)}` is). -/
   | parenExpr (items : List Value)
@@ -420,6 +424,7 @@ def typeOf : Value → TypeId
   | negation _ => "Type/Negation"
   | fnShape _ => "Type/FunctionSignature"
   | record _ => "Node/Map"
+  | options _ => "Node/Map"
   | bounded base _ _ _ _ => base
   | parenExpr _ => "Word/__PE"
   | splice _ => "Word/__SP"
@@ -493,6 +498,7 @@ def Value.size : Value → Nat
   | .fn _ sigs _ _ => 1 + sizeSigs sigs
   | .fnShape sigs => 1 + sizeSigs sigs
   | .record fields => 1 + sizeEntries fields
+  | .options fields => 1 + sizeEntries fields
   | _ => 1
 def sizeSigs : List Sig → Nat
   | [] => 0
@@ -565,6 +571,7 @@ def Value.mapTypes (f : TypeId → TypeId) : Value → Value
   | .fn name sigs ident pred => .fn name (mapTypesSigs f sigs) ident pred
   | .fnShape sigs => .fnShape (mapTypesSigs f sigs)
   | .record fields => .record (mapTypesEntries f fields)
+  | .options fields => .options (mapTypesEntries f fields)
   | v => v
 def mapTypesList (f : TypeId → TypeId) : List Value → List Value
   | [] => []
