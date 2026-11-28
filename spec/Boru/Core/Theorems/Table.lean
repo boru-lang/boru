@@ -10,11 +10,13 @@
   values in order, or field maps — and each value is made to its field
   as a record's is.
 
-  Two things the kernel does that the rule does not say are stated as
+  Three things the kernel does that the rule does not say are stated as
   the kernel has them, and marked: NUR461 (a table type's canonical form
-  is the empty list, and it is read as one where rows are asked for) and
+  is the empty list, and it is read as one where rows are asked for),
   NUR462 (a table type has no members where its type is asked — the
-  table `make` built of it among them).
+  table `make` built of it among them) and NUR463 (a record, an options
+  and a table type are equal to another of the same fields in any
+  order, though order is part of what they are).
 
   Discharged by `native_decide` over the stated domains.
 -/
@@ -160,6 +162,45 @@ theorem nur462_a_made_table_is_no_member_of_its_type :
      unify tab (.typedList (.typeLit TAny) []) == none &&
      unify tab (.typeLit TList) == none &&
      unify (.typeLit TList) tab == none) = true := by
+  native_decide
+
+/-- A TYPED LIST HANDS OVER THE ELEMENTS IT HOLDS, as a list does: as a
+    table's rows, as one row — values or field maps — and as a record's
+    values. Its child type is not asked: a record is made of a typed
+    list of Integers that holds a String. One that holds nothing is no
+    values at all. -/
+theorem a_typed_list_hands_over_its_elements :
+    (let tl (child : TypeId) (es : List Value) : Value := .typedList (.typeLit child) es
+     mk tab (rows [tl TAny [.int 1, .str "x"]]) == .ok (rows [row 1 "x"]) &&
+     mk tab (rows [tl TAny [.map [("a", .int 1)] false, .map [("b", .str "x")] false]]) == .ok (rows [row 1 "x"]) &&
+     mk tab (tl TAny [tl TAny [.int 1, .str "x"]]) == .ok (rows [row 1 "x"]) &&
+     mk tab (rows [tl TAny [.int 1]]) == .error "make_error" &&
+     mk tab (rows [tl TAny []]) == .error "make_error" &&
+     mk (.record abF) (tl TAny [.int 1, .str "x"]) == .ok (row 1 "x") &&
+     mk (.record abF) (tl TInteger [.int 1, .str "x"]) == .ok (row 1 "x") &&
+     mk (.record abF) (tl TAny []) == .error "make_error") = true := by
+  native_decide
+
+/-- NUR463, as the kernel has it. FIELD ORDER IS NOTHING TO EQUALITY: a
+    record type, an options type and a table type are compared as the
+    map of their fields, so two that differ only in the order of their
+    fields are equal — and a union of the two keeps the first — though
+    two such records, and two such tables, do not unify. Types of
+    different fields, and a table beside its record, stay two. -/
+theorem nur463_field_order_is_nothing_to_equality :
+    (let baF := abF.reverse
+     valuesEqual 50 (.record abF) (.record baF) &&
+     valuesEqual 50 (.table abF) (.table baF) &&
+     valuesEqual 50 (.options abF) (.options baF) &&
+     !valuesEqual 50 (.table abF) (.table nbF) &&
+     unify (.record abF) (.record baF) == none &&
+     unify (.table abF) (.table baF) == none &&
+     simplifyDisjunctAlts [.record abF, .record baF] == [.record abF] &&
+     simplifyDisjunctAlts [.record baF, .record abF] == [.record baF] &&
+     simplifyDisjunctAlts [.table abF, .table baF] == [.table abF] &&
+     simplifyDisjunctAlts [.options abF, .options baF] == [.options abF] &&
+     (simplifyDisjunctAlts [.record abF, .record nbF]).length == 2 &&
+     (simplifyDisjunctAlts [.table abF, .record abF]).length == 2) = true := by
   native_decide
 
 /-! ## Through the machine -/

@@ -589,7 +589,8 @@ Three things from it are worth carrying even if the tables are never read:
   `TableTypeInfo`, no table arm in its list unifier and no `make`: the
   68 rows of `core/spec/divergent.tsv` that pin a table type and the
   tables made of one — through the `tableq` fixture — are on the Go
-  column.
+  column, and so are the 22 that pin a typed list as `make`'s source and
+  the equality of record, options and table types.
 - NUR059: canon still renders sugar tags, `/r` and `/N` word modifiers,
   and paren groups in debug spelling. Both engines agree, so it is render
   quality rather than parity — pinned by corpus rows so a one-sided fix

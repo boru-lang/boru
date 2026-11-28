@@ -383,7 +383,7 @@ than silently re-baselined. Each runner also **fails a row whose `go` and
 belongs in, or this stops being an honest debt list. Shrink-only, exactly as
 `parser/spec/divergent.tsv` is.
 
-It holds **1922 rows**. 1874 are a mechanism `core/ts` does not have at
+It holds **1944 rows**. 1896 are a mechanism `core/ts` does not have at
 all: closures (61 rows, the `afn` fixture — and, for an anonymous
 function of no parameters and the application that calls it, the
 `afn0q` and `applyq` fixtures; two of them NUR417, pinned as the kernel
@@ -478,7 +478,11 @@ it); and the table type (68 rows, the `tableq` fixture: the type and
 its print, a table against a table and against everything else, a named
 one at a slot and a return, and a table made of rows — what a row is,
 what is refused, a field's value — four of them NUR461 and eleven
-NUR462, pinned as the kernel has it). Ten are a difference in a mechanism both have:
+NUR462, pinned as the kernel has it); and a typed list as `make`'s
+source (9 rows: the rows of a table, one row, a record's values); and
+types that differ only in the order of their fields (13 rows: a union
+of two records, options types or tables — eight of them NUR463, pinned
+as the kernel has it). Ten are a difference in a mechanism both have:
 `core/ts` puts a list argument's quoted BINDING in the args list, where
 the kernel puts the argument (two rows), and hands a waiting word the
 paren expression a name is bound to as code, where the kernel runs it as

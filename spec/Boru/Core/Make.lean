@@ -197,7 +197,11 @@ def fill (o : Oracle) (d : Defs) (fields provided : List (String × Value)) : M 
 /-- MAKE A RECORD INSTANCE (core/go `MakeRecordR`): a plain map of the
     record's fields. -/
 def record (o : Oracle) (d : Defs) (fields : List (String × Value)) (src : Value) : M Value := do
-  match src.unquote with
+  -- a typed list hands over the elements it holds, as a list does
+  let src := match src.unquote with
+    | .typedList _ elems => Value.list elems false
+    | s => s
+  match src with
   | .map provided _ => pure (.map (← fill o d fields provided) false)
   | .list elems _ =>
     let isMap (v : Value) : Bool := match v.unquote with | .map _ _ => true | _ => false
@@ -216,7 +220,6 @@ def record (o : Oracle) (d : Defs) (fields : List (String × Value)) (src : Valu
           pure (.map (← fill o d fields provided) false)
       else positional elems
     | [] => positional elems
-  | .typedList _ _ => notSpecified "make: a typed list as the source"
   | v =>
     if v.typeOf == TMap then fail "make_error" "make: expected concrete map"
     else fail "make_error" "make: record values must be a list or map"
@@ -233,7 +236,8 @@ where
 
     The source is a list of ROWS, and a row is a list: the field values
     in order — as many as there are fields — or field maps, which are
-    merged. Each value is made to its field as a record's is. A row that
+    merged. A typed list is read as the list of the elements it holds,
+    as the source and as a row. Each value is made to its field as a record's is. A row that
     is no list, a row of the wrong length, a field left out and a field
     the table does not have are refused — and, unlike a record, a named
     row fills nothing in: a field left out is refused even where its
@@ -251,7 +255,11 @@ def table (o : Oracle) (d : Defs) (fields : List (String × Value)) (src : Value
   let isMap (v : Value) : Bool := match v.unquote with | .map _ _ => true | _ => false
   let mapFamily (v : Value) : Bool := v.unquote.typeOf == TMap
   let made ← rows.mapM fun row =>
-    match row.unquote with
+    -- a row that is a typed list hands over its elements too
+    let row := match row.unquote with
+      | .typedList _ elems => Value.list elems false
+      | r => r
+    match row with
     | .list elems _ =>
       if (elems.head?.map isMap).getD false then
         -- NAMED: a row of field maps

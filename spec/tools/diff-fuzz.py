@@ -49,7 +49,7 @@ LITS = ["0", "1", "2", "5", "7", "-3", "'a'", "'x'", "true", "false", "none", "n
 TYPES = ["Integer", "String", "Any", "None", "List", "Map", "Boolean", "Word", "Scalar/String"]
 # names a program may have bound as TYPES (`typeq`): a union, a singleton,
 # a typed list, a map shape, an alias
-USER_TYPES = ["Foo", "One", "Lst", "Shp", "Pos", "Q", "Neg", "Al", "Big", "Pr", "Sg", "Rc", "Op", "Cl", "Sb", "Tb"]
+USER_TYPES = ["Foo", "One", "Lst", "Shp", "Pos", "Q", "Neg", "Al", "Big", "Pr", "Sg", "Rc", "Op", "Cl", "Sb", "Tb", "Rr"]
 TYPES += USER_TYPES
 NAMES = ["x", "y", "n", "nosuchword", "w", "w", "m", "z", "z"]
 MARKS = ["(", ")", ";"]
@@ -410,7 +410,14 @@ TYPE_BODIES = {"Foo": ["d( Integer String )", "d( Integer String )", "d( 1 2 )",
                "Tb": ["( tableq Rc )", "( tableq Rc )", "( tableq ( recq [q {q a: Integer b: String } ] ) )",
                       "( tableq ( recq [q {q a: Integer } ] ) )", "( tableq ( recq [q {q a: Number } {q b: String } ] ) )",
                       "( tableq ( recq [q {q a: d( Integer None ) b: String } ] ) )", "( tableq 5 )", "( tableq Op )",
-                      "( tableq ( recq [q {q a: Pos } ] ) )", "( tableq ( recq [q {q a: Any } ] ) )"]}
+                      "( tableq ( recq [q {q a: Pos } ] ) )", "( tableq ( recq [q {q a: Any } ] ) )"],
+               # a record, an options and a table type whose fields are those
+               # of `Rc`, `Op` and `Tb` in ANOTHER ORDER: equal to them, and
+               # no meet with them
+               "Rr": ["( recq [q {q b: String a: Integer } ] )", "( recq [q {q b: String a: Integer } ] )",
+                      "( recq [q {q b: String } {q a: Integer } ] )", "( makeq Options {q b: Integer a: 1 } )",
+                      "( tableq ( recq [q {q b: String a: Integer } ] ) )",
+                      "( tableq ( recq [q {q b: String a: Integer } ] ) )"]}
 
 
 def type_uses(rng):
@@ -498,7 +505,12 @@ def type_uses(rng):
                             "[q [q 'x' 5 ] ]", "[q [q {q a: 5 } ] ]", "[q {q a: 5 b: 'x' } ]", "[: Tb ]", "{: Tb }",
                             "d( Tb String )", "( notq Tb )", "Table", "( makeq Tb [q [q 5 'x' ] ] )",
                             "( makeq Tb [q ] )", "( makeq Tb [q [q 5 ] ] )", "( tagq Tb [q [q 5 'x' ] ] )",
-                            "( recq [q {q a: Tb } ] )", "( refineq Tb )", "[: Integer [q 5 'x' ] ]"]
+                            "( recq [q {q a: Tb } ] )", "( refineq Tb )", "[: Integer [q 5 'x' ] ]",
+                            # a typed list as a row and as a record's values;
+                            # types of the same fields in another order
+                            "[q [: Any 5 'x' ] ]", "[: Any [: Any 5 'x' ] ]", "[: Any 5 'x' ]", "[: Integer 5 'x' ]",
+                            "Rr", "Rr", "d( Rc Rr )", "d( Rr Rc )", "d( Tb Rr )", "d( Rr Tb )", "d( Op Rr )",
+                            "d( Rc Rr Integer )", "( makeq Rr [q 'x' 5 ] )", "( makeq Rr [q [q 'x' 5 ] ] )"]
     uses = []
     for _ in range(rng.randint(1, 3)):
         a, b, t = rng.choice(ops).split(), rng.choice(ops).split(), rng.choice(USER_TYPES)

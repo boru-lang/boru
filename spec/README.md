@@ -187,7 +187,10 @@ member (NUR459); and every binding renames a class, a function's
 parameter included, and reserves the name it gives (NUR460); and of the
 table type: its canonical form is the empty list, and it is read as one
 where rows are asked for (NUR461); and it has no members where its type
-is asked — the table `make` built of it among them (NUR462). One more
+is asked — the table `make` built of it among them (NUR462); and a
+record, an options and a table type are equal to another of the same
+fields in any order, so a union keeps one of the two, though order is
+part of what they are (NUR463). One more
 is recorded and not modelled: `make Integer` of a number text beyond 64
 bits is the processor's answer (NUR452). And on one the specification
 states the rule where the kernel departs from it, with no row to pin

@@ -182,6 +182,7 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR460](#nur460) | A class is renamed by whatever binds it, a function's parameter included: `def f fn [[n:Any][Any][n]] ; f (class {a:1})` is `object<Ideal/n>{a:1}` — the callee's parameter name is in the value handed back — and `def k (class {a:1}) ; def j k` has one class under two printed names; and the binding reserves its name as a type-name part, so `def k (class {a:1}) ; def Zed/k 1` is refused, after `undef k` too | the Lean specification's differential fuzzer over the class, against core/go and the shipped words (2026-11-28) |
 | [NUR461](#nur461) | A table type's canonical form is the empty list: `print (refine Table Row)` is `[]`, in a list `[[]]`, its `size` is 0 — and `make T` given a table type as its source makes the empty table | the Lean specification's model of the table type, against core/go and the shipped words (2026-11-28) |
 | [NUR462](#nur462) | A table type has no members where its type is asked: the table `make T rows` builds is refused by a parameter, a return, a typed bind and a unification declared `T` — while `is T` is true of every list (`[5] is T`), and a table type itself passes a `List` slot though `List unify` refuses it | the Lean specification's model of the table type, against core/go and the shipped words (2026-11-28) |
+| [NUR463](#nur463) | Two record types that differ only in the ORDER of their fields are equal — `eq` is `true`, and a union of the two keeps one — though field order is part of a record type: they do not unify, and `make` reads a list of values in each one's own order; table types and options types the same | the review of the Lean specification's table type, against core/go and the shipped words (2026-11-28) |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -4539,5 +4540,51 @@ return) with the last two boundaries closed as well.
 a list is the membership question: every element a row of its record
 (the typed-list rule over the record's shape), at the unifier, a
 parameter, a return, the typed bind and `is` alike.
+
+---
+
+## NUR463 — record types that differ only in field order are equal, and do not unify {#nur463}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · silent (a union that loses an alternative)
+
+**Rule:** field order is part of a record type. `refine Record` takes a
+LIST of field pairs for that reason (`lang/go/native/native_type.go`:
+"A record takes a LIST of field pairs — field order is part of a record
+type's identity"), the unifier holds to it (`unifyRecordTypes`: the same
+fields, in the same order), and `make` reads a list of values in the
+record's own order.
+
+**Divergence:** equality does not. `ValuesEqual` (`core/go/equal.go`)
+compares two record types — and two options types, and two table types —
+with `mapsEqual`, which is independent of insertion order:
+
+```
+def A (refine Record [{a:Integer} {b:String}])
+def B (refine Record [{b:String} {a:Integer}])
+(refine Record [{a:Integer} {b:String}]) eq (refine Record [{b:String} {a:Integer}])   → true
+A unify B                              → fails
+make A [1 'x']                         → {a:1 b:'x'}
+make B [1 'x']                         → type_error ('x' for the Integer field)
+```
+
+A union drops an alternative equal to an earlier one
+(`SimplifyDisjunctAlts`), so a union of the two is whichever was written
+first — and then refuses what the other would have taken:
+
+```
+def TA (refine Table A) ; def TB (refine Table B)
+TA tor TB                              → one table type, TA's
+(TA tor TB) unify (refine Table B)     → fails
+```
+
+`core/spec/divergent.tsv` pins it, and the Lean specification states it
+(`Compare.lean` `valuesEqual`; `Theorems/Table.lean`
+`nur463_field_order_is_nothing_to_equality`).
+
+**Proposed verdict:** resolve by fix — the equality of a record, an
+options and a table type compares their fields in order, as their
+unification does. (Options types unify by NAME, in the left one's order,
+so for them an order-blind equality is the consistent one: the fix is to
+the record and the table.)
 
 ---
