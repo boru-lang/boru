@@ -113,7 +113,7 @@ def validateName (d : Defs) (name : String) : R Unit :=
     throw ("type_error", "type " ++ name ++ ": type names must start with a capital letter")
   else if !d.isType name && (name.splitOn "/").any (isKnownPart d) then
     throw ("type_error", "type: a part of " ++ name ++ " conflicts with an existing type name")
-  else if (d.lookup? name).isSome then
+  else if d.looksUpAsFn name then
     throw ("type_error", "type " ++ name ++ ": name clash — already a registered function")
   else if (d.top? name).isSome && !d.isType name then
     throw ("type_error", "type " ++ name ++ ": name clash — already a def'd value")

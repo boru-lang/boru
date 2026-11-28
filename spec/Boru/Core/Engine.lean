@@ -871,7 +871,7 @@ def collectWalk (nat : Natives) :
               collectWalk nat fuel binder
                 { e with tape := setAt e.tape scanIdx (.parenExpr [tok]) } sigs viable pos scanIdx
             else
-            if !captures tok && (e.defs.lookup? tw.name).isSome && !tw.forceVal then pure e
+            if !captures tok && e.defs.looksUpAsFn tw.name && !tw.forceVal then pure e
             else collectWalk nat fuel binder e sigs (pruneResolved tok) (pos + 1) (scanIdx + 1)
           | v =>
             let viable :=
@@ -1723,6 +1723,13 @@ def askPredicate (nat : Natives) : Nat → Defs → Value → Value → Except B
         -- the call, with nothing declared to return
         let call : Value := .fn name [Sig.mk s.params [] s.barrier s.impl false] ident false
         let (out, _) ← runProgram nat fuel defs [cand, call]
+        -- an UNNAMED parameter's argument is the frame's own stack data:
+        -- what the body left of it is not the predicate's result (core/go
+        -- `CallBoru`, the unnamed-argument discard — made where a return
+        -- is declared)
+        let unnamed := (s.params.filter (·.name.isEmpty)).length
+        let extra := min (out.length - s.returns.length) unnamed
+        let out := if s.returns.isEmpty then out else out.drop extra
         match out with
         | [v] =>
           let noneShape : Bool := match v with

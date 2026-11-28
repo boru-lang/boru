@@ -248,6 +248,20 @@ def lookup? (d : Defs) (name : String) : Option (List Sig) :=
   if fns.isEmpty then none
   else some (fns.flatten.foldl (fun acc s => insertSig s acc) [])
 
+/-- Does the kernel's dispatch LOOKUP answer for this name (core/go
+    `Registry.Lookup`, which gathers every function a name's bindings
+    hold). A function word's does — and so does the name of a PREDICATE
+    TYPE, whose binding holds the predicate's function as its content.
+    Stepped, such a name is its type; but the two places that ask the
+    lookup rather than the binding take it for a function word: the plan
+    walk, to which it is a boundary, and the type installer, which will
+    not bind a function's name (NUR441, as the kernel has it). -/
+def looksUpAsFn (d : Defs) (name : String) : Bool :=
+  (d.stack name).any fun v =>
+    match v with
+    | .fn _ _ _ _ | .typeBind (.named _ (.fn _ _ _ _)) true => true
+    | _ => false
+
 end Defs
 
 /-! ## Signature slots -/

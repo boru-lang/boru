@@ -737,6 +737,12 @@ def unifyWithO (o : Oracle) (types : String → Option Value) (a b : Value) : Op
     value: it is what a missing member reads as. -/
 def memberMatchO (o : Oracle) (node v : Value) : Bool :=
   let v := v.unquote
+  -- a slot's question is asked WITHOUT the bindings (core/go `Match`,
+  -- which hands its walk no registry): a predicate TYPE still answers,
+  -- but a predicate's function inside a union or a shape is not looked
+  -- up — so a named union or typed list over a predicate admits no
+  -- member of it here (NUR440, as the kernel has it)
+  let o := o.unarmed
   match node with
   | .named path (.disjunct alts) =>
     if v.isTypeLiteral then conforms v.typeOf path
