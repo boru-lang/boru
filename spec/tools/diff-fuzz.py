@@ -49,7 +49,7 @@ LITS = ["0", "1", "2", "5", "7", "-3", "'a'", "'x'", "true", "false", "none", "n
 TYPES = ["Integer", "String", "Any", "None", "List", "Map", "Boolean", "Word", "Scalar/String"]
 # names a program may have bound as TYPES (`typeq`): a union, a singleton,
 # a typed list, a map shape, an alias
-USER_TYPES = ["Foo", "One", "Lst", "Shp", "Pos", "Q", "Neg", "Al", "Big", "Pr", "Sg", "Rc", "Op", "Cl", "Sb", "Tb", "Rr", "Sf", "Gb", "Gr"]
+USER_TYPES = ["Foo", "One", "Lst", "Shp", "Pos", "Q", "Neg", "Al", "Big", "Pr", "Sg", "Rc", "Op", "Cl", "Sb", "Tb", "Rr", "Sf", "Gb", "Gr", "Ge", "Gd"]
 TYPES += USER_TYPES
 NAMES = ["x", "y", "n", "nosuchword", "w", "w", "m", "z", "z"]
 MARKS = ["(", ")", ";"]
@@ -432,7 +432,33 @@ TYPE_BODIES = {"Foo": ["d( Integer String )", "d( Integer String )", "d( 1 2 )",
                "Gr": ["( genq [q A B ] recq [q {q fst: A } {q snd: B } ] )",
                       "( genq [q A B ] recq [q {q fst: A } {q snd: B } ] )", "( genq [q T ] recq [q {q a: T } ] )",
                       "( genq [q T ] recq [q {q a: d( T None ) } ] )", "( genq [q T ] recq [q {q a: {q x: T } } ] )",
-                      "( genq [q T ] recq [q {q a: {: T } } ] )", "( genq [q T T ] recq [q {q a: T } ] )"]}
+                      "( genq [q T ] recq [q {q a: {: T } } ] )", "( genq [q T T ] recq [q {q a: T } ] )"],
+               # parameters with a BOUND: an entry in parentheses, run with
+               # its parameter's name bound — a builtin, a type a program
+               # defined, a union written in place, an earlier parameter
+               "Ge": ["( genq [q p( T extendsq Integer ) ] classq {q value: T } )",
+                      "( genq [q p( T extendsq Integer ) ] classq {q value: T } )",
+                      "( genq [q p( T extendsq Integer ) ] recq [q {q a: T } ] )",
+                      "( genq [q p( T extendsq Foo ) ] recq [q {q a: T } ] )",
+                      "( genq [q p( T extendsq Cl ) ] classq {q value: T } )",
+                      "( genq [q p( T extendsq Sf ) ] recq [q {q a: T } ] )",
+                      "( genq [q p( T extendsq Pr ) ] recq [q {q a: T } ] )",
+                      "( genq [q p( T extendsq Big ) ] recq [q {q a: [: T ] } ] )",
+                      "( genq [q p( T extendsq d( Integer String ) ) U ] recq [q {q a: T } {q b: U } ] )",
+                      "( genq [q p( T extendsq Integer ) p( U extendsq T ) ] recq [q {q a: T } {q b: U } ] )",
+                      "( genq [q T p( U extendsq T ) ] recq [q {q a: T } {q b: U } ] )",
+                      "( genq [q p( T extendsq 5 ) ] recq [q {q a: T } ] )"],
+               # and with a DEFAULT: alone, after a bound, naming an earlier
+               # parameter; `(T)` is the bare parameter
+               "Gd": ["( genq [q p( T defaultq Integer ) ] classq {q value: T } )",
+                      "( genq [q p( T defaultq Integer ) ] classq {q value: T } )",
+                      "( genq [q p( T defaultq Integer ) p( U defaultq T ) ] recq [q {q a: T } {q b: U } ] )",
+                      "( genq [q p( T extendsq Integer defaultq 5 ) ] recq [q {q a: T } ] )",
+                      "( genq [q p( T extendsq Integer defaultq String ) ] recq [q {q a: T } ] )",
+                      "( genq [q T p( U defaultq Cl ) ] recq [q {q a: T } {q b: U } ] )",
+                      "( genq [q p( T defaultq 'a' ) ] recq [q {q a: T } ] )",
+                      "( genq [q p( T ) ] recq [q {q a: T } ] )",
+                      "( genq [q p( T 5 ) ] recq [q {q a: T } ] )"]}
 
 
 # Bodies the installer, or the constructor inside them, refuses — always, or
@@ -442,6 +468,7 @@ REFUSED_BODIES = {
     "( subq {q a: 1 } Integer )", "( subq {q a: String } Cl )", "( subq {q a: 5 } Cl )", "( subq {q a: Integer } Cl )",
     "( tableq 5 )", "( tableq Op )", "( surfq 5 )", "( surfq {q } )",
     "( genq [q t ] classq {q value: Integer } )", "( genq [q T T ] recq [q {q a: T } ] )",
+    "( genq [q p( T extendsq 5 ) ] recq [q {q a: T } ] )", "( genq [q p( T 5 ) ] recq [q {q a: T } ] )",
 }
 
 
@@ -549,7 +576,18 @@ def type_uses(rng):
                             "( makeq ( ofq Gb [q String ] ) {q value: 'a' } )", "( makeq ( ofq Gr [q Integer String ] ) [q 5 'x' ] )",
                             "[: Gb ]", "d( Gb Integer )", "( notq Gb )", "( refineq Gb )", "( refineq Gr )",
                             "( tagq ( ofq Gb [q String ] ) ( makeq ( ofq Gb [q Integer ] ) {q value: 5 } ) )",
-                            "( ofq Integer [q Integer ] )", "{q value: 5 }"]
+                            "( ofq Integer [q Integer ] )", "{q value: 5 }",
+                            # schemas whose parameters have a bound or a
+                            # default: within the bound and outside it, an
+                            # argument left to its default
+                            "Ge", "Gd", "( ofq Ge [q Integer ] )", "( ofq Ge [q Integer ] )", "( ofq Ge [q String ] )",
+                            "( ofq Ge [q Any ] )", "( ofq Ge [q Cl ] )", "( ofq Ge [q Sb ] )", "( ofq Ge [q Pos ] )",
+                            "( ofq Ge [q Foo ] )", "( ofq Ge [q 5 ] )", "( ofq Ge [q 20 ] )", "( ofq Ge [q None ] )",
+                            "( ofq Ge [q Integer Integer ] )", "( ofq Ge [q Integer String ] )", "( ofq Ge [q ] )",
+                            "( ofq Gd [q ] )", "( ofq Gd [q ] )", "( ofq Gd [q String ] )", "( ofq Gd [q Integer Boolean ] )",
+                            "( ofq Gd [q Integer ] )", "( makeq ( ofq Gd [q ] ) {q value: 5 } )",
+                            "( makeq ( ofq Ge [q Integer ] ) {q value: 5 } )", "( makeq ( ofq Ge [q Any ] ) {q value: 'x' } )",
+                            "( refineq Ge )", "[: Gd ]"]
     uses = []
     for _ in range(rng.randint(1, 3)):
         a, b, t = rng.choice(ops).split(), rng.choice(ops).split(), rng.choice(USER_TYPES)
@@ -613,6 +651,21 @@ def type_uses(rng):
             ["patq"] + a, ["sumq"] + a + b, ["forq"] + a + ["[q", "i", "]"],
             ["ifq", "[q"] + a + ["]", "[q", "'y'", "]", "[q", "'n'", "]"],
         ]))
+        # A TYPE PARAMETER read while it is bound — between `genq` and its
+        # constructor: bounded by the type, against an operand, either way
+        # round, and against a second parameter. No predicate is asked
+        # there: the kernel's run of one takes the pending parameters
+        # (NUR472), which the model does not follow.
+        if rng.random() < 0.25 and not any("Pr" in tok or tok == "tf" for tok in a + b + [t]):
+            entry = rng.choice([["T"], ["p(", "T", "extendsq", t, ")"], ["p(", "T", "extendsq", t, ")"],
+                                ["p(", "T", "extendsq"] + b + [")"],
+                                ["p(", "T", "extendsq", t, ")", "p(", "U", "extendsq", "T", ")"],
+                                ["p(", "T", "extendsq", t, ")", "U"]])
+            sides = rng.choice([["T"] + a, a + ["T"], ["T", "U"], ["U", "T"], ["[:", "T", "]"] + a, ["U"] + a])
+            if "U" in sides and "U" not in entry:
+                sides = ["T"] + a
+            uses.append(["genq", "[q"] + entry + ["]", "def", "x", "(", rng.choice(["meetq", "unifyq"])] + sides
+                        + [")", "recq", "[q", "{q", "a:", "T", "}", "]", ";", "x"])
     return uses
 
 

@@ -433,6 +433,21 @@ def retagNarrowed (src unified : Value) : Value :=
   if unified.isBareTypeNode && src.isConcrete && src.isPlain then .tagged unified.typeOf src.untag
   else unified
 
+/-- THE NAMED TYPE WITH A RULE A TYPE PARAMETER SITS UNDER: its bound,
+    where that is one — or, where the bound is another parameter, what
+    that one sits under. -/
+def ruledAbove : Nat → Value → Option Value
+  | 0, _ => none
+  | fuel + 1, v =>
+    match v with
+    | .named _ (.typeParam _ bound true) =>
+      (match bound with
+       | .named _ (.typeParam _ _ _) => ruledAbove fuel bound
+       | .named _ (.classType _ _ _ _ _) | .named _ (.schema _ _ _ _ _ _) => none
+       | .named _ _ => some bound
+       | _ => none)
+    | _ => none
+
 mutual
 
 /-- The meet of two (word-resolved) values. `fuel` bounds the descent; any
@@ -462,6 +477,8 @@ def unifyInner (o : Oracle) : Nat → Value → Value → Option Value
 def unifyRest (o : Oracle) : Nat → Value → Value → Option Value
   | 0, _, _ => none
   | fuel + 1, a, b =>
+    -- a TYPE PARAMETER on either side has an order of its own
+    if a.isTypeParam || b.isTypeParam then unifyParam o fuel a b else
     match a, b with
     -- A NAMED TYPE'S OWN RULE outranks every other when exactly one side
     -- is a named type: the other is put to it whatever it is — a value, a
@@ -488,9 +505,6 @@ def unifyRest (o : Oracle) : Nat → Value → Value → Option Value
           | .named _ (.negation inner) => unifyNegation o fuel inner a
           | .named _ (.surface _ i _ _) => if surfaceTakes o i a.typeOf then some a else none
           | _ => unifySameOrSubtype a b)
-       -- a TYPE PARAMETER with no bound admits anything (core/go
-       -- `unifyTypeParam`): the other side is the meet
-       | .typeParam _ => some b
        -- a named SURFACE: itself against itself; any other named type is
        -- the meet where it, or a type above it, exposes the surface
        | .surface _ i _ _ =>
@@ -611,6 +625,148 @@ def unifyRest (o : Oracle) : Nat → Value → Value → Option Value
             -- a bounded scalar's own rule, after the containers'
             | .bounded _ _ _ _ _, _ | _, .bounded _ _ _ _ _ => unifyBounded a b
             | _, _ => unifySameOrSubtype a b
+
+/-- A TYPE PARAMETER ON EITHER SIDE (core/go `unifyInner`, read for a
+    placeholder: a bare node with no rule of the named kind, whose own
+    rule is the LAST of the folds).
+
+      * The other side a named type WITH a rule — a union, a complement,
+        a bounded scalar, a function shape, a predicate, a surface, a
+        literal or a container: that rule, the placeholder put to it as
+        any bare type is.
+      * Then a union, a complement and a surface met as themselves, the
+        roots and `Any`, and a class met as itself — each as it rules
+        anything else. So `None` has no meet with a parameter, whatever
+        the parameter's bound; and `Any` leaves the parameter standing.
+      * Then THE PARAMETER'S OWN RULE (core/go `unifyTypeParam`): against
+        itself it is itself; anything it ADMITS (`paramAdmits`) is the
+        meet. Where both sides are parameters it is the LEFT one's rule
+        that speaks, and only that one — so two parameters can have a
+        meet one way round and none the other (as the kernel has it). -/
+def unifyParam (o : Oracle) : Nat → Value → Value → Option Value
+  | 0, _, _ => none
+  | fuel + 1, a, b =>
+    let ruled (v : Value) : Bool :=
+      match v with
+      | .named _ (.typeParam _ _ _) | .named _ (.classType _ _ _ _ _) | .named _ (.schema _ _ _ _ _ _) => false
+      | .named _ _ => true
+      | _ => false
+    match a, b with
+    | .named _ body, _ =>
+      if ruled a then unifyNamed o fuel a body b
+      else (match b with
+        | .named _ bodyB =>
+          if ruled b then
+            -- two bare nodes are walked from the LEFT one's first (core/go
+            -- `dispatchUnifier`): a parameter that sits UNDER a named
+            -- type with a rule — its bound — meets THAT type's rule
+            -- before the right side's. Against the bound itself the rule
+            -- is the bound's, the parameter put to it. Against any other
+            -- type the bound's rule finds neither side its own, and
+            -- leaves the pair to the lattice
+            (match ruledAbove (a.size + 1) a with
+             | some x => if x == b then unifyNamed o fuel b bodyB a else unifySameOrSubtype a b
+             | none => unifyNamed o fuel b bodyB a)
+          else paramFolds o fuel a b
+        | _ => paramFolds o fuel a b)
+    | _, .named _ body => if ruled b then unifyNamed o fuel b body a else paramFolds o fuel a b
+    | _, _ => paramFolds o fuel a b
+
+/-- The folds a type parameter meets after the named rules, in the
+    kernel's order (`unifyFolds`), the parameter's own last. -/
+def paramFolds (o : Oracle) : Nat → Value → Value → Option Value
+  | 0, _, _ => none
+  | fuel + 1, a, b =>
+    match a, b with
+    | .disjunct alts, _ => unifyDisjunct o fuel alts b
+    | _, .disjunct alts => unifyDisjunct o fuel alts a
+    | .negation inner, _ => unifyNegation o fuel inner b
+    | _, .negation inner => unifyNegation o fuel inner a
+    | .surface _ _ _ _, _ => surfaceAgainst o a b
+    | _, .surface _ _ _ _ => surfaceAgainst o b a
+    | _, _ =>
+      if a.isNeverShape then foldDegen Value.isNeverShape a b
+      else if b.isNeverShape then foldDegen Value.isNeverShape b a
+      else if a.isNoneShape then (if b.isAnyShape then some a else foldDegen Value.isNoneShape a b)
+      else if b.isNoneShape then (if a.isAnyShape then some b else foldDegen Value.isNoneShape b a)
+      else if a.isAbsentShape then foldDegen Value.isAbsentShape a b
+      else if b.isAbsentShape then foldDegen Value.isAbsentShape b a
+      else if a.isAnyShape then some b
+      else if b.isAnyShape then some a
+      else match a, b with
+        | .classType p _ _ _ _, other => if conforms other.typeOf p then some other else none
+        | other, .classType p _ _ _ _ => if conforms other.typeOf p then some other else none
+        | _, _ =>
+          let ph := if a.isTypeParam then a else b
+          let other := if a.isTypeParam then b else a
+          if ph == other then some ph
+          else if paramAdmits o fuel ph other then some other else none
+
+/-- WHAT A TYPE PARAMETER ADMITS (core/go `genParamUnifier.matchR`):
+
+      * what sits UNDER its own node — a later parameter bounded by it;
+      * with no bound, anything;
+      * with a bound that IS a node — a builtin type, a named type, a
+        newtype, a class, a surface — what is a MEMBER of that node: a
+        value of the type, and a type at the node or under it;
+      * with any other bound — a union written in place, a typed
+        container — what UNIFIES with the bound. -/
+def paramAdmits (o : Oracle) : Nat → Value → Value → Bool
+  | 0, _, _ => false
+  | fuel + 1, node, v =>
+    match node with
+    | .named path (.typeParam _ bound hasBound) =>
+      (match v.parentType? with | some p => conforms p path | none => false)
+      || !hasBound
+      || (match bound with
+          | .typeLit t => v.is t
+          | .newtype p => conforms v.typeOf p
+          | .classType p _ _ _ _ => conforms v.typeOf p
+          | .surface p i name _ =>
+            if v.isBareTypeNode || name.isEmpty then conforms v.typeOf p else surfaceTakes o i v.typeOf
+          | .named _ _ => memberOf o fuel bound v
+          | _ => (unifyInner o fuel (resolveWordsDeep v) (resolveWordsDeep bound)).isSome)
+    | _ => false
+
+/-- IS `v` A MEMBER of the named type `node` (the node's `Match`: core/go
+    `DisjunctUnifier.Match`, `BindingBodyUnifier.Match`,
+    `PredicateUnifier.Match`, `genParamUnifier.Match`) — see
+    `memberMatchO`, which is this asked from outside a unification. -/
+def memberOf (o : Oracle) : Nat → Value → Value → Bool
+  | 0, _, _ => false
+  | fuel + 1, node, v =>
+    let meets (x y : Value) : Bool := (unifyInner o fuel (resolveWordsDeep x) (resolveWordsDeep y)).isSome
+    match node with
+    | .named path (.disjunct alts) =>
+      if v.isTypeLiteral then conforms v.typeOf path else (unifyDisjunct o fuel alts v).isSome
+    | .named path (.negation inner) =>
+      if v.isBareTypeNode then conforms v.typeOf path else (unifyNegation o fuel inner v).isSome
+    | .named path (.bounded base lo li hi hInc) =>
+      if v.isBareTypeNode then conforms v.typeOf path
+      else conforms v.typeOf base && boundedCheck lo li hi hInc v
+    | .named path (.fnShape specs) =>
+      if v.isBareTypeNode then conforms v.typeOf path else shapeAdmitsWith meets specs v
+    | .named path (.fn name sigs ident true) =>
+      if !v.isConcrete then conforms v.typeOf path
+      else
+        (match predicateInput? sigs with
+         | some t => conforms v.typeOf t
+         | none => true)
+        && (o.ask (.fn name sigs ident true) v).isSome
+    -- a class is nominal: its members sit at its node, or under it
+    | .named path (.classType _ _ _ _ _) => conforms v.typeOf path
+    -- a generic schema's members are its instantiations' — values at a
+    -- node under its own
+    | .named path (.schema _ _ _ _ _ _) => conforms v.typeOf path
+    -- a type parameter's are what it admits
+    | .named _ (.typeParam _ _ _) => paramAdmits o fuel node v
+    -- a surface's members are the values of a type that exposes it; a TYPE
+    -- is asked only whether it is the surface
+    | .named path (.surface _ i _ _) =>
+      if v.isBareTypeNode then conforms v.typeOf path else surfaceTakes o i v.typeOf
+    | .named path body =>
+      if !v.isConcrete then conforms v.typeOf path else meets v body
+    | _ => false
 
 /-- THE FIELDS OF TWO RECORD TYPES (core/go `unifyFieldBags`, order-strict):
     as many on each side, the same names in the same order, and each
@@ -745,8 +901,6 @@ def unifyNamed (o : Oracle) : Nat → Value → Value → Value → Option Value
     -- a value and a type alike; and nothing else is, `Any` and `None`
     -- included (NUR465, as the kernel has it)
     | .surface _ i _ _ => if surfaceTakes o i other.typeOf then some other else none
-    -- A TYPE PARAMETER with no bound admits anything
-    | .typeParam _ => some other
     -- (a GENERIC SCHEMA carries no rule of its own either: its
     -- instantiations are nodes under its node, and the lattice settles
     -- it as it settles a class)
@@ -1090,39 +1244,7 @@ def memberMatchO (o : Oracle) (node v : Value) : Bool :=
   -- but a predicate's function inside a union or a shape is not looked
   -- up — so a named union or typed list over a predicate admits no
   -- member of it here (NUR440, as the kernel has it)
-  let o := o.unarmed
-  match node with
-  | .named path (.disjunct alts) =>
-    if v.isTypeLiteral then conforms v.typeOf path
-    else (unifyDisjunct o (2 * (sizeList alts + v.size) + 8) alts v).isSome
-  | .named path (.negation inner) =>
-    if v.isBareTypeNode then conforms v.typeOf path
-    else (unifyNegation o (2 * (inner.size + v.size) + 8) inner v).isSome
-  | .named path (.bounded base lo li hi hInc) =>
-    if v.isBareTypeNode then conforms v.typeOf path
-    else conforms v.typeOf base && boundedCheck lo li hi hInc v
-  | .named path (.fnShape specs) =>
-    if v.isBareTypeNode then conforms v.typeOf path else shapeAdmitsWith (unifiesO o) specs v
-  | .named path (.fn name sigs ident true) =>
-    if !v.isConcrete then conforms v.typeOf path
-    else
-      (match predicateInput? sigs with
-       | some t => conforms v.typeOf t
-       | none => true)
-      && (o.ask (.fn name sigs ident true) v).isSome
-  -- a class is nominal: its members sit at its node, or under it
-  | .named path (.classType _ _ _ _ _) => conforms v.typeOf path
-  -- a generic schema's members are its instantiations' — values at a
-  -- node under its own; a type parameter with no bound takes anything
-  | .named path (.schema _ _ _ _ _ _) => conforms v.typeOf path
-  | .named _ (.typeParam _) => true
-  -- a surface's members are the values of a type that exposes it; a TYPE
-  -- is asked only whether it is the surface
-  | .named path (.surface _ i _ _) =>
-    if v.isBareTypeNode then conforms v.typeOf path else surfaceTakes o i v.typeOf
-  | .named path body =>
-    if !v.isConcrete then conforms v.typeOf path else unifiesO o v body
-  | _ => false
+  memberOf o.unarmed (2 * (node.size + v.size) + 9) node v
 
 /-! ### Where no predicate is in play
 

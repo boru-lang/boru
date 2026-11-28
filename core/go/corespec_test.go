@@ -625,12 +625,10 @@ func coreSpecGen(reg *Registry, spec *GenSpecInfo, out []Value, err error, kind 
 	return []Value{NewTypeSchema(TType, &TypeSchemaInfo{Params: spec.Params, Body: out[0], Kind: kind})}, nil
 }
 
-// coreSpecGenParams is `gen [T U ...]` (basic's GenHandler, for the bare
-// names): each name is a TYPE PARAMETER — a placeholder node, bound
-// under the name while the constructor that follows builds its body —
-// and the spec is left pending for that constructor. A name must begin
-// with a capital and be written once. A bound and a default (`extends`,
-// `default`) are not in this fixture.
+// coreSpecGenParams is `gen [...]` (basic's GenHandler): each entry
+// declares a TYPE PARAMETER — a placeholder node, bound under its name
+// while the constructor that follows builds its body — and the spec is
+// left pending for that constructor.
 func coreSpecGenParams(params Value, reg *Registry) ([]Value, error) {
 	lst, err := AsList(params)
 	if err != nil || !IsConcrete(&params) || lst.Len() == 0 {
@@ -639,16 +637,11 @@ func coreSpecGenParams(params Value, reg *Registry) ([]Value, error) {
 	spec := &GenSpecInfo{}
 	seen := map[string]bool{}
 	for _, entry := range lst.Elems() {
-		w, werr := AsWord(&entry)
-		if !IsWord(&entry) || werr != nil || w.Name == "" || !unicode.IsUpper([]rune(w.Name)[0]) || seen[w.Name] {
+		p, perr := coreSpecGenParam(entry, seen, spec, reg)
+		if perr != nil {
 			PopGenBindings(reg, spec)
-			return nil, &BoruError{Code: "gen_error", Detail: "genq: a type parameter is a capitalised name, written once"}
+			return nil, perr
 		}
-		seen[w.Name] = true
-		p := GenParam{Name: w.Name, Pos: entry.Pos()}
-		p.Node = MintTypeParam(reg, p)
-		reg.Defs.PushType(p.Name, p.Node, NewTypeLiteral(p.Node))
-		spec.Bound = append(spec.Bound, p.Name)
 		spec.Params = append(spec.Params, p)
 	}
 	if serr := reg.SetPendingGen(spec); serr != nil {
@@ -658,10 +651,91 @@ func coreSpecGenParams(params Value, reg *Registry) ([]Value, error) {
 	return nil, nil
 }
 
-// coreSpecOf is `Schema of [args]` (basic's OfHandler, its schema arm):
-// each argument is the type its name is bound to, and the schema is
-// instantiated with them (InstantiateSchema). `Type of [...]` and `Self
-// of [...]` are not in this fixture: a head that is no schema is refused.
+// coreSpecGenParam reads ONE entry of a `gen` list. A bare capitalised
+// name is a parameter with no bound and no default. A paren expression
+// that BEGINS with such a name — `(T extends C)`, `(T default D)`, `(T
+// extends C default D)` — is run with that name's placeholder already
+// bound, so it may name itself and every parameter before it; what it
+// leaves is the parameter's spec, or the bare placeholder (`(T)`).
+func coreSpecGenParam(entry Value, seen map[string]bool, spec *GenSpecInfo, reg *Registry) (GenParam, error) {
+	bad := func(detail string) (GenParam, error) {
+		return GenParam{}, &BoruError{Code: "gen_error", Detail: "genq: " + detail}
+	}
+	head, toks := entry, []Value(nil)
+	if IsParenExpr(&entry) {
+		if toks, _ = AsParenExpr(&entry); len(toks) == 0 {
+			return bad("a parenthesised entry begins with the parameter's name")
+		}
+		head = toks[0]
+	}
+	w, werr := AsWord(&head)
+	if !IsWord(&head) || werr != nil || w.Name == "" || !unicode.IsUpper([]rune(w.Name)[0]) || seen[w.Name] {
+		return bad("a type parameter is a capitalised name, written once")
+	}
+	seen[w.Name] = true
+	p := GenParam{Name: w.Name, Pos: entry.Pos()}
+	p.Node = MintTypeParam(reg, p)
+	reg.Defs.PushType(p.Name, p.Node, NewTypeLiteral(p.Node))
+	spec.Bound = append(spec.Bound, p.Name)
+	if toks == nil {
+		return p, nil
+	}
+	out, rerr := New(reg).Run(toks)
+	if rerr != nil {
+		return GenParam{}, fmt.Errorf("genq: parameter %s: %w", w.Name, rerr)
+	}
+	if len(out) != 1 {
+		return bad("a parenthesised entry leaves one parameter spec")
+	}
+	declared := GenParam{Name: w.Name}
+	if IsGenParamValue(out[0]) {
+		declared, _ = AsGenParamValue(out[0])
+	} else if !IsBareTypeNode(&out[0]) || TypeParamName(&out[0]) != w.Name {
+		return bad("a parenthesised entry uses `extends` or `default`")
+	}
+	declared.Pos = entry.Pos()
+	declared.Node = p.Node
+	AttachGenBound(reg, declared.Node, declared)
+	return declared, nil
+}
+
+// coreSpecExtends is `T extends C` (basic's ExtendsHandler): a parameter
+// spec with a BOUND. The left side is a placeholder — so the word means
+// something only where `gen` has bound one — and the bound is a type.
+func coreSpecExtends(bound, ph Value) ([]Value, error) {
+	bound = ResolveWordValue(bound)
+	name := TypeParamName(&ph)
+	if name == "" {
+		return nil, &BoruError{Code: "extends_outside_gen", Detail: "extendsq: the left side is a type parameter"}
+	}
+	if !IsTypeLiteral(&bound) && !IsTypeBody(&bound) {
+		return nil, &BoruError{Code: "extends_error", Detail: "extendsq: the bound is a type"}
+	}
+	return []Value{NewGenParamValue(GenParam{Name: name, Bound: bound, HasBound: true})}, nil
+}
+
+// coreSpecDefault is `T default D` and `T extends C default D` (basic's
+// two `default` handlers): a parameter spec with a DEFAULT, from a bare
+// placeholder or from the spec `extends` built.
+func coreSpecDefault(d, left Value) ([]Value, error) {
+	d = ResolveWordValue(d)
+	if p, err := AsGenParamValue(left); err == nil {
+		p.Default, p.HasDefault = d, true
+		return []Value{NewGenParamValue(p)}, nil
+	}
+	name := TypeParamName(&left)
+	if name == "" {
+		return nil, &BoruError{Code: "default_outside_gen", Detail: "defaultq: the left side is a type parameter"}
+	}
+	return []Value{NewGenParamValue(GenParam{Name: name, Default: d, HasDefault: true})}, nil
+}
+
+// coreSpecOf is `Schema of [args]` (basic's OfHandler, its schema and
+// `Self` arms): each argument is the type its name is bound to, and the
+// schema is instantiated with them (InstantiateSchema). `Self of [...]`
+// — a schema's body naming the schema it is in — is always DEFERRED, to
+// when that schema is instantiated. `Type of [...]` is not in this
+// fixture: a head that is neither is refused.
 func coreSpecOf(head, args Value, reg *Registry) ([]Value, error) {
 	lst, err := AsList(args)
 	if err != nil || !IsConcrete(&args) {
@@ -685,6 +759,9 @@ func coreSpecOf(head, args Value, reg *Registry) ([]Value, error) {
 		argv[i] = v
 	}
 	head = ResolveWordValue(head)
+	if IsBareTypeNode(&head) && IDOf(&head) == IDOf(TSelf) {
+		return []Value{NewGenInstRef(GenInstRef{Head: head, Args: argv})}, nil
+	}
 	var info *TypeSchemaInfo
 	switch {
 	case IsTypeSchema(head):
@@ -1005,6 +1082,35 @@ func coreSpecRegistry(t *testing.T) *Registry {
 		Returns: []*Type{},
 		Impl: Go(func(a []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
 			return coreSpecGenParams(a[0], reg)
+		}),
+		BarrierPos: 1,
+	})
+	// extendsq and defaultq build a parameter's spec inside a `genq`
+	// entry — `(T extends C)`, `(T default D)`, `(T extends C default D)`:
+	// the bound, or the default, is collected forward and the placeholder,
+	// or the spec `extendsq` left, comes from the stack.
+	r.Register("extendsq", Signature{
+		Params:   []FnParam{{Name: "bound", Type: TAny}, {Name: "param", Type: TType}},
+		TypeArgs: map[int]bool{1: true},
+		Returns:  []*Type{TGenParam},
+		Impl: Go(func(a []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
+			return coreSpecExtends(a[0], a[1])
+		}),
+		BarrierPos: 1,
+	})
+	r.Register("defaultq", Signature{
+		Params:  []FnParam{{Name: "d", Type: TAny}, {Name: "spec", Type: TGenParam}},
+		Returns: []*Type{TGenParam},
+		Impl: Go(func(a []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
+			return coreSpecDefault(a[0], a[1])
+		}),
+		BarrierPos: 1,
+	}, Signature{
+		Params:   []FnParam{{Name: "d", Type: TAny}, {Name: "param", Type: TType}},
+		TypeArgs: map[int]bool{1: true},
+		Returns:  []*Type{TGenParam},
+		Impl: Go(func(a []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
+			return coreSpecDefault(a[0], a[1])
 		}),
 		BarrierPos: 1,
 	})

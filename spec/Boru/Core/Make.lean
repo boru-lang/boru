@@ -171,6 +171,14 @@ def fieldValue (o : Oracle) (d : Defs) (val constraint : Value) (refusal : Strin
   match constraint with
   | .typeLit ct => plain ct
   | .newtype path => plain path
+  -- a CLASS met as its bare node — what its name evaluates to, and so
+  -- how a type ARGUMENT leaves it in an instantiation's field — carries
+  -- no rule here either, and no conversion reaches it: an instance of
+  -- the class is itself, and anything else is `unsupported`. (A field
+  -- list that was not evaluated holds the class's CONTENT instead, and a
+  -- value is unified with that.) A schema's node, and a type
+  -- parameter's, are read the same way
+  | .named path (.classType _ _ _ _ _) | .named path (.schema _ _ _ _ _ _) | .named path (.typeParam _ _ _) => plain path
   | _ => unified
 
 /-- Set a key as an ordered map does: in place where it is there, at the

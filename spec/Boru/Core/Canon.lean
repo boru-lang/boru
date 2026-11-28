@@ -78,6 +78,14 @@ def rawPayload : Value → String
   | .bool b => if b then "true" else "false"
   | _ => ""
 
+/-- A PARAMETER'S SPEC AS GO DUMPS IT, field by field: the name, the
+    bound and whether there is one, the default and whether there is
+    one, where it was written — nowhere, in a row — and its node; a spec
+    no `gen` has taken yet has none (`<nil>`). -/
+def dumpFields (name bound : String) (hasBound : Bool) (dflt : String) (hasDefault : Bool) (node : String) : String :=
+  "{" ++ name ++ " " ++ bound ++ " " ++ toString hasBound ++ " " ++ dflt ++ " " ++ toString hasDefault
+    ++ " {0 0 } " ++ node ++ "}"
+
 mutual
 
 /-- The canonical source form of one value. -/
@@ -141,10 +149,14 @@ def canon : Value → String
   -- (NUR466, as the kernel has it)
   | .schema _ _ name params body kind =>
     if name.isEmpty then
-      "Type(&{ [" ++ " ".intercalate (params.map fun n => "{" ++ n ++ "  false  false {0 0 } " ++ n ++ "}")
+      "Type(&{ [" ++ " ".intercalate (dumpParams params)
         ++ "] " ++ debugValue body ++ " " ++ toString kind ++ " Type})"
-    else "schema<" ++ name ++ ">[" ++ " ".intercalate params ++ "]"
-  | .typeParam name => name
+    else "schema<" ++ name ++ ">[" ++ " ".intercalate (params.map Value.paramName) ++ "]"
+  | .typeParam name _ _ => name
+  -- A PARAMETER'S SPEC has no print of its own either: Go's dump of it,
+  -- the node it has not been given yet among it (NUR466)
+  | .genParam n b hb d hd =>
+    "GenParam(" ++ dumpFields n (if hb then debugValue b else "") hb (if hd then debugValue d else "") hd "<nil>" ++ ")"
   -- A SURFACE prints as its contract: its name, and the operations it
   -- requires. One no program named has no print of its own — the kernel
   -- falls back to Go's dump of the payload, a pointer among it (NUR464):
@@ -234,6 +246,14 @@ def debugValue : Value → String
 def canonBound (kind : String) : Option Value → String
   | none => ""
   | some v => " " ++ kind ++ " " ++ debugValue v
+
+/-- A SCHEMA'S PARAMETERS AS GO DUMPS THEM (`dumpFields`), each with its
+    node — which reads as its name. -/
+def dumpParams : List Value → List String
+  | [] => []
+  | .genParam n b hb d hd :: rest =>
+    dumpFields n (if hb then debugValue b else "") hb (if hd then debugValue d else "") hd n :: dumpParams rest
+  | _ :: rest => dumpParams rest
 
 def debugList : List Value → List String
   | [] => []
