@@ -151,6 +151,18 @@ inductive Value where
       builds): named fields, each a type its value must be of or a
       DEFAULT its value may replace. A value node at `Map`, and a type. -/
   | options (fields : List (String × Value))
+  /-- A CLASS TYPE (core/go `ClassTypeInfo`, what `refine Class {...}`
+      builds): a nominal type with fields. `path` is the node its
+      instances sit at; `ident` is the declaration's identity; `name` is
+      the class's full name once a program names it (`Class/C`,
+      `Class/C/D`), and `stem` what that name is built on — `Class`, or
+      the parent class's name. `fields` are ALL its fields: the parent's
+      first, its own after, an override in the parent's place. -/
+  | classType (path : TypeId) (ident : Nat) (name stem : String) (fields : List (String × Value))
+  /-- AN INSTANCE OF A CLASS (core/go `ClassInstanceInfo`): its class's
+      node, name and identity (`cls`), an identity of its own, and its
+      field values. -/
+  | obj (path : TypeId) (name : String) (cls ident : Nat) (fields : List (String × Value))
   /-- `Word/__PE` — a deferred paren expression held as ONE value (what a
       map value like `{a: (1 add 2)}` is). -/
   | parenExpr (items : List Value)
@@ -425,6 +437,8 @@ def typeOf : Value → TypeId
   | fnShape _ => "Type/FunctionSignature"
   | record _ => "Node/Map"
   | options _ => "Node/Map"
+  | classType path _ _ _ _ => path
+  | obj path _ _ _ _ => path
   | bounded base _ _ _ _ => base
   | parenExpr _ => "Word/__PE"
   | splice _ => "Word/__SP"
@@ -499,6 +513,8 @@ def Value.size : Value → Nat
   | .fnShape sigs => 1 + sizeSigs sigs
   | .record fields => 1 + sizeEntries fields
   | .options fields => 1 + sizeEntries fields
+  | .classType _ _ _ _ fields => 1 + sizeEntries fields
+  | .obj _ _ _ _ fields => 1 + sizeEntries fields
   | _ => 1
 def sizeSigs : List Sig → Nat
   | [] => 0
@@ -572,6 +588,8 @@ def Value.mapTypes (f : TypeId → TypeId) : Value → Value
   | .fnShape sigs => .fnShape (mapTypesSigs f sigs)
   | .record fields => .record (mapTypesEntries f fields)
   | .options fields => .options (mapTypesEntries f fields)
+  | .classType path i n s fields => .classType (f path) i n s (mapTypesEntries f fields)
+  | .obj path n c i fields => .obj (f path) n c i (mapTypesEntries f fields)
   | v => v
 def mapTypesList (f : TypeId → TypeId) : List Value → List Value
   | [] => []

@@ -27,6 +27,18 @@ name whose stack holds function values. -/
 
 abbrev Defs := List (String × List Value)
 
+/-- A CLASS BOUND AS A VALUE IS NAMED AFTER THE BINDING (core/go
+    `InstallDef`, by `namedClassInfo`): a class met as itself — an
+    anonymous one, or the content a name stood for — takes the name
+    `Ideal/name`, or its parent class's name and then `name`. Its node and
+    its identity are what they were; every instance made of it afterwards
+    prints under the new name. Any other value is bound as it is. -/
+def Value.boundAs (v : Value) (name : String) : Value :=
+  match v with
+  | .classType path ident _ stem fields =>
+    .classType path ident ((if stem == "Class" then "Ideal" else stem) ++ "/" ++ name) stem fields
+  | v => v
+
 namespace Defs
 
 def stack (d : Defs) (name : String) : List Value := (d.lookup name).getD []
@@ -102,6 +114,27 @@ def predicateAt? (d : Defs) (path : TypeId) : Option Value :=
     match node with
     | .named p _ => p == path
     | _ => false
+
+/-- THE RESERVED TYPE-NAME PARTS ride in the binding table too (core/go
+    `Registry.RegisterPart`): a type a program defines reserves each part
+    of its name, and so does a class bound as a value (`bindValue`). The
+    reservation is never given back. -/
+def partsKey : String := " type parts"
+
+def registerPart (d : Defs) (part : String) : Defs :=
+  if (d.stack partsKey).contains (.str part) then d
+  else (partsKey, .str part :: d.stack partsKey) :: d.filter (fun (k, _) => k != partsKey)
+
+/-- BIND A VALUE THAT IS NO FUNCTION UNDER A NAME (core/go `InstallDef`).
+    A class is named after the binding (`Value.boundAs`), and every part
+    of the name it takes is reserved as a type-name part — `Ideal` and
+    the binding's name, or the parent class's parts and the name. Any
+    other value is bound as it is. -/
+def bindValue (d : Defs) (name : String) (v : Value) : Defs :=
+  match v.boundAs name with
+  | .classType path ident cname stem fields =>
+    ((cname.splitOn "/").foldl registerPart d).push name (.classType path ident cname stem fields)
+  | v => d.push name v
 
 /-- The identity counter rides in the binding table, under a name no
     program can write, so every run threads it wherever it threads the
@@ -373,7 +406,7 @@ def sigTypeMatchesAsType (v : Value) (t : TypeId) : Bool :=
   | .typeLit n => conforms n t
   | .named path _ => conforms path t
   | .newtype path => conforms path t
-  | .typedList _ _ | .typedMap _ _ | .disjunct _ | .negation _ | .fn _ _ _ _ | .fnShape _ | .record _ | .options _ => conforms v.typeOf t
+  | .typedList _ _ | .typedMap _ _ | .disjunct _ | .negation _ | .fn _ _ _ _ | .fnShape _ | .record _ | .options _ | .classType _ _ _ _ _ => conforms v.typeOf t
   | _ => false
 
 /-- Does `v` fit slot `i` of `s` by type. A slot of a NAMED type asks

@@ -2536,3 +2536,161 @@ run ; typeq O ( makeq Options {q a: 1 b: Integer } ) ; def f ( fn [q [q m:Any ] 
 run ; typeq O ( makeq Options {q a: 1 b: Integer } ) ; def f ( fn [q [q m:Any ] [q O ] [q m ] ] ) ; f/v	fn [[m:Any][Map][m]]	ERROR:undefined_word	the return reads as `Map`
 run ; typeq O ( makeq Options {q a: 1 b: Integer } ) ; makeq ( recq [q {q o: O } ] ) {q o: {q b: 2 } }	{o:{a:1 b:2}}	ERROR:undefined_word	as a RECORD's field: the instance's field is the filled map
 run ; typeq O ( makeq Options {q a: 1 b: Integer } ) ; makeq O {q b: 2 }	ERROR:make_error	ERROR:undefined_word	the name is no type `make` builds over either
+
+# --- a class -----------------------------------------------------------------------
+# `classq {q field: … }` builds a CLASS — what `class {...}` runs: a nominal type
+# with fields, each resolved by the kernel's rule for one (`ResolveFieldType`), under
+# a fresh anonymous node. `typeq Name ( classq … )` names it: a node under `Class`.
+# An anonymous class prints a random identifier, and is in no row. core/ts has no
+# class.
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; C	C	ERROR:undefined_word	A NAMED CLASS is a node under `Class`, and reads as its name
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; [: C ]	[:object<Class/C>{a:Integer b:'dflt'}]	ERROR:undefined_word	inside a shape the name is its content: `object<Name>{fields}`
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; tyq C	C	ERROR:undefined_word	a class is a type
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; ifq [q C ] [q 'y' ] [q 'n' ]	'y'	ERROR:undefined_word	and true as a condition
+run classq 5	ERROR:classq_invalid_spec	ERROR:undefined_word	the fields must be a map
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; meetq C C	C	ERROR:undefined_word	against itself it is itself
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; meetq C Class	C	ERROR:undefined_word	it sits under `Class`: the meet is the node
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; meetq C Ideal	C	ERROR:undefined_word	and under `Ideal`
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; meetq C Map	ERROR:fixture_no_meet	ERROR:undefined_word	it is NOT under `Map`: no meet
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; meetq C {q a: 5 b: 'x' }	ERROR:fixture_no_meet	ERROR:undefined_word	a map that has its fields is no member
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; typeq E ( classq {q a: Integer b: 'dflt' } ) ; meetq C E	ERROR:fixture_no_meet	ERROR:undefined_word	two classes of the same fields are two classes: no meet
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; d( C Integer )	Integer tor object<Class/C>{a:Integer b:'dflt'}	ERROR:undefined_word	in a union the name is its content, after the scalars
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; recq [q {q c: C } ]	record{c:object<Class/C>{a:Integer b:'dflt'}}	ERROR:undefined_word	a record's field that names a class is the class
+
+# --- an instance of a class --------------------------------------------------------
+# `makeq C {…}` makes an INSTANCE (core/go `makeClassInstance`): a value at the
+# class's node, holding every field. A field that is a value is its DEFAULT; a
+# field that is a bare type is required.
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; makeq C {q a: 5 }	Class/C{a:5 b:'dflt'}	ERROR:undefined_word	AN INSTANCE: `a` given, `b` its default. It prints as the class's name and its fields
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; makeq C {q a: 5 b: 'x' }	Class/C{a:5 b:'x'}	ERROR:undefined_word	a default replaced
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; makeq C {q }	ERROR:make_error	ERROR:undefined_word	a REQUIRED field left out: refused
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; makeq C {q a: 5 c: 1 }	ERROR:make_error	ERROR:undefined_word	a field the class does not have: refused
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; makeq C [q 5 ]	ERROR:make_error	ERROR:undefined_word	an instance is made from a map only
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; makeq C {q a: 'x' }	ERROR:type_error	ERROR:undefined_word	a field of a bare type is UNIFIED with the value: a String for an Integer field is refused
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; makeq C {q a: 5 b: 7 }	ERROR:type_error	ERROR:undefined_word	a DEFAULT takes a value of its own type: an Integer for a String default is refused
+run ; typeq K ( classq {q a: 1 } ) ; makeq K {q a: 2 }	Class/K{a:2}	ERROR:undefined_word	an Integer default takes another Integer
+run ; typeq K ( classq {q a: String } ) ; makeq K {q a: 7 }	ERROR:type_error	ERROR:undefined_word	NUR453: a class's field CONVERTS NOTHING — a record's String field would make 7 into '7'
+run ; typeq K ( classq {q a: d( Integer String ) } ) ; makeq K {q a: 'x' }	Class/K{a:'x'}	ERROR:undefined_word	a union field: a member of it
+run ; typeq K ( classq {q a: d( Integer String ) } ) ; makeq K {q a: true }	ERROR:type_error	ERROR:undefined_word	and not what is none
+run ; typeq K ( classq {q a: [: Integer ] } ) ; makeq K {q a: [q 1 2 ] }	Class/K{a:[1 2]}	ERROR:undefined_word	a typed-list field: a list of that type
+run ; typeq K ( classq {q a: [: Integer ] } ) ; makeq K {q a: [q 'x' ] }	ERROR:type_error	ERROR:undefined_word	and not one of another
+run ; typeq K ( classq {q a: d( Integer String ) } ) ; makeq K {q }	Class/K{a:Integer tor String}	ERROR:undefined_word	NUR456: a field that is a union, left out, IS the union — any field but a bare type is a default
+run ; typeq K ( classq {q a: [: Integer ] } ) ; makeq K {q }	Class/K{a:[:Integer]}	ERROR:undefined_word	NUR456: and a typed list, the type
+run ; typeq Pos ( refineq Integer ) ; typeq K ( classq {q a: Pos } ) ; makeq K {q a: 5 }	Class/K{a:Pos}	ERROR:undefined_word	NUR458: a NEWTYPE field given a plain value holds the NEWTYPE — the unification's swap is stored, and the 5 is gone
+run ; typeq Pos ( refineq Integer ) ; typeq K ( classq {q a: Pos } ) ; def x ( tagq Pos 5 ) ; makeq K { a: x }	Class/K{a:5}	ERROR:undefined_word	(a value tagged with the newtype is kept)
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; typeq E ( classq {q c: C } ) ; def x ( makeq C {q a: 1 } ) ; makeq E { c: x }	Class/E{c:Class/C{a:1 b:'dflt'}}	ERROR:undefined_word	A FIELD THAT IS A CLASS takes an instance of it
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; typeq E ( classq {q c: C } ) ; makeq E {q c: {q a: 1 b: 'x' } }	ERROR:type_error	ERROR:undefined_word	and no map that has its fields
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; makeq ( recq [q {q c: C } ] ) [ ( makeq C {q a: 1 } ) ]	{c:Class/C{a:1 b:'dflt'}}	ERROR:undefined_word	a record's field of a class takes an instance
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; ifq [q ( makeq C {q a: 5 } ) ] [q 'y' ] [q 'n' ]	'y'	ERROR:undefined_word	an instance is true as a condition
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; makeq String ( makeq C {q a: 5 } )	"Class/C{a:5 b:'dflt'}"	ERROR:undefined_word	its text is its print
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; makeq C ( makeq C {q a: 5 } )	ERROR:make_error	ERROR:undefined_word	an instance is no map to make another from
+
+# --- an instance and its class -----------------------------------------------------
+# A class is NOMINAL: its members are the values at its node, or under it.
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; meetq C ( makeq C {q a: 5 } )	Class/C{a:5 b:'dflt'}	ERROR:undefined_word	AN INSTANCE IS A MEMBER of its class: the meet is the instance
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; meetq ( makeq C {q a: 5 } ) C	Class/C{a:5 b:'dflt'}	ERROR:undefined_word	from either side
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; meetq ( makeq C {q a: 5 } ) Class	Class/C{a:5 b:'dflt'}	ERROR:undefined_word	and of `Class`
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; meetq ( makeq C {q a: 5 } ) Any	Class/C{a:5 b:'dflt'}	ERROR:undefined_word	and of `Any`
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; meetq ( makeq C {q a: 5 } ) Map	ERROR:fixture_no_meet	ERROR:undefined_word	an instance is no Map
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; meetq ( makeq C {q a: 5 } ) {q a: 5 b: 'dflt' }	ERROR:fixture_no_meet	ERROR:undefined_word	nor the map of its fields
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; meetq ( makeq C {q a: 5 } ) ( notq C )	ERROR:fixture_no_meet	ERROR:undefined_word	it is outside the class's complement
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; meetq [ ( makeq C {q a: 5 } ) ] [: C ]	[Class/C{a:5 b:'dflt'}]	ERROR:undefined_word	a typed list of the class takes a list of instances
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; def f ( fn [q [q m:C ] [q Any ] [q 'hit' ] ] ) ; f ( makeq C {q a: 5 } )	'hit'	ERROR:undefined_word	A SLOT DECLARED AS THE CLASS takes an instance
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; def f ( fn [q [q m:C ] [q Any ] [q 'hit' ] ] ) ; f {q a: 5 b: 'x' }	ERROR:signature_error	ERROR:undefined_word	and refuses a map
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; def f ( fn [q [q m:Any ] [q C ] [q m ] ] ) ; f ( makeq C {q a: 5 } )	Class/C{a:5 b:'dflt'}	ERROR:undefined_word	a RETURN declared as it passes an instance
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; def f ( fn [q [q m:Any ] [q C ] [q m ] ] ) ; f {q a: 5 b: 'x' }	ERROR:type_error	ERROR:undefined_word	and refuses a map
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; def x ( makeq C {q a: 5 } ) ; meetq x x	Class/C{a:5 b:'dflt'}	ERROR:undefined_word	AN INSTANCE HAS AN IDENTITY: with itself it unifies
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; def x ( makeq C {q a: 5 } ) ; def y x ; unifyq x y	true	ERROR:undefined_word	under another name too
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; meetq ( makeq C {q a: 5 } ) ( makeq C {q a: 5 } )	ERROR:fixture_no_meet	ERROR:undefined_word	NUR457: two instances of the same fields have no meet
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; def x ( makeq C {q a: 5 } ) ; undef C ; x	Class/C{a:5 b:'dflt'}	ERROR:undefined_word	an instance outlives its class's name
+
+# --- a class that extends a class --------------------------------------------------
+# `subq {q field: … } Parent` builds a class under the parent's node. It has the
+# parent's fields and its own; a field the parent has may only be NARROWED.
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; typeq D ( subq {q c: Boolean } C ) ; D	D	ERROR:undefined_word	a subclass is a node under its parent
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; typeq D ( subq {q c: Boolean } C ) ; [: D ]	[:object<Class/C/D>{a:Integer b:'dflt' c:Boolean}]	ERROR:undefined_word	it has the parent's fields first, then its own; its name is the parent's and then its own
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; typeq D ( subq {q c: Boolean } C ) ; makeq D {q a: 5 c: true }	Class/C/D{a:5 b:'dflt' c:true}	ERROR:undefined_word	AN INSTANCE OF A SUBCLASS holds every field, the parent's default among them
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; typeq D ( subq {q c: Boolean } C ) ; makeq D {q a: 5 }	ERROR:make_error	ERROR:undefined_word	its own required field left out: refused
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; typeq D ( subq {q c: Boolean } C ) ; meetq C ( makeq D {q a: 5 c: true } )	Class/C/D{a:5 b:'dflt' c:true}	ERROR:undefined_word	an instance of the subclass IS A MEMBER of the parent
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; typeq D ( subq {q c: Boolean } C ) ; def f ( fn [q [q m:C ] [q Any ] [q 'hit' ] ] ) ; f ( makeq D {q a: 5 c: true } )	'hit'	ERROR:undefined_word	a slot of the parent takes it
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; typeq D ( subq {q c: Boolean } C ) ; def f ( fn [q [q m:D ] [q Any ] [q 'hit' ] ] ) ; f ( makeq C {q a: 5 } )	ERROR:signature_error	ERROR:undefined_word	a slot of the subclass refuses an instance of the parent
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; typeq D ( subq {q c: Boolean } C ) ; meetq C D	D	ERROR:undefined_word	the meet of a class and its subclass is the subclass
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; typeq D ( subq {q c: Boolean } C ) ; meetq D ( makeq C {q a: 5 } )	D	ERROR:undefined_word	an instance of the PARENT, unified with the subclass, is the subclass TYPE: the unification's swap, as for a newtype
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; typeq D ( subq {q a: 5 } C ) ; makeq D {q }	Class/C/D{a:5 b:'dflt'}	ERROR:undefined_word	A FIELD NARROWED: the parent's required Integer is the subclass's default 5
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; typeq D ( subq {q a: String } C ) ; D	ERROR:classq_invalid_spec	ERROR:undefined_word	a field that does not unify with the parent's cannot replace it
+run subq {q a: 1 } Integer	ERROR:classq_invalid_spec	ERROR:undefined_word	the parent must be a class
+
+# --- a name bound under a class ----------------------------------------------------
+# `tagq C v` is the typed bind, `def x:C v` (basic's `DefTypedHandler`, its class
+# arm): a map is MADE into an instance; an instance of that very class is bound as
+# it is; anything else is unified with the class.
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; tagq C {q a: 5 }	Class/C{a:5 b:'dflt'}	ERROR:undefined_word	A MAP bound under a class is MADE into an instance: `def x:C {a:5}` is `def x (make C {a:5})`
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; tagq C {q a: 5 zz: 1 }	ERROR:make_error	ERROR:undefined_word	and refused as `make` refuses it: a field the class does not have
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; tagq C {q }	ERROR:make_error	ERROR:undefined_word	a required field left out
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; tagq C {q a: 'x' }	ERROR:type_error	ERROR:undefined_word	a field's value that is not of its type
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; tagq C ( makeq C {q a: 5 } )	Class/C{a:5 b:'dflt'}	ERROR:undefined_word	AN INSTANCE of the class is bound as it is
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; def x ( makeq C {q a: 5 } ) ; def y ( tagq C x ) ; unifyq x y	true	ERROR:undefined_word	the same instance, not another of its fields
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; typeq D ( subq {q c: Boolean } C ) ; tagq C ( makeq D {q a: 5 c: true } )	Class/C/D{a:5 b:'dflt' c:true}	ERROR:undefined_word	an instance of a SUBCLASS is a member of the class: bound as it is
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; typeq D ( subq {q c: Boolean } C ) ; tagq D ( makeq C {q a: 5 } )	ERROR:fixture_not_a_member	ERROR:undefined_word	an instance of the PARENT is no member of the subclass
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; typeq E ( classq {q a: Integer b: 'dflt' } ) ; tagq E ( makeq C {q a: 5 } )	ERROR:fixture_not_a_member	ERROR:undefined_word	nor is an instance of another class of the same fields
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; tagq C 5	ERROR:fixture_not_a_member	ERROR:undefined_word	a value that is no map and no instance is refused
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; tagq C [q 5 ]	ERROR:fixture_not_a_member	ERROR:undefined_word	a list too: a class takes no list of values, as a record does
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; typeq D ( subq {q c: Boolean } C ) ; tagq D {q a: 5 c: true }	Class/C/D{a:5 b:'dflt' c:true}	ERROR:undefined_word	a map under a subclass: an instance of the subclass
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; typeq D ( subq {q c: Boolean } C ) ; tagq C D	D	ERROR:undefined_word	a SUBCLASS put to the class is the subclass
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; typeq D ( subq {q c: Boolean } C ) ; tagq D C	ERROR:fixture_not_a_member	ERROR:undefined_word	and the class put to its subclass is refused
+
+# --- a class bound as a value ------------------------------------------------------
+# A class met as itself — built in place, with no type name — and bound by `def`, or
+# to a parameter, is NAMED after the binding (core/go `InstallDef`): `Ideal/name`,
+# or its parent class's name and then `name`.
+run ; def k ( classq {q a: 1 } ) ; k	object<Ideal/k>{a:1}	ERROR:undefined_word	A CLASS BOUND UNDER A PLAIN NAME is named after it: `Ideal/k`
+run ; def k ( classq {q a: 1 } ) ; makeq k {q }	Ideal/k{a:1}	ERROR:undefined_word	and so are its instances
+run ; def k ( classq {q a: 1 } ) ; makeq k {q a: 2 }	Ideal/k{a:2}	ERROR:undefined_word	it is the class it was: a default replaced
+run ; def k ( classq {q a: 1 } ) ; meetq k ( makeq k {q } )	Ideal/k{a:1}	ERROR:undefined_word	its instance is a member of it
+run ; def k ( classq {q a: 1 } ) ; unifyq k k	true	ERROR:undefined_word	it unifies with itself
+run ; def k ( classq {q a: 1 } ) ; def j k ; j	object<Ideal/j>{a:1}	ERROR:undefined_word	NUR460: bound again under another name, it is named again
+run ; def k ( classq {q a: 1 } ) ; def j k ; makeq k {q }	Ideal/k{a:1}	ERROR:undefined_word	(the first binding keeps the first name)
+run ; def k ( classq {q a: 1 } ) ; def j k ; meetq ( makeq j {q } ) k	Ideal/j{a:1}	ERROR:undefined_word	the two names are ONE class: an instance made under one is a member under the other
+run ; def k ( classq {q a: 1 } ) ; def x ( makeq k {q } ) ; def j k ; x	Ideal/k{a:1}	ERROR:undefined_word	an instance keeps the name it was made under
+run ; def k ( classq {q a: 1 } ) ; def j ( subq {q b: 2 } k ) ; j	object<Ideal/k/j>{a:1 b:2}	ERROR:undefined_word	a class that extends it, bound under a name: the parent's name, then its own
+run ; def k ( classq {q a: 1 } ) ; def j ( subq {q b: 2 } k ) ; makeq j {q }	Ideal/k/j{a:1 b:2}	ERROR:undefined_word	and its instance
+run ; def tf ( fn [q [q n:Any ] [q Any ] [q n ] ] ) ; tf ( classq {q a: 1 } )	object<Ideal/n>{a:1}	ERROR:undefined_word	NUR460: A PARAMETER names it too — the class a function hands back carries the callee's parameter name
+run ; def tf ( fn [q [q n:Any ] [q Any ] [q makeq n {q } ] ] ) ; tf ( classq {q a: 1 } )	Ideal/n{a:1}	ERROR:undefined_word	NUR460: and so does an instance made in the body
+run ; def k ( classq {q a: 1 } ) ; afn n [q makeq n {q } ] k	Ideal/n{a:1}	ERROR:undefined_word	NUR460: a class that had a name, handed to a function, is renamed in its frame
+run ; def k ( classq {q a: 1 } ) ; typeq K k ; makeq K {q }	Class/K{a:1}	ERROR:undefined_word	installed under a TYPE name it is a class of that name, under `Class`
+run ; def k ( classq {q a: 1 } ) ; typeq K k ; makeq k {q }	Ideal/k{a:1}	ERROR:undefined_word	(and the plain name is what it was)
+
+# --- a class copied under another type name ----------------------------------------
+# `typeq X ( refineq C )` — the shipped `def X refine C`, a bare `refine` of a class —
+# and `typeq X k` of a class bound as a value install a class of the SAME fields under
+# a node of its own, beside the original and not under it.
+run ; typeq C ( classq {q a: Integer } ) ; typeq X ( refineq C ) ; [: X ]	[:object<Class/X>{a:Integer}]	ERROR:undefined_word	A BARE `refine` OF A CLASS is a class of the same fields, named for itself
+run ; typeq C ( classq {q a: Integer } ) ; typeq X ( refineq C ) ; makeq X {q a: 1 }	Class/X{a:1}	ERROR:undefined_word	its instances are its own
+run ; typeq C ( classq {q a: Integer } ) ; typeq X ( refineq C ) ; meetq X C	ERROR:fixture_no_meet	ERROR:undefined_word	it is NOT under the class it copies: the two have no meet
+run ; typeq C ( classq {q a: Integer } ) ; typeq X ( refineq C ) ; meetq C ( makeq X {q a: 1 } )	ERROR:fixture_no_meet	ERROR:undefined_word	its instance is no member of the original
+run ; typeq C ( classq {q a: Integer } ) ; typeq X ( refineq C ) ; meetq X ( makeq C {q a: 1 } )	ERROR:fixture_no_meet	ERROR:undefined_word	nor the original's of it
+run ; typeq C ( classq {q a: Integer } ) ; typeq X ( refineq C ) ; def f ( fn [q [q m:X ] [q Any ] [q 'hit' ] ] ) ; f ( makeq C {q a: 1 } )	ERROR:signature_error	ERROR:undefined_word	a slot declared as it refuses the original's instance
+run ; typeq C ( classq {q a: Integer } ) ; typeq X ( refineq C ) ; tagq X ( makeq C {q a: 1 } )	Class/C{a:1}	ERROR:undefined_word	NUR459: but the TYPED BIND takes it — the copy has the original's IDENTITY, and the bind asks only that
+run ; typeq C ( classq {q a: Integer } ) ; typeq X ( refineq C ) ; tagq C ( makeq X {q a: 1 } )	Class/X{a:1}	ERROR:undefined_word	NUR459: and the other way round
+run ; typeq C ( classq {q a: Integer } ) ; typeq X ( refineq C ) ; tagq X {q a: 1 }	Class/X{a:1}	ERROR:undefined_word	a map bound under the copy is an instance of the copy
+run ; typeq C ( classq {q a: Integer } ) ; typeq X ( refineq C ) ; typeq Y ( subq {q b: 1 } X ) ; makeq Y {q a: 1 }	Class/X/Y{a:1 b:1}	ERROR:undefined_word	a class that extends the copy is under the copy
+run ; def k ( classq {q a: 1 } ) ; typeq K k ; meetq K ( makeq k {q } )	ERROR:fixture_no_meet	ERROR:undefined_word	a class bound as a value and installed under a type name: two classes — an instance of one is no member of the other
+run ; def k ( classq {q a: 1 } ) ; typeq K k ; tagq K ( makeq k {q } )	Ideal/k{a:1}	ERROR:undefined_word	NUR459: and the typed bind takes it all the same
+
+# --- a class's default of a declared type ------------------------------------------
+# A default takes a value of the default's own TYPE, and the type's own rule decides
+# (core/go `MakeClassFieldValue`, `val.Is`): a declared predicate is put to the value,
+# a newtype is nominal.
+run ; typeq Pr ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q ifq [q unifyq n ( gtq 0 Integer ) ] [q n ] [q none ] ] ] ) ) ; def dv ( tagq Pr 5 ) ; typeq K ( classq { a: dv } ) ; makeq K {q }	Class/K{a:5}	ERROR:undefined_word	a default tagged with a declared predicate: left out, the field is the default
+run ; typeq Pr ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q ifq [q unifyq n ( gtq 0 Integer ) ] [q n ] [q none ] ] ] ) ) ; def dv ( tagq Pr 5 ) ; typeq K ( classq { a: dv } ) ; makeq K {q a: 2 }	Class/K{a:2}	ERROR:undefined_word	A VALUE IS PUT TO THE PREDICATE: a plain Integer it takes is the field's value, as it was given
+run ; typeq Pr ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q ifq [q unifyq n ( gtq 0 Integer ) ] [q n ] [q none ] ] ] ) ) ; def dv ( tagq Pr 5 ) ; typeq K ( classq { a: dv } ) ; makeq K {q a: -2 }	ERROR:type_error	ERROR:undefined_word	and one it refuses is refused
+run ; typeq Pos ( refineq Integer ) ; def dv ( tagq Pos 5 ) ; typeq K ( classq { a: dv } ) ; makeq K {q a: 2 }	ERROR:type_error	ERROR:undefined_word	a default tagged with a NEWTYPE is nominal: a plain Integer is no member
+run ; typeq Pos ( refineq Integer ) ; def dv ( tagq Pos 5 ) ; typeq K ( classq { a: dv } ) ; makeq K { a: dv }	Class/K{a:5}	ERROR:undefined_word	and a value tagged with it is
+
+# --- a class bound as a value reserves its name ------------------------------------
+# The name a binding gives a class is registered part by part (core/go `InstallDef`,
+# `RegisterPart`), as a type's name is: no later type name may have one of the parts.
+run ; def k ( classq {q a: 1 } ) ; typeq Zed/k 1	ERROR:type_error	ERROR:undefined_word	NUR460: the binding RESERVES its name as a type-name part: a type name that has `k` in it is refused
+run ; def k ( classq {q a: 1 } ) ; undef k ; typeq Zed/k 1	ERROR:type_error	ERROR:undefined_word	NUR460: and the reservation outlives the binding
+run ; def tf ( fn [q [q n:Any ] [q Any ] [q n ] ] ) ; def x ( tf ( classq {q a: 1 } ) ) ; typeq Zed/n 1	ERROR:type_error	ERROR:undefined_word	NUR460: a PARAMETER a class was bound to reserves its name too
+run ; def k 5 ; typeq Zed/k 1 ; Zed/k	Zed/k	ERROR:undefined_word	(a name bound to any other value reserves nothing)

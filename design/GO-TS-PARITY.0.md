@@ -579,6 +579,12 @@ Three things from it are worth carrying even if the tables are never read:
   `OptionsTypeInfo` and no options arm in its map unifier: the 59 rows
   of `core/spec/divergent.tsv` that pin one — built through `makeq
   Options` — are on the Go column.
+- **The class is not ported** (2026-11-28). core/ts has no
+  `ClassTypeInfo`, no instance value and no class arm in its unifier:
+  the 115 rows of `core/spec/divergent.tsv` that pin a class, an
+  instance, a class that extends one and a class bound as a value —
+  through the `classq` and `subq` fixtures, the kernel's own field rule
+  and its own type minting — are on the Go column.
 - NUR059: canon still renders sugar tags, `/r` and `/N` word modifiers,
   and paren groups in debug spelling. Both engines agree, so it is render
   quality rather than parity — pinned by corpus rows so a one-sided fix

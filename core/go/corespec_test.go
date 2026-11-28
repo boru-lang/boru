@@ -472,6 +472,42 @@ func coreSpecItem(t *testing.T, r *Registry, toks []string, pos int) (Value, int
 	return coreSpecToken(toks[pos]), pos + 1
 }
 
+// coreSpecMakeErr is a refusal of `make` as the corpus reads it: one that
+// carries a taxonomy code is itself, and one that carries none is the
+// fixture's `make_error`.
+func coreSpecMakeErr(err error) error {
+	var be *BoruError
+	if errors.As(err, &be) {
+		return err
+	}
+	return &BoruError{Code: "make_error", Detail: err.Error()}
+}
+
+// coreSpecClassBind is the typed bind under a CLASS (basic's
+// DefTypedHandler, its class arm): a plain map is made into an instance,
+// an instance of that very class — by the class's identity — is bound as
+// it is, and anything else is unified with the class.
+func coreSpecClassBind(content, v Value, reg *Registry, refused error) ([]Value, error) {
+	info, _ := AsClassType(content)
+	if v.Parent().Equal(TMap) {
+		made, err := MakeObject(info, v, reg)
+		if err != nil {
+			return nil, coreSpecMakeErr(err)
+		}
+		return made, nil
+	}
+	if IsClassInstance(v) {
+		if oi, _ := AsClassInstance(v); oi.TypeRef != nil && oi.TypeRef.ID == info.ID {
+			return []Value{v}, nil
+		}
+	}
+	unified, ok := UnifyR(v, content, reg)
+	if !ok {
+		return nil, refused
+	}
+	return []Value{unified}, nil
+}
+
 // coreSpecRegistry is the fixture: a bare registry plus ONE word, so the
 // registry, signature matching, dispatch and the step loop are all exercised
 // without a word library.
@@ -716,6 +752,64 @@ func coreSpecRegistry(t *testing.T) *Registry {
 		}),
 		BarrierPos: 1,
 	})
+	// classq is the CLASS constructor — what `refine Class {...}` runs: a map
+	// of field declarations, each resolved by the kernel's own rule
+	// (ResolveFieldType), under a fresh anonymous class node. subq is the
+	// same with a PARENT class: a field the parent has may only be
+	// narrowed, and the new class is minted under the parent's node.
+	coreSpecClass := func(word string, fieldsVal Value, parent *ClassTypeInfo, reg *Registry) ([]Value, error) {
+		m, merr := AsMutableMap(fieldsVal)
+		if !fieldsVal.Parent().Equal(TMap) || merr != nil {
+			return nil, &BoruError{Code: "classq_invalid_spec", Detail: word + ": the fields must be a map"}
+		}
+		fields := NewOrderedMap()
+		for _, key := range m.Keys() {
+			val, _ := m.Get(key)
+			fields.Set(key, ResolveFieldType(reg, val))
+		}
+		parentDef := TClass
+		if parent != nil {
+			inherited := parent.AllFields()
+			for _, key := range fields.Keys() {
+				child, _ := fields.Get(key)
+				if pc, ok := inherited.Get(key); ok {
+					if _, uok := Unify(pc, child); !uok {
+						return nil, &BoruError{Code: "classq_invalid_spec", Detail: word + ": field " + key + " cannot expand the parent's"}
+					}
+				}
+			}
+			if parent.Type != nil {
+				parentDef = parent.Type
+			}
+		}
+		id := GenerateObjectTypeID()
+		info := ClassTypeInfo{Fields: fields, Parent: parent, ID: id}
+		return []Value{NewClassType(reg.Types.MintType(id, parentDef), info)}, nil
+	}
+	r.Register("classq", Signature{
+		Params:  []FnParam{{Name: "fields", Type: TAny}},
+		Returns: []*Type{TAny},
+		Impl: Go(func(a []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
+			return coreSpecClass("classq", a[0], nil, reg)
+		}),
+		BarrierPos: 1,
+	})
+	r.Register("subq", Signature{
+		Params:  []FnParam{{Name: "fields", Type: TAny}, {Name: "parent", Type: TAny}},
+		Returns: []*Type{TAny},
+		Impl: Go(func(a []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
+			parent := a[1]
+			if body, ok := TypeContentOf(parent); ok && IsBareTypeNode(&parent) {
+				parent = body
+			}
+			if !IsClassType(&parent) {
+				return nil, &BoruError{Code: "classq_invalid_spec", Detail: "subq: the parent must be a class type"}
+			}
+			info, _ := AsClassType(parent)
+			return coreSpecClass("subq", a[0], &info, reg)
+		}),
+		BarrierPos: 2,
+	})
 	// makeq is `make`: the kernel's own dispatcher (MakeHandler) — the type
 	// first, then the source value. Its refusals that are no taxonomy code
 	// are the fixture's `make_error`.
@@ -725,11 +819,7 @@ func coreSpecRegistry(t *testing.T) *Registry {
 		Impl: Go(func(a []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
 			out, err := MakeHandler(a, nil, nil, reg)
 			if err != nil {
-				var be *BoruError
-				if errors.As(err, &be) {
-					return nil, err
-				}
-				return nil, &BoruError{Code: "make_error", Detail: err.Error()}
+				return nil, coreSpecMakeErr(err)
 			}
 			return out, nil
 		}),
@@ -843,15 +933,25 @@ func coreSpecRegistry(t *testing.T) *Registry {
 	// (basic's defTypedHandler). For a nominal newtype the value is unified
 	// with the newtype's nearest BUILTIN ancestor and, where that holds,
 	// handed back RETAGGED with the newtype (MintRetagged): the one way a
-	// value comes to carry a type a program defined. For any other type the
-	// answer is the unification's. A value that does not unify is the
-	// fixture's own error.
+	// value comes to carry a type a program defined. For a class a map is
+	// made into an instance. For any other type the answer is the
+	// unification's. A value that does not unify is the fixture's own
+	// error.
 	r.Register("tagq", Signature{
 		Params:   []FnParam{{Name: "t", Type: TAny}, {Name: "v", Type: TAny}},
 		TypeArgs: map[int]bool{0: true},
 		Returns:  []*Type{TAny},
 		Impl: Go(func(a []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
 			refused := &BoruError{Code: "fixture_not_a_member", Detail: "tagq: the value does not unify with the type"}
+			// A CLASS's typed bind (basic's DefTypedHandler, its class arm).
+			// The handler reads the class the name is BOUND to — the class
+			// itself, not its node — so a class never takes the newtype arm
+			// below: a plain map is MADE into an instance (`def x:C {…}` is
+			// `def x (make C {…})`), an instance of that very class is bound
+			// as it is, and anything else is unified with the class.
+			if content, ok := TypeContentOf(a[0]); ok && IsClassType(&content) {
+				return coreSpecClassBind(content, a[1], reg, refused)
+			}
 			if def := ValueType(a[0]); IsBareTypeNode(&a[0]) && def.Origin() == OriginUserDef && !HasConstraintUnify(def) {
 				root := def.Parent()
 				for root != nil && root.Origin() == OriginUserDef {

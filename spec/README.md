@@ -31,7 +31,7 @@ The specification is three things at once, on purpose:
 | [`Boru/Core/Engine.lean`](Boru/Core/Engine.lean) | the step loop |
 | [`Boru/Core/FnSpec.lean`](Boru/Core/FnSpec.lean) | a function's written specification read into signatures, and the install that compiles it under a name |
 | [`Boru/Core/TypeInstall.lean`](Boru/Core/TypeInstall.lean) | a type a program defines: the alias, the minted node, the installer's checks |
-| [`Boru/Core/Make.lean`](Boru/Core/Make.lean) | `make`: a record instance, an options type, the conversions, a newtype as the target |
+| [`Boru/Core/Make.lean`](Boru/Core/Make.lean) | `make`: a record instance, an options type, a class instance, the conversions, a newtype as the target |
 | [`Boru/Core/Theorems/`](Boru/Core/Theorems) | what is proved |
 | [`Boru/Corespec/`](Boru/Corespec), [`Corespec.lean`](Corespec.lean) | the corpus notation, the fixture words, and the runner |
 | [`COVERAGE.md`](COVERAGE.md) | which kernel mechanisms are specified, and which are not yet |
@@ -178,7 +178,13 @@ converts (NUR453); and a record type has no members but at a parameter
 and a return — the instance `make` built is not one (NUR454); and an
 options field is a default wherever it is not a bare type, so a union
 of literal values, a bounded scalar and a typed container constrain
-nothing but the value's family (NUR456). One more
+nothing but the value's family (NUR456); and of the class: two
+instances of equal fields do not unify (NUR457); a newtype field given
+a plain value holds the newtype, and the value is gone (NUR458); a class
+copied under another type name keeps the original's identity, so the
+typed bind takes one's instance under the other's name though it is no
+member (NUR459); and every binding renames a class, a function's
+parameter included, and reserves the name it gives (NUR460). One more
 is recorded and not modelled: `make Integer` of a number text beyond 64
 bits is the processor's answer (NUR452). And on one the specification
 states the rule where the kernel departs from it, with no row to pin

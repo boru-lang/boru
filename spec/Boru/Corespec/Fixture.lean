@@ -120,6 +120,8 @@ def fixtureDefs : Defs :=
     word "fnsig" [p "spec" TList] [TAny] 1,
     word "recq" [p "fields" TList] [TAny] 1,
     word "makeq" [p "type" TAny, p "src" TAny] [TAny] 2,
+    word "classq" [p "fields" TAny] [TAny] 1,
+    word "subq" [p "fields" TAny, p "parent" TAny] [TAny] 2,
     -- a function DECLARED a predicate: `fnpred`'s mark
     word "fnpredq" [p "f" TAny] [TAny] 1,
     -- the BOUNDED-SCALAR constructors: a bound and a scalar type — the
@@ -136,6 +138,30 @@ def fixtureDefs : Defs :=
     (n, [match v with
          | .fn name sigs _ pred => .fn name sigs (i + 1) pred
          | v => v])
+
+/-- BUILD A CLASS (the shipped `refine Class {...}`): each field resolved
+    by the kernel's rule for one, under a fresh anonymous node — the
+    parent class's, or `Class`. A field the parent has may only be
+    narrowed: the two must unify. The class holds ALL its fields, the
+    parent's first, an override in the parent's place. -/
+private def classOf (word : String) (d : Defs) (fieldsVal : Value) (parent : Option Value) :
+    Except BoruError (List Value × Defs) := do
+  let entries ← match fieldsVal.unquote with
+    | .map es _ => pure es
+    | _ => throw { code := "classq_invalid_spec", detail := word ++ ": the fields must be a map" }
+  let own ← entries.foldlM (init := ([] : List (String × Value))) fun acc (k, v) =>
+    match FnSpec.resolveFieldType d v with
+    | .ok t => pure (Make.setKey acc k t)
+    | .error _ => throw { code := "unmodelled", detail := word ++ ": a field outside the model" }
+  let (ppath, stem, inherited) : TypeId × String × List (String × Value) := match parent with
+    | some (.classType p _ n _ fs) => (p, n, fs)
+    | _ => ("Ideal/Class", "Class", [])
+  match own.find? (fun (k, child) => (inherited.lookup k).any fun pc => (unify pc child).isNone) with
+  | some (k, _) => throw { code := "classq_invalid_spec", detail := word ++ ": field " ++ k ++ " cannot expand the parent's" }
+  | none => pure ()
+  let all := own.foldl (fun acc (k, v) => Make.setKey acc k v) inherited
+  let (ident, d) := d.freshIdent
+  pure ([.classType (mintedPath ppath "" ident) ident "" stem all], d)
 
 /-- The elements a fixture reads from a List-typed argument: a plain
     list's, or the ones a typed list retains. A typed list that retains
@@ -225,8 +251,16 @@ def fixtureNatives : Natives :=
     -- `make`: the kernel's dispatcher, the type first and then the source
     ("makeq", .asking fun o _ a d =>
       match Make.make o d (a.getD 0 .none) (a.getD 1 .none) with
-      | .ok v => pure ([v], d)
+      | .ok (v, d) => pure ([v], d)
       | .error e => throw e),
+    -- `classq` builds a CLASS from a map of field declarations; `subq`
+    -- one that extends a parent class
+    ("classq", .plain fun a d => classOf "classq" d (a.getD 0 .none) none),
+    ("subq", .plain fun a d =>
+      match (a.getD 1 .none).unquote with
+      | .named _ (.classType p i n s f) => classOf "subq" d (a.getD 0 .none) (some (.classType p i n s f))
+      | .classType p i n s f => classOf "subq" d (a.getD 0 .none) (some (.classType p i n s f))
+      | _ => throw { code := "classq_invalid_spec", detail := "subq: the parent must be a class type" }),
     -- `fnsig` reads PAIRS — a function minus its body — by the reader
     -- `fn` reads triples with
     ("fnsig", .plain fun a d => do
@@ -366,8 +400,9 @@ def fixtureNatives : Natives :=
       | v => pure ([v], d)),
     -- THE TYPED BIND (basic's `def x:T v`). For a newtype: the value is
     -- unified with the newtype's nearest BUILTIN ancestor and, where that
-    -- holds, handed back tagged with the newtype. For any other type the
-    -- answer is the unification's
+    -- holds, handed back tagged with the newtype. For a class a map is
+    -- made into an instance. For any other type the answer is the
+    -- unification's
     ("tagq", .asking fun o run a d =>
       let t := (a.getD 0 .none).unquote
       let v := a.getD 1 .none
@@ -403,9 +438,39 @@ def fixtureNatives : Natives :=
             | .int _ | .str _ | .bool _ => pure ([.tagged path out.untag], d)
             | _ => throw { code := "unmodelled", detail := "tagq: an Integer, a String or a Boolean is tagged here" }
       | _ =>
-        match unifyWithO o d.typeBody? v t with
-        | some u => pure ([u], d)
-        | none => throw refused),
+        -- A CLASS's typed bind (basic's `DefTypedHandler`, its class
+        -- arm): the handler reads the class the name is bound to, so a
+        -- plain map is MADE into an instance, an instance of that very
+        -- class is bound as it is, and anything else is unified with the
+        -- class
+        let cls : Option Value := match t with
+          | .named _ (.classType p i n s f) => some (.classType p i n s f)
+          | .classType p i n s f => some (.classType p i n s f)
+          | _ => none
+        match cls with
+        | some (.classType path i name s fields) =>
+          let c := Value.classType path i name s fields
+          if v.unquote.parentType? == some TMap then
+            match Make.classInstance o d path i name fields v with
+            | .ok (made, d) => pure ([made], d)
+            | .error e => throw e
+          else match v with
+            -- "of that very class" is the class's IDENTITY, which a
+            -- class copied by a bare `refine` shares with its original
+            -- (NUR459)
+            | .obj _ _ cls _ _ =>
+              if cls == i then pure ([v], d)
+              else match unifyWithO o d.typeBody? v c with
+                | some u => pure ([u], d)
+                | none => throw refused
+            | _ =>
+              match unifyWithO o d.typeBody? v c with
+              | some u => pure ([u], d)
+              | none => throw refused
+        | _ =>
+          match unifyWithO o d.typeBody? v t with
+          | some u => pure ([u], d)
+          | none => throw refused),
     -- `fnpredq f` DECLARES a function a predicate: the mark `fnpred` puts
     -- on the function it builds
     ("fnpredq", .plain fun a d =>

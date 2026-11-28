@@ -1522,7 +1522,7 @@ def execMatch (nat : Natives) :
           let defs := named.foldl (fun d (p, a) =>
             match a with
             | .fnShape specs => specs.foldl (fun d spec => d.removeMatching p.name spec) d
-            | _ => if a.bindsNothing then d else d.push p.name (bind a)) defs
+            | _ => if a.bindsNothing then d else d.bindValue p.name (bind a)) defs
           -- THE ENTRY SNAPSHOT, taken once the captures and parameters
           -- are bound: what the body binds above it ends with the frame.
           -- A leaf frame takes none (the same test as its baseline)

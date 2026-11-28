@@ -162,8 +162,10 @@ newtype carries no content: its members are the values TAGGED with it.
 `tagq T v` is the typed bind's construction, what `def x:T v` does to
 `v` — for a newtype, the value unified with the newtype's nearest
 builtin ancestor and handed back tagged (`MintRetagged`), or
-`ERROR:fixture_not_a_member`; for any other type, the unification's
-answer. The Lean runner tags an Integer, a String or a Boolean only —
+`ERROR:fixture_not_a_member`; for a class, a map made into an instance
+(as `make` makes it), an instance of that very class as it is, and
+anything else unified with the class; for any other type, the
+unification's answer. The Lean runner tags an Integer, a String or a Boolean only —
 the scalars a program here can write: a tagged container, a tagged type
 and any other tagged scalar are `unmodelled` there.
 
@@ -224,6 +226,18 @@ have, a first argument that is no type — are the fixture's `make_error`.
 `makeq Options {q field: … }` BUILDS an options type, as `make Options
 {...}` does: a field that is a bare type is required, and a field that
 is a value is its default.
+
+`classq {q field: … }` builds a CLASS — what `class {...}` runs: each
+field resolved by the same rule, and the class minted as a node under
+`Class` with an identity of its own. `subq {q field: … } Parent` builds
+one that EXTENDS a class, as `refine Parent {...}` does: the parent's
+fields and then its own, a field the parent has replaced only by one
+that unifies with it. Fields that are no map, a parent that is no
+class, and a replacement the parent's field refuses, are
+`classq_invalid_spec`. `typeq Name ( classq … )` names one; `makeq Name
+{q … }` makes an instance of it. A class with no name prints the
+identity the kernel drew for it at random, so no row pins one's print:
+a row binds it first — `def k ( classq … )` names it `Ideal/k`.
 
 ### A splice marker
 
@@ -362,7 +376,7 @@ than silently re-baselined. Each runner also **fails a row whose `go` and
 belongs in, or this stops being an honest debt list. Shrink-only, exactly as
 `parser/spec/divergent.tsv` is.
 
-It holds **1739 rows**. 1691 are a mechanism `core/ts` does not have at
+It holds **1854 rows**. 1806 are a mechanism `core/ts` does not have at
 all: closures (61 rows, the `afn` fixture — and, for an anonymous
 function of no parameters and the application that calls it, the
 `afn0q` and `applyq` fixtures; two of them NUR417, pinned as the kernel
@@ -445,7 +459,15 @@ it); and the options type (59 rows, through `makeq Options`: the type,
 its meet with a map — the check, the defaults filled — with `Map`, with
 another options type, a union as a field, a named one at a slot and a
 return and as a record's field — five of them NUR456, pinned as the
-kernel has it). Ten are a difference in a mechanism both have:
+kernel has it); and the class (115 rows, the `classq` and `subq`
+fixtures: the class as a nominal type, an instance made from a map —
+its defaults, what is refused, a field's value, a default of a declared
+type — an instance against its class, at a slot and a return, its
+identity, a class that extends a class, a name bound under a class, a
+class bound as a value and the name that reserves, and a class copied
+under another type name — one of them NUR453, two NUR456, one NUR457,
+one NUR458, three NUR459 and seven NUR460, pinned as the kernel has
+it). Ten are a difference in a mechanism both have:
 `core/ts` puts a list argument's quoted BINDING in the args list, where
 the kernel puts the argument (two rows), and hands a waiting word the
 paren expression a name is bound to as code, where the kernel runs it as

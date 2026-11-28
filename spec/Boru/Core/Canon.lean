@@ -135,6 +135,16 @@ def canon : Value → String
   -- its fields as the engine prints a value
   | .record fields => "record{" ++ " ".intercalate (debugEntries fields) ++ "}"
   | .options fields => "options{" ++ " ".intercalate (debugEntries fields) ++ "}"
+  -- a class type prints as `object<Name>{fields}`, and an instance as
+  -- `Name{fields}`: the class's name, or — for a class no program named —
+  -- the path of the anonymous node it was minted at, whose last part is
+  -- a random identifier in the kernel and the declaration's number here
+  | .classType _ ident name _ fields =>
+    "object<" ++ (if name.isEmpty then "Ideal/Class/T_" ++ toString ident else name) ++ ">{"
+      ++ " ".intercalate (debugEntries fields) ++ "}"
+  | .obj _ name cls _ fields =>
+    (if name.isEmpty then "Ideal/Class/T_" ++ toString cls else name) ++ "{"
+      ++ " ".intercalate (debugEntries fields) ++ "}"
   -- a bounded scalar reads in the comparison vocabulary: its base, then
   -- each bound it has — `(Integer gt 10)`, `(Integer gte 1 lte 5)`
   | .bounded base lo li hi hInc =>
