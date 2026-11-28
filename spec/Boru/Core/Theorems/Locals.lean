@@ -224,7 +224,7 @@ theorem an_alias_of_a_binding_word_is_one :
       let fnOf (name : String) : Value := (Boru.Corespec.fixtureDefs.top? name).getD .none
       let d (target : String) : Defs :=
         ((Boru.Corespec.fixtureDefs.push "y" o).push "al" (fnOf target)).push "al2"
-          (.fn "al" (match fnOf target with | .fn _ sigs _ => sigs | _ => []) (match fnOf target with | .fn _ _ i => i | _ => 0))
+          (.fn "al" (match fnOf target with | .fn _ sigs _ _ => sigs | _ => []) (match fnOf target with | .fn _ _ i _ => i | _ => 0) false)
       let call (al : String) : List Value :=
         [w "afn", w "n", .list ([w al, w "y", v, .endMark, w "y"]) false, .int 5, w "y"]
       -- asked at the call: the alias is found, and the binding ends
@@ -235,7 +235,7 @@ theorem an_alias_of_a_binding_word_is_one :
       -- asked when it was made: `some false` is what an installed function
       -- answered before the alias existed
       outWith ((d "def").push "f" (.fn "f" [.mk [.mk "n" TAny none false false false {}] [TAny] 1
-          (.boru [w "al", w "y", v, .endMark, w "y"] [] false (some false) []) false] 9209))
+          (.boru [w "al", w "y", v, .endMark, w "y"] [] false (some false) []) false] 9209 false))
         [w "f", .int 5, w "y"] == vals [v, v]) = true := by
   native_decide
 

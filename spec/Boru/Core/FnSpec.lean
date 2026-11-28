@@ -86,7 +86,7 @@ def boundType (d : Defs) (name : String) : Option (TypeId × Option Value) :=
   -- too: the node, with its membership rule
   | some (.named path body) => some (path, some (.named path body))
   | some (.disjunct _) | some (.negation _) | some (.bounded _ _ _ _ _) | some (.typedList _ _)
-  | some (.typedMap _ _) | some (.fn _ _ _) => some (TAny, none)
+  | some (.typedMap _ _) | some (.fn _ _ _ _) => some (TAny, none)
   | _ => none
 
 /-- A NAME THAT IS A TYPE BINDING (core/go `Registry.LookupTypeName`): the
@@ -377,7 +377,7 @@ def overlap (a b : List Sig) : Bool :=
     frames record their entry state. A host function is bound under the
     name as it is. -/
 def install (d : Defs) (name : String) : Value → Defs
-  | .fn _ sigs ident =>
+  | .fn _ sigs ident pred =>
     let isBoru (s : Sig) : Bool := match s with | .mk _ _ _ (.boru _ _ _ _ _) _ => true | _ => false
     -- a redefinition REPLACES: the entries of the name it overlaps go —
     -- but for a HOST word's, whose signatures are locked (core/go
@@ -387,7 +387,7 @@ def install (d : Defs) (name : String) : Value → Defs
       oldSigs.any fun s => match s with | .mk _ _ _ (.native _) _ => true | _ => false
     let kept := (d.stack name).filter fun old =>
       match old with
-      | .fn _ oldSigs _ => locked oldSigs || !(overlap oldSigs sigs)
+      | .fn _ oldSigs _ _ => locked oldSigs || !(overlap oldSigs sigs)
       | _ => true
     let d := if kept.length == (d.stack name).length then d
       else kept.reverse.foldl (fun acc v => acc.push name v) (d.popTo name 0)
@@ -396,7 +396,7 @@ def install (d : Defs) (name : String) : Value → Defs
       | .mk ps rs b (.boru body captured anonymous _ rpats) full =>
         Sig.mk ps rs b (.boru body captured anonymous (some (bodyNeedsFrameState d body)) rpats) full
       | s => s
-    d.push name (.fn name compiled ident)
+    d.push name (.fn name compiled ident pred)
   | v => d.push name v
 
 end FnSpec

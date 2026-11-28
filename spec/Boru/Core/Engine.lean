@@ -299,7 +299,7 @@ def wouldWiden (tape : List Value) (defs : Defs) (sigs : List Sig) (completed id
     | none | some .endMark | some .closeParen | some (.forward _ _) | some (.dispatchMod _) => false
     | some .openParen | some (.frameOpen _) | some (.parenExpr _) => true
     | some (.word w) =>
-      if w.forceVal then claims (.fn "" [] 0)
+      if w.forceVal then claims (.fn "" [] 0 false)
       else match defs.top? w.name with
         | some top => if top.isFn then false else claims top
         | none =>
@@ -315,7 +315,7 @@ def wouldWiden (tape : List Value) (defs : Defs) (sigs : List Sig) (completed id
     original's to enforce, on the re-dispatch. The wrapper's handler
     re-dispatches the original as it was bound. -/
 def usurpOver (name : String) (sigs : List Sig) (origIdent ident : Nat) : Value :=
-  let orig := Value.fn name sigs origIdent
+  let orig := Value.fn name sigs origIdent false
   let wrapped := sigs.map fun s =>
     -- the raw-capture modes are NOT reversed with the parameters: the
     -- wrapper drops the two no-evaluation modes — so it evaluates a list
@@ -327,7 +327,7 @@ def usurpOver (name : String) (sigs : List Sig) (origIdent ident : Nat) : Value 
         Param.mk p.name p.type p.pattern p.quote false p.optional
           { paren := stale.paren, form := stale.form })
       s.returns s.arity (.usurp orig s.barrier) false
-  .fn name (wrapped.foldl (fun acc s => Defs.insertSig s acc) []) ident
+  .fn name (wrapped.foldl (fun acc s => Defs.insertSig s acc) []) ident false
 
 /-- Resolve the type-name words inside an inert TYPE SHAPE — a typed
     container's child, a disjunct's alternatives — where the value is
@@ -472,12 +472,12 @@ def bodyEvalsResidual (body : List Value) : Bool :=
     a binding word is bound to: a host function of the same identity. -/
 def standsForBindingWord (d : Defs) (name : String) : Bool :=
   match d.top? name with
-  | some (.fn fname sigs ident) =>
+  | some (.fn fname sigs ident _) =>
     frameStateWords.contains fname ||
     (!sigs.isEmpty && sigs.all (fun s => match s with | .mk _ _ _ (.native _) _ => true | _ => false) &&
       frameStateWords.any fun fw =>
         match d.top? fw with
-        | some (.fn _ _ i) => i == ident
+        | some (.fn _ _ i _) => i == ident
         | _ => false)
   | _ => false
 
@@ -638,7 +638,7 @@ def stepWord (nat : Natives) : Nat → Engine → WordInfo → Except BoruError 
           if top.isFn then (match e.defs.lookup? w.name with
             | some sigs =>
               let (ident, defs) := e.defs.refIdent w.name
-              (Value.fn w.name sigs ident, defs)
+              (Value.fn w.name sigs ident top.isPredicateFn, defs)
             | none => (top, e.defs))
           else (top, e.defs)
         let e := { e with tape := setAt e.tape e.ptr v, defs := defs }
@@ -940,7 +940,7 @@ def stepLiteral (nat : Natives) : Nat → Engine → Except BoruError Engine
       -- value is stepped again as itself
       let e := { e with tape := setAt e.tape valIdx inner }
       match inner, pendingForwardIdx e.tape e.ptr with
-      | .fn name sigs _, none =>
+      | .fn name sigs _ _, none =>
         match e.tok? (valIdx + 1) with
         | some (.dispatchMod _) =>
           pure { e with tape := removeAt e.tape (valIdx + 1), ptr := valIdx + 1, sealAt := none }
@@ -968,7 +968,7 @@ def stepLiteral (nat : Natives) : Nat → Engine → Except BoruError Engine
         -- other, collected below if the slot takes it.)
         | .splice payload => pure { e with tape := splice e.tape valIdx 1 (spliceExpand payload) }
         | .dispatchMod _ => pure { e with tape := removeAt e.tape valIdx }
-        | .fn name sigs _ =>
+        | .fn name sigs _ _ =>
           -- a function value at the pointer is a CALL, unless a `/v` or
           -- `/q` marker right after it says it is data
           match e.tok? (valIdx + 1) with
@@ -997,7 +997,7 @@ def stepLiteral (nat : Natives) : Nat → Engine → Except BoruError Engine
               let sealAt :=
                 if f.collected == 0 then
                   (match e.tape[f.funcIndex]? with
-                   | some (.fn _ _ _) => some f.funcIndex
+                   | some (.fn _ _ _ _) => some f.funcIndex
                    | _ => e.sealAt)
                 else e.sealAt
               let tape := removeAt e.tape fwdIdx
@@ -1019,7 +1019,7 @@ def stepLiteral (nat : Natives) : Nat → Engine → Except BoruError Engine
                 -- a word is rewritten to `/s`; a function value is sealed,
                 -- unless a wider overload could take what follows it
                 let sealAt := match tape[funcIdx]? with
-                  | some (.fn _ sigs _) =>
+                  | some (.fn _ sigs _ _) =>
                     if wouldWiden tape e.defs sigs (collected + f.stackArgs) (funcIdx + 1) then none
                     else some funcIdx
                   | _ => none
@@ -1248,7 +1248,7 @@ def stepCloseParen (nat : Natives) : Nat → Engine → Except BoruError Engine
           -- not called on what stands outside the group
           let park :=
             if closeIdx == openIdx + 2 then
-              (match tape[openIdx]? with | some (.fn _ _ _) => 1 | _ => 0)
+              (match tape[openIdx]? with | some (.fn _ _ _ _) => 1 | _ => 0)
             else 0
           pure { e with tape := tape, ptr := openIdx + park }
 

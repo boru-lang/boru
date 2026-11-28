@@ -93,7 +93,7 @@ mutual
     values. `[1 2]` is one; `[Integer]` and `[: Integer ]` are not. -/
 def Value.isPlain : Value → Bool
   | .typeLit _ | .named _ _ | .newtype _ | .typedList _ _ | .typedMap _ _ | .disjunct _ | .negation _
-  | .bounded _ _ _ _ _ | .fn _ _ _ => false
+  | .bounded _ _ _ _ _ | .fn _ _ _ _ => false
   | .list elems _ => allPlain elems
   | .map entries _ => allPlainEntries entries
   | .quoted v => v.isPlain

@@ -80,7 +80,7 @@ def pop (d : Defs) (name : String) : Defs :=
     so such a word is not equal to itself: as the kernel has it, not as it
     should be (NUR391). -/
 def soleIdent? (d : Defs) (name : String) : Option Nat :=
-  match (d.stack name).filterMap (fun v => match v with | .fn _ _ i => some i | _ => none) with
+  match (d.stack name).filterMap (fun v => match v with | .fn _ _ i _ => some i | _ => none) with
   | [i] => some i
   | _ => none
 
@@ -244,7 +244,7 @@ where
 /-- The function a name dispatches to: the overloads of every function
     value on the name's stack, newest binding first, in dispatch order. -/
 def lookup? (d : Defs) (name : String) : Option (List Sig) :=
-  let fns := (d.stack name).filterMap (fun v => match v with | .fn _ sigs _ => some sigs | _ => none)
+  let fns := (d.stack name).filterMap (fun v => match v with | .fn _ sigs _ _ => some sigs | _ => none)
   if fns.isEmpty then none
   else some (fns.flatten.foldl (fun acc s => insertSig s acc) [])
 
@@ -318,7 +318,7 @@ def sigTypeMatchesAsType (v : Value) (t : TypeId) : Bool :=
   | .typeLit n => conforms n t
   | .named path _ => conforms path t
   | .newtype path => conforms path t
-  | .typedList _ _ | .typedMap _ _ | .disjunct _ | .negation _ | .fn _ _ _ => conforms v.typeOf t
+  | .typedList _ _ | .typedMap _ _ | .disjunct _ | .negation _ | .fn _ _ _ _ => conforms v.typeOf t
   | _ => false
 
 /-- Does `v` fit slot `i` of `s` by type. A slot of a NAMED type asks

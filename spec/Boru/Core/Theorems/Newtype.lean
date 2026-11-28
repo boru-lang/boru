@@ -102,7 +102,7 @@ theorem naming_is_in_place :
     (families.all fun (base, payloads) =>
       let node := prefab base
       let returning : Value :=
-        .fn "g" [.mk [] [node.typeOf] 0 (.boru [] [] false none []) false] 9401
+        .fn "g" [.mk [] [node.typeOf] 0 (.boru [] [] false none []) false] 9401 false
       let d0 := ((fixtureDefs.push "p" node).push "x" (.tagged node.typeOf (payloads.headD .none))).push "g" returning
       match TypeInstall.install d0 "A" node with
       | .ok d =>
@@ -110,7 +110,7 @@ theorem naming_is_in_place :
         d.top? "p" == some (.newtype a)
           && d.top? "x" == some (.tagged a (payloads.headD .none))
           && (match d.top? "g" with
-              | some (.fn _ [s] _) => s.returns == [a]
+              | some (.fn _ [s] _ _) => s.returns == [a]
               | _ => false)
           && leafOf a == "A"
           && (match TypeInstall.install d "B" (.newtype a) with

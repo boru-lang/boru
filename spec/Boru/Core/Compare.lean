@@ -266,7 +266,7 @@ ordered by the total order, ties by canonical text. -/
     function. A function is equal to itself and to nothing else, however
     alike two of them read (core/go/compare.go `sameFnIdentity`). -/
 def sameValue : Value → Value → Bool
-  | .fn _ _ i, .fn _ _ j => i == j
+  | .fn _ _ i _, .fn _ _ j _ => i == j
   | a, b => a == b
 
 mutual

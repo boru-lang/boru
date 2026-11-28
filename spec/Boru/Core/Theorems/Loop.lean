@@ -78,7 +78,7 @@ theorem residual_is_not_restepped :
     (operands.all fun x => operands.all fun after =>
       (match run Boru.Corespec.fixtureNatives Boru.Corespec.fixtureDefs
           (each [x] [.word { name := "negq", forceVal := true }] ++ [after]) with
-       | .ok [.list [x', .fn _ _ _] _, after'] => x' == x && after' == after
+       | .ok [.list [x', .fn _ _ _ _] _, after'] => x' == x && after' == after
        | _ => false)) = true := by
   native_decide
 

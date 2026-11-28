@@ -38,7 +38,7 @@ def sigOf (o : Overload) : Sig :=
 /-- The fixture with `f` defined once per overload, in the order given:
     the last is the newest. -/
 def defsOf (os : List Overload) : Defs :=
-  os.zipIdx.foldl (fun d (o, i) => d.push "f" (.fn "f" [sigOf o] (9000 + i)))
+  os.zipIdx.foldl (fun d (o, i) => d.push "f" (.fn "f" [sigOf o] (9000 + i) false))
     Boru.Corespec.fixtureDefs
 
 def out (defs : Defs) (tape : List Value) : String :=

@@ -73,7 +73,7 @@ def registerPart (d : Defs) (part : String) : Defs :=
     container, a function. -/
 def isTypeBody : Value → Bool
   | .typeLit _ | .named _ _ | .newtype _ | .disjunct _ | .negation _ | .bounded _ _ _ _ _
-  | .typedList _ _ | .typedMap _ _ | .fn _ _ _ => true
+  | .typedList _ _ | .typedMap _ _ | .fn _ _ _ _ => true
   | _ => false
 
 /-- A LITERAL body (core/go `IsLiteralTypeBody`): a scalar, `none`, a
@@ -137,7 +137,7 @@ def install (d : Defs) (name : String) (body : Value) : R Defs := do
     throw ("type_error", "type: body must be a type value or literal")
   validateName d name
   let d ← match body with
-    | .fn _ _ _ =>
+    | .fn _ _ _ _ =>
       -- a function is a type only as a declared predicate
       throw ("def_error", "def " ++ name ++ ": a capitalised name declares a type, and a function is a type only as a declared predicate")
     | .newtype path =>

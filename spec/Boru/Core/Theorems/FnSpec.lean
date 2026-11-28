@@ -115,8 +115,8 @@ theorem a_declaration_is_a_type_and_perhaps_a_pattern :
     triples are several signatures, and a list that is no whole number of
     triples reads as the whole ones it holds. -/
 theorem triples_and_their_short_forms :
-    (canon (.fn "" (read [w "n:Integer", .typeLit TInteger, w "n"]) 0)
-        == canon (.fn "" (read (triple [w "n:Integer"] [.typeLit TInteger] [w "n"])) 0) &&
+    (canon (.fn "" (read [w "n:Integer", .typeLit TInteger, w "n"]) 0 false)
+        == canon (.fn "" (read (triple [w "n:Integer"] [.typeLit TInteger] [w "n"])) 0 false) &&
       (read (triple [w "n:Integer"] [] [.int 1] ++ triple [w "n:String"] [] [.int 2])).length == 2 &&
       (read (triple [w "n:Integer"] [] [.int 1] ++ [.list [] false])).length == 1) = true := by
   native_decide
@@ -129,7 +129,7 @@ theorem triples_and_their_short_forms :
 theorem a_typed_list_is_the_list_of_its_elements :
     (let typed (elems : List Value) : Value := .typedList (.typeLit TInteger) elems
      let same (a b : List Value) : Bool :=
-       canon (.fn "" (read a) 0) == canon (.fn "" (read b) 0) && (read a).length == 1
+       canon (.fn "" (read a) 0 false) == canon (.fn "" (read b) 0 false) && (read a).length == 1
      same [typed [w "n:Integer"], .list [.typeLit TInteger] false, .list [w "n"] false]
           (triple [w "n:Integer"] [.typeLit TInteger] [w "n"]) &&
      same [.list [w "n:Integer"] false, typed [.typeLit TInteger], .list [w "n"] false]
