@@ -1834,7 +1834,15 @@ def defaultFuel : Nat := 100000
 /-- Run a program over a binding store and a handler table. -/
 def run (nat : Natives) (defs : Defs) (program : List Value) (fuel : Nat := defaultFuel) :
     Except BoruError (List Value) :=
-  (runProgram nat fuel defs program 0).map (·.1)
+  match runProgram nat fuel defs program 0 with
+  | .ok (vs, d) =>
+    -- TYPE PARAMETERS NO CONSTRUCTOR TOOK (core/go: the orphan drain at
+    -- the end of a top-level run): a `gen [...]` must be followed by the
+    -- constructor it is for
+    if d.pendingGen?.isSome then
+      .error { code := "gen_without_constructor", detail := "gen: parameter spec was not consumed by a type constructor" }
+    else .ok vs
+  | .error e => .error e
 
 /-- The bindings a program leaves, when it ends without an error. -/
 def runDefs (nat : Natives) (defs : Defs) (program : List Value) (fuel : Nat := defaultFuel) :

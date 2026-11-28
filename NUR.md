@@ -185,6 +185,9 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR463](#nur463) | Two record types that differ only in the ORDER of their fields are equal — `eq` is `true`, and a union of the two keeps one — though field order is part of a record type: they do not unify, and `make` reads a list of values in each one's own order; table types and options types the same | the review of the Lean specification's table type, against core/go and the shipped words (2026-11-28) |
 | [NUR464](#nur464) | A surface no program named prints as Go's dump of its payload, a heap address among it: `print (surface {area: (fnsig [[Self] [Integer]])})` is `Surface(&{ 0xc000232d50 map[] Surface})` — a different text every run | the Lean specification's model of the surface, against core/go and the shipped words (2026-11-28) |
 | [NUR465](#nur465) | A surface has no meet with `Any`: `Shape unify Any` fails, and `def y:Any Shape` is refused — nor with `None`, `Surface`, a union that holds a type exposing it (`Shape unify (C tor Integer)`), or its own content; and the type that exposes it is its meet (`Shape unify C` is `C`) while `C is Shape` is `false` and a parameter `s:Shape` refuses `C` | the Lean specification's model of the surface, against core/go and the shipped words (2026-11-28) |
+| [NUR466](#nur466) | A generic schema no program named prints as Go's dump of its payload: `print (gen [T] refine Record [{a:T}])` is `Type(&{ [{T  false  false {1 13 T} T}] record{a:T} 0 Type})` — the parameter struct field by field, its source position among them | the Lean specification's model of generic schemas, against core/go and the shipped words (2026-11-28) |
+| [NUR467](#nur467) | Every instantiation of a generic class has the schema's class identity: `(Box of [Integer]) unify (Box of [String])` is `true`, and `def b:(Box of [String]) (make (Box of [Integer]) {value:1})` binds an Integer box under the String annotation — though `is` says `false` and a parameter refuses it | the Lean specification's model of generic schemas, against core/go and the shipped words (2026-11-28) |
+| [NUR468](#nur468) | A type parameter written inside a map shape is not substituted: with `def G gen [T] refine Record [{a:{x:T}}]`, `G of [Integer]` is `record{a:{x:T}}`, and `make (G of [Integer]) {a:{x:"s"}}` is accepted — a String where an Integer was declared | the Lean specification's model of generic schemas, against core/go and the shipped words (2026-11-28) |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -4674,5 +4677,108 @@ type whose conformance is asked); `Any`, `None`, a union and a
 complement keep the rules every other named type has with them. Whether
 a conforming TYPE is a member at a parameter is the maintainer's call:
 the two boundaries should give one answer.
+
+---
+
+## NUR466 — a generic schema no program named prints as a Go dump {#nur466}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · silent (an internal struct as output)
+
+**Rule:** a value's print is the language's, not the implementation's. A
+named schema prints `schema<Record/Pair>[A B]`.
+
+**Divergence:** the schema's print is its node's (`schemaUnifier.Format`,
+`core/go/generics.go`), installed only when a schema is INSTALLED under a
+type name. One met before that — the answer of `gen [...] refine Record
+[...]` written in place, or bound under a plain name — falls back to
+`fmt`'s rendering of the payload pointer (NUR464's fault, in another
+kind):
+
+```
+print (gen [T] refine Record [{a:T}])
+  → Type(&{ [{T  false  false {1 13 T} T}] record{a:T} 0 Type})
+```
+
+The fields of `TypeSchemaInfo` in order: the empty name; each `GenParam`
+— name, bound, has-bound, default, has-default, source position, node;
+the body; the kind; the node. The source position makes the text depend
+on where in the file the `gen` was written.
+
+`core/spec/divergent.tsv` pins it as the corpus has it (no position),
+and the Lean specification states it (`Canon.lean`).
+
+**Proposed verdict:** resolve by fix, with NUR464 — a schema prints
+`schema<>[T]` from its payload whether or not it has been named.
+
+---
+
+## NUR467 — every instantiation of a generic class is the same class to the unifier {#nur467}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · silent (a value bound under an annotation it does not satisfy)
+
+**Rule:** `Box of [Integer]` and `Box of [String]` are different types: a
+value of one is no value of the other (`is` and a parameter say so).
+
+**Divergence:** `InstantiateSchema` (`core/go/generics_instantiate.go`)
+builds a class instantiation by copying the schema body's
+`ClassTypeInfo` and setting its node and name — `oi.Type = node;
+oi.Name = displayName` — and leaves its `ID`, the class identity, as the
+schema's own. Two classes of one identity are one class to the unifier
+(`unifyObjectType`) and to the typed bind's class arm (NUR459's fault,
+by another road):
+
+```
+def Box gen [T] class {value:T}
+(Box of [Integer]) unify (Box of [String])        → true
+def b:(Box of [String]) (make (Box of [Integer]) {value:1})
+b                                                  → Box of [Integer]{value:1}
+(make (Box of [Integer]) {value:1}) is (Box of [String])   → false
+def f fn [[b:(Box of [String])] [Any] ["hit"]]
+f (make (Box of [Integer]) {value:1})              → signature_error
+```
+
+`core/spec/divergent.tsv` pins it, and the Lean specification states it
+(`Generic.lean` `instantiate`; `Theorems/Generic.lean`
+`nur467_instantiations_share_the_schemas_class`).
+
+**Proposed verdict:** resolve by fix — an instantiation takes an identity
+of its own (`GenerateObjectTypeID`), memoised with the instantiation as
+its node already is; and, with NUR459, the typed bind asks membership.
+
+---
+
+## NUR468 — a type parameter inside a map shape is not substituted {#nur468}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · silent (a declared field type that is not enforced)
+
+**Rule:** instantiating a schema puts each argument wherever its
+parameter stands in the body. `G of [Integer]` for `[{a:[:T]}]` is
+`record{a:[:Integer]}`, and a list of Strings is refused for it.
+
+**Divergence:** `SubstituteTypeParams`
+(`core/go/generics_instantiate.go`) rewrites a record's and a class's
+fields, a typed container's child, a union's alternatives and a
+complement — and enters nothing else. A plain MAP as a field's type — a
+map shape — is handed back as it was written, and the parameter inside
+it was never resolved to its placeholder to begin with (a map's member
+is a bare word there). So the instantiation holds the name `T`, bound to
+nothing, and the shape constrains nothing:
+
+```
+def G gen [T] refine Record [{a:{x:T}}]
+make String (G of [Integer])           → record{a:{x:T}}
+make (G of [Integer]) {a:{x:"s"}}      → {a:{x:'s'}}      (accepted)
+def H refine Record [{a:{x:Integer}}]
+make H {a:{x:"s"}}                     → type_error       (the shape written out is enforced)
+```
+
+`core/spec/divergent.tsv` pins it, and the Lean specification states it
+(`Generic.lean` `subst`; `Theorems/Generic.lean`
+`nur468_a_parameter_inside_a_map_shape_stays`).
+
+**Proposed verdict:** resolve by fix — substitution enters a map shape
+(and a list written as a pattern), as it enters a typed container; a
+parameter's name inside one resolves to its placeholder when the schema
+is built.
 
 ---

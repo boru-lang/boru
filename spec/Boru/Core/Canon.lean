@@ -135,6 +135,16 @@ def canon : Value → String
   -- its fields as the engine prints a value
   | .record fields => "record{" ++ " ".intercalate (debugEntries fields) ++ "}"
   | .options fields => "options{" ++ " ".intercalate (debugEntries fields) ++ "}"
+  -- A GENERIC SCHEMA prints its name and its parameters. One no program
+  -- named has no print of its own: the kernel falls back to Go's dump of
+  -- the payload — the parameters field by field, the body, the kind
+  -- (NUR466, as the kernel has it)
+  | .schema _ _ name params body kind =>
+    if name.isEmpty then
+      "Type(&{ [" ++ " ".intercalate (params.map fun n => "{" ++ n ++ "  false  false {0 0 } " ++ n ++ "}")
+        ++ "] " ++ debugValue body ++ " " ++ toString kind ++ " Type})"
+    else "schema<" ++ name ++ ">[" ++ " ".intercalate params ++ "]"
+  | .typeParam name => name
   -- A SURFACE prints as its contract: its name, and the operations it
   -- requires. One no program named has no print of its own — the kernel
   -- falls back to Go's dump of the payload, a pointer among it (NUR464):

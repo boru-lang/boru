@@ -115,6 +115,21 @@ def predicateAt? (d : Defs) (path : TypeId) : Option Value :=
     | .named p _ => p == path
     | _ => false
 
+/-- THE PENDING TYPE PARAMETERS ride in the binding table too (core/go
+    `Registry.pendingGen`): what `gen [...]` declared, left for the
+    constructor that follows it. Each is the placeholder node bound under
+    the parameter's name. -/
+def genKey : String := " pending gen"
+
+def pendingGen? (d : Defs) : Option (List Value) :=
+  match d.stack genKey with
+  | [.list ps _] => some ps
+  | _ => none
+
+def clearPendingGen (d : Defs) : Defs := d.filter (fun (k, _) => k != genKey)
+
+def setPendingGen (d : Defs) (ps : List Value) : Defs := (genKey, [.list ps false]) :: d.clearPendingGen
+
 /-- A SURFACE'S CONFORMANCE SET rides in the binding table too (core/go
     `SurfaceInfo.Conform`, held by pointer so that every holder of the
     surface sees a later `exposes`): the types that expose it, under the
@@ -436,7 +451,7 @@ def sigTypeMatchesAsType (v : Value) (t : TypeId) : Bool :=
   | .typeLit n => conforms n t
   | .named path _ => conforms path t
   | .newtype path => conforms path t
-  | .typedList _ _ | .typedMap _ _ | .disjunct _ | .negation _ | .fn _ _ _ _ | .fnShape _ | .record _ | .options _ | .table _ | .surface _ _ _ _ | .classType _ _ _ _ _ => conforms v.typeOf t
+  | .typedList _ _ | .typedMap _ _ | .disjunct _ | .negation _ | .fn _ _ _ _ | .fnShape _ | .record _ | .options _ | .table _ | .surface _ _ _ _ | .schema _ _ _ _ _ _ | .classType _ _ _ _ _ => conforms v.typeOf t
   | _ => false
 
 /-- Does `v` fit slot `i` of `s` by type. A slot of a NAMED type asks

@@ -257,6 +257,19 @@ is `surface_unsatisfied`; an argument of the wrong kind is
 `exposes_error`. A surface no program named prints as the kernel's dump
 of it, an address among it (NUR464), so no row shows one.
 
+`genq [q T U … ]` is `gen [T U …]`: each name is a TYPE PARAMETER, bound
+to a placeholder while the constructor that follows builds — `recq` and
+`classq` take pending parameters, and answer a GENERIC SCHEMA — and
+`typeq Name ( genq [q T ] recq … )` names one. A name that does not
+begin with a capital, a name written twice and an empty list are
+`gen_error`; parameters no constructor took are
+`gen_without_constructor`. `ofq Schema [q args ]` is `Schema of [args]`:
+the kernel's `InstantiateSchema`; a head that is no schema is a
+`type_error`. A bound and a default (`extends`, `default`), `Self of
+[…]` and `Type of […]` are not in these fixtures. `tagq Schema v`
+follows the shipped typed bind — the schema's arguments are inferred
+from `v` — which the Lean runner does not specify yet (`unmodelled`).
+
 ### A splice marker
 
 `s( item )` writes a SPLICE MARKER (`Word/__SP`) wrapping one item, as
@@ -394,7 +407,7 @@ than silently re-baselined. Each runner also **fails a row whose `go` and
 belongs in, or this stops being an honest debt list. Shrink-only, exactly as
 `parser/spec/divergent.tsv` is.
 
-It holds **2020 rows**. 1972 are a mechanism `core/ts` does not have at
+It holds **2074 rows**. 2026 are a mechanism `core/ts` does not have at
 all: closures (61 rows, the `afn` fixture — and, for an anonymous
 function of no parameters and the application that calls it, the
 `afn0q` and `applyq` fixtures; two of them NUR417, pinned as the kernel
@@ -500,7 +513,12 @@ a value and a type, at a slot and a return, a surface under a plain
 name and installed from one, a surface written out against a union and
 a complement, a type named after it exposed the surface, a surface in
 an operation's pattern, and a schema that is a typed container — seven
-of them NUR465, pinned as the kernel has it). Ten are a difference in a mechanism both have:
+of them NUR465, pinned as the kernel has it); and generic schemas (54
+rows, the `genq` and `ofq` fixtures: type parameters and the constructor
+that takes them, a schema instantiated — what an argument is, where it
+stands — and a schema and its instantiations against a value and a type
+— one of them NUR466, two NUR467 and one NUR468, pinned as the kernel
+has it). Ten are a difference in a mechanism both have:
 `core/ts` puts a list argument's quoted BINDING in the args list, where
 the kernel puts the argument (two rows), and hands a waiting word the
 paren expression a name is bound to as code, where the kernel runs it as

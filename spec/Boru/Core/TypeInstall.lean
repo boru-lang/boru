@@ -70,7 +70,7 @@ def registerPart (d : Defs) (part : String) : Defs := d.registerPart part
 /-- A TYPE body (core/go `IsTypeBody`): a bare node, a union, a typed
     container, a function. -/
 def isTypeBody : Value → Bool
-  | .typeLit _ | .named _ _ | .newtype _ | .disjunct _ | .negation _ | .bounded _ _ _ _ _ | .fnShape _ | .record _ | .options _ | .table _ | .surface _ _ _ _ | .classType _ _ _ _ _
+  | .typeLit _ | .named _ _ | .newtype _ | .disjunct _ | .negation _ | .bounded _ _ _ _ _ | .fnShape _ | .record _ | .options _ | .table _ | .surface _ _ _ _ | .schema _ _ _ _ _ _ | .classType _ _ _ _ _
   | .typedList _ _ | .typedMap _ _ | .fn _ _ _ _ => true
   | _ => false
 
@@ -164,9 +164,24 @@ def install (d : Defs) (name : String) (body : Value) : R Defs := do
       -- class takes its name: `Class/Name`, or the parent's name and then
       -- its own. The node is its instances' type
       let (ident2, d) := d.freshIdent
-      let parent := (mintedParent? path).getD "Ideal/Class"
+      -- (a class that extends none — an instantiation of a generic class
+      -- among them, whose own node sits under its schema's — is under
+      -- `Class`)
+      let parent := if stem == "Class" then "Ideal/Class" else (mintedParent? path).getD "Ideal/Class"
       let npath := mintedPath parent name ident2
       pure (d.push name (.typeBind (.named npath (.classType npath ident (stem ++ "/" ++ name) stem fields)) true))
+    | .schema _ _ _ params sbody kind =>
+      -- A GENERIC SCHEMA (core/go `InstallType`, the schema arm): a new
+      -- node where the type it builds would sit — under `Class`, or
+      -- under `Record` — named for that place and its own name; the
+      -- schema installed is one of its own. Its instantiations are
+      -- nodes UNDER it, so the bare name means "any instantiation"
+      let (ident2, d) := d.freshIdent
+      let (ident3, d) := d.freshIdent
+      let (parent, stem) := if kind == 1 then ("Ideal/Class", "Class") else ("Ideal/Record", "Record")
+      let npath := mintedPath parent name ident2
+      let d := if kind == 1 then registerPart d "Class" else d
+      pure (d.push name (.typeBind (.named npath (.schema npath ident3 (stem ++ "/" ++ name) params sbody kind)) true))
     | .surface _ ident _ required =>
       -- A SURFACE (core/go `InstallType`, the surface arm): a new node
       -- under `Surface`, named `Surface/Name`; the surface installed is

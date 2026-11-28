@@ -72,6 +72,7 @@ def truthOf (v : Value) : Bool :=
   | .options _ => true
   | .table _ => true
   | .surface _ _ _ _ => true
+  | .schema _ _ _ _ _ _ => true
   | .classType _ _ _ _ _ => true
   | .obj _ _ _ _ _ => true
   -- a union renders as its alternatives

@@ -11,6 +11,7 @@ import Boru.Core.Truth
 import Boru.Core.Engine
 import Boru.Core.FnSpec
 import Boru.Core.TypeInstall
+import Boru.Core.Generic
 import Boru.Core.Theorems.Lattice
 import Boru.Core.Theorems.ArgumentRule
 import Boru.Core.Theorems.UnifyOrder
@@ -38,4 +39,5 @@ import Boru.Core.Theorems.Record
 import Boru.Core.Theorems.Class
 import Boru.Core.Theorems.Table
 import Boru.Core.Theorems.Surface
+import Boru.Core.Theorems.Generic
 
