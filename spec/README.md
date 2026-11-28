@@ -136,7 +136,13 @@ as zero (NUR421); the meet of two named types depends on their order
 (NUR422); `true`, `false` or an unbound name written after a word is
 not claimed by a slot of a named type that admits it (NUR424); and a
 typed container over a singleton's name, written as a declaration, keeps
-the name unresolved and admits nothing (NUR425).
+the name unresolved and admits nothing (NUR425); and of a newtype: a
+value tagged with one unifies with any value of a type above it
+(NUR426); a plain value unifies with a newtype only at the newtype's
+exact base (NUR427); a value tagged with a newtype of a type above its
+own prints as the engine's debug dump and is no longer of its own type
+(NUR428); and a type defined under List, Map or None is true as a
+condition, where the builtin is false (NUR429).
 Each is marked where it is modelled and where it is pinned. One more is
 stated in the model as the kernel has it but cannot be written in the
 corpus notation: the value `none` in a declaration constrains nothing

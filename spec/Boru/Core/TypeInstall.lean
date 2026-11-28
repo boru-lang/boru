@@ -13,7 +13,10 @@
     * a LITERAL — a number, a string, `none`, a list, a map — or a typed
       container mints a new node under the node the body itself sits at
       (`1` under Integer, `[: Integer ]` under List), whose members are
-      the values that unify with the body. A literal is a SINGLETON type.
+      the values that unify with the body. A literal is a SINGLETON type;
+    * the anonymous NEWTYPE `refine Base` made is NAMED: the node it
+      already is takes the name, and is bound to it. Its members are the
+      values tagged with it — a nominal type, with no content to ask.
 
   A minted node is a bare type like a builtin: it has no payload, it sits
   in the lattice, and it carries the content that decides its members.
@@ -69,7 +72,7 @@ def registerPart (d : Defs) (part : String) : Defs :=
 /-- A TYPE body (core/go `IsTypeBody`): a bare node, a union, a typed
     container, a function. -/
 def isTypeBody : Value → Bool
-  | .typeLit _ | .named _ _ | .disjunct _ | .typedList _ _ | .typedMap _ _ | .fn _ _ _ => true
+  | .typeLit _ | .named _ _ | .newtype _ | .disjunct _ | .typedList _ _ | .typedMap _ _ | .fn _ _ _ => true
   | _ => false
 
 /-- A LITERAL body (core/go `IsLiteralTypeBody`): a scalar, `none`, a
@@ -78,7 +81,26 @@ def isTypeBody : Value → Bool
 def isLiteralBody : Value → Bool
   | .none | .int _ | .bigInt _ | .bigDec _ | .float _ | .str _ | .bool _ | .atom _
   | .list _ _ | .map _ _ => true
+  -- a tagged scalar is a literal where its newtype still sits under a
+  -- scalar family; tagged with a newtype of a type above them, it is not
+  | .tagged path _ =>
+    ["Scalar/Number", TString, TBoolean, TAtom].any (conforms path ·)
   | _ => false
+
+/-- The path of an anonymous newtype, given its name: the same node — the
+    same parent, the same number. -/
+def namedPath (path : TypeId) (name : String) : TypeId :=
+  match (path.splitOn mintSep).reverse with
+  | ident :: _ :: parent => mintSep.intercalate (parent.reverse ++ [name, ident])
+  | _ => path
+
+/-- NAME A NODE IN PLACE: every binding that holds the node — as a value,
+    as a tag, in a signature — holds it under its name from now on. What
+    stands on the tape while the node is named is not reached, and keeps
+    the nameless path: the kernel, which names the one node, has no such
+    exception. -/
+def renameNode (d : Defs) (old new : TypeId) : Defs :=
+  d.map fun (k, vs) => (k, vs.map (·.mapTypes fun p => p.replace old new))
 
 /-- THE NAME CHECKS every type binding passes (core/go
     `validateTypeName`), in this order: the name begins with a capital;
@@ -117,6 +139,14 @@ def install (d : Defs) (name : String) (body : Value) : R Defs := do
     | .fn _ _ _ =>
       -- a function is a type only as a declared predicate
       throw ("def_error", "def " ++ name ++ ": a capitalised name declares a type, and a function is a type only as a declared predicate")
+    | .newtype path =>
+      if leafOf path == "" then
+        -- THE NEWTYPE IS NAMED: the anonymous node takes the name
+        let named := namedPath path name
+        pure ((renameNode d path named).push name (.typeBind (.newtype named) true))
+      else
+        -- a newtype that has its name already is aliased, like any type
+        pure (d.push name (.typeBind body false))
     | .typeLit _ | .named _ _ =>
       -- ALIAS: the name adopts the node
       pure (d.push name (.typeBind body false))

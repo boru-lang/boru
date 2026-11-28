@@ -22,7 +22,8 @@ private def word (name : String) (params : List Param) (returns : List TypeId) (
     (fullStack : Bool := false) : String × Value :=
   (name, .fn name [.mk params returns barrier (.native name) fullStack] 0)
 
-private def asInt : Value → Int
+private def asInt (v : Value) : Int :=
+  match v.untag with
   | .int n => n
   | _ => 0
 
@@ -106,7 +107,12 @@ def fixtureDefs : Defs :=
     word "depthq" [] [] 0 (fullStack := true),
     -- the TYPE installer: `typeq Name body` defines a type, as a
     -- capitalised `def` does in the language above the core
-    word "typeq" [p "n" TAtom (quote := true), p "body" TAny] [] 2
+    word "typeq" [p "n" TAtom (quote := true), p "body" TAny] [] 2,
+    -- the NOMINAL NEWTYPE: `refineq Base` mints the anonymous subtype a
+    -- bare `refine Base` makes, and `tagq T v` is the typed bind's
+    -- construction — the value, tagged with the newtype
+    word "refineq" [p "base" TAny (typeArg := true)] [TAny] 1,
+    word "tagq" [p "t" TAny (typeArg := true), p "v" TAny] [TAny] 2
   ].zipIdx.map fun ((n, v), i) =>
     -- each fixture word is one function, with an identity of its own
     (n, [match v with
@@ -284,7 +290,41 @@ def fixtureNatives : Natives :=
         match TypeInstall.install d n (a.getD 1 .none) with
         | .ok d => pure ([], d)
         | .error (code, detail) => throw { code := code, detail := detail }
-      | _ => throw { code := "type_error", detail := "typeq: not an atom" })
+      | _ => throw { code := "type_error", detail := "typeq: not an atom" }),
+    -- the shipped `refine`'s body: a bare type that carries no content
+    -- gets an anonymous newtype under it; one that carries content
+    -- answers the content; any other type body answers itself
+    ("refineq", .plain fun a d =>
+      let mint (base : TypeId) : Except BoruError (List Value × Defs) :=
+        let (ident, d) := d.freshIdent
+        pure ([.newtype (mintedPath base "" ident)], d)
+      match (a.getD 0 .none).unquote with
+      | .typeLit t => mint t
+      | .newtype path => mint path
+      | .named _ body => pure ([body], d)
+      | v => pure ([v], d)),
+    -- THE TYPED BIND (basic's `def x:T v`). For a newtype: the value is
+    -- unified with the newtype's nearest BUILTIN ancestor and, where that
+    -- holds, handed back tagged with the newtype. For any other type the
+    -- answer is the unification's
+    ("tagq", .plain fun a d =>
+      let t := (a.getD 0 .none).unquote
+      let v := a.getD 1 .none
+      let refused : BoruError := { code := "fixture_not_a_member", detail := "tagq: the value does not unify with the type" }
+      match t with
+      | .newtype path =>
+        let root := (path.splitOn mintSep).headD path
+        if (unify v (.typeLit root)).isNone then throw refused
+        else match v.untag with
+          | .int _ | .str _ | .bool _ => pure ([.tagged path v.untag], d)
+          -- a tagged container, a tagged type, and a tagged scalar the
+          -- corpus notation cannot write (a Float, a big number, an atom)
+          -- are not specified
+          | _ => throw { code := "unmodelled", detail := "tagq: an Integer, a String or a Boolean is tagged here" }
+      | _ =>
+        match unifyWith d.typeBody? v t with
+        | some u => pure ([u], d)
+        | none => throw refused)
   ]
 
 end Boru.Corespec

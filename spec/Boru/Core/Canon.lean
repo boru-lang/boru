@@ -53,6 +53,31 @@ def canonWordModifiers (w : WordInfo) : String :=
 
 def canonWord (w : WordInfo) : String := w.name ++ canonWordModifiers w
 
+/-- Is the node at `path` the node at `base` or under it — read off the
+    path itself, which holds its ancestry. -/
+def pathUnder (path base : TypeId) : Bool :=
+  path == base || path.startsWith (base ++ "/") || path.startsWith (base ++ mintSep)
+
+/-- The node whose rendering a payload has: its family's. -/
+def payloadBase : Value → TypeId
+  | .int _ => "Scalar/Number/Integer"
+  | .bigInt _ => "Scalar/Number/BigInteger"
+  | .bigDec _ => "Scalar/Number/BigDecimal"
+  | .float _ => "Scalar/Number/Float"
+  | .str _ => "Scalar/String"
+  | .bool _ => "Scalar/Boolean"
+  | .atom _ => "Scalar/Atom"
+  | _ => "Any"
+
+/-- A payload as the kernel's debug print shows it: bare. Stated for an
+    Integer, a String and a Boolean — the payloads a program of the
+    corpus can tag; what the dump shows for any other is not stated. -/
+def rawPayload : Value → String
+  | .int n => toString n
+  | .str s => s
+  | .bool b => if b then "true" else "false"
+  | _ => ""
+
 mutual
 
 /-- The canonical source form of one value. -/
@@ -66,6 +91,15 @@ def canon : Value → String
   | .typeLit t => leafOf t
   -- a type a program defined renders as its name
   | .named path _ => leafOf path
+  | .newtype path => leafOf path
+  -- A TAGGED value renders as its payload — where the newtype sits under
+  -- the payload's own type, whose rendering it inherits. Tagged with a
+  -- newtype of a type ABOVE its own (an Integer under a newtype of
+  -- Number), nothing on the way up renders it, and the kernel falls back
+  -- to its debug print: the type's name around the raw payload (NUR428)
+  | .tagged path v =>
+    if pathUnder path (payloadBase v) then canon v
+    else leafOf path ++ "({" ++ rawPayload v ++ "})"
   | .typeBind node _ => canon node
   | .bigInt n => canonBigInt n
   | .bigDec d => d.canon

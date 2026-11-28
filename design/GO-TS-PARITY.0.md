@@ -538,6 +538,11 @@ Three things from it are worth carrying even if the tables are never read:
   defect the port does not share: a union met inside a typed container
   comes back from core/go as the child type's zero (NUR423), where
   core/ts answers the meet, and the Lean specification with it.
+- **The nominal newtype is not ported** (2026-11-28). core/ts has no
+  `MintRefinePrefab`, no retagged value and no nominal membership: the 86
+  rows of `core/spec/divergent.tsv` that pin a newtype, the values tagged
+  with it and their meets — through the `refineq` and `tagq` fixtures —
+  are on the Go column.
 - NUR059: canon still renders sugar tags, `/r` and `/N` word modifiers,
   and paren groups in debug spelling. Both engines agree, so it is render
   quality rather than parity — pinned by corpus rows so a one-sided fix

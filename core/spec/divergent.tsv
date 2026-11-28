@@ -1437,3 +1437,131 @@ run ; typeq Shp {q a: 1 } ; ; def f ( fn [q [q {: Shp } ] [q Any ] [q 9 ] ] ) ; 
 run ; typeq One 1 ; ; def f ( fn [q [q n:Any ] [q [: One ] ] [q n ] ] ) ; f [q 1 ]	ERROR:type_error	ERROR:undefined_word	NUR425: as a RETURN, a list of its one member is the call's error
 run ; typeq One 1 ; ; typeq Lst [: One ] ; def f ( fn [q [q n:Lst ] [q Any ] [q n ] ] ) ; f [q 1 ]	(quote [1])	ERROR:undefined_word	(the same typed list under a NAME of its own is resolved by the installer, and takes it)
 run ; typeq One 1 ; unifyq [q 1 ] [: One ]	true	ERROR:undefined_word	(and unification reads the name as the content)
+
+# --- a nominal newtype: a node with no content, and the values tagged with it ------
+# `refineq Base` mints the anonymous subtype a bare `refine Base` makes, and
+# `typeq Name ( refineq Base )` names it. A newtype carries no content: its members
+# are the values TAGGED with it, which `tagq T v` makes as `def x:T v` does — the
+# value unified with the newtype's nearest builtin ancestor, and handed back
+# sitting at the newtype's node. core/ts has neither.
+run ; typeq Pos ( refineq Integer ) ; Pos	Pos	ERROR:undefined_word	A NEWTYPE IS A NODE OF ITS OWN, named by the name it is bound to
+run ; typeq Pos ( refineq Integer ) ; tyq Pos	Pos	ERROR:undefined_word	a type: a type-arg slot takes it
+run ; typeq Pos ( refineq Integer ) ; addq Pos 1	ERROR:signature_error	ERROR:undefined_word	and no value: a slot that reads a payload refuses it, as it refuses `Integer` (a newtype carries no content, and is not exempt as a singleton is)
+run refineq Integer		ERROR:undefined_word	UNTIL IT IS NAMED IT HAS NO NAME: the anonymous node renders as nothing
+run ; def p ( refineq Integer ) ; typeq A p ; p	A	ERROR:undefined_word	NAMING IS IN PLACE: a binding that held the node before it was named reads the name
+run ; def p ( refineq Integer ) ; typeq A p ; ; typeq B p ; B	A	ERROR:undefined_word	a second name for a node that has one is an ALIAS: it reads as the first
+run ; def p ( refineq Integer ) ; def f ( fn [q [q n:Any ] [q p ] [q n ] ] ) ; typeq A p ; f/v	fn [[n:Any][A][n]]	ERROR:undefined_word	a function declared with the node before it was named reads the name too
+run ; typeq Pos ( refineq Integer ) ; tagq Pos 5	5	ERROR:undefined_word	A TAGGED VALUE renders as its payload
+run ; typeq Pos ( refineq Integer ) ; addq ( tagq Pos 5 ) 1	6	ERROR:undefined_word	IT IS STILL AN INTEGER: the newtype sits under Integer, and an Integer slot takes it — the result is a plain Integer
+run ; typeq Pos ( refineq Integer ) ; ( tagq Pos 5 ) ( tagq Pos 5 ) sumq	10	ERROR:undefined_word	from the stack too
+run ; typeq Pos ( refineq Integer ) ; forq ( tagq Pos 2 ) [q i ]	0 1	ERROR:undefined_word	a loop's count
+run ; typeq Pos ( refineq Integer ) ; ifq [q ( tagq Pos 0 ) ] [q 'y' ] [q 'n' ]	'n'	ERROR:undefined_word	it is as true as its payload
+run ; typeq Pos ( refineq Integer ) ; tagq Pos 'a'	ERROR:fixture_not_a_member	ERROR:undefined_word	ONLY A VALUE OF THE BASE IS TAGGED: a String is refused
+run ; typeq Pos ( refineq Integer ) ; tagq Pos ( tagq Pos 5 )	5	ERROR:undefined_word	tagging again changes nothing
+run ; typeq Pos ( refineq Integer ) ; ; typeq Q ( refineq Pos ) ; tagq Q 5	5	ERROR:undefined_word	A NEWTYPE OVER A NEWTYPE takes a value of the builtin beneath both
+run ; typeq Pos ( refineq Integer ) ; ; typeq Q ( refineq Pos ) ; tagq Pos ( tagq Q 5 )	5	ERROR:undefined_word	and a value retagged sits at the new node
+
+# --- a slot of a newtype is nominal ------------------------------------------------
+run ; typeq Pos ( refineq Integer ) ; ; def f ( fn [q [q n:Pos ] [q Any ] [q n ] ] ) ; f/v	fn [[n:Pos][Any][n]]	ERROR:undefined_word	the slot reads as the newtype's name
+run ; typeq Pos ( refineq Integer ) ; ; def f ( fn [q [q n:Pos ] [q Any ] [q n ] ] ) ; f ( tagq Pos 5 )	5	ERROR:undefined_word	A TAGGED VALUE IS A MEMBER
+run ; typeq Pos ( refineq Integer ) ; ; def f ( fn [q [q n:Pos ] [q Any ] [q n ] ] ) ; f 5	ERROR:signature_error	ERROR:undefined_word	A PLAIN VALUE OF THE BASE IS NOT: membership is the tag, not the payload
+run ; typeq Pos ( refineq Integer ) ; ; def f ( fn [q [q n:Pos ] [q Any ] [q n ] ] ) ; f Pos	ERROR:signature_error	ERROR:undefined_word	nor is the type itself: it is refused where a value is expected, as a builtin type is
+run ; typeq Pos ( refineq Integer ) ; ; def f ( fn [q [q n:Integer ] [q Any ] [q n ] ] ) ; f ( tagq Pos 5 )	5	ERROR:undefined_word	A TAGGED VALUE IS A MEMBER OF EVERYTHING ABOVE ITS NEWTYPE: an Integer slot takes it
+run ; typeq Pos ( refineq Integer ) ; ; typeq Q ( refineq Pos ) ; def f ( fn [q [q n:Pos ] [q Any ] [q n ] ] ) ; f ( tagq Q 5 )	5	ERROR:undefined_word	a value of a newtype under it
+run ; typeq Pos ( refineq Integer ) ; ; typeq Q ( refineq Pos ) ; def f ( fn [q [q n:Q ] [q Any ] [q n ] ] ) ; f ( tagq Pos 5 )	ERROR:signature_error	ERROR:undefined_word	and not one of the newtype above it
+run ; typeq Pos ( refineq Integer ) ; ; typeq Qos ( refineq Integer ) ; def f ( fn [q [q n:Pos ] [q Any ] [q n ] ] ) ; f ( tagq Qos 5 )	ERROR:signature_error	ERROR:undefined_word	nor one of a sibling newtype over the same base
+run ; typeq Pos ( refineq Integer ) ; ; def f ( fn [q [q n:Any ] [q Pos ] [q n ] ] ) ; f ( tagq Pos 5 )	5	ERROR:undefined_word	A RETURN declared as the newtype passes a tagged value
+run ; typeq Pos ( refineq Integer ) ; ; def f ( fn [q [q n:Any ] [q Pos ] [q n ] ] ) ; f 5	ERROR:type_error	ERROR:undefined_word	and a plain one is the call's error
+run ; typeq Pos ( refineq Integer ) ; ; def f ( fn [q [q n:Integer ] [q Any ] [q 'int' ] [q n:Pos ] [q Any ] [q 'pos' ] ] ) ; f ( tagq Pos 5 )	'pos'	ERROR:undefined_word	THE NEWTYPE'S OVERLOAD IS TRIED FIRST: it is ranked above the builtins of its branch
+run ; typeq Pos ( refineq Integer ) ; ; def f ( fn [q [q n:Integer ] [q Any ] [q 'int' ] [q n:Pos ] [q Any ] [q 'pos' ] ] ) ; f 5	'int'	ERROR:undefined_word	and what it refuses falls to the base's
+run ; typeq Pos ( refineq Integer ) ; ; typeq Q ( refineq Pos ) ; def f ( fn [q [q n:Pos ] [q Any ] [q 'pos' ] [q n:Q ] [q Any ] [q 'q' ] ] ) ; f ( tagq Q 5 )	'q'	ERROR:undefined_word	of a newtype and one under it, the DEEPER is tried first
+run ; typeq Pos ( refineq Integer ) ; ; typeq Q ( refineq Pos ) ; def f ( fn [q [q n:Q ] [q Any ] [q 'q' ] [q n:Pos ] [q Any ] [q 'pos' ] ] ) ; f ( tagq Pos 5 )	'pos'	ERROR:undefined_word	and a value of the upper one falls to the upper
+
+# --- the meet with a newtype, and with a tagged value ------------------------------
+run ; typeq Pos ( refineq Integer ) ; meetq Pos Integer	Pos	ERROR:undefined_word	A NEWTYPE AGAINST A TYPE ABOVE IT is the newtype: the narrower
+run ; typeq Pos ( refineq Integer ) ; meetq Pos Number	Pos	ERROR:undefined_word	at any height
+run ; typeq Pos ( refineq Integer ) ; meetq Pos Any	Pos	ERROR:undefined_word	to the top
+run ; typeq Pos ( refineq Integer ) ; meetq Pos String	ERROR:fixture_no_meet	ERROR:undefined_word	and against a type it is not under, nothing
+run ; typeq Pos ( refineq Integer ) ; ; typeq Q ( refineq Pos ) ; meetq Q Pos	Q	ERROR:undefined_word	a newtype under a newtype: the lower
+run ; typeq Pos ( refineq Integer ) ; ; typeq Qos ( refineq Integer ) ; meetq Pos Qos	ERROR:fixture_no_meet	ERROR:undefined_word	TWO NEWTYPES OVER ONE BASE are two types: no meet
+run ; typeq Pos ( refineq Integer ) ; meetq ( tagq Pos 5 ) Pos	5	ERROR:undefined_word	A TAGGED VALUE AGAINST ITS NEWTYPE is the value
+run ; typeq Pos ( refineq Integer ) ; meetq ( tagq Pos 5 ) Integer	5	ERROR:undefined_word	against a type above it too
+run ; typeq Pos ( refineq Integer ) ; meetq ( tagq Pos 5 ) ( tagq Pos 5 )	5	ERROR:undefined_word	against itself
+run ; typeq Pos ( refineq Integer ) ; meetq ( tagq Pos 5 ) ( tagq Pos 7 )	ERROR:fixture_no_meet	ERROR:undefined_word	two values of one newtype meet as values do: different payloads, no meet
+run ; typeq Pos ( refineq Integer ) ; ; typeq Qos ( refineq Integer ) ; meetq ( tagq Pos 5 ) ( tagq Qos 5 )	ERROR:fixture_no_meet	ERROR:undefined_word	and the same payload under two sibling newtypes does not meet
+run ; typeq Pos ( refineq Integer ) ; meetq 5 Pos	Pos	ERROR:undefined_word	A PLAIN VALUE AGAINST THE NEWTYPE IS THE NEWTYPE — a type, where a value went in (the unify swap): the value is not a member, and the narrower of the two types is the answer
+run ; typeq Pos ( refineq Integer ) ; unifyq 5 Pos	true	ERROR:undefined_word	so the two do unify
+run ; typeq Pos ( refineq Integer ) ; meetq 'a' Pos	ERROR:fixture_no_meet	ERROR:undefined_word	(a value of another type does not)
+run ; typeq Pos ( refineq Integer ) ; meetq [q 1 2 ] [: Pos ]	[1 2]	ERROR:undefined_word	INSIDE A TYPED CONTAINER the swap is undone: the element is handed back TAGGED, not replaced by the type
+run ; typeq Pos ( refineq Integer ) ; ; def f ( fn [q [q n:Pos ] [q Any ] [q n ] ] ) ; eachq ( meetq [q 1 2 ] [: Pos ] ) [q f ]	[1 2]	ERROR:undefined_word	and each element is then a member
+run ; typeq Pos ( refineq Integer ) ; meetq {q a: 5 } {: Pos }	{a:5}	ERROR:undefined_word	in a typed map
+run ; typeq Pos ( refineq Integer ) ; meetq [q 1 'a' ] [: Pos ]	ERROR:fixture_no_meet	ERROR:undefined_word	an element that is no value of the base fails the whole
+run ; typeq Pos ( refineq Integer ) ; meetq d( Pos String ) 5	Pos	ERROR:undefined_word	among a union's alternatives the swap stands: the newtype
+run ; typeq Pos ( refineq Integer ) ; meetq d( Pos String ) ( tagq Pos 5 )	5	ERROR:undefined_word	and a tagged value is itself
+
+# --- NUR426: a tagged value unifies with any value of a type above its newtype -----
+# Two concrete values of DIFFERENT types unify when one type is strictly under the
+# other, and the answer is the narrower one's value — the payloads are not
+# compared. Only a tagged value has a type strictly under another value's type.
+run ; typeq Pos ( refineq Integer ) ; meetq ( tagq Pos 5 ) 7	5	ERROR:undefined_word	NUR426: a Pos holding 5 and the Integer 7 unify, to 5
+run ; typeq Pos ( refineq Integer ) ; meetq 7 ( tagq Pos 5 )	5	ERROR:undefined_word	NUR426: from either side
+run ; typeq Pos ( refineq Integer ) ; meetq ( tagq Pos 5 ) 5	5	ERROR:undefined_word	(the same payload: the answer is the tagged value)
+run ; typeq Pos ( refineq Integer ) ; patq ( tagq Pos 5 )	1	ERROR:undefined_word	NUR426: a slot whose pattern is 7 takes a Pos holding 5
+run ; typeq Pos ( refineq Integer ) ; meetq [ ( tagq Pos 5 ) ] [q 7 ]	[5]	ERROR:undefined_word	NUR426: inside a list
+run ; typeq Pos ( refineq Integer ) ; ; typeq Q ( refineq Pos ) ; meetq ( tagq Q 5 ) ( tagq Pos 7 )	5	ERROR:undefined_word	NUR426: a newtype under a newtype the same — the lower one's value
+
+# --- NUR427: a newtype unifies only with a value whose own type is its base --------
+# A plain value meets a newtype when the newtype's node is under the VALUE's type.
+# An Integer sits at Integer, so a newtype of Integer takes it. A String sits at
+# ProperString or EmptyString, under String — so no written string meets a newtype
+# of String; and an Integer does not meet a newtype of Number.
+run ; typeq S ( refineq String ) ; tagq S 'a'	'a'	ERROR:undefined_word	the typed bind tags a String with a newtype of String: it asks the BUILTIN ancestor
+run ; typeq S ( refineq String ) ; meetq 'a' S	ERROR:fixture_no_meet	ERROR:undefined_word	NUR427: unification does not — `'a'` sits at ProperString, and the newtype is not under that
+run ; typeq S ( refineq String ) ; meetq [q 'a' ] [: S ]	ERROR:fixture_no_meet	ERROR:undefined_word	NUR427: so a typed list of the newtype admits no string a program writes
+run ; typeq S ( refineq String ) ; meetq [ ( tagq S 'a' ) ] [: S ]	['a']	ERROR:undefined_word	(a string already tagged, it does)
+run ; typeq S ( refineq String ) ; meetq ( tagq S 'a' ) 'a'	ERROR:fixture_no_meet	ERROR:undefined_word	NUR427: and the tagged string does not meet the plain string it holds — where a tagged Integer meets any Integer (NUR426)
+run ; typeq N ( refineq Number ) ; meetq 5 N	ERROR:fixture_no_meet	ERROR:undefined_word	NUR427: a newtype of Number does not meet an Integer
+run ; typeq L ( refineq List ) ; meetq L Node	L	ERROR:undefined_word	a newtype of List against a type above List: the newtype
+run ; typeq L ( refineq List ) ; meetq L List	ERROR:fixture_no_meet	ERROR:undefined_word	NUR427: and against List ITSELF, nothing — the List literal asks for a list
+run ; typeq L ( refineq List ) ; meetq [q 1 ] L	ERROR:fixture_no_meet	ERROR:undefined_word	NUR427: nor does a list meet it
+
+# --- NUR428: tagged with a newtype of a type above its own, a value loses its type ---
+# The typed bind asks only the builtin ANCESTOR, so an Integer can be tagged with
+# a newtype of Number. It then sits under Number and not under Integer: no Integer
+# slot takes it, and nothing on the way up renders it — it prints as the kernel's
+# debug dump.
+run ; typeq N ( refineq Number ) ; tagq N 5	N({5})	ERROR:undefined_word	NUR428: an Integer tagged with a newtype of Number prints as a debug dump, not as 5
+run ; typeq N ( refineq Number ) ; addq ( tagq N 5 ) 1	ERROR:signature_error	ERROR:undefined_word	NUR428: and is no Integer any more
+run ; typeq N ( refineq Number ) ; meetq ( tagq N 5 ) Integer	ERROR:fixture_no_meet	ERROR:undefined_word	NUR428: it does not meet Integer
+run ; typeq T ( refineq Any ) ; tagq T 5	T({5})	ERROR:undefined_word	NUR428: a newtype of the top the same
+run ; typeq S ( refineq String ) ; tagq S ''	''	ERROR:undefined_word	(a String under a newtype of String still renders: String itself renders it)
+
+# --- a tagged value as a type's body -----------------------------------------------
+run ; typeq Pos ( refineq Integer ) ; typeq Foo ( tagq Pos 5 ) ; Foo	Foo	ERROR:undefined_word	A TAGGED VALUE IS A LITERAL: the singleton of it is minted under its newtype
+run ; typeq Pos ( refineq Integer ) ; typeq Foo ( tagq Pos 5 ) ; meetq Foo Pos	Foo	ERROR:undefined_word	so it is the narrower against the newtype
+run ; typeq Pos ( refineq Integer ) ; typeq Foo ( tagq Pos 5 ) ; unifyq ( tagq Pos 5 ) Foo	true	ERROR:undefined_word	and admits the tagged value
+run ; typeq T ( refineq Any ) ; typeq Foo ( tagq T 5 )	ERROR:type_error	ERROR:undefined_word	(tagged with a newtype of a type above every scalar family, a value is no literal: NUR428's value is no body)
+
+# --- NUR429: a type defined under List, Map or None is true as a condition ---------
+# A bare type has no payload to be present: `Integer`, `Boolean`, `List`, `Map`
+# and `None` are false as a condition. A type a program defines is read by where it
+# sits — under a number or Boolean it is false — but the test for List, Map and
+# None is for the builtin node itself, and a type under one of them is true.
+run ; typeq Pos ( refineq Integer ) ; ifq [q Pos ] [q 'y' ] [q 'n' ]	'n'	ERROR:undefined_word	a newtype of Integer is false, as `Integer` is
+run ; typeq One 1 ; ifq [q One ] [q 'y' ] [q 'n' ]	'n'	ERROR:undefined_word	a singleton of an Integer too
+run ; typeq L ( refineq List ) ; ifq [q L ] [q 'y' ] [q 'n' ]	'y'	ERROR:undefined_word	NUR429: a newtype of List is TRUE, where `List` is false
+run ; typeq Lst [: Integer ] ; ifq [q Lst ] [q 'y' ] [q 'n' ]	'y'	ERROR:undefined_word	NUR429: a named typed list the same
+run ; typeq Shp {q a: 1 } ; ifq [q Shp ] [q 'y' ] [q 'n' ]	'y'	ERROR:undefined_word	NUR429: a named map shape, where `Map` is false
+run ; typeq N ( refineq None ) ; ifq [q N ] [q 'y' ] [q 'n' ]	'y'	ERROR:undefined_word	NUR429: a newtype of None, where `None` is false
+run ifq [q List ] [q 'y' ] [q 'n' ]	'n'	ERROR:undefined_word	(the builtin, for comparison)
+
+# --- NUR428: tagged above every scalar family, a value is true whatever it holds ---
+# A condition reads a value by where it sits: under Boolean or a number, its
+# payload. Tagged with a newtype of a type above its family, nothing reads the
+# payload: the condition tests its rendering — the debug dump, which is never
+# empty.
+run ; typeq T ( refineq Any ) ; ifq [q ( tagq T 0 ) ] [q 'y' ] [q 'n' ]	'y'	ERROR:undefined_word	NUR428: a zero under a newtype of the top is TRUE
+run ; typeq T ( refineq Scalar ) ; ifq [q ( tagq T false ) ] [q 'y' ] [q 'n' ]	'y'	ERROR:undefined_word	NUR428: `false` under a newtype of Scalar is true
+run ; typeq T ( refineq Scalar ) ; ifq [q ( tagq T '' ) ] [q 'y' ] [q 'n' ]	'y'	ERROR:undefined_word	NUR428: and the empty string
+run ; typeq N ( refineq Number ) ; ifq [q ( tagq N 0 ) ] [q 'y' ] [q 'n' ]	'n'	ERROR:undefined_word	(under a newtype of Number a zero is still a number to the condition, and false)
+run ; typeq S ( refineq String ) ; ifq [q ( tagq S '' ) ] [q 'y' ] [q 'n' ]	'n'	ERROR:undefined_word	(and the empty string under a newtype of String is still empty)
