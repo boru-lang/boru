@@ -572,7 +572,8 @@ function fixtureRegistry(): Registry {
   // registered either: core/ts installs no types. Its rows are the
   // divergence ledger's. Nor are refineq and tagq — the nominal newtype
   // and the value tagged with one — nor notq, the complement of a type,
-  // nor gtq, gteq, ltq, lteq and betweenq, the bounded scalar.)
+  // nor gtq, gteq, ltq, lteq and betweenq, the bounded scalar, nor
+  // fnpredq, the declared predicate.)
   // tpatq carries a TYPE-LITERAL pattern (rather than patq's concrete
   // scalar one) on a STACK slot — the shape that reaches the pattern
   // matcher's type arm, since a type pattern is enforced only on stack

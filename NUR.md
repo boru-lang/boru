@@ -161,6 +161,7 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR439](#nur439) | An error in a predicate's body is a silent "not a member" everywhere but a typed `def`: with `def P fnpred n:Integer [10 div n]`, `0 is P` is `false`, `0 unify P` is `unify-fail` and `f 0` is "no signature matches" — the division by zero is reported only by `def x:P 0`; a body that leaves two values, or none, the same | the Lean specification's model of the declared predicate, against core/go and the shipped words (2026-11-28) |
 | [NUR440](#nur440) | A predicate inside a union or a typed container is not asked at a parameter or a return: with `def Pos fnpred n:Integer [n gt 0] ; def U (Pos tor String)`, `5 is U` is `true` and `def x:U 5` binds — and `def f fn [[n:U][Any][n]] ; f 5` is a `signature_error`, and a return declared `U` raises on `5`; `def Ps [:Pos]`, and `[:Pos]` or `(Pos tor String)` written in place, the same; a refinement in those places is asked | the Lean specification's model of the declared predicate, against core/go and the shipped words (2026-11-28) |
 | [NUR441](#nur441) | The name of a predicate type is taken for a function's by the type installer: `def Pos fnpred … ; def Pos fnpred …` is `type_error: name clash — already a registered function`, and so is redefining it as any other type, where every other type's redefinition stacks (`def Big (Integer gt 10) ; def Big (Integer gt 20)`) | the Lean specification's model of the declared predicate, against core/go and the shipped words (2026-11-28) |
+| [NUR442](#nur442) | A type that sits directly under `Function` cannot be bound to a name: `def T (refine Function) ; def x T ; x` is `undefined word: x` — `def` binds nothing, silently — and so for a predicate type over `Any` (`def Five fnpred n:Any […] ; def x Five`); a PARAMETER handed one is unbound in the body, and the call's close then unbinds the CALLER's variable of that name: `def n 1 ; def f fn [[n:Any][Any]["in"]] ; f T ; n` is `undefined word: n` | the Lean specification's differential fuzzer over the declared predicate, against core/go and the shipped words (2026-11-28) |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -3535,5 +3536,58 @@ the Lean specification states them (`Match.lean` `Defs.looksUpAsFn`;
 **Proposed verdict:** resolve by fix — `Lookup` skips a TYPE binding
 (`DefEntry` knows which it is), so a predicate type's name is a type's
 everywhere.
+
+---
+
+## NUR442 — a type directly under `Function` cannot be bound to a name {#nur442}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · silent (a `def` that binds nothing; a caller's variable unbound)
+
+**Rule:** `def x v` binds `x` to `v`, whatever `v` is: a type is a value
+(`def x Integer ; x` is `Integer`, `def T (refine Integer) ; def x T ; x`
+is `T`). And a call binds its parameters and unbinds them — nothing of
+the caller's.
+
+**Divergence:** the definition install tells a function from a plain
+value by the value's PARENT (`core/go/core_helpers.go` `InstallDef`: `if
+body.Parent().Equal(TFunction)`), and for a Function-family body with no
+function payload it returns without binding — the comment says for "a
+CARRIER under analysis". A bare type LITERAL is its own node, and its
+Parent is the node above it: a type minted directly under `Function` —
+`refine Function`, a predicate type with no one input type — passes the
+test, has no payload, and is not bound. (The same reading of a type
+literal's parent as NUR436.)
+
+```
+def T (refine Function) ; T                                 → T
+def T (refine Function) ; def x T ; x                       → undefined word: x
+def T (refine Function) ; def x 1 ; def x T ; x             → 1          (the older binding still shows)
+def T (refine Function) ; def x [T] ; x                     → [T]        (inside a list it is bound)
+def T (refine Integer) ; def x T ; x                        → T
+def T (refine Function) ; def U (refine T) ; def x U ; x    → U          (one step further down: bound)
+def Five fnpred n:Any [if (n eq 5) [n] [None]] ; def x Five ; x   → undefined word: x
+def Pos fnpred n:Integer [n gt 0] ; def x Pos ; x           → Pos        (minted under Integer)
+```
+
+A call's frame binds its parameters through the same install, and
+unbinds them by name when it closes. So a parameter handed such a type
+is unbound in the body — the body reads the CALLER's variable of that
+name, if there is one — and the close then unbinds that:
+
+```
+def T (refine Function) ; def f fn [[n:Any][Any][n]] ; f T                      → undefined word: n
+def T (refine Function) ; def n 1 ; def f fn [[n:Any][Any][n]] ; f T            → 1
+def T (refine Function) ; def n 1 ; def f fn [[n:Any][Any]["in"]] ; f T ; n     → undefined word: n
+```
+
+Found by the specification's differential fuzzer. `core/spec/divergent.tsv`
+pins it through `refineq` and the `fn` fixture, and the Lean
+specification states it (`Builtin.lean` `Value.bindsNothing`;
+`FnSpec.lean` `install`; `Engine.lean` `execMatch`;
+`Theorems/Predicate.lean` `nur442_a_type_under_function_is_not_bound`).
+
+**Proposed verdict:** resolve by fix — `InstallDef` tells a function by
+its PAYLOAD (`FnDefOf(body.Data())`), and keeps the no-install arm for a
+carrier (`body.Carrier()`); a bare type binds as the value it is.
 
 ---

@@ -555,6 +555,13 @@ Three things from it are worth carrying even if the tables are never read:
   T`, their meets, their complement and a name bound to one — through
   the `gtq`, `gteq`, `ltq`, `lteq` and `betweenq` fixtures, which are the
   kernel's own signature and handler — are on the Go column.
+- **The declared predicate is not ported** (2026-11-28). core/ts has no
+  `Predicate` mark on a function, no predicate arm in an installer it
+  does not have, no `RunPredicate` and no membership unifier that runs a
+  body: the 115 rows of `core/spec/divergent.tsv` that pin a predicate
+  type — through the `fnpredq` fixture, which is the kernel's own mark —
+  are on the Go column, and so are the 9 that pin what `def` does with a
+  type directly under Function (NUR442).
 - NUR059: canon still renders sugar tags, `/r` and `/N` word modifiers,
   and paren groups in debug spelling. Both engines agree, so it is render
   quality rather than parity — pinned by corpus rows so a one-sided fix

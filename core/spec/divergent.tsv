@@ -1847,3 +1847,202 @@ run ; def tf ( fn [q [q n:String ] [q Any ] [q 'one' ] [q {: Integer } ] [q Any 
 run ifq [q ( refineq String ) ] [q 'y' ] [q 'n' ]	'n'	ERROR:undefined_word	AN ANONYMOUS NEWTYPE IS FALSE whatever it is under: it renders as the empty text
 run ; typeq Pos ( refineq String ) ; ifq [q Pos ] [q 'y' ] [q 'n' ]	'y'	ERROR:undefined_word	(named, a type under String is true: NUR429's reading)
 run ifq [q ( refineq List ) ] [q 'y' ] [q 'n' ]	'n'	ERROR:undefined_word	an anonymous one under List the same
+
+# --- a declared predicate ----------------------------------------------------------
+# `fnpredq f` DECLARES a function a predicate — the mark basic's `fnpred` puts on
+# the function it builds (`MarkPredicateFn`) — and `typeq Name ( fnpredq f )`
+# installs it as a type: `def Pos fnpred n:Integer [n gt 0]`. The members of the
+# type are the values the function ACCEPTS, and only running it says which those
+# are. Here the body `unifyq n ( gtq 0 Integer )` is "n is above 0". core/ts has
+# no declared predicate.
+run fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] )	fn [[n:Integer][Any][unifyq n ( gtq 0 Integer )]]	ERROR:undefined_word	A PREDICATE IS A FUNCTION, marked: it reads as the function it is
+run ; def pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; pos 5	true	ERROR:undefined_word	under a lowercase name it is called like any function
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; Pos	Pos	ERROR:undefined_word	UNDER A CAPITALISED NAME IT IS A TYPE: a node, which reads as its name
+run ; typeq K ( fn [q [q n:Integer ] [q Any ] [q true ] ] ) ; K	ERROR:def_error	ERROR:undefined_word	(a function that was NOT declared a predicate is no type body)
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; unifyq 5 Pos	true	ERROR:undefined_word	A VALUE THE PREDICATE ACCEPTS IS A MEMBER
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; unifyq 0 Pos	false	ERROR:undefined_word	one it refuses is not
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; unifyq 'a' Pos	false	ERROR:undefined_word	nor is a value the predicate's parameter does not take: no body runs
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; meetq 5 Pos	5	ERROR:undefined_word	the meet with a member is the member
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; meetq Pos 5	5	ERROR:undefined_word	from either side
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; meetq 0 Pos	ERROR:fixture_no_meet	ERROR:undefined_word	and with a non-member there is none
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; meetq Pos Integer	Pos	ERROR:undefined_word	AGAINST A TYPE THE LATTICE ANSWERS: the node is minted under the predicate's INPUT type, and is the narrower
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; meetq Integer Pos	Pos	ERROR:undefined_word	from either side
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; meetq Pos Any	Pos	ERROR:undefined_word	to the top
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; meetq Pos String	ERROR:fixture_no_meet	ERROR:undefined_word	and against a type it is not under there is no meet
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; meetq Pos Pos	Pos	ERROR:undefined_word	against itself it is itself
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; typeq Ev ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n 2 ] ] ) ) ; meetq Pos Ev	ERROR:fixture_no_meet	ERROR:undefined_word	two predicates of one input are two nodes under it: no meet
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; typeq Q Pos ; unifyq 5 Q	true	ERROR:undefined_word	an alias of a predicate type is the type
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; typeq Q Pos ; unifyq 0 Q	false	ERROR:undefined_word	with its members
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; ifq [q Pos ] [q 'y' ] [q 'n' ]	'n'	ERROR:undefined_word	as a condition it is read by where it sits: under a number, false
+
+# --- the predicate's verdict -------------------------------------------------------
+# The body's result is the verdict, whatever the function declares it returns:
+# `none` is "no member"; `true` and `false` are "a member" and "no member"; any
+# other value is "a member" — and is the predicate's OUTPUT, what a unification
+# with the type answers.
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q ifq [q unifyq n ( gtq 0 Integer ) ] [q n ] [q none ] ] ] ) ) ; unifyq 5 Pos	true	ERROR:undefined_word	THE VALUE CONVENTION: the body hands the value back for a member
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q ifq [q unifyq n ( gtq 0 Integer ) ] [q n ] [q none ] ] ] ) ) ; unifyq 0 Pos	false	ERROR:undefined_word	and `none` for a non-member
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q ifq [q unifyq n ( gtq 0 Integer ) ] [q n ] [q none ] ] ] ) ) ; meetq 5 Pos	5	ERROR:undefined_word	the meet is what the body handed back
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Integer ] [q ifq [q unifyq n ( gtq 0 Integer ) ] [q n ] [q none ] ] ] ) ) ; unifyq 0 Pos	false	ERROR:undefined_word	A DECLARED RETURN IS NOT ENFORCED on a predicate's run: declared Integer, the body's `none` is the verdict, not a return error
+run ; typeq Inc ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q addq n 1 ] ] ) ) ; meetq 5 Inc	6	ERROR:undefined_word	A VALUE THAT IS NOT THE CANDIDATE IS THE OUTPUT: this predicate answers n+1, and that is the meet
+run ; typeq Inc ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q addq n 1 ] ] ) ) ; unifyq 5 Inc	true	ERROR:undefined_word	the candidate is a member
+run ; typeq Inc ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q addq n 1 ] ] ) ) ; meetq [q 1 2 ] [: Inc ]	[2 3]	ERROR:undefined_word	and a typed list of it hands back each element's output
+run ; typeq Z ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q addq n -5 ] ] ) ) ; meetq 5 Z	0	ERROR:undefined_word	a ZERO is a value, not a refusal: the output is 0
+run ; typeq Flag ( fnpredq ( fn [q [q b:Boolean ] [q Any ] [q b ] ] ) ) ; unifyq false Flag	true	ERROR:undefined_word	A PREDICATE OVER BOOLEANS: there `false` is a value the body handed back, not a verdict — a member
+run ; typeq Flag ( fnpredq ( fn [q [q b:Boolean ] [q Any ] [q b ] ] ) ) ; meetq false Flag	false	ERROR:undefined_word	and the output
+run ; typeq Flag ( fnpredq ( fn [q [q b:Boolean ] [q Any ] [q b ] ] ) ) ; unifyq 5 Flag	false	ERROR:undefined_word	(what its parameter does not take is no member)
+
+# --- membership is a one-value application -----------------------------------------
+# The candidate is matched against the predicate's signatures as a stack call
+# of one value is, and the first that takes it runs.
+run ; typeq P2 ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] [q s:String ] [q Any ] [q unifyq s 'yes' ] ] ) ) ; unifyq 5 P2	true	ERROR:undefined_word	TWO SIGNATURES: an Integer is put to the first
+run ; typeq P2 ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] [q s:String ] [q Any ] [q unifyq s 'yes' ] ] ) ) ; unifyq 'yes' P2	true	ERROR:undefined_word	a String to the second
+run ; typeq P2 ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] [q s:String ] [q Any ] [q unifyq s 'yes' ] ] ) ) ; unifyq 'no' P2	false	ERROR:undefined_word	which refuses this one
+run ; typeq P2 ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] [q s:String ] [q Any ] [q unifyq s 'yes' ] ] ) ) ; unifyq true P2	false	ERROR:undefined_word	and a value neither takes is no member
+run ; typeq P2 ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] [q s:String ] [q Any ] [q unifyq s 'yes' ] ] ) ) ; meetq P2 Integer	ERROR:fixture_no_meet	ERROR:undefined_word	with no ONE input type the node is minted under Function: it has no meet with Integer
+run ; typeq P2 ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] [q s:String ] [q Any ] [q unifyq s 'yes' ] ] ) ) ; meetq P2 Function	P2	ERROR:undefined_word	and is under Function
+run ; typeq U1 ( fnpredq ( fn [q [q Integer ] [q Any ] [q true ] ] ) ) ; unifyq 5 U1	true	ERROR:undefined_word	an UNNAMED parameter: its argument is the frame's stack data, and what the body leaves of it is not the result
+run ; typeq T2 ( fnpredq ( fn [q [q a:Integer b:Integer ] [q Any ] [q true ] ] ) ) ; unifyq 5 T2	false	ERROR:undefined_word	a predicate of TWO parameters takes no one value: nothing is a member
+run ; typeq T0 ( fnpredq ( fn [q [q ] [q Any ] [q true ] ] ) ) ; unifyq 5 T0	false	ERROR:undefined_word	nor of none
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; typeq Big ( fnpredq ( fn [q [q n:Pos ] [q Any ] [q unifyq n ( gtq 10 Integer ) ] ] ) ) ; unifyq 15 Big	true	ERROR:undefined_word	a predicate whose parameter is of ANOTHER predicate's type: that one is asked first
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; typeq Big ( fnpredq ( fn [q [q n:Pos ] [q Any ] [q unifyq n ( gtq 10 Integer ) ] ] ) ) ; unifyq 5 Big	false	ERROR:undefined_word	then its own body
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; typeq Big ( fnpredq ( fn [q [q n:Pos ] [q Any ] [q unifyq n ( gtq 10 Integer ) ] ] ) ) ; unifyq -5 Big	false	ERROR:undefined_word	and what the first refuses never reaches it
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; typeq Big ( fnpredq ( fn [q [q n:Pos ] [q Any ] [q unifyq n ( gtq 10 Integer ) ] ] ) ) ; meetq Big Pos	Big	ERROR:undefined_word	its node is under the other's
+
+# --- a slot and a return of a predicate type ---------------------------------------
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; def f ( fn [q [q n:Pos ] [q Any ] [q n ] ] ) ; f/v	fn [[n:Pos][Any][n]]	ERROR:undefined_word	a slot declared as it reads as the name
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; def f ( fn [q [q n:Pos ] [q Any ] [q n ] ] ) ; f 5	5	ERROR:undefined_word	it takes a member
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; def f ( fn [q [q n:Pos ] [q Any ] [q n ] ] ) ; 5 f	5	ERROR:undefined_word	from the stack too
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; def f ( fn [q [q n:Pos ] [q Any ] [q n ] ] ) ; f 0	ERROR:signature_error	ERROR:undefined_word	and refuses a value the predicate refuses
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; def f ( fn [q [q n:Pos ] [q Any ] [q n ] ] ) ; f 'a'	ERROR:signature_error	ERROR:undefined_word	or one that is not of the predicate's input type
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; def f ( fn [q [q n:Pos ] [q Any ] [q n ] ] ) ; f Integer	ERROR:signature_error	ERROR:undefined_word	a type is no member
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; def f ( fn [q [q n:Pos ] [q Any ] [q n ] ] ) ; f Pos	Pos	ERROR:undefined_word	(but the type ITSELF is passed, as any named type is)
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; def f ( fn [q [q n:Any ] [q Pos ] [q n ] ] ) ; f 5	5	ERROR:undefined_word	a RETURN declared as it passes a member
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; def f ( fn [q [q n:Any ] [q Pos ] [q n ] ] ) ; f 0	ERROR:type_error	ERROR:undefined_word	and what is none is the call's error
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; def f ( fn [q [q n:Integer ] [q Any ] [q 'int' ] [q n:Pos ] [q Any ] [q 'pos' ] ] ) ; f 5	'pos'	ERROR:undefined_word	its overload is tried before its input type's
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; def f ( fn [q [q n:Integer ] [q Any ] [q 'int' ] [q n:Pos ] [q Any ] [q 'pos' ] ] ) ; f 0	'int'	ERROR:undefined_word	and what it refuses falls to that one
+
+# --- the typed bind of a predicate type --------------------------------------------
+# `tagq T v` over a predicate type is basic's `def x:T v`: the predicate is run,
+# its OUTPUT is bound, and — where the predicate declares an input type — the
+# bound value is tagged with the predicate type.
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; tagq Pos 5	5	ERROR:undefined_word	a member is bound, tagged: it reads as itself
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; tagq Pos 0	ERROR:fixture_not_a_member	ERROR:undefined_word	a non-member is refused
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; meetq ( tagq Pos 5 ) Pos	5	ERROR:undefined_word	the tagged value is of the type
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; addq ( tagq Pos 5 ) 1	6	ERROR:undefined_word	and still an Integer
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; def f ( fn [q [q n:Pos ] [q Any ] [q n ] ] ) ; f ( tagq Pos 5 )	5	ERROR:undefined_word	a slot of the type takes it
+run ; typeq Inc ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q addq n 1 ] ] ) ) ; tagq Inc 5	6	ERROR:undefined_word	the OUTPUT is what is bound
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; typeq Nt ( refineq Pos ) ; tagq Nt 5	5	ERROR:undefined_word	a newtype of a predicate type answers its content: the same predicate, under another name
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; typeq Nt ( refineq Pos ) ; tagq Nt 0	ERROR:fixture_not_a_member	ERROR:undefined_word	with the same members
+
+# --- a predicate inside a shape ----------------------------------------------------
+# Inside a type shape a predicate type's name is its CONTENT, the function. A
+# unification begun with the bindings in hand looks the function up, and finds
+# the type it was installed as.
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; [: Pos ]	[:fn [[n:Integer][Any][unifyq n ( gtq 0 Integer )]]]	ERROR:undefined_word	inside a shape the name is the function
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; meetq [q 1 2 ] [: Pos ]	[1 2]	ERROR:undefined_word	a typed list of it admits a list of members
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; meetq [q 1 0 ] [: Pos ]	ERROR:fixture_no_meet	ERROR:undefined_word	and no other
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; meetq {q a: 1 } {: Pos }	{a:1}	ERROR:undefined_word	a typed map the same
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; meetq d( Pos String ) 5	5	ERROR:undefined_word	A UNION WITH A PREDICATE AMONG ITS ALTERNATIVES: a member of the predicate
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; meetq d( Pos String ) 0	ERROR:fixture_no_meet	ERROR:undefined_word	a value it refuses, and no String
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; meetq d( Pos String ) 'a'	'a'	ERROR:undefined_word	the other alternative
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; notq Pos	tnot fn (Integer)	ERROR:undefined_word	THE COMPLEMENT of a predicate type is the complement of its content — which prints as the engine's summary of a function (NUR432's print)
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; meetq ( notq Pos ) 0	0	ERROR:undefined_word	its members: what the predicate refuses
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; meetq ( notq Pos ) 5	ERROR:fixture_no_meet	ERROR:undefined_word	not what it accepts
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; meetq ( notq Pos ) 'a'	'a'	ERROR:undefined_word	and everything its parameter does not take
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; typeq Ps [: Pos ] ; unifyq [q 1 2 ] Ps	true	ERROR:undefined_word	a NAMED typed list over it: a list of members unifies
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; typeq Ps [: Pos ] ; unifyq [q 1 0 ] Ps	false	ERROR:undefined_word	and no other
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; typeq U d( Pos String ) ; unifyq 5 U	true	ERROR:undefined_word	a named union over it
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; typeq U d( Pos String ) ; unifyq 0 U	false	ERROR:undefined_word	with the predicate's refusals refused
+
+# --- the bindings a predicate runs against -----------------------------------------
+run ; def lim 3 ; typeq Big ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq lim Integer ) ] ] ) ) ; unifyq 5 Big	true	ERROR:undefined_word	THE BODY READS THE BINDINGS OF THE MOMENT IT IS ASKED: `lim` is 3
+run ; def lim 3 ; typeq Big ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq lim Integer ) ] ] ) ) ; def lim 10 ; unifyq 5 Big	false	ERROR:undefined_word	rebound, the same type has other members
+run ; def seen 1 ; typeq D ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q def seen n ; true ] ] ) ) ; unifyq 5 D seen	true 1	ERROR:undefined_word	and what the body binds ends with the run: `seen` is as it was
+
+# --- a pending operand at a slot of a predicate type -------------------------------
+# A slot of a NAMED type does not evaluate its operand before it asks (NUR419),
+# so the predicate is put the list or map as it was WRITTEN — bound as it
+# stands, so a pending list reaches the body as data.
+run ; typeq Ls ( fnpredq ( fn [q [q xs:List ] [q Any ] [q xs ] ] ) ) ; def f ( fn [q [q n:Ls ] [q Any ] [q n ] ] ) ; f [ addq 1 2 ]	(quote [3])	ERROR:undefined_word	the predicate takes the pending list, unevaluated; the call then evaluates it for the frame
+run ; typeq Ls ( fnpredq ( fn [q [q xs:List ] [q Any ] [q xs ] ] ) ) ; meetq [q 1 ] Ls	(quote [1])	ERROR:undefined_word	(the meet is the predicate's output: the list as its parameter read it)
+
+# --- NUR437: a Boolean verdict is a value where the input type takes a Boolean -----
+# `false` is "no member" only where the predicate's parameter does not admit a
+# Boolean. Over `Any` — or `Scalar`, or a union with Boolean in it — a Boolean
+# the body answers is its OUTPUT, like any value: every candidate is a member.
+run ; typeq Five ( fnpredq ( fn [q [q n:Any ] [q Any ] [q unifyq n 5 ] ] ) ) ; unifyq 5 Five	true	ERROR:undefined_word	(the predicate "n is 5", over Any)
+run ; typeq Five ( fnpredq ( fn [q [q n:Any ] [q Any ] [q unifyq n 5 ] ] ) ) ; unifyq 'a' Five	true	ERROR:undefined_word	NUR437: `'a'` is a member: the body's `false` is taken for its output
+run ; typeq Five ( fnpredq ( fn [q [q n:Any ] [q Any ] [q unifyq n 5 ] ] ) ) ; meetq 'a' Five	false	ERROR:undefined_word	NUR437: and the meet is that `false`
+run ; typeq Five ( fnpredq ( fn [q [q n:Any ] [q Any ] [q unifyq n 5 ] ] ) ) ; tagq Five 5	true	ERROR:undefined_word	NUR437: the typed bind binds the Boolean, not the value
+run ; typeq Five ( fnpredq ( fn [q [q n:Any ] [q Any ] [q unifyq n 5 ] ] ) ) ; def f ( fn [q [q n:Five ] [q Any ] [q n ] ] ) ; f 6	6	ERROR:undefined_word	NUR437: a slot of the type takes anything
+run ; typeq Five ( fnpredq ( fn [q [q n:Any ] [q Any ] [q ifq [q unifyq n 5 ] [q n ] [q none ] ] ] ) ) ; unifyq 'a' Five	false	ERROR:undefined_word	(with the value convention, over Any, the predicate refuses)
+run ; typeq Five ( fnpredq ( fn [q [q n:Any ] [q Any ] [q ifq [q unifyq n 5 ] [q n ] [q none ] ] ] ) ) ; ifq [q Five ] [q 'y' ] [q 'n' ]	'y'	ERROR:undefined_word	(a predicate over Any sits under Function: as a condition, true)
+
+# --- NUR438: a predicate's output is used by a unification, and not by a slot or a return ---
+# A unification with a predicate type answers the predicate's OUTPUT — so does
+# the typed bind, and a typed container, element by element. A slot and a
+# return only ask whether the value is a member: the value passes as it was.
+run ; typeq Inc ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q addq n 1 ] ] ) ) ; def f ( fn [q [q n:Inc ] [q Any ] [q n ] ] ) ; f 5	5	ERROR:undefined_word	NUR438: a slot of the type binds the ARGUMENT, 5 — where the meet, and the typed bind, are 6
+run ; typeq Inc ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q addq n 1 ] ] ) ) ; def f ( fn [q [q n:Any ] [q Inc ] [q n ] ] ) ; f 5	5	ERROR:undefined_word	NUR438: and a return of the type hands back 5
+
+# --- NUR439: an error in a predicate's body is a silent "no member" ----------------
+# What the body raises is the predicate run's error — and every asker but the
+# typed bind reads an error as "no": a predicate that cannot run refuses every
+# value, quietly.
+run ; typeq Bad ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q boomq 1 ] ] ) ) ; unifyq 5 Bad	false	ERROR:undefined_word	NUR439: the body raises, and the answer is `false`
+run ; typeq Bad ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q boomq 1 ] ] ) ) ; meetq 5 Bad	ERROR:fixture_no_meet	ERROR:undefined_word	NUR439: no meet
+run ; typeq Bad ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q boomq 1 ] ] ) ) ; def f ( fn [q [q n:Bad ] [q Any ] [q n ] ] ) ; f 5	ERROR:signature_error	ERROR:undefined_word	NUR439: at a slot, a signature that does not match — the body's own error is not reported
+run ; typeq Bad ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q boomq 1 ] ] ) ) ; tagq Bad 5	ERROR:fixture_boom	ERROR:undefined_word	(only the typed bind reports it)
+run ; typeq Two ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q n n ] ] ) ) ; unifyq 5 Two	false	ERROR:undefined_word	NUR439: a body that leaves two values is an error of the run, read the same way
+run ; typeq Nil ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q  ] ] ) ) ; unifyq 5 Nil	false	ERROR:undefined_word	NUR439: and one that leaves none
+
+# --- NUR440: a predicate inside a union or a typed container is not asked at a slot or a return ---
+# A slot's question is put without the bindings in hand, so a predicate's
+# FUNCTION — what its name is inside a shape — is not looked up: it is compared
+# as a function, and no value is one. A named union or typed list over a
+# predicate, which unifies with a member, admits none as a parameter's or a
+# return's declaration.
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; typeq U d( Pos String ) ; def f ( fn [q [q n:U ] [q Any ] [q n ] ] ) ; f 5	ERROR:signature_error	ERROR:undefined_word	NUR440: a slot of the named union refuses a member of the predicate — which `unifyq 5 U` admits
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; typeq U d( Pos String ) ; def f ( fn [q [q n:U ] [q Any ] [q n ] ] ) ; f 'a'	'a'	ERROR:undefined_word	(the other alternative is asked as ever)
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; typeq U d( Pos String ) ; def f ( fn [q [q n:Any ] [q U ] [q n ] ] ) ; f 5	ERROR:type_error	ERROR:undefined_word	NUR440: a return of it raises on the member
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; typeq Ps [: Pos ] ; def f ( fn [q [q n:Ps ] [q Any ] [q n ] ] ) ; f [q 1 2 ]	ERROR:signature_error	ERROR:undefined_word	NUR440: a slot of the named typed list refuses a list of members
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; typeq Ps [: Pos ] ; def f ( fn [q [q n:Any ] [q Ps ] [q n ] ] ) ; f [q 1 2 ]	ERROR:type_error	ERROR:undefined_word	NUR440: and so does a return
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; def f ( fn [q [q n:Any ] [q [: Pos ] ] [q n ] ] ) ; f [q 1 2 ]	ERROR:type_error	ERROR:undefined_word	NUR440: written in place, as a return's declaration, the same
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; def f ( fn [q [q n:Any ] [q d( Pos String ) ] [q n ] ] ) ; f 5	ERROR:type_error	ERROR:undefined_word	NUR440: and a union written in place
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; def f ( fn [q [q n:Any ] [q d( Pos String ) ] [q n ] ] ) ; f 'a'	'a'	ERROR:undefined_word	(whose other alternative passes)
+
+# --- NUR441: the name of a predicate type is taken for a function's ----------------
+# A type binding's content is what the kernel's dispatch lookup gathers, and a
+# predicate type's content is a function. Stepped, the name is its type; but
+# the installer, which will not bind a function's name, refuses to define it
+# again — where every other type's redefinition stacks — and the plan walk
+# stops at it as at a function word, so a group written after it is not
+# evaluated for the call.
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q ifq [q unifyq n ( gtq 0 Integer ) ] [q n ] [q none ] ] ] ) ) ; unifyq 5 Pos	ERROR:type_error	ERROR:undefined_word	NUR441: a second definition of a predicate type is a `type_error`
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; typeq Pos 1 ; unifyq 5 Pos	ERROR:type_error	ERROR:undefined_word	NUR441: whatever it is redefined as
+run ; typeq Big ( gtq 10 Integer ) ; typeq Big ( gtq 20 Integer ) ; unifyq 15 Big	false	ERROR:undefined_word	(a bounded scalar's name is redefined, and the new definition rules)
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; meetq ( addq 2 3 ) Pos	5	ERROR:undefined_word	(a group, then the name: the group is evaluated, and its value is put to the predicate)
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; meetq Pos ( addq 2 3 )	ERROR:signature_error	ERROR:undefined_word	NUR441: the name, then a group: the walk stops at the name, the group is never evaluated, and the call has one argument
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; meetq Pos p( addq 2 3 )	5	ERROR:undefined_word	(written as the parser writes a group — a paren expression — it is claimed, and evaluated on arrival)
+
+# --- as the kernel has it: a predicate type beside the other named types -----------
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; addq Pos 1	1	ERROR:undefined_word	NUR421: a predicate type under Integer passes for a value at an Integer slot, and is read as zero
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; meetq Pos d( 1 2 )	ERROR:fixture_no_meet	ERROR:undefined_word	NUR435: against a union a named predicate has no meet — the union is put to it as ONE candidate
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; meetq d( 1 2 ) Pos	ERROR:fixture_no_meet	ERROR:undefined_word	NUR435: from either side
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; meetq ( tagq Pos 5 ) 7	5	ERROR:undefined_word	NUR426: a value tagged with it unifies with any Integer
+
+# --- NUR442: a type directly under Function is not bound ---------------------------
+# The definition install tells a function by the value's PARENT, and a bare
+# type's parent is the node above it: a type minted directly under `Function`
+# — a newtype of Function, a predicate type with no one input type — is taken
+# for a function with nothing to install, and the name is not bound.
+run ; typeq T ( refineq Function ) ; T	T	ERROR:undefined_word	(the type, stepped, is itself)
+run ; typeq T ( refineq Function ) ; def x 1 ; def x T ; x	1	ERROR:undefined_word	NUR442: `def x T` binds NOTHING: the older binding still shows
+run ; typeq T ( refineq Function ) ; def x [q T ] ; x	[T]	ERROR:undefined_word	(inside a list it is bound)
+run ; typeq T ( refineq Function ) ; typeq Q ( refineq T ) ; def x Q ; x	Q	ERROR:undefined_word	(a type one step further down is bound)
+run ; typeq Pr ( fnpredq ( fn [q [q n:Any ] [q Any ] [q ifq [q unifyq n 5 ] [q n ] [q none ] ] ] ) ) ; def x 1 ; def x Pr ; x	1	ERROR:undefined_word	NUR442: a predicate type over `Any` is minted under Function: the same
+run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; def x 1 ; def x Pos ; x	Pos	ERROR:undefined_word	(a predicate type with an input type sits under it, and is bound)
+run ; typeq T ( refineq Function ) ; def n 1 ; def f ( fn [q [q n:Any ] [q Any ] [q n ] ] ) ; f T	1	ERROR:undefined_word	NUR442: a PARAMETER handed one is not bound: the body reads the caller's `n`
+run ; typeq T ( refineq Function ) ; def n 1 ; def n 2 ; def f ( fn [q [q n:Any ] [q Any ] [q 'in' ] ] ) ; f T n	'in' 1	ERROR:undefined_word	NUR442: and the call's close unbinds a name it never bound: the caller's `n` is 1 again, its newest binding gone
+run ; typeq T ( refineq Function ) ; def f ( fn [q [q n:Any ] [q Any ] [q argsq ] ] ) ; f T	[T]	ERROR:undefined_word	(the args list holds it all the same)
