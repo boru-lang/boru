@@ -2261,3 +2261,27 @@ run ; typeq Fl ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q meetq ( negq n ) ( g
 run ; typeq Fl ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q meetq ( negq n ) ( gtq 0 Integer ) ] ] ) ) ; meetq ( tagq Fl -5 ) Integer	ERROR:fixture_no_meet	ERROR:undefined_word	NUR448: it refuses its own output — so the value has no meet with Integer, the type it is under
 run ; typeq Fl ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q meetq ( negq n ) ( gtq 0 Integer ) ] ] ) ) ; unifyq ( tagq Fl -5 ) Number	false	ERROR:undefined_word	NUR448: nor does it unify with Number
 run ; typeq Fl ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q meetq ( negq n ) ( gtq 0 Integer ) ] ] ) ) ; meetq ( tagq Fl -5 ) Any	5	ERROR:undefined_word	(with `Any` it does)
+
+# --- a union against a shape; a `/q` parameter -------------------------------------
+# A function shape is a type, not a plain value: a union met with one gathers
+# every meet there is.
+run meetq d( fn( n Integer Integer [ n ] ) fn( n Integer Integer [ 1 ] ) ) ( fnsig [q [q Integer ] [q Integer ] ] )	fn [[n:Integer][Integer][1]] tor fn [[n:Integer][Integer][n]]	ERROR:undefined_word	A UNION OF FUNCTIONS against a shape: every alternative that satisfies it survives
+run meetq ( fnsig [q [q Integer ] [q Integer ] ] ) d( fn( n Integer Integer [ n ] ) fn( n Integer Integer [ 1 ] ) )	fn [[n:Integer][Integer][1]] tor fn [[n:Integer][Integer][n]]	ERROR:undefined_word	from either side
+run meetq d( fn( n Integer Integer [ n ] ) fn( s String String [ s ] ) ) ( fnsig [q [q Integer ] [q Integer ] ] )	fn [[n:Integer][Integer][n]]	ERROR:undefined_word	one that does not is dropped: the meet is the one function
+run meetq d( fn( n Number Integer [ 1 ] ) 5 ) ( fnsig [q [q Integer ] [q Integer ] ] )	fn [[n:Number][Integer][1]]	ERROR:undefined_word	and so is an alternative that is no function
+run meetq d( 5 'a' ) ( fnsig [q [q Integer ] [q Integer ] ] )	ERROR:fixture_no_meet	ERROR:undefined_word	no alternative a member: no meet
+run ; typeq I2I ( fnsig [q [q Integer ] [q Integer ] ] ) ; meetq d( fn( n Integer Integer [ n ] ) fn( n Integer Integer [ 1 ] ) ) I2I	ERROR:fixture_no_meet	ERROR:undefined_word	NUR445: a NAMED shape has no meet with a union of its own members
+run fnsig [q [q n:Atom/q ] [q Atom ] ]	FunctionSignature({[{[{n Atom <nil> false true}] [Atom]}]})	ERROR:undefined_word	NUR444: a `/q` parameter — one that captures a word as a name: the dump's last field
+run fnsig [q [q n:kw/q ] [q Integer ] ]	FunctionSignature({[{[{n Atom kw false true}] [Integer]}]})	ERROR:undefined_word	a KEYWORD parameter: an Atom, the keyword its pattern, and `/q`
+run fnsig [q [q n?:Atom/q m:Integer ] [q Atom ] ]	FunctionSignature({[{[{n Atom <nil> true true} {m Integer <nil> false false}] [Atom]}]})	ERROR:undefined_word	optional and `/q` together, beside a parameter that is neither
+run unifyq ( fn [q [q n:Atom ] [q Atom ] [q n ] ] ) ( fnsig [q [q n:Atom/q ] [q Atom ] ] )	true	ERROR:undefined_word	(the `/q` flag plays no part in the rule)
+
+# --- NUR449: a union of functions that print alike is left as it was written -------
+# The step puts a union's alternatives in the total order — and keeps the result
+# only where it differs from what was there. core/go asks that by comparing the
+# engine's PRINT of the two (`ExactEqual` → `valuesEqualDefault`), and two
+# functions of one name and the same parameter types print alike: a union of
+# them that was only re-ordered is "unchanged". core/ts orders it.
+run d( fn( b Integer Integer [ 2 ] ) fn( a Integer Integer [ 1 ] ) )	fn [[b:Integer][Integer][2]] tor fn [[a:Integer][Integer][1]]	fn [[a:Integer][Integer][1]] tor fn [[b:Integer][Integer][2]]	NUR449: written out of order, and left so: both functions print as `fn (Integer)`
+run d( fn( b Integer Integer [ 2 ] ) fn( a Integer Integer [ 1 ] ) fn( b Integer Integer [ 2 ] ) )	fn [[b:Integer][Integer][2]] tor fn [[a:Integer][Integer][1]] tor fn [[b:Integer][Integer][2]]	fn [[a:Integer][Integer][1]] tor fn [[b:Integer][Integer][2]] tor fn [[b:Integer][Integer][2]]	NUR449: three alternatives of one print: neither ordered nor re-read
+run [: d( fn( b Integer Integer [ 2 ] ) fn( a Integer Integer [ 1 ] ) ) ]	[:(fn [[b:Integer][Integer][2]] tor fn [[a:Integer][Integer][1]])]	[:(fn [[a:Integer][Integer][1]] tor fn [[b:Integer][Integer][2]])]	NUR449: as a typed list's child, the same

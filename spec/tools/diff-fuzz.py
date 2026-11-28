@@ -427,7 +427,14 @@ def type_uses(rng):
                             "( fn [q [q {: Integer } ] [q Integer ] [q 1 ] ] )",
                             "( fnsig [q [q 5 ] [q Integer ] ] )", "( fnsig [q [q {q a: 5 } ] [q Integer ] ] )",
                             "( fnsig [q [q {: Number } ] [q Integer ] ] )", "( fnsig [q [q Map ] [q Integer ] ] )",
-                            "( fnsig [q [q {: d( Integer String ) } ] [q Integer ] ] )"]
+                            "( fnsig [q [q {: d( Integer String ) } ] [q Integer ] ] )",
+                            # a union of functions, which a shape meets
+                            # alternative by alternative; and a `/q` parameter
+                            "d( fn( n Integer Integer [ n ] ) fn( n Integer Integer [ 1 ] ) )",
+                            "d( fn( n Integer Integer [ n ] ) fn( s String String [ s ] ) )",
+                            "d( fn( n Number Integer [ 1 ] ) 5 )", "( fnsig [q [q n:Atom/q ] [q Atom ] ] )",
+                            "( fnsig [q [q n:kw/q m?:Integer ] [q Integer ] ] )",
+                            "( fn [q [q n:Atom/q ] [q Atom ] [q n ] ] )"]
     uses = []
     for _ in range(rng.randint(1, 3)):
         a, b, t = rng.choice(ops).split(), rng.choice(ops).split(), rng.choice(USER_TYPES)

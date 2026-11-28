@@ -168,6 +168,7 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR446](#nur446) | `def name shape` binds nothing and REMOVES a definition: with `def f fn [[n:Integer][Integer][n] [s:String][String][s]]`, `def f (fnsig Integer Integer)` leaves `f` an undefined word — the whole definition goes, the String signature with it; `def x (fnsig …)` over a value leaves `x` as it was; `def x S` for a named shape `S` binds nothing at all; and a PARAMETER handed a shape is not bound — the body reads the caller's variable, and the call's close takes a definition off the caller's name | the Lean specification's model of the function shape, against core/go and the shipped words (2026-11-28) |
 | [NUR447](#nur447) | A function shape's rule does not read a function's own PATTERN: `(fn [[5] [Integer] [1]]) unify (fnsig Integer Integer)` succeeds — a function that takes only `5` passes for one that takes any Integer, and a slot declared as the shape hands its body a function that refuses `7`; and where both carry a pattern they need only MEET — `fn [[{:Integer}] …]` satisfies `fnsig [[{:Number}] [Integer]]` | the Lean specification's model of the function shape, against core/go and the shipped words (2026-11-28) |
 | [NUR448](#nur448) | A value tagged with a predicate type is put to its predicate AGAIN wherever it meets a type above it: with `def Inc fnpred n:Integer [n add 1]` and `def x:Inc 0` (so `x` is `1`), `x unify Integer` is `2`, `def y:Integer x ; y` is `2`, `[x] unify [:Integer]` is `[2]` and `x is Integer` is `false`; and a value whose predicate refuses its own output has no meet with the type it sits under | differential fuzz of the Lean specification's model against core/go, measured through the shipped words (2026-11-28) |
+| [NUR449](#nur449) | Two type bodies are equal when the engine PRINTS them alike: `((fn [[n:Integer][Integer][1]]) tor 5) eq ((fn [[n:Integer][Integer][2]]) tor 5)` is `true` (and `deq`), though the two functions are not equal; and a stored union of two such functions that is out of canonical order is never put in order, since the re-ordered union "equals" the one it would replace | review of the Lean specification's model (PR #586) and differential fuzz against core/go, measured through the shipped words (2026-11-28) |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -3665,8 +3666,8 @@ falls to the engine's value print, which has none either and prints the
 Go struct (`core/go/value.go`, the default arm: `fmt.Sprintf("%v(%v)",
 v.Parent(), v.Data())`) — each signature's parameters and returns, and
 of a parameter its name, type, pattern (`<nil>` where it has none, and
-the engine's print of the pattern where it has), optional flag and one
-flag more:
+the engine's print of the pattern where it has), optional flag and `/q`
+flag:
 
 ```
 fnsig Integer Integer            → FunctionSignature({[{[{ Integer <nil> false false}] [Integer]}]})
@@ -3905,5 +3906,57 @@ fixtures, and the Lean specification states it (`Unify.lean` `retested`,
 membership question only of a candidate that is not already of the type
 whose rule is running: a value tagged with the predicate type, against a
 type above it, is settled by the lattice, as a newtype's value is.
+
+---
+
+## NUR449 — two type bodies are equal when the engine prints them alike {#nur449}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · silent (two different types compare equal)
+
+**Rule:** equality is decided by what a value IS. Two functions are
+equal only as the same function (`(fn [[n:Integer][Integer][1]]) eq (fn
+[[n:Integer][Integer][2]])` is `false`), and a union is equal to another
+exactly when their alternatives are.
+
+**Divergence:** for two type bodies — unions, typed containers — `ExactEqual`
+and `deq` reach `valuesEqualDefault` (`core/go/equal.go`), whose last arm
+is `fmt.Sprintf("%v", a.Data()) == fmt.Sprintf("%v", b.Data())`: the Go
+print of the two payloads. A union's payload prints its alternatives by
+the engine's value print, and that print summarises a function as its
+name and parameter types — `fn (Integer)`. So two unions holding
+DIFFERENT functions of one name and the same parameter types are equal:
+
+```
+(fn [[n:Integer][Integer][1]]) eq (fn [[n:Integer][Integer][2]])                            → false
+((fn [[n:Integer][Integer][1]]) tor 5) eq ((fn [[n:Integer][Integer][2]]) tor 5)            → true
+((fn [[n:Integer][Integer][1]]) tor 5) deq ((fn [[n:Integer][Integer][2]]) tor 5)           → true
+((fn [[n:Integer][Integer][1]]) tor 5) eq ((fn [[n:String][Integer][2]]) tor 5)             → false   (the print differs)
+def f fn [[n:Integer][Integer][1]] ; def g fn [[n:Integer][Integer][2]] ; (f/v tor 5) eq (g/v tor 5)   → false   (the names differ)
+```
+
+The engine uses the same test to decide whether resolving a stored union
+CHANGED it (`core/go/engine.go`, the inert-shape arm of the step:
+`ExactEqual(rv, *slot)`). A union of two such functions that is out of
+canonical order — or that repeats one — is resolved to the ordered,
+reduced union, found "equal" to what was there, and left as it was. The
+shipped `tor` builds its union already reduced, so this half shows only
+where a union is built raw; the corpus notation's `d( … )` does that:
+
+```
+d( fn( b Integer Integer [ 2 ] ) fn( a Integer Integer [ 1 ] ) )        → the b function tor the a function   (as written)
+d( fn( s String String [ s ] ) fn( n Integer Integer [ n ] ) )          → the n function tor the s function   (ordered: the prints differ)
+meetq d( fn( b … [ 2 ] ) fn( a … [ 1 ] ) ) Any                          → the a function tor the b function   (a meet builds it anew)
+```
+
+`core/spec/divergent.tsv` pins the step's half (core/ts orders the
+union), and the Lean specification states it (`Engine.lean` `keepIfSame`,
+`resolveInert`; `Theorems/FnShape.lean`
+`nur449_a_union_of_functions_that_print_alike_is_left_as_written`). The
+equality family itself is not specified yet.
+
+**Proposed verdict:** resolve by fix — `valuesEqualDefault` compares two
+unions alternative by alternative with `ValuesEqual`, and two typed
+containers child by child, instead of by the print of the payload; the
+`%v` arm stays for payloads the kernel does not know.
 
 ---

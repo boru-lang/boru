@@ -167,7 +167,9 @@ fields (NUR444); its meets with a type are not the lattice's — an
 unnamed shape has none with itself (NUR445); `def name shape` binds
 nothing and removes a definition (NUR446); and its rule does not read a
 function's own pattern, so a function that takes one value passes for
-one that takes the whole type (NUR447).
+one that takes the whole type (NUR447); and two unions are taken for
+the same where the engine prints them alike, so a union of functions of
+the same parameter types is never put in order (NUR449).
 Each is marked where it is modelled and where it is pinned. One more is
 stated in the model as the kernel has it but cannot be written in the
 corpus notation: the value `none` in a declaration constrains nothing

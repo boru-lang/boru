@@ -564,7 +564,7 @@ Three things from it are worth carrying even if the tables are never read:
   type directly under Function (NUR442).
 - **The function shape is not ported** (2026-11-28). core/ts has no
   `FunctionSignature` payload, no reader for one and no arm of the
-  unifier that puts a function to it: the 113 rows of
+  unifier that puts a function to it: the 123 rows of
   `core/spec/divergent.tsv` that pin a function shape — through the
   `fnsig` fixture, which is the kernel's own reader — are on the Go
   column, and so are the 18 that pin a map pattern's field naming a type

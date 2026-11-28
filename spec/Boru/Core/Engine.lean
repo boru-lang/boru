@@ -356,6 +356,22 @@ def Defs.predicateNode? (d : Defs) (v : Value) : Option Value :=
     | _ => none
   | _ => none
 
+/-- IS A RESOLVED SHAPE THE ONE IT WAS (core/go `ExactEqual` over two type
+    bodies, which is `valuesEqualDefault`, whose last arm compares the
+    engine's own PRINT of the two payloads). The step replaces a shape
+    only where resolving it changed it — and two unions are "the same"
+    where their alternatives print alike, in order. Two functions of one
+    name and the same parameter types print alike, so a union of them
+    that resolution only RE-ORDERED is left as it was written (NUR449, as
+    the kernel has it). -/
+def keepIfSame (old new : Value) : Value :=
+  let same : Bool :=
+    old == new ||
+      (match old, new with
+       | .disjunct xs, .disjunct ys => xs.map debugValue == ys.map debugValue
+       | _, _ => false)
+  if same then old else new
+
 /-- Resolve the type-name words inside an inert TYPE SHAPE — a typed
     container's child, a disjunct's alternatives — where the value is
     consumed or left as a result (ADR-012 rule 4). A quoted value stays
@@ -363,9 +379,9 @@ def Defs.predicateNode? (d : Defs) (v : Value) : Option Value :=
     declared CONTENT, not to its node: `[: Foo ]`, where `Foo` is a union,
     is a list of the union's alternatives. -/
 def resolveInert (d : Defs) : Value → Value
-  | .typedList child elems => .typedList (resolveWordsDeepWith d.typeBody? child) elems
-  | .typedMap child entries => .typedMap (resolveWordsDeepWith d.typeBody? child) entries
-  | .disjunct alts => resolveWordsDeepWith d.typeBody? (.disjunct alts)
+  | .typedList child elems => .typedList (keepIfSame child (resolveWordsDeepWith d.typeBody? child)) elems
+  | .typedMap child entries => .typedMap (keepIfSame child (resolveWordsDeepWith d.typeBody? child)) entries
+  | .disjunct alts => keepIfSame (.disjunct alts) (resolveWordsDeepWith d.typeBody? (.disjunct alts))
   | v => v
 
 /-- A FRAME'S CLEANUP (core/go `stepDefCleanup`). What the body bound for

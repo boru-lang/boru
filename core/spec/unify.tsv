@@ -404,3 +404,10 @@ run meetq negq/v 5	ERROR:fixture_no_meet	but it is no Integer
 run meetq [ negq/v ] [ negq/v ]	[fn [[a:Integer][Integer][]]]	inside a list
 run meetq [ negq/v ] [ addq/v ]	ERROR:fixture_no_meet	where two still have none
 run def f fn( n Integer Integer [ n ] ) ; def f fn( n String String [ n ] ) ; meetq f/v f/v	ERROR:fixture_no_meet	NUR391, as the kernel has it: a twice-defined name does not meet itself
+
+# --- a union of functions ----------------------------------------------------------
+# A union's alternatives stand in the total order; two functions are ordered by
+# their canonical text.
+run d( fn( s String String [ s ] ) fn( n Integer Integer [ n ] ) )	fn [[n:Integer][Integer][n]] tor fn [[s:String][String][s]]	two functions of different parameter types are put in order
+run d( fn( b Integer Integer [ 2 ] ) 5 fn( a Integer Integer [ 1 ] ) )	5 tor fn [[a:Integer][Integer][1]] tor fn [[b:Integer][Integer][2]]	a value among them: the union is ordered whole
+run meetq d( fn( b Integer Integer [ 2 ] ) fn( a Integer Integer [ 1 ] ) ) Any	fn [[a:Integer][Integer][1]] tor fn [[b:Integer][Integer][2]]	a meet builds the union anew: in order

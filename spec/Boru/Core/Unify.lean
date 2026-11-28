@@ -89,11 +89,12 @@ end Value
 mutual
 /-- A VALUE through and through (core/go/unify_disjunct.go
     `isPlainValue`): not a type — a type literal, a typed container, a
-    disjunct, a function — and, for a list or a map, holding only such
-    values. `[1 2]` is one; `[Integer]` and `[: Integer ]` are not. -/
+    disjunct, a function, a function shape — and, for a list or a map,
+    holding only such values. `[1 2]` is one; `[Integer]` and
+    `[: Integer ]` are not. -/
 def Value.isPlain : Value → Bool
   | .typeLit _ | .named _ _ | .newtype _ | .typedList _ _ | .typedMap _ _ | .disjunct _ | .negation _
-  | .bounded _ _ _ _ _ | .fn _ _ _ _ => false
+  | .bounded _ _ _ _ _ | .fn _ _ _ _ | .fnShape _ => false
   | .list elems _ => allPlain elems
   | .map entries _ => allPlainEntries entries
   | .quoted v => v.isPlain

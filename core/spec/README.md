@@ -350,7 +350,7 @@ than silently re-baselined. Each runner also **fails a row whose `go` and
 belongs in, or this stops being an honest debt list. Shrink-only, exactly as
 `parser/spec/divergent.tsv` is.
 
-It holds **1519 rows**. 1474 are a mechanism `core/ts` does not have at
+It holds **1532 rows**. 1484 are a mechanism `core/ts` does not have at
 all: closures (61 rows, the `afn` fixture — and, for an anonymous
 function of no parameters and the application that calls it, the
 `afn0q` and `applyq` fixtures; two of them NUR417, pinned as the kernel
@@ -414,14 +414,14 @@ predicate — four of them NUR437, two NUR438, five NUR439, six NUR440,
 three NUR441, four NUR443 and nine NUR448, with one NUR421, one NUR426
 and two NUR435, pinned as the kernel has it); and a
 type that sits directly under Function (9 rows — four of them NUR442,
-pinned as the kernel has it); and the function shape (113 rows, the
+pinned as the kernel has it); and the function shape (123 rows, the
 `fnsig` fixture: the shape and its print, the variance rule, a named
 shape at a slot and a return, a pattern in a shape and against a
-function's — four of them
-NUR444, eight NUR445, nine NUR446 and six NUR447, with two NUR425 and
+function's, a union against a shape — five of them
+NUR444, nine NUR445, nine NUR446 and six NUR447, with two NUR425 and
 one NUR432, pinned as the kernel has it); and a map pattern's field that
 names a type a program defined (18 rows, the `fn` fixture — two of them
-NUR425 and one NUR427). Seven are a difference in a mechanism both have:
+NUR425 and one NUR427). Ten are a difference in a mechanism both have:
 `core/ts` puts a list argument's quoted BINDING in the args list, where
 the kernel puts the argument (two rows), and hands a waiting word the
 paren expression a name is bound to as code, where the kernel runs it as
@@ -430,7 +430,9 @@ member unfired, where the kernel fires it in the member's region (two),
 as it leaves a function of no parameters written there uncalled (one);
 and it collects the result of a function word of no parameters written
 after a collecting word, where the kernel's forward barrier refuses it
-(one).
+(one); and it puts a union of functions that print alike in order where
+it is stepped, where the kernel finds the ordered union "unchanged" and
+leaves it as written (three, NUR449).
 Three are a rendering: a splice marker left on the stack prints as each
 engine's own debug dump (NUR416). Two are a diagnostic: the kernel reports a
 void argument of the word named `def` as `def_error`. **Ten are the only

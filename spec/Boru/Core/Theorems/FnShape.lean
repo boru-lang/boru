@@ -16,7 +16,9 @@
   dump of its fields), NUR445 (a shape's meets with a type are not the
   lattice's — it has none with itself), NUR446 (`def name shape` binds
   nothing and removes a definition), NUR447 (the rule does not read a
-  function's own pattern).
+  function's own pattern). One more is about a union of functions, which a
+  shape is met with: NUR449 (two unions are the same where they print
+  alike).
 
   A parameter's PATTERN is read with the specification: a field of a map
   pattern that names a type is that type's content from then on — stated
@@ -104,6 +106,56 @@ theorem of_several_signatures_one_must_satisfy_each_entry :
      shapeAdmits [intSig] both && shapeAdmits [intSig, strSig] both &&
      !shapeAdmits [intSig, strSig] (fnOf 9603 [intSig]) &&
      shapeAdmits [] (fnOf 9603 [intSig]) && !shapeAdmits [intSig] (.int 5)) = true := by
+  native_decide
+
+/-- A UNION AGAINST A SHAPE: EVERY ALTERNATIVE THAT SATISFIES IT SURVIVES.
+    A function shape is a type, not a plain value, so a union met with one
+    gathers every meet there is — two functions of the shape come back as
+    the union of the two — where one alone survives it is that function,
+    and where none does there is no meet. -/
+theorem every_alternative_that_satisfies_the_shape_survives :
+    (let f1 := fnOf 9621 [sigOf [TInteger] [TInteger]]
+     let f2 := fnOf 9622 [sigOf [TNumber] [TInteger]]
+     let g := fnOf 9623 [sigOf [TString] [TString]]
+     let both (r : Option Value) : Bool :=
+       match r with
+       | some (.disjunct alts) => alts.length == 2 && alts.contains f1 && alts.contains f2
+       | _ => false
+     !i2i.isPlain &&
+     both (unify (.disjunct [f1, f2]) i2i) && both (unify i2i (.disjunct [f1, f2])) &&
+     both (unify (.disjunct [f1, g, f2]) i2i) &&
+     unify (.disjunct [f1, g]) i2i == some f1 && unify (.disjunct [g, f2]) i2i == some f2 &&
+     unify (.disjunct [g, .int 5]) i2i == none) = true := by
+  native_decide
+
+/-- AS THE KERNEL HAS IT (NUR449): A UNION OF FUNCTIONS THAT PRINT ALIKE IS
+    LEFT AS IT WAS WRITTEN. Where a union is stepped its alternatives are
+    put in the total order — two functions by their canonical text — and
+    the result replaces the union only where it differs from it. The
+    kernel asks that of the engine's PRINT of the two, which summarises a
+    function as its name and parameter types: so a union of two functions
+    of the same parameter types, written out of order, is "unchanged" by
+    ordering it, and stays as written — however many there are. A union
+    whose alternatives print differently is ordered, and a meet builds
+    its union anew. -/
+theorem nur449_a_union_of_functions_that_print_alike_is_left_as_written :
+    (let f1 := fnOf 9631 [sigOf [TInteger] [TInteger]]
+     let f2 := fnOf 9632 [sigOf [TInteger] [TString]]
+     let g := fnOf 9633 [sigOf [TString] [TString]]
+     let f3 := fnOf 9634 [sigOf [TInteger] [TInteger]]
+     -- the order: by canonical text, where the total order has none
+     simplifyDisjunctAlts [f2, f1] == [f1, f2] && simplifyDisjunctAlts [g, f1] == [f1, g] &&
+     -- the same parameter types: one print, and the union stays as written
+     debugValue f1 == debugValue f2 && debugValue f1 != debugValue g &&
+     resolveInert fixtureDefs (.disjunct [f2, f1]) == .disjunct [f2, f1] &&
+     resolveInert fixtureDefs (.disjunct [f2, f1, f3]) == .disjunct [f2, f1, f3] &&
+     resolveInert fixtureDefs (.typedList (.disjunct [f2, f1]) []) == .typedList (.disjunct [f2, f1]) [] &&
+     -- different prints: ordered
+     resolveInert fixtureDefs (.disjunct [g, f1]) == .disjunct [f1, g] &&
+     resolveInert fixtureDefs (.disjunct [f2, .int 5, f1]) == .disjunct [.int 5, f1, f2] &&
+     resolveInert fixtureDefs (.disjunct [.int 5, .int 1]) == .disjunct [.int 1, .int 5] &&
+     -- a meet builds the union anew
+     unify (.disjunct [f2, f1]) (.typeLit TAny) == some (.disjunct [f1, f2])) = true := by
   native_decide
 
 /-! ## A named shape -/
@@ -219,8 +271,8 @@ theorem a_map_patterns_field_that_names_a_type :
 /-- AS THE KERNEL HAS IT (NUR444): A FUNCTION SHAPE PRINTS AS THE RAW DUMP
     OF ITS FIELDS — each signature's parameters and returns, and of a
     parameter its name, its type, its pattern, whether it is optional,
-    and one flag more. A named shape reads as its name, and as the dump
-    wherever its content is shown. -/
+    and whether it captures a word as a name (`/q`). A named shape reads
+    as its name, and as the dump wherever its content is shown. -/
 theorem nur444_a_function_shape_prints_as_a_dump :
     (canon i2i == "FunctionSignature({[{[{ Integer <nil> false false}] [Integer]}]})" &&
      canon (shape [sigOf [TInteger, TString] [TInteger]])
@@ -230,6 +282,8 @@ theorem nur444_a_function_shape_prints_as_a_dump :
      canon (shape [.mk [.mk "n" TInteger none false false true {}] [TInteger] 1 (.boru [] [] false none []) false])
        == "FunctionSignature({[{[{n Integer <nil> true false}] [Integer]}]})" &&
      canon (shape [sigOf [] [TInteger]]) == "FunctionSignature({[{[] [Integer]}]})" &&
+     canon (shape [.mk [.mk "n" TAtom none true false false {}] [TAtom] 1 (.boru [] [] false none []) false])
+       == "FunctionSignature({[{[{n Atom <nil> false true}] [Atom]}]})" &&
      canon (.typedList i2i []) == "[:FunctionSignature({[{[{ Integer <nil> false false}] [Integer]}]})]" &&
      canon named == "I2I" && coerceBoolean i2i) = true := by
   native_decide

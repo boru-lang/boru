@@ -243,12 +243,13 @@ def canonAlts : List Value → List String
     is the raw dump of its fields — each signature's parameters, then its
     returns; of a parameter its name, its type, its pattern (`<nil>`
     where it has none, and the engine's print of the pattern where it
-    has), whether it is optional, and one flag more (NUR444, as the
-    kernel has it). -/
+    has), whether it is optional, and whether it captures a word as a
+    name — `/q` (NUR444, as the kernel has it). -/
 def shapeParams : List Param → List String
   | [] => []
-  | .mk name type pattern _ _ optional _ :: ps =>
-    ("{" ++ name ++ " " ++ leafOf type ++ " " ++ shapePattern pattern ++ " " ++ toString optional ++ " false}")
+  | .mk name type pattern quote _ optional _ :: ps =>
+    ("{" ++ name ++ " " ++ leafOf type ++ " " ++ shapePattern pattern ++ " " ++ toString optional ++ " "
+      ++ toString quote ++ "}")
       :: shapeParams ps
 
 def shapePattern : Option Value → String
