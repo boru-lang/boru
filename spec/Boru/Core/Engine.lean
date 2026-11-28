@@ -63,6 +63,12 @@ inductive Native where
       want, where the oracle only says "no". -/
   | asking (f : Oracle → (Value → Value → Except BoruError (Option Value)) →
                 List Value → Defs → Except BoruError (List Value × Defs))
+  /-- A handler that RUNS CODE OF ITS OWN: besides the oracle it is
+      handed the machine — a token list run to its end, on a machine of
+      its own, over the bindings it is given (core/go
+      `New(r).Run(toks)`). -/
+  | running (f : Oracle → (List Value → Defs → Except BoruError (List Value × Defs)) →
+                 List Value → Defs → Except BoruError (List Value × Defs))
 
 abbrev Natives := List (String × Native)
 
@@ -1486,6 +1492,8 @@ def execMatch (nat : Natives) :
           match nat.lookup key with
           | some (.plain f) => f args e.defs
           | some (.asking f) => f (oracleAt nat fuel e.defs) (askPredicate nat fuel e.defs) args e.defs
+          | some (.running f) =>
+            f (oracleAt nat fuel e.defs) (fun toks d => runProgram nat fuel d toks 0) args e.defs
           -- a looping word: its results are the driver's, once every
           -- iteration has run
           | some (.driven d) => driveLoop nat fuel e.defs d args 0 []

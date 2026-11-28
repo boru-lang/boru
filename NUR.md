@@ -189,6 +189,10 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR467](#nur467) | Every instantiation of a generic class has the schema's class identity: `(Box of [Integer]) unify (Box of [String])` is `true`, and `def b:(Box of [String]) (make (Box of [Integer]) {value:1})` binds an Integer box under the String annotation — though `is` says `false` and a parameter refuses it | the Lean specification's model of generic schemas, against core/go and the shipped words (2026-11-28) |
 | [NUR468](#nur468) | A type parameter written inside a map shape is not substituted: with `def G gen [T] refine Record [{a:{x:T}}]`, `G of [Integer]` is `record{a:{x:T}}`, and `make (G of [Integer]) {a:{x:"s"}}` is accepted — a String where an Integer was declared | the Lean specification's model of generic schemas, against core/go and the shipped words (2026-11-28) |
 | [NUR469](#nur469) | An instantiation is remembered by the TEXT of its arguments and the schema's node, so what `X of [args]` is depends on what ran before: after `def a (G of [U])` (with `def U 5`), `make (G of [5]) {}` is refused where alone it is `G of [5]{value:5}`; and two schemas no program named share one node, so `t of [Integer]` is `s`'s instantiation once `s of [Integer]` was made | the review of the Lean specification's generic schemas, against core/go and the shipped words (2026-11-28) |
+| [NUR470](#nur470) | A type parameter's bound is satisfied by an argument that merely OVERLAPS it: with `def Box gen [(T extends Integer)] class {value:T}`, `Box of [Any]` — and `of [Number]`, `of [Scalar]`, `of [(Integer tor String)]` — is accepted, and `make (Box of [Any]) {value:"x"}` builds a `Box` holding a String | the Lean specification's model of bounds, against core/go and the shipped words (2026-11-28) |
+| [NUR471](#nur471) | A bound that names an earlier parameter is that parameter's placeholder, not its argument: with `def S gen [T (U extends T)] refine Record [{a:T} {b:U}]`, `S of [Integer String]` is accepted — `U` is held to nothing; and where `T` is itself bounded, `U` is held to `T`'s bound, never to the `T` it was given | the Lean specification's model of bounds, against core/go and the shipped words (2026-11-28) |
+| [NUR472](#nur472) | A function called through the callback seam between `gen [...]` and its constructor takes the pending type parameters: `def r (gen [T] (print (4 is Even)) refine Record [{a:Integer}])` binds a plain record where a schema was declared, `... refine Record [{a:T}]` is `undefined word: T`, and `(def e:Even 4)` there raises `gen_without_constructor` from inside the predicate | the Lean specification's model of bounds, against core/go and the shipped words (2026-11-28) |
+| [NUR473](#nur473) | Two type parameters have a meet one way round and none the other: under `gen [(T extends Integer) U]`, `T unify U` is `T` and `U unify T` fails; and an unbounded parameter, which admits everything else, has no meet with `None` | the Lean specification's model of bounds, against core/go and the shipped words (2026-11-28) |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -4839,5 +4843,188 @@ them (`Generic.lean` `instantiate`; `Match.lean` `Defs.genMemo?`;
 arguments' IDENTITY (a node's id; a value's canonical form with its
 kind — type or value — in it), and a schema that has no node is not
 memoised (or is given one when it is built).
+
+---
+
+## NUR470 — a type parameter's bound is satisfied by an argument that merely overlaps it {#nur470}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · silent (a type built outside its declared bound)
+
+**Rule:** `T extends C` says every argument for `T` is WITHIN `C`: the
+instantiation may rely on it. `InstantiateSchema`'s own comment says so —
+"Is-membership of the ARG TYPE in the bound".
+
+**Divergence:** the check is `UnifyExplainR(p.Bound, arg, r)`
+(`core/go/generics_instantiate.go`), and a unification of two TYPES asks
+whether they have a meet, not whether one contains the other. A type
+ABOVE the bound unifies with it — the meet is the bound — so it passes,
+and the instantiation is built with the wider type:
+
+```
+def Box gen [(T extends Integer)] class {value:T}
+Box of [Integer]                       → object<Box of [Integer]>{value:Integer}
+Box of [String]                        → error: type argument String … does not satisfy its bound Integer
+Box of [Any]                           → object<Box of [Any]>{value:Any}
+Box of [Number]                        → object<Box of [Number]>{value:Number}
+Box of [Scalar]                        → object<Box of [Scalar]>{value:Scalar}
+Box of [(Integer tor String)]          → object<Box of [Integer tor String]>{value:Integer tor String}
+make (Box of [Any]) {value:"x"}        → Box of [Any]{value:'x'}
+```
+
+The last line is a `Box` declared over Integers, holding a String. A
+type BESIDE the bound is still refused, and so is `None`.
+
+`core/spec/divergent.tsv` pins it, and the Lean specification states it
+(`Generic.lean` `fillArgs`; `Theorems/Generic.lean`
+`nur470_a_bound_is_satisfied_by_overlap`).
+
+**Proposed verdict:** resolve by fix — a TYPE argument is checked by
+containment (the argument's node conforms to the bound's; for a compound
+bound, the meet with the bound is the argument itself); a VALUE argument
+keeps the membership test it has.
+
+---
+
+## NUR471 — a bound that names an earlier parameter is not that parameter's argument {#nur471}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · silent (a constraint that is never applied)
+
+**Rule:** In `gen [T (U extends T)]` the bound of `U` is `T` — the type
+`T` is instantiated with. A default that names an earlier parameter is
+read exactly so: `(U default T)` is `T`'s argument
+(`SubstituteTypeParams(r, p.Default, bindings, nil)`).
+
+**Divergence:** the bound is not substituted. `InstantiateSchema` checks
+`UnifyExplainR(p.Bound, arg, r)` with `p.Bound` as it was declared — the
+PLACEHOLDER of `T` — and a placeholder admits what its own bound admits
+(`unifyTypeParam`, `genParamUnifier.matchR`). So `U` is held to `T`'s
+bound, and to nothing where `T` has none:
+
+```
+def S gen [T (U extends T)] refine Record [{a:T} {b:U}]
+make String (S of [Integer String])    → record{a:Integer b:String}
+
+def S2 gen [(T extends Integer) (U extends T)] refine Record [{a:T} {b:U}]
+make String (S2 of [Integer Integer])  → record{a:Integer b:Integer}
+S2 of [Integer String]                 → error: type argument String for parameter U does not satisfy its bound T
+```
+
+In the first, `String` is no subtype of the `Integer` that `T` is. In
+the second `U` answers to `Integer` whatever `T` was given: with a
+union-bounded `T`, `[Integer String]` passes — `U` may be the
+alternative `T` is not.
+
+`core/spec/divergent.tsv` pins it, and the Lean specification states it
+(`Generic.lean` `fillArgs`; `Theorems/Generic.lean`
+`nur471_a_bound_naming_a_parameter_is_not_its_argument`).
+
+**Proposed verdict:** resolve by fix — the bound is substituted with the
+bindings collected so far before it is checked, as a default is.
+
+---
+
+## NUR472 — a function called between `gen` and its constructor takes the pending type parameters {#nur472}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · silent in two of its three forms
+
+**Rule:** `gen [...]` leaves its parameters pending for the constructor
+that follows (`Registry.pendingGen`); only that constructor takes them,
+and only the end of the PROGRAM reports a spec nothing took. The engine
+says as much where it drains: "TOP-level engines only: sub-engine Runs
+… legitimately execute while a spec is pending".
+
+**Divergence:** `CallBoru` (`core/go/registry.go`) runs a function's body
+on a pooled sub-engine it marks `IsTop = true` for the run. The end of
+that run is therefore a top-level end: the orphan drain
+(`core/go/engine.go`, `if e.IsTop { if spec := e.Registry.TakePendingGen() …`)
+takes the pending spec, unbinds its placeholders and raises
+`gen_without_constructor` — inside whatever was called through the
+seam: a declared predicate's run (`RunPredicate`), a `=>` callback, a
+module function. What the caller does with that error decides what is
+seen:
+
+```
+def Even fnpred n:Integer [(n mod 2) eq 0]
+def s (gen [T] refine Record [{a:Integer}])
+print s                                → Type(&{ [{T …}] record{a:Integer} 0 Type})      (a schema)
+
+def r (gen [T] (print (4 is Even)) refine Record [{a:Integer}])
+print r                                → {}                                               (a plain record)
+
+def r (gen [T] (4 is Even) refine Record [{a:T}])
+                                       → error: undefined word: T
+
+def b (gen [T] (def e:Even 4) refine Record [{a:Integer}])
+                                       → error: def e: predicate type Even: gen_without_constructor: …
+```
+
+In the second the parameters are gone and nothing says so: the
+constructor builds an ordinary record. In the third the placeholder's
+name is unbound before the constructor reads it. Through the kernel's
+unifier a predicate asked there answers "no" for the same reason —
+`RunPredicate` returns the drain's error.
+
+Nothing in an ordinary declaration runs between `gen` and its
+constructor — the constructor's own arguments run with the spec set
+aside (`SuspendPendingGen`) — so the window is narrow; but it is open.
+
+The Lean specification does NOT follow the kernel here: a predicate
+asked while parameters are pending answers as it does anywhere
+(`spec/COVERAGE.md` lists it). No corpus row is written in the window
+with a predicate in it.
+
+**Proposed verdict:** resolve by fix — the drain belongs to the
+outermost run only: `CallBoru`'s sub-engine keeps its top-level step
+limit and flow rule and is not `IsTop` for the drain (a flag of its
+own), or the drain moves to the entry points that own a program.
+
+---
+
+## NUR473 — two type parameters have a meet one way round and none the other {#nur473}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · silent (an answer that depends on operand order)
+
+**Rule:** A meet is symmetric. A placeholder with no bound "admits
+anything (extends Any)" (`genParamUnifier`'s own comment).
+
+**Divergence:** the placeholder's rule is the LAST of the unifier's
+folds (`unifyFolds`, `core/go/unify.go`), and it is asked of whichever
+side matches first — the LEFT one where both are placeholders — and of
+that side only (`unifyTypeParam`: the other side is admitted, or the
+unification fails). Two consequences:
+
+```
+def r (gen [(T extends Integer) U] (print (do [(T unify U)])) (print (do [(U unify T)])) refine Record [{a:T}])
+                                       → T                    (U's rule: U admits anything)
+                                       → ~unify-fail          (T's rule: U is no Integer)
+
+def r2 (gen [(T extends Integer) (U extends T)] (print (do [(T unify U)])) (print (do [(U unify T)])) refine Record [{a:T}])
+                                       → T
+                                       → U                    (the meet is whichever the ruling side was handed)
+```
+
+And because `None`'s fold comes before the placeholder's, and takes
+only `None` and `Any`, an UNBOUNDED parameter — which admits every
+other value and type — has no meet with `None`:
+
+```
+… gen [U] … (U unify 5)                → 5
+… gen [U] … (U unify None)             → ~unify-fail
+```
+
+It is the same order-dependence NUR422 records for two named types.
+A placeholder is unified only while it is bound, or where a typed
+container built there (`[:T]`) outlives the constructor, so the reach
+is small.
+
+`core/spec/divergent.tsv` pins it, and the Lean specification states it
+(`Unify.lean` `unifyParam`, `paramFolds`, `paramAdmits`;
+`Theorems/Generic.lean` `nur473_two_parameters_meet_one_way_round`,
+`what_a_parameter_admits`).
+
+**Proposed verdict:** resolve by fix — with NUR422: two placeholders
+meet where EITHER admits the other, the answer being the more specific
+one; and the placeholder's fold is consulted before `None`'s for an
+unbounded parameter.
 
 ---

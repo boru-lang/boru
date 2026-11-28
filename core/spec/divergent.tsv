@@ -3009,3 +3009,135 @@ run ; typeq S ( genq [q T ] recq [q {q a: T } ] ) ; typeq T2 ( genq [q T ] recq 
 # (core/go `SuspendPendingGen`): a constructor inside an argument does not take them.
 run ; typeq G ( genq [q T ] recq [ { a: p( recq [q {q b: T } ] ) } ] ) ; makeq String ( refineq G )	'schema<Record/G>[T]'	ERROR:undefined_word	a record whose field is built by another `recq`, inside its argument: the OUTER constructor takes the parameters
 run ; typeq G ( genq [q T ] recq [ { a: p( recq [q {q b: T } ] ) } ] ) ; makeq String ( ofq G [q Integer ] )	'record{a:record{b:Integer}}'	ERROR:undefined_word	and the inner record is an ordinary one, with the parameter in it
+
+# --- A type parameter's bound and default (NUR470, NUR471, NUR473) -----------------
+# An entry of a `genq` list may be a PAREN EXPRESSION that begins with the parameter's name
+# (basic's `GenHandler`): it is RUN, with that name's placeholder already bound, and what it
+# leaves is the parameter's spec. `T extendsq C` is `T extends C` — a BOUND — and `T defaultq D`
+# is `T default D` — a DEFAULT; `defaultq` after `extendsq` gives both (core/go `GenParam`,
+# basic's `ExtendsHandler` and the two `default` handlers). The bound, or the default, is
+# collected forward; the placeholder comes from the stack.
+#
+run genq [q p( T extendsq Integer ) ] recq [q {q a: T } ]	Type(&{ [{T Integer true  false {0 0 } T}] record{a:T} 0 Type})	ERROR:undefined_word	NUR466: A BOUND is kept with its parameter: the dump of a schema no program named shows it, and that there is one
+run genq [q p( T defaultq Integer ) ] recq [q {q a: T } ]	Type(&{ [{T  false Integer true {0 0 } T}] record{a:T} 0 Type})	ERROR:undefined_word	a DEFAULT is kept the same way
+run genq [q p( T extendsq Integer defaultq Integer ) ] recq [q {q a: T } ]	Type(&{ [{T Integer true Integer true {0 0 } T}] record{a:T} 0 Type})	ERROR:undefined_word	`defaultq` after `extendsq`: both
+run genq [q p( T ) ] recq [q {q a: T } ]	Type(&{ [{T  false  false {0 0 } T}] record{a:T} 0 Type})	ERROR:undefined_word	`(T)` is the bare parameter
+run genq [q p( T extendsq d( Integer String ) ) U ] recq [q {q a: T } {q b: U } ]	Type(&{ [{T Integer tor String true  false {0 0 } T} {U  false  false {0 0 } U}] record{a:T b:U} 0 Type})	ERROR:undefined_word	a bound may be any type — a union written in place — and a bare name may follow an entry
+run genq [q p( T defaultq 'a' ) ] recq [q {q a: T } ]	Type(&{ [{T  false 'a' true {0 0 } T}] record{a:T} 0 Type})	ERROR:undefined_word	a default is whatever was written: nothing asks that it be a type
+run ; typeq B ( genq [q p( T extendsq Integer defaultq Integer ) ] recq [q {q a: T } ] ) ; makeq String ( refineq B )	'schema<Record/B>[T]'	ERROR:undefined_word	named, a schema prints its parameters' names alone
+#
+# THE BOUND IS CHECKED WHEN THE SCHEMA IS INSTANTIATED (core/go `InstantiateSchema`): the
+# argument UNIFIES with the bound, or the instantiation is a `constraint_violation`.
+#
+run ; typeq Box ( genq [q p( T extendsq Integer ) ] classq {q value: T } ) ; ofq Box [q Integer ]	object<Box of [Integer]>{value:Integer}	ERROR:undefined_word	AN ARGUMENT WITHIN THE BOUND is taken
+run ; typeq Box ( genq [q p( T extendsq Integer ) ] classq {q value: T } ) ; ofq Box [q String ]	ERROR:constraint_violation	ERROR:undefined_word	one beside it is refused
+run ; typeq Box ( genq [q p( T extendsq Integer ) ] classq {q value: T } ) ; ofq Box [q 5 ]	object<Box of [5]>{value:5}	ERROR:undefined_word	a VALUE of the bound's type satisfies it: the instantiation holds the value
+run ; typeq Box ( genq [q p( T extendsq Integer ) ] classq {q value: T } ) ; ofq Box [q 'a' ]	ERROR:constraint_violation	ERROR:undefined_word	a value of another type does not
+run ; typeq Box ( genq [q p( T extendsq Integer ) ] classq {q value: T } ) ; ofq Box [q None ]	ERROR:constraint_violation	ERROR:undefined_word	`None` satisfies no bound but `None` and `Any`
+run ; typeq Pos ( refineq Integer ) ; ; typeq Box ( genq [q p( T extendsq Integer ) ] classq {q value: T } ) ; ofq Box [q Pos ]	object<Box of [Pos]>{value:Pos}	ERROR:undefined_word	a type a program defined under the bound satisfies it
+run ; typeq Box ( genq [q p( T extendsq d( Integer String ) ) ] classq {q value: T } ) ; ofq Box [q String ]	object<Box of [String]>{value:String}	ERROR:undefined_word	a union as the bound: each alternative satisfies it
+run ; typeq Box ( genq [q p( T extendsq d( Integer String ) ) ] classq {q value: T } ) ; ofq Box [q Boolean ]	ERROR:constraint_violation	ERROR:undefined_word	and what is in none of them does not
+run ; typeq Box ( genq [q p( T extendsq Integer ) ] classq {q value: T } ) ; ofq Box [q ]	ERROR:arity_mismatch	ERROR:undefined_word	a bound is no default: a missing argument is still an arity error
+run ; typeq P ( genq [q p( T extendsq Integer ) U ] recq [q {q a: T } {q b: U } ] ) ; ofq P [q String ]	ERROR:constraint_violation	ERROR:undefined_word	parameters are checked in order, each before the next argument is asked for: the bad first argument is the error
+run ; typeq P ( genq [q p( T extendsq Integer ) U ] recq [q {q a: T } {q b: U } ] ) ; ofq P [q Integer ]	ERROR:arity_mismatch	ERROR:undefined_word	and with a good one, the missing second is
+run ; typeq Box ( genq [q p( T extendsq Integer ) ] classq {q value: T } ) ; makeq ( ofq Box [q Integer ] ) {q value: 7 }	Box of [Integer]{value:7}	ERROR:undefined_word	the instantiation is a class like any other
+#
+# NUR470, as the kernel has it: the check is a UNIFICATION, not containment — so an argument
+# satisfies a bound it merely OVERLAPS. `Any`, and a union that holds the bound, pass a bound of
+# `Integer`; and the class that results takes what the bound was to keep out.
+#
+run ; typeq Box ( genq [q p( T extendsq Integer ) ] classq {q value: T } ) ; ofq Box [q Any ]	object<Box of [Any]>{value:Any}	ERROR:undefined_word	NUR470: `Any` SATISFIES A BOUND OF `Integer`: it unifies with it
+run ; typeq Box ( genq [q p( T extendsq Integer ) ] classq {q value: T } ) ; ofq Box [q d( Integer String ) ]	object<Box of [Integer tor String]>{value:Integer tor String}	ERROR:undefined_word	NUR470: and so does a union that holds it
+run ; typeq Box ( genq [q p( T extendsq Integer ) ] classq {q value: T } ) ; makeq ( ofq Box [q Any ] ) {q value: 'x' }	Box of [Any]{value:'x'}	ERROR:undefined_word	NUR470: so a `Box` bounded by `Integer` is made holding a String
+#
+# A DEFAULT fills a parameter the argument list did not reach. It may name an EARLIER
+# parameter, and is then that parameter's argument — written or defaulted.
+#
+run ; typeq P ( genq [q p( T defaultq Integer ) ] recq [q {q a: T } ] ) ; ofq P [q ]	record{a:Integer}	ERROR:undefined_word	A DEFAULT FILLS A MISSING ARGUMENT
+run ; typeq P ( genq [q p( T defaultq Integer ) ] recq [q {q a: T } ] ) ; ofq P [q String ]	record{a:String}	ERROR:undefined_word	an argument written is taken instead
+run ; typeq P ( genq [q p( T defaultq Integer ) p( U defaultq T ) ] recq [q {q a: T } {q b: U } ] ) ; ofq P [q ]	record{a:Integer b:Integer}	ERROR:undefined_word	a default that names an earlier parameter is that parameter's argument — here its default
+run ; typeq P ( genq [q p( T defaultq Integer ) p( U defaultq T ) ] recq [q {q a: T } {q b: U } ] ) ; ofq P [q String ]	record{a:String b:String}	ERROR:undefined_word	or the argument written for it
+run ; typeq P ( genq [q p( T defaultq Integer ) p( U defaultq T ) ] recq [q {q a: T } {q b: U } ] ) ; ofq P [q String Boolean ]	record{a:String b:Boolean}	ERROR:undefined_word	and an argument of its own replaces it
+run ; typeq P ( genq [q p( T defaultq Integer ) U ] recq [q {q a: T } {q b: U } ] ) ; ofq P [q String ]	ERROR:arity_mismatch	ERROR:undefined_word	a parameter with no default after one with: the argument fills the FIRST, and the second is missing
+run ; typeq P ( genq [q p( T defaultq Integer ) ] recq [q {q a: T } ] ) ; ofq P [q String String ]	ERROR:arity_mismatch	ERROR:undefined_word	more arguments than parameters are refused, defaults or not
+run ; typeq P ( genq [q p( T extendsq Integer defaultq String ) ] recq [q {q a: T } ] ) ; ofq P [q ]	ERROR:constraint_violation	ERROR:undefined_word	a default is checked against its parameter's bound like any argument
+run ; typeq P ( genq [q p( T extendsq Integer defaultq 5 ) ] recq [q {q a: T } ] ) ; ofq P [q ]	record{a:5}	ERROR:undefined_word	and one within the bound is taken
+run ; typeq P ( genq [q p( T defaultq T ) ] recq [q {q a: T } ] ) ; ofq P [q ]	ERROR:of_error	ERROR:undefined_word	a default that names its own parameter names nothing yet
+run ; typeq Box ( genq [q p( T defaultq Integer ) ] classq {q value: T } ) ; ofq Box [q ]	object<Box of [Integer]>{value:Integer}	ERROR:undefined_word	the instantiation is named with the default, as with an argument
+run ; typeq Box ( genq [q p( T defaultq Integer ) ] classq {q value: T } ) ; unifyq ( ofq Box [q ] ) ( ofq Box [q Integer ] )	true	ERROR:undefined_word	so it IS the instantiation with that argument
+run ; typeq P ( genq [q p( T defaultq None ) ] recq [q {q a: T } ] ) ; ofq P [q ]	record{a:None}	ERROR:undefined_word	`None` is a default like any other
+#
+# NUR471, as the kernel has it: a bound that names an EARLIER parameter is that parameter's
+# PLACEHOLDER, never its argument. So the later parameter answers to the earlier one's own
+# bound — and to nothing, where it has none.
+#
+run ; typeq S ( genq [q T p( U extendsq T ) ] recq [q {q a: T } {q b: U } ] ) ; ofq S [q Integer String ]	record{a:Integer b:String}	ERROR:undefined_word	NUR471: `U extends T`, `T` unbounded: `[Integer String]` IS ACCEPTED — `U` is not held to `T`'s argument
+run ; typeq S ( genq [q p( T extendsq Integer ) p( U extendsq T ) ] recq [q {q a: T } {q b: U } ] ) ; ofq S [q Integer Integer ]	record{a:Integer b:Integer}	ERROR:undefined_word	NUR471: where `T` is bounded, `U` answers to that bound: within it
+run ; typeq S ( genq [q p( T extendsq Integer ) p( U extendsq T ) ] recq [q {q a: T } {q b: U } ] ) ; ofq S [q Integer String ]	ERROR:constraint_violation	ERROR:undefined_word	NUR471: and outside it
+run ; typeq S ( genq [q p( T extendsq d( Integer String ) ) p( U extendsq T ) ] recq [q {q a: T } {q b: U } ] ) ; ofq S [q Integer String ]	record{a:Integer b:String}	ERROR:undefined_word	NUR471: `T`'s bound a union: `U` may be the alternative `T` is not
+run genq [q p( T extendsq Integer ) p( U extendsq T ) ] recq [q {q a: T } {q b: U } ]	Type(&{ [{T Integer true  false {0 0 } T} {U T true  false {0 0 } U}] record{a:T b:U} 0 Type})	ERROR:undefined_word	the bound prints as the parameter it names
+#
+# WHAT AN ENTRY MAY BE. A paren expression begins with the parameter's name and leaves ONE
+# thing: a spec, or the bare placeholder. `extendsq` and `defaultq` want a placeholder — or,
+# for `defaultq`, a spec — on their left: nothing else matches their signatures.
+#
+run genq [q p( ) ] recq [q {q a: Integer } ]	ERROR:gen_error	ERROR:undefined_word	AN EMPTY ENTRY is refused
+run genq [q p( 5 ) ] recq [q {q a: Integer } ]	ERROR:gen_error	ERROR:undefined_word	one that does not begin with a name
+run genq [q p( t extendsq Integer ) ] recq [q {q a: Integer } ]	ERROR:gen_error	ERROR:undefined_word	one whose name does not begin with a capital
+run genq [q T p( T extendsq Integer ) ] recq [q {q a: T } ]	ERROR:gen_error	ERROR:undefined_word	a name written twice, bare and in an entry
+run genq [q p( T 5 ) ] recq [q {q a: Integer } ]	ERROR:gen_error	ERROR:undefined_word	an entry that leaves two things
+run genq [q p( T extendsq 5 ) ] recq [q {q a: Integer } ]	ERROR:extends_error	ERROR:undefined_word	A BOUND IS A TYPE: a value is refused
+run genq [q p( T extendsq [q 1 2 ] ) ] recq [q {q a: Integer } ]	ERROR:extends_error	ERROR:undefined_word	a plain list is no type
+run genq [q p( T extendsq [: Integer ] ) ] recq [q {q a: T } ]	Type(&{ [{T [:Integer] true  false {0 0 } T}] record{a:T} 0 Type})	ERROR:undefined_word	a typed list is
+run Integer extendsq Integer	ERROR:signature_error	ERROR:undefined_word	`extendsq` WITH NO PARAMETER ON ITS LEFT matches no signature: `Integer` is under no `Type` node
+run Integer defaultq 5	ERROR:signature_error	ERROR:undefined_word	nor does `defaultq`
+run 5 extendsq Integer	ERROR:signature_error	ERROR:undefined_word	a value on the left
+run ( genq [q T ] recq [q {q a: T } ] ) extendsq Integer	ERROR:extends_outside_gen	ERROR:undefined_word	a type that IS under `Type` and is no parameter — an unnamed schema — is `extends_outside_gen`
+run ( genq [q T ] recq [q {q a: T } ] ) defaultq Integer	ERROR:default_outside_gen	ERROR:undefined_word	and `default_outside_gen`
+run genq [q p( T genq [q U ] ) ] recq [q {q a: T } ]	ERROR:gen_without_constructor	ERROR:undefined_word	a `gen` inside an entry has no constructor: the entry is a run of its own, and refuses it
+#
+# A SPEC IS A VALUE (`Type/GenParam`) while its parameter is bound; it has no print of its
+# own, and reads as the kernel's dump of it (NUR466).
+#
+run genq [q T ] T extendsq Integer ; recq [q {q a: T } ]	GenParam({T Integer true  false {0 0 } <nil>}) Type(&{ [{T  false  false {0 0 } T}] record{a:T} 0 Type})	ERROR:undefined_word	NUR466: A SPEC LEFT ON THE STACK: the parameter it was built from is still unbounded
+run genq [q T ] T extendsq Integer defaultq 5 ; recq [q {q a: T } ]	GenParam({T Integer true 5 true {0 0 } <nil>}) Type(&{ [{T  false  false {0 0 } T}] record{a:T} 0 Type})	ERROR:undefined_word	NUR466: with a default
+run genq [q T ] def s ( T defaultq 5 ) recq [q {q a: T } ] ; s	Type(&{ [{T  false  false {0 0 } T}] record{a:T} 0 Type}) GenParam({T  false 5 true {0 0 } <nil>})	ERROR:undefined_word	NUR466: bound to a name, it outlives the parameter
+#
+# A BOUNDED PARAMETER SITS UNDER ITS BOUND, where the bound is a node (core/go `MintTypeParam`,
+# `AttachGenBound`), and admits what the bound's type takes (`genParamUnifier.matchR`). The rows
+# read a parameter while it is bound — between `genq` and the constructor.
+#
+run genq [q p( T extendsq Integer ) ] def x ( meetq T 5 ) recq [q {q a: T } ] ; x	Type(&{ [{T Integer true  false {0 0 } T}] record{a:T} 0 Type}) 5	ERROR:undefined_word	A PARAMETER ADMITS A VALUE OF ITS BOUND'S TYPE: the meet is the value
+run genq [q p( T extendsq Integer ) ] def x ( unifyq T 'a' ) recq [q {q a: T } ] ; x	Type(&{ [{T Integer true  false {0 0 } T}] record{a:T} 0 Type}) false	ERROR:undefined_word	and no value of another
+run genq [q p( T extendsq Integer ) ] def x ( meetq T Integer ) recq [q {q a: T } ] ; x	Type(&{ [{T Integer true  false {0 0 } T}] record{a:T} 0 Type}) Integer	ERROR:undefined_word	a TYPE at the bound: the meet is the type
+run genq [q p( T extendsq Integer ) ] def x ( unifyq T String ) recq [q {q a: T } ] ; x	Type(&{ [{T Integer true  false {0 0 } T}] record{a:T} 0 Type}) false	ERROR:undefined_word	a type beside it: none
+run genq [q p( T extendsq Integer ) ] def x ( meetq T T ) recq [q {q a: T } ] ; x	Type(&{ [{T Integer true  false {0 0 } T}] record{a:T} 0 Type}) T	ERROR:undefined_word	against itself it is itself
+run genq [q p( T extendsq Integer ) ] def x ( meetq Any T ) recq [q {q a: T } ] ; x	Type(&{ [{T Integer true  false {0 0 } T}] record{a:T} 0 Type}) T	ERROR:undefined_word	`Any` leaves it standing
+run genq [q p( T extendsq Integer ) ] def x ( unifyq T None ) recq [q {q a: T } ] ; x	Type(&{ [{T Integer true  false {0 0 } T}] record{a:T} 0 Type}) false	ERROR:undefined_word	`None` has no meet with a parameter
+run genq [q T ] def x ( unifyq T None ) recq [q {q a: T } ] ; x	Type(&{ [{T  false  false {0 0 } T}] record{a:T} 0 Type}) false	ERROR:undefined_word	NUR473: not even with an UNBOUNDED one, which admits anything else: `None`'s own rule comes first
+run genq [q T ] def x ( meetq T 'a' ) recq [q {q a: T } ] ; x	Type(&{ [{T  false  false {0 0 } T}] record{a:T} 0 Type}) 'a'	ERROR:undefined_word	an unbounded parameter admits anything
+run genq [q p( T extendsq d( Integer String ) ) ] def x ( meetq T 'a' ) recq [q {q a: T } ] ; x	Type(&{ [{T Integer tor String true  false {0 0 } T}] record{a:T} 0 Type}) 'a'	ERROR:undefined_word	a bound that is no node — a union written in place — is UNIFIED with: a String is admitted
+run genq [q p( T extendsq d( Integer String ) ) ] def x ( unifyq T true ) recq [q {q a: T } ] ; x	Type(&{ [{T Integer tor String true  false {0 0 } T}] record{a:T} 0 Type}) false	ERROR:undefined_word	and a Boolean is not
+run genq [q p( T extendsq Integer ) ] def x ( meetq T d( Integer String ) ) recq [q {q a: T } ] ; x	Type(&{ [{T Integer true  false {0 0 } T}] record{a:T} 0 Type}) Integer	ERROR:undefined_word	a union on the other side rules first: the parameter is put to each alternative
+run genq [q p( T extendsq Integer ) ] def x ( unifyq [: T ] [q 1 2 ] ) recq [q {q a: T } ] ; x	Type(&{ [{T Integer true  false {0 0 } T}] record{a:T} 0 Type}) true	ERROR:undefined_word	ELEMENT BY ELEMENT: a typed list of the parameter takes a list of the bound's values
+run genq [q p( T extendsq Integer ) ] def x ( unifyq [: T ] [q 1 'a' ] ) recq [q {q a: T } ] ; x	Type(&{ [{T Integer true  false {0 0 } T}] record{a:T} 0 Type}) false	ERROR:undefined_word	and not one that holds another
+run ; typeq C ( classq {q r: 1 } ) ; def area ( fn [q [q c:C ] [q Integer ] [q 1 ] ] ) ; typeq Sf ( surfq {q area: [q [q Self ] [q Integer ] ] } ) ; exposesq Sf C ; genq [q p( T extendsq C ) ] def x ( meetq T Sf ) recq [q {q a: T } ] ; x	Type(&{ [{T C true  false {0 0 } T}] record{a:T} 0 Type}) T	ERROR:undefined_word	UNDER A CLASS, a parameter is all a type under the class is: it conforms to the surface the class exposes
+run ; typeq C ( classq {q r: 1 } ) ; def area ( fn [q [q c:C ] [q Integer ] [q 1 ] ] ) ; typeq Sf ( surfq {q area: [q [q Self ] [q Integer ] ] } ) ; exposesq Sf C ; genq [q T ] def x ( unifyq T Sf ) recq [q {q a: T } ] ; x	Type(&{ [{T  false  false {0 0 } T}] record{a:T} 0 Type}) false	ERROR:undefined_word	an unbounded one exposes nothing
+#
+# NUR473, as the kernel has it: where BOTH sides are parameters only the LEFT one's rule is
+# asked — so two parameters have a meet one way round and none the other.
+#
+run genq [q p( T extendsq Integer ) U ] def x ( unifyq T U ) recq [q {q a: T } ] ; x	Type(&{ [{T Integer true  false {0 0 } T} {U  false  false {0 0 } U}] record{a:T} 0 Type}) false	ERROR:undefined_word	NUR473: BOUNDED AGAINST UNBOUNDED: `T` does not admit `U`, which is under no Integer
+run genq [q p( T extendsq Integer ) U ] def x ( meetq U T ) recq [q {q a: T } ] ; x	Type(&{ [{T Integer true  false {0 0 } T} {U  false  false {0 0 } U}] record{a:T} 0 Type}) T	ERROR:undefined_word	NUR473: UNBOUNDED AGAINST BOUNDED: `U` admits anything, and the meet is `T`
+run genq [q p( T extendsq Integer ) p( U extendsq T ) ] def x ( meetq T U ) recq [q {q a: T } ] ; x	Type(&{ [{T Integer true  false {0 0 } T} {U T true  false {0 0 } U}] record{a:T} 0 Type}) U	ERROR:undefined_word	NUR473: a parameter and the one bounded by it: the meet is whichever stands on the right
+run genq [q p( T extendsq Integer ) p( U extendsq T ) ] def x ( meetq U T ) recq [q {q a: T } ] ; x	Type(&{ [{T Integer true  false {0 0 } T} {U T true  false {0 0 } U}] record{a:T} 0 Type}) T	ERROR:undefined_word	NUR473: the other way round
+run genq [q p( T extendsq Integer ) p( U extendsq String ) ] def x ( unifyq T U ) recq [q {q a: T } ] ; x	Type(&{ [{T Integer true  false {0 0 } T} {U String true  false {0 0 } U}] record{a:T} 0 Type}) false	ERROR:undefined_word	two bounded apart have no meet either way
+#
+# A CLASS handed as a type argument stands in the instantiation as its bare NODE — what its
+# name evaluates to. A record field whose type is a bare class node is put to `make`'s rule
+# for a bare type (core/go `MakeFieldValueR`): an instance of the class is taken as it is, and
+# anything else goes to the scalar conversion, which has none for a class.
+#
+run ; typeq Cl ( classq {q a: 1 } ) ; def cv ( makeq Cl {q } ) ; typeq G ( genq [q T ] recq [q {q f: T } ] ) ; makeq ( ofq G [q Cl ] ) { f: cv }	{f:Class/Cl{a:1}}	ERROR:undefined_word	A CLASS AS A TYPE ARGUMENT: the field takes an instance of the class
+run ; typeq Cl ( classq {q a: 1 } ) ; ; typeq G ( genq [q T ] recq [q {q f: T } ] ) ; makeq ( ofq G [q Cl ] ) {q f: 'y' }	ERROR:unsupported	ERROR:undefined_word	and nothing else: the conversion a bare type is put to has none for a class — `unsupported`
+run ; typeq Cl ( classq {q a: 1 } ) ; makeq ( recq [q {q f: Cl } ] ) {q f: 'y' }	ERROR:type_error	ERROR:undefined_word	(a field list that was NOT evaluated holds the class's content instead, which a value is unified with: a `type_error`)

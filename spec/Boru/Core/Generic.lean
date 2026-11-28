@@ -9,11 +9,12 @@
   (core/go/generics.go, generics_instantiate.go).
 
   What is specified here is a schema of a record and of a class, with
-  parameters that carry no bound and no default, instantiated with
-  arguments that hold no parameter of their own. A bound (`extends`), a
-  default, a deferred instantiation (`Self of [T]`, an argument that is
-  itself a parameter), the inference of arguments from a value, and a
-  schema of a function or a function shape are not.
+  parameters that may carry a BOUND (`T extends C`) and a DEFAULT (`T
+  default D`), instantiated with arguments that hold no parameter of
+  their own. A deferred instantiation (`Self of [T]`, an argument that is
+  itself a parameter), a bound that names its own parameter, the
+  inference of arguments from a value, and a schema of a function or a
+  function shape are not.
 -/
 import Boru.Core.TypeInstall
 import Boru.Core.Engine
@@ -29,7 +30,7 @@ def holdsParam : Nat → Value → Bool
   | 0, _ => false
   | fuel + 1, v =>
     match v with
-    | .named _ (.typeParam _) => true
+    | .named _ (.typeParam _ _ _) => true
     | .typeLit t => t == "Type/Self"
     | .record fs => fs.any fun (_, x) => holdsParam fuel x
     | .classType _ _ _ _ fs => fs.any fun (_, x) => holdsParam fuel x
@@ -67,7 +68,7 @@ def subst (bind : List (String × Value)) : Nat → Value → Except String Valu
   | fuel + 1, v =>
     match v with
     | .word w => pure ((bind.lookup w.name).getD v)
-    | .named _ (.typeParam n) =>
+    | .named _ (.typeParam n _ _) =>
       (match bind.lookup n with
        | some b => pure b
        | none => throw ("unbound type parameter " ++ n))
@@ -85,13 +86,182 @@ def subst (bind : List (String × Value)) : Nat → Value → Except String Valu
 def shortName (path : TypeId) (name : String) : String :=
   if name.isEmpty then leafOf path else (name.splitOn "/").getLastD name
 
-/-- INSTANTIATE A SCHEMA (core/go `InstantiateSchema`). As many arguments
-    as it has parameters — more, or fewer, is refused. The instantiation
-    is named `Schema of [args]`, the arguments in their canonical text,
-    and is a node UNDER the schema's node: the same schema with the same
-    arguments is the same instantiation. A CLASS schema's instantiation
-    is a class at that node, under that name; a record's is the record —
-    a structural type, which the node only names.
+/-! ## Declaring parameters -/
+
+/-- THE NODE A BOUND IS, where it is one (core/go `boundNode`): a bare
+    type — a builtin, a named type, a newtype — and a class or a named
+    surface met as itself. A union written in place, a typed container
+    and every other compound bound is no node. -/
+def boundNode? : Value → Option TypeId
+  | .typeLit t => some t
+  | .named p _ => some p
+  | .newtype p => some p
+  | .classType p _ _ _ _ => some p
+  | .surface p _ name _ => if name.isEmpty then none else some p
+  | _ => none
+
+/-- `T extends C` (basic's `ExtendsHandler`): a parameter's spec with a
+    BOUND. The left side is a placeholder — so the word means something
+    only where `gen` has bound one — and the bound is a type. -/
+def extendsOf (bound ph : Value) : Except BoruError Value :=
+  let bound := resolveWordValue bound.unquote
+  match ph.unquote with
+  | .named _ (.typeParam n _ _) =>
+    if TypeInstall.isTypeBody bound then pure (.genParam n bound true .none false)
+    else throw { code := "extends_error", detail := "extends: the bound is a type" }
+  | _ => throw { code := "extends_outside_gen", detail := "extends: the left side is a type parameter" }
+
+/-- `T default D` and `T extends C default D` (basic's two `default`
+    handlers): a parameter's spec with a DEFAULT — from a bare
+    placeholder, or from the spec `extends` built. The default is
+    whatever was written: nothing asks that it be a type. -/
+def defaultOf (dflt left : Value) : Except BoruError Value :=
+  let dflt := resolveWordValue dflt.unquote
+  match left.unquote with
+  | .genParam n b hb _ _ => pure (.genParam n b hb dflt true)
+  | .named _ (.typeParam n _ _) => pure (.genParam n .none false dflt true)
+  | _ => throw { code := "default_outside_gen", detail := "default: the left side is a type parameter" }
+
+/-- The machine, as `gen` needs it: a token list run to its end, over the
+    bindings it is given (core/go `New(r).Run(toks)`). -/
+abbrev Runner := List Value → Defs → Except BoruError (List Value × Defs)
+
+/-- ONE ENTRY OF A `gen` LIST (basic's `GenHandler`). A bare capitalised
+    name is a parameter with no bound and no default. A paren expression
+    that BEGINS with such a name is RUN with that name's placeholder
+    already bound — so it may name every parameter before it — and what
+    it leaves is the parameter's spec (`extends`, `default`), or the bare
+    placeholder (`(T)`).
+
+    The placeholder is a node under `Type/TypeParam`. Once its entry has
+    run, a bound that IS a node becomes its PARENT (core/go
+    `AttachGenBound`): a parameter bounded by a class sits under the
+    class, and so is all a type under the class is — it conforms to what
+    the class exposes.
+
+    Answers the name bound, the spec, and the bindings. Not specified: a
+    bound that holds its own parameter — an F-bound, `(T extends [:T])` —
+    and an entry that binds its placeholder under another name before it
+    is bounded (`unmodelled`). -/
+def genEntry (run : Runner) (d : Defs) (seen : List String) (entry : Value) :
+    Except BoruError (String × Value × Defs) := do
+  let bad (detail : String) : BoruError := { code := "gen_error", detail := "gen: " ++ detail }
+  let (head, toks) ← match entry with
+    | .parenExpr [] => throw (bad "a parenthesised entry begins with the parameter's name")
+    | .parenExpr (h :: rest) => pure (h, some (h :: rest))
+    | e => pure (e, none)
+  let name ← match head with
+    | .word w =>
+      if TypeInstall.isCapitalised w.name && !seen.contains w.name then pure w.name
+      else throw (bad "a type parameter is a capitalised name, written once")
+    | _ => throw (bad "a type parameter is a capitalised name, written once")
+  let (i, d) := d.freshIdent
+  let provPath := mintedPath "Type/TypeParam" name i
+  -- (bound as a name that ADOPTS the node: the name's content is the
+  -- placeholder itself, wherever it is read)
+  let d := d.push name (.typeBind (.named provPath (.typeParam name .none false)) false)
+  match toks with
+  | none => pure (name, .genParam name .none false .none false, d)
+  | some toks => do
+    let (out, d) ← run toks d
+    match out with
+    | [.named _ (.typeParam n _ _)] =>
+      if n == name then pure (name, .genParam name .none false .none false, d)
+      else throw (bad "a parenthesised entry uses `extends` or `default`")
+    | [.genParam n b hb df hd] =>
+      if !hb && n == name then pure (name, .genParam n b hb df hd, d)
+      else
+        let finPath := match (if hb then boundNode? b else none) with
+          | some bp => mintedPath bp name i
+          | none => provPath
+        let mentions (v : Value) : Bool := v.mapTypes (fun p => if p == provPath then "" else p) != v
+        if mentions b || (d.pop name).any (fun (_, vs) => vs.any mentions) then
+          throw { code := "unmodelled", detail := "gen: a placeholder held elsewhere when its bound is attached" }
+        else
+          pure (name, .genParam n b hb df hd,
+            (d.pop name).push name (.typeBind (.named finPath (.typeParam n b hb)) false))
+    | _ => throw (bad "a parenthesised entry leaves one parameter spec")
+
+/-- `gen [...]` (basic's `GenHandler`): every entry read in turn — each
+    with the parameters before it bound — and the specs left PENDING for
+    the constructor that follows, each with the name it is bound under.
+    There is at least one entry; a second `gen` before a constructor took
+    the first is refused. -/
+def genList (run : Runner) (d : Defs) (params : Value) : Except BoruError (List Value × Defs) := do
+  let bad : BoruError := { code := "gen_error", detail := "gen: a list of at least one type parameter" }
+  let elems ← match params.unquote with
+    | .list xs _ => pure xs
+    | .typedList _ xs => pure xs
+    | _ => throw bad
+  if elems.isEmpty then throw bad
+  let (entries, d) ← elems.foldlM (init := (([] : List (String × Value)), d)) fun (acc, d) entry => do
+    let (name, spec, d) ← genEntry run d (acc.map (·.1)) entry
+    pure (acc ++ [(name, spec)], d)
+  if d.pendingGen?.isSome then
+    throw { code := "gen_without_constructor", detail := "gen: the previous gen was not consumed by a constructor" }
+  pure ([], d.setPendingGen (entries.map fun (name, spec) => Value.list [.str name, spec] false))
+
+/-- FINISH A CONSTRUCTOR A `gen` CAME BEFORE (basic's `GenWrapSchema`):
+    the placeholders the parameters were bound to are unbound, and what
+    the constructor built — with them in it — is wrapped as a generic
+    schema of its kind. With no parameters pending the constructor's
+    answer stands. -/
+def wrapSchema (spec : Option (List Value)) (kind : Nat) (built : Except BoruError (List Value × Defs)) :
+    Except BoruError (List Value × Defs) :=
+  match spec, built with
+  | none, r => r
+  | some entries, built =>
+    let names := entries.filterMap fun e => match e with | .list [.str n, _] _ => some n | _ => none
+    let specs := entries.filterMap fun e => match e with | .list [_, s] _ => some s | _ => none
+    match built with
+    | .error e => .error e
+    | .ok (vs, d) =>
+      let d := names.reverse.foldl (fun d n => d.pop n) d
+      let (ident, d) := d.freshIdent
+      .ok ([.schema "Type" ident "" specs (vs.headD .none) kind], d)
+
+/-! ## Instantiation -/
+
+/-- THE ARGUMENTS A SCHEMA IS INSTANTIATED WITH, parameter by parameter
+    (core/go `InstantiateSchema`, its loop): an argument written, or —
+    where the list ran out — the parameter's DEFAULT, with the arguments
+    so far put where it names an earlier parameter; a parameter with
+    neither is refused. Then its BOUND is checked: the argument UNIFIES
+    with the bound.
+
+    As the kernel has it: the check is a unification, so an argument
+    satisfies a bound it merely OVERLAPS — `Any`, and every type above
+    the bound, pass a bound of `Integer` (NUR470). And a bound that names
+    an earlier parameter is that parameter's PLACEHOLDER, not its
+    argument: it admits what the earlier parameter's own bound admits
+    (NUR471). -/
+def fillArgs (o : Oracle) (d : Defs) :
+    List Value → List Value → List (String × Value) → Except BoruError (List (String × Value) × List Value)
+  | [], _, bind => pure (bind, [])
+  | .genParam n b hb dflt hd :: ps, args, bind => do
+    let (arg, rest) ← match args with
+      | a :: rest => pure (a, rest)
+      | [] =>
+        if hd then
+          match subst bind (dflt.size + 1) dflt with
+          | .ok v => pure (v, [])
+          | .error e => throw { code := "of_error", detail := "of: default for " ++ n ++ ": " ++ e }
+        else throw { code := "arity_mismatch", detail := "of: no argument, and no default, for " ++ n }
+    if hb && (unifyWithO o d.typeBody? b arg).isNone then
+      throw { code := "constraint_violation", detail := "of: a type argument does not satisfy the bound of " ++ n }
+    let (bind, full) ← fillArgs o d ps rest (bind.filter (·.1 != n) ++ [(n, arg)])
+    pure (bind, arg :: full)
+  | _ :: ps, args, bind => fillArgs o d ps args bind
+
+/-- INSTANTIATE A SCHEMA (core/go `InstantiateSchema`). No more arguments
+    than it has parameters; each parameter takes its argument or its
+    default, and the argument satisfies the parameter's bound
+    (`fillArgs`). The instantiation is named `Schema of [args]`, the
+    arguments — defaults among them — in their canonical text, and is a
+    node UNDER the schema's node: the same schema with the same arguments
+    is the same instantiation. A CLASS schema's instantiation is a class
+    at that node, under that name; a record's is the record — a
+    structural type, which the node only names.
 
     An instantiation is made ONCE, and remembered under the schema's node
     and the arguments' canonical text; asked for again, it is handed
@@ -106,21 +276,22 @@ def shortName (path : TypeId) (name : String) : String :=
     instantiation, the first one's; and every schema no program named
     sits at the one node `Type`, so two of them, given arguments that
     read alike, are one instantiation too (NUR469). -/
-def instantiate (d : Defs) (schema : Value) (args : List Value) : Except BoruError (Value × Defs) :=
+def instantiate (o : Oracle) (d : Defs) (schema : Value) (args : List Value) : Except BoruError (Value × Defs) :=
   match schema with
   | .schema path ident name params body kind =>
     if args.any (fun a => holdsParam (a.size + 1) a) then
       throw { code := "unmodelled", detail := "of: a deferred instantiation" }
-    else if args.length != params.length then
-      throw { code := "arity_mismatch", detail := "of: the number of type arguments is not the number of parameters" }
-    else
-      let canonArgs := " ".intercalate (args.map canonTypeArg)
+    else if args.length > params.length then
+      throw { code := "arity_mismatch", detail := "of: more type arguments than parameters" }
+    else do
+      let (bind, full) ← fillArgs o d params args []
+      let canonArgs := " ".intercalate (full.map canonTypeArg)
       match d.genMemo? path canonArgs with
       | some made => pure (made, d)
       | none =>
         let display := shortName path name ++ " of [" ++ canonArgs ++ "]"
         let node := mintedPath path display ident
-        match subst (params.zip args) (body.size + 1) body with
+        match subst bind (body.size + 1) body with
         | .error e => throw { code := "of_error", detail := "of: " ++ e }
         | .ok made =>
           if kind == 1 then

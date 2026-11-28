@@ -31,7 +31,7 @@ The specification is three things at once, on purpose:
 | [`Boru/Core/Engine.lean`](Boru/Core/Engine.lean) | the step loop |
 | [`Boru/Core/FnSpec.lean`](Boru/Core/FnSpec.lean) | a function's written specification read into signatures, and the install that compiles it under a name |
 | [`Boru/Core/TypeInstall.lean`](Boru/Core/TypeInstall.lean) | a type a program defines: the alias, the minted node, the installer's checks |
-| [`Boru/Core/Generic.lean`](Boru/Core/Generic.lean) | generic schemas: what an argument is, where it stands, the instantiation |
+| [`Boru/Core/Generic.lean`](Boru/Core/Generic.lean) | generic schemas: a `gen` list's entries, a parameter's bound and default, what an argument is, where it stands, the instantiation |
 | [`Boru/Core/Make.lean`](Boru/Core/Make.lean) | `make`: a record instance, an options type, a class instance, a table, the conversions, a newtype as the target |
 | [`Boru/Core/Theorems/`](Boru/Core/Theorems) | what is proved |
 | [`Boru/Corespec/`](Boru/Corespec), [`Corespec.lean`](Corespec.lean) | the corpus notation, the fixture words, and the runner |
@@ -200,7 +200,10 @@ instantiation of a class schema has the schema's class identity, so two
 of them unify (NUR467); a type parameter inside a map shape is not
 substituted (NUR468); and an instantiation is remembered by the text of
 its arguments, so what `Schema of [args]` is can depend on what ran
-before it (NUR469). One more
+before it (NUR469); a parameter's bound is satisfied by an argument
+that merely overlaps it (NUR470); a bound that names an earlier
+parameter is not that parameter's argument (NUR471); and two parameters
+have a meet one way round and none the other (NUR473). One more
 is recorded and not modelled: `make Integer` of a number text beyond 64
 bits is the processor's answer (NUR452). And on one the specification
 states the rule where the kernel departs from it, with no row to pin

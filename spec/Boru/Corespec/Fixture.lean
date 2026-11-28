@@ -125,6 +125,13 @@ def fixtureDefs : Defs :=
     -- instantiation of the generic schema it builds
     word "genq" [p "params" TList] [] 1,
     word "ofq" [p "schema" TAny (typeArg := true), p "args" TList] [TAny] 2,
+    -- a parameter's spec inside a `genq` entry: the bound, or the
+    -- default, is collected forward; the placeholder — or the spec
+    -- `extendsq` left — comes from the stack
+    word "extendsq" [p "bound" TAny, p "param" TType (typeArg := true)] ["Type/GenParam"] 1,
+    ("defaultq", .fn "defaultq"
+      [.mk [p "d" TAny, p "spec" "Type/GenParam"] ["Type/GenParam"] 1 (.native "defaultq") false,
+       .mk [p "d" TAny, p "param" TType (typeArg := true)] ["Type/GenParam"] 1 (.native "defaultq") false] 0 false),
     -- a SURFACE, and the declaration that a type exposes one
     word "surfq" [p "schema" TAny] [TAny] 1,
     word "exposesq" [p "surface" TAny, p "type" TAny] [] 2,
@@ -172,53 +179,11 @@ private def classOf (word : String) (d : Defs) (fieldsVal : Value) (parent : Opt
   let (ident, d) := d.freshIdent
   pure ([.classType (mintedPath ppath "" ident) ident "" stem all], d)
 
-/-- FINISH A CONSTRUCTOR A `genq` CAME BEFORE (basic's `GenWrapSchema`):
-    the placeholders the parameters were bound to are unbound, and what
-    the constructor built — with them in it — is wrapped as a generic
-    schema of its kind. With no parameters pending the constructor's
-    answer stands. -/
-private def genWrap (spec : Option (List Value)) (kind : Nat) (built : Except BoruError (List Value × Defs)) :
-    Except BoruError (List Value × Defs) :=
-  match spec, built with
-  | none, r => r
-  | some _, .error e => .error e
-  | some params, .ok (vs, d) =>
-    let names := params.filterMap fun p => match p with | .named _ (.typeParam n) => some n | _ => none
-    let d := names.reverse.foldl (fun d n => d.pop n) d
-    let (ident, d) := d.freshIdent
-    .ok ([.schema "Type" ident "" names (vs.headD .none) kind], d)
-
-/-- `gen [T U ...]` (basic's `GenHandler`, for bare names): each name is
-    a TYPE PARAMETER — a placeholder node under `Type/TypeParam`, bound
-    under the name — and they are left pending for the constructor that
-    follows. A name begins with a capital and is written once; a second
-    `gen` before a constructor took the first is refused. -/
-private def genParams (d : Defs) (params : Value) : Except BoruError (List Value × Defs) := do
-  let bad : BoruError := { code := "gen_error", detail := "genq: a list of capitalised names, each written once" }
-  let elems ← match params.unquote with
-    | .list xs _ => pure xs
-    | .typedList _ xs => pure xs
-    | _ => throw bad
-  if elems.isEmpty then throw bad
-  let names ← elems.foldlM (init := ([] : List String)) fun acc e =>
-    match e with
-    | .word w =>
-      if TypeInstall.isCapitalised w.name && !acc.contains w.name then pure (acc ++ [w.name]) else throw bad
-    | _ => throw bad
-  if d.pendingGen?.isSome then
-    throw { code := "gen_without_constructor", detail := "gen: the previous gen was not consumed by a constructor" }
-  let (nodes, d) := names.foldl (fun (acc, d) n =>
-    let (i, d) := d.freshIdent
-    let node := Value.named (mintedPath "Type/TypeParam" n i) (.typeParam n)
-    -- (bound as a name that ADOPTS the node: the name's content is the
-    -- placeholder itself, wherever it is read)
-    (acc ++ [node], d.push n (.typeBind node false))) (([] : List Value), d)
-  pure ([], d.setPendingGen nodes)
-
 /-- `Schema of [args]` (basic's `OfHandler`, its schema arm): a name in
     the argument list is what it is bound to, and the schema is
-    instantiated with the arguments. -/
-private def ofSchema (d : Defs) (head args : Value) : Except BoruError (List Value × Defs) := do
+    instantiated with the arguments. `Self of [...]` — always deferred —
+    is not specified. -/
+private def ofSchema (o : Oracle) (d : Defs) (head args : Value) : Except BoruError (List Value × Defs) := do
   let elems ← match args.unquote with
     | .list xs _ => pure xs
     | .typedList _ (x :: xs) => pure (x :: xs)
@@ -232,8 +197,9 @@ private def ofSchema (d : Defs) (head args : Value) : Except BoruError (List Val
   let schema ← match head.unquote with
     | .named _ (.schema p i n ps b k) => pure (Value.schema p i n ps b k)
     | .schema p i n ps b k => pure (Value.schema p i n ps b k)
+    | .typeLit "Type/Self" => throw { code := "unmodelled", detail := "of: a deferred instantiation (Self)" }
     | _ => throw { code := "type_error", detail := "ofq: not a generic schema" }
-  let (made, d) ← Generic.instantiate d schema argv
+  let (made, d) ← Generic.instantiate o d schema argv
   pure ([made], d)
 
 /-- A FUNCTION SHAPE read from input/output pairs, as `fnsig` reads it. -/
@@ -373,7 +339,7 @@ def fixtureNatives : Natives :=
       | .error e => throw { code := "fn_invalid_spec", detail := e }),
     -- `recq` builds a RECORD TYPE from a list of field maps, each field's
     -- type resolved by the kernel's rule for one
-    ("recq", .plain fun a d => genWrap d.pendingGen? 0 <| do
+    ("recq", .plain fun a d => Generic.wrapSchema d.pendingGen? 0 <| do
       let d := d.clearPendingGen
       let elems ← elemsOf "recq" (a.getD 0 .none)
       if elems.isEmpty then
@@ -408,10 +374,13 @@ def fixtureNatives : Natives :=
       | .error e => throw e),
     -- `classq` builds a CLASS from a map of field declarations; `subq`
     -- one that extends a parent class
-    ("classq", .plain fun a d => genWrap d.pendingGen? 1 (classOf "classq" d.clearPendingGen (a.getD 0 .none) none)),
+    ("classq", .plain fun a d => Generic.wrapSchema d.pendingGen? 1 (classOf "classq" d.clearPendingGen (a.getD 0 .none) none)),
     -- `genq` declares type parameters, and `ofq` instantiates a schema
-    ("genq", .plain fun a d => genParams d (a.getD 0 .none)),
-    ("ofq", .plain fun a d => ofSchema d (a.getD 0 .none) (a.getD 1 .none)),
+    ("genq", .running fun _ run a d => Generic.genList run d (a.getD 0 .none)),
+    ("ofq", .asking fun o _ a d => ofSchema o d (a.getD 0 .none) (a.getD 1 .none)),
+    -- `extendsq` and `defaultq` build a parameter's spec
+    ("extendsq", .plain fun a d => do pure ([← Generic.extendsOf (a.getD 0 .none) (a.getD 1 .none)], d)),
+    ("defaultq", .plain fun a d => do pure ([← Generic.defaultOf (a.getD 0 .none) (a.getD 1 .none)], d)),
     ("subq", .plain fun a d =>
       match (a.getD 1 .none).unquote with
       | .named _ (.classType p i n s f) => classOf "subq" d (a.getD 0 .none) (some (.classType p i n s f))

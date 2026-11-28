@@ -8,16 +8,20 @@
   instantiation is a node under the schema's node — so the schema's bare
   name means any instantiation of it.
 
-  Stated here: a schema of a record and of a class, parameters with no
-  bound and no default, arguments that hold no parameter of their own.
+  Stated here: a schema of a record and of a class; parameters with a
+  BOUND (`T extends C`) and a DEFAULT (`T default D`); arguments that
+  hold no parameter of their own.
 
-  Four things the kernel does that the rule does not say are stated as
-  the kernel has them, and marked: NUR466 (a schema no program named
-  prints as a dump of its payload), NUR467 (every instantiation of a
-  class schema has the schema's class identity), NUR468 (a parameter
-  inside a map shape is not substituted) and NUR469 (an instantiation is
-  remembered by the text of its arguments, and by a node every unnamed
-  schema shares).
+  Things the kernel does that the rule does not say are stated as the
+  kernel has them, and marked: NUR466 (a schema no program named prints
+  as a dump of its payload), NUR467 (every instantiation of a class
+  schema has the schema's class identity), NUR468 (a parameter inside a
+  map shape is not substituted), NUR469 (an instantiation is remembered
+  by the text of its arguments, and by a node every unnamed schema
+  shares), NUR470 (a bound is satisfied by an argument that merely
+  overlaps it), NUR471 (a bound that names an earlier parameter is not
+  that parameter's argument) and NUR473 (two parameters have a meet one
+  way round and none the other).
 
   Discharged by `native_decide` over the stated domains.
 -/
@@ -33,7 +37,9 @@ open Boru.Corespec (fixtureDefs)
 /-! ## The domains -/
 
 def TTypeParam : TypeId := "Type/TypeParam"
-def param (name : String) (i : Nat) : Value := .named (mintedPath TTypeParam name i) (.typeParam name)
+def param (name : String) (i : Nat) : Value := .named (mintedPath TTypeParam name i) (.typeParam name .none false)
+/-- A parameter's spec with no bound and no default. -/
+def gp (name : String) : Value := .genParam name .none false .none false
 def pT : Value := param "T" 1
 def pA : Value := param "A" 2
 def pB : Value := param "B" 3
@@ -41,14 +47,14 @@ def pB : Value := param "B" 3
 /-- `Pair` — a record schema of two parameters — and `Box`, a class
     schema of one. -/
 def pairPath : TypeId := mintedPath "Ideal/Record" "Pair" 4
-def pair : Value := .schema pairPath 21 "Record/Pair" ["A", "B"] (.record [("fst", pA), ("snd", pB)]) 0
+def pair : Value := .schema pairPath 21 "Record/Pair" [gp "A", gp "B"] (.record [("fst", pA), ("snd", pB)]) 0
 def boxPath : TypeId := mintedPath "Ideal/Class" "Box" 5
 def boxBody : Value := .classType (mintedPath "Ideal/Class" "" 6) 31 "" "Class" [("value", pT)]
-def box : Value := .schema boxPath 22 "Class/Box" ["T"] boxBody 1
+def box : Value := .schema boxPath 22 "Class/Box" [gp "T"] boxBody 1
 def boxNode : Value := .named boxPath box
 
 def inst (schema : Value) (args : List Value) : Except String Value :=
-  match Generic.instantiate fixtureDefs schema args with
+  match Generic.instantiate Oracle.silent fixtureDefs schema args with
   | .ok (v, _) => .ok v
   | .error e => .error e.code
 instance : BEq (Except String Value) where
@@ -76,13 +82,14 @@ theorem a_schema_is_a_type :
      canon box == "schema<Class/Box>[T]" &&
      canon boxNode == "Box" &&
      coerceBoolean box && !box.isPlain && box.isType && TypeInstall.isTypeBody box &&
-     canon (.schema "Type" 9 "" ["T"] (.record [("value", pT)]) 0)
+     canon (.schema "Type" 9 "" [gp "T"] (.record [("value", pT)]) 0)
        == "Type(&{ [{T  false  false {0 0 } T}] record{value:T} 0 Type})") = true := by
   native_decide
 
 /-! ## Instantiation -/
 
-/-- A SCHEMA IS INSTANTIATED WITH AS MANY ARGUMENTS AS IT HAS PARAMETERS:
+/-- A SCHEMA IS INSTANTIATED WITH AS MANY ARGUMENTS AS IT HAS PARAMETERS
+    (where none has a default — `a_default_fills_a_missing_argument`):
     each stands where its placeholder stood. A record schema's
     instantiation is the record; a class schema's is a class, named for
     the schema and its arguments, at a node under the schema's. The same
@@ -109,7 +116,7 @@ theorem a_schema_is_instantiated :
     instantiation by its canonical text: a builtin and a newtype by
     name, a named union by its content. -/
 theorem an_argument_stands_where_its_parameter_stood :
-    (let s (body : Value) : Value := .schema pairPath 21 "Record/G" ["T"] (.record [("a", body)]) 0
+    (let s (body : Value) : Value := .schema pairPath 21 "Record/G" [gp "T"] (.record [("a", body)]) 0
      inst (s (.typedList pT [])) [tInt] == .ok (.record [("a", .typedList tInt [])]) &&
      inst (s (.typedMap pT [])) [tInt] == .ok (.record [("a", .typedMap tInt [])]) &&
      inst (s (.disjunct [.typeLit TNone, pT])) [tInt] == .ok (.record [("a", .disjunct [.typeLit TNone, tInt])]) &&
@@ -129,11 +136,203 @@ theorem an_argument_stands_where_its_parameter_stood :
     what was written. -/
 theorem nur468_a_parameter_inside_a_map_shape_stays :
     (let shape : Value := .map [("x", .word { name := "T" })] false
-     let s : Value := .schema pairPath 21 "Record/G" ["T"] (.record [("a", shape)]) 0
+     let s : Value := .schema pairPath 21 "Record/G" [gp "T"] (.record [("a", shape)]) 0
      inst s [tInt] == .ok (.record [("a", shape)]) &&
      (match inst s [tInt] with
       | .ok r => canon r == "record{a:{x:word(T)}}"
       | .error _ => false)) = true := by
+  native_decide
+
+/-! ## Bounds and defaults -/
+
+def tNum : Value := .typeLit "Scalar/Number"
+def tAny : Value := .typeLit TAny
+/-- `T extends bound`, as a schema keeps it; and its placeholder, which
+    sits under the bound where the bound is a node. -/
+def bounded (name : String) (bound : Value) : Value := .genParam name bound true .none false
+def bparam (name : String) (i : Nat) (bound : Value) : Value :=
+  .named (mintedPath ((Generic.boundNode? bound).getD TTypeParam) name i) (.typeParam name bound true)
+/-- A record schema of one field per parameter. -/
+def recOf (params : List Value) : Value :=
+  .schema pairPath 21 "Record/G" params (.record (params.map fun p => (p.paramName.toLower, param p.paramName 1))) 0
+
+/-- A PARAMETER'S SPEC is built inside its `gen` entry: `T extends C`
+    gives it a bound, `T default D` a default, and `default` after
+    `extends` both. The left side is the parameter's placeholder — the
+    words mean something only where `gen` has bound one — and a bound is
+    a type; a default is whatever was written. A spec has no print of
+    its own: the kernel's dump of it, field by field (NUR466). -/
+theorem a_parameters_spec :
+    (let ext : Except String Value := (Generic.extendsOf tInt pT).mapError (·.code)
+     ext == .ok (bounded "T" tInt) &&
+     (Generic.extendsOf (.disjunct [tInt, tStr]) pT).toOption == some (bounded "T" (.disjunct [tInt, tStr])) &&
+     (Generic.defaultOf tStr pT).toOption == some (.genParam "T" .none false tStr true) &&
+     (Generic.defaultOf (.int 5) (bounded "T" tInt)).toOption == some (.genParam "T" tInt true (.int 5) true) &&
+     ((Generic.extendsOf (.int 5) pT).mapError (·.code)) == .error "extends_error" &&
+     ((Generic.extendsOf (.list [.int 1] false) pT).mapError (·.code)) == .error "extends_error" &&
+     ((Generic.extendsOf tInt tInt).mapError (·.code)) == .error "extends_outside_gen" &&
+     ((Generic.defaultOf tInt tInt).mapError (·.code)) == .error "default_outside_gen" &&
+     canon (bounded "T" tInt) == "GenParam({T Integer true  false {0 0 } <nil>})" &&
+     canon (.genParam "T" tInt true (.int 5) true) == "GenParam({T Integer true 5 true {0 0 } <nil>})" &&
+     canon (.schema "Type" 9 "" [bounded "T" tInt, .genParam "U" .none false (.str "a") true] (.record [("a", pT)]) 0)
+       == "Type(&{ [{T Integer true  false {0 0 } T} {U  false 'a' true {0 0 } U}] record{a:T} 0 Type})" &&
+     -- named, a schema prints its parameters' names alone
+     canon (.schema pairPath 21 "Record/G" [bounded "T" tInt] (.record [("a", pT)]) 0) == "schema<Record/G>[T]") = true := by
+  native_decide
+
+/-- A BOUND IS CHECKED WHEN THE SCHEMA IS INSTANTIATED: the argument
+    unifies with the bound, or the instantiation is refused. A type
+    under the bound satisfies it, and so does a value of it; a type
+    beside it does not, and neither does `None`. A bound may be any
+    type: a union admits each alternative. Parameters are checked in
+    order, each before the next one's argument is asked for — so a bad
+    first argument is a violation even where a later one is missing. -/
+theorem a_bound_is_checked_at_instantiation :
+    (let s := recOf [bounded "T" tNum]
+     let u := recOf [bounded "T" (.disjunct [tInt, tStr])]
+     inst s [tInt] == .ok (.record [("t", tInt)]) &&
+     inst s [tNum] == .ok (.record [("t", tNum)]) &&
+     inst s [.int 5] == .ok (.record [("t", .int 5)]) &&
+     inst s [tStr] == .error "constraint_violation" &&
+     inst s [.str "a"] == .error "constraint_violation" &&
+     inst s [.typeLit TNone] == .error "constraint_violation" &&
+     inst u [tStr] == .ok (.record [("t", tStr)]) &&
+     inst u [.typeLit TBoolean] == .error "constraint_violation" &&
+     inst (recOf [bounded "T" tInt, gp "U"]) [tStr] == .error "constraint_violation" &&
+     inst (recOf [bounded "T" tInt, gp "U"]) [tInt] == .error "arity_mismatch") = true := by
+  native_decide
+
+/-- NUR470, as the kernel has it. A BOUND IS SATISFIED BY AN ARGUMENT
+    THAT MERELY OVERLAPS IT: the check is a unification, and a type ABOVE
+    the bound unifies with it. `Any` — and `Number`, and `Scalar` — pass
+    a bound of `Integer`; the instantiation holds the wider type. -/
+theorem nur470_a_bound_is_satisfied_by_overlap :
+    (let s := recOf [bounded "T" tInt]
+     inst s [tAny] == .ok (.record [("t", tAny)]) &&
+     inst s [tNum] == .ok (.record [("t", tNum)]) &&
+     inst s [.typeLit "Scalar"] == .ok (.record [("t", .typeLit "Scalar")]) &&
+     inst s [.disjunct [tInt, tStr]] == .ok (.record [("t", .disjunct [tInt, tStr])]) &&
+     -- (what is beside the bound is still refused)
+     inst s [tStr] == .error "constraint_violation") = true := by
+  native_decide
+
+/-- A DEFAULT FILLS A MISSING ARGUMENT: the parameters the argument list
+    did not reach take their defaults, and a default may name an earlier
+    parameter — it is that parameter's argument, written or defaulted. A
+    parameter with neither an argument nor a default is refused, as more
+    arguments than parameters are. A default is checked against its
+    parameter's bound like any argument; and it names the instantiation
+    as one. -/
+theorem a_default_fills_a_missing_argument :
+    (let dT : Value := .genParam "T" .none false tInt true
+     let dU : Value := .genParam "U" .none false pT true
+     inst (recOf [dT]) [] == .ok (.record [("t", tInt)]) &&
+     inst (recOf [dT]) [tStr] == .ok (.record [("t", tStr)]) &&
+     inst (recOf [dT, dU]) [] == .ok (.record [("t", tInt), ("u", tInt)]) &&
+     inst (recOf [dT, dU]) [tStr] == .ok (.record [("t", tStr), ("u", tStr)]) &&
+     inst (recOf [dT, dU]) [tStr, .typeLit TBoolean] == .ok (.record [("t", tStr), ("u", .typeLit TBoolean)]) &&
+     inst (recOf [dT, gp "U"]) [tStr] == .error "arity_mismatch" &&
+     inst (recOf [dT]) [tInt, tInt] == .error "arity_mismatch" &&
+     inst (recOf [.genParam "T" tInt true tStr true]) [] == .error "constraint_violation" &&
+     inst (recOf [.genParam "T" tInt true tInt true]) [] == .ok (.record [("t", tInt)]) &&
+     -- a default that names its own parameter, or a later one, names nothing
+     inst (recOf [.genParam "T" .none false pT true]) [] == .error "of_error" &&
+     -- the class it builds is named with the default
+     (match inst (.schema boxPath 22 "Class/Box" [dT] boxBody 1) [] with
+      | .ok c => canon c == "object<Box of [Integer]>{value:Integer}"
+      | .error _ => false)) = true := by
+  native_decide
+
+/-- NUR471, as the kernel has it. A BOUND THAT NAMES AN EARLIER PARAMETER
+    IS THAT PARAMETER'S PLACEHOLDER, NOT ITS ARGUMENT: `[T (U extends
+    T)]` instantiated with `[Integer String]` is accepted — `U` is asked
+    only what `T`'s own bound asks, and `T` has none. Where `T` is
+    bounded, `U` answers to THAT bound: under `[(T extends Integer) (U
+    extends T)]`, `[Integer Integer]` passes and `[Integer String]` does
+    not. -/
+theorem nur471_a_bound_naming_a_parameter_is_not_its_argument :
+    (let free := recOf [gp "T", bounded "U" pT]
+     let tB := bparam "T" 1 tInt
+     let tied := recOf [bounded "T" tInt, bounded "U" tB]
+     inst free [tInt, tStr] == .ok (.record [("t", tInt), ("u", tStr)]) &&
+     inst free [tInt, .int 5] == .ok (.record [("t", tInt), ("u", .int 5)]) &&
+     inst tied [tInt, tInt] == .ok (.record [("t", tInt), ("u", tInt)]) &&
+     inst tied [tInt, tStr] == .error "constraint_violation") = true := by
+  native_decide
+
+/-- A BOUNDED PARAMETER SITS UNDER ITS BOUND, where the bound is a node —
+    a builtin type, a named type, a class: it conforms to all the bound
+    conforms to. A bound that is no node — a union written in place, a
+    typed container — leaves it under `Type/TypeParam`. And a parameter
+    reads as its name wherever it is printed. -/
+theorem a_bounded_parameter_sits_under_its_bound :
+    (let tB := bparam "T" 1 tInt
+     let uB := bparam "U" 2 tB
+     conforms tB.typeOf TInteger && conforms tB.typeOf "Scalar/Number" &&
+     conforms uB.typeOf tB.typeOf && conforms uB.typeOf TInteger &&
+     !conforms pT.typeOf TInteger && conforms pT.typeOf TTypeParam &&
+     conforms (bparam "T" 1 (.disjunct [tInt, tStr])).typeOf TTypeParam &&
+     Generic.boundNode? (.disjunct [tInt, tStr]) == none &&
+     Generic.boundNode? (.typedList tInt []) == none &&
+     Generic.boundNode? boxNode == some boxPath &&
+     canon tB == "T" && canon uB == "U" && canon pT == "T") = true := by
+  native_decide
+
+/-- WHAT A PARAMETER ADMITS, where it is unified — as a typed
+    container's child is, element by element. With no bound: anything.
+    With a bound that is a node: a VALUE of the bound's type, and a TYPE
+    at the bound or under it. With any other bound: what unifies with
+    it. The meet is the other side; against itself, itself; `Any` leaves
+    it standing.
+
+    `None` has no meet with a parameter, bounded or not: its own rule
+    comes first, and takes only `None` and `Any`. -/
+theorem what_a_parameter_admits :
+    (let tB := bparam "T" 1 tInt
+     let tU := bparam "T" 1 (.disjunct [tInt, tStr])
+     let tL := bparam "T" 1 (.typedList tInt [])
+     -- no bound
+     unify pT (.int 5) == some (.int 5) && unify (.str "a") pT == some (.str "a") &&
+     unify pT tInt == some tInt && unify pT pT == some pT &&
+     unify pT tAny == some pT && unify tAny pT == some pT &&
+     unify pT (.typeLit TNone) == none && unify (.typeLit TNone) pT == none &&
+     -- a bound that is a node
+     unify tB (.int 5) == some (.int 5) && unify (.int 5) tB == some (.int 5) &&
+     unify tB (.str "a") == none &&
+     unify tB tInt == some tInt && unify tInt tB == some tInt &&
+     unify tB tStr == none && unify tB tNum == none &&
+     unify tB tB == some tB && unify tAny tB == some tB &&
+     unify tB (.typeLit TNone) == none &&
+     -- a union of types rules first, and puts the parameter to each alternative
+     unify tB (.disjunct [tInt, tStr]) == some tInt &&
+     -- a bound that is no node
+     unify tU (.int 5) == some (.int 5) && unify tU (.str "a") == some (.str "a") &&
+     unify tU tStr == some tStr && unify tU (.bool true) == none &&
+     unify tL (.list [.int 1] false) == some (.list [.int 1] false) &&
+     unify tL (.int 1) == none &&
+     -- element by element
+     unify (.typedList tB []) (.list [.int 1, .int 2] false) == some (.list [.int 1, .int 2] false) &&
+     unify (.typedList tB []) (.list [.int 1, .str "a"] false) == none &&
+     unify (.typedList pT []) (.list [.int 1, .str "a"] false) == some (.list [.int 1, .str "a"] false)) = true := by
+  native_decide
+
+/-- NUR473, as the kernel has it. TWO PARAMETERS HAVE A MEET ONE WAY ROUND
+    AND NONE THE OTHER: where both sides are parameters only the LEFT
+    one's rule is asked. A bounded `T` does not admit the unbounded `U`
+    — a type that is not under `T`'s bound — so `T` against `U` has no
+    meet; `U`, which admits anything, against `T` is `T`. And of a
+    parameter and the one bounded by it, the meet is whichever stands on
+    the right. -/
+theorem nur473_two_parameters_meet_one_way_round :
+    (let tB := bparam "T" 1 tInt
+     let pU := param "U" 2
+     let uT := bparam "U" 2 tB
+     unify tB pU == none && unify pU tB == some tB &&
+     unify tB uT == some uT && unify uT tB == some tB &&
+     -- two unbounded ones: the right one, either way
+     unify pT pU == some pU && unify pU pT == some pT &&
+     -- two bounded apart have none
+     unify tB (bparam "U" 2 tStr) == none) = true := by
   native_decide
 
 /-! ## A schema and its instantiations -/
@@ -184,8 +383,8 @@ theorem nur467_instantiations_share_the_schemas_class :
 theorem nur469_an_instantiation_is_remembered_by_text :
     (let u : Value := .named (mintedPath TInteger "U" 40) (.int 5)
      let made (d : Defs) (s : Value) (args : List Value) : Option (Value × Defs) :=
-       (Generic.instantiate d s args).toOption
-     let anon (field : String) (i : Nat) : Value := .schema "Type" i "" ["T"] (.record [(field, pT)]) 0
+       (Generic.instantiate Oracle.silent d s args).toOption
+     let anon (field : String) (i : Nat) : Value := .schema "Type" i "" [gp "T"] (.record [(field, pT)]) 0
      -- alone, each is its own
      (made fixtureDefs box [.int 5]).map (·.1) == some (boxOf (.int 5) "5") &&
      (made fixtureDefs box [u]).map (·.1) == some (boxOf u "5") &&
@@ -199,7 +398,7 @@ theorem nur469_an_instantiation_is_remembered_by_text :
        == some (.record [("a", tInt)]) &&
      -- two NAMED schemas have a node each
      ((made fixtureDefs pair [tInt, tStr]).bind fun (_, d) =>
-        (made d (.schema boxPath 22 "Record/Other" ["A", "B"] (.record [("x", pA)]) 0) [tInt, tStr]).map (·.1))
+        (made d (.schema boxPath 22 "Record/Other" [gp "A", gp "B"] (.record [("x", pA)]) 0) [tInt, tStr]).map (·.1))
        == some (.record [("x", tInt)])) = true := by
   native_decide
 
@@ -235,6 +434,72 @@ theorem generics_through_the_machine :
      out (gen ["T"] ++ gen ["U"] ++ [w "recq", quot [.map [("a", w "T")] false]]) == "ERROR:gen_without_constructor" &&
      out (gen ["t"] ++ [w "recq", quot [.map [("a", .typeLit TInteger)] false]]) == "ERROR:gen_error" &&
      out (gen ["T", "T"] ++ [w "recq", quot [.map [("a", w "T")] false]]) == "ERROR:gen_error") = true := by
+  native_decide
+
+/-- A `gen` entry in parentheses: the parameter's name, then its spec. -/
+def entry (name : String) (rest : List Value) : Value := .parenExpr (w name :: rest)
+def genOf (entries : List Value) : List Value := [w "genq", quot entries]
+def typeqOf (name : String) (entries : List Value) (fields : List (String × String)) : List Value :=
+  [.endMark, w "typeq", w name, .openParen] ++ genOf entries
+    ++ [w "recq", quot (fields.map fun (k, t) => Value.map [(k, w t)] false), .closeParen, .endMark]
+
+/-- BOUNDS AND DEFAULTS THROUGH THE MACHINE: an entry in parentheses is
+    RUN, its parameter's name already bound — so it reads `T extends C`
+    as written, and may name the parameters before it. `(T)` is the bare
+    parameter. An entry that does not begin with a parameter's name, or
+    leaves something that is no spec, is refused; so is a bound that is
+    no type; and `extends` with no parameter on its left matches no
+    signature. -/
+theorem bounds_and_defaults_through_the_machine :
+    (let tInt' : Value := .typeLit TInteger
+     let tStr' : Value := .typeLit TString
+     let ext := entry "T" [w "extendsq", tInt']
+     let dfl := entry "T" [w "defaultq", tInt']
+     let both := entry "T" [w "extendsq", tInt', w "defaultq", tInt']
+     out (genOf [ext] ++ [w "recq", quot [.map [("a", w "T")] false]])
+       == "Type(&{ [{T Integer true  false {0 0 } T}] record{a:T} 0 Type})" &&
+     out (genOf [both] ++ [w "recq", quot [.map [("a", w "T")] false]])
+       == "Type(&{ [{T Integer true Integer true {0 0 } T}] record{a:T} 0 Type})" &&
+     out (genOf [entry "T" []] ++ [w "recq", quot [.map [("a", w "T")] false]])
+       == "Type(&{ [{T  false  false {0 0 } T}] record{a:T} 0 Type})" &&
+     out (typeqOf "B" [ext] [("a", "T")] ++ [w "ofq", w "B", quot [tInt']]) == "record{a:Integer}" &&
+     out (typeqOf "B" [ext] [("a", "T")] ++ [w "ofq", w "B", quot [tStr']]) == "ERROR:constraint_violation" &&
+     out (typeqOf "B" [ext] [("a", "T")] ++ [w "ofq", w "B", quot []]) == "ERROR:arity_mismatch" &&
+     out (typeqOf "B" [dfl] [("a", "T")] ++ [w "ofq", w "B", quot []]) == "record{a:Integer}" &&
+     out (typeqOf "B" [dfl, entry "U" [w "defaultq", w "T"]] [("a", "T"), ("b", "U")] ++ [w "ofq", w "B", quot [tStr']])
+       == "record{a:String b:String}" &&
+     -- a later parameter bounded by an earlier one (NUR471)
+     out (typeqOf "B" [ext, entry "U" [w "extendsq", w "T"]] [("a", "T"), ("b", "U")]
+            ++ [w "ofq", w "B", quot [tInt', tStr']]) == "ERROR:constraint_violation" &&
+     out (typeqOf "B" [w "T", entry "U" [w "extendsq", w "T"]] [("a", "T"), ("b", "U")]
+            ++ [w "ofq", w "B", quot [tInt', tStr']]) == "record{a:Integer b:String}" &&
+     -- what an entry may not be
+     out (genOf [.parenExpr []] ++ [w "recq", quot [.map [("a", tInt')] false]]) == "ERROR:gen_error" &&
+     out (genOf [.parenExpr [.int 5]] ++ [w "recq", quot [.map [("a", tInt')] false]]) == "ERROR:gen_error" &&
+     out (genOf [entry "T" [.int 5]] ++ [w "recq", quot [.map [("a", tInt')] false]]) == "ERROR:gen_error" &&
+     out (genOf [entry "T" [w "extendsq", .int 5]] ++ [w "recq", quot [.map [("a", tInt')] false]]) == "ERROR:extends_error" &&
+     out [tInt', w "extendsq", tInt'] == "ERROR:signature_error" &&
+     -- a spec is a value while its parameter is bound
+     out (genOf [w "T"] ++ [w "T", w "extendsq", tInt', .endMark, w "recq", quot [.map [("a", w "T")] false]])
+       == "GenParam({T Integer true  false {0 0 } <nil>}) Type(&{ [{T  false  false {0 0 } T}] record{a:T} 0 Type})") = true := by
+  native_decide
+
+/-- A CLASS AS A TYPE ARGUMENT stands in the instantiation as its bare
+    NODE — what its name evaluates to. `make` puts a field whose type is
+    a bare class node to its rule for a bare type: an instance of the
+    class is taken as it is, and anything else goes to the scalar
+    conversion, which has none for a class. -/
+theorem a_class_as_a_type_argument :
+    (let defs : List Value :=
+       [.endMark, w "typeq", w "Cl", .openParen, w "classq", .map [("a", .int 1)] false, .closeParen, .endMark,
+        w "def", w "cv", .openParen, w "makeq", w "Cl", .map [] false, .closeParen, .endMark]
+         ++ typeqOf "G" [w "T"] [("f", "T")]
+     let made (field : Value) : List Value :=
+       [w "makeq", .openParen, w "ofq", w "G", quot [w "Cl"], .closeParen, field]
+     out (defs ++ [w "ofq", w "G", quot [w "Cl"]]) == "record{f:Cl}" &&
+     out (defs ++ made (.map [("f", w "cv")] true)) == "{f:Class/Cl{a:1}}" &&
+     out (defs ++ made (.map [("f", .str "y")] false)) == "ERROR:unsupported" &&
+     out (defs ++ made (.map [("f", .map [] false)] false)) == "ERROR:unsupported") = true := by
   native_decide
 
 end Boru.Core.GenericT

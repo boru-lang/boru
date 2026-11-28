@@ -265,10 +265,21 @@ begin with a capital, a name written twice and an empty list are
 `gen_error`; parameters no constructor took are
 `gen_without_constructor`. `ofq Schema [q args ]` is `Schema of [args]`:
 the kernel's `InstantiateSchema`; a head that is no schema is a
-`type_error`. A bound and a default (`extends`, `default`), `Self of
-[…]` and `Type of […]` are not in these fixtures. `tagq Schema v`
-follows the shipped typed bind — the schema's arguments are inferred
-from `v` — which the Lean runner does not specify yet (`unmodelled`).
+`type_error`. An entry may be a paren expression — `genq [q p( T
+extendsq C ) ]` is `gen [(T extends C)]`: it begins with the
+parameter's name and is RUN with that name's placeholder bound, as
+basic's `GenHandler` runs it. `T extendsq C` gives the parameter a
+BOUND and `T defaultq D` a DEFAULT (`extends`, `default`: the bound or
+the default is collected forward, the placeholder — or the spec
+`extendsq` left — comes from the stack), and `defaultq` after
+`extendsq` both; a bound that is no type is `extends_error`, and a left
+side that is a type and no parameter `extends_outside_gen` /
+`default_outside_gen`. `ofq Self [q … ]` — always deferred, as `Self of
+[…]` is — is in the Go fixture and not yet specified in Lean
+(`unmodelled`), as an instantiation whose argument is itself a
+parameter is; `Type of […]` is in neither. `tagq Schema v` follows the
+shipped typed bind — the schema's arguments are inferred from `v` —
+which the Lean runner does not specify yet (`unmodelled`).
 
 ### A splice marker
 
@@ -407,7 +418,7 @@ than silently re-baselined. Each runner also **fails a row whose `go` and
 belongs in, or this stops being an honest debt list. Shrink-only, exactly as
 `parser/spec/divergent.tsv` is.
 
-It holds **2085 rows**. 2037 are a mechanism `core/ts` does not have at
+It holds **2166 rows**. 2118 are a mechanism `core/ts` does not have at
 all: closures (61 rows, the `afn` fixture — and, for an anonymous
 function of no parameters and the application that calls it, the
 `afn0q` and `applyq` fixtures; two of them NUR417, pinned as the kernel
@@ -519,7 +530,14 @@ that takes them, a schema instantiated — what an argument is, where it
 stands — a schema and its instantiations against a value and a type, an
 instantiation made once, and parameters set aside while a constructor's
 arguments run — one of them NUR466, two NUR467, one NUR468 and three
-NUR469, pinned as the kernel has it). Ten are a difference in a mechanism both have:
+NUR469, pinned as the kernel has it); and a type parameter's bound and
+default (81 rows, the `extendsq` and `defaultq` fixtures: the spec an
+entry builds, the bound checked when the schema is instantiated, a
+default that fills a missing argument, a bound that names an earlier
+parameter, what an entry may be, a spec as a value, a parameter read
+while it is bound — what it admits, and under what it sits — and a
+class as a type argument — four of them NUR466, three NUR470, four
+NUR471 and five NUR473, pinned as the kernel has it). Ten are a difference in a mechanism both have:
 `core/ts` puts a list argument's quoted BINDING in the args list, where
 the kernel puts the argument (two rows), and hands a waiting word the
 paren expression a name is bound to as code, where the kernel runs it as

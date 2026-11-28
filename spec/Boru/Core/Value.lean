@@ -156,16 +156,25 @@ inductive Value where
       value node at `List`, and a type. -/
   | table (fields : List (String × Value))
   /-- A TYPE PARAMETER, as the content of its placeholder node (core/go
-      `GenParam`, `MintTypeParam`): what a generic schema's body holds
-      where a type argument will stand. The node is a `named` one, under
-      `Type/TypeParam`. -/
-  | typeParam (name : String)
+      `genParamUnifier`, `MintTypeParam`): what a generic schema's body
+      holds where a type argument will stand. The node is a `named` one —
+      under `Type/TypeParam`, or under its BOUND's node where the bound
+      is a node. `bound` is what the parameter `extends`, read only where
+      `hasBound` says there is one. -/
+  | typeParam (name : String) (bound : Value) (hasBound : Bool)
+  /-- A PARAMETER'S SPEC (core/go `GenParam`, a `Type/GenParam` value):
+      what `T extends C`, `T default D` and `T extends C default D`
+      build inside a `gen` entry, and what a schema keeps for each of its
+      parameters. `bound` and `dflt` are read only where their flags say
+      they were written — the kernel's own layout, field for field. -/
+  | genParam (name : String) (bound : Value) (hasBound : Bool) (dflt : Value) (hasDefault : Bool)
   /-- A GENERIC SCHEMA (core/go `TypeSchemaInfo`, what a constructor
-      builds after `gen [...]`): its type parameters, and the type the
-      constructor built with their placeholders in it. `kind` says what
-      that type is — 0 a record, 1 a class. `path` is its node — `Type`,
-      until a program names it — and `name` what it prints under. -/
-  | schema (path : TypeId) (ident : Nat) (name : String) (params : List String) (body : Value) (kind : Nat)
+      builds after `gen [...]`): its type parameters — a `genParam` each
+      — and the type the constructor built with their placeholders in
+      it. `kind` says what that type is — 0 a record, 1 a class. `path`
+      is its node — `Type`, until a program names it — and `name` what it
+      prints under. -/
+  | schema (path : TypeId) (ident : Nat) (name : String) (params : List Value) (body : Value) (kind : Nat)
   /-- A SURFACE (core/go `SurfaceInfo`, what `surface {...}` builds): a
       contract — the operations a conforming type must have a function
       for, each a function shape with `Self` where the type stands. It
@@ -434,6 +443,14 @@ def isPredicateFn : Value → Bool | fn _ _ _ p => p | _ => false
     a forward scan. -/
 def isLoopToken : Value → Bool | mark _ | move _ _ => true | _ => false
 def isQuoted : Value → Bool | quoted _ => true | _ => false
+/-- The name of a parameter's spec; of a placeholder node. -/
+def paramName : Value → String
+  | genParam n _ _ _ _ => n
+  | named _ (typeParam n _ _) => n
+  | typeParam n _ _ => n
+  | _ => ""
+/-- A TYPE PARAMETER's placeholder node. -/
+def isTypeParam : Value → Bool | named _ (typeParam _ _ _) => true | _ => false
 
 /-- The lattice node a value sits at — its `Parent` in the kernel. A bare
     type literal sits at the node it names. -/
@@ -461,7 +478,8 @@ def typeOf : Value → TypeId
   | record _ => "Node/Map"
   | table _ => "Node/List"
   | surface path _ _ _ => path
-  | typeParam _ => "Type/TypeParam"
+  | typeParam _ _ _ => "Type/TypeParam"
+  | genParam _ _ _ _ _ => "Type/GenParam"
   | schema path _ _ _ _ _ => path
   | options _ => "Node/Map"
   | classType path _ _ _ _ => path
@@ -541,8 +559,9 @@ def Value.size : Value → Nat
   | .record fields => 1 + sizeEntries fields
   | .table fields => 1 + sizeEntries fields
   | .surface _ _ _ required => 1 + sizeEntries required
-  | .typeParam _ => 1
-  | .schema _ _ _ _ body _ => 1 + body.size
+  | .typeParam _ bound _ => 1 + bound.size
+  | .genParam _ bound _ dflt _ => 1 + bound.size + dflt.size
+  | .schema _ _ _ params body _ => 1 + sizeList params + body.size
   | .options fields => 1 + sizeEntries fields
   | .classType _ _ _ _ fields => 1 + sizeEntries fields
   | .obj _ _ _ _ fields => 1 + sizeEntries fields
@@ -620,7 +639,9 @@ def Value.mapTypes (f : TypeId → TypeId) : Value → Value
   | .record fields => .record (mapTypesEntries f fields)
   | .table fields => .table (mapTypesEntries f fields)
   | .surface path i n required => .surface (f path) i n (mapTypesEntries f required)
-  | .schema path i n ps body k => .schema (f path) i n ps (body.mapTypes f) k
+  | .typeParam n bound hb => .typeParam n (bound.mapTypes f) hb
+  | .genParam n bound hb dflt hd => .genParam n (bound.mapTypes f) hb (dflt.mapTypes f) hd
+  | .schema path i n ps body k => .schema (f path) i n (mapTypesList f ps) (body.mapTypes f) k
   | .options fields => .options (mapTypesEntries f fields)
   | .classType path i n s fields => .classType (f path) i n s (mapTypesEntries f fields)
   | .obj path n c i fields => .obj (f path) n c i (mapTypesEntries f fields)
