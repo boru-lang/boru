@@ -153,6 +153,8 @@ def canon : Value → String
         ++ "] " ++ debugValue body ++ " " ++ toString kind ++ " Type})"
     else "schema<" ++ name ++ ">[" ++ " ".intercalate (params.map Value.paramName) ++ "]"
   | .typeParam name _ _ => name
+  -- `Type of [B]` reads as the suffix sugar `B/t`: the bound's name
+  | .typesUnder bound _ => leafOf bound.typeOf ++ "/t"
   -- A DEFERRED INSTANTIATION has no print of its own: Go's dump of it —
   -- the head, then the arguments (NUR466)
   | .instRef head args => "Type({" ++ debugValue head ++ " [" ++ " ".intercalate (debugList args) ++ "]})"

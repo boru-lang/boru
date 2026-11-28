@@ -40,4 +40,5 @@ import Boru.Core.Theorems.Class
 import Boru.Core.Theorems.Table
 import Boru.Core.Theorems.Surface
 import Boru.Core.Theorems.Generic
+import Boru.Core.Theorems.TypesUnder
 

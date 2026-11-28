@@ -198,6 +198,10 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR476](#nur476) | A schema's argument is inferred as the node the value sits at: `make Box {value:"a"}` is a `Box of [ProperString]` — `(make Box {value:"a"}) is (Box of [String])` is `false`, and `{value:""}` gives a third type, `Box of [EmptyString]`; and a type handed as the value infers the node above it — `make Box {value:Integer}` is `Box of [Number]` | the Lean specification's model of schema inference, against core/go and the shipped words (2026-11-28) |
 | [NUR477](#nur477) | Only a map gives evidence for a schema's arguments: `make Pair [1 "x"]` is refused where `make (Pair of [Integer String]) [1 "x"]` is `{fst:1 snd:"x"}`; and `def j:Box i`, with `i` an instance of `Box of [Integer]` for which `i is Box` is `true`, is refused — `type parameter T cannot be inferred from the construction body` | the Lean specification's model of schema inference, against core/go and the shipped words (2026-11-28) |
 | [NUR478](#nur478) | `make`'s operands change places for a type written second — but not for a generic schema met as itself: with `def s (gen [T] class {value:T})`, `make s {value:5}` is `Type of [Integer]{value:5}` and `make {value:5} s` is refused, `first argument must be a type literal or record type`, where `make {value:5} Box` for the named schema, and `make {} c` for a class under a plain name, are taken | the Lean specification's model of schema inference, against core/go and the shipped words (2026-11-28) |
+| [NUR479](#nur479) | A name bound to `Type of [B]` admits no type: with `def IntT (Type of [Integer])`, `IntT unify Integer` fails, `Integer is IntT` is `false` and a slot `t:IntT` takes nothing — where `(Type of [Integer]) unify Integer` is `Integer` and `t:Integer/t` takes it | the Lean specification's model of `Type of [B]`, against core/go and the shipped words (2026-11-28) |
+| [NUR480](#nur480) | `Any` has no meet with `Type of [B]`: `(Type of [Integer]) unify Any` and `Any unify (Type of [Integer])` fail, where `Any unify Integer` is `Integer` — and `None` has none either | the Lean specification's model of `Type of [B]`, against core/go and the shipped words (2026-11-28) |
+| [NUR481](#nur481) | `B/t` and `(Type of [B])` are equal, print alike, and are two types where `B` has content: with `def Un (Integer tor String)`, `Integer is Un/t` is `true` and `Integer is (Type of [Un])` is `false`; and the content the first carries admits types outside the bound — with `def Rc (refine Record [{a:Integer}])`, `Map is Rc/t` is `true` and a slot `t:Rc/t` takes `Map` | the Lean specification's model of `Type of [B]`, against core/go and the shipped words (2026-11-28) |
+| [NUR482](#nur482) | A named type with a rule of its own is not within the types under itself: with `def Un (Integer tor String)` and `def Big (Integer gt 10)`, `Un unify (Type of [Un])` fails, `Big is (Type of [Big])` is `false` and a slot `t:Big/t` does not take `Big` — where `Pos is (Type of [Pos])` holds for a newtype | the Lean specification's model of `Type of [B]`, against core/go and the shipped words (2026-11-28) |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -5251,5 +5255,182 @@ make {} c                              → Class/C{a:1}                (a class 
 **Proposed verdict:** resolve by fix — `IsTypeSchema` joins `isTypeLike`
 (with NUR469 and NUR475: a schema is given a node when it is built, and
 this follows).
+
+---
+
+## NUR479 — a name bound to `Type of [B]` admits no type {#nur479}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · silent (a type with no members)
+
+**Rule:** A name is the type it was bound to: `def IntT (Type of
+[Integer])` and `(Type of [Integer])` have the same members, as a named
+union has its union's.
+
+**Divergence:** `InstallType`'s catch-all gives a name bound to a
+`Type of [B]` body a `BindingBodyUnifier` — the rule of a type with
+content, which asks whether a VALUE unifies with the content
+(`unifyMembership`: exactly one operand concrete). A TYPE is no value
+to it: the pair goes to the lattice, where the name is a node of its
+own under `Type`. The bounded-Type fold (`unifyBoundedType`), which
+reads the bound, is never reached — the named node's rule comes first.
+
+```
+(Type of [Integer]) unify Integer      → Integer
+Integer is (Type of [Integer])         → true
+def f fn [[t:Integer/t] [String] ["int-type"]]
+f Integer                              → int-type
+
+def IntT (Type of [Integer])
+IntT unify Integer                     → ~unify-fail
+Integer unify IntT                     → ~unify-fail
+Integer is IntT                        → false
+def g fn [[t:IntT] [String] ["int-type"]]
+g Integer                              → error: cannot call `g` — no signature matches the arguments
+```
+
+`core/spec/divergent.tsv` pins it, and the Lean specification states it
+(`Theorems/TypesUnder.lean` `nur479_a_named_types_under_admits_no_type`).
+
+**Proposed verdict:** resolve by fix — `InstallType` gives a name bound
+to a bounded Type a unifier that puts the candidate to
+`unifyBoundedType` with the recorded body (an arm of its own, as the
+union and the complement have).
+
+---
+
+## NUR480 — `Any` has no meet with `Type of [B]` {#nur480}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · silent (the one type `Any` does not leave standing)
+
+**Rule:** `Any` is the top: unified with anything it yields the other
+side (`unifyFolds`: "Any yields the other (more specific) side").
+
+**Divergence:** the bounded-Type fold is the FIRST of the folds — before
+the roots' and `Any`'s — and puts whatever is on the other side to the
+bound as a candidate type (`boundedTypeSatisfied`). `Any` is a type,
+and is no type under `Integer`:
+
+```
+Any unify Integer                      → Integer
+(Type of [Integer]) unify Any          → ~unify-fail
+def it (Type of [Integer])
+Any unify it                           → ~unify-fail
+(Type of [Integer]) unify None         → ~unify-fail
+```
+
+So a signature slot or a field declared `Any` and unified against a
+`Type of [B]` — as a pattern is — refuses it. Under `Any` itself
+(`Any/t`) `Any` is within the bound, and the meet is `Any`. It is
+NUR465's shape (a surface has no meet with `Any`) on another fold.
+
+`core/spec/divergent.tsv` pins it, and the Lean specification states it
+(`Unify.lean` `unifyTypesUnder`; `Theorems/TypesUnder.lean`
+`nur480_any_has_no_meet_with_types_under`).
+
+**Proposed verdict:** resolve by fix — the bounded-Type fold yields
+itself against `Any` before it tests the bound (and declines `None` by
+`None`'s own rule), with NUR465.
+
+---
+
+## NUR481 — `B/t` and `(Type of [B])` are two types where `B` has content {#nur481}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · silent (two equal values that behave differently)
+
+**Rule:** `Map/t ≡ Type<Map> ≡ (Type of [Map])` (the `of` handler's own
+comment): one type, three spellings. And its members are the types
+WITHIN the bound.
+
+**Divergence:** the `of` handler's `Type` arm
+(`basic/go/native_type_gen.go`) reads the bound's NAME before it reads
+the value. The `/t` suffix delivers the name as an atom, and for a type
+that was defined with content the handler then builds
+`NewBoundedTypeBody(def, body)` — the content, retagged at the node. A
+parenthesised `(Type of [B])` hands over the EVALUATED type, a bare
+node, and builds `NewBoundedType(node)`. The two are `eq` (`equal.go`
+compares the bound's node) and print alike; `boundedTypeSatisfied`
+gives the first a third test the second has not — "does the candidate
+unify with the content":
+
+```
+def Un (Integer tor String)
+Un/t eq (Type of [Un])                 → true
+Integer is Un/t                        → true
+Integer is (Type of [Un])              → false
+def f fn [[t:Un/t] [String] ["took it"]]
+f Integer                              → took it
+```
+
+And the retagged content is a value of mixed kind — a record's payload
+under the record's NAME, not under `Map` — that unifies as neither the
+content nor the node does. So the third test admits types that are not
+within the bound at all:
+
+```
+def Rc (refine Record [{a:Integer}])
+Map is Rc/t                            → true
+Map is (Type of [Rc])                  → false
+def g fn [[t:Rc/t] [String] ["took it"]]
+g Map                                  → took it
+g Rc                                   → took it
+```
+
+`Map` is the type ABOVE `Rc`.
+
+The Lean specification follows the kernel for the contents that unify
+retagged as they do plain — a union, a complement, a typed container, a
+class, a surface, a schema (`Value.lean` `typesUnder`, its `byContent`;
+`Theorems/TypesUnder.lean` `nur481_a_named_bound_carries_its_content`)
+— and does NOT specify the others: a literal, a bounded scalar, a
+record, an options or a table type, a function shape, a predicate,
+another `Type of` (the fixture answers `unmodelled`).
+`core/spec/divergent.tsv` pins the union.
+
+**Proposed verdict:** resolve by fix — one construction for both
+spellings: the bound's node, with the content read from the node where
+a test needs it (`TypeContentOf`), and the third test put to the
+content as it stands, not retagged.
+
+---
+
+## NUR482 — a named type with a rule is not within the types under itself {#nur482}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · silent (a bound that is outside itself)
+
+**Rule:** `B` is a type under `B`: `Integer is (Type of [Integer])` is
+`true`, and so it is for every bound.
+
+**Divergence:** `unifyInner` hands a pair with exactly one named type
+that has a rule of its own to THAT rule before the folds
+(`aCons != bCons`, `dispatchUnifier`). So a named union, or a named
+bounded scalar, met with a `Type of [...]` puts the bounded Type to its
+alternatives or its bounds — as it would put a value — and the bounded
+Type's own fold, which would find the candidate at the bound's node,
+never runs:
+
+```
+def Pos (refine Integer)
+def Un (Integer tor String)
+def Big (Integer gt 10)
+Pos unify (Type of [Pos])              → Pos
+Pos is (Type of [Pos])                 → true
+Un unify (Type of [Un])                → ~unify-fail
+Big unify (Type of [Big])              → ~unify-fail
+Big is (Type of [Big])                 → false
+def f fn [[t:Big/t] [String] ["took it"]]
+f Big                                  → error: cannot call `f` — no signature matches the arguments
+```
+
+A newtype and a class carry no rule, and are within the types under
+themselves. (By NUR481 `Un/t` — the name — does take `Un`: through the
+content it carries, not through the node.)
+
+`core/spec/divergent.tsv` pins it, and the Lean specification states it
+(`Unify.lean` `unifyTypesUnder`; `Theorems/TypesUnder.lean`
+`nur482_a_ruled_type_is_not_within_itself`).
+
+**Proposed verdict:** resolve by fix — the bounded-Type fold precedes
+the named type's rule where the other operand is a bounded Type (it is
+the more specific question: "is this node within that bound").
 
 ---

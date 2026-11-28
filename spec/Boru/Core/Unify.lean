@@ -94,7 +94,7 @@ mutual
     `[: Integer ]` are not. -/
 def Value.isPlain : Value → Bool
   | .typeLit _ | .named _ _ | .newtype _ | .typedList _ _ | .typedMap _ _ | .disjunct _ | .negation _
-  | .bounded _ _ _ _ _ | .fn _ _ _ _ | .fnShape _ | .record _ | .options _ | .table _ | .surface _ _ _ _ | .schema _ _ _ _ _ _ | .classType _ _ _ _ _ => false
+  | .bounded _ _ _ _ _ | .fn _ _ _ _ | .fnShape _ | .record _ | .options _ | .table _ | .surface _ _ _ _ | .schema _ _ _ _ _ _ | .classType _ _ _ _ _ | .typesUnder _ _ => false
   | .list elems _ => allPlain elems
   | .map entries _ => allPlainEntries entries
   | .quoted v => v.isPlain
@@ -477,6 +477,9 @@ def unifyInner (o : Oracle) : Nat → Value → Value → Option Value
 def unifyRest (o : Oracle) : Nat → Value → Value → Option Value
   | 0, _, _ => none
   | fuel + 1, a, b =>
+    -- `Type of [B]` on either side comes before every rule but a named
+    -- type's own
+    if a.isTypesUnder || b.isTypesUnder then unifyTypesUnder o fuel a b else
     -- a TYPE PARAMETER on either side has an order of its own
     if a.isTypeParam || b.isTypeParam then unifyParam o fuel a b else
     match a, b with
@@ -625,6 +628,58 @@ def unifyRest (o : Oracle) : Nat → Value → Value → Option Value
             -- a bounded scalar's own rule, after the containers'
             | .bounded _ _ _ _ _, _ | _, .bounded _ _ _ _ _ => unifyBounded a b
             | _, _ => unifySameOrSubtype a b
+
+/-- `Type of [B]` ON EITHER SIDE (core/go `unifyBoundedType`, the FIRST
+    of the folds — after a named type's own rule, where the other side is
+    one that has a rule). Against another `Type of [C]` the meet is the
+    one with the NARROWER bound, and two bounds neither of which is under
+    the other have none. Against anything else the meet is the other
+    side, where it is a TYPE WITHIN THE BOUND (`typeWithin`). So a value
+    is no member; and neither is `Any`, nor `None` — each a type, and
+    neither under a bound of its own choosing (NUR480, as the kernel has
+    it). -/
+def unifyTypesUnder (o : Oracle) : Nat → Value → Value → Option Value
+  | 0, _, _ => none
+  | fuel + 1, a, b =>
+    let ruled (v : Value) : Bool :=
+      match v with
+      | .named _ (.typeParam _ _ _) | .named _ (.classType _ _ _ _ _) | .named _ (.schema _ _ _ _ _ _) => false
+      | .named _ _ => true
+      | _ => false
+    let fold : Option Value :=
+      match a, b with
+      | .typesUnder ba _, .typesUnder bb _ =>
+        if conforms ba.typeOf bb.typeOf then some a
+        else if conforms bb.typeOf ba.typeOf then some b
+        else none
+      | .typesUnder bound c, other => if typeWithin o fuel bound c other then some other else none
+      | other, .typesUnder bound c => if typeWithin o fuel bound c other then some other else none
+      | _, _ => none
+    match a, b with
+    | .named _ body, _ => if ruled a then unifyNamed o fuel a body b else fold
+    | _, .named _ body => if ruled b then unifyNamed o fuel b body a else fold
+    | _, _ => fold
+
+/-- IS `v` A TYPE WITHIN THE BOUND (core/go `boundedTypeSatisfied`): it is
+    a TYPE — a bare node, a type's body, a function — and either a bare
+    type at the bound's node or under it; or a member of the bound, as
+    the bound answers for any value; or — where the bound was written as
+    the NAME of a type with content (`byContent`) — something that
+    unifies with that content, so that a union's alternatives are each
+    within `Un/t`. -/
+def typeWithin (o : Oracle) : Nat → Value → Bool → Value → Bool
+  | 0, _, _, _ => false
+  | fuel + 1, bound, byContent, v =>
+    v.is TType &&
+    ((v.isBareTypeNode && conforms v.typeOf bound.typeOf)
+     || (match bound with
+         | .typeLit t => v.is t
+         | .newtype p => conforms v.typeOf p
+         | .named _ _ => memberOf o fuel bound v
+         | _ => false)
+     || (byContent && match bound with
+         | .named _ body => (unifyInner o fuel (resolveWordsDeep v) (resolveWordsDeep body)).isSome
+         | _ => false))
 
 /-- A TYPE PARAMETER ON EITHER SIDE (core/go `unifyInner`, read for a
     placeholder: a bare node with no rule of the named kind, whose own

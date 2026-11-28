@@ -182,7 +182,8 @@ private def classOf (word : String) (d : Defs) (fieldsVal : Value) (parent : Opt
 /-- `Schema of [args]` (basic's `OfHandler`, its schema arm): a name in
     the argument list is what it is bound to, and the schema is
     instantiated with the arguments. `Self of [...]` is always DEFERRED:
-    it is made when the schema it stands in is instantiated. -/
+    it is made when the schema it stands in is instantiated. And `Type
+    of [B]` is the type of the types under `B`. -/
 private def ofSchema (o : Oracle) (d : Defs) (head args : Value) : Except BoruError (List Value × Defs) := do
   let elems ← match args.unquote with
     | .list xs _ => pure xs
@@ -196,6 +197,42 @@ private def ofSchema (o : Oracle) (d : Defs) (head args : Value) : Except BoruEr
     | v => v
   match head.unquote with
   | .typeLit "Type/Self" => pure ([.instRef (.typeLit "Type/Self") argv], d)
+  -- `Type of [B]` (the handler's `Type` arm): the type of the TYPES
+  -- under a bound, which is ONE node. A NAME is read before it is
+  -- resolved — a type a program defined, content and all, or a builtin
+  -- — and anything else must be a bare type
+  | .typeLit "Type" =>
+    (match elems, argv with
+     | [raw], [arg] =>
+       let name : String := match raw with
+         | .word w => w.name
+         | .atom n => n
+         | _ => ""
+       let byName : Option Value :=
+         if name.isEmpty then none
+         else if d.isType name then d.top? name
+         else (resolveTypeName? name).map Value.typeLit
+       (match byName with
+        -- a NAMED type with content carries its content along (core/go
+        -- `NewBoundedTypeBody`, the content retagged at the node). For a
+        -- union, a complement, a typed container, a class, a surface
+        -- and a schema that is the content, as it unifies anywhere. For
+        -- a literal, a bounded scalar, a record, an options or a table
+        -- type, a function shape, a predicate and another `Type of`,
+        -- the retagged content is a value of mixed kind, which unifies
+        -- as neither does: not specified
+        | some (.named p body) =>
+          (match body with
+           | .typeParam _ _ _ => pure ([.typesUnder (.named p body) false], d)
+           | .disjunct _ | .negation _ | .typedList _ _ | .typedMap _ _
+           | .classType _ _ _ _ _ | .surface _ _ _ _ | .schema _ _ _ _ _ _ =>
+             pure ([.typesUnder (.named p body) true], d)
+           | _ => throw { code := "unmodelled", detail := "of: Type of a named type whose content is retagged" })
+        | some b => pure ([.typesUnder b false], d)
+        | none =>
+          if arg.isBareTypeNode then pure ([.typesUnder arg false], d)
+          else throw { code := "type_error", detail := "ofq: Type bound must be a named type" })
+     | _, _ => throw { code := "type_error", detail := "ofq: Type takes exactly one bound" })
   | h => do
     let schema ← match h with
       | .named _ (.schema p i n ps b k) => pure (Value.schema p i n ps b k)

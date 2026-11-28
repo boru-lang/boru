@@ -628,7 +628,14 @@ def type_uses(rng):
                             "( makeq Gs {q value: 1 } )", "( makeq Gw {q a: 5 b: 1 } )",
                             "( tagq Gb {q value: 5 } )", "( tagq Gb {q value: 5 } )", "( tagq Gr {q fst: 1 snd: 2 } )",
                             "( tagq Gb ( makeq ( ofq Gb [q Integer ] ) {q value: 5 } ) )", "( tagq Ge {q value: 'a' } )",
-                            "( tagq Gd {q } )"]
+                            "( tagq Gd {q } )",
+                            # `Type of [B]`: the types under a bound — the
+                            # bound a builtin, a name, an evaluated type
+                            "( ofq Type [q Integer ] )", "( ofq Type [q Integer ] )", "( ofq Type [q Any ] )",
+                            "( ofq Type [q String ] )", "( ofq Type [q Pos ] )", "( ofq Type [q Foo ] )", "( ofq Type [q Cl ] )",
+                            "( ofq Type [ Foo ] )", "( ofq Type [ Cl ] )", "( ofq Type [ Big ] )", "( ofq Type [ Pos ] )",
+                            "( ofq Type [ Sf ] )", "( ofq Type [ Gb ] )", "( ofq Type [q Integer String ] )", "( ofq Type [q 5 ] )",
+                            "[: ( ofq Type [q Integer ] ) ]", "d( ( ofq Type [q Integer ] ) 5 )"]
     uses = []
     for _ in range(rng.randint(1, 3)):
         a, b, t = rng.choice(ops).split(), rng.choice(ops).split(), rng.choice(USER_TYPES)

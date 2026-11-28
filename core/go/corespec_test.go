@@ -734,8 +734,9 @@ func coreSpecDefault(d, left Value) ([]Value, error) {
 // `Self` arms): each argument is the type its name is bound to, and the
 // schema is instantiated with them (InstantiateSchema). `Self of [...]`
 // — a schema's body naming the schema it is in — is always DEFERRED, to
-// when that schema is instantiated. `Type of [...]` is not in this
-// fixture: a head that is neither is refused.
+// when that schema is instantiated. `Type of [B]` is the type of the
+// types under a bound (coreSpecTypeOf). A head that is none of the three
+// is refused.
 func coreSpecOf(head, args Value, reg *Registry) ([]Value, error) {
 	lst, err := AsList(args)
 	if err != nil || !IsConcrete(&args) {
@@ -762,6 +763,9 @@ func coreSpecOf(head, args Value, reg *Registry) ([]Value, error) {
 	if IsBareTypeNode(&head) && IDOf(&head) == IDOf(TSelf) {
 		return []Value{NewGenInstRef(GenInstRef{Head: head, Args: argv})}, nil
 	}
+	if IsBareTypeNode(&head) && IDOf(&head) == IDOf(TType) {
+		return coreSpecTypeOf(lst, argv, reg)
+	}
 	var info *TypeSchemaInfo
 	switch {
 	case IsTypeSchema(head):
@@ -783,6 +787,41 @@ func coreSpecOf(head, args Value, reg *Registry) ([]Value, error) {
 		return nil, &BoruError{Code: "of_error", Detail: ierr.Error()}
 	}
 	return []Value{inst}, nil
+}
+
+// coreSpecTypeOf is `Type of [B]` (basic's OfHandler, its `Type` arm): the
+// type of the TYPES under a bound — what `Map/t` and `Type<Map>` are. The
+// bound denotes ONE node. A NAME is read before it is resolved: a type a
+// program defined with content — a union, a predicate — rides as that
+// content at its node, so that a type is put to the content; any other
+// named type, and a builtin, as the node.
+func coreSpecTypeOf(raw ReadList, argv []Value, reg *Registry) ([]Value, error) {
+	if len(argv) != 1 {
+		return nil, &BoruError{Code: "type_error", Detail: "ofq: Type takes exactly one bound"}
+	}
+	name := ""
+	if first := raw.Get(0); IsAtom(first) {
+		name, _ = AsAtom(first)
+	} else if IsWord(&first) {
+		w, _ := AsWord(&first)
+		name = w.Name
+	}
+	if name != "" {
+		if def := reg.LookupTypeName(name); def != nil {
+			if body, ok := reg.TopTypeBody(name); ok && !IsBareTypeNode(&body) {
+				return []Value{NewBoundedTypeBody(def, body)}, nil
+			}
+			return []Value{NewBoundedType(def)}, nil
+		}
+		if bt, ok := ResolveBuiltinTypeName(name); ok && bt != nil {
+			return []Value{NewBoundedType(bt)}, nil
+		}
+	}
+	bound := argv[0]
+	if !IsBareTypeNode(&bound) {
+		return nil, &BoruError{Code: "type_error", Detail: "ofq: Type bound must be a named type"}
+	}
+	return []Value{NewBoundedType(NodeOf(&bound))}, nil
 }
 
 // coreSpecRegistry is the fixture: a bare registry plus ONE word, so the

@@ -174,6 +174,16 @@ inductive Value where
       It is made an instantiation when the schema it stands in is
       instantiated. `head` is `Self`, or the schema's node. -/
   | instRef (head : Value) (args : List Value)
+  /-- THE TYPE OF THE TYPES UNDER A BOUND (core/go `NewBoundedType`, what
+      `Type of [B]` builds — and what `B/t` and `Type<B>` are): a value
+      at `Type`, and a type, whose members are TYPES. `bound` is the
+      bound's node. `byContent` says the bound was written as a NAME of
+      a type that has content — `Un/t`, or `Type of [Un]` read before
+      the name was evaluated: the kernel then carries the content along,
+      and a type that unifies with it is within the bound. Written as
+      an evaluated type — the node alone — it is not (NUR481, as the
+      kernel has it: one type, two behaviours). -/
+  | typesUnder (bound : Value) (byContent : Bool)
   /-- A GENERIC SCHEMA (core/go `TypeSchemaInfo`, what a constructor
       builds after `gen [...]`): its type parameters — a `genParam` each
       — and the type the constructor built with their placeholders in
@@ -457,6 +467,8 @@ def paramName : Value → String
   | _ => ""
 /-- A TYPE PARAMETER's placeholder node. -/
 def isTypeParam : Value → Bool | named _ (typeParam _ _ _) => true | _ => false
+/-- A `Type of [B]`. -/
+def isTypesUnder : Value → Bool | typesUnder _ _ => true | _ => false
 
 /-- The lattice node a value sits at — its `Parent` in the kernel. A bare
     type literal sits at the node it names. -/
@@ -487,6 +499,7 @@ def typeOf : Value → TypeId
   | typeParam _ _ _ => "Type/TypeParam"
   | genParam _ _ _ _ _ => "Type/GenParam"
   | instRef _ _ => "Type"
+  | typesUnder _ _ => "Type"
   | schema path _ _ _ _ _ => path
   | options _ => "Node/Map"
   | classType path _ _ _ _ => path
@@ -569,6 +582,7 @@ def Value.size : Value → Nat
   | .typeParam _ bound _ => 1 + bound.size
   | .genParam _ bound _ dflt _ => 1 + bound.size + dflt.size
   | .instRef head args => 1 + head.size + sizeList args
+  | .typesUnder bound _ => 1 + bound.size
   | .schema _ _ _ params body _ => 1 + sizeList params + body.size
   | .options fields => 1 + sizeEntries fields
   | .classType _ _ _ _ fields => 1 + sizeEntries fields
@@ -650,6 +664,7 @@ def Value.mapTypes (f : TypeId → TypeId) : Value → Value
   | .typeParam n bound hb => .typeParam n (bound.mapTypes f) hb
   | .genParam n bound hb dflt hd => .genParam n (bound.mapTypes f) hb (dflt.mapTypes f) hd
   | .instRef head args => .instRef (head.mapTypes f) (mapTypesList f args)
+  | .typesUnder bound c => .typesUnder (bound.mapTypes f) c
   | .schema path i n ps body k => .schema (f path) i n (mapTypesList f ps) (body.mapTypes f) k
   | .options fields => .options (mapTypesEntries f fields)
   | .classType path i n s fields => .classType (f path) i n s (mapTypesEntries f fields)
