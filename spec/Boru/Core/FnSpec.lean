@@ -369,28 +369,6 @@ def overlap (a b : List Sig) : Bool :=
   a.any fun sa => b.any fun sb =>
     sa.arity == sb.arity && (sa.params.zip sb.params).all fun (pa, pb) => pa.type == pb.type
 
-/-- An EXACT match of a signature against a shape's entry (core/go
-    `FnSigMatchesSpec`): the same parameter types and the same return
-    types, pairwise — no variance. -/
-def sigMatchesExactly (sig spec : Sig) : Bool :=
-  sig.params.map (·.type) == spec.params.map (·.type) && sig.returns == spec.returns
-
-/-- Take off the most recent definition of `name` one of whose signatures
-    matches `spec` exactly; a host word's is skipped. -/
-def removeMatching (d : Defs) (name : String) (spec : Sig) : Defs :=
-  let stack := d.stack name
-  let hit (v : Value) : Bool :=
-    match v with
-    | .fn _ sigs _ _ =>
-      !(sigs.any fun s => match s with | .mk _ _ _ (.native _) _ => true | _ => false)
-        && sigs.any (sigMatchesExactly · spec)
-    | _ => false
-  match stack.findIdx? hit with
-  | none => d
-  | some i =>
-    let kept := stack.take i ++ stack.drop (i + 1)
-    kept.reverse.foldl (fun acc v => acc.push name v) (d.popTo name 0)
-
 /-- INSTALL A DEFINITION (core/go `InstallDef`). A value that is not a
     function is bound. A function is COMPILED under the name: an older
     definition of the name that it overlaps is taken off — unless it is a
@@ -423,7 +401,7 @@ def install (d : Defs) (name : String) : Value → Defs
   -- each entry of the shape, the most recent definition of the name with
   -- a signature of exactly those parameter and return types goes (core/go
   -- `UninstallFnSigs`). A host word's definition is locked, and stays
-  | .fnShape specs => specs.foldl (fun d spec => removeMatching d name spec) d
+  | .fnShape specs => specs.foldl (fun d spec => d.removeMatching name spec) d
   -- a type directly under Function is taken for a function with nothing
   -- to install: the name is NOT bound (NUR442, as the kernel has it)
   | v => if v.bindsNothing then d else d.push name v

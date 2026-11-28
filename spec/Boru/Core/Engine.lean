@@ -1500,7 +1500,13 @@ def execMatch (nat : Natives) :
           -- bound — the definition install binds nothing for one — though
           -- the frame's close still unbinds the name: NUR442, as the
           -- kernel has it)
-          let defs := named.foldl (fun d (p, a) => if a.bindsNothing then d else d.push p.name (bind a)) defs
+          -- (and an argument that is a FUNCTION SHAPE is not bound either:
+          -- the install REMOVES for one, from whatever the parameter's
+          -- name is bound to — NUR446)
+          let defs := named.foldl (fun d (p, a) =>
+            match a with
+            | .fnShape specs => specs.foldl (fun d spec => d.removeMatching p.name spec) d
+            | _ => if a.bindsNothing then d else d.push p.name (bind a)) defs
           -- THE ENTRY SNAPSHOT, taken once the captures and parameters
           -- are bound: what the body binds above it ends with the frame.
           -- A leaf frame takes none (the same test as its baseline)

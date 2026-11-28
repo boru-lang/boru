@@ -163,6 +163,9 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR441](#nur441) | The name of a predicate type is taken for a function's by the type installer: `def Pos fnpred … ; def Pos fnpred …` is `type_error: name clash — already a registered function`, and so is redefining it as any other type, where every other type's redefinition stacks (`def Big (Integer gt 10) ; def Big (Integer gt 20)`) | the Lean specification's model of the declared predicate, against core/go and the shipped words (2026-11-28) |
 | [NUR442](#nur442) | A type that sits directly under `Function` cannot be bound to a name: `def T (refine Function) ; def x T ; x` is `undefined word: x` — `def` binds nothing, silently — and so for a predicate type over `Any` (`def Five fnpred n:Any […] ; def x Five`); a PARAMETER handed one is unbound in the body, and the call's close then unbinds the CALLER's variable of that name: `def n 1 ; def f fn [[n:Any][Any]["in"]] ; f T ; n` is `undefined word: n` | the Lean specification's differential fuzzer over the declared predicate, against core/go and the shipped words (2026-11-28) |
 | [NUR443](#nur443) | An atom that names a type is taken for the type only where the type is a predicate: with `def Pos fnpred n:Integer [n gt 0]`, `(quote Pos) unify 5` is `5` and `5 is (quote Pos)` is `true`; with `def Pos (Integer gt 0)`, or a union, both fail — an atom is an atom | review of the Lean specification's model of the declared predicate (PR #585), checked against core/go and the shipped words (2026-11-28) |
+| [NUR444](#nur444) | A function shape prints as the kernel's raw dump of its fields: `fnsig Integer Integer` is `FunctionSignature({[{[{ Integer <nil> false false}] [Integer]}]})`, `canon` gives the same, and `[:S]` over a named shape shows it — text no parser accepts (ADR-015) | the Lean specification's model of the function shape, against core/go and the shipped words (2026-11-28) |
+| [NUR445](#nur445) | A function shape's meets with a TYPE are not the lattice's: `(fnsig Integer Integer) unify (fnsig Integer Integer)` is `unify-fail` — a shape does not unify with itself — and so is the shape against `Function`; a NAMED shape `S` unifies with the types directly under `Any` and answers THEM (`S unify Scalar` is `Scalar`, `S unify Word` is `Word`), unifies with any other named shape (`S unify T` for `T fnsig String String`), and has no meet with `Any` or with `Function` | the Lean specification's model of the function shape, against core/go and the shipped words (2026-11-28) |
+| [NUR446](#nur446) | `def name shape` binds nothing and REMOVES a definition: with `def f fn [[n:Integer][Integer][n] [s:String][String][s]]`, `def f (fnsig Integer Integer)` leaves `f` an undefined word — the whole definition goes, the String signature with it; `def x (fnsig …)` over a value leaves `x` as it was; and `def x S` for a named shape `S` binds nothing at all | the Lean specification's model of the function shape, against core/go and the shipped words (2026-11-28) |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -3633,5 +3636,135 @@ fixture, and the Lean specification states it (`Unify.lean` `predRef`;
 **Proposed verdict:** resolve by fix — drop the atom arm: a name is
 resolved where it is a word, for every kind of type alike. (Or, if a
 quoted name is meant to denote its type, say so for every kind.)
+
+---
+
+## NUR444 — a function shape prints as the kernel's raw dump {#nur444}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · loud (unreadable output)
+
+**Rule:** ADR-015: canon always round-trips — the canonical form of a
+value is source the parser reads back as that value. `fnsig Integer
+String` is the source of a function shape.
+
+**Divergence:** `canon` has no arm for a `FunctionSignature` payload and
+falls to the engine's value print, which has none either and prints the
+Go struct (`core/go/value.go`, the default arm: `fmt.Sprintf("%v(%v)",
+v.Parent(), v.Data())`) — each signature's parameters and returns, and
+of a parameter its name, type, pattern pointer, optional flag and one
+flag more:
+
+```
+fnsig Integer Integer            → FunctionSignature({[{[{ Integer <nil> false false}] [Integer]}]})
+fnsig [[Integer] [String]]       → FunctionSignature({[{[{ Integer <nil> false false}] [String]}]})
+canon (fnsig Integer Integer)    → FunctionSignature({[{[{ Integer <nil> false false}] [Integer]}]})
+[(fnsig Integer Integer)]        → [FunctionSignature({[{[{ Integer <nil> false false}] [Integer]}]})]
+def S fnsig Integer Integer ; [:S]   → [:FunctionSignature({[{[{ Integer <nil> false false}] [Integer]}]})]
+def S fnsig Integer Integer ; S      → S
+```
+
+The same class as NUR416 (a splice marker's payload) and NUR428 (a value
+under a newtype above its family).
+
+`core/spec/divergent.tsv` pins it through the `fnsig` fixture, and the
+Lean specification states it (`Canon.lean` `shapeSigs`;
+`Theorems/FnShape.lean` `nur444_a_function_shape_prints_as_a_dump`).
+
+**Proposed verdict:** resolve by fix — a canon arm (and a value-print
+arm) that writes `fnsig [[in…] [out…] …]`, the spelling the word reads.
+
+---
+
+## NUR445 — a function shape's meets with a type are not the lattice's {#nur445}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · silent (a meet that is no meet; a meet refused)
+
+**Rule:** a type unifies with itself, and with a type above it: `Integer
+unify Integer` is `Integer`, `Integer unify Number` is `Integer`. A
+function shape is a type whose members are functions — it sits under
+`Function`'s meaning, and under `Any`.
+
+**Divergence:** two arms, both for an operand that is no concrete
+function.
+
+*An unnamed shape* reaches `unifyFnUndefShape` (`core/go/unify_fnsig.go`),
+which requires "a function value on the other side": another shape — the
+same one — and every type but `Any` (whose fold comes first) fail.
+
+*A named shape* reaches `FnUndefUnifier.Unify`
+(`core/go/unify_fnundef_named.go`), whose arm for a candidate that is not
+concrete was written as "a sound over-approximation" for an abstract
+value that could still be a function: it admits the candidate — and
+returns the CANDIDATE — where `candidate.Parent()` is `Function` or under
+it, is `Any`, or is `FunctionSignature`. A bare type's parent is the node
+above it (NUR436, NUR442), so the arm admits exactly the types directly
+under the top, the other named shapes, and the types minted under
+`Function`:
+
+```
+(fnsig Integer Integer) unify (fnsig Integer Integer)             → unify-fail
+(fnsig Integer Integer) unify Function                            → unify-fail
+(fnsig Integer Integer) unify Any                                 → the shape
+def S fnsig Integer Integer ; S unify S                           → S
+def S fnsig Integer Integer ; S unify Any                         → unify-fail
+def S fnsig Integer Integer ; S unify Function                    → unify-fail
+def S fnsig Integer Integer ; S unify Type                        → Type
+def S fnsig Integer Integer ; S unify Scalar                      → Scalar
+def S fnsig Integer Integer ; S unify Word                        → Word
+def S fnsig Integer Integer ; def T fnsig String String ; S unify T   → S
+def S fnsig Integer Integer ; def T fnsig String String ; T unify S   → T
+```
+
+`core/spec/divergent.tsv` pins both through the `fnsig` fixture, and the
+Lean specification states them (`Unify.lean` `shapeAgainstType`, and the
+shape fold of `unifyRest`; `Theorems/FnShape.lean`
+`nur445_a_shapes_meets_with_a_type_are_not_the_lattices`).
+
+**Proposed verdict:** resolve by fix — a shape against a type is settled
+by the lattice (`unifySameOrSubtype`, as every other named type's rule
+does it); two shapes meet where one's signatures satisfy the other's, and
+a shape with itself is itself.
+
+---
+
+## NUR446 — `def name shape` binds nothing and removes a definition {#nur446}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · silent (a `def` that unbinds)
+
+**Rule:** `def x v` binds `x` to `v`. A function shape is a value like
+any type: REFERENCE.md binds one under a capitalised name (`def IntToStr
+fnsig Integer String`) and stores one in a map (`{area: (fnsig [[Self]
+[Float]])}`).
+
+**Divergence:** the definition install has an arm from the time `fn`
+with pairs meant "these signatures, to be removed" (`core/go/core_helpers.go`
+`InstallDef`: "FnUndefInfo body (from fn word in pair mode): remove
+targeted signatures"). A body whose parent is `FunctionSignature` is
+handed to `UninstallFnSigs`, which takes off — for each entry of the
+shape — the most recent DEFINITION of the name that has a signature of
+exactly those types. The whole definition goes, with every signature it
+was written with; and the name is not bound to the shape:
+
+```
+def f fn [[n:Integer][Integer][n] [s:String][String][s]] ; def f (fnsig Integer Integer) ; f "a"   → undefined word: f
+def f fn [[n:Integer][Integer][n]] ; def f fn [[s:String][String][s]] ; def f (fnsig Integer Integer) ; f "a"   → a
+def f fn [[n:Integer][Integer][n]] ; def f fn [[s:String][String][s]] ; def f (fnsig Integer Integer) ; f 5     → no signature matches
+def f fn [[n:Integer][Integer][n] [s:String][String][s]] ; def f (fnsig Number Integer) ; f 5      → 5     (no exact match: nothing happens)
+def x 1 ; def x (fnsig Integer Integer) ; x                                                         → 1     (nothing bound)
+def S fnsig Integer Integer ; def x 1 ; def x S ; x                                                 → 1     (a named shape: nothing at all)
+```
+
+The last line is the same test read off a bare type's parent as NUR442:
+a named shape's node sits under `FunctionSignature`, has no signatures
+to remove, and is not bound.
+
+`core/spec/divergent.tsv` pins it through `def` over the `fnsig`
+fixture, and the Lean specification states it (`FnSpec.lean` `install`,
+`removeMatching`; `Builtin.lean` `Value.bindsNothing`;
+`Theorems/FnShape.lean` `nur446_def_over_a_shape_removes_a_definition`).
+
+**Proposed verdict:** resolve by fix — `def x shape` binds the shape, as
+it binds any type; removing a signature is `undef`'s to ask for, by a
+spelling that says so.
 
 ---

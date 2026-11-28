@@ -248,6 +248,28 @@ def lookup? (d : Defs) (name : String) : Option (List Sig) :=
   if fns.isEmpty then none
   else some (fns.flatten.foldl (fun acc s => insertSig s acc) [])
 
+/-- An EXACT match of a signature against a shape's entry (core/go
+    `FnSigMatchesSpec`): the same parameter types and the same return
+    types, pairwise — no variance. -/
+def sigMatchesExactly (sig spec : Sig) : Bool :=
+  sig.params.map (·.type) == spec.params.map (·.type) && sig.returns == spec.returns
+
+/-- Take off the most recent definition of `name` one of whose signatures
+    matches `spec` exactly; a host word's is skipped. -/
+def removeMatching (d : Defs) (name : String) (spec : Sig) : Defs :=
+  let stack := d.stack name
+  let hit (v : Value) : Bool :=
+    match v with
+    | .fn _ sigs _ _ =>
+      !(sigs.any fun s => match s with | .mk _ _ _ (.native _) _ => true | _ => false)
+        && sigs.any (sigMatchesExactly · spec)
+    | _ => false
+  match stack.findIdx? hit with
+  | none => d
+  | some i =>
+    let kept := stack.take i ++ stack.drop (i + 1)
+    kept.reverse.foldl (fun acc v => acc.push name v) (d.popTo name 0)
+
 /-- Does the kernel's dispatch LOOKUP answer for this name (core/go
     `Registry.Lookup`, which gathers every function a name's bindings
     hold). A function word's does — and so does the name of a PREDICATE
