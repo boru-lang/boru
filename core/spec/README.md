@@ -283,9 +283,14 @@ call is written as a paren expression in an EVALUATED list — `recq [ {
 next: p( ofq Self [q T ] ) } ]` is `refine Record [{next:(Self of
 [T])}]`. NO ROW instantiates a schema whose body asks for itself with a
 GROWING argument (`Self of [[:T]]`): the kernel does not end (NUR474).
-`Type of […]` is not in these fixtures. `tagq Schema v` follows the
-shipped typed bind — the schema's arguments are inferred from `v` —
-which the Lean runner does not specify yet (`unmodelled`).
+`Type of […]` is not in these fixtures. `makeq Schema { … }` and `tagq
+Schema { … }` follow the shipped `make` and typed bind: a schema where
+a type is wanted INFERS its arguments from the value — a map's fields,
+each evidence of its value's type — and is instantiated with them
+(the kernel's `InferAndInstantiateSchema`); a parameter with no
+evidence and no default is `unbound_param`. Inside a QUOTED map `true`,
+`false` and `none` are words, and are evidence of nothing useful: a row
+that wants the value writes an evaluated map, `{ value: true }`.
 
 ### A splice marker
 
@@ -424,7 +429,7 @@ than silently re-baselined. Each runner also **fails a row whose `go` and
 belongs in, or this stops being an honest debt list. Shrink-only, exactly as
 `parser/spec/divergent.tsv` is.
 
-It holds **2213 rows**. 2165 are a mechanism `core/ts` does not have at
+It holds **2263 rows**. 2215 are a mechanism `core/ts` does not have at
 all: closures (61 rows, the `afn` fixture — and, for an anonymous
 function of no parameters and the application that calls it, the
 `afn0q` and `applyq` fixtures; two of them NUR417, pinned as the kernel
@@ -549,7 +554,12 @@ as a value, a deferred instantiation made when its schema is
 instantiated — the inner schema's arity and bounds asked then — a
 schema that names itself, with its own arguments and with others, and a
 schema no program named — three of them NUR466 and four NUR475, pinned
-as the kernel has it). Ten are a difference in a mechanism both have:
+as the kernel has it); and a schema's arguments inferred from a value
+(50 rows, through `makeq` and `tagq`: what a value is evidence of, a
+typed container's elements, evidence from several places, what cannot
+be inferred, a default and a bound, and which operand is the target —
+five of them NUR476, two NUR477 and two NUR478, pinned as the kernel
+has it). Ten are a difference in a mechanism both have:
 `core/ts` puts a list argument's quoted BINDING in the args list, where
 the kernel puts the argument (two rows), and hands a waiting word the
 paren expression a name is bound to as code, where the kernel runs it as
