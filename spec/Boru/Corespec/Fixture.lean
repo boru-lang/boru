@@ -185,12 +185,15 @@ private def shapeOf (word : String) (d : Defs) (elems : List Value) : Except Bor
     operations, and a member that is no shape, are refused. -/
 private def surfaceOf (d : Defs) (schema : Value) : Except BoruError (List Value × Defs) := do
   let bad : BoruError := { code := "surface_error", detail := "surfq: a map of at least one operation shape" }
+  -- a typed map, and a typed list, are read as what they hold
   let entries ← match schema.unquote with
     | .map es _ => if es.isEmpty then throw bad else pure es
+    | .typedMap _ es => if es.isEmpty then throw bad else pure es
     | _ => throw bad
   let required ← entries.mapM fun (k, v) =>
     match v.unquote with
     | .list elems _ => do pure (k, ← shapeOf "surfq" d elems)
+    | .typedList _ (e :: es) => do pure (k, ← shapeOf "surfq" d (e :: es))
     | .fnShape sigs => pure (k, Value.fnShape sigs)
     | _ => throw bad
   let (ident, d) := d.freshIdent
@@ -202,7 +205,7 @@ private def surfaceOf (d : Defs) (schema : Value) : Except BoruError (List Value
     candidate type — all of them, or the declaration is refused. Then the
     type is in the surface's conformance set. A type already there is
     left there, unasked. -/
-private def exposesOf (d : Defs) (surf cand : Value) : Except BoruError (List Value × Defs) := do
+private def exposesOf (o : Oracle) (d : Defs) (surf cand : Value) : Except BoruError (List Value × Defs) := do
   let (ident, required) ← match surf.unquote with
     | .named _ (.surface _ i _ req) => pure (i, req)
     | .surface _ i _ req => pure (i, req)
@@ -225,7 +228,9 @@ private def exposesOf (d : Defs) (surf cand : Value) : Except BoruError (List Va
           | .mk ps rs b impl full =>
             let want := Sig.mk (ps.map fun p => match p with
               | .mk n t pat q ta opt extra => Param.mk n (self t) pat q ta opt extra) (rs.map self) b impl full
-            sigs.any fun sig => sigSatisfiesWith (fun x y => (unify x y).isSome) sig want
+            -- two patterns are met without the bindings — but a surface
+            -- inside one still answers from its conformance set
+            sigs.any fun sig => sigSatisfiesWith (fun x y => (unifyO o.unarmed x y).isSome) sig want
       | _ => false
     if satisfied then pure ([], d.exposeSurface ident node)
     else throw { code := "surface_unsatisfied", detail := "exposesq: an operation has no signature that satisfies its shape" }
@@ -318,7 +323,7 @@ def fixtureNatives : Natives :=
     -- `surfq` builds a SURFACE, and `exposesq` declares that a type
     -- exposes one
     ("surfq", .plain fun a d => surfaceOf d (a.getD 0 .none)),
-    ("exposesq", .plain fun a d => exposesOf d (a.getD 0 .none) (a.getD 1 .none)),
+    ("exposesq", .asking fun o _ a d => exposesOf o d (a.getD 0 .none) (a.getD 1 .none)),
     -- `tableq R` builds a TABLE TYPE of a record type — or of a name
     -- bound to one
     ("tableq", .plain fun a d =>

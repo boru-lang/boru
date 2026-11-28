@@ -2902,3 +2902,21 @@ run ; typeq C ( classq {q r: Integer } ) ; def area ( fn [q [q c:C ] [q Integer 
 run ; typeq C ( classq {q r: Integer } ) ; def area ( fn [q [q c:C ] [q Integer ] [q 1 ] ] ) ; typeq Shape ( surfq {q area: [q [q Self ] [q Integer ] ] } ) ; exposesq Shape C ; makeq String ( meetq ( refineq Shape ) d( C Integer ) )	'object<Class/C>{r:Integer}'	ERROR:undefined_word	the surface written out, against a UNION: the union's rule speaks, and the alternative that exposes the surface is the meet
 run ; typeq C ( classq {q r: Integer } ) ; def area ( fn [q [q c:C ] [q Integer ] [q 1 ] ] ) ; typeq Shape ( surfq {q area: [q [q Self ] [q Integer ] ] } ) ; exposesq Shape C ; makeq String ( meetq ( refineq Shape ) ( notq Integer ) )	'surface<Surface/Shape>{area}'	ERROR:undefined_word	against a COMPLEMENT: the surface is no Integer, and is the meet
 run ; typeq C ( classq {q r: Integer } ) ; def area ( fn [q [q c:C ] [q Integer ] [q 1 ] ] ) ; typeq Shape ( surfq {q area: [q [q Self ] [q Integer ] ] } ) ; exposesq Shape C ; typeq U d( Shape Integer ) ; makeq String ( meetq U ( notq String ) )	'Integer tor surface<Surface/Shape>{area}'	ERROR:undefined_word	so a named union that holds the surface keeps it against a complement
+
+# --- what exposes a surface, named later; a surface inside an operation's pattern ---
+# The conformance set holds the NODE that exposed the surface: a node named afterwards
+# exposes it under its name. And a pattern of an operation that names a surface is met
+# with that surface's own conformance set in hand.
+run ; def area ( fn [q [q n:Integer ] [q Integer ] [q 1 ] ] ) ; typeq Shape ( surfq {q area: [q [q Self ] [q Integer ] ] } ) ; def n ( refineq Integer ) ; exposesq Shape n ; typeq N n ; meetq Shape N	N	ERROR:undefined_word	A NEWTYPE that exposed a surface before it had a name exposes it under its name
+run ; def area ( fn [q [q n:Integer ] [q Integer ] [q 1 ] ] ) ; typeq Shape ( surfq {q area: [q [q Self ] [q Integer ] ] } ) ; def n ( refineq Integer ) ; exposesq Shape n ; typeq N n ; meetq Shape ( tagq N 5 )	5	ERROR:undefined_word	and a value tagged with it is a member
+run ; def area ( fn [q [q n:Integer ] [q Integer ] [q 1 ] ] ) ; typeq Shape ( surfq {q area: [q [q Self ] [q Integer ] ] } ) ; def n ( refineq Integer ) ; exposesq Shape n ; typeq N n ; meetq Shape 5	ERROR:fixture_no_meet	ERROR:undefined_word	(a plain Integer is not: the newtype exposed the surface, not `Integer`)
+run ; typeq C ( classq {q r: Integer } ) ; typeq Sh ( surfq {q area: [q [q Self ] [q Integer ] ] } ) ; def area ( fn [q [q c:C ] [q Integer ] [q 1 ] ] ) ; exposesq Sh C ; typeq S2 ( surfq {q op: [q [q {: Sh } ] [q Integer ] ] } ) ; def op ( fn [q [q {: C } ] [q Integer ] [q 1 ] ] ) ; exposesq S2 Integer ; meetq S2 Integer	Integer	ERROR:undefined_word	an operation's PATTERN that names a surface: a function over a typed map of `C` satisfies a shape over a typed map of the surface `C` exposes
+run ; typeq C ( classq {q r: Integer } ) ; typeq Sh ( surfq {q area: [q [q Self ] [q Integer ] ] } ) ; def area ( fn [q [q c:C ] [q Integer ] [q 1 ] ] ) ; typeq S2 ( surfq {q op: [q [q {: Sh } ] [q Integer ] ] } ) ; def op ( fn [q [q {: C } ] [q Integer ] [q 1 ] ] ) ; exposesq S2 Integer ; meetq S2 Integer	ERROR:surface_unsatisfied	ERROR:undefined_word	and does not where `C` never exposed it
+
+# --- a surface's schema as a typed container ---------------------------------------
+# A typed map that holds entries, and a typed list that holds elements, are read as what
+# they hold.
+run ; typeq S ( surfq {: Any area: [q [q Self ] [q Integer ] ] } ) ; makeq String ( refineq S )	'surface<Surface/S>{area}'	ERROR:undefined_word	a typed map as the schema: its entries are the operations
+run ; typeq S ( surfq {q area: [: Any [q Self ] [q Integer ] ] } ) ; makeq String ( refineq S )	'surface<Surface/S>{area}'	ERROR:undefined_word	a typed list as an operation's shape: its elements are the pairs
+run surfq {: Any }	ERROR:surface_error	ERROR:undefined_word	a typed map that holds nothing is no schema
+run surfq {q area: [: Any ] }	ERROR:surface_error	ERROR:undefined_word	and a typed list that holds nothing no shape

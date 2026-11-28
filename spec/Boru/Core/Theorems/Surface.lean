@@ -210,4 +210,18 @@ theorem a_surface_through_the_machine :
         == "ERROR:fixture_no_meet")) = true := by
   native_decide
 
+/-- CONFORMANCE IS THE NODE'S. A newtype that exposed a surface before it
+    had a name exposes it under its name: the type meets the surface, and
+    a value tagged with it is a member — while a plain Integer, whose
+    type never exposed anything, is not. -/
+theorem conformance_follows_a_node_named_later :
+    (let pre :=
+       defArea "n:Integer" "Integer" ++ typeqShape
+         ++ [.endMark, w "def", w "n", .openParen, w "refineq", w "Integer", .closeParen, .endMark,
+             w "exposesq", w "Shape", w "n", .endMark, w "typeq", w "N", w "n", .endMark]
+     out (pre ++ [w "meetq", w "Shape", w "N"]) == "N" &&
+     out (pre ++ [w "meetq", w "Shape", .openParen, w "tagq", w "N", .int 5, .closeParen]) == "5" &&
+     out (pre ++ [w "meetq", w "Shape", .int 5]) == "ERROR:fixture_no_meet") = true := by
+  native_decide
+
 end Boru.Core.Surface
