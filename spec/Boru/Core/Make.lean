@@ -1,0 +1,257 @@
+/-
+  Boru.Core.Make — `make` (core/go/core_make.go `MakeHandler`).
+
+  `make T v` builds a value of the type `T` from the source `v`.
+
+    * Over a RECORD TYPE it builds an INSTANCE — a plain map holding
+      exactly the record's fields, in the record's order. The source is a
+      map of the fields, a list of one-field maps, or a list of the
+      values in order. A field's value is made to its field type; a field
+      the source leaves out is `None` where the field type admits `None`,
+      and refused otherwise; a field the record does not have is refused.
+    * Over a bare type: a source already of the type is itself; any other
+      is CONVERTED — to a String its text, to a number the number its
+      text reads as, to a Boolean its truth, to an Atom the atom its text
+      names. Over a NEWTYPE of a scalar the source is converted to the
+      newtype's builtin base and handed back tagged with the newtype.
+    * A name bound to a type that has content stands for the content.
+
+  Not specified here: a class, a resource, a table and a schema as the
+  target; `make Options`; a conversion to a Float; and a text that reads
+  as a number only by Go's float parser's wider forms (an exponent, more
+  than fifteen digits, a hexadecimal mantissa, `inf`, `nan`).
+-/
+import Boru.Core.FnSpec
+
+namespace Boru.Core
+namespace Make
+
+abbrev M := Except BoruError
+
+def fail {α : Type} (code detail : String) : M α := throw { code := code, detail := detail }
+def notSpecified {α : Type} (what : String) : M α := fail "unmodelled" what
+
+/-- A type, to `make`'s eye (core/go `isTypeLike`): a bare node, or a
+    record type. Where the first argument is not one and the second is,
+    the two change places. -/
+def isTypeLike (v : Value) : Bool :=
+  v.isBareTypeNode || (match v with | .record _ => true | _ => false)
+
+/-- THE TEXT OF A VALUE (core/go `ValToString`): a string's characters, an
+    atom's and a word's name, an integer's digits, `true` and `false`; a
+    type's name; and for anything else the engine's own print. A value
+    tagged with a newtype is read as its payload. `none`: a Float or a
+    big number, whose text is not specified here. -/
+def valToString (v : Value) : Option String :=
+  let plain (x : Value) : Option String :=
+    match x with
+    | .str s => some s
+    | .atom n => some n
+    | .int n => some (toString n)
+    | .bool b => some (if b then "true" else "false")
+    | .word w => some w.name
+    | .float _ | .bigInt _ | .bigDec _ => none
+    | x => some (debugValue x)
+  match v.unquote with
+  | .tagged path x => if conforms path x.typeOf then plain x.untag else none
+  | x => plain x
+
+/-- What a text reads as, as a number. -/
+inductive Num where
+  | int (n : Int)
+  | bad
+  | unknown
+
+/-- READ A TEXT AS AN INTEGER (core/go `MakeConvert`: `strconv.ParseInt`,
+    and failing that `strconv.ParseFloat` truncated toward zero). An
+    optional sign and digits is the integer; digits with a decimal point
+    is its whole part. Anything that is no number at all is `bad`. -/
+def parseNumber (text : String) : Num :=
+  let cs := text.toList
+  let (neg, body) : Bool × List Char := match cs with
+    | '-' :: r => (true, r)
+    | '+' :: r => (false, r)
+    | r => (false, r)
+  let digits := body.takeWhile Char.isDigit
+  let rest := body.dropWhile Char.isDigit
+  let toNat (ds : List Char) : Nat := ds.foldl (fun a c => a * 10 + (c.toNat - 48)) 0
+  let signed (n : Nat) : Int := if neg then -(Int.ofNat n) else Int.ofNat n
+  let validExp (r : List Char) : Bool :=
+    match r with
+    | e :: more =>
+      (e == 'e' || e == 'E') &&
+        (let ds := match more with
+           | '+' :: m => m
+           | '-' :: m => m
+           | m => m
+         !ds.isEmpty && ds.all Char.isDigit)
+    | [] => false
+  -- an underscore between digits is read by the float parser: not
+  -- specified here
+  if cs.contains '_' then .unknown
+  else if !digits.isEmpty && rest.isEmpty then
+    let n := signed (toNat digits)
+    if -9223372036854775808 ≤ n && n ≤ 9223372036854775807 then .int n else .unknown
+  else
+    let lower := String.ofList (body.map Char.toLower)
+    if lower == "inf" || lower == "infinity" || lower == "nan" || lower.startsWith "0x" then .unknown
+    else
+      match rest with
+      | '.' :: frac =>
+        let fd := frac.takeWhile Char.isDigit
+        let tail := frac.dropWhile Char.isDigit
+        if digits.isEmpty && fd.isEmpty then .bad
+        else if tail.isEmpty then
+          if digits.length + fd.length ≤ 15 then .int (signed (toNat digits)) else .unknown
+        else if validExp tail then .unknown
+        else .bad
+      | r => if !digits.isEmpty && validExp r then .unknown else .bad
+
+/-- THE TYPE `make` READS OFF A SOURCE (core/go `srcVal.Parent()`): a
+    value's type — and, for a bare TYPE handed as the source, the node
+    ABOVE it, which is what a bare type's parent is (NUR450, as the
+    kernel has it: `make Integer Integer` converts the type's name, and
+    fails). A root has none. -/
+def sourceType (v : Value) : Option TypeId :=
+  if v.isBareTypeNode then ((typeChain v.typeOf).drop 1).head? else some v.typeOf
+
+/-- A root has no node above it, and is of `Any` alone. -/
+def sourceIs (v : Value) (t : TypeId) : Bool :=
+  match sourceType v with
+  | some p => conforms p t
+  | none => t == TAny
+
+/-- CONVERT A VALUE TO A TYPE (core/go `MakeConvert`). -/
+def convert (src : Value) (target : TypeId) : M Value :=
+  let text : M String := match valToString src with
+    | some t => pure t
+    | none => notSpecified "make: the text of a Float or a big number"
+  if conforms target TString then do pure (.str (← text))
+  else if conforms target "Scalar/Number/Float" then notSpecified "make: a conversion to a Float"
+  else if conforms target "Scalar/Number" then do
+    let t ← text
+    match parseNumber t with
+    | .int n => pure (.int n)
+    | .bad => fail "type_error" ("make: cannot convert " ++ t ++ " to number")
+    | .unknown => notSpecified "make: a number text outside the model"
+  else if conforms target TBoolean then pure (.bool (coerceBoolean src))
+  else if target == TAtom then do pure (.atom (← text))
+  else fail "unsupported" ("make: unsupported target type " ++ leafOf target)
+
+/-- A FIELD'S VALUE, MADE TO ITS FIELD TYPE (core/go `MakeFieldValueR`).
+
+    Where the field type is a bare type that carries a rule of its own —
+    a type a program defined with content — or is no bare type at all (a
+    union, a literal, a typed container), the value is UNIFIED with it,
+    and the meet is the field's value. Where it is a builtin, or a
+    newtype: a value of the type is itself; a value that is no number is
+    refused for a number field; any other is converted — and a value
+    converted for a NEWTYPE field is left a plain value of the newtype's
+    family, untagged (NUR451, as the kernel has it). -/
+def fieldValue (o : Oracle) (d : Defs) (val constraint : Value) : M Value :=
+  let val := match val with
+    | .word _ => resolveWordsDeep val
+    | v => v
+  let unified : M Value :=
+    match unifyWithO o d.typeBody? constraint val with
+    | some out => pure out
+    | none => fail "type_error" "make: the value does not match the field's type"
+  -- a builtin, or a NEWTYPE — which carries no rule of its own here: a
+  -- value of another type is converted to the newtype's family, and is
+  -- NOT tagged with it
+  let plain (ct : TypeId) : M Value :=
+    if sourceIs val ct then pure val
+    else if conforms ct "Scalar/Number" && !sourceIs val "Scalar/Number" then
+      fail "type_error" ("make: field expects " ++ leafOf ct ++ " and the value is not a number")
+    else convert val ct
+  match constraint with
+  | .typeLit ct => plain ct
+  | .newtype path => plain path
+  | _ => unified
+
+/-- Set a key as an ordered map does: in place where it is there, at the
+    end where it is not. -/
+def setKey (acc : List (String × Value)) (k : String) (v : Value) : List (String × Value) :=
+  if (acc.lookup k).isSome then acc.map (fun (k', v') => if k' == k then (k', v) else (k', v'))
+  else acc ++ [(k, v)]
+
+/-- FILL A RECORD'S FIELDS FROM NAMED VALUES: a name the record does not
+    have is refused; each field, in the record's order, takes its value
+    made to the field type, or `None` where it was left out and the field
+    type admits `None`. -/
+def fill (o : Oracle) (d : Defs) (fields provided : List (String × Value)) : M (List (String × Value)) := do
+  match provided.find? (fun (k, _) => (fields.lookup k).isNone) with
+  | some (k, _) => fail "make_error" ("make: unknown field " ++ k)
+  | none => pure ()
+  fields.mapM fun (k, c) =>
+    match provided.lookup k with
+    | some v => do pure (k, ← fieldValue o d v c)
+    | none =>
+      if (unifyO o.unarmed c (.typeLit TNone)).isSome then pure (k, .typeLit TNone)
+      else fail "make_error" ("make: missing field " ++ k)
+
+/-- MAKE A RECORD INSTANCE (core/go `MakeRecordR`): a plain map of the
+    record's fields. -/
+def record (o : Oracle) (d : Defs) (fields : List (String × Value)) (src : Value) : M Value := do
+  match src.unquote with
+  | .map provided _ => pure (.map (← fill o d fields provided) false)
+  | .list elems _ =>
+    let isMap (v : Value) : Bool := match v.unquote with | .map _ _ => true | _ => false
+    let mapFamily (v : Value) : Bool := v.unquote.typeOf == TMap
+    match elems with
+    | first :: _ =>
+      if isMap first then
+        -- NAMED: a list of field maps
+        if !elems.all mapFamily then fail "make_error" "make: mixed named and positional fields"
+        else if !elems.all isMap then fail "make_error" "make: expected concrete map pair"
+        else
+          let provided := elems.foldl (fun acc e =>
+            match e.unquote with
+            | .map es _ => es.foldl (fun acc (k, v) => setKey acc k v) acc
+            | _ => acc) []
+          pure (.map (← fill o d fields provided) false)
+      else positional elems
+    | [] => positional elems
+  | .typedList _ _ => notSpecified "make: a typed list as the source"
+  | v =>
+    if v.typeOf == TMap then fail "make_error" "make: expected concrete map"
+    else fail "make_error" "make: record values must be a list or map"
+where
+  positional (elems : List Value) : M Value :=
+    if elems.length != fields.length then
+      fail "make_error" "make: the number of values is not the number of fields"
+    else do
+      let made ← (fields.zip elems).mapM fun ((k, c), v) => do pure (k, ← fieldValue o d v c)
+      pure (.map made false)
+
+/-- `make` (core/go `MakeHandler`). -/
+def make (o : Oracle) (d : Defs) (a b : Value) : M Value :=
+  let a := a.unquote
+  let b := b.unquote
+  let (target, src) := if !isTypeLike a && isTypeLike b then (b, a) else (a, b)
+  -- a name bound to a type that has content stands for the content
+  let target := match target with
+    | .named _ body => body
+    | t => t
+  match target with
+  | .record fields => record o d fields src
+  | .typeLit t =>
+    if t == "Ideal/Options" then notSpecified "make: an options type"
+    else if t == "Ideal/Record" || t == "Ideal/Table" then
+      fail "make_error" "make: expected a constructed type of the kind"
+    else if sourceIs src t then pure src
+    else convert src t
+  | .newtype path =>
+    if sourceIs src path then pure src
+    else
+      let base := (path.splitOn mintSep).headD path
+      if conforms base "Scalar" then do
+        let conv ← if sourceIs src base then pure src else convert src base
+        match conv.untag with
+        | .int _ | .str _ | .bool _ => pure (.tagged path conv.untag)
+        | _ => notSpecified "make: an Integer, a String or a Boolean is tagged here"
+      else convert src path
+  | _ => fail "make_error" "make: first argument must be a type literal or record type"
+
+end Make
+end Boru.Core

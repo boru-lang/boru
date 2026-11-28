@@ -373,7 +373,7 @@ def sigTypeMatchesAsType (v : Value) (t : TypeId) : Bool :=
   | .typeLit n => conforms n t
   | .named path _ => conforms path t
   | .newtype path => conforms path t
-  | .typedList _ _ | .typedMap _ _ | .disjunct _ | .negation _ | .fn _ _ _ _ | .fnShape _ => conforms v.typeOf t
+  | .typedList _ _ | .typedMap _ _ | .disjunct _ | .negation _ | .fn _ _ _ _ | .fnShape _ | .record _ => conforms v.typeOf t
   | _ => false
 
 /-- Does `v` fit slot `i` of `s` by type. A slot of a NAMED type asks

@@ -143,6 +143,10 @@ inductive Value where
       members are the functions with an overload satisfying every entry.
       Of each entry only the parameters and the returns are read. -/
   | fnShape (sigs : List Sig)
+  /-- A RECORD TYPE (core/go `RecordTypeInfo`, what `refine Record [...]`
+      builds): named fields, each with the type its value must be of, in
+      the order they were written. A value node at `Map`, and a type. -/
+  | record (fields : List (String × Value))
   /-- `Word/__PE` — a deferred paren expression held as ONE value (what a
       map value like `{a: (1 add 2)}` is). -/
   | parenExpr (items : List Value)
@@ -415,6 +419,7 @@ def typeOf : Value → TypeId
   | disjunct _ => "Type/Disjunct"
   | negation _ => "Type/Negation"
   | fnShape _ => "Type/FunctionSignature"
+  | record _ => "Node/Map"
   | bounded base _ _ _ _ => base
   | parenExpr _ => "Word/__PE"
   | splice _ => "Word/__SP"
@@ -487,6 +492,7 @@ def Value.size : Value → Nat
   -- which the shape rule unifies
   | .fn _ sigs _ _ => 1 + sizeSigs sigs
   | .fnShape sigs => 1 + sizeSigs sigs
+  | .record fields => 1 + sizeEntries fields
   | _ => 1
 def sizeSigs : List Sig → Nat
   | [] => 0
@@ -558,6 +564,7 @@ def Value.mapTypes (f : TypeId → TypeId) : Value → Value
   | .applied v => .applied (v.mapTypes f)
   | .fn name sigs ident pred => .fn name (mapTypesSigs f sigs) ident pred
   | .fnShape sigs => .fnShape (mapTypesSigs f sigs)
+  | .record fields => .record (mapTypesEntries f fields)
   | v => v
 def mapTypesList (f : TypeId → TypeId) : List Value → List Value
   | [] => []

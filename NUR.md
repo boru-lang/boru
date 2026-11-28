@@ -169,6 +169,12 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR447](#nur447) | A function shape's rule does not read a function's own PATTERN: `(fn [[5] [Integer] [1]]) unify (fnsig Integer Integer)` succeeds — a function that takes only `5` passes for one that takes any Integer, and a slot declared as the shape hands its body a function that refuses `7`; and where both carry a pattern they need only MEET — `fn [[{:Integer}] …]` satisfies `fnsig [[{:Number}] [Integer]]` | the Lean specification's model of the function shape, against core/go and the shipped words (2026-11-28) |
 | [NUR448](#nur448) | A value tagged with a predicate type is put to its predicate AGAIN wherever it meets a type above it: with `def Inc fnpred n:Integer [n add 1]` and `def x:Inc 0` (so `x` is `1`), `x unify Integer` is `2`, `def y:Integer x ; y` is `2`, `[x] unify [:Integer]` is `[2]` and `x is Integer` is `false`; a value whose predicate refuses its own output has no meet with the type it sits under; and against a bounded scalar the bounds are not read — `x unify (Integer gt 5)` is `1` | differential fuzz of the Lean specification's model against core/go, measured through the shipped words (2026-11-28) |
 | [NUR449](#nur449) | Two type bodies are equal when the engine PRINTS them alike: `((fn [[n:Integer][Integer][1]]) tor 5) eq ((fn [[n:Integer][Integer][2]]) tor 5)` is `true` (and `deq`), though the two functions are not equal; and a stored union of two such functions that is out of canonical order is never put in order, since the re-ordered union "equals" the one it would replace | review of the Lean specification's model (PR #586) and differential fuzz against core/go, measured through the shipped words (2026-11-28) |
+| [NUR450](#nur450) | `make` reads a TYPE handed as its source by the node above it: `make Integer Integer` is a `type_error` ("cannot convert \"Integer\" to number"), `make String String` is the string `"String"`, and `make Number Integer` is `Integer` | the Lean specification's model of `make` and the record type, against core/go and the shipped words (2026-11-28) |
+| [NUR451](#nur451) | A record's NEWTYPE field takes a plain value and leaves it untagged: with `def Pos refine Integer` and `def R refine Record [{a:Pos}]`, `make R {a:5}` is `{a:5}` and `(make R {a:5}).a is Pos` is `false` — where `make Pos 5` is a `Pos` | the Lean specification's model of `make` and the record type, against core/go and the shipped words (2026-11-28) |
+| [NUR452](#nur452) | `make Integer` of a text that reads as a number outside the 64-bit range — `"99999999999999999999"`, `"inf"`, `"nan"` — is `-9223372036854775808`, silently: the processor's float-to-integer result | the Lean specification's model of `make` and the record type, against core/go and the shipped words (2026-11-28) |
+| [NUR453](#nur453) | A record's NUMBER field refuses a value that is no number, where every other scalar field converts: `make R {a:"7"}` for `a:Integer` is a `type_error` though `make Integer "7"` is `7`, while a String field makes `7` into `"7"` and a Boolean field makes it `true` | the Lean specification's model of `make` and the record type, against core/go and the shipped words (2026-11-28) |
+| [NUR454](#nur454) | A record type has no members but at a parameter and a return: `(make R {a:5 b:"x"}) is R` is `false`, `R unify {a:5 b:"x"}` fails, `def x:R {a:5 b:"x"}` is a `type_error` and `[{…}] unify [:R]` fails — while `m:R` as a parameter takes any map that has the fields (extra ones too) and `R` as a return takes a map of exactly the fields | the Lean specification's model of `make` and the record type, against core/go and the shipped words (2026-11-28) |
+| [NUR455](#nur455) | A predicate's verdict memo hands a repeated candidate back AS ITSELF, and is keyed by the candidate's printed form: with `def Inc fnpred n:Integer [n add 1]`, `[5 5] unify [:Inc]` is `[6 5]`, `{a:5 b:5} unify {:Inc}` is `{a:6 b:5}`, `def x:[:Inc] [5 5]` binds `[6 5]` and a record of two `Inc` fields made from `{a:5 b:5}` is `{a:6 b:5}`; and a value tagged with a predicate type takes the verdict its payload was given a moment before | differential fuzz of the Lean specification's model against core/go, measured through the shipped words (2026-11-28) |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -3970,5 +3976,234 @@ equality family itself is not specified yet.
 unions alternative by alternative with `ValuesEqual`, and two typed
 containers child by child, instead of by the print of the payload; the
 `%v` arm stays for payloads the kernel does not know.
+
+---
+
+## NUR450 — `make` reads a type handed as its source by the node above it {#nur450}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · loud for some types, silent for others
+
+**Rule:** `make T v` hands back `v` where `v` is already of the type
+`T`, and converts it otherwise. A type literal is its own lattice node:
+`Integer` is `Integer`.
+
+**Divergence:** the test is `srcVal.Parent().ConformsTo(targetType)`
+(`core/go/core_make.go`, `MakeHandler`), and a bare type literal's
+`Parent()` is the node ABOVE it — the same reading as NUR436, NUR442 and
+NUR445. So a type handed as the source is "of" its parent's type, and is
+otherwise converted by its NAME:
+
+```
+make Integer Integer     → type_error: make: cannot convert "Integer" to number
+make String String       → "String"        (the type's name, as a string)
+make Number Integer      → Integer         (Integer's parent is Number: "already a Number")
+make Scalar Integer      → Integer
+```
+
+`core/spec/divergent.tsv` pins it through the `makeq` fixture, and the
+Lean specification states it (`Make.lean` `sourceType`;
+`Theorems/Record.lean` `nur450_make_reads_a_type_by_the_node_above_it`).
+
+**Proposed verdict:** resolve by fix — a source that is a bare type is
+read by its own node (`ValueType`, as `compareValuesClassified` reads
+it): a type is handed back for a target it is or is under, and refused
+for any other.
+
+---
+
+## NUR451 — a record's newtype field leaves a plain value untagged {#nur451}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · silent (a field that is no member of its type)
+
+**Rule:** a value made to a type is a value of that type: `make Pos 5`,
+for `def Pos refine Integer`, is `5` tagged `Pos`, and `(make Pos 5) is
+Pos` is `true`. A record instance's field holds a value of the field's
+type.
+
+**Divergence:** a field's value is made by `MakeFieldValueR`
+(`core/go/core_make.go`), which sends a bare-type field through the
+type's own rule only where `HasConstraintUnify` says it has one — and a
+bare newtype is not on that list. So a newtype field falls to the
+builtin path: a value not already of the newtype is CONVERTED
+(`MakeConvert`, which for a type under Integer parses the value's text)
+and the result is a plain Integer, never tagged:
+
+```
+def Pos refine Integer ; make Pos 5 ; (make Pos 5) is Pos                    → 5, true
+def Pos refine Integer ; def R refine Record [{a:Pos}] ; make R {a:5}        → {a:5}
+def Pos refine Integer ; def R refine Record [{a:Pos}] ; (make R {a:5}).a is Pos   → false
+```
+
+`core/spec/divergent.tsv` pins it, and the Lean specification states it
+(`Make.lean` `fieldValue`; `Theorems/Record.lean`
+`nur451_a_newtype_field_leaves_a_plain_value_untagged`).
+
+**Proposed verdict:** resolve by fix — a newtype field is made as `make
+Pos v` makes it: converted to the newtype's base and tagged.
+
+---
+
+## NUR452 — `make Integer` of a number text beyond 64 bits is the processor's answer {#nur452}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · silent (a wrong number)
+
+**Rule:** a conversion that cannot be made is refused: `make Integer
+"abc"` is a `type_error`.
+
+**Divergence:** `MakeConvert` reads a number's text with
+`strconv.ParseInt`, and where that fails with `strconv.ParseFloat`,
+truncating the float with `int64(f)`. Go leaves the conversion of a float
+outside the integer's range — an infinity and a NaN among them —
+implementation-defined; on amd64 it is the minimum integer:
+
+```
+make Integer "99999999999999999999"   → -9223372036854775808
+make Integer "9223372036854775808"    → -9223372036854775808
+make Integer "inf"                    → -9223372036854775808
+make Integer "nan"                    → -9223372036854775808
+```
+
+The answer is the processor's, and another architecture gives another.
+The float fallback also reads forms an Integer's text does not have —
+`"1e2"` is `100`, `"1_000"` is `1000` — and rounds before it truncates.
+
+The Lean specification does not state these: `Make.lean` `parseNumber`
+models the integer and the plain decimal and declines the rest.
+
+**Proposed verdict:** resolve by fix — a text that is no 64-bit integer
+is read as a float only where the float is finite and within the range;
+anything else is the `type_error` a non-number gets.
+
+---
+
+## NUR453 — a record's number field refuses what every other scalar field converts {#nur453}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · loud (`type_error`)
+
+**Rule:** one conversion rule: `make T v` converts `v` to `T`, and a
+record's field of type `T` is made the same way (`make Integer "7"` is
+`7`).
+
+**Divergence:** `MakeFieldValueR` has a guard for one family: a field
+whose type is under `Number` refuses a value whose type is not ("field
+expects Integer but '7' is not a number"). A String, a Boolean and an
+Atom field have no such guard, and convert anything:
+
+```
+make Integer "7"                                     → 7
+def R refine Record [{a:Integer}] ; make R {a:"7"}   → type_error: field expects Integer but '7' is not a number
+def R refine Record [{a:String}]  ; make R {a:7}     → {a:'7'}
+def R refine Record [{a:Boolean}] ; make R {a:7}     → {a:true}
+```
+
+`core/spec/divergent.tsv` pins it, and the Lean specification states it
+(`Make.lean` `fieldValue`; `Theorems/Record.lean`
+`nur453_a_number_field_refuses_what_other_fields_convert`).
+
+**Proposed verdict:** rule on it — either a field converts as `make`
+does (drop the guard), or no field converts across families (extend the
+guard to String, Boolean and Atom fields, and say so of `make` itself).
+
+---
+
+## NUR454 — a record type has no members but at a parameter and a return {#nur454}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · silent (`is` answers false) and loud (a typed bind fails)
+
+**Rule:** a type's members are decided by one question, asked the same
+at every boundary — a parameter, a return, `is`, a typed bind, a
+unification (`core/go/CLAUDE.md`, "Refine matching": "never reintroduce
+a boundary that asks a different question"). `make R v` builds an
+instance of `R`.
+
+**Divergence:** a record type is two things. As a VALUE it is nominal:
+`unifyMapFamily` has "Record only unifies with Record", and a record
+instance is a plain map with no mark of its record — so nothing but
+another record type unifies with it. As a DECLARATION it is structural:
+`ResolveSigType` flattens it to `Map` with the fields as a pattern. The
+boundaries that unify ask the first; a parameter and a return ask the
+second — and not the same second: the parameter's pattern is open, the
+return's is closed.
+
+```
+def R refine Record [{a:Integer} {b:String}]
+(make R {a:5 b:"x"}) is R                              → false
+R unify {a:5 b:"x"}                                    → unify-fail
+[{a:5 b:"x"}] unify [:R]                               → unify-fail
+def x:R {a:5 b:"x"}                                    → type_error: does not unify with declared type R
+def f fn [[m:R][Any]["hit"]] ; f {a:5 b:"x"}           → hit
+def f fn [[m:R][Any]["hit"]] ; f {a:5 b:"x" c:1}       → hit          (a parameter: extra fields pass)
+def f fn [[m:Any][R][m]] ; f {a:5 b:"x"}               → {a:5 b:'x'}
+def f fn [[m:Any][R][m]] ; f {a:5 b:"x" c:1}           → type_error   (a return: they do not)
+```
+
+A record field of a record type is the nominal reading too: `make S {r:
+{a:5 b:"x"} …}` for a field `r:R` is a `type_error`.
+
+`core/spec/divergent.tsv` pins the unifying boundaries and the return
+through the `recq` and `makeq` fixtures (the parameter's reading is the
+parser's own `{name: Type}` pair, which the corpus notation cannot
+write), and the Lean specification states them (`Unify.lean`, the record
+arm of `unifyRest`; `FnSpec.lean` `recordBound`; `Theorems/Record.lean`
+`nur454_a_record_type_has_no_members_but_at_a_return`).
+
+**Proposed verdict:** resolve by fix — one membership rule for a record
+type (a map of exactly its fields, each of the field's type), consulted
+by `is`, the typed bind, unification, the parameter and the return
+alike.
+
+---
+
+## NUR455 — a predicate's verdict memo hands a repeated candidate back as itself {#nur455}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · silent (wrong data)
+
+**Rule:** a predicate's answer for a value is the answer of running it:
+the same for the same value wherever it is asked, and for a normalising
+predicate the OUTPUT (NUR438 says where the output is used). `[1 2]
+unify [:Inc]`, for `def Inc fnpred n:Integer [n add 1]`, is `[2 3]`.
+
+**Divergence:** `RunPredicate` memoises its verdicts so that a predicate
+body runs once per dispatch (`core/go/registry.go`, NUR102's fix). The
+memo records only WHETHER the candidate matched, and a hit answers
+`return candidate, true` — the candidate, not the output the run
+produced. So the second of two equal candidates asked in a row is handed
+back un-normalised:
+
+```
+def Inc fnpred n:Integer [n add 1]
+[5 5] unify [:Inc]                                  → [6 5]
+{a:5 b:5} unify {:Inc}                              → {a:6 b:5}
+def x:[:Inc] [5 5] ; x                              → [6 5]
+def R refine Record [{a:Inc} {b:Inc}] ; make R {a:5 b:5}   → {a:6 b:5}
+[5 6 5] unify [:Inc]                                → [6 7 6]     (the run over 6 dispatched `add`, which cleared the memo)
+```
+
+The key is the predicate and `Canon(candidate)` — the candidate's printed
+form — so two different candidates that print alike share a verdict. A
+value tagged with a predicate type prints as its payload: asked right
+after its payload was, it takes the payload's verdict without a run. In
+the corpus notation, where the argument's `tagq` asks about `'a'` and the
+slot then asks about the tagged `'a'` before any dispatch commits:
+
+```
+typeq Pr ( fnpredq ( fn [q [q n:String ] [q Any ] [q unifyq n 'a' ] ] ) )
+def tf ( fn [q [q n:Pr ] [q Any ] [q 'two' ] ] )
+tf ( tagq Pr 'a' )                    → 'two'            (the memo: the payload's verdict)
+def x ( tagq Pr 'a' ) ; tf x          → signature_error  (a run: the tagged value does not unify with 'a', NUR426)
+```
+
+The memo is cleared at a dispatch commit and at a statement's end, and a
+predicate body that dispatches anything clears it as it runs: what is
+left is the verdict of the question asked last.
+
+The Lean specification states the rule and does NOT reproduce the memo:
+on these programs it answers `[6 6]`, and `signature_error` for both of
+the last two. No corpus row pins them (core/ts has no predicates, so
+neither column would agree with the specification).
+
+**Proposed verdict:** resolve by fix — the memo stores the run's OUTPUT
+with its verdict and answers a hit with it, and its key is the
+candidate's identity (type and value), not its print.
 
 ---

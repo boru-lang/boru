@@ -2294,3 +2294,170 @@ run unifyq ( fn [q [q n:Atom ] [q Atom ] [q n ] ] ) ( fnsig [q [q n:Atom/q ] [q 
 run d( fn( b Integer Integer [ 2 ] ) fn( a Integer Integer [ 1 ] ) )	fn [[b:Integer][Integer][2]] tor fn [[a:Integer][Integer][1]]	fn [[a:Integer][Integer][1]] tor fn [[b:Integer][Integer][2]]	NUR449: written out of order, and left so: both functions print as `fn (Integer)`
 run d( fn( b Integer Integer [ 2 ] ) fn( a Integer Integer [ 1 ] ) fn( b Integer Integer [ 2 ] ) )	fn [[b:Integer][Integer][2]] tor fn [[a:Integer][Integer][1]] tor fn [[b:Integer][Integer][2]]	fn [[a:Integer][Integer][1]] tor fn [[b:Integer][Integer][2]] tor fn [[b:Integer][Integer][2]]	NUR449: three alternatives of one print: neither ordered nor re-read
 run [: d( fn( b Integer Integer [ 2 ] ) fn( a Integer Integer [ 1 ] ) ) ]	[:(fn [[b:Integer][Integer][2]] tor fn [[a:Integer][Integer][1]])]	[:(fn [[a:Integer][Integer][1]] tor fn [[b:Integer][Integer][2]])]	NUR449: as a typed list's child, the same
+
+# --- a record type -----------------------------------------------------------------
+# `recq [q {q field: Type … } … ]` builds a RECORD TYPE — what `refine Record [...]`
+# runs: a list of field maps, each field's type resolved by the kernel's own rule
+# (`ResolveFieldType`), the fields in the order written. It prints as the engine
+# prints it. core/ts has no record type.
+run recq [q {q a: Integer } {q b: String } ]	record{a:Integer b:String}	ERROR:undefined_word	A RECORD TYPE of two fields, from a list of one-field maps
+run recq [q {q a: Integer b: String } ]	record{a:Integer b:String}	ERROR:undefined_word	or from one map of the fields: the same record
+run recq [q {q a: Integer } {q a: String } ]	record{a:String}	ERROR:undefined_word	a field named twice keeps its place and takes the later type
+run recq [q {q } ]	record{}	ERROR:undefined_word	a map of no fields: the record of none
+run recq [q ]	ERROR:recq_invalid_spec	ERROR:undefined_word	an empty list is refused
+run recq [q 5 ]	ERROR:recq_invalid_spec	ERROR:undefined_word	and an element that is no map
+run recq [q {: Integer } ]	ERROR:recq_invalid_spec	ERROR:undefined_word	a typed map is no map of fields
+run tyq ( recq [q {q a: Integer } ] )	record{a:Integer}	ERROR:undefined_word	a record type is a type: a type-argument slot takes it
+run ifq [q ( recq [q {q a: Integer } ] ) ] [q 'y' ] [q 'n' ]	'y'	ERROR:undefined_word	and as a condition it is true
+run recq [q {q a: 5 } ]	record{a:5}	ERROR:undefined_word	a field's type may be a VALUE: the field is that value
+run recq [q {q a: d( Integer String ) } ]	record{a:Integer tor String}	ERROR:undefined_word	a union
+run recq [q {q a: [: Integer ] } ]	record{a:[:Integer]}	ERROR:undefined_word	a typed list
+run recq [q {q a: {q x: Integer } } ]	record{a:{x:Integer}}	ERROR:undefined_word	a map shape
+run recq [q {q a: foo } ]	record{a:word(foo)}	ERROR:undefined_word	a word that names no type stands as written — and prints as the engine prints a word
+run recq [q {q a: 'Integer' } ]	record{a:'Integer'}	ERROR:undefined_word	a STRING is resolved only where a program bound the name: a builtin's name in quotes stays a string
+run ; typeq U d( Integer String ) ; recq [q {q a: U } ]	record{a:Integer tor String}	ERROR:undefined_word	A FIELD THAT NAMES A TYPE a program defined is the type's CONTENT
+run ; typeq U d( Integer String ) ; recq [q {q a: 'U' } ]	record{a:Integer tor String}	ERROR:undefined_word	written as a string, too
+run ; typeq Al String ; recq [q {q a: Al } ]	record{a:String}	ERROR:undefined_word	an alias: the type it names
+run ; typeq Pos ( refineq Integer ) ; recq [q {q a: Pos } ]	record{a:Pos}	ERROR:undefined_word	a newtype: its node
+run ; typeq Big ( gtq 10 Integer ) ; recq [q {q a: Big } ]	record{a:(Integer gt 10)}	ERROR:undefined_word	a bounded scalar: its bounds
+run ; typeq One 1 ; recq [q {q a: One } ]	record{a:One}	ERROR:undefined_word	a SINGLETON's name is its NODE: the content is no type, and the name still names one
+run ; typeq Sh {q x: Integer } ; recq [q {q a: Sh } ]	record{a:Sh}	ERROR:undefined_word	and so is the name of a map literal's type
+run ; typeq U d( Integer String ) ; recq [q {q a: [: U ] } ]	record{a:[:Integer tor String]}	ERROR:undefined_word	inside a typed container a name is resolved the same way
+run ; typeq R ( recq [q {q a: Integer b: String } ] ) ; recq [q {q r: R n: Integer } ]	record{r:record{a:Integer b:String} n:Integer}	ERROR:undefined_word	a field that names a RECORD is the record
+
+# --- a record against a record -----------------------------------------------------
+# core/go `unifyRecordTypes`: as many fields on each side, the same names in the
+# same order, and each pair of field types meeting.
+run meetq ( recq [q {q a: Integer } ] ) ( recq [q {q a: Integer } ] )	record{a:Integer}	ERROR:undefined_word	a record with itself
+run meetq ( recq [q {q a: Integer } ] ) ( recq [q {q a: Number } ] )	record{a:Integer}	ERROR:undefined_word	THE FIELDS MEET PAIRWISE: Integer and Number is Integer
+run meetq ( recq [q {q a: d( Integer String ) } ] ) ( recq [q {q a: 5 } ] )	record{a:5}	ERROR:undefined_word	a union field against a value field: the value
+run meetq ( recq [q {q a: Integer } ] ) ( recq [q {q a: String } ] )	ERROR:fixture_no_meet	ERROR:undefined_word	field types that do not meet: no meet
+run meetq ( recq [q {q a: Integer } ] ) ( recq [q {q b: Integer } ] )	ERROR:fixture_no_meet	ERROR:undefined_word	another field name: no meet
+run meetq ( recq [q {q a: Integer } ] ) ( recq [q {q a: Integer b: String } ] )	ERROR:fixture_no_meet	ERROR:undefined_word	another number of fields: no meet
+run meetq ( recq [q {q a: Integer b: String } ] ) ( recq [q {q b: String a: Integer } ] )	ERROR:fixture_no_meet	ERROR:undefined_word	THE ORDER OF THE FIELDS is part of the record: the same fields in another order have no meet
+run meetq ( recq [q {q a: {q x: Integer } } ] ) ( recq [q {q a: {q x: 5 } } ] )	record{a:{x:5}}	ERROR:undefined_word	a map-shaped field meets as maps do
+
+# --- a record type is exclusive ----------------------------------------------------
+# core/go `unifyMapFamily`: "Record only unifies with Record". As a VALUE a record
+# type meets nothing that is not a record — not a map that has its fields.
+run meetq ( recq [q {q a: Integer b: String } ] ) {q a: 5 b: 'x' }	ERROR:fixture_no_meet	ERROR:undefined_word	A MAP THAT HAS THE FIELDS has no meet with the record type
+run meetq {q a: 5 b: 'x' } ( recq [q {q a: Integer b: String } ] )	ERROR:fixture_no_meet	ERROR:undefined_word	from either side
+run meetq ( recq [q {q a: Integer b: String } ] ) Map	ERROR:fixture_no_meet	ERROR:undefined_word	nor has `Map`, the type a record sits at
+run meetq ( recq [q {q a: Integer b: String } ] ) {: Any }	ERROR:fixture_no_meet	ERROR:undefined_word	nor a typed map
+run meetq ( recq [q {q a: Integer b: String } ] ) Node	ERROR:fixture_no_meet	ERROR:undefined_word	nor `Node`
+run meetq ( recq [q {q a: Integer b: String } ] ) Any	record{a:Integer b:String}	ERROR:undefined_word	`Any` leaves it standing
+run meetq ( recq [q {q a: Integer b: String } ] ) ( notq Integer )	record{a:Integer b:String}	ERROR:undefined_word	and so does a complement it is outside of
+run meetq ( notq ( recq [q {q a: Integer b: String } ] ) ) {q a: 5 b: 'x' }	{a:5 b:'x'}	ERROR:undefined_word	its complement admits the map that has its fields
+run meetq [ ( recq [q {q a: Integer b: String } ] ) ] [: Map ]	ERROR:fixture_no_meet	ERROR:undefined_word	as a list's element it is no Map either
+run ; def f ( fn [q [q m:Map ] [q Any ] [q 'hit' ] ] ) ; f ( recq [q {q a: Integer b: String } ] )	'hit'	ERROR:undefined_word	a slot of `Map` takes a record type as it takes any value at Map
+run ; def f ( fn [q [q {q a: Integer } ] [q Any ] [q 'hit' ] ] ) ; f ( recq [q {q a: Integer b: String } ] )	ERROR:signature_error	ERROR:undefined_word	a map PATTERN does not: it is no map of fields
+
+# --- a named record ----------------------------------------------------------------
+run ; typeq R ( recq [q {q a: Integer b: String } ] ) ; R	R	ERROR:undefined_word	A NAMED RECORD is a node under Map, and reads as its name
+run ; typeq R ( recq [q {q a: Integer b: String } ] ) ; [: R ]	[:record{a:Integer b:String}]	ERROR:undefined_word	inside a shape the name is its content
+run ; typeq R ( recq [q {q a: Integer b: String } ] ) ; meetq R Map	R	ERROR:undefined_word	the node sits under `Map`: the meet is the node
+run ; typeq R ( recq [q {q a: Integer b: String } ] ) ; meetq R R	R	ERROR:undefined_word	against itself it is itself
+run ; typeq R ( recq [q {q a: Integer b: String } ] ) ; meetq R ( recq [q {q a: Integer b: String } ] )	record{a:Integer b:String}	ERROR:undefined_word	against its own content, the content
+run ; typeq R ( recq [q {q a: Integer b: String } ] ) ; typeq S ( recq [q {q a: Number b: String } ] ) ; meetq R S	ERROR:fixture_no_meet	ERROR:undefined_word	two NAMED records are two types, and have no meet — though their contents have one
+run ; typeq R ( recq [q {q a: Integer b: String } ] ) ; meetq R {q a: 5 b: 'x' }	ERROR:fixture_no_meet	ERROR:undefined_word	NUR454: a map that has the fields is no member
+run ; typeq R ( recq [q {q a: Integer b: String } ] ) ; meetq [ {q a: 5 b: 'x' } ] [: R ]	ERROR:fixture_no_meet	ERROR:undefined_word	NUR454: nor in a typed list of it
+run ; typeq R ( recq [q {q a: Integer b: String } ] ) ; tagq R {q a: 5 b: 'x' }	ERROR:fixture_not_a_member	ERROR:undefined_word	NUR454: the typed bind refuses it
+run ; typeq R ( recq [q {q a: Integer b: String } ] ) ; def f ( fn [q [q m:R ] [q Any ] [q 'hit' ] ] ) ; f {q a: 5 b: 'x' }	ERROR:signature_error	ERROR:undefined_word	NUR454: a slot spelt `m:R` is the node, and takes no map
+run ; typeq R ( recq [q {q a: Integer b: String } ] ) ; def f ( fn [q [q m:R ] [q Any ] [q 'hit' ] ] ) ; f/v	fn [[m:R][Any]['hit']]	ERROR:undefined_word	(the slot reads as the name)
+run ; typeq R ( recq [q {q a: Integer b: String } ] ) ; def f ( fn [q [q m:Any ] [q R ] [q m ] ] ) ; f {q a: 5 b: 'x' }	{a:5 b:'x'}	ERROR:undefined_word	A RETURN DECLARED AS IT is `Map` with the fields as the pattern: a map of exactly the fields passes
+run ; typeq R ( recq [q {q a: Integer b: String } ] ) ; def f ( fn [q [q m:Any ] [q R ] [q m ] ] ) ; f/v	fn [[m:Any][Map][m]]	ERROR:undefined_word	the return reads as `Map`
+run ; typeq R ( recq [q {q a: Integer b: String } ] ) ; def f ( fn [q [q m:Any ] [q R ] [q m ] ] ) ; f {q a: 5 }	ERROR:type_error	ERROR:undefined_word	a field missing: refused
+run ; typeq R ( recq [q {q a: Integer b: String } ] ) ; def f ( fn [q [q m:Any ] [q R ] [q m ] ] ) ; f {q a: 5 b: 'x' c: 2 }	ERROR:type_error	ERROR:undefined_word	a field too many: refused
+run ; typeq R ( recq [q {q a: Integer b: String } ] ) ; def f ( fn [q [q m:Any ] [q R ] [q m ] ] ) ; f {q a: 'x' b: 'x' }	ERROR:type_error	ERROR:undefined_word	a field of the wrong type: refused
+run ; typeq R ( recq [q {q a: Integer b: String } ] ) ; def f ( fn [q [q m:Any ] [q R ] [q m ] ] ) ; f {q b: 'x' a: 5 }	{b:'x' a:5}	ERROR:undefined_word	the fields in another order: a map is no record, and passes
+run ; typeq R ( recq [q {q a: Integer b: String } ] ) ; def f ( fn [q [q m:Any ] [q R ] [q m ] ] ) ; f ( recq [q {q a: Integer b: String } ] )	ERROR:type_error	ERROR:undefined_word	the record type itself is no instance
+run ; typeq R ( recq [q {q a: Integer b: String } ] ) ; fnsig [q [q R ] [q R ] ]	FunctionSignature({[{[{ R <nil> false false}] [Map]}]})	ERROR:undefined_word	in a function shape: the parameter is the node, the return `Map`
+run ; typeq R ( recq [q {q a: Integer b: String } ] ) ; def f ( fn [q [q {q x: R } ] [q Any ] [q 'hit' ] ] ) ; f {q x: {q a: 5 b: 'x' } }	ERROR:signature_error	ERROR:undefined_word	as a map pattern's field the name is the record type — which no map meets
+
+# --- make: a record instance -------------------------------------------------------
+# `makeq T v` is `make` — the kernel's dispatcher (`MakeHandler`), the type first.
+# Over a record type it builds an INSTANCE: a plain map of exactly the record's
+# fields, in the record's order. core/ts has no `make`.
+run makeq ( recq [q {q a: Integer b: String } ] ) {q a: 5 b: 'x' }	{a:5 b:'x'}	ERROR:undefined_word	A RECORD INSTANCE from a map of the fields: a plain map
+run makeq ( recq [q {q a: Integer b: String } ] ) {q b: 'x' a: 5 }	{a:5 b:'x'}	ERROR:undefined_word	the fields come out in the RECORD's order, however the source had them
+run makeq ( recq [q {q a: Integer b: String } ] ) [q 5 'x' ]	{a:5 b:'x'}	ERROR:undefined_word	from a list of the values, in order
+run makeq ( recq [q {q a: Integer b: String } ] ) [q {q a: 5 } {q b: 'x' } ]	{a:5 b:'x'}	ERROR:undefined_word	from a list of one-field maps
+run makeq ( recq [q {q a: Integer b: String } ] ) [q {q a: 5 } {q a: 6 } {q b: 'x' } ]	{a:6 b:'x'}	ERROR:undefined_word	a field given twice there: the later value
+run ; typeq R ( recq [q {q a: Integer b: String } ] ) ; makeq R {q a: 5 b: 'x' }	{a:5 b:'x'}	ERROR:undefined_word	a NAME bound to a record type stands for it
+run makeq {q a: 5 b: 'x' } ( recq [q {q a: Integer b: String } ] )	{a:5 b:'x'}	ERROR:undefined_word	the type may be written second: where the first argument is no type and the second is, they change places
+run makeq ( recq [q {q a: Integer b: String } ] ) {q a: 5 }	ERROR:make_error	ERROR:undefined_word	A FIELD LEFT OUT is refused
+run makeq ( recq [q {q a: Integer b: String } ] ) {q a: 5 b: 'x' c: 1 }	ERROR:make_error	ERROR:undefined_word	and so is a field the record does not have
+run makeq ( recq [q {q a: Integer b: String } ] ) [q 5 ]	ERROR:make_error	ERROR:undefined_word	a list of too few values
+run makeq ( recq [q {q a: Integer b: String } ] ) [q 5 'x' 1 ]	ERROR:make_error	ERROR:undefined_word	or too many
+run makeq ( recq [q {q a: Integer b: String } ] ) [q {q a: 5 } 'x' ]	ERROR:make_error	ERROR:undefined_word	named and positional fields mixed
+run makeq ( recq [q {q a: Integer b: String } ] ) 5	ERROR:make_error	ERROR:undefined_word	a source that is no list or map
+run makeq ( recq [q {q a: Integer b: String } ] ) {: Integer }	ERROR:make_error	ERROR:undefined_word	a typed map is no map of values
+run makeq ( recq [q {q a: d( Integer None ) b: String } ] ) {q b: 'x' }	{a:None b:'x'}	ERROR:undefined_word	a field whose type admits `None` MAY be left out: it is `None`
+run makeq ( recq [q {q a: Any } ] ) {q }	{a:None}	ERROR:undefined_word	as `Any` does
+run makeq ( recq [q {q a: Integer } ] ) {q a: none }	ERROR:type_error	ERROR:undefined_word	`none` given for a field that does not admit it: refused
+# A field's value is made to its field type (core/go `MakeFieldValueR`).
+run makeq ( recq [q {q a: Integer b: String } ] ) {q a: 5 b: 7 }	{a:5 b:'7'}	ERROR:undefined_word	A STRING FIELD takes any value as its text
+run makeq ( recq [q {q a: Boolean } ] ) {q a: 7 }	{a:true}	ERROR:undefined_word	a Boolean field takes any value as its truth
+run makeq ( recq [q {q a: Atom } ] ) {q a: 'k' }	{a:k/q}	ERROR:undefined_word	an Atom field, a string as the atom it names
+run makeq ( recq [q {q a: Integer b: String } ] ) {q a: '7' b: 'x' }	ERROR:type_error	ERROR:undefined_word	NUR453: a NUMBER field refuses a value that is no number — the text '7' among them
+run makeq ( recq [q {q a: Number } ] ) {q a: true }	ERROR:type_error	ERROR:undefined_word	NUR453: and a Boolean
+run makeq ( recq [q {q a: d( Integer String ) } ] ) {q a: 5 }	{a:5}	ERROR:undefined_word	a UNION field: the value is unified with it
+run makeq ( recq [q {q a: d( Integer String ) } ] ) {q a: true }	ERROR:type_error	ERROR:undefined_word	and refused where it is no member
+run makeq ( recq [q {q a: 5 } ] ) {q a: 5 }	{a:5}	ERROR:undefined_word	a field whose type is a value takes that value
+run makeq ( recq [q {q a: 5 } ] ) {q a: 6 }	ERROR:type_error	ERROR:undefined_word	and no other
+run makeq ( recq [q {q a: [: Integer ] } ] ) {q a: [q 1 2 ] }	{a:[1 2]}	ERROR:undefined_word	a typed-list field
+run makeq ( recq [q {q a: {q x: Integer } } ] ) {q a: {q x: 5 } }	{a:{x:5}}	ERROR:undefined_word	a map-shaped field: a map of that shape
+run makeq ( recq [q {q a: {q x: Integer } } ] ) {q a: {q x: 5 y: 6 } }	ERROR:type_error	ERROR:undefined_word	and not one with a member more
+run ; typeq Big ( gtq 10 Integer ) ; makeq ( recq [q {q a: Big } ] ) {q a: 50 }	{a:50}	ERROR:undefined_word	a bounded-scalar field: a value within the bounds
+run ; typeq Big ( gtq 10 Integer ) ; makeq ( recq [q {q a: Big } ] ) {q a: 5 }	ERROR:type_error	ERROR:undefined_word	and not one outside them
+run ; typeq One 1 ; makeq ( recq [q {q a: One } ] ) {q a: 1 }	{a:1}	ERROR:undefined_word	a singleton's field
+run ; typeq Inc ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q addq n 1 ] ] ) ) ; makeq ( recq [q {q a: Inc } ] ) {q a: 5 }	{a:6}	ERROR:undefined_word	a PREDICATE field: the value is put to the predicate, and the field holds its OUTPUT
+run ; typeq Pos ( refineq Integer ) ; def x ( tagq Pos 3 ) ; makeq ( recq [q {q a: Pos } ] ) [ x ]	{a:3}	ERROR:undefined_word	a NEWTYPE field takes a value tagged with it
+run ; typeq Pos ( refineq Integer ) ; makeq ( recq [q {q a: Pos } ] ) {q a: 5 }	{a:5}	ERROR:undefined_word	NUR451: and a plain value of its family — which it leaves UNTAGGED: the field is no member of its own type
+run ; typeq Pos ( refineq Integer ) ; meetq ( makeq ( recq [q {q a: Pos } ] ) {q a: 5 } ) {q a: Pos }	{a:Pos}	ERROR:undefined_word	NUR451: unified with the field type, the instance's value is the newtype, where a tagged one would be itself
+run ; typeq Pos ( refineq Integer ) ; makeq ( recq [q {q a: Pos } ] ) {q a: 'x' }	ERROR:type_error	ERROR:undefined_word	(a value that is no number is refused, as for any number field)
+run ; typeq R ( recq [q {q a: Integer b: String } ] ) ; makeq ( recq [q {q r: R n: Integer } ] ) {q r: {q a: 5 b: 'x' } n: 1 }	ERROR:type_error	ERROR:undefined_word	NUR454: a field of a RECORD type takes no map — not an instance of it
+run ; typeq R ( recq [q {q a: Integer b: String } ] ) ; def f ( fn [q [q m:Any ] [q R ] [q m ] ] ) ; f ( makeq R [q 5 'x' ] )	{a:5 b:'x'}	ERROR:undefined_word	an instance passes a return declared as its record
+run ; typeq R ( recq [q {q a: Integer b: String } ] ) ; meetq R ( makeq R [q 5 'x' ] )	ERROR:fixture_no_meet	ERROR:undefined_word	NUR454: and is no member of the record type it was made from
+
+# --- make: a conversion ------------------------------------------------------------
+# Over a bare type a source already of the type is itself; any other is CONVERTED
+# (core/go `MakeConvert`).
+run makeq Integer 5	5	ERROR:undefined_word	a value of the type is itself
+run makeq Number 5	5	ERROR:undefined_word	or of a type under it
+run makeq Integer '42'	42	ERROR:undefined_word	TO A NUMBER: the number the text reads as
+run makeq Integer '-7'	-7	ERROR:undefined_word	signed
+run makeq Integer '+8'	8	ERROR:undefined_word	either way
+run makeq Integer '007'	7	ERROR:undefined_word	leading zeros
+run makeq Integer '1.5'	1	ERROR:undefined_word	a decimal point: the whole part
+run makeq Integer '-0.5'	0	ERROR:undefined_word	toward zero
+run makeq Integer 'abc'	ERROR:type_error	ERROR:undefined_word	a text that is no number is refused
+run makeq Integer ''	ERROR:type_error	ERROR:undefined_word	the empty text too
+run makeq Integer true	ERROR:type_error	ERROR:undefined_word	a Boolean's text is no number
+run makeq String 42	'42'	ERROR:undefined_word	TO A STRING: the text of the value
+run makeq String true	'true'	ERROR:undefined_word	a Boolean's
+run makeq String [q 1 2 ]	'[1 2]'	ERROR:undefined_word	a list's, as the engine prints it
+run makeq String Integer	'Integer'	ERROR:undefined_word	NUR450: a TYPE as the source is read by the node above it — `Integer` is no String, and is converted: its name
+run makeq Boolean 0	false	ERROR:undefined_word	TO A BOOLEAN: the truth of the value
+run makeq Boolean 'x'	true	ERROR:undefined_word	a non-empty string is true
+run makeq Boolean ''	false	ERROR:undefined_word	the empty one false
+run makeq Atom 'k'	k/q	ERROR:undefined_word	TO AN ATOM: the atom the text names
+run makeq Any 5	5	ERROR:undefined_word	`Any`: everything is of it
+run makeq Scalar 5	5	ERROR:undefined_word	a type above the source's: the source
+run makeq List 5	ERROR:unsupported	ERROR:undefined_word	a target with no conversion is refused
+run makeq Map {q a: 1 }	{a:1}	ERROR:undefined_word	a map is a Map
+run makeq 5 6	ERROR:make_error	ERROR:undefined_word	a first argument that is no type
+run makeq Record {q a: 1 }	ERROR:make_error	ERROR:undefined_word	the bare `Record` is no constructed record type
+run makeq Integer Integer	ERROR:type_error	ERROR:undefined_word	NUR450: `Integer` is not an Integer — its parent is Number — so its NAME is converted, and is no number
+run makeq Number Integer	Integer	ERROR:undefined_word	NUR450: and IS a Number, by the same reading: the type itself comes back
+run makeq Any Never	Never	ERROR:undefined_word	NUR450: a ROOT has no node above it, and is of `Any` alone: for `Any` it is itself
+run makeq String Any	'Any'	ERROR:undefined_word	NUR450: and for any other target it is converted — its name
+run ; typeq Pos ( refineq Integer ) ; makeq Pos '7'	7	ERROR:undefined_word	OVER A NEWTYPE of a scalar: converted to its builtin base, and TAGGED
+run ; typeq Pos ( refineq Integer ) ; meetq ( makeq Pos '7' ) Pos	7	ERROR:undefined_word	the result is a member of the newtype
+run ; typeq Pos ( refineq Integer ) ; makeq Pos 7	7	ERROR:undefined_word	a value of the base: tagged
+run ; typeq Pos ( refineq Integer ) ; makeq Pos 'abc'	ERROR:type_error	ERROR:undefined_word	a text that is no number: refused
+run ; typeq Nm ( refineq String ) ; makeq Nm 5	'5'	ERROR:undefined_word	a newtype of String: the text, tagged
+run ; typeq Pos ( refineq Integer ) ; makeq Integer ( tagq Pos 3 )	3	ERROR:undefined_word	a tagged value is of its newtype's base: itself
+run ; typeq Pos ( refineq Integer ) ; makeq String ( tagq Pos 3 )	'3'	ERROR:undefined_word	and converts by its payload
+run ; typeq U d( Integer String ) ; makeq U 5	ERROR:make_error	ERROR:undefined_word	a name bound to a UNION stands for the union, which is no type `make` builds over
+run ; typeq Al String ; makeq Al 5	'5'	ERROR:undefined_word	an alias is the type it names

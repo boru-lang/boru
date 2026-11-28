@@ -94,7 +94,7 @@ mutual
     `[: Integer ]` are not. -/
 def Value.isPlain : Value → Bool
   | .typeLit _ | .named _ _ | .newtype _ | .typedList _ _ | .typedMap _ _ | .disjunct _ | .negation _
-  | .bounded _ _ _ _ _ | .fn _ _ _ _ | .fnShape _ => false
+  | .bounded _ _ _ _ _ | .fn _ _ _ _ | .fnShape _ | .record _ => false
   | .list elems _ => allPlain elems
   | .map entries _ => allPlainEntries entries
   | .quoted v => v.isPlain
@@ -441,6 +441,15 @@ def unifyRest (o : Oracle) : Nat → Value → Value → Option Value
       -- a value tagged with a predicate type, against a type above it, is
       -- put to its predicate again (NUR448, as the kernel has it)
       else if (retested o a b).isSome then (retested o a b).join
+      -- A RECORD TYPE IS EXCLUSIVE (core/go `unifyMapFamily`: "Record only
+      -- unifies with Record"): against another record the fields meet
+      -- pairwise — the same fields, in the same order — and against
+      -- anything else there is no meet: not a map that has its fields,
+      -- not `Map`
+      else if (match a with | .record _ => true | _ => false) || (match b with | .record _ => true | _ => false) then
+        (match a, b with
+         | .record fa, .record fb => (unifyFields o fuel fa fb).map .record
+         | _, _ => none)
       -- A FUNCTION SHAPE (core/go `unifyFnUndefShape`): against a FUNCTION
       -- that satisfies it the meet is the function; against anything
       -- else — another shape, itself, a type — there is none (NUR445, as
@@ -491,6 +500,20 @@ def unifyRest (o : Oracle) : Nat → Value → Value → Option Value
             -- a bounded scalar's own rule, after the containers'
             | .bounded _ _ _ _ _, _ | _, .bounded _ _ _ _ _ => unifyBounded a b
             | _, _ => unifySameOrSubtype a b
+
+/-- THE FIELDS OF TWO RECORD TYPES (core/go `unifyFieldBags`, order-strict):
+    as many on each side, the same names in the same order, and each
+    pair of field types meeting. -/
+def unifyFields (o : Oracle) : Nat → List (String × Value) → List (String × Value) → Option (List (String × Value))
+  | 0, _, _ => none
+  | _ + 1, [], [] => some []
+  | fuel + 1, (ka, va) :: ra, (kb, vb) :: rb =>
+    if ka != kb then none
+    else
+      match unifyInner o fuel va vb, unifyFields o fuel ra rb with
+      | some v, some rest => some ((ka, v) :: rest)
+      | _, _ => none
+  | _ + 1, _, _ => none
 
 /-- A NAMED TYPE against anything that is not one (core/go
     `DisjunctUnifier.Unify`, `BindingBodyUnifier.Unify`). What the type

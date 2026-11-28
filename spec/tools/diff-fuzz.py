@@ -15,7 +15,7 @@ kernel (or the corpus, which did not pin the case) is wrong.
 
     tools/diff-fuzz.py [--n 2000] [--seed 1] [--max-len 8] [--out FILE]
 
-Three disagreements are KNOWN and are the kernel's, recorded in NUR.md; the
+Four disagreements are KNOWN and are the kernel's, recorded in NUR.md; the
 model states the rule in each, and a seed may still draw them:
 
   NUR407  a callee that unbinds its own parameter, called LAST by a
@@ -26,6 +26,11 @@ model states the rule in each, and a seed may still draw them:
   NUR423  a union as an element of a list (or a member of a map) met with
           a typed container whose child takes ONE of its alternatives: the
           kernel hands back the union retagged, which prints as a zero
+  NUR455  a declared predicate asked the same question twice in a row —
+          two equal elements under a typed container of a normalising
+          predicate, or a value tagged with a predicate type right after
+          its payload was asked: the kernel's memo answers the second
+          with the candidate itself, where the model runs the predicate
 """
 import argparse, os, random, subprocess, sys, tempfile
 
@@ -38,13 +43,13 @@ WORDS = ["addq", "negq", "pairq", "sumq", "boomq", "patq", "dupq", "__pa", "unde
          "forq", "forq", "rangeq", "whileq", "breakq", "contq", "ifq", "ifq", "replayq", "callq", "callq",
          "argsq", "def", "bindq", "rawlq", "rawmq", "rawpq", "formq", "raw2q", "form2q",
          "mpatq", "rawmpatq", "lpatq", "rawlpatq", "spliceq", "afn0q", "applyq", "applyq", "typeq",
-         "gtq", "ltq", "gteq", "lteq", "betweenq", "fnpredq", "fnsig"]
+         "gtq", "ltq", "gteq", "lteq", "betweenq", "fnpredq", "fnsig", "recq", "makeq", "makeq"]
 RAW = ("rawlq", "rawmq", "rawpq", "formq", "raw2q", "form2q", "mpatq", "rawmpatq", "lpatq", "rawlpatq")
 LITS = ["0", "1", "2", "5", "7", "-3", "'a'", "'x'", "true", "false", "none", "null"]
 TYPES = ["Integer", "String", "Any", "None", "List", "Map", "Boolean", "Word", "Scalar/String"]
 # names a program may have bound as TYPES (`typeq`): a union, a singleton,
 # a typed list, a map shape, an alias
-USER_TYPES = ["Foo", "One", "Lst", "Shp", "Pos", "Q", "Neg", "Al", "Big", "Pr", "Sg"]
+USER_TYPES = ["Foo", "One", "Lst", "Shp", "Pos", "Q", "Neg", "Al", "Big", "Pr", "Sg", "Rc"]
 TYPES += USER_TYPES
 NAMES = ["x", "y", "n", "nosuchword", "w", "w", "m", "z", "z"]
 MARKS = ["(", ")", ";"]
@@ -376,7 +381,13 @@ TYPE_BODIES = {"Foo": ["d( Integer String )", "d( Integer String )", "d( 1 2 )",
                       "( fnsig [q [q Pos ] [q Pos ] ] )", "( fnsig [q [q Integer ] ] )",
                       # a parameter that carries a PATTERN
                       "( fnsig [q [q 5 ] [q Integer ] ] )", "( fnsig [q [q {q a: Integer } ] [q Integer ] ] )",
-                      "( fnsig [q [q {: Number } ] [q Integer ] ] )"]}
+                      "( fnsig [q [q {: Number } ] [q Integer ] ] )"],
+               # a RECORD TYPE: `recq` reads a list of field maps
+               "Rc": ["( recq [q {q a: Integer b: String } ] )", "( recq [q {q a: Integer b: String } ] )",
+                      "( recq [q {q a: Integer } ] )", "( recq [q {q a: Number } {q b: Boolean } ] )",
+                      "( recq [q {q a: d( Integer None ) b: String } ] )", "( recq [q {q a: 5 } ] )",
+                      "( recq [q {q a: Any } ] )", "( recq [q {q } ] )", "( recq [q {q a: Atom b: String } ] )",
+                      "( recq [q {q a: {q x: Integer } } ] )", "( recq [q {q a: [: Integer ] } ] )"]}
 
 
 def type_uses(rng):
@@ -434,7 +445,13 @@ def type_uses(rng):
                             "d( fn( n Integer Integer [ n ] ) fn( s String String [ s ] ) )",
                             "d( fn( n Number Integer [ 1 ] ) 5 )", "( fnsig [q [q n:Atom/q ] [q Atom ] ] )",
                             "( fnsig [q [q n:kw/q m?:Integer ] [q Integer ] ] )",
-                            "( fn [q [q n:Atom/q ] [q Atom ] [q n ] ] )"]
+                            "( fn [q [q n:Atom/q ] [q Atom ] [q n ] ] )",
+                            # a record type, its instances, and `make`
+                            "Rc", "Rc", "( recq [q {q a: Integer b: String } ] )", "( recq [q {q a: Number b: String } ] )",
+                            "{q a: 5 b: 'x' }", "{q b: 'x' a: 5 }", "{q a: 5 }", "{q a: 5 b: 'x' c: 1 }", "[q 5 'x' ]",
+                            "[q {q a: 5 } {q b: 'x' } ]", "{q a: '7' b: 9 }", "{q a: none b: 'x' }", "{q a: true }",
+                            "( makeq Rc {q a: 5 b: 'x' } )", "( makeq Rc [q 5 'x' ] )", "( makeq Integer '42' )",
+                            "( makeq String 42 )", "( makeq Boolean 0 )", "'42'", "'-7'", "'1.5'", "'abc'", "''"]
     uses = []
     for _ in range(rng.randint(1, 3)):
         a, b, t = rng.choice(ops).split(), rng.choice(ops).split(), rng.choice(USER_TYPES)
@@ -481,6 +498,12 @@ def type_uses(rng):
             ["unifyq", "(", "fn", "[q", "[q", "{q", "a:", t, "}", "]", "[q", "Integer", "]", "[q", "1", "]", "]", ")",
              "(", "fnsig", "[q", "[q"] + rng.choice([["{q", "a:", t2, "}"], ["Map"], ["{q", "a:", "5", "}"]])
             + ["]", "[q", "Integer", "]", "]", ")"],
+            # `make`: over the type, over a builtin, the arguments either
+            # way round; and a record with a field of the type
+            ["makeq", t] + a, ["makeq"] + a + b, ["makeq", t2] + a,
+            ["makeq", "(", "recq", "[q", "{q", "a:", t, "}", "]", ")", "{q", "a:"] + (a if len(a) == 1 else ["5"]) + ["}"],
+            ["recq", "[q", "{q", "a:", t, "b:", t2, "}", "]"],
+            [";", "def", "tf", "(", "fn", "[q", "[q", "m:Any", "]", "[q", t, "]", "[q", "m", "]", "]", ")", ";", "tf"] + a,
             ["typeq", rng.choice(["Zed", "Foo/Bar", "Integer", "Lst/Foo", "zed", "Foo"])] + a + [";", "Zed"],
             ["patq"] + a, ["sumq"] + a + b, ["forq"] + a + ["[q", "i", "]"],
             ["ifq", "[q"] + a + ["]", "[q", "'y'", "]", "[q", "'n'", "]"],

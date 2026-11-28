@@ -148,6 +148,40 @@ def resolveSigFields (d : Defs) : Nat → Value → Value
     | .map entries ev => .map (entries.map fun (k, x) => (k, resolveSigFields d fuel x)) ev
     | v => v
 
+/-- A NAME BOUND TO A RECORD TYPE, AS A DECLARATION (core/go
+    `ResolveSigType`, by `ResolveDefType`): the slot is `Map`, and the
+    record's fields ride as the pattern — a plain map of the field types.
+    A record type is nominal as a VALUE (nothing but a record unifies
+    with it); as a declaration it is the shape of its instances. -/
+def recordBound (d : Defs) (name : String) : Option (TypeId × Option Value) :=
+  match d.typeBody? name with
+  | some (.record fields) => some (TMap, some (.map fields false))
+  | _ => none
+
+/-- THE TYPE OF A RECORD'S FIELD, AS IT IS WRITTEN (core/go
+    `ResolveFieldType`). A capitalised name — a word, a string or an
+    atom — bound to a type is that type's content where the content is
+    itself a type, and the type's node where it is not (a singleton, a
+    list or map literal's type); a WORD that names a builtin is the
+    builtin; any other name stands as written. A union and a typed
+    container have their names resolved. A plain list is RUN as code,
+    which is not specified here. Anything else stands as written. -/
+def resolveFieldType (d : Defs) (v : Value) : R Value :=
+  let named (name : String) (isWord : Bool) : Value :=
+    if !TypeInstall.isCapitalised name then v
+    else
+      match d.typeBody? name with
+      | some body => if TypeInstall.isTypeBody body then body else (d.typeNode? name).getD v
+      | none =>
+        if isWord then (match resolveTypeName? name with | some t => .typeLit t | none => v) else v
+  match v with
+  | .word w => pure (named w.name true)
+  | .str s => pure (named s false)
+  | .atom s => pure (named s false)
+  | .disjunct _ | .typedList _ _ | .typedMap _ _ => pure (resolveWordsDeepWith d.typeBody? v)
+  | .list _ _ => unmodelled
+  | v => pure v
+
 /-- WHAT A DECLARATION RESOLVES TO (core/go `ResolveSigType`): the slot's
     type, and a pattern where the declaration says more than a type.
 
@@ -160,8 +194,9 @@ def resolveSigType (d : Defs) : Value → R (TypeId × Option Value)
   | .typeLit t => pure (t, none)
   | .newtype path => pure (path, none)
   | v@(.named path _) => pure (path, some v)
+  | .record fields => pure (TMap, some (.map fields false))
   | .word w =>
-    match typeBound d w.name with
+    match recordBound d w.name <|> typeBound d w.name with
     | some r => pure r
     | none =>
       match resolveTypeName? w.name with
@@ -172,7 +207,7 @@ def resolveSigType (d : Defs) : Value → R (TypeId × Option Value)
         -- a word is always a NAME: one that names no type is an error
         | none => throw s!"unknown type {w.name}"
   | .str s =>
-    match typeBound d s with
+    match recordBound d s <|> typeBound d s with
     | some r => pure r
     | none =>
       match resolveTypeName? s with
