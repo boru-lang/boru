@@ -2694,3 +2694,119 @@ run ; def k ( classq {q a: 1 } ) ; typeq Zed/k 1	ERROR:type_error	ERROR:undefine
 run ; def k ( classq {q a: 1 } ) ; undef k ; typeq Zed/k 1	ERROR:type_error	ERROR:undefined_word	NUR460: and the reservation outlives the binding
 run ; def tf ( fn [q [q n:Any ] [q Any ] [q n ] ] ) ; def x ( tf ( classq {q a: 1 } ) ) ; typeq Zed/n 1	ERROR:type_error	ERROR:undefined_word	NUR460: a PARAMETER a class was bound to reserves its name too
 run ; def k 5 ; typeq Zed/k 1 ; Zed/k	Zed/k	ERROR:undefined_word	(a name bound to any other value reserves nothing)
+
+# --- a table type ------------------------------------------------------------------
+# `tableq R` builds a TABLE TYPE — what `refine Table Row` runs (core/go `NewTableType`):
+# a record type's fields, as the type of a list of rows. `makeq String` shows it as the
+# engine prints it; its canonical form is the empty list (NUR461).
+run makeq String ( tableq ( recq [q {q a: Integer } {q b: String } ] ) )	'table{a:Integer b:String}'	ERROR:undefined_word	A TABLE TYPE: a record type's fields. The engine's own print shows the schema
+run tableq ( recq [q {q a: Integer } {q b: String } ] )	[]	ERROR:undefined_word	NUR461: its CANONICAL form is the empty list
+run [ ( tableq ( recq [q {q a: Integer } {q b: String } ] ) ) ]	[[]]	ERROR:undefined_word	NUR461: and so it is as an element
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; T	T	ERROR:undefined_word	named, it reads as its name
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; [: T ]	[:[]]	ERROR:undefined_word	NUR461: a typed list of it shows the empty list
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; recq [q {q c: T } ]	record{c:table{a:Integer b:String}}	ERROR:undefined_word	a record's field that names it is the table type
+run ifq [q ( tableq ( recq [q {q a: Integer } {q b: String } ] ) ) ] [q 'y' ] [q 'n' ]	'y'	ERROR:undefined_word	it is true as a condition
+run tableq 5	ERROR:tableq_invalid_spec	ERROR:undefined_word	the argument must be a record type
+run tableq [q {q a: Integer } ]	ERROR:tableq_invalid_spec	ERROR:undefined_word	a list of field maps is no record type
+run tableq ( tableq ( recq [q {q a: Integer } {q b: String } ] ) )	ERROR:tableq_invalid_spec	ERROR:undefined_word	nor is a table type
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; makeq String ( tableq Row )	'table{a:Integer b:String}'	ERROR:undefined_word	a name bound to a record type stands for it
+
+# --- a table type against a type and a value ---------------------------------------
+# A table type is EXCLUSIVE (core/go `unifyListFamily`: "Table only unifies with Table"):
+# two tables meet as their records do, and nothing else meets one.
+run unifyq ( tableq ( recq [q {q a: Integer } {q b: String } ] ) ) ( tableq ( recq [q {q a: Integer } {q b: String } ] ) )	true	ERROR:undefined_word	against itself it unifies
+run makeq String ( meetq ( tableq ( recq [q {q a: Integer } {q b: String } ] ) ) ( tableq ( recq [q {q a: Number } {q b: String } ] ) ) )	'table{a:Integer b:String}'	ERROR:undefined_word	TWO TABLES meet as their records do: field by field, the narrower type
+run makeq String ( meetq ( tableq ( recq [q {q a: Number } {q b: String } ] ) ) ( tableq ( recq [q {q a: Integer } {q b: String } ] ) ) )	'table{a:Integer b:String}'	ERROR:undefined_word	from either side
+run meetq ( tableq ( recq [q {q a: Integer } {q b: String } ] ) ) ( tableq ( recq [q {q a: Integer } ] ) )	ERROR:fixture_no_meet	ERROR:undefined_word	tables of different fields have no meet
+run meetq ( tableq ( recq [q {q a: Integer } {q b: String } ] ) ) ( tableq ( recq [q {q b: String } {q a: Integer } ] ) )	ERROR:fixture_no_meet	ERROR:undefined_word	nor of the same fields in another order
+run meetq ( tableq ( recq [q {q a: Integer } {q b: String } ] ) ) ( tableq ( recq [q {q a: String } {q b: String } ] ) )	ERROR:fixture_no_meet	ERROR:undefined_word	nor where a field's types have none
+run meetq ( tableq ( recq [q {q a: Integer } {q b: String } ] ) ) Any	[]	ERROR:undefined_word	`Any` leaves it standing
+run meetq ( tableq ( recq [q {q a: Integer } {q b: String } ] ) ) List	ERROR:fixture_no_meet	ERROR:undefined_word	NUR462: `List` does not take it — though it sits at `List`
+run meetq ( tableq ( recq [q {q a: Integer } {q b: String } ] ) ) Table	ERROR:fixture_no_meet	ERROR:undefined_word	nor does `Table`
+run meetq ( tableq ( recq [q {q a: Integer } {q b: String } ] ) ) [q {q a: 1 b: 'x' } ]	ERROR:fixture_no_meet	ERROR:undefined_word	NUR462: A LIST OF ROWS THAT HAVE ITS FIELDS is no member
+run meetq ( tableq ( recq [q {q a: Integer } {q b: String } ] ) ) [q ]	ERROR:fixture_no_meet	ERROR:undefined_word	NUR462: nor is the empty list
+run meetq ( tableq ( recq [q {q a: Integer } {q b: String } ] ) ) [: Any ]	ERROR:fixture_no_meet	ERROR:undefined_word	nor a typed list
+run meetq ( tableq ( recq [q {q a: Integer } {q b: String } ] ) ) ( recq [q {q a: Integer } {q b: String } ] )	ERROR:fixture_no_meet	ERROR:undefined_word	nor its own record type
+run meetq ( tableq ( recq [q {q a: Integer } {q b: String } ] ) ) ( notq List )	[]	ERROR:undefined_word	(the complement of `List` takes it: it is no List to the unifier)
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; meetq T List	T	ERROR:undefined_word	NAMED, the lattice settles it against a type: it is a node under `List`
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; meetq T Table	ERROR:fixture_no_meet	ERROR:undefined_word	and not under `Table`
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; meetq T [q {q a: 1 b: 'x' } ]	ERROR:fixture_no_meet	ERROR:undefined_word	NUR462: named, a list of rows is no member either
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; makeq String ( meetq T ( tableq ( recq [q {q a: Integer } {q b: String } ] ) ) )	'table{a:Integer b:String}'	ERROR:undefined_word	the name against the table written in place: the table
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; meetq T Row	ERROR:fixture_no_meet	ERROR:undefined_word	the table and its record have no meet
+
+# --- a table type at a slot and a return -------------------------------------------
+# As a declaration a table type is its node (NUR462): no list is a member.
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; def f ( fn [q [q t:T ] [q Any ] [q 'hit' ] ] ) ; f [q {q a: 1 b: 'x' } ]	ERROR:signature_error	ERROR:undefined_word	NUR462: A SLOT DECLARED AS A TABLE TYPE refuses a list of rows that have its fields
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; def f ( fn [q [q t:T ] [q Any ] [q 'hit' ] ] ) ; f ( makeq T [q [q 1 'x' ] ] )	ERROR:signature_error	ERROR:undefined_word	NUR462: and the table `make` built of it
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; def f ( fn [q [q t:T ] [q Any ] [q 'hit' ] ] ) ; f T	'hit'	ERROR:undefined_word	it takes the type itself
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; def f ( fn [q [q t:Any ] [q T ] [q t ] ] ) ; f [q {q a: 1 b: 'x' } ]	ERROR:type_error	ERROR:undefined_word	NUR462: a RETURN declared as it refuses the rows
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; def f ( fn [q [q t:Any ] [q T ] [q t ] ] ) ; f T	T	ERROR:undefined_word	and passes the type
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; tagq T [q {q a: 1 b: 'x' } ]	ERROR:fixture_not_a_member	ERROR:undefined_word	NUR462: the typed bind refuses the rows
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; tagq T ( makeq T [q [q 1 'x' ] ] )	ERROR:fixture_not_a_member	ERROR:undefined_word	NUR462: and the table `make` built
+run ; def f ( fn [q [q m:List ] [q Any ] [q makeq String m ] ] ) ; f ( tableq ( recq [q {q a: Integer } {q b: String } ] ) )	'table{a:Integer b:String}'	ERROR:undefined_word	NUR462: a slot declared `List` takes a table type — it sits at `List`, though `List` has no meet with it
+run ; def f ( fn [q [q m:Any ] [q Any ] [q m ] ] ) ; f ( tableq ( recq [q {q a: Integer } {q b: String } ] ) )	(quote [])	ERROR:undefined_word	bound to a parameter it is bound QUOTED, as a list is
+
+# --- a table made of rows ----------------------------------------------------------
+# `makeq T rows` makes a TABLE (core/go `MakeTableR`): a plain list of plain maps, one a
+# row. A row is a list — the field values in order, or field maps — and each value is
+# made to its field as a record's is.
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; makeq T [q [q 1 'x' ] [q 2 'y' ] ]	[{a:1 b:'x'} {a:2 b:'y'}]	ERROR:undefined_word	A TABLE: each row the field values in order — a plain list of plain maps
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; makeq T [q [q {q a: 1 } {q b: 'x' } ] ]	[{a:1 b:'x'}]	ERROR:undefined_word	a row of FIELD MAPS
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; makeq T [q [q {q b: 'x' } {q a: 1 } ] ]	[{a:1 b:'x'}]	ERROR:undefined_word	in any order: the fields come out in the table's
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; makeq T [q ]	[]	ERROR:undefined_word	no rows: the empty table
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; makeq [q [q 1 'x' ] ] T	[{a:1 b:'x'}]	ERROR:undefined_word	the two arguments either way round
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; makeq T [q [q 1 2 ] ]	[{a:1 b:'2'}]	ERROR:undefined_word	a value is made to its field as a record's is: 2 for a String field is '2'
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; makeq T [q [q '7' 'x' ] ]	ERROR:make_error	ERROR:undefined_word	and a String for an Integer field is refused — as `make`'s own error, where a record reports a type error
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; makeq Row [q '7' 'x' ]	ERROR:type_error	ERROR:undefined_word	(the record, of the same source)
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; makeq T [q [q 1 ] ]	ERROR:make_error	ERROR:undefined_word	a row of too few values is refused
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; makeq T [q [q 1 'x' 2 ] ]	ERROR:make_error	ERROR:undefined_word	and of too many
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; makeq T [q [q {q a: 1 } ] ]	ERROR:make_error	ERROR:undefined_word	a field left out of a named row
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; makeq T [q [q {q a: 1 } {q b: 'x' } {q c: 2 } ] ]	ERROR:make_error	ERROR:undefined_word	a field the table does not have
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; makeq T [q [q {q a: 1 } 'x' ] ]	ERROR:make_error	ERROR:undefined_word	named and positional values mixed
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; makeq T [q {q a: 1 b: 'x' } ]	ERROR:make_error	ERROR:undefined_word	A ROW IS A LIST: a map of the fields is refused, where a record takes one
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; makeq T [q 5 ]	ERROR:make_error	ERROR:undefined_word	and so is a scalar
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; makeq T [q [q 1 'x' ] [q 2 ] ]	ERROR:make_error	ERROR:undefined_word	one bad row refuses the table
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; makeq T 5	ERROR:make_error	ERROR:undefined_word	the source must be a list
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; makeq T {q a: 1 b: 'x' }	ERROR:make_error	ERROR:undefined_word	a map is none
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; makeq T List	ERROR:make_error	ERROR:undefined_word	nor is the type `List`
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; makeq T [: Integer [q 1 'x' ] ]	[{a:1 b:'x'}]	ERROR:undefined_word	a typed list hands over the elements it holds
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; makeq T ( tableq ( recq [q {q a: Integer } {q b: String } ] ) )	[]	ERROR:undefined_word	NUR461: a TABLE TYPE as the source is read as the empty list: the empty table
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; makeq Table [q [q 1 'x' ] ]	ERROR:make_error	ERROR:undefined_word	the bare `Table` makes nothing: a table is made of a table type
+run ; typeq T ( tableq ( recq [q {q a: d( Integer None ) } {q b: String } ] ) ) ; makeq T [q [q 5 'y' ] ]	[{a:5 b:'y'}]	ERROR:undefined_word	a union field takes a member of it
+run ; typeq T ( tableq ( recq [q {q a: d( Integer None ) } {q b: String } ] ) ) ; makeq T [q [q true 'y' ] ]	ERROR:make_error	ERROR:undefined_word	and refuses what is none
+run ; typeq T ( tableq ( recq [q {q a: d( Integer None ) } {q b: String } ] ) ) ; makeq T [q [q {q b: 'x' } ] ]	ERROR:make_error	ERROR:undefined_word	a named row fills NOTHING in: a field left out is refused even where its type admits `None`
+run ; typeq T ( tableq ( recq [q {q a: d( Integer None ) } {q b: String } ] ) ) ; makeq ( recq [q {q a: d( Integer None ) } {q b: String } ] ) [q {q b: 'x' } ]	{a:None b:'x'}	ERROR:undefined_word	(a record fills it with `None`)
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; meetq ( makeq T [q [q 1 'x' ] ] ) [: {q a: Integer b: String } ]	[{a:1 b:'x'}]	ERROR:undefined_word	the table made is a plain list: a typed list of the row's shape takes it
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; meetq T ( makeq T [q [q 1 'x' ] ] )	ERROR:fixture_no_meet	ERROR:undefined_word	NUR462: and it is NO MEMBER of the table type it was made of
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; makeq String ( makeq T [q [q 1 'x' ] ] )	"[{a:1 b:'x'}]"	ERROR:undefined_word	its text is a list's
+
+# --- a typed list as rows, and as a record's values --------------------------------
+# A typed list hands `make` the elements it holds, as a list does — as the rows of a
+# table, as one row, and as a record's values. Its child type is not asked.
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; makeq T [q [: Any 1 'x' ] ]	[{a:1 b:'x'}]	ERROR:undefined_word	A ROW THAT IS A TYPED LIST hands over its elements
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; makeq T [q [: Any {q a: 1 } {q b: 'x' } ] ]	[{a:1 b:'x'}]	ERROR:undefined_word	field maps among them
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; makeq T [: Any [: Any 1 'x' ] ]	[{a:1 b:'x'}]	ERROR:undefined_word	a typed list of typed lists: rows of values
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; makeq T [q [: Any 1 ] ]	ERROR:make_error	ERROR:undefined_word	too few values is refused all the same
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; makeq T [q [: Any ] ]	ERROR:make_error	ERROR:undefined_word	and a typed list that holds nothing is a row of no values
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; makeq Row [: Any 1 'x' ]	{a:1 b:'x'}	ERROR:undefined_word	A RECORD takes a typed list's elements as its values
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; makeq Row [: Any {q a: 1 } {q b: 'x' } ]	{a:1 b:'x'}	ERROR:undefined_word	or as its field maps
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; makeq Row [: Integer 1 'x' ]	{a:1 b:'x'}	ERROR:undefined_word	the child type is not asked: 'x' is no Integer, and the record is made
+run ; typeq Row ( recq [q {q a: Integer } {q b: String } ] ) ; typeq T ( tableq Row ) ; makeq Row [: Any ]	ERROR:make_error	ERROR:undefined_word	a typed list that holds nothing is no values
+
+# --- types that differ only in the order of their fields ---------------------------
+# A union drops an alternative EQUAL to an earlier one, and a record, an options and a
+# table type are compared as the map of their fields (core/go `ValuesEqual`, by
+# `mapsEqual`) — whatever the order (NUR463).
+run ; typeq T ( recq [q {q a: Integer } {q b: String } ] ) ; typeq U ( recq [q {q b: String } {q a: Integer } ] ) ; unifyq T U	false	ERROR:undefined_word	two RECORD types of the same fields in another order do NOT unify: the order is part of a record type
+run ; typeq T ( recq [q {q a: Integer } {q b: String } ] ) ; typeq U ( recq [q {q b: String } {q a: Integer } ] ) ; d( T U )	record{a:Integer b:String}	ERROR:undefined_word	NUR463: yet a union of the two keeps ONE — they are equal to it
+run ; typeq T ( recq [q {q a: Integer } {q b: String } ] ) ; typeq U ( recq [q {q b: String } {q a: Integer } ] ) ; d( U T )	record{b:String a:Integer}	ERROR:undefined_word	NUR463: whichever comes first
+run ; typeq T ( recq [q {q a: Integer } {q b: String } ] ) ; typeq U ( recq [q {q b: String } {q a: Integer } ] ) ; d( T U Integer )	Integer tor record{a:Integer b:String}	ERROR:undefined_word	NUR463: among other alternatives too
+run ; typeq T ( recq [q {q a: Integer } {q b: String } ] ) ; typeq U ( recq [q {q a: Number } {q b: String } ] ) ; d( T U )	record{a:Integer b:String} tor record{a:Number b:String}	ERROR:undefined_word	(records of different field types are two alternatives)
+run ; typeq T ( makeq Options {q a: 1 b: Integer } ) ; typeq U ( makeq Options {q b: Integer a: 1 } ) ; d( T U )	options{a:1 b:Integer}	ERROR:undefined_word	NUR463: OPTIONS types the same
+run ; typeq T ( makeq Options {q a: 1 b: Integer } ) ; typeq U ( makeq Options {q b: Integer a: 1 } ) ; d( U T )	options{b:Integer a:1}	ERROR:undefined_word	NUR463: the first kept
+run ; typeq T ( tableq ( recq [q {q a: Integer } {q b: String } ] ) ) ; typeq U ( tableq ( recq [q {q b: String } {q a: Integer } ] ) ) ; unifyq T U	false	ERROR:undefined_word	two TABLE types of the same fields in another order do not unify
+run ; typeq T ( tableq ( recq [q {q a: Integer } {q b: String } ] ) ) ; typeq U ( tableq ( recq [q {q b: String } {q a: Integer } ] ) ) ; makeq String d( T U )	'table{a:Integer b:String}'	ERROR:undefined_word	NUR463: and a union of the two keeps one
+run ; typeq T ( tableq ( recq [q {q a: Integer } {q b: String } ] ) ) ; typeq U ( tableq ( recq [q {q b: String } {q a: Integer } ] ) ) ; makeq String d( U T )	'table{b:String a:Integer}'	ERROR:undefined_word	NUR463: the first
+run ; typeq T ( tableq ( recq [q {q a: Integer } {q b: String } ] ) ) ; typeq U ( tableq ( recq [q {q b: String } {q a: Integer } ] ) ) ; meetq d( T U ) ( tableq ( recq [q {q b: String } {q a: Integer } ] ) )	ERROR:fixture_no_meet	ERROR:undefined_word	NUR463: so the union refuses the table it dropped
+run ; typeq T ( tableq ( recq [q {q a: Integer } {q b: String } ] ) ) ; typeq U ( tableq ( recq [q {q b: String } {q a: Integer } ] ) ) ; makeq String ( meetq d( T U ) ( tableq ( recq [q {q a: Integer } {q b: String } ] ) ) )	'table{a:Integer b:String}'	ERROR:undefined_word	and takes the one it kept
+run ; typeq T ( tableq ( recq [q {q a: Integer } {q b: String } ] ) ) ; typeq U ( recq [q {q a: Integer } {q b: String } ] ) ; makeq String d( T U )	'table{a:Integer b:String} tor record{a:Integer b:String}'	ERROR:undefined_word	(a table and its record are two alternatives)

@@ -35,7 +35,7 @@ def notSpecified {α : Type} (what : String) : M α := fail "unmodelled" what
     record type. Where the first argument is not one and the second is,
     the two change places. -/
 def isTypeLike (v : Value) : Bool :=
-  v.isBareTypeNode || (match v with | .record _ | .options _ | .classType _ _ _ _ _ => true | _ => false)
+  v.isBareTypeNode || (match v with | .record _ | .options _ | .table _ | .classType _ _ _ _ _ => true | _ => false)
 
 /-- THE TEXT OF A VALUE (core/go `ValToString`): a string's characters, an
     atom's and a word's name, an integer's digits, `true` and `false`; a
@@ -146,22 +146,27 @@ def convert (src : Value) (target : TypeId) : M Value :=
     newtype: a value of the type is itself; a value that is no number is
     refused for a number field; any other is converted — and a value
     converted for a NEWTYPE field is left a plain value of the newtype's
-    family, untagged (NUR451, as the kernel has it). -/
-def fieldValue (o : Oracle) (d : Defs) (val constraint : Value) : M Value :=
+    family, untagged (NUR451, as the kernel has it).
+
+    `refusal` is the code a field's own refusal is reported under — a
+    value that does not unify, a number field given what is no number:
+    a record reports `type_error` (core/go `makeFieldError`), a table's
+    row a plain error. A conversion's failure carries its own code. -/
+def fieldValue (o : Oracle) (d : Defs) (val constraint : Value) (refusal : String := "type_error") : M Value :=
   let val := match val with
     | .word _ => resolveWordsDeep val
     | v => v
   let unified : M Value :=
     match unifyWithO o d.typeBody? constraint val with
     | some out => pure out
-    | none => fail "type_error" "make: the value does not match the field's type"
+    | none => fail refusal "make: the value does not match the field's type"
   -- a builtin, or a NEWTYPE — which carries no rule of its own here: a
   -- value of another type is converted to the newtype's family, and is
   -- NOT tagged with it
   let plain (ct : TypeId) : M Value :=
     if sourceIs val ct then pure val
     else if conforms ct "Scalar/Number" && !sourceIs val "Scalar/Number" then
-      fail "type_error" ("make: field expects " ++ leafOf ct ++ " and the value is not a number")
+      fail refusal ("make: field expects " ++ leafOf ct ++ " and the value is not a number")
     else convert val ct
   match constraint with
   | .typeLit ct => plain ct
@@ -192,7 +197,11 @@ def fill (o : Oracle) (d : Defs) (fields provided : List (String × Value)) : M 
 /-- MAKE A RECORD INSTANCE (core/go `MakeRecordR`): a plain map of the
     record's fields. -/
 def record (o : Oracle) (d : Defs) (fields : List (String × Value)) (src : Value) : M Value := do
-  match src.unquote with
+  -- a typed list hands over the elements it holds, as a list does
+  let src := match src.unquote with
+    | .typedList _ elems => Value.list elems false
+    | s => s
+  match src with
   | .map provided _ => pure (.map (← fill o d fields provided) false)
   | .list elems _ =>
     let isMap (v : Value) : Bool := match v.unquote with | .map _ _ => true | _ => false
@@ -211,7 +220,6 @@ def record (o : Oracle) (d : Defs) (fields : List (String × Value)) (src : Valu
           pure (.map (← fill o d fields provided) false)
       else positional elems
     | [] => positional elems
-  | .typedList _ _ => notSpecified "make: a typed list as the source"
   | v =>
     if v.typeOf == TMap then fail "make_error" "make: expected concrete map"
     else fail "make_error" "make: record values must be a list or map"
@@ -222,6 +230,60 @@ where
     else do
       let made ← (fields.zip elems).mapM fun ((k, c), v) => do pure (k, ← fieldValue o d v c)
       pure (.map made false)
+
+/-- MAKE A TABLE (core/go `MakeTableR`): a plain list of rows, each a
+    plain map of exactly the table's fields, in the fields' order.
+
+    The source is a list of ROWS, and a row is a list: the field values
+    in order — as many as there are fields — or field maps, which are
+    merged. A typed list is read as the list of the elements it holds,
+    as the source and as a row. Each value is made to its field as a record's is. A row that
+    is no list, a row of the wrong length, a field left out and a field
+    the table does not have are refused — and, unlike a record, a named
+    row fills nothing in: a field left out is refused even where its
+    type admits `None`. -/
+def table (o : Oracle) (d : Defs) (fields : List (String × Value)) (src : Value) : M Value := do
+  let rows ← match src.unquote with
+    | .list rows _ => pure rows
+    -- a typed list hands over the elements it holds
+    | .typedList _ rows => pure rows
+    -- a TABLE TYPE handed as the source is read as the list its node
+    -- says it is, and it holds no rows: the empty table (NUR461, as the
+    -- kernel has it)
+    | .table _ => pure []
+    | _ => fail "make_error" "make: table values must be a list of row lists"
+  let isMap (v : Value) : Bool := match v.unquote with | .map _ _ => true | _ => false
+  let mapFamily (v : Value) : Bool := v.unquote.typeOf == TMap
+  let made ← rows.mapM fun row =>
+    -- a row that is a typed list hands over its elements too
+    let row := match row.unquote with
+      | .typedList _ elems => Value.list elems false
+      | r => r
+    match row with
+    | .list elems _ =>
+      if (elems.head?.map isMap).getD false then
+        -- NAMED: a row of field maps
+        if !elems.all mapFamily then fail "make_error" "make: table row: mixed named and positional fields"
+        else if !elems.all isMap then fail "make_error" "make: table row: expected concrete map pair"
+        else do
+          let provided := elems.foldl (fun acc e =>
+            match e.unquote with
+            | .map es _ => es.foldl (fun acc (k, v) => setKey acc k v) acc
+            | _ => acc) []
+          let row ← fields.mapM fun (k, c) =>
+            match provided.lookup k with
+            | some v => do pure (k, ← fieldValue o d v c "make_error")
+            | none => fail "make_error" ("make: table row: missing field " ++ k)
+          match provided.find? (fun (k, _) => (fields.lookup k).isNone) with
+          | some (k, _) => fail "make_error" ("make: table row: unknown field " ++ k)
+          | none => pure (Value.map row false)
+      else if elems.length != fields.length then
+        fail "make_error" "make: table row: the number of values is not the number of fields"
+      else do
+        let row ← (fields.zip elems).mapM fun ((k, c), v) => do pure (k, ← fieldValue o d v c "make_error")
+        pure (Value.map row false)
+    | _ => fail "make_error" "make: table row must be a list"
+  pure (.list made false)
 
 /-- A CLASS FIELD'S VALUE (core/go `MakeClassFieldValue`).
 
@@ -296,6 +358,7 @@ def make (o : Oracle) (d : Defs) (a b : Value) : M (Value × Defs) :=
     | t => t
   match target with
   | .record fields => only (record o d fields src)
+  | .table fields => only (table o d fields src)
   | .classType path cls name _ fields => classInstance o d path cls name fields src
   | .typeLit t => only <|
     if t == "Ideal/Options" then

@@ -119,6 +119,7 @@ def fixtureDefs : Defs :=
     -- a FUNCTION SHAPE: input/output pairs
     word "fnsig" [p "spec" TList] [TAny] 1,
     word "recq" [p "fields" TList] [TAny] 1,
+    word "tableq" [p "record" TAny] [TAny] 1,
     word "makeq" [p "type" TAny, p "src" TAny] [TAny] 2,
     word "classq" [p "fields" TAny] [TAny] 1,
     word "subq" [p "fields" TAny, p "parent" TAny] [TAny] 2,
@@ -248,6 +249,13 @@ def fixtureNatives : Natives :=
             | .error _ => throw { code := "unmodelled", detail := "recq: a field outside the model" }
         | _ => throw { code := "recq_invalid_spec", detail := "recq: each element must be a map of fields" }
       pure ([.record fields], d)),
+    -- `tableq R` builds a TABLE TYPE of a record type — or of a name
+    -- bound to one
+    ("tableq", .plain fun a d =>
+      match (a.getD 0 .none).unquote with
+      | .record fields => pure ([.table fields], d)
+      | .named _ (.record fields) => pure ([.table fields], d)
+      | _ => throw { code := "tableq_invalid_spec", detail := "tableq: argument must be a record type" }),
     -- `make`: the kernel's dispatcher, the type first and then the source
     ("makeq", .asking fun o _ a d =>
       match Make.make o d (a.getD 0 .none) (a.getD 1 .none) with

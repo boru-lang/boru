@@ -272,13 +272,20 @@ def sameValue : Value → Value → Bool
 mutual
 /-- Value equality as a disjunct's alternatives are deduplicated by
     (core/go/equal.go `ValuesEqual`): structural, and for maps
-    independent of insertion order. -/
+    independent of insertion order. A RECORD type, an OPTIONS type and a
+    TABLE type are compared as the map of their fields is — so two that
+    differ only in the ORDER of their fields are equal here, though
+    order is part of what they are and they do not unify (NUR463, as the
+    kernel has it). -/
 def valuesEqual : Nat → Value → Value → Bool
   | 0, _, _ => false
   | fuel + 1, a, b =>
     match a.unquote, b.unquote with
     | .list ea _, .list eb _ => listsEqual fuel ea eb
     | .map ea _, .map eb _ => ea.length == eb.length && entriesIn fuel ea eb
+    | .record ea, .record eb => ea.length == eb.length && entriesIn fuel ea eb
+    | .options ea, .options eb => ea.length == eb.length && entriesIn fuel ea eb
+    | .table ea, .table eb => ea.length == eb.length && entriesIn fuel ea eb
     | x, y => sameValue x y
 def listsEqual : Nat → List Value → List Value → Bool
   | 0, _, _ => false

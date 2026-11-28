@@ -94,7 +94,7 @@ mutual
     `[: Integer ]` are not. -/
 def Value.isPlain : Value → Bool
   | .typeLit _ | .named _ _ | .newtype _ | .typedList _ _ | .typedMap _ _ | .disjunct _ | .negation _
-  | .bounded _ _ _ _ _ | .fn _ _ _ _ | .fnShape _ | .record _ | .options _ | .classType _ _ _ _ _ => false
+  | .bounded _ _ _ _ _ | .fn _ _ _ _ | .fnShape _ | .record _ | .options _ | .table _ | .classType _ _ _ _ _ => false
   | .list elems _ => allPlain elems
   | .map entries _ => allPlainEntries entries
   | .quoted v => v.isPlain
@@ -499,6 +499,15 @@ def unifyRest (o : Oracle) : Nat → Value → Value → Option Value
       else if (match a with | .record _ => true | _ => false) || (match b with | .record _ => true | _ => false) then
         (match a, b with
          | .record fa, .record fb => (unifyFields o fuel fa fb).map .record
+         | _, _ => none)
+      -- A TABLE TYPE IS EXCLUSIVE TOO (core/go `unifyListFamily`: "Table
+      -- only unifies with Table"): against another table the two records
+      -- meet, and the meet is the table of that record; against anything
+      -- else there is no meet — not a list of rows that have its fields,
+      -- not the empty list, not `List`
+      else if (match a with | .table _ => true | _ => false) || (match b with | .table _ => true | _ => false) then
+        (match a, b with
+         | .table fa, .table fb => (unifyFields o fuel fa fb).map .table
          | _, _ => none)
       -- AN OPTIONS TYPE (core/go `unifyOptionsFamily`): against another
       -- the fields meet by NAME, in the left one's order; against a plain

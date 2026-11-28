@@ -135,6 +135,11 @@ def canon : Value → String
   -- its fields as the engine prints a value
   | .record fields => "record{" ++ " ".intercalate (debugEntries fields) ++ "}"
   | .options fields => "options{" ++ " ".intercalate (debugEntries fields) ++ "}"
+  -- A TABLE TYPE'S CANONICAL FORM IS THE EMPTY LIST (NUR461, as the
+  -- kernel has it: the canon reads it as the list its node says it is,
+  -- and it holds no elements). The engine's own print — `debugValue` —
+  -- shows the schema
+  | .table _ => "[]"
   -- a class type prints as `object<Name>{fields}`, and an instance as
   -- `Name{fields}`: the class's name, or — for a class no program named —
   -- the path of the anonymous node it was minted at, whose last part is
@@ -160,6 +165,7 @@ def canon : Value → String
   -- quoting is invisible
   | .quoted (.list elems e) => "(quote " ++ canon (.list elems e) ++ ")"
   | .quoted (.typedList c elems) => "(quote " ++ canon (.typedList c elems) ++ ")"
+  | .quoted (.table fields) => "(quote " ++ canon (.table fields) ++ ")"
   | .quoted v => canon v
   -- the application mark is spent where it is stepped, and never printed
   | .applied v => canon v
@@ -182,6 +188,7 @@ def canonTag : Value → String
     function is not stated — that falls to canon here, and is wrong. -/
 def debugValue : Value → String
   | .word w => "word(" ++ w.name ++ ")"
+  | .table fields => "table{" ++ " ".intercalate (debugEntries fields) ++ "}"
   | .str s => "'" ++ s ++ "'"
   | .atom name => name
   | .parenExpr items => "paren([" ++ " ".intercalate (debugList items) ++ "])"

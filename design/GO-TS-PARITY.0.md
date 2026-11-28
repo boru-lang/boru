@@ -585,6 +585,12 @@ Three things from it are worth carrying even if the tables are never read:
   instance, a class that extends one and a class bound as a value —
   through the `classq` and `subq` fixtures, the kernel's own field rule
   and its own type minting — are on the Go column.
+- **The table type is not ported** (2026-11-28). core/ts has no
+  `TableTypeInfo`, no table arm in its list unifier and no `make`: the
+  68 rows of `core/spec/divergent.tsv` that pin a table type and the
+  tables made of one — through the `tableq` fixture — are on the Go
+  column, and so are the 22 that pin a typed list as `make`'s source and
+  the equality of record, options and table types.
 - NUR059: canon still renders sugar tags, `/r` and `/N` word modifiers,
   and paren groups in debug spelling. Both engines agree, so it is render
   quality rather than parity — pinned by corpus rows so a one-sided fix

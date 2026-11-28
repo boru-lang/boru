@@ -36,4 +36,5 @@ import Boru.Core.Theorems.Predicate
 import Boru.Core.Theorems.FnShape
 import Boru.Core.Theorems.Record
 import Boru.Core.Theorems.Class
+import Boru.Core.Theorems.Table
 

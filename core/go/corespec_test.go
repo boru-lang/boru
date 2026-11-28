@@ -810,6 +810,26 @@ func coreSpecRegistry(t *testing.T) *Registry {
 		}),
 		BarrierPos: 2,
 	})
+	// tableq is the TABLE-TYPE constructor — what `refine Table Row` runs
+	// (lang's tableHandler): a record type's schema, as the type of a list
+	// of rows. The argument is a record type, or a name bound to one;
+	// anything else is `tableq_invalid_spec`.
+	r.Register("tableq", Signature{
+		Params:  []FnParam{{Name: "record", Type: TAny}},
+		Returns: []*Type{TAny},
+		Impl: Go(func(a []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
+			target := a[0]
+			if content, ok := TypeContentOf(target); ok {
+				target = content
+			}
+			if !IsRecordType(target) {
+				return nil, &BoruError{Code: "tableq_invalid_spec", Detail: "tableq: argument must be a record type"}
+			}
+			rec, _ := AsRecordType(target)
+			return []Value{NewTableType(rec)}, nil
+		}),
+		BarrierPos: 1,
+	})
 	// makeq is `make`: the kernel's own dispatcher (MakeHandler) — the type
 	// first, then the source value. Its refusals that are no taxonomy code
 	// are the fixture's `make_error`.
