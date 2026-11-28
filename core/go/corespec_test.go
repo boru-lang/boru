@@ -472,6 +472,42 @@ func coreSpecItem(t *testing.T, r *Registry, toks []string, pos int) (Value, int
 	return coreSpecToken(toks[pos]), pos + 1
 }
 
+// coreSpecMakeErr is a refusal of `make` as the corpus reads it: one that
+// carries a taxonomy code is itself, and one that carries none is the
+// fixture's `make_error`.
+func coreSpecMakeErr(err error) error {
+	var be *BoruError
+	if errors.As(err, &be) {
+		return err
+	}
+	return &BoruError{Code: "make_error", Detail: err.Error()}
+}
+
+// coreSpecClassBind is the typed bind under a CLASS (basic's
+// DefTypedHandler, its class arm): a plain map is made into an instance,
+// an instance of that very class — by the class's identity — is bound as
+// it is, and anything else is unified with the class.
+func coreSpecClassBind(content, v Value, reg *Registry, refused error) ([]Value, error) {
+	info, _ := AsClassType(content)
+	if v.Parent().Equal(TMap) {
+		made, err := MakeObject(info, v, reg)
+		if err != nil {
+			return nil, coreSpecMakeErr(err)
+		}
+		return made, nil
+	}
+	if IsClassInstance(v) {
+		if oi, _ := AsClassInstance(v); oi.TypeRef != nil && oi.TypeRef.ID == info.ID {
+			return []Value{v}, nil
+		}
+	}
+	unified, ok := UnifyR(v, content, reg)
+	if !ok {
+		return nil, refused
+	}
+	return []Value{unified}, nil
+}
+
 // coreSpecRegistry is the fixture: a bare registry plus ONE word, so the
 // registry, signature matching, dispatch and the step loop are all exercised
 // without a word library.
@@ -783,11 +819,7 @@ func coreSpecRegistry(t *testing.T) *Registry {
 		Impl: Go(func(a []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
 			out, err := MakeHandler(a, nil, nil, reg)
 			if err != nil {
-				var be *BoruError
-				if errors.As(err, &be) {
-					return nil, err
-				}
-				return nil, &BoruError{Code: "make_error", Detail: err.Error()}
+				return nil, coreSpecMakeErr(err)
 			}
 			return out, nil
 		}),
@@ -918,28 +950,7 @@ func coreSpecRegistry(t *testing.T) *Registry {
 			// `def x (make C {…})`), an instance of that very class is bound
 			// as it is, and anything else is unified with the class.
 			if content, ok := TypeContentOf(a[0]); ok && IsClassType(&content) {
-				info, _ := AsClassType(content)
-				if a[1].Parent().Equal(TMap) {
-					made, err := MakeObject(info, a[1], reg)
-					if err != nil {
-						var be *BoruError
-						if errors.As(err, &be) {
-							return nil, err
-						}
-						return nil, &BoruError{Code: "make_error", Detail: err.Error()}
-					}
-					return made, nil
-				}
-				if IsClassInstance(a[1]) {
-					if oi, _ := AsClassInstance(a[1]); oi.TypeRef != nil && oi.TypeRef.ID == info.ID {
-						return []Value{a[1]}, nil
-					}
-				}
-				unified, ok := UnifyR(a[1], content, reg)
-				if !ok {
-					return nil, refused
-				}
-				return []Value{unified}, nil
+				return coreSpecClassBind(content, a[1], reg, refused)
 			}
 			if def := ValueType(a[0]); IsBareTypeNode(&a[0]) && def.Origin() == OriginUserDef && !HasConstraintUnify(def) {
 				root := def.Parent()
