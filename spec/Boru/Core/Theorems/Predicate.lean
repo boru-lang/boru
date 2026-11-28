@@ -406,7 +406,9 @@ theorem nur443_an_atom_names_only_a_predicate_type :
     predicate over the value: the answer is the predicate's output for
     what is already its output, and nothing where the predicate refuses
     it. `Any` folds first, and a value against a value is no membership
-    question. The node carries the rule, so the answer is the same
+    question — which is how the rule reads a BOUNDED SCALAR too: the pair
+    is settled by the lattice, the tagged value is the answer, and the
+    bounds are never read. The node carries the rule, so the answer is the same
     whether or not the unification was begun with the bindings, and
     whatever became of the type's name. -/
 theorem nur448_a_tagged_value_is_put_to_its_predicate_again :
@@ -430,6 +432,12 @@ theorem nur448_a_tagged_value_is_put_to_its_predicate_again :
         unifyO (at' incOracle) (tagged n) (.typeLit TAny) == some (tagged n) &&
         unifyO (at' incOracle) (tagged n) (.int n) == some (tagged n) &&
         unifyO (at' incOracle) (tagged n) (.typeLit TString) == none &&
+        -- against a bounded scalar over a type above it: the value, and
+        -- the bounds are never read — every `n` here is below 100
+        unifyO (at' incOracle) (tagged n) (.bounded TInteger (some (.int 100)) false none false) == some (tagged n) &&
+        unifyO (at' incOracle) (.bounded TInteger (some (.int 100)) false none false) (tagged n) == some (tagged n) &&
+        unifyO incOracle (tagged n) (.bounded TInteger (some (.int 100)) false none false) == none &&
+        unifyO (at' incOracle) (tagged n) (.bounded TString (some (.str "a")) false none false) == none &&
         -- a predicate that refuses the value: no meet with its own base
         unifyO (at' posOracle) (tagged n) (.typeLit TInteger) == (if n > 0 then some (tagged n) else none) &&
         -- where no node is known at the path, the lattice answers

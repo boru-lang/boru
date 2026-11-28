@@ -162,7 +162,7 @@ its type's name is taken for a function's, and cannot be redefined
 to a name at all (NUR442); an atom that names a type is taken for the
 type only where the type is a predicate (NUR443); and a value tagged
 with a predicate type is put to its predicate again wherever it meets a
-type above it (NUR448); and of a function shape: it has no canonical form, and prints as the raw dump of its
+type above it, and passes a bounded scalar whatever its bounds (NUR448); and of a function shape: it has no canonical form, and prints as the raw dump of its
 fields (NUR444); its meets with a type are not the lattice's — an
 unnamed shape has none with itself (NUR445); `def name shape` binds
 nothing and removes a definition (NUR446); and its rule does not read a

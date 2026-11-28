@@ -2254,13 +2254,22 @@ run ; typeq Inc ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q addq n 1 ] ] ) ) ; 
 run ; typeq Inc ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q addq n 1 ] ] ) ) ; def x ( tagq Inc 0 ) ; undef Inc ; meetq x Integer	2	ERROR:undefined_word	NUR448: the NODE carries the rule: with the name unbound, the value is still put to it
 run ; typeq Inc ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q addq n 1 ] ] ) ) ; meetq ( tagq Inc 0 ) Any	1	ERROR:undefined_word	(`Any` folds first: the value)
 run ; typeq Inc ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q addq n 1 ] ] ) ) ; meetq ( tagq Inc 0 ) 1	1	ERROR:undefined_word	(a value against a value asks no membership question)
-run ; typeq Inc ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q addq n 1 ] ] ) ) ; meetq ( tagq Inc 0 ) ( gtq 0 Integer )	1	ERROR:undefined_word	(a bounded scalar's rule comes first)
+run ; typeq Inc ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q addq n 1 ] ] ) ) ; meetq ( tagq Inc 0 ) ( gtq 0 Integer )	1	ERROR:undefined_word	NUR448: against a BOUNDED SCALAR the same rule sees two values, and settles them by the lattice: the value
 run ; typeq Inc ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q addq n 1 ] ] ) ) ; meetq ( tagq Inc 0 ) String	ERROR:fixture_no_meet	ERROR:undefined_word	(a type the value's is not under: no meet)
 run ; typeq Inc ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q addq n 1 ] ] ) ) ; def h ( fn [q [q n:Integer ] [q Any ] [q n ] ] ) ; h ( tagq Inc 0 )	1	ERROR:undefined_word	(a slot asks by the lattice, and runs nothing)
 run ; typeq Fl ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q meetq ( negq n ) ( gtq 0 Integer ) ] ] ) ) ; tagq Fl -5	5	ERROR:undefined_word	a predicate that answers the negation of a negative Integer: 5
 run ; typeq Fl ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q meetq ( negq n ) ( gtq 0 Integer ) ] ] ) ) ; meetq ( tagq Fl -5 ) Integer	ERROR:fixture_no_meet	ERROR:undefined_word	NUR448: it refuses its own output — so the value has no meet with Integer, the type it is under
 run ; typeq Fl ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q meetq ( negq n ) ( gtq 0 Integer ) ] ] ) ) ; unifyq ( tagq Fl -5 ) Number	false	ERROR:undefined_word	NUR448: nor does it unify with Number
 run ; typeq Fl ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q meetq ( negq n ) ( gtq 0 Integer ) ] ] ) ) ; meetq ( tagq Fl -5 ) Any	5	ERROR:undefined_word	(with `Any` it does)
+# NUR448, against a bounded scalar: the rule sees two values, and the bounds are
+# never read.
+run ; typeq Inc ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q addq n 1 ] ] ) ) ; meetq ( tagq Inc 0 ) ( gtq 5 Integer )	1	ERROR:undefined_word	NUR448: 1 is not above 5 — and is the meet all the same
+run ; typeq Inc ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q addq n 1 ] ] ) ) ; meetq ( betweenq 7 9 Integer ) ( tagq Inc 0 )	1	ERROR:undefined_word	NUR448: from either side, whatever the bounds
+run ; typeq Inc ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q addq n 1 ] ] ) ) ; unifyq ( tagq Inc 0 ) ( ltq 0 Integer )	true	ERROR:undefined_word	NUR448: so it unifies with a bounded scalar it is outside of
+run ; typeq Inc ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q addq n 1 ] ] ) ) ; meetq ( tagq Inc 0 ) ( notq ( gtq 0 Integer ) )	1	ERROR:undefined_word	NUR448: and with the complement of one it is inside of
+run ; typeq Inc ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q addq n 1 ] ] ) ) ; meetq ( tagq Inc 0 ) ( gtq 'a' String )	ERROR:fixture_no_meet	ERROR:undefined_word	(a bounded scalar over another base: no meet)
+run ; typeq Inc ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q addq n 1 ] ] ) ) ; typeq Big ( gtq 5 Integer ) ; meetq ( tagq Inc 0 ) Big	ERROR:fixture_no_meet	ERROR:undefined_word	(a NAMED bounded scalar asks first, and reads its bounds)
+run ; typeq Inc ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q addq n 1 ] ] ) ) ; typeq Big ( gtq 5 Integer ) ; meetq [ ( tagq Inc 0 ) ] [: Big ]	[1]	ERROR:undefined_word	NUR448: as a typed list's child the name is its content — and the bounds are not read
 
 # --- a union against a shape; a `/q` parameter -------------------------------------
 # A function shape is a type, not a plain value: a union met with one gathers

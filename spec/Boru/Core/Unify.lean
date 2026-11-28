@@ -268,14 +268,23 @@ def askNode (o : Oracle) (node cand : Value) : Option Value :=
     specific, so ITS rule answers: one side a value and the other a bare
     type is the membership question, and the predicate is run over the
     value — a value that is already its output. The answer is the new
-    output, or nothing: as the kernel has it (NUR448). `none` where the
-    pair is not of this kind. -/
+    output, or nothing: as the kernel has it (NUR448). And where the
+    other operand is a bounded scalar — a value, to that rule — the pair
+    is "a value against a value" and is settled by the lattice: the
+    tagged value is the answer, and the bounds are never read. `none`
+    where the pair is of neither kind. -/
 def retested (o : Oracle) (a b : Value) : Option (Option Value) :=
   let one (v t : Value) : Option (Option Value) :=
     match v with
     | .tagged path _ =>
       if t.isBareTypeNode && conforms path t.typeOf then (o.typeAt path).map fun node => askNode o node v
-      else none
+      else
+        -- against a BOUNDED SCALAR over a type above it, the same rule
+        -- sees two values and settles the pair by the lattice: the value,
+        -- whatever the bounds say
+        match t with
+        | .bounded base _ _ _ _ => if conforms path base then (o.typeAt path).map fun _ => some v else none
+        | _ => none
     | _ => none
   match one a b with
   | some r => some r

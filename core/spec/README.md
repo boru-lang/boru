@@ -350,7 +350,7 @@ than silently re-baselined. Each runner also **fails a row whose `go` and
 belongs in, or this stops being an honest debt list. Shrink-only, exactly as
 `parser/spec/divergent.tsv` is.
 
-It holds **1532 rows**. 1484 are a mechanism `core/ts` does not have at
+It holds **1539 rows**. 1491 are a mechanism `core/ts` does not have at
 all: closures (61 rows, the `afn` fixture — and, for an anonymous
 function of no parameters and the application that calls it, the
 `afn0q` and `applyq` fixtures; two of them NUR417, pinned as the kernel
@@ -406,12 +406,12 @@ fixtures: the constructors and what they refuse, the meet with a value,
 with another bounded scalar and with a type, the complement within the
 base, a named one at a slot and a return — two of them NUR411, one
 NUR421, four NUR433, six NUR434 and four NUR435, pinned as the kernel
-has it); and the declared predicate (142 rows, the `fnpredq` fixture,
+has it); and the declared predicate (149 rows, the `fnpredq` fixture,
 with `tagq` for its typed bind: the type and its members, the verdict's
 conventions, the one-value application, a slot and a return, a predicate
 inside a shape, the bindings a run is made against, a function put to a
 predicate — four of them NUR437, two NUR438, five NUR439, six NUR440,
-three NUR441, four NUR443 and nine NUR448, with one NUR421, one NUR426
+three NUR441, four NUR443 and fifteen NUR448, with one NUR421, one NUR426
 and two NUR435, pinned as the kernel has it); and a
 type that sits directly under Function (9 rows — four of them NUR442,
 pinned as the kernel has it); and the function shape (123 rows, the

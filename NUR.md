@@ -167,7 +167,7 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR445](#nur445) | A function shape's meets with a TYPE are not the lattice's: `(fnsig Integer Integer) unify (fnsig Integer Integer)` is `unify-fail` — a shape does not unify with itself — and so is the shape against `Function`; a NAMED shape `S` unifies with the types directly under `Any` and answers THEM (`S unify Scalar` is `Scalar`, `S unify Word` is `Word`), unifies with any other named shape (`S unify T` for `T fnsig String String`), and has no meet with `Any` or with `Function` | the Lean specification's model of the function shape, against core/go and the shipped words (2026-11-28) |
 | [NUR446](#nur446) | `def name shape` binds nothing and REMOVES a definition: with `def f fn [[n:Integer][Integer][n] [s:String][String][s]]`, `def f (fnsig Integer Integer)` leaves `f` an undefined word — the whole definition goes, the String signature with it; `def x (fnsig …)` over a value leaves `x` as it was; `def x S` for a named shape `S` binds nothing at all; and a PARAMETER handed a shape is not bound — the body reads the caller's variable, and the call's close takes a definition off the caller's name | the Lean specification's model of the function shape, against core/go and the shipped words (2026-11-28) |
 | [NUR447](#nur447) | A function shape's rule does not read a function's own PATTERN: `(fn [[5] [Integer] [1]]) unify (fnsig Integer Integer)` succeeds — a function that takes only `5` passes for one that takes any Integer, and a slot declared as the shape hands its body a function that refuses `7`; and where both carry a pattern they need only MEET — `fn [[{:Integer}] …]` satisfies `fnsig [[{:Number}] [Integer]]` | the Lean specification's model of the function shape, against core/go and the shipped words (2026-11-28) |
-| [NUR448](#nur448) | A value tagged with a predicate type is put to its predicate AGAIN wherever it meets a type above it: with `def Inc fnpred n:Integer [n add 1]` and `def x:Inc 0` (so `x` is `1`), `x unify Integer` is `2`, `def y:Integer x ; y` is `2`, `[x] unify [:Integer]` is `[2]` and `x is Integer` is `false`; and a value whose predicate refuses its own output has no meet with the type it sits under | differential fuzz of the Lean specification's model against core/go, measured through the shipped words (2026-11-28) |
+| [NUR448](#nur448) | A value tagged with a predicate type is put to its predicate AGAIN wherever it meets a type above it: with `def Inc fnpred n:Integer [n add 1]` and `def x:Inc 0` (so `x` is `1`), `x unify Integer` is `2`, `def y:Integer x ; y` is `2`, `[x] unify [:Integer]` is `[2]` and `x is Integer` is `false`; a value whose predicate refuses its own output has no meet with the type it sits under; and against a bounded scalar the bounds are not read — `x unify (Integer gt 5)` is `1` | differential fuzz of the Lean specification's model against core/go, measured through the shipped words (2026-11-28) |
 | [NUR449](#nur449) | Two type bodies are equal when the engine PRINTS them alike: `((fn [[n:Integer][Integer][1]]) tor 5) eq ((fn [[n:Integer][Integer][2]]) tor 5)` is `true` (and `deq`), though the two functions are not equal; and a stored union of two such functions that is out of canonical order is never put in order, since the re-ordered union "equals" the one it would replace | review of the Lean specification's model (PR #586) and differential fuzz against core/go, measured through the shipped words (2026-11-28) |
 
 Pending records normally use a compact form (rule / divergence /
@@ -3891,6 +3891,18 @@ meet with the type it sits under:
 ```
 def Flip fnpred n:Integer [if (n gt 0) [0 sub n] [none]] ; def x:Flip 5 ; x               → -5
 def Flip fnpred n:Integer [if (n gt 0) [0 sub n] [none]] ; def x:Flip 5 ; x unify Integer → unify-fail
+```
+
+And where the other operand is a BOUNDED SCALAR over a type above the
+predicate's, the same rule sees two concrete operands — a bounded scalar
+is a value node — calls the pair "value against value", and settles it by
+the lattice. The tagged value is the answer; the bounds are never read:
+
+```
+1 unify (Integer gt 5)                                                            → unify-fail
+def Pos refine Integer ; def x:Pos 1 ; x unify (Integer gt 5)                     → unify-fail
+def Inc fnpred n:Integer [n add 1] ; def x:Inc 0 ; x unify (Integer gt 5)         → 1          (x is 1)
+def Inc fnpred n:Integer [n add 1] ; def x:Inc 0 ; def Big (Integer gt 5) ; x unify Big   → unify-fail   (a named one asks first)
 ```
 
 A parameter and a return ask by the lattice and run nothing (NUR438), so
