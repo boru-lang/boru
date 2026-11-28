@@ -13,12 +13,18 @@
   record's order. Over a bare type a source of the type is itself, and
   any other is converted.
 
-  Four things the kernel does that the rule does not say are stated as
+  AN OPTIONS TYPE — what `make Options {...}` builds — is a map's schema
+  with defaults: a field that is a bare type is required, and a field
+  that is a value is the default where the map leaves it out. Its meet
+  with a plain map is the map, checked and filled.
+
+  Five things the kernel does that the rule does not say are stated as
   the kernel has them, and marked: NUR450 (`make` reads a type handed as
   its source by the node above it), NUR451 (a record's newtype field
   leaves a plain value untagged), NUR453 (a number field refuses what
   every other scalar field converts), NUR454 (a record type has no
-  members but at a parameter and a return).
+  members but at a parameter and a return), NUR456 (an options field is
+  a default wherever it is not a bare type).
 
   Discharged by `native_decide` over the stated domains.
 -/
@@ -319,6 +325,116 @@ theorem nur454_a_record_type_has_no_members_but_at_a_return :
       out (typeq ++ defF "m:Any" "R"
              ++ [w "f", .map [("a", .int 5), ("b", .str "x"), ("c", .int 1)] false]) == "ERROR:type_error" &&
       out (typeq ++ defF "m:R" "Any" ++ [w "f", inst]) == refused)) = true := by
+  native_decide
+
+/-! ## The options type -/
+
+def opt (fields : List (String × Value)) : Value := .options fields
+/-- `a` has the default 1; `b` is a required Integer. -/
+def o1 : Value := opt [("a", .int 1), ("b", .typeLit TInteger)]
+def m (entries : List (String × Value)) : Value := .map entries false
+
+/-- AN OPTIONS TYPE AGAINST A MAP: THE MAP IS CHECKED, AND ITS MISSING
+    FIELDS FILLED. A field that is a VALUE is the default where the map
+    leaves it out, and takes any value of the default's own type where
+    the map gives one; a field that is a bare TYPE is required, and is
+    unified with what the map gives. A key the options type does not have
+    is refused. The meet is the filled map, in the options' order —
+    whichever side the options type is on. -/
+theorem an_options_type_fills_a_map :
+    (unify o1 (m [("b", .int 2)]) == some (m [("a", .int 1), ("b", .int 2)]) &&
+     unify (m [("b", .int 2)]) o1 == some (m [("a", .int 1), ("b", .int 2)]) &&
+     unify o1 (m [("b", .int 2), ("a", .int 5)]) == some (m [("a", .int 5), ("b", .int 2)]) &&
+     unify o1 (m []) == none &&
+     unify o1 (m [("b", .str "x")]) == none &&
+     unify o1 (m [("a", .str "x"), ("b", .int 2)]) == none &&
+     unify o1 (m [("a", .int 5), ("b", .int 2), ("c", .int 3)]) == none &&
+     -- every default is its own, and takes its own type
+     ([Value.int 1, .str "d", .bool true, .map [("x", .int 1)] false].all fun dflt =>
+        unify (opt [("a", dflt)]) (m []) == some (m [("a", dflt)]) &&
+        optionsDefault dflt == some dflt) &&
+     (texts.all fun n => unify (opt [("a", .int 1)]) (m [("a", .int n)]) == some (m [("a", .int n)])) &&
+     -- a bare type has no default
+     optionsDefault (.typeLit TInteger) == none && optionsDefault (.typeLit TAny) == none &&
+     optionsDefault (.typeLit TNone) == some (.typeLit TNone)) = true := by
+  native_decide
+
+/-- WHAT AN OPTIONS TYPE MEETS BESIDE A MAP. `Map` and `Node` leave it
+    standing, as `Any` does. A typed map, a record type and anything that
+    is no map have no meet with it. Two options types meet by NAME — the
+    order does not matter, and the left one's is kept: as many fields,
+    each a field of the other, the pairs meeting. -/
+theorem what_an_options_type_meets :
+    (unify o1 (.typeLit TMap) == some o1 && unify (.typeLit TMap) o1 == some o1 &&
+     unify o1 (.typeLit "Node") == some o1 && unify o1 (.typeLit TAny) == some o1 &&
+     unify o1 (.typedMap (.typeLit TInteger) []) == none &&
+     unify o1 ab == none && unify o1 (.int 5) == none && unify o1 (.typeLit TString) == none &&
+     unify o1 o1 == some o1 &&
+     unify o1 (opt [("b", .typeLit TInteger), ("a", .int 1)]) == some o1 &&
+     unify (opt [("b", .typeLit TInteger), ("a", .int 1)]) o1 == some (opt [("b", .typeLit TInteger), ("a", .int 1)]) &&
+     unify o1 (opt [("a", .typeLit TInteger), ("b", .int 5)]) == some (opt [("a", .int 1), ("b", .int 5)]) &&
+     unify o1 (opt [("a", .int 2), ("b", .typeLit TInteger)]) == none &&
+     unify o1 (opt [("a", .int 1)]) == none &&
+     o1.typeOf == TMap && canon o1 == "options{a:1 b:Integer}" && !o1.isPlain) = true := by
+  native_decide
+
+/-- A UNION AS A FIELD. `None` among the alternatives makes the field
+    optional: left out, it is `None`. Otherwise the first alternative
+    that is a value is the default. Given, the field is the map's value
+    where an alternative takes it. -/
+theorem a_union_as_an_options_field :
+    (let optNone := opt [("a", .disjunct [.typeLit TInteger, .typeLit TNone])]
+     let orDflt := opt [("a", .disjunct [.typeLit TInteger, .str "dflt"])]
+     unify optNone (m []) == some (m [("a", .typeLit TNone)]) &&
+     unify optNone (m [("a", .int 5)]) == some (m [("a", .int 5)]) &&
+     unify optNone (m [("a", .str "x")]) == none &&
+     unify orDflt (m []) == some (m [("a", .str "dflt")]) &&
+     unify orDflt (m [("a", .int 5)]) == some (m [("a", .int 5)]) &&
+     unify orDflt (m [("a", .str "q")]) == some (m [("a", .str "q")]) &&
+     unify orDflt (m [("a", .bool true)]) == none) = true := by
+  native_decide
+
+/-- AS THE KERNEL HAS IT (NUR456): AN OPTIONS FIELD IS A DEFAULT WHEREVER
+    IT IS NOT A BARE TYPE. A union of two VALUES is two defaults: the
+    field takes any value of their type — `3` for `1 tor 2`, which the
+    union itself refuses. A bounded scalar and a typed container are
+    defaults too: the map's value need only be of the base type, and
+    where the map leaves the field out the field IS the type. -/
+theorem nur456_an_options_field_is_a_default_wherever_it_is_not_a_bare_type :
+    (let oneOrTwo : Value := .disjunct [.int 1, .int 2]
+     let big : Value := .bounded TInteger (some (.int 10)) false none false
+     let ints : Value := .typedList (.typeLit TInteger) []
+     unify oneOrTwo (.int 3) == none &&
+     unify (opt [("a", oneOrTwo)]) (m [("a", .int 3)]) == some (m [("a", .int 3)]) &&
+     unify (opt [("a", oneOrTwo)]) (m [("a", .str "x")]) == none &&
+     unify (opt [("a", oneOrTwo)]) (m []) == some (m [("a", .int 1)]) &&
+     unify big (.int 5) == none &&
+     unify (opt [("a", big)]) (m [("a", .int 5)]) == some (m [("a", .int 5)]) &&
+     unify (opt [("a", big)]) (m []) == some (m [("a", big)]) &&
+     unify ints (quot [.str "x"]) == none &&
+     unify (opt [("a", ints)]) (m [("a", quot [.str "x"])]) == some (m [("a", quot [.str "x"])]) &&
+     unify (opt [("a", ints)]) (m []) == some (m [("a", ints)]) &&
+     optionsBase big == TInteger && optionsBase ints == TList) = true := by
+  native_decide
+
+/-- `make Options` BUILDS AN OPTIONS TYPE from a map, each field resolved
+    as a record's is; an options type is no type `make` builds over. A
+    name bound to one is a node under `Map`; as a return's declaration it
+    is `Map` with the options type as the pattern. -/
+theorem make_options_builds_an_options_type :
+    (mk (.typeLit "Ideal/Options") (m [("a", .int 1), ("b", .word { name := "Integer" })]) == .ok o1 &&
+     mk (.typeLit "Ideal/Options") (.int 5) == .error "make_error" &&
+     mk (.typeLit "Ideal/Options") (.typedMap (.typeLit TInteger) []) == .error "make_error" &&
+     mk o1 (m [("b", .int 2)]) == .error "make_error" &&
+     (let d := installed "O" o1
+      let named := node "O" o1
+      (match named with
+       | .named path body => body == o1 && mintedParent? path == some TMap
+       | _ => false) &&
+      unify named (m [("b", .int 2)]) == some (m [("a", .int 1), ("b", .int 2)]) &&
+      unify named (.typeLit TMap) == some named &&
+      FnSpec.recordBound d "O" == some (TMap, some o1) &&
+      mkIn d (rec [("o", o1)]) (m [("o", m [("b", .int 2)])]) == .ok (m [("o", m [("a", .int 1), ("b", .int 2)])]))) = true := by
   native_decide
 
 end Boru.Core.Record

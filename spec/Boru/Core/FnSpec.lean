@@ -156,6 +156,8 @@ def resolveSigFields (d : Defs) : Nat → Value → Value
 def recordBound (d : Defs) (name : String) : Option (TypeId × Option Value) :=
   match d.typeBody? name with
   | some (.record fields) => some (TMap, some (.map fields false))
+  -- an OPTIONS type: `Map`, and the options type itself as the pattern
+  | some (.options fields) => some (TMap, some (.options fields))
   | _ => none
 
 /-- THE TYPE OF A RECORD'S FIELD, AS IT IS WRITTEN (core/go
@@ -195,6 +197,7 @@ def resolveSigType (d : Defs) : Value → R (TypeId × Option Value)
   | .newtype path => pure (path, none)
   | v@(.named path _) => pure (path, some v)
   | .record fields => pure (TMap, some (.map fields false))
+  | .options fields => pure (TMap, some (.options fields))
   | .word w =>
     match recordBound d w.name <|> typeBound d w.name with
     | some r => pure r

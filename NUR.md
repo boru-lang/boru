@@ -175,6 +175,7 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR453](#nur453) | A record's NUMBER field refuses a value that is no number, where every other scalar field converts: `make R {a:"7"}` for `a:Integer` is a `type_error` though `make Integer "7"` is `7`, while a String field makes `7` into `"7"` and a Boolean field makes it `true` | the Lean specification's model of `make` and the record type, against core/go and the shipped words (2026-11-28) |
 | [NUR454](#nur454) | A record type has no members but at a parameter and a return: `(make R {a:5 b:"x"}) is R` is `false`, `R unify {a:5 b:"x"}` fails, `def x:R {a:5 b:"x"}` is a `type_error` and `[{…}] unify [:R]` fails — while `m:R` as a parameter takes any map that has the fields (extra ones too) and `R` as a return takes a map of exactly the fields | the Lean specification's model of `make` and the record type, against core/go and the shipped words (2026-11-28) |
 | [NUR455](#nur455) | A predicate's verdict memo hands a repeated candidate back AS ITSELF, and is keyed by the candidate's printed form: with `def Inc fnpred n:Integer [n add 1]`, `[5 5] unify [:Inc]` is `[6 5]`, `{a:5 b:5} unify {:Inc}` is `{a:6 b:5}`, `def x:[:Inc] [5 5]` binds `[6 5]` and a record of two `Inc` fields made from `{a:5 b:5}` is `{a:6 b:5}`; and a value tagged with a predicate type takes the verdict its payload was given a moment before | differential fuzz of the Lean specification's model against core/go, measured through the shipped words (2026-11-28) |
+| [NUR456](#nur456) | An options field is a DEFAULT wherever it is not a bare type — a union's literal alternatives, a bounded scalar, a typed container: `(make Options {a:(1 tor 2)}) unify {a:3}` is `{a:3}` though `(1 tor 2) unify 3` fails; `(make Options {a:(Integer gt 10)}) unify {a:5}` is `{a:5}` and against `{}` the field IS `(Integer gt 10)`; `(make Options {a:[:Integer]}) unify {a:["x"]}` is `{a:['x']}` | the Lean specification's model of the options type, against core/go and the shipped words (2026-11-28) |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -4205,5 +4206,47 @@ neither column would agree with the specification).
 **Proposed verdict:** resolve by fix — the memo stores the run's OUTPUT
 with its verdict and answers a hit with it, and its key is the
 candidate's identity (type and value), not its print.
+
+---
+
+## NUR456 — an options field is a default wherever it is not a bare type {#nur456}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · silent (a constraint that constrains nothing)
+
+**Rule:** an options field is either a TYPE — the caller must give a
+value of it — or a VALUE, which is the default the caller may replace
+(`core/go/value.go`, `OptionsTypeInfo`: "Concrete values serve as
+defaults …; type literals require the caller to provide a value"). A
+union, a bounded scalar and a typed container are types: `(1 tor 2)
+unify 3` fails, `5 unify (Integer gt 10)` fails, `["x"] unify [:Integer]`
+fails.
+
+**Divergence:** the test for "a value" is `optVal.Data() != nil`
+(`core/go/unify_options.go`, `unifyOptionsField`, `optionsDefault`), and
+every type that is not a bare lattice node carries data. Such a field is
+read as a DEFAULT: the map's value need only be of the default's base
+type (`optionsBaseType`), and where the map leaves the field out it gets
+the type itself as its value. A union is walked alternative by
+alternative with the same test, so its literal alternatives are each a
+default too:
+
+```
+(make Options {a:(1 tor 2)}) unify {a:3}           → {a:3}                (any Integer passes)
+(make Options {a:(1 tor 2)}) unify {a:"x"}         → unify-fail
+(make Options {a:(Integer gt 10)}) unify {a:5}     → {a:5}                (the bounds are not read)
+(make Options {a:(Integer gt 10)}) unify {}        → {a:(Integer gt 10)}  (the field is the TYPE)
+(make Options {a:[:Integer]}) unify {a:["x"]}      → {a:['x']}            (any list passes)
+(make Options {a:[:Integer]}) unify {}             → {a:[:Integer]}
+```
+
+`core/spec/divergent.tsv` pins it through `makeq Options`, and the Lean
+specification states it (`Unify.lean` `optionsField`, `optionsDefault`,
+`optionsBase`; `Theorems/Record.lean`
+`nur456_an_options_field_is_a_default_wherever_it_is_not_a_bare_type`).
+
+**Proposed verdict:** resolve by fix — "a value" is a plain value
+(`isPlainValue`, the test the disjunct rule already uses): a field that
+is a type of any kind is unified with what the map gives, and has no
+default; a union's alternatives are tried by unification.
 
 ---

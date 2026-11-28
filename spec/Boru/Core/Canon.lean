@@ -134,6 +134,7 @@ def canon : Value → String
   -- a record type has no source spelling either: the engine's print,
   -- its fields as the engine prints a value
   | .record fields => "record{" ++ " ".intercalate (debugEntries fields) ++ "}"
+  | .options fields => "options{" ++ " ".intercalate (debugEntries fields) ++ "}"
   -- a bounded scalar reads in the comparison vocabulary: its base, then
   -- each bound it has — `(Integer gt 10)`, `(Integer gte 1 lte 5)`
   | .bounded base lo li hi hInc =>

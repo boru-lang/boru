@@ -94,7 +94,7 @@ mutual
     `[: Integer ]` are not. -/
 def Value.isPlain : Value → Bool
   | .typeLit _ | .named _ _ | .newtype _ | .typedList _ _ | .typedMap _ _ | .disjunct _ | .negation _
-  | .bounded _ _ _ _ _ | .fn _ _ _ _ | .fnShape _ | .record _ => false
+  | .bounded _ _ _ _ _ | .fn _ _ _ _ | .fnShape _ | .record _ | .options _ => false
   | .list elems _ => allPlain elems
   | .map entries _ => allPlainEntries entries
   | .quoted v => v.isPlain
@@ -299,6 +299,38 @@ def predicateInput? (sigs : List Sig) : Option TypeId :=
   | some t :: rest => if t != TAny && rest.all (· == some t) then some t else none
   | _ => none
 
+/-! ## Options
+
+An options type is a map's schema with DEFAULTS (core/go/unify_options.go). -/
+
+/-- THE TYPE A VALUE IS READ BY WHERE THE KERNEL ASKS ITS `Parent()`: a
+    value's own type — and for a bare TYPE the node ABOVE it. A root has
+    none. -/
+def Value.parentType? (v : Value) : Option TypeId :=
+  if v.isBareTypeNode then ((typeChain v.typeOf).drop 1).head? else some v.typeOf
+
+/-- A FIELD'S DEFAULT (core/go `optionsDefault`): what the field is where
+    the map leaves it out. A VALUE is its own default. A union's is
+    `None` where an alternative is `None`, and otherwise its first
+    alternative that is a value. A bare type has none: the field is
+    required. -/
+def optionsDefault (v : Value) : Option Value :=
+  match v with
+  | .disjunct alts =>
+    if alts.any Value.isNoneShape then some (.typeLit TNone)
+    else alts.find? fun a => a.isConcrete && !a.isDisjunct
+  | v => if v.isNoneShape then some v else if v.isConcrete then some v else none
+
+/-- THE BASE TYPE OF A DEFAULT (core/go `optionsBaseType`): the scalar
+    family the default is of, or the type it sits at. -/
+def optionsBase (v : Value) : TypeId :=
+  let t := v.typeOf
+  if conforms t TInteger then TInteger
+  else if conforms t "Scalar/Number/Float" then "Scalar/Number/Float"
+  else if conforms t TString then TString
+  else if conforms t TBoolean then TBoolean
+  else t
+
 /-! ## Function shapes
 
 A function shape is a function minus its body, and a type: its members
@@ -450,6 +482,17 @@ def unifyRest (o : Oracle) : Nat → Value → Value → Option Value
         (match a, b with
          | .record fa, .record fb => (unifyFields o fuel fa fb).map .record
          | _, _ => none)
+      -- AN OPTIONS TYPE (core/go `unifyOptionsFamily`): against another
+      -- the fields meet by NAME, in the left one's order; against a plain
+      -- map the map is checked and its missing fields filled; `Map` and
+      -- `Node` leave it standing; anything else has no meet
+      else if (match a with | .options _ => true | _ => false) || (match b with | .options _ => true | _ => false) then
+        (match a, b with
+         | .options fa, .options fb =>
+           if fa.length != fb.length then none else (unifyBag o fuel fa fb).map .options
+         | .options f, other => optionsAgainst o fuel f other
+         | other, .options f => optionsAgainst o fuel f other
+         | _, _ => none)
       -- A FUNCTION SHAPE (core/go `unifyFnUndefShape`): against a FUNCTION
       -- that satisfies it the meet is the function; against anything
       -- else — another shape, itself, a type — there is none (NUR445, as
@@ -514,6 +557,73 @@ def unifyFields (o : Oracle) : Nat → List (String × Value) → List (String �
       | some v, some rest => some ((ka, v) :: rest)
       | _, _ => none
   | _ + 1, _, _ => none
+
+/-- THE FIELDS OF TWO OPTIONS TYPES (core/go `unifyFieldBags`, order-free):
+    every field of the left is a field of the right, and the two meet;
+    the result keeps the left's order. -/
+def unifyBag (o : Oracle) : Nat → List (String × Value) → List (String × Value) → Option (List (String × Value))
+  | 0, _, _ => none
+  | _ + 1, [], _ => some []
+  | fuel + 1, (k, va) :: ra, fb =>
+    match fb.lookup k with
+    | none => none
+    | some vb =>
+      match unifyInner o fuel va vb, unifyBag o fuel ra fb with
+      | some v, some rest => some ((k, v) :: rest)
+      | _, _ => none
+
+/-- AN OPTIONS TYPE AGAINST A VALUE THAT IS NOT ONE (core/go
+    `unifyOptionsFamily`). `Map` — and `Node`, which stands for it —
+    leave the options type standing. A PLAIN MAP is checked against it: a
+    key the options type does not have is refused; each field, in the
+    options' order, is the map's value where the map has one that the
+    field takes, and the field's default where it has none — a field
+    with no default is required. The meet is the filled map. A record, a
+    typed map and anything that is no map have no meet. -/
+def optionsAgainst (o : Oracle) : Nat → List (String × Value) → Value → Option Value
+  | 0, _, _ => none
+  | fuel + 1, fields, other =>
+    match other with
+    | .typeLit t => if t == TMap || t == TNode then some (.options fields) else none
+    | .map entries _ =>
+      if entries.any (fun (k, _) => (fields.lookup k).isNone) then none
+      else (optionsFill o fuel fields entries).map (.map · false)
+    | _ => none
+
+def optionsFill (o : Oracle) : Nat → List (String × Value) → List (String × Value) → Option (List (String × Value))
+  | 0, _, _ => none
+  | _ + 1, [], _ => some []
+  | fuel + 1, (k, optVal) :: rest, entries =>
+    let here : Option Value := match entries.lookup k with
+      | none => optionsDefault optVal
+      -- the map's values have their words resolved; the options type's
+      -- own fields are read as they were written
+      | some cVal => optionsField o fuel optVal (resolveWordsDeep cVal)
+    match here, optionsFill o fuel rest entries with
+    | some v, some more => some ((k, v) :: more)
+    | _, _ => none
+
+/-- ONE FIELD AGAINST THE MAP'S VALUE (core/go `unifyOptionsField`). A
+    union: the first alternative that takes the value. A DEFAULT — any
+    field that is a value — takes any value of the default's base type,
+    whatever the default is. A bare type: the two are unified. -/
+def optionsField (o : Oracle) : Nat → Value → Value → Option Value
+  | 0, _, _ => none
+  | fuel + 1, optVal, cVal =>
+    match optVal with
+    | .disjunct alts => optionsAlts o fuel alts cVal
+    | _ =>
+      if optVal.isConcrete then
+        (if cVal.parentType?.any (conforms · (optionsBase optVal)) then some cVal else none)
+      else unifyInner o fuel optVal cVal
+
+def optionsAlts (o : Oracle) : Nat → List Value → Value → Option Value
+  | 0, _, _ => none
+  | _ + 1, [], _ => none
+  | fuel + 1, alt :: rest, cVal =>
+    match optionsField o fuel alt cVal with
+    | some v => some v
+    | none => optionsAlts o fuel rest cVal
 
 /-- A NAMED TYPE against anything that is not one (core/go
     `DisjunctUnifier.Unify`, `BindingBodyUnifier.Unify`). What the type

@@ -221,6 +221,9 @@ written; an empty list, and an element that is no map, is
 (`MakeHandler`), the type first and the source second. Its refusals that
 carry no taxonomy code — a field left out, a field the record does not
 have, a first argument that is no type — are the fixture's `make_error`.
+`makeq Options {q field: … }` BUILDS an options type, as `make Options
+{...}` does: a field that is a bare type is required, and a field that
+is a value is its default.
 
 ### A splice marker
 
@@ -359,7 +362,7 @@ than silently re-baselined. Each runner also **fails a row whose `go` and
 belongs in, or this stops being an honest debt list. Shrink-only, exactly as
 `parser/spec/divergent.tsv` is.
 
-It holds **1680 rows**. 1632 are a mechanism `core/ts` does not have at
+It holds **1739 rows**. 1691 are a mechanism `core/ts` does not have at
 all: closures (61 rows, the `afn` fixture — and, for an anonymous
 function of no parameters and the application that calls it, the
 `afn0q` and `applyq` fixtures; two of them NUR417, pinned as the kernel
@@ -438,7 +441,11 @@ of them NUR454, pinned as the kernel has it); and `make` (78 rows, the
 and from a list of field maps, what is refused, a field's value made to
 its type, the conversions, a newtype as the target — five of them
 NUR450, two NUR451, two NUR453 and two NUR454, pinned as the kernel has
-it). Ten are a difference in a mechanism both have:
+it); and the options type (59 rows, through `makeq Options`: the type,
+its meet with a map — the check, the defaults filled — with `Map`, with
+another options type, a union as a field, a named one at a slot and a
+return and as a record's field — five of them NUR456, pinned as the
+kernel has it). Ten are a difference in a mechanism both have:
 `core/ts` puts a list argument's quoted BINDING in the args list, where
 the kernel puts the argument (two rows), and hands a waiting word the
 paren expression a name is bound to as code, where the kernel runs it as

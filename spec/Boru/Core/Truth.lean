@@ -69,6 +69,7 @@ def truthOf (v : Value) : Bool :=
   -- a function shape renders, and not as the empty text
   | .fnShape _ => true
   | .record _ => true
+  | .options _ => true
   -- a union renders as its alternatives
   | .disjunct alts => !rendersFalse (v.size + 1) (.disjunct alts)
   | .atom name => name != "false" && !name.isEmpty
