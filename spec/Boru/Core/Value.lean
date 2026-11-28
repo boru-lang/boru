@@ -129,6 +129,9 @@ inductive Value where
   | typedMap (child : Value) (entries : List (String × Value))
   /-- `Type/Disjunct` — a union of alternatives. -/
   | disjunct (alts : List Value)
+  /-- `Type/Negation` — the COMPLEMENT of a type: its members are the
+      values the inner type does not admit. -/
+  | negation (inner : Value)
   /-- `Word/__PE` — a deferred paren expression held as ONE value (what a
       map value like `{a: (1 add 2)}` is). -/
   | parenExpr (items : List Value)
@@ -373,6 +376,7 @@ def typeOf : Value → TypeId
   | typedList _ _ => "Node/List"
   | typedMap _ _ => "Node/Map"
   | disjunct _ => "Type/Disjunct"
+  | negation _ => "Type/Negation"
   | parenExpr _ => "Word/__PE"
   | splice _ => "Word/__SP"
   | word _ => "Word"
@@ -431,6 +435,7 @@ def Value.size : Value → Nat
   | .typedList c elems => 1 + c.size + sizeList elems
   | .typedMap c entries => 1 + c.size + sizeEntries entries
   | .disjunct alts => 1 + sizeList alts
+  | .negation inner => 1 + inner.size
   | .parenExpr items => 1 + sizeList items
   | .splice v => 1 + v.size
   | .named _ body => 1 + body.size
@@ -492,6 +497,7 @@ def Value.mapTypes (f : TypeId → TypeId) : Value → Value
   | .typedList c es => .typedList (c.mapTypes f) (mapTypesList f es)
   | .typedMap c en => .typedMap (c.mapTypes f) (mapTypesEntries f en)
   | .disjunct alts => .disjunct (mapTypesList f alts)
+  | .negation inner => .negation (inner.mapTypes f)
   | .parenExpr items => .parenExpr (mapTypesList f items)
   | .splice v => .splice (v.mapTypes f)
   | .quoted v => .quoted (v.mapTypes f)

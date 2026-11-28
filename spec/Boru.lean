@@ -30,4 +30,5 @@ import Boru.Core.Theorems.Splice
 import Boru.Core.Theorems.ZeroArg
 import Boru.Core.Theorems.TypeInstall
 import Boru.Core.Theorems.Newtype
+import Boru.Core.Theorems.Negation
 

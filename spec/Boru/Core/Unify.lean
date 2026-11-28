@@ -92,7 +92,8 @@ mutual
     disjunct, a function — and, for a list or a map, holding only such
     values. `[1 2]` is one; `[Integer]` and `[: Integer ]` are not. -/
 def Value.isPlain : Value → Bool
-  | .typeLit _ | .named _ _ | .newtype _ | .typedList _ _ | .typedMap _ _ | .disjunct _ | .fn _ _ _ => false
+  | .typeLit _ | .named _ _ | .newtype _ | .typedList _ _ | .typedMap _ _ | .disjunct _ | .negation _
+  | .fn _ _ _ => false
   | .list elems _ => allPlain elems
   | .map entries _ => allPlainEntries entries
   | .quoted v => v.isPlain
@@ -153,12 +154,16 @@ def unifyInner : Nat → Value → Value → Option Value
       -- a meet should be — NUR422: the answer depends on the order)
       (match body with
        | .disjunct alts => if a == b then unifySameOrSubtype a b else unifyDisjunct fuel alts b
+       | .negation inner => if a == b then unifySameOrSubtype a b else unifyNegation fuel inner b
        | _ => unifySameOrSubtype a b)
     | .named _ body, _ => unifyNamed fuel a body b
     | _, .named _ body => unifyNamed fuel b body a
     -- a disjunct rules next, whichever side it is on
     | .disjunct alts, _ => unifyDisjunct fuel alts b
     | _, .disjunct alts => unifyDisjunct fuel alts a
+    -- then a complement — before the roots and `Any`
+    | .negation inner, _ => unifyNegation fuel inner b
+    | _, .negation inner => unifyNegation fuel inner a
     | _, _ =>
       if a.isNeverShape then foldDegen Value.isNeverShape a b
       else if b.isNeverShape then foldDegen Value.isNeverShape b a
@@ -222,9 +227,37 @@ def unifyNamed : Nat → Value → Value → Value → Option Value
   | fuel + 1, node, body, other =>
     match body with
     | .disjunct alts => unifyDisjunct fuel alts other
+    | .negation inner => unifyNegation fuel inner other
     | _ =>
       if !other.isConcrete then unifySameOrSubtype node other
       else unifyInner fuel (resolveWordsDeep other) (resolveWordsDeep body)
+
+/-- A COMPLEMENT against anything (core/go `unifyNegation`).
+
+      * `Any` leaves the complement whole.
+      * A VALUE — anything with a payload, a union or another complement
+        among them — is a member exactly when it does NOT unify with the
+        inner type: then the answer is the value, and otherwise nothing.
+      * A TYPE is refused when it is wholly inside the inner type — it is
+        the inner type or under it — and is otherwise handed back WHOLE:
+        the complement cannot carve a part out of a type. "Inside" is read
+        off the inner type's NODE, so a complement of a literal or of a
+        typed container reads as the complement of its whole type here
+        (NUR431); and where the inner type is itself a union or a
+        complement the test is not made, and the type passes.
+
+    Two complements have no meet of their own: one is a VALUE to the
+    other's rule, and unifies with its inner type unless that type is
+    wholly inside its own (NUR430). -/
+def unifyNegation : Nat → Value → Value → Option Value
+  | 0, _, _ => none
+  | fuel + 1, inner, val =>
+    if val.isAnyShape then some (.negation inner)
+    else if val.isConcrete then
+      (if (unifyInner fuel inner val).isNone then some val else none)
+    else
+      let plainRef := match inner with | .disjunct _ | .negation _ => false | _ => true
+      if plainRef && conforms val.typeOf inner.typeOf then none else some val
 
 /-- A disjunct against a value (core/go/unify_disjunct.go `unifyDisjunct`).
     ONE rule: the meet is the disjunct of the meets of its alternatives
@@ -410,6 +443,21 @@ def unifySide : Nat → List (String × Value) → List (String × Value) → Op
 
 end
 
+/-- THE COMPLEMENT OF A TYPE (core/go `NegateType`, the `tnot` word). A
+    name bound to a type that carries content is its content. The
+    complement of `Never` is `Any`, and of `Any` `Never`; the complement
+    of a complement is the inner type; anything else is negated as it
+    stands. -/
+def negateType (v : Value) : Value :=
+  let inner := match v.unquote with
+    | .named _ body => body
+    | v => v
+  match inner with
+  | .typeLit t =>
+    if t == TNever then .typeLit TAny else if t == TAny then .typeLit TNever else .negation inner
+  | .negation x => x
+  | _ => .negation inner
+
 /-- Unification as the kernel's clients call it (`UnifyR`): resolve the
     words inside both shapes, then take the meet. -/
 def unify (a b : Value) : Option Value :=
@@ -444,6 +492,9 @@ def memberMatch (node v : Value) : Bool :=
   | .named path (.disjunct alts) =>
     if v.isTypeLiteral then conforms v.typeOf path
     else (unifyDisjunct (2 * (sizeList alts + v.size) + 8) alts v).isSome
+  | .named path (.negation inner) =>
+    if v.isBareTypeNode then conforms v.typeOf path
+    else (unifyNegation (2 * (inner.size + v.size) + 8) inner v).isSome
   | .named path body =>
     if !v.isConcrete then conforms v.typeOf path else unifies v body
   | _ => false

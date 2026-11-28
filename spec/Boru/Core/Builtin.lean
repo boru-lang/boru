@@ -86,7 +86,8 @@ namespace Value
     `TypeMembership`). -/
 def isType (v : Value) : Bool :=
   match v.unquote with
-  | typeLit _ | named _ _ | newtype _ | typedList _ _ | typedMap _ _ | disjunct _ | fn _ _ _ => true
+  | typeLit _ | named _ _ | newtype _ | typedList _ _ | typedMap _ _ | disjunct _ | negation _
+  | fn _ _ _ => true
   | _ => false
 
 /-- `v` is a value of type `t` (the kernel's `Value.Is`). By default the
