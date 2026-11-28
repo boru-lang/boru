@@ -87,7 +87,7 @@ namespace Value
 def isType (v : Value) : Bool :=
   match v.unquote with
   | typeLit _ | named _ _ | newtype _ | typedList _ _ | typedMap _ _ | disjunct _ | negation _ | fnShape _
-  | record _ | options _ | classType _ _ _ _ _
+  | record _ | options _ | table _ | classType _ _ _ _ _
   | bounded _ _ _ _ _ | fn _ _ _ _ => true
   | _ => false
 

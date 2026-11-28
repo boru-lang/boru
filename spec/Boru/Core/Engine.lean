@@ -1511,7 +1511,9 @@ def execMatch (nat : Natives) :
           -- name shadows one
           let defs := captured.foldl (fun d (nm, v) => d.push nm v) defs
           -- a list argument is bound QUOTED: the body reads it as data
-          let bind (a : Value) : Value := if a.isListShape && !a.isQuoted then .quoted a else a
+          -- (a TABLE TYPE is a value at `List`, and is bound quoted too)
+          let isTable (a : Value) : Bool := match a with | .table _ => true | _ => false
+          let bind (a : Value) : Value := if (a.isListShape || isTable a) && !a.isQuoted then .quoted a else a
           -- (an argument that is a type directly under Function is not
           -- bound — the definition install binds nothing for one — though
           -- the frame's close still unbinds the name: NUR442, as the

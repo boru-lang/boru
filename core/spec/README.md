@@ -239,6 +239,13 @@ class, and a replacement the parent's field refuses, are
 identity the kernel drew for it at random, so no row pins one's print:
 a row binds it first — `def k ( classq … )` names it `Ideal/k`.
 
+`tableq R` builds a TABLE TYPE — what `refine Table Row` runs: the
+fields of a record type, or of a name bound to one, as the type of a
+list of rows; anything else is `tableq_invalid_spec`. `makeq T [q [q …
+] … ]` makes a table of it. A table type's canonical form is the empty
+list (NUR461), so a row that shows one's fields reads its text: `makeq
+String ( tableq … )`.
+
 ### A splice marker
 
 `s( item )` writes a SPLICE MARKER (`Word/__SP`) wrapping one item, as
@@ -376,7 +383,7 @@ than silently re-baselined. Each runner also **fails a row whose `go` and
 belongs in, or this stops being an honest debt list. Shrink-only, exactly as
 `parser/spec/divergent.tsv` is.
 
-It holds **1854 rows**. 1806 are a mechanism `core/ts` does not have at
+It holds **1922 rows**. 1874 are a mechanism `core/ts` does not have at
 all: closures (61 rows, the `afn` fixture — and, for an anonymous
 function of no parameters and the application that calls it, the
 `afn0q` and `applyq` fixtures; two of them NUR417, pinned as the kernel
@@ -467,7 +474,11 @@ identity, a class that extends a class, a name bound under a class, a
 class bound as a value and the name that reserves, and a class copied
 under another type name — one of them NUR453, two NUR456, one NUR457,
 one NUR458, three NUR459 and seven NUR460, pinned as the kernel has
-it). Ten are a difference in a mechanism both have:
+it); and the table type (68 rows, the `tableq` fixture: the type and
+its print, a table against a table and against everything else, a named
+one at a slot and a return, and a table made of rows — what a row is,
+what is refused, a field's value — four of them NUR461 and eleven
+NUR462, pinned as the kernel has it). Ten are a difference in a mechanism both have:
 `core/ts` puts a list argument's quoted BINDING in the args list, where
 the kernel puts the argument (two rows), and hands a waiting word the
 paren expression a name is bound to as code, where the kernel runs it as
