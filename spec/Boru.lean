@@ -37,4 +37,5 @@ import Boru.Core.Theorems.FnShape
 import Boru.Core.Theorems.Record
 import Boru.Core.Theorems.Class
 import Boru.Core.Theorems.Table
+import Boru.Core.Theorems.Surface
 

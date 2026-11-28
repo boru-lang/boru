@@ -1728,7 +1728,8 @@ def oracleAt (nat : Natives) : Nat → Defs → Oracle
         | .error _ => none
       nodeOf := defs.predicateNode?
       armed := true
-      typeAt := defs.predicateAt? }
+      typeAt := defs.predicateAt?
+      exposes := defs.exposes? }
 
 /-- RUN A DECLARED PREDICATE OVER A CANDIDATE (core/go `RunPredicate`).
 

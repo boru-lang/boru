@@ -246,6 +246,17 @@ list of rows; anything else is `tableq_invalid_spec`. `makeq T [q [q …
 list (NUR461), so a row that shows one's fields reads its text: `makeq
 String ( tableq … )`.
 
+`surfq {q op: [q [q Self ] [q T ] ] … }` builds a SURFACE — what
+`surface {...}` runs: a map of operation name to the shape a conforming
+type must have a function for, each member read as `fnsig` reads its
+list, with `Self` where the type stands. A schema of no operations, and
+a member that is no shape, are `surface_error`. `exposesq Surface Type`
+is `Type exposes Surface`: every operation must have, under its name, a
+signature satisfying its shape with `Self` the type, or the declaration
+is `surface_unsatisfied`; an argument of the wrong kind is
+`exposes_error`. A surface no program named prints as the kernel's dump
+of it, an address among it (NUR464), so no row shows one.
+
 ### A splice marker
 
 `s( item )` writes a SPLICE MARKER (`Word/__SP`) wrapping one item, as
@@ -383,7 +394,7 @@ than silently re-baselined. Each runner also **fails a row whose `go` and
 belongs in, or this stops being an honest debt list. Shrink-only, exactly as
 `parser/spec/divergent.tsv` is.
 
-It holds **1944 rows**. 1896 are a mechanism `core/ts` does not have at
+It holds **2020 rows**. 1972 are a mechanism `core/ts` does not have at
 all: closures (61 rows, the `afn` fixture — and, for an anonymous
 function of no parameters and the application that calls it, the
 `afn0q` and `applyq` fixtures; two of them NUR417, pinned as the kernel
@@ -482,7 +493,14 @@ NUR462, pinned as the kernel has it); and a typed list as `make`'s
 source (9 rows: the rows of a table, one row, a record's values); and
 types that differ only in the order of their fields (13 rows: a union
 of two records, options types or tables — eight of them NUR463, pinned
-as the kernel has it). Ten are a difference in a mechanism both have:
+as the kernel has it); and the surface (76 rows, the `surfq` and
+`exposesq` fixtures: the contract and its print, a type that exposes
+one — what satisfies an operation, what is refused — a surface against
+a value and a type, at a slot and a return, a surface under a plain
+name and installed from one, a surface written out against a union and
+a complement, a type named after it exposed the surface, a surface in
+an operation's pattern, and a schema that is a typed container — seven
+of them NUR465, pinned as the kernel has it). Ten are a difference in a mechanism both have:
 `core/ts` puts a list argument's quoted BINDING in the args list, where
 the kernel puts the argument (two rows), and hands a waiting word the
 paren expression a name is bound to as code, where the kernel runs it as

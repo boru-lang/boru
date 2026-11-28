@@ -190,7 +190,10 @@ where rows are asked for (NUR461); and it has no members where its type
 is asked — the table `make` built of it among them (NUR462); and a
 record, an options and a table type are equal to another of the same
 fields in any order, so a union keeps one of the two, though order is
-part of what they are (NUR463). One more
+part of what they are (NUR463); and of the surface: one no program
+named prints as a dump with an address in it (NUR464, written here as a
+fixed text); and a surface asks only its conformance set of whatever it
+meets, so it has no meet with `Any` (NUR465). One more
 is recorded and not modelled: `make Integer` of a number text beyond 64
 bits is the processor's answer (NUR452). And on one the specification
 states the rule where the kernel departs from it, with no row to pin

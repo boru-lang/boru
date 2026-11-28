@@ -94,7 +94,7 @@ mutual
     `[: Integer ]` are not. -/
 def Value.isPlain : Value → Bool
   | .typeLit _ | .named _ _ | .newtype _ | .typedList _ _ | .typedMap _ _ | .disjunct _ | .negation _
-  | .bounded _ _ _ _ _ | .fn _ _ _ _ | .fnShape _ | .record _ | .options _ | .table _ | .classType _ _ _ _ _ => false
+  | .bounded _ _ _ _ _ | .fn _ _ _ _ | .fnShape _ | .record _ | .options _ | .table _ | .surface _ _ _ _ | .classType _ _ _ _ _ => false
   | .list elems _ => allPlain elems
   | .map entries _ => allPlainEntries entries
   | .quoted v => v.isPlain
@@ -232,6 +232,10 @@ structure Oracle where
       which every holder of the node reaches). It answers armed or not:
       the node carries what it needs. -/
   typeAt : TypeId → Option Value := fun _ => none
+  /-- Whether the type at a path EXPOSES the surface of an identity
+      (core/go `SurfaceInfo.Conform`, which a surface holds by pointer):
+      the type itself, not one above it. It answers armed or not. -/
+  exposes : Nat → TypeId → Bool := fun _ _ => false
 
 namespace Oracle
 
@@ -254,6 +258,30 @@ def predRef (o : Oracle) (v : Value) : Option Value :=
   match v with
   | .named _ (.fn _ _ _ true) => some v
   | .fn _ _ _ true | .atom _ => o.nodeOf v
+  | _ => none
+
+/-- DOES A SURFACE TAKE A TYPE: the type, or a type above it, exposes the
+    surface (core/go `surfaceUnifier.Match`, a walk up the parent chain —
+    so an instance of a class under an exposer conforms). Membership is
+    EXPLICIT: a type that has every operation and never said so is no
+    member. -/
+def surfaceTakes (o : Oracle) (ident : Nat) (t : TypeId) : Bool :=
+  (typeChain t).any (o.exposes ident)
+
+/-- A SURFACE MET AS ITSELF, against anything (core/go `unifySurface`).
+    Against a surface: the same one is itself, and two surfaces have no
+    meet. Against anything else the meet is the other side, where its
+    type — or a type above it — exposes the surface. A surface no
+    program named has no node of its own to ask a VALUE at, and takes
+    none. `Any` and `None` are no exception: neither exposes anything. -/
+def surfaceAgainst (o : Oracle) (surf other : Value) : Option Value :=
+  match surf with
+  | .surface path i name _ =>
+    (match other with
+     | .surface _ j _ _ => if i == j then some surf else none
+     | _ =>
+       if other.isConcrete && name.isEmpty then (if conforms other.typeOf path then some other else none)
+       else if surfaceTakes o i other.typeOf then some other else none)
   | _ => none
 
 /-- Put a candidate to a predicate type. -/
@@ -458,7 +486,12 @@ def unifyRest (o : Oracle) : Nat → Value → Value → Option Value
          (match b with
           | .named _ (.disjunct alts) => unifyDisjunct o fuel alts a
           | .named _ (.negation inner) => unifyNegation o fuel inner a
+          | .named _ (.surface _ i _ _) => if surfaceTakes o i a.typeOf then some a else none
           | _ => unifySameOrSubtype a b)
+       -- a named SURFACE: itself against itself; any other named type is
+       -- the meet where it, or a type above it, exposes the surface
+       | .surface _ i _ _ =>
+         if a == b then some a else if surfaceTakes o i b.typeOf then some b else none
        | _ => unifySameOrSubtype a b)
     | .named _ body, _ => unifyNamed o fuel a body b
     | _, .named _ body => unifyNamed o fuel b body a
@@ -468,6 +501,11 @@ def unifyRest (o : Oracle) : Nat → Value → Value → Option Value
     -- then a complement — before the roots and `Any`
     | .negation inner, _ => unifyNegation o fuel inner b
     | _, .negation inner => unifyNegation o fuel inner a
+    -- A SURFACE MET AS ITSELF speaks next — after a named type's rule, a
+    -- union's and a complement's, and BEFORE the roots and `Any`, which
+    -- it refuses as it refuses anything that exposes nothing
+    | .surface _ _ _ _, _ => surfaceAgainst o a b
+    | _, .surface _ _ _ _ => surfaceAgainst o b a
     | _, _ =>
       if a.isNeverShape then foldDegen Value.isNeverShape a b
       else if b.isNeverShape then foldDegen Value.isNeverShape b a
@@ -699,9 +737,16 @@ def unifyNamed (o : Oracle) : Nat → Value → Value → Value → Option Value
     -- meet, and so is a class under it. Against a class met as ITSELF,
     -- with no name in the way, the node is what is put to the class: it
     -- is the meet where it sits at the class or under it
+    -- A NAMED SURFACE (core/go `surfaceUnifier.Unify`): the other side is
+    -- the meet where its type, or a type above it, exposes the surface —
+    -- a value and a type alike; and nothing else is, `Any` and `None`
+    -- included (NUR465, as the kernel has it)
+    | .surface _ i _ _ => if surfaceTakes o i other.typeOf then some other else none
     | .classType _ _ _ _ _ =>
       (match other with
        | .classType p _ _ _ _ => if conforms node.typeOf p then some node else none
+       -- a surface met as itself asks whether the class exposes it
+       | .surface _ _ _ _ => surfaceAgainst o other node
        -- a union and a complement put the node to their own rule
        | .disjunct alts => unifyDisjunct o fuel alts node
        | .negation inner => unifyNegation o fuel inner node
@@ -1059,6 +1104,10 @@ def memberMatchO (o : Oracle) (node v : Value) : Bool :=
       && (o.ask (.fn name sigs ident true) v).isSome
   -- a class is nominal: its members sit at its node, or under it
   | .named path (.classType _ _ _ _ _) => conforms v.typeOf path
+  -- a surface's members are the values of a type that exposes it; a TYPE
+  -- is asked only whether it is the surface
+  | .named path (.surface _ i _ _) =>
+    if v.isBareTypeNode then conforms v.typeOf path else surfaceTakes o i v.typeOf
   | .named path body =>
     if !v.isConcrete then conforms v.typeOf path else unifiesO o v body
   | _ => false

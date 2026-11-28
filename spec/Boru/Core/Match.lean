@@ -115,6 +115,36 @@ def predicateAt? (d : Defs) (path : TypeId) : Option Value :=
     | .named p _ => p == path
     | _ => false
 
+/-- A SURFACE'S CONFORMANCE SET rides in the binding table too (core/go
+    `SurfaceInfo.Conform`, held by pointer so that every holder of the
+    surface sees a later `exposes`): the types that expose it, under the
+    surface's identity. -/
+def surfKey : String := " surface conformance"
+
+/-- One entry of the set: a surface's identity, and a type that exposes
+    it — held as a TYPE, so that a node named after it exposed the
+    surface is found under its name (the kernel keys the set by the
+    node's identity, which a name does not change). -/
+def surfEntry (ident : Nat) (path : TypeId) : Value := .list [.int ident, .typeLit path] false
+
+/-- Does the type at `path` expose the surface `ident` — itself, not a
+    type above it. -/
+def exposes? (d : Defs) (ident : Nat) (path : TypeId) : Bool :=
+  (d.stack surfKey).contains (surfEntry ident path)
+
+def exposeSurface (d : Defs) (ident : Nat) (path : TypeId) : Defs :=
+  if d.exposes? ident path then d
+  else (surfKey, surfEntry ident path :: d.stack surfKey) :: d.filter (fun (k, _) => k != surfKey)
+
+/-- A surface installed under a name is a surface of its own, with a
+    conformance set of its own — SEEDED from the declaration's (core/go
+    `namedSurfaceInfo`). -/
+def seedSurface (d : Defs) (old new : Nat) : Defs :=
+  (d.stack surfKey).foldr (fun e d =>
+    match e with
+    | .list [.int i, .typeLit path] _ => if i == Int.ofNat old then d.exposeSurface new path else d
+    | _ => d) d
+
 /-- THE RESERVED TYPE-NAME PARTS ride in the binding table too (core/go
     `Registry.RegisterPart`): a type a program defines reserves each part
     of its name, and so does a class bound as a value (`bindValue`). The
@@ -406,7 +436,7 @@ def sigTypeMatchesAsType (v : Value) (t : TypeId) : Bool :=
   | .typeLit n => conforms n t
   | .named path _ => conforms path t
   | .newtype path => conforms path t
-  | .typedList _ _ | .typedMap _ _ | .disjunct _ | .negation _ | .fn _ _ _ _ | .fnShape _ | .record _ | .options _ | .table _ | .classType _ _ _ _ _ => conforms v.typeOf t
+  | .typedList _ _ | .typedMap _ _ | .disjunct _ | .negation _ | .fn _ _ _ _ | .fnShape _ | .record _ | .options _ | .table _ | .surface _ _ _ _ | .classType _ _ _ _ _ => conforms v.typeOf t
   | _ => false
 
 /-- Does `v` fit slot `i` of `s` by type. A slot of a NAMED type asks

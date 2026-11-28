@@ -70,7 +70,7 @@ def registerPart (d : Defs) (part : String) : Defs := d.registerPart part
 /-- A TYPE body (core/go `IsTypeBody`): a bare node, a union, a typed
     container, a function. -/
 def isTypeBody : Value → Bool
-  | .typeLit _ | .named _ _ | .newtype _ | .disjunct _ | .negation _ | .bounded _ _ _ _ _ | .fnShape _ | .record _ | .options _ | .table _ | .classType _ _ _ _ _
+  | .typeLit _ | .named _ _ | .newtype _ | .disjunct _ | .negation _ | .bounded _ _ _ _ _ | .fnShape _ | .record _ | .options _ | .table _ | .surface _ _ _ _ | .classType _ _ _ _ _
   | .typedList _ _ | .typedMap _ _ | .fn _ _ _ _ => true
   | _ => false
 
@@ -167,6 +167,18 @@ def install (d : Defs) (name : String) (body : Value) : R Defs := do
       let parent := (mintedParent? path).getD "Ideal/Class"
       let npath := mintedPath parent name ident2
       pure (d.push name (.typeBind (.named npath (.classType npath ident (stem ++ "/" ++ name) stem fields)) true))
+    | .surface _ ident _ required =>
+      -- A SURFACE (core/go `InstallType`, the surface arm): a new node
+      -- under `Surface`, named `Surface/Name`; the surface installed is
+      -- one of its OWN, with a conformance set of its own seeded from
+      -- the declaration's — one declaration bound under two names is two
+      -- surfaces. `Surface` and the name are reserved as name parts
+      let (ident2, d) := d.freshIdent
+      let (ident3, d) := d.freshIdent
+      let npath := mintedPath "Ideal/Surface" name ident2
+      let d := d.seedSurface ident ident3
+      let d := ("Surface" :: name.splitOn "/").foldl registerPart d
+      pure (d.push name (.typeBind (.named npath (.surface npath ident3 ("Surface/" ++ name) required)) true))
     | _ =>
       -- a new node, under the node the body sits at
       let (ident, d) := d.freshIdent
