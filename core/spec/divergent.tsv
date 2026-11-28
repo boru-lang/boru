@@ -1663,3 +1663,187 @@ run meetq ( notq [q foo ] ) [q foo ]	[foo/q]	ERROR:undefined_word	NUR432: THE LI
 run meetq ( notq [q Number ] ) [q 5 ]	[5]	ERROR:undefined_word	NUR432: `[5]` is a member of the complement of `[Number]` — the list it also unifies with — where `Number` is written as a name
 run meetq ( notq [q Integer ] ) [q 5 ]	ERROR:fixture_no_meet	ERROR:undefined_word	(written as the TYPE, which this notation does for `Integer`, there is nothing to resolve, and the complement refuses the list)
 run meetq ( notq [ 1 ] ) [q 1 ]	ERROR:fixture_no_meet	ERROR:undefined_word	(a complement of a list of literals has nothing to resolve, and refuses the list)
+
+# --- a bounded scalar --------------------------------------------------------------
+# `gtq b T`, `gteq`, `ltq` and `lteq` are the kernel's dependent signature — the one
+# the shipped `gt`, `gte`, `lt` and `lte` carry beside their comparisons — and
+# `betweenq lo hi T` is `between`: a bound, or two, and a scalar type make the type
+# of the base's values within the bounds. core/ts has no bounded scalar.
+run gtq 10 Integer	(Integer gt 10)	ERROR:undefined_word	A BOUND AND A SCALAR TYPE make a type: the Integers above 10. It reads in the comparison vocabulary
+run Integer gtq 10	(Integer gt 10)	ERROR:undefined_word	written infix, as `Integer gt 10` is: the same call
+run gteq 10 Integer	(Integer gte 10)	ERROR:undefined_word	an inclusive lower bound
+run ltq 10 Integer	(Integer lt 10)	ERROR:undefined_word	an upper bound
+run lteq 10 Integer	(Integer lte 10)	ERROR:undefined_word	an inclusive one
+run betweenq 1 5 Integer	(Integer gte 1 lte 5)	ERROR:undefined_word	BOTH BOUNDS AT ONCE, inclusive
+run betweenq 5 1 Integer	Never	ERROR:undefined_word	a low bound above the high one leaves no value: `Never`
+run gtq 'm' String	(String gt 'm')	ERROR:undefined_word	over String: the strings after `'m'`
+run gtq true Boolean	(Boolean gt true)	ERROR:undefined_word	over Boolean
+run gtq 10 List	ERROR:signature_error	ERROR:undefined_word	ONLY A SCALAR TYPE: a type that is no Scalar is refused at the slot
+run gtq 10 5	ERROR:signature_error	ERROR:undefined_word	and so is a value where the type should stand
+run tyq ( gtq 10 Integer )	ERROR:signature_error	ERROR:undefined_word	A BOUNDED SCALAR IS NOT ACCEPTED AT A TYPE-ARG SLOT: it sits at its base like a value, and is no bare type
+run dupq ( gtq 10 Integer )	(Integer gt 10) (Integer gt 10)	ERROR:undefined_word	an Any slot takes it
+run gtq/v	fn [[:Scalar :Scalar][Scalar][]]	ERROR:undefined_word	the word's signature: two Scalar parameters WITHOUT NAMES, the second a type
+run betweenq/v	fn [[lo:Scalar hi:Scalar t:Scalar][Scalar][]]	ERROR:undefined_word	(`between` names its three)
+run ; typeq Pos ( refineq Integer ) ; gtq 10 Pos	(Integer gt 10)	ERROR:undefined_word	over a type a program defined: the base is the nearest builtin scalar above it
+run lteq 'm' Scalar/String/ProperString	(String lte 'm')	ERROR:undefined_word	over a builtin under a base: the base, String
+run ifq [q ( gtq 10 Integer ) ] [q 'y' ] [q 'n' ]	'n'	ERROR:undefined_word	AS A CONDITION it is what its base's bare type is: over a number, false
+run ifq [q ( gtq 'm' String ) ] [q 'y' ] [q 'n' ]	'y'	ERROR:undefined_word	and over String, true
+run ; typeq Big ( gtq 10 Integer ) ; ifq [q Big ] [q 'y' ] [q 'n' ]	'n'	ERROR:undefined_word	and a named one the same
+
+# --- the meet with a bounded scalar ------------------------------------------------
+run meetq 11 ( gtq 10 Integer )	11	ERROR:undefined_word	A VALUE WITHIN THE BOUNDS IS A MEMBER: the meet is the value
+run meetq ( gtq 10 Integer ) 11	11	ERROR:undefined_word	from either side
+run unifyq 10 ( gtq 10 Integer )	false	ERROR:undefined_word	a strict bound excludes the bound itself
+run unifyq 10 ( gteq 10 Integer )	true	ERROR:undefined_word	an inclusive one admits it
+run unifyq 'a' ( gtq 10 Integer )	false	ERROR:undefined_word	a value of another type is no member
+run meetq ( betweenq 1 5 Integer ) 3	3	ERROR:undefined_word	between two bounds
+run meetq ( betweenq 1 5 Integer ) 6	ERROR:fixture_no_meet	ERROR:undefined_word	and outside them
+run meetq ( gtq 'm' String ) 'z'	'z'	ERROR:undefined_word	strings are ordered as text
+run meetq ( gtq 'm' String ) 'a'	ERROR:fixture_no_meet	ERROR:undefined_word	and one before the bound is refused
+run ; typeq Pos ( refineq Integer ) ; meetq ( gtq 10 Integer ) ( tagq Pos 11 )	11	ERROR:undefined_word	a value tagged with a newtype under the base is a value of the base
+run meetq ( gtq 10 Integer ) ( ltq 20 Integer )	(Integer gt 10 lt 20)	ERROR:undefined_word	TWO BOUNDED SCALARS OF ONE BASE MEET AS THE INTERSECTION of their bounds
+run meetq ( gtq 10 Integer ) ( gtq 15 Integer )	(Integer gt 15)	ERROR:undefined_word	on one side, the tighter bound
+run meetq ( gtq 10 Integer ) ( gteq 10 Integer )	(Integer gt 10)	ERROR:undefined_word	at one value, the strict one
+run meetq ( betweenq 1 5 Integer ) ( betweenq 3 9 Integer )	(Integer gte 3 lte 5)	ERROR:undefined_word	both sides at once
+run meetq ( gteq 10 Integer ) ( lteq 10 Integer )	(Integer gte 10 lte 10)	ERROR:undefined_word	a single point is not empty
+run meetq ( gtq 10 Integer ) ( lteq 10 Integer )	ERROR:fixture_no_meet	ERROR:undefined_word	AN EMPTY INTERSECTION is no meet: a strict bound at the other's inclusive one
+run meetq ( gtq 10 Integer ) ( ltq 5 Integer )	ERROR:fixture_no_meet	ERROR:undefined_word	bounds that cross
+run meetq ( gtq 10 Integer ) ( gtq 'a' String )	ERROR:fixture_no_meet	ERROR:undefined_word	of two different bases there is no meet
+run meetq ( gtq 1 Integer ) ( ltq 2 Integer )	(Integer gt 1 lt 2)	ERROR:undefined_word	(the bounds are compared, not the values between them: the Integers strictly between 1 and 2 are a type — with no member)
+run meetq ( gtq 10 Integer ) Integer	(Integer gt 10)	ERROR:undefined_word	AGAINST A TYPE THE LATTICE ANSWERS: at its base the bounded scalar stands
+run meetq Integer ( gtq 10 Integer )	(Integer gt 10)	ERROR:undefined_word	from either side
+run meetq ( gtq 10 Integer ) Number	(Integer gt 10)	ERROR:undefined_word	above its base
+run meetq ( gtq 10 Integer ) Any	(Integer gt 10)	ERROR:undefined_word	to the top
+run meetq ( gtq 10 Integer ) String	ERROR:fixture_no_meet	ERROR:undefined_word	and against any other type there is no meet
+run meetq ( gtq 10 Integer ) none	ERROR:fixture_no_meet	ERROR:undefined_word	`none` is no Integer
+run meetq ( gtq 10 Integer ) d( 5 15 )	15	ERROR:undefined_word	against a union, the union's rule: the alternative within the bounds
+run meetq ( gtq 10 Integer ) d( Integer String )	(Integer gt 10)	ERROR:undefined_word	the alternative at its base, narrowed to it
+run meetq ( gtq 10 Integer ) ( notq String )	(Integer gt 10)	ERROR:undefined_word	against a complement it is outside of: itself
+
+# --- the complement of a bounded scalar --------------------------------------------
+run notq ( gtq 10 Integer )	(Integer lte 10) tor tnot Integer	ERROR:undefined_word	THE COMPLEMENT IS TAKEN WITHIN THE BASE — the other side of the bound, its inclusiveness flipped — and joined with everything that is no Integer at all
+run notq ( lteq 10 Integer )	(Integer gt 10) tor tnot Integer	ERROR:undefined_word	an inclusive bound flips to a strict one
+run notq ( betweenq 1 5 Integer )	(Integer gt 5) tor (Integer lt 1) tor tnot Integer	ERROR:undefined_word	of two bounds: both outer sides
+run notq ( gtq 'm' String )	(String lte 'm') tor tnot String	ERROR:undefined_word	over String
+run meetq ( notq ( gtq 10 Integer ) ) 5	5	ERROR:undefined_word	its members: an Integer on the other side
+run meetq ( notq ( gtq 10 Integer ) ) 11	ERROR:fixture_no_meet	ERROR:undefined_word	not one within the bounds
+run meetq ( notq ( gtq 10 Integer ) ) 'a'	'a'	ERROR:undefined_word	and anything that is no Integer
+run meetq ( notq ( betweenq 1 5 Integer ) ) 9	9	ERROR:undefined_word	above the upper bound
+run meetq ( notq ( gtq 10 Integer ) ) Integer	(Integer lte 10)	ERROR:undefined_word	against the base, the bounded part survives
+run meetq ( notq ( gtq 10 Integer ) ) ( gtq 5 Integer )	(Integer gt 5 lte 10)	ERROR:undefined_word	and against another bounded scalar it is intersected
+
+# --- a named bounded scalar --------------------------------------------------------
+run ; typeq Big ( gtq 10 Integer ) ; Big	Big	ERROR:undefined_word	A NAMED BOUNDED SCALAR is a node under its base, and reads as its name
+run ; typeq Big ( gtq 10 Integer ) ; unifyq 11 Big	true	ERROR:undefined_word	its members are the values within the bounds
+run ; typeq Big ( gtq 10 Integer ) ; unifyq 5 Big	false	ERROR:undefined_word	and no other
+run ; typeq Big ( gtq 10 Integer ) ; meetq 11 Big	11	ERROR:undefined_word	the meet with a member is the member
+run ; typeq Big ( gtq 10 Integer ) ; meetq Big Integer	Big	ERROR:undefined_word	against its base it is the narrower: itself, by name
+run ; typeq Big ( gtq 10 Integer ) ; meetq Big Any	Big	ERROR:undefined_word	to the top
+run ; typeq Big ( gtq 10 Integer ) ; meetq Big String	ERROR:fixture_no_meet	ERROR:undefined_word	and not under String
+run ; typeq Big ( gtq 10 Integer ) ; meetq Big ( ltq 20 Integer )	(Integer gt 10 lt 20)	ERROR:undefined_word	against a bounded scalar: the intersection, as bounds
+run ; typeq Big ( gtq 10 Integer ) ; typeq Small ( ltq 20 Integer ) ; meetq Big Small	(Integer gt 10 lt 20)	ERROR:undefined_word	two named ones meet as their bounds do
+run ; typeq Big ( gtq 10 Integer ) ; def f ( fn [q [q n:Big ] [q Any ] [q n ] ] ) ; f/v	fn [[n:Big][Any][n]]	ERROR:undefined_word	a slot declared as it reads as the name
+run ; typeq Big ( gtq 10 Integer ) ; def f ( fn [q [q n:Big ] [q Any ] [q n ] ] ) ; f 11	11	ERROR:undefined_word	and takes a member
+run ; typeq Big ( gtq 10 Integer ) ; def f ( fn [q [q n:Big ] [q Any ] [q n ] ] ) ; f 5	ERROR:signature_error	ERROR:undefined_word	and refuses a value outside the bounds
+run ; typeq Big ( gtq 10 Integer ) ; def f ( fn [q [q n:Big ] [q Any ] [q n ] ] ) ; f 'a'	ERROR:signature_error	ERROR:undefined_word	or of another type
+run ; typeq Big ( gtq 10 Integer ) ; def f ( fn [q [q n:Big ] [q Any ] [q n ] ] ) ; f Integer	ERROR:signature_error	ERROR:undefined_word	a type is not a member
+run ; typeq Big ( gtq 10 Integer ) ; def f ( fn [q [q n:Any ] [q Big ] [q n ] ] ) ; f 11	11	ERROR:undefined_word	a RETURN declared as it passes a member
+run ; typeq Big ( gtq 10 Integer ) ; def f ( fn [q [q n:Any ] [q Big ] [q n ] ] ) ; f 5	ERROR:type_error	ERROR:undefined_word	and what is none is the call's error
+run ; typeq Big ( gtq 10 Integer ) ; def f ( fn [q [q n:Integer ] [q Any ] [q 'int' ] [q n:Big ] [q Any ] [q 'big' ] ] ) ; f 11	'big'	ERROR:undefined_word	its overload is tried before its base's
+run ; typeq Big ( gtq 10 Integer ) ; def f ( fn [q [q n:Integer ] [q Any ] [q 'int' ] [q n:Big ] [q Any ] [q 'big' ] ] ) ; f 5	'int'	ERROR:undefined_word	and what it refuses falls to the base's
+run ; typeq Big ( gtq 10 Integer ) ; notq Big	(Integer lte 10) tor tnot Integer	ERROR:undefined_word	its complement is its content's
+run ; typeq Big ( gtq 10 Integer ) ; meetq ( notq Big ) 5	5	ERROR:undefined_word	with the members that has
+run ; typeq Big ( gtq 10 Integer ) ; tagq Big 11	11	ERROR:undefined_word	the typed bind hands a member back as it is: a bounded scalar tags nothing
+run ; typeq Big ( gtq 10 Integer ) ; tagq Big 5	ERROR:fixture_not_a_member	ERROR:undefined_word	and refuses what is none
+run ; typeq Big ( gtq 10 Integer ) ; [: Big 11 ]	[:(Integer gt 10) 11]	ERROR:undefined_word	inside a shape the name is the content
+run ; typeq Big ( gtq 10 Integer ) ; d( Big Integer 5 )	Integer tor (Integer gt 10) tor 5	ERROR:undefined_word	and in a union: ordered after the bare type of its base, and before a value of it
+run ; typeq Big ( gtq 10 Integer ) ; meetq [q 11 12 ] [: Big ]	[11 12]	ERROR:undefined_word	a typed list of it admits a list of members
+run ; typeq Big ( gtq 10 Integer ) ; meetq [q 11 5 ] [: Big ]	ERROR:fixture_no_meet	ERROR:undefined_word	and no other
+run ; typeq Big ( gtq 10 Integer ) ; gtq 20 Big	(Integer gt 20)	ERROR:undefined_word	a bound over it: the base is the builtin above
+run ; typeq Big ( gtq 10 Integer ) ; typeq Sub ( refineq Big ) ; meetq 11 Sub	11	ERROR:undefined_word	`refineq` OVER IT answers its content — a type that carries content is not minted under — so the name is the same bounds again: a member unifies with it
+run ; typeq Big ( gtq 10 Integer ) ; typeq Sub ( refineq Big ) ; meetq 5 Sub	ERROR:fixture_no_meet	ERROR:undefined_word	and a value outside them does not
+run ; typeq Big ( gtq 10 Integer ) ; typeq Sub ( refineq Big ) ; tagq Sub 5	ERROR:fixture_not_a_member	ERROR:undefined_word	nor is one bound under it
+run ; typeq Big ( gtq 10 Integer ) ; typeq Sub ( refineq Big ) ; meetq Sub Integer	Sub	ERROR:undefined_word	and against the base it is the narrower, by its own name
+run ; def b ( gtq 10 Integer ) ; def f ( fn [q [q n:Any ] [q b ] [q n ] ] ) ; f/v	fn [[n:Any][Any][n]]	ERROR:undefined_word	NUR411: a lowercase name bound to a bounded scalar, as a return's declaration, is read as `Any`
+run ; def b ( gtq 10 Integer ) ; def f ( fn [q [q n:Any ] [q b ] [q n ] ] ) ; f 5	5	ERROR:undefined_word	NUR411: and constrains nothing
+
+# --- NUR433: the base of a bounded scalar is its bound's, not the type's -----------
+# `gtq b T` checks the bound against `T`'s base and then builds the result over
+# the BOUND's base. So `Number gt 10` is the Integers above 10 — a Float above 10
+# is no member — where `between`, which keeps the type's base, is over Number.
+run gtq 10 Number	(Integer gt 10)	ERROR:undefined_word	NUR433: over Number with an Integer bound, the result is over INTEGER
+run betweenq 1 5 Number	(Number gte 1 lte 5)	ERROR:undefined_word	(`between` keeps the base it was given)
+run meetq ( betweenq 1 5 Number ) ( gtq 2 Number )	ERROR:fixture_no_meet	ERROR:undefined_word	NUR433: so the two do not meet: one is over Number and the other over Integer
+run meetq ( betweenq 1 5 Integer ) ( gtq 2 Number )	(Integer gt 2 lte 5)	ERROR:undefined_word	(over Integer they do)
+#
+# And the type contributes NOTHING ELSE: a bound over a named bounded scalar
+# forgets that type's own bounds, and over a newtype forgets the newtype.
+run ; typeq Big ( gtq 10 Integer ) ; ltq 5 Big	(Integer lt 5)	ERROR:undefined_word	NUR433: the Integers below 5 — `Big`, the Integers above 10, is not in the result
+run ; typeq Big ( gtq 10 Integer ) ; meetq ( ltq 5 Big ) 3	3	ERROR:undefined_word	NUR433: so 3 is a member of `Big lt 5`, and no member of `Big`
+run ; typeq Big ( gtq 10 Integer ) ; typeq Bigger ( gtq 20 Big ) ; meetq Bigger Big	(Integer gt 20)	ERROR:undefined_word	(where the new bound is the tighter one nothing is lost)
+
+# --- NUR434: a bounded scalar passes for a value of its base -----------------------
+# A bounded scalar sits at its base and has a payload, so a slot of the base takes
+# it, and nothing refuses it as a type literal is refused. A word that reads the
+# payload reads the base's zero; a pattern and a complement test it as a value.
+run addq ( gtq 10 Integer ) 1	1	ERROR:undefined_word	NUR434: at an Integer slot it is read as 0 — the sum is 1, not an error
+run negq ( gtq 10 Integer )	0	ERROR:undefined_word	NUR434: the same
+run ; def b ( gtq 10 Integer ) ; forq b [q i ]		ERROR:undefined_word	NUR434: as a loop's count it is zero rounds
+run ; def b ( gtq 5 Integer ) ; patq b	1	ERROR:undefined_word	NUR434: a slot whose pattern is 7 takes the Integers above 5: the type unifies with 7
+run ; def b ( gtq 10 Integer ) ; patq b	ERROR:signature_error	ERROR:undefined_word	(and not the Integers above 10)
+run gtq ( gtq 10 Integer ) Integer	(Integer gt (Integer gt 10))	ERROR:undefined_word	NUR434: it is accepted as a BOUND: the Integers above the Integers above 10
+run meetq ( gtq 10 Integer ) ( notq 11 )	ERROR:fixture_no_meet	ERROR:undefined_word	NUR434: against the complement of 11 it is tested as a value — it unifies with 11 — and has no meet, though 12 is in both
+run ; typeq Big ( gtq 10 Integer ) ; addq Big 1	1	ERROR:undefined_word	NUR421: a named one passes for a value the same way
+
+# --- NUR435: a named bounded scalar does not meet what its bounds meet -------------
+# A union and a complement rule before a bounded scalar's own rule — but a NAMED
+# type's rule is asked first of all, and a named bounded scalar's knows only a
+# bounded scalar, a value of its base, and the lattice.
+run ; typeq Big ( gtq 10 Integer ) ; meetq Big Big	(Integer gt 10)	ERROR:undefined_word	NUR435: against ITSELF it is its bounds, not its name — where every other named type is itself
+run ; typeq Big ( gtq 10 Integer ) ; meetq Big d( 5 15 )	ERROR:fixture_no_meet	ERROR:undefined_word	NUR435: against a union it has no meet — where its bounds, written in place, take the alternative within them (15, above)
+run ; typeq Big ( gtq 10 Integer ) ; meetq Big ( notq String )	ERROR:fixture_no_meet	ERROR:undefined_word	NUR435: nor against a complement it is outside of
+run ; typeq Big ( gtq 10 Integer ) ; typeq Foo d( Integer String ) ; meetq Foo Big	Big	ERROR:undefined_word	(a named union first, its alternatives are asked: the named bounded scalar)
+run ; typeq Big ( gtq 10 Integer ) ; typeq Foo d( Integer String ) ; meetq Big Foo	ERROR:fixture_no_meet	ERROR:undefined_word	NUR435: the bounded scalar first, there is none
+
+# --- NUR436: the complement of a type directly under Any is Never ------------------
+# `tnot Any` is `Never`, and the kernel's test for "is this Any" reads a type
+# literal's PARENT — so every type whose parent is Any is taken for the top:
+# `Scalar`, `Node`, `Word`, `Type`, and a newtype of `Any`.
+run notq Scalar	Never	ERROR:undefined_word	NUR436: the complement of Scalar is `Never` — though a list is no Scalar
+run notq Node	Never	ERROR:undefined_word	NUR436: and of Node
+run notq Type	Never	ERROR:undefined_word	NUR436: of Type
+run notq List	tnot List	ERROR:undefined_word	(a type one step further down is negated as it stands)
+run unifyq [q 1 ] ( notq Scalar )	false	ERROR:undefined_word	NUR436: so a list, which is no Scalar, is no member of Scalar's complement
+run unifyq [q 1 ] ( notq Number )	true	ERROR:undefined_word	(as it is of Number's)
+run notq ( notq Scalar )	Any	ERROR:undefined_word	NUR436: and the double negation of Scalar is `Any`, not Scalar
+run ; typeq Pos ( refineq Any ) ; notq Pos	Never	ERROR:undefined_word	NUR436: a newtype of `Any` sits directly under it: its complement is `Never`
+run ; typeq Pos ( refineq Any ) ; unifyq 5 Pos	false	ERROR:undefined_word	NUR436: so 5, which is no member of the newtype —
+run ; typeq Pos ( refineq Any ) ; unifyq 5 ( notq Pos )	false	ERROR:undefined_word	NUR436: — is no member of its complement either
+run ; typeq Pos ( refineq Any ) ; typeq Q ( refineq Pos ) ; unifyq 5 ( notq Q )	true	ERROR:undefined_word	(a newtype of THAT is one step down, and its complement admits 5)
+
+# --- a singleton of none is taken for the value ------------------------------------
+# A union's membership sets a TYPE aside — the type itself is no inhabitant —
+# except `None`, which it takes as the value a missing member reads as; and the
+# kernel's test for that reads a bare node's PARENT, so a type minted directly
+# under `None` is taken for the value too. Only the installer makes such a
+# singleton: the language above the core refuses `def Nil none`.
+run ; typeq One none ; typeq Foo d( Integer None ) ; def tf ( fn [q [q n:Any ] [q Foo ] [q n ] ] ) ; tf One	One	ERROR:undefined_word	a singleton of `none`, returned where a union naming None is declared, passes as a member
+run ; typeq One 1 ; typeq Foo d( Integer None ) ; def tf ( fn [q [q n:Any ] [q Foo ] [q n ] ] ) ; tf One	ERROR:type_error	ERROR:undefined_word	(a singleton of 1 is a type, and no member of the union: the return's error)
+run ; typeq One none ; typeq Foo d( Integer None ) ; def tf ( fn [q [q n:Foo ] [q Any ] [q n ] ] ) ; tf One	One	ERROR:undefined_word	and a slot declared as the union takes it
+run ; typeq One 1 ; typeq Foo d( Integer None ) ; def tf ( fn [q [q n:Foo ] [q Any ] [q n ] ] ) ; tf One	ERROR:signature_error	ERROR:undefined_word	(and refuses the singleton of 1)
+
+# --- a map pattern is judged when the call completes -------------------------------
+# A map pattern — a map shape, a typed map — never rules a WRITTEN map out of
+# the plan (core/go `forwardPatternRejects`, "structural map pattern: stack-only
+# enforcement"): the overload claims the map, and the pattern is judged when the
+# call completes with the map on the stack. So an overload that could have taken
+# a value from the stack instead is not reached.
+run ; def tf ( fn [q [q n:String ] [q Any ] [q 'one' ] [q {: Integer } ] [q Any ] [q 9 ] ] ) ; 'x' tf {q a: 1 }	'x' 9	ERROR:undefined_word	a map the typed-map pattern admits: its overload is called, and the string stays
+run ; def tf ( fn [q [q n:String ] [q Any ] [q 'one' ] [q {: Integer } ] [q Any ] [q 9 ] ] ) ; 'x' tf {q a: 'q' }	ERROR:signature_error	ERROR:undefined_word	A MAP IT REFUSES: the overload claimed it, the pattern fails on the stack, and the String overload — which the stack would satisfy — is not tried
+run ; def tf ( fn [q [q n:String ] [q Any ] [q 'one' ] [q {: Integer } ] [q Any ] [q 9 ] ] ) ; 'x' tf 5	'one' 5	ERROR:undefined_word	(a value no overload claims is left where it stands, and the String overload takes the stack)
+run ; def tf ( fn [q [q n:String ] [q Any ] [q 'one' ] [q {: Integer } ] [q Any ] [q 9 ] ] ) ; 'x' tf { a: 'q' }	ERROR:signature_error	ERROR:undefined_word	a pending map the same
+
+# --- an anonymous newtype as a condition -------------------------------------------
+run ifq [q ( refineq String ) ] [q 'y' ] [q 'n' ]	'n'	ERROR:undefined_word	AN ANONYMOUS NEWTYPE IS FALSE whatever it is under: it renders as the empty text
+run ; typeq Pos ( refineq String ) ; ifq [q Pos ] [q 'y' ] [q 'n' ]	'y'	ERROR:undefined_word	(named, a type under String is true: NUR429's reading)
+run ifq [q ( refineq List ) ] [q 'y' ] [q 'n' ]	'n'	ERROR:undefined_word	an anonymous one under List the same

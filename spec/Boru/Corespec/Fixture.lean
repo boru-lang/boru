@@ -114,7 +114,16 @@ def fixtureDefs : Defs :=
     word "refineq" [p "base" TAny (typeArg := true)] [TAny] 1,
     word "tagq" [p "t" TAny (typeArg := true), p "v" TAny] [TAny] 2,
     -- the COMPLEMENT of a type: the kernel's `tnot`
-    word "notq" [p "t" TAny] [TAny] 1
+    word "notq" [p "t" TAny] [TAny] 1,
+    -- the BOUNDED-SCALAR constructors: a bound and a scalar type — the
+    -- dependent signature the shipped `gt`, `gte`, `lt` and `lte` carry,
+    -- whose two parameters have no names — and `between`, both bounds at
+    -- once
+    word "gtq" [p "" "Scalar", p "" "Scalar" (typeArg := true)] ["Scalar"] 2,
+    word "gteq" [p "" "Scalar", p "" "Scalar" (typeArg := true)] ["Scalar"] 2,
+    word "ltq" [p "" "Scalar", p "" "Scalar" (typeArg := true)] ["Scalar"] 2,
+    word "lteq" [p "" "Scalar", p "" "Scalar" (typeArg := true)] ["Scalar"] 2,
+    word "betweenq" [p "lo" "Scalar", p "hi" "Scalar", p "t" "Scalar" (typeArg := true)] ["Scalar"] 3
   ].zipIdx.map fun ((n, v), i) =>
     -- each fixture word is one function, with an identity of its own
     (n, [match v with
@@ -144,6 +153,13 @@ private def counted (word : String) (start stop step : Int) (body : Value) (d : 
     let d := d.push "i" (.int start)
     let (id, d) := d.freshMark
     pure (.mark id :: toks ++ [.move id (.counted "i" start stop step toks [] (d.depth "i"))], d)
+
+/-- One of the four one-bound constructors. -/
+private def boundedWord (word : String) (lower incl : Bool) (a : List Value) (d : Defs) :
+    Except BoruError (List Value × Defs) :=
+  match boundedOf word lower incl (a.getD 0 .none) (a.getD 1 .none).unquote with
+  | .ok v => pure ([v], d)
+  | .error msg => throw { code := "non_boru:" ++ msg, detail := msg }
 
 /-- The fixture handlers. -/
 def fixtureNatives : Natives :=
@@ -332,7 +348,17 @@ def fixtureNatives : Natives :=
       -- the complement of a FUNCTION prints the function as the engine's
       -- debug print does: not specified
       | .fn _ _ _ => throw { code := "unmodelled", detail := "notq: the complement of a function" }
-      | v => pure ([negateType v], d))
+      | v => pure ([negateType v], d)),
+    -- a refusal of a bounded-scalar constructor is the handler's own
+    -- message, outside the error taxonomy: the runners print it whole
+    ("gtq", .plain fun a d => boundedWord "gtq" true false a d),
+    ("gteq", .plain fun a d => boundedWord "gteq" true true a d),
+    ("ltq", .plain fun a d => boundedWord "ltq" false false a d),
+    ("lteq", .plain fun a d => boundedWord "lteq" false true a d),
+    ("betweenq", .plain fun a d =>
+      match betweenOf (a.getD 0 .none) (a.getD 1 .none) (a.getD 2 .none).unquote with
+      | .ok v => pure ([v], d)
+      | .error msg => throw { code := "non_boru:" ++ msg, detail := msg })
   ]
 
 end Boru.Corespec

@@ -85,8 +85,8 @@ def boundType (d : Defs) (name : String) : Option (TypeId × Option Value) :=
   -- a VALUE binding that holds a type a program minted names that type
   -- too: the node, with its membership rule
   | some (.named path body) => some (path, some (.named path body))
-  | some (.disjunct _) | some (.negation _) | some (.typedList _ _) | some (.typedMap _ _)
-  | some (.fn _ _ _) => some (TAny, none)
+  | some (.disjunct _) | some (.negation _) | some (.bounded _ _ _ _ _) | some (.typedList _ _)
+  | some (.typedMap _ _) | some (.fn _ _ _) => some (TAny, none)
   | _ => none
 
 /-- A NAME THAT IS A TYPE BINDING (core/go `Registry.LookupTypeName`): the
@@ -164,6 +164,9 @@ def resolveSigType (d : Defs) : Value → R (TypeId × Option Value)
   | .disjunct alts => pure (TAny, some (.disjunct alts))
   -- a complement, like a union, is `Any` with itself as the pattern
   | v@(.negation _) => pure (TAny, some v)
+  -- a bounded scalar written in place: the slot is its BASE, and the
+  -- bounds ride as the pattern
+  | v@(.bounded base _ _ _ _) => pure (base, some v)
   | .int n => pure (TInteger, some (.int n))
   | .bool b => pure (TBoolean, some (.bool b))
   | v@(.list _ _) => pure (TList, some v)

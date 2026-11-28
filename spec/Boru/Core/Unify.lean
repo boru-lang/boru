@@ -93,7 +93,7 @@ mutual
     values. `[1 2]` is one; `[Integer]` and `[: Integer ]` are not. -/
 def Value.isPlain : Value → Bool
   | .typeLit _ | .named _ _ | .newtype _ | .typedList _ _ | .typedMap _ _ | .disjunct _ | .negation _
-  | .fn _ _ _ => false
+  | .bounded _ _ _ _ _ | .fn _ _ _ => false
   | .list elems _ => allPlain elems
   | .map entries _ => allPlainEntries entries
   | .quoted v => v.isPlain
@@ -125,6 +125,81 @@ def unifySameOrSubtype (a b : Value) : Option Value :=
   else if isSubtype tb ta then some b
   else none
 
+/-! ## Bounded scalars
+
+A bounded scalar is the values of a scalar base on one side of a bound,
+or between two (core/go/depscalar.go). It sits at its base, so the
+lattice sees it as a value of the base; its own rules are a CHECK — is
+this value within the bounds — and an INTERSECTION of two of them. -/
+
+/-- Is `value` on the right side of one bound: above a lower one, below
+    an upper one — at it too, where the bound is inclusive. The comparison
+    is the total order's. -/
+def boundHolds (lower incl : Bool) (bound value : Value) : Bool :=
+  match cmp value bound with
+  | .gt => lower
+  | .lt => !lower
+  | .eq => incl
+
+/-- IS THE VALUE WITHIN THE BOUNDS (core/go `depScalarCheck`). A bounded
+    scalar with no bound at all admits nothing; a bound that is not yet a
+    value decides nothing, and the check passes. -/
+def boundedCheck (lo : Option Value) (li : Bool) (hi : Option Value) (hInc : Bool) (v : Value) : Bool :=
+  if lo.isNone && hi.isNone then false
+  else if lo.any (!·.isConcrete) || hi.any (!·.isConcrete) then true
+  else lo.all (boundHolds true li · v) && hi.all (boundHolds false hInc · v)
+
+/-- The tighter of two bounds on one side (core/go `tightenSameSide`): the
+    greater lower bound, the lesser upper one; at one value, strict if
+    either is. A side only one of them bounds is that one's. -/
+def tightenSide (lower : Bool) (a : Option Value) (ai : Bool) (b : Option Value) (bi : Bool) :
+    Option Value × Bool :=
+  match a, b with
+  | none, _ => (b, bi)
+  | _, none => (a, ai)
+  | some x, some y =>
+    if !x.isConcrete then (a, ai) else if !y.isConcrete then (b, bi)
+    else match cmp x y with
+      | .eq => (a, ai && bi)
+      | .gt => if lower then (a, ai) else (b, bi)
+      | .lt => if lower then (b, bi) else (a, ai)
+
+/-- A BOUNDED SCALAR against anything (core/go `unifyDepScalar`).
+
+      * Two bounded scalars of ONE base meet as the INTERSECTION of their
+        bounds — nothing, where it is empty; of different bases they do
+        not meet.
+      * A VALUE of the base — or of a type under it — is a member when it
+        is within the bounds, and the meet is the value.
+      * A TYPE is settled by the lattice, where the bounded scalar is a
+        value of its base: a type at or above the base leaves it standing,
+        and any other has no meet with it. -/
+def unifyBounded (a b : Value) : Option Value :=
+  match a, b with
+  | .bounded ba la lia ha hia, .bounded bb lb lib hb hib =>
+    if ba != bb then none
+    else
+      let (lo, li) := tightenSide true la lia lb lib
+      let (hi, hInc) := tightenSide false ha hia hb hib
+      let empty := match lo, hi with
+        | some l, some h =>
+          l.isConcrete && h.isConcrete &&
+            (match cmp l h with
+             | .gt => true
+             | .eq => !li || !hInc
+             | .lt => false)
+        | _, _ => false
+      if empty then none else some (.bounded ba lo li hi hInc)
+  | _, _ =>
+    let (dep, other) := match a with
+      | .bounded _ _ _ _ _ => (a, b)
+      | _ => (b, a)
+    if !other.isConcrete then unifySameOrSubtype dep other
+    else match dep with
+      | .bounded base lo li hi hInc =>
+        if conforms other.typeOf base && boundedCheck lo li hi hInc other then some other else none
+      | _ => none
+
 /-- THE TYPED BIND'S CONSTRUCTION, inside a typed container (core/go
     `reparentSwappedElem`). The meet of a value with a NEWTYPE over its
     type is the newtype — a type, where a value went in. A typed
@@ -155,6 +230,13 @@ def unifyInner : Nat → Value → Value → Option Value
       (match body with
        | .disjunct alts => if a == b then unifySameOrSubtype a b else unifyDisjunct fuel alts b
        | .negation inner => if a == b then unifySameOrSubtype a b else unifyNegation fuel inner b
+       -- two named bounded scalars meet as their CONTENTS do — and so
+       -- does one against itself: the answer is the bounds, not the name
+       -- (NUR435)
+       | .bounded _ _ _ _ _ =>
+         (match b with
+          | .named _ (.bounded bb lb lib hb hib) => unifyBounded body (.bounded bb lb lib hb hib)
+          | _ => unifySameOrSubtype a b)
        | _ => unifySameOrSubtype a b)
     | .named _ body, _ => unifyNamed fuel a body b
     | _, .named _ body => unifyNamed fuel b body a
@@ -208,7 +290,10 @@ def unifyInner : Nat → Value → Value → Option Value
               | .map entries _, .typedMap c _ => (unifyEntriesWith fuel c entries).map (.map · false)
               | .map ea _, .map eb _ => unifyMaps fuel ea eb
               | _, _ => none
-          else unifySameOrSubtype a b
+          else match a, b with
+            -- a bounded scalar's own rule, after the containers'
+            | .bounded _ _ _ _ _, _ | _, .bounded _ _ _ _ _ => unifyBounded a b
+            | _, _ => unifySameOrSubtype a b
 
 /-- A NAMED TYPE against anything that is not one (core/go
     `DisjunctUnifier.Unify`, `BindingBodyUnifier.Unify`). What the type
@@ -228,6 +313,16 @@ def unifyNamed : Nat → Value → Value → Value → Option Value
     match body with
     | .disjunct alts => unifyDisjunct fuel alts other
     | .negation inner => unifyNegation fuel inner other
+    -- a named bounded scalar: against another bounded scalar, the
+    -- intersection; against a value, the check; against a type, the
+    -- lattice — where the NODE sits under the base
+    | .bounded base lo li hi hInc =>
+      (match other with
+       | .bounded _ _ _ _ _ => unifyBounded body other
+       | _ =>
+         if !other.isConcrete then unifySameOrSubtype node other
+         else if conforms other.typeOf base && boundedCheck lo li hi hInc other then some other
+         else none)
     | _ =>
       if !other.isConcrete then unifySameOrSubtype node other
       else unifyInner fuel (resolveWordsDeep other) (resolveWordsDeep body)
@@ -447,16 +542,79 @@ end
     name bound to a type that carries content is its content. The
     complement of `Never` is `Any`, and of `Any` `Never`; the complement
     of a complement is the inner type; anything else is negated as it
-    stands. -/
+    stands.
+
+    And, as the kernel has it (NUR436), the complement of a type that
+    sits DIRECTLY UNDER `Any` is `Never` too — `Scalar`, `Node`, `Word`,
+    `Type`, and a newtype of `Any`: the kernel's test for "is this Any"
+    reads a type literal's PARENT. -/
 def negateType (v : Value) : Value :=
   let inner := match v.unquote with
     | .named _ body => body
     | v => v
+  -- the node sits directly under the top
+  let underTop (t : TypeId) : Bool := (typeChain t).drop 1 == [TAny]
   match inner with
   | .typeLit t =>
-    if t == TNever then .typeLit TAny else if t == TAny then .typeLit TNever else .negation inner
+    if t == TNever then .typeLit TAny
+    else if t == TAny || underTop t then .typeLit TNever
+    else .negation inner
+  | .newtype path => if underTop path then .typeLit TNever else .negation inner
   | .negation x => x
+  -- THE COMPLEMENT OF A BOUNDED SCALAR is taken WITHIN ITS BASE — the
+  -- other side of each bound, with the bound's inclusiveness flipped —
+  -- and joined with everything that is not of the base at all
+  | .bounded base lo li hi hInc =>
+    let below : List Value := match lo with
+      | some l => [.bounded base none false (some l) (!li)]
+      | none => []
+    let above : List Value := match hi with
+      | some h => [.bounded base (some h) (!hInc) none false]
+      | none => []
+    let within := if lo.isNone && hi.isNone then [.typeLit base] else below ++ above
+    (match simplifyDisjunctAlts (within ++ [.negation (.typeLit base)]) with
+     | [] => .typeLit TNever
+     | [v] => v
+     | vs => .disjunct vs)
   | _ => .negation inner
+
+/-- THE BASE OF A BOUNDED SCALAR (core/go `canonicalBaseType`): the
+    nearest type, on the way up from `t`, that a bounded scalar can be
+    over — Integer, Float, Number, String, Boolean or Atom. -/
+def refinementBase? (t : TypeId) : Option TypeId :=
+  (typeChain t).find? fun p =>
+    [TInteger, "Scalar/Number/Float", "Scalar/Number", TString, TBoolean, TAtom].contains p
+
+/-- BUILD A BOUNDED SCALAR from a bound and a scalar type (core/go
+    `MakeDepScalarSig` — the dependent signature of `gt`, `gte`, `lt` and
+    `lte`). The type must have a base, and the bound must be a value of
+    it. The result sits at the BOUND's base, not the type's: `Number gt
+    10` is the Integers above 10 (NUR433, as the kernel has it). A
+    refusal is the handler's own message. -/
+def boundedOf (word : String) (lower incl : Bool) (bound type : Value) : Except String Value :=
+  match refinementBase? type.typeOf with
+  | none => throw (word ++ ": dependent constructor does not support base type " ++ leafOf type.typeOf)
+  | some base =>
+    if !conforms bound.typeOf base then
+      throw (word ++ ": bound " ++ leafOf bound.typeOf ++ " does not match dependent base " ++ leafOf base)
+    else
+      let sits := (refinementBase? bound.typeOf).getD base
+      pure (if lower then .bounded sits (some bound) incl none false
+            else .bounded sits none false (some bound) incl)
+
+/-- BOTH BOUNDS AT ONCE, inclusive (core/go `BetweenHandler`). Here the
+    result sits at the TYPE's base. A low bound above the high one leaves
+    no value: `Never`. -/
+def betweenOf (lo hi type : Value) : Except String Value :=
+  match refinementBase? type.typeOf with
+  | none => throw ("between: unsupported base type " ++ leafOf type.typeOf)
+  | some base =>
+    if !conforms lo.typeOf base then
+      throw ("between: low bound " ++ leafOf lo.typeOf ++ " does not match base " ++ leafOf base)
+    else if !conforms hi.typeOf base then
+      throw ("between: high bound " ++ leafOf hi.typeOf ++ " does not match base " ++ leafOf base)
+    else if lo.isConcrete && hi.isConcrete && cmp lo hi == .gt then pure (.typeLit TNever)
+    else pure (.bounded base (some lo) true (some hi) true)
 
 /-- Unification as the kernel's clients call it (`UnifyR`): resolve the
     words inside both shapes, then take the meet. -/
@@ -495,6 +653,9 @@ def memberMatch (node v : Value) : Bool :=
   | .named path (.negation inner) =>
     if v.isBareTypeNode then conforms v.typeOf path
     else (unifyNegation (2 * (inner.size + v.size) + 8) inner v).isSome
+  | .named path (.bounded base lo li hi hInc) =>
+    if v.isBareTypeNode then conforms v.typeOf path
+    else conforms v.typeOf base && boundedCheck lo li hi hInc v
   | .named path body =>
     if !v.isConcrete then conforms v.typeOf path else unifies v body
   | _ => false

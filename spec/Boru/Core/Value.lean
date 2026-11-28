@@ -132,6 +132,12 @@ inductive Value where
   /-- `Type/Negation` — the COMPLEMENT of a type: its members are the
       values the inner type does not admit. -/
   | negation (inner : Value)
+  /-- A BOUNDED SCALAR (core/go `DepScalarInfo`): the values of a scalar
+      base on one side of a bound, or between two — `Integer gt 10`. It
+      SITS AT ITS BASE, as a value of the base does, and carries the
+      bounds where a value carries its payload: a lower one, an upper
+      one, or both, each inclusive or strict. -/
+  | bounded (base : TypeId) (lo : Option Value) (loIncl : Bool) (hi : Option Value) (hiIncl : Bool)
   /-- `Word/__PE` — a deferred paren expression held as ONE value (what a
       map value like `{a: (1 add 2)}` is). -/
   | parenExpr (items : List Value)
@@ -333,12 +339,21 @@ def isBareTypeNode : Value → Bool
   | quoted v => isBareTypeNode v
   | _ => false
 
+/-- A node minted DIRECTLY under `None`: a singleton of `none`, a newtype
+    of `None`. -/
+def underNone (p : TypeId) : Bool :=
+  match p.splitOn mintSep with
+  | [parent, _, _] => parent == "None"
+  | _ => false
+
 /-- `v` may be used as a type CONSTRAINT: a bare node other than `None`,
-    which dispatch treats as a value. -/
+    which dispatch treats as a value — and other than a node minted
+    directly under `None`, which the kernel takes for the none shape too
+    (core/go `IsNoneShape` reads a bare node's PARENT). -/
 def isTypeLiteral : Value → Bool
   | typeLit t => t != "None"
-  | named _ _ => true
-  | newtype _ => true
+  | named path _ => !underNone path
+  | newtype path => !underNone path
   | _ => false
 
 def isWord : Value → Bool | word _ => true | _ => false
@@ -377,6 +392,7 @@ def typeOf : Value → TypeId
   | typedMap _ _ => "Node/Map"
   | disjunct _ => "Type/Disjunct"
   | negation _ => "Type/Negation"
+  | bounded base _ _ _ _ => base
   | parenExpr _ => "Word/__PE"
   | splice _ => "Word/__SP"
   | word _ => "Word"
@@ -436,6 +452,7 @@ def Value.size : Value → Nat
   | .typedMap c entries => 1 + c.size + sizeEntries entries
   | .disjunct alts => 1 + sizeList alts
   | .negation inner => 1 + inner.size
+  | .bounded _ lo _ hi _ => 1 + sizeOpt lo + sizeOpt hi
   | .parenExpr items => 1 + sizeList items
   | .splice v => 1 + v.size
   | .named _ body => 1 + body.size
@@ -450,6 +467,9 @@ def sizeList : List Value → Nat
 def sizeEntries : List (String × Value) → Nat
   | [] => 0
   | (_, v) :: es => v.size + sizeEntries es
+def sizeOpt : Option Value → Nat
+  | none => 0
+  | some v => v.size
 end
 
 mutual
@@ -498,6 +518,7 @@ def Value.mapTypes (f : TypeId → TypeId) : Value → Value
   | .typedMap c en => .typedMap (c.mapTypes f) (mapTypesEntries f en)
   | .disjunct alts => .disjunct (mapTypesList f alts)
   | .negation inner => .negation (inner.mapTypes f)
+  | .bounded base lo li hi hInc => .bounded (f base) (mapTypesOpt f lo) li (mapTypesOpt f hi) hInc
   | .parenExpr items => .parenExpr (mapTypesList f items)
   | .splice v => .splice (v.mapTypes f)
   | .quoted v => .quoted (v.mapTypes f)
@@ -510,6 +531,9 @@ def mapTypesList (f : TypeId → TypeId) : List Value → List Value
 def mapTypesEntries (f : TypeId → TypeId) : List (String × Value) → List (String × Value)
   | [] => []
   | (k, v) :: es => (k, v.mapTypes f) :: mapTypesEntries f es
+def mapTypesOpt (f : TypeId → TypeId) : Option Value → Option Value
+  | none => none
+  | some v => some (v.mapTypes f)
 def mapTypesOpts (f : TypeId → TypeId) : List (Option Value) → List (Option Value)
   | [] => []
   | none :: os => none :: mapTypesOpts f os
