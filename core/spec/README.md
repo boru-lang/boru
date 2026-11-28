@@ -438,7 +438,7 @@ than silently re-baselined. Each runner also **fails a row whose `go` and
 belongs in, or this stops being an honest debt list. Shrink-only, exactly as
 `parser/spec/divergent.tsv` is.
 
-It holds **2342 rows**. 2294 are a mechanism `core/ts` does not have at
+It holds **2348 rows**. 2300 are a mechanism `core/ts` does not have at
 all: closures (61 rows, the `afn` fixture — and, for an anonymous
 function of no parameters and the application that calls it, the
 `afn0q` and `applyq` fixtures; two of them NUR417, pinned as the kernel
@@ -573,11 +573,12 @@ has it); and the type of the types under a bound (49 rows, through
 within the bound, and nothing else — two of them against each other,
 a name bound to one, a bound written as a name and as an evaluated
 type — two of them NUR479, three NUR480, four NUR481 and three NUR482,
-pinned as the kernel has it); and a schema of a function shape (30
+pinned as the kernel has it); and a schema of a function shape (36
 rows, through `genq … fnsig` and `ofq`: the schema and its
 instantiation, a function against the instantiation, the schema's bare
-name, an argument that can fill a slot, and a function shape as a field
-of a record or a class schema — one of them NUR445, three NUR466, one
+name, an argument that can fill a slot, a function shape as a field
+of a record or a class schema, and a slot's node as a placeholder by
+what it is — one of them NUR445, three NUR466, one
 NUR468, five NUR483 and two NUR484, pinned as the kernel has it). Ten are a difference in a mechanism both have:
 `core/ts` puts a list argument's quoted BINDING in the args list, where
 the kernel puts the argument (two rows), and hands a waiting word the

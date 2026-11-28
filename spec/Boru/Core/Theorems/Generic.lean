@@ -855,4 +855,37 @@ theorem nur483_a_slot_takes_an_argument_with_a_node :
      out (typeqOf "R" [w "T"] [("a", "T")] ++ [w "ofq", w "R", quot [.int 5]]) == "record{a:5}") = true := by
   native_decide
 
+/-- A SLOT'S NODE IS A PLACEHOLDER BY WHAT IT IS — not by where it sits,
+    and not by its name. A BOUNDED parameter sits under its bound, and is
+    rewritten in a return as any parameter is. A type a program put under
+    `TypeParam` is no parameter: a slot typed by it is left, and a shape
+    that returns it holds none — so an instantiation it is an argument of
+    is not deferred. And a parameter NAMED as a builtin's path is not
+    that builtin: slots typed `Integer` stay `Integer`. -/
+theorem a_slots_node_is_a_placeholder_by_what_it_is :
+    (let tInt' : Value := .typeLit TInteger
+     let tStr' : Value := .typeLit TString
+     let zz : List Value := [.endMark, w "typeq", w "Zz", .openParen, w "refineq", w "TypeParam", .closeParen, .endMark]
+     let shape (ins outs : List Value) : List Value := [w "fnsig", quot [quot ins, quot outs]]
+     -- a bounded parameter in a return
+     out ([.endMark, w "typeq", w "F", .openParen, w "genq", quot [entry "T" [w "extendsq", tInt']]]
+            ++ shape [tInt'] [w "T"] ++ [.closeParen, .endMark, w "ofq", w "F", quot [tInt']])
+       == "FunctionSignature({[{[{ Integer <nil> false false}] [Integer]}]})" &&
+     -- a type under `TypeParam`
+     out (zz ++ typeqShape "F" ["T"] [(["Zz"], ["T"])] ++ [w "ofq", w "F", quot [tInt']])
+       == "FunctionSignature({[{[{ Zz <nil> false false}] [Integer]}]})" &&
+     out (zz ++ typeqOf "R" [w "A"] [("value", "A")]
+            ++ [w "ofq", w "R", .list ([.openParen] ++ shape [] [w "Zz"] ++ [.closeParen]) true])
+       == "record{value:FunctionSignature({[{[] [Zz]}]})}" &&
+     -- a parameter named as a builtin's path
+     out (typeqShape "F" ["Scalar/Number/Integer"] [(["Integer"], ["Integer"])] ++ [w "ofq", w "F", quot [tStr']])
+       == "FunctionSignature({[{[{ Integer <nil> false false}] [Integer]}]})" &&
+     out (typeqShape "F" ["Scalar/Number/Integer", "T"] [(["Integer"], ["T"])]
+            ++ [w "ofq", w "F", quot [tStr', .typeLit TBoolean]])
+       == "FunctionSignature({[{[{ Integer <nil> false false}] [Boolean]}]})" &&
+     -- the registry: a node is a placeholder where `gen` minted it as one
+     (let d := Defs.registerParam fixtureDefs "x" "T"
+      d.paramName? "x" == some "T" && d.paramName? TInteger == none)) = true := by
+  native_decide
+
 end Boru.Core.GenericT

@@ -3437,3 +3437,14 @@ run ; typeq R ( genq [q T ] recq [ { f: p( fnsig [q [q T ] [q T ] ] ) v: T } ] )
 run ; typeq R ( genq [q T ] classq { f: p( fnsig [q [q T ] [q Integer ] ] ) } ) ; ofq R [q String ]	object<R of [String]>{f:FunctionSignature({[{[{ String <nil> false false}] [Integer]}]})}	ERROR:undefined_word	in a class too
 run ; typeq R ( genq [q T ] recq [ { f: p( fnsig [q [q T ] [q T ] ] ) } ] ) ; ofq R [q 5 ]	ERROR:of_error	ERROR:undefined_word	NUR483: and an argument with no node is refused for the whole record
 run ; typeq F ( genq [q T ] fnsig [q [q {q a: T } ] [q T ] ] ) ; ofq F [q Integer ]	FunctionSignature({[{[{ Map {a:T} false false}] [Integer]}]})	ERROR:undefined_word	NUR468: A MAP SHAPE AS A SLOT'S PATTERN keeps the parameter it names: the return is rewritten, the pattern is not
+#
+# A SLOT'S NODE IS A PLACEHOLDER BY WHAT IT IS (core/go `IsTypeParamNode`, the node's own
+# behaviour) — not by where it sits, nor by its name. A bounded parameter sits under its bound; an
+# ordinary type may sit under `TypeParam`; and a parameter may be named as a builtin's path.
+#
+run ; typeq F ( genq [q p( T extendsq Integer ) ] fnsig [q [q Integer ] [q T ] ] ) ; ofq F [q Integer ]	FunctionSignature({[{[{ Integer <nil> false false}] [Integer]}]})	ERROR:undefined_word	A BOUNDED PARAMETER IN A RETURN — a node under its bound — is rewritten as any parameter is
+run ; typeq R ( genq [q A ] recq [q {q value: A } ] ) ; genq [q p( T extendsq Integer ) ] def x ( ofq R [ ( fnsig [q [q Integer ] [q T ] ] ) ] ) recq [q {q a: T } ] ; x	Type(&{ [{T Integer true  false {0 0 } T}] record{a:T} 0 Type}) Type({R [FunctionSignature({[{[{ Integer <nil> false false}] [T]}]})]})	ERROR:undefined_word	and a shape that returns one still holds a parameter: an instantiation it is an argument of is deferred
+run ; typeq Zz ( refineq TypeParam ) ; typeq R ( genq [q A ] recq [q {q value: A } ] ) ; ofq R [ ( fnsig [q [q ] [q Zz ] ] ) ]	record{value:FunctionSignature({[{[] [Zz]}]})}	ERROR:undefined_word	A TYPE UNDER `TypeParam` IS NO PARAMETER: a shape that returns it holds none, and nothing is deferred
+run ; typeq Zz ( refineq TypeParam ) ; typeq F ( genq [q T ] fnsig [q [q Zz ] [q T ] ] ) ; ofq F [q Integer ]	FunctionSignature({[{[{ Zz <nil> false false}] [Integer]}]})	ERROR:undefined_word	nor is a slot typed by it rewritten
+run ; typeq F ( genq [q Scalar/Number/Integer ] fnsig [q [q Integer ] [q Integer ] ] ) ; ofq F [q String ]	FunctionSignature({[{[{ Integer <nil> false false}] [Integer]}]})	ERROR:undefined_word	A PARAMETER NAMED AS A BUILTIN'S PATH is not that builtin: slots typed `Integer` stay `Integer`
+run ; typeq F ( genq [q Scalar/Number/Integer T ] fnsig [q [q Integer ] [q T ] ] ) ; ofq F [q String Boolean ]	FunctionSignature({[{[{ Integer <nil> false false}] [Boolean]}]})	ERROR:undefined_word	while the slot typed by a parameter beside it is rewritten

@@ -603,7 +603,7 @@ Three things from it are worth carrying even if the tables are never read:
   are the 81 that pin a parameter's bound and default (`extendsq`,
   `defaultq`), the 47 that pin a deferred instantiation, the 50 that
   pin the inference of a schema's arguments from a value, the 49 that
-  pin `Type of [B]` and the 30 that pin a schema of a function shape.
+  pin `Type of [B]` and the 36 that pin a schema of a function shape.
 - NUR059: canon still renders sugar tags, `/r` and `/N` word modifiers,
   and paren groups in debug spelling. Both engines agree, so it is render
   quality rather than parity — pinned by corpus rows so a one-sided fix

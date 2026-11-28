@@ -148,6 +148,25 @@ def setGenMemo (d : Defs) (schema : TypeId) (canonArgs : String) (body : Value) 
   (memoKey, .list [.typeLit schema, .str canonArgs, body] false :: d.stack memoKey)
     :: d.filter (fun (k, _) => k != memoKey)
 
+/-- THE TYPE PARAMETERS' PLACEHOLDER NODES ride in the binding table too:
+    each placeholder a `gen` minted, with the name its parameter has. A
+    node is a placeholder by what it IS (core/go `IsTypeParamNode`, which
+    reads the node's own behaviour) — not by where it sits in the
+    lattice, where a bounded one sits under its bound and an ordinary
+    type may sit under `Type/TypeParam`; and not by its name. -/
+def paramsKey : String := " type params"
+
+/-- The parameter a node is the placeholder of, if it is one. -/
+def paramName? (d : Defs) (path : TypeId) : Option String :=
+  (d.stack paramsKey).findSome? fun e =>
+    match e with
+    | .list [.typeLit p, .str n] _ => if p == path then some n else none
+    | _ => none
+
+def registerParam (d : Defs) (path : TypeId) (name : String) : Defs :=
+  (paramsKey, .list [.typeLit path, .str name] false :: d.stack paramsKey)
+    :: d.filter (fun (k, _) => k != paramsKey)
+
 /-- A SURFACE'S CONFORMANCE SET rides in the binding table too (core/go
     `SurfaceInfo.Conform`, held by pointer so that every holder of the
     surface sees a later `exposes`): the types that expose it, under the

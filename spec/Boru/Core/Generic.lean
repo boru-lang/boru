@@ -29,29 +29,31 @@ namespace Generic
     a placeholder, or `Self`, at the type itself or inside a record's or
     class's fields, a typed container's child, a union or a complement.
     An instantiation with such an argument is DEFERRED. -/
-def holdsParam : Nat → Value → Bool
+def holdsParam (isParam : TypeId → Bool) : Nat → Value → Bool
   | 0, _ => false
   | fuel + 1, v =>
     match v with
     | .named _ (.typeParam _ _ _) => true
     | .typeLit t => t == "Type/Self"
-    | .record fs => fs.any fun (_, x) => holdsParam fuel x
-    | .classType _ _ _ _ fs => fs.any fun (_, x) => holdsParam fuel x
-    | .typedList c _ => holdsParam fuel c
-    | .typedMap c _ => holdsParam fuel c
-    | .disjunct alts => alts.any (holdsParam fuel)
-    | .negation inner => holdsParam fuel inner
-    | .instRef head args => holdsParam fuel head || args.any (holdsParam fuel)
-    -- a function shape: a parameter's type or pattern, or a return
+    | .record fs => fs.any fun (_, x) => holdsParam isParam fuel x
+    | .classType _ _ _ _ fs => fs.any fun (_, x) => holdsParam isParam fuel x
+    | .typedList c _ => holdsParam isParam fuel c
+    | .typedMap c _ => holdsParam isParam fuel c
+    | .disjunct alts => alts.any (holdsParam isParam fuel)
+    | .negation inner => holdsParam isParam fuel inner
+    | .instRef head args => holdsParam isParam fuel head || args.any (holdsParam isParam fuel)
+    -- a function shape: a slot's type or pattern, or a return. A slot
+    -- holds a NODE, and a node is a placeholder by what it is
+    -- (`isParam`), wherever it sits
     | .fnShape sigs =>
       sigs.any fun sig =>
         sig.params.any (fun p =>
-          p.type == "Type/Self"
+          p.type == "Type/Self" || isParam p.type
           || (match p.pattern with
               | some (.named _ (.typeParam _ _ _)) => true
-              | some pat => holdsParam fuel pat
+              | some pat => holdsParam isParam fuel pat
               | none => false))
-        || sig.returns.any (fun r => r == "Type/Self" || mintedParent? r == some "Type/TypeParam")
+        || sig.returns.any (fun r => r == "Type/Self" || isParam r)
     | _ => false
 
 /-- A TYPE ARGUMENT'S CANONICAL TEXT (core/go `canonTypeArg`), which names
@@ -147,7 +149,7 @@ def genEntry (run : Runner) (d : Defs) (seen : List String) (entry : Value) :
   let provPath := mintedPath "Type/TypeParam" name i
   -- (bound as a name that ADOPTS the node: the name's content is the
   -- placeholder itself, wherever it is read)
-  let d := d.push name (.typeBind (.named provPath (.typeParam name .none false)) false)
+  let d := (d.push name (.typeBind (.named provPath (.typeParam name .none false)) false)).registerParam provPath name
   match toks with
   | none => pure (name, .genParam name .none false .none false provPath, d)
   | some toks => do
@@ -163,11 +165,11 @@ def genEntry (run : Runner) (d : Defs) (seen : List String) (entry : Value) :
           | some bp => mintedPath bp name i
           | none => provPath
         let mentions (v : Value) : Bool := v.mapTypes (fun p => if p == provPath then "" else p) != v
-        if mentions b || (d.pop name).any (fun (_, vs) => vs.any mentions) then
+        if mentions b || (d.pop name).any (fun (k, vs) => k != Defs.paramsKey && vs.any mentions) then
           throw { code := "unmodelled", detail := "gen: a placeholder held elsewhere when its bound is attached" }
         else
           pure (name, .genParam n b hb df hd finPath,
-            (d.pop name).push name (.typeBind (.named finPath (.typeParam n b hb)) false))
+            ((d.pop name).push name (.typeBind (.named finPath (.typeParam n b hb)) false)).registerParam finPath n)
     | _ => throw (bad "a parenthesised entry leaves one parameter spec")
 
 /-- `gen [...]` (basic's `GenHandler`): every entry read in turn — each
@@ -229,6 +231,20 @@ def slotOf (arg : Value) : Except BoruError (TypeId × Option Value) :=
   | .classType p _ _ _ _ => pure (p, none)
   | .surface p _ _ _ => pure (p, none)
   | _ => throw { code := "of_error", detail := "of: a function shape's slot needs a NAMED type argument" }
+
+/-- WHAT A SLOT'S NODE BECOMES (core/go `substituteParamNode`): a node
+    that is a PLACEHOLDER — by what it is, not by its name or where it
+    sits — is the argument its parameter was given, which must fill a
+    slot; a placeholder whose parameter was given none is refused; any
+    other node is left as it is, a builtin or a type under `Type/TypeParam`
+    alike. -/
+def paramSlot (d : Defs) (bind : List (String × Value)) (node : TypeId) : Except BoruError (TypeId × Option Value) :=
+  match d.paramName? node with
+  | none => pure (node, none)
+  | some name =>
+    match bind.lookup name with
+    | some b => slotOf b
+    | none => throw { code := "of_error", detail := "of: unbound type parameter " ++ name }
 
 private def notASchema : BoruError :=
   { code := "of_error", detail := "of: head does not resolve to a generic schema" }
@@ -327,10 +343,9 @@ def substSigs (o : Oracle) (self : Option (TypeId × Value)) (bind : List (Strin
   | fuel + 1, d, .mk params returns barrier impl fullStack :: rest => do
     let (params, d) ← substParams o self bind fuel d params
     let returns ← returns.mapM fun r =>
-      match bind.lookup r, self with
-      | some b, _ => (slotOf b).map (·.1)
-      | none, some (node, _) => pure (if r == "Type/Self" then node else r)
-      | none, none => pure r
+      match self, d.paramName? r with
+      | some (node, _), _ => if r == "Type/Self" then pure node else paramSlot d bind r |>.map (·.1)
+      | none, _ => paramSlot d bind r |>.map (·.1)
     let (rest, d) ← substSigs o self bind fuel d rest
     pure (.mk params returns barrier impl fullStack :: rest, d)
 
@@ -339,21 +354,15 @@ def substParams (o : Oracle) (self : Option (TypeId × Value)) (bind : List (Str
   | 0, _, _ => throw { code := "evaluation_limit", detail := "of: the instantiation did not end" }
   | _ + 1, d, [] => pure ([], d)
   | fuel + 1, d, .mk name type pattern quote typeArg optional raw :: rest => do
-    let (type, pattern, d) ← match bind.lookup type with
-      | some b => do
-        let (t, pat) ← slotOf b
+    let isSelf : Bool := type == "Type/Self" && self.isSome
+    let (type, pattern, d) ←
+      if isSelf then pure ((self.map (·.1)).getD type, none, d)
+      else if (d.paramName? type).isSome then do
+        let (t, pat) ← paramSlot d bind type
         pure (t, pat, d)
-      | none =>
-        match self, pattern with
-        | some (node, _), _ =>
-          if type == "Type/Self" then pure (node, none, d)
-          else (match pattern with
-            | some (.named _ _) | none => pure (type, pattern, d)
-            | some pat => do
-              let (pat, d) ← subst o self bind fuel d pat
-              pure (type, some pat, d))
-        | none, some (.named _ _) | none, none => pure (type, pattern, d)
-        | none, some pat => do
+      else match pattern with
+        | some (.named _ _) | none => pure (type, pattern, d)
+        | some pat => do
           let (pat, d) ← subst o self bind fuel d pat
           pure (type, some pat, d)
     let (rest, d) ← substParams o self bind fuel d rest
@@ -395,7 +404,7 @@ def fillArgs (o : Oracle) :
       Except BoruError (List (String × Value) × List Value × Defs)
   | 0, _, _, _, _ => throw { code := "evaluation_limit", detail := "of: the instantiation did not end" }
   | _ + 1, d, [], _, bind => pure (bind, [], d)
-  | fuel + 1, d, .genParam n b hb dflt hd node :: ps, args, bind => do
+  | fuel + 1, d, .genParam n b hb dflt hd _ :: ps, args, bind => do
     let (arg, rest, d) ← match args with
       | a :: rest => pure (a, rest, d)
       | [] =>
@@ -409,12 +418,7 @@ def fillArgs (o : Oracle) :
         else throw { code := "arity_mismatch", detail := "of: no argument, and no default, for " ++ n }
     if hb && (unifyWithO o d.typeBody? b arg).isNone then
       throw { code := "constraint_violation", detail := "of: a type argument does not satisfy the bound of " ++ n }
-    -- (the argument is kept under the parameter's NAME, which a
-    -- placeholder is looked up by, and under its placeholder's NODE,
-    -- which a function shape's slots hold)
-    let kept := bind.filter (fun (k, _) => k != n && (node.isEmpty || k != node)) ++ [(n, arg)]
-      ++ (if node.isEmpty then [] else [(node, arg)])
-    let (bind, full, d) ← fillArgs o fuel d ps rest kept
+    let (bind, full, d) ← fillArgs o fuel d ps rest (bind.filter (·.1 != n) ++ [(n, arg)])
     pure (bind, arg :: full, d)
   | fuel + 1, d, _ :: ps, args, bind => fillArgs o fuel d ps args bind
 
@@ -450,7 +454,7 @@ def instantiateAt (o : Oracle) : Nat → Defs → Value → List Value → Excep
   | fuel + 1, d, schema, args =>
     match schema with
     | .schema path ident name params body kind =>
-      if args.any (fun a => holdsParam (a.size + 1) a) then
+      if args.any (fun a => holdsParam (fun p => (d.paramName? p).isSome) (a.size + 1) a) then
         pure (.instRef (if path == "Type" then .typeLit "Type" else .named path schema) args, d)
       else if args.length > params.length then
         throw { code := "arity_mismatch", detail := "of: more type arguments than parameters" }
