@@ -137,7 +137,15 @@ def install (d : Defs) (name : String) (body : Value) : R Defs := do
     throw ("type_error", "type: body must be a type value or literal")
   validateName d name
   let d ← match body with
-    | .fn _ _ _ _ =>
+    | .fn _ sigs _ true =>
+      -- A DECLARED PREDICATE (core/go `InstallType`, the predicate arm):
+      -- a new node whose content is the function, minted under the
+      -- predicate's INPUT type — so a value bound under it keeps what its
+      -- base can do — or, where it declares none, under `Function`
+      let (ident, d) := d.freshIdent
+      let parent := (predicateInput? sigs).getD "Type/Function"
+      pure (d.push name (.typeBind (.named (mintedPath parent name ident) body) true))
+    | .fn _ _ _ false =>
       -- a function is a type only as a declared predicate
       throw ("def_error", "def " ++ name ++ ": a capitalised name declares a type, and a function is a type only as a declared predicate")
     | .newtype path =>

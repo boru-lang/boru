@@ -200,6 +200,65 @@ def unifyBounded (a b : Value) : Option Value :=
         if conforms other.typeOf base && boundedCheck lo li hi hInc other then some other else none
       | _ => none
 
+/-! ## What the unifier asks of the machine
+
+A DECLARED PREDICATE is a type whose members are the values a function
+accepts, and only RUNNING the function says which those are. The unifier
+does not run programs: it is handed an oracle, and asks. The machine
+supplies one that runs the predicate where the question stands
+(`Engine.lean` `askPredicate`); a statement about the unifier alone
+supplies its own. -/
+
+/-- The unifier's questions. -/
+structure Oracle where
+  /-- RUN A DECLARED PREDICATE over a candidate (core/go `RunPredicate`):
+      the predicate's OUTPUT for a member — the candidate itself, where
+      the body answered `true` — and nothing for a non-member, or for a
+      body that raised. -/
+  ask : Value → Value → Option Value
+  /-- The TYPE a predicate function was installed as (core/go
+      `resolvePredicateRef`, the reverse lookup): a predicate's function,
+      met inside a shape, stands for its type. -/
+  nodeOf : Value → Option Value
+  /-- Whether the unification was begun WITH the bindings in hand (core/go
+      `UnifyR` against `Unify`): only then is a predicate function looked
+      up, and a union's alternatives searched for one. A predicate TYPE
+      answers either way — it carries what it needs. -/
+  armed : Bool
+
+namespace Oracle
+
+/-- An oracle that knows no predicate: every question is answered "no". -/
+def silent : Oracle := ⟨fun _ _ => none, fun _ => none, false⟩
+
+/-- The same oracle, for a unification begun without the bindings. -/
+def unarmed (o : Oracle) : Oracle := { o with nodeOf := fun _ => none, armed := false }
+
+end Oracle
+
+/-- The predicate TYPE an operand refers to: the type itself, or — where
+    the unification is armed — the type its function was installed as. -/
+def predRef (o : Oracle) (v : Value) : Option Value :=
+  match v with
+  | .named _ (.fn _ _ _ true) => some v
+  | .fn _ _ _ true => o.nodeOf v
+  | _ => none
+
+/-- Put a candidate to a predicate type. -/
+def askNode (o : Oracle) (node cand : Value) : Option Value :=
+  match node with
+  | .named _ pred => o.ask pred cand
+  | _ => none
+
+/-- THE INPUT TYPE OF A DECLARED PREDICATE (core/go `PredicateInputType`):
+    the type EVERY signature declares for the value it tests — and none
+    where that is `Any`, or the signatures disagree, or one takes
+    nothing. -/
+def predicateInput? (sigs : List Sig) : Option TypeId :=
+  match sigs.map (fun s => match s with | .mk (p :: _) _ _ _ _ => some p.type | _ => none) with
+  | some t :: rest => if t != TAny && rest.all (· == some t) then some t else none
+  | _ => none
+
 /-- THE TYPED BIND'S CONSTRUCTION, inside a typed container (core/go
     `reparentSwappedElem`). The meet of a value with a NEWTYPE over its
     type is the newtype — a type, where a value went in. A typed
@@ -217,7 +276,29 @@ mutual
 
 /-- The meet of two (word-resolved) values. `fuel` bounds the descent; any
     fuel above the combined size of the two values is enough. -/
-def unifyInner : Nat → Value → Value → Option Value
+def unifyInner (o : Oracle) : Nat → Value → Value → Option Value
+  | 0, _, _ => none
+  | fuel + 1, a, b =>
+    -- THE PREDICATE PRE-PASS (core/go `unifyInner`, its first lines). An
+    -- operand that refers to a predicate TYPE — the type, or its function
+    -- where the unification is armed — is asked before any other rule:
+    -- two references to one predicate are that predicate; a predicate
+    -- against anything with a payload is the question "is this a member",
+    -- and the answer is the predicate's OUTPUT. And a union with a
+    -- predicate function among its alternatives is walked first.
+    let pa := predRef o a
+    let pb := predRef o b
+    let hasPred (alts : List Value) : Bool := o.armed && alts.any (·.isPredicateFn)
+    if pa.isSome && pa == pb then some a
+    else if pa.isSome && !b.isBareTypeNode then askNode o (pa.getD a) b
+    else if pb.isSome && !a.isBareTypeNode then askNode o (pb.getD b) a
+    else match a, b with
+    | .disjunct alts, _ => if hasPred alts then unifyDisjunct o fuel alts b else unifyRest o fuel a b
+    | _, .disjunct alts => if hasPred alts then unifyDisjunct o fuel alts a else unifyRest o fuel a b
+    | _, _ => unifyRest o fuel a b
+
+/-- Every rule after the predicate pre-pass. -/
+def unifyRest (o : Oracle) : Nat → Value → Value → Option Value
   | 0, _, _ => none
   | fuel + 1, a, b =>
     match a, b with
@@ -228,8 +309,8 @@ def unifyInner : Nat → Value → Value → Option Value
       -- two named types: the LEFT one's rule (as the kernel has it, not as
       -- a meet should be — NUR422: the answer depends on the order)
       (match body with
-       | .disjunct alts => if a == b then unifySameOrSubtype a b else unifyDisjunct fuel alts b
-       | .negation inner => if a == b then unifySameOrSubtype a b else unifyNegation fuel inner b
+       | .disjunct alts => if a == b then unifySameOrSubtype a b else unifyDisjunct o fuel alts b
+       | .negation inner => if a == b then unifySameOrSubtype a b else unifyNegation o fuel inner b
        -- two named bounded scalars meet as their CONTENTS do — and so
        -- does one against itself: the answer is the bounds, not the name
        -- (NUR435)
@@ -238,14 +319,14 @@ def unifyInner : Nat → Value → Value → Option Value
           | .named _ (.bounded bb lb lib hb hib) => unifyBounded body (.bounded bb lb lib hb hib)
           | _ => unifySameOrSubtype a b)
        | _ => unifySameOrSubtype a b)
-    | .named _ body, _ => unifyNamed fuel a body b
-    | _, .named _ body => unifyNamed fuel b body a
+    | .named _ body, _ => unifyNamed o fuel a body b
+    | _, .named _ body => unifyNamed o fuel b body a
     -- a disjunct rules next, whichever side it is on
-    | .disjunct alts, _ => unifyDisjunct fuel alts b
-    | _, .disjunct alts => unifyDisjunct fuel alts a
+    | .disjunct alts, _ => unifyDisjunct o fuel alts b
+    | _, .disjunct alts => unifyDisjunct o fuel alts a
     -- then a complement — before the roots and `Any`
-    | .negation inner, _ => unifyNegation fuel inner b
-    | _, .negation inner => unifyNegation fuel inner a
+    | .negation inner, _ => unifyNegation o fuel inner b
+    | _, .negation inner => unifyNegation o fuel inner a
     | _, _ =>
       if a.isNeverShape then foldDegen Value.isNeverShape a b
       else if b.isNeverShape then foldDegen Value.isNeverShape b a
@@ -275,20 +356,20 @@ def unifyInner : Nat → Value → Value → Option Value
             else if bListLit then (if a.isListShape then some a else none)
             else match a, b with
               | .typedList ca _, .typedList cb _ =>
-                (unifyInner fuel ca cb).map (fun c => .typedList c [])
-              | .typedList c _, .list elems _ => (unifyAllWith fuel c elems).map (.list · false)
-              | .list elems _, .typedList c _ => (unifyAllWith fuel c elems).map (.list · false)
-              | .list ea _, .list eb _ => (unifyZip fuel ea eb).map (.list · false)
+                (unifyInner o fuel ca cb).map (fun c => .typedList c [])
+              | .typedList c _, .list elems _ => (unifyAllWith o fuel c elems).map (.list · false)
+              | .list elems _, .typedList c _ => (unifyAllWith o fuel c elems).map (.list · false)
+              | .list ea _, .list eb _ => (unifyZip o fuel ea eb).map (.list · false)
               | _, _ => none
           else if a.isMapShape || b.isMapShape || aMapLit || bMapLit then
             if aMapLit then (if b.isMapShape || bMapLit then some b else none)
             else if bMapLit then (if a.isMapShape then some a else none)
             else match a, b with
               | .typedMap ca _, .typedMap cb _ =>
-                (unifyInner fuel ca cb).map (fun c => .typedMap c [])
-              | .typedMap c _, .map entries _ => (unifyEntriesWith fuel c entries).map (.map · false)
-              | .map entries _, .typedMap c _ => (unifyEntriesWith fuel c entries).map (.map · false)
-              | .map ea _, .map eb _ => unifyMaps fuel ea eb
+                (unifyInner o fuel ca cb).map (fun c => .typedMap c [])
+              | .typedMap c _, .map entries _ => (unifyEntriesWith o fuel c entries).map (.map · false)
+              | .map entries _, .typedMap c _ => (unifyEntriesWith o fuel c entries).map (.map · false)
+              | .map ea _, .map eb _ => unifyMaps o fuel ea eb
               | _, _ => none
           else match a, b with
             -- a bounded scalar's own rule, after the containers'
@@ -307,12 +388,12 @@ def unifyInner : Nat → Value → Value → Option Value
         unification leaves it — never the type. A TYPE on the other side
         is no member to test: the pair is settled by the lattice, where
         the named type sits under the node its content sits at. -/
-def unifyNamed : Nat → Value → Value → Value → Option Value
+def unifyNamed (o : Oracle) : Nat → Value → Value → Value → Option Value
   | 0, _, _, _ => none
   | fuel + 1, node, body, other =>
     match body with
-    | .disjunct alts => unifyDisjunct fuel alts other
-    | .negation inner => unifyNegation fuel inner other
+    | .disjunct alts => unifyDisjunct o fuel alts other
+    | .negation inner => unifyNegation o fuel inner other
     -- a named bounded scalar: against another bounded scalar, the
     -- intersection; against a value, the check; against a type, the
     -- lattice — where the NODE sits under the base
@@ -323,9 +404,16 @@ def unifyNamed : Nat → Value → Value → Value → Option Value
          if !other.isConcrete then unifySameOrSubtype node other
          else if conforms other.typeOf base && boundedCheck lo li hi hInc other then some other
          else none)
+    -- A DECLARED PREDICATE (core/go `PredicateUnifier.Unify`, by
+    -- `unifyMembership`): a value is put to the predicate, and the answer
+    -- is the predicate's OUTPUT; a type is settled by the lattice, where
+    -- the node sits under the predicate's input type
+    | .fn _ _ _ true =>
+      if !other.isConcrete then unifySameOrSubtype node other
+      else o.ask body other
     | _ =>
       if !other.isConcrete then unifySameOrSubtype node other
-      else unifyInner fuel (resolveWordsDeep other) (resolveWordsDeep body)
+      else unifyInner o fuel (resolveWordsDeep other) (resolveWordsDeep body)
 
 /-- A COMPLEMENT against anything (core/go `unifyNegation`).
 
@@ -344,12 +432,12 @@ def unifyNamed : Nat → Value → Value → Value → Option Value
     Two complements have no meet of their own: one is a VALUE to the
     other's rule, and unifies with its inner type unless that type is
     wholly inside its own (NUR430). -/
-def unifyNegation : Nat → Value → Value → Option Value
+def unifyNegation (o : Oracle) : Nat → Value → Value → Option Value
   | 0, _, _ => none
   | fuel + 1, inner, val =>
     if val.isAnyShape then some (.negation inner)
     else if val.isConcrete then
-      (if (unifyInner fuel inner val).isNone then some val else none)
+      (if (unifyInner o fuel inner val).isNone then some val else none)
     else
       let plainRef := match inner with | .disjunct _ | .negation _ => false | _ => true
       if plainRef && conforms val.typeOf inner.typeOf then none else some val
@@ -372,10 +460,10 @@ def unifyNegation : Nat → Value → Value → Option Value
     its keys (`openUnifyEntries`), narrows a map shape carrying them
     (`narrowShape`), and meets another pattern as the two merged
     (`mergePatterns`). -/
-def unifyDisjunct : Nat → List Value → Value → Option Value
+def unifyDisjunct (o : Oracle) : Nat → List Value → Value → Option Value
   | 0, _, _ => none
   | fuel + 1, alts, val =>
-    if alts.isEmpty then unifyInner fuel (.typeLit TNever) val
+    if alts.isEmpty then unifyInner o fuel (.typeLit TNever) val
     else if val.isAnyShape then some (.disjunct alts)
     else
       -- the others: a second disjunct's alternatives (patterns, where
@@ -385,72 +473,72 @@ def unifyDisjunct : Nat → List Value → Value → Option Value
         | .disjunct os => some (true, os)
         | v => if v.isPlain then none else some (false, [v])
       match others with
-      | none => unifyAlts fuel alts val
+      | none => unifyAlts o fuel alts val
       | some (patterns, os) =>
-        match simplifyDisjunctAlts (meetsOfAll fuel patterns alts os) with
+        match simplifyDisjunctAlts (meetsOfAll o fuel patterns alts os) with
         | [] => none
         | [v] => some v
         | vs => some (.disjunct vs)
 
-def unifyAlts : Nat → List Value → Value → Option Value
+def unifyAlts (o : Oracle) : Nat → List Value → Value → Option Value
   | 0, _, _ => none
   | _ + 1, [], _ => none
   | fuel + 1, alt :: rest, val =>
     match alt, val with
     | .map pe _, .map ce _ =>
-      if openUnifyEntries fuel pe ce then some val else unifyAlts fuel rest val
+      if openUnifyEntries o fuel pe ce then some val else unifyAlts o fuel rest val
     | _, _ =>
-      match unifyInner fuel alt val with
+      match unifyInner o fuel alt val with
       | some u => some u
-      | none => unifyAlts fuel rest val
+      | none => unifyAlts o fuel rest val
 
 /-- Every alternative of the disjunct against every one of the others:
     the meets that exist, in pair order. `patterns` says the others are a
     second disjunct's alternatives rather than the one type standing
     against the disjunct. -/
-def meetsOfAll : Nat → Bool → List Value → List Value → List Value
+def meetsOfAll (o : Oracle) : Nat → Bool → List Value → List Value → List Value
   | 0, _, _, _ => []
   | _ + 1, _, [], _ => []
-  | fuel + 1, patterns, a :: as, bs => meetsOfOne fuel patterns a bs ++ meetsOfAll fuel patterns as bs
+  | fuel + 1, patterns, a :: as, bs => meetsOfOne o fuel patterns a bs ++ meetsOfAll o fuel patterns as bs
 
 /-- One alternative against each of the others. A map alternative meets
     another map alternative as one merged pattern, and a map shape by
     narrowing it; a meet that is itself a disjunct contributes its
     alternatives. -/
-def meetsOfOne : Nat → Bool → Value → List Value → List Value
+def meetsOfOne (o : Oracle) : Nat → Bool → Value → List Value → List Value
   | 0, _, _, _ => []
   | _ + 1, _, _, [] => []
   | fuel + 1, patterns, a, b :: bs =>
     let here : List Value :=
       match a, b with
       | .map ea _, .map eb _ =>
-        (match (if patterns then mergePatterns fuel ea eb else narrowShape fuel ea eb) with
+        (match (if patterns then mergePatterns o fuel ea eb else narrowShape o fuel ea eb) with
          | some m => [m]
          | none => [])
       | _, _ =>
-        match unifyInner fuel a b with
+        match unifyInner o fuel a b with
         | some (.disjunct inner) => inner
         | some m => [m]
         | none => []
-    here ++ meetsOfOne fuel patterns a bs
+    here ++ meetsOfOne o fuel patterns a bs
 
 /-- A map alternative against a map SHAPE — a map that is not a value
     through and through (`narrowMapShape`). The test is the open one a
     map value takes: every key the pattern names must unify with the
     shape's, a key the shape lacks standing as `Absent`. The answer is the
     shape with each of those keys narrowed to the meet of the two. -/
-def narrowShape : Nat → List (String × Value) → List (String × Value) → Option Value
+def narrowShape (o : Oracle) : Nat → List (String × Value) → List (String × Value) → Option Value
   | 0, _, _ => none
   | fuel + 1, pattern, shape =>
-    (narrowKeys fuel pattern shape).map fun narrowed =>
+    (narrowKeys o fuel pattern shape).map fun narrowed =>
       .map (shape.map fun (k, v) => (k, (narrowed.lookup k).getD v)) false
 
-def narrowKeys : Nat → List (String × Value) → List (String × Value) → Option (List (String × Value))
+def narrowKeys (o : Oracle) : Nat → List (String × Value) → List (String × Value) → Option (List (String × Value))
   | 0, _, _ => none
   | _ + 1, [], _ => some []
   | fuel + 1, (k, pv) :: rest, shape =>
     let sv := (shape.lookup k).getD (.typeLit TAbsent)
-    match unifyInner fuel (resolveWordsDeep pv) (resolveWordsDeep sv), narrowKeys fuel rest shape with
+    match unifyInner o fuel (resolveWordsDeep pv) (resolveWordsDeep sv), narrowKeys o fuel rest shape with
     | some m, some ms => if (shape.lookup k).isSome then some ((k, m) :: ms) else some ms
     | _, _ => none
 
@@ -459,40 +547,40 @@ def narrowKeys : Nat → List (String × Value) → List (String × Value) → O
     either: every key of the left, a shared key holding the meet of its
     two values, then the right's extra keys. A shared key whose values do
     not unify leaves no map both admit. -/
-def mergePatterns : Nat → List (String × Value) → List (String × Value) → Option Value
+def mergePatterns (o : Oracle) : Nat → List (String × Value) → List (String × Value) → Option Value
   | 0, _, _ => none
   | fuel + 1, ea, eb =>
-    (mergeShared fuel ea eb).map fun l =>
+    (mergeShared o fuel ea eb).map fun l =>
       .map (l ++ eb.filter (fun (k, _) => (ea.lookup k).isNone)) false
 
-def mergeShared : Nat → List (String × Value) → List (String × Value) → Option (List (String × Value))
+def mergeShared (o : Oracle) : Nat → List (String × Value) → List (String × Value) → Option (List (String × Value))
   | 0, _, _ => none
   | _ + 1, [], _ => some []
   | fuel + 1, (k, av) :: rest, other =>
     let here : Option Value :=
       match other.lookup k with
-      | some bv => unifyInner fuel (resolveWordsDeep av) (resolveWordsDeep bv)
+      | some bv => unifyInner o fuel (resolveWordsDeep av) (resolveWordsDeep bv)
       | none => some av
-    match here, mergeShared fuel rest other with
+    match here, mergeShared o fuel rest other with
     | some u, some us => some ((k, u) :: us)
     | _, _ => none
 
 /-- Open map unification: every key the pattern names must unify, a key
     the candidate lacks standing as `Absent`; extra candidate keys pass. -/
-def openUnifyEntries : Nat → List (String × Value) → List (String × Value) → Bool
+def openUnifyEntries (o : Oracle) : Nat → List (String × Value) → List (String × Value) → Bool
   | 0, _, _ => false
   | _ + 1, [], _ => true
   | fuel + 1, (k, pv) :: rest, cand =>
     let cv := (cand.lookup k).getD (.typeLit TAbsent)
-    (unifyInner fuel (resolveWordsDeep pv) (resolveWordsDeep cv)).isSome
-      && openUnifyEntries fuel rest cand
+    (unifyInner o fuel (resolveWordsDeep pv) (resolveWordsDeep cv)).isSome
+      && openUnifyEntries o fuel rest cand
 
 /-- Element-wise unification of two lists of equal length. -/
-def unifyZip : Nat → List Value → List Value → Option (List Value)
+def unifyZip (o : Oracle) : Nat → List Value → List Value → Option (List Value)
   | 0, _, _ => none
   | _ + 1, [], [] => some []
   | fuel + 1, x :: xs, y :: ys =>
-    match unifyInner fuel x y, unifyZip fuel xs ys with
+    match unifyInner o fuel x y, unifyZip o fuel xs ys with
     | some u, some us => some (u :: us)
     | _, _ => none
   | _ + 1, _, _ => none
@@ -500,19 +588,19 @@ def unifyZip : Nat → List Value → List Value → Option (List Value)
 /-- Every element against one child constraint. An element NARROWED INTO
     A NEWTYPE — its meet with the child is the newtype itself — is the
     element, tagged (`retagNarrowed`). -/
-def unifyAllWith : Nat → Value → List Value → Option (List Value)
+def unifyAllWith (o : Oracle) : Nat → Value → List Value → Option (List Value)
   | 0, _, _ => none
   | _ + 1, _, [] => some []
   | fuel + 1, c, x :: xs =>
-    match unifyInner fuel c x, unifyAllWith fuel c xs with
+    match unifyInner o fuel c x, unifyAllWith o fuel c xs with
     | some u, some us => some (retagNarrowed x u :: us)
     | _, _ => none
 
-def unifyEntriesWith : Nat → Value → List (String × Value) → Option (List (String × Value))
+def unifyEntriesWith (o : Oracle) : Nat → Value → List (String × Value) → Option (List (String × Value))
   | 0, _, _ => none
   | _ + 1, _, [] => some []
   | fuel + 1, c, (k, x) :: xs =>
-    match unifyInner fuel c x, unifyEntriesWith fuel c xs with
+    match unifyInner o fuel c x, unifyEntriesWith o fuel c xs with
     | some u, some us => some ((k, retagNarrowed x u) :: us)
     | _, _ => none
 
@@ -520,19 +608,19 @@ def unifyEntriesWith : Nat → Value → List (String × Value) → Option (List
     other's value for it, a missing key standing as `Absent`; a key whose
     meet is `Absent` is dropped. Key order follows the left map, then the
     right map's extra keys. -/
-def unifyMaps : Nat → List (String × Value) → List (String × Value) → Option Value
+def unifyMaps (o : Oracle) : Nat → List (String × Value) → List (String × Value) → Option Value
   | 0, _, _ => none
   | fuel + 1, ea, eb =>
-    match unifySide fuel ea eb, unifySide fuel (eb.filter (fun (k, _) => (ea.lookup k).isNone)) [] with
+    match unifySide o fuel ea eb, unifySide o fuel (eb.filter (fun (k, _) => (ea.lookup k).isNone)) [] with
     | some l, some r => some (.map (l ++ r) false)
     | _, _ => none
 
-def unifySide : Nat → List (String × Value) → List (String × Value) → Option (List (String × Value))
+def unifySide (o : Oracle) : Nat → List (String × Value) → List (String × Value) → Option (List (String × Value))
   | 0, _, _ => none
   | _ + 1, [], _ => some []
   | fuel + 1, (k, av) :: rest, other =>
     let bv := (other.lookup k).getD (.typeLit TAbsent)
-    match unifyInner fuel av bv, unifySide fuel rest other with
+    match unifyInner o fuel av bv, unifySide o fuel rest other with
     | some u, some us => if u.isAbsentShape then some us else some ((k, u) :: us)
     | _, _ => none
 
@@ -616,48 +704,69 @@ def betweenOf (lo hi type : Value) : Except String Value :=
     else if lo.isConcrete && hi.isConcrete && cmp lo hi == .gt then pure (.typeLit TNever)
     else pure (.bounded base (some lo) true (some hi) true)
 
-/-- Unification as the kernel's clients call it (`UnifyR`): resolve the
-    words inside both shapes, then take the meet. -/
-def unify (a b : Value) : Option Value :=
+/-- Unification as the kernel's clients call it: resolve the words
+    inside both shapes, then take the meet — asking `o` wherever a
+    declared predicate stands. -/
+def unifyO (o : Oracle) (a b : Value) : Option Value :=
   let a := resolveWordsDeep a
   let b := resolveWordsDeep b
-  unifyInner (2 * (a.size + b.size) + 8) a b
+  unifyInner o (2 * (a.size + b.size) + 8) a b
 
-/-- The predicate half: do the two values unify at all. -/
-def unifies (a b : Value) : Bool := (unify a b).isSome
+/-- Do the two values unify at all. -/
+def unifiesO (o : Oracle) (a b : Value) : Bool := (unifyO o a b).isSome
 
 /-- Unification with the TYPE BINDINGS in hand (`UnifyR` with a
     registry): a name inside either shape that a program bound to a type
     is that type's content. -/
-def unifyWith (types : String → Option Value) (a b : Value) : Option Value :=
+def unifyWithO (o : Oracle) (types : String → Option Value) (a b : Value) : Option Value :=
   let a := resolveWordsDeepWith types a
   let b := resolveWordsDeepWith types b
-  unifyInner (2 * (a.size + b.size) + 8) a b
+  unifyInner o (2 * (a.size + b.size) + 8) a b
 
 /-- IS `v` A MEMBER of the named type `node` — the question a slot of
     that type, and a return declared as it, ask (the node's `Match`:
-    core/go `DisjunctUnifier.Match`, `BindingBodyUnifier.Match`).
+    core/go `DisjunctUnifier.Match`, `BindingBodyUnifier.Match`,
+    `PredicateUnifier.Match`).
 
     A VALUE is put to the type's content: to a union's alternatives, or
     unified with the literal, list, map or typed container the type was
-    declared as. A TYPE is not a member of anything — it is asked only
-    whether it is this type (or one under it) in the lattice. `None` is
-    the one type literal a union still takes as a value: it is what a
-    missing member reads as. -/
-def memberMatch (node v : Value) : Bool :=
+    declared as — or to the PREDICATE the type was declared with, once it
+    is of the predicate's input type. A TYPE is not a member of anything
+    — it is asked only whether it is this type (or one under it) in the
+    lattice. `None` is the one type literal a union still takes as a
+    value: it is what a missing member reads as. -/
+def memberMatchO (o : Oracle) (node v : Value) : Bool :=
   let v := v.unquote
   match node with
   | .named path (.disjunct alts) =>
     if v.isTypeLiteral then conforms v.typeOf path
-    else (unifyDisjunct (2 * (sizeList alts + v.size) + 8) alts v).isSome
+    else (unifyDisjunct o (2 * (sizeList alts + v.size) + 8) alts v).isSome
   | .named path (.negation inner) =>
     if v.isBareTypeNode then conforms v.typeOf path
-    else (unifyNegation (2 * (inner.size + v.size) + 8) inner v).isSome
+    else (unifyNegation o (2 * (inner.size + v.size) + 8) inner v).isSome
   | .named path (.bounded base lo li hi hInc) =>
     if v.isBareTypeNode then conforms v.typeOf path
     else conforms v.typeOf base && boundedCheck lo li hi hInc v
+  | .named path (.fn name sigs ident true) =>
+    if !v.isConcrete then conforms v.typeOf path
+    else
+      (match predicateInput? sigs with
+       | some t => conforms v.typeOf t
+       | none => true)
+      && (o.ask (.fn name sigs ident true) v).isSome
   | .named path body =>
-    if !v.isConcrete then conforms v.typeOf path else unifies v body
+    if !v.isConcrete then conforms v.typeOf path else unifiesO o v body
   | _ => false
+
+/-! ### Where no predicate is in play
+
+The same four, with an oracle that knows no predicate: what a statement
+about the unifier alone is made with. The machine never uses these. -/
+
+def unify (a b : Value) : Option Value := unifyO Oracle.silent a b
+def unifies (a b : Value) : Bool := unifiesO Oracle.silent a b
+def unifyWith (types : String → Option Value) (a b : Value) : Option Value :=
+  unifyWithO Oracle.silent types a b
+def memberMatch (node v : Value) : Bool := memberMatchO Oracle.silent node v
 
 end Boru.Core

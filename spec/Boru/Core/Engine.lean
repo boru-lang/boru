@@ -58,6 +58,11 @@ inductive Native where
   | plain (f : List Value → Defs → Except BoruError (List Value × Defs))
   | fullStack (f : List Value → List Value → Except BoruError (List Value))
   | driven (d : Driver)
+  /-- A handler that ASKS THE MACHINE: it is handed the oracle the
+      unifier takes, and the predicate run itself — whose error it may
+      want, where the oracle only says "no". -/
+  | asking (f : Oracle → (Value → Value → Except BoruError (Option Value)) →
+                List Value → Defs → Except BoruError (List Value × Defs))
 
 abbrev Natives := List (String × Native)
 
@@ -208,7 +213,7 @@ def scanBoundary : Value → Bool
     the word stack-only. Failing that, when an OUTER collection is waiting
     for a value, the word and what it collected become one curry list for
     it; otherwise the word re-dispatches and fails on its own terms. -/
-def curryOrStack (e : Engine) (funcIdx collected stackArgs : Nat) : Engine :=
+def curryOrStack (o : Oracle) (e : Engine) (funcIdx collected stackArgs : Nat) : Engine :=
   match e.tape[funcIdx]? with
   | some (.word w) =>
     let sigs? := e.defs.lookup? w.name
@@ -222,7 +227,7 @@ def curryOrStack (e : Engine) (funcIdx collected stackArgs : Nat) : Engine :=
       | none => e.tape
     let fires :=
       match sigs? with
-      | some sigs => (matchStack sigs resolved { name := w.name, forceStack := true }).isSome
+      | some sigs => (matchStack o sigs resolved { name := w.name, forceStack := true }).isSome
       | none => false
     if fires then { e with tape := forceStackWord tape funcIdx, ptr := funcIdx }
     else
@@ -236,7 +241,7 @@ def curryOrStack (e : Engine) (funcIdx collected stackArgs : Nat) : Engine :=
 /-- A function word beginning its own dispatch closes the nearest parked
     forward — if that word can already fire with exactly what it has
     claimed. Returns the committed state, or `none`. -/
-def commitBarrierForward (e : Engine) : Option Engine :=
+def commitBarrierForward (o : Oracle) (e : Engine) : Option Engine :=
   match pendingForwardIdx e.tape e.ptr with
   | none => none
   | some fwdIdx =>
@@ -252,7 +257,7 @@ def commitBarrierForward (e : Engine) : Option Engine :=
             let resolved := ((e.tape.drop (f.funcIndex - claimed)).take claimed).filter
               (fun v => !(v.isForward || v.isOpenParen))
             if resolved.isEmpty then none
-            else match matchStack sigs resolved { name := w.name, forceStack := true } with
+            else match matchStack o sigs resolved { name := w.name, forceStack := true } with
               | some s =>
                 if s.arity != resolved.length then none
                 else
@@ -290,10 +295,10 @@ def answersItself (sigs : List Sig) (w : WordInfo) : Bool :=
     word is a function; a name bound to a value is that value; `true`,
     `false` and `none` are themselves; a literal is itself. A boundary, a
     function word and an unbound name prove nothing. -/
-def wouldWiden (tape : List Value) (defs : Defs) (sigs : List Sig) (completed idx : Nat) : Bool :=
+def wouldWiden (o : Oracle) (tape : List Value) (defs : Defs) (sigs : List Sig) (completed idx : Nat) : Bool :=
   let wider := sigs.filter fun s => s.arity > completed && s.barrier != 0
   let claims (probe : Value) : Bool :=
-    wider.any fun s => (List.range (min s.barrier s.arity)).any fun slot => sigArgMatches s slot probe
+    wider.any fun s => (List.range (min s.barrier s.arity)).any fun slot => sigArgMatches o s slot probe
   if wider.isEmpty then false
   else match tape[idx]? with
     | none | some .endMark | some .closeParen | some (.forward _ _) | some (.dispatchMod _) => false
@@ -328,6 +333,20 @@ def usurpOver (name : String) (sigs : List Sig) (origIdent ident : Nat) : Value 
           { paren := stale.paren, form := stale.form })
       s.returns s.arity (.usurp orig s.barrier) false
   .fn name (wrapped.foldl (fun acc s => Defs.insertSig s acc) []) ident false
+
+/-- THE TYPE A PREDICATE'S FUNCTION WAS INSTALLED AS (core/go
+    `resolvePredicateRef`, the reverse lookup): the type binding whose
+    content is this very function. A predicate function nothing installed
+    as a type has none, and is a function like any other. -/
+def Defs.predicateNode? (d : Defs) (v : Value) : Option Value :=
+  match v with
+  | .fn _ _ ident true =>
+    d.findSome? fun (name, _) =>
+      match (d.stack name).head? with
+      | some (.typeBind (.named path (.fn n sg i true)) true) =>
+        if i == ident then some (.named path (.fn n sg i true)) else none
+      | _ => none
+  | _ => none
 
 /-- Resolve the type-name words inside an inert TYPE SHAPE — a typed
     container's child, a disjunct's alternatives — where the value is
@@ -620,7 +639,7 @@ def stepWord (nat : Natives) : Nat → Engine → WordInfo → Except BoruError 
             -- `/u` alone is a call: a statement boundary, as a bare
             -- function word is, and then the wrapper dispatched where
             -- it stands as any function value is
-            match commitBarrierForward e with
+            match commitBarrierForward (oracleAt nat fuel e.defs) e with
             | some e' => pure e'
             | none =>
               if !w.name.startsWith "__" && (pendingForwardIdx e.tape e.ptr).isSome then
@@ -686,7 +705,7 @@ def dispatchWord (nat : Natives) : Nat → Engine → WordInfo → Except BoruEr
     | some sigs =>
       -- THE STRICT FORWARD BARRIER: another function word closes a parked
       -- collection, which must commit with what it holds or is stranded
-      match commitBarrierForward e with
+      match commitBarrierForward (oracleAt nat fuel e.defs) e with
       | some e' => pure e'
       | none =>
         if !w.name.startsWith "__" && (pendingForwardIdx e.tape e.ptr).isSome then
@@ -750,7 +769,7 @@ def planEvaluating (nat : Natives) :
     let e ← settleOperands nat fuel e sigs w
     if e.defs.flowing then pure (e, none) else
     let inside := (pendingForwardIdx e.tape e.ptr).isSome
-    match planMatch e.tape e.defs sigs w (effectiveResolved e.tape e.ptr) e.ptr inside with
+    match planMatch (oracleAt nat fuel e.defs) e.tape e.defs sigs w (effectiveResolved e.tape e.ptr) e.ptr inside with
     | some p => pure (e, some p)
     | none =>
       if !retry then pure (e, none)
@@ -758,7 +777,7 @@ def planEvaluating (nat : Natives) :
         let ws := { w with forceStack := true }
         let e ← settleOperands nat fuel e sigs ws
         if e.defs.flowing then pure (e, none) else
-        pure (e, planMatch e.tape e.defs sigs ws (effectiveResolved e.tape e.ptr) e.ptr inside)
+        pure (e, planMatch (oracleAt nat fuel e.defs) e.tape e.defs sigs ws (effectiveResolved e.tape e.ptr) e.ptr inside)
 
 /-- Evaluate, one at a time and in the order the matcher meets them, the
     pending operands a candidate's pattern must wait for. Each is replaced
@@ -768,7 +787,7 @@ def settleOperands (nat : Natives) : Nat → Engine → List Sig → WordInfo �
   | 0, _, _, _ => Engine.outOfFuel
   | fuel + 1, e, sigs, w =>
     let inside := (pendingForwardIdx e.tape e.ptr).isSome
-    match planNeed e.tape e.defs sigs w (effectiveResolved e.tape e.ptr) e.ptr inside with
+    match planNeed (oracleAt nat fuel e.defs) e.tape e.defs sigs w (effectiveResolved e.tape e.ptr) e.ptr inside with
     | none => pure e
     | some (idx, val) => do
       let (v, defs) ← autoEval nat fuel e.defs val
@@ -806,7 +825,7 @@ def collectWalk (nat : Natives) :
     let keepsParen := sigs.any (fun s => s.keepsParen pos)
     let prunePatterns (v : Value) : List (Sig × Nat) :=
       viable.filter fun (s, b) =>
-        !(pos < b && !rawSlot s && !s.isQuote pos && forwardPatternRejects s pos v)
+        !(pos < b && !rawSlot s && !s.isQuote pos && forwardPatternRejects (oracleAt nat fuel e.defs) s pos v)
     let pruneResolved (tok : Value) : List (Sig × Nat) :=
       match tok with
       | .word tw => (match e.defs.top? tw.name with | some top => prunePatterns top | none => viable)
@@ -826,10 +845,10 @@ def collectWalk (nat : Natives) :
                 | some res => (match res with
                     | .word tw => (match e.defs.top? tw.name with
                         | some top => viable.filter fun (s, b) =>
-                            !(pos < b && !s.isRawSlot pos && !s.isQuote pos && forwardPatternRejects s pos top)
+                            !(pos < b && !s.isRawSlot pos && !s.isQuote pos && forwardPatternRejects (oracleAt nat fuel e.defs) s pos top)
                         | none => viable)
                     | v => viable.filter fun (s, b) =>
-                        !(pos < b && !s.isRawSlot pos && !s.isQuote pos && forwardPatternRejects s pos v))
+                        !(pos < b && !s.isRawSlot pos && !s.isQuote pos && forwardPatternRejects (oracleAt nat fuel e.defs) s pos v))
                 | none => viable
               collectWalk nat fuel binder e sigs viable (pos + 1) (scanIdx + 1)
           | .parenExpr items =>
@@ -859,7 +878,7 @@ def collectWalk (nat : Natives) :
               if v.isConcrete then
                 viable.filter fun (s, b) =>
                   !(pos < b && !rawSlot s
-                    && ((s.ptype pos != TAny && !sigArgMatches s pos v) || forwardPatternRejects s pos v))
+                    && ((s.ptype pos != TAny && !sigArgMatches (oracleAt nat fuel e.defs) s pos v) || forwardPatternRejects (oracleAt nat fuel e.defs) s pos v))
               else viable
             collectWalk nat fuel binder e sigs viable (pos + 1) (scanIdx + 1)
 
@@ -980,7 +999,7 @@ def stepLiteral (nat : Natives) : Nat → Engine → Except BoruError Engine
         match e.tok? fwdIdx with
         | some (.forward f s) =>
             let next := f.collected
-            let fits := sigArgMatches s next val
+            let fits := sigArgMatches (oracleAt nat fuel e.defs) s next val
             -- a `/q` Atom slot takes a written word as its name
             let (val, fits) :=
               match val with
@@ -1002,7 +1021,7 @@ def stepLiteral (nat : Natives) : Nat → Engine → Except BoruError Engine
                 else e.sealAt
               let tape := removeAt e.tape fwdIdx
               let funcIdx := if fwdIdx < f.funcIndex then f.funcIndex - 1 else f.funcIndex
-              pure (curryOrStack { e with tape := tape, sealAt := sealAt } funcIdx f.collected f.stackArgs)
+              pure (curryOrStack (oracleAt nat fuel e.defs) { e with tape := tape, sealAt := sealAt } funcIdx f.collected f.stackArgs)
             else
               -- collect: move the value to just before the waiting word
               let tape := removeAt e.tape valIdx
@@ -1020,7 +1039,7 @@ def stepLiteral (nat : Natives) : Nat → Engine → Except BoruError Engine
                 -- unless a wider overload could take what follows it
                 let sealAt := match tape[funcIdx]? with
                   | some (.fn _ sigs _ _) =>
-                    if wouldWiden tape e.defs sigs (collected + f.stackArgs) (funcIdx + 1) then none
+                    if wouldWiden (oracleAt nat fuel e.defs) tape e.defs sigs (collected + f.stackArgs) (funcIdx + 1) then none
                     else some funcIdx
                   | _ => none
                 let tape := forceStackWord tape funcIdx
@@ -1178,9 +1197,9 @@ def collectRegion (nat : Natives) :
 
 /-- `end` closes the nearest parked collection in its paren scope; with
     none parked it is simply dropped. -/
-def stepEnd (_nat : Natives) : Nat → Engine → Except BoruError Engine
+def stepEnd (nat : Natives) : Nat → Engine → Except BoruError Engine
   | 0, _ => Engine.outOfFuel
-  | _ + 1, e =>
+  | fuel + 1, e =>
     let e := { e with voidGroups := [] }
     let endIdx := e.ptr
     match pendingForwardIdx e.tape endIdx with
@@ -1190,7 +1209,7 @@ def stepEnd (_nat : Natives) : Nat → Engine → Except BoruError Engine
       | some (.forward f _) =>
         let tape := removeAt (removeAt e.tape endIdx) fwdIdx
         let funcIdx := if fwdIdx < f.funcIndex then f.funcIndex - 1 else f.funcIndex
-        pure (curryOrStack { e with tape := tape } funcIdx f.collected f.stackArgs)
+        pure (curryOrStack (oracleAt nat fuel e.defs) { e with tape := tape } funcIdx f.collected f.stackArgs)
       | _ => pure { e with tape := removeAt e.tape endIdx }
 
 /-- A close paren collapses its group: collections still parked inside
@@ -1265,7 +1284,7 @@ def regionForwards (nat : Natives) : Nat → Engine → Except BoruError Engine
       | some (.forward f _) => do
         let tape := removeAt e.tape i
         let funcIdx := if i < f.funcIndex then f.funcIndex - 1 else f.funcIndex
-        let e := curryOrStack { e with tape := tape } funcIdx f.collected f.stackArgs
+        let e := curryOrStack (oracleAt nat fuel e.defs) { e with tape := tape } funcIdx f.collected f.stackArgs
         let e ← regionSteps nat fuel e
         if e.defs.flowing then pure e else regionForwards nat fuel e
       | _ => pure e
@@ -1298,7 +1317,7 @@ def closeForwards (nat : Natives) : Nat → Engine → Nat → Except BoruError 
         | some (.forward f _) => do
           let tape := removeAt e.tape i
           let funcIdx := if i < f.funcIndex then f.funcIndex - 1 else f.funcIndex
-          let e := curryOrStack { e with tape := tape } funcIdx f.collected f.stackArgs
+          let e := curryOrStack (oracleAt nat fuel e.defs) { e with tape := tape } funcIdx f.collected f.stackArgs
           let e ← stepsToClose nat fuel e openIdx
           if e.defs.flowing then pure e else closeForwards nat fuel e openIdx
         | _ => pure e
@@ -1354,7 +1373,7 @@ def closeFrame (nat : Natives) : Nat → Engine → Nat → Nat → Except BoruE
           -- value is a member, as a slot of that type does
           else if !(((results.drop extra).zip returns).zipIdx.all fun ((v, t), k) =>
               match patterns[k]? with
-              | some (some (.named path body)) => memberMatch (.named path body) v
+              | some (some (.named path body)) => memberMatchO (oracleAt nat fuel e.defs) (.named path body) v
               | _ => v.is t) then
             Engine.err "type_error" "return type"
           -- a return declared as more than a type is checked against its
@@ -1362,7 +1381,7 @@ def closeFrame (nat : Natives) : Nat → Engine → Nat → Nat → Except BoruE
           else if !((((results.drop extra).zip patterns).all fun (v, pat) =>
               match pat with
               | some (.named _ _) => true
-              | some p => unifies p v
+              | some p => unifiesO (oracleAt nat fuel e.defs).unarmed p v
               | none => true)) then
             Engine.err "type_error" "return pattern"
           else pure { e with tape := splice tape (openIdx + 1) extra [] }
@@ -1434,6 +1453,7 @@ def execMatch (nat : Natives) :
         | .native key =>
           match nat.lookup key with
           | some (.plain f) => f args e.defs
+          | some (.asking f) => f (oracleAt nat fuel e.defs) (askPredicate nat fuel e.defs) args e.defs
           -- a looping word: its results are the driver's, once every
           -- iteration has run
           | some (.driven d) => driveLoop nat fuel e.defs d args 0 []
@@ -1655,6 +1675,72 @@ def runProgram (nat : Natives) : Nat → Defs → List Value → Except BoruErro
       if e.defs.flowing then outsideLoop e.defs else
       pure (e.tape, e.defs)
 
+/-- THE ORACLE THE MACHINE HANDS THE UNIFIER AND THE MATCHER: a declared
+    predicate is run where the question stands, against the bindings of
+    that moment; a predicate's function is looked up among the type
+    bindings; and the unification is armed. A body that raises is a
+    "no". -/
+def oracleAt (nat : Natives) : Nat → Defs → Oracle
+  | 0, _ => Oracle.silent
+  | fuel + 1, defs =>
+    { ask := fun pred cand =>
+        match askPredicate nat fuel defs pred cand with
+        | .ok r => r
+        | .error _ => none
+      nodeOf := defs.predicateNode?
+      armed := true }
+
+/-- RUN A DECLARED PREDICATE OVER A CANDIDATE (core/go `RunPredicate`).
+
+    Membership is a ONE-VALUE APPLICATION of the predicate: the candidate
+    is matched against the predicate's signatures by the rule every stack
+    call is matched by, and the first that takes it runs. A candidate no
+    signature takes is no member, and no body runs.
+
+    The body's result is the VERDICT, whatever the signature declares it
+    returns — a declared return is not checked here:
+
+      * `none` — the candidate is NO MEMBER;
+      * `false` and `true` — no member, and a member (the candidate
+        itself): but ONLY where the predicate's input type does not take
+        a Boolean. Where it does — a Boolean, a Scalar, `Any` — a Boolean
+        is a value like any other, and is the output (NUR437, as the
+        kernel has it: such a predicate admits everything);
+      * ANY OTHER VALUE — a member, and that value is the predicate's
+        OUTPUT: what a unification with the type answers.
+
+    A body that leaves no value, or more than one, is an error — and so
+    is whatever the body raises. The bindings the run makes end with it. -/
+def askPredicate (nat : Natives) : Nat → Defs → Value → Value → Except BoruError (Option Value)
+  | 0, _, _, _ => Engine.outOfFuel
+  | fuel + 1, defs, pred, cand =>
+    match pred with
+    | .fn name sigs ident _ =>
+      let one := sigs.filter (·.arity == 1)
+      match matchStack (oracleAt nat fuel defs) one [cand] { name := name, forceStack := true } with
+      | none => pure none
+      | some s => do
+        -- the call, with nothing declared to return
+        let call : Value := .fn name [Sig.mk s.params [] s.barrier s.impl false] ident false
+        let (out, _) ← runProgram nat fuel defs [cand, call]
+        match out with
+        | [v] =>
+          let noneShape : Bool := match v with
+            | .none => true
+            | .typeLit t => t == TNone
+            | .named path _ | .newtype path => Value.underNone path
+            | _ => false
+          if noneShape then pure none
+          else if conforms TBoolean (s.ptype 0) then pure (some v)
+          else match v with
+            | .bool true => pure (some cand)
+            | .bool false => pure none
+            | _ => pure (some v)
+        | vs =>
+          Engine.err ("non_boru:tagq: predicate type: RunPredicate: predicate must return exactly one value, got "
+            ++ toString vs.length)
+    | _ => pure none
+
 /-- The end of the program closes every collection still parked. -/
 def resolveOrphans (nat : Natives) : Nat → Engine → Except BoruError Engine
   | 0, _ => Engine.outOfFuel
@@ -1666,7 +1752,7 @@ def resolveOrphans (nat : Natives) : Nat → Engine → Except BoruError Engine
       | some (.forward f _) => do
         let tape := removeAt e.tape i
         let funcIdx := if i < f.funcIndex then f.funcIndex - 1 else f.funcIndex
-        let e := curryOrStack { e with tape := tape } funcIdx f.collected f.stackArgs
+        let e := curryOrStack (oracleAt nat fuel e.defs) { e with tape := tape } funcIdx f.collected f.stackArgs
         let e ← orphanSteps nat fuel e
         if e.defs.flowing then pure e else resolveOrphans nat fuel e
       | _ => pure e

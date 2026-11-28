@@ -115,6 +115,8 @@ def fixtureDefs : Defs :=
     word "tagq" [p "t" TAny (typeArg := true), p "v" TAny] [TAny] 2,
     -- the COMPLEMENT of a type: the kernel's `tnot`
     word "notq" [p "t" TAny] [TAny] 1,
+    -- a function DECLARED a predicate: `fnpred`'s mark
+    word "fnpredq" [p "f" TAny] [TAny] 1,
     -- the BOUNDED-SCALAR constructors: a bound and a scalar type — the
     -- dependent signature the shipped `gt`, `gte`, `lt` and `lte` carry,
     -- whose two parameters have no names — and `between`, both bounds at
@@ -223,10 +225,10 @@ def fixtureNatives : Natives :=
     ("tpatq", .plain fun a d => pure ([a.getD 0 .none], d)),
     -- unification with the bindings in hand: a name inside a shape that
     -- the program bound to a type is that type's content
-    ("unifyq", .plain fun a d =>
-      pure ([.bool (unifyWith d.typeBody? (a.getD 0 .none) (a.getD 1 .none)).isSome], d)),
-    ("meetq", .plain fun a d =>
-      match unifyWith d.typeBody? (a.getD 0 .none) (a.getD 1 .none) with
+    ("unifyq", .asking fun o _ a d =>
+      pure ([.bool (unifyWithO o d.typeBody? (a.getD 0 .none) (a.getD 1 .none)).isSome], d)),
+    ("meetq", .asking fun o _ a d =>
+      match unifyWithO o d.typeBody? (a.getD 0 .none) (a.getD 1 .none) with
       | some meet => pure ([meet], d)
       | none => throw { code := "fixture_no_meet", detail := "the two values do not unify" }),
     ("eachq", .driven {
@@ -325,7 +327,7 @@ def fixtureNatives : Natives :=
     -- unified with the newtype's nearest BUILTIN ancestor and, where that
     -- holds, handed back tagged with the newtype. For any other type the
     -- answer is the unification's
-    ("tagq", .plain fun a d =>
+    ("tagq", .asking fun o run a d =>
       let t := (a.getD 0 .none).unquote
       let v := a.getD 1 .none
       let refused : BoruError := { code := "fixture_not_a_member", detail := "tagq: the value does not unify with the type" }
@@ -339,16 +341,29 @@ def fixtureNatives : Natives :=
           -- corpus notation cannot write (a Float, a big number, an atom)
           -- are not specified
           | _ => throw { code := "unmodelled", detail := "tagq: an Integer, a String or a Boolean is tagged here" }
+      -- A DECLARED PREDICATE's typed bind (basic's `defFnPredicateBind`):
+      -- the predicate is run over the value — an error of its body is
+      -- the bind's — and its OUTPUT is bound: tagged with the predicate
+      -- type, where the predicate declares an input type
+      | .named path (.fn n sg i true) => do
+        match ← run (.fn n sg i true) v with
+        | none => throw refused
+        | some out =>
+          if (predicateInput? sg).isNone then pure ([out], d)
+          else match out.untag with
+            | .int _ | .str _ | .bool _ => pure ([.tagged path out.untag], d)
+            | _ => throw { code := "unmodelled", detail := "tagq: an Integer, a String or a Boolean is tagged here" }
       | _ =>
-        match unifyWith d.typeBody? v t with
+        match unifyWithO o d.typeBody? v t with
         | some u => pure ([u], d)
         | none => throw refused),
-    ("notq", .plain fun a d =>
-      match (a.getD 0 .none).unquote with
-      -- the complement of a FUNCTION prints the function as the engine's
-      -- debug print does: not specified
-      | .fn _ _ _ _ => throw { code := "unmodelled", detail := "notq: the complement of a function" }
-      | v => pure ([negateType v], d)),
+    -- `fnpredq f` DECLARES a function a predicate: the mark `fnpred` puts
+    -- on the function it builds
+    ("fnpredq", .plain fun a d =>
+      match a.getD 0 .none with
+      | .fn n sg i _ => pure ([.fn n sg i true], d)
+      | v => pure ([v], d)),
+    ("notq", .plain fun a d => pure ([negateType (a.getD 0 .none).unquote], d)),
     -- a refusal of a bounded-scalar constructor is the handler's own
     -- message, outside the error taxonomy: the runners print it whole
     ("gtq", .plain fun a d => boundedWord "gtq" true false a d),

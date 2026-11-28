@@ -171,6 +171,16 @@ def debugValue : Value → String
   | .list elems _ => "[" ++ " ".intercalate (debugList elems) ++ "]"
   | .map entries _ => "{" ++ " ".intercalate (debugEntries entries) ++ "}"
   | .quoted v => debugValue v
+  -- a FUNCTION is summarised (core/go `formatFnDefAs`): its name, and the
+  -- argument types of each signature that takes any
+  | .fn name sigs _ _ =>
+    let parts := (sigs.filter fun s => match s with | .mk ps _ _ _ _ => !ps.isEmpty).map fun s =>
+      match s with
+      | .mk ps _ _ _ _ => "(" ++ ", ".intercalate (ps.map fun p => match p with | .mk _ t _ _ _ _ _ => leafOf t) ++ ")"
+    let sigPart := " or ".intercalate parts
+    if name.isEmpty && sigPart.isEmpty then "fn"
+    else if name.isEmpty then "fn " ++ sigPart
+    else "fn " ++ name ++ sigPart
   | v => canon v
 
 /-- One bound of a bounded scalar: its comparison word and the bound, as
