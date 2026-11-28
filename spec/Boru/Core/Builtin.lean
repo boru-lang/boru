@@ -86,7 +86,7 @@ namespace Value
     `TypeMembership`). -/
 def isType (v : Value) : Bool :=
   match v.unquote with
-  | typeLit _ | named _ _ | newtype _ | typedList _ _ | typedMap _ _ | disjunct _ | negation _
+  | typeLit _ | named _ _ | newtype _ | typedList _ _ | typedMap _ _ | disjunct _ | negation _ | fnShape _
   | bounded _ _ _ _ _ | fn _ _ _ _ => true
   | _ => false
 
@@ -105,7 +105,10 @@ def is (v : Value) (t : TypeId) : Bool :=
     as the kernel has it). -/
 def bindsNothing (v : Value) : Bool :=
   match v with
-  | .named path _ | .newtype path => mintedParent? path == some "Type/Function"
+  -- (and one directly under `FunctionSignature` — a named function shape —
+  -- is taken for a shape with no signatures to remove: NUR446)
+  | .named path _ | .newtype path =>
+    mintedParent? path == some "Type/Function" || mintedParent? path == some "Type/FunctionSignature"
   | _ => false
 
 /-- `v` carries a real, readable payload. -/

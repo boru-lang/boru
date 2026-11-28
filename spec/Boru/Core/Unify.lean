@@ -265,6 +265,56 @@ def predicateInput? (sigs : List Sig) : Option TypeId :=
   | some t :: rest => if t != TAny && rest.all (· == some t) then some t else none
   | _ => none
 
+/-! ## Function shapes
+
+A function shape is a function minus its body, and a type: its members
+are the functions that SATISFY it (core/go/fnsig.go). -/
+
+/-- DOES A SIGNATURE SATISFY A SHAPE'S ENTRY (core/go
+    `fnSigSatisfiesSpecR`) — structural function subtyping:
+
+      * the same number of parameters and of returns;
+      * INPUTS ARE CONTRAVARIANT: the entry's parameter type is the
+        signature's or under it — a function that takes a Number
+        satisfies a shape that hands it an Integer;
+      * RETURNS ARE COVARIANT: the signature's return type is the
+        entry's or under it;
+      * a parameter the entry lets a caller OMIT, the signature lets it
+        omit too.
+
+    A parameter's pattern does not enter into it here: a shape's reader
+    declines every parameter that would carry one. -/
+def sigSatisfies (sig spec : Sig) : Bool :=
+  match sig, spec with
+  | .mk sps srs _ _ _, .mk pps prs _ _ _ =>
+    sps.length == pps.length && srs.length == prs.length
+      && (pps.zip sps).all (fun (pp, sp) => conforms pp.type sp.type && (!pp.optional || sp.optional))
+      && (srs.zip prs).all (fun (sr, pr) => conforms sr pr)
+
+/-- IS A VALUE A MEMBER OF A FUNCTION SHAPE (core/go `fnSpecsAdmitR`): it
+    is a function, and for EVERY entry of the shape one of its overloads
+    satisfies it. -/
+def shapeAdmits (specs : List Sig) (v : Value) : Bool :=
+  match v with
+  | .fn _ sigs _ _ => specs.all fun spec => sigs.any fun sig => sigSatisfies sig spec
+  | _ => false
+
+/-- A NAMED FUNCTION SHAPE AGAINST A TYPE (core/go `FnUndefUnifier.Unify`,
+    its arm for a candidate that is no concrete value). The arm was
+    written for an abstract value that "could still be a function", and
+    reads the candidate's PARENT: a bare type is admitted — and handed
+    back, itself — where its parent is `Function` or under it, or is
+    `Any`, or is `FunctionSignature`. So a named shape "meets" the types
+    directly under the top — `Scalar`, `Type` — and another named shape,
+    and has no meet with `Any` or with `Function` (NUR445, as the kernel
+    has it). -/
+def shapeAgainstType (other : Value) : Option Value :=
+  match (typeChain other.typeOf).drop 1 with
+  | parent :: _ =>
+    if conforms parent "Type/Function" || parent == TAny || parent == "Type/FunctionSignature" then some other
+    else none
+  | [] => none
+
 /-- THE TYPED BIND'S CONSTRUCTION, inside a typed container (core/go
     `reparentSwappedElem`). The meet of a value with a NEWTYPE over its
     type is the newtype — a type, where a value went in. A typed
@@ -324,6 +374,7 @@ def unifyRest (o : Oracle) : Nat → Value → Value → Option Value
          (match b with
           | .named _ (.bounded bb lb lib hb hib) => unifyBounded body (.bounded bb lb lib hb hib)
           | _ => unifySameOrSubtype a b)
+       | .fnShape _ => if a == b then unifySameOrSubtype a b else shapeAgainstType b
        | _ => unifySameOrSubtype a b)
     | .named _ body, _ => unifyNamed o fuel a body b
     | _, .named _ body => unifyNamed o fuel b body a
@@ -342,6 +393,15 @@ def unifyRest (o : Oracle) : Nat → Value → Value → Option Value
       else if b.isAbsentShape then foldDegen Value.isAbsentShape b a
       else if a.isAnyShape then some b
       else if b.isAnyShape then some a
+      -- A FUNCTION SHAPE (core/go `unifyFnUndefShape`): against a FUNCTION
+      -- that satisfies it the meet is the function; against anything
+      -- else — another shape, itself, a type — there is none (NUR445, as
+      -- the kernel has it)
+      else if (match a with | .fnShape _ => true | _ => false) || (match b with | .fnShape _ => true | _ => false) then
+        (match a, b with
+         | .fnShape specs, .fn _ _ _ _ => if shapeAdmits specs b then some b else none
+         | .fn _ _ _ _, .fnShape specs => if shapeAdmits specs a then some a else none
+         | _, _ => none)
       else
         let aNode := a == .typeLit TNode
         let bNode := b == .typeLit TNode
@@ -410,6 +470,13 @@ def unifyNamed (o : Oracle) : Nat → Value → Value → Value → Option Value
          if !other.isConcrete then unifySameOrSubtype node other
          else if conforms other.typeOf base && boundedCheck lo li hi hInc other then some other
          else none)
+    -- A NAMED FUNCTION SHAPE (core/go `FnUndefUnifier.Unify`): a function
+    -- that satisfies it is the meet; any other value is no member. A
+    -- TYPE is not settled by the lattice here (`shapeAgainstType`)
+    | .fnShape specs =>
+      if !other.isConcrete then shapeAgainstType other
+      else if shapeAdmits specs other then some other
+      else none
     -- A DECLARED PREDICATE (core/go `PredicateUnifier.Unify`, by
     -- `unifyMembership`): a value is put to the predicate, and the answer
     -- is the predicate's OUTPUT; a type is settled by the lattice, where
@@ -759,6 +826,8 @@ def memberMatchO (o : Oracle) (node v : Value) : Bool :=
   | .named path (.bounded base lo li hi hInc) =>
     if v.isBareTypeNode then conforms v.typeOf path
     else conforms v.typeOf base && boundedCheck lo li hi hInc v
+  | .named path (.fnShape specs) =>
+    if v.isBareTypeNode then conforms v.typeOf path else shapeAdmits specs v
   | .named path (.fn name sigs ident true) =>
     if !v.isConcrete then conforms v.typeOf path
     else

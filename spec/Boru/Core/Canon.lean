@@ -78,6 +78,25 @@ def rawPayload : Value → String
   | .bool b => if b then "true" else "false"
   | _ => ""
 
+/-! ## A function shape's print
+
+A function shape has no canonical form: `canon` falls to the engine's own
+value print, which for this payload is the raw dump of its fields — each
+signature's parameters, then its returns; of a parameter its name, its
+type, its pattern (none can be written), whether it is optional, and one
+flag more (NUR444, as the kernel has it). -/
+
+def shapeParams : List Param → List String
+  | [] => []
+  | .mk name type _ _ _ optional _ :: ps =>
+    ("{" ++ name ++ " " ++ leafOf type ++ " <nil> " ++ toString optional ++ " false}") :: shapeParams ps
+
+def shapeSigs : List Sig → List String
+  | [] => []
+  | .mk params returns _ _ _ :: ss =>
+    ("{[" ++ " ".intercalate (shapeParams params) ++ "] [" ++ " ".intercalate (returns.map leafOf) ++ "]}")
+      :: shapeSigs ss
+
 mutual
 
 /-- The canonical source form of one value. -/
@@ -130,6 +149,7 @@ def canon : Value → String
   | .negation (.disjunct alts) => "tnot (" ++ " tor ".intercalate (debugList alts) ++ ")"
   | .negation (.negation inner) => "tnot (" ++ canon (.negation inner) ++ ")"
   | .negation inner => "tnot " ++ debugValue inner
+  | .fnShape sigs => "FunctionSignature({[" ++ " ".intercalate (shapeSigs sigs) ++ "]})"
   -- a bounded scalar reads in the comparison vocabulary: its base, then
   -- each bound it has — `(Integer gt 10)`, `(Integer gte 1 lte 5)`
   | .bounded base lo li hi hInc =>

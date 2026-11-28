@@ -138,6 +138,11 @@ inductive Value where
       bounds where a value carries its payload: a lower one, an upper
       one, or both, each inclusive or strict. -/
   | bounded (base : TypeId) (lo : Option Value) (loIncl : Bool) (hi : Option Value) (hiIncl : Bool)
+  /-- `Type/FunctionSignature` — a FUNCTION SHAPE (core/go `FnUndefInfo`,
+      what `fnsig` builds): a function minus its body. It is a type: its
+      members are the functions with an overload satisfying every entry.
+      Of each entry only the parameters and the returns are read. -/
+  | fnShape (sigs : List Sig)
   /-- `Word/__PE` — a deferred paren expression held as ONE value (what a
       map value like `{a: (1 add 2)}` is). -/
   | parenExpr (items : List Value)
@@ -401,6 +406,7 @@ def typeOf : Value → TypeId
   | typedMap _ _ => "Node/Map"
   | disjunct _ => "Type/Disjunct"
   | negation _ => "Type/Negation"
+  | fnShape _ => "Type/FunctionSignature"
   | bounded base _ _ _ _ => base
   | parenExpr _ => "Word/__PE"
   | splice _ => "Word/__SP"
@@ -533,6 +539,7 @@ def Value.mapTypes (f : TypeId → TypeId) : Value → Value
   | .quoted v => .quoted (v.mapTypes f)
   | .applied v => .applied (v.mapTypes f)
   | .fn name sigs ident pred => .fn name (mapTypesSigs f sigs) ident pred
+  | .fnShape sigs => .fnShape (mapTypesSigs f sigs)
   | v => v
 def mapTypesList (f : TypeId → TypeId) : List Value → List Value
   | [] => []
