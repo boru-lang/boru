@@ -115,7 +115,11 @@ def parseNumber (text : String) : Num :=
 def sourceType (v : Value) : Option TypeId :=
   if v.isBareTypeNode then ((typeChain v.typeOf).drop 1).head? else some v.typeOf
 
-def sourceIs (v : Value) (t : TypeId) : Bool := (sourceType v).any (conforms · t)
+/-- A root has no node above it, and is of `Any` alone. -/
+def sourceIs (v : Value) (t : TypeId) : Bool :=
+  match sourceType v with
+  | some p => conforms p t
+  | none => t == TAny
 
 /-- CONVERT A VALUE TO A TYPE (core/go `MakeConvert`). -/
 def convert (src : Value) (target : TypeId) : M Value :=

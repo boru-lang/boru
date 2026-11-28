@@ -213,6 +213,15 @@ pair. A parameter is written as in `fn` — `Integer`, `n:Integer`,
 pattern. `typeq Name ( fnsig … )` names one. Its print is the kernel's
 raw dump of its fields (NUR444), which is what a row of it pins.
 
+`recq [q {q field: Type … } … ]` builds a RECORD TYPE — what `refine
+Record [...]` runs: a list of field maps, each field's type resolved by
+the kernel's own rule (`ResolveFieldType`), the fields kept in the order
+written; an empty list, and an element that is no map, is
+`recq_invalid_spec`. `makeq T v` is `make`: the kernel's dispatcher
+(`MakeHandler`), the type first and the source second. Its refusals that
+carry no taxonomy code — a field left out, a field the record does not
+have, a first argument that is no type — are the fixture's `make_error`.
+
 ### A splice marker
 
 `s( item )` writes a SPLICE MARKER (`Word/__SP`) wrapping one item, as
@@ -350,7 +359,7 @@ than silently re-baselined. Each runner also **fails a row whose `go` and
 belongs in, or this stops being an honest debt list. Shrink-only, exactly as
 `parser/spec/divergent.tsv` is.
 
-It holds **1539 rows**. 1491 are a mechanism `core/ts` does not have at
+It holds **1678 rows**. 1630 are a mechanism `core/ts` does not have at
 all: closures (61 rows, the `afn` fixture — and, for an anonymous
 function of no parameters and the application that calls it, the
 `afn0q` and `applyq` fixtures; two of them NUR417, pinned as the kernel
@@ -421,7 +430,15 @@ function's, a union against a shape — five of them
 NUR444, nine NUR445, nine NUR446 and six NUR447, with two NUR425 and
 one NUR432, pinned as the kernel has it); and a map pattern's field that
 names a type a program defined (18 rows, the `fn` fixture — two of them
-NUR425 and one NUR427). Ten are a difference in a mechanism both have:
+NUR425 and one NUR427); and the record type (63 rows, the `recq`
+fixture: the type and its fields, a record against a record, the record
+as a value that meets nothing else, a named record at a return — four
+of them NUR454, pinned as the kernel has it); and `make` (76 rows, the
+`makeq` fixture: a record instance from a map, from a list of values
+and from a list of field maps, what is refused, a field's value made to
+its type, the conversions, a newtype as the target — three of them
+NUR450, two NUR451, two NUR453 and two NUR454, pinned as the kernel has
+it). Ten are a difference in a mechanism both have:
 `core/ts` puts a list argument's quoted BINDING in the args list, where
 the kernel puts the argument (two rows), and hands a waiting word the
 paren expression a name is bound to as code, where the kernel runs it as

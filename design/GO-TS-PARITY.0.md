@@ -569,6 +569,12 @@ Three things from it are worth carrying even if the tables are never read:
   `fnsig` fixture, which is the kernel's own reader — are on the Go
   column, and so are the 18 that pin a map pattern's field naming a type
   a program defined (core/ts has no type installation).
+- **The record type and `make` are not ported** (2026-11-28). core/ts
+  has no `RecordTypeInfo`, no record arm in its map unifier and no
+  `make`: the 63 rows of `core/spec/divergent.tsv` that pin a record
+  type — through the `recq` fixture, the kernel's own field rule — and
+  the 76 that pin `make` — through `makeq`, the kernel's dispatcher —
+  are on the Go column.
 - NUR059: canon still renders sugar tags, `/r` and `/N` word modifiers,
   and paren groups in debug spelling. Both engines agree, so it is render
   quality rather than parity — pinned by corpus rows so a one-sided fix

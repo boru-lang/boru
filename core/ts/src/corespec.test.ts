@@ -665,7 +665,7 @@ function fixtureRegistry(): Registry {
   // and the value tagged with one — nor notq, the complement of a type,
   // nor gtq, gteq, ltq, lteq and betweenq, the bounded scalar, nor
   // fnpredq, the declared predicate, nor fnsig, the function
-  // shape.)
+  // shape, nor recq and makeq, the record type and `make`.)
   // tpatq carries a TYPE-LITERAL pattern (rather than patq's concrete
   // scalar one) on a STACK slot — the shape that reaches the pattern
   // matcher's type arm, since a type pattern is enforced only on stack
