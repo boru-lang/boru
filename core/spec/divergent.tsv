@@ -3212,3 +3212,88 @@ run ; def s ( genq [q T ] recq [ { a: T b: p( ofq Self [q String ] ) } ] ) ; ofq
 run ; def s ( genq [q T ] recq [ { a: T b: p( ofq Self [q T T T ] ) } ] ) ; ofq s [q Integer ]	record{a:Integer b:Type of [Integer]}	ERROR:undefined_word	NUR475: nor counted
 run ; def s ( genq [q T ] recq [q {q a: T } ] ) ; def r ( genq [q U ] ofq s [q U ] recq [q {q a: U } ] ) ; r	Type(&{ [{U  false  false {0 0 } U}] record{a:U} 0 Type}) Type({Type [U]})	ERROR:undefined_word	NUR475: A DEFERRED INSTANTIATION OF ONE has the node every unnamed schema shares for its head
 run ; def s ( genq [q T ] recq [q {q a: T } ] ) ; ; typeq W ( genq [q U ] recq [ { a: p( ofq s [q U ] ) } ] ) ; ofq W [q Integer ]	ERROR:of_error	ERROR:undefined_word	NUR475: and cannot be made: the head names no schema
+
+# --- A schema's arguments inferred from a value (NUR476, NUR477) -------------------
+# `makeq Schema { … }` is `make Schema {…}` and `tagq Schema { … }` is `def x:Schema {…}`: a
+# generic schema where a type is wanted INFERS its arguments from the value, is instantiated
+# with them, and the instantiation then takes the ordinary path (core/go
+# `InferAndInstantiateSchema`, `InferSchemaBindings`; `MakeHandler` and basic's
+# `DefTypedHandler`, their schema arms). Only a MAP gives evidence: each field whose type is a
+# parameter is evidence of its value's type, and a typed container of a parameter of its
+# elements' types.
+#
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; makeq Box {q value: 42 }	Box of [Integer]{value:42}	ERROR:undefined_word	A SCHEMA AS `make`'S TARGET: the argument is the value's type, and the instance is of that instantiation
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; makeq {q value: 42 } Box	Box of [Integer]{value:42}	ERROR:undefined_word	the two operands change places, as for any type
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; tagq Box {q value: 42 }	Box of [Integer]{value:42}	ERROR:undefined_word	THE TYPED BIND under a schema infers the same way
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; makeq Box {q value: [q 1 2 ] }	Box of [List]{value:[1 2]}	ERROR:undefined_word	a list is evidence of `List`
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; makeq Box {q value: {q a: 1 } }	Box of [Map]{value:{a:1}}	ERROR:undefined_word	a map of `Map`
+run ; typeq Cl ( classq {q r: 1 } ) ; def cv ( makeq Cl {q } ) ; typeq Box ( genq [q T ] classq {q value: T } ) ; makeq Box { value: cv }	Box of [Cl]{value:Class/Cl{r:1}}	ERROR:undefined_word	an instance of its class
+run ; typeq Pos ( refineq Integer ) ; def pv ( tagq Pos 5 ) ; typeq Box ( genq [q T ] classq {q value: T } ) ; makeq Box { value: pv }	Box of [Pos]{value:5}	ERROR:undefined_word	a tagged value of its newtype
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; makeq Box { value: true }	Box of [Boolean]{value:true}	ERROR:undefined_word	a Boolean of `Boolean`
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; def b ( makeq Box {q value: 42 } ) ; unifyq b ( ofq Box [q Integer ] )	true	ERROR:undefined_word	the instance is a member of the instantiation written out
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; def b ( makeq Box {q value: 42 } ) ; unifyq b ( ofq Box [q String ] )	false	ERROR:undefined_word	and of no other
+run ; typeq Pair ( genq [q A B ] recq [q {q fst: A } {q snd: B } ] ) ; makeq Pair {q fst: 1 snd: 'x' }	{fst:1 snd:'x'}	ERROR:undefined_word	A RECORD SCHEMA: each parameter from its own field
+run ; def s ( genq [q T ] classq {q value: T } ) ; makeq s {q value: 5 }	Type of [Integer]{value:5}	ERROR:undefined_word	a schema no program named infers too
+#
+# A TYPED CONTAINER of a parameter takes its evidence from the ELEMENTS; evidence for one
+# parameter from several places is their UNION — nothing is refused for disagreeing.
+#
+run ; typeq Lst ( genq [q T ] classq {q items: [: T ] } ) ; makeq Lst {q items: [q 1 2 ] }	Lst of [Integer]{items:[1 2]}	ERROR:undefined_word	A TYPED LIST OF THE PARAMETER: the elements' type
+run ; typeq Lst ( genq [q T ] classq {q items: [: T ] } ) ; makeq Lst {q items: [q 1 'a' ] }	Lst of [Integer tor ProperString]{items:[1 'a']}	ERROR:undefined_word	elements of two types: the union of them
+run ; typeq Lst ( genq [q T ] classq {q items: [: T ] } ) ; makeq Lst { items: [: Integer 1 2 ] }	Lst of [Integer]{items:[:Integer]}	ERROR:undefined_word	a typed list as the value: its child, not its elements
+run ; typeq Lst ( genq [q T ] classq {q items: [: T ] } ) ; makeq Lst {q items: [q ] }	ERROR:unbound_param	ERROR:undefined_word	an empty list is no evidence
+run ; typeq Lst ( genq [q T ] classq {q items: [: T ] } ) ; makeq Lst {q items: 5 }	ERROR:unbound_param	ERROR:undefined_word	nor is a value that is no list
+run ; typeq Mp ( genq [q T ] classq {q items: {: T } } ) ; makeq Mp {q items: {q a: 1 b: 'x' } }	Mp of [Integer tor ProperString]{items:{a:1 b:'x'}}	ERROR:undefined_word	a typed map of the parameter: its values' types
+run ; typeq Two ( genq [q T ] recq [q {q a: T } {q b: T } ] ) ; makeq Two {q a: 1 b: 2 }	{a:1 b:2}	ERROR:undefined_word	ONE PARAMETER AT TWO FIELDS, agreeing
+run ; typeq Two ( genq [q T ] recq [q {q a: T } {q b: T } ] ) ; makeq Two {q a: 1 b: 'x' }	{a:1 b:'x'}	ERROR:undefined_word	and disagreeing: the parameter is the union, and the value is taken
+run ; typeq Two ( genq [q T ] classq {q a: T b: [: T ] } ) ; makeq Two {q a: 'x' b: [q 1 2 ] }	Two of [Integer tor ProperString]{a:'x' b:[1 2]}	ERROR:undefined_word	a field and a container of it: the union again — in a union's own order, not the order the evidence was met in
+run ; typeq Two ( genq [q T ] classq {q a: T b: [: T ] } ) ; makeq Two {q a: 1 b: [q 1 2 ] }	Two of [Integer]{a:1 b:[1 2]}	ERROR:undefined_word	the same type from both is that type
+#
+# WHAT CANNOT BE INFERRED is refused (`unbound_param`): nothing is taken to be `Any`. A
+# parameter with a DEFAULT and no evidence ends the list there — the defaults fill the rest —
+# unless a later parameter has evidence, which would stand in the wrong place.
+#
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; makeq Box {q }	ERROR:unbound_param	ERROR:undefined_word	A PARAMETER WITH NO EVIDENCE is refused
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; makeq Box {q other: 1 }	ERROR:unbound_param	ERROR:undefined_word	a field the schema does not have is none
+run ; typeq Pair ( genq [q A B ] recq [q {q fst: A } {q snd: B } ] ) ; makeq Pair {q fst: 1 }	ERROR:unbound_param	ERROR:undefined_word	one of two is not enough
+run ; typeq D ( genq [q p( T defaultq String ) ] classq {q value: T n: 1 } ) ; makeq D {q value: 5 }	D of [Integer]{value:5 n:1}	ERROR:undefined_word	A DEFAULT yields to evidence
+run ; typeq D ( genq [q p( T defaultq String ) ] classq {q value: d( None T ) n: 1 } ) ; makeq D {q }	D of [String]{value:None tor String n:1}	ERROR:undefined_word	and fills where there is none: the instantiation is the default's
+run ; typeq D ( genq [q T p( U defaultq String ) ] recq [q {q a: T } {q b: U } ] ) ; makeq D {q a: 1 b: 5 }	{a:1 b:5}	ERROR:undefined_word	a later parameter's default yields the same way
+run ; typeq D ( genq [q p( T defaultq String ) U ] recq [q {q a: T } {q b: U } ] ) ; makeq D {q b: 1 }	ERROR:unbound_param	ERROR:undefined_word	a defaulted parameter with none, BEFORE one that has evidence: refused — the argument would stand in the wrong place
+run ; typeq D ( genq [q p( T defaultq String ) U ] recq [q {q a: T } {q b: U } ] ) ; makeq D {q a: 1 }	ERROR:unbound_param	ERROR:undefined_word	and the undefaulted one with none is refused as ever
+run ; typeq E ( genq [q p( T extendsq Integer ) ] classq {q value: T } ) ; makeq E {q value: 5 }	E of [Integer]{value:5}	ERROR:undefined_word	AN INFERRED ARGUMENT IS HELD TO THE BOUND: within it
+run ; typeq E ( genq [q p( T extendsq Integer ) ] classq {q value: T } ) ; makeq E { value: true }	ERROR:constraint_violation	ERROR:undefined_word	and outside it
+run ; typeq L ( genq [q T ] classq { value: T next: p( ofq Self [q T ] ) } ) ; makeq L {q value: 1 }	ERROR:make_error	ERROR:undefined_word	the fields are still the instantiation's: a missing one is refused by `make`
+#
+# NUR476, as the kernel has it: the evidence is the node the value SITS AT (core/go
+# `NewTypeLiteral(v.Parent())`). A String sits at `ProperString` — or `EmptyString` — under
+# `String`; and a bare TYPE handed as the value sits under the node ABOVE it.
+#
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; makeq Box {q value: 'a' }	Box of [ProperString]{value:'a'}	ERROR:undefined_word	NUR476: A STRING INFERS `ProperString`, not `String`
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; makeq Box {q value: '' }	Box of [EmptyString]{value:''}	ERROR:undefined_word	NUR476: and the empty one `EmptyString`: two Boxes of Strings of two types
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; def b ( makeq Box {q value: 'a' } ) ; unifyq b ( ofq Box [q String ] )	false	ERROR:undefined_word	NUR476: so the instance is no member of `Box of [String]`
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; def b ( makeq ( ofq Box [q String ] ) {q value: 'a' } ) ; unifyq b ( ofq Box [q String ] )	true	ERROR:undefined_word	where one made of the instantiation written out is
+run ; typeq Lst ( genq [q T ] classq {q items: [: T ] } ) ; makeq Lst {q items: [q 'a' '' ] }	Lst of [EmptyString tor ProperString]{items:['a' '']}	ERROR:undefined_word	NUR476: a list of two Strings is of the union of the two
+run ; typeq E ( genq [q p( T extendsq String ) ] classq {q value: T } ) ; makeq E {q value: 'a' }	E of [ProperString]{value:'a'}	ERROR:undefined_word	the leaf is within a bound of `String`
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; makeq Box {q value: Integer }	Box of [Number]{value:Integer}	ERROR:undefined_word	NUR476: A TYPE AS THE VALUE infers the node ABOVE it: `Number`
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; makeq Box { value: none }	Box of [None]{value:none}	ERROR:undefined_word	`none` infers `None`
+#
+# NUR477, as the kernel has it: only a MAP is read. A list of values — which `make` takes for a
+# record, in the fields' order — gives no evidence; and neither does an INSTANCE of the
+# schema's own instantiation, so the typed bind under a schema refuses the very values that
+# are members of it.
+#
+run ; typeq Pair ( genq [q A B ] recq [q {q fst: A } {q snd: B } ] ) ; makeq ( ofq Pair [q Integer String ] ) [q 1 'x' ]	{fst:1 snd:'x'}	ERROR:undefined_word	A RECORD FROM A LIST OF VALUES, the instantiation written out
+run ; typeq Pair ( genq [q A B ] recq [q {q fst: A } {q snd: B } ] ) ; makeq Pair [q 1 'x' ]	ERROR:unbound_param	ERROR:undefined_word	NUR477: THE SAME LIST PUT TO THE SCHEMA gives no evidence
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; makeq Box 5	ERROR:unbound_param	ERROR:undefined_word	a value that is no map gives none
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; def i ( makeq ( ofq Box [q Integer ] ) {q value: 1 } ) ; unifyq i Box	true	ERROR:undefined_word	AN INSTANCE IS A MEMBER OF ITS SCHEMA
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; def i ( makeq ( ofq Box [q Integer ] ) {q value: 1 } ) ; tagq Box i	ERROR:unbound_param	ERROR:undefined_word	NUR477: and the typed bind under the schema refuses it: an instance is no map
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; def i ( makeq ( ofq Box [q Integer ] ) {q value: 1 } ) ; tagq ( ofq Box [q Integer ] ) i	Box of [Integer]{value:1}	ERROR:undefined_word	under the instantiation it is bound as it is
+#
+# NUR478, as the kernel has it: `make`'s operands change places where the SECOND is a type and
+# the first is not (core/go `isTypeLike`) — and a generic schema met as itself, one a program
+# bound under a plain name, is not on that list: it is a target only where it is written first.
+#
+run ; def s ( genq [q T ] classq {q value: T } ) ; makeq {q value: 5 } s	ERROR:make_error	ERROR:undefined_word	NUR478: A SCHEMA NO PROGRAM NAMED, WRITTEN SECOND, is not taken for the target: the map is, and is no type
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; makeq {q value: 5 } ( refineq Box )	ERROR:make_error	ERROR:undefined_word	NUR478: nor is a named schema's content
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; makeq ( refineq Box ) {q value: 5 }	Box of [Integer]{value:5}	ERROR:undefined_word	written first, it is

@@ -615,7 +615,20 @@ def type_uses(rng):
                             "( ofq Gw [q String ] )", "( ofq Gw [q Cl ] )", "( ofq Gw [q 5 ] )", "( ofq Self [q Integer ] )",
                             "( ofq Self [q Integer ] )", "( ofq Gb [q Self ] )", "( ofq Gb [q ( ofq Self [q Integer ] ) ] )",
                             "( makeq ( ofq Gs [q Integer ] ) {q value: 1 } )", "( makeq ( ofq Gs [q Integer ] ) {q value: 1 } )",
-                            "( makeq ( ofq Gw [q Integer ] ) {q a: 5 } )", "( refineq Gs )", "[: ( ofq Self [q Integer ] ) ]"]
+                            "( makeq ( ofq Gw [q Integer ] ) {q a: 5 } )", "( refineq Gs )", "[: ( ofq Self [q Integer ] ) ]",
+                            # a schema where a type is wanted: its arguments
+                            # INFERRED from the value — `make`, and the typed
+                            # bind
+                            "( makeq Gb {q value: 5 } )", "( makeq Gb {q value: 5 } )", "( makeq Gb {q value: 'a' } )",
+                            "( makeq Gb {q value: '' } )", "( makeq Gb {q value: [q 1 'a' ] } )", "( makeq Gb {q a: 1 b: 'x' } )",
+                            "( makeq Gb {q value: Integer } )", "( makeq Gb {q } )", "( makeq Gb [q 5 ] )",
+                            "( makeq Gr {q fst: 1 snd: 'x' } )", "( makeq Gr {q a: 1 } )", "( makeq Gr [q 1 'x' ] )",
+                            "( makeq Ge {q value: 5 } )", "( makeq Ge {q value: 'a' } )", "( makeq Ge {q a: 5 b: 'x' } )",
+                            "( makeq Gd {q value: 5 } )", "( makeq Gd {q } )", "( makeq Gd {q a: 5 } )",
+                            "( makeq Gs {q value: 1 } )", "( makeq Gw {q a: 5 b: 1 } )",
+                            "( tagq Gb {q value: 5 } )", "( tagq Gb {q value: 5 } )", "( tagq Gr {q fst: 1 snd: 2 } )",
+                            "( tagq Gb ( makeq ( ofq Gb [q Integer ] ) {q value: 5 } ) )", "( tagq Ge {q value: 'a' } )",
+                            "( tagq Gd {q } )"]
     uses = []
     for _ in range(rng.randint(1, 3)):
         a, b, t = rng.choice(ops).split(), rng.choice(ops).split(), rng.choice(USER_TYPES)

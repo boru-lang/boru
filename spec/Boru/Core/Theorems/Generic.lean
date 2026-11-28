@@ -12,7 +12,8 @@
   BOUND (`T extends C`) and a DEFAULT (`T default D`); and a DEFERRED
   instantiation — `Self of [T]`, an argument that is itself a parameter
   — which is made when the schema it stands in is instantiated, so that
-  a schema may name itself.
+  a schema may name itself; and the INFERENCE of a schema's arguments
+  from a value.
 
   Things the kernel does that the rule does not say are stated as the
   kernel has them, and marked: NUR466 (a schema no program named prints
@@ -23,9 +24,13 @@
   shares), NUR470 (a bound is satisfied by an argument that merely
   overlaps it), NUR471 (a bound that names an earlier parameter is not
   that parameter's argument), NUR473 (two parameters have a meet one
-  way round and none the other) and NUR475 (a schema no program named
+  way round and none the other), NUR475 (a schema no program named
   cannot be found again from its instantiation, nor from a deferred
-  instantiation of it).
+  instantiation of it), NUR476 (the evidence a value gives is the node
+  it sits at: a String's leaf, a type's parent), NUR477 (only a map
+  gives evidence: not a list of values, not an instance) and NUR478
+  (`make` takes a schema met as itself for its target only where it is
+  written first).
 
   Discharged by `native_decide` over the stated domains.
 -/
@@ -455,6 +460,136 @@ theorem nur475_an_unnamed_schema_is_not_found_again :
     [[:[:Integer]]]`, and so on. The model has a bound, and refuses. -/
 theorem nur474_a_growing_instantiation_does_not_end :
     (inst (named [("v", pT), ("other", selfOf [.typedList pT []])]) [tInt] == .error "evaluation_limit") = true := by
+  native_decide
+
+/-! ## Inference -/
+
+/-- A map, as a program hands one to `make`. -/
+def m (entries : List (String × Value)) : Value := .map entries false
+def bindings (schema src : Value) : List (String × Value) :=
+  match schema with
+  | .schema _ _ _ params body _ => Generic.inferBindings params body src
+  | _ => []
+def made (schema src : Value) : Except String Value :=
+  match Generic.make Oracle.silent fixtureDefs schema src with
+  | .ok (v, _) => .ok v
+  | .error e => .error e.code
+/-- `Lst` — a class schema with a typed list of its parameter — and `Two`,
+    a record schema with its one parameter at two fields. -/
+def lstS : Value := .schema boxPath 22 "Class/Lst" [gp "T"]
+  (.classType (mintedPath "Ideal/Class" "" 6) 31 "" "Class" [("items", .typedList pT [])]) 1
+def twoS : Value := .schema pairPath 21 "Record/Two" [gp "T"] (.record [("a", pT), ("b", pT)]) 0
+
+/-- A SCHEMA'S ARGUMENTS ARE INFERRED FROM A MAP: each field whose type is
+    a parameter is evidence of its value's type — the node the value sits
+    at — and a typed container of a parameter of its elements' types; a
+    typed container handed as the value gives its child. A field the map
+    leaves out, and a field the schema does not have, give none. -/
+theorem arguments_are_inferred_from_a_map :
+    (bindings box (m [("value", .int 42)]) == [("T", tInt)] &&
+     bindings box (m [("value", .bool true)]) == [("T", .typeLit TBoolean)] &&
+     bindings box (m [("value", .list [.int 1] false)]) == [("T", .typeLit TList)] &&
+     bindings box (m [("value", anInt)]) == [("T", .typeLit anInt.typeOf)] &&
+     bindings pair (m [("fst", .int 1), ("snd", .bool true)]) == [("A", tInt), ("B", .typeLit TBoolean)] &&
+     bindings pair (m [("snd", .bool true)]) == [("B", .typeLit TBoolean)] &&
+     bindings box (m []) == [] && bindings box (m [("other", .int 1)]) == [] &&
+     -- a typed container of the parameter
+     bindings lstS (m [("items", .list [.int 1, .int 2] false)]) == [("T", tInt)] &&
+     bindings lstS (m [("items", .typedList tStr [.str "a"])]) == [("T", tStr)] &&
+     bindings lstS (m [("items", .list [] false)]) == [] &&
+     bindings lstS (m [("items", .int 5)]) == []) = true := by
+  native_decide
+
+/-- EVIDENCE FROM SEVERAL PLACES IS A UNION: one parameter at two fields,
+    or at a field and a container, is the union of what each says — in a
+    union's own order — and the same type from both is that type. Nothing
+    is refused for disagreeing: the value is taken. -/
+theorem evidence_from_several_places_is_a_union :
+    (bindings twoS (m [("a", .int 1), ("b", .int 2)]) == [("T", tInt)] &&
+     bindings twoS (m [("a", .int 1), ("b", .bool true)]) == [("T", .disjunct [.typeLit TBoolean, tInt])] &&
+     bindings twoS (m [("a", .bool true), ("b", .int 1)]) == [("T", .disjunct [.typeLit TBoolean, tInt])] &&
+     bindings lstS (m [("items", .list [.int 1, .bool true, .int 2] false)])
+       == [("T", .disjunct [.typeLit TBoolean, tInt])] &&
+     made twoS (m [("a", .int 1), ("b", .bool true)]) == .ok (m [("a", .int 1), ("b", .bool true)]) &&
+     made twoS (m [("a", .int 1), ("b", .int 2)]) == .ok (m [("a", .int 1), ("b", .int 2)])) = true := by
+  native_decide
+
+/-- A SCHEMA WHERE A TYPE IS WANTED IS INSTANTIATED FOR THE VALUE: its
+    arguments inferred, the schema instantiated with them, and the
+    instantiation then taking `make`'s ordinary path — the instance is of
+    that instantiation, and a member of the schema. A parameter with no
+    evidence is refused: nothing is taken to be `Any`. One with a DEFAULT
+    and no evidence ends the list there, unless a later parameter has
+    evidence. An inferred argument is held to its parameter's bound. -/
+theorem a_schema_is_instantiated_for_a_value :
+    (let dflt (params : List Value) : Value := .schema pairPath 21 "Record/D" params (.record [("a", pT), ("b", pB)]) 0
+     let dT : Value := .genParam "T" .none false tStr true
+     (match Generic.make Oracle.silent fixtureDefs box (m [("value", .int 42)]) with
+      | .ok (v, _) => canon v == "Box of [Integer]{value:42}" && (unify boxNode v).isSome && (unify (boxOf tInt "Integer") v).isSome
+      | .error _ => false) &&
+     -- the operands change places, as for any type that is a node
+     (match Generic.make Oracle.silent fixtureDefs (m [("value", .int 42)]) boxNode with
+      | .ok (v, _) => canon v == "Box of [Integer]{value:42}"
+      | .error _ => false) &&
+     -- NUR478, as the kernel has it: a schema met as ITSELF is a target
+     -- only where it is written first
+     made box (m [("value", .int 42)]) != .error "make_error" &&
+     ((Generic.make Oracle.silent fixtureDefs (m [("value", .int 42)]) box).toOption.map (·.1)) == none &&
+     !Make.isTypeLike box && Make.isTypeLike boxNode &&
+     made pair (m [("fst", .int 1), ("snd", .bool true)]) == .ok (m [("fst", .int 1), ("snd", .bool true)]) &&
+     made box (m []) == .error "unbound_param" &&
+     made box (m [("other", .int 1)]) == .error "unbound_param" &&
+     made pair (m [("fst", .int 1)]) == .error "unbound_param" &&
+     -- a default: it yields to evidence, fills where there is none, and is refused before a later one's evidence
+     made (dflt [gp "T", .genParam "B" .none false tStr true]) (m [("a", .int 1), ("b", .int 5)])
+       == .ok (m [("a", .int 1), ("b", .int 5)]) &&
+     made (dflt [dT, gp "B"]) (m [("b", .int 1)]) == .error "unbound_param" &&
+     made (dflt [dT, gp "B"]) (m [("a", .int 1)]) == .error "unbound_param" &&
+     (Generic.inferredArgs [dT, .genParam "B" .none false tInt true] []).toOption == some [] &&
+     -- the bound
+     made (.schema boxPath 22 "Class/Box" [bounded "T" tInt] boxBody 1) (m [("value", .bool true)])
+       == .error "constraint_violation") = true := by
+  native_decide
+
+/-- NUR476, as the kernel has it. THE EVIDENCE IS THE NODE THE VALUE SITS
+    AT. A String sits at `ProperString` — the empty one at `EmptyString` —
+    so `make Box {value:"a"}` is a `Box of [ProperString]`: no member of
+    `Box of [String]`, and of another type than the Box of the empty
+    String. And a bare TYPE handed as the value is evidence of the node
+    ABOVE it: `Integer` infers `Number`. -/
+theorem nur476_the_evidence_is_the_node_a_value_sits_at :
+    (bindings box (m [("value", .str "a")]) == [("T", .typeLit "Scalar/String/ProperString")] &&
+     bindings box (m [("value", .str "")]) == [("T", .typeLit "Scalar/String/EmptyString")] &&
+     bindings box (m [("value", tInt)]) == [("T", tNum)] &&
+     bindings box (m [("value", .none)]) == [("T", .typeLit TNone)] &&
+     bindings lstS (m [("items", .list [.str "a", .str ""] false)])
+       == [("T", .disjunct [.typeLit "Scalar/String/EmptyString", .typeLit "Scalar/String/ProperString"])] &&
+     (match Generic.make Oracle.silent fixtureDefs box (m [("value", .str "a")]) with
+      | .ok (v, _) =>
+        canon v == "Box of [ProperString]{value:'a'}" &&
+        (unify (boxOf tStr "String") v).isNone && (unify boxNode v).isSome
+      | .error _ => false) &&
+     (match Generic.make Oracle.silent fixtureDefs box (m [("value", tInt)]) with
+      | .ok (v, _) => canon v == "Box of [Number]{value:Integer}"
+      | .error _ => false)) = true := by
+  native_decide
+
+/-- NUR477, as the kernel has it. ONLY A MAP GIVES EVIDENCE. A list of
+    values — which `make` takes for a record, in the fields' order, once
+    the instantiation is written out — gives none; and neither does an
+    INSTANCE of the schema's own instantiation, which is a member of the
+    schema and is refused where the schema is the type it is bound
+    under. -/
+theorem nur477_only_a_map_gives_evidence :
+    (bindings pair (.list [.int 1, .str "x"] false) == [] &&
+     made pair (.list [.int 1, .str "x"] false) == .error "unbound_param" &&
+     (match inst pair [tInt, tStr] with
+      | .ok r => (Generic.make Oracle.silent fixtureDefs r (.list [.int 1, .str "x"] false)).toOption.map (·.1)
+                   == some (m [("fst", .int 1), ("snd", .str "x")])
+      | .error _ => false) &&
+     bindings box anInt == [] && bindings box (.int 5) == [] &&
+     (unify boxNode anInt).isSome &&
+     ((Generic.inferAndInstantiate Oracle.silent fixtureDefs box anInt).toOption.map (·.1)) == none) = true := by
   native_decide
 
 /-! ## A schema and its instantiations -/

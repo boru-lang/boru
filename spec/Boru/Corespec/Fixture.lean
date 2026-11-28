@@ -371,7 +371,7 @@ def fixtureNatives : Natives :=
       | _ => throw { code := "tableq_invalid_spec", detail := "tableq: argument must be a record type" }),
     -- `make`: the kernel's dispatcher, the type first and then the source
     ("makeq", .asking fun o _ a d =>
-      match Make.make o d (a.getD 0 .none) (a.getD 1 .none) with
+      match Generic.make o d (a.getD 0 .none) (a.getD 1 .none) with
       | .ok (v, d) => pure ([v], d)
       | .error e => throw e),
     -- `classq` builds a CLASS from a map of field declarations; `subq`
@@ -522,10 +522,16 @@ def fixtureNatives : Natives :=
     -- holds, handed back tagged with the newtype. For a class a map is
     -- made into an instance. For any other type the answer is the
     -- unification's
-    ("tagq", .asking fun o run a d =>
-      let t := (a.getD 0 .none).unquote
+    ("tagq", .asking fun o run a d => do
       let v := a.getD 1 .none
       let refused : BoruError := { code := "fixture_not_a_member", detail := "tagq: the value does not unify with the type" }
+      -- A GENERIC SCHEMA's typed bind (basic's `DefTypedHandler`, its
+      -- schema arm, which comes first): the schema's arguments are
+      -- INFERRED from the value, and the bind is under that instantiation
+      let (t, d) ← match (a.getD 0 .none).unquote with
+        | .named _ (.schema p i n ps b k) | .schema p i n ps b k =>
+          Generic.inferAndInstantiate o d (.schema p i n ps b k) v
+        | t => pure (t, d)
       match t with
       | .newtype path =>
         let root := (path.splitOn mintSep).headD path
@@ -558,10 +564,6 @@ def fixtureNatives : Natives :=
           else match out.untag with
             | .int _ | .str _ | .bool _ => pure ([.tagged path out.untag], d)
             | _ => throw { code := "unmodelled", detail := "tagq: an Integer, a String or a Boolean is tagged here" }
-      -- A GENERIC SCHEMA's typed bind INFERS the schema's arguments from
-      -- the value and binds under that instantiation: not specified here
-      | .named _ (.schema _ _ _ _ _ _) | .schema _ _ _ _ _ _ =>
-        throw { code := "unmodelled", detail := "tagq: the typed bind under a generic schema" }
       | _ =>
         -- A CLASS's typed bind (basic's `DefTypedHandler`, its class
         -- arm): the handler reads the class the name is bound to, so a

@@ -195,6 +195,9 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR473](#nur473) | Two type parameters have a meet one way round and none the other: under `gen [(T extends Integer) U]`, `T unify U` is `T` and `U unify T` fails; and an unbounded parameter, which admits everything else, has no meet with `None` | the Lean specification's model of bounds, against core/go and the shipped words (2026-11-28) |
 | [NUR474](#nur474) | A schema whose body instantiates itself with a GROWING argument never ends: `def L gen [T] refine Record [{value:T} {other:(Self of [[:T]])}]` declares, and `L of [Integer]` hangs — no step budget, no depth limit, no error | the Lean specification's model of deferred instantiation, against core/go and the shipped words (2026-11-28) |
 | [NUR475](#nur475) | A schema no program named cannot be found again from its instantiation: inside `def s (gen [T] refine Record [{a:T} {b:(Self of [String])}])`, `s of [Integer]` is `record{a:Integer b:Type of [Integer]}` — `Self of [...]`'s arguments are not read, nor counted — where the named `S` gives `record{a:Integer b:record{a:String b:S of [String]}}`; and a deferred `t of [U]` of an unnamed `t` fails when it is made | the Lean specification's model of deferred instantiation, against core/go and the shipped words (2026-11-28) |
+| [NUR476](#nur476) | A schema's argument is inferred as the node the value sits at: `make Box {value:"a"}` is a `Box of [ProperString]` — `(make Box {value:"a"}) is (Box of [String])` is `false`, and `{value:""}` gives a third type, `Box of [EmptyString]`; and a type handed as the value infers the node above it — `make Box {value:Integer}` is `Box of [Number]` | the Lean specification's model of schema inference, against core/go and the shipped words (2026-11-28) |
+| [NUR477](#nur477) | Only a map gives evidence for a schema's arguments: `make Pair [1 "x"]` is refused where `make (Pair of [Integer String]) [1 "x"]` is `{fst:1 snd:"x"}`; and `def j:Box i`, with `i` an instance of `Box of [Integer]` for which `i is Box` is `true`, is refused — `type parameter T cannot be inferred from the construction body` | the Lean specification's model of schema inference, against core/go and the shipped words (2026-11-28) |
+| [NUR478](#nur478) | `make`'s operands change places for a type written second — but not for a generic schema met as itself: with `def s (gen [T] class {value:T})`, `make s {value:5}` is `Type of [Integer]{value:5}` and `make {value:5} s` is refused, `first argument must be a type literal or record type`, where `make {value:5} Box` for the named schema, and `make {} c` for a class under a plain name, are taken | the Lean specification's model of schema inference, against core/go and the shipped words (2026-11-28) |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -5121,5 +5124,132 @@ them (`Generic.lean` `subst`, `instantiateAt`; `Theorems/Generic.lean`
 node of its own when it is built (or a deferred instantiation holds the
 schema itself as its head, and `Self` resolves through the schema being
 instantiated rather than through the node's parent).
+
+---
+
+## NUR476 — a schema's argument is inferred as the node the value sits at {#nur476}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · silent (an instance of a type nobody wrote)
+
+**Rule:** `make Box {value:"a"}` builds a Box of Strings: the argument
+inferred for `T` is the TYPE of the value, as a program would write it.
+`EmptyString` and `ProperString` are the lattice's own split of
+`String`; no program names them, and `typeof ""` and `typeof "a"` are
+there for the unifier, not for a signature. And the value's type is the
+question: a type literal handed as a value is a `Type`, not the type
+above itself.
+
+**Divergence:** `InferSchemaBindings` (`core/go/generics_unify.go`)
+merges `NewTypeLiteral(v.Parent())` — the node the value's payload is
+tagged with. For a String that is the leaf; for a bare type it is the
+node's own parent (the reading NUR450 records for `make`'s source):
+
+```
+def Box gen [T] class {value:T}
+make Box {value:42}                    → Box of [Integer]{value:42}
+make Box {value:"a"}                   → Box of [ProperString]{value:'a'}
+make Box {value:""}                    → Box of [EmptyString]{value:''}
+make Box {value:Integer}               → Box of [Number]{value:Integer}
+
+def s (make Box {value:"a"})
+s is (Box of [String])                 → false
+s is Box                               → true
+make (Box of [String]) {value:""}      → Box of [String]{value:''}
+```
+
+Three types for "a Box of a String", told apart by whether the string
+was empty when the Box was made; a list `["a" ""]` infers the union
+`EmptyString tor ProperString`. A parameter bounded by `String` accepts
+the leaf, so the bound hides it. The `Number` in the fourth line is a
+Box declared over numbers, holding the type `Integer`.
+
+`core/spec/divergent.tsv` pins it, and the Lean specification states it
+(`Generic.lean` `evidence`, `inferBindings`; `Theorems/Generic.lean`
+`nur476_the_evidence_is_the_node_a_value_sits_at`).
+
+**Proposed verdict:** resolve by fix — the evidence is the value's
+PUBLIC type: a String's is `String` (the leaf split widened, as the
+check pass widens it for a carrier), and a bare type's is `Type` (or the
+inference refuses it).
+
+---
+
+## NUR477 — only a map gives evidence for a schema's arguments {#nur477}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · loud (a refusal of what the instantiation accepts)
+
+**Rule:** A schema used where a type is wanted "infers its type
+arguments from the construction body" — whatever body the instantiation
+would take. A record is made from a list of values in its fields'
+order; and a typed bind under a type takes a value that is already a
+member of it as it is (`def x:C inst` for a class `C`).
+
+**Divergence:** `InferSchemaBindings` reads a MAP and nothing else
+(`body.Parent().Equal(TMap) && IsConcrete(&body)`); anything else gives
+no bindings, and `InferAndInstantiateSchema` then refuses the first
+parameter that has no default:
+
+```
+def Pair gen [A B] refine Record [{fst:A} {snd:B}]
+make (Pair of [Integer String]) [1 "x"]     → {"fst": 1, "snd": "x"}
+make Pair {fst:1 snd:"x"}                   → {"fst": 1, "snd": "x"}
+make Pair [1 "x"]                           → error: Record/Pair: type parameter A cannot be inferred from the construction body
+
+def Box gen [T] class {value:T}
+def i (make (Box of [Integer]) {value:1})
+i is Box                                    → true
+def j:Box i                                 → error: Class/Box: type parameter T cannot be inferred from the construction body
+```
+
+The list has the evidence — its elements, against the fields in order —
+and the instance has more: it IS an instantiation. `def j:(Box of
+[Integer]) i` binds it as it is.
+
+`core/spec/divergent.tsv` pins both, and the Lean specification states
+them (`Generic.lean` `inferBindings`, `inferAndInstantiate`;
+`Theorems/Generic.lean` `nur477_only_a_map_gives_evidence`).
+
+**Proposed verdict:** resolve by fix — a list body is read against the
+fields in order, as `make` reads it; and a value that is already an
+instance of one of the schema's instantiations is bound under that
+instantiation without inference.
+
+---
+
+## NUR478 — `make` does not take a schema met as itself for its target where it is written second {#nur478}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · loud (a refusal that depends on operand order)
+
+**Rule:** `make T v` and `make v T` are one call: where the first
+operand is no type and the second is, the two change places
+(`MakeHandler`). Every type is a type for that purpose — a bare node, a
+record, a table, a class met as itself.
+
+**Divergence:** `isTypeLike` (`core/go/core_make.go`) lists the bare
+node and the record, options, table, class, Micron and host type
+bodies. A generic schema's own payload (`*TypeSchemaInfo`) is not on
+it. A schema installed under a type name evaluates to its NODE, which
+is; one bound under a plain name evaluates to the schema itself, which
+is not:
+
+```
+def Box gen [T] class {value:T}
+def s (gen [T] class {value:T})
+make Box {value:5}                     → Box of [Integer]{value:5}
+make {value:5} Box                     → Box of [Integer]{value:5}
+make s {value:5}                       → Type of [Integer]{value:5}
+make {value:5} s                       → error: make: first argument must be a type literal or record type, got {value:5}
+
+def C class {a:1}
+def c C
+make {} c                              → Class/C{a:1}                (a class under a plain name changes places)
+```
+
+`core/spec/divergent.tsv` pins it, and the Lean specification states it
+(`Make.lean` `isTypeLike`; `Generic.lean` `make`).
+
+**Proposed verdict:** resolve by fix — `IsTypeSchema` joins `isTypeLike`
+(with NUR469 and NUR475: a schema is given a node when it is built, and
+this follows).
 
 ---
