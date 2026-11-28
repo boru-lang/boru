@@ -31,7 +31,7 @@ The specification is three things at once, on purpose:
 | [`Boru/Core/Engine.lean`](Boru/Core/Engine.lean) | the step loop |
 | [`Boru/Core/FnSpec.lean`](Boru/Core/FnSpec.lean) | a function's written specification read into signatures, and the install that compiles it under a name |
 | [`Boru/Core/TypeInstall.lean`](Boru/Core/TypeInstall.lean) | a type a program defines: the alias, the minted node, the installer's checks |
-| [`Boru/Core/Generic.lean`](Boru/Core/Generic.lean) | generic schemas: a `gen` list's entries, a parameter's bound and default, what an argument is, where it stands, the instantiation — deferred, and of a schema that names itself — and the inference of a schema's arguments from a value |
+| [`Boru/Core/Generic.lean`](Boru/Core/Generic.lean) | generic schemas: a `gen` list's entries, a parameter's bound and default, what an argument is, where it stands, the instantiation — deferred, and of a schema that names itself — and the inference of a schema's arguments from a value; of a record, a class and a function shape |
 | [`Boru/Core/Make.lean`](Boru/Core/Make.lean) | `make`: a record instance, an options type, a class instance, a table, the conversions, a newtype as the target |
 | [`Boru/Core/Theorems/`](Boru/Core/Theorems) | what is proved |
 | [`Boru/Corespec/`](Boru/Corespec), [`Corespec.lean`](Corespec.lean) | the corpus notation, the fixture words, and the runner |
@@ -212,7 +212,9 @@ schema met as itself for its target only where it is written first
 (NUR478); and of `Type of [B]`: a name bound to one admits no type
 (NUR479), `Any` has no meet with it (NUR480), a bound written as a name
 carries its content where the evaluated type does not (NUR481), and a
-named type with a rule is not within the types under itself (NUR482).
+named type with a rule is not within the types under itself (NUR482);
+and of a schema of a function shape: a slot takes only an argument with
+a node (NUR483), and the schema's bare name admits nothing (NUR484).
 One more
 is recorded and not modelled: `make Integer` of a number text beyond 64
 bits is the processor's answer (NUR452). And on three the specification

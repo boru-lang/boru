@@ -427,9 +427,12 @@ def fixtureNatives : Natives :=
       | _ => throw { code := "classq_invalid_spec", detail := "subq: the parent must be a class type" }),
     -- `fnsig` reads PAIRS — a function minus its body — by the reader
     -- `fn` reads triples with
+    -- (type parameters a `genq` left pending are taken once the shape
+    -- is read — the placeholders were bound while it was — and the
+    -- shape is then a generic schema of a function shape)
     ("fnsig", .plain fun a d => do
       let elems ← elemsOf "fnsig" (a.getD 0 .none)
-      pure ([← shapeOf "fnsig" d elems], d)),
+      Generic.wrapSchema d.pendingGen? 2 (do pure ([← shapeOf "fnsig" d elems], d.clearPendingGen))),
     ("bindq", .plain fun a d =>
       match a.getD 0 .none with
       -- it binds as `def` does — a function is installed — and differs
