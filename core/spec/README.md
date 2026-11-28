@@ -376,7 +376,7 @@ than silently re-baselined. Each runner also **fails a row whose `go` and
 belongs in, or this stops being an honest debt list. Shrink-only, exactly as
 `parser/spec/divergent.tsv` is.
 
-It holds **1845 rows**. 1797 are a mechanism `core/ts` does not have at
+It holds **1854 rows**. 1806 are a mechanism `core/ts` does not have at
 all: closures (61 rows, the `afn` fixture — and, for an anonymous
 function of no parameters and the application that calls it, the
 `afn0q` and `applyq` fixtures; two of them NUR417, pinned as the kernel
@@ -459,14 +459,15 @@ it); and the options type (59 rows, through `makeq Options`: the type,
 its meet with a map — the check, the defaults filled — with `Map`, with
 another options type, a union as a field, a named one at a slot and a
 return and as a record's field — five of them NUR456, pinned as the
-kernel has it); and the class (106 rows, the `classq` and `subq`
+kernel has it); and the class (115 rows, the `classq` and `subq`
 fixtures: the class as a nominal type, an instance made from a map —
-its defaults, what is refused, a field's value — an instance against
-its class, at a slot and a return, its identity, a class that extends
-a class, a name bound under a class, a class bound as a value, and a
-class copied under another type name — one of them NUR453, two NUR456,
-one NUR457, one NUR458, three NUR459 and four NUR460, pinned as the
-kernel has it). Ten are a difference in a mechanism both have:
+its defaults, what is refused, a field's value, a default of a declared
+type — an instance against its class, at a slot and a return, its
+identity, a class that extends a class, a name bound under a class, a
+class bound as a value and the name that reserves, and a class copied
+under another type name — one of them NUR453, two NUR456, one NUR457,
+one NUR458, three NUR459 and seven NUR460, pinned as the kernel has
+it). Ten are a difference in a mechanism both have:
 `core/ts` puts a list argument's quoted BINDING in the args list, where
 the kernel puts the argument (two rows), and hands a waiting word the
 paren expression a name is bound to as code, where the kernel runs it as

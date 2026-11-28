@@ -2676,3 +2676,21 @@ run ; typeq C ( classq {q a: Integer } ) ; typeq X ( refineq C ) ; tagq X {q a: 
 run ; typeq C ( classq {q a: Integer } ) ; typeq X ( refineq C ) ; typeq Y ( subq {q b: 1 } X ) ; makeq Y {q a: 1 }	Class/X/Y{a:1 b:1}	ERROR:undefined_word	a class that extends the copy is under the copy
 run ; def k ( classq {q a: 1 } ) ; typeq K k ; meetq K ( makeq k {q } )	ERROR:fixture_no_meet	ERROR:undefined_word	a class bound as a value and installed under a type name: two classes — an instance of one is no member of the other
 run ; def k ( classq {q a: 1 } ) ; typeq K k ; tagq K ( makeq k {q } )	Ideal/k{a:1}	ERROR:undefined_word	NUR459: and the typed bind takes it all the same
+
+# --- a class's default of a declared type ------------------------------------------
+# A default takes a value of the default's own TYPE, and the type's own rule decides
+# (core/go `MakeClassFieldValue`, `val.Is`): a declared predicate is put to the value,
+# a newtype is nominal.
+run ; typeq Pr ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q ifq [q unifyq n ( gtq 0 Integer ) ] [q n ] [q none ] ] ] ) ) ; def dv ( tagq Pr 5 ) ; typeq K ( classq { a: dv } ) ; makeq K {q }	Class/K{a:5}	ERROR:undefined_word	a default tagged with a declared predicate: left out, the field is the default
+run ; typeq Pr ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q ifq [q unifyq n ( gtq 0 Integer ) ] [q n ] [q none ] ] ] ) ) ; def dv ( tagq Pr 5 ) ; typeq K ( classq { a: dv } ) ; makeq K {q a: 2 }	Class/K{a:2}	ERROR:undefined_word	A VALUE IS PUT TO THE PREDICATE: a plain Integer it takes is the field's value, as it was given
+run ; typeq Pr ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q ifq [q unifyq n ( gtq 0 Integer ) ] [q n ] [q none ] ] ] ) ) ; def dv ( tagq Pr 5 ) ; typeq K ( classq { a: dv } ) ; makeq K {q a: -2 }	ERROR:type_error	ERROR:undefined_word	and one it refuses is refused
+run ; typeq Pos ( refineq Integer ) ; def dv ( tagq Pos 5 ) ; typeq K ( classq { a: dv } ) ; makeq K {q a: 2 }	ERROR:type_error	ERROR:undefined_word	a default tagged with a NEWTYPE is nominal: a plain Integer is no member
+run ; typeq Pos ( refineq Integer ) ; def dv ( tagq Pos 5 ) ; typeq K ( classq { a: dv } ) ; makeq K { a: dv }	Class/K{a:5}	ERROR:undefined_word	and a value tagged with it is
+
+# --- a class bound as a value reserves its name ------------------------------------
+# The name a binding gives a class is registered part by part (core/go `InstallDef`,
+# `RegisterPart`), as a type's name is: no later type name may have one of the parts.
+run ; def k ( classq {q a: 1 } ) ; typeq Zed/k 1	ERROR:type_error	ERROR:undefined_word	NUR460: the binding RESERVES its name as a type-name part: a type name that has `k` in it is refused
+run ; def k ( classq {q a: 1 } ) ; undef k ; typeq Zed/k 1	ERROR:type_error	ERROR:undefined_word	NUR460: and the reservation outlives the binding
+run ; def tf ( fn [q [q n:Any ] [q Any ] [q n ] ] ) ; def x ( tf ( classq {q a: 1 } ) ) ; typeq Zed/n 1	ERROR:type_error	ERROR:undefined_word	NUR460: a PARAMETER a class was bound to reserves its name too
+run ; def k 5 ; typeq Zed/k 1 ; Zed/k	Zed/k	ERROR:undefined_word	(a name bound to any other value reserves nothing)

@@ -430,7 +430,7 @@ def overlap (a b : List Sig) : Bool :=
     sa.arity == sb.arity && (sa.params.zip sb.params).all fun (pa, pb) => pa.type == pb.type
 
 /-- INSTALL A DEFINITION (core/go `InstallDef`). A value that is not a
-    function is bound — a class under the binding's name (`boundAs`). A function is COMPILED under the name: an older
+    function is bound — a class under the binding's name (`bindValue`). A function is COMPILED under the name: an older
     definition of the name that it overlaps is taken off — unless it is a
     host word's, which is locked and stays — its optional
     parameters are expanded, and each body is asked — now — whether its
@@ -464,7 +464,7 @@ def install (d : Defs) (name : String) : Value → Defs
   | .fnShape specs => specs.foldl (fun d spec => d.removeMatching name spec) d
   -- a type directly under Function is taken for a function with nothing
   -- to install: the name is NOT bound (NUR442, as the kernel has it)
-  | v => if v.bindsNothing then d else d.push name (v.boundAs name)
+  | v => if v.bindsNothing then d else d.bindValue name v
 
 end FnSpec
 end Boru.Core

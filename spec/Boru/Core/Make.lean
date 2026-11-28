@@ -226,7 +226,10 @@ where
 /-- A CLASS FIELD'S VALUE (core/go `MakeClassFieldValue`).
 
     A field that is a DEFAULT — a value that is no type — takes a value
-    of the default's own type. A field that is a class takes an instance
+    of the default's own type, and that type's own rule decides: a
+    default tagged with a declared predicate puts the value to the
+    predicate, a newtype is nominal, and any other type is asked by the
+    lattice. A field that is a class takes an instance
     of that class, or of a class under it. Any other field — a bare type,
     a union, a typed container — is UNIFIED with the value, and the meet
     is the field's value: nothing is converted. -/
@@ -238,7 +241,15 @@ def classFieldValue (o : Oracle) (d : Defs) (val constraint : Value) : M Value :
     | .named _ (.classType p i n s f) => Value.classType p i n s f
     | c => c
   if constraint.isConcrete && !TypeInstall.isTypeBody constraint then
-    if val.parentType?.any (conforms · constraint.typeOf) then pure val
+    -- the membership question is the default's TYPE's own (core/go
+    -- `val.Is(constraint.Parent())`): a default tagged with a declared
+    -- predicate puts a value to the predicate; any other type is asked
+    -- by the lattice
+    let t := constraint.typeOf
+    let member := match (if val.isConcrete then o.typeAt t else none) with
+      | some node => (askNode o node val).isSome
+      | none => val.parentType?.any (conforms · t)
+    if member then pure val
     else fail "type_error" "make: the value is not of the default's type"
   else
     match constraint with

@@ -22,7 +22,7 @@
   not unify), NUR458 (a newtype field holds the newtype, not the value),
   NUR459 (a class copied under another type name keeps the original's
   identity, which is all the typed bind asks) and NUR460 (every binding
-  renames a class, a parameter included).
+  renames a class, a parameter included, and reserves the name it gives).
 
   Discharged by `native_decide` over the stated domains.
 -/
@@ -342,6 +342,49 @@ theorem nur460_a_binding_renames_a_class :
      out (defK ++ defFn "n:Any" [w "makeq", w "n", m []] ++ [w "f", w "k"]) == "Ideal/n{a:1}" &&
      -- a type name
      out (defK ++ [.endMark, w "typeq", w "K", w "k", .endMark] ++ makeOf "K" []) == "Class/K{a:1}") = true := by
+  native_decide
+
+/-! ## A default's type, and the name a binding reserves -/
+
+def typeqPr : List Value :=
+  [.endMark, w "typeq", w "Pr", .openParen, w "fnpredq", .openParen, w "fn",
+   quot [quot [w "n:Integer"], quot [w "Any"], quot [w "n"]], .closeParen, .closeParen, .endMark]
+def typeqPos : List Value :=
+  [.endMark, w "typeq", w "Pos", .openParen, w "refineq", w "Integer", .closeParen, .endMark]
+/-- `K`: a class whose one field's default is 5 TAGGED with the type `t`. -/
+def classOver (t : String) : List Value :=
+  [.endMark, w "def", w "dv", .openParen, w "tagq", w t, .int 5, .closeParen, .endMark,
+   w "typeq", w "K", .openParen, w "classq", .map [("a", w "dv")] true, .closeParen, .endMark]
+
+/-- A DEFAULT TAKES A VALUE OF THE DEFAULT'S OWN TYPE, AND THE TYPE'S OWN
+    RULE DECIDES. A default tagged with a declared predicate puts a value
+    to the predicate: a plain Integer it takes is the field's value, as
+    it was given, and a String is refused. A default tagged with a
+    newtype is nominal: a plain Integer is no member. Left out, the field
+    is the default either way. -/
+theorem a_default_of_a_declared_type :
+    (out (typeqPr ++ classOver "Pr" ++ makeOf "K" []) == "Class/K{a:5}" &&
+     out (typeqPr ++ classOver "Pr" ++ makeOf "K" [("a", .int 2)]) == "Class/K{a:2}" &&
+     out (typeqPr ++ classOver "Pr" ++ makeOf "K" [("a", .str "x")]) == "ERROR:type_error" &&
+     out (typeqPos ++ classOver "Pos" ++ makeOf "K" []) == "Class/K{a:5}" &&
+     out (typeqPos ++ classOver "Pos" ++ makeOf "K" [("a", .int 2)]) == "ERROR:type_error") = true := by
+  native_decide
+
+/-- NUR460, its other half: THE NAME A BINDING GIVES A CLASS IS RESERVED,
+    part by part, as a type's name is — no later type name may have one
+    of the parts. The reservation outlives the binding, and a parameter a
+    class was bound to reserves its name too. A name bound to any other
+    value reserves nothing. -/
+theorem nur460_a_class_binding_reserves_its_name :
+    (out (defK ++ [.endMark, w "typeq", w "Zed/k", .int 1, .endMark]) == "ERROR:type_error" &&
+     out (defK ++ [.endMark, w "undef", w "k", .endMark, w "typeq", w "Zed/k", .int 1, .endMark])
+       == "ERROR:type_error" &&
+     out (defFn "n:Any" [w "n"]
+            ++ [.endMark, w "def", w "x", .openParen, w "f", .openParen, w "classq", m [("a", .int 1)],
+                .closeParen, .closeParen, .endMark, w "typeq", w "Zed/n", .int 1, .endMark])
+       == "ERROR:type_error" &&
+     out ([.endMark, w "def", w "k", .int 5, .endMark, w "typeq", w "Zed/k", .int 1, .endMark, w "Zed/k"])
+       == "Zed/k") = true := by
   native_decide
 
 end Boru.Core.Class

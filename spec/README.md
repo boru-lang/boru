@@ -184,7 +184,7 @@ a plain value holds the newtype, and the value is gone (NUR458); a class
 copied under another type name keeps the original's identity, so the
 typed bind takes one's instance under the other's name though it is no
 member (NUR459); and every binding renames a class, a function's
-parameter included (NUR460). One more
+parameter included, and reserves the name it gives (NUR460). One more
 is recorded and not modelled: `make Integer` of a number text beyond 64
 bits is the processor's answer (NUR452). And on one the specification
 states the rule where the kernel departs from it, with no row to pin

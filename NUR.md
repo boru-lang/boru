@@ -179,7 +179,7 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR457](#nur457) | Two instances of a class with the same field values are `deq` and do not unify: `(make C {a:5}) unify (make C {a:5})` fails, where `(make C {a:5}) deq (make C {a:5})` is `true` and an instance unifies with itself — unification compares two instances by the Go print of their payloads, which are pointers | the Lean specification's model of the class, against core/go and the shipped words (2026-11-28) |
 | [NUR458](#nur458) | A class's NEWTYPE field given a plain value holds the newtype, not the value: with `def Pos refine Integer` and `def K class {a:Pos}`, `make K {a:5}` is `Class/K{a:Pos}` and `(make K {a:5}).a` is `Pos` — the 5 is gone | the Lean specification's model of the class, against core/go and the shipped words (2026-11-28) |
 | [NUR459](#nur459) | A class copied under another type name keeps the original's identity, so the typed bind takes one's instance under the other's name though it is no member: with `def C class {a:Integer}` and `def X refine C`, `(make C {a:1}) is X` is `false` and a parameter `n:X` refuses it, and `def x:X (make C {a:1})` binds it | the Lean specification's differential fuzzer over the class, against core/go and the shipped words (2026-11-28) |
-| [NUR460](#nur460) | A class is renamed by whatever binds it, a function's parameter included: `def f fn [[n:Any][Any][n]] ; f (class {a:1})` is `object<Ideal/n>{a:1}` — the callee's parameter name is in the value handed back — and `def k (class {a:1}) ; def j k` has one class under two printed names | the Lean specification's differential fuzzer over the class, against core/go and the shipped words (2026-11-28) |
+| [NUR460](#nur460) | A class is renamed by whatever binds it, a function's parameter included: `def f fn [[n:Any][Any][n]] ; f (class {a:1})` is `object<Ideal/n>{a:1}` — the callee's parameter name is in the value handed back — and `def k (class {a:1}) ; def j k` has one class under two printed names; and the binding reserves its name as a type-name part, so `def k (class {a:1}) ; def Zed/k 1` is refused, after `undef k` too | the Lean specification's differential fuzzer over the class, against core/go and the shipped words (2026-11-28) |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -4423,13 +4423,27 @@ other — under two printed names. Three roots are in play for the one
 kind: `Class/K` for a class a type name installed, `Ideal/k` for one a
 plain name bound, `Ideal/Class/T_…` for one nothing bound.
 
+The same arm RESERVES the name it gives, part by part (`RegisterPart`),
+as a type's own name is reserved (NUR418) — so a plain binding, or a
+call, closes a type name for the rest of the run:
+
+```
+def k (class {a:1}) ; undef k
+def Zed/k 1                            → type_error
+def f fn [[n:Any] [Any] [n]]
+def x (f (class {a:1}))
+def Zed/n 1                            → type_error
+```
+
 `core/spec/divergent.tsv` pins it, and the Lean specification states it
-(`Match.lean` `Value.boundAs`; `Theorems/Class.lean`
-`nur460_a_binding_renames_a_class`).
+(`Match.lean` `Value.boundAs`, `Defs.bindValue`; `Theorems/Class.lean`
+`nur460_a_binding_renames_a_class`,
+`nur460_a_class_binding_reserves_its_name`).
 
 **Proposed verdict:** resolve by fix — a parameter binding does not
 rename (the frame binds the argument as it is), and a `def` names a
 class only where it has no name yet; the root a plain name gives is the
-one a type name gives (`Class/…`).
+one a type name gives (`Class/…`); and a plain binding reserves no
+type-name part.
 
 ---

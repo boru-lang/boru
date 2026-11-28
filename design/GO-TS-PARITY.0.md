@@ -581,7 +581,7 @@ Three things from it are worth carrying even if the tables are never read:
   Options` — are on the Go column.
 - **The class is not ported** (2026-11-28). core/ts has no
   `ClassTypeInfo`, no instance value and no class arm in its unifier:
-  the 106 rows of `core/spec/divergent.tsv` that pin a class, an
+  the 115 rows of `core/spec/divergent.tsv` that pin a class, an
   instance, a class that extends one and a class bound as a value —
   through the `classq` and `subq` fixtures, the kernel's own field rule
   and its own type minting — are on the Go column.

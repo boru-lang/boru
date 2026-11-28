@@ -115,6 +115,27 @@ def predicateAt? (d : Defs) (path : TypeId) : Option Value :=
     | .named p _ => p == path
     | _ => false
 
+/-- THE RESERVED TYPE-NAME PARTS ride in the binding table too (core/go
+    `Registry.RegisterPart`): a type a program defines reserves each part
+    of its name, and so does a class bound as a value (`bindValue`). The
+    reservation is never given back. -/
+def partsKey : String := " type parts"
+
+def registerPart (d : Defs) (part : String) : Defs :=
+  if (d.stack partsKey).contains (.str part) then d
+  else (partsKey, .str part :: d.stack partsKey) :: d.filter (fun (k, _) => k != partsKey)
+
+/-- BIND A VALUE THAT IS NO FUNCTION UNDER A NAME (core/go `InstallDef`).
+    A class is named after the binding (`Value.boundAs`), and every part
+    of the name it takes is reserved as a type-name part — `Ideal` and
+    the binding's name, or the parent class's parts and the name. Any
+    other value is bound as it is. -/
+def bindValue (d : Defs) (name : String) (v : Value) : Defs :=
+  match v.boundAs name with
+  | .classType path ident cname stem fields =>
+    ((cname.splitOn "/").foldl registerPart d).push name (.classType path ident cname stem fields)
+  | v => d.push name v
+
 /-- The identity counter rides in the binding table, under a name no
     program can write, so every run threads it wherever it threads the
     bindings. -/

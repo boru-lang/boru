@@ -56,16 +56,14 @@ unbinding the type does not release its name (NUR418). -/
 
 /-- The reserved parts ride in the binding table, under a key no word can
     spell. -/
-def partsKey : String := " type parts"
+def partsKey : String := Defs.partsKey
 
 def builtinParts : List String := (builtinDecls.flatMap fun d => d.path.splitOn "/").eraseDups
 
 def isKnownPart (d : Defs) (part : String) : Bool :=
   builtinParts.contains part || (d.stack partsKey).contains (.str part)
 
-def registerPart (d : Defs) (part : String) : Defs :=
-  if (d.stack partsKey).contains (.str part) then d
-  else (partsKey, .str part :: d.stack partsKey) :: d.filter (fun (k, _) => k != partsKey)
+def registerPart (d : Defs) (part : String) : Defs := d.registerPart part
 
 /-! ## What may be a type's body -/
 
