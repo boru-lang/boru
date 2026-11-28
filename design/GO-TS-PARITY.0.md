@@ -573,7 +573,7 @@ Three things from it are worth carrying even if the tables are never read:
   has no `RecordTypeInfo`, no record arm in its map unifier and no
   `make`: the 63 rows of `core/spec/divergent.tsv` that pin a record
   type — through the `recq` fixture, the kernel's own field rule — and
-  the 76 that pin `make` — through `makeq`, the kernel's dispatcher —
+  the 78 that pin `make` — through `makeq`, the kernel's dispatcher —
   are on the Go column.
 - NUR059: canon still renders sugar tags, `/r` and `/N` word modifiers,
   and paren groups in debug spelling. Both engines agree, so it is render

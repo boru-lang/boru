@@ -2450,6 +2450,8 @@ run makeq 5 6	ERROR:make_error	ERROR:undefined_word	a first argument that is no 
 run makeq Record {q a: 1 }	ERROR:make_error	ERROR:undefined_word	the bare `Record` is no constructed record type
 run makeq Integer Integer	ERROR:type_error	ERROR:undefined_word	NUR450: `Integer` is not an Integer — its parent is Number — so its NAME is converted, and is no number
 run makeq Number Integer	Integer	ERROR:undefined_word	NUR450: and IS a Number, by the same reading: the type itself comes back
+run makeq Any Never	Never	ERROR:undefined_word	NUR450: a ROOT has no node above it, and is of `Any` alone: for `Any` it is itself
+run makeq String Any	'Any'	ERROR:undefined_word	NUR450: and for any other target it is converted — its name
 run ; typeq Pos ( refineq Integer ) ; makeq Pos '7'	7	ERROR:undefined_word	OVER A NEWTYPE of a scalar: converted to its builtin base, and TAGGED
 run ; typeq Pos ( refineq Integer ) ; meetq ( makeq Pos '7' ) Pos	7	ERROR:undefined_word	the result is a member of the newtype
 run ; typeq Pos ( refineq Integer ) ; makeq Pos 7	7	ERROR:undefined_word	a value of the base: tagged
