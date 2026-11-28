@@ -663,6 +663,30 @@ func coreSpecRegistry(t *testing.T) *Registry {
 		}),
 		BarrierPos: 1,
 	})
+	// fnsig is the FUNCTION-SHAPE constructor — basic's `fnsig` over the
+	// kernel's own reader (ParseFnUndefSpec): a list of input/output PAIRS,
+	// a function minus its body. The value is a type: its members are the
+	// functions with an overload satisfying every pair.
+	r.Register("fnsig", Signature{
+		Params:  []FnParam{{Name: "spec", Type: TList}},
+		Returns: []*Type{TAny},
+		Impl: Go(func(a []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
+			l, err := AsList(a[0])
+			if err != nil {
+				return nil, coreSpecNotAList("fnsig", a[0])
+			}
+			elems := l.Slice()
+			if len(elems) == 0 || len(elems)%2 != 0 {
+				return nil, &BoruError{Code: "fnsig_invalid_spec", Detail: "fnsig: list length must be a non-zero multiple of 2"}
+			}
+			info, err := ParseFnUndefSpec(reg, elems)
+			if err != nil {
+				return nil, &BoruError{Code: "fnsig_invalid_spec", Detail: err.Error()}
+			}
+			return []Value{NewFnUndef(info)}, nil
+		}),
+		BarrierPos: 1,
+	})
 	// bindq is def under a name the frame analysis does NOT know. A body
 	// that names no binding word is a LEAF — its frame takes no snapshot —
 	// so what bindq binds there is not the frame's to truncate, and stays

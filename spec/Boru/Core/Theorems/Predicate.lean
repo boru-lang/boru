@@ -26,7 +26,8 @@
   body is a silent "no"), NUR440 (a predicate inside a shape is not asked
   at a slot), NUR441 (the name of a predicate type is taken for a
   function's), NUR442 (a type directly under Function is not bound),
-  NUR443 (an atom names a type only where it is a predicate type).
+  NUR443 (an atom names a type only where it is a predicate type), NUR448
+  (a value tagged with a predicate type is put to its predicate again).
 
   Discharged by `native_decide` over the stated domains.
 -/
@@ -65,7 +66,8 @@ def incOracle : Oracle :=
     armed := true }
 
 /-- An oracle that accepts everything. -/
-def yesOracle : Oracle := ⟨fun _ c => some c, fun v => if v == posPred then some posNode else none, true⟩
+def yesOracle : Oracle :=
+  { ask := fun _ c => some c, nodeOf := fun v => if v == posPred then some posNode else none, armed := true }
 
 def nums : List Int := [-3, 0, 1, 2, 5, 9, 10]
 
@@ -393,6 +395,67 @@ theorem nur443_an_atom_names_only_a_predicate_type :
              ++ [.endMark, w "unifyq", w "a", quot [.int 5]]) == bool true &&
       out (early ++ [w "typeq", w "Pos", .openParen, w "gtq", .int 0, .typeLit TInteger, .closeParen,
                      .endMark, w "unifyq", w "a", quot [.int 5]]) == bool false)) = true := by
+  native_decide
+
+/-- AS THE KERNEL HAS IT (NUR448): A VALUE TAGGED WITH A PREDICATE TYPE IS
+    PUT TO ITS PREDICATE AGAIN. A value the typed bind tagged with a
+    predicate type is a member of every type above it. Where it meets one
+    — a bare type its own type is under, alone, among a union's
+    alternatives, or as a typed list's child — the kernel walks from the
+    MORE SPECIFIC type, the value's own, and that type's rule runs the
+    predicate over the value: the answer is the predicate's output for
+    what is already its output, and nothing where the predicate refuses
+    it. `Any` folds first, and a value against a value is no membership
+    question — which is how the rule reads a BOUNDED SCALAR too: the pair
+    is settled by the lattice, the tagged value is the answer, and the
+    bounds are never read. The node carries the rule, so the answer is the same
+    whether or not the unification was begun with the bindings, and
+    whatever became of the type's name. -/
+theorem nur448_a_tagged_value_is_put_to_its_predicate_again :
+    (let path : TypeId := match posNode with | .named p _ => p | _ => ""
+     let tagged (n : Int) : Value := .tagged path (.int n)
+     -- the oracles read the candidate's payload: it arrives tagged
+     let at' (o : Oracle) : Oracle :=
+       { o with ask := fun p c => (o.ask p c.untag).map fun r => if r == c.untag then c else r
+                typeAt := fun p => if p == path then some posNode else none }
+     -- a normaliser: n+1 again
+     (nums.all fun n =>
+        unifyO (at' incOracle) (tagged n) (.typeLit TInteger) == some (.int (n + 1)) &&
+        unifyO (at' incOracle) (.typeLit TInteger) (tagged n) == some (.int (n + 1)) &&
+        unifyO (at' incOracle) (tagged n) (.typeLit "Scalar/Number") == some (.int (n + 1)) &&
+        unifyO (at' incOracle) (tagged n) (.disjunct [.typeLit TString, .typeLit TInteger]) == some (.int (n + 1)) &&
+        unifyO (at' incOracle) (quot [tagged n]) (.typedList (.typeLit TInteger) []) == some (quot [.int (n + 1)]) &&
+        -- armed or not
+        unifyO (at' incOracle).unarmed (tagged n) (.typeLit TInteger) == some (.int (n + 1)) &&
+        -- `Any` folds first; a value against a value asks nothing; a type
+        -- the value's is not under has no meet
+        unifyO (at' incOracle) (tagged n) (.typeLit TAny) == some (tagged n) &&
+        unifyO (at' incOracle) (tagged n) (.int n) == some (tagged n) &&
+        unifyO (at' incOracle) (tagged n) (.typeLit TString) == none &&
+        -- against a bounded scalar over a type above it: the value, and
+        -- the bounds are never read — every `n` here is below 100
+        unifyO (at' incOracle) (tagged n) (.bounded TInteger (some (.int 100)) false none false) == some (tagged n) &&
+        unifyO (at' incOracle) (.bounded TInteger (some (.int 100)) false none false) (tagged n) == some (tagged n) &&
+        unifyO incOracle (tagged n) (.bounded TInteger (some (.int 100)) false none false) == none &&
+        unifyO (at' incOracle) (tagged n) (.bounded TString (some (.str "a")) false none false) == none &&
+        -- a predicate that refuses the value: no meet with its own base
+        unifyO (at' posOracle) (tagged n) (.typeLit TInteger) == (if n > 0 then some (tagged n) else none) &&
+        -- where no node is known at the path, the lattice answers
+        unifyO incOracle (tagged n) (.typeLit TInteger) == some (tagged n) &&
+        unifyO Oracle.silent (tagged n) (.typeLit TInteger) == some (tagged n)) &&
+     -- the installer records the node, and unbinding the name keeps it
+     (let d : Defs := Boru.Core.Negation.installed "Pos" posPred
+      d.predicateAt? path == some posNode && (d.pop "Pos").predicateAt? path == some posNode &&
+      (fixtureDefs.predicateAt? path).isNone) &&
+     -- through the machine
+     (let inc := [.endMark, w "typeq", w "Inc"] ++ predTok "n:Integer" "Any" [w "addq", w "n", .int 1] ++ [.endMark]
+      let tag : List Value := [.openParen, w "tagq", w "Inc", .int 0, .closeParen]
+      out (inc ++ [w "tagq", w "Inc", .int 0]) == ints [1] &&
+      out (inc ++ [w "meetq"] ++ tag ++ [.typeLit TInteger]) == ints [2] &&
+      out (inc ++ [w "meetq", .typeLit TInteger] ++ tag) == ints [2] &&
+      out (inc ++ [w "meetq"] ++ tag ++ [.typeLit TAny]) == ints [1] &&
+      out (inc ++ [.endMark, w "def", w "x"] ++ tag ++ [.endMark, w "undef", w "Inc", .endMark,
+                   w "meetq", w "x", .typeLit TInteger]) == ints [2])) = true := by
   native_decide
 
 end Boru.Core.Predicate

@@ -356,6 +356,22 @@ def Defs.predicateNode? (d : Defs) (v : Value) : Option Value :=
     | _ => none
   | _ => none
 
+/-- IS A RESOLVED SHAPE THE ONE IT WAS (core/go `ExactEqual` over two type
+    bodies, which is `valuesEqualDefault`, whose last arm compares the
+    engine's own PRINT of the two payloads). The step replaces a shape
+    only where resolving it changed it — and two unions are "the same"
+    where their alternatives print alike, in order. Two functions of one
+    name and the same parameter types print alike, so a union of them
+    that resolution only RE-ORDERED is left as it was written (NUR449, as
+    the kernel has it). -/
+def keepIfSame (old new : Value) : Value :=
+  let same : Bool :=
+    old == new ||
+      (match old, new with
+       | .disjunct xs, .disjunct ys => xs.map debugValue == ys.map debugValue
+       | _, _ => false)
+  if same then old else new
+
 /-- Resolve the type-name words inside an inert TYPE SHAPE — a typed
     container's child, a disjunct's alternatives — where the value is
     consumed or left as a result (ADR-012 rule 4). A quoted value stays
@@ -363,9 +379,9 @@ def Defs.predicateNode? (d : Defs) (v : Value) : Option Value :=
     declared CONTENT, not to its node: `[: Foo ]`, where `Foo` is a union,
     is a list of the union's alternatives. -/
 def resolveInert (d : Defs) : Value → Value
-  | .typedList child elems => .typedList (resolveWordsDeepWith d.typeBody? child) elems
-  | .typedMap child entries => .typedMap (resolveWordsDeepWith d.typeBody? child) entries
-  | .disjunct alts => resolveWordsDeepWith d.typeBody? (.disjunct alts)
+  | .typedList child elems => .typedList (keepIfSame child (resolveWordsDeepWith d.typeBody? child)) elems
+  | .typedMap child entries => .typedMap (keepIfSame child (resolveWordsDeepWith d.typeBody? child)) entries
+  | .disjunct alts => keepIfSame (.disjunct alts) (resolveWordsDeepWith d.typeBody? (.disjunct alts))
   | v => v
 
 /-- A FRAME'S CLEANUP (core/go `stepDefCleanup`). What the body bound for
@@ -1500,7 +1516,13 @@ def execMatch (nat : Natives) :
           -- bound — the definition install binds nothing for one — though
           -- the frame's close still unbinds the name: NUR442, as the
           -- kernel has it)
-          let defs := named.foldl (fun d (p, a) => if a.bindsNothing then d else d.push p.name (bind a)) defs
+          -- (and an argument that is a FUNCTION SHAPE is not bound either:
+          -- the install REMOVES for one, from whatever the parameter's
+          -- name is bound to — NUR446)
+          let defs := named.foldl (fun d (p, a) =>
+            match a with
+            | .fnShape specs => specs.foldl (fun d spec => d.removeMatching p.name spec) d
+            | _ => if a.bindsNothing then d else d.push p.name (bind a)) defs
           -- THE ENTRY SNAPSHOT, taken once the captures and parameters
           -- are bound: what the body binds above it ends with the frame.
           -- A leaf frame takes none (the same test as its baseline)
@@ -1703,7 +1725,8 @@ def oracleAt (nat : Natives) : Nat → Defs → Oracle
         | .ok r => r
         | .error _ => none
       nodeOf := defs.predicateNode?
-      armed := true }
+      armed := true
+      typeAt := defs.predicateAt? }
 
 /-- RUN A DECLARED PREDICATE OVER A CANDIDATE (core/go `RunPredicate`).
 

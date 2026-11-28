@@ -84,6 +84,25 @@ def soleIdent? (d : Defs) (name : String) : Option Nat :=
   | [i] => some i
   | _ => none
 
+/-- PREDICATE NODES. A value tagged with a predicate type sits at the
+    type's NODE, and the node carries the predicate (core/go: the
+    `PredicateUnifier` installed on the minted `*Type`). The node outlives
+    its name: unbind the type, or define the name again, and a value
+    tagged with it is still put to that predicate. So every predicate
+    node ever minted rides in the binding table, under a key no word can
+    spell. -/
+def predsKey : String := " predicate types"
+
+def registerPredicate (d : Defs) (node : Value) : Defs :=
+  (predsKey, node :: d.stack predsKey) :: d.filter (fun (k, _) => k != predsKey)
+
+/-- THE PREDICATE TYPE MINTED AT A PATH, whatever became of its name. -/
+def predicateAt? (d : Defs) (path : TypeId) : Option Value :=
+  (d.stack predsKey).find? fun node =>
+    match node with
+    | .named p _ => p == path
+    | _ => false
+
 /-- The identity counter rides in the binding table, under a name no
     program can write, so every run threads it wherever it threads the
     bindings. -/
@@ -248,6 +267,28 @@ def lookup? (d : Defs) (name : String) : Option (List Sig) :=
   if fns.isEmpty then none
   else some (fns.flatten.foldl (fun acc s => insertSig s acc) [])
 
+/-- An EXACT match of a signature against a shape's entry (core/go
+    `FnSigMatchesSpec`): the same parameter types and the same return
+    types, pairwise — no variance. -/
+def sigMatchesExactly (sig spec : Sig) : Bool :=
+  sig.params.map (·.type) == spec.params.map (·.type) && sig.returns == spec.returns
+
+/-- Take off the most recent definition of `name` one of whose signatures
+    matches `spec` exactly; a host word's is skipped. -/
+def removeMatching (d : Defs) (name : String) (spec : Sig) : Defs :=
+  let stack := d.stack name
+  let hit (v : Value) : Bool :=
+    match v with
+    | .fn _ sigs _ _ =>
+      !(sigs.any fun s => match s with | .mk _ _ _ (.native _) _ => true | _ => false)
+        && sigs.any (sigMatchesExactly · spec)
+    | _ => false
+  match stack.findIdx? hit with
+  | none => d
+  | some i =>
+    let kept := stack.take i ++ stack.drop (i + 1)
+    kept.reverse.foldl (fun acc v => acc.push name v) (d.popTo name 0)
+
 /-- Does the kernel's dispatch LOOKUP answer for this name (core/go
     `Registry.Lookup`, which gathers every function a name's bindings
     hold). A function word's does — and so does the name of a PREDICATE
@@ -332,7 +373,7 @@ def sigTypeMatchesAsType (v : Value) (t : TypeId) : Bool :=
   | .typeLit n => conforms n t
   | .named path _ => conforms path t
   | .newtype path => conforms path t
-  | .typedList _ _ | .typedMap _ _ | .disjunct _ | .negation _ | .fn _ _ _ _ => conforms v.typeOf t
+  | .typedList _ _ | .typedMap _ _ | .disjunct _ | .negation _ | .fn _ _ _ _ | .fnShape _ => conforms v.typeOf t
   | _ => false
 
 /-- Does `v` fit slot `i` of `s` by type. A slot of a NAMED type asks

@@ -38,13 +38,13 @@ WORDS = ["addq", "negq", "pairq", "sumq", "boomq", "patq", "dupq", "__pa", "unde
          "forq", "forq", "rangeq", "whileq", "breakq", "contq", "ifq", "ifq", "replayq", "callq", "callq",
          "argsq", "def", "bindq", "rawlq", "rawmq", "rawpq", "formq", "raw2q", "form2q",
          "mpatq", "rawmpatq", "lpatq", "rawlpatq", "spliceq", "afn0q", "applyq", "applyq", "typeq",
-         "gtq", "ltq", "gteq", "lteq", "betweenq", "fnpredq"]
+         "gtq", "ltq", "gteq", "lteq", "betweenq", "fnpredq", "fnsig"]
 RAW = ("rawlq", "rawmq", "rawpq", "formq", "raw2q", "form2q", "mpatq", "rawmpatq", "lpatq", "rawlpatq")
 LITS = ["0", "1", "2", "5", "7", "-3", "'a'", "'x'", "true", "false", "none", "null"]
 TYPES = ["Integer", "String", "Any", "None", "List", "Map", "Boolean", "Word", "Scalar/String"]
 # names a program may have bound as TYPES (`typeq`): a union, a singleton,
 # a typed list, a map shape, an alias
-USER_TYPES = ["Foo", "One", "Lst", "Shp", "Pos", "Q", "Neg", "Al", "Big", "Pr"]
+USER_TYPES = ["Foo", "One", "Lst", "Shp", "Pos", "Q", "Neg", "Al", "Big", "Pr", "Sg"]
 TYPES += USER_TYPES
 NAMES = ["x", "y", "n", "nosuchword", "w", "w", "m", "z", "z"]
 MARKS = ["(", ")", ";"]
@@ -365,7 +365,18 @@ TYPE_BODIES = {"Foo": ["d( Integer String )", "d( Integer String )", "d( 1 2 )",
                       "( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] [q s:String ] "
                       "[q Any ] [q unifyq s 'a' ] ] ) )",
                       "( fnpredq ( fn [q [q a:Integer b:Integer ] [q Any ] [q true ] ] ) )",
-                      "( fn [q [q n:Integer ] [q Any ] [q true ] ] )"]}
+                      "( fn [q [q n:Integer ] [q Any ] [q true ] ] )"],
+               # a FUNCTION SHAPE: `fnsig` reads input/output pairs
+               "Sg": ["( fnsig [q [q Integer ] [q Integer ] ] )", "( fnsig [q [q Integer ] [q Integer ] ] )",
+                      "( fnsig [q [q Integer ] [q Integer ] ] )", "( fnsig [q [q Number ] [q Integer ] ] )",
+                      "( fnsig [q [q Integer ] [q Number ] ] )", "( fnsig [q [q Any ] [q Any ] ] )",
+                      "( fnsig [q [q String ] [q String ] ] )", "( fnsig [q [q Integer Integer ] [q Integer ] ] )",
+                      "( fnsig [q [q ] [q Any ] ] )", "( fnsig [q [q n?:Integer ] [q Integer ] ] )",
+                      "( fnsig [q [q Integer ] [q Integer ] [q String ] [q String ] ] )",
+                      "( fnsig [q [q Pos ] [q Pos ] ] )", "( fnsig [q [q Integer ] ] )",
+                      # a parameter that carries a PATTERN
+                      "( fnsig [q [q 5 ] [q Integer ] ] )", "( fnsig [q [q {q a: Integer } ] [q Integer ] ] )",
+                      "( fnsig [q [q {: Number } ] [q Integer ] ] )"]}
 
 
 def type_uses(rng):
@@ -399,7 +410,31 @@ def type_uses(rng):
                             # it, and shapes over it
                             "Pr", "Pr", "( tagq Pr 5 )", "( tagq Pr 0 )", "( tagq Pr 'a' )", "[: Pr ]", "{: Pr }",
                             "d( Pr String )", "d( Pr 0 )", "( notq Pr )", "-3", "0", "[q 5 0 ]", "{q a: 5 }",
-                            "( refineq Pr )", "[q Pr ]"]
+                            "( refineq Pr )", "[q Pr ]",
+                            # a function shape, the functions put to it, and
+                            # shapes over it
+                            "Sg", "Sg", "( negq/v )", "( negq/v )", "( addq/v )", "( dupq/v )",
+                            "( fn [q [q n:Integer ] [q Integer ] [q n ] ] )",
+                            "( fn [q [q n:Number ] [q Integer ] [q 1 ] ] )",
+                            "( fn [q [q n:Integer ] [q Any ] [q n ] ] )", "( fn [q [q s:String ] [q String ] [q s ] ] )",
+                            "( fnsig [q [q Integer ] [q Integer ] ] )", "( fnsig [q [q Any ] [q Any ] ] )",
+                            "[: Sg ]", "d( Sg Integer )", "( notq Sg )", "( tagq Sg ( negq/v ) )", "Function",
+                            "FunctionSignature", "Type", "Scalar", "[ negq/v ]",
+                            # functions and shapes whose parameter carries a
+                            # pattern: a literal, a map, a typed map
+                            "( fn [q [q 5 ] [q Integer ] [q 1 ] ] )", "( fn [q [q 6 ] [q Integer ] [q 1 ] ] )",
+                            "( fn [q [q {q a: Integer } ] [q Integer ] [q 1 ] ] )",
+                            "( fn [q [q {: Integer } ] [q Integer ] [q 1 ] ] )",
+                            "( fnsig [q [q 5 ] [q Integer ] ] )", "( fnsig [q [q {q a: 5 } ] [q Integer ] ] )",
+                            "( fnsig [q [q {: Number } ] [q Integer ] ] )", "( fnsig [q [q Map ] [q Integer ] ] )",
+                            "( fnsig [q [q {: d( Integer String ) } ] [q Integer ] ] )",
+                            # a union of functions, which a shape meets
+                            # alternative by alternative; and a `/q` parameter
+                            "d( fn( n Integer Integer [ n ] ) fn( n Integer Integer [ 1 ] ) )",
+                            "d( fn( n Integer Integer [ n ] ) fn( s String String [ s ] ) )",
+                            "d( fn( n Number Integer [ 1 ] ) 5 )", "( fnsig [q [q n:Atom/q ] [q Atom ] ] )",
+                            "( fnsig [q [q n:kw/q m?:Integer ] [q Integer ] ] )",
+                            "( fn [q [q n:Atom/q ] [q Atom ] [q n ] ] )"]
     uses = []
     for _ in range(rng.randint(1, 3)):
         a, b, t = rng.choice(ops).split(), rng.choice(ops).split(), rng.choice(USER_TYPES)
@@ -432,6 +467,20 @@ def type_uses(rng):
             [";", "def", "tf", "(", "fn", "[q", "[q", "n:Any", "m:Any", "]", "[q", "Any", "]", "[q", "n", "m", "]", "]",
              ")", ";", "tf"] + rng.choice([["[:", t, "]", "[", "typeq", t] + b + ["]"],
                                            ["[", "typeq", t] + b + ["]", "[:", t, "]"]]),
+            # a MAP PATTERN whose field names the type: in a function, put
+            # to a value; and in a shape, where the dump prints what the
+            # reader holds
+            [";", "def", "tf", "(", "fn", "[q", "[q"]
+            + rng.choice([["{q", "a:", t, "}"], ["{q", "a:", "{q", "b:", t, "}", "}"], ["{q", "a:", t, "b:", t2, "}"],
+                          ["{q", "a:", "[q", t, "]", "}"]])
+            + ["]", "[q", "Any", "]", "[q", "9", "]", "]", ")", ";", "tf"] + a,
+            ["fnsig", "[q", "[q"]
+            + rng.choice([["{q", "a:", t, "}"], ["{:", t, "}"], [t], ["{q", "a:", "{q", "b:", t, "}", "c:", "zed", "}"],
+                          ["[:", t, "]"]])
+            + ["]", "[q", t2, "]", "]"],
+            ["unifyq", "(", "fn", "[q", "[q", "{q", "a:", t, "}", "]", "[q", "Integer", "]", "[q", "1", "]", "]", ")",
+             "(", "fnsig", "[q", "[q"] + rng.choice([["{q", "a:", t2, "}"], ["Map"], ["{q", "a:", "5", "}"]])
+            + ["]", "[q", "Integer", "]", "]", ")"],
             ["typeq", rng.choice(["Zed", "Foo/Bar", "Integer", "Lst/Foo", "zed", "Foo"])] + a + [";", "Zed"],
             ["patq"] + a, ["sumq"] + a + b, ["forq"] + a + ["[q", "i", "]"],
             ["ifq", "[q"] + a + ["]", "[q", "'y'", "]", "[q", "'n'", "]"],

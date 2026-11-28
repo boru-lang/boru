@@ -130,6 +130,7 @@ def canon : Value → String
   | .negation (.disjunct alts) => "tnot (" ++ " tor ".intercalate (debugList alts) ++ ")"
   | .negation (.negation inner) => "tnot (" ++ canon (.negation inner) ++ ")"
   | .negation inner => "tnot " ++ debugValue inner
+  | .fnShape sigs => "FunctionSignature({[" ++ " ".intercalate (shapeSigs sigs) ++ "]})"
   -- a bounded scalar reads in the comparison vocabulary: its base, then
   -- each bound it has — `(Integer gt 10)`, `(Integer gte 1 lte 5)`
   | .bounded base lo li hi hInc =>
@@ -160,8 +161,10 @@ def canonTag : Value → String
     `kernelFormatDefault`), for the one place canon falls back to it. It
     is not canon: a word prints as `word(name)`, without its modifiers; a
     string is put between single quotes as it is, nothing escaped; a
-    paren expression is `paren([…])`; an atom is its bare name; and a
-    list or map prints its members the same way. What it prints for a
+    paren expression is `paren([…])`; an atom is its bare name; a list,
+    a map and a typed container print their members the same way; and a
+    union is its alternatives with no parentheses around them, wherever
+    it stands. What it prints for a
     function is not stated — that falls to canon here, and is wrong. -/
 def debugValue : Value → String
   | .word w => "word(" ++ w.name ++ ")"
@@ -170,6 +173,11 @@ def debugValue : Value → String
   | .parenExpr items => "paren([" ++ " ".intercalate (debugList items) ++ "])"
   | .list elems _ => "[" ++ " ".intercalate (debugList elems) ++ "]"
   | .map entries _ => "{" ++ " ".intercalate (debugEntries entries) ++ "}"
+  -- a typed container prints its child the same way, and a union is
+  -- never put between parentheses
+  | .typedList child elems => "[" ++ " ".intercalate ((":" ++ debugValue child) :: debugList elems) ++ "]"
+  | .typedMap child entries => "{" ++ " ".intercalate ((":" ++ debugValue child) :: debugEntries entries) ++ "}"
+  | .disjunct alts => " tor ".intercalate (debugList alts)
   | .quoted v => debugValue v
   -- a FUNCTION is summarised (core/go `formatFnDefAs`): its name, and the
   -- argument types of each signature that takes any
@@ -229,6 +237,33 @@ def canonAlts : List Value → List String
   | [] => []
   | .atom name :: vs => name :: canonAlts vs
   | v :: vs => canon v :: canonAlts vs
+
+/-- A function shape's print. A function shape has no canonical form:
+    `canon` falls to the engine's own value print, which for this payload
+    is the raw dump of its fields — each signature's parameters, then its
+    returns; of a parameter its name, its type, its pattern (`<nil>`
+    where it has none, and the engine's print of the pattern where it
+    has), whether it is optional, and whether it captures a word as a
+    name — `/q` (NUR444, as the kernel has it). -/
+def shapeParams : List Param → List String
+  | [] => []
+  | .mk name type pattern quote _ optional _ :: ps =>
+    ("{" ++ name ++ " " ++ leafOf type ++ " " ++ shapePattern pattern ++ " " ++ toString optional ++ " "
+      ++ toString quote ++ "}")
+      :: shapeParams ps
+
+def shapePattern : Option Value → String
+  | none => "<nil>"
+  -- a parameter declared as a named type holds the node in the pattern's
+  -- place (`Param.declared?`), and has no pattern
+  | some (.named _ _) => "<nil>"
+  | some p => debugValue p
+
+def shapeSigs : List Sig → List String
+  | [] => []
+  | .mk params returns _ _ _ :: ss =>
+    ("{[" ++ " ".intercalate (shapeParams params) ++ "] [" ++ " ".intercalate (returns.map leafOf) ++ "]}")
+      :: shapeSigs ss
 
 def canonSigs : List Sig → List String
   | [] => []

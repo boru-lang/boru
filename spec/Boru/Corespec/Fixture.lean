@@ -115,6 +115,8 @@ def fixtureDefs : Defs :=
     word "tagq" [p "t" TAny (typeArg := true), p "v" TAny] [TAny] 2,
     -- the COMPLEMENT of a type: the kernel's `tnot`
     word "notq" [p "t" TAny] [TAny] 1,
+    -- a FUNCTION SHAPE: input/output pairs
+    word "fnsig" [p "spec" TList] [TAny] 1,
     -- a function DECLARED a predicate: `fnpred`'s mark
     word "fnpredq" [p "f" TAny] [TAny] 1,
     -- the BOUNDED-SCALAR constructors: a bound and a scalar type — the
@@ -199,6 +201,19 @@ def fixtureNatives : Natives :=
         pure ([.fn "" sigs ident false], d)
       | .error "unmodelled" => throw { code := "unmodelled", detail := "fn: a specification outside the model" }
       | .error e => throw { code := "fn_invalid_spec", detail := e }),
+    -- `fnsig` reads PAIRS — a function minus its body — by the reader
+    -- `fn` reads triples with
+    ("fnsig", .plain fun a d => do
+      let elems ← elemsOf "fnsig" (a.getD 0 .none)
+      if elems.isEmpty || elems.length % 2 != 0 then
+        throw { code := "fnsig_invalid_spec", detail := "fnsig: list length must be a non-zero multiple of 2" }
+      let rec triples : List Value → List Value
+        | i :: o :: rest => i :: o :: Value.list [] false :: triples rest
+        | _ => []
+      match FnSpec.parseTriples d (triples elems) with
+      | .ok sigs => pure ([.fnShape sigs], d)
+      | .error "unmodelled" => throw { code := "unmodelled", detail := "fnsig: a specification outside the model" }
+      | .error e => throw { code := "fnsig_invalid_spec", detail := e }),
     ("bindq", .plain fun a d =>
       match a.getD 0 .none with
       -- it binds as `def` does — a function is installed — and differs

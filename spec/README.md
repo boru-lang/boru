@@ -25,7 +25,7 @@ The specification is three things at once, on purpose:
 | [`Boru/Core/Value.lean`](Boru/Core/Value.lean) | the value universe: what a tape holds |
 | [`Boru/Core/Canon.lean`](Boru/Core/Canon.lean) | the canonical source form of a value |
 | [`Boru/Core/Compare.lean`](Boru/Core/Compare.lean) | the one total order; a disjunct's canonical alternatives |
-| [`Boru/Core/Unify.lean`](Boru/Core/Unify.lean) | unification — the meet of two values — and the oracle it asks where a declared predicate stands |
+| [`Boru/Core/Unify.lean`](Boru/Core/Unify.lean) | unification — the meet of two values — the oracle it asks where a declared predicate stands, and the rule a function satisfies a shape by |
 | [`Boru/Core/Truth.lean`](Boru/Core/Truth.lean) | the one truthiness rule |
 | [`Boru/Core/Match.lean`](Boru/Core/Match.lean) | the binding store, slot admission, the plan: which signature a call takes and where its arguments come from |
 | [`Boru/Core/Engine.lean`](Boru/Core/Engine.lean) | the step loop |
@@ -159,8 +159,17 @@ error in its body is a silent "not a member" (NUR439); inside a union or
 a typed container it is not asked at a parameter or a return (NUR440);
 its type's name is taken for a function's, and cannot be redefined
 (NUR441); a type that sits directly under `Function` cannot be bound
-to a name at all (NUR442); and an atom that names a type is taken for
-the type only where the type is a predicate (NUR443).
+to a name at all (NUR442); an atom that names a type is taken for the
+type only where the type is a predicate (NUR443); and a value tagged
+with a predicate type is put to its predicate again wherever it meets a
+type above it, and passes a bounded scalar whatever its bounds (NUR448); and of a function shape: it has no canonical form, and prints as the raw dump of its
+fields (NUR444); its meets with a type are not the lattice's — an
+unnamed shape has none with itself (NUR445); `def name shape` binds
+nothing and removes a definition (NUR446); and its rule does not read a
+function's own pattern, so a function that takes one value passes for
+one that takes the whole type (NUR447); and two unions are taken for
+the same where the engine prints them alike, so a union of functions of
+the same parameter types is never put in order (NUR449).
 Each is marked where it is modelled and where it is pinned. One more is
 stated in the model as the kernel has it but cannot be written in the
 corpus notation: the value `none` in a declaration constrains nothing

@@ -138,6 +138,11 @@ inductive Value where
       bounds where a value carries its payload: a lower one, an upper
       one, or both, each inclusive or strict. -/
   | bounded (base : TypeId) (lo : Option Value) (loIncl : Bool) (hi : Option Value) (hiIncl : Bool)
+  /-- `Type/FunctionSignature` — a FUNCTION SHAPE (core/go `FnUndefInfo`,
+      what `fnsig` builds): a function minus its body. It is a type: its
+      members are the functions with an overload satisfying every entry.
+      Of each entry only the parameters and the returns are read. -/
+  | fnShape (sigs : List Sig)
   /-- `Word/__PE` — a deferred paren expression held as ONE value (what a
       map value like `{a: (1 add 2)}` is). -/
   | parenExpr (items : List Value)
@@ -318,6 +323,14 @@ def quote : Param → Bool | mk _ _ _ q _ _ _ => q
 def typeArg : Param → Bool | mk _ _ _ _ t _ _ => t
 def optional : Param → Bool | mk _ _ _ _ _ o _ => o
 def raw : Param → Raw | mk _ _ _ _ _ _ r => r
+/-- THE PATTERN A PARAMETER DECLARES. A parameter declared as a type a
+    program defined holds that type's NODE where a pattern would stand —
+    the node is the slot's TYPE (`Sig.named?`), and the parameter has no
+    pattern. -/
+def declared? (p : Param) : Option Value :=
+  match p.pattern with
+  | some (.named _ _) => none
+  | other => other
 end Param
 
 namespace Sig
@@ -401,6 +414,7 @@ def typeOf : Value → TypeId
   | typedMap _ _ => "Node/Map"
   | disjunct _ => "Type/Disjunct"
   | negation _ => "Type/Negation"
+  | fnShape _ => "Type/FunctionSignature"
   | bounded base _ _ _ _ => base
   | parenExpr _ => "Word/__PE"
   | splice _ => "Word/__SP"
@@ -469,7 +483,17 @@ def Value.size : Value → Nat
   | .typeBind node _ => 1 + node.size
   | .quoted v => 1 + v.size
   | .applied v => 1 + v.size
+  -- a function and a function shape hold their parameters' PATTERNS,
+  -- which the shape rule unifies
+  | .fn _ sigs _ _ => 1 + sizeSigs sigs
+  | .fnShape sigs => 1 + sizeSigs sigs
   | _ => 1
+def sizeSigs : List Sig → Nat
+  | [] => 0
+  | .mk params _ _ _ _ :: ss => sizeParams params + sizeSigs ss
+def sizeParams : List Param → Nat
+  | [] => 0
+  | .mk _ _ pattern _ _ _ _ :: ps => 1 + sizeOpt pattern + sizeParams ps
 def sizeList : List Value → Nat
   | [] => 0
   | v :: vs => v.size + sizeList vs
@@ -533,6 +557,7 @@ def Value.mapTypes (f : TypeId → TypeId) : Value → Value
   | .quoted v => .quoted (v.mapTypes f)
   | .applied v => .applied (v.mapTypes f)
   | .fn name sigs ident pred => .fn name (mapTypesSigs f sigs) ident pred
+  | .fnShape sigs => .fnShape (mapTypesSigs f sigs)
   | v => v
 def mapTypesList (f : TypeId → TypeId) : List Value → List Value
   | [] => []

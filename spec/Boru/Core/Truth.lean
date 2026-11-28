@@ -66,6 +66,8 @@ def truthOf (v : Value) : Bool :=
   -- Boolean or a number it is false; over any other base its rendering
   -- is tested, and that is never empty
   | .bounded base _ _ _ _ => !(conforms base TBoolean || conforms base "Scalar/Number")
+  -- a function shape renders, and not as the empty text
+  | .fnShape _ => true
   -- a union renders as its alternatives
   | .disjunct alts => !rendersFalse (v.size + 1) (.disjunct alts)
   | .atom name => name != "false" && !name.isEmpty

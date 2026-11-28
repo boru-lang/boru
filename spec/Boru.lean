@@ -33,4 +33,5 @@ import Boru.Core.Theorems.Newtype
 import Boru.Core.Theorems.Negation
 import Boru.Core.Theorems.Bounded
 import Boru.Core.Theorems.Predicate
+import Boru.Core.Theorems.FnShape
 
