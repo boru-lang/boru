@@ -1488,7 +1488,11 @@ def execMatch (nat : Natives) :
           let defs := captured.foldl (fun d (nm, v) => d.push nm v) defs
           -- a list argument is bound QUOTED: the body reads it as data
           let bind (a : Value) : Value := if a.isListShape && !a.isQuoted then .quoted a else a
-          let defs := named.foldl (fun d (p, a) => d.push p.name (bind a)) defs
+          -- (an argument that is a type directly under Function is not
+          -- bound — the definition install binds nothing for one — though
+          -- the frame's close still unbinds the name: NUR442, as the
+          -- kernel has it)
+          let defs := named.foldl (fun d (p, a) => if a.bindsNothing then d else d.push p.name (bind a)) defs
           -- THE ENTRY SNAPSHOT, taken once the captures and parameters
           -- are bound: what the body binds above it ends with the frame.
           -- A leaf frame takes none (the same test as its baseline)
@@ -1722,7 +1726,12 @@ def askPredicate (nat : Natives) : Nat → Defs → Value → Value → Except B
       | some s => do
         -- the call, with nothing declared to return
         let call : Value := .fn name [Sig.mk s.params [] s.barrier s.impl false] ident false
-        let (out, _) ← runProgram nat fuel defs [cand, call]
+        -- the candidate is BOUND as it stands — nothing evaluates it for
+        -- the call — so a pending list reaches the body as data, as a
+        -- list argument's binding always reads; a pending map is a
+        -- program wherever it is read
+        let arg := if cand.isPendingActive && cand.isListShape then Value.quoted cand else cand
+        let (out, _) ← runProgram nat fuel defs [arg, call]
         -- an UNNAMED parameter's argument is the frame's own stack data:
         -- what the body left of it is not the predicate's result (core/go
         -- `CallBoru`, the unnamed-argument discard — made where a return

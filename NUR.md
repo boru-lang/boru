@@ -156,6 +156,11 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR434](#nur434) | A refinement passes for a VALUE of its base: `(Integer gt 10) add 1` is `1` and `size (String gt "m")` is `0`, where `Integer add 1` is refused; it is accepted as a bound, `Integer gt (Integer gt 10)`; a parameter whose pattern is `7` takes `(Integer gt 5)`; and `(Integer gt 10) unify (tnot 11)` fails, though `12` is in both | the Lean specification's model of the refinement type, against core/go and the shipped words (2026-11-28) |
 | [NUR435](#nur435) | A NAMED refinement does not meet what its bounds meet: with `def Big (Integer gt 10)`, `Big unify (5 tor 15)` and `Big unify (tnot String)` are `unify-fail` where `(Integer gt 10)` in its place gives `15` and itself; against a named union the answer depends on the order; and `Big unify Big` is `(Integer gt 10)`, where every other named type unified with itself is its name | the Lean specification's model of the refinement type, against core/go and the shipped words (2026-11-28) |
 | [NUR436](#nur436) | The complement of a type that sits directly under `Any` is `Never`: `tnot Scalar`, `tnot Node`, `tnot Type`, `tnot Word` and `tnot Ideal` are all `Never`, so `[1] is (tnot Scalar)` is `false` though a list is no Scalar, `tnot (tnot Scalar)` is `Any`, and a function declared to return `(tnot Scalar)` can return nothing; a newtype of `Any` the same — `5` is neither a `T` nor a `tnot T` | the Lean specification's differential fuzzer over the complement type, against core/go and the shipped words (2026-11-28) |
+| [NUR437](#nur437) | A predicate's Boolean verdict is taken for a VALUE wherever its input type admits a Boolean — `Any`, `Scalar`, a union with Boolean in it — so the predicate admits everything: with `def Five fnpred n:Any [n eq 5]`, `"a" is Five` is `true`, a parameter typed `Five` takes `6`, and `def x:Five 6 ; x` is `false` — the Boolean is what is bound; over `n:Integer` the same body refuses `6` | the Lean specification's model of the declared predicate, against core/go and the shipped words (2026-11-28) |
+| [NUR438](#nur438) | A normalising predicate's OUTPUT is used by `unify`, a typed `def` and a typed container, and not by a parameter or a return: with `def Inc fnpred n:Integer [n add 1]`, `5 unify Inc` is `6`, `def x:Inc 5 ; x` is `6`, `[1 2] unify [:Inc]` is `[2 3]` — and `def f fn [[n:Inc][Any][n]] ; f 5` is `5`. And the typed `def` tags the output with the predicate's type whatever it is: over `[n add "a"]`, `def x:P 5 ; x` is `0` | the Lean specification's model of the declared predicate, against core/go and the shipped words (2026-11-28) |
+| [NUR439](#nur439) | An error in a predicate's body is a silent "not a member" everywhere but a typed `def`: with `def P fnpred n:Integer [10 div n]`, `0 is P` is `false`, `0 unify P` is `unify-fail` and `f 0` is "no signature matches" — the division by zero is reported only by `def x:P 0`; a body that leaves two values, or none, the same | the Lean specification's model of the declared predicate, against core/go and the shipped words (2026-11-28) |
+| [NUR440](#nur440) | A predicate inside a union or a typed container is not asked at a parameter or a return: with `def Pos fnpred n:Integer [n gt 0] ; def U (Pos tor String)`, `5 is U` is `true` and `def x:U 5` binds — and `def f fn [[n:U][Any][n]] ; f 5` is a `signature_error`, and a return declared `U` raises on `5`; `def Ps [:Pos]`, and `[:Pos]` or `(Pos tor String)` written in place, the same; a refinement in those places is asked | the Lean specification's model of the declared predicate, against core/go and the shipped words (2026-11-28) |
+| [NUR441](#nur441) | The name of a predicate type is taken for a function's by the type installer: `def Pos fnpred … ; def Pos fnpred …` is `type_error: name clash — already a registered function`, and so is redefining it as any other type, where every other type's redefinition stacks (`def Big (Integer gt 10) ; def Big (Integer gt 20)`) | the Lean specification's model of the declared predicate, against core/go and the shipped words (2026-11-28) |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -3257,6 +3262,12 @@ fixture, and the Lean specification states it (`Unify.lean`
 `unifyNamed`, the bounded arm; `Theorems/Bounded.lean`
 `nur435_a_named_bounded_scalar_misses_the_union`).
 
+A declared predicate is the same case (measured 2026-11-28): with `def
+Pos fnpred n:Integer [n gt 0]`, `Pos unify (1 tor 2)` and `(1 tor 2)
+unify Pos` are `unify-fail` — the union is put to the predicate as ONE
+candidate, which its parameter does not take — where `5 is (Pos tor
+String)` is `true`.
+
 **Proposed verdict:** resolve by fix — the named rule hands a union or a
 complement to that operand's rule, as the unnamed fold order does, and
 answers the name when both sides are the same node.
@@ -3302,5 +3313,227 @@ Lean specification states it (`Unify.lean` `negateType`;
 
 **Proposed verdict:** resolve by fix — `isAnyShape` tests the NODE a type
 literal is (`literalNode`), and the Parent only of a carrier.
+
+---
+
+## NUR437 — a predicate's Boolean verdict is a value where its input type admits a Boolean {#nur437}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · silent (a predicate that admits everything; a Boolean bound in a value's place)
+
+**Rule:** REFERENCE.md, "Arbitrary predicates — `fnpred`": "Two
+membership conventions, and the body chooses: return a **Boolean**, or
+return the **value** for a member and `none` for a non-member".
+
+**Divergence:** the run's result is decoded in `runPredicateBody`
+(`core/go/registry.go`). A Boolean is read as a verdict "ONLY when the
+predicate's input domain doesn't include Boolean" (`booleanIsValue :=
+TBoolean.ConformsTo(inputT)`) — so that `def Flag fnpred b:Boolean [b]`
+can admit `false`. Where the input type is `Any`, `Scalar`, or a union
+with Boolean in it, the same test holds, and the Boolean the body answers
+is taken for its OUTPUT: `false` is a value, the candidate is a member,
+and the output is what a typed `def` binds.
+
+```
+def Five fnpred n:Integer [n eq 5] ; 6 is Five                    → false
+def Five fnpred n:Any [n eq 5] ; 6 is Five                        → true
+def Five fnpred n:Any [n eq 5] ; "a" is Five                      → true
+def Five fnpred n:Any [n eq 5] ; def f fn [[n:Five][Any]["took it"]] ; f 6   → took it
+def Five fnpred n:Any [n eq 5] ; def x:Five 5 ; x                 → true        (the Boolean, not 5)
+def Five fnpred n:Any [n eq 5] ; def x:Five 6 ; x                 → false
+def Tr fnpred n:Scalar [n eq 5] ; 6 is Tr                         → true
+def Tr fnpred n:Scalar [n eq 5] ; def x:Tr 6 ; x                  → Tr({false})  (NUR428's print)
+def Tr fnpred n:(Integer tor Boolean) [n eq 5] ; 6 is Tr          → true
+def Five fnpred n:Any [if (n eq 5) [n] [None]] ; 6 is Five        → false       (the value convention works)
+```
+
+The first documented convention does not work for a predicate over `Any`
+— the commonest one to write — and nothing says so: no error, no
+diagnostic.
+
+`core/spec/divergent.tsv` pins it through the `fnpredq` fixture, and the
+Lean specification states it (`Engine.lean` `askPredicate`;
+`Theorems/Predicate.lean` `nur437_a_boolean_is_a_value_where_the_input_takes_one`).
+
+**Proposed verdict:** resolve by fix — a ruling on which reading a
+Boolean gets where both are possible. One that removes the trap: a
+Boolean is a verdict unless the input type IS Boolean (or under it);
+over a wider type a predicate that means to admit `false` says so with
+the value convention.
+
+---
+
+## NUR438 — a predicate's output is used by a unification and not by a parameter or a return {#nur438}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · silent (two values for one typed thing)
+
+**Rule:** REFERENCE.md: the value convention "lets a predicate double as
+a normaliser"; and (core/go/CLAUDE.md, "Refine matching") a type is
+matched "by **one** predicate … applied **symmetrically** at every
+boundary".
+
+**Divergence:** a predicate type answers two questions through two
+methods. `Unify` (`core/go/unify_predicate.go`, by `unifyMembership`)
+yields "the oracle's possibly-narrowed output" — the body's result.
+`Match`, which a parameter and a return ask, yields a Boolean, and the
+value passes as it was. So the normalised value exists wherever a value
+is unified with the type, and nowhere a value is merely admitted by it:
+
+```
+def Inc fnpred n:Integer [n add 1] ; 5 unify Inc                       → 6
+def Inc fnpred n:Integer [n add 1] ; def x:Inc 5 ; x                   → 6
+def Inc fnpred n:Integer [n add 1] ; [1 2] unify [:Inc]                → [2 3]
+def Inc fnpred n:Integer [n add 1] ; def xs:[:Inc] [1 2] ; xs          → [2 3]
+def Inc fnpred n:Integer [n add 1] ; def f fn [[n:Inc][Any][n]] ; f 5  → 5
+def Inc fnpred n:Integer [n add 1] ; def f fn [[n:Any][Inc][n]] ; f 5  → 5
+```
+
+And the output is not held to the predicate's own input type: the typed
+`def` tags whatever the body answered with the predicate type
+(`basic/go/native_definition.go` `defFnPredicateBind`), so a String
+under a type minted under Integer reads as the Integer zero:
+
+```
+def P fnpred n:Integer [n add "a"] ; 5 unify P        → 5a
+def P fnpred n:Integer [n add "a"] ; def x:P 5 ; x    → 0
+```
+
+`core/spec/divergent.tsv` pins the first face through the `fnpredq` and
+`tagq` fixtures, and the Lean specification states it (`Unify.lean`
+`unifyNamed` against `memberMatchO`; `Theorems/Predicate.lean`
+`nur438_the_output_is_used_by_a_unification_and_not_by_a_slot`).
+
+**Proposed verdict:** resolve by fix — a ruling on what a normaliser is.
+Either a parameter and a return of a predicate type bind and hand back
+the output, as the typed `def` does; or a predicate's output is never
+used, and the normaliser sentence leaves the reference. In both, the
+output of a predicate with an input type is checked against that type
+before it is tagged.
+
+---
+
+## NUR439 — an error in a predicate's body is a silent "not a member" {#nur439}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · silent (an error that is not reported)
+
+**Rule:** an error a program raises is reported: `10 div 0` is
+`arith_error`, and a function that raises fails its caller.
+
+**Divergence:** `RunPredicate` returns the body's error, and its callers
+drop it. `PredicateUnifier.Match` answers `err == nil && matched`;
+`unifyMembership` turns an error into a unification failure, whose
+reason no asker reads. Only the typed `def` reports it
+(`defFnPredicateBind`). So a predicate that cannot run refuses every
+value it is asked about, and the program goes on:
+
+```
+def P fnpred n:Integer [10 div n] ; 5 is P                                  → true
+def P fnpred n:Integer [10 div n] ; 0 is P                                  → false
+def P fnpred n:Integer [10 div n] ; 0 unify P                               → unify-fail
+def P fnpred n:Integer [10 div n] ; def f fn [[n:P][Any]["took it"]] ; f 0  → signature_error: no signature matches
+def P fnpred n:Integer [10 div n] ; def x:P 0 ; x                           → error: predicate type P: arith_error: division by zero
+def P fnpred n:Integer [raise "boom"] ; 5 is P                              → false
+def P fnpred n:Integer [n n] ; 5 is P                                       → false
+def P fnpred n:Integer [n n] ; def x:P 5 ; x     → error: RunPredicate: predicate must return exactly one value, got 2
+def P fnpred n:Integer [] ; 5 is P                                          → false
+```
+
+The last three: a body that leaves two values, or none, is an error of
+the run — a plain one, with no taxonomy code — and is read the same way.
+
+(A name the body misspells is caught before the run by the check pass;
+what reaches this is an error only the run can find.)
+
+`core/spec/divergent.tsv` pins it through the `fnpredq` fixture over a
+body that raises, and the Lean specification states it (`Engine.lean`
+`oracleAt`; `Theorems/Predicate.lean` `nur439_an_error_in_the_body_is_a_silent_no`).
+
+**Proposed verdict:** resolve by fix — a predicate body's error is the
+asker's error, as it is the typed `def`'s; and a result that is not
+exactly one value is a taxonomy error raised where the predicate is
+declared or first run.
+
+---
+
+## NUR440 — a predicate inside a union or a typed container is not asked at a parameter or a return {#nur440}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · one form silent (a member refused), one loud
+
+**Rule:** the one NUR411 and NUR425 state — a declared parameter type
+selects and a declared return is checked — and core/go/CLAUDE.md: `is`
+and dispatch "consult one structural rule".
+
+**Divergence:** inside a type shape a predicate type's name is its
+CONTENT, the function. A unification begun with the registry
+(`UnifyR`) resolves that function back to its type in `unifyInner`'s
+pre-pass (`resolvePredicateRef`, the reverse lookup) and runs the
+predicate. A parameter's and a return's question is `Match`, which runs
+its walk with no registry (`DisjunctUnifier.Match` → `matchR(v, t,
+nil)`; `patternsOk` calls `Unify`, not `UnifyR`): the pre-pass is
+skipped, the function is compared as a function, and no value is one.
+
+```
+def Pos fnpred n:Integer [n gt 0] ; def U (Pos tor String) ; 5 is U                         → true
+def Pos fnpred n:Integer [n gt 0] ; def U (Pos tor String) ; def x:U 5 ; x                  → 5
+def Pos fnpred n:Integer [n gt 0] ; def U (Pos tor String) ; def f fn [[n:U][Any][n]] ; f 5 → signature_error
+def Pos fnpred n:Integer [n gt 0] ; def U (Pos tor String) ; def f fn [[n:Any][U][n]] ; f 5 → type_error: expected U, got Integer
+def Pos fnpred n:Integer [n gt 0] ; def Ps [:Pos] ; [1 2] is Ps                             → true
+def Pos fnpred n:Integer [n gt 0] ; def Ps [:Pos] ; def f fn [[xs:Ps][Any][xs]] ; f [1 2]   → no signature matches
+def Pos fnpred n:Integer [n gt 0] ; def f fn [[xs:[:Pos]][Any][xs]] ; f [1 2]               → no signature matches
+def Pos fnpred n:Integer [n gt 0] ; def f fn [[n:(Pos tor String)][Any][n]] ; f 5           → signature_error
+def Pos fnpred n:Integer [n gt 0] ; def f fn [[n:Any][(Pos tor String)][n]] ; f 5           → type_error: expected String tor fn (Integer), got Integer
+def Pos fnpred n:Integer [n gt 0] ; def f fn [[n:Pos][Any][n]] ; f 5                        → 5       (the type itself is asked)
+def Big (Integer gt 10) ; def U (Big tor String) ; def f fn [[n:U][Any][n]] ; f 15          → 15      (a refinement is asked)
+def Big (Integer gt 10) ; def f fn [[xs:[:Big]][Any][xs]] ; f [15]                          → [15]
+```
+
+`core/spec/divergent.tsv` pins it through the `fnpredq` fixture, and the
+Lean specification states it (`Unify.lean` `memberMatchO`, which asks
+unarmed; `Theorems/Predicate.lean`
+`nur440_a_predicate_inside_a_shape_is_not_asked_at_a_slot`).
+
+**Proposed verdict:** resolve by fix — a predicate's function is
+resolved to its type wherever it is met as a constraint: `Match` threads
+the registry its type already holds, as `PredicateUnifier` itself does,
+so a slot and `is` ask one question.
+
+---
+
+## NUR441 — the name of a predicate type is taken for a function's {#nur441}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · loud (a `type_error` at the declaration)
+
+**Rule:** a type name may be redefined; the new definition stacks on the
+old and `undef` shows the old one again (REFERENCE.md, the type words;
+`def Big (Integer gt 10) ; def Big (Integer gt 20)` binds the second).
+
+**Divergence:** the installer refuses a name the dispatch lookup answers
+for (`core/go/core_type.go` `validateTypeName`: `r.Lookup(name) != nil`
+→ "name clash — already a registered function"). `Lookup` gathers every
+function a name's bindings hold by their BODY (`registry.go`
+`lookupUncached`), and a predicate type's binding holds the predicate's
+function as its body. So a predicate type's own name reads as a
+function's, and the type cannot be defined again:
+
+```
+def Pos fnpred n:Integer [n gt 0] ; def Pos fnpred n:Integer [n gt 5] ; 3 is Pos   → type_error: type Pos: name clash — already a registered function
+def Pos fnpred n:Integer [n gt 0] ; def Pos (Integer gt 5) ; 3 is Pos              → type_error: (the same)
+def Big (Integer gt 10) ; def Big (Integer gt 20) ; 15 is Big                      → false     (redefined)
+def U (Integer tor String) ; def U Integer ; "a" is U                              → false     (redefined)
+```
+
+(`undef Pos` does not help: NUR418.) The same lookup is why the plan
+walk stops at a predicate type's name as at a function word — which the
+shipped notation does not show, because a group written after the name
+reaches the matcher as one paren expression and is claimed; the corpus
+pins it with the group's markers written out.
+
+`core/spec/divergent.tsv` pins both through the `fnpredq` fixture, and
+the Lean specification states them (`Match.lean` `Defs.looksUpAsFn`;
+`TypeInstall.lean` `validateName`; `Theorems/Predicate.lean`
+`nur441_the_name_of_a_predicate_type_is_taken_for_a_functions`).
+
+**Proposed verdict:** resolve by fix — `Lookup` skips a TYPE binding
+(`DefEntry` knows which it is), so a predicate type's name is a type's
+everywhere.
 
 ---

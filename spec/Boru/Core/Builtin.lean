@@ -98,6 +98,16 @@ def isType (v : Value) : Bool :=
 def is (v : Value) (t : TypeId) : Bool :=
   if t == TType then v.isType || conforms v.typeOf t else conforms v.typeOf t
 
+/-- A BARE TYPE THAT SITS DIRECTLY UNDER `Function`: a newtype of
+    Function, a predicate type with no one input type. The kernel's
+    definition install reads a value's PARENT to tell a function, finds
+    Function, finds no function to install — and binds nothing (NUR442,
+    as the kernel has it). -/
+def bindsNothing (v : Value) : Bool :=
+  match v with
+  | .named path _ | .newtype path => mintedParent? path == some "Type/Function"
+  | _ => false
+
 /-- `v` carries a real, readable payload. -/
 def isConcrete (v : Value) : Bool := !v.isBareTypeNode
 

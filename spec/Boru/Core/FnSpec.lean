@@ -397,7 +397,9 @@ def install (d : Defs) (name : String) : Value → Defs
         Sig.mk ps rs b (.boru body captured anonymous (some (bodyNeedsFrameState d body)) rpats) full
       | s => s
     d.push name (.fn name compiled ident pred)
-  | v => d.push name v
+  -- a type directly under Function is taken for a function with nothing
+  -- to install: the name is NOT bound (NUR442, as the kernel has it)
+  | v => if v.bindsNothing then d else d.push name v
 
 end FnSpec
 end Boru.Core
