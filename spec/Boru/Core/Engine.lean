@@ -1753,7 +1753,8 @@ def askPredicate (nat : Natives) : Nat → Defs → Value → Value → Except B
             | .bool false => pure none
             | _ => pure (some v)
         | vs =>
-          Engine.err ("non_boru:tagq: predicate type: RunPredicate: predicate must return exactly one value, got "
+          -- the run's own error: a plain one, with no taxonomy code
+          Engine.err ("non_boru:RunPredicate: predicate must return exactly one value, got "
             ++ toString vs.length)
     | _ => pure none
 

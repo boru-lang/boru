@@ -346,7 +346,15 @@ def fixtureNatives : Natives :=
       -- the bind's — and its OUTPUT is bound: tagged with the predicate
       -- type, where the predicate declares an input type
       | .named path (.fn n sg i true) => do
-        match ← run (.fn n sg i true) v with
+        -- a plain error of the run is reported under the bind's name, as
+        -- the kernel's fixture wraps it
+        let ran ← match run (.fn n sg i true) v with
+          | .error e =>
+            if e.code.startsWith "non_boru:" then
+              throw { e with code := "non_boru:tagq: predicate type: " ++ (e.code.drop 9).toString }
+            else throw e
+          | .ok r => pure r
+        match ran with
         | none => throw refused
         | some out =>
           if (predicateInput? sg).isNone then pure ([out], d)
