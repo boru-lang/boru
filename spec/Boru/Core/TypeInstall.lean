@@ -172,13 +172,17 @@ def install (d : Defs) (name : String) (body : Value) : R Defs := do
       pure (d.push name (.typeBind (.named npath (.classType npath ident (stem ++ "/" ++ name) stem fields)) true))
     | .schema _ _ _ params sbody kind =>
       -- A GENERIC SCHEMA (core/go `InstallType`, the schema arm): a new
-      -- node where the type it builds would sit — under `Class`, or
-      -- under `Record` — named for that place and its own name; the
+      -- node where the type it builds would sit — under `Class`, under
+      -- `Record`, or under `FunctionSignature` — named for that place and
+      -- its own name; the
       -- schema installed is one of its own. Its instantiations are
       -- nodes UNDER it, so the bare name means "any instantiation"
       let (ident2, d) := d.freshIdent
       let (ident3, d) := d.freshIdent
-      let (parent, stem) := if kind == 1 then ("Ideal/Class", "Class") else ("Ideal/Record", "Record")
+      let (parent, stem) :=
+        if kind == 1 then ("Ideal/Class", "Class")
+        else if kind == 2 then ("Type/FunctionSignature", "FunctionSignature")
+        else ("Ideal/Record", "Record")
       let npath := mintedPath parent name ident2
       let d := if kind == 1 then registerPart d "Class" else d
       pure (d.push name (.typeBind (.named npath (.schema npath ident3 (stem ++ "/" ++ name) params sbody kind)) true))

@@ -49,7 +49,7 @@ LITS = ["0", "1", "2", "5", "7", "-3", "'a'", "'x'", "true", "false", "none", "n
 TYPES = ["Integer", "String", "Any", "None", "List", "Map", "Boolean", "Word", "Scalar/String"]
 # names a program may have bound as TYPES (`typeq`): a union, a singleton,
 # a typed list, a map shape, an alias
-USER_TYPES = ["Foo", "One", "Lst", "Shp", "Pos", "Q", "Neg", "Al", "Big", "Pr", "Sg", "Rc", "Op", "Cl", "Sb", "Tb", "Rr", "Sf", "Gb", "Gr", "Ge", "Gd", "Gs", "Gw"]
+USER_TYPES = ["Foo", "One", "Lst", "Shp", "Pos", "Q", "Neg", "Al", "Big", "Pr", "Sg", "Rc", "Op", "Cl", "Sb", "Tb", "Rr", "Sf", "Gb", "Gr", "Ge", "Gd", "Gs", "Gw", "Gf"]
 TYPES += USER_TYPES
 NAMES = ["x", "y", "n", "nosuchword", "w", "w", "m", "z", "z"]
 MARKS = ["(", ")", ";"]
@@ -478,7 +478,16 @@ TYPE_BODIES = {"Foo": ["d( Integer String )", "d( Integer String )", "d( 1 2 )",
                       "( genq [q T ] classq { inner: p( ofq Gr [q T T ] ) } )",
                       "( genq [q T ] recq [ { a: p( ofq Gd [q ] ) b: T } ] )",
                       "( genq [q T ] recq [ { a: p( ofq Gs [q T ] ) } ] )",
-                      "( genq [q T ] recq [ { a: p( ofq Gb [q p( ofq Gb [q T ] ) ] ) } ] )"]}
+                      "( genq [q T ] recq [ { a: p( ofq Gb [q p( ofq Gb [q T ] ) ] ) } ] )"],
+               # a schema of a FUNCTION SHAPE, and a function shape as a
+               # field of one
+               "Gf": ["( genq [q T ] fnsig [q [q T ] [q T ] ] )", "( genq [q T ] fnsig [q [q T ] [q T ] ] )",
+                      "( genq [q T U ] fnsig [q [q T ] [q U ] ] )", "( genq [q T ] fnsig [q [q x:T ] [q Integer ] ] )",
+                      "( genq [q T ] fnsig [q [q Integer ] [q T ] ] )", "( genq [q T ] fnsig [q [q Self ] [q T ] ] )",
+                      "( genq [q T ] fnsig [q [q {q a: T } ] [q T ] ] )",
+                      "( genq [q p( T extendsq Integer ) ] fnsig [q [q T ] [q T ] ] )",
+                      "( genq [q T ] recq [ { f: p( fnsig [q [q T ] [q T ] ] ) v: T } ] )",
+                      "( genq [q T ] fnsig [q [q T ] ] )"]}
 
 
 # Bodies the installer, or the constructor inside them, refuses — always, or
@@ -489,6 +498,7 @@ REFUSED_BODIES = {
     "( tableq 5 )", "( tableq Op )", "( surfq 5 )", "( surfq {q } )",
     "( genq [q t ] classq {q value: Integer } )", "( genq [q T T ] recq [q {q a: T } ] )",
     "( genq [q p( T extendsq 5 ) ] recq [q {q a: T } ] )", "( genq [q p( T 5 ) ] recq [q {q a: T } ] )",
+    "( genq [q T ] fnsig [q [q T ] ] )",
 }
 
 
@@ -635,7 +645,13 @@ def type_uses(rng):
                             "( ofq Type [q String ] )", "( ofq Type [q Pos ] )", "( ofq Type [q Foo ] )", "( ofq Type [q Cl ] )",
                             "( ofq Type [ Foo ] )", "( ofq Type [ Cl ] )", "( ofq Type [ Big ] )", "( ofq Type [ Pos ] )",
                             "( ofq Type [ Sf ] )", "( ofq Type [ Gb ] )", "( ofq Type [q Integer String ] )", "( ofq Type [q 5 ] )",
-                            "[: ( ofq Type [q Integer ] ) ]", "d( ( ofq Type [q Integer ] ) 5 )"]
+                            "[: ( ofq Type [q Integer ] ) ]", "d( ( ofq Type [q Integer ] ) 5 )",
+                            # a schema of a function shape: instantiated, and
+                            # a function put to the instantiation
+                            "Gf", "Gf", "( ofq Gf [q Integer ] )", "( ofq Gf [q Integer ] )", "( ofq Gf [q String ] )",
+                            "( ofq Gf [q Integer String ] )", "( ofq Gf [q Pos ] )", "( ofq Gf [q Foo ] )", "( ofq Gf [q Cl ] )",
+                            "( ofq Gf [q 5 ] )", "( ofq Gf [q d( Integer String ) ] )", "( ofq Gf [q ] )", "( refineq Gf )",
+                            "( fn [q [q n:Integer ] [q Integer ] [q n ] ] )"]
     uses = []
     for _ in range(rng.randint(1, 3)):
         a, b, t = rng.choice(ops).split(), rng.choice(ops).split(), rng.choice(USER_TYPES)

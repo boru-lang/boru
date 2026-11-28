@@ -1032,10 +1032,15 @@ func coreSpecRegistry(t *testing.T) *Registry {
 				return nil, &BoruError{Code: "fnsig_invalid_spec", Detail: "fnsig: list length must be a non-zero multiple of 2"}
 			}
 			info, err := ParseFnUndefSpec(reg, elems)
+			// Type parameters a `genq` left pending are taken once the
+			// shape is read — the placeholders were live while it was —
+			// and the shape is wrapped as a generic schema of a function
+			// shape (basic's FnsigHandler: `gen [T U] fnsig [[T] [U]]`).
+			spec := reg.TakePendingGen()
 			if err != nil {
-				return nil, &BoruError{Code: "fnsig_invalid_spec", Detail: err.Error()}
+				return coreSpecGen(reg, spec, nil, &BoruError{Code: "fnsig_invalid_spec", Detail: err.Error()}, SchemaFnSig)
 			}
-			return []Value{NewFnUndef(info)}, nil
+			return coreSpecGen(reg, spec, []Value{NewFnUndef(info)}, nil, SchemaFnSig)
 		}),
 		BarrierPos: 1,
 	})

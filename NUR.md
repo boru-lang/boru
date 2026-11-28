@@ -202,6 +202,8 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR480](#nur480) | `Any` has no meet with `Type of [B]`: `(Type of [Integer]) unify Any` and `Any unify (Type of [Integer])` fail, where `Any unify Integer` is `Integer` — and `None` has none either | the Lean specification's model of `Type of [B]`, against core/go and the shipped words (2026-11-28) |
 | [NUR481](#nur481) | `B/t` and `(Type of [B])` are equal, print alike, and are two types where `B` has content: with `def Un (Integer tor String)`, `Integer is Un/t` is `true` and `Integer is (Type of [Un])` is `false`; and the content the first carries admits types outside the bound — with `def Rc (refine Record [{a:Integer}])`, `Map is Rc/t` is `true` and a slot `t:Rc/t` takes `Map` | the Lean specification's model of `Type of [B]`, against core/go and the shipped words (2026-11-28) |
 | [NUR482](#nur482) | A named type with a rule of its own is not within the types under itself: with `def Un (Integer tor String)` and `def Big (Integer gt 10)`, `Un unify (Type of [Un])` fails, `Big is (Type of [Big])` is `false` and a slot `t:Big/t` does not take `Big` — where `Pos is (Type of [Pos])` holds for a newtype | the Lean specification's model of `Type of [B]`, against core/go and the shipped words (2026-11-28) |
+| [NUR483](#nur483) | A generic function shape takes only an argument with a node: with `def Mapper gen [T U] fnsig [[T] [U]]`, `Mapper of [5 String]` and `Mapper of [(Integer tor String) String]` are refused with an uncoded error, where a record schema — `Pair of [5 String]` — takes them | the Lean specification's model of function-shape schemas, against core/go and the shipped words (2026-11-28) |
+| [NUR484](#nur484) | The bare name of a function-shape schema admits nothing: with `def Mapper gen [T U] fnsig [[T] [U]]` and `def f fn [[n:Integer] [String] ["x"]]`, `f/v is (Mapper of [Integer String])` is `true`, `f/v is Mapper` is `false` and a slot `m:Mapper` takes no function — where a class schema's bare name takes an instance of any instantiation | the Lean specification's model of function-shape schemas, against core/go and the shipped words (2026-11-28) |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -5432,5 +5434,96 @@ content it carries, not through the node.)
 **Proposed verdict:** resolve by fix — the bounded-Type fold precedes
 the named type's rule where the other operand is a bounded Type (it is
 the more specific question: "is this node within that bound").
+
+---
+
+## NUR483 — a generic function shape takes only an argument with a node {#nur483}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · loud, with no error code
+
+**Rule:** A type argument is whatever stands where a type stands: a
+type, a union written in place, a typed container, a value as the
+singleton it is. A record schema and a class schema take each
+(`G of [5]`, `G of [(Integer tor String)]`).
+
+**Divergence:** a function shape's slots hold a lattice NODE
+(`FnParam.Type`, `FnSigSpec.Returns` are `*Type`), so
+`substituteParamNode` (`core/go/generics_instantiate.go`) can put only
+an argument that denotes one there (`typeArgNode`: a bare type, a
+class, a surface). Anything else is refused — a "v1 pin", by the
+function's own comment — with a plain Go error, which reaches the
+program with no code:
+
+```
+def Pair gen [A B] refine Record [{fst:A} {snd:B}]
+make String (Pair of [5 String])       → record{fst:5 snd:String}
+
+def Mapper gen [T U] fnsig [[T] [U]]
+Mapper of [Integer String]             → a function shape
+Mapper of [5 String]                   → error: of: Mapper of [5 String]: type parameter "T": a generic fn-shape position needs a NAMED type argument, got 5
+Mapper of [(Integer tor String) String]→ error: … needs a NAMED type argument, got Integer tor String
+```
+
+A NAMED union is taken (`def Un (Integer tor String)`, `Mapper of [Un
+String]`): it has a node. So is a function shape that is a FIELD of a
+record schema: `R of [5]` is refused for the whole record. And a slot's
+PATTERN — a map shape, `[{a:T}]` — is not a slot: there the parameter is
+left as it was written (NUR468).
+
+`core/spec/divergent.tsv` pins it, and the Lean specification states it
+(`Generic.lean` `slotOf`, `substSigs`, `substParams`;
+`Theorems/Generic.lean` `nur483_a_slot_takes_an_argument_with_a_node`).
+
+**Proposed verdict:** resolve by fix — a slot filled by an argument with
+no node takes the argument as its PATTERN, at the argument's node (what
+`fnsig [[(Integer tor String)] [...]]` written out builds); until then,
+the refusal is a `BoruError` with a code (`constraint_violation`, or
+one of its own).
+
+---
+
+## NUR484 — the bare name of a function-shape schema admits nothing {#nur484}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · silent (a type with no members)
+
+**Rule:** "A bare schema as a param type means 'any instantiation'
+(family membership by ancestry — D3)" (`core/go/fn_params.go`). `Box`
+admits an instance of `Box of [Integer]`; `Mapper` admits a function
+that satisfies some `Mapper of [...]`.
+
+**Divergence:** family membership is by ANCESTRY, and only a class
+schema's instantiations have any: `InstantiateSchema` makes a class at
+the node it mints under the schema's, and leaves a record and a
+function shape STRUCTURAL — "the minted node serves the memo … and
+naming" (its own comment). A function is at `Function`, and a function
+shape at `FunctionSignature`; neither is under the schema's node. So
+the bare name of a function-shape schema is a node with nothing under
+it:
+
+```
+def Mapper gen [T U] fnsig [[T] [U]]
+def f fn [[n:Integer] [String] ["x"]]
+f/v is (Mapper of [Integer String])    → true
+f/v is Mapper                          → false
+def use fn [[m:Mapper] [String] ["took it"]]
+use f/v                                → error: cannot call `use` — no signature matches the arguments
+
+def Box gen [T] class {value:T}
+(make Box {value:1}) is Box            → true
+```
+
+Nor does it unify with its own instantiation. (A record schema's bare
+name is in the same position; a record's instances are plain maps,
+which a record type does not take either — NUR454.)
+
+`core/spec/divergent.tsv` pins it, and the Lean specification states it
+(`Unify.lean` `unifyNamed`; `Theorems/Generic.lean`
+`nur484_a_shape_schemas_bare_name_admits_nothing`).
+
+**Proposed verdict:** resolve by fix — the schema's node carries a rule
+of its own for the structural kinds: a candidate is a member where it
+is a member of SOME instantiation — for a function shape, where it
+satisfies the shape with each parameter read as `Any` (or as its
+bound).
 
 ---

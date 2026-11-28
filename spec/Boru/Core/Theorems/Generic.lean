@@ -13,7 +13,8 @@
   instantiation — `Self of [T]`, an argument that is itself a parameter
   — which is made when the schema it stands in is instantiated, so that
   a schema may name itself; and the INFERENCE of a schema's arguments
-  from a value.
+  from a value. A schema may also be of a FUNCTION SHAPE, and a function
+  shape may be a field of one.
 
   Things the kernel does that the rule does not say are stated as the
   kernel has them, and marked: NUR466 (a schema no program named prints
@@ -28,9 +29,11 @@
   cannot be found again from its instantiation, nor from a deferred
   instantiation of it), NUR476 (the evidence a value gives is the node
   it sits at: a String's leaf, a type's parent), NUR477 (only a map
-  gives evidence: not a list of values, not an instance) and NUR478
+  gives evidence: not a list of values, not an instance), NUR478
   (`make` takes a schema met as itself for its target only where it is
-  written first).
+  written first), NUR483 (a function shape's slot takes only an argument
+  with a node) and NUR484 (the bare name of a function-shape schema
+  admits nothing).
 
   Discharged by `native_decide` over the stated domains.
 -/
@@ -48,7 +51,15 @@ open Boru.Corespec (fixtureDefs)
 def TTypeParam : TypeId := "Type/TypeParam"
 def param (name : String) (i : Nat) : Value := .named (mintedPath TTypeParam name i) (.typeParam name .none false)
 /-- A parameter's spec with no bound and no default. -/
-def gp (name : String) : Value := .genParam name .none false .none false
+def gp (name : String) : Value := .genParam name .none false .none false ""
+/-- A parameter's spec, as `extends` and `default` leave it: no `gen` has
+    given it its node yet. -/
+def gparam (name : String) (bound : Value) (hasBound : Bool) (dflt : Value) (hasDefault : Bool) : Value :=
+  .genParam name bound hasBound dflt hasDefault ""
+/-- The spec once `gen` has taken it: it has its placeholder's node. -/
+def attached (i : Nat) : Value → Value
+  | .genParam n b hb d hd _ => .genParam n b hb d hd (mintedPath TTypeParam n i)
+  | v => v
 def pT : Value := param "T" 1
 def pA : Value := param "A" 2
 def pB : Value := param "B" 3
@@ -91,7 +102,7 @@ theorem a_schema_is_a_type :
      canon box == "schema<Class/Box>[T]" &&
      canon boxNode == "Box" &&
      coerceBoolean box && !box.isPlain && box.isType && TypeInstall.isTypeBody box &&
-     canon (.schema "Type" 9 "" [gp "T"] (.record [("value", pT)]) 0)
+     canon (.schema "Type" 9 "" [attached 1 (gp "T")] (.record [("value", pT)]) 0)
        == "Type(&{ [{T  false  false {0 0 } T}] record{value:T} 0 Type})") = true := by
   native_decide
 
@@ -158,7 +169,7 @@ def tNum : Value := .typeLit "Scalar/Number"
 def tAny : Value := .typeLit TAny
 /-- `T extends bound`, as a schema keeps it; and its placeholder, which
     sits under the bound where the bound is a node. -/
-def bounded (name : String) (bound : Value) : Value := .genParam name bound true .none false
+def bounded (name : String) (bound : Value) : Value := .genParam name bound true .none false ""
 def bparam (name : String) (i : Nat) (bound : Value) : Value :=
   .named (mintedPath ((Generic.boundNode? bound).getD TTypeParam) name i) (.typeParam name bound true)
 /-- A record schema of one field per parameter. -/
@@ -175,15 +186,16 @@ theorem a_parameters_spec :
     (let ext : Except String Value := (Generic.extendsOf tInt pT).mapError (·.code)
      ext == .ok (bounded "T" tInt) &&
      (Generic.extendsOf (.disjunct [tInt, tStr]) pT).toOption == some (bounded "T" (.disjunct [tInt, tStr])) &&
-     (Generic.defaultOf tStr pT).toOption == some (.genParam "T" .none false tStr true) &&
-     (Generic.defaultOf (.int 5) (bounded "T" tInt)).toOption == some (.genParam "T" tInt true (.int 5) true) &&
+     (Generic.defaultOf tStr pT).toOption == some (gparam "T" .none false tStr true) &&
+     (Generic.defaultOf (.int 5) (bounded "T" tInt)).toOption == some (gparam "T" tInt true (.int 5) true) &&
      ((Generic.extendsOf (.int 5) pT).mapError (·.code)) == .error "extends_error" &&
      ((Generic.extendsOf (.list [.int 1] false) pT).mapError (·.code)) == .error "extends_error" &&
      ((Generic.extendsOf tInt tInt).mapError (·.code)) == .error "extends_outside_gen" &&
      ((Generic.defaultOf tInt tInt).mapError (·.code)) == .error "default_outside_gen" &&
      canon (bounded "T" tInt) == "GenParam({T Integer true  false {0 0 } <nil>})" &&
-     canon (.genParam "T" tInt true (.int 5) true) == "GenParam({T Integer true 5 true {0 0 } <nil>})" &&
-     canon (.schema "Type" 9 "" [bounded "T" tInt, .genParam "U" .none false (.str "a") true] (.record [("a", pT)]) 0)
+     canon (gparam "T" tInt true (.int 5) true) == "GenParam({T Integer true 5 true {0 0 } <nil>})" &&
+     canon (.schema "Type" 9 "" [attached 1 (bounded "T" tInt), attached 2 (gparam "U" .none false (.str "a") true)]
+              (.record [("a", pT)]) 0)
        == "Type(&{ [{T Integer true  false {0 0 } T} {U  false 'a' true {0 0 } U}] record{a:T} 0 Type})" &&
      -- named, a schema prints its parameters' names alone
      canon (.schema pairPath 21 "Record/G" [bounded "T" tInt] (.record [("a", pT)]) 0) == "schema<Record/G>[T]") = true := by
@@ -233,8 +245,8 @@ theorem nur470_a_bound_is_satisfied_by_overlap :
     parameter's bound like any argument; and it names the instantiation
     as one. -/
 theorem a_default_fills_a_missing_argument :
-    (let dT : Value := .genParam "T" .none false tInt true
-     let dU : Value := .genParam "U" .none false pT true
+    (let dT : Value := gparam "T" .none false tInt true
+     let dU : Value := gparam "U" .none false pT true
      inst (recOf [dT]) [] == .ok (.record [("t", tInt)]) &&
      inst (recOf [dT]) [tStr] == .ok (.record [("t", tStr)]) &&
      inst (recOf [dT, dU]) [] == .ok (.record [("t", tInt), ("u", tInt)]) &&
@@ -242,10 +254,10 @@ theorem a_default_fills_a_missing_argument :
      inst (recOf [dT, dU]) [tStr, .typeLit TBoolean] == .ok (.record [("t", tStr), ("u", .typeLit TBoolean)]) &&
      inst (recOf [dT, gp "U"]) [tStr] == .error "arity_mismatch" &&
      inst (recOf [dT]) [tInt, tInt] == .error "arity_mismatch" &&
-     inst (recOf [.genParam "T" tInt true tStr true]) [] == .error "constraint_violation" &&
-     inst (recOf [.genParam "T" tInt true tInt true]) [] == .ok (.record [("t", tInt)]) &&
+     inst (recOf [gparam "T" tInt true tStr true]) [] == .error "constraint_violation" &&
+     inst (recOf [gparam "T" tInt true tInt true]) [] == .ok (.record [("t", tInt)]) &&
      -- a default that names its own parameter, or a later one, names nothing
-     inst (recOf [.genParam "T" .none false pT true]) [] == .error "of_error" &&
+     inst (recOf [gparam "T" .none false pT true]) [] == .error "of_error" &&
      -- the class it builds is named with the default
      (match inst (.schema boxPath 22 "Class/Box" [dT] boxBody 1) [] with
       | .ok c => canon c == "object<Box of [Integer]>{value:Integer}"
@@ -430,8 +442,8 @@ theorem a_schema_names_itself :
       | .ok c => canon c == "object<Box of [Integer]>{value:Integer next:Box of [Integer]}" && conforms anInt.typeOf c.typeOf
       | .error _ => false) &&
      -- a default is read with no instantiation in hand
-     inst (recOf [.genParam "T" .none false (selfOf [tInt]) true]) [] == .error "of_error" &&
-     inst (recOf [.genParam "T" .none false tSelf true]) [] == .ok (.record [("t", tSelf)])) = true := by
+     inst (recOf [gparam "T" .none false (selfOf [tInt]) true]) [] == .error "of_error" &&
+     inst (recOf [gparam "T" .none false tSelf true]) [] == .ok (.record [("t", tSelf)])) = true := by
   native_decide
 
 /-- NUR475, as the kernel has it. A SCHEMA NO PROGRAM NAMED CANNOT BE
@@ -523,7 +535,7 @@ theorem evidence_from_several_places_is_a_union :
     evidence. An inferred argument is held to its parameter's bound. -/
 theorem a_schema_is_instantiated_for_a_value :
     (let dflt (params : List Value) : Value := .schema pairPath 21 "Record/D" params (.record [("a", pT), ("b", pB)]) 0
-     let dT : Value := .genParam "T" .none false tStr true
+     let dT : Value := gparam "T" .none false tStr true
      (match Generic.make Oracle.silent fixtureDefs box (m [("value", .int 42)]) with
       | .ok (v, _) => canon v == "Box of [Integer]{value:42}" && (unify boxNode v).isSome && (unify (boxOf tInt "Integer") v).isSome
       | .error _ => false) &&
@@ -541,11 +553,11 @@ theorem a_schema_is_instantiated_for_a_value :
      made box (m [("other", .int 1)]) == .error "unbound_param" &&
      made pair (m [("fst", .int 1)]) == .error "unbound_param" &&
      -- a default: it yields to evidence, fills where there is none, and is refused before a later one's evidence
-     made (dflt [gp "T", .genParam "B" .none false tStr true]) (m [("a", .int 1), ("b", .int 5)])
+     made (dflt [gp "T", gparam "B" .none false tStr true]) (m [("a", .int 1), ("b", .int 5)])
        == .ok (m [("a", .int 1), ("b", .int 5)]) &&
      made (dflt [dT, gp "B"]) (m [("b", .int 1)]) == .error "unbound_param" &&
      made (dflt [dT, gp "B"]) (m [("a", .int 1)]) == .error "unbound_param" &&
-     (Generic.inferredArgs [dT, .genParam "B" .none false tInt true] []).toOption == some [] &&
+     (Generic.inferredArgs [dT, gparam "B" .none false tInt true] []).toOption == some [] &&
      -- the bound
      made (.schema boxPath 22 "Class/Box" [bounded "T" tInt] boxBody 1) (m [("value", .bool true)])
        == .error "constraint_violation") = true := by
@@ -757,6 +769,90 @@ theorem a_class_as_a_type_argument :
      out (defs ++ made (.map [("f", w "cv")] true)) == "{f:Class/Cl{a:1}}" &&
      out (defs ++ made (.map [("f", .str "y")] false)) == "ERROR:unsupported" &&
      out (defs ++ made (.map [("f", .map [] false)] false)) == "ERROR:unsupported") = true := by
+  native_decide
+
+/-! ## A schema of a function shape -/
+
+/-- `genq [params] fnsig [[ins] [outs] ...]`, each a list of names. -/
+def genShape (params : List String) (pairs : List (List String × List String)) : List Value :=
+  [w "genq", quot (params.map w), w "fnsig",
+   quot (pairs.foldr (fun (ins, outs) acc => quot (ins.map w) :: quot (outs.map w) :: acc) [])]
+def typeqShape (name : String) (params : List String) (pairs : List (List String × List String)) : List Value :=
+  [.endMark, w "typeq", w name, .openParen] ++ genShape params pairs ++ [.closeParen, .endMark]
+/-- `def idf fn [[n:Integer] [Integer] [n]]`. -/
+def defIdf : List Value :=
+  [.endMark, w "def", w "idf", .openParen, w "fn",
+   quot [quot [w "n:Integer"], quot [w "Integer"], quot [w "n"]], .closeParen, .endMark]
+def ofF (args : List Value) : List Value := [.openParen, w "ofq", w "F", quot args, .closeParen]
+/-- `idf/v`: the function, as a value. -/
+def idfV : Value := .word { name := "idf", forceVal := true }
+
+/-- A SCHEMA MAY BE OF A FUNCTION SHAPE: `fnsig` takes the type parameters
+    a `gen` left pending, as a record's and a class's constructors do. A
+    name bound to one is a node under `FunctionSignature`. Instantiated,
+    each slot typed by a parameter, and each return, is typed by the
+    argument — in every signature of the shape — and `Self` in a slot is
+    the instantiation's node. The instantiation is the function shape, a
+    structural type. The arity is the schema's. -/
+theorem a_schema_of_a_function_shape :
+    (let tInt' : Value := .typeLit TInteger
+     let tStr' : Value := .typeLit TString
+     out (genShape ["T"] [(["T"], ["T"])])
+       == "Type(&{ [{T  false  false {0 0 } T}] FunctionSignature({[{[{ T <nil> false false}] [T]}]}) 2 Type})" &&
+     out (typeqShape "F" ["T"] [(["T"], ["T"])] ++ [w "makeq", w "String", .openParen, w "refineq", w "F", .closeParen])
+       == "'schema<FunctionSignature/F>[T]'" &&
+     out (typeqShape "F" ["T"] [(["T"], ["T"])] ++ [w "ofq", w "F", quot [tInt']])
+       == "FunctionSignature({[{[{ Integer <nil> false false}] [Integer]}]})" &&
+     out (typeqShape "F" ["T", "U"] [(["T"], ["U"])] ++ [w "ofq", w "F", quot [tInt', tStr']])
+       == "FunctionSignature({[{[{ Integer <nil> false false}] [String]}]})" &&
+     out (typeqShape "F" ["T"] [(["x:T"], ["T"])] ++ [w "ofq", w "F", quot [tInt']])
+       == "FunctionSignature({[{[{x Integer <nil> false false}] [Integer]}]})" &&
+     out (typeqShape "F" ["T"] [(["T"], ["T"]), (["String"], ["T"])] ++ [w "ofq", w "F", quot [tInt']])
+       == "FunctionSignature({[{[{ Integer <nil> false false}] [Integer]} {[{ String <nil> false false}] [Integer]}]})" &&
+     out (typeqShape "F" ["T"] [(["Self"], ["T"])] ++ [w "ofq", w "F", quot [tInt']])
+       == "FunctionSignature({[{[{ F of [Integer] <nil> false false}] [Integer]}]})" &&
+     out (typeqShape "F" ["T"] [(["T"], ["T"])] ++ [w "ofq", w "F", quot []]) == "ERROR:arity_mismatch" &&
+     -- a shape that cannot be read: an input list with no output list
+     out [w "genq", quot [w "T"], w "fnsig", quot [quot [w "T"]]] == "ERROR:fnsig_invalid_spec") = true := by
+  native_decide
+
+/-- A FUNCTION IS A MEMBER OF THE INSTANTIATION IT SATISFIES — the
+    instantiation is a function shape like any other — and of no other
+    instantiation. NUR484, as the kernel has it: the schema's BARE NAME
+    admits nothing — no function, and none of its own instantiations —
+    because an instantiation of a function-shape schema is a structural
+    type, at no node under the schema's; where a class schema's bare name
+    admits an instance of any instantiation. -/
+theorem nur484_a_shape_schemas_bare_name_admits_nothing :
+    (let tInt' : Value := .typeLit TInteger
+     let f := typeqShape "F" ["T"] [(["T"], ["T"])] ++ defIdf
+     out (f ++ [w "unifyq"] ++ ofF [tInt'] ++ [idfV]) == "true" &&
+     out (f ++ [w "unifyq"] ++ ofF [.typeLit TString] ++ [idfV]) == "false" &&
+     out (f ++ [w "unifyq", w "F", idfV]) == "false" &&
+     out (f ++ [w "unifyq", w "F"] ++ ofF [tInt']) == "false" &&
+     -- a class schema
+     out (typeqBox ++ [w "unifyq", w "Box", .openParen, w "makeq"] ++ ofBox "Integer"
+            ++ [.map [("value", .int 1)] false, .closeParen]) == "true") = true := by
+  native_decide
+
+/-- NUR483, as the kernel has it. A FUNCTION SHAPE'S SLOT TAKES ONLY AN
+    ARGUMENT WITH A NODE — a builtin, a named type, a newtype, a class:
+    a slot's type is a node. A value, a union written in place and a
+    typed container — each an argument a record schema takes — are
+    refused, in a slot and in a return alike. -/
+theorem nur483_a_slot_takes_an_argument_with_a_node :
+    ((Generic.slotOf (.typeLit TInteger)).toOption == some (TInteger, none) &&
+     (Generic.slotOf (.newtype (mintedPath TInteger "Pos" 7))).toOption == some (mintedPath TInteger "Pos" 7, none) &&
+     (Generic.slotOf boxNode).toOption == some (boxPath, some boxNode) &&
+     (Generic.slotOf (.int 5)).toOption == none &&
+     (Generic.slotOf (.disjunct [.typeLit TInteger, .typeLit TString])).toOption == none &&
+     (Generic.slotOf (.typedList (.typeLit TInteger) [])).toOption == none &&
+     (let f := typeqShape "F" ["T"] [(["T"], ["T"])]
+      out (f ++ [w "ofq", w "F", quot [.int 5]]) == "ERROR:of_error" &&
+      out (f ++ [w "ofq", w "F", quot [.disjunct [.typeLit TInteger, .typeLit TString]]]) == "ERROR:of_error" &&
+      out (typeqShape "F" ["T"] [(["Integer"], ["T"])] ++ [w "ofq", w "F", quot [.int 5]]) == "ERROR:of_error") &&
+     -- a record schema takes the value
+     out (typeqOf "R" [w "T"] [("a", "T")] ++ [w "ofq", w "R", quot [.int 5]]) == "record{a:5}") = true := by
   native_decide
 
 end Boru.Core.GenericT

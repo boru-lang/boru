@@ -3379,3 +3379,61 @@ run ; typeq Un d( Integer String ) ; unifyq ( ofq Type [q Un ] ) Boolean	false	E
 run ; typeq Un d( Integer String ) ; unifyq ( ofq Type [q Un ] ) ( ofq Type [ Un ] )	true	ERROR:undefined_word	NUR481: the two are equal — one bound, one node
 run ; typeq Un d( Integer String ) ; ofq Type [q Un ] ; ofq Type [ Un ]	Un/t Un/t	ERROR:undefined_word	NUR481: and print alike
 run ; typeq Un d( Integer String ) ; meetq ( ofq Type [q Un ] ) Un	Integer tor String	ERROR:undefined_word	NUR481: (and by its content the union is within itself, where by its node it is not — NUR482)
+
+# --- A generic schema of a function shape, and a function shape inside a schema (NUR468, NUR483, NUR484) ---
+# `genq [q T U ] fnsig [q [q T ] [q U ] ]` is `gen [T U] fnsig [[T] [U]]` (basic's `FnsigHandler`):
+# type parameters a `gen` left pending are taken once the shape is read — the placeholders were
+# bound while it was — and the shape is wrapped as a generic schema, of a third kind. A name bound
+# to one is a node under `FunctionSignature`. Instantiated, each parameter typed by a placeholder,
+# and each return, is typed by the argument (core/go `SubstituteTypeParams`, the `FnUndef` arm;
+# `substituteParamNode`) — and the instantiation is the function shape, a structural type.
+#
+run genq [q T ] fnsig [q [q T ] [q T ] ]	Type(&{ [{T  false  false {0 0 } T}] FunctionSignature({[{[{ T <nil> false false}] [T]}]}) 2 Type})	ERROR:undefined_word	NUR466: A SCHEMA OF A FUNCTION SHAPE: the dump of one no program named shows the shape, its slots typed by the parameter, and its kind
+run genq [q T U ] fnsig [q [q T ] [q U ] ]	Type(&{ [{T  false  false {0 0 } T} {U  false  false {0 0 } U}] FunctionSignature({[{[{ T <nil> false false}] [U]}]}) 2 Type})	ERROR:undefined_word	NUR466: two parameters
+run ; typeq F ( genq [q T ] fnsig [q [q T ] [q T ] ] ) ; makeq String ( refineq F )	'schema<FunctionSignature/F>[T]'	ERROR:undefined_word	named, it prints under `FunctionSignature`
+run ; typeq F ( genq [q T ] fnsig [q [q T ] [q T ] ] ) ; ofq F [q Integer ]	FunctionSignature({[{[{ Integer <nil> false false}] [Integer]}]})	ERROR:undefined_word	INSTANTIATED: the slot and the return are typed by the argument
+run ; typeq F ( genq [q T U ] fnsig [q [q T ] [q U ] ] ) ; ofq F [q Integer String ]	FunctionSignature({[{[{ Integer <nil> false false}] [String]}]})	ERROR:undefined_word	each parameter where it stood
+run ; typeq F ( genq [q T ] fnsig [q [q x:T ] [q T ] ] ) ; ofq F [q Integer ]	FunctionSignature({[{[{x Integer <nil> false false}] [Integer]}]})	ERROR:undefined_word	a named slot keeps its name
+run ; typeq F ( genq [q T ] fnsig [q [q T ] [q T ] [q String ] [q T ] ] ) ; ofq F [q Integer ]	FunctionSignature({[{[{ Integer <nil> false false}] [Integer]} {[{ String <nil> false false}] [Integer]}]})	ERROR:undefined_word	every signature of the shape is rewritten
+run ; typeq Pos ( refineq Integer ) ; ; typeq F ( genq [q T ] fnsig [q [q T ] [q T ] ] ) ; ofq F [q Pos ]	FunctionSignature({[{[{ Pos <nil> false false}] [Pos]}]})	ERROR:undefined_word	a type a program named is an argument
+run ; typeq Un d( Integer String ) ; ; typeq F ( genq [q T ] fnsig [q [q T ] [q T ] ] ) ; ofq F [q Un ]	FunctionSignature({[{[{ Un <nil> false false}] [Un]}]})	ERROR:undefined_word	a named union too: it has a node
+run ; typeq F ( genq [q T ] fnsig [q [q Self ] [q T ] ] ) ; ofq F [q Integer ]	FunctionSignature({[{[{ F of [Integer] <nil> false false}] [Integer]}]})	ERROR:undefined_word	`Self` in a slot is the instantiation's node
+run ; typeq F ( genq [q T ] fnsig [q [q T ] [q T ] ] ) ; ofq F [q ]	ERROR:arity_mismatch	ERROR:undefined_word	the arity is the schema's
+run ; typeq F ( genq [q p( T extendsq Integer ) ] fnsig [q [q T ] [q T ] ] ) ; ofq F [q String ]	ERROR:constraint_violation	ERROR:undefined_word	and so is a bound
+run ; typeq F ( genq [q p( T defaultq Integer ) ] fnsig [q [q T ] [q T ] ] ) ; ofq F [q ]	FunctionSignature({[{[{ Integer <nil> false false}] [Integer]}]})	ERROR:undefined_word	and a default
+run genq [q T ] fnsig [q [q T ] ]	ERROR:fnsig_invalid_spec	ERROR:undefined_word	a shape that cannot be read is refused, parameters pending or not
+#
+# A FUNCTION IS A MEMBER OF THE INSTANTIATION it satisfies — the instantiation is a function
+# shape like any other.
+#
+run ; typeq F ( genq [q T ] fnsig [q [q T ] [q T ] ] ) ; def idf ( fn [q [q n:Integer ] [q Integer ] [q n ] ] ) ; unifyq ( ofq F [q Integer ] ) idf/v	true	ERROR:undefined_word	A FUNCTION THAT SATISFIES THE INSTANTIATION is a member
+run ; typeq F ( genq [q T ] fnsig [q [q T ] [q T ] ] ) ; def idf ( fn [q [q n:Integer ] [q Integer ] [q n ] ] ) ; unifyq ( ofq F [q String ] ) idf/v	false	ERROR:undefined_word	and not of another instantiation
+run ; typeq F ( genq [q T ] fnsig [q [q T ] [q T ] ] ) ; unifyq ( ofq F [q Integer ] ) ( fnsig [q [q Integer ] [q Integer ] ] )	false	ERROR:undefined_word	NUR445: the shape it builds has no meet with the same shape written out — as no two shapes have
+#
+# NUR484, as the kernel has it: an instantiation of a function-shape schema — and of a record
+# schema — is a STRUCTURAL type, at no node under the schema's. So the schema's bare name, which
+# for a class means any instantiation, admits nothing: no function, and none of its own
+# instantiations.
+#
+run ; typeq F ( genq [q T ] fnsig [q [q T ] [q T ] ] ) ; def idf ( fn [q [q n:Integer ] [q Integer ] [q n ] ] ) ; unifyq F idf/v	false	ERROR:undefined_word	NUR484: THE SCHEMA'S BARE NAME ADMITS NO FUNCTION, though one of its instantiations does
+run ; typeq F ( genq [q T ] fnsig [q [q T ] [q T ] ] ) ; unifyq F ( ofq F [q Integer ] )	false	ERROR:undefined_word	NUR484: nor its own instantiation
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; unifyq Box ( makeq ( ofq Box [q Integer ] ) {q value: 1 } )	true	ERROR:undefined_word	(a CLASS schema's bare name admits an instance of any instantiation: its instantiations are nodes under it)
+#
+# NUR483, as the kernel has it: a slot's type is a NODE, so an argument that fills one must have a
+# node — a builtin, a named type, a class. A value, a union written in place and a typed
+# container, each an argument a record schema takes, are refused here, with a plain error.
+#
+run ; typeq F ( genq [q T ] fnsig [q [q T ] [q T ] ] ) ; ofq F [q 5 ]	ERROR:of_error	ERROR:undefined_word	NUR483: A VALUE CANNOT FILL A SLOT
+run ; typeq F ( genq [q T ] fnsig [q [q T ] [q T ] ] ) ; ofq F [q d( Integer String ) ]	ERROR:of_error	ERROR:undefined_word	NUR483: nor a union written in place
+run ; typeq F ( genq [q T ] fnsig [q [q T ] [q T ] ] ) ; ofq F [q [: Integer ] ]	ERROR:of_error	ERROR:undefined_word	NUR483: nor a typed container
+run ; typeq R ( genq [q T ] recq [q {q a: T } ] ) ; ofq R [q 5 ]	record{a:5}	ERROR:undefined_word	(a record schema takes the value)
+run ; typeq F ( genq [q T ] fnsig [q [q Integer ] [q T ] ] ) ; ofq F [q 5 ]	ERROR:of_error	ERROR:undefined_word	NUR483: a return is a slot too
+#
+# A FUNCTION SHAPE AS A FIELD of a record or a class schema is rewritten with the rest of the
+# body. Its patterns are rewritten as any type is — so a map shape keeps the parameter it names.
+#
+run genq [q T ] recq [ { f: p( fnsig [q [q T ] [q T ] ] ) } ]	Type(&{ [{T  false  false {0 0 } T}] record{f:FunctionSignature({[{[{ T <nil> false false}] [T]}]})} 0 Type})	ERROR:undefined_word	NUR466: A FUNCTION SHAPE AS A FIELD holds the parameter until the schema is instantiated
+run ; typeq R ( genq [q T ] recq [ { f: p( fnsig [q [q T ] [q T ] ] ) v: T } ] ) ; ofq R [q Integer ]	record{f:FunctionSignature({[{[{ Integer <nil> false false}] [Integer]}]}) v:Integer}	ERROR:undefined_word	THEN ITS SLOTS ARE REWRITTEN, with the other fields
+run ; typeq R ( genq [q T ] classq { f: p( fnsig [q [q T ] [q Integer ] ] ) } ) ; ofq R [q String ]	object<R of [String]>{f:FunctionSignature({[{[{ String <nil> false false}] [Integer]}]})}	ERROR:undefined_word	in a class too
+run ; typeq R ( genq [q T ] recq [ { f: p( fnsig [q [q T ] [q T ] ] ) } ] ) ; ofq R [q 5 ]	ERROR:of_error	ERROR:undefined_word	NUR483: and an argument with no node is refused for the whole record
+run ; typeq F ( genq [q T ] fnsig [q [q {q a: T } ] [q T ] ] ) ; ofq F [q Integer ]	FunctionSignature({[{[{ Map {a:T} false false}] [Integer]}]})	ERROR:undefined_word	NUR468: A MAP SHAPE AS A SLOT'S PATTERN keeps the parameter it names: the return is rewritten, the pattern is not

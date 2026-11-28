@@ -166,8 +166,11 @@ inductive Value where
       what `T extends C`, `T default D` and `T extends C default D`
       build inside a `gen` entry, and what a schema keeps for each of its
       parameters. `bound` and `dflt` are read only where their flags say
-      they were written — the kernel's own layout, field for field. -/
+      they were written — the kernel's own layout, field for field.
+      `node` is the parameter's placeholder node, once `gen` has taken
+      the spec; a spec no `gen` has taken yet has none (the empty path). -/
   | genParam (name : String) (bound : Value) (hasBound : Bool) (dflt : Value) (hasDefault : Bool)
+      (node : TypeId)
   /-- A DEFERRED INSTANTIATION (core/go `GenInstRef`, a value at `Type`):
       `Self of [...]` — a schema's body naming the schema it is in — and
       any `Schema of [...]` whose arguments still hold a type parameter.
@@ -187,7 +190,8 @@ inductive Value where
   /-- A GENERIC SCHEMA (core/go `TypeSchemaInfo`, what a constructor
       builds after `gen [...]`): its type parameters — a `genParam` each
       — and the type the constructor built with their placeholders in
-      it. `kind` says what that type is — 0 a record, 1 a class. `path`
+      it. `kind` says what that type is — 0 a record, 1 a class, 2 a
+      function shape. `path`
       is its node — `Type`, until a program names it — and `name` what it
       prints under. -/
   | schema (path : TypeId) (ident : Nat) (name : String) (params : List Value) (body : Value) (kind : Nat)
@@ -461,9 +465,13 @@ def isLoopToken : Value → Bool | mark _ | move _ _ => true | _ => false
 def isQuoted : Value → Bool | quoted _ => true | _ => false
 /-- The name of a parameter's spec; of a placeholder node. -/
 def paramName : Value → String
-  | genParam n _ _ _ _ => n
+  | genParam n _ _ _ _ _ => n
   | named _ (typeParam n _ _) => n
   | typeParam n _ _ => n
+  | _ => ""
+/-- The placeholder node a parameter's spec was given. -/
+def paramNode : Value → TypeId
+  | genParam _ _ _ _ _ node => node
   | _ => ""
 /-- A TYPE PARAMETER's placeholder node. -/
 def isTypeParam : Value → Bool | named _ (typeParam _ _ _) => true | _ => false
@@ -497,7 +505,7 @@ def typeOf : Value → TypeId
   | table _ => "Node/List"
   | surface path _ _ _ => path
   | typeParam _ _ _ => "Type/TypeParam"
-  | genParam _ _ _ _ _ => "Type/GenParam"
+  | genParam _ _ _ _ _ _ => "Type/GenParam"
   | instRef _ _ => "Type"
   | typesUnder _ _ => "Type"
   | schema path _ _ _ _ _ => path
@@ -580,7 +588,7 @@ def Value.size : Value → Nat
   | .table fields => 1 + sizeEntries fields
   | .surface _ _ _ required => 1 + sizeEntries required
   | .typeParam _ bound _ => 1 + bound.size
-  | .genParam _ bound _ dflt _ => 1 + bound.size + dflt.size
+  | .genParam _ bound _ dflt _ _ => 1 + bound.size + dflt.size
   | .instRef head args => 1 + head.size + sizeList args
   | .typesUnder bound _ => 1 + bound.size
   | .schema _ _ _ params body _ => 1 + sizeList params + body.size
@@ -662,7 +670,7 @@ def Value.mapTypes (f : TypeId → TypeId) : Value → Value
   | .table fields => .table (mapTypesEntries f fields)
   | .surface path i n required => .surface (f path) i n (mapTypesEntries f required)
   | .typeParam n bound hb => .typeParam n (bound.mapTypes f) hb
-  | .genParam n bound hb dflt hd => .genParam n (bound.mapTypes f) hb (dflt.mapTypes f) hd
+  | .genParam n bound hb dflt hd node => .genParam n (bound.mapTypes f) hb (dflt.mapTypes f) hd (f node)
   | .instRef head args => .instRef (head.mapTypes f) (mapTypesList f args)
   | .typesUnder bound c => .typesUnder (bound.mapTypes f) c
   | .schema path i n ps body k => .schema (f path) i n (mapTypesList f ps) (body.mapTypes f) k

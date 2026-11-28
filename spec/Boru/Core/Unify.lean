@@ -962,6 +962,10 @@ def unifyNamed (o : Oracle) : Nat → Value → Value → Value → Option Value
     | .classType _ _ _ _ _ | .schema _ _ _ _ _ _ =>
       (match other with
        | .classType p _ _ _ _ => if conforms node.typeOf p then some node else none
+       -- a function shape met as itself has a meet with a function and
+       -- with nothing else (NUR445) — not with a schema of function
+       -- shapes, which sits under `FunctionSignature`
+       | .fnShape _ => none
        -- a surface met as itself asks whether the class exposes it
        | .surface _ _ _ _ => surfaceAgainst o other node
        -- a union and a complement put the node to their own rule

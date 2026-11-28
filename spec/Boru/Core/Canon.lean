@@ -160,8 +160,9 @@ def canon : Value → String
   | .instRef head args => "Type({" ++ debugValue head ++ " [" ++ " ".intercalate (debugList args) ++ "]})"
   -- A PARAMETER'S SPEC has no print of its own either: Go's dump of it,
   -- the node it has not been given yet among it (NUR466)
-  | .genParam n b hb d hd =>
-    "GenParam(" ++ dumpFields n (if hb then debugValue b else "") hb (if hd then debugValue d else "") hd "<nil>" ++ ")"
+  | .genParam n b hb d hd node =>
+    "GenParam(" ++ dumpFields n (if hb then debugValue b else "") hb (if hd then debugValue d else "") hd
+      (if node.isEmpty then "<nil>" else n) ++ ")"
   -- A SURFACE prints as its contract: its name, and the operations it
   -- requires. One no program named has no print of its own — the kernel
   -- falls back to Go's dump of the payload, a pointer among it (NUR464):
@@ -256,8 +257,9 @@ def canonBound (kind : String) : Option Value → String
     node — which reads as its name. -/
 def dumpParams : List Value → List String
   | [] => []
-  | .genParam n b hb d hd :: rest =>
-    dumpFields n (if hb then debugValue b else "") hb (if hd then debugValue d else "") hd n :: dumpParams rest
+  | .genParam n b hb d hd node :: rest =>
+    dumpFields n (if hb then debugValue b else "") hb (if hd then debugValue d else "") hd
+      (if node.isEmpty then "<nil>" else n) :: dumpParams rest
   | _ :: rest => dumpParams rest
 
 def debugList : List Value → List String
