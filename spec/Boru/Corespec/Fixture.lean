@@ -316,10 +316,11 @@ def fixtureNatives : Natives :=
         let root := (path.splitOn mintSep).headD path
         if (unify v (.typeLit root)).isNone then throw refused
         else match v.untag with
-          | .int _ | .bigInt _ | .bigDec _ | .float _ | .str _ | .bool _ | .atom _ =>
-            pure ([.tagged path v.untag], d)
-          -- a tagged container, and a tagged type, are not specified
-          | _ => throw { code := "unmodelled", detail := "tagq: only a scalar is tagged here" }
+          | .int _ | .str _ | .bool _ => pure ([.tagged path v.untag], d)
+          -- a tagged container, a tagged type, and a tagged scalar the
+          -- corpus notation cannot write (a Float, a big number, an atom)
+          -- are not specified
+          | _ => throw { code := "unmodelled", detail := "tagq: an Integer, a String or a Boolean is tagged here" }
       | _ =>
         match unifyWith d.typeBody? v t with
         | some u => pure ([u], d)

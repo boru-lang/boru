@@ -163,8 +163,9 @@ newtype carries no content: its members are the values TAGGED with it.
 `v` — for a newtype, the value unified with the newtype's nearest
 builtin ancestor and handed back tagged (`MintRetagged`), or
 `ERROR:fixture_not_a_member`; for any other type, the unification's
-answer. The Lean runner tags scalars only: a tagged container, and a
-tagged type, are `unmodelled` there.
+answer. The Lean runner tags an Integer, a String or a Boolean only —
+the scalars a program here can write: a tagged container, a tagged type
+and any other tagged scalar are `unmodelled` there.
 
 ### A splice marker
 
@@ -303,7 +304,7 @@ than silently re-baselined. Each runner also **fails a row whose `go` and
 belongs in, or this stops being an honest debt list. Shrink-only, exactly as
 `parser/spec/divergent.tsv` is.
 
-It holds **1028 rows**. 983 are a mechanism `core/ts` does not have at
+It holds **1033 rows**. 988 are a mechanism `core/ts` does not have at
 all: closures (61 rows, the `afn` fixture — and, for an anonymous
 function of no parameters and the application that calls it, the
 `afn0q` and `applyq` fixtures; two of them NUR417, pinned as the kernel
@@ -343,10 +344,10 @@ union, the singleton and the structural type; a slot and a return of a
 named type; the dispatch order; a name inside a shape; what the
 installer refuses; redefinition and unbinding — one of them NUR418,
 three NUR419, six NUR421, six NUR422, four NUR424 and three NUR425,
-pinned as the kernel has it); and the nominal newtype (81 rows, the
+pinned as the kernel has it); and the nominal newtype (86 rows, the
 `refineq` and `tagq` fixtures: the node and its naming, a tagged value,
 a slot and a return of a newtype, the meet, a tagged value as a type's
-body — five of them NUR426, six NUR427, four NUR428 and four NUR429,
+body — five of them NUR426, six NUR427, seven NUR428 and four NUR429,
 pinned as the kernel has it). Seven are a difference in a mechanism both have:
 `core/ts` puts a list argument's quoted BINDING in the args list, where
 the kernel puts the argument (two rows), and hands a waiting word the

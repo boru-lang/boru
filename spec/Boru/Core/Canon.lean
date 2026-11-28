@@ -69,12 +69,13 @@ def payloadBase : Value → TypeId
   | .atom _ => "Scalar/Atom"
   | _ => "Any"
 
-/-- A payload as the kernel's debug print shows it: bare. -/
+/-- A payload as the kernel's debug print shows it: bare. Stated for an
+    Integer, a String and a Boolean — the payloads a program of the
+    corpus can tag; what the dump shows for any other is not stated. -/
 def rawPayload : Value → String
   | .int n => toString n
   | .str s => s
   | .bool b => if b then "true" else "false"
-  | .atom name => name
   | _ => ""
 
 mutual

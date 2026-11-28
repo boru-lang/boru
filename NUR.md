@@ -2910,7 +2910,16 @@ def N (refine Number) ; def x:N 5 ; typeof x      → N
 def N (refine Number) ; def x:N 5 ; x add 1       → 6        (`add` is declared over Number)
 def T (refine Any) ; def x:T 5 ; x                → T({5})
 def Pos (refine Integer) ; def x:Pos 5 ; x        → 5
+def T (refine Any) ; def x:T 0 ; if x ["y"] ["n"]           → y     (true whatever it holds)
+def T (refine Scalar) ; def x:T false ; if x ["y"] ["n"]    → y
+def N (refine Number) ; def x:N 0 ; if x ["y"] ["n"]        → n     (still a number to `if`)
+def P (refine Integer) ; def x:P 0 ; if x ["y"] ["n"]       → n
 ```
+
+Truthiness goes the same way (`CoerceBoolean` reads a payload only under
+Boolean or a number, and otherwise tests the rendering): under a newtype
+of `Any` or `Scalar` a zero, `false` and the empty string are all true,
+because the dump `T({0})` is not empty.
 
 `N({5})` is not source: it does not parse back. A parameter declared
 `n:Integer` refuses `x` (the corpus's `addq`, declared over Integer,

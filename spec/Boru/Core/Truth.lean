@@ -37,10 +37,9 @@ def rendersFalse : Nat → Value → Bool
     | .quoted inner => rendersFalse fuel inner
     | _ => false
 
-/-- Is the value true? -/
-def coerceBoolean (v : Value) : Bool :=
-  -- a tagged value is as true as its payload
-  match v.untag with
+/-- Is the value true — read as the value it is, tags aside. -/
+def truthOf (v : Value) : Bool :=
+  match v.unquote with
   | .bool b => b
   | .int n => n != 0
   | .bigInt n => n != 0
@@ -65,5 +64,18 @@ def coerceBoolean (v : Value) : Bool :=
   | .atom name => name != "false" && !name.isEmpty
   | .word w => w.name != "false" && !w.name.isEmpty
   | _ => true
+
+/-- Is the value true? A TAGGED value is read by where its tag sits: under
+    Boolean, a number, or the payload's own family it is as true as its
+    payload. Tagged with a newtype of a type ABOVE its family nothing
+    reads the payload — it is no Boolean, no number, no string — and it
+    is true whatever it holds: what the kernel tests then is its
+    rendering, the debug dump, which is never empty (NUR428). -/
+def coerceBoolean (v : Value) : Bool :=
+  match v.unquote with
+  | .tagged path p =>
+    if conforms path TBoolean || conforms path "Scalar/Number" || pathUnder path (payloadBase p.untag)
+    then truthOf p.untag else true
+  | u => truthOf u
 
 end Boru.Core

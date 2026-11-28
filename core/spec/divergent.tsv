@@ -1554,3 +1554,14 @@ run ; typeq Lst [: Integer ] ; ifq [q Lst ] [q 'y' ] [q 'n' ]	'y'	ERROR:undefine
 run ; typeq Shp {q a: 1 } ; ifq [q Shp ] [q 'y' ] [q 'n' ]	'y'	ERROR:undefined_word	NUR429: a named map shape, where `Map` is false
 run ; typeq N ( refineq None ) ; ifq [q N ] [q 'y' ] [q 'n' ]	'y'	ERROR:undefined_word	NUR429: a newtype of None, where `None` is false
 run ifq [q List ] [q 'y' ] [q 'n' ]	'n'	ERROR:undefined_word	(the builtin, for comparison)
+
+# --- NUR428: tagged above every scalar family, a value is true whatever it holds ---
+# A condition reads a value by where it sits: under Boolean or a number, its
+# payload. Tagged with a newtype of a type above its family, nothing reads the
+# payload: the condition tests its rendering — the debug dump, which is never
+# empty.
+run ; typeq T ( refineq Any ) ; ifq [q ( tagq T 0 ) ] [q 'y' ] [q 'n' ]	'y'	ERROR:undefined_word	NUR428: a zero under a newtype of the top is TRUE
+run ; typeq T ( refineq Scalar ) ; ifq [q ( tagq T false ) ] [q 'y' ] [q 'n' ]	'y'	ERROR:undefined_word	NUR428: `false` under a newtype of Scalar is true
+run ; typeq T ( refineq Scalar ) ; ifq [q ( tagq T '' ) ] [q 'y' ] [q 'n' ]	'y'	ERROR:undefined_word	NUR428: and the empty string
+run ; typeq N ( refineq Number ) ; ifq [q ( tagq N 0 ) ] [q 'y' ] [q 'n' ]	'n'	ERROR:undefined_word	(under a newtype of Number a zero is still a number to the condition, and false)
+run ; typeq S ( refineq String ) ; ifq [q ( tagq S '' ) ] [q 'y' ] [q 'n' ]	'n'	ERROR:undefined_word	(and the empty string under a newtype of String is still empty)

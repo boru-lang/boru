@@ -61,8 +61,7 @@ def under (base : TypeId) : TypeId :=
 
 /-- A scalar family's node, with payloads that sit exactly at it. -/
 def families : List (TypeId × List Value) :=
-  [(TInteger, [.int 5, .int 0, .int (-3)]), (TBoolean, [.bool true, .bool false]),
-   (TAtom, [.atom "x", .atom "y"])]
+  [(TInteger, [.int 5, .int 0, .int (-3)]), (TBoolean, [.bool true, .bool false])]
 
 def builtinTypes : List TypeId := (builtinDecls.filter (!·.internal)).map (·.path)
 
@@ -282,12 +281,23 @@ theorem nur427_a_newtype_unifies_only_with_a_value_at_its_base :
     ancestor, so an Integer can be tagged with a newtype of Number. It
     then sits under Number and not under Integer: it is no Integer, no
     Integer slot takes it, and nothing on the way up renders it — it
-    prints as the kernel's debug dump. -/
+    prints as the kernel's debug dump. Under a newtype of Number it is
+    still a number to a condition; under a newtype of a type above every
+    scalar family nothing reads its payload at all, and it is TRUE
+    whatever it holds — zero, `false`, the empty string. -/
 theorem nur428_tagged_above_its_own_type_a_value_loses_it :
     (let n := pos "Scalar/Number"
      let t : Value := .tagged n (.int 5)
      canon t == "Pos({5})" && !t.is TInteger && t.is "Scalar/Number" &&
      unify t (.typeLit TInteger) == none &&
+     !coerceBoolean (.tagged n (.int 0)) && coerceBoolean t &&
+     (["Any", "Scalar"].all fun top =>
+        [Value.int 0, .bool false, .str ""].all fun v =>
+          !coerceBoolean v && coerceBoolean (.tagged (pos top) v)) &&
+     -- under a newtype of its own family, the payload is read
+     !coerceBoolean (.tagged (pos TInteger) (.int 0)) &&
+     !coerceBoolean (.tagged (pos TBoolean) (.bool false)) &&
+     !coerceBoolean (.tagged (pos TString) (.str "")) &&
      out (typeqNew "N" (.typeLit "Scalar/Number") ++ tagq "N" (.int 5)) == "N({5})" &&
      out (typeqNew "N" (.typeLit "Scalar/Number") ++ [w "addq"] ++ tagq "N" (.int 5) ++ [.int 1]) == refused &&
      out (typeqNew "T" (.typeLit TAny) ++ tagq "T" (.int 5)) == "T({5})") = true := by

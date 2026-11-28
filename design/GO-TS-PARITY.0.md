@@ -539,7 +539,7 @@ Three things from it are worth carrying even if the tables are never read:
   comes back from core/go as the child type's zero (NUR423), where
   core/ts answers the meet, and the Lean specification with it.
 - **The nominal newtype is not ported** (2026-11-28). core/ts has no
-  `MintRefinePrefab`, no retagged value and no nominal membership: the 81
+  `MintRefinePrefab`, no retagged value and no nominal membership: the 86
   rows of `core/spec/divergent.tsv` that pin a newtype, the values tagged
   with it and their meets — through the `refineq` and `tagq` fixtures —
   are on the Go column.
