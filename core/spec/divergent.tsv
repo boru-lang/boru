@@ -1648,3 +1648,18 @@ run meetq ( notq 5 ) Number	Number	ERROR:undefined_word	(a type above it passes:
 run meetq ( notq [: Integer ] ) List	ERROR:fixture_no_meet	ERROR:undefined_word	NUR431: `List` has no meet with the complement of a typed list
 run meetq ( notq 'a' ) String	String	ERROR:undefined_word	(String is not inside ProperString, where `'a'` sits: it passes)
 run meetq ( notq 'a' ) Scalar/String/ProperString	ERROR:fixture_no_meet	ERROR:undefined_word	NUR431: and ProperString does not
+
+# --- NUR432: a name inside a complement is neither resolved nor rendered -----------
+# Before two shapes are unified, the names inside them are resolved — a type's
+# name to the type, any other to an atom. The resolution enters a list, a union
+# and a typed container, and not a complement. So the complement of a list that
+# holds a name still holds the WORD, which no resolved list unifies with: the
+# list is a member of its own complement. And a complement prints its inner type
+# as the engine's debug print does, where the name reads `word(foo)`.
+run notq [q foo ]	tnot [word(foo)]	ERROR:undefined_word	NUR432: A COMPLEMENT PRINTS ITS INNER TYPE AS THE ENGINE'S DEBUG PRINT: a name inside it reads `word(foo)`, which is not source
+run notq [q p( addq 1 2 ) ]	tnot [paren([word(addq) 1 2])]	ERROR:undefined_word	NUR432: a paren expression inside it, the same
+run notq [q 1 'a' ]	tnot [1 'a']	ERROR:undefined_word	(a list of literals prints alike either way)
+run meetq ( notq [q foo ] ) [q foo ]	[foo/q]	ERROR:undefined_word	NUR432: THE LIST IS A MEMBER OF ITS OWN COMPLEMENT: its name is resolved to an atom, and the complement's is still a word
+run meetq ( notq [q Number ] ) [q 5 ]	[5]	ERROR:undefined_word	NUR432: `[5]` is a member of the complement of `[Number]` — the list it also unifies with — where `Number` is written as a name
+run meetq ( notq [q Integer ] ) [q 5 ]	ERROR:fixture_no_meet	ERROR:undefined_word	(written as the TYPE, which this notation does for `Integer`, there is nothing to resolve, and the complement refuses the list)
+run meetq ( notq [ 1 ] ) [q 1 ]	ERROR:fixture_no_meet	ERROR:undefined_word	(a complement of a list of literals has nothing to resolve, and refuses the list)

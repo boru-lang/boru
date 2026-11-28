@@ -123,9 +123,13 @@ def canon : Value → String
   | .disjunct alts => " tor ".intercalate (canonAlts alts)
   -- a complement is `tnot` and its inner type; a compound inner is
   -- parenthesised, so `tnot (A tor B)` does not read as `(tnot A) tor B`
-  | .negation (.disjunct alts) => "tnot (" ++ " tor ".intercalate (canonAlts alts) ++ ")"
+  -- The inner type is printed by the engine's own value print, not by
+  -- canon (core/go `Value.String`'s negation arm): a word inside it reads
+  -- `word(name)` and a string is not escaped — as a splice marker's
+  -- payload is (NUR416)
+  | .negation (.disjunct alts) => "tnot (" ++ " tor ".intercalate (debugList alts) ++ ")"
   | .negation (.negation inner) => "tnot (" ++ canon (.negation inner) ++ ")"
-  | .negation inner => "tnot " ++ canon inner
+  | .negation inner => "tnot " ++ debugValue inner
   | .fn _ sigs _ => "fn [" ++ " ".intercalate (canonSigs sigs) ++ "]"
   | .forward info _ => "__FW(" ++ info.funcName ++ ")"
   | .defCleanup _ _ _ => "__DC"

@@ -13,10 +13,11 @@
   A name bound to a complement is a minted node, like a union's: its
   members and its meets are the complement's.
 
-  Three things the kernel does that the rule does not say are stated here
+  Four things the kernel does that the rule does not say are stated here
   as the kernel has them, and marked: NUR430 (two complements have no
   meet of their own), NUR431 (the complement of a literal excludes its
-  whole type from a type) and NUR411, which a complement shares with a
+  whole type from a type), NUR432 (a name inside a complement is neither
+  resolved nor rendered) and NUR411, which a complement shares with a
   union (a lowercase name bound to one, as a declaration, constrains
   nothing).
 
@@ -199,6 +200,28 @@ theorem nur431_the_complement_of_a_literal_excludes_its_whole_type :
      unify notFive (.typeLit "Scalar/Number") == some (.typeLit "Scalar/Number") &&
      unify notInts (.typeLit TList) == none &&
      unify notInts (quot [.str "x"]) == some (quot [.str "x"])) = true := by
+  native_decide
+
+/-- AS THE KERNEL HAS IT (NUR432): A NAME INSIDE A COMPLEMENT IS NEITHER
+    RESOLVED NOR RENDERED. The names inside two shapes are resolved before
+    the shapes are unified — a type's name to the type, any other to an
+    atom — and the resolution does not enter a complement. So the
+    complement of a list that holds a name still holds the WORD, which no
+    resolved list unifies with: the list is a member of its own
+    complement, as `[5]` is of the complement of `[Number]` written with
+    the name. And a complement prints its inner type as the engine's
+    debug print does: the name reads `word(foo)`. -/
+theorem nur432_a_name_inside_a_complement_is_not_resolved :
+    (let foo : Value := quot [w "foo"]
+     let num : Value := quot [w "Number"]
+     -- the list unifies with itself, and with its own complement
+     (unify foo foo).isSome && (unify (.negation foo) foo).isSome &&
+     (unify num (quot [.int 5])).isSome && (unify (.negation num) (quot [.int 5])).isSome &&
+     -- where nothing is left to resolve, the complement refuses it
+     unify (.negation (quot [.typeLit "Scalar/Number"])) (quot [.int 5]) == none &&
+     unify (.negation (quot [.int 1])) (quot [.int 1]) == none &&
+     canon (.negation foo) == "tnot [word(foo)]" &&
+     canon (.negation (quot [.int 1, .str "a"])) == "tnot [1 'a']") = true := by
   native_decide
 
 /-- AS THE KERNEL HAS IT (NUR411): A LOWERCASE NAME BOUND TO A COMPLEMENT,

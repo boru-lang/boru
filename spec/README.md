@@ -143,8 +143,10 @@ exact base (NUR427); a value tagged with a newtype of a type above its
 own prints as the engine's debug dump and is no longer of its own type
 (NUR428); a type defined under List, Map or None is true as a
 condition, where the builtin is false (NUR429); and of a complement: two
-complements have no meet of their own (NUR430), and the complement of a
-literal refuses its literal's whole type at the type level (NUR431).
+complements have no meet of their own (NUR430), the complement of a
+literal refuses its literal's whole type at the type level (NUR431), and
+a name inside a complement is neither resolved before unification nor
+rendered as source (NUR432).
 Each is marked where it is modelled and where it is pinned. One more is
 stated in the model as the kernel has it but cannot be written in the
 corpus notation: the value `none` in a declaration constrains nothing

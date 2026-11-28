@@ -151,6 +151,7 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR429](#nur429) | A bare type as a condition is false for `Integer`, `Boolean`, `List`, `Map` and `None`, and a type a program defines under a number or Boolean is false with them — but a type defined under List, Map or None is TRUE: `if List ["y"] ["n"]` is `n` and `def L (refine List) ; if L ["y"] ["n"]` is `y`; the same for `def L [:Integer]`, a map shape, and a newtype of None; `convert Boolean` agrees with `if` | the Lean specification's differential fuzzer over the nominal newtype, against core/go and the shipped words (2026-11-28) |
 | [NUR430](#nur430) | Two complements do not unify unless they are the same: `(tnot Integer) unify (tnot String)` is `unify-fail`, though `true` is a member of both — and `(tnot Integer) tand (tnot String)`, documented as the same meet, is `tnot (Integer tor String)` | the Lean specification's model of the complement type, against core/go and the shipped words (2026-11-28) |
 | [NUR431](#nur431) | The complement of a literal refuses its literal's whole TYPE at the type level: `(tnot 5) unify Integer` is `unify-fail` and `(tnot 5) tand Integer` is `Never`, though `6 is (tnot 5)` is `true`; the same for `(tnot [:Integer]) unify List` against `["a"] is (tnot [:Integer])` | the Lean specification's model of the complement type, against core/go and the shipped words (2026-11-28) |
+| [NUR432](#nur432) | A name inside a complement is not resolved before unification, so a value can be in a type and in its complement: `(quote [foo]) unify (quote [foo])` is `[foo]`, and `(quote [foo]) unify (tnot (quote [foo]))` is `[foo]` too; `[5]` unifies with `(quote [Integer])` and with `tnot (quote [Integer])`. And a complement prints its inner type through the engine's debug print: `tnot (quote [foo])` is `tnot [word(foo)]`, which no parser accepts (ADR-015) | review of the Lean specification's model of the complement type (PR #583), checked against core/go and the shipped words (2026-11-28) |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -3059,5 +3060,54 @@ for an inner type that is a bare node (`isPlainTypeRef` already excludes
 a union, a complement and a bounded scalar: exclude everything with a
 payload), and hand the type back whole otherwise, as an overlapping type
 is.
+
+---
+
+## NUR432 — a name inside a complement is neither resolved nor rendered {#nur432}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · silent (a value in a type and in its complement)
+
+**Rule:** a value is a member of `tnot T` exactly when it is not a member
+of `T`. And ADR-015: canon always round-trips.
+
+**Divergence:** two things, both where a complement holds a shape with a
+name in it.
+
+*It is not resolved.* Unification resolves the bare words inside both
+operands first (`core/go/resolve.go` `resolveWordsDeep`): a type's name
+becomes the type, any other name an atom. The walk enters a list, a
+union and a typed container — and has no arm for a complement, so the
+inner type keeps its WORDS. The candidate's are resolved; a word unifies
+with neither an atom nor a type; so the candidate is "not a member of
+the inner type", and is admitted:
+
+```
+(quote [foo]) unify (quote [foo])                  → [foo] true
+(quote [foo]) unify (tnot (quote [foo]))           → [foo] true
+(quote [foo]) is (tnot (quote [foo]))              → true
+[5] unify (quote [Integer])                        → [5] true
+[5] unify (tnot (quote [Integer]))                 → [5] true
+[true] unify (tnot [true])                         → unify-fail      (nothing to resolve: correct)
+```
+
+*It is not rendered as source.* `canon` has no arm for a complement and
+falls to the engine's value print, whose negation arm prints the inner
+type with `Inner.String()` — the debug format, as for a splice marker's
+payload (NUR416):
+
+```
+tnot (quote [foo])                                 → tnot [word(foo)]
+```
+
+Found in review of the specification's model (PR #583), which had
+printed the inner type as canon. `core/spec/divergent.tsv` pins both
+through the `notq` fixture, and the Lean specification states them
+(`Canon.lean`, the negation arm; `Unify.lean` `resolveWordsDeepWith`;
+`Theorems/Negation.lean`
+`nur432_a_name_inside_a_complement_is_not_resolved`).
+
+**Proposed verdict:** resolve by fix — give `resolveWordsDeep` a negation
+arm (resolve the inner type, as a union's alternatives are), and give
+`canon` one that prints `tnot` and the inner type's canon.
 
 ---
