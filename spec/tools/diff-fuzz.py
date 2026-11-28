@@ -49,7 +49,7 @@ LITS = ["0", "1", "2", "5", "7", "-3", "'a'", "'x'", "true", "false", "none", "n
 TYPES = ["Integer", "String", "Any", "None", "List", "Map", "Boolean", "Word", "Scalar/String"]
 # names a program may have bound as TYPES (`typeq`): a union, a singleton,
 # a typed list, a map shape, an alias
-USER_TYPES = ["Foo", "One", "Lst", "Shp", "Pos", "Q", "Neg", "Al", "Big", "Pr", "Sg", "Rc", "Op", "Cl", "Sb", "Tb", "Rr", "Sf"]
+USER_TYPES = ["Foo", "One", "Lst", "Shp", "Pos", "Q", "Neg", "Al", "Big", "Pr", "Sg", "Rc", "Op", "Cl", "Sb", "Tb", "Rr", "Sf", "Gb", "Gr"]
 TYPES += USER_TYPES
 NAMES = ["x", "y", "n", "nosuchword", "w", "w", "m", "z", "z"]
 MARKS = ["(", ")", ";"]
@@ -422,7 +422,27 @@ TYPE_BODIES = {"Foo": ["d( Integer String )", "d( Integer String )", "d( 1 2 )",
                "Sf": ["( surfq {q area: [q [q Self ] [q Integer ] ] } )", "( surfq {q area: [q [q Self ] [q Integer ] ] } )",
                       "( surfq {q area: [q [q Self ] [q Integer ] ] } )", "( surfq {q area: [q [q Self ] [q Any ] ] } )",
                       "( surfq {q area: [q [q Self ] [q Integer ] ] scale: [q [q Self Integer ] [q Self ] ] } )",
-                      "( surfq {q } )", "( surfq 5 )"]}
+                      "( surfq {q } )", "( surfq 5 )"],
+               # GENERIC SCHEMAS: type parameters, then the constructor that
+               # takes them — of a class, and of a record
+               "Gb": ["( genq [q T ] classq {q value: T } )", "( genq [q T ] classq {q value: T } )",
+                      "( genq [q T ] classq {q value: T } )", "( genq [q T U ] classq {q a: T b: U } )",
+                      "( genq [q T ] classq {q value: [: T ] } )", "( genq [q T ] classq {q value: T n: 1 } )",
+                      "( genq [q t ] classq {q value: Integer } )"],
+               "Gr": ["( genq [q A B ] recq [q {q fst: A } {q snd: B } ] )",
+                      "( genq [q A B ] recq [q {q fst: A } {q snd: B } ] )", "( genq [q T ] recq [q {q a: T } ] )",
+                      "( genq [q T ] recq [q {q a: d( T None ) } ] )", "( genq [q T ] recq [q {q a: {q x: T } } ] )",
+                      "( genq [q T ] recq [q {q a: {: T } } ] )", "( genq [q T T ] recq [q {q a: T } ] )"]}
+
+
+# Bodies the installer, or the constructor inside them, refuses — always, or
+# with most of the bodies the names they depend on take.
+REFUSED_BODIES = {
+    "( fn [q [q n:Integer ] [q Any ] [q true ] ] )", "( fnsig [q [q Integer ] ] )",
+    "( subq {q a: 1 } Integer )", "( subq {q a: String } Cl )", "( subq {q a: 5 } Cl )", "( subq {q a: Integer } Cl )",
+    "( tableq 5 )", "( tableq Op )", "( surfq 5 )", "( surfq {q } )",
+    "( genq [q t ] classq {q value: Integer } )", "( genq [q T T ] recq [q {q a: T } ] )",
+}
 
 
 def type_uses(rng):
@@ -519,7 +539,17 @@ def type_uses(rng):
                             # a surface, and what is put to it
                             "Sf", "Sf", "Sf", "[: Sf ]", "d( Sf Integer )", "d( Sf Cl )", "( notq Sf )", "( refineq Sf )",
                             "Surface", "( surfq {q area: [q [q Self ] [q Integer ] ] } )",
-                            "( tagq Sf ( makeq Cl {q a: 5 } ) )", "( makeq Sb {q a: 5 c: true } )"]
+                            "( tagq Sf ( makeq Cl {q a: 5 } ) )", "( makeq Sb {q a: 5 c: true } )",
+                            # generic schemas, their instantiations, and the
+                            # instances made of those
+                            "Gb", "Gb", "Gr", "( ofq Gb [q Integer ] )", "( ofq Gb [q Integer ] )", "( ofq Gb [q String ] )",
+                            "( ofq Gr [q Integer String ] )", "( ofq Gr [q Integer ] )", "( ofq Gb [q Cl ] )",
+                            "( ofq Gb [q Foo ] )", "( ofq Gb [q 5 ] )", "( ofq Gb [q Integer String ] )",
+                            "( makeq ( ofq Gb [q Integer ] ) {q value: 5 } )", "( makeq ( ofq Gb [q Integer ] ) {q value: 5 } )",
+                            "( makeq ( ofq Gb [q String ] ) {q value: 'a' } )", "( makeq ( ofq Gr [q Integer String ] ) [q 5 'x' ] )",
+                            "[: Gb ]", "d( Gb Integer )", "( notq Gb )", "( refineq Gb )", "( refineq Gr )",
+                            "( tagq ( ofq Gb [q String ] ) ( makeq ( ofq Gb [q Integer ] ) {q value: 5 } ) )",
+                            "( ofq Integer [q Integer ] )", "{q value: 5 }"]
     uses = []
     for _ in range(rng.randint(1, 3)):
         a, b, t = rng.choice(ops).split(), rng.choice(ops).split(), rng.choice(USER_TYPES)
@@ -592,14 +622,26 @@ def gen_type_program(rng):
     unrelated token raised first."""
     toks = [";"]
     for name in USER_TYPES:
-        toks += ["typeq", name] + rng.choice(TYPE_BODIES[name]).split() + [";"]
+        # a definition that is REFUSED ends the program there, and with
+        # two dozen names a few refused bodies each would end most
+        # programs before their uses: draw one rarely
+        bodies = TYPE_BODIES[name]
+        if rng.random() >= 0.006:
+            bodies = [b for b in bodies if b not in REFUSED_BODIES] or bodies
+        toks += ["typeq", name] + rng.choice(bodies).split() + [";"]
     # a word for the surface's operation, and types that declare they
     # expose it
+    # (a declaration that is refused ends the program too: most are drawn
+    # to hold)
     if rng.random() < 0.6:
-        toks += ["def", "area", "(", "fn", "[q", "[q", rng.choice(["c:Cl", "c:Cl", "c:Any", "n:Integer", "c:Sb"]), "]",
-                 "[q", rng.choice(["Integer", "Integer", "String", "Any"]), "]", "[q", "1", "]", "]", ")", ";"]
+        param, ret, takers = rng.choice([("c:Cl", "Integer", ["Cl", "Sb"]), ("c:Cl", "Integer", ["Cl", "Sb"]),
+                                         ("c:Any", "Integer", ["Cl", "Sb", "Integer", "Pos"])])
+        if rng.random() < 0.04:
+            param, ret = rng.choice(["n:Integer", "c:Sb"]), rng.choice(["String", "Any"])
+        toks += ["def", "area", "(", "fn", "[q", "[q", param, "]", "[q", ret, "]", "[q", "1", "]", "]", ")", ";"]
         for _ in range(rng.randint(0, 2)):
-            toks += ["exposesq", "Sf", rng.choice(["Cl", "Cl", "Sb", "Integer", "Pos", "Sf", "5"]), ";"]
+            who = rng.choice(takers) if rng.random() >= 0.04 else rng.choice(["Integer", "Pos", "Sf", "5"])
+            toks += ["exposesq", "Sf", who, ";"]
     for use in type_uses(rng):
         toks += use
     return "run " + " ".join(toks)

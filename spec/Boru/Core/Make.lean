@@ -35,7 +35,7 @@ def notSpecified {α : Type} (what : String) : M α := fail "unmodelled" what
     record type. Where the first argument is not one and the second is,
     the two change places. -/
 def isTypeLike (v : Value) : Bool :=
-  v.isBareTypeNode || (match v with | .record _ | .options _ | .table _ | .classType _ _ _ _ _ => true | _ => false)
+  v.isBareTypeNode || (match v with | .record _ | .options _ | .table _ | .schema _ _ _ _ _ _ | .classType _ _ _ _ _ => true | _ => false)
 
 /-- THE TEXT OF A VALUE (core/go `ValToString`): a string's characters, an
     atom's and a word's name, an integer's digits, `true` and `false`; a
@@ -358,6 +358,9 @@ def make (o : Oracle) (d : Defs) (a b : Value) : M (Value × Defs) :=
     | t => t
   match target with
   | .record fields => only (record o d fields src)
+  -- a GENERIC SCHEMA as the target infers its arguments from the source:
+  -- not specified here
+  | .schema _ _ _ _ _ _ => only (notSpecified "make: a generic schema as the target")
   | .table fields => only (table o d fields src)
   | .classType path cls name _ fields => classInstance o d path cls name fields src
   | .typeLit t => only <|

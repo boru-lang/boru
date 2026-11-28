@@ -31,6 +31,7 @@ The specification is three things at once, on purpose:
 | [`Boru/Core/Engine.lean`](Boru/Core/Engine.lean) | the step loop |
 | [`Boru/Core/FnSpec.lean`](Boru/Core/FnSpec.lean) | a function's written specification read into signatures, and the install that compiles it under a name |
 | [`Boru/Core/TypeInstall.lean`](Boru/Core/TypeInstall.lean) | a type a program defines: the alias, the minted node, the installer's checks |
+| [`Boru/Core/Generic.lean`](Boru/Core/Generic.lean) | generic schemas: what an argument is, where it stands, the instantiation |
 | [`Boru/Core/Make.lean`](Boru/Core/Make.lean) | `make`: a record instance, an options type, a class instance, a table, the conversions, a newtype as the target |
 | [`Boru/Core/Theorems/`](Boru/Core/Theorems) | what is proved |
 | [`Boru/Corespec/`](Boru/Corespec), [`Corespec.lean`](Corespec.lean) | the corpus notation, the fixture words, and the runner |
@@ -193,7 +194,13 @@ fields in any order, so a union keeps one of the two, though order is
 part of what they are (NUR463); and of the surface: one no program
 named prints as a dump with an address in it (NUR464, written here as a
 fixed text); and a surface asks only its conformance set of whatever it
-meets, so it has no meet with `Any` (NUR465). One more
+meets, so it has no meet with `Any` (NUR465); and of generic schemas:
+one no program named prints as a dump of its payload (NUR466); every
+instantiation of a class schema has the schema's class identity, so two
+of them unify (NUR467); a type parameter inside a map shape is not
+substituted (NUR468); and an instantiation is remembered by the text of
+its arguments, so what `Schema of [args]` is can depend on what ran
+before it (NUR469). One more
 is recorded and not modelled: `make Integer` of a number text beyond 64
 bits is the processor's answer (NUR452). And on one the specification
 states the rule where the kernel departs from it, with no row to pin

@@ -94,7 +94,7 @@ mutual
     `[: Integer ]` are not. -/
 def Value.isPlain : Value → Bool
   | .typeLit _ | .named _ _ | .newtype _ | .typedList _ _ | .typedMap _ _ | .disjunct _ | .negation _
-  | .bounded _ _ _ _ _ | .fn _ _ _ _ | .fnShape _ | .record _ | .options _ | .table _ | .surface _ _ _ _ | .classType _ _ _ _ _ => false
+  | .bounded _ _ _ _ _ | .fn _ _ _ _ | .fnShape _ | .record _ | .options _ | .table _ | .surface _ _ _ _ | .schema _ _ _ _ _ _ | .classType _ _ _ _ _ => false
   | .list elems _ => allPlain elems
   | .map entries _ => allPlainEntries entries
   | .quoted v => v.isPlain
@@ -482,12 +482,15 @@ def unifyRest (o : Oracle) : Nat → Value → Value → Option Value
        | .fnShape _ => if a == b then unifySameOrSubtype a b else shapeAgainstType b
        -- a CLASS has no rule of its own: against a named union or a
        -- named complement it is the RIGHT one's rule that speaks
-       | .classType _ _ _ _ _ =>
+       | .classType _ _ _ _ _ | .schema _ _ _ _ _ _ =>
          (match b with
           | .named _ (.disjunct alts) => unifyDisjunct o fuel alts a
           | .named _ (.negation inner) => unifyNegation o fuel inner a
           | .named _ (.surface _ i _ _) => if surfaceTakes o i a.typeOf then some a else none
           | _ => unifySameOrSubtype a b)
+       -- a TYPE PARAMETER with no bound admits anything (core/go
+       -- `unifyTypeParam`): the other side is the meet
+       | .typeParam _ => some b
        -- a named SURFACE: itself against itself; any other named type is
        -- the meet where it, or a type above it, exposes the surface
        | .surface _ i _ _ =>
@@ -742,7 +745,12 @@ def unifyNamed (o : Oracle) : Nat → Value → Value → Value → Option Value
     -- a value and a type alike; and nothing else is, `Any` and `None`
     -- included (NUR465, as the kernel has it)
     | .surface _ i _ _ => if surfaceTakes o i other.typeOf then some other else none
-    | .classType _ _ _ _ _ =>
+    -- A TYPE PARAMETER with no bound admits anything
+    | .typeParam _ => some other
+    -- (a GENERIC SCHEMA carries no rule of its own either: its
+    -- instantiations are nodes under its node, and the lattice settles
+    -- it as it settles a class)
+    | .classType _ _ _ _ _ | .schema _ _ _ _ _ _ =>
       (match other with
        | .classType p _ _ _ _ => if conforms node.typeOf p then some node else none
        -- a surface met as itself asks whether the class exposes it
@@ -1104,6 +1112,10 @@ def memberMatchO (o : Oracle) (node v : Value) : Bool :=
       && (o.ask (.fn name sigs ident true) v).isSome
   -- a class is nominal: its members sit at its node, or under it
   | .named path (.classType _ _ _ _ _) => conforms v.typeOf path
+  -- a generic schema's members are its instantiations' — values at a
+  -- node under its own; a type parameter with no bound takes anything
+  | .named path (.schema _ _ _ _ _ _) => conforms v.typeOf path
+  | .named _ (.typeParam _) => true
   -- a surface's members are the values of a type that exposes it; a TYPE
   -- is asked only whether it is the surface
   | .named path (.surface _ i _ _) =>

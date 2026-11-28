@@ -23,6 +23,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"unicode"
 
 	apd "github.com/cockroachdb/apd/v3"
 )
@@ -584,6 +585,129 @@ func coreSpecExposes(surfVal, candVal Value, reg *Registry) ([]Value, error) {
 	return nil, nil
 }
 
+// coreSpecRecord builds a record type from a list of field maps (what
+// `refine Record [...]` runs).
+func coreSpecRecord(spec Value, reg *Registry) ([]Value, error) {
+	l, err := AsList(spec)
+	if err != nil {
+		return nil, coreSpecNotAList("recq", spec)
+	}
+	if l.Len() == 0 {
+		return nil, &BoruError{Code: "recq_invalid_spec", Detail: "recq: list must have at least one field"}
+	}
+	fields := NewOrderedMap()
+	for _, elem := range l.Slice() {
+		m, merr := AsMutableMap(elem)
+		if !elem.Parent().Equal(TMap) || merr != nil {
+			return nil, &BoruError{Code: "recq_invalid_spec", Detail: "recq: each element must be a map of fields"}
+		}
+		for _, key := range m.Keys() {
+			val, _ := m.Get(key)
+			fields.Set(key, ResolveFieldType(reg, val))
+		}
+	}
+	return []Value{NewRecordType(fields)}, nil
+}
+
+// coreSpecGen finishes a constructor a `genq` came before (basic's
+// GenWrapSchema): the placeholders the spec bound are unbound, and what
+// the constructor built — with them in it — is wrapped as a GENERIC
+// SCHEMA of its kind. With no spec pending the constructor's answer
+// stands.
+func coreSpecGen(reg *Registry, spec *GenSpecInfo, out []Value, err error, kind SchemaKind) ([]Value, error) {
+	if spec == nil {
+		return out, err
+	}
+	PopGenBindings(reg, spec)
+	if err != nil {
+		return nil, err
+	}
+	return []Value{NewTypeSchema(TType, &TypeSchemaInfo{Params: spec.Params, Body: out[0], Kind: kind})}, nil
+}
+
+// coreSpecGenParams is `gen [T U ...]` (basic's GenHandler, for the bare
+// names): each name is a TYPE PARAMETER — a placeholder node, bound
+// under the name while the constructor that follows builds its body —
+// and the spec is left pending for that constructor. A name must begin
+// with a capital and be written once. A bound and a default (`extends`,
+// `default`) are not in this fixture.
+func coreSpecGenParams(params Value, reg *Registry) ([]Value, error) {
+	lst, err := AsList(params)
+	if err != nil || !IsConcrete(&params) || lst.Len() == 0 {
+		return nil, &BoruError{Code: "gen_error", Detail: "genq: a list of at least one type parameter"}
+	}
+	spec := &GenSpecInfo{}
+	seen := map[string]bool{}
+	for _, entry := range lst.Elems() {
+		w, werr := AsWord(&entry)
+		if !IsWord(&entry) || werr != nil || w.Name == "" || !unicode.IsUpper([]rune(w.Name)[0]) || seen[w.Name] {
+			PopGenBindings(reg, spec)
+			return nil, &BoruError{Code: "gen_error", Detail: "genq: a type parameter is a capitalised name, written once"}
+		}
+		seen[w.Name] = true
+		p := GenParam{Name: w.Name, Pos: entry.Pos()}
+		p.Node = MintTypeParam(reg, p)
+		reg.Defs.PushType(p.Name, p.Node, NewTypeLiteral(p.Node))
+		spec.Bound = append(spec.Bound, p.Name)
+		spec.Params = append(spec.Params, p)
+	}
+	if serr := reg.SetPendingGen(spec); serr != nil {
+		PopGenBindings(reg, spec)
+		return nil, serr
+	}
+	return nil, nil
+}
+
+// coreSpecOf is `Schema of [args]` (basic's OfHandler, its schema arm):
+// each argument is the type its name is bound to, and the schema is
+// instantiated with them (InstantiateSchema). `Type of [...]` and `Self
+// of [...]` are not in this fixture: a head that is no schema is refused.
+func coreSpecOf(head, args Value, reg *Registry) ([]Value, error) {
+	lst, err := AsList(args)
+	if err != nil || !IsConcrete(&args) {
+		return nil, &BoruError{Code: "type_error", Detail: "ofq: a concrete list of type arguments"}
+	}
+	argv := make([]Value, lst.Len())
+	for i := 0; i < lst.Len(); i++ {
+		v := lst.Get(i)
+		name := ""
+		if IsWord(&v) {
+			w, _ := AsWord(&v)
+			name = w.Name
+		} else if IsAtom(v) {
+			name, _ = AsAtom(v)
+		}
+		if tv, ok := reg.ResolveTypedName(name); name != "" && ok {
+			v = tv
+		} else {
+			v = ResolveWordValue(v)
+		}
+		argv[i] = v
+	}
+	head = ResolveWordValue(head)
+	var info *TypeSchemaInfo
+	switch {
+	case IsTypeSchema(head):
+		info, _ = AsTypeSchema(head)
+	case IsBareTypeNode(&head):
+		if si, ok := SchemaInfoOf(NodeOf(&head)); ok {
+			info = si
+		}
+	}
+	if info == nil {
+		return nil, &BoruError{Code: "type_error", Detail: "ofq: not a generic schema"}
+	}
+	inst, ierr := InstantiateSchema(reg, info, argv)
+	if ierr != nil {
+		var be *BoruError
+		if errors.As(ierr, &be) {
+			return nil, ierr
+		}
+		return nil, &BoruError{Code: "of_error", Detail: ierr.Error()}
+	}
+	return []Value{inst}, nil
+}
+
 // coreSpecRegistry is the fixture: a bare registry plus ONE word, so the
 // registry, signature matching, dispatch and the step loop are all exercised
 // without a word library.
@@ -806,25 +930,9 @@ func coreSpecRegistry(t *testing.T) *Registry {
 		Params:  []FnParam{{Name: "fields", Type: TList}},
 		Returns: []*Type{TAny},
 		Impl: Go(func(a []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
-			l, err := AsList(a[0])
-			if err != nil {
-				return nil, coreSpecNotAList("recq", a[0])
-			}
-			if l.Len() == 0 {
-				return nil, &BoruError{Code: "recq_invalid_spec", Detail: "recq: list must have at least one field"}
-			}
-			fields := NewOrderedMap()
-			for _, elem := range l.Slice() {
-				m, merr := AsMutableMap(elem)
-				if !elem.Parent().Equal(TMap) || merr != nil {
-					return nil, &BoruError{Code: "recq_invalid_spec", Detail: "recq: each element must be a map of fields"}
-				}
-				for _, key := range m.Keys() {
-					val, _ := m.Get(key)
-					fields.Set(key, ResolveFieldType(reg, val))
-				}
-			}
-			return []Value{NewRecordType(fields)}, nil
+			spec := reg.TakePendingGen()
+			out, err := coreSpecRecord(a[0], reg)
+			return coreSpecGen(reg, spec, out, err, SchemaRecord)
 		}),
 		BarrierPos: 1,
 	})
@@ -866,7 +974,9 @@ func coreSpecRegistry(t *testing.T) *Registry {
 		Params:  []FnParam{{Name: "fields", Type: TAny}},
 		Returns: []*Type{TAny},
 		Impl: Go(func(a []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
-			return coreSpecClass("classq", a[0], nil, reg)
+			spec := reg.TakePendingGen()
+			out, err := coreSpecClass("classq", a[0], nil, reg)
+			return coreSpecGen(reg, spec, out, err, SchemaClass)
 		}),
 		BarrierPos: 1,
 	})
@@ -883,6 +993,27 @@ func coreSpecRegistry(t *testing.T) *Registry {
 			}
 			info, _ := AsClassType(parent)
 			return coreSpecClass("subq", a[0], &info, reg)
+		}),
+		BarrierPos: 2,
+	})
+	// genq declares TYPE PARAMETERS for the constructor that follows it,
+	// and ofq instantiates the generic schema that constructor built —
+	// `gen [T]` and `Schema of [Integer]` (basic's handlers, which are the
+	// kernel's parts put together: coreSpecGenParams, coreSpecOf).
+	r.Register("genq", Signature{
+		Params:  []FnParam{{Name: "params", Type: TList}},
+		Returns: []*Type{},
+		Impl: Go(func(a []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
+			return coreSpecGenParams(a[0], reg)
+		}),
+		BarrierPos: 1,
+	})
+	r.Register("ofq", Signature{
+		Params:   []FnParam{{Name: "schema", Type: TAny}, {Name: "args", Type: TList}},
+		TypeArgs: map[int]bool{0: true},
+		Returns:  []*Type{TAny},
+		Impl: Go(func(a []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
+			return coreSpecOf(a[0], a[1], reg)
 		}),
 		BarrierPos: 2,
 	})
@@ -1064,6 +1195,20 @@ func coreSpecRegistry(t *testing.T) *Registry {
 			// below: a plain map is MADE into an instance (`def x:C {…}` is
 			// `def x (make C {…})`), an instance of that very class is bound
 			// as it is, and anything else is unified with the class.
+			// A GENERIC SCHEMA's typed bind (the same handler, its schema
+			// arm, which comes first): the schema's arguments are INFERRED
+			// from the value, and the bind is under that instantiation.
+			if content, ok := TypeContentOf(a[0]); ok && IsTypeSchema(content) {
+				inst, ierr := InferAndInstantiateSchema(reg, content, a[1])
+				if ierr != nil {
+					var be *BoruError
+					if errors.As(ierr, &be) {
+						return nil, ierr
+					}
+					return nil, &BoruError{Code: "of_error", Detail: ierr.Error()}
+				}
+				a[0] = inst
+			}
 			if content, ok := TypeContentOf(a[0]); ok && IsClassType(&content) {
 				return coreSpecClassBind(content, a[1], reg, refused)
 			}

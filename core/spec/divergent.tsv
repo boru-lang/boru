@@ -2920,3 +2920,92 @@ run ; typeq S ( surfq {: Any area: [q [q Self ] [q Integer ] ] } ) ; makeq Strin
 run ; typeq S ( surfq {q area: [: Any [q Self ] [q Integer ] ] } ) ; makeq String ( refineq S )	'surface<Surface/S>{area}'	ERROR:undefined_word	a typed list as an operation's shape: its elements are the pairs
 run surfq {: Any }	ERROR:surface_error	ERROR:undefined_word	a typed map that holds nothing is no schema
 run surfq {q area: [: Any ] }	ERROR:surface_error	ERROR:undefined_word	and a typed list that holds nothing no shape
+
+# --- type parameters, and a generic schema -----------------------------------------
+# `genq [q T ... ]` is `gen [T ...]` (core/go `GenSpecInfo`, basic's `GenHandler`): each name
+# is a TYPE PARAMETER — a placeholder node, bound under the name — left pending for the
+# constructor that follows. That constructor builds its type with the placeholders in
+# it, unbinds them, and answers a GENERIC SCHEMA (`TypeSchemaInfo`).
+run genq [q T ] recq [q {q value: T } ]	Type(&{ [{T  false  false {0 0 } T}] record{value:T} 0 Type})	ERROR:undefined_word	NUR466: A GENERIC SCHEMA no program named prints as the kernel's dump of it: its parameters field by field, the type the constructor built, its kind
+run ; typeq Pair ( genq [q A B ] recq [q {q fst: A } {q snd: B } ] ) ; Pair	Pair	ERROR:undefined_word	named, it reads as its name
+run ; typeq Pair ( genq [q A B ] recq [q {q fst: A } {q snd: B } ] ) ; makeq String ( refineq Pair )	'schema<Record/Pair>[A B]'	ERROR:undefined_word	its content prints its name — under the kind it builds — and its parameters
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; makeq String ( refineq Box )	'schema<Class/Box>[T]'	ERROR:undefined_word	a schema of a CLASS is under `Class`
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; [: Box ]	[:schema<Class/Box>[T]]	ERROR:undefined_word	a typed list of it shows the schema
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; ifq [q Box ] [q 'y' ] [q 'n' ]	'y'	ERROR:undefined_word	it is true as a condition
+run genq [q T ]	ERROR:gen_without_constructor	ERROR:undefined_word	TYPE PARAMETERS NO CONSTRUCTOR TOOK are refused when the program ends
+run genq [q T ] genq [q U ] recq [q {q a: T } ]	ERROR:gen_without_constructor	ERROR:undefined_word	and by a second `gen` before a constructor took the first
+run genq [q t ] recq [q {q a: Integer } ]	ERROR:gen_error	ERROR:undefined_word	a parameter's name begins with a capital
+run genq [q T T ] recq [q {q a: T } ]	ERROR:gen_error	ERROR:undefined_word	and is written once
+run genq [q ] recq [q {q a: Integer } ]	ERROR:gen_error	ERROR:undefined_word	there is at least one
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; typeq Zed/Box 1	ERROR:type_error	ERROR:undefined_word	the schema's name is reserved as a type-name part
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; typeq Zed/T 1		ERROR:undefined_word	(a parameter's is not)
+run genq [q T ] tableq ( recq [q {q a: Integer } ] )	ERROR:tableq_invalid_spec	ERROR:undefined_word	the parameters go to the FIRST constructor that runs: here the record inside the group takes them, and the table is handed a schema
+
+# --- a schema instantiated ---------------------------------------------------------
+# `ofq Schema [q args ]` is `Schema of [args]` (core/go `InstantiateSchema`): the arguments
+# stand where the placeholders stood. The instantiation is named `Schema of [args]` and
+# is a node under the schema's node; the same schema with the same arguments is the same
+# instantiation.
+run ; typeq Pair ( genq [q A B ] recq [q {q fst: A } {q snd: B } ] ) ; ofq Pair [q Integer String ]	record{fst:Integer snd:String}	ERROR:undefined_word	A RECORD schema instantiated: the record, each parameter its argument
+run ; typeq Pair ( genq [q A B ] recq [q {q fst: A } {q snd: B } ] ) ; makeq ( ofq Pair [q Integer String ] ) [q 1 'x' ]	{fst:1 snd:'x'}	ERROR:undefined_word	an instance is made of it as of any record
+run ; typeq Pair ( genq [q A B ] recq [q {q fst: A } {q snd: B } ] ) ; makeq ( ofq Pair [q Integer String ] ) [q 'x' 1 ]	ERROR:type_error	ERROR:undefined_word	and the arguments are enforced
+run ; typeq Pair ( genq [q A B ] recq [q {q fst: A } {q snd: B } ] ) ; meetq ( ofq Pair [q Integer String ] ) ( recq [q {q fst: Integer } {q snd: String } ] )	record{fst:Integer snd:String}	ERROR:undefined_word	a record's instantiation is STRUCTURAL: it is the record written out
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; makeq String ( ofq Box [q Integer ] )	'object<Box of [Integer]>{value:Integer}'	ERROR:undefined_word	A CLASS schema instantiated: a class, named for the schema and its arguments
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; makeq ( ofq Box [q Integer ] ) {q value: 42 }	Box of [Integer]{value:42}	ERROR:undefined_word	its instance prints under that name
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; makeq ( ofq Box [q Integer ] ) {q value: 'x' }	ERROR:type_error	ERROR:undefined_word	and the argument is enforced
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; makeq ( ofq Box [q String ] ) {q value: 'x' }	Box of [String]{value:'x'}	ERROR:undefined_word	another argument, another instantiation
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; unifyq ( ofq Box [q Integer ] ) ( ofq Box [q Integer ] )	true	ERROR:undefined_word	the same arguments: the same instantiation
+run ; typeq Pair ( genq [q A B ] recq [q {q fst: A } {q snd: B } ] ) ; ofq Pair [q Integer ]	ERROR:arity_mismatch	ERROR:undefined_word	too few arguments is refused
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; ofq Box [q Integer String ]	ERROR:arity_mismatch	ERROR:undefined_word	and too many
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; ofq Integer [q Integer ]	ERROR:type_error	ERROR:undefined_word	what is instantiated must be a schema
+run ; typeq G ( genq [q T ] recq [q {q a: [: T ] } {q b: d( T None ) } ] ) ; makeq String ( ofq G [q Integer ] )	'record{a:[:Integer] b:None tor Integer}'	ERROR:undefined_word	a parameter inside a typed list and a union is its argument too
+run ; typeq G ( genq [q T ] recq [q {q a: {: T } } ] ) ; makeq String ( ofq G [q Integer ] )	'record{a:{:Integer}}'	ERROR:undefined_word	and inside a typed map
+run ; typeq G ( genq [q T ] recq [q {q a: Integer } ] ) ; makeq String ( ofq G [q String ] )	'record{a:Integer}'	ERROR:undefined_word	a schema that does not use its parameter is the same whatever the argument
+run ; typeq G ( genq [q T ] recq [q {q a: {q x: T } } ] ) ; makeq String ( ofq G [q Integer ] )	'record{a:{x:word(T)}}'	ERROR:undefined_word	NUR468: a parameter inside a MAP SHAPE is NOT substituted: the instantiation holds the bare name
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; typeq U d( Integer String ) ; makeq String ( ofq Box [q U ] )	'object<Box of [Integer tor String]>{value:U}'	ERROR:undefined_word	a named union as the argument: the instantiation is named for the union's content, and holds the name
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; typeq P ( refineq Integer ) ; makeq String ( ofq Box [q P ] )	'object<Box of [P]>{value:P}'	ERROR:undefined_word	a newtype as the argument
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; makeq String ( ofq Box [q [: Integer ] ] )	'object<Box of [[:Integer]]>{value:[:Integer]}'	ERROR:undefined_word	a typed list as the argument
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; makeq String ( ofq Box [q 5 ] )	'object<Box of [5]>{value:5}'	ERROR:undefined_word	an argument need be no type: a value stands where the parameter stood
+run ; def s ( genq [q T ] recq [q {q a: T } ] ) ; ofq s [q Integer ]	record{a:Integer}	ERROR:undefined_word	a schema bound under a plain name is instantiated as one a type name holds
+
+# --- a schema and its instantiations, against a value and a type -------------------
+# A schema's node is where its instantiations sit: the bare name means ANY instantiation
+# of it.
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; meetq Box ( makeq ( ofq Box [q Integer ] ) {q value: 42 } )	Box of [Integer]{value:42}	ERROR:undefined_word	AN INSTANCE OF AN INSTANTIATION IS A MEMBER OF THE SCHEMA: the meet is the instance
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; meetq ( ofq Box [q Integer ] ) ( makeq ( ofq Box [q Integer ] ) {q value: 42 } )	Box of [Integer]{value:42}	ERROR:undefined_word	and of its instantiation
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; meetq ( ofq Box [q String ] ) ( makeq ( ofq Box [q Integer ] ) {q value: 42 } )	ERROR:fixture_no_meet	ERROR:undefined_word	and no member of another instantiation
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; def f ( fn [q [q b:Box ] [q Any ] [q 'hit' ] ] ) ; f ( makeq ( ofq Box [q Integer ] ) {q value: 42 } )	'hit'	ERROR:undefined_word	a SLOT declared as the schema takes an instance of any instantiation
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; def f ( fn [q [q b:Box ] [q Any ] [q 'hit' ] ] ) ; f ( makeq ( ofq Box [q String ] ) {q value: 'x' } )	'hit'	ERROR:undefined_word	of any
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; def f ( fn [q [q b:Box ] [q Any ] [q 'hit' ] ] ) ; f 5	ERROR:signature_error	ERROR:undefined_word	and refuses what is none
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; def f ( fn [q [q b:Any ] [q Box ] [q b ] ] ) ; f ( makeq ( ofq Box [q Integer ] ) {q value: 42 } )	Box of [Integer]{value:42}	ERROR:undefined_word	a RETURN declared as it passes one
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; meetq Box Class	Box	ERROR:undefined_word	the schema of a class is a node under `Class`
+run ; typeq Pair ( genq [q A B ] recq [q {q fst: A } {q snd: B } ] ) ; meetq Pair Record	Pair	ERROR:undefined_word	and of a record, under `Record`
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; meetq Box Box	Box	ERROR:undefined_word	against itself it is itself
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; typeq Bx ( genq [q T ] classq {q value: T } ) ; meetq Box Bx	ERROR:fixture_no_meet	ERROR:undefined_word	two schemas have no meet
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; meetq Box ( ofq Box [q Integer ] )	ERROR:fixture_no_meet	ERROR:undefined_word	the schema has no meet with its instantiation met as a class: the class asks for a value at its node, or a type under it
+run ; typeq Pair ( genq [q A B ] recq [q {q fst: A } {q snd: B } ] ) ; meetq Pair ( ofq Pair [q Integer String ] )	ERROR:fixture_no_meet	ERROR:undefined_word	nor with a record's instantiation, which is only a record
+run ; typeq Pair ( genq [q A B ] recq [q {q fst: A } {q snd: B } ] ) ; def f ( fn [q [q p:Pair ] [q Any ] [q 'hit' ] ] ) ; f {q fst: 1 snd: 'x' }	ERROR:signature_error	ERROR:undefined_word	so a RECORD schema has no members: its instantiations' instances are plain maps
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; unifyq ( ofq Box [q Integer ] ) ( ofq Box [q String ] )	true	ERROR:undefined_word	NUR467: TWO INSTANTIATIONS OF ONE CLASS SCHEMA UNIFY — each has the identity of the schema's own class
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; tagq ( ofq Box [q String ] ) ( makeq ( ofq Box [q Integer ] ) {q value: 1 } )	Box of [Integer]{value:1}	ERROR:undefined_word	NUR467: so the typed bind takes one's instance under the other's name
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; typeq IB ( ofq Box [q Integer ] ) ; makeq IB {q value: 1 }	Class/IB{value:1}	ERROR:undefined_word	an instantiation installed under a type name is a class of that name
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; typeq IB ( ofq Box [q Integer ] ) ; meetq Box ( makeq IB {q value: 1 } )	ERROR:fixture_no_meet	ERROR:undefined_word	and no instantiation of the schema: it sits under `Class`
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; typeq S2 ( subq {q x: 1 } ( ofq Box [q Integer ] ) ) ; meetq Box ( makeq S2 {q value: 1 } )	Box of [Integer]/S2{value:1 x:1}	ERROR:undefined_word	a class that extends an instantiation is under it, and under the schema
+
+# --- an instantiation is made once -------------------------------------------------
+# An instantiation is remembered under the schema's node and the canonical TEXT of its
+# arguments (core/go `genMemoKey`), and handed back when it is asked for again.
+run ; typeq G ( genq [q T ] classq {q value: T } ) ; def f ( fn [q [q n:Any ] [q Any ] [q ofq G [q Integer ] ] ] ) ; def a ( f 1 ) ; unifyq a ( ofq G [q Integer ] )	true	ERROR:undefined_word	an instantiation made inside a call is the one made outside it
+run ; typeq G ( genq [q T ] classq {q value: T } ) ; typeq U 5 ; makeq String ( ofq G [q 5 ] )	'object<G of [5]>{value:5}'	ERROR:undefined_word	the value 5 as the argument: the field is the value, a default
+run ; typeq G ( genq [q T ] classq {q value: T } ) ; typeq U 5 ; makeq String ( ofq G [q U ] )	'object<G of [5]>{value:U}'	ERROR:undefined_word	the singleton type `U`, declared as 5: the field is the type — and the instantiation has the same name
+run ; typeq G ( genq [q T ] classq {q value: T } ) ; typeq U 5 ; def a ( ofq G [q U ] ) ; makeq String ( ofq G [q 5 ] )	'object<G of [5]>{value:U}'	ERROR:undefined_word	NUR469: TWO ARGUMENTS THAT READ ALIKE ARE ONE INSTANTIATION, the first one's: asked for with the value, it is the one made with the type
+run ; typeq G ( genq [q T ] classq {q value: T } ) ; typeq U 5 ; makeq ( ofq G [q 5 ] ) {q }	G of [5]{value:5}	ERROR:undefined_word	so a field left out is its default here
+run ; typeq G ( genq [q T ] classq {q value: T } ) ; typeq U 5 ; def a ( ofq G [q U ] ) ; makeq ( ofq G [q 5 ] ) {q }	ERROR:make_error	ERROR:undefined_word	NUR469: and refused here — the same expression, after another was run
+run ; def s ( genq [q T ] recq [q {q a: T } ] ) ; def t ( genq [q T ] recq [q {q b: T } ] ) ; ofq t [q Integer ]	record{b:Integer}	ERROR:undefined_word	a schema bound under a plain name, instantiated
+run ; def s ( genq [q T ] recq [q {q a: T } ] ) ; def t ( genq [q T ] recq [q {q b: T } ] ) ; def x ( ofq s [q Integer ] ) ; ofq t [q Integer ]	record{a:Integer}	ERROR:undefined_word	NUR469: every schema no program named sits at the one node `Type`: after `s` was instantiated, `t` with the same arguments is `s`'s instantiation
+run ; typeq S ( genq [q T ] recq [q {q a: T } ] ) ; typeq T2 ( genq [q T ] recq [q {q b: T } ] ) ; def x ( ofq S [q Integer ] ) ; ofq T2 [q Integer ]	record{b:Integer}	ERROR:undefined_word	(two NAMED schemas have a node each, and an instantiation each)
+
+# --- parameters are for the constructor that is dispatched -------------------------
+# While a constructor's arguments are evaluated, the pending parameters are set aside
+# (core/go `SuspendPendingGen`): a constructor inside an argument does not take them.
+run ; typeq G ( genq [q T ] recq [ { a: p( recq [q {q b: T } ] ) } ] ) ; makeq String ( refineq G )	'schema<Record/G>[T]'	ERROR:undefined_word	a record whose field is built by another `recq`, inside its argument: the OUTER constructor takes the parameters
+run ; typeq G ( genq [q T ] recq [ { a: p( recq [q {q b: T } ] ) } ] ) ; makeq String ( ofq G [q Integer ] )	'record{a:record{b:Integer}}'	ERROR:undefined_word	and the inner record is an ordinary one, with the parameter in it

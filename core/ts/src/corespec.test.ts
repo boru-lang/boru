@@ -668,7 +668,8 @@ function fixtureRegistry(): Registry {
   // shape, nor recq and makeq, the record type and `make`, nor classq
   // and subq, the class and the class that extends one, nor tableq, the
   // table type, nor surfq and exposesq, the surface and the declaration
-  // that a type exposes one.)
+  // that a type exposes one, nor genq and ofq, type parameters and the
+  // instantiation of a generic schema.)
   // tpatq carries a TYPE-LITERAL pattern (rather than patq's concrete
   // scalar one) on a STACK slot — the shape that reaches the pattern
   // matcher's type arm, since a type pattern is enforced only on stack

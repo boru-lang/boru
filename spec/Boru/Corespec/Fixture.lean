@@ -11,6 +11,7 @@
 import Boru.Core.FnSpec
 import Boru.Core.TypeInstall
 import Boru.Core.Make
+import Boru.Core.Generic
 
 namespace Boru.Corespec
 open Boru.Core
@@ -120,6 +121,10 @@ def fixtureDefs : Defs :=
     word "fnsig" [p "spec" TList] [TAny] 1,
     word "recq" [p "fields" TList] [TAny] 1,
     word "tableq" [p "record" TAny] [TAny] 1,
+    -- TYPE PARAMETERS for the constructor that follows, and the
+    -- instantiation of the generic schema it builds
+    word "genq" [p "params" TList] [] 1,
+    word "ofq" [p "schema" TAny (typeArg := true), p "args" TList] [TAny] 2,
     -- a SURFACE, and the declaration that a type exposes one
     word "surfq" [p "schema" TAny] [TAny] 1,
     word "exposesq" [p "surface" TAny, p "type" TAny] [] 2,
@@ -166,6 +171,70 @@ private def classOf (word : String) (d : Defs) (fieldsVal : Value) (parent : Opt
   let all := own.foldl (fun acc (k, v) => Make.setKey acc k v) inherited
   let (ident, d) := d.freshIdent
   pure ([.classType (mintedPath ppath "" ident) ident "" stem all], d)
+
+/-- FINISH A CONSTRUCTOR A `genq` CAME BEFORE (basic's `GenWrapSchema`):
+    the placeholders the parameters were bound to are unbound, and what
+    the constructor built — with them in it — is wrapped as a generic
+    schema of its kind. With no parameters pending the constructor's
+    answer stands. -/
+private def genWrap (spec : Option (List Value)) (kind : Nat) (built : Except BoruError (List Value × Defs)) :
+    Except BoruError (List Value × Defs) :=
+  match spec, built with
+  | none, r => r
+  | some _, .error e => .error e
+  | some params, .ok (vs, d) =>
+    let names := params.filterMap fun p => match p with | .named _ (.typeParam n) => some n | _ => none
+    let d := names.reverse.foldl (fun d n => d.pop n) d
+    let (ident, d) := d.freshIdent
+    .ok ([.schema "Type" ident "" names (vs.headD .none) kind], d)
+
+/-- `gen [T U ...]` (basic's `GenHandler`, for bare names): each name is
+    a TYPE PARAMETER — a placeholder node under `Type/TypeParam`, bound
+    under the name — and they are left pending for the constructor that
+    follows. A name begins with a capital and is written once; a second
+    `gen` before a constructor took the first is refused. -/
+private def genParams (d : Defs) (params : Value) : Except BoruError (List Value × Defs) := do
+  let bad : BoruError := { code := "gen_error", detail := "genq: a list of capitalised names, each written once" }
+  let elems ← match params.unquote with
+    | .list xs _ => pure xs
+    | .typedList _ xs => pure xs
+    | _ => throw bad
+  if elems.isEmpty then throw bad
+  let names ← elems.foldlM (init := ([] : List String)) fun acc e =>
+    match e with
+    | .word w =>
+      if TypeInstall.isCapitalised w.name && !acc.contains w.name then pure (acc ++ [w.name]) else throw bad
+    | _ => throw bad
+  if d.pendingGen?.isSome then
+    throw { code := "gen_without_constructor", detail := "gen: the previous gen was not consumed by a constructor" }
+  let (nodes, d) := names.foldl (fun (acc, d) n =>
+    let (i, d) := d.freshIdent
+    let node := Value.named (mintedPath "Type/TypeParam" n i) (.typeParam n)
+    -- (bound as a name that ADOPTS the node: the name's content is the
+    -- placeholder itself, wherever it is read)
+    (acc ++ [node], d.push n (.typeBind node false))) (([] : List Value), d)
+  pure ([], d.setPendingGen nodes)
+
+/-- `Schema of [args]` (basic's `OfHandler`, its schema arm): a name in
+    the argument list is what it is bound to, and the schema is
+    instantiated with the arguments. -/
+private def ofSchema (d : Defs) (head args : Value) : Except BoruError (List Value × Defs) := do
+  let elems ← match args.unquote with
+    | .list xs _ => pure xs
+    | .typedList _ (x :: xs) => pure (x :: xs)
+    | _ => throw { code := "type_error", detail := "ofq: a concrete list of type arguments" }
+  let bound (name : String) (v : Value) : Value := (d.top? name).getD (resolveWordsDeep v)
+  let argv := elems.map fun v =>
+    match v with
+    | .word w => bound w.name v
+    | .atom n => bound n v
+    | v => v
+  let schema ← match head.unquote with
+    | .named _ (.schema p i n ps b k) => pure (Value.schema p i n ps b k)
+    | .schema p i n ps b k => pure (Value.schema p i n ps b k)
+    | _ => throw { code := "type_error", detail := "ofq: not a generic schema" }
+  let (made, d) ← Generic.instantiate d schema argv
+  pure ([made], d)
 
 /-- A FUNCTION SHAPE read from input/output pairs, as `fnsig` reads it. -/
 private def shapeOf (word : String) (d : Defs) (elems : List Value) : Except BoruError Value := do
@@ -304,7 +373,8 @@ def fixtureNatives : Natives :=
       | .error e => throw { code := "fn_invalid_spec", detail := e }),
     -- `recq` builds a RECORD TYPE from a list of field maps, each field's
     -- type resolved by the kernel's rule for one
-    ("recq", .plain fun a d => do
+    ("recq", .plain fun a d => genWrap d.pendingGen? 0 <| do
+      let d := d.clearPendingGen
       let elems ← elemsOf "recq" (a.getD 0 .none)
       if elems.isEmpty then
         throw { code := "recq_invalid_spec", detail := "recq: list must have at least one field" }
@@ -338,7 +408,10 @@ def fixtureNatives : Natives :=
       | .error e => throw e),
     -- `classq` builds a CLASS from a map of field declarations; `subq`
     -- one that extends a parent class
-    ("classq", .plain fun a d => classOf "classq" d (a.getD 0 .none) none),
+    ("classq", .plain fun a d => genWrap d.pendingGen? 1 (classOf "classq" d.clearPendingGen (a.getD 0 .none) none)),
+    -- `genq` declares type parameters, and `ofq` instantiates a schema
+    ("genq", .plain fun a d => genParams d (a.getD 0 .none)),
+    ("ofq", .plain fun a d => ofSchema d (a.getD 0 .none) (a.getD 1 .none)),
     ("subq", .plain fun a d =>
       match (a.getD 1 .none).unquote with
       | .named _ (.classType p i n s f) => classOf "subq" d (a.getD 0 .none) (some (.classType p i n s f))
@@ -485,7 +558,9 @@ def fixtureNatives : Natives :=
       match t with
       | .newtype path =>
         let root := (path.splitOn mintSep).headD path
-        if (unify v (.typeLit root)).isNone then throw refused
+        -- (met without the bindings — but a surface, and a predicate
+        -- type, still answer from what their own node carries)
+        if (unifyO o.unarmed v (.typeLit root)).isNone then throw refused
         else match v.untag with
           | .int _ | .str _ | .bool _ => pure ([.tagged path v.untag], d)
           -- a tagged container, a tagged type, and a tagged scalar the
@@ -512,6 +587,10 @@ def fixtureNatives : Natives :=
           else match out.untag with
             | .int _ | .str _ | .bool _ => pure ([.tagged path out.untag], d)
             | _ => throw { code := "unmodelled", detail := "tagq: an Integer, a String or a Boolean is tagged here" }
+      -- A GENERIC SCHEMA's typed bind INFERS the schema's arguments from
+      -- the value and binds under that instantiation: not specified here
+      | .named _ (.schema _ _ _ _ _ _) | .schema _ _ _ _ _ _ =>
+        throw { code := "unmodelled", detail := "tagq: the typed bind under a generic schema" }
       | _ =>
         -- A CLASS's typed bind (basic's `DefTypedHandler`, its class
         -- arm): the handler reads the class the name is bound to, so a
