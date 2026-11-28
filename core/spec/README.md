@@ -274,10 +274,16 @@ the default is collected forward, the placeholder — or the spec
 `extendsq` left — comes from the stack), and `defaultq` after
 `extendsq` both; a bound that is no type is `extends_error`, and a left
 side that is a type and no parameter `extends_outside_gen` /
-`default_outside_gen`. `ofq Self [q … ]` — always deferred, as `Self of
-[…]` is — is in the Go fixture and not yet specified in Lean
-(`unmodelled`), as an instantiation whose argument is itself a
-parameter is; `Type of […]` is in neither. `tagq Schema v` follows the
+`default_outside_gen`. `ofq Self [q … ]` is `Self of […]` — a schema's
+body naming the schema it is in — and is always DEFERRED, as an `ofq`
+whose argument still holds a parameter is: the answer is a value at
+`Type` holding the head and the arguments, made an instantiation when
+the schema it stands in is instantiated. A field's value that is a
+call is written as a paren expression in an EVALUATED list — `recq [ {
+next: p( ofq Self [q T ] ) } ]` is `refine Record [{next:(Self of
+[T])}]`. NO ROW instantiates a schema whose body asks for itself with a
+GROWING argument (`Self of [[:T]]`): the kernel does not end (NUR474).
+`Type of […]` is not in these fixtures. `tagq Schema v` follows the
 shipped typed bind — the schema's arguments are inferred from `v` —
 which the Lean runner does not specify yet (`unmodelled`).
 
@@ -418,7 +424,7 @@ than silently re-baselined. Each runner also **fails a row whose `go` and
 belongs in, or this stops being an honest debt list. Shrink-only, exactly as
 `parser/spec/divergent.tsv` is.
 
-It holds **2166 rows**. 2118 are a mechanism `core/ts` does not have at
+It holds **2213 rows**. 2165 are a mechanism `core/ts` does not have at
 all: closures (61 rows, the `afn` fixture — and, for an anonymous
 function of no parameters and the application that calls it, the
 `afn0q` and `applyq` fixtures; two of them NUR417, pinned as the kernel
@@ -537,7 +543,13 @@ default that fills a missing argument, a bound that names an earlier
 parameter, what an entry may be, a spec as a value, a parameter read
 while it is bound — what it admits, and under what it sits — and a
 class as a type argument — four of them NUR466, three NUR470, four
-NUR471 and five NUR473, pinned as the kernel has it). Ten are a difference in a mechanism both have:
+NUR471 and five NUR473, pinned as the kernel has it); and a deferred
+instantiation (47 rows, through `ofq`: what defers one and what it is
+as a value, a deferred instantiation made when its schema is
+instantiated — the inner schema's arity and bounds asked then — a
+schema that names itself, with its own arguments and with others, and a
+schema no program named — three of them NUR466 and four NUR475, pinned
+as the kernel has it). Ten are a difference in a mechanism both have:
 `core/ts` puts a list argument's quoted BINDING in the args list, where
 the kernel puts the argument (two rows), and hands a waiting word the
 paren expression a name is bound to as code, where the kernel runs it as

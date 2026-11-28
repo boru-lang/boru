@@ -153,6 +153,9 @@ def canon : Value → String
         ++ "] " ++ debugValue body ++ " " ++ toString kind ++ " Type})"
     else "schema<" ++ name ++ ">[" ++ " ".intercalate (params.map Value.paramName) ++ "]"
   | .typeParam name _ _ => name
+  -- A DEFERRED INSTANTIATION has no print of its own: Go's dump of it —
+  -- the head, then the arguments (NUR466)
+  | .instRef head args => "Type({" ++ debugValue head ++ " [" ++ " ".intercalate (debugList args) ++ "]})"
   -- A PARAMETER'S SPEC has no print of its own either: Go's dump of it,
   -- the node it has not been given yet among it (NUR466)
   | .genParam n b hb d hd =>

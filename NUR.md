@@ -193,6 +193,8 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR471](#nur471) | A bound that names an earlier parameter is that parameter's placeholder, not its argument: with `def S gen [T (U extends T)] refine Record [{a:T} {b:U}]`, `S of [Integer String]` is accepted — `U` is held to nothing; and where `T` is itself bounded, `U` is held to `T`'s bound, never to the `T` it was given | the Lean specification's model of bounds, against core/go and the shipped words (2026-11-28) |
 | [NUR472](#nur472) | A function called through the callback seam between `gen [...]` and its constructor takes the pending type parameters: `def r (gen [T] (print (4 is Even)) refine Record [{a:Integer}])` binds a plain record where a schema was declared, `... refine Record [{a:T}]` is `undefined word: T`, and `(def e:Even 4)` there raises `gen_without_constructor` from inside the predicate | the Lean specification's model of bounds, against core/go and the shipped words (2026-11-28) |
 | [NUR473](#nur473) | Two type parameters have a meet one way round and none the other: under `gen [(T extends Integer) U]`, `T unify U` is `T` and `U unify T` fails; and an unbounded parameter, which admits everything else, has no meet with `None` | the Lean specification's model of bounds, against core/go and the shipped words (2026-11-28) |
+| [NUR474](#nur474) | A schema whose body instantiates itself with a GROWING argument never ends: `def L gen [T] refine Record [{value:T} {other:(Self of [[:T]])}]` declares, and `L of [Integer]` hangs — no step budget, no depth limit, no error | the Lean specification's model of deferred instantiation, against core/go and the shipped words (2026-11-28) |
+| [NUR475](#nur475) | A schema no program named cannot be found again from its instantiation: inside `def s (gen [T] refine Record [{a:T} {b:(Self of [String])}])`, `s of [Integer]` is `record{a:Integer b:Type of [Integer]}` — `Self of [...]`'s arguments are not read, nor counted — where the named `S` gives `record{a:Integer b:record{a:String b:S of [String]}}`; and a deferred `t of [U]` of an unnamed `t` fails when it is made | the Lean specification's model of deferred instantiation, against core/go and the shipped words (2026-11-28) |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -5026,5 +5028,98 @@ is small.
 meet where EITHER admits the other, the answer being the more specific
 one; and the placeholder's fold is consulted before `None`'s for an
 unbounded parameter.
+
+---
+
+## NUR474 — a schema that instantiates itself with a growing argument never ends {#nur474}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · loud only as a hang
+
+**Rule:** Every run is bounded: the step budget ends a program that does
+not end by itself, with `evaluation_limit`. A type-level computation is
+no exception — the check pass has its own budget.
+
+**Divergence:** `InstantiateSchema` (`core/go/generics_instantiate.go`)
+ties the knot for a schema that names ITSELF — the in-flight node is
+memoised before the body is substituted, so `Self of [T]` finds it. But
+`Self of [...]` with OTHER arguments "is a genuinely new instantiation
+of the same schema" (`SubstituteTypeParams`' own comment), made inside
+this one, and nothing counts how deep that goes. Where each one asks for
+a larger one, the recursion is in Go — inside the `of` handler — and no
+step is ever taken that a budget could see:
+
+```
+def L gen [T] refine Record [{value:T} {other:(Self of [[:T]])}]     → (declared)
+L of [Integer]                                                        → never returns
+```
+
+`L of [Integer]` asks for `L of [[:Integer]]`, which asks for
+`L of [[:[:Integer]]]`, and so on, each a new memo entry and a new node.
+The declaration is accepted; the hang is at the first instantiation.
+
+No corpus row can hold it. The Lean specification bounds the descent
+(`Generic.lean` `instFuel`) and refuses with `evaluation_limit`
+(`Theorems/Generic.lean` `nur474_a_growing_instantiation_does_not_end`):
+the model's answer, not the kernel's.
+
+**Proposed verdict:** resolve by fix — instantiation carries a depth
+(the registry already counts nesting for the check pass's bodies), and
+past a limit it is `evaluation_limit`; or the growth is refused where it
+is declared — a `Self of [...]` whose argument holds a parameter under a
+constructor.
+
+---
+
+## NUR475 — a schema no program named cannot be found again from its instantiation {#nur475}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · silent in one form, a wrong error in the other
+
+**Rule:** A schema is a schema whether it is bound by a capitalised
+`def` or by a plain one: `s of [Integer]` works for both. What `Self of
+[...]` means in its body, and whether an instantiation of it can be
+deferred, should not depend on the name it was bound under.
+
+**Divergence:** a deferred instantiation is resolved through the
+schema's NODE (`SubstituteTypeParams`, the `IsGenInstRef` arm:
+`SchemaInfoOf(hn)`, then `SchemaInfoOf(hn.Parent())` for a `Self`
+head). A schema installed under a type name has a node of its own, with
+the schema on it. One that was not has none — `NewTypeSchema(TType, …)`
+leaves it at `Type` (NUR469 records what that does to the memo) — and
+`Type` carries no schema. So:
+
+**`Self of [...]` reads no arguments.** With no schema reachable from
+the in-flight node's parent, the reference "IS the enclosing
+instantiation", whatever was written:
+
+```
+def S gen [T] refine Record [{a:T} {b:(Self of [String])}]
+make String (S of [Integer])           → record{a:Integer b:record{a:String b:S of [String]}}
+
+def s (gen [T] refine Record [{a:T} {b:(Self of [String])}])
+make String (s of [Integer])           → record{a:Integer b:Type of [Integer]}
+
+def s3 (gen [T] refine Record [{a:T} {b:(Self of [T T T])}])
+make String (s3 of [Boolean])          → record{a:Boolean b:Type of [Boolean]}     (three arguments, one parameter)
+```
+
+**A deferred instantiation of one cannot be made.** Its head is the
+node every unnamed schema shares:
+
+```
+def t (gen [T] refine Record [{a:T}])
+def W gen [U] refine Record [{a:(t of [U])}]
+W of [Integer]                         → error: of: W of [Integer]: of: head does not resolve to a generic schema (got Type)
+```
+
+where `t of [Integer]`, written out, is `record{a:Integer}`.
+
+`core/spec/divergent.tsv` pins both, and the Lean specification states
+them (`Generic.lean` `subst`, `instantiateAt`; `Theorems/Generic.lean`
+`nur475_an_unnamed_schema_is_not_found_again`).
+
+**Proposed verdict:** resolve by fix — with NUR469: a schema is given a
+node of its own when it is built (or a deferred instantiation holds the
+schema itself as its head, and `Self` resolves through the schema being
+instantiated rather than through the node's parent).
 
 ---

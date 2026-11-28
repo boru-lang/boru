@@ -49,7 +49,7 @@ LITS = ["0", "1", "2", "5", "7", "-3", "'a'", "'x'", "true", "false", "none", "n
 TYPES = ["Integer", "String", "Any", "None", "List", "Map", "Boolean", "Word", "Scalar/String"]
 # names a program may have bound as TYPES (`typeq`): a union, a singleton,
 # a typed list, a map shape, an alias
-USER_TYPES = ["Foo", "One", "Lst", "Shp", "Pos", "Q", "Neg", "Al", "Big", "Pr", "Sg", "Rc", "Op", "Cl", "Sb", "Tb", "Rr", "Sf", "Gb", "Gr", "Ge", "Gd"]
+USER_TYPES = ["Foo", "One", "Lst", "Shp", "Pos", "Q", "Neg", "Al", "Big", "Pr", "Sg", "Rc", "Op", "Cl", "Sb", "Tb", "Rr", "Sf", "Gb", "Gr", "Ge", "Gd", "Gs", "Gw"]
 TYPES += USER_TYPES
 NAMES = ["x", "y", "n", "nosuchword", "w", "w", "m", "z", "z"]
 MARKS = ["(", ")", ";"]
@@ -458,7 +458,27 @@ TYPE_BODIES = {"Foo": ["d( Integer String )", "d( Integer String )", "d( 1 2 )",
                       "( genq [q T p( U defaultq Cl ) ] recq [q {q a: T } {q b: U } ] )",
                       "( genq [q p( T defaultq 'a' ) ] recq [q {q a: T } ] )",
                       "( genq [q p( T ) ] recq [q {q a: T } ] )",
-                      "( genq [q p( T 5 ) ] recq [q {q a: T } ] )"]}
+                      "( genq [q p( T 5 ) ] recq [q {q a: T } ] )"],
+               # a schema that NAMES ITSELF: `Self of [...]` with its own
+               # arguments, with others, `Self` bare. (NEVER with an
+               # argument that GROWS — `Self of [[:T]]` — which the kernel
+               # instantiates for ever: NUR474.)
+               "Gs": ["( genq [q T ] classq { value: T next: p( ofq Self [q T ] ) } )",
+                      "( genq [q T ] classq { value: T next: p( ofq Self [q T ] ) } )",
+                      "( genq [q T ] recq [ { value: T next: p( ofq Self [q T ] ) } ] )",
+                      "( genq [q T ] classq {q value: T next: Self } )",
+                      "( genq [q T ] recq [ { a: T b: p( ofq Self [q String ] ) } ] )",
+                      "( genq [q T U ] recq [ { a: T b: p( ofq Self [q U T ] ) } ] )",
+                      "( genq [q T ] recq [ { a: p( ofq Self [q T T ] ) } ] )"],
+               # and one whose body holds a DEFERRED instantiation of
+               # another schema
+               "Gw": ["( genq [q T ] recq [ { a: p( ofq Gb [q T ] ) } ] )",
+                      "( genq [q T ] recq [ { a: p( ofq Gb [q T ] ) } ] )",
+                      "( genq [q T ] recq [ { a: p( ofq Ge [q T ] ) b: T } ] )",
+                      "( genq [q T ] classq { inner: p( ofq Gr [q T T ] ) } )",
+                      "( genq [q T ] recq [ { a: p( ofq Gd [q ] ) b: T } ] )",
+                      "( genq [q T ] recq [ { a: p( ofq Gs [q T ] ) } ] )",
+                      "( genq [q T ] recq [ { a: p( ofq Gb [q p( ofq Gb [q T ] ) ] ) } ] )"]}
 
 
 # Bodies the installer, or the constructor inside them, refuses — always, or
@@ -587,7 +607,15 @@ def type_uses(rng):
                             "( ofq Gd [q ] )", "( ofq Gd [q ] )", "( ofq Gd [q String ] )", "( ofq Gd [q Integer Boolean ] )",
                             "( ofq Gd [q Integer ] )", "( makeq ( ofq Gd [q ] ) {q value: 5 } )",
                             "( makeq ( ofq Ge [q Integer ] ) {q value: 5 } )", "( makeq ( ofq Ge [q Any ] ) {q value: 'x' } )",
-                            "( refineq Ge )", "[: Gd ]"]
+                            "( refineq Ge )", "[: Gd ]",
+                            # deferred instantiations, and schemas that
+                            # hold them
+                            "Gs", "Gw", "( ofq Gs [q Integer ] )", "( ofq Gs [q Integer ] )", "( ofq Gs [q String ] )",
+                            "( ofq Gs [q Integer String ] )", "( ofq Gw [q Integer ] )", "( ofq Gw [q Integer ] )",
+                            "( ofq Gw [q String ] )", "( ofq Gw [q Cl ] )", "( ofq Gw [q 5 ] )", "( ofq Self [q Integer ] )",
+                            "( ofq Self [q Integer ] )", "( ofq Gb [q Self ] )", "( ofq Gb [q ( ofq Self [q Integer ] ) ] )",
+                            "( makeq ( ofq Gs [q Integer ] ) {q value: 1 } )", "( makeq ( ofq Gs [q Integer ] ) {q value: 1 } )",
+                            "( makeq ( ofq Gw [q Integer ] ) {q a: 5 } )", "( refineq Gs )", "[: ( ofq Self [q Integer ] ) ]"]
     uses = []
     for _ in range(rng.randint(1, 3)):
         a, b, t = rng.choice(ops).split(), rng.choice(ops).split(), rng.choice(USER_TYPES)
@@ -930,7 +958,10 @@ def main():
 
     go_out = os.path.join(tmp, "go.txt")
     env = dict(os.environ, CORE_PROBE_IN=inp, CORE_PROBE_OUT=go_out)
-    r = subprocess.run(["go", "test", "-run", "TestCoreProbe$", "-count=1", "."],
+    # (a program the KERNEL does not end — an instantiation that grows,
+    # NUR474 — would hold the probe for ever: the test's own timeout ends
+    # it, and the search then reports the probe failed)
+    r = subprocess.run(["go", "test", "-run", "TestCoreProbe$", "-count=1", "-timeout", "300s", "."],
                        cwd=os.path.join(REPO, "core", "go"), env=env, capture_output=True, text=True)
     # a line the notation cannot read fails the probe's run, not its output
     if not os.path.exists(go_out):
