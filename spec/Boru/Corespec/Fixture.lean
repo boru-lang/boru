@@ -120,6 +120,9 @@ def fixtureDefs : Defs :=
     word "fnsig" [p "spec" TList] [TAny] 1,
     word "recq" [p "fields" TList] [TAny] 1,
     word "tableq" [p "record" TAny] [TAny] 1,
+    -- a SURFACE, and the declaration that a type exposes one
+    word "surfq" [p "schema" TAny] [TAny] 1,
+    word "exposesq" [p "surface" TAny, p "type" TAny] [] 2,
     word "makeq" [p "type" TAny, p "src" TAny] [TAny] 2,
     word "classq" [p "fields" TAny] [TAny] 1,
     word "subq" [p "fields" TAny, p "parent" TAny] [TAny] 2,
@@ -163,6 +166,69 @@ private def classOf (word : String) (d : Defs) (fieldsVal : Value) (parent : Opt
   let all := own.foldl (fun acc (k, v) => Make.setKey acc k v) inherited
   let (ident, d) := d.freshIdent
   pure ([.classType (mintedPath ppath "" ident) ident "" stem all], d)
+
+/-- A FUNCTION SHAPE read from input/output pairs, as `fnsig` reads it. -/
+private def shapeOf (word : String) (d : Defs) (elems : List Value) : Except BoruError Value := do
+  if elems.isEmpty || elems.length % 2 != 0 then
+    throw { code := "fnsig_invalid_spec", detail := word ++ ": list length must be a non-zero multiple of 2" }
+  let rec triples : List Value → List Value
+    | i :: o :: rest => i :: o :: Value.list [] false :: triples rest
+    | _ => []
+  match FnSpec.parseTriples d (triples elems) with
+  | .ok sigs => pure (.fnShape sigs)
+  | .error "unmodelled" => throw { code := "unmodelled", detail := word ++ ": a specification outside the model" }
+  | .error e => throw { code := "fnsig_invalid_spec", detail := e }
+
+/-- BUILD A SURFACE (the shipped `surface {...}`): a map of operation
+    name to the shape a conforming type must have a function for. A
+    member written as a list is read as `fnsig` reads it. A schema of no
+    operations, and a member that is no shape, are refused. -/
+private def surfaceOf (d : Defs) (schema : Value) : Except BoruError (List Value × Defs) := do
+  let bad : BoruError := { code := "surface_error", detail := "surfq: a map of at least one operation shape" }
+  let entries ← match schema.unquote with
+    | .map es _ => if es.isEmpty then throw bad else pure es
+    | _ => throw bad
+  let required ← entries.mapM fun (k, v) =>
+    match v.unquote with
+    | .list elems _ => do pure (k, ← shapeOf "surfq" d elems)
+    | .fnShape sigs => pure (k, Value.fnShape sigs)
+    | _ => throw bad
+  let (ident, d) := d.freshIdent
+  pure ([.surface "Ideal/Surface" ident "" required], d)
+
+/-- `Type exposes Surface` (the shipped `exposes`): for every operation
+    the surface requires, and every entry of its shape, the word of that
+    name must have a signature satisfying the entry with `Self` the
+    candidate type — all of them, or the declaration is refused. Then the
+    type is in the surface's conformance set. A type already there is
+    left there, unasked. -/
+private def exposesOf (d : Defs) (surf cand : Value) : Except BoruError (List Value × Defs) := do
+  let (ident, required) ← match surf.unquote with
+    | .named _ (.surface _ i _ req) => pure (i, req)
+    | .surface _ i _ req => pure (i, req)
+    | _ => throw { code := "exposes_error", detail := "exposesq: the first argument must be a surface type" }
+  let node ← match cand.unquote with
+    | .typeLit t => pure t
+    | .named path _ => pure path
+    | .newtype path => pure path
+    | .classType path _ _ _ _ => pure path
+    | _ => throw { code := "exposes_error", detail := "exposesq: the second argument must be a named type" }
+  if d.exposes? ident node then pure ([], d)
+  else
+    let self (t : TypeId) : TypeId := if t == "Type/Self" then node else t
+    let satisfied := required.all fun (op, shape) =>
+      match shape with
+      | .fnShape specs =>
+        let sigs := (d.stack op).flatMap fun v => match v with | .fn _ ss _ _ => ss | _ => []
+        specs.all fun spec =>
+          match spec with
+          | .mk ps rs b impl full =>
+            let want := Sig.mk (ps.map fun p => match p with
+              | .mk n t pat q ta opt extra => Param.mk n (self t) pat q ta opt extra) (rs.map self) b impl full
+            sigs.any fun sig => sigSatisfiesWith (fun x y => (unify x y).isSome) sig want
+      | _ => false
+    if satisfied then pure ([], d.exposeSurface ident node)
+    else throw { code := "surface_unsatisfied", detail := "exposesq: an operation has no signature that satisfies its shape" }
 
 /-- The elements a fixture reads from a List-typed argument: a plain
     list's, or the ones a typed list retains. A typed list that retains
@@ -249,6 +315,10 @@ def fixtureNatives : Natives :=
             | .error _ => throw { code := "unmodelled", detail := "recq: a field outside the model" }
         | _ => throw { code := "recq_invalid_spec", detail := "recq: each element must be a map of fields" }
       pure ([.record fields], d)),
+    -- `surfq` builds a SURFACE, and `exposesq` declares that a type
+    -- exposes one
+    ("surfq", .plain fun a d => surfaceOf d (a.getD 0 .none)),
+    ("exposesq", .plain fun a d => exposesOf d (a.getD 0 .none) (a.getD 1 .none)),
     -- `tableq R` builds a TABLE TYPE of a record type — or of a name
     -- bound to one
     ("tableq", .plain fun a d =>
@@ -273,15 +343,7 @@ def fixtureNatives : Natives :=
     -- `fn` reads triples with
     ("fnsig", .plain fun a d => do
       let elems ← elemsOf "fnsig" (a.getD 0 .none)
-      if elems.isEmpty || elems.length % 2 != 0 then
-        throw { code := "fnsig_invalid_spec", detail := "fnsig: list length must be a non-zero multiple of 2" }
-      let rec triples : List Value → List Value
-        | i :: o :: rest => i :: o :: Value.list [] false :: triples rest
-        | _ => []
-      match FnSpec.parseTriples d (triples elems) with
-      | .ok sigs => pure ([.fnShape sigs], d)
-      | .error "unmodelled" => throw { code := "unmodelled", detail := "fnsig: a specification outside the model" }
-      | .error e => throw { code := "fnsig_invalid_spec", detail := e }),
+      pure ([← shapeOf "fnsig" d elems], d)),
     ("bindq", .plain fun a d =>
       match a.getD 0 .none with
       -- it binds as `def` does — a function is installed — and differs

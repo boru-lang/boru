@@ -135,6 +135,13 @@ def canon : Value → String
   -- its fields as the engine prints a value
   | .record fields => "record{" ++ " ".intercalate (debugEntries fields) ++ "}"
   | .options fields => "options{" ++ " ".intercalate (debugEntries fields) ++ "}"
+  -- A SURFACE prints as its contract: its name, and the operations it
+  -- requires. One no program named has no print of its own — the kernel
+  -- falls back to Go's dump of the payload, a pointer among it (NUR464):
+  -- it is written here as `Surface(&{…})`, and no row pins it
+  | .surface _ _ name required =>
+    if name.isEmpty then "Surface(&{…})"
+    else "surface<" ++ name ++ ">{" ++ " ".intercalate (required.map fun (k, _) => canonKey k) ++ "}"
   -- A TABLE TYPE'S CANONICAL FORM IS THE EMPTY LIST (NUR461, as the
   -- kernel has it: the canon reads it as the list its node says it is,
   -- and it holds no elements). The engine's own print — `debugValue` —

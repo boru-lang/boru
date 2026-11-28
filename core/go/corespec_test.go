@@ -508,6 +508,82 @@ func coreSpecClassBind(content, v Value, reg *Registry, refused error) ([]Value,
 	return []Value{unified}, nil
 }
 
+// coreSpecSurface builds a SURFACE — what `surface {op: fnsig [...]}` runs
+// (lang's surfaceHandler): a map of operation name to the shape a
+// conforming type must have a function for, with `Self` where the type
+// stands. A member is read as fnsig reads its list; a schema of no
+// operations, and a member that is no shape, are `surface_error`.
+func coreSpecSurface(schema Value, reg *Registry) ([]Value, error) {
+	m, err := AsMap(schema)
+	if err != nil || m == nil || m.Len() == 0 {
+		return nil, &BoruError{Code: "surface_error", Detail: "surfq: the schema must be a map of at least one operation"}
+	}
+	required := NewOrderedMap()
+	for _, key := range m.Keys() {
+		v, _ := m.Get(key)
+		if l, lerr := AsList(v); lerr == nil && v.Parent().Equal(TList) {
+			elems := l.Slice()
+			if len(elems) == 0 || len(elems)%2 != 0 {
+				return nil, &BoruError{Code: "fnsig_invalid_spec", Detail: "surfq: list length must be a non-zero multiple of 2"}
+			}
+			info, perr := ParseFnUndefSpec(reg, elems)
+			if perr != nil {
+				return nil, &BoruError{Code: "fnsig_invalid_spec", Detail: perr.Error()}
+			}
+			v = NewFnUndef(info)
+		}
+		if !v.Parent().Equal(TFnUndef) {
+			return nil, &BoruError{Code: "surface_error", Detail: "surfq: operation " + key + " must be a function shape"}
+		}
+		required.Set(key, v)
+	}
+	return []Value{NewSurfaceType(TSurface, &SurfaceInfo{Required: required, Conform: map[string]bool{}})}, nil
+}
+
+// coreSpecExposes is `Type exposes Surface` (lang's exposesHandler): for
+// every operation the surface requires, the word of that name must have a
+// signature satisfying the shape with `Self` the candidate type
+// (FnDefHasSig); all of them, or `surface_unsatisfied`. Then the type is
+// in the surface's conformance set.
+func coreSpecExposes(surfVal, candVal Value, reg *Registry) ([]Value, error) {
+	if body, ok := TypeContentOf(surfVal); ok && IsBareTypeNode(&surfVal) {
+		surfVal = body
+	}
+	sinfo, err := AsSurfaceType(surfVal)
+	if err != nil {
+		return nil, &BoruError{Code: "exposes_error", Detail: "exposesq: the first argument must be a surface type"}
+	}
+	var node *Type
+	switch {
+	case IsClassType(&candVal):
+		info, _ := AsClassType(candVal)
+		node = info.Type
+	case IsBareTypeNode(&candVal):
+		node = NodeOf(&candVal)
+	}
+	if node == nil {
+		return nil, &BoruError{Code: "exposes_error", Detail: "exposesq: the second argument must be a named type"}
+	}
+	if sinfo.Conform[IDOf(node)] {
+		return nil, nil
+	}
+	for _, op := range sinfo.Required.Keys() {
+		shapeVal, _ := sinfo.Required.Get(op)
+		undef, ok := shapeVal.Data().(FnUndefInfo)
+		if !ok {
+			return nil, &BoruError{Code: "surface_unsatisfied", Detail: "exposesq: " + op + ": the required shape is not known"}
+		}
+		fn := reg.Lookup(op)
+		for _, spec := range undef.Sigs {
+			if fn == nil || !FnDefHasSig(*fn, SubstituteSelf(spec, node)) {
+				return nil, &BoruError{Code: "surface_unsatisfied", Detail: "exposesq: " + op + ": no signature satisfies the shape"}
+			}
+		}
+	}
+	sinfo.Conform[IDOf(node)] = true
+	return nil, nil
+}
+
 // coreSpecRegistry is the fixture: a bare registry plus ONE word, so the
 // registry, signature matching, dispatch and the step loop are all exercised
 // without a word library.
@@ -807,6 +883,25 @@ func coreSpecRegistry(t *testing.T) *Registry {
 			}
 			info, _ := AsClassType(parent)
 			return coreSpecClass("subq", a[0], &info, reg)
+		}),
+		BarrierPos: 2,
+	})
+	// surfq builds a SURFACE and exposesq declares that a type exposes one
+	// — `surface {...}` and `Type exposes Surface` (lang's handlers, which
+	// are the kernel's parts put together: coreSpecSurface, coreSpecExposes).
+	r.Register("surfq", Signature{
+		Params:  []FnParam{{Name: "schema", Type: TAny}},
+		Returns: []*Type{TAny},
+		Impl: Go(func(a []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
+			return coreSpecSurface(a[0], reg)
+		}),
+		BarrierPos: 1,
+	})
+	r.Register("exposesq", Signature{
+		Params:  []FnParam{{Name: "surface", Type: TAny}, {Name: "type", Type: TAny}},
+		Returns: []*Type{},
+		Impl: Go(func(a []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
+			return coreSpecExposes(a[0], a[1], reg)
 		}),
 		BarrierPos: 2,
 	})

@@ -155,6 +155,14 @@ inductive Value where
       builds): a record type's fields, as the type of a list of rows. A
       value node at `List`, and a type. -/
   | table (fields : List (String × Value))
+  /-- A SURFACE (core/go `SurfaceInfo`, what `surface {...}` builds): a
+      contract — the operations a conforming type must have a function
+      for, each a function shape with `Self` where the type stands. It
+      carries no bodies and no state. `path` is its node — `Surface`,
+      until a program names it — `ident` its identity, which its
+      CONFORMANCE SET is kept under, and `name` what it prints under,
+      empty until it is named. -/
+  | surface (path : TypeId) (ident : Nat) (name : String) (required : List (String × Value))
   /-- A CLASS TYPE (core/go `ClassTypeInfo`, what `refine Class {...}`
       builds): a nominal type with fields. `path` is the node its
       instances sit at; `ident` is the declaration's identity; `name` is
@@ -441,6 +449,7 @@ def typeOf : Value → TypeId
   | fnShape _ => "Type/FunctionSignature"
   | record _ => "Node/Map"
   | table _ => "Node/List"
+  | surface path _ _ _ => path
   | options _ => "Node/Map"
   | classType path _ _ _ _ => path
   | obj path _ _ _ _ => path
@@ -518,6 +527,7 @@ def Value.size : Value → Nat
   | .fnShape sigs => 1 + sizeSigs sigs
   | .record fields => 1 + sizeEntries fields
   | .table fields => 1 + sizeEntries fields
+  | .surface _ _ _ required => 1 + sizeEntries required
   | .options fields => 1 + sizeEntries fields
   | .classType _ _ _ _ fields => 1 + sizeEntries fields
   | .obj _ _ _ _ fields => 1 + sizeEntries fields
@@ -594,6 +604,7 @@ def Value.mapTypes (f : TypeId → TypeId) : Value → Value
   | .fnShape sigs => .fnShape (mapTypesSigs f sigs)
   | .record fields => .record (mapTypesEntries f fields)
   | .table fields => .table (mapTypesEntries f fields)
+  | .surface path i n required => .surface (f path) i n (mapTypesEntries f required)
   | .options fields => .options (mapTypesEntries f fields)
   | .classType path i n s fields => .classType (f path) i n s (mapTypesEntries f fields)
   | .obj path n c i fields => .obj (f path) n c i (mapTypesEntries f fields)

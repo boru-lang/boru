@@ -49,7 +49,7 @@ LITS = ["0", "1", "2", "5", "7", "-3", "'a'", "'x'", "true", "false", "none", "n
 TYPES = ["Integer", "String", "Any", "None", "List", "Map", "Boolean", "Word", "Scalar/String"]
 # names a program may have bound as TYPES (`typeq`): a union, a singleton,
 # a typed list, a map shape, an alias
-USER_TYPES = ["Foo", "One", "Lst", "Shp", "Pos", "Q", "Neg", "Al", "Big", "Pr", "Sg", "Rc", "Op", "Cl", "Sb", "Tb", "Rr"]
+USER_TYPES = ["Foo", "One", "Lst", "Shp", "Pos", "Q", "Neg", "Al", "Big", "Pr", "Sg", "Rc", "Op", "Cl", "Sb", "Tb", "Rr", "Sf"]
 TYPES += USER_TYPES
 NAMES = ["x", "y", "n", "nosuchword", "w", "w", "m", "z", "z"]
 MARKS = ["(", ")", ";"]
@@ -417,7 +417,12 @@ TYPE_BODIES = {"Foo": ["d( Integer String )", "d( Integer String )", "d( 1 2 )",
                "Rr": ["( recq [q {q b: String a: Integer } ] )", "( recq [q {q b: String a: Integer } ] )",
                       "( recq [q {q b: String } {q a: Integer } ] )", "( makeq Options {q b: Integer a: 1 } )",
                       "( tableq ( recq [q {q b: String a: Integer } ] ) )",
-                      "( tableq ( recq [q {q b: String a: Integer } ] ) )"]}
+                      "( tableq ( recq [q {q b: String a: Integer } ] ) )"],
+               # a SURFACE: `surfq` reads a map of operation shapes
+               "Sf": ["( surfq {q area: [q [q Self ] [q Integer ] ] } )", "( surfq {q area: [q [q Self ] [q Integer ] ] } )",
+                      "( surfq {q area: [q [q Self ] [q Integer ] ] } )", "( surfq {q area: [q [q Self ] [q Any ] ] } )",
+                      "( surfq {q area: [q [q Self ] [q Integer ] ] scale: [q [q Self Integer ] [q Self ] ] } )",
+                      "( surfq {q } )", "( surfq 5 )"]}
 
 
 def type_uses(rng):
@@ -510,7 +515,11 @@ def type_uses(rng):
                             # types of the same fields in another order
                             "[q [: Any 5 'x' ] ]", "[: Any [: Any 5 'x' ] ]", "[: Any 5 'x' ]", "[: Integer 5 'x' ]",
                             "Rr", "Rr", "d( Rc Rr )", "d( Rr Rc )", "d( Tb Rr )", "d( Rr Tb )", "d( Op Rr )",
-                            "d( Rc Rr Integer )", "( makeq Rr [q 'x' 5 ] )", "( makeq Rr [q [q 'x' 5 ] ] )"]
+                            "d( Rc Rr Integer )", "( makeq Rr [q 'x' 5 ] )", "( makeq Rr [q [q 'x' 5 ] ] )",
+                            # a surface, and what is put to it
+                            "Sf", "Sf", "Sf", "[: Sf ]", "d( Sf Integer )", "d( Sf Cl )", "( notq Sf )", "( refineq Sf )",
+                            "Surface", "( surfq {q area: [q [q Self ] [q Integer ] ] } )",
+                            "( tagq Sf ( makeq Cl {q a: 5 } ) )", "( makeq Sb {q a: 5 c: true } )"]
     uses = []
     for _ in range(rng.randint(1, 3)):
         a, b, t = rng.choice(ops).split(), rng.choice(ops).split(), rng.choice(USER_TYPES)
@@ -584,6 +593,13 @@ def gen_type_program(rng):
     toks = [";"]
     for name in USER_TYPES:
         toks += ["typeq", name] + rng.choice(TYPE_BODIES[name]).split() + [";"]
+    # a word for the surface's operation, and types that declare they
+    # expose it
+    if rng.random() < 0.6:
+        toks += ["def", "area", "(", "fn", "[q", "[q", rng.choice(["c:Cl", "c:Cl", "c:Any", "n:Integer", "c:Sb"]), "]",
+                 "[q", rng.choice(["Integer", "Integer", "String", "Any"]), "]", "[q", "1", "]", "]", ")", ";"]
+        for _ in range(rng.randint(0, 2)):
+            toks += ["exposesq", "Sf", rng.choice(["Cl", "Cl", "Sb", "Integer", "Pos", "Sf", "5"]), ";"]
     for use in type_uses(rng):
         toks += use
     return "run " + " ".join(toks)
@@ -798,6 +814,7 @@ def gen_program(rng, max_len):
 
 
 ANON_CLASS = re.compile(r"T_[0-9a-f]+")
+ANON_SURFACE = re.compile(r"Surface\(&\{.*?\}\)")
 
 
 def main():
@@ -867,6 +884,9 @@ def main():
         # a class with no name prints an id the kernel draws at random
         # and the model counts: compare that there is one
         g, l = ANON_CLASS.sub("T_#", g), ANON_CLASS.sub("T_#", l)
+        # a surface with no name prints as the kernel's dump of it, an
+        # address among it (NUR464): compare that there is one
+        g, l = ANON_SURFACE.sub("Surface(&{#})", g), ANON_SURFACE.sub("Surface(&{#})", l)
         if g != l:
             diffs.append((p, g, l))
     print(f"seed {args.seed}: {len(progs)} programs, {len(diffs)} differ, {unmodelled} outside the model"

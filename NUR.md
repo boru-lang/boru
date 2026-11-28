@@ -183,6 +183,8 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR461](#nur461) | A table type's canonical form is the empty list: `print (refine Table Row)` is `[]`, in a list `[[]]`, its `size` is 0 — and `make T` given a table type as its source makes the empty table | the Lean specification's model of the table type, against core/go and the shipped words (2026-11-28) |
 | [NUR462](#nur462) | A table type has no members where its type is asked: the table `make T rows` builds is refused by a parameter, a return, a typed bind and a unification declared `T` — while `is T` is true of every list (`[5] is T`), and a table type itself passes a `List` slot though `List unify` refuses it | the Lean specification's model of the table type, against core/go and the shipped words (2026-11-28) |
 | [NUR463](#nur463) | Two record types that differ only in the ORDER of their fields are equal — `eq` is `true`, and a union of the two keeps one — though field order is part of a record type: they do not unify, and `make` reads a list of values in each one's own order; table types and options types the same | the review of the Lean specification's table type, against core/go and the shipped words (2026-11-28) |
+| [NUR464](#nur464) | A surface no program named prints as Go's dump of its payload, a heap address among it: `print (surface {area: (fnsig [[Self] [Integer]])})` is `Surface(&{ 0xc000232d50 map[] Surface})` — a different text every run | the Lean specification's model of the surface, against core/go and the shipped words (2026-11-28) |
+| [NUR465](#nur465) | A surface has no meet with `Any`: `Shape unify Any` fails, and `def y:Any Shape` is refused — nor with `None`, `Surface`, a union that holds a type exposing it (`Shape unify (C tor Integer)`), or its own content; and the type that exposes it is its meet (`Shape unify C` is `C`) while `C is Shape` is `false` and a parameter `s:Shape` refuses `C` | the Lean specification's model of the surface, against core/go and the shipped words (2026-11-28) |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -4586,5 +4588,91 @@ options and a table type compares their fields in order, as their
 unification does. (Options types unify by NAME, in the left one's order,
 so for them an order-blind equality is the consistent one: the fix is to
 the record and the table.)
+
+---
+
+## NUR464 — a surface no program named prints as a Go dump with a heap address {#nur464}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · silent (output that differs from run to run)
+
+**Rule:** a value's print is a function of the value. A class no program
+named prints `object<Ideal/Class/T_…>{fields}` (its identity is random,
+but it is the class's own, and stable for the run's instances); a named
+surface prints `surface<Surface/Shape>{area}`.
+
+**Divergence:** the surface's print is its node's (`surfaceUnifier.Format`,
+`core/go/surface.go`), and that Behavior is installed only when a
+surface is INSTALLED under a type name. A surface met before that —
+written in place, or bound under a plain name — has no Format, and the
+kernel falls back to `fmt`'s rendering of the payload pointer:
+
+```
+print (surface {area: (fnsig [[Self] [Integer]])})
+  → Surface(&{ 0xc000232d50 map[] Surface})
+```
+
+The fields of `SurfaceInfo` in order: the empty name, the address of the
+`Required` map, the conformance set, the node. The address changes from
+run to run, so does the text — and with it the canonical form, which a
+union's ordering and a deduplication read (NUR449's class).
+
+The Lean specification writes it `Surface(&{…})` (`Canon.lean`), and no
+corpus row pins it.
+
+**Proposed verdict:** resolve by fix — a surface prints its contract
+whether or not it has been named: `surface<>{area}` for one that has no
+name, from the payload, as `ClassTypeInfo`'s print is.
+
+---
+
+## NUR465 — a surface has no meet with `Any` {#nur465}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · loud where a bind is refused, silent otherwise
+
+**Rule:** `Any` is the top: every type unifies with it, and the meet is
+the type. And a type's membership is one question at every boundary
+(`core/go/CLAUDE.md`, "Refine matching").
+
+**Divergence:** a named surface's rule (`surfaceUnifier.Unify`,
+`core/go/surface.go`) is consulted first whenever exactly one side is
+the surface's node, and it asks one thing of the other side, whatever it
+is: does its node — or a node above it — stand in the conformance set.
+`Any` does not; neither does `None`, `Surface`, a union, or the
+surface's own content:
+
+```
+def Shape surface {area: (fnsig [[Self] [Integer]])}
+def C class {r:Integer} ; def area fn [[c:C] [Integer] [1]]
+C exposes Shape
+Shape unify Any                        → fails
+Any unify Shape                        → fails
+def y:Any Shape                        → type_error: value Shape does not unify with declared type Any
+Shape unify Surface                    → fails
+Shape unify (C tor Integer)            → fails   (C exposes Shape)
+(Shape tor Integer) unify (make C {r:1})   → the instance
+```
+
+The same rule answers a TYPE where the membership test does not:
+
+```
+Shape unify C                          → C
+C is Shape                             → false
+def f fn [[s:Shape] [Any] ["hit"]]
+f C                                    → signature_error
+```
+
+(`Match` hands a bare type to the lattice, where `C` is not under
+`Shape`; `Unify` walks the conformance set for it.)
+
+`core/spec/divergent.tsv` pins it, and the Lean specification states it
+(`Unify.lean` `unifyNamed`, `surfaceAgainst`; `Theorems/Surface.lean`
+`nur465_a_surface_asks_only_its_conformance_set`).
+
+**Proposed verdict:** resolve by fix — the surface's rule answers the
+membership question only (one side the surface, the other a VALUE, or a
+type whose conformance is asked); `Any`, `None`, a union and a
+complement keep the rules every other named type has with them. Whether
+a conforming TYPE is a member at a parameter is the maintainer's call:
+the two boundaries should give one answer.
 
 ---
