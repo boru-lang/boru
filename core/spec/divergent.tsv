@@ -2046,3 +2046,21 @@ run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 In
 run ; typeq T ( refineq Function ) ; def n 1 ; def f ( fn [q [q n:Any ] [q Any ] [q n ] ] ) ; f T	1	ERROR:undefined_word	NUR442: a PARAMETER handed one is not bound: the body reads the caller's `n`
 run ; typeq T ( refineq Function ) ; def n 1 ; def n 2 ; def f ( fn [q [q n:Any ] [q Any ] [q 'in' ] ] ) ; f T n	'in' 1	ERROR:undefined_word	NUR442: and the call's close unbinds a name it never bound: the caller's `n` is 1 again, its newest binding gone
 run ; typeq T ( refineq Function ) ; def f ( fn [q [q n:Any ] [q Any ] [q argsq ] ] ) ; f T	[T]	ERROR:undefined_word	(the args list holds it all the same)
+
+# --- a function put to a predicate is data -----------------------------------------
+# The candidate reaches the predicate's body as it stands: nothing steps it. A
+# function value, or a splice marker, put to a predicate is not called or fired.
+run ; typeq Pr ( fnpredq ( fn [q [q n:Function ] [q Any ] [q true ] ] ) ) ; unifyq ( negq/v ) Pr	true	ERROR:undefined_word	A FUNCTION IS A CANDIDATE like any value: the predicate over functions accepts it, and nothing calls it
+run ; typeq Pr ( fnpredq ( fn [q [q n:Any ] [q Any ] [q true ] ] ) ) ; def tf ( fn [q [q n:Pr ] [q Any ] [q 'in' ] ] ) ; tf negq/v	'in'	ERROR:undefined_word	at a slot of the type the same
+run ; typeq Pr ( fnpredq ( fn [q [q n:Any ] [q Any ] [q true ] ] ) ) ; unifyq s( [q 1 2 ] ) Pr	true	ERROR:undefined_word	a splice marker is not fired
+run ; typeq Pr ( fnpredq ( fn [q [q Any ] [q Any ] [q true ] ] ) ) ; unifyq ( negq/v ) Pr	true	ERROR:undefined_word	through an UNNAMED parameter too: the argument is the frame's stack data, discarded at its close
+
+# --- NUR443: an atom that names a type is the type only for a predicate type -------
+# A shape resolved before a type is declared keeps the type's name as an ATOM.
+# The predicate pre-pass looks an atom up; no other kind of type has such an arm.
+run ; def a ( meetq [q Pos ] [q Pos ] ) ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q true ] ] ) ) ; unifyq a [q 5 ]	true	ERROR:undefined_word	NUR443: declared a PREDICATE afterwards, the atom is the type: the list unifies with a list of members
+run ; def a ( meetq [q Pos ] [q Pos ] ) ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q true ] ] ) ) ; unifyq a [q 'x' ]	false	ERROR:undefined_word	NUR443: and not with one of anything else
+run ; def a ( meetq [q Pos ] [q Pos ] ) ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q true ] ] ) ) ; meetq a [q 5 ]	[5]	ERROR:undefined_word	NUR443: the meet is the list of members
+run ; def a ( meetq [q Pos ] [q Pos ] ) ; typeq Pos ( gtq 0 Integer ) ; unifyq a [q 5 ]	false	ERROR:undefined_word	(declared a bounded scalar, the atom is an atom: it unifies with no Integer)
+run ; def a ( meetq [q Pos ] [q Pos ] ) ; typeq Pos d( Integer String ) ; unifyq a [q 5 ]	false	ERROR:undefined_word	(or a union)
+run ; def a ( meetq [q Q ] [q Q ] ) ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q true ] ] ) ) ; typeq Q Pos ; unifyq a [q 5 ]	true	ERROR:undefined_word	NUR443: an atom naming an ALIAS of a predicate type the same

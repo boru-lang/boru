@@ -218,7 +218,8 @@ structure Oracle where
   ask : Value → Value → Option Value
   /-- The TYPE a predicate function was installed as (core/go
       `resolvePredicateRef`, the reverse lookup): a predicate's function,
-      met inside a shape, stands for its type. -/
+      met inside a shape, stands for its type. And the predicate type an
+      ATOM names. -/
   nodeOf : Value → Option Value
   /-- Whether the unification was begun WITH the bindings in hand (core/go
       `UnifyR` against `Unify`): only then is a predicate function looked
@@ -236,12 +237,17 @@ def unarmed (o : Oracle) : Oracle := { o with nodeOf := fun _ => none, armed := 
 
 end Oracle
 
-/-- The predicate TYPE an operand refers to: the type itself, or — where
-    the unification is armed — the type its function was installed as. -/
+/-- The predicate TYPE an operand refers to (core/go
+    `resolvePredicateRef`): the type itself; or — where the unification is
+    armed — the type its function was installed as, and the type an ATOM
+    names. An atom is what a name inside a shape became when the shape
+    was resolved before the type was declared, and what a quoted name is;
+    it is taken for a type ONLY where the type is a predicate (NUR443, as
+    the kernel has it). -/
 def predRef (o : Oracle) (v : Value) : Option Value :=
   match v with
   | .named _ (.fn _ _ _ true) => some v
-  | .fn _ _ _ true => o.nodeOf v
+  | .fn _ _ _ true | .atom _ => o.nodeOf v
   | _ => none
 
 /-- Put a candidate to a predicate type. -/

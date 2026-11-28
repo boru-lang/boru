@@ -162,6 +162,7 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR440](#nur440) | A predicate inside a union or a typed container is not asked at a parameter or a return: with `def Pos fnpred n:Integer [n gt 0] ; def U (Pos tor String)`, `5 is U` is `true` and `def x:U 5` binds — and `def f fn [[n:U][Any][n]] ; f 5` is a `signature_error`, and a return declared `U` raises on `5`; `def Ps [:Pos]`, and `[:Pos]` or `(Pos tor String)` written in place, the same; a refinement in those places is asked | the Lean specification's model of the declared predicate, against core/go and the shipped words (2026-11-28) |
 | [NUR441](#nur441) | The name of a predicate type is taken for a function's by the type installer: `def Pos fnpred … ; def Pos fnpred …` is `type_error: name clash — already a registered function`, and so is redefining it as any other type, where every other type's redefinition stacks (`def Big (Integer gt 10) ; def Big (Integer gt 20)`) | the Lean specification's model of the declared predicate, against core/go and the shipped words (2026-11-28) |
 | [NUR442](#nur442) | A type that sits directly under `Function` cannot be bound to a name: `def T (refine Function) ; def x T ; x` is `undefined word: x` — `def` binds nothing, silently — and so for a predicate type over `Any` (`def Five fnpred n:Any […] ; def x Five`); a PARAMETER handed one is unbound in the body, and the call's close then unbinds the CALLER's variable of that name: `def n 1 ; def f fn [[n:Any][Any]["in"]] ; f T ; n` is `undefined word: n` | the Lean specification's differential fuzzer over the declared predicate, against core/go and the shipped words (2026-11-28) |
+| [NUR443](#nur443) | An atom that names a type is taken for the type only where the type is a predicate: with `def Pos fnpred n:Integer [n gt 0]`, `(quote Pos) unify 5` is `5` and `5 is (quote Pos)` is `true`; with `def Pos (Integer gt 0)`, or a union, both fail — an atom is an atom | review of the Lean specification's model of the declared predicate (PR #585), checked against core/go and the shipped words (2026-11-28) |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -3589,5 +3590,48 @@ specification states it (`Builtin.lean` `Value.bindsNothing`;
 **Proposed verdict:** resolve by fix — `InstallDef` tells a function by
 its PAYLOAD (`FnDefOf(body.Data())`), and keeps the no-install arm for a
 carrier (`body.Carrier()`); a bare type binds as the value it is.
+
+---
+
+## NUR443 — an atom that names a type is the type only for a predicate type {#nur443}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · silent (one kind of type answers to a quoted name, the others do not)
+
+**Rule:** an atom is a value: it unifies with itself and with `Atom`. A
+NAME is resolved to a type where it is written as a word — unification
+resolves the words inside both operands first (`resolveWordsDeep`) —
+and a quoted name is not a word.
+
+**Divergence:** `unifyInner`'s pre-pass asks `resolvePredicateRef` of
+each operand, and that function accepts "Atom naming a predicate-typed
+def (`Pos` after quote/resolve)" beside the type and its function
+(`core/go/unify.go`). No other kind of type has such an arm. So an atom
+that happens to name a predicate type is that type, and an atom that
+names a refinement, a union, a newtype is an atom:
+
+```
+def Pos fnpred n:Integer [n gt 0] ; (quote Pos) unify 5       → 5
+def Pos fnpred n:Integer [n gt 0] ; 5 is (quote Pos)          → true
+def Pos fnpred n:Integer [n gt 0] ; [(quote Pos)] unify [5]   → [5]
+def Pos fnpred n:Integer [n gt 0] ; [(quote Pos)] unify [0]   → unify-fail
+def Pos (Integer gt 0) ; (quote Pos) unify 5                  → unify-fail
+def Pos (Integer gt 0) ; 5 is (quote Pos)                     → false
+def Pos (Integer tor String) ; [(quote Pos)] unify [5]        → unify-fail
+def Pos (Integer gt 0) ; (quote [Pos]) unify [5]              → [5]        (a WORD inside the list is resolved, for every kind)
+```
+
+An atom also arises without a quote: a shape resolved before the type
+was declared keeps the name as an atom, and later means the type — if
+the type turns out to be a predicate.
+
+Found in review of the specification's model (PR #585), which had no
+atom arm. `core/spec/divergent.tsv` pins it through the `fnpredq`
+fixture, and the Lean specification states it (`Unify.lean` `predRef`;
+`Engine.lean` `Defs.predicateNode?`; `Theorems/Predicate.lean`
+`nur443_an_atom_names_only_a_predicate_type`).
+
+**Proposed verdict:** resolve by fix — drop the atom arm: a name is
+resolved where it is a word, for every kind of type alike. (Or, if a
+quoted name is meant to denote its type, say so for every kind.)
 
 ---

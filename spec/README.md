@@ -158,8 +158,9 @@ is used by a unification and not by a parameter or a return (NUR438); an
 error in its body is a silent "not a member" (NUR439); inside a union or
 a typed container it is not asked at a parameter or a return (NUR440);
 its type's name is taken for a function's, and cannot be redefined
-(NUR441); and a type that sits directly under `Function` cannot be bound
-to a name at all (NUR442).
+(NUR441); a type that sits directly under `Function` cannot be bound
+to a name at all (NUR442); and an atom that names a type is taken for
+the type only where the type is a predicate (NUR443).
 Each is marked where it is modelled and where it is pinned. One more is
 stated in the model as the kernel has it but cannot be written in the
 corpus notation: the value `none` in a declaration constrains nothing

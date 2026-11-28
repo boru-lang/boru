@@ -337,7 +337,11 @@ def usurpOver (name : String) (sigs : List Sig) (origIdent ident : Nat) : Value 
 /-- THE TYPE A PREDICATE'S FUNCTION WAS INSTALLED AS (core/go
     `resolvePredicateRef`, the reverse lookup): the type binding whose
     content is this very function. A predicate function nothing installed
-    as a type has none, and is a function like any other. -/
+    as a type has none, and is a function like any other.
+
+    And THE PREDICATE TYPE AN ATOM NAMES: the node the name is bound to as
+    a type — its own, or one it is an alias of — where that is a
+    predicate type. A name bound to any other type has none. -/
 def Defs.predicateNode? (d : Defs) (v : Value) : Option Value :=
   match v with
   | .fn _ _ ident true =>
@@ -346,6 +350,10 @@ def Defs.predicateNode? (d : Defs) (v : Value) : Option Value :=
       | some (.typeBind (.named path (.fn n sg i true)) true) =>
         if i == ident then some (.named path (.fn n sg i true)) else none
       | _ => none
+  | .atom name =>
+    match d.typeNode? name with
+    | some (.named path (.fn n sg i true)) => some (.named path (.fn n sg i true))
+    | _ => none
   | _ => none
 
 /-- Resolve the type-name words inside an inert TYPE SHAPE — a typed
@@ -1660,10 +1668,13 @@ def runRegion (nat : Natives) :
 /-- Run a program to its residual: step to the end, resolve what is
     still parked, refuse an unmatched open paren, then evaluate the
     pending containers left in the result. -/
-def runProgram (nat : Natives) : Nat → Defs → List Value → Except BoruError (List Value × Defs)
-  | 0, _, _ => Engine.outOfFuel
-  | fuel + 1, defs, input => do
-    let e ← steps nat fuel { tape := input, ptr := 0, defs := defs }
+def runProgram (nat : Natives) :
+    Nat → Defs → List Value → Nat → Except BoruError (List Value × Defs)
+  | 0, _, _, _ => Engine.outOfFuel
+  | fuel + 1, defs, input, start => do
+    -- the cells before `start` are values already on the stack: nothing
+    -- steps them
+    let e ← steps nat fuel { tape := input, ptr := start, defs := defs }
     -- a signal no loop took, wherever it was raised: there is no run
     -- left to hand it to
     let outsideLoop (d : Defs) : Except BoruError (List Value × Defs) :=
@@ -1724,21 +1735,25 @@ def askPredicate (nat : Natives) : Nat → Defs → Value → Value → Except B
       match matchStack (oracleAt nat fuel defs) one [cand] { name := name, forceStack := true } with
       | none => pure none
       | some s => do
-        -- the call, with nothing declared to return
-        let call : Value := .fn name [Sig.mk s.params [] s.barrier s.impl false] ident false
+        -- the call. A declared return is NOT enforced on a predicate's
+        -- run, so the signature is called with none — but for one thing a
+        -- declared return does: where a parameter is UNNAMED its argument
+        -- is the frame's own stack data, and the frame's close discards
+        -- what the body left of it (core/go `CallBoru`, the
+        -- unnamed-argument discard). Such a signature keeps its return
+        -- COUNT, with every type `Any`
+        let unnamed := (s.params.filter (·.name.isEmpty)).length
+        let rets : List TypeId := if unnamed > 0 then s.returns.map (fun _ => TAny) else []
+        let call : Value := .fn name [Sig.mk s.params rets s.barrier s.impl false] ident false
         -- the candidate is BOUND as it stands — nothing evaluates it for
         -- the call — so a pending list reaches the body as data, as a
         -- list argument's binding always reads; a pending map is a
         -- program wherever it is read
         let arg := if cand.isPendingActive && cand.isListShape then Value.quoted cand else cand
-        let (out, _) ← runProgram nat fuel defs [arg, call]
-        -- an UNNAMED parameter's argument is the frame's own stack data:
-        -- what the body left of it is not the predicate's result (core/go
-        -- `CallBoru`, the unnamed-argument discard — made where a return
-        -- is declared)
-        let unnamed := (s.params.filter (·.name.isEmpty)).length
-        let extra := min (out.length - s.returns.length) unnamed
-        let out := if s.returns.isEmpty then out else out.drop extra
+        -- and nothing STEPS it: the run begins at the call, with the
+        -- candidate already on the stack — so a function, or a splice
+        -- marker, put to a predicate is data, not a call
+        let (out, _) ← runProgram nat fuel defs [arg, call] 1
         match out with
         | [v] =>
           let noneShape : Bool := match v with
@@ -1793,12 +1808,12 @@ def defaultFuel : Nat := 100000
 /-- Run a program over a binding store and a handler table. -/
 def run (nat : Natives) (defs : Defs) (program : List Value) (fuel : Nat := defaultFuel) :
     Except BoruError (List Value) :=
-  (runProgram nat fuel defs program).map (·.1)
+  (runProgram nat fuel defs program 0).map (·.1)
 
 /-- The bindings a program leaves, when it ends without an error. -/
 def runDefs (nat : Natives) (defs : Defs) (program : List Value) (fuel : Nat := defaultFuel) :
     Option Defs :=
-  match runProgram nat fuel defs program with
+  match runProgram nat fuel defs program 0 with
   | .ok (_, d) => some d
   | .error _ => none
 

@@ -19,13 +19,14 @@
   stands for its type — where the unification was begun with the
   bindings in hand.
 
-  Six things the kernel does that the rule does not say are stated as
+  Seven things the kernel does that the rule does not say are stated as
   the kernel has them, and marked: NUR437 (a Boolean verdict is a value
   where the input type takes a Boolean), NUR438 (the output is used by a
   unification and not by a slot or a return), NUR439 (an error in the
   body is a silent "no"), NUR440 (a predicate inside a shape is not asked
   at a slot), NUR441 (the name of a predicate type is taken for a
-  function's), NUR442 (a type directly under Function is not bound).
+  function's), NUR442 (a type directly under Function is not bound),
+  NUR443 (an atom names a type only where it is a predicate type).
 
   Discharged by `native_decide` over the stated domains.
 -/
@@ -226,6 +227,22 @@ theorem the_body_runs_against_the_bindings_of_the_moment :
           [w "unifyq", .int 5, w "D", w "seen"]) == canonValues [.bool true, .int 1]) = true := by
   native_decide
 
+/-- A FUNCTION PUT TO A PREDICATE IS DATA. The candidate reaches the body
+    as it stands and nothing steps it: a predicate over functions accepts
+    a function value without calling it — through a named parameter, and
+    through an unnamed one, whose argument is the frame's stack data and
+    is discarded at its close. -/
+theorem a_function_put_to_a_predicate_is_data :
+    (let negqV : List Value := [.openParen, .word { name := "negq", forceVal := true }, .closeParen]
+     out (typeqPred "Pr" "n:Function" [.bool true] ++ [w "unifyq"] ++ negqV ++ [w "Pr"]) == bool true &&
+     out (typeqPred "Pr" "n:Any" [.bool true] ++ [w "unifyq"] ++ negqV ++ [w "Pr"]) == bool true &&
+     out (typeqPred "Pr" "Any" [.bool true] ++ [w "unifyq"] ++ negqV ++ [w "Pr"]) == bool true &&
+     out (typeqPred "Pr" "n:Any" [.bool true]
+            ++ [.endMark, w "def", w "f", .openParen, w "fn",
+                quot [quot [w "n:Pr"], quot [w "Any"], quot [.str "in"]], .closeParen, .endMark,
+                w "f", .word { name := "negq", forceVal := true }]) == one (.str "in")) = true := by
+  native_decide
+
 /-! ## As the kernel has it -/
 
 /-- AS THE KERNEL HAS IT (NUR437): A BOOLEAN IS A VALUE WHERE THE INPUT
@@ -347,6 +364,35 @@ theorem nur442_a_type_under_function_is_not_bound :
      out (fnType ++ [w "def", w "n", .int 1, .endMark] ++ defF "n:Any" "Any" ++ [w "f", w "T"]) == ints [1] &&
      out (fnType ++ [w "def", w "n", .int 1, .endMark, w "def", w "n", .int 2] ++ defF "n:Any" "Any"
             ++ [w "f", w "T", .endMark, w "n"]) == ints [2, 1]) = true := by
+  native_decide
+
+/-- AS THE KERNEL HAS IT (NUR443): AN ATOM NAMES A TYPE ONLY WHERE IT IS A
+    PREDICATE TYPE. A shape resolved before a type is declared keeps the
+    type's name as an atom. Where the unification is armed, an atom that
+    names a predicate type is looked up and stands for it — alone, or
+    inside a shape — and one that names any other type is an atom, which
+    no Integer unifies with. Begun without the bindings, no atom is
+    looked up. -/
+theorem nur443_an_atom_names_only_a_predicate_type :
+    (let atomOracle : Oracle :=
+       { posOracle with nodeOf := fun v => if v == posPred || v == .atom "Pos" then some posNode else none }
+     let bigDefs : Defs := Boru.Core.Negation.installed "Big" (.bounded TInteger (some (.int 10)) false none false)
+     let posDefs : Defs := Boru.Core.Negation.installed "Pos" posPred
+     unifyO atomOracle (.atom "Pos") (.int 5) == some (.int 5) &&
+     unifyO atomOracle (.atom "Pos") (.int 0) == none &&
+     unifyO atomOracle (quot [.atom "Pos"]) (quot [.int 5]) == some (quot [.int 5]) &&
+     unifyO atomOracle (.atom "Other") (.int 5) == none &&
+     unifyO atomOracle.unarmed (.atom "Pos") (.int 5) == none &&
+     Defs.predicateNode? posDefs (.atom "Pos") == some posNode &&
+     Defs.predicateNode? bigDefs (.atom "Big") == none &&
+     Defs.predicateNode? posDefs (.atom "Nope") == none &&
+     -- through the machine: a list resolved BEFORE the type was declared
+     (let early : List Value :=
+        [.endMark, w "def", w "a", .openParen, w "meetq", quot [w "Pos"], quot [w "Pos"], .closeParen, .endMark]
+      out (early ++ [w "typeq", w "Pos"] ++ predTok "n:Integer" "Any" [.bool true]
+             ++ [.endMark, w "unifyq", w "a", quot [.int 5]]) == bool true &&
+      out (early ++ [w "typeq", w "Pos", .openParen, w "gtq", .int 0, .typeLit TInteger, .closeParen,
+                     .endMark, w "unifyq", w "a", quot [.int 5]]) == bool false)) = true := by
   native_decide
 
 end Boru.Core.Predicate
