@@ -100,6 +100,17 @@ inductive Value where
       lattice: its parent's path, then its name and its number
       (`mintedPath`). -/
   | named (path : TypeId) (body : Value)
+  /-- A NOMINAL node: the newtype `refine Base` makes (core/go
+      `MintRefinePrefab`). It is minted under its base and carries NO
+      content: its members are the values TAGGED with it, and nothing
+      else. Until a name is bound to it, it has none — its path's name is
+      empty. -/
+  | newtype (path : TypeId)
+  /-- A value TAGGED with a type a program defined (core/go
+      `MintRetagged`): the same payload, sitting at the newtype's node
+      instead of its own. It is the one way a value comes to be under a
+      minted node. -/
+  | tagged (path : TypeId) (v : Value)
   /-- A TYPE BINDING, as the binding store holds it: the name is bound to
       a lattice NODE — one MINTED for it, or an existing one it adopted
       (an alias). Only the store holds this; read, the binding is its
@@ -315,6 +326,7 @@ questions. -/
 def isBareTypeNode : Value → Bool
   | typeLit _ => true
   | named _ _ => true
+  | newtype _ => true
   | quoted v => isBareTypeNode v
   | _ => false
 
@@ -323,6 +335,7 @@ def isBareTypeNode : Value → Bool
 def isTypeLiteral : Value → Bool
   | typeLit t => t != "None"
   | named _ _ => true
+  | newtype _ => true
   | _ => false
 
 def isWord : Value → Bool | word _ => true | _ => false
@@ -352,6 +365,8 @@ def typeOf : Value → TypeId
   | none => "None"
   | typeLit t => t
   | named path _ => path
+  | newtype path => path
+  | tagged path _ => path
   | typeBind node _ => typeOf node
   | list _ _ => "Node/List"
   | map _ _ => "Node/Map"
@@ -380,6 +395,21 @@ def unquote : Value → Value
   | quoted v => unquote v
   | v => v
 
+/-- The payload under a tag: what a tagged value was before it was
+    tagged. -/
+def untag : Value → Value
+  | tagged _ v => untag v
+  | quoted v => untag v
+  | v => v
+
+/-- The lattice node a bare type IS: a builtin's, a newtype's, a named
+    type's. -/
+def bareType? : Value → Option TypeId
+  | typeLit t => some t
+  | newtype p => some p
+  | named p _ => some p
+  | _ => Option.none
+
 /-- A marker the step loop reads structurally: it is never an operand. -/
 def isStructural : Value → Bool
   | forward _ _ | defCleanup _ _ _ | returnCheck _ _ _ | mark _ | move _ _ => true
@@ -404,6 +434,7 @@ def Value.size : Value → Nat
   | .parenExpr items => 1 + sizeList items
   | .splice v => 1 + v.size
   | .named _ body => 1 + body.size
+  | .tagged _ v => 1 + v.size
   | .typeBind node _ => 1 + node.size
   | .quoted v => 1 + v.size
   | .applied v => 1 + v.size
@@ -439,5 +470,58 @@ end
 /-- A pending list or map whose evaluation would change it (core/go
     `IsPendingActiveContainer`): not yet its own data. -/
 def Value.isPendingActive (v : Value) : Bool := v.isPendingContainer && v.bearsActive
+
+/-! ## Renaming a node
+
+The kernel NAMES a newtype in place: `def Pos (refine Integer)` gives the
+one anonymous node its name, and every holder of that node — a binding, a
+value tagged with it, a signature declared with it — reads the name from
+then on. A path is the model's identity for a node, and holds the name:
+so naming rewrites the path wherever the bindings hold it. -/
+
+mutual
+/-- Every type path inside a value, mapped. -/
+def Value.mapTypes (f : TypeId → TypeId) : Value → Value
+  | .typeLit t => .typeLit (f t)
+  | .named p b => .named (f p) (b.mapTypes f)
+  | .newtype p => .newtype (f p)
+  | .tagged p v => .tagged (f p) (v.mapTypes f)
+  | .typeBind n m => .typeBind (n.mapTypes f) m
+  | .list es e => .list (mapTypesList f es) e
+  | .map en e => .map (mapTypesEntries f en) e
+  | .typedList c es => .typedList (c.mapTypes f) (mapTypesList f es)
+  | .typedMap c en => .typedMap (c.mapTypes f) (mapTypesEntries f en)
+  | .disjunct alts => .disjunct (mapTypesList f alts)
+  | .parenExpr items => .parenExpr (mapTypesList f items)
+  | .splice v => .splice (v.mapTypes f)
+  | .quoted v => .quoted (v.mapTypes f)
+  | .applied v => .applied (v.mapTypes f)
+  | .fn name sigs ident => .fn name (mapTypesSigs f sigs) ident
+  | v => v
+def mapTypesList (f : TypeId → TypeId) : List Value → List Value
+  | [] => []
+  | v :: vs => v.mapTypes f :: mapTypesList f vs
+def mapTypesEntries (f : TypeId → TypeId) : List (String × Value) → List (String × Value)
+  | [] => []
+  | (k, v) :: es => (k, v.mapTypes f) :: mapTypesEntries f es
+def mapTypesOpts (f : TypeId → TypeId) : List (Option Value) → List (Option Value)
+  | [] => []
+  | none :: os => none :: mapTypesOpts f os
+  | some v :: os => some (v.mapTypes f) :: mapTypesOpts f os
+def mapTypesSigs (f : TypeId → TypeId) : List Sig → List Sig
+  | [] => []
+  | .mk params returns barrier impl full :: ss =>
+    .mk (mapTypesParams f params) (returns.map f) barrier (mapTypesImpl f impl) full :: mapTypesSigs f ss
+def mapTypesParams (f : TypeId → TypeId) : List Param → List Param
+  | [] => []
+  | .mk name type none q ta o raw :: ps => .mk name (f type) none q ta o raw :: mapTypesParams f ps
+  | .mk name type (some pat) q ta o raw :: ps =>
+    .mk name (f type) (some (pat.mapTypes f)) q ta o raw :: mapTypesParams f ps
+def mapTypesImpl (f : TypeId → TypeId) : Impl → Impl
+  | .native key => .native key
+  | .boru body captured anonymous frameState rpats =>
+    .boru (mapTypesList f body) (mapTypesEntries f captured) anonymous frameState (mapTypesOpts f rpats)
+  | .usurp orig barrier => .usurp (orig.mapTypes f) barrier
+end
 
 end Boru.Core

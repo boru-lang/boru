@@ -745,6 +745,62 @@ func coreSpecRegistry(t *testing.T) *Registry {
 		}),
 		BarrierPos: 2,
 	})
+	// refineq is the door onto the NOMINAL NEWTYPE: `refineq Base` mints
+	// the anonymous subtype a bare `refine Base` makes (MintRefinePrefab) and
+	// answers its type literal, which `typeq Name ( refineq Base )` then
+	// names — InstallType's rename-and-bind arm. It is the shipped handler's
+	// body (lang's refineBareHandler): a base that carries content answers
+	// the content, and any other type body answers itself.
+	r.Register("refineq", Signature{
+		Params:   []FnParam{{Name: "base", Type: TAny}},
+		TypeArgs: map[int]bool{0: true},
+		Returns:  []*Type{TAny},
+		Impl: Go(func(a []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
+			base := a[0]
+			if !IsBareTypeNode(&base) {
+				return []Value{base}, nil
+			}
+			if content, ok := TypeContentOf(base); ok {
+				return []Value{content}, nil
+			}
+			return []Value{NewTypeLiteral(reg.Types.MintRefinePrefab(NodeOf(&base)))}, nil
+		}),
+		BarrierPos: 1,
+	})
+	// tagq is the TYPED BIND's construction — what `def x:T v` does to v
+	// (basic's defTypedHandler). For a nominal newtype the value is unified
+	// with the newtype's nearest BUILTIN ancestor and, where that holds,
+	// handed back RETAGGED with the newtype (MintRetagged): the one way a
+	// value comes to carry a type a program defined. For any other type the
+	// answer is the unification's. A value that does not unify is the
+	// fixture's own error.
+	r.Register("tagq", Signature{
+		Params:   []FnParam{{Name: "t", Type: TAny}, {Name: "v", Type: TAny}},
+		TypeArgs: map[int]bool{0: true},
+		Returns:  []*Type{TAny},
+		Impl: Go(func(a []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
+			refused := &BoruError{Code: "fixture_not_a_member", Detail: "tagq: the value does not unify with the type"}
+			if def := ValueType(a[0]); IsBareTypeNode(&a[0]) && def.Origin() == OriginUserDef && !HasConstraintUnify(def) {
+				root := def.Parent()
+				for root != nil && root.Origin() == OriginUserDef {
+					root = root.Parent()
+				}
+				if root == nil {
+					return nil, refused
+				}
+				if _, ok := Unify(a[1], NewTypeLiteral(root)); !ok {
+					return nil, refused
+				}
+				return []Value{MintRetagged(&a[1], def)}, nil
+			}
+			unified, ok := UnifyR(a[1], a[0], reg)
+			if !ok {
+				return nil, refused
+			}
+			return []Value{unified}, nil
+		}),
+		BarrierPos: 2,
+	})
 	// afn0q builds an anonymous function of NO parameters — `afn0q [q body…
 	// ]` — which afn, taking one parameter name, cannot. Such a function is
 	// the one value whose call needs nothing beside it, and the kernel

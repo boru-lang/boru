@@ -81,6 +81,7 @@ def looksLikeTypeName (name : String) : Bool :=
 def boundType (d : Defs) (name : String) : Option (TypeId × Option Value) :=
   match d.top? name with
   | some (.typeLit t) => some (t, none)
+  | some (.newtype path) => some (path, none)
   -- a VALUE binding that holds a type a program minted names that type
   -- too: the node, with its membership rule
   | some (.named path body) => some (path, some (.named path body))
@@ -95,6 +96,8 @@ def boundType (d : Defs) (name : String) : Option (TypeId × Option Value) :=
 def typeBound (d : Defs) (name : String) : Option (TypeId × Option Value) :=
   match d.typeNode? name with
   | some (.typeLit t) => some (t, none)
+  -- a newtype is nominal: its path is the whole of the slot's type
+  | some (.newtype path) => some (path, none)
   | some (.named path body) => some (path, some (.named path body))
   | _ => none
 
@@ -132,6 +135,7 @@ def resolveSigChild (d : Defs) : Nat → Value → Value
     its family with itself as the pattern. -/
 def resolveSigType (d : Defs) : Value → R (TypeId × Option Value)
   | .typeLit t => pure (t, none)
+  | .newtype path => pure (path, none)
   | v@(.named path _) => pure (path, some v)
   | .word w =>
     match typeBound d w.name with

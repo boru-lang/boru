@@ -43,7 +43,7 @@ LITS = ["0", "1", "2", "5", "7", "-3", "'a'", "'x'", "true", "false", "none", "n
 TYPES = ["Integer", "String", "Any", "None", "List", "Map", "Boolean", "Word", "Scalar/String"]
 # names a program may have bound as TYPES (`typeq`): a union, a singleton,
 # a typed list, a map shape, an alias
-USER_TYPES = ["Foo", "One", "Lst", "Shp", "Al"]
+USER_TYPES = ["Foo", "One", "Lst", "Shp", "Pos", "Q", "Al"]
 TYPES += USER_TYPES
 NAMES = ["x", "y", "n", "nosuchword", "w", "w", "m", "z", "z"]
 MARKS = ["(", ")", ";"]
@@ -329,7 +329,13 @@ TYPE_BODIES = {"Foo": ["d( Integer String )", "d( Integer String )", "d( 1 2 )",
                "One": ["1", "1", "7", "'a'", "true", "none", "0"],
                "Lst": ["[: Integer ]", "[: Integer ]", "[q 1 2 ]", "[: String ]", "[q ]", "[: Foo ]", "[q Integer ]"],
                "Shp": ["{q a: Integer }", "{q a: 1 }", "{q }", "{: Integer }", "{q a: Integer b: String }"],
-               "Al": ["Integer", "Integer", "String", "Foo", "One", "List", "Any", "None"]}
+               "Al": ["Integer", "Integer", "String", "Foo", "One", "List", "Any", "None", "Pos"],
+               # NEWTYPES: `refineq Base` mints an anonymous nominal subtype,
+               # and the name it is bound to names it. `Q` is one over `Pos`
+               # — or over another base, or an alias of it
+               "Pos": ["( refineq Integer )", "( refineq Integer )", "( refineq Integer )", "( refineq String )",
+                       "( refineq Boolean )", "( refineq Number )", "( refineq One )", "( refineq Any )"],
+               "Q": ["( refineq Pos )", "( refineq Pos )", "( refineq Integer )", "Pos", "( refineq List )"]}
 
 
 def type_uses(rng):
@@ -342,7 +348,11 @@ def type_uses(rng):
                             "d( Integer String )", "d( 1 2 )", "d( String Boolean )", "[ addq 1 2 ]",
                             "{ a: p( addq 0 1 ) }", "[: Foo ]", "[: One 1 ]", "d( Foo Boolean )", "{ a: One }",
                             "[q Foo ]", "[q One ]", "( negq -1 )", "[: Al ]", "d( Al Boolean )", "{: One }",
-                            "[: Lst ]", "{: Foo a: 1 }"]
+                            "[: Lst ]", "{: Foo a: 1 }",
+                            # values TAGGED with a newtype, and shapes over one
+                            "( tagq Pos 5 )", "( tagq Pos 5 )", "( tagq Pos 7 )", "( tagq Q 5 )", "( tagq Pos 'a' )",
+                            "( tagq Pos true )", "( tagq Al 5 )", "( tagq One 1 )", "( tagq Foo 5 )", "[: Pos ]",
+                            "{: Pos }", "d( Pos String )", "[ ( tagq Pos 5 ) ]", "[q 5 ]", "[q 7 5 ]", "( refineq Pos )"]
     uses = []
     for _ in range(rng.randint(1, 3)):
         a, b, t = rng.choice(ops).split(), rng.choice(ops).split(), rng.choice(USER_TYPES)
@@ -376,6 +386,8 @@ def type_uses(rng):
              ")", ";", "tf"] + rng.choice([["[:", t, "]", "[", "typeq", t] + b + ["]"],
                                            ["[", "typeq", t] + b + ["]", "[:", t, "]"]]),
             ["typeq", rng.choice(["Zed", "Foo/Bar", "Integer", "Lst/Foo", "zed", "Foo"])] + a + [";", "Zed"],
+            ["patq"] + a, ["sumq"] + a + b, ["forq"] + a + ["[q", "i", "]"],
+            ["ifq", "[q"] + a + ["]", "[q", "'y'", "]", "[q", "'n'", "]"],
         ]))
     return uses
 

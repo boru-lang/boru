@@ -39,7 +39,8 @@ def rendersFalse : Nat → Value → Bool
 
 /-- Is the value true? -/
 def coerceBoolean (v : Value) : Bool :=
-  match v.unquote with
+  -- a tagged value is as true as its payload
+  match v.untag with
   | .bool b => b
   | .int n => n != 0
   | .bigInt n => n != 0
@@ -56,6 +57,9 @@ def coerceBoolean (v : Value) : Bool :=
   | .typeLit t =>
     !(conforms t TBoolean || conforms t "Scalar/Number" || t == TNone
       || nodeFamily t == TList || nodeFamily t == TMap)
+  -- a type a program defined is read the same way, by where it sits: a
+  -- newtype or a singleton under Boolean or a number is false
+  | .newtype t | .named t _ => !(conforms t TBoolean || conforms t "Scalar/Number")
   -- a union renders as its alternatives
   | .disjunct alts => !rendersFalse (v.size + 1) (.disjunct alts)
   | .atom name => name != "false" && !name.isEmpty

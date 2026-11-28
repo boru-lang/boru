@@ -145,6 +145,10 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR423](#nur423) | A union met inside a typed container comes back as a ZERO: with `def U (Integer tor String)`, `(quote [U]) unify [:Integer]` is `[0]` — the element's meet is `Integer`, and the kernel hands back the union's payload retagged Integer, which every reader takes for 0 (`['']` under `[:String]`); core/ts and the Lean specification answer `[Integer]` | the Lean specification's differential fuzzer over type installation, against core/go, core/ts and the shipped words (2026-11-28) |
 | [NUR424](#nur424) | `true`, `false` or an unbound name written AFTER a word is not taken at a slot of a named type that admits it: with `def Foo (String tor Boolean) ; def f fn [[n:Foo][Any][n]]`, `f true` is `no signature matches (got Word)` where `true f` and `f (true)` are `true` — and where the same union written in place of the name takes `f true` | the Lean specification's differential fuzzer over type installation, against core/go and the shipped words (2026-11-28) |
 | [NUR425](#nur425) | A typed container over a SINGLETON's name is dead as a parameter's or a return's declaration: with `def One 1`, `def f fn [[m:[:One]][Any][9]] ; f [1]` is `no signature matches` and a return declared `[:One]` rejects `[1]` ("expected [:word(One)]") — though `[1] is [:One]` is `true`, the same list under a name of its own (`def L [:One]`, `m:L`) takes `[1]`, and over a union's name the declaration works | review of the Lean specification's model of type installation (PR #581), checked against core/go and the shipped words (2026-11-28) |
+| [NUR426](#nur426) | A value tagged with a newtype unifies with ANY value of a type above the newtype, whatever the two hold: with `def Pos (refine Integer) ; def x:Pos 5`, `x unify 7` is `5`, `x is 7` is `true`, `[x] unify [7]` is `[5]`, and a function whose parameter is the literal `7` takes `x` — where `x eq 7` is `false` and two values of ONE type unify only when equal | the Lean specification's model of the nominal newtype, against core/go and the shipped words (2026-11-28) |
+| [NUR427](#nur427) | A plain value unifies with a newtype only when its own type IS the newtype's base: `5 unify Pos` holds for `Pos (refine Integer)` and fails for `N (refine Number)`; `"a" unify S` fails for `S (refine String)` — a string sits at ProperString — so `["a"] unify [:S]` fails and a typed list of a String newtype admits no written string, though `def x:S "a"` binds one; and `L unify List` fails for `L (refine List)` where `L unify Node` holds | the Lean specification's model of the nominal newtype, against core/go and the shipped words (2026-11-28) |
+| [NUR428](#nur428) | A value bound under a newtype of a type ABOVE its own loses its own type: `def N (refine Number) ; def x:N 5 ; x` prints `N({5})` — the kernel's debug dump — `[x]` is `[N({5})]`, `x is Integer` is `false`, and no Integer-typed parameter takes it, where under `Pos (refine Integer)` the same value prints `5` and is an Integer; `def T (refine Any) ; def x:T 5` the same | the Lean specification's model of the nominal newtype, against core/go and the shipped words (2026-11-28) |
+| [NUR429](#nur429) | A bare type as a condition is false for `Integer`, `Boolean`, `List`, `Map` and `None`, and a type a program defines under a number or Boolean is false with them — but a type defined under List, Map or None is TRUE: `if List ["y"] ["n"]` is `n` and `def L (refine List) ; if L ["y"] ["n"]` is `y`; the same for `def L [:Integer]`, a map shape, and a newtype of None; `convert Boolean` agrees with `if` | the Lean specification's differential fuzzer over the nominal newtype, against core/go and the shipped words (2026-11-28) |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -2784,5 +2788,182 @@ is resolved everywhere else; the kernel's answers are pinned in
 name a type binding", which `TopTypeBody` already answers: substitute the
 body whatever its kind, as the installer's own resolution of `def L
 [:One]` does.
+
+---
+
+## NUR426 — a tagged value unifies with any value of a type above its newtype {#nur426}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · silent (a wrong match)
+
+**Rule:** two concrete values unify exactly when they are the same value
+(`core/go/unify.go` `unifySameOrSubtype`: "same type, different literal
+values" is a failure). A newtype is nominal — "symmetric-strict, like
+Haskell/Rust/Go newtypes" (`core/go/CLAUDE.md`) — so a `Pos` is, if
+anything, FURTHER from a plain Integer than another Integer is.
+
+**Divergence:** `unifySameOrSubtype` compares payloads only when the two
+types are EQUAL. When one type is strictly under the other it answers
+the narrower side without looking at either payload — the arm written
+for a type against a type:
+
+```go
+if aType.IsSubtypeOf(bType) { return a, nil }
+if bType.IsSubtypeOf(aType) { return b, nil }
+```
+
+Builtin values never reach it — no value's type is strictly under
+another value's type — but a value tagged with a newtype sits strictly
+under its base:
+
+```
+def Pos (refine Integer) ; def x:Pos 5
+x unify 7                                         → 5 true
+x is 7                                            → true
+[x] unify [7]                                     → [5] true
+def f fn [[n:7][Any]["seven"]] ; f x              → seven
+case x [7 ["seven"]] ["other"]                    → takes the 7 arm
+x eq 7                                            → false
+def y:Pos 7 ; x unify y                           → unify-fail      (one type: the payloads are compared)
+```
+
+So a literal pattern, a `case` arm and `is` all take a newtype's value
+for any literal of its base. `core/spec/divergent.tsv` pins it through
+the `tagq` fixture, and the Lean specification states it
+(`Unify.lean` `unifySameOrSubtype`; `Theorems/Newtype.lean`
+`nur426_a_tagged_value_unifies_with_any_value_above_it`).
+
+**Proposed verdict:** resolve by fix — the subtype arm is for a pair with
+a TYPE in it; two concrete values are compared by value whatever their
+tags (`ValuesEqual` over the payloads), the answer being the narrower
+side when they are equal.
+
+---
+
+## NUR427 — a plain value unifies with a newtype only at the newtype's exact base {#nur427}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · loud (`unify-fail`) but uneven
+
+**Rule:** a newtype of `T` is a nominal subtype of `T`, and the typed
+bind — `def x:S v` — tags any value of `T` with it: basic's
+`defTypedHandler` walks to "the nearest builtin ancestor and unif[ies]
+against THAT", noting that "a sibling-of-constraint kernel subtype
+(ProperString …) wouldn't match the immediate parent literal but does
+match the shared kernel base".
+
+**Divergence:** unification proper has no such walk. A plain value meets
+a newtype only through `unifySameOrSubtype`'s subtype arm, which needs
+the NEWTYPE to be under the VALUE's type. An Integer sits at Integer, so
+a newtype of Integer qualifies. A string sits at ProperString or
+EmptyString; an Integer is not at Number; a list is met by the List
+literal's own rule, which wants a list on the other side:
+
+```
+def Pos (refine Integer) ; 5 unify Pos            → Pos true
+def N (refine Number) ; 5 unify N                 → unify-fail
+def N (refine Number) ; [5] unify [:N]            → unify-fail
+def S (refine String) ; "a" unify S               → unify-fail
+def S (refine String) ; ["a"] unify [:S]          → unify-fail
+def S (refine String) ; def x:S "a" ; typeof x    → S              (the typed bind tags it)
+def S (refine String) ; def x:S "a" ; [x] unify [:S]   → ['a'] true
+def S (refine String) ; def x:S "a" ; x unify "a" → unify-fail     (against NUR426's x unify 7 → 5)
+def L (refine List) ; L unify Node                → L true
+def L (refine List) ; L unify List                → unify-fail
+def L (refine List) ; [1 2] unify L               → unify-fail
+```
+
+So whether `[v] unify [:T]` narrows its elements into a newtype depends
+on whether the base happens to be a leaf that values sit at exactly.
+
+`core/spec/divergent.tsv` pins it, and the Lean specification states it
+(`Unify.lean`; `Theorems/Newtype.lean`
+`nur427_a_newtype_unifies_only_with_a_value_at_its_base`).
+
+**Proposed verdict:** resolve by fix — one rule for "is this value of the
+newtype's base", the typed bind's: the value against the newtype's
+nearest builtin ancestor. Unification of a plain value with a newtype
+asks that, and `L unify List` is settled by the lattice like every other
+type-against-type pair.
+
+---
+
+## NUR428 — a value under a newtype of a type above its own loses its type {#nur428}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · silent (a debug dump where a number was)
+
+**Rule:** a tagged value is its payload under another name: `def Pos
+(refine Integer) ; def x:Pos 5 ; x` prints `5`, `x add 1` is `6`, and `x`
+is an Integer. ADR-015: canon always round-trips.
+
+**Divergence:** the typed bind retags the value with the newtype
+(`MintRetagged`), replacing its Parent — and the value's own leaf was
+its Parent. Under a newtype of the leaf itself nothing is lost: the
+newtype is under the leaf. Under a newtype of a type ABOVE the leaf the
+value is no longer under its leaf at all, and everything keyed on the
+leaf goes: the renderer walks up from the newtype, finds no formatter
+before the root, and falls back to the engine's debug print:
+
+```
+def N (refine Number) ; def x:N 5 ; x             → N({5})
+def N (refine Number) ; def x:N 5 ; [x]           → [N({5})]
+def N (refine Number) ; def x:N 5 ; x is Integer  → false
+def N (refine Number) ; def x:N 5 ; typeof x      → N
+def N (refine Number) ; def x:N 5 ; x add 1       → 6        (`add` is declared over Number)
+def T (refine Any) ; def x:T 5 ; x                → T({5})
+def Pos (refine Integer) ; def x:Pos 5 ; x        → 5
+```
+
+`N({5})` is not source: it does not parse back. A parameter declared
+`n:Integer` refuses `x` (the corpus's `addq`, declared over Integer,
+shows it). A String under a newtype of String still renders, because
+String itself — not its two leaves — carries the string renderer.
+
+`core/spec/divergent.tsv` pins it, and the Lean specification states it
+(`Canon.lean`, the tagged arm; `Theorems/Newtype.lean`
+`nur428_tagged_above_its_own_type_a_value_loses_it`).
+
+**Proposed verdict:** resolve by fix — a value keeps what its payload is:
+render, and decide leaf membership, from the payload kind when the
+Parent chain does not pass through the payload's own leaf (or refuse a
+newtype of a non-leaf at `refine`, if a newtype is meant to be of a
+value-bearing type only).
+
+---
+
+## NUR429 — a type defined under List, Map or None is true as a condition {#nur429}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · silent
+
+**Rule:** design/TRUTHINESS.0.md's one rule is presence, and a bare type
+has no payload to be present: `Integer`, `Boolean`, `List`, `Map` and
+`None` are false as a condition (`core/go/core_helpers.go`
+`CoerceBoolean`).
+
+**Divergence:** the test reads a number or a Boolean type by
+CONFORMANCE and a list, a map and None by the builtin node itself. A
+type a program defines under a number or Boolean is false with its
+base; one defined under List, Map or None is true:
+
+```
+if Integer ["y"] ["n"]                            → n
+def P (refine Integer) ; if P ["y"] ["n"]         → n
+def One 1 ; if One ["y"] ["n"]                    → n
+if List ["y"] ["n"]                               → n
+def L (refine List) ; if L ["y"] ["n"]            → y
+def L [:Integer] ; if L ["y"] ["n"]               → y
+if Map ["y"] ["n"]                                → n
+def M {a:Integer} ; if M ["y"] ["n"]              → y
+if None ["y"] ["n"]                               → n
+def N (refine None) ; if N ["y"] ["n"]            → y
+convert Boolean List  /  def L (refine List) ; convert Boolean L   → false / true
+```
+
+Found by the specification's differential fuzzer once it drew a newtype
+as an `if` condition (`spec/tools/diff-fuzz.py`). `core/spec/divergent.tsv`
+pins it, and the Lean specification states it (`Truth.lean`
+`coerceBoolean`; `Theorems/Newtype.lean`
+`nur429_a_type_defined_under_list_is_true`).
+
+**Proposed verdict:** resolve by fix — read every family by conformance:
+a type under List, Map or None is false as its base is.
 
 ---

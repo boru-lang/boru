@@ -175,17 +175,22 @@ def compareValues : Nat → Value → Value → Ordering
     let b := b.unquote
     let ta := if a.isConcrete then nodeFamily a.typeOf else a.typeOf
     let tb := if b.isConcrete then nodeFamily b.typeOf else b.typeOf
+    -- a TAGGED value is ordered by its payload, in the family its type
+    -- sits in: a tag changes where a value sits, not what it holds
+    let (typeA, typeB) := (a.typeOf, b.typeOf)
+    let a := a.untag
+    let b := b.untag
     -- a bare type before any concrete value of the family; two by rank
     let prologue : Option Ordering :=
       match a.isBareTypeNode, b.isBareTypeNode with
       | true, false => some .lt
       | false, true => some .gt
-      | true, true => some (compareTypes a.typeOf b.typeOf)
+      | true, true => some (compareTypes typeA typeB)
       | false, false => none
     match comparerFamily? ta tb with
     | some "Scalar" =>
       -- two scalars of different families: by rank
-      compareTypes a.typeOf b.typeOf
+      compareTypes typeA typeB
     | some fam =>
       match prologue with
       | some o => o

@@ -92,7 +92,7 @@ mutual
     disjunct, a function — and, for a list or a map, holding only such
     values. `[1 2]` is one; `[Integer]` and `[: Integer ]` are not. -/
 def Value.isPlain : Value → Bool
-  | .typeLit _ | .named _ _ | .typedList _ _ | .typedMap _ _ | .disjunct _ | .fn _ _ _ => false
+  | .typeLit _ | .named _ _ | .newtype _ | .typedList _ _ | .typedMap _ _ | .disjunct _ | .fn _ _ _ => false
   | .list elems _ => allPlain elems
   | .map entries _ => allPlainEntries entries
   | .quoted v => v.isPlain
@@ -123,6 +123,19 @@ def unifySameOrSubtype (a b : Value) : Option Value :=
   else if isSubtype ta tb then some a
   else if isSubtype tb ta then some b
   else none
+
+/-- THE TYPED BIND'S CONSTRUCTION, inside a typed container (core/go
+    `reparentSwappedElem`). The meet of a value with a NEWTYPE over its
+    type is the newtype — a type, where a value went in. A typed
+    container's element is not replaced by a type: the element is handed
+    back TAGGED with it.
+
+    The kernel retags whatever concrete thing went in, a union among
+    them, and a union retagged reads as its new type's zero (NUR423); the
+    rule is for a VALUE, and is stated for one. -/
+def retagNarrowed (src unified : Value) : Value :=
+  if unified.isBareTypeNode && src.isConcrete && src.isPlain then .tagged unified.typeOf src.untag
+  else unified
 
 mutual
 
@@ -162,9 +175,9 @@ def unifyInner : Nat → Value → Value → Option Value
         else if aNode || bNode then
           let other := if bNode then a else b
           if other.isMapShape || other.isListShape then some other
-          else match other with
-            | .typeLit t => if conforms t TNode then some other else none
-            | _ => none
+          else match other.bareType? with
+            | some t => if conforms t TNode then some other else none
+            | none => none
         else
           let aListLit := a == .typeLit TList
           let bListLit := b == .typeLit TList
@@ -356,13 +369,15 @@ def unifyZip : Nat → List Value → List Value → Option (List Value)
     | _, _ => none
   | _ + 1, _, _ => none
 
-/-- Every element against one child constraint. -/
+/-- Every element against one child constraint. An element NARROWED INTO
+    A NEWTYPE — its meet with the child is the newtype itself — is the
+    element, tagged (`retagNarrowed`). -/
 def unifyAllWith : Nat → Value → List Value → Option (List Value)
   | 0, _, _ => none
   | _ + 1, _, [] => some []
   | fuel + 1, c, x :: xs =>
     match unifyInner fuel c x, unifyAllWith fuel c xs with
-    | some u, some us => some (u :: us)
+    | some u, some us => some (retagNarrowed x u :: us)
     | _, _ => none
 
 def unifyEntriesWith : Nat → Value → List (String × Value) → Option (List (String × Value))
@@ -370,7 +385,7 @@ def unifyEntriesWith : Nat → Value → List (String × Value) → Option (List
   | _ + 1, _, [] => some []
   | fuel + 1, c, (k, x) :: xs =>
     match unifyInner fuel c x, unifyEntriesWith fuel c xs with
-    | some u, some us => some ((k, u) :: us)
+    | some u, some us => some ((k, retagNarrowed x u) :: us)
     | _, _ => none
 
 /-- Two plain maps: CLOSED. Every key of either must unify with the

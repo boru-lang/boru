@@ -317,6 +317,7 @@ def sigTypeMatchesAsType (v : Value) (t : TypeId) : Bool :=
   match v.unquote with
   | .typeLit n => conforms n t
   | .named path _ => conforms path t
+  | .newtype path => conforms path t
   | .typedList _ _ | .typedMap _ _ | .disjunct _ | .fn _ _ _ => conforms v.typeOf t
   | _ => false
 
