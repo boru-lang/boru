@@ -10,11 +10,11 @@
 
   What is specified here is a schema of a record and of a class, with
   parameters that may carry a BOUND (`T extends C`) and a DEFAULT (`T
-  default D`), instantiated with arguments that hold no parameter of
-  their own. A deferred instantiation (`Self of [T]`, an argument that is
-  itself a parameter), a bound that names its own parameter, the
-  inference of arguments from a value, and a schema of a function or a
-  function shape are not.
+  default D`), and a DEFERRED instantiation — `Self of [T]`, and any
+  `Schema of [...]` whose arguments still hold a parameter — which is
+  made when the schema it stands in is instantiated. A bound that names
+  its own parameter, the inference of arguments from a value, and a
+  schema of a function or a function shape are not.
 -/
 import Boru.Core.TypeInstall
 import Boru.Core.Engine
@@ -38,6 +38,7 @@ def holdsParam : Nat → Value → Bool
     | .typedMap c _ => holdsParam fuel c
     | .disjunct alts => alts.any (holdsParam fuel)
     | .negation inner => holdsParam fuel inner
+    | .instRef head args => holdsParam fuel head || args.any (holdsParam fuel)
     | _ => false
 
 /-- A TYPE ARGUMENT'S CANONICAL TEXT (core/go `canonTypeArg`), which names
@@ -54,32 +55,6 @@ def canonTypeArg (arg : Value) : String :=
   | .classType p _ _ _ _ => if (leafOf p).isEmpty then canon a else leafOf p
   | .surface p _ _ _ => leafOf p
   | _ => canon a
-
-/-- PUT THE ARGUMENTS WHERE THE PARAMETERS STOOD (core/go
-    `SubstituteTypeParams`): a placeholder — and a bare word that names a
-    parameter — is its argument; a record's and a class's fields, a typed
-    container's child, a union's alternatives and a complement's inner
-    type are rewritten. Nothing else is entered: a parameter written
-    inside a map shape, a list or an options type stays as it was
-    written (NUR468, as the kernel has it). A typed container keeps its
-    child and none of the elements it held. -/
-def subst (bind : List (String × Value)) : Nat → Value → Except String Value
-  | 0, v => pure v
-  | fuel + 1, v =>
-    match v with
-    | .word w => pure ((bind.lookup w.name).getD v)
-    | .named _ (.typeParam n _ _) =>
-      (match bind.lookup n with
-       | some b => pure b
-       | none => throw ("unbound type parameter " ++ n))
-    | .record fs => do pure (.record (← fs.mapM fun (k, x) => do pure (k, ← subst bind fuel x)))
-    | .classType p i n s fs => do
-      pure (.classType p i n s (← fs.mapM fun (k, x) => do pure (k, ← subst bind fuel x)))
-    | .typedList c _ => do pure (.typedList (← subst bind fuel c) [])
-    | .typedMap c _ => do pure (.typedMap (← subst bind fuel c) [])
-    | .disjunct alts => do pure (.disjunct (← alts.mapM (subst bind fuel)))
-    | .negation inner => do pure (.negation (← subst bind fuel inner))
-    | v => pure v
 
 /-- The name a schema's instantiations are named with: the last part of
     its own; for one no program named, its node's — `Type`. -/
@@ -222,6 +197,106 @@ def wrapSchema (spec : Option (List Value)) (kind : Nat) (built : Except BoruErr
 
 /-! ## Instantiation -/
 
+/-- The descent an instantiation is given: far more than any schema a
+    program writes needs. One whose body instantiates the same schema
+    with a GROWING argument never ends in the kernel (NUR474); here it
+    ends when this runs out. -/
+def instFuel : Nat := 1000
+
+private def notASchema : BoruError :=
+  { code := "of_error", detail := "of: head does not resolve to a generic schema" }
+
+mutual
+
+/-- PUT THE ARGUMENTS WHERE THE PARAMETERS STOOD (core/go
+    `SubstituteTypeParams`): a placeholder — and a bare word that names a
+    parameter — is its argument; a record's and a class's fields, a typed
+    container's child, a union's alternatives and a complement's inner
+    type are rewritten. Nothing else is entered: a parameter written
+    inside a map shape, a list or an options type stays as it was
+    written (NUR468, as the kernel has it). A typed container keeps its
+    child and none of the elements it held.
+
+    `self` is the instantiation being built — its node, and its schema:
+    `Self`, bare, is that node. And a DEFERRED INSTANTIATION is made
+    here, its head and arguments rewritten first: of the schema its head
+    names; or, where the head is `Self`, of the schema being
+    instantiated — with the arguments written, which need not be this
+    instantiation's own. A schema no program named cannot be reached
+    from its instantiation's node: there `Self of [...]` is the node,
+    whatever the arguments, and a deferred instantiation OF such a schema
+    names nothing that can be found again (as the kernel has it). -/
+def subst (o : Oracle) (self : Option (TypeId × Value)) (bind : List (String × Value)) :
+    Nat → Defs → Value → Except BoruError (Value × Defs)
+  | 0, _, _ => throw { code := "evaluation_limit", detail := "of: the instantiation did not end" }
+  | fuel + 1, d, v =>
+    match v with
+    | .word w =>
+      (match bind.lookup w.name, self with
+       | some b, _ => pure (b, d)
+       | none, some (node, _) => if w.name == "Self" then pure (.typeLit node, d) else pure (v, d)
+       | none, none => pure (v, d))
+    | .named _ (.typeParam n _ _) =>
+      (match bind.lookup n with
+       | some b => pure (b, d)
+       | none => throw { code := "of_error", detail := "of: unbound type parameter " ++ n })
+    | .typeLit t =>
+      (match self with
+       | some (node, _) => if t == "Type/Self" then pure (.typeLit node, d) else pure (v, d)
+       | none => pure (v, d))
+    | .instRef head args => do
+      let (head, d) ← subst o self bind fuel d head
+      let (args, d) ← substList o self bind fuel d args
+      match head with
+      | .named _ (.schema p i n ps b k) => instantiateAt o fuel d (.schema p i n ps b k) args
+      | .schema p i n ps b k => instantiateAt o fuel d (.schema p i n ps b k) args
+      | .typeLit t =>
+        (match self with
+         | some (node, schema) =>
+           if t != node then throw notASchema
+           else (match schema with
+             | .schema "Type" _ _ _ _ _ => pure (.typeLit node, d)
+             | _ => instantiateAt o fuel d schema args)
+         | none => throw notASchema)
+      | _ => throw notASchema
+    | .record fs => do
+      let (fs, d) ← substEntries o self bind fuel d fs
+      pure (.record fs, d)
+    | .classType p i n st fs => do
+      let (fs, d) ← substEntries o self bind fuel d fs
+      pure (.classType p i n st fs, d)
+    | .typedList c _ => do
+      let (c, d) ← subst o self bind fuel d c
+      pure (.typedList c [], d)
+    | .typedMap c _ => do
+      let (c, d) ← subst o self bind fuel d c
+      pure (.typedMap c [], d)
+    | .disjunct alts => do
+      let (alts, d) ← substList o self bind fuel d alts
+      pure (.disjunct alts, d)
+    | .negation inner => do
+      let (inner, d) ← subst o self bind fuel d inner
+      pure (.negation inner, d)
+    | v => pure (v, d)
+
+def substList (o : Oracle) (self : Option (TypeId × Value)) (bind : List (String × Value)) :
+    Nat → Defs → List Value → Except BoruError (List Value × Defs)
+  | 0, _, _ => throw { code := "evaluation_limit", detail := "of: the instantiation did not end" }
+  | _ + 1, d, [] => pure ([], d)
+  | fuel + 1, d, v :: vs => do
+    let (v, d) ← subst o self bind fuel d v
+    let (vs, d) ← substList o self bind fuel d vs
+    pure (v :: vs, d)
+
+def substEntries (o : Oracle) (self : Option (TypeId × Value)) (bind : List (String × Value)) :
+    Nat → Defs → List (String × Value) → Except BoruError (List (String × Value) × Defs)
+  | 0, _, _ => throw { code := "evaluation_limit", detail := "of: the instantiation did not end" }
+  | _ + 1, d, [] => pure ([], d)
+  | fuel + 1, d, (k, v) :: es => do
+    let (v, d) ← subst o self bind fuel d v
+    let (es, d) ← substEntries o self bind fuel d es
+    pure ((k, v) :: es, d)
+
 /-- THE ARGUMENTS A SCHEMA IS INSTANTIATED WITH, parameter by parameter
     (core/go `InstantiateSchema`, its loop): an argument written, or —
     where the list ran out — the parameter's DEFAULT, with the arguments
@@ -235,37 +310,46 @@ def wrapSchema (spec : Option (List Value)) (kind : Nat) (built : Except BoruErr
     an earlier parameter is that parameter's PLACEHOLDER, not its
     argument: it admits what the earlier parameter's own bound admits
     (NUR471). -/
-def fillArgs (o : Oracle) (d : Defs) :
-    List Value → List Value → List (String × Value) → Except BoruError (List (String × Value) × List Value)
-  | [], _, bind => pure (bind, [])
-  | .genParam n b hb dflt hd :: ps, args, bind => do
-    let (arg, rest) ← match args with
-      | a :: rest => pure (a, rest)
+def fillArgs (o : Oracle) :
+    Nat → Defs → List Value → List Value → List (String × Value) →
+      Except BoruError (List (String × Value) × List Value × Defs)
+  | 0, _, _, _, _ => throw { code := "evaluation_limit", detail := "of: the instantiation did not end" }
+  | _ + 1, d, [], _, bind => pure (bind, [], d)
+  | fuel + 1, d, .genParam n b hb dflt hd :: ps, args, bind => do
+    let (arg, rest, d) ← match args with
+      | a :: rest => pure (a, rest, d)
       | [] =>
         if hd then
-          match subst bind (dflt.size + 1) dflt with
-          | .ok v => pure (v, [])
-          | .error e => throw { code := "of_error", detail := "of: default for " ++ n ++ ": " ++ e }
+          match subst o none bind fuel d dflt with
+          | .ok (v, d) => pure (v, [], d)
+          | .error e =>
+            if e.code == "of_error" then
+              throw { code := "of_error", detail := "of: default for " ++ n ++ ": " ++ e.detail }
+            else throw e
         else throw { code := "arity_mismatch", detail := "of: no argument, and no default, for " ++ n }
     if hb && (unifyWithO o d.typeBody? b arg).isNone then
       throw { code := "constraint_violation", detail := "of: a type argument does not satisfy the bound of " ++ n }
-    let (bind, full) ← fillArgs o d ps rest (bind.filter (·.1 != n) ++ [(n, arg)])
-    pure (bind, arg :: full)
-  | _ :: ps, args, bind => fillArgs o d ps args bind
+    let (bind, full, d) ← fillArgs o fuel d ps rest (bind.filter (·.1 != n) ++ [(n, arg)])
+    pure (bind, arg :: full, d)
+  | fuel + 1, d, _ :: ps, args, bind => fillArgs o fuel d ps args bind
 
-/-- INSTANTIATE A SCHEMA (core/go `InstantiateSchema`). No more arguments
-    than it has parameters; each parameter takes its argument or its
-    default, and the argument satisfies the parameter's bound
-    (`fillArgs`). The instantiation is named `Schema of [args]`, the
-    arguments — defaults among them — in their canonical text, and is a
-    node UNDER the schema's node: the same schema with the same arguments
-    is the same instantiation. A CLASS schema's instantiation is a class
-    at that node, under that name; a record's is the record — a
-    structural type, which the node only names.
+/-- INSTANTIATE A SCHEMA (core/go `InstantiateSchema`). An argument that
+    still holds a type parameter — or `Self` — DEFERS it: the answer is
+    the deferred instantiation, the schema's node its head. Otherwise:
+    no more arguments than it has parameters; each parameter takes its
+    argument or its default, and the argument satisfies the parameter's
+    bound (`fillArgs`). The instantiation is named `Schema of [args]`,
+    the arguments — defaults among them — in their canonical text, and
+    is a node UNDER the schema's node: the same schema with the same
+    arguments is the same instantiation. A CLASS schema's instantiation
+    is a class at that node, under that name; a record's is the record —
+    a structural type, which the node only names.
 
     An instantiation is made ONCE, and remembered under the schema's node
     and the arguments' canonical text; asked for again, it is handed
-    back. So it hands back the bindings too.
+    back. So it hands back the bindings too. And it is remembered BEFORE
+    its body is built — as its bare node — so a reference to it from
+    inside its own body is that node: a schema may name itself.
 
     As the kernel has it: the class an instantiation is has the
     IDENTITY of the schema's own class, so every instantiation of one
@@ -276,24 +360,24 @@ def fillArgs (o : Oracle) (d : Defs) :
     instantiation, the first one's; and every schema no program named
     sits at the one node `Type`, so two of them, given arguments that
     read alike, are one instantiation too (NUR469). -/
-def instantiate (o : Oracle) (d : Defs) (schema : Value) (args : List Value) : Except BoruError (Value × Defs) :=
-  match schema with
-  | .schema path ident name params body kind =>
-    if args.any (fun a => holdsParam (a.size + 1) a) then
-      throw { code := "unmodelled", detail := "of: a deferred instantiation" }
-    else if args.length > params.length then
-      throw { code := "arity_mismatch", detail := "of: more type arguments than parameters" }
-    else do
-      let (bind, full) ← fillArgs o d params args []
-      let canonArgs := " ".intercalate (full.map canonTypeArg)
-      match d.genMemo? path canonArgs with
-      | some made => pure (made, d)
-      | none =>
-        let display := shortName path name ++ " of [" ++ canonArgs ++ "]"
-        let node := mintedPath path display ident
-        match subst bind (body.size + 1) body with
-        | .error e => throw { code := "of_error", detail := "of: " ++ e }
-        | .ok made =>
+def instantiateAt (o : Oracle) : Nat → Defs → Value → List Value → Except BoruError (Value × Defs)
+  | 0, _, _, _ => throw { code := "evaluation_limit", detail := "of: the instantiation did not end" }
+  | fuel + 1, d, schema, args =>
+    match schema with
+    | .schema path ident name params body kind =>
+      if args.any (fun a => holdsParam (a.size + 1) a) then
+        pure (.instRef (if path == "Type" then .typeLit "Type" else .named path schema) args, d)
+      else if args.length > params.length then
+        throw { code := "arity_mismatch", detail := "of: more type arguments than parameters" }
+      else do
+        let (bind, full, d) ← fillArgs o fuel d params args []
+        let canonArgs := " ".intercalate (full.map canonTypeArg)
+        match d.genMemo? path canonArgs with
+        | some made => pure (made, d)
+        | none =>
+          let display := shortName path name ++ " of [" ++ canonArgs ++ "]"
+          let node := mintedPath path display ident
+          let (made, d) ← subst o (some (node, schema)) bind fuel (d.setGenMemo path canonArgs (.typeLit node)) body
           if kind == 1 then
             match made with
             | .classType _ ci _ stem fs =>
@@ -301,7 +385,13 @@ def instantiate (o : Oracle) (d : Defs) (schema : Value) (args : List Value) : E
               pure (cls, d.setGenMemo path canonArgs cls)
             | _ => throw { code := "of_error", detail := "of: a class schema's body is no class" }
           else pure (made, d.setGenMemo path canonArgs made)
-  | _ => throw { code := "type_error", detail := "of: not a generic schema" }
+    | _ => throw { code := "type_error", detail := "of: not a generic schema" }
+
+end
+
+/-- Instantiate a schema (`instantiateAt`, with the descent it is given). -/
+def instantiate (o : Oracle) (d : Defs) (schema : Value) (args : List Value) : Except BoruError (Value × Defs) :=
+  instantiateAt o instFuel d schema args
 
 end Generic
 end Boru.Core

@@ -3141,3 +3141,74 @@ run genq [q p( T extendsq Integer ) p( U extendsq String ) ] def x ( unifyq T U 
 run ; typeq Cl ( classq {q a: 1 } ) ; def cv ( makeq Cl {q } ) ; typeq G ( genq [q T ] recq [q {q f: T } ] ) ; makeq ( ofq G [q Cl ] ) { f: cv }	{f:Class/Cl{a:1}}	ERROR:undefined_word	A CLASS AS A TYPE ARGUMENT: the field takes an instance of the class
 run ; typeq Cl ( classq {q a: 1 } ) ; ; typeq G ( genq [q T ] recq [q {q f: T } ] ) ; makeq ( ofq G [q Cl ] ) {q f: 'y' }	ERROR:unsupported	ERROR:undefined_word	and nothing else: the conversion a bare type is put to has none for a class — `unsupported`
 run ; typeq Cl ( classq {q a: 1 } ) ; makeq ( recq [q {q f: Cl } ] ) {q f: 'y' }	ERROR:type_error	ERROR:undefined_word	(a field list that was NOT evaluated holds the class's content instead, which a value is unified with: a `type_error`)
+
+# --- A deferred instantiation, and a schema that names itself (NUR466, NUR475) -----
+# `ofq Self [q args ]` is `Self of [args]` — a schema's body naming the schema it is in — and is
+# always DEFERRED (basic's `OfHandler`, core/go `GenInstRef`): the answer is a value at `Type`
+# that holds the head and the arguments. So is `ofq Schema [q args ]` where an argument still
+# holds a type parameter, or `Self`. A deferred instantiation is MADE when the schema it stands
+# in is instantiated (core/go `SubstituteTypeParams`): its head and its arguments are rewritten
+# first, and then it is the instantiation of the schema its head names.
+#
+run ofq Self [q Integer ]	Type({Self [Integer]})	ERROR:undefined_word	NUR466: `Self of [...]` IS ALWAYS DEFERRED: a value that holds the head and the arguments, which reads as the kernel's dump of it
+run ofq Self [q Integer 'a' [q 1 ] ]	Type({Self [Integer 'a' [1]]})	ERROR:undefined_word	NUR466: whatever the arguments are
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; genq [q T ] def x ( ofq Box [q T ] ) recq [q {q a: T } ] ; x	Type(&{ [{T  false  false {0 0 } T}] record{a:T} 0 Type}) Type({Box [T]})	ERROR:undefined_word	AN ARGUMENT THAT IS A TYPE PARAMETER defers the instantiation: the schema's node is its head
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; ofq Box [q Self ]	Type({Box [Self]})	ERROR:undefined_word	and so does an argument that is `Self`
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; ofq Box [ d( Self Integer ) ]	Type({Box [Integer tor Self]})	ERROR:undefined_word	or holds it — here inside a union
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; def r ( ofq Self [q Integer ] ) ; ofq Box [ r ]	Type({Box [Type({Self [Integer]})]})	ERROR:undefined_word	or is itself a deferred instantiation
+run ; def r ( ofq Self [q Integer ] ) ; unifyq r r	true	ERROR:undefined_word	A DEFERRED INSTANTIATION IS A VALUE: it unifies with itself
+run ; def r ( ofq Self [q Integer ] ) ; unifyq r ( ofq Self [q Integer ] )	true	ERROR:undefined_word	and with another of the same head and arguments
+run ; def r ( ofq Self [q Integer ] ) ; unifyq r ( ofq Self [q String ] )	false	ERROR:undefined_word	not with one of other arguments
+run ; def r ( ofq Self [q Integer ] ) ; unifyq r Integer	false	ERROR:undefined_word	nor with a type
+run ; def r ( ofq Self [q Integer ] ) ; meetq Any r	Type({Self [Integer]})	ERROR:undefined_word	`Any` leaves it standing
+run ; def r ( ofq Self [q Integer ] ) ; ifq [q r ] [q 'y' ] [q 'n' ]	'y'	ERROR:undefined_word	it is true as a condition
+run ; def r ( ofq Self [q Integer ] ) ; typeq R r ; R	ERROR:type_error	ERROR:undefined_word	it is no type's body
+run ; def r ( ofq Self [q Integer ] ) ; makeq r 5	ERROR:make_error	ERROR:undefined_word	and no target for `make`
+run ; def r ( ofq Self [q Integer ] ) ; recq [ { a: r } ]	record{a:Type({Self [Integer]})}	ERROR:undefined_word	it may stand as a record's field — outside any schema it is never made
+run ; def r ( ofq Self [q Integer ] ) ; makeq ( recq [ { a: r } ] ) {q a: 5 }	ERROR:type_error	ERROR:undefined_word	and takes no value there
+#
+# MADE WHEN THE SCHEMA IS INSTANTIATED. A field's value is written as a paren expression in an
+# evaluated list — `recq [ { a: p( ofq Box [q T ] ) } ]` is `refine Record [{a:(Box of [T])}]`.
+#
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; genq [q T ] recq [ { a: p( ofq Box [q T ] ) } ]	Type(&{ [{T  false  false {0 0 } T}] record{a:Type({Box [T]})} 0 Type})	ERROR:undefined_word	NUR466: A DEFERRED INSTANTIATION IN A SCHEMA'S BODY stands there until the schema is instantiated
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; ; typeq W ( genq [q T ] recq [ { a: p( ofq Box [q T ] ) } ] ) ; ofq W [q Integer ]	record{a:object<Box of [Integer]>{value:Integer}}	ERROR:undefined_word	THEN IT IS MADE, the argument in the parameter's place
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; ; typeq W ( genq [q T ] recq [ { a: p( ofq Box [q T ] ) b: p( ofq Box [q T ] ) } ] ) ; ofq W [q Integer ]	record{a:object<Box of [Integer]>{value:Integer} b:object<Box of [Integer]>{value:Integer}}	ERROR:undefined_word	two of the same are the one instantiation
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; def bx ( makeq ( ofq Box [q Integer ] ) {q value: 1 } ) ; typeq W ( genq [q T ] recq [ { a: p( ofq Box [q T ] ) } ] ) ; makeq ( ofq W [q Integer ] ) { a: bx }	{a:Box of [Integer]{value:1}}	ERROR:undefined_word	and takes an instance of it
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; def bx ( makeq ( ofq Box [q String ] ) {q value: 'x' } ) ; typeq W ( genq [q T ] recq [ { a: p( ofq Box [q T ] ) } ] ) ; makeq ( ofq W [q Integer ] ) { a: bx }	ERROR:type_error	ERROR:undefined_word	and not an instance of another instantiation of the schema
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; ; typeq W ( genq [q T ] recq [ { a: p( ofq Box [q T ] ) } ] ) ; unifyq ( ofq W [q Integer ] ) ( recq [ { a: p( ofq Box [q Integer ] ) } ] )	true	ERROR:undefined_word	the record it builds is the record written out
+run ; typeq Box ( genq [q p( T extendsq Integer ) ] classq {q value: T } ) ; ; typeq W ( genq [q U ] recq [ { a: p( ofq Box [q U ] ) } ] ) ; ofq W [q Integer ]	record{a:object<Box of [Integer]>{value:Integer}}	ERROR:undefined_word	THE INNER SCHEMA'S BOUND IS CHECKED THEN: an argument within it
+run ; typeq Box ( genq [q p( T extendsq Integer ) ] classq {q value: T } ) ; ; typeq W ( genq [q U ] recq [ { a: p( ofq Box [q U ] ) } ] ) ; ofq W [q String ]	ERROR:constraint_violation	ERROR:undefined_word	and one outside it — the outer schema declared no bound, and is refused by the inner one's
+run ; typeq Pair ( genq [q A B ] recq [q {q fst: A } {q snd: B } ] ) ; ; typeq W ( genq [q T ] recq [ { a: p( ofq Pair [q T ] ) } ] ) ; ofq W [q Integer ]	ERROR:arity_mismatch	ERROR:undefined_word	and its arity
+#
+# A SCHEMA THAT NAMES ITSELF. An instantiation is remembered — as its bare node — BEFORE its body
+# is built (core/go `InstantiateSchema`: "tie the knot"), so `Self of [T]` inside it, and `Self`
+# bare, are that node: it reads as the instantiation's name.
+#
+run ; typeq L ( genq [q T ] classq { value: T next: p( ofq Self [q T ] ) } ) ; ofq L [q Integer ]	object<L of [Integer]>{value:Integer next:L of [Integer]}	ERROR:undefined_word	A CLASS THAT NAMES ITSELF: the field's type is the instantiation's own node
+run ; typeq L ( genq [q T ] recq [ { value: T next: p( ofq Self [q T ] ) } ] ) ; ofq L [q Integer ]	record{value:Integer next:L of [Integer]}	ERROR:undefined_word	a record that does
+run ; typeq L ( genq [q T ] recq [ { value: T next: p( ofq Self [q T ] ) } ] ) ; ofq L [q Integer ] ; ofq L [q String ]	record{value:Integer next:L of [Integer]} record{value:String next:L of [String]}	ERROR:undefined_word	each instantiation names itself
+run ; typeq L ( genq [q T ] classq {q a: Self } ) ; ofq L [q Integer ]	object<L of [Integer]>{a:L of [Integer]}	ERROR:undefined_word	`Self` BARE is the same node
+run ; typeq L ( genq [q T ] recq [q {q a: Self } ] ) ; ofq L [q Integer ]	record{a:L of [Integer]}	ERROR:undefined_word	in a record too
+run recq [q {q a: Self } ]	record{a:Self}	ERROR:undefined_word	outside a schema `Self` is only itself
+run ; typeq L ( genq [q T ] classq { v: T next: d( None Self ) } ) ; def one ( makeq ( ofq L [q Integer ] ) {q v: 1 } ) ; makeq ( ofq L [q Integer ] ) { v: 2 next: one }	L of [Integer]{v:2 next:L of [Integer]{v:1 next:None tor L of [Integer]}}	ERROR:undefined_word	A LINKED LIST: an instance holds an instance of its own instantiation
+run ; typeq L ( genq [q T ] classq { v: T next: d( None Self ) } ) ; def one ( makeq ( ofq L [q String ] ) {q v: 'x' } ) ; makeq ( ofq L [q Integer ] ) { v: 2 next: one }	ERROR:type_error	ERROR:undefined_word	and not one of another
+run ; typeq L ( genq [q T ] recq [ { value: T next: p( ofq Self [q T ] ) } ] ) ; makeq ( ofq L [q Integer ] ) {q value: 1 next: 2 }	ERROR:unsupported	ERROR:undefined_word	a record's field at its own node takes nothing that is not at that node
+run ; typeq S ( genq [q T ] recq [ { a: T b: p( ofq Self [q String ] ) } ] ) ; ofq S [q Integer ]	record{a:Integer b:record{a:String b:S of [String]}}	ERROR:undefined_word	`Self of [...]` WITH OTHER ARGUMENTS is another instantiation of the same schema, made inside this one
+run ; typeq S ( genq [q T ] recq [ { a: T b: p( ofq Self [q String ] ) } ] ) ; ofq S [q String ]	record{a:String b:S of [String]}	ERROR:undefined_word	and with this one's own it is this one
+run ; typeq L ( genq [q T U ] recq [ { a: T b: p( ofq Self [q U T ] ) } ] ) ; ofq L [q Integer String ]	record{a:Integer b:record{a:String b:L of [Integer String]}}	ERROR:undefined_word	the arguments swapped: one inside the other, and the second names the first
+run ; typeq L ( genq [q T ] recq [ { a: p( ofq Self [q T T ] ) } ] ) ; ofq L [q Integer ]	ERROR:arity_mismatch	ERROR:undefined_word	`Self of [...]` is held to the schema's arity when it is made
+run ; typeq L ( genq [q T ] recq [ { a: p( ofq Self [q ] ) } ] ) ; ofq L [q Integer ]	ERROR:arity_mismatch	ERROR:undefined_word	too few
+run ; typeq L ( genq [q p( T extendsq Integer ) ] recq [ { a: T b: p( ofq Self [q 'x' ] ) } ] ) ; ofq L [q Integer ]	ERROR:constraint_violation	ERROR:undefined_word	and to its bounds
+run ; def r ( ofq Self [q Integer ] ) ; typeq P ( genq [q p( T defaultq r ) ] recq [q {q a: T } ] ) ; ofq P [q ]	ERROR:of_error	ERROR:undefined_word	a DEFAULT is read with no schema in hand: `Self of [...]` in it names nothing
+run ; typeq P ( genq [q p( T defaultq Self ) ] recq [q {q a: T } ] ) ; ofq P [q ]	record{a:Self}	ERROR:undefined_word	and `Self` bare stays `Self`: an argument is put in place as it is
+#
+# NUR475, as the kernel has it: a schema no program NAMED cannot be found again from its
+# instantiation's node, nor from a deferred instantiation of it. Inside one, `Self of [...]` is
+# the instantiation being built WHATEVER its arguments; and a deferred instantiation of one
+# fails when it is made.
+#
+run ; def s ( genq [q T ] recq [ { a: T b: p( ofq Self [q T ] ) } ] ) ; ofq s [q Integer ]	record{a:Integer b:Type of [Integer]}	ERROR:undefined_word	IN A SCHEMA NO PROGRAM NAMED `Self of [T]` is the instantiation's node, as in a named one
+run ; def s ( genq [q T ] recq [ { a: T b: p( ofq Self [q String ] ) } ] ) ; ofq s [q Integer ]	record{a:Integer b:Type of [Integer]}	ERROR:undefined_word	NUR475: and so is `Self of [String]`: the arguments are not read
+run ; def s ( genq [q T ] recq [ { a: T b: p( ofq Self [q T T T ] ) } ] ) ; ofq s [q Integer ]	record{a:Integer b:Type of [Integer]}	ERROR:undefined_word	NUR475: nor counted
+run ; def s ( genq [q T ] recq [q {q a: T } ] ) ; def r ( genq [q U ] ofq s [q U ] recq [q {q a: U } ] ) ; r	Type(&{ [{U  false  false {0 0 } U}] record{a:U} 0 Type}) Type({Type [U]})	ERROR:undefined_word	NUR475: A DEFERRED INSTANTIATION OF ONE has the node every unnamed schema shares for its head
+run ; def s ( genq [q T ] recq [q {q a: T } ] ) ; ; typeq W ( genq [q U ] recq [ { a: p( ofq s [q U ] ) } ] ) ; ofq W [q Integer ]	ERROR:of_error	ERROR:undefined_word	NUR475: and cannot be made: the head names no schema

@@ -168,6 +168,12 @@ inductive Value where
       parameters. `bound` and `dflt` are read only where their flags say
       they were written — the kernel's own layout, field for field. -/
   | genParam (name : String) (bound : Value) (hasBound : Bool) (dflt : Value) (hasDefault : Bool)
+  /-- A DEFERRED INSTANTIATION (core/go `GenInstRef`, a value at `Type`):
+      `Self of [...]` — a schema's body naming the schema it is in — and
+      any `Schema of [...]` whose arguments still hold a type parameter.
+      It is made an instantiation when the schema it stands in is
+      instantiated. `head` is `Self`, or the schema's node. -/
+  | instRef (head : Value) (args : List Value)
   /-- A GENERIC SCHEMA (core/go `TypeSchemaInfo`, what a constructor
       builds after `gen [...]`): its type parameters — a `genParam` each
       — and the type the constructor built with their placeholders in
@@ -480,6 +486,7 @@ def typeOf : Value → TypeId
   | surface path _ _ _ => path
   | typeParam _ _ _ => "Type/TypeParam"
   | genParam _ _ _ _ _ => "Type/GenParam"
+  | instRef _ _ => "Type"
   | schema path _ _ _ _ _ => path
   | options _ => "Node/Map"
   | classType path _ _ _ _ => path
@@ -561,6 +568,7 @@ def Value.size : Value → Nat
   | .surface _ _ _ required => 1 + sizeEntries required
   | .typeParam _ bound _ => 1 + bound.size
   | .genParam _ bound _ dflt _ => 1 + bound.size + dflt.size
+  | .instRef head args => 1 + head.size + sizeList args
   | .schema _ _ _ params body _ => 1 + sizeList params + body.size
   | .options fields => 1 + sizeEntries fields
   | .classType _ _ _ _ fields => 1 + sizeEntries fields
@@ -641,6 +649,7 @@ def Value.mapTypes (f : TypeId → TypeId) : Value → Value
   | .surface path i n required => .surface (f path) i n (mapTypesEntries f required)
   | .typeParam n bound hb => .typeParam n (bound.mapTypes f) hb
   | .genParam n bound hb dflt hd => .genParam n (bound.mapTypes f) hb (dflt.mapTypes f) hd
+  | .instRef head args => .instRef (head.mapTypes f) (mapTypesList f args)
   | .schema path i n ps body k => .schema (f path) i n (mapTypesList f ps) (body.mapTypes f) k
   | .options fields => .options (mapTypesEntries f fields)
   | .classType path i n s fields => .classType (f path) i n s (mapTypesEntries f fields)

@@ -181,8 +181,8 @@ private def classOf (word : String) (d : Defs) (fieldsVal : Value) (parent : Opt
 
 /-- `Schema of [args]` (basic's `OfHandler`, its schema arm): a name in
     the argument list is what it is bound to, and the schema is
-    instantiated with the arguments. `Self of [...]` — always deferred —
-    is not specified. -/
+    instantiated with the arguments. `Self of [...]` is always DEFERRED:
+    it is made when the schema it stands in is instantiated. -/
 private def ofSchema (o : Oracle) (d : Defs) (head args : Value) : Except BoruError (List Value × Defs) := do
   let elems ← match args.unquote with
     | .list xs _ => pure xs
@@ -194,13 +194,15 @@ private def ofSchema (o : Oracle) (d : Defs) (head args : Value) : Except BoruEr
     | .word w => bound w.name v
     | .atom n => bound n v
     | v => v
-  let schema ← match head.unquote with
-    | .named _ (.schema p i n ps b k) => pure (Value.schema p i n ps b k)
-    | .schema p i n ps b k => pure (Value.schema p i n ps b k)
-    | .typeLit "Type/Self" => throw { code := "unmodelled", detail := "of: a deferred instantiation (Self)" }
-    | _ => throw { code := "type_error", detail := "ofq: not a generic schema" }
-  let (made, d) ← Generic.instantiate o d schema argv
-  pure ([made], d)
+  match head.unquote with
+  | .typeLit "Type/Self" => pure ([.instRef (.typeLit "Type/Self") argv], d)
+  | h => do
+    let schema ← match h with
+      | .named _ (.schema p i n ps b k) => pure (Value.schema p i n ps b k)
+      | .schema p i n ps b k => pure (Value.schema p i n ps b k)
+      | _ => throw { code := "type_error", detail := "ofq: not a generic schema" }
+    let (made, d) ← Generic.instantiate o d schema argv
+    pure ([made], d)
 
 /-- A FUNCTION SHAPE read from input/output pairs, as `fnsig` reads it. -/
 private def shapeOf (word : String) (d : Defs) (elems : List Value) : Except BoruError Value := do

@@ -9,8 +9,10 @@
   name means any instantiation of it.
 
   Stated here: a schema of a record and of a class; parameters with a
-  BOUND (`T extends C`) and a DEFAULT (`T default D`); arguments that
-  hold no parameter of their own.
+  BOUND (`T extends C`) and a DEFAULT (`T default D`); and a DEFERRED
+  instantiation — `Self of [T]`, an argument that is itself a parameter
+  — which is made when the schema it stands in is instantiated, so that
+  a schema may name itself.
 
   Things the kernel does that the rule does not say are stated as the
   kernel has them, and marked: NUR466 (a schema no program named prints
@@ -20,8 +22,10 @@
   by the text of its arguments, and by a node every unnamed schema
   shares), NUR470 (a bound is satisfied by an argument that merely
   overlaps it), NUR471 (a bound that names an earlier parameter is not
-  that parameter's argument) and NUR473 (two parameters have a meet one
-  way round and none the other).
+  that parameter's argument), NUR473 (two parameters have a meet one
+  way round and none the other) and NUR475 (a schema no program named
+  cannot be found again from its instantiation, nor from a deferred
+  instantiation of it).
 
   Discharged by `native_decide` over the stated domains.
 -/
@@ -333,6 +337,124 @@ theorem nur473_two_parameters_meet_one_way_round :
      unify pT pU == some pU && unify pU pT == some pT &&
      -- two bounded apart have none
      unify tB (bparam "U" 2 tStr) == none) = true := by
+  native_decide
+
+/-! ## A deferred instantiation -/
+
+def tSelf : Value := .typeLit "Type/Self"
+/-- `Self of [args]`, and `Box of [args]` deferred. -/
+def selfOf (args : List Value) : Value := .instRef tSelf args
+def boxRef (args : List Value) : Value := .instRef boxNode args
+/-- A NAMED record schema of one parameter, with the given fields. -/
+def named (fields : List (String × Value)) : Value := .schema pairPath 21 "Record/G" [gp "T"] (.record fields) 0
+def gNode (text : String) : Value := .typeLit (mintedPath pairPath ("G of [" ++ text ++ "]") 21)
+
+/-- AN INSTANTIATION IS DEFERRED where an argument still holds a type
+    parameter, or `Self` — at the argument itself, or inside it: the
+    answer is a value that holds the schema's node and the arguments. It
+    is a value at `Type`, and no type: it unifies with itself and with
+    one of the same head and arguments, `Any` leaves it standing, and it
+    has no meet with anything else. It has no print of its own (NUR466). -/
+theorem an_instantiation_is_deferred :
+    (inst box [pT] == .ok (boxRef [pT]) &&
+     inst box [tSelf] == .ok (boxRef [tSelf]) &&
+     inst box [.disjunct [tInt, pT]] == .ok (boxRef [.disjunct [tInt, pT]]) &&
+     inst box [.typedList pT []] == .ok (boxRef [.typedList pT []]) &&
+     inst box [selfOf [tInt]] == .ok (boxRef [selfOf [tInt]]) &&
+     -- the arity and the bounds are not asked yet
+     inst box [pT, pT] == .ok (boxRef [pT, pT]) &&
+     -- a schema no program named has the node they all share for its head
+     inst (.schema "Type" 9 "" [gp "T"] (.record [("a", pT)]) 0) [pT] == .ok (.instRef (.typeLit "Type") [pT]) &&
+     (selfOf [tInt]).typeOf == "Type" && !(selfOf [tInt]).isBareTypeNode && !TypeInstall.isTypeBody (selfOf [tInt]) &&
+     coerceBoolean (selfOf [tInt]) &&
+     unify (selfOf [tInt]) (selfOf [tInt]) == some (selfOf [tInt]) &&
+     unify (selfOf [tInt]) (selfOf [tStr]) == none &&
+     unify (selfOf [tInt]) tInt == none && unify (selfOf [tInt]) (.int 5) == none &&
+     unify tAny (selfOf [tInt]) == some (selfOf [tInt]) &&
+     canon (selfOf [tInt]) == "Type({Self [Integer]})" &&
+     canon (selfOf [tInt, .str "a", .list [.int 1] false]) == "Type({Self [Integer 'a' [1]]})" &&
+     canon (boxRef [pT]) == "Type({Box [T]})") = true := by
+  native_decide
+
+/-- A DEFERRED INSTANTIATION IS MADE WHEN THE SCHEMA IT STANDS IN IS
+    INSTANTIATED: its arguments are rewritten first, and then it is the
+    instantiation of the schema its head names — the same one a program
+    would get by writing it out. The inner schema's arity and bounds are
+    asked then, and not before. -/
+theorem a_deferred_instantiation_is_made :
+    (let w := named [("a", boxRef [pT])]
+     inst w [tInt] == .ok (.record [("a", boxOf tInt "Integer")]) &&
+     inst w [tStr] == .ok (.record [("a", boxOf tStr "String")]) &&
+     -- two of the same are one
+     inst (named [("a", boxRef [pT]), ("b", boxRef [pT])]) [tInt]
+       == .ok (.record [("a", boxOf tInt "Integer"), ("b", boxOf tInt "Integer")]) &&
+     -- nested: the argument of one is another
+     inst (named [("a", boxRef [boxRef [pT]])]) [tInt]
+       == .ok (.record [("a", boxOf (boxOf tInt "Integer") "Box of [Integer]")]) &&
+     -- the inner schema's arity, and its bound
+     inst (named [("a", .instRef (.named pairPath pair) [pT])]) [tInt] == .error "arity_mismatch" &&
+     inst (named [("a", .instRef (.named boxPath (.schema boxPath 22 "Class/Box" [bounded "T" tInt] boxBody 1)) [pT])]) [tStr]
+       == .error "constraint_violation" &&
+     -- a head that names no schema
+     inst (named [("a", .instRef tInt [pT])]) [tInt] == .error "of_error") = true := by
+  native_decide
+
+/-- A SCHEMA MAY NAME ITSELF. An instantiation is remembered — as its
+    bare NODE — before its body is built, so inside it `Self of [T]`, and
+    `Self` bare, are that node: the node reads as the instantiation's
+    name, and an instance of a class instantiation sits at it. `Self of
+    [...]` with OTHER arguments is another instantiation of the same
+    schema, made inside this one — which names itself in turn. It is held
+    to the schema's arity and bounds when it is made. Outside any
+    instantiation `Self` is only itself. -/
+theorem a_schema_names_itself :
+    (inst (named [("v", pT), ("next", selfOf [pT])]) [tInt] == .ok (.record [("v", tInt), ("next", gNode "Integer")]) &&
+     inst (named [("next", tSelf)]) [tInt] == .ok (.record [("next", gNode "Integer")]) &&
+     inst (named [("next", .word { name := "Self" })]) [tInt] == .ok (.record [("next", gNode "Integer")]) &&
+     canon (gNode "Integer") == "G of [Integer]" &&
+     -- other arguments: another instantiation, inside
+     inst (named [("v", pT), ("other", selfOf [tStr])]) [tInt]
+       == .ok (.record [("v", tInt), ("other", .record [("v", tStr), ("other", gNode "String")])]) &&
+     inst (named [("v", pT), ("other", selfOf [tStr])]) [tStr] == .ok (.record [("v", tStr), ("other", gNode "String")]) &&
+     -- the arity, when it is made
+     inst (named [("next", selfOf [pT, pT])]) [tInt] == .error "arity_mismatch" &&
+     inst (named [("next", selfOf [])]) [tInt] == .error "arity_mismatch" &&
+     -- a class: the field's type is the node its own instances sit at
+     (match inst (.schema boxPath 22 "Class/Box" [gp "T"]
+                    (.classType (mintedPath "Ideal/Class" "" 6) 31 "" "Class" [("value", pT), ("next", selfOf [pT])]) 1) [tInt] with
+      | .ok c => canon c == "object<Box of [Integer]>{value:Integer next:Box of [Integer]}" && conforms anInt.typeOf c.typeOf
+      | .error _ => false) &&
+     -- a default is read with no instantiation in hand
+     inst (recOf [.genParam "T" .none false (selfOf [tInt]) true]) [] == .error "of_error" &&
+     inst (recOf [.genParam "T" .none false tSelf true]) [] == .ok (.record [("t", tSelf)])) = true := by
+  native_decide
+
+/-- NUR475, as the kernel has it. A SCHEMA NO PROGRAM NAMED CANNOT BE
+    FOUND AGAIN from its instantiation's node — which sits under `Type`,
+    where every such schema sits. Inside one, `Self of [...]` is the
+    instantiation being built WHATEVER the arguments: they are not read,
+    and not counted. And a deferred instantiation OF one names nothing
+    that can be made. -/
+theorem nur475_an_unnamed_schema_is_not_found_again :
+    (let anon (fields : List (String × Value)) : Value := .schema "Type" 9 "" [gp "T"] (.record fields) 0
+     let node : Value := .typeLit (mintedPath "Type" "Type of [Integer]" 9)
+     inst (anon [("v", pT), ("b", selfOf [pT])]) [tInt] == .ok (.record [("v", tInt), ("b", node)]) &&
+     inst (anon [("v", pT), ("b", selfOf [tStr])]) [tInt] == .ok (.record [("v", tInt), ("b", node)]) &&
+     inst (anon [("v", pT), ("b", selfOf [pT, pT, pT])]) [tInt] == .ok (.record [("v", tInt), ("b", node)]) &&
+     canon node == "Type of [Integer]" &&
+     -- (a named one reads them)
+     inst (named [("v", pT), ("b", selfOf [pT, pT, pT])]) [tInt] == .error "arity_mismatch" &&
+     -- a deferred instantiation of an unnamed schema
+     inst (named [("a", .instRef (.typeLit "Type") [pT])]) [tInt] == .error "of_error") = true := by
+  native_decide
+
+/-- NUR474, as the kernel has it — and here only as far as it can be
+    stated: A SCHEMA WHOSE BODY INSTANTIATES ITSELF WITH A GROWING
+    ARGUMENT never ends in the kernel, which has no bound on the descent.
+    `Self of [[:T]]` asks for `G of [[:Integer]]`, which asks for `G of
+    [[:[:Integer]]]`, and so on. The model has a bound, and refuses. -/
+theorem nur474_a_growing_instantiation_does_not_end :
+    (inst (named [("v", pT), ("other", selfOf [.typedList pT []])]) [tInt] == .error "evaluation_limit") = true := by
   native_decide
 
 /-! ## A schema and its instantiations -/
