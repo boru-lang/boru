@@ -102,28 +102,50 @@ def typeBound (d : Defs) (name : String) : Option (TypeId × Option Value) :=
   | some (.named path body) => some (path, some (.named path body))
   | _ => none
 
+/-- A NAME IN A PATTERN, RESOLVED WHEN THE SPECIFICATION IS READ (the
+    cascade core/go `ResolveSigChildParam` and `resolveSigFieldType`
+    share). A type binding gives its declared content — but only where
+    that content is itself a TYPE (a bare node, a union, a complement, a
+    bounded scalar, a typed container, a function shape, a predicate). A
+    name bound to a SINGLETON or to a list or map literal is left a name,
+    and the pattern then admits nothing the type admits: as the kernel
+    has it (NUR425). A builtin's name is the builtin. Any other name is
+    left the WORD it was written as: the unifier's own resolution reads
+    it, where the pattern is asked. -/
+def resolveSigName (d : Defs) (w : WordInfo) : Value :=
+  let builtin : Value := match resolveTypeName? w.name with | some t => .typeLit t | none => .word w
+  match d.typeBody? w.name with
+  | some body => if TypeInstall.isTypeBody body then body else builtin
+  | none => builtin
+
 /-- THE CHILD OF A TYPED CONTAINER IN A DECLARATION (core/go
     `ResolveSigChildParam`). A child written as a name is resolved when
-    the specification is read: a type binding gives its declared content
-    — but only where that content is itself a TYPE (a bare node, a union,
-    a typed container). A name bound to a SINGLETON or to a list or map
-    literal is left a name, and the pattern then admits nothing the type
-    admits: as the kernel has it (NUR425). Any other name is a builtin's,
-    or an atom; a typed container as the child is read the same way. -/
+    the specification is read (`resolveSigName`); a typed container as
+    the child is read the same way; any other child stands as written. -/
 def resolveSigChild (d : Defs) : Nat → Value → Value
   | 0, v => v
   | fuel + 1, v =>
     let child (c : Value) : Value :=
       match c with
-      | .word w =>
-        (match d.typeBody? w.name with
-         | some body => if TypeInstall.isTypeBody body then body else .word w
-         | none => resolveWordsDeep (.word w))
+      | .word w => resolveSigName d w
       | .typedList _ _ | .typedMap _ _ => resolveSigChild d fuel c
-      | c => resolveWordsDeep c
+      | c => c
     match v with
     | .typedList c elems => .typedList (child c) elems
     | .typedMap c entries => .typedMap (child c) entries
+    | v => v
+
+/-- THE FIELDS OF A MAP PATTERN IN A DECLARATION (core/go
+    `ResolveSigRecordFields`). A field written as a name is resolved when
+    the specification is read (`resolveSigName`), and a map as the field
+    is read the same way. Anything else — a literal value, a list, a
+    typed container, a name that names no type — stands as written. -/
+def resolveSigFields (d : Defs) : Nat → Value → Value
+  | 0, v => v
+  | fuel + 1, v =>
+    match v with
+    | .word w => resolveSigName d w
+    | .map entries ev => .map (entries.map fun (k, x) => (k, resolveSigFields d fuel x)) ev
     | v => v
 
 /-- WHAT A DECLARATION RESOLVES TO (core/go `ResolveSigType`): the slot's
@@ -172,7 +194,7 @@ def resolveSigType (d : Defs) : Value → R (TypeId × Option Value)
   | v@(.list _ _) => pure (TList, some v)
   | v@(.typedList _ _) => pure (TList, some (resolveSigChild d (v.size + 1) v))
   | v@(.typedMap _ _) => pure (TMap, some (resolveSigChild d (v.size + 1) v))
-  | .map entries ev => pure (TMap, some (.map (entries.map fun (k, v) => (k, resolveWordsDeep v)) ev))
+  | v@(.map _ _) => pure (TMap, some (resolveSigFields d (v.size + 1) v))
   | .none => pure (TAny, none)
   | _ => unmodelled
 

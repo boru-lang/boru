@@ -144,7 +144,8 @@ def install (d : Defs) (name : String) (body : Value) : R Defs := do
       -- base can do — or, where it declares none, under `Function`
       let (ident, d) := d.freshIdent
       let parent := (predicateInput? sigs).getD "Type/Function"
-      pure (d.push name (.typeBind (.named (mintedPath parent name ident) body) true))
+      let node : Value := .named (mintedPath parent name ident) body
+      pure ((d.registerPredicate node).push name (.typeBind node true))
     | .fn _ _ _ false =>
       -- a function is a type only as a declared predicate
       throw ("def_error", "def " ++ name ++ ": a capitalised name declares a type, and a function is a type only as a declared predicate")

@@ -226,11 +226,16 @@ structure Oracle where
       up, and a union's alternatives searched for one. A predicate TYPE
       answers either way — it carries what it needs. -/
   armed : Bool
+  /-- The PREDICATE TYPE minted at a path — the node a value tagged with
+      it sits at (core/go: the `PredicateUnifier` a type node carries,
+      which every holder of the node reaches). It answers armed or not:
+      the node carries what it needs. -/
+  typeAt : TypeId → Option Value := fun _ => none
 
 namespace Oracle
 
 /-- An oracle that knows no predicate: every question is answered "no". -/
-def silent : Oracle := ⟨fun _ _ => none, fun _ => none, false⟩
+def silent : Oracle := { ask := fun _ _ => none, nodeOf := fun _ => none, armed := false }
 
 /-- The same oracle, for a unification begun without the bindings. -/
 def unarmed (o : Oracle) : Oracle := { o with nodeOf := fun _ => none, armed := false }
@@ -256,6 +261,25 @@ def askNode (o : Oracle) (node cand : Value) : Option Value :=
   | .named _ pred => o.ask pred cand
   | _ => none
 
+/-- A VALUE TAGGED WITH A PREDICATE TYPE, AGAINST A TYPE ABOVE IT (core/go
+    `dispatchUnifier`, which walks from the MORE SPECIFIC of the two
+    types, and `unifyMembership`). The value's own type is the more
+    specific, so ITS rule answers: one side a value and the other a bare
+    type is the membership question, and the predicate is run over the
+    value — a value that is already its output. The answer is the new
+    output, or nothing: as the kernel has it (NUR448). `none` where the
+    pair is not of this kind. -/
+def retested (o : Oracle) (a b : Value) : Option (Option Value) :=
+  let one (v t : Value) : Option (Option Value) :=
+    match v with
+    | .tagged path _ =>
+      if t.isBareTypeNode && conforms path t.typeOf then (o.typeAt path).map fun node => askNode o node v
+      else none
+    | _ => none
+  match one a b with
+  | some r => some r
+  | none => one b a
+
 /-- THE INPUT TYPE OF A DECLARED PREDICATE (core/go `PredicateInputType`):
     the type EVERY signature declares for the value it tests — and none
     where that is `Any`, or the signatures disagree, or one takes
@@ -280,23 +304,34 @@ are the functions that SATISFY it (core/go/fnsig.go). -/
       * RETURNS ARE COVARIANT: the signature's return type is the
         entry's or under it;
       * a parameter the entry lets a caller OMIT, the signature lets it
-        omit too.
+        omit too;
+      * where BOTH parameters carry a pattern, the two patterns unify.
 
-    A parameter's pattern does not enter into it here: a shape's reader
-    declines every parameter that would carry one. -/
-def sigSatisfies (sig spec : Sig) : Bool :=
+    The last is all a pattern says here, as the kernel has it (NUR447):
+    a signature's pattern is not read where the entry has none — a
+    function that takes only `5` satisfies a shape that hands it any
+    Integer — and where both have one they need only meet, not include.
+
+    `meets` is the unifier's own question, handed in: the rule is asked
+    from inside a unification, with what that unification was armed
+    with. -/
+def sigSatisfiesWith (meets : Value → Value → Bool) (sig spec : Sig) : Bool :=
   match sig, spec with
   | .mk sps srs _ _ _, .mk pps prs _ _ _ =>
     sps.length == pps.length && srs.length == prs.length
-      && (pps.zip sps).all (fun (pp, sp) => conforms pp.type sp.type && (!pp.optional || sp.optional))
+      && (pps.zip sps).all (fun (pp, sp) =>
+            conforms pp.type sp.type && (!pp.optional || sp.optional)
+              && (match pp.declared?, sp.declared? with
+                  | some a, some b => meets a b
+                  | _, _ => true))
       && (srs.zip prs).all (fun (sr, pr) => conforms sr pr)
 
 /-- IS A VALUE A MEMBER OF A FUNCTION SHAPE (core/go `fnSpecsAdmitR`): it
     is a function, and for EVERY entry of the shape one of its overloads
     satisfies it. -/
-def shapeAdmits (specs : List Sig) (v : Value) : Bool :=
+def shapeAdmitsWith (meets : Value → Value → Bool) (specs : List Sig) (v : Value) : Bool :=
   match v with
-  | .fn _ sigs _ _ => specs.all fun spec => sigs.any fun sig => sigSatisfies sig spec
+  | .fn _ sigs _ _ => specs.all fun spec => sigs.any fun sig => sigSatisfiesWith meets sig spec
   | _ => false
 
 /-- A NAMED FUNCTION SHAPE AGAINST A TYPE (core/go `FnUndefUnifier.Unify`,
@@ -393,14 +428,19 @@ def unifyRest (o : Oracle) : Nat → Value → Value → Option Value
       else if b.isAbsentShape then foldDegen Value.isAbsentShape b a
       else if a.isAnyShape then some b
       else if b.isAnyShape then some a
+      -- a value tagged with a predicate type, against a type above it, is
+      -- put to its predicate again (NUR448, as the kernel has it)
+      else if (retested o a b).isSome then (retested o a b).join
       -- A FUNCTION SHAPE (core/go `unifyFnUndefShape`): against a FUNCTION
       -- that satisfies it the meet is the function; against anything
       -- else — another shape, itself, a type — there is none (NUR445, as
       -- the kernel has it)
       else if (match a with | .fnShape _ => true | _ => false) || (match b with | .fnShape _ => true | _ => false) then
         (match a, b with
-         | .fnShape specs, .fn _ _ _ _ => if shapeAdmits specs b then some b else none
-         | .fn _ _ _ _, .fnShape specs => if shapeAdmits specs a then some a else none
+         | .fnShape specs, .fn _ _ _ _ =>
+           if shapeAdmitsWith (fun x y => (unifyInner o fuel (resolveWordsDeep x) (resolveWordsDeep y)).isSome) specs b then some b else none
+         | .fn _ _ _ _, .fnShape specs =>
+           if shapeAdmitsWith (fun x y => (unifyInner o fuel (resolveWordsDeep x) (resolveWordsDeep y)).isSome) specs a then some a else none
          | _, _ => none)
       else
         let aNode := a == .typeLit TNode
@@ -475,7 +515,7 @@ def unifyNamed (o : Oracle) : Nat → Value → Value → Value → Option Value
     -- TYPE is not settled by the lattice here (`shapeAgainstType`)
     | .fnShape specs =>
       if !other.isConcrete then shapeAgainstType other
-      else if shapeAdmits specs other then some other
+      else if shapeAdmitsWith (fun x y => (unifyInner o fuel (resolveWordsDeep x) (resolveWordsDeep y)).isSome) specs other then some other
       else none
     -- A DECLARED PREDICATE (core/go `PredicateUnifier.Unify`, by
     -- `unifyMembership`): a value is put to the predicate, and the answer
@@ -827,7 +867,7 @@ def memberMatchO (o : Oracle) (node v : Value) : Bool :=
     if v.isBareTypeNode then conforms v.typeOf path
     else conforms v.typeOf base && boundedCheck lo li hi hInc v
   | .named path (.fnShape specs) =>
-    if v.isBareTypeNode then conforms v.typeOf path else shapeAdmits specs v
+    if v.isBareTypeNode then conforms v.typeOf path else shapeAdmitsWith (unifiesO o) specs v
   | .named path (.fn name sigs ident true) =>
     if !v.isConcrete then conforms v.typeOf path
     else
@@ -849,5 +889,10 @@ def unifies (a b : Value) : Bool := unifiesO Oracle.silent a b
 def unifyWith (types : String → Option Value) (a b : Value) : Option Value :=
   unifyWithO Oracle.silent types a b
 def memberMatch (node v : Value) : Bool := memberMatchO Oracle.silent node v
+
+/-- The shape rule with nothing to ask (`sigSatisfiesWith`,
+    `shapeAdmitsWith`, their patterns put to the silent unifier). -/
+def sigSatisfies (sig spec : Sig) : Bool := sigSatisfiesWith unifies sig spec
+def shapeAdmits (specs : List Sig) (v : Value) : Bool := shapeAdmitsWith unifies specs v
 
 end Boru.Core

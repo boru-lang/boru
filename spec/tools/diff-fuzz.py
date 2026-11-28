@@ -373,7 +373,10 @@ TYPE_BODIES = {"Foo": ["d( Integer String )", "d( Integer String )", "d( 1 2 )",
                       "( fnsig [q [q String ] [q String ] ] )", "( fnsig [q [q Integer Integer ] [q Integer ] ] )",
                       "( fnsig [q [q ] [q Any ] ] )", "( fnsig [q [q n?:Integer ] [q Integer ] ] )",
                       "( fnsig [q [q Integer ] [q Integer ] [q String ] [q String ] ] )",
-                      "( fnsig [q [q Pos ] [q Pos ] ] )", "( fnsig [q [q Integer ] ] )"]}
+                      "( fnsig [q [q Pos ] [q Pos ] ] )", "( fnsig [q [q Integer ] ] )",
+                      # a parameter that carries a PATTERN
+                      "( fnsig [q [q 5 ] [q Integer ] ] )", "( fnsig [q [q {q a: Integer } ] [q Integer ] ] )",
+                      "( fnsig [q [q {: Number } ] [q Integer ] ] )"]}
 
 
 def type_uses(rng):
@@ -416,7 +419,15 @@ def type_uses(rng):
                             "( fn [q [q n:Integer ] [q Any ] [q n ] ] )", "( fn [q [q s:String ] [q String ] [q s ] ] )",
                             "( fnsig [q [q Integer ] [q Integer ] ] )", "( fnsig [q [q Any ] [q Any ] ] )",
                             "[: Sg ]", "d( Sg Integer )", "( notq Sg )", "( tagq Sg ( negq/v ) )", "Function",
-                            "FunctionSignature", "Type", "Scalar", "[ negq/v ]"]
+                            "FunctionSignature", "Type", "Scalar", "[ negq/v ]",
+                            # functions and shapes whose parameter carries a
+                            # pattern: a literal, a map, a typed map
+                            "( fn [q [q 5 ] [q Integer ] [q 1 ] ] )", "( fn [q [q 6 ] [q Integer ] [q 1 ] ] )",
+                            "( fn [q [q {q a: Integer } ] [q Integer ] [q 1 ] ] )",
+                            "( fn [q [q {: Integer } ] [q Integer ] [q 1 ] ] )",
+                            "( fnsig [q [q 5 ] [q Integer ] ] )", "( fnsig [q [q {q a: 5 } ] [q Integer ] ] )",
+                            "( fnsig [q [q {: Number } ] [q Integer ] ] )", "( fnsig [q [q Map ] [q Integer ] ] )",
+                            "( fnsig [q [q {: d( Integer String ) } ] [q Integer ] ] )"]
     uses = []
     for _ in range(rng.randint(1, 3)):
         a, b, t = rng.choice(ops).split(), rng.choice(ops).split(), rng.choice(USER_TYPES)
@@ -449,6 +460,20 @@ def type_uses(rng):
             [";", "def", "tf", "(", "fn", "[q", "[q", "n:Any", "m:Any", "]", "[q", "Any", "]", "[q", "n", "m", "]", "]",
              ")", ";", "tf"] + rng.choice([["[:", t, "]", "[", "typeq", t] + b + ["]"],
                                            ["[", "typeq", t] + b + ["]", "[:", t, "]"]]),
+            # a MAP PATTERN whose field names the type: in a function, put
+            # to a value; and in a shape, where the dump prints what the
+            # reader holds
+            [";", "def", "tf", "(", "fn", "[q", "[q"]
+            + rng.choice([["{q", "a:", t, "}"], ["{q", "a:", "{q", "b:", t, "}", "}"], ["{q", "a:", t, "b:", t2, "}"],
+                          ["{q", "a:", "[q", t, "]", "}"]])
+            + ["]", "[q", "Any", "]", "[q", "9", "]", "]", ")", ";", "tf"] + a,
+            ["fnsig", "[q", "[q"]
+            + rng.choice([["{q", "a:", t, "}"], ["{:", t, "}"], [t], ["{q", "a:", "{q", "b:", t, "}", "c:", "zed", "}"],
+                          ["[:", t, "]"]])
+            + ["]", "[q", t2, "]", "]"],
+            ["unifyq", "(", "fn", "[q", "[q", "{q", "a:", t, "}", "]", "[q", "Integer", "]", "[q", "1", "]", "]", ")",
+             "(", "fnsig", "[q", "[q"] + rng.choice([["{q", "a:", t2, "}"], ["Map"], ["{q", "a:", "5", "}"]])
+            + ["]", "[q", "Integer", "]", "]", ")"],
             ["typeq", rng.choice(["Zed", "Foo/Bar", "Integer", "Lst/Foo", "zed", "Foo"])] + a + [";", "Zed"],
             ["patq"] + a, ["sumq"] + a + b, ["forq"] + a + ["[q", "i", "]"],
             ["ifq", "[q"] + a + ["]", "[q", "'y'", "]", "[q", "'n'", "]"],

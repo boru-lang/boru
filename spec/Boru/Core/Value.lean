@@ -323,6 +323,14 @@ def quote : Param → Bool | mk _ _ _ q _ _ _ => q
 def typeArg : Param → Bool | mk _ _ _ _ t _ _ => t
 def optional : Param → Bool | mk _ _ _ _ _ o _ => o
 def raw : Param → Raw | mk _ _ _ _ _ _ r => r
+/-- THE PATTERN A PARAMETER DECLARES. A parameter declared as a type a
+    program defined holds that type's NODE where a pattern would stand —
+    the node is the slot's TYPE (`Sig.named?`), and the parameter has no
+    pattern. -/
+def declared? (p : Param) : Option Value :=
+  match p.pattern with
+  | some (.named _ _) => none
+  | other => other
 end Param
 
 namespace Sig
@@ -475,7 +483,17 @@ def Value.size : Value → Nat
   | .typeBind node _ => 1 + node.size
   | .quoted v => 1 + v.size
   | .applied v => 1 + v.size
+  -- a function and a function shape hold their parameters' PATTERNS,
+  -- which the shape rule unifies
+  | .fn _ sigs _ _ => 1 + sizeSigs sigs
+  | .fnShape sigs => 1 + sizeSigs sigs
   | _ => 1
+def sizeSigs : List Sig → Nat
+  | [] => 0
+  | .mk params _ _ _ _ :: ss => sizeParams params + sizeSigs ss
+def sizeParams : List Param → Nat
+  | [] => 0
+  | .mk _ _ pattern _ _ _ _ :: ps => 1 + sizeOpt pattern + sizeParams ps
 def sizeList : List Value → Nat
   | [] => 0
   | v :: vs => v.size + sizeList vs

@@ -84,6 +84,25 @@ def soleIdent? (d : Defs) (name : String) : Option Nat :=
   | [i] => some i
   | _ => none
 
+/-- PREDICATE NODES. A value tagged with a predicate type sits at the
+    type's NODE, and the node carries the predicate (core/go: the
+    `PredicateUnifier` installed on the minted `*Type`). The node outlives
+    its name: unbind the type, or define the name again, and a value
+    tagged with it is still put to that predicate. So every predicate
+    node ever minted rides in the binding table, under a key no word can
+    spell. -/
+def predsKey : String := " predicate types"
+
+def registerPredicate (d : Defs) (node : Value) : Defs :=
+  (predsKey, node :: d.stack predsKey) :: d.filter (fun (k, _) => k != predsKey)
+
+/-- THE PREDICATE TYPE MINTED AT A PATH, whatever became of its name. -/
+def predicateAt? (d : Defs) (path : TypeId) : Option Value :=
+  (d.stack predsKey).find? fun node =>
+    match node with
+    | .named p _ => p == path
+    | _ => false
+
 /-- The identity counter rides in the binding table, under a name no
     program can write, so every run threads it wherever it threads the
     bindings. -/

@@ -2064,3 +2064,200 @@ run ; def a ( meetq [q Pos ] [q Pos ] ) ; typeq Pos ( fnpredq ( fn [q [q n:Integ
 run ; def a ( meetq [q Pos ] [q Pos ] ) ; typeq Pos ( gtq 0 Integer ) ; unifyq a [q 5 ]	false	ERROR:undefined_word	(declared a bounded scalar, the atom is an atom: it unifies with no Integer)
 run ; def a ( meetq [q Pos ] [q Pos ] ) ; typeq Pos d( Integer String ) ; unifyq a [q 5 ]	false	ERROR:undefined_word	(or a union)
 run ; def a ( meetq [q Q ] [q Q ] ) ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q true ] ] ) ) ; typeq Q Pos ; unifyq a [q 5 ]	true	ERROR:undefined_word	NUR443: an atom naming an ALIAS of a predicate type the same
+
+# --- a function shape --------------------------------------------------------------
+# `fnsig` reads input/output PAIRS — a function minus its body — by the kernel's
+# own reader (`ParseFnUndefSpec`), as basic's `fnsig` does. The value is a type:
+# its members are the functions with an overload SATISFYING every pair. core/ts
+# has no function shape.
+run fnsig [q [q Integer ] [q Integer ] ]	FunctionSignature({[{[{ Integer <nil> false false}] [Integer]}]})	ERROR:undefined_word	A FUNCTION SHAPE: one Integer in, one Integer out. NUR444: it prints as the kernel's raw dump of its fields
+run fnsig [q [q n:Integer ] [q Integer ] ]	FunctionSignature({[{[{n Integer <nil> false false}] [Integer]}]})	ERROR:undefined_word	a parameter's name is kept, and plays no part
+run fnsig [q [q Integer String ] [q Integer ] ]	FunctionSignature({[{[{ Integer <nil> false false} { String <nil> false false}] [Integer]}]})	ERROR:undefined_word	two parameters
+run fnsig [q [q n?:Integer ] [q Integer ] ]	FunctionSignature({[{[{n Integer <nil> true false}] [Integer]}]})	ERROR:undefined_word	an OPTIONAL parameter: the fourth field
+run fnsig [q [q Integer ] [q Integer ] [q String ] [q String ] ]	FunctionSignature({[{[{ Integer <nil> false false}] [Integer]} {[{ String <nil> false false}] [String]}]})	ERROR:undefined_word	TWO PAIRS: a member must satisfy both
+run fnsig [q [q ] [q Integer ] ]	FunctionSignature({[{[] [Integer]}]})	ERROR:undefined_word	no parameters
+run fnsig [q [q Integer ] ]	ERROR:fnsig_invalid_spec	ERROR:undefined_word	an odd number of entries is no list of pairs
+run fnsig [q [q Zed ] [q Integer ] ]	ERROR:fnsig_invalid_spec	ERROR:undefined_word	a parameter the reader refuses is the shape's error
+run tyq ( fnsig [q [q Integer ] [q Integer ] ] )	FunctionSignature({[{[{ Integer <nil> false false}] [Integer]}]})	ERROR:undefined_word	a shape is a type: a type-argument slot takes it
+run ifq [q ( fnsig [q [q Integer ] [q Integer ] ] ) ] [q 'y' ] [q 'n' ]	'y'	ERROR:undefined_word	and as a condition it is true
+
+# --- a function satisfies a shape --------------------------------------------------
+# Structural function subtyping (core/go `fnSigSatisfiesSpecR`): the same number
+# of parameters and returns; inputs CONTRAVARIANT, returns COVARIANT.
+run meetq ( fn [q [q n:Integer ] [q Integer ] [q n ] ] ) ( fnsig [q [q Integer ] [q Integer ] ] )	fn [[n:Integer][Integer][n]]	ERROR:undefined_word	A FUNCTION OF THE SHAPE is a member: the meet is the function
+run meetq ( fnsig [q [q Integer ] [q Integer ] ] ) ( fn [q [q n:Integer ] [q Integer ] [q n ] ] )	fn [[n:Integer][Integer][n]]	ERROR:undefined_word	from either side
+run unifyq ( fn [q [q n:Number ] [q Integer ] [q n ] ] ) ( fnsig [q [q Integer ] [q Integer ] ] )	true	ERROR:undefined_word	INPUTS ARE CONTRAVARIANT: a function that takes a Number can be handed an Integer
+run unifyq ( fn [q [q n:Any ] [q Integer ] [q n ] ] ) ( fnsig [q [q Integer ] [q Integer ] ] )	true	ERROR:undefined_word	and one that takes anything
+run unifyq ( fn [q [q n:String ] [q Integer ] [q n ] ] ) ( fnsig [q [q Integer ] [q Integer ] ] )	false	ERROR:undefined_word	one that takes a String cannot
+run unifyq ( fn [q [q n:Integer ] [q Number ] [q n ] ] ) ( fnsig [q [q Integer ] [q Integer ] ] )	false	ERROR:undefined_word	RETURNS ARE COVARIANT: a function that may hand back any Number does not promise an Integer
+run unifyq ( fn [q [q n:Integer ] [q Any ] [q n ] ] ) ( fnsig [q [q Integer ] [q Integer ] ] )	false	ERROR:undefined_word	nor one that may hand back anything
+run unifyq ( fn [q [q n:Integer ] [q Integer ] [q n ] ] ) ( fnsig [q [q Integer ] [q Number ] ] )	true	ERROR:undefined_word	where the shape asks for a Number, an Integer will do
+run unifyq ( fn [q [q n:Integer m:Integer ] [q Integer ] [q n ] ] ) ( fnsig [q [q Integer ] [q Integer ] ] )	false	ERROR:undefined_word	the number of parameters must be the shape's
+run unifyq ( fn [q [q Integer ] [q Integer ] [q 1 ] ] ) ( fnsig [q [q Integer ] [q Integer ] ] )	true	ERROR:undefined_word	an unnamed parameter is a parameter
+run unifyq ( negq/v ) ( fnsig [q [q Integer ] [q Integer ] ] )	true	ERROR:undefined_word	a HOST word's function is put to the shape as any function is
+run unifyq ( addq/v ) ( fnsig [q [q Integer ] [q Integer ] ] )	false	ERROR:undefined_word	and one of two parameters refused
+run unifyq ( fn [q [q n:Integer ] [q Integer ] [q n ] [q s:String ] [q String ] [q s ] ] ) ( fnsig [q [q Integer ] [q Integer ] ] )	true	ERROR:undefined_word	of a function with several signatures, ONE must satisfy the pair
+run unifyq ( fn [q [q n:Integer ] [q Integer ] [q n ] [q s:String ] [q String ] [q s ] ] ) ( fnsig [q [q Integer ] [q Integer ] [q String ] [q String ] ] )	true	ERROR:undefined_word	and every pair of the shape must be satisfied by one
+run unifyq ( fn [q [q n:Integer ] [q Integer ] [q n ] ] ) ( fnsig [q [q Integer ] [q Integer ] [q String ] [q String ] ] )	false	ERROR:undefined_word	which a function of one signature cannot do for two
+run unifyq ( fn [q [q n:Integer ] [q Integer ] [q n ] ] ) ( fnsig [q [q n?:Integer ] [q Integer ] ] )	false	ERROR:undefined_word	a parameter the shape lets a caller OMIT, the function must let it omit
+run unifyq ( fn [q [q n?:Integer ] [q Integer ] [q 1 ] ] ) ( fnsig [q [q n?:Integer ] [q Integer ] ] )	true	ERROR:undefined_word	as this one does
+run unifyq ( fn [q [q n?:Integer ] [q Integer ] [q 1 ] ] ) ( fnsig [q [q Integer ] [q Integer ] ] )	true	ERROR:undefined_word	(and a function that lets it omit satisfies a shape that does not)
+run meetq ( fnsig [q [q Integer ] [q Integer ] ] ) 5	ERROR:fixture_no_meet	ERROR:undefined_word	a value that is no function is no member
+run meetq ( fnsig [q [q Integer ] [q Integer ] ] ) Any	FunctionSignature({[{[{ Integer <nil> false false}] [Integer]}]})	ERROR:undefined_word	against `Any` the shape stands
+run meetq ( fnsig [q [q Integer ] [q Integer ] ] ) ( notq Integer )	FunctionSignature({[{[{ Integer <nil> false false}] [Integer]}]})	ERROR:undefined_word	and against a complement it is outside of
+run ; typeq Pos ( refineq Integer ) ; unifyq ( fn [q [q n:Integer ] [q Pos ] [q n ] ] ) ( fnsig [q [q Pos ] [q Pos ] ] )	true	ERROR:undefined_word	over a type a program defined: a function of Integers takes a Pos, and hands one back
+run ; typeq Pos ( refineq Integer ) ; unifyq ( fn [q [q n:Pos ] [q Pos ] [q n ] ] ) ( fnsig [q [q Integer ] [q Pos ] ] )	false	ERROR:undefined_word	one that takes only a Pos cannot be handed every Integer
+
+# --- a named function shape --------------------------------------------------------
+run ; typeq I2I ( fnsig [q [q Integer ] [q Integer ] ] ) ; I2I	I2I	ERROR:undefined_word	A NAMED SHAPE is a node under FunctionSignature, and reads as its name
+run ; typeq I2I ( fnsig [q [q Integer ] [q Integer ] ] ) ; unifyq ( fn [q [q n:Integer ] [q Integer ] [q n ] ] ) I2I	true	ERROR:undefined_word	its members are the functions that satisfy it
+run ; typeq I2I ( fnsig [q [q Integer ] [q Integer ] ] ) ; unifyq ( fn [q [q n:String ] [q Integer ] [q n ] ] ) I2I	false	ERROR:undefined_word	and no other
+run ; typeq I2I ( fnsig [q [q Integer ] [q Integer ] ] ) ; meetq ( negq/v ) I2I	fn [[a:Integer][Integer][]]	ERROR:undefined_word	the meet with a member is the function
+run ; typeq I2I ( fnsig [q [q Integer ] [q Integer ] ] ) ; meetq I2I 5	ERROR:fixture_no_meet	ERROR:undefined_word	no value that is no function is a member
+run ; typeq I2I ( fnsig [q [q Integer ] [q Integer ] ] ) ; meetq I2I I2I	I2I	ERROR:undefined_word	against itself it is itself
+run ; typeq I2I ( fnsig [q [q Integer ] [q Integer ] ] ) ; def h ( fn [q [q g:I2I ] [q Any ] [q 'took' ] ] ) ; h negq/v	'took'	ERROR:undefined_word	A SLOT DECLARED AS IT takes a function of the shape
+run ; typeq I2I ( fnsig [q [q Integer ] [q Integer ] ] ) ; def h ( fn [q [q g:I2I ] [q Any ] [q 'took' ] ] ) ; h addq/v	ERROR:signature_error	ERROR:undefined_word	and refuses one that is not
+run ; typeq I2I ( fnsig [q [q Integer ] [q Integer ] ] ) ; def h ( fn [q [q g:I2I ] [q Any ] [q 'took' ] ] ) ; h 5	ERROR:signature_error	ERROR:undefined_word	or a value that is no function
+run ; typeq I2I ( fnsig [q [q Integer ] [q Integer ] ] ) ; def h ( fn [q [q g:I2I ] [q Any ] [q g 5 ] ] ) ; h negq/v	-5	ERROR:undefined_word	the function it took is called in the body
+run ; typeq I2I ( fnsig [q [q Integer ] [q Integer ] ] ) ; def h ( fn [q [q g:I2I ] [q Any ] [q 'took' ] ] ) ; h/v	fn [[g:I2I][Any]['took']]	ERROR:undefined_word	the slot reads as the name
+run ; typeq I2I ( fnsig [q [q Integer ] [q Integer ] ] ) ; def h ( fn [q [q g:Any ] [q I2I ] [q g/v ] ] ) ; h addq/v	ERROR:type_error	ERROR:undefined_word	a RETURN declared as it raises on a function that is not of the shape
+run ; typeq I2I ( fnsig [q [q Integer ] [q Integer ] ] ) ; def h ( fn [q [q g:Any ] [q Any ] [q 'any' ] [q g:I2I ] [q Any ] [q 'shape' ] ] ) ; h negq/v	'shape'	ERROR:undefined_word	its signature is tried before `Any`'s, written first or not
+run ; typeq I2I ( fnsig [q [q Integer ] [q Integer ] ] ) ; def h ( fn [q [q g:Any ] [q Any ] [q 'any' ] [q g:I2I ] [q Any ] [q 'shape' ] ] ) ; h addq/v	'any'	ERROR:undefined_word	and what it refuses falls to that one
+run ; typeq I2I ( fnsig [q [q Integer ] [q Integer ] ] ) ; tagq I2I ( negq/v )	fn [[a:Integer][Integer][]]	ERROR:undefined_word	the typed bind hands a member back as it is
+run ; typeq I2I ( fnsig [q [q Integer ] [q Integer ] ] ) ; tagq I2I ( addq/v )	ERROR:fixture_not_a_member	ERROR:undefined_word	and refuses what is none
+run ; typeq I2I ( fnsig [q [q Integer ] [q Integer ] ] ) ; meetq [ negq/v ] [: I2I ]	[fn [[a:Integer][Integer][]]]	ERROR:undefined_word	a typed list of the shape admits a list of members
+run ; typeq I2I ( fnsig [q [q Integer ] [q Integer ] ] ) ; meetq d( I2I Integer ) ( negq/v )	fn [[a:Integer][Integer][]]	ERROR:undefined_word	and a union with it among its alternatives, a member
+run ; typeq I2I ( fnsig [q [q Integer ] [q Integer ] ] ) ; meetq ( notq I2I ) ( addq/v )	fn [[a:Integer b:Integer][Integer][]]	ERROR:undefined_word	its complement: the functions that do not satisfy it
+run ; typeq I2I ( fnsig [q [q Integer ] [q Integer ] ] ) ; meetq ( notq I2I ) 5	5	ERROR:undefined_word	and everything that is no function
+run ; typeq I2I ( fnsig [q [q Integer ] [q Integer ] ] ) ; [: I2I ]	[:FunctionSignature({[{[{ Integer <nil> false false}] [Integer]}]})]	ERROR:undefined_word	NUR444: inside a shape the name is its content, and prints as the dump
+
+# --- NUR445: a function shape's meets with a type are not the lattice's ------------
+# A shape against anything that is no function has no meet — itself included.
+# And a NAMED shape, against a bare type, reads the type's PARENT: it admits —
+# and answers — a type whose parent is Any, FunctionSignature, or under Function.
+run meetq ( fnsig [q [q Integer ] [q Integer ] ] ) ( fnsig [q [q Integer ] [q Integer ] ] )	ERROR:fixture_no_meet	ERROR:undefined_word	NUR445: a shape has no meet with ITSELF
+run meetq ( fnsig [q [q Integer ] [q Integer ] ] ) ( fnsig [q [q Number ] [q Integer ] ] )	ERROR:fixture_no_meet	ERROR:undefined_word	NUR445: nor with a shape its members satisfy
+run meetq ( fnsig [q [q Integer ] [q Integer ] ] ) Function	ERROR:fixture_no_meet	ERROR:undefined_word	NUR445: nor with `Function`, though its members are functions
+run ; typeq I2I ( fnsig [q [q Integer ] [q Integer ] ] ) ; meetq I2I Any	ERROR:fixture_no_meet	ERROR:undefined_word	NUR445: a named shape has no meet with `Any`
+run ; typeq I2I ( fnsig [q [q Integer ] [q Integer ] ] ) ; meetq I2I Function	ERROR:fixture_no_meet	ERROR:undefined_word	NUR445: nor with `Function`
+run ; typeq I2I ( fnsig [q [q Integer ] [q Integer ] ] ) ; meetq I2I Type	Type	ERROR:undefined_word	NUR445: against `Type`, whose parent is Any, the answer is `Type` — the wider of the two
+run ; typeq I2I ( fnsig [q [q Integer ] [q Integer ] ] ) ; meetq I2I Scalar	Scalar	ERROR:undefined_word	NUR445: and against `Scalar` it is `Scalar`
+run ; typeq I2I ( fnsig [q [q Integer ] [q Integer ] ] ) ; typeq J2J ( fnsig [q [q String ] [q String ] ] ) ; meetq I2I J2J	J2J	ERROR:undefined_word	NUR445: two named shapes that share no member unify: the other's parent is FunctionSignature
+run ; typeq I2I ( fnsig [q [q Integer ] [q Integer ] ] ) ; meetq I2I Integer	ERROR:fixture_no_meet	ERROR:undefined_word	(a type whose parent is none of those has no meet with it)
+
+# --- NUR446: def over a function shape removes a definition ------------------------
+# `def name shape` does not bind the shape. For each pair of the shape it takes
+# off the most recent definition of the name that has a signature of EXACTLY
+# those types (core/go `UninstallFnSigs`) — the whole definition, with every
+# signature it was written with. A host word's is locked, and stays. And a
+# PARAMETER handed a shape is bound the same way: not at all.
+run ; def f ( fn [q [q n:Integer ] [q Integer ] [q 1 ] ] ) ; def f ( fn [q [q s:String ] [q String ] [q 'str' ] ] ) ; def f ( fnsig [q [q Integer ] [q Integer ] ] ) ; f 'a'	'str'	ERROR:undefined_word	NUR446: of two definitions, the one with the Integer signature goes: the String one still answers
+run ; def f ( fn [q [q n:Integer ] [q Integer ] [q 1 ] ] ) ; def f ( fn [q [q s:String ] [q String ] [q 'str' ] ] ) ; def f ( fnsig [q [q Integer ] [q Integer ] ] ) ; f 5	ERROR:signature_error	ERROR:undefined_word	NUR446: and nothing takes an Integer any more
+run ; def f 7 ; def f ( fn [q [q n:Integer ] [q Integer ] [q 1 ] [q s:String ] [q String ] [q 'str' ] ] ) ; def f ( fnsig [q [q Integer ] [q Integer ] ] ) ; f	7	ERROR:undefined_word	NUR446: ONE definition of two signatures goes whole, its String signature with it: the 7 beneath it answers
+run ; def f ( fn [q [q n:Integer ] [q Integer ] [q 1 ] [q s:String ] [q String ] [q 'str' ] ] ) ; def f ( fnsig [q [q Number ] [q Integer ] ] ) ; f 5	1	ERROR:undefined_word	(no signature of exactly those types: nothing is removed)
+run ; def f 7 ; def f ( fnsig [q [q Integer ] [q Integer ] ] ) ; f	7	ERROR:undefined_word	NUR446: over a value, the name is left as it was: the shape is not bound
+run ; def negq ( fnsig [q [q Integer ] [q Integer ] ] ) ; negq 5	-5	ERROR:undefined_word	(a host word's definition is locked)
+run ; typeq I2I ( fnsig [q [q Integer ] [q Integer ] ] ) ; def x 1 ; def x I2I ; x	1	ERROR:undefined_word	NUR446: a NAMED shape, defined over a value, binds nothing and removes nothing
+run ; typeq I2I ( fnsig [q [q Integer ] [q Integer ] ] ) ; def f ( fn [q [q n:Integer ] [q Integer ] [q 1 ] ] ) ; def f I2I ; f 5	1	ERROR:undefined_word	NUR446: nor over a function of the shape
+run ; def n 1 ; def tf ( fn [q [q n:Any ] [q Any ] [q n ] ] ) ; tf ( fnsig [q [q Integer ] [q Integer ] ] )	1	ERROR:undefined_word	NUR446: a PARAMETER handed a shape is not bound: the body reads the caller's `n`
+run ; def tf ( fn [q [q n:Any ] [q Any ] [q argsq ] ] ) ; tf ( fnsig [q [q Integer ] [q Integer ] ] )	[FunctionSignature({[{[{ Integer <nil> false false}] [Integer]}]})]	ERROR:undefined_word	(the args list holds it all the same)
+run ; def n 9 ; def n 8 ; def tf ( fn [q [q n:Any ] [q Any ] [q 'in' ] ] ) ; tf ( fnsig [q [q Integer ] [q Integer ] ] ) ; n	'in' 9	ERROR:undefined_word	NUR446: and at the call's close a definition of the CALLER's `n` is taken off all the same: the 8 is gone
+run ; def n 9 ; def n 8 ; def n ( fn [q [q k:Integer ] [q Integer ] [q 7 ] ] ) ; def tf ( fn [q [q n:Any ] [q Any ] [q 'in' ] ] ) ; tf ( fnsig [q [q Integer ] [q Integer ] ] ) ; n	'in' 9	ERROR:undefined_word	NUR446: where the caller's `n` has a function of exactly the shape's types, the hand-over removes it — and the close one more
+
+# --- a pattern in a function shape -------------------------------------------------
+# A parameter written as a literal or as a map is its type with what was written
+# as the PATTERN, as in a function. The dump (NUR444) prints a pattern as the
+# engine prints a value: a word as `word(name)`, a union without parentheses.
+run fnsig [q [q 5 ] [q Integer ] ]	FunctionSignature({[{[{ Integer 5 false false}] [Integer]}]})	ERROR:undefined_word	A LITERAL parameter: its type, and the literal as the pattern — the dump's third field
+run fnsig [q [q 'a' ] [q Integer ] ]	FunctionSignature({[{[{ String 'a' false false}] [Integer]}]})	ERROR:undefined_word	a string
+run fnsig [q [q {q a: Integer } ] [q Integer ] ]	FunctionSignature({[{[{ Map {a:Integer} false false}] [Integer]}]})	ERROR:undefined_word	a MAP parameter: Map, and the map as the pattern
+run fnsig [q [q {: Integer } ] [q Integer ] ]	FunctionSignature({[{[{ Map {:Integer} false false}] [Integer]}]})	ERROR:undefined_word	a typed map
+run fnsig [q [q {: d( Integer String ) } ] [q Integer ] ]	FunctionSignature({[{[{ Map {:Integer tor String} false false}] [Integer]}]})	ERROR:undefined_word	NUR444: the engine's print puts no parentheses around a union
+run fnsig [q [q {q a: foo b: [q 1 2 ] } ] [q Integer ] ]	FunctionSignature({[{[{ Map {a:word(foo) b:[1 2]} false false}] [Integer]}]})	ERROR:undefined_word	NUR444: a word in a pattern prints as the engine prints a word
+run fnsig [q [q {q a: {q b: Integer c: foo } } ] [q Integer ] ]	FunctionSignature({[{[{ Map {a:{b:Integer c:word(foo)}} false false}] [Integer]}]})	ERROR:undefined_word	a map in a field is read the same way
+run ; typeq U d( Integer String ) ; fnsig [q [q U ] [q U ] ]	FunctionSignature({[{[{ U <nil> false false}] [U]}]})	ERROR:undefined_word	a parameter declared as a NAMED type has no pattern: the name is its type
+run ; typeq U d( Integer String ) ; fnsig [q [q {q a: U } ] [q Integer ] ]	FunctionSignature({[{[{ Map {a:Integer tor String} false false}] [Integer]}]})	ERROR:undefined_word	a FIELD that names a type is the type's content, read when the shape is built
+run ; typeq U d( Integer String ) ; fnsig [q [q {: U } ] [q Integer ] ]	FunctionSignature({[{[{ Map {:Integer tor String} false false}] [Integer]}]})	ERROR:undefined_word	as a typed container's child is
+run ; typeq Big ( gtq 10 Integer ) ; fnsig [q [q {q a: Big } ] [q Integer ] ]	FunctionSignature({[{[{ Map {a:(Integer gt 10)} false false}] [Integer]}]})	ERROR:undefined_word	a bounded scalar's name: its bounds
+run ; typeq Al String ; fnsig [q [q {q a: Al } ] [q Integer ] ]	FunctionSignature({[{[{ Map {a:String} false false}] [Integer]}]})	ERROR:undefined_word	an alias: the type it names
+run ; typeq One 1 ; fnsig [q [q {: One } ] [q Integer ] ]	FunctionSignature({[{[{ Map {:word(One)} false false}] [Integer]}]})	ERROR:undefined_word	NUR425: a singleton's name is left the word it was written as
+run ; typeq Sh {q x: Integer } ; fnsig [q [q {q a: Sh } ] [q Integer ] ]	FunctionSignature({[{[{ Map {a:word(Sh)} false false}] [Integer]}]})	ERROR:undefined_word	NUR425: and so is the name of a map literal's type, in a field
+run fnsig [q [q {: Zed } ] [q Integer ] ]	FunctionSignature({[{[{ Map {:word(Zed)} false false}] [Integer]}]})	ERROR:undefined_word	a name that names no type is left a word
+run notq [: d( Integer String ) ]	tnot [:Integer tor String]	ERROR:undefined_word	(the same print inside a complement, NUR432: a union with no parentheses)
+
+# --- NUR447: the shape rule does not read a function's own pattern -----------------
+# Where BOTH parameters carry a pattern the two must unify. Where the shape's has
+# none, the function's is not read: a function that takes one value passes for
+# one that takes the whole type.
+run unifyq ( fn [q [q 5 ] [q Integer ] [q 1 ] ] ) ( fnsig [q [q 5 ] [q Integer ] ] )	true	ERROR:undefined_word	where both carry a pattern, the patterns must unify: the same literal does
+run unifyq ( fn [q [q 6 ] [q Integer ] [q 1 ] ] ) ( fnsig [q [q 5 ] [q Integer ] ] )	false	ERROR:undefined_word	another does not
+run unifyq ( fn [q [q n:Integer ] [q Integer ] [q n ] ] ) ( fnsig [q [q 5 ] [q Integer ] ] )	true	ERROR:undefined_word	a function with no pattern takes whatever the shape's pattern admits
+run unifyq ( fn [q [q 5 ] [q Integer ] [q 1 ] ] ) ( fnsig [q [q Integer ] [q Integer ] ] )	true	ERROR:undefined_word	NUR447: a function that takes only 5 satisfies a shape that hands it ANY Integer
+run unifyq ( fn [q [q 'a' ] [q Integer ] [q 1 ] ] ) ( fnsig [q [q String ] [q Integer ] ] )	true	ERROR:undefined_word	NUR447: and one that takes only 'a', a shape of Strings
+run unifyq ( fn [q [q {q a: Integer } ] [q Integer ] [q 1 ] ] ) ( fnsig [q [q Map ] [q Integer ] ] )	true	ERROR:undefined_word	NUR447: and one that takes only maps of one shape, a shape of Maps
+run ; typeq I2I ( fnsig [q [q Integer ] [q Integer ] ] ) ; def h ( fn [q [q g:I2I ] [q Any ] [q g 5 ] ] ) ; h ( fn [q [q 5 ] [q Integer ] [q 1 ] ] )	1	ERROR:undefined_word	NUR447: a slot declared as the shape takes it, and the body's call with 5 answers
+run ; typeq I2I ( fnsig [q [q Integer ] [q Integer ] ] ) ; def h ( fn [q [q g:I2I ] [q Any ] [q g 7 ] ] ) ; h ( fn [q [q 5 ] [q Integer ] [q 1 ] ] )	ERROR:signature_error	ERROR:undefined_word	NUR447: and with 7 — an Integer, as the shape promised — finds no signature
+run unifyq ( fn [q [q {: Integer } ] [q Integer ] [q 1 ] ] ) ( fnsig [q [q {: Number } ] [q Integer ] ] )	true	ERROR:undefined_word	NUR447: two patterns need only MEET: a function of maps of Integers satisfies a shape that hands it maps of any Number
+run unifyq ( fn [q [q {: Number } ] [q Integer ] [q 1 ] ] ) ( fnsig [q [q {: Integer } ] [q Integer ] ] )	true	ERROR:undefined_word	(the sound direction)
+run unifyq ( fn [q [q {: String } ] [q Integer ] [q 1 ] ] ) ( fnsig [q [q {: Integer } ] [q Integer ] ] )	false	ERROR:undefined_word	patterns that do not meet
+run unifyq ( fn [q [q {q a: Integer } ] [q Integer ] [q 1 ] ] ) ( fnsig [q [q {q a: 5 } ] [q Integer ] ] )	true	ERROR:undefined_word	a map pattern against a narrower one
+run unifyq ( fn [q [q {q a: Integer } ] [q Integer ] [q 1 ] ] ) ( fnsig [q [q {q b: String } ] [q Integer ] ] )	false	ERROR:undefined_word	and against one of another key: no meet
+run ; typeq U d( Integer String ) ; unifyq ( fn [q [q {q a: U } ] [q Integer ] [q 1 ] ] ) ( fnsig [q [q {q a: 5 } ] [q Integer ] ] )	true	ERROR:undefined_word	a field that names a union meets a member of it
+run ; typeq U d( Integer String ) ; unifyq ( fn [q [q {q a: U } ] [q Integer ] [q 1 ] ] ) ( fnsig [q [q {q a: true } ] [q Integer ] ] )	false	ERROR:undefined_word	and not what is none
+
+# --- a map pattern's field that names a type ---------------------------------------
+# core/go `ResolveSigRecordFields`: a field written as a name is resolved when the
+# function is BUILT — a type binding gives its content, a builtin's name the
+# builtin — and a map as the field is read the same way. Any other field stands
+# as written.
+run ; typeq U d( Integer String ) ; def f ( fn [q [q {q a: U } ] [q Any ] [q 'hit' ] ] ) ; f {q a: 5 }	'hit'	ERROR:undefined_word	A FIELD NAMING A UNION admits a member of it
+run ; typeq U d( Integer String ) ; def f ( fn [q [q {q a: U } ] [q Any ] [q 'hit' ] ] ) ; f {q a: 'x' }	'hit'	ERROR:undefined_word	either alternative
+run ; typeq U d( Integer String ) ; def f ( fn [q [q {q a: U } ] [q Any ] [q 'hit' ] ] ) ; f {q a: true }	ERROR:signature_error	ERROR:undefined_word	and refuses what is none
+run ; typeq U d( Integer String ) ; def f ( fn [q [q {q a: U } ] [q Any ] [q 'hit' ] ] ) ; typeq U Boolean ; f {q a: 5 }	'hit'	ERROR:undefined_word	the field was read when the function was built: a later redefinition does not reach it
+run ; typeq U d( Integer String ) ; def f ( fn [q [q {q a: U } ] [q Any ] [q 'hit' ] ] ) ; typeq U Boolean ; f {q a: true }	ERROR:signature_error	ERROR:undefined_word	nor admit what the new type would
+run ; def f ( fn [q [q {q a: U } ] [q Any ] [q 'hit' ] ] ) ; typeq U Boolean ; f {q a: true }	ERROR:signature_error	ERROR:undefined_word	a name that named no type then is left a word, and a later type of that name is not read
+run ; typeq U d( Integer String ) ; def f ( fn [q [q {q a: {q b: U } } ] [q Any ] [q 'hit' ] ] ) ; f {q a: {q b: 'x' } }	'hit'	ERROR:undefined_word	a map in a field is read the same way
+run ; typeq U d( Integer String ) ; def f ( fn [q [q {q a: [q U ] } ] [q Any ] [q 'hit' ] ] ) ; f {q a: [q 5 ] }	ERROR:signature_error	ERROR:undefined_word	a LIST in a field is not: the name stays a name, and admits nothing
+run ; typeq U d( Integer String ) ; def f ( fn [q [q {: U } ] [q Any ] [q 'hit' ] ] ) ; f {q a: 5 b: 'x' }	'hit'	ERROR:undefined_word	a typed map over the name: every member a member of the union
+run ; typeq Al String ; def f ( fn [q [q {q a: Al } ] [q Any ] [q 'hit' ] ] ) ; f {q a: 'x' }	'hit'	ERROR:undefined_word	an ALIAS is the type it names
+run ; typeq Big ( gtq 10 Integer ) ; def f ( fn [q [q {q a: Big } ] [q Any ] [q 'hit' ] ] ) ; f {q a: 50 }	'hit'	ERROR:undefined_word	a bounded scalar's name: a value within the bounds
+run ; typeq Big ( gtq 10 Integer ) ; def f ( fn [q [q {q a: Big } ] [q Any ] [q 'hit' ] ] ) ; f {q a: 5 }	ERROR:signature_error	ERROR:undefined_word	and not one outside them
+run ; typeq Ng ( notq Integer ) ; def f ( fn [q [q {q a: Ng } ] [q Any ] [q 'hit' ] ] ) ; f {q a: 'x' }	'hit'	ERROR:undefined_word	a complement's name
+run ; typeq Pos ( refineq Integer ) ; def f ( fn [q [q {q a: Pos } ] [q Any ] [q 'hit' ] ] ) ; f {q a: 5 }	'hit'	ERROR:undefined_word	a NEWTYPE's name: the field unifies, and a plain value unifies with a newtype at its base (NUR427)
+run ; typeq L [: Integer ] ; def f ( fn [q [q {q a: L } ] [q Any ] [q 'hit' ] ] ) ; f {q a: [q 1 2 ] }	'hit'	ERROR:undefined_word	a typed list's name
+run ; typeq One 1 ; def f ( fn [q [q {q a: One } ] [q Any ] [q 'hit' ] ] ) ; f {q a: 1 }	ERROR:signature_error	ERROR:undefined_word	NUR425: a SINGLETON's name is left a name, and the pattern admits nothing
+run ; typeq Sh {q x: Integer } ; def f ( fn [q [q {q a: Sh } ] [q Any ] [q 'hit' ] ] ) ; f {q a: {q x: 5 } }	ERROR:signature_error	ERROR:undefined_word	NUR425: and so is the name of a map literal's type
+run ; typeq Zed Integer ; def f ( fn [q [q {: Zed } ] [q Any ] [q 'hit' ] ] ) ; typeq Zed String ; f {q a: 5 }	'hit'	ERROR:undefined_word	a typed map's child is read when the function is built, too
+
+# --- a pattern against a pattern, to any depth -------------------------------------
+# A pattern is unified to whatever depth it is written, and a field that is a
+# union, a bounded scalar or a complement is unified as one.
+run ; typeq Foo d( Integer String ) ; typeq Big ( ltq 20 Integer ) ; unifyq ( fn [q [q {q a: Big } ] [q Integer ] [q 1 ] ] ) ( fnsig [q [q {q a: Foo } ] [q Integer ] ] )	true	ERROR:undefined_word	a field that is a bounded scalar meets a field that is a union over its base
+run ; typeq Fn d( Integer None ) ; unifyq ( fn [q [q {q a: Fn } ] [q Integer ] [q 1 ] ] ) ( fnsig [q [q {q a: 5 } ] [q Integer ] ] )	true	ERROR:undefined_word	a union with `None` among its alternatives meets a member of it
+run ; typeq Ng ( notq ( gtq 10 Integer ) ) ; unifyq ( fn [q [q {q a: Ng } ] [q Integer ] [q 1 ] ] ) ( fnsig [q [q {q a: zed } ] [q Integer ] ] )	true	ERROR:undefined_word	a complement meets a word it does not exclude
+run ; typeq Foo d( Integer String ) ; unifyq ( fn [q [q {q a: {q b: {q c: Foo } } } ] [q Integer ] [q 1 ] ] ) ( fnsig [q [q {q a: {q b: {q c: 5 } } } ] [q Integer ] ] )	true	ERROR:undefined_word	three maps deep: the fields meet
+run ; typeq Foo d( Integer String ) ; unifyq ( fn [q [q {q a: {q b: {q c: Foo } } } ] [q Integer ] [q 1 ] ] ) ( fnsig [q [q {q a: {q b: {q c: true } } } ] [q Integer ] ] )	false	ERROR:undefined_word	and do not
+run ; typeq Foo d( Integer String ) ; typeq Sg ( fnsig [q [q {q a: {q b: Foo } } ] [q Integer ] ] ) ; def h ( fn [q [q g:Sg ] [q Any ] [q 'took' ] ] ) ; h ( fn [q [q {q a: {q b: 5 } } ] [q Integer ] [q 1 ] ] )	'took'	ERROR:undefined_word	a slot of a NAMED shape asks the same of the patterns
+run ; typeq Foo d( Integer String ) ; typeq Sg ( fnsig [q [q {q a: {q b: Foo } } ] [q Integer ] ] ) ; def h ( fn [q [q g:Sg ] [q Any ] [q 'took' ] ] ) ; h ( fn [q [q {q a: {q b: true } } ] [q Integer ] [q 1 ] ] )	ERROR:signature_error	ERROR:undefined_word	and refuses a function whose pattern does not meet the shape's
+
+# --- NUR448: a value tagged with a predicate type is put to its predicate again ----
+# The typed bind tags a predicate's output with the predicate type. Where that
+# value meets a bare type its own type is under, the kernel walks from the MORE
+# SPECIFIC type — the value's — and that type's rule runs the predicate over it.
+run ; typeq Inc ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q addq n 1 ] ] ) ) ; meetq ( tagq Inc 0 ) Integer	2	ERROR:undefined_word	NUR448: the bind made 1 of 0; met with Integer — a type it is a member of — it is put to the predicate again, and is 2
+run ; typeq Inc ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q addq n 1 ] ] ) ) ; meetq Integer ( tagq Inc 0 )	2	ERROR:undefined_word	NUR448: from either side
+run ; typeq Inc ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q addq n 1 ] ] ) ) ; meetq ( tagq Inc 0 ) Number	2	ERROR:undefined_word	NUR448: any type above the predicate's
+run ; typeq Inc ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q addq n 1 ] ] ) ) ; meetq ( tagq Inc 0 ) d( String Integer )	2	ERROR:undefined_word	NUR448: among a union's alternatives
+run ; typeq Inc ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q addq n 1 ] ] ) ) ; meetq [ ( tagq Inc 0 ) ] [: Integer ]	[2]	ERROR:undefined_word	NUR448: as a typed list's child
+run ; typeq Inc ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q addq n 1 ] ] ) ) ; typeq Foo d( Integer String ) ; meetq ( tagq Inc 0 ) Foo	2	ERROR:undefined_word	NUR448: and a named union's
+run ; typeq Inc ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q addq n 1 ] ] ) ) ; def x ( tagq Inc 0 ) ; meetq ( meetq x Integer ) Integer	2	ERROR:undefined_word	(the answer is a plain Integer: asked again, it stays)
+run ; typeq Inc ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q addq n 1 ] ] ) ) ; def x ( tagq Inc 0 ) ; undef Inc ; meetq x Integer	2	ERROR:undefined_word	NUR448: the NODE carries the rule: with the name unbound, the value is still put to it
+run ; typeq Inc ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q addq n 1 ] ] ) ) ; meetq ( tagq Inc 0 ) Any	1	ERROR:undefined_word	(`Any` folds first: the value)
+run ; typeq Inc ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q addq n 1 ] ] ) ) ; meetq ( tagq Inc 0 ) 1	1	ERROR:undefined_word	(a value against a value asks no membership question)
+run ; typeq Inc ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q addq n 1 ] ] ) ) ; meetq ( tagq Inc 0 ) ( gtq 0 Integer )	1	ERROR:undefined_word	(a bounded scalar's rule comes first)
+run ; typeq Inc ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q addq n 1 ] ] ) ) ; meetq ( tagq Inc 0 ) String	ERROR:fixture_no_meet	ERROR:undefined_word	(a type the value's is not under: no meet)
+run ; typeq Inc ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q addq n 1 ] ] ) ) ; def h ( fn [q [q n:Integer ] [q Any ] [q n ] ] ) ; h ( tagq Inc 0 )	1	ERROR:undefined_word	(a slot asks by the lattice, and runs nothing)
+run ; typeq Fl ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q meetq ( negq n ) ( gtq 0 Integer ) ] ] ) ) ; tagq Fl -5	5	ERROR:undefined_word	a predicate that answers the negation of a negative Integer: 5
+run ; typeq Fl ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q meetq ( negq n ) ( gtq 0 Integer ) ] ] ) ) ; meetq ( tagq Fl -5 ) Integer	ERROR:fixture_no_meet	ERROR:undefined_word	NUR448: it refuses its own output — so the value has no meet with Integer, the type it is under
+run ; typeq Fl ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q meetq ( negq n ) ( gtq 0 Integer ) ] ] ) ) ; unifyq ( tagq Fl -5 ) Number	false	ERROR:undefined_word	NUR448: nor does it unify with Number
+run ; typeq Fl ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q meetq ( negq n ) ( gtq 0 Integer ) ] ] ) ) ; meetq ( tagq Fl -5 ) Any	5	ERROR:undefined_word	(with `Any` it does)

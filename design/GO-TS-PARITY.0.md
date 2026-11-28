@@ -558,10 +558,17 @@ Three things from it are worth carrying even if the tables are never read:
 - **The declared predicate is not ported** (2026-11-28). core/ts has no
   `Predicate` mark on a function, no predicate arm in an installer it
   does not have, no `RunPredicate` and no membership unifier that runs a
-  body: the 125 rows of `core/spec/divergent.tsv` that pin a predicate
+  body: the 142 rows of `core/spec/divergent.tsv` that pin a predicate
   type — through the `fnpredq` fixture, which is the kernel's own mark —
   are on the Go column, and so are the 9 that pin what `def` does with a
   type directly under Function (NUR442).
+- **The function shape is not ported** (2026-11-28). core/ts has no
+  `FunctionSignature` payload, no reader for one and no arm of the
+  unifier that puts a function to it: the 113 rows of
+  `core/spec/divergent.tsv` that pin a function shape — through the
+  `fnsig` fixture, which is the kernel's own reader — are on the Go
+  column, and so are the 18 that pin a map pattern's field naming a type
+  a program defined (core/ts has no type installation).
 - NUR059: canon still renders sugar tags, `/r` and `/N` word modifiers,
   and paren groups in debug spelling. Both engines agree, so it is render
   quality rather than parity — pinned by corpus rows so a one-sided fix
