@@ -152,6 +152,10 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR430](#nur430) | Two complements do not unify unless they are the same: `(tnot Integer) unify (tnot String)` is `unify-fail`, though `true` is a member of both — and `(tnot Integer) tand (tnot String)`, documented as the same meet, is `tnot (Integer tor String)` | the Lean specification's model of the complement type, against core/go and the shipped words (2026-11-28) |
 | [NUR431](#nur431) | The complement of a literal refuses its literal's whole TYPE at the type level: `(tnot 5) unify Integer` is `unify-fail` and `(tnot 5) tand Integer` is `Never`, though `6 is (tnot 5)` is `true`; the same for `(tnot [:Integer]) unify List` against `["a"] is (tnot [:Integer])` | the Lean specification's model of the complement type, against core/go and the shipped words (2026-11-28) |
 | [NUR432](#nur432) | A name inside a complement is not resolved before unification, so a value can be in a type and in its complement: `(quote [foo]) unify (quote [foo])` is `[foo]`, and `(quote [foo]) unify (tnot (quote [foo]))` is `[foo]` too; `[5]` unifies with `(quote [Integer])` and with `tnot (quote [Integer])`. And a complement prints its inner type through the engine's debug print: `tnot (quote [foo])` is `tnot [word(foo)]`, which no parser accepts (ADR-015) | review of the Lean specification's model of the complement type (PR #583), checked against core/go and the shipped words (2026-11-28) |
+| [NUR433](#nur433) | A comparison word builds its refinement over the BOUND's type and discards the type it was given: `Number gt 10` is `(Integer gt 10)`, so `11.5 is (Number gt 10)` is `false` — where `between 1 5 Number` keeps Number and `3.5` is a member — and the two do not unify; over a named refinement its bounds are lost, so with `def Big (Integer gt 10)`, `3 is (Big lt 5)` is `true`; and over a newtype the newtype is lost | the Lean specification's model of the refinement type, against core/go and the shipped words (2026-11-28) |
+| [NUR434](#nur434) | A refinement passes for a VALUE of its base: `(Integer gt 10) add 1` is `1` and `size (String gt "m")` is `0`, where `Integer add 1` is refused; it is accepted as a bound, `Integer gt (Integer gt 10)`; a parameter whose pattern is `7` takes `(Integer gt 5)`; and `(Integer gt 10) unify (tnot 11)` fails, though `12` is in both | the Lean specification's model of the refinement type, against core/go and the shipped words (2026-11-28) |
+| [NUR435](#nur435) | A NAMED refinement does not meet what its bounds meet: with `def Big (Integer gt 10)`, `Big unify (5 tor 15)` and `Big unify (tnot String)` are `unify-fail` where `(Integer gt 10)` in its place gives `15` and itself; against a named union the answer depends on the order; and `Big unify Big` is `(Integer gt 10)`, where every other named type unified with itself is its name | the Lean specification's model of the refinement type, against core/go and the shipped words (2026-11-28) |
+| [NUR436](#nur436) | The complement of a type that sits directly under `Any` is `Never`: `tnot Scalar`, `tnot Node`, `tnot Type`, `tnot Word` and `tnot Ideal` are all `Never`, so `[1] is (tnot Scalar)` is `false` though a list is no Scalar, `tnot (tnot Scalar)` is `Any`, and a function declared to return `(tnot Scalar)` can return nothing; a newtype of `Any` the same — `5` is neither a `T` nor a `tnot T` | the Lean specification's differential fuzzer over the complement type, against core/go and the shipped words (2026-11-28) |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -2118,6 +2122,10 @@ Integer) ; def f fn [[n:Any][nt][n]] ; f 5` is `5`, and `f/v` reads
 `fn [[n:Any][Any][n]]` — where `def NotInt (tnot Integer)` as the
 return's declaration raises on `5`.
 
+And a refinement (measured 2026-11-28): `def b (Integer gt 10) ; def f
+fn [[n:Any][b][n]] ; f 5` is `5` — where `def Big (Integer gt 10)` as the
+return's declaration raises on `5`.
+
 **Proposed verdict:** resolve by fix — `ResolveDefType` hands a type body
 it does not itself know to `ResolveSigType`, so a name bound to a union
 means the union. (If a lowercase name is not meant to name a type at
@@ -3109,5 +3117,190 @@ through the `notq` fixture, and the Lean specification states them
 **Proposed verdict:** resolve by fix — give `resolveWordsDeep` a negation
 arm (resolve the inner type, as a union's alternatives are), and give
 `canon` one that prints `tnot` and the inner type's canon.
+
+---
+
+## NUR433 — a comparison word builds its refinement over the bound's type, not the type it was given {#nur433}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · silent (a member refused, a non-member admitted)
+
+**Rule:** REFERENCE.md, "Predicate refinement": "The comparison words
+refine every ordered scalar base — `Integer`, `Float`, `Number`,
+`String`, `Boolean`, `Atom` and `Bytes`". `T gt b` is the values of `T`
+above `b`, as `between lo hi T` is the values of `T` within the bounds.
+
+**Divergence:** the dependent signature (`core/go/depscalar.go`
+`MakeDepScalarSig`) finds the base of the TYPE it was given, checks the
+bound against it — and then builds the result with `NewDepScalar(kind,
+args[0])`, which finds the base again from the BOUND's own type.
+`BetweenHandler`, beside it, builds over the type's base. Three faces:
+
+*A base above the bound's is narrowed to the bound's.*
+
+```
+Number gt 10                               → (Integer gt 10)
+11.5 is (Number gt 10)                     → false
+Number gt 10.0                             → (Float gt 10.0)
+11 is (Number gt 10.0)                     → false
+between 1 5 Number                         → (Number gte 1 lte 5)
+3.5 is (between 1 5 Number)                → true
+(between 1 5 Number) unify (Number gt 2)   → unify-fail
+(between 1 5 Integer) unify (Number gt 2)  → (Integer gt 2 lte 5)
+```
+
+*A named refinement's own bounds are lost* — the type contributes its
+base and nothing else:
+
+```
+def Big (Integer gt 10) ; Big lt 5         → (Integer lt 5)
+def Big (Integer gt 10) ; 3 is (Big lt 5)  → true        (3 is no Big)
+def Big (Integer gt 10) ; 5 is (Big lt 20) → true
+```
+
+*A newtype is lost the same way:* `def Pos (refine Integer) ; Pos gt 10`
+is `(Integer gt 10)`, a type every Integer above 10 is a member of,
+tagged or not.
+
+`core/spec/divergent.tsv` pins the three through the `gtq`, `ltq` and
+`betweenq` fixtures, and the Lean specification states them
+(`Unify.lean` `boundedOf` against `betweenOf`; `Theorems/Bounded.lean`
+`nur433_the_base_is_the_bounds`).
+
+**Proposed verdict:** resolve by fix — build over the base the handler
+already computed from the type (`NewValueRaw(base, info)`, as `between`
+does), and where the type is itself a refinement, meet the new bound
+with its bounds. What `Pos gt 10` should be over a newtype — a
+refinement that keeps the tag, or a refusal — is a ruling.
+
+---
+
+## NUR434 — a refinement passes for a value of its base {#nur434}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · silent (a wrong number)
+
+**Rule:** the one NUR421 states — a type is not a value of itself, and a
+type literal is refused at every slot that reads a payload
+(`core/go/signature.go` `rejectsTypeLiteral`): `Integer add 1` matches no
+signature.
+
+**Divergence:** a refinement is a value node at its base carrying its
+bounds as the payload (`core/go/depscalar.go` `NewDepScalar`: "the
+resulting Value's Parent IS that base type"). It has a payload, so it is
+no type literal to the refusal; it sits at the base, so the slot's
+lattice test admits it; and the handler reads a number it does not hold.
+Everything that asks "is this an Integer" is answered yes:
+
+```
+(Integer gt 10) add 1                                    → 1         (0 + 1)
+(Integer gt 10) mul 3                                    → 0
+size (String gt "m")                                     → 0
+def f fn [[n:Integer][Any][n add 1]] ; f (Integer gt 10) → 1
+Integer add 1                                            → no signature matches
+Integer gt (Integer gt 10)                               → (Integer gt (Integer gt 10))    (a refinement as a BOUND)
+def f fn [[n:7][Any]["seven"]] ; f (Integer gt 5)        → seven     (the pattern 7 unifies with the type)
+def f fn [[n:7][Any]["seven"]] ; f (Integer gt 10)       → no signature matches
+(Integer gt 10) unify (tnot 11)                          → unify-fail   (12 is in both)
+[(Integer gt 10)] unify [:Integer]                       → [(Integer gt 10)]
+def Big (Integer gt 10) ; Big add 1                      → 1         (NUR421's exemption, for the named one)
+```
+
+The complement's test is the same confusion from the other side
+(`core/go/unify_negation.go` `unifyNegation`): it asks `IsConcrete`, the
+refinement has a payload, so it is tested as a VALUE — "does it unify
+with 11" — and, the answer being yes, refused.
+
+`for (Integer gt 10) [i]` is a proper `for_error`; that word checks.
+
+`core/spec/divergent.tsv` pins it through the Integer-slot fixtures, and
+the Lean specification states it (`Value.lean` `bounded`, a value node at
+its base; `Theorems/Bounded.lean` `nur434_a_bounded_scalar_passes_for_a_value`).
+
+**Proposed verdict:** resolve by fix — refuse a refinement where a type
+literal is refused (`rejectsTypeLiteral`, and `IsConcrete`'s readers of
+it: a refinement is not concrete), and refuse one as a bound.
+
+---
+
+## NUR435 — a named refinement does not meet what its bounds meet {#nur435}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · silent (a meet that exists is refused)
+
+**Rule:** a name bound to a type means the type: `def U (Integer tor
+String)` unifies as the union does, and `U unify U` is `U`.
+
+**Divergence:** unification asks a NAMED type's own rule before the
+table of folds (`core/go/unify.go` `unifyInner`, "a membership NODE
+outranks the shape folds"), and a named refinement's rule
+(`core/go/unify_dep.go` `DepScalarUnifier`) knows a refinement, a value
+of its base and the lattice. A union and a complement, which rule before
+a refinement written in place, are never reached:
+
+```
+(Integer gt 10) unify (5 tor 15)                       → 15
+def Big (Integer gt 10) ; Big unify (5 tor 15)         → unify-fail
+def Big (Integer gt 10) ; (5 tor 15) unify Big         → unify-fail
+(Integer gt 10) unify (tnot String)                    → (Integer gt 10)
+def Big (Integer gt 10) ; Big unify (tnot String)      → unify-fail
+def Big (Integer gt 10) ; def U (Integer tor String) ; Big unify U   → Big
+def Big (Integer gt 10) ; def U (Integer tor String) ; U unify Big   → unify-fail
+def Big (Integer gt 10) ; Big unify Big                → (Integer gt 10)
+def U (Integer tor String) ; U unify U                 → U
+def P (refine Integer) ; P unify P                     → P
+```
+
+The last three: against itself a named refinement answers its bounds,
+where a named union, a typed list, a singleton and a newtype answer
+their name.
+
+`core/spec/divergent.tsv` pins it through `typeq` over the `gtq`
+fixture, and the Lean specification states it (`Unify.lean`
+`unifyNamed`, the bounded arm; `Theorems/Bounded.lean`
+`nur435_a_named_bounded_scalar_misses_the_union`).
+
+**Proposed verdict:** resolve by fix — the named rule hands a union or a
+complement to that operand's rule, as the unnamed fold order does, and
+answers the name when both sides are the same node.
+
+---
+
+## NUR436 — the complement of a type directly under `Any` is `Never` {#nur436}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · silent (a member refused; a return nothing satisfies)
+
+**Rule:** REFERENCE.md, the complement: "`tnot Never` is `Any`, `tnot
+Any` is `Never`, and `tnot (tnot T)` is `T`"; a value is a member of
+`tnot T` exactly when it is not a member of `T`.
+
+**Divergence:** `NegateType` decides "the operand is Any" with
+`isAnyShape` (`core/go/core_boolean.go`), whose first test is
+`v.Parent().Equal(TAny)` — written for a carrier, whose Parent is the
+type it carries. A type LITERAL is its own node, and its Parent is the
+node above it: so every type whose parent is `Any` is taken for `Any`.
+
+```
+tnot Scalar                                → Never
+tnot Node · tnot Type · tnot Word · tnot Ideal   → Never
+tnot List                                  → tnot List        (one step further down: correct)
+[1] is (tnot Scalar)                       → false            (a list is no Scalar)
+5 is (tnot List)                           → true
+tnot (tnot Scalar)                         → Any
+List tand (tnot Scalar)                    → Never
+(tnot Scalar) tor Integer                  → Integer
+def f fn [[n:(tnot Scalar)][Any]["took it"]] ; f [1]   → signature_error
+def f fn [[n:(tnot Number)][Any]["took it"]] ; f [1]   → took it
+def f fn [[n:Any][(tnot Scalar)][n]] ; f [1]           → type_error: expected Never, got List
+def T (refine Any) ; tnot T                → Never
+def T (refine Any) ; 5 is T                → false
+def T (refine Any) ; 5 is (tnot T)         → false            (5 is in neither)
+```
+
+Found by the specification's differential fuzzer; the complement's model
+(PR #583) had not drawn a type directly under the top.
+`core/spec/divergent.tsv` pins it through the `notq` fixture, and the
+Lean specification states it (`Unify.lean` `negateType`;
+`Theorems/Bounded.lean` `nur436_the_complement_under_the_top_is_never`).
+
+**Proposed verdict:** resolve by fix — `isAnyShape` tests the NODE a type
+literal is (`literalNode`), and the Parent only of a carrier.
 
 ---

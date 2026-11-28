@@ -37,13 +37,14 @@ WORDS = ["addq", "negq", "pairq", "sumq", "boomq", "patq", "dupq", "__pa", "unde
          "qanyq", "bothq", "tyq", "tpatq", "unifyq", "meetq", "meetq", "depthq", "afn", "eachq",
          "forq", "forq", "rangeq", "whileq", "breakq", "contq", "ifq", "ifq", "replayq", "callq", "callq",
          "argsq", "def", "bindq", "rawlq", "rawmq", "rawpq", "formq", "raw2q", "form2q",
-         "mpatq", "rawmpatq", "lpatq", "rawlpatq", "spliceq", "afn0q", "applyq", "applyq", "typeq"]
+         "mpatq", "rawmpatq", "lpatq", "rawlpatq", "spliceq", "afn0q", "applyq", "applyq", "typeq",
+         "gtq", "ltq", "gteq", "lteq", "betweenq"]
 RAW = ("rawlq", "rawmq", "rawpq", "formq", "raw2q", "form2q", "mpatq", "rawmpatq", "lpatq", "rawlpatq")
 LITS = ["0", "1", "2", "5", "7", "-3", "'a'", "'x'", "true", "false", "none", "null"]
 TYPES = ["Integer", "String", "Any", "None", "List", "Map", "Boolean", "Word", "Scalar/String"]
 # names a program may have bound as TYPES (`typeq`): a union, a singleton,
 # a typed list, a map shape, an alias
-USER_TYPES = ["Foo", "One", "Lst", "Shp", "Pos", "Q", "Neg", "Al"]
+USER_TYPES = ["Foo", "One", "Lst", "Shp", "Pos", "Q", "Neg", "Al", "Big"]
 TYPES += USER_TYPES
 NAMES = ["x", "y", "n", "nosuchword", "w", "w", "m", "z", "z"]
 MARKS = ["(", ")", ";"]
@@ -339,7 +340,13 @@ TYPE_BODIES = {"Foo": ["d( Integer String )", "d( Integer String )", "d( 1 2 )",
                # a COMPLEMENT: `notq T` is the kernel's `tnot`
                "Neg": ["( notq Integer )", "( notq Integer )", "( notq 5 )", "( notq String )",
                        "( notq d( Integer String ) )", "( notq One )", "( notq Foo )", "( notq Pos )",
-                       "( notq [: Integer ] )", "( notq None )"]}
+                       "( notq [: Integer ] )", "( notq None )"],
+               # a BOUNDED SCALAR: `gtq b T` (and `gteq`, `ltq`, `lteq`) is the
+               # kernel's dependent signature, `betweenq lo hi T` its `between`
+               "Big": ["( gtq 10 Integer )", "( gtq 10 Integer )", "( gtq 10 Integer )", "( ltq 20 Integer )",
+                       "( betweenq 1 5 Integer )", "( gteq 'm' String )", "( gtq 0 Pos )", "( lteq 5 Number )",
+                       "( gtq true Boolean )", "( betweenq 5 1 Integer )", "( notq ( gtq 10 Integer ) )",
+                       "( betweenq 1 5 Number )"]}
 
 
 def type_uses(rng):
@@ -361,7 +368,14 @@ def type_uses(rng):
                             "( notq Integer )", "( notq Integer )", "( notq String )", "( notq 5 )", "( notq Any )",
                             "( notq Never )", "( notq None )", "( notq d( Integer String ) )", "( notq ( notq Integer ) )",
                             "( notq Foo )", "( notq One )", "( notq Pos )", "( notq Neg )", "( notq [: Integer ] )",
-                            "( notq [q 1 2 ] )", "Never", "true", "5", "'a'"]
+                            "( notq [q 1 2 ] )", "Never", "true", "5", "'a'",
+                            # bounded scalars, written in place and by name
+                            "( gtq 10 Integer )", "( gtq 10 Integer )", "( gtq 5 Integer )", "( ltq 20 Integer )",
+                            "( gteq 7 Integer )", "( lteq 7 Integer )", "( betweenq 1 5 Integer )",
+                            "( betweenq 6 20 Integer )", "( gtq 'a' String )", "( notq ( gtq 10 Integer ) )",
+                            "( notq Big )", "( gtq 12 Big )", "( ltq 5 Big )", "[: Big ]", "d( Big String )", "11", "15",
+                            "( tagq Big 11 )", "( gtq 1 Number )", "( betweenq 1 5 Number )", "( refineq Big )",
+                            "[q 11 15 ]", "d( 5 15 )", "( gtq ( gtq 10 Integer ) Integer )"]
     uses = []
     for _ in range(rng.randint(1, 3)):
         a, b, t = rng.choice(ops).split(), rng.choice(ops).split(), rng.choice(USER_TYPES)

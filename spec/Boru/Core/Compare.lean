@@ -187,6 +187,20 @@ def compareValues : Nat → Value → Value → Ordering
       | false, true => some .gt
       | true, true => some (compareTypes typeA typeB)
       | false, false => none
+    -- a BOUNDED SCALAR has no payload a family can compare: it is ordered
+    -- by where it sits; at one node the bare type comes first, and then
+    -- the canonical text decides
+    let isBounded : Value → Bool
+      | .bounded _ _ _ _ _ => true
+      | _ => false
+    if isBounded a || isBounded b then
+      (match compareTypes typeA typeB with
+       | .eq =>
+         (match prologue with
+          | some o => o
+          | none => compare (canon a) (canon b))
+       | o => o)
+    else
     match comparerFamily? ta tb with
     | some "Scalar" =>
       -- two scalars of different families: by rank

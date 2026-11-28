@@ -144,9 +144,14 @@ own prints as the engine's debug dump and is no longer of its own type
 (NUR428); a type defined under List, Map or None is true as a
 condition, where the builtin is false (NUR429); and of a complement: two
 complements have no meet of their own (NUR430), the complement of a
-literal refuses its literal's whole type at the type level (NUR431), and
-a name inside a complement is neither resolved before unification nor
-rendered as source (NUR432).
+literal refuses its literal's whole type at the type level (NUR431), a
+name inside a complement is neither resolved before unification nor
+rendered as source (NUR432), and the complement of a type directly under
+`Any` is `Never` (NUR436); and of a bounded scalar: the comparison words
+build it over the bound's type and drop the type they were given
+(NUR433); it passes for a value of its base, and is read as zero
+(NUR434); and a named one does not meet a union or a complement that its
+bounds meet (NUR435).
 Each is marked where it is modelled and where it is pinned. One more is
 stated in the model as the kernel has it but cannot be written in the
 corpus notation: the value `none` in a declaration constrains nothing

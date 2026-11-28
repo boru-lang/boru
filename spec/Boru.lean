@@ -31,4 +31,5 @@ import Boru.Core.Theorems.ZeroArg
 import Boru.Core.Theorems.TypeInstall
 import Boru.Core.Theorems.Newtype
 import Boru.Core.Theorems.Negation
+import Boru.Core.Theorems.Bounded
 

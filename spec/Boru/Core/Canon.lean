@@ -130,6 +130,11 @@ def canon : Value → String
   | .negation (.disjunct alts) => "tnot (" ++ " tor ".intercalate (debugList alts) ++ ")"
   | .negation (.negation inner) => "tnot (" ++ canon (.negation inner) ++ ")"
   | .negation inner => "tnot " ++ debugValue inner
+  -- a bounded scalar reads in the comparison vocabulary: its base, then
+  -- each bound it has — `(Integer gt 10)`, `(Integer gte 1 lte 5)`
+  | .bounded base lo li hi hInc =>
+    "(" ++ leafOf base ++ canonBound (if li then "gte" else "gt") lo
+      ++ canonBound (if hInc then "lte" else "lt") hi ++ ")"
   | .fn _ sigs _ => "fn [" ++ " ".intercalate (canonSigs sigs) ++ "]"
   | .forward info _ => "__FW(" ++ info.funcName ++ ")"
   | .defCleanup _ _ _ => "__DC"
@@ -167,6 +172,12 @@ def debugValue : Value → String
   | .map entries _ => "{" ++ " ".intercalate (debugEntries entries) ++ "}"
   | .quoted v => debugValue v
   | v => canon v
+
+/-- One bound of a bounded scalar: its comparison word and the bound, as
+    the engine's value print has it. -/
+def canonBound (kind : String) : Option Value → String
+  | none => ""
+  | some v => " " ++ kind ++ " " ++ debugValue v
 
 def debugList : List Value → List String
   | [] => []

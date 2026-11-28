@@ -531,7 +531,7 @@ Three things from it are worth carrying even if the tables are never read:
   and `applyq` fixtures, are on the Go column.
 - **Type installation is not ported** (2026-11-28). core/ts has no
   `InstallType`: no alias, no minted node, no membership rule on a node,
-  no type binding in its definition table. The 198 rows of
+  no type binding in its definition table. The 202 rows of
   `core/spec/divergent.tsv` that pin it — through the `typeq` fixture,
   which only the Go and Lean runners register — are on the Go column, and
   core/ts answers each `undefined_word`. Five more rows are a kernel
@@ -539,15 +539,22 @@ Three things from it are worth carrying even if the tables are never read:
   comes back from core/go as the child type's zero (NUR423), where
   core/ts answers the meet, and the Lean specification with it.
 - **The nominal newtype is not ported** (2026-11-28). core/ts has no
-  `MintRefinePrefab`, no retagged value and no nominal membership: the 86
+  `MintRefinePrefab`, no retagged value and no nominal membership: the 89
   rows of `core/spec/divergent.tsv` that pin a newtype, the values tagged
   with it and their meets — through the `refineq` and `tagq` fixtures —
   are on the Go column.
 - **The complement type is not ported** (2026-11-28). core/ts has no
   `Type/Negation` value, no `NegateType` and no negation fold in its
-  unifier: the 71 rows of `core/spec/divergent.tsv` that pin `tnot` —
+  unifier: the 82 rows of `core/spec/divergent.tsv` that pin `tnot` —
   through the `notq` fixture, which is the kernel's own handler — are on
   the Go column.
+- **The bounded scalar is not ported** (2026-11-28). core/ts has no
+  `DepScalarInfo` payload, no dependent signature on its comparison
+  words, no `between` and no refinement fold in its unifier: the 111
+  rows of `core/spec/divergent.tsv` that pin `T gt b` and `between lo hi
+  T`, their meets, their complement and a name bound to one — through
+  the `gtq`, `gteq`, `ltq`, `lteq` and `betweenq` fixtures, which are the
+  kernel's own signature and handler — are on the Go column.
 - NUR059: canon still renders sugar tags, `/r` and `/N` word modifiers,
   and paren groups in debug spelling. Both engines agree, so it is render
   quality rather than parity — pinned by corpus rows so a one-sided fix

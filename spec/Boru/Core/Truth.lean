@@ -58,7 +58,14 @@ def truthOf (v : Value) : Bool :=
       || nodeFamily t == TList || nodeFamily t == TMap)
   -- a type a program defined is read the same way, by where it sits: a
   -- newtype or a singleton under Boolean or a number is false
-  | .newtype t | .named t _ => !(conforms t TBoolean || conforms t "Scalar/Number")
+  -- — and so is an ANONYMOUS newtype, whatever it is under: it renders
+  -- as the empty text, and what renders empty is false
+  | .newtype t | .named t _ =>
+    !(conforms t TBoolean || conforms t "Scalar/Number") && leafOf t != ""
+  -- a bounded scalar sits at its base and has no payload to read: over a
+  -- Boolean or a number it is false; over any other base its rendering
+  -- is tested, and that is never empty
+  | .bounded base _ _ _ _ => !(conforms base TBoolean || conforms base "Scalar/Number")
   -- a union renders as its alternatives
   | .disjunct alts => !rendersFalse (v.size + 1) (.disjunct alts)
   | .atom name => name != "false" && !name.isEmpty

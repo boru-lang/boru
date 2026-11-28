@@ -812,6 +812,27 @@ func coreSpecRegistry(t *testing.T) *Registry {
 		Impl:       Go(TnotHandler),
 		BarrierPos: 1,
 	})
+	// gtq, gteq, ltq and lteq are the BOUNDED-SCALAR constructors — the
+	// kernel's own dependent signature (MakeDepScalarSig), the one the
+	// shipped `gt`/`gte`/`lt`/`lte` carry beside their comparisons: a bound
+	// and a scalar TYPE make the type of the base's values on that side of
+	// the bound (`Integer gt 10`). betweenq is BetweenHandler under the
+	// shipped `between`'s signature: both bounds, inclusive.
+	for _, c := range []struct {
+		name string
+		kind DepKind
+	}{{"gtq", DepGT}, {"gteq", DepGTE}, {"ltq", DepLT}, {"lteq", DepLTE}} {
+		sig := MakeDepScalarSig(c.name, c.kind)
+		sig.BarrierPos = 2
+		r.Register(c.name, sig)
+	}
+	r.Register("betweenq", Signature{
+		Params:     []FnParam{{Name: "lo", Type: TScalar}, {Name: "hi", Type: TScalar}, {Name: "t", Type: TScalar}},
+		TypeArgs:   map[int]bool{2: true},
+		Returns:    []*Type{TScalar},
+		Impl:       Go(BetweenHandler),
+		BarrierPos: 3,
+	})
 	// afn0q builds an anonymous function of NO parameters — `afn0q [q body…
 	// ]` — which afn, taking one parameter name, cannot. Such a function is
 	// the one value whose call needs nothing beside it, and the kernel

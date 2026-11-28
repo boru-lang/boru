@@ -176,6 +176,18 @@ the engine's debug print has it — a name inside it reads `word(foo)`
 (NUR432). The Lean runner answers
 `unmodelled` for the complement of a function.
 
+`gtq b T`, `gteq b T`, `ltq b T` and `lteq b T` build a BOUNDED SCALAR —
+the kernel's dependent signature (`MakeDepScalarSig`), the one the
+shipped `gt`, `gte`, `lt` and `lte` carry beside their comparisons: a
+bound, then a scalar type at a type-argument slot, both parameters
+unnamed. `betweenq lo hi T` is `between` (`BetweenHandler`), both bounds
+inclusive. The result prints in the shipped vocabulary — `(Integer gt
+10)`, `(Integer gte 1 lte 5)`. Written infix, `Integer gtq 10` is the
+same call as `gtq 10 Integer`. A constructor's refusal of a bound or a
+base is the handler's own message and no taxonomy code — a row pins
+none. A bound a program here can write is an Integer, a String or a
+Boolean.
+
 ### A splice marker
 
 `s( item )` writes a SPLICE MARKER (`Word/__SP`) wrapping one item, as
@@ -313,7 +325,7 @@ than silently re-baselined. Each runner also **fails a row whose `go` and
 belongs in, or this stops being an honest debt list. Shrink-only, exactly as
 `parser/spec/divergent.tsv` is.
 
-It holds **1104 rows**. 1059 are a mechanism `core/ts` does not have at
+It holds **1237 rows**. 1192 are a mechanism `core/ts` does not have at
 all: closures (61 rows, the `afn` fixture — and, for an anonymous
 function of no parameters and the application that calls it, the
 `afn0q` and `applyq` fixtures; two of them NUR417, pinned as the kernel
@@ -338,7 +350,8 @@ a function); a function that calls itself last, through a branch (13
 rows); the deferred residual of an anonymous function's one bare
 container (9 rows); an alias of a binding word in the body of a
 function value (6 rows); and the function-spec reader and the definition
-install (109 rows, the `fn` fixture and `def` over a function — five of
+install (113 rows, the `fn` fixture and `def` over a function — four of
+them a map pattern that is judged when the call completes, five of
 them the dispatch order of a pattern against a bare type, four a
 keyword slot beside a word bound to a splice, four a function of no
 parameters the reader made (three of them NUR417), two of
@@ -348,19 +361,27 @@ two of the four raw-capture slots (94 rows, the `rawpq`, `formq` and
 kernel has it); a pattern that reads a container's contents, with
 the evaluation of the pending operand it judges (74 rows, the `mpatq`,
 `lpatq`, `rawmpatq` and `rawlpatq` fixtures — two of them NUR413); and a
-type a program defines (198 rows, the `typeq` fixture: the alias, the
+type a program defines (202 rows, the `typeq` fixture: the alias, the
 union, the singleton and the structural type; a slot and a return of a
 named type; the dispatch order; a name inside a shape; what the
 installer refuses; redefinition and unbinding — one of them NUR418,
 three NUR419, six NUR421, six NUR422, four NUR424 and three NUR425,
-pinned as the kernel has it); and the nominal newtype (86 rows, the
+pinned as the kernel has it — and four a singleton of `none`, which a
+union takes for the value); and the nominal newtype (89 rows, the
 `refineq` and `tagq` fixtures: the node and its naming, a tagged value,
 a slot and a return of a newtype, the meet, a tagged value as a type's
 body — five of them NUR426, six NUR427, seven NUR428 and four NUR429,
-pinned as the kernel has it); and the complement of a type (71 rows, the
+pinned as the kernel has it — and three an anonymous newtype as a
+condition); and the complement of a type (82 rows, the
 `notq` fixture: the complement and its meets, a named complement, a slot
-and a return of one — two of them NUR411, two NUR430, three NUR431 and
-four NUR432, pinned as the kernel has it). Seven are a difference in a mechanism both have:
+and a return of one — two of them NUR411, two NUR430, three NUR431,
+four NUR432 and eight NUR436, pinned as the kernel has it); and the
+bounded scalar (111 rows, the `gtq`, `gteq`, `ltq`, `lteq` and `betweenq`
+fixtures: the constructors and what they refuse, the meet with a value,
+with another bounded scalar and with a type, the complement within the
+base, a named one at a slot and a return — two of them NUR411, one
+NUR421, four NUR433, six NUR434 and four NUR435, pinned as the kernel
+has it). Seven are a difference in a mechanism both have:
 `core/ts` puts a list argument's quoted BINDING in the args list, where
 the kernel puts the argument (two rows), and hands a waiting word the
 paren expression a name is bound to as code, where the kernel runs it as

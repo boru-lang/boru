@@ -347,13 +347,22 @@ A parameter may carry a structural pattern the argument must unify with.
 A concrete pattern narrows the overload wherever the argument comes from;
 a type-literal pattern is enforced only at stack positions. -/
 
+/-- A MAP pattern — a map shape or a typed map — against a plain map: the
+    pair the kernel enforces at a stack position only (core/go
+    `patternsOk`, "structural map patterns only enforced on stack
+    positions"). -/
+def mapPatternPair (pat v : Value) : Bool :=
+  (pat.isPlainMap || (match pat with | .typedMap _ _ => true | _ => false)) && v.isPlainMap
+
 /-- Would a concrete forward value at `pos` definitely fail the slot's
-    pattern. -/
+    pattern. A map pattern never rules a written map out: the plan
+    claims it, and the pattern is judged when the call completes with the
+    map on the stack. -/
 def forwardPatternRejects (s : Sig) (pos : Nat) (v : Value) : Bool :=
   match s.pattern? pos with
   | none => false
   | some pat =>
-    if pat.isPlainMap && v.isPlainMap then false
+    if mapPatternPair pat v then false
     else if !pat.isConcrete then false
     else !unifies v pat
 
@@ -370,10 +379,11 @@ def patternsOk (tape : List Value) (defs : Defs) (s : Sig) (positions : List Nat
       let val := match val with
         | .word w => if isForward then (defs.top? w.name).getD val else val
         | _ => val
-      if pat.isPlainMap && val.isPlainMap then
+      if mapPatternPair pat val then
         isForward || (match pat, val with
           | .map pe _, .map ce _ => openUnifyEntries (2 * (pat.size + val.size) + 8) pe ce
-          | _, _ => true)
+          -- a typed map has no members to walk: the unifier answers
+          | _, _ => unifies val pat)
       else if isForward && !pat.isConcrete then true
       else unifies val pat
     | _, _ => true
@@ -415,12 +425,12 @@ def patternNeed (tape : List Value) (defs : Defs) (s : Sig) (positions : List Na
           let val := match val with
             | .word w => if isForward then (defs.top? w.name).getD val else val
             | _ => val
-          if pat.isPlainMap && val.isPlainMap then
+          if mapPatternPair pat val then
             if isForward then go fuel (idx + 1)
             else if waits idx val then some (p, val)
             else if (match pat, val with
                 | .map pe _, .map ce _ => openUnifyEntries (2 * (pat.size + val.size) + 8) pe ce
-                | _, _ => true) then go fuel (idx + 1)
+                | _, _ => unifies val pat) then go fuel (idx + 1)
             else none
           else if isForward && !pat.isConcrete then go fuel (idx + 1)
           else if patternReadsContents pat && waits idx val then some (p, val)
@@ -513,7 +523,14 @@ def scanAdmits (defs : Defs) (s : Sig) (fwd : Nat) (tok : Value) : Bool :=
   -- a probe is a type, which is no member: such a slot never claims the
   -- word written after it, though it takes the same value from the stack
   -- or from a group (NUR424, as the kernel has it).
-  let probe (v : Value) : Bool := (s.named? fwd).isNone && sigArgMatches s fwd v
+  --
+  -- At a TYPE-ARG slot the probe is taken as the type it is: the slot
+  -- claims the word when an atom's type conforms to the slot's, and the
+  -- word, stepped in its turn, is then what fails — an unbound name is
+  -- `undefined_word`, not a signature that did not match.
+  let probe (v : Value) : Bool :=
+    (s.named? fwd).isNone
+      && (if s.isTypeArg fwd then conforms v.typeOf expected else sigArgMatches s fwd v)
   -- a word that is not claimed through its binding
   let bareWord (w : WordInfo) : Bool :=
     if (defs.lookup? w.name).isSome then false                    -- a function word is a boundary
