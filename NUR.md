@@ -176,6 +176,10 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR454](#nur454) | A record type has no members but at a parameter and a return: `(make R {a:5 b:"x"}) is R` is `false`, `R unify {a:5 b:"x"}` fails, `def x:R {a:5 b:"x"}` is a `type_error` and `[{…}] unify [:R]` fails — while `m:R` as a parameter takes any map that has the fields (extra ones too) and `R` as a return takes a map of exactly the fields | the Lean specification's model of `make` and the record type, against core/go and the shipped words (2026-11-28) |
 | [NUR455](#nur455) | A predicate's verdict memo hands a repeated candidate back AS ITSELF, and is keyed by the candidate's printed form: with `def Inc fnpred n:Integer [n add 1]`, `[5 5] unify [:Inc]` is `[6 5]`, `{a:5 b:5} unify {:Inc}` is `{a:6 b:5}`, `def x:[:Inc] [5 5]` binds `[6 5]` and a record of two `Inc` fields made from `{a:5 b:5}` is `{a:6 b:5}`; and a value tagged with a predicate type takes the verdict its payload was given a moment before | differential fuzz of the Lean specification's model against core/go, measured through the shipped words (2026-11-28) |
 | [NUR456](#nur456) | An options field is a DEFAULT wherever it is not a bare type — a union's literal alternatives, a bounded scalar, a typed container: `(make Options {a:(1 tor 2)}) unify {a:3}` is `{a:3}` though `(1 tor 2) unify 3` fails; `(make Options {a:(Integer gt 10)}) unify {a:5}` is `{a:5}` and against `{}` the field IS `(Integer gt 10)`; `(make Options {a:[:Integer]}) unify {a:["x"]}` is `{a:['x']}` | the Lean specification's model of the options type, against core/go and the shipped words (2026-11-28) |
+| [NUR457](#nur457) | Two instances of a class with the same field values are `deq` and do not unify: `(make C {a:5}) unify (make C {a:5})` fails, where `(make C {a:5}) deq (make C {a:5})` is `true` and an instance unifies with itself — unification compares two instances by the Go print of their payloads, which are pointers | the Lean specification's model of the class, against core/go and the shipped words (2026-11-28) |
+| [NUR458](#nur458) | A class's NEWTYPE field given a plain value holds the newtype, not the value: with `def Pos refine Integer` and `def K class {a:Pos}`, `make K {a:5}` is `Class/K{a:Pos}` and `(make K {a:5}).a` is `Pos` — the 5 is gone | the Lean specification's model of the class, against core/go and the shipped words (2026-11-28) |
+| [NUR459](#nur459) | A class copied under another type name keeps the original's identity, so the typed bind takes one's instance under the other's name though it is no member: with `def C class {a:Integer}` and `def X refine C`, `(make C {a:1}) is X` is `false` and a parameter `n:X` refuses it, and `def x:X (make C {a:1})` binds it | the Lean specification's differential fuzzer over the class, against core/go and the shipped words (2026-11-28) |
+| [NUR460](#nur460) | A class is renamed by whatever binds it, a function's parameter included: `def f fn [[n:Any][Any][n]] ; f (class {a:1})` is `object<Ideal/n>{a:1}` — the callee's parameter name is in the value handed back — and `def k (class {a:1}) ; def j k` has one class under two printed names | the Lean specification's differential fuzzer over the class, against core/go and the shipped words (2026-11-28) |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -4097,8 +4101,12 @@ def R refine Record [{a:String}]  ; make R {a:7}     → {a:'7'}
 def R refine Record [{a:Boolean}] ; make R {a:7}     → {a:true}
 ```
 
+A CLASS's field takes a third path (`MakeClassFieldValue`), which
+converts nothing at all: `def K class {a:String} ; make K {a:7}` is a
+`type_error`, where the record's String field makes `'7'`.
+
 `core/spec/divergent.tsv` pins it, and the Lean specification states it
-(`Make.lean` `fieldValue`; `Theorems/Record.lean`
+(`Make.lean` `fieldValue`, `classFieldValue`; `Theorems/Record.lean`
 `nur453_a_number_field_refuses_what_other_fields_convert`).
 
 **Proposed verdict:** rule on it — either a field converts as `make`
@@ -4239,6 +4247,17 @@ default too:
 (make Options {a:[:Integer]}) unify {}             → {a:[:Integer]}
 ```
 
+A CLASS's field has the same test for its default
+(`makeClassInstance`: `constraint.Data() != nil`): left out, a field
+that is a union or a typed container IS that type —
+
+```
+def K class {a:(Integer tor String)} ; make K {}    → Class/K{a:Integer tor String}
+def K class {a:[:Integer]} ; make K {}              → Class/K{a:[:Integer]}
+```
+
+— though a value GIVEN for it is unified with the type, as it should be.
+
 `core/spec/divergent.tsv` pins it through `makeq Options`, and the Lean
 specification states it (`Unify.lean` `optionsField`, `optionsDefault`,
 `optionsBase`; `Theorems/Record.lean`
@@ -4248,5 +4267,169 @@ specification states it (`Unify.lean` `optionsField`, `optionsDefault`,
 (`isPlainValue`, the test the disjunct rule already uses): a field that
 is a type of any kind is unified with what the map gives, and has no
 default; a union's alternatives are tried by unification.
+
+---
+
+## NUR457 — two equal instances of a class do not unify {#nur457}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · silent (a meet refused)
+
+**Rule:** two values that are equal unify, and the meet is the value:
+`{a:5} unify {a:5}` is `{a:5}`. Two instances of a class with the same
+field values are equal — `deq` says so.
+
+**Divergence:** two instances reach `unifySameOrSubtype`
+(`core/go/unify.go`), which for two values of one type asks
+`ValuesEqual`. A class instance's payload has no arm there, and the
+default (`core/go/equal.go`, `valuesEqualDefault`) compares
+`fmt.Sprintf("%v", a.Data())` — for a `ClassInstanceInfo`, the print of
+two POINTERS (the class and the field map). So an instance unifies with
+itself and with nothing else, whatever `deq` — which walks the fields —
+says. The same test as NUR449, on another payload:
+
+```
+def C class {a:Integer b:"dflt"}
+(make C {a:5}) deq (make C {a:5})      → true
+(make C {a:5}) unify (make C {a:5})    → unify-fail
+def x (make C {a:5}) ; x unify x       → the instance
+```
+
+`core/spec/divergent.tsv` pins it through the `classq` and `makeq`
+fixtures, and the Lean specification states it — an instance carries an
+identity, and is equal to itself alone (`Value.lean` `obj`;
+`Theorems/Class.lean` `nur457_two_equal_instances_do_not_unify`).
+
+**Proposed verdict:** resolve by fix — `valuesEqualDefault` gains an arm
+for a class instance that compares the class and the fields (the walk
+`deq` already makes), or the kernel says an instance has identity and
+`deq` agrees with it; one of the two.
+
+---
+
+## NUR458 — a class's newtype field holds the newtype, not the value {#nur458}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · silent (a value lost)
+
+**Rule:** a field holds the value it was given, made to the field's
+type. `core/go/CLAUDE.md` ("Typed-Def Reparent") names the hazard:
+"NEVER mutate `Parent` on a Value that was returned by `Unify` when Unify
+could have swapped to a type-literal side (`Unify(1, Foo-literal)` returns
+`Foo-literal`, not `1`, when Foo is a strict subtype of Integer). The
+refine-bare reparent originally got this wrong and stored the Foo type
+literal as the binding instead of the integer body."
+
+**Divergence:** `MakeClassFieldValue` (`core/go/core_make.go`) ends with
+`unified, uerr := UnifyExplainR(constraint, val, r)` and returns
+`unified`. For a field that is a bare newtype and a plain value of its
+base, that is the swap: the unification's answer is the newtype's type
+literal, and it is stored as the field:
+
+```
+def Pos refine Integer ; def K class {a:Pos}
+make K {a:5}             → Class/K{a:Pos}
+(make K {a:5}).a         → Pos
+```
+
+A record's field takes the other path and leaves the 5 untagged
+(NUR451); a typed container undoes the swap (`reparentSwappedElem`).
+
+`core/spec/divergent.tsv` pins it, and the Lean specification states it
+(`Make.lean` `classFieldValue`; `Theorems/Class.lean`
+`nur458_a_newtype_field_holds_the_newtype`).
+
+**Proposed verdict:** resolve by fix — a field's unification goes through
+the typed-def reparent (`MintRetagged`, as `reparentSwappedElem` does for
+a container's element): the value, tagged with the newtype.
+
+---
+
+## NUR459 — a class copied under another type name keeps the original's identity {#nur459}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · silent (a value bound under a type it is no member of)
+
+**Rule:** the typed bind `def x:T v` binds `v` only where `v` is a member
+of `T` — the one question `is`, a parameter and a return ask
+(`core/go/CLAUDE.md`, "Refine matching": "they match by **one**
+predicate … applied **symmetrically** at every boundary").
+
+**Divergence:** a class installed under a type name from a class that
+already exists — a bare `refine` of one (`def X refine C`), or a class
+bound as a value (`def k (class {...}) ; def K k`) — is a SEPARATE class:
+`InstallTypeBody` (`core/go/core_type.go`) mints a node of its own under
+`Class`, beside the original and not under it, and `namedClassInfo`
+copies the declaration's `ID` into it. The unifier asks the lattice, so
+the two classes share no instance. The typed bind's class arm
+(`DefTypedHandler`, `basic/go/native_definition.go`) asks the identity
+instead — `oi.TypeRef.ID == info.ID` — and the copy has the original's:
+
+```
+def C class {a:Integer} ; def X refine C
+(make C {a:1}) is X                    → false
+def f fn [[n:X] [Any] ["hit"]]
+f (make C {a:1})                       → signature_error
+def x:X (make C {a:1}) ; x             → Class/C{a:1}
+def y:C (make X {a:1}) ; y             → Class/X{a:1}
+```
+
+A bare `refine` of a scalar is a node UNDER its base; of a class it is a
+sibling. That is the same reading (the installer sees the class the
+prefab's parent is, and installs it anew), and the cause of the shared
+identity.
+
+`core/spec/divergent.tsv` pins it, and the Lean specification states it
+(`Corespec/Fixture.lean` `tagq`; `Theorems/Class.lean`
+`nur459_a_copied_class_has_the_originals_identity`).
+
+**Proposed verdict:** resolve by fix — two halves. A class installed
+from an existing class takes an identity of its own (`GenerateObjectTypeID`
+in `InstallTypeBody`'s class arm where the declaration is already
+installed), and the typed bind asks membership (`v.Is`) as every other
+boundary does. Whether a bare `refine C` should then be a class UNDER
+`C` — a subclass of no new fields, as `refine Integer` is a node under
+`Integer` — is the maintainer's call.
+
+---
+
+## NUR460 — a class is renamed by whatever binds it, a parameter included {#nur460}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · silent (a printed name that is not the program's)
+
+**Rule:** a binding names its HOLDER, never the value
+(`core/go/CLAUDE.md`, "Occurrence state is the holder's": "A binding
+names its holder. `def a (f/v)` gives the holder the name (`SetFnName`);
+the fn payload keeps the name it was constructed under and is never
+copied to carry another").
+
+**Divergence:** `InstallDef` (`core/go/core_helpers.go`) has an arm for a
+class: "ClassTypeInfo body: set the proper name in the type hierarchy".
+It rebuilds the class under `Ideal/<name>` (or the parent class's name
+and then `<name>`) for EVERY binding of a class value — a `def`, and a
+function's parameter, which is installed the same way. So the name a
+class prints under, and every instance made of it afterwards, is the
+last binding it passed through:
+
+```
+def f fn [[n:Any] [Any] [n]]
+f (class {a:1})                        → object<Ideal/n>{a:1}
+def g fn [[n:Any] [Any] [make n {}]]
+def K class {a:1}
+g (refine K)                           → Ideal/n{a:1}
+def k (class {a:1}) ; def j k
+make k {} ; make j {}                  → Ideal/k{a:1} Ideal/j{a:1}
+```
+
+The last two are one class — an instance of either is a member of the
+other — under two printed names. Three roots are in play for the one
+kind: `Class/K` for a class a type name installed, `Ideal/k` for one a
+plain name bound, `Ideal/Class/T_…` for one nothing bound.
+
+`core/spec/divergent.tsv` pins it, and the Lean specification states it
+(`Match.lean` `Value.boundAs`; `Theorems/Class.lean`
+`nur460_a_binding_renames_a_class`).
+
+**Proposed verdict:** resolve by fix — a parameter binding does not
+rename (the frame binds the argument as it is), and a `def` names a
+class only where it has no name yet; the root a plain name gives is the
+one a type name gives (`Class/…`).
 
 ---

@@ -35,7 +35,7 @@ def notSpecified {α : Type} (what : String) : M α := fail "unmodelled" what
     record type. Where the first argument is not one and the second is,
     the two change places. -/
 def isTypeLike (v : Value) : Bool :=
-  v.isBareTypeNode || (match v with | .record _ | .options _ => true | _ => false)
+  v.isBareTypeNode || (match v with | .record _ | .options _ | .classType _ _ _ _ _ => true | _ => false)
 
 /-- THE TEXT OF A VALUE (core/go `ValToString`): a string's characters, an
     atom's and a word's name, an integer's digits, `true` and `false`; a
@@ -223,8 +223,59 @@ where
       let made ← (fields.zip elems).mapM fun ((k, c), v) => do pure (k, ← fieldValue o d v c)
       pure (.map made false)
 
-/-- `make` (core/go `MakeHandler`). -/
-def make (o : Oracle) (d : Defs) (a b : Value) : M Value :=
+/-- A CLASS FIELD'S VALUE (core/go `MakeClassFieldValue`).
+
+    A field that is a DEFAULT — a value that is no type — takes a value
+    of the default's own type. A field that is a class takes an instance
+    of that class, or of a class under it. Any other field — a bare type,
+    a union, a typed container — is UNIFIED with the value, and the meet
+    is the field's value: nothing is converted. -/
+def classFieldValue (o : Oracle) (d : Defs) (val constraint : Value) : M Value :=
+  let val := match val with
+    | .word _ => resolveWordsDeep val
+    | v => v
+  let constraint := match constraint with
+    | .named _ (.classType p i n s f) => Value.classType p i n s f
+    | c => c
+  if constraint.isConcrete && !TypeInstall.isTypeBody constraint then
+    if val.parentType?.any (conforms · constraint.typeOf) then pure val
+    else fail "type_error" "make: the value is not of the default's type"
+  else
+    match constraint with
+    | .classType p _ _ _ _ =>
+      (match val with
+       | .obj vp _ _ _ _ => if conforms vp p then pure val else fail "type_error" "make: not an instance of the field's class"
+       | _ => fail "type_error" "make: not an instance of the field's class")
+    | _ =>
+      match unifyWithO o d.typeBody? constraint val with
+      | some out => pure out
+      | none => fail "type_error" "make: the value does not match the field's type"
+
+/-- MAKE AN INSTANCE OF A CLASS (core/go `makeClassInstance`): from a map
+    of field values. A field the class does not have is refused; each of
+    the class's fields — the parent's first — takes its value made to the
+    field, or, left out, the field's DEFAULT: whatever the field is,
+    where it is anything but a bare type. The instance has an identity of
+    its own. -/
+def classInstance (o : Oracle) (d : Defs) (path : TypeId) (cls : Nat) (name : String)
+    (fields : List (String × Value)) (src : Value) : M (Value × Defs) := do
+  match src.unquote with
+  | .map provided _ =>
+    match provided.find? (fun (k, _) => (fields.lookup k).isNone) with
+    | some (k, _) => fail "make_error" ("make: unknown field " ++ k)
+    | none => pure ()
+    let made ← fields.mapM fun (k, c) =>
+      match provided.lookup k with
+      | none => if c.isConcrete then pure (k, c) else fail "make_error" ("make: missing field " ++ k)
+      | some v => do pure (k, ← classFieldValue o d v c)
+    let (ident, d) := d.freshIdent
+    pure (.obj path name cls ident made, d)
+  | _ => fail "make_error" "make: object values must be a map"
+
+/-- `make` (core/go `MakeHandler`). It hands back the bindings too: an
+    instance takes a fresh identity. -/
+def make (o : Oracle) (d : Defs) (a b : Value) : M (Value × Defs) :=
+  let only (m : M Value) : M (Value × Defs) := do pure (← m, d)
   let a := a.unquote
   let b := b.unquote
   let (target, src) := if !isTypeLike a && isTypeLike b then (b, a) else (a, b)
@@ -233,8 +284,9 @@ def make (o : Oracle) (d : Defs) (a b : Value) : M Value :=
     | .named _ body => body
     | t => t
   match target with
-  | .record fields => record o d fields src
-  | .typeLit t =>
+  | .record fields => only (record o d fields src)
+  | .classType path cls name _ fields => classInstance o d path cls name fields src
+  | .typeLit t => only <|
     if t == "Ideal/Options" then
       -- `make Options {...}` BUILDS an options type: each field's type
       -- resolved by the rule a record's is
@@ -250,7 +302,7 @@ def make (o : Oracle) (d : Defs) (a b : Value) : M Value :=
       fail "make_error" "make: expected a constructed type of the kind"
     else if sourceIs src t then pure src
     else convert src t
-  | .newtype path =>
+  | .newtype path => only <|
     if sourceIs src path then pure src
     else
       let base := (path.splitOn mintSep).headD path

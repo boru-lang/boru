@@ -70,6 +70,8 @@ def truthOf (v : Value) : Bool :=
   | .fnShape _ => true
   | .record _ => true
   | .options _ => true
+  | .classType _ _ _ _ _ => true
+  | .obj _ _ _ _ _ => true
   -- a union renders as its alternatives
   | .disjunct alts => !rendersFalse (v.size + 1) (.disjunct alts)
   | .atom name => name != "false" && !name.isEmpty

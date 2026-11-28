@@ -53,11 +53,11 @@ def fieldTypes : List Value :=
 /-- `make` with nothing to ask, over the fixture's bindings. -/
 def mk (t src : Value) : Except String Value :=
   match Make.make Oracle.silent fixtureDefs t src with
-  | .ok v => .ok v
+  | .ok (v, _) => .ok v
   | .error e => .error e.code
 def mkIn (d : Defs) (t src : Value) : Except String Value :=
   match Make.make Oracle.silent d t src with
-  | .ok v => .ok v
+  | .ok (v, _) => .ok v
   | .error e => .error e.code
 instance : BEq (Except String Value) where
   beq

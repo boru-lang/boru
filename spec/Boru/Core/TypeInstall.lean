@@ -72,7 +72,7 @@ def registerPart (d : Defs) (part : String) : Defs :=
 /-- A TYPE body (core/go `IsTypeBody`): a bare node, a union, a typed
     container, a function. -/
 def isTypeBody : Value → Bool
-  | .typeLit _ | .named _ _ | .newtype _ | .disjunct _ | .negation _ | .bounded _ _ _ _ _ | .fnShape _ | .record _ | .options _
+  | .typeLit _ | .named _ _ | .newtype _ | .disjunct _ | .negation _ | .bounded _ _ _ _ _ | .fnShape _ | .record _ | .options _ | .classType _ _ _ _ _
   | .typedList _ _ | .typedMap _ _ | .fn _ _ _ _ => true
   | _ => false
 
@@ -160,6 +160,15 @@ def install (d : Defs) (name : String) (body : Value) : R Defs := do
     | .typeLit _ | .named _ _ =>
       -- ALIAS: the name adopts the node
       pure (d.push name (.typeBind body false))
+    | .classType path ident _ stem fields =>
+      -- A CLASS (core/go `InstallType`, the class arm): a NEW node, under
+      -- the node of the class it extends — or under `Class` — and the
+      -- class takes its name: `Class/Name`, or the parent's name and then
+      -- its own. The node is its instances' type
+      let (ident2, d) := d.freshIdent
+      let parent := (mintedParent? path).getD "Ideal/Class"
+      let npath := mintedPath parent name ident2
+      pure (d.push name (.typeBind (.named npath (.classType npath ident (stem ++ "/" ++ name) stem fields)) true))
     | _ =>
       -- a new node, under the node the body sits at
       let (ident, d) := d.freshIdent

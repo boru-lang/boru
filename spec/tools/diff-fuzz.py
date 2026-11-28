@@ -32,7 +32,7 @@ model states the rule in each, and a seed may still draw them:
           its payload was asked: the kernel's memo answers the second
           with the candidate itself, where the model runs the predicate
 """
-import argparse, os, random, subprocess, sys, tempfile
+import argparse, os, random, re, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SPEC = os.path.dirname(HERE)
@@ -49,7 +49,7 @@ LITS = ["0", "1", "2", "5", "7", "-3", "'a'", "'x'", "true", "false", "none", "n
 TYPES = ["Integer", "String", "Any", "None", "List", "Map", "Boolean", "Word", "Scalar/String"]
 # names a program may have bound as TYPES (`typeq`): a union, a singleton,
 # a typed list, a map shape, an alias
-USER_TYPES = ["Foo", "One", "Lst", "Shp", "Pos", "Q", "Neg", "Al", "Big", "Pr", "Sg", "Rc", "Op"]
+USER_TYPES = ["Foo", "One", "Lst", "Shp", "Pos", "Q", "Neg", "Al", "Big", "Pr", "Sg", "Rc", "Op", "Cl", "Sb"]
 TYPES += USER_TYPES
 NAMES = ["x", "y", "n", "nosuchword", "w", "w", "m", "z", "z"]
 MARKS = ["(", ")", ";"]
@@ -394,7 +394,17 @@ TYPE_BODIES = {"Foo": ["d( Integer String )", "d( Integer String )", "d( 1 2 )",
                       "( makeq Options {q a: 'd' b: true } )", "( makeq Options {q } )",
                       "( makeq Options {q a: d( Integer None ) b: String } )", "( makeq Options {q a: d( 1 2 ) } )",
                       "( makeq Options {q a: [: Integer ] } )", "( makeq Options {q a: Any b: None } )",
-                      "( makeq Options {q a: {q x: 1 } } )"]}
+                      "( makeq Options {q a: {q x: 1 } } )"],
+               # a CLASS: `classq` reads a map of fields; and one that
+               # EXTENDS it (`Sb` is defined after `Cl`)
+               "Cl": ["( classq {q a: Integer b: 'dflt' } )", "( classq {q a: Integer b: 'dflt' } )",
+                      "( classq {q a: Integer } )", "( classq {q a: 1 } )", "( classq {q } )",
+                      "( classq {q a: d( Integer String ) } )", "( classq {q a: [: Integer ] } )",
+                      "( classq {q a: Pos } )", "( classq {q a: String b: Boolean } )", "( classq {q a: Any } )",
+                      "( classq {q a: d( Integer None ) } )", "( classq {q a: {q x: 1 } } )"],
+               "Sb": ["( subq {q c: Boolean } Cl )", "( subq {q c: Boolean } Cl )", "( subq {q a: 5 } Cl )",
+                      "( subq {q a: String } Cl )", "( subq {q } Cl )", "( subq {q c: 1 } Cl )",
+                      "( subq {q a: 1 } Integer )", "( subq {q c: Cl } Cl )", "( subq {q a: Integer } Cl )"]}
 
 
 def type_uses(rng):
@@ -462,7 +472,18 @@ def type_uses(rng):
                             # an options type, and the maps put to it
                             "Op", "Op", "( makeq Options {q a: 1 b: Integer } )", "( makeq Options {q b: Integer a: 2 } )",
                             "{q b: 2 }", "{q a: 5 b: 2 }", "{q }", "{q a: 'x' }", "{q a: none }", "{q b: 2 c: 3 }",
-                            "{q a: {q y: 2 } }", "{q a: [q 1 ] }", "[: Op ]", "{: Op }", "d( Op String )", "( notq Op )"]
+                            "{q a: {q y: 2 } }", "{q a: [q 1 ] }", "[: Op ]", "{: Op }", "d( Op String )", "( notq Op )",
+                            # a class, a class that extends it, and their
+                            # instances
+                            "Cl", "Cl", "Sb", "Sb", "( makeq Cl {q a: 5 } )", "( makeq Cl {q a: 5 } )",
+                            "( makeq Cl {q a: 5 b: 'x' } )", "( makeq Cl {q } )", "( makeq Cl {q a: 'x' } )",
+                            "( makeq Sb {q a: 5 c: true } )", "( makeq Sb {q a: 5 c: true } )", "( makeq Sb {q } )",
+                            "( makeq Sb {q a: 5 } )", "( classq {q a: Integer } )", "[: Cl ]", "{: Cl }", "[: Sb ]",
+                            "d( Cl String )", "d( Cl Sb )", "( notq Cl )", "( notq Sb )", "Class", "Ideal",
+                            "[ ( makeq Cl {q a: 5 } ) ]", "{ a: ( makeq Cl {q a: 5 } ) }", "( refineq Cl )",
+                            "( tagq Cl ( makeq Cl {q a: 5 } ) )", "( tagq Cl ( makeq Sb {q a: 5 c: true } ) )",
+                            "( tagq Sb ( makeq Cl {q a: 5 } ) )", "( recq [q {q a: Cl } ] )",
+                            "( makeq Options {q a: Cl } )"]
     uses = []
     for _ in range(rng.randint(1, 3)):
         a, b, t = rng.choice(ops).split(), rng.choice(ops).split(), rng.choice(USER_TYPES)
@@ -512,6 +533,13 @@ def type_uses(rng):
             # `make`: over the type, over a builtin, the arguments either
             # way round; and a record with a field of the type
             ["makeq", t] + a, ["makeq"] + a + b, ["makeq", t2] + a,
+            # the typed bind under the type; and a value — a class among
+            # them — bound under a plain name, which names a class
+            ["tagq", t] + a, ["tagq", t] + a,
+            [";", "def", "k"] + a + [";", "makeq", "k", "{q", "a:", "5", "}"],
+            [";", "def", "k"] + a + [";", "meetq", "k"] + b,
+            [";", "def", "k"] + a + [";", "def", "j", "k", ";", "j", "k"],
+            [";", "def", "k"] + a + [";", "typeq", "Kk", "k", ";", "tagq", "Kk"] + b,
             ["makeq", "(", "recq", "[q", "{q", "a:", t, "}", "]", ")", "{q", "a:"] + (a if len(a) == 1 else ["5"]) + ["}"],
             ["recq", "[q", "{q", "a:", t, "b:", t2, "}", "]"],
             [";", "def", "tf", "(", "fn", "[q", "[q", "m:Any", "]", "[q", t, "]", "[q", "m", "]", "]", ")", ";", "tf"] + a,
@@ -742,6 +770,9 @@ def gen_program(rng, max_len):
     return "run " + " ".join(toks)
 
 
+ANON_CLASS = re.compile(r"T_[0-9a-f]+")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--n", type=int, default=2000)
@@ -806,6 +837,9 @@ def main():
         # compare what stands before the first one, and that there is one
         if "word()(" in g and "word()(" in l:
             g, l = g[:g.index("word()(")], l[:l.index("word()(")]
+        # a class with no name prints an id the kernel draws at random
+        # and the model counts: compare that there is one
+        g, l = ANON_CLASS.sub("T_#", g), ANON_CLASS.sub("T_#", l)
         if g != l:
             diffs.append((p, g, l))
     print(f"seed {args.seed}: {len(progs)} programs, {len(diffs)} differ, {unmodelled} outside the model"

@@ -27,6 +27,18 @@ name whose stack holds function values. -/
 
 abbrev Defs := List (String × List Value)
 
+/-- A CLASS BOUND AS A VALUE IS NAMED AFTER THE BINDING (core/go
+    `InstallDef`, by `namedClassInfo`): a class met as itself — an
+    anonymous one, or the content a name stood for — takes the name
+    `Ideal/name`, or its parent class's name and then `name`. Its node and
+    its identity are what they were; every instance made of it afterwards
+    prints under the new name. Any other value is bound as it is. -/
+def Value.boundAs (v : Value) (name : String) : Value :=
+  match v with
+  | .classType path ident _ stem fields =>
+    .classType path ident ((if stem == "Class" then "Ideal" else stem) ++ "/" ++ name) stem fields
+  | v => v
+
 namespace Defs
 
 def stack (d : Defs) (name : String) : List Value := (d.lookup name).getD []
@@ -373,7 +385,7 @@ def sigTypeMatchesAsType (v : Value) (t : TypeId) : Bool :=
   | .typeLit n => conforms n t
   | .named path _ => conforms path t
   | .newtype path => conforms path t
-  | .typedList _ _ | .typedMap _ _ | .disjunct _ | .negation _ | .fn _ _ _ _ | .fnShape _ | .record _ | .options _ => conforms v.typeOf t
+  | .typedList _ _ | .typedMap _ _ | .disjunct _ | .negation _ | .fn _ _ _ _ | .fnShape _ | .record _ | .options _ | .classType _ _ _ _ _ => conforms v.typeOf t
   | _ => false
 
 /-- Does `v` fit slot `i` of `s` by type. A slot of a NAMED type asks

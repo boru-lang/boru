@@ -94,7 +94,7 @@ mutual
     `[: Integer ]` are not. -/
 def Value.isPlain : Value → Bool
   | .typeLit _ | .named _ _ | .newtype _ | .typedList _ _ | .typedMap _ _ | .disjunct _ | .negation _
-  | .bounded _ _ _ _ _ | .fn _ _ _ _ | .fnShape _ | .record _ | .options _ => false
+  | .bounded _ _ _ _ _ | .fn _ _ _ _ | .fnShape _ | .record _ | .options _ | .classType _ _ _ _ _ => false
   | .list elems _ => allPlain elems
   | .map entries _ => allPlainEntries entries
   | .quoted v => v.isPlain
@@ -452,6 +452,13 @@ def unifyRest (o : Oracle) : Nat → Value → Value → Option Value
           | .named _ (.bounded bb lb lib hb hib) => unifyBounded body (.bounded bb lb lib hb hib)
           | _ => unifySameOrSubtype a b)
        | .fnShape _ => if a == b then unifySameOrSubtype a b else shapeAgainstType b
+       -- a CLASS has no rule of its own: against a named union or a
+       -- named complement it is the RIGHT one's rule that speaks
+       | .classType _ _ _ _ _ =>
+         (match b with
+          | .named _ (.disjunct alts) => unifyDisjunct o fuel alts a
+          | .named _ (.negation inner) => unifyNegation o fuel inner a
+          | _ => unifySameOrSubtype a b)
        | _ => unifySameOrSubtype a b)
     | .named _ body, _ => unifyNamed o fuel a body b
     | _, .named _ body => unifyNamed o fuel b body a
@@ -473,6 +480,17 @@ def unifyRest (o : Oracle) : Nat → Value → Value → Option Value
       -- a value tagged with a predicate type, against a type above it, is
       -- put to its predicate again (NUR448, as the kernel has it)
       else if (retested o a b).isSome then (retested o a b).join
+      -- A CLASS TYPE (core/go `unifyObjectType`): against the same class —
+      -- the same declaration — it is itself, and two different classes
+      -- have no meet; against a type under its node, that type; against a
+      -- value that sits at its node or under it — an instance — the value
+      else if (match a with | .classType _ _ _ _ _ => true | _ => false)
+          || (match b with | .classType _ _ _ _ _ => true | _ => false) then
+        (match a, b with
+         | .classType _ ia _ _ _, .classType _ ib _ _ _ => if ia == ib then some a else none
+         | .classType p _ _ _ _, other => if conforms other.typeOf p then some other else none
+         | other, .classType p _ _ _ _ => if conforms other.typeOf p then some other else none
+         | _, _ => none)
       -- A RECORD TYPE IS EXCLUSIVE (core/go `unifyMapFamily`: "Record only
       -- unifies with Record"): against another record the fields meet
       -- pairwise — the same fields, in the same order — and against
@@ -667,6 +685,18 @@ def unifyNamed (o : Oracle) : Nat → Value → Value → Value → Option Value
     | .fn _ _ _ true =>
       if !other.isConcrete then unifySameOrSubtype node other
       else o.ask body other
+    -- A NAMED CLASS carries no rule of its own: it is a node, and the
+    -- lattice settles it — an instance at the node or under it is the
+    -- meet, and so is a class under it. Against a class met as ITSELF,
+    -- with no name in the way, the node is what is put to the class: it
+    -- is the meet where it sits at the class or under it
+    | .classType _ _ _ _ _ =>
+      (match other with
+       | .classType p _ _ _ _ => if conforms node.typeOf p then some node else none
+       -- a union and a complement put the node to their own rule
+       | .disjunct alts => unifyDisjunct o fuel alts node
+       | .negation inner => unifyNegation o fuel inner node
+       | _ => unifySameOrSubtype node other)
     | _ =>
       if !other.isConcrete then unifySameOrSubtype node other
       else unifyInner o fuel (resolveWordsDeep other) (resolveWordsDeep body)
@@ -1018,6 +1048,8 @@ def memberMatchO (o : Oracle) (node v : Value) : Bool :=
        | some t => conforms v.typeOf t
        | none => true)
       && (o.ask (.fn name sigs ident true) v).isSome
+  -- a class is nominal: its members sit at its node, or under it
+  | .named path (.classType _ _ _ _ _) => conforms v.typeOf path
   | .named path body =>
     if !v.isConcrete then conforms v.typeOf path else unifiesO o v body
   | _ => false
