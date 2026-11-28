@@ -234,7 +234,8 @@ rules it could state. Tail-call elision changes the answer of a callee that unbi
 its own parameter (NUR407): the kernel's own contract is that elision
 never shows, and the specification is that contract — its machine nests
 every call. And a function value all of whose parameters are unnamed takes
-its stack arguments bottom-up (NUR412), against the one argument rule the
+its stack arguments bottom-up (NUR412) — a host word's value among them,
+whose handler then never runs — against the one argument rule the
 specification states at every arity. And a union met inside a typed
 container comes back as the child type's zero (NUR423): the kernel hands
 back the union's payload retagged, a value no rule describes, where the

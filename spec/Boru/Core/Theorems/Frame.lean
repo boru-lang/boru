@@ -89,6 +89,49 @@ theorem unnamed_arguments_stand_in_signature_order :
       out ["", ""] [] [.word { name := "f", forceUsurp := true }, .int a, .int b] == ints [a]) = true := by
   native_decide
 
+/-- A function of two unnamed parameters, an Integer and a String, whose
+    body leaves the list of its arguments — under a name, or with none,
+    as a function that was written and never bound has none. -/
+def pairFn (name : String) : Value :=
+  .fn name [.mk [.mk "" TInteger none false false false {}, .mk "" TString none false false false {}]
+    [TAny] 2 (.boru [w "argsq"] [] false none []) false] 9104 false
+
+/-- A FUNCTION VALUE READS THE STACK AS ITS WORD DOES. Met where it stands
+    — handed back by a word, read out of a container — a function takes
+    its arguments by the one rule, whether its parameters have names or
+    not: the top of the stack is its first argument. Arguments that fit
+    only the other way round are not a call. A function with a name is
+    an `uncalled_function` error, as its word is a `signature_error`; one
+    with no name is left where it stands; and a host word's value is
+    refused like any other — it is never "called" without its handler
+    running.
+
+    This is the RULE, and the kernel does otherwise (NUR412): core/go
+    reads an all-unnamed signature's stack window BOTTOM-UP when the rule
+    does not fit, so every refusal below is a call there — and a host
+    word's value met that way is given a frame with no body, its handler
+    never run, its arguments handed back as they were. The specification
+    does not reproduce it. -/
+theorem a_function_value_reads_the_stack_as_its_word_does :
+    (let defs := Boru.Corespec.fixtureDefs.push "f" (pairFn "f")
+     let fv : Value := .word { name := "f", forceVal := true }
+     let gv : Value := .word { name := "gtq", forceVal := true }
+     let plain := outWith Boru.Corespec.fixtureDefs
+     triples.all fun (a, _, _) =>
+       -- top first: the Integer on top, the String beneath
+       outWith defs [.str "s", .int a, w "f"] == lists [.int a, .str "s"] &&
+       outWith defs [.str "s", .int a, fv, ws "rawmq"] == lists [.int a, .str "s"] &&
+       plain [.str "s", .int a, pairFn ""] == lists [.int a, .str "s"] &&
+       -- the other way round: refused, by name and as a value
+       outWith defs [.int a, .str "s", w "f"] == "ERROR:signature_error" &&
+       outWith defs [.int a, .str "s", fv, ws "rawmq"] == "ERROR:uncalled_function" &&
+       plain [.int a, .str "s", pairFn ""] == canonValues [.int a, .str "s", pairFn ""] &&
+       -- a host word of two unnamed parameters: the bound on top, the
+       -- type beneath — and the other way round its handler does not run
+       plain [.typeLit TInteger, .int a, gv, ws "rawmq"] == plain [w "gtq", .int a, .typeLit TInteger] &&
+       plain [.int a, .typeLit TInteger, gv, ws "rawmq"] == "ERROR:uncalled_function") = true := by
+  native_decide
+
 /-- AN UNNAMED ARGUMENT IS INERT IN THE FRAME. It was resolved where the
     call was made and is not stepped again: a list whose elements would
     fail if they ran, and a function that would be called if it were met

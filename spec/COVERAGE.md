@@ -102,7 +102,10 @@ extending the notation and its fixture in all three runners first.
   installed (`execFnDefSig`'s splice, `ExecFnDefSigStackMatch`): the model
   applies such a value by the one argument rule and the dispatch order,
   as it applies an installed one, and the kernel does not for unnamed
-  parameters and for several signatures (NUR412); and it reads a list
+  parameters and for several signatures (NUR412) — nor for the value of
+  an installed function or a host word whose arguments do not fit
+  top-first, which the kernel reads again bottom-up and the model
+  refuses; and it reads a list
   bound to a named parameter back UNQUOTED there, where an installed
   function's frame and a closure's read it quoted;
 - of type installation: the installer's other arm — a Micron kind;

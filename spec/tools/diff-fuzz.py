@@ -20,9 +20,13 @@ model states the rule in each, and a seed may still draw them:
 
   NUR407  a callee that unbinds its own parameter, called LAST by a
           function of the same parameter name (tail-call elision shows)
-  NUR412  an all-unnamed function value — a `fn(` of `_` parameters, or
-          `name/u` of one — with its arguments on the stack in the order
-          the one argument rule refuses (the kernel reads them bottom-up)
+  NUR412  an all-unnamed function value — a `fn(` of `_` parameters,
+          `name/u` of one, or the value of a bounded-scalar word (`gtq/v`
+          and its kin, whose two parameters have no names) handed back by
+          a word — with its arguments on the stack in the order the one
+          argument rule refuses (the kernel reads them bottom-up; the
+          host word's value is then given a frame with no body, and
+          answers its top argument where the model refuses the call)
   NUR423  a union as an element of a list (or a member of a map) met with
           a typed container whose child takes ONE of its alternatives: the
           kernel hands back the union retagged, which prints as a zero

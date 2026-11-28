@@ -131,7 +131,7 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR409](#nur409) | A parameter written WITHOUT a name takes fewer declarations than one written with a name: `[1.5]`, `[(Integer tor String)]`, `[none]`, `[[1 2]]` and a lowercase name bound to a type are each `function spec: invalid parameter` (or `unknown type`), where `x:1.5`, `x:(Integer tor String)`, `x:none`, `x:[1 2]` and `x:t` are read | the Lean specification's model of the function-spec reader, against core/go and the shipped words (2026-11-28) |
 | [NUR410](#nur410) | `?` on a parameter whose type has no base value does nothing, silently: `def f fn [[n?:Any][Any][n]]` is defined without complaint and `f` is `no signature matches`; the same for `Function`, a union, and a literal the base value is not (`n?:7`) | the Lean specification's model of the definition install, against core/go and the shipped words (2026-11-28) |
 | [NUR411](#nur411) | A lowercase name bound to a union or a typed list is accepted as a parameter's or a return's declaration and constrains nothing: with `def u (Integer tor String)`, `fn [[n:Any][u][n]]` returns `true` and `fn [[n:u][Any][n]]` takes it, where the union written in place, and a capitalised `def U`, both refuse it | the Lean specification's model of the function-spec reader, against core/go and the shipped words (2026-11-28) |
-| [NUR412](#nur412) | A function VALUE all of whose parameters are unnamed takes its stack arguments BOTTOM-UP — and so an unbound function literal of unnamed parameters cannot be called forward at all (`fn [[Integer String][List][args]] 5 "a"` is left uncalled, where `x:`/`y:` or a `def` makes it `[5 'a']`): `7 "a" fn [[Integer String][List][args]]` is `[7 'a']` and `"a" 7 fn […]` is not called, the opposite of the same function with named parameters and of the same function called by name; and a usurped one matched that way is not run — `def f fn [[Integer String][List][args]] ; "a" 7 f/u` returns its own argument (`<fn>: expected List, got Integer`) | the Lean specification's differential fuzzer, against core/go and the shipped words (2026-11-28) |
+| [NUR412](#nur412) | A function VALUE all of whose parameters are unnamed takes its stack arguments BOTTOM-UP — and so an unbound function literal of unnamed parameters cannot be called forward at all (`fn [[Integer String][List][args]] 5 "a"` is left uncalled, where `x:`/`y:` or a `def` makes it `[5 'a']`): `7 "a" fn [[Integer String][List][args]]` is `[7 'a']` and `"a" 7 fn […]` is not called, the opposite of the same function with named parameters and of the same function called by name; and a usurped one matched that way is not run — `def f fn [[Integer String][List][args]] ; "a" 7 f/u` returns its own argument (`<fn>: expected List, got Integer`); and the value of a HOST word matched that way is not run either — `def m {f: (take/v)} ; 2 [1 2 3] m.f` hands back `2 [1 2 3]`, no error | the Lean specification's differential fuzzer, against core/go and the shipped words (2026-11-28) |
 | [NUR413](#nur413) | `/u` does not carry a signature's raw-capture slots with the parameters it reverses: the wrapper drops the two no-evaluation slots, so a code body is EVALUATED before the word is handed it (`quote/u [add 1 2]` is `[3]`, `for/u [print i] 2` is `undefined word: i`, `if/u [print "no"] [print "yes"] true` prints both), and keeps the raw-paren and form slots at the positions they had before the reversal, which are other parameters' positions now | the Lean specification's model of the raw-capture slots, against core/go and the shipped words (2026-11-28) |
 | [NUR414](#nur414) | A paren expression that ARRIVES at a waiting word — a name bound to one, stepped — is captured as code when the word's signature has a raw-paren or form slot ANYWHERE, also at an ordinary slot of it; written at that same slot it is evaluated, because the plan asks the position and the arrival asks the signature | the Lean specification's model of the raw-capture slots, against core/go (2026-11-28) |
 | [NUR415](#nur415) | The one word that takes a data splice's MARKER where every other word takes its values — the binder, so that `def y w` makes `y` the same splice — is known by its NAME: `def w word [1 2] ; def y w ; y` is `1 2`, and with `def mydef def/v`, `mydef y w ; y` is `2 1` — `def`'s own function under another name binds the first value and leaves the second | the Lean specification's model of splice markers, against core/go and the shipped words (2026-11-28) |
@@ -2184,7 +2184,7 @@ wildcard goes.)
 
 ## NUR412 — an all-unnamed function value takes its stack arguments bottom-up {#nur412}
 
-**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · one form silent (a function that is never run)
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · two forms silent (a usurped function, and a host word, that is never run)
 
 **Rule:** the one argument rule (CLAUDE.md, "one rule, no exceptions"): a
 call fills its positions from the forward stack, "then fills every
@@ -2221,6 +2221,25 @@ def f fn [[Integer String][List][args]] ; "a" 7 f/u     → type_error: <fn>: re
 
 (with a declared return of `Any` the second is silently `7`).
 
+The value of a HOST word is taken the same way, and it is the quietest
+form of the three. A shipped word's signature names no parameter, so the
+fallback reads it bottom-up; a host word's signature has no body either —
+its work is its handler — so the frame is its arguments and nothing else.
+The word is never run, nothing is checked, and with no declared returns
+the arguments are handed back as they were:
+
+```
+def m {f: (take/v)}
+[1 2 3] 2 m.f                                           → [1, 2]
+2 [1 2 3] m.f                                           → 2 [1 2 3]         (take is not run; no error)
+2 [1 2 3] take                                          → signature_error   (by name)
+def g take/v ; 2 [1 2 3] g                              → signature_error   (bound by def)
+```
+
+A word with declared returns hands back that many of its arguments: the
+fixture's bounded-scalar constructor, met as a value over `6 Integer`,
+answers `Integer`.
+
 The same path is what applies a function LITERAL that was never bound,
 and there it shows in the ordinary forward call too. Forward arguments
 are seated on the stack in the order the top-first rule reads, the
@@ -2241,7 +2260,12 @@ def f fn [[][Integer][1] [n:Integer][Integer][2]] ; f 5 → 2
 `core/spec/divergent.tsv` pins three rows at the kernel's level. The Lean
 specification does NOT reproduce it: it states the one rule, and its
 answers there are core/ts's — with NUR407's, the only ledger rows where
-the specification sides with core/ts.
+the specification sides with core/ts. The host-word form has no ledger
+row — the fixture's only host words of unnamed parameters are the
+bounded-scalar constructors, which core/ts does not have — and the
+specification's answer to it is a theorem
+(`a_function_value_reads_the_stack_as_its_word_does`,
+`spec/Boru/Core/Theorems/Frame.lean`): refused, the handler not run.
 
 **Proposed verdict:** resolve by fix — the fallback reads top-first for
 every signature, and a wrapper met there runs its handler (or the
