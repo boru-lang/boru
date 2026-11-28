@@ -141,8 +141,10 @@ value tagged with one unifies with any value of a type above it
 (NUR426); a plain value unifies with a newtype only at the newtype's
 exact base (NUR427); a value tagged with a newtype of a type above its
 own prints as the engine's debug dump and is no longer of its own type
-(NUR428); and a type defined under List, Map or None is true as a
-condition, where the builtin is false (NUR429).
+(NUR428); a type defined under List, Map or None is true as a
+condition, where the builtin is false (NUR429); and of a complement: two
+complements have no meet of their own (NUR430), and the complement of a
+literal refuses its literal's whole type at the type level (NUR431).
 Each is marked where it is modelled and where it is pinned. One more is
 stated in the model as the kernel has it but cannot be written in the
 corpus notation: the value `none` in a declaration constrains nothing

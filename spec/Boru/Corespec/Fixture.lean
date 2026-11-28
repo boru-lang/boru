@@ -112,7 +112,9 @@ def fixtureDefs : Defs :=
     -- bare `refine Base` makes, and `tagq T v` is the typed bind's
     -- construction — the value, tagged with the newtype
     word "refineq" [p "base" TAny (typeArg := true)] [TAny] 1,
-    word "tagq" [p "t" TAny (typeArg := true), p "v" TAny] [TAny] 2
+    word "tagq" [p "t" TAny (typeArg := true), p "v" TAny] [TAny] 2,
+    -- the COMPLEMENT of a type: the kernel's `tnot`
+    word "notq" [p "t" TAny] [TAny] 1
   ].zipIdx.map fun ((n, v), i) =>
     -- each fixture word is one function, with an identity of its own
     (n, [match v with
@@ -324,7 +326,13 @@ def fixtureNatives : Natives :=
       | _ =>
         match unifyWith d.typeBody? v t with
         | some u => pure ([u], d)
-        | none => throw refused)
+        | none => throw refused),
+    ("notq", .plain fun a d =>
+      match (a.getD 0 .none).unquote with
+      -- the complement of a FUNCTION prints the function as the engine's
+      -- debug print does: not specified
+      | .fn _ _ _ => throw { code := "unmodelled", detail := "notq: the complement of a function" }
+      | v => pure ([negateType v], d))
   ]
 
 end Boru.Corespec

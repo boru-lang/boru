@@ -543,6 +543,11 @@ Three things from it are worth carrying even if the tables are never read:
   rows of `core/spec/divergent.tsv` that pin a newtype, the values tagged
   with it and their meets — through the `refineq` and `tagq` fixtures —
   are on the Go column.
+- **The complement type is not ported** (2026-11-28). core/ts has no
+  `Type/Negation` value, no `NegateType` and no negation fold in its
+  unifier: the 64 rows of `core/spec/divergent.tsv` that pin `tnot` —
+  through the `notq` fixture, which is the kernel's own handler — are on
+  the Go column.
 - NUR059: canon still renders sugar tags, `/r` and `/N` word modifiers,
   and paren groups in debug spelling. Both engines agree, so it is render
   quality rather than parity — pinned by corpus rows so a one-sided fix

@@ -801,6 +801,17 @@ func coreSpecRegistry(t *testing.T) *Registry {
 		}),
 		BarrierPos: 2,
 	})
+	// notq is the COMPLEMENT constructor — the kernel's own `tnot` handler
+	// (TnotHandler → NegateType), under the signature the shipped word
+	// declares: the negation of a type is a type whose members are the
+	// values the inner type does not admit. The complement of `Never` is
+	// `Any` and of `Any` `Never`; a double negation is the inner type.
+	r.Register("notq", Signature{
+		Params:     []FnParam{{Name: "t", Type: TAny}},
+		Returns:    []*Type{TAny},
+		Impl:       Go(TnotHandler),
+		BarrierPos: 1,
+	})
 	// afn0q builds an anonymous function of NO parameters — `afn0q [q body…
 	// ]` — which afn, taking one parameter name, cannot. Such a function is
 	// the one value whose call needs nothing beside it, and the kernel

@@ -167,6 +167,13 @@ answer. The Lean runner tags an Integer, a String or a Boolean only —
 the scalars a program here can write: a tagged container, a tagged type
 and any other tagged scalar are `unmodelled` there.
 
+`notq T` is the COMPLEMENT of a type — the kernel's own `tnot` handler
+(`NegateType`): a type whose members are the values `T` does not admit,
+rendered `tnot T`. The complement of `Never` is `Any` and of `Any`
+`Never`; a double negation is the inner type; and a name bound to a type
+that carries content is negated as its content. The Lean runner answers
+`unmodelled` for the complement of a function.
+
 ### A splice marker
 
 `s( item )` writes a SPLICE MARKER (`Word/__SP`) wrapping one item, as
@@ -304,7 +311,7 @@ than silently re-baselined. Each runner also **fails a row whose `go` and
 belongs in, or this stops being an honest debt list. Shrink-only, exactly as
 `parser/spec/divergent.tsv` is.
 
-It holds **1033 rows**. 988 are a mechanism `core/ts` does not have at
+It holds **1097 rows**. 1052 are a mechanism `core/ts` does not have at
 all: closures (61 rows, the `afn` fixture — and, for an anonymous
 function of no parameters and the application that calls it, the
 `afn0q` and `applyq` fixtures; two of them NUR417, pinned as the kernel
@@ -348,6 +355,9 @@ pinned as the kernel has it); and the nominal newtype (86 rows, the
 `refineq` and `tagq` fixtures: the node and its naming, a tagged value,
 a slot and a return of a newtype, the meet, a tagged value as a type's
 body — five of them NUR426, six NUR427, seven NUR428 and four NUR429,
+pinned as the kernel has it); and the complement of a type (64 rows, the
+`notq` fixture: the complement and its meets, a named complement, a slot
+and a return of one — two of them NUR411, two NUR430 and three NUR431,
 pinned as the kernel has it). Seven are a difference in a mechanism both have:
 `core/ts` puts a list argument's quoted BINDING in the args list, where
 the kernel puts the argument (two rows), and hands a waiting word the

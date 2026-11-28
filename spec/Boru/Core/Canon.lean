@@ -121,6 +121,11 @@ def canon : Value → String
   -- spelling (NUR416) — with the payload printed the same way
   | .splice payload => "word()({" ++ debugValue payload ++ "})"
   | .disjunct alts => " tor ".intercalate (canonAlts alts)
+  -- a complement is `tnot` and its inner type; a compound inner is
+  -- parenthesised, so `tnot (A tor B)` does not read as `(tnot A) tor B`
+  | .negation (.disjunct alts) => "tnot (" ++ " tor ".intercalate (canonAlts alts) ++ ")"
+  | .negation (.negation inner) => "tnot (" ++ canon (.negation inner) ++ ")"
+  | .negation inner => "tnot " ++ canon inner
   | .fn _ sigs _ => "fn [" ++ " ".intercalate (canonSigs sigs) ++ "]"
   | .forward info _ => "__FW(" ++ info.funcName ++ ")"
   | .defCleanup _ _ _ => "__DC"

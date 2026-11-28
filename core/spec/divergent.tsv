@@ -1565,3 +1565,86 @@ run ; typeq T ( refineq Scalar ) ; ifq [q ( tagq T false ) ] [q 'y' ] [q 'n' ]	'
 run ; typeq T ( refineq Scalar ) ; ifq [q ( tagq T '' ) ] [q 'y' ] [q 'n' ]	'y'	ERROR:undefined_word	NUR428: and the empty string
 run ; typeq N ( refineq Number ) ; ifq [q ( tagq N 0 ) ] [q 'y' ] [q 'n' ]	'n'	ERROR:undefined_word	(under a newtype of Number a zero is still a number to the condition, and false)
 run ; typeq S ( refineq String ) ; ifq [q ( tagq S '' ) ] [q 'y' ] [q 'n' ]	'n'	ERROR:undefined_word	(and the empty string under a newtype of String is still empty)
+
+# --- the complement of a type ------------------------------------------------------
+# `notq T` is the kernel's `tnot`: the type whose members are the values `T` does
+# not admit. core/ts has no complement type.
+run notq Integer	tnot Integer	ERROR:undefined_word	THE COMPLEMENT OF A TYPE is a type: it renders as `tnot` and the inner type
+run notq d( Integer String )	tnot (Integer tor String)	ERROR:undefined_word	a compound inner type is parenthesised
+run notq 5	tnot 5	ERROR:undefined_word	the complement of a literal: everything but that value
+run notq [: Integer ]	tnot [:Integer]	ERROR:undefined_word	of a typed container
+run notq Any	Never	ERROR:undefined_word	THE COMPLEMENT OF THE TOP IS `Never`
+run notq Never	Any	ERROR:undefined_word	and of `Never`, the top
+run notq ( notq Integer )	Integer	ERROR:undefined_word	A DOUBLE NEGATION IS THE INNER TYPE
+run tyq ( notq Integer )	tnot Integer	ERROR:undefined_word	it is a type: a type-arg slot takes it
+run addq ( notq Integer ) 1	ERROR:signature_error	ERROR:undefined_word	and no value: a slot that reads a payload refuses it
+run ifq [q ( notq Integer ) ] [q 'y' ] [q 'n' ]	'y'	ERROR:undefined_word	as a condition it is true
+run ; typeq One 1 ; notq One	tnot 1	ERROR:undefined_word	THE COMPLEMENT OF A NAMED TYPE IS THE COMPLEMENT OF ITS CONTENT: a singleton's literal
+run ; typeq Foo d( Integer String ) ; notq Foo	tnot (Integer tor String)	ERROR:undefined_word	a union's alternatives
+run ; typeq NotInt ( notq Integer ) ; notq NotInt	Integer	ERROR:undefined_word	and of a named complement, the inner type again
+run ; typeq Pos ( refineq Integer ) ; notq Pos	tnot Pos	ERROR:undefined_word	a newtype carries no content: it is negated as the node it is
+
+# --- the meet with a complement ----------------------------------------------------
+run meetq 'a' ( notq Integer )	'a'	ERROR:undefined_word	A VALUE THE INNER TYPE DOES NOT ADMIT IS A MEMBER: the meet is the value
+run meetq ( notq Integer ) 'a'	'a'	ERROR:undefined_word	from either side
+run unifyq 5 ( notq Integer )	false	ERROR:undefined_word	A VALUE THE INNER TYPE ADMITS IS NOT
+run meetq ( notq 5 ) 6	6	ERROR:undefined_word	the complement of a literal admits every other value
+run meetq ( notq 5 ) 5	ERROR:fixture_no_meet	ERROR:undefined_word	and not that one
+run meetq ( notq d( Integer String ) ) true	true	ERROR:undefined_word	of a union: what no alternative admits
+run meetq ( notq d( Integer String ) ) 5	ERROR:fixture_no_meet	ERROR:undefined_word	and nothing an alternative does
+run meetq ( notq [: Integer ] ) [q 'a' ]	['a']	ERROR:undefined_word	of a typed list: a list it does not admit
+run meetq ( notq [: Integer ] ) [q 1 2 ]	ERROR:fixture_no_meet	ERROR:undefined_word	and not one it does
+run meetq ( notq Integer ) none	none	ERROR:undefined_word	`none` is no Integer: a member
+run meetq ( notq None ) none	ERROR:fixture_no_meet	ERROR:undefined_word	and of the complement of `None`, not
+run meetq ( notq Integer ) Any	tnot Integer	ERROR:undefined_word	AGAINST `Any` THE COMPLEMENT STANDS WHOLE
+run meetq ( notq Integer ) String	String	ERROR:undefined_word	A TYPE OUTSIDE THE INNER TYPE IS HANDED BACK WHOLE
+run meetq ( notq Integer ) Integer	ERROR:fixture_no_meet	ERROR:undefined_word	A TYPE INSIDE IT — the inner type itself — has no meet
+run meetq ( notq Number ) Integer	ERROR:fixture_no_meet	ERROR:undefined_word	or one under it
+run meetq ( notq Integer ) Number	Number	ERROR:undefined_word	A TYPE THAT ONLY OVERLAPS IT IS HANDED BACK WHOLE TOO: a complement cannot carve a part out of a type
+run meetq ( notq Integer ) None	None	ERROR:undefined_word	the None literal is outside
+run meetq ( notq Integer ) Never	Never	ERROR:undefined_word	and so is `Never`: the complement rules before the roots
+run meetq ( notq Integer ) d( Integer String )	String	ERROR:undefined_word	against a union, the union's rule comes first: alternative by alternative, and one survives
+run meetq d( Integer String ) ( notq Integer )	String	ERROR:undefined_word	from either side
+run meetq ( notq d( Integer String ) ) Integer	Integer	ERROR:undefined_word	(a type against the complement of a UNION is not tested for being inside it: it passes)
+run meetq ( notq Integer ) ( notq Integer )	tnot Integer	ERROR:undefined_word	a complement against itself is itself
+run ; typeq Pos ( refineq Integer ) ; meetq ( notq Pos ) 5	ERROR:fixture_no_meet	ERROR:undefined_word	(a plain value against the complement of a NEWTYPE: it unifies with the newtype — the unify swap — and so is excluded)
+
+# --- a named complement ------------------------------------------------------------
+run ; typeq NotInt ( notq Integer ) ; NotInt	NotInt	ERROR:undefined_word	A NAMED COMPLEMENT is a node of its own, and reads as its name
+run ; typeq NotInt ( notq Integer ) ; unifyq 'a' NotInt	true	ERROR:undefined_word	its members are the complement's
+run ; typeq NotInt ( notq Integer ) ; unifyq 5 NotInt	false	ERROR:undefined_word	and its non-members
+run ; typeq NotInt ( notq Integer ) ; meetq 'a' NotInt	'a'	ERROR:undefined_word	the meet with a member is the member
+run ; typeq NotInt ( notq Integer ) ; meetq NotInt String	String	ERROR:undefined_word	against a type, as the complement written in place answers
+run ; typeq NotInt ( notq Integer ) ; meetq NotInt Integer	ERROR:fixture_no_meet	ERROR:undefined_word	the inner type has no meet with it
+run ; typeq NotInt ( notq Integer ) ; meetq NotInt Any	tnot Integer	ERROR:undefined_word	against `Any` the answer is the complement — the name is gone
+run ; typeq NotInt ( notq Integer ) ; meetq NotInt NotInt	NotInt	ERROR:undefined_word	with itself it is itself, by name
+run ; typeq NotInt ( notq Integer ) ; ; def f ( fn [q [q n:NotInt ] [q Any ] [q n ] ] ) ; f/v	fn [[n:NotInt][Any][n]]	ERROR:undefined_word	a slot declared as it reads as the name
+run ; typeq NotInt ( notq Integer ) ; ; def f ( fn [q [q n:NotInt ] [q Any ] [q n ] ] ) ; f 'a'	'a'	ERROR:undefined_word	and takes a member
+run ; typeq NotInt ( notq Integer ) ; ; def f ( fn [q [q n:NotInt ] [q Any ] [q n ] ] ) ; f 5	ERROR:signature_error	ERROR:undefined_word	and refuses a value of the inner type
+run ; typeq NotInt ( notq Integer ) ; ; def f ( fn [q [q n:NotInt ] [q Any ] [q n ] ] ) ; f String	ERROR:signature_error	ERROR:undefined_word	a type is not a member
+run ; typeq NotInt ( notq Integer ) ; ; def f ( fn [q [q n:NotInt ] [q Any ] [q n ] ] ) ; f NotInt	NotInt	ERROR:undefined_word	but for the type itself
+run ; typeq NotInt ( notq Integer ) ; ; def f ( fn [q [q n:Any ] [q NotInt ] [q n ] ] ) ; f 'a'	'a'	ERROR:undefined_word	a RETURN declared as it passes a member
+run ; typeq NotInt ( notq Integer ) ; ; def f ( fn [q [q n:Any ] [q NotInt ] [q n ] ] ) ; f 5	ERROR:type_error	ERROR:undefined_word	and what is none is the call's error
+run ; typeq NotInt ( notq Integer ) ; ifq [q NotInt ] [q 'y' ] [q 'n' ]	'y'	ERROR:undefined_word	as a condition it is true
+run ; def nt ( notq Integer ) ; def f ( fn [q [q n:Any ] [q nt ] [q n ] ] ) ; f/v	fn [[n:Any][Any][n]]	ERROR:undefined_word	NUR411: a lowercase name bound to a complement, as a return's declaration, is read as `Any`
+run ; def nt ( notq Integer ) ; def f ( fn [q [q n:Any ] [q nt ] [q n ] ] ) ; f 5	5	ERROR:undefined_word	NUR411: and constrains nothing
+
+# --- NUR430: two complements have no meet of their own -----------------------------
+# A complement is a VALUE to another complement's rule: it is tested for unifying
+# with the other's inner type, and it does — as a type outside it — so the pair
+# fails. The intersection `tnot (A tor B)` is never formed.
+run meetq ( notq Integer ) ( notq String )	ERROR:fixture_no_meet	ERROR:undefined_word	NUR430: the complements of two different types do not meet, though `true` is a member of both
+run meetq true ( notq Integer )	true	ERROR:undefined_word	(`true` is a member of the one)
+run meetq true ( notq String )	true	ERROR:undefined_word	(and of the other)
+run ; typeq NotInt ( notq Integer ) ; meetq NotInt ( notq String )	ERROR:fixture_no_meet	ERROR:undefined_word	NUR430: a named complement the same
+
+# --- NUR431: the complement of a literal excludes its whole type from a type -------
+# A type is refused when it is inside the inner type, and "inside" is read off the
+# inner type's NODE. A literal's node is its type's, and a typed container's is
+# List or Map: so the complement of `5` refuses `Integer` whole, though it admits
+# every Integer but one.
+run meetq ( notq 5 ) Integer	ERROR:fixture_no_meet	ERROR:undefined_word	NUR431: `Integer` has no meet with the complement of 5
+run meetq ( notq 5 ) Number	Number	ERROR:undefined_word	(a type above it passes: Number is not inside Integer)
+run meetq ( notq [: Integer ] ) List	ERROR:fixture_no_meet	ERROR:undefined_word	NUR431: `List` has no meet with the complement of a typed list
+run meetq ( notq 'a' ) String	String	ERROR:undefined_word	(String is not inside ProperString, where `'a'` sits: it passes)
+run meetq ( notq 'a' ) Scalar/String/ProperString	ERROR:fixture_no_meet	ERROR:undefined_word	NUR431: and ProperString does not

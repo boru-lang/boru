@@ -149,6 +149,8 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR427](#nur427) | A plain value unifies with a newtype only when its own type IS the newtype's base: `5 unify Pos` holds for `Pos (refine Integer)` and fails for `N (refine Number)`; `"a" unify S` fails for `S (refine String)` — a string sits at ProperString — so `["a"] unify [:S]` fails and a typed list of a String newtype admits no written string, though `def x:S "a"` binds one; and `L unify List` fails for `L (refine List)` where `L unify Node` holds | the Lean specification's model of the nominal newtype, against core/go and the shipped words (2026-11-28) |
 | [NUR428](#nur428) | A value bound under a newtype of a type ABOVE its own loses its own type: `def N (refine Number) ; def x:N 5 ; x` prints `N({5})` — the kernel's debug dump — `[x]` is `[N({5})]`, `x is Integer` is `false`, and no Integer-typed parameter takes it, where under `Pos (refine Integer)` the same value prints `5` and is an Integer; `def T (refine Any) ; def x:T 5` the same | the Lean specification's model of the nominal newtype, against core/go and the shipped words (2026-11-28) |
 | [NUR429](#nur429) | A bare type as a condition is false for `Integer`, `Boolean`, `List`, `Map` and `None`, and a type a program defines under a number or Boolean is false with them — but a type defined under List, Map or None is TRUE: `if List ["y"] ["n"]` is `n` and `def L (refine List) ; if L ["y"] ["n"]` is `y`; the same for `def L [:Integer]`, a map shape, and a newtype of None; `convert Boolean` agrees with `if` | the Lean specification's differential fuzzer over the nominal newtype, against core/go and the shipped words (2026-11-28) |
+| [NUR430](#nur430) | Two complements do not unify unless they are the same: `(tnot Integer) unify (tnot String)` is `unify-fail`, though `true` is a member of both — and `(tnot Integer) tand (tnot String)`, documented as the same meet, is `tnot (Integer tor String)` | the Lean specification's model of the complement type, against core/go and the shipped words (2026-11-28) |
+| [NUR431](#nur431) | The complement of a literal refuses its literal's whole TYPE at the type level: `(tnot 5) unify Integer` is `unify-fail` and `(tnot 5) tand Integer` is `Never`, though `6 is (tnot 5)` is `true`; the same for `(tnot [:Integer]) unify List` against `["a"] is (tnot [:Integer])` | the Lean specification's model of the complement type, against core/go and the shipped words (2026-11-28) |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -2110,6 +2112,11 @@ def u 7 ; def f fn [[n:u][Any][n]] ; f 8                          → error at t
 a declared return, and the Lean specification reproduces the arm
 (`FnSpec.lean` `boundType`).
 
+A complement is the same case (measured 2026-11-28): `def nt (tnot
+Integer) ; def f fn [[n:Any][nt][n]] ; f 5` is `5`, and `f/v` reads
+`fn [[n:Any][Any][n]]` — where `def NotInt (tnot Integer)` as the
+return's declaration raises on `5`.
+
 **Proposed verdict:** resolve by fix — `ResolveDefType` hands a type body
 it does not itself know to `ResolveSigType`, so a name bound to a union
 means the union. (If a lowercase name is not meant to name a type at
@@ -2974,5 +2981,83 @@ pins it, and the Lean specification states it (`Truth.lean`
 
 **Proposed verdict:** resolve by fix — read every family by conformance:
 a type under List, Map or None is false as its base is.
+
+---
+
+## NUR430 — two complements have no meet of their own {#nur430}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · loud (`unify-fail`) but wrong
+
+**Rule:** unification is the meet, and REFERENCE.md closes the type
+algebra under `tor`, `tand` and `tnot`: the values in both `tnot A` and
+`tnot B` are the values in `tnot (A tor B)`.
+
+**Divergence:** `unifyNegation` (`core/go/unify_negation.go`) has three
+cases for the other operand — `Any`, a concrete value, a type — and a
+complement is a concrete VALUE to it (it has a payload). So one
+complement is tested for membership of the other: it is unified with
+the other's inner type, and a complement against a bare type succeeds
+whenever that type is not inside its own. The pair then fails as "value
+satisfies the negated type":
+
+```
+(tnot Integer) unify (tnot String)        → unify-fail
+true is (tnot Integer)  /  true is (tnot String)   → true / true
+(tnot Integer) unify (tnot Integer)       → tnot Integer
+(tnot Integer) tand (tnot String)         → tnot (Integer tor String)
+```
+
+`tand` answers the De Morgan form, as measured above; `unify` does not,
+though `unify_disjunct.go` states the two answer the same pair alike. A named complement is the same
+(`def NotInt (tnot Integer) ; NotInt unify (tnot String)`).
+
+`core/spec/divergent.tsv` pins it through the `notq` fixture, and the
+Lean specification states it (`Unify.lean` `unifyNegation`;
+`Theorems/Negation.lean`
+`nur430_two_complements_have_no_meet_of_their_own`).
+
+**Proposed verdict:** resolve by fix — a complement against a complement
+is `tnot (A tor B)`, the arm `tand` already has.
+
+---
+
+## NUR431 — the complement of a literal refuses its whole type {#nur431}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · loud (`unify-fail`) but wrong
+
+**Rule:** a type has no meet with a complement only when it is "wholly
+contained in the negated type" (`unifyNegation`'s own message). `Integer`
+is not contained in `5`.
+
+**Divergence:** containment is asked of the two NODES —
+`denotedType(val).ConformsTo(denotedType(neg.Inner))` — and
+`denotedType` of anything that is not a bare node is its Parent. A
+literal's Parent is its type; a typed list's is List. So the complement
+of a literal is read, at the type level, as the complement of the
+literal's whole type:
+
+```
+(tnot 5) unify Integer                    → unify-fail
+(tnot 5) tand Integer                     → Never
+6 is (tnot 5)                             → true
+(tnot 5) unify 6                          → 6 true
+(tnot 5) unify Number                     → Number true      (Number is not inside Integer)
+(tnot [:Integer]) unify List              → unify-fail
+["a"] is (tnot [:Integer])                → true
+def NotFive (tnot 5) ; NotFive unify Integer   → unify-fail
+```
+
+The value-level answers are right; only a TYPE against such a complement
+is wrong, and `tand` is wrong with it.
+
+`core/spec/divergent.tsv` pins it, and the Lean specification states it
+(`Unify.lean` `unifyNegation`; `Theorems/Negation.lean`
+`nur431_the_complement_of_a_literal_excludes_its_whole_type`).
+
+**Proposed verdict:** resolve by fix — make the containment test only
+for an inner type that is a bare node (`isPlainTypeRef` already excludes
+a union, a complement and a bounded scalar: exclude everything with a
+payload), and hand the type back whole otherwise, as an overlapping type
+is.
 
 ---
