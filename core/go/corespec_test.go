@@ -687,6 +687,54 @@ func coreSpecRegistry(t *testing.T) *Registry {
 		}),
 		BarrierPos: 1,
 	})
+	// recq is the RECORD-TYPE constructor — what `refine Record [...]` runs:
+	// a list of field maps, each field's type resolved by the kernel's own
+	// rule (ResolveFieldType), the fields kept in the order written.
+	r.Register("recq", Signature{
+		Params:  []FnParam{{Name: "fields", Type: TList}},
+		Returns: []*Type{TAny},
+		Impl: Go(func(a []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
+			l, err := AsList(a[0])
+			if err != nil {
+				return nil, coreSpecNotAList("recq", a[0])
+			}
+			if l.Len() == 0 {
+				return nil, &BoruError{Code: "recq_invalid_spec", Detail: "recq: list must have at least one field"}
+			}
+			fields := NewOrderedMap()
+			for _, elem := range l.Slice() {
+				m, merr := AsMutableMap(elem)
+				if !elem.Parent().Equal(TMap) || merr != nil {
+					return nil, &BoruError{Code: "recq_invalid_spec", Detail: "recq: each element must be a map of fields"}
+				}
+				for _, key := range m.Keys() {
+					val, _ := m.Get(key)
+					fields.Set(key, ResolveFieldType(reg, val))
+				}
+			}
+			return []Value{NewRecordType(fields)}, nil
+		}),
+		BarrierPos: 1,
+	})
+	// makeq is `make`: the kernel's own dispatcher (MakeHandler) — the type
+	// first, then the source value. Its refusals that are no taxonomy code
+	// are the fixture's `make_error`.
+	r.Register("makeq", Signature{
+		Params:  []FnParam{{Name: "type", Type: TAny}, {Name: "src", Type: TAny}},
+		Returns: []*Type{TAny},
+		Impl: Go(func(a []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
+			out, err := MakeHandler(a, nil, nil, reg)
+			if err != nil {
+				var be *BoruError
+				if errors.As(err, &be) {
+					return nil, err
+				}
+				return nil, &BoruError{Code: "make_error", Detail: err.Error()}
+			}
+			return out, nil
+		}),
+		BarrierPos: 2,
+	})
 	// bindq is def under a name the frame analysis does NOT know. A body
 	// that names no binding word is a LEAF — its frame takes no snapshot —
 	// so what bindq binds there is not the frame's to truncate, and stays
