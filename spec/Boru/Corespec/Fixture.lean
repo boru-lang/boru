@@ -10,6 +10,7 @@
 -/
 import Boru.Core.FnSpec
 import Boru.Core.TypeInstall
+import Boru.Core.Make
 
 namespace Boru.Corespec
 open Boru.Core
@@ -118,6 +119,7 @@ def fixtureDefs : Defs :=
     -- a FUNCTION SHAPE: input/output pairs
     word "fnsig" [p "spec" TList] [TAny] 1,
     word "recq" [p "fields" TList] [TAny] 1,
+    word "makeq" [p "type" TAny, p "src" TAny] [TAny] 2,
     -- a function DECLARED a predicate: `fnpred`'s mark
     word "fnpredq" [p "f" TAny] [TAny] 1,
     -- the BOUNDED-SCALAR constructors: a bound and a scalar type — the
@@ -220,6 +222,11 @@ def fixtureNatives : Natives :=
             | .error _ => throw { code := "unmodelled", detail := "recq: a field outside the model" }
         | _ => throw { code := "recq_invalid_spec", detail := "recq: each element must be a map of fields" }
       pure ([.record fields], d)),
+    -- `make`: the kernel's dispatcher, the type first and then the source
+    ("makeq", .asking fun o _ a d =>
+      match Make.make o d (a.getD 0 .none) (a.getD 1 .none) with
+      | .ok v => pure ([v], d)
+      | .error e => throw e),
     -- `fnsig` reads PAIRS — a function minus its body — by the reader
     -- `fn` reads triples with
     ("fnsig", .plain fun a d => do
