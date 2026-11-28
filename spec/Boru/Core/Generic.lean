@@ -93,10 +93,20 @@ def shortName (path : TypeId) (name : String) : String :=
     is a class at that node, under that name; a record's is the record —
     a structural type, which the node only names.
 
+    An instantiation is made ONCE, and remembered under the schema's node
+    and the arguments' canonical text; asked for again, it is handed
+    back. So it hands back the bindings too.
+
     As the kernel has it: the class an instantiation is has the
     IDENTITY of the schema's own class, so every instantiation of one
-    schema is "the same class" to the unifier (NUR467). -/
-def instantiate (schema : Value) (args : List Value) : Except BoruError Value :=
+    schema is "the same class" to the unifier (NUR467). And what is
+    remembered is keyed by the TEXT of the arguments and the schema's
+    NODE: two different arguments that read alike — a singleton type and
+    its value, a named union and the union written out — are one
+    instantiation, the first one's; and every schema no program named
+    sits at the one node `Type`, so two of them, given arguments that
+    read alike, are one instantiation too (NUR469). -/
+def instantiate (d : Defs) (schema : Value) (args : List Value) : Except BoruError (Value × Defs) :=
   match schema with
   | .schema path ident name params body kind =>
     if args.any (fun a => holdsParam (a.size + 1) a) then
@@ -105,16 +115,21 @@ def instantiate (schema : Value) (args : List Value) : Except BoruError Value :=
       throw { code := "arity_mismatch", detail := "of: the number of type arguments is not the number of parameters" }
     else
       let canonArgs := " ".intercalate (args.map canonTypeArg)
-      let display := shortName path name ++ " of [" ++ canonArgs ++ "]"
-      let node := mintedPath path display ident
-      match subst (params.zip args) (body.size + 1) body with
-      | .error e => throw { code := "of_error", detail := "of: " ++ e }
-      | .ok made =>
-        if kind == 1 then
-          match made with
-          | .classType _ ci _ stem fs => pure (.classType node ci display stem fs)
-          | _ => throw { code := "of_error", detail := "of: a class schema's body is no class" }
-        else pure made
+      match d.genMemo? path canonArgs with
+      | some made => pure (made, d)
+      | none =>
+        let display := shortName path name ++ " of [" ++ canonArgs ++ "]"
+        let node := mintedPath path display ident
+        match subst (params.zip args) (body.size + 1) body with
+        | .error e => throw { code := "of_error", detail := "of: " ++ e }
+        | .ok made =>
+          if kind == 1 then
+            match made with
+            | .classType _ ci _ stem fs =>
+              let cls := Value.classType node ci display stem fs
+              pure (cls, d.setGenMemo path canonArgs cls)
+            | _ => throw { code := "of_error", detail := "of: a class schema's body is no class" }
+          else pure (made, d.setGenMemo path canonArgs made)
   | _ => throw { code := "type_error", detail := "of: not a generic schema" }
 
 end Generic

@@ -233,7 +233,8 @@ private def ofSchema (d : Defs) (head args : Value) : Except BoruError (List Val
     | .named _ (.schema p i n ps b k) => pure (Value.schema p i n ps b k)
     | .schema p i n ps b k => pure (Value.schema p i n ps b k)
     | _ => throw { code := "type_error", detail := "ofq: not a generic schema" }
-  pure ([← Generic.instantiate schema argv], d)
+  let (made, d) ← Generic.instantiate d schema argv
+  pure ([made], d)
 
 /-- A FUNCTION SHAPE read from input/output pairs, as `fnsig` reads it. -/
 private def shapeOf (word : String) (d : Defs) (elems : List Value) : Except BoruError Value := do

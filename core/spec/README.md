@@ -407,7 +407,7 @@ than silently re-baselined. Each runner also **fails a row whose `go` and
 belongs in, or this stops being an honest debt list. Shrink-only, exactly as
 `parser/spec/divergent.tsv` is.
 
-It holds **2074 rows**. 2026 are a mechanism `core/ts` does not have at
+It holds **2085 rows**. 2037 are a mechanism `core/ts` does not have at
 all: closures (61 rows, the `afn` fixture — and, for an anonymous
 function of no parameters and the application that calls it, the
 `afn0q` and `applyq` fixtures; two of them NUR417, pinned as the kernel
@@ -513,12 +513,13 @@ a value and a type, at a slot and a return, a surface under a plain
 name and installed from one, a surface written out against a union and
 a complement, a type named after it exposed the surface, a surface in
 an operation's pattern, and a schema that is a typed container — seven
-of them NUR465, pinned as the kernel has it); and generic schemas (54
+of them NUR465, pinned as the kernel has it); and generic schemas (65
 rows, the `genq` and `ofq` fixtures: type parameters and the constructor
 that takes them, a schema instantiated — what an argument is, where it
-stands — and a schema and its instantiations against a value and a type
-— one of them NUR466, two NUR467 and one NUR468, pinned as the kernel
-has it). Ten are a difference in a mechanism both have:
+stands — a schema and its instantiations against a value and a type, an
+instantiation made once, and parameters set aside while a constructor's
+arguments run — one of them NUR466, two NUR467, one NUR468 and three
+NUR469, pinned as the kernel has it). Ten are a difference in a mechanism both have:
 `core/ts` puts a list argument's quoted BINDING in the args list, where
 the kernel puts the argument (two rows), and hands a waiting word the
 paren expression a name is bound to as code, where the kernel runs it as

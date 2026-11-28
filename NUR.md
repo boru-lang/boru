@@ -188,6 +188,7 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR466](#nur466) | A generic schema no program named prints as Go's dump of its payload: `print (gen [T] refine Record [{a:T}])` is `Type(&{ [{T  false  false {1 13 T} T}] record{a:T} 0 Type})` — the parameter struct field by field, its source position among them | the Lean specification's model of generic schemas, against core/go and the shipped words (2026-11-28) |
 | [NUR467](#nur467) | Every instantiation of a generic class has the schema's class identity: `(Box of [Integer]) unify (Box of [String])` is `true`, and `def b:(Box of [String]) (make (Box of [Integer]) {value:1})` binds an Integer box under the String annotation — though `is` says `false` and a parameter refuses it | the Lean specification's model of generic schemas, against core/go and the shipped words (2026-11-28) |
 | [NUR468](#nur468) | A type parameter written inside a map shape is not substituted: with `def G gen [T] refine Record [{a:{x:T}}]`, `G of [Integer]` is `record{a:{x:T}}`, and `make (G of [Integer]) {a:{x:"s"}}` is accepted — a String where an Integer was declared | the Lean specification's model of generic schemas, against core/go and the shipped words (2026-11-28) |
+| [NUR469](#nur469) | An instantiation is remembered by the TEXT of its arguments and the schema's node, so what `X of [args]` is depends on what ran before: after `def a (G of [U])` (with `def U 5`), `make (G of [5]) {}` is refused where alone it is `G of [5]{value:5}`; and two schemas no program named share one node, so `t of [Integer]` is `s`'s instantiation once `s of [Integer]` was made | the review of the Lean specification's generic schemas, against core/go and the shipped words (2026-11-28) |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -4780,5 +4781,63 @@ make H {a:{x:"s"}}                     → type_error       (the shape written o
 (and a list written as a pattern), as it enters a typed container; a
 parameter's name inside one resolves to its placeholder when the schema
 is built.
+
+---
+
+## NUR469 — an instantiation is remembered by its arguments' text, and by a node unnamed schemas share {#nur469}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · silent (an expression whose value depends on what ran before it)
+
+**Rule:** `Schema of [args]` is a function of the schema and the
+arguments. The memo exists so that the same instantiation is one type,
+not so that two different ones are.
+
+**Divergence:** `InstantiateSchema` (`core/go/generics_instantiate.go`)
+keys its memo with `genMemoKey(IDOf(info.Type), canon)` — the schema's
+NODE and the arguments' canonical TEXT (`canonTypeArg`) — and returns the
+remembered body before it substitutes anything. Two ways two different
+instantiations get one key:
+
+**The text.** `canonTypeArg` reads a named type by its content, so a
+singleton type and its value, a named union and the union written out,
+print alike. They are not alike as a field: a bare type is REQUIRED, a
+value is a DEFAULT.
+
+```
+def G gen [T] class {value:T}
+def U 5
+make (G of [5]) {}                     → G of [5]{value:5}
+```
+```
+def G gen [T] class {value:T}
+def U 5
+def a (G of [U])
+make (G of [5]) {}                     → error: missing field "value"
+```
+
+**The node.** A schema no program named — bound under a plain name —
+has no node of its own: `NewTypeSchema(TType, info)` leaves `info.Type`
+at `Type`, for every one of them. So all of them share one memo:
+
+```
+def s (gen [T] refine Record [{a:T}])
+def t (gen [T] refine Record [{b:T}])
+make String (t of [Integer])           → record{b:Integer}
+```
+```
+def s (gen [T] refine Record [{a:T}])
+def t (gen [T] refine Record [{b:T}])
+def x (s of [Integer])
+make String (t of [Integer])           → record{a:Integer}      (s's instantiation)
+```
+
+`core/spec/divergent.tsv` pins both, and the Lean specification states
+them (`Generic.lean` `instantiate`; `Match.lean` `Defs.genMemo?`;
+`Theorems/Generic.lean` `nur469_an_instantiation_is_remembered_by_text`).
+
+**Proposed verdict:** resolve by fix — the memo is keyed by the
+arguments' IDENTITY (a node's id; a value's canonical form with its
+kind — type or value — in it), and a schema that has no node is not
+memoised (or is given one when it is built).
 
 ---

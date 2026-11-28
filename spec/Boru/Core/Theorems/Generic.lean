@@ -11,11 +11,13 @@
   Stated here: a schema of a record and of a class, parameters with no
   bound and no default, arguments that hold no parameter of their own.
 
-  Three things the kernel does that the rule does not say are stated as
+  Four things the kernel does that the rule does not say are stated as
   the kernel has them, and marked: NUR466 (a schema no program named
   prints as a dump of its payload), NUR467 (every instantiation of a
-  class schema has the schema's class identity) and NUR468 (a parameter
-  inside a map shape is not substituted).
+  class schema has the schema's class identity), NUR468 (a parameter
+  inside a map shape is not substituted) and NUR469 (an instantiation is
+  remembered by the text of its arguments, and by a node every unnamed
+  schema shares).
 
   Discharged by `native_decide` over the stated domains.
 -/
@@ -46,8 +48,8 @@ def box : Value := .schema boxPath 22 "Class/Box" ["T"] boxBody 1
 def boxNode : Value := .named boxPath box
 
 def inst (schema : Value) (args : List Value) : Except String Value :=
-  match Generic.instantiate schema args with
-  | .ok v => .ok v
+  match Generic.instantiate fixtureDefs schema args with
+  | .ok (v, _) => .ok v
   | .error e => .error e.code
 instance : BEq (Except String Value) where
   beq
@@ -168,6 +170,37 @@ theorem nur467_instantiations_share_the_schemas_class :
      unify bs anInt == none &&
      unify bi bs == some bi &&
      unify bs bi == some bs) = true := by
+  native_decide
+
+/-- NUR469, as the kernel has it. AN INSTANTIATION IS REMEMBERED BY THE
+    TEXT OF ITS ARGUMENTS, under the schema's node — and handed back
+    when it is asked for again. So the same schema with the same
+    arguments is one instantiation; and two different arguments that
+    read alike — the singleton type `U`, declared as 5, and the value 5
+    — are one too, the first one's: asked for with the value after the
+    type, the field is the type. And every schema no program named sits
+    at the one node `Type`: after one was instantiated, another with
+    arguments that read alike is the first one's instantiation. -/
+theorem nur469_an_instantiation_is_remembered_by_text :
+    (let u : Value := .named (mintedPath TInteger "U" 40) (.int 5)
+     let made (d : Defs) (s : Value) (args : List Value) : Option (Value × Defs) :=
+       (Generic.instantiate d s args).toOption
+     let anon (field : String) (i : Nat) : Value := .schema "Type" i "" ["T"] (.record [(field, pT)]) 0
+     -- alone, each is its own
+     (made fixtureDefs box [.int 5]).map (·.1) == some (boxOf (.int 5) "5") &&
+     (made fixtureDefs box [u]).map (·.1) == some (boxOf u "5") &&
+     -- the value after the type: the type's instantiation
+     ((made fixtureDefs box [u]).bind fun (_, d) => (made d box [.int 5]).map (·.1)) == some (boxOf u "5") &&
+     -- the type after the value: the value's
+     ((made fixtureDefs box [.int 5]).bind fun (_, d) => (made d box [u]).map (·.1)) == some (boxOf (.int 5) "5") &&
+     -- two schemas no program named
+     (made fixtureDefs (anon "b" 2) [tInt]).map (·.1) == some (.record [("b", tInt)]) &&
+     ((made fixtureDefs (anon "a" 1) [tInt]).bind fun (_, d) => (made d (anon "b" 2) [tInt]).map (·.1))
+       == some (.record [("a", tInt)]) &&
+     -- two NAMED schemas have a node each
+     ((made fixtureDefs pair [tInt, tStr]).bind fun (_, d) =>
+        (made d (.schema boxPath 22 "Record/Other" ["A", "B"] (.record [("x", pA)]) 0) [tInt, tStr]).map (·.1))
+       == some (.record [("x", tInt)])) = true := by
   native_decide
 
 /-! ## Through the machine -/

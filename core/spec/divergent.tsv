@@ -2990,3 +2990,22 @@ run ; typeq Box ( genq [q T ] classq {q value: T } ) ; tagq ( ofq Box [q String 
 run ; typeq Box ( genq [q T ] classq {q value: T } ) ; typeq IB ( ofq Box [q Integer ] ) ; makeq IB {q value: 1 }	Class/IB{value:1}	ERROR:undefined_word	an instantiation installed under a type name is a class of that name
 run ; typeq Box ( genq [q T ] classq {q value: T } ) ; typeq IB ( ofq Box [q Integer ] ) ; meetq Box ( makeq IB {q value: 1 } )	ERROR:fixture_no_meet	ERROR:undefined_word	and no instantiation of the schema: it sits under `Class`
 run ; typeq Box ( genq [q T ] classq {q value: T } ) ; typeq S2 ( subq {q x: 1 } ( ofq Box [q Integer ] ) ) ; meetq Box ( makeq S2 {q value: 1 } )	Box of [Integer]/S2{value:1 x:1}	ERROR:undefined_word	a class that extends an instantiation is under it, and under the schema
+
+# --- an instantiation is made once -------------------------------------------------
+# An instantiation is remembered under the schema's node and the canonical TEXT of its
+# arguments (core/go `genMemoKey`), and handed back when it is asked for again.
+run ; typeq G ( genq [q T ] classq {q value: T } ) ; def f ( fn [q [q n:Any ] [q Any ] [q ofq G [q Integer ] ] ] ) ; def a ( f 1 ) ; unifyq a ( ofq G [q Integer ] )	true	ERROR:undefined_word	an instantiation made inside a call is the one made outside it
+run ; typeq G ( genq [q T ] classq {q value: T } ) ; typeq U 5 ; makeq String ( ofq G [q 5 ] )	'object<G of [5]>{value:5}'	ERROR:undefined_word	the value 5 as the argument: the field is the value, a default
+run ; typeq G ( genq [q T ] classq {q value: T } ) ; typeq U 5 ; makeq String ( ofq G [q U ] )	'object<G of [5]>{value:U}'	ERROR:undefined_word	the singleton type `U`, declared as 5: the field is the type — and the instantiation has the same name
+run ; typeq G ( genq [q T ] classq {q value: T } ) ; typeq U 5 ; def a ( ofq G [q U ] ) ; makeq String ( ofq G [q 5 ] )	'object<G of [5]>{value:U}'	ERROR:undefined_word	NUR469: TWO ARGUMENTS THAT READ ALIKE ARE ONE INSTANTIATION, the first one's: asked for with the value, it is the one made with the type
+run ; typeq G ( genq [q T ] classq {q value: T } ) ; typeq U 5 ; makeq ( ofq G [q 5 ] ) {q }	G of [5]{value:5}	ERROR:undefined_word	so a field left out is its default here
+run ; typeq G ( genq [q T ] classq {q value: T } ) ; typeq U 5 ; def a ( ofq G [q U ] ) ; makeq ( ofq G [q 5 ] ) {q }	ERROR:make_error	ERROR:undefined_word	NUR469: and refused here — the same expression, after another was run
+run ; def s ( genq [q T ] recq [q {q a: T } ] ) ; def t ( genq [q T ] recq [q {q b: T } ] ) ; ofq t [q Integer ]	record{b:Integer}	ERROR:undefined_word	a schema bound under a plain name, instantiated
+run ; def s ( genq [q T ] recq [q {q a: T } ] ) ; def t ( genq [q T ] recq [q {q b: T } ] ) ; def x ( ofq s [q Integer ] ) ; ofq t [q Integer ]	record{a:Integer}	ERROR:undefined_word	NUR469: every schema no program named sits at the one node `Type`: after `s` was instantiated, `t` with the same arguments is `s`'s instantiation
+run ; typeq S ( genq [q T ] recq [q {q a: T } ] ) ; typeq T2 ( genq [q T ] recq [q {q b: T } ] ) ; def x ( ofq S [q Integer ] ) ; ofq T2 [q Integer ]	record{b:Integer}	ERROR:undefined_word	(two NAMED schemas have a node each, and an instantiation each)
+
+# --- parameters are for the constructor that is dispatched -------------------------
+# While a constructor's arguments are evaluated, the pending parameters are set aside
+# (core/go `SuspendPendingGen`): a constructor inside an argument does not take them.
+run ; typeq G ( genq [q T ] recq [ { a: p( recq [q {q b: T } ] ) } ] ) ; makeq String ( refineq G )	'schema<Record/G>[T]'	ERROR:undefined_word	a record whose field is built by another `recq`, inside its argument: the OUTER constructor takes the parameters
+run ; typeq G ( genq [q T ] recq [ { a: p( recq [q {q b: T } ] ) } ] ) ; makeq String ( ofq G [q Integer ] )	'record{a:record{b:Integer}}'	ERROR:undefined_word	and the inner record is an ordinary one, with the parameter in it

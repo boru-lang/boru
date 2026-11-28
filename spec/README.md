@@ -197,8 +197,10 @@ fixed text); and a surface asks only its conformance set of whatever it
 meets, so it has no meet with `Any` (NUR465); and of generic schemas:
 one no program named prints as a dump of its payload (NUR466); every
 instantiation of a class schema has the schema's class identity, so two
-of them unify (NUR467); and a type parameter inside a map shape is not
-substituted (NUR468). One more
+of them unify (NUR467); a type parameter inside a map shape is not
+substituted (NUR468); and an instantiation is remembered by the text of
+its arguments, so what `Schema of [args]` is can depend on what ran
+before it (NUR469). One more
 is recorded and not modelled: `make Integer` of a number text beyond 64
 bits is the processor's answer (NUR452). And on one the specification
 states the rule where the kernel departs from it, with no row to pin

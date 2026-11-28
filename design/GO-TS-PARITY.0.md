@@ -597,7 +597,7 @@ Three things from it are worth carrying even if the tables are never read:
   types that expose one — through the `surfq` and `exposesq` fixtures —
   are on the Go column.
 - **Generic schemas are not ported** (2026-11-28). core/ts has no type
-  parameters, no `TypeSchemaInfo` and no instantiation: the 54 rows of
+  parameters, no `TypeSchemaInfo` and no instantiation: the 65 rows of
   `core/spec/divergent.tsv` that pin a schema and its instantiations —
   through the `genq` and `ofq` fixtures — are on the Go column.
 - NUR059: canon still renders sugar tags, `/r` and `/N` word modifiers,
