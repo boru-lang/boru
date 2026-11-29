@@ -310,4 +310,91 @@ theorem the_install_answers_the_frame_question :
      out (defn "f" spec ++ [w "f", .int 5, w "y"]) == "ERROR:undefined_word") = true := by
   native_decide
 
+/-! ## The pair -/
+
+/-- `name: item` — the pair. -/
+def pr (name : String) (v : Value) : Value := .pairs [(name, v)]
+
+/-- A PAIR IS THE MAP OF ITS ENTRIES to every word: it prints as one,
+    unifies as one — with a map of the same entry, and with no other —
+    and a pair of a type is a shape a map is held to. What sets it apart
+    is that it is a map SHAPE, a type: a type-arg slot takes it, where it
+    refuses the map of the same entry — handed through a word or bound to
+    a name, it is still a pair. -/
+theorem a_pair_is_the_map_of_its_entries :
+    (let five := pr "n" (.int 5)
+     let m (es : List (String × Value)) : Value := .map es false
+     out [five] == "{n:5}" &&
+     out [w "unifyq", five, m [("n", .int 5)]] == "true" &&
+     out [w "unifyq", five, m [("n", .int 6)]] == "false" &&
+     out [w "unifyq", five, m [("n", .int 5), ("m", .int 1)]] == "false" &&
+     out [w "meetq", pr "n" (.typeLit TInteger), m [("n", .int 5)]] == "{n:5}" &&
+     out [w "tyq", pr "n" (.typeLit TInteger)] == "{n:Integer}" &&
+     out [w "tyq", m [("n", .typeLit TInteger)]] == "ERROR:signature_error" &&
+     out [w "tyq", .openParen, w "dupq", five, .closeParen] == "{n:5} {n:5}" &&
+     out [w "def", w "k", five, .endMark, w "tyq", w "k"] == "{n:5}") = true := by
+  native_decide
+
+/-- A PAIR IN A SPECIFICATION IS A NAMED PARAMETER — the reader's own
+    form, of which the word `name:Type` is another spelling: the two read
+    to the same signature. A name ending in `?` is optional. And the
+    pair's type may be what no word can say: a typed container and a map
+    shape — the slot's pattern — a value the slot admits exactly, a
+    union; a union with `None` among its alternatives is an OPTIONAL
+    parameter, typed by the first that is not. A named return is a pair
+    too. -/
+theorem a_pair_is_a_named_parameter :
+    (let one (ps : List Value) : Sig := (read (triple ps [] [])).headD (.mk [] [] 0 (.native "") false)
+     let tInt : Value := .typeLit TInteger
+     read (triple [pr "n" tInt, pr "m?" (w "String")] [] []) == read (triple [w "n:Integer", w "m?:String"] [] []) &&
+     types (one [pr "xs" (.typedList tInt [])]) == [TList] &&
+     patterns (one [pr "xs" (.typedList tInt [])]) == [some "[:Integer]"] &&
+     types (one [pr "o" (.map [("a", tInt)] false)]) == [TMap] &&
+     patterns (one [pr "n" (.int 5)]) == [some "5"] &&
+     types (one [pr "n" (.disjunct [tInt, .typeLit TString])]) == [TAny] &&
+     optionals (one [pr "n" (.disjunct [tInt, .typeLit TNone])]) == [true] &&
+     types (one [pr "n" (.disjunct [tInt, .typeLit TNone])]) == [TInteger] &&
+     (read (triple [pr "n" tInt] [pr "r" tInt] [])).map Sig.returns == [[TInteger]] &&
+     refused (triple [pr "9x" tInt] [] []) &&
+     refused (triple [pr "n" (w "Nosuch")] [] []) &&
+     refused (triple [pr "n" tInt] [pr "9r" tInt] []) &&
+     refused (triple [.pairs [("a", tInt), ("b", tInt)]] [] [])) = true := by
+  native_decide
+
+/-- A TYPE WRITTEN AS AN EXPRESSION IS RUN where the specification is
+    read, and must leave ONE value — the type: a complement, a bounded
+    scalar, a union. It is enforced as a type written in place is. An
+    expression that fails, and one that leaves two values or none, is
+    the reader's refusal; and what it defines stays defined. A return
+    written as an expression is run the same. -/
+theorem a_type_written_as_an_expression_is_run :
+    (let f (t : List Value) := defn "f" (triple [pr "n" (.parenExpr t)] [.typeLit TAny] [w "n"])
+     let notInt := [w "notq", Value.typeLit TInteger]
+     out (f notInt ++ [w "f", .str "a"]) == canon (.str "a") &&
+     out (f notInt ++ [w "f", .int 5]) == "ERROR:signature_error" &&
+     out (f [w "gtq", .int 10, .typeLit TInteger] ++ [w "f", .int 12]) == "12" &&
+     out (f [w "gtq", .int 10, .typeLit TInteger] ++ [w "f", .int 5]) == "ERROR:signature_error" &&
+     out (f [.int 1, .int 2] ++ [w "f", .int 5]) == "ERROR:fn_invalid_spec" &&
+     out (f [w "boomq", .int 1] ++ [w "f", .int 5]) == "ERROR:fn_invalid_spec" &&
+     out (f [] ++ [w "f", .int 5]) == "ERROR:fn_invalid_spec" &&
+     out (f [w "typeq", w "K", .typeLit TInteger, .endMark, w "K"] ++ [w "f", .int 5, .endMark, w "K"]) == "5 Integer" &&
+     out (defn "g" (triple [pr "n" (.typeLit TInteger)] [pr "r" (.parenExpr notInt)] [w "n"]) ++ [w "g", .int 5])
+       == "ERROR:type_error") = true := by
+  native_decide
+
+/-- NUR493, AS THE KERNEL HAS IT: a type the reader does not know,
+    written as a parameter's type, constrains nothing. A FUNCTION SHAPE
+    written in place — what `(fnsig ...)` leaves — is such a type: the
+    slot is `Any`, and takes every value, where the same shape under a
+    name is the slot's type and refuses what does not satisfy it. -/
+theorem nur493_a_type_the_reader_does_not_know_constrains_nothing :
+    (let shape := [w "fnsig", Value.list [.list [.typeLit TInteger] false, .list [.typeLit TInteger] false] false]
+     let f := defn "f" (triple [pr "g" (.parenExpr shape)] [.typeLit TAny] [.int 1])
+     let named := [w "typeq", w "Mp", .openParen] ++ shape ++ [.closeParen, .endMark]
+       ++ defn "h" (triple [w "g:Mp"] [.typeLit TAny] [.int 1])
+     out (f ++ [w "f", .int 5, w "f", .str "x"]) == "1 1" &&
+     out (f ++ [.word { name := "f", forceVal := true }]) == "fn [[g:Any][Any][1]]" &&
+     out (named ++ [w "h", .int 5]) == "ERROR:signature_error") = true := by
+  native_decide
+
 end Boru.Core.FnSpecThm

@@ -226,7 +226,11 @@ parameter's slot is tried before every other, a more specific one
 beside it never reached (NUR490); and of every function: a type shape
 a body leaves is resolved after its frame has unbound what it names
 (NUR489), and a typed container handed to a typed-container slot
-arrives without its members (NUR492).
+arrives without its members (NUR492); and of a function's
+specification: a function shape, or a schema of the function's own type
+parameter, written as a parameter's type is a slot of `Any` that
+constrains nothing (NUR493), and gives a generic function no evidence,
+as a map shape of its parameter gives none (NUR494).
 One more
 is recorded and not modelled: `make Integer` of a number text beyond 64
 bits is the processor's answer (NUR452). And on four the specification

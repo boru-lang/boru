@@ -476,7 +476,10 @@ func coreSpecItem(t *testing.T, r *Registry, toks []string, pos int) (Value, int
 	// the spelling a tokenizer without pairs hands the reader — and the
 	// only one whose type may be more than a name: a typed container, a map
 	// shape, an expression that is run.
-	if tok := toks[pos]; len(tok) > 1 && strings.HasSuffix(tok, ":") && pos+1 < len(toks) {
+	// (a `name:` with nothing after it but a closing bracket is the word it
+	// was before)
+	if tok := toks[pos]; len(tok) > 1 && strings.HasSuffix(tok, ":") && pos+1 < len(toks) &&
+		toks[pos+1] != "]" && toks[pos+1] != "}" && toks[pos+1] != ")" {
 		v, next := coreSpecItem(t, r, toks, pos+1)
 		m := NewOrderedMap()
 		m.Set(strings.TrimSuffix(tok, ":"), v)

@@ -122,7 +122,11 @@ FUNCTION-SPEC READER (`ParseFnDef` and the readers beneath it): triples of
 a parameter list, the returns and a body, one per overload, read into the
 function they describe. A parameter is the single word `name:Type`
 (`name?:Type` optional, `name:Type/q` a captured name, `name:kw/q` a
-keyword), a bare type, or an Integer or String the slot admits exactly;
+keyword), or the PAIR `name: ITEM` — the reader's own form, whose type
+may be more than a name: a typed container (`xs: [: Integer ]`), a map
+shape (`o: {q a: Integer }`), a union (`n: d( Integer None )`, which is
+optional), a value, or a paren expression, which is RUN to give the type
+(`n: p( notq Integer )`) — or a bare type, or an Integer or String the slot admits exactly;
 `|` is the forward barrier and `?` makes the parameter before it
 optional. A return is a type or a pattern — `d( Integer String )`, `7`.
 The word answers the function as the reader leaves it; binding it with
@@ -403,6 +407,7 @@ built. They nest, and they work in `run` and `list` alike.
 | `d( … )` | a DISJUNCT of the listed items (`d( )` is the empty one) |
 | `[: T … ]` | a typed list: the child constraint, then any retained elements |
 | `{: T k: v … }` | a typed map: the child constraint, then any retained entries |
+| `name: ITEM` | outside a map, a PAIR: the one-key map the parser makes of `name:value` written in a list — a map SHAPE, and in a function's specification a named parameter |
 | `fn( NAME PTYPE … RTYPE [ body ] )` | a function value: its parameters in signature order — a name and a type each — then one return, and a boru body. With no parameters at all — `fn( RTYPE [ body ] )` — it is a function that takes nothing. All of them may be collected forward. The types are the seven the notation spells as literals, and `Number` and `Scalar`, so a row can declare a chain of types each above the next. The name `_` is an UNNAMED parameter: its argument is not bound, and enters the frame as a value |
 
 The bare bracket is always the PARSER's form and the `q` variant the
@@ -414,7 +419,10 @@ could not pin that rule.
 
 Inside a map the items alternate: a token ending in `:` is a KEY and the
 item after it is that key's value, so `{ a: 1 b: [ addq 1 2 ] }` is a
-two-entry map whose second value is an eval list. Every bracket is its own
+two-entry map whose second value is an eval list. OUTSIDE a map the same
+two tokens are a PAIR — `[q n: Integer ]` is a list of one pair — which is
+the kernel's `NewImplicitMap`: the map the parser makes of `name:value`
+written where no map was opened. All three runners read it. Every bracket is its own
 whitespace-separated token — `[1 2]` is not a list, `[ 1 2 ]` is — because
 the notation has no lexer and is not meant to grow one.
 
@@ -443,7 +451,7 @@ than silently re-baselined. Each runner also **fails a row whose `go` and
 belongs in, or this stops being an honest debt list. Shrink-only, exactly as
 `parser/spec/divergent.tsv` is.
 
-It holds **2417 rows**. 2369 are a mechanism `core/ts` does not have at
+It holds **2470 rows**. 2419 are a mechanism `core/ts` does not have at
 all: closures (61 rows, the `afn` fixture — and, for an anonymous
 function of no parameters and the application that calls it, the
 `afn0q` and `applyq` fixtures; two of them NUR417, pinned as the kernel
@@ -593,13 +601,21 @@ and the order the signatures are tried in, a function value that was
 never bound, a type shape a function leaves, and an argument at a
 typed-container slot — one of them NUR471, one NUR476, four NUR485, one
 NUR486, three NUR487, two NUR488, three NUR489, five NUR490 and four
-NUR492, pinned as the kernel has it). Ten are a difference in a mechanism both have:
+NUR492, pinned as the kernel has it); and the reader's pair (50 rows,
+through `fn`, `fnsig` and `recq`: a pair as a named parameter beside the
+word that spells it, a type that is a typed container, a map shape, a
+value or a union, a type written as an expression and run, a named
+return, a type the reader does not know, a named slot that is a typed
+container of a type parameter, and a type declared as a pair — three of
+them NUR493 and two NUR494, pinned as the kernel has it). Thirteen are a difference in a mechanism both have:
 `core/ts` puts a list argument's quoted BINDING in the args list, where
 the kernel puts the argument (two rows), and hands a waiting word the
 paren expression a name is bound to as code, where the kernel runs it as
 the group it is (one), and leaves a splice marker written as a map
 member unfired, where the kernel fires it in the member's region (two),
 as it leaves a function of no parameters written there uncalled (one);
+and its type-arg slot refuses a PAIR, which the kernel takes as the map
+shape — the type — it is (three);
 and it collects the result of a function word of no parameters written
 after a collecting word, where the kernel's forward barrier refuses it
 (one); and it puts a union of functions that print alike in order where

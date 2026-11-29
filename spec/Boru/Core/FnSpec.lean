@@ -241,6 +241,9 @@ def resolveSigType (d : Defs) : Value → R (TypeId × Option Value)
   -- it). Under a NAME the same shape is the slot's type and is asked.
   | .fnShape _ => pure (TAny, none)
   | .instRef _ _ => pure (TAny, none)
+  -- a CLASS met as itself — an instantiation of a class schema an
+  -- annotation left — is the slot's type: its instances are taken
+  | .classType path _ _ _ _ => pure (path, none)
   | _ => unmodelled
 
 /-- One element of a parameter list as it is read, with the state the

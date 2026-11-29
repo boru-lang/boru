@@ -263,4 +263,30 @@ theorem nur492_a_typed_container_arrives_empty :
      out (defFn "g" (sig [w "m:Map"] [tAny] [w "m"]) ++ [w "g", typed TInteger]) == "{:Integer a:1}") = true := by
   native_decide
 
+/-! ## A slot written as a pair -/
+
+/-- A NAMED SLOT THAT IS A TYPED LIST OF A PARAMETER — written as the
+    pair `xs: [: T ]` — gives each element's type as evidence, and of a
+    typed list handed as the argument its child.
+
+    NUR494, AS THE KERNEL HAS IT: a slot typed by a SCHEMA of the
+    parameter (which is `Any`: NUR493), and one typed by a map shape of
+    it, give no evidence — the parameter is not bound, and the body reads
+    whatever the name is bound to outside. -/
+theorem nur494_a_schema_of_the_parameter_gives_no_evidence :
+    (let f (slot : Value) (body : List Value := [w "T"]) :=
+       defGen "f" [w "T"] (sig [Value.pairs [("x", slot)]] [tAny] body)
+     let typeqBox := [w "typeq", w "Box", .openParen, w "genq", quot [w "V"], w "classq",
+       Value.map [("value", w "V")] false, .closeParen, .endMark]
+     let boxOfT : Value := .parenExpr [w "ofq", w "Box", quot [w "T"]]
+     let aBox := [Value.openParen, w "makeq", .openParen, w "ofq", w "Box", quot [tInt], .closeParen,
+       .map [("value", .int 1)] true, .closeParen]
+     out (f (.typedList (w "T") []) ++ [w "f", .list [.int 1, .int 2] true]) == tyName TInteger &&
+     out (f (.typedList (w "T") []) ++ [w "f", .typedList tInt [.int 1]]) == tyName TInteger &&
+     -- a schema of the parameter: the slot takes anything, and infers nothing
+     out (typeqBox ++ f boxOfT [.int 7] ++ [w "f", .int 5]) == "7" &&
+     out (outerT ++ typeqBox ++ f boxOfT ++ [w "f"] ++ aBox) == "T" &&
+     out (outerT ++ f (.map [("a", w "T")] false) ++ [w "f", .map [("a", .int 1)] true]) == "T") = true := by
+  native_decide
+
 end Boru.Core.GenericFn

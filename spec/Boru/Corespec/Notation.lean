@@ -168,7 +168,10 @@ partial def item : List String → Except String (Value × List String)
   -- `name: ITEM`, outside a map, is a PAIR: the one-key map the parser
   -- makes of `name:Type` written in a list
   | tok :: rest =>
-    if tok.length > 1 && tok.endsWith ":" && !rest.isEmpty then do
+    -- (a `name:` with nothing after it but a closing bracket is the word
+    -- it was before)
+    if tok.length > 1 && tok.endsWith ":" && !rest.isEmpty
+        && !(["]", "}", ")"].contains (rest.headD "")) then do
       let (v, rest) ← item rest
       pure (.pairs [(String.ofList (tok.toList.take (tok.length - 1)), v)], rest)
     else pure (token tok, rest)
