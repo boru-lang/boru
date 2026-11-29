@@ -137,6 +137,13 @@ func coreSpecToken(tok string) Value {
 		// still name a WORD called end.
 		return NewEnd()
 	}
+	// `name/q` is the ATOM `name`, as the parser reads the suffix (it hands
+	// over the atom, not a word that makes one). A token with a colon —
+	// `n:Atom/q`, the word a tokenizer without pairs hands a function's
+	// specification — stays the word it is.
+	if name, ok := strings.CutSuffix(tok, "/q"); ok && name != "" && !strings.Contains(tok, ":") {
+		return NewAtom(name)
+	}
 	// A word with call-site modifiers, as the parser would hand it over, in
 	// their one written order: `name/` then an optional forced arity N, at
 	// most one of `s` (stack only) or `f` (forward only), `u` (the bound

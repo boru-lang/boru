@@ -1558,3 +1558,20 @@ run unifyq n: Integer { n: 5 } meetq n: Integer { n: 5 }	true {n:5}	a pair of a 
 run unifyq n: Integer n: 5 unifyq n: 5 n: 6	true false	two pairs the same
 run d( n: 5 1 )	1 tor {n:5}	in a union it is ordered as a map is
 run tyq {q n: Integer }	ERROR:signature_error	(a MAP is no type: a type-arg slot refuses it)
+
+# --- the atom literal --------------------------------------------------------------
+run foo/q	foo/q	AN ATOM IS WRITTEN `name/q`: the parser reads the suffix and hands over the atom — a value, which is stepped as any literal is
+run dupq foo/q	foo/q foo/q	a value like any other
+run [ foo/q 1 ]	[foo/q 1]	in a list
+run [q foo/q ]	[foo/q]	and in a quoted one: no word is left to look up
+run { a: foo/q }	{a:foo/q}	as a map's member
+run unifyq foo/q foo/q	true	an atom meets itself
+run unifyq foo/q bar/q	false	and no other
+run unifyq Atom foo/q	true	it is an `Atom`
+run unifyq Integer foo/q	false	and nothing else
+run unifyq foo/q 'foo'	false	the string of its name is another value
+run unifyq d( foo/q bar/q ) bar/q	true	a union of atoms — an enumeration — takes its members
+run unifyq d( foo/q bar/q ) baz/q	false	and no other atom
+run unifyq [: Atom ] [ foo/q bar/q ]	true	a typed list of atoms
+run Integer/q	Integer/q	the atom of a type's name is an atom, not the type
+run unifyq Integer/q Integer	false	and does not meet it

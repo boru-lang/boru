@@ -348,8 +348,6 @@ def parseParamsWith (run : Option Run) (d : Defs) : List Value → Params → R 
     -- parameter whose type is a union with `None` among its
     -- alternatives, which is then typed by the first that is not. A
     -- type written as an EXPRESSION is run first (`evalAnnotation`).
-    -- (Not specified: a captured name — `name: Type/q` is the word
-    -- form's.)
     | .pairs [(rawName, rawType)] => do
       let (name, optional) := match stripSuffix rawName "?" with
         | some n => (n, true)
@@ -366,13 +364,30 @@ def parseParamsWith (run : Option Run) (d : Defs) : List Value → Params → R 
           else (typeVal, optional)
         | v => (v, optional)
       match typeVal with
-      | .parenExpr _ | .atom _ => unmodelled
+      | .parenExpr _ => unmodelled
+      -- `name: Type/q` — a CAPTURED NAME, as the word `name:Type/q` is:
+      -- the slot takes the word written there as an atom; and where the
+      -- atom names no type, `name: kw/q` is a KEYWORD slot, which admits
+      -- exactly the word `kw`
+      | .atom typeName =>
+        if !validName name then throw s!"invalid parameter name {name}"
+        else
+          let p : Param := match (resolveTypeName? typeName).map (·, none) <|> typeBound d typeName with
+            | some (t, node) => .mk name t node true false optional {}
+            | none => .mk name TAtom (some (.atom typeName)) true false optional {}
+          parseParamsWith run d rest { acc with params := acc.params ++ [p] }
       | v => do
         let (t, pat) ← resolveSigType d v
         if !validName name then throw s!"invalid parameter name {name}"
         parseParamsWith run d rest { acc with params := acc.params ++ [.mk name t pat false false optional {}] }
     | .pairs _ => throw "parameter map must have exactly one key"
-    | .atom _ => unmodelled
+    -- AN ATOM WITH NO NAME BEFORE IT (`Type/q`, `kw/q`) is the same two
+    -- slots unnamed: one that captures the word written there, typed by
+    -- the type the atom names; or, where it names none, a keyword slot
+    | .atom typeName =>
+      match (resolveTypeName? typeName).map (·, none) <|> typeBound d typeName with
+      | some (t, node) => add (.mk "" t node true false false {})
+      | none => add (.mk "" TAtom (some (.atom typeName)) true false false {})
     -- an expression with no name before it is not run: it is refused
     -- (NUR409, as the kernel has it)
     | _ => throw "invalid parameter"

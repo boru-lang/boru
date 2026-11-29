@@ -86,6 +86,10 @@ def token (tok : String) : Value :=
         if tok == "(" then .openParen
         else if tok == ")" then .closeParen
         else if tok == ";" then .endMark
+        -- `name/q` is the ATOM `name`, as the parser reads the suffix; a
+        -- token with a colon (`n:Atom/q`) stays the word it is
+        else if tok.endsWith "/q" && tok.length > 2 && !tok.contains ':' then
+          .atom (String.ofList (cs.take (cs.length - 2)))
         else match modifiedWord? tok with
           | some w => .word w
           | none => .word { name := tok }
