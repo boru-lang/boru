@@ -988,6 +988,27 @@ def gen_program(rng, max_len):
                                 ["gf", "Integer"], ["gf/u", "5", "6"], ["gf", "{:", "Integer", "a:", "1", "}"],
                                 ["gf", "foo"], ["gf", "12"], ["gf/v", "rawmq/s", "5"], ["gf", "5", ";", "G"],
                                 ["gf", "(", "tagq", "Pos", "5", ")"] if "Pos" in toks else ["gf", "7"]])
+    # a MACRO `mc`: applied to the form written after its word — the body
+    # run for its template, the escapes resolved, the template's own
+    # binder renamed, the code spliced where the call stood. (No template
+    # calls `mc`: the expansion would be stepped without end. And at most
+    # ONE `def` binder: the kernel numbers several in an order that
+    # differs from run to run, NUR499.)
+    if rng.random() < 0.12:
+        tmpl = rng.choice(["[q [q unquote a ] ]", "[q [q addq unquote a 1 ] ]", "[q [q splice a ] ]",
+                           "[q [q def t 7 addq t unquote a ] ]", "[q 7 ]", "[q ]", "[q [q [ unquote a ] ] ]",
+                           "[q [q unquote p( dupq a ) ] ]", "[q [q {q k: [q unquote a ] } ] ]",
+                           "[q [q unquote a unquote a ] ]", "[q a ]", "[q [q def unquote a 9 ] ]",
+                           "[q [q negq unquote a ] ]", "[q [q x unquote a ] ]", "[q [q [: Integer 1 ] ] ]",
+                           "[q [q p( addq unquote a 1 ) ] ]", "[q 1 [q unquote a ] ]", "[q [q unquote ] ]"])
+        toks += [";", "def", "mc", "(", "macq", "[q", "[q", "a", "]"] + tmpl.split() + ["]", ")", ";"]
+        for _ in range(rng.randint(1, 3)):
+            toks += rng.choice([["mc", "5"], ["mc", "x"], ["mc", "(", "addq", "1", "2", ")"], ["mc", "[", "1", "2", "]"],
+                                ["mc"], ["5", "mc"], ["mc/v"], ["mexq", "p(", "mc", "5", ")"], ["mc", "nosuchword"],
+                                ["mc", "'a'"], ["addq", "1", "(", "mc", "5", ")"], ["mc", "w"], ["mc", "dupq"],
+                                ["mc", "5", ";", "t"], ["mc", "zz", ";", "zz"], ["mc", "5", ";", "mc", "5"],
+                                ["mexq", "[q", "mc", "5", "]"], ["mc", "[q", "1", "2", "]"], ["mc", "foo/q"]])
+            toks += [";"]
     # a word with SEVERAL definitions, of one or two parameters: which one
     # a call takes is the dispatch order — more arguments first, then the
     # more specific type at the first position that differs, then the

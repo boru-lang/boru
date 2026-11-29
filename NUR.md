@@ -219,6 +219,9 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR497](#nur497) | A parameter declared `Options` takes what is not an `Options`, and a return declared `Options` refuses it: `def f fn [[o:Options] [Options] [o]] ; f {a:5}` is `type_error: expected Options, got Map`; the slot also takes a type written out — `(refine Record [{a:Integer}])`, `{:Integer}`, `(make Options {a:1})` — and refuses the same types under a name, a named options type among them | the Lean specification's model of a parameter's slot, against core/go and the shipped words (2026-11-29) |
 | [NUR498](#nur498) | CRASH: a type parameter whose bound reaches the parameter itself with no container in between — the parameter, a union or a complement of it — ends the process: `def B gen [(T extends (T tor Integer))] refine Record [{a:T}] ; B of [Integer]`, `def f gen [(T extends (tnot T))] fn [[x:T] [Any] [x]] ; f 5` and `def f gen [(T extends T)] fn [[x:T] [Any] [x]] ; f 5` are a Go `fatal error: stack overflow` (exit 2, no boru error), where `(T extends [:T])` answers | the Lean specification's work on F-bounds, against core/go and the shipped words (2026-11-29) |
 | [NUR499](#nur499) | The names a macro's hygiene gives its binders are numbered in a different order from run to run: with `def m (macro [[a] [quote [def t 7 def u 8 def v 9 def w 1]]])`, `macroexpand (m 5)` prints `def tmp$g1 7 def tmp$g2 8 …` in one run and `def tmp$g3 7 def tmp$g4 8 …` in the next, and after `m 5` the name `tmp$g1` is bound to 7, 8, 9 or 1 | the Lean specification's work on macros, against core/go and the shipped words (2026-11-29) |
+| [NUR500](#nur500) | A list or map literal written in a macro's template is not the literal it is in the expansion — it is rebuilt plain: never evaluated (`def m (macro [[a] [quote [def t 1 [t t]]]]) ; m 0` is `[word(tmp$g1) word(tmp$g1)]`, where `def t 1 ; [t t]` is `[1 1]`), and untyped (`[:Integer]` in a template is `[]`), where the same literal handed in as an operand is evaluated and keeps its type | the Lean specification's model of macros, against core/go and the shipped words (2026-11-29) |
+| [NUR501](#nur501) | CRASH: a macro that applies itself inside an escape ends the process — `def m (macro [[a] [quote [unquote (m 1)]]]) ; m 1` is a Go `fatal error: out of memory` (exit 2, no boru error), where a macro that expands to a call of itself (`[m unquote a]`) and a function that calls itself are `evaluation_limit` | the Lean specification's model of macros, against core/go and the shipped words (2026-11-29) |
+| [NUR502](#nur502) | A macro defined over a function of the same name is applied through the function's signature: with `def m fn [[x:Integer y:Integer] [Any] ["fn2"]]` then `def m (macro [[a] [quote [unquote a]]])`, `m 5` is `macro m expects 2 operand(s), got 1` and `m "a" "b"` is `fn2`, where `macroexpand (m 5)` is `[5]`; and in the other order `m 5` is the template, `[unquote a]`, as data | the review of the Lean specification's macros, against core/go and the shipped words (2026-11-29) |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -6308,3 +6311,176 @@ template, which is one of the orders the kernel takes.
 they are met (the collection already walks the template in order: keep
 a slice beside the set), so an expansion is the function of its template
 and operands the cache takes it for.
+
+---
+
+## NUR500 — a list or map literal written in a macro's template is rebuilt plain {#nur500}
+
+**Status:** Pending · **Recorded:** 2026-11-29 · measured through the shipped words · silent (words where values were written, a paren expression where its result was; an empty list where a type was)
+
+**Rule:** an expansion is code: "Bare tokens pass through as code"
+(`core/go/macro_expand.go` `expandTemplate`), and the result is "spliced
+into the call site via an `__SP` marker that re-steps the tape" — what
+the template wrote runs where the call stood as if it had been written
+there. A list literal written in a program is evaluated (`[t t]` is
+`[1 1]`), and a typed container is a type.
+
+**Divergence:** the template walk goes into every container to resolve
+the escapes inside it, and hands back a NEW one (`expandNested`:
+`nl := NewList(inner); SetQuoted(&nl, IsQuoted(&t))`, `NewMap(out)`).
+The new list carries the old one's quote and nothing else: not the mark
+that makes a written list pending, and not a typed container's child.
+It does so whether or not the container held an escape. So a container
+the TEMPLATE wrote is inert data in the expansion, and plain:
+
+```
+def m (macro [[a] [quote [def t 1 [t t]]]])
+m 0                                    → [word(tmp$g1) word(tmp$g1)]
+def t 1 ; [t t]                        → [1 1]                 (the same code, written out)
+
+def m (macro [[a] [quote [[unquote a (1 add 2)]]]])
+m 5                                    → [5 paren([1 word(add) 2])]
+def m (macro [[a] [quote [{k: (1 add 2)}]]])
+m 5                                    → {k:paren([1 word(add) 2])}
+def m (macro [[a] [quote [print [1 (1 add 2)]]]])
+m 5                                    → [1, paren([1 word(add) 2])]
+
+def m (macro [[a] [quote [[:Integer]]]])
+m 5                                    → []                    (a type, become the empty list)
+[:Integer]                             → [:Integer]
+```
+
+The same literals handed in by the CALLER are inserted as they were
+written, and are what they are:
+
+```
+def m (macro [[a] [quote [unquote a]]])
+m [5 (1 add 2)]                        → [5 3]
+m {k: (1 add 2)}                       → {k:3}
+m [:Integer]                           → [:Integer]
+def m (macro [[a] [quote [print unquote a]]])
+m [1 (1 add 2)]                        → [1, 3]
+```
+
+A macro cannot, then, write a list or a map whose members are computed
+— the commonest thing a template would hold — though it can pass one
+through. (A typed map with no members is the one container left as it
+was: `{:Integer}` in a template is `{:Integer}`.)
+
+`core/spec/divergent.tsv` pins it through the `macq` fixture, and the
+Lean specification states it (`Macro.lean` `expandNested`;
+`Theorems/Macro.lean`
+`nur500_a_container_the_template_wrote_is_rebuilt_plain`).
+
+**Proposed verdict:** resolve by fix — the walk rebuilds a container as
+the kind it was: the same pending mark, the same child and retained
+members for a typed one (or it leaves a container that holds no escape
+and no renamed binder untouched).
+
+---
+
+## NUR501 — a macro that applies itself inside an escape ends the process {#nur501}
+
+**Status:** Pending · **Recorded:** 2026-11-29 · measured through the shipped words · CRASH (a Go `fatal error: out of memory`: the process grows until it is killed, with no boru error)
+
+**Rule:** a program that does not end is stopped with a boru error. The
+step loop has a budget ("evaluation exceeded the step limit of 10000000 —
+the program ran too long (an infinite loop or unbounded recursion?)"),
+and the macro expander has a bound of its own for the one recursion it
+drives — `maxMacroExpandDepth`, "so a macro that expands to (a call to)
+itself fails loudly instead of looping forever" (`core/go/macro_expand.go`).
+
+**Divergence:** an escape that is not a parameter's name is RUN, in an
+engine of its own (`resolveTemplateEscape`: `New(r).Run([]Value{operand})`),
+and a macro word stepped in that run is expanded there (`execMacro` →
+`expandMacroWith`), whose template walk runs its escapes in engines of
+their own. Each engine has a fresh step budget and nothing counts the
+nesting, so a macro that applies itself inside an escape descends without
+a bound:
+
+```
+def m (macro [[a] [quote [unquote (m 1)]]])
+"defined"                              → defined
+m 1                                    → runtime: out of memory …  fatal error: out of memory   (exit status 2)
+
+def mc (macro [[a] [quote [unquote (a dup)]]])
+mc mc                                  → the same               (the operand is the macro's own word)
+```
+
+The two neighbouring programs are stopped as the rule says:
+
+```
+def m (macro [[a] [quote [m unquote a]]])
+m 1                                    → evaluation_limit       (the expansion is stepped by ONE loop)
+def f fn [[n:Integer] [Integer] [f n]]
+f 1                                    → evaluation_limit
+```
+
+(Measured with the address space capped at 3 GB, where the runtime
+reports the failure itself; uncapped, the process grows until the system
+kills it.)
+
+No corpus row pins it: a row that ends the process ends the runner. The
+Lean specification's expansion is bounded by its definition and does not
+state this program.
+
+**Proposed verdict:** resolve by fix — the expander counts its own
+nesting (an expansion begun inside an escape of another), and refuses
+past the depth `macroexpand` already uses, with `macro_error`; or the
+escape's run is charged to the budget of the run that holds the call.
+
+---
+
+## NUR502 — a macro defined over a function of the same name is applied through the function's signature {#nur502}
+
+**Status:** Pending · **Recorded:** 2026-11-29 · measured through the shipped words · loud for the macro's own call (`macro_error`), silent otherwise (a function's body run as a template, no type asked; a template handed back as data)
+
+**Rule:** a name has ONE meaning where it is called. A name with several
+definitions dispatches by the one argument rule over all their
+signatures (`core/go/CLAUDE.md`, "Signature Ordering"); a macro is "an
+FnDef flagged Macro=true whose every param is FormArgs raw-capture"
+(`core/go/macro_expand.go`) — the flag and the signature belong together.
+
+**Divergence:** the two are read from different places. Whether the word
+is a macro is the flag of the function the name resolves to — the
+NEWEST definition's (`stepWord`: `if fn.Macro { return e.execMacro(…) }`).
+Which signature it is applied through is `fnDef.Signatures[0]`
+(`execMacro`, `expandMacroWith`) of that same resolved function, whose
+signatures are those of EVERY definition of the name, in dispatch order.
+`macroexpand` reads neither: it takes the top BINDING, with the one
+signature that binding was built with (`ExpandMacroForm`, `macroByName`:
+`r.Defs.Top(name)`). So with a function defined first:
+
+```
+def m fn [[x:Integer y:Integer] [Any] ["fn2"]]
+def m (macro [[a] [quote [unquote a]]])
+m 5                                    → macro_error: macro m expects 2 operand(s), got 1
+m "a" "b"                              → fn2          (the FUNCTION's body, run as a template;
+                                                       two strings at its Integer parameters)
+print (macroexpand (m 5))              → [5]          (the macro's own)
+```
+
+The word is a macro of two parameters that the program never wrote: the
+function's arity, the function's body for a template, and no type asked
+of a form. And with the macro defined first the flag is the function's:
+
+```
+def m (macro [[a] [quote [unquote a]]])
+def m fn [[x:Integer y:Integer] [Any] ["fn2"]]
+m 5                                    → [word(unquote) word(a)]     (the macro's body run as a FUNCTION's)
+m 1 2                                  → fn2
+print (macroexpand (m 5))              → macroexpand_error: m is not a macro
+```
+
+`m 5` matches the macro's signature as an ordinary overload, and its
+body is run as a function's: the template comes back as data.
+
+`core/spec/divergent.tsv` pins it through the `macq` and `fn` fixtures,
+and the Lean specification states it (`Macro.lean` `named?`, `applied?`;
+`Theorems/Macro.lean`
+`nur502_a_macro_over_a_function_is_applied_through_the_functions_signature`).
+
+**Proposed verdict:** resolve by fix — a macro does not share a name
+with a function: defining one over the other replaces it (or is
+refused), so the flag, the signature and `macroexpand` read one
+definition.

@@ -349,6 +349,7 @@ def canonImpl : Impl → List String
   | .native _ => []
   | .usurp _ _ => []
   | .boru body _ _ _ _ _ => canonSeq body
+  | .macro body _ => canonSeq body
 
 end
 

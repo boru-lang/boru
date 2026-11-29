@@ -28,6 +28,8 @@ The specification is three things at once, on purpose:
 | [`Boru/Core/Unify.lean`](Boru/Core/Unify.lean) | unification — the meet of two values — the oracle it asks where a declared predicate stands, and the rule a function satisfies a shape by |
 | [`Boru/Core/Truth.lean`](Boru/Core/Truth.lean) | the one truthiness rule |
 | [`Boru/Core/Match.lean`](Boru/Core/Match.lean) | the binding store, slot admission, the plan: which signature a call takes and where its arguments come from |
+| [`Boru/Core/Error.lean`](Boru/Core/Error.lean) | the error the kernel raises: a taxonomy code and a detail |
+| [`Boru/Core/Macro.lean`](Boru/Core/Macro.lean) | a macro's expansion: the template a body leaves, its `unquote` and `splice`, the fresh names its own binders are given, the remembered expansion, and `macroexpand` |
 | [`Boru/Core/Engine.lean`](Boru/Core/Engine.lean) | the step loop |
 | [`Boru/Core/FnSpec.lean`](Boru/Core/FnSpec.lean) | a function's written specification read into signatures, and the install that compiles it under a name |
 | [`Boru/Core/TypeInstall.lean`](Boru/Core/TypeInstall.lean) | a type a program defines: the alias, the minted node, the installer's checks |
@@ -237,24 +239,33 @@ one slot with a name and another without — the defaults filled, a
 record's maps taken, only with one (NUR496) — and a parameter declared
 `Options` takes whatever sits at `Map` and is not a bare node, a type
 written out among it, which a return declared `Options` refuses
-(NUR497).
-Two more
+(NUR497); and of a macro: a container its template wrote comes out of
+the expansion plain — not evaluated where the same literal written
+there would be, and not typed (NUR500) — and a macro defined over a
+function of the same name is applied through the function's signature
+where its word is stepped (NUR502).
+Three more
 are recorded and not modelled: `make Integer` of a number text beyond 64
-bits is the processor's answer (NUR452); and a type parameter whose
+bits is the processor's answer (NUR452); a type parameter whose
 bound reaches the parameter itself with no container in between — the
 parameter, a union or a complement of it — ends the kernel's process
 where the bound is asked: a question with no end, which the model does
 not ask (NUR498; a bound that holds its parameter inside a typed
-container, `T extends [:T]`, is specified). And on four the specification
+container, `T extends [:T]`, is specified); and a macro that applies itself inside an escape
+of its own expansion ends the kernel's process, descending without a
+bound (NUR501). And on five the specification
 states the rule where the kernel departs from it, with no row to pin
 them: a predicate's verdict memo hands a repeated candidate back as
 itself (NUR455); a function called between `gen` and its constructor
 takes the pending type parameters (NUR472); a schema whose body
 instantiates itself with a growing argument never ends in the kernel,
-where the model bounds the descent and refuses (NUR474); and a type
+where the model bounds the descent and refuses (NUR474); a type
 parameter bounded by `Any` or `None`, beside an `Any` slot of another
 signature, crashes the kernel where the function is defined, where the
-model orders the signatures and answers (NUR491).
+model orders the signatures and answers (NUR491); and the fresh names a
+macro's hygiene gives several binders are numbered in an order that
+differs from run to run in the kernel, where the model numbers them in
+the order they first stand in the template (NUR499).
 Each is marked where it is modelled and where it is pinned. One more is
 stated in the model as the kernel has it but cannot be written in the
 corpus notation: the value `none` in a declaration constrains nothing
