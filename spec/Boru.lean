@@ -40,6 +40,7 @@ import Boru.Core.Theorems.Enum
 import Boru.Core.Theorems.Xml
 import Boru.Core.Theorems.Float
 import Boru.Core.Theorems.Resource
+import Boru.Core.Theorems.MakeWord
 import Boru.Core.Theorems.PatternOperand
 import Boru.Core.Theorems.Splice
 import Boru.Core.Theorems.ZeroArg

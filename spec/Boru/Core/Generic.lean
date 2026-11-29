@@ -182,7 +182,15 @@ def genEntry (run : Runner) (d : Defs) (seen : List String) (entry : Value) :
   match toks with
   | none => pure (name, .genParam name .none false .none false provPath, d)
   | some toks => do
-    let (out, d) ← run toks d
+    -- (a PLAIN error of the entry's run — one with no code of its own —
+    -- is reported under the word and the parameter's name, as the binder
+    -- wraps it; an error that has a code keeps it)
+    let (out, d) ← match run toks d with
+      | .ok r => pure r
+      | .error e =>
+        if e.code.startsWith "non_boru:" then
+          throw { e with code := "non_boru:genq: parameter " ++ name ++ ": " ++ (e.code.drop 9).toString }
+        else throw e
     match out with
     | [.named _ (.typeParam n _ _)] =>
       if n == name then pure (name, .genParam name .none false .none false provPath, d)
@@ -613,6 +621,143 @@ def make (o : Oracle) (d : Defs) (a b : Value) : Except BoruError (Value × Defs
     let (inst, d) ← inferAndInstantiate o d (.schema p i n ps body k) src
     Make.make o d inst src
   | _ => Make.make o d a b
+
+/-! ## `make`, as the word has it
+
+The shipped `make` is SIX handlers of the kernel under one name
+(lang/go `native_make.go`), and the kernel's dispatch picks one by what
+the operands are: a scalar type with an options map and a source; an
+Ideal type and a map; a Node type and anything; a scalar type and
+anything; any two operands and an options map; any two operands. The
+first four take a TYPE in their first slot. `make` above is the last —
+and the scalar and the Ideal handlers answer as it does for the operands
+their signatures admit, having no rule of their own but the order of
+their checks. The Node handler and the two options forms are below. -/
+
+/-- THE NODE-TARGETED `make` (core/go `MakeNodeHandler`): `make Map v`,
+    `make List v` and `make Xml v` are the CONVERSION TO AN IMMUTABLE
+    NODE — a source of the family is handed back, and it is the very
+    container it was: with no flexible node inside there is nothing to
+    convert. A source that is not a concrete value of the family — a
+    scalar, the other family, the bare type — is refused. A target that
+    is no bare node, or a Node type this handler does not own (`Node`
+    itself, a newtype of `List`), is the general dispatcher's.
+
+    Not specified here: the flexible targets (`FlexMap`, `FlexList`,
+    `FlexXml` and their weak forms), and a source that holds a flexible
+    node. -/
+def makeNode (o : Oracle) (d : Defs) (target src : Value) : Except BoruError (Value × Defs) :=
+  let t := Make.resolveTarget d target.unquote
+  let ofFamily (fam : TypeId) : Except BoruError (Value × Defs) :=
+    let s := src.unquote
+    if conforms s.typeOf fam && s.isConcrete then pure (src, d)
+    else throw { code := "make_error", detail := "make: the source must be a concrete " ++ leafOf fam }
+  match t with
+  | .typeLit path =>
+    if path == TMap then ofFamily TMap
+    else if path == TList then ofFamily TList
+    else if path == "Node/Xml" then ofFamily "Node/Xml"
+    else if conforms path "Node/Map/FlexMap" || conforms path "Node/List/FlexList"
+        || conforms path "Node/Xml/FlexXml" then
+      throw { code := "unmodelled", detail := "make: a flexible container as the target" }
+    else make o d t src
+  | _ => make o d t src
+
+/-- `make` WITH AN OPTIONS MAP (core/go `MakeWithOpts`): three operands.
+
+    The operands are SORTED, not read by position: the first that looks
+    like a type — once a name is resolved to its content — is the
+    TARGET; of the others the first is the SOURCE and the second the
+    OPTIONS. (A list as the options beside a map as the source change
+    places.) The options must be a concrete map; `base: true` asks that
+    a record's field left out be its type's BASE VALUE.
+
+    A class and a record target are made here — the record under the
+    option. Any other target goes to the general dispatcher WITH THE
+    SOURCE FIRST, so where the source looks like a type too, the two
+    change roles: `make Integer String {}` makes the String `'Integer'`,
+    where `make Integer String` refuses (NUR517, as the kernel has it).
+    And a RESOURCE type, whose resolved schema is not on the list of
+    what looks like a type, is taken for the source — so `make Resource
+    {kind:'k'} {}` is refused where `make Resource {kind:'k'}` makes one
+    (NUR518, as the kernel has it). And a ROOT type — `Any`, `None`,
+    `Never` — is no operand that stays: it is replaced by the next, so
+    `make Integer Any {}` has no options left, and is refused (NUR519,
+    as the kernel has it).
+
+    Not specified here: a `Pathon` target and its `abs` option; and a
+    type's own constructor (the `Maker` capability, which the language
+    layer's `behave` installs), which every handler asks first. -/
+def makeWithOpts (o : Oracle) (d : Defs) (args : List Value) : Except BoruError (Value × Defs) :=
+  -- "not yet found" is asked of the operand's PARENT TYPE, and a root —
+  -- `Any`, `None`, `Never` — has none: so a root taken as the target is
+  -- REPLACED by the next operand that looks like a type, and a root taken
+  -- as the source by the next operand of any kind (NUR519, as the kernel
+  -- has it)
+  let unset (v : Option Value) : Bool := match v with
+    | none => true
+    | some v => v.isBareTypeNode && v.parentType?.isNone
+  let (target?, src?, opts?) := args.foldl (fun (acc : Option Value × Option Value × Option Value) a =>
+    let (t, s, op) := acc
+    let resolved := Make.resolveTarget d a.unquote.plainPairs
+    if unset t && Make.isTypeLike resolved && !Make.isResourceSchema resolved then (some resolved, s, op)
+    else if unset s then (t, some a, op)
+    else (t, s, some a)) (none, none, none)
+  let src := (src?.getD .none).unquote.plainPairs
+  let opts := (opts?.getD .none).unquote.plainPairs
+  -- a list as the options beside a map as the source: the two change places
+  let (src, opts) :=
+    if conforms opts.typeOf TList && conforms src.typeOf TMap && src.isConcrete then (opts, src) else (src, opts)
+  let bad (detail : String) : Except BoruError (Value × Defs) := throw { code := "make_error", detail := detail }
+  if opts?.isNone || !conforms opts.typeOf TMap then bad "make: options must be a map"
+  else
+    match opts with
+    | .map entries _ =>
+      let useBase := match (entries.lookup "base").map resolveWordValue with
+        | some (.bool true) => true
+        | _ => false
+      match target? with
+      | none =>
+        -- NO OPERAND LOOKS LIKE A TYPE once its name is resolved. The
+        -- general dispatcher is handed the source and NOTHING: where the
+        -- source is a name whose content is no type to `make` — a
+        -- resource type's schema, a union, a singleton — that name is
+        -- its target, with nothing to make it of, and it is refused as
+        -- that target refuses; any other source is converted to no
+        -- type at all, which is `unsupported`
+        (match src with
+         | .typeLit t =>
+           if (Make.resourceType? d t).isSome then bad "make: resource values must be a map"
+           else throw { code := "unmodelled", detail := "make: options, and a bare type that is no target" }
+         | .named _ (.schema _ _ _ _ _ _) =>
+           throw { code := "unmodelled", detail := "make: options, and a generic schema with nothing to infer from" }
+         | .named _ _ | .newtype _ => bad "make: first argument must be a type literal or record type"
+         | _ => throw { code := "unsupported", detail := "make: unsupported target type" })
+      | some target =>
+        match target with
+        | .classType path cls name _ fields => Make.classInstance o d path cls name fields src
+        | .record fields =>
+          (match Make.record o d fields src useBase with
+           | .ok v => pure (v, d)
+           | .error e => throw e)
+        | .typeLit t =>
+          if conforms t "Scalar/Micron" then throw { code := "unmodelled", detail := "make: a Micron target" }
+          else make o d src target
+        | _ => make o d src target
+    | _ => bad "make: expected concrete options map"
+
+/-- `make` OVER A SCALAR TYPE, WITH OPTIONS (core/go
+    `MakeScalarOptsHandler`): the type, the options map, the source.
+    The options are `Pathon`'s; for any other scalar target they are
+    not read, and the type and the source are made as two operands are.
+
+    Not specified here: a `Pathon` target. -/
+def makeScalarOpts (o : Oracle) (d : Defs) (target _opts src : Value) : Except BoruError (Value × Defs) :=
+  match target.unquote with
+  | .typeLit t =>
+    if conforms t "Scalar/Micron" then throw { code := "unmodelled", detail := "make: a Micron target" }
+    else make o d target src
+  | _ => make o d target src
 
 end Generic
 end Boru.Core

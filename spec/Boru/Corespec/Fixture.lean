@@ -162,7 +162,18 @@ def fixtureDefs : Defs :=
     -- a SURFACE, and the declaration that a type exposes one
     word "surfq" [p "schema" TAny] [TAny] 1,
     word "exposesq" [p "surface" TAny, p "type" TAny] [] 2,
-    word "makeq" [p "type" TAny, p "src" TAny] [TAny] 2,
+    -- `make`, as the shipped word registers it: the kernel's SIX
+    -- handlers, each under its signature and in the shipped order — a
+    -- scalar target with options, an Ideal target over a map, a Node
+    -- target, a scalar target, the three-operand form with an options
+    -- map, and the general dispatcher. The first four take a TYPE first
+    ("makeq", .fn "makeq"
+      [.mk [p "" "Scalar" (typeArg := true), p "" TMap, p "" TAny] [TAny] 3 (.native "makeq.scalarOpts") false,
+       .mk [p "" "Ideal" (typeArg := true), p "" TMap] [TAny] 2 (.native "makeq.obj") false,
+       .mk [p "" TNode (typeArg := true), p "" TAny] [TAny] 2 (.native "makeq.node") false,
+       .mk [p "" "Scalar" (typeArg := true), p "" TAny] [TAny] 2 (.native "makeq.scalar") false,
+       .mk [p "" TAny, p "" TAny, p "" TMap] [TAny] 3 (.native "makeq.opts") false,
+       .mk [p "" TAny, p "" TAny] [TAny] 2 (.native "makeq") false] 0 false),
     word "classq" [p "fields" TAny] [TAny] 1,
     word "subq" [p "fields" TAny, p "parent" TAny] [TAny] 2,
     -- a function DECLARED a predicate: `fnpred`'s mark
@@ -505,6 +516,29 @@ def fixtureNatives : Natives :=
     -- `make`: the kernel's dispatcher, the type first and then the source
     ("makeq", .asking fun o _ a d =>
       match Generic.make o d (a.getD 0 .none) (a.getD 1 .none) with
+      | .ok (v, d) => pure ([v], d)
+      | .error e => throw e),
+    ("makeq.scalar", .asking fun o _ a d =>
+      match Generic.make o d (a.getD 0 .none) (a.getD 1 .none) with
+      | .ok (v, d) => pure ([v], d)
+      | .error e => throw e),
+    -- (the Ideal handler resolves its target before it hands the two
+    -- to the general dispatcher — so a generic schema, whose content does
+    -- not look like a type, changes places with a source that does)
+    ("makeq.obj", .asking fun o _ a d =>
+      match Generic.make o d (Make.resolveTarget d (a.getD 0 .none).unquote) (a.getD 1 .none) with
+      | .ok (v, d) => pure ([v], d)
+      | .error e => throw e),
+    ("makeq.node", .asking fun o _ a d =>
+      match Generic.makeNode o d (a.getD 0 .none) (a.getD 1 .none) with
+      | .ok (v, d) => pure ([v], d)
+      | .error e => throw e),
+    ("makeq.scalarOpts", .asking fun o _ a d =>
+      match Generic.makeScalarOpts o d (a.getD 0 .none) (a.getD 1 .none) (a.getD 2 .none) with
+      | .ok (v, d) => pure ([v], d)
+      | .error e => throw e),
+    ("makeq.opts", .asking fun o _ a d =>
+      match Generic.makeWithOpts o d a with
       | .ok (v, d) => pure ([v], d)
       | .error e => throw e),
     -- `classq` builds a CLASS from a map of field declarations; `subq`

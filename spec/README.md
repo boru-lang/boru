@@ -276,7 +276,12 @@ member of every `gt` and the negative zero no member of `gte 0.0`
 repeats, the NaN being equal to nothing (NUR508 again); and of a
 resource: a `Resource` instance meets `Entity`, the type under its own,
 and a typed container of `Entity` retags the Resource it is handed into
-an Entity that has a Resource's fields (NUR515).
+an Entity that has a Resource's fields (NUR515); and of `make` with an
+options map: a source that looks like a type changes roles with the
+target (NUR517), a resource type is read as the source and refused
+(NUR518), and a root type — `Any`, `None`, `Never` — is replaced by the
+operand after it (NUR519); and of a slot: one of `Map` takes a generic
+record schema, which is a type and no map (NUR520).
 Five more
 are recorded and not modelled: a type bound under a newtype is retagged
 into a node that prints as the type that went in (NUR516: the fixture

@@ -1003,6 +1003,45 @@ func coreSpecMakeErr(err error) error {
 	return &BoruError{Code: "make_error", Detail: err.Error()}
 }
 
+// coreSpecMakeWord registers `makeq` as lang registers `make`
+// (lang/go/native/native_make.go): the kernel's SIX handlers, each under the
+// signature the shipped word gives it and in the shipped order, so the
+// kernel's own dispatch picks the handler — a scalar target with options, an
+// Ideal target over a map, a Node target, a scalar target, the three-operand
+// form with an options map, and the general two-operand dispatcher. The first
+// four take a TYPE in their first slot; the last two take the operands as
+// they come. A refusal that carries no taxonomy code is the fixture's
+// `make_error`.
+func coreSpecMakeWord(r *Registry) {
+	wrap := func(h Handler) Handler {
+		return func(a []Value, kw map[string]Value, rest []Value, reg *Registry) ([]Value, error) {
+			out, err := h(a, kw, rest, reg)
+			if err != nil {
+				return nil, coreSpecMakeErr(err)
+			}
+			return out, nil
+		}
+	}
+	p := func(ts ...*Type) []FnParam {
+		ps := make([]FnParam, len(ts))
+		for i, t := range ts {
+			ps[i] = FnParam{Name: "", Type: t}
+		}
+		return ps
+	}
+	ta := map[int]bool{0: true}
+	for _, sig := range []Signature{
+		{Params: p(TScalar, TMap, TAny), TypeArgs: ta, Impl: Go(wrap(MakeScalarOptsHandler)), Returns: []*Type{TAny}, BarrierPos: -1},
+		{Params: p(TIdeal, TMap), TypeArgs: ta, Impl: Go(wrap(MakeObjHandler)), Returns: []*Type{TAny}, BarrierPos: -1},
+		{Params: p(TNode, TAny), TypeArgs: ta, Impl: Go(wrap(MakeNodeHandler)), Returns: []*Type{TAny}, BarrierPos: -1},
+		{Params: p(TScalar, TAny), TypeArgs: ta, Impl: Go(wrap(MakeScalarHandler)), Returns: []*Type{TAny}, BarrierPos: -1},
+		{Params: p(TAny, TAny, TMap), Impl: Go(wrap(MakeWithOpts)), Returns: []*Type{TAny}, BarrierPos: -1},
+		{Params: p(TAny, TAny), Impl: Go(wrap(MakeHandler)), Returns: []*Type{TAny}, BarrierPos: -1},
+	} {
+		r.Register("makeq", sig)
+	}
+}
+
 // coreSpecResources installs the two RESOURCE TYPES the base layer
 // predefines — what basic's InstallResourceTypes does for every registry:
 // `Resource`, with the field kind:String, and `Entity` under it, which adds
@@ -1819,18 +1858,7 @@ func coreSpecRegistry(t *testing.T) *Registry {
 	// makeq is `make`: the kernel's own dispatcher (MakeHandler) — the type
 	// first, then the source value. Its refusals that are no taxonomy code
 	// are the fixture's `make_error`.
-	r.Register("makeq", Signature{
-		Params:  []FnParam{{Name: "type", Type: TAny}, {Name: "src", Type: TAny}},
-		Returns: []*Type{TAny},
-		Impl: Go(func(a []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
-			out, err := MakeHandler(a, nil, nil, reg)
-			if err != nil {
-				return nil, coreSpecMakeErr(err)
-			}
-			return out, nil
-		}),
-		BarrierPos: 2,
-	})
+	coreSpecMakeWord(r)
 	// bindq is def under a name the frame analysis does NOT know. A body
 	// that names no binding word is a LEAF — its frame takes no snapshot —
 	// so what bindq binds there is not the frame's to truncate, and stays

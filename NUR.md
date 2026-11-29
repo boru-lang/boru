@@ -236,6 +236,10 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR514](#nur514) | A value of a predicate type prints, in `canon`, as the engine's debug print: with `def Pa fnpred a:Atom [a] ; def x:Pa foo/q`, `canon [x foo/q]` is `[foo foo/q]` — the first reads back as a word — where a newtype of Atom prints `foo/q`; and with `def Ps fnpred a:String [a] ; def x:Ps "it's"`, `canon x` is `'it's'`, which does not parse, where `canon "it's"` is `"it's"` | the Lean specification's model of Floats, against core/go and the shipped words (2026-11-29) |
 | [NUR515](#nur515) | A Resource instance unifies with `Entity`, the type under its own, and a typed container of `Entity` turns it into one: with `def r (make Resource {kind:"k"})`, `r is Entity` is `false` and a parameter `e:Entity` refuses `r`, yet `r unify Entity` is `Entity` (the type), `def e:Entity r` binds the TYPE, `r unify (tnot Entity)` fails, and after `def x:[:Entity] [r]`, `x.0 is Entity` is `true` and `e:Entity` takes `x.0` — which prints `Resource{kind:'k'}`, has no `spec` or `entity`, and is `eq` but not `deq` to `r` | the Lean specification's model of resources, against core/go and the shipped words (2026-11-29) |
 | [NUR516](#nur516) | The typed bind under a newtype takes a TYPE and retags it: with `def Pos (refine Integer)`, `def x:Pos Any ; x` prints `Any`, `typeof x` is `Pos`, `x is Pos` is `true` and `"s" is x` is `true`; `def x:Pos Number` the same with `1.5 is x` true; and `def F (refine Float) ; def x:F (Float gt 1.5)` binds `(F gt 1.5)` | the Lean specification's model of Floats and resources, against core/go and the shipped words (2026-11-29) |
+| [NUR517](#nur517) | `make` with an options map exchanges the target and a source that is a type: `make Integer String` is a `type_error` (the name `String` is no number) and `make Integer String {}` is the String `Integer`; `make String Integer` is `Integer` and `make String Integer {}` is a `type_error` | the Lean specification's model of `make` as the shipped word has it, against core/go and the shipped words (2026-11-29) |
+| [NUR518](#nur518) | `make` of a resource type is refused once an options map is added: `make Resource {kind:"k"}` is `Resource{kind:'k'}` and `make Resource {kind:"k"} {}` is `make: resource values must be a map, got` — `Entity` the same — where a class, a record and a table take the options form | the Lean specification's model of `make` as the shipped word has it, against core/go and the shipped words (2026-11-29) |
+| [NUR519](#nur519) | In `make` with an options map a root type — `Any`, `None`, `Never` — is replaced by the operand after it: `make String None` is the String `None` and `make String None {}` is `make: options must be a map, got`; `make String Any {}`, `make Integer Any {}`, `make Any Integer {}` and `make None None {}` the same | the Lean specification's model of `make` as the shipped word has it, against core/go and the shipped words (2026-11-29) |
+| [NUR520](#nur520) | A parameter of `Map` (or `Node`) takes a generic record schema, which is no map: with `def Gr gen [T] refine Record [{a:T}]` and `def h fn [[m:Map] [String] ["map"]]`, `h Gr` is `map` — though `Gr is Map` is `false` and `Gr unify Map` fails — where a generic class schema and every other type are refused; so `size Gr` is `0`, `keys Gr` is `keys: expected a concrete map` rather than a signature error, and `make Integer "7" Gr` is `make: options must be a map, got Gr` | the Lean specification's differential fuzzer over `make` as the shipped word has it, against core/go and the shipped words (2026-11-29) |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -7240,6 +7244,18 @@ def F (refine Float) ; def x:F (Float gt 1.5) ; x                           → 
 A union handed the same way is NUR423's zero (`def x:Pos (Integer tor
 String) ; x` is `0`).
 
+`make` over a newtype does the same to a type under its base, by the
+same retag (`MakeScalarHandler`, `MakeHandler`: "cast v to the BASE type
+if needed, then tag the result" — a type whose parent conforms to the
+base needs no cast):
+
+```
+def M (refine Number) ; def Pos (refine Integer)
+make M Pos                 → Pos
+typeof (make M Pos)        → M
+make Pos Integer           → type_error       (Integer's parent is Number, not under Integer: its NAME is converted)
+```
+
 The Lean specification does not state it: its fixture's typed bind
 answers `unmodelled` for a type tagged with a newtype
 (`spec/Boru/Corespec/Fixture.lean` `tagq`).
@@ -7247,3 +7263,163 @@ answers `unmodelled` for a type tagged with a newtype
 **Proposed verdict:** resolve by fix — the typed bind under a newtype
 requires a concrete value; a type, like a value of another type, is the
 `type_error` "does not unify with declared type".
+
+---
+
+## NUR517 — `make` with an options map exchanges the target and a source that is a type {#nur517}
+
+**Status:** Pending · **Recorded:** 2026-11-29 · measured through the shipped words · silent (another value) or loud (`type_error`), by the pair
+
+**Rule:** `make T v opts` is `make T v` under options: an option that
+means nothing to the target changes nothing (`make Integer "7" {}` is
+`7`, as `make Integer "7"` is).
+
+**Divergence:** the three-operand handler (`MakeWithOpts`,
+core/go/core_make.go) sorts its operands — the first that looks like a
+type is the target, the next the source — and makes a class and a record
+itself. Everything else it hands to the general dispatcher as
+`MakeHandler([srcVal, targetVal])`: the SOURCE first. `MakeHandler`
+takes its first operand for the target unless that one does not look
+like a type and the second does. So a source that is itself a type
+becomes the target, and the target the source:
+
+```
+make Integer String        → type_error: cannot convert "String" to number
+make Integer String {}     → Integer                (the String: `make String Integer`)
+make String Integer        → Integer
+make String Integer {}     → type_error: cannot convert "String" to number
+```
+
+`core/spec/divergent.tsv` pins it ("WITH AN OPTIONS MAP the roles are
+exchanged"), and the Lean specification states it as the kernel has it
+(`spec/Boru/Core/Generic.lean` `makeWithOpts`; `Theorems/MakeWord.lean`
+`nur517_with_options_a_type_as_the_source_changes_roles`).
+
+**Proposed verdict:** resolve by fix — `MakeWithOpts` has sorted the
+operands already: it calls the general path with the target first and
+says so (a variant of `MakeHandler` that does not re-sort).
+
+---
+
+## NUR518 — `make` of a resource type is refused once an options map is added {#nur518}
+
+**Status:** Pending · **Recorded:** 2026-11-29 · measured through the shipped words · loud (a plain error with an empty value in it)
+
+**Rule:** every type `make` constructs takes the options form: `make C
+{a:5} {}` makes the class's instance, `make R {a:1} {base:true}` the
+record's, and a table and an options type go through it too.
+
+**Divergence:** `MakeWithOpts` asks of each operand whether it looks
+like a type AFTER resolving it (`isTypeLike(ResolveTypeLiteralDef(a))`).
+A class's name resolves to its `ClassTypeInfo`, which `isTypeLike`
+lists. `Resource` and `Entity` resolve to a `ResourceTypeInfo`, which it
+does not — the list was not extended when the resource payload was split
+from the class's. So the type is filed as the SOURCE, the field map as
+the options, and the options map then overwrites it; no target is
+found, and the general dispatcher is handed the type and an empty
+value:
+
+```
+make Resource {kind:"k"}                          → Resource{kind:'k'}
+make Resource {kind:"k"} {}                       → error: make: resource values must be a map, got
+make Entity {kind:"k" spec:"s" entity:"e"} {}     → error: make: resource values must be a map, got
+```
+
+`core/spec/divergent.tsv` pins it ("WITH AN OPTIONS MAP it is refused"),
+and the Lean specification states it as the kernel has it
+(`spec/Boru/Core/Make.lean` `isResourceSchema`, `Generic.lean`
+`makeWithOpts`; `Theorems/MakeWord.lean`
+`nur518_with_options_a_resource_type_is_read_as_the_source`).
+
+**Proposed verdict:** resolve by fix — `isTypeLike` lists
+`IsResourceType`, beside `IsClassType`.
+
+---
+
+## NUR519 — in `make` with an options map a root type is replaced by the next operand {#nur519}
+
+**Status:** Pending · **Recorded:** 2026-11-29 · measured through the shipped words · loud (a plain error) where the two-operand form answers
+
+**Rule:** `core/go/CLAUDE.md`, "No Zero-Value Overload": "A struct field
+MUST NOT use the Go zero value … to mean both 'the author omitted this'
+AND a valid explicit value." And `make String None` is the String
+`None`, `make String Any` the String `Any`.
+
+**Divergence:** `MakeWithOpts` keeps its three operands in three
+`Value`s and asks "not found yet" as `targetVal.Parent().Equal(nil)` and
+`srcVal.Parent().Equal(nil)` — the zero Value has a nil parent. So does
+a ROOT type: `Any`, `None`, `Never`. A root filed as the target is
+therefore replaced by the next operand that looks like a type, and a
+root filed as the source by the next operand of any kind — which is the
+options map, leaving no options:
+
+```
+make String None           → None                   (the String)
+make String None {}        → error: make: options must be a map, got
+make String Any {}         → error: make: options must be a map, got
+make Integer Any {}        → error: make: options must be a map, got
+make Any Integer {}        → error: make: options must be a map, got     (`Integer` replaced `Any` as the target; the map is the source)
+make None None {}          → error: make: options must be a map, got
+make Any 5 {}              → 5                      (nothing replaces the root: a 5 is no type)
+```
+
+`core/spec/divergent.tsv` pins it ("a ROOT type … is replaced by the
+operand after it"), and the Lean specification states it as the kernel
+has it (`spec/Boru/Core/Generic.lean` `makeWithOpts`, its `unset`;
+`Theorems/MakeWord.lean` `nur519_with_options_a_root_type_is_replaced`).
+
+**Proposed verdict:** resolve by fix — the three operands are found with
+explicit flags (or indices), not by reading a parent off a Value.
+
+---
+
+## NUR520 — a parameter of `Map` takes a generic record schema {#nur520}
+
+**Status:** Pending · **Recorded:** 2026-11-29 · measured through the shipped words · silent (a type where a map was asked for)
+
+**Rule:** a parameter of type `T` takes the values that are of `T` —
+`core/go/CLAUDE.md`, "Refine matching": one predicate, `v.Is(t)`,
+"applied symmetrically at every boundary". A type is no map: a parameter
+`m:Map` refuses `Integer`, a class, and a generic class schema; and `Gr
+is Map` is `false`.
+
+**Divergence:** `SigTypeMatches` (core/go/signature.go) ends with an arm
+for the check pass — "An Options / Record value matches a Map- or
+Node-family slot … this aligns the check-mode carrier with [the
+runtime]":
+
+```go
+if t != nil && TMap.ConformsTo(t) && v.Parent() != nil &&
+	(v.Parent().ConformsTo(TOptions) || v.Parent().ConformsTo(TRecord)) {
+	return true
+}
+```
+
+It is not limited to carriers. At run time a record or options VALUE has
+`Map` for its parent and never reaches it; what does have a parent under
+`Record` is a bare type node — a generic record schema a program named,
+which the installer mints under `Ideal/Record`. So that type is taken
+wherever a map is:
+
+```
+def Gr gen [T] refine Record [{a:T}]
+def h fn [[m:Map] [String] ["map"]] ; h Gr      → map
+def h fn [[m:Node] [String] ["node"]] ; h Gr    → node
+Gr is Map                                       → false
+Gr unify Map                                    → unify-fail
+size Gr                                         → 0
+keys Gr                                         → keys_error: expected a concrete map      (the handler was reached)
+make Integer "7" Gr                             → error: make: options must be a map, got Gr
+def Gb gen [T] class {value:T} ; h Gb           → signature_error
+```
+
+Found by the specification's differential fuzzer once `make` was
+registered with its six signatures: the schema was taken for the options
+map of the three-operand form. `core/spec/divergent.tsv` pins it ("A
+SLOT OF `Map` takes the schema"), and the Lean specification states it
+as the kernel has it (`spec/Boru/Core/Match.lean`
+`recordFamilyAtMapSlot`; `Theorems/MakeWord.lean`
+`nur520_a_map_slot_takes_a_generic_record_schema`).
+
+**Proposed verdict:** resolve by fix — the arm asks for a carrier
+(`v.Carrier()`), which is what its comment describes.

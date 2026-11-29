@@ -230,8 +230,15 @@ raw dump of its fields (NUR444), which is what a row of it pins.
 Record [...]` runs: a list of field maps, each field's type resolved by
 the kernel's own rule (`ResolveFieldType`), the fields kept in the order
 written; an empty list, and an element that is no map, is
-`recq_invalid_spec`. `makeq T v` is `make`: the kernel's dispatcher
-(`MakeHandler`), the type first and the source second. Its refusals that
+`recq_invalid_spec`. `makeq T v` is `make`, registered as the shipped
+word registers it: the kernel's SIX handlers under one name, each under
+the signature lang gives it and in lang's order — a scalar type with an
+options map and a source (`MakeScalarOptsHandler`), an Ideal type and a
+map (`MakeObjHandler`), a Node type and anything (`MakeNodeHandler`), a
+scalar type and anything (`MakeScalarHandler`), any two operands and an
+options map (`MakeWithOpts`), and any two operands (`MakeHandler`) — so
+the kernel's own dispatch picks the handler, and `makeq T v {q base:
+true }` is the three-operand form. Their refusals that
 carry no taxonomy code — a field left out, a field the record does not
 have, a first argument that is no type — are the fixture's `make_error`.
 `makeq Float 'nan'`, `makeq Float 'inf'` and `makeq Float '-inf'` are how
@@ -645,7 +652,7 @@ than silently re-baselined. Each runner also **fails a row whose `go` and
 belongs in, or this stops being an honest debt list. Shrink-only, exactly as
 `parser/spec/divergent.tsv` is.
 
-It holds **3756 rows**. 3673 are a mechanism `core/ts` does not have at
+It holds **3866 rows**. 3783 are a mechanism `core/ts` does not have at
 all: closures (61 rows, the `afn` fixture — and, for an anonymous
 function of no parameters and the application that calls it, the
 `afn0q` and `applyq` fixtures; two of them NUR417, pinned as the kernel
@@ -882,7 +889,17 @@ of one, and an instance written as a declaration — among them a
 Resource that meets `Entity` and is retagged into one by a typed
 container, NUR515, pinned as the kernel has it), with 16 more for a
 plain container at a typed-container SLOT, which binds its meet with
-the slot — a member tagged where the child is a newtype over its type.
+the slot — a member tagged where the child is a newtype over its type;
+and `make` as the shipped word has it (95 rows: which of the six
+handlers takes the operands, a Node type as the target, and the
+three-operand form with an options map — the `base` option and each
+type's base value, how the operands are sorted — among them a source
+that changes roles with the target, NUR517, a resource type read as the
+source, NUR518, and a root type replaced by the operand after it,
+NUR519, each pinned as the kernel has it), with 15 more for a generic
+record schema at a `Map` slot (NUR520, pinned as the kernel has it), a
+generic schema as an Ideal target, and an error raised inside a type
+parameter's entry.
 Forty-three are a difference in
 a mechanism both have:
 `core/ts` puts a list argument's quoted BINDING in the args list, where
