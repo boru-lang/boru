@@ -230,6 +230,7 @@ def resolveSigType (d : Defs) : Value → R (TypeId × Option Value)
   -- bounds ride as the pattern
   | v@(.bounded base _ _ _ _) => pure (base, some v)
   | .int n => pure (TInteger, some (.int n))
+  | .float f => pure (TFloat, some (.float f))
   | .bool b => pure (TBoolean, some (.bool b))
   | v@(.list _ _) => pure (TList, some v)
   -- an XML ELEMENT written in place is no type the reader knows: `Any`,

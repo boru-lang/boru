@@ -77,6 +77,7 @@ abbrev TType : TypeId := "Type"
 abbrev TOptions : TypeId := "Ideal/Options"
 abbrev TFunction : TypeId := "Type/Function"
 abbrev TInteger : TypeId := "Scalar/Number/Integer"
+abbrev TFloat : TypeId := "Scalar/Number/Float"
 abbrev TString : TypeId := "Scalar/String"
 abbrev TBoolean : TypeId := "Scalar/Boolean"
 

@@ -2160,3 +2160,16 @@ run dupq [q x( p x( b ) p( 5 ) ) ] unifyq	true	a skeleton that holds a NESTED el
 run def l [q x( p x( b ) p( 5 ) ) ] ; unifyq l l	true	through a name the same
 run enumq [q x( p x( b ) p( 5 ) ) x( p x( b ) p( 5 ) ) ]	<p><b/>${5}</p> tor <p><b/>${5}</p>	an enumeration keeps both, as it keeps any repeat
 run [q x( p x( b ) p( 5 ) ) ] tcmpq [q x( p x( b ) p( 5 ) ) ]	0	and the order ties two that print alike
+
+# --- Floats: the zeros, and an Integer beside the Float of its magnitude -----------
+# Unification tells the two zeros apart, and an Integer from the Float of its
+# magnitude; the order ties the second pair and not the first. A union keeps
+# both of each. (`divergent.tsv` has the rest of the Float rows — `make`, a
+# NaN, a bounded Float — whose fixtures core/ts lacks.)
+run meetq 0.0 -0.0	ERROR:fixture_no_meet	the two zeros do not unify
+run 0.0 tcmpq -0.0	1	the order has the negative one first
+run d( 0.0 -0.0 )	-0.0 tor 0.0	so a union keeps both, in the order's order
+run d( 1 1.0 )	1 tor 1.0	as it keeps an Integer and the Float of its magnitude: a tie in the order, two values
+run meetq 1.0 1	ERROR:fixture_no_meet	which do not unify
+run i( 'v=' p( 1.0 ) )	'v=1.0'	a hole writes a Float as its text: always with a point
+run x( p p( 2.50 ) )	<p>2.5</p>	and so does an element's hole: the shortest digits that read back

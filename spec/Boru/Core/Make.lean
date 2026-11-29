@@ -16,10 +16,14 @@
       newtype's builtin base and handed back tagged with the newtype.
     * A name bound to a type that has content stands for the content.
 
-  Not specified here: a class, a resource, a table and a schema as the
-  target; `make Options`; a conversion to a Float; and a text that reads
-  as a number only by Go's float parser's wider forms (an exponent, more
-  than fifteen digits, a hexadecimal mantissa, `inf`, `nan`).
+  A text is read as a number the way Go's `strconv` reads one
+  (`Number.lean` `F64.parseGo`): to a Float, the nearest one; to an
+  Integer, the digits — or, where the text is no plain integer, the
+  whole part of the Float it reads as.
+
+  Not specified here: a resource and a schema as the target; the text of
+  a big number; and a text that reads as a Float with no whole part
+  within sixty-four bits, whose Integer is the processor's (NUR452).
 -/
 import Boru.Core.FnSpec
 
@@ -41,75 +45,57 @@ def notSpecified {α : Type} (what : String) : M α := fail "unmodelled" what
 def isTypeLike (v : Value) : Bool :=
   v.isBareTypeNode || (match v with | .record _ | .options _ | .table _ | .classType _ _ _ _ _ => true | _ => false)
 
-/-- THE TEXT OF A VALUE (core/go `ValToString`): a string's characters, an
-    atom's and a word's name, an integer's digits, `true` and `false`; a
-    type's name; and for anything else the engine's own print. A value
-    tagged with a newtype is read as its payload. `none`: a Float or a
-    big number, whose text is not specified here. -/
+/-- THE TEXT OF A VALUE (core/go `ValToString`), as `make` reads it: the
+    engine's own (`Boru.Core.valToString`) — a string's characters, an
+    atom's and a word's name, an integer's digits, a Float as it is
+    written in source, `true` and `false`; a type's name; and for
+    anything else the engine's print. `none`: a big number, which a
+    program of the corpus cannot write. -/
 def valToString (v : Value) : Option String :=
-  let plain (x : Value) : Option String :=
-    match x with
-    | .str s => some s
-    | .atom n => some n
-    | .int n => some (toString n)
-    | .bool b => some (if b then "true" else "false")
-    | .word w => some w.name
-    | .float _ | .bigInt _ | .bigDec _ => none
-    | x => some (debugValue x)
-  match v.unquote with
-  | .tagged path x => if conforms path x.typeOf then plain x.untag else none
-  | x => plain x
+  match v.unquote.untag with
+  | .bigInt _ | .bigDec _ => none
+  | _ => some (Boru.Core.valToString v.unquote)
 
-/-- What a text reads as, as a number. -/
+/-- What a text reads as, as a whole number. -/
 inductive Num where
   | int (n : Int)
   | bad
   | unknown
 
 /-- READ A TEXT AS AN INTEGER (core/go `MakeConvert`: `strconv.ParseInt`,
-    and failing that `strconv.ParseFloat` truncated toward zero). An
-    optional sign and digits is the integer; digits with a decimal point
-    is its whole part. Anything that is no number at all is `bad`. -/
+    and failing that `strconv.ParseFloat`, the Float cut toward zero).
+
+    An optional sign and digits, within sixty-four bits, is the integer.
+    Any other text is read as a FLOAT is — a point, an exponent, an
+    underscore between digits, a hexadecimal mantissa — and the Float's
+    whole part is the integer: `'1.99'` is `1`, `'1e3'` is `1000`. A text
+    that is no number at all is `bad`.
+
+    `unknown`: a Float with no whole part within sixty-four bits — a
+    number too large, an infinity, a NaN. The kernel hands back what the
+    processor's conversion leaves, which Go does not define (NUR452). -/
 def parseNumber (text : String) : Num :=
   let cs := text.toList
   let (neg, body) : Bool × List Char := match cs with
     | '-' :: r => (true, r)
     | '+' :: r => (false, r)
     | r => (false, r)
-  let digits := body.takeWhile Char.isDigit
-  let rest := body.dropWhile Char.isDigit
-  let toNat (ds : List Char) : Nat := ds.foldl (fun a c => a * 10 + (c.toNat - 48)) 0
-  let signed (n : Nat) : Int := if neg then -(Int.ofNat n) else Int.ofNat n
-  let validExp (r : List Char) : Bool :=
-    match r with
-    | e :: more =>
-      (e == 'e' || e == 'E') &&
-        (let ds := match more with
-           | '+' :: m => m
-           | '-' :: m => m
-           | m => m
-         !ds.isEmpty && ds.all Char.isDigit)
-    | [] => false
-  -- an underscore between digits is read by the float parser: not
-  -- specified here
-  if cs.contains '_' then .unknown
-  else if !digits.isEmpty && rest.isEmpty then
-    let n := signed (toNat digits)
-    if -9223372036854775808 ≤ n && n ≤ 9223372036854775807 then .int n else .unknown
-  else
-    let lower := String.ofList (body.map Char.toLower)
-    if lower == "inf" || lower == "infinity" || lower == "nan" || lower.startsWith "0x" then .unknown
+  let inRange (n : Int) : Bool := -9223372036854775808 ≤ n && n ≤ 9223372036854775807
+  let whole : Option Int :=
+    if body.isEmpty || !body.all Char.isDigit then none
     else
-      match rest with
-      | '.' :: frac =>
-        let fd := frac.takeWhile Char.isDigit
-        let tail := frac.dropWhile Char.isDigit
-        if digits.isEmpty && fd.isEmpty then .bad
-        else if tail.isEmpty then
-          if digits.length + fd.length ≤ 15 then .int (signed (toNat digits)) else .unknown
-        else if validExp tail then .unknown
-        else .bad
-      | r => if !digits.isEmpty && validExp r then .unknown else .bad
+      let n := body.foldl (fun a c => a * 10 + (c.toNat - 48)) 0
+      let n : Int := if neg then -(Int.ofNat n) else Int.ofNat n
+      if inRange n then some n else none
+  match whole with
+  | some n => .int n
+  | none =>
+    match F64.parseGo text with
+    | none => .bad
+    | some f =>
+      match f.truncate? with
+      | some n => if inRange n then .int n else .unknown
+      | none => .unknown
 
 /-- THE TYPE `make` READS OFF A SOURCE (core/go `srcVal.Parent()`): a
     value's type — and, for a bare TYPE handed as the source, the node
@@ -128,9 +114,13 @@ def sourceIs (v : Value) (t : TypeId) : Bool :=
 def convert (src : Value) (target : TypeId) : M Value :=
   let text : M String := match valToString src with
     | some t => pure t
-    | none => notSpecified "make: the text of a Float or a big number"
+    | none => notSpecified "make: the text of a big number"
   if conforms target TString then do pure (.str (← text))
-  else if conforms target "Scalar/Number/Float" then notSpecified "make: a conversion to a Float"
+  else if conforms target TFloat then do
+    let t ← text
+    match F64.parseGo t with
+    | some f => pure (.float f)
+    | none => fail "type_error" ("make: cannot convert " ++ t ++ " to float")
   else if conforms target "Scalar/Number" then do
     let t ← text
     match parseNumber t with
@@ -404,8 +394,8 @@ def make (o : Oracle) (d : Defs) (a b : Value) : M (Value × Defs) :=
       if conforms base "Scalar" then do
         let conv ← if sourceIs src base then pure src else convert src base
         match conv.untag with
-        | .int _ | .str _ | .bool _ => pure (.tagged path conv.untag)
-        | _ => notSpecified "make: an Integer, a String or a Boolean is tagged here"
+        | .int _ | .float _ | .str _ | .bool _ | .atom _ => pure (.tagged path conv.untag)
+        | _ => notSpecified "make: a scalar the corpus can write is tagged here"
       else convert src path
   | _ => fail "make_error" "make: first argument must be a type literal or record type"
 

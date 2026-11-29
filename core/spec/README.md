@@ -234,6 +234,10 @@ written; an empty list, and an element that is no map, is
 (`MakeHandler`), the type first and the source second. Its refusals that
 carry no taxonomy code — a field left out, a field the record does not
 have, a first argument that is no type — are the fixture's `make_error`.
+`makeq Float 'nan'`, `makeq Float 'inf'` and `makeq Float '-inf'` are how
+a row writes a NaN and the infinities, which the Float token cannot
+spell — and `makeq Float '…'` any Float a decimal with a point does not
+reach (`'1e21'`, `'4.9e-324'`).
 `makeq Options {q field: … }` BUILDS an options type, as `make Options
 {...}` does: a field that is a bare type is required, and a field that
 is a value is its default.
@@ -631,7 +635,7 @@ than silently re-baselined. Each runner also **fails a row whose `go` and
 belongs in, or this stops being an honest debt list. Shrink-only, exactly as
 `parser/spec/divergent.tsv` is.
 
-It holds **3393 rows**. 3310 are a mechanism `core/ts` does not have at
+It holds **3639 rows**. 3556 are a mechanism `core/ts` does not have at
 all: closures (61 rows, the `afn` fixture — and, for an anonymous
 function of no parameters and the application that calls it, the
 `afn0q` and `applyq` fixtures; two of them NUR417, pinned as the kernel
@@ -850,7 +854,17 @@ equalities — among them an enumeration that
 holds a list, NUR508, pinned as the kernel has it); and an XML literal
 where only the Go and Lean runners have the word beside it (33 rows: a
 signal a hole lets out, a loop, a closure, the element under the
-equalities and as the type of a slot). Forty-three are a difference in
+equalities and as the type of a slot); and a Float where only the Go
+and Lean runners have the word beside it (246 rows: `make` — a text read
+as a Float, the forms Go's float reader takes; a text read as an Integer
+through one; a Float's own text; a Float under a newtype and as a
+record's field — a Float as a parameter's pattern and as a return, a
+bounded Float, a declared predicate over a Float, and a NaN, the
+infinities and the two zeros under the equalities, the order, the
+unifier and in an enumeration — among them a bounded Float's membership
+asked of the total order (NUR512), `make Number` of a text that names a
+Float (NUR513) and an enumeration that holds a NaN (NUR508), each
+pinned as the kernel has it). Forty-three are a difference in
 a mechanism both have:
 `core/ts` puts a list argument's quoted BINDING in the args list, where
 the kernel puts the argument (two rows), and hands a waiting word the
