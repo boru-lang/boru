@@ -333,7 +333,34 @@ def wouldWiden (o : Oracle) (tape : List Value) (defs : Defs) (sigs : List Sig) 
   if wider.isEmpty then false
   else match tape[idx]? with
     | none | some .endMark | some .closeParen | some (.forward _ _) | some (.dispatchMod _) => false
-    | some .openParen | some (.frameOpen _) | some .reachOpen | some (.parenExpr _) => true
+    | some .openParen | some (.frameOpen _) | some .reachOpen | some (.parenExpr _)
+    | some (.reach _ _ _ true) => true
+    | some (.word w) =>
+      if w.forceVal then claims (.fn "" [] 0 false)
+      else match defs.top? w.name with
+        | some top => if top.isFn then false else claims top
+        | none =>
+          if w.name == "true" || w.name == "false" then claims (.bool (w.name == "true"))
+          else if w.name == "none" then claims .none
+          else false
+    | some v => claims v
+
+/-- WOULD A FUNCTION A REACH RESOLVED TO CLAIM THE TOKEN AFTER IT (core/go
+    `ReachFnWouldClaimOn`): then the dot-read is a CALL HEAD — the value
+    twin of a function word in a window — and not an operand of the word
+    whose window it stands in. The function claims when one of its
+    signatures collects forward and its FIRST slot takes what the next
+    token would contribute, read as `wouldWiden` reads it: a group or a
+    reach is taken to claim; a boundary, a function word and an unbound
+    name prove nothing. -/
+def reachWouldClaim (o : Oracle) (tape : List Value) (defs : Defs) (sigs : List Sig) (idx : Nat) : Bool :=
+  let forward := sigs.filter fun s => s.arity > 0 && s.barrier != 0
+  let claims (probe : Value) : Bool := forward.any fun s => sigArgMatches o s 0 probe
+  if forward.isEmpty then false
+  else match tape[idx]? with
+    | none | some .endMark | some .closeParen | some (.forward _ _) | some (.dispatchMod _) => false
+    | some .openParen | some (.frameOpen _) | some .reachOpen | some (.parenExpr _)
+    | some (.reach _ _ _ true) => true
     | some (.word w) =>
       if w.forceVal then claims (.fn "" [] 0 false)
       else match defs.top? w.name with
@@ -964,6 +991,19 @@ def collectWalk (nat : Natives) :
             else do
               let e ← evalParenGroupAt nat fuel e scanIdx
               if e.defs.flowing then pure e else
+              -- A FUNCTION A REACH RESOLVED TO, standing where the group
+              -- stood: one that would claim the token after it is a CALL
+              -- HEAD, and the walk stops as it does at a function word
+              -- (core/go `IsReachCallHead`); one with nothing to claim is
+              -- an operand — the reference it is — and its tag is spent
+              let head := match e.tok? scanIdx with
+                | some (.reached (.fn _ fsigs _ _)) =>
+                  reachWouldClaim (oracleAt nat fuel e.defs) e.tape e.defs fsigs (scanIdx + 1)
+                | _ => false
+              if head then pure e else
+              let e := match e.tok? scanIdx with
+                | some (.reached inner) => { e with tape := setAt e.tape scanIdx inner }
+                | _ => e
               let viable := match e.tok? scanIdx with
                 | some res => (match res with
                     | .word tw => (match e.defs.top? tw.name with

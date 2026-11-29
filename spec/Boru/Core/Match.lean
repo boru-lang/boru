@@ -786,6 +786,9 @@ def scanAdmits (o : Oracle) (defs : Defs) (s : Sig) (fwd : Nat) (tok : Value) : 
         else if !top.isFn then false
         else bareWord w
       | none => bareWord w
+  -- A FUNCTION A REACH RESOLVED TO that the plan walk left tagged is a
+  -- call head: a boundary, as a function word is
+  | .reached _ => false
   -- A SUGAR MARKER the plan walk left — one whose role is unbound — is
   -- a boundary: it is never an operand, except to a slot that captures
   -- whatever is written
