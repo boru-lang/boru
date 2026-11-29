@@ -326,6 +326,13 @@ def valuesEqual : Nat → Value → Value → Bool
     -- what each RETAINS is never read (NUR393, as the kernel has it) —
     -- so `[:Integer 1]` and `[:Integer 2]` are one value here, and one
     -- alternative of a union
+    -- two XML ELEMENTS are equal as elements are (core/go
+    -- `xmlElementsEqual`): the same tag, the same attributes whatever
+    -- their order, and the same children in order
+    | .xml ta aa ca, .xml tb ab cb =>
+      ta == tb && aa.length == ab.length && ca.length == cb.length
+        && aa.all (fun (k, v) => match ab.lookup k with | some w => v == w | none => false)
+        && listsEqual fuel ca cb
     | .typedList ca _, .typedList cb _ => ca.typeOf == cb.typeOf && valuesEqual fuel ca cb
     | .typedMap ca _, .typedMap cb _ => ca.typeOf == cb.typeOf && valuesEqual fuel ca cb
     | x, y => sameValue x y

@@ -29,6 +29,8 @@ import {
   newFloat,
   newInteger,
   newInterpString,
+  newXml,
+  newXmlInterp,
   newList,
   newMap,
   newNone,
@@ -59,6 +61,8 @@ import {
   TWord,
   Value,
   type InterpSegment,
+  type XmlElement,
+  type XmlTmpl,
   type ReachInfo,
   type SugarInfo,
   type WordInfo,
@@ -158,6 +162,69 @@ function sugarPayload(info: SugarInfo, items: Value[]): void {
     default:
       if (0 !== items.length) throw new Error(`g( ${info.kind} takes no items`);
   }
+}
+
+// xmlTmpl reads one `x( … )` into the parser's template, and says whether
+// anything in it is a hole.
+function xmlTmpl(toks: string[], st: { i: number }): [XmlTmpl, boolean] {
+  st.i++;
+  if (st.i >= toks.length || ")" === toks[st.i]) throw new Error("x( wants a tag");
+  const tmpl: XmlTmpl = { tag: toks[st.i]!, attrs: [], children: [] };
+  let holes = false;
+  st.i++;
+  while (st.i < toks.length && ")" !== toks[st.i]) {
+    const tok = toks[st.i]!;
+    if (tok.length > 1 && tok.endsWith(":")) {
+      st.i++;
+      const v = item(toks, st);
+      let segs: InterpSegment[];
+      if (v.isInterpString()) segs = v.asInterpSegments();
+      else if (v.isConcrete() && v.vType.matches(TString)) segs = [{ lit: v.asString() }];
+      else throw new Error("an x( attribute takes a string or an i( … )");
+      holes = holes || segs.some((g) => "expr" in g);
+      tmpl.attrs.push({ name: tok.slice(0, -1), segs });
+    } else if ("x(" === tok) {
+      const [child, childHoles] = xmlTmpl(toks, st);
+      holes = holes || childHoles;
+      tmpl.children.push({ elem: child });
+    } else {
+      const v = item(toks, st);
+      if (v.isParenExpr()) {
+        holes = true;
+        tmpl.children.push({ expr: v.data as Value[] });
+      } else if (v.isConcrete() && v.vType.matches(TString)) {
+        tmpl.children.push({ lit: v.asString() });
+      } else throw new Error("x( takes attributes, strings, x( … ) children and p( … ) holes");
+    }
+  }
+  if (st.i >= toks.length) throw new Error("unclosed x(");
+  st.i++;
+  return [tmpl, holes];
+}
+
+// xmlConst builds the constant element of a template with no hole: adjacent
+// text one text node and empty text none, as the engine builds one.
+function xmlConst(tmpl: XmlTmpl): XmlElement {
+  const elem: XmlElement = { tag: tmpl.tag, attrs: [], children: [] };
+  for (const a of tmpl.attrs) {
+    const value = a.segs.map((g) => ("lit" in g ? g.lit : "")).join("");
+    const at = elem.attrs.findIndex((x) => x.name === a.name);
+    if (at >= 0) elem.attrs[at] = { name: a.name, value };
+    else elem.attrs.push({ name: a.name, value });
+  }
+  let text = "";
+  const flush = (): void => {
+    if (text !== "") elem.children.push(text);
+    text = "";
+  };
+  for (const c of tmpl.children) {
+    if ("elem" in c) {
+      flush();
+      elem.children.push(xmlConst(c.elem));
+    } else if ("lit" in c) text += c.lit;
+  }
+  flush();
+  return elem;
 }
 
 function item(toks: string[], st: { i: number }): Value {
@@ -274,6 +341,12 @@ function item(toks: string[], st: { i: number }): Value {
     if (st.i >= toks.length) throw new Error("unclosed i(");
     st.i++;
     return newInterpString(segments);
+  }
+  if ("x(" === tok) {
+    // `x( TAG name: ITEM … CHILD … )` — an XML literal: a skeleton where it
+    // interpolates, a constant element where it does not.
+    const [tmpl, holes] = xmlTmpl(toks, st);
+    return holes ? newXmlInterp(tmpl) : newXml(xmlConst(tmpl));
   }
   if ("r(" === tok || "rq(" === tok) {
     // `r( RECEIVER… . key !. key … )` — a REACH (`Ideal/Reach`), the

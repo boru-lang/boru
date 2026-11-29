@@ -263,7 +263,10 @@ type whose parent is `String`, `Boolean` or `Atom` is read as that
 family's zero value, so a newtype of `String` is equal to the empty
 string (NUR507); and of an enumeration: one that holds a plain list or
 map is sorted and loses its repeats, where every other keeps the order
-and the repeats it was written with (NUR508).
+and the repeats it was written with (NUR508); and of XML: the `Node`
+type admits a list and a map and not an element, though `Xml` sits
+under it (NUR509), and the type `Xml` sorts after its own elements,
+where every other type sorts before its values (NUR510).
 Three more
 are recorded and not modelled: `make Integer` of a number text beyond 64
 bits is the processor's answer (NUR452); a type parameter whose

@@ -160,7 +160,13 @@ def unifySameOrSubtype (a b : Value) : Option Value :=
   let tb := b.typeOf
   if a.isBareTypeNode && b.isConcrete && conforms tb ta then some b
   else if b.isBareTypeNode && a.isConcrete && conforms ta tb then some a
-  else if ta == tb then (if sameValue a b then some a else none)
+  else if ta == tb then
+    -- (two XML elements are the same value where they are equal as
+    -- elements are: whatever the order of their attributes)
+    (let same := match a, b with
+       | .xml _ _ _, .xml _ _ _ => valuesEqual (a.size + b.size + 4) a b
+       | _, _ => sameValue a b
+     if same then some a else none)
   else if isSubtype ta tb then some a
   else if isSubtype tb ta then some b
   else none

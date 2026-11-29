@@ -334,7 +334,7 @@ def wouldWiden (o : Oracle) (tape : List Value) (defs : Defs) (sigs : List Sig) 
   else match tape[idx]? with
     | none | some .endMark | some .closeParen | some (.forward _ _) | some (.dispatchMod _) => false
     | some .openParen | some (.frameOpen _) | some .reachOpen | some (.parenExpr _)
-    | some (.reach _ _ _ _) | some (.interp _) => true
+    | some (.reach _ _ _ _) | some (.interp _) | some (.xmlInterp _ _ _) => true
     | some (.word w) =>
       if w.forceVal then claims (.fn "" [] 0 false)
       else match defs.top? w.name with
@@ -360,7 +360,7 @@ def reachWouldClaim (o : Oracle) (tape : List Value) (defs : Defs) (sigs : List 
   else match tape[idx]? with
     | none | some .endMark | some .closeParen | some (.forward _ _) | some (.dispatchMod _) => false
     | some .openParen | some (.frameOpen _) | some .reachOpen | some (.parenExpr _)
-    | some (.reach _ _ _ _) | some (.interp _) => true
+    | some (.reach _ _ _ _) | some (.interp _) | some (.xmlInterp _ _ _) => true
     | some (.word w) =>
       if w.forceVal then claims (.fn "" [] 0 false)
       else match defs.top? w.name with
@@ -531,7 +531,14 @@ def bodyWords : Value → List String
   | .reach recv _ keys _ => bodyWordsList recv ++ bodyWordsKeys keys
   -- a template's holes are code
   | .interp parts => bodyWordsKeys parts
+  -- and an XML skeleton's: in its attributes, among its children, and
+  -- in the skeletons nested in it
+  | .xmlInterp _ attrs children => bodyWordsEntries attrs ++ bodyWordsKeys children ++ bodyWordsXml children
   | _ => []
+def bodyWordsXml : List Value → List String
+  | [] => []
+  | .xmlInterp t a c :: ks => bodyWords (.xmlInterp t a c) ++ bodyWordsXml ks
+  | _ :: ks => bodyWordsXml ks
 def bodyWordsKeys : List Value → List String
   | [] => []
   | .parenExpr items :: ks => bodyWordsList items ++ bodyWordsKeys ks
@@ -557,7 +564,12 @@ def bodySugars : Value → List String
   | .map entries _ => bodySugarsEntries entries
   | .reach recv _ keys _ => bodySugarsList recv ++ bodySugarsKeys keys
   | .interp parts => bodySugarsKeys parts
+  | .xmlInterp _ attrs children => bodySugarsEntries attrs ++ bodySugarsKeys children ++ bodySugarsXml children
   | _ => []
+def bodySugarsXml : List Value → List String
+  | [] => []
+  | .xmlInterp t a c :: ks => bodySugars (.xmlInterp t a c) ++ bodySugarsXml ks
+  | _ :: ks => bodySugarsXml ks
 def bodySugarsKeys : List Value → List String
   | [] => []
   | .parenExpr items :: ks => bodySugarsList items ++ bodySugarsKeys ks
@@ -602,6 +614,21 @@ def valToString (v : Value) : String :=
     | .word w => w.name
     | v => debugValue v
 
+/-- Add text to an element's children: joined to a text node that ends
+    them, and nothing where it is empty. -/
+def xmlAddText (kids : List Value) (s : String) : List Value :=
+  if s.isEmpty then kids
+  else match kids.reverse with
+    | .str last :: before => (.str (last ++ s) :: before).reverse
+    | _ => kids ++ [.str s]
+
+/-- Add one value a hole left: an element is a child, anything else a
+    text node of the value written as text. -/
+def xmlAddOne (kids : List Value) (r : Value) : List Value :=
+  match r with
+  | .xml _ _ _ => kids ++ [r]
+  | r => xmlAddText kids (valToString r)
+
 /-- WHAT A REACH LOWERS TO (core/go `lowerReach`): its receiver's tokens,
     then for each segment the word `dot` — or `dotr`, the strict one —
     and the key. The names are the kernel's own; the words are the
@@ -630,7 +657,7 @@ def spliceExpand : Value → List Value
     against the live stack, and is never grouped. -/
 def spliceIsData (payload : Value) : Bool :=
   (spliceExpand payload).all fun v => match v with
-    | .word _ | .parenExpr _ | .splice _ | .reach _ _ _ _ | .interp _ => false
+    | .word _ | .parenExpr _ | .splice _ | .reach _ _ _ _ | .interp _ | .xmlInterp _ _ _ => false
     | _ => true
 
 /-- Is `name` bound to a data splice. -/
@@ -778,6 +805,11 @@ def stepToken (nat : Natives) : Nat → Engine → Except BoruError Engine
     | some (.interp parts) => do
       let (text, defs) ← evalInterp nat fuel e.defs parts ""
       pure { e with tape := setAt e.tape e.ptr (.str text), defs := defs }
+    -- AN INTERPOLATED XML LITERAL the same (core/go `EvalXmlInterp`): the
+    -- element it builds takes its place, and is stepped as the value it is
+    | some (.xmlInterp tag attrs children) => do
+      let (elem, defs) ← evalXml nat fuel e.defs tag attrs children
+      pure { e with tape := setAt e.tape e.ptr elem, defs := defs }
     | some (.returnCheck _ _ _) => pure { e with ptr := e.ptr + 1 }
     | some (.mark _) => pure { e with ptr := e.ptr + 1 }
     | some (.move to loop) => stepMove nat fuel e to loop
@@ -1120,6 +1152,16 @@ def collectWalk (nat : Natives) :
             else do
               let (text, defs) ← evalInterp nat fuel e.defs parts ""
               let e := { e with tape := setAt e.tape scanIdx (.str text), defs := defs }
+              if defs.flowing then pure e
+              else collectWalk nat fuel binder e sigs viable pos scanIdx
+          | .xmlInterp tag attrs children =>
+            -- AN INTERPOLATED XML LITERAL in the window the same: where
+            -- an overload still in play collects here it is built in
+            -- place, and the element is read as any value is
+            if !consumes then pure e
+            else do
+              let (elem, defs) ← evalXml nat fuel e.defs tag attrs children
+              let e := { e with tape := setAt e.tape scanIdx elem, defs := defs }
               if defs.flowing then pure e
               else collectWalk nat fuel binder e sigs viable pos scanIdx
           | .reach recv strict keys true =>
@@ -2037,6 +2079,64 @@ def evalInterp (nat : Natives) : Nat → Defs → List Value → String → Exce
       if defs.flowing then pure (acc, defs) else evalInterp nat fuel defs rest acc
     | .str lit => evalInterp nat fuel defs rest (acc ++ lit)
     | _ => evalInterp nat fuel defs rest acc
+
+/-- BUILD AN ELEMENT FROM A SKELETON (core/go `BuildXmlFromTmpl`). Each
+    attribute's value is evaluated as an interpolated string is, and is
+    that text; a name written twice keeps the last. Then the children, in
+    order. Literal text is a text node — adjacent text is ONE node, and
+    empty text none. A nested skeleton is built, and is a child element.
+    A HOLE is run as a sealed region, and each value it leaves is added:
+    a LIST gives each of its elements — one level only; a typed list
+    too, where it retains any — and each of
+    those, like any other value, is a child element where it is an
+    element and otherwise a text node of the value written as text.
+
+    A signal an attribute's hole or a child hole lets out ends the build
+    where it stands: what was built so far is the element. -/
+def evalXml (nat : Natives) : Nat → Defs → String → List (String × Value) → List Value
+    → Except BoruError (Value × Defs)
+  | 0, _, _, _, _ => Engine.outOfFuel
+  | fuel + 1, defs, tag, attrs, children => do
+    let (built, defs) ← evalXmlAttrs nat fuel defs attrs []
+    if defs.flowing then pure (.xml tag built [], defs)
+    else do
+      let (kids, defs) ← evalXmlKids nat fuel defs children []
+      pure (.xml tag built kids, defs)
+
+def evalXmlAttrs (nat : Natives) : Nat → Defs → List (String × Value) → List (String × Value)
+    → Except BoruError (List (String × Value) × Defs)
+  | 0, _, _, _ => Engine.outOfFuel
+  | _ + 1, defs, [], acc => pure (acc, defs)
+  | fuel + 1, defs, (k, v) :: rest, acc => do
+    let (text, defs) ← match v with
+      | .interp parts => evalInterp nat fuel defs parts ""
+      | .str s => pure (s, defs)
+      | _ => pure ("", defs)
+    let acc := if acc.any (·.1 == k) then acc.map (fun (k', v') => if k' == k then (k, .str text) else (k', v'))
+               else acc ++ [(k, .str text)]
+    if defs.flowing then pure (acc, defs) else evalXmlAttrs nat fuel defs rest acc
+
+def evalXmlKids (nat : Natives) : Nat → Defs → List Value → List Value → Except BoruError (List Value × Defs)
+  | 0, _, _, _ => Engine.outOfFuel
+  | _ + 1, defs, [], acc => pure (acc, defs)
+  | fuel + 1, defs, kid :: rest, acc =>
+    match kid with
+    | .str lit => evalXmlKids nat fuel defs rest (xmlAddText acc lit)
+    | .xmlInterp tag attrs children => do
+      let (elem, defs) ← evalXml nat fuel defs tag attrs children
+      if defs.flowing then pure (acc ++ [elem], defs)
+      else evalXmlKids nat fuel defs rest (acc ++ [elem])
+    | .parenExpr items => do
+      let (res, defs) ← runSealed nat fuel defs items
+      let acc := res.foldl (fun acc r =>
+        match r with
+        | .list elems _ => elems.foldl xmlAddOne acc
+        -- (a typed list gives its elements where it retains any; with
+        -- none it is the type it is, and is written as text)
+        | .typedList c elems => if elems.isEmpty then xmlAddOne acc (.typedList c elems) else elems.foldl xmlAddOne acc
+        | r => xmlAddOne acc r) acc
+      if defs.flowing then pure (acc, defs) else evalXmlKids nat fuel defs rest acc
+    | _ => evalXmlKids nat fuel defs rest acc
 
 /-- Run tokens as a SEALED REGION (core/go/sealed.go): the tokens are
     stepped between a paren pair of the region's own, so they see nothing

@@ -530,8 +530,18 @@ def fixtureNatives : Natives :=
         | .word w => .atom w.name
         | v => v
       let refused : BoruError := { code := "type_error", detail := "enum: an element does not satisfy the child type" }
+      -- (an enumeration of STRUCTURE TOKENS — a quoted list that holds a
+      -- paren or an end — is not stated: the kernel finds such a token
+      -- unequal to itself, reduces the enumeration, and prints the token
+      -- as nothing)
+      let structural (vs : List Value) : Bool := vs.any fun v => match v with
+        | .openParen | .closeParen | .endMark | .frameOpen _ | .reachOpen | .dispatchMod _ => true
+        | _ => false
       match (a.getD 0 .none).unquote with
-      | .list elems _ => pure ([.enumOf (elems.map asAtom)], d)
+      | .list elems _ =>
+        if structural elems then
+          throw { code := "unmodelled", detail := "enumq: an enumeration of structure tokens" }
+        else pure ([.enumOf (elems.map asAtom)], d)
       | .typedList (.typeLit t) elems =>
         let alts := elems.map asAtom
         if alts.all fun e => conforms e.typeOf t then pure ([.enumOf alts], d) else throw refused

@@ -228,6 +228,8 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR506](#nur506) | Two values under a newtype of `Scalar` are equal, and ordered, by the engine's debug print of each: with `def S (refine Scalar)`, `def a:S "true"` and `def b:S true` are `eq` and `deq`, as are `1`, `1.0` and `"1"` so bound; `0.0` and `-0.0`, `eq` as plain numbers, are not; and `def c:S 10`, `def d:S 9` have `c lt d` true and `sort [c d]` leave 10 first | the Lean specification's model of the equalities, against core/go and the shipped words (2026-11-29) |
 | [NUR507](#nur507) | A bare type whose parent is `String`, `Boolean` or `Atom` is `eq` to that family's zero value: with `def S (refine String)`, `S eq ""` and `S deq ""` are `true` (and `"" eq S`), with `def B (refine Boolean)`, `B eq false` is `true`, and a named bound `def Short (String lte "m")` is `eq` to `""` — where `String eq ""` and `Boolean eq false` are `false`, and `def N (refine Integer)` has `N eq 0` `false` (NUR032's guard, written for the number arm only) | the review of the Lean specification's model of the equalities (PR #607), against core/go and the shipped words (2026-11-29) |
 | [NUR508](#nur508) | An enumeration keeps the order and the repeats it was written with — unless it holds a list or a map, when it is sorted and deduplicated: `enum [c b a]` is `c tor b tor a` and `enum [2 1 2]` is `2 tor 1 tor 2`, where `enum [c b a {k:1}]` is `a tor b tor c tor {k:1}` and `enum [2 [9] 1 2]` is `1 tor 2 tor [9]`; so `(enum [c b a [9]]) eq (enum [a b c [9]])` is `true` and `(enum [c b a]) eq (enum [a b c])` is `false` | the Lean specification's model of the enumeration, against core/go and the shipped words (2026-11-29) |
+| [NUR509](#nur509) | The `Node` type admits a list and a map and not an XML element: `[1] unify Node` and `{a:1} unify Node` hold, `<p/> unify Node` fails and `<p/> is Node` is `false` — though `Xml` sits under `Node`, `<p/> is Xml` is `true`, and a parameter typed `n:Node` takes `<p/>` | the Lean specification's model of the XML element, against core/go and the shipped words (2026-11-29) |
+| [NUR510](#nur510) | The type `Xml` sorts AFTER its elements, where every other type sorts before its values: `Xml tcmp <p/>` is `1` and `sort [<p/> Xml]` leaves the type last, where `List tcmp []`, `Map tcmp {}` and `Integer tcmp 0` are `-1` | the Lean specification's model of the XML element, against core/go and the shipped words (2026-11-29) |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -6860,3 +6862,84 @@ resolved in place and never reordered or deduplicated (the "changed"
 test has no say in it); and a union that takes an enumeration either
 takes its alternatives, as it does a named union's, or prints it
 grouped.
+
+---
+
+## NUR509 — the `Node` type admits a list and a map and not an XML element {#nur509}
+
+**Status:** Pending · **Recorded:** 2026-11-29 · measured through the shipped words · silent (a member refused by its own supertype)
+
+**Rule:** membership follows the lattice. `core/go/unify.go`, at the
+`Node` literal's arm: "`{} is Map` is true and Map is a child of Node, so
+`{} is Node` must be true too" — the arm exists so that the abstract
+family root does not break "lattice transitivity". `Node/Xml` is a child
+of `Node` (`core/go/typetable.go`).
+
+**Divergence:** that arm hands a map shape to the map family and a list
+shape to the list family, lets a narrower node-family TYPE through, and
+refuses everything else — "Node type literal needs a node-family value".
+An XML element is a node-family value, and is neither shape:
+
+```
+[1] unify Node          → [1]
+{a:1} unify Node        → {a: 1}
+<p/> unify Node         → unify-fail
+<p/> is Node            → false
+<p/> is Xml             → true
+<p/> unify Any          → <p/>
+def f fn [[n:Node] [Any] ["took"]] ; f <p/>     → took
+```
+
+So `is` and `unify` say an element is not a `Node`, and a parameter
+typed `Node` takes one: the slot asks the lattice (`ConformsTo`), the
+other two ask the arm. The same two-answers shape as NUR427.
+
+`core/spec/dispatch.tsv` pins it ("an XML element under the unifier", in
+all three runners), and the Lean specification states it
+(`Theorems/Xml.lean` `nur509_the_node_type_refuses_an_element`).
+
+**Proposed verdict:** resolve by fix — the `Node` arm admits any value
+whose type is under `Node` (an XML element as it is; the list and map
+families keep their own rules), so `is`, `unify` and a slot agree.
+
+---
+
+## NUR510 — the type `Xml` sorts after its own elements {#nur510}
+
+**Status:** Pending · **Recorded:** 2026-11-29 · measured through the shipped words · silent (an order)
+
+**Rule:** a bare type sorts before every value of its family
+(design/TYPE-ORDERING.10.md, "Type-literal-first rule": `Integer cmp 0 →
+-1`, `String cmp '' → -1`, `Atom cmp foo/q → -1`, "Path literal < every
+concrete path"; `core/go/CLAUDE.md`, "Comparison & Ordering").
+
+**Divergence:** the rule is a preamble of each family COMPARER, and the
+`Node` branch has none. A type and a value at one node there fall
+through the cascade to its last stage — size, then the canonical text of
+the two. For `List` and `Map` the text happens to fall the right way
+(`L` is before `[`, `M` before `{`); for `Xml` it does not (`X` is after
+`<`):
+
+```
+Integer tcmp 0          → -1
+List tcmp []            → -1
+Map tcmp {}             → -1
+Xml tcmp <p/>           → 1
+sort [<p/> Xml]         → the element first, the type last
+sort [[] List]          → the type first
+```
+
+So among the lattice's types `Xml` alone sorts after its values, and the
+`List` and `Map` answers are an accident of two letters rather than a
+rule (a type renamed, or a value whose print begins with a letter before
+its type's, would move).
+
+`core/spec/dispatch.tsv` pins it ("an XML element in the total order",
+in all three runners — core/ts follows core/go), and the Lean
+specification states it (`Theorems/Xml.lean`
+`nur510_the_type_xml_sorts_after_its_elements`).
+
+**Proposed verdict:** resolve by fix — the type-first test runs once, at
+the head of `compareValuesClassified`, for any pair of a bare type and a
+value of that type, so no family depends on having a comparer for it.
+

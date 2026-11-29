@@ -242,6 +242,17 @@ inductive Value where
       whose tokens are run when the template is and whose results are
       written into the string. -/
   | interp (parts : List Value)
+  /-- `Node/Xml` — AN XML ELEMENT (core/go `XmlElementPayload`): a tag,
+      its attributes — each a name and its text — and its children: text
+      nodes, which are strings, and elements. Immutable. -/
+  | xml (tag : String) (attrs : List (String × Value)) (children : List Value)
+  /-- `Word/__XI` — AN INTERPOLATED XML LITERAL (core/go `XmlTmpl`): the
+      skeleton the parser makes of an XML literal that holds a `${…}`.
+      Each attribute's value is an interpolated string; each child is
+      literal text (a string), a nested skeleton, or a HOLE (a paren
+      expression). An expression, not a value: evaluated where it is
+      stepped, and the element takes its place. -/
+  | xmlInterp (tag : String) (attrs : List (String × Value)) (children : List Value)
   /-- `Word/__SG` — A SUGAR MARKER (core/go `SugarInfo`): the structural
       token the parser leaves for syntax that has no word of its own.
       Stepped, it is replaced by the word the registry binds to its ROLE
@@ -627,6 +638,8 @@ def typeOf : Value → TypeId
   | splice _ => "Word/__SP"
   | sugar _ _ _ _ _ _ _ => "Word/__SG"
   | interp _ => "Word/__IS"
+  | xml _ _ _ => "Node/Xml"
+  | xmlInterp _ _ _ => "Word/__XI"
   | word _ => "Word"
   | openParen => "Word/__OP"
   | frameOpen _ => "Word/__OP"
@@ -694,6 +707,8 @@ def Value.size : Value → Nat
   | .splice v => 1 + v.size
   | .sugar _ _ _ _ head _ items => 1 + sizeOpt head + sizeList items
   | .interp parts => 1 + sizeList parts
+  | .xml _ attrs children => 1 + sizeEntries attrs + sizeList children
+  | .xmlInterp _ attrs children => 1 + sizeEntries attrs + sizeList children
   | .named _ body => 1 + body.size
   | .tagged _ v => 1 + v.size
   | .typeBind node _ => 1 + node.size
@@ -744,6 +759,7 @@ def Value.bearsActive : Value → Bool
   | .splice _ => true
   | .reach _ _ _ _ => true
   | .interp _ => true
+  | .xmlInterp _ _ _ => true
   | .list elems _ => bearsActiveList elems
   | .map entries _ => bearsActiveEntries entries
   | .pairs entries => bearsActiveEntries entries
@@ -790,6 +806,8 @@ def Value.mapTypes (f : TypeId → TypeId) : Value → Value
   | .splice v => .splice (v.mapTypes f)
   | .sugar k n nm src head he items => .sugar k n nm src (mapTypesOpt f head) he (mapTypesList f items)
   | .interp parts => .interp (mapTypesList f parts)
+  | .xml tag attrs children => .xml tag (mapTypesEntries f attrs) (mapTypesList f children)
+  | .xmlInterp tag attrs children => .xmlInterp tag (mapTypesEntries f attrs) (mapTypesList f children)
   | .quoted v => .quoted (v.mapTypes f)
   | .applied v => .applied (v.mapTypes f)
   | .reach recv strict keys ev => .reach (mapTypesList f recv) strict (mapTypesList f keys) ev

@@ -106,7 +106,31 @@ def gen_reach(rng, top):
 def gen_item(rng, depth):
     r = rng.random()
     if depth > 0 and r < 0.16:
-        kind = rng.choice(["[", "[q", "p(", "{", "{q", "d(", "[:", "{:", "s(", "g(", "r(", "i("])
+        kind = rng.choice(["[", "[q", "p(", "{", "{q", "d(", "[:", "{:", "s(", "g(", "r(", "i(", "x("])
+        if kind == "x(":
+            # an XML LITERAL: an element where nothing in it is a hole, a
+            # skeleton the engine builds where something is
+            def xml(d):
+                out = ["x(", rng.choice(["p", "b", "div"])]
+                for _ in range(rng.choice([0, 0, 1, 2])):
+                    name = rng.choice(["a", "b", "a"]) + ":"
+                    if rng.random() < 0.5:
+                        out += [name, rng.choice(["'v'", "''", "'q<'"])]
+                    else:
+                        out += [name, "i(", rng.choice(["'t'", "''"]), "p("] + rng.choice(
+                            ["5", "x", "addq 1 2", "1 2", "", "n", "nosuchword", "w"]).split() + [")", ")"]
+                for _ in range(rng.choice([0, 1, 1, 2, 3])):
+                    r3 = rng.random()
+                    if r3 < 0.35:
+                        out += [rng.choice(["'text'", "''", "'a<b'"])]
+                    elif r3 < 0.8:
+                        out += ["p("] + rng.choice(["5", "x", "addq 1 2", "1 2", "", "n", "nosuchword", "dupq 1", "w",
+                                                    "[q 1 2 ]", "none", "x( b )", "[ x( b ) 'z' ]", "breakq", "i",
+                                                    "def y 3", "depthq", "true"]).split() + [")"]
+                    elif d > 0:
+                        out += xml(d - 1)
+                return out + [")"]
+            return xml(2)
         n = rng.randint(0, 3)
         if kind == "i(":
             # an INTERPOLATED STRING: literal text and holes — a hole is a
