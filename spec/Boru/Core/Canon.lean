@@ -223,6 +223,8 @@ def canon : Value → String
   -- spelling (NUR416) — with the payload printed the same way
   | .splice payload => "word()({" ++ debugValue payload ++ "})"
   | .disjunct alts => " tor ".intercalate (canonAlts alts)
+  -- an enumeration prints as the union it is, in the order it holds
+  | .enumOf alts => " tor ".intercalate (canonAlts alts)
   -- a complement is `tnot` and its inner type; a compound inner is
   -- parenthesised, so `tnot (A tor B)` does not read as `(tnot A) tor B`
   -- The inner type is printed by the engine's own value print, not by
@@ -230,6 +232,7 @@ def canon : Value → String
   -- `word(name)` and a string is not escaped — as a splice marker's
   -- payload is (NUR416)
   | .negation (.disjunct alts) => "tnot (" ++ " tor ".intercalate (debugList alts) ++ ")"
+  | .negation (.enumOf alts) => "tnot (" ++ " tor ".intercalate (debugList alts) ++ ")"
   | .negation (.negation inner) => "tnot (" ++ canon (.negation inner) ++ ")"
   | .negation inner => "tnot " ++ debugValue inner
   | .fnShape sigs => "FunctionSignature({[" ++ " ".intercalate (shapeSigs sigs) ++ "]})"
@@ -319,6 +322,7 @@ def canon : Value → String
 def canonTag : Value → String
   | .word w => canonWord w
   | .disjunct alts => "(" ++ " tor ".intercalate (canonAlts alts) ++ ")"
+  | .enumOf alts => "(" ++ " tor ".intercalate (canonAlts alts) ++ ")"
   | v => canon v
 
 /-- The engine's own value print (core/go `Value.String`,
@@ -344,6 +348,7 @@ def debugValue : Value → String
   | .typedList child elems => "[" ++ " ".intercalate ((":" ++ debugValue child) :: debugList elems) ++ "]"
   | .typedMap child entries => "{" ++ " ".intercalate ((":" ++ debugValue child) :: debugEntries entries) ++ "}"
   | .disjunct alts => " tor ".intercalate (debugList alts)
+  | .enumOf alts => " tor ".intercalate (debugList alts)
   | .quoted v => debugValue v
   | .sugar kind n name src _ _ items => sugarDebug kind n name src (debugList items)
   | .interp parts => "interp(" ++ " ".intercalate (debugParts parts) ++ ")"
@@ -429,6 +434,7 @@ def canonChildren (pending : Option (String × String)) : List Value → List St
   | v :: vs =>
     let one := match v with
       | .disjunct alts => "(" ++ " tor ".intercalate (canonAlts alts) ++ ")"
+      | .enumOf alts => "(" ++ " tor ".intercalate (canonAlts alts) ++ ")"
       | v => canon v
     match pending with
     | some (m, _) => (one ++ " /" ++ m) :: canonChildren none vs
@@ -468,6 +474,8 @@ def canonGroup (pending : Option (String × String)) : List Value → List Strin
 def canonEntries : List (String × Value) → List String
   | [] => []
   | (k, .disjunct alts) :: es =>
+    (canonKey k ++ ":(" ++ " tor ".intercalate (canonAlts alts) ++ ")") :: canonEntries es
+  | (k, .enumOf alts) :: es =>
     (canonKey k ++ ":(" ++ " tor ".intercalate (canonAlts alts) ++ ")") :: canonEntries es
   | (k, v) :: es => (canonKey k ++ ":" ++ canon v) :: canonEntries es
 

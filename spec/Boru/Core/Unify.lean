@@ -52,6 +52,7 @@ def unchangedAlts : List Value → List Value → Bool
      | .typedList ca _, .typedList cb _ => ca.typeOf == cb.typeOf && valuesEqual (ca.size + cb.size + 4) ca cb
      | .typedMap ca _, .typedMap cb _ => ca.typeOf == cb.typeOf && valuesEqual (ca.size + cb.size + 4) ca cb
      | .disjunct xs, .disjunct ys => xs.map debugValue == ys.map debugValue
+     | .enumOf xs, .enumOf ys => xs.map debugValue == ys.map debugValue
      -- (the EMPTY list is the one container with no store to be another:
      -- rebuilt, it is the list it was)
      | .list [] _, .list [] _ => true
@@ -82,6 +83,15 @@ def resolveWordsDeepWith (types : String → Option Value) : Value → Value
     let resolved := resolveWordsListWith types alts
     if unchangedAlts alts resolved && simplifyDisjunctAlts alts == alts then .disjunct alts
     else .disjunct (simplifyDisjunctAlts resolved)
+  | .enumOf alts =>
+    -- an ENUMERATION keeps the order it was declared in: it is left as
+    -- written wherever no alternative changed, canonical or not. Where
+    -- one did — and a plain list or map among them is rebuilt, which is
+    -- a change, the empty list aside — it is reduced as a union is, sorted and with its
+    -- repeats dropped, and is an enumeration still (NUR508, as the
+    -- kernel has it)
+    let resolved := resolveWordsListWith types alts
+    if unchangedAlts alts resolved then .enumOf alts else .enumOf (simplifyDisjunctAlts resolved)
   | .quoted v => resolveWordsDeepWith types v
   | v => v
 def resolveWordsListWith (types : String → Option Value) : List Value → List Value
@@ -108,7 +118,7 @@ def isNoneShape : Value → Bool
 def isNeverShape : Value → Bool | .typeLit t => t == TNever | _ => false
 def isAbsentShape : Value → Bool | .typeLit t => t == TAbsent | _ => false
 def isAnyShape : Value → Bool | .typeLit t => t == TAny | _ => false
-def isDisjunct : Value → Bool | .disjunct _ => true | _ => false
+def isDisjunct : Value → Bool | .disjunct _ | .enumOf _ => true | _ => false
 
 /-- A plain (untyped) map with a payload. -/
 def isPlainMap : Value → Bool | .map _ _ => true | _ => false
@@ -122,7 +132,7 @@ mutual
     holding only such values. `[1 2]` is one; `[Integer]` and
     `[: Integer ]` are not. -/
 def Value.isPlain : Value → Bool
-  | .typeLit _ | .named _ _ | .newtype _ | .typedList _ _ | .typedMap _ _ | .disjunct _ | .negation _
+  | .typeLit _ | .named _ _ | .newtype _ | .typedList _ _ | .typedMap _ _ | .disjunct _ | .enumOf _ | .negation _
   | .bounded _ _ _ _ _ | .fn _ _ _ _ | .fnShape _ | .record _ | .options _ | .table _ | .surface _ _ _ _ | .schema _ _ _ _ _ _ | .classType _ _ _ _ _ | .typesUnder _ _ => false
   | .list elems _ => allPlain elems
   | .map entries _ => allPlainEntries entries
@@ -387,7 +397,9 @@ def Value.parentType? (v : Value) : Option TypeId :=
     required. -/
 def optionsDefault (v : Value) : Option Value :=
   match v with
-  | .disjunct alts =>
+  -- (an enumeration is a union here too — and its FIRST alternative is
+  -- the first it was written with, where a union's is the first in order)
+  | .disjunct alts | .enumOf alts =>
     if alts.any Value.isNoneShape then some (.typeLit TNone)
     else alts.find? fun a => a.isConcrete && !a.isDisjunct
   | v => if v.isNoneShape then some v else if v.isConcrete then some v else none
@@ -518,6 +530,11 @@ mutual
 def unifyInner (o : Oracle) : Nat → Value → Value → Option Value
   | 0, _, _ => none
   | fuel + 1, a, b =>
+    -- AN ENUMERATION IS A UNION to every rule below (core/go `IsDisjunct`
+    -- asks only that the value sit under `Disjunct`): it is met as the
+    -- union of its alternatives, named or not
+    let a := a.asUnion
+    let b := b.asUnion
     -- THE PREDICATE PRE-PASS (core/go `unifyInner`, its first lines). An
     -- operand that refers to a predicate TYPE — the type, or its function
     -- where the unification is armed — is asked before any other rule:
@@ -553,7 +570,7 @@ def unifyRest (o : Oracle) : Nat → Value → Value → Option Value
       -- two named types: the LEFT one's rule (as the kernel has it, not as
       -- a meet should be — NUR422: the answer depends on the order)
       (match body with
-       | .disjunct alts => if a == b then unifySameOrSubtype a b else unifyDisjunct o fuel alts b
+       | .disjunct alts | .enumOf alts => if a == b then unifySameOrSubtype a b else unifyDisjunct o fuel alts b
        | .negation inner => if a == b then unifySameOrSubtype a b else unifyNegation o fuel inner b
        -- two named bounded scalars meet as their CONTENTS do — and so
        -- does one against itself: the answer is the bounds, not the name
@@ -567,7 +584,7 @@ def unifyRest (o : Oracle) : Nat → Value → Value → Option Value
        -- named complement it is the RIGHT one's rule that speaks
        | .classType _ _ _ _ _ | .schema _ _ _ _ _ _ =>
          (match b with
-          | .named _ (.disjunct alts) => unifyDisjunct o fuel alts a
+          | .named _ (.disjunct alts) | .named _ (.enumOf alts) => unifyDisjunct o fuel alts a
           | .named _ (.negation inner) => unifyNegation o fuel inner a
           | .named _ (.surface _ i _ _) => if surfaceTakes o i a.typeOf then some a else none
           | _ => unifySameOrSubtype a b)
@@ -867,7 +884,7 @@ def memberOf (o : Oracle) : Nat → Value → Value → Bool
   | fuel + 1, node, v =>
     let meets (x y : Value) : Bool := (unifyInner o fuel (resolveWordsDeep x) (resolveWordsDeep y)).isSome
     match node with
-    | .named path (.disjunct alts) =>
+    | .named path (.disjunct alts) | .named path (.enumOf alts) =>
       if v.isTypeLiteral then conforms v.typeOf path else (unifyDisjunct o fuel alts v).isSome
     | .named path (.negation inner) =>
       if v.isBareTypeNode then conforms v.typeOf path else (unifyNegation o fuel inner v).isSome
@@ -965,7 +982,7 @@ def optionsField (o : Oracle) : Nat → Value → Value → Option Value
   | 0, _, _ => none
   | fuel + 1, optVal, cVal =>
     match optVal with
-    | .disjunct alts => optionsAlts o fuel alts cVal
+    | .disjunct alts | .enumOf alts => optionsAlts o fuel alts cVal
     | _ =>
       if optVal.isConcrete then
         (if cVal.parentType?.any (conforms · (optionsBase optVal)) then some cVal else none)
@@ -995,7 +1012,7 @@ def unifyNamed (o : Oracle) : Nat → Value → Value → Value → Option Value
   | 0, _, _, _ => none
   | fuel + 1, node, body, other =>
     match body with
-    | .disjunct alts => unifyDisjunct o fuel alts other
+    | .disjunct alts | .enumOf alts => unifyDisjunct o fuel alts other
     | .negation inner => unifyNegation o fuel inner other
     -- a named bounded scalar: against another bounded scalar, the
     -- intersection; against a value, the check; against a type, the
@@ -1044,7 +1061,7 @@ def unifyNamed (o : Oracle) : Nat → Value → Value → Value → Option Value
        -- a surface met as itself asks whether the class exposes it
        | .surface _ _ _ _ => surfaceAgainst o other node
        -- a union and a complement put the node to their own rule
-       | .disjunct alts => unifyDisjunct o fuel alts node
+       | .disjunct alts | .enumOf alts => unifyDisjunct o fuel alts node
        | .negation inner => unifyNegation o fuel inner node
        | _ => unifySameOrSubtype node other)
     | _ =>
@@ -1075,7 +1092,7 @@ def unifyNegation (o : Oracle) : Nat → Value → Value → Option Value
     else if val.isConcrete then
       (if (unifyInner o fuel inner val).isNone then some val else none)
     else
-      let plainRef := match inner with | .disjunct _ | .negation _ => false | _ => true
+      let plainRef := match inner with | .disjunct _ | .enumOf _ | .negation _ => false | _ => true
       if plainRef && conforms val.typeOf inner.typeOf then none else some val
 
 /-- A disjunct against a value (core/go/unify_disjunct.go `unifyDisjunct`).

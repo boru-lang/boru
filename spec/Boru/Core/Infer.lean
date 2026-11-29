@@ -39,7 +39,7 @@ namespace Generic
 /-- THE UNION OF TWO PIECES OF EVIDENCE (core/go `UnionType`): their
     alternatives together, reduced as a union is. -/
 def unionType (a b : Value) : Value :=
-  let alts (v : Value) : List Value := match v with | .disjunct xs => xs | x => [x]
+  let alts (v : Value) : List Value := match v with | .disjunct xs | .enumOf xs => xs | x => [x]
   match simplifyDisjunctAlts (alts a ++ alts b) with
   | [] => .typeLit TNever
   | [x] => x

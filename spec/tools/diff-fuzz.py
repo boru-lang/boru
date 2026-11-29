@@ -49,7 +49,9 @@ WORDS = ["addq", "negq", "pairq", "sumq", "boomq", "patq", "dupq", "__pa", "unde
          "mpatq", "rawmpatq", "lpatq", "rawlpatq", "spliceq", "afn0q", "applyq", "applyq", "typeq",
          "gtq", "ltq", "gteq", "lteq", "betweenq", "fnpredq", "fnsig", "recq", "makeq", "makeq",
          # the two equalities, the negation, the family order and the total order
-         "eqq", "eqq", "neqq", "deqq", "deqq", "cmpq", "tcmpq", "tcmpq"]
+         "eqq", "eqq", "neqq", "deqq", "deqq", "cmpq", "tcmpq", "tcmpq",
+         # an enumeration of a list's elements
+         "enumq", "enumq"]
 RAW = ("rawlq", "rawmq", "rawpq", "formq", "raw2q", "form2q", "mpatq", "rawmpatq", "lpatq", "rawlpatq")
 # (`name/q` is an ATOM literal: the parser's own spelling of one)
 # (a decimal with a point is a FLOAT; the first eight are the data literals `gen_value` draws)
@@ -58,7 +60,7 @@ LITS = ["0", "1", "2", "5", "7", "-3", "'a'", "'x'", "true", "false", "none", "n
 TYPES = ["Integer", "String", "Any", "None", "List", "Map", "Boolean", "Word", "Scalar/String"]
 # names a program may have bound as TYPES (`typeq`): a union, a singleton,
 # a typed list, a map shape, an alias
-USER_TYPES = ["Foo", "One", "Lst", "Shp", "Pos", "Q", "Neg", "Al", "Big", "Pr", "Sg", "Rc", "Op", "Cl", "Sb", "Tb", "Rr", "Sf", "Gb", "Gr", "Ge", "Gd", "Gs", "Gw", "Gf"]
+USER_TYPES = ["Foo", "One", "Lst", "Shp", "Pos", "Q", "Neg", "Al", "Big", "Pr", "Sg", "Rc", "Op", "Cl", "Sb", "Tb", "Rr", "Sf", "Gb", "Gr", "Ge", "Gd", "Gs", "Gw", "Gf", "En"]
 TYPES += USER_TYPES
 NAMES = ["x", "y", "n", "nosuchword", "w", "w", "m", "z", "z"]
 MARKS = ["(", ")", ";"]
@@ -421,6 +423,10 @@ def _pred(inp, body):
 
 TYPE_BODIES = {"Foo": ["d( Integer String )", "d( Integer String )", "d( 1 2 )", "d( Integer None )", "d( 'a' Boolean )",
                        "d( [: Integer ] String )", "d( )"],
+               # an ENUMERATION: a union that keeps the order and the repeats
+               # it was written with — unless it holds a list (NUR508)
+               "En": ["( enumq [q red green ] )", "( enumq [q red green ] )", "( enumq [q 2 1 2 ] )", "( enumq [q 1 'a' ] )",
+                      "( enumq [q c b a [q 9 ] ] )", "( enumq [q ] )", "( enumq [: Integer 2 1 ] )", "( enumq [q Integer String ] )"],
                "One": ["1", "1", "7", "'a'", "true", "none", "0"],
                "Lst": ["[: Integer ]", "[: Integer ]", "[q 1 2 ]", "[: String ]", "[q ]", "[: Foo ]", "[q Integer ]"],
                "Shp": ["{q a: Integer }", "{q a: 1 }", "{q }", "{: Integer }", "{q a: Integer b: String }"],

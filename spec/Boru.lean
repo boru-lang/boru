@@ -36,6 +36,7 @@ import Boru.Core.Theorems.Sugar
 import Boru.Core.Theorems.Reach
 import Boru.Core.Theorems.Interp
 import Boru.Core.Theorems.Equal
+import Boru.Core.Theorems.Enum
 import Boru.Core.Theorems.PatternOperand
 import Boru.Core.Theorems.Splice
 import Boru.Core.Theorems.ZeroArg

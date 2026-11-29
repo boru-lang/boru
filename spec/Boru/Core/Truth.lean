@@ -34,6 +34,8 @@ def rendersFalse : Nat → Value → Bool
     | .atom name => name == "false" || name.isEmpty
     | .disjunct [] => true
     | .disjunct [alt] => rendersFalse fuel alt
+    | .enumOf [] => true
+    | .enumOf [alt] => rendersFalse fuel alt
     | .quoted inner => rendersFalse fuel inner
     | _ => false
 
@@ -79,6 +81,7 @@ def truthOf (v : Value) : Bool :=
   | .obj _ _ _ _ _ => true
   -- a union renders as its alternatives
   | .disjunct alts => !rendersFalse (v.size + 1) (.disjunct alts)
+  | .enumOf alts => !rendersFalse (v.size + 1) (.disjunct alts)
   | .atom name => name != "false" && !name.isEmpty
   | .word w => w.name != "false" && !w.name.isEmpty
   | _ => true

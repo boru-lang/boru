@@ -200,7 +200,9 @@ def fixtureDefs : Defs :=
     ("dotr", .fn "dotr"
       [.mk [p "key" TAtom (quote := true), p "recv" TMap] [TAny] 1 (.native "dotr") false,
        .mk [p "key" TString, p "recv" TMap] [TAny] 1 (.native "dotr") false,
-       .mk [p "key" TInteger, p "recv" TList] [TAny] 1 (.native "dotr") false] 0 false)
+       .mk [p "key" TInteger, p "recv" TList] [TAny] 1 (.native "dotr") false] 0 false),
+    -- `enum [a b c]`: an enumeration of a list's elements
+    word "enumq" [p "members" TList] [TAny] 1
   ].zipIdx.map (fun ((n, v), i) =>
     -- each fixture word is one function, with an identity of its own
     (n, [match v with
@@ -514,6 +516,37 @@ def fixtureNatives : Natives :=
     ("deqq", .plain fun a d => pure ([.bool (Equal.deq (a.getD 0 .none) (a.getD 1 .none))], d)),
     ("cmpq", .plain fun a d => do pure ([.int (← Equal.orderedCompare (a.getD 1 .none) (a.getD 0 .none))], d)),
     ("tcmpq", .plain fun a d => pure ([.int (Equal.totalCompare (a.getD 1 .none) (a.getD 0 .none))], d)),
+    -- `enumq [a b c]` (lang's `enumHandler`, over the kernel's `NewEnum`):
+    -- the list's elements, in the order they were written, are the
+    -- alternatives — a word among them read as the atom of its name. A
+    -- list that carries a child constraint has each element checked
+    -- against it first (`IsValueOfType`): against a builtin type that
+    -- is conformance; against a type a program named, membership;
+    -- against a union, a complement, a bounded scalar or a group left
+    -- unevaluated, unification — a child that is a container or a shape
+    -- is not stated
+    ("enumq", .asking fun o _ a d =>
+      let asAtom : Value → Value
+        | .word w => .atom w.name
+        | v => v
+      let refused : BoruError := { code := "type_error", detail := "enum: an element does not satisfy the child type" }
+      match (a.getD 0 .none).unquote with
+      | .list elems _ => pure ([.enumOf (elems.map asAtom)], d)
+      | .typedList (.typeLit t) elems =>
+        let alts := elems.map asAtom
+        if alts.all fun e => conforms e.typeOf t then pure ([.enumOf alts], d) else throw refused
+      | .typedList (.named path body) elems =>
+        let alts := elems.map asAtom
+        if alts.all fun e => memberMatchO o (.named path body) e then pure ([.enumOf alts], d) else throw refused
+      -- a union, an enumeration, a complement or a bounded scalar as the
+      -- child: the element must unify with it
+      | .typedList child elems =>
+        (match child with
+         | .disjunct _ | .enumOf _ | .negation _ | .bounded _ _ _ _ _ | .parenExpr _ =>
+           let alts := elems.map asAtom
+           if alts.all fun e => unifiesO o e child then pure ([.enumOf alts], d) else throw refused
+         | _ => throw { code := "unmodelled", detail := "enumq: a child constraint that is a container or a shape" })
+      | _ => throw { code := "type_error", detail := "enum: argument must be a concrete list" }),
     ("dot", .plain fun a d => do pure ([← dotRead "dot" false (a.getD 0 .none) (a.getD 1 .none)], d)),
     ("dotr", .plain fun a d => do pure ([← dotRead "dotr" true (a.getD 0 .none) (a.getD 1 .none)], d)),
     -- `extendsq` and `defaultq` build a parameter's spec
