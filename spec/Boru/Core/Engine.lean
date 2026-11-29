@@ -26,14 +26,9 @@
 import Boru.Core.Match
 import Boru.Core.Truth
 import Boru.Core.Infer
+import Boru.Core.Macro
 
 namespace Boru.Core
-
-/-- An error the kernel raises: a taxonomy code and a human detail. -/
-structure BoruError where
-  code : String
-  detail : String := ""
-  deriving Repr, BEq
 
 /-- THE DRIVER OF A LOOP (core/go/loop.go `LoopDriver`): what a looping
     word hands the engine instead of a result. The engine runs one sealed
@@ -142,6 +137,33 @@ def findCloseAfter (tape : List Value) (openIdx : Nat) : Option Nat :=
     | .closeParen :: rest, i, depth => if depth == 0 then some i else go rest (i + 1) (depth - 1)
     | _ :: rest, i, depth => go rest (i + 1) depth
   go (tape.drop (openIdx + 1)) (openIdx + 1) 0
+
+/-- THE OPERAND FORMS A MACRO IS APPLIED TO (core/go
+    `scanMacroOperands`): the next `need` FORMS after its word, each ONE
+    token as it is written — a word, a literal, a list, a map — and a
+    paren GROUP folded into the one paren expression it is. The scan
+    stops at a boundary: an end, a closing paren, a parked forward, a
+    loop's mark or move, a frame's markers, a group that does not close.
+    Fewer forms than the macro has parameters is its refusal. Answers
+    the forms and the index of the last token taken. -/
+def scanMacroOperands (tape : List Value) : Nat → Nat → Nat → List Value → Nat → Option (List Value × Nat)
+  | _, _, 0, acc, last => some (acc, last)
+  | 0, _, _, _, _ => none
+  | fuel + 1, idx, need + 1, acc, _ =>
+    match tape[idx]? with
+    | none => none
+    | some t =>
+      if t.isOpenParen then
+        match findCloseAfter tape idx with
+        | some j =>
+          let inner := (tape.take j).drop (idx + 1)
+          scanMacroOperands tape fuel (j + 1) need (acc ++ [.parenExpr inner]) j
+        | none => none
+      else
+        let boundary := t.isEnd || t.isCloseParen || t.isForward || t.isLoopToken
+          || (match t with | .defCleanup _ _ _ | .returnCheck _ _ _ => true | _ => false)
+        if boundary then none
+        else scanMacroOperands tape fuel (idx + 1) need (acc ++ [t]) idx
 
 /-- The nearest call-frame open before `i`. Frames collapse innermost
     first, so when a frame's cleanup marker is reached the nearest frame
@@ -741,7 +763,29 @@ def dispatchWord (nat : Natives) : Nat → Engine → WordInfo → Except BoruEr
       | none =>
         if !w.name.startsWith "__" && (pendingForwardIdx e.tape e.ptr).isSome then
           Engine.err "signature_error" ("stranded forward before " ++ w.name)
-        else do
+        else
+        -- A MACRO WORD IS APPLIED TO THE FORMS WRITTEN AFTER IT (core/go
+        -- `execMacro`) — before any group is evaluated or any operand
+        -- collected, so they arrive as code. The call and its operands
+        -- are replaced by ONE splice marker holding the expansion, left
+        -- at the pointer: the next step splices the code in where the
+        -- call stood and steps it. The same call, anywhere, is expanded
+        -- once.
+        match Macro.macroSig? sigs with
+        | some (params, body, captured) =>
+          match scanMacroOperands e.tape (e.tape.length + 1) (e.ptr + 1) params.length [] e.ptr with
+          | none =>
+            Engine.err "macro_error" ("macro " ++ w.name ++ " expects " ++ toString params.length ++ " operand(s)")
+          | some (operands, last) => do
+            let key := Macro.memoKey w.name operands
+            let (expanded, defs) ← match Macro.cached? e.defs key with
+              | some toks => pure (toks, e.defs)
+              | none => do
+                let (toks, d) ← Macro.expand (fun toks d => runProgram nat fuel d toks 0)
+                  params body captured operands e.defs
+                pure (toks, Macro.remember d key toks)
+            pure { e with tape := splice e.tape e.ptr (last + 1 - e.ptr) [.splice (.list expanded false)], defs := defs }
+        | none => do
           -- phase 1: the plan walk pre-evaluates the groups this call collects
           let e ←
             if (hasForwardSigs sigs && !w.forceStack) || w.forceForward then
@@ -1503,6 +1547,7 @@ def execMatch (nat : Natives) :
         | _ => Engine.err "internal_error" ("no full-stack handler for " ++ name)
       | .boru _ _ _ _ _ _ => Engine.err "internal_error" "a boru body is not a full-stack handler"
       | .usurp _ _ => Engine.err "internal_error" "a usurp wrapper is not a full-stack handler"
+      | .macro _ _ => Engine.err "internal_error" "a macro is not a full-stack handler"
     else do
       let (results, defs) ←
         match s.impl with
@@ -1522,6 +1567,9 @@ def execMatch (nat : Natives) :
           -- takes from the stack before it, what it takes forward after
           let k := args.length - min b args.length
           pure (.openParen :: args.take k ++ [orig] ++ (args.drop k).reverse ++ [.closeParen], e.defs)
+        -- a macro is applied where its WORD is stepped (`dispatchWord`),
+        -- never through a matched signature
+        | .macro _ _ => Engine.err "internal_error" ("a macro is applied by name: " ++ name)
         | .boru body captured anonymous frameState returnPatterns gen =>
           -- AN ARGUMENT AT A TYPED-CONTAINER SLOT IS ITS MEET WITH THE
           -- SLOT (core/go `RetagTypedContainerArgs`): the frame, its named

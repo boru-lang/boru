@@ -382,6 +382,11 @@ inductive Impl where
       bound — with the collected arguments in reverse; `barrier` is the
       barrier of the signature this one wraps. -/
   | usurp (orig : Value) (barrier : Nat)
+  /-- A MACRO's body (core/go `FnDefInfo.Macro`): run for the TEMPLATE of
+      the code the macro stands for, with each parameter bound to the
+      operand form it was written with. A macro is applied by NAME, where
+      its word is stepped; as a value it is data. -/
+  | macro (body : List Value) (captured : List (String × Value))
 
 /-- One overload: parameters in signature order, declared returns, the
     forward barrier, and the implementation. -/
@@ -763,6 +768,7 @@ def mapTypesImpl (f : TypeId → TypeId) : Impl → Impl
   | .native key => .native key
   | .boru body captured anonymous frameState rpats gen =>
     .boru (mapTypesList f body) (mapTypesEntries f captured) anonymous frameState (mapTypesOpts f rpats) (mapTypesList f gen)
+  | .macro body captured => .macro (mapTypesList f body) (mapTypesEntries f captured)
   | .usurp orig barrier => .usurp (orig.mapTypes f) barrier
 end
 

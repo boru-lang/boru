@@ -102,6 +102,10 @@ def fixtureDefs : Defs :=
     -- the CLOSURE fixture: build an anonymous one-parameter function at
     -- run time, where the capture analysis runs
     word "afn" [p "param" TAtom (quote := true), p "body" TList] ["Type/Function"] 2,
+    -- `macq [params] [body]` builds a MACRO, as the language layer's
+    -- `macro` does; `mexq p( mac operand… )` is `macroexpand`
+    word "macq" [p "spec" TList] ["Type/Function"] 1,
+    word "mexq" [p "form" TAny (raw := { form := true })] [TList] 1,
     -- an anonymous function of NO parameters, and the application mark
     word "afn0q" [p "body" TList] ["Type/Function"] 1,
     word "applyq" [p "f" TAny] [TAny] 1,
@@ -546,6 +550,33 @@ def fixtureNatives : Natives :=
           (.boru body (computeCaptures d [name] body) true none [] []) false
         pure ([.fn "" [sig] ident false], d)
       | _ => throw { code := "type_error", detail := "afn: the parameter is a name" }),
+    -- A MACRO (lang's `macroHandler`): one signature of named `Any`
+    -- parameters, each a raw FORM capture, and the body that is run for
+    -- the template. Building one forgets the remembered expansions
+    ("macq", .plain fun a d => do
+      let bad (detail : String) : BoruError := { code := "macro_error", detail := "macq: " ++ detail }
+      let elems ← elemsOf "macq" (a.getD 0 .none)
+      match elems with
+      | [ps, bodyV] =>
+        let names ← match ps.unquote with
+          | .list xs _ => xs.mapM fun (x : Value) =>
+              match x with
+              | .word w => pure w.name
+              | _ => throw (bad "each param must be a bare name")
+          | _ => throw (bad "params must be a list of names")
+        if names.isEmpty then throw (bad "needs at least one parameter")
+        else
+          let body := match bodyV.unquote with
+            | .list xs _ => xs
+            | _ => [bodyV]
+          let params := names.map fun n => Param.mk n TAny none false false false { list := true, map := true, form := true }
+          let (ident, d) := d.freshIdent
+          let sig := Sig.mk params [TAny] params.length (.macro body (computeCaptures d names body)) false
+          pure ([.fn "" [sig] ident false], Macro.forget d)
+      | _ => throw (bad "expected [[params] [body]]")),
+    ("mexq", .running fun _ run a d => do
+      let (toks, d) ← Macro.expandForm run d (a.getD 0 .none)
+      pure ([.quoted (.list toks false)], d)),
     ("afn0q", .plain fun a d => do
       let body ← elemsOf "afn0q" (a.getD 0 .none)
       let (ident, d) := d.freshIdent

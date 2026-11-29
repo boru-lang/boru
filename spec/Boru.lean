@@ -9,6 +9,8 @@ import Boru.Core.Unify
 import Boru.Core.Match
 import Boru.Core.Truth
 import Boru.Core.Infer
+import Boru.Core.Error
+import Boru.Core.Macro
 import Boru.Core.Engine
 import Boru.Core.FnSpec
 import Boru.Core.TypeInstall
