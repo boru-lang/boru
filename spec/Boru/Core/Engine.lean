@@ -524,7 +524,14 @@ def bodyWords : Value → List String
   -- a SUGAR MARKER's parameter list and its arguments re-enter the body
   -- when the marker is lowered, so the words in them are the body's own
   | .sugar _ _ _ _ head _ items => bodyWordsOpt head ++ bodyWordsList items
+  -- a REACH's receiver is code, and so is a computed key; a key written
+  -- out is a field's name, not a reference
+  | .reach recv _ keys _ => bodyWordsList recv ++ bodyWordsKeys keys
   | _ => []
+def bodyWordsKeys : List Value → List String
+  | [] => []
+  | .parenExpr items :: ks => bodyWordsList items ++ bodyWordsKeys ks
+  | _ :: ks => bodyWordsKeys ks
 def bodyWordsList : List Value → List String
   | [] => []
   | v :: vs => bodyWords v ++ bodyWordsList vs
@@ -544,7 +551,12 @@ def bodySugars : Value → List String
   | .list elems _ => bodySugarsList elems
   | .parenExpr items => bodySugarsList items
   | .map entries _ => bodySugarsEntries entries
+  | .reach recv _ keys _ => bodySugarsList recv ++ bodySugarsKeys keys
   | _ => []
+def bodySugarsKeys : List Value → List String
+  | [] => []
+  | .parenExpr items :: ks => bodySugarsList items ++ bodySugarsKeys ks
+  | _ :: ks => bodySugarsKeys ks
 def bodySugarsList : List Value → List String
   | [] => []
   | v :: vs => bodySugars v ++ bodySugarsList vs

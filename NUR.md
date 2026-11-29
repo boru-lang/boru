@@ -223,6 +223,7 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR501](#nur501) | CRASH: a macro that applies itself inside an escape ends the process — `def m (macro [[a] [quote [unquote (m 1)]]]) ; m 1` is a Go `fatal error: out of memory` (exit 2, no boru error), where a macro that expands to a call of itself (`[m unquote a]`) and a function that calls itself are `evaluation_limit` | the Lean specification's model of macros, against core/go and the shipped words (2026-11-29) |
 | [NUR502](#nur502) | A macro defined over a function of the same name is applied through the function's signature: with `def m fn [[x:Integer y:Integer] [Any] ["fn2"]]` then `def m (macro [[a] [quote [unquote a]]])`, `m 5` is `macro m expects 2 operand(s), got 1` and `m "a" "b"` is `fn2`, where `macroexpand (m 5)` is `[5]`; and in the other order `m 5` is the template, `[unquote a]`, as data | the review of the Lean specification's macros, against core/go and the shipped words (2026-11-29) |
 | [NUR503](#nur503) | A list or map whose only token to evaluate is a sugar marker is judged by a parameter's pattern unevaluated: with `def k fn [[x:[:String]] [Any] ["strings"] [x:Any] [Any] ["other"]]`, `k [(+bf'…')]` is `strings` and `k [+bf'…']` is `other` — though `[+bf'…']` alone is `["A"]`; beside a group the same marker is evaluated first (`k [("x") +bf'…']` is `strings`) | the Lean specification's model of sugar markers, against core/go and the shipped words (2026-11-29) |
+| [NUR504](#nur504) | A dotted type is a parameter's type and not a return's: with `def m {T: Integer}`, `def f fn [[x:m.T] [Any] [x]]` refuses `f "a"`, and `def g fn [[x:Any] [m.T] [x]]` returns `"a"` — the return is `Any`, silently — where `[(m.T)]` in the same place is enforced (`return value 1: expected Integer`) | the Lean specification's model of reaches, against core/go and the shipped words (2026-11-29) |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -6541,3 +6542,47 @@ has no arm for a marker; `Theorems/Sugar.lean`
 token: `BearsActiveTokens` answers true for one that is not quoted, so
 a container holding it is evaluated before a pattern reads it, as one
 holding the group it lowers to is.
+
+## NUR504 — a dotted type is read among the parameters and not among the returns {#nur504}
+
+**Status:** Pending · **Recorded:** 2026-11-29 · measured through the shipped words · silent (a declared return that checks nothing)
+
+**Rule:** a declared parameter type selects, and a declared return is
+checked (`core/go/CLAUDE.md`, "Refine matching": one predicate, applied
+symmetrically at every boundary); and a type is written the same way in
+both lists — `EvalSigTypeExpr`'s own comment says the shared step exists
+because "`ParseFnReturns` skipped the step entirely, so a declared union
+return … degraded to Any and enforced nothing, while the identical
+annotation on a param was enforced."
+
+**Divergence:** a DOTTED type — `Pkg.Type`, a reach — is read by the
+parameter list's own loop (`core/go/fn_params.go` `ParseFnParams`, the
+`IsReach` arm, `dottedParamType`: the receiver's binding is reached into
+and must yield a bare type). The returns have no such arm
+(`ParseFnReturns`): a reach there is handed to `ResolveSigType` as it
+stands, which neither runs it nor knows it, and falls to the `Any` tail.
+So with a type held in a map (a module's export reads the same way):
+
+```
+def m {T: Integer}
+def f fn [[x:m.T] [Any] [x]]
+f "a"                                  → cannot call `f` — no signature matches   (the parameter is Integer)
+def g fn [[x:Any] [m.T] [x]]
+g "a"                                  → a                                        (the return is Any)
+def h fn [[x:Any] [r:m.T] [x]]
+h "a"                                  → a                                        (a named return too)
+def j fn [[x:Any] [(m.T)] [x]]
+j "a"                                  → j: return value 1: expected Integer, got ProperString
+```
+
+The parenthesised spelling is run (`EvalSigTypeExpr`) and enforced; the
+bare one is the documented spelling for a parameter and is silently no
+constraint for a return.
+
+`core/spec/divergent.tsv` pins it through the `fn` fixture and the reach
+notation, and the Lean specification states it (`FnSpec.lean`
+`resolveSigType`, the reach arm; `Theorems/Reach.lean`).
+
+**Proposed verdict:** resolve by fix — `ParseFnReturns` reads a dotted
+type as `ParseFnParams` does (one helper, both lists), so `[m.T]` is
+the type it reaches or a `fn_invalid_spec`.
