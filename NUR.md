@@ -131,7 +131,7 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR409](#nur409) | A parameter written WITHOUT a name takes fewer declarations than one written with a name: `[1.5]`, `[(Integer tor String)]`, `[none]`, `[[1 2]]` and a lowercase name bound to a type are each `function spec: invalid parameter` (or `unknown type`), where `x:1.5`, `x:(Integer tor String)`, `x:none`, `x:[1 2]` and `x:t` are read | the Lean specification's model of the function-spec reader, against core/go and the shipped words (2026-11-28) |
 | [NUR410](#nur410) | `?` on a parameter whose type has no base value does nothing, silently: `def f fn [[n?:Any][Any][n]]` is defined without complaint and `f` is `no signature matches`; the same for `Function`, a union, and a literal the base value is not (`n?:7`) | the Lean specification's model of the definition install, against core/go and the shipped words (2026-11-28) |
 | [NUR411](#nur411) | A lowercase name bound to a union or a typed list is accepted as a parameter's or a return's declaration and constrains nothing: with `def u (Integer tor String)`, `fn [[n:Any][u][n]]` returns `true` and `fn [[n:u][Any][n]]` takes it, where the union written in place, and a capitalised `def U`, both refuse it | the Lean specification's model of the function-spec reader, against core/go and the shipped words (2026-11-28) |
-| [NUR412](#nur412) | A function VALUE all of whose parameters are unnamed takes its stack arguments BOTTOM-UP — and so an unbound function literal of unnamed parameters cannot be called forward at all (`fn [[Integer String][List][args]] 5 "a"` is left uncalled, where `x:`/`y:` or a `def` makes it `[5 'a']`): `7 "a" fn [[Integer String][List][args]]` is `[7 'a']` and `"a" 7 fn […]` is not called, the opposite of the same function with named parameters and of the same function called by name; and a usurped one matched that way is not run — `def f fn [[Integer String][List][args]] ; "a" 7 f/u` returns its own argument (`<fn>: expected List, got Integer`) | the Lean specification's differential fuzzer, against core/go and the shipped words (2026-11-28) |
+| [NUR412](#nur412) | A function VALUE all of whose parameters are unnamed takes its stack arguments BOTTOM-UP — and so an unbound function literal of unnamed parameters cannot be called forward at all (`fn [[Integer String][List][args]] 5 "a"` is left uncalled, where `x:`/`y:` or a `def` makes it `[5 'a']`): `7 "a" fn [[Integer String][List][args]]` is `[7 'a']` and `"a" 7 fn […]` is not called, the opposite of the same function with named parameters and of the same function called by name; and a usurped one matched that way is not run — `def f fn [[Integer String][List][args]] ; "a" 7 f/u` returns its own argument (`<fn>: expected List, got Integer`); and the value of a HOST word matched that way is not run either — `def m {f: (take/v)} ; 2 [1 2 3] m.f` hands back `2 [1 2 3]`, no error | the Lean specification's differential fuzzer, against core/go and the shipped words (2026-11-28) |
 | [NUR413](#nur413) | `/u` does not carry a signature's raw-capture slots with the parameters it reverses: the wrapper drops the two no-evaluation slots, so a code body is EVALUATED before the word is handed it (`quote/u [add 1 2]` is `[3]`, `for/u [print i] 2` is `undefined word: i`, `if/u [print "no"] [print "yes"] true` prints both), and keeps the raw-paren and form slots at the positions they had before the reversal, which are other parameters' positions now | the Lean specification's model of the raw-capture slots, against core/go and the shipped words (2026-11-28) |
 | [NUR414](#nur414) | A paren expression that ARRIVES at a waiting word — a name bound to one, stepped — is captured as code when the word's signature has a raw-paren or form slot ANYWHERE, also at an ordinary slot of it; written at that same slot it is evaluated, because the plan asks the position and the arrival asks the signature | the Lean specification's model of the raw-capture slots, against core/go (2026-11-28) |
 | [NUR415](#nur415) | The one word that takes a data splice's MARKER where every other word takes its values — the binder, so that `def y w` makes `y` the same splice — is known by its NAME: `def w word [1 2] ; def y w ; y` is `1 2`, and with `def mydef def/v`, `mydef y w ; y` is `2 1` — `def`'s own function under another name binds the first value and leaves the second | the Lean specification's model of splice markers, against core/go and the shipped words (2026-11-28) |
@@ -204,6 +204,14 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR482](#nur482) | A named type with a rule of its own is not within the types under itself: with `def Un (Integer tor String)` and `def Big (Integer gt 10)`, `Un unify (Type of [Un])` fails, `Big is (Type of [Big])` is `false` and a slot `t:Big/t` does not take `Big` — where `Pos is (Type of [Pos])` holds for a newtype | the Lean specification's model of `Type of [B]`, against core/go and the shipped words (2026-11-28) |
 | [NUR483](#nur483) | A generic function shape takes only an argument with a node: with `def Mapper gen [T U] fnsig [[T] [U]]`, `Mapper of [5 String]` and `Mapper of [(Integer tor String) String]` are refused with an uncoded error, where a record schema — `Pair of [5 String]` — takes them | the Lean specification's model of function-shape schemas, against core/go and the shipped words (2026-11-28) |
 | [NUR484](#nur484) | The bare name of a function-shape schema admits nothing: with `def Mapper gen [T U] fnsig [[T] [U]]` and `def f fn [[n:Integer] [String] ["x"]]`, `f/v is (Mapper of [Integer String])` is `true`, `f/v is Mapper` is `false` and a slot `m:Mapper` takes no function — where a class schema's bare name takes an instance of any instantiation | the Lean specification's model of function-shape schemas, against core/go and the shipped words (2026-11-28) |
+| [NUR485](#nur485) | A generic function's type parameter inferred from arguments that disagree is bound to the type `Disjunct`, not to their union: with `def chk gen [T] fn [[x:T y:T] [Any] [7 is T]]`, `chk 5 "a"` is `false` — and `chk "a" ""` is too, an empty and a non-empty String being evidence of two types (NUR476); `T teq Disjunct` is `true`, and `make (Box of [T]) {value:7}` is `unsupported target type Disjunct` | the Lean specification's model of generic functions, against core/go and the shipped words (2026-11-28) |
+| [NUR486](#nur486) | A slot typed by a type parameter with no bound refuses a type: with `def idf gen [T] fn [[x:T] [T] [x]]`, `idf 5`, `idf "a"`, `idf [1 2]` and `idf none` answer their argument and `idf Integer` is `no signature matches` — where `fn [[x:Any] [Any] [x]]` takes it, and `(T extends Any)` and `(T extends Type)` refuse it the same | the Lean specification's model of generic functions, against core/go and the shipped words (2026-11-28) |
+| [NUR487](#nur487) | A generic function's type parameter with no evidence is not bound, and its default is never used: `def dd gen [(T default Integer)] fn [[x:Any] [Any] [T]] ; dd 5` is `undefined word: T` — or, where a type named `T` exists outside, silently THAT type — where a schema's default fills a missing argument and REFERENCE.md gives `unbound_param` for "could not be inferred and has no default" | the Lean specification's model of generic functions, against core/go and the shipped words (2026-11-28) |
+| [NUR488](#nur488) | A generic function held as a value and never bound by `def` is applied without its type parameters: `def m {f: (gen [T] fn [[x:T] [Any] [T]])} ; m.f 5` is `undefined word: T`, where `def ty gen [T] fn [[x:T] [Any] [T]] ; ty 5` is `Integer` — and so is the same value bound as a named parameter and called by that name | the Lean specification's model of generic functions, against core/go and the shipped words (2026-11-28) |
+| [NUR489](#nur489) | A typed container a function returns is resolved after the function's frame has unbound the type it names: `def f fn [[x:Any] [Any] [def K Integer  [:K]]] ; def r (f 1) ; [1 2] is r` is `false`, where the same with `def K Integer` outside the function is `true` — and `def f gen [T] fn [[x:T] [Any] [[:T]]]` returns a list type no value is a member of, whatever `T` was inferred to be | the Lean specification's model of generic functions, against core/go and the shipped words (2026-11-28) |
+| [NUR490](#nur490) | A signature with a type parameter's slot is tried before every other signature of its arity, so a more specific overload beside it is never reached: `def show gen [T] fn [[x:T] [String] ["a value"] [n:Integer] [String] ["an integer"]] ; show 5` is `a value`, where the same with `x:Any` is `an integer` — even a literal pattern `[5]` loses to `x:T` under `(T extends Integer)` | the Lean specification's model of generic functions, against core/go and the shipped words (2026-11-28) |
+| [NUR491](#nur491) | A type parameter bounded by `Any` (or `None`) crashes the kernel where its function is defined, when another signature has an `Any` slot at the same position: `def f gen [(T extends Any)] fn [[x:T] [Any] [1] [n:Any] [Any] [2]]` is `internal engine error: runtime error: invalid memory address or nil pointer dereference` | the Lean specification's model of generic functions, against core/go and the shipped words (2026-11-28) |
+| [NUR492](#nur492) | A typed container literal handed to a parameter that is a typed container arrives empty: with `def f fn [[xs:[:Integer]] [Any] [xs]]`, `f [1 2]` is `[1, 2]` and `f [:Integer 1 2]` is `[]` (`size` 0) — where `fn [[xs:List] [Any] [xs]]` hands the same argument back whole; a typed map the same | the Lean specification's model of generic functions, against core/go and the shipped words (2026-11-28) |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -2184,7 +2192,7 @@ wildcard goes.)
 
 ## NUR412 — an all-unnamed function value takes its stack arguments bottom-up {#nur412}
 
-**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · one form silent (a function that is never run)
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · two forms silent (a usurped function, and a host word, that is never run)
 
 **Rule:** the one argument rule (CLAUDE.md, "one rule, no exceptions"): a
 call fills its positions from the forward stack, "then fills every
@@ -2221,6 +2229,25 @@ def f fn [[Integer String][List][args]] ; "a" 7 f/u     → type_error: <fn>: re
 
 (with a declared return of `Any` the second is silently `7`).
 
+The value of a HOST word is taken the same way, and it is the quietest
+form of the three. A shipped word's signature names no parameter, so the
+fallback reads it bottom-up; a host word's signature has no body either —
+its work is its handler — so the frame is its arguments and nothing else.
+The word is never run, nothing is checked, and with no declared returns
+the arguments are handed back as they were:
+
+```
+def m {f: (take/v)}
+[1 2 3] 2 m.f                                           → [1, 2]
+2 [1 2 3] m.f                                           → 2 [1 2 3]         (take is not run; no error)
+2 [1 2 3] take                                          → signature_error   (by name)
+def g take/v ; 2 [1 2 3] g                              → signature_error   (bound by def)
+```
+
+A word with declared returns hands back that many of its arguments: the
+fixture's bounded-scalar constructor, met as a value over `6 Integer`,
+answers `Integer`.
+
 The same path is what applies a function LITERAL that was never bound,
 and there it shows in the ordinary forward call too. Forward arguments
 are seated on the stack in the order the top-first rule reads, the
@@ -2241,7 +2268,12 @@ def f fn [[][Integer][1] [n:Integer][Integer][2]] ; f 5 → 2
 `core/spec/divergent.tsv` pins three rows at the kernel's level. The Lean
 specification does NOT reproduce it: it states the one rule, and its
 answers there are core/ts's — with NUR407's, the only ledger rows where
-the specification sides with core/ts.
+the specification sides with core/ts. The host-word form has no ledger
+row — the fixture's only host words of unnamed parameters are the
+bounded-scalar constructors, which core/ts does not have — and the
+specification's answer to it is a theorem
+(`a_function_value_reads_the_stack_as_its_word_does`,
+`spec/Boru/Core/Theorems/Frame.lean`): refused, the handler not run.
 
 **Proposed verdict:** resolve by fix — the fallback reads top-first for
 every signature, and a wrapper met there runs its handler (or the
@@ -5169,8 +5201,14 @@ was empty when the Box was made; a list `["a" ""]` infers the union
 the leaf, so the bound hides it. The `Number` in the fourth line is a
 Box declared over numbers, holding the type `Integer`.
 
+A generic FUNCTION's call infers the same way (`InferGenBindings`):
+`def ty gen [T] fn [[x:T] [Any] [T]]` answers `ProperString` for `"a"`,
+`EmptyString` for `""` — and for two Strings, one of them empty, two
+types that disagree (NUR485).
+
 `core/spec/divergent.tsv` pins it, and the Lean specification states it
-(`Generic.lean` `evidence`, `inferBindings`; `Theorems/Generic.lean`
+(`Infer.lean` `evidence`; `Generic.lean` `inferBindings`;
+`Theorems/Generic.lean`
 `nur476_the_evidence_is_the_node_a_value_sits_at`).
 
 **Proposed verdict:** resolve by fix — the evidence is the value's
@@ -5525,5 +5563,346 @@ of its own for the structural kinds: a candidate is a member where it
 is a member of SOME instantiation — for a function shape, where it
 satisfies the shape with each parameter read as `Any` (or as its
 bound).
+
+---
+
+## NUR485 — evidence that disagrees binds a function's type parameter to `Disjunct` {#nur485}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · silent (a type parameter that is no type the call was made on)
+
+**Rule:** "conflicts merge, runtime calls are never rejected for
+parameter inconsistency" (design/legacy/GENERICS.10.ignore §9.2.2): a
+parameter inferred from an Integer and a String is `Integer tor String`,
+and in the body `T` is that union — a type both arguments are members
+of.
+
+**Divergence:** the call's evidence IS merged into a union
+(`genBinder.merge`, `UnionType`). But `InstallGenBindingMap`
+(`core/go/generics_unify.go`) binds the name with
+`r.Defs.PushType(p.Name, NodeOf(node), b)`, where `node` is
+`typeArgNode(b)` and, for a union, which denotes no node, `b.Parent()` —
+the builtin `Disjunct`. A name evaluates to its NODE. So `T` in the
+body is the type `Disjunct`, of which no Integer and no String is a
+member:
+
+```
+def chk gen [T] fn [[x:T y:T] [Any] [7 is T]]
+chk 5 6                                → true
+chk 5 "a"                              → false
+def eqd gen [T] fn [[x:T y:T] [Any] [T teq Disjunct]]
+eqd 5 "a"                              → true
+def pr gen [T] fn [[x:T y:T] [Any] [T]]
+pr 5 "a"                               → Disjunct
+pr "a" ""                              → Disjunct        (two Strings: NUR476)
+def Box gen [V] refine Record [{value:V}]
+def bx gen [T] fn [[x:T y:T] [Any] [make (Box of [T]) {value: 7}]]
+bx 5 "a"                               → error: make: unsupported target type Disjunct
+def lf gen [T] fn [[xs:[:T]] [Any] [7 is T]]
+lf [1 "a"]                             → false
+```
+
+Only a reader that asks what the name was DECLARED with
+(`TopTypeBody`) gets the union: a record's or a class's field written
+`{a:T}` in the body is typed `Integer tor ProperString`. A schema's
+inference (`InferAndInstantiateSchema`) hands the union on as a value,
+and has no such trouble.
+
+`core/spec/divergent.tsv` pins it, and the Lean specification states it
+(`Infer.lean` `inferredBinding`; `Match.lean` `Defs.denoted`;
+`Theorems/GenericFn.lean`
+`nur485_evidence_that_disagrees_is_the_type_disjunct`).
+
+**Proposed verdict:** resolve by fix — the name is bound to the union:
+a node minted for it, as a named union's is, or the binding's body made
+what the name evaluates to.
+
+---
+
+## NUR486 — a slot of a type parameter with no bound refuses a type {#nur486}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · loud (`signature_error`)
+
+**Rule:** "an unconstrained parameter admits anything (extends Any)"
+(`core/go/generics.go`, on the placeholder's rule). `gen [T] fn [[x:T]
+[T] [x]]` is the identity function: there is no value it does not
+take.
+
+**Divergence:** the matcher declines a bare type at every slot that is
+not `Any` or a type-arg slot (`rejectsTypeLiteral`,
+`core/go/signature.go`): `Integer` the type is not an Integer. A slot
+typed by a placeholder is neither — its type is the placeholder's node
+— so the one value it refuses is a type:
+
+```
+def idf gen [T] fn [[x:T] [T] [x]]
+idf 5                                  → 5
+idf "a"                                → a
+idf [1 2]                              → [1, 2]
+idf none                               → none
+idf Integer                            → error: cannot call `idf` — no signature matches the arguments
+def ida fn [[x:Any] [Any] [x]]
+ida Integer                            → Integer
+def idb gen [(T extends Any)] fn [[x:T] [T] [x]]
+idb Integer                            → error: cannot call `idb` — no signature matches the arguments
+def idt gen [(T extends Type)] fn [[x:T] [Any] [x]]
+idt Integer                            → error: cannot call `idt` — no signature matches the arguments
+```
+
+The last is a parameter bounded by `Type` — the types — that takes no
+type.
+
+`core/spec/divergent.tsv` pins it, and the Lean specification states it
+(`Match.lean` `rejectsTypeLiteral`; `Theorems/GenericFn.lean`
+`nur486_an_unbounded_slot_refuses_a_type`).
+
+**Proposed verdict:** resolve by fix — a slot typed by a placeholder
+takes a bare type where the placeholder's bound does: with no bound, or
+under `Any` or `Type`.
+
+---
+
+## NUR487 — a function's type parameter with no evidence is unbound, and its default unused {#nur487}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · loud (`undefined_word`) — or silent, where the name is bound outside
+
+**Rule:** REFERENCE.md, the error table: `unbound_param` — "A generic
+parameter could not be inferred and has no default." A parameter that
+has a default takes it; one that has none is reported as what it is.
+That is what a schema does (`InferAndInstantiateSchema`).
+
+**Divergence:** `InstallGenBindingMap` (`core/go/generics_unify.go`)
+binds the parameters the call found evidence for and skips the rest:
+no default is consulted, and nothing is raised. The body's read of the
+name is then an ordinary word — undefined, or whatever the name is
+bound to outside the function:
+
+```
+def dd gen [(T default Integer)] fn [[x:Any] [Any] [T]]
+dd 5                                   → error: undefined word: T
+def T String
+def dd gen [(T default Integer)] fn [[x:Any] [Any] [T]]
+dd 5                                   → String
+def Box gen [(T default Integer)] class {value:T}
+make Box {}                            → error: make: missing field "value" for class Box of [Integer]
+```
+
+(the last line is a schema: with no evidence its default is the
+argument, and the class the error names is `Box of [Integer]`).
+
+`core/spec/divergent.tsv` pins it, and the Lean specification states it
+(`Infer.lean` `Defs.bindInferred`; `Theorems/GenericFn.lean`
+`nur487_a_parameter_with_no_evidence_is_not_bound`).
+
+**Proposed verdict:** resolve by fix — a parameter with no evidence is
+bound to its default, and with none the call raises `unbound_param`
+where the body first needs it (or at the call).
+
+---
+
+## NUR488 — a generic function that was never bound is applied without its type parameters {#nur488}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · loud (`undefined_word`) — or silent, where the name is bound outside
+
+**Rule:** ADR-016: a function is the same function however it is
+reached. `gen [T] fn [[x:T] [Any] [T]]` applied to `5` answers
+`Integer`.
+
+**Divergence:** the type parameters are bound by the body handler an
+INSTALL builds (`buildFnBodyHandler`, `core/go/core_helpers.go`:
+`InstallGenCallBindings` after the snapshot). A function value that was
+never installed — one read out of a map, or applied where it is written
+— is applied by the kernel's other path (`execFnDefSig`,
+`core/go/engine.go`), which splices the body and has no such step:
+
+```
+def ty gen [T] fn [[x:T] [Any] [T]]
+ty 5                                   → Integer
+def m {f: (gen [T] fn [[x:T] [Any] [T]])}
+m.f 5                                  → error: undefined word: T
+(gen [T] fn [[x:T] [Any] [T]] 5)       → error: undefined word: T
+def ap fn [[f:Function x:Any] [Any] [f x]]
+ap (gen [T] fn [[x:T] [Any] [T]]) 5    → Integer         (bound as a parameter: installed)
+def m2 {f: (ty/v)}
+m2.f 5                                 → Integer         (an installed function's value)
+```
+
+It is the path NUR412 records for the order of unnamed arguments; here
+it drops a different step.
+
+`core/spec/divergent.tsv` pins it, and the Lean specification states it
+(`Engine.lean` `execMatch`; `Theorems/GenericFn.lean`
+`nur488_a_function_never_bound_has_no_type_parameters`).
+
+**Proposed verdict:** resolve by fix — with NUR412: one path applies a
+function, installed or not.
+
+---
+
+## NUR489 — a type shape a function returns is resolved after its frame has closed {#nur489}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · silent (a list type no value is a member of)
+
+**Rule:** the residual rule (`core/go/fn_frame.go`
+`ResidualEvalsInFrame`): what a body leaves is evaluated in its frame,
+"before anything is unbound" — so a result means what it meant where it
+was written. `[K]`, a list holding the type `K`, is evaluated there.
+
+**Divergence:** a typed container `[:K]` — and a typed map — is not a
+pending container, and the name inside it is resolved only where the
+container is consumed, or at the end of the run. Left as a function's
+result, it is resolved after the frame has unbound the type it names,
+and the child is then the bare NAME:
+
+```
+def K Integer
+def f fn [[x:Any] [Any] [[:K]]]
+def r (f 1)
+[1 2] is r                             → true
+
+def g fn [[x:Any] [Any] [def L Integer  [:L]]]
+def s (g 1)
+[1 2] is s                             → false           (L was the body's own)
+def h fn [[x:Any] [Any] [def L Integer  [L]]]
+h 1                                    → ["Integer"]     (a plain list is evaluated in the frame)
+
+def lt gen [T] fn [[x:T] [Any] [[:T]]]
+def t (lt 1)
+[1 2] is t                             → false
+```
+
+The last is the natural use of a generic function — "a list of what I
+was given" — and it cannot be written.
+
+`core/spec/divergent.tsv` pins it, and the Lean specification states it
+(`Engine.lean` `evalFrameResidual`; `Theorems/GenericFn.lean`
+`nur489_a_type_shape_is_resolved_after_the_frame`).
+
+**Proposed verdict:** resolve by fix — the frame's residual evaluation
+resolves the type names inside a type shape, as it evaluates a pending
+container.
+
+---
+
+## NUR490 — a signature with a type parameter's slot is tried before every other {#nur490}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · silent (an overload that is never reached)
+
+**Rule:** the dispatch order (`core/go/signature.go`
+`CompareSignatures`): "per position the more specific type/pattern
+first". A slot of any value is the least specific there is; an
+`Integer` slot, and a literal pattern `5`, come before it.
+
+**Divergence:** a signature's slot is ordered by `CompareValues` on its
+type's node, and a placeholder's node is minted under `Type/TypeParam`
+(`MintTypeParam`) and only REPARENTED when its bound is attached
+(`AttachGenBound`, `node.SetParent`). Its rank and its cached depth
+stay what they were minted with: the rank of the `Type` branch's
+program-defined band, above every type and value of every other branch.
+So the placeholder's signature sorts first, whatever its bound:
+
+```
+def show gen [T] fn [[x:T] [String] ["a value"] [n:Integer] [String] ["an integer"] [s:String] [String] ["a string"]]
+show 5                                 → a value
+show "x"                               → a value
+def show2 fn [[x:Any] [String] ["a value"] [n:Integer] [String] ["an integer"] [s:String] [String] ["a string"]]
+show2 5                                → an integer
+show2 "x"                              → a string
+def f gen [(T extends Integer)] fn [[x:T] [Any] [1] [5] [Any] [2]]
+f 5                                    → 1               (before the literal pattern)
+```
+
+Between two placeholders the order is by NAME — the rank and the cached
+depth being equal — so `(T extends Integer)` is tried after `(U
+extends Scalar)`.
+
+`core/spec/divergent.tsv` pins it, and the Lean specification states it
+(`Match.lean` `Sig.slotValue`; `Theorems/GenericFn.lean`
+`nur490_a_parameters_slot_is_tried_first`).
+
+**Proposed verdict:** resolve by fix — with NUR491: the placeholder is
+minted where its bound puts it (or its rank and depth are refreshed
+when it is reparented), and an unbounded one is ordered as `Any` is.
+
+---
+
+## NUR491 — a type parameter bounded by `Any` crashes the kernel beside an `Any` slot {#nur491}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · loud (`internal_error`: a nil pointer dereference)
+
+**Rule:** ADR-005: a program is answered or refused, never crashed on.
+`(T extends Any)` is the bound every parameter has by default, written
+out.
+
+**Divergence:** `lowestCommonAncestor` (`core/go/compare.go`) lifts the
+deeper of two nodes by the difference of their CACHED depths, then
+climbs both. A placeholder's cached depth is the one it was minted
+with, under `Type/TypeParam`; `AttachGenBound` reparents it under its
+bound and leaves the depth (NUR490). Under `Any` — or `None` — the real
+chain is shorter than the cached depth says, and compared with `Any`
+itself the lift walks off the root:
+
+```
+def f gen [(T extends Any)] fn [[x:T] [Any] [1] [n:Any] [Any] [2]]
+  → error: [boru/internal_error]: internal engine error: runtime error:
+    invalid memory address or nil pointer dereference
+def g gen [(T extends None)] fn [[x:T] [Any] [1] [n:Any] [Any] [2]]
+  → the same
+def h gen [(T extends Scalar)] fn [[x:T] [Any] [1] [n:Any] [Any] [2]]
+h 5                                    → 1
+```
+
+It is raised where the function is DEFINED — the signatures are sorted
+there — and so a module that declares such a function does not load.
+The comparison is `CompareSignatures`' own; nothing else need compare
+the two.
+
+The Lean specification does not reproduce it: it orders the signatures
+(NUR490) and answers. No row of `core/spec` is written for it.
+
+**Proposed verdict:** resolve by fix — with NUR490; and
+`lowestCommonAncestor` stops at a nil parent whatever the depths say.
+
+---
+
+## NUR492 — a typed container handed to a typed-container parameter arrives empty {#nur492}
+
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · silent (an argument without its members)
+
+**Rule:** a parameter declares what its argument must be; it does not
+change the argument. `xs:[:Integer]` takes a list of Integers, and the
+body reads the list it was given.
+
+**Divergence:** `RetagTypedContainerArgs` (`core/go/core_helpers.go`)
+replaces a concrete argument at a typed-container slot with
+`Unify(pattern, argument)` — for a plain list, the list held to the
+slot's child. A typed container LITERAL written with members
+(`[:Integer 1 2]`, `{:Integer a:1}`) is itself a type with retained
+members, and the meet of two types is a type: the narrower child, and
+no members:
+
+```
+def f fn [[xs:[:Integer]] [Any] [xs]]
+f [1 2]                                → [1, 2]
+f [:Integer 1 2]                       → []
+def n fn [[xs:[:Integer]] [Any] [size xs]]
+n [:Integer 1 2]                       → 0
+def g fn [[xs:List] [Any] [xs]]
+g [:Integer 1 2]                       → [1, 2]
+def m fn [[m:{:Integer}] [Any] [m get "a"]]
+m {:Integer a:1}                       → None
+def k fn [[m:Map] [Any] [m get "a"]]
+k {:Integer a:1}                       → 1
+```
+
+The args list and an unnamed parameter's stack value hold the same
+emptied container.
+
+`core/spec/divergent.tsv` pins it, and the Lean specification states it
+(`Engine.lean` `execMatch`; `Theorems/GenericFn.lean`
+`nur492_a_typed_container_arrives_empty`).
+
+**Proposed verdict:** resolve by fix — a typed container handed as the
+argument keeps its members: the retag narrows its child and leaves what
+it holds.
 
 ---

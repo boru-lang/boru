@@ -39,9 +39,9 @@ def results : List Int := [42, -1, 0]
 /-- A function of no parameters whose body is `body`: NAMED, as
     `fn( RTYPE [ body ] )` writes it, or ANONYMOUS, as `afn0q` builds it. -/
 def named (body : List Value) : Value :=
-  .fn "f" [.mk [] [TAny] 0 (.boru body [] false none []) false] 9201 false
+  .fn "f" [.mk [] [TAny] 0 (.boru body [] false none [] []) false] 9201 false
 def anon (body : List Value) : Value :=
-  .fn "" [.mk [] [TAny] 0 (.boru body [] true none []) false] 9202 false
+  .fn "" [.mk [] [TAny] 0 (.boru body [] true none [] []) false] 9202 false
 
 /-- `( afn0q [q body ] )`, as tokens: the anonymous function, built where
     it stands. -/
@@ -165,7 +165,7 @@ theorem beside_an_overload_that_takes_one :
     (results.all fun n =>
       let takesOne : Value :=
         .fn "z" [.mk [.mk "k" TInteger none false false false {}] [TAny] 1
-          (.boru [w "k"] [] false none []) false] 9203 false
+          (.boru [w "k"] [] false none [] []) false] 9203 false
       let d := (Boru.Corespec.fixtureDefs.push "z" (named [.int n])).push "z" takesOne
       outWith d [w "z"] == ints [n] &&
       outWith d [w "z", .int 5] == ints [5] &&

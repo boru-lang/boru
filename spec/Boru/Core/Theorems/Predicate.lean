@@ -44,7 +44,7 @@ open Boru.Corespec (fixtureDefs)
 /-- A declared predicate of one Integer parameter. Its body is never run
     here: the oracles below answer for it. -/
 def predOf (ident : Nat) (input : TypeId) : Value :=
-  .fn "" [Sig.mk [.mk "n" input none false false false {}] [TAny] 1 (.boru [] [] false none []) false]
+  .fn "" [Sig.mk [.mk "n" input none false false false {}] [TAny] 1 (.boru [] [] false none [] []) false]
     ident true
 
 def posPred : Value := predOf 9501 TInteger

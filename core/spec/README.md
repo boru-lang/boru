@@ -261,7 +261,12 @@ of it, an address among it (NUR464), so no row shows one.
 to a placeholder while the constructor that follows builds — `recq`,
 `classq` and `fnsig` take pending parameters, and answer a GENERIC
 SCHEMA: of a record, of a class, of a function shape — and
-`typeq Name ( genq [q T ] recq … )` names one. A name that does not
+`typeq Name ( genq [q T ] recq … )` names one. `fn` takes them too, as
+the shipped `fn` does: `genq [q T ] fn [q [q x:T ] [q T ] [q x ] ]` is a
+GENERIC FUNCTION — a slot `x:T` is typed by the placeholder, and each
+call of the function, once `def` has bound it, infers what `T` stands
+for from its arguments and binds it, as a type, for the body (the
+kernel's `InferGenBindings` and `InstallGenCallBindings`). A name that does not
 begin with a capital, a name written twice and an empty list are
 `gen_error`; parameters no constructor took are
 `gen_without_constructor`. `ofq Schema [q args ]` is `Schema of [args]`:
@@ -438,7 +443,7 @@ than silently re-baselined. Each runner also **fails a row whose `go` and
 belongs in, or this stops being an honest debt list. Shrink-only, exactly as
 `parser/spec/divergent.tsv` is.
 
-It holds **2348 rows**. 2300 are a mechanism `core/ts` does not have at
+It holds **2417 rows**. 2369 are a mechanism `core/ts` does not have at
 all: closures (61 rows, the `afn` fixture — and, for an anonymous
 function of no parameters and the application that calls it, the
 `afn0q` and `applyq` fixtures; two of them NUR417, pinned as the kernel
@@ -579,7 +584,16 @@ instantiation, a function against the instantiation, the schema's bare
 name, an argument that can fill a slot, a function shape as a field
 of a record or a class schema, and a slot's node as a placeholder by
 what it is — one of them NUR445, three NUR466, one
-NUR468, five NUR483 and two NUR484, pinned as the kernel has it). Ten are a difference in a mechanism both have:
+NUR468, five NUR483 and two NUR484, pinned as the kernel has it); and a
+generic function (69 rows, through `genq … fn`: the call's inference
+and what the body reads through the parameter, evidence from a typed
+container and evidence that disagrees, a parameter with no evidence, a
+bound and the declared returns, the plan's probe at a parameter's slot
+and the order the signatures are tried in, a function value that was
+never bound, a type shape a function leaves, and an argument at a
+typed-container slot — one of them NUR471, one NUR476, four NUR485, one
+NUR486, three NUR487, two NUR488, three NUR489, five NUR490 and four
+NUR492, pinned as the kernel has it). Ten are a difference in a mechanism both have:
 `core/ts` puts a list argument's quoted BINDING in the args list, where
 the kernel puts the argument (two rows), and hands a waiting word the
 paren expression a name is bound to as code, where the kernel runs it as

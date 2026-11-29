@@ -20,9 +20,13 @@ model states the rule in each, and a seed may still draw them:
 
   NUR407  a callee that unbinds its own parameter, called LAST by a
           function of the same parameter name (tail-call elision shows)
-  NUR412  an all-unnamed function value — a `fn(` of `_` parameters, or
-          `name/u` of one — with its arguments on the stack in the order
-          the one argument rule refuses (the kernel reads them bottom-up)
+  NUR412  an all-unnamed function value — a `fn(` of `_` parameters,
+          `name/u` of one, or the value of a bounded-scalar word (`gtq/v`
+          and its kin, whose two parameters have no names) handed back by
+          a word — with its arguments on the stack in the order the one
+          argument rule refuses (the kernel reads them bottom-up; the
+          host word's value is then given a frame with no body, and
+          answers its top argument where the model refuses the call)
   NUR423  a union as an element of a list (or a member of a map) met with
           a typed container whose child takes ONE of its alternatives: the
           kernel hands back the union retagged, which prints as a zero
@@ -921,6 +925,35 @@ def gen_program(rng, max_len):
         ret = rng.choice([["Integer"], ["Any"], [], ["d(", "Integer", "String", ")"], ["7"]])
         toks += [";", "fn", "[q", "[q", f"n:{ptype}", "]", "[q"] + ret + ["]", "[q"] + body.split() + ["]", "]"]
         toks += rng.choice([["5"], [], ["'a'"], ["5", "6"], ["7"]])
+    # a GENERIC function, bound by `def`: `genq [q G … ] fn [q … ]`. Each
+    # call infers what its type parameters stand for and binds them for
+    # the body. Not drawn: a parameter bounded by `Any` or `None` (beside
+    # an `Any` slot the kernel crashes where the function is defined:
+    # NUR491) and a generic function applied where it is written with
+    # unnamed slots (NUR412).
+    if rng.random() < 0.10:
+        gens = rng.choice([["G"], ["G"], ["G", "H"], ["p(", "G", "extendsq", "Integer", ")"],
+                           ["p(", "G", "extendsq", "Scalar", ")"], ["p(", "G", "extendsq", "d(", "Integer", "String", ")", ")"],
+                           ["p(", "G", "defaultq", "Integer", ")"], ["G", "p(", "H", "extendsq", "G", ")"],
+                           ["p(", "G", "extendsq", "Number", ")", "p(", "H", "defaultq", "G", ")"]])
+        spec = []
+        for _ in range(rng.choice([1, 1, 1, 2])):
+            params = rng.choice([["x:G"], ["x:G"], ["G"], ["x:G", "y:G"], ["x:G", "n:Integer"], ["{:", "G", "}"],
+                                 ["x:Any"], ["x:G", "|", "y:G"], ["n:Integer"], ["x:G", "y:H"] if "H" in gens else ["x:G"]])
+            body = rng.choice(["G", "x", "x G", "unifyq 7 G", "recq [q {q a: G } ]", "[: G ]", "[ G ]", "tagq G 7",
+                               "argsq", "def k G ; k", "notq G", "ofq Type [q G ]", "", "G/v", "makeq G 7",
+                               "unifyq [ 1 ] [: G ]", "H" if "H" in gens else "G", "meetq G Integer"])
+            # (no body calls `gf`: a function that calls itself without
+            # end would hold the probe)
+            ret = rng.choice([["Any"], ["Any"], ["G"], [], ["Any", "Any"]])
+            spec += ["[q"] + params + ["]", "[q"] + ret + ["]", "[q"] + body.split() + ["]"]
+        toks += [";", "def", "gf", "(", "genq", "[q"] + gens + ["]", "fn", "[q"] + spec + ["]", ")", ";"]
+        for _ in range(rng.randint(1, 3)):
+            toks += rng.choice([["gf", "5"], ["gf", "'a'"], ["gf", "5", "6"], ["gf", "5", "'a'"], ["5", "gf"], ["gf", "true"],
+                                ["gf", "none"], ["gf", "[", "1", "2", "]"], ["gf", "{", "a:", "1", "}"], ["gf/v"],
+                                ["gf", "Integer"], ["gf/u", "5", "6"], ["gf", "{:", "Integer", "a:", "1", "}"],
+                                ["gf", "foo"], ["gf", "12"], ["gf/v", "rawmq/s", "5"], ["gf", "5", ";", "G"],
+                                ["gf", "(", "tagq", "Pos", "5", ")"] if "Pos" in toks else ["gf", "7"]])
     # a word with SEVERAL definitions, of one or two parameters: which one
     # a call takes is the dispatch order — more arguments first, then the
     # more specific type at the first position that differs, then the

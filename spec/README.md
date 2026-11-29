@@ -31,7 +31,8 @@ The specification is three things at once, on purpose:
 | [`Boru/Core/Engine.lean`](Boru/Core/Engine.lean) | the step loop |
 | [`Boru/Core/FnSpec.lean`](Boru/Core/FnSpec.lean) | a function's written specification read into signatures, and the install that compiles it under a name |
 | [`Boru/Core/TypeInstall.lean`](Boru/Core/TypeInstall.lean) | a type a program defines: the alias, the minted node, the installer's checks |
-| [`Boru/Core/Generic.lean`](Boru/Core/Generic.lean) | generic schemas: a `gen` list's entries, a parameter's bound and default, what an argument is, where it stands, the instantiation — deferred, and of a schema that names itself — and the inference of a schema's arguments from a value; of a record, a class and a function shape |
+| [`Boru/Core/Infer.lean`](Boru/Core/Infer.lean) | what a type parameter stands for, inferred from values: the evidence a value gives, and a generic function's call — what it infers from its arguments and binds for the body |
+| [`Boru/Core/Generic.lean`](Boru/Core/Generic.lean) | generic schemas: a `gen` list's entries, a parameter's bound and default, what an argument is, where it stands, the instantiation — deferred, and of a schema that names itself — and the inference of a schema's arguments from a value; of a record, a class and a function shape; and the generic function a `gen` before `fn` makes |
 | [`Boru/Core/Make.lean`](Boru/Core/Make.lean) | `make`: a record instance, an options type, a class instance, a table, the conversions, a newtype as the target |
 | [`Boru/Core/Theorems/`](Boru/Core/Theorems) | what is proved |
 | [`Boru/Corespec/`](Boru/Corespec), [`Corespec.lean`](Corespec.lean) | the corpus notation, the fixture words, and the runner |
@@ -214,16 +215,30 @@ schema met as itself for its target only where it is written first
 carries its content where the evaluated type does not (NUR481), and a
 named type with a rule is not within the types under itself (NUR482);
 and of a schema of a function shape: a slot takes only an argument with
-a node (NUR483), and the schema's bare name admits nothing (NUR484).
+a node (NUR483), and the schema's bare name admits nothing (NUR484);
+and of a generic function: evidence that disagrees binds the parameter
+to the type `Disjunct`, of which nothing the call was made on is a
+member (NUR485); a slot of a parameter with no bound refuses a type
+(NUR486); a parameter with no evidence is not bound, and its default is
+never used (NUR487); a function value that was never bound is applied
+without its type parameters (NUR488); and a signature with a
+parameter's slot is tried before every other, a more specific one
+beside it never reached (NUR490); and of every function: a type shape
+a body leaves is resolved after its frame has unbound what it names
+(NUR489), and a typed container handed to a typed-container slot
+arrives without its members (NUR492).
 One more
 is recorded and not modelled: `make Integer` of a number text beyond 64
-bits is the processor's answer (NUR452). And on three the specification
+bits is the processor's answer (NUR452). And on four the specification
 states the rule where the kernel departs from it, with no row to pin
 them: a predicate's verdict memo hands a repeated candidate back as
 itself (NUR455); a function called between `gen` and its constructor
-takes the pending type parameters (NUR472); and a schema whose body
+takes the pending type parameters (NUR472); a schema whose body
 instantiates itself with a growing argument never ends in the kernel,
-where the model bounds the descent and refuses (NUR474).
+where the model bounds the descent and refuses (NUR474); and a type
+parameter bounded by `Any` or `None`, beside an `Any` slot of another
+signature, crashes the kernel where the function is defined, where the
+model orders the signatures and answers (NUR491).
 Each is marked where it is modelled and where it is pinned. One more is
 stated in the model as the kernel has it but cannot be written in the
 corpus notation: the value `none` in a declaration constrains nothing
@@ -234,7 +249,8 @@ rules it could state. Tail-call elision changes the answer of a callee that unbi
 its own parameter (NUR407): the kernel's own contract is that elision
 never shows, and the specification is that contract — its machine nests
 every call. And a function value all of whose parameters are unnamed takes
-its stack arguments bottom-up (NUR412), against the one argument rule the
+its stack arguments bottom-up (NUR412) — a host word's value among them,
+whose handler then never runs — against the one argument rule the
 specification states at every arity. And a union met inside a typed
 container comes back as the child type's zero (NUR423): the kernel hands
 back the union's payload retagged, a value no rule describes, where the

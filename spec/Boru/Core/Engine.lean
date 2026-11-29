@@ -25,6 +25,7 @@
 -/
 import Boru.Core.Match
 import Boru.Core.Truth
+import Boru.Core.Infer
 
 namespace Boru.Core
 
@@ -286,7 +287,7 @@ def commitBarrierForward (o : Oracle) (e : Engine) : Option Engine :=
 def answersItself (sigs : List Sig) (w : WordInfo) : Bool :=
   w.argCount.isNone && sigs.any fun s =>
     match s.impl with
-    | .boru (_ :: _) _ _ _ _ => true
+    | .boru (_ :: _) _ _ _ _ _ => true
     | _ => false
 
 /-- ARITY WIDENING (core/go `fnValueWouldWiden`). A function VALUE whose
@@ -1116,7 +1117,7 @@ def dispatchFnValue (nat : Natives) :
       -- carries. A function that is not anonymous is called (NUR417, as
       -- the kernel has it: the two differ by where they came from)
       let anonymous := sigs.any fun s => match s.impl with
-        | .boru _ _ true _ _ => true
+        | .boru _ _ true _ _ _ => true
         | _ => false
       if anonymous && !applied && p.positions.isEmpty then pure { e with ptr := e.ptr + 1 } else
       let fwdCount := (p.positions.filter (· > e.ptr)).length
@@ -1419,17 +1420,26 @@ def closeFrame (nat : Natives) : Nat → Engine → Nat → Nat → Except BoruE
       | none => pure e
 
 /-- Evaluate the pending containers a frame leaves, while the frame's
-    bindings are still live. -/
+    bindings are still live.
+
+    ONLY those. A TYPE SHAPE the body leaves — a typed container, a union
+    — is not a pending container: the names inside it are not resolved
+    here. They are resolved where the shape is consumed, or at the end of
+    the run — after the frame has unbound what it bound. So a function
+    that returns `[: T ]`, with `T` a type its own body defined or a type
+    parameter its call inferred, returns a list OF THE NAME: as the
+    kernel has it, not as it should be (NUR489). -/
 def evalFrameResidual (nat : Natives) : Nat → Engine → Nat → Except BoruError Engine
   | 0, _, _ => Engine.outOfFuel
   | fuel + 1, e, markerIdx =>
     let lo := scopeStart e.tape markerIdx
-    sweepRange nat fuel e lo markerIdx
+    sweepRange nat fuel e lo markerIdx false
 
-/-- Evaluate every pending container in `[i, hi)`. -/
-def sweepRange (nat : Natives) : Nat → Engine → Nat → Nat → Except BoruError Engine
-  | 0, _, _, _ => Engine.outOfFuel
-  | fuel + 1, e, i, hi =>
+/-- Evaluate every pending container in `[i, hi)` — and, where `shapes`
+    is set, resolve the type names inside every inert type shape there. -/
+def sweepRange (nat : Natives) : Nat → Engine → Nat → Nat → Bool → Except BoruError Engine
+  | 0, _, _, _, _ => Engine.outOfFuel
+  | fuel + 1, e, i, hi, shapes =>
     if i ≥ hi then pure e
     else match e.tok? i with
       | some v =>
@@ -1438,8 +1448,10 @@ def sweepRange (nat : Natives) : Nat → Engine → Nat → Nat → Except BoruE
           -- a signal the literal let out: it has no value, and the sweep
           -- stops for the run to resolve it
           if defs.flowing then pure { e with defs := defs } else
-          sweepRange nat fuel { e with tape := setAt e.tape i v', defs := defs } (i + 1) hi
-        else sweepRange nat fuel { e with tape := setAt e.tape i (resolveInert e.defs v) } (i + 1) hi
+          sweepRange nat fuel { e with tape := setAt e.tape i v', defs := defs } (i + 1) hi shapes
+        else if shapes then
+          sweepRange nat fuel { e with tape := setAt e.tape i (resolveInert e.defs v) } (i + 1) hi shapes
+        else sweepRange nat fuel e (i + 1) hi shapes
       | none => pure e
 
 /-- Run a matched signature: evaluate its pending container arguments,
@@ -1483,7 +1495,7 @@ def execMatch (nat : Natives) :
           let results ← f args stack
           pure { e with tape := splice e.tape base (e.ptr + 1 - base) results, ptr := base }
         | _ => Engine.err "internal_error" ("no full-stack handler for " ++ name)
-      | .boru _ _ _ _ _ => Engine.err "internal_error" "a boru body is not a full-stack handler"
+      | .boru _ _ _ _ _ _ => Engine.err "internal_error" "a boru body is not a full-stack handler"
       | .usurp _ _ => Engine.err "internal_error" "a usurp wrapper is not a full-stack handler"
     else do
       let (results, defs) ←
@@ -1504,7 +1516,24 @@ def execMatch (nat : Natives) :
           -- takes from the stack before it, what it takes forward after
           let k := args.length - min b args.length
           pure (.openParen :: args.take k ++ [orig] ++ (args.drop k).reverse ++ [.closeParen], e.defs)
-        | .boru body captured anonymous frameState returnPatterns =>
+        | .boru body captured anonymous frameState returnPatterns gen =>
+          -- AN ARGUMENT AT A TYPED-CONTAINER SLOT IS ITS MEET WITH THE
+          -- SLOT (core/go `RetagTypedContainerArgs`): the frame, its named
+          -- binding and the args list all hold the meet. For a plain list
+          -- or map that is the container itself, held to the slot's child
+          -- — nothing a program reads differently here. For a TYPED
+          -- container handed as the argument it is the meet of two TYPES:
+          -- the narrower child, and none of the members the argument was
+          -- written with — `[: Integer 1 2 ]` arrives empty (NUR492, as
+          -- the kernel has it)
+          let args := (s.params.zip args).map fun (p, a) =>
+            match p.pattern, a.unquote with
+            | some pat@(.typedList _ _), .typedList _ _ | some pat@(.typedList _ _), .typedMap _ _
+            | some pat@(.typedMap _ _), .typedList _ _ | some pat@(.typedMap _ _), .typedMap _ _ =>
+              match unifyO (oracleAt nat fuel e.defs).unarmed pat a.unquote with
+              | some m => if a.isQuoted then .quoted m else m
+              | none => a
+            | _, _ => a
           -- a call frame: bind the named parameters, splice the body in
           -- a paren group closed by the cleanup marker and return check
           -- a NAMED parameter binds its argument; an UNNAMED one's argument
@@ -1521,7 +1550,16 @@ def execMatch (nat : Natives) :
           -- installed function was asked when it was made; a function
           -- value is asked now, against the bindings of the call —
           -- before it binds anything of its own
-          let needsState := frameState.getD (bodyNeedsFrameState e.defs body)
+          -- A GENERIC function's frame always records it: the types its
+          -- call infers are bound above the snapshot, and end with it.
+          -- That is a call of a function with a NAME — one `def` bound,
+          -- or a call bound as a parameter. A function VALUE applied
+          -- where it was written, never bound, is applied without its
+          -- type parameters: its body reads them as undefined words
+          -- (core/go `execFnDefSig` against `buildFnBodyHandler`; NUR488,
+          -- as the kernel has it)
+          let generic := !gen.isEmpty && !name.isEmpty
+          let needsState := generic || frameState.getD (bodyNeedsFrameState e.defs body)
           let defs := (e.defs.pushBaseline needsState).pushArgs args
           -- a closure's captures go in first: a parameter of the same
           -- name shadows one
@@ -1545,6 +1583,10 @@ def execMatch (nat : Natives) :
           -- are bound: what the body binds above it ends with the frame.
           -- A leaf frame takes none (the same test as its baseline)
           let snap := if needsState then some defs.depths else none
+          -- WHAT THE CALL INFERS FOR ITS TYPE PARAMETERS, bound for the
+          -- body (core/go `InstallGenCallBindings`) — after the snapshot,
+          -- so the close's truncation is what unbinds them
+          let defs := if generic then defs.bindInferred gen s.params args else defs
           -- THE RESIDUAL RULE (core/go `ResidualEvalsInFrame`): the pending
           -- containers a body leaves are evaluated in the frame, while its
           -- bindings are live — unless the function is ANONYMOUS and its
@@ -1659,7 +1701,7 @@ def runSealed (nat : Natives) : Nat → Defs → List Value → Except BoruError
     -- has no value; the run that holds it resolves the signal
     if e.defs.flowing then pure ([], unwindFrames e.defs (e.tape.drop e.ptr)) else
     let unclosed := e.sealed
-    let e ← sweepRange nat fuel e 0 e.tape.length
+    let e ← sweepRange nat fuel e 0 e.tape.length true
     if e.defs.flowing then pure ([], e.defs) else
     if unclosed || e.tape.any Value.isOpenParen then
       Engine.err "syntax_error" "unmatched opening parenthesis"
@@ -1702,7 +1744,7 @@ def runRegion (nat : Natives) :
       { tape := .openParen :: inputs ++ body ++ [.closeParen], ptr := 1 + inputs.length,
         defs := defs, sealed := true }
     if e.defs.flowing then pure ([], unwindFrames e.defs (e.tape.drop e.ptr)) else
-    let e ← sweepRange nat fuel e 0 e.tape.length
+    let e ← sweepRange nat fuel e 0 e.tape.length true
     pure (e.tape, e.defs)
 
 /-- Run a program to its residual: step to the end, resolve what is
@@ -1726,7 +1768,7 @@ def runProgram (nat : Natives) :
     else do
       -- a mark or a move still on the tape belongs to no loop any more
       let e := { e with tape := e.tape.filter (!·.isLoopToken) }
-      let e ← sweepRange nat fuel e 0 e.tape.length
+      let e ← sweepRange nat fuel e 0 e.tape.length true
       if e.defs.flowing then outsideLoop e.defs else
       pure (e.tape, e.defs)
 

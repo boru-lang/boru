@@ -349,7 +349,7 @@ def parseTriples (d : Defs) : List Value → R (List Sig)
     let (returns, pats) ← parseReturns d output
     let bodyElems := (listElems? body).getD [body]
     let sig := Sig.mk ps.params returns (ps.barrier.getD ps.params.length)
-      (.boru bodyElems [] false none pats) false
+      (.boru bodyElems [] false none pats []) false
     pure (sig :: (← parseTriples d rest))
   | _ => pure []
 
@@ -385,7 +385,7 @@ def omissions (n : Nat) : List (List Bool) :=
     own pattern refuses, or whose type has no base value, adds nothing. -/
 def expandOptional (name : String) (s : Sig) : List Sig :=
   match s with
-  | .mk params returns barrier (.boru _ captured anonymous _ rpats) full =>
+  | .mk params returns barrier (.boru _ captured anonymous _ rpats gen) full =>
     let optIdx := (params.zipIdx.filter fun (p, _) => p.optional).map (·.2)
     let extra := (omissions optIdx.length).filterMap fun choice =>
       let omitted (i : Nat) : Bool :=
@@ -417,7 +417,7 @@ def expandOptional (name : String) (s : Sig) : List Sig :=
       | some call =>
         some (Sig.mk (kept.map fun p => .mk p.name p.type p.pattern false false false {}) returns
           (min barrier kept.length)
-          (.boru (.word { name := name } :: call) captured anonymous none rpats) full)
+          (.boru (.word { name := name } :: call) captured anonymous none rpats gen) full)
       | none => none
     s :: extra
   | s => [s]
@@ -438,7 +438,7 @@ def overlap (a b : List Sig) : Bool :=
     name as it is. -/
 def install (d : Defs) (name : String) : Value → Defs
   | .fn _ sigs ident pred =>
-    let isBoru (s : Sig) : Bool := match s with | .mk _ _ _ (.boru _ _ _ _ _) _ => true | _ => false
+    let isBoru (s : Sig) : Bool := match s with | .mk _ _ _ (.boru _ _ _ _ _ _) _ => true | _ => false
     -- a redefinition REPLACES: the entries of the name it overlaps go —
     -- but for a HOST word's, whose signatures are locked (core/go
     -- `hasLockedSig`): a function defined over a host word of the same
@@ -453,8 +453,8 @@ def install (d : Defs) (name : String) : Value → Defs
       else kept.reverse.foldl (fun acc v => acc.push name v) (d.popTo name 0)
     let compiled := (sigs.flatMap fun s => if isBoru s then expandOptional name s else [s]).map fun s =>
       match s with
-      | .mk ps rs b (.boru body captured anonymous _ rpats) full =>
-        Sig.mk ps rs b (.boru body captured anonymous (some (bodyNeedsFrameState d body)) rpats) full
+      | .mk ps rs b (.boru body captured anonymous _ rpats gen) full =>
+        Sig.mk ps rs b (.boru body captured anonymous (some (bodyNeedsFrameState d body)) rpats gen) full
       | s => s
     d.push name (.fn name compiled ident pred)
   -- A FUNCTION SHAPE is no value to bind: `def name shape` REMOVES — for

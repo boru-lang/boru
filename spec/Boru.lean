@@ -8,6 +8,7 @@ import Boru.Core.Compare
 import Boru.Core.Unify
 import Boru.Core.Match
 import Boru.Core.Truth
+import Boru.Core.Infer
 import Boru.Core.Engine
 import Boru.Core.FnSpec
 import Boru.Core.TypeInstall
@@ -40,5 +41,6 @@ import Boru.Core.Theorems.Class
 import Boru.Core.Theorems.Table
 import Boru.Core.Theorems.Surface
 import Boru.Core.Theorems.Generic
+import Boru.Core.Theorems.GenericFn
 import Boru.Core.Theorems.TypesUnder
 

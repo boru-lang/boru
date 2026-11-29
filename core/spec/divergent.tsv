@@ -3448,3 +3448,94 @@ run ; typeq Zz ( refineq TypeParam ) ; typeq R ( genq [q A ] recq [q {q value: A
 run ; typeq Zz ( refineq TypeParam ) ; typeq F ( genq [q T ] fnsig [q [q Zz ] [q T ] ] ) ; ofq F [q Integer ]	FunctionSignature({[{[{ Zz <nil> false false}] [Integer]}]})	ERROR:undefined_word	nor is a slot typed by it rewritten
 run ; typeq F ( genq [q Scalar/Number/Integer ] fnsig [q [q Integer ] [q Integer ] ] ) ; ofq F [q String ]	FunctionSignature({[{[{ Integer <nil> false false}] [Integer]}]})	ERROR:undefined_word	A PARAMETER NAMED AS A BUILTIN'S PATH is not that builtin: slots typed `Integer` stay `Integer`
 run ; typeq F ( genq [q Scalar/Number/Integer T ] fnsig [q [q Integer ] [q T ] ] ) ; ofq F [q String Boolean ]	FunctionSignature({[{[{ Integer <nil> false false}] [Boolean]}]})	ERROR:undefined_word	while the slot typed by a parameter beside it is rewritten
+
+# --- a generic function: `genq [q T ] fn [q … ]` — each call infers its type parameters ---
+# `fn` takes the type parameters a `genq` left pending (basic's `FnHandler`,
+# `FnConstruct`): the specification is read while they are bound, so a slot
+# `x:T` is typed by the placeholder, and the parameters ride the function.
+# A call infers what each stands for from its arguments (core/go
+# `InferGenBindings`) and binds it, as a TYPE, for the body; the frame's
+# close unbinds it. core/ts has no function-spec reader and no generics.
+run ; def idf ( genq [q T ] fn [q [q x:T ] [q T ] [q x ] ] ) ; idf 5 idf 'a'	5 'a'	ERROR:undefined_word	A GENERIC FUNCTION: a slot typed by a type parameter with no bound takes any value
+run ; def idf ( genq [q T ] fn [q [q x:T ] [q T ] [q x ] ] ) ; idf/v	fn [[x:T][T][x]]	ERROR:undefined_word	it renders with the parameter's name where a type would stand
+run ; def ty ( genq [q T ] fn [q [q x:T ] [q Any ] [q T ] ] ) ; ty 5	Integer	ERROR:undefined_word	THE CALL BINDS THE PARAMETER for the body, as a type: what it stands for is the argument's type
+run ; def ty ( genq [q T ] fn [q [q x:T ] [q Any ] [q T ] ] ) ; ty true ty [ 1 2 ] ty { a: 1 } ty none	Boolean List Map None	ERROR:undefined_word	whatever the argument is
+run ; def ty ( genq [q T ] fn [q [q x:T ] [q Any ] [q T ] ] ) ; ty negq/v	Function	ERROR:undefined_word	a function's is `Function`
+run ; def ty ( genq [q T ] fn [q [q x:T ] [q Any ] [q T ] ] ) ; ty 'a' ty ''	ProperString EmptyString	ERROR:undefined_word	THE EVIDENCE IS THE NODE THE VALUE SITS AT: a String is evidence of `ProperString`, or `EmptyString` — not of `String` (NUR476, as the kernel has it)
+run ; typeq P ( refineq Integer ) ; typeq C ( classq {q a: Integer } ) ; def ty ( genq [q T ] fn [q [q x:T ] [q Any ] [q T ] ] ) ; ty ( tagq P 5 ) ty ( makeq C { a: 1 } )	P C	ERROR:undefined_word	a tagged value's is its newtype, an instance's its class
+run ; typeq P ( refineq Integer ) ; def tg ( genq [q T ] fn [q [q x:T ] [q Any ] [q tagq T 7 ] ] ) ; tg ( tagq P 5 ) P	7 P	ERROR:undefined_word	and the body's `T` IS that newtype: a value tagged with it is a `P`
+run ; typeq T ( refineq Integer ) ; def ty ( genq [q T ] fn [q [q x:T ] [q Any ] [q T ] ] ) ; ty 'a' T	ProperString T	ERROR:undefined_word	THE BINDING ENDS WITH THE FRAME: a type of the same name is shadowed in the body, and read again after it
+run ; def un ( genq [q T ] fn [q [q T ] [q Any Any ] [q T ] ] ) ; un 5	5 Integer	ERROR:undefined_word	an UNNAMED slot typed by the parameter: the argument is the frame's stack data, and evidence all the same
+run ; def un ( genq [q T ] fn [q [q T ] [q Any ] [q T ] ] ) ; 5 un un/u 6	Integer Integer	ERROR:undefined_word	from the stack, or reversed: however the call collected it
+run ; def pr ( genq [q T U ] fn [q [q x:T y:U ] [q Any Any ] [q T U ] ] ) ; pr 5 'a'	Integer ProperString	ERROR:undefined_word	TWO PARAMETERS, each from its own slot
+run ; def pr ( genq [q T U ] fn [q [q x:U y:T ] [q Any Any ] [q T U ] ] ) ; pr 5 'a'	ProperString Integer	ERROR:undefined_word	whichever slot it is
+
+# --- a generic function: the body reads the parameter as a type --------------------
+run ; typeq Box ( genq [q V ] recq [q {q value: V } ] ) ; def bx ( genq [q T ] fn [q [q x:T ] [q Any ] [q ofq Box [q T ] ] ] ) ; bx 5	record{value:Integer}	ERROR:undefined_word	IN THE BODY THE PARAMETER IS A TYPE: an instantiation is made with it
+run ; typeq Box ( genq [q V ] recq [q {q value: V } ] ) ; def bx ( genq [q T ] fn [q [q x:T ] [q Any ] [q makeq ( ofq Box [q T ] ) { value: x } ] ] ) ; bx 5	{value:5}	ERROR:undefined_word	and a value made over that
+run ; def rc ( genq [q T ] fn [q [q x:T ] [q Any ] [q recq [q {q a: T } {q b: [: T ] } ] ] ] ) ; rc 5	record{a:Integer b:[:Integer]}	ERROR:undefined_word	a record's fields are typed by it
+run ; def bd ( genq [q T ] fn [q [q x:T ] [q Any ] [q def y T ; y ] ] ) ; bd 5	Integer	ERROR:undefined_word	it is bound like any type
+run ; def bd ( genq [q T ] fn [q [q x:T ] [q Any ] [q unifyq 7 T ] ] ) ; bd 5 bd 'a'	true false	ERROR:undefined_word	and unifies as the type it stands for
+run ; def a ( genq [q T ] fn [q [q x:T ] [q Any Any ] [q b 'a' T ] ] ) ; def b ( genq [q T ] fn [q [q x:T ] [q Any ] [q T ] ] ) ; a 5	ProperString Integer	ERROR:undefined_word	EVERY CALL HAS ITS OWN BINDING: a generic function called from another's body binds the name anew, and the caller's is read again after it
+run ; def rec ( genq [q T ] fn [q [q x:T n:Integer ] [q Any ] [q ifq [q unifyq n 0 ] [q T ] [q rec 'a' 0 ] ] ] ) ; rec 5 1	ProperString	ERROR:undefined_word	a call of itself too
+run ; def two ( genq [q T ] fn [q [q x:T ] [q Any ] [q T ] [q n:Integer y:T ] [q Any ] [q T ] ] ) ; two 5 'a' ; two 'a'	ProperString ProperString	ERROR:undefined_word	SEVERAL SIGNATURES share the parameters: the one the call takes is the one read for evidence
+
+# --- a generic function: evidence from a typed container, and evidence that disagrees ---
+run ; def ms ( genq [q T ] fn [q [q {: T } ] [q Any Any ] [q T ] ] ) ; ms { a: 1 b: 2 }	{a:1 b:2} Integer	ERROR:undefined_word	A TYPED CONTAINER OF THE PARAMETER: each member's type is evidence
+run ; def ms ( genq [q T ] fn [q [q {: T } ] [q Any ] [q T ] ] ) ; ms/v	fn [[:Map][Any][T]]	ERROR:undefined_word	(the slot is a Map with the typed map as its pattern)
+run ; def ms ( genq [q T ] fn [q [q {: T } ] [q Any Any ] [q T ] ] ) ; ms {: Integer a: 1 }	{:Integer} Integer	ERROR:undefined_word	of a TYPED map handed as the argument, its child is — and the argument arrives as its meet with the slot, without the members it was written with (NUR492)
+run ; def pr ( genq [q T ] fn [q [q x:T y:T ] [q Any ] [q T ] ] ) ; pr 5 6	Integer	ERROR:undefined_word	EVIDENCE FROM SEVERAL SLOTS that agrees is that type
+run ; def pr ( genq [q T ] fn [q [q x:T y:T ] [q Any ] [q T ] ] ) ; pr 5 'a'	Disjunct	ERROR:undefined_word	NUR485: evidence that DISAGREES is a union — nothing is refused — but the name is bound to the NODE a union sits at: the body reads `T` as the type `Disjunct`
+run ; def pr ( genq [q T ] fn [q [q x:T y:T ] [q Any Any ] [q unifyq 7 T unifyq 'b' T ] ] ) ; pr 5 'a'	false false	ERROR:undefined_word	NUR485: of which neither an Integer nor a String is a member, though the call was made on both
+run ; def pr ( genq [q T ] fn [q [q x:T y:T ] [q Any ] [q recq [q {q a: T } ] ] ] ) ; pr 5 'a'	record{a:Integer tor ProperString}	ERROR:undefined_word	NUR485: only a reader that asks what the name was DECLARED with gets the union — a record's field
+run ; def ms ( genq [q T ] fn [q [q {: T } ] [q Any Any ] [q T ] ] ) ; ms { a: 1 b: 'x' }	{a:1 b:'x'} Disjunct	ERROR:undefined_word	NUR485: from one container's members the same
+
+# --- a generic function: a parameter with no evidence, a bound, and the declared returns ---
+run ; typeq T ( refineq Integer ) ; def ne ( genq [q T ] fn [q [q x:Any ] [q Any ] [q T ] ] ) ; ne 5	T	ERROR:undefined_word	NUR487: A PARAMETER WITH NO EVIDENCE IS NOT BOUND: the body reads whatever the name is bound to outside — here a type of the same name; with none, an undefined word
+run ; typeq T ( refineq Integer ) ; def ne ( genq [q p( T defaultq Integer ) ] fn [q [q x:Any ] [q Any ] [q T ] ] ) ; ne 5	T	ERROR:undefined_word	NUR487: and its DEFAULT is not used — where a schema's stands in for a missing argument
+run ; def ne ( genq [q T U ] fn [q [q x:T ] [q Any ] [q T ] ] ) ; ne 5	Integer	ERROR:undefined_word	(a parameter the body does not read is no error unbound)
+run ; typeq T ( refineq Integer ) ; def ms ( genq [q T ] fn [q [q {: T } ] [q Any Any ] [q T ] ] ) ; ms { }	{} T	ERROR:undefined_word	NUR487: an empty container gives none
+run ; def bd ( genq [q p( T extendsq Integer ) ] fn [q [q x:T ] [q Any ] [q T ] ] ) ; bd 5	Integer	ERROR:undefined_word	A BOUND: the slot takes what the bound takes
+run ; def bd ( genq [q p( T extendsq Integer ) ] fn [q [q x:T ] [q Any ] [q T ] ] ) ; bd 'a'	ERROR:signature_error	ERROR:undefined_word	and refuses the rest: no signature matches
+run ; def bd ( genq [q p( T extendsq d( Integer String ) ) ] fn [q [q x:T ] [q Any ] [q T ] ] ) ; bd 'a' bd 5	ProperString Integer	ERROR:undefined_word	a bound that is a union
+run ; typeq C ( classq {q a: Integer } ) ; def bd ( genq [q p( T extendsq C ) ] fn [q [q x:T ] [q Any ] [q T ] ] ) ; bd ( makeq C { a: 1 } )	C	ERROR:undefined_word	a bound that is a class
+run ; def bd ( genq [q T p( U extendsq T ) ] fn [q [q x:T y:U ] [q Any Any ] [q T U ] ] ) ; bd 5 'a'	Integer ProperString	ERROR:undefined_word	a bound that names an earlier parameter is that parameter's PLACEHOLDER, not what the call inferred for it: it admits anything (NUR471)
+run ; def idf ( genq [q T ] fn [q [q x:T ] [q T ] [q x ] ] ) ; idf Integer	ERROR:signature_error	ERROR:undefined_word	NUR486: A SLOT OF A PARAMETER WITH NO BOUND REFUSES A TYPE — the one value an `Any` slot takes and it does not
+run ; def rt ( genq [q T ] fn [q [q x:T ] [q T ] [q 'a' ] ] ) ; rt 5	'a'	ERROR:undefined_word	A DECLARED RETURN OF THE PARAMETER is checked against the PLACEHOLDER, not what the call inferred: with no bound it admits anything
+run ; def rt ( genq [q p( T extendsq Integer ) ] fn [q [q x:T ] [q T ] [q 6 ] ] ) ; rt 5	6	ERROR:undefined_word	under a bound, what the bound takes
+run ; def rt ( genq [q p( T extendsq Integer ) ] fn [q [q x:T ] [q T ] [q 'a' ] ] ) ; rt 5	ERROR:type_error	ERROR:undefined_word	and the rest is a type error
+
+# --- a generic function: the word written after it, and the order its signatures are tried in ---
+run ; def bd ( genq [q p( T extendsq Integer ) ] fn [q [q x:T ] [q Any ] [q T ] ] ) ; bd foo	ERROR:signature_error	ERROR:undefined_word	THE PLAN'S PROBE — the stand-in for what a word written after the function will be — is taken as the BOUND takes it: an Integer bound does not claim an unbound word, and no signature matches (with no bound the slot claims it, and the word, stepped, is what fails)
+run ; def bd ( genq [q p( T extendsq Integer ) ] fn [q [q x:T ] [q Any ] [q T ] ] ) ; bd true	ERROR:signature_error	ERROR:undefined_word	nor `true`
+run ; def bd ( genq [q p( T extendsq Boolean ) ] fn [q [q x:T ] [q Any ] [q T ] ] ) ; bd true	Boolean	ERROR:undefined_word	and a Boolean bound does
+run ; def bd ( genq [q T p( U extendsq T ) ] fn [q [q x:U ] [q Any ] [q U ] ] ) ; bd true	Boolean	ERROR:undefined_word	a bound that is another parameter, as that parameter's own bound does
+run ; def f ( genq [q T ] fn [q [q x:T ] [q ] [q 1 ] [q n:Integer ] [q ] [q 2 ] ] ) ; f 5	1	ERROR:undefined_word	NUR490: A SIGNATURE WITH A PARAMETER'S SLOT IS TRIED FIRST — before a more specific slot in its place, which is then never reached
+run ; def f ( genq [q T ] fn [q [q n:Integer ] [q ] [q 2 ] [q x:T ] [q ] [q 1 ] ] ) ; f 5	1	ERROR:undefined_word	NUR490: in whichever order they are written
+run ; def f ( genq [q p( T extendsq Integer ) ] fn [q [q x:T ] [q ] [q 1 ] [q 5 ] [q ] [q 2 ] ] ) ; f 5	1	ERROR:undefined_word	NUR490: before a literal pattern, even under a bound of the pattern's own type
+run ; def f ( fn [q [q x:Scalar ] [q ] [q 1 ] [q n:Integer ] [q ] [q 2 ] ] ) ; f 5	2	ERROR:undefined_word	(where two types are ordered the more specific first)
+run ; def f ( genq [q T U ] fn [q [q x:T ] [q ] [q 1 ] [q y:U ] [q ] [q 2 ] ] ) ; f 5	2	ERROR:undefined_word	NUR490: between two parameters' slots the NAME decides — the later in the alphabet first — whatever their bounds
+run ; def f ( genq [q p( T extendsq Integer ) p( U extendsq Scalar ) ] fn [q [q x:T ] [q ] [q 1 ] [q y:U ] [q ] [q 2 ] ] ) ; f 5	2	ERROR:undefined_word	NUR490: the wider bound before the narrower
+
+# --- a generic function that was never bound, and a type shape a function leaves ---
+run genq [q T ] fn [q [q x:T ] [q Any ] [q x ] ] 5	5	ERROR:undefined_word	A GENERIC FUNCTION VALUE, applied where it is written: the slot takes the argument
+run ; typeq T ( refineq Integer ) ; genq [q T ] fn [q [q x:T ] [q Any ] [q T ] ] 5	T	ERROR:undefined_word	NUR488: but a function value that was never bound is applied WITHOUT its type parameters — the body reads whatever the name is bound to outside; with nothing, an undefined word
+run ; def g ( fn [q [q h:Any ] [q Any ] [q h 5 ] ] ) ; g ( genq [q T ] fn [q [q x:T ] [q Any ] [q T ] ] )	Integer	ERROR:undefined_word	NUR488: bound as a named parameter and called by that name, it has them
+run ; def ty ( genq [q T ] fn [q [q x:T ] [q Any ] [q T ] ] ) ; ty/v rawmq/s 5	Integer	ERROR:undefined_word	an installed function's value, handed back and applied, has them too
+run ; def f ( genq [q T ] fn [q [q x:T ] [q Any ] [q [: T ] ] ] ) ; f 1	[:T/q]	ERROR:undefined_word	NUR489: A TYPE SHAPE A FUNCTION LEAVES is not resolved in its frame: the name inside it is read after the frame has unbound it, and the list is of the NAME
+run ; def f ( genq [q T ] fn [q [q x:T ] [q Any ] [q {: T } ] ] ) ; f 1	{:T/q}	ERROR:undefined_word	NUR489: a typed map the same
+run ; def f ( genq [q T ] fn [q [q x:T ] [q Any ] [q [ T ] ] ] ) ; f 1	[Integer]	ERROR:undefined_word	(a PENDING list is evaluated in the frame, and holds the type)
+run ; def f ( genq [q T ] fn [q [q x:T ] [q Any ] [q unifyq [ 1 2 ] [: T ] ] ] ) ; f 1	true	ERROR:undefined_word	(and a shape CONSUMED in the body is resolved where it is consumed)
+run ; def f ( fn [q [q x:Any ] [q Any ] [q def y 1 ; typeq K Integer ; [: K ] ] ] ) ; f 1	[:K/q]	ERROR:undefined_word	NUR489: no generic is needed: a type the body defined, in a frame that unbinds what its body bound
+run ; def f ( fn [q [q x:Any ] [q Any ] [q typeq K Integer ; [: K ] ] ] ) ; f 1 ; K	[:Integer] Integer	ERROR:undefined_word	(a frame that binds nothing of its own unbinds nothing: the type outlives the call, and the shape is resolved to it)
+
+# --- an argument at a typed-container slot is its meet with the slot ---------------
+run ; def f ( fn [q [q {: Integer } ] [q Any ] [q ] ] ) ; f { a: 1 }	{a:1}	ERROR:undefined_word	A MAP AT A TYPED-MAP SLOT is the map
+run ; def f ( fn [q [q {: Integer } ] [q Any ] [q ] ] ) ; f {: Integer a: 1 b: 2 }	{:Integer}	ERROR:undefined_word	NUR492: A TYPED MAP HANDED AS THE ARGUMENT ARRIVES EMPTY: the frame holds its meet with the slot, and the meet of two types has no members
+run ; def f ( fn [q [q {: Integer } ] [q Any ] [q argsq ] ] ) ; f {: Integer a: 1 }	[{:Integer}]	ERROR:undefined_word	NUR492: in the args list too
+run ; def f ( fn [q [q {: Integer } ] [q Any ] [q ] ] ) ; f {: Number a: 1 }	{:Integer}	ERROR:undefined_word	NUR492: with the narrower child of the two
+run ; def f ( fn [q [q m:Map ] [q Any ] [q m ] ] ) ; f {: Integer a: 1 }	{:Integer a:1}	ERROR:undefined_word	(a slot that is no typed container hands it on whole)
+
+# --- `genq` with no constructor to take it -----------------------------------------
+run genq [q T ] afn x [q T ]	ERROR:gen_without_constructor	ERROR:undefined_word	A CLOSURE BUILDER IS NO CONSTRUCTOR for type parameters: they are left pending, and the run ends on them
+run genq [q T ] fn [q [q x:T ] ]	ERROR:fn_invalid_spec	ERROR:undefined_word	a specification the reader refuses is the reader's error
