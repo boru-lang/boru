@@ -164,4 +164,30 @@ theorem a_union_prints_a_named_enumeration_with_no_grouping :
     out (named "E" [int 2, int 1, int 2] ++ [.disjunct [w "E", int 5]]) = "5 tor 2 tor 1 tor 2" := by
   native_decide
 
+/-- WHEREVER A UNION HAS A RULE OF ITS OWN, AN ENUMERATION HAS THE SAME
+    ONE. Its complement is a union's: a type is not tested for being
+    inside it, and passes — the type `Enum` too. As an options field its
+    default is the first alternative it was WRITTEN with, where a
+    union's is the first in the total order, and a value of that
+    alternative's type is taken. Written as a parameter's type it is a
+    pattern over `Any`. And a name bound to one is handed back as the
+    node it is: its meet with itself is equal to it. -/
+theorem an_enumeration_has_a_unions_rules :
+    out ([w "meetq", .openParen, w "notq"] ++ enumq [w "a", w "b"] ++ [.closeParen, .typeLit "Type/Disjunct/Enum"])
+      = "Enum" ∧
+    out ([w "meetq", .openParen, w "notq"] ++ enumq [w "a", w "b"] ++ [.closeParen, .typeLit TAtom]) = "Atom" ∧
+    out (colour ++ [w "meetq", .openParen, w "notq", w "Color", .closeParen, .typeLit "Type/Disjunct/Enum"])
+      = "Enum" ∧
+    out (colour ++ [w "meetq", .openParen, w "notq", w "Color", .closeParen, w "Color"]) = "ERROR:fixture_no_meet" ∧
+    (optionsDefault (.enumOf [int 2, int 1]) == some (int 2)) = true ∧
+    (optionsDefault (.disjunct (simplifyDisjunctAlts [int 2, int 1])) == some (int 1)) = true ∧
+    out (named "E" [int 2, int 1] ++ [w "meetq", .openParen, w "makeq", .typeLit TOptions,
+      .map [("a", w "E")] false, .closeParen, .map [] false]) = "{a:2}" ∧
+    out (named "E" [int 2, int 1] ++ [w "meetq", .openParen, w "makeq", .typeLit TOptions,
+      .map [("a", w "E")] false, .closeParen, .map [("a", int 3)] false]) = "{a:3}" ∧
+    out (named "E" [int 2, int 1] ++ [w "meetq", .openParen, w "makeq", .typeLit TOptions,
+      .map [("a", w "E")] false, .closeParen, .map [("a", .str "x")] false]) = "ERROR:fixture_no_meet" ∧
+    out (colour ++ [.openParen, w "meetq", w "Color", w "Color", .closeParen, w "eqq", w "Color"]) = "true" := by
+  native_decide
+
 end Boru.Core.EnumThm

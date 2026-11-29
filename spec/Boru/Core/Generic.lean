@@ -41,7 +41,7 @@ def holdsParam (isParam : TypeId → Bool) : Nat → Value → Bool
     | .classType _ _ _ _ fs => fs.any fun (_, x) => holdsParam isParam fuel x
     | .typedList c _ => holdsParam isParam fuel c
     | .typedMap c _ => holdsParam isParam fuel c
-    | .disjunct alts => alts.any (holdsParam isParam fuel)
+    | .disjunct alts | .enumOf alts => alts.any (holdsParam isParam fuel)
     | .negation inner => holdsParam isParam fuel inner
     | .instRef head args => holdsParam isParam fuel head || args.any (holdsParam isParam fuel)
     -- a function shape: a slot's type or pattern, or a return. A slot
@@ -103,7 +103,7 @@ def boundNode? : Value → Option TypeId
     asked. -/
 def reachesUnguarded (path : TypeId) : Value → Bool
   | .named p (.typeParam _ _ _) => p == path
-  | .disjunct alts => anyReaches path alts
+  | .disjunct alts | .enumOf alts => anyReaches path alts
   | .negation inner => reachesUnguarded path inner
   | _ => false
 where
@@ -371,6 +371,9 @@ def subst (o : Oracle) (self : Option (TypeId × Value)) (bind : List (String ×
     | .disjunct alts => do
       let (alts, d) ← substList o self bind fuel d alts
       pure (.disjunct alts, d)
+    | .enumOf alts => do
+      let (alts, d) ← substList o self bind fuel d alts
+      pure (.enumOf alts, d)
     | .negation inner => do
       let (inner, d) ← subst o self bind fuel d inner
       pure (.negation inner, d)

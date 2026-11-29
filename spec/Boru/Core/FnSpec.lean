@@ -85,7 +85,7 @@ def boundType (d : Defs) (name : String) : Option (TypeId × Option Value) :=
   -- a VALUE binding that holds a type a program minted names that type
   -- too: the node, with its membership rule
   | some (.named path body) => some (path, some (.named path body))
-  | some (.disjunct _) | some (.negation _) | some (.bounded _ _ _ _ _) | some (.typedList _ _)
+  | some (.disjunct _) | some (.enumOf _) | some (.negation _) | some (.bounded _ _ _ _ _) | some (.typedList _ _)
   | some (.typedMap _ _) | some (.fn _ _ _ _) => some (TAny, none)
   | _ => none
 
@@ -180,7 +180,7 @@ def resolveFieldType (d : Defs) (v : Value) : R Value :=
   | .word w => pure (named w.name true)
   | .str s => pure (named s false)
   | .atom s => pure (named s false)
-  | .disjunct _ | .typedList _ _ | .typedMap _ _ => pure (resolveWordsDeepWith d.typeBody? v)
+  | .disjunct _ | .enumOf _ | .typedList _ _ | .typedMap _ _ => pure (resolveWordsDeepWith d.typeBody? v)
   | .list _ _ => unmodelled
   | v => pure v
 
@@ -222,6 +222,8 @@ def resolveSigType (d : Defs) : Value → R (TypeId × Option Value)
           if looksLikeTypeName s then throw s!"unknown type {s}"
           else pure (TString, some (.str s))
   | .disjunct alts => pure (TAny, some (.disjunct alts))
+  -- an enumeration the same: `Any`, with itself as the pattern
+  | v@(.enumOf _) => pure (TAny, some v)
   -- a complement, like a union, is `Any` with itself as the pattern
   | v@(.negation _) => pure (TAny, some v)
   -- a bounded scalar written in place: the slot is its BASE, and the
@@ -379,7 +381,7 @@ def parseParamsWith (run : Option Run) (d : Defs) : List Value → Params → R 
       -- optional, or the name's `?` did. The others are dropped, and the
       -- parameter no longer takes them (NUR495, as the kernel has it)
       let (typeVal, optional) := match typeVal with
-        | .disjunct alts =>
+        | .disjunct alts | .enumOf alts =>
           if optional || alts.any (fun (a : Value) => a.isNoneShape) then
             ((alts.find? fun (a : Value) => !a.isNoneShape).getD typeVal, true)
           else (typeVal, optional)

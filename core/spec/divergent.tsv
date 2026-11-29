@@ -4651,3 +4651,35 @@ run ; typeq Color ( enumq [q red green blue ] ) ; Color deqq ( enumq [q red gree
 run ; typeq Color ( enumq [q red green blue ] ) ; Color tcmpq ( enumq [q red green blue ] )	1	ERROR:undefined_word	the named type sorts after it
 run ; typeq Color ( enumq [q red green blue ] ) ; Color cmpq Color	0	ERROR:undefined_word	and ties with itself
 run ; def e ( enumq [q b a ] ) ; e/v eqq e/v	true	ERROR:undefined_word	a name bound to one, read twice
+
+# --- an enumeration inside a complement --------------------------------------------
+run meetq ( notq ( enumq [q a b ] ) ) Enum	Enum	ERROR:undefined_word	THE COMPLEMENT OF AN ENUMERATION IS THE COMPLEMENT OF A UNION: a TYPE is not tested for being inside it, and passes — the type `Enum` itself, which is the node the enumeration sits at
+run meetq Enum ( notq ( enumq [q a b ] ) )	Enum	ERROR:undefined_word	from either side
+run meetq ( notq ( enumq [q a b ] ) ) Disjunct	Disjunct	ERROR:undefined_word	the type above it
+run meetq ( notq ( enumq [q a b ] ) ) Atom	Atom	ERROR:undefined_word	the type of its alternatives
+run meetq ( notq ( enumq [q a b ] ) ) Any	tnot (a tor b)	ERROR:undefined_word	`Any` leaves the complement whole
+run ; typeq Color ( enumq [q red green blue ] ) ; meetq ( notq Color ) Enum	Enum	ERROR:undefined_word	of a named one the same
+run ; typeq Color ( enumq [q red green blue ] ) ; meetq ( notq Color ) Atom	Atom	ERROR:undefined_word	every type passes
+run ; typeq Color ( enumq [q red green blue ] ) ; meetq ( notq Color ) Color	ERROR:fixture_no_meet	ERROR:undefined_word	but the named type itself: it is wholly inside its own complement
+
+# --- an enumeration as an options field --------------------------------------------
+run ; typeq E ( enumq [q 2 1 ] ) ; ( makeq Options {q a: E } )	options{a:2 tor 1}	ERROR:undefined_word	AN OPTIONS FIELD THAT NAMES AN ENUMERATION HOLDS ITS ALTERNATIVES, as written
+run ; typeq E ( enumq [q 2 1 ] ) ; meetq ( makeq Options {q a: E } ) {q }	{a:2}	ERROR:undefined_word	ITS DEFAULT IS THE FIRST ALTERNATIVE IT WAS WRITTEN WITH
+run ; typeq U d( 2 1 ) ; meetq ( makeq Options {q a: U } ) {q }	{a:1}	ERROR:undefined_word	where a union's is the first in the total order
+run ; typeq E ( enumq [q 2 1 ] ) ; meetq ( makeq Options {q a: E } ) {q a: 1 }	{a:1}	ERROR:undefined_word	a value that is an alternative is taken
+run ; typeq E ( enumq [q 2 1 ] ) ; meetq ( makeq Options {q a: E } ) {q a: 3 }	{a:3}	ERROR:undefined_word	and so is any value of the first alternative's base type: an alternative that is a value is a DEFAULT, and a default takes its type
+run ; typeq E ( enumq [q 2 1 ] ) ; meetq ( makeq Options {q a: E } ) {q a: 'x' }	ERROR:fixture_no_meet	ERROR:undefined_word	a value of another type is refused
+run ; typeq Color ( enumq [q red green blue ] ) ; meetq ( makeq Options {q a: Color } ) {q }	{a:red/q}	ERROR:undefined_word	of atoms: the first written
+run ; typeq Color ( enumq [q red green blue ] ) ; meetq ( makeq Options {q a: Color } ) {q a: pink/q }	{a:pink/q}	ERROR:undefined_word	and any atom is taken
+
+# --- a named enumeration is handed back as the node it is --------------------------
+run ; typeq Color ( enumq [q red green blue ] ) ; ( meetq Color Color ) eqq Color	true	ERROR:undefined_word	THE MEET OF A NAMED ENUMERATION WITH ITSELF IS THAT TYPE — the node, equal to itself
+run ; typeq Color ( enumq [q red green blue ] ) ; def x ( meetq Color Color ) ; x eqq Color	true	ERROR:undefined_word	bound to a name too
+run ; typeq Color ( enumq [q red green blue ] ) ; ( meetq Color Color ) tcmpq Color	0	ERROR:undefined_word	and it ties with itself
+
+# --- an enumeration as a parameter's type ------------------------------------------
+run ; typeq E ( enumq [q 2 1 ] ) ; def f ( fn [q [q n: p( enumq [q 2 1 ] ) ] [q Any ] [q n ] ] ) ; f 2	2	ERROR:undefined_word	AN ENUMERATION WRITTEN AS A PARAMETER'S TYPE IS A PATTERN, as a union is: the slot is `Any`, and the argument must be an alternative
+run ; typeq E ( enumq [q 2 1 ] ) ; def f ( fn [q [q n: p( enumq [q 2 1 ] ) ] [q Any ] [q n ] ] ) ; f 3	ERROR:signature_error	ERROR:undefined_word	or the call is refused
+run ; typeq E ( enumq [q 2 1 ] ) ; def f ( fn [q [q n: p( enumq [q 2 1 ] ) ] [q Any ] [q n ] ] ) ; f/v	fn [[n:Any][Any][n]]	ERROR:undefined_word	the function prints the slot as `Any`
+run ; typeq E ( enumq [q 2 1 ] ) ; def f ( fn [q [q n?:E ] [q Any ] [q n ] ] ) ; f 2	2	ERROR:undefined_word	a named one, optional: an alternative is taken
+run ; typeq E ( enumq [q 2 1 ] ) ; def f ( fn [q [q n?:E ] [q Any ] [q n ] ] ) ; f 3	ERROR:signature_error	ERROR:undefined_word	and another value refused

@@ -579,10 +579,11 @@ def isTypeParam : Value → Bool | named _ (typeParam _ _ _) => true | _ => fals
 def isTypesUnder : Value → Bool | typesUnder _ _ => true | _ => false
 
 /-- AN ENUMERATION READ AS THE UNION IT IS: its alternatives, as it
-    holds them — itself, or the content of a name bound to one. -/
+    holds them. (A NAME bound to one is left the node it is: the rules
+    that read a named type's content read an enumeration's as a union's,
+    and what they hand back is the node, not a copy of it.) -/
 def asUnion : Value → Value
   | enumOf alts => disjunct alts
-  | named path (enumOf alts) => named path (disjunct alts)
   | v => v
 
 /-- The lattice node a value sits at — its `Parent` in the kernel. A bare
