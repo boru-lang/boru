@@ -139,6 +139,20 @@ def sugarDebug (kind : String) (n : Int) (name src : String) (items : List Strin
   else if kind == "type-bound" then "sugar(type-bound [" ++ " ".intercalate items ++ "])"
   else "sugar(" ++ kind ++ ")"
 
+/-- A template's literal text between its backticks (core/go
+    `writeTemplateLit`): a backslash, a backtick and a `$` before `{`
+    are escaped, and a newline, a tab and a return are written as their
+    escapes. -/
+def templateLit : List Char → String
+  | [] => ""
+  | '\\' :: rest => "\\\\" ++ templateLit rest
+  | '`' :: rest => "\\`" ++ templateLit rest
+  | '$' :: '{' :: rest => "\\$" ++ templateLit ('{' :: rest)
+  | '\n' :: rest => "\\n" ++ templateLit rest
+  | '\t' :: rest => "\\t" ++ templateLit rest
+  | '\r' :: rest => "\\r" ++ templateLit rest
+  | c :: rest => String.singleton c ++ templateLit rest
+
 /-- Is a paren group the arrow's FOLD, `A => B` — three tokens, the
     lambda marker between (core/go `isLambdaFold`)? It is written without
     its parentheses. -/
@@ -188,6 +202,10 @@ def canon : Value → String
   | .parenExpr items =>
     if isLambdaFold items then " ".intercalate (canonGroup none items)
     else "(" ++ " ".intercalate (canonGroup none items) ++ ")"
+  -- AN INTERPOLATED STRING is written as the template it was (core/go
+  -- `canonTemplate`): between backticks, its literal text escaped, each
+  -- hole `${…}` over its tokens; a hole with no tokens writes nothing
+  | .interp parts => "`" ++ String.join (canonParts parts) ++ "`"
   -- A SUGAR MARKER (core/go `canonSugar`)
   | .sugar "angle" _ name _ _ _ items => name ++ "<" ++ " ".intercalate (canonTags items) ++ ">"
   | .sugar "lambda" _ _ _ _ _ _ => "=>"
@@ -324,6 +342,7 @@ def debugValue : Value → String
   | .disjunct alts => " tor ".intercalate (debugList alts)
   | .quoted v => debugValue v
   | .sugar kind n name src _ _ items => sugarDebug kind n name src (debugList items)
+  | .interp parts => "interp(" ++ " ".intercalate (debugParts parts) ++ ")"
   -- a FUNCTION is summarised (core/go `formatFnDefAs`): its name, and the
   -- argument types of each signature that takes any
   | .fn name sigs _ _ =>
@@ -358,6 +377,24 @@ def debugList : List Value → List String
 def debugEntries : List (String × Value) → List String
   | [] => []
   | (k, v) :: es => (canonKey k ++ ":" ++ debugValue v) :: debugEntries es
+
+/-- A template's parts. -/
+def canonParts : List Value → List String
+  | [] => []
+  | .parenExpr [] :: ps => canonParts ps
+  | .parenExpr items :: ps => ("${" ++ " ".intercalate (canonSeq none items) ++ "}") :: canonParts ps
+  | .str lit :: ps => templateLit lit.toList :: canonParts ps
+  | _ :: ps => canonParts ps
+
+/-- A template as the engine's own value print has it (core/go
+    `renderInterpParts`): literal text between single quotes, a hole
+    `${…}` over its tokens printed the same way. -/
+def debugParts : List Value → List String
+  | [] => []
+  | .parenExpr [] :: ps => "''" :: debugParts ps
+  | .parenExpr items :: ps => ("${" ++ " ".intercalate (debugList items) ++ "}") :: debugParts ps
+  | .str lit :: ps => ("'" ++ lit ++ "'") :: debugParts ps
+  | _ :: ps => debugParts ps
 
 /-- A reach's segments: the step, then the key. -/
 def canonSegs : List Bool → List Value → String

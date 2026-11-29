@@ -231,6 +231,12 @@ inductive Value where
       elements, any other value itself — and they are stepped where the
       marker stood, against the live stack. -/
   | splice (payload : Value)
+  /-- `Word/__IS` — AN INTERPOLATED STRING (core/go `InterpStringPayload`):
+      the template the parser makes of a backtick string. Its parts in
+      order: a string is literal text; a paren expression is a HOLE,
+      whose tokens are run when the template is and whose results are
+      written into the string. -/
+  | interp (parts : List Value)
   /-- `Word/__SG` — A SUGAR MARKER (core/go `SugarInfo`): the structural
       token the parser leaves for syntax that has no word of its own.
       Stepped, it is replaced by the word the registry binds to its ROLE
@@ -606,6 +612,7 @@ def typeOf : Value → TypeId
   | parenExpr _ => "Word/__PE"
   | splice _ => "Word/__SP"
   | sugar _ _ _ _ _ _ _ => "Word/__SG"
+  | interp _ => "Word/__IS"
   | word _ => "Word"
   | openParen => "Word/__OP"
   | frameOpen _ => "Word/__OP"
@@ -671,6 +678,7 @@ def Value.size : Value → Nat
   | .parenExpr items => 1 + sizeList items
   | .splice v => 1 + v.size
   | .sugar _ _ _ _ head _ items => 1 + sizeOpt head + sizeList items
+  | .interp parts => 1 + sizeList parts
   | .named _ body => 1 + body.size
   | .tagged _ v => 1 + v.size
   | .typeBind node _ => 1 + node.size
@@ -720,6 +728,7 @@ def Value.bearsActive : Value → Bool
   | .parenExpr _ => true
   | .splice _ => true
   | .reach _ _ _ _ => true
+  | .interp _ => true
   | .list elems _ => bearsActiveList elems
   | .map entries _ => bearsActiveEntries entries
   | .pairs entries => bearsActiveEntries entries
@@ -764,6 +773,7 @@ def Value.mapTypes (f : TypeId → TypeId) : Value → Value
   | .parenExpr items => .parenExpr (mapTypesList f items)
   | .splice v => .splice (v.mapTypes f)
   | .sugar k n nm src head he items => .sugar k n nm src (mapTypesOpt f head) he (mapTypesList f items)
+  | .interp parts => .interp (mapTypesList f parts)
   | .quoted v => .quoted (v.mapTypes f)
   | .applied v => .applied (v.mapTypes f)
   | .reach recv strict keys ev => .reach (mapTypesList f recv) strict (mapTypesList f keys) ev
