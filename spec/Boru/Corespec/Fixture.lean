@@ -162,7 +162,7 @@ def fixtureDefs : Defs :=
     parent's first, an override in the parent's place. -/
 private def classOf (word : String) (d : Defs) (fieldsVal : Value) (parent : Option Value) :
     Except BoruError (List Value × Defs) := do
-  let entries ← match fieldsVal.unquote with
+  let entries ← match fieldsVal.unquote.asMap with
     | .map es _ => pure es
     | _ => throw { code := "classq_invalid_spec", detail := word ++ ": the fields must be a map" }
   let own ← entries.foldlM (init := ([] : List (String × Value))) fun acc (k, v) =>
@@ -242,6 +242,19 @@ private def ofSchema (o : Oracle) (d : Defs) (head args : Value) : Except BoruEr
     pure ([made], d)
 
 /-- A FUNCTION SHAPE read from input/output pairs, as `fnsig` reads it. -/
+private def shapeWith (word : String) (run : Option FnSpec.Run) (d : Defs) (elems : List Value) :
+    Except BoruError (Value × Defs) := do
+  if elems.isEmpty || elems.length % 2 != 0 then
+    throw { code := "fnsig_invalid_spec", detail := word ++ ": list length must be a non-zero multiple of 2" }
+  let rec triples : List Value → List Value
+    | i :: o :: rest => i :: o :: Value.list [] false :: triples rest
+    | _ => []
+  match FnSpec.parseTriplesWith run d (triples elems) with
+  | .ok (sigs, d) => pure (.fnShape sigs, d)
+  | .error "unmodelled" => throw { code := "unmodelled", detail := word ++ ": a specification outside the model" }
+  | .error e => throw { code := "fnsig_invalid_spec", detail := e }
+
+/-- The same, with nothing to run an annotation by. -/
 private def shapeOf (word : String) (d : Defs) (elems : List Value) : Except BoruError Value := do
   if elems.isEmpty || elems.length % 2 != 0 then
     throw { code := "fnsig_invalid_spec", detail := word ++ ": list length must be a non-zero multiple of 2" }
@@ -260,7 +273,7 @@ private def shapeOf (word : String) (d : Defs) (elems : List Value) : Except Bor
 private def surfaceOf (d : Defs) (schema : Value) : Except BoruError (List Value × Defs) := do
   let bad : BoruError := { code := "surface_error", detail := "surfq: a map of at least one operation shape" }
   -- a typed map, and a typed list, are read as what they hold
-  let entries ← match schema.unquote with
+  let entries ← match schema.unquote.asMap with
     | .map es _ => if es.isEmpty then throw bad else pure es
     | .typedMap _ es => if es.isEmpty then throw bad else pure es
     | _ => throw bad
@@ -366,7 +379,7 @@ def fixtureNatives : Natives :=
       match a.getD 0 .none with
       | .atom n => pure ([], FnSpec.install d n (a.getD 1 .none))
       | _ => throw { code := "type_error", detail := "def: not an atom" }),
-    ("fn", .plain fun a d => do
+    ("fn", .running fun _ run a d => do
       -- TYPE PARAMETERS a `genq` left pending make this a GENERIC
       -- function: the specification is read while they are bound, so a
       -- slot `x:T` is typed by the placeholder
@@ -375,8 +388,10 @@ def fixtureNatives : Natives :=
       let elems ← elemsOf "fn" (a.getD 0 .none)
       if elems.isEmpty || elems.length % 3 != 0 then
         throw { code := "fn_invalid_spec", detail := "fn: list length must be a non-zero multiple of 3" }
-      match FnSpec.parseTriples d elems with
-      | .ok sigs =>
+      -- (a type written as an expression is RUN where the specification
+      -- is read: the reader is handed the machine)
+      match FnSpec.parseTriplesWith (some run) d elems with
+      | .ok (sigs, d) =>
         let (sigs, d) := Generic.genericFn pending sigs d
         let (ident, d) := d.freshIdent
         pure ([.fn "" sigs ident false], d)
@@ -393,7 +408,7 @@ def fixtureNatives : Natives :=
         if (acc.lookup k).isSome then acc.map (fun (k', v') => if k' == k then (k', v) else (k', v'))
         else acc ++ [(k, v)]
       let fields ← elems.foldlM (init := ([] : List (String × Value))) fun acc elem =>
-        match elem.unquote with
+        match elem.unquote.asMap with
         | .map entries _ =>
           entries.foldlM (init := acc) fun acc (k, v) =>
             match FnSpec.resolveFieldType d v with
@@ -436,9 +451,13 @@ def fixtureNatives : Natives :=
     -- (type parameters a `genq` left pending are taken once the shape
     -- is read — the placeholders were bound while it was — and the
     -- shape is then a generic schema of a function shape)
-    ("fnsig", .plain fun a d => do
+    ("fnsig", .running fun _ run a d => do
       let elems ← elemsOf "fnsig" (a.getD 0 .none)
-      Generic.wrapSchema d.pendingGen? 2 (do pure ([← shapeOf "fnsig" d elems], d.clearPendingGen))),
+      -- (the parameters are taken AFTER the shape is read, as the
+      -- kernel's handler takes them: an annotation that is run sees
+      -- them pending, and a constructor inside one takes them first)
+      let (shape, d) ← shapeWith "fnsig" (some run) d elems
+      Generic.wrapSchema d.pendingGen? 2 (pure ([shape], d.clearPendingGen))),
     ("bindq", .plain fun a d =>
       match a.getD 0 .none with
       -- it binds as `def` does — a function is installed — and differs
@@ -569,7 +588,8 @@ def fixtureNatives : Natives :=
     -- made into an instance. For any other type the answer is the
     -- unification's
     ("tagq", .asking fun o run a d => do
-      let v := a.getD 1 .none
+      -- (a pair is a map to the typed bind, as it is to `make`)
+      let v := (a.getD 1 .none).plainPairs
       let refused : BoruError := { code := "fixture_not_a_member", detail := "tagq: the value does not unify with the type" }
       -- A GENERIC SCHEMA's typed bind (basic's `DefTypedHandler`, its
       -- schema arm, which comes first): the schema's arguments are

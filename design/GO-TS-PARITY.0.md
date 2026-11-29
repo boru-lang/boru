@@ -605,6 +605,15 @@ Three things from it are worth carrying even if the tables are never read:
   pin the inference of a schema's arguments from a value, the 49 that
   pin `Type of [B]`, the 36 that pin a schema of a function shape and
   the 69 that pin a generic function and its calls.
+- **A pair is no type to core/ts** (2026-11-29). The corpus notation
+  writes the pair — `name: item` outside a map, the parser's implicit
+  map — in all three runners, and core/ts carries the flag
+  (`OrderedMap.implicit`). The kernel takes a pair for a map SHAPE, type
+  content, so a type-arg slot admits it; core/ts's type-arg slot refuses
+  it as it refuses a map (three rows of `core/spec/divergent.tsv`). The
+  61 rows that read a pair in a function's specification, or hand one
+  to a constructor, are on the Go column: core/ts has no reader and no
+  `make`.
 - NUR059: canon still renders sugar tags, `/r` and `/N` word modifiers,
   and paren groups in debug spelling. Both engines agree, so it is render
   quality rather than parity — pinned by corpus rows so a one-sided fix

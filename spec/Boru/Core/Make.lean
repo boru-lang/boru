@@ -361,8 +361,9 @@ def classInstance (o : Oracle) (d : Defs) (path : TypeId) (cls : Nat) (name : St
     instance takes a fresh identity. -/
 def make (o : Oracle) (d : Defs) (a b : Value) : M (Value × Defs) :=
   let only (m : M Value) : M (Value × Defs) := do pure (← m, d)
-  let a := a.unquote
-  let b := b.unquote
+  -- (a pair is a map to `make`, wherever in its operands it stands)
+  let a := a.unquote.plainPairs
+  let b := b.unquote.plainPairs
   let (target, src) := if !isTypeLike a && isTypeLike b then (b, a) else (a, b)
   -- a name bound to a type that has content stands for the content
   let target := match target with

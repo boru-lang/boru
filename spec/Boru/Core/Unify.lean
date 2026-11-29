@@ -44,6 +44,8 @@ def resolveWordsDeepWith (types : String → Option Value) : Value → Value
   | .word w => resolveWordValueWith types (.word w)
   | .list elems _ => .list (resolveWordsListWith types elems) false
   | .map entries _ => .map (resolveWordsEntriesWith types entries) false
+  -- a pair is unified as the map of its entries
+  | .pairs entries => .map (resolveWordsEntriesWith types entries) false
   | .typedList child elems =>
     .typedList (resolveWordsDeepWith types child) (resolveWordsListWith types elems)
   | .typedMap child entries =>
@@ -1198,7 +1200,10 @@ end
     `Type`, and a newtype of `Any`: the kernel's test for "is this Any"
     reads a type literal's PARENT. -/
 def negateType (v : Value) : Value :=
-  let inner := match v.unquote with
+  let inner : Value := match v.unquote with
+    -- (a TYPE PARAMETER is its node: its rule is the placeholder's, and
+    -- the complement of one admits what the parameter does not)
+    | .named path (.typeParam n b hb) => .named path (.typeParam n b hb)
     | .named _ body => body
     | v => v
   -- the node sits directly under the top

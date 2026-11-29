@@ -3539,3 +3539,94 @@ run ; def f ( fn [q [q m:Map ] [q Any ] [q m ] ] ) ; f {: Integer a: 1 }	{:Integ
 # --- `genq` with no constructor to take it -----------------------------------------
 run genq [q T ] afn x [q T ]	ERROR:gen_without_constructor	ERROR:undefined_word	A CLOSURE BUILDER IS NO CONSTRUCTOR for type parameters: they are left pending, and the run ends on them
 run genq [q T ] fn [q [q x:T ] ]	ERROR:fn_invalid_spec	ERROR:undefined_word	a specification the reader refuses is the reader's error
+
+# --- the pair as a type: a type-arg slot takes it ----------------------------------
+# A pair is a map SHAPE — type content (core/go `MapPayload.IsTypeContent`,
+# the `Implicit` flag) — where a map is a value. core/ts has the flag and no
+# such rule at a type-arg slot.
+run tyq n: Integer	{n:Integer}	ERROR:signature_error	A PAIR IS A TYPE: a type-arg slot takes it, where it refuses the map of the same entry
+run tyq ( dupq n: 5 )	{n:5} {n:5}	ERROR:signature_error	handed through a word it is still a pair
+run ; def k n: 5 ; tyq k	{n:5}	ERROR:signature_error	and bound to a name
+run ifq [q n: 5 ] [q 1 ] [q 2 ]	1	ERROR:undefined_word	and is true as a map of one entry is
+run ; typeq S n: Integer ; unifyq { n: 5 } S unifyq { n: 'a' } S	true false	ERROR:undefined_word	A TYPE DECLARED AS A PAIR is the map shape of its entries
+
+# --- the pair in a function's specification: a named parameter ---------------------
+# `name: Type` — the pair — is the kernel reader's own form of a named
+# parameter (core/go `ParseFnParams`, the implicit-map arm); the word
+# `name:Type` is the spelling a tokenizer without pairs hands it. The pair's
+# type may be more than a name: a typed container, a map shape, a union, a
+# value, an expression that is RUN. core/ts has no function-spec reader.
+run ; def f ( fn [q [q n: Integer ] [q Any ] [q n ] ] ) ; f 5 f/v	5 fn [[n:Integer][Any][n]]	ERROR:undefined_word	A PAIR IS A NAMED PARAMETER, as the word `n:Integer` is
+run ; def f ( fn [q [q a: Integer b: String ] [q Any ] [q [ a b ] ] ] ) ; f 1 'x' ; 'y' f 2 ; 'z' 3 f	[1 'x'] [2 'y'] [3 'z']	ERROR:undefined_word	several, bound in signature order however the call collects
+run ; def f ( fn [q [q a: Integer b:String ] [q Any ] [q [ a b ] ] ] ) ; f 1 'x'	[1 'x']	ERROR:undefined_word	the two spellings side by side
+run ; def f ( fn [q [q xs: [: Integer ] ] [q Any ] [q xs ] ] ) ; f [ 1 2 ] f/v	(quote [1 2]) fn [[xs:List][Any][xs]]	ERROR:undefined_word	ITS TYPE MAY BE A TYPED CONTAINER: the slot is a List, the typed list its pattern
+run ; def f ( fn [q [q xs: [: Integer ] ] [q Any ] [q xs ] ] ) ; f [ 1 'a' ]	ERROR:signature_error	ERROR:undefined_word	an argument the pattern refuses matches no signature
+run ; def f ( fn [q [q m: {: Integer } ] [q Any ] [q m ] ] ) ; f { a: 1 } f/v	{a:1} fn [[m:Map][Any][m]]	ERROR:undefined_word	a typed map
+run ; def f ( fn [q [q o: {q a: Integer } ] [q Any ] [q o ] ] ) ; f { a: 1 } f { a: 1 b: 2 } f/v	{a:1} {a:1 b:2} fn [[o:Map][Any][o]]	ERROR:undefined_word	A MAP SHAPE — an inline record: an OPEN pattern, a map with more keys is taken
+run ; def f ( fn [q [q o: {q a: Integer } ] [q Any ] [q o ] ] ) ; f { a: 'x' }	ERROR:signature_error	ERROR:undefined_word	one whose field is of another type is not
+run ; def f ( fn [q [q n: 5 ] [q Any ] [q n ] ] ) ; f 5 f/v	5 fn [[n:Integer][Any][n]]	ERROR:undefined_word	A VALUE: the slot admits exactly it, under its type
+run ; def f ( fn [q [q n: 5 ] [q Any ] [q n ] ] ) ; f 6	ERROR:signature_error	ERROR:undefined_word	and nothing else
+run ; def f ( fn [q [q n: d( Integer String ) ] [q Any ] [q n ] ] ) ; f 'a' f/v	'a' fn [[n:Any][Any][n]]	ERROR:undefined_word	A UNION: the slot is `Any`, the union its pattern
+run ; def f ( fn [q [q n: d( Integer None ) ] [q Any ] [q n ] ] ) ; f 5 f f/v	5 fn [[n:Integer][Any][n] [][Any][f 0]]	ERROR:undefined_word	A UNION WITH `None` IS AN OPTIONAL PARAMETER, typed by its first alternative that is not `None`: a shorter signature is added
+run ; def f ( fn [q [q n?: Integer ] [q Any ] [q n ] ] ) ; f 5 f f/v	5 fn [[n:Integer][Any][n] [][Any][f 0]]	ERROR:undefined_word	and so is a name ending in `?`
+run ; def f ( fn [q [q a: Integer ? ] [q Any ] [q a ] ] ) ; f	0	ERROR:undefined_word	or the `?` written after it
+run ; def f ( fn [q [q a: Integer | b: String ] [q Any ] [q [ a b ] ] ] ) ; 'y' f 2	[2 'y']	ERROR:undefined_word	the barrier stands between pairs as between words
+run ; typeq P ( refineq Integer ) ; def f ( fn [q [q n: P ] [q Any ] [q n ] ] ) ; f ( tagq P 5 ) f/v	5 fn [[n:P][Any][n]]	ERROR:undefined_word	a type a program named
+run ; def f ( fn [q [q n: Integer ] [q r: Integer ] [q n ] ] ) ; f 5 f/v	5 fn [[n:Integer][Integer][n]]	ERROR:undefined_word	A NAMED RETURN is a pair too, and is its type
+run ; def f ( fn [q [q n: Integer ] [q r: Integer ] [q 'a' ] ] ) ; f 5	ERROR:type_error	ERROR:undefined_word	which the return is held to
+run ; def f ( fn [q [q n: Nosuch ] [q Any ] [q n ] ] ) ; f 5	ERROR:fn_invalid_spec	ERROR:undefined_word	a type that is no type is the reader's refusal
+run ; def f ( fn [q [q 9x: Integer ] [q Any ] [q 1 ] ] ) ; f 5	ERROR:fn_invalid_spec	ERROR:undefined_word	and so is a name that is no name
+run ; def f ( fn [q [q n: Integer ] [q 9r: Integer ] [q n ] ] ) ; f 5	ERROR:fn_invalid_spec	ERROR:undefined_word	of a return as well
+run fnsig [q [q n: Integer ] [q r: String ] ]	FunctionSignature({[{[{n Integer <nil> false false}] [String]}]})	ERROR:undefined_word	a function SHAPE is read by the same reader
+run recq [q a: Integer b: String ]	record{a:Integer b:String}	ERROR:undefined_word	(and a record's fields may be written as pairs)
+
+# --- the pair in a specification: a type written as an expression is run -----------
+# A paren expression in a pair's type slot — or among the returns — is RUN
+# where the specification is read (core/go `EvalSigTypeExpr`), and must leave
+# ONE value: the type.
+run ; def f ( fn [q [q n: p( notq Integer ) ] [q Any ] [q n ] ] ) ; f 'a' f/v	'a' fn [[n:Any][Any][n]]	ERROR:undefined_word	A TYPE WRITTEN AS AN EXPRESSION IS RUN: a complement — the slot is `Any`, the complement its pattern
+run ; def f ( fn [q [q n: p( notq Integer ) ] [q Any ] [q n ] ] ) ; f 5	ERROR:signature_error	ERROR:undefined_word	and is enforced
+run ; def f ( fn [q [q n: p( gtq 10 Integer ) ] [q Any ] [q n ] ] ) ; f 12 f/v	12 fn [[n:Integer][Any][n]]	ERROR:undefined_word	a bounded scalar: the slot is its base
+run ; def f ( fn [q [q n: p( gtq 10 Integer ) ] [q Any ] [q n ] ] ) ; f 5	ERROR:signature_error	ERROR:undefined_word	and the bound is enforced
+run ; typeq Box ( genq [q V ] classq {q value: V } ) ; def f ( fn [q [q b: p( ofq Box [q Integer ] ) ] [q Any ] [q 'ok' ] ] ) ; f ( makeq ( ofq Box [q Integer ] ) { value: 1 } )	'ok'	ERROR:undefined_word	an INSTANTIATION of a schema: the slot takes its instances
+run ; typeq Box ( genq [q V ] classq {q value: V } ) ; def f ( fn [q [q b: p( ofq Box [q Integer ] ) ] [q Any ] [q 'ok' ] ] ) ; f 5	ERROR:signature_error	ERROR:undefined_word	and nothing else
+run ; def f ( fn [q [q n: p( d( Integer None ) ) ] [q Any ] [q n ] ] ) ; f f/v	0 fn [[n:Integer][Any][n] [][Any][f 0]]	ERROR:undefined_word	a union with `None` an expression leaves is optional as one written in place
+run ; def f ( fn [q [q n: p( typeq K Integer ; K ) ] [q Any ] [q n ] ] ) ; f 5 ; K	5 Integer	ERROR:undefined_word	the expression runs in the program's own bindings: what it defines stays defined
+run ; def f ( fn [q [q n: Integer ] [q r: p( notq Integer ) ] [q n ] ] ) ; f 5	ERROR:type_error	ERROR:undefined_word	A RETURN written as an expression is run the same, and enforced
+run fnsig [q [q n: Integer ] [q p( notq Integer ) ] ]	FunctionSignature({[{[{n Integer <nil> false false}] [Any]}]})	ERROR:undefined_word	(in a shape, a return that is a complement is `Any` with no pattern kept)
+run ; def f ( fn [q [q n: p( 1 2 ) ] [q Any ] [q n ] ] ) ; f 5	ERROR:fn_invalid_spec	ERROR:undefined_word	an expression that leaves two values is the reader's refusal
+run ; def f ( fn [q [q n: p( boomq 1 ) ] [q Any ] [q n ] ] ) ; f 5	ERROR:fn_invalid_spec	ERROR:undefined_word	and so is one that fails
+run ; def f ( fn [q [q n: p( ) ] [q Any ] [q n ] ] ) ; f 5	ERROR:fn_invalid_spec	ERROR:undefined_word	or leaves nothing
+
+# --- the pair in a specification: types the reader does not know -------------------
+run ; def f ( fn [q [q g: p( fnsig [q [q Integer ] [q Integer ] ] ) ] [q Any ] [q 'ok' ] ] ) ; f 5 f 'x' f/v	'ok' 'ok' fn [[g:Any][Any]['ok']]	ERROR:undefined_word	NUR493: A FUNCTION SHAPE WRITTEN IN PLACE CONSTRAINS NOTHING: the reader does not know it, the slot is `Any`, and every value is taken
+run ; typeq Mp ( fnsig [q [q Integer ] [q Integer ] ] ) ; def f ( fn [q [q g: Mp ] [q Any ] [q 'ok' ] ] ) ; f 5	ERROR:signature_error	ERROR:undefined_word	(under a NAME the same shape is the slot's type, and refuses what does not satisfy it)
+run ; typeq Box ( genq [q V ] classq {q value: V } ) ; def f ( genq [q T ] fn [q [q b: p( ofq Box [q T ] ) ] [q Any ] [q 'ok' ] ] ) ; f 5 f/v	'ok' fn [[b:Any][Any]['ok']]	ERROR:undefined_word	NUR493: a DEFERRED INSTANTIATION — a schema of the function's own parameter — the same: `Any`
+run ; typeq T ( refineq Integer ) ; typeq Box ( genq [q V ] classq {q value: V } ) ; def f ( genq [q T ] fn [q [q b: p( ofq Box [q T ] ) ] [q Any ] [q T ] ] ) ; f ( makeq ( ofq Box [q Integer ] ) { value: 1 } )	T	ERROR:undefined_word	NUR494: and it gives NO EVIDENCE for the parameter: the body reads whatever the name is bound to outside
+run ; typeq T ( refineq Integer ) ; def f ( genq [q T ] fn [q [q o: {q a: T } ] [q Any ] [q T ] ] ) ; f { a: 1 }	T	ERROR:undefined_word	NUR494: nor does a map shape of the parameter
+
+# --- the pair in a specification: a typed container of a type parameter, by name ---
+run ; def f ( genq [q T ] fn [q [q xs: [: T ] ] [q Any Any ] [q xs T ] ] ) ; f [ 1 2 ] f/v	(quote [1 2]) Integer fn [[xs:List][Any Any][xs T]]	ERROR:undefined_word	A NAMED SLOT THAT IS A TYPED LIST OF A PARAMETER: each element's type is evidence
+run ; def f ( genq [q T ] fn [q [q xs: [: T ] ] [q Any ] [q T ] ] ) ; f [: Integer 1 2 ]	Integer	ERROR:undefined_word	of a typed list handed as the argument, its child
+run ; def f ( genq [q T ] fn [q [q xs: [: T ] ] [q Any ] [q T ] ] ) ; f [ 1 'a' ]	Disjunct	ERROR:undefined_word	evidence that disagrees is the type `Disjunct` (NUR485)
+run ; def f ( genq [q T ] fn [q [q m: {: T } ] [q Any ] [q T ] ] ) ; f { a: 1 }	Integer	ERROR:undefined_word	a typed map by name
+run ; typeq F ( genq [q T ] fnsig [q [q xs: [: T ] ] [q r: T ] ] ) ; ofq F [q Integer ]	FunctionSignature({[{[{xs List [:Integer] false false}] [Integer]}]})	ERROR:undefined_word	and in a schema of a function shape the slot's pattern is rewritten with the argument
+run ; def f ( genq [q T ] fn [q [q n: p( notq T ) ] [q Any ] [q n ] ] ) ; f 5	ERROR:signature_error	ERROR:undefined_word	A COMPLEMENT OF A PARAMETER admits what the parameter does not: with no bound, nothing
+run ; def f ( genq [q p( T extendsq Integer ) ] fn [q [q n: p( notq T ) ] [q Any ] [q n ] ] ) ; f 'a'	'a'	ERROR:undefined_word	under a bound, what the bound refuses
+
+# --- the pair in a specification: an optional parameter typed by a union -----------
+run ; def f ( fn [q [q n: d( Integer String None ) ] [q Any ] [q n ] ] ) ; f 5 f f/v	5 fn [[n:Integer][Any][n] [][Any][f 0]]	ERROR:undefined_word	NUR495: AN OPTIONAL PARAMETER TYPED BY A UNION KEEPS ONE ALTERNATIVE — the first that is not `None`: the slot is that type alone
+run ; def f ( fn [q [q n: d( Integer String None ) ] [q Any ] [q n ] ] ) ; f 'a'	0 'a'	ERROR:undefined_word	NUR495: and the others are no longer taken: a String finds only the shorter signature, which answers the base value and leaves it
+run ; def f ( fn [q [q n?: d( Integer String ) ] [q Any ] [q n ] ] ) ; f 'a' ; f/v	0 'a' fn [[n:Integer][Any][n] [][Any][f 0]]	ERROR:undefined_word	NUR495: a name's `?` over a union with no `None` does the same
+run ; def f ( fn [q [q n?: d( String Integer ) ] [q Any ] [q n ] ] ) ; f/v	fn [[n:String][Any][n] [][Any][f '']]	ERROR:undefined_word	NUR495: which alternative is kept is the order they stand in
+run ; def f ( fn [q [q n: d( Integer String ) ] [q Any ] [q n ] ] ) ; f 'a' f 5	'a' 5	ERROR:undefined_word	(a union that is not optional is the slot's pattern whole)
+
+# --- the pair to a constructor: the map of its entries -----------------------------
+# `make`, the typed bind, and the constructors of a record, a class and a
+# surface read a pair as the map it is — wherever in the operand it stands.
+run makeq ( recq [q {q a: Integer } ] ) a: 5	{a:5}	ERROR:undefined_word	A PAIR IS A MAP TO `make`: a record's source
+run makeq ( recq [q {q a: Integer } {q b: String } ] ) [q b: 'x' a: 5 ]	{a:5 b:'x'}	ERROR:undefined_word	a LIST of pairs is a list of named fields, as a list of maps is
+run ; typeq Cl ( classq a: Integer ) ; makeq Cl a: 5	Class/Cl{a:5}	ERROR:undefined_word	a class's fields, and an instance's source
+run ; typeq Bx ( genq [q T ] classq value: T ) ; makeq Bx value: 5	Bx of [Integer]{value:5}	ERROR:undefined_word	a generic schema's fields — and the source its arguments are inferred from
+run ; typeq Bx ( genq [q T ] classq {q value: T } ) ; tagq Bx value: 5	Bx of [Integer]{value:5}	ERROR:undefined_word	the typed bind under a schema the same
+run makeq ( recq [q {q a: Map } ] ) [q z: 5 ]	ERROR:make_error	ERROR:undefined_word	(so a list of one pair is never a positional value: the field it names must be the record's)

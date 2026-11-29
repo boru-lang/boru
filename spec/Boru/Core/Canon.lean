@@ -120,6 +120,7 @@ def canon : Value → String
   | .typedList child elems =>
     "[" ++ " ".intercalate ((":" ++ canonTag child) :: canonChildren elems) ++ "]"
   | .map entries _ => "{" ++ " ".intercalate (canonEntries entries) ++ "}"
+  | .pairs entries => "{" ++ " ".intercalate (canonEntries entries) ++ "}"
   | .typedMap child entries =>
     "{" ++ " ".intercalate ((":" ++ canonTag child) :: canonEntries entries) ++ "}"
   | .word w => canonWord w
@@ -229,6 +230,7 @@ def debugValue : Value → String
   | .parenExpr items => "paren([" ++ " ".intercalate (debugList items) ++ "])"
   | .list elems _ => "[" ++ " ".intercalate (debugList elems) ++ "]"
   | .map entries _ => "{" ++ " ".intercalate (debugEntries entries) ++ "}"
+  | .pairs entries => "{" ++ " ".intercalate (debugEntries entries) ++ "}"
   -- a typed container prints its child the same way, and a union is
   -- never put between parentheses
   | .typedList child elems => "[" ++ " ".intercalate ((":" ++ debugValue child) :: debugList elems) ++ "]"

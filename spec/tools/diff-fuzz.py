@@ -292,7 +292,17 @@ def gen_spec(rng):
         params = []
         for name in rng.sample(["n", "m", "k"], rng.choice([0, 1, 1, 1, 2, 2, 3])):
             r = rng.random()
-            if r < 0.45:
+            if r < 0.08:
+                # the PAIR `name: ITEM` — the reader's own form of a named
+                # parameter, whose type may be more than a name. (Never an
+                # optional one of a named type: NUR420.)
+                params += [f"{name}:"] + rng.choice([
+                    ["Integer"], [rng.choice(named)], ["[:", "Integer", "]"], ["{:", "Integer", "}"],
+                    ["{q", "a:", "Integer", "}"], ["d(", "Integer", "None", ")"], ["d(", "Integer", "String", ")"],
+                    ["5"], ["'a'"], ["p(", "notq", "Integer", ")"], ["p(", "gtq", "10", "Integer", ")"],
+                    ["p(", "1", "2", ")"], ["p(", "boomq", "1", ")"], ["p(", "fnsig", "[q", "[q", "Integer", "]", "[q", "Integer", "]", "]", ")"],
+                    ["[q", "Integer", "]"], ["p(", "d(", "Integer", "String", ")", ")"]])
+            elif r < 0.45:
                 params.append(f"{name}:{rng.choice(named)}")
             elif r < 0.62:
                 params.append(f"{name}?:{rng.choice(types)}")

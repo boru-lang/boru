@@ -123,6 +123,14 @@ inductive Value where
   | list (elems : List Value) (eval : Bool)
   /-- `Node/Map`, in insertion order. `eval` as for a list. -/
   | map (entries : List (String × Value)) (eval : Bool)
+  /-- `Node/Map`, WRITTEN AS A PAIR (core/go `NewImplicitMap`): the map
+      the parser makes of `name:value` written where no map was opened —
+      in a list, most of all. In a function's specification it is a NAMED
+      PARAMETER: the name, and what the argument must be — which may be
+      more than a type's name. Anywhere else it is the map of its
+      entries, with one difference: it is a map SHAPE, a type, and a
+      type-arg slot takes it where it refuses a map. -/
+  | pairs (entries : List (String × Value))
   /-- A typed list `[:T e…]`: a child constraint and retained elements. -/
   | typedList (child : Value) (elems : List Value)
   /-- A typed map `{:T k:v…}`. -/
@@ -423,6 +431,31 @@ end Sig
 
 namespace Value
 
+/-- A PAIR AS THE MAP OF ITS ENTRIES: what it is to everything but a
+    function's specification and a type-arg slot. -/
+def asMap : Value → Value
+  | pairs entries => map entries false
+  | v => v
+
+mutual
+/-- The same all the way down: every pair in a list, a map or another
+    pair. What a constructor reads its operand as — a record's or a
+    class's fields, the source `make` builds from, a list of named
+    fields — where a pair is a map and nothing more. -/
+def plainPairs : Value → Value
+  | pairs entries => map (plainPairsEntries entries) false
+  | map entries e => map (plainPairsEntries entries) e
+  | list elems e => list (plainPairsList elems) e
+  | quoted v => quoted (plainPairs v)
+  | v => v
+def plainPairsList : List Value → List Value
+  | [] => []
+  | v :: vs => plainPairs v :: plainPairsList vs
+def plainPairsEntries : List (String × Value) → List (String × Value)
+  | [] => []
+  | (k, v) :: es => (k, plainPairs v) :: plainPairsEntries es
+end
+
 /-! ## Classification
 
 The kernel never asks "is the payload nil": it asks a named question
@@ -502,6 +535,7 @@ def typeOf : Value → TypeId
   | typeBind node _ => typeOf node
   | list _ _ => "Node/List"
   | map _ _ => "Node/Map"
+  | pairs _ => "Node/Map"
   | typedList _ _ => "Node/List"
   | typedMap _ _ => "Node/Map"
   | disjunct _ => "Type/Disjunct"
@@ -574,6 +608,7 @@ mutual
 def Value.size : Value → Nat
   | .list elems _ => 1 + sizeList elems
   | .map entries _ => 1 + sizeEntries entries
+  | .pairs entries => 1 + sizeEntries entries
   | .typedList c elems => 1 + c.size + sizeList elems
   | .typedMap c entries => 1 + c.size + sizeEntries entries
   | .disjunct alts => 1 + sizeList alts
@@ -629,6 +664,7 @@ def Value.bearsActive : Value → Bool
   | .splice _ => true
   | .list elems _ => bearsActiveList elems
   | .map entries _ => bearsActiveEntries entries
+  | .pairs entries => bearsActiveEntries entries
   | .quoted v => v.bearsActive
   | _ => false
 def bearsActiveList : List Value → Bool
@@ -661,6 +697,7 @@ def Value.mapTypes (f : TypeId → TypeId) : Value → Value
   | .typeBind n m => .typeBind (n.mapTypes f) m
   | .list es e => .list (mapTypesList f es) e
   | .map en e => .map (mapTypesEntries f en) e
+  | .pairs en => .pairs (mapTypesEntries f en)
   | .typedList c es => .typedList (c.mapTypes f) (mapTypesList f es)
   | .typedMap c en => .typedMap (c.mapTypes f) (mapTypesEntries f en)
   | .disjunct alts => .disjunct (mapTypesList f alts)

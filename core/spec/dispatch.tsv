@@ -1540,3 +1540,21 @@ run def f fn( Any [ 42 ] ) ; def f fn( n Integer Any [ n ] ) ; f	42	BESIDE AN OV
 run def f fn( Any [ 42 ] ) ; def f fn( n Integer Any [ n ] ) ; f 5	5	with an argument, the other
 run def f fn( Any [ 42 ] ) ; def f fn( n Integer Any [ n ] ) ; 5 f	5	from the stack too
 run def f fn( Any [ 42 ] ) ; def f fn( n Integer Any [ n ] ) ; f 'a'	42 'a'	an argument the other refuses: the one of no parameters answers, and the argument is left
+
+# --- the pair: `name: item` written outside a map ----------------------------------
+# `name: item`, outside a map, is a PAIR — the one-key map the parser makes of
+# `name:value` written in a list (core/go `NewImplicitMap`). To every word it is
+# the map of its entries; what sets it apart is that it is a map SHAPE, a type
+# (`divergent.tsv`: a type-arg slot takes it), and that a function's
+# specification reads it as a named parameter (`divergent.tsv`).
+run n: 5	{n:5}	A PAIR is a map of one entry
+run [q n: 5 ] [ n: 5 ]	[{n:5}] [{n:5}]	in a list, quoted or evaluated, it is an element
+run n: n: 5	{n:{n:5}}	its value is one item — another pair, here
+run dupq n: 5	{n:5} {n:5}	a word takes it as it takes a map
+run ; def k n: 5 ; k	{n:5}	and a definition binds it
+run unifyq n: 5 { n: 5 } unifyq { n: 5 } n: 5	true true	IT UNIFIES AS THE MAP OF ITS ENTRIES: with a map of the same entry
+run unifyq n: 5 { n: 6 } unifyq n: 5 { n: 5 m: 1 }	false false	and not with another value, nor with a map of more
+run unifyq n: Integer { n: 5 } meetq n: Integer { n: 5 }	true {n:5}	a pair of a TYPE is a shape a map is held to, and the meet is the map
+run unifyq n: Integer n: 5 unifyq n: 5 n: 6	true false	two pairs the same
+run d( n: 5 1 )	1 tor {n:5}	in a union it is ordered as a map is
+run tyq {q n: Integer }	ERROR:signature_error	(a MAP is no type: a type-arg slot refuses it)

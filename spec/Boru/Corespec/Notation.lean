@@ -165,7 +165,16 @@ partial def item : List String → Except String (Value × List String)
                 (1000 + rest.length) false, rest)
       | _, _ => throw "fn( body must be a list closed by )"
     | none => throw "fn( types must be corpus-known type names"
-  | tok :: rest => pure (token tok, rest)
+  -- `name: ITEM`, outside a map, is a PAIR: the one-key map the parser
+  -- makes of `name:Type` written in a list
+  | tok :: rest =>
+    -- (a `name:` with nothing after it but a closing bracket is the word
+    -- it was before)
+    if tok.length > 1 && tok.endsWith ":" && !rest.isEmpty
+        && !(["]", "}", ")"].contains (rest.headD "")) then do
+      let (v, rest) ← item rest
+      pure (.pairs [(String.ofList (tok.toList.take (tok.length - 1)), v)], rest)
+    else pure (token tok, rest)
 
 partial def itemsUntil (close : String) : List String → Except String (List Value × List String)
   | [] => throw s!"unclosed bracket, wanted {close}"

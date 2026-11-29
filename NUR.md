@@ -212,6 +212,9 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR490](#nur490) | A signature with a type parameter's slot is tried before every other signature of its arity, so a more specific overload beside it is never reached: `def show gen [T] fn [[x:T] [String] ["a value"] [n:Integer] [String] ["an integer"]] ; show 5` is `a value`, where the same with `x:Any` is `an integer` — even a literal pattern `[5]` loses to `x:T` under `(T extends Integer)` | the Lean specification's model of generic functions, against core/go and the shipped words (2026-11-28) |
 | [NUR491](#nur491) | A type parameter bounded by `Any` (or `None`) crashes the kernel where its function is defined, when another signature has an `Any` slot at the same position: `def f gen [(T extends Any)] fn [[x:T] [Any] [1] [n:Any] [Any] [2]]` is `internal engine error: runtime error: invalid memory address or nil pointer dereference` | the Lean specification's model of generic functions, against core/go and the shipped words (2026-11-28) |
 | [NUR492](#nur492) | A typed container literal handed to a parameter that is a typed container arrives empty: with `def f fn [[xs:[:Integer]] [Any] [xs]]`, `f [1 2]` is `[1, 2]` and `f [:Integer 1 2]` is `[]` (`size` 0) — where `fn [[xs:List] [Any] [xs]]` hands the same argument back whole; a typed map the same | the Lean specification's model of generic functions, against core/go and the shipped words (2026-11-28) |
+| [NUR493](#nur493) | A function shape, or a schema of the function's own type parameter, written as a parameter's type constrains nothing: `def f fn [[g:(fnsig [[Integer] [Integer]])] [Any] ["took it"]]` takes `5`, `"x"` and `[1 2]`, where the same shape under a name (`g:Mapper`) refuses them; and `def unbox gen [T] fn [[b:(Box of [T])] [Any] ["took it"]]` takes `5`, where `b:(Box of [Integer])` refuses it | the Lean specification's model of the function-spec reader's pair, against core/go and the shipped words (2026-11-29) |
+| [NUR494](#nur494) | A generic function infers nothing from a parameter typed by a schema of its type parameter, or by a map shape of it: `def unbox gen [T] fn [[b:(Box of [T])] [Any] [T]] ; unbox (make Box {value:1})` and `def f gen [T] fn [[o:{a:T}] [Any] [T]] ; f {a:1}` are `undefined word: T`, where `xs:[:T]` over `[1 2]` infers `Integer` | the Lean specification's model of the function-spec reader's pair, against core/go and the shipped words (2026-11-29) |
+| [NUR495](#nur495) | An optional parameter typed by a union keeps only the union's first alternative: `def f fn [[n:(Integer tor String tor None)] [Any] [n]]` takes `5`, and `f "a"` is `[0, "a"]` — the String finds only the signature that omits the parameter, which answers the Integer base value and leaves the String where it was | the Lean specification's model of the function-spec reader's pair, against core/go and the shipped words (2026-11-29) |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -5904,5 +5907,149 @@ emptied container.
 **Proposed verdict:** resolve by fix — a typed container handed as the
 argument keeps its members: the retag narrows its child and leaves what
 it holds.
+
+---
+
+## NUR493 — a type the reader does not know, written as a parameter's type, constrains nothing {#nur493}
+
+**Status:** Pending · **Recorded:** 2026-11-29 · measured through the shipped words · silent (a parameter that takes every value)
+
+**Rule:** a parameter's type is what its argument must be. `EvalSigTypeExpr`
+(`core/go/fn_params.go`) says so of the case it was written for: "Keeping
+the raw ParenExpr instead falls to ResolveSigType's TAny tail, which is a
+silent wildcard: `x:(Map|List)` accepted everything" — and so an
+annotation written as an expression is RUN, to the type it denotes.
+
+**Divergence:** the tail is still there, and what the run leaves can
+still fall to it. `ResolveSigType` knows a bare node, a name, a value, a
+union, a complement, a typed container, a map shape; anything else is
+`return TAny, nil, nil` — a slot of `Any` with no pattern. Two types a
+program writes in that position are among "anything else":
+
+```
+def f fn [[g:(fnsig [[Integer] [Integer]])] [Any] ["took it"]]
+f 5                                    → took it
+f "x"                                  → took it
+f [1 2]                                → took it
+def Mapper fnsig [[Integer] [Integer]]
+def inc fn [[n:Integer] [Integer] [n add 1]]
+def h fn [[g:Mapper] [Any] ["took it"]]
+h 5                                    → error: cannot call `h` — no signature matches the arguments
+h inc/v                                → took it
+
+def Box gen [V] class {value:V}
+def unbox gen [T] fn [[b:(Box of [T])] [Any] ["took it"]]
+unbox 5                                → took it
+unbox "x"                              → took it
+def ub fn [[b:(Box of [Integer])] [Any] ["took it"]]
+ub (make Box {value: 1})               → took it
+ub 5                                   → error: cannot call `ub` — no signature matches the arguments
+```
+
+A function shape under a name is the slot's type and is asked; the same
+shape written in place is not. A schema instantiated with a type is the
+slot's type; instantiated with the function's own parameter — the
+deferred instantiation `Box of [T]` — it is not. NUR408 (the value
+`none`) and NUR411 (a lowercase name bound to a union) reach the same
+tail by other roads.
+
+`core/spec/divergent.tsv` pins it, and the Lean specification states it
+(`FnSpec.lean` `resolveSigType`; `Theorems/FnSpec.lean`
+`nur493_a_type_the_reader_does_not_know_constrains_nothing`).
+
+**Proposed verdict:** resolve by fix — the tail is an ERROR ("not a
+type the reader knows"), and the two kinds are read: a function shape
+written in place is the slot's pattern, as a named one is its type, and
+a deferred instantiation is held until the call's parameters are
+inferred (NUR494).
+
+---
+
+## NUR494 — a generic function infers nothing from a schema, or a map shape, of its parameter {#nur494}
+
+**Status:** Pending · **Recorded:** 2026-11-29 · measured through the shipped words · loud (`undefined_word`) — or silent, where the name is bound outside
+
+**Rule:** a generic schema's arguments are inferred from the fields of
+the value it is made over (`InferSchemaBindings`): `make Box {value:1}`
+is a `Box of [Integer]`. A generic function over that schema is the
+other half of the same idea — `gen [T] fn [[b:(Box of [T])] [T]
+[b.value]]` takes a Box of anything and knows what it holds.
+
+**Divergence:** a call's inference (`InferGenBindings`,
+`core/go/generics_unify.go`) reads two kinds of slot: one typed by the
+parameter itself, and a typed list or map of it. A slot typed by a
+schema of the parameter, by the schema's bare name, or by a map shape
+with the parameter as a field's type, gives no evidence — and with no
+evidence the parameter is not bound (NUR487):
+
+```
+def lf gen [T] fn [[xs:[:T]] [Any] [T]]
+lf [1 2]                               → Integer
+
+def Box gen [V] class {value:V}
+def unbox gen [T] fn [[b:(Box of [T])] [Any] [T]]
+unbox (make Box {value: 1})            → error: undefined word: T
+def ub2 gen [T] fn [[b:Box] [Any] [T]]
+ub2 (make Box {value: 1})              → error: undefined word: T
+def f gen [T] fn [[o:{a:T}] [Any] [T]]
+f {a: 1}                               → error: undefined word: T
+```
+
+The first of the three does not hold its argument to a Box either
+(NUR493).
+
+`core/spec/divergent.tsv` pins it, and the Lean specification states it
+(`Infer.lean` `inferCall`; `Theorems/GenericFn.lean`
+`nur494_a_schema_of_the_parameter_gives_no_evidence`).
+
+**Proposed verdict:** resolve by fix — the call's inference reads a
+slot as the schema's does: an instance's class arguments, a map shape's
+fields.
+
+---
+
+## NUR495 — an optional parameter typed by a union keeps only the union's first alternative {#nur495}
+
+**Status:** Pending · **Recorded:** 2026-11-29 · measured through the shipped words · silent (an argument left on the stack, and a value nobody passed)
+
+**Rule:** `ParseFnParams`' own account (`core/go/fn_params.go`): "the
+type slot may be a paren expression that evaluates to a type or a
+disjunct that includes None (which is also auto-treated as optional)".
+`n:(Integer tor String tor None)` is a parameter that may be left out,
+and that takes an Integer or a String when it is not.
+
+**Divergence:** having found the parameter optional, the reader
+replaces its type: "`for _, alt := range alts { if !IsNoneShape(alt) {
+typeVal = alt; break } }`" — the FIRST alternative that is not `None`.
+For `T tor None` that is `T`. For a union of more it is one of them,
+and the rest are gone:
+
+```
+def f fn [[n:(Integer tor String tor None)] [Any] [n]]
+f 5                                    → 5
+f "a"                                  → 0 "a"
+def g fn [[n:(String tor Integer tor None)] [Any] [n]]
+g "a"                                  → 0 "a"
+def h fn [[n:(Integer tor String)] [Any] [n]]
+h "a"                                  → a
+```
+
+`f "a"` does not fail. The String fits no signature of one parameter,
+so the call matches the signature the optional parameter ADDED — the
+one that omits it — which answers `f 0`, the Integer base value; and
+the String is left where it was. `g` shows the alternative kept is not
+the one written first: an evaluated union is in its canonical order.
+The reduction runs whenever the parameter is optional, so a name's `?`
+over a union with no `None` loses alternatives the same way (the corpus
+notation's `n?: d( Integer String )`).
+
+`core/spec/divergent.tsv` pins it, and the Lean specification states it
+(`FnSpec.lean` `parseParamsWith`; `Theorems/FnSpec.lean`
+`nur495_an_optional_union_keeps_one_alternative`).
+
+**Proposed verdict:** resolve by fix — the type of an optional
+parameter is its union with `None` taken out: one alternative left is
+that type, several are still a union (the slot `Any`, the union its
+pattern), and the signature that omits it is added either way.
 
 ---

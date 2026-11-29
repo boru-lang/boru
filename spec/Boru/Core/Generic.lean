@@ -565,8 +565,8 @@ def inferAndInstantiate (o : Oracle) (d : Defs) (schema src : Value) : Except Bo
     instantiation then takes `make`'s ordinary path. Any other target is
     `Make.make`'s. -/
 def make (o : Oracle) (d : Defs) (a b : Value) : Except BoruError (Value × Defs) :=
-  let ua := a.unquote
-  let ub := b.unquote
+  let ua := a.unquote.plainPairs
+  let ub := b.unquote.plainPairs
   let (target, src) := if !Make.isTypeLike ua && Make.isTypeLike ub then (ub, ua) else (ua, ub)
   match (match target with | .named _ body => body | t => t) with
   | .schema p i n ps body k => do
