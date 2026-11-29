@@ -11,6 +11,7 @@ import * as fs from "node:fs";
 import {
   BoruError,
   canon,
+  compareValues,
   Engine,
   decimalFromString,
   newAtom,
@@ -84,6 +85,8 @@ function token(tok: string): Value {
     return newString(tok.slice(1, -1));
   }
   if (/^-?\d+$/.test(tok)) return newInteger(BigInt(tok));
+  // A decimal with a point is a Float, as the parser reads one.
+  if (/^-?\d+\.\d+$/.test(tok)) return newFloat(Number(tok));
   const t = TYPE_LITS[tok];
   if (t !== undefined) return newTypeLiteral(t);
   if ("(" === tok) return newOpenParen();
@@ -790,6 +793,21 @@ function fixtureRegistry(): Registry {
           }
           return [meet];
         },
+      },
+    ],
+  });
+  // tcmpq: the sign of the total order over the two operands.
+  r.registerNativeFunc({
+    name: "tcmpq",
+    signatures: [
+      {
+        args: [TAny, TAny],
+        argNames: ["b", "a"],
+        returns: [TInteger],
+        barrierPos: 2,
+        handler: (a: Value[]): Value[] => [
+          newInteger(BigInt(Math.sign(compareValues(a[1]!, a[0]!)))),
+        ],
       },
     ],
   });

@@ -4149,3 +4149,389 @@ run ; typeq N ( refineq Scalar ) ; i( p( tagq N 'a' ) )	'N({a})'	ERROR:undefined
 run ; typeq N ( refineq String ) ; i( p( tagq N 'a' ) )	'a'	ERROR:undefined_word	under a newtype of `String`, its text
 run ; typeq N ( refineq Scalar ) ; i( p( tagq N true ) )	'N({true})'	ERROR:undefined_word	a Boolean
 run ; typeq N ( refineq Integer ) ; typeq M ( refineq N ) ; i( p( tagq M 5 ) )	'5'	ERROR:undefined_word	a newtype of a newtype is under the family still
+
+# --- the total order of two unions written in another order ------------------------
+# core/ts has the total order and both engines reduce a union where it lands;
+# handed to a word as an operand, core/ts orders the two as they were WRITTEN.
+run d( 1 2 ) tcmpq d( 2 1 )	0	-1	two unions of the same alternatives tie, in whatever order each was written: the kernel orders the reduced unions, core/ts the written ones
+run d( 2 1 ) tcmpq d( 1 2 )	0	1	from the other side
+run d( 1 2 ) tcmpq d( 2 2 1 )	0	-1	a repeated alternative is dropped before the two are ordered
+run d( Integer String ) tcmpq d( String Integer )	0	-1	of types too
+
+# --- exact equality: a scalar is what it holds -------------------------------------
+# `eqq`, `neqq`, `deqq` and `cmpq` are the kernel's exact equality, its negation,
+# deep equality and the order within a family — the handlers behind `eq`, `neq`,
+# `deq` and `cmp`. core/ts has none of the four; it has the total order (`tcmpq`).
+run 1 eqq 1	true	ERROR:undefined_word	EXACT EQUALITY: TWO SCALARS ARE EQUAL WHERE THEY HOLD THE SAME
+run 1 eqq 2	false	ERROR:undefined_word	and not otherwise
+run eqq 1 1	true	ERROR:undefined_word	both operands written after the word
+run 1 1 eqq	true	ERROR:undefined_word	both on the stack
+run 'a' eqq 'a'	true	ERROR:undefined_word	two strings by their text
+run 'a' eqq 'b'	false	ERROR:undefined_word	which differs
+run '' eqq ''	true	ERROR:undefined_word	the empty string is itself
+run true eqq true	true	ERROR:undefined_word	two Booleans
+run true eqq false	false	ERROR:undefined_word	which differ
+run foo/q eqq foo/q	true	ERROR:undefined_word	two atoms by their name
+run foo/q eqq bar/q	false	ERROR:undefined_word	which differs
+run none eqq none	true	ERROR:undefined_word	`none` is `none`
+
+# --- exact equality: nothing is equal across families ------------------------------
+run 1 eqq 'a'	false	ERROR:undefined_word	NO TWO VALUES OF DIFFERENT FAMILIES ARE EQUAL — and asking is no error: an Integer and a String
+run 1 eqq '1'	false	ERROR:undefined_word	the string of a number's digits is not the number
+run 1 eqq true	false	ERROR:undefined_word	an Integer and a Boolean
+run 0 eqq false	false	ERROR:undefined_word	zero is not false
+run 'foo' eqq foo/q	false	ERROR:undefined_word	a string and the atom of that name
+run none eqq 0	false	ERROR:undefined_word	`none` and zero
+run none eqq false	false	ERROR:undefined_word	`none` and false
+run none eqq ''	false	ERROR:undefined_word	`none` and the empty string
+run 1 eqq [q 1 ]	false	ERROR:undefined_word	a value and the list that holds it
+
+# --- exact equality: numbers by magnitude, across their leaves ---------------------
+run 1 eqq 1.0	true	ERROR:undefined_word	TWO NUMBERS ARE EQUAL BY MAGNITUDE, WHATEVER THEIR LEAVES: the Integer and the Float
+run 1.0 eqq 1	true	ERROR:undefined_word	from either side
+run 1.5 eqq 1.5	true	ERROR:undefined_word	two Floats
+run 1 eqq 1.5	false	ERROR:undefined_word	of different magnitude
+run 0.0 eqq -0.0	true	ERROR:undefined_word	the two zeros are EQUAL — the order keeps them apart, equality does not
+run 0 eqq -0.0	true	ERROR:undefined_word	the Integer zero and negative zero too
+run 9007199254740993 eqq 9007199254740992	false	ERROR:undefined_word	two Integers are compared exactly, beyond 2^53
+run 9007199254740993 eqq 9007199254740992.0	true	ERROR:undefined_word	an Integer against a Float is read as the Float nearest it: these two are equal
+
+# --- exact equality: a type is its node --------------------------------------------
+run Integer eqq Integer	true	ERROR:undefined_word	A TYPE IS EQUAL TO ITSELF
+run Integer eqq String	false	ERROR:undefined_word	and to no other type
+run Integer eqq Number	false	ERROR:undefined_word	not to the type above it
+run Integer eqq Float	false	ERROR:undefined_word	nor to a sibling
+run List eqq List	true	ERROR:undefined_word	a container type
+run List eqq Map	false	ERROR:undefined_word	two of them
+run Any eqq Any	true	ERROR:undefined_word	the top
+run None eqq none	true	ERROR:undefined_word	the type `None` and the value `none` are equal: both are at `None`
+run Integer eqq 0	false	ERROR:undefined_word	A BARE NUMERIC TYPE IS EQUAL TO NO NUMBER: the type is not the value zero
+run 0 eqq Integer	false	ERROR:undefined_word	from either side
+run Float eqq 0.0	false	ERROR:undefined_word	the Float type and the Float zero
+run String eqq ''	false	ERROR:undefined_word	the type `String` and the empty string
+run Boolean eqq false	false	ERROR:undefined_word	`Boolean` and `false`
+run Atom eqq foo/q	false	ERROR:undefined_word	`Atom` and an atom
+run d( Integer String ) eqq d( Integer String )	true	ERROR:undefined_word	two unions of the same alternatives are equal
+run d( Integer String ) eqq d( String Integer )	true	ERROR:undefined_word	in whatever order they were written: each is reduced first
+run d( 1 2 ) eqq d( 1 2 )	true	ERROR:undefined_word	of values too
+run d( 1 2 ) eqq d( 1 3 )	false	ERROR:undefined_word	and not where an alternative differs
+run ( betweenq 1 9 Integer ) eqq ( betweenq 1 9 Integer )	true	ERROR:undefined_word	two bounded scalars are equal where their base and their bounds are
+run ( betweenq 1 9 Integer ) eqq ( betweenq 1 5 Integer )	false	ERROR:undefined_word	and not where a bound differs
+run ; typeq B ( betweenq 1 9 Integer ) ; B eqq B	true	ERROR:undefined_word	a named type is itself
+run ; typeq B ( betweenq 1 9 Integer ) ; B eqq Integer	false	ERROR:undefined_word	and not its base
+run ; typeq B ( betweenq 1 9 Integer ) ; B eqq ( betweenq 1 9 Integer )	false	ERROR:undefined_word	nor the bound it was declared as: the name is a node of its own
+run ( notq Integer ) eqq ( notq Integer )	true	ERROR:undefined_word	two complements of one type
+run ( notq Integer ) eqq ( notq String )	false	ERROR:undefined_word	of two
+
+# --- exact equality: a function is itself ------------------------------------------
+run negq/v eqq negq/v	true	ERROR:undefined_word	A FUNCTION IS EQUAL TO ITSELF
+run negq/v eqq addq/v	false	ERROR:undefined_word	and to no other
+run def f fn( n Integer Any [ n ] ) ; def g fn( n Integer Any [ n ] ) ; def h fn( n Integer Any [ 1 ] ) ; f/v eqq f/v	true	ERROR:undefined_word	a defined one too
+run def f fn( n Integer Any [ n ] ) ; def g fn( n Integer Any [ n ] ) ; def h fn( n Integer Any [ 1 ] ) ; f/v eqq g/v	false	ERROR:undefined_word	TWO FUNCTIONS WRITTEN ALIKE ARE TWO FUNCTIONS: exact equality asks which function, not what it says
+run def f fn( n Integer Any [ n ] ) ; def g fn( n Integer Any [ n ] ) ; def h fn( n Integer Any [ 1 ] ) ; f/v eqq h/v	false	ERROR:undefined_word	as are two that differ
+run ( afn x [q x ] ) eqq ( afn x [q x ] )	false	ERROR:undefined_word	two lambdas written alike
+
+# --- exact equality: a container is itself -----------------------------------------
+# A list and a map are equal to THEMSELVES: exact equality asks whether the two
+# are one container. Two that hold different things are therefore not equal; of
+# two that hold the same things the answer is which store each is — written
+# twice they are two, one value handed on twice is one — and that is outside
+# what the model states. The rows keep to what holding decides.
+run [q 1 2 ] eqq [q 1 3 ]	false	ERROR:undefined_word	TWO LISTS THAT HOLD DIFFERENT THINGS ARE NOT ONE LIST
+run [q 1 2 ] eqq [q 1 2 3 ]	false	ERROR:undefined_word	nor two of different size
+run [q 1 ] eqq {q a: 1 }	false	ERROR:undefined_word	a list and a map
+run {q a: 1 } eqq {q a: 2 }	false	ERROR:undefined_word	two maps of different values
+run {q a: 1 } eqq {q b: 1 }	false	ERROR:undefined_word	of different keys
+run [q ] eqq [q ]	true	ERROR:undefined_word	TWO EMPTY LISTS ARE EQUAL: an empty list has no store to be another
+run [q ] eqq {q }	false	ERROR:undefined_word	an empty list and an empty map are not
+run [: Integer 1 ] eqq [q 1 ]	false	ERROR:undefined_word	a typed list and the plain list of its members are two
+
+# --- exact equality: a typed container is its child constraint ---------------------
+run [: Integer ] eqq [: Integer ]	true	ERROR:undefined_word	TWO TYPED CONTAINERS ARE EQUAL WHERE THEIR CHILD CONSTRAINTS ARE
+run [: Integer ] eqq [: String ]	false	ERROR:undefined_word	and not where they differ
+run [: Integer 1 ] eqq [: Integer 2 ]	true	ERROR:undefined_word	WHAT EACH RETAINS IS NEVER READ: these two are equal (NUR393, as the kernel has it) — deep equality has them differ
+run [: Integer 1 ] eqq [: String 1 ]	false	ERROR:undefined_word	the child is what is asked
+run [: [: Integer 1 ] ] eqq [: [: Integer 2 ] ]	true	ERROR:undefined_word	a child that is a typed container is asked the same way
+run [: d( 1 2 ) 1 ] eqq [: d( 2 1 ) 1 ]	true	ERROR:undefined_word	a child that is a union, as a union
+run {: Integer } eqq {: Integer }	true	ERROR:undefined_word	two typed maps
+run {: Integer } eqq {: String }	false	ERROR:undefined_word	of two children
+run {: Integer a: 1 } eqq {: Integer a: 2 }	true	ERROR:undefined_word	what a typed map retains is not read either
+
+# --- exact equality: an instance is itself -----------------------------------------
+run ; typeq C ( classq {q a: Integer } ) ; def o ( makeq C {q a: 1 } ) ; def o2 ( makeq C {q a: 1 } ) ; def o3 ( makeq C {q a: 2 } ) ; o eqq o	true	ERROR:undefined_word	AN INSTANCE IS EQUAL TO ITSELF
+run ; typeq C ( classq {q a: Integer } ) ; def o ( makeq C {q a: 1 } ) ; def o2 ( makeq C {q a: 1 } ) ; def o3 ( makeq C {q a: 2 } ) ; o eqq o2	false	ERROR:undefined_word	and not to another of the same class with the same fields: two instances
+run ; typeq C ( classq {q a: Integer } ) ; def o ( makeq C {q a: 1 } ) ; def o2 ( makeq C {q a: 1 } ) ; def o3 ( makeq C {q a: 2 } ) ; o eqq o3	false	ERROR:undefined_word	nor to one that differs
+run ; typeq C ( classq {q a: Integer } ) ; def o ( makeq C {q a: 1 } ) ; def o2 ( makeq C {q a: 1 } ) ; def o3 ( makeq C {q a: 2 } ) ; o eqq {q a: 1 }	false	ERROR:undefined_word	nor to the map of its fields
+run ; typeq C ( classq {q a: Integer } ) ; def o ( makeq C {q a: 1 } ) ; def o2 ( makeq C {q a: 1 } ) ; def o3 ( makeq C {q a: 2 } ) ; C eqq C	true	ERROR:undefined_word	the class is itself
+
+# --- exact equality: a word is its name and its modifiers --------------------------
+run [q a ] deqq [q a ]	true	ERROR:undefined_word	A WORD HELD AS DATA IS EQUAL TO THE SAME WORD: it is its name
+run [q a ] deqq [q b ]	false	ERROR:undefined_word	and not to another
+run [q negq ] deqq [q negq ]	true	ERROR:undefined_word	bound or not
+run [q negq/v ] deqq [q negq/v ]	true	ERROR:undefined_word	and its modifiers
+run [q negq/v ] deqq [q negq ]	false	ERROR:undefined_word	`negq/v` and `negq` are two words
+run [q a: b ] deqq [q a: b ]	true	ERROR:undefined_word	under a key the same
+
+# --- the negation ------------------------------------------------------------------
+run 1 neqq 2	true	ERROR:undefined_word	`neqq` IS THE NEGATION OF EXACT EQUALITY
+run 1 neqq 1	false	ERROR:undefined_word	of equal values
+run 1 neqq 1.0	false	ERROR:undefined_word	one magnitude is one number
+run 0.0 neqq -0.0	false	ERROR:undefined_word	the two zeros are not unequal
+run 1 neqq 'a'	true	ERROR:undefined_word	across families
+run neqq 1 2	true	ERROR:undefined_word	written after
+run [q 1 ] neqq [q 2 ]	true	ERROR:undefined_word	two lists that differ
+run Integer neqq Integer	false	ERROR:undefined_word	a type and itself
+run negq/v neqq addq/v	true	ERROR:undefined_word	two functions
+
+# --- deep equality: a container is what it holds -----------------------------------
+run [q 1 2 ] deqq [q 1 2 ]	true	ERROR:undefined_word	DEEP EQUALITY: TWO LISTS ARE EQUAL WHERE THEY HOLD EQUAL THINGS IN THE SAME ORDER — though they are two lists
+run [q 1 2 ] deqq [q 1 3 ]	false	ERROR:undefined_word	a member differs
+run [q 1 2 ] deqq [q 1 2 3 ]	false	ERROR:undefined_word	the sizes differ
+run [q 1 2 ] deqq [q 2 1 ]	false	ERROR:undefined_word	the order differs
+run [q ] deqq [q ]	true	ERROR:undefined_word	two empty lists
+run [q 1 ] deqq [q 1.0 ]	true	ERROR:undefined_word	members are asked the same question: one magnitude is one number
+run [q 1 ] deqq [q '1' ]	false	ERROR:undefined_word	and a number is no string
+run deqq [q 1 2 ] [q 1 2 ]	true	ERROR:undefined_word	written after
+run dupq [q 1 2 ] deqq	true	ERROR:undefined_word	a list and itself
+run {q a: 1 } deqq {q a: 1 }	true	ERROR:undefined_word	TWO MAPS WHERE THEY HOLD EQUAL THINGS UNDER THE SAME KEYS
+run {q a: 1 b: 2 } deqq {q b: 2 a: 1 }	true	ERROR:undefined_word	in whatever order the members were written
+run {q a: 1 } deqq {q a: 2 }	false	ERROR:undefined_word	a value differs
+run {q a: 1 } deqq {q b: 1 }	false	ERROR:undefined_word	a key differs
+run {q a: 1 } deqq {q a: 1 b: 2 }	false	ERROR:undefined_word	the sizes differ
+run {q } deqq {q }	true	ERROR:undefined_word	two empty maps
+run a: 1 deqq {q a: 1 }	true	ERROR:undefined_word	a pair is the map of its entry
+run [q [q 1 ] {q a: [q 2 ] } ] deqq [q [q 1 ] {q a: [q 2 ] } ]	true	ERROR:undefined_word	at any depth
+run [q [q 1 ] {q a: [q 2 ] } ] deqq [q [q 1 ] {q a: [q 3 ] } ]	false	ERROR:undefined_word	a difference at any depth
+run [q 1 ] deqq 1	false	ERROR:undefined_word	a list and its member
+run [q 1 ] deqq {q a: 1 }	false	ERROR:undefined_word	a list and a map
+run [q ] deqq {q }	false	ERROR:undefined_word	empty too
+
+# --- deep equality: a typed container and a plain one ------------------------------
+run [: Integer 1 2 ] deqq [q 1 2 ]	true	ERROR:undefined_word	A TYPED LIST IS COMPARED BY WHAT IT HOLDS: it is deeply equal to the plain list of its members
+run [: Integer 1 2 ] deqq [: Integer 1 2 ]	true	ERROR:undefined_word	and to itself written again
+run [: Integer 1 ] deqq [: Integer 2 ]	false	ERROR:undefined_word	what it retains IS read here — where exact equality has these two equal
+run [: Integer 1 2 ] deqq [: String 1 2 ]	true	ERROR:undefined_word	and the child constraint is NOT: two typed lists of different children, with the same members, are deeply equal
+run [: Integer ] deqq [: String ]	true	ERROR:undefined_word	with no members too
+run [: Integer ] deqq [q ]	true	ERROR:undefined_word	and to the empty list
+run {: Integer a: 1 } deqq {q a: 1 }	true	ERROR:undefined_word	a typed map the same
+run {: Integer a: 1 } deqq {: String a: 1 }	true	ERROR:undefined_word	whatever its child
+run {: Integer a: 1 } deqq {: Integer a: 2 }	false	ERROR:undefined_word	by its members
+
+# --- deep equality: a scalar, a type, a function, an instance ----------------------
+run 1 deqq 1	true	ERROR:undefined_word	ON A SCALAR THE TWO EQUALITIES ARE ONE
+run 1 deqq 1.0	true	ERROR:undefined_word	by magnitude
+run 0.0 deqq -0.0	true	ERROR:undefined_word	the two zeros
+run 'a' deqq 'a'	true	ERROR:undefined_word	strings
+run 1 deqq 'a'	false	ERROR:undefined_word	across families
+run none deqq none	true	ERROR:undefined_word	`none`
+run Integer deqq Integer	true	ERROR:undefined_word	ON A TYPE TOO
+run Integer deqq String	false	ERROR:undefined_word	two types
+run Integer deqq Float	false	ERROR:undefined_word	two of one family
+run 0 deqq Integer	false	ERROR:undefined_word	a type is no value
+run d( 1 2 ) deqq d( 2 1 )	true	ERROR:undefined_word	two unions
+run negq/v deqq negq/v	true	ERROR:undefined_word	A FUNCTION IS DEEPLY EQUAL TO ITSELF
+run negq/v deqq addq/v	false	ERROR:undefined_word	and not to another native
+run def f fn( n Integer Any [ n ] ) ; def g fn( n Integer Any [ n ] ) ; def h fn( n Integer Any [ 1 ] ) ; f/v deqq g/v	true	ERROR:undefined_word	TWO FUNCTIONS WRITTEN ALIKE ARE DEEPLY EQUAL: the name each is bound to is no part of a function
+run def f fn( n Integer Any [ n ] ) ; def g fn( n Integer Any [ n ] ) ; def h fn( n Integer Any [ 1 ] ) ; f/v deqq h/v	false	ERROR:undefined_word	two whose bodies differ are not
+run ( afn x [q x ] ) deqq ( afn x [q x ] )	true	ERROR:undefined_word	two lambdas written alike
+run ( afn x [q x ] ) deqq ( afn y [q y ] )	false	ERROR:undefined_word	a parameter's name is part of what a function says
+run ( afn x [q x ] ) deqq ( afn x [q 1 ] )	false	ERROR:undefined_word	as its body is
+run ; typeq C ( classq {q a: Integer } ) ; def o ( makeq C {q a: 1 } ) ; def o2 ( makeq C {q a: 1 } ) ; def o3 ( makeq C {q a: 2 } ) ; o deqq o2	true	ERROR:undefined_word	TWO INSTANCES OF ONE CLASS WITH EQUAL FIELDS ARE DEEPLY EQUAL
+run ; typeq C ( classq {q a: Integer } ) ; def o ( makeq C {q a: 1 } ) ; def o2 ( makeq C {q a: 1 } ) ; def o3 ( makeq C {q a: 2 } ) ; o deqq o3	false	ERROR:undefined_word	a field differs
+run ; typeq C ( classq {q a: Integer } ) ; def o ( makeq C {q a: 1 } ) ; def o2 ( makeq C {q a: 1 } ) ; def o3 ( makeq C {q a: 2 } ) ; o deqq {q a: 1 }	false	ERROR:undefined_word	an instance is not the map of its fields
+run ; typeq C ( classq {q a: Integer } ) ; def o ( makeq C {q a: 1 } ) ; def o2 ( makeq C {q a: 1 } ) ; def o3 ( makeq C {q a: 2 } ) ; [q o ] deqq [q o2 ]	false	ERROR:undefined_word	held in a list, the two instances are compared as a list's members are
+
+# --- the order within a family -----------------------------------------------------
+run 1 cmpq 2	-1	ERROR:undefined_word	`cmpq` IS THE ORDER WITHIN ONE FAMILY: -1, 0 or 1
+run 2 cmpq 1	1	ERROR:undefined_word	after
+run 1 cmpq 1	0	ERROR:undefined_word	a tie
+run cmpq 2 1	-1	ERROR:undefined_word	written after the word: `1` against `2`
+run 1 2 cmpq	-1	ERROR:undefined_word	on the stack
+run 1 cmpq 1.0	0	ERROR:undefined_word	numbers across their leaves, by magnitude
+run 1 cmpq 1.5	-1	ERROR:undefined_word	an Integer against a Float
+run 0.0 cmpq -0.0	1	ERROR:undefined_word	the two zeros are ORDERED — where equality has them equal
+run 'a' cmpq 'b'	-1	ERROR:undefined_word	strings
+run 'b' cmpq 'a'	1	ERROR:undefined_word	either way
+run '' cmpq 'a'	-1	ERROR:undefined_word	the empty string first
+run false cmpq true	-1	ERROR:undefined_word	Booleans
+run true cmpq false	1	ERROR:undefined_word	either way
+run bar/q cmpq foo/q	-1	ERROR:undefined_word	atoms
+run none cmpq none	0	ERROR:undefined_word	`none` and itself
+run Integer cmpq 5	-1	ERROR:undefined_word	a bare type before the values of its family
+run 5 cmpq Integer	1	ERROR:undefined_word	from the other side
+run Integer cmpq Float	-1	ERROR:undefined_word	two types of one family, by rank
+run Number cmpq 1.5	-1	ERROR:undefined_word	the family's type before a value
+run String cmpq 'a'	-1	ERROR:undefined_word	of strings
+run Integer cmpq Integer	0	ERROR:undefined_word	a type and itself
+
+# --- no order across families ------------------------------------------------------
+run 1 cmpq 'a'	ERROR:incomparable	ERROR:undefined_word	TWO VALUES OF DIFFERENT FAMILIES HAVE NO ORDER HERE: it is refused, where the total order answers
+run 'a' cmpq 1	ERROR:incomparable	ERROR:undefined_word	from either side
+run 1 cmpq true	ERROR:incomparable	ERROR:undefined_word	a number and a Boolean
+run true cmpq foo/q	ERROR:incomparable	ERROR:undefined_word	a Boolean and an atom
+run 'foo' cmpq foo/q	ERROR:incomparable	ERROR:undefined_word	a string and the atom of its name
+run 1 cmpq none	ERROR:incomparable	ERROR:undefined_word	a number and `none`
+run 1 cmpq [q 1 ]	ERROR:incomparable	ERROR:undefined_word	a value and a list
+run [q 1 ] cmpq {q a: 1 }	ERROR:incomparable	ERROR:undefined_word	a list and a map
+run Integer cmpq String	ERROR:incomparable	ERROR:undefined_word	two types of different families
+run Integer cmpq 'a'	ERROR:incomparable	ERROR:undefined_word	a type and a value of another family
+run negq/v cmpq 1	ERROR:incomparable	ERROR:undefined_word	a function and a number
+run List cmpq Map	ERROR:incomparable	ERROR:undefined_word	two container types
+
+# --- the order of two of one type --------------------------------------------------
+run [q 1 ] cmpq [q 2 ]	-1	ERROR:undefined_word	TWO OF ONE TYPE ARE ORDERED, whatever the type: two lists
+run [q 1 2 ] cmpq [q 3 ]	1	ERROR:undefined_word	by size first
+run [q 1 'a' ] cmpq [q 1 2 ]	1	ERROR:undefined_word	and their MEMBERS in the total order — a string against a number is no refusal inside a list
+run {q a: 1 } cmpq {q a: 2 }	-1	ERROR:undefined_word	two maps
+run {q a: 1 b: 2 } cmpq {q b: 2 a: 1 }	0	ERROR:undefined_word	whatever the order of their members
+run negq/v cmpq addq/v	1	ERROR:undefined_word	two functions
+run negq/v cmpq negq/v	0	ERROR:undefined_word	one and itself
+run List cmpq List	0	ERROR:undefined_word	a container type and itself
+run d( 1 2 ) cmpq d( 1 3 )	-1	ERROR:undefined_word	two unions
+
+# --- a bounded scalar has no family's order ----------------------------------------
+run ( betweenq 1 5 Integer ) cmpq 1	-1	ERROR:undefined_word	A BOUNDED SCALAR IS ORDERED ONLY AGAINST WHAT SITS AT ITS OWN BASE: every family's comparer declines it. Against an Integer — it sorts first
+run 1 cmpq ( betweenq 1 5 Integer )	1	ERROR:undefined_word	from the other side
+run ( betweenq 1 5 Integer ) cmpq Integer	1	ERROR:undefined_word	against the type `Integer`, which sorts before it
+run ( betweenq 1 5 Integer ) cmpq ( betweenq 1 9 Integer )	-1	ERROR:undefined_word	against another bound of Integer: by how they print
+run ( betweenq 1 5 Integer ) cmpq ( betweenq 1 5 Integer )	0	ERROR:undefined_word	a tie with itself
+run ( betweenq 1 5 Integer ) cmpq 1.5	ERROR:incomparable	ERROR:undefined_word	AGAINST A FLOAT IT IS REFUSED, where two plain numbers are ordered across their leaves
+run ( betweenq 1 5 Integer ) cmpq Number	ERROR:incomparable	ERROR:undefined_word	against the family's own type
+run ( betweenq 1 5 Integer ) cmpq ( betweenq 1 5 Number )	ERROR:incomparable	ERROR:undefined_word	against a bound of another base
+run ; typeq N ( refineq Integer ) ; typeq P ( refineq String ) ; ( betweenq 1 5 Integer ) cmpq ( tagq N 1 )	ERROR:incomparable	ERROR:undefined_word	against a value under a newtype of Integer
+run ( betweenq 1 5 Integer ) tcmpq 1.5	-1	ERROR:undefined_word	the total order answers every one of them
+run ( betweenq 'a' 'c' String ) cmpq String	1	ERROR:undefined_word	a bound of String sits at `String`: ordered against the type
+run ( betweenq 'a' 'c' String ) cmpq 'a'	ERROR:incomparable	ERROR:undefined_word	and against NO string — a string sits at one of String's two leaves
+run ; typeq B ( betweenq 1 9 Integer ) ; B cmpq 1	-1	ERROR:undefined_word	a NAMED bound is a type of the family like any other: before an Integer
+run ; typeq B ( betweenq 1 9 Integer ) ; B cmpq 1.5	-1	ERROR:undefined_word	and before a Float
+run ; typeq B ( betweenq 1 9 Integer ) ; B cmpq ( betweenq 1 9 Integer )	ERROR:incomparable	ERROR:undefined_word	against the bound it was declared as: refused
+run ; typeq B ( betweenq 1 9 Integer ) ; B tcmpq ( betweenq 1 9 Integer )	1	ERROR:undefined_word	which the total order has after it
+
+# --- a value under a newtype of its own type is what it holds ----------------------
+run ; typeq N ( refineq Integer ) ; typeq P ( refineq String ) ; ( tagq N 1 ) eqq 1	true	ERROR:undefined_word	UNDER A NEWTYPE OF ITS OWN TYPE A VALUE IS EQUAL TO WHAT IT HOLDS: the tag is no part of the question
+run ; typeq N ( refineq Integer ) ; typeq P ( refineq String ) ; ( tagq N 1 ) eqq 1.0	true	ERROR:undefined_word	by magnitude, as a number is
+run ; typeq N ( refineq Integer ) ; typeq P ( refineq String ) ; ( tagq N 1 ) eqq ( tagq N 1 )	true	ERROR:undefined_word	two of them
+run ; typeq N ( refineq Integer ) ; typeq P ( refineq String ) ; ( tagq N 1 ) eqq ( tagq N 2 )	false	ERROR:undefined_word	that differ
+run ; typeq N ( refineq Integer ) ; typeq P ( refineq String ) ; ( tagq N 1 ) deqq 1	true	ERROR:undefined_word	deeply too
+run ; typeq N ( refineq Integer ) ; typeq P ( refineq String ) ; ( tagq N 2 ) cmpq 1	1	ERROR:undefined_word	ordered as a number
+run ; typeq N ( refineq Integer ) ; typeq P ( refineq String ) ; ( tagq N 10 ) cmpq ( tagq N 9 )	1	ERROR:undefined_word	by magnitude
+run ; typeq N ( refineq Integer ) ; typeq P ( refineq String ) ; ( tagq N 1 ) tcmpq 1	0	ERROR:undefined_word	a tie in the total order
+run ; typeq N ( refineq Integer ) ; typeq P ( refineq String ) ; ( tagq N 9007199254740993 ) eqq ( tagq N 9007199254740992 )	false	ERROR:undefined_word	exactly, beyond 2^53: it is under Integer
+run ; typeq N ( refineq Integer ) ; typeq P ( refineq String ) ; ( tagq P 'a' ) eqq 'a'	true	ERROR:undefined_word	a string under a newtype of String
+run ; typeq N ( refineq Integer ) ; typeq P ( refineq String ) ; ( tagq P 'a' ) cmpq 'b'	-1	ERROR:undefined_word	ordered as a string
+run ; typeq N ( refineq Integer ) ; typeq P ( refineq String ) ; ( tagq P 'a' ) eqq ( tagq N 1 )	false	ERROR:undefined_word	across families
+run ; typeq N ( refineq Integer ) ; typeq P ( refineq String ) ; N eqq N	true	ERROR:undefined_word	the newtype is itself
+run ; typeq N ( refineq Integer ) ; typeq P ( refineq String ) ; N eqq Integer	false	ERROR:undefined_word	and not its base
+run ; typeq N ( refineq Integer ) ; typeq P ( refineq String ) ; N cmpq Integer	1	ERROR:undefined_word	it is a type of the family: after its base
+run ; typeq N ( refineq Integer ) ; typeq P ( refineq String ) ; N tcmpq ( tagq N 1 )	-1	ERROR:undefined_word	and before its values
+
+# --- under a newtype of Number a number is read through a Float, and a Float as zero ---
+# NUR505. The kernel reads a number by the LEAF its type sits under. A newtype of
+# `Number` itself is under no leaf: its value is read as an Integer, then as the
+# Float nearest it — and a Float there is no Integer, the failed read is dropped,
+# and the value is zero.
+run ; typeq M ( refineq Number ) ; ( tagq M 5 ) eqq 5	true	ERROR:undefined_word	under a newtype of `Number` an Integer still reads as its number
+run ; typeq M ( refineq Number ) ; ( tagq M 5 ) eqq 5.0	true	ERROR:undefined_word	by magnitude
+run ; typeq M ( refineq Number ) ; ( tagq M 5 ) cmpq 4	1	ERROR:undefined_word	and is ordered as one
+run ; typeq M ( refineq Number ) ; ( tagq M 1.5 )	M({1.5})	ERROR:undefined_word	NUR505: A FLOAT UNDER A NEWTYPE OF `Number` — it prints as the engine's dump (NUR428)
+run ; typeq M ( refineq Number ) ; ( tagq M 1.5 ) eqq 1.5	false	ERROR:undefined_word	and IS READ AS ZERO: it is not equal to the Float it holds
+run ; typeq M ( refineq Number ) ; ( tagq M 1.5 ) eqq 0	true	ERROR:undefined_word	it is equal to zero
+run ; typeq M ( refineq Number ) ; ( tagq M 1.5 ) eqq ( tagq M 2.5 )	true	ERROR:undefined_word	and to every other Float so tagged
+run ; typeq M ( refineq Number ) ; ( tagq M 1 ) eqq ( tagq M 1.0 )	false	ERROR:undefined_word	so the Integer one and the Float one, equal as plain numbers, are not equal here
+run ; typeq M ( refineq Number ) ; ( tagq M 1.5 ) cmpq 1	-1	ERROR:undefined_word	it sorts before 1
+run ; typeq M ( refineq Number ) ; ( tagq M 1.5 ) tcmpq 1.5	-1	ERROR:undefined_word	and before the Float it holds
+run ; typeq M ( refineq Number ) ; ( tagq M -0.0 ) tcmpq 0.0	0	ERROR:undefined_word	negative zero there ties with positive zero: it is not read as a Float at all
+run ; typeq M ( refineq Number ) ; ( tagq M 9007199254740993 ) eqq ( tagq M 9007199254740992 )	true	ERROR:undefined_word	AND AN INTEGER IS READ THROUGH A FLOAT: two Integers beyond 2^53 that differ are equal here — where plain, and under a newtype of Integer, they are not
+run ; typeq M ( refineq Number ) ; ( tagq M 9007199254740993 ) cmpq ( tagq M 9007199254740992 )	0	ERROR:undefined_word	and tie
+run ; typeq M ( refineq Number ) ; ( tagq M 9007199254740993 ) eqq 9007199254740992	true	ERROR:undefined_word	against a plain Integer too
+
+# --- under a newtype of Scalar two values are equal where they print alike ---------
+# NUR506. A newtype of `Scalar` itself is under no family, so no family's rule
+# compares two of its values: the catch-all does, by the engine's own print of
+# each — the type's name around the bare payload.
+run ; typeq S ( refineq Scalar ) ; ( tagq S 1 ) eqq ( tagq S 1 )	true	ERROR:undefined_word	under a newtype of `Scalar` two values that hold the same are equal
+run ; typeq S ( refineq Scalar ) ; ( tagq S 1 ) eqq ( tagq S 2 )	false	ERROR:undefined_word	and two that hold different numbers are not
+run ; typeq S ( refineq Scalar ) ; ( tagq S 'true' ) eqq ( tagq S true )	true	ERROR:undefined_word	NUR506: THEY ARE COMPARED BY THEIR PRINT — the String `'true'` and the Boolean are EQUAL
+run ; typeq S ( refineq Scalar ) ; ( tagq S '1' ) eqq ( tagq S 1 )	true	ERROR:undefined_word	the String `'1'` and the Integer
+run ; typeq S ( refineq Scalar ) ; ( tagq S 1 ) eqq ( tagq S 1.0 )	true	ERROR:undefined_word	the Integer and the whole Float, which the dump prints with no point
+run ; typeq S ( refineq Scalar ) ; ( tagq S foo/q ) eqq ( tagq S 'foo' )	true	ERROR:undefined_word	an atom and the String of its name
+run ; typeq S ( refineq Scalar ) ; ( tagq S 0.0 ) eqq ( tagq S -0.0 )	false	ERROR:undefined_word	and the two zeros, equal as plain numbers, are NOT: they print `0` and `-0`
+run ; typeq S ( refineq Scalar ) ; ( tagq S 'true' ) deqq ( tagq S true )	true	ERROR:undefined_word	deep equality the same
+run ; typeq S ( refineq Scalar ) ; ( tagq S 'true' ) cmpq ( tagq S true )	0	ERROR:undefined_word	and the order ties them
+run ; typeq S ( refineq Scalar ) ; ( tagq S 10 ) cmpq ( tagq S 9 )	-1	ERROR:undefined_word	THE ORDER IS THE PRINT'S: 10 sorts before 9, as text does
+run ; typeq S ( refineq Scalar ) ; ( tagq S 10 ) tcmpq ( tagq S 9 )	-1	ERROR:undefined_word	in the total order too
+run ; typeq S ( refineq Scalar ) ; ( tagq S 2 ) cmpq ( tagq S 1.5 )	1	ERROR:undefined_word	`2` after `1.5`, as text
+run ; typeq S ( refineq Scalar ) ; ( tagq S 1 ) eqq 1	false	ERROR:undefined_word	against the plain value it holds it is not equal: it is no Integer (NUR428)
+run ; typeq S ( refineq Scalar ) ; ( tagq S 1 ) cmpq 1	ERROR:incomparable	ERROR:undefined_word	and has no order against it
+run ; typeq S ( refineq Scalar ) ; ( tagq S 1 ) tcmpq 1	1	ERROR:undefined_word	the total order puts it after
+run ; typeq S ( refineq Scalar ) ; ( tagq S 1.5 )	S({1.5})	ERROR:undefined_word	the dump of a Float is Go's `%v`
+run ; typeq S ( refineq Scalar ) ; ( tagq S 1.0 )	S({1})	ERROR:undefined_word	a whole one has no point
+run ; typeq S ( refineq Scalar ) ; ( tagq S -0.0 )	S({-0})	ERROR:undefined_word	negative zero
+run ; typeq S ( refineq Scalar ) ; ( tagq S 1000000.0 )	S({1e+06})	ERROR:undefined_word	from a million up, an exponent
+run ; typeq S ( refineq Scalar ) ; ( tagq S 0.00001 )	S({1e-05})	ERROR:undefined_word	and below a ten-thousandth
+run ; typeq S ( refineq Scalar ) ; ( tagq S foo/q )	S({foo})	ERROR:undefined_word	an atom is its bare name
+run ; typeq S ( refineq Scalar ) ; S cmpq S	0	ERROR:undefined_word	the newtype and itself
+run ; typeq S ( refineq Scalar ) ; S tcmpq ( tagq S 1 )	-1	ERROR:undefined_word	the type before its values
+run ; typeq S ( refineq Scalar ) ; S tcmpq String	1	ERROR:undefined_word	after the builtin scalars' types
+
+# --- under a newtype of Any a value is equal to nothing ----------------------------
+run ; typeq T ( refineq Any ) ; ( tagq T 10 ) eqq ( tagq T 10 )	false	ERROR:undefined_word	UNDER A NEWTYPE OF `Any` A VALUE IS NO SCALAR, NO CONTAINER AND NO FUNCTION: no arm of the equality reads it, and it is equal to nothing — not to another holding the same
+run ; typeq T ( refineq Any ) ; dupq ( tagq T 10 ) eqq	false	ERROR:undefined_word	not to itself
+run ; typeq T ( refineq Any ) ; ( tagq T 10 ) deqq ( tagq T 10 )	false	ERROR:undefined_word	nor deeply
+run ; typeq T ( refineq Any ) ; ( tagq T 10 ) eqq 10	false	ERROR:undefined_word	nor to what it holds
+run ; typeq T ( refineq Any ) ; ( tagq T 10 ) cmpq ( tagq T 9 )	-1	ERROR:undefined_word	two of them are of one type, and so ordered: by their print
+run ; typeq T ( refineq Any ) ; ( tagq T 10 ) tcmpq ( tagq T 9 )	-1	ERROR:undefined_word	in the total order the same
+run ; typeq T ( refineq Any ) ; ( tagq T 10 ) cmpq 10	ERROR:incomparable	ERROR:undefined_word	against a plain value: no order
+run ; typeq T ( refineq Any ) ; ( tagq T 1.5 )	T({1.5})	ERROR:undefined_word	its print is the dump
+
+# --- the total order of a typed map with a key written twice -----------------------
+# core/ts sizes a typed map by the entries it retains, where the kernel sizes it as
+# it is read — a key written twice counted once.
+run {: Integer a: 1 a: 2 } tcmpq {q a: 2 }	-1	1	a typed map with a key written twice is ONE member in size, so it is ordered against a one-member map by the two prints; core/ts counts two, and sorts it after
+run {: Integer a: 1 a: 2 } tcmpq {: Integer a: 2 }	-1	1	against a typed map of one entry the same
+
+# --- exact equality: two that are not the same value are two containers ------------
+run [q 1 ] eqq [q 1.0 ]	false	ERROR:undefined_word	TWO LISTS THAT ARE NOT THE SAME VALUE, PART FOR PART, ARE TWO LISTS — though these two are deeply equal
+run [q 1.5 ] eqq [q 2.5 ]	false	ERROR:undefined_word	of Floats
+run [q [q 1 ] ] eqq [q [q 2 ] ]	false	ERROR:undefined_word	at any depth
+run {q a: 1 b: 2 } eqq {q b: 2 a: 1 }	false	ERROR:undefined_word	two maps written in another order are two maps
+run a: 1 eqq {q a: 1 }	false	ERROR:undefined_word	a pair and a map are two things
+
+# --- exact equality: a pair is equal as a type is ----------------------------------
+run a: 1 eqq a: 1	true	ERROR:undefined_word	A PAIR IS TYPE CONTENT, NOT A CONTAINER: two written alike are equal
+run dupq a: 1 eqq	true	ERROR:undefined_word	one and itself
+run a: 1 eqq a: 2	false	ERROR:undefined_word	by what they hold
+run a: 1 eqq b: 1	false	ERROR:undefined_word	and under which key
+run a: [q 1 ] eqq a: [q 1 ]	true	ERROR:undefined_word	what a pair holds is compared by value too — the two lists here are two lists, and the pairs are equal
+run a: 1 eqq a: 1.0	false	ERROR:undefined_word	value equality does not cross a number's leaves: these are not equal
+run a: 1 deqq a: 1.0	true	ERROR:undefined_word	where deep equality has them equal
+run a: 1 neqq a: 1	false	ERROR:undefined_word	the negation
+
+# --- a bare type under String, Boolean or Atom is read as the family's zero --------
+# NUR507. The by-value arm of each scalar family reads its two operands and drops a
+# failed read. The number arm guards against a bare type (NUR032); the other three
+# do not — so a bare type whose PARENT is in the family is read as the zero value.
+run ; typeq S ( refineq String ) ; S eqq ''	true	ERROR:undefined_word	NUR507: A NEWTYPE OF `String`, BARE, IS EQUAL TO THE EMPTY STRING
+run ; typeq S ( refineq String ) ; '' eqq S	true	ERROR:undefined_word	from either side
+run ; typeq S ( refineq String ) ; S deqq ''	true	ERROR:undefined_word	deeply too
+run ; typeq S ( refineq String ) ; S neqq ''	false	ERROR:undefined_word	and not unequal to it
+run ; typeq S ( refineq String ) ; S eqq 'a'	false	ERROR:undefined_word	it is equal to no other string
+run ; typeq S ( refineq String ) ; S eqq ( tagq S '' )	true	ERROR:undefined_word	and it is equal to the empty string tagged with it: a type equal to one of its own values
+run ; typeq S ( refineq String ) ; S eqq ( tagq S 'a' )	false	ERROR:undefined_word	not to another
+run ; typeq S ( refineq String ) ; S eqq S	true	ERROR:undefined_word	it is itself
+run ; typeq S ( refineq String ) ; S eqq String	false	ERROR:undefined_word	and not its base
+run ; typeq S ( refineq String ) ; S cmpq ''	-1	ERROR:undefined_word	the ORDER has the type before the value: they do not tie
+run ; typeq B ( refineq Boolean ) ; B eqq false	true	ERROR:undefined_word	a newtype of `Boolean` is equal to `false`
+run ; typeq B ( refineq Boolean ) ; B eqq true	false	ERROR:undefined_word	and not to `true`
+run ; typeq B ( betweenq 'a' 'c' String ) ; B eqq ''	true	ERROR:undefined_word	a NAMED bound of String is equal to the empty string — which is outside its bounds
+run ; typeq B ( betweenq 'a' 'c' String ) ; B eqq 'b'	false	ERROR:undefined_word	and to no string inside them
+run ( betweenq 'a' 'c' String ) eqq ''	false	ERROR:undefined_word	the bound written in place is not: a bounded scalar is asked before the families are
+run ; typeq A ( refineq Atom ) ; A eqq foo/q	false	ERROR:undefined_word	a newtype of `Atom` is equal to no atom that has a name
+run ; typeq N ( refineq Integer ) ; N eqq 0	false	ERROR:undefined_word	the NUMBER arm has the guard: a newtype of Integer is not zero
+
+# --- deep equality: a typed map is read as its last entries ------------------------
+run {: Integer a: 1 a: 2 } deqq {q a: 2 }	true	ERROR:undefined_word	A TYPED MAP WITH A KEY WRITTEN TWICE IS DEEPLY EQUAL TO THE MAP OF THE LAST VALUES
+run {: Integer a: 1 a: 2 } deqq {: Integer a: 2 }	true	ERROR:undefined_word	typed or not
+run {: Integer a: 1 a: 2 } deqq {: Integer a: 1 a: 2 }	true	ERROR:undefined_word	and to itself
+run {: Integer a: 1 a: 2 } deqq {q a: 1 }	false	ERROR:undefined_word	not to the map of the first
+run {q a: 1 a: 2 } deqq {q a: 2 }	true	ERROR:undefined_word	a plain map was built so

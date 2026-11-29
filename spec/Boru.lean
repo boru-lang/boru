@@ -12,6 +12,7 @@ import Boru.Core.Infer
 import Boru.Core.Error
 import Boru.Core.Macro
 import Boru.Core.Sugar
+import Boru.Core.Equal
 import Boru.Core.Engine
 import Boru.Core.FnSpec
 import Boru.Core.TypeInstall
@@ -34,6 +35,7 @@ import Boru.Core.Theorems.Macro
 import Boru.Core.Theorems.Sugar
 import Boru.Core.Theorems.Reach
 import Boru.Core.Theorems.Interp
+import Boru.Core.Theorems.Equal
 import Boru.Core.Theorems.PatternOperand
 import Boru.Core.Theorems.Splice
 import Boru.Core.Theorems.ZeroArg

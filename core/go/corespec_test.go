@@ -20,6 +20,7 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -116,12 +117,21 @@ func coreSpecFnType(name string) (*Type, bool) {
 // caller's def clause rebinds the value under its own name.
 const coreSpecFnScratch = "__corespec_fn"
 
+// coreSpecFloatToken is the shape of a Float token in a `run` row: digits,
+// a point, digits — `1.5`, `-0.25`.
+var coreSpecFloatToken = regexp.MustCompile(`^-?[0-9]+\.[0-9]+$`)
+
 func coreSpecToken(tok string) Value {
 	if strings.HasPrefix(tok, "'") && strings.HasSuffix(tok, "'") && len(tok) >= 2 {
 		return NewString(tok[1 : len(tok)-1])
 	}
 	if n, err := strconv.ParseInt(tok, 10, 64); err == nil {
 		return NewInteger(n)
+	}
+	// A decimal with a point is a Float, as the parser reads one.
+	if coreSpecFloatToken.MatchString(tok) {
+		f, _ := strconv.ParseFloat(tok, 64)
+		return NewFloat(f)
 	}
 	if tl, ok := coreSpecTypeLit(tok); ok {
 		return tl
@@ -672,6 +682,31 @@ func coreSpecSugar(t *testing.T, r *Registry, toks []string, pos int) (Value, in
 		t.Fatalf("%v in %s", err, strings.Join(toks, " "))
 	}
 	return NewSugar(info), pos
+}
+
+// coreSpecCompareWords registers the EQUALITY AND ORDER words over the
+// kernel's own handlers — `eqq` and `neqq` (`EqHandler`, `NeqHandler`:
+// exact equality), `deqq` (`DeqHandler`: deep equality), `cmpq`
+// (`CmpHandler`: the three-way comparison within one family) and `tcmpq`
+// (`TcmpHandler`: the total order over every value) — each with the
+// shipped word's signature: two operands of any type, both collectable
+// forward. The handlers are core's; only the words are the language
+// layer's.
+func coreSpecCompareWords(r *Registry) {
+	for name, handler := range map[string]Handler{
+		"eqq": EqHandler, "neqq": NeqHandler, "deqq": DeqHandler, "cmpq": CmpHandler, "tcmpq": TcmpHandler,
+	} {
+		ret := TBoolean
+		if name == "cmpq" || name == "tcmpq" {
+			ret = TInteger
+		}
+		r.Register(name, Signature{
+			Params:     []FnParam{{Name: "b", Type: TAny}, {Name: "a", Type: TAny}},
+			Returns:    []*Type{ret},
+			Impl:       Go(handler),
+			BarrierPos: BarrierAllForward,
+		})
+	}
 }
 
 // coreSpecDotWords registers `dot` and `dotr` — the two words a REACH lowers
@@ -1527,6 +1562,7 @@ func coreSpecRegistry(t *testing.T) *Registry {
 	})
 	coreSpecSugarRoles(r)
 	coreSpecDotWords(r)
+	coreSpecCompareWords(r)
 	// surfq builds a SURFACE and exposesq declares that a type exposes one
 	// — `surface {...}` and `Type exposes Surface` (lang's handlers, which
 	// are the kernel's parts put together: coreSpecSurface, coreSpecExposes).

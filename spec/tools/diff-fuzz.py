@@ -47,10 +47,14 @@ WORDS = ["addq", "negq", "pairq", "sumq", "boomq", "patq", "dupq", "__pa", "unde
          "forq", "forq", "rangeq", "whileq", "breakq", "contq", "ifq", "ifq", "replayq", "callq", "callq",
          "argsq", "def", "bindq", "rawlq", "rawmq", "rawpq", "formq", "raw2q", "form2q",
          "mpatq", "rawmpatq", "lpatq", "rawlpatq", "spliceq", "afn0q", "applyq", "applyq", "typeq",
-         "gtq", "ltq", "gteq", "lteq", "betweenq", "fnpredq", "fnsig", "recq", "makeq", "makeq"]
+         "gtq", "ltq", "gteq", "lteq", "betweenq", "fnpredq", "fnsig", "recq", "makeq", "makeq",
+         # the two equalities, the negation, the family order and the total order
+         "eqq", "eqq", "neqq", "deqq", "deqq", "cmpq", "tcmpq", "tcmpq"]
 RAW = ("rawlq", "rawmq", "rawpq", "formq", "raw2q", "form2q", "mpatq", "rawmpatq", "lpatq", "rawlpatq")
 # (`name/q` is an ATOM literal: the parser's own spelling of one)
-LITS = ["0", "1", "2", "5", "7", "-3", "'a'", "'x'", "true", "false", "none", "null", "foo/q", "kw/q", "x/q"]
+# (a decimal with a point is a FLOAT; the first eight are the data literals `gen_value` draws)
+LITS = ["0", "1", "2", "5", "7", "-3", "'a'", "'x'", "true", "false", "none", "null", "foo/q", "kw/q", "x/q",
+        "1.5", "1.0", "-0.0"]
 TYPES = ["Integer", "String", "Any", "None", "List", "Map", "Boolean", "Word", "Scalar/String"]
 # names a program may have bound as TYPES (`typeq`): a union, a singleton,
 # a typed list, a map shape, an alias
@@ -322,8 +326,10 @@ def gen_value(rng, depth):
         for k in rng.sample(["a", "b", "c"], n):
             out += [k + ":"] + gen_value(rng, depth - 1)
         return out + ["}"]
-    if r < 0.66:
+    if r < 0.63:
         return [rng.choice(LITS[:8])]
+    if r < 0.66:
+        return [rng.choice(["1.5", "1.0", "0.0", "-0.0", "2.5"])]
     if r < 0.70:
         # a function is a value too — and one with an IDENTITY: the same
         # text written twice is two functions
