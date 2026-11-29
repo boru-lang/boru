@@ -209,4 +209,44 @@ theorem macroexpand_is_the_whole_expansion :
      out (rec' ++ form [w "r", .int 5]) == "ERROR:macroexpand_error") = true := by
   native_decide
 
+/-- A NAME IS A MACRO WHERE ITS NEWEST BINDING IS ONE, and `macroexpand`
+    reads that binding's own signature: a macro defined over a function
+    of the same name is the macro; a function, or a value, bound over a
+    macro is none. A form may be a typed list; and a typed list a body
+    handed back quoted keeps its quote, as a plain one does. -/
+theorem macroexpand_reads_the_newest_binding :
+    (let mu := m1 (un "a")
+     let f2 := [Value.endMark, w "def", w "m", .openParen, w "fn",
+                 quot [quot [w "x:Integer", w "y:Integer"], quot [.typeLit TAny], quot [.str "fn2"]], .closeParen, .endMark]
+     let form := [w "mexq", Value.parenExpr [w "m", .int 5]]
+     out (f2 ++ mu ++ form) == "(quote [5])" &&
+     out (mu ++ f2 ++ form) == "ERROR:macroexpand_error" &&
+     out (mu ++ [w "def", w "m", .int 7, .endMark] ++ form) == "ERROR:macroexpand_error" &&
+     out (mu ++ [w "mexq", .typedList (.typeLit TAny) [w "m", .int 5]]) == "(quote [5])" &&
+     out (mu ++ [w "mexq", .typedList (.typeLit TAny) []]) == "ERROR:macroexpand_error" &&
+     out (defMacro "m" ["a"] (quot [w "eachq", quot [.int 1], quot [w "a"]])
+            ++ [w "m", .typedList (.typeLit TInteger) [.int 1]]) == "1 (quote [1])") = true := by
+  native_decide
+
+/-- NUR502, AS THE KERNEL HAS IT: where a macro's WORD is stepped it is
+    applied through the first signature, in dispatch order, of every
+    definition of the name. With a function of two parameters defined
+    before a macro of one, the word is a macro of TWO forms whose
+    template is the function's body — the macro's own call is refused
+    for want of a form, and no type is asked of a form. With the macro
+    defined first the word is a function, and the macro's signature one
+    of its overloads: its body is run as a function's, and the template
+    is the answer. -/
+theorem nur502_a_macro_over_a_function_is_applied_through_the_functions_signature :
+    (let mu := m1 (un "a")
+     let fnOf (body : Value) := [Value.endMark, w "def", w "m", .openParen, w "fn",
+                 quot [quot [w "x:Integer", w "y:Integer"], quot [.typeLit TAny], quot [body]], .closeParen, .endMark]
+     let f2 := fnOf (.str "fn2")
+     out (f2 ++ mu ++ [w "m", .int 5]) == "ERROR:macro_error" &&
+     out (f2 ++ mu ++ [w "m", .str "a", .str "b"]) == "'fn2'" &&
+     out (fnOf (w "x") ++ mu ++ [w "m", .openParen, w "addq", .int 1, .int 2, .closeParen, .int 9]) == "3" &&
+     out (mu ++ f2 ++ [w "m", .int 5]) == "[unquote a]" &&
+     out (mu ++ f2 ++ [w "m", .int 1, .int 2]) == "'fn2'") = true := by
+  native_decide
+
 end Boru.Core.MacroThm

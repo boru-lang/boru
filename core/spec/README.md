@@ -474,7 +474,7 @@ than silently re-baselined. Each runner also **fails a row whose `go` and
 belongs in, or this stops being an honest debt list. Shrink-only, exactly as
 `parser/spec/divergent.tsv` is.
 
-It holds **2676 rows**. 2625 are a mechanism `core/ts` does not have at
+It holds **2689 rows**. 2638 are a mechanism `core/ts` does not have at
 all: closures (61 rows, the `afn` fixture — and, for an anonymous
 function of no parameters and the application that calls it, the
 `afn0q` and `applyq` fixtures; two of them NUR417, pinned as the kernel
@@ -650,13 +650,13 @@ in a union inside the container); and an atom in a specification (19
 rows, through `fn`, with one of `ifq`: an atom with no name before it —
 a slot that captures the word written there, or a keyword slot where the
 atom names no type — a keyword between two parameters, the pair
-`name: Type/q`, and an atom as a condition); and macros (74 rows, the
+`name: Type/q`, and an atom as a condition); and macros (87 rows, the
 `macq` and `mexq` fixtures: a macro applied to the forms after its word
 — what a form is, where the scan stops, an operand as code — the
 template and its escapes, the scope they are resolved in, hygiene and
 the remembered expansion, a container the template wrote, a macro as a
-value, and `macroexpand` — five of them NUR500, pinned as the kernel
-has it). Thirteen are a difference in a mechanism both have:
+value, `macroexpand`, and a macro and a function of one name — five of
+them NUR500 and four NUR502, pinned as the kernel has it). Thirteen are a difference in a mechanism both have:
 `core/ts` puts a list argument's quoted BINDING in the args list, where
 the kernel puts the argument (two rows), and hands a waiting word the
 paren expression a name is bound to as code, where the kernel runs it as

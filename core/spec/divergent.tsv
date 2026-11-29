@@ -3857,3 +3857,20 @@ run ; def x 10 ; def m ( macq [q [q a ] [q [q unquote p( dupq a ) ] ] ] ) ; m x	
 run ; def x 10 ; def m ( macq [q [q a ] [q [q unquote p( dupq a ) ] ] ] ) ; m 5	5	ERROR:undefined_word	a literal operand is the value it is
 run ; def x 10 ; def m ( macq [q [q a ] [q a ] ] ) ; m x	10	ERROR:undefined_word	a body that leaves the word itself has left it as the template: the code `x`, run where the call stood
 run ; def x 10 ; def m ( macq [q [q a ] [q a ] ] ) ; m ( addq x 1 )	11	ERROR:undefined_word	and a group handed back is the group
+
+# --- a quoted list in a template; a typed list as a form ---------------------------
+run ; def m ( macq [q [q a ] [q eachq [q 1 ] [q a ] ] ] ) ; m [: Integer 1 ]	1 (quote [1])	ERROR:undefined_word	a TYPED list a body handed back quoted keeps its quote, as a plain one does: it comes out the plain list, still data
+run ; def m ( macq [q [q a ] [q eachq [q 1 ] [q a ] ] ] ) ; m [ 1 ]	1 (quote [1])	ERROR:undefined_word	(the plain list beside it)
+run ; def m ( macq [q [q a ] [q [q unquote a ] ] ] ) ; mexq [: Any m 5 ]	(quote [5])	ERROR:undefined_word	A FORM MAY BE A TYPED LIST: its members are the call
+run ; def m ( macq [q [q a ] [q [q unquote a ] ] ] ) ; mexq [: Any ]	ERROR:macroexpand_error	ERROR:undefined_word	one with no members begins with no macro's word
+
+# --- a macro and a function of one name --------------------------------------------
+run ; def m ( fn [q [q x:Integer y:Integer ] [q Any ] [q 'fn2' ] ] ) ; def m ( macq [q [q a ] [q [q unquote a ] ] ] ) ; mexq p( m 5 )	(quote [5])	ERROR:undefined_word	`macroexpand` READS THE NEWEST BINDING: a macro defined over a function of the same name is the macro, with the signature it was built with
+run ; def m ( macq [q [q a ] [q [q unquote a ] ] ] ) ; def m ( fn [q [q x:Integer y:Integer ] [q Any ] [q 'fn2' ] ] ) ; mexq p( m 5 )	ERROR:macroexpand_error	ERROR:undefined_word	and a function defined over a macro is no macro
+run ; def m ( macq [q [q a ] [q [q unquote a ] ] ] ) ; def m 7 ; mexq p( m 5 )	ERROR:macroexpand_error	ERROR:undefined_word	nor is a value bound over one
+run ; def m ( fn [q [q x:Integer y:Integer ] [q Any ] [q 'fn2' ] ] ) ; def m ( macq [q [q a ] [q [q unquote a ] ] ] ) ; def m2 ( macq [q [q z ] [q [q m unquote z ] ] ] ) ; mexq p( m2 5 )	(quote [5])	ERROR:undefined_word	a call of it inside another expansion is expanded as the macro it is
+run ; def m ( fn [q [q x:Integer y:Integer ] [q Any ] [q 'fn2' ] ] ) ; def m ( macq [q [q a ] [q [q unquote a ] ] ] ) ; m 5	ERROR:macro_error	ERROR:undefined_word	NUR502: WHERE THE WORD IS STEPPED IT IS APPLIED THROUGH THE FIRST SIGNATURE OF ALL THE NAME'S DEFINITIONS — the function's, which takes two: the macro's own call is refused for want of a form
+run ; def m ( fn [q [q x:Integer y:Integer ] [q Any ] [q 'fn2' ] ] ) ; def m ( macq [q [q a ] [q [q unquote a ] ] ] ) ; m 'a' 'b'	'fn2'	ERROR:undefined_word	NUR502: and with two forms the FUNCTION's body is run for the template: no type is asked of a form
+run ; def m ( fn [q [q x:Integer y:Integer ] [q Any ] [q x ] ] ) ; def m ( macq [q [q a ] [q [q unquote a ] ] ] ) ; m ( addq 1 2 ) 9	3	ERROR:undefined_word	NUR502: its parameters are bound to the forms: the first comes back as the code it was
+run ; def m ( macq [q [q a ] [q [q unquote a ] ] ] ) ; def m ( fn [q [q x:Integer y:Integer ] [q Any ] [q 'fn2' ] ] ) ; m 5	[unquote a]	ERROR:undefined_word	NUR502: a function defined over a macro makes the word a function, and the macro's signature one of its overloads: its body is run as a function's, and the template is the answer
+run ; def m ( macq [q [q a ] [q [q unquote a ] ] ] ) ; def m ( fn [q [q x:Integer y:Integer ] [q Any ] [q 'fn2' ] ] ) ; m 1 2	'fn2'	ERROR:undefined_word	the function's own call is the function's

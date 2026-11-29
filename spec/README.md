@@ -241,7 +241,9 @@ record's maps taken, only with one (NUR496) — and a parameter declared
 written out among it, which a return declared `Options` refuses
 (NUR497); and of a macro: a container its template wrote comes out of
 the expansion plain — not evaluated where the same literal written
-there would be, and not typed (NUR500).
+there would be, and not typed (NUR500) — and a macro defined over a
+function of the same name is applied through the function's signature
+where its word is stepped (NUR502).
 Three more
 are recorded and not modelled: `make Integer` of a number text beyond 64
 bits is the processor's answer (NUR452); a type parameter whose

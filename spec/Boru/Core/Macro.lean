@@ -169,7 +169,7 @@ def expandTemplate (run : Run) (bindings : List (String × Value)) (renames : Li
     -- the word, the group or the map it was written as. Only a list
     -- keeps its quote: that is what makes it data
     let t := match t with
-      | .quoted (.list _ _) => t
+      | .quoted (.list _ _) | .quoted (.typedList _ _) => t
       | .quoted v => v
       | _ => t
     match t with
@@ -288,9 +288,31 @@ def macroSig? (sigs : List Sig) : Option (List Param × List Value × List (Stri
   | [.mk params _ _ (.macro body captured) _] => some (params, body, captured)
   | _ => none
 
-/-- The macro a name is bound to (core/go `macroByName`). -/
+/-- The macro a name is bound to (core/go `macroByName`): its ACTIVE
+    binding — the newest — where that is a macro, with the signature that
+    binding was built with. A function of the same name bound beneath it
+    is no part of this. -/
 def named? (d : Defs) (name : String) : Option (List Param × List Value × List (String × Value)) :=
-  (d.lookup? name).bind macroSig?
+  match (d.stack name).head? with
+  | some (.fn _ sigs _ _) => macroSig? sigs
+  | _ => none
+
+/-- WHAT A MACRO WORD IS APPLIED THROUGH, WHERE ITS WORD IS STEPPED
+    (core/go `execMacro`, `fnDef.Signatures[0]`): the FIRST signature, in
+    dispatch order, of EVERY definition of the name — which is the
+    macro's own where the name has no other.
+
+    Where a function of the same name was defined before the macro and
+    comes first in that order, the word is still a macro — the newest
+    binding is one — and it is applied through the FUNCTION's signature:
+    as many forms as the function has parameters, and the function's
+    body run for the template (NUR502, as the kernel has it). -/
+def applied? (d : Defs) (name : String) : Option (List Param × List Value × List (String × Value)) :=
+  if (named? d name).isNone then none
+  else match (d.lookup? name).bind List.head? with
+    | some (.mk params _ _ (.macro body captured) _) => some (params, body, captured)
+    | some (.mk params _ _ (.boru body captured _ _ _ _) _) => some (params, body, captured)
+    | _ => none
 
 def tooDeep : BoruError :=
   { code := "macroexpand_error", detail := "macroexpand: expansion too deep (recursive macro?)" }
@@ -357,12 +379,14 @@ end
 /-- `macroexpand` (core/go `ExpandMacroForm`): the expansion of a
     `(mac operand…)` form — the macro's own, and then every macro call
     in it — as a list of tokens, neither spliced nor run. The form is a
-    paren expression or a list that begins with a macro's word. -/
+    paren expression or a list — a typed list's members among them —
+    that begins with a macro's word. -/
 def expandForm (run : Run) (d : Defs) (form : Value) : Except BoruError (List Value × Defs) := do
   let bad (detail : String) : BoruError := { code := "macroexpand_error", detail := "macroexpand: " ++ detail }
   let toks ← match form.unquote with
     | .parenExpr items => pure items
     | .list xs _ => pure xs
+    | .typedList _ xs => pure xs
     | _ => throw (bad "expected a (macro operand…) form")
   match toks with
   | .word w :: operands =>

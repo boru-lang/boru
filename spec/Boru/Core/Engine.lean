@@ -771,7 +771,7 @@ def dispatchWord (nat : Natives) : Nat → Engine → WordInfo → Except BoruEr
         -- at the pointer: the next step splices the code in where the
         -- call stood and steps it. The same call, anywhere, is expanded
         -- once.
-        match Macro.macroSig? sigs with
+        match Macro.applied? e.defs w.name with
         | some (params, body, captured) =>
           match scanMacroOperands e.tape (e.tape.length + 1) (e.ptr + 1) params.length [] e.ptr with
           | none =>
