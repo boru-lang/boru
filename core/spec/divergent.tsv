@@ -3874,3 +3874,129 @@ run ; def m ( fn [q [q x:Integer y:Integer ] [q Any ] [q 'fn2' ] ] ) ; def m ( m
 run ; def m ( fn [q [q x:Integer y:Integer ] [q Any ] [q x ] ] ) ; def m ( macq [q [q a ] [q [q unquote a ] ] ] ) ; m ( addq 1 2 ) 9	3	ERROR:undefined_word	NUR502: its parameters are bound to the forms: the first comes back as the code it was
 run ; def m ( macq [q [q a ] [q [q unquote a ] ] ] ) ; def m ( fn [q [q x:Integer y:Integer ] [q Any ] [q 'fn2' ] ] ) ; m 5	[unquote a]	ERROR:undefined_word	NUR502: a function defined over a macro makes the word a function, and the macro's signature one of its overloads: its body is run as a function's, and the template is the answer
 run ; def m ( macq [q [q a ] [q [q unquote a ] ] ] ) ; def m ( fn [q [q x:Integer y:Integer ] [q Any ] [q 'fn2' ] ] ) ; m 1 2	'fn2'	ERROR:undefined_word	the function's own call is the function's
+
+# --- a sugar marker: the lambda ----------------------------------------------------
+# The roles bound to the fixture's twins of the shipped words — `lambda` → `afn`, `gen-head` → `genq`,
+# `gen-apply` → `ofiq`, `gen-default` → `defaultq` — lower to words core/ts's fixture does not register,
+# so there the lowering is an unknown word. `ofiq` is `ofq` in the shipped word's own shape: the argument
+# list forward, the schema from the stack.
+run g( lambda ) x [q addq x 1 ]	fn [[x:Any][Any][addq x 1]]	ERROR:undefined_word	THE ARROW IS THE WORD THAT BUILDS A FUNCTION: the marker is replaced by `afn`, which collects the parameter and the body written after it
+run 5 g( lambda ) x [q addq x 1 ]	6	ERROR:undefined_word	the function it leaves is at the pointer, and is applied
+run applyq ( g( lambda ) x [q addq x 1 ] ) 5	6	ERROR:undefined_word	in a group it is a value
+run g( lambda )	ERROR:signature_error	ERROR:undefined_word	with nothing after it the word matches nothing
+run dupq g( lambda ) x [q x ]	ERROR:signature_error	ERROR:undefined_word	in another word's window it is lowered first, and is then a function word — a boundary
+run ; def g ( fn [q [q a:Any ] [q Any ] [q g( lambda ) x [q addq x a ] ] ] ) ; def h ( g 10 ) ; h 1	11	ERROR:undefined_word	A BODY THAT HOLDS THE ARROW BUILDS A FUNCTION, and its frame keeps what a closure needs: the marker is judged by the word its role is bound to
+run ; def g ( fn [q [q a:Any ] [q Any ] [q g( lambda ) x [q addq x a ] ] ] ) ; g/v	fn [[a:Any][Any][=> x [addq x a]]]	ERROR:undefined_word	the body prints the arrow as it was written
+run rawpq p( x g( lambda ) [q 1 ] )	[x => [1]]	ERROR:undefined_word	THE ARROW'S FOLD: a group of exactly `A => B` is written without its parentheses
+run rawpq p( x g( lambda ) )	[(x =>)]	ERROR:undefined_word	two tokens are no fold
+run rawpq p( g( lambda ) )	[(=>)]	ERROR:undefined_word	nor is one
+run rawpq p( g( usurp ) p( 1 2 ) g( force-arity 3 ) x g( stack-args ) )	[((1 2) /u x /3 sugar(stack-args))]	ERROR:undefined_word	in a group too a modifier is written after what follows it
+run rawpq p( g( usurp ) ; )	[(; /u)]	ERROR:undefined_word	whatever follows it: the barrier, here
+
+# --- a sugar marker: the type bound ------------------------------------------------
+run g( type-bound [q Integer/q ] )	Integer/t	ERROR:undefined_word	`X/t` LOWERS TO ONE GROUP — `( Type <gen-apply> items… )`: the types under `Integer`
+run g( type-bound [q Integer/q ] [q String/q ] )	Integer/t [String/q]	ERROR:undefined_word	every item is put in the group, and what the word does not take is left
+run g( type-bound )	ERROR:signature_error	ERROR:undefined_word	with no items the word has no list to read
+run g( type-bound [q Bogus/q ] )	ERROR:type_error	ERROR:undefined_word	a bound that names no type is the word's refusal
+run tyq g( type-bound [q Integer/q ] )	Integer/t	ERROR:undefined_word	one group is one operand: a type-arg slot takes it
+run dupq g( type-bound [q Integer/q ] )	Integer/t Integer/t	ERROR:undefined_word	and so does any slot
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; g( type-bound [q Box/q ] )	Box/t	ERROR:undefined_word	the types under a generic schema
+
+# --- a sugar marker: a generic's use -----------------------------------------------
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; g( angle Box [q T ] Integer )	object<Box of [Integer]>{value:Integer}	ERROR:undefined_word	`Name<Args>` LOWERS TO ITS USE WHERE NOTHING CAPTURES A NAME — one group, `( Name <gen-apply> [args] )`, the arguments in a list that is evaluated: the schema instantiated
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; ( Box ofiq [ Integer ] )	object<Box of [Integer]>{value:Integer}	ERROR:undefined_word	the group it lowers to, written out
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; g( angle Box 'nohead' Integer )	object<Box of [Integer]>{value:Integer}	ERROR:undefined_word	the head is not read here, nor is the reason there is none
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; dupq g( angle Box [q T ] Integer )	object<Box of [Integer]>{value:Integer} object<Box of [Integer]>{value:Integer}	ERROR:undefined_word	one group is one operand
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; makeq g( angle Box [q T ] Integer ) {q value: 3 }	Box of [Integer]{value:3}	ERROR:undefined_word	a type-arg slot takes it, and an instance is made of the instantiation
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; makeq g( angle Box [q T ] Integer ) {q value: 'a' }	ERROR:type_error	ERROR:undefined_word	which is the instantiation's: the field's type is asked
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; g( angle Box 'x' g( angle Box 'x' Integer ) )	object<Box of [Box of [Integer]]>{value:object<Box of [Integer]>{value:Integer}}	ERROR:undefined_word	an argument may be a marker: it is lowered when the argument list is evaluated
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; g( angle Box 'x' g( type-bound [q Integer/q ] ) )	object<Box of [Integer/t]>{value:Integer/t}	ERROR:undefined_word	a type bound as an argument
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; g( angle Box 'x' )	ERROR:arity_mismatch	ERROR:undefined_word	no arguments: the schema's own arity refuses
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; g( angle Box 'x' Integer String )	ERROR:arity_mismatch	ERROR:undefined_word	too many
+run ; typeq Box ( genq [q T p( U g( gen-default ) Integer ) ] classq {q a: T b: U } ) ; g( angle Box 'x' String )	object<Box of [String Integer]>{a:String b:Integer}	ERROR:undefined_word	`=` IN A PARAMETER ENTRY is the `gen-default` marker: the entry is run, the marker lowered to `defaultq`, and the default fills the argument not written
+run ; typeq Box ( genq [q T p( U g( gen-default ) Integer ) ] classq {q a: T b: U } ) ; g( angle Box 'x' String Boolean )	object<Box of [String Boolean]>{a:String b:Boolean}	ERROR:undefined_word	an argument written stands instead
+run g( angle Integer [q T ] )	ERROR:type_error	ERROR:undefined_word	the receiver is a word like any other: a type that is no schema is the word's refusal
+
+# --- a sugar marker: a generic's head ----------------------------------------------
+# The head form is the three tokens `Name <gen-head> [params]`. The shipped `def` reads them through an
+# overload with a KEYWORD slot for the `gen` word; `mk` here is a function with that shape.
+run ; def mk ( fn [q [q n: Atom/q k: genq/q ps: List ] [q Any ] [q [ n ps ] ] ] ) ; mk g( angle Box [q T ] Integer )	[Box/q (quote [T])]	ERROR:undefined_word	`Name<Params>` LOWERS TO ITS HEAD WHERE A WORD CAPTURES A NAME: the receiver for the name slot, the `gen-head` word — which a keyword slot captures — and the parameter list; the use-site arguments are dropped
+run ; def mk ( fn [q [q n: Atom/q k: genq/q ps: List ] [q Any ] [q [ n ps ] ] ] ) ; mk Box genq [q T ]	[Box/q (quote [T])]	ERROR:undefined_word	the three tokens, written out
+run ; def mk ( fn [q [q n: Atom/q k: genq/q ps: List ] [q Any ] [q [ n ps ] ] ] ) ; mk g( angle Box [q T U ] )	[Box/q (quote [T U])]	ERROR:undefined_word	the parameter list is the marker's own
+run ; def mk ( fn [q [q n: Atom/q k: genq/q ps: List ] [q Any ] [q [ n ps ] ] ] ) ; mk g( angle Box [q p( T extendsq Integer ) p( U g( gen-default ) String ) ] )	[Box/q (quote [(T extendsq Integer) (U sugar(gen-default) String)])]	ERROR:undefined_word	an entry is handed over as it was written — a marker inside it too
+run ; def mk ( fn [q [q n: Atom/q k: genq/q ps: List ] [q Any ] [q [ n ps ] ] ] ) ; mk g( angle Box 'nohead' Integer )	ERROR:syntax_error	ERROR:undefined_word	a marker with no head is the program's error here
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; qanyq g( angle Box [q T ] Integer )	ERROR:gen_without_constructor	ERROR:undefined_word	ANY name-capturing slot chooses the head: the receiver is captured, and `genq` then declares parameters no constructor takes
+run undef g( angle Box [q T ] )	ERROR:gen_without_constructor	ERROR:undefined_word	the same through `undef`
+run ; def mk ( fn [q [q n: Integer ] [q Any ] [q 'int' ] [q n: Atom/q ] [q Any ] [q n ] ] ) ; mk g( angle Box 'nohead' Integer )	ERROR:syntax_error	ERROR:undefined_word	ONE OVERLOAD THAT CAPTURES A NAME AT THE POSITION IS ENOUGH: the head is chosen, whichever overload would have run
+run ; def mk ( fn [q [q a: Integer n: Atom/q ] [q Any ] [q n ] [q a: String n: Any ] [q Any ] [q n ] ] ) ; mk 1 g( angle Integer 'nohead' )	ERROR:syntax_error	ERROR:undefined_word	the overloads still in play are asked: after an Integer the name-capturing one is
+run ; def mk ( fn [q [q a: Integer n: Atom/q ] [q Any ] [q n ] [q a: String n: Any ] [q Any ] [q n ] ] ) ; mk 'a' g( angle Integer 'nohead' )	ERROR:type_error	ERROR:undefined_word	after a String it has been ruled out, and the marker lowers to its use — where `Integer` is no schema
+run ; def mk ( fn [q [q v: Any n: Atom/q ] [q Any ] [q [ n v ] ] ] ) ; mk 1 g( angle Box [q T ] Integer )	ERROR:gen_without_constructor	ERROR:undefined_word	the position is what is asked: a name slot second
+run ; typeq g( angle Box [q T ] ) ( classq {q value: T } ) ; Box	ERROR:signature_error	ERROR:undefined_word	the fixture's own binder has no overload for the head's three tokens: `genq` is a function word in its window
+
+# --- a keyword slot is matched on the name -----------------------------------------
+run ; def mk ( fn [q [q k: negq/q ] [q Any ] [q k ] ] ) ; mk negq	negq/q	ERROR:undefined_word	A KEYWORD SLOT TAKES THE WORD OF ITS NAME, WHATEVER THE NAME IS BOUND TO: a capture never reads the binding — here a function's
+run ; def kw 5 ; def mk ( fn [q [q k: kw/q ] [q Any ] [q k ] ] ) ; mk kw	kw/q	ERROR:undefined_word	a value's
+run ; def mk ( fn [q [q n: Atom/q k: negq/q x: Integer ] [q Any ] [q x ] ] ) ; mk a negq 5	5	ERROR:undefined_word	between two other slots
+run ; def mk ( fn [q [q k: negq/q ] [q Any ] [q 1 ] ] ) ; mk nosuch	ERROR:signature_error	ERROR:undefined_word	another word is not the keyword
+run ; def mk ( fn [q [q k: negq/q ] [q Any ] [q 1 ] ] ) ; mk ( negq )	ERROR:signature_error	ERROR:undefined_word	nor is a group that names it
+
+# --- a sugar marker at a slot that captures what is written ------------------------
+run formq g( lambda )	[afn]	ERROR:undefined_word	A MARKER IS LOWERED BEFORE A FORM SLOT READS ITS POSITION: the slot captures the WORD the marker became
+run formq g( force-arity 2 )	[negq] 2	ERROR:undefined_word	and only that one: the arity is left after the call
+run formq g( stack-args )	[sugar(stack-args)]	ERROR:undefined_word	a marker that cannot be lowered is captured as it stands — a form slot takes whatever is written
+run form2q 1 g( stack-args )	[1 sugar(stack-args)]	ERROR:undefined_word	at the second position
+run formq g( angle Box [q T ] Integer )	[(Box ofiq [Integer])]	ERROR:undefined_word	a generic's use is one group, and the slot keeps a group as code
+run rawpq g( lambda )	ERROR:signature_error	ERROR:undefined_word	a slot that keeps a GROUP as code reads the word the marker became, which is no group
+run rawpq g( stack-args )	ERROR:signature_error	ERROR:undefined_word	and one that cannot be lowered is no group either
+run rawpq p( g( stack-args ) )	[(sugar(stack-args))]	ERROR:undefined_word	inside a group that is kept as code nothing is lowered
+run spliceq ( formq g( force-arity 2 ) )	-2	ERROR:undefined_word	data until it reaches the tape: spliced, the captured word is called
+run spliceq ( formq g( stack-args ) )	ERROR:sugar_unbound	ERROR:undefined_word	and the captured marker is lowered — and refused
+
+# --- a sugar marker as a type annotation -------------------------------------------
+run ; def f ( fn [q [q t: g( type-bound [q Integer/q ] ) ] [q Any ] [q t ] ] ) ; f/v	fn [[t:Type][Any][t]]	ERROR:undefined_word	A MARKER IN A PARAMETER'S TYPE SLOT IS LOWERED FIRST — to its use — and where that is ONE token the token is the annotation: the group a bound lowers to is run, and its value is the type
+run ; def f ( fn [q [q t: g( type-bound [q Integer/q ] ) ] [q Any ] [q t ] ] ) ; f Integer	Integer	ERROR:undefined_word	the slot takes a type under the bound
+run ; def f ( fn [q [q t: g( type-bound [q Integer/q ] ) ] [q Any ] [q t ] ] ) ; f String	ERROR:signature_error	ERROR:undefined_word	and no other
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; def f ( fn [q [q b: g( angle Box [q T ] Integer ) ] [q Any ] [q b ] ] ) ; f/v	fn [[b:Box of [Integer]][Any][b]]	ERROR:undefined_word	a generic's marker: the instantiation is the slot's type
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; def f ( fn [q [q b: g( angle Box [q T ] Integer ) ] [q Any ] [q b ] ] ) ; f ( makeq ( ofq Box [q Integer ] ) {q value: 3 } )	Box of [Integer]{value:3}	ERROR:undefined_word	its instances are taken
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; def f ( fn [q [q b: g( angle Box [q T ] Integer ) ] [q Any ] [q b ] ] ) ; f 5	ERROR:signature_error	ERROR:undefined_word	and nothing else
+run ; def f ( fn [q [q t: g( type-bound [q Bogus/q ] ) ] [q Any ] [q t ] ] ) ; f/v	ERROR:fn_invalid_spec	ERROR:undefined_word	an error in the group is the specification's
+run ; def f ( fn [q [q t: g( lambda ) ] [q Any ] [q t ] ] ) ; f/v	fn [[t:Any][Any][t]]	ERROR:undefined_word	a marker that lowers to ONE WORD is that word, read as any word in the slot is: `afn` is bound, and no type — the slot is `Any`
+run ; def f ( fn [q [q t: g( force-arity 2 ) ] [q Any ] [q t ] ] ) ; f/v	fn [[t:Any][Any][t]]	ERROR:undefined_word	A MARKER THAT LOWERS TO MORE THAN ONE TOKEN STAYS AS IT IS, and constrains nothing: the slot is `Any`
+run ; def f ( fn [q [q t: g( stack-args ) ] [q Any ] [q t ] ] ) ; f 5	5	ERROR:undefined_word	so does one that cannot be lowered: the unbound role is never reported
+run ; def f ( fn [q [q t: g( type-bound [q Integer/q ] ) ] [q r: g( type-bound [q Integer/q ] ) ] [q t ] ] ) ; f/v	fn [[t:Type][Type][t]]	ERROR:undefined_word	a named return's type is read the same way
+run fnsig [q [q t: g( type-bound [q Integer/q ] ) ] [q Any ] ]	FunctionSignature({[{[{t Type Integer/t false false}] [Any]}]})	ERROR:undefined_word	a function SHAPE's too: the slot is `Type`, the bound its pattern
+
+# --- a sugar marker in a body, and what it names -----------------------------------
+run ; def g ( fn [q [q a:Any ] [q Any ] [q g( forward-args ) a 1 ] ] ) ; g 10	11	ERROR:undefined_word	a marker in a body is lowered when the body reaches it
+run ; def g ( fn [q [q a:Any ] [q Any ] [q g( forward-args ) a 1 ] ] ) ; g/v	fn [[a:Any][Any][a /f 1]]	ERROR:undefined_word	and the body prints it by the sequence rule: after what follows it
+run ; def g ( fn [q [q a:Any ] [q Any ] [q g( stack-args ) ] ] ) ; g 1	ERROR:sugar_unbound	ERROR:undefined_word	an unbound role is refused when the body runs, not when the function is made
+run ; def g ( fn [q [q a:Any ] [q Any ] [q afn x [q g( type-bound [ a ] ) ] ] ] ) ; def h ( g Integer ) ; h 1	Integer/t	ERROR:undefined_word	THE WORDS INSIDE A MARKER ARE THE BODY'S: a closure captures a name its marker's items hold, and the lowered group reads it after the frame is gone
+run ; typeq Box ( genq [q T ] classq {q value: T } ) ; def g ( fn [q [q a:Any ] [q Any ] [q afn x [q g( angle Box [q T ] a ) ] ] ] ) ; def h ( g Integer ) ; h 1	object<Box of [Integer]>{value:Integer}	ERROR:undefined_word	a generic's arguments the same
+run ; def g ( fn [q [q a:Any ] [q Any ] [q afn x [q g( type-bound [ a ] ) ] ] ] ) ; g Integer	fn [[x:Any][Any][sugar(type-bound [[word(a)]])]]	ERROR:undefined_word	the closure prints the marker as it holds it
+run ; def m ( macq [q [q a ] [q [q g( forward-args ) 1 unquote a ] ] ] ) ; m 5	6	ERROR:undefined_word	a marker in a macro's template is spliced with it, and lowered where the expansion runs
+run ; def m ( macq [q [q a ] [q [q unquote a ] ] ] ) ; m g( force-arity 7 )	-7	ERROR:undefined_word	a marker is a form: a macro takes it as an operand, unlowered
+run ifq [q true ] [q g( force-arity 2 ) ] [q 0 ]	-2	ERROR:undefined_word	in a branch
+run forq 2 [q g( force-arity 2 ) ]	-2 -2	ERROR:undefined_word	in each round of a loop
+
+# --- a sugar marker as an inert value ----------------------------------------------
+run eachq [q g( force-arity 2 ) ] [q ]	[sugar(force-arity 2)]	ERROR:undefined_word	A MARKER THAT ENTERS A REGION AS AN INPUT IS A VALUE THERE: it is not stepped, and what the body leaves of it is collected as it is
+run eachq [q g( force-arity 2 ) ] [q dupq ]	[-2 -2]	ERROR:undefined_word	a word takes it as an operand — and hands it back to the tape, where it is lowered: each copy is `negq 2`
+run eachq [q g( stack-args ) ] [q dupq ]	ERROR:sugar_unbound	ERROR:undefined_word	so an unbound role is refused there
+run eachq [q g( force-arity 2 ) ] [q formq ]	[[sugar(force-arity 2)]]	ERROR:undefined_word	a word that hands it back inside a list hands back data
+run eachq [q g( force-arity 2 ) ] [q [ ] ]	[[] /2]	ERROR:undefined_word	beside another value the body leaves, it prints by the sequence rule
+run eachq [q g( stack-args ) ] [q def m ] ; m/v	[] sugar(stack-args)	ERROR:undefined_word	bound to a name it is that name's value
+run eachq [q g( stack-args ) ] [q def m ] ; m	ERROR:sugar_unbound	ERROR:undefined_word	and the name, stepped, is replaced by it — and it is lowered
+run eachq [q g( force-arity 2 ) ] [q def m ] ; m	[] -2	ERROR:undefined_word	to the role's word
+run ; def f ( fn [q [q x:Any ] [q Any ] [q x ] ] ) ; eachq [q g( force-arity 2 ) ] [q f ]	[-2]	ERROR:undefined_word	a parameter bound to a marker: the body's use of the name puts it on the tape
+run ; def f ( fn [q [q x:Any ] [q Any ] [q [q x ] ] ] ) ; eachq [q g( stack-args ) ] [q f ]	[[x]]	ERROR:undefined_word	a body that does not use it never lowers it
+run eachq [q 1 ] [q g( stack-args ) ]	ERROR:sugar_unbound	ERROR:undefined_word	a marker in the BODY is code
+
+# --- a container that holds only a marker ------------------------------------------
+run ; def f ( fn [q [q x: [: Integer ] ] [q Any ] [q x ] ] ) ; f [ ( negq 2 ) ]	(quote [-2])	ERROR:undefined_word	a pending list is evaluated before a pattern reads it: the group in it is run
+run ; def f ( fn [q [q x: [: Integer ] ] [q Any ] [q x ] ] ) ; f [ g( force-arity 2 ) ]	ERROR:signature_error	ERROR:undefined_word	NUR503: a list whose only token to step is a MARKER is not — the pattern reads the marker, and refuses what `[ g( force-arity 2 ) ]` alone evaluates to
+run ; def f ( fn [q [q x: [: Integer ] ] [q Any ] [q x ] ] ) ; [ g( force-arity 2 ) ] f	ERROR:signature_error	ERROR:undefined_word	NUR503: from the stack the same
+run ; def f ( fn [q [q x: [q -2 ] ] [q Any ] [q x ] ] ) ; f [ g( force-arity 2 ) ]	ERROR:signature_error	ERROR:undefined_word	NUR503: against a list pattern
+run ; def f ( fn [q [q x: [: Integer ] ] [q Any ] [q x ] ] ) ; f [ 1 g( force-arity 2 ) ( negq 3 ) ]	(quote [1 -2 -3])	ERROR:undefined_word	beside a group the list IS evaluated, and the marker with it
+
+# --- a map member that is a marker -------------------------------------------------
+run { a: g( force-arity 2 ) }	{a:-2}	{a:sugar(force-arity 2)}	CODE: core/ts leaves a map member that is a marker as data; Go steps the member, and the marker is lowered

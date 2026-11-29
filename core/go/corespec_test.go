@@ -592,9 +592,10 @@ func coreSpecItem(t *testing.T, r *Registry, toks []string, pos int) (Value, int
 // generic roles and the lambda are bound to the fixture's twins of the
 // shipped words; the modifier roles and the minilang literal to words whose
 // shape lets a row read the lowering off — a stack-form word, a forward-form
-// one, a one-argument one (the arity follows it), and a word with a name
-// slot (the literal's kind lands there, its source after). `stack-args` is
-// left UNBOUND, as every role of a bare kernel is.
+// one, a one-argument one (the arity follows it), and a word that hands
+// back the word written after it (so the literal's kind is seen to arrive
+// as a WORD, its source as a string after it). `stack-args` is left
+// UNBOUND, as every role of a bare kernel is.
 func coreSpecSugarRoles(r *Registry) {
 	r.BindSugarWord(SugarLambda, "afn")
 	r.BindSugarWord(SugarGenHead, "genq")

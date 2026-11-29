@@ -326,6 +326,49 @@ live stack. A leading clause binds a name to one (`def w s( [q 1 2 ] )
 splice reads as the group `(w)` where another word collects it. In all
 three runners.
 
+### A sugar marker
+
+`g( KIND item… )` writes a SUGAR MARKER (`Word/__SG`, core/go
+`SugarInfo`): the structural token the parser leaves for syntax that has
+no word of its own — the arrow, `Name<Args>`, `X/t`, a modifier written
+on a group, a minilang literal. What follows the kind is the marker's
+payload, as the parser fills it:
+
+| Written | The syntax | Carries |
+|---|---|---|
+| `g( lambda )` | `=>` | — |
+| `g( usurp )`, `g( stack-args )`, `g( forward-args )` | `/u`, `/s`, `/f` on a group | — |
+| `g( force-arity N )` | `/N` on a group | the arity |
+| `g( mini NAME 'src' )` | `+NAME'src'` | the literal's kind and its source |
+| `g( type-bound item… )` | `X/t` | the bound's tokens — the parser writes `[q X/q ]` |
+| `g( angle NAME HEAD item… )` | `NAME<…>` | the receiver; the HEAD form — a parameter list, or a string: the reason the items are none — and the use-site arguments |
+| `g( gen-default )` | `=` in a parameter entry | — |
+
+Reached, a marker is replaced by the word the registry binds to its
+ROLE (core/go `SugarExpansion`), and a role nobody bound is refused
+(`sugar_unbound`). Which word is the host's to say — a bare kernel binds
+none — so the runners bind the roles themselves: the lambda and the
+generic roles to the fixture's twins of the shipped words (`lambda` →
+`afn`, `gen-head` → `genq`, `gen-apply` → `ofiq`, `gen-default` →
+`defaultq`), and the modifier roles and the minilang literal to words
+whose shape lets a row read the lowering off: `usurp` → `sumq` (a
+stack-form word), `forward-args` → `addq` (a forward-form one),
+`force-arity` → `negq` (the arity follows it), `mini` → `qanyq` (it
+hands back the word written after it, so the literal's kind is seen to
+arrive as a WORD and its source as a string). `stack-args` is left
+unbound. Those are not the shipped modifier words, which are the
+language layer's: what the rows pin is the lowering, which is the
+kernel's.
+
+`ofiq` is `ofq` in the shipped word's own shape — `Box ofiq [ Integer ]`,
+the argument list forward and the schema from the stack — because that
+is the shape a generic's marker and a type bound lower to.
+
+The notation and the role table are in all three runners; `core/ts`'s
+fixture registers none of `afn`, `genq`, `ofiq` and `defaultq`, so a
+lowering to one is an unknown word there and those rows are in the
+ledger.
+
 ### A macro
 
 `macq [q [q params… ] [q body… ] ]` builds a MACRO, as the language
@@ -428,6 +471,8 @@ built. They nest, and they work in `run` and `list` alike.
 | `{q … }` | a plain map, as a word handler would return one |
 | `p( … )` | a paren-EXPRESSION value — the deferred form a map value takes |
 | `d( … )` | a DISJUNCT of the listed items (`d( )` is the empty one) |
+| `s( ITEM )` | a SPLICE MARKER wrapping the item (see "A splice marker") |
+| `g( KIND … )` | a SUGAR MARKER of that kind, with its payload (see "A sugar marker") |
 | `[: T … ]` | a typed list: the child constraint, then any retained elements |
 | `{: T k: v … }` | a typed map: the child constraint, then any retained entries |
 | `name: ITEM` | outside a map, a PAIR: the one-key map the parser makes of `name:value` written in a list — a map SHAPE, and in a function's specification a named parameter |
@@ -474,7 +519,7 @@ than silently re-baselined. Each runner also **fails a row whose `go` and
 belongs in, or this stops being an honest debt list. Shrink-only, exactly as
 `parser/spec/divergent.tsv` is.
 
-It holds **2689 rows**. 2638 are a mechanism `core/ts` does not have at
+It holds **2787 rows**. 2735 are a mechanism `core/ts` does not have at
 all: closures (61 rows, the `afn` fixture — and, for an anonymous
 function of no parameters and the application that calls it, the
 `afn0q` and `applyq` fixtures; two of them NUR417, pinned as the kernel
@@ -656,13 +701,23 @@ atom names no type — a keyword between two parameters, the pair
 template and its escapes, the scope they are resolved in, hygiene and
 the remembered expansion, a container the template wrote, a macro as a
 value, `macroexpand`, and a macro and a function of one name — five of
-them NUR500 and four NUR502, pinned as the kernel has it). Thirteen are a difference in a mechanism both have:
+them NUR500 and four NUR502, pinned as the kernel has it); and sugar
+markers (97 rows, through the roles bound to `afn`, `genq`, `ofiq` and
+`defaultq` and the fixtures only the Go and Lean runners have: the arrow
+and its fold, a type bound, a generic's use, and its head — read by a
+function with a keyword slot for the `gen` word, as the shipped binder
+reads it — a keyword that names a bound word (five rows), a marker at a
+slot that captures what is written, in a type slot, in a body, a
+closure, a macro's template, a branch and a loop, as an inert value a
+region is handed, and a container that holds only a marker — three of
+them NUR503, pinned as the kernel has it). Fourteen are a difference in a mechanism both have:
 `core/ts` puts a list argument's quoted BINDING in the args list, where
 the kernel puts the argument (two rows), and hands a waiting word the
 paren expression a name is bound to as code, where the kernel runs it as
 the group it is (one), and leaves a splice marker written as a map
 member unfired, where the kernel fires it in the member's region (two),
-as it leaves a function of no parameters written there uncalled (one);
+as it leaves a function of no parameters written there uncalled (one)
+and a sugar marker written there unlowered (one);
 and its type-arg slot refuses a PAIR, which the kernel takes as the map
 shape — the type — it is (three);
 and it collects the result of a function word of no parameters written

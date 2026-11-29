@@ -167,9 +167,10 @@ def fixtureDefs : Defs :=
   -- bound to the fixture's twins of the shipped words; the modifier
   -- roles and the minilang literal to words whose shape lets a row read
   -- the lowering off — a stack-form word, a forward-form one, a
-  -- one-argument one (the arity follows it) and a word with a name slot
-  -- (the literal's kind lands there, its source after). `stack-args` is
-  -- left UNBOUND, as every role of a bare kernel is
+  -- one-argument one (the arity follows it) and a word that hands back
+  -- the word written after it (so the literal's kind is seen to arrive
+  -- as a WORD, its source as a string after it). `stack-args` is left
+  -- UNBOUND, as every role of a bare kernel is
   ++ [("lambda", "afn"), ("gen-head", "genq"), ("gen-apply", "ofiq"), ("gen-default", "defaultq"),
       ("usurp", "sumq"), ("forward-args", "addq"), ("force-arity", "negq"), ("mini", "qanyq")].map
     (fun (kind, w) => (Sugar.roleKey kind, [Value.word { name := w }]))

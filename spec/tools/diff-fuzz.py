@@ -60,11 +60,33 @@ NAMES = ["x", "y", "n", "nosuchword", "w", "w", "m", "z", "z"]
 MARKS = ["(", ")", ";"]
 
 
+def gen_sugar(rng):
+    # a SUGAR MARKER: a kind and its payload. The fixture binds `lambda`,
+    # the generic roles, `usurp`, `forward-args`, `force-arity` and `mini`,
+    # and leaves `stack-args` unbound
+    k = rng.choice(["lambda", "usurp", "forward-args", "stack-args", "gen-default", "force-arity", "force-arity",
+                    "mini", "type-bound", "angle", "angle"])
+    if k == "force-arity":
+        return ["g(", k, rng.choice(["0", "2", "-1"]), ")"]
+    if k == "mini":
+        return ["g(", k, rng.choice(["re", "x", "Integer", "addq"]), rng.choice(["'a'", "''"]), ")"]
+    if k == "type-bound":
+        return ["g(", k] + rng.choice(["[q Integer/q ]", "[q Foo/q ]", "[ x ]", "", "[q Bogus/q ]"]).split() + [")"]
+    if k == "angle":
+        name = rng.choice(["Gb", "Gr", "Foo", "Integer", "x", "nosuchword", "negq"])
+        head = rng.choice(["[q T ]", "[ T ]", "'nohead'", "[q T U ]"])
+        args = sum((gen_value(rng, 0) for _ in range(rng.randint(0, 2))), [])
+        return ["g(", k, name] + head.split() + args + [")"]
+    return ["g(", k, ")"]
+
+
 def gen_item(rng, depth):
     r = rng.random()
     if depth > 0 and r < 0.16:
-        kind = rng.choice(["[", "[q", "p(", "{", "{q", "d(", "[:", "{:", "s("])
+        kind = rng.choice(["[", "[q", "p(", "{", "{q", "d(", "[:", "{:", "s(", "g("])
         n = rng.randint(0, 3)
+        if kind == "g(":
+            return gen_sugar(rng)
         if kind == "s(":
             # a splice marker: its payload is ONE item — a list of values, a
             # list that is a program, or a single value
