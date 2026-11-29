@@ -469,7 +469,15 @@ TYPE_BODIES = {"Foo": ["d( Integer String )", "d( Integer String )", "d( 1 2 )",
                       "( genq [q p( T extendsq d( Integer String ) ) U ] recq [q {q a: T } {q b: U } ] )",
                       "( genq [q p( T extendsq Integer ) p( U extendsq T ) ] recq [q {q a: T } {q b: U } ] )",
                       "( genq [q T p( U extendsq T ) ] recq [q {q a: T } {q b: U } ] )",
-                      "( genq [q p( T extendsq 5 ) ] recq [q {q a: T } ] )"],
+                      "( genq [q p( T extendsq 5 ) ] recq [q {q a: T } ] )",
+                      # a bound that holds its OWN parameter, inside a
+                      # container. (Never with no container in between —
+                      # `T extendsq T`, `d( T … )`, a complement of `T`:
+                      # the kernel overflows its stack, NUR498, and the
+                      # probe dies with it)
+                      "( genq [q p( T extendsq [: T ] ) ] recq [q {q a: T } ] )",
+                      "( genq [q p( T extendsq {: T } ) ] classq {q value: T } )",
+                      "( genq [q p( T extendsq [: d( T Integer ) ] ) ] recq [q {q a: T } ] )"],
                # and with a DEFAULT: alone, after a bound, naming an earlier
                # parameter; `(T)` is the bare parameter
                "Gd": ["( genq [q p( T defaultq Integer ) ] classq {q value: T } )",
@@ -953,7 +961,10 @@ def gen_program(rng, max_len):
         gens = rng.choice([["G"], ["G"], ["G", "H"], ["p(", "G", "extendsq", "Integer", ")"],
                            ["p(", "G", "extendsq", "Scalar", ")"], ["p(", "G", "extendsq", "d(", "Integer", "String", ")", ")"],
                            ["p(", "G", "defaultq", "Integer", ")"], ["G", "p(", "H", "extendsq", "G", ")"],
-                           ["p(", "G", "extendsq", "Number", ")", "p(", "H", "defaultq", "G", ")"]])
+                           ["p(", "G", "extendsq", "Number", ")", "p(", "H", "defaultq", "G", ")"],
+                           # a bound that holds its own parameter, inside a
+                           # container (never bare: NUR498)
+                           ["p(", "G", "extendsq", "[:", "G", "]", ")"], ["p(", "G", "extendsq", "{:", "G", "}", ")"]])
         spec = []
         for _ in range(rng.choice([1, 1, 1, 2])):
             params = rng.choice([["x:G"], ["x:G"], ["G"], ["x:G", "y:G"], ["x:G", "n:Integer"], ["{:", "G", "}"],

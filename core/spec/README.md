@@ -451,7 +451,7 @@ than silently re-baselined. Each runner also **fails a row whose `go` and
 belongs in, or this stops being an honest debt list. Shrink-only, exactly as
 `parser/spec/divergent.tsv` is.
 
-It holds **2552 rows**. 2501 are a mechanism `core/ts` does not have at
+It holds **2583 rows**. 2532 are a mechanism `core/ts` does not have at
 all: closures (61 rows, the `afn` fixture — and, for an anonymous
 function of no parameters and the application that calls it, the
 `afn0q` and `applyq` fixtures; two of them NUR417, pinned as the kernel
@@ -542,10 +542,11 @@ identity, a class that extends a class, a name bound under a class, a
 class bound as a value and the name that reserves, and a class copied
 under another type name — one of them NUR453, two NUR456, one NUR457,
 one NUR458, three NUR459 and seven NUR460, pinned as the kernel has
-it); and the table type (68 rows, the `tableq` fixture: the type and
+it); and the table type (71 rows, the `tableq` fixture: the type and
 its print, a table against a table and against everything else, a named
-one at a slot and a return, and a table made of rows — what a row is,
-what is refused, a field's value — four of them NUR461 and eleven
+one at a slot and a return, a table made of rows — what a row is,
+what is refused, a field's value — and a table type as the source of a
+record — six of them NUR461 and eleven
 NUR462, pinned as the kernel has it); and a typed list as `make`'s
 source (9 rows: the rows of a table, one row, a record's values); and
 types that differ only in the order of their fields (13 rows: a union
@@ -617,7 +618,12 @@ name, a record type named and unnamed, a table type and the types under
 a bound written in place, an expression with no name before it, and
 what is a `Type` — a pair, and a map of types — one of them NUR409, one
 NUR454, one NUR456, five NUR496 and seven NUR497, pinned as the kernel
-has it). Thirteen are a difference in a mechanism both have:
+has it); and a bound that holds its own parameter (28 rows, through
+`genq` over a record and over `fn`: an F-bound kept as written, the
+parameter inside it admitting what the parameter admits — at `of`, at
+`make`, at a generic function's slot and in a typed list of the
+parameter — to any depth, with a default, after another parameter, and
+in a union inside the container). Thirteen are a difference in a mechanism both have:
 `core/ts` puts a list argument's quoted BINDING in the args list, where
 the kernel puts the argument (two rows), and hands a waiting word the
 paren expression a name is bound to as code, where the kernel runs it as

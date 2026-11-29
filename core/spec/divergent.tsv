@@ -3711,3 +3711,38 @@ run ; def f ( fn [q [q m:Type ] [q Any ] [q m ] ] ) ; f {q a: Integer b: 1 }	ERR
 run ; def f ( fn [q [q m:Type ] [q Any ] [q m ] ] ) ; f { }	ERROR:signature_error	ERROR:undefined_word	and the empty map is a value
 run ; def f ( fn [q [q m:Any ] [q Type ] [q m ] ] ) ; f {q a: Integer }	{a:Integer}	ERROR:undefined_word	the return asks the same
 run ; def f ( fn [q [q m:Any ] [q Type ] [q m ] ] ) ; f { a: 1 }	ERROR:type_error	ERROR:undefined_word	and refuses the same
+
+# --- a bound that holds its own parameter ------------------------------------------
+run genq [q p( T extendsq [: T ] ) ] recq [q {q a: T } ]	Type(&{ [{T [:T] true  false {0 0 } T}] record{a:T} 0 Type})	ERROR:undefined_word	A BOUND MAY HOLD ITS OWN PARAMETER — an F-bound: the entry is run with the parameter's placeholder already bound, and the bound is kept as written
+run ; typeq B ( genq [q p( T extendsq [: T ] ) ] recq [q {q a: T } ] ) ; ofq B [q List ]	record{a:List}	ERROR:undefined_word	the bare `List` meets the typed list: it is taken
+run ; typeq B ( genq [q p( T extendsq [: T ] ) ] recq [q {q a: T } ] ) ; ofq B [q Integer ]	ERROR:constraint_violation	ERROR:undefined_word	what is no list is refused
+run ; typeq B ( genq [q p( T extendsq [: T ] ) ] recq [q {q a: T } ] ) ; ofq B [q [: List ] ]	record{a:[:List]}	ERROR:undefined_word	THE PARAMETER INSIDE THE BOUND IS THE PARAMETER, and admits what it does: a list of lists is a list of what `T` admits
+run ; typeq B ( genq [q p( T extendsq [: T ] ) ] recq [q {q a: T } ] ) ; ofq B [q [: [: List ] ] ]	record{a:[:[:List]]}	ERROR:undefined_word	to any depth
+run ; typeq B ( genq [q p( T extendsq [: T ] ) ] recq [q {q a: T } ] ) ; ofq B [q [: Integer ] ]	ERROR:constraint_violation	ERROR:undefined_word	a list of Integers is not: `Integer` is no list
+run ; typeq B ( genq [q p( T extendsq [: T ] ) ] recq [q {q a: T } ] ) ; ofq B [q Any ]	record{a:Any}	ERROR:undefined_word	`Any` meets every bound
+run ; typeq B ( genq [q p( T extendsq [: T ] ) ] recq [q {q a: T } ] ) ; makeq B { a: [ ] }	{a:[]}	ERROR:undefined_word	inferred from a value: the empty list is a member
+run ; typeq B ( genq [q p( T extendsq [: T ] ) ] recq [q {q a: T } ] ) ; makeq B { a: 5 }	ERROR:constraint_violation	ERROR:undefined_word	and a number is not
+run ; typeq B ( genq [q p( T extendsq {: T } ) ] recq [q {q a: T } ] ) ; ofq B [q {: Map } ]	record{a:{:Map}}	ERROR:undefined_word	a typed map the same: the maps of what `T` admits
+run ; typeq B ( genq [q p( T extendsq {: T } ) ] recq [q {q a: T } ] ) ; ofq B [q {: Integer } ]	ERROR:constraint_violation	ERROR:undefined_word	and not a map of Integers
+run ; typeq B ( genq [q p( T extendsq [: T ] defaultq List ) ] recq [q {q a: T } ] ) ; ofq B [q ]	record{a:List}	ERROR:undefined_word	with a default: the default is put to the bound as an argument is
+run ; typeq B ( genq [q U p( T extendsq [: T ] ) ] recq [q {q a: T } {q u: U } ] ) ; ofq B [q Integer [: List ] ]	record{a:[:List] u:Integer}	ERROR:undefined_word	after another parameter
+run ; def f ( genq [q p( T extendsq [: T ] ) ] fn [q [q x:T ] [q Any ] [q x ] ] ) ; f [ ]	(quote [])	ERROR:undefined_word	A GENERIC FUNCTION'S SLOT asks the same: the empty list is a list of what `T` admits
+run ; def f ( genq [q p( T extendsq [: T ] ) ] fn [q [q x:T ] [q Any ] [q x ] ] ) ; f [ [ ] ]	(quote [[]])	ERROR:undefined_word	a list of an empty list
+run ; def f ( genq [q p( T extendsq [: T ] ) ] fn [q [q x:T ] [q Any ] [q x ] ] ) ; f [ [ ] [ [ ] ] ]	(quote [[] [[]]])	ERROR:undefined_word	each member is asked, each level in
+run ; def f ( genq [q p( T extendsq [: T ] ) ] fn [q [q x:T ] [q Any ] [q x ] ] ) ; f [ 1 ]	ERROR:signature_error	ERROR:undefined_word	a member that is no list refuses the call
+run ; def f ( genq [q p( T extendsq [: T ] ) ] fn [q [q x:T ] [q Any ] [q x ] ] ) ; f [ [ ] 1 ]	ERROR:signature_error	ERROR:undefined_word	wherever it stands
+run ; def f ( genq [q p( T extendsq [: T ] ) ] fn [q [q x:T ] [q Any ] [q x ] ] ) ; f [ [ 1 ] ]	ERROR:signature_error	ERROR:undefined_word	and however deep
+run ; def f ( genq [q p( T extendsq [: T ] ) ] fn [q [q x:T ] [q Any ] [q x ] ] ) ; f 5	ERROR:signature_error	ERROR:undefined_word	and so is what is no list
+run ; def f ( genq [q p( T extendsq [: T ] ) ] fn [q [q x:T ] [q Any ] [q x ] ] ) ; f List	ERROR:signature_error	ERROR:undefined_word	a bare type is no argument at the slot, though it is one to `of`
+run ; def f ( genq [q p( T extendsq [: T ] ) ] fn [q [q x:T ] [q Any ] [q T ] ] ) ; f [ ]	List	ERROR:undefined_word	the body reads what the parameter stands for: the node the argument sits at
+run ; def f ( genq [q p( T extendsq [: T ] ) ] fn [q [q x:T ] [q T ] [q x ] ] ) ; f [ [ ] ]	(quote [[]])	ERROR:undefined_word	and a return of the parameter is checked against it
+run ; def f ( genq [q p( T extendsq [: T ] ) ] fn [q [q xs: [: T ] ] [q Any ] [q T ] ] ) ; f [ [ ] ]	List	ERROR:undefined_word	a typed list of the parameter: each member is put to the bound
+run ; def f ( genq [q p( T extendsq [: T ] ) ] fn [q [q xs: [: T ] ] [q Any ] [q T ] ] ) ; f [ 1 ]	ERROR:signature_error	ERROR:undefined_word	and one that is no list refuses
+run ; def f ( genq [q p( T extendsq [: d( T Integer ) ] ) ] fn [q [q x:T ] [q Any ] [q x ] ] ) ; f [ 1 [ ] ]	(quote [1 []])	ERROR:undefined_word	THE PARAMETER IN A UNION INSIDE THE CONTAINER: a member is a number, or a list of such
+run ; def f ( genq [q p( T extendsq [: d( T Integer ) ] ) ] fn [q [q x:T ] [q Any ] [q x ] ] ) ; f [ [ [ 1 ] ] ]	(quote [[[1]]])	ERROR:undefined_word	three levels in
+run ; def f ( genq [q p( T extendsq [: d( T Integer ) ] ) ] fn [q [q x:T ] [q Any ] [q x ] ] ) ; f [ 'x' ]	ERROR:signature_error	ERROR:undefined_word	a string is neither
+
+# --- a table type as the source of a record ----------------------------------------
+run makeq ( recq [q {q } ] ) ( tableq ( recq [q {q a: Integer } ] ) )	{}	ERROR:undefined_word	NUR461: TO A RECORD TYPE A TABLE TYPE IS A LIST OF NO VALUES — it sits at `List` — so a record of no fields is made of it
+run makeq ( recq [q {q a: Integer } ] ) ( tableq ( recq [q {q a: Integer } ] ) )	ERROR:make_error	ERROR:undefined_word	NUR461: and a record of one field counts none where it wants one
+run ; typeq Tb ( tableq ( recq [q {q a: Integer } ] ) ) ; makeq ( recq [q {q } ] ) Tb	ERROR:make_error	ERROR:undefined_word	the same table type under a name is a bare node, and is refused as a type
