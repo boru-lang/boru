@@ -888,4 +888,88 @@ theorem a_slots_node_is_a_placeholder_by_what_it_is :
       d.paramName? "x" == some "T" && d.paramName? TInteger == none)) = true := by
   native_decide
 
+/-! ## A bound that holds its own parameter -/
+
+/-- `T extends [:T]`, as the kernel holds it: ONE parameter, whose bound
+    was written with the parameter in it before the bound was attached. -/
+def fPath : TypeId := mintedPath TTypeParam "T" 1
+def fBound : Value := .typedList (param "T" 1) []
+def fParam : Value := .named fPath (.typeParam "T" fBound true)
+/-- A record schema of that one parameter. -/
+def fSchema : Value :=
+  .schema pairPath 21 "Record/G" [.genParam "T" fBound true .none false fPath] (.record [("a", param "T" 1)]) 0
+
+/-- A BOUND MAY HOLD ITS OWN PARAMETER (an F-bound). The parameter met
+    inside the bound is the parameter whose bound it is, and admits what
+    that one does — the question asked again, one level in. So
+    `T extends [:T]` is the lists of what `T` admits: the empty list, a
+    list of such lists to any depth, and nothing that holds a member
+    that is no list. The two references — the one that carries the
+    bound, and the one inside it — are one parameter. -/
+theorem a_bound_may_hold_its_own_parameter :
+    (let l (xs : List Value) : Value := .list xs false
+     let deep := l [l [], l [l [], l [l []]]]
+     unify fParam (l []) == some (l []) &&
+     unify fParam (l [l []]) == some (l [l []]) &&
+     unify fParam deep == some deep &&
+     unify fParam (l [.int 1]) == none &&
+     unify fParam (l [l [], .int 1]) == none &&
+     unify fParam (l [l [.int 1]]) == none &&
+     unify fParam (.int 5) == none &&
+     -- one parameter, whichever reference is asked
+     unify fParam (param "T" 1) == some fParam &&
+     -- a union inside the container: a number, or a list of such
+     (let u : Value := .named fPath (.typeParam "T" (.typedList (.disjunct [param "T" 1, tInt]) []) true)
+      unify u (l [.int 1, l [l [.int 1]]]) == some (l [.int 1, l [l [.int 1]]]) &&
+      unify u (l [.str "x"]) == none)) = true := by
+  native_decide
+
+/-- AND IT IS CHECKED AT INSTANTIATION AS ANY BOUND IS: the argument is
+    put to the bound, with the parameter inside it known for the
+    parameter it is. `List` meets the typed list; a list of lists is a
+    list of what `T` admits; a list of Integers is not, `Integer` being
+    no list. Through the machine the same, and from a value at `make`
+    and at a generic function's slot. -/
+theorem an_f_bound_is_checked_at_instantiation :
+    (let tList : Value := .typeLit TList
+     let b := [Value.endMark, w "typeq", w "B", .openParen, w "genq", quot [entry "T" [w "extendsq", .typedList (w "T") []]],
+               w "recq", quot [.map [("a", w "T")] false], .closeParen, .endMark]
+     let f := [Value.endMark, w "def", w "f", .openParen, w "genq", quot [entry "T" [w "extendsq", .typedList (w "T") []]],
+               w "fn", quot [quot [w "x:T"], quot [.typeLit TAny], quot [w "T"]], .closeParen, .endMark]
+     (inst fSchema [tList]).toOption.isSome &&
+     (inst fSchema [.typedList tList []]).toOption.isSome &&
+     (inst fSchema [.typedList (.typedList tList []) []]).toOption.isSome &&
+     inst fSchema [tInt] == .error "constraint_violation" &&
+     inst fSchema [.typedList tInt []] == .error "constraint_violation" &&
+     out (b ++ [w "ofq", w "B", quot [tList]]) == "record{a:List}" &&
+     out (b ++ [w "ofq", w "B", quot [.typedList tInt []]]) == "ERROR:constraint_violation" &&
+     out (b ++ [w "makeq", w "B", .map [("a", .list [] false)] false]) == "{a:[]}" &&
+     out (b ++ [w "makeq", w "B", .map [("a", .int 5)] false]) == "ERROR:constraint_violation" &&
+     out (f ++ [w "f", .list [.list [] false] false]) == "List" &&
+     out (f ++ [w "f", .list [.int 1] false]) == "ERROR:signature_error") = true := by
+  native_decide
+
+/-- NUR498. A BOUND THAT REACHES ITS OWN PARAMETER WITH NO CONTAINER IN
+    BETWEEN — the parameter itself, a union with it among the
+    alternatives, a complement of it, to any depth of the two — is a
+    question with no end: asking the bound asks the parameter, which
+    asks the bound. The kernel answers by overflowing its stack; the
+    specification does not ask it (`unmodelled`). A typed container in
+    between ends it. -/
+theorem nur498_a_bound_that_reaches_its_parameter_unguarded_is_not_asked :
+    (let t := param "T" 1
+     let gen (bound : Value) := [Value.endMark, w "typeq", w "B", .openParen, w "genq", quot [entry "T" [w "extendsq", bound]],
+               w "recq", quot [.map [("a", w "T")] false], .closeParen, .endMark, w "B"]
+     Generic.reachesUnguarded fPath t &&
+     Generic.reachesUnguarded fPath (.disjunct [t, tInt]) &&
+     Generic.reachesUnguarded fPath (.negation t) &&
+     Generic.reachesUnguarded fPath (.disjunct [tInt, .negation (.disjunct [tStr, t])]) &&
+     !Generic.reachesUnguarded fPath (.typedList t []) &&
+     !Generic.reachesUnguarded fPath (.typedList (.disjunct [t, tInt]) []) &&
+     !Generic.reachesUnguarded fPath (.disjunct [tInt, tStr]) &&
+     !Generic.reachesUnguarded fPath (param "U" 2) &&
+     out (gen (.disjunct [w "T", tInt])) == "ERROR:unmodelled" &&
+     out (gen (.typedList (w "T") [])) == "B") = true := by
+  native_decide
+
 end Boru.Core.GenericT

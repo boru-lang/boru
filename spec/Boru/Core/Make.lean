@@ -209,9 +209,13 @@ def fill (o : Oracle) (d : Defs) (fields provided : List (String × Value)) : M 
 /-- MAKE A RECORD INSTANCE (core/go `MakeRecordR`): a plain map of the
     record's fields. -/
 def record (o : Oracle) (d : Defs) (fields : List (String × Value)) (src : Value) : M Value := do
-  -- a typed list hands over the elements it holds, as a list does
+  -- a typed list hands over the elements it holds, as a list does; and
+  -- a TABLE TYPE written out — a value at `List` — is read as the list
+  -- its node says it is, with no elements (NUR461, as the kernel has
+  -- it): a record of no fields is made of it
   let src := match src.unquote with
     | .typedList _ elems => Value.list elems false
+    | .table _ => Value.list [] false
     | s => s
   match src with
   | .map provided _ => pure (.map (← fill o d fields provided) false)
