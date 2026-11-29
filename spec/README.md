@@ -247,7 +247,10 @@ function of the same name is applied through the function's signature
 where its word is stepped (NUR502); and of a sugar marker: a list or a
 map whose only token to evaluate is a marker is put to a parameter's
 pattern unevaluated, where the same container holding the group the
-marker lowers to is evaluated first (NUR503).
+marker lowers to is evaluated first (NUR503); and of a reach: a dotted
+type is a parameter's type where it is the parameter list's own element,
+and among the returns — or as the value of a parameter's pair — is read
+as `Any` and checks nothing (NUR504).
 Three more
 are recorded and not modelled: `make Integer` of a number text beyond 64
 bits is the processor's answer (NUR452); a type parameter whose

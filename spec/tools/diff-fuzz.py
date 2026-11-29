@@ -80,13 +80,32 @@ def gen_sugar(rng):
     return ["g(", k, ")"]
 
 
+def gen_reach(rng, top):
+    # a REACH: a receiver — a name the program may have bound, a literal,
+    # or none — and up to two segments, lenient or strict, with a key
+    # written out or computed. At the top level, now and then, the
+    # dispatch-modifier marker after it (`m.f/v`)
+    recv = rng.choice([["x"], ["x"], ["y"], ["z"], ["w"], [], ["{q", "a:", "1", "b:", "[q", "5", "6", "]", "}"],
+                       ["[q", "7", "8", "]"], ["nosuchword"]])
+    segs = []
+    for _ in range(rng.randint(0, 2)):
+        segs += [rng.choice([".", ".", "!."])] + rng.choice([["a"], ["b"], ["0"], ["1"], ["'a'"], ["n"],
+                                                             ["p(", "addq", "0", "1", ")"], ["p(", "'b'", ")"]])
+    out = [rng.choice(["r(", "r(", "r(", "rq("])] + recv + segs + [")"]
+    if top and rng.random() < 0.15:
+        out += [rng.choice(["/v", "/q"])]
+    return out
+
+
 def gen_item(rng, depth):
     r = rng.random()
     if depth > 0 and r < 0.16:
-        kind = rng.choice(["[", "[q", "p(", "{", "{q", "d(", "[:", "{:", "s(", "g("])
+        kind = rng.choice(["[", "[q", "p(", "{", "{q", "d(", "[:", "{:", "s(", "g(", "r("])
         n = rng.randint(0, 3)
         if kind == "g(":
             return gen_sugar(rng)
+        if kind == "r(":
+            return gen_reach(rng, depth == 2)
         if kind == "s(":
             # a splice marker: its payload is ONE item — a list of values, a
             # list that is a program, or a single value
