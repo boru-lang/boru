@@ -5686,7 +5686,7 @@ run ; typeq P2 ( refineq Pathon ) ; makeq P2 ( makeq Pathon 'a' { } )	P2({a})	ER
 # rooting and segments are one value. But a bare kernel gives a path NO EXACT
 # OR DEEP EQUALITY: that is the family's behaviour, the base layer's, and here a
 # path is equal to nothing — itself included — while one tagged with a newtype
-# is compared by its print (NUR506).
+# is compared by its content — as the newtype's own equality reads a path.
 run ( makeq Pathon 'a/b' { } ) tcmpq ( makeq Pathon 'a/c' { } )	-1	ERROR:undefined_word	segment by segment
 run ( makeq Pathon 'a' { } ) tcmpq ( makeq Pathon 'a/b' { } )	-1	ERROR:undefined_word	a directory before what it holds
 run ( makeq Pathon 'a/z' { } ) tcmpq ( makeq Pathon 'b' { } )	-1	ERROR:undefined_word	not by the print: `a/z` before `b`
@@ -5706,7 +5706,7 @@ run ; def p ( makeq Pathon 'a' { } ) ; p deqq p	false	ERROR:undefined_word	nor `
 run ; def p ( makeq Pathon 'a' { } ) ; p neqq p	true	ERROR:undefined_word	
 run ( makeq Pathon 'a/b' { } ) eqq 'a/b'	false	ERROR:undefined_word	nor to a string
 run ; def p ( makeq Pathon 'a' { } ) ; p tcmpq p	0	ERROR:undefined_word	the order ties it with itself
-run ; typeq P2 ( refineq Pathon ) ; ( tagq P2 ( makeq Pathon 'a' { } ) ) eqq ( tagq P2 ( makeq Pathon 'a' { } ) )	true	ERROR:undefined_word	TAGGED WITH A NEWTYPE a path is equal by its print (NUR506)
+run ; typeq P2 ( refineq Pathon ) ; ( tagq P2 ( makeq Pathon 'a' { } ) ) eqq ( tagq P2 ( makeq Pathon 'a' { } ) )	true	ERROR:undefined_word	TAGGED WITH A NEWTYPE a path is equal to itself: the newtype's equality reads its content
 run ; typeq Sc ( refineq Scalar ) ; ( tagq Sc ( makeq Pathon 'a' { } ) ) eqq ( tagq Sc ( makeq Pathon 'a' { } ) )	true	ERROR:undefined_word	a newtype of `Scalar` the same
 run enumq [ ( makeq Pathon 'b' { } ) ( makeq Pathon 'a' { } ) ]	a tor b	ERROR:undefined_word	an enumeration of paths — equal to nothing — is sorted (NUR508)
 run enumq [ ( makeq Pathon 'a' { } ) ( makeq Pathon 'a' { } ) ]	a	ERROR:undefined_word	and loses its repeats
@@ -5757,3 +5757,17 @@ run notq ( makeq Pathon 'a/b' { } )	tnot a/b	ERROR:undefined_word	in a complemen
 run flexq ( makeq Pathon 'a/b' { } )	a/b	ERROR:undefined_word	a path is no container
 run makeq ( recq [q {q f: Pathon } ] ) [ ( makeq Pathon 'a' { } ) ]	{f:a}	ERROR:undefined_word	a record field of `Pathon`
 run makeq ( recq [q {q f: Pathon } ] ) [q 'a' ]	ERROR:unsupported	ERROR:undefined_word	a string is not converted to one: the family's maker is the base layer's
+
+# --- a path: what the review of #614 pinned ----------------------------------------
+# A path tagged with a newtype is compared by the newtype's own equality,
+# which reads its content: two that print alike are not equal where one has a
+# drive. And a path is false where its print is `false`, as any value that is
+# no string is.
+run ; typeq P2 ( refineq Pathon ) ; ( tagq P2 ( makeq Pathon 'C:x' { } ) ) eqq ( tagq P2 ( makeq Pathon [q 'C:x' ] { } ) )	false	ERROR:undefined_word	a drive path and a driveless one that print alike are two values
+run ; typeq P2 ( refineq Pathon ) ; ( tagq P2 ( makeq Pathon 'C:x' { } ) ) deqq ( tagq P2 ( makeq Pathon [q 'C:x' ] { } ) )	false	ERROR:undefined_word	deeply too
+run ; typeq P2 ( refineq Pathon ) ; ( tagq P2 ( makeq Pathon 'a/b' { } ) ) eqq ( tagq P2 ( makeq Pathon [q 'a' 'b' ] { } ) )	true	ERROR:undefined_word	the same content, made either way, is one value
+run ; typeq Sc ( refineq Scalar ) ; ( tagq Sc ( makeq Pathon 'a' { } ) ) eqq ( tagq Sc 'a' )	false	ERROR:undefined_word	a path is not a string of its print — where under `Scalar` two other payloads that print alike are equal (NUR506)
+run ; typeq Sc ( refineq Scalar ) ; ( tagq Sc 'true' ) eqq ( tagq Sc true )	true	ERROR:undefined_word	(NUR506, for contrast)
+run ifq [q makeq Pathon 'false' { } ] [q 'y' ] [q 'n' ]	'n'	ERROR:undefined_word	a path that prints `false` is false
+run ifq [q makeq Pathon '/false' { } ] [q 'y' ] [q 'n' ]	'y'	ERROR:undefined_word	one that prints `/false` is not
+run makeq Boolean ( makeq Pathon 'false' { } )	false	ERROR:undefined_word	as a Boolean the same

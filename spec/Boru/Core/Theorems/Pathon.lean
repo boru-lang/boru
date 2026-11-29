@@ -16,8 +16,7 @@
       value, but it has NO exact or deep equality: a path is equal to
       nothing, itself included — so an enumeration of paths is sorted
       and loses its repeats, as one that holds a NaN does (NUR508) —
-      while a path tagged with a newtype is compared by its print
-      (NUR506);
+      while a path tagged with a newtype is compared by its CONTENT;
     * it is a literal type body, a singleton; and, written as a
       parameter's type, it constrains nothing (NUR493's tail).
 
@@ -137,16 +136,25 @@ theorem the_natural_path_order :
 
 /-- A BARE KERNEL GIVES A PATH NO EQUALITY: it is equal to nothing,
     itself included, under `eq` and under `deq` — its family's equality
-    is the base layer's. Tagged with a newtype it is compared by its
-    print (NUR506), and is equal to itself. So an enumeration of paths
-    is sorted and loses its repeats (NUR508), and one of tagged paths is
-    kept as written. -/
+    is the base layer's. Tagged with a newtype it is compared by the
+    newtype's own equality, which reads a path's CONTENT — not its
+    print, as NUR506 has it for the other payloads: two paths that print
+    alike are not equal where one has a drive, and a path is not equal
+    to a string of its print. So an enumeration of paths is sorted and
+    loses its repeats (NUR508), and one of tagged paths is kept as
+    written. -/
 theorem a_bare_kernel_gives_a_path_no_equality :
     (let p := pth "" false ["a"]
      let pTag (v : Value) : Value := .tagged (mintedPath TPathon "P2" 1) v
      (exactEqual p p == some false) && !deq p p &&
      (exactEqual p (.str "a") == some false) &&
      (exactEqual (pTag p) (pTag p) == some true) &&
+     (exactEqual (pTag (Pathon.parse "C:x")) (pTag (pth "" false ["C:x"])) == some false) &&
+     print (Pathon.parse "C:x") == print (pth "" false ["C:x"]) &&
+     (exactEqual (pTag (Pathon.parse "a/b")) (pTag (pth "" false ["a", "b"])) == some true) &&
+     (let sTag (v : Value) : Value := .tagged (mintedPath "Scalar" "Sc" 2) v
+      exactEqual (sTag p) (sTag (.str "a")) == some false) &&
+     !deq (pTag (Pathon.parse "C:x")) (pTag (pth "" false ["C:x"])) &&
      !equalToItself p && equalToItself (pTag p) &&
      out [w "enumq", .list [mk (.str "b"), mk (.str "a")] true] == "a tor b" &&
      out [w "enumq", .list [mk (.str "a"), mk (.str "a")] true] == "a") = true := by
@@ -177,7 +185,7 @@ theorem to_the_unifier_a_path_is_its_content :
 /-- A PATH IS A LITERAL TYPE BODY, AND NO DECLARATION: as a type's body
     it is the singleton of that path — the path a member, another not,
     the string not; written as a parameter's type it constrains nothing
-    (NUR493's tail). And it is TRUE where its print is not empty. -/
+    (NUR493's tail). And it is TRUE where its print is neither empty nor `false`. -/
 theorem a_path_as_a_body_a_declaration_and_a_condition :
     (TypeInstall.isLiteralBody (pth "" false ["a"]) &&
      (match FnSpec.resolveSigType {} (pth "" false ["a"]) with
@@ -188,7 +196,9 @@ theorem a_path_as_a_body_a_declaration_and_a_condition :
       out (typeqPa ++ [w "meetq", w "Pa", mk (.str "a")]) == "a" &&
       out (typeqPa ++ [w "meetq", w "Pa", mk (.str "b")]) == "ERROR:fixture_no_meet" &&
       out (typeqPa ++ [w "meetq", w "Pa", .str "a"]) == "ERROR:fixture_no_meet") &&
-     !truthOf (pth "" false []) && truthOf (pth "" true []) && truthOf (pth "" false ["a"])) = true := by
+     !truthOf (pth "" false []) && truthOf (pth "" true []) && truthOf (pth "" false ["a"]) &&
+     -- tested by its print as any value that is no string: `false` is false
+     !truthOf (pth "" false ["false"]) && truthOf (pth "" true ["false"]) && truthOf (pth "" false ["False"])) = true := by
   native_decide
 
 end Boru.Core.PathonThm

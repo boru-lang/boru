@@ -779,8 +779,11 @@ def makeScalarOpts (o : Oracle) (d : Defs) (target opts src : Value) : Except Bo
   match target.unquote with
   | .typeLit t =>
     if t == "Scalar/Micron/Pathon" then
+      -- (the options as a reader has them: a typed map's retained
+      -- entries, a key written twice the last value written under it)
       let entries := match opts.unquote.plainPairs.unflex with
         | .map es _ => es
+        | .typedMap _ es => Equal.lastWins es
         | _ => []
       match Make.pathon src (Make.absOption entries) with
       | .ok v => pure (v, d)

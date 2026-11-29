@@ -271,7 +271,8 @@ family's, which the base layer installs, and is `unsupported` here. For
 the same reason a path has no exact or deep equality of its own in a
 bare kernel — it is equal to nothing, itself included — though the
 unifier compares its content and a path tagged with a newtype is
-compared by its print (NUR506). A row writes the options as `{ … }`: in
+compared by its content, as the newtype's own equality reads a path. A
+row writes the options as `{ … }`: in
 `{q … }` the value `true` is a WORD, which `abs` does not resolve (where
 `base` does).
 
@@ -681,7 +682,7 @@ than silently re-baselined. Each runner also **fails a row whose `go` and
 belongs in, or this stops being an honest debt list. Shrink-only, exactly as
 `parser/spec/divergent.tsv` is.
 
-It holds **4192 rows**. 4108 are a mechanism `core/ts` does not have at
+It holds **4200 rows**. 4116 are a mechanism `core/ts` does not have at
 all: closures (61 rows, the `afn` fixture — and, for an anonymous
 function of no parameters and the application that calls it, the
 `afn0q` and `applyq` fixtures; two of them NUR417, pinned as the kernel
@@ -941,7 +942,7 @@ arguments — a typed map copied as it is read, and a resource's instance,
 which is no mutable default), with 15 more for a default that is
 mutable handed out fresh, 14 for an instance's field
 read through `dot`, and 6 for a record or an options pattern that waits
-for a pending operand; and a path (116 rows, `makeq Pathon` with an
+for a pending operand; and a path (124 rows, `makeq Pathon` with an
 options map: the parse, the print, the natural path order, a path with
 no equality of its own in a bare kernel, the unifier, a singleton of a
 path, and a path as text).
