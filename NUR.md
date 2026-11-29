@@ -217,7 +217,7 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR495](#nur495) | An optional parameter typed by a union keeps only the union's first alternative: `def f fn [[n:(Integer tor String tor None)] [Any] [n]]` takes `5`, and `f "a"` is `[0, "a"]` — the String finds only the signature that omits the parameter, which answers the Integer base value and leaves the String where it was | the Lean specification's model of the function-spec reader's pair, against core/go and the shipped words (2026-11-29) |
 | [NUR496](#nur496) | A parameter of an options or a record type means one thing with a name and another without: `def Op (make Options {a:1 b:"x"}) ; def f fn [[o:Op] [Any] [o]] ; f {a:5}` is `{a:5 b:'x'}` where `def g fn [[Op] [Any] []] ; g {a:5}` is `{a:5}`; and with `def R (refine Record [{a:Integer} {b:String}])`, `def f fn [[m:R][Any]["hit"]]` takes `{a:5 b:"x"}` where `def g fn [[R][Any Any]["hit"]]` refuses it | the Lean specification's model of a parameter's slot, against core/go and the shipped words (2026-11-29) |
 | [NUR497](#nur497) | A parameter declared `Options` takes what is not an `Options`, and a return declared `Options` refuses it: `def f fn [[o:Options] [Options] [o]] ; f {a:5}` is `type_error: expected Options, got Map`; the slot also takes a type written out — `(refine Record [{a:Integer}])`, `{:Integer}`, `(make Options {a:1})` — and refuses the same types under a name, a named options type among them | the Lean specification's model of a parameter's slot, against core/go and the shipped words (2026-11-29) |
-| [NUR498](#nur498) | CRASH: a type parameter whose bound is a union that holds the parameter itself ends the process — `def B gen [(T extends (T tor Integer))] refine Record [{a:T}] ; B of [Integer]` is a Go `fatal error: stack overflow` (exit 2, no boru error), where `(T extends [:T])` answers and `(T extends (tnot T))` answers | the Lean specification's work on F-bounds, against core/go and the shipped words (2026-11-29) |
+| [NUR498](#nur498) | CRASH: a type parameter whose bound is a union or a complement that holds the parameter itself ends the process — `def B gen [(T extends (T tor Integer))] refine Record [{a:T}] ; B of [Integer]` and `def f gen [(T extends (tnot T))] fn [[x:T] [Any] [x]] ; f 5` are a Go `fatal error: stack overflow` (exit 2, no boru error), where `(T extends [:T])` answers | the Lean specification's work on F-bounds, against core/go and the shipped words (2026-11-29) |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -6180,7 +6180,7 @@ convention and the return check consults the same `SigTypeMatches`.
 
 ---
 
-## NUR498 — a bound that is a union holding its own parameter ends the process {#nur498}
+## NUR498 — a bound that is a union or a complement of its own parameter ends the process {#nur498}
 
 **Status:** Pending · **Recorded:** 2026-11-29 · measured through the shipped words · CRASH (a Go `fatal error: stack overflow`, which no `recover` catches: the process exits 2 with a runtime dump and no boru error)
 
@@ -6198,38 +6198,48 @@ UNION with the placeholder among its alternatives, unifying a candidate
 with the union tries the placeholder alternative, which asks the bound,
 which is the union again — `unifyDisjunct` → `unifyTypeParam` → `isR` →
 `matchR` → `unifyWithin` → `unifyDisjunct` … — with nothing that
-remembers the question is already being asked. The argument check of
-`of` is the first caller to reach it:
+remembers the question is already being asked. A COMPLEMENT of the
+placeholder regresses the same way. The definition is accepted; what
+asks the bound ends the process — `of`'s argument check, `make`'s, and
+a generic function's call:
 
 ```
 def B gen [(T extends (T tor Integer))] refine Record [{a:T}]
 "defined"                              → defined
 B of [Integer]                         → runtime: goroutine stack exceeds 1000000000-byte limit
                                          fatal error: stack overflow          (exit status 2)
+B of [String]                          → the same
+make B {a:5}                           → the same
+def f gen [(T extends (T tor Integer))] fn [[x:T] [Any] [x]]
+f "x"                                  → the same
+f 5                                    → 5
+
+def B gen [(T extends (tnot T))] refine Record [{a:T}]
+B of [[:String]]                       → the same
+B of [Integer]                         → record{a:Integer}
+make B {a:5}                           → {a:5}
+def f gen [(T extends (tnot T))] fn [[x:T] [Any] [x]]
+f 5                                    → fatal error: stack overflow
+f "x"                                  → the same
 ```
 
-The definition is accepted; the instantiation ends the process. Other
-bounds that hold their own parameter answer:
+Which arguments end the process and which answer follows no rule a
+program can see: under the union `of [Integer]` overflows and the
+function's `f 5` answers; under the complement it is the other way
+round. A bound that holds its parameter inside a typed container
+answers every question put to it:
 
 ```
 def B gen [(T extends [:T])] refine Record [{a:T}]
 B of [List]                            → record{a:List}
 B of [Integer]                         → constraint_violation: … does not satisfy its bound [:T]
-def B gen [(T extends (tnot T))] refine Record [{a:T}]
-B of [Integer]                         → record{a:Integer}
 ```
 
-And a generic FUNCTION with the same union bound answers: `def f gen
-[(T extends (T tor Integer))] fn [[x:T] [Any] [x]] ; f 5` is `5`. The
-overflow was seen only at `of`'s argument check; why the function's
-slot does not reach it was not traced.
-
-No corpus row pins it: a row that ends the process ends the runner. The
-Lean specification does not model a bound that holds its own parameter
-yet (the `gen` fixture answers `unmodelled`).
+No corpus row pins it: a row that ends the process ends the runner.
 
 **Proposed verdict:** resolve by fix — the bound walk remembers the
 (candidate, placeholder) pairs it is in the middle of, and a pair met
 again inside itself is not a member by that path (the least fixed
-point: `T tor Integer` is then `Integer`). Whatever the rule chosen, the
-answer is a boru error or a type, not the end of the process.
+point: `T tor Integer` is then `Integer`; `tnot T` has none, and is
+refused where it is declared). Whatever the rule chosen, the answer is
+a boru error or a type, not the end of the process.
