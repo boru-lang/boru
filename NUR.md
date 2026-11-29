@@ -4535,7 +4535,12 @@ make T (refine Table Row)              → []      (the empty table)
 ```
 
 `MakeTableR` reads its source the same way: a table type handed as the
-rows conforms to `List`, is "concrete", and yields no rows.
+rows conforms to `List`, is "concrete", and yields no rows. And so does
+`MakeRecordR`: to a record type a table type is a list of no values —
+`make (refine Record [{}]) (refine Table Row)` is `{}`, and against a
+record of one field the error is `make: expected 1 values, got 0` —
+where the same table type under a name, a bare node, is refused as a
+type (`record values must be a concrete list, got type literal`).
 
 `core/spec/divergent.tsv` pins it, and the Lean specification states it
 (`Canon.lean` `canon`; `Make.lean` `table`; `Theorems/Table.lean`

@@ -1316,13 +1316,23 @@ def betweenOf (lo hi type : Value) : Except String Value :=
     else if lo.isConcrete && hi.isConcrete && cmp lo hi == .gt then pure (.typeLit TNever)
     else pure (.bounded base (some lo) true (some hi) true)
 
+/-- HOW FAR A UNIFICATION MAY DESCEND. The walk is by structure: each
+    step takes a part of one side or the other, so it ends, and a bound
+    of twice the two sizes holds it. One step does not: a type parameter
+    met inside its own bound asks the WHOLE bound again, of the member it
+    was reached at — the bound's size is paid once per level of the value
+    (`paramAdmits`). The product of the sizes holds that. The bound is a
+    device of the definition, never an answer: no unification that ends
+    reaches it. -/
+def unifyFuel (a b : Value) : Nat := (2 * (a.size + b.size) + 9) * (a.size + b.size + 2)
+
 /-- Unification as the kernel's clients call it: resolve the words
     inside both shapes, then take the meet — asking `o` wherever a
     declared predicate stands. -/
 def unifyO (o : Oracle) (a b : Value) : Option Value :=
   let a := resolveWordsDeep a
   let b := resolveWordsDeep b
-  unifyInner o (2 * (a.size + b.size) + 8) a b
+  unifyInner o (unifyFuel a b) a b
 
 /-- Do the two values unify at all. -/
 def unifiesO (o : Oracle) (a b : Value) : Bool := (unifyO o a b).isSome
@@ -1333,7 +1343,7 @@ def unifiesO (o : Oracle) (a b : Value) : Bool := (unifyO o a b).isSome
 def unifyWithO (o : Oracle) (types : String → Option Value) (a b : Value) : Option Value :=
   let a := resolveWordsDeepWith types a
   let b := resolveWordsDeepWith types b
-  unifyInner o (2 * (a.size + b.size) + 8) a b
+  unifyInner o (unifyFuel a b) a b
 
 /-- IS `v` A MEMBER of the named type `node` — the question a slot of
     that type, and a return declared as it, ask (the node's `Match`:
@@ -1354,7 +1364,7 @@ def memberMatchO (o : Oracle) (node v : Value) : Bool :=
   -- but a predicate's function inside a union or a shape is not looked
   -- up — so a named union or typed list over a predicate admits no
   -- member of it here (NUR440, as the kernel has it)
-  memberOf o.unarmed (2 * (node.size + v.size) + 9) node v
+  memberOf o.unarmed (unifyFuel node v) node v
 
 /-! ### Where no predicate is in play
 

@@ -92,6 +92,25 @@ def boundNode? : Value → Option TypeId
   | .surface p _ name _ => if name.isEmpty then none else some p
   | _ => none
 
+/-- DOES A BOUND REACH THE PARAMETER AT `path` WITHOUT PASSING THROUGH A
+    CONTAINER: the bound is the parameter, or a union with it among the
+    alternatives, or a complement of it — to any depth of unions and
+    complements. Asking such a bound whether it admits a value asks the
+    parameter, which asks the bound: a question with no end, which the
+    kernel answers by overflowing its stack (NUR498). A typed container
+    in between ends it — each step in takes a member of the value, and a
+    value has finitely many — so `T extends [:T]` is a bound that can be
+    asked. -/
+def reachesUnguarded (path : TypeId) : Value → Bool
+  | .named p (.typeParam _ _ _) => p == path
+  | .disjunct alts => anyReaches path alts
+  | .negation inner => reachesUnguarded path inner
+  | _ => false
+where
+  anyReaches (path : TypeId) : List Value → Bool
+    | [] => false
+    | v :: vs => reachesUnguarded path v || anyReaches path vs
+
 /-- `T extends C` (basic's `ExtendsHandler`): a parameter's spec with a
     BOUND. The left side is a placeholder — so the word means something
     only where `gen` has bound one — and the bound is a type. -/
@@ -137,9 +156,12 @@ abbrev Runner := List Value → Defs → Except BoruError (List Value × Defs)
     the reference inside the bound is the parameter itself
     (`paramAdmits`).
 
-    Answers the name bound, the spec, and the bindings. Not specified: an
-    entry that binds its placeholder under another name before it is
-    bounded (`unmodelled`). -/
+    Answers the name bound, the spec, and the bindings. Not specified
+    (`unmodelled`): a bound that reaches its own parameter with no
+    container in between — the parameter itself, a union or a complement
+    of it — which has no answer and ends the kernel's process (NUR498,
+    `reachesUnguarded`); and an entry that binds its placeholder under
+    another name before it is bounded. -/
 def genEntry (run : Runner) (d : Defs) (seen : List String) (entry : Value) :
     Except BoruError (String × Value × Defs) := do
   let bad (detail : String) : BoruError := { code := "gen_error", detail := "gen: " ++ detail }
@@ -179,7 +201,7 @@ def genEntry (run : Runner) (d : Defs) (seen : List String) (entry : Value) :
         -- (`Oracle.walking`). Not specified: a bound that is a node and
         -- holds the parameter, and a placeholder bound under another
         -- name before its bound is attached
-        if (mentions b && finPath != provPath)
+        if (mentions b && (finPath != provPath || reachesUnguarded provPath b))
             || (d.pop name).any (fun (k, vs) => k != Defs.paramsKey && vs.any mentions) then
           throw { code := "unmodelled", detail := "gen: a placeholder held elsewhere when its bound is attached" }
         else
