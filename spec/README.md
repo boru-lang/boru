@@ -25,6 +25,7 @@ The specification is three things at once, on purpose:
 | [`Boru/Core/Value.lean`](Boru/Core/Value.lean) | the value universe: what a tape holds |
 | [`Boru/Core/Canon.lean`](Boru/Core/Canon.lean) | the canonical source form of a value |
 | [`Boru/Core/Compare.lean`](Boru/Core/Compare.lean) | the one total order; a disjunct's canonical alternatives |
+| [`Boru/Core/Equal.lean`](Boru/Core/Equal.lean) | the two equalities — exact and deep — and the order within a family |
 | [`Boru/Core/Unify.lean`](Boru/Core/Unify.lean) | unification — the meet of two values — the oracle it asks where a declared predicate stands, and the rule a function satisfies a shape by |
 | [`Boru/Core/Truth.lean`](Boru/Core/Truth.lean) | the one truthiness rule |
 | [`Boru/Core/Match.lean`](Boru/Core/Match.lean) | the binding store, slot admission, the plan: which signature a call takes and where its arguments come from |
@@ -250,7 +251,14 @@ pattern unevaluated, where the same container holding the group the
 marker lowers to is evaluated first (NUR503); and of a reach: a dotted
 type is a parameter's type where it is the parameter list's own element,
 and among the returns — or as the value of a parameter's pair — is read
-as `Any` and checks nothing (NUR504).
+as `Any` and checks nothing (NUR504); and of the equalities: two typed
+containers are exactly equal where their child constraints are, whatever
+each retains, so they are one alternative of a union — and a union that
+resolution left "unchanged" by that equality is left as it was written
+(NUR393); a number is read by the leaf its type sits under, so under a
+newtype of `Number` itself an Integer is read through a Float and a
+Float as zero (NUR505); and two values under a newtype of `Scalar` are
+equal, and ordered, by the engine's print of each (NUR506).
 Three more
 are recorded and not modelled: `make Integer` of a number text beyond 64
 bits is the processor's answer (NUR452); a type parameter whose
@@ -300,14 +308,18 @@ And a root type — `Any`, `None`, `Never` — standing as a loop's or an
 value for its lattice parent and a root has none (NUR399). In both the
 model stated the rule and the kernel was fixed to meet it.
 
-Four the model does NOT reproduce, because each is an accident of how
-`core/go` holds or compares values rather than a rule to state: typed
-containers equal by their constraint alone (NUR393), a disjunct inside
-another value compared as it prints (NUR394), an order that is not
-transitive between typed and plain lists (NUR395), and an empty list built
-over a nil slice read as no list at all (NUR403). There the specification states the
-structural rule and disagrees with `core/go`; the differential search does
-not draw those shapes, and no corpus row sits on them.
+Three the model does NOT reproduce, because each is an accident of how
+`core/go` holds or compares values rather than a rule to state: a
+disjunct inside another value compared as it prints (NUR394), a SORT that
+has no one answer because the order is not transitive between typed and
+plain lists (NUR395 — the order of each pair is stated, and pinned; what
+the kernel's insertion sort makes of a cycle is not), and an empty list
+built over a nil slice read as no list at all (NUR403). There the
+specification states the structural rule and disagrees with `core/go`; the
+differential search does not draw those shapes, and no corpus row sits on
+them. (A fourth stood here until the equalities were specified: typed
+containers equal by their constraint alone, NUR393. Exact equality reads
+it directly, so the model now states it as the kernel has it.)
 
 ## Toolchain
 

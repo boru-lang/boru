@@ -44,7 +44,8 @@ expr	expected	note
 | `list` | space-separated tokens | a List of them |
 | `run` | space-separated tokens | runs them through the step loop |
 
-`run` tokens: a bare decimal is an Integer, `'…'` is a String, a known builtin
+`run` tokens: a bare decimal is an Integer, a decimal with a point (`1.5`,
+`-0.25`) is a Float, `'…'` is a String, a known builtin
 type name is that type's literal, `name/q` is the Atom `name` — the suffix
 the parser reads as an atom literal; a token with a colon, `n:Atom/q`, is
 the word it is; `/v` and `/q` written as tokens of their own are the
@@ -500,6 +501,35 @@ text do not unify (`unify.tsv` pins it). A row that needs one function
 twice reaches it through a reference — `name/v` — and one binding read
 twice IS one function; `unify.tsv` pins that beside it.
 
+### The equality and order words
+
+The kernel answers four questions about two values, and the language
+layer's `eq`, `neq`, `deq`, `cmp` and `tcmp` are thin words over its
+handlers. Five fixture words are those handlers with the shipped words'
+signature — two operands of any type, both collectable forward, so
+`a eqq b`, `eqq b a` and `a b eqq` are one call:
+
+| word | returns |
+|---|---|
+| `eqq a b` | EXACT equality (`ExactEqual`): the same value — and for a container, an instance and a function, the same ONE |
+| `neqq a b` | its negation |
+| `deqq a b` | DEEP equality (`DeepEqual`): the two hold the same |
+| `cmpq a b` | the order WITHIN A FAMILY (`orderedCompare`): -1, 0 or 1 — or `ERROR:incomparable` where the two share no family |
+| `tcmpq a b` | the TOTAL order (`CompareValues`): -1, 0 or 1, for any two values |
+
+`tcmpq` is in all three runners — `core/ts` has the total order
+(`compareValues`) — and its rows are in `dispatch.tsv`. The other four
+are in the Go and Lean runners only: `core/ts` has neither equality nor
+the family order, and their rows are in `divergent.tsv`.
+
+One thing the Lean runner cannot answer, and says so. Exact equality of
+two lists, or two maps, is whether they are ONE container. Two that hold
+different things are not, and two empty lists are; but of two that hold
+the same things the answer is which store each value is — two literals
+are two, one value handed on twice is one — and a value of the model has
+no store. `eqq` there answers `ERROR:unmodelled` in the Lean runner, and
+no row sits on it.
+
 ### Structure tokens
 
 A few bracket forms assemble a nested VALUE out of the flat token stream, so
@@ -564,7 +594,7 @@ than silently re-baselined. Each runner also **fails a row whose `go` and
 belongs in, or this stops being an honest debt list. Shrink-only, exactly as
 `parser/spec/divergent.tsv` is.
 
-It holds **2913 rows**. 2854 are a mechanism `core/ts` does not have at
+It holds **3186 rows**. 3123 are a mechanism `core/ts` does not have at
 all: closures (61 rows, the `afn` fixture — and, for an anonymous
 function of no parameters and the application that calls it, the
 `afn0q` and `applyq` fixtures; two of them NUR417, pinned as the kernel
@@ -768,7 +798,13 @@ have the word beside it (15 rows: at a slot that captures what is
 written, in a closure, a region, a branch, a loop — with the signal a
 hole lets out — as a reach's computed key, and in a parameter's type
 slot), with 6 more for a tagged value written into a template — the tag
-chooses how — and one for a splice that holds a reach, fired. Twenty are a difference in a mechanism both have:
+chooses how — and one for a splice that holds a reach, fired; and the
+two equalities, the negation and the order within a family (269 rows,
+the `eqq`, `neqq`, `deqq` and `cmpq` fixtures over the kernel's own
+handlers — among them what the kernel does with a typed container
+(NUR393), with a number under a newtype of `Number` (NUR505) and with
+two values under a newtype of `Scalar` (NUR506), each pinned as the
+kernel has it). Twenty-four are a difference in a mechanism both have:
 `core/ts` puts a list argument's quoted BINDING in the args list, where
 the kernel puts the argument (two rows), and hands a waiting word the
 paren expression a name is bound to as code, where the kernel runs it as
@@ -787,7 +823,9 @@ and it collects the result of a function word of no parameters written
 after a collecting word, where the kernel's forward barrier refuses it
 (one); and it puts a union of functions that print alike in order where
 it is stepped, where the kernel finds the ordered union "unchanged" and
-leaves it as written (three, NUR449).
+leaves it as written (three, NUR449); and it orders two unions handed
+to a word as each was WRITTEN, where the kernel orders the reduced
+unions — so two of the same alternatives tie there and not here (four).
 Four are a rendering: a splice marker left on the stack prints as each
 engine's own debug dump (NUR416), and a function written into a template
 is each engine's own summary of it — the kernel's has the function's

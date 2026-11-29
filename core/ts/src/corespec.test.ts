@@ -21,6 +21,7 @@ import { fileURLToPath } from "node:url";
 import {
   BoruError,
   canon,
+  compareValues,
   Engine,
   decimalFromString,
   newAtom,
@@ -135,6 +136,8 @@ function token(tok: string): Value {
     return newString(tok.slice(1, -1));
   }
   if (/^-?\d+$/.test(tok)) return newInteger(BigInt(tok));
+  // A decimal with a point is a Float, as the parser reads one.
+  if (/^-?\d+\.\d+$/.test(tok)) return newFloat(Number(tok));
   const t = TYPE_LITS[tok];
   if (t !== undefined) return newTypeLiteral(t);
   if (tok === "(") return newOpenParen();
@@ -886,6 +889,25 @@ function fixtureRegistry(): Registry {
           }
           return [meet];
         },
+      },
+    ],
+  });
+  // tcmpq is the TOTAL ORDER as a word: the sign of `compareValues` over
+  // the two operands, in the shipped word's order (`a b tcmpq` is a
+  // against b). The exact and the deep equality, and the comparison
+  // that refuses across families, are words this kernel does not have;
+  // the order is, and this is its door.
+  r.registerNativeFunc({
+    name: "tcmpq",
+    signatures: [
+      {
+        args: [TAny, TAny],
+        argNames: ["b", "a"],
+        returns: [TInteger],
+        barrierPos: 2,
+        handler: (a: Value[]): Value[] => [
+          newInteger(BigInt(Math.sign(compareValues(a[1]!, a[0]!)))),
+        ],
       },
     ],
   });

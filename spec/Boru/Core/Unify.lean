@@ -39,6 +39,23 @@ def resolveWordValueWith (types : String → Option Value) : Value → Value
         | none => .atom w.name
   | v => v
 
+/-- DID RESOLVING LEAVE EVERY ALTERNATIVE WHAT IT WAS, as the exact
+    equality answers it (core/go `resolveWordsDeep`, its `changed`). A
+    plain container is rebuilt by the resolution, and a rebuilt container
+    is another container: changed. A TYPED container is its child
+    constraint alone (NUR393). A union is how it prints. Anything else is
+    the value it was, or not. -/
+def unchangedAlts : List Value → List Value → Bool
+  | [], [] => true
+  | a :: as, r :: rs =>
+    (match a, r with
+     | .typedList ca _, .typedList cb _ => ca.typeOf == cb.typeOf && valuesEqual (ca.size + cb.size + 4) ca cb
+     | .typedMap ca _, .typedMap cb _ => ca.typeOf == cb.typeOf && valuesEqual (ca.size + cb.size + 4) ca cb
+     | .disjunct xs, .disjunct ys => xs.map debugValue == ys.map debugValue
+     | .list _ _, _ | .map _ _, _ | .pairs _, _ => false
+     | x, y => x == y) && unchangedAlts as rs
+  | _, _ => false
+
 mutual
 def resolveWordsDeepWith (types : String → Option Value) : Value → Value
   | .word w => resolveWordValueWith types (.word w)
@@ -53,8 +70,15 @@ def resolveWordsDeepWith (types : String → Option Value) : Value → Value
   | .disjunct alts =>
     -- a disjunct is a SET: resolved, it is reduced to its canonical
     -- alternatives — repeats and absorbed alternatives dropped, the rest
-    -- in the total order
-    .disjunct (simplifyDisjunctAlts (resolveWordsListWith types alts))
+    -- in the total order. It is left AS WRITTEN where it was canonical
+    -- already and no alternative "changed" — and whether one changed is
+    -- asked of the exact equality, which reads a typed container's
+    -- child and never what it retains: so a word a typed alternative
+    -- holds is never resolved, and a union nested in one never reduced
+    -- (NUR393's second effect, as the kernel has it)
+    let resolved := resolveWordsListWith types alts
+    if unchangedAlts alts resolved && simplifyDisjunctAlts alts == alts then .disjunct alts
+    else .disjunct (simplifyDisjunctAlts resolved)
   | .quoted v => resolveWordsDeepWith types v
   | v => v
 def resolveWordsListWith (types : String → Option Value) : List Value → List Value

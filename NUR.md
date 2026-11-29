@@ -224,6 +224,8 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR502](#nur502) | A macro defined over a function of the same name is applied through the function's signature: with `def m fn [[x:Integer y:Integer] [Any] ["fn2"]]` then `def m (macro [[a] [quote [unquote a]]])`, `m 5` is `macro m expects 2 operand(s), got 1` and `m "a" "b"` is `fn2`, where `macroexpand (m 5)` is `[5]`; and in the other order `m 5` is the template, `[unquote a]`, as data | the review of the Lean specification's macros, against core/go and the shipped words (2026-11-29) |
 | [NUR503](#nur503) | A list or map whose only token to evaluate is a sugar marker is judged by a parameter's pattern unevaluated: with `def k fn [[x:[:String]] [Any] ["strings"] [x:Any] [Any] ["other"]]`, `k [(+bf'…')]` is `strings` and `k [+bf'…']` is `other` — though `[+bf'…']` alone is `["A"]`; beside a group the same marker is evaluated first (`k [("x") +bf'…']` is `strings`) | the Lean specification's model of sugar markers, against core/go and the shipped words (2026-11-29) |
 | [NUR504](#nur504) | A dotted type is a parameter's type and not a return's: with `def m {T: Integer}`, `def f fn [[x:m.T] [Any] [x]]` refuses `f "a"`, and `def g fn [[x:Any] [m.T] [x]]` returns `"a"` — the return is `Any`, silently — where `[(m.T)]` in the same place is enforced (`return value 1: expected Integer`) | the Lean specification's model of reaches, against core/go and the shipped words (2026-11-29) |
+| [NUR505](#nur505) | A Float bound under a newtype of `Number` is read as ZERO: with `def N (refine Number)` and `def m:N 1.5`, `m add 1` is `1`, `m mul 2` is `0`, `m eq 1.5` is `false` and `m eq 0` is `true` — and two Integers so bound are compared through a Float, so two beyond 2^53 that differ are `eq` — where an Integer under `N` (`x add 1` → `6`) and a Float under `refine Float` (`y add 1` → `2.5`) read as what they hold | the Lean specification's model of the equalities, against core/go and the shipped words (2026-11-29) |
+| [NUR506](#nur506) | Two values under a newtype of `Scalar` are equal, and ordered, by the engine's debug print of each: with `def S (refine Scalar)`, `def a:S "true"` and `def b:S true` are `eq` and `deq`, as are `1`, `1.0` and `"1"` so bound; `0.0` and `-0.0`, `eq` as plain numbers, are not; and `def c:S 10`, `def d:S 9` have `c lt d` true and `sort [c d]` leave 10 first | the Lean specification's model of the equalities, against core/go and the shipped words (2026-11-29) |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -1469,9 +1471,21 @@ two answers `[:Integer]`); as a VALUE the two hold different elements, and
 the second.
 
 core/ts follows core/go here since its unifier port. The Lean
-specification does NOT: it compares the retained elements
-(`spec/Boru/Core/Compare.lean` `valuesEqual`), and its differential search
-does not generate the shape.
+specification did not until the equalities were specified (2026-11-29):
+exact equality reads this arm directly, so the model now states both
+effects as the kernel has them (`spec/Boru/Core/Compare.lean`
+`valuesEqual`, the typed arms; `spec/Boru/Core/Unify.lean`
+`unchangedAlts`; `Theorems/Equal.lean`
+`nur393_exactly_a_typed_container_is_its_child`), and `core/spec` pins
+them — `dispatch.tsv` "a typed container as a union's alternative" in all
+three runners, `divergent.tsv` "exact equality: a typed container is its
+child constraint". One more consequence the rows show: the same two
+alternatives give two answers by the order they were written in —
+
+```
+run d( 5 [: Any foo ] )               5 tor [:Any foo]            (canonical already: left as written)
+run d( [: Any foo ] 5 )               5 tor [:Any foo/q]          (reordered, and so resolved)
+```
 
 **Proposed verdict:** resolve by fix — a typed container that retains
 elements is equal to another only when the elements are; one that retains
@@ -1532,6 +1546,18 @@ run d( [q foo ] [: Any 0 ] [q d( 1 ) ] )      [:Any 0] tor [foo/q] tor [(1)]
 ```
 
 One set of alternatives, three canonical forms.
+
+Two TYPED lists fall to the same arm, and so are ordered as text where
+two plain lists are ordered as numbers (measured through the shipped
+words, 2026-11-29):
+
+```
+[:Integer 10] tcmp [:Integer 9]       -1          (`[10] tcmp [9]` is 1)
+sort [[:Integer 10] [:Integer 9]]     10 first    (`sort [[10] [9]]` puts 9 first)
+```
+
+`core/spec/dispatch.tsv` pins the pairs ("the total order: a typed
+container, a function, a union"), in all three runners.
 
 core/ts runs the same sort and matches core/go. The Lean specification
 states the order it has (`spec/Boru/Core/Compare.lean` `compareValues`) and
@@ -6586,3 +6612,123 @@ notation, and the Lean specification states it (`FnSpec.lean`
 **Proposed verdict:** resolve by fix — `ParseFnReturns` reads a dotted
 type as `ParseFnParams` does (one helper, both lists), so `[m.T]` is
 the type it reaches or a `fn_invalid_spec`.
+
+---
+
+## NUR505 — a Float under a newtype of `Number` is read as zero {#nur505}
+
+**Status:** Pending · **Recorded:** 2026-11-29 · measured through the shipped words · silent (a wrong number)
+
+**Rule:** a tagged value is its payload under another name (NUR428's
+rule): `def Pos (refine Integer) ; def x:Pos 5 ; x add 1` is `6`. And
+`core/go/CLAUDE.md`, "No Zero-Value Overload (CRITICAL)": the Go zero
+value must not stand both for "nothing was read" and for a real value.
+
+**Divergence:** the kernel reads a number by asking the value's TYPE
+which leaf it is under (`core/go/value.go` `AsNumber`: under `Float`,
+`AsFloat`; under a big leaf, an error; otherwise `AsInteger`). A value
+bound under a newtype of `Number` itself is under no leaf, so it takes
+the last arm. For an Integer payload that works. For a Float payload
+`AsInteger` fails — and every numeric reader drops the error
+(`af, _ := AsNumber(a)`), so the value is 0:
+
+```
+def N (refine Number)
+def m:N 1.5
+m                 → N({1.5})      (NUR428's print: the payload is there)
+m add 1           → 1
+m mul 2           → 0
+m eq 1.5          → false
+m eq 0            → true
+m lt 1            → true
+m cmp 1.5         → -1
+def x:N 5 ; x add 1               → 6        (an Integer under the same newtype)
+def F (refine Float) ; def y:F 1.5 ; y add 1   → 2.5      (a Float under a newtype of Float)
+```
+
+The same reader has a second effect on an Integer there. Two Integers
+are compared exactly only when both types are under `Integer`
+(`scalarFamilyEqual`, `numberCompareBehavior.Compare`); under a newtype
+of `Number` they are not, so each is projected through a Float and two
+that differ beyond 2^53 are one number:
+
+```
+run ; typeq M ( refineq Number ) ; ( tagq M 9007199254740993 ) eqq ( tagq M 9007199254740992 )    true
+run ; typeq N ( refineq Integer ) ; ( tagq N 9007199254740993 ) eqq ( tagq N 9007199254740992 )   false
+run 9007199254740993 eqq 9007199254740992                                                          false
+```
+
+NUR428 records that such a value loses its own type (its print, `is`,
+truthiness) and notes `x add 1` → `6` — for an Integer. This is the
+other half: a Float there is not merely printed oddly, it computes
+wrong, silently.
+
+`core/spec/divergent.tsv` pins it ("under a newtype of Number a number
+is read through a Float, and a Float as zero"), and the Lean
+specification states it (`spec/Boru/Core/Compare.lean` `numRead`;
+`Theorems/Equal.lean`
+`nur505_a_float_under_a_newtype_of_number_is_read_as_zero`).
+
+**Proposed verdict:** resolve by fix — a number is read by its PAYLOAD
+(`AsNumber` switches on the payload's own kind, as `AsFloatApprox`
+already does for the big leaves), and the exact-Integer arms ask the
+payload too; a reader that cannot read returns its error to a caller
+that looks at it. With NUR428 fixed (the tag kept beside the leaf) the
+question does not arise.
+
+---
+
+## NUR506 — two values under a newtype of `Scalar` are compared by their print {#nur506}
+
+**Status:** Pending · **Recorded:** 2026-11-29 · measured through the shipped words · silent (wrong equalities and a wrong order)
+
+**Rule:** `eq` compares scalars by value, and nothing is equal across
+families — `1 eq "1"` is `false`, `"true" eq true` is `false` (NUR024:
+"`eq`/`neq`/`deq` are total"); numbers are equal by magnitude, the two
+zeros included (`0.0 eq -0.0` is `true`); and `cmp` orders numbers as
+numbers.
+
+**Divergence:** a newtype of `Scalar` itself is under none of the four
+families, so `scalarFamilyEqual`'s by-value arms do not apply, and the
+pair falls to `scalarSemanticEqual` and, for the order, to the
+catch-all comparer at `Scalar` (`scalarCompareBehavior` →
+`comparePathons`), whose last arm is `strings.Compare(a.String(),
+b.String())`. A value there prints as the engine's dump (NUR428) — the
+type's name around the bare payload, a String with no quotes, an atom
+with no suffix, a Float as Go's `%v`. So two values are equal where the
+dumps are, and ordered as the dumps are:
+
+```
+def S (refine Scalar)
+def a:S "true" ; def b:S true ; a eq b        → true       (a String and a Boolean)
+                                 a deq b       → true
+                                 a cmp b       → 0
+def g:S 1 ; def h:S 1.0 ; g eq h              → true       (both print S({1}))
+def g:S 1 ; def i:S "1" ; g eq i              → true       (a number and a String)
+def e:S 0.0 ; def f:S -0.0 ; e eq f           → false      (`0.0 eq -0.0` is true)
+def c:S 10 ; def d:S 9 ; c cmp d              → -1         (10 before 9, as text)
+                          c lt d              → true
+                          sort [c d]          → 10 first
+def N (refine Number) ; def j:N 10 ; def k:N 9 ; j cmp k   → 1   (under Number: as numbers)
+```
+
+Under `refine Any` the same two values are not equal at all — not to
+another holding the same, and not to themselves (`def T (refine Any) ;
+def c:T 10 ; c eq c` is `false`): no arm of the equality reads a value
+that is no scalar, no container and no function. They are still ordered
+by their dump.
+
+`core/spec/divergent.tsv` pins both ("under a newtype of Scalar two
+values are equal where they print alike", "under a newtype of Any a
+value is equal to nothing"), and the Lean specification states them
+(`spec/Boru/Core/Equal.lean` `scalarFamilyEqual`, its last arm, and
+`exactEqual`; `spec/Boru/Core/Compare.lean` `compareValues`, the
+`Scalar` arm; `Theorems/Equal.lean`
+`nur506_under_a_newtype_of_scalar_values_are_compared_by_their_print`).
+
+**Proposed verdict:** resolve by fix — two values of one newtype are
+compared as their payloads are (the family rule of the payload's own
+leaf, and across families not equal and ordered by rank), under
+`Scalar` and under `Any` alike; the dump is never an equality. With
+NUR428 fixed it follows.
+

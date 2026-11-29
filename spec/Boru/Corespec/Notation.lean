@@ -72,6 +72,18 @@ def modifiedWord? (tok : String) : Option WordInfo :=
       some { name := String.ofList name, argCount, forceStack, forceForward, forceUsurp, forceVal }
     else none
 
+/-- A Float token of a `run` row: digits, a point, digits — `1.5`,
+    `-0.25`. -/
+def floatToken? (tok : String) : Option F64 :=
+  let cs := tok.toList
+  let body := if cs.head? == some '-' then cs.drop 1 else cs
+  let whole := body.takeWhile Char.isDigit
+  let rest := body.drop whole.length
+  let frac := rest.drop 1
+  if !whole.isEmpty && rest.head? == some '.' && !frac.isEmpty && frac.all Char.isDigit then
+    F64.ofString? tok
+  else none
+
 /-- One plain token. -/
 def token (tok : String) : Value :=
   let cs := tok.toList
@@ -83,7 +95,9 @@ def token (tok : String) : Value :=
       match typeLit? tok with
       | some t => .typeLit t
       | none =>
-        if tok == "(" then .openParen
+        -- a decimal with a point is a Float, as the parser reads one
+        if let some f := floatToken? tok then .float f
+        else if tok == "(" then .openParen
         else if tok == ")" then .closeParen
         else if tok == ";" then .endMark
         -- a DISPATCH-MODIFIER MARKER on its own: what the parser leaves

@@ -12,6 +12,7 @@ import Boru.Core.FnSpec
 import Boru.Core.TypeInstall
 import Boru.Core.Make
 import Boru.Core.Generic
+import Boru.Core.Equal
 
 namespace Boru.Corespec
 open Boru.Core
@@ -183,6 +184,15 @@ def fixtureDefs : Defs :=
     -- kernel itself writes — `m.a` is `( m dot a )`, `m!.a` is `( m dotr
     -- a )`. The key forward, a bare word there taken as the NAME it is;
     -- the receiver from the stack: a map read by name, a list by index
+    -- THE TWO EQUALITIES AND THE ORDER, over the kernel's own handlers
+    -- (`EqHandler`, `NeqHandler`, `DeqHandler`, `CmpHandler`,
+    -- `TcmpHandler`), with the shipped words' signature: two operands of
+    -- any type, both collectable forward
+    word "eqq" [p "b" TAny, p "a" TAny] [TBoolean] 2,
+    word "neqq" [p "b" TAny, p "a" TAny] [TBoolean] 2,
+    word "deqq" [p "b" TAny, p "a" TAny] [TBoolean] 2,
+    word "cmpq" [p "b" TAny, p "a" TAny] [TInteger] 2,
+    word "tcmpq" [p "b" TAny, p "a" TAny] [TInteger] 2,
     ("dot", .fn "dot"
       [.mk [p "key" TAtom (quote := true), p "recv" TMap] [TAny] 1 (.native "dot") false,
        .mk [p "key" TString, p "recv" TMap] [TAny] 1 (.native "dot") false,
@@ -493,6 +503,17 @@ def fixtureNatives : Natives :=
     ("genq", .running fun _ run a d => Generic.genList run d (a.getD 0 .none)),
     ("ofq", .asking fun o _ a d => ofSchema o d (a.getD 0 .none) (a.getD 1 .none)),
     ("ofiq", .asking fun o _ a d => ofSchema o d (a.getD 1 .none) (a.getD 0 .none)),
+    ("eqq", .plain fun a d =>
+      match Equal.exactEqual (a.getD 0 .none) (a.getD 1 .none) with
+      | some r => pure ([.bool r], d)
+      | none => throw { code := "unmodelled", detail := "eqq: which container a value is, is outside the model" }),
+    ("neqq", .plain fun a d =>
+      match Equal.exactEqual (a.getD 0 .none) (a.getD 1 .none) with
+      | some r => pure ([.bool (!r)], d)
+      | none => throw { code := "unmodelled", detail := "neqq: which container a value is, is outside the model" }),
+    ("deqq", .plain fun a d => pure ([.bool (Equal.deq (a.getD 0 .none) (a.getD 1 .none))], d)),
+    ("cmpq", .plain fun a d => do pure ([.int (← Equal.orderedCompare (a.getD 1 .none) (a.getD 0 .none))], d)),
+    ("tcmpq", .plain fun a d => pure ([.int (Equal.totalCompare (a.getD 1 .none) (a.getD 0 .none))], d)),
     ("dot", .plain fun a d => do pure ([← dotRead "dot" false (a.getD 0 .none) (a.getD 1 .none)], d)),
     ("dotr", .plain fun a d => do pure ([← dotRead "dotr" true (a.getD 0 .none) (a.getD 1 .none)], d)),
     -- `extendsq` and `defaultq` build a parameter's spec
@@ -689,11 +710,10 @@ def fixtureNatives : Natives :=
         -- type, still answer from what their own node carries)
         if (unifyO o.unarmed v (.typeLit root)).isNone then throw refused
         else match v.untag with
-          | .int _ | .str _ | .bool _ => pure ([.tagged path v.untag], d)
+          | .int _ | .float _ | .str _ | .bool _ | .atom _ => pure ([.tagged path v.untag], d)
           -- a tagged container, a tagged type, and a tagged scalar the
-          -- corpus notation cannot write (a Float, a big number, an atom)
-          -- are not specified
-          | _ => throw { code := "unmodelled", detail := "tagq: an Integer, a String or a Boolean is tagged here" }
+          -- corpus notation cannot write (a big number) are not specified
+          | _ => throw { code := "unmodelled", detail := "tagq: a scalar the corpus can write is tagged here" }
       -- A DECLARED PREDICATE's typed bind (basic's `defFnPredicateBind`):
       -- the predicate is run over the value — an error of its body is
       -- the bind's — and its OUTPUT is bound: tagged with the predicate

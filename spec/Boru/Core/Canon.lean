@@ -69,13 +69,17 @@ def payloadBase : Value → TypeId
   | .atom _ => "Scalar/Atom"
   | _ => "Any"
 
-/-- A payload as the kernel's debug print shows it: bare. Stated for an
-    Integer, a String and a Boolean — the payloads a program of the
-    corpus can tag; what the dump shows for any other is not stated. -/
+/-- A payload as the kernel's debug print shows it: bare. A String has
+    no quotes and an atom no suffix, and a Float is as Go's `%v` writes
+    one — so the Integer `1`, the Float `1.0` and the String `'1'` are
+    ONE print. Stated for the scalars a program of the corpus can tag;
+    what the dump shows for any other is not stated. -/
 def rawPayload : Value → String
   | .int n => toString n
+  | .float f => f.goV
   | .str s => s
   | .bool b => if b then "true" else "false"
+  | .atom name => name
   | _ => ""
 
 /-- A PARAMETER'S SPEC AS GO DUMPS IT, field by field: the name, the

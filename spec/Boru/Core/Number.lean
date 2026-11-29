@@ -268,6 +268,21 @@ def canon (f : F64) : String :=
         if s.toList.contains '.' then s else s ++ ".0"
     (if f.signBit then "-" else "") ++ body
 
+/-- A Float as the engine's DEBUG print shows it — Go's `%v`, which is
+    `%g` at the shortest precision that reads back: positional where the
+    decimal exponent is in `[-4, 6)`, and `d.ddde±XX` outside it. No
+    point is added to a whole number: `1.0` prints `1`, and `-0.0`
+    prints `-0`. -/
+def goV (f : F64) : String :=
+  if f.isNaN then "NaN"
+  else if f.isInf then (if f.signBit then "-Inf" else "+Inf")
+  else if f.isZero then (if f.signBit then "-0" else "0")
+  else
+    let (d, p) := f.shortest
+    let exp : Int := ((natDigits d).length : Int) + p - 1
+    (if f.signBit then "-" else "")
+      ++ (if exp < -4 || exp ≥ 6 then scientific d p else positional d p)
+
 end F64
 
 end Boru.Core

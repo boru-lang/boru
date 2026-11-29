@@ -33,7 +33,11 @@ def typeRank (t : TypeId) : Nat :=
   let inherited := ((typeChain t).filterMap fun p => (builtin.find? p).bind fun d =>
     if d.rank != 0 then some d.rank else none).headD 0
   if (mintedParent? t).isNone then inherited
-  else match (t.splitOn "/").headD "" with
+  else
+    -- the branch is the root its nearest BUILTIN ancestor hangs under: a
+    -- node minted directly under `Scalar` is of the Scalar branch too
+    let base := ((typeChain t).find? fun p => (mintedParent? p).isNone).getD t
+    match (base.splitOn "/").headD "" with
     | "Scalar" => 21000000000
     | "Node" => 31000000000
     | "Ideal" => 41000000000
@@ -107,6 +111,24 @@ def signedZeroOrder (a b : Value) : Ordering :=
   | false, true => .gt
   | _, _ => .eq
 
+/-- THE NUMBER A VALUE IS READ AS (core/go `AsNumber`, `AsInteger`,
+    `numIsBig`, `isNegZeroFloat`): the kernel asks the value's TYPE which
+    leaf it is under, and reads the payload as that leaf. A plain number
+    and one tagged with a newtype of its own leaf are what they hold. One
+    tagged with a newtype of a type ABOVE the leaves — of `Number`
+    itself — is under no leaf: it is read as an Integer and then as the
+    Float nearest it, so two such Integers beyond 2^53 are one number —
+    and a FLOAT there is not an Integer, the failed read is dropped, and
+    the value is ZERO (NUR505). -/
+def numRead : Value → Value
+  | .tagged path p =>
+    if conforms path TInteger || conforms path "Scalar/Number/Float" || conforms path "Scalar/Number/BigInteger"
+        || conforms path "Scalar/Number/BigDecimal" then p
+    else match p with
+      | .int n => .float (F64.ofInt n)
+      | _ => .float (F64.zero false)
+  | v => v
+
 /-- Numbers across leaves, by magnitude. `1` and `1.0` are EQUAL here: the
     one deliberate value-level equivalence in the order. -/
 def compareNumbers (a b : Value) : Ordering :=
@@ -179,6 +201,7 @@ def compareValues : Nat → Value → Value → Ordering
     -- a TAGGED value is ordered by its payload, in the family its type
     -- sits in: a tag changes where a value sits, not what it holds
     let (typeA, typeB) := (a.typeOf, b.typeOf)
+    let (wholeA, wholeB) := (a, b)
     let a := a.untag
     let b := b.untag
     -- a bare type before any concrete value of the family; two by rank
@@ -204,13 +227,21 @@ def compareValues : Nat → Value → Value → Ordering
     else
     match comparerFamily? ta tb with
     | some "Scalar" =>
-      -- two scalars of different families: by rank
-      compareTypes typeA typeB
+      -- two scalars of different families: by rank. Two of ONE type that
+      -- has no family of its own — values tagged with a newtype of
+      -- `Scalar` itself — are ordered by how the engine prints them, the
+      -- bare type first (core/go `scalarCompareBehavior`, `comparePathons`)
+      (match compareTypes typeA typeB with
+       | .eq =>
+         (match prologue with
+          | some o => o
+          | none => compare (debugValue wholeA) (debugValue wholeB))
+       | o => o)
     | some fam =>
       match prologue with
       | some o => o
       | none =>
-        if fam == "Scalar/Number" then compareNumbers a b
+        if fam == "Scalar/Number" then compareNumbers (numRead wholeA) (numRead wholeB)
         else match a, b with
           | .str x, .str y => compare x y
           | .bool x, .bool y => compare (if x then 1 else 0) (if y then 1 else 0)
@@ -289,6 +320,12 @@ def valuesEqual : Nat → Value → Value → Bool
     | .table ea, .table eb => ea.length == eb.length && entriesIn fuel ea eb
     -- two `Type of [B]` are equal where their bounds are one node
     | .typesUnder ba _, .typesUnder bb _ => ba.typeOf == bb.typeOf
+    -- two TYPED containers are equal where their child constraints are:
+    -- what each RETAINS is never read (NUR393, as the kernel has it) —
+    -- so `[:Integer 1]` and `[:Integer 2]` are one value here, and one
+    -- alternative of a union
+    | .typedList ca _, .typedList cb _ => ca.typeOf == cb.typeOf && valuesEqual fuel ca cb
+    | .typedMap ca _, .typedMap cb _ => ca.typeOf == cb.typeOf && valuesEqual fuel ca cb
     | x, y => sameValue x y
 def listsEqual : Nat → List Value → List Value → Bool
   | 0, _, _ => false

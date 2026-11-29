@@ -1761,3 +1761,139 @@ run def x s( [q i( 'a' ) ] ) ; x	'a'	at the pointer it fires, and the template i
 run def x s( [q 5 ] ) ; addq 1 x	6	a DATA splice is the group: its value is the operand
 run def m {q a: 1 } ; def x s( [q r( m . a ) ] ) ; addq 1 x	ERROR:signature_error	a splice that holds a REACH is code too
 run def m {q a: 1 } ; def x s( r( m . a ) ) ; addq 1 x	ERROR:signature_error	one that IS a reach the same
+
+# --- a Float token -----------------------------------------------------------------
+run 1.5	1.5	A DECIMAL WITH A POINT IS A FLOAT, as the parser reads one
+run -0.25	-0.25	signed
+run 1.0	1.0	a whole Float keeps its point: the print reads back as a Float, never as an Integer
+run 100.0	100.0	whatever its size
+run [q 1.5 2 ] {q a: 1.5 }	[1.5 2] {a:1.5}	held in a container
+run dupq 1.5	1.5 1.5	an operand
+run addq 1.5 1	ERROR:signature_error	an Integer slot refuses it
+run meetq 1.5 Float	1.5	it is a Float
+run meetq 1.5 Number	1.5	and a Number
+run meetq 1.5 Integer	ERROR:fixture_no_meet	and no Integer
+run unifyq 1 1.0	false	THE INTEGER AND THE FLOAT OF ONE MAGNITUDE ARE TWO VALUES: they do not unify
+run d( 1 1.0 )	1 tor 1.0	and are two alternatives of a union — value equality does not cross leaves; only the ORDER ties them
+run d( 1.5 1.5 )	1.5	the same Float twice is one alternative
+run i( p( 1.5 ) )	'1.5'	as text a Float is its source form
+
+# --- the total order as a word -----------------------------------------------------
+# `tcmpq` is the total order: -1, 0 or 1 for ANY two values — the sign of the one
+# order a union's alternatives are sorted by. `a tcmpq b` asks a against b.
+run 1 tcmpq 2	-1	THE TOTAL ORDER ANSWERS FOR ANY TWO VALUES: -1 where the first sorts before the second
+run 2 tcmpq 1	1	1 where it sorts after
+run 1 tcmpq 1	0	0 where the two tie
+run tcmpq 2 1	-1	both operands written after the word: the first written is the one asked AGAINST — `1` against `2`
+run 1 2 tcmpq	-1	both on the stack: Forth order, `1` against `2`
+run [q 1 2 ] [q 1 3 ] tcmpq	-1	the same with containers
+run tcmpq [q 1 3 ] [q 1 2 ]	-1	and written after
+run ( 1 tcmpq 2 ) tcmpq ( 2 tcmpq 1 )	-1	its answers are Integers: -1 against 1
+run 1 tcmpq	ERROR:signature_error	one operand is no call
+run tcmpq	ERROR:signature_error	nor none
+
+# --- the total order: numbers ------------------------------------------------------
+run 1 tcmpq 1.0	0	NUMBERS ARE ORDERED BY MAGNITUDE, ACROSS THEIR LEAVES: the Integer and the Float of one magnitude TIE — the one deliberate tie between two values that are not equal
+run 1.0 tcmpq 1	0	from either side
+run 2 tcmpq 1.5	1	an Integer against a Float
+run 1.5 tcmpq 2	-1	and a Float against an Integer
+run -0.0 tcmpq 0.0	-1	negative zero sorts just below positive zero
+run 0.0 tcmpq -0.0	1	so the two zeros do not tie
+run 0 tcmpq -0.0	1	the Integer zero is the positive one
+run 0 tcmpq 0.0	0	and ties with it
+run 9007199254740993 tcmpq 9007199254740992	1	two Integers are compared exactly, beyond 2^53
+run 9007199254740993 tcmpq 9007199254740992.0	0	an Integer against a Float is compared as the Float nearest it: here the two tie
+
+# --- the total order: strings, Booleans, atoms -------------------------------------
+run 'a' tcmpq 'b'	-1	STRINGS BY THEIR TEXT
+run 'b' tcmpq 'a'	1	either way
+run 'a' tcmpq 'ab'	-1	a prefix first
+run '' tcmpq 'a'	-1	the empty string before every other
+run 'B' tcmpq 'a'	-1	by code point: upper case before lower
+run false tcmpq true	-1	BOOLEANS: false first
+run true tcmpq true	0	a tie
+run bar/q tcmpq foo/q	-1	ATOMS BY THEIR NAME
+run foo/q tcmpq foo/q	0	a tie
+run none tcmpq none	0	`none` ties with itself
+
+# --- the total order: a type before its values -------------------------------------
+run Integer tcmpq 0	-1	A BARE TYPE SORTS BEFORE EVERY VALUE OF ITS FAMILY
+run Integer tcmpq -5	-1	however small the value
+run 0 tcmpq Integer	1	from the other side
+run Float tcmpq 1	-1	a type of another leaf of the family too
+run Number tcmpq 1	-1	and the family's own type
+run String tcmpq ''	-1	the type `String` before the empty string
+run Boolean tcmpq false	-1	`Boolean` before `false`
+run Atom tcmpq foo/q	-1	`Atom` before an atom
+run None tcmpq none	-1	`None` before `none`
+run Integer tcmpq Float	-1	TWO BARE TYPES BY THEIR RANK: Integer before Float
+run Number tcmpq Integer	-1	a type before the types under it
+run Scalar tcmpq Number	-1	at every level
+run Any tcmpq Scalar	-1	`Any` before everything
+run Integer tcmpq Integer	0	a type ties with itself
+
+# --- the total order: across families, by rank -------------------------------------
+run none tcmpq false	-1	ACROSS FAMILIES THE RANK OF THE TWO TYPES DECIDES: none, then atoms, Booleans, numbers, strings, lists, maps, functions, unions
+run foo/q tcmpq true	-1	an atom before a Boolean
+run true tcmpq 0	-1	a Boolean before a number
+run true tcmpq Integer	-1	and before the number types: rank, not the type-first rule, decides across families
+run 1 tcmpq 'a'	-1	a number before a string
+run 'a' tcmpq 1	1	from the other side
+run 1 tcmpq foo/q	1	a number after an atom
+run foo/q tcmpq 'foo'	-1	an atom and the string of its name are two families
+run 'a' tcmpq [q ]	-1	a string before a list
+run 5 tcmpq [q ]	-1	a number before a list
+run [q ] tcmpq {q }	-1	a list before a map
+run [q 9 ] tcmpq {q }	-1	whatever each holds
+run negq/v tcmpq 5	1	a function after a number
+run negq/v tcmpq [q ]	1	after a list
+run negq/v tcmpq {q }	1	and after a map
+run d( 1 2 ) tcmpq 1	1	a union after a value
+run d( 1 2 ) tcmpq [q 1 2 ]	1	after a list
+run d( Integer String ) tcmpq Integer	1	and after a type
+
+# --- the total order: two containers -----------------------------------------------
+run [q ] tcmpq [q 1 ]	-1	TWO LISTS BY THEIR SIZE FIRST
+run [q 9 ] tcmpq [q 1 2 ]	-1	the shorter first, whatever it holds
+run [q 1 2 ] tcmpq [q 1 3 ]	-1	then member by member
+run [q 1 2 ] tcmpq [q 1 2 ]	0	a tie where every member ties
+run [q 1 'a' ] tcmpq [q 1 2 ]	1	each pair of members in the total order: a string after a number
+run [q [q 2 ] ] tcmpq [q [q 1 ] ]	1	at any depth
+run [q 1 ] tcmpq [q 1.0 ]	0	the members' tie is the lists' tie
+run {q } tcmpq {q a: 1 }	-1	TWO MAPS BY THEIR SIZE FIRST
+run {q b: 1 } tcmpq {q a: 1 c: 2 }	-1	the smaller first, whatever its keys
+run {q a: 9 } tcmpq {q b: 1 }	-1	then by their keys, sorted: `a` before `b`, whatever is under them
+run {q a: 1 } tcmpq {q a: 2 }	-1	then by the values under them
+run {q a: 1 b: 2 } tcmpq {q b: 2 a: 1 }	0	the order the members were written in is not asked
+run {q a: 1 b: 3 } tcmpq {q b: 2 a: 1 }	1	the values are read in key order
+run a: 1 tcmpq a: 2	-1	a pair is the map of its entry
+run a: 1 tcmpq {q a: 1 }	0	and ties with it
+
+# --- the total order: a typed container, a function, a union -----------------------
+run [: Integer 1 2 ] tcmpq [q 1 2 ]	1	A TYPED LIST AGAINST A PLAIN ONE OF ITS SIZE IS ORDERED BY THE TWO PRINTS, not member by member: `[:Integer 1 2]` after `[1 2]` (NUR395, as the kernel has it)
+run [: Integer 1 ] tcmpq [q 1 ]	1	at any size
+run [q 9 ] tcmpq [: Integer 10 ]	-1	so here `[9]` is before `[:Integer 10]` by its text
+run [: Integer 10 ] tcmpq [: Integer 9 ]	-1	TWO TYPED LISTS THE SAME: `[:Integer 10]` sorts before `[:Integer 9]`, as text does
+run [: Integer 1 2 ] tcmpq [: String 1 2 ]	-1	and the child's name is part of the text
+run [: Integer ] tcmpq [: String ]	-1	with nothing retained too
+run {: Integer a: 1 } tcmpq {q a: 1 }	-1	a typed map against a plain one: by the prints, and here the typed one is first
+run negq/v tcmpq negq/v	0	A FUNCTION TIES WITH ITSELF
+run negq/v tcmpq addq/v	1	two functions are ordered by how they print
+run addq/v tcmpq negq/v	-1	either way
+run d( 1 2 ) tcmpq d( 1 2 )	0	A UNION TIES WITH ITSELF
+run d( 1 2 ) tcmpq d( 1 3 )	-1	two unions are ordered by how they print
+run d( 1 2 ) tcmpq d( 1 2 3 )	-1	a prefix first
+
+# --- a typed container as a union's alternative ------------------------------------
+# NUR393, as the kernel has it: value equality asks two typed containers for their
+# CHILD CONSTRAINT and never reads what each retains.
+run d( [: Integer 1 ] [: Integer 2 ] )	[:Integer 1]	TWO TYPED LISTS OF ONE CHILD ARE ONE ALTERNATIVE, whatever each retains: the second is dropped (NUR393)
+run d( {: Integer a: 1 } {: Integer a: 2 } )	{:Integer a:1}	two typed maps the same
+run d( [: Integer 1 ] [: Integer 2 ] [: String 3 ] )	[:Integer 1] tor [:String 3]	one of another child is kept
+run d( [q [: Integer 1 ] ] [q [: Integer 2 ] ] )	[[:Integer 1]]	inside a list the same: the two lists are one alternative
+run d( [: Any foo ] )	[:Any foo]	AND A UNION THAT RESOLVING LEFT "UNCHANGED" IS LEFT AS WRITTEN — changed or not is asked of that equality, so the word a typed alternative retains is never resolved
+run d( [q foo ] )	[foo/q]	a plain list's word is: it becomes the atom
+run d( 5 [: Any foo ] )	5 tor [:Any foo]	beside a value, in canonical order already: left as written
+run d( [: Any foo ] 5 )	5 tor [:Any foo/q]	written the other way round the union must be reordered, and so it is resolved: the same two alternatives, another answer
+run d( [: Any d( 2 1 ) ] )	[:Any (2 tor 1)]	a union nested in a typed alternative is never reduced
+run def x d( [: Any foo ] ) ; x	[:Any foo]	bound to a name the same
