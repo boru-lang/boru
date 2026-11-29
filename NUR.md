@@ -217,7 +217,7 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR495](#nur495) | An optional parameter typed by a union keeps only the union's first alternative: `def f fn [[n:(Integer tor String tor None)] [Any] [n]]` takes `5`, and `f "a"` is `[0, "a"]` — the String finds only the signature that omits the parameter, which answers the Integer base value and leaves the String where it was | the Lean specification's model of the function-spec reader's pair, against core/go and the shipped words (2026-11-29) |
 | [NUR496](#nur496) | A parameter of an options or a record type means one thing with a name and another without: `def Op (make Options {a:1 b:"x"}) ; def f fn [[o:Op] [Any] [o]] ; f {a:5}` is `{a:5 b:'x'}` where `def g fn [[Op] [Any] []] ; g {a:5}` is `{a:5}`; and with `def R (refine Record [{a:Integer} {b:String}])`, `def f fn [[m:R][Any]["hit"]]` takes `{a:5 b:"x"}` where `def g fn [[R][Any Any]["hit"]]` refuses it | the Lean specification's model of a parameter's slot, against core/go and the shipped words (2026-11-29) |
 | [NUR497](#nur497) | A parameter declared `Options` takes what is not an `Options`, and a return declared `Options` refuses it: `def f fn [[o:Options] [Options] [o]] ; f {a:5}` is `type_error: expected Options, got Map`; the slot also takes a type written out — `(refine Record [{a:Integer}])`, `{:Integer}`, `(make Options {a:1})` — and refuses the same types under a name, a named options type among them | the Lean specification's model of a parameter's slot, against core/go and the shipped words (2026-11-29) |
-| [NUR498](#nur498) | CRASH: a type parameter whose bound is a union or a complement that holds the parameter itself ends the process — `def B gen [(T extends (T tor Integer))] refine Record [{a:T}] ; B of [Integer]` and `def f gen [(T extends (tnot T))] fn [[x:T] [Any] [x]] ; f 5` are a Go `fatal error: stack overflow` (exit 2, no boru error), where `(T extends [:T])` answers | the Lean specification's work on F-bounds, against core/go and the shipped words (2026-11-29) |
+| [NUR498](#nur498) | CRASH: a type parameter whose bound reaches the parameter itself with no container in between — the parameter, a union or a complement of it — ends the process: `def B gen [(T extends (T tor Integer))] refine Record [{a:T}] ; B of [Integer]`, `def f gen [(T extends (tnot T))] fn [[x:T] [Any] [x]] ; f 5` and `def f gen [(T extends T)] fn [[x:T] [Any] [x]] ; f 5` are a Go `fatal error: stack overflow` (exit 2, no boru error), where `(T extends [:T])` answers | the Lean specification's work on F-bounds, against core/go and the shipped words (2026-11-29) |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -6185,7 +6185,7 @@ convention and the return check consults the same `SigTypeMatches`.
 
 ---
 
-## NUR498 — a bound that is a union or a complement of its own parameter ends the process {#nur498}
+## NUR498 — a bound that reaches its own parameter with no container in between ends the process {#nur498}
 
 **Status:** Pending · **Recorded:** 2026-11-29 · measured through the shipped words · CRASH (a Go `fatal error: stack overflow`, which no `recover` catches: the process exits 2 with a runtime dump and no boru error)
 
@@ -6204,7 +6204,9 @@ with the union tries the placeholder alternative, which asks the bound,
 which is the union again — `unifyDisjunct` → `unifyTypeParam` → `isR` →
 `matchR` → `unifyWithin` → `unifyDisjunct` … — with nothing that
 remembers the question is already being asked. A COMPLEMENT of the
-placeholder regresses the same way. The definition is accepted; what
+placeholder regresses the same way, and so does the placeholder as its
+own bound (`T extends T`), and any nesting of the three. The definition
+is accepted; what
 asks the bound ends the process — `of`'s argument check, `make`'s, and
 a generic function's call:
 
@@ -6226,6 +6228,11 @@ make B {a:5}                           → {a:5}
 def f gen [(T extends (tnot T))] fn [[x:T] [Any] [x]]
 f 5                                    → fatal error: stack overflow
 f "x"                                  → the same
+
+def B gen [(T extends T)] refine Record [{a:T}]
+B of [Integer]                         → the same
+def f gen [(T extends T)] fn [[x:T] [Any] [x]]
+f 5                                    → the same
 ```
 
 Which arguments end the process and which answer follows no rule a
@@ -6240,7 +6247,13 @@ B of [List]                            → record{a:List}
 B of [Integer]                         → constraint_violation: … does not satisfy its bound [:T]
 ```
 
-No corpus row pins it: a row that ends the process ends the runner.
+No corpus row pins it: a row that ends the process ends the runner. The
+Lean specification names the shape (`Generic.lean` `reachesUnguarded`:
+the parameter, or a union or a complement that reaches it, to any
+depth) and does not ask such a bound — its `gen` answers `unmodelled` —
+where a bound that holds its parameter inside a typed container is
+specified (`Theorems/Generic.lean`
+`nur498_a_bound_that_reaches_its_parameter_unguarded_is_not_asked`).
 
 **Proposed verdict:** resolve by fix — the bound walk remembers the
 (candidate, placeholder) pairs it is in the middle of, and a pair met
