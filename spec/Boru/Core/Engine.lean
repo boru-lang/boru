@@ -334,7 +334,7 @@ def wouldWiden (o : Oracle) (tape : List Value) (defs : Defs) (sigs : List Sig) 
   else match tape[idx]? with
     | none | some .endMark | some .closeParen | some (.forward _ _) | some (.dispatchMod _) => false
     | some .openParen | some (.frameOpen _) | some .reachOpen | some (.parenExpr _)
-    | some (.reach _ _ _ _) => true
+    | some (.reach _ _ _ _) | some (.interp _) => true
     | some (.word w) =>
       if w.forceVal then claims (.fn "" [] 0 false)
       else match defs.top? w.name with
@@ -360,7 +360,7 @@ def reachWouldClaim (o : Oracle) (tape : List Value) (defs : Defs) (sigs : List 
   else match tape[idx]? with
     | none | some .endMark | some .closeParen | some (.forward _ _) | some (.dispatchMod _) => false
     | some .openParen | some (.frameOpen _) | some .reachOpen | some (.parenExpr _)
-    | some (.reach _ _ _ _) => true
+    | some (.reach _ _ _ _) | some (.interp _) => true
     | some (.word w) =>
       if w.forceVal then claims (.fn "" [] 0 false)
       else match defs.top? w.name with
@@ -527,6 +527,8 @@ def bodyWords : Value → List String
   -- a REACH's receiver is code, and so is a computed key; a key written
   -- out is a field's name, not a reference
   | .reach recv _ keys _ => bodyWordsList recv ++ bodyWordsKeys keys
+  -- a template's holes are code
+  | .interp parts => bodyWordsKeys parts
   | _ => []
 def bodyWordsKeys : List Value → List String
   | [] => []
@@ -552,6 +554,7 @@ def bodySugars : Value → List String
   | .parenExpr items => bodySugarsList items
   | .map entries _ => bodySugarsEntries entries
   | .reach recv _ keys _ => bodySugarsList recv ++ bodySugarsKeys keys
+  | .interp parts => bodySugarsKeys parts
   | _ => []
 def bodySugarsKeys : List Value → List String
   | [] => []
@@ -567,6 +570,35 @@ def bodySugarsOpt : Option Value → List String
   | none => []
   | some v => bodySugars v
 end
+
+/-- A VALUE AS TEXT (core/go `ValToString`), which is how a template's
+    hole writes what it left: a string is its text, an atom and a word
+    their name, a number and a Boolean as they are written; anything
+    else — a container, a function, a type, `none` — as the engine's own
+    value print has it.
+
+    The TYPE the value carries chooses: a value tagged with a newtype is
+    written as its payload is only where the tag sits under the
+    payload's own family — a newtype of `Integer` over 5 is `5`. Tagged
+    with a type above it — a newtype of `Number`, of `Scalar`, of `Any`
+    — it is no Integer to this rule, and is written as the engine prints
+    a tagged value. -/
+def valToString (v : Value) : String :=
+  if !v.isConcrete then debugValue v
+  else match v with
+    | .tagged path inner =>
+      (match inner.untag with
+       | .str s => if conforms path TString then s else debugValue v
+       | .int n => if conforms path TInteger then toString n else debugValue v
+       | .bool b => if conforms path TBoolean then (if b then "true" else "false") else debugValue v
+       | .atom n => if conforms path TAtom then n else debugValue v
+       | _ => debugValue v)
+    | .str s => s
+    | .atom n => n
+    | .int n => toString n
+    | .bool b => if b then "true" else "false"
+    | .word w => w.name
+    | v => debugValue v
 
 /-- WHAT A REACH LOWERS TO (core/go `lowerReach`): its receiver's tokens,
     then for each segment the word `dot` — or `dotr`, the strict one —
@@ -589,13 +621,14 @@ def spliceExpand : Value → List Value
   | v => [v]
 
 /-- A DATA splice (core/go `spliceIsData`): what it contributes is plain
-    values at the top level — no word, no paren expression, no marker. It
+    values at the top level — no word, no paren expression, no reach, no
+    template, no splice marker. It
     gives the same values wherever it stands, so a word bound to one may
     be read as the group `(w)`. A CODE-bearing splice is a macro that runs
     against the live stack, and is never grouped. -/
 def spliceIsData (payload : Value) : Bool :=
   (spliceExpand payload).all fun v => match v with
-    | .word _ | .parenExpr _ | .splice _ => false
+    | .word _ | .parenExpr _ | .splice _ | .reach _ _ _ _ | .interp _ => false
     | _ => true
 
 /-- Is `name` bound to a data splice. -/
@@ -737,6 +770,12 @@ def stepToken (nat : Natives) : Nat → Engine → Except BoruError Engine
     | some (.frameOpen span) => pure { e with ptr := e.ptr + 1 + span }
     | some .closeParen => stepCloseParen nat fuel e
     | some .endMark => stepEnd nat fuel e
+    -- AN INTERPOLATED STRING is evaluated where it stands (core/go
+    -- `stepToken`): the String takes its place and is stepped as the
+    -- value it is, so a waiting word may collect it
+    | some (.interp parts) => do
+      let (text, defs) ← evalInterp nat fuel e.defs parts ""
+      pure { e with tape := setAt e.tape e.ptr (.str text), defs := defs }
     | some (.returnCheck _ _ _) => pure { e with ptr := e.ptr + 1 }
     | some (.mark _) => pure { e with ptr := e.ptr + 1 }
     | some (.move to loop) => stepMove nat fuel e to loop
@@ -1070,6 +1109,17 @@ def collectWalk (nat : Natives) :
               | .ok toks =>
                 collectWalk nat fuel binder { e with tape := splice e.tape scanIdx 1 toks } sigs viable pos scanIdx
               | .error err => if headForm then throw err else pure e
+          | .interp parts =>
+            -- AN INTERPOLATED STRING in the window is an expression, not a
+            -- value: its type is known only once it is evaluated. Where a
+            -- still-viable overload collects at this position it is
+            -- evaluated in place, and the String is read as any value is
+            if !consumes then pure e
+            else do
+              let (text, defs) ← evalInterp nat fuel e.defs parts ""
+              let e := { e with tape := setAt e.tape scanIdx (.str text), defs := defs }
+              if defs.flowing then pure e
+              else collectWalk nat fuel binder e sigs viable pos scanIdx
           | .reach recv strict keys true =>
             -- A REACH in the window is a navigation that yields one
             -- value, not a boundary: it is lowered to its group and
@@ -1967,6 +2017,24 @@ def autoEvalEntries (nat : Natives) :
     | [] => pure (rest', defs)
     | [one] => pure ((k, one) :: rest', defs)
     | many => pure ((k, .list many false) :: rest', defs)
+
+/-- EVALUATE A TEMPLATE'S PARTS (core/go `evalInterpParts`): literal
+    text is written as it is; each hole is run as a sealed region of its
+    own — it sees nothing beneath it — and EVERY value it leaves is
+    written as text, one after another. A hole that leaves nothing
+    writes nothing. A signal a hole lets out ends the walk: the parts
+    after it are not run. -/
+def evalInterp (nat : Natives) : Nat → Defs → List Value → String → Except BoruError (String × Defs)
+  | 0, _, _, _ => Engine.outOfFuel
+  | _ + 1, defs, [], acc => pure (acc, defs)
+  | fuel + 1, defs, part :: rest, acc =>
+    match part with
+    | .parenExpr items => do
+      let (res, defs) ← runSealed nat fuel defs items
+      let acc := acc ++ String.join (res.map valToString)
+      if defs.flowing then pure (acc, defs) else evalInterp nat fuel defs rest acc
+    | .str lit => evalInterp nat fuel defs rest (acc ++ lit)
+    | _ => evalInterp nat fuel defs rest acc
 
 /-- Run tokens as a SEALED REGION (core/go/sealed.go): the tokens are
     stepped between a paren pair of the region's own, so they see nothing

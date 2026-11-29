@@ -399,6 +399,19 @@ The notation is in all three runners. `core/ts` holds a reach as a value
 and prints it, and does not lower one: every row that RUNS a reach is in
 the ledger, and the rows that hold or print one are shared.
 
+### An interpolated string
+
+`i( PART… )` writes an INTERPOLATED STRING (`Word/__IS`, core/go
+`InterpStringPayload`): the template the parser makes of a backtick
+string. Its parts stand in order: a string is literal text, and a
+`p( … )` is a HOLE — `${…}` in the source — whose tokens are run when the
+template is, and whose results are written into the string. So
+`` `x=${addq 1 2}!` `` is `i( 'x=' p( addq 1 2 ) '!' )`.
+
+A template is an expression, not a value: stepped, it is evaluated and
+the String takes its place; held where nothing evaluates it, it prints
+as the template it was. In all three runners.
+
 ### A macro
 
 `macq [q [q params… ] [q body… ] ]` builds a MACRO, as the language
@@ -504,6 +517,7 @@ built. They nest, and they work in `run` and `list` alike.
 | `s( ITEM )` | a SPLICE MARKER wrapping the item (see "A splice marker") |
 | `g( KIND … )` | a SUGAR MARKER of that kind, with its payload (see "A sugar marker") |
 | `r( RECV… . key !. key … )` | a REACH, the parser's dot-access node; `rq( … )` an inert one (see "A reach") |
+| `i( PART… )` | an INTERPOLATED STRING: each part a string — literal text — or a `p( … )`, a hole (see "An interpolated string") |
 | `[: T … ]` | a typed list: the child constraint, then any retained elements |
 | `{: T k: v … }` | a typed map: the child constraint, then any retained entries |
 | `name: ITEM` | outside a map, a PAIR: the one-key map the parser makes of `name:value` written in a list — a map SHAPE, and in a function's specification a named parameter |
@@ -550,7 +564,7 @@ than silently re-baselined. Each runner also **fails a row whose `go` and
 belongs in, or this stops being an honest debt list. Shrink-only, exactly as
 `parser/spec/divergent.tsv` is.
 
-It holds **2888 rows**. 2832 are a mechanism `core/ts` does not have at
+It holds **2913 rows**. 2854 are a mechanism `core/ts` does not have at
 all: closures (61 rows, the `afn` fixture — and, for an anonymous
 function of no parameters and the application that calls it, the
 `afn0q` and `applyq` fixtures; two of them NUR417, pinned as the kernel
@@ -749,14 +763,21 @@ group, called where the group collapses, a property where it takes
 nothing, a call head in another word's window — the marker after a
 reach, a modifier's operand, a dotted type in a specification, and what
 a reach names for a closure — four of them NUR504, pinned as the kernel
-has it). Eighteen are a difference in a mechanism both have:
+has it); and an interpolated string where only the Go and Lean runners
+have the word beside it (15 rows: at a slot that captures what is
+written, in a closure, a region, a branch, a loop — with the signal a
+hole lets out — as a reach's computed key, and in a parameter's type
+slot), with 6 more for a tagged value written into a template — the tag
+chooses how — and one for a splice that holds a reach, fired. Twenty are a difference in a mechanism both have:
 `core/ts` puts a list argument's quoted BINDING in the args list, where
 the kernel puts the argument (two rows), and hands a waiting word the
 paren expression a name is bound to as code, where the kernel runs it as
 the group it is (one), and leaves a splice marker written as a map
 member unfired, where the kernel fires it in the member's region (two),
 as it leaves a function of no parameters written there uncalled (one)
-and a sugar marker written there unlowered (one); and it leaves the
+and a sugar marker written there unlowered (one) and a template
+written there unevaluated (one), and prints a template's hole with no
+tokens as `${}`, where the kernel prints nothing for it (one); and it leaves the
 marker written after a group in a window where it stands — where the
 kernel takes it off and quotes what it qualified (three) — and does not
 find a reach equal to itself (one);
@@ -767,8 +788,10 @@ after a collecting word, where the kernel's forward barrier refuses it
 (one); and it puts a union of functions that print alike in order where
 it is stepped, where the kernel finds the ordered union "unchanged" and
 leaves it as written (three, NUR449).
-Three are a rendering: a splice marker left on the stack prints as each
-engine's own debug dump (NUR416). Two are a diagnostic: the kernel reports a
+Four are a rendering: a splice marker left on the stack prints as each
+engine's own debug dump (NUR416), and a function written into a template
+is each engine's own summary of it — the kernel's has the function's
+name (one). Two are a diagnostic: the kernel reports a
 void argument of the word named `def` as `def_error`. **Ten are the only
 rows where the Lean specification agrees with the `ts` column.** Five are
 NUR423: a union met inside a typed container comes back from core/go as

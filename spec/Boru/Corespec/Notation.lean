@@ -126,6 +126,13 @@ partial def item : List String → Except String (Value × List String)
     match rest with
     | ")" :: rest => pure (.splice payload, rest)
     | _ => throw "s( wants one item and a closing )"
+  | "i(" :: rest => do
+    -- `i( PART… )`: an INTERPOLATED STRING — each part a string, literal
+    -- text, or a `p( … )`, a hole
+    let (parts, rest) ← itemsUntil ")" rest
+    if parts.all (fun v => match v with | .str _ | .parenExpr _ => true | _ => false) then
+      pure (.interp parts, rest)
+    else throw "i( takes strings and p( … ) holes"
   | "r(" :: rest => reachItem true rest
   | "rq(" :: rest => reachItem false rest
   | "g(" :: kind :: rest => do
@@ -290,6 +297,7 @@ partial def install (defs : Defs) : Value → Value
   | .sugar kind n name src head headErr items =>
     .sugar kind n name src (head.map (install defs)) headErr (items.map (install defs))
   | .reach recv strict keys ev => .reach (recv.map (install defs)) strict (keys.map (install defs)) ev
+  | .interp parts => .interp (parts.map (install defs))
   | .disjunct alts => .disjunct (alts.map (install defs))
   | .typedList child elems => .typedList (install defs child) (elems.map (install defs))
   | .typedMap child entries => .typedMap (install defs child) (entries.map fun (k, v) => (k, install defs v))

@@ -506,6 +506,8 @@ func coreSpecItem(t *testing.T, r *Registry, toks []string, pos int) (Value, int
 		return coreSpecReach(t, r, toks, pos)
 	case "g(":
 		return coreSpecSugar(t, r, toks, pos)
+	case "i(":
+		return coreSpecInterp(t, r, toks, pos)
 	case "s(":
 		// `s( item )` — a SPLICE MARKER (`__SP`) wrapping one item: stepped
 		// with nothing waiting for it, it is replaced by its payload — a
@@ -600,6 +602,38 @@ func coreSpecReach(t *testing.T, r *Registry, toks []string, pos int) (Value, in
 	}
 	pos++ // the ")"
 	return NewReach(info), pos
+}
+
+// coreSpecInterp reads `i( PART… )` — an INTERPOLATED STRING (`Word/__IS`),
+// the template the parser makes of a backtick string: its parts in order,
+// each a string — literal text — or a `p( … )`, a HOLE whose tokens are run
+// when the template is, and whose results are written into the string.
+func coreSpecInterp(t *testing.T, r *Registry, toks []string, pos int) (Value, int) {
+	t.Helper()
+	pos++
+	parts := []InterpPart{}
+	for pos < len(toks) && toks[pos] != ")" {
+		var v Value
+		v, pos = coreSpecItem(t, r, toks, pos)
+		switch {
+		case IsParenExpr(&v):
+			expr, _ := AsParenExpr(&v)
+			if expr == nil {
+				expr = []Value{}
+			}
+			parts = append(parts, InterpPart{Expr: expr})
+		case IsConcrete(&v) && v.Is(TString):
+			lit, _ := AsString(v)
+			parts = append(parts, InterpPart{Lit: lit})
+		default:
+			t.Fatalf("i( takes strings and p( … ) holes in %s", strings.Join(toks, " "))
+		}
+	}
+	if pos >= len(toks) {
+		t.Fatalf("unclosed i( in %s", strings.Join(toks, " "))
+	}
+	pos++ // the ")"
+	return NewInterpString(parts), pos
 }
 
 // coreSpecSugar reads `g( KIND item… )` — a SUGAR MARKER (`Word/__SG`), the structural

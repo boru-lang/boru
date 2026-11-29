@@ -100,8 +100,19 @@ def gen_reach(rng, top):
 def gen_item(rng, depth):
     r = rng.random()
     if depth > 0 and r < 0.16:
-        kind = rng.choice(["[", "[q", "p(", "{", "{q", "d(", "[:", "{:", "s(", "g(", "r("])
+        kind = rng.choice(["[", "[q", "p(", "{", "{q", "d(", "[:", "{:", "s(", "g(", "r(", "i("])
         n = rng.randint(0, 3)
+        if kind == "i(":
+            # an INTERPOLATED STRING: literal text and holes — a hole is a
+            # small program
+            parts = []
+            for _ in range(n):
+                if rng.random() < 0.5:
+                    parts += [rng.choice(["'a'", "'-'", "''", "'x='"])]
+                else:
+                    parts += ["p("] + rng.choice(["5", "x", "addq 1 2", "1 2", "", "n", "nosuchword", "dupq 1", "w",
+                                                  "[q 1 2 ]", "negq/v", "true", "y", "depthq", "breakq"]).split() + [")"]
+            return ["i("] + parts + [")"]
         if kind == "g(":
             return gen_sugar(rng)
         if kind == "r(":

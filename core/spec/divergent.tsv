@@ -4120,3 +4120,32 @@ run def m {q a: 10 } ; ; def g ( fn [q [q k:Any ] [q Any ] [q afn x [q addq x r(
 run def m {q a: 10 } ; ; def g ( fn [q [q a:Any ] [q Any ] [q afn x [q addq x r( m . a ) ] ] ] ) ; def h ( g 99 ) ; h 1	11	ERROR:undefined_word	a key written as a name is a field's name, not a reference: the parameter of that name is not read
 run def m {q a: 10 } ; ; def mc ( macq [q [q a ] [q [q addq 1 unquote a ] ] ] ) ; mc r( m . a )	11	ERROR:undefined_word	a reach is a form: a macro takes it as an operand, unevaluated
 run unifyq rq( m . a ) rq( m . a )	true	false	CODE: core/ts does not find a reach equal to itself; Go compares what it holds
+
+# --- an interpolated string --------------------------------------------------------
+run formq i( 'a' p( 5 ) )	['a5']	ERROR:undefined_word	A TEMPLATE IS EVALUATED EVEN AT A SLOT THAT CAPTURES WHAT IS WRITTEN: the slot holds the String
+run rawpq i( 'a' p( 5 ) )	['a5']	ERROR:undefined_word	a slot that keeps a group as code too: a template is no group
+run form2q 1 i( 'a' p( 5 ) )	[1 'a5']	ERROR:undefined_word	at the second position
+run ; def g ( fn [q [q y:Any ] [q Any ] [q afn w [q i( 'y=' p( y ) ) ] ] ] ) ; def hh ( g 1 ) ; hh 2	'y=1'	ERROR:undefined_word	A HOLE IS CODE: a closure captures a name it holds
+run eachq [q 1 2 ] [q def e ; i( 'v' p( e ) ) ]	['v1' 'v2']	ERROR:undefined_word	in a region, a hole reads what the body bound
+run eachq [q 1 2 ] [q i( 'v' p( dupq ) ) ]	ERROR:signature_error	ERROR:undefined_word	and not the region's stack: a hole is a region of its own
+run eachq [q i( 'a' p( 5 ) ) ] [q ]	[`a${5}`]	ERROR:undefined_word	as an input a region is handed it is a value, not evaluated
+run eachq [q i( 'a' p( 5 ) ) ] [q dupq ]	['a5' 'a5']	ERROR:undefined_word	a word that hands it back hands back code
+run ifq [q i( ) ] [q 'y' ] [q 'n' ]	'n'	ERROR:undefined_word	a condition: the empty String is false
+run ifq [q i( 'a' ) ] [q 'y' ] [q 'n' ]	'y'	ERROR:undefined_word	any other is true
+run forq 2 [q i( 'r' p( 1 ) ) ]	'r1' 'r1'	ERROR:undefined_word	in each round of a loop
+run i( p( breakq ) 'z' )	ERROR:flow_error	ERROR:undefined_word	A SIGNAL A HOLE LETS OUT ENDS THE WALK — the parts after it are not run — and with no loop to take it is refused
+run forq 3 [q i( 'a' p( breakq ) 'z' ) ]		ERROR:undefined_word	a loop around the template takes it
+run r( {q ab: 1 } . p( i( 'a' p( 'b' ) ) ) )	1	{ab:1}.(`a${'b'}`)	as a reach's computed key
+run ; def g ( fn [q [q y: i( 'a' p( 1 ) ) ] [q Any ] [q y ] ] ) ; g/v	fn [[y:Any][Any][y]]	ERROR:undefined_word	in a parameter's type slot it is not run and is no type: the slot is `Any`
+run { k: i( 'a' p( 5 ) ) }	{k:'a5'}	{k:`a${5}`}	CODE: core/ts leaves a map member that is a template as data; Go steps the member, and the template is evaluated
+run [q i( 'a' p( ) ) ]	[`a`]	[`a${}`]	CODE: core/ts prints a hole with no tokens as `${}`; Go prints nothing for it
+run i( p( negq/v ) )	'fn negq(Integer)'	'fn (Integer)'	RENDER: a function written into a template is each engine's own summary — Go's has the function's name
+
+# --- a splice that holds a reach; a tagged value written as text -------------------
+run def m {q a: 1 } ; def x s( [q r( m . a ) ] ) ; x	1	m.a	at the pointer it fires, and the reach is run
+run ; typeq N ( refineq Integer ) ; i( p( tagq N 5 ) )	'5'	ERROR:undefined_word	THE TYPE A VALUE CARRIES CHOOSES HOW IT IS WRITTEN: tagged with a newtype of its own family, a payload is written as it is
+run ; typeq N ( refineq Number ) ; i( p( tagq N 5 ) )	'N({5})'	ERROR:undefined_word	tagged with a newtype ABOVE its family — of `Number` — it is no Integer to this rule, and is written as the engine prints a tagged value
+run ; typeq N ( refineq Scalar ) ; i( p( tagq N 'a' ) )	'N({a})'	ERROR:undefined_word	a string under a newtype of `Scalar` the same
+run ; typeq N ( refineq String ) ; i( p( tagq N 'a' ) )	'a'	ERROR:undefined_word	under a newtype of `String`, its text
+run ; typeq N ( refineq Scalar ) ; i( p( tagq N true ) )	'N({true})'	ERROR:undefined_word	a Boolean
+run ; typeq N ( refineq Integer ) ; typeq M ( refineq N ) ; i( p( tagq M 5 ) )	'5'	ERROR:undefined_word	a newtype of a newtype is under the family still

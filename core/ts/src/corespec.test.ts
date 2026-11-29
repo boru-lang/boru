@@ -38,6 +38,7 @@ import {
   newCloseParen,
   newFloat,
   newInteger,
+  newInterpString,
   newList,
   newMap,
   newNone,
@@ -65,6 +66,7 @@ import {
   TWord,
   Value,
   type BoruType,
+  type InterpSegment,
   type ReachInfo,
   type SugarInfo,
   type WordInfo,
@@ -330,6 +332,23 @@ function item(toks: string[], st: { i: number }): Value {
     while (st.i < toks.length && ")" !== toks[st.i]) items.push(item(toks, st));
     st.i++;
     return newParenExpr(items);
+  }
+  if ("i(" === tok) {
+    // `i( PART… )` — an INTERPOLATED STRING (`Word/__IS`), the template the
+    // parser makes of a backtick string: its parts in order, each a string
+    // — literal text — or a `p( … )`, a HOLE whose tokens are run when the
+    // template is, and whose results are written into the string.
+    st.i++;
+    const segments: InterpSegment[] = [];
+    while (st.i < toks.length && ")" !== toks[st.i]) {
+      const v = item(toks, st);
+      if (v.isParenExpr()) segments.push({ expr: v.data as Value[] });
+      else if (v.isConcrete() && v.vType.matches(TString)) segments.push({ lit: v.asString() });
+      else throw new Error("i( takes strings and p( … ) holes");
+    }
+    if (st.i >= toks.length) throw new Error("unclosed i(");
+    st.i++;
+    return newInterpString(segments);
   }
   if ("r(" === tok || "rq(" === tok) {
     // `r( RECEIVER… . key !. key … )` — a REACH (`Ideal/Reach`), the
