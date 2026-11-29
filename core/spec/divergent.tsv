@@ -3769,3 +3769,91 @@ run ; def f ( fn [q [q 9x: Atom/q ] [q Any ] [q ] ] )	ERROR:fn_invalid_spec	ERRO
 
 # --- an atom as a condition --------------------------------------------------------
 run ifq [q foo/q ] [q 'y' ] [q 'n' ]	'y'	ERROR:undefined_word	an atom is true as a condition
+
+# --- a macro is applied to code ----------------------------------------------------
+run ; def m ( macq [q [q a ] [q [q unquote a ] ] ] ) ; m 5	5	ERROR:undefined_word	A MACRO IS APPLIED TO THE FORM WRITTEN AFTER ITS WORD: its body is run for a TEMPLATE, the template's escapes are resolved, and the code that results is spliced where the call stood and stepped
+run ; def m ( macq [q [q a ] [q [q addq unquote a 1 ] ] ] ) ; m 5	6	ERROR:undefined_word	the template is code around the operand
+run ; def m ( macq [q [q a ] [q [q addq unquote a 1 ] ] ] ) ; m ( addq 2 3 )	6	ERROR:undefined_word	a paren GROUP is one form: it is handed over unevaluated, and runs where the expansion puts it
+run ; def m ( macq [q [q a b ] [q [q addq unquote a unquote b ] ] ] ) ; m 2 3	5	ERROR:undefined_word	two parameters take the next two forms
+run ; def m ( macq [q [q a b ] [q [q addq unquote a unquote b ] ] ] ) ; m 2	ERROR:macro_error	ERROR:undefined_word	fewer forms than parameters is the macro's refusal
+run ; def m ( macq [q [q a ] [q [q unquote a ] ] ] ) ; m	ERROR:macro_error	ERROR:undefined_word	a macro with nothing after it is refused: it is never a value where its word is stepped
+run ; def m ( macq [q [q a ] [q [q unquote a ] ] ] ) ; 5 m	ERROR:macro_error	ERROR:undefined_word	the forms are those written AFTER the word: nothing is taken from the stack
+run ; def m ( macq [q [q a ] [q [q unquote a ] ] ] ) ; m ; 5	ERROR:macro_error	ERROR:undefined_word	an end is a boundary to the scan
+run ; def m ( macq [q [q a ] [q [q unquote a ] ] ] ) ; ( m ) 5	ERROR:macro_error	ERROR:undefined_word	and so is a closing paren
+run ; def m ( macq [q [q a ] [q [q 1 ] ] ] ) ; m nosuch	1	ERROR:undefined_word	AN OPERAND IS CODE, NOT A VALUE: one the expansion does not use is never looked up
+run ; def m ( macq [q [q a ] [q [q unquote a ] ] ] ) ; m addq 1 2	3	ERROR:undefined_word	the operand is the WORD itself — the expansion is `addq`, which then collects what follows the call
+run ; def m ( macq [q [q a ] [q [q unquote a ] ] ] ) ; m [ 1 addq 2 ]	[3]	ERROR:undefined_word	a list operand is inserted as written, and is evaluated where the expansion runs
+run ; def m ( macq [q [q a ] [q [q unquote a ] ] ] ) ; addq 1 m 5	ERROR:signature_error	ERROR:undefined_word	a macro word is a function word to a parked collection: a barrier
+run ; def m ( macq [q [q a ] [q [q unquote a ] ] ] ) ; addq 1 ( m 5 )	6	ERROR:undefined_word	in a group of its own it is the group's value
+run ; def m ( macq [q [q a ] [q [q unquote a ] ] ] ) ; forq 3 [q m 1 ]	1 1 1	ERROR:undefined_word	in a loop's body
+run ; def m ( macq [q [q a ] [q [q unquote a ] ] ] ) ; eachq [q 1 2 ] [q m dupq ]	[1 1 2 2]	ERROR:undefined_word	the expansion runs against the live stack
+run ; def m ( macq [q [q a ] [q [q unquote a ] ] ] ) ; def f ( fn [q [q n:Any ] [q Any ] [q m n ] ] ) ; f 5	5	ERROR:undefined_word	in a function's body: the operand is the parameter's NAME, resolved where the expansion runs
+
+# --- the template ------------------------------------------------------------------
+run ; def m ( macq [q [q a ] [q 7 ] ] ) ; m 5	7	ERROR:undefined_word	THE TEMPLATE IS THE LAST VALUE THE BODY LEAVES: one that is no list is the one token
+run ; def m ( macq [q [q a ] [q 1 [q unquote a ] ] ] ) ; m 5	5	ERROR:undefined_word	the last of several
+run ; def m ( macq [q [q a ] [q ] ] ) ; m 5	ERROR:macro_error	ERROR:undefined_word	a body that leaves nothing has no template
+run ; def m ( macq [q [q a ] [q boomq 1 ] ] ) ; m 5	ERROR:fixture_boom	ERROR:undefined_word	an error in the body is the call's error
+run ; def m ( macq [q [q a ] [q def side 1 [q unquote a ] ] ] ) ; def side 0 ; m 5 ; side	5 0	ERROR:undefined_word	WHAT THE BODY BINDS ENDS WITH THE EXPANSION: the bindings are put back as they were
+run ; def m ( macq [q [q a ] [q [q unquote a unquote a ] ] ] ) ; m 5	5 5	ERROR:undefined_word	`unquote x` is replaced by the operand form, wherever it stands
+run ; def m ( macq [q [q a ] [q [q splice a ] ] ] ) ; m [ 1 2 3 ]	1 2 3	ERROR:undefined_word	`splice x` by the ELEMENTS of the list
+run ; def m ( macq [q [q a ] [q [q splice a ] ] ] ) ; m 5	ERROR:macro_error	ERROR:undefined_word	and is refused what is no list
+run ; def m ( macq [q [q a ] [q [q splice p( [: Integer 1 2 ] ) ] ] ] ) ; m 5	1 2	ERROR:undefined_word	a typed list's members are a list's
+run ; def m ( macq [q [q a ] [q [q unquote ] ] ] ) ; m 5	ERROR:macro_error	ERROR:undefined_word	an escape with nothing after it is refused
+run ; def m ( macq [q [q a ] [q [q unquote p( addq 1 2 ) ] ] ] ) ; m 5	3	ERROR:undefined_word	AN ESCAPE THAT IS NOT A PARAMETER'S NAME IS RUN in the macro's scope, and its last value is inserted
+run ; def m ( macq [q [q a ] [q [q unquote p( dupq a ) ] ] ] ) ; m 5	5	ERROR:undefined_word	the scope holds the parameters, bound to their forms
+run ; def m ( macq [q [q a ] [q [q unquote p( ) ] ] ] ) ; m 5	ERROR:macro_error	ERROR:undefined_word	an escape that leaves nothing is refused
+run ; def foo 9 ; def m ( macq [q [q a ] [q [q unquote foo/q ] ] ] ) ; m 5	9	ERROR:undefined_word	AN ATOM AN ESCAPE RESOLVES TO IS A WORD in the code: a name made for the expansion is an identifier in it
+run ; def m ( macq [q [q a ] [q [q [q unquote a unquote a ] ] ] ] ) ; m 5	[5 5]	ERROR:undefined_word	the walk goes into a list
+run ; def m ( macq [q [q a ] [q [q p( addq unquote a 1 ) ] ] ] ) ; m 5	6	ERROR:undefined_word	into a paren expression
+run ; def m ( macq [q [q a ] [q [q {q k: [q unquote a ] } ] ] ] ) ; m 5	{k:[5]}	ERROR:undefined_word	and into a map's members
+
+# --- hygiene: the template's own binders -------------------------------------------
+run ; def m ( macq [q [q a ] [q [q def t 7 addq t unquote a ] ] ] ) ; m 5	12	ERROR:undefined_word	A NAME THE TEMPLATE BINDS IS RENAMED to a fresh one, wherever the template writes it: the code still runs
+run ; def m ( macq [q [q a ] [q [q def t 7 addq t unquote a ] ] ] ) ; def t 100 ; m t ; t	107 100	ERROR:undefined_word	so it cannot capture the caller's variable of that name: the operand `t` is the caller's, and is untouched after
+run ; def m ( macq [q [q a ] [q [q def t 7 addq t unquote a ] ] ] ) ; mexq p( m 5 )	(quote [def tmp$g1 7 addq tmp$g1 5])	ERROR:undefined_word	the fresh name, as `macroexpand` shows it
+run ; def m ( macq [q [q a ] [q [q def unquote a 9 ] ] ] ) ; m zz ; zz	9	ERROR:undefined_word	A NAME THAT CAME IN THROUGH AN ESCAPE IS THE CALLER'S: `def unquote x` binds what the caller named
+run ; def m ( macq [q [q t ] [q [q def t 7 unquote t ] ] ] ) ; mexq p( m 5 )	(quote [def tmp$g1 7 5])	ERROR:undefined_word	the escape's operand is never renamed, though it is spelled as the binder is
+run ; def m ( macq [q [q a ] [q [q def t 7 addq t unquote a ] ] ] ) ; m 5 ; m 5 ; mexq p( m 6 )	12 12 (quote [def tmp$g2 7 addq tmp$g2 6])	ERROR:undefined_word	THE SAME CALL IS EXPANDED ONCE: the second `m 5` draws no fresh name, so the next expansion's is the second
+run ; def m ( macq [q [q a ] [q [q def t 7 addq t unquote a ] ] ] ) ; m 5 ; m 6 ; mexq p( m 7 )	12 13 (quote [def tmp$g3 7 addq tmp$g3 7])	ERROR:undefined_word	another operand is another expansion
+run ; def m ( macq [q [q a ] [q [q def t 7 addq t unquote a ] ] ] ) ; mexq p( m 5 ) ; mexq p( m 5 )	(quote [def tmp$g1 7 addq tmp$g1 5]) (quote [def tmp$g2 7 addq tmp$g2 5])	ERROR:undefined_word	`macroexpand` expands anew each time
+run ; def m ( macq [q [q a ] [q [q unquote a ] ] ] ) ; m 5 ; def m ( macq [q [q a ] [q [q 9 ] ] ] ) ; m 5	5 9	ERROR:undefined_word	building a macro forgets the remembered expansions: the new one is used
+
+# --- a container the template wrote ------------------------------------------------
+run ; def m ( macq [q [q a ] [q [q def t 1 [ t t ] ] ] ] ) ; m 0	[tmp$g1 tmp$g1]	ERROR:undefined_word	NUR500: A LIST THE TEMPLATE WROTE IS REBUILT PLAIN — it is not evaluated where the expansion runs, as the same list written there would be: its words stay words
+run ; def m ( macq [q [q a ] [q [q [ addq 1 2 ] ] ] ] ) ; m 0	[addq 1 2]	ERROR:undefined_word	NUR500: whether or not it holds an escape
+run ; def m ( macq [q [q a ] [q [q [: Integer 1 2 ] ] ] ] ) ; m 0	[1 2]	ERROR:undefined_word	NUR500: and a typed list loses its type
+run ; def m ( macq [q [q a ] [q [q [: Integer ] ] ] ] ) ; m 0	[]	ERROR:undefined_word	NUR500: a bare one — a TYPE — comes out the empty list
+run ; def m ( macq [q [q a ] [q [q {: Integer k: 1 } ] ] ] ) ; m 0	{k:1}	ERROR:undefined_word	NUR500: a typed map the same
+run ; def m ( macq [q [q a ] [q [q {: Integer } ] ] ] ) ; m 0	{:Integer}	ERROR:undefined_word	(a typed map with no members is the one container left as it was)
+run ; def m ( macq [q [q a ] [q [q unquote a ] ] ] ) ; m [ addq 1 2 ]	[3]	ERROR:undefined_word	the same list handed in by the CALLER is inserted as written, and is evaluated
+run ; def m ( macq [q [q a ] [q [q unquote a ] ] ] ) ; m [: Integer ]	[:Integer]	ERROR:undefined_word	and a typed list the caller wrote is the type it is
+
+# --- a macro as a value ------------------------------------------------------------
+run macq [q [q a ] [q [q unquote a ] ] ]	fn [[a:Any][Any][[unquote a]]]	ERROR:undefined_word	A MACRO IS A FUNCTION VALUE: one signature, a parameter of `Any` for each name, and its body
+run ; def m ( macq [q [q a ] [q [q unquote a ] ] ] ) ; m/v	fn [[a:Any][Any][[unquote a]]]	ERROR:undefined_word	the value of a bound one
+run ; def m ( macq [q [q a ] [q [q unquote a ] ] ] ) ; def g ( m/v ) ; g 5	5	ERROR:undefined_word	bound under another name it is that name's macro
+run macq [q [q a ] [q 7 ] ] 5	fn [[a:Any][Any][7]] 5	ERROR:undefined_word	A MACRO VALUE THAT WAS NEVER BOUND COLLECTS NOTHING: it is data beside what follows it
+run ( macq [q [q a ] [q 7 ] ] ) 5	fn [[a:Any][Any][7]] 5	ERROR:undefined_word	as a group's value the same
+run macq [q [q ] [q 1 ] ]	ERROR:macro_error	ERROR:undefined_word	a macro has at least one parameter
+run macq [q [q 5 ] [q 1 ] ]	ERROR:macro_error	ERROR:undefined_word	and each is a bare name
+run macq [q [q a ] ]	ERROR:macro_error	ERROR:undefined_word	the specification is the parameters and the body
+
+# --- macroexpand -------------------------------------------------------------------
+run ; def m ( macq [q [q a ] [q [q unquote a ] ] ] ) ; mexq p( m 5 )	(quote [5])	ERROR:undefined_word	`macroexpand`: the expansion as a list of tokens, neither spliced nor run
+run ; def m ( macq [q [q a ] [q [q unquote a ] ] ] ) ; mexq [q m 5 ]	(quote [5])	ERROR:undefined_word	the form may be a list
+run ; def m ( macq [q [q a ] [q [q unquote a ] ] ] ) ; def m2 ( macq [q [q z ] [q [q m unquote z ] ] ] ) ; mexq p( m2 5 )	(quote [5])	ERROR:undefined_word	a macro call IN the expansion is expanded too
+run ; def m ( macq [q [q a ] [q [q unquote a ] ] ] ) ; def m2 ( macq [q [q z ] [q [q [q m unquote z ] p( m 1 ) ] ] ] ) ; mexq p( m2 5 )	(quote [[5] (1)])	ERROR:undefined_word	inside the containers of the expansion as well
+run ; def m ( macq [q [q a ] [q [q unquote a ] ] ] ) ; def m2 ( macq [q [q z ] [q [q m unquote z ] ] ] ) ; m2 5	5	ERROR:undefined_word	as the step loop does when the spliced code is stepped
+run ; def m ( macq [q [q a ] [q [q unquote a ] ] ] ) ; mexq p( m 5 6 )	(quote [5])	ERROR:undefined_word	forms past the macro's parameters are not read
+run ; def m ( macq [q [q a ] [q [q unquote a ] ] ] ) ; mexq p( addq 1 2 )	ERROR:macroexpand_error	ERROR:undefined_word	a word that is no macro is refused
+run ; def m ( macq [q [q a ] [q [q unquote a ] ] ] ) ; mexq p( zz 1 )	ERROR:macroexpand_error	ERROR:undefined_word	and an unbound one
+run ; def m ( macq [q [q a ] [q [q unquote a ] ] ] ) ; mexq p( 5 m )	ERROR:macroexpand_error	ERROR:undefined_word	the form begins with the macro's word
+run ; def m ( macq [q [q a ] [q [q unquote a ] ] ] ) ; mexq 5	ERROR:macroexpand_error	ERROR:undefined_word	and is a form
+run ; def r ( macq [q [q a ] [q [q r unquote a ] ] ] ) ; mexq p( r 5 )	ERROR:macroexpand_error	ERROR:undefined_word	a macro that expands to a call of itself is refused past a depth
+
+# --- a word operand read by the body -----------------------------------------------
+run ; def x 10 ; def m ( macq [q [q a ] [q [q unquote p( dupq a ) ] ] ] ) ; m x	10	ERROR:undefined_word	A WORD OPERAND IS BOUND AS THE WORD: the body that hands it to a word and back to the tape has handed back code — it is stepped there, in the macro's scope, and its value is what the escape resolves to
+run ; def x 10 ; def m ( macq [q [q a ] [q [q unquote p( dupq a ) ] ] ] ) ; m 5	5	ERROR:undefined_word	a literal operand is the value it is
+run ; def x 10 ; def m ( macq [q [q a ] [q a ] ] ) ; m x	10	ERROR:undefined_word	a body that leaves the word itself has left it as the template: the code `x`, run where the call stood
+run ; def x 10 ; def m ( macq [q [q a ] [q a ] ] ) ; m ( addq x 1 )	11	ERROR:undefined_word	and a group handed back is the group

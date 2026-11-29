@@ -326,6 +326,25 @@ live stack. A leading clause binds a name to one (`def w s( [q 1 2 ] )
 splice reads as the group `(w)` where another word collects it. In all
 three runners.
 
+### A macro
+
+`macq [q [q params… ] [q body… ] ]` builds a MACRO, as the language
+layer's `macro` definer does (`lang/go/native` `macroHandler`): a
+function of one signature whose parameters are bare names, each taking
+an operand FORM, flagged as a macro. A row binds it — `def m ( macq … )`
+— and the step loop applies `m` to the forms written after it
+(core/go `execMacro`): the body is run for its template, the template's
+`unquote` and `splice` are resolved, the template's own `def` binders
+are given fresh names (`tmp$g1`, …), and the code is spliced where the
+call stood. `mexq p( m operand… )` is `macroexpand` (`ExpandMacroForm`):
+the expansion as a quoted list of tokens, with every macro call in it
+expanded too, neither spliced nor run. Both are the Go runner's and the
+Lean runner's; `core/ts` has no macros.
+
+A template with MORE THAN ONE `def` binder has no row that shows the
+fresh names: the kernel numbers them in an order that differs from run
+to run (NUR499).
+
 ### An operand taken as it was written
 
 Six words reach the RAW-CAPTURE slots: four ways a signature takes an
@@ -455,7 +474,7 @@ than silently re-baselined. Each runner also **fails a row whose `go` and
 belongs in, or this stops being an honest debt list. Shrink-only, exactly as
 `parser/spec/divergent.tsv` is.
 
-It holds **2602 rows**. 2551 are a mechanism `core/ts` does not have at
+It holds **2676 rows**. 2625 are a mechanism `core/ts` does not have at
 all: closures (61 rows, the `afn` fixture — and, for an anonymous
 function of no parameters and the application that calls it, the
 `afn0q` and `applyq` fixtures; two of them NUR417, pinned as the kernel
@@ -631,7 +650,13 @@ in a union inside the container); and an atom in a specification (19
 rows, through `fn`, with one of `ifq`: an atom with no name before it —
 a slot that captures the word written there, or a keyword slot where the
 atom names no type — a keyword between two parameters, the pair
-`name: Type/q`, and an atom as a condition). Thirteen are a difference in a mechanism both have:
+`name: Type/q`, and an atom as a condition); and macros (74 rows, the
+`macq` and `mexq` fixtures: a macro applied to the forms after its word
+— what a form is, where the scan stops, an operand as code — the
+template and its escapes, the scope they are resolved in, hygiene and
+the remembered expansion, a container the template wrote, a macro as a
+value, and `macroexpand` — five of them NUR500, pinned as the kernel
+has it). Thirteen are a difference in a mechanism both have:
 `core/ts` puts a list argument's quoted BINDING in the args list, where
 the kernel puts the argument (two rows), and hands a waiting word the
 paren expression a name is bound to as code, where the kernel runs it as

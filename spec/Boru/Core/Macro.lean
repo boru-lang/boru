@@ -128,6 +128,8 @@ def renamesFor (names : List String) (d : Defs) : List (String × String) × Def
 def asNode (v : Value) : Value :=
   match v.unquote with
   | .atom name => .word { name := name }
+  -- a word is code, held quoted or not
+  | .word w => .word w
   | _ => v
 
 /-- WHAT AN ESCAPE'S OPERAND RESOLVES TO (core/go `resolveTemplateEscape`):
@@ -255,7 +257,14 @@ def expand (run : Run) (params : List Param) (body : List Value) (captured : Lis
   let pairs := (params.zip operands).filter fun (p, _) => !p.name.isEmpty
   -- (of two parameters of one name the LATER is the one an escape reads)
   let bindings := pairs.reverse.map fun (p, op) => (p.name, op)
-  let d := pairs.foldl (fun d (p, op) => d.bindValue p.name (.quoted op.unquote)) d0
+  -- (a WORD operand is bound as the word: a quote holds a list as data,
+  -- and does nothing to a word — the body that reads the parameter where
+  -- a word collects it hands the word on, and a word handed back to the
+  -- tape is stepped)
+  let held (op : Value) : Value := match op.unquote with
+    | .word w => .word w
+    | v => .quoted v
+  let d := pairs.foldl (fun d (p, op) => d.bindValue p.name (held op)) d0
   let d := captured.foldl (fun d (nm, v) => d.push nm v) d
   let (res, d) ← run body d
   let template ← match res.getLast? with
