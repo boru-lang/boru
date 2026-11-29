@@ -44,6 +44,7 @@ import {
   newOpenParen,
   newParenExpr,
   newSplice,
+  newSugar,
   newString,
   newTypeLiteral,
   newWord,
@@ -63,6 +64,7 @@ import {
   TWord,
   Value,
   type BoruType,
+  type SugarInfo,
   type WordInfo,
 } from "./index.ts";
 
@@ -184,6 +186,45 @@ function assemble(toks: string[]): Value[] {
 }
 
 /** One item: a container if it opens one, else a single token. */
+/** Fill a sugar marker's payload from the items a `g( KIND … )` element
+ *  wrote after its kind (and, for `mini` and `angle`, its name): the arity,
+ *  the literal's source, the bound's tokens, or the head form — a parameter
+ *  list, or the reason there is none — and the use-site arguments. A kind
+ *  with no payload takes no items. */
+function sugarPayload(info: SugarInfo, items: Value[]): void {
+  const isInt = (v: Value | undefined): v is Value =>
+    v !== undefined && v.isConcrete() && v.vType.matches(TInteger);
+  const isStr = (v: Value | undefined): v is Value =>
+    v !== undefined && v.isConcrete() && v.vType.matches(TString);
+  switch (info.kind) {
+    case "force-arity":
+      if (1 !== items.length || !isInt(items[0])) throw new Error("g( force-arity wants one integer");
+      info.n = items[0].asInteger();
+      return;
+    case "mini":
+      if (1 !== items.length || !isStr(items[0])) throw new Error("g( mini NAME wants one string");
+      info.src = items[0].asString();
+      return;
+    case "type-bound":
+      info.items = items;
+      return;
+    case "angle": {
+      const head = items[0];
+      if (undefined === head) throw new Error("g( angle NAME wants a head: a list, or a string");
+      if (isStr(head)) {
+        if ("" === head.asString()) throw new Error("g( angle NAME wants a reason there is no head");
+        info.headErr = head.asString();
+      } else {
+        info.head = head;
+      }
+      info.items = items.slice(1);
+      return;
+    }
+    default:
+      if (0 !== items.length) throw new Error(`g( ${info.kind} takes no items`);
+  }
+}
+
 function item(toks: string[], st: { i: number }): Value {
   const tok = toks[st.i]!;
   if ("[" === tok || "[q" === tok) {
@@ -285,6 +326,29 @@ function item(toks: string[], st: { i: number }): Value {
     st.i++;
     return newParenExpr(items);
   }
+  if ("g(" === tok) {
+    // `g( KIND item… )` — a SUGAR MARKER (`Word/__SG`), the structural
+    // token the parser leaves for syntax that has no word of its own:
+    // stepped, it is replaced by the word the registry binds to its role.
+    // `mini` and `angle` are followed by a name; then the kind's payload.
+    st.i++;
+    const kind = toks[st.i];
+    if (undefined === kind || ")" === kind) throw new Error("g( wants a kind");
+    st.i++;
+    const info: SugarInfo = { kind: kind as SugarInfo["kind"] };
+    if ("mini" === kind || "angle" === kind) {
+      const name = toks[st.i];
+      if (undefined === name || ")" === name) throw new Error(`g( ${kind} wants a name`);
+      info.name = name;
+      st.i++;
+    }
+    const items: Value[] = [];
+    while (st.i < toks.length && ")" !== toks[st.i]) items.push(item(toks, st));
+    if (st.i >= toks.length) throw new Error("unclosed g(");
+    st.i++;
+    sugarPayload(info, items);
+    return newSugar(info);
+  }
   if ("s(" === tok) {
     // `s( item )` — a SPLICE MARKER (`__SP`) wrapping one item: stepped with
     // nothing waiting for it, it is replaced by its payload — a plain
@@ -336,6 +400,21 @@ function item(toks: string[], st: { i: number }): Value {
  *  matching, dispatch and the step loop are exercised with no word library. */
 function fixtureRegistry(): Registry {
   const r = new Registry();
+  // THE SUGAR ROLES — which word a marker of each kind lowers to is the
+  // host's to say, and a bare kernel says nothing. Bound as the Go runner
+  // binds them (coreSpecSugarRoles): the generic roles and the lambda to
+  // the fixture's twins of the shipped words — which core/ts does not
+  // register, so a lowering to one is an unknown word here — and the
+  // modifier roles and the minilang literal to words whose shape lets a
+  // row read the lowering off. `stack-args` is left UNBOUND.
+  r.bindSugarWord("lambda", "afn");
+  r.bindSugarWord("gen-head", "genq");
+  r.bindSugarWord("gen-apply", "ofiq");
+  r.bindSugarWord("gen-default", "defaultq");
+  r.bindSugarWord("usurp", "sumq");
+  r.bindSugarWord("forward-args", "addq");
+  r.bindSugarWord("force-arity", "negq");
+  r.bindSugarWord("mini", "qanyq");
   r.registerNativeFunc({
     name: "addq",
     signatures: [

@@ -122,6 +122,30 @@ partial def item : List String → Except String (Value × List String)
     match rest with
     | ")" :: rest => pure (.splice payload, rest)
     | _ => throw "s( wants one item and a closing )"
+  | "g(" :: kind :: rest => do
+    -- `g( KIND item… )`: a SUGAR MARKER. `mini` and `angle` are followed
+    -- by a name; then the kind's payload — an arity, a literal's source,
+    -- a bound's tokens, or a head (a parameter list, or a string: the
+    -- reason there is none) and the use-site arguments
+    if kind == ")" then throw "g( wants a kind" else
+    let (name, rest) ← match kind == "mini" || kind == "angle", rest with
+      | false, rest => pure ("", rest)
+      | true, n :: rest => if n == ")" then throw "g( wants a name" else pure (n, rest)
+      | true, [] => throw "g( wants a name"
+    let (items, rest) ← itemsUntil ")" rest
+    match kind, items with
+    | "force-arity", [.int n] => pure (.sugar kind n "" "" none "" [], rest)
+    | "force-arity", _ => throw "g( force-arity wants one integer"
+    | "mini", [.str src] => pure (.sugar kind 0 name src none "" [], rest)
+    | "mini", _ => throw "g( mini NAME wants one string"
+    | "type-bound", items => pure (.sugar kind 0 "" "" none "" items, rest)
+    | "angle", .str why :: items =>
+      if why.isEmpty then throw "g( angle NAME wants a reason there is no head"
+      else pure (.sugar kind 0 name "" none why items, rest)
+    | "angle", head :: items => pure (.sugar kind 0 name "" (some head) "" items, rest)
+    | "angle", [] => throw "g( angle NAME wants a head: a list, or a string"
+    | _, [] => pure (.sugar kind 0 "" "" none "" [], rest)
+    | _, _ => throw "g( of this kind takes no items"
   | "d(" :: rest => do
     let (elems, rest) ← itemsUntil ")" rest
     pure (.disjunct elems, rest)
@@ -224,6 +248,8 @@ partial def install (defs : Defs) : Value → Value
   | .map entries ev => .map (entries.map fun (k, v) => (k, install defs v)) ev
   | .parenExpr items => .parenExpr (items.map (install defs))
   | .splice payload => .splice (install defs payload)
+  | .sugar kind n name src head headErr items =>
+    .sugar kind n name src (head.map (install defs)) headErr (items.map (install defs))
   | .disjunct alts => .disjunct (alts.map (install defs))
   | .typedList child elems => .typedList (install defs child) (elems.map (install defs))
   | .typedMap child entries => .typedMap (install defs child) (entries.map fun (k, v) => (k, install defs v))
