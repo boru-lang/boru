@@ -427,6 +427,7 @@ def keepIfSame (old new : Value) : Value :=
     old == new ||
       (match old, new with
        | .disjunct xs, .disjunct ys => xs.map debugValue == ys.map debugValue
+       | .enumOf xs, .enumOf ys => xs.map debugValue == ys.map debugValue
        | _, _ => false)
   if same then old else new
 
@@ -440,6 +441,7 @@ def resolveInert (d : Defs) : Value → Value
   | .typedList child elems => .typedList (keepIfSame child (resolveWordsDeepWith d.typeBody? child)) elems
   | .typedMap child entries => .typedMap (keepIfSame child (resolveWordsDeepWith d.typeBody? child)) entries
   | .disjunct alts => keepIfSame (.disjunct alts) (resolveWordsDeepWith d.typeBody? (.disjunct alts))
+  | .enumOf alts => keepIfSame (.enumOf alts) (resolveWordsDeepWith d.typeBody? (.enumOf alts))
   | v => v
 
 /-- A FRAME'S CLEANUP (core/go `stepDefCleanup`). What the body bound for

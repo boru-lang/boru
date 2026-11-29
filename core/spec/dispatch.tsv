@@ -1910,3 +1910,112 @@ run d( [q 1 ] [: Any foo ] )	[1] tor [:Any foo/q]	a list that holds something is
 run d( {q } [: Any foo ] )	[:Any foo/q] tor {}	an empty MAP is too — each has a store of its own
 run d( [: Any foo ] [q ] )	[] tor [:Any foo/q]	written the other way round the union is reordered, and so resolved
 run d( [q ] 5 [: Any foo ] )	5 tor [] tor [:Any foo/q]	as is any that was not in canonical order
+
+# --- an enumeration ----------------------------------------------------------------
+# `enumq [a b c]` is `enum`: the kernel's `NewEnum` over a list's elements — a value
+# at `Type/Disjunct/Enum`, a union whose alternatives are kept AS WRITTEN.
+run enumq [q red green blue ]	red tor green tor blue	AN ENUMERATION IS A UNION THAT KEEPS THE ORDER IT WAS WRITTEN IN: a word among the elements is read as the atom of its name
+run enumq [q blue red ]	blue tor red	in the order written
+run enumq [q c b a ]	c tor b tor a	where a union of the same three would be sorted
+run enumq [q 2 1 2 ]	2 tor 1 tor 2	AND ITS REPEATS: nothing is dropped
+run enumq [q b a b ]	b tor a tor b	of atoms too
+run enumq [q 5 ]	5	one alternative
+run enumq [q ]		none: it prints as nothing
+run enumq [q 1 'a' true none ]	1 tor 'a' tor true tor none	any values
+run enumq [q Integer String ]	Integer tor String	types
+run enumq [q Integer 5 ]	Integer tor 5	a type and a value
+run enumq [q red/q green ]	red tor green	an atom written as one, and a word
+run enumq [q negq ]	negq	a word that is bound is its NAME all the same
+run enumq [q negq/v ]	negq	and so is one with a modifier: the atom is the name
+run enumq [ addq 1 2 5 ]	3 tor 5	a list that is evaluated first: its values are the alternatives
+run [q red green ] enumq	red tor green	the list from the stack
+run enumq 5	ERROR:signature_error	a list is what it takes
+run enumq {q a: 1 }	ERROR:signature_error	not a map
+run enumq	ERROR:signature_error	nor nothing
+
+# --- an enumeration from a list with a child constraint ----------------------------
+run enumq [: Integer 2 1 ]	2 tor 1	A LIST THAT CARRIES A CHILD CONSTRAINT HAS EACH ELEMENT CHECKED AGAINST IT FIRST
+run enumq [: Integer 2 'a' ]	ERROR:type_error	and one that does not satisfy it is refused
+run enumq [: Atom a b ]	a tor b	the word is the atom before it is checked
+run enumq [: String a ]	ERROR:type_error	so here it is no String
+run enumq [: Any a 1 ]	a tor 1	`Any` admits everything
+run enumq [: d( 1 2 ) 2 1 ]	2 tor 1	against a union: the element must unify with it
+run enumq [: d( 1 2 ) 3 ]	ERROR:type_error	and is refused where it does not
+run enumq [: Integer ]		no elements: the empty enumeration
+
+# --- an enumeration that holds a container is reduced ------------------------------
+# NUR508, as the kernel has it. An enumeration is left as written where resolving
+# it changed no alternative — and a plain list or map is REBUILT by the resolution,
+# which the kernel counts as a change. So an enumeration that holds one is reduced
+# as a union is: sorted, its repeats dropped.
+run enumq [q c b a [q 9 ] ]	a tor b tor c tor [9]	NUR508: WITH A LIST AMONG ITS ALTERNATIVES AN ENUMERATION IS SORTED — `c b a` becomes `a tor b tor c`
+run enumq [q c b a {q k: 1 } ]	a tor b tor c tor {k:1}	with a map the same
+run enumq [q c b a [q ] ]	c tor b tor a tor []	an EMPTY list is the exception: every empty list is the same list, so nothing changed and the order stays
+run enumq [q c b a {q } ]	a tor b tor c tor {}	an empty map is not: it has a store of its own, and the enumeration is reduced
+run enumq [q 2 [q 9 ] 1 2 ]	1 tor 2 tor [9]	and its repeats are dropped
+run enumq [q [q 1 2 ] {q a: 1 } Integer ]	Integer tor [1 2] tor {a:1}	the type first, then the list, then the map: the total order
+run enumq [q [q 2 ] [q 1 ] ]	[1] tor [2]	two lists, sorted
+run enumq [q [q 1 ] [q 1 ] ]	[1]	and the same list twice is one alternative
+run enumq [q [: Integer 1 ] 2 1 2 ]	[:Integer 1] tor 2 tor 1 tor 2	a TYPED list is not rebuilt — it is its child constraint, and that did not change (NUR393) — so the order and the repeat stay
+run enumq [q negq/v 2 1 2 ]	negq tor 2 tor 1 tor 2	nor does a word change the rest
+run enumq [q d( 2 1 ) 2 1 2 ]	1 tor 2 tor 1 tor 2	a union among the alternatives is reduced where it stands, and prints with no grouping: the enumeration holds `1 tor 2`, then 2, 1, 2
+
+# --- an enumeration as a value -----------------------------------------------------
+run dupq ( enumq [q b a ] )	b tor a b tor a	IT IS A VALUE: an operand like any other, in the order it holds
+run ( enumq [q b a ] ) 5	b tor a 5	left on the stack
+run [ ( enumq [q b a ] ) ]	[(b tor a)]	in a list it is grouped, as a union is
+run { k: p( enumq [q b a ] ) }	{k:(b tor a)}	and under a key
+run [q ( enumq [q b a ] ) ]	[( enumq [b a] )]	in a quoted list the group is not evaluated
+run tyq ( enumq [q b a ] )	b tor a	it is a type: a type-arg slot takes it
+run qanyq ( enumq [q b a ] )	b tor a	a slot that takes what is written takes the value the group left
+run i( p( enumq [q b a ] ) )	'b tor a'	as text it is its print
+run ; def e ( enumq [q b a ] ) ; e	b tor a	bound to a name
+run ; def e ( enumq [q b a ] ) ; [ e ]	[(b tor a)]	and read from one
+
+# --- an enumeration is met as a union ----------------------------------------------
+run unifyq ( enumq [q b a ] ) a/q	true	EVERY RULE THAT ASKS "IS THIS A UNION" IS ANSWERED YES: a value unifies with an enumeration where it unifies with an alternative
+run unifyq ( enumq [q b a ] ) c/q	false	and not otherwise
+run unifyq a/q ( enumq [q b a ] )	true	from either side
+run meetq ( enumq [q b a ] ) a/q	a/q	the meet is the alternative
+run meetq a/q ( enumq [q b a ] )	a/q	from either side
+run meetq ( enumq [q b a ] ) c/q	ERROR:fixture_no_meet	no alternative: no meet
+run meetq ( enumq [q b a ] ) 'a'	ERROR:fixture_no_meet	the string is not the atom
+run ; def e ( enumq [q b a ] ) ; meetq e a/q	a/q	through a name
+run meetq ( enumq [q b a ] ) Atom	a tor b	THE MEET WITH A TYPE IS A PLAIN UNION — sorted: what survives is no enumeration
+run meetq ( enumq [q b a ] ) Scalar	a tor b	with a type above
+run meetq ( enumq [q b a ] ) Integer	ERROR:fixture_no_meet	with a type no alternative is under: none
+run meetq ( enumq [q b a ] ) None	ERROR:fixture_no_meet	`None` is no alternative
+run meetq ( enumq [q b a ] ) none	ERROR:fixture_no_meet	nor `none`
+run meetq ( enumq [q 1 'a' ] ) Integer	1	one alternative survives: the meet is that value
+run meetq ( enumq [q 1 2 ] ) Integer	1 tor 2	two: their union
+run meetq ( enumq [q 2 1 2 ] ) Integer	1 tor 2	the repeat is dropped in the meet
+run meetq ( enumq [q 2 1 2 ] ) 2	2	a repeated alternative is met once
+run meetq ( enumq [q 5 ] ) 5	5	the enumeration of one value
+run meetq ( enumq [q 5 ] ) Integer	5	against its type
+run meetq ( enumq [q ] ) 5	ERROR:fixture_no_meet	THE EMPTY ENUMERATION ADMITS NOTHING
+run meetq ( enumq [q ] ) Any	ERROR:fixture_no_meet	not even against `Any`
+run meetq ( enumq [q b a ] ) ( enumq [q b a ] )	a tor b	two enumerations meet as two unions do: here every alternative survives, sorted
+run meetq ( enumq [q b a ] ) ( enumq [q a b ] )	a tor b	whatever order each was written in
+run meetq ( enumq [q b a ] ) ( enumq [q a c ] )	a/q	the alternatives they share
+run meetq ( enumq [q b a ] ) ( enumq [q c d ] )	ERROR:fixture_no_meet	none shared: no meet
+run meetq ( enumq [q b a ] ) d( a/q c/q )	a/q	an enumeration against a union
+run meetq d( a/q c/q ) ( enumq [q b a ] )	a/q	from either side
+run meetq ( enumq [q b a ] ) d( a/q b/q )	a tor b	the same alternatives: the union
+run unifyq ( enumq [q b a ] ) d( a/q b/q )	true	they unify
+run meetq ( enumq [q Integer String ] ) 5	5	an enumeration of types admits their values
+run meetq ( enumq [q Integer String ] ) Integer	Integer	and the types
+run meetq ( enumq [q Integer String ] ) true	ERROR:fixture_no_meet	and nothing else
+run meetq {q k: 1 } ( enumq [q b a ] )	ERROR:fixture_no_meet	a map is no alternative
+
+# --- an enumeration in the total order ---------------------------------------------
+run ( enumq [q b a ] ) tcmpq ( enumq [q b a ] )	0	AN ENUMERATION TIES WITH ONE WRITTEN THE SAME
+run ( enumq [q b a ] ) tcmpq ( enumq [q a b ] )	1	TWO OF THE SAME ALTERNATIVES IN ANOTHER ORDER ARE TWO VALUES: they are ordered, by how they print
+run ( enumq [q a b ] ) tcmpq ( enumq [q b a ] )	-1	either way
+run ( enumq [q 2 1 2 ] ) tcmpq ( enumq [q 2 1 ] )	1	the repeat is part of it
+run ( enumq [q ] ) tcmpq ( enumq [q a ] )	-1	the empty one first
+run ( enumq [q a b ] ) tcmpq d( a/q b/q )	1	AN ENUMERATION SORTS AFTER THE UNION OF THE SAME ALTERNATIVES: it sits at a node under `Disjunct`
+run d( a/q b/q ) tcmpq ( enumq [q a b ] )	-1	from the other side
+run ( enumq [q a b ] ) tcmpq Integer	1	after a type
+run ( enumq [q a b ] ) tcmpq a/q	1	after its own alternative
+run ( enumq [q a b ] ) tcmpq [q a/q ]	1	after a list
+run ( enumq [q a b ] ) tcmpq negq/v	1	and after a function

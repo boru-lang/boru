@@ -19,6 +19,7 @@ import {
   newBigInteger,
   newBoolean,
   newDisjunct,
+  newEnum,
   unifiesValue,
   unify,
   newCloseParen,
@@ -808,6 +809,29 @@ function fixtureRegistry(): Registry {
         handler: (a: Value[]): Value[] => [
           newInteger(BigInt(Math.sign(compareValues(a[1]!, a[0]!)))),
         ],
+      },
+    ],
+  });
+  // enumq: an enumeration of a list's elements, in written order.
+  r.registerNativeFunc({
+    name: "enumq",
+    signatures: [
+      {
+        args: [TList],
+        argNames: ["members"],
+        returns: [TAny],
+        barrierPos: 1,
+        handler: (a: Value[], _c: unknown, _s: Value[], reg: Registry): Value[] => {
+          const list = a[0]!;
+          const typed = list.isTypedList();
+          const child = typed ? (list.data as { child: Value }).child : undefined;
+          const elems = typed ? (list.data as { elements: Value[] }).elements : list.asList();
+          const alts = elems.map((e) => (e.isWord() ? newAtom(e.asWord().name) : e));
+          if (child !== undefined && !alts.every((e) => unifiesValue(e, child, reg))) {
+            throw new BoruError("type_error", "enum: an element does not satisfy the child type");
+          }
+          return [newEnum(alts)];
+        },
       },
     ],
   });

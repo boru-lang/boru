@@ -4535,3 +4535,119 @@ run {: Integer a: 1 a: 2 } deqq {: Integer a: 2 }	true	ERROR:undefined_word	type
 run {: Integer a: 1 a: 2 } deqq {: Integer a: 1 a: 2 }	true	ERROR:undefined_word	and to itself
 run {: Integer a: 1 a: 2 } deqq {q a: 1 }	false	ERROR:undefined_word	not to the map of the first
 run {q a: 1 a: 2 } deqq {q a: 2 }	true	ERROR:undefined_word	a plain map was built so
+
+# --- an enumeration met with Any ---------------------------------------------------
+# core/ts has the enumeration and both engines meet it as a union; against `Any`
+# core/ts hands it back as it was written, where the kernel hands back the plain,
+# sorted union.
+run meetq ( enumq [q b a ] ) Any	a tor b	b tor a	the meet of an enumeration with `Any` is the plain union of its alternatives, sorted; core/ts leaves the enumeration whole
+run meetq Any ( enumq [q b a ] )	a tor b	b tor a	from either side
+
+# --- an enumeration bound to a name ------------------------------------------------
+run ; typeq Color ( enumq [q red green blue ] ) ; Color	Color	ERROR:undefined_word	A NAME BOUND TO AN ENUMERATION IS A TYPE: it prints as its name
+run ; typeq Color ( enumq [q red green blue ] ) ; tyq Color	Color	ERROR:undefined_word	and a type-arg slot takes it
+run ; typeq Color ( enumq [q red green blue ] ) ; meetq Color red/q	red/q	ERROR:undefined_word	its members are its alternatives
+run ; typeq Color ( enumq [q red green blue ] ) ; meetq red/q Color	red/q	ERROR:undefined_word	from either side
+run ; typeq Color ( enumq [q red green blue ] ) ; meetq Color pink/q	ERROR:fixture_no_meet	ERROR:undefined_word	an atom that is none of them
+run ; typeq Color ( enumq [q red green blue ] ) ; meetq Color 'red'	ERROR:fixture_no_meet	ERROR:undefined_word	the string is not the atom
+run ; typeq Color ( enumq [q red green blue ] ) ; unifyq red/q Color	true	ERROR:undefined_word	the predicate
+run ; typeq Color ( enumq [q red green blue ] ) ; meetq Color Color	Color	ERROR:undefined_word	against itself it is itself
+run ; typeq Color ( enumq [q red green blue ] ) ; meetq Color Atom	blue tor green tor red	ERROR:undefined_word	against a type above its alternatives: the plain union of them, SORTED — the declared order is not the meet's
+run ; typeq Color ( enumq [q red green blue ] ) ; meetq Color Any	blue tor green tor red	ERROR:undefined_word	against `Any` the same
+run ; typeq Color ( enumq [q red green blue ] ) ; ; typeq Al Color ; meetq Al red/q	red/q	ERROR:undefined_word	an alias of it is the same type
+run ; typeq Color ( enumq [q red green blue ] ) ; ; typeq Al Color ; Al eqq Color	true	ERROR:undefined_word	and equal to it
+run ; typeq Z ( enumq [q ] ) ; Z	Z	ERROR:undefined_word	the empty enumeration, named
+run ; typeq Z ( enumq [q ] ) ; meetq Z 5	ERROR:fixture_no_meet	ERROR:undefined_word	has no members
+
+# --- an enumeration as the type of a slot, a bind, a field -------------------------
+run ; typeq Color ( enumq [q red green blue ] ) ; ; def f ( fn [q [q c:Color ] [q Any ] [q c ] ] ) ; f green/q	green/q	ERROR:undefined_word	A PARAMETER OF AN ENUMERATION TAKES ITS MEMBERS
+run ; typeq Color ( enumq [q red green blue ] ) ; ; def f ( fn [q [q c:Color ] [q Any ] [q c ] ] ) ; f pink/q	ERROR:signature_error	ERROR:undefined_word	and refuses anything else
+run ; typeq Color ( enumq [q red green blue ] ) ; ; def f ( fn [q [q c:Color ] [q Any ] [q c ] ] ) ; f Color	Color	ERROR:undefined_word	the type itself is under itself
+run ; typeq Color ( enumq [q red green blue ] ) ; ; def g ( fn [q [q n:Any ] [q Color ] [q n ] ] ) ; g red/q	red/q	ERROR:undefined_word	a declared return of one is checked
+run ; typeq Color ( enumq [q red green blue ] ) ; ; def g ( fn [q [q n:Any ] [q Color ] [q n ] ] ) ; g 5	ERROR:type_error	ERROR:undefined_word	and refuses a value that is no member
+run ; typeq Color ( enumq [q red green blue ] ) ; ( tagq Color green/q )	green/q	ERROR:undefined_word	a typed bind takes a member, and binds it as it is: an enumeration tags nothing
+run ; typeq Color ( enumq [q red green blue ] ) ; ( tagq Color pink/q )	ERROR:fixture_not_a_member	ERROR:undefined_word	and refuses another
+run ; typeq Color ( enumq [q red green blue ] ) ; ( tagq Color 'green' )	ERROR:fixture_not_a_member	ERROR:undefined_word	the string of a member's name
+run ; typeq Z ( enumq [q ] ) ; ( tagq Z 5 )	ERROR:fixture_not_a_member	ERROR:undefined_word	the empty one binds nothing
+run ; typeq Color ( enumq [q red green blue ] ) ; ; typeq Sub ( refineq Color ) ; ( tagq Sub red/q )	red/q	ERROR:undefined_word	under a newtype of it the same members
+run ; typeq Color ( enumq [q red green blue ] ) ; makeq Color green/q	ERROR:make_error	ERROR:undefined_word	it is no type `make` builds
+run ; typeq Color ( enumq [q red green blue ] ) ; [: Color red/q ]	[:(red tor green tor blue) red/q]	ERROR:undefined_word	as a typed list's child it is its alternatives, in the order declared
+run ; typeq Color ( enumq [q red green blue ] ) ; meetq [: Color ] [q red/q ]	[red/q]	ERROR:undefined_word	and the list's elements are its members
+run ; typeq Color ( enumq [q red green blue ] ) ; meetq [: Color ] [q pink/q ]	ERROR:fixture_no_meet	ERROR:undefined_word	or the list is refused
+run ; typeq Color ( enumq [q red green blue ] ) ; meetq {: Color } {q k: blue/q }	{k:blue/q}	ERROR:undefined_word	a typed map the same
+run ; typeq Color ( enumq [q red green blue ] ) ; meetq {q k: Color } {q k: red/q }	{k:red/q}	ERROR:undefined_word	a map shape's member
+run ; typeq Color ( enumq [q red green blue ] ) ; meetq {q k: Color } {q k: 5 }	ERROR:fixture_no_meet	ERROR:undefined_word	refused
+run ; typeq Color ( enumq [q red green blue ] ) ; ; typeq Cl ( classq {q c: Color } ) ; makeq Cl {q c: red/q }	Class/Cl{c:red}	ERROR:undefined_word	a class's field
+run ; typeq Color ( enumq [q red green blue ] ) ; ; typeq Cl ( classq {q c: Color } ) ; makeq Cl {q c: pink/q }	ERROR:type_error	ERROR:undefined_word	refused
+run ; typeq Color ( enumq [q red green blue ] ) ; enumq [: Color red/q ]	red	ERROR:undefined_word	an enumeration as the child constraint of another's list: membership
+run ; typeq Color ( enumq [q red green blue ] ) ; enumq [: Color pink/q ]	ERROR:type_error	ERROR:undefined_word	refused
+run ; typeq B ( betweenq 1 9 Integer ) ; enumq [: B 5 ]	5	ERROR:undefined_word	a named bounded scalar as the child: within the bounds
+run ; typeq B ( betweenq 1 9 Integer ) ; enumq [: B 50 ]	ERROR:type_error	ERROR:undefined_word	outside them
+run ; typeq Color ( enumq [q red green blue ] ) ; enumq [ Color ]	Color	ERROR:undefined_word	a type among the elements is an alternative
+run ; typeq Color ( enumq [q red green blue ] ) ; enumq [q Color red ]	Color tor red	ERROR:undefined_word	written as a word it is the ATOM `Color`: a word is its name
+run ; typeq Color ( enumq [q red green blue ] ) ; notq Color	tnot (red tor green tor blue)	ERROR:undefined_word	its complement
+run ; typeq Color ( enumq [q red green blue ] ) ; meetq ( notq Color ) red/q	ERROR:fixture_no_meet	ERROR:undefined_word	which admits no member
+run ; typeq Color ( enumq [q red green blue ] ) ; meetq ( notq Color ) pink/q	pink/q	ERROR:undefined_word	and everything else
+run notq ( enumq [q b a ] )	tnot (b tor a)	ERROR:undefined_word	of one written in place
+run meetq ( notq ( enumq [q b a ] ) ) a/q	ERROR:fixture_no_meet	ERROR:undefined_word	the same
+run meetq ( notq ( enumq [q b a ] ) ) c/q	c/q	ERROR:undefined_word	either way
+run ; typeq Color ( enumq [q red green blue ] ) ; fnsig [q [q Color ] [q Integer ] ]	FunctionSignature({[{[{ Color <nil> false false}] [Integer]}]})	ERROR:undefined_word	in a function shape it is the slot's type
+
+# --- a repeat, and an order, in a named enumeration --------------------------------
+run ; typeq E ( enumq [q 2 1 2 ] ) ; E	E	ERROR:undefined_word	an enumeration with a repeat, named
+run ; typeq E ( enumq [q 2 1 2 ] ) ; meetq E 2	2	ERROR:undefined_word	the repeated alternative is a member
+run ; typeq E ( enumq [q 2 1 2 ] ) ; meetq E 3	ERROR:fixture_no_meet	ERROR:undefined_word	what is none of them is not
+run ; typeq E ( enumq [q 2 1 2 ] ) ; ( tagq E 2 )	2	ERROR:undefined_word	and binds
+run ; typeq E ( enumq [q 2 1 2 ] ) ; meetq E Integer	1 tor 2	ERROR:undefined_word	the meet with a type drops the repeat and sorts
+run ; typeq E ( enumq [q 2 1 2 ] ) ; meetq E Any	1 tor 2	ERROR:undefined_word	with `Any` too
+run ; typeq E ( enumq [q 2 1 2 ] ) ; [: E 2 ]	[:(2 tor 1 tor 2) 2]	ERROR:undefined_word	as a typed list's child it is as declared: the repeat is there
+run ; typeq E ( enumq [q 2 1 2 ] ) ; meetq [: E ] [q 1 2 ]	[1 2]	ERROR:undefined_word	and the members are what they are
+run ; typeq E ( enumq [q 2 1 2 ] ) ; E eqq E	true	ERROR:undefined_word	it is equal to itself
+run ; typeq One ( enumq [q 5 ] ) ; meetq One 5	5	ERROR:undefined_word	the enumeration of one value
+run ; typeq One ( enumq [q 5 ] ) ; meetq One 6	ERROR:fixture_no_meet	ERROR:undefined_word	admits only it
+run ; typeq One ( enumq [q 5 ] ) ; meetq One Integer	5	ERROR:undefined_word	the meet with its type is the value
+run ; typeq One ( enumq [q 5 ] ) ; ( tagq One 5 )	5	ERROR:undefined_word	it binds
+run ; typeq K ( enumq [q c b a [q 9 ] ] ) ; K	K	ERROR:undefined_word	NUR508: an enumeration that holds a list, named
+run ; typeq K ( enumq [q c b a [q 9 ] ] ) ; meetq K Any	a tor b tor c tor [9]	ERROR:undefined_word	its alternatives are held SORTED — it was declared `c b a [9]`
+run ; typeq K ( enumq [q c b a [q 9 ] ] ) ; meetq K b/q	b/q	ERROR:undefined_word	a member
+run ; typeq K ( enumq [q c b a [q 9 ] ] ) ; meetq K [q 9 ]	[9]	ERROR:undefined_word	the list is one too
+
+# --- a named enumeration as a union's alternative ----------------------------------
+# A union that names an enumeration holds the enumeration as ONE alternative — it
+# is not taken apart, as a named union is — and prints it with no grouping. So the
+# print can show a value twice, or out of order, where the union holds two
+# alternatives: the value, and the enumeration that also has it.
+run ; typeq Color ( enumq [q red green blue ] ) ; d( Color )	red tor green tor blue	ERROR:undefined_word	A UNION OF ONE NAMED ENUMERATION prints as the enumeration's alternatives, in its order
+run ; typeq Color ( enumq [q red green blue ] ) ; d( Color 5 )	5 tor red tor green tor blue	ERROR:undefined_word	beside a value: the value sorts first, and the enumeration is one alternative after it — printed with no grouping
+run ; typeq Color ( enumq [q red green blue ] ) ; d( 5 Color )	5 tor red tor green tor blue	ERROR:undefined_word	in whatever order it was written
+run ; typeq Color ( enumq [q red green blue ] ) ; d( Color red/q )	red tor red tor green tor blue	ERROR:undefined_word	SO A MEMBER WRITTEN BESIDE IT SHOWS TWICE: the union holds `red` and the enumeration, and the print does not tell them apart
+run ; typeq Color ( enumq [q red green blue ] ) ; d( Color Color )	red tor green tor blue	ERROR:undefined_word	the enumeration twice is one alternative
+run ; typeq E ( enumq [q 2 1 2 ] ) ; d( E )	2 tor 1 tor 2	ERROR:undefined_word	one with a repeat keeps it
+run ; typeq E ( enumq [q 2 1 2 ] ) ; d( E 5 )	5 tor 2 tor 1 tor 2	ERROR:undefined_word	and is not sorted into the union: it is one alternative
+run ; typeq E ( enumq [q 2 1 2 ] ) ; d( E E )	2 tor 1 tor 2	ERROR:undefined_word	twice: once
+run ; typeq One ( enumq [q 5 ] ) ; d( One 5 )	5 tor 5	ERROR:undefined_word	the value, and the enumeration of that value: `5 tor 5`
+run ; typeq One ( enumq [q 5 ] ) ; d( One 6 )	6 tor 5	ERROR:undefined_word	another value beside it sorts by its own rank; the print reads out of order
+run ; typeq K ( enumq [q c b a [q 9 ] ] ) ; d( K )	a tor b tor c tor [9]	ERROR:undefined_word	one that was reduced at its declaration prints so
+run ; typeq Z ( enumq [q ] ) ; d( Z 5 )	5 tor 	ERROR:undefined_word	the empty enumeration prints as nothing after the `tor`
+
+# --- an enumeration under the equalities -------------------------------------------
+run ( enumq [q b a ] ) eqq ( enumq [q b a ] )	true	ERROR:undefined_word	TWO ENUMERATIONS WRITTEN THE SAME ARE EQUAL
+run ( enumq [q b a ] ) eqq ( enumq [q a b ] )	false	ERROR:undefined_word	THE ORDER IS PART OF THE VALUE: the same alternatives in another order are not equal
+run ( enumq [q c b a ] ) eqq ( enumq [q a b c ] )	false	ERROR:undefined_word	of three
+run ( enumq [q 2 1 2 ] ) eqq ( enumq [q 2 1 ] )	false	ERROR:undefined_word	and so is a repeat
+run ( enumq [q 1.0 1 ] ) eqq ( enumq [q 1 1.0 ] )	false	ERROR:undefined_word	an Integer and the Float of its magnitude, in the other order
+run ( enumq [q c b a [q 9 ] ] ) eqq ( enumq [q a b c [q 9 ] ] )	true	ERROR:undefined_word	NUR508: with a list among them both are reduced to one order, and they ARE equal
+run ( enumq [q ] ) eqq ( enumq [q ] )	true	ERROR:undefined_word	two empty ones
+run ( enumq [q b a ] ) deqq ( enumq [q b a ] )	true	ERROR:undefined_word	deep equality the same
+run ( enumq [q b a ] ) deqq ( enumq [q a b ] )	false	ERROR:undefined_word	the order is read there too
+run ( enumq [q a b ] ) eqq d( a/q b/q )	false	ERROR:undefined_word	AN ENUMERATION IS NOT THE UNION OF ITS ALTERNATIVES: the two sit at different nodes
+run ( enumq [q a b ] ) deqq d( a/q b/q )	false	ERROR:undefined_word	deeply neither
+run ( enumq [q ] ) eqq d( )	false	ERROR:undefined_word	empty neither
+run ( enumq [q a b ] ) cmpq d( a/q b/q )	ERROR:incomparable	ERROR:undefined_word	and the two share no family's order
+run ( enumq [q b a ] ) cmpq ( enumq [q a b ] )	1	ERROR:undefined_word	two enumerations are of one type, and ordered
+run ; typeq Color ( enumq [q red green blue ] ) ; Color eqq Color	true	ERROR:undefined_word	a named one is itself
+run ; typeq Color ( enumq [q red green blue ] ) ; Color eqq ( enumq [q red green blue ] )	false	ERROR:undefined_word	and not the enumeration it was declared as: the name is a node of its own
+run ; typeq Color ( enumq [q red green blue ] ) ; Color deqq ( enumq [q red green blue ] )	false	ERROR:undefined_word	deeply neither
+run ; typeq Color ( enumq [q red green blue ] ) ; Color tcmpq ( enumq [q red green blue ] )	1	ERROR:undefined_word	the named type sorts after it
+run ; typeq Color ( enumq [q red green blue ] ) ; Color cmpq Color	0	ERROR:undefined_word	and ties with itself
+run ; def e ( enumq [q b a ] ) ; e/v eqq e/v	true	ERROR:undefined_word	a name bound to one, read twice

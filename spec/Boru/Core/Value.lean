@@ -137,6 +137,11 @@ inductive Value where
   | typedMap (child : Value) (entries : List (String × Value))
   /-- `Type/Disjunct` — a union of alternatives. -/
   | disjunct (alts : List Value)
+  /-- `Type/Disjunct/Enum` — an ENUMERATION: a union's alternatives as
+      they were written, in that order, a repeat kept. Everything that
+      asks "is this a union" is answered yes; what tells the two apart
+      is the node it sits at. -/
+  | enumOf (alts : List Value)
   /-- `Type/Negation` — the COMPLEMENT of a type: its members are the
       values the inner type does not admit. -/
   | negation (inner : Value)
@@ -573,6 +578,13 @@ def isTypeParam : Value → Bool | named _ (typeParam _ _ _) => true | _ => fals
 /-- A `Type of [B]`. -/
 def isTypesUnder : Value → Bool | typesUnder _ _ => true | _ => false
 
+/-- AN ENUMERATION READ AS THE UNION IT IS: its alternatives, as it
+    holds them — itself, or the content of a name bound to one. -/
+def asUnion : Value → Value
+  | enumOf alts => disjunct alts
+  | named path (enumOf alts) => named path (disjunct alts)
+  | v => v
+
 /-- The lattice node a value sits at — its `Parent` in the kernel. A bare
     type literal sits at the node it names. -/
 def typeOf : Value → TypeId
@@ -595,6 +607,7 @@ def typeOf : Value → TypeId
   | typedList _ _ => "Node/List"
   | typedMap _ _ => "Node/Map"
   | disjunct _ => "Type/Disjunct"
+  | enumOf _ => "Type/Disjunct/Enum"
   | negation _ => "Type/Negation"
   | fnShape _ => "Type/FunctionSignature"
   | record _ => "Node/Map"
@@ -673,6 +686,7 @@ def Value.size : Value → Nat
   | .typedList c elems => 1 + c.size + sizeList elems
   | .typedMap c entries => 1 + c.size + sizeEntries entries
   | .disjunct alts => 1 + sizeList alts
+  | .enumOf alts => 1 + sizeList alts
   | .negation inner => 1 + inner.size
   | .bounded _ lo _ hi _ => 1 + sizeOpt lo + sizeOpt hi
   | .parenExpr items => 1 + sizeList items
@@ -768,6 +782,7 @@ def Value.mapTypes (f : TypeId → TypeId) : Value → Value
   | .typedList c es => .typedList (c.mapTypes f) (mapTypesList f es)
   | .typedMap c en => .typedMap (c.mapTypes f) (mapTypesEntries f en)
   | .disjunct alts => .disjunct (mapTypesList f alts)
+  | .enumOf alts => .enumOf (mapTypesList f alts)
   | .negation inner => .negation (inner.mapTypes f)
   | .bounded base lo li hi hInc => .bounded (f base) (mapTypesOpt f lo) li (mapTypesOpt f hi) hInc
   | .parenExpr items => .parenExpr (mapTypesList f items)

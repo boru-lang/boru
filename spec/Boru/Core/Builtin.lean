@@ -87,7 +87,7 @@ namespace Value
     `TypeMembership`). -/
 def isType (v : Value) : Bool :=
   match v.unquote with
-  | typeLit _ | named _ _ | newtype _ | typedList _ _ | typedMap _ _ | disjunct _ | negation _ | fnShape _
+  | typeLit _ | named _ _ | newtype _ | typedList _ _ | typedMap _ _ | disjunct _ | enumOf _ | negation _ | fnShape _
   | record _ | options _ | table _ | surface _ _ _ _ | schema _ _ _ _ _ _ | classType _ _ _ _ _
   | bounded _ _ _ _ _ | fn _ _ _ _ | typesUnder _ _ => true
   -- a PAIR is type content: the reader's form for a named member

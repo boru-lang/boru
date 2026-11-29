@@ -52,6 +52,7 @@ def unchangedAlts : List Value → List Value → Bool
      | .typedList ca _, .typedList cb _ => ca.typeOf == cb.typeOf && valuesEqual (ca.size + cb.size + 4) ca cb
      | .typedMap ca _, .typedMap cb _ => ca.typeOf == cb.typeOf && valuesEqual (ca.size + cb.size + 4) ca cb
      | .disjunct xs, .disjunct ys => xs.map debugValue == ys.map debugValue
+     | .enumOf xs, .enumOf ys => xs.map debugValue == ys.map debugValue
      -- (the EMPTY list is the one container with no store to be another:
      -- rebuilt, it is the list it was)
      | .list [] _, .list [] _ => true
@@ -82,6 +83,15 @@ def resolveWordsDeepWith (types : String → Option Value) : Value → Value
     let resolved := resolveWordsListWith types alts
     if unchangedAlts alts resolved && simplifyDisjunctAlts alts == alts then .disjunct alts
     else .disjunct (simplifyDisjunctAlts resolved)
+  | .enumOf alts =>
+    -- an ENUMERATION keeps the order it was declared in: it is left as
+    -- written wherever no alternative changed, canonical or not. Where
+    -- one did — and a plain list or map among them is rebuilt, which is
+    -- a change, the empty list aside — it is reduced as a union is, sorted and with its
+    -- repeats dropped, and is an enumeration still (NUR508, as the
+    -- kernel has it)
+    let resolved := resolveWordsListWith types alts
+    if unchangedAlts alts resolved then .enumOf alts else .enumOf (simplifyDisjunctAlts resolved)
   | .quoted v => resolveWordsDeepWith types v
   | v => v
 def resolveWordsListWith (types : String → Option Value) : List Value → List Value
@@ -518,6 +528,11 @@ mutual
 def unifyInner (o : Oracle) : Nat → Value → Value → Option Value
   | 0, _, _ => none
   | fuel + 1, a, b =>
+    -- AN ENUMERATION IS A UNION to every rule below (core/go `IsDisjunct`
+    -- asks only that the value sit under `Disjunct`): it is met as the
+    -- union of its alternatives, named or not
+    let a := a.asUnion
+    let b := b.asUnion
     -- THE PREDICATE PRE-PASS (core/go `unifyInner`, its first lines). An
     -- operand that refers to a predicate TYPE — the type, or its function
     -- where the unification is armed — is asked before any other rule:

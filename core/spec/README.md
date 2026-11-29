@@ -532,6 +532,21 @@ one — and a value of the model has no store. `eqq` there answers
 not a container: it is type content, and two are equal by what they
 hold.)
 
+### An enumeration
+
+`enumq [a b c]` is `enum`: the kernel's `NewEnum` over a list's elements,
+as the shipped word calls it. The alternatives are the elements in the
+order they were written, a repeat kept; a word among them is read as the
+atom of its name, so `enumq [q red green ]` needs no quoting inside. A
+list that carries a child constraint (`[: T a b ]`) has each element
+checked against it first, and the enumeration is refused
+(`ERROR:type_error`) where one does not satisfy it. The word is in all
+three runners.
+
+An enumeration written in place needs the group — `( enumq [q b a ] )` —
+and a `d( … )` cannot hold a group; a row that puts one in a union names
+it first (`typeq Color ( enumq [q … ] )`, Go and Lean runners).
+
 ### Structure tokens
 
 A few bracket forms assemble a nested VALUE out of the flat token stream, so
@@ -596,7 +611,7 @@ than silently re-baselined. Each runner also **fails a row whose `go` and
 belongs in, or this stops being an honest debt list. Shrink-only, exactly as
 `parser/spec/divergent.tsv` is.
 
-It holds **3223 rows**. 3158 are a mechanism `core/ts` does not have at
+It holds **3320 rows**. 3253 are a mechanism `core/ts` does not have at
 all: closures (61 rows, the `afn` fixture — and, for an anonymous
 function of no parameters and the application that calls it, the
 `afn0q` and `applyq` fixtures; two of them NUR417, pinned as the kernel
@@ -807,7 +822,12 @@ handlers — among them what the kernel does with a typed container
 (NUR393), with a number under a newtype of `Number` (NUR505), with
 two values under a newtype of `Scalar` (NUR506) and with a bare type
 under `String`, `Boolean` or `Atom` (NUR507), each pinned as the
-kernel has it). Twenty-six are a difference in a mechanism both have:
+kernel has it); and an enumeration where only the Go and Lean runners
+have the word beside it (95 rows: bound to a name, as the type of a
+slot, a typed bind, a field and a container's child, as a union's
+alternative, and under the equalities — among them an enumeration that
+holds a list, NUR508, pinned as the kernel has it). Twenty-eight are a
+difference in a mechanism both have:
 `core/ts` puts a list argument's quoted BINDING in the args list, where
 the kernel puts the argument (two rows), and hands a waiting word the
 paren expression a name is bound to as code, where the kernel runs it as
@@ -830,7 +850,9 @@ leaves it as written (three, NUR449); and it orders two unions handed
 to a word as each was WRITTEN, where the kernel orders the reduced
 unions — so two of the same alternatives tie there and not here (four);
 and it sizes a typed map by the entries it retains, where the kernel
-sizes it as it is read, a key written twice counted once (two).
+sizes it as it is read, a key written twice counted once (two);
+and it meets an enumeration with `Any` as the enumeration it was
+written as, where the kernel answers the plain, sorted union (two).
 Four are a rendering: a splice marker left on the stack prints as each
 engine's own debug dump (NUR416), and a function written into a template
 is each engine's own summary of it — the kernel's has the function's

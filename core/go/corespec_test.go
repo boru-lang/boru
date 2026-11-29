@@ -709,6 +709,46 @@ func coreSpecCompareWords(r *Registry) {
 	}
 }
 
+// coreSpecEnumWord registers `enumq` — `enum [a b c]` (lang's `enumHandler`,
+// which is the kernel's `NewEnum` over a list's elements): the alternatives
+// in the order they were written, a word among them read as the atom of its
+// name, and — where the list carries a child constraint — each checked
+// against it first.
+func coreSpecEnumWord(r *Registry) {
+	r.Register("enumq", Signature{
+		Params:  []FnParam{{Name: "members", Type: TList}},
+		Returns: []*Type{TAny},
+		Impl: Go(func(a []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
+			list := a[0]
+			if !IsConcrete(&list) {
+				return nil, &BoruError{Code: "type_error", Detail: "enum: argument must be a concrete list"}
+			}
+			var child Value
+			hasChild := false
+			if IsTypedList(&list) {
+				ci, _ := AsChildType(list)
+				child = ci.Child
+				hasChild = child.Parent() != nil
+			}
+			elems, _ := AsList(list)
+			alts := make([]Value, 0, elems.Len())
+			for i := 0; i < elems.Len(); i++ {
+				e := elems.Get(i)
+				if IsWord(&e) {
+					w, _ := AsWord(&e)
+					e = NewAtom(w.Name)
+				}
+				if hasChild && !IsValueOfType(e, child) {
+					return nil, &BoruError{Code: "type_error", Detail: "enum: element does not satisfy the child type"}
+				}
+				alts = append(alts, e)
+			}
+			return []Value{NewEnum(alts)}, nil
+		}),
+		BarrierPos: 1,
+	})
+}
+
 // coreSpecDotWords registers `dot` and `dotr` — the two words a REACH lowers
 // to, by the names the kernel itself writes (`lowerReach`): `m.a` is `( m dot
 // a )`, `m!.a` is `( m dotr a )`. The shipped words are the language
@@ -1563,6 +1603,7 @@ func coreSpecRegistry(t *testing.T) *Registry {
 	coreSpecSugarRoles(r)
 	coreSpecDotWords(r)
 	coreSpecCompareWords(r)
+	coreSpecEnumWord(r)
 	// surfq builds a SURFACE and exposesq declares that a type exposes one
 	// — `surface {...}` and `Type exposes Surface` (lang's handlers, which
 	// are the kernel's parts put together: coreSpecSurface, coreSpecExposes).

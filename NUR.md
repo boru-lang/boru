@@ -227,6 +227,7 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR505](#nur505) | A Float bound under a newtype of `Number` is read as ZERO: with `def N (refine Number)` and `def m:N 1.5`, `m add 1` is `1`, `m mul 2` is `0`, `m eq 1.5` is `false` and `m eq 0` is `true` — and two Integers so bound are compared through a Float, so two beyond 2^53 that differ are `eq` — where an Integer under `N` (`x add 1` → `6`) and a Float under `refine Float` (`y add 1` → `2.5`) read as what they hold | the Lean specification's model of the equalities, against core/go and the shipped words (2026-11-29) |
 | [NUR506](#nur506) | Two values under a newtype of `Scalar` are equal, and ordered, by the engine's debug print of each: with `def S (refine Scalar)`, `def a:S "true"` and `def b:S true` are `eq` and `deq`, as are `1`, `1.0` and `"1"` so bound; `0.0` and `-0.0`, `eq` as plain numbers, are not; and `def c:S 10`, `def d:S 9` have `c lt d` true and `sort [c d]` leave 10 first | the Lean specification's model of the equalities, against core/go and the shipped words (2026-11-29) |
 | [NUR507](#nur507) | A bare type whose parent is `String`, `Boolean` or `Atom` is `eq` to that family's zero value: with `def S (refine String)`, `S eq ""` and `S deq ""` are `true` (and `"" eq S`), with `def B (refine Boolean)`, `B eq false` is `true`, and a named bound `def Short (String lte "m")` is `eq` to `""` — where `String eq ""` and `Boolean eq false` are `false`, and `def N (refine Integer)` has `N eq 0` `false` (NUR032's guard, written for the number arm only) | the review of the Lean specification's model of the equalities (PR #607), against core/go and the shipped words (2026-11-29) |
+| [NUR508](#nur508) | An enumeration keeps the order and the repeats it was written with — unless it holds a list or a map, when it is sorted and deduplicated: `enum [c b a]` is `c tor b tor a` and `enum [2 1 2]` is `2 tor 1 tor 2`, where `enum [c b a {k:1}]` is `a tor b tor c tor {k:1}` and `enum [2 [9] 1 2]` is `1 tor 2 tor [9]`; so `(enum [c b a [9]]) eq (enum [a b c [9]])` is `true` and `(enum [c b a]) eq (enum [a b c])` is `false` | the Lean specification's model of the enumeration, against core/go and the shipped words (2026-11-29) |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -6786,3 +6787,76 @@ it (`spec/Boru/Core/Equal.lean` `scalarFamilyEqual`;
 `scalarFamilyEqual` (one test at its head: a bare type on either side is
 equal only to the same type), which is NUR032's own rule.
 
+---
+
+## NUR508 — an enumeration that holds a list or a map is sorted and deduplicated {#nur508}
+
+**Status:** Pending · **Recorded:** 2026-11-29 · measured through the shipped words · silent (a declared order lost)
+
+**Rule:** an enumeration is its members in the order they were declared
+(`core/go/value.go`, at `NewDisjunct`: "NewEnum also preserves order — an
+enum's member order is" its own; `core/go/resolve.go`: "An Enum keeps the
+order it was declared in"). And equality compares values: two values that
+differ are not equal.
+
+**Divergence:** `resolveWordsDeep` (core/go/resolve.go) leaves an Enum as
+it stands only when no alternative "changed", and asks `ExactEqual` of
+each alternative and its resolved self. For a scalar, a type, a word that
+resolves to itself, that is the value. For a plain list or map it is
+CONTAINER IDENTITY — and resolution rebuilds a list (`NewList(resolved)`)
+whatever it holds, so a container alternative has always "changed" (an
+EMPTY list aside: every empty list is the same container, so `enum [c b
+a []]` keeps its order where `enum [c b a {}]` does not). The
+enumeration is then handed to `SimplifyDisjunctAlts`, which sorts it and
+drops its repeats, and keeps its `Enum` tag:
+
+```
+enum [c b a]                              → c tor b tor a
+enum [c b a {k:1}]                        → a tor b tor c tor {k:1}
+enum [2 1 2]                              → 2 tor 1 tor 2
+enum [2 [9] 1 2]                          → 1 tor 2 tor [9]
+(enum [c b a]) eq (enum [a b c])          → false
+(enum [c b a [9]]) eq (enum [a b c [9]])  → true
+```
+
+A TYPED list among the alternatives does not do it — `ExactEqual` reads a
+typed container's child constraint and nothing else (NUR393), so it is
+"unchanged":
+
+```
+run enumq [q [: Integer 1 ] 2 1 2 ]       [:Integer 1] tor 2 tor 1 tor 2      (core/spec notation)
+```
+
+The same accident NUR385 removed for a plain union (which is now reduced
+whenever it is not canonical, changed or not) is what still decides it
+for an enumeration, in the other direction: there the rule is "never
+reduce", and the container's identity breaks it.
+
+A second thing the corpus shows, measured through the core/spec notation
+only (the shipped `tor` takes an enumeration apart and sorts, so no
+shipped spelling was found): a union that NAMES an enumeration holds it
+as one alternative and prints it with no grouping, so the print can show
+a value twice or out of order —
+
+```
+run ; typeq One ( enumq [q 5 ] ) ; d( One 5 )              5 tor 5
+run ; typeq E ( enumq [q 2 1 2 ] ) ; d( E 5 )              5 tor 2 tor 1 tor 2
+run ; typeq Color ( enumq [q red green blue ] ) ; d( Color red/q )
+                                                           red tor red tor green tor blue
+```
+
+— which does not read back as the value it prints (ADR-015).
+
+`core/spec` pins both (`dispatch.tsv` "an enumeration that holds a
+container is reduced", in all three runners — core/ts follows core/go;
+`divergent.tsv` "a named enumeration as a union's alternative"), and the
+Lean specification states them (`spec/Boru/Core/Unify.lean`
+`resolveWordsDeepWith`, the enumeration arm; `Theorems/Enum.lean`
+`nur508_an_enumeration_that_holds_a_container_is_reduced`,
+`a_union_prints_a_named_enumeration_with_no_grouping`).
+
+**Proposed verdict:** resolve by fix — an enumeration's alternatives are
+resolved in place and never reordered or deduplicated (the "changed"
+test has no say in it); and a union that takes an enumeration either
+takes its alternatives, as it does a named union's, or prints it
+grouped.

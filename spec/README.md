@@ -261,7 +261,9 @@ Float as zero (NUR505); and two values under a newtype of `Scalar` are
 equal, and ordered, by the engine's print of each (NUR506); and a bare
 type whose parent is `String`, `Boolean` or `Atom` is read as that
 family's zero value, so a newtype of `String` is equal to the empty
-string (NUR507).
+string (NUR507); and of an enumeration: one that holds a plain list or
+map is sorted and loses its repeats, where every other keeps the order
+and the repeats it was written with (NUR508).
 Three more
 are recorded and not modelled: `make Integer` of a number text beyond 64
 bits is the processor's answer (NUR452); a type parameter whose

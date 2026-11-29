@@ -506,7 +506,7 @@ def sigTypeMatchesAsType (v : Value) (t : TypeId) : Bool :=
   | .typeLit n => conforms n t
   | .named path _ => conforms path t
   | .newtype path => conforms path t
-  | .typedList _ _ | .typedMap _ _ | .disjunct _ | .negation _ | .fn _ _ _ _ | .fnShape _ | .record _ | .options _ | .table _ | .surface _ _ _ _ | .schema _ _ _ _ _ _ | .classType _ _ _ _ _ | .typesUnder _ _ | .pairs _ => conforms v.typeOf t
+  | .typedList _ _ | .typedMap _ _ | .disjunct _ | .enumOf _ | .negation _ | .fn _ _ _ _ | .fnShape _ | .record _ | .options _ | .table _ | .surface _ _ _ _ | .schema _ _ _ _ _ _ | .classType _ _ _ _ _ | .typesUnder _ _ | .pairs _ => conforms v.typeOf t
   | _ => false
 
 /-- AN `Options` SLOT TAKES A MAP (core/go `SigTypeMatches`, "Options is
@@ -733,6 +733,7 @@ boundary. It never evaluates. -/
 def probeFits (v : Value) : Value → Bool
   | .typeLit t => t == TType || conforms v.typeOf t
   | .disjunct alts => alts.any fun a => a.isConcrete && a.typeOf == v.typeOf
+  | .enumOf alts => alts.any fun a => a.isConcrete && a.typeOf == v.typeOf
   | .named _ (.typeParam _ bound hasBound) => !hasBound || probeFits v bound
   | _ => false
 
