@@ -45,7 +45,9 @@ expr	expected	note
 | `run` | space-separated tokens | runs them through the step loop |
 
 `run` tokens: a bare decimal is an Integer, `'…'` is a String, a known builtin
-type name is that type's literal, and anything else is a Word. A word may
+type name is that type's literal, `name/q` is the Atom `name` — the suffix
+the parser reads as an atom literal; a token with a colon, `n:Atom/q`, is
+the word it is — and anything else is a Word. A word may
 carry call-site modifiers after a slash, in their one written order — an
 optional `N` (exactly N arguments), at most one of `s` (stack only) or `f`
 (forward only), `u` (the bound function with its argument order reversed)
@@ -122,8 +124,10 @@ FUNCTION-SPEC READER (`ParseFnDef` and the readers beneath it): triples of
 a parameter list, the returns and a body, one per overload, read into the
 function they describe. A parameter is the single word `name:Type`
 (`name?:Type` optional, `name:Type/q` a captured name, `name:kw/q` a
-keyword), or the PAIR `name: ITEM` — the reader's own form, whose type
-may be more than a name: a typed container (`xs: [: Integer ]`), a map
+keyword), or an atom with no name before it (`Type/q`, `kw/q`: the same
+two slots unnamed), or the PAIR `name: ITEM` — the reader's own form,
+whose type may be more than a name: an atom (`n: Type/q`, `n: kw/q`, as
+the word spells them), a typed container (`xs: [: Integer ]`), a map
 shape (`o: {q a: Integer }`), a union (`n: d( Integer None )`, which is
 optional), a value, or a paren expression, which is RUN to give the type
 (`n: p( notq Integer )`) — or a bare type, or an Integer or String the slot admits exactly;
@@ -451,7 +455,7 @@ than silently re-baselined. Each runner also **fails a row whose `go` and
 belongs in, or this stops being an honest debt list. Shrink-only, exactly as
 `parser/spec/divergent.tsv` is.
 
-It holds **2583 rows**. 2532 are a mechanism `core/ts` does not have at
+It holds **2602 rows**. 2551 are a mechanism `core/ts` does not have at
 all: closures (61 rows, the `afn` fixture — and, for an anonymous
 function of no parameters and the application that calls it, the
 `afn0q` and `applyq` fixtures; two of them NUR417, pinned as the kernel
@@ -623,7 +627,11 @@ has it); and a bound that holds its own parameter (28 rows, through
 parameter inside it admitting what the parameter admits — at `of`, at
 `make`, at a generic function's slot and in a typed list of the
 parameter — to any depth, with a default, after another parameter, and
-in a union inside the container). Thirteen are a difference in a mechanism both have:
+in a union inside the container); and an atom in a specification (19
+rows, through `fn`, with one of `ifq`: an atom with no name before it —
+a slot that captures the word written there, or a keyword slot where the
+atom names no type — a keyword between two parameters, the pair
+`name: Type/q`, and an atom as a condition). Thirteen are a difference in a mechanism both have:
 `core/ts` puts a list argument's quoted BINDING in the args list, where
 the kernel puts the argument (two rows), and hands a waiting word the
 paren expression a name is bound to as code, where the kernel runs it as

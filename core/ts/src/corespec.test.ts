@@ -23,6 +23,7 @@ import {
   canon,
   Engine,
   decimalFromString,
+  newAtom,
   newBigDecimal,
   newBigInteger,
   newBoolean,
@@ -136,6 +137,9 @@ function token(tok: string): Value {
   // (REFERENCE.md:415); the corpus uses the punctuation so a row can still
   // name a WORD called end.
   if (tok === ";") return newEnd();
+  // `name/q` is the ATOM `name`, as the parser reads the suffix. A token
+  // with a colon (`n:Atom/q`) stays the word it is.
+  if (tok.length > 2 && tok.endsWith("/q") && !tok.includes(":")) return newAtom(tok.slice(0, -2));
   // `name/N`, `name/s`, `name/f`, `name/Ns`, `name/Nf`: a word with
   // call-site modifiers, as the parser would hand it over. A slash whose
   // suffix is not a modifier (`Scalar/String`) leaves the token a plain

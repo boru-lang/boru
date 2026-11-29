@@ -49,7 +49,8 @@ WORDS = ["addq", "negq", "pairq", "sumq", "boomq", "patq", "dupq", "__pa", "unde
          "mpatq", "rawmpatq", "lpatq", "rawlpatq", "spliceq", "afn0q", "applyq", "applyq", "typeq",
          "gtq", "ltq", "gteq", "lteq", "betweenq", "fnpredq", "fnsig", "recq", "makeq", "makeq"]
 RAW = ("rawlq", "rawmq", "rawpq", "formq", "raw2q", "form2q", "mpatq", "rawmpatq", "lpatq", "rawlpatq")
-LITS = ["0", "1", "2", "5", "7", "-3", "'a'", "'x'", "true", "false", "none", "null"]
+# (`name/q` is an ATOM literal: the parser's own spelling of one)
+LITS = ["0", "1", "2", "5", "7", "-3", "'a'", "'x'", "true", "false", "none", "null", "foo/q", "kw/q", "x/q"]
 TYPES = ["Integer", "String", "Any", "None", "List", "Map", "Boolean", "Word", "Scalar/String"]
 # names a program may have bound as TYPES (`typeq`): a union, a singleton,
 # a typed list, a map shape, an alias
@@ -307,6 +308,8 @@ def gen_spec(rng):
                     # a slot of a structural type: an options type (whose
                     # defaults the argument arrives with), a table type,
                     # the types under a bound
+                    # an atom: a captured name, or a keyword
+                    ["Atom/q"], ["kw/q"], ["Integer/q"],
                     ["Options"], ["Type"], ["p(", "makeq", "Options", "{q", "a:", "1", "b:", "'x'", "}", ")"],
                     ["p(", "tableq", "(", "recq", "[q", "{q", "a:", "Integer", "}", "]", ")", ")"],
                     ["p(", "ofq", "Type", "[q", "Map", "]", ")"]])
@@ -327,7 +330,9 @@ def gen_spec(rng):
             else:
                 params += rng.choice([["nosuch"], ["none"], ["[q", "1", "]"], ["d(", "Integer", "String", ")"],
                                       ["{q", "x:", "Integer", "}"], ["[:", "Integer", "]"], ["?"], ["|"],
-                                      ["Bad:Integer"], ["n:"], [":Integer"], ["{q", "}"], ["{:", "Integer", "}"]])
+                                      ["Bad:Integer"], ["n:"], [":Integer"], ["{q", "}"], ["{:", "Integer", "}"],
+                                      # an atom with no name: a capturing slot, a keyword slot
+                                      ["Atom/q"], ["kw/q"], ["kw/q"], ["Any/q"]])
         returns = []
         for _ in range(rng.choice([0, 1, 1, 1, 1, 2])):
             returns += rng.choice([[rng.choice(named)], [rng.choice(types)], ["d(", "Integer", "String", ")"], ["7"],
