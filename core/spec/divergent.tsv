@@ -3746,3 +3746,26 @@ run ; def f ( genq [q p( T extendsq [: d( T Integer ) ] ) ] fn [q [q x:T ] [q An
 run makeq ( recq [q {q } ] ) ( tableq ( recq [q {q a: Integer } ] ) )	{}	ERROR:undefined_word	NUR461: TO A RECORD TYPE A TABLE TYPE IS A LIST OF NO VALUES — it sits at `List` — so a record of no fields is made of it
 run makeq ( recq [q {q a: Integer } ] ) ( tableq ( recq [q {q a: Integer } ] ) )	ERROR:make_error	ERROR:undefined_word	NUR461: and a record of one field counts none where it wants one
 run ; typeq Tb ( tableq ( recq [q {q a: Integer } ] ) ) ; makeq ( recq [q {q } ] ) Tb	ERROR:make_error	ERROR:undefined_word	the same table type under a name is a bare node, and is refused as a type
+
+# --- a captured name and a keyword, with no name and as a pair ---------------------
+run ; def f ( fn [q [q Atom/q ] [q Any ] [q ] ] ) ; f foo	foo/q	ERROR:undefined_word	AN ATOM WITH NO NAME BEFORE IT IS A CAPTURING SLOT: `Atom/q` takes the word written after the call as an atom, which stays in the frame
+run ; def f ( fn [q [q Atom/q ] [q Any ] [q ] ] ) ; f/v	fn [[:Atom][Any][]]	ERROR:undefined_word	the slot is `Atom`, unnamed
+run ; def f ( fn [q [q Atom/q ] [q Any ] [q ] ] ) ; f 5	ERROR:signature_error	ERROR:undefined_word	a number is no word to capture
+run ; def f ( fn [q [q Atom/q ] [q Any ] [q ] ] ) ; f foo/q	foo/q	ERROR:undefined_word	an atom written out is taken as itself
+run ; def f ( fn [q [q kw/q ] [q Any ] [q 'hit' ] ] ) ; f kw	'hit'	ERROR:undefined_word	AN ATOM THAT NAMES NO TYPE IS A KEYWORD SLOT: it admits exactly the word `kw`
+run ; def f ( fn [q [q kw/q ] [q Any ] [q 'hit' ] ] ) ; f foo	ERROR:signature_error	ERROR:undefined_word	and no other word
+run ; def f ( fn [q [q a:Integer to/q b:Integer ] [q Any Any ] [q a b ] ] ) ; f 1 to 2	1 2	ERROR:undefined_word	a keyword between two parameters: the call is written with it
+run ; def f ( fn [q [q a:Integer to/q b:Integer ] [q Any Any ] [q a b ] ] ) ; f 1 2	ERROR:signature_error	ERROR:undefined_word	and is refused without it
+run ; def f ( fn [q [q a:Integer to/q b:Integer ] [q Any Any ] [q a b ] ] ) ; f 1 upto 2	ERROR:signature_error	ERROR:undefined_word	or with another word in its place
+run ; def f ( fn [q [q a:Integer to/q b:Integer ] [q Any Any ] [q a b ] ] ) ; f/v	fn [[a:Integer :Atom b:Integer][Any Any][a b]]	ERROR:undefined_word	the keyword's slot is an unnamed `Atom`
+run ; def f ( fn [q [q n: Atom/q ] [q Any ] [q n ] ] ) ; f foo	foo/q	ERROR:undefined_word	THE PAIR `name: Type/q` is the word `name:Type/q`: a named capturing slot
+run ; def f ( fn [q [q n: Atom/q ] [q Any ] [q n ] ] ) ; f/v	fn [[n:Atom][Any][n]]	ERROR:undefined_word	the same signature
+run ; def f ( fn [q [q n: kw/q ] [q Any ] [q n ] ] ) ; f kw	kw/q	ERROR:undefined_word	and `name: kw/q` a named keyword slot
+run ; def f ( fn [q [q n: kw/q ] [q Any ] [q n ] ] ) ; f foo	ERROR:signature_error	ERROR:undefined_word	which refuses another word
+run ; def f ( fn [q [q n?: Atom/q ] [q Any ] [q n ] ] ) ; f/v	fn [[n:Atom][Any][n] [][Any][f /q]]	ERROR:undefined_word	an optional one adds the signature that omits it
+run ; def f ( fn [q [q n: Integer/q ] [q Any ] [q n ] ] ) ; f foo	ERROR:signature_error	ERROR:undefined_word	a capturing slot of another type takes no word: the atom it would capture is no Integer
+run ; def f ( fn [q [q n: Integer/q ] [q Any ] [q n ] ] ) ; f/v	fn [[n:Integer][Any][n]]	ERROR:undefined_word	its type is the one the atom names
+run ; def f ( fn [q [q 9x: Atom/q ] [q Any ] [q ] ] )	ERROR:fn_invalid_spec	ERROR:undefined_word	a pair's name is checked before its atom is read
+
+# --- an atom as a condition --------------------------------------------------------
+run ifq [q foo/q ] [q 'y' ] [q 'n' ]	'y'	ERROR:undefined_word	an atom is true as a condition
