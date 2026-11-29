@@ -23,6 +23,7 @@ import Boru.Core.TypeInstall
 import Boru.Core.Engine
 import Boru.Core.Make
 import Boru.Core.Infer
+import Boru.Core.Flex
 
 namespace Boru.Core
 namespace Generic
@@ -643,23 +644,40 @@ their checks. The Node handler and the two options forms are below. -/
     is no bare node, or a Node type this handler does not own (`Node`
     itself, a newtype of `List`), is the general dispatcher's.
 
-    Not specified here: the flexible targets (`FlexMap`, `FlexList`,
-    `FlexXml` and their weak forms), and a source that holds a flexible
-    node. -/
+    `make FlexMap v` and `make FlexList v` are the conversion the other
+    way (`Flex.flex`): a FRESH flexible copy of a source of the family,
+    at every depth.
+
+    Not specified here: the flexible element (`FlexXml`) and the weak
+    forms. -/
 def makeNode (o : Oracle) (d : Defs) (target src : Value) : Except BoruError (Value × Defs) :=
   let t := Make.resolveTarget d target.unquote
-  let ofFamily (fam : TypeId) : Except BoruError (Value × Defs) :=
+  let refuse (fam : TypeId) : Except BoruError (Value × Defs) :=
+    throw { code := "make_error", detail := "make: the source must be a concrete " ++ leafOf fam }
+  let ofFamily (fam : TypeId) : Bool :=
     let s := src.unquote
-    if conforms s.typeOf fam && s.isConcrete then pure (src, d)
-    else throw { code := "make_error", detail := "make: the source must be a concrete " ++ leafOf fam }
+    conforms s.typeOf fam && s.isConcrete
+  -- the conversion to a plain node: the source itself where it holds no
+  -- flexible container, and a plain copy where it does
+  let plain (fam : TypeId) : Except BoruError (Value × Defs) :=
+    if ofFamily fam then pure (Flex.node src, d) else refuse fam
+  -- the conversion to a flexible one: always a fresh copy
+  let flexible (fam : TypeId) : Except BoruError (Value × Defs) :=
+    if !ofFamily fam then refuse fam
+    else match Flex.flex d src with
+      | .ok r => pure r
+      | .error "unmodelled" => throw { code := "unmodelled", detail := "make: a flexible element" }
+      | .error msg => throw { code := "make_error", detail := "make: " ++ msg }
   match t with
   | .typeLit path =>
-    if path == TMap then ofFamily TMap
-    else if path == TList then ofFamily TList
-    else if path == "Node/Xml" then ofFamily "Node/Xml"
+    if path == TMap then plain TMap
+    else if path == TList then plain TList
+    else if path == "Node/Xml" then plain "Node/Xml"
+    else if path == "Node/Map/FlexMap" then flexible TMap
+    else if path == "Node/List/FlexList" then flexible TList
     else if conforms path "Node/Map/FlexMap" || conforms path "Node/List/FlexList"
         || conforms path "Node/Xml/FlexXml" then
-      throw { code := "unmodelled", detail := "make: a flexible container as the target" }
+      throw { code := "unmodelled", detail := "make: a weak container, or a flexible element, as the target" }
     else make o d t src
   | _ => make o d t src
 

@@ -187,6 +187,9 @@ def sizeOf' : Value → Nat
   -- typed container retagged from the type above (NUR515), which has
   -- its old type's
   | .obj _ _ _ _ fields => fields.length
+  -- a flexible container sizes as the container it is
+  | .flex _ (.list elems _) => elems.length
+  | .flex _ (.map entries _) => entries.length
   | _ => 0
 
 /-- Insertion sort of strings: map keys compare in sorted order. -/
@@ -259,7 +262,10 @@ def compareValues : Nat → Value → Value → Ordering
       | .eq =>
         match compare (sizeOf' a) (sizeOf' b) with
         | .eq =>
-          match a.asMap, b.asMap with
+          -- (a FLEXIBLE container is ordered by what it holds, as the
+          -- plain one of its family is: so a flexible list and the plain
+          -- list of the same elements tie)
+          match a.unflex.asMap, b.unflex.asMap with
           | .list ea _, .list eb _ => compareLists fuel ea eb
           | .map ea _, .map eb _ =>
             let ka := sortStrings (ea.map (·.1))
@@ -337,7 +343,8 @@ mutual
 def valuesEqual : Nat → Value → Value → Bool
   | 0, _, _ => false
   | fuel + 1, a, b =>
-    match a.unquote.asMap, b.unquote.asMap with
+    -- (a flexible container is read as the container of its family)
+    match a.unquote.unflex.asMap, b.unquote.unflex.asMap with
     | .list ea _, .list eb _ => listsEqual fuel ea eb
     | .map ea _, .map eb _ => ea.length == eb.length && entriesIn fuel ea eb
     | .record ea, .record eb => ea.length == eb.length && entriesIn fuel ea eb

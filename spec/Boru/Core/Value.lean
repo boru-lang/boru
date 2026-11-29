@@ -255,6 +255,19 @@ inductive Value where
       its attributes — each a name and its text — and its children: text
       nodes, which are strings, and elements. Immutable. -/
   | xml (tag : String) (attrs : List (String × Value)) (children : List Value)
+  /-- `Node/List/FlexList`, `Node/Map/FlexMap` — A FLEXIBLE CONTAINER
+      (core/go `FlexListData`, a `MapPayload` at `FlexMap`): a list or a
+      map that a word of the language layer may change in place. `inner`
+      is what it holds — a plain list or a plain map, whose own members
+      are flexible wherever they are containers: a flexible tree is
+      flexible all the way down. `ident` is the identity of its store,
+      which is what exact equality asks; 0 is an identity the model does
+      not state (a container the unifier built).
+
+      Nothing in the core changes one: the writes are the language
+      layer's. What the core does is make one, unmake one, tell it from
+      a plain container, and read it as the container it holds. -/
+  | flex (ident : Nat) (inner : Value)
   /-- `Word/__XI` — AN INTERPOLATED XML LITERAL (core/go `XmlTmpl`): the
       skeleton the parser makes of an XML literal that holds a `${…}`.
       Each attribute's value is an interpolated string; each child is
@@ -652,6 +665,9 @@ def typeOf : Value → TypeId
   | sugar _ _ _ _ _ _ _ => "Word/__SG"
   | interp _ => "Word/__IS"
   | xml _ _ _ => "Node/Xml"
+  | flex _ (list _ _) => "Node/List/FlexList"
+  | flex _ (map _ _) => "Node/Map/FlexMap"
+  | flex _ inner => typeOf inner
   | xmlInterp _ _ _ _ => "Word/__XI"
   | word _ => "Word"
   | openParen => "Word/__OP"
@@ -675,6 +691,16 @@ def typeOf : Value → TypeId
 def unquote : Value → Value
   | quoted v => unquote v
   | v => v
+
+/-- What a flexible container HOLDS: the plain list or map it is read
+    as. Anything else is itself. -/
+def unflex : Value → Value
+  | flex _ inner => inner
+  | v => v
+
+def isFlex : Value → Bool
+  | flex _ _ => true
+  | _ => false
 
 /-- The payload under a tag: what a tagged value was before it was
     tagged. -/
@@ -721,6 +747,7 @@ def Value.size : Value → Nat
   | .sugar _ _ _ _ head _ items => 1 + sizeOpt head + sizeList items
   | .interp parts => 1 + sizeList parts
   | .xml _ attrs children => 1 + sizeEntries attrs + sizeList children
+  | .flex _ inner => 1 + inner.size
   | .xmlInterp _ attrs children _ => 1 + sizeEntries attrs + sizeList children
   | .named _ body => 1 + body.size
   | .tagged _ v => 1 + v.size
@@ -820,6 +847,7 @@ def Value.mapTypes (f : TypeId → TypeId) : Value → Value
   | .sugar k n nm src head he items => .sugar k n nm src (mapTypesOpt f head) he (mapTypesList f items)
   | .interp parts => .interp (mapTypesList f parts)
   | .xml tag attrs children => .xml tag (mapTypesEntries f attrs) (mapTypesList f children)
+  | .flex ident inner => .flex ident (inner.mapTypes f)
   | .xmlInterp tag attrs children ident => .xmlInterp tag (mapTypesEntries f attrs) (mapTypesList f children) ident
   | .quoted v => .quoted (v.mapTypes f)
   | .applied v => .applied (v.mapTypes f)

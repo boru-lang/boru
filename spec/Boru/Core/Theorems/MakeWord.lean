@@ -95,7 +95,10 @@ theorem the_node_handler_hands_back_a_source_of_the_family :
      node (lit TNode) (l [.int 1]) == .ok (l [.int 1]) &&
      node (lit TNode) (.int 5) == .error "unsupported" &&
      node (.newtype (mintedPath TList "L2" 1)) (l [.int 1]) == .error "unsupported" &&
-     node (lit "Node/Map/FlexMap") a1 == .error "unmodelled") = true := by
+     -- the flexible forms of the two families are `Theorems/Flex.lean`'s;
+     -- the flexible ELEMENT and the weak forms are not specified
+     node (lit "Node/Xml/FlexXml") (.xml "p" [] []) == .error "unmodelled" &&
+     node (lit "Node/Map/FlexMap/WeakFlexMap") a1 == .error "unmodelled") = true := by
   native_decide
 
 /-! ## The options form -/

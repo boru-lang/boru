@@ -51,7 +51,9 @@ WORDS = ["addq", "negq", "pairq", "sumq", "boomq", "patq", "dupq", "__pa", "unde
          # the two equalities, the negation, the family order and the total order
          "eqq", "eqq", "neqq", "deqq", "deqq", "cmpq", "tcmpq", "tcmpq",
          # an enumeration of a list's elements
-         "enumq", "enumq"]
+         "enumq", "enumq",
+         # the two conversions of the flexible containers
+         "flexq", "nodeq"]
 RAW = ("rawlq", "rawmq", "rawpq", "formq", "raw2q", "form2q", "mpatq", "rawmpatq", "lpatq", "rawlpatq")
 # (`name/q` is an ATOM literal: the parser's own spelling of one)
 # (a decimal with a point is a FLOAT; the first eight are the data literals `gen_value` draws)
@@ -71,6 +73,19 @@ RESOURCES = [["Resource"], ["Entity"], ["Resource"], ["Entity"],
              ["(", "meetq", "[:", "Entity", "]", "[", "(", "makeq", "Resource", "{q", "kind:", "'k'", "}", ")", "]", ")"],
              ["(", "(", "meetq", "[:", "Entity", "]", "[", "(", "makeq", "Resource", "{q", "kind:", "'k'", "}", ")", "]", ")",
               "dot", "0", ")"]]
+# the FLEXIBLE containers: the two conversions, `make`'s, the two types,
+# and the shapes a flexible value meets
+FLEX = [["(", "flexq", "[q", "1", "2", "]", ")"], ["(", "flexq", "[q", "1", "2", "]", ")"],
+        ["(", "flexq", "{q", "a:", "1", "}", ")"], ["(", "flexq", "[q", "]", ")"],
+        ["(", "flexq", "[q", "[q", "1", "]", "{q", "a:", "1", "}", "]", ")"],
+        ["(", "flexq", "[:", "Integer", "1", "2", "]", ")"], ["(", "flexq", "Integer", ")"],
+        ["(", "nodeq", "(", "flexq", "[q", "1", "]", ")", ")"], ["(", "nodeq", "[q", "1", "]", ")"],
+        ["(", "makeq", "FlexList", "[q", "1", "]", ")"], ["(", "makeq", "FlexMap", "{q", "a:", "1", "}", ")"],
+        ["(", "makeq", "List", "(", "flexq", "[q", "1", "]", ")", ")"],
+        ["(", "makeq", "List", "(", "flexq", "[q", "1", "]", ")", "{q", "}", ")"],
+        ["(", "meetq", "(", "flexq", "[q", "1", "]", ")", "[:", "Integer", "]", ")"],
+        ["(", "(", "flexq", "[q", "[q", "1", "]", "]", ")", "dot", "0", ")"],
+        ["FlexList"], ["FlexMap"], ["FlexList"]]
 # names a program may have bound as TYPES (`typeq`): a union, a singleton,
 # a typed list, a map shape, an alias
 USER_TYPES = ["Foo", "One", "Lst", "Shp", "Pos", "Q", "Neg", "Al", "Big", "Pr", "Sg", "Rc", "Op", "Cl", "Sb", "Tb", "Rr", "Sf", "Gb", "Gr", "Ge", "Gd", "Gs", "Gw", "Gf", "En"]
@@ -149,6 +164,9 @@ def gen_item(rng, depth):
         # a resource type, an instance, and the Resource a typed container
         # of `Entity` retags (NUR515)
         return list(rng.choice(RESOURCES))
+    if r < 0.044:
+        # a flexible container, a conversion, a flexible type
+        return list(rng.choice(FLEX))
     if depth > 0 and r < 0.16:
         kind = rng.choice(["[", "[q", "p(", "{", "{q", "d(", "[:", "{:", "s(", "g(", "r(", "i(", "x("])
         if kind == "x(":

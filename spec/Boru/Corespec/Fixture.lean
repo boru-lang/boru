@@ -31,8 +31,8 @@ private def asInt (v : Value) : Int :=
   | _ => 0
 
 /-- READ ONE KEY OF A RECEIVER (the fixture's `dot` and `dotr`): a map's
-    member by name — an atom's, or a string — and a list's element by
-    index. What is not there is `none`, or — strict — a refusal. -/
+    member by name — an atom's, or a string — a list's element by
+    index, and an INSTANCE's field by name. What is not there is `none`, or — strict — a refusal. -/
 private def dotRead (word : String) (strict : Bool) (key recv : Value) : Except BoruError Value :=
   let missing : Except BoruError Value :=
     if strict then throw { code := "fixture_no_key", detail := word ++ ": nothing there" } else pure .none
@@ -44,12 +44,13 @@ private def dotRead (word : String) (strict : Bool) (key recv : Value) : Except 
     match entries.lookup name with
     | some v => pure v
     | none => missing
-  match recv.untag with
+  match recv.untag.unflex with
   | .list xs _ | .typedList _ xs =>
     (match key.untag with
      | .int i => if i < 0 then missing else (match xs[i.toNat]? with | some v => pure v | none => missing)
      | _ => missing)
   | .map entries _ | .pairs entries | .typedMap _ entries => found entries
+  | .obj _ _ _ _ fields => found fields
   | _ => missing
 
 /-- The fixture words, as bindings. -/
@@ -207,13 +208,22 @@ def fixtureDefs : Defs :=
     ("dot", .fn "dot"
       [.mk [p "key" TAtom (quote := true), p "recv" TMap] [TAny] 1 (.native "dot") false,
        .mk [p "key" TString, p "recv" TMap] [TAny] 1 (.native "dot") false,
-       .mk [p "key" TInteger, p "recv" TList] [TAny] 1 (.native "dot") false] 0 false),
+       .mk [p "key" TInteger, p "recv" TList] [TAny] 1 (.native "dot") false,
+       -- an INSTANCE's field by name: a class's, a resource's
+       .mk [p "key" TAtom (quote := true), p "recv" "Ideal"] [TAny] 1 (.native "dot") false,
+       .mk [p "key" TString, p "recv" "Ideal"] [TAny] 1 (.native "dot") false] 0 false),
     ("dotr", .fn "dotr"
       [.mk [p "key" TAtom (quote := true), p "recv" TMap] [TAny] 1 (.native "dotr") false,
        .mk [p "key" TString, p "recv" TMap] [TAny] 1 (.native "dotr") false,
-       .mk [p "key" TInteger, p "recv" TList] [TAny] 1 (.native "dotr") false] 0 false),
+       .mk [p "key" TInteger, p "recv" TList] [TAny] 1 (.native "dotr") false,
+       -- an INSTANCE's field by name: a class's, a resource's
+       .mk [p "key" TAtom (quote := true), p "recv" "Ideal"] [TAny] 1 (.native "dotr") false,
+       .mk [p "key" TString, p "recv" "Ideal"] [TAny] 1 (.native "dotr") false] 0 false),
     -- `enum [a b c]`: an enumeration of a list's elements
     word "enumq" [p "members" TList] [TAny] 1,
+    -- the two flexible-container conversions: `flex` and `node`
+    word "flexq" [p "v" TAny] [TAny] 1,
+    word "nodeq" [p "v" TAny] [TAny] 1,
     -- THE TWO RESOURCE TYPES the base layer predefines (basic's
     -- `InstallResourceTypes`): `Resource`, with `kind`, and `Entity`
     -- under it, which adds `spec` and `entity`. Each is bound under the
@@ -416,6 +426,7 @@ private def elemsOf (word : String) (v : Value) : Except BoruError (List Value) 
   match v.unquote with
   | .list xs _ => pure xs
   | .typedList _ (x :: xs) => pure (x :: xs)
+  | .flex _ (.list xs _) => pure xs
   | _ => throw { code := "fixture_not_a_list", detail := word ++ ": no elements to read" }
 
 /-- A counted loop's first round (basic's `RunForLoop`): an empty range
@@ -514,6 +525,20 @@ def fixtureNatives : Natives :=
       | .named _ (.record fields) => pure ([.table fields], d)
       | _ => throw { code := "tableq_invalid_spec", detail := "tableq: argument must be a record type" }),
     -- `make`: the kernel's dispatcher, the type first and then the source
+    -- `flex` and `node` (lang's `flexHandler`, `nodeHandler`, over the
+    -- kernel's `FlexDeepCopy` and `NodeDeepCopy`): what is no concrete
+    -- value is refused before either runs
+    ("flexq", .plain fun a d =>
+      let v := a.getD 0 .none
+      if !v.unquote.isConcrete then throw { code := "flex_error", detail := "flexq: expected a concrete map or list" }
+      else match Flex.flex d v with
+        | .ok (out, d) => pure ([out], d)
+        | .error "unmodelled" => throw { code := "unmodelled", detail := "flexq: a flexible element" }
+        | .error msg => throw { code := "flex_error", detail := msg }),
+    ("nodeq", .plain fun a d =>
+      let v := a.getD 0 .none
+      if !v.unquote.isConcrete then throw { code := "node_error", detail := "nodeq: expected a concrete map or list" }
+      else pure ([Flex.node v], d)),
     ("makeq", .asking fun o _ a d =>
       match Generic.make o d (a.getD 0 .none) (a.getD 1 .none) with
       | .ok (v, d) => pure ([v], d)
@@ -580,7 +605,7 @@ def fixtureNatives : Natives :=
       let structural (vs : List Value) : Bool := vs.any fun v => match v with
         | .openParen | .closeParen | .endMark | .frameOpen _ | .reachOpen | .dispatchMod _ => true
         | _ => false
-      match (a.getD 0 .none).unquote with
+      match (a.getD 0 .none).unquote.unflex with
       | .list elems _ =>
         if structural elems then
           throw { code := "unmodelled", detail := "enumq: an enumeration of structure tokens" }

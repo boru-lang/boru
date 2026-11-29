@@ -249,6 +249,20 @@ reach (`'1e21'`, `'4.9e-324'`).
 {...}` does: a field that is a bare type is required, and a field that
 is a value is its default.
 
+`flexq v` and `nodeq v` are the two conversions of the FLEXIBLE
+containers — what `flex` and `node` run (core/go `FlexDeepCopy`,
+`NodeDeepCopy`): `flexq` a fresh mutable copy of a list or a map, deep,
+and `nodeq` the way back. A value that is no container is itself; a type
+with no members to copy — a bare type, a typed container written bare, a
+record, an options or a table type — is `flex_error` (`node_error` for a
+bare type handed to `nodeq`). The reader prints a flexible container
+`(flex [1 2])`, and a row tells one container from another with `eqq`.
+`makeq FlexList v`, `makeq FlexMap v`, `makeq List v` and `makeq Map v`
+are the same two conversions through `make`. The flexible XML element
+(`FlexXml`) and the weak forms (`WeakFlexList`, …) are not specified in
+Lean (`unmodelled`), and neither is a container tagged with a newtype
+of `List` or of `FlexList`.
+
 `classq {q field: … }` builds a CLASS — what `class {...}` runs: each
 field resolved by the same rule, and the class minted as a node under
 `Class` with an identity of its own. `subq {q field: … } Parent` builds
@@ -414,8 +428,11 @@ shipped ones are the language layer's (they read every container there
 is); the fixture's `dot` and `dotr` are the smallest with their shape —
 the key forward, a bare word there taken as the NAME it is, the receiver
 from the stack — over the two containers a bare kernel has: a map read
-by name, a list by index. `dot` answers `none` for what is not there,
-and `dotr` refuses (`fixture_no_key`).
+by name, a list by index — and over an INSTANCE, a class's or a
+resource's, whose field is read by name through a slot of `Ideal` (so a
+type that sits under `Ideal` reaches the word, and has nothing to read).
+`dot` answers `none` for what is not there, and `dotr` refuses
+(`fixture_no_key`).
 
 The notation is in all three runners. `core/ts` holds a reach as a value
 and prints it, and does not lower one: every row that RUNS a reach is in
@@ -652,7 +669,7 @@ than silently re-baselined. Each runner also **fails a row whose `go` and
 belongs in, or this stops being an honest debt list. Shrink-only, exactly as
 `parser/spec/divergent.tsv` is.
 
-It holds **3866 rows**. 3783 are a mechanism `core/ts` does not have at
+It holds **4063 rows**. 3979 are a mechanism `core/ts` does not have at
 all: closures (61 rows, the `afn` fixture — and, for an anonymous
 function of no parameters and the application that calls it, the
 `afn0q` and `applyq` fixtures; two of them NUR417, pinned as the kernel
@@ -899,8 +916,18 @@ source, NUR518, and a root type replaced by the operand after it,
 NUR519, each pinned as the kernel has it), with 15 more for a generic
 record schema at a `Map` slot (NUR520, pinned as the kernel has it), a
 generic schema as an Ideal target, and an error raised inside a type
-parameter's entry.
-Forty-three are a difference in
+parameter's entry; and the flexible containers (161 rows, the `flexq`
+and `nodeq` fixtures: the two conversions and `make`'s, identity and the
+two equalities and the order, the unifier, a slot and a return, `make`
+of a flexible source — among them the options form that converts
+nothing, NUR525, the kind of container a flexible one is met into,
+NUR523, a newtype child that leaves a flexible list's members
+alone, NUR524, and a default the unifier hands out as the type's own
+container, NUR521, each pinned as the kernel has it), with 15 more for
+a default that is mutable handed out fresh, 14 for an instance's field
+read through `dot`, and 6 for a record or an options pattern that waits
+for a pending operand.
+Forty-four are a difference in
 a mechanism both have:
 `core/ts` puts a list argument's quoted BINDING in the args list, where
 the kernel puts the argument (two rows), and hands a waiting word the
@@ -936,7 +963,9 @@ tokens as `${}` (two), leaves a skeleton written as a map member
 unbuilt (one), and compares two skeletons as they are written — where
 the kernel compares its own print of each, so that two with a nested
 element are two values and one with empty literal text is not the one
-without (four, three of them NUR511).
+without (four, three of them NUR511); and it answers the type `FlexMap`
+for a plain map met with it, where the kernel's flexible type is nominal
+and refuses the map as it refuses a list (one).
 Five are a rendering: a splice marker left on the stack prints as each
 engine's own debug dump (NUR416), and a function written into a template
 — a string's, or an XML literal's — is each engine's own summary of it:

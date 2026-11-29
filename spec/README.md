@@ -281,7 +281,14 @@ options map: a source that looks like a type changes roles with the
 target (NUR517), a resource type is read as the source and refused
 (NUR518), and a root type — `Any`, `None`, `Never` — is replaced by the
 operand after it (NUR519); and of a slot: one of `Map` takes a generic
-record schema, which is a type and no map (NUR520).
+record schema, which is a type and no map (NUR520); and of the flexible
+containers: the unifier fills an options type's field with the type's
+own mutable default, where a slot hands out a fresh one (NUR521);
+`FlexList` and `List` have no meet, though one is under the other
+(NUR522); the unifier hands back a plain container, a new flexible one
+or the very one, by the arm (NUR523); a typed-container parameter whose
+child is a newtype leaves a flexible list's members untagged (NUR524);
+and `make` with an options map converts nothing (NUR525).
 Five more
 are recorded and not modelled: a type bound under a newtype is retagged
 into a node that prints as the type that went in (NUR516: the fixture

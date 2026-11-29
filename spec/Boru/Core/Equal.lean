@@ -122,6 +122,7 @@ def scalarFamilyEqual (a b : Value) : Option Bool :=
 def listElems? : Value → Option (List Value)
   | .list xs _ => some xs
   | .typedList _ xs => some xs
+  | .flex _ (.list xs _) => some xs
   | _ => none
 
 /-- A map's members as a reader has them: a key written twice is the
@@ -137,6 +138,7 @@ def mapEntries? : Value → Option (List (String × Value))
   | .map es _ => some es
   | .pairs es => some es
   | .typedMap _ es => some (lastWins es)
+  | .flex _ (.map es _) => some es
   | _ => none
 
 /-- The captured bindings a function's signatures carry. -/
@@ -243,6 +245,19 @@ def exactEqual (a b : Value) : Option Bool :=
         else if xs.isEmpty then some true
         else none
       | .map ea _, .map eb _ => if ea != eb then some false else none
+      -- a FLEXIBLE container is one container too, and the model says
+      -- WHICH: every flexible container made is another, so two are
+      -- equal where they are the one that was made — never a flexible
+      -- container and its plain source, and never two copies, empty or
+      -- not. One the UNIFIER built anew is not said to be any: it is
+      -- none of those a conversion made, it is not another that holds
+      -- something else — and of two such that hold the same, nothing
+      -- can be said here
+      | .flex ia x, .flex ib y =>
+        if ia != 0 && ib != 0 then some (ia == ib)
+        else if ia != ib then some false
+        else if x != y then some false
+        else none
       -- a PAIR is type content — the reader's form for a named member —
       -- and two are equal as types are: by what they hold
       | .pairs _, .pairs _ => some (valuesEqual (a.size + b.size + 4) a b)

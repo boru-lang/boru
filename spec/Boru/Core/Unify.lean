@@ -421,6 +421,16 @@ def optionsDefault (v : Value) : Option Value :=
     else alts.find? fun a => a.isConcrete && !a.isDisjunct
   | v => if v.isNoneShape then some v else if v.isConcrete then some v else none
 
+/-- THE DEFAULTS A MAP LEAVES OUT: each field of the options type the
+    map has no entry for and whose default is a VALUE, in the type's
+    order. -/
+def optionsMissing (fields entries : List (String × Value)) : List (String × Value) :=
+  fields.filterMap fun (k, schema) =>
+    if entries.any (·.1 == k) then none
+    else match optionsDefault schema with
+      | some d => if d.isConcrete && !d.isNoneShape then some (k, d) else none
+      | none => none
+
 /-- AN ARGUMENT AT AN OPTIONS SLOT ARRIVES COMPLETE (core/go
     `FillConcreteOptionDefaults`). Where a parameter's pattern is an
     options type and the argument a plain map, every field the map
@@ -428,17 +438,17 @@ def optionsDefault (v : Value) : Option Value :=
     entries and in the type's order — so the word reads a whole map and
     derives no default itself. The caller's entries stand as written. A
     field whose default is `None` stays absent, and so does a required
-    one. With nothing to add the argument is the one handed. -/
+    one. With nothing to add the argument is the one handed.
+
+    This is the rule for a plain map and a default that holds no mutable
+    state; `Flex.fillOptions` is the whole of it — a FLEXIBLE map
+    arrives complete and flexible, and a default that is mutable
+    arrives fresh. -/
 def fillOptionDefaults (fields : List (String × Value)) (m : Value) : Value :=
-  let filled (entries : List (String × Value)) : Option Value :=
-    let missing := fields.filterMap fun (k, schema) =>
-      if entries.any (·.1 == k) then none
-      else match optionsDefault schema with
-        | some d => if d.isConcrete && !d.isNoneShape then some (k, d) else none
-        | none => none
-    if missing.isEmpty then none else some (.map (entries ++ missing) false)
   match m.unquote with
-  | .map entries _ | .pairs entries => (filled entries).getD m
+  | .map entries _ | .pairs entries =>
+    let missing := optionsMissing fields entries
+    if missing.isEmpty then m else .map (entries ++ missing) false
   | _ => m
 
 /-- THE BASE TYPE OF A DEFAULT (core/go `optionsBaseType`): the scalar
@@ -696,12 +706,32 @@ def unifyRest (o : Oracle) : Nat → Value → Value → Option Value
            if shapeAdmitsWith (fun x y => (unifyInner o fuel (resolveWordsDeep x) (resolveWordsDeep y)).isSome) specs a then some a else none
          | _, _ => none)
       else
+        -- A FLEXIBLE CONTAINER IS OF ITS FAMILY to the rules below — a
+        -- flexible list is a list, a flexible map a map — and what
+        -- differs is said where it differs:
+        --   * the two flexible TYPES are nominal (core/go
+        --     `unifyFlexLiteral`): `FlexList` meets itself, a flexible
+        --     list, and a value tagged under it — and nothing else: not a
+        --     plain list, and not `List`, the type above it;
+        --   * against a TYPED container a flexible one stays flexible —
+        --     a new one, of the members' meets;
+        --   * against another container, member by member, the meet is a
+        --     PLAIN container, flexible or not as the two were.
+        let isFlexList (v : Value) : Bool := match v with | .flex _ (.list _ _) => true | _ => false
+        let isFlexMap (v : Value) : Bool := match v with | .flex _ (.map _ _) => true | _ => false
+        let listy (v : Value) : Bool := v.isListShape || isFlexList v
+        let mapy (v : Value) : Bool := v.isMapShape || isFlexMap v
+        let flexAgainst (t : TypeId) (isF : Value → Bool) (lit other : Value) : Option Value :=
+          if other == lit then some lit
+          else if isF other then some other
+          else if other.isConcrete && conforms other.typeOf t then some other
+          else none
         let aNode := a == .typeLit TNode
         let bNode := b == .typeLit TNode
         if aNode && bNode then some a
         else if aNode || bNode then
           let other := if bNode then a else b
-          if other.isMapShape || other.isListShape then some other
+          if mapy other || listy other then some other
           else match other.bareType? with
             | some t => if conforms t TNode then some other else none
             | none => none
@@ -710,25 +740,39 @@ def unifyRest (o : Oracle) : Nat → Value → Value → Option Value
           let bListLit := b == .typeLit TList
           let aMapLit := a == .typeLit TMap
           let bMapLit := b == .typeLit TMap
-          if a.isListShape || b.isListShape || aListLit || bListLit then
-            if aListLit then (if b.isListShape || bListLit then some b else none)
-            else if bListLit then (if a.isListShape then some a else none)
+          let aFlexListLit := a == .typeLit "Node/List/FlexList"
+          let bFlexListLit := b == .typeLit "Node/List/FlexList"
+          let aFlexMapLit := a == .typeLit "Node/Map/FlexMap"
+          let bFlexMapLit := b == .typeLit "Node/Map/FlexMap"
+          if listy a || listy b || aListLit || bListLit || aFlexListLit || bFlexListLit then
+            if aFlexListLit then flexAgainst "Node/List/FlexList" isFlexList a b
+            else if bFlexListLit then flexAgainst "Node/List/FlexList" isFlexList b a
+            else if aListLit then (if listy b || bListLit then some b else none)
+            else if bListLit then (if listy a then some a else none)
             else match a, b with
               | .typedList ca _, .typedList cb _ =>
                 (unifyInner o fuel ca cb).map (fun c => .typedList c [])
               | .typedList c _, .list elems _ => (unifyAllWith o fuel c elems).map (.list · false)
               | .list elems _, .typedList c _ => (unifyAllWith o fuel c elems).map (.list · false)
-              | .list ea _, .list eb _ => (unifyZip o fuel ea eb).map (.list · false)
+              | .typedList c _, .flex _ (.list elems _) | .flex _ (.list elems _), .typedList c _ =>
+                (unifyAllWith o fuel c elems).map (fun es => .flex 0 (.list es false))
+              | .list ea _, .list eb _ | .flex _ (.list ea _), .list eb _ | .list ea _, .flex _ (.list eb _)
+              | .flex _ (.list ea _), .flex _ (.list eb _) => (unifyZip o fuel ea eb).map (.list · false)
               | _, _ => none
-          else if a.isMapShape || b.isMapShape || aMapLit || bMapLit then
-            if aMapLit then (if b.isMapShape || bMapLit then some b else none)
-            else if bMapLit then (if a.isMapShape then some a else none)
+          else if mapy a || mapy b || aMapLit || bMapLit || aFlexMapLit || bFlexMapLit then
+            if aFlexMapLit then flexAgainst "Node/Map/FlexMap" isFlexMap a b
+            else if bFlexMapLit then flexAgainst "Node/Map/FlexMap" isFlexMap b a
+            else if aMapLit then (if mapy b || bMapLit then some b else none)
+            else if bMapLit then (if mapy a then some a else none)
             else match a, b with
               | .typedMap ca _, .typedMap cb _ =>
                 (unifyInner o fuel ca cb).map (fun c => .typedMap c [])
               | .typedMap c _, .map entries _ => (unifyEntriesWith o fuel c entries).map (.map · false)
               | .map entries _, .typedMap c _ => (unifyEntriesWith o fuel c entries).map (.map · false)
-              | .map ea _, .map eb _ => unifyMaps o fuel ea eb
+              | .typedMap c _, .flex _ (.map entries _) | .flex _ (.map entries _), .typedMap c _ =>
+                (unifyEntriesWith o fuel c entries).map (fun es => .flex 0 (.map es false))
+              | .map ea _, .map eb _ | .flex _ (.map ea _), .map eb _ | .map ea _, .flex _ (.map eb _)
+              | .flex _ (.map ea _), .flex _ (.map eb _) => unifyMaps o fuel ea eb
               | _, _ => none
           else match a, b with
             -- a bounded scalar's own rule, after the containers'
@@ -982,7 +1026,9 @@ def optionsAgainst (o : Oracle) : Nat → List (String × Value) → Value → O
   | fuel + 1, fields, other =>
     match other with
     | .typeLit t => if t == TMap || t == TNode then some (.options fields) else none
-    | .map entries _ =>
+    -- (a FLEXIBLE map is checked as the map it is, and the meet is the
+    -- filled map — a plain one)
+    | .map entries _ | .flex _ (.map entries _) =>
       if entries.any (fun (k, _) => (fields.lookup k).isNone) then none
       else (optionsFill o fuel fields entries).map (.map · false)
     | _ => none
