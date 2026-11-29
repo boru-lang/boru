@@ -703,9 +703,10 @@ def makeNode (o : Oracle) (d : Defs) (target src : Value) : Except BoruError (Va
     `make Integer Any {}` has no options left, and is refused (NUR519,
     as the kernel has it).
 
-    Not specified here: a `Pathon` target and its `abs` option; and a
-    type's own constructor (the `Maker` capability, which the language
-    layer's `behave` installs), which every handler asks first. -/
+    A `Pathon` target is made here too, the `abs` option read
+    (`Make.pathon`). Not specified here: a type's own constructor (the
+    `Maker` capability, which the language layer's `behave` installs),
+    which every handler asks first. -/
 def makeWithOpts (o : Oracle) (d : Defs) (args : List Value) : Except BoruError (Value × Defs) :=
   -- "not yet found" is asked of the operand's PARENT TYPE, and a root —
   -- `Any`, `None`, `Never` — has none: so a root taken as the target is
@@ -759,22 +760,34 @@ def makeWithOpts (o : Oracle) (d : Defs) (args : List Value) : Except BoruError 
           (match Make.record o d fields src useBase with
            | .ok v => pure (v, d)
            | .error e => throw e)
+        -- a PATH is made here, the `abs` option read
         | .typeLit t =>
-          if conforms t "Scalar/Micron" then throw { code := "unmodelled", detail := "make: a Micron target" }
+          if t == "Scalar/Micron/Pathon" then
+            (match Make.pathon src (Make.absOption entries) with
+             | .ok v => pure (v, d)
+             | .error e => throw e)
           else make o d src target
         | _ => make o d src target
     | _ => bad "make: expected concrete options map"
 
 /-- `make` OVER A SCALAR TYPE, WITH OPTIONS (core/go
     `MakeScalarOptsHandler`): the type, the options map, the source.
-    The options are `Pathon`'s; for any other scalar target they are
-    not read, and the type and the source are made as two operands are.
-
-    Not specified here: a `Pathon` target. -/
-def makeScalarOpts (o : Oracle) (d : Defs) (target _opts src : Value) : Except BoruError (Value × Defs) :=
+    The options are `Pathon`'s — `abs` — and the path is made here; for
+    any other scalar target they are not read, and the type and the
+    source are made as two operands are. -/
+def makeScalarOpts (o : Oracle) (d : Defs) (target opts src : Value) : Except BoruError (Value × Defs) :=
   match target.unquote with
   | .typeLit t =>
-    if conforms t "Scalar/Micron" then throw { code := "unmodelled", detail := "make: a Micron target" }
+    if t == "Scalar/Micron/Pathon" then
+      -- (the options as a reader has them: a typed map's retained
+      -- entries, a key written twice the last value written under it)
+      let entries := match opts.unquote.plainPairs.unflex with
+        | .map es _ => es
+        | .typedMap _ es => Equal.lastWins es
+        | _ => []
+      match Make.pathon src (Make.absOption entries) with
+      | .ok v => pure (v, d)
+      | .error e => throw e
     else make o d target src
   | _ => make o d target src
 

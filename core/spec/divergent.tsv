@@ -5616,3 +5616,158 @@ run ; def r ( makeq Entity {q kind: 'k' spec: 's' entity: 'e' } ) ; typeq C ( cl
 run ; def r ( makeq Resource {q kind: 'k' } ) ; def h ( fn [q [q m: p( makeq Options { a: p( r ) } ) ] [q Any ] [q ( m dot a ) eqq r ] ] ) ; h {q }	true	ERROR:undefined_word	and at an options slot
 run ( flexq [q g( usurp ) 1 ] )	(flex [sugar(usurp) 1])	ERROR:undefined_word	a flexible list prints each element on its own: a group modifier's marker is not folded onto the next
 run ( enumq [q [q 9 ] ] ) eqq ( enumq ( flexq [q [q 9 ] ] ) )	true	ERROR:undefined_word	two enumerations are compared as their alternatives print: a flexible list as the plain one
+# --- a path: `make Pathon` with options --------------------------------------------
+# A PATHON is a volume — a Windows drive, `C:`, or none — whether the path is
+# rooted, and its segments (core/go `PathonInfo`). Its identity, payload, parse,
+# print and order are the kernel's; the rest of the Micron family is the base
+# layer's. So a BARE kernel makes one only through `make` WITH AN OPTIONS MAP
+# (`MakeWithOpts`, `MakeScalarOptsHandler` → `MakePathon`): the two-operand form
+# is the family's, and is `unsupported` here.
+run makeq Pathon 'a/b' { }	a/b	ERROR:undefined_word	A PATH of a string: segments split on `/`
+run makeq Pathon '/a/b' { }	/a/b	ERROR:undefined_word	a leading `/` roots it
+run makeq Pathon 'a//b/' { }	a/b	ERROR:undefined_word	empty segments are dropped
+run makeq Pathon '' { }		ERROR:undefined_word	the empty path
+run makeq Pathon '/' { }	/	ERROR:undefined_word	the root
+run makeq Pathon '//a' { }	/a	ERROR:undefined_word	a doubled slash is POSIX too: no network root
+run makeq Pathon 'a\b' { }	a\b	ERROR:undefined_word	a driveless path is POSIX: `\` is an ordinary character
+run makeq Pathon 'a/./b' { }	a/./b	ERROR:undefined_word	`.` is a segment like any other: nothing is cleaned
+run makeq Pathon 'C:\x\y' { }	C:\x\y	ERROR:undefined_word	A DRIVE — a letter and a colon — makes a Windows path
+run makeq Pathon 'C:/x' { }	C:\x	ERROR:undefined_word	either slash separates there, and it prints with `\`
+run makeq Pathon 'C:x' { }	C:x	ERROR:undefined_word	a drive-relative path
+run makeq Pathon 'C:' { }	C:	ERROR:undefined_word	the drive alone
+run makeq Pathon 'C:\' { }	C:\	ERROR:undefined_word	the drive's root
+run makeq Pathon 'c:\x' { }	c:\x	ERROR:undefined_word	the drive letter keeps its case
+run makeq Pathon '1:\x' { }	1:\x	ERROR:undefined_word	a digit is no drive: a POSIX path
+#
+run makeq Pathon [q 'a' 'b' ] { }	a/b	ERROR:undefined_word	A LIST of segments
+run makeq Pathon [q '/a' 'b/c' ] { }	/a/b/c	ERROR:undefined_word	each split on `/`; the first, where it begins with `/`, roots the path
+run makeq Pathon [q 'a' '/b' ] { }	a/b	ERROR:undefined_word	a later one does not
+run makeq Pathon [q 'C:\x' 'y' ] { }	C:\x/y	ERROR:undefined_word	no drive is read from a list
+run makeq Pathon [q '' 'a' ] { }	a	ERROR:undefined_word	an empty segment is dropped
+run makeq Pathon [q ] { }		ERROR:undefined_word	the empty list: the empty path
+run makeq Pathon [q 1 2 ] { }	1/2	ERROR:undefined_word	each element is written as text
+run makeq Pathon [q a b ] { }	a/b	ERROR:undefined_word	a word as its name
+run makeq Pathon [q 1.5 true none ] { }	1.5/true/none	ERROR:undefined_word	a Float, a Boolean, `none`
+run makeq Pathon [ [ 1 2 ] ] { }	[1 2]	ERROR:undefined_word	a list as its print
+run makeq Pathon [ ( makeq Pathon 'x/y' { } ) 'z' ] { }	x/y/z	ERROR:undefined_word	a path as its print, split again
+run makeq Pathon [: String 'a' 'b' ] { }	a/b	ERROR:undefined_word	a typed list's members
+run makeq Pathon [: String ] { }		ERROR:undefined_word	a typed list written bare: the empty path
+run makeq Pathon ( flexq [q 'a' 'b' ] ) { }	a/b	ERROR:undefined_word	a flexible list's
+run makeq Pathon ( tableq ( recq [q {q a: Integer } ] ) ) { }		ERROR:undefined_word	a table type: no elements to read
+#
+run ; typeq S ( refineq String ) ; makeq Pathon ( tagq S 'a/b' ) { }	a/b	ERROR:undefined_word	a string under a newtype of `String`
+run makeq Pathon ( gtq 'a' String ) { }		ERROR:undefined_word	a bounded string type has no text: the empty path
+run makeq Pathon 5 { }	ERROR:type_error	ERROR:undefined_word	REFUSED: a number
+run makeq Pathon none { }	ERROR:type_error	ERROR:undefined_word	`none`
+run makeq Pathon {q a: 1 } { }	ERROR:type_error	ERROR:undefined_word	a map
+run makeq Pathon Integer { }	ERROR:type_error	ERROR:undefined_word	a type
+run makeq Pathon ( makeq Pathon 'a' { } ) { }	ERROR:type_error	ERROR:undefined_word	a path itself: no list and no string
+#
+run makeq Pathon 'a/b' { abs: true }	/a/b	ERROR:undefined_word	THE `abs` OPTION roots the path
+run makeq Pathon [q 'a' ] { abs: true }	/a	ERROR:undefined_word	a list's too
+run makeq Pathon 'C:a\b' { abs: true }	C:\a\b	ERROR:undefined_word	a drive-relative one
+run makeq Pathon '/a' { abs: false }	/a	ERROR:undefined_word	`false` does not unroot one
+run makeq Pathon 'a/b' { abs: 'yes' }	a/b	ERROR:undefined_word	only a Boolean is read
+run makeq Pathon 'a/b' { abs: true x: 1 }	/a/b	ERROR:undefined_word	another key is ignored
+run makeq Pathon 'a/b' { base: true }	a/b	ERROR:undefined_word	`base` is no option of a path
+run makeq Pathon 'a/b' {q abs: true }	a/b	ERROR:undefined_word	a quoted map's `true` is a WORD, which `abs` does not resolve — where `base` does
+run makeq Pathon { abs: true } 'a/b'	/a/b	ERROR:undefined_word	the options before the source: the scalar handler's order
+run makeq 'a/b' Pathon { }	a/b	ERROR:undefined_word	the operands are sorted: the type is the target
+run makeq Pathon 'a/b'	ERROR:unsupported	ERROR:undefined_word	WITHOUT OPTIONS a bare kernel has no path: the family's maker is the base layer's
+run makeq Emailon 'a@b.c' { }	ERROR:unsupported	ERROR:undefined_word	and no other leaf of the family with them
+run ; typeq P2 ( refineq Pathon ) ; makeq P2 'a' { }	ERROR:unsupported	ERROR:undefined_word	a newtype of `Pathon` is no `Pathon` target
+run ; typeq P2 ( refineq Pathon ) ; makeq P2 ( makeq Pathon 'a' { } )	P2({a})	ERROR:undefined_word	`make` of a newtype of `Pathon` TAGS a path
+
+# --- a path: what it is to the core ------------------------------------------------
+# A path prints as it is written. It is ordered by the NATURAL path order
+# (core/go `comparePathons`, NUR012): the volume — none before a drive — then
+# rooted before relative, then segment by segment, a directory just before what
+# it holds. To the unifier, and in a union, two paths with the same volume,
+# rooting and segments are one value. But a bare kernel gives a path NO EXACT
+# OR DEEP EQUALITY: that is the family's behaviour, the base layer's, and here a
+# path is equal to nothing — itself included — while one tagged with a newtype
+# is compared by its content — as the newtype's own equality reads a path.
+run ( makeq Pathon 'a/b' { } ) tcmpq ( makeq Pathon 'a/c' { } )	-1	ERROR:undefined_word	segment by segment
+run ( makeq Pathon 'a' { } ) tcmpq ( makeq Pathon 'a/b' { } )	-1	ERROR:undefined_word	a directory before what it holds
+run ( makeq Pathon 'a/z' { } ) tcmpq ( makeq Pathon 'b' { } )	-1	ERROR:undefined_word	not by the print: `a/z` before `b`
+run ( makeq Pathon '' { } ) tcmpq ( makeq Pathon '/' { } )	1	ERROR:undefined_word	a rooted path before a relative one — the empty path after the root
+run ( makeq Pathon '/z' { } ) tcmpq ( makeq Pathon 'a' { } )	-1	ERROR:undefined_word	
+run ( makeq Pathon 'C:\a' { } ) tcmpq ( makeq Pathon '/z' { } )	1	ERROR:undefined_word	a drive path after every driveless one
+run ( makeq Pathon 'C:\a' { } ) tcmpq ( makeq Pathon 'D:\a' { } )	-1	ERROR:undefined_word	drives in order
+run ( makeq Pathon 'a/b' { } ) tcmpq ( makeq Pathon [q 'a' 'b' ] { } )	0	ERROR:undefined_word	a string and a list of the same segments tie
+run ( makeq Pathon 'a/b' { } ) cmpq ( makeq Pathon 'a/c' { } )	-1	ERROR:undefined_word	the order within the family is the same
+run ( makeq Pathon 'a/b' { } ) cmpq 'a/c'	ERROR:incomparable	ERROR:undefined_word	a path and a string share no family
+run ( makeq Pathon 'a/b' { } ) tcmpq 'a/c'	1	ERROR:undefined_word	in the total order a path is after a string
+run ( makeq Pathon 'b' { } ) tcmpq 5	1	ERROR:undefined_word	and after a number
+run ( makeq Pathon 'a/b' { } ) tcmpq Pathon	1	ERROR:undefined_word	and after its type
+#
+run ; def p ( makeq Pathon 'a' { } ) ; p eqq p	false	ERROR:undefined_word	NO EQUALITY OF ITS OWN: a path is not `eq` to itself here
+run ; def p ( makeq Pathon 'a' { } ) ; p deqq p	false	ERROR:undefined_word	nor `deq`
+run ; def p ( makeq Pathon 'a' { } ) ; p neqq p	true	ERROR:undefined_word	
+run ( makeq Pathon 'a/b' { } ) eqq 'a/b'	false	ERROR:undefined_word	nor to a string
+run ; def p ( makeq Pathon 'a' { } ) ; p tcmpq p	0	ERROR:undefined_word	the order ties it with itself
+run ; typeq P2 ( refineq Pathon ) ; ( tagq P2 ( makeq Pathon 'a' { } ) ) eqq ( tagq P2 ( makeq Pathon 'a' { } ) )	true	ERROR:undefined_word	TAGGED WITH A NEWTYPE a path is equal to itself: the newtype's equality reads its content
+run ; typeq Sc ( refineq Scalar ) ; ( tagq Sc ( makeq Pathon 'a' { } ) ) eqq ( tagq Sc ( makeq Pathon 'a' { } ) )	true	ERROR:undefined_word	a newtype of `Scalar` the same
+run enumq [ ( makeq Pathon 'b' { } ) ( makeq Pathon 'a' { } ) ]	a tor b	ERROR:undefined_word	an enumeration of paths — equal to nothing — is sorted (NUR508)
+run enumq [ ( makeq Pathon 'a' { } ) ( makeq Pathon 'a' { } ) ]	a	ERROR:undefined_word	and loses its repeats
+run enumq [ ( makeq Pathon 'b' { } ) 1 ( makeq Pathon 'a' { } ) ]	1 tor a tor b	ERROR:undefined_word	
+run ; typeq P2 ( refineq Pathon ) ; enumq [ ( tagq P2 ( makeq Pathon 'b' { } ) ) ( tagq P2 ( makeq Pathon 'a' { } ) ) ]	P2({b}) tor P2({a})	ERROR:undefined_word	of tagged ones, which are equal to themselves, kept as written
+#
+run meetq ( makeq Pathon 'a/b' { } ) ( makeq Pathon 'a/b' { } )	a/b	ERROR:undefined_word	THE UNIFIER compares content: two of the same segments meet
+run meetq ( makeq Pathon 'a/b' { } ) ( makeq Pathon [q 'a' 'b' ] { } )	a/b	ERROR:undefined_word	made either way
+run meetq ( makeq Pathon 'C:\x' { } ) ( makeq Pathon 'C:/x' { } )	C:\x	ERROR:undefined_word	either slash
+run meetq ( makeq Pathon 'C:\x' { } ) ( makeq Pathon 'c:\x' { } )	ERROR:fixture_no_meet	ERROR:undefined_word	but the drive's case is content
+run meetq ( makeq Pathon 'a/b' { abs: true } ) ( makeq Pathon '/a/b' { } )	/a/b	ERROR:undefined_word	rooted either way
+run meetq ( makeq Pathon 'a/b' { } ) ( makeq Pathon '/a/b' { } )	ERROR:fixture_no_meet	ERROR:undefined_word	rooting is content
+run meetq ( makeq Pathon 'a/b' { } ) 'a/b'	ERROR:fixture_no_meet	ERROR:undefined_word	a path is no string
+run meetq Pathon ( makeq Pathon 'a/b' { } )	a/b	ERROR:undefined_word	its type takes it
+run meetq ( makeq Pathon 'a/b' { } ) Scalar	a/b	ERROR:undefined_word	and `Scalar`
+run meetq ( makeq Pathon 'a/b' { } ) String	ERROR:fixture_no_meet	ERROR:undefined_word	not `String`
+run meetq d( Pathon String ) ( makeq Pathon 'a' { } )	a	ERROR:undefined_word	a union that names it
+run meetq ( notq Pathon ) ( makeq Pathon 'a' { } )	ERROR:fixture_no_meet	ERROR:undefined_word	its complement refuses it
+run meetq ( notq String ) ( makeq Pathon 'a' { } )	a	ERROR:undefined_word	the complement of `String` takes it
+run ; typeq P2 ( refineq Pathon ) ; meetq P2 ( makeq Pathon 'a/b' { } )	P2	ERROR:undefined_word	a NEWTYPE of `Pathon` against a plain path: the type, as for any newtype of a scalar
+run ; typeq P2 ( refineq Pathon ) ; meetq ( tagq P2 ( makeq Pathon 'a' { } ) ) ( makeq Pathon 'a' { } )	P2({a})	ERROR:undefined_word	a tagged path and the plain one of its content: the tagged one
+#
+run ; typeq Pa ( makeq Pathon 'a' { } ) ; meetq Pa ( makeq Pathon 'a' { } )	a	ERROR:undefined_word	A PATH IS A TYPE'S BODY: the singleton of that path
+run ; typeq Pa ( makeq Pathon 'a' { } ) ; meetq Pa ( makeq Pathon 'b' { } )	ERROR:fixture_no_meet	ERROR:undefined_word	another is no member
+run ; typeq Pa ( makeq Pathon 'a' { } ) ; meetq Pa 'a'	ERROR:fixture_no_meet	ERROR:undefined_word	nor is the string
+run ; typeq Pa ( makeq Pathon 'a' { } ) ; def h ( fn [q [q p:Pa ] [q Any ] [q p ] ] ) ; h ( makeq Pathon 'a' { } )	a	ERROR:undefined_word	a slot of it takes the path
+run ; typeq Pa ( makeq Pathon 'a' { } ) ; def h ( fn [q [q p:Pa ] [q Any ] [q p ] ] ) ; h ( makeq Pathon 'b' { } )	ERROR:signature_error	ERROR:undefined_word	and refuses another
+run ; def h ( fn [q [q p: p( makeq Pathon 'a' { } ) ] [q Any ] [q 'took' ] ] ) ; h 5	'took'	ERROR:undefined_word	WRITTEN AS A PARAMETER'S TYPE it constrains nothing (NUR493's tail)
+#
+run ; def h ( fn [q [q p:Pathon ] [q Any ] [q p ] ] ) ; h ( makeq Pathon 'a/b' { } )	a/b	ERROR:undefined_word	a slot of `Pathon`
+run ; def h ( fn [q [q p:Pathon ] [q Any ] [q p ] ] ) ; h 'a/b'	ERROR:signature_error	ERROR:undefined_word	refuses a string
+run ; def h ( fn [q [q p:String ] [q Any ] [q p ] ] ) ; h ( makeq Pathon 'a/b' { } )	ERROR:signature_error	ERROR:undefined_word	a slot of `String` refuses a path
+run ; def h ( fn [q [q p:Scalar ] [q Any ] [q p ] ] ) ; h ( makeq Pathon 'a/b' { } )	a/b	ERROR:undefined_word	a slot of `Scalar` takes one
+run meetq [: Pathon ] [ ( makeq Pathon 'a/b' { } ) ]	[a/b]	ERROR:undefined_word	a typed list of paths
+#
+run ifq [q makeq Pathon '' { } ] [q 'y' ] [q 'n' ]	'n'	ERROR:undefined_word	TRUTH: the empty path is false
+run ifq [q makeq Pathon '/' { } ] [q 'y' ] [q 'n' ]	'y'	ERROR:undefined_word	the root is not
+run ; typeq P2 ( refineq Pathon ) ; ifq [q tagq P2 ( makeq Pathon '' { } ) ] [q 'y' ] [q 'n' ]	'y'	ERROR:undefined_word	tagged, the empty path prints as its newtype around it, and is true
+run makeq String ( makeq Pathon 'a/b' { } )	'a/b'	ERROR:undefined_word	AS TEXT a path is its print
+run makeq Integer ( makeq Pathon '7' { } )	7	ERROR:undefined_word	read as a number
+run makeq Boolean ( makeq Pathon '' { } )	false	ERROR:undefined_word	as a Boolean
+run makeq Atom ( makeq Pathon 'a/b' { } )	a/b/q	ERROR:undefined_word	as an atom
+run i( 'p=' p( makeq Pathon 'a/b' { } ) )	'p=a/b'	ERROR:undefined_word	in a template
+run x( p p( makeq Pathon 'a/b' { } ) )	<p>a/b</p>	ERROR:undefined_word	in an XML hole
+run ; typeq P2 ( refineq Pathon ) ; makeq String ( tagq P2 ( makeq Pathon 'a' { } ) )	'P2({a})'	ERROR:undefined_word	tagged, the newtype's name around its print
+run [ ( makeq Pathon 'a/b' { } ) ]	[a/b]	ERROR:undefined_word	in a list
+run notq ( makeq Pathon 'a/b' { } )	tnot a/b	ERROR:undefined_word	in a complement
+run flexq ( makeq Pathon 'a/b' { } )	a/b	ERROR:undefined_word	a path is no container
+run makeq ( recq [q {q f: Pathon } ] ) [ ( makeq Pathon 'a' { } ) ]	{f:a}	ERROR:undefined_word	a record field of `Pathon`
+run makeq ( recq [q {q f: Pathon } ] ) [q 'a' ]	ERROR:unsupported	ERROR:undefined_word	a string is not converted to one: the family's maker is the base layer's
+
+# --- a path: what the review of #614 pinned ----------------------------------------
+# A path tagged with a newtype is compared by the newtype's own equality,
+# which reads its content: two that print alike are not equal where one has a
+# drive. And a path is false where its print is `false`, as any value that is
+# no string is.
+run ; typeq P2 ( refineq Pathon ) ; ( tagq P2 ( makeq Pathon 'C:x' { } ) ) eqq ( tagq P2 ( makeq Pathon [q 'C:x' ] { } ) )	false	ERROR:undefined_word	a drive path and a driveless one that print alike are two values
+run ; typeq P2 ( refineq Pathon ) ; ( tagq P2 ( makeq Pathon 'C:x' { } ) ) deqq ( tagq P2 ( makeq Pathon [q 'C:x' ] { } ) )	false	ERROR:undefined_word	deeply too
+run ; typeq P2 ( refineq Pathon ) ; ( tagq P2 ( makeq Pathon 'a/b' { } ) ) eqq ( tagq P2 ( makeq Pathon [q 'a' 'b' ] { } ) )	true	ERROR:undefined_word	the same content, made either way, is one value
+run ; typeq Sc ( refineq Scalar ) ; ( tagq Sc ( makeq Pathon 'a' { } ) ) eqq ( tagq Sc 'a' )	false	ERROR:undefined_word	a path is not a string of its print — where under `Scalar` two other payloads that print alike are equal (NUR506)
+run ; typeq Sc ( refineq Scalar ) ; ( tagq Sc 'true' ) eqq ( tagq Sc true )	true	ERROR:undefined_word	(NUR506, for contrast)
+run ifq [q makeq Pathon 'false' { } ] [q 'y' ] [q 'n' ]	'n'	ERROR:undefined_word	a path that prints `false` is false
+run ifq [q makeq Pathon '/false' { } ] [q 'y' ] [q 'n' ]	'y'	ERROR:undefined_word	one that prints `/false` is not
+run makeq Boolean ( makeq Pathon 'false' { } )	false	ERROR:undefined_word	as a Boolean the same

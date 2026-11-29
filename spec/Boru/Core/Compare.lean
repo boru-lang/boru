@@ -245,7 +245,12 @@ def compareValues : Nat → Value → Value → Ordering
        | .eq =>
          (match prologue with
           | some o => o
-          | none => compare (debugValue wholeA) (debugValue wholeB))
+          | none =>
+            -- two PATHS have an order of their own (core/go
+            -- `comparePathons`)
+            match Pathon.parts? a, Pathon.parts? b with
+            | some pa, some pb => Pathon.order pa pb
+            | _, _ => compare (debugValue wholeA) (debugValue wholeB))
        | o => o)
     | some fam =>
       match prologue with

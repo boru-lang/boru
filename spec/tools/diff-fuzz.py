@@ -86,6 +86,10 @@ FLEX = [["(", "flexq", "[q", "1", "2", "]", ")"], ["(", "flexq", "[q", "1", "2",
         ["(", "meetq", "(", "flexq", "[q", "1", "]", ")", "[:", "Integer", "]", ")"],
         ["(", "(", "flexq", "[q", "[q", "1", "]", "]", ")", "dot", "0", ")"],
         ["FlexList"], ["FlexMap"], ["FlexList"]]
+# a PATH, which a bare kernel makes only with an options map
+PATHS = [["(", "makeq", "Pathon", t, "{", "}", ")"] for t in ["'a/b'", "'/a/b'", "''", "'C:\\x'", "'a'", "'b'"]] + \
+        [["(", "makeq", "Pathon", "[q", "'a'", "'b'", "]", "{", "abs:", "true", "}", ")"],
+         ["(", "makeq", "Pathon", "'a/b'", ")"], ["Pathon"]]
 # names a program may have bound as TYPES (`typeq`): a union, a singleton,
 # a typed list, a map shape, an alias
 USER_TYPES = ["Foo", "One", "Lst", "Shp", "Pos", "Q", "Neg", "Al", "Big", "Pr", "Sg", "Rc", "Op", "Cl", "Sb", "Tb", "Rr", "Sf", "Gb", "Gr", "Ge", "Gd", "Gs", "Gw", "Gf", "En"]
@@ -167,6 +171,9 @@ def gen_item(rng, depth):
     if r < 0.044:
         # a flexible container, a conversion, a flexible type
         return list(rng.choice(FLEX))
+    if r < 0.052:
+        # a path
+        return list(rng.choice(PATHS))
     if depth > 0 and r < 0.16:
         kind = rng.choice(["[", "[q", "p(", "{", "{q", "d(", "[:", "{:", "s(", "g(", "r(", "i(", "x("])
         if kind == "x(":

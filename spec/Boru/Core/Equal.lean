@@ -113,9 +113,18 @@ def scalarFamilyEqual (a b : Value) : Option Bool :=
     -- inherits, which orders such a pair by its print): the String
     -- `'true'` and the Boolean, `1` and `1.0` and `'1'` — and not the two
     -- zeros, which every other number has equal (NUR506)
+    -- — and a PATH among them by its CONTENT, the volume, the rooting
+    -- and the segments, as the newtype's own equality reads a path
+    -- payload: so two paths that print alike are not equal where one
+    -- has a drive, and a path is not equal to a string of its print
     match a, b with
-    | .tagged ta _, .tagged tb _ =>
-      if ta == tb && conforms ta "Scalar" then some (debugValue a == debugValue b) else none
+    | .tagged ta pa, .tagged tb pb =>
+      if ta == tb && conforms ta "Scalar" then
+        match pa, pb with
+        | .pathon _ _ _, .pathon _ _ _ => some (pa == pb)
+        | .pathon _ _ _, _ | _, .pathon _ _ _ => some false
+        | _, _ => some (debugValue a == debugValue b)
+      else none
     | _, _ => none
 
 /-- The elements of a value of the list family. -/

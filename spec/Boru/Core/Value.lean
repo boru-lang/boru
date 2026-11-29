@@ -87,6 +87,10 @@ inductive Value where
   | bool (b : Bool)
   /-- `Scalar/Atom` — a name as data. -/
   | atom (name : String)
+  /-- `Scalar/Micron/Pathon` — a PATH (core/go `PathonInfo`): a volume
+      (a Windows drive, `C:`, or none), whether it is rooted, and its
+      segments. -/
+  | pathon (volume : String) (abs : Bool) (parts : List String)
   /-- The None VALUE: the sole inhabitant of the `None` type. -/
   | none
   /-- A bare lattice node used as a value: a type literal. Types are
@@ -633,6 +637,7 @@ def typeOf : Value → TypeId
   | str s => if s.isEmpty then "Scalar/String/EmptyString" else "Scalar/String/ProperString"
   | bool _ => "Scalar/Boolean"
   | atom _ => "Scalar/Atom"
+  | pathon _ _ _ => "Scalar/Micron/Pathon"
   | none => "None"
   | typeLit t => t
   | named path _ => path
