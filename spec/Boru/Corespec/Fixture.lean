@@ -29,6 +29,28 @@ private def asInt (v : Value) : Int :=
   | .int n => n
   | _ => 0
 
+/-- READ ONE KEY OF A RECEIVER (the fixture's `dot` and `dotr`): a map's
+    member by name — an atom's, or a string — and a list's element by
+    index. What is not there is `none`, or — strict — a refusal. -/
+private def dotRead (word : String) (strict : Bool) (key recv : Value) : Except BoruError Value :=
+  let missing : Except BoruError Value :=
+    if strict then throw { code := "fixture_no_key", detail := word ++ ": nothing there" } else pure .none
+  let name : String := match key.untag with
+    | .atom n => n
+    | .str s => s
+    | _ => ""
+  let found (entries : List (String × Value)) : Except BoruError Value :=
+    match entries.lookup name with
+    | some v => pure v
+    | none => missing
+  match recv.untag with
+  | .list xs _ | .typedList _ xs =>
+    (match key.untag with
+     | .int i => if i < 0 then missing else (match xs[i.toNat]? with | some v => pure v | none => missing)
+     | _ => missing)
+  | .map entries _ | .pairs entries | .typedMap _ entries => found entries
+  | _ => missing
+
 /-- The fixture words, as bindings. -/
 def fixtureDefs : Defs :=
   [ word "addq" [p "a" TInteger, p "b" TInteger] [TInteger] 2,
@@ -156,7 +178,19 @@ def fixtureDefs : Defs :=
     -- `ofq` in the shipped word's own shape — `Box of [Integer]`: the
     -- argument list forward, the schema from the stack — which is the
     -- shape the sugar markers lower to
-    word "ofiq" [p "args" TList, p "schema" TAny (typeArg := true)] [TAny] 1
+    word "ofiq" [p "args" TList, p "schema" TAny (typeArg := true)] [TAny] 1,
+    -- `dot` and `dotr`: the two words a REACH lowers to, by the names the
+    -- kernel itself writes — `m.a` is `( m dot a )`, `m!.a` is `( m dotr
+    -- a )`. The key forward, a bare word there taken as the NAME it is;
+    -- the receiver from the stack: a map read by name, a list by index
+    ("dot", .fn "dot"
+      [.mk [p "key" TAtom (quote := true), p "recv" TMap] [TAny] 1 (.native "dot") false,
+       .mk [p "key" TString, p "recv" TMap] [TAny] 1 (.native "dot") false,
+       .mk [p "key" TInteger, p "recv" TList] [TAny] 1 (.native "dot") false] 0 false),
+    ("dotr", .fn "dotr"
+      [.mk [p "key" TAtom (quote := true), p "recv" TMap] [TAny] 1 (.native "dotr") false,
+       .mk [p "key" TString, p "recv" TMap] [TAny] 1 (.native "dotr") false,
+       .mk [p "key" TInteger, p "recv" TList] [TAny] 1 (.native "dotr") false] 0 false)
   ].zipIdx.map (fun ((n, v), i) =>
     -- each fixture word is one function, with an identity of its own
     (n, [match v with
@@ -459,6 +493,8 @@ def fixtureNatives : Natives :=
     ("genq", .running fun _ run a d => Generic.genList run d (a.getD 0 .none)),
     ("ofq", .asking fun o _ a d => ofSchema o d (a.getD 0 .none) (a.getD 1 .none)),
     ("ofiq", .asking fun o _ a d => ofSchema o d (a.getD 1 .none) (a.getD 0 .none)),
+    ("dot", .plain fun a d => do pure ([← dotRead "dot" false (a.getD 0 .none) (a.getD 1 .none)], d)),
+    ("dotr", .plain fun a d => do pure ([← dotRead "dotr" true (a.getD 0 .none) (a.getD 1 .none)], d)),
     -- `extendsq` and `defaultq` build a parameter's spec
     ("extendsq", .plain fun a d => do pure ([← Generic.extendsOf (a.getD 0 .none) (a.getD 1 .none)], d)),
     ("defaultq", .plain fun a d => do pure ([← Generic.defaultOf (a.getD 0 .none) (a.getD 1 .none)], d)),

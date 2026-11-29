@@ -154,6 +154,7 @@ def canon : Value → String
   | .closeParen => ")"
   | .openParen => "("
   | .frameOpen _ => "("
+  | .reachOpen => "("
   | .dispatchMod val => if val then "/v" else "/q"
   | .endMark => "end"
   | .typeLit t => leafOf t
@@ -272,7 +273,22 @@ def canon : Value → String
   | .quoted (.list elems e) => "(quote " ++ canon (.list elems e) ++ ")"
   | .quoted (.typedList c elems) => "(quote " ++ canon (.typedList c elems) ++ ")"
   | .quoted (.table fields) => "(quote " ++ canon (.table fields) ++ ")"
+  -- a reach held quoted is written as the capture that made it so
+  | .quoted (.reach recv strict keys ev) => "(codequote " ++ canon (.reach recv strict keys ev) ++ ")"
   | .quoted v => canon v
+  -- the reach tag is spent where the value is stepped, and never printed
+  | .reached v => canon v
+  -- A REACH is written as the dot-chain it was (core/go `canonReach`):
+  -- its receiver — `$` where it has none, one token as it is, several in
+  -- parentheses — then each segment, `.` or `!.`, and its key: a
+  -- computed one in parentheses
+  | .reach recv strict keys _ =>
+    (match recv with
+      | [] => "$"
+      | [.endMark] => ";"
+      | [v] => canon v
+      | vs => "(" ++ " ".intercalate (canonGroup none vs) ++ ")")
+    ++ canonSegs strict keys
   -- the application mark is spent where it is stepped, and never printed
   | .applied v => canon v
 
@@ -342,6 +358,17 @@ def debugList : List Value → List String
 def debugEntries : List (String × Value) → List String
   | [] => []
   | (k, v) :: es => (canonKey k ++ ":" ++ debugValue v) :: debugEntries es
+
+/-- A reach's segments: the step, then the key. -/
+def canonSegs : List Bool → List Value → String
+  | _, [] => ""
+  | strict, k :: ks =>
+    (if strict.headD false then "!." else ".")
+    ++ (match k with
+        | .parenExpr items => "(" ++ " ".intercalate (canonGroup none items) ++ ")"
+        | .endMark => ";"
+        | k => canon k)
+    ++ canonSegs strict.tail ks
 
 /-- A generic's arguments, each as a typed container's tag is. -/
 def canonTags : List Value → List String

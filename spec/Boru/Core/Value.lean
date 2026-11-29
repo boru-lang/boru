@@ -253,6 +253,11 @@ inductive Value where
           arguments: resolved where the call was made, they enter the
           frame as stack data, and the step loop skips them -/
        (argSpan : Nat)
+  /-- `Word/__OP` carrying the REACH tag — the open paren of the group a
+      reach lowers to (core/go `SpliceGroupSpan`, `IsReachGroup`). It is
+      an open paren to everything; it is told apart where a function
+      stands alone inside it, and where the group collapses. -/
+  | reachOpen
   /-- `Word/__CP` — the close-paren marker. -/
   | closeParen
   /-- `Word/__ED` — the collection barrier (`end` / `;`). -/
@@ -317,6 +322,20 @@ inductive Value where
       step that meets the mark spends it: it never reaches a binding or a
       container. -/
   | applied (v : Value)
+  /-- `Ideal/Reach` — A REACH (core/go `ReachInfo`): the dot-access node
+      `m.a!.b`. Its receiver is the tokens of the expression reached
+      into — none, for a receiverless reach, a lens; then one segment
+      per step: lenient (`.`) or strict (`!.`), and its key — as
+      written, or a paren expression, which is a COMPUTED key, run when
+      the reach is. `eval` is the parser's reach, which evaluates where
+      it is stepped; one a constructor builds is inert — data until it
+      is applied. -/
+  | reach (receiver : List Value) (strict : List Bool) (keys : List Value) (eval : Bool)
+  /-- A FUNCTION A REACH RESOLVED TO carries the reach group's tag until
+      the step that decides whether it is called (core/go
+      `tagReachCollapsedFn`): an unmarked dot-access to a function is a
+      call, never data another word may claim. -/
+  | reached (v : Value)
 
 /-- WHAT A MOVE CARRIES. A LOOP ON THE TAPE (core/go `Loop`), in one of
     its two modes — or one of the two things a move does that are no
@@ -520,7 +539,7 @@ def isTypeLiteral : Value → Bool
 
 def isWord : Value → Bool | word _ => true | _ => false
 def isForward : Value → Bool | forward _ _ => true | _ => false
-def isOpenParen : Value → Bool | openParen | frameOpen _ => true | _ => false
+def isOpenParen : Value → Bool | openParen | frameOpen _ | reachOpen => true | _ => false
 /-- The inert tokens an open paren carries past it: a call frame's unnamed
     arguments. -/
 def openSpan : Value → Nat | frameOpen k => k | _ => 0
@@ -590,6 +609,7 @@ def typeOf : Value → TypeId
   | word _ => "Word"
   | openParen => "Word/__OP"
   | frameOpen _ => "Word/__OP"
+  | reachOpen => "Word/__OP"
   | closeParen => "Word/__CP"
   | endMark => "Word/__ED"
   | dispatchMod _ => "Word/__DM"
@@ -601,6 +621,8 @@ def typeOf : Value → TypeId
   | move _ _ => "Word/__MV"
   | quoted v => typeOf v
   | applied v => typeOf v
+  | reach _ _ _ _ => "Ideal/Reach"
+  | reached v => typeOf v
 
 /-- The value under any quoting. -/
 def unquote : Value → Value
@@ -654,6 +676,8 @@ def Value.size : Value → Nat
   | .typeBind node _ => 1 + node.size
   | .quoted v => 1 + v.size
   | .applied v => 1 + v.size
+  | .reach recv _ keys _ => 1 + sizeList recv + sizeList keys
+  | .reached v => 1 + v.size
   -- a function and a function shape hold their parameters' PATTERNS,
   -- which the shape rule unifies
   | .fn _ sigs _ _ => 1 + sizeSigs sigs
@@ -695,6 +719,7 @@ def Value.bearsActive : Value → Bool
   | .word _ => true
   | .parenExpr _ => true
   | .splice _ => true
+  | .reach _ _ _ _ => true
   | .list elems _ => bearsActiveList elems
   | .map entries _ => bearsActiveEntries entries
   | .pairs entries => bearsActiveEntries entries
@@ -741,6 +766,8 @@ def Value.mapTypes (f : TypeId → TypeId) : Value → Value
   | .sugar k n nm src head he items => .sugar k n nm src (mapTypesOpt f head) he (mapTypesList f items)
   | .quoted v => .quoted (v.mapTypes f)
   | .applied v => .applied (v.mapTypes f)
+  | .reach recv strict keys ev => .reach (mapTypesList f recv) strict (mapTypesList f keys) ev
+  | .reached v => .reached (v.mapTypes f)
   | .fn name sigs ident pred => .fn name (mapTypesSigs f sigs) ident pred
   | .fnShape sigs => .fnShape (mapTypesSigs f sigs)
   | .record fields => .record (mapTypesEntries f fields)

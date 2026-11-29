@@ -135,6 +135,7 @@ def findCloseAfter (tape : List Value) (openIdx : Nat) : Option Nat :=
     | [], _, _ => none
     | .openParen :: rest, i, depth => go rest (i + 1) (depth + 1)
     | .frameOpen _ :: rest, i, depth => go rest (i + 1) (depth + 1)
+    | .reachOpen :: rest, i, depth => go rest (i + 1) (depth + 1)
     | .closeParen :: rest, i, depth => if depth == 0 then some i else go rest (i + 1) (depth - 1)
     | _ :: rest, i, depth => go rest (i + 1) depth
   go (tape.drop (openIdx + 1)) (openIdx + 1) 0
@@ -181,7 +182,7 @@ def openBefore (tape : List Value) : Nat → Option Nat
   | 0 => none
   | i + 1 =>
     match tape[i]? with
-    | some .openParen | some (.frameOpen _) => some i
+    | some .openParen | some (.frameOpen _) | some .reachOpen => some i
     | _ => openBefore tape i
 
 /-- Is a parked forward's NEXT slot a name-capturing (`/q`) one. -/
@@ -332,7 +333,7 @@ def wouldWiden (o : Oracle) (tape : List Value) (defs : Defs) (sigs : List Sig) 
   if wider.isEmpty then false
   else match tape[idx]? with
     | none | some .endMark | some .closeParen | some (.forward _ _) | some (.dispatchMod _) => false
-    | some .openParen | some (.frameOpen _) | some (.parenExpr _) => true
+    | some .openParen | some (.frameOpen _) | some .reachOpen | some (.parenExpr _) => true
     | some (.word w) =>
       if w.forceVal then claims (.fn "" [] 0 false)
       else match defs.top? w.name with
@@ -528,6 +529,17 @@ def bodySugarsOpt : Option Value → List String
   | some v => bodySugars v
 end
 
+/-- WHAT A REACH LOWERS TO (core/go `lowerReach`): its receiver's tokens,
+    then for each segment the word `dot` — or `dotr`, the strict one —
+    and the key. The names are the kernel's own; the words are the
+    host's. The chain stands in a group of its own, whose open paren
+    carries the reach's tag. -/
+def lowerReach (recv : List Value) (strict : List Bool) (keys : List Value) : List Value :=
+  let rec segs : List Bool → List Value → List Value
+    | _, [] => []
+    | st, k :: ks => .word { name := if st.headD false then "dotr" else "dot" } :: k :: segs st.tail ks
+  .reachOpen :: recv ++ segs strict keys ++ [.closeParen]
+
 /-- WHAT A SPLICE MARKER CONTRIBUTES (core/go `SpliceExpand`): a plain
     list gives its top-level elements — pending or quoted, it is only a
     carrier here — and any other value gives itself. Nothing is evaluated:
@@ -682,7 +694,7 @@ def stepToken (nat : Natives) : Nat → Engine → Except BoruError Engine
     | some (.forward _ _) => pure { e with ptr := e.ptr + 1 }
     -- an open paren is stepped PAST, and past the inert arguments a call
     -- frame's carries (core/go `stepPastOpenParen`)
-    | some .openParen => pure { e with ptr := e.ptr + 1 }
+    | some .openParen | some .reachOpen => pure { e with ptr := e.ptr + 1 }
     | some (.frameOpen span) => pure { e with ptr := e.ptr + 1 + span }
     | some .closeParen => stepCloseParen nat fuel e
     | some .endMark => stepEnd nat fuel e
@@ -947,7 +959,7 @@ def collectWalk (nat : Natives) :
       | some tok =>
         if scanBoundary tok then pure e
         else match tok with
-          | .openParen | .frameOpen _ =>
+          | .openParen | .frameOpen _ | .reachOpen =>
             if !consumes then pure e
             else do
               let e ← evalParenGroupAt nat fuel e scanIdx
@@ -979,6 +991,16 @@ def collectWalk (nat : Natives) :
               | .ok toks =>
                 collectWalk nat fuel binder { e with tape := splice e.tape scanIdx 1 toks } sigs viable pos scanIdx
               | .error err => if headForm then throw err else pure e
+          | .reach recv strict keys true =>
+            -- A REACH in the window is a navigation that yields one
+            -- value, not a boundary: it is lowered to its group and
+            -- read again, to be evaluated as a group is — unless an
+            -- overload captures this position raw, for which it stays
+            -- as written
+            if keepsParen then collectWalk nat fuel binder e sigs viable (pos + 1) (scanIdx + 1)
+            else
+            collectWalk nat fuel binder
+              { e with tape := splice e.tape scanIdx 1 (lowerReach recv strict keys) } sigs viable pos scanIdx
           | .parenExpr items =>
             -- at a raw-capture position it stays code, for the overload
             -- that captures it
@@ -1033,7 +1055,7 @@ def groupLoop (nat : Natives) : Nat → Engine → Nat → Nat → Except BoruEr
     if depth == 0 then pure e
     else match e.tok? e.ptr with
       | none => pure e
-      | some .openParen => groupLoop nat fuel { e with ptr := e.ptr + 1 } scanIdx (depth + 1)
+      | some .openParen | some .reachOpen => groupLoop nat fuel { e with ptr := e.ptr + 1 } scanIdx (depth + 1)
       | some (.frameOpen span) => groupLoop nat fuel { e with ptr := e.ptr + 1 + span } scanIdx (depth + 1)
       | some .closeParen =>
         if e.sealed && e.ptr + 1 == e.tape.length then pure e
@@ -1080,6 +1102,10 @@ def stepLiteral (nat : Natives) : Nat → Engine → Except BoruError Engine
     let valIdx := e.ptr
     match e.tok? valIdx with
     | none => pure e
+    | some (.reached inner) =>
+      -- THE REACH TAG is spent by the step that meets it (core/go
+      -- `execFnDefLiteral`): the value is stepped again as itself
+      pure { e with tape := setAt e.tape valIdx inner }
     | some (.applied inner) =>
       -- THE APPLICATION MARK is spent by the step that meets it (core/go
       -- `takeAppliedMark`), whatever follows: on a function with nothing
@@ -1104,8 +1130,11 @@ def stepLiteral (nat : Natives) : Nat → Engine → Except BoruError Engine
       -- name, and to its use anywhere else. A marker that is data — one
       -- held quoted, or one arriving at a word that captures raw — is a
       -- value like any other
+      -- A REACH the parser wrote is lowered the same way, to the group
+      -- of its `dot` chain (core/go `stepToken`, `stepLiteral`): one that
+      -- is inert, or held quoted, is data
       let expands := match val with
-        | .parenExpr _ | .sugar _ _ _ _ _ _ _ => !pendingWantsRawParen e.tape e.ptr
+        | .parenExpr _ | .sugar _ _ _ _ _ _ _ | .reach _ _ _ true => !pendingWantsRawParen e.tape e.ptr
         | _ => false
       if expands then
         match val with
@@ -1116,6 +1145,8 @@ def stepLiteral (nat : Natives) : Nat → Engine → Except BoruError Engine
           match Sugar.expansion e.defs headForm val with
           | .ok toks => pure { e with tape := splice e.tape valIdx 1 toks }
           | .error err => throw err
+        | .reach recv strict keys _ =>
+          pure { e with tape := splice e.tape valIdx 1 (lowerReach recv strict keys) }
         | _ => pure e
       else
       match pendingForwardIdx e.tape e.ptr with
@@ -1128,6 +1159,21 @@ def stepLiteral (nat : Natives) : Nat → Engine → Except BoruError Engine
         | .splice payload => pure { e with tape := splice e.tape valIdx 1 (spliceExpand payload) }
         | .dispatchMod _ => pure { e with tape := removeAt e.tape valIdx }
         | .fn name sigs _ _ =>
+          -- ALONE INSIDE A REACH'S GROUP A FUNCTION IS NOT CALLED (core/go
+          -- `execFnDefLiteral`): the group's job is to produce the value,
+          -- and the call belongs to whatever encloses it — where its
+          -- arguments are. It is stepped past, and the collapse of the
+          -- group re-steps it there. The exception is a function that
+          -- takes NO argument in any signature: the dot-read of one is a
+          -- PROPERTY, called where it stands — unless a `/v` or `/q`
+          -- marker after the group says the read is of the function
+          let aloneInReach := valIdx > 0 && (e.tok? (valIdx - 1)) == some .reachOpen
+            && (e.tok? (valIdx + 1)) == some .closeParen
+          let zeroOnly := !sigs.isEmpty && sigs.all (fun s => s.arity == 0)
+          let marked := match e.tok? (valIdx + 2) with
+            | some (.dispatchMod _) => true
+            | _ => false
+          if aloneInReach && (!zeroOnly || marked) then pure { e with ptr := e.ptr + 1 } else
           -- a function value at the pointer is a CALL, unless a `/v` or
           -- `/q` marker right after it says it is data
           match e.tok? (valIdx + 1) with
@@ -1413,8 +1459,21 @@ def stepCloseParen (nat : Natives) : Nat → Engine → Except BoruError Engine
           -- THE PAREN RE-STEP RULE: a group that collapses to ONE value,
           -- a function, PLACES it — the pointer steps past, and it is
           -- not called on what stands outside the group
+          -- A REACH'S GROUP is the one exclusion: its re-step IS the
+          -- dispatch — an unmarked dot-access to a function is a call —
+          -- and a NAMED function it resolved to carries the group's tag
+          -- to that step (core/go `fnReturnPark`, `tagReachCollapsedFn`)
+          let wasReach := (e.tape[openIdx]?) == some .reachOpen
+          let one := closeIdx == openIdx + 2
+          let tape :=
+            if wasReach && one then
+              (match tape[openIdx]? with
+               | some (.fn name sigs ident pred) =>
+                 if name.isEmpty then tape else setAt tape openIdx (.reached (.fn name sigs ident pred))
+               | _ => tape)
+            else tape
           let park :=
-            if closeIdx == openIdx + 2 then
+            if one && !wasReach then
               (match tape[openIdx]? with | some (.fn _ _ _ _) => 1 | _ => 0)
             else 0
           pure { e with tape := tape, ptr := openIdx + park }
@@ -1443,7 +1502,7 @@ def regionSteps (nat : Natives) : Nat → Engine → Except BoruError Engine
   | fuel + 1, e =>
     if e.ptr + 1 ≥ e.tape.length then pure e
     else match e.tok? e.ptr with
-      | some .openParen => regionSteps nat fuel { e with ptr := e.ptr + 1 }
+      | some .openParen | some .reachOpen => regionSteps nat fuel { e with ptr := e.ptr + 1 }
       | some (.frameOpen span) => regionSteps nat fuel { e with ptr := e.ptr + 1 + span }
       | _ => do
         let e ← stepToken nat fuel e
@@ -1479,7 +1538,7 @@ def stepsToClose (nat : Natives) : Nat → Engine → Nat → Except BoruError E
     | some closeIdx =>
       if e.ptr ≥ closeIdx then pure e
       else match e.tok? e.ptr with
-        | some .openParen => stepsToClose nat fuel { e with ptr := e.ptr + 1 } openIdx
+        | some .openParen | some .reachOpen => stepsToClose nat fuel { e with ptr := e.ptr + 1 } openIdx
         | some (.frameOpen span) => stepsToClose nat fuel { e with ptr := e.ptr + 1 + span } openIdx
         | _ => do
           let e ← stepToken nat fuel e
@@ -2011,7 +2070,7 @@ def orphanSteps (nat : Natives) : Nat → Engine → Except BoruError Engine
   | fuel + 1, e =>
     if e.ptr ≥ e.tape.length then pure e
     else match e.tok? e.ptr with
-      | some .openParen => orphanSteps nat fuel { e with ptr := e.ptr + 1 }
+      | some .openParen | some .reachOpen => orphanSteps nat fuel { e with ptr := e.ptr + 1 }
       | some (.frameOpen span) => orphanSteps nat fuel { e with ptr := e.ptr + 1 + span }
       | _ => do
         let e ← stepToken nat fuel e
