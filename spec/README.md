@@ -238,9 +238,12 @@ record's maps taken, only with one (NUR496) — and a parameter declared
 `Options` takes whatever sits at `Map` and is not a bare node, a type
 written out among it, which a return declared `Options` refuses
 (NUR497).
-One more
-is recorded and not modelled: `make Integer` of a number text beyond 64
-bits is the processor's answer (NUR452). And on four the specification
+Two more
+are recorded and not modelled: `make Integer` of a number text beyond 64
+bits is the processor's answer (NUR452); and a type parameter whose
+bound is a union holding the parameter itself ends the kernel's process
+when the schema is instantiated — the model does not yet read a bound
+that holds its own parameter at all (NUR498). And on four the specification
 states the rule where the kernel departs from it, with no row to pin
 them: a predicate's verdict memo hands a repeated candidate back as
 itself (NUR455); a function called between `gen` and its constructor
