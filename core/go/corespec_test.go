@@ -136,6 +136,12 @@ func coreSpecToken(tok string) Value {
 		// (REFERENCE.md:415); the corpus uses the punctuation so a row can
 		// still name a WORD called end.
 		return NewEnd()
+	case "/v", "/q":
+		// A DISPATCH-MODIFIER MARKER (`Word/__DM`) on its own: what the
+		// parser leaves after a GROUP written with the suffix — `(f)/v`,
+		// `m.f/v` — where a word carries its modifier itself. It says the
+		// value before it is the reference, not a call.
+		return NewDispatchMod(DispatchModInfo{Val: tok == "/v", Quote: tok == "/q"})
 	}
 	// `name/q` is the ATOM `name`, as the parser reads the suffix (it hands
 	// over the atom, not a word that makes one). A token with a colon —

@@ -86,6 +86,10 @@ def token (tok : String) : Value :=
         if tok == "(" then .openParen
         else if tok == ")" then .closeParen
         else if tok == ";" then .endMark
+        -- a DISPATCH-MODIFIER MARKER on its own: what the parser leaves
+        -- after a GROUP written with the suffix — `(f)/v`, `m.f/v`
+        else if tok == "/v" then .dispatchMod true
+        else if tok == "/q" then .dispatchMod false
         -- `name/q` is the ATOM `name`, as the parser reads the suffix; a
         -- token with a colon (`n:Atom/q`) stays the word it is
         else if tok.endsWith "/q" && tok.length > 2 && !tok.contains ':' then

@@ -1008,10 +1008,18 @@ def collectWalk (nat : Natives) :
               -- HEAD, and the walk stops as it does at a function word
               -- (core/go `IsReachCallHead`); one with nothing to claim is
               -- an operand — the reference it is — and its tag is spent
-              let head := match e.tok? scanIdx with
+              -- A `/v` OR `/q` MARKER RIGHT AFTER THE GROUP qualifies the
+              -- group's value and is never an argument of its own: it is
+              -- taken off here, and the value is the reference — an
+              -- operand, whatever it would claim
+              let marked := match e.tok? (scanIdx + 1) with
+                | some (.dispatchMod _) => true
+                | _ => false
+              let e := if marked then { e with tape := removeAt e.tape (scanIdx + 1) } else e
+              let head := !marked && (match e.tok? scanIdx with
                 | some (.reached (.fn _ fsigs _ _)) =>
                   reachWouldClaim (oracleAt nat fuel e.defs) e.tape e.defs fsigs (scanIdx + 1)
-                | _ => false
+                | _ => false)
               if head then pure e else
               let e := match e.tok? scanIdx with
                 | some (.reached inner) => { e with tape := setAt e.tape scanIdx inner }

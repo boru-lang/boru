@@ -141,6 +141,9 @@ function token(tok: string): Value {
   if (tok === ";") return newEnd();
   // `name/q` is the ATOM `name`, as the parser reads the suffix. A token
   // with a colon (`n:Atom/q`) stays the word it is.
+  // A DISPATCH-MODIFIER MARKER on its own: what the parser leaves after a
+  // GROUP written with the suffix — `(f)/v`, `m.f/v`.
+  if ("/v" === tok || "/q" === tok) return newDispatchMod({ val: "/v" === tok, quote: "/q" === tok });
   if (tok.length > 2 && tok.endsWith("/q") && !tok.includes(":")) return newAtom(tok.slice(0, -2));
   // `name/N`, `name/s`, `name/f`, `name/Ns`, `name/Nf`: a word with
   // call-site modifiers, as the parser would hand it over. A slash whose
