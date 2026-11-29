@@ -45,7 +45,7 @@ def TShape : TypeId := "Type/FunctionSignature"
 /-- A signature of the given parameter and return types; its parameters
     have no names and its body is empty. -/
 def sigOf (ps rs : List TypeId) : Sig :=
-  .mk (ps.map fun t => .mk "" t none false false false {}) rs ps.length (.boru [] [] false none []) false
+  .mk (ps.map fun t => .mk "" t none false false false {}) rs ps.length (.boru [] [] false none [] []) false
 
 def shape (specs : List Sig) : Value := .fnShape specs
 def fnOf (ident : Nat) (sigs : List Sig) : Value := .fn "" sigs ident false
@@ -76,7 +76,7 @@ theorem inputs_are_contravariant_and_returns_covariant :
     not. -/
 theorem an_optional_parameter_must_be_optional :
     (let opt (o : Bool) : Sig :=
-       .mk [.mk "n" TInteger none false false o {}] [TInteger] 1 (.boru [] [] false none []) false
+       .mk [.mk "n" TInteger none false false o {}] [TInteger] 1 (.boru [] [] false none [] []) false
      sigSatisfies (opt true) (opt true) && sigSatisfies (opt true) (opt false) &&
      !sigSatisfies (opt false) (opt true) && sigSatisfies (opt false) (opt false)) = true := by
   native_decide
@@ -279,10 +279,10 @@ theorem nur444_a_function_shape_prints_as_a_dump :
        == "FunctionSignature({[{[{ Integer <nil> false false} { String <nil> false false}] [Integer]}]})" &&
      canon (shape [sigOf [TInteger] [TInteger], sigOf [TString] [TString]])
        == "FunctionSignature({[{[{ Integer <nil> false false}] [Integer]} {[{ String <nil> false false}] [String]}]})" &&
-     canon (shape [.mk [.mk "n" TInteger none false false true {}] [TInteger] 1 (.boru [] [] false none []) false])
+     canon (shape [.mk [.mk "n" TInteger none false false true {}] [TInteger] 1 (.boru [] [] false none [] []) false])
        == "FunctionSignature({[{[{n Integer <nil> true false}] [Integer]}]})" &&
      canon (shape [sigOf [] [TInteger]]) == "FunctionSignature({[{[] [Integer]}]})" &&
-     canon (shape [.mk [.mk "n" TAtom none true false false {}] [TAtom] 1 (.boru [] [] false none []) false])
+     canon (shape [.mk [.mk "n" TAtom none true false false {}] [TAtom] 1 (.boru [] [] false none [] []) false])
        == "FunctionSignature({[{[{n Atom <nil> false true}] [Atom]}]})" &&
      canon (.typedList i2i []) == "[:FunctionSignature({[{[{ Integer <nil> false false}] [Integer]}]})]" &&
      canon named == "I2I" && coerceBoolean i2i) = true := by
@@ -350,7 +350,7 @@ theorem nur446_def_over_a_shape_removes_a_definition :
 
 /-- A signature of one parameter that carries a pattern. -/
 def sigPat (t : TypeId) (pattern : Value) : Sig :=
-  .mk [.mk "" t (some pattern) false false false {}] [TInteger] 1 (.boru [] [] false none []) false
+  .mk [.mk "" t (some pattern) false false false {}] [TInteger] 1 (.boru [] [] false none [] []) false
 
 /-- AS THE KERNEL HAS IT (NUR447): THE SHAPE RULE DOES NOT READ A
     FUNCTION'S OWN PATTERN. Where both parameters carry a pattern the two

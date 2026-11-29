@@ -161,7 +161,7 @@ partial def item : List String → Except String (Value × List String)
         -- place it was written
         -- its frame-state question is answered when the row is read
         -- (`install`, below): the item itself does not know the bindings
-        pure (.fn "__corespec_fn" [.mk ps [rt] ps.length (.boru elems [] false none []) false]
+        pure (.fn "__corespec_fn" [.mk ps [rt] ps.length (.boru elems [] false none [] []) false]
                 (1000 + rest.length) false, rest)
       | _, _ => throw "fn( body must be a list closed by )"
     | none => throw "fn( types must be corpus-known type names"
@@ -216,9 +216,9 @@ partial def install (defs : Defs) : Value → Value
   | .typedMap child entries => .typedMap (install defs child) (entries.map fun (k, v) => (k, install defs v))
   | v => v
 partial def installSig (defs : Defs) : Sig → Sig
-  | .mk ps rs b (.boru body captured anonymous none rpats) full =>
+  | .mk ps rs b (.boru body captured anonymous none rpats gen) full =>
     let body := body.map (install defs)
-    .mk ps rs b (.boru body captured anonymous (some (bodyNeedsFrameState defs body)) rpats) full
+    .mk ps rs b (.boru body captured anonymous (some (bodyNeedsFrameState defs body)) rpats gen) full
   | s => s
 end
 

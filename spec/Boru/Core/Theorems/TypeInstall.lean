@@ -206,7 +206,7 @@ theorem a_union_answers_as_its_alternatives :
 
 /-- A signature of one parameter, of a builtin type or of a named one. -/
 def slotSig (t : TypeId) (pat : Option Value) : Sig :=
-  .mk [.mk "n" t pat false false false {}] [TAny] 1 (.boru [] [] false none []) false
+  .mk [.mk "n" t pat false false false {}] [TAny] 1 (.boru [] [] false none [] []) false
 def nodeSig (n : Value) : Sig := slotSig n.typeOf (some n)
 
 /-- A NAMED TYPE IS TRIED BEFORE THE BUILTINS OF ITS BRANCH, and before
@@ -378,11 +378,11 @@ theorem nur420_an_omitted_parameter_of_a_named_type_is_given_a_base_value_unaske
     ([1, 7, -3].all fun (k : Int) =>
       let n := node "One" (.int k)
       let s : Sig := .mk [.mk "n" n.typeOf (some n) false false true {}] [TAny] 1
-        (.boru [w "n"] [] false none []) false
+        (.boru [w "n"] [] false none [] []) false
       let expanded := FnSpec.expandOptional "g" s
       expanded.length == 2 && !memberMatch n (.int 0) &&
       (match expanded[1]? with
-       | some (Sig.mk [] _ _ (Impl.boru body _ _ _ _) _) => body == [w "g", .int 0]
+       | some (Sig.mk [] _ _ (Impl.boru body _ _ _ _ _) _) => body == [w "g", .int 0]
        | _ => false)) = true := by
   native_decide
 

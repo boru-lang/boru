@@ -999,17 +999,34 @@ func coreSpecRegistry(t *testing.T) *Registry {
 		Params:  []FnParam{{Name: "spec", Type: TList}},
 		Returns: []*Type{TFunction},
 		Impl: Go(func(a []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
+			// TYPE PARAMETERS a `genq` left pending make this a GENERIC
+			// function (basic's FnHandler and FnConstruct): the placeholders
+			// are bound while the reader resolves the signatures, so `x:T`
+			// is typed by the placeholder's node; then they are unbound, and
+			// the spec rides the function — each call infers what they stand
+			// for from its arguments and binds them for the body.
+			spec := reg.TakePendingGen()
+			fail := func(err error) ([]Value, error) {
+				if spec != nil {
+					PopGenBindings(reg, spec)
+				}
+				return nil, err
+			}
 			l, err := AsList(a[0])
 			if err != nil {
-				return nil, coreSpecNotAList("fn", a[0])
+				return fail(coreSpecNotAList("fn", a[0]))
 			}
 			elems := l.Slice()
 			if len(elems) == 0 || len(elems)%3 != 0 {
-				return nil, &BoruError{Code: "fn_invalid_spec", Detail: "fn: list length must be a non-zero multiple of 3"}
+				return fail(&BoruError{Code: "fn_invalid_spec", Detail: "fn: list length must be a non-zero multiple of 3"})
 			}
 			info, err := ParseFnDef(reg, elems)
 			if err != nil {
-				return nil, &BoruError{Code: "fn_invalid_spec", Detail: err.Error()}
+				return fail(&BoruError{Code: "fn_invalid_spec", Detail: err.Error()})
+			}
+			if spec != nil {
+				PopGenBindings(reg, spec)
+				info.Gen = spec
 			}
 			return []Value{NewFunction(info)}, nil
 		}),

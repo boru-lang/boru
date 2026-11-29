@@ -42,7 +42,7 @@ open Boru.Core.Counted (w ws outWith ints forq)
     one — all of them `Any`, every one collectable forward, one return. -/
 def fnv (name : String) (params : List String) (body : List Value) (ident : Nat) : Value :=
   .fn name [.mk (params.map fun p => .mk p TAny none false false false {}) [TAny] params.length
-    (.boru body [] false none []) false] ident false
+    (.boru body [] false none [] []) false] ident false
 
 /-- The fixture with `f` bound. -/
 def withF (params : List String) (body : List Value) : Defs :=
@@ -94,7 +94,7 @@ theorem unnamed_arguments_stand_in_signature_order :
     as a function that was written and never bound has none. -/
 def pairFn (name : String) : Value :=
   .fn name [.mk [.mk "" TInteger none false false false {}, .mk "" TString none false false false {}]
-    [TAny] 2 (.boru [w "argsq"] [] false none []) false] 9104 false
+    [TAny] 2 (.boru [w "argsq"] [] false none [] []) false] 9104 false
 
 /-- A FUNCTION VALUE READS THE STACK AS ITS WORD DOES. Met where it stands
     — handed back by a word, read out of a container — a function takes

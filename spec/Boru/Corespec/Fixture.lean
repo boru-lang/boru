@@ -367,11 +367,17 @@ def fixtureNatives : Natives :=
       | .atom n => pure ([], FnSpec.install d n (a.getD 1 .none))
       | _ => throw { code := "type_error", detail := "def: not an atom" }),
     ("fn", .plain fun a d => do
+      -- TYPE PARAMETERS a `genq` left pending make this a GENERIC
+      -- function: the specification is read while they are bound, so a
+      -- slot `x:T` is typed by the placeholder
+      let pending := d.pendingGen?
+      let d := d.clearPendingGen
       let elems ← elemsOf "fn" (a.getD 0 .none)
       if elems.isEmpty || elems.length % 3 != 0 then
         throw { code := "fn_invalid_spec", detail := "fn: list length must be a non-zero multiple of 3" }
       match FnSpec.parseTriples d elems with
       | .ok sigs =>
+        let (sigs, d) := Generic.genericFn pending sigs d
         let (ident, d) := d.freshIdent
         pure ([.fn "" sigs ident false], d)
       | .error "unmodelled" => throw { code := "unmodelled", detail := "fn: a specification outside the model" }
@@ -518,13 +524,13 @@ def fixtureNatives : Natives :=
         -- enclosing frame has bound
         let (ident, d) := d.freshIdent
         let sig := Sig.mk [.mk name TAny none false false false {}] [TAny] 1
-          (.boru body (computeCaptures d [name] body) true none []) false
+          (.boru body (computeCaptures d [name] body) true none [] []) false
         pure ([.fn "" [sig] ident false], d)
       | _ => throw { code := "type_error", detail := "afn: the parameter is a name" }),
     ("afn0q", .plain fun a d => do
       let body ← elemsOf "afn0q" (a.getD 0 .none)
       let (ident, d) := d.freshIdent
-      let sig := Sig.mk [] [TAny] 0 (.boru body (computeCaptures d [] body) true none []) false
+      let sig := Sig.mk [] [TAny] 0 (.boru body (computeCaptures d [] body) true none [] []) false
       pure ([.fn "" [sig] ident false], d)),
     -- THE APPLICATION MARK (core/go `MarkApplied`): on an anonymous
     -- function whose every signature takes nothing; any other value is
@@ -534,7 +540,7 @@ def fixtureNatives : Natives :=
       let marks := match v with
         | .fn _ sigs _ _ =>
           !sigs.isEmpty && sigs.all fun s => s.arity == 0 &&
-            (match s.impl with | .boru _ _ true _ _ => true | _ => false)
+            (match s.impl with | .boru _ _ true _ _ _ => true | _ => false)
         | _ => false
       pure ([if marks then .applied v else v], d)),
     ("depthq", .fullStack fun _ stack => pure (stack ++ [.int stack.length])),

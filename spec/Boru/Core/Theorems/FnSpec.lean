@@ -301,7 +301,7 @@ theorem a_host_word_survives_a_redefinition :
     and the install answers it for every signature it compiles. -/
 theorem the_install_answers_the_frame_question :
     (let open? (s : Sig) : Bool := match s with
-       | .mk _ _ _ (.boru _ _ _ fs _) _ => fs.isNone
+       | .mk _ _ _ (.boru _ _ _ fs _ _) _ => fs.isNone
        | _ => false
      let spec := triple [w "n?:Integer"] [] [w "def", w "y", w "n", .endMark, w "y"]
      (read spec).all open? &&

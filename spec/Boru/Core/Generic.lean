@@ -15,12 +15,14 @@
   made when the schema it stands in is instantiated — and the INFERENCE
   of a schema's arguments from a value (`make Schema {...}`, the typed
   bind under a schema) — of a record, of a class and of a FUNCTION
-  SHAPE. A bound that names its own parameter, and a schema of a
-  function (a generic call), are not.
+  SHAPE — and the generic FUNCTION a `gen` before `fn` makes, whose
+  calls infer its parameters (`Infer.lean`, and the frame in
+  `Engine.lean`). A bound that names its own parameter is not.
 -/
 import Boru.Core.TypeInstall
 import Boru.Core.Engine
 import Boru.Core.Make
+import Boru.Core.Infer
 
 namespace Boru.Core
 namespace Generic
@@ -209,6 +211,23 @@ def wrapSchema (spec : Option (List Value)) (kind : Nat) (built : Except BoruErr
       let d := names.reverse.foldl (fun d n => d.pop n) d
       let (ident, d) := d.freshIdent
       .ok ([.schema "Type" ident "" specs (vs.headD .none) kind], d)
+
+/-- FINISH A FUNCTION A `gen` CAME BEFORE (basic's `FnConstruct`): the
+    placeholders the parameters were bound to are unbound, and the specs
+    ride every signature of the function — a GENERIC function, whose
+    calls infer what the parameters stand for (`Defs.bindInferred`). With
+    no parameters pending the function is as it was read. -/
+def genericFn (spec : Option (List Value)) (sigs : List Sig) (d : Defs) : List Sig × Defs :=
+  match spec with
+  | none => (sigs, d)
+  | some entries =>
+    let names := entries.filterMap fun e => match e with | .list [.str n, _] _ => some n | _ => none
+    let specs := entries.filterMap fun e => match e with | .list [_, s] _ => some s | _ => none
+    (sigs.map fun s => match s with
+      | .mk ps rs b (.boru body captured anonymous frameState rpats _) full =>
+        .mk ps rs b (.boru body captured anonymous frameState rpats specs) full
+      | s => s,
+     names.reverse.foldl (fun d n => d.pop n) d)
 
 /-! ## Instantiation -/
 
@@ -484,22 +503,6 @@ def instantiate (o : Oracle) (d : Defs) (schema : Value) (args : List Value) : E
 
 /-! ## Inference -/
 
-/-- THE UNION OF TWO PIECES OF EVIDENCE (core/go `UnionType`): their
-    alternatives together, reduced as a union is. -/
-def unionType (a b : Value) : Value :=
-  let alts (v : Value) : List Value := match v with | .disjunct xs => xs | x => [x]
-  match simplifyDisjunctAlts (alts a ++ alts b) with
-  | [] => .typeLit TNever
-  | [x] => x
-  | xs => .disjunct xs
-
-/-- THE TYPE A VALUE IS EVIDENCE OF (core/go `NewTypeLiteral(v.Parent())`):
-    the node the value sits at. As the kernel has it: a String is
-    evidence of `ProperString` — or `EmptyString` — not of `String`; and
-    a bare TYPE, handed where a value was expected, is evidence of the
-    node ABOVE it (NUR476). -/
-def evidence (v : Value) : Option Value := v.parentType?.map Value.typeLit
-
 /-- A PARAMETER'S BINDINGS, INFERRED FROM A VALUE (core/go
     `InferSchemaBindings`). Only a MAP gives evidence. Each field of the
     schema's body the map has a value for is read: where the field's
@@ -514,38 +517,20 @@ def inferBindings (params : List Value) (body src : Value) : List (String × Val
     | .classType _ _ _ _ fs => fs
     | _ => []
   let isParam (n : String) : Bool := !n.isEmpty && params.any (·.paramName == n)
-  let paramOf (c : Value) : String := match c with
-    | .named _ (.typeParam n _ _) => n
-    | .word w => w.name
-    | _ => ""
-  let merge (acc : List (String × Value)) (n : String) (t : Option Value) : List (String × Value) :=
-    match t with
-    | none => acc
-    | some t =>
-      match acc.lookup n with
-      | some prev => acc.map fun (k, v) => if k == n then (k, unionType prev t) else (k, v)
-      | none => acc ++ [(n, t)]
   match src with
   | .map entries _ =>
-    fields.foldl (init := []) fun acc (fname, c) =>
+    fields.foldl (init := ([] : Evidence)) fun acc (fname, c) =>
       match entries.lookup fname with
       | none => acc
       | some v =>
-        if isParam (paramOf c) then merge acc (paramOf c) (evidence v)
+        if isParam (paramOf c) then addEvidence acc (paramOf c) (evidence v)
         else
           let child : Option Value := match c with
             | .typedList ch _ | .typedMap ch _ => some ch
             | _ => none
           match child with
           | none => acc
-          | some ch =>
-            if !isParam (paramOf ch) then acc
-            else match v with
-              | .typedList vc _ | .typedMap vc _ =>
-                merge acc (paramOf ch) (if vc.isBareTypeNode then some vc else evidence vc)
-              | .list elems _ => elems.foldl (fun acc el => merge acc (paramOf ch) (evidence el)) acc
-              | .map ventries _ => ventries.foldl (fun acc (_, el) => merge acc (paramOf ch) (evidence el)) acc
-              | _ => acc
+          | some ch => if isParam (paramOf ch) then childEvidence acc (paramOf ch) v else acc
   | _ => []
 
 /-- THE ARGUMENTS INFERENCE GIVES (core/go `InferAndInstantiateSchema`),

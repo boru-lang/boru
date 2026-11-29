@@ -102,7 +102,7 @@ theorem naming_is_in_place :
     (families.all fun (base, payloads) =>
       let node := prefab base
       let returning : Value :=
-        .fn "g" [.mk [] [node.typeOf] 0 (.boru [] [] false none []) false] 9401 false
+        .fn "g" [.mk [] [node.typeOf] 0 (.boru [] [] false none [] []) false] 9401 false
       let d0 := ((fixtureDefs.push "p" node).push "x" (.tagged node.typeOf (payloads.headD .none))).push "g" returning
       match TypeInstall.install d0 "A" node with
       | .ok d =>
@@ -225,7 +225,7 @@ theorem the_swap_and_its_undoing :
 /-! ## Dispatch order -/
 
 def slotSig (t : TypeId) : Sig :=
-  .mk [.mk "n" t none false false false {}] [TAny] 1 (.boru [] [] false none []) false
+  .mk [.mk "n" t none false false false {}] [TAny] 1 (.boru [] [] false none [] []) false
 
 /-- A NEWTYPE'S OVERLOAD IS TRIED BEFORE ITS BASE'S, and before every
     builtin of its branch; and of a newtype and one under it, the deeper

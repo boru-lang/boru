@@ -364,6 +364,12 @@ inductive Impl where
             against the pattern as well as the type (core/go
             `FnSig.ReturnPatterns`). Empty when none is declared -/
          (returnPatterns : List (Option Value))
+         /- the TYPE PARAMETERS of a GENERIC function — the specs a `gen`
+            left for it, in the order declared (core/go `FnDefInfo.Gen`).
+            A call infers what each stands for from its arguments and
+            binds it, as a type, for the body. Empty for a function that
+            is not generic -/
+         (gen : List Value)
   /-- A usurp wrapper (`/u`): re-dispatch `orig` — the function as it was
       bound — with the collected arguments in reverse; `barrier` is the
       barrier of the signature this one wraps. -/
@@ -702,8 +708,8 @@ def mapTypesParams (f : TypeId → TypeId) : List Param → List Param
     .mk name (f type) (some (pat.mapTypes f)) q ta o raw :: mapTypesParams f ps
 def mapTypesImpl (f : TypeId → TypeId) : Impl → Impl
   | .native key => .native key
-  | .boru body captured anonymous frameState rpats =>
-    .boru (mapTypesList f body) (mapTypesEntries f captured) anonymous frameState (mapTypesOpts f rpats)
+  | .boru body captured anonymous frameState rpats gen =>
+    .boru (mapTypesList f body) (mapTypesEntries f captured) anonymous frameState (mapTypesOpts f rpats) (mapTypesList f gen)
   | .usurp orig barrier => .usurp (orig.mapTypes f) barrier
 end
 

@@ -43,11 +43,21 @@ namespace Defs
 
 def stack (d : Defs) (name : String) : List Value := (d.lookup name).getD []
 
+/-- THE NODE A TYPE BINDING DENOTES. A node a program minted carries its
+    content, and is the binding as it stands. A BUILTIN node has no
+    content of its own: bound WITH content — as a call binds a type
+    parameter whose evidence is a union to `Disjunct` — the name still
+    denotes the bare node, and the content is only what the binding was
+    declared with (`typeBody?`). -/
+def denoted : Value → Value
+  | .named path body => if (mintedParent? path).isNone then .typeLit path else .named path body
+  | node => node
+
 /-- The active binding of a name — what the name DENOTES (core/go
     `DefTable.Top`): a value binding's value, a type binding's node. -/
 def top? (d : Defs) (name : String) : Option Value :=
   match (d.stack name).head? with
-  | some (.typeBind node _) => some node
+  | some (.typeBind node _) => some (denoted node)
   | v => v
 
 /-- Is the active binding of `name` a TYPE binding (core/go
@@ -62,7 +72,7 @@ def isType (d : Defs) (name : String) : Bool :=
     a type has none: only a type binding names a type. -/
 def typeNode? (d : Defs) (name : String) : Option Value :=
   match (d.stack name).head? with
-  | some (.typeBind node _) => some node
+  | some (.typeBind node _) => some (denoted node)
   | _ => none
 
 /-- What a type binding was DECLARED with (core/go
@@ -314,6 +324,14 @@ namespace Sig
     `sigSlotValue`). -/
 def slotValue (s : Sig) (i : Nat) : Value :=
   match s.params[i]? with
+  -- A TYPE PARAMETER's slot is ordered as the node it was MINTED — under
+  -- `Type/TypeParam`, whatever bound it was given since (core/go: the
+  -- bound reparents the node, and its rank stays). So it is greater than
+  -- every type and value outside the `Type` branch, and a signature
+  -- with such a slot is tried BEFORE one with a more specific slot in
+  -- its place — as the kernel has it, not as it should be (NUR490).
+  | some (.mk _ _ (some (.named path (.typeParam name _ _))) _ _ _ _) =>
+    .named (mintedPath "Type/TypeParam" name (mintedIdent path)) (.typeParam name .none false)
   | some (.mk _ type pattern _ _ _ _) => pattern.getD (.typeLit type)
   | none => .typeLit TAny
 
@@ -678,6 +696,18 @@ Once per candidate signature, over THAT signature's forward limit:
 classify the tokens after the word, claiming one per parameter until a
 boundary. It never evaluates. -/
 
+/-- DOES A BOUND TAKE THE PLAN'S PROBE — the payload-less stand-in for
+    the value a word literal or an unbound word will be. A bound that is
+    a type takes it when the probe's type is within it, and `Type` takes
+    any; a union, when an alternative that is a VALUE has the probe's
+    type; a bound that is another type parameter, as that parameter's
+    own bound does — with none, always. A named type takes no probe. -/
+def probeFits (v : Value) : Value → Bool
+  | .typeLit t => t == TType || conforms v.typeOf t
+  | .disjunct alts => alts.any fun a => a.isConcrete && a.typeOf == v.typeOf
+  | .named _ (.typeParam _ bound hasBound) => !hasBound || probeFits v bound
+  | _ => false
+
 /-- Does the token at the scan head fill forward slot `fwd` of `s`. -/
 def scanAdmits (o : Oracle) (defs : Defs) (s : Sig) (fwd : Nat) (tok : Value) : Bool :=
   let expected := s.ptype fwd
@@ -698,9 +728,19 @@ def scanAdmits (o : Oracle) (defs : Defs) (s : Sig) (fwd : Nat) (tok : Value) : 
   -- claims the word when an atom's type conforms to the slot's, and the
   -- word, stepped in its turn, is then what fails — an unbound name is
   -- `undefined_word`, not a signature that did not match.
+  --
+  -- A slot typed `Type` claims it too: a value with no payload is a type.
+  --
+  -- And a slot typed by a TYPE PARAMETER is not a named type's slot in
+  -- this: it takes the probe as its BOUND does (`probeFits`) — with no
+  -- bound, always.
   let probe (v : Value) : Bool :=
-    (s.named? fwd).isNone
-      && (if s.isTypeArg fwd then conforms v.typeOf expected else sigArgMatches o s fwd v)
+    match s.named? fwd with
+    | some (.named _ (.typeParam _ bound hasBound)) => !hasBound || probeFits v bound
+    | some _ => false
+    | none =>
+      if s.isTypeArg fwd then conforms v.typeOf expected
+      else sigArgMatches o s fwd v || expected == TType
   -- a word that is not claimed through its binding
   let bareWord (w : WordInfo) : Bool :=
     if (defs.lookup? w.name).isSome then false                    -- a function word is a boundary
