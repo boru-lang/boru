@@ -584,4 +584,35 @@ theorem an_unnamed_type_is_named_by_its_number :
      slotLeaf TInteger == "Integer") = true := by
   native_decide
 
+/-- AN ATOM IN A SPECIFICATION IS A CAPTURED NAME OR A KEYWORD. In a
+    pair's type place it is what the word `name:Type/q` spells: a slot
+    that takes the word written after the call as an atom, typed by the
+    type the atom names — and, where the atom names no type, a KEYWORD
+    slot, which admits exactly that word. With no name before it the
+    atom is the same two slots unnamed: so a keyword may stand between
+    two parameters, and the call is written with it. -/
+theorem an_atom_is_a_captured_name_or_a_keyword :
+    (let one (ps : List Value) : Sig := (read (triple ps [] [])).headD (.mk [] [] 0 (.native "") false)
+     let between := defn "f" (triple [w "a:Integer", .atom "to", w "b:Integer"] [.typeLit TAny, .typeLit TAny] [w "a", w "b"])
+     -- the pair is the word
+     read (triple [pr "n" (.atom "Atom")] [] []) == read (triple [w "n:Atom/q"] [] []) &&
+     read (triple [pr "n" (.atom "kw")] [] []) == read (triple [w "n:kw/q"] [] []) &&
+     read (triple [pr "n?" (.atom "Atom")] [] []) == read (triple [w "n?:Atom/q"] [] []) &&
+     -- with no name: the same slots, unnamed
+     names (one [.atom "Atom"]) == [""] && types (one [.atom "Atom"]) == [TAtom] &&
+     quotes (one [.atom "Atom"]) == [true] && patterns (one [.atom "Atom"]) == [none] &&
+     types (one [.atom "kw"]) == [TAtom] && patterns (one [.atom "kw"]) == [some "kw/q"] &&
+     types (one [.atom "Integer"]) == [TInteger] &&
+     -- a pair's name is checked as a word's is
+     refused (triple [pr "9x" (.atom "Atom")] [] []) &&
+     -- through the machine
+     out (defn "f" (triple [.atom "Atom"] [.typeLit TAny] []) ++ [w "f", w "foo"]) == "foo/q" &&
+     out (defn "f" (triple [.atom "Atom"] [.typeLit TAny] []) ++ [w "f", .int 5]) == "ERROR:signature_error" &&
+     out (defn "f" (triple [.atom "kw"] [.typeLit TAny] [.str "hit"]) ++ [w "f", w "kw"]) == "'hit'" &&
+     out (defn "f" (triple [.atom "kw"] [.typeLit TAny] [.str "hit"]) ++ [w "f", w "foo"]) == "ERROR:signature_error" &&
+     out (between ++ [w "f", .int 1, w "to", .int 2]) == "1 2" &&
+     out (between ++ [w "f", .int 1, .int 2]) == "ERROR:signature_error" &&
+     out (between ++ [w "f", .int 1, w "upto", .int 2]) == "ERROR:signature_error") = true := by
+  native_decide
+
 end Boru.Core.FnSpecThm
