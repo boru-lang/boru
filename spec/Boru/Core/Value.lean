@@ -437,6 +437,25 @@ def asMap : Value → Value
   | pairs entries => map entries false
   | v => v
 
+mutual
+/-- The same all the way down: every pair in a list, a map or another
+    pair. What a constructor reads its operand as — a record's or a
+    class's fields, the source `make` builds from, a list of named
+    fields — where a pair is a map and nothing more. -/
+def plainPairs : Value → Value
+  | pairs entries => map (plainPairsEntries entries) false
+  | map entries e => map (plainPairsEntries entries) e
+  | list elems e => list (plainPairsList elems) e
+  | quoted v => quoted (plainPairs v)
+  | v => v
+def plainPairsList : List Value → List Value
+  | [] => []
+  | v :: vs => plainPairs v :: plainPairsList vs
+def plainPairsEntries : List (String × Value) → List (String × Value)
+  | [] => []
+  | (k, v) :: es => (k, plainPairs v) :: plainPairsEntries es
+end
+
 /-! ## Classification
 
 The kernel never asks "is the payload nil": it asks a named question

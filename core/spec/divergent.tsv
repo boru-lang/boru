@@ -3613,3 +3613,20 @@ run ; def f ( genq [q T ] fn [q [q m: {: T } ] [q Any ] [q T ] ] ) ; f { a: 1 }	
 run ; typeq F ( genq [q T ] fnsig [q [q xs: [: T ] ] [q r: T ] ] ) ; ofq F [q Integer ]	FunctionSignature({[{[{xs List [:Integer] false false}] [Integer]}]})	ERROR:undefined_word	and in a schema of a function shape the slot's pattern is rewritten with the argument
 run ; def f ( genq [q T ] fn [q [q n: p( notq T ) ] [q Any ] [q n ] ] ) ; f 5	ERROR:signature_error	ERROR:undefined_word	A COMPLEMENT OF A PARAMETER admits what the parameter does not: with no bound, nothing
 run ; def f ( genq [q p( T extendsq Integer ) ] fn [q [q n: p( notq T ) ] [q Any ] [q n ] ] ) ; f 'a'	'a'	ERROR:undefined_word	under a bound, what the bound refuses
+
+# --- the pair in a specification: an optional parameter typed by a union -----------
+run ; def f ( fn [q [q n: d( Integer String None ) ] [q Any ] [q n ] ] ) ; f 5 f f/v	5 fn [[n:Integer][Any][n] [][Any][f 0]]	ERROR:undefined_word	NUR495: AN OPTIONAL PARAMETER TYPED BY A UNION KEEPS ONE ALTERNATIVE — the first that is not `None`: the slot is that type alone
+run ; def f ( fn [q [q n: d( Integer String None ) ] [q Any ] [q n ] ] ) ; f 'a'	0 'a'	ERROR:undefined_word	NUR495: and the others are no longer taken: a String finds only the shorter signature, which answers the base value and leaves it
+run ; def f ( fn [q [q n?: d( Integer String ) ] [q Any ] [q n ] ] ) ; f 'a' ; f/v	0 'a' fn [[n:Integer][Any][n] [][Any][f 0]]	ERROR:undefined_word	NUR495: a name's `?` over a union with no `None` does the same
+run ; def f ( fn [q [q n?: d( String Integer ) ] [q Any ] [q n ] ] ) ; f/v	fn [[n:String][Any][n] [][Any][f '']]	ERROR:undefined_word	NUR495: which alternative is kept is the order they stand in
+run ; def f ( fn [q [q n: d( Integer String ) ] [q Any ] [q n ] ] ) ; f 'a' f 5	'a' 5	ERROR:undefined_word	(a union that is not optional is the slot's pattern whole)
+
+# --- the pair to a constructor: the map of its entries -----------------------------
+# `make`, the typed bind, and the constructors of a record, a class and a
+# surface read a pair as the map it is — wherever in the operand it stands.
+run makeq ( recq [q {q a: Integer } ] ) a: 5	{a:5}	ERROR:undefined_word	A PAIR IS A MAP TO `make`: a record's source
+run makeq ( recq [q {q a: Integer } {q b: String } ] ) [q b: 'x' a: 5 ]	{a:5 b:'x'}	ERROR:undefined_word	a LIST of pairs is a list of named fields, as a list of maps is
+run ; typeq Cl ( classq a: Integer ) ; makeq Cl a: 5	Class/Cl{a:5}	ERROR:undefined_word	a class's fields, and an instance's source
+run ; typeq Bx ( genq [q T ] classq value: T ) ; makeq Bx value: 5	Bx of [Integer]{value:5}	ERROR:undefined_word	a generic schema's fields — and the source its arguments are inferred from
+run ; typeq Bx ( genq [q T ] classq {q value: T } ) ; tagq Bx value: 5	Bx of [Integer]{value:5}	ERROR:undefined_word	the typed bind under a schema the same
+run makeq ( recq [q {q a: Map } ] ) [q z: 5 ]	ERROR:make_error	ERROR:undefined_word	(so a list of one pair is never a positional value: the field it names must be the record's)

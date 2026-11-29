@@ -162,7 +162,7 @@ def fixtureDefs : Defs :=
     parent's first, an override in the parent's place. -/
 private def classOf (word : String) (d : Defs) (fieldsVal : Value) (parent : Option Value) :
     Except BoruError (List Value × Defs) := do
-  let entries ← match fieldsVal.unquote with
+  let entries ← match fieldsVal.unquote.asMap with
     | .map es _ => pure es
     | _ => throw { code := "classq_invalid_spec", detail := word ++ ": the fields must be a map" }
   let own ← entries.foldlM (init := ([] : List (String × Value))) fun acc (k, v) =>
@@ -273,7 +273,7 @@ private def shapeOf (word : String) (d : Defs) (elems : List Value) : Except Bor
 private def surfaceOf (d : Defs) (schema : Value) : Except BoruError (List Value × Defs) := do
   let bad : BoruError := { code := "surface_error", detail := "surfq: a map of at least one operation shape" }
   -- a typed map, and a typed list, are read as what they hold
-  let entries ← match schema.unquote with
+  let entries ← match schema.unquote.asMap with
     | .map es _ => if es.isEmpty then throw bad else pure es
     | .typedMap _ es => if es.isEmpty then throw bad else pure es
     | _ => throw bad
@@ -588,7 +588,8 @@ def fixtureNatives : Natives :=
     -- made into an instance. For any other type the answer is the
     -- unification's
     ("tagq", .asking fun o run a d => do
-      let v := a.getD 1 .none
+      -- (a pair is a map to the typed bind, as it is to `make`)
+      let v := (a.getD 1 .none).plainPairs
       let refused : BoruError := { code := "fixture_not_a_member", detail := "tagq: the value does not unify with the type" }
       -- A GENERIC SCHEMA's typed bind (basic's `DefTypedHandler`, its
       -- schema arm, which comes first): the schema's arguments are

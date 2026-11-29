@@ -451,7 +451,7 @@ than silently re-baselined. Each runner also **fails a row whose `go` and
 belongs in, or this stops being an honest debt list. Shrink-only, exactly as
 `parser/spec/divergent.tsv` is.
 
-It holds **2470 rows**. 2419 are a mechanism `core/ts` does not have at
+It holds **2481 rows**. 2430 are a mechanism `core/ts` does not have at
 all: closures (61 rows, the `afn` fixture — and, for an anonymous
 function of no parameters and the application that calls it, the
 `afn0q` and `applyq` fixtures; two of them NUR417, pinned as the kernel
@@ -601,13 +601,15 @@ and the order the signatures are tried in, a function value that was
 never bound, a type shape a function leaves, and an argument at a
 typed-container slot — one of them NUR471, one NUR476, four NUR485, one
 NUR486, three NUR487, two NUR488, three NUR489, five NUR490 and four
-NUR492, pinned as the kernel has it); and the reader's pair (50 rows,
-through `fn`, `fnsig` and `recq`: a pair as a named parameter beside the
-word that spells it, a type that is a typed container, a map shape, a
-value or a union, a type written as an expression and run, a named
-return, a type the reader does not know, a named slot that is a typed
-container of a type parameter, and a type declared as a pair — three of
-them NUR493 and two NUR494, pinned as the kernel has it). Thirteen are a difference in a mechanism both have:
+NUR492, pinned as the kernel has it); and the reader's pair (61 rows,
+through `fn`, `fnsig`, `recq`, `classq` and `makeq`: a pair as a named
+parameter beside the word that spells it, a type that is a typed
+container, a map shape, a value or a union, an optional parameter typed
+by a union, a type written as an expression and run, a named return, a
+type the reader does not know, a named slot that is a typed container
+of a type parameter, a type declared as a pair, and a pair as a
+constructor's operand — three of them NUR493, two NUR494 and four
+NUR495, pinned as the kernel has it). Thirteen are a difference in a mechanism both have:
 `core/ts` puts a list argument's quoted BINDING in the args list, where
 the kernel puts the argument (two rows), and hands a waiting word the
 paren expression a name is bound to as code, where the kernel runs it as

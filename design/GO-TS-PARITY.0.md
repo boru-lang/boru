@@ -611,8 +611,9 @@ Three things from it are worth carrying even if the tables are never read:
   (`OrderedMap.implicit`). The kernel takes a pair for a map SHAPE, type
   content, so a type-arg slot admits it; core/ts's type-arg slot refuses
   it as it refuses a map (three rows of `core/spec/divergent.tsv`). The
-  50 rows that read a pair in a function's specification are on the Go
-  column: core/ts has no reader.
+  61 rows that read a pair in a function's specification, or hand one
+  to a constructor, are on the Go column: core/ts has no reader and no
+  `make`.
 - NUR059: canon still renders sugar tags, `/r` and `/N` word modifiers,
   and paren groups in debug spelling. Both engines agree, so it is render
   quality rather than parity — pinned by corpus rows so a one-sided fix

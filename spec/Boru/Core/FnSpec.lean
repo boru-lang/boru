@@ -349,9 +349,14 @@ def parseParamsWith (run : Option Run) (d : Defs) : List Value → Params → R 
         | some n => (n, true)
         | none => (rawName, false)
       let (typeVal, d) ← evalAnnotation run d rawType
+      -- AN OPTIONAL PARAMETER TYPED BY A UNION KEEPS ONE ALTERNATIVE:
+      -- the first that is not `None` — whether `None` among them made it
+      -- optional, or the name's `?` did. The others are dropped, and the
+      -- parameter no longer takes them (NUR495, as the kernel has it)
       let (typeVal, optional) := match typeVal with
         | .disjunct alts =>
-          if alts.any (fun (a : Value) => a.isNoneShape) then ((alts.find? fun (a : Value) => !a.isNoneShape).getD typeVal, true)
+          if optional || alts.any (fun (a : Value) => a.isNoneShape) then
+            ((alts.find? fun (a : Value) => !a.isNoneShape).getD typeVal, true)
           else (typeVal, optional)
         | v => (v, optional)
       match typeVal with

@@ -214,6 +214,7 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR492](#nur492) | A typed container literal handed to a parameter that is a typed container arrives empty: with `def f fn [[xs:[:Integer]] [Any] [xs]]`, `f [1 2]` is `[1, 2]` and `f [:Integer 1 2]` is `[]` (`size` 0) — where `fn [[xs:List] [Any] [xs]]` hands the same argument back whole; a typed map the same | the Lean specification's model of generic functions, against core/go and the shipped words (2026-11-28) |
 | [NUR493](#nur493) | A function shape, or a schema of the function's own type parameter, written as a parameter's type constrains nothing: `def f fn [[g:(fnsig [[Integer] [Integer]])] [Any] ["took it"]]` takes `5`, `"x"` and `[1 2]`, where the same shape under a name (`g:Mapper`) refuses them; and `def unbox gen [T] fn [[b:(Box of [T])] [Any] ["took it"]]` takes `5`, where `b:(Box of [Integer])` refuses it | the Lean specification's model of the function-spec reader's pair, against core/go and the shipped words (2026-11-29) |
 | [NUR494](#nur494) | A generic function infers nothing from a parameter typed by a schema of its type parameter, or by a map shape of it: `def unbox gen [T] fn [[b:(Box of [T])] [Any] [T]] ; unbox (make Box {value:1})` and `def f gen [T] fn [[o:{a:T}] [Any] [T]] ; f {a:1}` are `undefined word: T`, where `xs:[:T]` over `[1 2]` infers `Integer` | the Lean specification's model of the function-spec reader's pair, against core/go and the shipped words (2026-11-29) |
+| [NUR495](#nur495) | An optional parameter typed by a union keeps only the union's first alternative: `def f fn [[n:(Integer tor String tor None)] [Any] [n]]` takes `5`, and `f "a"` is `[0, "a"]` — the String finds only the signature that omits the parameter, which answers the Integer base value and leaves the String where it was | the Lean specification's model of the function-spec reader's pair, against core/go and the shipped words (2026-11-29) |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -6004,5 +6005,51 @@ The first of the three does not hold its argument to a Box either
 **Proposed verdict:** resolve by fix — the call's inference reads a
 slot as the schema's does: an instance's class arguments, a map shape's
 fields.
+
+---
+
+## NUR495 — an optional parameter typed by a union keeps only the union's first alternative {#nur495}
+
+**Status:** Pending · **Recorded:** 2026-11-29 · measured through the shipped words · silent (an argument left on the stack, and a value nobody passed)
+
+**Rule:** `ParseFnParams`' own account (`core/go/fn_params.go`): "the
+type slot may be a paren expression that evaluates to a type or a
+disjunct that includes None (which is also auto-treated as optional)".
+`n:(Integer tor String tor None)` is a parameter that may be left out,
+and that takes an Integer or a String when it is not.
+
+**Divergence:** having found the parameter optional, the reader
+replaces its type: "`for _, alt := range alts { if !IsNoneShape(alt) {
+typeVal = alt; break } }`" — the FIRST alternative that is not `None`.
+For `T tor None` that is `T`. For a union of more it is one of them,
+and the rest are gone:
+
+```
+def f fn [[n:(Integer tor String tor None)] [Any] [n]]
+f 5                                    → 5
+f "a"                                  → 0 "a"
+def g fn [[n:(String tor Integer tor None)] [Any] [n]]
+g "a"                                  → 0 "a"
+def h fn [[n:(Integer tor String)] [Any] [n]]
+h "a"                                  → a
+```
+
+`f "a"` does not fail. The String fits no signature of one parameter,
+so the call matches the signature the optional parameter ADDED — the
+one that omits it — which answers `f 0`, the Integer base value; and
+the String is left where it was. `g` shows the alternative kept is not
+the one written first: an evaluated union is in its canonical order.
+The reduction runs whenever the parameter is optional, so a name's `?`
+over a union with no `None` loses alternatives the same way (the corpus
+notation's `n?: d( Integer String )`).
+
+`core/spec/divergent.tsv` pins it, and the Lean specification states it
+(`FnSpec.lean` `parseParamsWith`; `Theorems/FnSpec.lean`
+`nur495_an_optional_union_keeps_one_alternative`).
+
+**Proposed verdict:** resolve by fix — the type of an optional
+parameter is its union with `None` taken out: one alternative left is
+that type, several are still a union (the slot `Any`, the union its
+pattern), and the signature that omits it is added either way.
 
 ---

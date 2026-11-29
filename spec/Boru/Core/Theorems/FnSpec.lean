@@ -361,6 +361,36 @@ theorem a_pair_is_a_named_parameter :
      refused (triple [.pairs [("a", tInt), ("b", tInt)]] [] [])) = true := by
   native_decide
 
+/-- NUR495, AS THE KERNEL HAS IT: an OPTIONAL parameter typed by a union
+    keeps ONE alternative — the first that is not `None` — whether
+    `None` among them made it optional or its name's `?` did. The others
+    are dropped: a value of one of them finds only the signature that
+    omits the parameter, which answers the base value and leaves the
+    value where it was. A union that is not optional is the slot's
+    pattern whole. -/
+theorem nur495_an_optional_union_keeps_one_alternative :
+    (let one (ps : List Value) : Sig := (read (triple ps [] [])).headD (.mk [] [] 0 (.native "") false)
+     let tInt : Value := .typeLit TInteger
+     let tStr : Value := .typeLit TString
+     let f (p : Value) := defn "f" (triple [p] [.typeLit TAny] [w "n"])
+     types (one [pr "n" (.disjunct [tInt, tStr, .typeLit TNone])]) == [TInteger] &&
+     types (one [pr "n?" (.disjunct [tInt, tStr])]) == [TInteger] &&
+     types (one [pr "n?" (.disjunct [tStr, tInt])]) == [TString] &&
+     types (one [pr "n" (.disjunct [tInt, tStr])]) == [TAny] &&
+     out (f (pr "n" (.disjunct [tInt, tStr, .typeLit TNone])) ++ [w "f", .int 5]) == "5" &&
+     out (f (pr "n" (.disjunct [tInt, tStr, .typeLit TNone])) ++ [w "f", .str "a"]) == canonValues [.int 0, .str "a"] &&
+     out (f (pr "n" (.disjunct [tInt, tStr])) ++ [w "f", .str "a"]) == canon (.str "a")) = true := by
+  native_decide
+
+/-- A PAIR IS A MAP TO A CONSTRUCTOR, wherever in the operand it stands:
+    `make` builds a record from one, and from a list of them as from a
+    list of named fields. -/
+theorem a_pair_is_a_map_to_a_constructor :
+    (let rec2 := [Value.openParen, w "recq", .list [.map [("a", .typeLit TInteger)] false, .map [("b", .typeLit TString)] false] false, .closeParen]
+     out ([w "makeq"] ++ rec2 ++ [Value.list [pr "b" (.str "x"), pr "a" (.int 5)] false]) == "{a:5 b:'x'}" &&
+     out ([w "makeq", .openParen, w "recq", .list [pr "a" (.typeLit TInteger)] false, .closeParen, pr "a" (.int 5)]) == "{a:5}") = true := by
+  native_decide
+
 /-- A TYPE WRITTEN AS AN EXPRESSION IS RUN where the specification is
     read, and must leave ONE value — the type: a complement, a bounded
     scalar, a union. It is enforced as a type written in place is. An

@@ -230,7 +230,8 @@ arrives without its members (NUR492); and of a function's
 specification: a function shape, or a schema of the function's own type
 parameter, written as a parameter's type is a slot of `Any` that
 constrains nothing (NUR493), and gives a generic function no evidence,
-as a map shape of its parameter gives none (NUR494).
+as a map shape of its parameter gives none (NUR494); and an optional
+parameter typed by a union keeps one alternative of it (NUR495).
 One more
 is recorded and not modelled: `make Integer` of a number text beyond 64
 bits is the processor's answer (NUR452). And on four the specification
