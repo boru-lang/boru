@@ -251,8 +251,12 @@ inductive Value where
       Each attribute's value is an interpolated string; each child is
       literal text (a string), a nested skeleton, or a HOLE (a paren
       expression). An expression, not a value: evaluated where it is
-      stepped, and the element takes its place. -/
-  | xmlInterp (tag : String) (attrs : List (String × Value)) (children : List Value)
+      stepped, and the element takes its place.
+
+      `ident` says WHICH written literal this is — one number per
+      skeleton the parser made, kept by every copy of it. Nothing reads
+      it but equality, and only for a NESTED skeleton (NUR511). -/
+  | xmlInterp (tag : String) (attrs : List (String × Value)) (children : List Value) (ident : Nat)
   /-- `Word/__SG` — A SUGAR MARKER (core/go `SugarInfo`): the structural
       token the parser leaves for syntax that has no word of its own.
       Stepped, it is replaced by the word the registry binds to its ROLE
@@ -639,7 +643,7 @@ def typeOf : Value → TypeId
   | sugar _ _ _ _ _ _ _ => "Word/__SG"
   | interp _ => "Word/__IS"
   | xml _ _ _ => "Node/Xml"
-  | xmlInterp _ _ _ => "Word/__XI"
+  | xmlInterp _ _ _ _ => "Word/__XI"
   | word _ => "Word"
   | openParen => "Word/__OP"
   | frameOpen _ => "Word/__OP"
@@ -708,7 +712,7 @@ def Value.size : Value → Nat
   | .sugar _ _ _ _ head _ items => 1 + sizeOpt head + sizeList items
   | .interp parts => 1 + sizeList parts
   | .xml _ attrs children => 1 + sizeEntries attrs + sizeList children
-  | .xmlInterp _ attrs children => 1 + sizeEntries attrs + sizeList children
+  | .xmlInterp _ attrs children _ => 1 + sizeEntries attrs + sizeList children
   | .named _ body => 1 + body.size
   | .tagged _ v => 1 + v.size
   | .typeBind node _ => 1 + node.size
@@ -759,7 +763,7 @@ def Value.bearsActive : Value → Bool
   | .splice _ => true
   | .reach _ _ _ _ => true
   | .interp _ => true
-  | .xmlInterp _ _ _ => true
+  | .xmlInterp _ _ _ _ => true
   | .list elems _ => bearsActiveList elems
   | .map entries _ => bearsActiveEntries entries
   | .pairs entries => bearsActiveEntries entries
@@ -807,7 +811,7 @@ def Value.mapTypes (f : TypeId → TypeId) : Value → Value
   | .sugar k n nm src head he items => .sugar k n nm src (mapTypesOpt f head) he (mapTypesList f items)
   | .interp parts => .interp (mapTypesList f parts)
   | .xml tag attrs children => .xml tag (mapTypesEntries f attrs) (mapTypesList f children)
-  | .xmlInterp tag attrs children => .xmlInterp tag (mapTypesEntries f attrs) (mapTypesList f children)
+  | .xmlInterp tag attrs children ident => .xmlInterp tag (mapTypesEntries f attrs) (mapTypesList f children) ident
   | .quoted v => .quoted (v.mapTypes f)
   | .applied v => .applied (v.mapTypes f)
   | .reach recv strict keys ev => .reach (mapTypesList f recv) strict (mapTypesList f keys) ev

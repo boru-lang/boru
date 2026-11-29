@@ -266,7 +266,9 @@ map is sorted and loses its repeats, where every other keeps the order
 and the repeats it was written with (NUR508); and of XML: the `Node`
 type admits a list and a map and not an element, though `Xml` sits
 under it (NUR509), and the type `Xml` sorts after its own elements,
-where every other type sorts before its values (NUR510).
+where every other type sorts before its values (NUR510); and an XML
+skeleton that holds a nested element is equal only to itself, where two
+written the same with none are one value (NUR511).
 Three more
 are recorded and not modelled: `make Integer` of a number text beyond 64
 bits is the processor's answer (NUR452); a type parameter whose

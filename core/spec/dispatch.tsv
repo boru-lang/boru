@@ -2151,3 +2151,12 @@ run unifyq [q x( p p( 5 ) ) ] [q x( p p( 6 ) ) ]	false	and not otherwise
 run meetq [: Xml ] [ x( p ) x( q ) ]	[<p/> <q/>]	a list of elements is a member of the typed list of `Xml`
 run x( p 'a' 'b' ) tcmpq x( p 'ab' )	0	adjacent text is one text node: these two are one element, and tie
 run x( p x( b ) x( i ) ) tcmpq x( p x( b ) )	1	more children sort after
+
+# --- two XML skeletons, held as data -----------------------------------------------
+run unifyq [q x( p a: i( 'x' p( 5 ) ) ) ] [q x( p a: i( 'x' p( 5 ) ) ) ]	true	TWO SKELETONS WRITTEN THE SAME ARE ONE VALUE: the same tag, attributes and children
+run unifyq [q x( p a: i( 'x' p( 5 ) ) ) ] [q x( p a: i( 'y' p( 5 ) ) ) ]	false	an attribute's text that differs
+run d( x( p p( 5 ) ) x( p p( 5 ) ) )	<p>${5}</p>	so two of them are one alternative of a union
+run dupq [q x( p x( b ) p( 5 ) ) ] unifyq	true	a skeleton that holds a NESTED element is equal to ITSELF — one value, read twice
+run def l [q x( p x( b ) p( 5 ) ) ] ; unifyq l l	true	through a name the same
+run enumq [q x( p x( b ) p( 5 ) ) x( p x( b ) p( 5 ) ) ]	<p><b/>${5}</p> tor <p><b/>${5}</p>	an enumeration keeps both, as it keeps any repeat
+run [q x( p x( b ) p( 5 ) ) ] tcmpq [q x( p x( b ) p( 5 ) ) ]	0	and the order ties two that print alike

@@ -631,7 +631,7 @@ than silently re-baselined. Each runner also **fails a row whose `go` and
 belongs in, or this stops being an honest debt list. Shrink-only, exactly as
 `parser/spec/divergent.tsv` is.
 
-It holds **3388 rows**. 3309 are a mechanism `core/ts` does not have at
+It holds **3393 rows**. 3310 are a mechanism `core/ts` does not have at
 all: closures (61 rows, the `afn` fixture — and, for an anonymous
 function of no parameters and the application that calls it, the
 `afn0q` and `applyq` fixtures; two of them NUR417, pinned as the kernel
@@ -848,9 +848,9 @@ slot, a typed bind, a field and a container's child, as a union's
 alternative, inside a complement, as an options field, and under the
 equalities — among them an enumeration that
 holds a list, NUR508, pinned as the kernel has it); and an XML literal
-where only the Go and Lean runners have the word beside it (32 rows: a
+where only the Go and Lean runners have the word beside it (33 rows: a
 signal a hole lets out, a loop, a closure, the element under the
-equalities and as the type of a slot). Thirty-nine are a difference in
+equalities and as the type of a slot). Forty-three are a difference in
 a mechanism both have:
 `core/ts` puts a list argument's quoted BINDING in the args list, where
 the kernel puts the argument (two rows), and hands a waiting word the
@@ -882,8 +882,11 @@ and of XML: it has no rule for two elements, which the kernel unifies
 elements (six), adds an empty text node for a hole that leaves the
 empty string (one), writes a typed list a hole leaves as text where the
 kernel takes its elements (one), prints an attribute's hole with no
-tokens as `${}` (two), and leaves a skeleton written as a map member
-unbuilt (one).
+tokens as `${}` (two), leaves a skeleton written as a map member
+unbuilt (one), and compares two skeletons as they are written — where
+the kernel compares its own print of each, so that two with a nested
+element are two values and one with empty literal text is not the one
+without (four, three of them NUR511).
 Five are a rendering: a splice marker left on the stack prints as each
 engine's own debug dump (NUR416), and a function written into a template
 — a string's, or an XML literal's — is each engine's own summary of it:

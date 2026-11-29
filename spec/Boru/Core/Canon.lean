@@ -231,7 +231,7 @@ def canon : Value → String
   -- AN INTERPOLATED XML LITERAL is written as the source it came from
   -- (core/go `canonXmlTmpl`): literal text escaped as an element's is,
   -- each hole `${…}` over its tokens
-  | .xmlInterp tag attrs children =>
+  | .xmlInterp tag attrs children _ =>
     "<" ++ tag ++ String.join (xmlTmplAttrs attrs)
       ++ (if children.isEmpty then "/>" else ">" ++ String.join (xmlTmplKids children) ++ "</" ++ tag ++ ">")
   -- A SUGAR MARKER (core/go `canonSugar`)
@@ -379,7 +379,7 @@ def debugValue : Value → String
   -- AN XML SKELETON, as the engine's own value print has it (core/go
   -- `renderXmlTmplSrc`): its source inside `interp-xml(…)`, the literal
   -- text NOT escaped and each hole's tokens printed the same way
-  | .xmlInterp tag attrs children =>
+  | .xmlInterp tag attrs children _ =>
     "interp-xml(<" ++ tag ++ String.join (xmlSrcAttrs attrs)
       ++ (if children.isEmpty then "/>" else ">" ++ String.join (xmlSrcKids children) ++ "</" ++ tag ++ ">") ++ ")"
   -- a FUNCTION is summarised (core/go `formatFnDefAs`): its name, and the
@@ -416,7 +416,7 @@ def xmlSrcKids : List Value → List String
   | [] => []
   | .str lit :: cs => lit :: xmlSrcKids cs
   | .parenExpr items :: cs => ("${" ++ " ".intercalate (debugList items) ++ "}") :: xmlSrcKids cs
-  | .xmlInterp tag attrs children :: cs =>
+  | .xmlInterp tag attrs children _ :: cs =>
     ("<" ++ tag ++ String.join (xmlSrcAttrs attrs)
       ++ (if children.isEmpty then "/>" else ">" ++ String.join (xmlSrcKids children) ++ "</" ++ tag ++ ">"))
       :: xmlSrcKids cs

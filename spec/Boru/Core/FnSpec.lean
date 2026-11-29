@@ -266,7 +266,7 @@ def resolveSigType (d : Defs) : Value → R (TypeId × Option Value)
   | .reach _ _ _ _ => pure (TAny, none)
   -- a TEMPLATE is not run here either, and is no type: `Any`, the tail
   | .interp _ => pure (TAny, none)
-  | .xmlInterp _ _ _ => pure (TAny, none)
+  | .xmlInterp _ _ _ _ => pure (TAny, none)
   | _ => unmodelled
 
 /-- One element of a parameter list as it is read, with the state the

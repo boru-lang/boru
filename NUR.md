@@ -230,6 +230,7 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR508](#nur508) | An enumeration keeps the order and the repeats it was written with — unless it holds a list or a map, when it is sorted and deduplicated: `enum [c b a]` is `c tor b tor a` and `enum [2 1 2]` is `2 tor 1 tor 2`, where `enum [c b a {k:1}]` is `a tor b tor c tor {k:1}` and `enum [2 [9] 1 2]` is `1 tor 2 tor [9]`; so `(enum [c b a [9]]) eq (enum [a b c [9]])` is `true` and `(enum [c b a]) eq (enum [a b c])` is `false` | the Lean specification's model of the enumeration, against core/go and the shipped words (2026-11-29) |
 | [NUR509](#nur509) | The `Node` type admits a list and a map and not an XML element: `[1] unify Node` and `{a:1} unify Node` hold, `<p/> unify Node` fails and `<p/> is Node` is `false` — though `Xml` sits under `Node`, `<p/> is Xml` is `true`, and a parameter typed `n:Node` takes `<p/>` | the Lean specification's model of the XML element, against core/go and the shipped words (2026-11-29) |
 | [NUR510](#nur510) | The type `Xml` sorts AFTER its elements, where every other type sorts before its values: `Xml tcmp <p/>` is `1` and `sort [<p/> Xml]` leaves the type last, where `List tcmp []`, `Map tcmp {}` and `Integer tcmp 0` are `-1` | the Lean specification's model of the XML element, against core/go and the shipped words (2026-11-29) |
+| [NUR511](#nur511) | Two XML literals with a hole, written the same, are one value — unless one holds a nested element, when each is equal only to itself: `(quote [<p>${x}</p>]) unify (quote [<p>${x}</p>])` holds and `(quote [<p><b/>${x}</p>]) unify (quote [<p><b/>${x}</p>])` fails, where `def l (quote [<p><b/>${x}</p>]) ; l unify l` holds | the review of the Lean specification's model of XML (PR #609), against core/go and the shipped words (2026-11-29) |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -6942,4 +6943,48 @@ specification states it (`Theorems/Xml.lean`
 **Proposed verdict:** resolve by fix — the type-first test runs once, at
 the head of `compareValuesClassified`, for any pair of a bare type and a
 value of that type, so no family depends on having a comparer for it.
+
+---
+
+## NUR511 — an XML skeleton that holds a nested element is equal only to itself {#nur511}
+
+**Status:** Pending · **Recorded:** 2026-11-29 · measured through the shipped words · silent (two equal values found unequal)
+
+**Rule:** equality is structural — two values that are written the same
+and hold the same are equal (NUR394's rule; ADR-015). Two interpolated
+strings written the same are (`unifyq [q i( 'a' p( 5 ) ) ] [q i( 'a' p( 5
+) ) ]` is `true`), and so are two XML skeletons with no nested element.
+
+**Divergence:** no arm of `valuesEqualDefault` (core/go/equal.go) knows an
+XML skeleton, so two of them reach its last arm, which compares
+`fmt.Sprintf("%v", payload)` of each. An `XmlTmpl`'s nested child is a
+POINTER (`XmlCren.Child *XmlTmpl`), and `%v` prints a pointer as its
+address. So the print of a skeleton with a nested element is different
+for every skeleton the parser made, whatever it holds:
+
+```
+def x 5
+(quote [<p>${x}</p>]) unify (quote [<p>${x}</p>])              → [interp-xml(<p>${word(x)}</p>)]
+(quote [<p><b/>${x}</p>]) unify (quote [<p><b/>${x}</p>])      → unify-fail
+def l (quote [<p><b/>${x}</p>]) ; l unify l                    → [interp-xml(<p><b/>${word(x)}</p>)]
+run d( x( p x( b ) p( 5 ) ) x( p x( b ) p( 5 ) ) )             <p><b/>${5}</p> tor <p><b/>${5}</p>     (core/spec notation: one alternative, twice)
+run d( x( p p( 5 ) ) x( p p( 5 ) ) )                           <p>${5}</p>
+```
+
+The same last arm is what NUR394 and NUR449 record for a disjunct (two
+that PRINT alike are one); here it errs the other way, because the print
+is not a function of the value.
+
+core/ts compares two skeletons as they are written and has them equal.
+The Lean specification states the kernel's answer: each skeleton the
+notation writes carries an identity, as a function does, and a nested
+one is compared by it (`spec/Boru/Core/Compare.lean` `sameValue`,
+`sameKids`; `Theorems/Xml.lean`
+`nur511_a_skeleton_with_a_nested_element_is_equal_only_to_itself`).
+`core/spec/divergent.tsv` pins it ("a skeleton that holds a nested
+element is equal only to itself").
+
+**Proposed verdict:** resolve by fix — `valuesEqualDefault` gets an arm
+for a skeleton that compares it part for part (as `canonXmlTmpl` walks
+it), and its last arm never formats a payload that can hold a pointer.
 

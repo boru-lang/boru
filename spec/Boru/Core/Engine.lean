@@ -334,7 +334,7 @@ def wouldWiden (o : Oracle) (tape : List Value) (defs : Defs) (sigs : List Sig) 
   else match tape[idx]? with
     | none | some .endMark | some .closeParen | some (.forward _ _) | some (.dispatchMod _) => false
     | some .openParen | some (.frameOpen _) | some .reachOpen | some (.parenExpr _)
-    | some (.reach _ _ _ _) | some (.interp _) | some (.xmlInterp _ _ _) => true
+    | some (.reach _ _ _ _) | some (.interp _) | some (.xmlInterp _ _ _ _) => true
     | some (.word w) =>
       if w.forceVal then claims (.fn "" [] 0 false)
       else match defs.top? w.name with
@@ -360,7 +360,7 @@ def reachWouldClaim (o : Oracle) (tape : List Value) (defs : Defs) (sigs : List 
   else match tape[idx]? with
     | none | some .endMark | some .closeParen | some (.forward _ _) | some (.dispatchMod _) => false
     | some .openParen | some (.frameOpen _) | some .reachOpen | some (.parenExpr _)
-    | some (.reach _ _ _ _) | some (.interp _) | some (.xmlInterp _ _ _) => true
+    | some (.reach _ _ _ _) | some (.interp _) | some (.xmlInterp _ _ _ _) => true
     | some (.word w) =>
       if w.forceVal then claims (.fn "" [] 0 false)
       else match defs.top? w.name with
@@ -533,11 +533,11 @@ def bodyWords : Value → List String
   | .interp parts => bodyWordsKeys parts
   -- and an XML skeleton's: in its attributes, among its children, and
   -- in the skeletons nested in it
-  | .xmlInterp _ attrs children => bodyWordsEntries attrs ++ bodyWordsKeys children ++ bodyWordsXml children
+  | .xmlInterp _ attrs children _ => bodyWordsEntries attrs ++ bodyWordsKeys children ++ bodyWordsXml children
   | _ => []
 def bodyWordsXml : List Value → List String
   | [] => []
-  | .xmlInterp t a c :: ks => bodyWords (.xmlInterp t a c) ++ bodyWordsXml ks
+  | .xmlInterp t a c i :: ks => bodyWords (.xmlInterp t a c i) ++ bodyWordsXml ks
   | _ :: ks => bodyWordsXml ks
 def bodyWordsKeys : List Value → List String
   | [] => []
@@ -564,11 +564,11 @@ def bodySugars : Value → List String
   | .map entries _ => bodySugarsEntries entries
   | .reach recv _ keys _ => bodySugarsList recv ++ bodySugarsKeys keys
   | .interp parts => bodySugarsKeys parts
-  | .xmlInterp _ attrs children => bodySugarsEntries attrs ++ bodySugarsKeys children ++ bodySugarsXml children
+  | .xmlInterp _ attrs children _ => bodySugarsEntries attrs ++ bodySugarsKeys children ++ bodySugarsXml children
   | _ => []
 def bodySugarsXml : List Value → List String
   | [] => []
-  | .xmlInterp t a c :: ks => bodySugars (.xmlInterp t a c) ++ bodySugarsXml ks
+  | .xmlInterp t a c i :: ks => bodySugars (.xmlInterp t a c i) ++ bodySugarsXml ks
   | _ :: ks => bodySugarsXml ks
 def bodySugarsKeys : List Value → List String
   | [] => []
@@ -657,7 +657,7 @@ def spliceExpand : Value → List Value
     against the live stack, and is never grouped. -/
 def spliceIsData (payload : Value) : Bool :=
   (spliceExpand payload).all fun v => match v with
-    | .word _ | .parenExpr _ | .splice _ | .reach _ _ _ _ | .interp _ | .xmlInterp _ _ _ => false
+    | .word _ | .parenExpr _ | .splice _ | .reach _ _ _ _ | .interp _ | .xmlInterp _ _ _ _ => false
     | _ => true
 
 /-- Is `name` bound to a data splice. -/
@@ -807,7 +807,7 @@ def stepToken (nat : Natives) : Nat → Engine → Except BoruError Engine
       pure { e with tape := setAt e.tape e.ptr (.str text), defs := defs }
     -- AN INTERPOLATED XML LITERAL the same (core/go `EvalXmlInterp`): the
     -- element it builds takes its place, and is stepped as the value it is
-    | some (.xmlInterp tag attrs children) => do
+    | some (.xmlInterp tag attrs children _) => do
       let (elem, defs) ← evalXml nat fuel e.defs tag attrs children
       pure { e with tape := setAt e.tape e.ptr elem, defs := defs }
     | some (.returnCheck _ _ _) => pure { e with ptr := e.ptr + 1 }
@@ -1154,7 +1154,7 @@ def collectWalk (nat : Natives) :
               let e := { e with tape := setAt e.tape scanIdx (.str text), defs := defs }
               if defs.flowing then pure e
               else collectWalk nat fuel binder e sigs viable pos scanIdx
-          | .xmlInterp tag attrs children =>
+          | .xmlInterp tag attrs children _ =>
             -- AN INTERPOLATED XML LITERAL in the window the same: where
             -- an overload still in play collects here it is built in
             -- place, and the element is read as any value is
@@ -2122,7 +2122,7 @@ def evalXmlKids (nat : Natives) : Nat → Defs → List Value → List Value →
   | fuel + 1, defs, kid :: rest, acc =>
     match kid with
     | .str lit => evalXmlKids nat fuel defs rest (xmlAddText acc lit)
-    | .xmlInterp tag attrs children => do
+    | .xmlInterp tag attrs children _ => do
       let (elem, defs) ← evalXml nat fuel defs tag attrs children
       if defs.flowing then pure (acc ++ [elem], defs)
       else evalXmlKids nat fuel defs rest (acc ++ [elem])

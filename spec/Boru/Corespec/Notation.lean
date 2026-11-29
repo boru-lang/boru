@@ -124,7 +124,7 @@ def setEntries (entries : List (String × Value)) : List (String × Value) :=
     text — a name written twice keeps the last — adjacent text one text
     node and empty text none, as the engine builds an element. -/
 partial def xmlConst : Value → Value
-  | .xmlInterp tag attrs kids =>
+  | .xmlInterp tag attrs kids _ =>
     let text (v : Value) : String := match v with
       | .interp parts => String.join (parts.map fun p => match p with | .str s => s | _ => "")
       | .str s => s
@@ -286,8 +286,11 @@ partial def entriesUntil : List String → Except String (List (String × Value)
 partial def xmlItem : List String → Except String (Value × Bool × List String)
   | [] | ")" :: _ => throw "x( wants a tag"
   | tag :: rest => do
+    -- which literal this is: one number per `x(` written in the row (the
+    -- count of tokens after it, which no other occurrence shares)
+    let ident := rest.length
     let (attrs, kids, holes, rest) ← xmlParts rest
-    pure (.xmlInterp tag attrs kids, holes, rest)
+    pure (.xmlInterp tag attrs kids ident, holes, rest)
 
 partial def xmlParts : List String → Except String (List (String × Value) × List Value × Bool × List String)
   | [] => throw "unclosed x("
@@ -375,8 +378,8 @@ partial def install (defs : Defs) : Value → Value
   | .reach recv strict keys ev => .reach (recv.map (install defs)) strict (keys.map (install defs)) ev
   | .interp parts => .interp (parts.map (install defs))
   | .xml tag attrs kids => .xml tag attrs (kids.map (install defs))
-  | .xmlInterp tag attrs kids =>
-    .xmlInterp tag (attrs.map fun (k, v) => (k, install defs v)) (kids.map (install defs))
+  | .xmlInterp tag attrs kids ident =>
+    .xmlInterp tag (attrs.map fun (k, v) => (k, install defs v)) (kids.map (install defs)) ident
   | .disjunct alts => .disjunct (alts.map (install defs))
   | .typedList child elems => .typedList (install defs child) (elems.map (install defs))
   | .typedMap child entries => .typedMap (install defs child) (entries.map fun (k, v) => (k, install defs v))

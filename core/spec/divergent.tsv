@@ -4739,3 +4739,16 @@ run ; def f ( fn [q [q n: x( p ) ] [q Any ] [q n ] ] ) ; f/v	fn [[n:Any][Any][n]
 run makeq Xml x( p )	<p/>	ERROR:undefined_word	`make` of the type with an element is the element
 run notq x( p )	tnot <p/>	ERROR:undefined_word	the complement of an element prints it
 run ; typeq X Xml ; meetq X x( p )	<p/>	ERROR:undefined_word	an alias of `Xml` is `Xml`
+
+# --- a skeleton that holds a nested element is equal only to itself ----------------
+# NUR511. The kernel compares two skeletons by its own print of each, and what that
+# print shows of a NESTED element is its address. So two skeletons written the same
+# are one value — unless one holds a nested element, when they are two. core/ts
+# compares them as they are written, and has them equal.
+run unifyq [q x( p x( b ) p( 5 ) ) ] [q x( p x( b ) p( 5 ) ) ]	false	true	NUR511: TWO SKELETONS WRITTEN THE SAME, EACH WITH A NESTED ELEMENT, ARE NOT EQUAL — where two with none are, and where either is equal to itself
+run unifyq [q x( p x( b p( 1 ) ) ) ] [q x( p x( b p( 1 ) ) ) ]	false	true	wherever the hole is
+run d( x( p x( b ) p( 5 ) ) x( p x( b ) p( 5 ) ) )	<p><b/>${5}</p> tor <p><b/>${5}</p>	<p><b/>${5}</p>	so a union keeps both, and prints the same thing twice
+run unifyq [q x( p p( 5 ) ) ] [q x( p '' p( 5 ) ) ]	false	true	(a skeleton's empty literal text is part of what it is: these two are not one value, though they build the same element; core/ts has them equal)
+
+# --- two functions whose bodies hold a skeleton ------------------------------------
+run def f fn( n Integer Any [ x( p x( b ) p( n ) ) ] ) ; def g fn( n Integer Any [ x( p x( b ) p( n ) ) ] ) ; f/v deqq g/v	true	ERROR:undefined_word	two functions written alike are deeply equal by what they SAY: a nested skeleton in the body does not come into it

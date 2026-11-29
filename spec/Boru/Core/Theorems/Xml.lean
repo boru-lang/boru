@@ -17,10 +17,11 @@
   itself exactly, and what it holds deeply — whatever the order of its
   attributes.
 
-  Two things the kernel does that the rule does not say are stated here
+  Three things the kernel does that the rule does not say are stated here
   as the kernel has them, and marked: NUR509 (the `Node` type admits a
-  list and a map and not an element, which sits under it) and NUR510
-  (the type `Xml` sorts after its own elements).
+  list and a map and not an element, which sits under it), NUR510 (the
+  type `Xml` sorts after its own elements) and NUR511 (a skeleton that
+  holds a nested element is equal only to itself).
 
   Discharged by `native_decide` over the stated domains: the machine
   over the corpus fixture, and the build's own functions directly.
@@ -40,7 +41,7 @@ def hole (toks : List Value) : Value := .parenExpr toks
 def el (tag : String) (attrs : List (String × String)) (kids : List Value) : Value :=
   .xml tag (attrs.map fun (k, v) => (k, .str v)) kids
 /-- A skeleton with no attributes. -/
-def sk (tag : String) (kids : List Value) : Value := .xmlInterp tag [] kids
+def sk (tag : String) (kids : List Value) : Value := .xmlInterp tag [] kids 0
 
 /-- AN ELEMENT PRINTS AS WELL-FORMED XML: its attributes in order, their
     text escaped; with no children it closes itself; a text child is
@@ -100,12 +101,12 @@ theorem what_a_holes_value_becomes :
     text too, and escaped where the element is printed. A name written
     twice keeps the last value. -/
 theorem an_attribute_is_an_interpolated_string :
-    out [.xmlInterp "p" [("a", .interp [.str "x", hole [int 5]])] []] = "<p a=\"x5\"/>" ∧
-    out [.xmlInterp "p" [("a", .interp [hole [int 1, int 2]])] []] = "<p a=\"12\"/>" ∧
-    out [.xmlInterp "p" [("a", .interp [hole []])] []] = "<p a=\"\"/>" ∧
-    out [.xmlInterp "p" [("a", .interp [hole [el "b" [] []]])] []] = "<p a=\"&lt;b/&gt;\"/>" ∧
-    out [.xmlInterp "p" [("a", .interp [hole [int 1]]), ("a", .interp [hole [int 2]])] []] = "<p a=\"2\"/>" ∧
-    out [.xmlInterp "p" [("a", .interp [hole [w "nosuch"]])] []] = "ERROR:undefined_word" := by
+    out [.xmlInterp "p" [("a", .interp [.str "x", hole [int 5]])] [] 0] = "<p a=\"x5\"/>" ∧
+    out [.xmlInterp "p" [("a", .interp [hole [int 1, int 2]])] [] 0] = "<p a=\"12\"/>" ∧
+    out [.xmlInterp "p" [("a", .interp [hole []])] [] 0] = "<p a=\"\"/>" ∧
+    out [.xmlInterp "p" [("a", .interp [hole [el "b" [] []]])] [] 0] = "<p a=\"&lt;b/&gt;\"/>" ∧
+    out [.xmlInterp "p" [("a", .interp [hole [int 1]]), ("a", .interp [hole [int 2]])] [] 0] = "<p a=\"2\"/>" ∧
+    out [.xmlInterp "p" [("a", .interp [hole [w "nosuch"]])] [] 0] = "ERROR:undefined_word" := by
   native_decide
 
 /-- A HOLE IS A REGION OF ITS OWN: it sees nothing of the stack the
@@ -123,9 +124,9 @@ theorem a_hole_is_a_region_of_its_own :
 theorem held_as_data_a_skeleton_is_its_source :
     out [quot [sk "p" [hole [int 5]]]] = "[<p>${5}</p>]" ∧
     out [.list [sk "p" [hole [int 5]]] true] = "[<p>5</p>]" ∧
-    canon (.xmlInterp "p" [("a", .interp [.str "x", hole [w "n"]])] [.str "a<b", hole [w "addq", int 1, int 2], sk "b" [], hole []])
+    canon (.xmlInterp "p" [("a", .interp [.str "x", hole [w "n"]])] [.str "a<b", hole [w "addq", int 1, int 2], sk "b" [], hole []] 0)
       = "<p a=\"x${n}\">a&lt;b${addq 1 2}<b/>${}</p>" ∧
-    canon (.xmlInterp "p" [("a", .interp [hole []])] []) = "<p a=\"\"/>" ∧
+    canon (.xmlInterp "p" [("a", .interp [hole []])] [] 0) = "<p a=\"\"/>" ∧
     (sk "p" []).typeOf = "Word/__XI" ∧
     (sk "p" []).bearsActive = true ∧
     (el "p" [] []).bearsActive = false := by
@@ -197,6 +198,29 @@ theorem nur510_the_type_xml_sorts_after_its_elements :
     totalCompare (el "p" [] []) (quot []) = 1 ∧
     totalCompare (el "p" [] []) (.map [] false) = 1 ∧
     totalCompare (el "p" [] []) (int 5) = 1 := by
+  native_decide
+
+/-- NUR511, AS THE KERNEL HAS IT: A SKELETON THAT HOLDS A NESTED ELEMENT
+    IS EQUAL ONLY TO ITSELF. Two skeletons held as data are one value
+    where the engine prints them alike: the same tag, the same attributes
+    in order, the same children. But what that print shows of a NESTED
+    skeleton is its address — so two skeletons written the same, each
+    with a nested one, are two values, where the same skeleton read twice
+    is one. The order, which reads the canonical text, ties them. -/
+theorem nur511_a_skeleton_with_a_nested_element_is_equal_only_to_itself :
+    let flat (i : Nat) : Value := .xmlInterp "p" [] [hole [int 5]] i
+    let nested (outer inner : Nat) : Value := .xmlInterp "p" [] [.xmlInterp "b" [] [] inner, hole [int 5]] outer
+    sameValue (flat 1) (flat 2) = true ∧
+    sameValue (.xmlInterp "p" [] [hole [int 5]] 1) (.xmlInterp "p" [] [hole [int 6]] 2) = false ∧
+    sameValue (.xmlInterp "p" [] [hole [int 5]] 1) (.xmlInterp "p" [] [.str "", hole [int 5]] 2) = false ∧
+    sameValue (nested 1 2) (nested 3 4) = false ∧
+    sameValue (nested 1 2) (nested 1 2) = true ∧
+    ((unify (quot [flat 1]) (quot [flat 2])).isSome) = true ∧
+    ((unify (quot [nested 1 2]) (quot [nested 3 4])).isSome) = false ∧
+    ((unify (quot [nested 1 2]) (quot [nested 1 2])).isSome) = true ∧
+    out [.disjunct [flat 1, flat 2]] = "<p>${5}</p>" ∧
+    out [.disjunct [nested 1 2, nested 3 4]] = "<p><b/>${5}</p> tor <p><b/>${5}</p>" ∧
+    totalCompare (quot [nested 1 2]) (quot [nested 3 4]) = 0 := by
   native_decide
 
 end Boru.Core.XmlThm
