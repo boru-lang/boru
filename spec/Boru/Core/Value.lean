@@ -222,11 +222,20 @@ inductive Value where
       the class's full name once a program names it (`Class/C`,
       `Class/C/D`), and `stem` what that name is built on — `Class`, or
       the parent class's name. `fields` are ALL its fields: the parent's
-      first, its own after, an override in the parent's place. -/
+      first, its own after, an override in the parent's place.
+
+      A RESOURCE TYPE's schema (core/go `ResourceTypeInfo`, "the shape
+      of a class type") is held the same way: the node — one of the
+      kernel's own, `Resource` or `Entity` — its identity, its name, and
+      all its fields. It is no value a program meets: it is bound under
+      a hidden key (`Make.resourceKey`), and `make` finds it there. -/
   | classType (path : TypeId) (ident : Nat) (name stem : String) (fields : List (String × Value))
   /-- AN INSTANCE OF A CLASS (core/go `ClassInstanceInfo`): its class's
       node, name and identity (`cls`), an identity of its own, and its
-      field values. -/
+      field values. An instance of a RESOURCE TYPE (core/go
+      `ResourceInstanceInfo`) is the same thing — a flat instance, which
+      the kernel reads through one accessor for both
+      (`FlatInstanceParts`). -/
   | obj (path : TypeId) (name : String) (cls ident : Nat) (fields : List (String × Value))
   /-- `Word/__PE` — a deferred paren expression held as ONE value (what a
       map value like `{a: (1 add 2)}` is). -/

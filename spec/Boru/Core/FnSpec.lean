@@ -237,6 +237,10 @@ def resolveSigType (d : Defs) : Value → R (TypeId × Option Value)
   -- with no pattern — it constrains nothing (the same tail as a
   -- function shape's, NUR493)
   | .xml _ _ _ => pure (TAny, none)
+  -- AN INSTANCE — of a class, of a resource type — written in place is
+  -- no type the reader knows either: `Any`, with no pattern (the same
+  -- tail)
+  | .obj _ _ _ _ _ => pure (TAny, none)
   -- THE TYPES UNDER A BOUND, written in place (`Type of [Map]`): the
   -- slot is `Type`, and the bound rides as the pattern
   | v@(.typesUnder _ _) => pure (TType, some v)

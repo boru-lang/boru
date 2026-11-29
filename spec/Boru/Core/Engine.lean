@@ -1903,16 +1903,21 @@ def execMatch (nat : Natives) :
           -- AN ARGUMENT AT A TYPED-CONTAINER SLOT IS ITS MEET WITH THE
           -- SLOT (core/go `RetagTypedContainerArgs`): the frame, its named
           -- binding and the args list all hold the meet. For a plain list
-          -- or map that is the container itself, held to the slot's child
-          -- — nothing a program reads differently here. For a TYPED
-          -- container handed as the argument it is the meet of two TYPES:
-          -- the narrower child, and none of the members the argument was
-          -- written with — `[: Integer 1 2 ]` arrives empty (NUR492, as
-          -- the kernel has it)
+          -- or map that is the container with each member MET with the
+          -- slot's child: the member itself, for most children — and the
+          -- member TAGGED, where the child is a newtype over its type
+          -- (`x:[:Pos]` handed `[5]` binds a list whose 5 is a Pos), which
+          -- is also where a Resource handed to `x:[:Entity]` arrives an
+          -- Entity (NUR515). The caller's own container is untouched. For
+          -- a TYPED container handed as the argument it is the meet of two
+          -- TYPES: the narrower child, and none of the members the
+          -- argument was written with — `[: Integer 1 2 ]` arrives empty
+          -- (NUR492, as the kernel has it)
           let args := (s.params.zip args).map fun (p, a) =>
             match p.pattern, a.unquote with
             | some pat@(.typedList _ _), .typedList _ _ | some pat@(.typedList _ _), .typedMap _ _
-            | some pat@(.typedMap _ _), .typedList _ _ | some pat@(.typedMap _ _), .typedMap _ _ =>
+            | some pat@(.typedMap _ _), .typedList _ _ | some pat@(.typedMap _ _), .typedMap _ _
+            | some pat@(.typedList _ _), .list _ _ | some pat@(.typedMap _ _), .map _ _ =>
               match unifyO (oracleAt nat fuel e.defs).unarmed pat a.unquote with
               | some m => if a.isQuoted then .quoted m else m
               | none => a

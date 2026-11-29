@@ -182,6 +182,11 @@ def sizeOf' : Value → Nat
   -- (a typed map retains every entry it was written with; it is sized
   -- as it is READ, a key written twice counted once)
   | .typedMap _ entries => (entries.map (·.1)).eraseDups.length
+  -- an INSTANCE sizes to its fields (core/go `idealRootBehavior.Size`).
+  -- Two instances of one type have the same fields — but for one a
+  -- typed container retagged from the type above (NUR515), which has
+  -- its old type's
+  | .obj _ _ _ _ fields => fields.length
   | _ => 0
 
 /-- Insertion sort of strings: map keys compare in sorted order. -/

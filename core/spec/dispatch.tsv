@@ -2173,3 +2173,16 @@ run d( 1 1.0 )	1 tor 1.0	as it keeps an Integer and the Float of its magnitude: 
 run meetq 1.0 1	ERROR:fixture_no_meet	which do not unify
 run i( 'v=' p( 1.0 ) )	'v=1.0'	a hole writes a Float as its text: always with a point
 run x( p p( 2.50 ) )	<p>2.5</p>	and so does an element's hole: the shortest digits that read back
+
+# --- a resource type ---------------------------------------------------------------
+# `Resource` and `Entity` are the kernel's own nodes, `Entity` under `Resource`:
+# types like any other to the lattice. (What is MADE of one — an instance — and
+# what the unifier does with it are in `divergent.tsv`: the `makeq` and `tagq`
+# fixtures are the Go and Lean runners' alone.)
+run Resource	Resource	the name is the type
+run Entity	Entity	and so is the one under it
+run meetq Entity Resource	Entity	the two meet as types do: the narrower
+run meetq Resource Map	ERROR:fixture_no_meet	a resource type is no map
+run Resource tcmpq Entity	-1	the parent sorts first
+run d( Resource Integer )	Integer tor Resource	a union of it
+run [: Entity ]	[:Entity]	a typed list of it

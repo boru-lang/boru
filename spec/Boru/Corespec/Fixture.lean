@@ -202,7 +202,16 @@ def fixtureDefs : Defs :=
        .mk [p "key" TString, p "recv" TMap] [TAny] 1 (.native "dotr") false,
        .mk [p "key" TInteger, p "recv" TList] [TAny] 1 (.native "dotr") false] 0 false),
     -- `enum [a b c]`: an enumeration of a list's elements
-    word "enumq" [p "members" TList] [TAny] 1
+    word "enumq" [p "members" TList] [TAny] 1,
+    -- THE TWO RESOURCE TYPES the base layer predefines (basic's
+    -- `InstallResourceTypes`): `Resource`, with `kind`, and `Entity`
+    -- under it, which adds `spec` and `entity`. Each is bound under the
+    -- hidden key, so the bare name still evaluates to the type
+    (Make.resourceKey "Resource",
+      .classType "Ideal/Resource" 36 "Resource" "" [("kind", .typeLit TString)]),
+    (Make.resourceKey "Entity",
+      .classType "Ideal/Resource/Entity" 37 "Entity" "Resource"
+        [("kind", .typeLit TString), ("spec", .typeLit TString), ("entity", .typeLit TString)])
   ].zipIdx.map (fun ((n, v), i) =>
     -- each fixture word is one function, with an identity of its own
     (n, [match v with
@@ -754,6 +763,9 @@ def fixtureNatives : Natives :=
         if (unifyO o.unarmed v (.typeLit root)).isNone then throw refused
         else match v.untag with
           | .int _ | .float _ | .str _ | .bool _ | .atom _ => pure ([.tagged path v.untag], d)
+          -- an INSTANCE carries its node itself: retagged, it is the
+          -- same instance at the newtype's node
+          | .obj _ name cls ident fields => pure ([.obj path name cls ident fields], d)
           -- a tagged container, a tagged type, and a tagged scalar the
           -- corpus notation cannot write (a big number) are not specified
           | _ => throw { code := "unmodelled", detail := "tagq: a scalar the corpus can write is tagged here" }
@@ -784,6 +796,26 @@ def fixtureNatives : Natives :=
               if canon (.str s) == "'" ++ s ++ "'" then pure ([.tagged path out.untag], d)
               else throw { code := "unmodelled", detail := "tagq: the print of a predicate-typed String that needs an escape" }
             | _ => throw { code := "unmodelled", detail := "tagq: a number, a String or a Boolean is tagged here" }
+      -- A RESOURCE TYPE's typed bind (basic's `DefTypedHandler`, its
+      -- resource arm): the schema is found by the type's name; a map is
+      -- MADE into an instance, an instance of that very type is bound as
+      -- it is, and anything else goes on to be unified with the type —
+      -- as it is under any other builtin
+      | .typeLit rt =>
+        let unified : Except BoruError (List Value × Defs) :=
+          match unifyWithO o d.typeBody? v (.typeLit rt) with
+          | some u => pure ([u], d)
+          | none => throw refused
+        match Make.resourceType? d rt with
+        | some (.classType path i name _ fields) =>
+          if v.unquote.parentType? == some TMap then
+            match Make.classInstance o d path i name fields v with
+            | .ok (made, d) => pure ([made], d)
+            | .error e => throw e
+          else match v with
+            | .obj _ _ cls _ _ => if cls == i then pure ([v], d) else unified
+            | _ => unified
+        | _ => unified
       | _ =>
         -- A CLASS's typed bind (basic's `DefTypedHandler`, its class
         -- arm): the handler reads the class the name is bound to, so a

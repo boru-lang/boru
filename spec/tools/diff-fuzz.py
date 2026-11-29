@@ -58,6 +58,19 @@ RAW = ("rawlq", "rawmq", "rawpq", "formq", "raw2q", "form2q", "mpatq", "rawmpatq
 LITS = ["0", "1", "2", "5", "7", "-3", "'a'", "'x'", "true", "false", "none", "null", "foo/q", "kw/q", "x/q",
         "1.5", "1.0", "-0.0"]
 TYPES = ["Integer", "String", "Any", "None", "List", "Map", "Boolean", "Word", "Scalar/String"]
+# the two RESOURCE TYPES a registry is given, and what `make` builds of
+# them — and refuses to
+RESOURCES = [["Resource"], ["Entity"], ["Resource"], ["Entity"],
+             ["(", "makeq", "Resource", "{q", "kind:", "'k'", "}", ")"],
+             ["(", "makeq", "Resource", "{q", "kind:", "'k'", "}", ")"],
+             ["(", "makeq", "Entity", "{q", "kind:", "'k'", "spec:", "'s'", "entity:", "'e'", "}", ")"],
+             ["(", "makeq", "Entity", "{q", "kind:", "'k'", "}", ")"],
+             ["(", "makeq", "Resource", "{q", "kind:", "5", "}", ")"],
+             ["(", "tagq", "Entity", "{q", "kind:", "'k'", "spec:", "'s'", "entity:", "'e'", "}", ")"],
+             ["(", "tagq", "Entity", "(", "makeq", "Resource", "{q", "kind:", "'k'", "}", ")", ")"],
+             ["(", "meetq", "[:", "Entity", "]", "[", "(", "makeq", "Resource", "{q", "kind:", "'k'", "}", ")", "]", ")"],
+             ["(", "(", "meetq", "[:", "Entity", "]", "[", "(", "makeq", "Resource", "{q", "kind:", "'k'", "}", ")", "]", ")",
+              "dot", "0", ")"]]
 # names a program may have bound as TYPES (`typeq`): a union, a singleton,
 # a typed list, a map shape, an alias
 USER_TYPES = ["Foo", "One", "Lst", "Shp", "Pos", "Q", "Neg", "Al", "Big", "Pr", "Sg", "Rc", "Op", "Cl", "Sb", "Tb", "Rr", "Sf", "Gb", "Gr", "Ge", "Gd", "Gs", "Gw", "Gf", "En"]
@@ -132,6 +145,10 @@ def gen_item(rng, depth):
     if r < 0.016:
         # a NaN and the infinities, which no token spells
         return ["(", "makeq", "Float", rng.choice(["'nan'", "'nan'", "'inf'", "'-inf'"]), ")"]
+    if r < 0.030:
+        # a resource type, an instance, and the Resource a typed container
+        # of `Entity` retags (NUR515)
+        return list(rng.choice(RESOURCES))
     if depth > 0 and r < 0.16:
         kind = rng.choice(["[", "[q", "p(", "{", "{q", "d(", "[:", "{:", "s(", "g(", "r(", "i(", "x("])
         if kind == "x(":
@@ -481,13 +498,13 @@ TYPE_BODIES = {"Foo": ["d( Integer String )", "d( Integer String )", "d( 1 2 )",
                "One": ["1", "1", "7", "'a'", "true", "none", "0"],
                "Lst": ["[: Integer ]", "[: Integer ]", "[q 1 2 ]", "[: String ]", "[q ]", "[: Foo ]", "[q Integer ]"],
                "Shp": ["{q a: Integer }", "{q a: 1 }", "{q }", "{: Integer }", "{q a: Integer b: String }"],
-               "Al": ["Integer", "Integer", "String", "Foo", "One", "List", "Any", "None", "Pos"],
+               "Al": ["Integer", "Integer", "String", "Foo", "One", "List", "Any", "None", "Pos", "Resource", "Entity"],
                # NEWTYPES: `refineq Base` mints an anonymous nominal subtype,
                # and the name it is bound to names it. `Q` is one over `Pos`
                # — or over another base, or an alias of it
                "Pos": ["( refineq Integer )", "( refineq Integer )", "( refineq Integer )", "( refineq String )",
                        "( refineq Boolean )", "( refineq Number )", "( refineq One )", "( refineq Any )",
-                       "( refineq Float )", "( refineq Scalar )"],
+                       "( refineq Float )", "( refineq Scalar )", "( refineq Resource )", "( refineq Entity )"],
                "Q": ["( refineq Pos )", "( refineq Pos )", "( refineq Integer )", "Pos", "( refineq List )"],
                # a COMPLEMENT: `notq T` is the kernel's `tnot`
                "Neg": ["( notq Integer )", "( notq Integer )", "( notq 5 )", "( notq String )",

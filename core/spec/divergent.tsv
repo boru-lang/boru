@@ -5028,3 +5028,156 @@ run enumq [ 2 ( makeq Float 'nan' ) 1 ( makeq Float 'nan' ) ]	1 tor 2 tor nan	ER
 run ; typeq F ( refineq Float ) ; enumq [ 2 ( tagq F ( makeq Float 'nan' ) ) 1 ]	1 tor 2 tor nan	ERROR:undefined_word	under a newtype of Float the same
 run ; typeq M ( refineq Number ) ; enumq [ 2 ( tagq M ( makeq Float 'nan' ) ) 1 ]	2 tor M({NaN}) tor 1	ERROR:undefined_word	under one of Number a NaN is read as zero (NUR505), is equal to itself, and the enumeration stands as written
 run meetq ( enumq [ 2 ( makeq Float 'nan' ) 1 ] ) ( makeq Float 'nan' )	nan	ERROR:undefined_word	a NaN is a member of an enumeration that holds one
+
+# --- a resource type ---------------------------------------------------------------
+# `Resource` and `Entity` are the kernel's own nodes, `Entity` under `Resource`.
+# Their SCHEMAS — the fields — are bound under a hidden key, as the base layer
+# binds them in every registry, so each name still evaluates to its type.
+run fnsig [q [q e:Resource ] [q Entity ] ]	FunctionSignature({[{[{e Resource <nil> false false}] [Entity]}]})	ERROR:undefined_word	and it is a slot's type and a return's
+
+# --- make: an instance of a resource type ------------------------------------------
+# `make` over a resource type's node recovers the schema from the bindings and
+# builds a FLAT INSTANCE, as it does of a class: from a map, every field — the
+# parent's first — made to its type, with an identity of its own.
+run makeq Resource {q kind: 'k' }	Resource{kind:'k'}	ERROR:undefined_word	AN INSTANCE: it prints as its type's name and its fields
+run makeq Entity {q kind: 'k' spec: 's' entity: 'e' }	Entity{kind:'k' spec:'s' entity:'e'}	ERROR:undefined_word	`Entity` has its parent's field, then its own
+run makeq Entity {q entity: 'e' spec: 's' kind: 'k' }	Entity{kind:'k' spec:'s' entity:'e'}	ERROR:undefined_word	in the SCHEMA's order, whatever order the map was written in
+run makeq {q kind: 'k' } Resource	Resource{kind:'k'}	ERROR:undefined_word	the operands may stand either way round
+run makeq Resource { kind: p( 'k' ) }	Resource{kind:'k'}	ERROR:undefined_word	a pending map is evaluated first
+run makeq Entity {q kind: 'k' spec: 's' }	ERROR:make_error	ERROR:undefined_word	a field left out is refused: no field of these has a default
+run makeq Resource {q }	ERROR:make_error	ERROR:undefined_word	every one
+run makeq Entity {q kind: 'k' spec: 's' entity: 'e' x: 1 }	ERROR:make_error	ERROR:undefined_word	a field the type does not have is refused
+run makeq Entity {q kind: 1 spec: 's' entity: 'e' }	ERROR:type_error	ERROR:undefined_word	a field's value is UNIFIED with its type, not converted: an Integer is no String
+run makeq Resource {q kind: none }	ERROR:type_error	ERROR:undefined_word	nor is `none`
+run makeq Resource {q kind: '' }	Resource{kind:''}	ERROR:undefined_word	the empty string is one
+run makeq Resource {q kind: String }	Resource{kind:String}	ERROR:undefined_word	and, as a class's field does, a field takes the TYPE itself — the meet of a type with itself
+run makeq Resource {: String kind: 'k' }	ERROR:make_error	ERROR:undefined_word	a TYPED map is refused: the make reads a plain map's members
+run makeq Entity [q 1 2 3 ]	ERROR:make_error	ERROR:undefined_word	a resource is made of a MAP: a list of values is refused, where a record takes one
+run makeq Entity 5	ERROR:make_error	ERROR:undefined_word	and so is a scalar
+run makeq Resource Map	ERROR:make_error	ERROR:undefined_word	and the type `Map`, which holds nothing
+run makeq Resource ( makeq Resource {q kind: 'k' } )	ERROR:make_error	ERROR:undefined_word	AN INSTANCE is no map either: the schema is asked before anything, so there is no "already a Resource"
+run makeq Entity ( makeq Resource {q kind: 'k' } )	ERROR:make_error	ERROR:undefined_word	nor is one made into the type under it
+run ; typeq Al Resource ; makeq Al {q kind: 'k' }	Resource{kind:'k'}	ERROR:undefined_word	an ALIAS is the node itself, and makes the same
+run ; typeq R2 ( refineq Resource ) ; makeq R2 {q kind: 'k' }	ERROR:unsupported	ERROR:undefined_word	a NEWTYPE is another node, with no schema: nothing to make
+
+# --- a resource instance among values ----------------------------------------------
+run [ ( makeq Resource {q kind: 'k' } ) ]	[Resource{kind:'k'}]	ERROR:undefined_word	held in a list
+run { a: p( makeq Resource {q kind: 'k' } ) }	{a:Resource{kind:'k'}}	ERROR:undefined_word	and in a map
+run dupq ( makeq Resource {q kind: 'k' } )	Resource{kind:'k'} Resource{kind:'k'}	ERROR:undefined_word	a word takes it like any value
+run ifq [q makeq Resource {q kind: 'k' } ] [q 'y' ] [q 'n' ]	'y'	ERROR:undefined_word	it is TRUE as a condition
+run makeq Boolean ( makeq Resource {q kind: 'k' } )	true	ERROR:undefined_word	and to `make`
+run makeq String ( makeq Resource {q kind: 'k' } )	"Resource{kind:'k'}"	ERROR:undefined_word	its TEXT is its print
+run i( 'v=' p( makeq Resource {q kind: 'k' } ) )	"v=Resource{kind:'k'}"	ERROR:undefined_word	which a template's hole writes
+run makeq Map ( makeq Resource {q kind: 'k' } )	ERROR:unsupported	ERROR:undefined_word	it is not made a map
+run ; def r ( makeq Resource {q kind: 'k' } ) ; r eqq r	true	ERROR:undefined_word	EXACT equality is identity: an instance is equal to itself
+run ( makeq Resource {q kind: 'k' } ) eqq ( makeq Resource {q kind: 'k' } )	false	ERROR:undefined_word	and two made alike are two
+run ( makeq Resource {q kind: 'k' } ) deqq ( makeq Resource {q kind: 'k' } )	true	ERROR:undefined_word	DEEP equality is the type and the fields
+run ( makeq Resource {q kind: 'k' } ) deqq ( makeq Resource {q kind: 'j' } )	false	ERROR:undefined_word	a field that differs
+run ( makeq Resource {q kind: 'k' } ) deqq {q kind: 'k' }	false	ERROR:undefined_word	a map of the same fields is no instance
+run ( makeq Entity {q kind: 'k' spec: 's' entity: 'e' } ) deqq ( makeq Entity {q kind: 'k' spec: 's' entity: 'e' } )	true	ERROR:undefined_word	two Entities alike
+run ( makeq Resource {q kind: 'k' } ) deqq ( makeq Entity {q kind: 'k' spec: 's' entity: 'e' } )	false	ERROR:undefined_word	and never an instance of another type
+run ( makeq Resource {q kind: 'a' } ) tcmpq ( makeq Resource {q kind: 'b' } )	-1	ERROR:undefined_word	THE ORDER, within one type, is by what they print as
+run ( makeq Resource {q kind: 'a' } ) tcmpq ( makeq Resource {q kind: 'a' } )	0	ERROR:undefined_word	two that print alike tie, though they are two
+run ( makeq Resource {q kind: 'z' } ) tcmpq ( makeq Entity {q kind: 'k' spec: 's' entity: 'e' } )	-1	ERROR:undefined_word	across types the node decides: a Resource before an Entity, whatever they hold
+run ( makeq Resource {q kind: 'a' } ) tcmpq Resource	1	ERROR:undefined_word	a type sorts before its instances
+run ( makeq Resource {q kind: 'a' } ) tcmpq {q kind: 'a' }	1	ERROR:undefined_word	and an instance after a map: it is no node
+run ( makeq Resource {q kind: 'a' } ) cmpq ( makeq Resource {q kind: 'b' } )	-1	ERROR:undefined_word	within the family, two of one type are ordered
+run ( makeq Resource {q kind: 'a' } ) cmpq 5	ERROR:incomparable	ERROR:undefined_word	and against another family it is refused
+run enumq [ ( makeq Resource {q kind: 'k' } ) 1 ]	Resource{kind:'k'} tor 1	ERROR:undefined_word	an enumeration keeps one where it stands: it is the instance it was
+
+# --- a resource instance and the unifier -------------------------------------------
+run meetq ( makeq Resource {q kind: 'k' } ) Resource	Resource{kind:'k'}	ERROR:undefined_word	an instance meets its type: itself
+run meetq ( makeq Entity {q kind: 'k' spec: 's' entity: 'e' } ) Resource	Entity{kind:'k' spec:'s' entity:'e'}	ERROR:undefined_word	and a type above it
+run meetq ( makeq Resource {q kind: 'k' } ) Any	Resource{kind:'k'}	ERROR:undefined_word	and `Any`
+run meetq ( makeq Resource {q kind: 'k' } ) Map	ERROR:fixture_no_meet	ERROR:undefined_word	it is no map
+run meetq ( makeq Resource {q kind: 'k' } ) {q kind: 'k' }	ERROR:fixture_no_meet	ERROR:undefined_word	and does not meet one of its fields
+run ; def r ( makeq Resource {q kind: 'k' } ) ; meetq r r	Resource{kind:'k'}	ERROR:undefined_word	it meets ITSELF
+run meetq ( makeq Resource {q kind: 'k' } ) ( makeq Resource {q kind: 'k' } )	ERROR:fixture_no_meet	ERROR:undefined_word	and not another made alike: unification compares instances by identity, where `deq` compares fields (NUR457)
+run meetq d( Resource Integer ) ( makeq Entity {q kind: 'k' spec: 's' entity: 'e' } )	Entity{kind:'k' spec:'s' entity:'e'}	ERROR:undefined_word	a union that holds its type takes it
+run meetq ( notq Resource ) ( makeq Resource {q kind: 'k' } )	ERROR:fixture_no_meet	ERROR:undefined_word	and the complement of its type refuses it
+run meetq [: Resource ] [ ( makeq Resource {q kind: 'k' } ) ( makeq Entity {q kind: 'k' spec: 's' entity: 'e' } ) ]	[Resource{kind:'k'} Entity{kind:'k' spec:'s' entity:'e'}]	ERROR:undefined_word	a typed list of `Resource` takes both
+# As the kernel has it (NUR515): a value whose type has a type UNDER it meets
+# that narrower type, and the answer is the type — the unifier's subtype arm
+# answers the narrower side without looking at a payload (NUR426). A Resource
+# instance is the one builtin value that reaches it.
+run meetq ( makeq Resource {q kind: 'k' } ) Entity	Entity	ERROR:undefined_word	A RESOURCE MEETS `Entity` — and the meet is the TYPE, though it is no Entity
+run unifyq ( makeq Resource {q kind: 'k' } ) Entity	true	ERROR:undefined_word	so the two unify
+run meetq ( notq Entity ) ( makeq Resource {q kind: 'k' } )	ERROR:fixture_no_meet	ERROR:undefined_word	and the complement of `Entity` refuses a Resource, which is in it
+run tagq Entity ( makeq Resource {q kind: 'k' } )	Entity	ERROR:undefined_word	the typed bind under `Entity` hands back the type, where an instance went in
+run meetq [: Entity ] [ ( makeq Resource {q kind: 'k' } ) ]	[Resource{kind:'k'}]	ERROR:undefined_word	A TYPED LIST of `Entity` takes a Resource, and keeps it: it undoes the swap by RETAGGING the element
+run ; def r ( makeq Resource {q kind: 'k' } ) ; ( meetq [: Entity ] [ r ] ) dot 0	Resource{kind:'k'}	ERROR:undefined_word	the element still prints as the Resource it was made
+run ; def r ( makeq Resource {q kind: 'k' } ) ; def h ( fn [q [q x:Entity ] [q Any ] [q 'entity' ] ] ) ; h ( ( meetq [: Entity ] [ r ] ) dot 0 )	'entity'	ERROR:undefined_word	but it IS an Entity now: a slot of `Entity` takes it
+run ; def r ( makeq Resource {q kind: 'k' } ) ; def h ( fn [q [q x:Entity ] [q Any ] [q 'entity' ] ] ) ; h r	ERROR:signature_error	ERROR:undefined_word	where it refuses the Resource itself
+run ; def r ( makeq Resource {q kind: 'k' } ) ; ( ( meetq [: Entity ] [ r ] ) dot 0 ) eqq r	true	ERROR:undefined_word	and it is still the very instance it was
+run ; def r ( makeq Resource {q kind: 'k' } ) ; ( ( meetq [: Entity ] [ r ] ) dot 0 ) deqq r	false	ERROR:undefined_word	though no longer deeply equal to it: the type differs
+run ; def r ( makeq Resource {q kind: 'k' } ) ; ( ( meetq [: Entity ] [ r ] ) dot 0 ) tcmpq r	1	ERROR:undefined_word	and it sorts after it, as an Entity does
+run ; def r ( makeq Resource {q kind: 'k' } ) ; meetq {: Entity } { a: r }	{a:Resource{kind:'k'}}	ERROR:undefined_word	a typed map does the same
+run ; def r ( makeq Resource {q kind: 'k' } ) ; meetq [: d( Entity Integer ) ] [ r ]	[Resource{kind:'k'}]	ERROR:undefined_word	a union as the child the same
+run ; def r ( makeq Resource {q kind: 'k' } ) ; makeq ( recq [q {q f: Entity } ] ) [ r ]	ERROR:unsupported	ERROR:undefined_word	a record's field does not: a builtin field asks the lattice, and has no conversion to offer
+
+# --- a resource type as a slot and a return ----------------------------------------
+run ; def h ( fn [q [q x:Resource ] [q Any ] [q 'res' ] ] ) ; h ( makeq Entity {q kind: 'k' spec: 's' entity: 'e' } )	'res'	ERROR:undefined_word	a slot of `Resource` takes an Entity
+run ; def h ( fn [q [q x:Resource ] [q Any ] [q 'res' ] ] ) ; h ( makeq Resource {q kind: 'k' } )	'res'	ERROR:undefined_word	and a Resource
+run ; def h ( fn [q [q x:Resource ] [q Any ] [q 'res' ] ] ) ; h {q kind: 'k' }	ERROR:signature_error	ERROR:undefined_word	not a map of its fields
+run ; def h ( fn [q [q x:Entity ] [q Any ] [q 'ent' ] ] ) ; h ( makeq Entity {q kind: 'k' spec: 's' entity: 'e' } )	'ent'	ERROR:undefined_word	a slot of `Entity` takes an Entity
+run ; def h ( fn [q [q x:Entity ] [q Any ] [q 'ent' ] ] ) ; h ( makeq Resource {q kind: 'k' } )	ERROR:signature_error	ERROR:undefined_word	and no Resource: a slot asks whether the value IS of the type, not whether it unifies
+run ; def h ( fn [q [q x:Any ] [q Resource ] [q x ] ] ) ; h ( makeq Entity {q kind: 'k' spec: 's' entity: 'e' } )	Entity{kind:'k' spec:'s' entity:'e'}	ERROR:undefined_word	a return of `Resource` takes an Entity
+run ; def h ( fn [q [q x:Any ] [q Entity ] [q x ] ] ) ; h ( makeq Resource {q kind: 'k' } )	ERROR:type_error	ERROR:undefined_word	a return of `Entity` no Resource
+run ; def h ( fn [q [q x:Any ] [q Resource ] [q x ] ] ) ; h {q kind: 'k' }	ERROR:type_error	ERROR:undefined_word	and neither a map
+run ; def h ( fn [q [q x?:Resource ] [q Any ] [q x ] ] ) ; h	ERROR:signature_error	ERROR:undefined_word	an optional slot of the type, left out, has no zero value to take
+run genq [q p( T extendsq Resource ) ] def idf ( fn [q [q n:T ] [q T ] [q n ] ] ) ; idf ( makeq Entity {q kind: 'k' spec: 's' entity: 'e' } )	Entity{kind:'k' spec:'s' entity:'e'}	ERROR:undefined_word	a type parameter bounded by `Resource` takes an Entity
+run genq [q p( T extendsq Entity ) ] def idf ( fn [q [q n:T ] [q T ] [q n ] ] ) ; idf ( makeq Resource {q kind: 'k' } )	ERROR:signature_error	ERROR:undefined_word	and one bounded by `Entity` no Resource
+
+# --- the typed bind under a resource type ------------------------------------------
+# `tagq T v` is the typed bind. Under a resource type a MAP is made into an
+# instance, an instance of that very type is bound as it is, and anything else
+# is unified with the type, as under any other builtin.
+run tagq Resource {q kind: 'k' }	Resource{kind:'k'}	ERROR:undefined_word	a map is MADE into an instance
+run tagq Entity {q kind: 'k' spec: 's' entity: 'e' }	Entity{kind:'k' spec:'s' entity:'e'}	ERROR:undefined_word	of the type named
+run tagq Entity {q kind: 'k' }	ERROR:make_error	ERROR:undefined_word	a field left out is the make's refusal
+run tagq Resource {q kind: 'k' x: 1 }	ERROR:make_error	ERROR:undefined_word	a field too many
+run tagq Resource {q kind: 5 }	ERROR:type_error	ERROR:undefined_word	and a field of the wrong type
+run tagq Resource ( makeq Resource {q kind: 'k' } )	Resource{kind:'k'}	ERROR:undefined_word	an instance of the type is bound as it is
+run tagq Resource ( makeq Entity {q kind: 'k' spec: 's' entity: 'e' } )	Entity{kind:'k' spec:'s' entity:'e'}	ERROR:undefined_word	an Entity is a Resource: the meet is the instance
+run tagq Resource 5	ERROR:fixture_not_a_member	ERROR:undefined_word	what is no Resource is refused
+run tagq Resource [q 1 ]	ERROR:fixture_not_a_member	ERROR:undefined_word	a list too
+run tagq Resource Entity	Entity	ERROR:undefined_word	a TYPE under it is bound as the type
+run ; typeq R2 ( refineq Resource ) ; tagq R2 ( makeq Resource {q kind: 'k' } )	Resource{kind:'k'}	ERROR:undefined_word	UNDER A NEWTYPE of `Resource` an instance is retagged: the same instance, at the newtype's node
+run ; typeq R2 ( refineq Resource ) ; def x ( tagq R2 ( makeq Resource {q kind: 'k' } ) ) ; def h ( fn [q [q v:R2 ] [q Any ] [q 'r2' ] ] ) ; h x	'r2'	ERROR:undefined_word	which a slot of the newtype takes
+run ; typeq R2 ( refineq Resource ) ; def h ( fn [q [q v:R2 ] [q Any ] [q 'r2' ] ] ) ; h ( makeq Resource {q kind: 'k' } )	ERROR:signature_error	ERROR:undefined_word	where it refuses a plain Resource
+run ; typeq R2 ( refineq Resource ) ; def x ( tagq R2 ( makeq Resource {q kind: 'k' } ) ) ; meetq x Resource	Resource{kind:'k'}	ERROR:undefined_word	retagged, it is still a Resource
+run ; typeq R2 ( refineq Resource ) ; tagq R2 {q kind: 'k' }	ERROR:fixture_not_a_member	ERROR:undefined_word	a map is no Resource, and the newtype has no schema to make it one
+run ; typeq R2 ( refineq Resource ) ; meetq [: R2 ] [ ( makeq Resource {q kind: 'k' } ) ]	[Resource{kind:'k'}]	ERROR:undefined_word	a typed list of the newtype retags a Resource the same way
+
+# --- an instance written as a declaration ------------------------------------------
+# An instance — of a resource type, of a class — written where a type goes is no
+# type the reader knows: the slot is `Any`, with no pattern, and constrains
+# nothing (the reader's tail, as for a function shape: NUR493).
+run ; def r ( makeq Resource {q kind: 'k' } ) ; fnsig [q [q x: p( r ) ] [q Any ] ]	FunctionSignature({[{[{x Any <nil> false false}] [Any]}]})	ERROR:undefined_word	the slot is `Any`, and holds no pattern
+run ; def r ( makeq Resource {q kind: 'k' } ) ; def h ( fn [q [q x: p( r ) ] [q Any ] [q 'any' ] ] ) ; h r	'any'	ERROR:undefined_word	the instance is taken
+run ; def r ( makeq Resource {q kind: 'k' } ) ; def h ( fn [q [q x: p( r ) ] [q Any ] [q 'any' ] ] ) ; h 5	'any'	ERROR:undefined_word	and so is anything else
+run ; def r ( makeq Resource {q kind: 'k' } ) ; def h ( fn [q [q x:Any ] [q p( r ) ] [q x ] ] ) ; h 5	5	ERROR:undefined_word	as a return the same
+run ; typeq C ( classq {q a: Integer } ) ; def c ( makeq C {q a: 1 } ) ; fnsig [q [q x: p( c ) ] [q Any ] ]	FunctionSignature({[{[{x Any <nil> false false}] [Any]}]})	ERROR:undefined_word	a class's instance the same
+run ; typeq C ( classq {q a: Integer } ) ; def c ( makeq C {q a: 1 } ) ; def h ( fn [q [q x: p( c ) ] [q Any ] [q 'any' ] ] ) ; h 5	'any'	ERROR:undefined_word	it constrains nothing
+
+# --- a plain container at a typed-container slot -----------------------------------
+# An argument at a slot declared as a typed container is its MEET with the slot
+# (the kernel's `RetagTypedContainerArgs`): the binding holds the container
+# with each member met with the child — the member itself, or the member
+# TAGGED where the child is a newtype over its type.
+run ; typeq Pos ( refineq Integer ) ; def g ( fn [q [q v:Pos ] [q Any ] [q 'pos' ] ] ) ; g 5	ERROR:signature_error	ERROR:undefined_word	a slot of a newtype refuses a plain value of its base
+run ; typeq Pos ( refineq Integer ) ; def g ( fn [q [q v:Pos ] [q Any ] [q 'pos' ] ] ) ; def h ( fn [q [q x: [: Pos ] ] [q Any ] [q g ( x dot 0 ) ] ] ) ; h [q 5 ]	'pos'	ERROR:undefined_word	but a list handed to `x:[:Pos]` is bound with its member TAGGED: inside, the 5 is a Pos
+run ; typeq Pos ( refineq Integer ) ; def g ( fn [q [q v:Pos ] [q Any ] [q 'pos' ] ] ) ; def h ( fn [q [q x: [: Pos ] ] [q Pos ] [q x dot 0 ] ] ) ; h [q 5 ]	5	ERROR:undefined_word	so it passes a return of the newtype
+run ; typeq Pos ( refineq Integer ) ; def g ( fn [q [q v:Pos ] [q Any ] [q 'pos' ] ] ) ; def h ( fn [q [q x: [: Pos ] ] [q Any ] [q x ] ] ) ; h [q 5 ]	(quote [5])	ERROR:undefined_word	the list prints as it did: a tag under its own leaf shows nothing
+run ; typeq Pos ( refineq Integer ) ; def g ( fn [q [q v:Pos ] [q Any ] [q 'pos' ] ] ) ; def h ( fn [q [q x: {: Pos } ] [q Any ] [q g ( x dot a ) ] ] ) ; h {q a: 5 }	'pos'	ERROR:undefined_word	a typed MAP slot the same
+run ; typeq Pos ( refineq Integer ) ; def g ( fn [q [q v:Pos ] [q Any ] [q 'pos' ] ] ) ; def h ( fn [q [q x: [: Integer ] ] [q Any ] [q g ( x dot 0 ) ] ] ) ; h [q 5 ]	ERROR:signature_error	ERROR:undefined_word	a child the member is already of tags nothing
+run ; typeq Pos ( refineq Integer ) ; def g ( fn [q [q v:Pos ] [q Any ] [q 'pos' ] ] ) ; def h ( fn [q [q x: {q a: Pos } ] [q Any ] [q g ( x dot a ) ] ] ) ; h {q a: 5 }	ERROR:signature_error	ERROR:undefined_word	a map PATTERN is no typed container: it admits the map, and binds it as it came
+run ; typeq Pos ( refineq Integer ) ; def g ( fn [q [q v:Pos ] [q Any ] [q 'pos' ] ] ) ; def h ( fn [q [q x: d( [: Pos ] Integer ) ] [q Any ] [q g ( x dot 0 ) ] ] ) ; h [q 5 ]	ERROR:signature_error	ERROR:undefined_word	nor is a union that holds one
+run ; typeq Pos ( refineq Integer ) ; def g ( fn [q [q v:Pos ] [q Any ] [q 'pos' ] ] ) ; def h ( fn [q [q x:Any ] [q [: Pos ] ] [q x ] ] ) ; g ( ( h [q 5 ] ) dot 0 )	ERROR:signature_error	ERROR:undefined_word	and a RETURN of the type checks, and hands back what it was given
+run ; typeq Pos ( refineq Integer ) ; def g ( fn [q [q v:Pos ] [q Any ] [q 'pos' ] ] ) ; def l [q 5 ] ; def h ( fn [q [q x: [: Pos ] ] [q Any ] [q 1 ] ] ) ; h l ; g ( l dot 0 )	ERROR:signature_error	ERROR:undefined_word	the caller's own list is untouched
+run ; def r ( makeq Resource {q kind: 'k' } ) ; def g ( fn [q [q v:Entity ] [q Any ] [q 'ent' ] ] ) ; def h ( fn [q [q x: [: Entity ] ] [q Any ] [q g ( x dot 0 ) ] ] ) ; h [ r ]	'ent'	ERROR:undefined_word	A RESOURCE handed in a list to `x:[:Entity]` arrives an Entity (NUR515)
+run ; def r ( makeq Resource {q kind: 'k' } ) ; def g ( fn [q [q v:Entity ] [q Any ] [q 'ent' ] ] ) ; def h ( fn [q [q x: [: Entity ] ] [q Entity ] [q x dot 0 ] ] ) ; h [ r ]	Resource{kind:'k'}	ERROR:undefined_word	and leaves through a return of `Entity`
+run ; def r ( makeq Resource {q kind: 'k' } ) ; def g ( fn [q [q v:Entity ] [q Any ] [q 'ent' ] ] ) ; def h ( fn [q [q x: [: Entity ] ] [q Any ] [q ( x dot 0 ) eqq r ] ] ) ; h [ r ]	true	ERROR:undefined_word	the very instance it was
+run ; def r ( makeq Resource {q kind: 'k' } ) ; def g ( fn [q [q v:Entity ] [q Any ] [q 'ent' ] ] ) ; def h ( fn [q [q x: [: Entity ] ] [q Any ] [q ( x dot 0 ) deqq r ] ] ) ; h [ r ]	false	ERROR:undefined_word	and not deeply equal to it
+run ; def r ( makeq Resource {q kind: 'k' } ) ; def g ( fn [q [q v:Entity ] [q Any ] [q 'ent' ] ] ) ; def h ( fn [q [q x: {: Entity } ] [q Any ] [q g ( x dot a ) ] ] ) ; h { a: r }	'ent'	ERROR:undefined_word	a typed map slot the same
+run ; def r ( makeq Resource {q kind: 'k' } ) ; def g ( fn [q [q v:Entity ] [q Any ] [q 'ent' ] ] ) ; def h ( fn [q [q x:Any ] [q [: Entity ] ] [q x ] ] ) ; g ( ( h [ r ] ) dot 0 )	ERROR:signature_error	ERROR:undefined_word	a return of `[:Entity]` admits the list — a Resource unifies with `Entity` — and hands it back untouched
