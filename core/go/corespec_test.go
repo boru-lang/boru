@@ -503,77 +503,9 @@ func coreSpecItem(t *testing.T, r *Registry, toks []string, pos int) (Value, int
 		pos++ // the ")"
 		return NewParenExpr(items), pos
 	case "r(", "rq(":
-		// `r( RECEIVER… . key !. key … )` — a REACH (`Ideal/Reach`), the
-		// dot-access node the parser makes of `m.a!.b`: the receiver's
-		// tokens, then one segment per `.` (lenient) or `!.` (strict), each
-		// followed by ONE item — its key as written, or a `p( … )` whose
-		// tokens are a COMPUTED key, run when the reach is. `r(` is the
-		// parser's reach, which evaluates where it is stepped; `rq(` the
-		// inert one a constructor builds — a lens, data until applied.
-		open := toks[pos]
-		pos++
-		info := ReachInfo{Eval: open == "r("}
-		for pos < len(toks) && toks[pos] != ")" && toks[pos] != "." && toks[pos] != "!." {
-			var v Value
-			v, pos = coreSpecItem(t, r, toks, pos)
-			info.Receiver = append(info.Receiver, v)
-		}
-		for pos < len(toks) && (toks[pos] == "." || toks[pos] == "!.") {
-			seg := ReachSeg{Getr: toks[pos] == "!."}
-			pos++
-			if pos >= len(toks) || toks[pos] == ")" {
-				t.Fatalf("%s segment has no key in %s", open, strings.Join(toks, " "))
-			}
-			var key Value
-			key, pos = coreSpecItem(t, r, toks, pos)
-			if IsParenExpr(&key) {
-				seg.Computed = true
-				seg.KeyExpr, _ = AsParenExpr(&key)
-			} else {
-				seg.KeyLit = key
-			}
-			info.Segments = append(info.Segments, seg)
-		}
-		if pos >= len(toks) || toks[pos] != ")" {
-			t.Fatalf("unclosed %s in %s", open, strings.Join(toks, " "))
-		}
-		pos++ // the ")"
-		return NewReach(info), pos
+		return coreSpecReach(t, r, toks, pos)
 	case "g(":
-		// `g( KIND item… )` — a SUGAR MARKER (`Word/__SG`), the structural
-		// token the parser leaves for syntax that has no word of its own:
-		// stepped, it is replaced by the word the registry binds to its
-		// role. What follows the kind is the marker's payload, as the
-		// parser fills it: `force-arity N`; `mini NAME 'src'`; `type-bound
-		// item…`; `angle NAME HEAD item…`, where HEAD is the head form's
-		// parameter list, or a string — the reason there is none.
-		pos++
-		if pos >= len(toks) {
-			t.Fatalf("g( wants a kind in %s", strings.Join(toks, " "))
-		}
-		info := SugarInfo{Kind: SugarKind(toks[pos])}
-		pos++
-		if info.Kind == SugarMini || info.Kind == SugarAngle {
-			if pos >= len(toks) || toks[pos] == ")" {
-				t.Fatalf("g( %s wants a name in %s", info.Kind, strings.Join(toks, " "))
-			}
-			info.Name = toks[pos]
-			pos++
-		}
-		items := []Value{}
-		for pos < len(toks) && toks[pos] != ")" {
-			var v Value
-			v, pos = coreSpecItem(t, r, toks, pos)
-			items = append(items, v)
-		}
-		if pos >= len(toks) {
-			t.Fatalf("unclosed g( in %s", strings.Join(toks, " "))
-		}
-		pos++ // the ")"
-		if err := coreSpecSugarPayload(&info, items); err != nil {
-			t.Fatalf("%v in %s", err, strings.Join(toks, " "))
-		}
-		return NewSugar(info), pos
+		return coreSpecSugar(t, r, toks, pos)
 	case "s(":
 		// `s( item )` — a SPLICE MARKER (`__SP`) wrapping one item: stepped
 		// with nothing waiting for it, it is replaced by its payload — a
@@ -628,6 +560,84 @@ func coreSpecItem(t *testing.T, r *Registry, toks []string, pos int) (Value, int
 		return NewImplicitMap(m), next
 	}
 	return coreSpecToken(toks[pos]), pos + 1
+}
+
+// coreSpecReach reads `r( RECEIVER… . key !. key … )` — a REACH (`Ideal/Reach`), the
+// dot-access node the parser makes of `m.a!.b`: the receiver's
+// tokens, then one segment per `.` (lenient) or `!.` (strict), each
+// followed by ONE item — its key as written, or a `p( … )` whose
+// tokens are a COMPUTED key, run when the reach is. `r(` is the
+// parser's reach, which evaluates where it is stepped; `rq(` the
+// inert one a constructor builds — a lens, data until applied.
+func coreSpecReach(t *testing.T, r *Registry, toks []string, pos int) (Value, int) {
+	t.Helper()
+	open := toks[pos]
+	pos++
+	info := ReachInfo{Eval: open == "r("}
+	for pos < len(toks) && toks[pos] != ")" && toks[pos] != "." && toks[pos] != "!." {
+		var v Value
+		v, pos = coreSpecItem(t, r, toks, pos)
+		info.Receiver = append(info.Receiver, v)
+	}
+	for pos < len(toks) && (toks[pos] == "." || toks[pos] == "!.") {
+		seg := ReachSeg{Getr: toks[pos] == "!."}
+		pos++
+		if pos >= len(toks) || toks[pos] == ")" {
+			t.Fatalf("%s segment has no key in %s", open, strings.Join(toks, " "))
+		}
+		var key Value
+		key, pos = coreSpecItem(t, r, toks, pos)
+		if IsParenExpr(&key) {
+			seg.Computed = true
+			seg.KeyExpr, _ = AsParenExpr(&key)
+		} else {
+			seg.KeyLit = key
+		}
+		info.Segments = append(info.Segments, seg)
+	}
+	if pos >= len(toks) || toks[pos] != ")" {
+		t.Fatalf("unclosed %s in %s", open, strings.Join(toks, " "))
+	}
+	pos++ // the ")"
+	return NewReach(info), pos
+}
+
+// coreSpecSugar reads `g( KIND item… )` — a SUGAR MARKER (`Word/__SG`), the structural
+// token the parser leaves for syntax that has no word of its own:
+// stepped, it is replaced by the word the registry binds to its
+// role. What follows the kind is the marker's payload, as the
+// parser fills it: `force-arity N`; `mini NAME 'src'`; `type-bound
+// item…`; `angle NAME HEAD item…`, where HEAD is the head form's
+// parameter list, or a string — the reason there is none.
+func coreSpecSugar(t *testing.T, r *Registry, toks []string, pos int) (Value, int) {
+	t.Helper()
+	pos++
+	if pos >= len(toks) {
+		t.Fatalf("g( wants a kind in %s", strings.Join(toks, " "))
+	}
+	info := SugarInfo{Kind: SugarKind(toks[pos])}
+	pos++
+	if info.Kind == SugarMini || info.Kind == SugarAngle {
+		if pos >= len(toks) || toks[pos] == ")" {
+			t.Fatalf("g( %s wants a name in %s", info.Kind, strings.Join(toks, " "))
+		}
+		info.Name = toks[pos]
+		pos++
+	}
+	items := []Value{}
+	for pos < len(toks) && toks[pos] != ")" {
+		var v Value
+		v, pos = coreSpecItem(t, r, toks, pos)
+		items = append(items, v)
+	}
+	if pos >= len(toks) {
+		t.Fatalf("unclosed g( in %s", strings.Join(toks, " "))
+	}
+	pos++ // the ")"
+	if err := coreSpecSugarPayload(&info, items); err != nil {
+		t.Fatalf("%v in %s", err, strings.Join(toks, " "))
+	}
+	return NewSugar(info), pos
 }
 
 // coreSpecDotWords registers `dot` and `dotr` — the two words a REACH lowers
