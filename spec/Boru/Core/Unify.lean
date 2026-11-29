@@ -44,6 +44,8 @@ def resolveWordsDeepWith (types : String → Option Value) : Value → Value
   | .word w => resolveWordValueWith types (.word w)
   | .list elems _ => .list (resolveWordsListWith types elems) false
   | .map entries _ => .map (resolveWordsEntriesWith types entries) false
+  -- a pair is unified as the map of its entries
+  | .pairs entries => .map (resolveWordsEntriesWith types entries) false
   | .typedList child elems =>
     .typedList (resolveWordsDeepWith types child) (resolveWordsListWith types elems)
   | .typedMap child entries =>

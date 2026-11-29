@@ -252,11 +252,34 @@ def splitColon (s : String) : Option (String × String) :=
 def stripSuffix (s suffix : String) : Option String :=
   if s.endsWith suffix then some (String.ofList (s.toList.take (s.length - suffix.length))) else none
 
-/-- READ A PARAMETER LIST (core/go `ParseFnParams`). -/
-def parseParams (d : Defs) : List Value → Params → R Params
-  | [], acc => pure acc
+/-- HOW A SPECIFICATION RUNS AN EXPRESSION: a program, in the bindings
+    it is read under, to what it leaves and the bindings it left. -/
+abbrev Run := List Value → Defs → Except BoruError (List Value × Defs)
+
+/-- A TYPE WRITTEN AS AN EXPRESSION IS RUN (core/go `EvalSigTypeExpr`).
+    A paren expression in a pair's type slot, or among the returns, is
+    run as the group it is, where the specification is read — so it may
+    instantiate a schema, or build a union — and must leave ONE value:
+    the type. An error in it, and any other count of values, is the
+    specification's error. Anything else is the type as written. With
+    nothing to run it by, an expression is outside the model. -/
+def evalAnnotation (run : Option Run) (d : Defs) : Value → R (Value × Defs)
+  | .parenExpr items =>
+    match run with
+    | none => unmodelled
+    | some run =>
+      match run (.openParen :: items ++ [.closeParen]) d with
+      | .ok ([v], d') => pure (v, d')
+      | .ok _ => throw "type annotation must produce one type"
+      | .error e => if e.code == "unmodelled" then unmodelled else throw s!"invalid type: {e.code}"
+  | v => pure (v, d)
+
+/-- READ A PARAMETER LIST (core/go `ParseFnParams`). The bindings are
+    threaded through: an annotation that is run may leave them changed. -/
+def parseParamsWith (run : Option Run) (d : Defs) : List Value → Params → R (Params × Defs)
+  | [], acc => pure (acc, d)
   | elem :: rest, acc =>
-    let add (p : Param) : R Params := parseParams d rest { acc with params := acc.params ++ [p] }
+    let add (p : Param) : R (Params × Defs) := parseParamsWith run d rest { acc with params := acc.params ++ [p] }
     match elem with
     | .word w =>
       if w.name == "?" then
@@ -264,9 +287,9 @@ def parseParams (d : Defs) : List Value → Params → R Params
         let ps := match acc.params.reverse with
           | .mk n t pat q ta _ raw :: before => (Param.mk n t pat q ta true raw :: before).reverse
           | [] => []
-        parseParams d rest { acc with params := ps }
+        parseParamsWith run d rest { acc with params := ps }
       else if w.name == "|" || w.name == "__SB" then
-        parseParams d rest { acc with barrier := some acc.params.length }
+        parseParamsWith run d rest { acc with barrier := some acc.params.length }
       else
         match splitColon w.name with
         | some (rawName, rawType) =>
@@ -301,6 +324,33 @@ def parseParams (d : Defs) : List Value → Params → R Params
     | v@(.map _ _) | v@(.typedMap _ _) => do
       let (t, pat) ← resolveSigType d v
       add (.mk "" t pat false false false {})
+    -- THE PAIR `name: Type` — the parser's own form of a named
+    -- parameter, of which the word `name:Type` is the spelling a
+    -- tokenizer without pairs hands over. Its type may be more than a
+    -- name: a typed container, a map shape, a union, a value the slot
+    -- admits exactly. A name ending in `?` is OPTIONAL; and so is a
+    -- parameter whose type is a union with `None` among its
+    -- alternatives, which is then typed by the first that is not. A
+    -- type written as an EXPRESSION is run first (`evalAnnotation`).
+    -- (Not specified: a captured name — `name: Type/q` is the word
+    -- form's.)
+    | .pairs [(rawName, rawType)] => do
+      let (name, optional) := match stripSuffix rawName "?" with
+        | some n => (n, true)
+        | none => (rawName, false)
+      let (typeVal, d) ← evalAnnotation run d rawType
+      let (typeVal, optional) := match typeVal with
+        | .disjunct alts =>
+          if alts.any (fun (a : Value) => a.isNoneShape) then ((alts.find? fun (a : Value) => !a.isNoneShape).getD typeVal, true)
+          else (typeVal, optional)
+        | v => (v, optional)
+      match typeVal with
+      | .parenExpr _ | .atom _ => unmodelled
+      | v => do
+        let (t, pat) ← resolveSigType d v
+        if !validName name then throw s!"invalid parameter name {name}"
+        parseParamsWith run d rest { acc with params := acc.params ++ [.mk name t pat false false optional {}] }
+    | .pairs _ => throw "parameter map must have exactly one key"
     | .atom _ => unmodelled
     | .parenExpr _ => unmodelled
     | _ => throw "invalid parameter"
@@ -324,34 +374,49 @@ def unwrapNamedReturn : Value → R Value
     | some (name, type) =>
       if validName name then pure (.word { name := type }) else throw s!"invalid return name {name}"
     | none => pure (.word w)
+  -- the pair `name: Type` is its type too
+  | .pairs [(name, inner)] => if validName name then pure inner else throw s!"invalid return name {name}"
+  | .pairs _ => throw "return map must have exactly one key"
   | v => pure v
 
+/-- The parameter list, read with nothing to run an annotation by. -/
+def parseParams (d : Defs) (elems : List Value) (acc : Params) : R Params :=
+  (·.1) <$> parseParamsWith none d elems acc
+
 /-- READ THE RETURNS (core/go `ParseFnReturns`): a list of declarations,
-    or one declaration standing alone. -/
-def parseReturns (d : Defs) (output : Value) : R (List TypeId × List (Option Value)) :=
+    or one declaration standing alone. A declaration written as an
+    expression is run, as a parameter's type is. -/
+def parseReturnsWith (run : Option Run) (d : Defs) (output : Value) :
+    R ((List TypeId × List (Option Value)) × Defs) :=
   let slots : List Value := (listElems? output).getD [output]
   do
-    let resolved ← slots.mapM fun slot => do
+    let (resolved, d) ← slots.foldlM (init := (([] : List (TypeId × Option Value)), d)) fun (acc, d) slot => do
       let v ← unwrapNamedReturn slot
+      let (v, d) ← evalAnnotation run d v
       match v with
       | .parenExpr _ => unmodelled
-      | v => resolveSigType d v
+      | v => do pure (acc ++ [← resolveSigType d v], d)
     let pats := resolved.map (·.2)
-    pure (resolved.map (·.1), if pats.all Option.isNone then [] else pats)
+    pure ((resolved.map (·.1), if pats.all Option.isNone then [] else pats), d)
 
 /-- READ A SPECIFICATION (core/go `ParseFnDef`): triples of parameters,
     returns and a body, one signature each. A part that is not a list
     stands for the list of itself. -/
-def parseTriples (d : Defs) : List Value → R (List Sig)
+def parseTriplesWith (run : Option Run) (d : Defs) : List Value → R (List Sig × Defs)
   | input :: output :: body :: rest => do
     let inputElems := (listElems? input).getD [input]
-    let ps ← parseParams d inputElems {}
-    let (returns, pats) ← parseReturns d output
+    let (ps, d) ← parseParamsWith run d inputElems {}
+    let ((returns, pats), d) ← parseReturnsWith run d output
     let bodyElems := (listElems? body).getD [body]
     let sig := Sig.mk ps.params returns (ps.barrier.getD ps.params.length)
       (.boru bodyElems [] false none pats []) false
-    pure (sig :: (← parseTriples d rest))
-  | _ => pure []
+    let (sigs, d) ← parseTriplesWith run d rest
+    pure (sig :: sigs, d)
+  | _ => pure ([], d)
+
+/-- The specification, read with nothing to run an annotation by. -/
+def parseTriples (d : Defs) (elems : List Value) : R (List Sig) :=
+  (·.1) <$> parseTriplesWith none d elems
 
 /-! ## The install -/
 

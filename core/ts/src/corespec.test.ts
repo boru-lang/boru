@@ -308,6 +308,17 @@ function item(toks: string[], st: { i: number }): Value {
     st.i++;
     return newMap(m, { eval: "{" === tok });
   }
+  if (tok.length > 1 && tok.endsWith(":") && st.i + 1 < toks.length) {
+    // `name: ITEM`, outside a map, is an IMPLICIT PAIR: the one-key map the
+    // parser makes of `name:Type` written in a list — the kernel's own form
+    // of a named parameter. core/ts has no function-spec reader to read it;
+    // it is a map flagged as written in pair syntax.
+    st.i++;
+    const m = new OrderedMap();
+    m.implicit = true;
+    m.set(tok.slice(0, -1), item(toks, st));
+    return newMap(m);
+  }
   st.i++;
   return token(tok);
 }

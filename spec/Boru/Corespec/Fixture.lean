@@ -366,7 +366,7 @@ def fixtureNatives : Natives :=
       match a.getD 0 .none with
       | .atom n => pure ([], FnSpec.install d n (a.getD 1 .none))
       | _ => throw { code := "type_error", detail := "def: not an atom" }),
-    ("fn", .plain fun a d => do
+    ("fn", .running fun _ run a d => do
       -- TYPE PARAMETERS a `genq` left pending make this a GENERIC
       -- function: the specification is read while they are bound, so a
       -- slot `x:T` is typed by the placeholder
@@ -375,8 +375,10 @@ def fixtureNatives : Natives :=
       let elems ← elemsOf "fn" (a.getD 0 .none)
       if elems.isEmpty || elems.length % 3 != 0 then
         throw { code := "fn_invalid_spec", detail := "fn: list length must be a non-zero multiple of 3" }
-      match FnSpec.parseTriples d elems with
-      | .ok sigs =>
+      -- (a type written as an expression is RUN where the specification
+      -- is read: the reader is handed the machine)
+      match FnSpec.parseTriplesWith (some run) d elems with
+      | .ok (sigs, d) =>
         let (sigs, d) := Generic.genericFn pending sigs d
         let (ident, d) := d.freshIdent
         pure ([.fn "" sigs ident false], d)
@@ -393,7 +395,7 @@ def fixtureNatives : Natives :=
         if (acc.lookup k).isSome then acc.map (fun (k', v') => if k' == k then (k', v) else (k', v'))
         else acc ++ [(k, v)]
       let fields ← elems.foldlM (init := ([] : List (String × Value))) fun acc elem =>
-        match elem.unquote with
+        match elem.unquote.asMap with
         | .map entries _ =>
           entries.foldlM (init := acc) fun acc (k, v) =>
             match FnSpec.resolveFieldType d v with

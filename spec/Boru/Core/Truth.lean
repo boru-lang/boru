@@ -50,6 +50,7 @@ def truthOf (v : Value) : Bool :=
   | .str s => !s.isEmpty
   | .list elems _ => !elems.isEmpty
   | .map entries _ => !entries.isEmpty
+  | .pairs entries => !entries.isEmpty
   -- a typed container is a constraint with retained members, never
   -- "empty"
   | .typedList _ _ | .typedMap _ _ => true

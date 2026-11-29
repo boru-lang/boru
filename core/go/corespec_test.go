@@ -470,6 +470,18 @@ func coreSpecItem(t *testing.T, r *Registry, toks []string, pos int) (Value, int
 		}
 		return NewMap(m), pos
 	}
+	// `name: ITEM`, outside a map, is an IMPLICIT PAIR: the one-key map the
+	// parser makes of `name:Type` written in a list (NewImplicitMap). It is
+	// the kernel's own form of a named parameter — the word `name:Type` is
+	// the spelling a tokenizer without pairs hands the reader — and the
+	// only one whose type may be more than a name: a typed container, a map
+	// shape, an expression that is run.
+	if tok := toks[pos]; len(tok) > 1 && strings.HasSuffix(tok, ":") && pos+1 < len(toks) {
+		v, next := coreSpecItem(t, r, toks, pos+1)
+		m := NewOrderedMap()
+		m.Set(strings.TrimSuffix(tok, ":"), v)
+		return NewImplicitMap(m), next
+	}
 	return coreSpecToken(toks[pos]), pos + 1
 }
 

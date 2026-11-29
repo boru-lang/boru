@@ -156,6 +156,7 @@ def sizeOf' : Value → Nat
   | .list elems _ => elems.length
   | .typedList _ elems => elems.length
   | .map entries _ => entries.length
+  | .pairs entries => entries.length
   | .typedMap _ entries => entries.length
   | _ => 0
 
@@ -220,7 +221,7 @@ def compareValues : Nat → Value → Value → Ordering
       | .eq =>
         match compare (sizeOf' a) (sizeOf' b) with
         | .eq =>
-          match a, b with
+          match a.asMap, b.asMap with
           | .list ea _, .list eb _ => compareLists fuel ea eb
           | .map ea _, .map eb _ =>
             let ka := sortStrings (ea.map (·.1))
@@ -280,7 +281,7 @@ mutual
 def valuesEqual : Nat → Value → Value → Bool
   | 0, _, _ => false
   | fuel + 1, a, b =>
-    match a.unquote, b.unquote with
+    match a.unquote.asMap, b.unquote.asMap with
     | .list ea _, .list eb _ => listsEqual fuel ea eb
     | .map ea _, .map eb _ => ea.length == eb.length && entriesIn fuel ea eb
     | .record ea, .record eb => ea.length == eb.length && entriesIn fuel ea eb
