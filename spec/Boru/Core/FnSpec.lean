@@ -258,6 +258,8 @@ def resolveSigType (d : Defs) : Value → R (TypeId × Option Value)
   -- own element (`parseParamsWith`) — and nowhere else: among the returns
   -- it constrains nothing (NUR504, as the kernel has it)
   | .reach _ _ _ _ => pure (TAny, none)
+  -- a TEMPLATE is not run here either, and is no type: `Any`, the tail
+  | .interp _ => pure (TAny, none)
   | _ => unmodelled
 
 /-- One element of a parameter list as it is read, with the state the

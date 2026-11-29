@@ -1688,3 +1688,68 @@ run ( negq/v ) /v 5	fn [[a:Integer][Integer][]] 5	so the function is not applied
 run dupq /v		alone in a window it is no operand: the word finds nothing
 run addq 1 /v 2	ERROR:signature_error	nor between two operands
 run dupq ( 1 ) /v	1 1	the value is collected
+
+# --- an interpolated string --------------------------------------------------------
+# `i( PART… )` is an INTERPOLATED STRING (core/go `InterpStringPayload`, `Word/__IS`): the template the parser
+# makes of a backtick string. Its parts in order — a string is literal text; a `p( … )` is a HOLE, whose
+# tokens are run when the template is, and whose results are written into the string.
+run i( 'x=' p( addq 1 2 ) '!' )	'x=3!'	AN INTERPOLATED STRING IS EVALUATED WHERE IT IS STEPPED: its literal text as it is, each HOLE run and what it left written in its place — the String takes the template's place
+run i( 'a' )	'a'	a template with no hole is its text
+run i( 'a' 'b' )	'ab'	its parts in order
+run i( )	''	with no parts, the empty string
+run i( p( ) )	''	A HOLE THAT LEAVES NOTHING WRITES NOTHING
+run i( 'a' p( ) 'b' )	'ab'	between two texts
+run i( p( 1 2 ) )	'12'	A HOLE THAT LEAVES SEVERAL VALUES WRITES EACH, one after another
+run i( p( dupq 1 ) '-' p( pairq 2 ) )	'11-22'	whatever left them
+run def x 7 ; i( 'x-is-' p( x ) )	'x-is-7'	a hole is a program: a name in it is looked up
+run i( p( nosuch ) )	ERROR:undefined_word	and an unbound one is an undefined word
+run i( p( boomq 1 ) )	ERROR:fixture_boom	an error in a hole is the template's
+run i( p( addq 1 ) )	ERROR:signature_error	a call in a hole that cannot be made is refused there
+run 1 2 i( p( depthq ) )	1 2 '0'	A HOLE IS A REGION OF ITS OWN: it sees nothing of the stack the template stands on
+run 1 2 i( p( sumq ) )	ERROR:signature_error	so a word in it finds no operands there
+
+# --- an interpolated string: a value as text ---------------------------------------
+run i( p( 'q' ) p( foo/q ) p( true ) p( 5 ) )	'qfootrue5'	A VALUE IS WRITTEN AS TEXT: a string is its text, an atom its name, a Boolean and a number as they are written
+run i( p( none ) p( Integer ) )	'noneInteger'	`none` and a type by their names
+run i( p( [q 1 2 ] ) p( {q a: 1 } ) )	'[1 2]{a:1}'	a container as the engine prints it
+run i( p( [ addq 1 2 ] ) )	'[3]'	a pending list in a hole is evaluated first
+run i( p( { a: p( addq 1 2 ) } ) )	'{a:3}'	a pending map too
+run i( p( d( 1 2 ) ) p( [: Integer 1 2 ] ) )	'1 tor 2[:Integer 1 2]'	a union, a typed list
+run i( p( p( addq 1 2 ) ) )	'3'	a paren expression in a hole is run
+run i( p( i( 'in' p( 1 ) ) ) 'out' )	'in1out'	a template in a hole is evaluated, and its String written
+run i( p( ; ) )	''	a barrier alone in a hole leaves nothing
+run i( p( ( ) ) )	ERROR:syntax_error	an unmatched paren in a hole is the hole's error
+run i( 'a' ) i( 'b' )	'a' 'b'	two templates, two Strings
+run [ i( 'a' p( 5 ) ) ]	['a5']	in a list that is evaluated
+run ( i( 'a' p( 5 ) ) )	'a5'	in a group
+run s( [q i( 'a' p( 5 ) ) ] )	'a5'	data that reaches the tape is stepped
+
+# --- an interpolated string as data, and how it prints -----------------------------
+run [q i( 'a' p( x ) ) ]	[`a${x}`]	A TEMPLATE HELD AS DATA IS NOT EVALUATED, and prints as it was written: between backticks, each hole `${…}`
+run {q k: i( 'a' p( 5 ) ) }	{k:`a${5}`}	as a plain map's member
+run [q i( '$' '{x}' '`' '\' ) ]	[`${x}\`\\`]	its literal text is escaped: a backtick and a backslash; a `$` only where `{` follows it in the same text
+run [q i( '${' ) ]	[`\${`]	as here
+run [q i( 'a' p( x/v 1 ) ) ]	[`a${x/v 1}`]	a hole prints its tokens as source
+
+# --- an interpolated string in a word's window -------------------------------------
+run dupq i( 'a' p( 5 ) )	'a5' 'a5'	IN A WORD'S WINDOW A TEMPLATE IS AN EXPRESSION: where an overload still in play collects at its position it is evaluated in place, and the String is the operand
+run bothq i( 'a' ) i( 'b' )	'b'	at each position
+run unifyq 'a5' i( 'a' p( 5 ) )	true	the String it yields is what the slot is asked
+run unifyq String i( 'a' p( 5 ) )	true	a String
+run addq 1 i( 'a' )	ERROR:signature_error	which an Integer slot refuses
+run negq i( p( 5 ) )	ERROR:signature_error	the text `5` is no Integer
+run tyq i( 'a' )	ERROR:signature_error	a type-arg slot is asked the String, which is no type
+run qanyq i( 'a' p( 5 ) )	'a5'	a slot that takes the word written there takes the String: a template is no word
+run rawlq i( 'a' )	'a'	a slot that keeps a list unevaluated is handed the String
+run addq 1 2 i( 'c' )	3 'c'	past a word's last position it is not the word's: it is stepped in its turn
+run unifyq i( 'a' ) i( 'a' )	true	two operands, both templates
+run unifyq [q i( 'a' ) ] [q i( 'a' ) ]	true	held as data, two templates are equal when they are the same template
+run unifyq [q i( 'a' ) ] [q i( 'b' ) ]	false	and not otherwise
+run [: i( 'a' ) 'x' ]	[:`a` 'x']	as a typed container's child it is kept as written
+run d( i( 'a' ) 5 )	5 tor `a`	a union may hold one
+run g( force-arity 2 ) i( 'a' )	-2 'a'	after a modifier marker it is the next token: `negq 2`, then the String
+
+# --- an interpolated string in a body ----------------------------------------------
+run def f fn( n Integer Any [ i( 'n=' p( n ) ) ] ) ; f 5	'n=5'	in a function's body a hole reads the parameter
+run def f fn( n Integer Any [ i( 'n=' p( n ) ) ] ) ; f/v	fn [[n:Integer][Any][`n=${n}`]]	and the body prints the template as it was written
+run i( p( def q 5 ) 'k' ) q	'k' 5	what a hole binds stays bound
