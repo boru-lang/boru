@@ -411,3 +411,30 @@ run def f fn( n Integer Integer [ n ] ) ; def f fn( n String String [ n ] ) ; me
 run d( fn( s String String [ s ] ) fn( n Integer Integer [ n ] ) )	fn [[n:Integer][Integer][n]] tor fn [[s:String][String][s]]	two functions of different parameter types are put in order
 run d( fn( b Integer Integer [ 2 ] ) 5 fn( a Integer Integer [ 1 ] ) )	5 tor fn [[a:Integer][Integer][1]] tor fn [[b:Integer][Integer][2]]	a value among them: the union is ordered whole
 run meetq d( fn( b Integer Integer [ 2 ] ) fn( a Integer Integer [ 1 ] ) ) Any	fn [[a:Integer][Integer][1]] tor fn [[b:Integer][Integer][2]]	a meet builds the union anew: in order
+
+# --- the flexible types are nominal ------------------------------------------------
+# `FlexList` sits under `List`, `FlexMap` under `Map` — the types of the
+# containers a program may change in place. As type literals they are NOMINAL
+# (core/go `unifyFlexLiteral`): one meets itself and a value of its own kind,
+# and nothing else — not a plain container, and not the type it sits under,
+# where every other type meets the type above it at itself (NUR522, as the
+# kernel has it). The flexible VALUES are core/go's and the Lean
+# specification's (divergent.tsv): core/ts has no conversion that makes one.
+run meetq FlexList FlexList	FlexList	the type meets itself
+run meetq FlexMap FlexMap	FlexMap	
+run meetq FlexList List	ERROR:fixture_no_meet	and NOT `List`, the type it sits under (NUR522)
+run meetq List FlexList	ERROR:fixture_no_meet	either way round
+run meetq FlexMap Map	ERROR:fixture_no_meet	nor `FlexMap` `Map`
+run unifyq FlexList List	false	the predicate agrees
+run meetq Integer Number	Integer	(a scalar type meets the type above it, at itself)
+run meetq FlexList Node	FlexList	`Node` does meet it — two levels up — at `FlexList`
+run meetq Node FlexMap	FlexMap	and `FlexMap`
+run meetq FlexList Any	FlexList	and so does `Any`
+run meetq FlexList FlexMap	ERROR:fixture_no_meet	the two families do not meet
+run meetq FlexList [q 1 ]	ERROR:fixture_no_meet	A PLAIN LIST is no `FlexList`
+run meetq FlexList [q ]	ERROR:fixture_no_meet	an empty one neither
+run meetq FlexList [: Integer ]	ERROR:fixture_no_meet	nor is a typed list
+run meetq FlexList 5	ERROR:fixture_no_meet	nor a scalar
+run meetq FlexList Integer	ERROR:fixture_no_meet	nor a scalar type
+run meetq FlexList d( List Integer )	ERROR:fixture_no_meet	a union that names `List` has no alternative for it
+run meetq d( FlexList Integer ) FlexList	FlexList	one that names it does

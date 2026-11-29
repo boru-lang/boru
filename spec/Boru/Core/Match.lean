@@ -619,10 +619,14 @@ def patternsOk (o : Oracle) (tape : List Value) (defs : Defs) (s : Sig) (positio
       else unifiesO o.unarmed val pat
     | _, _ => true
 
-/-- Does a pattern's verdict read a container operand's CONTENTS — a map
-    shape, a list, a typed map or list (core/go `patternReadsContents`). -/
+/-- Does a pattern's verdict read a container operand's CONTENTS (core/go
+    `patternReadsContents`): a pattern that has content and sits at `Map`
+    or at `List` — a map shape, a list, a typed map or list, and a
+    RECORD, an OPTIONS or a TABLE type written in place. A flexible
+    container sits under those, and is not one. -/
 def patternReadsContents : Value → Bool
   | .map _ _ | .list _ _ | .typedList _ _ | .typedMap _ _ => true
+  | .record _ | .options _ | .table _ | .pairs _ => true
   | .quoted (.map _ _) | .quoted (.list _ _) => true
   | _ => false
 

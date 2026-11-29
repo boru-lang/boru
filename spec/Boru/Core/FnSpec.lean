@@ -241,6 +241,11 @@ def resolveSigType (d : Defs) : Value → R (TypeId × Option Value)
   -- no type the reader knows either: `Any`, with no pattern (the same
   -- tail)
   | .obj _ _ _ _ _ => pure (TAny, none)
+  -- and so is a FLEXIBLE CONTAINER: where the plain list of the same
+  -- members is a pattern at a `List` slot, the flexible one sits under
+  -- `List`, is nothing the reader has an arm for, and constrains
+  -- nothing (the same tail)
+  | .flex _ _ => pure (TAny, none)
   -- THE TYPES UNDER A BOUND, written in place (`Type of [Map]`): the
   -- slot is `Type`, and the bound rides as the pattern
   | v@(.typesUnder _ _) => pure (TType, some v)

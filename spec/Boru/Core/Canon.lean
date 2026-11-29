@@ -206,6 +206,14 @@ def canon : Value → String
   | .str s => canonString s
   | .bool b => if b then "true" else "false"
   | .atom name => name ++ "/q"
+  -- A FLEXIBLE CONTAINER is written as the conversion that makes one
+  -- (core/go `CanonValue`): a plain `[...]` would read back as a plain
+  -- list, and lose what it was
+  -- (each element on its own: a group modifier's marker is not folded
+  -- onto the element after it, as it is in a plain list's print)
+  | .flex _ (.list elems _) => "(flex [" ++ " ".intercalate (canonEach elems) ++ "])"
+  | .flex _ (.map entries _) => "(flex {" ++ " ".intercalate (canonEntries entries) ++ "})"
+  | .flex _ inner => canon inner
   | .list elems _ => "[" ++ " ".intercalate (canonChildren none elems) ++ "]"
   | .typedList child elems =>
     "[" ++ " ".intercalate ((":" ++ canonTag child) :: canonChildren none elems) ++ "]"
@@ -374,6 +382,9 @@ def debugValue : Value → String
   | .disjunct alts => " tor ".intercalate (debugList alts)
   | .enumOf alts => " tor ".intercalate (debugList alts)
   | .quoted v => debugValue v
+  -- (the engine's own print has a flexible container as the plain one it
+  -- holds: flexness shows only in the canonical form)
+  | .flex _ inner => debugValue inner
   | .sugar kind n name src _ _ items => sugarDebug kind n name src (debugList items)
   | .interp parts => "interp(" ++ " ".intercalate (debugParts parts) ++ ")"
   -- AN XML SKELETON, as the engine's own value print has it (core/go
@@ -534,6 +545,17 @@ def canonChildren (pending : Option (String × String)) : List Value → List St
     | none => match v.groupModifier? with
       | some ma => canonChildren (some ma) vs
       | none => one :: canonChildren none vs
+
+/-- Each element on its own, a union between parentheses (core/go
+    `canonChild`) — with no group modifier folded onto the element after
+    it. -/
+def canonEach : List Value → List String
+  | [] => []
+  | v :: vs =>
+    (match v with
+     | .disjunct alts => "(" ++ " tor ".intercalate (canonAlts alts) ++ ")"
+     | .enumOf alts => "(" ++ " tor ".intercalate (canonAlts alts) ++ ")"
+     | v => canon v) :: canonEach vs
 
 /-- A plain token sequence (a fn body). -/
 def canonSeq (pending : Option (String × String)) : List Value → List String

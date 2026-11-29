@@ -33,6 +33,7 @@
   within sixty-four bits, whose Integer is the processor's (NUR452).
 -/
 import Boru.Core.FnSpec
+import Boru.Core.Flex
 
 namespace Boru.Core
 namespace Make
@@ -239,12 +240,15 @@ def record (o : Oracle) (d : Defs) (fields : List (String × Value)) (src : Valu
   let src := match src.unquote with
     | .typedList _ elems => Value.list elems false
     | .table _ => Value.list [] false
+    -- a FLEXIBLE container is read as the container of its family,
+    -- here and wherever `make` reads a source: what is made is plain
+    | .flex _ inner => inner
     | s => s
   match src with
   | .map provided _ => pure (.map (← fill o d fields provided useBase) false)
   | .list elems _ =>
-    let isMap (v : Value) : Bool := match v.unquote with | .map _ _ => true | _ => false
-    let mapFamily (v : Value) : Bool := v.unquote.typeOf == TMap
+    let isMap (v : Value) : Bool := match v.unquote.unflex with | .map _ _ => true | _ => false
+    let mapFamily (v : Value) : Bool := nodeFamily v.unquote.typeOf == TMap
     match elems with
     | first :: _ =>
       if isMap first then
@@ -253,7 +257,7 @@ def record (o : Oracle) (d : Defs) (fields : List (String × Value)) (src : Valu
         else if !elems.all isMap then fail "make_error" "make: expected concrete map pair"
         else
           let provided := elems.foldl (fun acc e =>
-            match e.unquote with
+            match e.unquote.unflex with
             | .map es _ => es.foldl (fun acc (k, v) => setKey acc k v) acc
             | _ => acc) []
           pure (.map (← fill o d fields provided useBase) false)
@@ -286,17 +290,19 @@ def table (o : Oracle) (d : Defs) (fields : List (String × Value)) (src : Value
     | .list rows _ => pure rows
     -- a typed list hands over the elements it holds
     | .typedList _ rows => pure rows
+    | .flex _ (.list rows _) => pure rows
     -- a TABLE TYPE handed as the source is read as the list its node
     -- says it is, and it holds no rows: the empty table (NUR461, as the
     -- kernel has it)
     | .table _ => pure []
     | _ => fail "make_error" "make: table values must be a list of row lists"
-  let isMap (v : Value) : Bool := match v.unquote with | .map _ _ => true | _ => false
-  let mapFamily (v : Value) : Bool := v.unquote.typeOf == TMap
+  let isMap (v : Value) : Bool := match v.unquote.unflex with | .map _ _ => true | _ => false
+  let mapFamily (v : Value) : Bool := nodeFamily v.unquote.typeOf == TMap
   let made ← rows.mapM fun row =>
     -- a row that is a typed list hands over its elements too
     let row := match row.unquote with
       | .typedList _ elems => Value.list elems false
+      | .flex _ inner => inner
       | r => r
     match row with
     | .list elems _ =>
@@ -306,7 +312,7 @@ def table (o : Oracle) (d : Defs) (fields : List (String × Value)) (src : Value
         else if !elems.all isMap then fail "make_error" "make: table row: expected concrete map pair"
         else do
           let provided := elems.foldl (fun acc e =>
-            match e.unquote with
+            match e.unquote.unflex with
             | .map es _ => es.foldl (fun acc (k, v) => setKey acc k v) acc
             | _ => acc) []
           let row ← fields.mapM fun (k, c) =>
@@ -371,15 +377,21 @@ def classFieldValue (o : Oracle) (d : Defs) (val constraint : Value) : M Value :
     its own. -/
 def classInstance (o : Oracle) (d : Defs) (path : TypeId) (cls : Nat) (name : String)
     (fields : List (String × Value)) (src : Value) : M (Value × Defs) := do
-  match src.unquote with
+  match src.unquote.unflex with
   | .map provided _ =>
     match provided.find? (fun (k, _) => (fields.lookup k).isNone) with
     | some (k, _) => fail "make_error" ("make: unknown field " ++ k)
     | none => pure ()
-    let made ← fields.mapM fun (k, c) =>
+    -- (a default that is mutable — a flexible container, an instance —
+    -- is handed out FRESH: every instance has its own)
+    let (made, d) ← fields.foldlM (fun ((acc, d) : List (String × Value) × Defs) (k, c) =>
       match provided.lookup k with
-      | none => if c.isConcrete then pure (k, c) else fail "make_error" ("make: missing field " ++ k)
-      | some v => do pure (k, ← classFieldValue o d v c)
+      | none =>
+        if c.isConcrete then
+          let (c, d) := Flex.freshen d c
+          pure (acc ++ [(k, c)], d)
+        else fail "make_error" ("make: missing field " ++ k)
+      | some v => do pure (acc ++ [(k, ← classFieldValue o d v c)], d)) ([], d)
     let (ident, d) := d.freshIdent
     pure (.obj path name cls ident made, d)
   | _ => fail "make_error" "make: object values must be a map"

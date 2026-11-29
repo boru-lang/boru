@@ -871,7 +871,8 @@ func coreSpecEnumWord(r *Registry) {
 // layer's; these are the smallest with their shape — the key forward, a
 // bare word there taken as the NAME it is, the receiver from the stack —
 // over the two containers a bare kernel has: a map read by name, a list by
-// index. `dot` answers `none` for what is not there, and `dotr` refuses.
+// index, and an INSTANCE's field by name. `dot` answers `none` for what is
+// not there, and `dotr` refuses.
 func coreSpecDotWords(r *Registry) {
 	for _, strict := range []bool{false, true} {
 		name := "dot"
@@ -893,6 +894,17 @@ func coreSpecDotWords(r *Registry) {
 			BarrierPos: 1,
 		}, Signature{
 			Params:     []FnParam{{Name: "key", Type: TInteger}, {Name: "recv", Type: TList}},
+			Returns:    []*Type{TAny},
+			Impl:       Go(handler),
+			BarrierPos: 1,
+		}, Signature{
+			// an INSTANCE's field by name: a class's, a resource's
+			Params:     []FnParam{{Name: "key", Type: TAtom, Quote: true}, {Name: "recv", Type: TIdeal}},
+			Returns:    []*Type{TAny},
+			Impl:       Go(handler),
+			BarrierPos: 1,
+		}, Signature{
+			Params:     []FnParam{{Name: "key", Type: TString}, {Name: "recv", Type: TIdeal}},
 			Returns:    []*Type{TAny},
 			Impl:       Go(handler),
 			BarrierPos: 1,
@@ -920,8 +932,12 @@ func coreSpecDot(word string, key, recv Value, strict bool) ([]Value, error) {
 		}
 		return []Value{xs.Get(int(i))}, nil
 	}
-	m, err := AsMap(recv)
-	if err != nil || m == nil {
+	var m ReadMap
+	if fields, _, ok := FlatInstanceParts(recv); ok && fields != nil {
+		m = fields
+	} else if rm, err := AsMap(recv); err == nil && rm != nil {
+		m = rm
+	} else {
 		return missing()
 	}
 	name, aerr := AsAtom(key)
@@ -1001,6 +1017,33 @@ func coreSpecMakeErr(err error) error {
 		return err
 	}
 	return &BoruError{Code: "make_error", Detail: err.Error()}
+}
+
+// coreSpecFlexWords registers the kernel's two flexible-container
+// conversions as the shipped words run them (lang's flexHandler and
+// nodeHandler): `flexq v` is `flex` — FlexDeepCopy, a mutable deep copy of a
+// map, a list or an element, anything else handed back — and `nodeq v` is
+// `node` — NodeDeepCopy, its inverse, which hands back unchanged a value that
+// holds no flexible node. Both refuse what is no concrete value.
+func coreSpecFlexWords(r *Registry) {
+	for name, conv := range map[string]func(Value) (Value, error){"flexq": FlexDeepCopy, "nodeq": NodeDeepCopy} {
+		code := name[:len(name)-1] + "_error"
+		r.Register(name, Signature{
+			Params:  []FnParam{{Name: "v", Type: TAny}},
+			Returns: []*Type{TAny},
+			Impl: Go(func(a []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
+				if !IsConcrete(&a[0]) {
+					return nil, &BoruError{Code: code, Detail: name + ": expected a concrete map or list"}
+				}
+				out, err := conv(a[0])
+				if err != nil {
+					return nil, &BoruError{Code: code, Detail: err.Error()}
+				}
+				return []Value{out}, nil
+			}),
+			BarrierPos: BarrierAllForward,
+		})
+	}
 }
 
 // coreSpecMakeWord registers `makeq` as lang registers `make`
@@ -1859,6 +1902,7 @@ func coreSpecRegistry(t *testing.T) *Registry {
 	// first, then the source value. Its refusals that are no taxonomy code
 	// are the fixture's `make_error`.
 	coreSpecMakeWord(r)
+	coreSpecFlexWords(r)
 	// bindq is def under a name the frame analysis does NOT know. A body
 	// that names no binding word is a LEAF — its frame takes no snapshot —
 	// so what bindq binds there is not the frame's to truncate, and stays

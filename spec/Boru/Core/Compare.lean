@@ -187,6 +187,9 @@ def sizeOf' : Value → Nat
   -- typed container retagged from the type above (NUR515), which has
   -- its old type's
   | .obj _ _ _ _ fields => fields.length
+  -- a flexible container sizes as the container it is
+  | .flex _ (.list elems _) => elems.length
+  | .flex _ (.map entries _) => entries.length
   | _ => 0
 
 /-- Insertion sort of strings: map keys compare in sorted order. -/
@@ -259,7 +262,10 @@ def compareValues : Nat → Value → Value → Ordering
       | .eq =>
         match compare (sizeOf' a) (sizeOf' b) with
         | .eq =>
-          match a.asMap, b.asMap with
+          -- (a FLEXIBLE container is ordered by what it holds, as the
+          -- plain one of its family is: so a flexible list and the plain
+          -- list of the same elements tie)
+          match a.unflex.asMap, b.unflex.asMap with
           | .list ea _, .list eb _ => compareLists fuel ea eb
           | .map ea _, .map eb _ =>
             let ka := sortStrings (ea.map (·.1))
@@ -326,6 +332,20 @@ def sameValue : Value → Value → Bool
     ta == tb && aa.map (fun (k, v) => (k, debugValue v)) == ab.map (fun (k, v) => (k, debugValue v)) && sameKids ca cb
   | a, b => a == b
 
+/-- A value with every FLEXIBLE container in it read as the plain one of
+    its family — what a print shows of it. -/
+def stripFlex : Nat → Value → Value
+  | 0, v => v
+  | fuel + 1, v =>
+    match v with
+    | .flex _ inner => stripFlex fuel inner
+    | .list es e => .list (es.map (stripFlex fuel)) e
+    | .map es e => .map (es.map fun (k, x) => (k, stripFlex fuel x)) e
+    | .typedList c es => .typedList c (es.map (stripFlex fuel))
+    | .typedMap c es => .typedMap c (es.map fun (k, x) => (k, stripFlex fuel x))
+    | .quoted x => .quoted (stripFlex fuel x)
+    | v => v
+
 mutual
 /-- Value equality as a disjunct's alternatives are deduplicated by
     (core/go/equal.go `ValuesEqual`): structural, and for maps
@@ -337,7 +357,8 @@ mutual
 def valuesEqual : Nat → Value → Value → Bool
   | 0, _, _ => false
   | fuel + 1, a, b =>
-    match a.unquote.asMap, b.unquote.asMap with
+    -- (a flexible container is read as the container of its family)
+    match a.unquote.unflex.asMap, b.unquote.unflex.asMap with
     | .list ea _, .list eb _ => listsEqual fuel ea eb
     | .map ea _, .map eb _ => ea.length == eb.length && entriesIn fuel ea eb
     | .record ea, .record eb => ea.length == eb.length && entriesIn fuel ea eb
@@ -358,6 +379,12 @@ def valuesEqual : Nat → Value → Value → Bool
         && listsEqual fuel ca cb
     | .typedList ca _, .typedList cb _ => ca.typeOf == cb.typeOf && valuesEqual fuel ca cb
     | .typedMap ca _, .typedMap cb _ => ca.typeOf == cb.typeOf && valuesEqual fuel ca cb
+    -- two UNIONS are compared as the kernel prints their payloads
+    -- (core/go `valuesEqualDefault`, its last arm), where a flexible
+    -- container prints as the plain one of its family
+    | .disjunct xs, .disjunct ys | .enumOf xs, .enumOf ys =>
+      xs.length == ys.length && (xs.zip ys).all fun (x, y) =>
+        stripFlex (x.size + 1) x == stripFlex (y.size + 1) y
     | x, y => sameValue x y
 def listsEqual : Nat → List Value → List Value → Bool
   | 0, _, _ => false

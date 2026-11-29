@@ -24,6 +24,7 @@
   inside Lean's kernel.
 -/
 import Boru.Core.Match
+import Boru.Core.Flex
 import Boru.Core.Truth
 import Boru.Core.Infer
 import Boru.Core.Macro
@@ -1853,10 +1854,13 @@ def execMatch (nat : Natives) :
     if e.defs.flowing then pure e else
     -- an argument at a slot whose pattern is an OPTIONS type is handed
     -- complete: the defaults it left out are filled in
-    let args := args.zipIdx.map fun (a, i) =>
+    let (args, defs) := args.zipIdx.foldl (fun (acc, defs) (a, i) =>
       match s.pattern? i with
-      | some (.options fields) => fillOptionDefaults fields a
-      | _ => a
+      | some (.options fields) =>
+        let (a, defs) := Flex.fillOptions defs fields a
+        (acc ++ [a], defs)
+      | _ => (acc ++ [a], defs)) (([] : List Value), e.defs)
+    let e := { e with defs := defs }
     if s.fullStack then
       let base := scopeStart e.tape e.ptr
       let stack := (List.range e.ptr).filterMap fun i =>
@@ -2136,7 +2140,7 @@ def evalXmlKids (nat : Natives) : Nat → Defs → List Value → List Value →
       let (res, defs) ← runSealed nat fuel defs items
       let acc := res.foldl (fun acc r =>
         match r with
-        | .list elems _ => elems.foldl xmlAddOne acc
+        | .list elems _ | .flex _ (.list elems _) => elems.foldl xmlAddOne acc
         -- (a typed list gives its elements where it retains any; with
         -- none it is the type it is, and is written as text)
         | .typedList c elems => if elems.isEmpty then xmlAddOne acc (.typedList c elems) else elems.foldl xmlAddOne acc

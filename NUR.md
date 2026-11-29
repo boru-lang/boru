@@ -240,6 +240,11 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR518](#nur518) | `make` of a resource type is refused once an options map is added: `make Resource {kind:"k"}` is `Resource{kind:'k'}` and `make Resource {kind:"k"} {}` is `make: resource values must be a map, got` — `Entity` the same — where a class, a record and a table take the options form | the Lean specification's model of `make` as the shipped word has it, against core/go and the shipped words (2026-11-29) |
 | [NUR519](#nur519) | In `make` with an options map a root type — `Any`, `None`, `Never` — is replaced by the operand after it: `make String None` is the String `None` and `make String None {}` is `make: options must be a map, got`; `make String Any {}`, `make Integer Any {}`, `make Any Integer {}` and `make None None {}` the same | the Lean specification's model of `make` as the shipped word has it, against core/go and the shipped words (2026-11-29) |
 | [NUR520](#nur520) | A parameter of `Map` (or `Node`) takes a generic record schema, which is no map: with `def Gr gen [T] refine Record [{a:T}]` and `def h fn [[m:Map] [String] ["map"]]`, `h Gr` is `map` — though `Gr is Map` is `false` and `Gr unify Map` fails — where a generic class schema and every other type are refused; so `size Gr` is `0`, `keys Gr` is `keys: expected a concrete map` rather than a signature error, and `make Integer "7" Gr` is `make: options must be a map, got Gr` | the Lean specification's differential fuzzer over `make` as the shipped word has it, against core/go and the shipped words (2026-11-29) |
+| [NUR521](#nur521) | The unifier fills an options type's field with the type's OWN mutable default: with `def f (flex [1])` and `def O (make Options {a:f})`, `((O unify {}) drop) get a/q` is `eq` to `f`, so a `push` into it writes the schema's default — where an argument at a parameter of `O` is handed a fresh copy | the Lean specification's model of the flexible containers, against core/go and the shipped words (2026-11-29) |
+| [NUR522](#nur522) | `FlexList` and `List` have no meet, though `FlexList` sits under `List`: `FlexList is List` is `true` and `FlexList unify List` fails (`FlexMap` and `Map` the same) — where `Integer unify Number` is `Integer` and `FlexList unify Node`, two levels up, is `FlexList` | the Lean specification's model of the flexible containers, against core/go and the shipped words (2026-11-29) |
+| [NUR523](#nur523) | The kind of container the unifier hands back for a flexible one depends on the arm: `(flex [1 2]) unify [1 2]`, `… unify [Integer Integer]` and `… unify {a:Integer}` are PLAIN, `… unify [:Integer]` and `… unify {:Integer}` are flexible — a new container, not the one handed — and `… unify List` is the very container | the Lean specification's model of the flexible containers, against core/go and the shipped words (2026-11-29) |
+| [NUR524](#nur524) | A typed-container parameter whose child is a newtype tags a plain list's members and leaves a flexible list's alone: with `def Pos (refine Integer)` and `def h fn [[m:[:Pos]] [Any] [typeof (m get 0)]]`, `h [1]` is `Pos` and `h (flex [1])` is `Integer` — so a slot of `Pos` in the body refuses the member the parameter admitted (`{:Pos}` and a flexible map the same) | the Lean specification's model of the flexible containers, against core/go and the shipped words (2026-11-29) |
+| [NUR525](#nur525) | `make` with an options map converts nothing: `make List (flex [1])` is a plain `List` and `make List (flex [1]) {}` the flexible list itself; `make FlexList [1]` makes one and `make FlexList [1] {}` is `unsupported target type FlexList`; `(make FlexList f) eq f` is `false` and `(make FlexList f {}) eq f` is `true` | the Lean specification's model of the flexible containers, against core/go and the shipped words (2026-11-29) |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -6012,6 +6017,20 @@ deferred instantiation `Box of [T]` — it is not. NUR408 (the value
 `none`) and NUR411 (a lowercase name bound to a union) reach the same
 tail by other roads.
 
+A FLEXIBLE CONTAINER written in place reaches it too (2026-11-29, the
+specification's model of the flexible containers): where the plain list
+of the same members is a pattern at a `List` slot, the flexible one sits
+under `List` and is nothing the reader has an arm for.
+
+```
+def h fn [[m:(flex [1])] [Any] ["took it"]]
+h 5                                    → took it
+h/v                                    → fn h(Any)
+def h fn [[m:[1]] [Any] ["took it"]]
+h 5                                    → error: cannot call `h` — no signature matches the arguments
+h/v                                    → fn h(List)
+```
+
 `core/spec/divergent.tsv` pins it, and the Lean specification states it
 (`FnSpec.lean` `resolveSigType`; `Theorems/FnSpec.lean`
 `nur493_a_type_the_reader_does_not_know_constrains_nothing`).
@@ -7423,3 +7442,202 @@ as the kernel has it (`spec/Boru/Core/Match.lean`
 
 **Proposed verdict:** resolve by fix — the arm asks for a carrier
 (`v.Carrier()`), which is what its comment describes.
+
+---
+
+## NUR521 — the unifier hands out an options type's own mutable default {#nur521}
+
+**Status:** Pending · **Recorded:** 2026-11-29 · measured through the shipped words · silent (one container shared by every map the type completes, and by the type)
+
+**Rule:** a default that is mutable is handed out FRESH. `core/go`
+`FreshenDefault` (core_make.go) says why — "every instance gets its own
+FlexList / FlexMap / Array / Store / instance rather than all instances
+aliasing the single schema value (the Python mutable-default trap,
+silent until two instances cross-talk)" — and `FillConcreteOptionDefaults`
+(unify_options.go) applies it to an options type: "injecting the schema's
+exact Value would let one caller's `set` leak into later calls and into
+the schema itself". `make` of a class, `make` of a resource, and an
+argument at a parameter of an options type all freshen.
+
+**Divergence:** the unifier's own options arm (`unifyOptionsFamily`) fills
+a field the map leaves out with `optionsDefault(optVal)` — the type's
+value, not a fresh one:
+
+```
+def f (flex [1])
+def O (make Options {a:f})
+(((O unify {}) drop) get a/q) eq f                     → true
+def m ((O unify {}) drop)  push 2 (m get a/q)  drop f  → [1 2]      (the schema's default was written)
+((O unify {}) drop)                                    → {a:[1 2]}
+def h fn [[o:O] [Any] [o]]
+((h {}) get a/q) eq f                                  → false      (a parameter of O hands out a copy)
+def K (class {a:f})  ((make K {}) get a/q) eq f        → false
+```
+
+So the `is`/`unify`/typed-bind path and the parameter path complete the
+same map differently, and only one of them keeps the trap shut.
+`core/spec/divergent.tsv` pins it ("A DEFAULT THE UNIFIER FILLS IN IS
+THE TYPE'S OWN VALUE"), and the Lean specification states it as the
+kernel has it (`spec/Boru/Core/Unify.lean` `optionsFill`, against
+`Flex.lean` `fillOptions`; `Theorems/Flex.lean`
+`an_options_type_reads_a_flexible_map`).
+
+**Proposed verdict:** resolve by fix — `unifyOptionsFamily` fills with
+`FreshenDefault(defVal)`, as `FillConcreteOptionDefaults` does.
+
+---
+
+## NUR522 — `FlexList` and `List` have no meet {#nur522}
+
+**Status:** Pending · **Recorded:** 2026-11-29 · measured through the shipped words · loud (`unify` fails) where the lattice has an answer
+
+**Rule:** two types meet at the narrower where one is under the other:
+`Integer unify Number` is `Integer`; `unify.go` says of the Node family
+"Node vs a narrower node-family type literal (Map, List, FlexMap,
+FlexList, …) — the narrower literal wins". `FlexList` is under `List`
+(`FlexList is List` is `true`, `(flex []) is List` is `true`).
+
+**Divergence:** `unifyFlexLiteral` (core/go/unify_fold.go) treats the
+flexible type literal as a newtype "that unifies ONLY with a concrete
+value of that same flex type (or another such literal)", and it is asked
+before the family's own literal rule — so the type directly above it is
+refused, while `Node`, two levels up, is answered:
+
+```
+FlexList is List          → true
+FlexList unify List       → ~unify-fail false
+List unify FlexList       → ~unify-fail false
+FlexMap unify Map         → ~unify-fail false
+FlexList unify Node       → FlexList true
+Integer unify Number      → Integer true
+```
+
+A union that names `List` has no alternative for `FlexList` either
+(`FlexList unify (List tor Integer)` fails). Refusing a PLAIN list is
+the newtype rule the comment states and is not this record; refusing
+the type above is. `core/spec/unify.tsv` pins it — the three runners
+agree — and the Lean specification states it as the kernel has it
+(`spec/Boru/Core/Unify.lean`, the flexible arms of `unifyInner`;
+`Theorems/Flex.lean` `the_flexible_types_are_nominal`).
+
+**Proposed verdict:** resolve by fix — a flexible type literal against
+a type literal above it is the flexible one, as every other pair is.
+
+---
+
+## NUR523 — the kind of container the unifier hands back for a flexible one depends on the arm {#nur523}
+
+**Status:** Pending · **Recorded:** 2026-11-29 · measured through the shipped words · silent (a mutable container becomes an immutable one, or another mutable one)
+
+**Rule:** the shipped corpus states what unification makes of a
+flexible container: "unify output is a plain node (by design)"
+(`lang/spec/flex.tsv` §10, `(flex [1 2]) unify [1 2]` → `[1 2]`).
+
+**Divergence:** that holds where the two are met member by member as
+containers, and not where the other side is a TYPED container
+(`unifyTypedListWithConcrete`, `IsFlexList(concrete)` → `NewFlexList`),
+nor where it is a bare type (the value is handed back):
+
+```
+def f (flex [1 2])
+typeof ((f unify [1 2]) drop)            → List
+typeof ((f unify [Integer Integer]) drop)→ List
+typeof ((f unify [:Integer]) drop)       → FlexList
+(f unify [:Integer]) drop eq f           → false        (a new flexible list)
+(f unify List) drop eq f                 → true         (the very container)
+def g (flex {a:1})
+typeof ((g unify {a:Integer}) drop)      → Map
+typeof ((g unify {:Integer}) drop)       → FlexMap
+```
+
+So a typed bind, a `case` arm or an `is` over a flexible container hands
+on a container whose mutability and identity depend on how the type was
+written. (A list met with itself is not itself — `def l [1 2] (l unify
+l) drop eq l` is `false` — for a plain list too; that is not this
+record.) `core/spec/divergent.tsv` pins it, and the Lean specification
+states it as the kernel has it (`spec/Boru/Core/Unify.lean`, the
+flexible arms of `unifyInner`; `Theorems/Flex.lean`
+`nur523_the_unifiers_answer_depends_on_the_arm`).
+
+**Proposed verdict:** ruling needed — one answer for a flexible
+container met with a container: plain everywhere (the corpus's
+"by design"), or flexible everywhere.
+
+---
+
+## NUR524 — a newtype child tags a plain list's members at a parameter and not a flexible list's {#nur524}
+
+**Status:** Pending · **Recorded:** 2026-11-29 · measured through the shipped words · loud inside the body (a slot of the child refuses the member)
+
+**Rule:** an argument at a typed-container parameter is its meet with
+the parameter (`RetagTypedContainerArgs`): a plain `[1]` handed to
+`m:[:Pos]` binds a list whose `1` is a `Pos`, so the body can hand it to
+a slot of `Pos`. `RetagTypedContainerValue` (core_helpers.go) justifies
+skipping that for a flexible container: "Dispatch has already
+element-checked the arg …, so its elements conform; no re-validate, no
+rebuild."
+
+**Divergence:** for a newtype child the premise is false: dispatch
+admitted the member by UNIFYING it with the child — which tags it — and
+then binds the untagged original. So the parameter admits a member the
+body cannot use as what the parameter says it is:
+
+```
+def Pos (refine Integer)
+def h fn [[m:[:Pos]] [Any] [typeof (m get 0)]]
+h [1]                                    → Pos
+h (flex [1])                             → Integer
+def g fn [[n:Pos] [Any] ["pos"]]
+def h2 fn [[m:[:Pos]] [Any] [g (m get 0)]]
+h2 (flex [1])                            → error: cannot call `g` — no signature matches the arguments
+typeof ((([:Pos] unify (flex [1])) drop) get 0)   → Pos      (the unifier tags them)
+def hm fn [[m:{:Pos}] [Any] [typeof (m get a/q)]]
+hm (flex {a:1})                          → Integer
+hm {a:1}                                 → Pos
+```
+
+`core/spec/divergent.tsv` pins it, and the Lean specification states it
+as the kernel has it (`spec/Boru/Core/Engine.lean`, the typed-container
+slot arm, which meets only a plain container; `Theorems/Flex.lean`
+`a_slot_binds_the_very_container`).
+
+**Proposed verdict:** ruling needed — either the flexible container is
+retagged in place member by member (it is the caller's container, and a
+write into it would then be enforced against the child), or a member
+the child would tag is refused at the slot.
+
+---
+
+## NUR525 — `make` with an options map converts nothing {#nur525}
+
+**Status:** Pending · **Recorded:** 2026-11-29 · measured through the shipped words · silent (a flexible container where an immutable one was asked for) and loud (`unsupported`) the other way
+
+**Rule:** `make List v` and `make Map v` are the conversion to an
+immutable node, `make FlexList v` and `make FlexMap v` a fresh mutable
+copy (`MakeNodeHandler`, core_flex.go); an options map is options, and
+the three-operand form makes what the two-operand form makes.
+
+**Divergence:** `MakeWithOpts` does not reach the Node handler: it hands
+any target but a class and a record to the general dispatcher, which
+asks only whether the source is already of the target's type — so
+nothing is converted:
+
+```
+typeof (make List (flex [1]))            → List
+typeof (make List (flex [1]) {})         → FlexList     (the flexible list itself)
+typeof (make Map (flex {a:1}) {})        → FlexMap
+make FlexList [1]                        → [1]          (a flexible list)
+make FlexList [1] {}                     → error: make: unsupported target type FlexList
+def f (flex [1])
+(make FlexList f) eq f                   → false
+(make FlexList f {}) eq f                → true
+```
+
+It is NUR517–NUR519's family: the options form is a different
+dispatcher, and differs. `core/spec/divergent.tsv` pins it, and the Lean
+specification states it as the kernel has it (`spec/Boru/Core/Generic.lean`
+`makeWithOpts`; `Theorems/Flex.lean`
+`nur525_with_options_make_converts_nothing`).
+
+**Proposed verdict:** resolve by fix — `MakeWithOpts` routes a Node
+target through `MakeNodeHandler`, as the two-operand dispatch does.

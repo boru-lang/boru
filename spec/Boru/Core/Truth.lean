@@ -41,7 +41,8 @@ def rendersFalse : Nat → Value → Bool
 
 /-- Is the value true — read as the value it is, tags aside. -/
 def truthOf (v : Value) : Bool :=
-  match v.unquote with
+  -- a flexible container is true as the container it holds is
+  match v.unquote.unflex with
   | .bool b => b
   | .int n => n != 0
   | .bigInt n => n != 0

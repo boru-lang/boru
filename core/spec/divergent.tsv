@@ -5331,3 +5331,288 @@ run ; typeq Gr ( genq [q T ] recq [q {q a: T } ] ) ; makeq Gr ( makeq Options {q
 # --- an error inside a type parameter's entry --------------------------------------
 run genq [q p( T extendsq ( gtq 1.5 Integer ) ) ] recq [q {q a: T } ]	ERROR:non_boru:genq: parameter T: gtq: bound Float does not match dependent base Integer	ERROR:undefined_word	a PLAIN error of an entry's run is reported under the word and the parameter's name
 run genq [q p( T extendsq ( boomq 1 ) ) ] recq [q {q a: T } ]	ERROR:fixture_boom	ERROR:undefined_word	an error with a code of its own keeps it
+
+# --- flexible containers: the two conversions --------------------------------------
+# A FLEXIBLE container is a list or a map a word of the language layer may
+# change in place. The core changes none: it has the two conversions, and the
+# rule that a tree is flexible all the way down or plain all the way down.
+# `flexq` is the fixture's twin of `flex` (core/go `FlexDeepCopy`), `nodeq` of
+# `node` (`NodeDeepCopy`). The reader prints a flexible container `(flex …)`.
+run flexq [q 1 2 ]	(flex [1 2])	ERROR:undefined_word	A FLEXIBLE LIST: a fresh mutable copy of the list
+run flexq {q a: 1 }	(flex {a:1})	ERROR:undefined_word	a flexible map
+run flexq [q ]	(flex [])	ERROR:undefined_word	an empty one
+run flexq {q }	(flex {})	ERROR:undefined_word	and an empty map
+run flexq [q [q 1 ] {q a: 1 } ]	(flex [(flex [1]) (flex {a:1})])	ERROR:undefined_word	DEEP: every container inside is converted too
+run flexq {q a: [q 1 ] b: 'x' }	(flex {a:(flex [1]) b:'x'})	ERROR:undefined_word	a map's members the same; a scalar is itself
+run flexq [q a: 1 ]	(flex [(flex {a:1})])	ERROR:undefined_word	a pair in a list is the map it is, and flexible
+run flexq [: Integer 1 2 ]	(flex [1 2])	ERROR:undefined_word	a typed list written with members: a flexible list of them
+run flexq {: Integer a: 1 }	(flex {a:1})	ERROR:undefined_word	a typed map the same
+run flexq ( flexq [q 1 2 ] )	(flex [1 2])	ERROR:undefined_word	a flexible list converted again: another copy
+run flexq 5	5	ERROR:undefined_word	WHAT IS NO CONTAINER IS ITSELF: a scalar
+run flexq 'x'	'x'	ERROR:undefined_word	a string
+run flexq none	none	ERROR:undefined_word	`none`
+run flexq d( Integer String )	Integer tor String	ERROR:undefined_word	a union
+run flexq ( afn0q [q 1 ] )	fn [[][Any][1]]	ERROR:undefined_word	a function
+run ; typeq C ( classq {q a: Integer } ) ; flexq ( makeq C {q a: 1 } )	Class/C{a:1}	ERROR:undefined_word	an instance of a class: no container to the conversion
+run flexq ( makeq Resource {q kind: 'k' } )	Resource{kind:'k'}	ERROR:undefined_word	a resource the same
+run flexq [ ( makeq Resource {q kind: 'k' } ) ]	(flex [Resource{kind:'k'}])	ERROR:undefined_word	inside a list an instance rides along as it is
+run flexq [ Integer ]	(flex [Integer])	ERROR:undefined_word	and so does a bare type
+run flexq Integer	ERROR:flex_error	ERROR:undefined_word	REFUSED: a bare type has no members to copy
+run flexq [: Integer ]	ERROR:flex_error	ERROR:undefined_word	a typed list written with none — a type
+run flexq {: Integer }	ERROR:flex_error	ERROR:undefined_word	a typed map the same
+run flexq ( recq [q {q a: Integer } ] )	ERROR:flex_error	ERROR:undefined_word	a record type
+run flexq ( makeq Options {q a: 1 } )	ERROR:flex_error	ERROR:undefined_word	an options type
+run flexq ( tableq ( recq [q {q a: Integer } ] ) )	ERROR:flex_error	ERROR:undefined_word	a table type
+run flexq [ [: Integer ] ]	ERROR:flex_error	ERROR:undefined_word	and one inside a container refuses the whole conversion
+run flexq [ ( recq [q {q a: Integer } ] ) ]	ERROR:flex_error	ERROR:undefined_word	a record type inside the same
+#
+run nodeq ( flexq [q 1 2 ] )	[1 2]	ERROR:undefined_word	`node` IS THE WAY BACK: a plain list
+run nodeq ( flexq {q a: [q 1 ] } )	{a:[1]}	ERROR:undefined_word	deep, as the conversion was
+run nodeq [ ( flexq [q 1 ] ) 2 ]	[[1] 2]	ERROR:undefined_word	a plain list that holds a flexible one is rebuilt plain
+run nodeq [q 1 [q 2 ] ]	[1 [2]]	ERROR:undefined_word	a value with no flexible container inside is itself
+run nodeq 5	5	ERROR:undefined_word	and so is a scalar
+run nodeq [: Integer 1 2 ]	[:Integer 1 2]	ERROR:undefined_word	a typed list stays the typed list it was
+run nodeq [: Integer ]	[:Integer]	ERROR:undefined_word	written bare too: nothing to convert
+run nodeq Integer	ERROR:node_error	ERROR:undefined_word	a bare type is refused
+run nodeq [ Integer ]	[Integer]	ERROR:undefined_word	though one inside a list rides along
+
+# --- flexible containers: `make` converts ------------------------------------------
+# `make FlexList v` and `make FlexMap v` are `flex` of a source of the family;
+# `make List v` and `make Map v` are `node`. A source of the other family, a
+# scalar and a bare type are refused.
+run makeq FlexList [q 1 2 ]	(flex [1 2])	ERROR:undefined_word	`make FlexList` of a list: a fresh flexible copy
+run makeq FlexMap {q a: 1 }	(flex {a:1})	ERROR:undefined_word	`make FlexMap` of a map
+run makeq FlexList [: Integer 1 2 ]	(flex [1 2])	ERROR:undefined_word	of a typed list written with members
+run makeq List ( flexq [q 1 2 ] )	[1 2]	ERROR:undefined_word	`make List` of a flexible list: the plain one
+run makeq Map ( flexq {q a: [q 1 ] } )	{a:[1]}	ERROR:undefined_word	`make Map`, deep
+run makeq FlexList ( flexq {q a: 1 } )	ERROR:make_error	ERROR:undefined_word	REFUSED: the other family
+run makeq FlexMap ( flexq [q 1 ] )	ERROR:make_error	ERROR:undefined_word	the same the other way
+run makeq FlexList 5	ERROR:make_error	ERROR:undefined_word	a scalar
+run makeq FlexList List	ERROR:make_error	ERROR:undefined_word	a bare type
+run makeq FlexList [: Integer ]	ERROR:make_error	ERROR:undefined_word	a typed list written with no members: nothing to copy
+run makeq Node ( flexq [q 1 ] )	(flex [1])	ERROR:undefined_word	`make Node` is not this handler's: a flexible list is a Node already, and is handed back
+run makeq Any ( flexq [q 1 ] )	(flex [1])	ERROR:undefined_word	`make Any` the same
+run makeq String ( flexq {q a: 1 } )	'{a:1}'	ERROR:undefined_word	as a String a flexible map reads as the map it holds
+run makeq Options ( flexq {q a: 1 } )	ERROR:make_error	ERROR:undefined_word	`make Options` wants a plain map
+#
+# WITH AN OPTIONS MAP nothing is converted (NUR525, as the kernel has it): the
+# options form asks only whether the source is already of the target's type.
+run makeq List ( flexq [q 1 ] ) {q }	(flex [1])	ERROR:undefined_word	`make List` with options hands the FLEXIBLE list back: it is a List
+run makeq Map ( flexq {q a: 1 } ) {q }	(flex {a:1})	ERROR:undefined_word	`make Map` the same
+run makeq FlexList [q 1 ] {q }	ERROR:unsupported	ERROR:undefined_word	`make FlexList` of a plain list is refused outright
+run makeq FlexMap {q a: 1 } {q }	ERROR:unsupported	ERROR:undefined_word	`make FlexMap` the same
+run ; def f ( flexq [q 1 ] ) ; ( makeq FlexList f {q } ) eqq f	true	ERROR:undefined_word	and of a flexible one it is that very container — no copy
+run ; def f ( flexq [q 1 ] ) ; ( makeq FlexList f ) eqq f	false	ERROR:undefined_word	where the two-operand form makes another
+
+# --- flexible containers: identity, the two equalities, the order ------------------
+# A flexible container is ONE container, and `eq` is which one: a copy is
+# another, and so is the plain container it was made of. `deq` and the order
+# read what it holds, flexible or not.
+run ; def f ( flexq [q 1 2 ] ) ; f eqq f	true	ERROR:undefined_word	A FLEXIBLE CONTAINER IS EQUAL TO ITSELF
+run ( flexq [q 1 2 ] ) eqq ( flexq [q 1 2 ] )	false	ERROR:undefined_word	and to no other: two copies are two containers
+run ( flexq [q ] ) eqq ( flexq [q ] )	false	ERROR:undefined_word	two EMPTY ones too — where two empty plain lists are one
+run [q ] eqq [q ]	true	ERROR:undefined_word	(the plain pair, for contrast)
+run ( flexq [q 1 2 ] ) eqq [q 1 2 ]	false	ERROR:undefined_word	a flexible list is not the plain list of the same elements
+run ; def f ( flexq [q 1 2 ] ) ; ( flexq f ) eqq f	false	ERROR:undefined_word	`flex` of a flexible container is a copy, not the container
+run ; def f ( flexq [q 1 ] ) ; ( [ f ] dot 0 ) eqq f	true	ERROR:undefined_word	IDENTITY TRAVELS: put in a list and read back
+run ; def f ( flexq [q 1 ] ) ; ( { k: p( f ) } dot k ) eqq f	true	ERROR:undefined_word	in a map
+run ; def f ( flexq [q [q 1 ] ] ) ; ( f dot 0 ) eqq ( f dot 0 )	true	ERROR:undefined_word	a member read twice is one container
+run ; def f ( flexq [q 1 ] ) ; bindq y f ; y eqq f	true	ERROR:undefined_word	bound under another name
+run ; def f ( flexq [q 1 ] ) ; def k ( afn0q [q f ] ) ; ( applyq k/v ) eqq f	true	ERROR:undefined_word	handed out by a function
+run ; def f ( flexq [q 1 ] ) ; def h fn( n Any Any [ ( argsq dot 0 ) eqq n ] ) ; h f	true	ERROR:undefined_word	as an argument, and in the args list
+run ; def f ( flexq [q 1 ] ) ; ( dupq f ) eqq	true	ERROR:undefined_word	duplicated
+#
+run ( flexq [q 1 2 ] ) deqq ( flexq [q 1 2 ] )	true	ERROR:undefined_word	DEEP EQUALITY reads what is held: two copies are equal
+run ( flexq [q 1 2 ] ) deqq [q 1 2 ]	true	ERROR:undefined_word	and a flexible list is deeply equal to the plain one
+run ( flexq {q a: [q 1 ] } ) deqq {q a: [q 1 ] }	true	ERROR:undefined_word	at every depth
+run ( flexq [q 1 2 ] ) deqq [q 1 3 ]	false	ERROR:undefined_word	what differs still differs
+run ( flexq [q 1 2 ] ) tcmpq [q 1 2 ]	0	ERROR:undefined_word	THE ORDER reads what is held too: a tie with the plain list
+run ( flexq [q 1 2 ] ) cmpq [q 1 3 ]	-1	ERROR:undefined_word	ordered within the family, element by element
+run ( flexq {q a: 1 } ) tcmpq {q a: 1 }	0	ERROR:undefined_word	a map the same
+run ( flexq [q 1 ] ) tcmpq List	1	ERROR:undefined_word	against the bare type `List` a value sorts after it
+run ( flexq [q 1 ] ) tcmpq FlexList	-1	ERROR:undefined_word	but BEFORE the type `FlexList`: a value is read as its family, a bare type is not
+#
+run ifq [q flexq [q ] ] [q 'y' ] [q 'n' ]	'n'	ERROR:undefined_word	TRUTH: an empty flexible list is false
+run ifq [q flexq {q } ] [q 'y' ] [q 'n' ]	'n'	ERROR:undefined_word	an empty flexible map too
+run ifq [q flexq [q 0 ] ] [q 'y' ] [q 'n' ]	'y'	ERROR:undefined_word	one that holds anything is true
+
+# --- flexible containers: read as the container they are ---------------------------
+run ( flexq [q 1 2 ] ) dot 1	2	ERROR:undefined_word	an element by index
+run ( flexq {q a: 7 } ) dot a	7	ERROR:undefined_word	a member by name
+run ( flexq [q [q 1 ] ] ) dot 0	(flex [1])	ERROR:undefined_word	a member that is a container is flexible: the tree is flexible all the way down
+run eachq ( flexq [q 1 2 ] ) [q negq ]	[-1 -2]	ERROR:undefined_word	a driven loop walks one; what it collects is a plain list
+run eachq [q 1 2 ] ( flexq [q negq ] )	[-1 -2]	ERROR:undefined_word	and one is a BODY like any list
+run forq 2 ( flexq [q i ] )	0 1	ERROR:undefined_word	of a counted loop
+run applyq ( afn0q ( flexq [q 42 ] ) )	42	ERROR:undefined_word	of a function
+run enumq ( flexq [q a b ] )	a tor b	ERROR:undefined_word	an enumeration of its elements
+run ; def f ( flexq [q 1 ] ) ; def g ( flexq [q 1 ] ) ; enumq [ f g ]	(flex [1]) tor (flex [1])	ERROR:undefined_word	an enumeration that HOLDS two keeps the two
+run x( p p( flexq [q 1 2 ] ) )	<p>12</p>	ERROR:undefined_word	an XML hole splices a flexible list's elements, as a list's
+run i( 'v=' p( flexq [q 1 2 ] ) )	'v=[1 2]'	ERROR:undefined_word	as text it is the list it holds
+run notq ( flexq [q 1 ] )	tnot [1]	ERROR:undefined_word	and so in a complement
+run ; def f ( flexq [q 1 ] ) ; def h fn( n Any Any [ argsq ] ) ; h f	[(flex [1])]	ERROR:undefined_word	in the args list it is itself
+run fn ( flexq [q [q m:Any ] [q Any ] [q m ] ] )	ERROR:fn_invalid_spec	ERROR:undefined_word	NOT A SPECIFICATION: `fn` reads a plain list
+run recq ( flexq [q {q a: Integer } ] )	ERROR:recq_invalid_spec	ERROR:undefined_word	nor a record's fields
+run classq ( flexq {q a: Integer } )	ERROR:classq_invalid_spec	ERROR:undefined_word	nor a class's
+
+# --- flexible containers: the unifier ----------------------------------------------
+# The two flexible TYPES are nominal (core/go `unifyFlexLiteral`): `FlexList`
+# meets itself and a flexible list, and nothing else — not a plain list, and
+# not `List`, the type above it (NUR522, as the kernel has it). The rows
+# between two TYPES are unify.tsv's — the three runners agree on them.
+run meetq FlexList ( flexq [q 1 ] )	(flex [1])	ERROR:undefined_word	`FlexList` takes a flexible list
+run meetq FlexMap ( flexq {q a: 1 } )	(flex {a:1})	ERROR:undefined_word	`FlexMap` a flexible map
+run meetq FlexMap ( flexq [q 1 ] )	ERROR:fixture_no_meet	ERROR:undefined_word	not the other family
+run meetq FlexMap {q a: 1 }	ERROR:fixture_no_meet	FlexMap	CODE: a plain map is no `FlexMap` — the type literal is nominal (unify.tsv has the list's row, where the two kernels agree); core/ts answers the type
+#
+# A FLEXIBLE VALUE against a bare type is THE VALUE — the very container.
+run ; def f ( flexq [q 1 ] ) ; ( meetq f List ) eqq f	true	ERROR:undefined_word	`List` takes a flexible list, and the meet is that container
+run ; def f ( flexq [q 1 ] ) ; ( meetq f Node ) eqq f	true	ERROR:undefined_word	`Node` the same
+run ; def f ( flexq [q 1 ] ) ; ( meetq f Any ) eqq f	true	ERROR:undefined_word	`Any`
+run ; def f ( flexq [q 1 ] ) ; ( meetq f FlexList ) eqq f	true	ERROR:undefined_word	and its own type
+run ; def f ( flexq [q 1 ] ) ; ( meetq d( FlexList Integer ) f ) eqq f	true	ERROR:undefined_word	through a union's alternative
+run meetq ( flexq [q 1 ] ) Map	ERROR:fixture_no_meet	ERROR:undefined_word	the other family has no meet
+run meetq ( notq List ) ( flexq [q 1 ] )	ERROR:fixture_no_meet	ERROR:undefined_word	a flexible list IS a List: the complement of `List` refuses it
+run meetq ( notq FlexList ) ( flexq [q 1 ] )	ERROR:fixture_no_meet	ERROR:undefined_word	and so does the complement of `FlexList`
+run meetq ( notq FlexList ) [q 1 ]	[1]	ERROR:undefined_word	which a plain list passes
+run meetq ( notq FlexList ) List	List	ERROR:undefined_word	and which leaves `List` standing
+run meetq ( notq List ) FlexList	ERROR:fixture_no_meet	ERROR:undefined_word	the complement of `List` refuses the type under it
+#
+# Against another CONTAINER the meet is taken member by member, and it is a
+# PLAIN container — the shipped corpus pins that as designed — except against a
+# TYPED container, where it is a new flexible one (NUR523, as the kernel has it).
+run meetq ( flexq [q 1 2 ] ) [q 1 2 ]	[1 2]	ERROR:undefined_word	against a plain list: a PLAIN list
+run meetq ( flexq [q 1 2 ] ) [q Integer Integer ]	[1 2]	ERROR:undefined_word	against a list pattern the same
+run meetq ( flexq {q a: 1 } ) {q a: Integer }	{a:1}	ERROR:undefined_word	a map against a map shape
+run meetq ( flexq [q 1 2 ] ) ( flexq [q 1 2 ] )	[1 2]	ERROR:undefined_word	two flexible lists: a plain one
+run ; def f ( flexq [q 1 ] ) ; meetq f f	[1]	ERROR:undefined_word	and a flexible list against ITSELF is a plain list (NUR523)
+run ; def f ( flexq [q 1 ] ) ; ( meetq f f ) eqq f	false	ERROR:undefined_word	so not itself — as a plain list met with itself is not itself
+run meetq ( flexq [q 1 2 ] ) [q 1 3 ]	ERROR:fixture_no_meet	ERROR:undefined_word	members that do not meet: no meet
+run meetq ( flexq [q 1 2 ] ) [: Integer ]	(flex [1 2])	ERROR:undefined_word	against a TYPED list the meet is FLEXIBLE
+run ; def f ( flexq [q 1 2 ] ) ; ( meetq f [: Integer ] ) eqq f	false	ERROR:undefined_word	and a NEW container: not the one handed
+run meetq ( flexq {q a: 1 } ) {: Integer }	(flex {a:1})	ERROR:undefined_word	a typed map the same
+run meetq ( flexq [q 1 2 ] ) [: String ]	ERROR:fixture_no_meet	ERROR:undefined_word	a child the members do not meet: no meet
+run ; typeq Pos ( refineq Integer ) ; def isp ( fn [q [q n:Pos ] [q Any ] [q 'pos' ] ] ) ; isp ( ( meetq [: Pos ] ( flexq [q 1 ] ) ) dot 0 )	'pos'	ERROR:undefined_word	a child that is a newtype TAGS the members, as it does a plain list's
+run ; def f ( flexq [q 1 ] ) ; meetq ( enumq [ f 1 ] ) f	[1]	ERROR:undefined_word	an enumeration's member that is a flexible list meets it member by member: plain
+#
+# AN OPTIONS TYPE reads a flexible map as the map it is; the meet is the filled
+# map, a plain one. A record, a table and a class type have no meet with one.
+run meetq ( makeq Options {q a: 1 b: Integer } ) ( flexq {q b: 2 } )	{a:1 b:2}	ERROR:undefined_word	an options type against a flexible map: filled, and plain
+run meetq ( makeq Options {q a: 1 b: Integer } ) ( flexq {q c: 2 } )	ERROR:fixture_no_meet	ERROR:undefined_word	a key it does not have is refused, as for a map
+run meetq ( recq [q {q a: Integer } ] ) ( flexq {q a: 1 } )	ERROR:fixture_no_meet	ERROR:undefined_word	a record type has no meet with a flexible map
+run ; def f ( flexq [q 1 ] ) ; ( ( meetq ( makeq Options { a: p( f ) } ) {q } ) dot a ) eqq f	true	ERROR:undefined_word	A DEFAULT THE UNIFIER FILLS IN IS THE TYPE'S OWN VALUE: the very container (NUR521)
+run ; def f ( flexq [q 1 ] ) ; meetq ( makeq Options { a: p( f ) } ) { a: p( flexq [q 2 ] ) }	{a:(flex [2])}	ERROR:undefined_word	a default that is a flexible list takes a flexible list
+run ; def f ( flexq [q 1 ] ) ; meetq ( makeq Options { a: p( f ) } ) {q a: [q 2 ] }	ERROR:fixture_no_meet	ERROR:undefined_word	and not a plain one: a default takes a value of its own type
+
+# --- flexible containers: at a slot ------------------------------------------------
+run ; def h ( fn [q [q m:List ] [q Any ] [q m ] ] ) ; h ( flexq [q 1 ] )	(flex [1])	ERROR:undefined_word	A `List` SLOT takes a flexible list
+run ; def h ( fn [q [q m:FlexList ] [q Any ] [q m ] ] ) ; h ( flexq [q 1 ] )	(flex [1])	ERROR:undefined_word	and so does a `FlexList` slot
+run ; def h ( fn [q [q m:FlexList ] [q Any ] [q m ] ] ) ; h [q 1 ]	ERROR:signature_error	ERROR:undefined_word	which refuses a plain list
+run ; def h ( fn [q [q m:Map ] [q Any ] [q m ] ] ) ; h ( flexq {q a: 1 } )	(flex {a:1})	ERROR:undefined_word	a `Map` slot a flexible map
+run ; def h ( fn [q [q m:Map ] [q Any ] [q m ] ] ) ; h ( flexq [q 1 ] )	ERROR:signature_error	ERROR:undefined_word	not a flexible list
+run ; def f ( flexq [q 1 ] ) ; def h ( fn [q [q m: [: Integer ] ] [q Any ] [q m eqq f ] ] ) ; h f	true	ERROR:undefined_word	A TYPED-CONTAINER SLOT binds the very container — where a plain list arrives as its meet
+run ; def h ( fn [q [q m: [: String ] ] [q Any ] [q m ] ] ) ; h ( flexq [q 1 ] )	ERROR:signature_error	ERROR:undefined_word	the members are still checked against the child
+run ; def f ( flexq [q 1 ] ) ; def h ( fn [q [q m: [q Integer ] ] [q Any ] [q m eqq f ] ] ) ; h f	true	ERROR:undefined_word	a list pattern binds the container too
+run ; def h ( fn [q [q m: [: FlexList ] ] [q Any ] [q m ] ] ) ; h [ ( flexq [q 1 ] ) ]	(quote [(flex [1])])	ERROR:undefined_word	a typed list of `FlexList` takes flexible members
+run ; def h ( fn [q [q m: [: FlexList ] ] [q Any ] [q m ] ] ) ; h [q [q 1 ] ]	ERROR:signature_error	ERROR:undefined_word	and refuses plain ones
+run ; typeq Pos ( refineq Integer ) ; def isp ( fn [q [q n:Pos ] [q Any ] [q 'pos' ] ] ) ; def h ( fn [q [q m: [: Pos ] ] [q Any ] [q isp ( m dot 0 ) ] ] ) ; h [q 1 ]	'pos'	ERROR:undefined_word	a child that is a NEWTYPE tags a plain list's members
+run ; typeq Pos ( refineq Integer ) ; def isp ( fn [q [q n:Pos ] [q Any ] [q 'pos' ] ] ) ; def h ( fn [q [q m: [: Pos ] ] [q Any ] [q isp ( m dot 0 ) ] ] ) ; h ( flexq [q 1 ] )	ERROR:signature_error	ERROR:undefined_word	and LEAVES A FLEXIBLE LIST'S ALONE: the slot took it, and its member is no Pos (NUR524)
+run ; def h ( fn [q [q m:Any ] [q FlexList ] [q m ] ] ) ; h ( flexq [q 1 ] )	(flex [1])	ERROR:undefined_word	A RETURN declared `FlexList` passes a flexible list
+run ; def h ( fn [q [q m:Any ] [q FlexList ] [q m ] ] ) ; h [q 1 ]	ERROR:type_error	ERROR:undefined_word	and refuses a plain one
+run ; def f ( flexq [q 1 ] ) ; def h ( fn [q [q m:Any ] [q [: Integer ] ] [q m ] ] ) ; ( h f ) eqq f	true	ERROR:undefined_word	a return declared as a typed list hands back the container
+#
+# A FLEXIBLE CONTAINER WRITTEN AS A PARAMETER'S TYPE constrains nothing
+# (NUR493's tail, as the kernel has it): it sits under `List`, the spec reader
+# has no arm for it, and the slot is `Any`.
+run ; def h ( fn [q [q m: p( flexq [q 1 ] ) ] [q Any ] [q m ] ] ) ; h/v	fn [[m:Any][Any][m]]	ERROR:undefined_word	the parameter reads back `Any`
+run ; def h ( fn [q [q m: p( flexq [q 1 ] ) ] [q Any ] [q m ] ] ) ; h 5	5	ERROR:undefined_word	and takes anything
+run ; def h ( fn [q [q m: [q 1 ] ] [q Any ] [q m ] ] ) ; h 5	ERROR:signature_error	ERROR:undefined_word	where the plain list of the same members is a pattern, and refuses
+#
+# AN OPTIONS SLOT hands a flexible map on complete, and flexible (core/go
+# `FillConcreteOptionDefaults`): with a default added it is a NEW flexible map;
+# with nothing to add, the one handed.
+run ; def h ( fn [q [q m: p( makeq Options {q a: 1 b: Integer } ) ] [q Any ] [q m ] ] ) ; h ( flexq {q b: 2 } )	(flex {b:2 a:1})	ERROR:undefined_word	the default is added, and the map is still flexible
+run ; def fm ( flexq {q b: 2 } ) ; def h ( fn [q [q m: p( makeq Options {q a: 1 b: Integer } ) ] [q Any ] [q m eqq fm ] ] ) ; h fm	false	ERROR:undefined_word	a NEW container: the caller's map is not written
+run ; def fm ( flexq {q a: 5 b: 2 } ) ; def h ( fn [q [q m: p( makeq Options {q a: 1 b: Integer } ) ] [q Any ] [q m eqq fm ] ] ) ; h fm	true	ERROR:undefined_word	nothing to add: the very container
+run ; def h ( fn [q [q m: p( makeq Options {q a: 1 b: Integer } ) ] [q Any ] [q m ] ] ) ; h ( flexq {q c: 2 } )	ERROR:signature_error	ERROR:undefined_word	a key the type does not have is refused
+
+# --- a default that is mutable is handed out fresh ---------------------------------
+# A class's field and an options type's field may be a DEFAULT, and a default
+# may be, or hold, a flexible container or an instance. Each thing made takes
+# its OWN (core/go `FreshenDefault`): the same members, another identity.
+run ; typeq K ( classq { a: p( flexq [q 1 ] ) } ) ; ( makeq K {q } ) dot a	(flex [1])	ERROR:undefined_word	a class field's default that is a flexible list
+run ; typeq K ( classq { a: p( flexq [q 1 ] ) } ) ; def k1 ( makeq K {q } ) ; def k2 ( makeq K {q } ) ; ( k1 dot a ) eqq ( k2 dot a )	false	ERROR:undefined_word	TWO INSTANCES HAVE TWO: neither holds the other's list
+run ; typeq K ( classq { a: p( flexq [q 1 ] ) } ) ; def k1 ( makeq K {q } ) ; ( k1 dot a ) eqq ( k1 dot a )	true	ERROR:undefined_word	one instance's field is one container
+run ; def f ( flexq [q 1 ] ) ; typeq K ( classq { a: p( f ) } ) ; ( ( makeq K {q } ) dot a ) eqq f	false	ERROR:undefined_word	and none holds the container the class was written with
+run ; def f ( flexq [q 1 ] ) ; typeq K ( classq { a: p( f ) } ) ; ( ( makeq K { a: p( f ) } ) dot a ) eqq f	true	ERROR:undefined_word	a value GIVEN is not a default: the instance holds that very container
+run ; typeq K ( classq { a: p( flexq [q [q 1 ] ] ) } ) ; def k1 ( makeq K {q } ) ; def k2 ( makeq K {q } ) ; ( ( k1 dot a ) dot 0 ) eqq ( ( k2 dot a ) dot 0 )	false	ERROR:undefined_word	fresh at every depth
+run ; typeq K ( classq { a: { b: p( flexq [q 1 ] ) } } ) ; def k1 ( makeq K {q } ) ; def k2 ( makeq K {q } ) ; ( ( k1 dot a ) dot b ) eqq ( ( k2 dot a ) dot b )	false	ERROR:undefined_word	a plain map that HOLDS one is rebuilt around a fresh one
+run ; typeq K ( classq { a: p( flexq [q 1 ] ) } ) ; typeq K2 ( subq {q b: 1 } K ) ; def k1 ( makeq K2 {q } ) ; def k2 ( makeq K2 {q } ) ; ( k1 dot a ) eqq ( k2 dot a )	false	ERROR:undefined_word	a default a class INHERITS is fresh the same
+run ; typeq C ( classq {q x: 1 } ) ; def c ( makeq C {q } ) ; typeq K ( classq { a: p( c ) } ) ; ( ( makeq K {q } ) dot a ) eqq c	false	ERROR:undefined_word	A DEFAULT THAT IS AN INSTANCE is fresh too: another instance
+run ; typeq C ( classq {q x: 1 } ) ; def c ( makeq C {q } ) ; typeq K ( classq { a: p( c ) } ) ; ( ( makeq K {q } ) dot a ) deqq c	true	ERROR:undefined_word	of the same fields
+run ; typeq C ( classq {q x: 1 } ) ; def c ( makeq C {q } ) ; typeq K ( classq { a: p( c ) } ) ; ( ( makeq K { a: p( c ) } ) dot a ) eqq c	true	ERROR:undefined_word	given, it is the instance handed
+run ; def h ( fn [q [q m: p( makeq Options { a: p( flexq [q 1 ] ) } ) ] [q Any ] [q m ] ] ) ; h {q }	{a:(flex [1])}	ERROR:undefined_word	AT AN OPTIONS SLOT a default that is a flexible list is filled in
+run ; def h ( fn [q [q m: p( makeq Options { a: p( flexq [q 1 ] ) } ) ] [q Any ] [q m ] ] ) ; ( ( h {q } ) dot a ) eqq ( ( h {q } ) dot a )	false	ERROR:undefined_word	fresh each call
+run ; def f ( flexq [q 1 ] ) ; def h ( fn [q [q m: p( makeq Options { a: p( f ) } ) ] [q Any ] [q m ] ] ) ; ( ( h {q } ) dot a ) eqq f	false	ERROR:undefined_word	and never the type's own — where the UNIFIER hands that out (NUR521)
+run ; typeq C ( classq {q x: 1 } ) ; def c ( makeq C {q } ) ; def h ( fn [q [q m: p( makeq Options { a: p( c ) } ) ] [q Any ] [q m ] ] ) ; ( ( h {q } ) dot a ) eqq c	false	ERROR:undefined_word	an instance default the same
+
+# --- flexible containers: `make` reads one as its family ---------------------------
+run makeq ( recq [q {q a: Integer } ] ) ( flexq {q a: 1 } )	{a:1}	ERROR:undefined_word	a record of a flexible map: a PLAIN map
+run makeq ( recq [q {q a: Integer } ] ) ( flexq [q 1 ] )	{a:1}	ERROR:undefined_word	of a flexible list, by position
+run makeq ( recq [q {q a: Integer } {q b: String } ] ) ( flexq [q {q a: 1 } {q b: 'x' } ] )	{a:1 b:'x'}	ERROR:undefined_word	of a flexible list of field maps, which are flexible too
+run makeq ( recq [q {q a: List } ] ) ( flexq {q a: [q 1 ] } )	{a:(flex [1])}	ERROR:undefined_word	a member that is a container stays the flexible one it is
+run ; typeq C ( classq {q a: Integer } ) ; makeq C ( flexq {q a: 1 } )	Class/C{a:1}	ERROR:undefined_word	an instance of a class of a flexible map
+run makeq ( tableq ( recq [q {q a: Integer } ] ) ) ( flexq [q [q 1 ] [q 2 ] ] )	[{a:1} {a:2}]	ERROR:undefined_word	a table of flexible rows
+run ; def f ( flexq [q 1 ] ) ; typeq K ( classq {q a: List } ) ; ( ( makeq K { a: p( f ) } ) dot a ) eqq f	true	ERROR:undefined_word	A CLASS FIELD OF `List` holds the flexible list given: the very container
+run ; def f ( flexq [q 1 ] ) ; typeq K ( classq {q a: [: Integer ] } ) ; ( ( makeq K { a: p( f ) } ) dot a ) eqq f	false	ERROR:undefined_word	a field that is a TYPED list holds its meet with it — a new flexible list (NUR523)
+run ; def f ( flexq [q 1 ] ) ; typeq K ( classq {q a: [: Integer ] } ) ; ( makeq K { a: p( f ) } ) dot a	(flex [1])	ERROR:undefined_word	flexible, and of the same members
+
+# --- an instance's field: the fixture's `dot` --------------------------------------
+# `dot` and `dotr` read an INSTANCE's field by name — a class's, a resource's
+# — as they read a map's member. A slot of `Ideal` is what takes the receiver,
+# so a type that sits under `Ideal` reaches the word and has nothing to read.
+run ; typeq C ( classq {q a: Integer b: 'd' } ) ; ( makeq C {q a: 1 } ) dot a	1	ERROR:undefined_word	A FIELD OF AN INSTANCE, by name
+run ; typeq C ( classq {q a: Integer b: 'd' } ) ; ( makeq C {q a: 1 } ) dot b	'd'	ERROR:undefined_word	a field left to its default
+run ; typeq C ( classq {q a: Integer b: 'd' } ) ; ( makeq C {q a: 1 } ) dot 'a'	1	ERROR:undefined_word	the name as a string
+run ; typeq C ( classq {q a: Integer b: 'd' } ) ; ( makeq C {q a: 1 } ) dot z	none	ERROR:undefined_word	a field it does not have is `none`
+run ; typeq C ( classq {q a: Integer b: 'd' } ) ; ( makeq C {q a: 1 } ) dotr z	ERROR:fixture_no_key	ERROR:undefined_word	and `dotr` refuses
+run ; typeq C ( classq {q a: Integer b: 'd' } ) ; ( makeq C {q a: 1 } ) dot 0	ERROR:signature_error	ERROR:undefined_word	an instance has no index
+run ; typeq C ( classq {q a: Integer } ) ; typeq D ( subq {q b: String } C ) ; ( makeq D {q a: 1 b: 'x' } ) dot a	1	ERROR:undefined_word	a field of the class above
+run ( makeq Resource {q kind: 'k' } ) dot kind	'k'	ERROR:undefined_word	a RESOURCE's field
+run ( makeq Entity {q kind: 'a' spec: 's' entity: 'x' } ) dot entity	'x'	ERROR:undefined_word	an Entity's
+run ; typeq C ( classq {q a: Integer } ) ; C dot a	none	ERROR:undefined_word	the class itself sits under `Ideal`, and has no field to read
+run ( recq [q {q a: Integer } ] ) dot a	none	ERROR:undefined_word	a record TYPE sits at `Map`, and is no map of members
+run Resource dot kind	ERROR:signature_error	ERROR:undefined_word	the bare resource type is declined at the slot
+run ( afn0q [q 1 ] ) dot a	ERROR:signature_error	ERROR:undefined_word	a function is no receiver
+run ; def r ( makeq Resource {q kind: 'k' } ) ; ( ( meetq [: Entity ] [ r ] ) dot 0 ) dot kind	'k'	ERROR:undefined_word	(NUR515's retagged resource keeps the fields it had)
+
+# --- a pattern that reads contents waits for a pending operand ---------------------
+# A pattern's verdict reads a container operand's CONTENTS where the pattern
+# has content and sits at `Map` or at `List` (core/go `patternReadsContents`)
+# — a RECORD, an OPTIONS and a TABLE type written in place among them. A
+# pending literal at such a slot is evaluated first, and judged as the value
+# the callee receives (NUR235).
+run ; def h ( fn [q [q m: p( makeq Options {q a: 1 } ) ] [q Any ] [q m ] ] ) ; h { a: p( negq 5 ) }	{a:-5}	ERROR:undefined_word	AN OPTIONS PATTERN waits for a member that is a group, and judges its value
+run ; def h ( fn [q [q m: p( makeq Options {q a: 1 } ) ] [q Any ] [q m ] ] ) ; h { a: p( dupq 'x' ) }	ERROR:signature_error	ERROR:undefined_word	a value the field does not take is refused
+run ; def h ( fn [q [q m: p( makeq Options {q a: 1 } ) ] [q Any ] [q m ] ] ) ; h { a: p( boomq 1 ) }	ERROR:fixture_boom	ERROR:undefined_word	a member that faults is the call's fault
+run ; def h ( fn [q [q m: p( makeq Options {q a: 1 } ) ] [q Any ] [q m ] ] ) ; { a: p( negq 5 ) } h	{a:-5}	ERROR:undefined_word	from the stack the same
+run ; def h ( fn [q [q m: p( recq [q {q a: Integer } ] ) ] [q Any ] [q m ] ] ) ; h { a: p( negq 5 ) }	{a:-5}	ERROR:undefined_word	A RECORD PATTERN the same
+run ; def h ( fn [q [q m: p( recq [q {q a: Integer } ] ) ] [q Any ] [q m ] ] ) ; h { a: p( dupq 'x' ) }	ERROR:signature_error	ERROR:undefined_word	and refuses what the field does not take
+
+# --- flexible containers: every reader reads one -----------------------------------
+# A flexible container is read wherever a container of its family is: as the
+# options of `make`, as the parameters of `gen` and the arguments of `of`. A
+# typed map is copied as a reader has it, and a resource's instance is no
+# mutable default: it keeps its identity.
+run flexq {: Integer a: 1 a: 2 }	(flex {a:2})	ERROR:undefined_word	a typed map is copied as a reader has it: a key written twice is the last value written under it
+run ( flexq {: Integer a: 1 a: 2 } ) dot a	2	ERROR:undefined_word	
+run makeq FlexMap {: Integer a: 1 a: 2 }	(flex {a:2})	ERROR:undefined_word	`make FlexMap` the same
+run makeq List [q 1 ] ( flexq {q } )	[1]	ERROR:undefined_word	a flexible map is OPTIONS as the map it is
+run makeq ( recq [q {q a: Integer } ] ) {q } ( flexq { base: true } )	{a:0}	ERROR:undefined_word	and its `base` is read
+run ; typeq Bx ( genq ( flexq [q T ] ) classq {q value: T } ) ; makeq ( ofq Bx [q Integer ] ) {q value: 42 }	Bx of [Integer]{value:42}	ERROR:undefined_word	a flexible list of type PARAMETERS
+run ofq Type ( flexq [q Integer ] )	Integer/t	ERROR:undefined_word	a flexible list of type ARGUMENTS
+run ; typeq Bx ( genq [q T ] classq {q value: T } ) ; ofq Bx ( flexq [q Integer ] )	object<Bx of [Integer]>{value:Integer}	ERROR:undefined_word	
+run ; def r ( makeq Resource {q kind: 'k' } ) ; typeq C ( classq { a: p( r ) } ) ; ( ( makeq C {q } ) dot a ) eqq r	true	ERROR:undefined_word	A RESOURCE'S INSTANCE as a class field's default is handed out as it is: no mutable default
+run ; def r ( makeq Entity {q kind: 'k' spec: 's' entity: 'e' } ) ; typeq C ( classq { a: p( r ) } ) ; ( ( makeq C {q } ) dot a ) eqq r	true	ERROR:undefined_word	an Entity's the same
+run ; def r ( makeq Resource {q kind: 'k' } ) ; def h ( fn [q [q m: p( makeq Options { a: p( r ) } ) ] [q Any ] [q ( m dot a ) eqq r ] ] ) ; h {q }	true	ERROR:undefined_word	and at an options slot
+run ( flexq [q g( usurp ) 1 ] )	(flex [sugar(usurp) 1])	ERROR:undefined_word	a flexible list prints each element on its own: a group modifier's marker is not folded onto the next
+run ( enumq [q [q 9 ] ] ) eqq ( enumq ( flexq [q [q 9 ] ] ) )	true	ERROR:undefined_word	two enumerations are compared as their alternatives print: a flexible list as the plain one
