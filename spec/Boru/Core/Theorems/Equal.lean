@@ -18,11 +18,13 @@
   total order where it answers at all, and where it does not; and that a
   bounded scalar has no family's order.
 
-  Three things the kernel does that the rule does not say are stated here
+  Four things the kernel does that the rule does not say are stated here
   as the kernel has them, and marked: NUR393 (two typed containers are
   equal where their child constraints are, whatever each retains), NUR505
-  (a Float under a newtype of `Number` is read as zero) and NUR506 (two
-  values under a newtype of `Scalar` are compared by their print).
+  (a Float under a newtype of `Number` is read as zero), NUR506 (two
+  values under a newtype of `Scalar` are compared by their print) and
+  NUR507 (a bare type under `String`, `Boolean` or `Atom` is equal to
+  the family's zero value).
 
   Discharged by `native_decide` over the stated domains: the equalities
   and the orders directly, and the machine over the corpus fixture —
@@ -140,8 +142,9 @@ theorem the_two_equalities_agree_on_a_leaf :
     two maps key by key, whatever the order of a map's members. Exact
     equality asks whether the two are ONE container: two that hold
     different things are not, and two empty lists are — and of two that
-    hold the same things the model states nothing, because which store a
-    value is, is not part of a value here. -/
+    are the same value, part for part, the model states nothing, because
+    which store a value is, is not part of a value here. A pair is not a
+    container: it is type content, and equal as a type is. -/
 theorem a_container_is_what_it_holds_and_is_itself :
     deq (quot [int 1, int 2]) (quot [int 1, int 2]) = true ∧
     deq (quot [int 1, int 2]) (quot [int 2, int 1]) = false ∧
@@ -151,6 +154,18 @@ theorem a_container_is_what_it_holds_and_is_itself :
     deq (quot [int 1]) (.map [("a", int 1)] false) = false ∧
     exactEqual (quot [int 1, int 2]) (quot [int 1, int 3]) = some false ∧
     exactEqual (quot [int 1, int 2]) (quot [int 1, int 2]) = none ∧
+    -- two that are not the same value are two containers, deeply equal or not
+    exactEqual (quot [int 1]) (quot [flt "1.0"]) = some false ∧
+    exactEqual (.map [("a", int 1), ("b", int 2)] false) (.map [("b", int 2), ("a", int 1)] false) = some false ∧
+    -- and a list is itself whatever it holds: one that holds a NaN is not
+    -- deeply equal to itself, and may still be the one list
+    deq (quot [nan]) (quot [nan]) = false ∧
+    exactEqual (quot [nan]) (quot [nan]) = none ∧
+    -- a pair is type content, equal as a type is: by what it holds
+    exactEqual (.pairs [("a", int 1)]) (.pairs [("a", int 1)]) = some true ∧
+    exactEqual (.pairs [("a", quot [int 1])]) (.pairs [("a", quot [int 1])]) = some true ∧
+    exactEqual (.pairs [("a", int 1)]) (.pairs [("a", int 2)]) = some false ∧
+    exactEqual (.pairs [("a", int 1)]) (.map [("a", int 1)] false) = some false ∧
     exactEqual (.map [("a", int 1)] false) (.map [("a", int 1)] false) = none ∧
     exactEqual (.map [("a", int 1)] false) (.map [("a", int 2)] false) = some false ∧
     exactEqual (quot []) (quot []) = some true ∧
@@ -170,7 +185,15 @@ theorem deeply_a_typed_container_is_its_members :
     deq (.typedList (.typeLit TInteger) [int 1]) (.typedList (.typeLit TString) [int 1]) = true ∧
     deq (.typedList (.typeLit TInteger) [int 1]) (.typedList (.typeLit TInteger) [int 2]) = false ∧
     deq (.typedList (.typeLit TInteger) []) (quot []) = true ∧
-    deq (.typedMap (.typeLit TInteger) [("a", int 1)]) (.map [("a", int 1)] false) = true := by
+    deq (.typedMap (.typeLit TInteger) [("a", int 1)]) (.map [("a", int 1)] false) = true ∧
+    -- a typed map retains a key written twice, and is read as a map is:
+    -- the last value written under it
+    deq (.typedMap (.typeLit TInteger) [("a", int 1), ("a", int 2)]) (.map [("a", int 2)] false) = true ∧
+    deq (.typedMap (.typeLit TInteger) [("a", int 1), ("a", int 2)]) (.map [("a", int 1)] false) = false ∧
+    deq (.typedMap (.typeLit TInteger) [("a", int 1), ("a", int 2)])
+      (.typedMap (.typeLit TInteger) [("a", int 1), ("a", int 2)]) = true ∧
+    totalCompare (.typedMap (.typeLit TInteger) [("a", int 1), ("a", int 2)])
+      (.map [("a", int 2), ("b", int 3)] false) = -1 := by
   native_decide
 
 /-- NUR393, AS THE KERNEL HAS IT: EXACTLY, A TYPED CONTAINER IS ITS CHILD
@@ -193,7 +216,12 @@ theorem nur393_exactly_a_typed_container_is_its_child :
     out [.disjunct [quot [w "foo"]]] = "[foo/q]" ∧
     -- the same two alternatives, written in the other order, are resolved
     out [.disjunct [int 5, .typedList (.typeLit TAny) [w "foo"]]] = "5 tor [:Any foo]" ∧
-    out [.disjunct [.typedList (.typeLit TAny) [w "foo"], int 5]] = "5 tor [:Any foo/q]" := by
+    out [.disjunct [.typedList (.typeLit TAny) [w "foo"], int 5]] = "5 tor [:Any foo/q]" ∧
+    -- an empty list is not "changed" by being rebuilt; a list that holds
+    -- something is, and so is an empty map
+    out [.disjunct [quot [], .typedList (.typeLit TAny) [w "foo"]]] = "[] tor [:Any foo]" ∧
+    out [.disjunct [quot [int 1], .typedList (.typeLit TAny) [w "foo"]]] = "[1] tor [:Any foo/q]" ∧
+    out [.disjunct [.map [] false, .typedList (.typeLit TAny) [w "foo"]]] = "[:Any foo/q] tor {}" := by
   native_decide
 
 /-- DEEP EQUALITY IS AN EQUIVALENCE over the domain: every value is
@@ -293,6 +321,28 @@ theorem a_bounded_scalar_has_no_familys_order :
 
 def typeNumber : Value := .typeLit "Scalar/Number"
 def typeScalar : Value := .typeLit "Scalar"
+
+/-- NUR507, AS THE KERNEL HAS IT: A BARE TYPE UNDER `String`, `Boolean` OR
+    `Atom` IS READ AS THE FAMILY'S ZERO. The number arm of the scalar
+    equality refuses a bare type; the other three read their operands
+    and drop a failed read. So a newtype of `String` — the type, bare —
+    is equal to the empty string, under both equalities and from either
+    side, and to the empty string tagged with it; a newtype of `Boolean`
+    is equal to `false`. `String` itself is not (it is asked as a
+    `Scalar`), a newtype of `Integer` is not zero, and the order still
+    has the type before the value. -/
+theorem nur507_a_bare_type_under_a_scalar_family_is_its_zero :
+    out (typeqNew "S" (.typeLit TString) ++ [w "S", w "eqq", .str ""]) = "true" ∧
+    out (typeqNew "S" (.typeLit TString) ++ [.str "", w "eqq", w "S"]) = "true" ∧
+    out (typeqNew "S" (.typeLit TString) ++ [w "S", w "deqq", .str ""]) = "true" ∧
+    out (typeqNew "S" (.typeLit TString) ++ [w "S", w "eqq", .str "a"]) = "false" ∧
+    out (typeqNew "S" (.typeLit TString) ++ [w "S", w "eqq"] ++ tagq "S" (.str "")) = "true" ∧
+    out (typeqNew "S" (.typeLit TString) ++ [w "S", w "cmpq", .str ""]) = "-1" ∧
+    out (typeqNew "B" (.typeLit TBoolean) ++ [w "B", w "eqq", .bool false]) = "true" ∧
+    out (typeqNew "B" (.typeLit TBoolean) ++ [w "B", w "eqq", .bool true]) = "false" ∧
+    out [.typeLit TString, w "eqq", .str ""] = "false" ∧
+    out (typeqNew "N" (.typeLit TInteger) ++ [w "N", w "eqq", int 0]) = "false" := by
+  native_decide
 
 /-- UNDER A NEWTYPE OF ITS OWN TYPE A VALUE IS WHAT IT HOLDS: the tag is
     no part of either equality or of the order. -/

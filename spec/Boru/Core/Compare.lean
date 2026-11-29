@@ -179,7 +179,9 @@ def sizeOf' : Value → Nat
   | .typedList _ elems => elems.length
   | .map entries _ => entries.length
   | .pairs entries => entries.length
-  | .typedMap _ entries => entries.length
+  -- (a typed map retains every entry it was written with; it is sized
+  -- as it is READ, a key written twice counted once)
+  | .typedMap _ entries => (entries.map (·.1)).eraseDups.length
   | _ => 0
 
 /-- Insertion sort of strings: map keys compare in sorted order. -/

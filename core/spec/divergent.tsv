@@ -4483,3 +4483,55 @@ run ; typeq T ( refineq Any ) ; ( tagq T 10 ) cmpq ( tagq T 9 )	-1	ERROR:undefin
 run ; typeq T ( refineq Any ) ; ( tagq T 10 ) tcmpq ( tagq T 9 )	-1	ERROR:undefined_word	in the total order the same
 run ; typeq T ( refineq Any ) ; ( tagq T 10 ) cmpq 10	ERROR:incomparable	ERROR:undefined_word	against a plain value: no order
 run ; typeq T ( refineq Any ) ; ( tagq T 1.5 )	T({1.5})	ERROR:undefined_word	its print is the dump
+
+# --- the total order of a typed map with a key written twice -----------------------
+# core/ts sizes a typed map by the entries it retains, where the kernel sizes it as
+# it is read — a key written twice counted once.
+run {: Integer a: 1 a: 2 } tcmpq {q a: 2 }	-1	1	a typed map with a key written twice is ONE member in size, so it is ordered against a one-member map by the two prints; core/ts counts two, and sorts it after
+run {: Integer a: 1 a: 2 } tcmpq {: Integer a: 2 }	-1	1	against a typed map of one entry the same
+
+# --- exact equality: two that are not the same value are two containers ------------
+run [q 1 ] eqq [q 1.0 ]	false	ERROR:undefined_word	TWO LISTS THAT ARE NOT THE SAME VALUE, PART FOR PART, ARE TWO LISTS — though these two are deeply equal
+run [q 1.5 ] eqq [q 2.5 ]	false	ERROR:undefined_word	of Floats
+run [q [q 1 ] ] eqq [q [q 2 ] ]	false	ERROR:undefined_word	at any depth
+run {q a: 1 b: 2 } eqq {q b: 2 a: 1 }	false	ERROR:undefined_word	two maps written in another order are two maps
+run a: 1 eqq {q a: 1 }	false	ERROR:undefined_word	a pair and a map are two things
+
+# --- exact equality: a pair is equal as a type is ----------------------------------
+run a: 1 eqq a: 1	true	ERROR:undefined_word	A PAIR IS TYPE CONTENT, NOT A CONTAINER: two written alike are equal
+run dupq a: 1 eqq	true	ERROR:undefined_word	one and itself
+run a: 1 eqq a: 2	false	ERROR:undefined_word	by what they hold
+run a: 1 eqq b: 1	false	ERROR:undefined_word	and under which key
+run a: [q 1 ] eqq a: [q 1 ]	true	ERROR:undefined_word	what a pair holds is compared by value too — the two lists here are two lists, and the pairs are equal
+run a: 1 eqq a: 1.0	false	ERROR:undefined_word	value equality does not cross a number's leaves: these are not equal
+run a: 1 deqq a: 1.0	true	ERROR:undefined_word	where deep equality has them equal
+run a: 1 neqq a: 1	false	ERROR:undefined_word	the negation
+
+# --- a bare type under String, Boolean or Atom is read as the family's zero --------
+# NUR507. The by-value arm of each scalar family reads its two operands and drops a
+# failed read. The number arm guards against a bare type (NUR032); the other three
+# do not — so a bare type whose PARENT is in the family is read as the zero value.
+run ; typeq S ( refineq String ) ; S eqq ''	true	ERROR:undefined_word	NUR507: A NEWTYPE OF `String`, BARE, IS EQUAL TO THE EMPTY STRING
+run ; typeq S ( refineq String ) ; '' eqq S	true	ERROR:undefined_word	from either side
+run ; typeq S ( refineq String ) ; S deqq ''	true	ERROR:undefined_word	deeply too
+run ; typeq S ( refineq String ) ; S neqq ''	false	ERROR:undefined_word	and not unequal to it
+run ; typeq S ( refineq String ) ; S eqq 'a'	false	ERROR:undefined_word	it is equal to no other string
+run ; typeq S ( refineq String ) ; S eqq ( tagq S '' )	true	ERROR:undefined_word	and it is equal to the empty string tagged with it: a type equal to one of its own values
+run ; typeq S ( refineq String ) ; S eqq ( tagq S 'a' )	false	ERROR:undefined_word	not to another
+run ; typeq S ( refineq String ) ; S eqq S	true	ERROR:undefined_word	it is itself
+run ; typeq S ( refineq String ) ; S eqq String	false	ERROR:undefined_word	and not its base
+run ; typeq S ( refineq String ) ; S cmpq ''	-1	ERROR:undefined_word	the ORDER has the type before the value: they do not tie
+run ; typeq B ( refineq Boolean ) ; B eqq false	true	ERROR:undefined_word	a newtype of `Boolean` is equal to `false`
+run ; typeq B ( refineq Boolean ) ; B eqq true	false	ERROR:undefined_word	and not to `true`
+run ; typeq B ( betweenq 'a' 'c' String ) ; B eqq ''	true	ERROR:undefined_word	a NAMED bound of String is equal to the empty string — which is outside its bounds
+run ; typeq B ( betweenq 'a' 'c' String ) ; B eqq 'b'	false	ERROR:undefined_word	and to no string inside them
+run ( betweenq 'a' 'c' String ) eqq ''	false	ERROR:undefined_word	the bound written in place is not: a bounded scalar is asked before the families are
+run ; typeq A ( refineq Atom ) ; A eqq foo/q	false	ERROR:undefined_word	a newtype of `Atom` is equal to no atom that has a name
+run ; typeq N ( refineq Integer ) ; N eqq 0	false	ERROR:undefined_word	the NUMBER arm has the guard: a newtype of Integer is not zero
+
+# --- deep equality: a typed map is read as its last entries ------------------------
+run {: Integer a: 1 a: 2 } deqq {q a: 2 }	true	ERROR:undefined_word	A TYPED MAP WITH A KEY WRITTEN TWICE IS DEEPLY EQUAL TO THE MAP OF THE LAST VALUES
+run {: Integer a: 1 a: 2 } deqq {: Integer a: 2 }	true	ERROR:undefined_word	typed or not
+run {: Integer a: 1 a: 2 } deqq {: Integer a: 1 a: 2 }	true	ERROR:undefined_word	and to itself
+run {: Integer a: 1 a: 2 } deqq {q a: 1 }	false	ERROR:undefined_word	not to the map of the first
+run {q a: 1 a: 2 } deqq {q a: 2 }	true	ERROR:undefined_word	a plain map was built so

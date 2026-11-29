@@ -523,12 +523,14 @@ are in the Go and Lean runners only: `core/ts` has neither equality nor
 the family order, and their rows are in `divergent.tsv`.
 
 One thing the Lean runner cannot answer, and says so. Exact equality of
-two lists, or two maps, is whether they are ONE container. Two that hold
-different things are not, and two empty lists are; but of two that hold
-the same things the answer is which store each value is — two literals
-are two, one value handed on twice is one — and a value of the model has
-no store. `eqq` there answers `ERROR:unmodelled` in the Lean runner, and
-no row sits on it.
+two lists, or two maps, is whether they are ONE container. Two that are
+not the same value, part for part, are not — deeply equal or not — and
+two empty lists are; but of two that ARE the same value the answer is
+which store each is — two literals are two, one value handed on twice is
+one — and a value of the model has no store. `eqq` there answers
+`ERROR:unmodelled` in the Lean runner, and no row sits on it. (A pair is
+not a container: it is type content, and two are equal by what they
+hold.)
 
 ### Structure tokens
 
@@ -594,7 +596,7 @@ than silently re-baselined. Each runner also **fails a row whose `go` and
 belongs in, or this stops being an honest debt list. Shrink-only, exactly as
 `parser/spec/divergent.tsv` is.
 
-It holds **3186 rows**. 3123 are a mechanism `core/ts` does not have at
+It holds **3223 rows**. 3158 are a mechanism `core/ts` does not have at
 all: closures (61 rows, the `afn` fixture — and, for an anonymous
 function of no parameters and the application that calls it, the
 `afn0q` and `applyq` fixtures; two of them NUR417, pinned as the kernel
@@ -799,12 +801,13 @@ written, in a closure, a region, a branch, a loop — with the signal a
 hole lets out — as a reach's computed key, and in a parameter's type
 slot), with 6 more for a tagged value written into a template — the tag
 chooses how — and one for a splice that holds a reach, fired; and the
-two equalities, the negation and the order within a family (269 rows,
+two equalities, the negation and the order within a family (304 rows,
 the `eqq`, `neqq`, `deqq` and `cmpq` fixtures over the kernel's own
 handlers — among them what the kernel does with a typed container
-(NUR393), with a number under a newtype of `Number` (NUR505) and with
-two values under a newtype of `Scalar` (NUR506), each pinned as the
-kernel has it). Twenty-four are a difference in a mechanism both have:
+(NUR393), with a number under a newtype of `Number` (NUR505), with
+two values under a newtype of `Scalar` (NUR506) and with a bare type
+under `String`, `Boolean` or `Atom` (NUR507), each pinned as the
+kernel has it). Twenty-six are a difference in a mechanism both have:
 `core/ts` puts a list argument's quoted BINDING in the args list, where
 the kernel puts the argument (two rows), and hands a waiting word the
 paren expression a name is bound to as code, where the kernel runs it as
@@ -825,7 +828,9 @@ after a collecting word, where the kernel's forward barrier refuses it
 it is stepped, where the kernel finds the ordered union "unchanged" and
 leaves it as written (three, NUR449); and it orders two unions handed
 to a word as each was WRITTEN, where the kernel orders the reduced
-unions — so two of the same alternatives tie there and not here (four).
+unions — so two of the same alternatives tie there and not here (four);
+and it sizes a typed map by the entries it retains, where the kernel
+sizes it as it is read, a key written twice counted once (two).
 Four are a rendering: a splice marker left on the stack prints as each
 engine's own debug dump (NUR416), and a function written into a template
 is each engine's own summary of it — the kernel's has the function's

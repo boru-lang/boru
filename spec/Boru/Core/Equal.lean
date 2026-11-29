@@ -85,12 +85,27 @@ def scalarFamilyEqual (a b : Value) : Option Bool :=
     if a.isBareTypeNode || b.isBareTypeNode then
       some (a.isBareTypeNode && b.isBareTypeNode && a.typeOf == b.typeOf)
     else some (numbersEqual (numRead a) (numRead b))
+  -- The other three families have no such guard (NUR507, as the kernel
+  -- has it): a bare type whose PARENT is in the family — a newtype of
+  -- `String`, a named bound of it — is read as a value of the family,
+  -- the failed read is dropped, and it is the family's ZERO: the empty
+  -- string, `false`, the atom of no name. (`String` itself is asked as a
+  -- `Scalar`, and never comes here.)
   else if both TString then
-    some (match a.untag, b.untag with | .str x, .str y => x == y | _, _ => false)
+    let text : Value → String
+      | .str x => x
+      | _ => ""
+    some (text a.untag == text b.untag)
   else if both TBoolean then
-    some (match a.untag, b.untag with | .bool x, .bool y => x == y | _, _ => false)
+    let truth : Value → Bool
+      | .bool x => x
+      | _ => false
+    some (truth a.untag == truth b.untag)
   else if both TAtom then
-    some (match a.untag, b.untag with | .atom x, .atom y => x == y | _, _ => false)
+    let name : Value → String
+      | .atom x => x
+      | _ => ""
+    some (name a.untag == name b.untag)
   else
     -- two values of ONE scalar type that is none of those families — a
     -- newtype of `Scalar` itself — are equal where the engine PRINTS
@@ -109,11 +124,19 @@ def listElems? : Value → Option (List Value)
   | .typedList _ xs => some xs
   | _ => none
 
+/-- A map's members as a reader has them: a key written twice is the
+    LAST value written under it (core/go `AsMap`). A plain map is built
+    that way; a typed map RETAINS every entry it was written with, and is
+    read so. -/
+def lastWins (es : List (String × Value)) : List (String × Value) :=
+  es.foldl (fun acc (k, v) => if acc.any (·.1 == k) then acc.map (fun (k', v') => if k' == k then (k, v) else (k', v'))
+                              else acc ++ [(k, v)]) []
+
 /-- The members of a value of the map family. -/
 def mapEntries? : Value → Option (List (String × Value))
   | .map es _ => some es
   | .pairs es => some es
-  | .typedMap _ es => some es
+  | .typedMap _ es => some (lastWins es)
   | _ => none
 
 /-- The captured bindings a function's signatures carry. -/
@@ -186,10 +209,11 @@ def deq (a b : Value) : Bool := deepEqual (2 * (a.size + b.size) + 8) a b
     `none` is `none`. Two bounded scalars are equal as types. A function
     is equal to itself and to no other. Two type bodies are equal as
     types. A scalar pair by the shared leaf rule. Two lists, and two
-    maps, are equal when they are ONE container: so two that differ in
-    what they hold are not, two EMPTY lists are, and of two that hold
-    the same things nothing can be said here. An instance is equal to
-    itself. Anything else is not equal. -/
+    maps, are equal when they are ONE container: so two that are not
+    the same value, part for part, are not; two EMPTY lists are; and of
+    two that are the same value nothing can be said here. Two pairs are
+    equal as types are. An instance is equal to itself. Anything else
+    is not equal. -/
 def exactEqual (a b : Value) : Option Bool :=
   let a := a.unquote
   let b := b.unquote
@@ -206,12 +230,21 @@ def exactEqual (a b : Value) : Option Bool :=
     | some r => some r
     | none =>
       match a, b with
+      -- ONE container is one value: two that are not the same value,
+      -- part for part, are two containers. (Not "two that are not deeply
+      -- equal": a list is itself whatever it holds, and some things are
+      -- deeply equal to nothing, themselves included.) Two that ARE the
+      -- same value may be one container or two — except the empty list,
+      -- which has no store to be another
       | .list xs _, .list ys _ =>
-        if !deq a b then some false
-        else if xs.isEmpty && ys.isEmpty then some true
+        if xs != ys then some false
+        else if xs.isEmpty then some true
         else none
-      | .map _ _, .map _ _ | .pairs _, .pairs _ | .map _ _, .pairs _ | .pairs _, .map _ _ =>
-        if !deq a b then some false else none
+      | .map ea _, .map eb _ => if ea != eb then some false else none
+      -- a PAIR is type content — the reader's form for a named member —
+      -- and two are equal as types are: by what they hold
+      | .pairs _, .pairs _ => some (valuesEqual (a.size + b.size + 4) a b)
+      | .map _ _, .pairs _ | .pairs _, .map _ _ => some false
       | .obj _ _ _ ia _, .obj _ _ _ ib _ => some (ia == ib)
       -- a WORD is its name and its modifiers: the one code value with
       -- nothing behind it to be the same or another

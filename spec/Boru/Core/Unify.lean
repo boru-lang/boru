@@ -42,7 +42,7 @@ def resolveWordValueWith (types : String → Option Value) : Value → Value
 /-- DID RESOLVING LEAVE EVERY ALTERNATIVE WHAT IT WAS, as the exact
     equality answers it (core/go `resolveWordsDeep`, its `changed`). A
     plain container is rebuilt by the resolution, and a rebuilt container
-    is another container: changed. A TYPED container is its child
+    is another container: changed — the empty list aside. A TYPED container is its child
     constraint alone (NUR393). A union is how it prints. Anything else is
     the value it was, or not. -/
 def unchangedAlts : List Value → List Value → Bool
@@ -52,6 +52,9 @@ def unchangedAlts : List Value → List Value → Bool
      | .typedList ca _, .typedList cb _ => ca.typeOf == cb.typeOf && valuesEqual (ca.size + cb.size + 4) ca cb
      | .typedMap ca _, .typedMap cb _ => ca.typeOf == cb.typeOf && valuesEqual (ca.size + cb.size + 4) ca cb
      | .disjunct xs, .disjunct ys => xs.map debugValue == ys.map debugValue
+     -- (the EMPTY list is the one container with no store to be another:
+     -- rebuilt, it is the list it was)
+     | .list [] _, .list [] _ => true
      | .list _ _, _ | .map _ _, _ | .pairs _, _ => false
      | x, y => x == y) && unchangedAlts as rs
   | _, _ => false

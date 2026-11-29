@@ -226,6 +226,7 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR504](#nur504) | A dotted type is a parameter's type and not a return's: with `def m {T: Integer}`, `def f fn [[x:m.T] [Any] [x]]` refuses `f "a"`, and `def g fn [[x:Any] [m.T] [x]]` returns `"a"` — the return is `Any`, silently — where `[(m.T)]` in the same place is enforced (`return value 1: expected Integer`) | the Lean specification's model of reaches, against core/go and the shipped words (2026-11-29) |
 | [NUR505](#nur505) | A Float bound under a newtype of `Number` is read as ZERO: with `def N (refine Number)` and `def m:N 1.5`, `m add 1` is `1`, `m mul 2` is `0`, `m eq 1.5` is `false` and `m eq 0` is `true` — and two Integers so bound are compared through a Float, so two beyond 2^53 that differ are `eq` — where an Integer under `N` (`x add 1` → `6`) and a Float under `refine Float` (`y add 1` → `2.5`) read as what they hold | the Lean specification's model of the equalities, against core/go and the shipped words (2026-11-29) |
 | [NUR506](#nur506) | Two values under a newtype of `Scalar` are equal, and ordered, by the engine's debug print of each: with `def S (refine Scalar)`, `def a:S "true"` and `def b:S true` are `eq` and `deq`, as are `1`, `1.0` and `"1"` so bound; `0.0` and `-0.0`, `eq` as plain numbers, are not; and `def c:S 10`, `def d:S 9` have `c lt d` true and `sort [c d]` leave 10 first | the Lean specification's model of the equalities, against core/go and the shipped words (2026-11-29) |
+| [NUR507](#nur507) | A bare type whose parent is `String`, `Boolean` or `Atom` is `eq` to that family's zero value: with `def S (refine String)`, `S eq ""` and `S deq ""` are `true` (and `"" eq S`), with `def B (refine Boolean)`, `B eq false` is `true`, and a named bound `def Short (String lte "m")` is `eq` to `""` — where `String eq ""` and `Boolean eq false` are `false`, and `def N (refine Integer)` has `N eq 0` `false` (NUR032's guard, written for the number arm only) | the review of the Lean specification's model of the equalities (PR #607), against core/go and the shipped words (2026-11-29) |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -6731,4 +6732,57 @@ compared as their payloads are (the family rule of the payload's own
 leaf, and across families not equal and ordered by rank), under
 `Scalar` and under `Any` alike; the dump is never an equality. With
 NUR428 fixed it follows.
+
+---
+
+## NUR507 — a bare type under `String`, `Boolean` or `Atom` is equal to the family's zero value {#nur507}
+
+**Status:** Pending · **Recorded:** 2026-11-29 · measured through the shipped words · silent (a type equal to a value)
+
+**Rule:** a type is not a value. NUR032 (resolved for numbers): "a bare
+numeric type literal (`Integer`, `Float`) is not the value 0" — `0 eq
+Integer` is `false`, and "a literal never equals a concrete number"
+(`core/go/compare.go` `scalarFamilyEqual`, the number arm's guard).
+
+**Divergence:** the guard was written for the number arm, with the
+reasoning that "every other family's literal parent is `Scalar` (so `""
+eq String` is already false)". That holds for the BUILTIN literals only.
+A type a program defines under `String`, `Boolean` or `Atom` — a newtype,
+a named bound — is a bare node whose parent IS in the family, so it
+enters that family's by-value arm, where `AsString` / `AsBoolean` /
+`AsAtom` fail on it, the error is dropped, and the zero value is
+compared:
+
+```
+def S (refine String)
+S eq ""                 → true
+S deq ""                → true
+"" eq S                 → true
+S eq "a"                → false
+def B (refine Boolean)
+B eq false              → true
+B eq true               → false
+def Short (String lte "m")
+Short eq ""             → true
+String eq ""            → false      (the builtin: its parent is Scalar)
+Boolean eq false        → false
+def N (refine Integer)
+N eq 0                  → false      (the number arm's guard)
+```
+
+So a type is equal to a value — and, for a bound, to a value outside its
+own bounds; `S eq (the empty string tagged S)` is `true`, a type equal to
+one of its members. The ORDER does not agree: `S cmp ""` is `-1` (every
+comparer puts a bare type before a value), so the two are `eq` and do
+not tie.
+
+`core/spec/divergent.tsv` pins it ("a bare type under String, Boolean or
+Atom is read as the family's zero"), and the Lean specification states
+it (`spec/Boru/Core/Equal.lean` `scalarFamilyEqual`;
+`Theorems/Equal.lean`
+`nur507_a_bare_type_under_a_scalar_family_is_its_zero`).
+
+**Proposed verdict:** resolve by fix — the guard belongs to every arm of
+`scalarFamilyEqual` (one test at its head: a bare type on either side is
+equal only to the same type), which is NUR032's own rule.
 

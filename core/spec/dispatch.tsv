@@ -1897,3 +1897,16 @@ run d( 5 [: Any foo ] )	5 tor [:Any foo]	beside a value, in canonical order alre
 run d( [: Any foo ] 5 )	5 tor [:Any foo/q]	written the other way round the union must be reordered, and so it is resolved: the same two alternatives, another answer
 run d( [: Any d( 2 1 ) ] )	[:Any (2 tor 1)]	a union nested in a typed alternative is never reduced
 run def x d( [: Any foo ] ) ; x	[:Any foo]	bound to a name the same
+
+# --- a typed map with a key written twice ------------------------------------------
+run {: Integer a: 1 a: 2 }	{:Integer a:1 a:2}	A TYPED MAP RETAINS EVERY ENTRY IT WAS WRITTEN WITH: a key written twice is there twice, and prints so
+run {q a: 1 a: 2 }	{a:2}	where a plain map is built with the last value under each key
+run meetq {: Integer a: 1 a: 2 } {q a: 2 }	{a:2}	IT IS READ AS A MAP IS: the last value written under a key is the key's — here it unifies with `{a:2}`
+run {: Integer a: 1 a: 2 } tcmpq {q a: 2 b: 3 }	-1	and it is sized as it is read: one member, so it sorts before a map of two
+
+# --- an empty list as a union's alternative ----------------------------------------
+run d( [q ] [: Any foo ] )	[] tor [:Any foo]	AN EMPTY LIST IS NOT "CHANGED" BY BEING REBUILT — it has no store to be another — so beside one a union that was canonical already is still left as written (NUR393)
+run d( [q 1 ] [: Any foo ] )	[1] tor [:Any foo/q]	a list that holds something is another list once rebuilt: the union is resolved
+run d( {q } [: Any foo ] )	[:Any foo/q] tor {}	an empty MAP is too — each has a store of its own
+run d( [: Any foo ] [q ] )	[] tor [:Any foo/q]	written the other way round the union is reordered, and so resolved
+run d( [q ] 5 [: Any foo ] )	5 tor [] tor [:Any foo/q]	as is any that was not in canonical order
