@@ -1135,7 +1135,15 @@ def dispatchFnValue (nat : Natives) :
   | fuel + 1, e, name, sigs, applied => do
     let sealed := e.sealAt == some e.ptr
     let e := { e with sealAt := none }
-    let w : WordInfo := { name := name, forceStack := sealed }
+    -- A MACRO IS APPLIED TO CODE ONLY BY NAME. As a VALUE at the pointer
+    -- it is a function of its parameters, its body run as a function's:
+    -- one that was bound — the value of an installed macro — collects as
+    -- any function value does; one that was never bound collects nothing
+    -- (core/go `execFnDefLiteral`: "macro values … stay on the legacy
+    -- path"), takes what the stack already holds, and is data where the
+    -- stack offers nothing
+    let unboundMacro := (Macro.macroSig? sigs).isSome && name.isEmpty
+    let w : WordInfo := { name := name, forceStack := sealed || unboundMacro }
     let e ←
       if hasForwardSigs sigs && !w.forceStack then collectForward nat fuel e sigs w else pure e
     if e.defs.flowing then pure e else
@@ -1506,6 +1514,12 @@ def execMatch (nat : Natives) :
     Nat → Engine → String → Sig → List Nat → Except BoruError Engine
   | 0, _, _, _, _ => Engine.outOfFuel
   | fuel + 1, e, name, s, positions => do
+    -- a MACRO reaches a matched signature only as a VALUE the stack fed
+    -- (`dispatchFnValue`): its body is then a function's body, run in a
+    -- frame with the parameters bound to the values taken
+    let s := match s with
+      | .mk ps rs b (.macro body captured) full => Sig.mk ps rs b (.boru body captured false none [] []) full
+      | s => s
     let n := s.arity
     let indices := if positions.isEmpty && n > 0 then resolvedIndicesBefore e.tape e.ptr n else positions
     let rawArgs := indices.filterMap (e.tape[·]?)

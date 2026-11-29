@@ -158,6 +158,14 @@ def expandTemplate (run : Run) (bindings : List (String × Value)) (renames : Li
   | 0, _, _ => throw { code := "evaluation_limit", detail := "macro: the template did not end" }
   | _ + 1, d, [] => pure ([], d)
   | fuel + 1, d, t :: rest =>
+    -- a token that is not a list is CODE whether or not it was held
+    -- quoted — an operand form the body handed back as it was bound is
+    -- the word, the group or the map it was written as. Only a list
+    -- keeps its quote: that is what makes it data
+    let t := match t with
+      | .quoted (.list _ _) => t
+      | .quoted v => v
+      | _ => t
     match t with
     | .word w =>
       if w.name == "unquote" || w.name == "splice" then
