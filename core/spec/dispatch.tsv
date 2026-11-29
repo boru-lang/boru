@@ -1653,3 +1653,38 @@ run [: g( stack-args ) 5 ]	[:sugar(stack-args) 5]	one with no spelling
 run unifyq [: g( type-bound [q Integer/q ] ) ] [q 5 ]	false	and it is no type to the unifier: the container takes nothing
 run {q a: g( lambda ) }	{a:=>}	and in a plain map it is data
 run d( g( lambda ) Integer )	Integer tor =>	a union may hold one
+
+# --- a reach as data, and how it prints --------------------------------------------
+# `r( RECEIVER… . key !. key … )` is a REACH (core/go `ReachInfo`, `Ideal/Reach`): the dot-access node the
+# parser makes of `m.a!.b` — the receiver's tokens, then one segment per `.` (lenient) or `!.` (strict),
+# each followed by one item: its key as written, or a `p( … )`, a COMPUTED key. `r(` is the parser's
+# reach, which evaluates where it is stepped (`divergent.tsv`: core/ts does not lower one); `rq(` the
+# inert one a constructor builds.
+run rq( m . a )	m.a	A REACH IS THE DOT-ACCESS NODE `m.a`, ONE VALUE: an INERT one — what a constructor builds — is data, and stands as itself
+run [q r( m . a ) ]	[m.a]	the parser's reach, held where nothing evaluates it, is data too
+run dupq rq( m . a )	m.a m.a	a value like any other
+run rq( m . a !. b . 'c' . 3 . p( addq 1 2 ) )	m.a!.b.'c'.3.(addq 1 2)	IT PRINTS AS THE DOT-CHAIN IT WAS: `.` a lenient step, `!.` a strict one; a key as written — a name, a string, a number — and a computed key in parentheses
+run rq( . a )	$.a	a reach with NO receiver — a lens — is written from `$`
+run rq( )	$	with no segments either
+run [q r( p( f 1 ) . k ) r( m ) r( 5 . a ) r( 'x' . y ) ]	[(f 1).k m 5.a 'x'.y]	the receiver is one token as it is: a group, a word, a number, a string
+run [q r( m x . a ) r( p( m ) p( x ) . a ) ]	[(m x).a ((m) (x)).a]	several receiver tokens are written in parentheses
+run [q r( r( m . a ) . b ) r( m . p( r( k . j ) ) ) ]	[m.a.b m.(k.j)]	a reach inside a reach: as its receiver, and inside a computed key
+run [q r( m . p( x g( lambda ) [q 1 ] ) ) r( ; . a ) ]	[m.(x => [1]) ;.a]	a computed key keeps its parentheses, whatever it holds; the barrier is `;` there
+run [q g( force-arity 2 ) r( m . a ) ]	[m.a /2]	a modifier marker before a reach is written after it
+run unifyq rq( m . a ) rq( m . b )	false	two reaches that differ are two values
+run unifyq rq( m . a ) rq( m !. a )	false	a strict step is another step
+run tyq rq( m . a )	ERROR:signature_error	a reach is no type
+run [: rq( m . a ) 1 ]	[:m.a 1]	as a typed container's child it is kept as written
+
+# --- the dispatch-modifier marker on its own ---------------------------------------
+# `/v` and `/q` written as tokens of their own are the DISPATCH-MODIFIER MARKER (`Word/__DM`): what the
+# parser leaves after a GROUP written with the suffix — `(f)/v`, `m.f/v` — where a word carries its
+# modifier itself.
+run [q /v /q ]	[/v /q]	THE DISPATCH-MODIFIER MARKER on its own: what the parser leaves after a GROUP written with `/v` or `/q`
+run 1 /v	1	stepped after a value that is no function, it is dropped
+run ( 1 ) /v	1	after a group the same
+run negq/v /v	fn [[a:Integer][Integer][]]	after a function it says: this is the reference — and is spent
+run ( negq/v ) /v 5	fn [[a:Integer][Integer][]] 5	so the function is not applied to what follows
+run dupq /v		alone in a window it is no operand: the word finds nothing
+run addq 1 /v 2	ERROR:signature_error	nor between two operands
+run dupq ( 1 ) /v	1 1	the value is collected

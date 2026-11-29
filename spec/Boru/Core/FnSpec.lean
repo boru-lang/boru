@@ -253,6 +253,11 @@ def resolveSigType (d : Defs) : Value → R (TypeId × Option Value)
   -- a SUGAR MARKER that was not lowered to a type is no type the reader
   -- knows: `Any`, with no pattern (the same tail)
   | .sugar _ _ _ _ _ _ _ => pure (TAny, none)
+  -- A REACH is not run here and is no type the reader knows: `Any`, by
+  -- the same tail. A dotted type is read where it is a parameter list's
+  -- own element (`parseParamsWith`) — and nowhere else: among the returns
+  -- it constrains nothing (NUR504, as the kernel has it)
+  | .reach _ _ _ _ => pure (TAny, none)
   | _ => unmodelled
 
 /-- One element of a parameter list as it is read, with the state the
@@ -404,6 +409,35 @@ def parseParamsWith (run : Option Run) (d : Defs) : List Value → Params → R 
       | none => add (.mk "" TAtom (some (.atom typeName)) true false false {})
     -- an expression with no name before it is not run: it is refused
     -- (NUR409, as the kernel has it)
+    -- A DOTTED TYPE (core/go `dottedParamType`): a reach whose receiver
+    -- is one word — or one pair, `name: word`, a NAMED parameter — and
+    -- whose keys are all written out. The word's binding is reached into
+    -- by the same chain a bare `m.a.b` runs, and what is reached must be
+    -- a bare type: the parameter's. Anything else is no parameter.
+    | .reach [recv] strict keys _ =>
+      let computed := keys.any fun k => match k with | .parenExpr _ => true | _ => false
+      let who : Option (String × String) := match recv with
+        | .word w => some ("", w.name)
+        | .pairs [(k, .word w)] => if validName k then some (k, w.name) else none
+        | _ => none
+      match who, keys.isEmpty || computed with
+      | some (pname, baseWord), false =>
+        match d.top? baseWord, run with
+        | none, _ => throw "invalid parameter"
+        | some _, none => unmodelled
+        | some base, some run =>
+          let chain := (strict.zip keys).flatMap fun (st, k) =>
+            [Value.word { name := if st then "dotr" else "dot" }, k]
+          match run (.openParen :: base :: chain ++ [.closeParen]) d with
+          | .ok (vs, _) =>
+            (match vs.getLast? with
+             | some v =>
+               (match v.bareType? with
+                | some t => if v.isTypeLiteral then add (.mk pname t none false false false {}) else throw "invalid parameter"
+                | none => throw "invalid parameter")
+             | none => throw "invalid parameter")
+          | .error e => if e.code == "unmodelled" then unmodelled else throw "invalid parameter"
+      | _, _ => throw "invalid parameter"
     | _ => throw "invalid parameter"
 
 /-- THE ELEMENTS OF A LIST-FAMILY VALUE (core/go `AsList`): a list's

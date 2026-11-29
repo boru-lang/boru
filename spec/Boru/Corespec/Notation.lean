@@ -86,6 +86,10 @@ def token (tok : String) : Value :=
         if tok == "(" then .openParen
         else if tok == ")" then .closeParen
         else if tok == ";" then .endMark
+        -- a DISPATCH-MODIFIER MARKER on its own: what the parser leaves
+        -- after a GROUP written with the suffix — `(f)/v`, `m.f/v`
+        else if tok == "/v" then .dispatchMod true
+        else if tok == "/q" then .dispatchMod false
         -- `name/q` is the ATOM `name`, as the parser reads the suffix; a
         -- token with a colon (`n:Atom/q`) stays the word it is
         else if tok.endsWith "/q" && tok.length > 2 && !tok.contains ':' then
@@ -122,6 +126,8 @@ partial def item : List String → Except String (Value × List String)
     match rest with
     | ")" :: rest => pure (.splice payload, rest)
     | _ => throw "s( wants one item and a closing )"
+  | "r(" :: rest => reachItem true rest
+  | "rq(" :: rest => reachItem false rest
   | "g(" :: kind :: rest => do
     -- `g( KIND item… )`: a SUGAR MARKER. `mini` and `angle` are followed
     -- by a name; then the kind's payload — an arity, a literal's source,
@@ -224,6 +230,39 @@ partial def entriesUntil : List String → Except String (List (String × Value)
       let (es, rest) ← entriesUntil rest
       pure ((k, v) :: es, rest)
 
+/-- `r( RECEIVER… . key !. key … )`: a REACH. The receiver's tokens, up
+    to the first step; then one segment per `.` (lenient) or `!.`
+    (strict), each followed by ONE item — its key as written, or a
+    `p( … )`, which is a computed key. `r(` is the parser's reach, which
+    evaluates; `rq(` the inert one a constructor builds. -/
+partial def reachItem (eval : Bool) (toks : List String) : Except String (Value × List String) := do
+  let (recv, rest) ← reachRecv toks
+  let (strict, keys, rest) ← reachSegs rest
+  match rest with
+  | ")" :: rest => pure (.reach recv strict keys eval, rest)
+  | _ => throw "unclosed reach"
+
+partial def reachRecv : List String → Except String (List Value × List String)
+  | [] => throw "unclosed reach"
+  | toks@(t :: _) =>
+    if t == ")" || t == "." || t == "!." then pure ([], toks)
+    else do
+      let (v, rest) ← item toks
+      let (vs, rest) ← reachRecv rest
+      pure (v :: vs, rest)
+
+partial def reachSegs : List String → Except String (List Bool × List Value × List String)
+  | op :: rest =>
+    if op == "." || op == "!." then
+      match rest with
+      | [] | ")" :: _ => throw "a reach segment has no key"
+      | _ => do
+        let (key, rest) ← item rest
+        let (strict, keys, rest) ← reachSegs rest
+        pure ((op == "!.") :: strict, key :: keys, rest)
+    else pure ([], [], op :: rest)
+  | [] => pure ([], [], [])
+
 end
 
 partial def assemble (toks : List String) : Except String (List Value) :=
@@ -250,6 +289,7 @@ partial def install (defs : Defs) : Value → Value
   | .splice payload => .splice (install defs payload)
   | .sugar kind n name src head headErr items =>
     .sugar kind n name src (head.map (install defs)) headErr (items.map (install defs))
+  | .reach recv strict keys ev => .reach (recv.map (install defs)) strict (keys.map (install defs)) ev
   | .disjunct alts => .disjunct (alts.map (install defs))
   | .typedList child elems => .typedList (install defs child) (elems.map (install defs))
   | .typedMap child entries => .typedMap (install defs child) (entries.map fun (k, v) => (k, install defs v))

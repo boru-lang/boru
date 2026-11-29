@@ -47,7 +47,9 @@ expr	expected	note
 `run` tokens: a bare decimal is an Integer, `'…'` is a String, a known builtin
 type name is that type's literal, `name/q` is the Atom `name` — the suffix
 the parser reads as an atom literal; a token with a colon, `n:Atom/q`, is
-the word it is — and anything else is a Word. A word may
+the word it is; `/v` and `/q` written as tokens of their own are the
+dispatch-modifier MARKER the parser leaves after a group written with
+that suffix (`(f)/v`, `m.f/v`) — and anything else is a Word. A word may
 carry call-site modifiers after a slash, in their one written order — an
 optional `N` (exactly N arguments), at most one of `s` (stack only) or `f`
 (forward only), `u` (the bound function with its argument order reversed)
@@ -369,6 +371,34 @@ fixture registers none of `afn`, `genq`, `ofiq` and `defaultq`, so a
 lowering to one is an unknown word there and those rows are in the
 ledger.
 
+### A reach
+
+`r( RECEIVER… . key !. key … )` writes a REACH (`Ideal/Reach`, core/go
+`ReachInfo`): the ONE value the parser makes of a dot-chain, `m.a!.b`.
+The receiver's tokens come first — none, for a receiverless reach, a
+lens — then one segment per `.` (a lenient step) or `!.` (a strict one),
+each followed by ONE item: its key as written (a name, a string, a
+number), or a `p( … )`, whose tokens are a COMPUTED key, run when the
+reach is. A named parameter's dotted type, `x:Pkg.Type`, is the reach
+whose receiver is the pair: `r( x: Pkg . Type )`.
+
+`r(` is the parser's reach, which evaluates where it is stepped: it
+lowers to a group holding the receiver and, for each segment, the word
+`dot` — or `dotr` — and the key (core/go `lowerReach`). `rq(` is the
+INERT reach a constructor builds: data until it is applied.
+
+The two words are named by the kernel and supplied by the host. The
+shipped ones are the language layer's (they read every container there
+is); the fixture's `dot` and `dotr` are the smallest with their shape —
+the key forward, a bare word there taken as the NAME it is, the receiver
+from the stack — over the two containers a bare kernel has: a map read
+by name, a list by index. `dot` answers `none` for what is not there,
+and `dotr` refuses (`fixture_no_key`).
+
+The notation is in all three runners. `core/ts` holds a reach as a value
+and prints it, and does not lower one: every row that RUNS a reach is in
+the ledger, and the rows that hold or print one are shared.
+
 ### A macro
 
 `macq [q [q params… ] [q body… ] ]` builds a MACRO, as the language
@@ -473,6 +503,7 @@ built. They nest, and they work in `run` and `list` alike.
 | `d( … )` | a DISJUNCT of the listed items (`d( )` is the empty one) |
 | `s( ITEM )` | a SPLICE MARKER wrapping the item (see "A splice marker") |
 | `g( KIND … )` | a SUGAR MARKER of that kind, with its payload (see "A sugar marker") |
+| `r( RECV… . key !. key … )` | a REACH, the parser's dot-access node; `rq( … )` an inert one (see "A reach") |
 | `[: T … ]` | a typed list: the child constraint, then any retained elements |
 | `{: T k: v … }` | a typed map: the child constraint, then any retained entries |
 | `name: ITEM` | outside a map, a PAIR: the one-key map the parser makes of `name:value` written in a list — a map SHAPE, and in a function's specification a named parameter |
@@ -519,7 +550,7 @@ than silently re-baselined. Each runner also **fails a row whose `go` and
 belongs in, or this stops being an honest debt list. Shrink-only, exactly as
 `parser/spec/divergent.tsv` is.
 
-It holds **2787 rows**. 2735 are a mechanism `core/ts` does not have at
+It holds **2888 rows**. 2832 are a mechanism `core/ts` does not have at
 all: closures (61 rows, the `afn` fixture — and, for an anonymous
 function of no parameters and the application that calls it, the
 `afn0q` and `applyq` fixtures; two of them NUR417, pinned as the kernel
@@ -710,14 +741,25 @@ reads it — a keyword that names a bound word (five rows), a marker at a
 slot that captures what is written, in a type slot, in a body, a
 closure, a macro's template, a branch and a loop, as an inert value a
 region is handed, and a container that holds only a marker — three of
-them NUR503, pinned as the kernel has it). Fourteen are a difference in a mechanism both have:
+them NUR503, pinned as the kernel has it); and reaches (97 rows, the
+`dot` and `dotr` fixtures: a reach run as its chain — a name as a key,
+a computed key, a strict step — in a word's window, where it is no
+boundary; a function reached through a dot — not called in the reach's
+group, called where the group collapses, a property where it takes
+nothing, a call head in another word's window — the marker after a
+reach, a modifier's operand, a dotted type in a specification, and what
+a reach names for a closure — four of them NUR504, pinned as the kernel
+has it). Eighteen are a difference in a mechanism both have:
 `core/ts` puts a list argument's quoted BINDING in the args list, where
 the kernel puts the argument (two rows), and hands a waiting word the
 paren expression a name is bound to as code, where the kernel runs it as
 the group it is (one), and leaves a splice marker written as a map
 member unfired, where the kernel fires it in the member's region (two),
 as it leaves a function of no parameters written there uncalled (one)
-and a sugar marker written there unlowered (one);
+and a sugar marker written there unlowered (one); and it leaves the
+marker written after a group in a window where it stands — where the
+kernel takes it off and quotes what it qualified (three) — and does not
+find a reach equal to itself (one);
 and its type-arg slot refuses a PAIR, which the kernel takes as the map
 shape — the type — it is (three);
 and it collects the result of a function word of no parameters written

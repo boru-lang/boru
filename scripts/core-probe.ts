@@ -31,6 +31,7 @@ import {
   newNone,
   newOpenParen,
   newParenExpr,
+  newReach,
   newSplice,
   newSugar,
   newString,
@@ -54,6 +55,7 @@ import {
   type BoruType,
   TWord,
   Value,
+  type ReachInfo,
   type SugarInfo,
   type WordInfo,
 } from "../core/ts/src/index.ts";
@@ -90,6 +92,9 @@ function token(tok: string): Value {
   if (";" === tok) return newEnd();
   // `name/q` is the ATOM `name`, as the parser reads the suffix. A token
   // with a colon (`n:Atom/q`) stays the word it is.
+  // A DISPATCH-MODIFIER MARKER on its own: what the parser leaves after a
+  // GROUP written with the suffix — `(f)/v`, `m.f/v`.
+  if ("/v" === tok || "/q" === tok) return newDispatchMod({ val: "/v" === tok, quote: "/q" === tok });
   if (tok.length > 2 && tok.endsWith("/q") && !tok.includes(":")) return newAtom(tok.slice(0, -2));
   // `name/N`, `name/s`, `name/f`, `name/Ns`, `name/Nf` — a modified word
   // (the same reading as core/ts/src/corespec.test.ts's token()).
@@ -246,6 +251,30 @@ function item(toks: string[], st: { i: number }): Value {
     while (st.i < toks.length && ")" !== toks[st.i]) items.push(item(toks, st));
     st.i++;
     return newParenExpr(items);
+  }
+  if ("r(" === tok || "rq(" === tok) {
+    // `r( RECEIVER… . key !. key … )` — a REACH (`Ideal/Reach`), the
+    // dot-access node the parser makes of `m.a!.b`: the receiver's tokens,
+    // then one segment per `.` (lenient) or `!.` (strict), each followed by
+    // ONE item — its key as written, or a `p( … )` whose tokens are a
+    // COMPUTED key. `r(` is the parser's reach, which evaluates where it is
+    // stepped; `rq(` the inert one a constructor builds.
+    st.i++;
+    const info: ReachInfo = { receiver: [], segments: [], eval: "r(" === tok };
+    while (st.i < toks.length && ")" !== toks[st.i] && "." !== toks[st.i] && "!." !== toks[st.i]) {
+      info.receiver.push(item(toks, st));
+    }
+    while ("." === toks[st.i] || "!." === toks[st.i]) {
+      const getr = "!." === toks[st.i];
+      st.i++;
+      if (st.i >= toks.length || ")" === toks[st.i]) throw new Error("a reach segment has no key");
+      const key = item(toks, st);
+      if (key.isParenExpr()) info.segments.push({ getr, computed: true, keyExpr: key.data as Value[] });
+      else info.segments.push({ getr, computed: false, keyLit: key });
+    }
+    if (")" !== toks[st.i]) throw new Error("unclosed reach");
+    st.i++;
+    return newReach(info);
   }
   if ("g(" === tok) {
     // `g( KIND item… )` — a SUGAR MARKER (`Word/__SG`), the structural

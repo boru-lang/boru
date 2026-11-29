@@ -523,6 +523,11 @@ def optionsSlotTakes (v : Value) : Bool := conforms v.typeOf TMap && v.isConcret
 /-- Does `v` fit slot `i` of `s` by type. A slot of a NAMED type asks
     the type whether `v` is a member. -/
 def sigArgMatches (o : Oracle) (s : Sig) (i : Nat) (v : Value) : Bool :=
+  -- a function a `/v` marker qualified where it stood — held quoted and
+  -- tagged until a slot takes it — is asked as the function it is
+  let v := match v with
+    | .quoted (.reached x) => x
+    | v => v
   if s.isTypeArg i then sigTypeMatchesAsType v (s.ptype i)
   else match s.named? i with
     | some node => memberMatchO o node v
@@ -573,7 +578,9 @@ def patternsOk (o : Oracle) (tape : List Value) (defs : Defs) (s : Sig) (positio
     match s.pattern? idx, positions[idx]? with
     | some pat, some p =>
       let isForward := idx < fwd
-      let val := tape.getD p .none
+      let val := match tape.getD p .none with
+        | .quoted (.reached v) => v
+        | v => v
       -- A KEYWORD slot — a `/q` position whose pattern is a name — is
       -- matched on the NAME written there, whatever that name is bound
       -- to: a capture never reads the binding, so a keyword that names
@@ -659,7 +666,7 @@ def scopeStart (tape : List Value) : Nat → Nat
   | 0 => 0
   | i + 1 =>
     match tape[i]? with
-    | some .openParen | some (.frameOpen _) => i + 1
+    | some .openParen | some (.frameOpen _) | some .reachOpen => i + 1
     | _ => scopeStart tape i
 
 /-- The nearest parked forward before `i` in the same paren scope. -/
@@ -667,7 +674,7 @@ def pendingForwardIdx (tape : List Value) : Nat → Option Nat
   | 0 => none
   | i + 1 =>
     match tape[i]? with
-    | some .openParen | some (.frameOpen _) => none
+    | some .openParen | some (.frameOpen _) | some .reachOpen => none
     | some (.forward _ _) => some i
     | _ => pendingForwardIdx tape i
 
@@ -676,7 +683,7 @@ def scopeForwards (tape : List Value) : Nat → List ForwardInfo
   | 0 => []
   | i + 1 =>
     match tape[i]? with
-    | some .openParen | some (.frameOpen _) => []
+    | some .openParen | some (.frameOpen _) | some .reachOpen => []
     | some (.forward f _) => f :: scopeForwards tape i
     | _ => scopeForwards tape i
 
@@ -704,7 +711,7 @@ def resolvedIdxBack (tape : List Value) : Nat → Nat → List Nat
   | _, 0 => []
   | i + 1, n + 1 =>
     match tape[i]? with
-    | some .openParen | some (.frameOpen _) => []
+    | some .openParen | some (.frameOpen _) | some .reachOpen => []
     | some (.forward _ _) | some (.mark _) | some (.move _ _) => resolvedIdxBack tape i (n + 1)
     | _ => i :: resolvedIdxBack tape i n
 
@@ -731,6 +738,10 @@ def probeFits (v : Value) : Value → Bool
 
 /-- Does the token at the scan head fill forward slot `fwd` of `s`. -/
 def scanAdmits (o : Oracle) (defs : Defs) (s : Sig) (fwd : Nat) (tok : Value) : Bool :=
+  -- a function a `/v` marker qualified is read as the function it is
+  let tok := match tok with
+    | .quoted (.reached v) => v
+    | t => t
   let expected := s.ptype fwd
   -- the `Any` escape is for a gradual VALUE slot: a type-arg slot declared
   -- `Any` still takes only a type, and the plan must not claim a literal
@@ -773,7 +784,7 @@ def scanAdmits (o : Oracle) (defs : Defs) (s : Sig) (fwd : Nat) (tok : Value) : 
           && !(!s.isTypeArg fwd && rejectsTypeLiteral (.typeLit t) expected)
       | none => probe (.atom w.name) || expected == TAny
   match tok with
-  | .forward _ _ | .endMark | .closeParen | .openParen | .frameOpen _ | .defCleanup _ _ _ | .returnCheck _ _ _
+  | .forward _ _ | .endMark | .closeParen | .openParen | .frameOpen _ | .reachOpen | .defCleanup _ _ _ | .returnCheck _ _ _
   | .mark _ | .move _ _ => false
   | .word w =>
     -- a FORM slot takes whatever is written, bound or not
@@ -786,6 +797,9 @@ def scanAdmits (o : Oracle) (defs : Defs) (s : Sig) (fwd : Nat) (tok : Value) : 
         else if !top.isFn then false
         else bareWord w
       | none => bareWord w
+  -- A FUNCTION A REACH RESOLVED TO that the plan walk left tagged is a
+  -- call head: a boundary, as a function word is
+  | .reached _ => false
   -- A SUGAR MARKER the plan walk left — one whose role is unbound — is
   -- a boundary: it is never an operand, except to a slot that captures
   -- whatever is written
