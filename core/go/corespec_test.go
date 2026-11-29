@@ -496,6 +496,43 @@ func coreSpecItem(t *testing.T, r *Registry, toks []string, pos int) (Value, int
 		}
 		pos++ // the ")"
 		return NewParenExpr(items), pos
+	case "r(", "rq(":
+		// `r( RECEIVER… . key !. key … )` — a REACH (`Ideal/Reach`), the
+		// dot-access node the parser makes of `m.a!.b`: the receiver's
+		// tokens, then one segment per `.` (lenient) or `!.` (strict), each
+		// followed by ONE item — its key as written, or a `p( … )` whose
+		// tokens are a COMPUTED key, run when the reach is. `r(` is the
+		// parser's reach, which evaluates where it is stepped; `rq(` the
+		// inert one a constructor builds — a lens, data until applied.
+		open := toks[pos]
+		pos++
+		info := ReachInfo{Eval: open == "r("}
+		for pos < len(toks) && toks[pos] != ")" && toks[pos] != "." && toks[pos] != "!." {
+			var v Value
+			v, pos = coreSpecItem(t, r, toks, pos)
+			info.Receiver = append(info.Receiver, v)
+		}
+		for pos < len(toks) && (toks[pos] == "." || toks[pos] == "!.") {
+			seg := ReachSeg{Getr: toks[pos] == "!."}
+			pos++
+			if pos >= len(toks) || toks[pos] == ")" {
+				t.Fatalf("%s segment has no key in %s", open, strings.Join(toks, " "))
+			}
+			var key Value
+			key, pos = coreSpecItem(t, r, toks, pos)
+			if IsParenExpr(&key) {
+				seg.Computed = true
+				seg.KeyExpr, _ = AsParenExpr(&key)
+			} else {
+				seg.KeyLit = key
+			}
+			info.Segments = append(info.Segments, seg)
+		}
+		if pos >= len(toks) || toks[pos] != ")" {
+			t.Fatalf("unclosed %s in %s", open, strings.Join(toks, " "))
+		}
+		pos++ // the ")"
+		return NewReach(info), pos
 	case "g(":
 		// `g( KIND item… )` — a SUGAR MARKER (`Word/__SG`), the structural
 		// token the parser leaves for syntax that has no word of its own:
@@ -585,6 +622,76 @@ func coreSpecItem(t *testing.T, r *Registry, toks []string, pos int) (Value, int
 		return NewImplicitMap(m), next
 	}
 	return coreSpecToken(toks[pos]), pos + 1
+}
+
+// coreSpecDotWords registers `dot` and `dotr` — the two words a REACH lowers
+// to, by the names the kernel itself writes (`lowerReach`): `m.a` is `( m dot
+// a )`, `m!.a` is `( m dotr a )`. The shipped words are the language
+// layer's; these are the smallest with their shape — the key forward, a
+// bare word there taken as the NAME it is, the receiver from the stack —
+// over the two containers a bare kernel has: a map read by name, a list by
+// index. `dot` answers `none` for what is not there, and `dotr` refuses.
+func coreSpecDotWords(r *Registry) {
+	for _, strict := range []bool{false, true} {
+		name := "dot"
+		if strict {
+			name = "dotr"
+		}
+		handler := func(a []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
+			return coreSpecDot(name, a[0], a[1], strict)
+		}
+		r.Register(name, Signature{
+			Params:     []FnParam{{Name: "key", Type: TAtom, Quote: true}, {Name: "recv", Type: TMap}},
+			Returns:    []*Type{TAny},
+			Impl:       Go(handler),
+			BarrierPos: 1,
+		}, Signature{
+			Params:     []FnParam{{Name: "key", Type: TString}, {Name: "recv", Type: TMap}},
+			Returns:    []*Type{TAny},
+			Impl:       Go(handler),
+			BarrierPos: 1,
+		}, Signature{
+			Params:     []FnParam{{Name: "key", Type: TInteger}, {Name: "recv", Type: TList}},
+			Returns:    []*Type{TAny},
+			Impl:       Go(handler),
+			BarrierPos: 1,
+		})
+	}
+}
+
+// coreSpecDot reads one key of a receiver: a map's member by name, a list's
+// element by index. What is not there is `none`, or — strict — a refusal.
+func coreSpecDot(word string, key, recv Value, strict bool) ([]Value, error) {
+	missing := func() ([]Value, error) {
+		if strict {
+			return nil, &BoruError{Code: "fixture_no_key", Detail: word + ": nothing at " + CanonValue(key)}
+		}
+		return []Value{NewNone()}, nil
+	}
+	if recv.Is(TList) {
+		xs, err := AsList(recv)
+		if err != nil {
+			return missing()
+		}
+		i, _ := AsInteger(key)
+		if i < 0 || i >= int64(xs.Len()) {
+			return missing()
+		}
+		return []Value{xs.Get(int(i))}, nil
+	}
+	m, err := AsMap(recv)
+	if err != nil || m == nil {
+		return missing()
+	}
+	name, aerr := AsAtom(key)
+	if aerr != nil {
+		name, _ = AsString(key)
+	}
+	v, ok := m.Get(name)
+	if !ok {
+		return missing()
+	}
+	return []Value{v}, nil
 }
 
 // coreSpecSugarRoles binds the SUGAR ROLES — which word a marker of each
@@ -1369,6 +1476,7 @@ func coreSpecRegistry(t *testing.T) *Registry {
 		BarrierPos: 1,
 	})
 	coreSpecSugarRoles(r)
+	coreSpecDotWords(r)
 	// surfq builds a SURFACE and exposesq declares that a type exposes one
 	// — `surface {...}` and `Type exposes Surface` (lang's handlers, which
 	// are the kernel's parts put together: coreSpecSurface, coreSpecExposes).
