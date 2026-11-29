@@ -146,11 +146,7 @@ extending the notation and its fixture in all three runners first.
   plain list, which the kernel RUNS as code; of a table: table DATA —
   a table backed by a store, a lazy producer and its materialisation
   (`TableData`, `Materializer`), which are the language layer's — and
-  `make`'s own messages; a parameter
-  declared as a record or an options type by the parser's own
-  `{name: Type}` pair, which reads it as `Map` with a pattern — and
-  fills an options type's defaults into the argument (the corpus
-  notation's `name:Type` word reads the node); an options type against
+  `make`'s own messages; an options type against
   a check-mode carrier; of `make`: a resource and a
   schema as the target; a conversion to a Float, and a number text only the float
   parser reads — an exponent, an underscore, more than fifteen digits,
