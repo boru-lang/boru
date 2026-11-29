@@ -218,6 +218,7 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR496](#nur496) | A parameter of an options or a record type means one thing with a name and another without: `def Op (make Options {a:1 b:"x"}) ; def f fn [[o:Op] [Any] [o]] ; f {a:5}` is `{a:5 b:'x'}` where `def g fn [[Op] [Any] []] ; g {a:5}` is `{a:5}`; and with `def R (refine Record [{a:Integer} {b:String}])`, `def f fn [[m:R][Any]["hit"]]` takes `{a:5 b:"x"}` where `def g fn [[R][Any Any]["hit"]]` refuses it | the Lean specification's model of a parameter's slot, against core/go and the shipped words (2026-11-29) |
 | [NUR497](#nur497) | A parameter declared `Options` takes what is not an `Options`, and a return declared `Options` refuses it: `def f fn [[o:Options] [Options] [o]] ; f {a:5}` is `type_error: expected Options, got Map`; the slot also takes a type written out — `(refine Record [{a:Integer}])`, `{:Integer}`, `(make Options {a:1})` — and refuses the same types under a name, a named options type among them | the Lean specification's model of a parameter's slot, against core/go and the shipped words (2026-11-29) |
 | [NUR498](#nur498) | CRASH: a type parameter whose bound reaches the parameter itself with no container in between — the parameter, a union or a complement of it — ends the process: `def B gen [(T extends (T tor Integer))] refine Record [{a:T}] ; B of [Integer]`, `def f gen [(T extends (tnot T))] fn [[x:T] [Any] [x]] ; f 5` and `def f gen [(T extends T)] fn [[x:T] [Any] [x]] ; f 5` are a Go `fatal error: stack overflow` (exit 2, no boru error), where `(T extends [:T])` answers | the Lean specification's work on F-bounds, against core/go and the shipped words (2026-11-29) |
+| [NUR499](#nur499) | The names a macro's hygiene gives its binders are numbered in a different order from run to run: with `def m (macro [[a] [quote [def t 7 def u 8 def v 9 def w 1]]])`, `macroexpand (m 5)` prints `def tmp$g1 7 def tmp$g2 8 …` in one run and `def tmp$g3 7 def tmp$g4 8 …` in the next, and after `m 5` the name `tmp$g1` is bound to 7, 8, 9 or 1 | the Lean specification's work on macros, against core/go and the shipped words (2026-11-29) |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -6261,3 +6262,49 @@ again inside itself is not a member by that path (the least fixed
 point: `T tor Integer` is then `Integer`; `tnot T` has none, and is
 refused where it is declared). Whatever the rule chosen, the answer is
 a boru error or a type, not the end of the process.
+
+---
+
+## NUR499 — the names a macro's hygiene gives its binders are numbered in a different order from run to run {#nur499}
+
+**Status:** Pending · **Recorded:** 2026-11-29 · measured through the shipped words · silent (the same program prints different text, and binds a name to different values, on different runs)
+
+**Rule:** the registry's own account of an expansion
+(`core/go/registry.go`, the macro cache): "A macro's expansion depends
+ONLY on its template and the operand FORMS — never on runtime state — so
+it is deterministic and cacheable."
+
+**Divergence:** the hygiene pass collects the template's `def` binders
+into a Go map and numbers them by iterating it (`core/go/macro_expand.go`
+`expandMacroWith`: `for name := range binders { renames[name] =
+r.NextGensym() }`). Go does not fix a map's iteration order, so which
+binder is `tmp$g1` and which `tmp$g2` is decided anew at each run. One
+binder is always `tmp$g1`; with more, the expansion's text differs:
+
+```
+def m (macro [[a] [quote [def t 7 def u 8 def v 9 def w 1 (t add u)]]])
+print (macroexpand (m 5))
+  run A → [def tmp$g1 7  def tmp$g2 8  def tmp$g3 9  def tmp$g4 1  (tmp$g1 add tmp$g2)]
+  run B → [def tmp$g3 7  def tmp$g4 8  def tmp$g1 9  def tmp$g2 1  (tmp$g3 add tmp$g4)]
+  run C → [def tmp$g4 7  def tmp$g1 8  def tmp$g2 9  def tmp$g3 1  (tmp$g4 add tmp$g1)]
+```
+
+(three texts in ten runs). The expansion RUNS the same either way — the
+renaming is consistent within it — but the names are ordinary names,
+they outlive the call (a template's `def` is spliced at the call site
+and stays bound there), and a program can write one:
+
+```
+def m (macro [[a] [quote [def t 7 def u 8 def v 9 def w 1]]])
+m 5
+print tmp$g1                           → 7, 8, 9 or 1     (sixteen runs: 9, 2, 1 and 4 times)
+```
+
+No corpus row with two binders can state the names. The Lean
+specification numbers the binders in the order they first stand in the
+template, which is one of the orders the kernel takes.
+
+**Proposed verdict:** resolve by fix — number the binders in the order
+they are met (the collection already walks the template in order: keep
+a slice beside the set), so an expansion is the function of its template
+and operands the cache takes it for.
