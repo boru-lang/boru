@@ -39,12 +39,23 @@ def resolveWordValueWith (types : String → Option Value) : Value → Value
         | none => .atom w.name
   | v => v
 
+/-- IS A VALUE EXACTLY EQUAL TO ITSELF? Every value is, but a NaN — a
+    Float read as a Float: plain, or under a newtype of `Float`. (Under
+    a newtype of `Number` it is read as zero, NUR505, and under one of
+    `Scalar` by its print, NUR506: equal to itself both ways.) -/
+def equalToItself : Value → Bool
+  | .float f => !f.isNaN
+  | .tagged path (.float f) => !(conforms path TFloat && f.isNaN)
+  | _ => true
+
 /-- DID RESOLVING LEAVE EVERY ALTERNATIVE WHAT IT WAS, as the exact
     equality answers it (core/go `resolveWordsDeep`, its `changed`). A
     plain container is rebuilt by the resolution, and a rebuilt container
     is another container: changed — the empty list aside. A TYPED container is its child
     constraint alone (NUR393). A union is how it prints. Anything else is
-    the value it was, or not. -/
+    the value it was, or not — and a NaN is never the value it was: it
+    is equal to nothing, itself included, so a union or an enumeration
+    that holds one is always "changed". -/
 def unchangedAlts : List Value → List Value → Bool
   | [], [] => true
   | a :: as, r :: rs =>
@@ -57,7 +68,7 @@ def unchangedAlts : List Value → List Value → Bool
      -- rebuilt, it is the list it was)
      | .list [] _, .list [] _ => true
      | .list _ _, _ | .map _ _, _ | .pairs _, _ => false
-     | x, y => x == y) && unchangedAlts as rs
+     | x, y => x == y && equalToItself x) && unchangedAlts as rs
   | _, _ => false
 
 mutual

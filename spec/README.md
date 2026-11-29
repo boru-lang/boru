@@ -21,7 +21,7 @@ The specification is three things at once, on purpose:
 |------|-----------------|
 | [`Boru/Core/Lattice.lean`](Boru/Core/Lattice.lean) | the type lattice over any declaration table: conformance, chains, common ancestors, bare-name and path resolution |
 | [`Boru/Core/TypeTable.lean`](Boru/Core/TypeTable.lean) | the kernel's builtin table — **generated** from `core/go/typetable.go` |
-| [`Boru/Core/Number.lean`](Boru/Core/Number.lean) | BigDecimal and binary64, exact, with their source forms |
+| [`Boru/Core/Number.lean`](Boru/Core/Number.lean) | BigDecimal and binary64, exact, with their source forms — and a text read as a Float, as Go's `strconv.ParseFloat` reads one |
 | [`Boru/Core/Value.lean`](Boru/Core/Value.lean) | the value universe: what a tape holds |
 | [`Boru/Core/Canon.lean`](Boru/Core/Canon.lean) | the canonical source form of a value |
 | [`Boru/Core/Compare.lean`](Boru/Core/Compare.lean) | the one total order; a disjunct's canonical alternatives |
@@ -268,10 +268,18 @@ type admits a list and a map and not an element, though `Xml` sits
 under it (NUR509), and the type `Xml` sorts after its own elements,
 where every other type sorts before its values (NUR510); and an XML
 skeleton that holds a nested element is equal only to itself, where two
-written the same with none are one value (NUR511).
-Three more
-are recorded and not modelled: `make Integer` of a number text beyond 64
-bits is the processor's answer (NUR452); a type parameter whose
+written the same with none are one value (NUR511); and of a Float: a
+bounded scalar's membership is asked of the total order, so a NaN is a
+member of every `gt` and the negative zero no member of `gte 0.0`
+(NUR512); `make Number` of a text is always an Integer, a fraction cut
+(NUR513); and an enumeration that holds a NaN is sorted and loses its
+repeats, the NaN being equal to nothing (NUR508 again).
+Four more
+are recorded and not modelled: `make Integer` of a text that reads as a
+Float with no whole part within 64 bits is the processor's answer
+(NUR452); a value of a predicate type is printed by the engine's debug
+print, which for an atom and for a String that needs an escape is no
+source (NUR514: the fixture declines both); a type parameter whose
 bound reaches the parameter itself with no container in between — the
 parameter, a union or a complement of it — ends the kernel's process
 where the bound is asked: a question with no end, which the model does

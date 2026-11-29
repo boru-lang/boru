@@ -606,6 +606,7 @@ def valToString (v : Value) : String :=
        | .int n => if conforms path TInteger then toString n else debugValue v
        | .bool b => if conforms path TBoolean then (if b then "true" else "false") else debugValue v
        | .atom n => if conforms path TAtom then n else debugValue v
+       | .float f => if conforms path TFloat then f.canon else debugValue v
        | _ => debugValue v)
     | .str s => s
     | .atom n => n

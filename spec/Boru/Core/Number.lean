@@ -283,6 +283,122 @@ def goV (f : F64) : String :=
     (if f.signBit then "-" else "")
       ++ (if exp < -4 || exp ≥ 6 then scientific d p else positional d p)
 
+/-! ## Reading a text as a Float — Go's `strconv.ParseFloat`
+
+What `make` reads a number's text with. The forms are Go's own
+floating-point literals, and three words:
+
+  * `[+-]digits[.digits][e[+-]digits]` — a decimal, with at least one
+    digit before or after the point, and digits after an `e`;
+  * `[+-]0x hexdigits[.hexdigits] p[+-]digits` — a hexadecimal mantissa,
+    whose power-of-two exponent is REQUIRED;
+  * `inf` and `infinity`, signed or not, and `nan`, unsigned — in any
+    letter case;
+  * an underscore may stand between two digits, and between `0x` and a
+    digit, and nowhere else.
+
+The value is the nearest binary64, ties to even. A text that is none of
+these — and one whose value is beyond the largest Float — is refused:
+ParseFloat hands back an infinity AND a range error for the second, and
+`make` reads the error. A value too small for a Float is zero, and no
+error. -/
+
+/-- Where an underscore may stand (strconv `underscoreOK`): only after a
+    digit — a base prefix counts as one — and only before a digit. -/
+def underscoreOK (text : List Char) : Bool :=
+  let s := match text with
+    | '-' :: r => r
+    | '+' :: r => r
+    | r => r
+  let prefixed : Option Char := match s with
+    | '0' :: p :: _ => if p.toLower == 'b' || p.toLower == 'o' || p.toLower == 'x' then some p.toLower else none
+    | _ => none
+  let hex := prefixed == some 'x'
+  let body := if prefixed.isSome then s.drop 2 else s
+  let step (saw : Option Char) (c : Char) : Option Char :=
+    match saw with
+    | none => none
+    | some saw =>
+      if c.isDigit || (hex && 'a' ≤ c.toLower && c.toLower ≤ 'f') then some '0'
+      else if c == '_' then (if saw != '0' then none else some '_')
+      else if saw == '_' then none
+      else some '!'
+  match body.foldl step (some (if prefixed.isSome then '0' else '^')) with
+  | some saw => saw != '_'
+  | none => false
+
+/-- The quiet NaN a text `nan` reads as. -/
+def nan : F64 := ⟨2047 * 2 ^ 52 + 2 ^ 51⟩
+
+/-- READ A TEXT AS A FLOAT (Go `strconv.ParseFloat(text, 64)`); `none`
+    where ParseFloat reports an error — no float at all, or one beyond
+    the range. -/
+def parseGo (text : String) : Option F64 :=
+  let cs := text.toList
+  let (neg, signed, body) : Bool × Bool × List Char := match cs with
+    | '-' :: r => (true, true, r)
+    | '+' :: r => (false, true, r)
+    | r => (false, false, r)
+  let low := String.ofList (body.map Char.toLower)
+  if low == "inf" || low == "infinity" then some (inf neg)
+  else if !signed && low == "nan" then some nan
+  else
+    -- a hexadecimal mantissa: `0x` and at least one character more
+    let hex := match body with
+      | '0' :: x :: _ :: _ => x.toLower == 'x'
+      | _ => false
+    let body := if hex then body.drop 2 else body
+    let isDig (c : Char) : Bool := c.isDigit || (hex && 'a' ≤ c.toLower && c.toLower ≤ 'f')
+    let digVal (c : Char) : Nat := if c.isDigit then c.toNat - 48 else c.toLower.toNat - 87
+    let inMant (c : Char) : Bool := isDig c || c == '_'
+    let intPart := (body.takeWhile inMant).filter (· != '_')
+    let rest := body.dropWhile inMant
+    let (fracPart, rest) : List Char × List Char := match rest with
+      | '.' :: r => ((r.takeWhile inMant).filter (· != '_'), r.dropWhile inMant)
+      | r => ([], r)
+    if intPart.isEmpty && fracPart.isEmpty then none
+    else
+      -- the exponent: `e` for a decimal, `p` — and required — for a
+      -- hexadecimal mantissa; a digit first, then digits and underscores.
+      -- (strconv stops counting at ten thousand, where the answer is
+      -- settled already)
+      let exp? : Option Int := match rest with
+        | [] => if hex then none else some 0
+        | c :: r =>
+          if c.toLower != (if hex then 'p' else 'e') then none
+          else
+            let (eneg, r) : Bool × List Char := match r with
+              | '+' :: m => (false, m)
+              | '-' :: m => (true, m)
+              | m => (false, m)
+            match r with
+            | d :: _ =>
+              if !d.isDigit || !r.all (fun c => c.isDigit || c == '_') then none
+              else
+                let e : Nat := (r.filter Char.isDigit).foldl (fun (e : Nat) c => if e < 10000 then e * 10 + (c.toNat - 48) else e) 0
+                some (if eneg then -(e : Int) else (e : Int))
+            | [] => none
+      match exp? with
+      | none => none
+      | some e =>
+        if cs.contains '_' && !underscoreOK cs then none
+        else
+          let base : Nat := if hex then 16 else 10
+          let mant := (intPart ++ fracPart).foldl (fun a c => a * base + digVal c) 0
+          let scaled (radix : Nat) (e : Int) : F64 :=
+            if e ≥ 0 then ofRatio neg (mant * radix ^ e.toNat) 1 else ofRatio neg mant (radix ^ (-e).toNat)
+          let f := if hex then scaled 2 (e - 4 * (fracPart.length : Int)) else scaled 10 (e - (fracPart.length : Int))
+          if f.isInf then none else some f
+
+/-- A Float cut to a whole number, toward zero; `none` for an infinity
+    and a NaN, which are no number to cut. -/
+def truncate? (f : F64) : Option Int :=
+  if f.isNaN || f.isInf then none
+  else
+    let (m, e) := f.magnitude
+    let n : Nat := if e ≥ 0 then m * 2 ^ e.toNat else m / 2 ^ (-e).toNat
+    some (if f.signBit then -(n : Int) else (n : Int))
+
 end F64
 
 end Boru.Core

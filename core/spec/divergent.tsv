@@ -4752,3 +4752,279 @@ run unifyq [q x( p p( 5 ) ) ] [q x( p '' p( 5 ) ) ]	false	true	(a skeleton's emp
 
 # --- two functions whose bodies hold a skeleton ------------------------------------
 run def f fn( n Integer Any [ x( p x( b ) p( n ) ) ] ) ; def g fn( n Integer Any [ x( p x( b ) p( n ) ) ] ) ; f/v deqq g/v	true	ERROR:undefined_word	two functions written alike are deeply equal by what they SAY: a nested skeleton in the body does not come into it
+
+# --- make: a text read as a Float --------------------------------------------------
+# `make Float` reads a text the way Go's `strconv.ParseFloat` does: the nearest
+# binary64, ties to even. The forms are Go's own floating-point literals.
+run makeq Float '1.5'	1.5	ERROR:undefined_word	A DECIMAL is the Float it names
+run makeq Float '2'	2.0	ERROR:undefined_word	digits alone are a Float too: the whole number
+run makeq Float '+1.5'	1.5	ERROR:undefined_word	a sign may be written, either one
+run makeq Float '-7.25'	-7.25	ERROR:undefined_word	and a minus is the negative
+run makeq Float '.5'	0.5	ERROR:undefined_word	the digits before the point may be left out
+run makeq Float '5.'	5.0	ERROR:undefined_word	and so may those after it
+run makeq Float '.'	ERROR:type_error	ERROR:undefined_word	but not both: a point alone is no number
+run makeq Float ''	ERROR:type_error	ERROR:undefined_word	nor is the empty text
+run makeq Float '00012'	12.0	ERROR:undefined_word	leading zeros are no part of the number
+run makeq Float '1e3'	1000.0	ERROR:undefined_word	AN EXPONENT scales by a power of ten
+run makeq Float '1E-2'	0.01	ERROR:undefined_word	in either letter case, and signed
+run makeq Float '1e+5'	100000.0	ERROR:undefined_word	a plus is allowed there too
+run makeq Float '0.1e1'	1.0	ERROR:undefined_word	the point and the exponent together
+run makeq Float '1e'	ERROR:type_error	ERROR:undefined_word	an exponent with no digits is no number
+run makeq Float '1e+'	ERROR:type_error	ERROR:undefined_word	and a sign is no digit
+run makeq Float '1e5e5'	ERROR:type_error	ERROR:undefined_word	one exponent, no more
+run makeq Float '1.5.5'	ERROR:type_error	ERROR:undefined_word	and one point
+run makeq Float '1_000.5'	1000.5	ERROR:undefined_word	AN UNDERSCORE may stand between two digits
+run makeq Float '1e1_0'	10000000000.0	ERROR:undefined_word	in the exponent as well
+run makeq Float '1__0'	ERROR:type_error	ERROR:undefined_word	but only one at a time
+run makeq Float '_1'	ERROR:type_error	ERROR:undefined_word	not before the first digit
+run makeq Float '1_'	ERROR:type_error	ERROR:undefined_word	and not after the last
+run makeq Float '1_.5'	ERROR:type_error	ERROR:undefined_word	nor beside the point
+run makeq Float '0x1p4'	16.0	ERROR:undefined_word	A HEXADECIMAL MANTISSA takes a power-of-two exponent: sixteen
+run makeq Float '0X1.8P1'	3.0	ERROR:undefined_word	with a point, and in either case: one and a half, doubled
+run makeq Float '0x.8p0'	0.5	ERROR:undefined_word	a half
+run makeq Float '-0x1p-2'	-0.25	ERROR:undefined_word	signed, and a negative exponent: minus a quarter
+run makeq Float '0x1p'	ERROR:type_error	ERROR:undefined_word	the exponent's digits are required
+run makeq Float '0x10'	ERROR:type_error	ERROR:undefined_word	and so is the exponent itself: a hexadecimal integer is no Float's text
+run makeq Float '0x_1p0'	1.0	ERROR:undefined_word	an underscore may follow the `0x`
+run makeq Float 'inf'	inf	ERROR:undefined_word	THREE WORDS are read: `inf`
+run makeq Float '-Infinity'	-inf	ERROR:undefined_word	`infinity`, signed or not, in any letter case
+run makeq Float '+INF'	inf	ERROR:undefined_word	a plus as well
+run makeq Float 'NaN'	nan	ERROR:undefined_word	and `nan`
+run makeq Float '-nan'	ERROR:type_error	ERROR:undefined_word	which takes no sign
+run makeq Float '+nan'	ERROR:type_error	ERROR:undefined_word	neither one
+run makeq Float 'infin'	ERROR:type_error	ERROR:undefined_word	and a word cut short is no word
+run makeq Float '0.30000000000000004'	0.30000000000000004	ERROR:undefined_word	THE NEAREST FLOAT: a text of seventeen digits is the Float that prints as it
+run makeq Float '0.1'	0.1	ERROR:undefined_word	and the shortest text that reads back is what a Float prints as
+run makeq Float '0.10000000000000000555'	0.1	ERROR:undefined_word	so a longer spelling of the same Float prints short
+run makeq Float '123456789012345678901234567890'	1.2345678901234568e+29	ERROR:undefined_word	a number beyond an Integer's range is still a Float
+run makeq Float '1.7976931348623157e308'	1.7976931348623157e+308	ERROR:undefined_word	the largest Float
+run makeq Float '1.7976931348623159e308'	ERROR:type_error	ERROR:undefined_word	BEYOND IT is refused — a range error, where the word `inf` is an infinity
+run makeq Float '1e400'	ERROR:type_error	ERROR:undefined_word	far beyond the same
+run makeq Float '-1e400'	ERROR:type_error	ERROR:undefined_word	on either side
+run makeq Float '4.9e-324'	5e-324	ERROR:undefined_word	the smallest Float above zero
+run makeq Float '2.4e-324'	0.0	ERROR:undefined_word	BELOW HALF OF IT a text is zero, and no error
+run makeq Float '-1e-400'	-0.0	ERROR:undefined_word	a negative one is the negative zero
+run makeq Float '-0.0'	-0.0	ERROR:undefined_word	which a text can name directly
+run makeq Float 'x'	ERROR:type_error	ERROR:undefined_word	a text that is no number is refused
+run makeq Float '1,5'	ERROR:type_error	ERROR:undefined_word	a comma is no point
+run makeq Float 'true'	ERROR:type_error	ERROR:undefined_word	and a word is no number
+
+# --- make: a value made a Float ----------------------------------------------------
+# A value that is no Float is converted through its TEXT.
+run makeq Float 1.5	1.5	ERROR:undefined_word	a Float is itself
+run makeq Float 1	1.0	ERROR:undefined_word	an Integer is the Float of its digits
+run makeq Float -7	-7.0	ERROR:undefined_word	signed
+run makeq Float true	ERROR:type_error	ERROR:undefined_word	a Boolean's text is no number
+run makeq Float foo/q	ERROR:type_error	ERROR:undefined_word	nor is an atom's name
+run makeq Float inf/q	inf	ERROR:undefined_word	though an atom whose name reads as a number is read: the conversion is of the TEXT
+run makeq Float none	ERROR:type_error	ERROR:undefined_word	`none` is no number
+run makeq Float [q 1 ]	ERROR:type_error	ERROR:undefined_word	and a list's print is not one
+run makeq Float Float	ERROR:type_error	ERROR:undefined_word	a type handed as the source is read by the node above it (NUR450): its name is no number
+run makeq Float Integer	ERROR:type_error	ERROR:undefined_word	the same
+run makeq 1 Float	1.0	ERROR:undefined_word	the operands may stand either way round: the type is found
+
+# --- make: an Integer from a text only the float reader reads ----------------------
+# `make Integer` reads digits as the integer they are. Any other text is read
+# as a FLOAT is, and the Float is cut toward zero.
+run makeq Integer '42'	42	ERROR:undefined_word	digits are the integer
+run makeq Integer '1.99'	1	ERROR:undefined_word	A FRACTION is cut off, toward zero
+run makeq Integer '-1.99'	-1	ERROR:undefined_word	on the negative side too: toward zero, not down
+run makeq Integer '0.999999'	0	ERROR:undefined_word	so anything under one is zero
+run makeq Integer '1e3'	1000	ERROR:undefined_word	an exponent is read
+run makeq Integer '1_000'	1000	ERROR:undefined_word	and an underscore between digits — the float reader's, since no integer is written so
+run makeq Integer '0x1p4'	16	ERROR:undefined_word	a hexadecimal mantissa with its exponent
+run makeq Integer '0x10'	ERROR:type_error	ERROR:undefined_word	but not a hexadecimal integer: it is no Float's text either
+run makeq Integer '2.5e2'	250	ERROR:undefined_word	the cut is made AFTER the scale
+run makeq Integer '9223372036854775807'	9223372036854775807	ERROR:undefined_word	the largest Integer is read exactly: by its digits
+run makeq Integer '-9223372036854775808'	-9223372036854775808	ERROR:undefined_word	the smallest is read exactly
+run makeq Integer '-9223372036854775809'	-9223372036854775808	ERROR:undefined_word	one below it is read as a Float — which rounds to the smallest Integer, and is it
+run makeq Integer '9007199254740993'	9007199254740993	ERROR:undefined_word	digits never go through a Float: this one a Float cannot hold
+run makeq Integer '9007199254740993.0'	9007199254740992	ERROR:undefined_word	with a point it does, and is the even neighbour
+run makeq Integer '1e400'	ERROR:type_error	ERROR:undefined_word	a text beyond a Float's range is no number
+run makeq Integer '1e-400'	0	ERROR:undefined_word	one below it is zero
+run makeq Integer 'x'	ERROR:type_error	ERROR:undefined_word	and a text that is no number is refused
+run makeq Number '7'	7	ERROR:undefined_word	`make Number` reads a text the same way: an Integer
+run makeq Number '1.5'	1	ERROR:undefined_word	as the kernel has it, ALWAYS an Integer — a text that names a Float is cut (NUR513)
+run makeq Number 1.5	1.5	ERROR:undefined_word	where a Float handed as itself is already a Number, and is kept
+run makeq Number '1e3'	1000	ERROR:undefined_word	an exponent's whole number
+
+# --- make: a Float made something else ---------------------------------------------
+run makeq Integer 2.5	2	ERROR:undefined_word	a Float made an Integer is cut toward zero
+run makeq Integer -2.5	-2	ERROR:undefined_word	on either side
+run makeq Integer 123456789012345678.0	123456789012345680	ERROR:undefined_word	through its text: this Float's is all digits
+run makeq Integer -0.0	0	ERROR:undefined_word	a negative zero is zero
+run makeq String 1.5	'1.5'	ERROR:undefined_word	A FLOAT'S TEXT is how it is written in source
+run makeq String 1.0	'1.0'	ERROR:undefined_word	always with a point: a whole Float is no Integer's text
+run makeq String -0.0	'-0.0'	ERROR:undefined_word	the negative zero keeps its sign
+run makeq String 100000.0	'100000.0'	ERROR:undefined_word	no exponent for an everyday magnitude
+run makeq String 123456789012345678.0	'123456789012345680.0'	ERROR:undefined_word	the shortest digits that read back, written out in full
+run makeq String 0.00001	'0.00001'	ERROR:undefined_word	small ones in full too
+run makeq String 0.00000000001	'1e-11'	ERROR:undefined_word	below a ten-billionth an exponent is written
+run makeq String ( makeq Float '1e21' )	'1e+21'	ERROR:undefined_word	and from a sextillion up
+run makeq String ( makeq Float '1e20' )	'100000000000000000000.0'	ERROR:undefined_word	just under it, in full
+run makeq String ( makeq Float 'nan' )	'nan'	ERROR:undefined_word	a NaN's text is the word that reads as it
+run makeq String ( makeq Float '-inf' )	'-inf'	ERROR:undefined_word	and an infinity's
+run makeq Float ( makeq String 0.1 )	0.1	ERROR:undefined_word	so a Float made a String and back is the Float it was
+run makeq Atom 1.5	1.5/q	ERROR:undefined_word	an atom is named by the text
+run makeq Boolean 1.5	true	ERROR:undefined_word	a Float's truth: any but zero is true
+run makeq Boolean 0.0	false	ERROR:undefined_word	zero is false
+run makeq Boolean -0.0	false	ERROR:undefined_word	either zero
+run makeq Boolean ( makeq Float 'nan' )	true	ERROR:undefined_word	and a NaN is true
+run i( 'v=' p( makeq Float 'inf' ) )	'v=inf'	ERROR:undefined_word	an infinity too
+
+# --- make: a Float and a newtype ---------------------------------------------------
+run ; typeq F ( refineq Float ) ; makeq F 0.5	0.5	ERROR:undefined_word	a Float made a newtype of Float is tagged, and prints as the Float it holds
+run ; typeq F ( refineq Float ) ; makeq F 1	1.0	ERROR:undefined_word	an Integer is converted to the newtype's base first
+run ; typeq F ( refineq Float ) ; makeq F '0x1.8p1'	3.0	ERROR:undefined_word	and so is a text
+run ; typeq F ( refineq Float ) ; makeq F 'x'	ERROR:type_error	ERROR:undefined_word	one that is no number is refused
+run ; typeq F ( refineq Float ) ; makeq F 'nan'	nan	ERROR:undefined_word	a NaN is a Float like any other
+run ; typeq F ( refineq Float ) ; ( makeq F 1 ) tcmpq 1.0	0	ERROR:undefined_word	under a newtype of its own leaf a value is what it holds
+run ; typeq F ( refineq Float ) ; makeq String ( makeq F '2.50' )	'2.5'	ERROR:undefined_word	and its text is the Float's
+run ; typeq F ( refineq Float ) ; makeq Integer ( tagq F 7.9 )	7	ERROR:undefined_word	made an Integer it is cut
+run ; typeq F ( refineq Float ) ; makeq Number ( tagq F 7.9 )	7.9	ERROR:undefined_word	made a Number it is itself: it is one
+run ; typeq N ( refineq Integer ) ; makeq N 1.5	1	ERROR:undefined_word	a Float made a newtype of Integer is cut, then tagged
+run ; typeq N ( refineq Integer ) ; makeq Float ( tagq N 7 )	7.0	ERROR:undefined_word	and a tagged Integer made a Float is the Float of its digits
+run ; typeq M ( refineq Number ) ; makeq M 1.5	M({1.5})	ERROR:undefined_word	a Float is a Number already: under a newtype of Number it is tagged as it is
+run ; typeq M ( refineq Number ) ; makeq M 1000000.0	M({1e+06})	ERROR:undefined_word	and prints as the engine's debug print has it — nothing above a Float's own leaf renders it (NUR428)
+run ; typeq M ( refineq Number ) ; makeq M 0.00001	M({1e-05})	ERROR:undefined_word	an exponent below a ten-thousandth there
+run ; typeq M ( refineq Number ) ; makeq M 0.0	M({0})	ERROR:undefined_word	no point on a whole number
+run ; typeq M ( refineq Number ) ; makeq M -0.0	M({-0})	ERROR:undefined_word	a negative zero
+run ; typeq M ( refineq Number ) ; tagq M ( makeq Float 'nan' )	M({NaN})	ERROR:undefined_word	a NaN
+run ; typeq M ( refineq Number ) ; tagq M ( makeq Float '-inf' )	M({-Inf})	ERROR:undefined_word	an infinity
+run ; typeq M ( refineq Number ) ; makeq M '7.5'	M({7})	ERROR:undefined_word	a TEXT made a newtype of Number is an Integer, cut (NUR513)
+run ; typeq M ( refineq Number ) ; makeq String ( tagq M 1.5 )	'M({1.5})'	ERROR:undefined_word	the text of a value under a newtype above its leaf is that print, name and all
+run ; typeq M ( refineq Number ) ; makeq Float ( tagq M 1 )	ERROR:type_error	ERROR:undefined_word	which is no number: it cannot be made a Float
+run ; typeq M ( refineq Number ) ; makeq Integer ( tagq M 1.5 )	ERROR:type_error	ERROR:undefined_word	nor an Integer
+run ; typeq S ( refineq Scalar ) ; makeq S 1.5	S({1.5})	ERROR:undefined_word	under a newtype of Scalar the same print
+run ; typeq S ( refineq Scalar ) ; makeq S foo/q	S({foo})	ERROR:undefined_word	an atom there is its bare name
+run ; typeq A ( refineq Atom ) ; makeq A 1.5	1.5/q	ERROR:undefined_word	a Float made a newtype of Atom names the atom
+run ; typeq T ( refineq String ) ; makeq T 1.5	'1.5'	ERROR:undefined_word	made a newtype of String it is its text
+run ; typeq B ( refineq Boolean ) ; makeq B 0.0	false	ERROR:undefined_word	and of Boolean its truth
+
+# --- make: a record's Float field --------------------------------------------------
+run makeq ( recq [q a: Float b: Integer ] ) [q 1 2.5 ]	{a:1.0 b:2}	ERROR:undefined_word	a field is made to its type: an Integer widens to a Float, a Float is cut to an Integer
+run makeq ( recq [q a: Float b: Integer ] ) [q '1' 2 ]	ERROR:type_error	ERROR:undefined_word	a number field takes no text (NUR453)
+run makeq ( recq [q a: Float b: String ] ) [q 1.5 2.5 ]	{a:1.5 b:'2.5'}	ERROR:undefined_word	a String field takes a Float's text
+run makeq ( recq [q a: Number ] ) [q 2.5 ]	{a:2.5}	ERROR:undefined_word	a Float is a Number, and is kept
+run makeq ( recq [q a: 1.5 ] ) [q 1.5 ]	{a:1.5}	ERROR:undefined_word	a field that is a Float takes that Float
+run makeq ( recq [q a: 1.5 ] ) [q 2.5 ]	ERROR:type_error	ERROR:undefined_word	and no other
+run makeq ( recq [q a: 0.0 ] ) [q -0.0 ]	ERROR:type_error	ERROR:undefined_word	nor the other zero: a field is unified, and the zeros are two values there
+
+# --- a Float as a parameter's declaration ------------------------------------------
+# A Float written where a type goes is a PATTERN: the slot is `Float`, and
+# only that Float is taken.
+run fnsig [q [q n: 1.5 ] [q Any ] ]	FunctionSignature({[{[{n Float 1.5 false false}] [Any]}]})	ERROR:undefined_word	a Float literal declares a Float slot, with itself as the pattern
+run fnsig [q [q n: -0.0 ] [q Any ] ]	FunctionSignature({[{[{n Float -0.0 false false}] [Any]}]})	ERROR:undefined_word	the pattern prints as the Float is written
+run fnsig [q [q n: 1000000.0 ] [q Any ] ]	FunctionSignature({[{[{n Float 1000000.0 false false}] [Any]}]})	ERROR:undefined_word	in full
+run fnsig [q [q n: 1.5 ] [q 2.5 ] ]	FunctionSignature({[{[{n Float 1.5 false false}] [Float]}]})	ERROR:undefined_word	among the returns the dump shows a Float as its type alone
+run ; def h ( fn [q [q n: 1.5 ] [q Any ] [q n ] ] ) ; h/v	fn [[n:Float][Any][n]]	ERROR:undefined_word	the function prints the slot's type
+run ; def h ( fn [q [q n: 1.5 ] [q Any ] [q n ] ] ) ; h 1.5	1.5	ERROR:undefined_word	the Float is taken
+run ; def h ( fn [q [q n: 1.5 ] [q Any ] [q n ] ] ) ; h 2.5	ERROR:signature_error	ERROR:undefined_word	another is not
+run ; def h ( fn [q [q n: 1.5 ] [q Any ] [q n ] ] ) ; h 1	ERROR:signature_error	ERROR:undefined_word	nor an Integer: the slot is Float
+run ; def h ( fn [q [q n: 1.0 ] [q Any ] [q n ] ] ) ; h 1	ERROR:signature_error	ERROR:undefined_word	not even the Integer of the same magnitude
+run ; def h ( fn [q [q n: 1 ] [q Any ] [q n ] ] ) ; h 1.0	ERROR:signature_error	ERROR:undefined_word	and an Integer pattern takes no Float
+run ; def h ( fn [q [q n: 0.0 ] [q Any ] [q n ] ] ) ; h -0.0	ERROR:signature_error	ERROR:undefined_word	the two zeros are two patterns, though `eq` has them equal
+run ; def h ( fn [q [q n: -0.0 ] [q Any ] [q n ] ] ) ; h 0.0	ERROR:signature_error	ERROR:undefined_word	either way round
+run ; def h ( fn [q [q n?: 1.5 ] [q Any ] [q n ] ] ) ; h	ERROR:signature_error	ERROR:undefined_word	an optional slot left out is the type's zero value, which this pattern refuses
+run ; def h ( fn [q [q n?: 0.0 ] [q Any ] [q n ] ] ) ; h	0.0	ERROR:undefined_word	and a pattern that IS the zero takes
+run ; def h ( fn [q [q n?:Float ] [q Any ] [q n ] ] ) ; h	0.0	ERROR:undefined_word	with no pattern, the zero
+run ; typeq F ( refineq Float ) ; def h ( fn [q [q n: 1.5 ] [q Any ] [q n ] ] ) ; h ( tagq F 1.5 )	1.5	ERROR:undefined_word	a value under a newtype of Float is a Float to the slot
+run ; typeq F ( refineq Float ) ; def h ( fn [q [q n: 1.5 ] [q Any ] [q n ] ] ) ; h ( tagq F 2.5 )	2.5	ERROR:undefined_word	and, as the kernel has it, passes the pattern whatever it holds (NUR426)
+run ; typeq M ( refineq Number ) ; def h ( fn [q [q n: 1.5 ] [q Any ] [q n ] ] ) ; h ( tagq M 1.5 )	ERROR:signature_error	ERROR:undefined_word	one under a newtype of Number is no Float
+run ; def h ( fn [q [q n:Float ] [q Float ] [q 1 ] ] ) ; h 1.5	ERROR:type_error	ERROR:undefined_word	A FLOAT RETURN takes no Integer
+run ; def h ( fn [q [q n:Float ] [q Integer ] [q n ] ] ) ; h 1.5	ERROR:type_error	ERROR:undefined_word	nor an Integer return a Float
+run ; def h ( fn [q [q n:Float ] [q Number ] [q n ] ] ) ; h 1.5	1.5	ERROR:undefined_word	a Number return takes either
+run ; def h ( fn [q [q n:Float ] [q 2.5 ] [q n ] ] ) ; h 2.5	2.5	ERROR:undefined_word	but a Float written as a RETURN is a pattern too: the function returns that Float
+run ; def h ( fn [q [q n:Float ] [q 2.5 ] [q n ] ] ) ; h 1.5	ERROR:type_error	ERROR:undefined_word	and may return no other
+
+# --- a bounded Float ---------------------------------------------------------------
+run gtq 1.5 Float	(Float gt 1.5)	ERROR:undefined_word	a bound that is a Float bounds Floats
+run gtq 1.5 Number	(Float gt 1.5)	ERROR:undefined_word	over `Number` the base is the bound's own: Float (NUR433)
+run gtq 1 Float	ERROR:non_boru:gtq: bound Integer does not match dependent base Float	ERROR:undefined_word	a bound must be of the base: an Integer is no Float
+run gtq 1.5 Integer	ERROR:non_boru:gtq: bound Float does not match dependent base Integer	ERROR:undefined_word	and a Float no Integer
+run betweenq 0.5 9.5 Float	(Float gte 0.5 lte 9.5)	ERROR:undefined_word	two bounds
+run betweenq 1 2.5 Number	(Number gte 1 lte 2.5)	ERROR:undefined_word	`between` keeps the base it was given, so a Number's bounds may be of two leaves
+run betweenq 1.5 0.5 Float	Never	ERROR:undefined_word	a low bound above the high one is `Never`
+run betweenq -0.0 0.0 Float	(Float gte -0.0 lte 0.0)	ERROR:undefined_word	the negative zero is BELOW the positive one in the order, so this is a range
+run betweenq 0.0 -0.0 Float	Never	ERROR:undefined_word	and this is empty
+run meetq ( gtq 1.5 Float ) 2.5	2.5	ERROR:undefined_word	a Float within the bounds is a member
+run meetq ( gtq 1.5 Float ) 1.5	ERROR:fixture_no_meet	ERROR:undefined_word	the bound itself is outside a strict one
+run meetq ( gteq 1.5 Float ) 1.5	1.5	ERROR:undefined_word	and inside an inclusive one
+run meetq ( gtq 1.5 Float ) 2	ERROR:fixture_no_meet	ERROR:undefined_word	an Integer is no member of a bounded Float
+run meetq ( betweenq 1 2.5 Number ) 2	2	ERROR:undefined_word	of a bounded Number it is
+run meetq ( betweenq 1 2.5 Number ) 2.5	2.5	ERROR:undefined_word	and so is a Float
+run meetq ( gtq 1.5 Float ) ( ltq 9.5 Float )	(Float gt 1.5 lt 9.5)	ERROR:undefined_word	two bounded Floats meet in the intersection
+run meetq ( gtq 1.5 Float ) ( gtq 2 Integer )	ERROR:fixture_no_meet	ERROR:undefined_word	a bounded Float and a bounded Integer do not meet
+run notq ( gtq 1.5 Float )	(Float lte 1.5) tor tnot Float	ERROR:undefined_word	the complement is taken within the base: the other side, and everything that is no Float
+run meetq ( gtq 1.5 Float ) ( makeq Float 'inf' )	inf	ERROR:undefined_word	AN INFINITY is above every bound
+run meetq ( ltq 1.5 Float ) ( makeq Float '-inf' )	-inf	ERROR:undefined_word	and below
+run betweenq ( makeq Float '-inf' ) ( makeq Float 'inf' ) Float	(Float gte -inf lte inf)	ERROR:undefined_word	the infinities are bounds like any other
+# As the kernel has it, membership is asked of the TOTAL ORDER, not of the
+# comparison the type is written with (NUR512): a NaN is above everything, and
+# the negative zero is below the positive one.
+run meetq ( gtq 1.5 Float ) ( makeq Float 'nan' )	nan	ERROR:undefined_word	A NaN is a member of every `gt` — where `nan gt 1.5` is false
+run meetq ( gteq ( makeq Float '-inf' ) Float ) ( makeq Float 'nan' )	nan	ERROR:undefined_word	and of every `gte`
+run meetq ( ltq 1.5 Float ) ( makeq Float 'nan' )	ERROR:fixture_no_meet	ERROR:undefined_word	of no `lt`
+run meetq ( lteq ( makeq Float 'inf' ) Float ) ( makeq Float 'nan' )	ERROR:fixture_no_meet	ERROR:undefined_word	not even this one
+run meetq ( betweenq 0.0 9.5 Float ) ( makeq Float 'nan' )	ERROR:fixture_no_meet	ERROR:undefined_word	nor of a range
+run meetq ( notq ( ltq 1.5 Float ) ) ( makeq Float 'nan' )	nan	ERROR:undefined_word	so of the complement of an `lt` it is
+run meetq ( gtq ( makeq Float 'nan' ) Float ) ( makeq Float 'inf' )	ERROR:fixture_no_meet	ERROR:undefined_word	and nothing is above a NaN bound
+run meetq ( gteq ( makeq Float 'nan' ) Float ) ( makeq Float 'nan' )	nan	ERROR:undefined_word	but a NaN is within an inclusive one
+run meetq ( ltq 0.0 Float ) -0.0	-0.0	ERROR:undefined_word	THE NEGATIVE ZERO is a member of `lt 0.0` — where `-0.0 lt 0.0` is false
+run meetq ( gteq 0.0 Float ) -0.0	ERROR:fixture_no_meet	ERROR:undefined_word	and no member of `gte 0.0` — where `-0.0 gte 0.0` is true
+run meetq ( gteq -0.0 Float ) 0.0	0.0	ERROR:undefined_word	the positive one is above the negative
+run meetq ( gteq 0.0 Float ) ( lteq -0.0 Float )	ERROR:fixture_no_meet	ERROR:undefined_word	two bounds that meet at the zeros the wrong way round are empty
+run meetq ( gteq -0.0 Float ) ( lteq 0.0 Float )	(Float gte -0.0 lte 0.0)	ERROR:undefined_word	the right way round they are the range of the two
+run ; typeq Hi ( gtq 1.5 Float ) ; tagq Hi 2.5	2.5	ERROR:undefined_word	a NAMED bounded Float hands a member back untagged
+run ; typeq Hi ( gtq 1.5 Float ) ; tagq Hi 1.0	ERROR:fixture_not_a_member	ERROR:undefined_word	and refuses what is outside
+run ; typeq Hi ( gtq 1.5 Float ) ; tagq Hi ( makeq Float 'nan' )	nan	ERROR:undefined_word	a NaN is bound as a member
+run ; typeq Nn ( gteq 0.0 Float ) ; tagq Nn -0.0	ERROR:fixture_not_a_member	ERROR:undefined_word	and the negative zero refused as not `gte 0.0`
+run ; typeq Hi ( gtq 1.5 Float ) ; def h ( fn [q [q n:Hi ] [q Any ] [q n ] ] ) ; h 2.5	2.5	ERROR:undefined_word	a slot of the type admits a member
+run ; typeq Hi ( gtq 1.5 Float ) ; def h ( fn [q [q n:Hi ] [q Any ] [q n ] ] ) ; h 1.0	ERROR:signature_error	ERROR:undefined_word	and no other
+run ; typeq Hi ( gtq 1.5 Float ) ; def h ( fn [q [q n:Hi ] [q Any ] [q n ] ] ) ; h ( makeq Float 'nan' )	nan	ERROR:undefined_word	a NaN among them
+run ; def h ( fn [q [q n: p( gtq 1.5 Float ) ] [q Any ] [q n ] ] ) ; h 2.5	2.5	ERROR:undefined_word	written in place the bounds ride as the pattern
+run ; def h ( fn [q [q n: p( gtq 1.5 Float ) ] [q Any ] [q n ] ] ) ; h 0.5	ERROR:signature_error	ERROR:undefined_word	and are asked
+run ; typeq Hi ( gtq 1.5 Float ) ; makeq Hi 2.5	ERROR:make_error	ERROR:undefined_word	`make` has no rule for a bounded type
+
+# --- a declared predicate over a Float ---------------------------------------------
+run ; typeq Pf ( fnpredq ( fn [q [q n:Float ] [q Any ] [q unifyq n ( gtq 0.0 Float ) ] ] ) ) ; unifyq 1.5 Pf	true	ERROR:undefined_word	a Float the predicate accepts is a member
+run ; typeq Pf ( fnpredq ( fn [q [q n:Float ] [q Any ] [q unifyq n ( gtq 0.0 Float ) ] ] ) ) ; unifyq -1.5 Pf	false	ERROR:undefined_word	one it refuses is not
+run ; typeq Pf ( fnpredq ( fn [q [q n:Float ] [q Any ] [q unifyq n ( gtq 0.0 Float ) ] ] ) ) ; unifyq 1 Pf	false	ERROR:undefined_word	an Integer is not the predicate's to ask
+run ; typeq Pf ( fnpredq ( fn [q [q n:Float ] [q Any ] [q unifyq n ( gtq 0.0 Float ) ] ] ) ) ; tagq Pf 1.5	1.5	ERROR:undefined_word	the typed bind tags the predicate's output: a Float under a type below Float prints as the Float
+run ; typeq Pf ( fnpredq ( fn [q [q n:Float ] [q Any ] [q unifyq n ( gtq 0.0 Float ) ] ] ) ) ; tagq Pf -1.5	ERROR:fixture_not_a_member	ERROR:undefined_word	and refuses what the predicate does
+run ; typeq Pf ( fnpredq ( fn [q [q n:Float ] [q Any ] [q unifyq n ( gtq 0.0 Float ) ] ] ) ) ; ( tagq Pf 1.5 ) eqq 1.5	true	ERROR:undefined_word	tagged, it is the Float it holds
+run ; typeq Pf ( fnpredq ( fn [q [q n:Float ] [q Any ] [q unifyq n ( gtq 0.0 Float ) ] ] ) ) ; makeq String ( tagq Pf 1.5 )	'1.5'	ERROR:undefined_word	and its text is the Float's
+run ; typeq Pf ( fnpredq ( fn [q [q n:Float ] [q Any ] [q unifyq n ( gtq 0.0 Float ) ] ] ) ) ; unifyq ( makeq Float 'nan' ) Pf	true	ERROR:undefined_word	a NaN is above zero in the order the bound asks (NUR512)
+run ; typeq Pf ( fnpredq ( fn [q [q n:Float ] [q Any ] [q unifyq n ( gtq 0.0 Float ) ] ] ) ) ; def h ( fn [q [q n:Pf ] [q Any ] [q n ] ] ) ; h 1.5	1.5	ERROR:undefined_word	a slot of the type admits a member
+run ; typeq Pf ( fnpredq ( fn [q [q n:Float ] [q Any ] [q unifyq n ( gtq 0.0 Float ) ] ] ) ) ; def h ( fn [q [q n:Pf ] [q Any ] [q n ] ] ) ; h -1.5	ERROR:signature_error	ERROR:undefined_word	and no other
+run ; typeq Pn ( fnpredq ( fn [q [q n:Number ] [q Any ] [q true ] ] ) ) ; tagq Pn 1.5	Pn({1.5})	ERROR:undefined_word	a predicate over `Number` tags a Float above its leaf: the debug print (NUR428)
+run ; typeq Px ( fnpredq ( fn [q [q n:Float ] [q Any ] [q 2.5 ] ] ) ) ; tagq Px 1.5	2.5	ERROR:undefined_word	the OUTPUT is what is bound, not the candidate
+
+# --- a NaN, the infinities and the zeros among values ------------------------------
+run [ ( makeq Float 'nan' ) ( makeq Float 'inf' ) ( makeq Float '-inf' ) ]	[nan inf -inf]	ERROR:undefined_word	the three print as the words that read as them
+run ( makeq Float 'nan' ) eqq ( makeq Float 'nan' )	false	ERROR:undefined_word	A NaN is EQUAL TO NOTHING, itself included
+run ( makeq Float 'nan' ) neqq ( makeq Float 'nan' )	true	ERROR:undefined_word	so it is unequal to itself
+run ; def x ( makeq Float 'nan' ) ; x eqq x	false	ERROR:undefined_word	the one value, through a name, the same
+run ( makeq Float 'nan' ) deqq ( makeq Float 'nan' )	false	ERROR:undefined_word	deeply the same
+run [ ( makeq Float 'nan' ) ] deqq [ ( makeq Float 'nan' ) ]	false	ERROR:undefined_word	so two lists that hold one are not deeply equal
+run ; def x [ ( makeq Float 'nan' ) ] ; x deqq x	false	ERROR:undefined_word	and neither is ONE list, asked against itself
+run ( makeq Float 'nan' ) tcmpq ( makeq Float 'nan' )	0	ERROR:undefined_word	THE ORDER ties a NaN with itself
+run ( makeq Float 'nan' ) tcmpq ( makeq Float 'inf' )	1	ERROR:undefined_word	and puts it above the infinity
+run ( makeq Float 'inf' ) tcmpq 1.5	1	ERROR:undefined_word	an infinity above every number
+run ( makeq Float '-inf' ) tcmpq -1000000.0	-1	ERROR:undefined_word	and below
+run ( makeq Float 'inf' ) cmpq ( makeq Float '-inf' )	1	ERROR:undefined_word	within the family the same order
+run ( makeq Float 'inf' ) eqq ( makeq Float 'inf' )	true	ERROR:undefined_word	an infinity is equal to itself
+run ( makeq Float 'inf' ) eqq ( makeq Float '-inf' )	false	ERROR:undefined_word	and not to the other
+run meetq ( makeq Float 'nan' ) ( makeq Float 'nan' )	nan	ERROR:undefined_word	UNIFICATION is not that equality: a NaN meets a NaN
+run meetq ( makeq Float 'nan' ) Float	nan	ERROR:undefined_word	and is a Float
+run meetq ( notq ( makeq Float 'nan' ) ) ( makeq Float 'nan' )	ERROR:fixture_no_meet	ERROR:undefined_word	so the complement of a NaN excludes it
+run meetq ( notq ( makeq Float 'nan' ) ) 1.5	1.5	ERROR:undefined_word	and admits any other
+run meetq [: Float ] [ ( makeq Float 'nan' ) ]	[nan]	ERROR:undefined_word	a typed list of Floats takes one
+run 0.0 eqq -0.0	true	ERROR:undefined_word	(they are)
+run meetq ( notq 0.0 ) -0.0	-0.0	ERROR:undefined_word	so the complement of one zero admits the other
+run enumq [ 2 ( makeq Float 'inf' ) 1 ]	2 tor inf tor 1	ERROR:undefined_word	AN ENUMERATION keeps its members as written
+run enumq [ 2 ( makeq Float 'nan' ) 1 ]	1 tor 2 tor nan	ERROR:undefined_word	but, as the kernel has it, one that holds a NaN is SORTED: the NaN is not equal to itself, so the enumeration counts as rebuilt (NUR508)
+run enumq [ 2 ( makeq Float 'nan' ) 1 ( makeq Float 'nan' ) ]	1 tor 2 tor nan	ERROR:undefined_word	and deduplicated — by the order, which ties two NaNs
+run ; typeq F ( refineq Float ) ; enumq [ 2 ( tagq F ( makeq Float 'nan' ) ) 1 ]	1 tor 2 tor nan	ERROR:undefined_word	under a newtype of Float the same
+run ; typeq M ( refineq Number ) ; enumq [ 2 ( tagq M ( makeq Float 'nan' ) ) 1 ]	2 tor M({NaN}) tor 1	ERROR:undefined_word	under one of Number a NaN is read as zero (NUR505), is equal to itself, and the enumeration stands as written
+run meetq ( enumq [ 2 ( makeq Float 'nan' ) 1 ] ) ( makeq Float 'nan' )	nan	ERROR:undefined_word	a NaN is a member of an enumeration that holds one

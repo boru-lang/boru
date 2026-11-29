@@ -103,8 +103,35 @@ def gen_reach(rng, top):
     return out
 
 
+# TEXTS `make` reads as a number, or does not: Go's float reader's forms
+# — a decimal, an exponent, an underscore, a hexadecimal mantissa, the
+# three words — their near misses, and the edges of the range
+FLOAT_TEXTS = ["1.5", "2", "+1.5", "-7.25", ".5", "5.", ".", "", "00012", "1e3", "1E-2", "1e+5", "1e", "1e+", "1e5e5",
+               "1.5.5", "1_000.5", "1__0", "_1", "1_", "1_.5", "1e1_0", "1e_5", "0x1p4", "0X1.8P1", "0x.8p0", "0x1p",
+               "0x10", "0x_1p0", "0xp1", "inf", "-Infinity", "+INF", "NaN", "-nan", "infin", "0.1",
+               "0.30000000000000004", "9007199254740993", "9007199254740993.0", "1.7976931348623157e308",
+               "1.7976931348623159e308", "1e400", "4.9e-324", "2.4e-324", "-1e-400", "-0.0", "x", "1,5", "true",
+               "9223372036854775807", "-9223372036854775809", "1e18", "0x1p62", "-0x1p63", "1.99", "-1.99"]
+FLOAT_ALPHABET = "0123456789" * 3 + "..ee__+-xXpPaAfFnNiI"
+
+
+def gen_float_text(rng):
+    """A text for `make`: one of the forms, or a short run of the reader's
+    alphabet — most are no number, and the reader must say so."""
+    if rng.random() < 0.6:
+        return rng.choice(FLOAT_TEXTS)
+    return "".join(rng.choice(FLOAT_ALPHABET) for _ in range(rng.randint(1, 7)))
+
+
 def gen_item(rng, depth):
     r = rng.random()
+    if r < 0.012:
+        # `make` of a TEXT: to a Float, to an Integer through one, and back
+        return ["(", "makeq", rng.choice(["Float", "Float", "Float", "Integer", "Number", "String", "Pos"]),
+                "'" + gen_float_text(rng) + "'", ")"]
+    if r < 0.016:
+        # a NaN and the infinities, which no token spells
+        return ["(", "makeq", "Float", rng.choice(["'nan'", "'nan'", "'inf'", "'-inf'"]), ")"]
     if depth > 0 and r < 0.16:
         kind = rng.choice(["[", "[q", "p(", "{", "{q", "d(", "[:", "{:", "s(", "g(", "r(", "i(", "x("])
         if kind == "x(":
@@ -459,7 +486,8 @@ TYPE_BODIES = {"Foo": ["d( Integer String )", "d( Integer String )", "d( 1 2 )",
                # and the name it is bound to names it. `Q` is one over `Pos`
                # — or over another base, or an alias of it
                "Pos": ["( refineq Integer )", "( refineq Integer )", "( refineq Integer )", "( refineq String )",
-                       "( refineq Boolean )", "( refineq Number )", "( refineq One )", "( refineq Any )"],
+                       "( refineq Boolean )", "( refineq Number )", "( refineq One )", "( refineq Any )",
+                       "( refineq Float )", "( refineq Scalar )"],
                "Q": ["( refineq Pos )", "( refineq Pos )", "( refineq Integer )", "Pos", "( refineq List )"],
                # a COMPLEMENT: `notq T` is the kernel's `tnot`
                "Neg": ["( notq Integer )", "( notq Integer )", "( notq 5 )", "( notq String )",
@@ -470,7 +498,10 @@ TYPE_BODIES = {"Foo": ["d( Integer String )", "d( Integer String )", "d( 1 2 )",
                "Big": ["( gtq 10 Integer )", "( gtq 10 Integer )", "( gtq 10 Integer )", "( ltq 20 Integer )",
                        "( betweenq 1 5 Integer )", "( gteq 'm' String )", "( gtq 0 Pos )", "( lteq 5 Number )",
                        "( gtq true Boolean )", "( betweenq 5 1 Integer )", "( notq ( gtq 10 Integer ) )",
-                       "( betweenq 1 5 Number )"],
+                       "( betweenq 1 5 Number )",
+                       # over a Float: membership is the total order's (NUR512)
+                       "( gtq 1.5 Float )", "( gteq 0.0 Float )", "( ltq 0.0 Float )", "( betweenq -0.0 2.5 Float )",
+                       "( gtq ( makeq Float 'nan' ) Float )", "( lteq ( makeq Float 'inf' ) Float )"],
                # a DECLARED PREDICATE: `fnpredq f` is the mark `fnpred` puts on
                # the function it builds. The bodies are fixed, and none names
                # its own type: a predicate that asks itself does not end

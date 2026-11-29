@@ -197,8 +197,9 @@ theorem a_fields_value_is_made_to_its_type :
 def texts : List Int := [-1000000, -42, -1, 0, 1, 7, 42, 1000, 9223372036854775807, -9223372036854775808]
 
 /-- A NUMBER'S TEXT READS AS THE NUMBER. An Integer's digits — signed or
-    not, with leading zeros or not — are that Integer; digits with a
-    decimal point are the whole part, toward zero; a text that is no
+    not, with leading zeros or not — are that Integer; any other text is
+    read as a Float is, and the Float's whole part, toward zero, is the
+    Integer (`Theorems/Float.lean` states the forms); a text that is no
     number at all is refused. -/
 theorem a_numbers_text_reads_as_the_number :
     ((texts.all fun n => mk (.typeLit TInteger) (.str (toString n)) == .ok (.int n)) &&
@@ -213,8 +214,13 @@ theorem a_numbers_text_reads_as_the_number :
      (["abc", "", " 1", ".", "+", "-", "1.2.3", "1 2", "five"].all fun t =>
         mk (.typeLit TInteger) (.str t) == .error "type_error") &&
      mk (.typeLit TInteger) (.bool true) == .error "type_error" &&
-     -- what the float parser alone reads is not specified here (NUR452)
-     (["1e2", "1_000", "inf", "nan", "0x10", "99999999999999999999", "1.0000000000000001"].all fun t =>
+     mk (.typeLit TInteger) (.str "1e2") == .ok (.int 100) &&
+     mk (.typeLit TInteger) (.str "1_000") == .ok (.int 1000) &&
+     mk (.typeLit TInteger) (.str "1.0000000000000001") == .ok (.int 1) &&
+     mk (.typeLit TInteger) (.str "0x10") == .error "type_error" &&
+     -- a Float with no whole part within sixty-four bits: the kernel's
+     -- answer is the processor's, and is not specified here (NUR452)
+     (["inf", "nan", "99999999999999999999"].all fun t =>
         mk (.typeLit TInteger) (.str t) == .error "unmodelled")) = true := by
   native_decide
 

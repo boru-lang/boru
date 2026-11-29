@@ -231,6 +231,9 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR509](#nur509) | The `Node` type admits a list and a map and not an XML element: `[1] unify Node` and `{a:1} unify Node` hold, `<p/> unify Node` fails and `<p/> is Node` is `false` — though `Xml` sits under `Node`, `<p/> is Xml` is `true`, and a parameter typed `n:Node` takes `<p/>` | the Lean specification's model of the XML element, against core/go and the shipped words (2026-11-29) |
 | [NUR510](#nur510) | The type `Xml` sorts AFTER its elements, where every other type sorts before its values: `Xml tcmp <p/>` is `1` and `sort [<p/> Xml]` leaves the type last, where `List tcmp []`, `Map tcmp {}` and `Integer tcmp 0` are `-1` | the Lean specification's model of the XML element, against core/go and the shipped words (2026-11-29) |
 | [NUR511](#nur511) | Two XML literals with a hole, written the same, are one value — unless one holds a nested element, when each is equal only to itself: `(quote [<p>${x}</p>]) unify (quote [<p>${x}</p>])` holds and `(quote [<p><b/>${x}</p>]) unify (quote [<p><b/>${x}</p>])` fails, where `def l (quote [<p><b/>${x}</p>]) ; l unify l` holds | the review of the Lean specification's model of XML (PR #609), against core/go and the shipped words (2026-11-29) |
+| [NUR512](#nur512) | A bounded scalar's membership is asked of the total order, not of the comparison it is written with: `nan gt 1.5` is `false`, yet with `def Hi (Float gt 1.5)`, `nan is Hi` is `true`, `def x:Hi nan` binds and a slot `n:(Float gt 1.5)` takes `nan`; and `-0.0 gte 0.0` is `true`, yet `-0.0 is (Float gte 0.0)` is `false` and `def x:NonNeg -0.0` is refused, while `-0.0 is (Float lt 0.0)` is `true` where `-0.0 lt 0.0` is `false` | the Lean specification's model of Floats, against core/go and the shipped words (2026-11-29) |
+| [NUR513](#nur513) | `make Number` of a text is always an Integer: `make Number "1.5"` is `1` — an Integer — where `make Number 1.5` is `1.5` and `make Float "1.5"` is `1.5`; with `def M (refine Number)`, `make M "7.5"` is `M({7})` and `make M 7.5` is `M({7.5})` | the Lean specification's model of Floats, against core/go and the shipped words (2026-11-29) |
+| [NUR514](#nur514) | A value of a predicate type prints, in `canon`, as the engine's debug print: with `def Pa fnpred a:Atom [a] ; def x:Pa foo/q`, `canon [x foo/q]` is `[foo foo/q]` — the first reads back as a word — where a newtype of Atom prints `foo/q`; and with `def Ps fnpred a:String [a] ; def x:Ps "it's"`, `canon x` is `'it's'`, which does not parse, where `canon "it's"` is `"it's"` | the Lean specification's model of Floats, against core/go and the shipped words (2026-11-29) |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -4171,8 +4174,12 @@ The answer is the processor's, and another architecture gives another.
 The float fallback also reads forms an Integer's text does not have —
 `"1e2"` is `100`, `"1_000"` is `1000` — and rounds before it truncates.
 
-The Lean specification does not state these: `Make.lean` `parseNumber`
-models the integer and the plain decimal and declines the rest.
+The Lean specification states the reading — `Number.lean` `F64.parseGo`
+is `strconv.ParseFloat`, form for form, and `Make.lean` `parseNumber`
+the fallback through it (`Theorems/Float.lean`
+`an_integer_from_a_text_is_its_digits_or_a_floats_whole_part`) — and does
+NOT state the conversion of a Float with no whole part within sixty-four
+bits: `parseNumber` answers `unknown` for it, on every architecture.
 
 **Proposed verdict:** resolve by fix — a text that is no 64-bit integer
 is read as a float only where the float is finite and within the range;
@@ -6830,6 +6837,22 @@ typed container's child constraint and nothing else (NUR393), so it is
 run enumq [q [: Integer 1 ] 2 1 2 ]       [:Integer 1] tor 2 tor 1 tor 2      (core/spec notation)
 ```
 
+A NaN does it too (found 2026-11-29, with the Float rows): `ExactEqual`
+has a NaN equal to nothing, itself included, so an alternative that is a
+NaN has always "changed" —
+
+```
+enum [2 inf 1]                            → 2 tor inf tor 1
+enum [2 nan 1]                            → 1 tor 2 tor nan
+enum [2 nan 1 nan 2]                      → 1 tor 2 tor nan
+(enum [c nan a]) eq (enum [a nan c])      → true
+(enum [c inf a]) eq (enum [a inf c])      → false
+```
+
+— and `core/spec/divergent.tsv` pins it ("one that holds a NaN is
+SORTED"; `Unify.lean` `equalToItself`, `Theorems/Float.lean`
+`nur508_an_enumeration_that_holds_a_nan_is_reduced`).
+
 The same accident NUR385 removed for a plain union (which is now reduced
 whenever it is not canonical, changed or not) is what still decides it
 for an enumeration, in the other direction: there the rule is "never
@@ -6988,3 +7011,134 @@ element is equal only to itself").
 for a skeleton that compares it part for part (as `canonXmlTmpl` walks
 it), and its last arm never formats a payload that can hold a pointer.
 
+---
+
+## NUR512 — a bounded scalar's membership is the total order's, not the comparison's {#nur512}
+
+**Status:** Pending · **Recorded:** 2026-11-29 · measured through the shipped words · silent (a member the type's own words exclude)
+
+**Rule:** `T gt b` is the type of the values `v` of `T` for which `v gt
+b` holds, and likewise `gte`, `lt`, `lte` and `between` — the type is
+written in the comparison vocabulary and prints in it (`(Float gt 1.5)`).
+The relationals are IEEE's: every comparison with a NaN is false, and
+the two zeros are equal (the accepted split of NUR024 — `cmp` and `sort`
+use the total order, `lt`/`gt`/`eq` the mathematical one).
+
+**Divergence:** `depBoundCheck` (core/go/depscalar.go) asks
+`CompareValues` — the TOTAL order, where a NaN is above everything and
+the negative zero is below the positive one. So membership and the
+comparison disagree exactly where the two orders do:
+
+```
+nan gt 1.5                                        → false
+def Hi (Float gt 1.5) ; nan is Hi                 → true
+def Hi (Float gt 1.5) ; def x:Hi nan ; x          → nan
+def f fn [[n:(Float gt 1.5)] [String] ["big"]] ; f nan   → big
+nan gte -inf                                      → false
+def A (Float gte -inf) ; nan is A                 → true
+nan lte inf                                       → false      (agrees: no `lt`, `lte` or range has a NaN)
+-0.0 gte 0.0                                      → true
+def NonNeg (Float gte 0.0) ; -0.0 is NonNeg       → false
+def NonNeg (Float gte 0.0) ; def x:NonNeg -0.0    → type_error
+-0.0 lt 0.0                                       → false
+def Neg (Float lt 0.0) ; -0.0 is Neg              → true
+```
+
+The constructors use the same order for the bounds themselves, so
+`between -0.0 0.0 Float` is a range of two values and `between 0.0 -0.0
+Float` is `Never`; and nothing is a member of `Float gt nan`.
+
+`core/spec/divergent.tsv` pins it ("A NaN is a member of every `gt`",
+"THE NEGATIVE ZERO is a member of `lt 0.0`"), and the Lean specification
+states it as the kernel has it (`spec/Boru/Core/Unify.lean` `boundHolds`,
+which asks the model's total order; `Theorems/Float.lean`
+`nur512_a_bounded_scalars_membership_is_the_total_orders`).
+
+**Proposed verdict:** resolve by fix — a bound is checked with the
+relational it is written with (`depBoundCheck` asks the numeric
+comparer's IEEE answer for a number: a NaN is a member of no bounded
+type, and the two zeros are one bound), leaving the total order to
+`cmp`, `sort` and the canonical order of bounds.
+
+---
+
+## NUR513 — `make Number` of a text is always an Integer {#nur513}
+
+**Status:** Pending · **Recorded:** 2026-11-29 · measured through the shipped words · silent (a fraction lost)
+
+**Rule:** `make T v` builds the value of `T` that `v` denotes; a value
+already of `T` is itself. `1.5` is a Number: `make Number 1.5` is `1.5`,
+and `make Float "1.5"` is `1.5`.
+
+**Divergence:** `MakeConvert` (core/go/core_make.go) has one arm for a
+target under `Float` and one for "`Number` or `Integer`", and the second
+is the Integer conversion: `strconv.ParseInt`, and failing that
+`strconv.ParseFloat` cut with `int64(f)`. So a text made a `Number` is
+cut to a whole number whatever it names:
+
+```
+make Number "7"                          → 7
+make Number "1.5"                        → 1
+(make Number "1.5") is Integer           → true
+make Number 1.5                          → 1.5
+make Float "1.5"                         → 1.5
+make Number "1e3"                        → 1000
+def M (refine Number) ; make M "7.5"     → M({7})
+def M (refine Number) ; make M 7.5       → M({7.5})
+```
+
+(A text with no whole part within sixty-four bits — `"inf"`, `"1e30"` —
+goes the way NUR452 records.)
+
+`core/spec/divergent.tsv` pins it ("ALWAYS an Integer"), and the Lean
+specification states it as the kernel has it (`spec/Boru/Core/Make.lean`
+`convert`; `Theorems/Float.lean`
+`nur513_make_number_of_a_text_is_always_an_integer`).
+
+**Proposed verdict:** resolve by fix — a text made a `Number` (and a
+newtype of it) is the Integer its digits name where it is a plain
+integer, and otherwise the Float it reads as; only a target under
+`Integer` cuts.
+
+---
+
+## NUR514 — a value of a predicate type is printed by the debug print {#nur514}
+
+**Status:** Pending · **Recorded:** 2026-11-29 · measured through the shipped words · silent (a print that is not source)
+
+**Rule:** ADR-015 — `canon` always round-trips: an atom prints `name/q`,
+a string in the quotes and with the escapes that read back as it. A
+value under a newtype of its own family prints as its payload does
+(`def A (refine Atom) ; def x:A foo/q ; canon [x]` is `[foo/q]`).
+
+**Divergence:** `CanonValue` (core/go/canon.go) first walks up from the
+value's type looking for a user type whose Behavior is not the default
+and does not declare that it delegates its format, and prints through
+that Behavior's `Format` — the engine's debug print — when it finds one.
+A member type built in Go says it delegates (`MemberUnifier
+.FormatDelegate`, "which would drop family-specific source forms such
+as an Atom subtype's `/q` suffix"); a declared predicate's type does
+not. So a value bound under a predicate type prints as the debug print
+has its payload, which for an atom and for a string that needs an
+escape is not source:
+
+```
+def Pa fnpred a:Atom [a] ; def x:Pa foo/q ; canon [x foo/q]   → [foo foo/q]     (the first reads back as a word)
+def Ps fnpred a:String [a] ; def x:Ps "it's" ; canon x        → 'it's'          (does not parse)
+canon "it's"                                                  → "it's"
+def Ps fnpred a:String [a] ; def x:Ps "a\nb" ; canon [x]      → ['a⏎b']         (a raw line break)
+canon ["a\nb"]                                                → ['a\nb']
+def Pi fnpred a:Integer [a] ; def x:Pi 5 ; canon [x]          → [5]             (a number's two prints agree)
+```
+
+A number, a Boolean and a string with nothing to escape print the same
+both ways, which is why it went unseen.
+
+The Lean specification does not state the two prints that differ: its
+fixture's typed bind answers `unmodelled` for an atom, and for a String
+that needs an escape, tagged with a predicate type
+(`spec/Boru/Corespec/Fixture.lean` `tagq`).
+
+**Proposed verdict:** resolve by fix — the predicate type's Behavior
+declares that it delegates its format, as a member type's does, so a
+value under it prints by its lattice family.
