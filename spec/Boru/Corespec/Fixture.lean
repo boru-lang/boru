@@ -152,12 +152,28 @@ def fixtureDefs : Defs :=
     word "gteq" [p "" "Scalar", p "" "Scalar" (typeArg := true)] ["Scalar"] 2,
     word "ltq" [p "" "Scalar", p "" "Scalar" (typeArg := true)] ["Scalar"] 2,
     word "lteq" [p "" "Scalar", p "" "Scalar" (typeArg := true)] ["Scalar"] 2,
-    word "betweenq" [p "lo" "Scalar", p "hi" "Scalar", p "t" "Scalar" (typeArg := true)] ["Scalar"] 3
-  ].zipIdx.map fun ((n, v), i) =>
+    word "betweenq" [p "lo" "Scalar", p "hi" "Scalar", p "t" "Scalar" (typeArg := true)] ["Scalar"] 3,
+    -- `ofq` in the shipped word's own shape — `Box of [Integer]`: the
+    -- argument list forward, the schema from the stack — which is the
+    -- shape the sugar markers lower to
+    word "ofiq" [p "args" TList, p "schema" TAny (typeArg := true)] [TAny] 1
+  ].zipIdx.map (fun ((n, v), i) =>
     -- each fixture word is one function, with an identity of its own
     (n, [match v with
          | .fn name sigs _ pred => .fn name sigs (i + 1) pred
-         | v => v])
+         | v => v]))
+  -- THE SUGAR ROLES. Which word a marker lowers to is the host's to say,
+  -- and a bare kernel says nothing. The generic roles and the lambda are
+  -- bound to the fixture's twins of the shipped words; the modifier
+  -- roles and the minilang literal to words whose shape lets a row read
+  -- the lowering off — a stack-form word, a forward-form one, a
+  -- one-argument one (the arity follows it) and a word that hands back
+  -- the word written after it (so the literal's kind is seen to arrive
+  -- as a WORD, its source as a string after it). `stack-args` is left
+  -- UNBOUND, as every role of a bare kernel is
+  ++ [("lambda", "afn"), ("gen-head", "genq"), ("gen-apply", "ofiq"), ("gen-default", "defaultq"),
+      ("usurp", "sumq"), ("forward-args", "addq"), ("force-arity", "negq"), ("mini", "qanyq")].map
+    (fun (kind, w) => (Sugar.roleKey kind, [Value.word { name := w }]))
 
 /-- BUILD A CLASS (the shipped `refine Class {...}`): each field resolved
     by the kernel's rule for one, under a fresh anonymous node — the
@@ -442,6 +458,7 @@ def fixtureNatives : Natives :=
     -- `genq` declares type parameters, and `ofq` instantiates a schema
     ("genq", .running fun _ run a d => Generic.genList run d (a.getD 0 .none)),
     ("ofq", .asking fun o _ a d => ofSchema o d (a.getD 0 .none) (a.getD 1 .none)),
+    ("ofiq", .asking fun o _ a d => ofSchema o d (a.getD 1 .none) (a.getD 0 .none)),
     -- `extendsq` and `defaultq` build a parameter's spec
     ("extendsq", .plain fun a d => do pure ([← Generic.extendsOf (a.getD 0 .none) (a.getD 1 .none)], d)),
     ("defaultq", .plain fun a d => do pure ([← Generic.defaultOf (a.getD 0 .none) (a.getD 1 .none)], d)),

@@ -250,6 +250,9 @@ def resolveSigType (d : Defs) : Value → R (TypeId × Option Value)
   -- a CLASS met as itself — an instantiation of a class schema an
   -- annotation left — is the slot's type: its instances are taken
   | .classType path _ _ _ _ => pure (path, none)
+  -- a SUGAR MARKER that was not lowered to a type is no type the reader
+  -- knows: `Any`, with no pattern (the same tail)
+  | .sugar _ _ _ _ _ _ _ => pure (TAny, none)
   | _ => unmodelled
 
 /-- One element of a parameter list as it is read, with the state the
@@ -278,8 +281,19 @@ abbrev Run := List Value → Defs → Except BoruError (List Value × Defs)
     instantiate a schema, or build a union — and must leave ONE value:
     the type. An error in it, and any other count of values, is the
     specification's error. Anything else is the type as written. With
-    nothing to run it by, an expression is outside the model. -/
-def evalAnnotation (run : Option Run) (d : Defs) : Value → R (Value × Defs)
+    nothing to run it by, an expression is outside the model.
+
+    A SUGAR MARKER in the slot — `t:Map/t`, `b:Box<Integer>` — is lowered
+    first, to its use, and where that is ONE token the token is the
+    annotation: the paren expression a bound and a generic lower to is
+    then run, and a role's word is read as any word is. A marker that
+    lowers to more than one token, or cannot be lowered, stays as it is —
+    and constrains nothing (`resolveSigType`). -/
+def evalAnnotation (run : Option Run) (d : Defs) (v : Value) : R (Value × Defs) :=
+  let v := match v with
+    | .sugar _ _ _ _ _ _ _ => (match Sugar.expansion d false v with | .ok [tok] => tok | _ => v)
+    | v => v
+  match v with
   | .parenExpr items =>
     match run with
     | none => unmodelled

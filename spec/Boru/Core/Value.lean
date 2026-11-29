@@ -231,6 +231,16 @@ inductive Value where
       elements, any other value itself — and they are stepped where the
       marker stood, against the live stack. -/
   | splice (payload : Value)
+  /-- `Word/__SG` — A SUGAR MARKER (core/go `SugarInfo`): the structural
+      token the parser leaves for syntax that has no word of its own.
+      Stepped, it is replaced by the word the registry binds to its ROLE
+      — its `kind`. What else it carries is its kind's: an arity (`n`);
+      a minilang literal's kind and source (`name`, `src`); a bound's
+      tokens (`items`); or a generic's receiver (`name`), its head form
+      — a parameter list (`head`), or the reason there is none
+      (`headErr`) — and its use-site arguments (`items`). -/
+  | sugar (kind : String) (n : Int) (name src : String) (head : Option Value) (headErr : String)
+      (items : List Value)
   /-- `Word` — a word to resolve and dispatch. -/
   | word (w : WordInfo)
   /-- `Word/__OP` — the open-paren marker. -/
@@ -576,6 +586,7 @@ def typeOf : Value → TypeId
   | bounded base _ _ _ _ => base
   | parenExpr _ => "Word/__PE"
   | splice _ => "Word/__SP"
+  | sugar _ _ _ _ _ _ _ => "Word/__SG"
   | word _ => "Word"
   | openParen => "Word/__OP"
   | frameOpen _ => "Word/__OP"
@@ -637,6 +648,7 @@ def Value.size : Value → Nat
   | .bounded _ lo _ hi _ => 1 + sizeOpt lo + sizeOpt hi
   | .parenExpr items => 1 + sizeList items
   | .splice v => 1 + v.size
+  | .sugar _ _ _ _ head _ items => 1 + sizeOpt head + sizeList items
   | .named _ body => 1 + body.size
   | .tagged _ v => 1 + v.size
   | .typeBind node _ => 1 + node.size
@@ -726,6 +738,7 @@ def Value.mapTypes (f : TypeId → TypeId) : Value → Value
   | .bounded base lo li hi hInc => .bounded (f base) (mapTypesOpt f lo) li (mapTypesOpt f hi) hInc
   | .parenExpr items => .parenExpr (mapTypesList f items)
   | .splice v => .splice (v.mapTypes f)
+  | .sugar k n nm src head he items => .sugar k n nm src (mapTypesOpt f head) he (mapTypesList f items)
   | .quoted v => .quoted (v.mapTypes f)
   | .applied v => .applied (v.mapTypes f)
   | .fn name sigs ident pred => .fn name (mapTypesSigs f sigs) ident pred

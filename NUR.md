@@ -222,6 +222,7 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR500](#nur500) | A list or map literal written in a macro's template is not the literal it is in the expansion — it is rebuilt plain: never evaluated (`def m (macro [[a] [quote [def t 1 [t t]]]]) ; m 0` is `[word(tmp$g1) word(tmp$g1)]`, where `def t 1 ; [t t]` is `[1 1]`), and untyped (`[:Integer]` in a template is `[]`), where the same literal handed in as an operand is evaluated and keeps its type | the Lean specification's model of macros, against core/go and the shipped words (2026-11-29) |
 | [NUR501](#nur501) | CRASH: a macro that applies itself inside an escape ends the process — `def m (macro [[a] [quote [unquote (m 1)]]]) ; m 1` is a Go `fatal error: out of memory` (exit 2, no boru error), where a macro that expands to a call of itself (`[m unquote a]`) and a function that calls itself are `evaluation_limit` | the Lean specification's model of macros, against core/go and the shipped words (2026-11-29) |
 | [NUR502](#nur502) | A macro defined over a function of the same name is applied through the function's signature: with `def m fn [[x:Integer y:Integer] [Any] ["fn2"]]` then `def m (macro [[a] [quote [unquote a]]])`, `m 5` is `macro m expects 2 operand(s), got 1` and `m "a" "b"` is `fn2`, where `macroexpand (m 5)` is `[5]`; and in the other order `m 5` is the template, `[unquote a]`, as data | the review of the Lean specification's macros, against core/go and the shipped words (2026-11-29) |
+| [NUR503](#nur503) | A list or map whose only token to evaluate is a sugar marker is judged by a parameter's pattern unevaluated: with `def k fn [[x:[:String]] [Any] ["strings"] [x:Any] [Any] ["other"]]`, `k [(+bf'…')]` is `strings` and `k [+bf'…']` is `other` — though `[+bf'…']` alone is `["A"]`; beside a group the same marker is evaluated first (`k [("x") +bf'…']` is `strings`) | the Lean specification's model of sugar markers, against core/go and the shipped words (2026-11-29) |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -6484,3 +6485,59 @@ and the Lean specification states it (`Macro.lean` `named?`, `applied?`;
 with a function: defining one over the other replaces it (or is
 refused), so the flag, the signature and `macroexpand` read one
 definition.
+
+## NUR503 — a container that holds only a sugar marker is judged by a pattern unevaluated {#nur503}
+
+**Status:** Pending · **Recorded:** 2026-11-29 · measured through the shipped words · silent (another overload runs, or `no signature matches` for a call that is right)
+
+**Rule:** NUR235's, as fixed: a pending list or map standing at a slot is
+not yet the value the callee receives, so a slot whose pattern judges a
+container's CONTENTS has it evaluated first (`core/go/match.go`
+`patternOperand`). And a sugar marker is code: reached, it is lowered to
+the word its role is bound to (`core/go/sugar.go`), exactly as a paren
+expression is opened.
+
+**Divergence:** whether the operand is evaluated first is asked of
+`IsPendingActiveContainer`, which asks `BearsActiveTokens`
+(`core/go/value_classify.go`) — "a token the interpreter evaluates or
+re-steps": a word, a paren expression, an interpolation, a splice or
+reach marker. A SUGAR MARKER is not on the list (`IsWord` is the exact
+`Word` node, and a marker is `Word/__SG`). So a container whose only
+such token is a marker is not "active": the pattern is put to the
+marker itself, and the container is evaluated afterwards, when the call
+is made. With `import "boru:minilang"` (a minilang literal is a marker
+that lowers to `mini kind 'src'`; this one evaluates to the string `A`):
+
+```
+def k fn [[x:[:String]] [Any] ["strings"] [x:Any] [Any] ["other"]]
+k [(mini bf '++++++++[>++++++++<-]>+.')]     → strings
+k [(+bf'++++++++[>++++++++<-]>+.')]          → strings
+k [+bf'++++++++[>++++++++<-]>+.']            → other      (the same list, without the parentheses)
+k ["x" +bf'++++++++[>++++++++<-]>+.']        → other
+k [("x") +bf'++++++++[>++++++++<-]>+.']      → strings    (a group beside it makes the list active)
+print ([+bf'++++++++[>++++++++<-]>+.'])      → ["A"]
+
+def j fn [[x:["A"]] [Any] ["the list of A"] [x:Any] [Any] [x]]
+j [(+bf'++++++++[>++++++++<-]>+.')]          → the list of A
+j [+bf'++++++++[>++++++++<-]>+.']            → ["A"]      (the other overload ran — and was handed the list of A)
+
+def m fn [[x:{a:String}] [Any] ["map of a string"] [x:Any] [Any] [x]]
+m {a:(+bf'++++++++[>++++++++<-]>+.')}        → map of a string
+m {a:+bf'++++++++[>++++++++<-]>+.'}          → {"a": "A"}
+```
+
+The value the callee receives is the same in each pair; the overload
+that receives it is not. Every marker kind is equally unseen — a
+generic's `[Box<Integer>]` and a type bound's `[Integer/t]` stand at a
+pattern as the markers they are.
+
+`core/spec/divergent.tsv` pins it through the `fn` fixture (a typed-list
+pattern and a list pattern, against `[ g( force-arity 2 ) ]`), and the
+Lean specification states it (`Value.lean` `Value.bearsActive`, which
+has no arm for a marker; `Theorems/Sugar.lean`
+`nur503_a_list_of_one_marker_is_judged_unevaluated`).
+
+**Proposed verdict:** resolve by fix — a sugar marker is an active
+token: `BearsActiveTokens` answers true for one that is not quoted, so
+a container holding it is evaluated before a pattern reads it, as one
+holding the group it lowers to is.

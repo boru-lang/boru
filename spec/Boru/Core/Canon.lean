@@ -86,6 +86,66 @@ def dumpFields (name bound : String) (hasBound : Bool) (dflt : String) (hasDefau
   "{" ++ name ++ " " ++ bound ++ " " ++ toString hasBound ++ " " ++ dflt ++ " " ++ toString hasDefault
     ++ " {0 0 } " ++ node ++ "}"
 
+/-! ## A sugar marker's spellings
+
+A sugar marker prints as the source it was written as, where it has one
+(core/go `canonSugar`): `=>` the lambda, `+name'src'` a minilang literal,
+`name/t` a type bound, `Name<args>` a generic. A MODIFIER marker — `/u`,
+`/s`, `/f`, `/N` written on a group — has no spelling of its own: it
+stands BEFORE its group in the token stream and is written AFTER it, by
+the sequence that holds both. Anything else is the engine's own value
+print. -/
+
+/-- A group-modifier marker's suffix, and what it prints as with nothing
+    after it (core/go `groupModifierText`). -/
+def Value.groupModifier? : Value → Option (String × String)
+  | .sugar "usurp" _ _ _ _ _ _ => some ("u", "sugar(usurp)")
+  | .sugar "stack-args" _ _ _ _ _ _ => some ("s", "sugar(stack-args)")
+  | .sugar "forward-args" _ _ _ _ _ _ => some ("f", "sugar(forward-args)")
+  | .sugar "force-arity" n _ _ _ _ _ => some (toString n, "sugar(force-arity " ++ toString n ++ ")")
+  | .quoted v => v.groupModifier?
+  | _ => Option.none
+
+/-- Does a name lex as a minilang literal's kind — a lowercase letter,
+    then lowercase letters, digits and `-` (core/go `miniNameSpellable`). -/
+def miniNameSpellable (name : String) : Bool :=
+  match name.toList with
+  | [] => false
+  | c :: rest => c.isLower && rest.all (fun c => c.isLower || c.isDigit || c == '-')
+
+/-- A minilang literal's source between its `'` delimiters, with the
+    lexer's escapes (core/go `canonMiniSrc`): the delimiter, a space and
+    a tab are escaped, and a backslash is doubled where the lexer would
+    otherwise read an escape — before one of those, before a backslash,
+    or at the end. -/
+def canonMiniSrc : List Char → String
+  | [] => ""
+  | '\\' :: rest =>
+    let doubled := match rest with
+      | [] => true
+      | c :: _ => c == '\'' || c == '\\' || c == ' ' || c == '\t'
+    (if doubled then "\\\\" else "\\") ++ canonMiniSrc rest
+  | c :: rest =>
+    (if c == '\'' || c == ' ' || c == '\t' then "\\" ++ String.singleton c else String.singleton c)
+      ++ canonMiniSrc rest
+
+/-- A marker as the engine's own value print has it (core/go
+    `Value.String`): its kind, and the arity, the literal, or the items
+    its kind carries — a generic's receiver before them. -/
+def sugarDebug (kind : String) (n : Int) (name src : String) (items : List String) : String :=
+  if kind == "force-arity" then "sugar(force-arity " ++ toString n ++ ")"
+  else if kind == "mini" then "sugar(mini " ++ name ++ " '" ++ src ++ "')"
+  else if kind == "angle" then "sugar(angle " ++ name ++ " [" ++ " ".intercalate items ++ "])"
+  else if kind == "type-bound" then "sugar(type-bound [" ++ " ".intercalate items ++ "])"
+  else "sugar(" ++ kind ++ ")"
+
+/-- Is a paren group the arrow's FOLD, `A => B` — three tokens, the
+    lambda marker between (core/go `isLambdaFold`)? It is written without
+    its parentheses. -/
+def isLambdaFold : List Value → Bool
+  | [_, .sugar "lambda" _ _ _ _ _ _, _] => true
+  | _ => false
+
 mutual
 
 /-- The canonical source form of one value. -/
@@ -116,15 +176,25 @@ def canon : Value → String
   | .str s => canonString s
   | .bool b => if b then "true" else "false"
   | .atom name => name ++ "/q"
-  | .list elems _ => "[" ++ " ".intercalate (canonChildren elems) ++ "]"
+  | .list elems _ => "[" ++ " ".intercalate (canonChildren none elems) ++ "]"
   | .typedList child elems =>
-    "[" ++ " ".intercalate ((":" ++ canonTag child) :: canonChildren elems) ++ "]"
+    "[" ++ " ".intercalate ((":" ++ canonTag child) :: canonChildren none elems) ++ "]"
   | .map entries _ => "{" ++ " ".intercalate (canonEntries entries) ++ "}"
   | .pairs entries => "{" ++ " ".intercalate (canonEntries entries) ++ "}"
   | .typedMap child entries =>
     "{" ++ " ".intercalate ((":" ++ canonTag child) :: canonEntries entries) ++ "}"
   | .word w => canonWord w
-  | .parenExpr items => "(" ++ " ".intercalate (canonGroup items) ++ ")"
+  | .parenExpr items =>
+    if isLambdaFold items then " ".intercalate (canonGroup none items)
+    else "(" ++ " ".intercalate (canonGroup none items) ++ ")"
+  -- A SUGAR MARKER (core/go `canonSugar`)
+  | .sugar "angle" _ name _ _ _ items => name ++ "<" ++ " ".intercalate (canonTags items) ++ ">"
+  | .sugar "lambda" _ _ _ _ _ _ => "=>"
+  | .sugar "type-bound" _ _ _ _ _ [.list [.atom name] _] => name ++ "/t"
+  | .sugar kind n name src _ _ items =>
+    if kind == "mini" && miniNameSpellable name && !(src.any fun c => c == '\n' || c == '\r') then
+      "+" ++ name ++ "'" ++ canonMiniSrc src.toList ++ "'"
+    else sugarDebug kind n name src (debugList items)
   -- A SPLICE MARKER has no source spelling. The kernel's canon has no arm
   -- for one and falls back to the engine's own value print — a debug
   -- spelling (NUR416) — with the payload printed the same way
@@ -237,6 +307,7 @@ def debugValue : Value → String
   | .typedMap child entries => "{" ++ " ".intercalate ((":" ++ debugValue child) :: debugEntries entries) ++ "}"
   | .disjunct alts => " tor ".intercalate (debugList alts)
   | .quoted v => debugValue v
+  | .sugar kind n name src _ _ items => sugarDebug kind n name src (debugList items)
   -- a FUNCTION is summarised (core/go `formatFnDefAs`): its name, and the
   -- argument types of each signature that takes any
   | .fn name sigs _ _ =>
@@ -272,25 +343,59 @@ def debugEntries : List (String × Value) → List String
   | [] => []
   | (k, v) :: es => (canonKey k ++ ":" ++ debugValue v) :: debugEntries es
 
-/-- Elements of a container: a disjunct element is parenthesised so it
-    reads back as one element. -/
-def canonChildren : List Value → List String
+/-- A generic's arguments, each as a typed container's tag is. -/
+def canonTags : List Value → List String
   | [] => []
-  | .disjunct alts :: vs => ("(" ++ " tor ".intercalate (canonAlts alts) ++ ")") :: canonChildren vs
-  | v :: vs => canon v :: canonChildren vs
+  | v :: vs => canonTag v :: canonTags vs
+
+/-- Elements of a container: a disjunct element is parenthesised so it
+    reads back as one element. THE SEQUENCE RULE (core/go
+    `canonSeqParts`), which every sequence below shares: a group-modifier
+    marker is written after the value that follows it — `(1 2) /s` —
+    and one with nothing after it prints alone, as the value it is.
+    `pending` is the modifier waiting for its group. -/
+def canonChildren (pending : Option (String × String)) : List Value → List String
+  | [] => match pending with
+    | some (_, alone) => [alone]
+    | none => []
+  | v :: vs =>
+    let one := match v with
+      | .disjunct alts => "(" ++ " tor ".intercalate (canonAlts alts) ++ ")"
+      | v => canon v
+    match pending with
+    | some (m, _) => (one ++ " /" ++ m) :: canonChildren none vs
+    | none => match v.groupModifier? with
+      | some ma => canonChildren (some ma) vs
+      | none => one :: canonChildren none vs
 
 /-- A plain token sequence (a fn body). -/
-def canonSeq : List Value → List String
-  | [] => []
-  | v :: vs => canon v :: canonSeq vs
+def canonSeq (pending : Option (String × String)) : List Value → List String
+  | [] => match pending with
+    | some (_, alone) => [alone]
+    | none => []
+  | v :: vs =>
+    match pending with
+    | some (m, _) => (canon v ++ " /" ++ m) :: canonSeq none vs
+    | none => match v.groupModifier? with
+      | some ma => canonSeq (some ma) vs
+      | none => canon v :: canonSeq none vs
 
 /-- The tokens of a paren expression. Inside a group the collection
     barrier is written `;` — its punctuation spelling — where on its own
     it renders as the word `end`. -/
-def canonGroup : List Value → List String
-  | [] => []
-  | .endMark :: vs => ";" :: canonGroup vs
-  | v :: vs => canon v :: canonGroup vs
+def canonGroup (pending : Option (String × String)) : List Value → List String
+  | [] => match pending with
+    | some (_, alone) => [alone]
+    | none => []
+  | v :: vs =>
+    let one := match v with
+      | .endMark => ";"
+      | v => canon v
+    match pending with
+    | some (m, _) => (one ++ " /" ++ m) :: canonGroup none vs
+    | none => match v.groupModifier? with
+      | some ma => canonGroup (some ma) vs
+      | none => one :: canonGroup none vs
 
 def canonEntries : List (String × Value) → List String
   | [] => []
@@ -348,8 +453,8 @@ def canonParams : List Param → List String
 def canonImpl : Impl → List String
   | .native _ => []
   | .usurp _ _ => []
-  | .boru body _ _ _ _ _ => canonSeq body
-  | .macro body _ => canonSeq body
+  | .boru body _ _ _ _ _ => canonSeq none body
+  | .macro body _ => canonSeq none body
 
 end
 

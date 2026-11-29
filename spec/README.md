@@ -30,6 +30,7 @@ The specification is three things at once, on purpose:
 | [`Boru/Core/Match.lean`](Boru/Core/Match.lean) | the binding store, slot admission, the plan: which signature a call takes and where its arguments come from |
 | [`Boru/Core/Error.lean`](Boru/Core/Error.lean) | the error the kernel raises: a taxonomy code and a detail |
 | [`Boru/Core/Macro.lean`](Boru/Core/Macro.lean) | a macro's expansion: the template a body leaves, its `unquote` and `splice`, the fresh names its own binders are given, the remembered expansion, and `macroexpand` |
+| [`Boru/Core/Sugar.lean`](Boru/Core/Sugar.lean) | sugar markers: the role table the host fills, and what a marker of each kind lowers to |
 | [`Boru/Core/Engine.lean`](Boru/Core/Engine.lean) | the step loop |
 | [`Boru/Core/FnSpec.lean`](Boru/Core/FnSpec.lean) | a function's written specification read into signatures, and the install that compiles it under a name |
 | [`Boru/Core/TypeInstall.lean`](Boru/Core/TypeInstall.lean) | a type a program defines: the alias, the minted node, the installer's checks |
@@ -243,7 +244,10 @@ written out among it, which a return declared `Options` refuses
 the expansion plain — not evaluated where the same literal written
 there would be, and not typed (NUR500) — and a macro defined over a
 function of the same name is applied through the function's signature
-where its word is stepped (NUR502).
+where its word is stepped (NUR502); and of a sugar marker: a list or a
+map whose only token to evaluate is a marker is put to a parameter's
+pattern unevaluated, where the same container holding the group the
+marker lowers to is evaluated first (NUR503).
 Three more
 are recorded and not modelled: `make Integer` of a number text beyond 64
 bits is the processor's answer (NUR452); a type parameter whose

@@ -1575,3 +1575,81 @@ run unifyq d( foo/q bar/q ) baz/q	false	and no other atom
 run unifyq [: Atom ] [ foo/q bar/q ]	true	a typed list of atoms
 run Integer/q	Integer/q	the atom of a type's name is an atom, not the type
 run unifyq Integer/q Integer	false	and does not meet it
+
+# --- a sugar marker ----------------------------------------------------------------
+# `g( KIND item… )` is a SUGAR MARKER (core/go `SugarInfo`, `Word/__SG`): the structural token the
+# parser leaves for syntax that has no word of its own — `=>`, `Name<Args>`, `X/t`, a modifier on a
+# group, a minilang literal. Reached, it is replaced by the word the registry binds to its ROLE; which
+# word is the host's to say, and a bare kernel says nothing. The fixture binds: `usurp` → `sumq` (a
+# stack-form word), `forward-args` → `addq` (a forward one), `force-arity` → `negq` (the arity follows
+# it), `mini` → `qanyq` (it hands back the word written after it), and — for the Go and Lean runners,
+# `divergent.tsv` — `lambda` → `afn`, `gen-head` → `genq`, `gen-apply` → `ofiq`, `gen-default` →
+# `defaultq`. `stack-args` is left unbound.
+run 1 2 g( usurp )	3	A SUGAR MARKER IS REPLACED BY THE WORD ITS ROLE IS BOUND TO, where it is reached: `usurp` is bound to the stack-form `sumq`, which takes what is on the stack
+run g( forward-args ) 1 2	3	`forward-args` is bound to `addq`: the word that took the marker's place collects what is written after it
+run 1 g( forward-args ) 2	3	it is dispatched as the word written there would be: one operand forward, one from the stack
+run g( force-arity 2 )	-2	`force-arity` lowers to its word AND the arity after it — `negq 2`
+run g( force-arity 2 ) g( force-arity 3 )	-2 -3	each marker is lowered in its turn
+run def re 5 ; g( mini re 'b' )	5 'b'	`mini` lowers to its word, the literal's KIND AS A WORD, and its source as a string — `qanyq re 'b'`: `qanyq` hands the word back, it is looked up, and the string is left after it
+run g( mini Integer 'b' )	Integer 'b'	a kind that names a type is that type
+run g( mini re 'a+' )	ERROR:undefined_word	and a kind that names nothing is an undefined word: the kind is a word like any other
+run g( stack-args )	ERROR:sugar_unbound	A ROLE NOBODY BOUND IS REFUSED — as every role of a bare kernel is
+run g( bogus )	ERROR:sugar_unbound	an unknown kind is refused the same way
+run g( gen-head )	ERROR:sugar_unbound	`gen-head` and `gen-apply` are ROLES only — what a generic's marker lowers through: a marker OF that kind is an unknown kind
+run g( gen-apply )	ERROR:sugar_unbound	the other one
+run g( usurp )	ERROR:signature_error	the word is dispatched where the marker stood: with nothing on the stack `sumq` matches nothing
+run 1 2 3 g( usurp )	1 5	it takes what its signature takes, and no more
+run ( 1 2 g( usurp ) )	3	inside a group
+run [ 1 2 g( usurp ) ]	[3]	inside a list that is evaluated
+run [ g( force-arity 2 ) ]	[-2]	a list whose only token to step is a marker is evaluated too
+run [ g( stack-args ) ]	ERROR:sugar_unbound	and the refusal is the list's
+run addq 1 ( g( force-arity 2 ) )	-1	in a group written after a word, it is lowered when the group is evaluated
+
+# --- a marker that reaches the tape ------------------------------------------------
+run s( [q g( force-arity 2 ) ] )	-2	DATA THAT REACHES THE TAPE IS STEPPED: a splice hands the marker over, and it is lowered
+run s( g( force-arity 2 ) )	-2	a marker that is the splice's whole payload
+
+# --- a marker in a word's window ---------------------------------------------------
+run negq g( force-arity 2 )	ERROR:signature_error	A MARKER IN A WORD'S WINDOW IS LOWERED BEFORE THE WORD IS MATCHED, and the word reads what it became — here a function word, `negq negq 2`, which no slot takes
+run addq 1 g( forward-args ) 2 3	ERROR:signature_error	the same at the second position: `addq 1 addq 2 3`
+run qanyq g( force-arity 2 )	-2	a slot that takes the word written there takes the word the marker became: `qanyq negq 2` hands `negq` back, and it is called
+run undef g( force-arity 2 )	2	a NAME slot captures it as a name: `undef negq 2` unbinds `negq`, and the 2 is left
+run dupq g( stack-args )	ERROR:signature_error	A MARKER THAT CANNOT BE LOWERED IS A BOUNDARY in a window: the word finds nothing after it — and is the one refused, before the marker is ever reached
+run rawlq g( force-arity 2 )	ERROR:signature_error	a slot that keeps a LIST unevaluated does not keep a marker: it is lowered, and the word it became is no list
+
+# --- a generic's marker: its head and its use --------------------------------------
+run undef g( angle Box 'nohead' )	ERROR:syntax_error	A GENERIC'S MARKER LOWERS TO ITS HEAD WHERE A WORD CAPTURES A NAME — and one whose items are no parameter list is then the program's error, raised with the reason it carries
+run qanyq g( angle Box 'nohead' Integer )	ERROR:syntax_error	any name-capturing slot chooses the head
+run dupq g( angle Box 'nohead' Integer )	ERROR:undefined_word	ELSEWHERE A GENERIC'S MARKER LOWERS TO ITS USE, and the reason it has no head is never read: the receiver is looked up
+run g( angle Box 'nohead' Integer )	ERROR:undefined_word	at the pointer too
+
+# --- a marker as data, and how it prints -------------------------------------------
+run [q g( force-arity 2 ) ]	[sugar(force-arity 2)]	A MARKER HELD AS DATA IS NOT LOWERED: in a list nothing evaluates it is a value, and prints as the engine's own print has it — a modifier has no spelling of its own
+run [q g( lambda ) ]	[=>]	A MARKER PRINTS AS THE SOURCE IT WAS WRITTEN AS, where it has one: the arrow
+run [q g( mini re 'a+' ) ]	[+re'a+']	a minilang literal: `+kind'source'`
+run [q g( type-bound [q Integer/q ] ) ]	[Integer/t]	a type bound: `name/t`
+run [q g( angle Box [q T ] Integer String ) ]	[Box<Integer String>]	a generic: its receiver and its use-site arguments — the head is not printed
+run [q g( angle Box 'nohead' ) ]	[Box<>]	with no arguments
+run [q g( angle Box [q T ] x/v d( Integer String ) [q 1 ] ) ]	[Box<x/v (Integer tor String) [1]>]	each argument prints as a typed container's tag does: a word with its modifiers, a union in parentheses
+run [q g( usurp ) 1 ]	[1 /u]	A MODIFIER MARKER STANDS BEFORE ITS GROUP AND IS WRITTEN AFTER IT: the sequence that holds both writes `1 /u`
+run [q g( force-arity 3 ) x g( stack-args ) ]	[x /3 sugar(stack-args)]	`/N` the same; a modifier with nothing after it prints alone
+run [q g( usurp ) g( forward-args ) ]	[sugar(forward-args) /u]	the value after a modifier is its group, whatever it is — another modifier too
+run [q g( force-arity -3 ) 1 ]	[1 /-3]	the arity is written as it is
+run [q g( mini Re 'a' ) g( mini r_x 'a' ) g( mini 9a 'x' ) ]	[sugar(mini Re 'a') sugar(mini r_x 'a') sugar(mini 9a 'x')]	a kind the lexer would not read as one — a capital, an underscore, a leading digit — keeps the engine's print
+run [q g( mini r-2 'a\' ) g( mini re '' ) g( mini re 'a\d+' ) ]	[+r-2'a\\' +re'' +re'a\d+']	the source is written between `'`: a backslash at its end is doubled, one inside it is left
+run [q g( type-bound [q Integer/q String/q ] ) g( type-bound [q Integer ] ) g( type-bound Integer/q ) g( type-bound ) ]	[sugar(type-bound [[Integer String]]) sugar(type-bound [[Integer]]) sugar(type-bound [Integer]) sugar(type-bound [])]	a bound that is not ONE quoted name in a list keeps the engine's print
+run [q g( type-bound [ Integer/q ] ) ]	[Integer/t]	the list may be one that is evaluated
+run [q g( gen-default ) g( bogus ) g( gen-head ) ]	[sugar(gen-default) sugar(bogus) sugar(gen-head)]	the kinds with no spelling
+run dupq [q g( lambda ) ]	[=>] [=>]	a list holding a marker is data like any other
+run unifyq [q g( lambda ) ] [q g( lambda ) ]	true	TWO MARKERS ARE EQUAL WHEN THEY ARE THE SAME MARKER
+run unifyq [q g( lambda ) ] [q g( usurp ) ]	false	another kind is another marker
+run unifyq [q g( force-arity 2 ) ] [q g( force-arity 3 ) ]	false	and another arity
+run meetq [q g( force-arity 2 ) ] [q g( force-arity 2 ) ]	[sugar(force-arity 2)]	the meet is the marker
+
+# --- a marker inside a type --------------------------------------------------------
+run [: g( type-bound [q Integer/q ] ) 5 ]	[:Integer/t 5]	A TYPED CONTAINER'S CHILD MAY BE A MARKER: nothing in the kernel lowers it there — it is kept as written and printed as its source
+run [: g( lambda ) 5 ]	[:=> 5]	any marker
+run [: g( stack-args ) 5 ]	[:sugar(stack-args) 5]	one with no spelling
+run unifyq [: g( type-bound [q Integer/q ] ) ] [q 5 ]	false	and it is no type to the unifier: the container takes nothing
+run {q a: g( lambda ) }	{a:=>}	and in a plain map it is data
+run d( g( lambda ) Integer )	Integer tor =>	a union may hold one

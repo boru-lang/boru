@@ -615,4 +615,24 @@ theorem an_atom_is_a_captured_name_or_a_keyword :
      out (between ++ [w "f", .int 1, w "upto", .int 2]) == "ERROR:signature_error") = true := by
   native_decide
 
+/-- A KEYWORD SLOT IS MATCHED ON THE NAME WRITTEN, whatever that name is
+    bound to (core/go `patternsOk`, the keyword arm): a capture never
+    reads the binding, so a keyword that names a function, or a value,
+    is still its own name — which is what lets a binder take one word
+    of the language as a literal. Another word is not the keyword, and
+    neither is a group that names it. -/
+theorem a_keyword_slot_is_matched_on_the_name :
+    (let kw (name : String) := defn "f" (triple [pr "k" (.atom name)] [.typeLit TAny] [w "k"])
+     let between := defn "f" (triple [pr "n" (.atom "Atom"), pr "k" (.atom "negq"), w "x:Integer"] [.typeLit TAny] [w "x"])
+     -- the keyword names a fixture function
+     out (kw "negq" ++ [w "f", w "negq"]) == "negq/q" &&
+     -- a value
+     out ([.endMark, w "def", w "kw", .int 5, .endMark] ++ kw "kw" ++ [w "f", w "kw"]) == "kw/q" &&
+     -- nothing
+     out (kw "kw" ++ [w "f", w "kw"]) == "kw/q" &&
+     out (between ++ [w "f", w "a", w "negq", .int 5]) == "5" &&
+     out (kw "negq" ++ [w "f", w "nosuch"]) == "ERROR:signature_error" &&
+     out (kw "negq" ++ [w "f", .openParen, w "negq", .closeParen]) == "ERROR:signature_error") = true := by
+  native_decide
+
 end Boru.Core.FnSpecThm

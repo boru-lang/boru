@@ -574,6 +574,16 @@ def patternsOk (o : Oracle) (tape : List Value) (defs : Defs) (s : Sig) (positio
     | some pat, some p =>
       let isForward := idx < fwd
       let val := tape.getD p .none
+      -- A KEYWORD slot — a `/q` position whose pattern is a name — is
+      -- matched on the NAME written there, whatever that name is bound
+      -- to: a capture never reads the binding, so a keyword that names
+      -- a function, or a value, is still its own name
+      if s.isQuote idx && (match pat with | .atom _ => true | _ => false) then
+        match pat, val with
+        | .atom kw, .word w => w.name == kw
+        | .atom kw, .atom a => a == kw
+        | _, _ => false
+      else
       -- a forward word is patterned on its binding
       let val := match val with
         | .word w => if isForward then (defs.top? w.name).getD val else val
@@ -776,6 +786,10 @@ def scanAdmits (o : Oracle) (defs : Defs) (s : Sig) (fwd : Nat) (tok : Value) : 
         else if !top.isFn then false
         else bareWord w
       | none => bareWord w
+  -- A SUGAR MARKER the plan walk left — one whose role is unbound — is
+  -- a boundary: it is never an operand, except to a slot that captures
+  -- whatever is written
+  | .sugar _ _ _ _ _ _ _ => (s.raw fwd).form
   | v => (s.raw fwd).form || literal v
 
 /-- Forward positions claimed by `s`, in signature order. -/

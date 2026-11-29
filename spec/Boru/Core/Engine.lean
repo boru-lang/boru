@@ -27,6 +27,7 @@ import Boru.Core.Match
 import Boru.Core.Truth
 import Boru.Core.Infer
 import Boru.Core.Macro
+import Boru.Core.Sugar
 
 namespace Boru.Core
 
@@ -492,6 +493,9 @@ def bodyWords : Value → List String
   | .list elems _ => bodyWordsList elems
   | .parenExpr items => bodyWordsList items
   | .map entries _ => bodyWordsEntries entries
+  -- a SUGAR MARKER's parameter list and its arguments re-enter the body
+  -- when the marker is lowered, so the words in them are the body's own
+  | .sugar _ _ _ _ head _ items => bodyWordsOpt head ++ bodyWordsList items
   | _ => []
 def bodyWordsList : List Value → List String
   | [] => []
@@ -499,6 +503,29 @@ def bodyWordsList : List Value → List String
 def bodyWordsEntries : List (String × Value) → List String
   | [] => []
   | (_, v) :: es => bodyWords v ++ bodyWordsEntries es
+def bodyWordsOpt : Option Value → List String
+  | none => []
+  | some v => bodyWords v
+end
+
+mutual
+/-- The KINDS of the sugar markers a body holds, where `bodyWords` looks
+    for words — a marker's own parameter list and arguments included. -/
+def bodySugars : Value → List String
+  | .sugar kind _ _ _ head _ items => kind :: (bodySugarsOpt head ++ bodySugarsList items)
+  | .list elems _ => bodySugarsList elems
+  | .parenExpr items => bodySugarsList items
+  | .map entries _ => bodySugarsEntries entries
+  | _ => []
+def bodySugarsList : List Value → List String
+  | [] => []
+  | v :: vs => bodySugars v ++ bodySugarsList vs
+def bodySugarsEntries : List (String × Value) → List String
+  | [] => []
+  | (_, v) :: es => bodySugars v ++ bodySugarsEntries es
+def bodySugarsOpt : Option Value → List String
+  | none => []
+  | some v => bodySugars v
 end
 
 /-- WHAT A SPLICE MARKER CONTRIBUTES (core/go `SpliceExpand`): a plain
@@ -558,6 +585,14 @@ def standsForBindingWord (d : Defs) (name : String) : Bool :=
     none is a LEAF: its frame is entered with no baseline and records no
     snapshot (`bodyNeedsFrameState`). -/
 def bodyNeedsFrameState (d : Defs) (body : List Value) : Bool :=
+  -- A SUGAR MARKER steps as the word its role is bound to — a `=>`
+  -- marker IS the construction of a function — so it is judged by that
+  -- word. A marker whose role is unbound builds nothing
+  let sugarNeeds (toks : List Value) : Bool :=
+    (bodySugarsList toks).any fun kind =>
+      match Sugar.roleWord? d kind with
+      | some (.word w) => frameStateWords.contains w.name
+      | _ => false
   -- A body word can HIDE a binding word: a name bound to a splice marker
   -- splices its payload into THIS frame, so the payload's words are the
   -- body's too — through as many markers as it takes, each name once
@@ -572,10 +607,11 @@ def bodyNeedsFrameState (d : Defs) (body : List Value) : Bool :=
         else if seen.contains n then go fuel seen rest
         else match d.top? n with
           | some (.splice payload) =>
-            go fuel (n :: seen) (bodyWordsList (spliceExpand payload) ++ rest)
+            sugarNeeds (spliceExpand payload)
+              || go fuel (n :: seen) (bodyWordsList (spliceExpand payload) ++ rest)
           | _ => go fuel seen rest
   let names := bodyWordsList body
-  go (names.length + d.foldl (fun acc (_, vs) => acc + sizeList vs) 0 + 1) [] names
+  sugarNeeds body || go (names.length + d.foldl (fun acc (_, vs) => acc + sizeList vs) 0 + 1) [] names
 
 mutual
 /-- The names a body binds for itself — `def NAME` at any depth outside a
@@ -926,6 +962,23 @@ def collectWalk (nat : Natives) :
                         !(pos < b && !s.isRawSlot pos && !s.isQuote pos && forwardPatternRejects (oracleAt nat fuel e.defs) s pos v))
                 | none => viable
               collectWalk nat fuel binder e sigs viable (pos + 1) (scanIdx + 1)
+          | .sugar kind _ _ _ _ _ _ =>
+            -- A SUGAR MARKER in the window is lowered HERE, once for the
+            -- dispatch, and read again as the tokens it became (core/go
+            -- `expandScanSugar`) — but only where a still-viable overload
+            -- collects: the lowering outlives this dispatch, and a marker
+            -- no overload reaches is the next word's to lower. A
+            -- generic's marker lowers to its HEAD when a viable overload
+            -- captures a name at this position, and then a head that
+            -- cannot be written is the program's error, raised now; any
+            -- other failure leaves the marker where it is, a boundary
+            if !consumes then pure e
+            else
+              let headForm := kind == "angle" && viable.any (fun (s, _) => s.isQuote pos)
+              match Sugar.expansion e.defs headForm tok with
+              | .ok toks =>
+                collectWalk nat fuel binder { e with tape := splice e.tape scanIdx 1 toks } sigs viable pos scanIdx
+              | .error err => if headForm then throw err else pure e
           | .parenExpr items =>
             -- at a raw-capture position it stays code, for the overload
             -- that captures it
@@ -1044,13 +1097,25 @@ def stepLiteral (nat : Natives) : Nat → Engine → Except BoruError Engine
       -- a paren expression becomes its marker span and is re-stepped —
       -- unless a parked forward that captures parens raw is waiting: then
       -- it is a value like any other, and is collected as it stands
+      -- A SUGAR MARKER is lowered where it stands, as a paren expression
+      -- is opened (core/go `stepSugar`): the word its role is bound to
+      -- takes its place and is stepped from there. A generic's marker
+      -- lowers to its HEAD when a parked word is waiting to capture a
+      -- name, and to its use anywhere else. A marker that is data — one
+      -- held quoted, or one arriving at a word that captures raw — is a
+      -- value like any other
       let expands := match val with
-        | .parenExpr _ => !pendingWantsRawParen e.tape e.ptr
+        | .parenExpr _ | .sugar _ _ _ _ _ _ _ => !pendingWantsRawParen e.tape e.ptr
         | _ => false
       if expands then
         match val with
         | .parenExpr items =>
           pure { e with tape := splice e.tape valIdx 1 (.openParen :: items ++ [.closeParen]) }
+        | .sugar kind _ _ _ _ _ _ =>
+          let headForm := kind == "angle" && pendingQuoteSlot e.tape e.defs e.ptr
+          match Sugar.expansion e.defs headForm val with
+          | .ok toks => pure { e with tape := splice e.tape valIdx 1 toks }
+          | .error err => throw err
         | _ => pure e
       else
       match pendingForwardIdx e.tape e.ptr with

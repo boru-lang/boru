@@ -496,6 +496,41 @@ func coreSpecItem(t *testing.T, r *Registry, toks []string, pos int) (Value, int
 		}
 		pos++ // the ")"
 		return NewParenExpr(items), pos
+	case "g(":
+		// `g( KIND item… )` — a SUGAR MARKER (`Word/__SG`), the structural
+		// token the parser leaves for syntax that has no word of its own:
+		// stepped, it is replaced by the word the registry binds to its
+		// role. What follows the kind is the marker's payload, as the
+		// parser fills it: `force-arity N`; `mini NAME 'src'`; `type-bound
+		// item…`; `angle NAME HEAD item…`, where HEAD is the head form's
+		// parameter list, or a string — the reason there is none.
+		pos++
+		if pos >= len(toks) {
+			t.Fatalf("g( wants a kind in %s", strings.Join(toks, " "))
+		}
+		info := SugarInfo{Kind: SugarKind(toks[pos])}
+		pos++
+		if info.Kind == SugarMini || info.Kind == SugarAngle {
+			if pos >= len(toks) || toks[pos] == ")" {
+				t.Fatalf("g( %s wants a name in %s", info.Kind, strings.Join(toks, " "))
+			}
+			info.Name = toks[pos]
+			pos++
+		}
+		items := []Value{}
+		for pos < len(toks) && toks[pos] != ")" {
+			var v Value
+			v, pos = coreSpecItem(t, r, toks, pos)
+			items = append(items, v)
+		}
+		if pos >= len(toks) {
+			t.Fatalf("unclosed g( in %s", strings.Join(toks, " "))
+		}
+		pos++ // the ")"
+		if err := coreSpecSugarPayload(&info, items); err != nil {
+			t.Fatalf("%v in %s", err, strings.Join(toks, " "))
+		}
+		return NewSugar(info), pos
 	case "s(":
 		// `s( item )` — a SPLICE MARKER (`__SP`) wrapping one item: stepped
 		// with nothing waiting for it, it is replaced by its payload — a
@@ -550,6 +585,63 @@ func coreSpecItem(t *testing.T, r *Registry, toks []string, pos int) (Value, int
 		return NewImplicitMap(m), next
 	}
 	return coreSpecToken(toks[pos]), pos + 1
+}
+
+// coreSpecSugarRoles binds the SUGAR ROLES — which word a marker of each
+// kind lowers to is the host's to say, and a bare kernel says nothing. The
+// generic roles and the lambda are bound to the fixture's twins of the
+// shipped words; the modifier roles and the minilang literal to words whose
+// shape lets a row read the lowering off — a stack-form word, a forward-form
+// one, a one-argument one (the arity follows it), and a word that hands
+// back the word written after it (so the literal's kind is seen to arrive
+// as a WORD, its source as a string after it). `stack-args` is left
+// UNBOUND, as every role of a bare kernel is.
+func coreSpecSugarRoles(r *Registry) {
+	r.BindSugarWord(SugarLambda, "afn")
+	r.BindSugarWord(SugarGenHead, "genq")
+	r.BindSugarWord(SugarGenApply, "ofiq")
+	r.BindSugarWord(SugarGenDefault, "defaultq")
+	r.BindSugarWord(SugarUsurp, "sumq")
+	r.BindSugarWord(SugarForwardArgs, "addq")
+	r.BindSugarWord(SugarForceArity, "negq")
+	r.BindSugarWord(SugarMini, "qanyq")
+}
+
+// coreSpecSugarPayload fills a sugar marker's payload from the items a
+// `g( KIND … )` element wrote after its kind (and, for `mini` and `angle`,
+// its name): the arity, the literal's source, the bound's tokens, or the
+// head form — a parameter list, or the reason there is none — and the
+// use-site arguments. A kind with no payload takes no items.
+func coreSpecSugarPayload(info *SugarInfo, items []Value) error {
+	switch info.Kind {
+	case SugarForceArity:
+		if len(items) != 1 || !IsConcrete(&items[0]) || !items[0].Is(TInteger) {
+			return fmt.Errorf("g( force-arity wants one integer")
+		}
+		info.N, _ = AsInteger(items[0])
+	case SugarMini:
+		if len(items) != 1 || !IsConcrete(&items[0]) || !items[0].Is(TString) {
+			return fmt.Errorf("g( mini NAME wants one string")
+		}
+		info.Src, _ = AsString(items[0])
+	case SugarTypeBound:
+		info.Items = items
+	case SugarAngle:
+		if len(items) == 0 {
+			return fmt.Errorf("g( angle NAME wants a head: a list, or a string")
+		}
+		if IsConcrete(&items[0]) && items[0].Is(TString) {
+			info.HeadErr, _ = AsString(items[0])
+		} else {
+			info.Head = items[0]
+		}
+		info.Items = items[1:]
+	default:
+		if len(items) != 0 {
+			return fmt.Errorf("g( %s takes no items", info.Kind)
+		}
+	}
+	return nil
 }
 
 // coreSpecMakeErr is a refusal of `make` as the corpus reads it: one that
@@ -1263,6 +1355,20 @@ func coreSpecRegistry(t *testing.T) *Registry {
 		}),
 		BarrierPos: 2,
 	})
+	// ofiq is `ofq` in the shipped word's own shape — `Box of [Integer]`:
+	// the argument list collected forward, the schema taken from the stack
+	// — which is the shape the sugar markers lower to (`Name<Args>` is
+	// `( Name of [Args] )`, `X/t` is `( Type of [X] )`).
+	r.Register("ofiq", Signature{
+		Params:   []FnParam{{Name: "args", Type: TList}, {Name: "schema", Type: TAny}},
+		TypeArgs: map[int]bool{1: true},
+		Returns:  []*Type{TAny},
+		Impl: Go(func(a []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
+			return coreSpecOf(a[1], a[0], reg)
+		}),
+		BarrierPos: 1,
+	})
+	coreSpecSugarRoles(r)
 	// surfq builds a SURFACE and exposesq declares that a type exposes one
 	// — `surface {...}` and `Type exposes Surface` (lang's handlers, which
 	// are the kernel's parts put together: coreSpecSurface, coreSpecExposes).
