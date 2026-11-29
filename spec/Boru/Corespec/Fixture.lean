@@ -821,7 +821,7 @@ def fixtureNatives : Natives :=
         -- type, still answer from what their own node carries)
         if (unifyO o.unarmed v (.typeLit root)).isNone then throw refused
         else match v.untag with
-          | .int _ | .float _ | .str _ | .bool _ | .atom _ => pure ([.tagged path v.untag], d)
+          | .int _ | .float _ | .str _ | .bool _ | .atom _ | .pathon _ _ _ => pure ([.tagged path v.untag], d)
           -- an INSTANCE carries its node itself: retagged, it is the
           -- same instance at the newtype's node
           | .obj _ name cls ident fields => pure ([.obj path name cls ident fields], d)

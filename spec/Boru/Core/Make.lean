@@ -64,6 +64,46 @@ def valToString (v : Value) : Option String :=
   | .bigInt _ | .bigDec _ => none
   | _ => some (Boru.Core.valToString v.unquote)
 
+/-- MAKE A PATH (core/go `MakePathon`), of a source and the `abs`
+    option. A STRING — a string, or a value tagged with a newtype of
+    `String` — is read as a path string (`Pathon.parse`), and `abs` roots
+    it. A value of the LIST family — a list, a flexible list, a typed
+    list, a table type — is a list of segments, each written as text and
+    split on `/` (no drive is read here), and its first, where it begins
+    with `/`, roots the path; a list-family value with no elements to read
+    is the empty path. A value at `String` with no text to read — a
+    bounded string type — is the empty path too. Anything else is
+    refused. -/
+def pathon (src : Value) (abs : Bool) : M Value :=
+  let root (p : Value) : Value := match p with
+    | .pathon v _ ps => if abs then .pathon v true ps else p
+    | p => p
+  let ofList (elems : List Value) : M Value := do
+    let texts ← elems.mapM fun e =>
+      match valToString e with
+      | some t => pure t
+      | none => notSpecified "make: a big number as a path segment"
+    let rooted := abs || (texts.head?.map (·.startsWith "/")).getD false
+    pure (.pathon "" rooted (texts.flatMap (Pathon.fields (· == '/'))))
+  match src.unquote with
+  | .str s => pure (root (Pathon.parse s))
+  | .tagged p (.str s) => if conforms p TString then pure (root (Pathon.parse s)) else bad
+  | .bounded base _ _ _ _ => if conforms base TString then pure (root (Pathon.parse "")) else bad
+  | .list es _ | .typedList _ es | .flex _ (.list es _) => ofList es
+  | .table _ => ofList []
+  | .tagged p (.list es _) => if conforms p TList then ofList es else bad
+  | _ => bad
+where
+  bad : M Value := fail "type_error" "make: Pathon source must be a list or string"
+
+/-- The `abs` option, as `make` reads it for a Pathon: a Boolean that is
+    `true` — a word is not resolved (where `base` resolves one). -/
+def absOption (entries : List (String × Value)) : Bool :=
+  match entries.lookup "abs" with
+  | some (.bool b) => b
+  | some (.tagged p (.bool b)) => conforms p TBoolean && b
+  | _ => false
+
 /-- What a text reads as, as a whole number. -/
 inductive Num where
   | int (n : Int)
@@ -476,7 +516,7 @@ def make (o : Oracle) (d : Defs) (a b : Value) : M (Value × Defs) :=
       if conforms base "Scalar" then do
         let conv ← if sourceIs src base then pure src else convert src base
         match conv.untag with
-        | .int _ | .float _ | .str _ | .bool _ | .atom _ => pure (.tagged path conv.untag)
+        | .int _ | .float _ | .str _ | .bool _ | .atom _ | .pathon _ _ _ => pure (.tagged path conv.untag)
         | _ => notSpecified "make: a scalar the corpus can write is tagged here"
       else convert src path
   | _ => fail "make_error" "make: first argument must be a type literal or record type"

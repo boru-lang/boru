@@ -263,6 +263,18 @@ are the same two conversions through `make`. The flexible XML element
 Lean (`unmodelled`), and neither is a container tagged with a newtype
 of `List` or of `FlexList`.
 
+`makeq Pathon v { … }` makes a PATH — a volume (a Windows drive, or
+none), whether it is rooted, and its segments — of a path string or of a
+list of segments, `abs: true` rooting it. A bare kernel makes one only
+through the options form: the two-operand `makeq Pathon v` is the Micron
+family's, which the base layer installs, and is `unsupported` here. For
+the same reason a path has no exact or deep equality of its own in a
+bare kernel — it is equal to nothing, itself included — though the
+unifier compares its content and a path tagged with a newtype is
+compared by its print (NUR506). A row writes the options as `{ … }`: in
+`{q … }` the value `true` is a WORD, which `abs` does not resolve (where
+`base` does).
+
 `classq {q field: … }` builds a CLASS — what `class {...}` runs: each
 field resolved by the same rule, and the class minted as a node under
 `Class` with an identity of its own. `subq {q field: … } Parent` builds
@@ -669,7 +681,7 @@ than silently re-baselined. Each runner also **fails a row whose `go` and
 belongs in, or this stops being an honest debt list. Shrink-only, exactly as
 `parser/spec/divergent.tsv` is.
 
-It holds **4076 rows**. 3992 are a mechanism `core/ts` does not have at
+It holds **4192 rows**. 4108 are a mechanism `core/ts` does not have at
 all: closures (61 rows, the `afn` fixture — and, for an anonymous
 function of no parameters and the application that calls it, the
 `afn0q` and `applyq` fixtures; two of them NUR417, pinned as the kernel
@@ -929,7 +941,10 @@ arguments — a typed map copied as it is read, and a resource's instance,
 which is no mutable default), with 15 more for a default that is
 mutable handed out fresh, 14 for an instance's field
 read through `dot`, and 6 for a record or an options pattern that waits
-for a pending operand.
+for a pending operand; and a path (116 rows, `makeq Pathon` with an
+options map: the parse, the print, the natural path order, a path with
+no equality of its own in a bare kernel, the unifier, a singleton of a
+path, and a path as text).
 Forty-four are a difference in
 a mechanism both have:
 `core/ts` puts a list argument's quoted BINDING in the args list, where

@@ -79,11 +79,12 @@ def isTypeBody : Value → Bool
     it. -/
 def isLiteralBody : Value → Bool
   | .none | .int _ | .bigInt _ | .bigDec _ | .float _ | .str _ | .bool _ | .atom _
-  | .list _ _ | .map _ _ => true
+  | .pathon _ _ _ | .list _ _ | .map _ _ => true
   -- a tagged scalar is a literal where its newtype still sits under a
-  -- scalar family; tagged with a newtype of a type above them, it is not
+  -- scalar family — the Micron family, a path's, among them; tagged with
+  -- a newtype of a type above them, it is not
   | .tagged path _ =>
-    ["Scalar/Number", TString, TBoolean, TAtom].any (conforms path ·)
+    ["Scalar/Number", TString, TBoolean, TAtom, "Scalar/Micron"].any (conforms path ·)
   | _ => false
 
 /-- The path of an anonymous newtype, given its name: the same node — the

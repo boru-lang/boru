@@ -39,13 +39,17 @@ def resolveWordValueWith (types : String → Option Value) : Value → Value
         | none => .atom w.name
   | v => v
 
-/-- IS A VALUE EXACTLY EQUAL TO ITSELF? Every value is, but a NaN — a
+/-- IS A VALUE EXACTLY EQUAL TO ITSELF? Every value is, but a PATH in a
+    bare kernel (`Equal.lean`) and a NaN — a
     Float read as a Float: plain, or under a newtype of `Float`. (Under
     a newtype of `Number` it is read as zero, NUR505, and under one of
     `Scalar` by its print, NUR506: equal to itself both ways.) -/
 def equalToItself : Value → Bool
   | .float f => !f.isNaN
   | .tagged path (.float f) => !(conforms path TFloat && f.isNaN)
+  -- and a PATH, in a bare kernel: it has no equality of its own — though
+  -- one tagged with a newtype has its print's (NUR506)
+  | .pathon _ _ _ => false
   | _ => true
 
 /-- DID RESOLVING LEAVE EVERY ALTERNATIVE WHAT IT WAS, as the exact

@@ -12,7 +12,7 @@
 
   ADR-015 — canon always round-trips.
 -/
-import Boru.Core.Value
+import Boru.Core.Pathon
 
 namespace Boru.Core
 
@@ -80,6 +80,7 @@ def rawPayload : Value → String
   | .str s => s
   | .bool b => if b then "true" else "false"
   | .atom name => name
+  | .pathon v a ps => Pathon.render v a ps
   | _ => ""
 
 /-- A PARAMETER'S SPEC AS GO DUMPS IT, field by field: the name, the
@@ -206,6 +207,8 @@ def canon : Value → String
   | .str s => canonString s
   | .bool b => if b then "true" else "false"
   | .atom name => name ++ "/q"
+  -- a PATH is written as it prints
+  | .pathon v a ps => Pathon.render v a ps
   -- A FLEXIBLE CONTAINER is written as the conversion that makes one
   -- (core/go `CanonValue`): a plain `[...]` would read back as a plain
   -- list, and lose what it was
@@ -371,6 +374,7 @@ def debugValue : Value → String
   | .table fields => "table{" ++ " ".intercalate (debugEntries fields) ++ "}"
   | .str s => "'" ++ s ++ "'"
   | .atom name => name
+  | .pathon v a ps => Pathon.render v a ps
   | .parenExpr items => "paren([" ++ " ".intercalate (debugList items) ++ "])"
   | .list elems _ => "[" ++ " ".intercalate (debugList elems) ++ "]"
   | .map entries _ => "{" ++ " ".intercalate (debugEntries entries) ++ "}"

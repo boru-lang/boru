@@ -85,6 +85,8 @@ def truthOf (v : Value) : Bool :=
   | .enumOf alts => !rendersFalse (v.size + 1) (.disjunct alts)
   | .atom name => name != "false" && !name.isEmpty
   | .word w => w.name != "false" && !w.name.isEmpty
+  -- a PATH is tested by its print: the empty path is false
+  | .pathon v a ps => Pathon.render v a ps != ""
   | _ => true
 
 /-- Is the value true? A TAGGED value is read by where its tag sits: under
