@@ -4140,3 +4140,12 @@ run ; def g ( fn [q [q y: i( 'a' p( 1 ) ) ] [q Any ] [q y ] ] ) ; g/v	fn [[y:Any
 run { k: i( 'a' p( 5 ) ) }	{k:'a5'}	{k:`a${5}`}	CODE: core/ts leaves a map member that is a template as data; Go steps the member, and the template is evaluated
 run [q i( 'a' p( ) ) ]	[`a`]	[`a${}`]	CODE: core/ts prints a hole with no tokens as `${}`; Go prints nothing for it
 run i( p( negq/v ) )	'fn negq(Integer)'	'fn (Integer)'	RENDER: a function written into a template is each engine's own summary — Go's has the function's name
+
+# --- a splice that holds a reach; a tagged value written as text -------------------
+run def m {q a: 1 } ; def x s( [q r( m . a ) ] ) ; x	1	m.a	at the pointer it fires, and the reach is run
+run ; typeq N ( refineq Integer ) ; i( p( tagq N 5 ) )	'5'	ERROR:undefined_word	THE TYPE A VALUE CARRIES CHOOSES HOW IT IS WRITTEN: tagged with a newtype of its own family, a payload is written as it is
+run ; typeq N ( refineq Number ) ; i( p( tagq N 5 ) )	'N({5})'	ERROR:undefined_word	tagged with a newtype ABOVE its family — of `Number` — it is no Integer to this rule, and is written as the engine prints a tagged value
+run ; typeq N ( refineq Scalar ) ; i( p( tagq N 'a' ) )	'N({a})'	ERROR:undefined_word	a string under a newtype of `Scalar` the same
+run ; typeq N ( refineq String ) ; i( p( tagq N 'a' ) )	'a'	ERROR:undefined_word	under a newtype of `String`, its text
+run ; typeq N ( refineq Scalar ) ; i( p( tagq N true ) )	'N({true})'	ERROR:undefined_word	a Boolean
+run ; typeq N ( refineq Integer ) ; typeq M ( refineq N ) ; i( p( tagq M 5 ) )	'5'	ERROR:undefined_word	a newtype of a newtype is under the family still

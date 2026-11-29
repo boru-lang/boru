@@ -575,16 +575,30 @@ end
     hole writes what it left: a string is its text, an atom and a word
     their name, a number and a Boolean as they are written; anything
     else — a container, a function, a type, `none` — as the engine's own
-    value print has it. -/
+    value print has it.
+
+    The TYPE the value carries chooses: a value tagged with a newtype is
+    written as its payload is only where the tag sits under the
+    payload's own family — a newtype of `Integer` over 5 is `5`. Tagged
+    with a type above it — a newtype of `Number`, of `Scalar`, of `Any`
+    — it is no Integer to this rule, and is written as the engine prints
+    a tagged value. -/
 def valToString (v : Value) : String :=
   if !v.isConcrete then debugValue v
-  else match v.untag with
+  else match v with
+    | .tagged path inner =>
+      (match inner.untag with
+       | .str s => if conforms path TString then s else debugValue v
+       | .int n => if conforms path TInteger then toString n else debugValue v
+       | .bool b => if conforms path TBoolean then (if b then "true" else "false") else debugValue v
+       | .atom n => if conforms path TAtom then n else debugValue v
+       | _ => debugValue v)
     | .str s => s
     | .atom n => n
     | .int n => toString n
     | .bool b => if b then "true" else "false"
     | .word w => w.name
-    | _ => debugValue v
+    | v => debugValue v
 
 /-- WHAT A REACH LOWERS TO (core/go `lowerReach`): its receiver's tokens,
     then for each segment the word `dot` — or `dotr`, the strict one —
@@ -607,13 +621,14 @@ def spliceExpand : Value → List Value
   | v => [v]
 
 /-- A DATA splice (core/go `spliceIsData`): what it contributes is plain
-    values at the top level — no word, no paren expression, no marker. It
+    values at the top level — no word, no paren expression, no reach, no
+    template, no splice marker. It
     gives the same values wherever it stands, so a word bound to one may
     be read as the group `(w)`. A CODE-bearing splice is a macro that runs
     against the live stack, and is never grouped. -/
 def spliceIsData (payload : Value) : Bool :=
   (spliceExpand payload).all fun v => match v with
-    | .word _ | .parenExpr _ | .splice _ => false
+    | .word _ | .parenExpr _ | .splice _ | .reach _ _ _ _ | .interp _ => false
     | _ => true
 
 /-- Is `name` bound to a data splice. -/

@@ -1753,3 +1753,11 @@ run g( force-arity 2 ) i( 'a' )	-2 'a'	after a modifier marker it is the next to
 run def f fn( n Integer Any [ i( 'n=' p( n ) ) ] ) ; f 5	'n=5'	in a function's body a hole reads the parameter
 run def f fn( n Integer Any [ i( 'n=' p( n ) ) ] ) ; f/v	fn [[n:Integer][Any][`n=${n}`]]	and the body prints the template as it was written
 run i( p( def q 5 ) 'k' ) q	'k' 5	what a hole binds stays bound
+
+# --- a splice that holds a template or a reach -------------------------------------
+run def x s( [q i( 'a' ) ] ) ; addq 1 x	ERROR:signature_error	A SPLICE THAT HOLDS A TEMPLATE IS CODE, NOT DATA: a name bound to it is not read as the group `(x)` where a word collects — it is a boundary there, as a word bound to any code-bearing splice is
+run def q 5 ; def x s( [q i( p( q ) p( undef q ) ) ] ) ; dupq x	ERROR:undefined_word	so its holes are run each time it fires, not once before the call: here the second firing finds `q` unbound
+run def x s( [q i( 'a' ) ] ) ; x	'a'	at the pointer it fires, and the template is evaluated
+run def x s( [q 5 ] ) ; addq 1 x	6	a DATA splice is the group: its value is the operand
+run def m {q a: 1 } ; def x s( [q r( m . a ) ] ) ; addq 1 x	ERROR:signature_error	a splice that holds a REACH is code too
+run def m {q a: 1 } ; def x s( r( m . a ) ) ; addq 1 x	ERROR:signature_error	one that IS a reach the same

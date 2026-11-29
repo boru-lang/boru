@@ -564,7 +564,7 @@ than silently re-baselined. Each runner also **fails a row whose `go` and
 belongs in, or this stops being an honest debt list. Shrink-only, exactly as
 `parser/spec/divergent.tsv` is.
 
-It holds **2906 rows**. 2847 are a mechanism `core/ts` does not have at
+It holds **2913 rows**. 2854 are a mechanism `core/ts` does not have at
 all: closures (61 rows, the `afn` fixture — and, for an anonymous
 function of no parameters and the application that calls it, the
 `afn0q` and `applyq` fixtures; two of them NUR417, pinned as the kernel
@@ -767,7 +767,8 @@ has it); and an interpolated string where only the Go and Lean runners
 have the word beside it (15 rows: at a slot that captures what is
 written, in a closure, a region, a branch, a loop — with the signal a
 hole lets out — as a reach's computed key, and in a parameter's type
-slot). Twenty are a difference in a mechanism both have:
+slot), with 6 more for a tagged value written into a template — the tag
+chooses how — and one for a splice that holds a reach, fired. Twenty are a difference in a mechanism both have:
 `core/ts` puts a list argument's quoted BINDING in the args list, where
 the kernel puts the argument (two rows), and hands a waiting word the
 paren expression a name is bound to as code, where the kernel runs it as

@@ -71,6 +71,15 @@ theorem a_value_is_written_as_text :
      valToString (.map [("a", int 1)] false) == "{a:1}" &&
      valToString (.disjunct [int 1, int 2]) == "1 tor 2" &&
      out [tmpl [hole [.str "q"], hole [.atom "foo"], hole [w "true"], hole [int 5]]] == "'qfootrue5'" &&
+     -- the type a value carries chooses: a tag under the payload's own
+     -- family is written as the payload; a tag above it is not
+     (let tagged (base : TypeId) (payload : Value) : List Value :=
+        [.endMark, w "typeq", w "N", .openParen, w "refineq", .typeLit base, .closeParen, .endMark,
+         tmpl [hole [w "tagq", w "N", payload]]]
+      out (tagged TInteger (int 5)) == "'5'" &&
+      out (tagged "Scalar/Number" (int 5)) == "'N({5})'" &&
+      out (tagged "Scalar" (.str "a")) == "'N({a})'" &&
+      out (tagged TString (.str "a")) == "'a'") &&
      out [tmpl [hole [pend [w "addq", int 1, int 2]]]] == "'[3]'" &&
      out [tmpl [hole [.word { name := "negq", forceVal := true }]]] == "'fn negq(Integer)'") = true := by
   native_decide
@@ -90,6 +99,21 @@ theorem a_template_in_a_window_is_evaluated_before_the_match :
      out [w "formq", tmpl [.str "a", hole [int 5]]] == "['a5']" &&
      out [w "rawpq", tmpl [.str "a", hole [int 5]]] == "['a5']" &&
      out [w "addq", int 1, int 2, tmpl [.str "c"]] == "3 'c'") = true := by
+  native_decide
+
+/-- A SPLICE THAT HOLDS A TEMPLATE — OR A REACH — IS CODE, NOT DATA
+    (core/go `spliceIsData`): a name bound to it is not read as the
+    group `(x)` where another word collects, so what it holds is run
+    each time the splice fires and never once before the call. -/
+theorem a_splice_that_holds_a_template_is_code :
+    (spliceIsData (quot [tmpl [.str "a"]]) == false &&
+     spliceIsData (tmpl [.str "a"]) == false &&
+     spliceIsData (quot [.reach [w "m"] [false] [w "a"] true]) == false &&
+     spliceIsData (quot [int 5]) == true &&
+     (let bind (payload : Value) : List Value := [.endMark, w "def", w "x", .splice payload, .endMark]
+      out (bind (quot [int 5]) ++ [w "addq", int 1, w "x"]) == "6" &&
+      out (bind (quot [tmpl [.str "a"]]) ++ [w "addq", int 1, w "x"]) == "ERROR:signature_error" &&
+      out (bind (quot [tmpl [.str "a"]]) ++ [w "x"]) == "'a'")) = true := by
   native_decide
 
 /-- HELD AS DATA A TEMPLATE IS NOT EVALUATED — in a list nothing
