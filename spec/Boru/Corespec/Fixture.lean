@@ -282,7 +282,7 @@ private def classOf (word : String) (d : Defs) (fieldsVal : Value) (parent : Opt
     of [B]` is the type of the types under `B`. -/
 private def ofSchema (o : Oracle) (d : Defs) (head args : Value) : Except BoruError (List Value × Defs) := do
   let elems ← match args.unquote with
-    | .list xs _ => pure xs
+    | .list xs _ | .flex _ (.list xs _) => pure xs
     | .typedList _ (x :: xs) => pure (x :: xs)
     | _ => throw { code := "type_error", detail := "ofq: a concrete list of type arguments" }
   let bound (name : String) (v : Value) : Value := (d.top? name).getD (resolveWordsDeep v)

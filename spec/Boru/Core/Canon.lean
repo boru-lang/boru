@@ -209,7 +209,9 @@ def canon : Value → String
   -- A FLEXIBLE CONTAINER is written as the conversion that makes one
   -- (core/go `CanonValue`): a plain `[...]` would read back as a plain
   -- list, and lose what it was
-  | .flex _ (.list elems _) => "(flex [" ++ " ".intercalate (canonChildren none elems) ++ "])"
+  -- (each element on its own: a group modifier's marker is not folded
+  -- onto the element after it, as it is in a plain list's print)
+  | .flex _ (.list elems _) => "(flex [" ++ " ".intercalate (canonEach elems) ++ "])"
   | .flex _ (.map entries _) => "(flex {" ++ " ".intercalate (canonEntries entries) ++ "})"
   | .flex _ inner => canon inner
   | .list elems _ => "[" ++ " ".intercalate (canonChildren none elems) ++ "]"
@@ -543,6 +545,17 @@ def canonChildren (pending : Option (String × String)) : List Value → List St
     | none => match v.groupModifier? with
       | some ma => canonChildren (some ma) vs
       | none => one :: canonChildren none vs
+
+/-- Each element on its own, a union between parentheses (core/go
+    `canonChild`) — with no group modifier folded onto the element after
+    it. -/
+def canonEach : List Value → List String
+  | [] => []
+  | v :: vs =>
+    (match v with
+     | .disjunct alts => "(" ++ " tor ".intercalate (canonAlts alts) ++ ")"
+     | .enumOf alts => "(" ++ " tor ".intercalate (canonAlts alts) ++ ")"
+     | v => canon v) :: canonEach vs
 
 /-- A plain token sequence (a fn body). -/
 def canonSeq (pending : Option (String × String)) : List Value → List String

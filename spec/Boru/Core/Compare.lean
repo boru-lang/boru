@@ -332,6 +332,20 @@ def sameValue : Value → Value → Bool
     ta == tb && aa.map (fun (k, v) => (k, debugValue v)) == ab.map (fun (k, v) => (k, debugValue v)) && sameKids ca cb
   | a, b => a == b
 
+/-- A value with every FLEXIBLE container in it read as the plain one of
+    its family — what a print shows of it. -/
+def stripFlex : Nat → Value → Value
+  | 0, v => v
+  | fuel + 1, v =>
+    match v with
+    | .flex _ inner => stripFlex fuel inner
+    | .list es e => .list (es.map (stripFlex fuel)) e
+    | .map es e => .map (es.map fun (k, x) => (k, stripFlex fuel x)) e
+    | .typedList c es => .typedList c (es.map (stripFlex fuel))
+    | .typedMap c es => .typedMap c (es.map fun (k, x) => (k, stripFlex fuel x))
+    | .quoted x => .quoted (stripFlex fuel x)
+    | v => v
+
 mutual
 /-- Value equality as a disjunct's alternatives are deduplicated by
     (core/go/equal.go `ValuesEqual`): structural, and for maps
@@ -365,6 +379,12 @@ def valuesEqual : Nat → Value → Value → Bool
         && listsEqual fuel ca cb
     | .typedList ca _, .typedList cb _ => ca.typeOf == cb.typeOf && valuesEqual fuel ca cb
     | .typedMap ca _, .typedMap cb _ => ca.typeOf == cb.typeOf && valuesEqual fuel ca cb
+    -- two UNIONS are compared as the kernel prints their payloads
+    -- (core/go `valuesEqualDefault`, its last arm), where a flexible
+    -- container prints as the plain one of its family
+    | .disjunct xs, .disjunct ys | .enumOf xs, .enumOf ys =>
+      xs.length == ys.length && (xs.zip ys).all fun (x, y) =>
+        stripFlex (x.size + 1) x == stripFlex (y.size + 1) y
     | x, y => sameValue x y
 def listsEqual : Nat → List Value → List Value → Bool
   | 0, _, _ => false

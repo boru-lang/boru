@@ -5597,3 +5597,22 @@ run ; def h ( fn [q [q m: p( makeq Options {q a: 1 } ) ] [q Any ] [q m ] ] ) ; h
 run ; def h ( fn [q [q m: p( makeq Options {q a: 1 } ) ] [q Any ] [q m ] ] ) ; { a: p( negq 5 ) } h	{a:-5}	ERROR:undefined_word	from the stack the same
 run ; def h ( fn [q [q m: p( recq [q {q a: Integer } ] ) ] [q Any ] [q m ] ] ) ; h { a: p( negq 5 ) }	{a:-5}	ERROR:undefined_word	A RECORD PATTERN the same
 run ; def h ( fn [q [q m: p( recq [q {q a: Integer } ] ) ] [q Any ] [q m ] ] ) ; h { a: p( dupq 'x' ) }	ERROR:signature_error	ERROR:undefined_word	and refuses what the field does not take
+
+# --- flexible containers: every reader reads one -----------------------------------
+# A flexible container is read wherever a container of its family is: as the
+# options of `make`, as the parameters of `gen` and the arguments of `of`. A
+# typed map is copied as a reader has it, and a resource's instance is no
+# mutable default: it keeps its identity.
+run flexq {: Integer a: 1 a: 2 }	(flex {a:2})	ERROR:undefined_word	a typed map is copied as a reader has it: a key written twice is the last value written under it
+run ( flexq {: Integer a: 1 a: 2 } ) dot a	2	ERROR:undefined_word	
+run makeq FlexMap {: Integer a: 1 a: 2 }	(flex {a:2})	ERROR:undefined_word	`make FlexMap` the same
+run makeq List [q 1 ] ( flexq {q } )	[1]	ERROR:undefined_word	a flexible map is OPTIONS as the map it is
+run makeq ( recq [q {q a: Integer } ] ) {q } ( flexq { base: true } )	{a:0}	ERROR:undefined_word	and its `base` is read
+run ; typeq Bx ( genq ( flexq [q T ] ) classq {q value: T } ) ; makeq ( ofq Bx [q Integer ] ) {q value: 42 }	Bx of [Integer]{value:42}	ERROR:undefined_word	a flexible list of type PARAMETERS
+run ofq Type ( flexq [q Integer ] )	Integer/t	ERROR:undefined_word	a flexible list of type ARGUMENTS
+run ; typeq Bx ( genq [q T ] classq {q value: T } ) ; ofq Bx ( flexq [q Integer ] )	object<Bx of [Integer]>{value:Integer}	ERROR:undefined_word	
+run ; def r ( makeq Resource {q kind: 'k' } ) ; typeq C ( classq { a: p( r ) } ) ; ( ( makeq C {q } ) dot a ) eqq r	true	ERROR:undefined_word	A RESOURCE'S INSTANCE as a class field's default is handed out as it is: no mutable default
+run ; def r ( makeq Entity {q kind: 'k' spec: 's' entity: 'e' } ) ; typeq C ( classq { a: p( r ) } ) ; ( ( makeq C {q } ) dot a ) eqq r	true	ERROR:undefined_word	an Entity's the same
+run ; def r ( makeq Resource {q kind: 'k' } ) ; def h ( fn [q [q m: p( makeq Options { a: p( r ) } ) ] [q Any ] [q ( m dot a ) eqq r ] ] ) ; h {q }	true	ERROR:undefined_word	and at an options slot
+run ( flexq [q g( usurp ) 1 ] )	(flex [sugar(usurp) 1])	ERROR:undefined_word	a flexible list prints each element on its own: a group modifier's marker is not folded onto the next
+run ( enumq [q [q 9 ] ] ) eqq ( enumq ( flexq [q [q 9 ] ] ) )	true	ERROR:undefined_word	two enumerations are compared as their alternatives print: a flexible list as the plain one

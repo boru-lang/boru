@@ -226,7 +226,7 @@ def genEntry (run : Runner) (d : Defs) (seen : List String) (entry : Value) :
 def genList (run : Runner) (d : Defs) (params : Value) : Except BoruError (List Value × Defs) := do
   let bad : BoruError := { code := "gen_error", detail := "gen: a list of at least one type parameter" }
   let elems ← match params.unquote with
-    | .list xs _ => pure xs
+    | .list xs _ | .flex _ (.list xs _) => pure xs
     | .typedList _ xs => pure xs
     | _ => throw bad
   if elems.isEmpty then throw bad
@@ -729,7 +729,8 @@ def makeWithOpts (o : Oracle) (d : Defs) (args : List Value) : Except BoruError 
   let bad (detail : String) : Except BoruError (Value × Defs) := throw { code := "make_error", detail := detail }
   if opts?.isNone || !conforms opts.typeOf TMap then bad "make: options must be a map"
   else
-    match opts with
+    -- (a flexible map is options as the map it is)
+    match opts.unflex with
     | .map entries _ =>
       let useBase := match (entries.lookup "base").map resolveWordValue with
         | some (.bool true) => true

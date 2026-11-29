@@ -669,7 +669,7 @@ than silently re-baselined. Each runner also **fails a row whose `go` and
 belongs in, or this stops being an honest debt list. Shrink-only, exactly as
 `parser/spec/divergent.tsv` is.
 
-It holds **4063 rows**. 3979 are a mechanism `core/ts` does not have at
+It holds **4076 rows**. 3992 are a mechanism `core/ts` does not have at
 all: closures (61 rows, the `afn` fixture — and, for an anonymous
 function of no parameters and the application that calls it, the
 `afn0q` and `applyq` fixtures; two of them NUR417, pinned as the kernel
@@ -923,8 +923,11 @@ of a flexible source — among them the options form that converts
 nothing, NUR525, the kind of container a flexible one is met into,
 NUR523, a newtype child that leaves a flexible list's members
 alone, NUR524, and a default the unifier hands out as the type's own
-container, NUR521, each pinned as the kernel has it), with 15 more for
-a default that is mutable handed out fresh, 14 for an instance's field
+container, NUR521, each pinned as the kernel has it, and 13 for the
+readers that take one — `make`'s options, `gen`'s parameters, `of`'s
+arguments — a typed map copied as it is read, and a resource's instance,
+which is no mutable default), with 15 more for a default that is
+mutable handed out fresh, 14 for an instance's field
 read through `dot`, and 6 for a record or an options pattern that waits
 for a pending operand.
 Forty-four are a difference in

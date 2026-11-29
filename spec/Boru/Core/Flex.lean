@@ -23,7 +23,7 @@
   Not specified here: the flexible XML element (`FlexXml`), and the WEAK
   forms, whose members the collector may take away.
 -/
-import Boru.Core.Match
+import Boru.Core.Equal
 
 namespace Boru.Core
 namespace Flex
@@ -46,7 +46,9 @@ def read (v : Value) : Read :=
   | .list es _ | .flex _ (.list es _) => .list es
   | .map es _ | .pairs es | .flex _ (.map es _) => .map es
   | .typedList _ es => if es.isEmpty then .refused else .list es
-  | .typedMap _ es => if es.isEmpty then .refused else .map es
+  -- (a typed map is read as a reader has it: a key written twice is the
+  -- last value written under it — core/go `AsMap`)
+  | .typedMap _ es => if es.isEmpty then .refused else .map (Equal.lastWins es)
   | .record _ | .options _ | .table _ => .refused
   | .xml _ _ _ => .element
   | _ => .other
@@ -144,7 +146,8 @@ def node (v : Value) : Value := plainCopy (v.size + 2) v
 
 A class's field and an options type's field may be a DEFAULT — a value
 — and a default may be, or hold, something a program can change in
-place: a flexible container, an instance. Handing the type's one value
+place: a flexible container, an instance of a class. (An instance of a
+resource type is not one: it keeps its identity.) Handing the type's one value
 to everything made of it would have them all share it. So a default is
 handed out FRESH (core/go `FreshenDefault`): every flexible container
 in it, and every instance, is another — the same members, an identity
@@ -160,7 +163,11 @@ def holdsMutable : Nat → Value → Bool
   | 0, _ => false
   | fuel + 1, v =>
     match v.unquote with
-    | .flex _ _ | .obj _ _ _ _ _ => true
+    | .flex _ _ => true
+    -- an instance of a CLASS; a resource's instance is no shared state
+    -- to the rule (core/go `containsSharedMutable` asks for a class
+    -- instance), and keeps its identity
+    | .obj path _ _ _ _ => !conforms path "Ideal/Resource"
     | .list es _ | .typedList _ es => holdsMutableList fuel es
     | .map es _ | .pairs es | .typedMap _ es => holdsMutableEntries fuel es
     | _ => false
@@ -193,9 +200,11 @@ def freshenAt : Nat → Defs → Value → Value × Defs
         let (i, d) := d.freshIdent
         (.flex i (.map es e), d)
       | .obj path name cls _ fields =>
-        let (fields, d) := freshenEntries fuel d fields
-        let (i, d) := d.freshIdent
-        (.obj path name cls i fields, d)
+        if conforms path "Ideal/Resource" then (v, d)
+        else
+          let (fields, d) := freshenEntries fuel d fields
+          let (i, d) := d.freshIdent
+          (.obj path name cls i fields, d)
       | .list es e => let (es, d) := freshenList fuel d es; (.list es e, d)
       | .typedList c es => let (es, d) := freshenList fuel d es; (.typedList c es, d)
       | .map es e => let (es, d) := freshenEntries fuel d es; (.map es e, d)

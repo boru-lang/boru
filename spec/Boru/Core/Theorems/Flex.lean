@@ -132,6 +132,11 @@ theorem what_flex_leaves_and_what_it_refuses :
      flexOf (.options [("a", .int 1)]) == .error "flex: cannot make a flex copy of a type" &&
      flexOf (.table [("a", lit TInteger)]) == .error "flex: cannot make a flex copy of a type" &&
      flexOf (l [.typedList (lit TInteger) []]) == .error "flex: cannot make a flex copy of a type" &&
+     -- a typed map is copied as a reader has it: a key written twice is
+     -- the last value written under it
+     (match flexOf (.typedMap (lit TInteger) [("a", .int 1), ("a", .int 2)]) with
+      | .ok (.flex _ inner) => inner == m [("a", .int 2)]
+      | _ => false) &&
      -- the flexible element is not specified
      flexOf (.xml "p" [] []) == .error "unmodelled") = true := by
   native_decide
@@ -436,8 +441,14 @@ theorem a_mutable_default_is_handed_out_fresh :
      (match fresh inst with
       | .obj p n c i [(_, .flex j _)] => p == "Ideal/Class/C" && n == "C" && c == 9 && i != 4 && j != 5
       | _ => false) &&
-     -- nothing mutable inside: itself
+     -- nothing mutable inside: itself — and a RESOURCE's instance is no
+     -- mutable state: it keeps its identity
      fresh (l [.int 1, m [("a", .str "x")]]) == l [.int 1, m [("a", .str "x")]] &&
+     (let r : Value := .obj "Ideal/Resource" "Resource" 36 4 [("kind", .str "k")]
+      fresh r == r && !Flex.holdsMutable 9 r &&
+      (match fresh (l [r, fl 1 []]) with
+       | .list [r', .flex j _] _ => r' == r && j != 1
+       | _ => false)) &&
      fresh (.int 5) == .int 5 &&
      Flex.holdsMutable 9 inst && Flex.holdsMutable 9 (l [fl 1 []]) && !Flex.holdsMutable 9 (l [.int 1])) =
     true := by
@@ -517,6 +528,9 @@ theorem a_flexible_container_is_read_as_its_family :
      out [.interp [.str "v=", grp [w "flexq", l [.int 1, .int 2]]]] == "'v=[1 2]'" &&
      out [w "fn", f (l [l [w "m:Any"], l [w "Any"], l [w "m"]])] == "ERROR:fn_invalid_spec" &&
      out [w "recq", f (l [m [("a", lit TInteger)]])] == "ERROR:recq_invalid_spec" &&
+     -- `make`'s options, `of`'s arguments
+     out [w "makeq", lit TList, l [.int 1], f (m [])] == "[1]" &&
+     out [w "ofq", lit "Type", f (l [lit TInteger])] == "Integer/t" &&
      out [w "classq", f (m [("a", lit TInteger)])] == "ERROR:classq_invalid_spec") = true := by
   native_decide
 
