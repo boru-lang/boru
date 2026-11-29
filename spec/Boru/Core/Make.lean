@@ -1,7 +1,10 @@
 /-
   Boru.Core.Make — `make` (core/go/core_make.go `MakeHandler`).
 
-  `make T v` builds a value of the type `T` from the source `v`.
+  `make T v` builds a value of the type `T` from the source `v`. (The
+  shipped word is SIX handlers under one name; this is the general one,
+  and what the others add — the Node targets, the forms with an options
+  map — is in `Generic.lean`, "`make`, as the word has it".)
 
     * Over a RECORD TYPE it builds an INSTANCE — a plain map holding
       exactly the record's fields, in the record's order. The source is a
@@ -185,11 +188,34 @@ def setKey (acc : List (String × Value)) (k : String) (v : Value) : List (Strin
   if (acc.lookup k).isSome then acc.map (fun (k', v') => if k' == k then (k', v) else (k', v'))
   else acc ++ [(k, v)]
 
+/-- THE BASE VALUE OF A FIELD'S TYPE (core/go `BaseValueForConstraint`):
+    what a field left out is given under `make`'s `base` option. A bare
+    type is its base value (core/go `BaseValue`: zero, the empty string,
+    `false`, the empty list and map, `None`, the atom of no name) — a
+    newtype its base's, untagged; a union is the base value of its
+    first alternative that is a type, and `None` where it has none. A
+    type with no base value — `Any`, `Scalar`, a class — and a field
+    that is no bare type and no union, are refused. -/
+def baseForField (c : Value) : M Value :=
+  let ofType (t : TypeId) : M Value :=
+    match FnSpec.baseValue t with
+    | some v => pure v
+    | none => fail "type_error" ("make: no base value for " ++ leafOf t)
+  match c with
+  | .disjunct alts | .enumOf alts =>
+    match alts.find? (·.isTypeLiteral) with
+    | some alt => ofType alt.typeOf
+    | none => pure (.typeLit TNone)
+  | c =>
+    if c.isBareTypeNode then ofType c.typeOf
+    else fail "type_error" "make: no base value for the field's type"
+
 /-- FILL A RECORD'S FIELDS FROM NAMED VALUES: a name the record does not
     have is refused; each field, in the record's order, takes its value
     made to the field type, or `None` where it was left out and the field
     type admits `None`. -/
-def fill (o : Oracle) (d : Defs) (fields provided : List (String × Value)) : M (List (String × Value)) := do
+def fill (o : Oracle) (d : Defs) (fields provided : List (String × Value)) (useBase : Bool := false) :
+    M (List (String × Value)) := do
   match provided.find? (fun (k, _) => (fields.lookup k).isNone) with
   | some (k, _) => fail "make_error" ("make: unknown field " ++ k)
   | none => pure ()
@@ -197,12 +223,15 @@ def fill (o : Oracle) (d : Defs) (fields provided : List (String × Value)) : M 
     match provided.lookup k with
     | some v => do pure (k, ← fieldValue o d v c)
     | none =>
-      if (unifyO o.unarmed c (.typeLit TNone)).isSome then pure (k, .typeLit TNone)
+      -- under the `base` option a field left out is its type's BASE VALUE
+      if useBase then do pure (k, ← baseForField c)
+      else if (unifyO o.unarmed c (.typeLit TNone)).isSome then pure (k, .typeLit TNone)
       else fail "make_error" ("make: missing field " ++ k)
 
 /-- MAKE A RECORD INSTANCE (core/go `MakeRecordR`): a plain map of the
     record's fields. -/
-def record (o : Oracle) (d : Defs) (fields : List (String × Value)) (src : Value) : M Value := do
+def record (o : Oracle) (d : Defs) (fields : List (String × Value)) (src : Value) (useBase : Bool := false) :
+    M Value := do
   -- a typed list hands over the elements it holds, as a list does; and
   -- a TABLE TYPE written out — a value at `List` — is read as the list
   -- its node says it is, with no elements (NUR461, as the kernel has
@@ -212,7 +241,7 @@ def record (o : Oracle) (d : Defs) (fields : List (String × Value)) (src : Valu
     | .table _ => Value.list [] false
     | s => s
   match src with
-  | .map provided _ => pure (.map (← fill o d fields provided) false)
+  | .map provided _ => pure (.map (← fill o d fields provided useBase) false)
   | .list elems _ =>
     let isMap (v : Value) : Bool := match v.unquote with | .map _ _ => true | _ => false
     let mapFamily (v : Value) : Bool := v.unquote.typeOf == TMap
@@ -227,7 +256,7 @@ def record (o : Oracle) (d : Defs) (fields : List (String × Value)) (src : Valu
             match e.unquote with
             | .map es _ => es.foldl (fun acc (k, v) => setKey acc k v) acc
             | _ => acc) []
-          pure (.map (← fill o d fields provided) false)
+          pure (.map (← fill o d fields provided useBase) false)
       else positional elems
     | [] => positional elems
   | v =>
@@ -371,6 +400,22 @@ def resourceType? (d : Defs) (t : TypeId) : Option Value :=
   match d.top? (resourceKey (leafOf t)) with
   | some (.classType p i n s f) => some (.classType p i n s f)
   | _ => none
+
+/-- A RESOURCE TYPE'S SCHEMA is held as a class's content is — and is
+    told from one by its node, which is `Resource` or under it. -/
+def isResourceSchema : Value → Bool
+  | .classType path _ _ _ _ => conforms path "Ideal/Resource"
+  | _ => false
+
+/-- WHAT A TARGET STANDS FOR (core/go `ResolveTypeLiteralDef`): a name
+    bound to a type that has content is the content, and the node of a
+    resource type is the schema installed for it. Anything else is
+    itself. -/
+def resolveTarget (d : Defs) (v : Value) : Value :=
+  match v with
+  | .named _ body => body
+  | .typeLit t => (resourceType? d t).getD v
+  | v => v
 
 /-- `make` (core/go `MakeHandler`). It hands back the bindings too: an
     instance takes a fresh identity. -/

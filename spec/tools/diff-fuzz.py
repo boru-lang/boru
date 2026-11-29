@@ -872,6 +872,15 @@ def type_uses(rng):
             # `make`: over the type, over a builtin, the arguments either
             # way round; and a record with a field of the type
             ["makeq", t] + a, ["makeq"] + a + b, ["makeq", t2] + a,
+            # `make` as the word has it: the three-operand form with an
+            # options map, the options before the source, a Node target,
+            # and the operands in another order
+            ["makeq", t] + a + rng.choice([["{q", "}"], ["{q", "base:", "true", "}"], ["{q", "base:", "true", "}"],
+                                           ["{q", "base:", "false", "}"], ["5"], ["[q", "]"]]),
+            ["makeq", t, "{q", "}"] + a, ["makeq"] + a + [t, "{q", "base:", "true", "}"],
+            ["makeq", rng.choice(["Map", "List", "Node", "Xml", "Any", "None", "Resource"])] + a
+            + rng.choice([[], [], ["{q", "}"]]),
+            ["makeq", t, t2, "{q", "}"], ["makeq", t, rng.choice(["Any", "None", "Integer"]), "{q", "}"],
             # the typed bind under the type; and a value — a class among
             # them — bound under a plain name, which names a class
             ["tagq", t] + a, ["tagq", t] + a,

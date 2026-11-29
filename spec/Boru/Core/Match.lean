@@ -520,6 +520,20 @@ def sigTypeMatchesAsType (v : Value) (t : TypeId) : Bool :=
     a NAMED options or record type. -/
 def optionsSlotTakes (v : Value) : Bool := conforms v.typeOf TMap && v.isConcrete
 
+/-- WHAT SITS UNDER `Options` OR `Record` IS TAKEN BY A MAP SLOT
+    (core/go `SigTypeMatches`, its last arm). The arm is written for the
+    check pass's stand-in for a record or an options VALUE, which is a
+    map; at run time what has a parent type under `Record` is a bare
+    node — a GENERIC RECORD SCHEMA a program named, and an instantiation
+    of one — so a slot of `Map`, of `Node` and of `Any` takes that type,
+    where it refuses a class schema and every other (NUR520, as the
+    kernel has it). -/
+def recordFamilyAtMapSlot (v : Value) (slot : TypeId) : Bool :=
+  conforms TMap slot &&
+    (match v.unquote.parentType? with
+     | some p => conforms p "Ideal/Options" || conforms p "Ideal/Record"
+     | none => false)
+
 /-- Does `v` fit slot `i` of `s` by type. A slot of a NAMED type asks
     the type whether `v` is a member. -/
 def sigArgMatches (o : Oracle) (s : Sig) (i : Nat) (v : Value) : Bool :=
@@ -532,6 +546,7 @@ def sigArgMatches (o : Oracle) (s : Sig) (i : Nat) (v : Value) : Bool :=
   else match s.named? i with
     | some node => memberMatchO o node v
     | none => v.is (s.ptype i) || (s.ptype i == TOptions && optionsSlotTakes v)
+        || recordFamilyAtMapSlot v (s.ptype i)
 
 /-- A bare type literal is declined at a concrete-payload slot: `Integer`
     the type is not an Integer. `Any` and `Type` slots take it.

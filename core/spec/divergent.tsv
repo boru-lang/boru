@@ -2444,7 +2444,7 @@ run makeq Boolean ''	false	ERROR:undefined_word	the empty one false
 run makeq Atom 'k'	k/q	ERROR:undefined_word	TO AN ATOM: the atom the text names
 run makeq Any 5	5	ERROR:undefined_word	`Any`: everything is of it
 run makeq Scalar 5	5	ERROR:undefined_word	a type above the source's: the source
-run makeq List 5	ERROR:unsupported	ERROR:undefined_word	a target with no conversion is refused
+run makeq Node 5	ERROR:unsupported	ERROR:undefined_word	a target with no conversion is refused
 run makeq Map {q a: 1 }	{a:1}	ERROR:undefined_word	a map is a Map
 run makeq 5 6	ERROR:make_error	ERROR:undefined_word	a first argument that is no type
 run makeq Record {q a: 1 }	ERROR:make_error	ERROR:undefined_word	the bare `Record` is no constructed record type
@@ -5068,7 +5068,7 @@ run ifq [q makeq Resource {q kind: 'k' } ] [q 'y' ] [q 'n' ]	'y'	ERROR:undefined
 run makeq Boolean ( makeq Resource {q kind: 'k' } )	true	ERROR:undefined_word	and to `make`
 run makeq String ( makeq Resource {q kind: 'k' } )	"Resource{kind:'k'}"	ERROR:undefined_word	its TEXT is its print
 run i( 'v=' p( makeq Resource {q kind: 'k' } ) )	"v=Resource{kind:'k'}"	ERROR:undefined_word	which a template's hole writes
-run makeq Map ( makeq Resource {q kind: 'k' } )	ERROR:unsupported	ERROR:undefined_word	it is not made a map
+run makeq Map ( makeq Resource {q kind: 'k' } )	ERROR:make_error	ERROR:undefined_word	it is not made a map: `make Map` wants a map, and an instance is none
 run ; def r ( makeq Resource {q kind: 'k' } ) ; r eqq r	true	ERROR:undefined_word	EXACT equality is identity: an instance is equal to itself
 run ( makeq Resource {q kind: 'k' } ) eqq ( makeq Resource {q kind: 'k' } )	false	ERROR:undefined_word	and two made alike are two
 run ( makeq Resource {q kind: 'k' } ) deqq ( makeq Resource {q kind: 'k' } )	true	ERROR:undefined_word	DEEP equality is the type and the fields
@@ -5181,3 +5181,153 @@ run ; def r ( makeq Resource {q kind: 'k' } ) ; def g ( fn [q [q v:Entity ] [q A
 run ; def r ( makeq Resource {q kind: 'k' } ) ; def g ( fn [q [q v:Entity ] [q Any ] [q 'ent' ] ] ) ; def h ( fn [q [q x: [: Entity ] ] [q Any ] [q ( x dot 0 ) deqq r ] ] ) ; h [ r ]	false	ERROR:undefined_word	and not deeply equal to it
 run ; def r ( makeq Resource {q kind: 'k' } ) ; def g ( fn [q [q v:Entity ] [q Any ] [q 'ent' ] ] ) ; def h ( fn [q [q x: {: Entity } ] [q Any ] [q g ( x dot a ) ] ] ) ; h { a: r }	'ent'	ERROR:undefined_word	a typed map slot the same
 run ; def r ( makeq Resource {q kind: 'k' } ) ; def g ( fn [q [q v:Entity ] [q Any ] [q 'ent' ] ] ) ; def h ( fn [q [q x:Any ] [q [: Entity ] ] [q x ] ] ) ; g ( ( h [ r ] ) dot 0 )	ERROR:signature_error	ERROR:undefined_word	a return of `[:Entity]` admits the list — a Resource unifies with `Entity` — and hands it back untouched
+
+# --- make: the six handlers, and which takes the operands --------------------------
+# `makeq` is `make` as the shipped word registers it: SIX handlers of the kernel
+# under one name, and the kernel's dispatch picks one by what the operands are —
+# a scalar type with an options map and a source; an Ideal type and a map; a
+# Node type and anything; a scalar type and anything; any two operands and an
+# options map; any two operands. The first four take a TYPE first.
+run makeq Integer '7'	7	ERROR:undefined_word	a scalar type and a source: the scalar handler
+run makeq '7' Integer	7	ERROR:undefined_word	the source first: no handler that wants a type first takes it, and the general one finds the type
+run makeq Integer '7' {q }	7	ERROR:undefined_word	a third operand that is a MAP is the options: the three-operand form
+run makeq Integer '7' {q base: true }	7	ERROR:undefined_word	an option that means nothing to the target is not read
+run makeq Integer '7' 5	7 5	ERROR:undefined_word	a third operand that is no map is not the word's: it stays where it was
+run makeq Integer '7' [q ]	7 []	ERROR:undefined_word	a list is no options map
+run makeq Integer '7' Map	7 Map	ERROR:undefined_word	nor is the type `Map`
+run makeq Integer {q } '7'	7	ERROR:undefined_word	over a SCALAR type the options may stand before the source
+run makeq Float {q } '1.5'	1.5	ERROR:undefined_word	the same
+run makeq Boolean {q } {q }	false	ERROR:undefined_word	so of two maps after a scalar type the second is the source: an empty map is false
+run makeq String {q a: 1 } 5	'5'	ERROR:undefined_word	and here the source is the 5
+run makeq String 5 {q a: 1 }	'5'	ERROR:undefined_word	or the 5 again, with the map as the options
+run makeq {q } Integer '7'	ERROR:type_error	ERROR:undefined_word	a map FIRST is no options: two operands are taken — an empty map made an Integer — and the third is left
+
+# --- make: a Node type as the target -----------------------------------------------
+# `make Map v`, `make List v` and `make Xml v` are the conversion to an
+# IMMUTABLE node (the kernel's `MakeNodeHandler`). A source of the family is
+# handed back — the very container it was: with no flexible node inside there
+# is nothing to convert. (The flexible targets are not specified yet.)
+run makeq Map { a: p( addq 1 2 ) }	{a:3}	ERROR:undefined_word	a map is a Map: a pending one is evaluated first
+run makeq Map {: Integer a: 1 }	{:Integer a:1}	ERROR:undefined_word	a typed map is one, and keeps its child
+run makeq Map {: Integer }	{:Integer}	ERROR:undefined_word	with no member too
+run makeq Map ( makeq ( recq [q {q a: Integer } ] ) [q 1 ] )	{a:1}	ERROR:undefined_word	a record's instance is a plain map
+run makeq Map ( recq [q {q a: Integer } ] )	record{a:Integer}	ERROR:undefined_word	and a record TYPE is a value at `Map`: handed back as it is
+run makeq Map ( makeq Options {q a: 1 } )	options{a:1}	ERROR:undefined_word	an options type the same
+run makeq Map 5	ERROR:make_error	ERROR:undefined_word	A SOURCE THAT IS NO MAP is refused — by this handler, where the general one would look for a conversion
+run makeq Map [q 1 ]	ERROR:make_error	ERROR:undefined_word	a list is none
+run makeq Map x( p 'a' )	ERROR:make_error	ERROR:undefined_word	nor an element
+run makeq Map Map	ERROR:make_error	ERROR:undefined_word	nor the type itself, which holds nothing
+run makeq List [q 1 2 ]	[1 2]	ERROR:undefined_word	a list is a List
+run makeq List [: Integer 1 2 ]	[:Integer 1 2]	ERROR:undefined_word	a typed list too
+run makeq List ( makeq ( tableq ( recq [q {q a: Integer } ] ) ) [q [q 1 ] ] )	[{a:1}]	ERROR:undefined_word	a table is a list of rows
+run makeq List ( tableq ( recq [q {q a: Integer } ] ) )	[]	ERROR:undefined_word	and a table TYPE is a value at `List`, which prints as the empty list (NUR461)
+run makeq List 5	ERROR:make_error	ERROR:undefined_word	a source that is no list is refused
+run makeq List 'abc'	ERROR:make_error	ERROR:undefined_word	a string is none: nothing is split
+run makeq List {q a: 1 }	ERROR:make_error	ERROR:undefined_word	nor is a map
+run makeq List List	ERROR:make_error	ERROR:undefined_word	nor the type
+run makeq Xml 5	ERROR:make_error	ERROR:undefined_word	`Xml` wants an element
+run makeq Xml {q a: 1 }	ERROR:make_error	ERROR:undefined_word	and no map
+run makeq [q 1 2 ] List	[1 2]	ERROR:undefined_word	the operands either way round: the general handler finds the type, and a list is of it
+run makeq Node [q 1 ]	[1]	ERROR:undefined_word	`Node` itself is not this handler's: the general one takes a source that is of the type
+run makeq Node {q a: 1 }	{a:1}	ERROR:undefined_word	a map is a Node too
+run ; typeq Al List ; makeq Al [q 1 ]	[1]	ERROR:undefined_word	an ALIAS is the node: the same conversion
+run ; typeq L2 ( refineq List ) ; makeq L2 [q 1 ]	ERROR:unsupported	ERROR:undefined_word	a NEWTYPE of `List` is another node, with no conversion
+run ; typeq Lst [: Integer ] ; makeq Lst [q 1 ]	ERROR:make_error	ERROR:undefined_word	a name bound to a typed list stands for the typed list, which is no target
+
+# --- make: with an options map -----------------------------------------------------
+# Three operands, the last a map (the kernel's `MakeWithOpts`). The operands
+# are SORTED, not read by position: the first that looks like a type is the
+# target; of the others the first is the source and the second the options.
+# `base: true` asks that a record's field left out be its type's BASE VALUE.
+run makeq ( recq [q {q a: Integer } {q b: String } ] ) {q a: 1 }	ERROR:make_error	ERROR:undefined_word	without the option a field left out is refused
+run makeq ( recq [q {q a: Integer } {q b: String } ] ) {q a: 1 } {q base: true }	{a:1 b:''}	ERROR:undefined_word	UNDER `base` it is its type's base value: the empty string
+run makeq ( recq [q {q a: Integer } {q b: String } ] ) {q } {q base: true }	{a:0 b:''}	ERROR:undefined_word	every field left out: zero, and the empty string
+run makeq ( recq [q {q a: Integer } {q b: String } ] ) {q a: 1 } {q }	ERROR:make_error	ERROR:undefined_word	an options map that does not ask is no option
+run makeq ( recq [q {q a: Integer } {q b: String } ] ) {q a: 1 } {q base: false }	ERROR:make_error	ERROR:undefined_word	nor is `false`
+run makeq ( recq [q {q a: Integer } {q b: String } ] ) {q a: 1 } {q base: 1 }	ERROR:make_error	ERROR:undefined_word	nor anything but `true`
+run makeq ( recq [q {q a: Integer } {q b: String } ] ) {q a: 1 } { base: p( true ) }	{a:1 b:''}	ERROR:undefined_word	a pending options map is evaluated first
+run makeq ( recq [q {q a: Integer } {q b: String } ] ) {q a: 1 } {: Boolean base: true }	ERROR:make_error	ERROR:undefined_word	the options must be a PLAIN map: a typed one is refused
+run makeq ( recq [q {q a: Integer } {q b: String } ] ) [q {q a: 1 } ] {q base: true }	{a:1 b:''}	ERROR:undefined_word	the named list form takes the option too
+run makeq ( recq [q {q a: Integer } {q b: String } ] ) [q 1 'x' ] {q base: true }	{a:1 b:'x'}	ERROR:undefined_word	a list of values leaves nothing out
+run makeq ( recq [q {q a: Integer } {q b: String } ] ) [q 1 ] {q base: true }	ERROR:make_error	ERROR:undefined_word	and must still be as long as the fields: nothing is filled in by position
+run makeq ( recq [q {q a: Float } ] ) {q } {q base: true }	{a:0.0}	ERROR:undefined_word	THE BASE VALUE of `Float`
+run makeq ( recq [q {q a: Number } ] ) {q } {q base: true }	{a:0}	ERROR:undefined_word	of `Number`: the Integer
+run makeq ( recq [q {q a: Boolean } ] ) {q } {q base: true }	{a:false}	ERROR:undefined_word	of `Boolean`
+run makeq ( recq [q {q a: List } ] ) {q } {q base: true }	{a:[]}	ERROR:undefined_word	of `List`
+run makeq ( recq [q {q a: Map } ] ) {q } {q base: true }	{a:{}}	ERROR:undefined_word	of `Map`
+run makeq ( recq [q {q a: Atom } ] ) {q } {q base: true }	{a:/q}	ERROR:undefined_word	of `Atom`: the atom of no name
+run makeq ( recq [q {q a: None } ] ) {q } {q base: true }	{a:None}	ERROR:undefined_word	of `None`
+run makeq ( recq [q {q a: Any } ] ) {q } {q base: true }	ERROR:type_error	ERROR:undefined_word	`Any` has none: refused
+run makeq ( recq [q {q a: Scalar } ] ) {q } {q base: true }	ERROR:type_error	ERROR:undefined_word	nor has `Scalar`
+run makeq ( recq [q {q a: d( String Integer ) } ] ) {q } {q base: true }	{a:0}	ERROR:undefined_word	A UNION's is the base value of its first alternative that is a type — in the union's own order, Integer first
+run makeq ( recq [q {q a: d( None String ) } ] ) {q } {q base: true }	{a:''}	ERROR:undefined_word	`None` is passed over: the String's
+run makeq ( recq [q {q a: d( 1 2 ) } ] ) {q } {q base: true }	{a:None}	ERROR:undefined_word	a union of no type is `None`
+run makeq ( recq [q {q a: [: Integer ] } ] ) {q } {q base: true }	ERROR:type_error	ERROR:undefined_word	a typed list is no bare type and no union: refused
+run makeq ( recq [q {q a: 5 } ] ) {q } {q base: true }	ERROR:type_error	ERROR:undefined_word	and so is a value
+run makeq ( recq [q {q a: p( gtq 0 Integer ) } ] ) {q } {q base: true }	ERROR:type_error	ERROR:undefined_word	and a bounded scalar
+run ; typeq Pos ( refineq Integer ) ; makeq ( recq [q {q a: Pos } ] ) {q } {q base: true }	{a:0}	ERROR:undefined_word	a NEWTYPE's is its base's, untagged
+run ; typeq C ( classq {q x: 1 } ) ; makeq ( recq [q {q a: C } ] ) {q } {q base: true }	ERROR:type_error	ERROR:undefined_word	a class has none
+run makeq ( recq [q {q a: Integer } {q b: d( String None ) } ] ) {q a: 1 }	{a:1 b:None}	ERROR:undefined_word	a field that admits `None` is `None` where it is left out
+run makeq ( recq [q {q a: Integer } {q b: d( String None ) } ] ) {q a: 1 } {q base: true }	{a:1 b:''}	ERROR:undefined_word	and under `base` its base value instead
+# The sorting: the type may stand anywhere, and the first of the others is the
+# source.
+run ; typeq R ( recq [q {q a: Integer } {q b: String } ] ) ; makeq {q a: 1 } R {q base: true }	{a:1 b:''}	ERROR:undefined_word	THE TYPE SECOND: it is still the target
+run ; typeq R ( recq [q {q a: Integer } {q b: String } ] ) ; makeq {q a: 1 } {q base: true } R	{a:1 b:''}	ERROR:undefined_word	the type LAST: the first map is the source, the second the options
+run ; typeq R ( recq [q {q a: Integer } {q b: String } ] ) ; makeq R {q base: true } {q a: 1 }	ERROR:make_error	ERROR:undefined_word	the options written first are taken for the SOURCE — which has no field `base`
+run ; typeq R ( recq [q {q a: Integer } {q b: String } ] ) ; makeq {q base: true } [q {q a: 1 } ] R	{a:1 b:''}	ERROR:undefined_word	but a LIST after a map is the source, and the map the options: the two change places
+run ; typeq R ( recq [q {q a: Integer } {q b: String } ] ) ; makeq R R {q base: true }	ERROR:make_error	ERROR:undefined_word	a second type is the source: a record is made of a list or a map, not of a type
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; makeq C {q a: 5 } {q }	Class/C{a:5 b:'dflt'}	ERROR:undefined_word	A CLASS is made here as it is with two operands
+run ; typeq C ( classq {q a: Integer b: 'dflt' } ) ; makeq C {q } {q base: true }	ERROR:make_error	ERROR:undefined_word	and `base` is not a class's option: a field with no default is still required
+run makeq ( tableq ( recq [q {q a: Integer } ] ) ) [q [q 1 ] ] {q }	[{a:1}]	ERROR:undefined_word	any other target goes on to the general handler: a table
+run makeq Options {q a: 1 } {q }	options{a:1}	ERROR:undefined_word	an options type
+run makeq Map {q a: 1 } {q }	{a:1}	ERROR:undefined_word	a Node type
+run makeq Any 5 {q }	5	ERROR:undefined_word	`Any`
+# As the kernel has it (NUR517): what goes on to the general handler goes with
+# the SOURCE FIRST, so a source that looks like a type too changes roles with
+# the target.
+run makeq Integer String	ERROR:type_error	ERROR:undefined_word	two types, two operands: the String type's name is no number
+run makeq Integer String {q }	'Integer'	ERROR:undefined_word	WITH AN OPTIONS MAP the roles are exchanged: the type `Integer` is made a String
+run makeq String Integer	'Integer'	ERROR:undefined_word	and the other way: the name `Integer`, as a String
+run makeq String Integer {q }	ERROR:type_error	ERROR:undefined_word	with options, `String` is made an Integer — and refused
+# As the kernel has it (NUR518): a resource type is not on the list of what
+# looks like a type once its schema is found, so it is taken for the source.
+run makeq Resource {q kind: 'k' }	Resource{kind:'k'}	ERROR:undefined_word	two operands make a Resource
+run makeq Resource {q kind: 'k' } {q }	ERROR:make_error	ERROR:undefined_word	WITH AN OPTIONS MAP it is refused: the type was read as the source, and the map as the options
+run makeq Entity {q kind: 'k' spec: 's' entity: 'e' } {q }	ERROR:make_error	ERROR:undefined_word	`Entity` the same
+# As the kernel has it (NUR519): an operand is "not yet found" while its parent
+# type is nil — and a ROOT type, `Any`, `None` or `Never`, has none. So a root
+# is replaced by the operand after it.
+run makeq String None	'None'	ERROR:undefined_word	two operands: the name `None`, as a String
+run makeq String None {q }	ERROR:make_error	ERROR:undefined_word	WITH AN OPTIONS MAP the `None` is replaced as the source by the map — and there are no options left
+run makeq Integer Any {q }	ERROR:make_error	ERROR:undefined_word	`Any` the same
+run makeq Any Integer {q }	ERROR:make_error	ERROR:undefined_word	a root as the TARGET is replaced by the next type: `Integer` is the target, the map the source, and no options
+run makeq None None {q }	ERROR:make_error	ERROR:undefined_word	two roots: the second replaces the first
+run makeq Any 5 {q a: 1 }	5	ERROR:undefined_word	a root is kept where nothing replaces it: a 5 is no type
+run makeq 5 'x' {q }	ERROR:unsupported	ERROR:undefined_word	NO OPERAND that looks like a type: the source is converted to no type at all
+run ; typeq Foo d( Integer String ) ; makeq Foo 5 {q }	ERROR:make_error	ERROR:undefined_word	a name whose content is no type to `make` is no target here: it is the source, and refused as a target with nothing to be made of
+
+# --- a generic record schema at a Map slot -----------------------------------------
+# As the kernel has it (NUR520): the slot matcher's last arm takes whatever has
+# a parent type under `Record` or `Options` at a slot `Map` conforms to. At run
+# time that is a bare node — a generic record schema a program named.
+run ; typeq Gr ( genq [q T ] recq [q {q a: T } ] ) ; def h ( fn [q [q m:Map ] [q Any ] [q 'map' ] ] ) ; h Gr	'map'	ERROR:undefined_word	A SLOT OF `Map` takes the schema — a type, and no map
+run ; typeq Gr ( genq [q T ] recq [q {q a: T } ] ) ; def h ( fn [q [q m:Node ] [q Any ] [q 'node' ] ] ) ; h Gr	'node'	ERROR:undefined_word	a slot of `Node` too
+run ; typeq Gr ( genq [q T ] recq [q {q a: T } ] ) ; def h ( fn [q [q m:List ] [q Any ] [q 'list' ] ] ) ; h Gr	ERROR:signature_error	ERROR:undefined_word	not one of `List`
+run ; typeq Gr ( genq [q T ] recq [q {q a: T } ] ) ; meetq Gr Map	ERROR:fixture_no_meet	ERROR:undefined_word	though the schema does not meet `Map`
+run ; typeq Gb ( genq [q T ] classq {q value: T } ) ; def h ( fn [q [q m:Map ] [q Any ] [q 'map' ] ] ) ; h Gb	ERROR:signature_error	ERROR:undefined_word	and a CLASS schema is refused, as every other type is
+run ; typeq Gr ( genq [q T ] recq [q {q a: T } ] ) ; def h ( fn [q [q m:Map ] [q Any ] [q 'map' ] ] ) ; h ( ofq Gr [q Integer ] )	'map'	ERROR:undefined_word	an instantiation of the record schema is a record type: a value at `Map`
+run ; typeq Gr ( genq [q T ] recq [q {q a: T } ] ) ; makeq Integer '7' Gr	ERROR:make_error	ERROR:undefined_word	so as a third operand of `make` the schema is taken for the OPTIONS map — and refused as one
+run ; typeq Gb ( genq [q T ] classq {q value: T } ) ; makeq Integer '7' Gb	7 Gb	ERROR:undefined_word	where a class schema is no third operand at all, and stays
+
+# --- make: a generic schema as an Ideal target -------------------------------------
+# The Ideal handler resolves its target before it hands the operands on, and a
+# generic schema's content does not look like a type to `make`.
+run ; typeq Gb ( genq [q T ] classq {q value: T } ) ; makeq Gb {q value: 5 }	Gb of [Integer]{value:5}	ERROR:undefined_word	a generic class is made of a map: its argument inferred
+run ; typeq Gb ( genq [q T ] classq {q value: T } ) ; makeq Gb ( makeq Options {q a: 1 b: Integer } )	ERROR:make_error	ERROR:undefined_word	of an OPTIONS TYPE — a value at `Map` that looks like a type — the two change places: the options type is the target, and refuses
+run ; typeq Gb ( genq [q T ] classq {q value: T } ) ; makeq Gb ( recq [q {q value: Integer } ] )	ERROR:make_error	ERROR:undefined_word	a record type the same
+run ; typeq Gr ( genq [q T ] recq [q {q a: T } ] ) ; makeq Gr {q a: 5 }	{a:5}	ERROR:undefined_word	a generic record of a map
+run ; typeq Gr ( genq [q T ] recq [q {q a: T } ] ) ; makeq Gr ( makeq Options {q a: 1 } )	ERROR:make_error	ERROR:undefined_word	and of an options type, the same exchange
+
+# --- an error inside a type parameter's entry --------------------------------------
+run genq [q p( T extendsq ( gtq 1.5 Integer ) ) ] recq [q {q a: T } ]	ERROR:non_boru:genq: parameter T: gtq: bound Float does not match dependent base Integer	ERROR:undefined_word	a PLAIN error of an entry's run is reported under the word and the parameter's name
+run genq [q p( T extendsq ( boomq 1 ) ) ] recq [q {q a: T } ]	ERROR:fixture_boom	ERROR:undefined_word	an error with a code of its own keeps it
