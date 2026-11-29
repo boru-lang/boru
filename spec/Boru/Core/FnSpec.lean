@@ -234,6 +234,13 @@ def resolveSigType (d : Defs) : Value → R (TypeId × Option Value)
   | v@(.typedMap _ _) => pure (TMap, some (resolveSigChild d (v.size + 1) v))
   | v@(.map _ _) => pure (TMap, some (resolveSigFields d (v.size + 1) v))
   | .none => pure (TAny, none)
+  -- A FUNCTION SHAPE, and a DEFERRED INSTANTIATION, written in place —
+  -- what an annotation that is run may leave — are types the reader
+  -- does not know: the slot is `Any`, with no pattern, and constrains
+  -- nothing (core/go `ResolveSigType`'s tail; NUR493, as the kernel has
+  -- it). Under a NAME the same shape is the slot's type and is asked.
+  | .fnShape _ => pure (TAny, none)
+  | .instRef _ _ => pure (TAny, none)
   | _ => unmodelled
 
 /-- One element of a parameter list as it is read, with the state the

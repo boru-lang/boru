@@ -242,6 +242,19 @@ private def ofSchema (o : Oracle) (d : Defs) (head args : Value) : Except BoruEr
     pure ([made], d)
 
 /-- A FUNCTION SHAPE read from input/output pairs, as `fnsig` reads it. -/
+private def shapeWith (word : String) (run : Option FnSpec.Run) (d : Defs) (elems : List Value) :
+    Except BoruError (Value × Defs) := do
+  if elems.isEmpty || elems.length % 2 != 0 then
+    throw { code := "fnsig_invalid_spec", detail := word ++ ": list length must be a non-zero multiple of 2" }
+  let rec triples : List Value → List Value
+    | i :: o :: rest => i :: o :: Value.list [] false :: triples rest
+    | _ => []
+  match FnSpec.parseTriplesWith run d (triples elems) with
+  | .ok (sigs, d) => pure (.fnShape sigs, d)
+  | .error "unmodelled" => throw { code := "unmodelled", detail := word ++ ": a specification outside the model" }
+  | .error e => throw { code := "fnsig_invalid_spec", detail := e }
+
+/-- The same, with nothing to run an annotation by. -/
 private def shapeOf (word : String) (d : Defs) (elems : List Value) : Except BoruError Value := do
   if elems.isEmpty || elems.length % 2 != 0 then
     throw { code := "fnsig_invalid_spec", detail := word ++ ": list length must be a non-zero multiple of 2" }
@@ -438,9 +451,13 @@ def fixtureNatives : Natives :=
     -- (type parameters a `genq` left pending are taken once the shape
     -- is read — the placeholders were bound while it was — and the
     -- shape is then a generic schema of a function shape)
-    ("fnsig", .plain fun a d => do
+    ("fnsig", .running fun _ run a d => do
       let elems ← elemsOf "fnsig" (a.getD 0 .none)
-      Generic.wrapSchema d.pendingGen? 2 (do pure ([← shapeOf "fnsig" d elems], d.clearPendingGen))),
+      -- (the parameters are taken AFTER the shape is read, as the
+      -- kernel's handler takes them: an annotation that is run sees
+      -- them pending, and a constructor inside one takes them first)
+      let (shape, d) ← shapeWith "fnsig" (some run) d elems
+      Generic.wrapSchema d.pendingGen? 2 (pure ([shape], d.clearPendingGen))),
     ("bindq", .plain fun a d =>
       match a.getD 0 .none with
       -- it binds as `def` does — a function is installed — and differs
