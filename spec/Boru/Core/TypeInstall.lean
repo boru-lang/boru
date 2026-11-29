@@ -125,7 +125,8 @@ def validateName (d : Defs) (name : String) : R Unit :=
     one, and unbinding shows it again. A function, a slot or a value that
     took the older NODE keeps it. -/
 def install (d : Defs) (name : String) (body : Value) : R Defs := do
-  let body := body.unquote
+  -- (a body written as a pair is the map shape of its entries)
+  let body := body.unquote.asMap
   -- a typed container whose child is still an expression has it run
   -- first: not specified here
   match body with

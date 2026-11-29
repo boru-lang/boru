@@ -1472,9 +1472,6 @@ def execMatch (nat : Natives) :
     -- arguments
     let pending := e.defs.pendingGen?
     let (args, defs) ← evalArgs nat fuel e.defs.clearPendingGen (rawArgs.zipIdx.map fun (v, i) => (v, s.raw i))
-    -- a PAIR is the map of its entries to every slot but a type-arg one,
-    -- which takes it as the map shape — the type — it is
-    let args := args.zipIdx.map fun (a, i) => if s.isTypeArg i then a else a.asMap
     let defs := match pending with
       | some ps => defs.setPendingGen ps
       | none => defs
