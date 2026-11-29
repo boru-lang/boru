@@ -523,6 +523,11 @@ def optionsSlotTakes (v : Value) : Bool := conforms v.typeOf TMap && v.isConcret
 /-- Does `v` fit slot `i` of `s` by type. A slot of a NAMED type asks
     the type whether `v` is a member. -/
 def sigArgMatches (o : Oracle) (s : Sig) (i : Nat) (v : Value) : Bool :=
+  -- a function a `/v` marker qualified where it stood — held quoted and
+  -- tagged until a slot takes it — is asked as the function it is
+  let v := match v with
+    | .quoted (.reached x) => x
+    | v => v
   if s.isTypeArg i then sigTypeMatchesAsType v (s.ptype i)
   else match s.named? i with
     | some node => memberMatchO o node v
@@ -573,7 +578,9 @@ def patternsOk (o : Oracle) (tape : List Value) (defs : Defs) (s : Sig) (positio
     match s.pattern? idx, positions[idx]? with
     | some pat, some p =>
       let isForward := idx < fwd
-      let val := tape.getD p .none
+      let val := match tape.getD p .none with
+        | .quoted (.reached v) => v
+        | v => v
       -- A KEYWORD slot — a `/q` position whose pattern is a name — is
       -- matched on the NAME written there, whatever that name is bound
       -- to: a capture never reads the binding, so a keyword that names
@@ -731,6 +738,10 @@ def probeFits (v : Value) : Value → Bool
 
 /-- Does the token at the scan head fill forward slot `fwd` of `s`. -/
 def scanAdmits (o : Oracle) (defs : Defs) (s : Sig) (fwd : Nat) (tok : Value) : Bool :=
+  -- a function a `/v` marker qualified is read as the function it is
+  let tok := match tok with
+    | .quoted (.reached v) => v
+    | t => t
   let expected := s.ptype fwd
   -- the `Any` escape is for a gradual VALUE slot: a type-arg slot declared
   -- `Any` still takes only a type, and the plan must not claim a literal

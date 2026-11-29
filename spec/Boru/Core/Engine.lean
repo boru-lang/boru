@@ -334,7 +334,7 @@ def wouldWiden (o : Oracle) (tape : List Value) (defs : Defs) (sigs : List Sig) 
   else match tape[idx]? with
     | none | some .endMark | some .closeParen | some (.forward _ _) | some (.dispatchMod _) => false
     | some .openParen | some (.frameOpen _) | some .reachOpen | some (.parenExpr _)
-    | some (.reach _ _ _ true) => true
+    | some (.reach _ _ _ _) => true
     | some (.word w) =>
       if w.forceVal then claims (.fn "" [] 0 false)
       else match defs.top? w.name with
@@ -360,7 +360,7 @@ def reachWouldClaim (o : Oracle) (tape : List Value) (defs : Defs) (sigs : List 
   else match tape[idx]? with
     | none | some .endMark | some .closeParen | some (.forward _ _) | some (.dispatchMod _) => false
     | some .openParen | some (.frameOpen _) | some .reachOpen | some (.parenExpr _)
-    | some (.reach _ _ _ true) => true
+    | some (.reach _ _ _ _) => true
     | some (.word w) =>
       if w.forceVal then claims (.fn "" [] 0 false)
       else match defs.top? w.name with
@@ -1016,6 +1016,25 @@ def collectWalk (nat : Natives) :
                 | some (.dispatchMod _) => true
                 | _ => false
               let e := if marked then { e with tape := removeAt e.tape (scanIdx + 1) } else e
+              -- the marker QUOTES what it qualifies: a container is
+              -- handed on as data, held quoted; a function is delivered
+              -- as the reference it is, as a `/v` word's is
+              let e :=
+                if marked then
+                  (match e.tok? scanIdx with
+                   -- a FUNCTION is held quoted and tagged where it stands
+                   -- — the marker's word to the pointer, should no slot
+                   -- take it: it is data there — and is delivered plain
+                   -- to the slot that does (`execMatch`)
+                   | some (.reached (.fn n sg i pr)) | some (.fn n sg i pr) =>
+                     { e with tape := setAt e.tape scanIdx (.quoted (.reached (.fn n sg i pr))) }
+                   | some (.reached inner) => { e with tape := setAt e.tape scanIdx inner }
+                   | some (.list xs ev) => { e with tape := setAt e.tape scanIdx (.quoted (.list xs ev)) }
+                   | some (.typedList c xs) => { e with tape := setAt e.tape scanIdx (.quoted (.typedList c xs)) }
+                   | some (.table fs) => { e with tape := setAt e.tape scanIdx (.quoted (.table fs)) }
+                   | some (.reach r st ks ev) => { e with tape := setAt e.tape scanIdx (.quoted (.reach r st ks ev)) }
+                   | _ => e)
+                else e
               let head := !marked && (match e.tok? scanIdx with
                 | some (.reached (.fn _ fsigs _ _)) =>
                   reachWouldClaim (oracleAt nat fuel e.defs) e.tape e.defs fsigs (scanIdx + 1)
@@ -1203,7 +1222,19 @@ def stepLiteral (nat : Natives) : Nat → Engine → Except BoruError Engine
         | .sugar kind _ _ _ _ _ _ =>
           let headForm := kind == "angle" && pendingQuoteSlot e.tape e.defs e.ptr
           match Sugar.expansion e.defs headForm val with
-          | .ok toks => pure { e with tape := splice e.tape valIdx 1 toks }
+          | .ok toks =>
+            let tape := splice e.tape valIdx 1 toks
+            -- A MODIFIER'S OPERAND (core/go `placeModifierOperand`): a
+            -- reach written right after `/u`, `/s`, `/f` or `/N` is put
+            -- in a group of its own, so the word the modifier became
+            -- reads it as the one value it is — a function it resolves
+            -- to is placed there, not called
+            let at_ := valIdx + toks.length
+            let modifier := kind == "usurp" || kind == "stack-args" || kind == "forward-args" || kind == "force-arity"
+            let tape := match modifier, tape[at_]? with
+              | true, some (.reach recv strict keys true) => setAt tape at_ (.parenExpr [.reach recv strict keys true])
+              | _, _ => tape
+            pure { e with tape := tape }
           | .error err => throw err
         | .reach recv strict keys _ =>
           pure { e with tape := splice e.tape valIdx 1 (lowerReach recv strict keys) }
@@ -1706,7 +1737,12 @@ def execMatch (nat : Natives) :
       | s => s
     let n := s.arity
     let indices := if positions.isEmpty && n > 0 then resolvedIndicesBefore e.tape e.ptr n else positions
-    let rawArgs := indices.filterMap (e.tape[·]?)
+    -- a function a `/v` marker qualified in the window is delivered as
+    -- the reference it is: unquoted, its tag spent
+    let rawArgs := (indices.filterMap (e.tape[·]?)).map fun v =>
+      match v with
+      | .quoted (.reached inner) => inner
+      | v => v
     -- a pending container argument is a program: run it first. TYPE
     -- PARAMETERS left pending for a constructor are SET ASIDE while its
     -- arguments run (core/go `SuspendPendingGen`): they are for the word
