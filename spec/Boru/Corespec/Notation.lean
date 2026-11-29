@@ -120,6 +120,29 @@ def setEntries (entries : List (String × Value)) : List (String × Value) :=
     if acc.any (·.1 == k) then acc.map (fun (k', v') => if k' == k then (k', v) else (k', v'))
     else acc ++ [(k, v)]) []
 
+/-- THE CONSTANT ELEMENT of a skeleton with no hole: each attribute its
+    text — a name written twice keeps the last — adjacent text one text
+    node and empty text none, as the engine builds an element. -/
+partial def xmlConst : Value → Value
+  | .xmlInterp tag attrs kids _ =>
+    let text (v : Value) : String := match v with
+      | .interp parts => String.join (parts.map fun p => match p with | .str s => s | _ => "")
+      | .str s => s
+      | _ => ""
+    let built := attrs.foldl (fun acc (k, v) =>
+      if acc.any (·.1 == k) then acc.map (fun (k', v') => if k' == k then (k, Value.str (text v)) else (k', v'))
+      else acc ++ [(k, Value.str (text v))]) []
+    let children := kids.foldl (fun acc kid =>
+      match kid with
+      | .str lit =>
+        if lit.isEmpty then acc
+        else (match acc.reverse with
+          | .str last :: before => (Value.str (last ++ lit) :: before).reverse
+          | _ => acc ++ [Value.str lit])
+      | kid => acc ++ [xmlConst kid]) []
+    .xml tag built children
+  | v => v
+
 mutual
 
 /-- Read ONE item from the token list. -/
@@ -147,6 +170,11 @@ partial def item : List String → Except String (Value × List String)
     if parts.all (fun v => match v with | .str _ | .parenExpr _ => true | _ => false) then
       pure (.interp parts, rest)
     else throw "i( takes strings and p( … ) holes"
+  | "x(" :: rest => do
+    -- `x( TAG name: ITEM … CHILD … )`: an XML LITERAL — a skeleton where
+    -- it interpolates, a constant element where it does not
+    let (tmpl, holes, rest) ← xmlItem rest
+    pure (if holes then tmpl else xmlConst tmpl, rest)
   | "r(" :: rest => reachItem true rest
   | "rq(" :: rest => reachItem false rest
   | "g(" :: kind :: rest => do
@@ -251,6 +279,43 @@ partial def entriesUntil : List String → Except String (List (String × Value)
       let (es, rest) ← entriesUntil rest
       pure ((k, v) :: es, rest)
 
+/-- One `x( … )`, read after its opening token: the skeleton, and whether
+    anything in it is a hole. After the tag come the attributes — each
+    `name:` and one item, a string or an `i( … )` — then the children: a
+    string is literal text, an `x( … )` a child, a `p( … )` a hole. -/
+partial def xmlItem : List String → Except String (Value × Bool × List String)
+  | [] | ")" :: _ => throw "x( wants a tag"
+  | tag :: rest => do
+    -- which literal this is: one number per `x(` written in the row (the
+    -- count of tokens after it, which no other occurrence shares)
+    let ident := rest.length
+    let (attrs, kids, holes, rest) ← xmlParts rest
+    pure (.xmlInterp tag attrs kids ident, holes, rest)
+
+partial def xmlParts : List String → Except String (List (String × Value) × List Value × Bool × List String)
+  | [] => throw "unclosed x("
+  | ")" :: rest => pure ([], [], false, rest)
+  | "x(" :: rest => do
+    let (child, childHoles, rest) ← xmlItem rest
+    let (attrs, kids, holes, rest) ← xmlParts rest
+    pure (attrs, child :: kids, holes || childHoles, rest)
+  | tok :: rest =>
+    if tok.endsWith ":" && tok.length > 1 then do
+      let (v, rest) ← item rest
+      let (parts, partHoles) ← match v with
+        | Value.interp parts => pure (parts, parts.any fun p => match p with | Value.parenExpr _ => true | _ => false)
+        | Value.str s => pure ([Value.str s], false)
+        | _ => throw "an x( attribute takes a string or an i( … )"
+      let (attrs, kids, holes, rest) ← xmlParts rest
+      pure ((String.ofList (tok.toList.take (tok.length - 1)), Value.interp parts) :: attrs, kids, holes || partHoles, rest)
+    else do
+      let (v, rest) ← item (tok :: rest)
+      let (attrs, kids, holes, rest) ← xmlParts rest
+      match v with
+      | Value.parenExpr _ => pure (attrs, v :: kids, true, rest)
+      | Value.str _ => pure (attrs, v :: kids, holes, rest)
+      | _ => throw "x( takes attributes, strings, x( … ) children and p( … ) holes"
+
 /-- `r( RECEIVER… . key !. key … )`: a REACH. The receiver's tokens, up
     to the first step; then one segment per `.` (lenient) or `!.`
     (strict), each followed by ONE item — its key as written, or a
@@ -312,6 +377,9 @@ partial def install (defs : Defs) : Value → Value
     .sugar kind n name src (head.map (install defs)) headErr (items.map (install defs))
   | .reach recv strict keys ev => .reach (recv.map (install defs)) strict (keys.map (install defs)) ev
   | .interp parts => .interp (parts.map (install defs))
+  | .xml tag attrs kids => .xml tag attrs (kids.map (install defs))
+  | .xmlInterp tag attrs kids ident =>
+    .xmlInterp tag (attrs.map fun (k, v) => (k, install defs v)) (kids.map (install defs)) ident
   | .disjunct alts => .disjunct (alts.map (install defs))
   | .typedList child elems => .typedList (install defs child) (elems.map (install defs))
   | .typedMap child entries => .typedMap (install defs child) (entries.map fun (k, v) => (k, install defs v))

@@ -296,11 +296,29 @@ A disjunct is reduced (core/go/core_helpers.go `SimplifyDisjunctAlts`):
 alternative absorbed by a strictly wider bare type goes; what is left is
 ordered by the total order, ties by canonical text. -/
 
+/-- Two XML skeletons' children, as the kernel compares them (core/go
+    `valuesEqualDefault`, whose last arm compares the engine's PRINT of
+    the two payloads): literal text and a hole by how each prints — and a
+    NESTED skeleton by WHICH skeleton it is, because what that print
+    shows of one is its address (NUR511, as the kernel has it). -/
+def sameKids : List Value → List Value → Bool
+  | [], [] => true
+  | .xmlInterp _ _ _ i :: xs, .xmlInterp _ _ _ j :: ys => i == j && sameKids xs ys
+  | .xmlInterp _ _ _ _ :: _, _ | _, .xmlInterp _ _ _ _ :: _ => false
+  | x :: xs, y :: ys => debugValue x == debugValue y && sameKids xs ys
+  | _, _ => false
+
 /-- Two leaves are the same value: equal — and for two FUNCTIONS, the same
     function. A function is equal to itself and to nothing else, however
     alike two of them read (core/go/compare.go `sameFnIdentity`). -/
 def sameValue : Value → Value → Bool
   | .fn _ _ i _, .fn _ _ j _ => i == j
+  -- two XML SKELETONS are the same value where they print alike: the
+  -- same tag, the same attributes in the same order, the same children
+  -- — so two written the same are one value, unless one holds a nested
+  -- skeleton, which is equal only to itself
+  | .xmlInterp ta aa ca _, .xmlInterp tb ab cb _ =>
+    ta == tb && aa.map (fun (k, v) => (k, debugValue v)) == ab.map (fun (k, v) => (k, debugValue v)) && sameKids ca cb
   | a, b => a == b
 
 mutual
@@ -326,6 +344,13 @@ def valuesEqual : Nat → Value → Value → Bool
     -- what each RETAINS is never read (NUR393, as the kernel has it) —
     -- so `[:Integer 1]` and `[:Integer 2]` are one value here, and one
     -- alternative of a union
+    -- two XML ELEMENTS are equal as elements are (core/go
+    -- `xmlElementsEqual`): the same tag, the same attributes whatever
+    -- their order, and the same children in order
+    | .xml ta aa ca, .xml tb ab cb =>
+      ta == tb && aa.length == ab.length && ca.length == cb.length
+        && aa.all (fun (k, v) => match ab.lookup k with | some w => v == w | none => false)
+        && listsEqual fuel ca cb
     | .typedList ca _, .typedList cb _ => ca.typeOf == cb.typeOf && valuesEqual fuel ca cb
     | .typedMap ca _, .typedMap cb _ => ca.typeOf == cb.typeOf && valuesEqual fuel ca cb
     | x, y => sameValue x y

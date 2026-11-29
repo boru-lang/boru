@@ -413,6 +413,25 @@ A template is an expression, not a value: stepped, it is evaluated and
 the String takes its place; held where nothing evaluates it, it prints
 as the template it was. In all three runners.
 
+### An XML literal
+
+`x( TAG name: ITEM … CHILD … )` writes an XML LITERAL, as the parser makes
+one of `<tag name="v">…</tag>`. After the tag come the attributes — each
+`name:` and one item: a string, the attribute's text, or an `i( … )`
+whose parts are its literal text and its holes. Then the children: a
+string is literal text, an `x( … )` a child element, and a `p( … )` a
+HOLE (`${…}` in the source). So `<p class="a${n}">hi ${x}<b/></p>` is
+`x( p class: i( 'a' p( n ) ) 'hi_' p( x ) x( b ) )` — with a `_` for the
+space a row's string cannot hold.
+
+The parser hands the engine one of two things, and so does the
+notation. A literal with NO hole anywhere in it is a constant ELEMENT
+(`Node/Xml`, core/go `XmlElementPayload`): a value. A literal that holds
+one is a SKELETON (`Word/__XI`, core/go `XmlTmpl`): an expression —
+stepped, it is built and the element takes its place; held where
+nothing evaluates it, it prints as the source it was. In all three
+runners.
+
 ### A macro
 
 `macq [q [q params… ] [q body… ] ]` builds a MACRO, as the language
@@ -565,6 +584,7 @@ built. They nest, and they work in `run` and `list` alike.
 | `g( KIND … )` | a SUGAR MARKER of that kind, with its payload (see "A sugar marker") |
 | `r( RECV… . key !. key … )` | a REACH, the parser's dot-access node; `rq( … )` an inert one (see "A reach") |
 | `i( PART… )` | an INTERPOLATED STRING: each part a string — literal text — or a `p( … )`, a hole (see "An interpolated string") |
+| `x( TAG name: ITEM … CHILD … )` | an XML LITERAL: an element where nothing in it is a hole, the skeleton the engine builds where something is (see "An XML literal") |
 | `[: T … ]` | a typed list: the child constraint, then any retained elements |
 | `{: T k: v … }` | a typed map: the child constraint, then any retained entries |
 | `name: ITEM` | outside a map, a PAIR: the one-key map the parser makes of `name:value` written in a list — a map SHAPE, and in a function's specification a named parameter |
@@ -611,7 +631,7 @@ than silently re-baselined. Each runner also **fails a row whose `go` and
 belongs in, or this stops being an honest debt list. Shrink-only, exactly as
 `parser/spec/divergent.tsv` is.
 
-It holds **3344 rows**. 3277 are a mechanism `core/ts` does not have at
+It holds **3393 rows**. 3310 are a mechanism `core/ts` does not have at
 all: closures (61 rows, the `afn` fixture — and, for an anonymous
 function of no parameters and the application that calls it, the
 `afn0q` and `applyq` fixtures; two of them NUR417, pinned as the kernel
@@ -827,8 +847,11 @@ have the word beside it (119 rows: bound to a name, as the type of a
 slot, a typed bind, a field and a container's child, as a union's
 alternative, inside a complement, as an options field, and under the
 equalities — among them an enumeration that
-holds a list, NUR508, pinned as the kernel has it). Twenty-eight are a
-difference in a mechanism both have:
+holds a list, NUR508, pinned as the kernel has it); and an XML literal
+where only the Go and Lean runners have the word beside it (33 rows: a
+signal a hole lets out, a loop, a closure, the element under the
+equalities and as the type of a slot). Forty-three are a difference in
+a mechanism both have:
 `core/ts` puts a list argument's quoted BINDING in the args list, where
 the kernel puts the argument (two rows), and hands a waiting word the
 paren expression a name is bound to as code, where the kernel runs it as
@@ -853,11 +876,21 @@ unions — so two of the same alternatives tie there and not here (four);
 and it sizes a typed map by the entries it retains, where the kernel
 sizes it as it is read, a key written twice counted once (two);
 and it meets an enumeration with `Any` as the enumeration it was
-written as, where the kernel answers the plain, sorted union (two).
-Four are a rendering: a splice marker left on the stack prints as each
+written as, where the kernel answers the plain, sorted union (two);
+and of XML: it has no rule for two elements, which the kernel unifies
+— and takes for one alternative of a union — where they are equal as
+elements (six), adds an empty text node for a hole that leaves the
+empty string (one), writes a typed list a hole leaves as text where the
+kernel takes its elements (one), prints an attribute's hole with no
+tokens as `${}` (two), leaves a skeleton written as a map member
+unbuilt (one), and compares two skeletons as they are written — where
+the kernel compares its own print of each, so that two with a nested
+element are two values and one with empty literal text is not the one
+without (four, three of them NUR511).
+Five are a rendering: a splice marker left on the stack prints as each
 engine's own debug dump (NUR416), and a function written into a template
-is each engine's own summary of it — the kernel's has the function's
-name (one). Two are a diagnostic: the kernel reports a
+— a string's, or an XML literal's — is each engine's own summary of it:
+the kernel's has the function's name (two). Two are a diagnostic: the kernel reports a
 void argument of the word named `def` as `def_error`. **Ten are the only
 rows where the Lean specification agrees with the `ts` column.** Five are
 NUR423: a union met inside a typed container comes back from core/go as

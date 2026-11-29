@@ -2019,3 +2019,144 @@ run ( enumq [q a b ] ) tcmpq Integer	1	after a type
 run ( enumq [q a b ] ) tcmpq a/q	1	after its own alternative
 run ( enumq [q a b ] ) tcmpq [q a/q ]	1	after a list
 run ( enumq [q a b ] ) tcmpq negq/v	1	and after a function
+
+# --- an XML element ----------------------------------------------------------------
+# `x( TAG name: 'v' … CHILD … )` is an XML literal, as the parser makes one of
+# `<tag name="v">…</tag>`. With no hole in it, it is a constant ELEMENT (`Node/Xml`).
+run x( p )	<p/>	AN XML ELEMENT IS A VALUE: a tag, its attributes and its children — with no children it closes itself
+run x( p 'hi' )	<p>hi</p>	a text child
+run x( p a: 'v' )	<p a="v"/>	an attribute
+run x( p a: 'v' b: 'w' 'hi' x( b 'bold' ) 'tail' )	<p a="v" b="w">hi<b>bold</b>tail</p>	attributes in the order written; children in order — text, an element, text
+run x( p 'a<b&c>d' )	<p>a&lt;b&amp;c&gt;d</p>	text is escaped where it is printed: `<`, `>` and `&`
+run x( p a: 'q"<&>' )	<p a="q&quot;&lt;&amp;&gt;"/>	an attribute's text too, and its double quote
+run x( p 'a' 'b' )	<p>ab</p>	adjacent text is ONE text node
+run x( p 'a' '' 'b' )	<p>ab</p>	and empty text is none
+run x( p '' )	<p/>	so an element with only empty text has no children
+run x( p a: 'v' a: 'w' )	<p a="w"/>	an attribute written twice keeps the last value, where the first stood
+run x( p 'a' ) x( q )	<p>a</p> <q/>	two elements, left on the stack
+run dupq x( p 'hi' )	<p>hi</p> <p>hi</p>	an operand like any other
+run [q x( p 'hi' ) ] {q k: x( p ) }	[<p>hi</p>] {k:<p/>}	held in a list and under a key
+run tyq x( p )	ERROR:signature_error	it is a value, not a type
+run addq 1 x( p )	ERROR:signature_error	and no Integer
+run Xml	Xml	its type
+
+# --- an interpolated XML literal ---------------------------------------------------
+# A literal that holds a `p( … )` HOLE — as a child, or in an attribute written
+# `name: i( … )` — is the skeleton (`Word/__XI`) the parser leaves for the engine.
+run x( p p( 5 ) )	<p>5</p>	AN XML LITERAL WITH A HOLE IS AN EXPRESSION: evaluated where it is stepped, the element takes its place — the hole run, and its value written as a text node
+run x( p p( addq 1 2 ) )	<p>3</p>	the hole is code
+run x( p 'n=' p( 5 ) '!' )	<p>n=5!</p>	text around a hole joins the hole's text: one text node
+run x( p p( 1 2 ) )	<p>12</p>	a hole that leaves several values adds each
+run x( p p( ) )	<p/>	one that leaves nothing adds nothing: the element has no children
+run x( p 'a' p( ) 'b' )	<p>ab</p>	and the text either side of it is one node
+run x( p p( 'a' ) p( 'b' ) )	<p>ab</p>	two holes' text the same
+run x( p p( 'a<b' ) )	<p>a&lt;b</p>	a hole's text is escaped where the element is printed
+run x( p p( none ) )	<p>none</p>	A VALUE IS WRITTEN AS TEXT as an interpolated string writes one: `none`
+run x( p p( true ) )	<p>true</p>	a Boolean
+run x( p p( foo/q ) )	<p>foo</p>	an atom, by its name
+run x( p p( 1.5 ) )	<p>1.5</p>	a Float
+run x( p p( Integer ) )	<p>Integer</p>	a type
+run x( p p( {q a: 1 } ) )	<p>{a:1}</p>	a map, as it prints
+run x( p p( d( 1 2 ) ) )	<p>1 tor 2</p>	a union
+run x( p p( i( 'a' p( 1 ) ) ) )	<p>a1</p>	an interpolated string in a hole is evaluated there
+
+# --- an XML literal's hole: a list, and an element ---------------------------------
+run x( p p( x( b 'in' ) ) )	<p><b>in</b></p>	AN ELEMENT A HOLE LEAVES IS A CHILD ELEMENT, not its text
+run x( p p( x( b ) 'a' x( i ) ) )	<p><b/>a<i/></p>	among other values, each in its place
+run x( p p( [q 1 2 ] ) )	<p>12</p>	A LIST A HOLE LEAVES GIVES EACH OF ITS ELEMENTS
+run x( p p( [ x( b ) x( i ) ] ) )	<p><b/><i/></p>	elements among them are child elements
+run x( p p( [q [q 1 ] 2 ] ) )	<p>[1]2</p>	ONE LEVEL ONLY: a list inside the list is one value, written as text
+run x( p p( [q x y ] ) )	<p>xy</p>	a word in the list is written by its name
+run x( p p( x( b p( 5 ) ) ) )	<p><b>5</b></p>	an XML literal in a hole is built there, and is a child
+run x( p x( b p( 5 ) ) )	<p><b>5</b></p>	A NESTED LITERAL is built with the one that holds it
+run x( p x( b x( i p( 5 ) ) ) )	<p><b><i>5</i></b></p>	at any depth
+run x( p p( 5 ) x( b ) p( 6 ) )	<p>5<b/>6</p>	holes either side of a child element: two text nodes
+
+# --- an XML literal's attribute ----------------------------------------------------
+run x( p a: i( 'x' p( 5 ) ) )	<p a="x5"/>	AN ATTRIBUTE'S VALUE IS AN INTERPOLATED STRING: its text, and each hole's values written as text
+run x( p a: i( p( 1 2 ) ) )	<p a="12"/>	every value a hole leaves
+run x( p a: i( 'q' ) )	<p a="q"/>	with no hole it is its text
+run x( p a: i( ) )	<p a=""/>	with no parts, empty
+run x( p a: i( p( ) ) )	<p a=""/>	a hole that leaves nothing writes nothing
+run x( p a: i( p( x( b ) ) ) )	<p a="&lt;b/&gt;"/>	an ELEMENT in an attribute's hole is written as text — and escaped as an attribute's text is
+run x( p a: i( 'a<' p( '"' ) ) )	<p a="a&lt;&quot;"/>	the escapes are the print's, not the value's
+
+# --- an XML literal: errors, and the region a hole is ------------------------------
+run x( p p( nosuch ) )	ERROR:undefined_word	an error in a hole is the literal's
+run x( p p( boomq 1 ) )	ERROR:fixture_boom	a word's own error
+run x( p a: i( p( nosuch ) ) )	ERROR:undefined_word	in an attribute's hole too
+run 1 2 x( p p( depthq ) )	1 2 <p>0</p>	A HOLE IS A REGION OF ITS OWN: it sees nothing of the stack the literal stands on
+run x( p p( def q 5 ) ) q	<p/> 5	what a hole binds stays bound
+
+# --- an XML literal as data, and how it prints -------------------------------------
+run [q x( p p( 5 ) ) ]	[<p>${5}</p>]	HELD AS DATA A SKELETON IS NOT BUILT, and prints as the source it came from: each hole `${…}` over its tokens
+run {q k: x( p p( 5 ) ) }	{k:<p>${5}</p>}	under a key
+run [ x( p p( 5 ) ) ]	[<p>5</p>]	in a list that is evaluated it is built
+run [q x( p a: i( 'x' p( n ) ) 'a<b' p( addq 1 2 ) x( b ) p( ) ) ]	[<p a="x${n}">a&lt;b${addq 1 2}<b/>${}</p>]	an attribute's hole, escaped text, a hole's tokens, a nested literal — and a child hole with no tokens is written `${}`
+run [q x( p a: 'q"<' ) ]	[<p a="q&quot;&lt;"/>]	a literal with no hole is the element, printed as one
+run def f fn( n Integer Any [ x( p p( n ) ) ] ) ; f/v	fn [[n:Integer][Any][<p>${n}</p>]]	a function's body prints the skeleton as it was written
+run def f fn( n Integer Any [ x( p p( n ) ) ] ) ; f 5	<p>5</p>	and builds it when it is called: the hole reads the parameter
+
+# --- an XML literal in a word's window ---------------------------------------------
+run dupq x( p p( 5 ) )	<p>5</p> <p>5</p>	IN A WORD'S WINDOW A SKELETON IS AN EXPRESSION: where an overload still in play collects at its position it is built in place, and the element is the operand
+run bothq x( p p( 1 ) ) x( q p( 2 ) )	<q>2</q>	at each position
+run pairq x( p p( 5 ) )	ERROR:signature_error	one operand
+run qanyq x( p p( 5 ) )	<p>5</p>	a slot that takes the word written there takes the element: a skeleton is no word
+run rawlq x( p p( 5 ) )	<p>5</p>	a slot that keeps a list unevaluated is handed the element
+run addq 1 2 x( p p( 5 ) )	3 <p>5</p>	past a word's last position it is not the word's: it is stepped in its turn
+run x( p p( 1 ) ) x( q p( 2 ) )	<p>1</p> <q>2</q>	two, stepped one after the other
+run i( p( x( p 'hi' ) ) )	'<p>hi</p>'	an element written into an interpolated string is its print
+run def w s( x( p p( 5 ) ) ) ; w	<p>5</p>	a splice that is a skeleton fires, and the element is built
+run def w s( [q x( p p( 5 ) ) ] ) ; addq 1 w	ERROR:signature_error	a splice that HOLDS one is code, not data: a name bound to it is a boundary where a word collects
+
+# --- an XML element under the unifier ----------------------------------------------
+run meetq x( p ) Xml	<p/>	AN ELEMENT IS A MEMBER OF `Xml`
+run meetq Xml x( p )	<p/>	from either side
+run meetq x( p ) Any	<p/>	and of `Any`
+run meetq x( p ) d( Xml 5 )	<p/>	of a union that has `Xml`
+run meetq x( p ) List	ERROR:fixture_no_meet	not of `List`
+run meetq x( p ) Map	ERROR:fixture_no_meet	nor of `Map`
+run meetq x( p ) Node	ERROR:fixture_no_meet	NUR509: NOR OF `Node`, though `Xml` sits under it — the `Node` type's rule knows a list and a map
+run unifyq x( p ) Node	false	the predicate
+run meetq [q 1 ] Node	[1]	a list is a member of `Node`
+run meetq {q } Node	{}	and a map
+run meetq x( p 'a' ) x( p 'b' )	ERROR:fixture_no_meet	two elements that differ have no meet
+run unifyq x( p ) x( q )	false	by their tags
+
+# --- an XML element in the total order ---------------------------------------------
+run x( p ) tcmpq x( p )	0	AN ELEMENT TIES WITH ONE WRITTEN THE SAME
+run x( p ) tcmpq x( q )	-1	two elements are ordered by how they print
+run x( p 'a' ) tcmpq x( p 'b' )	-1	their text
+run x( p a: '1' ) tcmpq x( p )	-1	an attribute
+run x( p x( b ) ) tcmpq x( p 'b' )	-1	a child element against text
+run x( p ) tcmpq 5	1	ACROSS FAMILIES BY RANK: an element after a number
+run x( p ) tcmpq [q ]	1	after a list
+run x( p ) tcmpq {q }	1	after a map
+run x( p ) tcmpq negq/v	-1	and before a function
+run Xml tcmpq x( p )	1	NUR510: THE TYPE `Xml` SORTS AFTER ITS ELEMENTS — a type and a value at one node are ordered by their prints, and `Xml` is after `<`
+run x( p ) tcmpq Xml	-1	from the other side
+run List tcmpq [q ]	-1	where `List` is before the empty list
+run Map tcmpq {q }	-1	and `Map` before the empty map: by their prints too, which happen to fall that way
+
+# --- an XML literal: more of what a hole leaves, and of a skeleton as data ---------
+run x( p p( [q ] ) )	<p/>	an EMPTY list a hole leaves gives nothing
+run x( p p( [: Integer ] ) )	<p>[:Integer]</p>	a typed list that retains nothing is the type it is, and is written as text
+run x( p p( {q } ) )	<p>{}</p>	a map is written as text, empty or not
+run i( p( [q x( p 'a<b' ) ] ) )	'[<p>a&lt;b</p>]'	an element inside a list written into a string is its print
+run i( p( [q x( p p( 5 ) ) ] ) )	'[interp-xml(<p>${5}</p>)]'	a SKELETON inside one is the engine's own print of it: its source inside `interp-xml(…)`
+run d( x( p p( 5 ) ) 5 )	5 tor <p>${5}</p>	a union may hold a skeleton: it is kept as written
+run enumq [q x( p ) x( p ) ]	<p/> tor <p/>	an enumeration of elements keeps both, as it keeps any repeat
+run unifyq [q x( p p( 5 ) ) ] [q x( p p( 5 ) ) ]	true	held as data, two skeletons are equal when they are the same skeleton
+run unifyq [q x( p p( 5 ) ) ] [q x( p p( 6 ) ) ]	false	and not otherwise
+run meetq [: Xml ] [ x( p ) x( q ) ]	[<p/> <q/>]	a list of elements is a member of the typed list of `Xml`
+run x( p 'a' 'b' ) tcmpq x( p 'ab' )	0	adjacent text is one text node: these two are one element, and tie
+run x( p x( b ) x( i ) ) tcmpq x( p x( b ) )	1	more children sort after
+
+# --- two XML skeletons, held as data -----------------------------------------------
+run unifyq [q x( p a: i( 'x' p( 5 ) ) ) ] [q x( p a: i( 'x' p( 5 ) ) ) ]	true	TWO SKELETONS WRITTEN THE SAME ARE ONE VALUE: the same tag, attributes and children
+run unifyq [q x( p a: i( 'x' p( 5 ) ) ) ] [q x( p a: i( 'y' p( 5 ) ) ) ]	false	an attribute's text that differs
+run d( x( p p( 5 ) ) x( p p( 5 ) ) )	<p>${5}</p>	so two of them are one alternative of a union
+run dupq [q x( p x( b ) p( 5 ) ) ] unifyq	true	a skeleton that holds a NESTED element is equal to ITSELF — one value, read twice
+run def l [q x( p x( b ) p( 5 ) ) ] ; unifyq l l	true	through a name the same
+run enumq [q x( p x( b ) p( 5 ) ) x( p x( b ) p( 5 ) ) ]	<p><b/>${5}</p> tor <p><b/>${5}</p>	an enumeration keeps both, as it keeps any repeat
+run [q x( p x( b ) p( 5 ) ) ] tcmpq [q x( p x( b ) p( 5 ) ) ]	0	and the order ties two that print alike

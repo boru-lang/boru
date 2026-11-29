@@ -518,6 +518,12 @@ func coreSpecItem(t *testing.T, r *Registry, toks []string, pos int) (Value, int
 		return coreSpecSugar(t, r, toks, pos)
 	case "i(":
 		return coreSpecInterp(t, r, toks, pos)
+	case "x(":
+		tmpl, holes, next := coreSpecXml(t, r, toks, pos)
+		if holes {
+			return NewXmlInterp(tmpl), next
+		}
+		return coreSpecXmlConst(tmpl), next
 	case "s(":
 		// `s( item )` — a SPLICE MARKER (`__SP`) wrapping one item: stepped
 		// with nothing waiting for it, it is replaced by its payload — a
@@ -644,6 +650,116 @@ func coreSpecInterp(t *testing.T, r *Registry, toks []string, pos int) (Value, i
 	}
 	pos++ // the ")"
 	return NewInterpString(parts), pos
+}
+
+// coreSpecXml reads `x( TAG name: ITEM … CHILD … )` — an XML LITERAL, as the
+// parser makes one of `<tag name="v">…</tag>`. After the tag come the
+// attributes, each `name:` and one item — a string, or an `i( … )` whose
+// parts are the attribute's literal text and holes — and then the
+// children: a string is literal text, an `x( … )` a child element, a
+// `p( … )` a HOLE. It answers the template and whether anything in it is
+// a hole: the parser hands the engine a skeleton (`Word/__XI`) only for a
+// literal that interpolates, and a constant element (`Node/Xml`) for one
+// that does not.
+func coreSpecXml(t *testing.T, r *Registry, toks []string, pos int) (XmlTmpl, bool, int) {
+	t.Helper()
+	pos++
+	if pos >= len(toks) || toks[pos] == ")" {
+		t.Fatalf("x( wants a tag in %s", strings.Join(toks, " "))
+	}
+	tmpl := XmlTmpl{Tag: toks[pos]}
+	holes := false
+	pos++
+	for pos < len(toks) && toks[pos] != ")" {
+		tok := toks[pos]
+		switch {
+		case strings.HasSuffix(tok, ":") && len(tok) > 1:
+			var v Value
+			v, pos = coreSpecItem(t, r, toks, pos+1)
+			parts, partHoles := coreSpecXmlAttr(t, v, toks)
+			holes = holes || partHoles
+			tmpl.Attr = append(tmpl.Attr, XmlAttrTmpl{Name: tok[:len(tok)-1], Parts: parts})
+		case tok == "x(":
+			child, childHoles, next := coreSpecXml(t, r, toks, pos)
+			holes = holes || childHoles
+			tmpl.Cren = append(tmpl.Cren, XmlCren{Kind: XmlCrenChild, Child: &child})
+			pos = next
+		default:
+			var v Value
+			v, pos = coreSpecItem(t, r, toks, pos)
+			switch {
+			case IsParenExpr(&v):
+				expr, _ := AsParenExpr(&v)
+				if expr == nil {
+					expr = []Value{}
+				}
+				holes = true
+				tmpl.Cren = append(tmpl.Cren, XmlCren{Kind: XmlCrenExpr, Expr: expr})
+			case IsConcrete(&v) && v.Is(TString):
+				lit, _ := AsString(v)
+				tmpl.Cren = append(tmpl.Cren, XmlCren{Kind: XmlCrenLit, Lit: lit})
+			default:
+				t.Fatalf("x( takes attributes, strings, x( … ) children and p( … ) holes in %s", strings.Join(toks, " "))
+			}
+		}
+	}
+	if pos >= len(toks) {
+		t.Fatalf("unclosed x( in %s", strings.Join(toks, " "))
+	}
+	return tmpl, holes, pos + 1
+}
+
+// coreSpecXmlAttr reads one attribute's value: a string is its literal
+// text, an interpolated string its parts.
+func coreSpecXmlAttr(t *testing.T, v Value, toks []string) ([]InterpPart, bool) {
+	t.Helper()
+	if IsInterpString(&v) {
+		parts, _ := AsInterpString(v)
+		holes := false
+		for _, p := range parts {
+			holes = holes || p.Expr != nil
+		}
+		return parts, holes
+	}
+	if IsConcrete(&v) && v.Is(TString) {
+		lit, _ := AsString(v)
+		return []InterpPart{{Lit: lit}}, false
+	}
+	t.Fatalf("an x( attribute takes a string or an i( … ) in %s", strings.Join(toks, " "))
+	return nil, false
+}
+
+// coreSpecXmlConst builds the constant element of a template with no
+// hole: each attribute its text, each child its text or its element.
+func coreSpecXmlConst(tmpl XmlTmpl) Value {
+	attr := NewOrderedMap()
+	for _, a := range tmpl.Attr {
+		var b strings.Builder
+		for _, p := range a.Parts {
+			b.WriteString(p.Lit)
+		}
+		attr.Set(a.Name, NewString(b.String()))
+	}
+	// (adjacent text is one text node and empty text none, as the engine
+	// builds an element from a template)
+	var cren []Value
+	text := ""
+	flush := func() {
+		if text != "" {
+			cren = append(cren, NewString(text))
+			text = ""
+		}
+	}
+	for _, c := range tmpl.Cren {
+		if c.Kind == XmlCrenChild {
+			flush()
+			cren = append(cren, coreSpecXmlConst(*c.Child))
+			continue
+		}
+		text += c.Lit
+	}
+	flush()
+	return NewXmlElement(tmpl.Tag, attr, cren)
 }
 
 // coreSpecSugar reads `g( KIND item… )` — a SUGAR MARKER (`Word/__SG`), the structural

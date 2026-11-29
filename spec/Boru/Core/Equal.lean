@@ -183,6 +183,8 @@ def deepEqual : Nat → Value → Value → Bool
                 && (captures sa).length == (captures sb).length && canon a == canon b)
             -- a WORD is its name and its modifiers, and nothing else
             | .word wa, .word wb => wa == wb
+            -- two XML ELEMENTS, deeply, are equal as elements are
+            | .xml _ _ _, .xml _ _ _ => valuesEqual (a.size + b.size + 4) a b
             | _, _ =>
               TypeInstall.isTypeBody a && TypeInstall.isTypeBody b && familyOf a == familyOf b
                 && valuesEqual (a.size + b.size + 4) a b
@@ -246,6 +248,10 @@ def exactEqual (a b : Value) : Option Bool :=
       | .pairs _, .pairs _ => some (valuesEqual (a.size + b.size + 4) a b)
       | .map _ _, .pairs _ | .pairs _, .map _ _ => some false
       | .obj _ _ _ ia _, .obj _ _ _ ib _ => some (ia == ib)
+      -- an XML ELEMENT is a container too: one is equal to ITSELF. Two
+      -- that are not the same value are two; of two that are, nothing
+      -- can be said here
+      | .xml _ _ _, .xml _ _ _ => if a != b then some false else none
       -- a WORD is its name and its modifiers: the one code value with
       -- nothing behind it to be the same or another
       | .word wa, .word wb => some (wa == wb)

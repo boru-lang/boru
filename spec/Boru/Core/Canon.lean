@@ -157,6 +157,17 @@ def templateLit : List Char → String
   | '\r' :: rest => "\\r" ++ templateLit rest
   | c :: rest => String.singleton c ++ templateLit rest
 
+/-- XML text, escaped (core/go `escapeXmlText`). -/
+def xmlText (s : String) : String :=
+  String.join (s.toList.map fun c =>
+    if c == '&' then "&amp;" else if c == '<' then "&lt;" else if c == '>' then "&gt;" else String.singleton c)
+
+/-- An XML attribute's text, escaped (core/go `escapeXmlAttr`). -/
+def xmlAttr (s : String) : String :=
+  String.join (s.toList.map fun c =>
+    if c == '&' then "&amp;" else if c == '<' then "&lt;" else if c == '>' then "&gt;"
+    else if c == '"' then "&quot;" else String.singleton c)
+
 /-- Is a paren group the arrow's FOLD, `A => B` — three tokens, the
     lambda marker between (core/go `isLambdaFold`)? It is written without
     its parentheses. -/
@@ -210,6 +221,19 @@ def canon : Value → String
   -- `canonTemplate`): between backticks, its literal text escaped, each
   -- hole `${…}` over its tokens; a hole with no tokens writes nothing
   | .interp parts => "`" ++ String.join (canonParts parts) ++ "`"
+  -- AN XML ELEMENT is written as well-formed XML (core/go
+  -- `formatXmlInto`): its attributes in order, their text escaped; with
+  -- no children it closes itself; a text child is escaped, an element
+  -- child written the same way
+  | .xml tag attrs children =>
+    "<" ++ tag ++ String.join (xmlAttrs attrs)
+      ++ (if children.isEmpty then "/>" else ">" ++ String.join (xmlKids children) ++ "</" ++ tag ++ ">")
+  -- AN INTERPOLATED XML LITERAL is written as the source it came from
+  -- (core/go `canonXmlTmpl`): literal text escaped as an element's is,
+  -- each hole `${…}` over its tokens
+  | .xmlInterp tag attrs children _ =>
+    "<" ++ tag ++ String.join (xmlTmplAttrs attrs)
+      ++ (if children.isEmpty then "/>" else ">" ++ String.join (xmlTmplKids children) ++ "</" ++ tag ++ ">")
   -- A SUGAR MARKER (core/go `canonSugar`)
   | .sugar "angle" _ name _ _ _ items => name ++ "<" ++ " ".intercalate (canonTags items) ++ ">"
   | .sugar "lambda" _ _ _ _ _ _ => "=>"
@@ -352,6 +376,12 @@ def debugValue : Value → String
   | .quoted v => debugValue v
   | .sugar kind n name src _ _ items => sugarDebug kind n name src (debugList items)
   | .interp parts => "interp(" ++ " ".intercalate (debugParts parts) ++ ")"
+  -- AN XML SKELETON, as the engine's own value print has it (core/go
+  -- `renderXmlTmplSrc`): its source inside `interp-xml(…)`, the literal
+  -- text NOT escaped and each hole's tokens printed the same way
+  | .xmlInterp tag attrs children _ =>
+    "interp-xml(<" ++ tag ++ String.join (xmlSrcAttrs attrs)
+      ++ (if children.isEmpty then "/>" else ">" ++ String.join (xmlSrcKids children) ++ "</" ++ tag ++ ">") ++ ")"
   -- a FUNCTION is summarised (core/go `formatFnDefAs`): its name, and the
   -- argument types of each signature that takes any
   | .fn name sigs _ _ =>
@@ -363,6 +393,34 @@ def debugValue : Value → String
     else if name.isEmpty then "fn " ++ sigPart
     else "fn " ++ name ++ sigPart
   | v => canon v
+
+/-- A skeleton's attributes, for the engine's own print: no escapes, a
+    hole `${…}` over its tokens as that print has them — and one with no
+    tokens writes nothing. -/
+def xmlSrcAttrs : List (String × Value) → List String
+  | [] => []
+  | (k, .interp parts) :: as => (" " ++ k ++ "=\"" ++ String.join (xmlSrcParts parts) ++ "\"") :: xmlSrcAttrs as
+  | (k, .str v) :: as => (" " ++ k ++ "=\"" ++ v ++ "\"") :: xmlSrcAttrs as
+  | (k, _) :: as => (" " ++ k ++ "=\"\"") :: xmlSrcAttrs as
+
+def xmlSrcParts : List Value → List String
+  | [] => []
+  | .parenExpr [] :: ps => xmlSrcParts ps
+  | .parenExpr items :: ps => ("${" ++ " ".intercalate (debugList items) ++ "}") :: xmlSrcParts ps
+  | .str lit :: ps => lit :: xmlSrcParts ps
+  | _ :: ps => xmlSrcParts ps
+
+/-- A skeleton's children, the same way: a child hole with no tokens
+    writes `${}`, and a nested skeleton is written in place. -/
+def xmlSrcKids : List Value → List String
+  | [] => []
+  | .str lit :: cs => lit :: xmlSrcKids cs
+  | .parenExpr items :: cs => ("${" ++ " ".intercalate (debugList items) ++ "}") :: xmlSrcKids cs
+  | .xmlInterp tag attrs children _ :: cs =>
+    ("<" ++ tag ++ String.join (xmlSrcAttrs attrs)
+      ++ (if children.isEmpty then "/>" else ">" ++ String.join (xmlSrcKids children) ++ "</" ++ tag ++ ">"))
+      :: xmlSrcKids cs
+  | _ :: cs => xmlSrcKids cs
 
 /-- One bound of a bounded scalar: its comparison word and the bound, as
     the engine's value print has it. -/
@@ -386,6 +444,41 @@ def debugList : List Value → List String
 def debugEntries : List (String × Value) → List String
   | [] => []
   | (k, v) :: es => (canonKey k ++ ":" ++ debugValue v) :: debugEntries es
+
+/-- An element's attributes. -/
+def xmlAttrs : List (String × Value) → List String
+  | [] => []
+  | (k, .str v) :: as => (" " ++ k ++ "=\"" ++ xmlAttr v ++ "\"") :: xmlAttrs as
+  | (k, v) :: as => (" " ++ k ++ "=\"" ++ xmlAttr (canon v) ++ "\"") :: xmlAttrs as
+
+/-- An element's children: text escaped, an element as it is written. -/
+def xmlKids : List Value → List String
+  | [] => []
+  | .str s :: cs => xmlText s :: xmlKids cs
+  | c :: cs => canon c :: xmlKids cs
+
+/-- A skeleton's attributes: literal text escaped, a hole `${…}` — and a
+    hole with no tokens writes nothing. -/
+def xmlTmplAttrs : List (String × Value) → List String
+  | [] => []
+  | (k, .interp parts) :: as => (" " ++ k ++ "=\"" ++ String.join (xmlTmplParts parts) ++ "\"") :: xmlTmplAttrs as
+  | (k, .str v) :: as => (" " ++ k ++ "=\"" ++ xmlAttr v ++ "\"") :: xmlTmplAttrs as
+  | (k, _) :: as => (" " ++ k ++ "=\"\"") :: xmlTmplAttrs as
+
+def xmlTmplParts : List Value → List String
+  | [] => []
+  | .parenExpr [] :: ps => xmlTmplParts ps
+  | .parenExpr items :: ps => ("${" ++ " ".intercalate (canonSeq none items) ++ "}") :: xmlTmplParts ps
+  | .str lit :: ps => xmlAttr lit :: xmlTmplParts ps
+  | _ :: ps => xmlTmplParts ps
+
+/-- A skeleton's children: literal text escaped, a nested skeleton as it
+    is written, a hole `${…}` — here one with no tokens is written `${}`. -/
+def xmlTmplKids : List Value → List String
+  | [] => []
+  | .str lit :: cs => xmlText lit :: xmlTmplKids cs
+  | .parenExpr items :: cs => ("${" ++ " ".intercalate (canonSeq none items) ++ "}") :: xmlTmplKids cs
+  | c :: cs => canon c :: xmlTmplKids cs
 
 /-- A template's parts. -/
 def canonParts : List Value → List String

@@ -232,6 +232,10 @@ def resolveSigType (d : Defs) : Value → R (TypeId × Option Value)
   | .int n => pure (TInteger, some (.int n))
   | .bool b => pure (TBoolean, some (.bool b))
   | v@(.list _ _) => pure (TList, some v)
+  -- an XML ELEMENT written in place is no type the reader knows: `Any`,
+  -- with no pattern — it constrains nothing (the same tail as a
+  -- function shape's, NUR493)
+  | .xml _ _ _ => pure (TAny, none)
   -- THE TYPES UNDER A BOUND, written in place (`Type of [Map]`): the
   -- slot is `Type`, and the bound rides as the pattern
   | v@(.typesUnder _ _) => pure (TType, some v)
@@ -262,6 +266,7 @@ def resolveSigType (d : Defs) : Value → R (TypeId × Option Value)
   | .reach _ _ _ _ => pure (TAny, none)
   -- a TEMPLATE is not run here either, and is no type: `Any`, the tail
   | .interp _ => pure (TAny, none)
+  | .xmlInterp _ _ _ _ => pure (TAny, none)
   | _ => unmodelled
 
 /-- One element of a parameter list as it is read, with the state the

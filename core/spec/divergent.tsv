@@ -4683,3 +4683,72 @@ run ; typeq E ( enumq [q 2 1 ] ) ; def f ( fn [q [q n: p( enumq [q 2 1 ] ) ] [q 
 run ; typeq E ( enumq [q 2 1 ] ) ; def f ( fn [q [q n: p( enumq [q 2 1 ] ) ] [q Any ] [q n ] ] ) ; f/v	fn [[n:Any][Any][n]]	ERROR:undefined_word	the function prints the slot as `Any`
 run ; typeq E ( enumq [q 2 1 ] ) ; def f ( fn [q [q n?:E ] [q Any ] [q n ] ] ) ; f 2	2	ERROR:undefined_word	a named one, optional: an alternative is taken
 run ; typeq E ( enumq [q 2 1 ] ) ; def f ( fn [q [q n?:E ] [q Any ] [q n ] ] ) ; f 3	ERROR:signature_error	ERROR:undefined_word	and another value refused
+
+# --- an XML element: where core/ts differs -----------------------------------------
+# core/ts has the XML element and the skeleton, and builds one as the kernel does.
+# These are where it does not.
+run unifyq x( p ) x( p )	true	false	two elements written the same unify: the kernel asks the element's own equality; core/ts has no rule for two elements
+run meetq x( p 'a' ) x( p 'a' )	<p>a</p>	ERROR:fixture_no_meet	and their meet is the element
+run meetq x( p a: '1' b: '2' ) x( p b: '2' a: '1' )	<p a="1" b="2"/>	ERROR:fixture_no_meet	whatever the order of their attributes — the first is handed back
+run x( p p( '' ) )	<p/>	<p></p>	a hole that leaves the EMPTY string adds no text node, as empty literal text adds none; core/ts adds an empty one, and the element prints with a closing tag
+run x( p p( [: Integer 1 2 ] ) )	<p>12</p>	<p>[:Integer 1 2]</p>	a TYPED list a hole leaves gives its elements, as a plain list does; core/ts writes it as text
+run [q x( p a: i( p( ) ) ) ]	[<p a=""/>]	[<p a="${}"/>]	an attribute's hole with no tokens prints as nothing; core/ts prints `${}`
+run x( p p( negq/v ) )	<p>fn negq(Integer)</p>	<p>fn (Integer)</p>	a function written as text is each engine's own summary of it — the kernel's has the function's name
+run { k: x( p p( 5 ) ) }	{k:<p>5</p>}	{k:<p>${5}</p>}	a skeleton written as a map member is built in the member's region; core/ts leaves it unbuilt
+
+# --- an XML literal: a signal a hole lets out, a loop, a closure -------------------
+run x( p p( breakq ) )	ERROR:flow_error	ERROR:undefined_word	A SIGNAL A HOLE LETS OUT IS THE LITERAL'S: with no loop to take it, it is reported
+run forq 2 [q x( p p( i ) ) ]	<p>0</p> <p>1</p>	ERROR:undefined_word	in a loop's body the literal is built each round: the hole reads the index
+run forq 3 [q x( p p( breakq ) 'never' ) 9 ]		ERROR:undefined_word	a `break` in a hole ends the loop: the build stops there, and the round's values are dropped
+run forq 2 [q x( p a: i( p( contq ) ) ) 9 ]		ERROR:undefined_word	a `continue` in an attribute's hole ends the round
+run afn n [q x( p p( n ) ) ] 5	<p>5</p>	ERROR:undefined_word	a lambda's body builds it: the hole reads the parameter
+run ; def mk ( fn [q [q t:Any ] [q Any ] [q afn n [q x( p a: i( p( t ) ) p( n ) ) ] ] ] ) ; def h ( mk 'k' ) ; h 7	<p a="k">7</p>	ERROR:undefined_word	A HOLE IS CODE A CLOSURE READS: the name an attribute's hole reads is captured where the function is made
+run ; def mk ( fn [q [q t:Any ] [q Any ] [q afn n [q x( p a: i( p( t ) ) p( n ) ) ] ] ] ) ; def h ( mk 'k' ) ; h/v	fn [[n:Any][Any][<p a="${t}">${n}</p>]]	ERROR:undefined_word	and the function prints the skeleton it holds
+
+# --- an XML element under the equalities -------------------------------------------
+run x( p ) deqq x( p )	true	ERROR:undefined_word	TWO ELEMENTS ARE DEEPLY EQUAL WHERE THEY HOLD THE SAME: the same tag, attributes and children
+run x( p a: '1' b: '2' ) deqq x( p b: '2' a: '1' )	true	ERROR:undefined_word	the order of the attributes is not asked
+run x( p 'a' ) deqq x( p 'b' )	false	ERROR:undefined_word	text that differs
+run x( p x( b ) ) deqq x( p x( b ) )	true	ERROR:undefined_word	children that are elements, the same way
+run x( p x( b ) ) deqq x( p 'b' )	false	ERROR:undefined_word	an element is not text
+run x( p ) deqq x( q )	false	ERROR:undefined_word	the tag
+run x( p a: '1' ) deqq x( p )	false	ERROR:undefined_word	an attribute more
+run x( p p( 5 ) ) deqq x( p '5' )	true	ERROR:undefined_word	a literal that was built against one written out
+run x( p ) eqq x( q )	false	ERROR:undefined_word	EXACTLY, AN ELEMENT IS ITSELF: two that are not the same value are two elements
+run x( p 'a' ) eqq x( p 'b' )	false	ERROR:undefined_word	by what they hold
+run x( p ) eqq 5	false	ERROR:undefined_word	an element and a number
+run x( p ) cmpq x( q )	-1	ERROR:undefined_word	two elements are of one type, and ordered
+run x( p ) cmpq 5	ERROR:incomparable	ERROR:undefined_word	against another family: no order
+run x( p ) cmpq [q ]	ERROR:incomparable	ERROR:undefined_word	against a list neither
+
+# --- an XML element as a union's alternative, and in a list: where core/ts differs ---
+run d( x( p ) x( p ) )	<p/>	<p/> tor <p/>	two elements written the same are ONE alternative of a union; core/ts, with no equality for two elements, keeps both
+run d( x( p a: '1' b: '2' ) x( p b: '2' a: '1' ) )	<p a="1" b="2"/>	<p a="1" b="2"/> tor <p b="2" a="1"/>	whatever the order of their attributes
+run unifyq [q x( p ) ] [q x( p ) ]	true	false	and two lists that hold equal elements unify
+run i( p( [q x( p a: i( 'a<' p( n ) p( ) ) 'b<c' p( addq 1 2 ) x( b p( ) ) ) ] ) )	'[interp-xml(<p a="a<${word(n)}">b<c${word(addq) 1 2}<b>${}</b></p>)]'	'[interp-xml(<p a="a<${word(n)}${}">b<c${word(addq) 1 2}<b>${}</b></p>)]'	the engine's own print of a skeleton: literal text NOT escaped, a hole's tokens as that print has them, a child hole with no tokens `${}` — and an attribute's with none nothing, where core/ts writes `${}`
+
+# --- an XML element as the type of a slot ------------------------------------------
+run ; def f ( fn [q [q n:Xml ] [q Any ] [q n ] ] ) ; f x( p )	<p/>	ERROR:undefined_word	A PARAMETER OF `Xml` TAKES AN ELEMENT
+run ; def f ( fn [q [q n:Xml ] [q Any ] [q n ] ] ) ; f x( p p( 5 ) )	<p>5</p>	ERROR:undefined_word	a skeleton in its window is built first, and the element is taken
+run ; def f ( fn [q [q n:Xml ] [q Any ] [q n ] ] ) ; f 5	ERROR:signature_error	ERROR:undefined_word	and nothing else
+run ; def f ( fn [q [q n:Node ] [q Any ] [q n ] ] ) ; f x( p )	<p/>	ERROR:undefined_word	A PARAMETER OF `Node` TAKES ONE TOO — the slot asks the lattice, where the `Node` type's own rule refuses an element (NUR509)
+run ; def f ( fn [q [q n:Any ] [q Xml ] [q n ] ] ) ; f 5	ERROR:type_error	ERROR:undefined_word	a declared return of `Xml` is checked
+run ; def f ( fn [q [q n: x( p ) ] [q Any ] [q n ] ] ) ; f x( q )	<q/>	ERROR:undefined_word	AN ELEMENT WRITTEN AS A PARAMETER'S TYPE CONSTRAINS NOTHING: it is no type the reader knows, and the slot is `Any` with no pattern (the tail NUR493 records)
+run ; def f ( fn [q [q n: x( p ) ] [q Any ] [q n ] ] ) ; f 5	5	ERROR:undefined_word	any value is taken
+run ; def f ( fn [q [q n: x( p ) ] [q Any ] [q n ] ] ) ; f/v	fn [[n:Any][Any][n]]	ERROR:undefined_word	and the function prints the slot as `Any`
+run makeq Xml x( p )	<p/>	ERROR:undefined_word	`make` of the type with an element is the element
+run notq x( p )	tnot <p/>	ERROR:undefined_word	the complement of an element prints it
+run ; typeq X Xml ; meetq X x( p )	<p/>	ERROR:undefined_word	an alias of `Xml` is `Xml`
+
+# --- a skeleton that holds a nested element is equal only to itself ----------------
+# NUR511. The kernel compares two skeletons by its own print of each, and what that
+# print shows of a NESTED element is its address. So two skeletons written the same
+# are one value — unless one holds a nested element, when they are two. core/ts
+# compares them as they are written, and has them equal.
+run unifyq [q x( p x( b ) p( 5 ) ) ] [q x( p x( b ) p( 5 ) ) ]	false	true	NUR511: TWO SKELETONS WRITTEN THE SAME, EACH WITH A NESTED ELEMENT, ARE NOT EQUAL — where two with none are, and where either is equal to itself
+run unifyq [q x( p x( b p( 1 ) ) ) ] [q x( p x( b p( 1 ) ) ) ]	false	true	wherever the hole is
+run d( x( p x( b ) p( 5 ) ) x( p x( b ) p( 5 ) ) )	<p><b/>${5}</p> tor <p><b/>${5}</p>	<p><b/>${5}</p>	so a union keeps both, and prints the same thing twice
+run unifyq [q x( p p( 5 ) ) ] [q x( p '' p( 5 ) ) ]	false	true	(a skeleton's empty literal text is part of what it is: these two are not one value, though they build the same element; core/ts has them equal)
+
+# --- two functions whose bodies hold a skeleton ------------------------------------
+run def f fn( n Integer Any [ x( p x( b ) p( n ) ) ] ) ; def g fn( n Integer Any [ x( p x( b ) p( n ) ) ] ) ; f/v deqq g/v	true	ERROR:undefined_word	two functions written alike are deeply equal by what they SAY: a nested skeleton in the body does not come into it
