@@ -520,9 +520,18 @@ def shapeAgainstType (other : Value) : Option Value :=
 
     The kernel retags whatever concrete thing went in, a union among
     them, and a union retagged reads as its new type's zero (NUR423); the
-    rule is for a VALUE, and is stated for one. -/
+    rule is for a VALUE, and is stated for one.
+
+    An INSTANCE carries its node itself, so retagged it is the same
+    instance — its fields, its identity, the name it prints under — at
+    the narrower node. That is how a typed container of `Entity` turns
+    the `Resource` it is handed into an `Entity` that has a Resource's
+    fields (NUR515, as the kernel has it). -/
 def retagNarrowed (src unified : Value) : Value :=
-  if unified.isBareTypeNode && src.isConcrete && src.isPlain then .tagged unified.typeOf src.untag
+  if unified.isBareTypeNode && src.isConcrete && src.isPlain then
+    match src with
+    | .obj _ name cls ident fields => .obj unified.typeOf name cls ident fields
+    | _ => .tagged unified.typeOf src.untag
   else unified
 
 /-- THE NAMED TYPE WITH A RULE A TYPE PARAMETER SITS UNDER: its bound,

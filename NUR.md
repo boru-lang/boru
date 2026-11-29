@@ -234,6 +234,8 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR512](#nur512) | A bounded scalar's membership is asked of the total order, not of the comparison it is written with: `nan gt 1.5` is `false`, yet with `def Hi (Float gt 1.5)`, `nan is Hi` is `true`, `def x:Hi nan` binds and a slot `n:(Float gt 1.5)` takes `nan`; and `-0.0 gte 0.0` is `true`, yet `-0.0 is (Float gte 0.0)` is `false` and `def x:NonNeg -0.0` is refused, while `-0.0 is (Float lt 0.0)` is `true` where `-0.0 lt 0.0` is `false` | the Lean specification's model of Floats, against core/go and the shipped words (2026-11-29) |
 | [NUR513](#nur513) | `make Number` of a text is always an Integer: `make Number "1.5"` is `1` — an Integer — where `make Number 1.5` is `1.5` and `make Float "1.5"` is `1.5`; with `def M (refine Number)`, `make M "7.5"` is `M({7})` and `make M 7.5` is `M({7.5})` | the Lean specification's model of Floats, against core/go and the shipped words (2026-11-29) |
 | [NUR514](#nur514) | A value of a predicate type prints, in `canon`, as the engine's debug print: with `def Pa fnpred a:Atom [a] ; def x:Pa foo/q`, `canon [x foo/q]` is `[foo foo/q]` — the first reads back as a word — where a newtype of Atom prints `foo/q`; and with `def Ps fnpred a:String [a] ; def x:Ps "it's"`, `canon x` is `'it's'`, which does not parse, where `canon "it's"` is `"it's"` | the Lean specification's model of Floats, against core/go and the shipped words (2026-11-29) |
+| [NUR515](#nur515) | A Resource instance unifies with `Entity`, the type under its own, and a typed container of `Entity` turns it into one: with `def r (make Resource {kind:"k"})`, `r is Entity` is `false` and a parameter `e:Entity` refuses `r`, yet `r unify Entity` is `Entity` (the type), `def e:Entity r` binds the TYPE, `r unify (tnot Entity)` fails, and after `def x:[:Entity] [r]`, `x.0 is Entity` is `true` and `e:Entity` takes `x.0` — which prints `Resource{kind:'k'}`, has no `spec` or `entity`, and is `eq` but not `deq` to `r` | the Lean specification's model of resources, against core/go and the shipped words (2026-11-29) |
+| [NUR516](#nur516) | The typed bind under a newtype takes a TYPE and retags it: with `def Pos (refine Integer)`, `def x:Pos Any ; x` prints `Any`, `typeof x` is `Pos`, `x is Pos` is `true` and `"s" is x` is `true`; `def x:Pos Number` the same with `1.5 is x` true; and `def F (refine Float) ; def x:F (Float gt 1.5)` binds `(F gt 1.5)` | the Lean specification's model of Floats and resources, against core/go and the shipped words (2026-11-29) |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -2964,9 +2966,10 @@ if aType.IsSubtypeOf(bType) { return a, nil }
 if bType.IsSubtypeOf(aType) { return b, nil }
 ```
 
-Builtin values never reach it — no value's type is strictly under
+Builtin scalars never reach it — no scalar's type is strictly under
 another value's type — but a value tagged with a newtype sits strictly
-under its base:
+under its base (and one builtin value does reach it from the other side:
+a `Resource` instance, whose type has `Entity` under it — NUR515):
 
 ```
 def Pos (refine Integer) ; def x:Pos 5
@@ -7142,3 +7145,105 @@ that needs an escape, tagged with a predicate type
 **Proposed verdict:** resolve by fix — the predicate type's Behavior
 declares that it delegates its format, as a member type's does, so a
 value under it prints by its lattice family.
+
+---
+
+## NUR515 — a Resource instance unifies with `Entity`, and a typed container makes it one {#nur515}
+
+**Status:** Pending · **Recorded:** 2026-11-29 · measured through the shipped words · silent (a value of the wrong type)
+
+**Rule:** a value unifies with a type it is a member of, and the meet is
+the value: `5 unify Integer` is `5`, `5 unify String` fails. An instance
+of `Resource` is no `Entity` — `(make Resource {kind:"k"}) is Entity` is
+`false`, and a parameter `e:Entity` refuses it.
+
+**Divergence:** `unifySameOrSubtype` (core/go/unify.go) compares
+payloads only when the two types are equal; where one type is strictly
+under the other it answers the narrower side without looking at either
+(NUR426, which records it for a value tagged with a newtype). A scalar
+never has a type under its own. A Resource instance does — `Entity` —
+so against the type `Entity` the arm answers `Entity`:
+
+```
+def r (make Resource {kind:"k"})
+r is Entity                                       → false
+def f fn [[e:Entity] [String] ["ent"]] ; f r      → signature_error
+r unify Entity                                    → Entity true        (the TYPE)
+r unify (tnot Entity)                             → unify-fail         (though r is in the complement)
+def e:Entity r ; e                                → Entity             (the typed bind binds the type)
+```
+
+A typed container undoes the swap to a type by RETAGGING the element it
+was handed (`reparentSwappedElem` → `MintRetagged`, written for a plain
+value narrowed into a newtype). For a Resource under `[:Entity]` that
+builds the same instance — the Resource's schema, its one field, its
+field map — at `Entity`'s node:
+
+```
+def x:[:Entity] [r] ; x                           → [Resource{kind:'k'}]
+def x:[:Entity] [r] ; typeof x.0                  → Entity
+def x:[:Entity] [r] ; x.0 is Entity               → true
+def x:[:Entity] [r] ; f x.0                       → ent                (an Entity with no `spec`, no `entity`)
+def x:[:Entity] [r] ; [(x.0 eq r) (x.0 deq r)]    → [true false]       (the one instance, not deeply equal to itself)
+def x:[:Entity] [r] ; x.0 tcmp r                  → 1
+def x:{:Entity} {a:r} ; x.a is Entity             → true
+```
+
+So a typed container launders a value into a type it was never made as,
+and the result is `eq` to its source while `deq` says they differ. A
+record's field of `Entity` refuses the same Resource (`unsupported`: the
+builtin field asks the lattice), and so do a slot and a return.
+
+`core/spec/divergent.tsv` pins it ("A RESOURCE MEETS `Entity`", "A TYPED
+LIST of `Entity` takes a Resource"), and the Lean specification states
+it as the kernel has it (`spec/Boru/Core/Unify.lean`
+`unifySameOrSubtype`, `retagNarrowed`; `Theorems/Resource.lean`
+`nur515_a_resource_meets_the_type_under_it`).
+
+**Proposed verdict:** resolve by fix, with NUR426 — the subtype arm is
+for two TYPES, and for a value against a type ABOVE its own; a concrete
+value has no meet with a type strictly under its type. Then
+`reparentSwappedElem` never sees an instance.
+
+---
+
+## NUR516 — the typed bind under a newtype takes a type {#nur516}
+
+**Status:** Pending · **Recorded:** 2026-11-29 · measured through the shipped words · silent (a node of two minds)
+
+**Rule:** `def x:S v`, for a newtype `S` of `T`, tags a VALUE of `T`
+with `S` (`core/go/CLAUDE.md`, "Refine matching": "construct one with
+`def x:Pos 42`"). A type at or above `T` is no `S`: with `def Pos (refine
+Integer)`, `Any is Pos` and `Integer is Pos` are `false`, and a parameter
+`n:Pos` refuses `Any`.
+
+**Divergence:** basic's `defTypedHandler` admits the body by UNIFYING it
+with the newtype's builtin base, and then retags the body
+(`MintRetagged`). Two types unify whenever one is under the other, so a
+type at or above the base passes — and it is the type literal that is
+retagged: a datum that keeps the type's own identity and print, under
+the newtype as its parent.
+
+```
+def Pos (refine Integer)
+def x:Pos Any ; x                          → Any
+def x:Pos Any ; typeof x                   → Pos
+def x:Pos Any ; x is Pos                   → true
+def x:Pos Any ; "s" is x                   → true        (it is `Any` to `is`)
+def x:Pos Number ; [(5 is x) (1.5 is x)]   → [true true]
+def x:Pos Integer ; [(5 is x) ("s" is x)]  → [true false]
+def x:Pos String                           → type_error  (no meet with Integer)
+def F (refine Float) ; def x:F Float ; [(typeof x) (x is F) (x eq Float)]   → [F true false]
+def F (refine Float) ; def x:F (Float gt 1.5) ; x                           → (F gt 1.5)
+```
+
+A union handed the same way is NUR423's zero (`def x:Pos (Integer tor
+String) ; x` is `0`).
+
+The Lean specification does not state it: its fixture's typed bind
+answers `unmodelled` for a type tagged with a newtype
+(`spec/Boru/Corespec/Fixture.lean` `tagq`).
+
+**Proposed verdict:** resolve by fix — the typed bind under a newtype
+requires a concrete value; a type, like a value of another type, is the
+`type_error` "does not unify with declared type".

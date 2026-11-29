@@ -254,6 +254,16 @@ class, and a replacement the parent's field refuses, are
 identity the kernel drew for it at random, so no row pins one's print:
 a row binds it first — `def k ( classq … )` names it `Ideal/k`.
 
+`Resource` and `Entity` are RESOURCE TYPES: two of the kernel's own
+nodes, whose schemas the Go and Lean runners bind under the hidden key
+as the base layer binds them in every registry (`InstallResourceTypes`:
+`Resource` has `kind:String`, and `Entity` under it adds `spec:String`
+and `entity:String`). So `makeq Entity {q kind: 'k' spec: 's' entity:
+'e' }` makes an instance, and `tagq Entity {q … }` is the typed bind
+under one — a map made into an instance, an instance of that very type
+bound as it is. There is no word that builds another resource type:
+nothing shipped does.
+
 `tableq R` builds a TABLE TYPE — what `refine Table Row` runs: the
 fields of a record type, or of a name bound to one, as the type of a
 list of rows; anything else is `tableq_invalid_spec`. `makeq T [q [q …
@@ -635,7 +645,7 @@ than silently re-baselined. Each runner also **fails a row whose `go` and
 belongs in, or this stops being an honest debt list. Shrink-only, exactly as
 `parser/spec/divergent.tsv` is.
 
-It holds **3639 rows**. 3556 are a mechanism `core/ts` does not have at
+It holds **3756 rows**. 3673 are a mechanism `core/ts` does not have at
 all: closures (61 rows, the `afn` fixture — and, for an anonymous
 function of no parameters and the application that calls it, the
 `afn0q` and `applyq` fixtures; two of them NUR417, pinned as the kernel
@@ -864,7 +874,16 @@ infinities and the two zeros under the equalities, the order, the
 unifier and in an enumeration — among them a bounded Float's membership
 asked of the total order (NUR512), `make Number` of a text that names a
 Float (NUR513) and an enumeration that holds a NaN (NUR508), each
-pinned as the kernel has it). Forty-three are a difference in
+pinned as the kernel has it); and resources (101 rows, through `makeq`
+and `tagq` over the two resource types a registry is given: what `make`
+builds and refuses, an instance under the equalities, the order and
+the unifier, as a slot's and a return's type, the typed bind, a newtype
+of one, and an instance written as a declaration — among them a
+Resource that meets `Entity` and is retagged into one by a typed
+container, NUR515, pinned as the kernel has it), with 16 more for a
+plain container at a typed-container SLOT, which binds its meet with
+the slot — a member tagged where the child is a newtype over its type.
+Forty-three are a difference in
 a mechanism both have:
 `core/ts` puts a list argument's quoted BINDING in the args list, where
 the kernel puts the argument (two rows), and hands a waiting word the

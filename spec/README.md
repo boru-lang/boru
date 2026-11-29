@@ -273,9 +273,14 @@ bounded scalar's membership is asked of the total order, so a NaN is a
 member of every `gt` and the negative zero no member of `gte 0.0`
 (NUR512); `make Number` of a text is always an Integer, a fraction cut
 (NUR513); and an enumeration that holds a NaN is sorted and loses its
-repeats, the NaN being equal to nothing (NUR508 again).
-Four more
-are recorded and not modelled: `make Integer` of a text that reads as a
+repeats, the NaN being equal to nothing (NUR508 again); and of a
+resource: a `Resource` instance meets `Entity`, the type under its own,
+and a typed container of `Entity` retags the Resource it is handed into
+an Entity that has a Resource's fields (NUR515).
+Five more
+are recorded and not modelled: a type bound under a newtype is retagged
+into a node that prints as the type that went in (NUR516: the fixture
+declines it); `make Integer` of a text that reads as a
 Float with no whole part within 64 bits is the processor's answer
 (NUR452); a value of a predicate type is printed by the engine's debug
 print, which for an atom and for a String that needs an escape is no

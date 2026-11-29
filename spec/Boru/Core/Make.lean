@@ -15,13 +15,17 @@
       names. Over a NEWTYPE of a scalar the source is converted to the
       newtype's builtin base and handed back tagged with the newtype.
     * A name bound to a type that has content stands for the content.
+    * Over a RESOURCE TYPE — `Resource`, `Entity`: the flat object types
+      a registry is given, whose schema is bound under a hidden key —
+      it builds an INSTANCE as it does of a class: from a map, every
+      field made to its type, an identity of its own.
 
   A text is read as a number the way Go's `strconv` reads one
   (`Number.lean` `F64.parseGo`): to a Float, the nearest one; to an
   Integer, the digits — or, where the text is no plain integer, the
   whole part of the Float it reads as.
 
-  Not specified here: a resource and a schema as the target; the text of
+  Not specified here: a schema as the target (`Generic.make`); the text of
   a big number; and a text that reads as a Float with no whole part
   within sixty-four bits, whose Integer is the processor's (NUR452).
 -/
@@ -351,6 +355,23 @@ def classInstance (o : Oracle) (d : Defs) (path : TypeId) (cls : Nat) (name : St
     pure (.obj path name cls ident made, d)
   | _ => fail "make_error" "make: object values must be a map"
 
+/-- THE HIDDEN KEY A RESOURCE TYPE'S SCHEMA IS BOUND UNDER (core/go
+    `ResourceDefKey`). The schema must not be bound under the name a
+    program writes: the bare name evaluates to the TYPE, and a visible
+    binding would shadow it with the schema. -/
+def resourceKey (name : String) : String := "__resource:" ++ name
+
+/-- THE SCHEMA INSTALLED FOR A RESOURCE TYPE'S NODE (core/go
+    `ResolveTypeLiteralDef`, its last arm): the bare node carries no
+    content, so the schema is recovered from the bindings by the node's
+    NAME, under the hidden key. A resource type is a FLAT type as a
+    class is — all its fields, the parent's first — and is held as one
+    (`Value.classType`). -/
+def resourceType? (d : Defs) (t : TypeId) : Option Value :=
+  match d.top? (resourceKey (leafOf t)) with
+  | some (.classType p i n s f) => some (.classType p i n s f)
+  | _ => none
+
 /-- `make` (core/go `MakeHandler`). It hands back the bindings too: an
     instance takes a fresh identity. -/
 def make (o : Oracle) (d : Defs) (a b : Value) : M (Value × Defs) :=
@@ -359,9 +380,13 @@ def make (o : Oracle) (d : Defs) (a b : Value) : M (Value × Defs) :=
   let a := a.unquote.plainPairs
   let b := b.unquote.plainPairs
   let (target, src) := if !isTypeLike a && isTypeLike b then (b, a) else (a, b)
-  -- a name bound to a type that has content stands for the content
+  -- a name bound to a type that has content stands for the content; and
+  -- the node of a RESOURCE TYPE stands for the schema installed for it,
+  -- which is asked before anything else — so an instance handed as the
+  -- source is no "value of the type already": a resource is made of a map
   let target := match target with
     | .named _ body => body
+    | .typeLit t => (resourceType? d t).getD target
     | t => t
   match target with
   | .record fields => only (record o d fields src)

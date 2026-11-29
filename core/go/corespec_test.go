@@ -1003,6 +1003,62 @@ func coreSpecMakeErr(err error) error {
 	return &BoruError{Code: "make_error", Detail: err.Error()}
 }
 
+// coreSpecResources installs the two RESOURCE TYPES the base layer
+// predefines — what basic's InstallResourceTypes does for every registry:
+// `Resource`, with the field kind:String, and `Entity` under it, which adds
+// spec:String and entity:String. The lattice nodes are the kernel's own
+// builtins; the schema is bound under a hidden key (ResourceDefKey), so the
+// bare name still evaluates to the type, and `make` and the typed bind
+// recover the schema from the node's name (ResolveTypeLiteralDef).
+func coreSpecResources(r *Registry) {
+	fields := NewOrderedMap()
+	fields.Set("kind", NewTypeLiteral(TString))
+	InstallDef(r, ResourceDefKey("Resource"), NewResourceType(TResource, ResourceTypeInfo{
+		Fields: fields, ID: BuiltinIDForPath("Ideal/Resource"), Name: TResource.String(),
+	}))
+	top, _ := r.Defs.Top(ResourceDefKey("Resource"))
+	parent, _ := AsResourceType(top)
+	own := NewOrderedMap()
+	own.Set("spec", NewTypeLiteral(TString))
+	own.Set("entity", NewTypeLiteral(TString))
+	InstallDef(r, ResourceDefKey("Entity"), NewResourceType(TResourceEntity, ResourceTypeInfo{
+		Fields: own, Parent: &parent, ID: BuiltinIDForPath("Ideal/Resource/Entity"), Name: TResourceEntity.String(),
+	}))
+}
+
+// coreSpecResourceBind is the typed bind under a RESOURCE TYPE (basic's
+// DefTypedHandler, its resource arm): the schema is found by the type's
+// name; a map is MADE into an instance, and an instance of that very type
+// is bound as it is. Anything else is not this arm's (ok is false), and
+// goes on to the arms after it, as it does in the handler.
+func coreSpecResourceBind(t, v Value, reg *Registry) (made []Value, ok bool, err error) {
+	if !IsBareTypeNode(&t) {
+		return nil, false, nil
+	}
+	top, found := reg.Defs.Top(ResourceDefKey(t.String()))
+	if !found || !IsResourceType(top) {
+		return nil, false, nil
+	}
+	info, _ := AsResourceType(top)
+	if v.Parent().Equal(TMap) {
+		provided, merr := AsMutableMap(v)
+		if merr != nil {
+			return nil, true, coreSpecMakeErr(merr)
+		}
+		out, rerr := MakeResource(info, provided, reg)
+		if rerr != nil {
+			return nil, true, coreSpecMakeErr(rerr)
+		}
+		return out, true, nil
+	}
+	if IsResourceInstance(v) {
+		if ri, _ := AsResourceInstance(v); ri.TypeRef != nil && ri.TypeRef.ID == info.ID {
+			return []Value{v}, true, nil
+		}
+	}
+	return nil, false, nil
+}
+
 // coreSpecClassBind is the typed bind under a CLASS (basic's
 // DefTypedHandler, its class arm): a plain map is made into an instance,
 // an instance of that very class — by the class's identity — is bound as
@@ -1353,6 +1409,7 @@ func coreSpecRegistry(t *testing.T) *Registry {
 		t.Fatalf("NewRegistry: %v", err)
 	}
 	r.InitRootContext()
+	coreSpecResources(r)
 	r.Register("addq", Signature{
 		Params:  []FnParam{{Name: "a", Type: TInteger}, {Name: "b", Type: TInteger}},
 		Returns: []*Type{TInteger},
@@ -1948,6 +2005,9 @@ func coreSpecRegistry(t *testing.T) *Registry {
 			}
 			if content, ok := TypeContentOf(a[0]); ok && IsClassType(&content) {
 				return coreSpecClassBind(content, a[1], reg, refused)
+			}
+			if made, ok, err := coreSpecResourceBind(a[0], a[1], reg); ok {
+				return made, err
 			}
 			if def := ValueType(a[0]); IsBareTypeNode(&a[0]) && def.Origin() == OriginUserDef && !HasConstraintUnify(def) {
 				root := def.Parent()
