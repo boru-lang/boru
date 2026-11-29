@@ -219,6 +219,7 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR497](#nur497) | A parameter declared `Options` takes what is not an `Options`, and a return declared `Options` refuses it: `def f fn [[o:Options] [Options] [o]] ; f {a:5}` is `type_error: expected Options, got Map`; the slot also takes a type written out — `(refine Record [{a:Integer}])`, `{:Integer}`, `(make Options {a:1})` — and refuses the same types under a name, a named options type among them | the Lean specification's model of a parameter's slot, against core/go and the shipped words (2026-11-29) |
 | [NUR498](#nur498) | CRASH: a type parameter whose bound reaches the parameter itself with no container in between — the parameter, a union or a complement of it — ends the process: `def B gen [(T extends (T tor Integer))] refine Record [{a:T}] ; B of [Integer]`, `def f gen [(T extends (tnot T))] fn [[x:T] [Any] [x]] ; f 5` and `def f gen [(T extends T)] fn [[x:T] [Any] [x]] ; f 5` are a Go `fatal error: stack overflow` (exit 2, no boru error), where `(T extends [:T])` answers | the Lean specification's work on F-bounds, against core/go and the shipped words (2026-11-29) |
 | [NUR499](#nur499) | The names a macro's hygiene gives its binders are numbered in a different order from run to run: with `def m (macro [[a] [quote [def t 7 def u 8 def v 9 def w 1]]])`, `macroexpand (m 5)` prints `def tmp$g1 7 def tmp$g2 8 …` in one run and `def tmp$g3 7 def tmp$g4 8 …` in the next, and after `m 5` the name `tmp$g1` is bound to 7, 8, 9 or 1 | the Lean specification's work on macros, against core/go and the shipped words (2026-11-29) |
+| [NUR500](#nur500) | A list or map literal written in a macro's template is not the literal it is in the expansion — it is rebuilt plain: never evaluated (`def m (macro [[a] [quote [def t 1 [t t]]]]) ; m 0` is `[word(tmp$g1) word(tmp$g1)]`, where `def t 1 ; [t t]` is `[1 1]`), and untyped (`[:Integer]` in a template is `[]`), where the same literal handed in as an operand is evaluated and keeps its type | the Lean specification's model of macros, against core/go and the shipped words (2026-11-29) |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -6308,3 +6309,68 @@ template, which is one of the orders the kernel takes.
 they are met (the collection already walks the template in order: keep
 a slice beside the set), so an expansion is the function of its template
 and operands the cache takes it for.
+
+---
+
+## NUR500 — a list or map literal written in a macro's template is rebuilt plain {#nur500}
+
+**Status:** Pending · **Recorded:** 2026-11-29 · measured through the shipped words · silent (words where values were written, a paren expression where its result was; an empty list where a type was)
+
+**Rule:** an expansion is code: "Bare tokens pass through as code"
+(`core/go/macro_expand.go` `expandTemplate`), and the result is "spliced
+into the call site via an `__SP` marker that re-steps the tape" — what
+the template wrote runs where the call stood as if it had been written
+there. A list literal written in a program is evaluated (`[t t]` is
+`[1 1]`), and a typed container is a type.
+
+**Divergence:** the template walk goes into every container to resolve
+the escapes inside it, and hands back a NEW one (`expandNested`:
+`nl := NewList(inner); SetQuoted(&nl, IsQuoted(&t))`, `NewMap(out)`).
+The new list carries the old one's quote and nothing else: not the mark
+that makes a written list pending, and not a typed container's child.
+It does so whether or not the container held an escape. So a container
+the TEMPLATE wrote is inert data in the expansion, and plain:
+
+```
+def m (macro [[a] [quote [def t 1 [t t]]]])
+m 0                                    → [word(tmp$g1) word(tmp$g1)]
+def t 1 ; [t t]                        → [1 1]                 (the same code, written out)
+
+def m (macro [[a] [quote [[unquote a (1 add 2)]]]])
+m 5                                    → [5 paren([1 word(add) 2])]
+def m (macro [[a] [quote [{k: (1 add 2)}]]])
+m 5                                    → {k:paren([1 word(add) 2])}
+def m (macro [[a] [quote [print [1 (1 add 2)]]]])
+m 5                                    → [1, paren([1 word(add) 2])]
+
+def m (macro [[a] [quote [[:Integer]]]])
+m 5                                    → []                    (a type, become the empty list)
+[:Integer]                             → [:Integer]
+```
+
+The same literals handed in by the CALLER are inserted as they were
+written, and are what they are:
+
+```
+def m (macro [[a] [quote [unquote a]]])
+m [5 (1 add 2)]                        → [5 3]
+m {k: (1 add 2)}                       → {k:3}
+m [:Integer]                           → [:Integer]
+def m (macro [[a] [quote [print unquote a]]])
+m [1 (1 add 2)]                        → [1, 3]
+```
+
+A macro cannot, then, write a list or a map whose members are computed
+— the commonest thing a template would hold — though it can pass one
+through. (A typed map with no members is the one container left as it
+was: `{:Integer}` in a template is `{:Integer}`.)
+
+`core/spec/divergent.tsv` pins it through the `macq` fixture, and the
+Lean specification states it (`Macro.lean` `expandNested`;
+`Theorems/Macro.lean`
+`nur500_a_container_the_template_wrote_is_rebuilt_plain`).
+
+**Proposed verdict:** resolve by fix — the walk rebuilds a container as
+the kind it was: the same pending mark, the same child and retained
+members for a typed one (or it leaves a container that holds no escape
+and no renamed binder untouched).

@@ -104,8 +104,10 @@ def binders : List Value → List String → List String
     binders rest (bindersIn t acc)
 def bindersIn : Value → List String → List String
   | .list elems _, acc => binders elems acc
+  | .typedList _ elems, acc => binders elems acc
   | .parenExpr items, acc => binders items acc
   | .map entries _, acc => bindersOf entries acc
+  | .typedMap _ entries, acc => bindersOf entries acc
   | .quoted v, acc => bindersIn v acc
   | _, acc => acc
 def bindersOf : List (String × Value) → List String → List String
@@ -145,10 +147,12 @@ def resolveEscape (run : Run) (bindings : List (String × Value)) (d : Defs) (op
     | some v => pure (asNode v, d)
     | none => fail "unquote/splice operand produced no value"
 
-/-- The elements of a list a `splice` resolved to. -/
+/-- The elements of a list a `splice` resolved to — a typed list's
+    members among them. -/
 def spliceElems? (v : Value) : Option (List Value) :=
   match v.unquote with
   | .list elems _ => some elems
+  | .typedList _ elems => some elems
   | _ => none
 
 mutual
@@ -195,16 +199,24 @@ def expandTemplate (run : Run) (bindings : List (String × Value)) (renames : Li
       pure (here :: tail, d)
 
 /-- The walk, into a container (core/go `expandNested`): a list, a paren
-    expression, and each member of a map. -/
+    expression, and each member of a map.
+
+    A CONTAINER THE TEMPLATE WROTE IS REBUILT PLAIN (NUR500, as the
+    kernel has it): the list or map that comes out is a new one, which
+    is not pending — a literal the template wrote is not evaluated where
+    the expansion runs, as the same literal written there would be — and
+    is not typed: `[: Integer 1 2 ]` comes out `[1 2]`, and `[: Integer ]`,
+    a type, comes out the empty list. A list keeps its quote. A typed map
+    with no members is left as it is. -/
 def expandNested (run : Run) (bindings : List (String × Value)) (renames : List (String × String)) :
     Nat → Defs → Value → Except BoruError (Value × Defs)
   | 0, _, _ => throw { code := "evaluation_limit", detail := "macro: the template did not end" }
   | fuel + 1, d, t =>
     match t with
-    | .list elems _ => do
+    | .list elems _ | .typedList _ elems => do
       let (inner, d) ← expandTemplate run bindings renames fuel d elems
       pure (.list inner false, d)
-    | .quoted (.list elems _) => do
+    | .quoted (.list elems _) | .quoted (.typedList _ elems) => do
       let (inner, d) ← expandTemplate run bindings renames fuel d elems
       pure (.quoted (.list inner false), d)
     | .parenExpr items => do
@@ -213,6 +225,12 @@ def expandNested (run : Run) (bindings : List (String × Value)) (renames : List
     | .map entries _ => do
       let (out, d) ← expandMembers run bindings renames fuel d entries
       pure (.map out false, d)
+    | .typedMap child entries =>
+      if entries.isEmpty then pure (t, d)
+      else do
+        let _ := child
+        let (out, d) ← expandMembers run bindings renames fuel d entries
+        pure (.map out false, d)
     | _ => pure (t, d)
 
 def expandMembers (run : Run) (bindings : List (String × Value)) (renames : List (String × String)) :
@@ -235,7 +253,8 @@ end
 def expand (run : Run) (params : List Param) (body : List Value) (captured : List (String × Value))
     (operands : List Value) (d0 : Defs) : Except BoruError (List Value × Defs) := do
   let pairs := (params.zip operands).filter fun (p, _) => !p.name.isEmpty
-  let bindings := pairs.map fun (p, op) => (p.name, op)
+  -- (of two parameters of one name the LATER is the one an escape reads)
+  let bindings := pairs.reverse.map fun (p, op) => (p.name, op)
   let d := pairs.foldl (fun d (p, op) => d.bindValue p.name (.quoted op.unquote)) d0
   let d := captured.foldl (fun d (nm, v) => d.push nm v) d
   let (res, d) ← run body d
@@ -244,6 +263,7 @@ def expand (run : Run) (params : List Param) (body : List Value) (captured : Lis
     | none => fail "template produced no value"
   let tmpl := match template.unquote with
     | .list elems _ => elems
+    | .typedList _ elems => elems
     | _ => [template]
   let (renames, d) := renamesFor (binders tmpl []) d
   let size := tmpl.foldl (fun n v => n + v.size) 0
@@ -296,10 +316,10 @@ def expandAllIn (run : Run) : Nat → Nat → Defs → Value → Except BoruErro
   | 0, _, _, _ => throw tooDeep
   | fuel + 1, depth, d, t =>
     match t with
-    | .list elems _ => do
+    | .list elems _ | .typedList _ elems => do
       let (inner, d) ← expandAll run fuel (depth + 1) d elems
       pure (.list inner false, d)
-    | .quoted (.list elems _) => do
+    | .quoted (.list elems _) | .quoted (.typedList _ elems) => do
       let (inner, d) ← expandAll run fuel (depth + 1) d elems
       pure (.quoted (.list inner false), d)
     | .parenExpr items => do
@@ -308,6 +328,11 @@ def expandAllIn (run : Run) : Nat → Nat → Defs → Value → Except BoruErro
     | .map entries _ => do
       let (out, d) ← expandAllMembers run fuel depth d entries
       pure (.map out false, d)
+    | .typedMap _ entries =>
+      if entries.isEmpty then pure (t, d)
+      else do
+        let (out, d) ← expandAllMembers run fuel depth d entries
+        pure (.map out false, d)
     | _ => pure (t, d)
 
 def expandAllMembers (run : Run) :
