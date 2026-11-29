@@ -242,7 +242,7 @@ def debugValue : Value → String
   | .fn name sigs _ _ =>
     let parts := (sigs.filter fun s => match s with | .mk ps _ _ _ _ => !ps.isEmpty).map fun s =>
       match s with
-      | .mk ps _ _ _ _ => "(" ++ ", ".intercalate (ps.map fun p => match p with | .mk _ t _ _ _ _ _ => leafOf t) ++ ")"
+      | .mk ps _ _ _ _ => "(" ++ ", ".intercalate (ps.map fun p => match p with | .mk _ t _ _ _ _ _ => slotLeaf t) ++ ")"
     let sigPart := " or ".intercalate parts
     if name.isEmpty && sigPart.isEmpty then "fn"
     else if name.isEmpty then "fn " ++ sigPart
@@ -315,7 +315,7 @@ def canonAlts : List Value → List String
 def shapeParams : List Param → List String
   | [] => []
   | .mk name type pattern quote _ optional _ :: ps =>
-    ("{" ++ name ++ " " ++ leafOf type ++ " " ++ shapePattern pattern ++ " " ++ toString optional ++ " "
+    ("{" ++ name ++ " " ++ slotLeaf type ++ " " ++ shapePattern pattern ++ " " ++ toString optional ++ " "
       ++ toString quote ++ "}")
       :: shapeParams ps
 
@@ -329,21 +329,21 @@ def shapePattern : Option Value → String
 def shapeSigs : List Sig → List String
   | [] => []
   | .mk params returns _ _ _ :: ss =>
-    ("{[" ++ " ".intercalate (shapeParams params) ++ "] [" ++ " ".intercalate (returns.map leafOf) ++ "]}")
+    ("{[" ++ " ".intercalate (shapeParams params) ++ "] [" ++ " ".intercalate (returns.map slotLeaf) ++ "]}")
       :: shapeSigs ss
 
 def canonSigs : List Sig → List String
   | [] => []
   | .mk params returns _ impl _ :: ss =>
     ("[" ++ " ".intercalate (canonParams params) ++ "]["
-      ++ " ".intercalate (returns.map leafOf) ++ "]["
+      ++ " ".intercalate (returns.map slotLeaf) ++ "]["
       ++ " ".intercalate (canonImpl impl) ++ "]") :: canonSigs ss
 
 def canonParams : List Param → List String
   | [] => []
   -- an unnamed parameter has no name before the colon: `:Integer`
   | .mk name type _ _ _ _ _ :: ps =>
-    (name ++ ":" ++ leafOf type) :: canonParams ps
+    (name ++ ":" ++ slotLeaf type) :: canonParams ps
 
 def canonImpl : Impl → List String
   | .native _ => []

@@ -52,6 +52,16 @@ def leafOf (path : TypeId) : String :=
   | _ident :: name :: _ :: _ => name
   | _ => (path.splitOn "/").getLastD path
 
+/-- THE NAME A TYPE HAS IN A SIGNATURE. A type minted with no name — a
+    class written where it is used and never bound — is named there by
+    `T_` and the number that tells it from every other (core/go
+    `MintType`'s anonymous name; the kernel's number is the node's id,
+    which no two runs share, so no corpus row can state one). -/
+def slotLeaf (p : TypeId) : String :=
+  match (p.splitOn mintSep).reverse with
+  | ident :: name :: _ :: _ => if name.isEmpty then "T_" ++ ident else name
+  | _ => leafOf p
+
 def TypeDecl.leaf (d : TypeDecl) : String := leafOf d.path
 
 /-- A lattice: the declared nodes, parents before children. -/

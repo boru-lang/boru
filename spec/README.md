@@ -231,7 +231,13 @@ specification: a function shape, or a schema of the function's own type
 parameter, written as a parameter's type is a slot of `Any` that
 constrains nothing (NUR493), and gives a generic function no evidence,
 as a map shape of its parameter gives none (NUR494); and an optional
-parameter typed by a union keeps one alternative of it (NUR495).
+parameter typed by a union keeps one alternative of it (NUR495); and
+of a parameter's slot: a parameter of an options or a record type is
+one slot with a name and another without — the defaults filled, a
+record's maps taken, only with one (NUR496) — and a parameter declared
+`Options` takes whatever sits at `Map` and is not a bare node, a type
+written out among it, which a return declared `Options` refuses
+(NUR497).
 One more
 is recorded and not modelled: `make Integer` of a number text beyond 64
 bits is the processor's answer (NUR452). And on four the specification

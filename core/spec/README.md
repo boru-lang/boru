@@ -451,7 +451,7 @@ than silently re-baselined. Each runner also **fails a row whose `go` and
 belongs in, or this stops being an honest debt list. Shrink-only, exactly as
 `parser/spec/divergent.tsv` is.
 
-It holds **2481 rows**. 2430 are a mechanism `core/ts` does not have at
+It holds **2552 rows**. 2501 are a mechanism `core/ts` does not have at
 all: closures (61 rows, the `afn` fixture — and, for an anonymous
 function of no parameters and the application that calls it, the
 `afn0q` and `applyq` fixtures; two of them NUR417, pinned as the kernel
@@ -609,7 +609,15 @@ by a union, a type written as an expression and run, a named return, a
 type the reader does not know, a named slot that is a typed container
 of a type parameter, a type declared as a pair, and a pair as a
 constructor's operand — three of them NUR493, two NUR494 and four
-NUR495, pinned as the kernel has it). Thirteen are a difference in a mechanism both have:
+NUR495, pinned as the kernel has it); and a parameter's slot of an
+options, a record or a table type (71 rows, through `fn`: a parameter
+declared `Options` and what it takes, an argument at an options slot
+arriving with the defaults it left out, the same parameter without its
+name, a record type named and unnamed, a table type and the types under
+a bound written in place, an expression with no name before it, and
+what is a `Type` — a pair, and a map of types — one of them NUR409, one
+NUR454, one NUR456, five NUR496 and seven NUR497, pinned as the kernel
+has it). Thirteen are a difference in a mechanism both have:
 `core/ts` puts a list argument's quoted BINDING in the args list, where
 the kernel puts the argument (two rows), and hands a waiting word the
 paren expression a name is bound to as code, where the kernel runs it as

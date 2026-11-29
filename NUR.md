@@ -215,6 +215,8 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR493](#nur493) | A function shape, or a schema of the function's own type parameter, written as a parameter's type constrains nothing: `def f fn [[g:(fnsig [[Integer] [Integer]])] [Any] ["took it"]]` takes `5`, `"x"` and `[1 2]`, where the same shape under a name (`g:Mapper`) refuses them; and `def unbox gen [T] fn [[b:(Box of [T])] [Any] ["took it"]]` takes `5`, where `b:(Box of [Integer])` refuses it | the Lean specification's model of the function-spec reader's pair, against core/go and the shipped words (2026-11-29) |
 | [NUR494](#nur494) | A generic function infers nothing from a parameter typed by a schema of its type parameter, or by a map shape of it: `def unbox gen [T] fn [[b:(Box of [T])] [Any] [T]] ; unbox (make Box {value:1})` and `def f gen [T] fn [[o:{a:T}] [Any] [T]] ; f {a:1}` are `undefined word: T`, where `xs:[:T]` over `[1 2]` infers `Integer` | the Lean specification's model of the function-spec reader's pair, against core/go and the shipped words (2026-11-29) |
 | [NUR495](#nur495) | An optional parameter typed by a union keeps only the union's first alternative: `def f fn [[n:(Integer tor String tor None)] [Any] [n]]` takes `5`, and `f "a"` is `[0, "a"]` — the String finds only the signature that omits the parameter, which answers the Integer base value and leaves the String where it was | the Lean specification's model of the function-spec reader's pair, against core/go and the shipped words (2026-11-29) |
+| [NUR496](#nur496) | A parameter of an options or a record type means one thing with a name and another without: `def Op (make Options {a:1 b:"x"}) ; def f fn [[o:Op] [Any] [o]] ; f {a:5}` is `{a:5 b:'x'}` where `def g fn [[Op] [Any] []] ; g {a:5}` is `{a:5}`; and with `def R (refine Record [{a:Integer} {b:String}])`, `def f fn [[m:R][Any]["hit"]]` takes `{a:5 b:"x"}` where `def g fn [[R][Any Any]["hit"]]` refuses it | the Lean specification's model of a parameter's slot, against core/go and the shipped words (2026-11-29) |
+| [NUR497](#nur497) | A parameter declared `Options` takes what is not an `Options`, and a return declared `Options` refuses it: `def f fn [[o:Options] [Options] [o]] ; f {a:5}` is `type_error: expected Options, got Map`; the slot also takes a type written out — `(refine Record [{a:Integer}])`, `{:Integer}`, `(make Options {a:1})` — and refuses the same types under a name, a named options type among them | the Lean specification's model of a parameter's slot, against core/go and the shipped words (2026-11-29) |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -6053,3 +6055,124 @@ that type, several are still a union (the slot `Any`, the union its
 pattern), and the signature that omits it is added either way.
 
 ---
+
+---
+
+## NUR496 — a parameter of an options or a record type means one thing with a name and another without {#nur496}
+
+**Status:** Pending · **Recorded:** 2026-11-29 · measured through the shipped words · silent for an options type (the body is handed another map), loud for a record type
+
+**Rule:** "Unnamed parameters list the expected types positionally"
+(design/LANGREF.10.md); a named parameter is `name:type`. The name is
+the only thing the two spellings differ by (NUR409's rule), and
+`execMatch` says what an options-typed parameter is handed: "Materialize
+concrete Options defaults into the map the handler / fn param will
+receive … so the consumer sees a complete map (quality DX — no
+re-deriving defaults)" (`core/go/engine.go`).
+
+**Divergence:** the reader's two paths (NUR409) do not only read
+different things; where both read the same declaration they make
+different slots of it. A named parameter's type goes to
+`ResolveSigType`, which sends a record or an options type to
+`ResolveDefType`: the slot is `Map` and the type's fields are its
+PATTERN. An unnamed element goes to `lookupTypeNameInRegistry`: the slot
+is the type's NODE, with no pattern (`core/go/fn_params.go`). The
+defaults are filled from the pattern (`FillConcreteOptionDefaults`, "No-op
+unless this slot's pattern is an Options type"), and a record's maps
+are admitted by the pattern alone — the node has no map among its
+members (NUR454):
+
+```
+def Op (make Options {a:1 b:"x"})
+def f fn [[o:Op] [Any] [o]]
+f {a:5}                                → {a:5 b:'x'}
+f {}                                   → {a:1 b:'x'}
+f/v                                    → fn f(Map)
+def g fn [[Op] [Any] []]
+g {a:5}                                → {a:5}
+g {}                                   → {}
+g/v                                    → fn g(Op)
+
+def R (refine Record [{a:Integer} {b:String}])
+def f fn [[m:R] [Any] ["hit"]]
+f {a:5 b:"x"}                          → hit
+def g fn [[R] [Any Any] ["hit"]]
+g {a:5 b:"x"}                          → signature_error
+```
+
+A word that drops its parameter's name to read it from the stack loses
+the defaults it was written to rely on, with no error; a record
+parameter without a name can be called with nothing but the type
+itself.
+
+`core/spec/divergent.tsv` pins it through the `fn` fixture (the pair
+`o: Op` beside the bare `Op`), and the Lean specification states it
+(`FnSpec.lean` `resolveSigType`, `recordBound` against `typeBound`;
+`Engine.lean` `execMatch`; `Unify.lean` `fillOptionDefaults`;
+`Theorems/FnSpec.lean`
+`nur496_a_name_changes_what_a_structural_parameter_means`).
+
+**Proposed verdict:** resolve by fix, with NUR409's — an unnamed element
+goes to `ResolveSigType`, as a named one's type does, so the slot a
+declaration makes does not depend on whether it has a name.
+
+---
+
+## NUR497 — a parameter declared `Options` takes what is not an `Options`, and a return declared `Options` refuses it {#nur497}
+
+**Status:** Pending · **Recorded:** 2026-11-29 · measured through the shipped words · loud at the return, silent at the parameter
+
+**Rule:** a declared type is asked ONE question at every boundary — the
+parameter, `is`, and the return (`core/go/CLAUDE.md`, "Refine matching":
+"applied **symmetrically** at every boundary … Never reintroduce a
+boundary that asks a different question"). And a slot that excludes a
+bare type excludes types: `SigTypeMatches` on the `Options` slot — "A
+bare `Map` type literal (Data==nil) is excluded; only a concrete map
+matches" (`core/go/signature.go`).
+
+**Divergence:** the `Options` slot has a rule of its own, in
+`SigTypeMatches` and nowhere else: "A parameter typed `Options` …
+accepts both an Options-tagged value AND a plain concrete map — the
+latter is how callers actually pass options". The return check and `is`
+ask `Value.Is`, which has no such rule, and under which a map is not an
+`Options` — nor is an options type, named or written out:
+
+```
+def f fn [[o:Options] [Any] [o]]
+f {a:5}                                → {a:5}
+{a:5} is Options                       → false
+(make Options {a:1}) is Options        → false
+def g fn [[o:Options] [Options] [o]]
+g {a:5}                                → type_error: g: return value 1: expected Options, got Map
+```
+
+So a word cannot hand back, as the type it declared, the argument it
+took as that type. And the slot's test — the value sits at `Map` and is
+not a bare node — is passed by every TYPE that has content and sits
+there, while the same type under a name, being a bare node, fails it:
+
+```
+def f fn [[o:Options] [Any] ["took it"]]
+f (refine Record [{a:Integer}])        → took it
+f {:Integer}                           → took it
+f (make Options {a:1})                 → took it
+f Map                                  → signature_error
+def R (refine Record [{a:Integer}])
+f R                                    → signature_error
+def Op (make Options {a:1})
+f Op                                   → signature_error
+```
+
+A record type and a bare typed map are taken for keyword arguments; a
+named options type — the one thing the slot is named for — is refused.
+
+`core/spec/divergent.tsv` pins it through the `fn` fixture, and the Lean
+specification states it (`Match.lean` `optionsSlotTakes`,
+`sigArgMatches`; `Theorems/FnSpec.lean`
+`nur497_an_options_slot_asks_where_a_value_sits`).
+
+**Proposed verdict:** resolve by fix — say what an `Options` is once,
+and ask it at the three boundaries: either a plain map IS an `Options`
+(then `is` and the return take it, and a type is not one, written out
+or named), or the parameter's rule is the kernel's keyword-argument
+convention and the return check consults the same `SigTypeMatches`.

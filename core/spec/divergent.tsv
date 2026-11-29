@@ -3630,3 +3630,84 @@ run ; typeq Cl ( classq a: Integer ) ; makeq Cl a: 5	Class/Cl{a:5}	ERROR:undefin
 run ; typeq Bx ( genq [q T ] classq value: T ) ; makeq Bx value: 5	Bx of [Integer]{value:5}	ERROR:undefined_word	a generic schema's fields — and the source its arguments are inferred from
 run ; typeq Bx ( genq [q T ] classq {q value: T } ) ; tagq Bx value: 5	Bx of [Integer]{value:5}	ERROR:undefined_word	the typed bind under a schema the same
 run makeq ( recq [q {q a: Map } ] ) [q z: 5 ]	ERROR:make_error	ERROR:undefined_word	(so a list of one pair is never a positional value: the field it names must be the record's)
+
+# --- a parameter declared `Options`: the slot takes a map --------------------------
+run ; def f ( fn [q [q o:Options ] [q Any ] [q o ] ] ) ; f { a: 5 }	{a:5}	ERROR:undefined_word	AN `Options` SLOT TAKES A MAP: a parameter declared `Options` is how a word says it takes keyword arguments, and a plain map is how they are handed
+run ; def f ( fn [q [q o:Options ] [q Any ] [q o ] ] ) ; f { }	{}	ERROR:undefined_word	the empty map too
+run ; def f ( fn [q [q o:Options ] [q Any ] [q o ] ] ) ; { a: 5 } f	{a:5}	ERROR:undefined_word	and from the stack
+run ; def f ( fn [q [q o: Options ] [q Any ] [q o ] ] ) ; f { a: 5 }	{a:5}	ERROR:undefined_word	the pair spelling is the same slot
+run ; def f ( fn [q [q Options ] [q Any ] [q ] ] ) ; f { a: 5 }	{a:5}	ERROR:undefined_word	and so is the unnamed one
+run ; def f ( fn [q [q o:Options ] [q Any ] [q o ] ] ) ; f a: 5	{a:5}	ERROR:undefined_word	a pair is a map
+run ; def f ( fn [q [q o:Options ] [q Any ] [q o ] ] ) ; f {: Integer a: 1 }	{:Integer a:1}	ERROR:undefined_word	a typed map with members
+run ; def f ( fn [q [q o:Options ] [q Any ] [q o ] ] ) ; f 5	ERROR:signature_error	ERROR:undefined_word	nothing that is not at `Map`
+run ; def f ( fn [q [q o:Options ] [q Any ] [q o ] ] ) ; f [ 1 ]	ERROR:signature_error	ERROR:undefined_word	a list is refused
+run ; def f ( fn [q [q o:Options ] [q Any ] [q o ] ] ) ; f Map	ERROR:signature_error	ERROR:undefined_word	and the bare type `Map`: a map must have content
+run ; def f ( fn [q [q o:Options ] [q Any ] [q o ] ] ) ; f Options	ERROR:signature_error	ERROR:undefined_word	`Options` itself is a bare type
+run ; def f ( fn [q [q o:Options ] [q Any ] [q o ] ] ) ; f ( makeq Options {q a: 1 } )	options{a:1}	ERROR:undefined_word	an options type written out is taken: it is what `Options` is the type of
+run ; def f ( fn [q [q o:Options ] [q Any ] [q 'ok' ] ] ) ; f {: Integer }	'ok'	ERROR:undefined_word	NUR497: so is a bare typed map — a TYPE, with no member — because it sits at `Map` and is not a bare node
+run ; def f ( fn [q [q o:Options ] [q Any ] [q 'ok' ] ] ) ; f ( recq [q {q a: Integer } ] )	'ok'	ERROR:undefined_word	NUR497: and a record type written out
+run ; typeq Rc ( recq [q {q a: Integer } ] ) ; def f ( fn [q [q o:Options ] [q Any ] [q 'ok' ] ] ) ; f Rc	ERROR:signature_error	ERROR:undefined_word	NUR497: the same record type under a NAME is refused: a name is a bare node
+run ; typeq Op ( makeq Options {q a: 1 } ) ; def f ( fn [q [q o:Options ] [q Any ] [q 'ok' ] ] ) ; f Op	ERROR:signature_error	ERROR:undefined_word	NUR497: and so is a named options type — the one thing an `Options` slot is named for
+run ; def f ( fn [q [q o:Options ] [q Options ] [q o ] ] ) ; f { a: 5 }	ERROR:type_error	ERROR:undefined_word	NUR497: THE RETURN ASKS ANOTHER QUESTION: the map an `Options` parameter took is refused where the same word declares it returns `Options` — a map is not an `Options`
+run ; def f ( fn [q [q m:Any ] [q Options ] [q m ] ] ) ; f ( makeq Options {q a: 1 } )	ERROR:type_error	ERROR:undefined_word	NUR497: nor is an options type one, at the return
+run ; def f ( fn [q [q m:Any ] [q Options ] [q m ] ] ) ; f Options	Options	ERROR:undefined_word	NUR497: only the bare type passes there
+
+# --- a parameter of an options type: the argument arrives complete -----------------
+run ; typeq Op ( makeq Options {q a: 1 b: 'x' } ) ; def f ( fn [q [q o: Op ] [q Any ] [q o ] ] ) ; f { a: 5 }	{a:5 b:'x'}	ERROR:undefined_word	AN ARGUMENT AT AN OPTIONS SLOT ARRIVES COMPLETE: the fields the caller left out are filled with their defaults, so the body derives none
+run ; typeq Op ( makeq Options {q a: 1 b: 'x' } ) ; def f ( fn [q [q o: Op ] [q Any ] [q o ] ] ) ; f { }	{a:1 b:'x'}	ERROR:undefined_word	every field, where the map is empty
+run ; typeq Op ( makeq Options {q a: 1 b: 'x' } ) ; def f ( fn [q [q o: Op ] [q Any ] [q o ] ] ) ; f { b: 'q' }	{b:'q' a:1}	ERROR:undefined_word	the caller's entries stand first, as written; the defaults follow in the type's order
+run ; typeq Op ( makeq Options {q a: 1 b: 'x' } ) ; def f ( fn [q [q o: Op ] [q Any ] [q o ] ] ) ; f { a: 5 b: 'q' }	{a:5 b:'q'}	ERROR:undefined_word	a complete map is the one handed
+run ; typeq Op ( makeq Options {q a: 1 b: 'x' } ) ; def f ( fn [q [q o: Op ] [q Any ] [q o ] ] ) ; { } f	{a:1 b:'x'}	ERROR:undefined_word	from the stack
+run ; typeq Op ( makeq Options {q a: 1 b: 'x' } ) ; def f ( fn [q [q o: Op ] [q Any ] [q argsq ] ] ) ; f { }	[{a:1 b:'x'}]	ERROR:undefined_word	the args list holds the complete map too
+run ; typeq Op ( makeq Options {q a: 1 b: 'x' } ) ; def f ( fn [q [q x:Integer o: Op ] [q Any Any ] [q o x ] ] ) ; f 7 { }	{a:1 b:'x'} 7	ERROR:undefined_word	beside another parameter
+run ; typeq Op ( makeq Options {q a: 1 b: 'x' } ) ; def f ( fn [q [q o: Op ] [q Any ] [q o ] ] ) ; f { c: 5 }	ERROR:signature_error	ERROR:undefined_word	a key the type does not have is refused
+run ; typeq Op ( makeq Options {q a: 1 b: 'x' } ) ; def f ( fn [q [q o: Op ] [q Any ] [q o ] ] ) ; f { a: 'z' }	ERROR:signature_error	ERROR:undefined_word	and a value not of the default's type
+run ; typeq Op ( makeq Options {q a: 1 b: 'x' } ) ; def f ( fn [q [q o: Op ] [q Any ] [q o ] ] ) ; f Op	Op	ERROR:undefined_word	the type itself is taken, and is not filled
+run ; typeq Op ( makeq Options {q a: 1 b: 'x' } ) ; def f ( fn [q [q o: Op ] [q Any ] [q o ] ] ) ; f/v	fn [[o:Map][Any][o]]	ERROR:undefined_word	the slot is `Map`: the options type is its pattern
+run ; typeq Op ( makeq Options {q a: 1 c: d( Integer None ) } ) ; def f ( fn [q [q o: Op ] [q Any ] [q o ] ] ) ; f { }	{a:1}	ERROR:undefined_word	a field whose default is `None` stays absent
+run ; typeq Op ( makeq Options {q a: Integer b: 'x' } ) ; def f ( fn [q [q o: Op ] [q Any ] [q o ] ] ) ; f { }	ERROR:signature_error	ERROR:undefined_word	a REQUIRED field — a bare type — left out: the call is refused
+run ; typeq Op ( makeq Options {q a: Integer b: 'x' } ) ; def f ( fn [q [q o: Op ] [q Any ] [q o ] ] ) ; f { a: 5 }	{a:5 b:'x'}	ERROR:undefined_word	and given, the rest is filled
+run ; typeq Op ( makeq Options {q a: d( 1 2 ) } ) ; def f ( fn [q [q o: Op ] [q Any ] [q o ] ] ) ; f { }	{a:1}	ERROR:undefined_word	a union's default is its first alternative that is a value
+run ; typeq Big ( gtq 10 Integer ) ; typeq Op ( makeq Options {q a: Big b: 2 } ) ; def f ( fn [q [q o: Op ] [q Any ] [q o ] ] ) ; f { }	{a:(Integer gt 10) b:2}	ERROR:undefined_word	NUR456: a bounded scalar is a default too — the field is filled with the TYPE
+run ; def f ( fn [q [q o: p( makeq Options {q a: 1 b: 'x' } ) ] [q Any ] [q o ] ] ) ; f { a: 5 }	{a:5 b:'x'}	ERROR:undefined_word	an options type written in place fills the same way
+run ; typeq Op ( makeq Options {q a: 1 b: 'x' } ) ; def f ( fn [q [q o: Op ] [q Any ] [q o ] ] ) ; def f ( fn [q [q o:Integer ] [q Any ] [q 'int' ] ] ) ; f { } ; f 3	{a:1 b:'x'} 3	ERROR:undefined_word	beside another signature: the one that takes the map fills it
+run ; typeq Op ( makeq Options {q a: 1 b: 'x' } ) ; def f ( fn [q [q o: Op ] [q Any ] [q o ] ] ) ; eachq [q { } { a: 5 } ] [q f ]	[{a:1 b:'x'} {a:5 b:'x'}]	ERROR:undefined_word	in a loop: each call fills its own
+run ; typeq Op ( makeq Options {q a: 1 b: 'x' } ) ; def f ( fn [q [q o: Op ] [q Any ] [q o ] ] ) ; def g ( fn [q [q m:Any ] [q Any ] [q f m ] ] ) ; g { }	{a:1 b:'x'}	ERROR:undefined_word	handed on by another function
+run ; typeq Op ( makeq Options {q a: 1 b: 'x' } ) ; def f ( fn [q [q Op ] [q Any ] [q ] ] ) ; f { a: 5 }	{a:5}	ERROR:undefined_word	NUR496: WITHOUT A NAME THE PARAMETER IS THE TYPE'S NODE, and nothing is filled: the same declaration, less its name, hands the body another map
+run ; typeq Op ( makeq Options {q a: 1 b: 'x' } ) ; def f ( fn [q [q Op ] [q Any ] [q ] ] ) ; f { }	{}	ERROR:undefined_word	NUR496: the empty map stays empty
+run ; typeq Op ( makeq Options {q a: 1 b: 'x' } ) ; def f ( fn [q [q Op ] [q Any ] [q ] ] ) ; f/v	fn [[:Op][Any][]]	ERROR:undefined_word	NUR496: the slot is `Op`, where the named one is `Map`
+run ; typeq Op ( makeq Options {q a: 1 b: 'x' } ) ; def f ( fn [q [q o:Op ] [q Any ] [q o ] ] ) ; f { a: 5 }	{a:5}	ERROR:undefined_word	the WORD `o:Op` — the spelling a tokenizer without pairs hands over — names the node as well
+
+# --- a parameter of a record type, with a name and without -------------------------
+run ; typeq Rc ( recq [q {q a: Integer } ] ) ; def f ( fn [q [q m: Rc ] [q Any ] [q 'hit' ] ] ) ; f { a: 1 }	'hit'	ERROR:undefined_word	a NAMED parameter of a record type is `Map` with the fields as its pattern: a map that has them is taken
+run ; typeq Rc ( recq [q {q a: Integer } ] ) ; def f ( fn [q [q m: Rc ] [q Any ] [q 'hit' ] ] ) ; f { a: 1 c: 2 }	'hit'	ERROR:undefined_word	NUR454: and one with more
+run ; typeq Rc ( recq [q {q a: Integer } ] ) ; def f ( fn [q [q m: Rc ] [q Any ] [q 'hit' ] ] ) ; f { a: 'x' }	ERROR:signature_error	ERROR:undefined_word	a member of another type is refused
+run ; typeq Rc ( recq [q {q a: Integer } ] ) ; def f ( fn [q [q Rc ] [q Any Any ] [q 'hit' ] ] ) ; f { a: 1 }	ERROR:signature_error	ERROR:undefined_word	NUR496: WITHOUT A NAME it is the type's node, which no map is a member of: the same map is refused
+run ; typeq Rc ( recq [q {q a: Integer } ] ) ; def f ( fn [q [q Rc ] [q Any Any ] [q 'hit' ] ] ) ; f Rc	Rc 'hit'	ERROR:undefined_word	NUR496: only the type itself is taken
+run ; typeq Rc ( recq [q {q a: Integer } ] ) ; def f ( fn [q [q m: Rc ] [q Any ] [q 'hit' ] ] ) ; f/v	fn [[m:Map][Any]['hit']]	ERROR:undefined_word	the named slot is `Map`
+run ; typeq Rc ( recq [q {q a: Integer } ] ) ; def f ( fn [q [q Rc ] [q Any Any ] [q 'hit' ] ] ) ; f/v	fn [[:Rc][Any Any]['hit']]	ERROR:undefined_word	the unnamed one is `Rc`
+
+# --- a table type, and the types under a bound, written as a parameter's type ------
+run ; typeq Rc ( recq [q {q a: Integer } ] ) ; def f ( fn [q [q o: p( tableq Rc ) ] [q Any ] [q 'ok' ] ] ) ; f/v	fn [[o:List][Any]['ok']]	ERROR:undefined_word	A TABLE TYPE WRITTEN IN PLACE sits at `List`: the slot is `List`, and the table type is its pattern
+run ; typeq Rc ( recq [q {q a: Integer } ] ) ; def f ( fn [q [q o: p( tableq Rc ) ] [q Any ] [q 'ok' ] ] ) ; f ( tableq Rc )	'ok'	ERROR:undefined_word	the table type itself is taken
+run ; typeq Rc ( recq [q {q a: Integer } ] ) ; def f ( fn [q [q o: p( tableq Rc ) ] [q Any ] [q 'ok' ] ] ) ; f [ { a: 1 } ]	ERROR:signature_error	ERROR:undefined_word	a list of rows is not: a table type has no list among its members
+run ; typeq Rc ( recq [q {q a: Integer } ] ) ; def f ( fn [q [q o: p( tableq Rc ) ] [q Any ] [q 'ok' ] ] ) ; f [ ]	ERROR:signature_error	ERROR:undefined_word	nor the empty list
+run ; typeq Rc ( recq [q {q a: Integer } ] ) ; def f ( fn [q [q o: p( tableq Rc ) ] [q Any ] [q 'ok' ] ] ) ; f ( tableq ( recq [q {q a: String } ] ) )	ERROR:signature_error	ERROR:undefined_word	nor a table type of other rows
+run ; def f ( fn [q [q m: p( ofq Type [q Map ] ) ] [q Any ] [q 'ok' ] ] ) ; f/v	fn [[m:Type][Any]['ok']]	ERROR:undefined_word	THE TYPES UNDER A BOUND, written in place: the slot is `Type`, and the bound is its pattern
+run ; def f ( fn [q [q m: p( ofq Type [q Map ] ) ] [q Any ] [q 'ok' ] ] ) ; f Map	'ok'	ERROR:undefined_word	a type within the bound is taken
+run ; def f ( fn [q [q m: p( ofq Type [q Map ] ) ] [q Any ] [q 'ok' ] ] ) ; f Integer	ERROR:signature_error	ERROR:undefined_word	one outside it is refused
+run ; def f ( fn [q [q m: p( ofq Type [q Map ] ) ] [q Any ] [q 'ok' ] ] ) ; f { a: 1 }	ERROR:signature_error	ERROR:undefined_word	and a value
+run ; typeq Rc ( recq [q {q a: Integer } ] ) ; def f ( fn [q [q p( tableq Rc ) ] [q Any ] [q 'ok' ] ] ) ; f/v	ERROR:fn_invalid_spec	ERROR:undefined_word	NUR409: an expression with NO NAME before it is not run — the specification is refused
+
+# --- what is a `Type`: a pair, and a map of types ----------------------------------
+run ; def f ( fn [q [q m:Type ] [q Any ] [q m ] ] ) ; f a: 1	{a:1}	ERROR:undefined_word	A PAIR IS A TYPE: the reader's form for a named member is type content, whatever its value
+run ; def f ( fn [q [q m:Type ] [q Any ] [q m ] ] ) ; f {q a: Integer }	{a:Integer}	ERROR:undefined_word	A MAP OF TYPES IS A TYPE — a record shape: the type of the maps that have those members
+run ; def f ( fn [q [q m:Type ] [q Any ] [q m ] ] ) ; f {q a: {q b: String } }	{a:{b:String}}	ERROR:undefined_word	a shape may hold a shape
+run ; def f ( fn [q [q m:Type ] [q Any ] [q m ] ] ) ; f { a: Integer b: None }	{a:Integer b:None}	ERROR:undefined_word	`None` is a bare type there
+run ; def f ( fn [q [q m:Type ] [q Any ] [q m ] ] ) ; f { a: Integer b: none }	ERROR:signature_error	ERROR:undefined_word	the VALUE `none` is not: a map that holds it is a value
+run ; def f ( fn [q [q m:Any ] [q Type ] [q m ] ] ) ; f { a: none }	ERROR:type_error	ERROR:undefined_word	at a return the same
+run ; def f ( fn [q [q m:Type ] [q Any ] [q m ] ] ) ; f { a: 1 }	ERROR:signature_error	ERROR:undefined_word	a map that holds a VALUE is not a type
+run ; def f ( fn [q [q m:Type ] [q Any ] [q m ] ] ) ; f {q a: Integer b: 1 }	ERROR:signature_error	ERROR:undefined_word	one value among the types is enough
+run ; def f ( fn [q [q m:Type ] [q Any ] [q m ] ] ) ; f { }	ERROR:signature_error	ERROR:undefined_word	and the empty map is a value
+run ; def f ( fn [q [q m:Any ] [q Type ] [q m ] ] ) ; f {q a: Integer }	{a:Integer}	ERROR:undefined_word	the return asks the same
+run ; def f ( fn [q [q m:Any ] [q Type ] [q m ] ] ) ; f { a: 1 }	ERROR:type_error	ERROR:undefined_word	and refuses the same

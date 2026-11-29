@@ -74,6 +74,7 @@ abbrev TMap : TypeId := "Node/Map"
 abbrev TAtom : TypeId := "Scalar/Atom"
 abbrev TWord : TypeId := "Word"
 abbrev TType : TypeId := "Type"
+abbrev TOptions : TypeId := "Ideal/Options"
 abbrev TFunction : TypeId := "Type/Function"
 abbrev TInteger : TypeId := "Scalar/Number/Integer"
 abbrev TString : TypeId := "Scalar/String"
@@ -89,7 +90,11 @@ def isType (v : Value) : Bool :=
   | typeLit _ | named _ _ | newtype _ | typedList _ _ | typedMap _ _ | disjunct _ | negation _ | fnShape _
   | record _ | options _ | table _ | surface _ _ _ _ | schema _ _ _ _ _ _ | classType _ _ _ _ _
   | bounded _ _ _ _ _ | fn _ _ _ _ | typesUnder _ _ => true
-  | _ => false
+  -- a PAIR is type content: the reader's form for a named member
+  | pairs _ => true
+  -- and so is a RECORD SHAPE: a map of types is the type of the maps
+  -- that have those members
+  | v => v.isRecordShape
 
 /-- `v` is a value of type `t` (the kernel's `Value.Is`). By default the
     value's node conforms to `t`. `Type` is the one builtin node with a

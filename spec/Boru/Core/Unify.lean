@@ -351,6 +351,26 @@ def optionsDefault (v : Value) : Option Value :=
     else alts.find? fun a => a.isConcrete && !a.isDisjunct
   | v => if v.isNoneShape then some v else if v.isConcrete then some v else none
 
+/-- AN ARGUMENT AT AN OPTIONS SLOT ARRIVES COMPLETE (core/go
+    `FillConcreteOptionDefaults`). Where a parameter's pattern is an
+    options type and the argument a plain map, every field the map
+    leaves out whose default is a VALUE is added, after the map's own
+    entries and in the type's order — so the word reads a whole map and
+    derives no default itself. The caller's entries stand as written. A
+    field whose default is `None` stays absent, and so does a required
+    one. With nothing to add the argument is the one handed. -/
+def fillOptionDefaults (fields : List (String × Value)) (m : Value) : Value :=
+  let filled (entries : List (String × Value)) : Option Value :=
+    let missing := fields.filterMap fun (k, schema) =>
+      if entries.any (·.1 == k) then none
+      else match optionsDefault schema with
+        | some d => if d.isConcrete && !d.isNoneShape then some (k, d) else none
+        | none => none
+    if missing.isEmpty then none else some (.map (entries ++ missing) false)
+  match m.unquote with
+  | .map entries _ | .pairs entries => (filled entries).getD m
+  | _ => m
+
 /-- THE BASE TYPE OF A DEFAULT (core/go `optionsBaseType`): the scalar
     family the default is of, or the type it sits at. -/
 def optionsBase (v : Value) : TypeId :=

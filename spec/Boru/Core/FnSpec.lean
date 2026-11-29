@@ -230,6 +230,12 @@ def resolveSigType (d : Defs) : Value → R (TypeId × Option Value)
   | .int n => pure (TInteger, some (.int n))
   | .bool b => pure (TBoolean, some (.bool b))
   | v@(.list _ _) => pure (TList, some v)
+  -- THE TYPES UNDER A BOUND, written in place (`Type of [Map]`): the
+  -- slot is `Type`, and the bound rides as the pattern
+  | v@(.typesUnder _ _) => pure (TType, some v)
+  -- a TABLE TYPE written in place sits at `List`: the slot is `List`,
+  -- and the table type rides as the pattern
+  | v@(.table _) => pure (TList, some v)
   | v@(.typedList _ _) => pure (TList, some (resolveSigChild d (v.size + 1) v))
   | v@(.typedMap _ _) => pure (TMap, some (resolveSigChild d (v.size + 1) v))
   | v@(.map _ _) => pure (TMap, some (resolveSigFields d (v.size + 1) v))
@@ -367,7 +373,8 @@ def parseParamsWith (run : Option Run) (d : Defs) : List Value → Params → R 
         parseParamsWith run d rest { acc with params := acc.params ++ [.mk name t pat false false optional {}] }
     | .pairs _ => throw "parameter map must have exactly one key"
     | .atom _ => unmodelled
-    | .parenExpr _ => unmodelled
+    -- an expression with no name before it is not run: it is refused
+    -- (NUR409, as the kernel has it)
     | _ => throw "invalid parameter"
 
 /-- THE ELEMENTS OF A LIST-FAMILY VALUE (core/go `AsList`): a list's
