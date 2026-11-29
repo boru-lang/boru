@@ -131,10 +131,15 @@ abbrev Runner := List Value → Defs → Except BoruError (List Value × Defs)
     class, and so is all a type under the class is — it conforms to what
     the class exposes.
 
-    Answers the name bound, the spec, and the bindings. Not specified: a
-    bound that holds its own parameter — an F-bound, `(T extends [:T])` —
-    and an entry that binds its placeholder under another name before it
-    is bounded (`unmodelled`). -/
+    A bound may hold ITS OWN parameter — an F-bound, `(T extends [:T])`:
+    the entry is run with the placeholder already bound for that reason.
+    The bound is then no node, the placeholder stays where it is, and
+    the reference inside the bound is the parameter itself
+    (`paramAdmits`).
+
+    Answers the name bound, the spec, and the bindings. Not specified: an
+    entry that binds its placeholder under another name before it is
+    bounded (`unmodelled`). -/
 def genEntry (run : Runner) (d : Defs) (seen : List String) (entry : Value) :
     Except BoruError (String × Value × Defs) := do
   let bad (detail : String) : BoruError := { code := "gen_error", detail := "gen: " ++ detail }
@@ -167,7 +172,15 @@ def genEntry (run : Runner) (d : Defs) (seen : List String) (entry : Value) :
           | some bp => mintedPath bp name i
           | none => provPath
         let mentions (v : Value) : Bool := v.mapTypes (fun p => if p == provPath then "" else p) != v
-        if mentions b || (d.pop name).any (fun (k, vs) => k != Defs.paramsKey && vs.any mentions) then
+        -- A BOUND THAT HOLDS ITS OWN PARAMETER — an F-bound — is kept as
+        -- written where the parameter's node stays where it is (the
+        -- bound is no node to sit under): the reference inside it is
+        -- the parameter, found when the bound is walked
+        -- (`Oracle.walking`). Not specified: a bound that is a node and
+        -- holds the parameter, and a placeholder bound under another
+        -- name before its bound is attached
+        if (mentions b && finPath != provPath)
+            || (d.pop name).any (fun (k, vs) => k != Defs.paramsKey && vs.any mentions) then
           throw { code := "unmodelled", detail := "gen: a placeholder held elsewhere when its bound is attached" }
         else
           pure (name, .genParam n b hb df hd finPath,
@@ -423,7 +436,7 @@ def fillArgs (o : Oracle) :
       Except BoruError (List (String × Value) × List Value × Defs)
   | 0, _, _, _, _ => throw { code := "evaluation_limit", detail := "of: the instantiation did not end" }
   | _ + 1, d, [], _, bind => pure (bind, [], d)
-  | fuel + 1, d, .genParam n b hb dflt hd _ :: ps, args, bind => do
+  | fuel + 1, d, .genParam n b hb dflt hd node :: ps, args, bind => do
     let (arg, rest, d) ← match args with
       | a :: rest => pure (a, rest, d)
       | [] =>
@@ -435,7 +448,9 @@ def fillArgs (o : Oracle) :
               throw { code := "of_error", detail := "of: default for " ++ n ++ ": " ++ e.detail }
             else throw e
         else throw { code := "arity_mismatch", detail := "of: no argument, and no default, for " ++ n }
-    if hb && (unifyWithO o d.typeBody? b arg).isNone then
+    -- (a bound that holds its own parameter is walked with the
+    -- parameter known: `Oracle.walking`)
+    if hb && (unifyWithO (o.walking node (.named node (.typeParam n b true))) d.typeBody? b arg).isNone then
       throw { code := "constraint_violation", detail := "of: a type argument does not satisfy the bound of " ++ n }
     let (bind, full, d) ← fillArgs o fuel d ps rest (bind.filter (·.1 != n) ++ [(n, arg)])
     pure (bind, arg :: full, d)

@@ -238,11 +238,25 @@ structure Oracle where
       (core/go `SurfaceInfo.Conform`, which a surface holds by pointer):
       the type itself, not one above it. It answers armed or not. -/
   exposes : Nat → TypeId → Bool := fun _ _ => false
+  /-- THE TYPE PARAMETER WHOSE BOUND IS BEING WALKED, by its node's path.
+      A parameter is ONE node, and a bound that names its own parameter —
+      an F-bound, `T extends [:T]` — holds that node (core/go: the
+      placeholder literal inside the bound is the node the bound is
+      attached to). Here a bound is a value, written before it was
+      attached, so the parameter inside it carries no bound of its own;
+      while the bound is walked, this is where such a reference finds
+      the parameter it is. -/
+  paramAt : TypeId → Option Value := fun _ => none
 
 namespace Oracle
 
 /-- An oracle that knows no predicate: every question is answered "no". -/
 def silent : Oracle := { ask := fun _ _ => none, nodeOf := fun _ => none, armed := false }
+
+/-- The oracle for the walk of `param`'s bound: a reference to the node
+    at `path` is `param`. -/
+def walking (o : Oracle) (path : TypeId) (param : Value) : Oracle :=
+  { o with paramAt := fun p => if p == path then some param else o.paramAt p }
 
 /-- The same oracle, for a unification begun without the bindings. -/
 def unarmed (o : Oracle) : Oracle := { o with nodeOf := fun _ => none, armed := false }
@@ -776,7 +790,9 @@ def paramFolds (o : Oracle) : Nat → Value → Value → Option Value
         | _, _ =>
           let ph := if a.isTypeParam then a else b
           let other := if a.isTypeParam then b else a
-          if ph == other then some ph
+          -- the same parameter on both sides: ONE node, whichever of
+          -- its references carries the bound
+          if ph == other || (other.isTypeParam && ph.typeOf == other.typeOf) then some ph
           else if paramAdmits o fuel ph other then some other else none
 
 /-- WHAT A TYPE PARAMETER ADMITS (core/go `genParamUnifier.matchR`):
@@ -787,22 +803,32 @@ def paramFolds (o : Oracle) : Nat → Value → Value → Option Value
         newtype, a class, a surface — what is a MEMBER of that node: a
         value of the type, and a type at the node or under it;
       * with any other bound — a union written in place, a typed
-        container — what UNIFIES with the bound. -/
+        container — what UNIFIES with the bound.
+
+    A BOUND MAY HOLD ITS OWN PARAMETER (an F-bound: `T extends [:T]`,
+    the lists of what `T` admits). The parameter met inside the bound is
+    the parameter whose bound it is, and admits what that one does: the
+    question is asked again, one level in. `[]` and `[[]]` are members;
+    `[1]` is not, `1` being no list. -/
 def paramAdmits (o : Oracle) : Nat → Value → Value → Bool
   | 0, _, _ => false
   | fuel + 1, node, v =>
     match node with
     | .named path (.typeParam _ bound hasBound) =>
-      (match v.parentType? with | some p => conforms p path | none => false)
-      || !hasBound
-      || (match bound with
-          | .typeLit t => v.is t
-          | .newtype p => conforms v.typeOf p
-          | .classType p _ _ _ _ => conforms v.typeOf p
-          | .surface p i name _ =>
-            if v.isBareTypeNode || name.isEmpty then conforms v.typeOf p else surfaceTakes o i v.typeOf
-          | .named _ _ => memberOf o fuel bound v
-          | _ => (unifyInner o fuel (resolveWordsDeep v) (resolveWordsDeep bound)).isSome)
+      -- a reference from inside the bound being walked: the parameter
+      match (if hasBound then none else o.paramAt path) with
+      | some whole => paramAdmits o fuel whole v
+      | none =>
+        (match v.parentType? with | some p => conforms p path | none => false)
+        || !hasBound
+        || (match bound with
+            | .typeLit t => v.is t
+            | .newtype p => conforms v.typeOf p
+            | .classType p _ _ _ _ => conforms v.typeOf p
+            | .surface p i name _ =>
+              if v.isBareTypeNode || name.isEmpty then conforms v.typeOf p else surfaceTakes o i v.typeOf
+            | .named _ _ => memberOf o fuel bound v
+            | _ => (unifyInner (o.walking path node) fuel (resolveWordsDeep v) (resolveWordsDeep bound)).isSome)
     | _ => false
 
 /-- IS `v` A MEMBER of the named type `node` (the node's `Match`: core/go
