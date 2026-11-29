@@ -427,4 +427,161 @@ theorem nur493_a_type_the_reader_does_not_know_constrains_nothing :
      out (named ++ [w "h", .int 5]) == "ERROR:signature_error") = true := by
   native_decide
 
+/-! ## Slots of an options, a record and a table type -/
+
+/-- `; typeq Op ( makeq Options fields ) ;` -/
+def optionsType (name : String) (fields : List (String × Value)) : List Value :=
+  [.endMark, w "typeq", w name, .openParen, w "makeq", .typeLit TOptions, .map fields false, .closeParen, .endMark]
+
+/-- `; typeq Rc ( recq [ {a: Integer} ] ) ;` -/
+def recordType (name : String) : List Value :=
+  [.endMark, w "typeq", w name, .openParen, w "recq", .list [.map [("a", .typeLit TInteger)] false] false,
+    .closeParen, .endMark]
+
+/-- AN `Options` SLOT TAKES A MAP. `Options` is the type of options
+    types, and no map is a member of it; but a parameter declared
+    `Options` is how a word says it takes keyword arguments, so the slot
+    takes whatever sits at `Map` and has content — a plain map, the
+    empty one, a pair, a typed map — and refuses everything else, the
+    bare `Map` and `Options` among it. -/
+theorem an_options_slot_takes_a_map :
+    (let f := defn "f" (triple [w "o:Options"] [.typeLit TAny] [w "o"])
+     optionsSlotTakes (.map [("a", .int 5)] false) && optionsSlotTakes (.map [] false) &&
+     optionsSlotTakes (pr "a" (.int 5)) && optionsSlotTakes (.typedMap (.typeLit TInteger) [("a", .int 1)]) &&
+     !optionsSlotTakes (.typeLit TMap) && !optionsSlotTakes (.typeLit TOptions) &&
+     !optionsSlotTakes (.int 5) && !optionsSlotTakes (.list [.int 1] false) &&
+     out (f ++ [w "f", .map [("a", .int 5)] false]) == "{a:5}" &&
+     out (f ++ [.map [("a", .int 5)] false, w "f"]) == "{a:5}" &&
+     out (f ++ [w "f", .int 5]) == "ERROR:signature_error" &&
+     out (f ++ [w "f", .typeLit TMap]) == "ERROR:signature_error") = true := by
+  native_decide
+
+/-- NUR497, AS THE KERNEL HAS IT: the rule above asks only where a value
+    SITS and whether it has content, so an `Options` slot takes a TYPE
+    written out — an options type, a record type, the bare typed map —
+    and refuses the same types under a NAME, a name being a bare node:
+    the named options type among them, the one thing the slot is named
+    for. And the RETURN asks another question — is the value an
+    `Options` — which no map answers: the map an `Options` parameter
+    took is refused where the same word declares it returns one. -/
+theorem nur497_an_options_slot_asks_where_a_value_sits :
+    (let f := defn "f" (triple [w "o:Options"] [.typeLit TAny] [.str "ok"])
+     let back := defn "f" (triple [w "o:Options"] [.typeLit TOptions] [w "o"])
+     let written := [Value.openParen, w "makeq", .typeLit TOptions, .map [("a", .int 1)] false, .closeParen]
+     optionsSlotTakes (.options [("a", .int 1)]) && optionsSlotTakes (.record [("a", .typeLit TInteger)]) &&
+     optionsSlotTakes (.typedMap (.typeLit TInteger) []) &&
+     out (f ++ [w "f"] ++ written) == "'ok'" &&
+     out (optionsType "Op" [("a", .int 1)] ++ f ++ [w "f", w "Op"]) == "ERROR:signature_error" &&
+     out (recordType "Rc" ++ f ++ [w "f", w "Rc"]) == "ERROR:signature_error" &&
+     out (back ++ [w "f", .map [("a", .int 5)] false]) == "ERROR:type_error" &&
+     !(Value.map [("a", .int 5)] false).is TOptions) = true := by
+  native_decide
+
+/-- AN ARGUMENT AT AN OPTIONS SLOT ARRIVES COMPLETE. Where a parameter's
+    pattern is an options type, the fields the caller left out are
+    filled with their defaults — after the caller's own entries, which
+    stand as written, and in the type's order — so the body, and the
+    args list, hold a whole map. A field whose default is `None` stays
+    absent; a REQUIRED field left out refuses the call; a union's
+    default is its first alternative that is a value. The type itself,
+    handed as the argument, is not filled. -/
+theorem an_argument_at_an_options_slot_arrives_complete :
+    (let fields : List (String × Value) := [("a", .int 1), ("b", .str "x")]
+     let op := optionsType "Op" fields
+     let f := defn "f" (triple [pr "o" (w "Op")] [.typeLit TAny] [w "o"])
+     let call (m : List (String × Value)) := out (op ++ f ++ [w "f", .map m false])
+     fillOptionDefaults fields (.map [("b", .str "q")] false) == .map [("b", .str "q"), ("a", .int 1)] false &&
+     fillOptionDefaults fields (.map [("a", .int 5), ("b", .str "q")] false) == .map [("a", .int 5), ("b", .str "q")] false &&
+     fillOptionDefaults [("a", .int 1), ("c", .disjunct [.typeLit TInteger, .typeLit TNone])] (.map [] false)
+       == .map [("a", .int 1)] false &&
+     fillOptionDefaults [("a", .disjunct [.int 1, .int 2])] (.map [] false) == .map [("a", .int 1)] false &&
+     fillOptionDefaults fields (.int 5) == .int 5 &&
+     call [("a", .int 5)] == "{a:5 b:'x'}" && call [] == "{a:1 b:'x'}" && call [("b", .str "q")] == "{b:'q' a:1}" &&
+     call [("c", .int 5)] == "ERROR:signature_error" && call [("a", .str "z")] == "ERROR:signature_error" &&
+     out (op ++ f ++ [.map [] false, w "f"]) == "{a:1 b:'x'}" &&
+     out (op ++ f ++ [w "f", w "Op"]) == "Op" &&
+     out (op ++ defn "f" (triple [pr "o" (w "Op")] [.typeLit TAny] [w "argsq"]) ++ [w "f", .map [] false])
+       == "[{a:1 b:'x'}]" &&
+     out (optionsType "Op" [("a", .typeLit TInteger), ("b", .str "x")] ++ f ++ [w "f", .map [] false])
+       == "ERROR:signature_error") = true := by
+  native_decide
+
+/-- NUR496, AS THE KERNEL HAS IT: a parameter of an options or a record
+    type means one thing with a name and another without. NAMED, it is a
+    `Map` slot with the type's fields as its pattern: an options type's
+    defaults are filled, and a record type takes the maps that have its
+    fields. WITHOUT A NAME it is the type's own node: nothing is filled,
+    and a record type — which no map is a member of (NUR454) — takes no
+    map at all, only itself. -/
+theorem nur496_a_name_changes_what_a_structural_parameter_means :
+    (let op := optionsType "Op" [("a", .int 1), ("b", .str "x")]
+     let rc := recordType "Rc"
+     let named (t : String) := defn "f" (triple [pr "o" (w t)] [.typeLit TAny] [w "o"])
+     let bare (t : String) := defn "f" (triple [w t] [.typeLit TAny, .typeLit TAny] [.str "hit"])
+     let fv : Value := .word { name := "f", forceVal := true }
+     out (op ++ named "Op" ++ [fv]) == "fn [[o:Map][Any][o]]" &&
+     out (op ++ bare "Op" ++ [fv]) == "fn [[:Op][Any Any]['hit']]" &&
+     out (op ++ named "Op" ++ [w "f", .map [("a", .int 5)] false]) == "{a:5 b:'x'}" &&
+     out (op ++ bare "Op" ++ [w "f", .map [("a", .int 5)] false]) == "{a:5} 'hit'" &&
+     out (rc ++ named "Rc" ++ [w "f", .map [("a", .int 1)] false]) == "{a:1}" &&
+     out (rc ++ bare "Rc" ++ [w "f", .map [("a", .int 1)] false]) == "ERROR:signature_error" &&
+     out (rc ++ bare "Rc" ++ [w "f", w "Rc"]) == "Rc 'hit'") = true := by
+  native_decide
+
+/-- A TABLE TYPE, AND THE TYPES UNDER A BOUND, WRITTEN AS A PARAMETER'S
+    TYPE. A table type sits at `List`: the slot is `List` with the table
+    type as its pattern — which takes the table type and no list of
+    rows. The types under a bound are a `Type` slot with the bound as
+    its pattern: a type within it is taken, one outside it and a value
+    are not. And an expression with NO NAME before it is not run: the
+    specification is refused (NUR409). -/
+theorem a_table_type_and_a_bound_written_in_place :
+    (let rc := recordType "Rc"
+     let table := Value.parenExpr [w "tableq", w "Rc"]
+     let bound := Value.parenExpr [w "ofq", .typeLit TType, .list [.typeLit TMap] false]
+     let f (t : Value) := defn "f" (triple [pr "o" t] [.typeLit TAny] [.str "ok"])
+     let fv : Value := .word { name := "f", forceVal := true }
+     out (rc ++ f table ++ [fv]) == "fn [[o:List][Any]['ok']]" &&
+     out (rc ++ f table ++ [w "f", .openParen, w "tableq", w "Rc", .closeParen]) == "'ok'" &&
+     out (rc ++ f table ++ [w "f", .list [.map [("a", .int 1)] false] false]) == "ERROR:signature_error" &&
+     out (f bound ++ [fv]) == "fn [[o:Type][Any]['ok']]" &&
+     out (f bound ++ [w "f", .typeLit TMap]) == "'ok'" &&
+     out (f bound ++ [w "f", .typeLit TInteger]) == "ERROR:signature_error" &&
+     out (f bound ++ [w "f", .map [("a", .int 1)] false]) == "ERROR:signature_error" &&
+     out (rc ++ defn "f" (triple [table] [.typeLit TAny] [.str "ok"]) ++ [fv]) == "ERROR:fn_invalid_spec") = true := by
+  native_decide
+
+/-- WHAT IS A `Type`: besides a bare node and a structural type, a PAIR —
+    the reader's form for a named member — and a RECORD SHAPE: a map
+    that holds something, every member of it a bare type or a shape
+    itself. A map that holds one VALUE is a value — `none` is one, where
+    `None` is a type — and so is the empty map. A `Type` slot and a
+    `Type` return ask the same. -/
+theorem a_pair_and_a_map_of_types_are_types :
+    (let tInt : Value := .typeLit TInteger
+     let f := defn "f" (triple [w "m:Type"] [.typeLit TAny] [.str "ok"])
+     let back := defn "f" (triple [w "m:Any"] [.typeLit TType] [w "m"])
+     (pr "a" (.int 1)).is TType &&
+     (Value.map [("a", tInt)] false).is TType &&
+     (Value.map [("a", .map [("b", .typeLit TString)] false)] false).is TType &&
+     (Value.map [("a", tInt), ("b", .typeLit TNone)] false).is TType &&
+     !(Value.map [("a", .int 1)] false).is TType &&
+     !(Value.map [("a", tInt), ("b", .int 1)] false).is TType &&
+     !(Value.map [("a", tInt), ("b", .none)] false).is TType &&
+     !(Value.map [] false).is TType &&
+     out (f ++ [w "f", .map [("a", tInt)] false]) == "'ok'" &&
+     out (f ++ [w "f", .map [("a", .int 1)] false]) == "ERROR:signature_error" &&
+     out (back ++ [w "f", .map [("a", tInt)] false]) == "{a:Integer}" &&
+     out (back ++ [w "f", .map [("a", .int 1)] false]) == "ERROR:type_error") = true := by
+  native_decide
+
+/-- A TYPE WITH NO NAME IS NAMED IN A SIGNATURE BY ITS NUMBER: a class
+    written where it is used and never bound reads `T_` and the number
+    that tells it from every other. -/
+theorem an_unnamed_type_is_named_by_its_number :
+    (slotLeaf (mintedPath "Ideal/Class" "" 7) == "T_7" &&
+     slotLeaf (mintedPath "Ideal/Class" "Cl" 7) == "Cl" &&
+     slotLeaf TInteger == "Integer") = true := by
+  native_decide
+
 end Boru.Core.FnSpecThm

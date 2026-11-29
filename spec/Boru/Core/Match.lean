@@ -509,13 +509,24 @@ def sigTypeMatchesAsType (v : Value) (t : TypeId) : Bool :=
   | .typedList _ _ | .typedMap _ _ | .disjunct _ | .negation _ | .fn _ _ _ _ | .fnShape _ | .record _ | .options _ | .table _ | .surface _ _ _ _ | .schema _ _ _ _ _ _ | .classType _ _ _ _ _ | .typesUnder _ _ | .pairs _ => conforms v.typeOf t
   | _ => false
 
+/-- AN `Options` SLOT TAKES A MAP (core/go `SigTypeMatches`, "Options is
+    structurally a keyword-args map"). The builtin `Options` is the type
+    of options TYPES, and no map is a member of it — but a parameter
+    declared `Options` is how a word says it takes keyword arguments, so
+    the slot takes anything that sits at `Map` and has content: a plain
+    map, a pair, a typed map — the bare `{:T}` among them, which is a
+    type — and a record or an options type written out, whose content is
+    a map of fields. A bare node is refused: `Map`, `Options` itself, and
+    a NAMED options or record type. -/
+def optionsSlotTakes (v : Value) : Bool := conforms v.typeOf TMap && v.isConcrete
+
 /-- Does `v` fit slot `i` of `s` by type. A slot of a NAMED type asks
     the type whether `v` is a member. -/
 def sigArgMatches (o : Oracle) (s : Sig) (i : Nat) (v : Value) : Bool :=
   if s.isTypeArg i then sigTypeMatchesAsType v (s.ptype i)
   else match s.named? i with
     | some node => memberMatchO o node v
-    | none => v.is (s.ptype i)
+    | none => v.is (s.ptype i) || (s.ptype i == TOptions && optionsSlotTakes v)
 
 /-- A bare type literal is declined at a concrete-payload slot: `Integer`
     the type is not an Integer. `Any` and `Type` slots take it.

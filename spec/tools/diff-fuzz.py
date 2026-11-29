@@ -286,7 +286,9 @@ def gen_spec(rng):
     # return's type. Never an OPTIONAL one: the omitted parameter is given
     # its type's base value unasked, and where that is no member the
     # function calls itself without end (NUR420)
-    named = types + USER_TYPES * 2
+    # (`Options` and `Type` among them: a slot that takes a map, and one
+    # that takes a type — a pair and a map of types included)
+    named = types + USER_TYPES * 2 + ["Options", "Type"]
     out = ["[q"]
     for _ in range(rng.choice([1, 1, 1, 2])):
         params = []
@@ -301,7 +303,13 @@ def gen_spec(rng):
                     ["{q", "a:", "Integer", "}"], ["d(", "Integer", "None", ")"], ["d(", "Integer", "String", ")"],
                     ["5"], ["'a'"], ["p(", "notq", "Integer", ")"], ["p(", "gtq", "10", "Integer", ")"],
                     ["p(", "1", "2", ")"], ["p(", "boomq", "1", ")"], ["p(", "fnsig", "[q", "[q", "Integer", "]", "[q", "Integer", "]", "]", ")"],
-                    ["[q", "Integer", "]"], ["p(", "d(", "Integer", "String", ")", ")"]])
+                    ["[q", "Integer", "]"], ["p(", "d(", "Integer", "String", ")", ")"],
+                    # a slot of a structural type: an options type (whose
+                    # defaults the argument arrives with), a table type,
+                    # the types under a bound
+                    ["Options"], ["Type"], ["p(", "makeq", "Options", "{q", "a:", "1", "b:", "'x'", "}", ")"],
+                    ["p(", "tableq", "(", "recq", "[q", "{q", "a:", "Integer", "}", "]", ")", ")"],
+                    ["p(", "ofq", "Type", "[q", "Map", "]", ")"]])
             elif r < 0.45:
                 params.append(f"{name}:{rng.choice(named)}")
             elif r < 0.62:

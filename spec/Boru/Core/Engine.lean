@@ -1478,6 +1478,12 @@ def execMatch (nat : Natives) :
     let e := { e with defs := defs }
     -- a signal an argument literal let out: the call is abandoned
     if e.defs.flowing then pure e else
+    -- an argument at a slot whose pattern is an OPTIONS type is handed
+    -- complete: the defaults it left out are filled in
+    let args := args.zipIdx.map fun (a, i) =>
+      match s.pattern? i with
+      | some (.options fields) => fillOptionDefaults fields a
+      | _ => a
     if s.fullStack then
       let base := scopeStart e.tape e.ptr
       let stack := (List.range e.ptr).filterMap fun i =>

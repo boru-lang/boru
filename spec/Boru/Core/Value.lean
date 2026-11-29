@@ -470,6 +470,22 @@ def isBareTypeNode : Value → Bool
   | quoted v => isBareTypeNode v
   | _ => false
 
+mutual
+/-- A RECORD SHAPE (core/go `IsRecordShape`): a map that holds something,
+    every member of it a bare type — `None` among them, which the value
+    `none` is not — or a shape itself. `{a: Integer}` is one; `{a: 1}`,
+    `{a: none}` and `{}` are not. -/
+def isRecordShape : Value → Bool
+  | map entries _ => !entries.isEmpty && shapeFields entries
+  | pairs entries => !entries.isEmpty && shapeFields entries
+  | quoted v => isRecordShape v
+  | _ => false
+def shapeFields : List (String × Value) → Bool
+  | [] => true
+  | (_, v) :: rest =>
+    (isBareTypeNode v || isRecordShape v) && shapeFields rest
+end
+
 /-- A node minted DIRECTLY under `None`: a singleton of `none`, a newtype
     of `None`. -/
 def underNone (p : TypeId) : Bool :=
