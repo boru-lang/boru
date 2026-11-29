@@ -189,6 +189,63 @@ func coreSpecModifiers(name, mods string) (WordInfo, bool) {
 	return w, rest == ""
 }
 
+// coreSpecMacro is macq's handler: the macro function lang's macroHandler
+// builds, from `[[params] [body]]`.
+func coreSpecMacro(specV Value, reg *Registry) ([]Value, error) {
+	bad := func(detail string) ([]Value, error) {
+		return nil, &BoruError{Code: "macro_error", Detail: "macq: " + detail}
+	}
+	spec, err := AsList(specV)
+	if err != nil {
+		return nil, coreSpecNotAList("macq", specV)
+	}
+	elems := spec.Slice()
+	if len(elems) != 2 {
+		return bad("expected [[params] [body]]")
+	}
+	if !elems[0].Parent().Equal(TList) || !IsConcrete(&elems[0]) {
+		return bad("params must be a list of names")
+	}
+	pl, _ := AsList(elems[0])
+	params := make([]FnParam, 0, pl.Len())
+	form := map[int]bool{}
+	for i := 0; i < pl.Len(); i++ {
+		el := pl.Get(i)
+		if !IsWord(&el) {
+			return bad("each param must be a bare name")
+		}
+		w, _ := AsWord(&el)
+		params = append(params, FnParam{Name: w.Name, Type: TAny})
+		form[i] = true
+	}
+	if len(params) == 0 {
+		return bad("needs at least one parameter")
+	}
+	body := []Value{elems[1]}
+	if elems[1].Parent().Equal(TList) && IsConcrete(&elems[1]) {
+		bl, _ := AsList(elems[1])
+		body = bl.Slice()
+	}
+	sig := Signature{
+		Params:        params,
+		Returns:       []*Type{TAny},
+		Impl:          Boru(body),
+		BarrierPos:    len(params),
+		FormArgs:      form,
+		NoEvalArgs:    form,
+		NoEvalMapArgs: form,
+	}
+	// (re)constructing a macro forgets the memoized expansions, as
+	// the definer does
+	reg.MacroCacheClear()
+	return []Value{NewFunction(FnDefInfo{
+		Signatures: []Signature{sig},
+		Macro:      true,
+		Captured:   ComputeCaptures(reg, &sig),
+		Registry:   reg,
+	})}, nil
+}
+
 // coreSpecNotAList is a fixture's refusal of a List-typed argument with no
 // elements to read: a TYPED list that retains none (`[: Integer ]`) is
 // list-shaped to dispatch — it fills a List slot — and is a type, not a
@@ -1337,58 +1394,7 @@ func coreSpecRegistry(t *testing.T) *Registry {
 		Params:  []FnParam{{Name: "spec", Type: TList}},
 		Returns: []*Type{TFunction},
 		Impl: Go(func(a []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
-			bad := func(detail string) ([]Value, error) {
-				return nil, &BoruError{Code: "macro_error", Detail: "macq: " + detail}
-			}
-			spec, err := AsList(a[0])
-			if err != nil {
-				return nil, coreSpecNotAList("macq", a[0])
-			}
-			elems := spec.Slice()
-			if len(elems) != 2 {
-				return bad("expected [[params] [body]]")
-			}
-			if !elems[0].Parent().Equal(TList) || !IsConcrete(&elems[0]) {
-				return bad("params must be a list of names")
-			}
-			pl, _ := AsList(elems[0])
-			params := make([]FnParam, 0, pl.Len())
-			form := map[int]bool{}
-			for i := 0; i < pl.Len(); i++ {
-				el := pl.Get(i)
-				if !IsWord(&el) {
-					return bad("each param must be a bare name")
-				}
-				w, _ := AsWord(&el)
-				params = append(params, FnParam{Name: w.Name, Type: TAny})
-				form[i] = true
-			}
-			if len(params) == 0 {
-				return bad("needs at least one parameter")
-			}
-			body := []Value{elems[1]}
-			if elems[1].Parent().Equal(TList) && IsConcrete(&elems[1]) {
-				bl, _ := AsList(elems[1])
-				body = bl.Slice()
-			}
-			sig := Signature{
-				Params:        params,
-				Returns:       []*Type{TAny},
-				Impl:          Boru(body),
-				BarrierPos:    len(params),
-				FormArgs:      form,
-				NoEvalArgs:    form,
-				NoEvalMapArgs: form,
-			}
-			// (re)constructing a macro forgets the memoized expansions, as
-			// the definer does
-			reg.MacroCacheClear()
-			return []Value{NewFunction(FnDefInfo{
-				Signatures: []Signature{sig},
-				Macro:      true,
-				Captured:   ComputeCaptures(reg, &sig),
-				Registry:   reg,
-			})}, nil
+			return coreSpecMacro(a[0], reg)
 		}),
 		BarrierPos: 1,
 	})
