@@ -53,6 +53,19 @@ private def dotRead (word : String) (strict : Bool) (key recv : Value) : Except 
   | .obj _ _ _ _ fields => found fields
   | _ => missing
 
+/-- A STORE, READ FOR DEEP EQUALITY (core/go `storeDeepEqual`): in its
+    place an instance of `Store` holding the entries the store answers
+    for, read from its layers now — at every depth, to `depth`. -/
+def storeView (d : Defs) : Nat → Value → Value
+  | 0, v => v
+  | n + 1, v =>
+    match v with
+    | .store id => .obj "Ideal/Store" "Store" 0 0 ((Store.visible d id).map fun (k, x) => (k, storeView d n x))
+    | .list es e => .list (es.map (storeView d n)) e
+    | .map es e => .map (es.map fun (k, x) => (k, storeView d n x)) e
+    | .quoted x => .quoted (storeView d n x)
+    | v => v
+
 /-- The fixture words, as bindings. -/
 def fixtureDefs : Defs :=
   [ word "addq" [p "a" TInteger, p "b" TInteger] [TInteger] 2,
@@ -224,6 +237,25 @@ def fixtureDefs : Defs :=
     -- the two flexible-container conversions: `flex` and `node`
     word "flexq" [p "v" TAny] [TAny] 1,
     word "nodeq" [p "v" TAny] [TAny] 1,
+    -- THE STORES (lang's `context`, and `set`, `del`, `get` and `convert
+    -- Map` on a Store, over the kernel's primitives): the current context
+    -- store; a copy-on-write write and delete; a key's value, `none` where
+    -- absent; the keys and values a store answers for; its keys alone
+    word "ctxq" [] ["Ideal/Store"] 0,
+    ("ssetq", .fn "ssetq"
+      [.mk [p "key" TAtom (quote := true), p "val" TAny, p "store" "Ideal/Store"] [TAny] 3 (.native "ssetq") false,
+       .mk [p "key" TString, p "val" TAny, p "store" "Ideal/Store"] [TAny] 3 (.native "ssetq") false,
+       .mk [p "key" TInteger, p "val" TAny, p "store" "Ideal/Store"] [TAny] 3 (.native "ssetq") false] 0 false),
+    ("sdelq", .fn "sdelq"
+      [.mk [p "key" TAtom (quote := true), p "store" "Ideal/Store"] [TAny] 2 (.native "sdelq") false,
+       .mk [p "key" TString, p "store" "Ideal/Store"] [TAny] 2 (.native "sdelq") false,
+       .mk [p "key" TInteger, p "store" "Ideal/Store"] [TAny] 2 (.native "sdelq") false] 0 false),
+    ("sgetq", .fn "sgetq"
+      [.mk [p "key" TAtom (quote := true), p "store" "Ideal/Store"] [TAny] 2 (.native "sgetq") false,
+       .mk [p "key" TString, p "store" "Ideal/Store"] [TAny] 2 (.native "sgetq") false,
+       .mk [p "key" TInteger, p "store" "Ideal/Store"] [TAny] 2 (.native "sgetq") false] 0 false),
+    word "smapq" [p "store" "Ideal/Store"] [TAny] 1,
+    word "skeysq" [p "store" "Ideal/Store"] [TAny] 1,
     -- THE TWO RESOURCE TYPES the base layer predefines (basic's
     -- `InstallResourceTypes`): `Resource`, with `kind`, and `Entity`
     -- under it, which adds `spec` and `entity`. Each is bound under the
@@ -238,6 +270,8 @@ def fixtureDefs : Defs :=
     (n, [match v with
          | .fn name sigs _ pred => .fn name sigs (i + 1) pred
          | v => v]))
+  -- the kernel's ROOT CONTEXT, which the fixture's registry is given
+  ++ Store.rootContext
   -- THE SUGAR ROLES. Which word a marker lowers to is the host's to say,
   -- and a bare kernel says nothing. The generic roles and the lambda are
   -- bound to the fixture's twins of the shipped words; the modifier
@@ -581,7 +615,39 @@ def fixtureNatives : Natives :=
       match Equal.exactEqual (a.getD 0 .none) (a.getD 1 .none) with
       | some r => pure ([.bool (!r)], d)
       | none => throw { code := "unmodelled", detail := "neqq: which container a value is, is outside the model" }),
-    ("deqq", .plain fun a d => pure ([.bool (Equal.deq (a.getD 0 .none) (a.getD 1 .none))], d)),
+    -- (a STORE is compared by the entries it answers for, read from its
+    -- layers now: so a handle is put in its place as an instance of
+    -- `Store` holding them — equal to another of the same entries, and to
+    -- no map)
+    ("deqq", .plain fun a d =>
+      pure ([.bool (Equal.deq (storeView d 8 (a.getD 0 .none)) (storeView d 8 (a.getD 1 .none)))], d)),
+    ("ctxq", .plain fun _ d =>
+      match Store.top? d with
+      | some id => pure ([.store id], d)
+      | none => throw { code := "context_error", detail := "ctxq: no active context" }),
+    ("ssetq", .plain fun a d =>
+      match (a.getD 2 .none).unquote with
+      | .store id =>
+        if Store.writeNeverReturns d id (a.getD 1 .none) then
+          throw { code := "unmodelled", detail := "ssetq: a store written into itself, or into a store it holds — the kernel never returns (NUR527)" }
+        else pure ([], Store.cowSet d id (Store.key (a.getD 0 .none)) (a.getD 1 .none))
+      | _ => throw { code := "type_error", detail := "ssetq: expected a Store" }),
+    ("sdelq", .plain fun a d =>
+      match (a.getD 1 .none).unquote with
+      | .store id => pure ([], Store.cowDel d id (Store.key (a.getD 0 .none)))
+      | _ => throw { code := "type_error", detail := "sdelq: expected a Store" }),
+    ("sgetq", .plain fun a d =>
+      match (a.getD 1 .none).unquote with
+      | .store id => pure ([(Store.lookup d id (Store.key (a.getD 0 .none))).getD .none], d)
+      | _ => throw { code := "type_error", detail := "sgetq: expected a Store" }),
+    ("smapq", .plain fun a d =>
+      match (a.getD 0 .none).unquote with
+      | .store id => pure ([.map (Store.visible d id) false], d)
+      | _ => throw { code := "type_error", detail := "smapq: expected a Store" }),
+    ("skeysq", .plain fun a d =>
+      match (a.getD 0 .none).unquote with
+      | .store id => pure ([.list ((Store.visible d id).map fun (k, _) => .str k) false], d)
+      | _ => throw { code := "type_error", detail := "skeysq: expected a Store" }),
     ("cmpq", .plain fun a d => do pure ([.int (← Equal.orderedCompare (a.getD 1 .none) (a.getD 0 .none))], d)),
     ("tcmpq", .plain fun a d => pure ([.int (Equal.totalCompare (a.getD 1 .none) (a.getD 0 .none))], d)),
     -- `enumq [a b c]` (lang's `enumHandler`, over the kernel's `NewEnum`):

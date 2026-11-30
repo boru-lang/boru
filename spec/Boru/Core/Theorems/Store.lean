@@ -1,0 +1,210 @@
+/-
+  Boru.Core.Theorems.Store — the stores and the scoped context.
+
+  A STORE is a chain of copy-on-write key/value layers; the CONTEXT is a
+  stack of them, its top the store the running code sees. This file
+  states:
+
+    * the root context the kernel starts with;
+    * lookup: a key written on a newer layer wins, a key hidden on it is
+      absent, otherwise the prototype answers — and enumeration agrees;
+    * a write is COPY-ON-WRITE: a new layer, the context rebound; a write
+      to a nested store climbs through the stores it is held in;
+    * a region with a context layer of its own — a list literal, a driven
+      loop's iteration, a call region — keeps its writes; a paren group,
+      a counted loop, a branch and a function's frame do not;
+    * a store is a handle: equal to the same layer, deeply equal by the
+      keys it answers for, a value of `Store`, true, and as a default
+      handed out fresh.
+
+  Two things the kernel does that the rules do not say are stated here as
+  the kernel has them, and marked: NUR526 (a handle does not see its own
+  write, and a second write through a nested handle is lost) and NUR527
+  (a store written into itself, or into a store it is held in, never
+  returns — refused here, as no answer).
+
+  Discharged by `native_decide`: the layers directly, and the machine
+  over the corpus fixture.
+-/
+import Boru.Core.Theorems.Pathon
+
+namespace Boru.Core.StoreThm
+open Boru.Core
+open Boru.Core.Counted (w out)
+open Boru.Core.Equal
+open Boru.Corespec (fixtureDefs)
+
+def g (toks : List Value) : Value := .parenExpr toks
+def C : Value := g [w "ctxq"]
+def S : Value := g [w "sgetq", w "__sys", C]
+def V : Value := g [w "sgetq", w "__val", S]
+def F : Value := g [w "sgetq", w "fs", S]
+def semi : Value := .endMark
+def defv (name : String) (v : Value) : List Value := [semi, w "def", w name, v, semi]
+def sset (k : String) (v target : Value) : List Value := [w "ssetq", w k, v, target, semi]
+def keys (target : Value) : List Value := [w "skeysq", target]
+
+/-! ## The layers -/
+
+/-- THE ROOT CONTEXT (core/go `InitRootContext`): the root holds `__sys`,
+    the System store, which holds `fs` — `mem` false, `impl` None — and
+    `__val`, empty; each is held by its parent under its key, and the
+    context stack is the root. -/
+theorem the_root_context :
+    (Store.stack Store.rootContext == [1] &&
+     Store.visible Store.rootContext 1 == [("__sys", .store 2)] &&
+     Store.visible Store.rootContext 2 == [("__val", .store 4), ("fs", .store 3)] &&
+     Store.visible Store.rootContext 3 == [("impl", .typeLit "None"), ("mem", .bool false)] &&
+     Store.visible Store.rootContext 4 == [] &&
+     ((Store.get? Store.rootContext 3).map (·.parent) == some (some 2)) &&
+     ((Store.get? Store.rootContext 2).map (·.parentKey) == some "__sys") &&
+     out (keys C) == "['__sys']" && out (keys S) == "['__val' 'fs']") = true := by
+  native_decide
+
+/-- LOOKUP WALKS THE LAYERS, NEWEST FIRST (core/go `Get`): a key written
+    on a newer layer wins, a key hidden on it is absent below it, and
+    otherwise the prototype answers. ENUMERATION AGREES (`VisibleEntries`,
+    NUR052): each key once, at its newest value, a hidden one not at all,
+    sorted by key. -/
+theorem lookup_walks_the_layers_newest_first :
+    (let d : Defs :=
+       [ (Store.layerKey 10, [Store.encode { ty := "Ideal/Store", data := [("a", .int 1), ("b", .int 2)] }]),
+         (Store.layerKey 11, [Store.encode { ty := "Ideal/Store", data := [("a", .int 9)], deleted := ["b"], proto := some 10 }]),
+         (Store.layerKey 12, [Store.encode { ty := "Ideal/Store", data := [("b", .int 5)], proto := some 11 }]) ]
+     (Store.lookup d 11 "a" == some (.int 9)) && (Store.lookup d 11 "b" == none) &&
+     (Store.lookup d 10 "b" == some (.int 2)) && (Store.lookup d 12 "b" == some (.int 5)) &&
+     (Store.lookup d 12 "z" == none) &&
+     Store.visible d 11 == [("a", .int 9)] &&
+     Store.visible d 12 == [("a", .int 9), ("b", .int 5)] &&
+     Store.visible d 10 == [("a", .int 1), ("b", .int 2)]) = true := by
+  native_decide
+
+/-! ## A write -/
+
+/-- A WRITE AND A DELETE, read through the context: the key written is
+    there, a later write wins, a delete hides it — an inherited key too —
+    and a write after the delete brings it back. -/
+theorem a_write_and_a_delete :
+    (out (sset "a" (.int 1) C ++ [w "sgetq", w "a", C]) == "1" &&
+     out (sset "a" (.int 1) C ++ sset "a" (.int 2) C ++ [w "sgetq", w "a", C]) == "2" &&
+     out (sset "a" (.int 1) C ++ [w "sdelq", w "a", C, semi, w "sgetq", w "a", C]) == "none" &&
+     out (sset "a" (.int 1) C ++ [w "sdelq", w "a", C, semi] ++ sset "a" (.int 2) C ++ [w "sgetq", w "a", C]) == "2" &&
+     out ([w "sdelq", w "__sys", C, semi] ++ keys C) == "[]" &&
+     out (sset "x" (.int 1) V ++ keys V) == "['x']" &&
+     out ([w "sgetq", w "zz", C]) == "none") = true := by
+  native_decide
+
+/-- NUR526, AS THE KERNEL HAS IT: A WRITE IS COPY-ON-WRITE. The handle
+    written through still names the old layer: it does not see its own
+    write, which the context does. Two writes through a handle on the
+    context are both kept — the second is relinked under the first. But
+    through a NESTED store's handle, the second write builds a second
+    root from the old one, which the first shadows: it is lost. -/
+theorem nur526_a_write_is_copy_on_write :
+    (out (defv "s" C ++ sset "a" (.int 1) (w "s") ++ [w "sgetq", w "a", w "s"]) == "none" &&
+     out (defv "s" C ++ sset "a" (.int 1) (w "s") ++ [w "sgetq", w "a", C]) == "1" &&
+     out (defv "c" C ++ sset "a" (.int 1) (w "c") ++ sset "b" (.int 2) (w "c") ++ keys C) == "['__sys' 'a' 'b']" &&
+     out (defv "v" V ++ sset "x" (.int 1) (w "v") ++ keys (w "v")) == "[]" &&
+     out (defv "v" V ++ sset "x" (.int 1) (w "v") ++ sset "y" (.int 2) (w "v") ++ keys V) == "['x']" &&
+     out (defv "v" V ++ sset "x" (.int 1) (w "v") ++ sset "y" (.int 2) V ++ keys V) == "['x' 'y']") = true := by
+  native_decide
+
+/-- A WRITE TO A NESTED STORE CLIMBS: its new layer is held, under the
+    same key, by a new layer of the store it is in, up to the root — and
+    the context is rebound. A layer the context INHERITS from is moved in
+    place, so a handle on the context taken before sees the write and is
+    still the context store; a handle on the store it is in does not. A
+    store written into another is held there from then on. -/
+theorem a_write_to_a_nested_store_climbs :
+    (out (defv "s" C ++ sset "x" (.int 1) V ++ keys (g [w "sgetq", w "__val", g [w "sgetq", w "__sys", w "s"]]))
+       == "['x']" &&
+     out (defv "s" C ++ sset "x" (.int 1) V ++ [w "s", w "eqq", C]) == "true" &&
+     out (defv "ss" S ++ sset "x" (.int 1) (g [w "sgetq", w "__val", w "ss"])
+          ++ keys (g [w "sgetq", w "__val", w "ss"])) == "[]" &&
+     out (sset "g" F V ++ sset "q" (.int 1) (g [w "sgetq", w "g", V]) ++ keys (g [w "sgetq", w "g", V]))
+       == "['impl' 'mem' 'q']" &&
+     out (sset "g" F V ++ sset "q" (.int 1) (g [w "sgetq", w "g", V]) ++ keys F) == "['impl' 'mem']") = true := by
+  native_decide
+
+/-- NUR527, AS THE KERNEL HAS IT: A STORE WRITTEN INTO ITSELF, OR INTO A
+    STORE IT IS HELD IN, NEVER RETURNS — the kernel re-parents the store
+    written before it climbs, so the climb follows a cycle and allocates
+    until the process runs out of memory. Such a write is refused here as
+    no answer; a store under the target, or a sibling, is written. -/
+theorem nur527_a_store_written_into_itself_is_refused :
+    (let d := Store.rootContext
+     Store.writeNeverReturns d 1 (.store 1) && Store.writeNeverReturns d 3 (.store 2) &&
+     Store.writeNeverReturns d 3 (.store 1) && Store.writeNeverReturns d 4 (.store 4) &&
+     !Store.writeNeverReturns d 2 (.store 4) && !Store.writeNeverReturns d 4 (.store 3) &&
+     !Store.writeNeverReturns d 1 (.int 5) &&
+     out (sset "b" C C ++ [.int 5]) == "ERROR:unmodelled" &&
+     out (sset "s" S F ++ [.int 5]) == "ERROR:unmodelled" &&
+     out (sset "v" V S ++ keys (g [w "sgetq", w "v", S])) == "[]") = true := by
+  native_decide
+
+/-! ## Which constructs keep their writes -/
+
+/-- A REGION WITH A CONTEXT LAYER OF ITS OWN KEEPS WHAT IT WRITES: a list
+    literal, a driven loop's iteration, a call region — each sees its own
+    write and leaves none. A paren group, a counted loop, a branch and a
+    function's frame run in the context they are in: their writes stay. -/
+theorem which_constructs_keep_their_writes :
+    (out ([.list [g (sset "a" (.int 1) C), g [w "sgetq", w "a", C]] true, semi, w "sgetq", w "a", C]) == "[1] none" &&
+     out ([w "eachq", .list [.int 1, .int 2] false, .list (sset "x" (.int 1) C ++ keys C) false])
+       == "[1 ['__sys' 'x'] 2 ['__sys' 'x']]" &&
+     out ([w "eachq", .list [.int 1, .int 2] false, .list (keys C ++ [semi] ++ sset "x" (.int 1) C) false])
+       == "[1 ['__sys'] 2 ['__sys']]" &&
+     out ([w "callq", .int 5, .list (sset "x" (.int 1) C) false, semi, w "sgetq", w "x", C]) == "5 none" &&
+     out ([g (sset "x" (.int 1) C), w "sgetq", w "x", C]) == "1" &&
+     out ([w "forq", .int 2, .list (keys C ++ [semi] ++ sset "x" (.int 1) C) false]) == "['__sys'] ['__sys' 'x']" &&
+     out ([w "ifq", .list [.bool true] false, .list (sset "a" (.int 1) C) false, .list [] false, semi,
+           w "sgetq", w "a", C]) == "1") = true := by
+  native_decide
+
+/-! ## A store is a value -/
+
+/-- A STORE IS A HANDLE (core/go `opaqueIdealExactEqual`): equal to the
+    same layer and to no other, wherever it travels. DEEPLY it is the keys
+    it answers for (`storeDeepEqual`): a store before a write is not
+    deeply equal to the context after it, and after the write is deleted
+    again it is — while still another store. A store is no map. -/
+theorem a_store_is_a_handle :
+    ((exactEqual (.store 7) (.store 7) == some true) && (exactEqual (.store 7) (.store 8) == some false) &&
+     (exactEqual (.store 7) (.map [] false) == some false) &&
+     out (defv "v" V ++ [g [.list [w "v"] true, w "dot", .int 0], w "eqq", w "v"]) == "true" &&
+     out ([C, w "eqq", C]) == "true" &&
+     out (defv "s" C ++ sset "a" (.int 1) C ++ [w "s", w "eqq", C]) == "false" &&
+     out (defv "s" C ++ sset "a" (.int 1) C ++ [w "s", w "deqq", C]) == "false" &&
+     out (defv "s" C ++ sset "a" (.int 1) C ++ [w "sdelq", w "a", C, semi, w "s", w "deqq", C]) == "true" &&
+     out (defv "s" C ++ sset "a" (.int 1) C ++ [w "sdelq", w "a", C, semi, w "s", w "eqq", C]) == "false" &&
+     out ([V, w "deqq", .map [] false]) == "false") = true := by
+  native_decide
+
+/-- A STORE IS A VALUE OF `Store`, under `Ideal`: its type and a slot of
+    either take it, `Map` does not, and two stores have no meet. It is
+    true. As a parameter's type it constrains nothing. -/
+theorem a_store_is_a_value_of_store :
+    ((Value.store 7).typeOf == "Ideal/Store" && conforms "Ideal/Store" "Ideal" &&
+     (unify (.typeLit "Ideal/Store") (.store 7) == some (.store 7)) &&
+     (unify (.store 7) (.typeLit TMap) == none) && (unify (.store 7) (.store 8) == none) &&
+     (unify (.negation (.typeLit "Ideal/Store")) (.store 7) == none) &&
+     truthOf (.store 7) &&
+     (match FnSpec.resolveSigType {} (.store 7) with
+      | .ok (t, none) => t == TAny
+      | _ => false)) = true := by
+  native_decide
+
+/-- A STORE AS A DEFAULT IS HANDED OUT FRESH (core/go `FreshenDefault`): a
+    new layer, its own entries fresh, over the same prototype and held in
+    the same place — so it answers for the same keys, and a write through
+    it climbs to where the default was held. -/
+theorem a_store_default_is_handed_out_fresh :
+    (let d := fixtureDefs
+     (match Flex.freshen d (.store 3) with
+      | (.store nid, d') => nid != 3 && Store.visible d' nid == Store.visible d 3 &&
+          ((Store.get? d' nid).map (·.parent) == some (some 2))
+      | _ => false) &&
+     Flex.holdsMutable 4 (.store 3)) = true := by
+  native_decide
+
+end Boru.Core.StoreThm

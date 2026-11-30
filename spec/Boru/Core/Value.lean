@@ -91,6 +91,12 @@ inductive Value where
       (a Windows drive, `C:`, or none), whether it is rooted, and its
       segments. -/
   | pathon (volume : String) (abs : Bool) (parts : List String)
+  /-- `Ideal/Store` — a STORE: a handle on one copy-on-write key/value
+      layer, by its identity (core/go `*StoreInstanceInfo`). The layers
+      themselves live in the bindings table (`Store.lean`): a layer is
+      written in place where the kernel writes one, and every handle on
+      it sees the write. -/
+  | store (id : Nat)
   /-- The None VALUE: the sole inhabitant of the `None` type. -/
   | none
   /-- A bare lattice node used as a value: a type literal. Types are
@@ -638,6 +644,7 @@ def typeOf : Value → TypeId
   | bool _ => "Scalar/Boolean"
   | atom _ => "Scalar/Atom"
   | pathon _ _ _ => "Scalar/Micron/Pathon"
+  | store _ => "Ideal/Store"
   | none => "None"
   | typeLit t => t
   | named path _ => path

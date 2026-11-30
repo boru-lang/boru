@@ -25,6 +25,7 @@
 -/
 import Boru.Core.Match
 import Boru.Core.Flex
+import Boru.Core.Store
 import Boru.Core.Truth
 import Boru.Core.Infer
 import Boru.Core.Macro
@@ -2159,6 +2160,11 @@ def evalXmlKids (nat : Natives) : Nat → Defs → List Value → List Value →
 def runSealed (nat : Natives) : Nat → Defs → List Value → Except BoruError (List Value × Defs)
   | 0, _, _ => Engine.outOfFuel
   | fuel + 1, defs, toks => do
+    -- (the region runs over a CONTEXT LAYER of its own, pushed at its
+    -- mark and popped at its move: what it writes to the context stays
+    -- the region's — core/go `beginLoopIteration`, `endLoopIteration`)
+    let (res, defs) ← (do
+    let defs := Store.push defs
     let e ← steps nat fuel
       { tape := .openParen :: toks ++ [.closeParen], ptr := 1, defs := defs, sealed := true }
     -- the region's move collects what is there — evaluating a pending
@@ -2173,7 +2179,8 @@ def runSealed (nat : Natives) : Nat → Defs → List Value → Except BoruError
     if e.defs.flowing then pure ([], e.defs) else
     if unclosed || e.tape.any Value.isOpenParen then
       Engine.err "syntax_error" "unmatched opening parenthesis"
-    else pure (e.tape, e.defs)
+    else pure (e.tape, e.defs) : Except BoruError (List Value × Defs))
+    pure (res, Store.pop defs)
 
 /-- A DRIVEN LOOP (core/go/loop.go `StartLoop`, `stepMoveDriven`). Each
     iteration is a sealed region of its own: the inputs the driver names,
@@ -2208,12 +2215,16 @@ def runRegion (nat : Natives) :
     Nat → Defs → List Value → List Value → Except BoruError (List Value × Defs)
   | 0, _, _, _ => Engine.outOfFuel
   | fuel + 1, defs, inputs, body => do
+    -- (each iteration runs over a context layer of its own, as a sealed
+    -- region does)
+    let (res, defs) ← (do
     let e ← steps nat fuel
       { tape := .openParen :: inputs ++ body ++ [.closeParen], ptr := 1 + inputs.length,
-        defs := defs, sealed := true }
+        defs := Store.push defs, sealed := true }
     if e.defs.flowing then pure ([], unwindFrames e.defs (e.tape.drop e.ptr)) else
     let e ← sweepRange nat fuel e 0 e.tape.length true
-    pure (e.tape, e.defs)
+    pure (e.tape, e.defs) : Except BoruError (List Value × Defs))
+    pure (res, Store.pop defs)
 
 /-- Run a program to its residual: step to the end, resolve what is
     still parked, refuse an unmatched open paren, then evaluate the
@@ -2360,7 +2371,8 @@ def defaultFuel : Nat := 100000
 /-- Run a program over a binding store and a handler table. -/
 def run (nat : Natives) (defs : Defs) (program : List Value) (fuel : Nat := defaultFuel) :
     Except BoruError (List Value) :=
-  match runProgram nat fuel defs program 0 with
+  -- (a run is over a context layer of its own — core/go `Engine.Run`)
+  match runProgram nat fuel (Store.push defs) program 0 with
   | .ok (vs, d) =>
     -- TYPE PARAMETERS NO CONSTRUCTOR TOOK (core/go: the orphan drain at
     -- the end of a top-level run): a `gen [...]` must be followed by the
@@ -2373,7 +2385,7 @@ def run (nat : Natives) (defs : Defs) (program : List Value) (fuel : Nat := defa
 /-- The bindings a program leaves, when it ends without an error. -/
 def runDefs (nat : Natives) (defs : Defs) (program : List Value) (fuel : Nat := defaultFuel) :
     Option Defs :=
-  match runProgram nat fuel defs program 0 with
+  match runProgram nat fuel (Store.push defs) program 0 with
   | .ok (_, d) => some d
   | .error _ => none
 

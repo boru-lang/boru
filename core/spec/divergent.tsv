@@ -5771,3 +5771,133 @@ run ; typeq Sc ( refineq Scalar ) ; ( tagq Sc 'true' ) eqq ( tagq Sc true )	true
 run ifq [q makeq Pathon 'false' { } ] [q 'y' ] [q 'n' ]	'n'	ERROR:undefined_word	a path that prints `false` is false
 run ifq [q makeq Pathon '/false' { } ] [q 'y' ] [q 'n' ]	'y'	ERROR:undefined_word	one that prints `/false` is not
 run makeq Boolean ( makeq Pathon 'false' { } )	false	ERROR:undefined_word	as a Boolean the same
+
+# --- stores: the scoped context ----------------------------------------------------
+# A STORE is a chain of copy-on-write key/value layers (core/go
+# `StoreInstanceInfo`), and the CONTEXT is a stack of them, its top the store the
+# running code sees. The fixture's door: `ctxq` is the context store (lang's
+# `context`); `ssetq key val store` writes (`CowSet`), `sdelq key store` deletes
+# (`CowDel`), `sgetq key store` reads (`none` where absent), `smapq` and `skeysq`
+# show what a store answers for. A store's own print is the engine's raw dump of
+# its layer, an address in it, so no row prints one.
+run skeysq ( ctxq )	['__sys']	ERROR:undefined_word	THE ROOT CONTEXT the kernel starts with holds `__sys`
+run skeysq ( sgetq __sys ( ctxq ) )	['__val' 'fs']	ERROR:undefined_word	the System store: `fs` and `__val`
+run smapq ( sgetq fs ( sgetq __sys ( ctxq ) ) )	{impl:None mem:false}	ERROR:undefined_word	`fs`, the file-system settings
+run skeysq ( sgetq __val ( sgetq __sys ( ctxq ) ) )	[]	ERROR:undefined_word	`__val`, empty
+run ssetq a 1 ( ctxq ) ; sgetq a ( ctxq )	1	ERROR:undefined_word	A WRITE to the context store, read back
+run ssetq a 1 ( ctxq ) ; skeysq ( ctxq )	['__sys' 'a']	ERROR:undefined_word	it is one of the keys it answers for
+run ssetq 'a' 1 ( ctxq ) ; sgetq a ( ctxq )	1	ERROR:undefined_word	a key is a name or a string
+run ssetq 5 1 ( ctxq ) ; sgetq '5' ( ctxq )	1	ERROR:undefined_word	or an integer, as its digits
+run ssetq true 1 ( ctxq ) ; skeysq ( ctxq )	['__sys' 'true']	ERROR:undefined_word	a word is its name
+run ssetq a 1 ( ctxq ) ; ssetq a 2 ( ctxq ) ; sgetq a ( ctxq )	2	ERROR:undefined_word	a later write wins
+run sgetq zz ( ctxq )	none	ERROR:undefined_word	a key never written is absent
+run ssetq a 1 ( ctxq ) ; sdelq a ( ctxq ) ; sgetq a ( ctxq )	none	ERROR:undefined_word	A DELETE hides the key
+run ssetq a 1 ( ctxq ) ; sdelq a ( ctxq ) ; ssetq a 2 ( ctxq ) ; sgetq a ( ctxq )	2	ERROR:undefined_word	and a write after it brings it back
+run sdelq zz ( ctxq ) ; skeysq ( ctxq )	['__sys']	ERROR:undefined_word	deleting what is not there changes nothing
+run sdelq __sys ( ctxq ) ; skeysq ( ctxq )	[]	ERROR:undefined_word	an inherited key is hidden too — the layer that holds it is not touched
+run sdelq mem ( sgetq fs ( sgetq __sys ( ctxq ) ) ) ; smapq ( sgetq fs ( sgetq __sys ( ctxq ) ) )	{impl:None}	ERROR:undefined_word	a nested store's key
+run sdelq mem ( sgetq fs ( sgetq __sys ( ctxq ) ) ) ; ssetq mem 1 ( sgetq fs ( sgetq __sys ( ctxq ) ) ) ; smapq ( sgetq fs ( sgetq __sys ( ctxq ) ) )	{impl:None mem:1}	ERROR:undefined_word	
+
+# --- stores: a write is copy-on-write ----------------------------------------------
+# A write changes no layer: it is a new layer over the old one, holding the key
+# and nothing else. The CONTEXT is then rebound to the new layer — so the context
+# sees the write — but a handle a program holds on the old layer does not (NUR526,
+# as the kernel has it).
+run ; def s ( ctxq ) ; ssetq a 1 s ; sgetq a s	none	ERROR:undefined_word	A HANDLE DOES NOT SEE ITS OWN WRITE
+run ; def s ( ctxq ) ; ssetq a 1 s ; sgetq a ( ctxq )	1	ERROR:undefined_word	the context does
+run ; def s ( ctxq ) ; ssetq a 1 ( ctxq ) ; sgetq a s	none	ERROR:undefined_word	nor does a handle taken before a write through the context
+run ; def c ( ctxq ) ; ssetq a 1 c ; ssetq b 2 c ; skeysq ( ctxq )	['__sys' 'a' 'b']	ERROR:undefined_word	two writes through one handle on the context are both seen there
+run ( ctxq ) eqq ( ctxq )	true	ERROR:undefined_word	THE CONTEXT, read twice, is one store
+run ; def s ( ctxq ) ; ssetq a 1 ( ctxq ) ; s eqq ( ctxq )	false	ERROR:undefined_word	after a write it is another — a new layer
+run ( ctxq ) deqq ( ctxq )	true	ERROR:undefined_word	deeply equal to itself
+run ; def s ( ctxq ) ; ssetq a 1 ( ctxq ) ; s deqq ( ctxq )	false	ERROR:undefined_word	and not to what it was before the write: deep equality reads the keys each answers for
+run ; def s ( ctxq ) ; ssetq a 1 ( ctxq ) ; sdelq a ( ctxq ) ; s deqq ( ctxq )	true	ERROR:undefined_word	but written and deleted again, it answers for what it did: deeply equal
+run ; def s ( ctxq ) ; ssetq a 1 ( ctxq ) ; sdelq a ( ctxq ) ; s eqq ( ctxq )	false	ERROR:undefined_word	though not the same store
+
+# --- stores: a write to a nested store climbs --------------------------------------
+# A store HELD IN ANOTHER is written through: its new layer is held, under the same
+# key, by a new layer of the store it is in, and so on up — and the context is
+# rebound to the new root. A layer the context INHERITS from is moved in place, so
+# a handle on the context, taken before, sees the write.
+run ssetq x 1 ( sgetq __val ( sgetq __sys ( ctxq ) ) ) ; skeysq ( sgetq __val ( sgetq __sys ( ctxq ) ) )	['x']	ERROR:undefined_word	a write to `__val`, read back through the context
+run ssetq mem true ( sgetq fs ( sgetq __sys ( ctxq ) ) ) ; sgetq mem ( sgetq fs ( sgetq __sys ( ctxq ) ) )	true	ERROR:undefined_word	a write to `fs`
+run ; def s ( ctxq ) ; ssetq x 1 ( sgetq __val ( sgetq __sys ( ctxq ) ) ) ; skeysq ( sgetq __val ( sgetq __sys s ) )	['x']	ERROR:undefined_word	A HANDLE ON THE CONTEXT, taken before, sees it: the layer it inherits from was moved
+run ; def s ( ctxq ) ; ssetq x 1 ( sgetq __val ( sgetq __sys ( ctxq ) ) ) ; s eqq ( ctxq )	true	ERROR:undefined_word	and it is still the context store
+run ; def ss ( sgetq __sys ( ctxq ) ) ; ssetq x 1 ( sgetq __val ss ) ; skeysq ( sgetq __val ss )	[]	ERROR:undefined_word	a handle on the store it is in, taken before, does not
+run ; def v ( sgetq __val ( sgetq __sys ( ctxq ) ) ) ; ssetq x 1 v ; skeysq v	[]	ERROR:undefined_word	nor does the handle written through
+run ; def v ( sgetq __val ( sgetq __sys ( ctxq ) ) ) ; ssetq x 1 v ; skeysq ( sgetq __val ( sgetq __sys ( ctxq ) ) )	['x']	ERROR:undefined_word	the context does
+run ; def v ( sgetq __val ( sgetq __sys ( ctxq ) ) ) ; ssetq x 1 v ; ssetq y 2 v ; skeysq ( sgetq __val ( sgetq __sys ( ctxq ) ) )	['x']	ERROR:undefined_word	A SECOND WRITE THROUGH THE SAME NESTED HANDLE IS LOST: the first's new root shadows it (NUR526)
+run ; def v ( sgetq __val ( sgetq __sys ( ctxq ) ) ) ; ssetq x 1 v ; ssetq y 2 ( sgetq __val ( sgetq __sys ( ctxq ) ) ) ; skeysq ( sgetq __val ( sgetq __sys ( ctxq ) ) )	['x' 'y']	ERROR:undefined_word	through a fresh read of it, both are kept
+run ; def v ( sgetq __val ( sgetq __sys ( ctxq ) ) ) ; ssetq x 1 v ; sdelq mem ( sgetq fs ( sgetq __sys ( ctxq ) ) ) ; skeysq ( sgetq __val ( sgetq __sys ( ctxq ) ) )	['x']	ERROR:undefined_word	a write to a sibling store keeps the first
+run ssetq g ( sgetq fs ( sgetq __sys ( ctxq ) ) ) ( sgetq __val ( sgetq __sys ( ctxq ) ) ) ; ssetq q 1 ( sgetq g ( sgetq __val ( sgetq __sys ( ctxq ) ) ) ) ; skeysq ( sgetq g ( sgetq __val ( sgetq __sys ( ctxq ) ) ) )	['impl' 'mem' 'q']	ERROR:undefined_word	A STORE WRITTEN INTO ANOTHER is held there: a write through it climbs from there
+run ssetq g ( sgetq fs ( sgetq __sys ( ctxq ) ) ) ( sgetq __val ( sgetq __sys ( ctxq ) ) ) ; ssetq q 1 ( sgetq g ( sgetq __val ( sgetq __sys ( ctxq ) ) ) ) ; skeysq ( sgetq fs ( sgetq __sys ( ctxq ) ) )	['impl' 'mem']	ERROR:undefined_word	and no longer reaches where it was
+run ssetq g ( sgetq fs ( sgetq __sys ( ctxq ) ) ) ( sgetq __val ( sgetq __sys ( ctxq ) ) ) ; ssetq q 1 ( sgetq fs ( sgetq __sys ( ctxq ) ) ) ; smapq ( sgetq fs ( sgetq __sys ( ctxq ) ) )	{impl:None mem:false}	ERROR:undefined_word	and a write through `fs`, read from its old place, climbs to where the store is held now: `fs` does not see it
+
+# --- stores: which constructs keep their writes ------------------------------------
+# A region that runs over a CONTEXT LAYER of its own keeps what it writes: a list
+# literal (a sealed region), a map member's region, every iteration of a driven
+# loop, a call region. A paren group, a counted loop, a branch, a replay and a
+# function's frame run in the context they are in, and their writes stay.
+run [ ( ssetq a 1 ( ctxq ) ) ( sgetq a ( ctxq ) ) ] ; sgetq a ( ctxq )	[1] none	ERROR:undefined_word	A LIST LITERAL'S WRITE is the literal's: seen inside, gone after
+run [ [ ( ssetq x 1 ( ctxq ) ) ] ( skeysq ( ctxq ) ) ]	[[] ['__sys']]	ERROR:undefined_word	a nested literal's is the nested one's
+run eachq [q 1 2 ] [q ssetq x 1 ( ctxq ) skeysq ( ctxq ) ]	[1 ['__sys' 'x'] 2 ['__sys' 'x']]	ERROR:undefined_word	A DRIVEN LOOP'S iteration sees its own write
+run eachq [q 1 2 ] [q skeysq ( ctxq ) ssetq x 1 ( ctxq ) ]	[1 ['__sys'] 2 ['__sys']]	ERROR:undefined_word	and the next iteration does not
+run ssetq a 1 ( ctxq ) ; eachq [q 1 ] [q ssetq a 2 ( ctxq ) ] ; sgetq a ( ctxq )	[1] 1	ERROR:undefined_word	after the loop it is gone
+run ssetq a 1 ( ctxq ) ; eachq [q 1 ] [q sgetq a ( ctxq ) ]	[1 1]	ERROR:undefined_word	an iteration reads the context it runs in
+run callq 5 [q ssetq x 1 ( ctxq ) ] ; sgetq x ( ctxq )	5 none	ERROR:undefined_word	a CALL REGION's write is the region's
+run callq 5 [q ssetq x 1 ( ctxq ) sgetq x ( ctxq ) ]	5 1	ERROR:undefined_word	
+run ( ssetq x 1 ( ctxq ) ) sgetq x ( ctxq )	1	ERROR:undefined_word	A PAREN GROUP's write stays
+run forq 2 [q skeysq ( ctxq ) ssetq x 1 ( ctxq ) ]	['__sys'] ['__sys' 'x']	ERROR:undefined_word	A COUNTED LOOP's write stays — the next round sees it
+run forq 2 [q ssetq a i ( ctxq ) ] ; sgetq a ( ctxq )	1	ERROR:undefined_word	and after the loop, the last round's
+run ifq [q true ] [q ssetq a 1 ( ctxq ) ] [q ] ; sgetq a ( ctxq )	1	ERROR:undefined_word	A BRANCH's write stays
+run replayq [q ssetq a 1 ( ctxq ) ] ; sgetq a ( ctxq )	1	ERROR:undefined_word	a replay's
+run ; def f fn( n Any Any [ ssetq x n ( ctxq ) n ] ) ; f 5 ; sgetq x ( ctxq )	5 5	ERROR:undefined_word	A FUNCTION's frame is no context layer: its write stays
+run ; def f fn( n Any Any [ ssetq x n ( ctxq ) n ] ) ; [ ( f 5 ) ] ; sgetq x ( ctxq )	[5] none	ERROR:undefined_word	called inside a list literal, the literal keeps it
+run ; def f ( afn0q [q ssetq x 7 ( ctxq ) 1 ] ) ; applyq f/v ; sgetq x ( ctxq )	1 7	ERROR:undefined_word	an anonymous function's the same
+run ; def s ( ctxq ) ; eachq [q 1 ] [q ssetq x 1 s ] ; skeysq ( ctxq )	[1] ['__sys' 'x']	ERROR:undefined_word	AN ITERATION WRITING THROUGH A HANDLE ON THE CONTEXT OUTSIDE it rebinds the outer context — the write stays
+run ; def s ( ctxq ) ; [ ( ssetq x 1 s ) ] ; skeysq ( ctxq )	[] ['__sys']	ERROR:undefined_word	where a list literal's write through it is lost with the literal's layer
+run ; def s ( ctxq ) ; eachq [q 1 ] [q ssetq x 1 ( sgetq __val ( sgetq __sys ( ctxq ) ) ) ] ; skeysq ( sgetq __val ( sgetq __sys ( ctxq ) ) )	[1] ['x']	ERROR:undefined_word	a nested store's write inside an iteration climbs to the root the context inherits from: it stays
+
+# --- stores: a store is a value ----------------------------------------------------
+run ; def v ( sgetq __val ( sgetq __sys ( ctxq ) ) ) ; ( [ v ] dot 0 ) eqq v	true	ERROR:undefined_word	A STORE IS A HANDLE: put in a list and read back, it is the same store
+run ; def v ( sgetq __val ( sgetq __sys ( ctxq ) ) ) ; ( { k: p( v ) } dot k ) eqq v	true	ERROR:undefined_word	in a map
+run ( sgetq __sys ( ctxq ) ) eqq ( sgetq __sys ( ctxq ) )	true	ERROR:undefined_word	read twice, one store
+run ( sgetq __sys ( ctxq ) ) deqq ( sgetq __val ( sgetq __sys ( ctxq ) ) )	false	ERROR:undefined_word	two stores of other keys are not deeply equal
+run ( sgetq __val ( sgetq __sys ( ctxq ) ) ) deqq {q }	false	ERROR:undefined_word	a store is no map, whatever it holds
+run ; def v ( sgetq __val ( sgetq __sys ( ctxq ) ) ) ; [ v v ] deqq [ v v ]	true	ERROR:undefined_word	deep equality reads into a container
+run ; def v ( sgetq __val ( sgetq __sys ( ctxq ) ) ) ; v tcmpq v	0	ERROR:undefined_word	the order ties a store with itself
+run ; def v ( sgetq __val ( sgetq __sys ( ctxq ) ) ) ; v cmpq v	0	ERROR:undefined_word	within its family
+run unifyq Store ( sgetq __val ( sgetq __sys ( ctxq ) ) )	true	ERROR:undefined_word	the predicate
+run unifyq ( notq Store ) ( sgetq __val ( sgetq __sys ( ctxq ) ) )	false	ERROR:undefined_word	its complement refuses it
+run meetq ( sgetq __val ( sgetq __sys ( ctxq ) ) ) Map	ERROR:fixture_no_meet	ERROR:undefined_word	a store is no `Map`
+run meetq ( sgetq fs ( sgetq __sys ( ctxq ) ) ) ( sgetq __val ( sgetq __sys ( ctxq ) ) )	ERROR:fixture_no_meet	ERROR:undefined_word	two stores have no meet
+run ; def h ( fn [q [q s:Store ] [q Any ] [q 'store' ] ] ) ; h ( sgetq __val ( sgetq __sys ( ctxq ) ) )	'store'	ERROR:undefined_word	a slot of `Store`
+run ; def h ( fn [q [q s:Ideal ] [q Any ] [q 'ideal' ] ] ) ; h ( sgetq __val ( sgetq __sys ( ctxq ) ) )	'ideal'	ERROR:undefined_word	of `Ideal`, above it
+run ; def h ( fn [q [q s:Map ] [q Any ] [q 'map' ] ] ) ; h ( sgetq __val ( sgetq __sys ( ctxq ) ) )	ERROR:signature_error	ERROR:undefined_word	not of `Map`
+run ; def v ( sgetq __val ( sgetq __sys ( ctxq ) ) ) ; def h ( fn [q [q s: p( v ) ] [q Any ] [q 'took' ] ] ) ; h 5	'took'	ERROR:undefined_word	a store written as a parameter's type constrains nothing (NUR493's tail)
+run ifq [q ( sgetq __val ( sgetq __sys ( ctxq ) ) ) ] [q 'y' ] [q 'n' ]	'y'	ERROR:undefined_word	a store is true, empty or not
+run ; def v ( sgetq __val ( sgetq __sys ( ctxq ) ) ) ; ( flexq v ) eqq v	true	ERROR:undefined_word	a store is no container to `flex`
+run ( sgetq __val ( sgetq __sys ( ctxq ) ) ) dot a	none	ERROR:undefined_word	`dot` reads no key of a store
+run ssetq a [q 1 2 ] ( ctxq ) ; sgetq a ( ctxq )	[1 2]	ERROR:undefined_word	A STORE HOLDS ANY VALUE: a list
+run ; def f ( flexq [q 1 ] ) ; ssetq a f ( ctxq ) ; ( sgetq a ( ctxq ) ) eqq f	true	ERROR:undefined_word	a flexible list, the very container
+run sgetq a 5	ERROR:signature_error	ERROR:undefined_word	the reader wants a store
+
+# --- stores: a store as a default is handed out fresh ------------------------------
+# A store is mutable state (core/go `containsSharedMutable`): a class field's or an
+# options type's default that is a store is handed out as a NEW layer — the same
+# entries, an identity of its own (`FreshenDefault`).
+run ; def v ( sgetq __val ( sgetq __sys ( ctxq ) ) ) ; typeq K ( classq { a: p( v ) } ) ; ( ( makeq K {q } ) dot a ) eqq v	false	ERROR:undefined_word	a class field's default store is another store
+run ; def v ( sgetq __val ( sgetq __sys ( ctxq ) ) ) ; typeq K ( classq { a: p( v ) } ) ; ( ( makeq K {q } ) dot a ) deqq v	true	ERROR:undefined_word	of the same entries
+run ; def v ( sgetq __val ( sgetq __sys ( ctxq ) ) ) ; typeq K ( classq { a: p( v ) } ) ; def k1 ( makeq K {q } ) ; def k2 ( makeq K {q } ) ; ( k1 dot a ) eqq ( k2 dot a )	false	ERROR:undefined_word	each instance its own
+run ; def f ( sgetq fs ( sgetq __sys ( ctxq ) ) ) ; typeq K ( classq { a: p( f ) } ) ; skeysq ( ( makeq K {q } ) dot a )	['impl' 'mem']	ERROR:undefined_word	which answers for the same keys
+run ; def f ( sgetq fs ( sgetq __sys ( ctxq ) ) ) ; typeq K ( classq { a: p( f ) } ) ; ssetq z 1 ( ( makeq K {q } ) dot a ) ; skeysq ( sgetq fs ( sgetq __sys ( ctxq ) ) )	['impl' 'mem' 'z']	ERROR:undefined_word	and is held where the default was: a write through it climbs to the context
+run ; def f ( sgetq fs ( sgetq __sys ( ctxq ) ) ) ; def h ( fn [q [q m: p( makeq Options { a: p( f ) } ) ] [q Any ] [q ( m dot a ) eqq f ] ] ) ; h {q }	false	ERROR:undefined_word	an options slot's default store is another
+run ; def f ( sgetq fs ( sgetq __sys ( ctxq ) ) ) ; def h ( fn [q [q m: p( makeq Options { a: p( f ) } ) ] [q Any ] [q ( m dot a ) deqq f ] ] ) ; h {q }	true	ERROR:undefined_word	of the same entries
+
+# --- stores: the regions of a literal keep their writes ----------------------------
+# A function `w` that writes to the context and hands back its argument, called
+# inside a literal: the literal's region keeps the write.
+run ; def w fn( n Any Any [ ssetq x n ( ctxq ) n ] ) ; { k: p( w 5 ) } ; sgetq x ( ctxq )	{k:5} none	ERROR:undefined_word	A MAP MEMBER's region keeps it
+run ; def w fn( n Any Any [ ssetq x n ( ctxq ) n ] ) ; i( 'v=' p( w 5 ) ) ; sgetq x ( ctxq )	'v=5' none	ERROR:undefined_word	a template's hole
+run ; def w fn( n Any Any [ ssetq x n ( ctxq ) n ] ) ; x( p p( w 5 ) ) ; sgetq x ( ctxq )	<p>5</p> none	ERROR:undefined_word	an XML hole
+run ; def w fn( n Any Any [ ssetq x n ( ctxq ) n ] ) ; [ ( w 5 ) ] ; sgetq x ( ctxq )	[5] none	ERROR:undefined_word	a list literal

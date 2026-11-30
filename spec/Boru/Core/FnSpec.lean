@@ -248,6 +248,8 @@ def resolveSigType (d : Defs) : Value → R (TypeId × Option Value)
   | .flex _ _ => pure (TAny, none)
   -- and a PATH: a value the reader has no arm for (the same tail)
   | .pathon _ _ _ => pure (TAny, none)
+  -- and a STORE
+  | .store _ => pure (TAny, none)
   -- THE TYPES UNDER A BOUND, written in place (`Type of [Map]`): the
   -- slot is `Type`, and the bound rides as the pattern
   | v@(.typesUnder _ _) => pure (TType, some v)

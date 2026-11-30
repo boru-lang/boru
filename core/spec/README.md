@@ -263,6 +263,17 @@ are the same two conversions through `make`. The flexible XML element
 Lean (`unmodelled`), and neither is a container tagged with a newtype
 of `List` or of `FlexList`.
 
+`ctxq` is the CONTEXT STORE — what lang's `context` hands back: the top of
+the kernel's context stack, a chain of copy-on-write key/value layers.
+`ssetq key val store` writes (`CowSet`), `sdelq key store` deletes
+(`CowDel`), `sgetq key store` reads, `none` where the key is absent;
+`smapq store` is the keys and values a store answers for, `skeysq store`
+the keys alone. A key is a name, a string or an integer. A store's own
+print is the engine's raw dump of its layer, which shows an address, so no
+row prints a store; and a store written into itself, or into a store it is
+held in, is never written by a row — the kernel runs out of memory
+(NUR527) — and the Lean specification refuses it as outside the model.
+
 `makeq Pathon v { … }` makes a PATH — a volume (a Windows drive, or
 none), whether it is rooted, and its segments — of a path string or of a
 list of segments, `abs: true` rooting it. A bare kernel makes one only
@@ -682,7 +693,7 @@ than silently re-baselined. Each runner also **fails a row whose `go` and
 belongs in, or this stops being an honest debt list. Shrink-only, exactly as
 `parser/spec/divergent.tsv` is.
 
-It holds **4200 rows**. 4116 are a mechanism `core/ts` does not have at
+It holds **4292 rows**. 4208 are a mechanism `core/ts` does not have at
 all: closures (61 rows, the `afn` fixture — and, for an anonymous
 function of no parameters and the application that calls it, the
 `afn0q` and `applyq` fixtures; two of them NUR417, pinned as the kernel
@@ -945,7 +956,13 @@ read through `dot`, and 6 for a record or an options pattern that waits
 for a pending operand; and a path (124 rows, `makeq Pathon` with an
 options map: the parse, the print, the natural path order, a path with
 no equality of its own in a bare kernel, the unifier, a singleton of a
-path, and a path as text).
+path, and a path as text); and the stores (92 rows, the `ctxq`, `ssetq`,
+`sdelq`, `sgetq`, `smapq` and `skeysq` fixtures: the root context, a
+write and a delete, the copy-on-write write that a handle does not see
+and a second write through a nested handle that is lost — NUR526, pinned
+as the kernel has it — the climb through the stores a store is held in,
+which constructs keep their writes, a store as a value, and a store as a
+default handed out fresh).
 Forty-four are a difference in
 a mechanism both have:
 `core/ts` puts a list argument's quoted BINDING in the args list, where

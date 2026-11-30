@@ -1046,6 +1046,95 @@ func coreSpecFlexWords(r *Registry) {
 	}
 }
 
+// coreSpecStoreWords registers the fixture's door onto the STORES — the
+// copy-on-write key/value layers the kernel keeps its scoped context in
+// (contextstack.go, StoreInstanceInfo, CowSet, CowDel). They are the
+// language layer's words with the kernel's primitives under them:
+//
+//	ctxq                the current context store (lang's `context`):
+//	                    the top of the registry's context stack
+//	ssetq key val store a copy-on-write write (lang's `set` on a Store):
+//	                    `CowSet` — a new layer over the store, propagated
+//	                    up through the stores it is held in and rebound
+//	                    in the context stack; nothing is handed back
+//	sdelq key store     the copy-on-write delete (`CowDel`)
+//	sgetq key store     a key's value, walking the prototype chain
+//	                    (`StoreInstanceInfo.Get`); `none` where absent
+//	smapq store         the keys a store answers for and their values
+//	                    (`storeConvertBehavior.ToMap`, `VisibleEntries`)
+//	skeysq store        the keys alone, in order (`VisibleKeys`) — a
+//	                    store's own print is the engine's raw dump of its
+//	                    layer, addresses and all, which no row can hold
+//
+// A key is a name (`a/q` or a bare word), a string or an integer
+// (`StoreKey`).
+func coreSpecStoreWords(r *Registry) {
+	keyTypes := []*Type{TAtom, TString, TInteger}
+	sig := func(names []string, types []*Type, quote bool, h func(a []Value, reg *Registry) ([]Value, error)) Signature {
+		params := make([]FnParam, len(names))
+		for i, n := range names {
+			params[i] = FnParam{Name: n, Type: types[i]}
+		}
+		if quote {
+			params[0].Quote = true
+		}
+		return Signature{
+			Params:     params,
+			Returns:    []*Type{TAny},
+			Impl:       Go(func(a []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) { return h(a, reg) }),
+			BarrierPos: BarrierAllForward,
+		}
+	}
+	r.Register("ctxq", Signature{
+		Params:  []FnParam{},
+		Returns: []*Type{TStore},
+		Impl: Go(func(_ []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
+			top := reg.Contexts.Top()
+			if top == nil {
+				return nil, &BoruError{Code: "context_error", Detail: "ctxq: no active context"}
+			}
+			return []Value{NewStoreValue(TStore, top)}, nil
+		}),
+		BarrierPos: BarrierAllForward,
+	})
+	var sets, dels, gets []Signature
+	for _, kt := range keyTypes {
+		quote := kt == TAtom
+		sets = append(sets, sig([]string{"key", "val", "store"}, []*Type{kt, TAny, TStore}, quote, func(a []Value, reg *Registry) ([]Value, error) {
+			st, _ := AsStore(a[2])
+			CowSet(st, StoreKey(a[0]), a[1], reg)
+			return nil, nil
+		}))
+		dels = append(dels, sig([]string{"key", "store"}, []*Type{kt, TStore}, quote, func(a []Value, reg *Registry) ([]Value, error) {
+			st, _ := AsStore(a[1])
+			CowDel(st, StoreKey(a[0]), reg)
+			return nil, nil
+		}))
+		gets = append(gets, sig([]string{"key", "store"}, []*Type{kt, TStore}, quote, func(a []Value, _ *Registry) ([]Value, error) {
+			st, _ := AsStore(a[1])
+			if v, ok := st.Get(StoreKey(a[0])); ok {
+				return []Value{v}, nil
+			}
+			return []Value{NewNone()}, nil
+		}))
+	}
+	r.Register("ssetq", sets...)
+	r.Register("sdelq", dels...)
+	r.Register("sgetq", gets...)
+	r.Register("smapq", sig([]string{"store"}, []*Type{TStore}, false, func(a []Value, _ *Registry) ([]Value, error) {
+		return []Value{NewMap(storeEntryMap(a[0]))}, nil
+	}))
+	r.Register("skeysq", sig([]string{"store"}, []*Type{TStore}, false, func(a []Value, _ *Registry) ([]Value, error) {
+		st, _ := AsStore(a[0])
+		keys := st.VisibleKeys()
+		out := make([]Value, len(keys))
+		for i, k := range keys {
+			out[i] = NewString(k)
+		}
+		return []Value{NewList(out)}, nil
+	}))
+}
+
 // coreSpecMakeWord registers `makeq` as lang registers `make`
 // (lang/go/native/native_make.go): the kernel's SIX handlers, each under the
 // signature the shipped word gives it and in the shipped order, so the
@@ -1903,6 +1992,7 @@ func coreSpecRegistry(t *testing.T) *Registry {
 	// are the fixture's `make_error`.
 	coreSpecMakeWord(r)
 	coreSpecFlexWords(r)
+	coreSpecStoreWords(r)
 	// bindq is def under a name the frame analysis does NOT know. A body
 	// that names no binding word is a LEAF — its frame takes no snapshot —
 	// so what bindq binds there is not the frame's to truncate, and stays
