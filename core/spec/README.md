@@ -693,7 +693,7 @@ than silently re-baselined. Each runner also **fails a row whose `go` and
 belongs in, or this stops being an honest debt list. Shrink-only, exactly as
 `parser/spec/divergent.tsv` is.
 
-It holds **4292 rows**. 4208 are a mechanism `core/ts` does not have at
+It holds **4303 rows**. 4219 are a mechanism `core/ts` does not have at
 all: closures (61 rows, the `afn` fixture — and, for an anonymous
 function of no parameters and the application that calls it, the
 `afn0q` and `applyq` fixtures; two of them NUR417, pinned as the kernel
@@ -956,13 +956,14 @@ read through `dot`, and 6 for a record or an options pattern that waits
 for a pending operand; and a path (124 rows, `makeq Pathon` with an
 options map: the parse, the print, the natural path order, a path with
 no equality of its own in a bare kernel, the unifier, a singleton of a
-path, and a path as text); and the stores (92 rows, the `ctxq`, `ssetq`,
+path, and a path as text); and the stores (103 rows, the `ctxq`, `ssetq`,
 `sdelq`, `sgetq`, `smapq` and `skeysq` fixtures: the root context, a
 write and a delete, the copy-on-write write that a handle does not see
 and a second write through a nested handle that is lost — NUR526, pinned
 as the kernel has it — the climb through the stores a store is held in,
-which constructs keep their writes, a store as a value, and a store as a
-default handed out fresh).
+which constructs keep their writes — a macro's expansion and the tokens
+a word runs among them — a store as a value, and a store as a default
+handed out fresh, what it holds copied with it).
 Forty-four are a difference in
 a mechanism both have:
 `core/ts` puts a list argument's quoted BINDING in the args list, where

@@ -5901,3 +5901,23 @@ run ; def w fn( n Any Any [ ssetq x n ( ctxq ) n ] ) ; { k: p( w 5 ) } ; sgetq x
 run ; def w fn( n Any Any [ ssetq x n ( ctxq ) n ] ) ; i( 'v=' p( w 5 ) ) ; sgetq x ( ctxq )	'v=5' none	ERROR:undefined_word	a template's hole
 run ; def w fn( n Any Any [ ssetq x n ( ctxq ) n ] ) ; x( p p( w 5 ) ) ; sgetq x ( ctxq )	<p>5</p> none	ERROR:undefined_word	an XML hole
 run ; def w fn( n Any Any [ ssetq x n ( ctxq ) n ] ) ; [ ( w 5 ) ] ; sgetq x ( ctxq )	[5] none	ERROR:undefined_word	a list literal
+
+# --- stores: a run of its own (review of #616) -------------------------------------
+# A macro's body, an escape in a template, and the tokens a word runs — a
+# parameter's type, a generic's entry — run as a run of their own (core/go
+# `New(r).Run`), over a context layer of their own: what they write stays
+# theirs. A function `w` that writes and hands back a type shows it.
+run ; def w fn( n Any Any [ ssetq x n ( ctxq ) Integer ] ) ; def h ( fn [q [q m: p( w 5 ) ] [q Any ] [q m ] ] ) ; sgetq x ( ctxq )	none	ERROR:undefined_word	a PARAMETER'S TYPE, evaluated when the function is read: its write stays its own
+run ; def w fn( n Any Any [ ssetq x n ( ctxq ) Integer ] ) ; def g ( genq [q p( T extendsq p( w 5 ) ) ] recq [q {q a: T } ] ) ; sgetq x ( ctxq )	none	ERROR:undefined_word	a generic's entry
+run ; def w fn( n Any Any [ ssetq x n ( ctxq ) Integer ] ) ; def m ( macq [q [q a ] [q w 5 [q unquote a ] ] ] ) ; m 7 ; sgetq x ( ctxq )	7 none	ERROR:undefined_word	a MACRO'S BODY
+run ; def m ( macq [q [q a ] [q ssetq y 2 ( ctxq ) [q unquote a ] ] ] ) ; m 5 ; sgetq y ( ctxq )	5 none	ERROR:undefined_word	written in the body itself
+run ; def w fn( n Any Any [ ssetq x n ( ctxq ) Integer ] ) ; w 5 ; sgetq x ( ctxq )	Integer 5	ERROR:undefined_word	(called where it stands, the write stays)
+#
+# A store default is freshened all the way down: what a store holds is copied
+# as the store is, and deep equality reads a store wherever it stands.
+run ; def f ( flexq [q 1 ] ) ; ssetq e [ f ] ( sgetq __val ( sgetq __sys ( ctxq ) ) ) ; def v ( sgetq __val ( sgetq __sys ( ctxq ) ) ) ; typeq K ( classq { a: p( v ) } ) ; def k1 ( makeq K {q } ) ; ( ( sgetq e ( k1 dot a ) ) dot 0 ) eqq f	false	ERROR:undefined_word	a flexible list inside a list a store default holds is fresh too
+run ; def f ( flexq [q 1 ] ) ; ssetq e [ f ] ( sgetq __val ( sgetq __sys ( ctxq ) ) ) ; def v ( sgetq __val ( sgetq __sys ( ctxq ) ) ) ; typeq K ( classq { a: p( v ) } ) ; def k1 ( makeq K {q } ) ; def k2 ( makeq K {q } ) ; ( ( sgetq e ( k1 dot a ) ) dot 0 ) eqq ( ( sgetq e ( k2 dot a ) ) dot 0 )	false	ERROR:undefined_word	each instance its own
+run ; def v ( sgetq __val ( sgetq __sys ( ctxq ) ) ) ; ( flexq [ v ] ) deqq ( flexq [ v ] )	true	ERROR:undefined_word	a store inside a flexible list is read by deep equality
+run ; def v ( sgetq __val ( sgetq __sys ( ctxq ) ) ) ; ( flexq { k: p( v ) } ) deqq ( flexq { k: p( v ) } )	true	ERROR:undefined_word	inside a flexible map
+run ; def v ( sgetq __val ( sgetq __sys ( ctxq ) ) ) ; typeq K ( classq {q a: Any } ) ; ( makeq K { a: p( v ) } ) deqq ( makeq K { a: p( v ) } )	true	ERROR:undefined_word	in an instance's field
+run ; def v ( sgetq __val ( sgetq __sys ( ctxq ) ) ) ; [: Store v ] deqq [: Store v ]	true	ERROR:undefined_word	in a typed list

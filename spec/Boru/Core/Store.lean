@@ -78,6 +78,10 @@ def alloc (d : Defs) (l : Layer) : Nat × Defs :=
 /-- How many layers there can be: a bound on every walk. -/
 def bound (d : Defs) : Nat := d.length + 2
 
+/-- The size of everything the bindings table holds — the layers'
+    entries among it: a bound on a walk into what a store holds. -/
+def heapSize (d : Defs) : Nat := d.foldl (fun n (_, vs) => n + (vs.map Value.size).foldl (· + ·) 0) 0
+
 /-- `key` in the store `id` (core/go `StoreInstanceInfo.Get`): newest
     layer first — written there, it is that; hidden there, it is absent;
     otherwise the prototype answers. -/

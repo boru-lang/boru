@@ -944,7 +944,13 @@ def dispatchWord (nat : Natives) : Nat → Engine → WordInfo → Except BoruEr
             let (expanded, defs) ← match Macro.cached? e.defs key with
               | some toks => pure (toks, e.defs)
               | none => do
-                let (toks, d) ← Macro.expand (fun toks d => runProgram nat fuel d toks 0)
+                -- (a macro's body, and an escape in its template, run as a
+                -- run of their own: over a context layer of their own —
+                -- core/go `expandMacroWith`, `resolveTemplateEscape`,
+                -- `New(r).Run`)
+                let (toks, d) ← Macro.expand (fun toks d => do
+                  let (r, d) ← runProgram nat fuel (Store.push d) toks 0
+                  pure (r, Store.pop d))
                   params body captured operands e.defs
                 pure (toks, Macro.remember d key toks)
             pure { e with tape := splice e.tape e.ptr (last + 1 - e.ptr) [.splice (.list expanded false)], defs := defs }
@@ -1890,7 +1896,11 @@ def execMatch (nat : Natives) :
           | some (.plain f) => f args e.defs
           | some (.asking f) => f (oracleAt nat fuel e.defs) (askPredicate nat fuel e.defs) args e.defs
           | some (.running f) =>
-            f (oracleAt nat fuel e.defs) (fun toks d => runProgram nat fuel d toks 0) args e.defs
+            -- (a word that runs tokens runs them as a run of their own,
+            -- over a context layer of their own — core/go `New(r).Run`)
+            f (oracleAt nat fuel e.defs) (fun toks d => do
+                let (r, d) ← runProgram nat fuel (Store.push d) toks 0
+                pure (r, Store.pop d)) args e.defs
           -- a looping word: its results are the driver's, once every
           -- iteration has run
           | some (.driven d) => driveLoop nat fuel e.defs d args 0 []

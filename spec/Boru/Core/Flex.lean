@@ -241,8 +241,9 @@ def freshenEntries : Nat → Defs → List (String × Value) → List (String ×
     ((k, v) :: es, d)
 end
 
-/-- A default, fresh — with fuel enough for it. -/
-def freshen (d : Defs) (v : Value) : Value × Defs := freshenAt (v.size + 2) d v
+/-- A default, fresh — with fuel enough for it, and for what any store
+    in it holds. -/
+def freshen (d : Defs) (v : Value) : Value × Defs := freshenAt (v.size + Store.heapSize d + 2) d v
 
 /-- AN ARGUMENT AT AN OPTIONS SLOT ARRIVES COMPLETE (core/go
     `FillConcreteOptionDefaults`), the whole rule: the defaults the map

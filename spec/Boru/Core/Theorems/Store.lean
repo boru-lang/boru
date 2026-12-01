@@ -11,11 +11,12 @@
     * a write is COPY-ON-WRITE: a new layer, the context rebound; a write
       to a nested store climbs through the stores it is held in;
     * a region with a context layer of its own — a list literal, a driven
-      loop's iteration, a call region — keeps its writes; a paren group,
+      loop's iteration, a call region, a macro's expansion — keeps its
+      writes; a paren group,
       a counted loop, a branch and a function's frame do not;
     * a store is a handle: equal to the same layer, deeply equal by the
       keys it answers for, a value of `Store`, true, and as a default
-      handed out fresh.
+      handed out fresh, what it holds with it.
 
   Two things the kernel does that the rules do not say are stated here as
   the kernel has them, and marked: NUR526 (a handle does not see its own
@@ -43,6 +44,7 @@ def semi : Value := .endMark
 def defv (name : String) (v : Value) : List Value := [semi, w "def", w name, v, semi]
 def sset (k : String) (v target : Value) : List Value := [w "ssetq", w k, v, target, semi]
 def keys (target : Value) : List Value := [w "skeysq", target]
+def quot (vs : List Value) : Value := .list vs false
 
 /-! ## The layers -/
 
@@ -145,9 +147,10 @@ theorem nur527_a_store_written_into_itself_is_refused :
 /-! ## Which constructs keep their writes -/
 
 /-- A REGION WITH A CONTEXT LAYER OF ITS OWN KEEPS WHAT IT WRITES: a list
-    literal, a driven loop's iteration, a call region — each sees its own
-    write and leaves none. A paren group, a counted loop, a branch and a
-    function's frame run in the context they are in: their writes stay. -/
+    literal, a driven loop's iteration, a call region, a macro's expansion
+    — each sees its own write and leaves none. A paren group, a counted
+    loop, a branch and a function's frame run in the context they are in:
+    their writes stay. -/
 theorem which_constructs_keep_their_writes :
     (out ([.list [g (sset "a" (.int 1) C), g [w "sgetq", w "a", C]] true, semi, w "sgetq", w "a", C]) == "[1] none" &&
      out ([w "eachq", .list [.int 1, .int 2] false, .list (sset "x" (.int 1) C ++ keys C) false])
@@ -158,7 +161,10 @@ theorem which_constructs_keep_their_writes :
      out ([g (sset "x" (.int 1) C), w "sgetq", w "x", C]) == "1" &&
      out ([w "forq", .int 2, .list (keys C ++ [semi] ++ sset "x" (.int 1) C) false]) == "['__sys'] ['__sys' 'x']" &&
      out ([w "ifq", .list [.bool true] false, .list (sset "a" (.int 1) C) false, .list [] false, semi,
-           w "sgetq", w "a", C]) == "1") = true := by
+           w "sgetq", w "a", C]) == "1" &&
+     out ([semi, w "def", w "m", .openParen, w "macq",
+           quot [quot [w "a"], quot [w "ssetq", w "y", .int 2, C, quot [w "unquote", w "a"]]], .closeParen, semi,
+           w "m", .int 5, semi, w "sgetq", w "y", C]) == "5 none") = true := by
   native_decide
 
 /-! ## A store is a value -/
@@ -205,6 +211,22 @@ theorem a_store_default_is_handed_out_fresh :
           ((Store.get? d' nid).map (·.parent) == some (some 2))
       | _ => false) &&
      Flex.holdsMutable 4 (.store 3)) = true := by
+  native_decide
+
+/-- WHAT A STORE DEFAULT HOLDS IS FRESH WITH IT: a flexible list inside a
+    list the store holds is a new flexible list in the new layer — the
+    walk's fuel counts what the layers hold, not the handle alone. -/
+theorem what_a_store_default_holds_is_fresh :
+    (let d := Store.put fixtureDefs 4
+       { ty := "Ideal/Store", data := [("e", .list [.flex 99 (.list [.int 1] false)] false)],
+         parent := some 2, parentKey := "__val" }
+     match Flex.freshen d (.store 4) with
+     | (.store nid, d') =>
+       nid != 4 &&
+       (match ((Store.get? d' nid).bind (fun (l : Store.Layer) => l.data.lookup "e") : Option Value) with
+        | some (.list [.flex i inner] _) => i != 99 && inner == .list [.int 1] false
+        | _ => false)
+     | _ => false) = true := by
   native_decide
 
 end Boru.Core.StoreThm

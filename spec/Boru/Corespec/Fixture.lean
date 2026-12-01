@@ -55,7 +55,9 @@ private def dotRead (word : String) (strict : Bool) (key recv : Value) : Except 
 
 /-- A STORE, READ FOR DEEP EQUALITY (core/go `storeDeepEqual`): in its
     place an instance of `Store` holding the entries the store answers
-    for, read from its layers now — at every depth, to `depth`. -/
+    for, read from its layers now — at every depth, inside every value
+    deep equality reads into: a list, a map, a flexible or a typed
+    container, an instance's fields. -/
 def storeView (d : Defs) : Nat → Value → Value
   | 0, v => v
   | n + 1, v =>
@@ -63,6 +65,11 @@ def storeView (d : Defs) : Nat → Value → Value
     | .store id => .obj "Ideal/Store" "Store" 0 0 ((Store.visible d id).map fun (k, x) => (k, storeView d n x))
     | .list es e => .list (es.map (storeView d n)) e
     | .map es e => .map (es.map fun (k, x) => (k, storeView d n x)) e
+    | .pairs es => .pairs (es.map fun (k, x) => (k, storeView d n x))
+    | .flex i x => .flex i (storeView d n x)
+    | .typedList c es => .typedList c (es.map (storeView d n))
+    | .typedMap c es => .typedMap c (es.map fun (k, x) => (k, storeView d n x))
+    | .obj p nm c i fs => .obj p nm c i (fs.map fun (k, x) => (k, storeView d n x))
     | .quoted x => .quoted (storeView d n x)
     | v => v
 
@@ -620,7 +627,8 @@ def fixtureNatives : Natives :=
     -- `Store` holding them — equal to another of the same entries, and to
     -- no map)
     ("deqq", .plain fun a d =>
-      pure ([.bool (Equal.deq (storeView d 8 (a.getD 0 .none)) (storeView d 8 (a.getD 1 .none)))], d)),
+      let depth := (a.getD 0 .none).size + (a.getD 1 .none).size + Store.heapSize d + 2
+      pure ([.bool (Equal.deq (storeView d depth (a.getD 0 .none)) (storeView d depth (a.getD 1 .none)))], d)),
     ("ctxq", .plain fun _ d =>
       match Store.top? d with
       | some id => pure ([.store id], d)
