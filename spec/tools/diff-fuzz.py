@@ -53,7 +53,9 @@ WORDS = ["addq", "negq", "pairq", "sumq", "boomq", "patq", "dupq", "__pa", "unde
          # an enumeration of a list's elements
          "enumq", "enumq",
          # the two conversions of the flexible containers
-         "flexq", "nodeq"]
+         "flexq", "nodeq",
+         # the stores' readers (a write only as a whole snippet: STORES)
+         "sgetq", "skeysq", "smapq", "sdelq"]
 RAW = ("rawlq", "rawmq", "rawpq", "formq", "raw2q", "form2q", "mpatq", "rawmpatq", "lpatq", "rawlpatq")
 # (`name/q` is an ATOM literal: the parser's own spelling of one)
 # (a decimal with a point is a FLOAT; the first eight are the data literals `gen_value` draws)
@@ -90,6 +92,13 @@ FLEX = [["(", "flexq", "[q", "1", "2", "]", ")"], ["(", "flexq", "[q", "1", "2",
 PATHS = [["(", "makeq", "Pathon", t, "{", "}", ")"] for t in ["'a/b'", "'/a/b'", "''", "'C:\\x'", "'a'", "'b'"]] + \
         [["(", "makeq", "Pathon", "[q", "'a'", "'b'", "]", "{", "abs:", "true", "}", ")"],
          ["(", "makeq", "Pathon", "'a/b'", ")"], ["Pathon"]]
+# the STORES: the context, its nested stores, and writes only as whole
+# snippets with scalar values — a store written into itself, or into a
+# store it is held in, runs the kernel out of memory (NUR527)
+STORES = [["(", "ctxq", ")"], ["(", "ctxq", ")"], ["(", "sgetq", "__sys", "(", "ctxq", ")", ")"],
+          ["(", "skeysq", "(", "ctxq", ")", ")"], ["(", "sgetq", "a", "(", "ctxq", ")", ")"],
+          ["(", "ssetq", "a", "1", "(", "ctxq", ")", ")"], ["(", "ssetq", "x", "'v'", "(", "sgetq", "__val", "(", "sgetq", "__sys", "(", "ctxq", ")", ")", ")", ")"],
+          ["(", "sdelq", "a", "(", "ctxq", ")", ")"], ["(", "skeysq", "(", "sgetq", "__val", "(", "sgetq", "__sys", "(", "ctxq", ")", ")", ")", ")"]]
 # names a program may have bound as TYPES (`typeq`): a union, a singleton,
 # a typed list, a map shape, an alias
 USER_TYPES = ["Foo", "One", "Lst", "Shp", "Pos", "Q", "Neg", "Al", "Big", "Pr", "Sg", "Rc", "Op", "Cl", "Sb", "Tb", "Rr", "Sf", "Gb", "Gr", "Ge", "Gd", "Gs", "Gw", "Gf", "En"]
@@ -174,6 +183,9 @@ def gen_item(rng, depth):
     if r < 0.052:
         # a path
         return list(rng.choice(PATHS))
+    if r < 0.062:
+        # the context and its stores
+        return list(rng.choice(STORES))
     if depth > 0 and r < 0.16:
         kind = rng.choice(["[", "[q", "p(", "{", "{q", "d(", "[:", "{:", "s(", "g(", "r(", "i(", "x("])
         if kind == "x(":
@@ -1234,6 +1246,29 @@ ANON_CLASS = re.compile(r"T_[0-9a-f]+")
 ANON_SURFACE = re.compile(r"Surface\(&\{.*?\}\)")
 
 
+def store_dump(s):
+    """Each balanced `Store(&{...})` dump of the kernel, as the model
+    prints a store: `Store(…)`."""
+    out, i = [], 0
+    while True:
+        j = s.find("Store(&{", i)
+        if j < 0:
+            out.append(s[i:])
+            return "".join(out)
+        out.append(s[i:j])
+        k, depth = j + len("Store(&{"), 1
+        while k < len(s) and depth > 0:
+            if s[k] == "{":
+                depth += 1
+            elif s[k] == "}":
+                depth -= 1
+            k += 1
+        if k < len(s) and s[k] == ")":
+            k += 1
+        out.append("Store(…)")
+        i = k
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--n", type=int, default=2000)
@@ -1307,6 +1342,9 @@ def main():
         # a surface with no name prints as the kernel's dump of it, an
         # address among it (NUR464): compare that there is one
         g, l = ANON_SURFACE.sub("Surface(&{#})", g), ANON_SURFACE.sub("Surface(&{#})", l)
+        # a STORE prints as the kernel's raw dump of its layer, addresses
+        # and all, which the model does not state: compare that there is one
+        g = store_dump(g)
         if g != l:
             diffs.append((p, g, l))
     print(f"seed {args.seed}: {len(progs)} programs, {len(diffs)} differ, {unmodelled} outside the model"

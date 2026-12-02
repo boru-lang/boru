@@ -245,6 +245,8 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR523](#nur523) | The kind of container the unifier hands back for a flexible one depends on the arm: `(flex [1 2]) unify [1 2]`, `… unify [Integer Integer]` and `… unify {a:Integer}` are PLAIN, `… unify [:Integer]` and `… unify {:Integer}` are flexible — a new container, not the one handed — and `… unify List` is the very container | the Lean specification's model of the flexible containers, against core/go and the shipped words (2026-11-29) |
 | [NUR524](#nur524) | A typed-container parameter whose child is a newtype tags a plain list's members and leaves a flexible list's alone: with `def Pos (refine Integer)` and `def h fn [[m:[:Pos]] [Any] [typeof (m get 0)]]`, `h [1]` is `Pos` and `h (flex [1])` is `Integer` — so a slot of `Pos` in the body refuses the member the parameter admitted (`{:Pos}` and a flexible map the same) | the Lean specification's model of the flexible containers, against core/go and the shipped words (2026-11-29) |
 | [NUR525](#nur525) | `make` with an options map converts nothing: `make List (flex [1])` is a plain `List` and `make List (flex [1]) {}` the flexible list itself; `make FlexList [1]` makes one and `make FlexList [1] {}` is `unsupported target type FlexList`; `(make FlexList f) eq f` is `false` and `(make FlexList f {}) eq f` is `true` | the Lean specification's model of the flexible containers, against core/go and the shipped words (2026-11-29) |
+| [NUR526](#nur526) | A store's `set` is copy-on-write, though the shipped corpus says it mutates in place: with `def c (context)`, after `c set a 1` the handle `c` does not see the write (`c dot a` is `unknown key: a`) while `(context) dot a` is `1`; and through a NESTED store's handle a second write is lost — `def v (context dot __sys dot __val) v set x 1 end v set y 2 end convert Map (context dot __sys dot __val)` is `{x:1}` — where two writes through a handle on the context itself are both kept | the Lean specification's model of the stores and the scoped context, against core/go and the shipped words (2026-11-30) |
+| [NUR527](#nur527) | Writing a store into itself, or into a store it is held in, never returns: `context set b (context)` and `(context dot __sys dot fs) set s (context dot __sys)` run the process out of memory (`fatal error: out of memory`) — the copy-on-write climb follows a parent chain the write has just made a cycle | the Lean specification's model of the stores and the scoped context, against core/go and the shipped words (2026-11-30) |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -7641,3 +7643,84 @@ specification states it as the kernel has it (`spec/Boru/Core/Generic.lean`
 
 **Proposed verdict:** resolve by fix — `MakeWithOpts` routes a Node
 target through `MakeNodeHandler`, as the two-operand dispatch does.
+
+---
+
+## NUR526 — a store's `set` is copy-on-write, and a second write through a nested handle is lost {#nur526}
+
+**Status:** Pending · **Recorded:** 2026-11-30 · measured through the shipped words · silent (a write the program made is not seen, or is lost)
+
+**Rule:** the shipped corpus states the store's write contract
+(`lang/spec/edge-containers-2.tsv`): "Store (context) and class instances:
+set mutates in place and returns NOTHING". A FlexMap's `set`, the other
+in-place write, is seen through the handle written to (`def f (flex {}) f
+set a 1 end f` is `{a:1}`).
+
+**Divergence:** a store's `set` is `CowSet` (core/go core_helpers.go): a
+NEW layer over the store, propagated up through the stores it is held in,
+and the context stack rebound (`UpdateChain`). The handle written through
+still names the old layer:
+
+```
+def c (context) c set a 1 end c dot a             → error: unknown key: a
+def c (context) c set a 1 end (context) dot a     → 1
+```
+
+and where the store is NESTED, the rebinding moves only the first write's
+new root into the context chain — a second write through the same handle
+builds a second new root from the old one, which the first shadows:
+
+```
+def v (context dot __sys dot __val)
+v set x 1 end v set y 2 end convert Map (context dot __sys dot __val)    → {x:1}
+v set x 1 end (context dot __sys dot __val) set y 2 end convert Map …   → {x:1 y:2}
+def c (context) c set a 1 end c set b 2 end [(context dot a) (context dot b)]   → [1 2]
+```
+
+So whether a write survives depends on whether the store written to is
+the context itself or a store inside it, and on whether it was read
+again in between. `core/spec/divergent.tsv` pins it ("A HANDLE DOES NOT
+SEE ITS OWN WRITE", "A SECOND WRITE THROUGH THE SAME NESTED HANDLE IS
+LOST"), and the Lean specification states it as the kernel has it
+(`spec/Boru/Core/Store.lean` `cowSet`, `propagate`, `updateChain`;
+`Theorems/Store.lean` `nur526_a_write_is_copy_on_write`).
+
+**Proposed verdict:** ruling needed — either the store is a mutable
+container (the write lands on the layer the handle names, and every
+handle sees it), as the corpus states; or the write is copy-on-write and
+the corpus is restated, with the nested case fixed so that a second write
+through a stale handle is not shadowed.
+
+---
+
+## NUR527 — writing a store into itself, or into a store it is held in, never returns {#nur527}
+
+**Status:** Pending · **Recorded:** 2026-11-30 · measured through the shipped words · loud (the process dies: `fatal error: out of memory`)
+
+**Rule:** an operation on a value returns or raises an error the program
+can catch; the kernel's own guards say so of the context chain
+(`UpdateChain` is written to stop at the new root "or every later lookup
+spin[s] forever").
+
+**Divergence:** `CowSet` makes a stored store the new layer's child —
+`childStore.Parent = newStore` — and only then reads `store.Parent` to
+climb. Where the store written is the store itself, or one it is held
+in, that parent chain is now a cycle, and the climb allocates a layer at
+every step until the process runs out of memory:
+
+```
+context set b (context) end 5                                        → fatal error: out of memory
+def c (context) c set b c end 5                                      → fatal error: out of memory
+(context dot __sys dot fs) set s (context dot __sys) end 5           → fatal error: out of memory
+(context dot __sys dot fs) set f (context dot __sys dot fs) end 5    → fatal error: out of memory
+(context dot __sys) set v (context dot __sys dot __val) end 5        → 5      (a store under it: fine)
+(context dot __sys dot __val) set f (context dot __sys dot fs) end 5 → 5      (a sibling: fine)
+```
+
+No row can pin it. The Lean specification states the condition and
+refuses the write as outside the model (`spec/Boru/Core/Store.lean`
+`writeNeverReturns`; `Theorems/Store.lean`
+`nur527_a_store_written_into_itself_is_refused`).
+
+**Proposed verdict:** resolve by fix — refuse the write (an error naming
+the cycle), or copy the store being written before it is re-parented.

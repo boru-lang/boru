@@ -209,6 +209,9 @@ def canon : Value → String
   | .atom name => name ++ "/q"
   -- a PATH is written as it prints
   | .pathon v a ps => Pathon.render v a ps
+  -- A STORE is printed by the engine's raw dump of its layer, which
+  -- shows the layer's address: no print of one is stated
+  | .store _ => "Store(…)"
   -- A FLEXIBLE CONTAINER is written as the conversion that makes one
   -- (core/go `CanonValue`): a plain `[...]` would read back as a plain
   -- list, and lose what it was
@@ -375,6 +378,7 @@ def debugValue : Value → String
   | .str s => "'" ++ s ++ "'"
   | .atom name => name
   | .pathon v a ps => Pathon.render v a ps
+  | .store _ => "Store(…)"
   | .parenExpr items => "paren([" ++ " ".intercalate (debugList items) ++ "])"
   | .list elems _ => "[" ++ " ".intercalate (debugList elems) ++ "]"
   | .map entries _ => "{" ++ " ".intercalate (debugEntries entries) ++ "}"

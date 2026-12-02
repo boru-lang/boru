@@ -24,6 +24,7 @@
   forms, whose members the collector may take away.
 -/
 import Boru.Core.Equal
+import Boru.Core.Store
 
 namespace Boru.Core
 namespace Flex
@@ -164,6 +165,8 @@ def holdsMutable : Nat → Value → Bool
   | fuel + 1, v =>
     match v.unquote with
     | .flex _ _ => true
+    -- a STORE (its layers can be written through it)
+    | .store _ => true
     -- an instance of a CLASS; a resource's instance is no shared state
     -- to the rule (core/go `containsSharedMutable` asks for a class
     -- instance), and keeps its identity
@@ -205,6 +208,15 @@ def freshenAt : Nat → Defs → Value → Value × Defs
           let (fields, d) := freshenEntries fuel d fields
           let (i, d) := d.freshIdent
           (.obj path name cls i fields, d)
+      -- a STORE: a new layer of its own, the same layer it inherits from
+      -- and the same place it is held, with its own entries fresh
+      | .store id =>
+        match Store.get? d id with
+        | some l =>
+          let (data, d) := freshenEntries fuel d l.data
+          let (nid, d) := Store.alloc d { l with data := data }
+          (.store nid, d)
+        | none => (v, d)
       | .list es e => let (es, d) := freshenList fuel d es; (.list es e, d)
       | .typedList c es => let (es, d) := freshenList fuel d es; (.typedList c es, d)
       | .map es e => let (es, d) := freshenEntries fuel d es; (.map es e, d)
@@ -229,8 +241,9 @@ def freshenEntries : Nat → Defs → List (String × Value) → List (String ×
     ((k, v) :: es, d)
 end
 
-/-- A default, fresh — with fuel enough for it. -/
-def freshen (d : Defs) (v : Value) : Value × Defs := freshenAt (v.size + 2) d v
+/-- A default, fresh — with fuel enough for it, and for what any store
+    in it holds. -/
+def freshen (d : Defs) (v : Value) : Value × Defs := freshenAt (v.size + Store.heapSize d + 2) d v
 
 /-- AN ARGUMENT AT AN OPTIONS SLOT ARRIVES COMPLETE (core/go
     `FillConcreteOptionDefaults`), the whole rule: the defaults the map

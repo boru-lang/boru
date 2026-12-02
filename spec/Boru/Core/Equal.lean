@@ -279,6 +279,9 @@ def exactEqual (a b : Value) : Option Bool :=
       -- a WORD is its name and its modifiers: the one code value with
       -- nothing behind it to be the same or another
       | .word wa, .word wb => some (wa == wb)
+      -- a STORE is a handle: one is equal to the same layer and to no
+      -- other (core/go `opaqueIdealExactEqual`)
+      | .store a, .store b => some (a == b)
       | _, _ => some false
 
 /-- IS THE ORDER OF TWO VALUES THEIR FAMILY'S (core/go
