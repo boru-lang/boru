@@ -247,6 +247,11 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR525](#nur525) | `make` with an options map converts nothing: `make List (flex [1])` is a plain `List` and `make List (flex [1]) {}` the flexible list itself; `make FlexList [1]` makes one and `make FlexList [1] {}` is `unsupported target type FlexList`; `(make FlexList f) eq f` is `false` and `(make FlexList f {}) eq f` is `true` | the Lean specification's model of the flexible containers, against core/go and the shipped words (2026-11-29) |
 | [NUR526](#nur526) | A store's `set` is copy-on-write, though the shipped corpus says it mutates in place: with `def c (context)`, after `c set a 1` the handle `c` does not see the write (`c dot a` is `unknown key: a`) while `(context) dot a` is `1`; and through a NESTED store's handle a second write is lost — `def v (context dot __sys dot __val) v set x 1 end v set y 2 end convert Map (context dot __sys dot __val)` is `{x:1}` — where two writes through a handle on the context itself are both kept | the Lean specification's model of the stores and the scoped context, against core/go and the shipped words (2026-11-30) |
 | [NUR527](#nur527) | Writing a store into itself, or into a store it is held in, never returns: `context set b (context)` and `(context dot __sys dot fs) set s (context dot __sys)` run the process out of memory (`fatal error: out of memory`) — the copy-on-write climb follows a parent chain the write has just made a cycle | the Lean specification's model of the stores and the scoped context, against core/go and the shipped words (2026-11-30) |
+| [NUR528](#nur528) | CRASH: a function that calls itself inside `do` ends the process: `def f fn [[n:Integer][Any][ do [ f n ] ]] f 1` is a Go `fatal error: stack overflow` (exit 2, no boru error), where seven other spellings of the same runaway recursion are `evaluation_limit` or `tape_exhausted` | the review of core/go as a base for command-line tools, against core/go with basic's words and the shipped words (2026-12-02) |
+| [NUR529](#nur529) | A group handed to a word as its argument is not counted against the step limit: with the limit at 100000, `for [0 3000] [ print (for [0 10000] [ 5 drop ] 5) ] 7` runs some thousand times the limit to the end, where the same group standing as a statement is `evaluation_limit` — the limit bounds each scope, not the run | the review of core/go as a base for command-line tools, against core/go with basic's words and the shipped words (2026-12-02) |
+| [NUR530](#nur530) | A list, a map or a backtick string that is never closed is closed for the writer, and a group or a quoted string is refused: `[1 [2 {a:3` is `[1 [2 {a:3}]]` and `` `ab `` is `ab`, where `(1 2` and `'abc` are `syntax_error` — so no reader can tell unfinished input from finished | the review of core/go as a base for command-line tools, against parser/go and the shipped words (2026-12-02) |
+| [NUR531](#nur531) | `canon` of a string holding a control character is text the parser refuses: `canon 'a\x1bb'` writes the escape byte itself, and that reads back as `unprintable character inside a string` — tab, newline, return, the quote and the backslash are escaped, the other twenty-nine control characters below U+0020 are not (ADR-015) | the review of core/go as a base for command-line tools, against core/go and the shipped words (2026-12-02) |
+| [NUR532](#nur532) | The host bridge lifts two Go shapes and makes a string of their siblings: `core.FromNative` turns `[]any` and `map[string]any` into a list and a map, and `[]int{1,2}` into the String `[1 2]`, `map[string]int` into `map[a:1]`, a `json.Number` into a String; a `uint64` above the Integer range comes back negative; and a map's keys come back in a different order from one call to the next | the review of core/go as a base for command-line tools, against core/go (2026-12-02) |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -7724,3 +7729,204 @@ refuses the write as outside the model (`spec/Boru/Core/Store.lean`
 
 **Proposed verdict:** resolve by fix — refuse the write (an error naming
 the cycle), or copy the store being written before it is re-parented.
+
+---
+
+## NUR528 — a function that calls itself inside `do` ends the process {#nur528}
+
+**Status:** Pending · **Recorded:** 2026-12-02 · measured on core/go with basic's words, and through the shipped words · CRASH (a Go `fatal error: stack overflow`, which no `recover` catches: the process exits 2 with a runtime dump and no boru error)
+
+**Rule:** a program that never finishes is stopped by a limit and told
+so — `evaluation_limit` for steps, `tape_exhausted` for space (ADR-005:
+record, never panic). Eight spellings of a function that calls itself
+without end were measured; seven are stopped that way.
+
+**Divergence:** `do` runs its body on a nested sub-engine
+(`basic/go/native_control.go` `DoListHandler` → `core/go/invoke.go`
+`InvokeBody` → `engine_pool.go` `runPooledParts`): a Go call made from
+inside the Go call that is stepping the enclosing body. Each sub-engine
+has a step budget and a tape of its own, so neither limit sees the
+nesting — a function that calls itself inside `do` spends a few steps a
+level and fills no tape — and the Go stack grows to the runtime's
+ceiling:
+
+```
+def f fn [[n:Integer][Any][ f n ]] f 1                    → evaluation_limit
+def f fn [[n:Integer][Any][ (f n) ]] f 1                  → evaluation_limit
+def f fn [[n:Integer][Any][ if true [ f n ] [ 0 ] ]] f 1  → evaluation_limit
+def f fn [[n:Integer][Any][ 1 f n ]] f 1                  → tape_exhausted
+def f fn [[n:Integer][Any][ [ (f n) ] ]] f 1              → tape_exhausted
+def f fn [[n:Integer][Any][ {a: (f n)} ]] f 1             → tape_exhausted
+def f fn [[n:Integer][Any][ while [true] [ f n ] ]] f 1   → tape_exhausted
+def f fn [[n:Integer][Any][ for [0 2] [ f n ] ]] f 1      → tape_exhausted
+def f fn [[n:Integer][Any][ do [ f n ] ]] f 1             → runtime: goroutine stack exceeds 1000000000-byte limit
+                                                            fatal error: stack overflow      (exit status 2, after 6 s)
+```
+
+`boru -e` gives the last line the same answer. It is the second process
+ended by a stack overflow (NUR498 is the type-level one) and the third
+ended by a program (NUR527). No row can pin it: the harness that ran the
+row would die with it. Every word that runs a body through `InvokeBody`
+is on the path; `do` is the one a recursion reaches in the shipped words
+today (`each`, `filter`, `apply` and the loops are stopped by a limit).
+
+**Proposed verdict:** resolve by fix — count the nested sub-engine runs
+in `runPooledParts` and refuse, with `evaluation_limit`, past a depth
+the Go stack is measured to hold.
+
+---
+
+## NUR529 — a group handed to a word as its argument is not counted against the step limit {#nur529}
+
+**Status:** Pending · **Recorded:** 2026-12-02 · measured on core/go with basic's words, and through the shipped words · silent (the program runs on past the limit a host set)
+
+**Rule:** one limit bounds one evaluation. `Registry.StepLimit` "caps
+the interpreter's Run loop", a host sets it to bound a run
+(`lang.Options.Steps`, `--options steps:N`), and the error it raises
+says what it measured: "evaluation exceeded the step limit of N — the
+program ran too long".
+
+**Divergence:** a paren group collected as a word's forward argument is
+"a budget scope of its own … its steps are never charged to the run that
+collects it" (`core/go/engine.go`, the group's stepping loop: the base
+moves up by what the group spent). The same group standing as a
+statement is charged. So the limit bounds each scope and not the run:
+scopes nest, and a program may take the limit once for every group it
+hands to a word. With the limit at 100000 (`echo` a host word of one
+forward argument that returns it):
+
+```
+for [0 5000000] [ 5 drop ]                                 → evaluation_limit      (40 ms)
+for [0 3000] [ for [0 3000] [ 5 drop ] ]                   → evaluation_limit
+(for [0 10000] [ 5 drop ] 5)                               → 5                     (one group, under the limit)
+for [0 300] [ (for [0 10000] [ 5 drop ] 5) drop ] 7        → evaluation_limit      (the group as a statement)
+for [0 300] [ echo (for [0 10000] [ 5 drop ] 5) drop ] 7   → 7                     (4.7 s)
+for [0 3000] [ echo (for [0 10000] [ 5 drop ] 5) drop ] 7  → 7                     (46.8 s — some thousand times the limit)
+```
+
+Through the shipped words, `boru --options steps:100000 -e 'for [0 3000]
+[ print (for [0 10000] [ 5 drop ] 5) ] 7'` runs to the end (46 s) where
+the statement form is refused. The scope is deliberate — it keeps what a
+sub-engine's own budget once gave a body — and a driven loop's
+iteration with a context of its own has the same (`loop.go`
+`beginLoopIteration`). What it leaves out is a bound on the run: a host
+that sets a limit to stop a script has not stopped this one, and there
+is no other bound to set — a run takes no deadline and cannot be
+cancelled. (Through the shipped words: with the limit at 100000,
+`size (each [ ] (iota 3000000))` is `3000000`.)
+
+**Proposed verdict:** resolve by fix — keep the scopes, and charge every
+step to one count for the run as well, with a limit of its own that no
+scope restarts.
+
+---
+
+## NUR530 — an unclosed list, map or backtick string is closed for the writer; an unclosed group or quoted string is refused {#nur530}
+
+**Status:** Pending · **Recorded:** 2026-12-02 · measured on parser/go and through the shipped words · silent (a truncated program is run as if it were whole)
+
+**Rule:** one construct, one verdict — a structure's close pairs with
+its own open (NUR387), and a structure that is opened and never closed
+is malformed wherever it stands (NUR392 holds the group to that).
+
+**Divergence:** the parser refuses two of the five and completes the
+other three:
+
+```
+(1 2            → syntax_error      unmatched opening parenthesis
+'abc            → syntax_error      this string is never closed: 'abc
+"abc            → syntax_error      this string is never closed: "abc
+[1 2            → [1 2]
+{a:1            → {a:1}
+[1 [2 {a:3      → [1 [2 {a:3}]]
+`ab             → ab
+```
+
+The completing is pinned as behaviour (`parser/spec/parse.tsv`, the
+rows `[1`, `{a:1` and `[1 2`; `parser/go/grammar.go`, the template's
+end-of-source alternate, "unterminated template string (auto-close)"). A file cut short inside a list — a truncated
+download, a half-written script — is run as a whole program. And no
+reader can ask whether input is unfinished: an interactive prompt cannot
+tell `[1 2` from a list the writer means to continue on the next line,
+and the refusals carry no mark that sets "unfinished" apart from
+"wrong" (`parser/go/parse_error.go` reduces every refusal to
+`syntax_error`).
+
+**Proposed verdict:** resolve by fix — refuse all five alike, with a
+refusal that says the input ended inside an open structure (which one,
+and where it opened), so that a prompt can ask for the rest.
+
+---
+
+## NUR531 — `canon` of a string holding a control character is text the parser refuses {#nur531}
+
+**Status:** Pending · **Recorded:** 2026-12-02 · measured on core/go and through the shipped words · loud on reading back (`syntax_error`), silent on writing (the raw byte goes to the terminal)
+
+**Rule:** ADR-015 — canon always round-trips: the canonical form of a
+value is boru the parser reads back to that value.
+
+**Divergence:** `canonString` (`core/go/canon.go`) escapes the
+backslash, the single quote, newline, tab and carriage return, and
+writes every other character as it is. The parser refuses the other
+twenty-nine characters below U+0020 inside a string ("unprintable
+character inside a string") and has a spelling for each (`\x1b`,
+`\u001b`), which canon does not use:
+
+```
+canon 'tab\there nl\nx q\'q'   → 'tab\there nl\nx q\'q'        reads back
+canon 'a\x1bb'                 → 'a␛b'  (the escape byte itself)  → syntax_error on reading back
+canon 'a\x00b'                 → 'a␀b'  (the NUL byte itself)     → syntax_error on reading back
+canon 'a\x7fb\u0085c'          → the bytes themselves             reads back (U+007F to U+009F: the parser takes these)
+```
+
+The other renderers write the byte too — the value print (`'a␛b'`, and
+`'it's'` for a string holding a quote, which reads back as a string
+that is never closed), `print` (the raw text), and the JSON-like print
+of a list or map (`FormatValueJSON` writes Go's `"\x1b"` and `"\a"`,
+which no JSON reader takes). A value that came from outside the program
+— a file, a service's answer — therefore reaches the terminal with its
+escape sequences live.
+
+**Proposed verdict:** resolve by fix — canon writes every character the
+parser refuses as the escape the parser reads; the value print quotes as
+canon does; the JSON print writes JSON.
+
+---
+
+## NUR532 — the host bridge lifts two Go shapes and makes a string of their siblings {#nur532}
+
+**Status:** Pending · **Recorded:** 2026-12-02 · measured on core/go · silent (a value of another type, or another order, with no error)
+
+**Rule:** one mapping between a host's values and boru's: a host's list
+is a List, its map a Map and its number a Number, whatever Go type
+spells them — the bridge is there so that "callers don't reinvent the
+payload-unwrapping logic per project" (`core/go/gobridge.go`). And one
+evaluation order: a Map keeps the order its keys were written in, and
+the same program gives the same answer every time.
+
+**Divergence:** `FromNative` switches on a closed list of concrete Go
+types — `[]any` and `map[string]any` for the containers — and renders
+everything else with `fmt`:
+
+```
+FromNative([]any{1, 2})                      → [1 2]                  a List
+FromNative([]int{1, 2})                      → '[1 2]'                a String
+FromNative(map[string]any{"a": 1})           → {a:1}                  a Map
+FromNative(map[string]int{"a": 1})           → 'map[a:1]'             a String
+FromNative(struct{ A int }{1})               → '{1}'                  a String
+FromNative(json.Number("9007199254740993"))  → '9007199254740993'     a String, where the number is an Integer
+FromNative(uint64(1 << 63))                  → -9223372036854775808   the Integer wrapped
+FromNative(map[string]any{"a":1,"b":2,"c":3,"d":4,"e":5})
+                                             → 5 different key orders in 200 calls
+```
+
+The last is Go's map iteration, which has no order: the bridge walks the
+map as it comes, so a host that hands the same data in twice gets two
+Maps that print, iterate and `canon` differently. It never returns an
+error ("unknown shapes fall back to a stringified Value"), so none of
+these is visible to the host that caused it.
+
+**Proposed verdict:** resolve by fix — walk a map's keys in sorted
+order, lift every slice, map and number by kind rather than by concrete
+type, refuse what has no boru value with an error, and give a host that
+has ordered data a way to hand the order in.
