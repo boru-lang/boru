@@ -14,10 +14,10 @@ CREATE TABLE schema_proposals (id TEXT PRIMARY KEY, term_kind TEXT NOT NULL, ter
 INSERT INTO bundle_meta VALUES ('schema_version', 'boru-kg/1');
 INSERT INTO bundle_meta VALUES ('generated_at', '2026-08-07T00:00:00Z');
 INSERT INTO bundle_meta VALUES ('input_digest_algorithm', 'fnv64');
-INSERT INTO bundle_meta VALUES ('input_digest_combined', '8597750785189290021');
+INSERT INTO bundle_meta VALUES ('input_digest_combined', '3451251070698360584');
 INSERT INTO input_files VALUES ('../AGENTS.md', '3575205973298903302', 17468);
 INSERT INTO input_files VALUES ('../CLI.md', '6614511129872274083', 80941);
-INSERT INTO input_files VALUES ('../README.md', '8465218850351862288', 13070);
+INSERT INTO input_files VALUES ('../README.md', '2578929188771624753', 13067);
 INSERT INTO input_files VALUES ('../STYLE-GUIDE.md', '8760304484427580303', 16194);
 INSERT INTO input_files VALUES ('../basic/go/go.mod', '592614718618454325', 457);
 INSERT INTO input_files VALUES ('../calc/go/go.mod', '1934124643658970015', 537);
