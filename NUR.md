@@ -251,7 +251,8 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR529](#nur529) | A group handed to a word as its argument is not counted against the step limit: with the limit at 100000, `for [0 3000] [ print (for [0 10000] [ 5 drop ] 5) ] 7` runs some thousand times the limit to the end, where the same group standing as a statement is `evaluation_limit` — the limit bounds each scope, not the run | the review of core/go as a base for command-line tools, against core/go with basic's words and the shipped words (2026-12-02) |
 | [NUR530](#nur530) | A list, a map or a backtick string that is never closed is closed for the writer, and a group or a quoted string is refused: `[1 [2 {a:3` is `[1 [2 {a:3}]]` and `` `ab `` is `ab`, where `(1 2` and `'abc` are `syntax_error` — so no reader can tell unfinished input from finished | the review of core/go as a base for command-line tools, against parser/go and the shipped words (2026-12-02) |
 | [NUR531](#nur531) | `canon` of a string holding a control character is text the parser refuses: `canon 'a\x1bb'` writes the escape byte itself, and that reads back as `unprintable character inside a string` — tab, newline, return, the quote and the backslash are escaped, the other twenty-nine control characters below U+0020 are not (ADR-015) | the review of core/go as a base for command-line tools, against core/go and the shipped words (2026-12-02) |
-| [NUR532](#nur532) | The host bridge lifts two Go shapes and makes a string of their siblings: `core.FromNative` turns `[]any` and `map[string]any` into a list and a map, and `[]int{1,2}` into the String `[1 2]`, `map[string]int` into `map[a:1]`, a `json.Number` into a String; a `uint64` above the Integer range comes back negative; and a map's keys come back in a different order from one call to the next | the review of core/go as a base for command-line tools, against core/go (2026-12-02) |
+| [NUR533](#nur533) | `convert BigDecimal` reads `NaN`, `sNaN` and `Infinity` from a String, where the `0d` literal and the conversion from a Float refuse a decimal that is not finite: the result is a BigDecimal whose canon (`0dNaN`) no parser reads, and that is not `eq` to itself | giving the host bridge its `*apd.Decimal` lift (2026-12-03), against the CLI |
+| [NUR534](#nur534) | A big number crosses the host bridge one way only: `core.FromNative` lifts a `uint64` above the Integer range, a `*big.Int` and a `*apd.Decimal` to a BigInteger and a BigDecimal, and `core.ToNative` hands each back as the String that spells the boru literal (`"0d18446744073709551615"`) | the fix of NUR532 (2026-12-03), against core/go |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -7893,40 +7894,75 @@ canon does; the JSON print writes JSON.
 
 ---
 
-## NUR532 — the host bridge lifts two Go shapes and makes a string of their siblings {#nur532}
+## NUR533 — `convert BigDecimal` reads `NaN` and `Infinity`, which no `0d` literal writes {#nur533}
 
-**Status:** Pending · **Recorded:** 2026-12-02 · measured on core/go · silent (a value of another type, or another order, with no error)
+**Status:** Pending · **Recorded:** 2026-12-03 · measured on the CLI (lang/go) · silent (a value whose canon no parser reads)
 
-**Rule:** one mapping between a host's values and boru's: a host's list
-is a List, its map a Map and its number a Number, whatever Go type
-spells them — the bridge is there so that "callers don't reinvent the
-payload-unwrapping logic per project" (`core/go/gobridge.go`). And one
-evaluation order: a Map keeps the order its keys were written in, and
-the same program gives the same answer every time.
+**Rule:** one grammar for the numbers of a type — text the `0d` literal
+refuses, a conversion from a String refuses (`convert BigInteger 'NaN'`
+does) — and ADR-015: `canon v` re-parses to a value `deq` to `v`, for
+every value. A BigDecimal is a finite decimal wherever else one is made:
+the conversion from a Float refuses a Float that is not ("cannot convert
+non-finite Float (nan) to BigDecimal").
 
-**Divergence:** `FromNative` switches on a closed list of concrete Go
-types — `[]any` and `map[string]any` for the containers — and renders
-everything else with `fmt`:
+**Divergence:** the conversion from a String takes whatever the decimal
+library's reader takes (`lang/go/native/native_type.go`,
+`apd.NewFromString`):
 
 ```
-FromNative([]any{1, 2})                      → [1 2]                  a List
-FromNative([]int{1, 2})                      → '[1 2]'                a String
-FromNative(map[string]any{"a": 1})           → {a:1}                  a Map
-FromNative(map[string]int{"a": 1})           → 'map[a:1]'             a String
-FromNative(struct{ A int }{1})               → '{1}'                  a String
-FromNative(json.Number("9007199254740993"))  → '9007199254740993'     a String, where the number is an Integer
-FromNative(uint64(1 << 63))                  → -9223372036854775808   the Integer wrapped
-FromNative(map[string]any{"a":1,"b":2,"c":3,"d":4,"e":5})
-                                             → 5 different key orders in 200 calls
+convert BigDecimal 'NaN'                      → 0dNaN          a BigDecimal
+convert BigDecimal 'sNaN'                     → 0dsNaN
+convert BigDecimal 'inf'                      → 0dInfinity
+convert BigDecimal '-Infinity'                → -0dInfinity
+0dNaN                                         → [boru/syntax_error]: invalid 0d numeric literal: 0dNaN
+canon (convert BigDecimal 'NaN')              → 0dNaN          which does not parse
+(convert BigDecimal 'NaN') eq (convert BigDecimal 'NaN')       → false
+(convert BigDecimal 'Infinity') add 0d1       → 0dInfinity
+convert BigInteger 'NaN'                      → error: convert: cannot convert "NaN" to BigInteger
+convert BigDecimal {accuracy:'shortest'} nan  → type_error: convert: cannot convert non-finite Float (nan) to BigDecimal
 ```
 
-The last is Go's map iteration, which has no order: the bridge walks the
-map as it comes, so a host that hands the same data in twice gets two
-Maps that print, iterate and `canon` differently. It never returns an
-error ("unknown shapes fall back to a stringified Value"), so none of
-these is visible to the host that caused it.
+No document says a BigDecimal may be other than finite;
+`lang/spec/bignum.tsv` pins the refusal on the Float route and has no row
+for the String route. The host bridge refuses a `*apd.Decimal` that is
+not finite (`core/go/gobridge.go`), so it is not a second way in.
 
-**Proposed verdict:** resolve by fix — walk a map's keys in sorted
-order, lift every slice, map and number by kind rather than by concrete
-type, refuse what has no boru value with an error, and give a host that
-has ordered data a way to hand the order in.
+**Proposed verdict:** resolve by fix — `convert BigDecimal` refuses text
+that is not a finite decimal, as the `0d` literal and the Float route do.
+
+---
+
+## NUR534 — a big number crosses the host bridge one way only {#nur534}
+
+**Status:** Pending · **Recorded:** 2026-12-03 · measured on core/go · silent (a String where the host handed in a number)
+
+**Rule:** one mapping between a host's values and boru's, read in either
+direction: a number is a number on both sides of the bridge, so what
+`FromNative` lifts, `ToNative` hands back (`core/go/gobridge.go` — an
+Integer is an `int64` both ways, a Float a `float64`).
+
+**Divergence:** `FromNative` lifts a `uint64` above the Integer range, a
+`*big.Int` and number text beyond the Integer range to a BigInteger, and
+a `*apd.Decimal` to a BigDecimal (the fix of NUR532, which wrapped the
+first to a negative Integer and made Strings of the rest). `ToNative` has
+no Go value for either type, and hands back the String that spells the
+boru literal:
+
+```
+ToNative(FromNative(uint64(7)))                      → int64(7)
+ToNative(FromNative(uint64(18446744073709551615)))   → "0d18446744073709551615"    a string
+ToNative(FromNative(big.NewInt(5)))                  → "0d5"
+ToNative(FromNative(apd.New(150, -2)))               → "0d1.50"
+FromNative(ToNative(v)), v the BigInteger above      → '0d18446744073709551615'    a String: twice across, a number no longer
+json.Marshal(ToNative(FromNative(map[string]any{"m": uint64(7), "n": uint64(18446744073709551615)})))
+                                                     → {"m":7,"n":"0d18446744073709551615"}
+```
+
+A host that reads a big number from one service and writes it to another
+therefore sends a string, in boru's spelling. `ToNative`'s comment states
+the rule it follows — "anything else → v.String()" — and nothing says a
+number is among the anything else.
+
+**Proposed verdict:** resolve by fix — `ToNative` hands a BigInteger back
+as a `*big.Int` and a BigDecimal as a `*apd.Decimal`, the types
+`FromNative` takes them in as.

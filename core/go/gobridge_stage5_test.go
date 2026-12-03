@@ -100,9 +100,13 @@ func TestStage5FromNativeScalars(t *testing.T) {
 		t.Errorf("FromNative(2.5) = %v (%v), want 2.5", f, err)
 	}
 
-	// Unknown shapes fall back to the stringified form.
-	if s, err := AsString(FromNative(int16(9))); err != nil || s != "9" {
-		t.Errorf("FromNative(int16) = %q (%v), want fallback 9", s, err)
+	// A number is a number at every width (NUR532: an int16 was the String
+	// "9"); what has no boru value is a String of its own text.
+	if n, err := AsInteger(FromNative(int16(9))); err != nil || n != 9 {
+		t.Errorf("FromNative(int16) = %v (%v), want integer 9", n, err)
+	}
+	if s, err := AsString(FromNative(complex(1, 2))); err != nil || s != "(1+2i)" {
+		t.Errorf("FromNative(complex) = %q (%v), want the text (1+2i)", s, err)
 	}
 }
 
