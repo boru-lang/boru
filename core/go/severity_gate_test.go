@@ -22,7 +22,7 @@ func TestCheckSeverityTableComplete(t *testing.T) {
 	litRe := regexp.MustCompile(`CheckDiagnostic\{`)
 	var missing []string
 	seen := map[string]bool{}
-	scan := func(root string) {
+	scan := func(t *testing.T, root string) {
 		err := filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
 			if err != nil {
 				return err
@@ -58,8 +58,13 @@ func TestCheckSeverityTableComplete(t *testing.T) {
 			t.Fatalf("walk %s: %v", root, err)
 		}
 	}
-	scan(".")
-	scan(filepath.Join("..", "..", "lang", "go", "native"))
+	scan(t, ".")
+	// The words above the kernel emit diagnostics too, and their sources
+	// are the repository's, not this module's: a subtest, so that outside
+	// the repository the kernel's own sources are still held to the table.
+	t.Run("lang", func(t *testing.T) {
+		scan(t, fromRepo(t, filepath.Join(repoRoot, "lang", "go", "native")))
+	})
 	if len(missing) > 0 {
 		t.Errorf("diagnostic codes emitted without a checkCodeSeverity entry (add them to the table in registry.go):\n  %s",
 			strings.Join(missing, "\n  "))

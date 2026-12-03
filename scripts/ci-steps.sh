@@ -21,6 +21,10 @@
 #   test-modules-core    the small modules in one go (everything but
 #                        lang/go, cmd/go, test/go)
 #   test-modules         every module's tests except test/go/langspec
+#   test-modcache-core   the small published modules' tests from a module
+#                        cache (scripts/test-modcache.sh): each one's zip
+#                        built for HEAD and tested as a consumer has it,
+#                        with nothing of the repository around it
 #   test-langspec N      langspec shard N of $(make langspec-shard-count)
 #   test-langspec-all    every langspec shard in sequence, refreshing
 #                        test/go/langspec/GATE_STATUS.md
@@ -50,6 +54,8 @@
 #                        engine port) and the cross-engine differential
 #   full-suite           every module's tests on this host, langspec too —
 #                        plain go test, as the Windows runner has no make
+#   test-modcache        every published module's tests from a module cache:
+#                        test-modcache-core and lang/go and cmd/go, minutes
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -76,6 +82,8 @@ case "$step" in
       run make test-module M="$m"
     done ;;
   test-modules)     run make test-modules ;;
+  test-modcache-core) run scripts/test-modcache.sh -m "core/go parser/go check/go basic/go" ;;
+  test-modcache)    run scripts/test-modcache.sh ;;
   test-langspec)    run make test-langspec SHARD="${1:?shard number}" ;;
   test-langspec-all)
     n=$(make -s langspec-shard-count)
@@ -140,7 +148,7 @@ case "$step" in
     done
     exit $rc ;;
   all)
-    for s in build-cli kg-verify vet vet-copies lint-assertions lint test-modules test-langspec-all parser-parity cover-gate-core race-gates wasm vuln spec; do
+    for s in build-cli kg-verify vet vet-copies lint-assertions lint test-modules test-modcache-core test-langspec-all parser-parity cover-gate-core race-gates wasm vuln spec; do
       "$0" "$s"
     done
     echo "==> [ci] every CI step ran" ;;

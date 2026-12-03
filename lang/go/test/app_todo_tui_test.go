@@ -25,7 +25,7 @@ func runTuiAppSteps(t *testing.T, vb *tuikit.VirtualBackend, appFiles []string, 
 	t.Helper()
 	mem := capabilities.NewMem()
 	for _, name := range appFiles {
-		src, err := os.ReadFile("../../../design/examples/apps/" + name)
+		src, err := os.ReadFile(fromRepo(t, filepath.Join(exampleApps, name)))
 		if err != nil {
 			t.Fatalf("read app %s: %v", name, err)
 		}
@@ -131,6 +131,9 @@ func pollScreen(t *testing.T, vb *tuikit.VirtualBackend, want string) {
 // server's, every mutation is a spawned worker round trip, and the
 // status line tracks sync state — TUI.0.md §2.3 end to end.
 func TestAppTodoTUIClient(t *testing.T) {
+	// The apps are read on the goroutine below, where a skip cannot end the
+	// test: ask for them here.
+	fromRepo(t, exampleApps)
 	vb := tuikit.NewVirtualBackend(60, 12)
 	type result struct {
 		out []native.Value

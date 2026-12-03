@@ -17,7 +17,7 @@ import (
 // through TodoTui.serve by a raw json-lines viewer — the §5 run/serve
 // reuse idiom end to end.
 func TestTuiServeGraduatedTodoApp(t *testing.T) {
-	src, err := os.ReadFile("../../../design/examples/apps/todo-tui.boru")
+	src, err := os.ReadFile(fromRepo(t, filepath.Join(repoRoot, "design", "examples", "apps", "todo-tui.boru")))
 	if err != nil {
 		t.Fatalf("read the graduated app: %v", err)
 	}

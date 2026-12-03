@@ -1,4 +1,4 @@
-.PHONY: all brand-audit build install test test-race test-module commit-gate test-ts test-ts-core test-ts-parser test-ts-parser-package vet fmt fmt-docs lint vuln bench clean cover cover-gate cover-profile cover-check cover-html cover-html-open \
+.PHONY: all brand-audit build install test test-race test-module test-modcache commit-gate test-ts test-ts-core test-ts-parser test-ts-parser-package vet fmt fmt-docs lint vuln bench clean cover cover-gate cover-profile cover-check cover-html cover-html-open \
         spec-gen spec-test crossdiff parser-crossdiff parser-parity cover-gate-core cover-gate-check cover-gate-parser \
         fuzz \
         publish publish-basic publish-lang publish-cmd release tags \
@@ -31,6 +31,11 @@
 # Order matters for `make test`: core must build before basic, basic
 # before lang, etc.
 MODULES := core/go check/go parser/go basic/go lang/go cmd/go calc/go wpg test/go test/specfix test/solardemo
+
+# The modules a release tags, each after the ones it requires. Their tests
+# must pass where a consumer has the module — from a module cache, with
+# nothing of the repository around it (`make test-modcache`).
+PUBLISHED_MODULES := core/go parser/go check/go basic/go lang/go cmd/go
 
 all: test
 
@@ -259,6 +264,14 @@ lint:
 # test in cmd/go/internal/wire.
 brand-audit:
 	@./scripts/brand-audit.sh
+
+# test-modcache — the published modules' tests, from a module cache: each
+# module's zip built for HEAD, served by a file:// proxy, tested from a
+# scratch module (scripts/test-modcache.sh is the definition, and says why).
+#   make test-modcache                      every published module
+#   make test-modcache M="core/go basic/go" these
+test-modcache:
+	@scripts/test-modcache.sh $(if $(M),-m "$(M)")
 
 # vuln — the vulnerability gate: govulncheck over every module, each on its
 # own go.mod. A module that reaches a known vulnerability in a dependency

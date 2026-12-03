@@ -37,7 +37,7 @@ func readLexSpec(t *testing.T) []lexSpecRow {
 	t.Helper()
 	const name = "lex.tsv"
 	path := filepath.Join("..", "spec", name)
-	f, err := os.Open(path)
+	f, err := os.Open(parser.FromRepo(t, path))
 	if err != nil {
 		t.Fatalf("open %s: %v", path, err)
 	}

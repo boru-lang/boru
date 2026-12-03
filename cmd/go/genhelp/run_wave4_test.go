@@ -42,7 +42,9 @@ func TestRunGeneratesExamples(t *testing.T) {
 	// runs) — a mismatch means genhelp drifted or the committed file is
 	// stale. The `class` example embeds a per-process minted type ID
 	// (Ideal/Class/T_…), so that one row is excluded from the comparison.
-	committed, err := os.ReadFile(outputPath())
+	// The committed file is the lang module's: outside the repository there
+	// is none to compare with, and what is asserted above stands.
+	committed, err := os.ReadFile(fromRepo(t, outputPath()))
 	if err != nil {
 		t.Fatalf("read committed: %v", err)
 	}

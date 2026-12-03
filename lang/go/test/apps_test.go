@@ -19,6 +19,10 @@ import (
 // FILE MODULE (exercising the file-module loader too) and drives it over
 // a real loopback socket on an ephemeral port.
 
+// exampleApps is where the example apps are: in the repository, beside
+// this module rather than inside it.
+var exampleApps = filepath.Join(repoRoot, "design", "examples", "apps")
+
 // runAppSteps loads the named example app into an in-memory FS at
 // /apps/<name> and runs the steps on a fully-wired registry (module
 // resolver + parser + fileops).
@@ -26,7 +30,7 @@ func runAppSteps(t *testing.T, appFiles []string, steps []string) ([]native.Valu
 	t.Helper()
 	mem := capabilities.NewMem()
 	for _, name := range appFiles {
-		src, err := os.ReadFile("../../../design/examples/apps/" + name)
+		src, err := os.ReadFile(fromRepo(t, filepath.Join(exampleApps, name)))
 		if err != nil {
 			t.Fatalf("read app %s: %v", name, err)
 		}

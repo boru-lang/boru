@@ -206,6 +206,7 @@ make vet                             # all modules
 make fmt                             # all modules
 make lint                            # all modules (golangci-lint)
 make vuln                            # all modules (govulncheck; fails on a reachable dependency finding)
+make test-modcache                   # the published modules' tests, from a module cache — as whoever requires one runs them
 
 cd cmd/go && make build              # builds bin/boru
 cd wpg     && make wasm              # builds docs/index.html

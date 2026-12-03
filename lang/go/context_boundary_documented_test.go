@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	lang "github.com/boru-lang/boru/lang/go"
 )
 
 // TestExplanationDocumentsTheBoundaryList keeps the doc and the test above
@@ -13,7 +15,7 @@ import (
 // been fixed. It reads EXPLANATION.md rather than trusting that someone
 // remembered to edit it.
 func TestExplanationDocumentsTheBoundaryList(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join("..", "..", "EXPLANATION.md"))
+	data, err := os.ReadFile(lang.FromRepo(t, filepath.Join("..", "..", "EXPLANATION.md")))
 	if err != nil {
 		t.Fatalf("read EXPLANATION.md: %v", err)
 	}
