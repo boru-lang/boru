@@ -97,7 +97,7 @@ func readSpec(t *testing.T, name string) []specRow {
 		wantColumns = 3 // src, expected, optional note / src, record, why
 	}
 	path := filepath.Join("..", "spec", name)
-	f, err := os.Open(path)
+	f, err := os.Open(parser.FromRepo(t, path))
 	if err != nil {
 		t.Fatalf("open %s: %v", path, err)
 	}
@@ -162,7 +162,7 @@ func readNestingSpec(t *testing.T) []nestingSpecRow {
 	t.Helper()
 	const name = "nesting.tsv"
 	path := filepath.Join("..", "spec", name)
-	f, err := os.Open(path)
+	f, err := os.Open(parser.FromRepo(t, path))
 	if err != nil {
 		t.Fatalf("open %s: %v", path, err)
 	}
@@ -209,7 +209,7 @@ func readShapeSpec(t *testing.T) []shapeSpecRow {
 	t.Helper()
 	const name = "shape.tsv"
 	path := filepath.Join("..", "spec", name)
-	f, err := os.Open(path)
+	f, err := os.Open(parser.FromRepo(t, path))
 	if err != nil {
 		t.Fatalf("open %s: %v", path, err)
 	}

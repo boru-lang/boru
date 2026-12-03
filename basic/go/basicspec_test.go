@@ -157,7 +157,7 @@ func basicSpecProgram(t *testing.T, toks []string) []core.Value {
 }
 
 func TestBasicSpec(t *testing.T) {
-	entries, err := os.ReadDir(basicSpecDir)
+	entries, err := os.ReadDir(fromRepo(t, basicSpecDir))
 	if err != nil {
 		t.Fatalf("read %s: %v", basicSpecDir, err)
 	}

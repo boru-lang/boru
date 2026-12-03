@@ -243,6 +243,19 @@ jobs:
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - run: scripts/ci-steps.sh spec
 
+  # The published modules' tests where a consumer runs them: each module's
+  # zip, built for this commit, served by a file:// proxy and tested from a
+  # module cache — the module's own directory and nothing of the repository
+  # around it (scripts/test-modcache.sh says what that catches). The four
+  # small modules here, seconds each; lang/go and cmd/go, minutes, in the
+  # daily build (daily.yml), which a release waits for.
+  modcache:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: scripts/ci-steps.sh test-modcache-core
+
   # The post-test gates that need nothing installed but Go, and vuln.
   gates:
     runs-on: ubuntu-latest

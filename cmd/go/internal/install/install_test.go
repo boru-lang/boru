@@ -13,10 +13,14 @@ import (
 	"github.com/boru-lang/boru/cmd/go/internal/registry"
 )
 
+// registryFixture is the registry these tests install from: a fixture of
+// the lang module's, read where the repository has it.
+var registryFixture = filepath.Join(repoRoot, "lang", "go", "test", "regsrv", "registry")
+
 func setupInstallTest(t *testing.T) (dir string, srvURL string, cleanup func()) {
 	t.Helper()
 
-	regDir, _ := filepath.Abs(filepath.Join("../../../../lang/go/test/regsrv/registry"))
+	regDir, _ := filepath.Abs(fromRepo(t, registryFixture))
 	srv := httptest.NewServer(registry.Handler(regDir))
 
 	dir = t.TempDir()
@@ -250,7 +254,7 @@ func TestInstallIdempotent(t *testing.T) {
 }
 
 func TestInstallDeepChain(t *testing.T) {
-	regDir, _ := filepath.Abs(filepath.Join("../../../../lang/go/test/regsrv/registry"))
+	regDir, _ := filepath.Abs(fromRepo(t, registryFixture))
 	srv := httptest.NewServer(registry.Handler(regDir))
 	defer srv.Close()
 

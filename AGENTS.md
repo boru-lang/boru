@@ -180,6 +180,20 @@ every module from scratch nightly as the backstop. Locally the full form is
 `make cover-gate` (cached per module, about half an hour cold);
 `make commit-gate` does not run it.
 
+The published modules (`PUBLISHED_MODULES` in the Makefile) are also
+tested as whoever requires one has it. `make test-modcache` builds each
+module's zip for HEAD, serves it from a local proxy and runs its tests from
+a module cache: the module's own directory, read-only, and nothing of the
+repository around it (`scripts/test-modcache.sh` is the definition). CI
+runs the four small modules on every pull request and all of them in the
+daily build, which a release waits for. So a test that reads a file the
+repository keeps **outside its module's directory** — the spec corpus
+beside the module, another module's fixture, a document — asks for the
+path through `fromRepo` (`fromrepo_test.go`, one copy per test package;
+copy a neighbour's and set `repoRoot`). The test is then skipped where the
+repository is not around the module, and fails — never skips — where it
+is. A test that writes beside its sources writes to `t.TempDir()` instead.
+
 CI on a pull request runs on Linux only. The platform regressions on
 macOS and Windows run once a day in the daily build (`daily.yml`), so a
 change to host-specific filesystem, terminal or credential code should

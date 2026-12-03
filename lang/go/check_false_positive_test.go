@@ -38,7 +38,7 @@ func loadApps(t *testing.T, names ...string) *Boru {
 	t.Helper()
 	mem := capabilities.NewMem()
 	for _, n := range names {
-		src, err := os.ReadFile("../../design/examples/apps/" + n)
+		src, err := os.ReadFile(fromRepo(t, filepath.Join(repoRoot, "design", "examples", "apps", n)))
 		if err != nil {
 			t.Fatalf("read %s: %v", n, err)
 		}

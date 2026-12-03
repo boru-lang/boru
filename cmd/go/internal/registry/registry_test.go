@@ -16,8 +16,13 @@ import (
 
 // --- Module-serving handler ---
 
+// registryFixture is the registry the handler serves in these tests: a
+// fixture of the lang module's, read where the repository has it. The two
+// tests that ask it for a module need it; the refusals below do not.
+var registryFixture = filepath.Join(repoRoot, "lang", "go", "test", "regsrv", "registry")
+
 func TestRegistryHandlerServesZip(t *testing.T) {
-	dir := filepath.Join("../../../../lang/go/test/regsrv/registry")
+	dir := fromRepo(t, registryFixture)
 	srv := httptest.NewServer(Handler(dir))
 	defer srv.Close()
 
@@ -53,7 +58,7 @@ func TestRegistryHandlerServesZip(t *testing.T) {
 }
 
 func TestRegistryHandlerServesColorScheme(t *testing.T) {
-	dir := filepath.Join("../../../../lang/go/test/regsrv/registry")
+	dir := fromRepo(t, registryFixture)
 	srv := httptest.NewServer(Handler(dir))
 	defer srv.Close()
 
@@ -86,7 +91,7 @@ func TestRegistryHandlerServesColorScheme(t *testing.T) {
 }
 
 func TestRegistryHandlerNotFound(t *testing.T) {
-	dir := filepath.Join("../../../../lang/go/test/regsrv/registry")
+	dir := registryFixture
 	srv := httptest.NewServer(Handler(dir))
 	defer srv.Close()
 
@@ -102,7 +107,7 @@ func TestRegistryHandlerNotFound(t *testing.T) {
 }
 
 func TestRegistryHandlerEmptyPath(t *testing.T) {
-	dir := filepath.Join("../../../../lang/go/test/regsrv/registry")
+	dir := registryFixture
 	srv := httptest.NewServer(Handler(dir))
 	defer srv.Close()
 
@@ -118,7 +123,7 @@ func TestRegistryHandlerEmptyPath(t *testing.T) {
 }
 
 func TestRegistryHandlerRejectsPost(t *testing.T) {
-	dir := filepath.Join("../../../../lang/go/test/regsrv/registry")
+	dir := registryFixture
 	srv := httptest.NewServer(Handler(dir))
 	defer srv.Close()
 
@@ -134,7 +139,7 @@ func TestRegistryHandlerRejectsPost(t *testing.T) {
 }
 
 func TestRegistryHandlerRejectsTraversal(t *testing.T) {
-	dir := filepath.Join("../../../../lang/go/test/regsrv/registry")
+	dir := registryFixture
 	srv := httptest.NewServer(Handler(dir))
 	defer srv.Close()
 

@@ -195,6 +195,10 @@ func TestBuildNativeEndToEnd(t *testing.T) {
 		t.Skipf("no cmd/go module context: %v", err)
 	}
 	_ = moduleDir
+	// A native build compiles inside the cmd/go module tree and reaches the
+	// sibling modules through its replace lines: a checkout. The module
+	// cache's copy of cmd/go answers for the module above and is neither.
+	fromRepo(t, filepath.Join(repoRoot, "core", "go"))
 
 	dir := t.TempDir()
 	src := write(t, dir, "p.boru", "add 1 2")

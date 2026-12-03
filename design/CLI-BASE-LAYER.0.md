@@ -648,7 +648,7 @@ moving data across the bridge.
 | Go version | `go 1.24.7`, out of support. | `go 1.27.0` (ruling 3). No `toolchain` lines. |
 | Documentation | No package comment on `core`, `parser` or `lang`; no `Example` function anywhere; no README in any module directory (pkg.go.dev shows the module's own). | Package comments; a README per published module; `Example` tests for the embedding path at each tier — compiled and run by CI, so they cannot rot. |
 | Surface | `core`: 1,058 exported top-level names, 470 methods, 493 fields, one package, no `internal/`†. `basic`: 638, mostly re-exports†. | Not reduced in this plan. `host` is the supported surface; `core` is documented as the kernel, free to change under `v0`. The release workflow prints an API diff (`apidiff`) so a break is seen before the tag. |
-| Tests from the module cache | `core/go` and `basic/go` tests read `../spec`, which is outside the module zip: `go test` of the dependency fails. | Corpus tests skip when the corpus is absent. |
+| Tests from the module cache | Thirty-four tests, in every module but `check/go`, read what is outside the module zip — the spec corpus beside `core/go`, `parser/go` and `basic/go`, the example apps, a fixture of another module's — or build inside the module's own tree: `go test` of the dependency fails. | Such a test asks for its path through `fromRepo` and is skipped where the repository is not around the module (inside it, a missing path fails). `make test-modcache` runs each module's tests from a module cache: the small modules on every pull request, all of them in the daily build a release waits for. |
 | Linkage | tier 1 is dynamic (§2.2). | §3.6. |
 | Platforms | kernel tiers build for linux, darwin, windows (amd64, arm64), freebsd, js/wasm and wasip1; nothing builds for 32-bit. | Fix the constants; a CI job cross-compiles the tier examples for the supported list, which the READMEs state. |
 | Concurrency | stated only in `fork.go`'s comments. | In the package documentation, with the race test that backs it. |
@@ -775,7 +775,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | `licence` | Root `LICENSE` | every module zip built from the tree contains it |
 | `go-127` | `go 1.27.0` everywhere; CI on the newest 1.27; the vulnerability step blocking, and `x/text` raised to clear what it finds | CI green; the step fails on a reachable finding in a dependency |
 | `deps-1` | Dependency pass 1 (§9) | `govulncheck` on the `boru` binary: 0 reachable |
-| `corpus-skip` | Corpus tests skip outside the repository | `go test` of each module from a module cache passes |
+| `corpus-skip` | Tests that read beyond their module skip outside the repository; the lane that tests each module from a module cache (§8) | `go test` of each module from a module cache passes |
 | `bridge` | The Go bridge (NUR532) | the record's table gives lists, maps and numbers, or an error; 200 calls, one key order |
 | `no-crash` | The process-ending programs (NUR528, NUR498, NUR527) and the survival lane | each of the three is a boru error; the lane runs daily |
 | `lib-docs` | Package comments, module READMEs, `Example` tests, the concurrency paragraph — for the modules that exist, and with each new module as it lands | pkg.go.dev would render each module; examples run in CI |

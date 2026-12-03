@@ -19,6 +19,11 @@ name: Daily build
 #     basic, the engine port — with the cross-engine differential, which
 #     skips wherever eng/ts is not installed and so never ran in CI before.
 #     Each is a scripts/ci-steps.sh step, runnable locally.
+#   - Every published module's tests from a module cache (a PR runs the
+#     four small modules): lang/go and cmd/go are minutes there, on a cold
+#     build of every dependency. A release is cut only from a commit this
+#     workflow passed (scripts/release-gate.sh), so no tag is made of a
+#     module whose tests fail for whoever requires it.
 #   - The report: every fuzz finding becomes a `fuzz` issue (one per
 #     distinct shrunk program, never closed by a green day), and the
 #     workflow keeps one `ci-health` issue, "Daily build is failing", open
@@ -116,6 +121,16 @@ jobs:
           cache-name: syntax-matrix
       - run: scripts/ci-steps.sh syntax-matrix
 
+  modcache:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          cache-name: modcache-all
+      - run: scripts/ci-steps.sh test-modcache
+
   typescript:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -154,7 +169,7 @@ jobs:
   # Issues speak for main only: a run on a branch (the dispatch above) is
   # that branch's own business, and its report is in its summary.
   report:
-    needs: [platform-regressions, full-suite, fuzz, race, syntax-matrix, typescript]
+    needs: [platform-regressions, full-suite, fuzz, modcache, race, syntax-matrix, typescript]
     if: always() && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:

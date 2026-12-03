@@ -28,7 +28,7 @@ func TestStreamDump(t *testing.T) {
 		// dump path stays covered.
 		outFile = filepath.Join(t.TempDir(), "streams.tsv")
 	}
-	specDir := filepath.Join("..", "..", "eng", "spec")
+	specDir := fromRepo(t, filepath.Join(repoRoot, "eng", "spec"))
 	entries, err := os.ReadDir(specDir)
 	if err != nil {
 		t.Fatalf("read spec dir: %v", err)

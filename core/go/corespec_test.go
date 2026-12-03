@@ -2824,7 +2824,7 @@ func mapA1Pattern() Value {
 }
 
 func TestCoreSpec(t *testing.T) {
-	entries, err := os.ReadDir(coreSpecDir)
+	entries, err := os.ReadDir(fromRepo(t, coreSpecDir))
 	if err != nil {
 		t.Fatalf("read %s: %v", coreSpecDir, err)
 	}
@@ -2903,7 +2903,7 @@ func TestCoreProbe(t *testing.T) {
 // so both suites stay green while the difference stays visible. Same
 // discipline as parser/spec/divergent.tsv.
 func TestCoreSpecDivergent(t *testing.T) {
-	path := filepath.Join(coreSpecDir, coreSpecDivergentFile)
+	path := filepath.Join(fromRepo(t, coreSpecDir), coreSpecDivergentFile)
 	rows := parseCoreSpec(t, path)
 	if len(rows) == 0 {
 		// The debt is paid. Kept as a live assertion rather than deleted:
@@ -2956,7 +2956,7 @@ func TestCoreSpecDivergent(t *testing.T) {
 const coreSpecNUR407Rows = 2
 
 func TestCoreSpecTailCallsUnobservable(t *testing.T) {
-	entries, err := os.ReadDir(coreSpecDir)
+	entries, err := os.ReadDir(fromRepo(t, coreSpecDir))
 	if err != nil {
 		t.Fatalf("read %s: %v", coreSpecDir, err)
 	}
