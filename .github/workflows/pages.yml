@@ -33,9 +33,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The published playground is a binary: build it with the newest
+      # patch release of the modules' Go line, as CI does
+      # (scripts/go-version.sh), so it carries every standard-library fix.
+      - name: Choose the Go release
+        id: go
+        run: |
+          version=$(scripts/go-version.sh)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
       - uses: actions/setup-go@v5
         with:
-          go-version-file: lang/go/go.mod
+          go-version: ${{ steps.go.outputs.version }}
+          check-latest: true
           # The action's own cache is OFF: see the cache step below.
           cache: false
 

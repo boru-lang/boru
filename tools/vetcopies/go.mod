@@ -4,7 +4,7 @@
 // so its statements stay out of the repo-wide ADR-008 coverage universe.
 module github.com/boru-lang/boru/tools/vetcopies
 
-go 1.24.7
+go 1.27.0
 
 require golang.org/x/tools v0.38.0
 

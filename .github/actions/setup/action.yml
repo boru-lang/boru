@@ -25,25 +25,46 @@ inputs:
     default: 'false'
   go-version:
     description: >
-      the Go toolchain to install: empty (the default) takes the module's
-      minimum from lang/go/go.mod; a job exercising a CURRENT compiler
-      passes `stable`, a platform matrix passes its own entry
+      the Go toolchain to install: empty (the default) is the newest patch
+      release of the modules' minimum Go line (scripts/go-version.sh:
+      `go 1.27.0` in lang/go/go.mod gives 1.27.x); a job exercising the
+      CURRENT compiler passes `stable`
     default: ''
   lint-version:
     description: >
-      the golangci-lint release to install when tools has lint; the default
-      is the version `make lint` documents
-    default: 'v2.5.0'
+      the golangci-lint release to install when tools has lint. It must
+      read the export data the installed Go writes: Go 1.27 writes version
+      5, which x/tools reads from v0.50.0 — the release golangci-lint
+      v2.14.0 vendors (v2.13.2's v0.49.0 stops at 4 and fails every
+      module's typecheck)
+    default: 'v2.14.0'
 runs:
   using: composite
   steps:
+    # Which Go: scripts/go-version.sh says, and why — the newest patch
+    # release of the line the modules' `go` directive names, unless the job
+    # asks for another.
+    - name: Choose the Go release
+      id: go
+      shell: bash
+      env:
+        ASKED: ${{ inputs.go-version }}
+      # An assignment, so a go-version.sh that fails fails the step: an
+      # empty version would have setup-go fall back, silently, to whatever
+      # Go the runner image carries.
+      run: |
+        version=${ASKED:-$(scripts/go-version.sh)}
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+
     - uses: actions/setup-go@v5
       with:
-        # go-version wins over go-version-file when both are given, with a
-        # warning; blank the file when a version is asked for so the log
-        # stays clean.
-        go-version: ${{ inputs.go-version }}
-        go-version-file: ${{ inputs.go-version == '' && 'lang/go/go.mod' || '' }}
+        go-version: ${{ steps.go.outputs.version }}
+        # Resolve `1.27.x` and `stable` against the published releases, not
+        # against whatever the runner image happens to have cached: an
+        # image lags a patch release by up to a week, and the vulnerability
+        # gate would list that release's fixes as standard-library findings
+        # until the image caught up.
+        check-latest: true
         # The action's own cache is OFF: it keys on a go.sum at the
         # repository ROOT, and this go.work workspace has none, so it
         # cached nothing. The two caches below are the replacement.
@@ -107,7 +128,7 @@ runs:
     # The release binary, not `go install`: building golangci-lint from
     # source is 85 s on a cold build cache (the first run under a new
     # cache key, or after an eviction), the download is three seconds
-    # either way. Pinned to the version `make lint` documents.
+    # either way. Pinned by the lint-version input above.
     - name: Install golangci-lint
       if: contains(inputs.tools, 'lint')
       shell: bash

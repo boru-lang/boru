@@ -661,7 +661,8 @@ moving data across the bridge.
 
 **Go.** The supported releases are 1.27 (1.27.4) and 1.26 (1.26.11).
 The floor is **1.27** (ruling 3): every `go.mod` says `go 1.27.0`, CI
-builds with the newest 1.27 patch release, and 1.28 joins CI when it
+builds with the newest 1.27 patch release (one job stays on 1.27.0
+itself, to keep the directive honest), and 1.28 joins CI when it
 ships. On 1.27.4 every module's tests pass today — core, parser, check,
 basic, the 13 packages of `lang`, the 41 of `cmd`. Most workflows take
 their Go version from `lang/go/go.mod`, so they build with 1.24.7, and
@@ -681,9 +682,11 @@ library's, as its comment says.
 versions. In the order the plan takes them:
 
 1. **First, no behaviour risk:** `x/text` → v0.44.0 (the open
-   vulnerability), `x/sys`, `x/term`, `x/net`, `x/crypto`; `gojq`,
-   `ojg`, `xpath` (patch releases); `go mod tidy` (`creack/pty` is
-   required by `lang` and imported by no non-test file).
+   vulnerability; it goes with the toolchain change, whose blocking
+   step it would otherwise fail), `x/sys`, `x/term`, `x/net`,
+   `x/crypto`; `gojq`, `ojg`, `xpath` (patch releases); `go mod tidy`
+   (`creack/pty` is required by `lang` and imported by no non-test
+   file).
 2. **Its own change:** the tabnas family the parser stands on —
    `jsonic` v0.6.2 → v0.7.12, `parser` v0.8.3 → v0.12.21, `json`
    v0.5.2 → v0.5.20. The parser module is gated at 100% coverage with a
@@ -702,7 +705,11 @@ versions. In the order the plan takes them:
 **Staying current.** There is no Dependabot or Renovate configuration.
 Add grouped weekly update PRs, make the vulnerability step blocking
 once the toolchain change lands, and run it on a schedule against the
-last release as well as main.
+last release as well as main. Blocking means a reachable finding in a
+dependency fails the run: its fix is a `go.mod` here. One in the
+standard library is listed and does not fail, because its fix is the Go
+release a binary is built with; on the newest patch release that list
+is empty, and one that stays says the line has gone out of support.
 
 ---
 
@@ -764,7 +771,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | | Change | Done when |
 |---|---|---|
 | `licence` | Root `LICENSE` | every module zip built from the tree contains it |
-| `go-127` | `go 1.27.0` everywhere; CI on the newest 1.27; the vulnerability step blocking | CI green; the step fails on a reachable finding |
+| `go-127` | `go 1.27.0` everywhere; CI on the newest 1.27; the vulnerability step blocking, and `x/text` raised to clear what it finds | CI green; the step fails on a reachable finding in a dependency |
 | `deps-1` | Dependency pass 1 (§9) | `govulncheck` on the `boru` binary: 0 reachable |
 | `corpus-skip` | Corpus tests skip outside the repository | `go test` of each module from a module cache passes |
 | `bridge` | The Go bridge (NUR532) | the record's table gives lists, maps and numbers, or an error; 200 calls, one key order |

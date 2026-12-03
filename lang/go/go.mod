@@ -1,12 +1,13 @@
 module github.com/boru-lang/boru/lang/go
 
-go 1.24.7
+go 1.27.0
 
 require (
 	github.com/antchfx/xpath v1.3.6
 	github.com/boru-lang/boru/basic/go v0.0.0
 	github.com/boru-lang/boru/check/go v0.0.0
 	github.com/boru-lang/boru/core/go v0.0.0
+	github.com/boru-lang/boru/parser/go v0.0.0
 	github.com/cockroachdb/apd/v3 v3.2.3
 	github.com/creack/pty v1.1.24
 	github.com/fsnotify/fsnotify v1.10.1
@@ -30,30 +31,26 @@ require (
 	github.com/tabnas/yaml/go v0.5.2
 	github.com/tabnas/zon/go v0.5.2
 	github.com/voxgig/model/go v0.1.3-0.20260622172642-ee04212555c1
+	github.com/voxgig/struct/go v0.1.2
+	github.com/voxgig/udk/go v0.1.2
+	golang.org/x/sys v0.38.0
 	golang.org/x/term v0.36.0
-	golang.org/x/text v0.21.0
+	golang.org/x/text v0.44.0
 	modernc.org/sqlite v1.46.1
 )
 
 require (
+	github.com/dustin/go-humanize v1.0.1 // indirect
+	github.com/google/uuid v1.6.0 // indirect
 	github.com/itchyny/timefmt-go v0.1.8 // indirect
+	github.com/mattn/go-isatty v0.0.20 // indirect
+	github.com/ncruces/go-strftime v1.0.0 // indirect
+	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
 	github.com/tabnas/bnf/go v0.1.2 // indirect
 	github.com/tabnas/directive/go v0.5.2 // indirect
 	github.com/tabnas/hoover/go v0.3.2 // indirect
 	github.com/tabnas/path/go v0.3.2 // indirect
-)
-
-require (
-	github.com/boru-lang/boru/parser/go v0.0.0
-	github.com/dustin/go-humanize v1.0.1 // indirect
-	github.com/google/uuid v1.6.0 // indirect
-	github.com/mattn/go-isatty v0.0.20 // indirect
-	github.com/ncruces/go-strftime v1.0.0 // indirect
-	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
-	github.com/voxgig/struct/go v0.1.2
-	github.com/voxgig/udk/go v0.1.2
 	golang.org/x/exp v0.0.0-20251023183803-a4bb9ffd2546 // indirect
-	golang.org/x/sys v0.38.0
 	modernc.org/libc v1.67.6 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.11.0 // indirect

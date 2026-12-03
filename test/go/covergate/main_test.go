@@ -100,10 +100,26 @@ func TestPctEmptyIsFull(t *testing.T) {
 }
 
 func TestBlockStart(t *testing.T) {
-	got := blockStart("github.com/boru-lang/boru/eng/go/a.go:42.7,45.3")
-	want := pragmaKey{"github.com/boru-lang/boru/eng/go/a.go", 42}
-	if got != want {
-		t.Errorf("blockStart = %+v, want %+v", got, want)
+	file, start := blockStart("github.com/boru-lang/boru/eng/go/a.go:42.7,45.3")
+	if file != "github.com/boru-lang/boru/eng/go/a.go" || start != (srcPos{42, 7}) {
+		t.Errorf("blockStart = %q %+v, want the file and 42.7", file, start)
+	}
+}
+
+func TestSrcPosBefore(t *testing.T) {
+	cases := []struct {
+		a, b srcPos
+		want bool
+	}{
+		{srcPos{1, 9}, srcPos{2, 1}, true},  // an earlier line, whatever the column
+		{srcPos{2, 1}, srcPos{1, 9}, false}, // a later line
+		{srcPos{3, 4}, srcPos{3, 5}, true},  // the same line: the column decides
+		{srcPos{3, 5}, srcPos{3, 5}, false}, // a position is not before itself
+	}
+	for _, c := range cases {
+		if got := c.a.before(c.b); got != c.want {
+			t.Errorf("%+v before %+v = %v, want %v", c.a, c.b, got, c.want)
+		}
 	}
 }
 
@@ -136,8 +152,8 @@ func TestScanPragmas(t *testing.T) {
 	if err != nil {
 		t.Fatalf("scanPragmas: %v", err)
 	}
-	if len(pr) != 1 || pr[pragmaKey{"github.com/boru-lang/boru/eng/go/a.go", 2}] != "dead arm" {
-		t.Fatalf("pragmas = %v, want line 2 -> 'dead arm'", pr)
+	if got := pr[pragmaKey{"github.com/boru-lang/boru/eng/go/a.go", 2}]; len(pr) != 1 || got == nil || got.reason != "dead arm" || len(got.bodies) != 0 {
+		t.Fatalf("pragmas = %v, want line 2 -> 'dead arm', opening no body", pr)
 	}
 
 	// A marker with no reason is rejected.
@@ -230,8 +246,8 @@ func TestPragmaExcludes(t *testing.T) {
 	}
 	// Exclude lang/go's uncovered block via a pragma on its opening line;
 	// the remaining tree is fully covered, so 6/6.
-	pragmas := map[pragmaKey]string{
-		{"github.com/boru-lang/boru/lang/go/b.go", 1}: "dead",
+	pragmas := map[pragmaKey]*pragma{
+		{"github.com/boru-lang/boru/lang/go/b.go", 1}: {reason: "dead"},
 	}
 	perModule, all, ex := tallyModules(blocks, pragmas)
 	if _, ok := perModule["lang/go"]; ok {
@@ -245,18 +261,20 @@ func TestPragmaExcludes(t *testing.T) {
 	}
 
 	// A pragma whose line's blocks are all covered is reported for removal.
-	covered := map[pragmaKey]string{
-		{"github.com/boru-lang/boru/eng/go/a.go", 1}: "dead",
+	covered := map[pragmaKey]*pragma{
+		{"github.com/boru-lang/boru/eng/go/a.go", 1}: {reason: "dead"},
 	}
 	if _, _, ex := tallyModules(blocks, covered); len(ex.nowCovered) != 1 {
 		t.Errorf("nowCovered = %v, want the covered a.go line", ex.nowCovered)
 	}
-	// A pragma line that opens no profiled block is reported as stale.
-	stale := map[pragmaKey]string{
-		{"github.com/boru-lang/boru/eng/go/gone.go", 9}: "dead",
+	// A pragma line that marks no profiled block is reported as stale —
+	// whether it opens no body at all, or a body no block starts in.
+	stale := map[pragmaKey]*pragma{
+		{"github.com/boru-lang/boru/eng/go/gone.go", 9}: {reason: "dead"},
+		{"github.com/boru-lang/boru/eng/go/a.go", 9}:    {reason: "dead", bodies: []body{{srcPos{9, 4}, srcPos{12, 2}}}},
 	}
-	if _, _, ex := tallyModules(blocks, stale); len(ex.stale) != 1 {
-		t.Errorf("stale = %v, want the gone.go entry", ex.stale)
+	if _, _, ex := tallyModules(blocks, stale); len(ex.stale) != 2 {
+		t.Errorf("stale = %v, want the gone.go entry and the empty body in a.go", ex.stale)
 	}
 
 	// Line collision: a pragma line holding BOTH a covered reaching block
@@ -269,7 +287,7 @@ func TestPragmaExcludes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cp := map[pragmaKey]string{{"github.com/boru-lang/boru/eng/go/c.go", 5}: "guard"}
+	cp := map[pragmaKey]*pragma{{"github.com/boru-lang/boru/eng/go/c.go", 5}: {reason: "guard"}}
 	_, cAll, cEx := tallyModules(collide, cp)
 	if len(cEx.nowCovered) != 0 || len(cEx.stale) != 0 {
 		t.Errorf("collision: nowCovered=%v stale=%v, want none", cEx.nowCovered, cEx.stale)

@@ -15,6 +15,16 @@
 // stale on every refactor above a guard). A reason is mandatory: it is the
 // proof the block is unreachable. See design/COVERAGE-ALLOWLIST.10.md.
 //
+// What the comment excludes is read from the SOURCE, not from where the
+// cover tool happens to start a block: the body that opens on the comment's
+// line — an `if`, `else`, `for`, function or plain block by its brace, a
+// `case` or `default` clause by its colon — provided nothing ever entered
+// it, and any block that starts on the line itself (a marked statement).
+// The cover tool's own ranges moved in Go 1.27: a block used to start at
+// its opening brace, on the guard's line, and now starts at its first
+// statement, a line or more below, and is split wherever a comment or a
+// blank line interrupts it. Both layouts read the same here.
+//
 // Usage (normally via `make cover-gate`):
 //
 //	covergate -threshold 100 -root . coverage/*.xout
@@ -25,6 +35,7 @@ import (
 	"bytes"
 	"flag"
 	"fmt"
+	"go/ast"
 	"go/parser"
 	"go/token"
 	"io"
@@ -41,10 +52,10 @@ var osExit = os.Exit
 
 const modulePrefix = "github.com/boru-lang/boru/"
 
-// pragmaMarker is the inline comment that excludes the coverage block(s)
-// opening on its line from the floor. The text after it is the REQUIRED
-// reason — the proof the guard is unreachable; covergate rejects a bare
-// marker.
+// pragmaMarker is the inline comment that excludes the never-entered body
+// opening on its line, and any uncovered block starting on it, from the
+// floor. The text after it is the REQUIRED reason — the proof the guard is
+// unreachable; covergate rejects a bare marker.
 const pragmaMarker = "//covergate:allow"
 
 // block is one profile entry's statement weight and best-seen hit count.
@@ -123,37 +134,61 @@ func moduleOf(file string) string {
 }
 
 // pragmaKey identifies a source line by instrumented file path and 1-based
-// line number — the granularity at which a `//covergate:allow` comment
-// excludes the coverage block(s) that OPEN on that line.
+// line number — the granularity at which a `//covergate:allow` comment is
+// written.
 type pragmaKey struct {
 	file string
 	line int
 }
 
-// blockStart maps a profile block key (file:sl.sc,el.ec) to the pragmaKey of
-// its opening line. Go's cover tool anchors a block at the line where it
-// begins, which is where the `//covergate:allow` comment sits.
-func blockStart(key string) pragmaKey {
+// srcPos is a position in a source file as the cover tool writes one:
+// 1-based line and 1-based byte column.
+type srcPos struct{ line, col int }
+
+func (a srcPos) before(b srcPos) bool {
+	return a.line < b.line || (a.line == b.line && a.col < b.col)
+}
+
+// body is one syntactic block, the half-open source region [open, end): a
+// brace-delimited statement block from its `{` to its `}`, or a case or
+// default clause from its colon to the end of its last statement. What
+// makes it a body is that its first statement runs whenever anything in it
+// does — so the braces of a `switch` or a `select` are not one: they hold
+// clauses, and the first clause says nothing about the others.
+type body struct{ open, end srcPos }
+
+// pragma is one `//covergate:allow` comment: the reason it gives, and the
+// bodies that open on its line (none, for a comment on a plain statement).
+type pragma struct {
+	reason string
+	bodies []body
+}
+
+// blockStart maps a profile block key (file:sl.sc,el.ec) to its file and
+// the position its range starts at.
+func blockStart(key string) (string, srcPos) {
 	i := strings.LastIndexByte(key, ':')
 	rng := key[i+1:] // sl.sc,el.ec
-	line, _ := strconv.Atoi(rng[:strings.IndexByte(rng, '.')])
-	return pragmaKey{key[:i], line}
+	dot := strings.IndexByte(rng, '.')
+	line, _ := strconv.Atoi(rng[:dot])
+	col, _ := strconv.Atoi(rng[dot+1 : strings.IndexByte(rng, ',')])
+	return key[:i], srcPos{line, col}
 }
 
 // scanPragmas parses every source file referenced by the merged blocks and
 // records the lines whose trailing comment IS a `//covergate:allow` marker,
-// mapped to the reason that follows. Detection is comment-token exact (via
-// go/parser), not a substring scan — so covergate's own documentation of the
-// marker, and the marker's appearance inside string literals, are correctly
-// ignored. A marker with no reason is a hard error: an exclusion must carry
-// its proof. Out-of-repo files (bucketed "other") hold no pragmas and are
-// skipped.
-func scanPragmas(root string, blocks map[string]block) (map[pragmaKey]string, error) {
+// with the reason that follows and the bodies that open on that line.
+// Detection is comment-token exact (via go/parser), not a substring scan — so
+// covergate's own documentation of the marker, and the marker's appearance
+// inside string literals, are correctly ignored. A marker with no reason is
+// a hard error: an exclusion must carry its proof. Out-of-repo files
+// (bucketed "other") hold no pragmas and are skipped.
+func scanPragmas(root string, blocks map[string]block) (map[pragmaKey]*pragma, error) {
 	files := map[string]struct{}{}
 	for key := range blocks {
 		files[key[:strings.LastIndexByte(key, ':')]] = struct{}{}
 	}
-	out := map[pragmaKey]string{}
+	out := map[pragmaKey]*pragma{}
 	for f := range files {
 		rel, ok := strings.CutPrefix(f, modulePrefix)
 		if !ok {
@@ -164,19 +199,63 @@ func scanPragmas(root string, blocks map[string]block) (map[pragmaKey]string, er
 		if err != nil {
 			return nil, fmt.Errorf("covergate: pragma scan: %w", err)
 		}
+		// Physical positions, as the cover tool records them: a //line
+		// directive moves neither.
+		at := func(p token.Pos) srcPos {
+			pp := fset.PositionFor(p, false)
+			return srcPos{pp.Line, pp.Column}
+		}
+		marked := false
 		for _, cg := range af.Comments {
 			for _, c := range cg.List {
 				if !strings.HasPrefix(c.Text, pragmaMarker) {
 					continue
 				}
-				line := fset.Position(c.Slash).Line
+				line := at(c.Slash).line
 				reason := strings.TrimSpace(c.Text[len(pragmaMarker):])
 				if reason == "" {
 					return nil, fmt.Errorf("covergate: %s:%d: %s needs a reason", f, line, pragmaMarker)
 				}
-				out[pragmaKey{f, line}] = reason
+				out[pragmaKey{f, line}] = &pragma{reason: reason}
+				marked = true
 			}
 		}
+		if !marked {
+			continue
+		}
+		// The bodies that open on a marked line. A parent is visited before
+		// its children, so a switch or select has named its braces by the
+		// time they come up.
+		clauseHolder := map[*ast.BlockStmt]bool{}
+		ast.Inspect(af, func(n ast.Node) bool {
+			var open, end token.Pos
+			switch n := n.(type) {
+			case *ast.SwitchStmt:
+				clauseHolder[n.Body] = true
+				return true
+			case *ast.TypeSwitchStmt:
+				clauseHolder[n.Body] = true
+				return true
+			case *ast.SelectStmt:
+				clauseHolder[n.Body] = true
+				return true
+			case *ast.BlockStmt:
+				if clauseHolder[n] {
+					return true
+				}
+				open, end = n.Lbrace, n.Rbrace
+			case *ast.CaseClause:
+				open, end = n.Colon, n.End()
+			case *ast.CommClause:
+				open, end = n.Colon, n.End()
+			default:
+				return true
+			}
+			if p, ok := out[pragmaKey{f, at(open).line}]; ok {
+				p.bodies = append(p.bodies, body{at(open), at(end)})
+			}
+			return true
+		})
 	}
 	return out, nil
 }
@@ -186,44 +265,111 @@ type tally struct{ covered, total int }
 
 // exclusions reports how the pragmas interacted with the merged blocks: how
 // many statements (across how many blocks) they removed from the denominator,
-// and the pragma LINES that are either already fully covered (every block on
-// the line is covered — the guard became reachable, so remove the pragma) or
-// that no profiled block opens on (stale). Both are surfaced so the
+// and the pragma LINES that excluded nothing — because what they mark is
+// covered (the guard became reachable, so remove the pragma), or because
+// they mark no profiled block at all (stale). Both are surfaced so the
 // exclusions cannot silently rot.
 type exclusions struct {
 	stmts      int      // statements excluded from the denominator
 	blocks     int      // number of profiled blocks excluded
-	nowCovered []string // pragma lines whose every block is covered
-	stale      []string // pragma lines that open no profiled block
+	nowCovered []string // pragma lines whose marked code is covered
+	stale      []string // pragma lines that mark no profiled block
 }
 
-// tallyModules aggregates merged blocks into per-module and total counters. A
-// `//covergate:allow` pragma on a block's opening line excludes that block
-// from both numerator and denominator ONLY IF the block is UNCOVERED — a
-// covered block sharing the line (e.g. the reaching block of an `if guard {`)
-// is counted normally, so line granularity never over-excludes real coverage.
-// A pragma line that excluded no uncovered block is reported: fully covered
-// (graduate it) if some block opens there, stale if none does.
-func tallyModules(blocks map[string]block, pragmas map[pragmaKey]string) (map[string]tally, tally, exclusions) {
-	perModule := map[string]tally{}
-	var all tally
-	var ex exclusions
-	guarded := map[pragmaKey]bool{} // pragma excluded >=1 uncovered block
-	onLine := map[pragmaKey]bool{}  // pragma line has >=1 profiled block
+// placed is a merged block with its key and the position its range starts at.
+type placed struct {
+	key   string
+	start srcPos
+	block
+}
+
+// tallyModules aggregates merged blocks into per-module and total counters,
+// leaving out what the pragmas exclude. A `//covergate:allow` on a line
+// excludes two things, and only blocks that are UNCOVERED:
+//
+//   - every block inside a body that opens on the line, when nothing entered
+//     that body — its first block, in source order, has no hit. A body that
+//     WAS entered is left whole in the count: the guard is reachable, and
+//     the pragma must not hide whatever it left uncovered deeper in.
+//   - every block that starts on the line: the marked statement of a pragma
+//     that sits on a plain statement, and, in the cover tool's layout before
+//     Go 1.27, the body block itself, which started at its brace.
+//
+// A covered block that shares the line (the block that REACHES an
+// `if guard {`) is counted normally, so line granularity never over-excludes
+// real coverage. A pragma that excluded nothing is reported: now covered
+// (graduate it) if it marks some profiled block, stale if it marks none.
+func tallyModules(blocks map[string]block, pragmas map[pragmaKey]*pragma) (map[string]tally, tally, exclusions) {
+	byFile := map[string][]placed{}
 	for key, b := range blocks {
-		pk := blockStart(key)
-		if _, ok := pragmas[pk]; ok {
-			onLine[pk] = true
-			if b.count == 0 {
-				guarded[pk] = true
-				ex.stmts += b.stmts
-				ex.blocks++
+		file, start := blockStart(key)
+		byFile[file] = append(byFile[file], placed{key, start, b})
+	}
+	for _, bs := range byFile {
+		sort.Slice(bs, func(i, j int) bool { return bs[i].start.before(bs[j].start) })
+	}
+
+	var ex exclusions
+	excluded := map[string]bool{} // block keys a pragma removed
+	exclude := func(b placed) bool {
+		if b.count != 0 {
+			return false
+		}
+		excluded[b.key] = true
+		return true
+	}
+	for pk, p := range pragmas {
+		bs := byFile[pk.file]
+		guarded, marks := false, false
+		for _, b := range bs {
+			if b.start.line == pk.line {
+				marks = true
+				guarded = exclude(b) || guarded
+			}
+		}
+		for _, bd := range p.bodies {
+			// The blocks inside the body: bs is in source order, so they
+			// are one run, and the body's entry is whatever starts where
+			// the run does.
+			lo := sort.Search(len(bs), func(i int) bool { return !bs[i].start.before(bd.open) })
+			hi := sort.Search(len(bs), func(i int) bool { return !bs[i].start.before(bd.end) })
+			if lo >= hi {
 				continue
 			}
-			// A covered block on a pragma line falls through and is tallied.
+			marks = true
+			entered := false
+			for _, b := range bs[lo:hi] {
+				entered = entered || (b.start == bs[lo].start && b.count != 0)
+			}
+			if entered {
+				continue // nothing in it is excluded on this pragma's word
+			}
+			for _, b := range bs[lo:hi] {
+				guarded = exclude(b) || guarded
+			}
 		}
-		file := key[:strings.LastIndexByte(key, ':')]
-		m := moduleOf(file)
+		if guarded {
+			continue
+		}
+		loc := fmt.Sprintf("%s:%d", pk.file, pk.line)
+		if marks {
+			ex.nowCovered = append(ex.nowCovered, loc)
+		} else {
+			ex.stale = append(ex.stale, loc)
+		}
+	}
+	sort.Strings(ex.nowCovered)
+	sort.Strings(ex.stale)
+
+	perModule := map[string]tally{}
+	var all tally
+	for key, b := range blocks {
+		if excluded[key] {
+			ex.stmts += b.stmts
+			ex.blocks++
+			continue
+		}
+		m := moduleOf(key[:strings.LastIndexByte(key, ':')])
 		t := perModule[m]
 		t.total += b.stmts
 		all.total += b.stmts
@@ -233,19 +379,6 @@ func tallyModules(blocks map[string]block, pragmas map[pragmaKey]string) (map[st
 		}
 		perModule[m] = t
 	}
-	for pk := range pragmas {
-		if guarded[pk] {
-			continue
-		}
-		loc := fmt.Sprintf("%s:%d", pk.file, pk.line)
-		if onLine[pk] {
-			ex.nowCovered = append(ex.nowCovered, loc)
-		} else {
-			ex.stale = append(ex.stale, loc)
-		}
-	}
-	sort.Strings(ex.nowCovered)
-	sort.Strings(ex.stale)
 	return perModule, all, ex
 }
 
@@ -303,7 +436,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "covergate: guard marked %s is now covered — remove the pragma: %s\n", pragmaMarker, k)
 	}
 	for _, k := range ex.stale {
-		fmt.Fprintf(stderr, "covergate: %s on a line that opens no profiled block (stale) — remove it: %s\n", pragmaMarker, k)
+		fmt.Fprintf(stderr, "covergate: %s on a line that marks no profiled block (stale) — remove it: %s\n", pragmaMarker, k)
 	}
 	if len(ex.nowCovered) > 0 || len(ex.stale) > 0 {
 		return 1

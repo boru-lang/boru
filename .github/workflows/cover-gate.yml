@@ -40,6 +40,10 @@ jobs:
 
       - uses: actions/setup-go@v5
         with:
+          # The directive itself — `go 1.27.0` installs 1.27.0 — where the
+          # pull-request jobs build with the line's newest patch release
+          # (scripts/go-version.sh): this run is one of the places the
+          # exact minimum is exercised.
           go-version-file: lang/go/go.mod
           # The action's own cache is OFF: see the cache step below.
           cache: false
