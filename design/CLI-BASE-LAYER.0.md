@@ -683,10 +683,12 @@ versions. In the order the plan takes them:
 
 1. **First, no behaviour risk:** `x/text` → v0.44.0 (the open
    vulnerability; it goes with the toolchain change, whose blocking
-   step it would otherwise fail), `x/sys`, `x/term`, `x/net`,
-   `x/crypto`; `gojq`, `ojg`, `xpath` (patch releases); `go mod tidy`
-   (`creack/pty` is required by `lang` and imported by no non-test
-   file).
+   step it would otherwise fail), `x/sys`, `x/term`, `x/crypto`;
+   `gojq`, `ojg`, `xpath` (patch releases); `go mod tidy`. Two things
+   the pass found: no module requires `x/net` (it is in the graph
+   through `x/crypto`, and nothing imports it), and `creack/pty` stays
+   in `lang`, because a test of the terminal words imports it — it
+   leaves with them when `praxis/go` is cut.
 2. **Its own change:** the tabnas family the parser stands on —
    `jsonic` v0.6.2 → v0.7.12, `parser` v0.8.3 → v0.12.21, `json`
    v0.5.2 → v0.5.20. The parser module is gated at 100% coverage with a

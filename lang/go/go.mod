@@ -3,7 +3,7 @@ module github.com/boru-lang/boru/lang/go
 go 1.27.0
 
 require (
-	github.com/antchfx/xpath v1.3.6
+	github.com/antchfx/xpath v1.3.9
 	github.com/boru-lang/boru/basic/go v0.0.0
 	github.com/boru-lang/boru/check/go v0.0.0
 	github.com/boru-lang/boru/core/go v0.0.0
@@ -11,8 +11,8 @@ require (
 	github.com/cockroachdb/apd/v3 v3.2.3
 	github.com/creack/pty v1.1.24
 	github.com/fsnotify/fsnotify v1.10.1
-	github.com/itchyny/gojq v0.12.19
-	github.com/ohler55/ojg v1.28.1
+	github.com/itchyny/gojq v0.12.20
+	github.com/ohler55/ojg v1.28.10
 	github.com/rjrodger/aontu/go v0.1.6
 	github.com/tabnas/abnf/go v0.4.2
 	github.com/tabnas/csv/go v0.5.2
@@ -33,8 +33,8 @@ require (
 	github.com/voxgig/model/go v0.1.3-0.20260622172642-ee04212555c1
 	github.com/voxgig/struct/go v0.1.2
 	github.com/voxgig/udk/go v0.1.2
-	golang.org/x/sys v0.38.0
-	golang.org/x/term v0.36.0
+	golang.org/x/sys v0.50.0
+	golang.org/x/term v0.48.0
 	golang.org/x/text v0.44.0
 	modernc.org/sqlite v1.46.1
 )
@@ -42,8 +42,8 @@ require (
 require (
 	github.com/dustin/go-humanize v1.0.1 // indirect
 	github.com/google/uuid v1.6.0 // indirect
-	github.com/itchyny/timefmt-go v0.1.8 // indirect
-	github.com/mattn/go-isatty v0.0.20 // indirect
+	github.com/itchyny/timefmt-go v0.1.9 // indirect
+	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/ncruces/go-strftime v1.0.0 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
 	github.com/tabnas/bnf/go v0.1.2 // indirect
