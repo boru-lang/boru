@@ -114,7 +114,8 @@ forward collection works underneath.
 
 Until v0.1.0 is tagged, build from a clone (the `cmd/go` module
 carries local `replace` directives, so `go install …@latest` is
-not yet supported):
+not yet supported). It needs Go 1.27 or newer: every module states
+`go 1.27.0` as its minimum.
 
 ```bash
 git clone https://github.com/boru-lang/boru
@@ -204,6 +205,7 @@ make test                            # all modules
 make vet                             # all modules
 make fmt                             # all modules
 make lint                            # all modules (golangci-lint)
+make vuln                            # all modules (govulncheck; fails on a reachable dependency finding)
 
 cd cmd/go && make build              # builds bin/boru
 cd wpg     && make wasm              # builds docs/index.html

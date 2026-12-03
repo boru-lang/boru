@@ -14,7 +14,7 @@ want is to dispatch one word; finish step 7 to get a full REPL.
 ## Prerequisites
 
 A clone of the [boru repo](https://github.com/boru-lang/boru).
-`go 1.24+`. No network access during the build — `core/go/` is a
+Go 1.27 or newer. No network access during the build — `core/go/` is a
 local module imported via a replace directive.
 
 ```
@@ -36,7 +36,7 @@ cd mycalc
 ```
 module example.com/mycalc
 
-go 1.24
+go 1.27.0
 
 require github.com/boru-lang/boru/core/go v0.0.0
 

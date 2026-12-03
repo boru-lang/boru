@@ -1,10 +1,11 @@
 module github.com/boru-lang/boru/cmd/go
 
-go 1.24.7
+go 1.27.0
 
 require (
 	github.com/boru-lang/boru/core/go v0.0.0
 	github.com/boru-lang/boru/lang/go v0.0.0
+	github.com/boru-lang/boru/parser/go v0.0.0
 	github.com/charmbracelet/bubbles v0.21.0
 	github.com/charmbracelet/bubbletea v1.3.10
 	github.com/charmbracelet/huh v0.7.0
@@ -13,23 +14,18 @@ require (
 	github.com/chzyer/readline v1.5.1
 	github.com/tabnas/jsonic/go v0.6.2
 	github.com/voxgig/model/go v0.1.3-0.20260622172642-ee04212555c1
+	github.com/voxgig/udk/go v0.1.2
 	golang.org/x/crypto v0.32.0
 	golang.org/x/sys v0.38.0
 	golang.org/x/term v0.36.0
 )
 
 require (
-	github.com/boru-lang/boru/basic/go v0.0.0 // indirect
-	github.com/boru-lang/boru/check/go v0.0.0 // indirect
-	github.com/fsnotify/fsnotify v1.10.1 // indirect
-	github.com/tabnas/bnf/go v0.1.2 // indirect
-)
-
-require (
 	github.com/antchfx/xpath v1.3.6 // indirect
 	github.com/atotto/clipboard v0.1.4 // indirect
 	github.com/aymanbagabas/go-osc52/v2 v2.0.1 // indirect
-	github.com/boru-lang/boru/parser/go v0.0.0
+	github.com/boru-lang/boru/basic/go v0.0.0 // indirect
+	github.com/boru-lang/boru/check/go v0.0.0 // indirect
 	github.com/catppuccin/go v0.3.0 // indirect
 	github.com/charmbracelet/colorprofile v0.4.1 // indirect
 	github.com/charmbracelet/x/cellbuf v0.0.15 // indirect
@@ -41,6 +37,7 @@ require (
 	github.com/cockroachdb/apd/v3 v3.2.3 // indirect
 	github.com/dustin/go-humanize v1.0.1 // indirect
 	github.com/erikgeiser/coninput v0.0.0-20211004153227-1c3628e74d0f // indirect
+	github.com/fsnotify/fsnotify v1.10.1 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/itchyny/gojq v0.12.19 // indirect
 	github.com/itchyny/timefmt-go v0.1.8 // indirect
@@ -59,6 +56,7 @@ require (
 	github.com/rjrodger/aontu/go v0.1.6 // indirect
 	github.com/sahilm/fuzzy v0.1.1 // indirect
 	github.com/tabnas/abnf/go v0.4.2 // indirect
+	github.com/tabnas/bnf/go v0.1.2 // indirect
 	github.com/tabnas/csv/go v0.5.2 // indirect
 	github.com/tabnas/directive/go v0.5.2 // indirect
 	github.com/tabnas/expr/go v0.5.2 // indirect
@@ -77,10 +75,9 @@ require (
 	github.com/tabnas/yaml/go v0.5.2 // indirect
 	github.com/tabnas/zon/go v0.5.2 // indirect
 	github.com/voxgig/struct/go v0.1.2 // indirect
-	github.com/voxgig/udk/go v0.1.2
 	github.com/xo/terminfo v0.0.0-20220910002029-abceb7e1c41e // indirect
 	golang.org/x/exp v0.0.0-20251023183803-a4bb9ffd2546 // indirect
-	golang.org/x/text v0.23.0 // indirect
+	golang.org/x/text v0.44.0 // indirect
 	modernc.org/libc v1.67.6 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.11.0 // indirect

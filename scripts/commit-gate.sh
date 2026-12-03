@@ -109,7 +109,7 @@ if [ -n "$touched_modules" ]; then
   if command -v golangci-lint > /dev/null; then
     lane "golangci-lint ($touched_modules )" scripts/each-module.sh -m "$touched_modules" golangci-lint run --allow-parallel-runners ./...
   else
-    failed=1; lanes+=("golangci-lint: MISSING — go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.5.0")
+    failed=1; lanes+=("golangci-lint: MISSING — go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0")
   fi
   case " $touched_modules " in *" lang/go "*) lane "lint-assertions" make -s -C lang/go lint-assertions ;; esac
 fi

@@ -78,6 +78,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
+          # The directive itself — `go 1.27.0` installs 1.27.0: the whole
+          # suite on the exact minimum, once a day (the pull-request jobs
+          # build with the line's newest patch release, scripts/go-version.sh).
           go-version-file: lang/go/go.mod
           cache: false
       - run: scripts/ci-steps.sh full-suite

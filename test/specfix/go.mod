@@ -9,7 +9,7 @@
 // three through the facade shim.
 module github.com/boru-lang/boru/test/specfix
 
-go 1.24.7
+go 1.27.0
 
 require (
 	github.com/boru-lang/boru/check/go v0.0.0

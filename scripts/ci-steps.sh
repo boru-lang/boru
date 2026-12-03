@@ -29,7 +29,9 @@
 #   parser-parity | cover-gate-core | race-gates | wasm
 #   cover-check-ci       the merged ADR-008 gate over the profiles the test
 #                        jobs wrote under COVER=1 (coverage/ci/*.xout)
-#   vuln                 govulncheck (advisory: never fails the run)
+#   vuln                 the vulnerability gate (scripts/vuln.sh): fails when
+#                        a module reaches a known vulnerability in a
+#                        dependency; the standard library's are listed
 #   spec                 the Lean specification of the kernel: its lattice
 #                        matches core/go, the model and theorems build, and
 #                        the model answers core/spec (make -C spec check).
@@ -114,7 +116,7 @@ case "$step" in
     else
       echo "==> [ci] spec: SKIPPED — no Lean toolchain on PATH (see spec/README.md); CI runs it"
     fi ;;
-  vuln)            run make vuln || echo "==> [ci] vuln is advisory (see STATIC_ANALYSIS_REPORT.md); continuing" ;;
+  vuln)             run make vuln ;;
   direction-gates)  run make test-direction || echo "==> [ci] the direction lane is red by design until the debt is paid; its table is the output" ;;
   race-modules)     run make test-race ;;
   syntax-matrix)    SPECGEN_FULL=1 run make spec-test ;;

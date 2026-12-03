@@ -27,12 +27,39 @@ marker's appearance in prose (this document, covergate's own doc comment) or
 in a string literal is ignored. The reason after the marker is **mandatory**
 (covergate rejects a bare marker): it is the proof of unreachability.
 
-A pragma excludes the **uncovered** coverage block(s) opening on its line.
+A pragma excludes **uncovered** coverage blocks, and which ones it means
+is read from the source, not from where the cover tool starts a block:
+
+- **the body that opens on its line** — an `if`, `else`, `for`, function
+  or plain block by its brace, a `case` or `default` clause by its colon —
+  when nothing ever entered it (its first block, in source order, has no
+  hit). Every uncovered block inside goes, nested ones included: code
+  inside a body that is never entered is as unreachable as its first
+  line. A body that *was* entered is left whole in the count — the guard
+  is reachable, and the pragma must not hide what it left uncovered
+  deeper in. The braces of a `switch` or a `select` are not a body: they
+  hold clauses, and a first clause that never ran says nothing about the
+  others — mark the clause;
+- **any block that starts on its line** — the marked statement, when the
+  pragma sits on a plain statement such as an unreachable trailing
+  `return`.
+
 Go's cover tool often splits an `if guard {` line into a *reaching* block
 (covered — control gets there) and the *guard-body* block (uncovered — the
 guard never fires); the pragma excludes only the uncovered body and counts
 the covered reaching block normally, so line granularity never over-excludes
 real coverage.
+
+The source is the reference because the cover tool's ranges are not
+stable. Up to Go 1.26 a body's block started at its opening brace, on the
+guard's own line, and "the block opening on the pragma's line" was the
+whole rule. Go 1.27 starts a block at its first statement — a line or
+more below the guard — and splits it wherever a comment or a blank line
+interrupts it, each range carrying the block's full statement count. Under
+the old rule every pragma on a guard went stale at once; the kernel's 76
+exclude the same 91 statements under either layout now
+(`test/go/covergate/layouts_test.go` holds one source and its real profile
+from each).
 
 This replaced the historical line-keyed `test/go/covergate/allowlist.tsv`,
 whose `<file>:<startLine>.<col>,<endLine>.<col>` keys went stale on every
@@ -108,11 +135,12 @@ category reason on each pragma is the durable summary.
 
 `covergate` treats the pragmas as **live**, not fire-and-forget:
 
-- If every block on a pragma's line is **actually covered** by some suite,
-  the gate **fails** and names the line: the guard became reachable, so
-  cover it and delete the pragma ("graduate" it).
-- If a pragma line opens **no** profiled block (a refactor moved the guard
-  off the line, or deleted it), the gate **fails** as stale.
+- If what a pragma marks is **actually covered** by some suite — the body
+  it opens was entered, or every block on its line has a hit — the gate
+  **fails** and names the line: the guard became reachable, so cover it
+  and delete the pragma ("graduate" it).
+- If a pragma marks **no** profiled block (a refactor moved the guard off
+  the line, or deleted it), the gate **fails** as stale.
 
 So the exclusions can only shrink or move deliberately, and — because the
 pragma rides on the guard's line — a line-shifting refactor moves the pragma

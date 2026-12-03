@@ -1,6 +1,6 @@
 module github.com/boru-lang/boru/parser/go
 
-go 1.24.7
+go 1.27.0
 
 require (
 	github.com/boru-lang/boru/core/go v0.0.0

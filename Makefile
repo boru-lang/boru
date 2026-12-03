@@ -260,11 +260,12 @@ lint:
 brand-audit:
 	@./scripts/brand-audit.sh
 
+# vuln — the vulnerability gate: govulncheck over every module, each on its
+# own go.mod. A module that reaches a known vulnerability in a dependency
+# fails; one reached in the standard library is listed (its fix is the Go
+# release a binary is built with). scripts/vuln.sh is the definition.
 vuln:
-	@set -e; for m in $(MODULES); do \
-	  echo "==> vuln $$m"; \
-	  ( cd $$m && govulncheck ./... ); \
-	done
+	@scripts/vuln.sh
 
 # ---- performance baseline ----------------------------------------------
 #

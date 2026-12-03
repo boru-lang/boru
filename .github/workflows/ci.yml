@@ -256,8 +256,10 @@ jobs:
       # jobs' own profiles; cover-gate.yml re-profiles nightly as backstop.
       - run: scripts/ci-steps.sh cover-gate-core
       - run: scripts/ci-steps.sh wasm
-      # Advisory: govulncheck flags standard-library vulns fixed in newer
-      # 1.24.x patch releases — see STATIC_ANALYSIS_REPORT.md.
+      # Blocking: a module that reaches a known vulnerability in a
+      # dependency fails the run. One reached in the standard library is
+      # listed and does not — its fix is the Go release, not a file here
+      # (scripts/vuln.sh says why, and what a list that stays means).
       - run: scripts/ci-steps.sh vuln
 
   # The race gate builds the kernel under -race — a second compile — so it
@@ -269,13 +271,14 @@ jobs:
       - uses: ./.github/actions/setup
       - run: scripts/ci-steps.sh race-gates
 
-  # A current compiler and linter beside the pinned pair in `checks`: a new
+  # The current compiler beside the modules' own Go line in `checks`: a new
   # Go release adds deprecation checks (reflect.Ptr for reflect.Pointer was
-  # one) that the module's minimum Go and the pinned golangci-lint cannot
-  # see, and the host-specific filesystem and terminal code is linted for
-  # darwin and windows, which no ubuntu job compiles otherwise. Cold, the
-  # lint runs long; the setup action's per-job cache brings it under the
-  # ceiling once warm.
+  # one) that the minimum line cannot see — while the two are the same
+  # release this job is `checks` again, and it earns its keep the day the
+  # next one ships — and the host-specific filesystem and terminal code is
+  # linted for darwin and windows, which no ubuntu job compiles otherwise.
+  # Cold, the lint runs long; the setup action's per-job cache brings it
+  # under the ceiling once warm.
   lint-current:
     runs-on: ubuntu-latest
     steps:
@@ -284,11 +287,6 @@ jobs:
         with:
           tools: lint
           go-version: stable
-          # The release must decode the export data `stable` writes: Go
-          # 1.27 writes version 5, which x/tools reads from v0.50.0 — the
-          # release golangci-lint v2.14.0 vendors (v2.13.2's v0.49.0 stops
-          # at 4, and failed every module's typecheck once stable moved).
-          lint-version: v2.14.0
       - run: scripts/ci-steps.sh lint
       # The two targets lint side by side, as the module lint above does;
       # each one's output prints once both are done.
