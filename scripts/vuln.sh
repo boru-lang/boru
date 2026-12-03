@@ -29,6 +29,11 @@
 #
 #   scripts/vuln.sh [-m "dir dir …"]    default: every module the Makefile lists
 #   VULNDB=<url> scripts/vuln.sh        another database (file:// for a local copy)
+#   VULN_HEARTBEAT=<seconds>            how often a running scan says so (20)
+#
+# The report is on stdout. Progress is on stderr: a line as each module's
+# scan ends, and the heartbeat. test/go/docexamples/vulngate_test.go runs
+# this script against recorded scans — the findings a real one seldom shows.
 #
 # The go command on PATH must be the toolchain the modules build with.
 # govulncheck asks it for its version with module mode off — where no
@@ -56,7 +61,20 @@ for tool in govulncheck jq; do
   }
 done
 
-tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+tmp=$(mktemp -d); beat=""
+trap '[ -z "$beat" ] || kill "$beat" 2> /dev/null; rm -rf "$tmp"' EXIT
+
+# The scans run side by side and say nothing until every one is in — over
+# a minute here, and silence that long reads as a hang (AGENTS.md,
+# "Transient tasks report progress"). So: a line on stderr as each
+# module's scan ends, and a heartbeat for the stretch in which none does.
+total=$(printf '%s\n' $modules | grep -c .)
+start=$(date +%s)
+progress() { # progress <what> — how far the scans are
+  local n
+  n=$(find "$tmp" -name '*.rc' | grep -c . || true)
+  echo "==> vuln: $1 [$n/$total modules scanned, $((n * 100 / total))%, $(($(date +%s) - start))s elapsed]" >&2
+}
 
 # scan_one <module dir> — the scan's JSON stream in $tmp/<label>.json, what
 # it wrote to stderr in .err, its exit status in .rc. With -format json the
@@ -71,10 +89,16 @@ scan_one() {
       >> "$tmp/$label.json" 2>> "$tmp/$label.err" || rc=$?
   fi
   echo "$rc" > "$tmp/$label.rc"
+  progress "$dir done"
 }
-export -f scan_one
-export tmp VULNDB
+export -f scan_one progress
+export tmp VULNDB total start
+# The heartbeat's sleep keeps none of this script's output open: killed
+# mid-sleep it would otherwise hold a pipe the caller is reading to its end.
+( while sleep "${VULN_HEARTBEAT:-20}" > /dev/null 2>&1; do progress "scanning"; done ) &
+beat=$!
 printf '%s\n' $modules | xargs -P "$(nproc 2>/dev/null || echo 4)" -I{} bash -c 'scan_one "$1"' _ {}
+kill "$beat" 2> /dev/null; wait "$beat" 2> /dev/null; beat=""
 
 # One line per vulnerability the module reaches, tab-separated:
 #   kind (dep|std)  id  module  version found  version fixed  the vulnerable
@@ -105,6 +129,15 @@ annotate() { # annotate <error|warning> <text> — a GitHub annotation, in CI on
   [ -z "${GITHUB_ACTIONS:-}" ] || echo "::$1 title=vuln::$2"
 }
 
+# fields — a tab-separated stream with its tabs turned into the unit
+# separator, for `IFS=$us read`. Bash reads a tab as whitespace and folds a
+# run of them into one, so an EMPTY field — no fix released, no frame of
+# this repository's code in the trace — would hand its place to the next
+# one: the vulnerable function printed as the fixed version, and `go get`
+# advised with it.
+us=$'\037'
+fields() { tr '\t' "$us"; }
+
 failed=0
 : > "$tmp/dep.all"; : > "$tmp/std.all"
 for m in $modules; do
@@ -127,14 +160,14 @@ for m in $modules; do
   deps=$(grep -c '^dep	' "$tmp/$label.tsv" || true)
   stds=$(grep -c '^std	' "$tmp/$label.tsv" || true)
   echo "==> vuln $m: $deps reached in a dependency, $stds in the standard library"
-  while IFS=$'\t' read -r kind id module found fixed symbol own summary; do
+  while IFS=$us read -r kind id module found fixed symbol own summary; do
     [ "$kind" = dep ] || continue
     failed=1
     echo "    FAIL $id  $module $found${fixed:+, fixed in $fixed} — $summary"
     echo "         $symbol${own:+, reached from $own}"
     annotate error "$m reaches $id in $module $found${fixed:+ (fixed in $fixed)}: $summary"
     printf '%s\t%s\t%s\n' "$id" "$module" "$fixed" >> "$tmp/dep.all"
-  done < "$tmp/$label.tsv"
+  done < <(fields < "$tmp/$label.tsv")
   grep '^std	' "$tmp/$label.tsv" | cut -f2,4,5,8 >> "$tmp/std.all" || true
 done
 
@@ -146,17 +179,25 @@ if [ -s "$tmp/std.all" ]; then
   have=$(cut -f2 "$tmp/std.uniq" | head -1 | sed 's/^v/go/')
   want=$(cut -f3 "$tmp/std.uniq" | grep . | sort -V | tail -1 | sed 's/^v/go/')
   echo "==> vuln: $n reached in the standard library of $have — not a failure: the fix is the Go release a binary is built with${want:+ ($want clears every one that has a fix)}"
-  while IFS=$'\t' read -r id found fixed summary; do
+  while IFS=$us read -r id found fixed summary; do
     if [ -n "$fixed" ]; then fix="fixed in $(echo "$fixed" | sed 's/^v/go/')"; else fix="no fix released"; fi
     echo "    note $id  $fix — $summary"
-  done < "$tmp/std.uniq"
+  done < <(fields < "$tmp/std.uniq")
   annotate warning "$n vulnerabilities reached in the standard library of $have${want:+; $want clears every one that has a fix}"
 fi
 
 if [ "$failed" != 0 ]; then
   if [ -s "$tmp/dep.all" ]; then
     echo "==> vuln: FAILED — reached in a dependency: $(cut -f1 "$tmp/dep.all" | sort -u | paste -sd' ' -). Raise the requirement in each go.mod that carries it:"
-    sort -t"$(printf '\t')" -u -k2,3 "$tmp/dep.all" | awk -F'\t' '!seen[$2]++ { printf "    go get %s@%s\n", $2, ($3 == "" ? "latest" : $3) }'
+    # One requirement per module — the highest version any of its findings
+    # is fixed in — and, apart, what no release fixes: there `go get` has
+    # nothing to offer.
+    for module in $(cut -f2 "$tmp/dep.all" | sort -u); do
+      best=$(awk -F'\t' -v m="$module" '$2 == m && $3 != "" { print $3 }' "$tmp/dep.all" | sort -V | tail -1)
+      open=$(awk -F'\t' -v m="$module" '$2 == m && $3 == "" { print $1 }' "$tmp/dep.all" | sort -u | paste -sd' ' -)
+      [ -z "$best" ] || echo "    go get $module@$best"
+      [ -z "$open" ] || echo "    $module: no release fixes $open — stop reaching it, or replace the dependency"
+    done
   else
     echo "==> vuln: FAILED — a scan did not run"
   fi
