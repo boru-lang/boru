@@ -267,4 +267,4 @@ proposals played out.
 
 ## License
 
-boru is released under the terms of the [MIT License](LICENSE.md).
+boru is released under the terms of the [MIT License](LICENSE).
