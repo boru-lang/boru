@@ -41,3 +41,23 @@ import "boru:vm" ((Vm.check "totally-undefined-word").diagnostics.0).severity	'e
 import "boru:vm" (Vm.check "1 add (((").ok	false	a syntax error is a check finding, not a raised error
 import "boru:vm" ((Vm.check "1 add (((").diagnostics.0).code	'parse_error'	…reported with the parse_error code
 import "boru:vm" (Vm.check "1 add 2  def unused 99").warnings	1	non-fatal findings count as warnings
+#
+# ─────────────────────────────────────────────────────────────────────
+# §6  depth — sandboxes nest as deep as the policy allows. A sandbox is
+#     counted while its program runs; the limit is limits.maxSubEngineDepth,
+#     the SMALLEST on the way down, and 8 where a policy sets none. The
+#     next sandbox past it is refused with evaluation_limit — the bound on
+#     a program that runs itself in a sandbox (NUR536). Vm.run, its named
+#     profiles and Vm.check are each a sandbox; Vm.parse runs nothing.
+import "boru:vm" { scopes: { engine: { words: { default: "allow" } } modules: { words: { default: "allow" } } } limits: { maxSubEngineDepth: 1 } } "7" Vm.run-with	7	one sandbox under a limit of one
+import "boru:vm" { scopes: { engine: { words: { default: "allow" } } modules: { words: { default: "allow" } } } limits: { maxSubEngineDepth: 1 } } 'import "boru:vm" { scopes: { engine: { words: { default: "allow" } } modules: { words: { default: "allow" } } } limits: { maxSubEngineDepth: 1 } } `7` Vm.run-with' Vm.run-with	ERROR:evaluation_limit	a second, inside the first, is past a limit of one
+import "boru:vm" { scopes: { engine: { words: { default: "allow" } } modules: { words: { default: "allow" } } } limits: { maxSubEngineDepth: 2 } } 'import "boru:vm" { scopes: { engine: { words: { default: "allow" } } modules: { words: { default: "allow" } } } limits: { maxSubEngineDepth: 2 } } `7` Vm.run-with' Vm.run-with	7	…and within a limit of two
+import "boru:vm" { scopes: { engine: { words: { default: "allow" } } modules: { words: { default: "allow" } } } limits: { maxSubEngineDepth: 1 } } 'import "boru:vm" { scopes: { engine: { words: { default: "allow" } } modules: { words: { default: "allow" } } } limits: { maxSubEngineDepth: 50 } } `7` Vm.run-with' Vm.run-with	ERROR:evaluation_limit	a sandbox cannot give its program more depth than it was given: the smallest limit on the way down holds
+import "boru:vm" { scopes: { engine: { words: { default: "allow" } } modules: { words: { default: "allow" } } } limits: { maxSubEngineDepth: 2 } } 'import "boru:vm" { scopes: { engine: { words: { default: "allow" } } modules: { words: { default: "allow" } } } limits: { maxSubEngineDepth: 50 } } `7` Vm.run-with' Vm.run-with	7	…and a larger one inside changes nothing while the smaller is not passed
+import "boru:vm" do [ { scopes: { engine: { words: { default: "allow" } } modules: { words: { default: "allow" } } } limits: { maxSubEngineDepth: 1 } } 'import "boru:vm" { scopes: { engine: { words: { default: "allow" } } modules: { words: { default: "allow" } } } limits: { maxSubEngineDepth: 1 } } `7` Vm.run-with' Vm.run-with ] error [ dot code ]	evaluation_limit/q	the refusal is an ordinary error: `do` traps it
+import "boru:vm" { scopes: { engine: { words: { default: "allow" } } modules: { words: { default: "allow" } } } limits: { maxSubEngineDepth: 1 } } 'import "boru:vm" Vm.run `1 add 2`' Vm.run-with	ERROR:evaluation_limit	Vm.run is a sandbox to the depth
+import "boru:vm" { scopes: { engine: { words: { default: "allow" } } modules: { words: { default: "allow" } } } limits: { maxSubEngineDepth: 2 } } 'import "boru:vm" Vm.run `1 add 2`' Vm.run-with	3	…with room, it runs
+import "boru:vm" { scopes: { engine: { words: { default: "allow" } } modules: { words: { default: "allow" } } } limits: { maxSubEngineDepth: 1 } } 'import "boru:vm" (Vm.check `1 add 2`).ok' Vm.run-with	ERROR:evaluation_limit	Vm.check builds a sandbox to analyse in, and is counted
+import "boru:vm" { scopes: { engine: { words: { default: "allow" } } modules: { words: { default: "allow" } } } limits: { maxSubEngineDepth: 2 } } 'import "boru:vm" (Vm.check `1 add 2`).ok' Vm.run-with	true	…with room, it checks
+import "boru:vm" { scopes: { engine: { words: { default: "allow" } } modules: { words: { default: "allow" } } } limits: { maxSubEngineDepth: 1 } } 'import "boru:vm" size (Vm.parse `1 add 2`)' Vm.run-with	3	Vm.parse runs nothing and is no sandbox
+import "boru:vm" (Vm.run "1 add 1") (Vm.run "1 add 1") (Vm.run "1 add 1")	2 2 2	depth is of sandboxes in progress: one after another, each is the first

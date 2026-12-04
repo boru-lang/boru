@@ -80,7 +80,7 @@ func vmNatives(parent *native.Registry) []native.NativeFunc {
 			Name: "vm-run",
 			Signatures: []native.Signature{{
 				Args: []*native.Type{native.TString},
-				Impl: native.Go(func(args []native.Value, _ map[string]native.Value, _ []native.Value, _ *native.Registry) ([]native.Value, error) {
+				Impl: native.Go(func(args []native.Value, _ map[string]native.Value, _ []native.Value, caller *native.Registry) ([]native.Value, error) {
 					code, err := args[0].AsConcreteString()
 					if err != nil {
 						return nil, err
@@ -89,7 +89,7 @@ func vmNatives(parent *native.Registry) []native.NativeFunc {
 					if err != nil {
 						return nil, fmt.Errorf("running Vm.run: load sandbox: %w", err)
 					}
-					return runInSubEngine(parent, code, pol)
+					return runInSubEngine(parent, caller, "Vm.run", code, pol)
 				}),
 				Returns:    []*native.Type{native.TAny},
 				BarrierPos: -1,
@@ -99,7 +99,7 @@ func vmNatives(parent *native.Registry) []native.NativeFunc {
 			Name: "vm-run-sandbox",
 			Signatures: []native.Signature{{
 				Args: []*native.Type{native.TString},
-				Impl: native.Go(func(args []native.Value, _ map[string]native.Value, _ []native.Value, _ *native.Registry) ([]native.Value, error) {
+				Impl: native.Go(func(args []native.Value, _ map[string]native.Value, _ []native.Value, caller *native.Registry) ([]native.Value, error) {
 					code, err := args[0].AsConcreteString()
 					if err != nil {
 						return nil, err
@@ -108,7 +108,7 @@ func vmNatives(parent *native.Registry) []native.NativeFunc {
 					if err != nil {
 						return nil, fmt.Errorf("running Vm.run-sandbox: %w", err)
 					}
-					return runInSubEngine(parent, code, pol)
+					return runInSubEngine(parent, caller, "Vm.run-sandbox", code, pol)
 				}),
 				Returns:    []*native.Type{native.TAny},
 				BarrierPos: -1,
@@ -118,7 +118,7 @@ func vmNatives(parent *native.Registry) []native.NativeFunc {
 			Name: "vm-run-compute",
 			Signatures: []native.Signature{{
 				Args: []*native.Type{native.TString},
-				Impl: native.Go(func(args []native.Value, _ map[string]native.Value, _ []native.Value, _ *native.Registry) ([]native.Value, error) {
+				Impl: native.Go(func(args []native.Value, _ map[string]native.Value, _ []native.Value, caller *native.Registry) ([]native.Value, error) {
 					code, err := args[0].AsConcreteString()
 					if err != nil {
 						return nil, err
@@ -127,7 +127,7 @@ func vmNatives(parent *native.Registry) []native.NativeFunc {
 					if err != nil {
 						return nil, fmt.Errorf("running Vm.run-compute: %w", err)
 					}
-					return runInSubEngine(parent, code, pol)
+					return runInSubEngine(parent, caller, "Vm.run-compute", code, pol)
 				}),
 				Returns:    []*native.Type{native.TAny},
 				BarrierPos: -1,
@@ -173,7 +173,7 @@ func vmNatives(parent *native.Registry) []native.NativeFunc {
 			Name: "vm-run-with",
 			Signatures: []native.Signature{{
 				Args: []*native.Type{native.TString, native.TMap},
-				Impl: native.Go(func(args []native.Value, _ map[string]native.Value, _ []native.Value, _ *native.Registry) ([]native.Value, error) {
+				Impl: native.Go(func(args []native.Value, _ map[string]native.Value, _ []native.Value, caller *native.Registry) ([]native.Value, error) {
 					code, err := args[0].AsConcreteString()
 					if err != nil {
 						return nil, err
@@ -182,7 +182,7 @@ func vmNatives(parent *native.Registry) []native.NativeFunc {
 					if err != nil {
 						return nil, fmt.Errorf("running Vm.run-with: %w", err)
 					}
-					return runInSubEngine(parent, code, pol)
+					return runInSubEngine(parent, caller, "Vm.run-with", code, pol)
 				}),
 				Returns:    []*native.Type{native.TAny},
 				BarrierPos: -1,
@@ -197,12 +197,12 @@ func vmNatives(parent *native.Registry) []native.NativeFunc {
 			Name: "vm-check",
 			Signatures: []native.Signature{{
 				Args: []*native.Type{native.TString},
-				Impl: native.Go(func(args []native.Value, _ map[string]native.Value, _ []native.Value, _ *native.Registry) ([]native.Value, error) {
+				Impl: native.Go(func(args []native.Value, _ map[string]native.Value, _ []native.Value, caller *native.Registry) ([]native.Value, error) {
 					code, err := args[0].AsConcreteString()
 					if err != nil {
 						return nil, err
 					}
-					res, err := checkInSubEngine(parent, code)
+					res, err := checkInSubEngine(parent, caller, code)
 					if err != nil {
 						return nil, err
 					}
@@ -244,12 +244,20 @@ func vmCheckReportReturns(_ []native.Value, _ *native.Registry) []native.Value {
 // PR #99 review feedback). Composing structurally is sound because
 // it routes every dispatch through both policies — there is no
 // path for a child rule to lift a parent deny.
-func runInSubEngine(parent *native.Registry, src string, pol policy.Policy) ([]native.Value, error) {
+//
+// caller is the registry whose engine is running the word — parent itself
+// in the importing program, a fork of it in an `await` branch. What the
+// sandbox nests is counted on caller's stack, and its depth read there.
+func runInSubEngine(parent, caller *native.Registry, word, src string, pol policy.Policy) ([]native.Value, error) {
 	effective := pol
 	if parentPol := native.HostPolicy(parent); parentPol != nil {
 		effective = policy.Compose(parentPol, pol)
 	}
-	subReg, err := newSubEngineRegistry(parent, effective)
+	if err := enterSandbox(caller, word, effective); err != nil {
+		return nil, err
+	}
+	defer caller.LeaveSandbox()
+	subReg, err := newSubEngineRegistry(parent, caller, effective)
 	if err != nil {
 		return nil, err
 	}
@@ -285,22 +293,62 @@ func runInSubEngine(parent *native.Registry, src string, pol policy.Policy) ([]n
 	return []native.Value{stack[len(stack)-1]}, nil
 }
 
+// enterSandbox counts one more sandbox in progress on caller's stack, or
+// refuses it with evaluation_limit where the policy the sandbox would run
+// under allows no more: limits.maxSubEngineDepth, 8 where no policy on the
+// way down sets one (policy.DefaultMaxSubEngineDepth). On nil the caller
+// owes a LeaveSandbox.
+//
+// The limit is the composed policy's, so it is the smallest any enclosing
+// sandbox was given: a sandbox can lower the depth left for what it runs
+// and cannot raise it. It was declared, composed and displayed from the
+// start, and read nowhere — a program that ran itself in a sandbox, with
+// the grant to do so again, was 2,366 sandboxes deep and held 5.9 GB when
+// it was stopped by hand (NUR536). A sandbox is a registry of its own,
+// about 1.6 MB, so the kernel's count of runs is no bound on it in time.
+//
+// The depth is the stack's (core's nesting_levels.go): shared by a sandbox
+// with what it runs, handed on to an `await` branch, and not to a timer's
+// body, which runs when the sandbox that set it is done.
+func enterSandbox(caller *native.Registry, word string, pol policy.Policy) error {
+	limit := policy.DefaultMaxSubEngineDepth
+	if pol != nil {
+		limit = pol.Limits().MaxSubEngineDepth
+	}
+	if depth := caller.SandboxDepth(); depth >= limit {
+		// The count's refusal (core's RefuseLevel): it leaves through every
+		// sandbox on the way out as the one error, whatever word ran each.
+		return caller.RefuseLevel(
+			fmt.Sprintf("%s: sandbox nested %d deep — the policy allows %d (limits.maxSubEngineDepth)",
+				word, depth+1, limit),
+			word,
+			"check for a program that runs itself in a sandbox; the limit is the smallest limits.maxSubEngineDepth "+
+				"of the policies on the way down, and a policy that sets none sets "+
+				fmt.Sprint(policy.DefaultMaxSubEngineDepth))
+	}
+	caller.EnterSandbox()
+	return nil
+}
+
 // newSubEngineRegistry constructs a fresh sub-engine registry under pol,
 // wired with the parent's parser, module resolver, and dynamic help, then
 // marked ready. Shared by run / check so the two stay configured
 // identically — only what they DO with the registry differs.
-func newSubEngineRegistry(parent *native.Registry, pol policy.Policy) (*native.Registry, error) {
+func newSubEngineRegistry(parent, caller *native.Registry, pol policy.Policy) (*native.Registry, error) {
 	subReg, err := newDefaultRegistryWithPolicy(pol)
 	if err != nil {
 		return nil, fmt.Errorf("vm: init sub-engine: %w", err)
 	}
 	subReg.SetParseFunc(parent.ParseFunc)
 	// The sub-program runs inside the word that asked for it — on the
-	// parent's goroutine, further down its stack — so what it nests is
-	// counted where the parent's nesting is, and a program that reaches the
+	// caller's goroutine, further down its stack — so what it nests is
+	// counted where the caller's nesting is, and a program that reaches the
 	// sub-engine word again from inside one is one recursion, not a fresh
-	// allowance a level (core's evalstack.go).
-	subReg.NestUnder(parent)
+	// allowance a level (core's evalstack.go). The caller, not the registry
+	// that imported boru:vm: in an `await` branch the two are different
+	// registries on different goroutines, and counting a branch's sandbox
+	// on the importer's count wrote one count from two goroutines.
+	subReg.NestUnder(caller)
 	// A coverage run armed on the parent records the sub-engine's rows too.
 	subReg.InheritObserveHooks(parent)
 	// Indirect through resolveFn (initialised in init()) so the
@@ -325,8 +373,16 @@ func newSubEngineRegistry(parent *native.Registry, pol policy.Policy) (*native.R
 // under MY capabilities", and it stays safe because the sub-engine can
 // never exceed the parent's policy and check mode suppresses every
 // side-effecting handler anyway (only def/import/type/macro run for real).
-func checkInSubEngine(parent *native.Registry, src string) (native.Value, error) {
-	subReg, err := newSubEngineRegistry(parent, native.HostPolicy(parent))
+//
+// A check is a sandbox for depth, as a run is: it builds the same registry
+// and runs what the check pass runs for real (enterSandbox).
+func checkInSubEngine(parent, caller *native.Registry, src string) (native.Value, error) {
+	pol := native.HostPolicy(parent)
+	if err := enterSandbox(caller, "Vm.check", pol); err != nil {
+		return native.Value{}, err
+	}
+	defer caller.LeaveSandbox()
+	subReg, err := newSubEngineRegistry(parent, caller, pol)
 	if err != nil {
 		return native.Value{}, err
 	}

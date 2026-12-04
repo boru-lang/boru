@@ -251,8 +251,6 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR533](#nur533) | `convert BigDecimal` reads `NaN`, `sNaN` and `Infinity` from a String, where the `0d` literal and the conversion from a Float refuse a decimal that is not finite: the result is a BigDecimal whose canon (`0dNaN`) no parser reads, and that is not `eq` to itself | giving the host bridge its `*apd.Decimal` lift (2026-12-03), against the CLI |
 | [NUR534](#nur534) | A big number crosses the host bridge one way only: `core.FromNative` lifts a `uint64` above the Integer range, a `*big.Int` and a `*apd.Decimal` to a BigInteger and a BigDecimal, and `core.ToNative` hands each back as the String that spells the boru literal (`"0d18446744073709551615"`) | the fix of NUR532 (2026-12-03), against core/go |
 | [NUR535](#nur535) | CRASH: a value nested very deep, or a flex map that holds itself, ends the process wherever Go code walks it: after `def m (flex {a:1}) m set 'self' m drop`, each of `print m`, `canon m`, `m deq m`, `m cmp m`, `sort [m m]`, `inspect m` and an interpolation of it is a Go `fatal error: stack overflow` (exit 2, no boru error), and so is `canon` of a list nested a million deep | the nesting count that closed NUR528: probing what else reaches the Go stack's ceiling (2026-12-03), against the CLI |
-| [NUR536](#nur536) | A sandbox may run a sandbox without end: the policy's `MaxSubEngineDepth` (default 8) is declared, composed and shown, and read nowhere — a program that runs itself through `Vm.run-with` was 2,366 sandboxes deep after 20 s, held 5.9 GB after 40 s and was still going down | the same probing (2026-12-03), against the CLI |
-| [NUR537](#nur537) | A file that imports itself is loaded again at every level, because nothing knows its import is in progress: `import "./self.boru"` inside `self.boru` is refused only when the nesting count runs out — ten thousand loads, 10.3 GB and 57 s later — and `boru check` goes the same way | the same probing (2026-12-03), against the CLI |
 | [NUR538](#nur538) | Concurrent branches that call a function of the same module run on that module's ONE registry: a fork isolates a branch from its parent and its siblings, but a function runs where it was defined — three `TimeUtil.await` branches calling one module's function are 299 data-race reports under the race detector (the module registry's engine pool, tape, args stack, def table and context stack, written from three goroutines) | the nesting count that closed NUR528: checking whose goroutine a count shared between registries belongs to (2026-12-04), against lang/go under `-race` |
 | [NUR539](#nur539) | The context written into a store it holds, or into itself through an older handle, IS written — the refusal of a store written into itself (`store_cycle`) reads layers, and each of those is another layer than the one written — and from then on the context holds itself and loses its writes: after `(context dot __sys dot fs) set s (context)`, `context set q 1 end context has 'q'` is `false`, and so it is after `def c (context) end do [ context set me c ]` | the refusal that closed NUR527: measuring which writes of a store into a store it reaches (2026-12-04), through the shipped words and core/go |
 | [NUR540](#nur540) | A store prints as Go's dump of ONE of its layers, heap addresses among it: after `context set a 1 end context set b 2`, `(context)` — and `canon` of it, an interpolation of it, a diagnostic that shows it — is `Store(&{Ideal/Store map[b:2] map[] 0x17bc93365ec0 <nil> })`: the last write alone, and another text every run | the same measuring (2026-12-04), against the CLI; the Lean specification states no print of a store for this reason |
@@ -260,6 +258,7 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR542](#nur542) | `tany []` answers `Never` and `tall []` answers `Any` — the identities of their folds — where `boru describe` says of each "Errors on an empty list"; no row pins either | Pending — the maintainer's to rule |
 | [NUR543](#nur543) | An error a constructor word raises while `def` collects it is positioned at the `def`: `def X gen [T T] …` points at `def`, `def X (gen [T T] …)` at `gen`; and `gen_without_constructor` has no position in either form | Pending — proposed: resolve by fix |
 | [NUR544](#nur544) | A name read as a map literal's member at the top of a program is reported `unused_def`: `def n 3 end def m {u:n} end m` warns that `n` is never used, where the list `[n]` and a map inside a function body do not — the top-frame constant fold reads the name with the check pass off | Pending — proposed: resolve by fix |
+| [NUR545](#nur545) | Nothing bounds how many branches are alive at once: `await` starts every body it is given, each on a fork of the registry, and a function that awaits two calls to itself — `def f fn [[n:Integer][Any][ TimeUtil.await [[ f (n add 1) ] [ f (n add 1) ]] ]] f 0` — held 1.9 GB after two seconds and was still doubling; every branch of it is within the nesting limit. An `await` over 200,000 bodies and 200,000 pending timers do the same without recursion | bounding a recursion through `await` in depth (which closed NUR536 and NUR537): asking what the bound does not reach (2026-12-04), against the CLI |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -7892,91 +7891,6 @@ not the end of the process.
 
 ---
 
-## NUR536 — a sandbox may run a sandbox without end: the declared depth limit is read nowhere {#nur536}
-
-**Status:** Pending · **Recorded:** 2026-12-03 · measured on the CLI (lang/go) · loud (the process takes memory until the host ends it)
-
-**Rule:** a limit a policy declares is a limit.
-`policy.Limits.MaxSubEngineDepth` "bounds boru:vm nesting depth", and
-where a policy sets none it is 8 (`lang/go/policy/policy.go`
-`DefaultMaxSubEngineDepth`: it "caps boru:vm.run recursion").
-
-**Divergence:** the limit is resolved, composed with a parent's (the
-smaller wins) and displayed, and nothing reads it where a sandbox is
-entered (`lang/go/modules/vm.go` `runInSubEngine`,
-`newSubEngineRegistry`) — `design/MODULE-SECURITY.0.md` §3.6 says so of
-all six fields of `Limits`. A program that runs itself in a sandbox, and
-grants the sandbox what it needs to do the same:
-
-```
-def d '…' import "boru:vm" { scopes: { engine: { words: { default: "allow" } } modules: { words: { default: "allow" } } } } `def d ${canon d} ${d}` Vm.run-with
-```
-
-where `…` is the program's own text from `import` to its end. A variant
-that prints its level was 2,366 sandboxes deep after 20 s; the program
-held 5.9 GB after 40 s and was still going down, more slowly the deeper
-it was. The sandbox's default policy does not allow it — `import
-"boru:vm"` inside `Vm.run` is `permission_denied` — so the program is
-one a host has given the run of the modules, or the host's own.
-
-The nesting count (which closed NUR528) counts a sandbox with its
-caller — one run a level, and under a limit of 200 runs the program
-above is refused 200 sandboxes down — and at its default it is far from
-stopping this in time: a sandbox is a registry of its own, about 1.6 MB
-a level where a nested body's engine is about 40 KB, so the ten
-thousandth run is some 16 GB away.
-
-**Proposed verdict:** resolve by fix — enforce the declared limit where a
-sandbox is entered: a depth handed from the registry that runs the
-sandbox to the one it builds, and a boru error at `MaxSubEngineDepth`.
-
----
-
-## NUR537 — a file that imports itself is loaded again at every level {#nur537}
-
-**Status:** Pending · **Recorded:** 2026-12-03 · measured on the CLI (lang/go) · loud (ten gigabytes and a minute before the refusal, on a host that has them; the end of the process on one that has not)
-
-**Rule:** a program that cannot finish is stopped and told why
-(ADR-005; `evaluation_limit`, `tape_exhausted`), at a cost a host can
-bear: ten thousand bodies nested in each other are refused in half a
-second, at a few hundred megabytes.
-
-**Divergence:** `import` of a file reads it, parses it and runs its body
-on a registry of its own, and nothing records that the file's import is
-already in progress (`lang/go/native/native_module_module.go`
-`loadFileModule`; a file module is never cached). A file that imports
-itself, or two that import each other, is loaded again at every level,
-about 1.1 MB each:
-
-```
-# self.boru
-import "./self.boru"
-export "Self" { a: 1 }
-
-boru run -no-check self.boru   → [boru/evaluation_limit]: evaluation nested too deeply — …     after 57 s, at 10.3 GB
-boru run self.boru             → the check pass loads it the same way first: 6.3 GB after 30 s, still loading
-boru check self.boru           → the same
-
-# a.boru                         # b.boru
-import "./b.boru"                import "./a.boru"
-export "A" { a: 1 }              export "B" { b: 1 }
-
-boru run -no-check a.boru      → the same, two files a round
-```
-
-What ends it is the nesting count that closed NUR528 — a module's body
-is a run, one a level, and the ten-thousandth is refused; before the
-count nothing ended it. A host with less than ten gigabytes to give has
-lost the process by then, and the refusal, where it comes, says that
-evaluation nested too deeply: not that an import did, nor which.
-
-**Proposed verdict:** resolve by fix — `import` knows the files whose
-import is in progress and refuses one met again, with an error that
-names the cycle file by file; and a bound of its own on the length of an
-import chain, for the chain that is not a cycle.
-
----
-
 ## NUR538 — concurrent branches that call into one module run on its one registry {#nur538}
 
 **Status:** Pending · **Recorded:** 2026-12-04 · measured on lang/go under the race detector · silent (undefined behaviour in Go: the run below answered, and nothing says it must)
@@ -8278,3 +8192,53 @@ fault. No spec row pins the warning either way.
 **Proposed verdict:** resolve by fix — the fold notes a use for every
 name its expression reads, as it queues the function bodies it built;
 or the uses are counted where the member is written, before the fold.
+
+---
+
+## NUR545 — nothing bounds how many branches are alive at once {#nur545}
+
+**Status:** Pending · **Recorded:** 2026-12-04 · measured on the CLI (lang/go) · loud (memory until the host ends the process; no boru error)
+
+**Rule:** a program that cannot finish is stopped and told why
+(ADR-005; `evaluation_limit`, `tape_exhausted`), at a cost a host can
+bear. Evaluation that nests is counted where it is entered, and the
+entry past the limit is refused (`core/go/evalstack.go`) — since
+2026-12-04 through an `await` branch too, which counts on from the call
+that waits for it (`Registry.ForkNested`).
+
+**Divergence:** that count is of DEPTH, on one stack. `await` starts
+every body it is given at once, each on a goroutine and a fork of the
+registry (`lang/go/native/native_temporal_await.go` `makeBranchForks`),
+and how many are alive is counted nowhere. A function that awaits two
+calls to itself is within the nesting limit in every branch, and has
+2^n of them alive n levels down:
+
+```
+import "boru:time-util"
+def f fn [[n:Integer][Any][ TimeUtil.await [[ f (n add 1) ] [ f (n add 1) ]] ]]
+f 0                         → 1.9 GB after 2 s, and doubling; stopped by hand
+
+… [ if (n lt 14) [ TimeUtil.await [[ f (n add 1) ] [ f (n add 1) ]] ] [ 0 ] ] …
+(f 0) drop 7                → 7, after 4 s and 927 MB: fourteen levels
+```
+
+Nor does it take a recursion — the fork is the cost, some tens of
+kilobytes each, and a detached one (a timer's) is counted no more than a
+waited one:
+
+```
+size (TimeUtil.await (each ([i:Any] => [ quote [ 1 add 1 ] ]) (range 0 200000)))   → 3.6 GB after 6 s, still starting branches
+for [0 200000] [ (TimeUtil.timeout 3600000 [ 1 ]) drop ] 7                         → 3.1 GB after 5 s, still setting timers
+```
+
+The first is the shape the nesting count exists for — a recursion with
+no end — met in breadth. The other two are a quantity a program asked
+for outright, as `range 0 1000000000` is; they are here because the
+remedy is the same count.
+
+**Proposed verdict:** resolve by fix, the limit being the maintainer's
+to choose — the forks alive in one tree (every fork made from a
+registry and from its forks, waited for or detached) are counted on a
+count the tree shares, and the one past a limit a host can set is
+refused with `evaluation_limit`, as a nesting is. Ten thousand, the run
+limit's number, is some hundreds of megabytes of forks.

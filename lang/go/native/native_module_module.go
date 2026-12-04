@@ -501,6 +501,78 @@ func loadDataFile(parent *Registry, path string) ([]Value, error) {
 	return result, nil
 }
 
+// MaxImportDepth is how many file imports may be in progress at once, one
+// inside another: the file a program imports, the file that one imports,
+// and so on down. A file is a module, and a module is loaded on a registry
+// of its own — about 1.1 MB a level — so a chain of imports holds far more
+// than the bodies nested in it, and the kernel's count of runs
+// (core.DefaultRunDepthLimit) was ten gigabytes away from stopping one
+// (NUR537). A hundred is some hundred megabytes, and several times the
+// deepest chain a program that means it has.
+//
+// A cycle never reaches it: a file whose import is in progress is refused
+// the moment it is met again (import_cycle). This is the bound on a chain
+// that has no end and is not a cycle by name — a directory that is a link
+// to itself, a file that writes the next and imports it.
+const MaxImportDepth = 100
+
+// enterFileImport marks the import of the file at resolved as in progress
+// on r's stack, or refuses it. path is what the loader was given, and what
+// a refusal quotes: the path the program wrote, or the file a module's bare
+// name resolved to. The refusals:
+//
+//   - import_cycle, where the file's import is already in progress. A file
+//     module is run afresh at every import, so one that is met again while
+//     its own body is still running would run that body again, and meet
+//     itself again there. The error names the cycle file by file, from the
+//     file that is met again round to itself.
+//   - evaluation_limit, where MaxImportDepth imports are in progress
+//     already. It leaves the run as the kernel's own refusal of a nesting
+//     does: the one error, under no file's name.
+//
+// On nil the caller owes a LeaveImport. The name a file goes by is its
+// resolved path, cleaned: what the loader reads. Two paths to one file by
+// way of a link are two names — the files are read through the host's file
+// capability, which has no notion of a link — and the depth bound is what
+// ends a chain made of them.
+//
+// "In progress" is the kernel's to know (core's nesting_levels.go): the
+// chain belongs to the stack that is running the importing bodies, is
+// shared by every registry nested on it, starts empty for a timer's body
+// and a process, and is handed on to an await branch.
+func enterFileImport(r *Registry, path, resolved string) error {
+	file := filepath.Clean(resolved)
+	chain := r.ImportsInProgress()
+	for i, inProgress := range chain {
+		if inProgress == file {
+			return r.BoruErrorHint("import_cycle",
+				fmt.Sprintf("import: %q is already being imported — %s",
+					path, importTrail(append(chain[i:], file))),
+				"import",
+				"a file's import runs the file, so a file cannot import itself, directly or through the files it imports; "+
+					"move what the files share into a file that imports neither")
+		}
+	}
+	if len(chain) >= MaxImportDepth {
+		// The count's refusal, so that it leaves as the one error it is: a
+		// hundred imports are on the way out, and each would put its file's
+		// name before it (core's RefuseLevel).
+		return r.RefuseLevel(
+			fmt.Sprintf("import: %q nested %d deep — at most %d imports may be in progress, one inside another: … → %s",
+				path, len(chain)+1, MaxImportDepth, importTrail(append(chain[len(chain)-3:], file))),
+			"import",
+			"each of these files imports the next and none has finished; check for a chain of imports that has no end")
+	}
+	r.EnterImport(file)
+	return nil
+}
+
+// importTrail renders files as a trail, in the order they import each
+// other.
+func importTrail(files []string) string {
+	return strings.Join(files, " → ")
+}
+
 // loadFileModule reads a file, parses it as boru, and runs it as a module.
 // The child module's BaseDir is set to the directory of the loaded file so
 // that relative imports inside it resolve correctly.
@@ -513,6 +585,14 @@ func loadFileModule(parent *Registry, path string) (ModuleDesc, error) {
 	}
 
 	resolved := resolveImportPath(parent, path)
+
+	// The file's import is in progress from here until this function
+	// returns: its body runs below, and what the body imports is loaded
+	// inside it. A file met again on the way is refused before it is read.
+	if err := enterFileImport(parent, path, resolved); err != nil {
+		return ModuleDesc{}, err
+	}
+	defer parent.LeaveImport()
 
 	data, err := EffectiveFileOps(parent).ReadFile(resolved)
 	if err != nil {

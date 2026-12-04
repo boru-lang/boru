@@ -169,6 +169,8 @@ func init() {
 		"tz-offset":     {`TimeUtil.tz-offset (TimeUtil.tz "America/New_York") (TimeUtil.unix 1700000000)   ;# '-05:00'`},
 		"await": {
 			`TimeUtil.await [[1 add 2] [3 add 4]]             ;# [3 7] — run the bodies concurrently, collect in order`,
+			`;# A body is nested where the await stands: a function that calls itself from one is`,
+			`;# refused at the evaluation limit, like any other recursion.`,
 		},
 		"sleep":    {`TimeUtil.sleep 250                               ;# block this actor for 250ms`},
 		"timeout":  {`def t (TimeUtil.timeout 1000 [print "late"])     ;# a Timer; TimeUtil.cancel t stops it`},

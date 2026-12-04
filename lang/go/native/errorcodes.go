@@ -46,7 +46,7 @@ var langErrorCodes = []string{
 	"fnpred_invalid_spec",
 	"fnsig_invalid_spec", "fold_error", "foldaxis_error", "gen_error",
 	"gen_unsupported_constructor", "get_error", "getr_error", "if_error",
-	"import_error", "inner_error", "insert_at_error", "internal",
+	"import_cycle", "import_error", "inner_error", "insert_at_error", "internal",
 	"interval_error", "iota_error", "is_tty_error", "join_error",
 	"key_error",
 	"link_error", "list_error", "load_error", "lock_error",

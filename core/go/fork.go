@@ -78,7 +78,8 @@ func (r *Registry) ForkConcurrent() *Registry {
 	// was given (evalstack.go). Inheriting the pointer would charge two
 	// stacks to one count, from two goroutines. The limits are READ: a
 	// parent that has not counted yet must not be made a count here, where
-	// a sibling fork may be reading it.
+	// a sibling fork may be reading it. A fork its maker waits for is
+	// nested in the maker's besides (ForkNested).
 	fork.evalStack = newEvalStack(r.nestingLimits())
 	// enginePool engines pin their creating registry (Engine.registry
 	// points at the PARENT), so the fork must start with an empty pool of
@@ -116,6 +117,40 @@ func (r *Registry) ForkConcurrent() *Registry {
 	// own: a fn the parent minted runs on the fork when invoked there (FnHome).
 	fork.home = r.Home()
 	return &fork
+}
+
+// ForkNested is ForkConcurrent for a branch its maker WAITS for. `await`
+// runs its branches on forks and takes no step of its own while it waits,
+// so everything in progress on the maker's stack is still in progress while
+// a branch runs: the branch is one more level of the same nesting, on a
+// goroutine of its own. Its count is therefore its own — two goroutines
+// never write one — and is nested in what the maker's holds
+// (evalStack.continueFrom): the runs in progress, the imports in progress,
+// the sandboxes. Its stack estimate starts empty, as its stack does.
+//
+// With a fresh count a function that called itself inside a branch was
+// counted from nothing at every level and bounded by nothing: 5,000 levels
+// held 725 MB, and it went on down until the host ended the process. The
+// same held for an import cycle or a chain of sandboxes that went through
+// a branch.
+//
+// The nesting lasts as long as the waiting does. A maker that goes on while
+// a fork is still running — `await` in mode 'first or 'any, once it has its
+// answer — calls ReleaseNested on each fork it leaves: what was in progress
+// around the maker is ending, and the fork counts from nothing from then
+// on.
+//
+// A fork that outlives the call that made it from the start — a timer's
+// body, a process, a watcher, a connection handler — is nested in nothing
+// by the time it runs, and takes ForkConcurrent's fresh count: a timer
+// whose body sets the next timer is a loop, however long it goes on.
+//
+// The caller contract is ForkConcurrent's: call it on the goroutine that
+// owns r.
+func (r *Registry) ForkNested() *Registry {
+	fork := r.ForkConcurrent()
+	fork.evalStack.continueFrom(r.evalStack)
+	return fork
 }
 
 // Home returns the canonical registry of the module r is an instance of —

@@ -307,6 +307,7 @@ var unflaggedPins = map[string]int{
 	"module-tui.tsv":       5,
 	"module-vault-tui.tsv": 1,
 	"module-vault.tsv":     43,
+	"module-vm.tsv":        4, // 0 -> 4 (2026-12-04, NUR536): the sandbox-depth rows. A sandbox past the policy's depth is refused when the program asking for it RUNS inside a sandbox; the check pass runs no sandboxed program
 	"open-words.tsv":       3,
 	"patrun.tsv":           1,
 	"reach.tsv":            3,

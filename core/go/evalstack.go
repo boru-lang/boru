@@ -69,11 +69,22 @@ import "math/bits"
 //     it — holds a frame for every level the value nests, and no evaluation
 //     is entered on the way down. A value nested deeply enough, or one that
 //     holds itself, is its own way to the runtime's ceiling (NUR535).
-//   - A level that holds far more than a run. A sandbox is a registry and an
-//     import a module, each some hundreds of times an engine: they are runs,
-//     and counted, and a program that nests them without end is out of
-//     memory long before it is ten thousand deep. Each needs a bound of its
-//     own (NUR536, NUR537).
+//   - BREADTH. The count is of what is nested, one inside another, on one
+//     stack. A word that waits for several bodies at once — `await` and its
+//     branches — runs each on a goroutine and a count of its own, nested
+//     in the waiting call's (ForkNested): every branch is within the
+//     limit, and a function that awaits two calls to itself has 2^n of
+//     them alive n levels down. How many are alive at once is not counted
+//     here.
+//
+// A level that holds far more than a run has a bound of its own besides. A
+// sandbox is a registry and a file import a module, each some tens of times
+// an engine: they are runs, and counted, and a program that nested them
+// without end was out of memory long before it was ten thousand deep
+// (NUR536, NUR537). What a file is and what a policy allows are the
+// language layer's to say; which imports and how many sandboxes are in
+// progress ON THIS STACK is the count's to know, and it keeps both for that
+// layer (nesting_levels.go).
 const (
 	groupStackCost  = 2 << 10
 	regionStackCost = 4 << 10
@@ -118,13 +129,25 @@ const DefaultRunDepthLimit = 10000
 // module's, entered from its importer through a function value — is made to
 // hold the same one (Registry.NestUnder), so a recursion that crosses
 // registries is counted as one. A concurrent fork runs on a goroutine of its
-// own and takes a fresh count (ForkConcurrent).
+// own and takes a count of its own: a fresh one where it outlives the call
+// that made it (ForkConcurrent), and one nested in its maker's for as long
+// as the maker waits for it (ForkNested).
 type evalStack struct {
 	held, limit   int // estimated Go stack, bytes
 	runs, maxRuns int
 	// refused is the refusal the count last gave, while runs are still in
 	// progress: what lets the way out know it again (refusalIn).
 	refused *BoruError
+	// imports are the file imports in progress, outermost first, and
+	// sandboxes is how many sandboxes are, one inside another. The language
+	// layer enters and leaves them and owns their limits
+	// (nesting_levels.go).
+	imports   []string
+	sandboxes int
+	// under is what this count's fork is nested in — what was in progress
+	// on the stack of the goroutine that made the fork, for as long as that
+	// goroutine waits for it (ForkNested). Nil for every other count.
+	under *nestedUnder
 }
 
 // newEvalStack returns an empty count under the given limits.
@@ -150,7 +173,7 @@ func (s *evalStack) leave(cost int) { s.held -= cost }
 // both fit; a refused run is neither counted nor charged. Pair every true
 // with a leaveRun.
 func (s *evalStack) enterRun() bool {
-	if s.runs >= s.maxRuns || !s.enter(runStackCost) {
+	if s.runs+s.runsUnder() >= s.maxRuns || !s.enter(runStackCost) {
 		return false
 	}
 	s.runs++
@@ -253,12 +276,13 @@ func (r *Registry) RunDepthLimit() int {
 func (r *Registry) SetRunDepthLimit(runs int) { r.nesting().maxRuns = runs }
 
 // EvalNesting reports what r's count holds now — the estimated stack in
-// bytes and the runs in progress. Both are zero between runs, whatever was
+// bytes and the runs in progress, those r is nested in among them where r
+// is a fork its maker waits for. Both are zero between runs, whatever was
 // refused on the way. Like the two limits, it is read without making the
 // count.
 func (r *Registry) EvalNesting() (stack, runs int) {
 	if s := r.evalStack; s != nil {
-		return s.held, s.runs
+		return s.held, s.runs + s.runsUnder()
 	}
 	return 0, 0
 }

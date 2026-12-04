@@ -588,12 +588,32 @@ registry, and the HOWTO is corrected.
   ancestor, and the walk up never returned. A container, a record, a
   class or a function shape in between ends the reach, so
   `(T extends [:T])` is asked as it was (`core/go/generics.go`).
-- NUR535–537, found by probing around the first and part of the same
-  item: a value nested very deep, or one that holds itself, ends the
-  process in the Go functions that walk it; a sandbox may run a sandbox
-  without end, the policy's depth limit being read nowhere; a file that
-  imports itself is loaded again at every level, and refused only when
-  the nesting count runs out, ten gigabytes on.
+- NUR536 and NUR537 (done), found by probing around the first: the two
+  levels that hold a registry of their own, a megabyte and more, so that
+  the count of runs was gigabytes from stopping either. Each has a bound
+  of its own now, kept on the count's stack and stated by the language
+  layer (`core/go/nesting_levels.go`). A sandbox is counted while its
+  program runs, and the one past the policy's `limits.maxSubEngineDepth`
+  — the smallest on the way down, 8 where a policy sets none — is
+  refused with `evaluation_limit`: the limit was declared, composed and
+  shown, and read nowhere. A file whose import is still in progress is
+  refused where it is met again, with `import_cycle` and the files round
+  the cycle, and a chain of imports that is no cycle at the hundredth
+  (`native.MaxImportDepth`, a constant: no host has asked to move it).
+- Found with them, and fixed with them: `await` gave every branch a
+  count that started at nothing, so a function that called itself from
+  inside a branch was bounded by nothing at all — 3.7 GB at twenty
+  thousand levels, and still going. A branch its maker waits for counts
+  on from where the maker stands (`Registry.ForkNested`), the imports
+  and sandboxes in progress with it — for as long as the maker waits: a
+  branch `await` goes on without (modes `'first` and `'any`) is let go
+  of (`Registry.ReleaseNested`) and counts from nothing, or it would go
+  on counting an import that is over and be refused the file as a
+  cycle. A timer's body, which runs when the call that set it is over,
+  still starts from nothing. How many branches are alive side by side is
+  not bounded: that is breadth, and the count is of depth.
+- NUR535, of the same item and open: a value nested very deep, or one
+  that holds itself, ends the process in the Go functions that walk it.
 - The bridge refuses cyclic Go data instead of recursing (done, with
   the `bridge` item).
 - A **survival lane** in the daily fuzz: generators aimed at what the
@@ -810,7 +830,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | `deps-1` | Dependency pass 1 (§9) | `govulncheck` on the `boru` binary: 0 reachable |
 | `corpus-skip` | Tests that read beyond their module skip outside the repository; the lane that tests each module from a module cache (§8) | `go test` of each module from a module cache passes |
 | `bridge` | The Go bridge (NUR532) | the record's table gives lists, maps and numbers, or an error; 200 calls, one key order |
-| `no-crash` | The process-ending programs — NUR528, NUR498, NUR527, and NUR535–537, which probing around the first found — and the survival lane. In slices: nested evaluation (NUR528, done); the store (NUR527, done); the bound (NUR498, done); sandboxes, imports and the value walkers; the lane | each is a boru error; the lane runs daily |
+| `no-crash` | The process-ending programs — NUR528, NUR498, NUR527, and NUR535–537, which probing around the first found — and the survival lane. In slices: nested evaluation (NUR528, done); the store (NUR527, done); the bound (NUR498, done); sandboxes, imports and `await` branches (NUR536, NUR537, done); the value walkers (NUR535); the lane | each is a boru error; the lane runs daily |
 | `lib-docs` | Package comments, module READMEs, `Example` tests, the concurrency paragraph — for the modules that exist, and with each new module as it lands | pkg.go.dev would render each module; examples run in CI |
 
 **The kernel**

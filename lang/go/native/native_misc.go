@@ -738,8 +738,9 @@ func importFileHandler(args []Value, _ map[string]Value, _ []Value, r *Registry)
 	return nil, installExports(r, desc, nil)
 }
 
-// mirrorImportRefusal is the check pass's half of a POLICY-refused import
-// (NUR079). The run raises the coded refusal right here, so where the import
+// mirrorImportRefusal is the check pass's half of a REFUSED import: one a
+// policy denies (NUR079), and one that closes a cycle of imports (NUR537).
+// The run raises the coded refusal right here, so where the import
 // is reached unconditionally it is a guaranteed error, not an opaque module
 // to analyse past: the compile pass records it as the top-level trap (the
 // compiled program raises the byte-identical coded error at this import —
@@ -747,15 +748,30 @@ func importFileHandler(args []Value, _ map[string]Value, _ []Value, r *Registry)
 // is. Any other load failure keeps the opaque-module degradation, and so
 // does a refusal under a branch, loop or fn body, whose reach the model
 // cannot promise.
+//
+// A cycle is the importing file's own defect, not the target's: the check
+// loads the target as the run does, the target's body imports its way back
+// round, and the import that closes the cycle is refused wherever on the
+// round it stands. The refusal comes back here inside the load errors of
+// the files between, and the check reports it at the import that started
+// the round.
 func mirrorImportRefusal(r *Registry, err error, pos SrcPos) {
 	var be *BoruError
-	if !errors.As(err, &be) || (be.Code != "permission_denied" && be.Code != "capability_not_installed") {
+	if !errors.As(err, &be) || !mirroredImportRefusals[be.Code] {
 		return
 	}
 	if !check.CheckAtUncaughtTopLevel(r) {
 		return
 	}
 	core.CheckAddUniqueDiagnostic(r, be.Code, be.Detail, "import", pos)
+}
+
+// mirroredImportRefusals are the codes of an import the run refuses for a
+// reason the check pass can state as surely as the run does.
+var mirroredImportRefusals = map[string]bool{
+	"permission_denied":        true,
+	"capability_not_installed": true,
+	"import_cycle":             true,
 }
 
 // importWordPos is where the run's refusal points: the `import` word
