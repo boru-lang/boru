@@ -193,7 +193,7 @@ func TestValueToJsonic(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := valueToJsonic(tt.val)
+			got, _ := valueToJsonic(tt.val)
 			if got != tt.want {
 				t.Errorf("got %s, want %s", got, tt.want)
 			}
@@ -203,7 +203,7 @@ func TestValueToJsonic(t *testing.T) {
 
 func TestValueToJsonicList(t *testing.T) {
 	v := NewList([]Value{NewInteger(1), NewString("a")})
-	got := valueToJsonic(v)
+	got, _ := valueToJsonic(v)
 	if got != `[1,"a"]` {
 		t.Errorf("got %s, want [1,\"a\"]", got)
 	}
@@ -213,7 +213,7 @@ func TestValueToJsonicMap(t *testing.T) {
 	m := NewOrderedMap()
 	m.Set("x", NewInteger(1))
 	v := NewMap(m)
-	got := valueToJsonic(v)
+	got, _ := valueToJsonic(v)
 	if got != `{"x":1}` {
 		t.Errorf("got %s, want {\"x\":1}", got)
 	}
@@ -222,7 +222,7 @@ func TestValueToJsonicMap(t *testing.T) {
 func TestValueToJsonicEmptyList(t *testing.T) {
 	// A typed list (ChildTypeInfo data) should produce "[]"
 	v := NewTypedList(NewTypeLiteral(TString))
-	got := valueToJsonic(v)
+	got, _ := valueToJsonic(v)
 	if got != "[]" {
 		t.Errorf("got %s, want []", got)
 	}
@@ -231,7 +231,7 @@ func TestValueToJsonicEmptyList(t *testing.T) {
 func TestValueToJsonicEmptyMap(t *testing.T) {
 	// A typed map (ChildTypeInfo data) should produce "{}"
 	v := NewTypedMap(NewTypeLiteral(TString))
-	got := valueToJsonic(v)
+	got, _ := valueToJsonic(v)
 	if got != "{}" {
 		t.Errorf("got %s, want {}", got)
 	}

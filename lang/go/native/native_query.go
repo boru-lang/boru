@@ -212,13 +212,13 @@ func fromValueHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) 
 // queryWhereHandler sets the WHERE clause. args[0] is the condition list
 // (forward), args[1] is the upstream builder (stack).
 func queryWhereHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	condList, err := resolveParenSubExprs(r, args[0])
+	condList, err := resolveParenSubExprs(r, args[0], "where")
 	if err != nil {
-		return nil, fmt.Errorf("where: %w", err)
+		return nil, wordErr("where", err)
 	}
-	clause, err := buildWhereClause(condList)
+	clause, err := buildWhereClause(condList, "where")
 	if err != nil {
-		return nil, fmt.Errorf("where: %w", err)
+		return nil, wordErr("where", err)
 	}
 	qb, err := toQueryBuilder(r, args[1])
 	if err != nil {
@@ -234,9 +234,9 @@ func queryWhereHandler(args []Value, _ map[string]Value, _ []Value, r *Registry)
 // The returned query has no source yet — `from` supplies it; the query
 // runs only when materialized (printed / iterated).
 func selectColsHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	colList, err := resolveParenSubExprs(r, args[0])
+	colList, err := resolveParenSubExprs(r, args[0], "select")
 	if err != nil {
-		return nil, fmt.Errorf("select: %w", err)
+		return nil, wordErr("select", err)
 	}
 	cols, err := parseColumnSpec(colList)
 	if err != nil {
@@ -280,13 +280,13 @@ func queryGroupHandler(args []Value, _ map[string]Value, _ []Value, r *Registry)
 // queryHavingHandler sets the HAVING clause. It shares the WHERE-clause
 // builder since HAVING uses the same condition grammar.
 func queryHavingHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	condList, err := resolveParenSubExprs(r, args[0])
+	condList, err := resolveParenSubExprs(r, args[0], "having")
 	if err != nil {
-		return nil, fmt.Errorf("having: %w", err)
+		return nil, wordErr("having", err)
 	}
-	clause, err := buildWhereClause(condList)
+	clause, err := buildWhereClause(condList, "having")
 	if err != nil {
-		return nil, fmt.Errorf("having: %w", err)
+		return nil, wordErr("having", err)
 	}
 	qb, err := toQueryBuilder(r, args[1])
 	if err != nil {

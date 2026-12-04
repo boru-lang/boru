@@ -50,8 +50,9 @@ func TestSendDepth(t *testing.T) {
 	defer rt.Shutdown()
 	p := core.NewProcess(rt, 4, core.OverflowFail)
 
-	// A plain list is sendable: it is the copy at the boundary that has
-	// nothing to finish past the bound, and nothing reaches the mailbox.
+	// A list past the bound is refused by the test of what may be sent,
+	// which reads the message whole before the copy at the boundary is
+	// made: nothing reaches the mailbox.
 	if _, err := sendHandler([]Value{depthCallersList(core.MaxValueDepth + 1), NewPid(p)}, nil, nil, r); !core.IsValueTooDeep(err) {
 		t.Errorf("send of a list past the bound: error %v, want the refusal", err)
 	}

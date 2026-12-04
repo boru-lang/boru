@@ -69,7 +69,23 @@ type parallelResult struct {
 // engines, pinned by TestAwaitDoesNotLowerFnLocalLambdaInBothEngines, with
 // TestAwaitOpaqueRefIsNotRefusedWithoutAMutable holding the other side so
 // the fallback cannot grow into declining map keys and branch-locals.
-func sharedMutableKind(v Value) string {
+//
+// A value is read to its end or not at all, on a count (value_depth.go): an
+// immutable List or Map nested past the bound is refused with await's
+// evaluation_limit, since "nothing mutable" in the part read would let a
+// container below it be shared. A flex container answers at its own level,
+// so one that holds itself is declined before the walk goes into it.
+func sharedMutableKind(v Value) (string, error) {
+	var w valueWalk
+	kind := w.sharedMutable(v)
+	if err := w.refused("await"); err != nil {
+		return "", err
+	}
+	return kind, nil
+}
+
+// sharedMutable is sharedMutableKind at one level of its walk.
+func (w *valueWalk) sharedMutable(v Value) string {
 	if v.Parent() == nil {
 		return ""
 	}
@@ -88,7 +104,7 @@ func sharedMutableKind(v Value) string {
 		return "Object"
 	case ListPayload:
 		for _, e := range d.Elems {
-			if k := sharedMutableKind(e); k != "" {
+			if k := w.sharedMutableIn(e); k != "" {
 				return k
 			}
 		}
@@ -96,13 +112,24 @@ func sharedMutableKind(v Value) string {
 		if d.M != nil {
 			for _, key := range d.M.Keys() {
 				e, _ := d.M.Get(key)
-				if k := sharedMutableKind(e); k != "" {
+				if k := w.sharedMutableIn(e); k != "" {
 					return k
 				}
 			}
 		}
 	}
 	return ""
+}
+
+// sharedMutableIn is sharedMutable a level down: "" — the walk over — past
+// the bound.
+func (w *valueWalk) sharedMutableIn(v Value) string {
+	if !w.Enter() {
+		return ""
+	}
+	k := w.sharedMutable(v)
+	w.Leave()
+	return k
 }
 
 // branchTokens returns a branch element's body tokens for either shape:
@@ -157,29 +184,40 @@ func branchRefIsOpaque(name string) bool {
 // scopeSharedMutable returns the first binding in scope that is an
 // in-place-mutable container. It answers the only question that matters
 // once a branch reference has gone opaque: is there anything here for it
-// to reach?
-func scopeSharedMutable(r *Registry) (string, string) {
+// to reach? A binding it cannot read to its end is the refusal.
+func scopeSharedMutable(r *Registry) (string, string, error) {
 	names := r.Defs.Names()
 	sort.Strings(names) // deterministic: the same program names the same binding
 	for _, n := range names {
 		if v, ok := r.Defs.Top(n); ok {
-			if bad := sharedMutableKind(v); bad != "" {
-				return n, bad
+			bad, err := sharedMutableKind(v)
+			if err != nil {
+				return "", "", err
+			}
+			if bad != "" {
+				return n, bad, nil
 			}
 		}
 	}
-	return "", ""
+	return "", "", nil
 }
 
 func branchSharingViolation(r *Registry, elems []Value) (string, string, error) {
 	seen := map[string]bool{}
 	var offender, kind string
+	// refusal is a value the check could not read to its end.
+	var refusal error
 	// opaque records a branch reference the check could not resolve. It is
 	// not a violation by itself — a map key (`m set a 1` walks `a` as a bare
 	// Word) and a branch-local `def` are both opaque and both harmless.
 	var opaque string
 	inspect := func(name string, v Value) bool {
-		if bad := sharedMutableKind(v); bad != "" {
+		bad, err := sharedMutableKind(v)
+		if err != nil {
+			refusal = err
+			return true
+		}
+		if bad != "" {
 			offender, kind = name, bad
 			return true
 		}
@@ -213,11 +251,11 @@ func branchSharingViolation(r *Registry, elems []Value) (string, string, error) 
 	//
 	// `seen` bounds the walk, so a recursive or mutually-recursive fn
 	// terminates rather than looping.
-	for len(work) > 0 && offender == "" {
+	for len(work) > 0 && offender == "" && refusal == nil {
 		tokens := work[0]
 		work = work[1:]
 		err := WalkBodyWordsStrict(tokens, func(w WordInfo, _ Value) {
-			if offender != "" || seen[w.Name] {
+			if offender != "" || refusal != nil || seen[w.Name] {
 				return
 			}
 			seen[w.Name] = true
@@ -248,6 +286,9 @@ func branchSharingViolation(r *Registry, elems []Value) (string, string, error) 
 			return "", "", err
 		}
 	}
+	if refusal != nil {
+		return "", "", refusal
+	}
 	if offender != "" {
 		return offender, kind, nil
 	}
@@ -275,7 +316,11 @@ func branchSharingViolation(r *Registry, elems []Value) (string, string, error) 
 	// reached is declined anyway. That is the conservative direction, and
 	// it is the direction this boundary already chose over cloning.
 	if opaque != "" {
-		if name, bad := scopeSharedMutable(r); name != "" {
+		name, bad, err := scopeSharedMutable(r)
+		if err != nil {
+			return "", "", err
+		}
+		if name != "" {
 			return name, bad, nil
 		}
 	}

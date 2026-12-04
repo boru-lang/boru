@@ -246,7 +246,7 @@ func TestProcessCoverSendableViolations(t *testing.T) {
 		{"clean-list", NewList([]Value{NewInteger(1), NewString("a")}), ""},
 	}
 	for _, c := range cases {
-		if got := sendableViolation(c.v); got != c.want {
+		if got, err := sendableViolation(c.v); err != nil || got != c.want {
 			t.Errorf("%s: sendableViolation = %q, want %q", c.name, got, c.want)
 		}
 	}

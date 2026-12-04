@@ -87,7 +87,7 @@ func TestBuildSQLAllClauses(t *testing.T) {
 		Offset:  2,
 		SetOps:  []SetOp{{Op: "UNION", Right: right}},
 	}
-	sql := qb.buildSQL("people", "*")
+	sql := qb.buildSQL(new(valueWalk), "people", "*")
 	for _, frag := range []string{
 		"SELECT DISTINCT * FROM `people` AS `p`",
 		"LEFT JOIN `pets` AS `q` ON `p`.`name` = `q`.`owner`",
@@ -108,7 +108,7 @@ func TestBuildSQLAllClauses(t *testing.T) {
 
 func TestBuildSQLOffsetWithoutLimit(t *testing.T) {
 	qb := QueryBuilder{Limit: -1, Offset: 3}
-	sql := qb.buildSQL("t", "*")
+	sql := qb.buildSQL(new(valueWalk), "t", "*")
 	if !strings.Contains(sql, "LIMIT -1 OFFSET 3") {
 		t.Errorf("offset without limit = %q", sql)
 	}
@@ -121,7 +121,7 @@ func TestBuildSQLOffsetWithoutLimit(t *testing.T) {
 			Source: TableData{}, HasSource: true, Limit: -1, Offset: -1,
 		}}},
 	}
-	sql = qb2.buildSQL("t", "*")
+	sql = qb2.buildSQL(new(valueWalk), "t", "*")
 	if !strings.Contains(sql, "EXCEPT SELECT * FROM ``") {
 		t.Errorf("unresolved set-op right = %q", sql)
 	}
@@ -220,7 +220,7 @@ func TestQueryMaterializeEndToEnd(t *testing.T) {
 	tbl := covTableNameAge()
 
 	qb := NewQueryBuilder(r, tbl.td)
-	if qb.Where, err = buildWhereClause(covCond(NewAtom("age"), NewAtom("gt"), NewInteger(21))); err != nil {
+	if qb.Where, err = buildWhereClause(covCond(NewAtom("age"), NewAtom("gt"), NewInteger(21)), "where"); err != nil {
 		t.Fatal(err)
 	}
 	if qb.OrderBy, err = buildOrderClause(covCond(NewAtom("age"), NewAtom("desc"))); err != nil {
@@ -296,7 +296,7 @@ func TestMaterializeWithColumnsEndToEnd(t *testing.T) {
 	if qb2.GroupBy, err = buildGroupByClause(covCond(NewAtom("age"))); err != nil {
 		t.Fatal(err)
 	}
-	if qb2.Having, err = buildWhereClause(covCond(NewAtom("cnt"), NewAtom("gt"), NewInteger(1))); err != nil {
+	if qb2.Having, err = buildWhereClause(covCond(NewAtom("cnt"), NewAtom("gt"), NewInteger(1)), "where"); err != nil {
 		t.Fatal(err)
 	}
 	out, err = qb2.Materialize()
@@ -473,7 +473,7 @@ func TestResolveParenSubExprs(t *testing.T) {
 	}
 
 	// Non-list passes through.
-	got, err := resolveParenSubExprs(r, NewInteger(7))
+	got, err := resolveParenSubExprs(r, NewInteger(7), "where")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -482,7 +482,7 @@ func TestResolveParenSubExprs(t *testing.T) {
 	}
 
 	// No parens: unchanged element count.
-	got, err = resolveParenSubExprs(r, covCond(NewAtom("a"), NewInteger(1)))
+	got, err = resolveParenSubExprs(r, covCond(NewAtom("a"), NewInteger(1)), "where")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -493,7 +493,7 @@ func TestResolveParenSubExprs(t *testing.T) {
 
 	// A paren group evaluates in a sub-engine (also inside a nested list).
 	inner := covCond(NewOpenParen(), NewInteger(1), NewWord("add"), NewInteger(2), NewCloseParen())
-	got, err = resolveParenSubExprs(r, covCond(NewAtom("a"), inner))
+	got, err = resolveParenSubExprs(r, covCond(NewAtom("a"), inner), "where")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -507,13 +507,13 @@ func TestResolveParenSubExprs(t *testing.T) {
 	}
 
 	// Unmatched paren is rejected.
-	if _, err = resolveParenSubExprs(r, covCond(NewOpenParen(), NewInteger(1))); err == nil {
+	if _, err = resolveParenSubExprs(r, covCond(NewOpenParen(), NewInteger(1)), "where"); err == nil {
 		t.Error("unmatched paren: expected error, got nil")
 	}
 
 	// A failing sub-expression is rejected.
 	bad := covCond(NewOpenParen(), NewWord("cov_definitely_undefined"), NewCloseParen())
-	if _, err = resolveParenSubExprs(r, bad); err == nil {
+	if _, err = resolveParenSubExprs(r, bad, "where"); err == nil {
 		t.Error("failing subexpression: expected error, got nil")
 	}
 }
@@ -626,7 +626,7 @@ func TestBuildWhereClauseForms(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got, err := buildWhereClause(c.cond)
+			got, err := buildWhereClause(c.cond, "where")
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
@@ -667,7 +667,7 @@ func TestBuildWhereClauseRejections(t *testing.T) {
 		{"multi-row scalar subquery", covCond(NewAtom("a"), NewAtom("eq"), twoRow)},
 	}
 	for _, c := range cases {
-		if _, err := buildWhereClause(c.cond); err == nil {
+		if _, err := buildWhereClause(c.cond, "where"); err == nil {
 			t.Errorf("%s: expected error, got nil", c.name)
 		}
 	}
@@ -998,18 +998,18 @@ func TestResolveParenSubExprsEdges(t *testing.T) {
 
 	// A list-typed value with no readable elements passes through.
 	odd := ValueOf(&Datum{Parent: TList, Data: StrPayload{S: "x"}})
-	if _, err := resolveParenSubExprs(r, odd); err != nil {
+	if _, err := resolveParenSubExprs(r, odd, "where"); err != nil {
 		t.Errorf("odd list payload: unexpected error %v", err)
 	}
 	// An empty list passes through.
-	if _, err := resolveParenSubExprs(r, NewList([]Value{})); err != nil {
+	if _, err := resolveParenSubExprs(r, NewList([]Value{}), "where"); err != nil {
 		t.Errorf("empty list: unexpected error %v", err)
 	}
 
 	// A paren group mixed with plain elements at the same level.
 	got, err := resolveParenSubExprs(r, covCond(
 		NewAtom("a"),
-		NewOpenParen(), NewInteger(1), NewWord("add"), NewInteger(2), NewCloseParen()))
+		NewOpenParen(), NewInteger(1), NewWord("add"), NewInteger(2), NewCloseParen()), "where")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1026,7 +1026,7 @@ func TestResolveParenSubExprsEdges(t *testing.T) {
 		NewOpenParen(),
 		NewOpenParen(), NewInteger(1), NewWord("add"), NewInteger(2), NewCloseParen(),
 		NewWord("mul"), NewInteger(2),
-		NewCloseParen()))
+		NewCloseParen()), "where")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1040,7 +1040,7 @@ func TestResolveParenSubExprsEdges(t *testing.T) {
 
 	// A nested list carrying a broken group propagates the error.
 	if _, err = resolveParenSubExprs(r, covCond(
-		covCond(NewOpenParen(), NewInteger(1)))); err == nil {
+		covCond(NewOpenParen(), NewInteger(1))), "where"); err == nil {
 		t.Error("nested unmatched paren: expected error, got nil")
 	}
 }
@@ -1062,7 +1062,7 @@ func TestBuildWhereClauseNestedErrors(t *testing.T) {
 		{"not in bad element", covCond(NewAtom("a"), NewAtom("not"), NewAtom("in"), NewList([]Value{fl}))},
 	}
 	for _, c := range cases {
-		if _, err := buildWhereClause(c.cond); err == nil {
+		if _, err := buildWhereClause(c.cond, "where"); err == nil {
 			t.Errorf("%s: expected error, got nil", c.name)
 		}
 	}

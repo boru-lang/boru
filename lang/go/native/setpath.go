@@ -154,7 +154,29 @@ func reachPathKeys(r *Registry, info ReachInfo) ([]Value, error) {
 // same type, schema checks enforced for classes). Missing intermediate maps
 // are created. Sibling values are shared by reference — safe because nothing
 // is mutated in place.
+//
+// The path is as long as a program makes it — a dotted string of three
+// million keys is six megabytes — and each key is a level of the value
+// written, so the walk down it counts its depth (value_depth.go): a path
+// that goes past the bound is refused with setpath's evaluation_limit.
 func setReachNative(data Value, keys []Value, val Value, r *Registry) (Value, error) {
+	var w valueWalk
+	return w.setReach(data, keys, val, r)
+}
+
+// setReachIn is setReach a level down, as the walk's next step: refused
+// past the bound.
+func (w *valueWalk) setReachIn(data Value, keys []Value, val Value, r *Registry) (Value, error) {
+	if !w.Enter() {
+		return Value{}, w.refused("setpath")
+	}
+	out, err := w.setReach(data, keys, val, r)
+	w.Leave()
+	return out, err
+}
+
+// setReach is setReachNative at one level of its walk.
+func (w *valueWalk) setReach(data Value, keys []Value, val Value, r *Registry) (Value, error) {
 	if len(keys) == 0 {
 		return val, nil
 	}
@@ -179,7 +201,7 @@ func setReachNative(data Value, keys []Value, val Value, r *Registry) (Value, er
 			out.Set(keyStr, val)
 		} else {
 			existing, _ := out.Get(keyStr)
-			child, err := setReachNative(existing, rest, val, r)
+			child, err := w.setReachIn(existing, rest, val, r)
 			if err != nil {
 				return Value{}, err
 			}
@@ -215,7 +237,7 @@ func setReachNative(data Value, keys []Value, val Value, r *Registry) (Value, er
 			out.Set(keyStr, val)
 		} else {
 			existing, _ := out.Get(keyStr)
-			child, err := setReachNative(existing, rest, val, r)
+			child, err := w.setReachIn(existing, rest, val, r)
 			if err != nil {
 				return Value{}, err
 			}
@@ -247,7 +269,7 @@ func setReachNative(data Value, keys []Value, val Value, r *Registry) (Value, er
 		for i := 0; i < n; i++ {
 			cp[i] = lst.Get(i)
 		}
-		child, err := setReachNative(cp[idx], rest, val, r)
+		child, err := w.setReachIn(cp[idx], rest, val, r)
 		if err != nil {
 			return Value{}, err
 		}
@@ -281,7 +303,7 @@ func setReachNative(data Value, keys []Value, val Value, r *Registry) (Value, er
 	toSet := val
 	if len(rest) != 0 {
 		existing, _ := out.Get(keyStr)
-		child, err := setReachNative(existing, rest, val, r)
+		child, err := w.setReachIn(existing, rest, val, r)
 		if err != nil {
 			return Value{}, err
 		}

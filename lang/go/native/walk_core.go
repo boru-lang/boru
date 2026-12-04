@@ -22,7 +22,15 @@ import "strconv"
 // The traversal is iterative — an explicit enter/exit stack for depth-first
 // (pre + post order) and a FIFO queue for breadth-first (level-order descent,
 // ascent replayed in reverse visitation order). There is no recursion, and no
-// cycle guard: like StructUtil.walk, walk assumes acyclic data.
+// cycle guard; what bounds it is the depth count every walk of a value takes
+// (value_depth.go). Before a hook runs, walk reads the value's containers to
+// their end on a count (walkFits) and refuses a value nested past the bound
+// — a flex container that holds itself has no end — with its
+// evaluation_limit: a walk that stopped there would have run its hooks on
+// part of the value, and a breadth-first walk of a map that holds itself
+// twice doubles its queue at every level, long before any level is past the
+// bound. The traversal counts the levels it reaches as well, for a hook that
+// makes the value deeper while it is walked.
 //
 // This is distinct from `StructUtil.walk` (walk.go), the recursive,
 // transform-shaped voxgig-struct word reached only as the qualified module
@@ -80,6 +88,11 @@ func walkCoreHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) (
 
 	descend, err := walkClassifyHook(r, args[2])
 	if err != nil {
+		return nil, err
+	}
+	var fits valueWalk
+	fits.walkFits(args[1])
+	if err := fits.refused("walk"); err != nil {
 		return nil, err
 	}
 	var ascend walkHook
@@ -191,11 +204,39 @@ func walkJoinPath(parent, key string) string {
 	return parent + "." + key
 }
 
+// walkFits reads the containers in v to their end, a level of the walk's
+// count for each child — the levels the traversal will reach — and stops
+// whole at the bound.
+func (w *valueWalk) walkFits(v Value) {
+	entries, _ := childrenOf(v)
+	for _, e := range entries {
+		if !w.Enter() {
+			return
+		}
+		w.walkFits(e.val)
+		w.Leave()
+	}
+}
+
+// reach counts the traversal down to a frame at depth d, a level at a time
+// as it first gets there (*high is the deepest so far): false — the walk
+// over — past the bound. The traversal holds no Go frame for a level, so
+// its count is the deepest level it has reached, never left.
+func (w *valueWalk) reach(d int64, high *int64) bool {
+	if d <= *high {
+		return true
+	}
+	*high = d
+	return w.Enter()
+}
+
 // walkDFS traverses depth-first with an explicit enter/exit stack: an ENTER
 // frame fires descend then pushes an EXIT frame (when ascend is present)
 // followed by its children in reverse (so the leftmost child is visited
 // first); an EXIT frame fires ascend after all descendants. No recursion.
 func walkDFS(r *Registry, root Value, descend, ascend walkHook) error {
+	var w valueWalk
+	var high int64
 	stack := []walkFrame{{node: root}}
 	for len(stack) > 0 {
 		f := stack[len(stack)-1]
@@ -208,6 +249,9 @@ func walkDFS(r *Registry, root Value, descend, ascend walkHook) error {
 			continue
 		}
 
+		if !w.reach(f.depth, &high) {
+			return w.refused("walk")
+		}
 		if err := callWalkHook(r, descend, walkBuildHookArg(f)); err != nil {
 			return err
 		}
@@ -230,11 +274,16 @@ func walkDFS(r *Registry, root Value, descend, ascend walkHook) error {
 // when ascend is present, every visited frame is recorded and ascent replays
 // in reverse visitation order. No recursion.
 func walkBFS(r *Registry, root Value, descend, ascend walkHook) error {
+	var w valueWalk
+	var high int64
 	queue := []walkFrame{{node: root}}
 	var visited []walkFrame
 	for head := 0; head < len(queue); head++ {
 		f := queue[head]
 
+		if !w.reach(f.depth, &high) {
+			return w.refused("walk")
+		}
 		if err := callWalkHook(r, descend, walkBuildHookArg(f)); err != nil {
 			return err
 		}

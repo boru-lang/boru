@@ -265,7 +265,22 @@ func resolveSendTarget(r *Registry, v Value) *core.Process {
 // name when it contains a stateful mutable container, or "" when the
 // message is sendable. Plain List/Map are sendable (they are deep-copied
 // at the boundary); Store / Object / Table / Flex nodes are declined.
-func sendableViolation(v Value) string {
+//
+// The walk counts its depth (value_depth.go). A flex map reads as a plain
+// map here (the copy at the boundary makes it safe), so one that holds
+// itself has no end: a message nested past the bound is refused with
+// send's evaluation_limit, as the copy would refuse it.
+func sendableViolation(v Value) (string, error) {
+	var w valueWalk
+	bad := w.sendable(v)
+	if err := w.refused("send"); err != nil {
+		return "", err
+	}
+	return bad, nil
+}
+
+// sendable is sendableViolation at one level of its walk.
+func (w *valueWalk) sendable(v Value) string {
 	switch d := v.Data().(type) {
 	case *core.StoreInstanceInfo:
 		return "Store"
@@ -277,7 +292,7 @@ func sendableViolation(v Value) string {
 		return "Flex"
 	case core.ListPayload:
 		for _, e := range d.Elems {
-			if s := sendableViolation(e); s != "" {
+			if s := w.sendableIn(e); s != "" {
 				return s
 			}
 		}
@@ -285,7 +300,7 @@ func sendableViolation(v Value) string {
 		if d.M != nil {
 			for _, k := range d.M.Keys() {
 				e, _ := d.M.Get(k)
-				if s := sendableViolation(e); s != "" {
+				if s := w.sendableIn(e); s != "" {
 					return s
 				}
 			}
@@ -294,9 +309,23 @@ func sendableViolation(v Value) string {
 	return ""
 }
 
+// sendableIn is sendable a level down: "" — the walk over — past the bound.
+func (w *valueWalk) sendableIn(v Value) string {
+	if !w.Enter() {
+		return ""
+	}
+	s := w.sendable(v)
+	w.Leave()
+	return s
+}
+
 func sendHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
 	msg := args[0]
-	if bad := sendableViolation(msg); bad != "" {
+	bad, err := sendableViolation(msg)
+	if err != nil {
+		return nil, err
+	}
+	if bad != "" {
 		return nil, r.BoruErrorHint("not_sendable",
 			fmt.Sprintf("send: message contains a mutable %s, which cannot cross a process boundary", bad),
 			"send", "messages must be immutable values (scalars, Bytes, plain List/Map, Pid); convert stateful containers first")

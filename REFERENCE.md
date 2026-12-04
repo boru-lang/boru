@@ -1807,7 +1807,12 @@ is bounded the same way: a document nested past ten thousand levels —
 to `IO.read`, `StructUtil.parse`, `parse json` — is refused with that
 error, not reported malformed, and so is data nested that deep handed to
 a word that converts it whole (every `StructUtil` word, `flatten`,
-`pad`, `join`, `filter`, the SDK words).
+`pad`, `join`, `filter`, the SDK words), writes it out (`emit <kind>`,
+`IO.write`), or goes down through it for its shape or its paths
+(`ArrayUtil.shape`, `rank`, `reshape` and `eachrank`, `walk`, `setpath`,
+`xml-text`), and a message `send`, which reads a value whole to know it
+may be sent. A recursive `IO.list` or `IO.copy` stops at a directory
+tree nested ten thousand levels deep.
 Where a value is only SHOWN — the result a run prints, a value
 quoted in an error message — its text is one marker for the whole of it,
 `<a value nested deeper than 10000 levels>`. A word that reads one level

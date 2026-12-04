@@ -638,7 +638,10 @@ func shapeHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]V
 	if _, err := requireListArg(r, args[0], "shape", "concrete list"); err != nil {
 		return nil, err
 	}
-	dims := computeShape(args[0])
+	dims, err := computeShape(args[0], "shape")
+	if err != nil {
+		return nil, err
+	}
 	elems := make([]Value, len(dims))
 	for i, d := range dims {
 		elems[i] = NewInteger(int64(d))
@@ -646,29 +649,43 @@ func shapeHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]V
 	return []Value{NewList(elems)}, nil
 }
 
-func computeShape(v Value) []int {
-	list, _ := AsList(v)
-	if list.IsNil() {
-		return nil
-	}
-	dims := []int{list.Len()}
-	if list.Len() == 0 {
-		return dims
-	}
-	first := list.Get(0)
-	if !first.Parent().ConformsTo(TList) || !IsConcrete(&first) {
-		return dims
-	}
-	_lst, _ := AsList(first)
-	firstLen := _lst.Len()
-	for i := 1; i < list.Len(); i++ {
-		sub := list.Get(i)
-		_subLst, _ := AsList(sub)
-		if !sub.Parent().ConformsTo(TList) || !IsConcrete(&sub) || _subLst.Len() != firstLen {
-			return dims
+// computeShape is v's shape, read down its first-element spine: the
+// length of each level, for as long as every list at that level is as long
+// as the first. Each level is the first element of the one above, so the
+// spine is read by a loop; and each step down is a level of the value, so
+// the loop counts it (value_depth.go). A list nested past the bound — or a
+// flex list that holds itself first, which has no end — is refused with
+// word's evaluation_limit: the shape is the walk.
+func computeShape(v Value, word string) ([]int, error) {
+	var w valueWalk
+	var dims []int
+	for {
+		list, _ := AsList(v)
+		if list.IsNil() {
+			return dims, nil
 		}
+		dims = append(dims, list.Len())
+		if list.Len() == 0 {
+			return dims, nil
+		}
+		first := list.Get(0)
+		if !first.Parent().ConformsTo(TList) || !IsConcrete(&first) {
+			return dims, nil
+		}
+		_lst, _ := AsList(first)
+		firstLen := _lst.Len()
+		for i := 1; i < list.Len(); i++ {
+			sub := list.Get(i)
+			_subLst, _ := AsList(sub)
+			if !sub.Parent().ConformsTo(TList) || !IsConcrete(&sub) || _subLst.Len() != firstLen {
+				return dims, nil
+			}
+		}
+		if !w.Enter() {
+			return nil, w.refused(word)
+		}
+		v = first
 	}
-	return append(dims, computeShape(first)...)
 }
 
 // ---- rank ----
@@ -677,7 +694,10 @@ func rankHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Va
 	if _, err := requireListArg(r, args[0], "rank", "concrete list"); err != nil {
 		return nil, err
 	}
-	dims := computeShape(args[0])
+	dims, err := computeShape(args[0], "rank")
+	if err != nil {
+		return nil, err
+	}
 	return []Value{NewInteger(int64(len(dims)))}, nil
 }
 
@@ -712,7 +732,10 @@ func reshapeHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([
 			return nil, r.BoruError("reshape_error", fmt.Sprintf("reshape: dimension %d exceeds the cap of %d", dims[i], maxArrayElems), "reshape")
 		}
 	}
-	flat := flattenList(args[1])
+	flat, err := flattenList(args[1])
+	if err != nil {
+		return nil, err
+	}
 	// Compute the product with overflow detection: int64 wraparound used
 	// to let a crafted shape (whose product overflows to len(flat)) pass
 	// the check and then panic in buildNested's allocation.
@@ -734,23 +757,45 @@ func reshapeHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([
 	return []Value{result}, nil
 }
 
-func flattenList(v Value) []Value {
-	list, _ := AsList(v)
-	if list.IsNil() {
-		return nil
+// flattenList is v's leaves in order — the elements of v and of every list
+// nested in it — read on a count (value_depth.go): data nested past the
+// bound, or a flex list that holds itself, is refused with reshape's
+// evaluation_limit.
+func flattenList(v Value) ([]Value, error) {
+	var w valueWalk
+	flat := w.flattenInto(nil, v)
+	if err := w.refused("reshape"); err != nil {
+		return nil, err
 	}
-	var result []Value
-	for i := 0; i < list.Len(); i++ {
-		elem := list.Get(i)
-		if elem.Parent().ConformsTo(TList) && elem.Data() != nil {
-			result = append(result, flattenList(elem)...)
-		} else {
-			result = append(result, elem)
-		}
-	}
-	return result
+	return flat, nil
 }
 
+// flattenInto appends the leaves of the list v to out, and stops whole at
+// the bound.
+func (w *valueWalk) flattenInto(out []Value, v Value) []Value {
+	list, _ := AsList(v)
+	for i := 0; i < list.Len(); i++ {
+		elem := list.Get(i)
+		if !elem.Parent().ConformsTo(TList) || elem.Data() == nil {
+			out = append(out, elem)
+			continue
+		}
+		if !w.Enter() {
+			return out
+		}
+		out = w.flattenInto(out, elem)
+		w.Leave()
+	}
+	return out
+}
+
+// buildNested shapes flat, whose length is the product of dims, into lists
+// nested len(dims) deep. It builds from the innermost level out, one level
+// at a time: the shape is data, as long as a program makes it, so it is
+// read by a loop, and a value built that deep is a value like any other
+// (one no walk can read to its end). reshapeHandler has bounded every
+// count of lists the loop makes: the product of the dimensions above a
+// level is at most maxArrayElems, and 0 below a zero dimension.
 func buildNested(flat []Value, dims []int) Value {
 	if len(dims) == 0 {
 		if len(flat) == 1 {
@@ -758,21 +803,24 @@ func buildNested(flat []Value, dims []int) Value {
 		}
 		return NewList(flat)
 	}
-	if len(dims) == 1 {
-		return NewList(flat)
+	// lists[k] is the number of lists at level k: the product of the
+	// dimensions above it.
+	lists := make([]int, len(dims))
+	n := 1
+	for k, d := range dims {
+		lists[k] = n
+		n *= d
 	}
-	size := dims[0]
-	subSize := 1
-	for _, d := range dims[1:] {
-		subSize *= d
+	level := flat
+	for k := len(dims) - 1; k >= 0; k-- {
+		d := dims[k]
+		up := make([]Value, lists[k])
+		for i := range up {
+			up[i] = NewList(level[i*d : (i+1)*d : (i+1)*d])
+		}
+		level = up
 	}
-	elems := make([]Value, size)
-	for i := 0; i < size; i++ {
-		start := i * subSize
-		end := start + subSize
-		elems[i] = buildNested(flat[start:end], dims[1:])
-	}
-	return NewList(elems)
+	return level[0]
 }
 
 // ---- transpose ----
@@ -2035,7 +2083,10 @@ func eachrankHandler(args []Value, _ map[string]Value, _ []Value, reg *Registry)
 	// each scalar, 1 each innermost list, 2 each list-of-lists. Convert
 	// it to a descent depth from the top by subtracting from the data's
 	// total nesting depth.
-	total := listDepth(args[2])
+	total, err := listDepth(args[2])
+	if err != nil {
+		return nil, err
+	}
 	descend := total - int(depth)
 	if descend < 0 {
 		return nil, reg.BoruError("eachrank_error", fmt.Sprintf("eachrank: rank %d exceeds data rank %d", depth, total), "eachrank")
@@ -2047,10 +2098,17 @@ func eachrankHandler(args []Value, _ map[string]Value, _ []Value, reg *Registry)
 }
 
 // listDepth reports the nesting depth of v along its first-element
-// spine: a scalar is 0, a flat list 1, a list of lists 2, and so on.
-func listDepth(v Value) int {
+// spine: a scalar is 0, a flat list 1, a list of lists 2, and so on. Each
+// step down is a level of the value, so the loop counts it
+// (value_depth.go): past the bound — a flex list that holds itself first
+// has no end — it is refused with eachrank's evaluation_limit.
+func listDepth(v Value) (int, error) {
+	var w valueWalk
 	d := 0
 	for v.Parent().ConformsTo(TList) && IsConcrete(&v) {
+		if d > 0 && !w.Enter() {
+			return 0, w.refused("eachrank")
+		}
 		list, _ := AsList(v)
 		d++
 		if list.Len() == 0 {
@@ -2058,7 +2116,7 @@ func listDepth(v Value) int {
 		}
 		v = list.Get(0)
 	}
-	return d
+	return d, nil
 }
 
 // ---- foldaxis ----

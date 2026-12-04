@@ -8,6 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/lang/go/capabilities"
 	"github.com/boru-lang/boru/lang/go/policy"
 )
@@ -226,9 +227,29 @@ type listEntry struct {
 	relPath string
 }
 
+// maxTreeDepth is how deep the recursive directory walks (a recursive
+// list, a recursive copy) go: each holds a Go frame for every level of the
+// tree. On disk the system's limit on a path's length stops them first
+// (PATH_MAX), but a file system a host provides need not have one — the
+// in-memory MemFileOps, the playground's, has none, and a copy of a
+// directory into itself there goes down without end. The bound is the one
+// a value's walks stop at (core.MaxValueDepth).
+const maxTreeDepth = core.MaxValueDepth
+
+// errTreeTooDeep is the refusal of a directory tree nested past
+// maxTreeDepth, for the word's own error to carry.
+func errTreeTooDeep(path string) error {
+	return fmt.Errorf("%s: the directory tree nests deeper than %d levels", path, maxTreeDepth)
+}
+
 // collectEntries lists root's children (recursing into subdirectories when
-// recursive is set), prefixing relative paths with prefix.
-func collectEntries(r *Registry, root, prefix string, recursive bool) ([]listEntry, error) {
+// recursive is set), prefixing relative paths with prefix. depth is root's
+// level below the listed directory: past maxTreeDepth, the listing is
+// refused.
+func collectEntries(r *Registry, root, prefix string, recursive bool, depth int) ([]listEntry, error) {
+	if depth > maxTreeDepth {
+		return nil, errTreeTooDeep(root)
+	}
 	infos, err := EffectiveFileOps(r).ReadDir(root)
 	if err != nil {
 		return nil, err
@@ -241,7 +262,7 @@ func collectEntries(r *Registry, root, prefix string, recursive bool) ([]listEnt
 		}
 		out = append(out, listEntry{info: fi, relPath: rel})
 		if recursive && fi.IsDir {
-			child, cerr := collectEntries(r, root+"/"+fi.Name, rel, recursive)
+			child, cerr := collectEntries(r, root+"/"+fi.Name, rel, recursive, depth+1)
 			if cerr != nil {
 				return nil, cerr
 			}
@@ -266,7 +287,7 @@ func listHandler(args []Value, r *Registry, fileType *Type, hasOpts bool) ([]Val
 		match, hasMatch = mapStrOpt(args[1], "match")
 	}
 	path := extractPath(args[0])
-	entries, err := collectEntries(r, path, "", recursive)
+	entries, err := collectEntries(r, path, "", recursive, 0)
 	if err != nil {
 		return nil, r.BoruError("list_error", fmt.Sprintf("list: %v", err), "list")
 	}
@@ -354,7 +375,8 @@ func moveOptsHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) (
 
 // doCopy copies src to dst: a symlink is recreated, a directory is copied
 // recursively (requires recursive), a file's bytes are read and written.
-func doCopy(r *Registry, src, dst string, recursive bool) error {
+// depth is src's level below the copied directory (maxTreeDepth).
+func doCopy(r *Registry, src, dst string, recursive bool, depth int) error {
 	ops := EffectiveFileOps(r)
 	fi, err := ops.Stat(src, false)
 	if err != nil {
@@ -377,7 +399,7 @@ func doCopy(r *Registry, src, dst string, recursive bool) error {
 		if !recursive {
 			return fmt.Errorf("%q is a directory (use {recursive:true})", src)
 		}
-		return copyTree(r, src, dst)
+		return copyTree(r, src, dst, depth)
 	default:
 		data, rerr := ops.ReadFile(src)
 		if rerr != nil {
@@ -388,7 +410,12 @@ func doCopy(r *Registry, src, dst string, recursive bool) error {
 }
 
 // copyTree recursively copies a directory, delegating each child to doCopy.
-func copyTree(r *Registry, src, dst string) error {
+// A directory past maxTreeDepth is refused before anything is made for it:
+// a copy into the directory it copies has no end.
+func copyTree(r *Registry, src, dst string, depth int) error {
+	if depth > maxTreeDepth {
+		return errTreeTooDeep(src)
+	}
 	ops := EffectiveFileOps(r)
 	if err := ops.MkdirAll(dst, 0o755); err != nil {
 		return err
@@ -398,7 +425,7 @@ func copyTree(r *Registry, src, dst string) error {
 		return err
 	}
 	for _, e := range entries {
-		if err := doCopy(r, src+"/"+e.Name, dst+"/"+e.Name, true); err != nil {
+		if err := doCopy(r, src+"/"+e.Name, dst+"/"+e.Name, true, depth+1); err != nil {
 			return err
 		}
 	}
@@ -417,7 +444,7 @@ func doCopyWord(args []Value, r *Registry, hasOpts bool) ([]Value, error) {
 			return nil, err
 		}
 	}
-	if err := doCopy(r, src, dst, recursive); err != nil {
+	if err := doCopy(r, src, dst, recursive, 0); err != nil {
 		return nil, r.BoruError("copy_error", fmt.Sprintf("copy: %v", err), "copy")
 	}
 	return []Value{returnPath(args[1])}, nil

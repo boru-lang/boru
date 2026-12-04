@@ -465,7 +465,10 @@ func checkWritableFormat(r *Registry, format string, fmtExplicit bool) error {
 // encoded as jsonic (the same default the options form upgrades to).
 func writeAnyHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
 	path := extractPath(args[0])
-	content := valueToJsonic(args[1])
+	content, err := valueToJsonic(args[1])
+	if err != nil {
+		return nil, err
+	}
 	result, err := doWrite(r, path, content, "utf8", "jsonic", "write", "lf", false, false, args[0].Pos())
 	if err != nil {
 		return result, err
@@ -483,7 +486,10 @@ func writeAnyOptsHandler(args []Value, _ map[string]Value, _ []Value, r *Registr
 	if format == "text" {
 		format = "jsonic"
 	}
-	content := valueToJsonic(args[1])
+	content, err := valueToJsonic(args[1])
+	if err != nil {
+		return nil, err
+	}
 	result, err := doWrite(r, path, content, "utf8", format, mode, nl, mapBoolOpt(args[2], "atomic", false), mapBoolOpt(args[2], "exclusive", false), args[0].Pos())
 	if err != nil {
 		return result, err

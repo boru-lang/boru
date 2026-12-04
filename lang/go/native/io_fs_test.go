@@ -425,7 +425,7 @@ func TestCollectEntriesRecursionError(t *testing.T) {
 		t.Fatal(err)
 	}
 	SetHostFileOps(r, walkFailOps{capabilities.NewMem()})
-	if _, err := collectEntries(r, "root", "", true); err == nil {
+	if _, err := collectEntries(r, "root", "", true, 0); err == nil {
 		t.Error("expected the recursive-walk error to propagate")
 	}
 }
@@ -679,43 +679,43 @@ func TestCopyErrorBranches(t *testing.T) {
 
 	// Stat error: copying an absent source.
 	r := newReg(func(*capabilities.MemFileOps) {}, &failAtOps{})
-	if err := doCopy(r, "ghost", "dst", false); err == nil {
+	if err := doCopy(r, "ghost", "dst", false, 0); err == nil {
 		t.Error("expected Stat error copying absent source")
 	}
 	// ReadFile error on a file copy.
 	r = newReg(func(m *capabilities.MemFileOps) { m.WriteFile("s.txt", []byte("x"), 0644) },
 		&failAtOps{failReadFile: "s.txt"})
-	if err := doCopy(r, "s.txt", "d.txt", false); err == nil {
+	if err := doCopy(r, "s.txt", "d.txt", false, 0); err == nil {
 		t.Error("expected ReadFile error")
 	}
 	// WriteFile error on a file copy.
 	r = newReg(func(m *capabilities.MemFileOps) { m.WriteFile("s.txt", []byte("x"), 0644) },
 		&failAtOps{failWriteFile: "d.txt"})
-	if err := doCopy(r, "s.txt", "d.txt", false); err == nil {
+	if err := doCopy(r, "s.txt", "d.txt", false, 0); err == nil {
 		t.Error("expected WriteFile error")
 	}
 	// MkdirAll error in copyTree.
 	r = newReg(func(m *capabilities.MemFileOps) { m.WriteFile("dir/a.txt", []byte("x"), 0644) },
 		&failAtOps{failMkdir: "out"})
-	if err := doCopy(r, "dir", "out", true); err == nil {
+	if err := doCopy(r, "dir", "out", true, 0); err == nil {
 		t.Error("expected MkdirAll error")
 	}
 	// ReadDir error in copyTree.
 	r = newReg(func(m *capabilities.MemFileOps) { m.WriteFile("dir/a.txt", []byte("x"), 0644) },
 		&failAtOps{failReadDir: "dir"})
-	if err := doCopy(r, "dir", "out", true); err == nil {
+	if err := doCopy(r, "dir", "out", true, 0); err == nil {
 		t.Error("expected ReadDir error")
 	}
 	// Symlink error copying a symlink.
 	r = newReg(func(m *capabilities.MemFileOps) { m.Symlink("t", "sl") },
 		&failAtOps{failSymlink: "d"})
-	if err := doCopy(r, "sl", "d", false); err == nil {
+	if err := doCopy(r, "sl", "d", false, 0); err == nil {
 		t.Error("expected Symlink error")
 	}
 	// Recursion error: a child copy fails inside copyTree.
 	r = newReg(func(m *capabilities.MemFileOps) { m.WriteFile("dir/a.txt", []byte("x"), 0644) },
 		&failAtOps{failReadFile: "a.txt"})
-	if err := doCopy(r, "dir", "out", true); err == nil {
+	if err := doCopy(r, "dir", "out", true, 0); err == nil {
 		t.Error("expected child-copy error to propagate")
 	}
 }

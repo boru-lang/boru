@@ -55,7 +55,28 @@ func unifyFoldReturns(args []Value, r *Registry) []Value {
 
 // unifyFoldable: a bare type node, or fully-concrete inert data (scalars,
 // none, lists/maps of the same — type literals admitted inside containers).
+// It reads the value on a count (value_depth.go) and answers the careful
+// way for one nested past the bound — a flex map that holds itself reads
+// as a map here, and has no end: not foldable. The fold is the
+// unification, which would refuse it.
 func unifyFoldable(v Value) bool {
+	var w valueWalk
+	return w.foldable(v)
+}
+
+// foldableIn is foldable a level down: false — the walk over — past the
+// bound.
+func (w *valueWalk) foldableIn(v Value) bool {
+	if !w.Enter() {
+		return false
+	}
+	ok := w.foldable(v)
+	w.Leave()
+	return ok
+}
+
+// foldable is unifyFoldable at one level of its walk.
+func (w *valueWalk) foldable(v Value) bool {
 	if IsBareTypeNode(&v) {
 		return true
 	}
@@ -69,7 +90,7 @@ func unifyFoldable(v Value) bool {
 			return false
 		}
 		for i := 0; i < l.Len(); i++ {
-			if !unifyFoldable(l.Get(i)) {
+			if !w.foldableIn(l.Get(i)) {
 				return false
 			}
 		}
@@ -81,7 +102,7 @@ func unifyFoldable(v Value) bool {
 		}
 		for _, k := range m.Keys() {
 			e, _ := m.Get(k)
-			if !unifyFoldable(e) {
+			if !w.foldableIn(e) {
 				return false
 			}
 		}

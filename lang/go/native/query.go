@@ -64,9 +64,25 @@ func newSelectBuilder(r *Registry, cols []columnSpec) QueryBuilder {
 	}
 }
 
-// buildSQL constructs the full SQL query string.
-func (qb *QueryBuilder) buildSQL(tableName string, colSQL string) string {
+// buildSQL constructs the full SQL query string. A set operation's
+// right-hand side is a query of its own, which may carry set operations in
+// turn, and a program can nest them as deep as it runs (`def q (t union
+// q)` in a loop): the walk down them counts its depth (value_depth.go) and
+// stops whole at the bound — the text is "" then — and the materialization
+// that asked refuses.
+func (qb *QueryBuilder) buildSQL(w *valueWalk, tableName string, colSQL string) string {
 	var buf strings.Builder
+	qb.writeSQL(&buf, w, tableName, colSQL)
+	if w.Over() {
+		return ""
+	}
+	return buf.String()
+}
+
+// writeSQL writes the query's SQL to buf, each right-hand side in its place
+// (one buffer for the whole, so a query nested n deep writes its text once,
+// not once per level above it).
+func (qb *QueryBuilder) writeSQL(buf *strings.Builder, w *valueWalk, tableName string, colSQL string) {
 	buf.WriteString("SELECT ")
 	if qb.Distinct {
 		buf.WriteString("DISTINCT ")
@@ -113,16 +129,22 @@ func (qb *QueryBuilder) buildSQL(tableName string, colSQL string) string {
 	// Set operations (UNION, INTERSECT, EXCEPT) are appended after the
 	// first SELECT but before ORDER BY / LIMIT which apply to the combined result.
 	for _, so := range qb.SetOps {
+		if !w.Enter() {
+			return
+		}
 		buf.WriteString(" ")
 		buf.WriteString(so.Op)
 		buf.WriteString(" ")
-		// Build the right-hand SELECT. It uses its own source table.
+		// Write the right-hand SELECT. It uses its own source table.
 		rightTable := so.Right.Source.TableName
 		if !so.Right.Source.SQLite {
 			rightTable = "" // will be resolved during materialize
 		}
-		rightSQL := so.Right.buildSQL(rightTable, "*")
-		buf.WriteString(rightSQL)
+		so.Right.writeSQL(buf, w, rightTable, "*")
+		w.Leave()
+		if w.Over() {
+			return
+		}
 	}
 
 	if qb.OrderBy != "" {
@@ -130,16 +152,15 @@ func (qb *QueryBuilder) buildSQL(tableName string, colSQL string) string {
 		buf.WriteString(qb.OrderBy)
 	}
 	if qb.Limit >= 0 {
-		fmt.Fprintf(&buf, " LIMIT %d", qb.Limit)
+		fmt.Fprintf(buf, " LIMIT %d", qb.Limit)
 	} else if qb.Offset >= 0 {
 		// SQLite has no bare OFFSET clause — an offset without a limit
 		// must ride on the unlimited LIMIT -1.
 		buf.WriteString(" LIMIT -1")
 	}
 	if qb.Offset >= 0 {
-		fmt.Fprintf(&buf, " OFFSET %d", qb.Offset)
+		fmt.Fprintf(buf, " OFFSET %d", qb.Offset)
 	}
-	return buf.String()
 }
 
 // ensureSource loads the source table into SQLite if needed.
@@ -252,7 +273,11 @@ func (qb *QueryBuilder) materializeAll() (TableData, error) {
 	}
 
 	schema := qb.mergedSchema()
-	query := qb.buildSQL(tableName, "*")
+	var w valueWalk
+	query := qb.buildSQL(&w, tableName, "*")
+	if err := w.refused("query"); err != nil {
+		return TableData{}, err
+	}
 	result, err := HostSQLite(qb.Registry).Query(query, &schema)
 	if err != nil {
 		return TableData{}, err
@@ -332,7 +357,11 @@ func (qb *QueryBuilder) MaterializeWithColumns(cols []columnSpec) (TableData, er
 		resultSchema = &RecordTypeInfo{Fields: resultFields}
 	}
 
-	query := qb.buildSQL(tableName, colSQL)
+	var w valueWalk
+	query := qb.buildSQL(&w, tableName, colSQL)
+	if err := w.refused("query"); err != nil {
+		return TableData{}, err
+	}
 	result, err := HostSQLite(qb.Registry).Query(query, resultSchema)
 	if err != nil {
 		return TableData{}, err
@@ -457,7 +486,28 @@ func (qb QueryBuilder) SourceRecord() RecordTypeInfo {
 // lists are recursed into, except those that are already TableData or
 // QueryBuilder values (subquery results carried as data). Shared by
 // the select column list and the where/having condition list.
-func resolveParenSubExprs(r *Registry, list Value) (Value, error) {
+//
+// A clause list is a value, as deep as a program builds it, so the walk
+// down its nested lists counts its depth (value_depth.go): a list nested
+// past the bound is refused with word's evaluation_limit, and nothing in
+// it runs after the refusal.
+func resolveParenSubExprs(r *Registry, list Value, word string) (Value, error) {
+	var w valueWalk
+	return w.resolveParens(r, list, word)
+}
+
+// resolveParensIn is resolveParens a level down: refused past the bound.
+func (w *valueWalk) resolveParensIn(r *Registry, list Value, word string) (Value, error) {
+	if !w.Enter() {
+		return Value{}, w.refused(word)
+	}
+	out, err := w.resolveParens(r, list, word)
+	w.Leave()
+	return out, err
+}
+
+// resolveParens is resolveParenSubExprs at one level of its walk.
+func (w *valueWalk) resolveParens(r *Registry, list Value, word string) (Value, error) {
 	if !list.Parent().Equal(TList) {
 		return list, nil
 	}
@@ -474,7 +524,7 @@ func resolveParenSubExprs(r *Registry, list Value) (Value, error) {
 	work := make([]Value, len(elems))
 	for i, e := range elems {
 		if e.Parent().Equal(TList) && !isTableOrQuery(e) {
-			resolved, err := resolveParenSubExprs(r, e)
+			resolved, err := w.resolveParensIn(r, e, word)
 			if err != nil {
 				return Value{}, err
 			}
@@ -813,7 +863,27 @@ var logicalOps = map[string]string{
 //	[column in (select [col] from table)]      — IN (subquery result)
 //	[column not in [v1 v2 v3]]                 — NOT IN (v1, v2, v3)
 //	[... and/or ...]                           — logical connectives
-func buildWhereClause(condList Value) (string, error) {
+//
+// A group nests a condition list in a condition list, as deep as a program
+// builds it, so the walk down the groups counts its depth (value_depth.go):
+// a list nested past the bound is refused with word's evaluation_limit.
+func buildWhereClause(condList Value, word string) (string, error) {
+	var w valueWalk
+	return w.whereClause(condList, word)
+}
+
+// whereClauseIn is whereClause a level down: refused past the bound.
+func (w *valueWalk) whereClauseIn(condList Value, word string) (string, error) {
+	if !w.Enter() {
+		return "", w.refused(word)
+	}
+	clause, err := w.whereClause(condList, word)
+	w.Leave()
+	return clause, err
+}
+
+// whereClause is buildWhereClause at one level of its walk.
+func (w *valueWalk) whereClause(condList Value, word string) (string, error) {
 	_lst, _ := AsList(condList)
 	elems := _lst.Elems()
 	if len(elems) == 0 {
@@ -834,7 +904,7 @@ func buildWhereClause(condList Value) (string, error) {
 			}
 			// If followed by a sub-list, negate the whole group.
 			if elems[i].Parent().Equal(TList) {
-				inner, err := buildWhereClause(elems[i])
+				inner, err := w.whereClauseIn(elems[i], word)
 				if err != nil {
 					return "", err
 				}
@@ -873,7 +943,7 @@ func buildWhereClause(condList Value) (string, error) {
 		// --- Sub-list (parenthesized group) ---
 		// [[col op val or col op val] and ...]  → (...) AND ...
 		if elems[i].Parent().Equal(TList) {
-			inner, err := buildWhereClause(elems[i])
+			inner, err := w.whereClauseIn(elems[i], word)
 			if err != nil {
 				return "", err
 			}
