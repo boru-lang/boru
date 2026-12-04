@@ -63,7 +63,7 @@ func TestFormatTableArms(t *testing.T) {
 		Record: RecordTypeInfo{Fields: fields},
 		Rows:   []Value{NewMap(row1), NewMap(row2)},
 	}
-	got := formatTable(td)
+	got := (&render{}).formatTable(td)
 	for _, want := range []string{"id", "name", "alpha", "22", "--"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("formatTable output %q missing %q", got, want)

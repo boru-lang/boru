@@ -64,7 +64,13 @@ func ConstHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]V
 	}
 
 	base := NodeOf(v.Parent())
-	canon := core.CanonValue(v)
+	// The canon is the singleton's identity and its name. A value nested
+	// past MaxValueDepth has none — only the marker every such value
+	// shares, which would intern them all as one — so it pins nothing.
+	canon, err := core.CanonValueStrict(v)
+	if err != nil {
+		return nil, err
+	}
 
 	// Intern per registry via a hidden type binding, so two
 	// occurrences of (const 1) in one scope share a lattice node.

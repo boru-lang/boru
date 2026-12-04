@@ -55,8 +55,13 @@ func DeepEqualerOwner(t *Type) *Type {
 // A body that ERRORS is treated as a decline, not as inequality:
 // DeepEqual is total and has no error channel, and reporting "not
 // equal" because a body failed would be a wrong answer rather than a
-// missing one.
-func deepEqualCapability(a, b Value) (result bool, ok bool) {
+// missing one. The one error that is not a decline is the refusal of a
+// value nested past MaxValueDepth (IsValueTooDeep), which a `behave deq`
+// body meets when the words it compares with refuse a part of the pair:
+// it is the walk's refusal too, and the walk stops — so the strict form
+// raises it, and the lenient form's false is not taken from a body that
+// had no answer.
+func (w *eqWalk) deepEqualCapability(a, b Value) (result bool, ok bool) {
 	for t := lowestCommonAncestor(ValueType(a), ValueType(b)); t != nil; t = t.Parent() {
 		de, is := t.Behavior().(DeepEqualer)
 		if !is {
@@ -64,6 +69,10 @@ func deepEqualCapability(a, b Value) (result bool, ok bool) {
 		}
 		res, err := de.DeepEqualValues(a, b)
 		if err != nil {
+			if IsValueTooDeep(err) {
+				w.stop()
+				return false, true
+			}
 			continue
 		}
 		return res, true

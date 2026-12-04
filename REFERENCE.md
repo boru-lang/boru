@@ -1794,6 +1794,21 @@ the same code: sandboxes nest as deep as the policy's
 where a policy sets none — and at most 100 file imports may be in
 progress, one inside another.
 
+**A value is bounded where a word walks it.** Nothing bounds how deep a
+value nests where it is built: a loop can wrap one a level deeper at
+every turn, and a flexible container written into itself has no end. A
+word that must go down through one — to print it, to write its `canon`,
+to fill a `${…}` hole with it, to compare it by `deq` or order it by
+`cmp` — goes ten thousand levels down, the depth the parser allows in
+source, and the one past that is refused as `[boru/evaluation_limit]`,
+"the value nests deeper than 10000 levels". Nothing of the value is
+written or answered: the refusal is of the whole value. Where a value is
+only SHOWN — the result a run prints, a value quoted in an error
+message — its text is one marker for the whole of it,
+`<a value nested deeper than 10000 levels>`. A word that reads one level
+(`size`, `keys`, `get`, `eq` of a container with itself) answers as for
+any other value.
+
 Module functions participate fully: a call into a module crosses the
 module boundary once, and recursion inside it is eliminated as above.
 
@@ -3089,7 +3104,7 @@ reads `e.code`, `e.message`, and any payload keys (`e.got`), and
 | `not_found` | Strict lookup (`!.`, `getr`) found no key. |
 | `store_cycle` | A Store was written into itself, or into a store it holds (`context set b (context)`). Nothing is written. |
 | `import_cycle` | A file's import met the file again while its own import was still in progress — a file that imports itself, directly or through the files it imports. Raised by the import that closes the cycle, naming the files round it; `boru check` reports it at the program's import. |
-| `evaluation_limit` | A bound on evaluation was passed: a scope's step budget (a loop that never ends), evaluations nested too deeply (a recursion through `do`, a callback, an `await` block), sandboxes nested past the policy's `limits.maxSubEngineDepth`, or more than 100 file imports in progress one inside another. An ordinary error: `do` traps it. |
+| `evaluation_limit` | A bound on evaluation was passed: a scope's step budget (a loop that never ends), evaluations nested too deeply (a recursion through `do`, a callback, an `await` block), sandboxes nested past the policy's `limits.maxSubEngineDepth`, more than 100 file imports in progress one inside another, or a value nested more than ten thousand levels deep — a flexible container that holds itself among them — where a word must walk down through it (`print`, `canon`, `deq`, `cmp`). An ordinary error: `do` traps it. |
 | `read_error` | A read failed — a missing path, an unreadable stream, undecodable content. |
 | `write_error` | A write failed — an unwritable path, a refused exclusive create, a failed atomic rename. |
 | `stat_error` | `IO.stat` failed. `boru:io` reports per-word codes, one per operation — there is no single `io_error`. |

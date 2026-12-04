@@ -69,7 +69,13 @@ var inspectNatives = []NativeFunc{
 }
 
 func canonHandler(args []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
-	return []Value{NewString(core.CanonValue(args[0]))}, nil
+	// The answer is source that reads back as the value, or an error: a
+	// value nested past MaxValueDepth has no source form.
+	src, err := core.CanonValueStrict(args[0])
+	if err != nil {
+		return nil, err
+	}
+	return []Value{NewString(src)}, nil
 }
 
 func inspectAtomHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {

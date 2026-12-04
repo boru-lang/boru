@@ -2621,7 +2621,7 @@ type InterpPart struct {
 // form: literal segments single-quoted, expression parts as `${…}` with
 // their tokens' String renders space-joined. Shared by Value.String's
 // InterpString arm; the TS port's renderer mirrors it byte for byte.
-func renderInterpParts(parts []InterpPart) string {
+func (w *render) renderInterpParts(parts []InterpPart) string {
 	var b strings.Builder
 	b.WriteString("interp(")
 	for i, p := range parts {
@@ -2634,7 +2634,7 @@ func renderInterpParts(parts []InterpPart) string {
 				if k > 0 {
 					b.WriteByte(' ')
 				}
-				b.WriteString(t.String())
+				b.WriteString(w.str(t))
 			}
 			b.WriteString("}")
 		} else {
@@ -2648,7 +2648,13 @@ func renderInterpParts(parts []InterpPart) string {
 // renderXmlTmplSrc renders an XML template skeleton in source form —
 // `<tag attr="lit${expr}">text${hole}<child/></tag>` — for the
 // XmlInterp String arm. Mirrored by the TS port's renderer.
-func renderXmlTmplSrc(t XmlTmpl) string {
+func (w *render) renderXmlTmplSrc(t XmlTmpl) string {
+	// A template nests as its source does; the count is the walk's all the
+	// same, so that no shape of value is walked uncounted.
+	if !w.enter() {
+		return ""
+	}
+	defer w.leave()
 	var b strings.Builder
 	b.WriteString("<" + t.Tag)
 	for _, a := range t.Attr {
@@ -2660,7 +2666,7 @@ func renderXmlTmplSrc(t XmlTmpl) string {
 					if k > 0 {
 						b.WriteByte(' ')
 					}
-					b.WriteString(tok.String())
+					b.WriteString(w.str(tok))
 				}
 				b.WriteString("}")
 			} else {
@@ -2684,12 +2690,12 @@ func renderXmlTmplSrc(t XmlTmpl) string {
 				if k > 0 {
 					b.WriteByte(' ')
 				}
-				b.WriteString(tok.String())
+				b.WriteString(w.str(tok))
 			}
 			b.WriteString("}")
 		case XmlCrenChild:
 			if c.Child != nil {
-				b.WriteString(renderXmlTmplSrc(*c.Child))
+				b.WriteString(w.renderXmlTmplSrc(*c.Child))
 			}
 		}
 	}
@@ -3813,7 +3819,26 @@ func AsMutableMap(v Value) (*OrderedMap, error) {
 }
 
 // String returns a human-readable representation.
+//
+// It has no error to return, so a value nested past MaxValueDepth — one
+// that holds itself among them — renders as one marker for the whole of it
+// (valueTooDeepText); StringStrict returns the error instead. See
+// value_depth.go.
 func (v Value) String() string {
+	var w render
+	return w.end(w.strBody(v))
+}
+
+// StringStrict is Value.String for a caller that must know: a value nested
+// past MaxValueDepth is an `evaluation_limit` error, not a marker.
+func StringStrict(v Value) (string, error) {
+	var w render
+	return w.endStrict(w.strBody(v))
+}
+
+// strBody renders v, which the walk is already at — the value it started
+// on, or one str counted its way into.
+func (w *render) strBody(v Value) string {
 	// A dynamic carrier renders as dynamic(<bound>) so the gradual
 	// modality is legible in traces / `boru check` output instead of
 	// masquerading as its bare bound (design/legacy/dynamic-modality-report.10.ignore).
@@ -3821,7 +3846,7 @@ func (v Value) String() string {
 	if IsDynamic(&v) {
 		inner := v
 		SetDynamic(&inner, false)
-		return "dynamic(" + inner.String() + ")"
+		return "dynamic(" + w.strBody(inner) + ")"
 	}
 	// Behavior-driven format delegation: types that supply a custom
 	// TypeBehavior route through their Format. Walks the Parent
@@ -3835,7 +3860,7 @@ func (v Value) String() string {
 	// Type literals (Data==nil) are NOT delegated — they render as
 	// their leaf type name uniformly across all types, including
 	// types with custom Behaviors. See the Data==nil arm in
-	// kernelFormatDefault.
+	// strDefault.
 	//
 	// A refinement is the exception: it renders in the comparison
 	// vocabulary whatever its base's Formatter, which reads a VALUE of
@@ -3852,10 +3877,10 @@ func (v Value) String() string {
 			if delegatesFormat(t.Behavior()) {
 				continue
 			}
-			return t.Behavior().Format(v)
+			return w.strBy(t.Behavior(), v)
 		}
 	}
-	return kernelFormatDefault(v)
+	return w.strDefault(v)
 }
 
 // formatDelegatesToDefault is an opt-in marker for TypeBehavior impls
@@ -3893,6 +3918,13 @@ func delegatesFormat(b TypeBehavior) bool {
 // defaultBehavior.Format so the two paths produce identical output
 // without recursing through Value.String.
 func kernelFormatDefault(v Value) string {
+	var w render
+	return w.end(w.strDefault(v))
+}
+
+// strDefault is kernelFormatDefault inside a walk: the values v holds are
+// rendered a level down, on the walk's count.
+func (w *render) strDefault(v Value) string {
 	switch {
 	case IsBoundedType(v):
 		// `Type of [B]` renders as the suffix sugar B/t — the shortest
@@ -3913,9 +3945,9 @@ func kernelFormatDefault(v Value) string {
 		case SugarMini:
 			return fmt.Sprintf("sugar(%s %s '%s')", info.Kind, info.Name, info.Src)
 		case SugarAngle:
-			return fmt.Sprintf("sugar(%s %s %v)", info.Kind, info.Name, info.Items)
+			return fmt.Sprintf("sugar(%s %s %s)", info.Kind, info.Name, w.strSeq(info.Items))
 		case SugarTypeBound:
-			return fmt.Sprintf("sugar(%s %v)", info.Kind, info.Items)
+			return fmt.Sprintf("sugar(%s %s)", info.Kind, w.strSeq(info.Items))
 		}
 		return fmt.Sprintf("sugar(%s)", info.Kind)
 	case IsForward(&v):
@@ -3929,19 +3961,19 @@ func kernelFormatDefault(v Value) string {
 		return "end"
 	case IsParenExpr(&v):
 		_pe, _ := AsParenExpr(&v)
-		return fmt.Sprintf("paren(%v)", _pe)
+		return "paren(" + w.strSeq(_pe) + ")"
 	case IsInterpString(&v):
 		// A readable structural render (`interp('a ' ${word(x)})`) —
 		// previously this fell to the %v fallback and dumped the raw
 		// payload struct (`word()({[{ [42]}]})`), which leaked into
 		// debug output and the parser stream oracle.
 		parts, _ := AsInterpString(v)
-		return renderInterpParts(parts)
+		return w.renderInterpParts(parts)
 	case IsXmlInterp(&v):
 		// Same repair for the XML template skeleton: render the source
 		// form with ${…} holes instead of the payload struct dump.
 		tmpl, _ := AsXmlInterp(v)
-		return "interp-xml(" + renderXmlTmplSrc(tmpl) + ")"
+		return "interp-xml(" + w.renderXmlTmplSrc(tmpl) + ")"
 	case IsMark(&v):
 		_as2, _ := AsMark(&v)
 		if _as2.Loop != nil {
@@ -4049,7 +4081,7 @@ func kernelFormatDefault(v Value) string {
 		default:
 			name = "Class"
 		}
-		return formatFieldBag(name, oi.AllFields())
+		return w.formatFieldBag(name, oi.AllFields())
 	case IsResourceInstance(v):
 		ri, _ := AsResourceInstance(v)
 		name := "Resource"
@@ -4059,19 +4091,19 @@ func kernelFormatDefault(v Value) string {
 		case v.Parent() != nil:
 			name = v.Parent().Leaf()
 		}
-		return formatFieldBag(name, ri.Fields)
+		return w.formatFieldBag(name, ri.Fields)
 	case IsClassType(&v):
 		ot, _ := AsClassType(v)
 		name := ot.Name
 		if name == "" {
 			name = "Ideal/Class/" + ot.ID
 		}
-		return formatFieldBag("object<"+name+">", ot.AllFields())
+		return w.formatFieldBag("object<"+name+">", ot.AllFields())
 	case IsDisjunct(&v):
 		di, _ := AsDisjunct(v)
 		parts := make([]string, len(di.Alternatives))
 		for i, alt := range di.Alternatives {
-			parts[i] = alt.String()
+			parts[i] = w.str(alt)
 		}
 		return strings.Join(parts, " tor ")
 	case IsNegation(v):
@@ -4079,9 +4111,9 @@ func kernelFormatDefault(v Value) string {
 		// Parenthesise a compound inner so `tnot (A tor B)` doesn't misread
 		// as `(tnot A) tor B`.
 		if IsDisjunct(&ni.Inner) || IsNegation(ni.Inner) {
-			return "tnot (" + ni.Inner.String() + ")"
+			return "tnot (" + w.str(ni.Inner) + ")"
 		}
-		return "tnot " + ni.Inner.String()
+		return "tnot " + w.str(ni.Inner)
 	// A function value (TFunction, payload FnDefInfo) renders
 	// as a compact `fn name(sig…)` summary. Crucially it does NOT fall
 	// through to the `%v` default, which would dump the whole FnDefInfo
@@ -4095,7 +4127,14 @@ func kernelFormatDefault(v Value) string {
 	// Behavior dispatch routes Map values (and TMap-rooted subtypes
 	// like RecordType/OptionsType) there.
 	default:
-		return fmt.Sprintf("%v(%v)", v.Parent(), v.Data())
+		// A payload with no spelling of its own prints as fmt renders it,
+		// under its type's name. The walk renders it, so that the values
+		// it holds are counted (payloadText).
+		parent := "<nil>"
+		if t := v.Parent(); t != nil {
+			parent = t.String()
+		}
+		return parent + "(" + w.payloadText(v.Data()) + ")"
 	}
 }
 
@@ -4145,8 +4184,36 @@ func formatFnDefAs(fd *FnDefInfo, name string) string {
 }
 
 // IsTypeValue returns true if v is a type literal, an Options instance,
-// or a Node that contains a leaf that is a type.
+// or a Node that contains a leaf that is a type. A value nested past
+// MaxValueDepth is not searched to its end: the answer is false, and a
+// word, whose answer is the program's, takes IsTypeValueStrict.
 func IsTypeValue(v Value) bool {
+	var w depthWalk
+	return isTypeValue(&w, v) && !w.over
+}
+
+// IsTypeValueStrict is IsTypeValue with the refusal of a value nested past
+// MaxValueDepth as an error (ValueTooDeep).
+func IsTypeValueStrict(v Value) (bool, error) {
+	var w depthWalk
+	found := isTypeValue(&w, v)
+	if w.over {
+		return false, ValueTooDeep("")
+	}
+	return found, nil
+}
+
+// isTypeValueIn is isTypeValue for a value one level down.
+func isTypeValueIn(w *depthWalk, v Value) bool {
+	if !w.enter() {
+		return false
+	}
+	found := isTypeValue(w, v)
+	w.leave()
+	return found
+}
+
+func isTypeValue(w *depthWalk, v Value) bool {
 	// Type literal: Data==nil with a real type (not None).
 	if v.Data() == nil && !IsNoneShape(v) {
 		return true
@@ -4163,7 +4230,7 @@ func IsTypeValue(v Value) bool {
 		elems, _ := AsList(v)
 		if !elems.IsNil() {
 			for _, elem := range elems.Elems() {
-				if IsTypeValue(elem) {
+				if isTypeValueIn(w, elem) {
 					return true
 				}
 			}
@@ -4176,7 +4243,7 @@ func IsTypeValue(v Value) bool {
 		if m != nil {
 			for _, key := range m.Keys() {
 				val, _ := m.Get(key)
-				if IsTypeValue(val) {
+				if isTypeValueIn(w, val) {
 					return true
 				}
 			}

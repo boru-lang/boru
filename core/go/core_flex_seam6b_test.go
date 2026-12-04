@@ -105,24 +105,24 @@ func TestS6b0NodeDeepCopyNestedFailures(t *testing.T) {
 // --- containsFlex --------------------------------------------------------------
 
 func TestS6b0ContainsFlexProbes(t *testing.T) {
-	if containsFlex(NewCarrier(TList)) {
+	if containsFlex(&depthWalk{}, NewCarrier(TList)) {
 		t.Error("a carrier is not concrete and cannot contain flex")
 	}
 	m := NewOrderedMap()
 	m.Set("a", NewFlexMap(NewOrderedMap()))
-	if !containsFlex(NewMap(m)) {
+	if !containsFlex(&depthWalk{}, NewMap(m)) {
 		t.Error("map containing a flex node must report flex")
 	}
 	withAttr := NewXmlElement("a", s6b0AttrMap("k", NewFlexMap(NewOrderedMap())), nil)
-	if !containsFlex(withAttr) {
+	if !containsFlex(&depthWalk{}, withAttr) {
 		t.Error("xml attribute flex must be found")
 	}
 	withChild := NewXmlElement("a", nil, []Value{NewFlexMap(NewOrderedMap())})
-	if !containsFlex(withChild) {
+	if !containsFlex(&depthWalk{}, withChild) {
 		t.Error("xml child flex must be found")
 	}
 	plain := NewXmlElement("a", s6b0AttrMap("k", NewString("v")), []Value{NewString("t")})
-	if containsFlex(plain) {
+	if containsFlex(&depthWalk{}, plain) {
 		t.Error("fully immutable xml must not report flex")
 	}
 }

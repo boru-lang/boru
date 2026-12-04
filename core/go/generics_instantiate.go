@@ -43,10 +43,24 @@ func genMemoKey(schemaID string, canon string) string {
 
 const genMemoPrefix = "__gen:"
 
-// canonTypeArg renders one instantiation argument canonically for the
-// memo key and the instantiation node's display name. A named node
-// renders by name; everything else by CanonValue.
+// canonTypeArg renders one instantiation argument canonically for a
+// message: canonTypeArgStrict, with the marker for an argument nested past
+// MaxValueDepth.
 func canonTypeArg(arg Value) string {
+	s, err := canonTypeArgStrict(arg)
+	if err != nil {
+		return valueTooDeepText
+	}
+	return s
+}
+
+// canonTypeArgStrict renders one instantiation argument canonically for the
+// memo key and the instantiation node's display name. A named node
+// renders by name; everything else by its canon — and an argument nested
+// past MaxValueDepth has none: the marker every such value shares would
+// make one instantiation of them all, so it is the `evaluation_limit`
+// error.
+func canonTypeArgStrict(arg Value) (string, error) {
 	// A NAMED argument evaluates to its minted node (the Stage 2 flip);
 	// canonicalise by its recorded declaration content so the named
 	// refinement and its inline spelling instantiate identically —
@@ -59,9 +73,9 @@ func canonTypeArg(arg Value) string {
 		}
 	}
 	if node := typeArgNode(arg); node != nil && node.Name() != "" {
-		return node.Name()
+		return node.Name(), nil
 	}
-	return CanonValue(arg)
+	return CanonValueStrict(arg)
 }
 
 // typeArgNode returns the lattice node a type argument denotes, when
@@ -447,7 +461,11 @@ func InstantiateSchema(r *Registry, info *TypeSchemaInfo, args []Value) (Value, 
 	// Memo lookup (const-interning pattern).
 	canonArgs := make([]string, len(full))
 	for i, a := range full {
-		canonArgs[i] = canonTypeArg(a)
+		c, err := canonTypeArgStrict(a)
+		if err != nil {
+			return Value{}, fmt.Errorf("of: %s: %w", schemaShortName(info), err)
+		}
+		canonArgs[i] = c
 	}
 	canon := strings.Join(canonArgs, " ")
 	key := genMemoKey(IDOf(info.Type), canon)

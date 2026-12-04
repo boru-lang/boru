@@ -100,7 +100,7 @@ func sigTupleEqual(a, b *Signature) bool {
 		if aok != bok {
 			return false
 		}
-		if aok && CanonValue(ap) != CanonValue(bp) {
+		if aok && !sameCanon(ap, bp) {
 			return false
 		}
 	}

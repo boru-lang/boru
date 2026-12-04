@@ -428,7 +428,10 @@ func IsModuleFamilyValue(v Value) bool {
 // coarser than String() on any bakeable shape, so a legitimately
 // deterministic fold still agrees (no coverage change) while the
 // conflations String() hid can no longer slip a frozen value through.
-func ConstFoldAgrees(a, b Value) bool { return CanonValue(a) == CanonValue(b) }
+//
+// A probe result nested past MaxValueDepth has no canon to compare: the
+// two do not agree, and nothing is frozen (sameCanon).
+func ConstFoldAgrees(a, b Value) bool { return sameCanon(a, b) }
 
 // isAppliableFn reports whether a runtime value is a callable the interpreter
 // would auto-apply: a Function-typed value or an FnDefInfo payload.

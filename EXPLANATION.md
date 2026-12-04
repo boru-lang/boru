@@ -474,6 +474,17 @@ evaluations in progress are themselves counted, and the one past the
 limit is refused, again as `[boru/evaluation_limit]`: "evaluation
 nested too deeply".
 
+And one consumes nothing until it is read. A VALUE is not bounded where
+it is built: a loop that wraps its list in another at every round spends
+a step and a list a round, and a flexible map written into itself is one
+map. The cost falls where a word walks the value — to print it, to
+compare it, to copy it — a level of the interpreter's own call stack for
+each level of the value, so that is where it is counted: a walk goes ten
+thousand levels down, as deep as source may nest, and the value past
+that is refused whole, again as `[boru/evaluation_limit]`. A value that
+holds itself needs no test of its own. It is a value that never ends,
+and the walk stops where a value that deep would stop it.
+
 ## Type ordering
 
 boru has a single total order over every value, computed in two stages:

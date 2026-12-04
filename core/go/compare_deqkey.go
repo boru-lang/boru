@@ -283,8 +283,16 @@ func deqKeyAtDepth(v Value, depth int) (string, DeqKeyClass) {
 	// stale, and the divergence is silent: Add files the value nowhere
 	// and FirstMatch answers -1, so `unique` keeps two functions `deq`
 	// calls duplicates.
+	//
+	// A function whose body nests past MaxValueDepth has no canon to file
+	// it under: unkeyed, and DeepEqual settles it pairwise in the
+	// functions' own family (deqFam).
 	if fd, ok := v.Data().(*FnDefInfo); ok {
-		return "f:" + canonFnDef(*fd), DeqKeyed
+		key, keyed := canonFnDefKey(*fd, depth)
+		if !keyed {
+			return "", DeqUnkeyed
+		}
+		return "f:" + key, DeqKeyed
 	}
 
 	// Words (NUR031): a word is value-like — eq and deq both compare the
@@ -447,20 +455,46 @@ func (x *DeqIndex) Add(v Value) int {
 
 // FirstMatch returns the position of the earliest added value that is
 // DeepEqual to v, or -1. It does not add v.
+//
+// It has no error to return: a candidate that could only be told from v by
+// walking past MaxValueDepth is not a match, as DeepEqual answers.
+// FirstMatchStrict returns the error instead.
 func (x *DeqIndex) FirstMatch(v Value) int {
+	i, _ := x.firstMatch(v, deepEqualLenient)
+	return i
+}
+
+// FirstMatchStrict is FirstMatch for a caller that must know — `unique`,
+// `member`, `indices`: a comparison that would have to walk past
+// MaxValueDepth is an `evaluation_limit` error, not a "no such value" the
+// scan never established.
+func (x *DeqIndex) FirstMatchStrict(v Value) (int, error) {
+	return x.firstMatch(v, DeepEqualStrict)
+}
+
+// deepEqualLenient is DeepEqual in the shape of DeepEqualStrict.
+func deepEqualLenient(a, b Value) (bool, error) { return DeepEqual(a, b), nil }
+
+// firstMatch is the scan both forms share: same is the equality that
+// confirms a candidate, and its error ends the scan.
+func (x *DeqIndex) firstMatch(v Value, same func(a, b Value) (bool, error)) (int, error) {
 	key, class := DeqKey(v)
 	switch class {
 	case DeqNeverEqual:
-		return -1
+		return -1, nil
 	case DeqUnkeyed:
 		// v is render-reachable: any keyed or unkeyed entry of its
 		// family could match.
 		for _, i := range x.allByFam[deqFam(v)] {
-			if DeepEqual(x.vals[i], v) {
-				return i
+			eq, err := same(x.vals[i], v)
+			if err != nil {
+				return -1, err
+			}
+			if eq {
+				return i, nil
 			}
 		}
-		return -1
+		return -1, nil
 	}
 	// Keyed: the bucket, merged in insertion order with the unkeyed
 	// entries of v's family (a plain container can deq-match a typed
@@ -477,9 +511,13 @@ func (x *DeqIndex) FirstMatch(v Value) int {
 			i = unkeyed[ui]
 			ui++
 		}
-		if DeepEqual(x.vals[i], v) {
-			return i
+		eq, err := same(x.vals[i], v)
+		if err != nil {
+			return -1, err
+		}
+		if eq {
+			return i, nil
 		}
 	}
-	return -1
+	return -1, nil
 }

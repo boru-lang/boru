@@ -33,15 +33,23 @@ func TestMacroCachePrimitive(t *testing.T) {
 // The cache key folds the macro name + operand canon, so identical operand
 // forms collide (a hit) and different ones don't.
 func TestMacroOperandsKey(t *testing.T) {
-	a := macroOperandsKey("m", []Value{NewInteger(1), NewWord("x")})
-	b := macroOperandsKey("m", []Value{NewInteger(1), NewWord("x")})
+	keyOf := func(name string, operands ...Value) string {
+		t.Helper()
+		key, keyed := macroOperandsKey(name, operands)
+		if !keyed {
+			t.Fatalf("macroOperandsKey(%q, %v): no key", name, operands)
+		}
+		return key
+	}
+	a := keyOf("m", NewInteger(1), NewWord("x"))
+	b := keyOf("m", NewInteger(1), NewWord("x"))
 	if a != b {
 		t.Errorf("same name+operands must produce the same key:\n %q\n %q", a, b)
 	}
-	if a == macroOperandsKey("m", []Value{NewInteger(2), NewWord("x")}) {
+	if a == keyOf("m", NewInteger(2), NewWord("x")) {
 		t.Error("different operands must produce different keys")
 	}
-	if a == macroOperandsKey("n", []Value{NewInteger(1), NewWord("x")}) {
+	if a == keyOf("n", NewInteger(1), NewWord("x")) {
 		t.Error("different macro name must produce different keys")
 	}
 }

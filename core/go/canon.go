@@ -64,15 +64,67 @@ func canonString(s string) string {
 // Values without a known canonical form (runtime markers, errors,
 // foreign types) fall back to Value.String.
 func Canon(stack []Value) string {
+	var w render
+	return w.end(w.canonStack(stack))
+}
+
+// CanonStrict is Canon for a caller that must know: a value nested past
+// MaxValueDepth is an `evaluation_limit` error, where Canon gives the one
+// marker for the whole stack (value_depth.go).
+func CanonStrict(stack []Value) (string, error) {
+	var w render
+	return w.endStrict(w.canonStack(stack))
+}
+
+func (w *render) canonStack(stack []Value) string {
 	parts := make([]string, len(stack))
 	for i, v := range stack {
-		parts[i] = CanonValue(v)
+		parts[i] = w.canonBody(v)
 	}
 	return strings.Join(parts, " ")
 }
 
 // CanonValue renders one value as canonical boru source. See Canon.
+//
+// It has no error to return: a value nested past MaxValueDepth renders as
+// one marker, which is not source. CanonValueStrict returns the error.
 func CanonValue(v Value) string {
+	var w render
+	return w.end(w.canonBody(v))
+}
+
+// CanonValueStrict is CanonValue for a caller that must know — the `canon`
+// word, whose answer is source that reads back as the value or is an error.
+func CanonValueStrict(v Value) (string, error) {
+	var w render
+	return w.endStrict(w.canonBody(v))
+}
+
+// sameCanon reports whether two values have the same canon: the test of
+// every place that tells two values apart by their source form. A value
+// nested past MaxValueDepth has no canon, only the marker every such value
+// shares, so it is the same as nothing — and each caller's false is its
+// careful answer: a binding that changed, a fold that is declined, two
+// signatures kept apart.
+func sameCanon(a, b Value) bool {
+	var w render
+	as, bs := w.canonBody(a), w.canonBody(b)
+	return !w.over && as == bs
+}
+
+// canon renders a value one level down, as CanonValue does (render.str is
+// its twin).
+func (w *render) canon(v Value) string {
+	if !w.enter() {
+		return ""
+	}
+	s := w.canonBody(v)
+	w.leave()
+	return w.kept(s)
+}
+
+// canonBody renders v, which the walk is already at.
+func (w *render) canonBody(v Value) string {
 	// Behavior-driven dispatch for user-defined types: if a non-
 	// builtin type in v.Parent's parent chain has a non-default
 	// Behavior, route through it. This is how user-installed canon
@@ -96,7 +148,7 @@ func CanonValue(v Value) string {
 			if delegatesFormat(t.Behavior()) {
 				continue
 			}
-			return t.Behavior().Format(v)
+			return w.strBy(t.Behavior(), v)
 		}
 	}
 	switch {
@@ -151,7 +203,7 @@ func CanonValue(v Value) string {
 		}
 		return "none"
 	case v.IsDepScalar():
-		return v.String()
+		return w.strBody(v)
 	case v.Parent().ConformsTo(TBigInteger):
 		n, _ := AsBigInteger(v)
 		return FormatBigInteger(n)
@@ -182,7 +234,7 @@ func CanonValue(v Value) string {
 		if n, err := AsBoundedType(v); err == nil {
 			return n.Leaf() + "/t"
 		}
-		return v.String()
+		return w.strBody(v)
 	case IsWeakFlexMap(v):
 		// STABLE SNAPSHOT RENDER, not a semantic round-trip: re-parsing
 		// stores literal entries whose referents are dead on arrival.
@@ -190,33 +242,33 @@ func CanonValue(v Value) string {
 		// (design/FLEX-ATTRS.1.md §4.7).
 		m, err := AsMap(v)
 		if err != nil || m == nil { //covergate:allow shared-assertion / gate-guaranteed kernel guard (§kernel)
-			return v.String()
+			return w.strBody(v)
 		}
-		return "(make WeakFlexMap {" + joinCanonEntries(m, canonChild) + "})"
+		return "(make WeakFlexMap {" + joinCanonEntries(m, w.canonChild) + "})"
 	case IsWeakFlexList(v):
 		lst, _ := AsList(v)
 		parts := make([]string, lst.Len())
 		for i := 0; i < lst.Len(); i++ {
-			parts[i] = canonChild(lst.Get(i))
+			parts[i] = w.canonChild(lst.Get(i))
 		}
 		return "(make WeakFlexList [" + strings.Join(parts, " ") + "])"
 	case IsWeakFlexXml(v):
-		return "(make WeakFlexXml " + v.String() + ")"
+		return "(make WeakFlexXml " + w.strBody(v) + ")"
 	case IsFlexList(v):
 		// Round-trippable source form — a plain `[...]` would parse
 		// back as an immutable List and lose the flexness.
 		lst, _ := AsList(v)
 		parts := make([]string, lst.Len())
 		for i := 0; i < lst.Len(); i++ {
-			parts[i] = canonChild(lst.Get(i))
+			parts[i] = w.canonChild(lst.Get(i))
 		}
 		return "(flex [" + strings.Join(parts, " ") + "])"
 	case IsFlexMap(v):
 		m, err := AsMap(v)
 		if err != nil || m == nil { //covergate:allow shared-assertion / gate-guaranteed kernel guard (§kernel)
-			return v.String()
+			return w.strBody(v)
 		}
-		return "(flex {" + joinCanonEntries(m, canonChild) + "})"
+		return "(flex {" + joinCanonEntries(m, w.canonChild) + "})"
 	case v.Parent().ConformsTo(TList) && v.Data() != nil:
 		lst, _ := AsList(v)
 		parts := make([]string, 0, lst.Len()+1)
@@ -227,9 +279,9 @@ func CanonValue(v Value) string {
 		// render `[1 2]` and `[:Integer]` collapsed to `[]`: a canonical
 		// render that does not parse back as the same value.
 		if ct, ok := v.Data().(ChildTypeInfo); ok {
-			parts = append(parts, ":"+canonTypeTag(ct.Child))
+			parts = append(parts, ":"+w.canonTypeTag(ct.Child))
 		}
-		parts = append(parts, canonSeqParts(lst.Elems(), canonChild)...)
+		parts = append(parts, canonSeqParts(lst.Elems(), w.canonChild)...)
 		body := "[" + joinCanonParts(parts) + "]"
 		if IsQuoted(&v) {
 			return "(quote " + body + ")"
@@ -244,19 +296,19 @@ func CanonValue(v Value) string {
 		// entirely as `{a:1}`.
 		if ct, ok := v.Data().(ChildTypeInfo); ok {
 			parts := make([]string, 0, len(ct.Entries)+1)
-			parts = append(parts, ":"+canonTypeTag(ct.Child))
+			parts = append(parts, ":"+w.canonTypeTag(ct.Child))
 			for _, e := range ct.Entries {
-				parts = append(parts, canonKey(e.Key)+":"+canonChild(e.Value))
+				parts = append(parts, canonKey(e.Key)+":"+w.canonChild(e.Value))
 			}
 			return "{" + strings.Join(parts, " ") + "}"
 		}
 		m, err := AsMap(v)
 		if err != nil || m == nil {
-			return v.String()
+			return w.strBody(v)
 		}
-		return "{" + joinCanonEntries(m, canonChild) + "}"
+		return "{" + joinCanonEntries(m, w.canonChild) + "}"
 	case IsReach(&v):
-		return canonReach(v)
+		return w.canonReach(v)
 	case IsWord(&v):
 		// A word renders as its NAME plus any `/`-modifier suffix — the
 		// source that re-parses to this word value (ADR-015). The modifiers
@@ -279,17 +331,17 @@ func CanonValue(v Value) string {
 		// they fell through to the debug dump `sugar(angle Box [word(…)])`
 		// (NUR059).
 		if info, ok := AsSugar(v); ok {
-			if out, handled := canonSugar(info); handled {
+			if out, handled := w.canonSugar(info); handled {
 				return out
 			}
 		}
-		return v.String()
+		return w.strBody(v)
 	case IsParenExpr(&v):
 		// `(1 add 2)` rather than `paren([1 word(add) 2])` (NUR059). The
 		// body renders through canonReachTokens, which keeps words bare —
 		// inside a group they are CODE, not atom data.
 		toks, _ := AsParenExpr(&v)
-		return canonParen(toks)
+		return w.canonParen(toks)
 	case IsDisjunct(&v):
 		// Alternatives joined by ` tor ` — the word form, so the rendering
 		// re-reads as source. Each alternative renders through CANON: an
@@ -309,16 +361,16 @@ func CanonValue(v Value) string {
 			case alt.Data() == nil:
 				parts[i] = TypeNodeOf(alt).Leaf()
 			default:
-				parts[i] = CanonValue(alt)
+				parts[i] = w.canon(alt)
 			}
 		}
 		return strings.Join(parts, " tor ")
 	case IsInterpString(&v):
 		parts, _ := AsInterpString(v)
-		return canonTemplate(parts)
+		return w.canonTemplate(parts)
 	case IsXmlInterp(&v):
 		tmpl, _ := AsXmlInterp(v)
-		return canonXmlTmpl(tmpl)
+		return w.canonXmlTmpl(tmpl)
 	case isFnDefValue(v):
 		// A function value participates in the total order (cmp/sort),
 		// so its canon form must DISCRIMINATE between distinct fns —
@@ -329,9 +381,9 @@ func CanonValue(v Value) string {
 		// and dumping it would spill the module exports map (the leak
 		// formatFnDef fixed for String()). See canonFnDef.
 		fd, _ := FnDefOf(v.Data())
-		return canonFnDef(*fd)
+		return w.canonFnDef(*fd)
 	default:
-		return v.String()
+		return w.strBody(v)
 	}
 }
 
@@ -344,11 +396,11 @@ func CanonValue(v Value) string {
 // is left ungrouped — it re-parses as-is AND it is a comparison ordering key
 // (compareStructural), so a leading `(` there would silently reorder unions.
 // The TS engine mirrors this (eng/ts/src/canon.ts::canonChild).
-func canonChild(v Value) string {
+func (w *render) canonChild(v Value) string {
 	if IsDisjunct(&v) {
-		return "(" + CanonValue(v) + ")"
+		return "(" + w.canon(v) + ")"
 	}
-	return CanonValue(v)
+	return w.canon(v)
 }
 
 // canonTypeTag renders a container's element-type tag in SOURCE form. The
@@ -356,23 +408,27 @@ func canonChild(v Value) string {
 // literal is still a bare Word — `[:Integer]` holds word(Integer), not the
 // Integer type node — and rendering it through the generic value path would
 // leak the debug spelling `word(Integer)` into what is meant to be source.
-func canonTypeTag(v Value) string {
+func (w *render) canonTypeTag(v Value) string {
 	if IsWord(&v) {
 		// The modifier suffix rides along (NUR059): an angle argument can
 		// be a modifier-bearing word (`Box<a/v>`, `Box<a/2>`), and emitting
 		// the bare name would drop it — the same silent loss this record
 		// exists to remove, reintroduced one level down. A tag that carries
 		// no modifier renders exactly as before.
-		w, _ := AsWord(&v)
-		return w.Name + canonWordModifiers(w)
+		wi, _ := AsWord(&v)
+		return wi.Name + canonWordModifiers(wi)
 	}
-	return canonChild(v)
+	return w.canonChild(v)
 }
 
 // canonReachToken renders one receiver/key token of a Reach as source:
 // a Word as its bare name (m.a, not m.a/q), a ParenExpr / nested Reach
 // recursively, anything else via CanonValue.
-func canonReachToken(v Value) string {
+func (w *render) canonReachToken(v Value) string {
+	if !w.enter() {
+		return ""
+	}
+	defer w.leave()
 	switch {
 	case IsWord(&v):
 		// Bare NAME plus any modifier suffix (NUR059). A reach SEGMENT
@@ -381,13 +437,13 @@ func canonReachToken(v Value) string {
 		// exactly as before (`m.a`, not `m.a/q`). A word inside a PAREN
 		// body can carry one, and `(x/v)` losing its `/v` would be the
 		// same defect this record removes.
-		w, _ := AsWord(&v)
-		return w.Name + canonWordModifiers(w)
+		wi, _ := AsWord(&v)
+		return wi.Name + canonWordModifiers(wi)
 	case IsParenExpr(&v):
 		toks, _ := AsParenExpr(&v)
-		return canonParen(toks)
+		return w.canonParen(toks)
 	case IsReach(&v):
-		return canonReach(v)
+		return w.canonReach(v)
 	case IsEnd(&v):
 		// The end marker renders as `;` inside a reach, never as `end`.
 		// A bare `end` in reach-token position is a WORD — a field name in
@@ -396,14 +452,14 @@ func canonReachToken(v Value) string {
 		// silently change the program. `;` re-parses to this marker.
 		return ";"
 	default:
-		return CanonValue(v)
+		return w.canonBody(v)
 	}
 }
 
 // canonReachTokens renders a token sequence (receiver / computed-key / paren
 // body) as source, each token via canonReachToken so words stay bare.
-func canonReachTokens(toks []Value) string {
-	return joinCanonParts(canonSeqParts(toks, canonReachToken))
+func (w *render) canonReachTokens(toks []Value) string {
+	return joinCanonParts(canonSeqParts(toks, w.canonReachToken))
 }
 
 // canonParen renders a paren group's tokens as source. A group of exactly
@@ -415,11 +471,11 @@ func canonReachTokens(toks []Value) string {
 // (NUR072). An explicit paren the user wrote around a lambda holds the
 // fold as its one token, so it keeps its parens and the fold inside
 // renders bare: `(x => [1])` round-trips.
-func canonParen(toks []Value) string {
+func (w *render) canonParen(toks []Value) string {
 	if isLambdaFold(toks) {
-		return canonReachTokens(toks)
+		return w.canonReachTokens(toks)
 	}
-	return "(" + canonReachTokens(toks) + ")"
+	return "(" + w.canonReachTokens(toks) + ")"
 }
 
 // isLambdaFold reports whether a paren group's tokens are an arrow fold,
@@ -476,7 +532,14 @@ func groupModifierText(v Value) (string, bool) {
 // as the source that re-parses to it: each value's canon, space-joined,
 // with a group-modifier marker spelled after its group (canonSeqParts).
 func CanonValues(vals []Value) string {
-	return joinCanonParts(canonSeqParts(vals, CanonValue))
+	var w render
+	return w.end(joinCanonParts(canonSeqParts(vals, w.canonBody)))
+}
+
+// canonValues is CanonValues for a sequence inside the value being rendered
+// — a template hole's tokens, a function's body — each a level down.
+func (w *render) canonValues(vals []Value) string {
+	return joinCanonParts(canonSeqParts(vals, w.canon))
 }
 
 // joinCanonParts joins a sequence's parts with a space — and with a COMMA
@@ -541,12 +604,12 @@ func joinCanonEntries(m ReadMap, render func(Value) string) string {
 // which re-parses as a syntax error. Literal text takes the template's own
 // escapes (writeTemplateLit); each hole renders `${…}` over its tokens'
 // canon.
-func canonTemplate(parts []InterpPart) string {
+func (w *render) canonTemplate(parts []InterpPart) string {
 	var b strings.Builder
 	b.WriteByte('`')
 	for _, p := range parts {
 		if len(p.Expr) > 0 {
-			b.WriteString("${" + CanonValues(p.Expr) + "}")
+			b.WriteString("${" + w.canonValues(p.Expr) + "}")
 			continue
 		}
 		writeTemplateLit(&b, p.Lit)
@@ -584,14 +647,19 @@ func writeTemplateLit(b *strings.Builder, s string) {
 // holes spelled their tokens in the debug form. Literal text and attribute
 // text are escaped as a plain XML element's are (escapeXmlText /
 // escapeXmlAttr); a hole renders `${…}` over its tokens' canon.
-func canonXmlTmpl(t XmlTmpl) string {
+func (w *render) canonXmlTmpl(t XmlTmpl) string {
+	// Counted like a value inside a value: see render.renderXmlTmplSrc.
+	if !w.enter() {
+		return ""
+	}
+	defer w.leave()
 	var b strings.Builder
 	b.WriteString("<" + t.Tag)
 	for _, a := range t.Attr {
 		b.WriteString(" " + a.Name + "=\"")
 		for _, p := range a.Parts {
 			if len(p.Expr) > 0 {
-				b.WriteString("${" + CanonValues(p.Expr) + "}")
+				b.WriteString("${" + w.canonValues(p.Expr) + "}")
 			} else {
 				b.WriteString(escapeXmlAttr(p.Lit))
 			}
@@ -608,10 +676,10 @@ func canonXmlTmpl(t XmlTmpl) string {
 		case XmlCrenLit:
 			b.WriteString(escapeXmlText(c.Lit))
 		case XmlCrenExpr:
-			b.WriteString("${" + CanonValues(c.Expr) + "}")
+			b.WriteString("${" + w.canonValues(c.Expr) + "}")
 		case XmlCrenChild:
 			if c.Child != nil {
-				b.WriteString(canonXmlTmpl(*c.Child))
+				b.WriteString(w.canonXmlTmpl(*c.Child))
 			}
 		}
 	}
@@ -624,9 +692,16 @@ func canonXmlTmpl(t XmlTmpl) string {
 // §6). A Quoted (codequote-captured) reach wraps in (codequote …) so it
 // round-trips, mirroring the list quote convention.
 func canonReach(v Value) string {
+	var w render
+	return w.end(w.canonReach(v))
+}
+
+// canonReach is the reach renderer inside a walk: v is where the walk is,
+// and its tokens are a level down.
+func (w *render) canonReach(v Value) string {
 	info, err := AsReach(&v)
 	if err != nil {
-		return v.String()
+		return w.strBody(v)
 	}
 	var b strings.Builder
 	switch len(info.Receiver) {
@@ -635,9 +710,9 @@ func canonReach(v Value) string {
 		// so `read ∘ print` round-trips ($.name parses back to a lens).
 		b.WriteString("$")
 	case 1:
-		b.WriteString(canonReachToken(info.Receiver[0]))
+		b.WriteString(w.canonReachToken(info.Receiver[0]))
 	default:
-		b.WriteString("(" + canonReachTokens(info.Receiver) + ")")
+		b.WriteString("(" + w.canonReachTokens(info.Receiver) + ")")
 	}
 	for _, seg := range info.Segments {
 		if seg.Getr {
@@ -646,9 +721,9 @@ func canonReach(v Value) string {
 			b.WriteString(".")
 		}
 		if seg.Computed {
-			b.WriteString("(" + canonReachTokens(seg.KeyExpr) + ")")
+			b.WriteString("(" + w.canonReachTokens(seg.KeyExpr) + ")")
 		} else {
-			b.WriteString(canonReachToken(seg.KeyLit))
+			b.WriteString(w.canonReachToken(seg.KeyLit))
 		}
 	}
 	if IsQuoted(&v) {
@@ -657,12 +732,24 @@ func canonReach(v Value) string {
 	return b.String()
 }
 
+// canonFnDefKey is a function's canon as a KEY — what deep equality
+// compares two functions by, and the bucket `unique` files one under —
+// rendered from depth, the level the caller's walk has reached. ok is false
+// for a function whose body nests past MaxValueDepth: it has no key, and
+// the marker a render gives for it must not be taken for one — two such
+// functions would then read as the same function.
+func canonFnDefKey(fd FnDefInfo, depth int) (key string, ok bool) {
+	w := render{depthWalk{depth: depth}}
+	key = w.canonFnDef(fd)
+	return key, !w.over
+}
+
 // canonFnDef renders a function value's discriminating canonical form:
 // its name plus the params / returns / body of each authored signature.
 // Used only by CanonValue (the ordering / structural-compare surface),
 // so unlike formatFnDef it must distinguish fns that String() renders
 // identically. It never touches FnDefInfo.Registry or .Captured.
-func canonFnDef(fd FnDefInfo) string {
+func (w *render) canonFnDef(fd FnDefInfo) string {
 	// NO NAME (NUR031). Canon used to render `fn NAME[…]` keyed on the
 	// binding the function happened to be reached through, so `def a (f/v)`
 	// and `def b (f/v)` — two bindings of ONE function — canon'd
@@ -691,7 +778,7 @@ func canonFnDef(fd FnDefInfo) string {
 			b.WriteString(p.Name)
 			if p.Type != nil {
 				b.WriteByte(':')
-				b.WriteString(p.Type.String())
+				b.WriteString(w.str(*p.Type))
 			}
 		}
 		b.WriteString("][")
@@ -700,11 +787,11 @@ func canonFnDef(fd FnDefInfo) string {
 				b.WriteByte(' ')
 			}
 			if r != nil {
-				b.WriteString(r.String())
+				b.WriteString(w.str(*r))
 			}
 		}
 		b.WriteString("][")
-		b.WriteString(CanonValues(sig.Body()))
+		b.WriteString(w.canonValues(sig.Body()))
 		b.WriteString("]")
 	}
 	b.WriteByte(']')
@@ -779,12 +866,12 @@ func canonWordModifiers(w WordInfo) string {
 //
 // A marker no source can produce (a mini source holding a newline, a bound
 // that is not one quoted name) keeps the fallback.
-func canonSugar(info SugarInfo) (string, bool) {
+func (w *render) canonSugar(info SugarInfo) (string, bool) {
 	switch info.Kind {
 	case SugarAngle:
 		parts := make([]string, len(info.Items))
 		for i, it := range info.Items {
-			parts[i] = canonTypeTag(it)
+			parts[i] = w.canonTypeTag(it)
 		}
 		return info.Name + "<" + strings.Join(parts, " ") + ">", true
 	case SugarLambda:

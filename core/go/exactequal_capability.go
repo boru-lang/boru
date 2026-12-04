@@ -30,8 +30,9 @@ var ErrNoExactEqualer = errors.New("no exact equaler")
 // parent chain looking for an ExactEqualer — deepEqualCapability's walk, so a
 // type installs both equalities the same way. ok=false means nothing claimed
 // the pair. A body that ERRORS is a decline, not inequality: ExactEqual is
-// total and has no error channel, the rule deepEqualCapability states.
-func exactEqualCapability(a, b Value) (result bool, ok bool) {
+// total and has no error channel, the rule deepEqualCapability states — and
+// a body refused at the bound stops the walk, as it does there.
+func (w *eqWalk) exactEqualCapability(a, b Value) (result bool, ok bool) {
 	for t := lowestCommonAncestor(ValueType(a), ValueType(b)); t != nil; t = t.Parent() {
 		ee, is := t.Behavior().(ExactEqualer)
 		if !is {
@@ -39,6 +40,10 @@ func exactEqualCapability(a, b Value) (result bool, ok bool) {
 		}
 		res, err := ee.ExactEqualValues(a, b)
 		if err != nil {
+			if IsValueTooDeep(err) {
+				w.stop()
+				return false, true
+			}
 			continue
 		}
 		return res, true

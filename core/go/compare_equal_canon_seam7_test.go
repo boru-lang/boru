@@ -56,19 +56,19 @@ func TestS7CompareListElemsArms(t *testing.T) {
 	typed := NewValueRaw(TList, ChildTypeInfo{Child: NewTypeLiteral(TInteger)})
 	plain := NewList([]Value{NewInteger(1)})
 	// AsMutableList fails on the typed list -> canonical-render fallback.
-	if _, err := compareListElems(typed, plain); err != nil {
+	if _, err := (&cmpWalk{}).compareListElems(typed, plain); err != nil {
 		t.Fatalf("typed-list fallback should not error: %v", err)
 	}
 	// Different lengths -> length ordering.
 	a := NewList([]Value{NewInteger(1), NewInteger(2)})
 	b := NewList([]Value{NewInteger(1)})
-	if c, err := compareListElems(a, b); err != nil || c <= 0 {
+	if c, err := (&cmpWalk{}).compareListElems(a, b); err != nil || c <= 0 {
 		t.Errorf("longer list should sort after: c=%d err=%v", c, err)
 	}
 	// Element comparison error: elements with a nil lattice type.
 	ea := NewList([]Value{{d: &Datum{Data: IntPayload{N: 1}}}})
 	eb := NewList([]Value{{d: &Datum{Data: IntPayload{N: 2}}}})
-	if _, err := compareListElems(ea, eb); err == nil {
+	if _, err := (&cmpWalk{}).compareListElems(ea, eb); err == nil {
 		t.Error("element with nil type must surface a compare error")
 	}
 }
@@ -79,7 +79,7 @@ func TestS7CompareMapEntriesArms(t *testing.T) {
 	m1.Set("b", NewInteger(2))
 	m2 := NewOrderedMap()
 	m2.Set("a", NewInteger(1))
-	if c, err := compareMapEntries(NewMap(m1), NewMap(m2)); err != nil || c <= 0 {
+	if c, err := (&cmpWalk{}).compareMapEntries(NewMap(m1), NewMap(m2)); err != nil || c <= 0 {
 		t.Errorf("more keys should sort after: c=%d err=%v", c, err)
 	}
 	// Same key set but a value with a nil lattice type -> compare error.
@@ -87,7 +87,7 @@ func TestS7CompareMapEntriesArms(t *testing.T) {
 	ma.Set("x", Value{d: &Datum{Data: IntPayload{N: 1}}})
 	mb := NewOrderedMap()
 	mb.Set("x", Value{d: &Datum{Data: IntPayload{N: 2}}})
-	if _, err := compareMapEntries(NewMap(ma), NewMap(mb)); err == nil {
+	if _, err := (&cmpWalk{}).compareMapEntries(NewMap(ma), NewMap(mb)); err == nil {
 		t.Error("map value with nil type must surface a compare error")
 	}
 }

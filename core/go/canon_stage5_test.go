@@ -79,7 +79,7 @@ func TestX5CanonValueMapBadPayload(t *testing.T) {
 
 func TestX5CanonChildDisjunctGrouping(t *testing.T) {
 	d := NewDisjunct([]Value{NewTypeLiteral(TInteger), NewTypeLiteral(TString)})
-	got := canonChild(d)
+	got := (&render{}).canonChild(d)
 	if !strings.HasPrefix(got, "(") || !strings.HasSuffix(got, ")") {
 		t.Fatalf("a disjunct child canon groups in parens, got %q", got)
 	}
@@ -90,7 +90,7 @@ func TestX5CanonReachTokenNested(t *testing.T) {
 		Receiver: []Value{NewWord("m")},
 		Segments: []ReachSeg{{KeyLit: NewWord("a")}},
 	})
-	if got := canonReachToken(inner); got != "m.a" {
+	if got := (&render{}).canonReachToken(inner); got != "m.a" {
 		t.Fatalf("nested reach token canons dotted, got %q", got)
 	}
 }
@@ -101,7 +101,7 @@ func TestX5CanonReachTokenEndMarker(t *testing.T) {
 	// name in a segment — so spelling the marker `end` here would
 	// re-parse as that field and silently change the program. Pinned in
 	// both positions the token appears in.
-	if got := canonReachToken(NewEnd()); got != ";" {
+	if got := (&render{}).canonReachToken(NewEnd()); got != ";" {
 		t.Fatalf("the end marker canons as `;` inside a reach, got %q", got)
 	}
 	stray := NewReach(ReachInfo{
@@ -137,7 +137,7 @@ func TestX5CanonFnDefMultiSigMultiParam(t *testing.T) {
 		Params: []FnParam{{Name: "c"}},
 		Impl:   Boru([]Value{NewInteger(1)}),
 	}
-	got := canonFnDef(FnDefInfo{Name: "x5fn", Signatures: []Signature{sigA, sigB}})
+	got := (&render{}).canonFnDef(FnDefInfo{Name: "x5fn", Signatures: []Signature{sigA, sigB}})
 	if !strings.Contains(got, "a:") || !strings.Contains(got, "b:") || !strings.Contains(got, "c") {
 		t.Fatalf("fn canon must render both sigs and every param, got %q", got)
 	}
@@ -360,7 +360,7 @@ func TestX5ExactEqualContainerIdentity(t *testing.T) {
 }
 
 func TestX5OpaqueIdealExactEqualDefault(t *testing.T) {
-	eq, handled := opaqueIdealExactEqual(NewInteger(1), NewInteger(1))
+	eq, handled := (&eqWalk{}).opaqueIdealExactEqual(NewInteger(1), NewInteger(1))
 	if eq || handled {
 		t.Fatal("an integer payload is not an opaque ideal")
 	}

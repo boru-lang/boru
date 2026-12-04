@@ -55,12 +55,12 @@ func TestSweepExportedComparerDoctrineHelpers(t *testing.T) {
 
 func TestSweepCompareStructuralFallbacks(t *testing.T) {
 	// Neither list nor map: compareStructural falls to the canon render.
-	c, err := compareStructural(NewString("a"), NewString("b"))
+	c, err := (&cmpWalk{}).compareStructural(NewString("a"), NewString("b"))
 	if err != nil || c >= 0 {
 		t.Errorf("compareStructural scalar fallback = (%d, %v)", c, err)
 	}
 	// compareMapEntries with non-map operands: canon fallback arm.
-	c, err = compareMapEntries(NewInteger(1), NewInteger(2))
+	c, err = (&cmpWalk{}).compareMapEntries(NewInteger(1), NewInteger(2))
 	if err != nil || c == 0 {
 		t.Errorf("compareMapEntries non-map fallback = (%d, %v)", c, err)
 	}
@@ -341,10 +341,10 @@ func TestSweepXmlElementsEqualAttrWalk(t *testing.T) {
 		attr.Set("k", NewString(val))
 		return NewXmlElement("a", attr, nil)
 	}
-	if !xmlElementsEqual(mk("v"), mk("v")) {
+	if !(&eqWalk{}).xmlElementsEqual(mk("v"), mk("v")) {
 		t.Error("equal attributes should compare equal")
 	}
-	if xmlElementsEqual(mk("v"), mk("w")) {
+	if (&eqWalk{}).xmlElementsEqual(mk("v"), mk("w")) {
 		t.Error("differing attribute values should compare unequal")
 	}
 }

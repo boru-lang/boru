@@ -583,7 +583,10 @@ func MakePathon(srcVal Value, abs bool) ([]Value, error) {
 		elems, _ := AsList(srcVal)
 		var parts []string
 		for i := 0; i < elems.Len(); i++ {
-			r := ValToString(elems.Get(i))
+			r, err := ValToStringStrict(elems.Get(i))
+			if err != nil {
+				return nil, err
+			}
 			if i == 0 && strings.HasPrefix(r, "/") {
 				abs = true
 			}
@@ -1121,12 +1124,22 @@ func MakeConvert(src Value, targetType *Type) (Value, error) {
 	if out, ok, err := makerCapability(targetType, src); ok {
 		return out, err
 	}
+	// The text of the source is what every arm but Boolean converts. A
+	// source nested past MaxValueDepth has none, and is not converted from
+	// the marker that stands for one (value_depth.go).
 	switch {
 	case targetType.ConformsTo(TString):
-		return NewString(ValToString(src)), nil
+		text, err := ValToStringStrict(src)
+		if err != nil {
+			return Value{}, err
+		}
+		return NewString(text), nil
 
 	case targetType.ConformsTo(TFloat):
-		text := ValToString(src)
+		text, err := ValToStringStrict(src)
+		if err != nil {
+			return Value{}, err
+		}
 		f, err := strconv.ParseFloat(text, 64)
 		if err != nil {
 			return Value{}, &BoruError{Code: "type_error", Detail: fmt.Sprintf("make: cannot convert %q to float", text)}
@@ -1134,7 +1147,10 @@ func MakeConvert(src Value, targetType *Type) (Value, error) {
 		return NewFloat(f), nil
 
 	case targetType.ConformsTo(TNumber) || targetType.ConformsTo(TInteger):
-		text := ValToString(src)
+		text, err := ValToStringStrict(src)
+		if err != nil {
+			return Value{}, err
+		}
 		n, err := strconv.ParseInt(text, 10, 64)
 		if err != nil {
 			f, ferr := strconv.ParseFloat(text, 64)
@@ -1157,7 +1173,11 @@ func MakeConvert(src Value, targetType *Type) (Value, error) {
 		return NewBoolean(CoerceBoolean(src)), nil
 
 	case targetType.Equal(TAtom):
-		return NewAtom(ValToString(src)), nil
+		text, err := ValToStringStrict(src)
+		if err != nil {
+			return Value{}, err
+		}
+		return NewAtom(text), nil
 
 	default:
 		return Value{}, &BoruError{Code: "unsupported", Detail: fmt.Sprintf("make: unsupported target type %s", targetType)}

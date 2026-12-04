@@ -80,21 +80,34 @@ func cmpInt(a, b int) int {
 // compareStructural breaks a tie between two values that share a Parent
 // and a size. A List-like value compares element by element, a
 // Map-like value compares its sorted keys and then the value at each
-// key — both recursing through CompareValues. Any other value is an
-// opaque type with no structure to descend, and falls to a last-resort
-// comparison of the canonical (round-trippable) rendering — the one
-// deliberate use of a rendered form as an ordering key beyond String,
-// Word, and Atom.
-func compareStructural(a, b Value) (int, error) {
+// key — both a level down on the walk's count (cmpWalk.in). Any other
+// value is an opaque type with no structure to descend, and falls to a
+// last-resort comparison of the canonical (round-trippable) rendering —
+// the one deliberate use of a rendered form as an ordering key beyond
+// String, Word, and Atom.
+func (w *cmpWalk) compareStructural(a, b Value) (int, error) {
 	if IsConcrete(&a) && IsConcrete(&b) {
 		if a.Parent().ConformsTo(TList) {
-			return compareListElems(a, b)
+			return w.compareListElems(a, b)
 		}
 		if a.Parent().ConformsTo(TMap) {
-			return compareMapEntries(a, b)
+			return w.compareMapEntries(a, b)
 		}
 	}
-	return strings.Compare(CanonValue(a), CanonValue(b)), nil
+	return w.compareCanon(a, b)
+}
+
+// compareCanon orders two values by their canonical rendering, rendered on
+// from the depth the walk has reached (renderWithin). A value nested past
+// MaxValueDepth has none — only the marker every such value shares, which
+// would order two different values as one — so the ordering is refused.
+func (w *cmpWalk) compareCanon(a, b Value) (int, error) {
+	r := renderWithin(&w.depthWalk)
+	ac, bc := r.canonBody(a), r.canonBody(b)
+	if r.over {
+		return 0, ValueTooDeep("")
+	}
+	return strings.Compare(ac, bc), nil
 }
 
 // compareListView surfaces the element view structural comparison
@@ -130,19 +143,19 @@ func compareMapView(v Value) (ReadMap, bool) {
 }
 
 // compareListElems orders two list-like values element by element.
-func compareListElems(a, b Value) (int, error) {
+func (w *cmpWalk) compareListElems(a, b Value) (int, error) {
 	ae, aok := compareListView(a)
 	be, bok := compareListView(b)
 	if !aok || !bok {
 		// Not a plain element list (a typed list, a table, …) — fall
 		// back to the canonical rendering.
-		return strings.Compare(CanonValue(a), CanonValue(b)), nil
+		return w.compareCanon(a, b)
 	}
 	if len(ae) != len(be) {
 		return cmpInt(len(ae), len(be)), nil
 	}
 	for i := range ae {
-		c, err := CompareValues(ae[i], be[i])
+		c, err := w.in(ae[i], be[i])
 		if err != nil {
 			return 0, err
 		}
@@ -155,11 +168,11 @@ func compareListElems(a, b Value) (int, error) {
 
 // compareMapEntries orders two map-like values by their sorted key
 // lists, then by the value stored at each shared key.
-func compareMapEntries(a, b Value) (int, error) {
+func (w *cmpWalk) compareMapEntries(a, b Value) (int, error) {
 	am, aok := compareMapView(a)
 	bm, bok := compareMapView(b)
 	if !aok || !bok {
-		return strings.Compare(CanonValue(a), CanonValue(b)), nil
+		return w.compareCanon(a, b)
 	}
 	ak := append([]string(nil), am.Keys()...)
 	bk := append([]string(nil), bm.Keys()...)
@@ -177,7 +190,7 @@ func compareMapEntries(a, b Value) (int, error) {
 	for _, k := range ak {
 		av, _ := am.Get(k)
 		bv, _ := bm.Get(k)
-		c, err := CompareValues(av, bv)
+		c, err := w.in(av, bv)
 		if err != nil {
 			return 0, err
 		}

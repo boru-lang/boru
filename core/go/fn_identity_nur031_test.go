@@ -244,22 +244,22 @@ func TestNUR031ClosureCapturesAreContent(t *testing.T) {
 		return fd
 	}
 	five, nine := mk(NewInteger(5)), mk(NewInteger(9))
-	if fnStructurallyEqual(five, nine) {
+	if (&eqWalk{}).fnStructurallyEqual(five, nine) {
 		t.Fatal("closures over different captures must NOT be deq")
 	}
-	if !fnStructurallyEqual(five, mk(NewInteger(5))) {
+	if !(&eqWalk{}).fnStructurallyEqual(five, mk(NewInteger(5))) {
 		t.Fatal("…but equal captures over one body must be")
 	}
 	// A differing capture NAME counts too, not just the value.
 	renamed := mk(NewInteger(5))
 	renamed.Captured = []CapturedBinding{{Name: "y", Value: NewInteger(5)}}
-	if fnStructurallyEqual(five, renamed) {
+	if (&eqWalk{}).fnStructurallyEqual(five, renamed) {
 		t.Fatal("a differently-NAMED capture is a different environment")
 	}
 	// And an absent environment is not the same as a present one.
 	bare := mk(NewInteger(5))
 	bare.Captured = nil
-	if fnStructurallyEqual(five, bare) {
+	if (&eqWalk{}).fnStructurallyEqual(five, bare) {
 		t.Fatal("a closure is not deq to the same body with no captures")
 	}
 }
@@ -277,11 +277,11 @@ func TestNUR031NilAndModuleScopesAreDifferentContent(t *testing.T) {
 	local.ident = nil
 	local.Registry = nil
 	owned.ident = nil
-	if fnStructurallyEqual(owned, local) {
+	if (&eqWalk{}).fnStructurallyEqual(owned, local) {
 		t.Fatal("a module-owned fn and a locally defined one are different content")
 	}
 	other := local
-	if !fnStructurallyEqual(local, other) {
+	if !(&eqWalk{}).fnStructurallyEqual(local, other) {
 		t.Fatal("…while two locally defined ones still compare on content")
 	}
 }
