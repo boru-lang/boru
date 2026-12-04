@@ -290,9 +290,10 @@ or the very one, by the arm (NUR523); a typed-container parameter whose
 child is a newtype leaves a flexible list's members untagged (NUR524);
 and `make` with an options map converts nothing (NUR525); and of the
 stores: a store's write is copy-on-write, so a handle does not see its
-own write and a second write through a nested handle is lost (NUR526).
-One more is recorded and refused as no answer: a store written into
-itself, or into a store it is held in, never returns (NUR527).
+own write and a second write through a nested handle is lost (NUR526);
+and a store is refused the write that would make it hold itself by its
+layers alone, so the context is written into a store it holds through an
+older handle, or from the layer a program runs in (NUR539).
 Five more
 are recorded and not modelled: a type bound under a newtype is retagged
 into a node that prints as the type that went in (NUR516: the fixture

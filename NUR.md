@@ -246,7 +246,6 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR524](#nur524) | A typed-container parameter whose child is a newtype tags a plain list's members and leaves a flexible list's alone: with `def Pos (refine Integer)` and `def h fn [[m:[:Pos]] [Any] [typeof (m get 0)]]`, `h [1]` is `Pos` and `h (flex [1])` is `Integer` — so a slot of `Pos` in the body refuses the member the parameter admitted (`{:Pos}` and a flexible map the same) | the Lean specification's model of the flexible containers, against core/go and the shipped words (2026-11-29) |
 | [NUR525](#nur525) | `make` with an options map converts nothing: `make List (flex [1])` is a plain `List` and `make List (flex [1]) {}` the flexible list itself; `make FlexList [1]` makes one and `make FlexList [1] {}` is `unsupported target type FlexList`; `(make FlexList f) eq f` is `false` and `(make FlexList f {}) eq f` is `true` | the Lean specification's model of the flexible containers, against core/go and the shipped words (2026-11-29) |
 | [NUR526](#nur526) | A store's `set` is copy-on-write, though the shipped corpus says it mutates in place: with `def c (context)`, after `c set a 1` the handle `c` does not see the write (`c dot a` is `unknown key: a`) while `(context) dot a` is `1`; and through a NESTED store's handle a second write is lost — `def v (context dot __sys dot __val) v set x 1 end v set y 2 end convert Map (context dot __sys dot __val)` is `{x:1}` — where two writes through a handle on the context itself are both kept | the Lean specification's model of the stores and the scoped context, against core/go and the shipped words (2026-11-30) |
-| [NUR527](#nur527) | Writing a store into itself, or into a store it is held in, never returns: `context set b (context)` and `(context dot __sys dot fs) set s (context dot __sys)` run the process out of memory (`fatal error: out of memory`) — the copy-on-write climb follows a parent chain the write has just made a cycle | the Lean specification's model of the stores and the scoped context, against core/go and the shipped words (2026-11-30) |
 | [NUR529](#nur529) | A group handed to a word as its argument is not counted against the step limit: with the limit at 100000, `for [0 3000] [ print (for [0 10000] [ 5 drop ] 5) ] 7` runs some thousand times the limit to the end, where the same group standing as a statement is `evaluation_limit` — the limit bounds each scope, not the run | the review of core/go as a base for command-line tools, against core/go with basic's words and the shipped words (2026-12-02) |
 | [NUR530](#nur530) | A list, a map or a backtick string that is never closed is closed for the writer, and a group or a quoted string is refused: `[1 [2 {a:3` is `[1 [2 {a:3}]]` and `` `ab `` is `ab`, where `(1 2` and `'abc` are `syntax_error` — so no reader can tell unfinished input from finished | the review of core/go as a base for command-line tools, against parser/go and the shipped words (2026-12-02) |
 | [NUR531](#nur531) | `canon` of a string holding a control character is text the parser refuses: `canon 'a\x1bb'` writes the escape byte itself, and that reads back as `unprintable character inside a string` — tab, newline, return, the quote and the backslash are escaped, the other twenty-nine control characters below U+0020 are not (ADR-015) | the review of core/go as a base for command-line tools, against core/go and the shipped words (2026-12-02) |
@@ -256,6 +255,8 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR536](#nur536) | A sandbox may run a sandbox without end: the policy's `MaxSubEngineDepth` (default 8) is declared, composed and shown, and read nowhere — a program that runs itself through `Vm.run-with` was 2,366 sandboxes deep after 20 s, held 5.9 GB after 40 s and was still going down | the same probing (2026-12-03), against the CLI |
 | [NUR537](#nur537) | A file that imports itself is loaded again at every level, because nothing knows its import is in progress: `import "./self.boru"` inside `self.boru` is refused only when the nesting count runs out — ten thousand loads, 10.3 GB and 57 s later — and `boru check` goes the same way | the same probing (2026-12-03), against the CLI |
 | [NUR538](#nur538) | Concurrent branches that call a function of the same module run on that module's ONE registry: a fork isolates a branch from its parent and its siblings, but a function runs where it was defined — three `TimeUtil.await` branches calling one module's function are 299 data-race reports under the race detector (the module registry's engine pool, tape, args stack, def table and context stack, written from three goroutines) | the nesting count that closed NUR528: checking whose goroutine a count shared between registries belongs to (2026-12-04), against lang/go under `-race` |
+| [NUR539](#nur539) | The context written into a store it holds, or into itself through an older handle, IS written — the refusal of a store written into itself (`store_cycle`) reads layers, and each of those is another layer than the one written — and from then on the context holds itself and loses its writes: after `(context dot __sys dot fs) set s (context)`, `context set q 1 end context has 'q'` is `false`, and so it is after `def c (context) end do [ context set me c ]` | the refusal that closed NUR527: measuring which writes of a store into a store it reaches (2026-12-04), through the shipped words and core/go |
+| [NUR540](#nur540) | A store prints as Go's dump of ONE of its layers, heap addresses among it: after `context set a 1 end context set b 2`, `(context)` — and `canon` of it, an interpolation of it, a diagnostic that shows it — is `Store(&{Ideal/Store map[b:2] map[] 0x17bc93365ec0 <nil> })`: the last write alone, and another text every run | the same measuring (2026-12-04), against the CLI; the Lean specification states no print of a store for this reason |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -7702,40 +7703,6 @@ through a stale handle is not shadowed.
 
 ---
 
-## NUR527 — writing a store into itself, or into a store it is held in, never returns {#nur527}
-
-**Status:** Pending · **Recorded:** 2026-11-30 · measured through the shipped words · loud (the process dies: `fatal error: out of memory`)
-
-**Rule:** an operation on a value returns or raises an error the program
-can catch; the kernel's own guards say so of the context chain
-(`UpdateChain` is written to stop at the new root "or every later lookup
-spin[s] forever").
-
-**Divergence:** `CowSet` makes a stored store the new layer's child —
-`childStore.Parent = newStore` — and only then reads `store.Parent` to
-climb. Where the store written is the store itself, or one it is held
-in, that parent chain is now a cycle, and the climb allocates a layer at
-every step until the process runs out of memory:
-
-```
-context set b (context) end 5                                        → fatal error: out of memory
-def c (context) c set b c end 5                                      → fatal error: out of memory
-(context dot __sys dot fs) set s (context dot __sys) end 5           → fatal error: out of memory
-(context dot __sys dot fs) set f (context dot __sys dot fs) end 5    → fatal error: out of memory
-(context dot __sys) set v (context dot __sys dot __val) end 5        → 5      (a store under it: fine)
-(context dot __sys dot __val) set f (context dot __sys dot fs) end 5 → 5      (a sibling: fine)
-```
-
-No row can pin it. The Lean specification states the condition and
-refuses the write as outside the model (`spec/Boru/Core/Store.lean`
-`writeNeverReturns`; `Theorems/Store.lean`
-`nur527_a_store_written_into_itself_is_refused`).
-
-**Proposed verdict:** resolve by fix — refuse the write (an error naming
-the cycle), or copy the store being written before it is re-parented.
-
----
-
 ## NUR529 — a group handed to a word as its argument is not counted against the step limit {#nur529}
 
 **Status:** Pending · **Recorded:** 2026-12-02 · measured on core/go with basic's words, and through the shipped words · silent (the program runs on past the limit a host set)
@@ -7973,7 +7940,20 @@ def m (flex {a:1}) m set 'self' m drop 7                    → 7               
 
 (`…` is the first line of the second group as far as `drop`.) Each takes
 about a second and a gigabyte. No row can pin it: the harness that ran
-the row would die with it. The bridge refuses both shapes when they come
+the row would die with it.
+
+A STORE that holds itself is a third (NUR539 is how one is made, the
+refusal of `store_cycle` notwithstanding). Most walkers answer over it —
+`deq` with itself, `cmp`, `sort`, `canon`, an interpolation, `inspect`,
+`convert Map`, `StructUtil.clone` — because a store's print is of one
+layer (NUR540) and two handles on one layer are equal by identity. Deep
+equality of two DIFFERENT stores walks their entries with nothing
+counting (`core/go/compare.go` `storeDeepEqual`):
+
+```
+def c (context) end c set a 1 end c set b (context) end
+import 'boru:struct-util' end (StructUtil.clone (context)) deq (context)   → fatal error: stack overflow   (exit status 2; 3 s, 1 GB)
+``` The bridge refuses both shapes when they come
 from Go — data nested past its limit, and so a cycle, is an error from
 `FromNativeStrict` and one String from `FromNative`.
 
@@ -7981,8 +7961,9 @@ from Go — data nested past its limit, and so a cycle, is an error from
 choose — the walkers count their depth and refuse past a bound, as the
 bridge does (a value that holds itself is then refused at the bound); or
 a write that would make a container hold itself is refused where it is
-made (as NUR527 proposes for a store), with a bound on depth where a
-value is built; or both. Whatever the rule, the answer is a boru error,
+made (as a store's `set` refuses the one its own climb would not return
+from: `store_cycle`), with a bound on depth where a value is built; or
+both. Whatever the rule, the answer is a boru error,
 not the end of the process.
 
 ---
@@ -8117,3 +8098,112 @@ maintainer's to choose — a branch that calls into a module runs the
 call on an instance of that module's registry that is the branch's own
 (forked for it, as the branch's registry was); or calls into one
 module's registry are serialised.
+
+---
+
+## NUR539 — the context written into a store it holds, or into itself through an older handle, holds itself and loses its writes {#nur539}
+
+**Status:** Pending · **Recorded:** 2026-12-04 · measured through the shipped words · silent (a write the program made is lost; a value holds itself)
+
+**Rule:** a store does not hold itself — `set` refuses a store written
+into itself, or into a store it holds, with `store_cycle` (the refusal
+that closed NUR527) — and a write to the context is seen through the
+context: `context set q 1 end context has 'q'` is `true`.
+
+**Divergence:** the refusal tests the LAYERS — the pointers `CowSet`
+climbs (core/go core_helpers.go `storeHeldAt`), which is exactly when
+the climb would not return — and a store is a chain of layers, a new one
+at every write (NUR526). The same store reached as another layer passes
+the test. Three ways, each written:
+
+```
+(context dot __sys dot fs) set s (context) end (context dot __sys dot fs dot s) eq (context)   → true
+def c (context) end c set a 1 end c set b (context) end (context dot b) eq (context)           → true
+def c (context) end do [ context set me c ] end 7                                              → 7
+```
+
+The first: a running program's context is a layer over the one `__sys`
+is held in, so `__sys` holds `fs` and is not held in the context the
+program reads. The second: `c` names the layer before the write of `a`,
+another than the context has now. The third: a body run in a layer of
+its own (`do`, an `each` body) has a child layer as its context.
+
+The store written is then re-parented IN PLACE (`childStore.Parent =
+newStore`; a store has one holder), and here it is the context itself:
+from then on a write to the context climbs to where the context is now
+held, and the context stack — rebound by `UpdateChain` from what the
+climb reached — keeps the layer it had:
+
+```
+(context dot __sys dot fs) set s (context) end context set q 1 end context has 'q'                  → false
+… end (context dot __sys dot fs dot s) has 'q'                                                      → true
+def c (context) end c set a 1 end c set b (context) end context set q 1 end
+  [(context has 'q') ((context dot b) has 'q')]                                                     → [false true]
+def c (context) end do [ context set me c ] end context set q 1 end context has 'q'                 → false
+def c (context) end each [ context set me c ] [1] end context set q 1 end context has 'q'           → [1] false
+context set q 1 end context has 'q'                                                                 → true     (nothing written first)
+```
+
+In the `do` and `each` forms the holder is a layer the body's end
+discards, so the write goes nowhere a program can read; a list literal's
+region is the same, once the literal has been evaluated (`[ context set
+me c end 1 ] drop` in their place is `false` too). And the context so
+written is a value that holds itself, for the Go code that walks one
+(NUR535).
+
+`core/spec/divergent.tsv` pins the first two forms as the kernel has
+them ("THE CONTEXT A PROGRAM RUNS IN …", "THROUGH AN OLDER HANDLE …"),
+and the Lean specification states them (`spec/Boru/Core/Theorems/Store.lean`
+`nur539_the_context_written_into_a_store_it_holds`).
+
+**Proposed verdict:** ruling needed, with NUR526 — one root: a store
+written as a value is re-parented in place, and a handle names a layer.
+If a store is a mutable container (NUR526's first reading), the test is
+of stores, not layers, and these writes are refused like the others; if
+`set` stays copy-on-write, a store written as a value is held without
+moving the layer the context stack reads (a layer of its own over it),
+so that no write can take the context out from under its stack.
+
+---
+
+## NUR540 — a store prints as Go's dump of one layer, heap addresses among it {#nur540}
+
+**Status:** Pending · **Recorded:** 2026-12-04 · measured on the CLI (lang/go) · silent (output that differs from run to run, and shows a part of the store)
+
+**Rule:** a value's print is a function of the value (NUR464's rule),
+and ADR-015: canon always round-trips. A store answers for every key
+its layers hold — `convert Map (context)` is all of them — and a class
+instance, the other mutable Ideal, prints its fields.
+
+**Divergence:** nothing prints a store. `Value.String` has no arm for
+`*StoreInstanceInfo` and falls to `fmt`'s rendering of the payload
+pointer (`core/go/value.go`, the default arm), which is the fields of
+ONE layer in order: the type name, the keys that layer itself holds,
+the keys it hides, the address of the layer it inherits from, the
+address of the store it is held in, the key it is held under:
+
+```
+context set a 1 end context set b 2 end (context)
+  → Store(&{Ideal/Store map[b:2] map[] 0x17bc93365ec0 <nil> })
+context set a 1 end context set b 2 end convert Map (context)
+  → {__sys:Store(&{Ideal/Store/System map[__val:Store(&{…}) fs:Store(&{…})] map[] <nil> 0x2dd48a63b900 __sys}) a:1 b:2}
+(context dot __sys dot fs)
+  → Store(&{Ideal/Store map[impl:None mem:false] map[] <nil> 0x3f72673da100 fs})     (0x20565807040, 0x44cae034bc0 on the next two runs)
+keys (context dot __sys dot fs)
+  → error: … = note: the argument was Store(&{Ideal/Store map[impl:None mem:false] map[] <nil> 0x3afa886cee40 fs}) (a Store)
+```
+
+So the print shows the last write and not the store (`a` is absent from
+the first), differs from run to run, and is what `canon`, an
+interpolation, a container that holds a store and a diagnostic's note
+all show; the total order of two different stores compares these texts,
+addresses included (`core/go/compare.go`). The Lean specification states
+no print of a store for this reason (`spec/Boru/Core/Canon.lean`, `Store(…)`;
+`spec/COVERAGE.md`, "outside the model"), and no corpus row prints one.
+
+**Proposed verdict:** resolve by fix — a store prints the entries it
+answers for, nested stores the same way and a store already being
+printed by a marker (NUR535, NUR539), with no address: `store<Store>{a:1
+b:2 …}`, as a class instance's print is. Whether `canon` of a store is
+then source that makes one is the maintainer's to rule: no word makes a
+store (NUR018).

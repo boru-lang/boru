@@ -899,10 +899,47 @@ func CoerceBoolean(v Value) bool {
 	}
 }
 
+// storeHeldAt reports whether store is holder, or is held in holder at any
+// depth, and with it the keys that lead from holder down to store — none
+// for the store itself. It reads the parent chain, which no write makes a
+// cycle (CowSet refuses the one that would).
+func storeHeldAt(store, holder *StoreInstanceInfo) (path []string, held bool) {
+	for s := store; s != nil; s = s.Parent {
+		if s == holder {
+			for i, j := 0, len(path)-1; i < j; i, j = i+1, j-1 {
+				path[i], path[j] = path[j], path[i]
+			}
+			return path, true
+		}
+		path = append(path, s.ParentKey)
+	}
+	return nil, false
+}
+
 // CowSet performs a copy-on-write set on a Store. It creates a new Store
 // layer whose prototype is the old Store, sets the key in the new layer,
 // and propagates the update up through parent Stores to the ctxStack.
-func CowSet(store *StoreInstanceInfo, key string, val Value, r *Registry) {
+//
+// A store is not written into itself, nor into a store it holds. The
+// store written becomes the new layer's child, and the climb then follows
+// the parent chain of the store written TO: were the value that store, or
+// one it is held in at any depth, the chain would be a cycle, and the climb
+// made a layer a step until the process was out of memory (NUR527). That
+// write is refused with store_cycle, and nothing is written.
+func CowSet(store *StoreInstanceInfo, key string, val Value, r *Registry) error {
+	childStore, writesStore := val.Data().(*StoreInstanceInfo)
+	if writesStore {
+		if path, held := storeHeldAt(store, childStore); held {
+			detail := "a store cannot be written into itself"
+			if len(path) > 0 {
+				detail = "a store cannot be written into a store it holds: it holds the one written to at " +
+					strings.Join(path, ".")
+			}
+			return r.BoruErrorHint("store_cycle", detail, "",
+				"a store holds what is written into it by reference; to keep the store as it is now, write a copy of it")
+		}
+	}
+
 	// Create new COW layer: only the changed key, prototype = old store.
 	newStore := &StoreInstanceInfo{
 		TypeName:  store.TypeName,
@@ -913,7 +950,7 @@ func CowSet(store *StoreInstanceInfo, key string, val Value, r *Registry) {
 	}
 
 	// Track parent for nested Store values.
-	if childStore, ok := val.Data().(*StoreInstanceInfo); ok {
+	if writesStore {
 		childStore.Parent = newStore
 		childStore.ParentKey = key
 	}
@@ -951,6 +988,7 @@ func CowSet(store *StoreInstanceInfo, key string, val Value, r *Registry) {
 	// loop's newParent (prototype = a parent the loop condition proved
 	// non-nil).
 	r.Contexts.UpdateChain(current.Prototype, current)
+	return nil
 }
 
 // CowDel performs a copy-on-write delete on a Store — the `del` twin of

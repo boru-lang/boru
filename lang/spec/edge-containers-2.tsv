@@ -108,6 +108,20 @@ def g fn [[] [Integer] [context set 'y' 7 end context get 'y']] (g) context get 
 (context) deq (context)	true	NUR031: a Store deq-equals itself — its deep value is its own entries
 def s1 (context) def s2 (context) (s1 deq s2)	true	…two captures of the one context are the same handle, so also deq
 
+# A store holds what is written into it BY REFERENCE, so a store written
+# into itself, or into a store it holds, would be a store that holds
+# itself. That write is refused — store_cycle — and nothing is written.
+# (Until 2026-12-04 it never returned: the process ran out of memory.)
+context set 'b' (context)	ERROR:a store cannot be written into itself	a store is NOT WRITTEN INTO ITSELF
+def c (context) end c set 'b' c	ERROR:a store cannot be written into itself	…nor through a name bound to it
+(context dot __sys dot fs) set 's' (context dot __sys dot fs)	ERROR:a store cannot be written into itself	…and a nested store the same
+(context dot __sys dot fs) set 's' (context dot __sys)	ERROR:it holds the one written to at fs	nor INTO A STORE IT HOLDS — `__sys` holds `fs` — and the refusal names where
+do [context set 'b' (context)] error [dot code]	store_cycle/q	the refusal is an ordinary error: `do` traps it
+do [context set 'b' (context)] error [drop] context has 'b'	false	…and NOTHING was written
+do [context set 'b' (context)] error [drop] context set 'q' 1 end context get 'q'	1	…so the store is written to as before
+(context dot __sys) set 'v' (context dot __sys dot __val) end (context dot __sys dot v) eq (context dot __sys dot __val)	true	the other way about is no cycle: a store it HOLDS is written, and is held there too
+(context dot __sys dot __val) set 'f' (context dot __sys dot fs) end (context dot __sys dot __val dot f) dot mem	false	…and so is a store BESIDE it
+
 # ====================================================================
 # §8  class-instance writes are in place and visible through every view
 # ====================================================================

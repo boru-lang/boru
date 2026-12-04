@@ -1016,7 +1016,10 @@ func (si *StoreInstanceInfo) VisibleKeys() []string {
 }
 
 // Set stores a key-value pair directly (for internal/init use only).
-// boru code should use the set word which does COW via CowSet.
+// boru code should use the set word which does COW via CowSet. It writes
+// in place and checks nothing: the caller must not hand it the store
+// itself, or a store this one is held in — the write CowSet refuses
+// (store_cycle), which here would make the parent chain a cycle.
 func (si *StoreInstanceInfo) Set(key string, val Value) {
 	// Allocate on demand: a layer pushed by ContextStack.Push carries a nil
 	// Data map (writes go through CowSet, which replaces the layer rather
