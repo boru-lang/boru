@@ -60,6 +60,8 @@ import "boru:vault"  Vault.password-remove "n"	ERROR:no vault backend registered
 import "boru:vault"  Vault.password-revoke-temp	ERROR:no vault backend registered	password-revoke-temp requires a registered backend
 import "boru:vault"  Vault.temp-password-count	ERROR:no vault backend registered	temp-password-count requires a registered backend
 import "boru:vault"  Vault.verify {}	ERROR:no vault backend registered	verify requires a registered backend
+import "boru:vault"  Vault.verify {k: 1}	ERROR:no vault backend registered	an option with a value reaches the backend lookup
+import "boru:vault"  def a (flex {})  a set 'self' a drop  Vault.verify {k: a}	ERROR:evaluation_limit	…an option holding a map that holds itself is refused before it
 import "boru:vault"  Vault.history	ERROR:no vault backend registered	history requires a registered backend
 import "boru:vault"  Vault.audit {}	ERROR:no vault backend registered	audit requires a registered backend
 import "boru:vault"  Vault.config-set "k" "v"	ERROR:no vault backend registered	config-set requires a registered backend

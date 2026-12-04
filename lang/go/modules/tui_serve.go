@@ -403,13 +403,18 @@ func tuiServeHandler(args []native.Value, _ map[string]native.Value, _ []native.
 // view raises bad_widget at the serving app, exactly like Tui.run,
 // instead of a layout failure disconnecting every client. Losing the
 // last viewer of a non-reattach session is the graceful §6.3
-// disconnect-quit.
+// disconnect-quit. A tree nested past core.MaxValueDepth, or one that
+// holds itself, is refused (`evaluation_limit`), not sent as the marker.
 func tuiWirePaint(r *native.Registry, hub *tuiViewerHub) func(native.Value, int, int) error {
 	return func(tree native.Value, cols, rows int) error {
-		if _, rErr := tuikit.Render(native.ValueToAny(tree), cols, rows); rErr != nil {
+		t, tErr := native.ValueToAnyStrict(tree, "serve")
+		if tErr != nil {
+			return tErr
+		}
+		if _, rErr := tuikit.Render(t, cols, rows); rErr != nil {
 			return r.BoruError("bad_widget", "serve: "+rErr.Error(), "serve")
 		}
-		data, mErr := json.Marshal(jsonReady(native.ValueToAny(tree)))
+		data, mErr := json.Marshal(jsonReady(t))
 		if mErr != nil { //covergate:allow json.Marshal cannot fail on the jsonReady-projected tree shapes the renderer accepts; kept as the io seam's defensive twin (§modules)
 			return mErr
 		}

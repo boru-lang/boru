@@ -250,7 +250,7 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR531](#nur531) | `canon` of a string holding a control character is text the parser refuses: `canon 'a\x1bb'` writes the escape byte itself, and that reads back as `unprintable character inside a string` — tab, newline, return, the quote and the backslash are escaped, the other twenty-nine control characters below U+0020 are not (ADR-015) | the review of core/go as a base for command-line tools, against core/go and the shipped words (2026-12-02) |
 | [NUR533](#nur533) | `convert BigDecimal` reads `NaN`, `sNaN` and `Infinity` from a String, where the `0d` literal and the conversion from a Float refuse a decimal that is not finite: the result is a BigDecimal whose canon (`0dNaN`) no parser reads, and that is not `eq` to itself | giving the host bridge its `*apd.Decimal` lift (2026-12-03), against the CLI |
 | [NUR534](#nur534) | A big number crosses the host bridge one way only: `core.FromNative` lifts a `uint64` above the Integer range, a `*big.Int` and a `*apd.Decimal` to a BigInteger and a BigDecimal, and `core.ToNative` hands each back as the String that spells the boru literal (`"0d18446744073709551615"`) | the fix of NUR532 (2026-12-03), against core/go |
-| [NUR535](#nur535) | CRASH: a value nested very deep, or a flex map that holds itself, ends the process where Go code walks it with nothing counting the depth: after `def m (flex {a:1}) m set 'self' m drop`, each of `Debug.shape m` and `Debug.sizeof m` is a Go `fatal error: stack overflow` (exit 2, no boru error) — the kernel's renderers, equalities, order and copiers count and refuse with `evaluation_limit`, and so do its unifier (`m unify m`, `m is m`, `m tand m`), its trace display, a fn's record pattern and body, the deep clone and a class's default, the kernel's other recursive walkers three static audits found, the check pass's walkers, and the walks of the layers above it — `do` over a map, every StructUtil word, `read` and `parse` of a document, `emit <kind>` and `write` of a value, the array words, `walk`, `send` and the query builder, and the Behaviors outside the kernel that read what a value holds — a Micron's print, equality and order, a Patrun's print (2026-12-04); the modules' walkers do not yet | the nesting count that closed NUR528: probing what else reaches the Go stack's ceiling (2026-12-03), against the CLI |
+| [NUR535](#nur535) | CRASH: a value nested very deep, or a flex map that holds itself, ends the process where Go code walks it with nothing counting the depth: after `def m (flex {a:1}) m set 'self' m drop`, each of `Debug.shape m` and `Debug.sizeof m` is a Go `fatal error: stack overflow` (exit 2, no boru error) — the kernel's renderers, equalities, order and copiers count and refuse with `evaluation_limit`, and so do its unifier (`m unify m`, `m is m`, `m tand m`), its trace display, a fn's record pattern and body, the deep clone and a class's default, the kernel's other recursive walkers three static audits found, the check pass's walkers, and the walks of the layers above it — `do` over a map, every StructUtil word, `read` and `parse` of a document, `emit <kind>` and `write` of a value, the array words, `walk`, `send` and the query builder, and the Behaviors outside the kernel that read what a value holds — a Micron's print, equality and order, a Patrun's print — and the modules that hand a value to Go where the Go data is what they act on, a sandbox's policy among them (2026-12-04); the modules' own walkers do not yet | the nesting count that closed NUR528: probing what else reaches the Go stack's ceiling (2026-12-03), against the CLI |
 | [NUR538](#nur538) | Concurrent branches that call a function of the same module run on that module's ONE registry: a fork isolates a branch from its parent and its siblings, but a function runs where it was defined — three `TimeUtil.await` branches calling one module's function are 299 data-race reports under the race detector (the module registry's engine pool, tape, args stack, def table and context stack, written from three goroutines) | the nesting count that closed NUR528: checking whose goroutine a count shared between registries belongs to (2026-12-04), against lang/go under `-race` |
 | [NUR539](#nur539) | The context written into a store it holds, or into itself through an older handle, IS written — the refusal of a store written into itself (`store_cycle`) reads layers, and each of those is another layer than the one written — and from then on the context holds itself and loses its writes: after `(context dot __sys dot fs) set s (context)`, `context set q 1 end context has 'q'` is `false`, and so it is after `def c (context) end do [ context set me c ]` | the refusal that closed NUR527: measuring which writes of a store into a store it reaches (2026-12-04), through the shipped words and core/go |
 | [NUR540](#nur540) | A store prints as Go's dump of ONE of its layers, heap addresses among it: after `context set a 1 end context set b 2`, `(context)` — and `canon` of it, an interpolation of it, a diagnostic that shows it — is `Store(&{Ideal/Store map[b:2] map[] 0x17bc93365ec0 <nil> })`: the last write alone, and another text every run | the same measuring (2026-12-04), against the CLI; the Lean specification states no print of a store for this reason |
@@ -8097,7 +8097,40 @@ rule holds one that holds the Patrun, ended the process when printed,
 kernel read nothing a value holds: the temporal, bytes, timer and
 handle Behaviors render scalars and ids, and the Fetch family's print and
 equality are the default's, which reads into a Response's map for
-neither. What remains, with `…` the second line:
+neither.
+
+So do the modules that hand a value to Go code as Go data, where the
+data is what the module acts on (2026-12-04): a sandbox's policy
+(`Vm.run-with`), a model's args (`Model.new`), a vault word's options,
+a body on the wire (`boru:net`'s JSON, json-lines and HTTP codecs, a
+reply and a request), a TUI frame (`Tui.run`'s paint and `Tui.serve`'s
+wire), and a custom grammar's data (`boru:parse`: a matcher's token
+value, the node an action is handed, and the parse's result). Each took
+the lenient conversion, which gives one marker in place of a value
+nested past the bound, or one that holds itself, and acted on the
+marker. **A sandbox's policy failed open**: `Vm.run-with` read a policy
+that held such a value anywhere — in a rule's `where`, say — as the
+marker, a string, so as no policy, and no policy allows every word.
+With `p` a flex map that holds itself, `{scopes: {engine: {words:
+{default: "deny" rules: [{allow: ["add"] where: {a: [p]}}]}}}} "10 sub
+3" Vm.run-with` answered `7` where the policy denies `sub` (since the
+lenient conversion began to count, earlier the same day; before, the
+program ended the process). The others acted on the marker in the
+value's place: a body went out on the wire as the marker's text, a
+model's args were dropped, a vault option was passed on as the marker, a
+custom grammar parsed it, and a TUI frame was refused as a bad widget,
+not as too deep. Each now takes the strict form, and the refusal,
+`evaluation_limit`, goes up as it is: the policy, the args and the
+option are refused before they are used, and a custom grammar's refusal
+is not read as a syntax error
+(`lang/go/modules/value_depth_conversions_test.go`, rows of
+`lang/spec/module-vm.tsv`, `module-vault.tsv` and `module-parse.tsv`).
+The lenient conversion remains in two places in the modules: the
+minilang query's, which walks on (below); and a model's result and the
+model an action is handed, aontu's own data, which aontu's unification
+bounds at 2,000 levels (a model nested 2,010 deep, or three references
+chained 1,500 deep each, does not unify). What remains, with `…` the
+second line:
 
 ```
 … import 'boru:debug' Debug.shape m                      → fatal error: stack overflow      (exit status 2)
@@ -8119,11 +8152,9 @@ neither. What remains, with `…` the second line:
   frame spliced inside the group (`stepCloseParen` calls itself): how
   deep a program can nest that is for the survival lane to try;
 - **the layers above the kernel** have walkers that do not count yet:
-  the modules' own — `boru:minilang`,
-  `boru:sift`, `boru:debug` (`shape`, `sizeof`), `Cli.term-opts`; and
-  the modules that call the lenient conversion where its answer is
-  theirs — `boru:net`'s codec, `boru:vault`, `boru:vm`, the TUI's
-  render. The body walks of `Debug.deps`, `Scry.deps` and a service's
+  the modules' own — `boru:minilang` (its query's lenient conversions
+  among them), `boru:sift`, `boru:debug` (`shape`, `sizeof`),
+  `Cli.term-opts`. The body walks of `Debug.deps`, `Scry.deps` and a service's
   check stop at the bound, and answer from the part they read; `await`'s
   sharing check reads a branch to its end or refuses it, as the check
   pass's test for a `do` in a fn body answers yes for a body it could not

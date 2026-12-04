@@ -238,7 +238,10 @@ func vaultUsage(r *native.Registry, word, msg string) error {
 
 // vaultCollectParams validates one op's args against its param specs
 // and builds the backend params map. Map-shaped args are flattened by
-// key; required keys must be present as non-empty Strings.
+// key; required keys must be present as non-empty Strings. An option's
+// value nested past core.MaxValueDepth, or one that holds itself, is
+// refused (`evaluation_limit`): the backend is never handed the marker
+// in its place.
 func vaultCollectParams(op vaultOp, args []native.Value, r *native.Registry) (map[string]any, error) {
 	params := map[string]any{}
 	for i, p := range op.params {
@@ -288,7 +291,11 @@ func vaultCollectParams(op vaultOp, args []native.Value, r *native.Registry) (ma
 			}
 			for _, k := range mp.Keys() {
 				kv, _ := mp.Get(k)
-				params[k] = native.ValueToAny(kv)
+				a, aErr := native.ValueToAnyStrict(kv, op.name)
+				if aErr != nil {
+					return nil, aErr
+				}
+				params[k] = a
 			}
 		}
 	}

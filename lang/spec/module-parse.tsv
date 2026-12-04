@@ -17,6 +17,8 @@ import "boru:parse"  import "boru:parselang"  def g Parse.grammar  Parse.action 
 #
 # §2  tokens, a declining matcher, and a declarative rule coexist with ABNF
 import "boru:parse"  import "boru:parselang"  def g Parse.grammar  Parse.token g '#PL' '+'  Parse.matcher g skip 1000000 ([s:String] => [None])  Parse.rule g extra {open:[{s:'#PL'}]}  Parse.action g '@op:o:INC' ([nd:Any] => [5])  Parse.abnf g 'op = "inc"' {start:'op'}  def op2 (Parse.parser g)  end  parse op2 'inc'	5	Parse.token, a declining Parse.matcher and a declarative Parse.rule build alongside the ABNF grammar
+import "boru:parse"  import "boru:parselang"  def g Parse.grammar  Parse.matcher g zed 1000000 ([rest:String] => [if (rest eq 'zz') [{src:'zz' val:'ZED'}] [None]])  Parse.rule g val {open:[{s:'#TX' a:([nd:Any] => ['TX-HIT'])}]}  def zt (Parse.parser g)  end  parse zt 'zz'	'TX-HIT'	a matcher that claims a prefix gives its value on the default token, and the rule's action answers
+import "boru:parse"  import "boru:parselang"  def p (flex {})  p set 'self' p drop  def g Parse.grammar  Parse.matcher g zed 1000000 ([rest:String] => [if (rest eq 'zz') [{src:'zz' val:p}] [None]])  Parse.rule g val {open:[{s:'#TX' a:([nd:Any] => ['TX-HIT'])}]}  def zt (Parse.parser g)  end  parse zt 'zz'	ERROR:evaluation_limit	…a value that holds itself is refused as it is, not read as a syntax error
 #
 # §3  the grammar-as-Map-subtypes type exports
 import "boru:parse"  import "boru:parselang"  typeof Parse.AltSpec	Map	Parse.AltSpec is a Map subtype describing one grammar alternate
