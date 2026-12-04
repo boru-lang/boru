@@ -156,7 +156,7 @@ func (w *eqWalk) valuesEqualDefault(a, b Value) bool {
 		if err != nil { //covergate:allow shared-assertion / gate-guaranteed kernel guard (§kernel)
 			return false
 		}
-		return depScalarsEqual(ai, bi)
+		return w.depScalarsEqual(ai, bi)
 	}
 	// Micron instances (Emailon / Urlon / user kinds) and Pathons:
 	// content equality, as a backstop for values whose minted node
@@ -384,29 +384,34 @@ const (
 // whose Equal is called where there is none — read as formatRouteOf reads
 // Format: the kernel's Behaviors by their exact type, a Behavior from
 // outside the kernel that says its Equal is another's (EqualDelegating)
-// followed to that one, and a leaf for whatever is not named.
+// followed to that one, and a leaf for whatever is not named. The wrappers
+// are a chain, read by a loop to its end, as formatRouteOf reads them.
 func equalRouteOf(b TypeBehavior) (equalKind, TypeBehavior) {
-	switch bt := b.(type) {
-	case defaultBehavior, idealRootBehavior, typeMembershipBehavior, MemberUnifier,
-		moduleTypeBehavior, listFormatBehavior, mapFormatBehavior,
-		objectConvertBehavior, storeConvertBehavior, errorConvertBehavior,
-		reachConvertBehavior, tableConvertBehavior,
-		numberCompareBehavior, stringCompareBehavior, booleanCompareBehavior,
-		atomCompareBehavior, wordCompareBehavior, scalarCompareBehavior:
-		return equalDefault, b
-	case xmlBehavior:
-		return equalXml, b
-	case *genParamUnifier, *schemaUnifier, *surfaceUnifier,
-		*BindingBodyUnifier, *DepScalarUnifier, *DisjunctUnifier,
-		*FnUndefUnifier, *NegationUnifier, *PredicateUnifier, *bareRefineUnifier:
-		prev, _ := PrevBehavior(b)
-		return equalRouteOf(baseBehavior(prev))
-	case EqualDelegating:
-		if to := bt.DelegatesEqualTo(); to != nil {
-			return equalRouteOf(to)
+	for {
+		switch bt := b.(type) {
+		case defaultBehavior, idealRootBehavior, typeMembershipBehavior, MemberUnifier,
+			moduleTypeBehavior, listFormatBehavior, mapFormatBehavior,
+			objectConvertBehavior, storeConvertBehavior, errorConvertBehavior,
+			reachConvertBehavior, tableConvertBehavior,
+			numberCompareBehavior, stringCompareBehavior, booleanCompareBehavior,
+			atomCompareBehavior, wordCompareBehavior, scalarCompareBehavior:
+			return equalDefault, b
+		case xmlBehavior:
+			return equalXml, b
+		case *genParamUnifier, *schemaUnifier, *surfaceUnifier,
+			*BindingBodyUnifier, *DepScalarUnifier, *DisjunctUnifier,
+			*FnUndefUnifier, *NegationUnifier, *PredicateUnifier, *bareRefineUnifier:
+			prev, _ := PrevBehavior(b)
+			b = baseBehavior(prev)
+			continue
+		case EqualDelegating:
+			if to := bt.DelegatesEqualTo(); to != nil {
+				b = to
+				continue
+			}
 		}
+		return equalLeaf, b
 	}
-	return equalLeaf, b
 }
 
 // equalBy compares a and b as the Behavior beh's Equal does, on the walk's

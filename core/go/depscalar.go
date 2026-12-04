@@ -251,8 +251,9 @@ func depBoundCheck(b *DepBound, lower bool, value Value) bool {
 
 // boundsEqual reports whether two DepBound pointers represent the
 // same constraint. Both nil → equal; one nil → not equal; otherwise
-// Inclusive flag and structurally-equal Value.
-func boundsEqual(a, b *DepBound) bool {
+// Inclusive flag and structurally-equal Value — compared a level down on
+// the walk's count, since a bound may itself be a constrained scalar.
+func (w *eqWalk) boundsEqual(a, b *DepBound) bool {
 	if a == nil && b == nil {
 		return true
 	}
@@ -265,33 +266,34 @@ func boundsEqual(a, b *DepBound) bool {
 	if !a.Value.Parent().Equal(b.Value.Parent()) {
 		return false
 	}
-	return ValuesEqual(a.Value, b.Value)
+	return w.valuesIn(a.Value, b.Value)
 }
 
 // depScalarsEqual reports whether two DepScalar payloads describe the
 // same constraint: same Lo bound and same Hi bound (treating nil as
 // "no bound on this side").
-func depScalarsEqual(a, b DepScalarInfo) bool {
-	return boundsEqual(a.Lo, b.Lo) && boundsEqual(a.Hi, b.Hi)
+func (w *eqWalk) depScalarsEqual(a, b DepScalarInfo) bool {
+	return w.boundsEqual(a.Lo, b.Lo) && w.boundsEqual(a.Hi, b.Hi)
 }
 
 // formatDepScalar renders a DepScalar's display form. Single-bound is
 // "(Leaf op bound)"; interval is "(Leaf op1 bound1 op2 bound2)" with
 // the lower bound rendered first for stability. Each side is
 // translated back through BoundToKind so the surface form matches
-// the gt/gte/lt/lte vocabulary the user wrote.
-func formatDepScalar(leaf string, info DepScalarInfo) string {
+// the gt/gte/lt/lte vocabulary the user wrote. A bound is rendered a
+// level down on the walk's count: it may itself be a constrained scalar.
+func (w *render) formatDepScalar(leaf string, info DepScalarInfo) string {
 	switch {
 	case info.Lo != nil && info.Hi != nil:
 		return fmt.Sprintf("(%s %s %s %s %s)", leaf,
-			BoundToKind(info.Lo, true), info.Lo.Value.String(),
-			BoundToKind(info.Hi, false), info.Hi.Value.String())
+			BoundToKind(info.Lo, true), w.str(info.Lo.Value),
+			BoundToKind(info.Hi, false), w.str(info.Hi.Value))
 	case info.Lo != nil:
 		return fmt.Sprintf("(%s %s %s)", leaf,
-			BoundToKind(info.Lo, true), info.Lo.Value.String())
+			BoundToKind(info.Lo, true), w.str(info.Lo.Value))
 	case info.Hi != nil:
 		return fmt.Sprintf("(%s %s %s)", leaf,
-			BoundToKind(info.Hi, false), info.Hi.Value.String())
+			BoundToKind(info.Hi, false), w.str(info.Hi.Value))
 	default:
 		return fmt.Sprintf("(%s)", leaf)
 	}
@@ -306,8 +308,18 @@ func formatDepScalar(leaf string, info DepScalarInfo) string {
 //
 // Returns the empty string if v isn't a DepScalar so callers can use
 // `if s := renderDepScalar(v); s != ""` as a guarded alternative
-// branch.
+// branch. It is a render of its own; a render that meets a DepScalar
+// inside the value it walks continues its count (render.renderDepScalar).
 func renderDepScalar(v Value) string {
+	var w render
+	s := w.renderDepScalar(v)
+	if s == "" {
+		return ""
+	}
+	return w.end(s)
+}
+
+func (w *render) renderDepScalar(v Value) string {
 	if !v.IsDepScalar() {
 		return ""
 	}
@@ -315,7 +327,7 @@ func renderDepScalar(v Value) string {
 	if err != nil { //covergate:allow shared-assertion / gate-guaranteed kernel guard (§kernel)
 		return ""
 	}
-	return formatDepScalar(v.Parent().Name(), info)
+	return w.formatDepScalar(v.Parent().Name(), info)
 }
 
 // tightenSameSide combines two same-side bounds (both lower, or both

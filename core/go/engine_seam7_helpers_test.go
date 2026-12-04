@@ -23,7 +23,9 @@ func TestS7StampAtomReferentsSkipsResolved(t *testing.T) {
 	SetAtomReferent(&a, &five)
 	inner := []Value{a}
 	tape := NewTapeWith([]Value{a, NewList(inner)}, r.TapeConfig, nil)
-	stampAtomReferents(r, tape, 0)
+	if err := stampAtomReferents(r, tape, 0); err != nil {
+		t.Fatal(err)
+	}
 	if ref, _ := AtomReferent(*tape.Ref(0)); ref.String() != "5" {
 		t.Errorf("a captured referent was replaced: %v", ref)
 	}

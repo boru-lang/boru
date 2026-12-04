@@ -250,7 +250,7 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR531](#nur531) | `canon` of a string holding a control character is text the parser refuses: `canon 'a\x1bb'` writes the escape byte itself, and that reads back as `unprintable character inside a string` — tab, newline, return, the quote and the backslash are escaped, the other twenty-nine control characters below U+0020 are not (ADR-015) | the review of core/go as a base for command-line tools, against core/go and the shipped words (2026-12-02) |
 | [NUR533](#nur533) | `convert BigDecimal` reads `NaN`, `sNaN` and `Infinity` from a String, where the `0d` literal and the conversion from a Float refuse a decimal that is not finite: the result is a BigDecimal whose canon (`0dNaN`) no parser reads, and that is not `eq` to itself | giving the host bridge its `*apd.Decimal` lift (2026-12-03), against the CLI |
 | [NUR534](#nur534) | A big number crosses the host bridge one way only: `core.FromNative` lifts a `uint64` above the Integer range, a `*big.Int` and a `*apd.Decimal` to a BigInteger and a BigDecimal, and `core.ToNative` hands each back as the String that spells the boru literal (`"0d18446744073709551615"`) | the fix of NUR532 (2026-12-03), against core/go |
-| [NUR535](#nur535) | CRASH: a value nested very deep, or a flex map that holds itself, ends the process where Go code walks it with nothing counting the depth: after `def m (flex {a:1}) m set 'self' m drop`, each of `StructUtil.jsonify m` and `Debug.shape m` is a Go `fatal error: stack overflow` (exit 2, no boru error) — the kernel's renderers, equalities, order and copiers count and refuse with `evaluation_limit`, and so do its unifier (`m unify m`, `m is m`, `m tand m`), its trace display, a fn's record pattern and body, the deep clone and a class's default, and the kernel's other recursive walkers a static audit found (2026-12-04); the kernel's cycles a sharper audit found, the check pass's walkers and those of the layers above do not yet | the nesting count that closed NUR528: probing what else reaches the Go stack's ceiling (2026-12-03), against the CLI |
+| [NUR535](#nur535) | CRASH: a value nested very deep, or a flex map that holds itself, ends the process where Go code walks it with nothing counting the depth: after `def m (flex {a:1}) m set 'self' m drop`, each of `StructUtil.jsonify m` and `Debug.shape m` is a Go `fatal error: stack overflow` (exit 2, no boru error) — the kernel's renderers, equalities, order and copiers count and refuse with `evaluation_limit`, and so do its unifier (`m unify m`, `m is m`, `m tand m`), its trace display, a fn's record pattern and body, the deep clone and a class's default, and the kernel's other recursive walkers two static audits found (2026-12-04); the check pass's walkers and those of the layers above do not yet | the nesting count that closed NUR528: probing what else reaches the Go stack's ceiling (2026-12-03), against the CLI |
 | [NUR538](#nur538) | Concurrent branches that call a function of the same module run on that module's ONE registry: a fork isolates a branch from its parent and its siblings, but a function runs where it was defined — three `TimeUtil.await` branches calling one module's function are 299 data-race reports under the race detector (the module registry's engine pool, tape, args stack, def table and context stack, written from three goroutines) | the nesting count that closed NUR528: checking whose goroutine a count shared between registries belongs to (2026-12-04), against lang/go under `-race` |
 | [NUR539](#nur539) | The context written into a store it holds, or into itself through an older handle, IS written — the refusal of a store written into itself (`store_cycle`) reads layers, and each of those is another layer than the one written — and from then on the context holds itself and loses its writes: after `(context dot __sys dot fs) set s (context)`, `context set q 1 end context has 'q'` is `false`, and so it is after `def c (context) end do [ context set me c ]` | the refusal that closed NUR527: measuring which writes of a store into a store it reaches (2026-12-04), through the shipped words and core/go |
 | [NUR540](#nur540) | A store prints as Go's dump of ONE of its layers, heap addresses among it: after `context set a 1 end context set b 2`, `(context)` — and `canon` of it, an interpolation of it, a diagnostic that shows it — is `Store(&{Ideal/Store map[b:2] map[] 0x17bc93365ec0 <nil> })`: the last write alone, and another text every run | the same measuring (2026-12-04), against the CLI; the Lean specification states no print of a store for this reason |
@@ -7951,8 +7951,41 @@ nestings, and each is read by a loop. Three are bounded by what reaches
 them: the flex retag (`RetagFlexElem`), whose every caller first unifies
 the same element type on a count; `HasUnknownRefinement`, which stops at
 32 levels of its own; and an XML literal's template, which only the
-parser makes, and which it bounds (NUR547). What remains, with `…` the
-second line:
+parser makes, and which it bounds (NUR547).
+
+So do the cycles of the kernel's call graph that passed through no count,
+which a sharper audit found (2026-12-04). The stamp of a loaded program's
+atoms (`atomReferentsIn`) counts, and a list nested past the bound is
+refused, and the run with it: a body a program built at run time reaches
+it, as source cannot. The search of a signature and of a body for a
+position counts (`sigDeclPos`, `bodyEnd`), and gives what it found within
+the bound. A bound's reach to its own placeholder counts
+(`boundReachesParam`), and `gen` refuses a bound nested past the bound,
+not taking it for one that does not reach. A union's alternatives are
+levels of the count in an Options field (`unifyOptionsField`) and in
+dispatch (`SigTypeMatches`), which answers no for a union it could not
+read to its end, whatever a part of it said. `macroexpand` counts a map's
+values as it counted a list's elements (to its own limit of 256): maps
+nested in a form's data had no limit. The folding of a
+constant counts as it queues the fn bodies inside it, and queues none past
+the bound. The equalities and renders that started a count of their own
+inside another continue it: a constrained scalar whose bound is one
+(`Integer gt (Integer gt 1)`, `boundsEqual`, `formatDepScalar`), a
+signature's argument types in a function's text and in an error that
+describes it (`describeSigArgs`), and a value's type name in the kernel's
+default render. The routes along a Behavior chain (`formatRouteOf`,
+`equalRouteOf`) and a placeholder's chain of bounds (`T2 extends T1`, …;
+`matchU`, which follows a `behave` wrapper over a link as `is` does) are
+sequences, each read by a loop. And a value of a Reach type whose payload
+is not a reach's — Go code can build one — went back and forth between the
+reach renderer and the render that routed it there, and ended the process
+on `String`: it renders by the kernel's switch
+(`core/go/value_depth_kernel_cycles_test.go`). Bounded by what reaches
+them: the Go bridge's lift (`liftNative`), on the bridge's own count, and
+its map keys (`nativeKeyText`), whose type is never an interface twice.
+What the audit read as cycles through the name lookup and a predicate's
+body were the calls of closures, not of the functions around them. What
+remains, with `…` the second line:
 
 ```
 … import 'boru:struct-util' StructUtil.jsonify m         → fatal error: stack overflow      (exit status 2)
@@ -7970,20 +8003,9 @@ second line:
   unification gave back with the value by deep equality, so `x is
   [:Any]`, `x` nested past the bound, is refused where the unification
   answered;
-- **the kernel's cycles that pass through no count**, found by a sharper
-  audit of the same call graph (2026-12-04), each to be held to the count
-  or shown to be bounded by what reaches it: the stamping of a loaded
-  program's atoms (`atomReferentsIn`), which a list built at run time and
-  run as a body reaches; the routes along a type's Behavior chain
-  (`formatRouteOf`, `equalRouteOf`); a union's alternatives in an Options
-  field and in dispatch (`unifyOptionsField`, `SigTypeMatches`); the
-  position search of a signature and of a body (`sigDeclPos`, `bodyEnd`);
-  a bound's reach to its parameter (`boundReachesParam`); the expansion of
-  a body's macros (`expandAllMacros`); the Go bridge's lift and its map
-  keys (`liftNative`, `nativeKeyText`); the name lookup's fallback
-  (`Lookup`); and the equalities, renders and unifications that start a
-  count of their own inside another (`boundsEqual` calling `ValuesEqual`,
-  `Value.String` inside a render, `Unify` inside a predicate's run);
+- **the engine's re-run of a group at its close** steps the close of a
+  frame spliced inside the group (`stepCloseParen` calls itself): how
+  deep a program can nest that is for the survival lane to try;
 - **the check pass's own walks over a value** (`check/go`), found by the
   same audit, each to be held to the count or shown to be bounded by
   what reaches it: the classifiers over a carrier or a sentinel

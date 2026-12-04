@@ -9,6 +9,10 @@ package core
 // the attribute text; a child hole applies the List one-level splice rule;
 // adjacent text coalesces. Returns the element and the number of holes
 // consumed (the VM verifies it equals the spec's count).
+//
+// It recurses once per nested element and does not count: only the parser
+// makes a template (parser/go xml_literal.go), and it bounds the nesting
+// (NUR547).
 func RebuildXmlFromTmpl(t XmlTmpl, holes []Value) (Value, int) {
 	used := 0
 	attr := NewOrderedMap()

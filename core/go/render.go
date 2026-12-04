@@ -106,46 +106,57 @@ const (
 // says its Format is another's (FormatDelegating) is followed the same way,
 // so the leaf found under a wrapper is the Behavior that renders v, not the
 // wrapper — whose Format would call it with a count of its own.
+//
+// The wrappers are a chain — each wraps the Behavior its type had when it was
+// installed, and a delegating Behavior names another — and a chain is a
+// sequence, not a nesting: it is read by a loop, to its end.
 func formatRouteOf(b TypeBehavior, v Value) (formatKind, TypeBehavior) {
-	switch bt := b.(type) {
-	case defaultBehavior, idealRootBehavior, typeMembershipBehavior, MemberUnifier,
-		objectConvertBehavior, storeConvertBehavior, errorConvertBehavior, tableConvertBehavior,
-		numberCompareBehavior, stringCompareBehavior, booleanCompareBehavior,
-		atomCompareBehavior, wordCompareBehavior, scalarCompareBehavior:
-		return formatDefault, b
-	case listFormatBehavior:
-		return formatList, b
-	case mapFormatBehavior:
-		return formatMap, b
-	case xmlBehavior:
-		return formatXml, b
-	case reachConvertBehavior:
-		return formatReach, b
-	case *genParamUnifier:
-		if IsBareTypeNode(&v) {
-			return formatLeaf, b
+	for {
+		switch bt := b.(type) {
+		case defaultBehavior, idealRootBehavior, typeMembershipBehavior, MemberUnifier,
+			objectConvertBehavior, storeConvertBehavior, errorConvertBehavior, tableConvertBehavior,
+			numberCompareBehavior, stringCompareBehavior, booleanCompareBehavior,
+			atomCompareBehavior, wordCompareBehavior, scalarCompareBehavior:
+			return formatDefault, b
+		case listFormatBehavior:
+			return formatList, b
+		case mapFormatBehavior:
+			return formatMap, b
+		case xmlBehavior:
+			return formatXml, b
+		case reachConvertBehavior:
+			return formatReach, b
+		case *genParamUnifier:
+			if IsBareTypeNode(&v) {
+				return formatLeaf, b
+			}
+			b = baseBehavior(bt.prev)
+			continue
+		case *schemaUnifier:
+			if IsTypeSchema(v) {
+				return formatLeaf, b
+			}
+			b = baseBehavior(bt.prev)
+			continue
+		case *surfaceUnifier:
+			if _, err := AsSurfaceType(v); err == nil {
+				return formatLeaf, b
+			}
+			b = baseBehavior(bt.prev)
+			continue
+		case *BindingBodyUnifier, *DepScalarUnifier, *DisjunctUnifier,
+			*FnUndefUnifier, *NegationUnifier, *PredicateUnifier, *bareRefineUnifier:
+			prev, _ := PrevBehavior(b)
+			b = baseBehavior(prev)
+			continue
+		case FormatDelegating:
+			if to := bt.DelegatesFormatTo(); to != nil {
+				b = to
+				continue
+			}
 		}
-		return formatRouteOf(baseBehavior(bt.prev), v)
-	case *schemaUnifier:
-		if IsTypeSchema(v) {
-			return formatLeaf, b
-		}
-		return formatRouteOf(baseBehavior(bt.prev), v)
-	case *surfaceUnifier:
-		if _, err := AsSurfaceType(v); err == nil {
-			return formatLeaf, b
-		}
-		return formatRouteOf(baseBehavior(bt.prev), v)
-	case *BindingBodyUnifier, *DepScalarUnifier, *DisjunctUnifier,
-		*FnUndefUnifier, *NegationUnifier, *PredicateUnifier, *bareRefineUnifier:
-		prev, _ := PrevBehavior(b)
-		return formatRouteOf(baseBehavior(prev), v)
-	case FormatDelegating:
-		if to := bt.DelegatesFormatTo(); to != nil {
-			return formatRouteOf(to, v)
-		}
+		return formatLeaf, b
 	}
-	return formatLeaf, b
 }
 
 // strBy renders v as the Behavior b formats it, on the walk's count where b

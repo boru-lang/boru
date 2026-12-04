@@ -698,10 +698,21 @@ func canonReach(v Value) string {
 
 // canonReach is the reach renderer inside a walk: v is where the walk is,
 // and its tokens are a level down.
+//
+// A value of a Reach type with no reach payload — a Reach type's own node,
+// or a payload Go code put there — renders by the kernel's switch, as
+// strBody renders a value with no Behavior of its own: strBody would route
+// it back here, by its Behavior, for ever. A dynamic one keeps the wrapper
+// strBody gives it.
 func (w *render) canonReach(v Value) string {
 	info, err := AsReach(&v)
 	if err != nil {
-		return w.strBody(v)
+		if IsDynamic(&v) {
+			inner := v
+			SetDynamic(&inner, false)
+			return "dynamic(" + w.strDefault(inner) + ")"
+		}
+		return w.strDefault(v)
 	}
 	var b strings.Builder
 	switch len(info.Receiver) {

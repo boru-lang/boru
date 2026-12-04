@@ -147,24 +147,42 @@ func ParseFnUndefSpec(r *Registry, list []Value) (FnUndefInfo, error) {
 // same defect. The pair's own VALUE keeps its position, so descend to
 // the first positioned value inside and anchor the span on the declared
 // type itself.
+//
+// A signature built at run time has no positions, and the search reads it
+// on a count: nested past MaxValueDepth it finds none, and the span is
+// dropped.
 func sigDeclPos(sig Value) SrcPos {
+	var w depthWalk
+	return w.sigDeclPos(sig)
+}
+
+func (w *depthWalk) sigDeclPos(sig Value) SrcPos {
 	if p := sig.Pos(); p.Row > 0 {
 		return p
 	}
 	if sig.Parent().Equal(TMap) && sig.Data() != nil {
 		if m, err := AsMutableMap(sig); err == nil && m != nil {
+			if !w.enter() {
+				return SrcPos{}
+			}
+			defer w.leave()
 			for _, k := range m.Keys() {
 				v, _ := m.Get(k)
-				if p := sigDeclPos(v); p.Row > 0 {
+				if p := w.sigDeclPos(v); p.Row > 0 {
 					return p
 				}
 			}
 		}
+		return SrcPos{}
 	}
 	if sig.Parent().Equal(TList) && sig.Data() != nil {
 		if l, err := AsList(sig); err == nil {
+			if !w.enter() {
+				return SrcPos{}
+			}
+			defer w.leave()
 			for _, e := range l.Elems() {
-				if p := sigDeclPos(e); p.Row > 0 {
+				if p := w.sigDeclPos(e); p.Row > 0 {
 					return p
 				}
 			}

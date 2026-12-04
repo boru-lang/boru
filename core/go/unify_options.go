@@ -186,12 +186,19 @@ func FillConcreteOptionDefaults(pattern, m Value) (Value, error) {
 //   - Type literal: standard Unify (type narrowing)
 //   - Disjunct: apply rules to each alternative
 //
-// The type-literal arm is a step of the enclosing chain.
+// The type-literal arm is a step of the enclosing chain, and so is each
+// alternative of a disjunct: a union whose alternative is a union is a
+// level of the chain's count.
 func unifyOptionsField(optVal, cVal Value, u *unifyChain) (Value, *UnifyError) {
 	if IsDisjunct(&optVal) {
 		disj, _ := AsDisjunct(optVal)
 		for _, alt := range disj.Alternatives {
-			if unified, err := unifyOptionsField(alt, cVal, u); err == nil {
+			if !u.enter() {
+				return Value{}, unifyRefused(alt, cVal)
+			}
+			unified, err := unifyOptionsField(alt, cVal, u)
+			u.leave()
+			if err == nil {
 				return unified, nil
 			}
 		}

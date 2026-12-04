@@ -42,14 +42,31 @@ func posAfter(a, b SrcPos) bool {
 }
 
 // bodyEnd is the last source position the tokens cover, nested lists,
-// groups and map values included.
+// groups and map values included. A token's inner tokens are a level of a
+// count: a body that holds a list built at run time and nested past
+// MaxValueDepth is read to the limit, and its end is the last position
+// found there.
 func bodyEnd(toks []Value) SrcPos {
+	var w depthWalk
+	return w.bodyEnd(toks)
+}
+
+func (w *depthWalk) bodyEnd(toks []Value) SrcPos {
 	var end SrcPos
 	for _, t := range toks {
 		if p := t.Pos(); posAfter(p, end) {
 			end = p
 		}
-		if e := bodyEnd(innerTokens(t)); posAfter(e, end) {
+		inner := innerTokens(t)
+		if len(inner) == 0 {
+			continue
+		}
+		if !w.enter() {
+			return end
+		}
+		e := w.bodyEnd(inner)
+		w.leave()
+		if posAfter(e, end) {
 			end = e
 		}
 	}
