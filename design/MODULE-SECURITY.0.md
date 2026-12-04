@@ -350,7 +350,7 @@ sqlite + output), `boru:net` (network), `boru:time-util` (clock + real timers),
 | Paren-group step cap | per-group, = the engine's step limit | `evalParenGroupAt` → `evaluation_limit` — **does not compose, see below** |
 | **Tape growth ceiling** | ≈ `1024·2.7⁶` ≈ **397k entries ≈ 64 MB** | `tape.go` gap-buffer; `Exhausted()` → `tape_exhausted` |
 | VM operand-stack + frame depth | `vmStackCeiling` (= tape ceiling) | `vm.go` → `tape_exhausted` |
-| Parser nesting depth | `maxParseNestingDepth = 10000` | `parser/parse.go` → `evaluation_limit` |
+| Parser nesting depth | `maxParseNestingDepth = 10000` over lists, maps and parens, an XML literal's elements and `${…}` holes (2026-12-04, NUR547), and the program in a hole, one count from the outermost container in | `parser/go/parse.go`, `parser/go/xml_literal.go` → `evaluation_limit`; what a source nested to the bound costs is NUR548 |
 | Evaluation nesting (2026-12-03) | `DefaultRunDepthLimit = 10000` runs in progress, and `DefaultEvalStackLimit` (256 MiB of estimated Go stack; 64 MiB where an int is 32 bits) over nested runs, sealed literal regions and argument groups; each settable per registry | `evalstack.go` → `evaluation_limit`, "evaluation nested too deeply" |
 | Check-mode step budget | `DefaultCheckStepBudget = 500_000` | `engine.go` check loop → `step_budget_exceeded` |
 

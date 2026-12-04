@@ -260,6 +260,8 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR544](#nur544) | A name read as a map literal's member at the top of a program is reported `unused_def`: `def n 3 end def m {u:n} end m` warns that `n` is never used, where the list `[n]` and a map inside a function body do not — the top-frame constant fold reads the name with the check pass off | Pending — proposed: resolve by fix |
 | [NUR545](#nur545) | Nothing bounds how many branches are alive at once: `await` starts every body it is given, each on a fork of the registry, and a function that awaits two calls to itself — `def f fn [[n:Integer][Any][ TimeUtil.await [[ f (n add 1) ] [ f (n add 1) ]] ]] f 0` — held 1.9 GB after two seconds and was still doubling; every branch of it is within the nesting limit. An `await` over 200,000 bodies and 200,000 pending timers do the same without recursion | bounding a recursion through `await` in depth (which closed NUR536 and NUR537): asking what the bound does not reach (2026-12-04), against the CLI |
 | [NUR546](#nur546) | A `behave` slot other than `canon` on a refined list, map or flexible container changes its print to Go's dump of the payload: after `def T (refine List) behave size/q (fn [[xs:T] [Integer] [42]])`, a `def t:T [1 2]` prints, and is `canon`, as `T({[1 2]})`, which reads back as a `syntax_error`, and a refined map's as `U({0x1e1a7d080660})`, a heap address that differs from run to run; with no slot each prints as the list or map it is | an independent review of the first bounding of NUR535 (2026-12-04), against the CLI |
+| [NUR548](#nur548) | A source nested to the parser's bound costs far more than its size: each XML `${…}` hole is parsed on a parser of its own, held while the holes inside it parse — 5,000 nested holes, 50 KB of source, allocate 553 MB and take 2.1 s — and an error inside nested interpolations is wrapped once a level, each wrapper built from the text inside it: 20,000 nested backtick templates (60 KB) are refused after 3.1 GB and 2 s, with a 320 KB message | bounding an XML literal's nesting (NUR547): measuring what the bound admits (2026-12-04), against parser/go |
+| [NUR549](#nur549) | parser/ts does not bound an XML literal's nesting: parser/go takes 10,000 nested elements and refuses the next with `evaluation_limit`, where parser/ts fails between 3,000 and 3,200 with a `syntax_error` on the next tag name — its scan recursion overruns Node's stack — after time quadratic in the depth (7 s at 10,000); no corpus row is that deep | the same measuring (2026-12-04), parser/go against parser/ts on Node 22 |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -8397,3 +8399,92 @@ levels sooner than the list it holds. No row prints one.
 renders the value as the type would without the slot: where the wrapped
 Behavior is the default, the print goes on up the type's parents, as it
 does with no slot.
+
+---
+
+## NUR548 — a source nested to the parser's bound costs far more than its size {#nur548}
+
+**Status:** Pending · **Recorded:** 2026-12-04 · measured on parser/go · loud (memory and time; the parse still ends, with its values or a boru error)
+
+**Rule:** source nested too deeply is refused, cleanly, at a cost a host
+can bear: one count over lists, maps, parens, an XML literal's elements
+and its `${…}` holes stops a parse at `maxParseNestingDepth` (10,000
+levels; NUR528, NUR547), so a parse's stack is bounded by its depth.
+
+**Divergence:** below the bound, two costs grow much faster than the
+source.
+
+A hole in an XML literal is a parse of its own (`parseAt`), on a parser
+of its own — the parsers of the holes around it are still parsing — so a
+hole k deep holds k configured parsers at once, about 110 KB each. A
+hole and its element are two levels, so the bound admits 5,000 holes
+one inside another:
+
+```
+<a>${<a>${ … 1 … }</a>}</a>   5,000 holes, 50 KB   → parses: 553 MB allocated, 2.1 s
+                              5,001 holes          → evaluation_limit: 289 MB, 0.8 s
+```
+
+An error inside nested interpolations is wrapped once a level, each
+wrapper (`fmt.Errorf("…: %w")`) built from the whole text of the one
+inside it, so the message grows by the prefix a level and building it is
+quadratic in the depth:
+
+```
+`${`${ … 1 … }`}`             9,999 levels, 30 KB  → parses: 51 MB, 0.1 s
+                              20,000 levels, 60 KB → evaluation_limit at 10,001: 3.1 GB, 2.0 s, a 320 KB message
+<a>${<a>${ … (1 … }</a>}</a>  4,999 holes, an error at the bottom → 903 MB, 2.1 s, an 80 KB message
+```
+
+parser/ts wraps the same way, and pins it for templates
+(`parser/ts/src/convert-guards.test.ts`: `` `${`${[1,,2]}`}` `` carries
+the prefix twice).
+
+**Proposed verdict:** resolve by fix, in both twins. An error is wrapped
+once, however many interpolations it is inside: the prefix says it came
+from one, and the count of them adds nothing. And the parse of nested
+holes costs what a host can bear — the maintainer's to choose how: the
+parse put under the run's budget (the `budget` item of
+design/CLI-BASE-LAYER.0.md), or a bound of its own on how deep holes
+nest (a program nests them a level or two; 64 would hold some 7 MB of
+parsers).
+
+---
+
+## NUR549 — parser/ts does not bound an XML literal's nesting {#nur549}
+
+**Status:** Pending · **Recorded:** 2026-12-04 · parser/go against parser/ts on Node 22 · quiet (no corpus row is deep enough for the parser differential to see it)
+
+**Rule:** parser/ts is parser/go's twin, ported function by function
+(the header of `parser/ts/src/xml.ts`), and `make parser-crossdiff`
+holds the two to one answer for every source.
+
+**Divergence:** parser/go counts an XML literal's elements and holes on
+the nesting bound, with the containers around the literal and the
+program in each hole (NUR547), and refuses the level past 10,000:
+
+```
+<a>…<a/>…</a>   10,000 elements → parses (parser/go)
+                10,001          → evaluation_limit: source nesting exceeds the depth limit of 10000 — XML elements and their ${…} holes are nested too deeply
+```
+
+parser/ts's scan (`buildXmlTmpl`, `scanInterp`) counts nothing: it
+recurses until Node's stack runs out, and what is left of the lex
+reports the next tag name. It takes 3,000 elements, and fails before
+3,200 — after time quadratic in the depth:
+
+```
+3,000 elements   → parses, 10 ms
+3,200            → syntax_error: unexpected `a` — nothing valid can appear here, 0.6 s
+10,000           → the same, 7.1 s
+12,800           → the same, 11.0 s
+```
+
+So between 3,200 and 10,000 elements parser/go answers a value and
+parser/ts an error, and past 10,000 the two refuse with different codes.
+
+**Proposed verdict:** resolve by fix: port the count to parser/ts —
+`parseAt`'s depth carried to the matcher in the parse's metadata, the
+hole a level below its element, and the literal's depth added where the
+conversion walk meets it (`parseDepth.xml`) — with the rows of
+`parser/go/parse_depth_test.go`, and find where the time goes.
