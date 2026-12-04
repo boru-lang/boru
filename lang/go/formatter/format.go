@@ -129,7 +129,9 @@ func Format(src string) string {
 // DECLARATIVE formatter consumes — bridge this tree to boru values (boru:fmt's
 // Fmt.tree) and a rule set keyed by node kind can lay it out, the Phase-3
 // "layout rules as boru" direction. Emitting ParseTree(src) with the built-in
-// emitRoot reproduces Format(src) exactly.
+// emitRoot reproduces Format(src) exactly, for any source Format lays out:
+// ParseTree takes source nested to any depth, where Format leaves source
+// nested past MaxNesting, or over its layout budget, as written.
 func ParseTree(src string) *Node {
 	tree := DefaultParse(src)
 	canonicaliseTree(tree)
@@ -217,13 +219,67 @@ func FormatRules(src string, ru Rules) string {
 // parameters. The semantics-preserving canonicalisations
 // (capitalizeTypesInTree, elideFnBrackets) run on the tree, then the
 // processor interprets the rules over it.
+//
+// The formatter lays out only what it can lay out in bounded time and
+// memory, and never destroys what it cannot: source nested deeper than
+// MaxNesting, and source whose layout would build more text than its
+// budget allows (layoutPerByte), are returned as written.
 func FormatRulesWith(src string, ru Rules, parse Parse) string {
 	if parse == nil {
 		parse = DefaultParse
 	}
 	tree := parse(src)
+	if !nestsWithin(tree, MaxNesting) {
+		return src
+	}
 	canonicaliseTree(tree)
-	return newRenderer(ru).emitRoot(tree, 0)
+	r := newRenderer(ru)
+	r.budget = layoutAllowance + layoutPerByte*len(src)
+	out := r.emitRoot(tree, 0)
+	if r.over {
+		return src
+	}
+	return out
+}
+
+// MaxNesting is the deepest nesting of lists, maps and paren groups the
+// formatter lays out: the parser's own limit, so it lays out whatever source
+// the parser accepts. Source nested deeper is left as written by every
+// Format entry point — `boru fmt`, the LSP, the fmt module's format words,
+// and the Markdown and HTML embedders (block by block).
+//
+// The emitter recurses a few Go frames for each level, and the bound is
+// what keeps it on the stack. The passes that canonicalise the tree, and
+// ParseTree with them, hold no Go frame per level and take any depth. What
+// a layout costs is bounded apart from its depth, by its budget.
+const MaxNesting = 10000
+
+// nestsWithin reports whether no path down the tree from root passes
+// through more than limit levels: containers, and any other node that has
+// children (a Parse may build one; the canonicalising passes descend into
+// it). It walks with its own stack and stops at the first path past the
+// limit, so it measures a tree of any depth without recursing, and a cyclic
+// tree from a faulty Parse reads as too deep rather than looping.
+func nestsWithin(root *Node, limit int) bool {
+	type level struct {
+		n     *Node
+		depth int
+	}
+	stack := []level{{root, 0}}
+	for len(stack) > 0 {
+		top := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		for _, ch := range top.n.Children {
+			if !isContainer(ch.Kind) && len(ch.Children) == 0 {
+				continue
+			}
+			if top.depth == limit {
+				return false
+			}
+			stack = append(stack, level{ch, top.depth + 1})
+		}
+	}
+	return true
 }
 
 // --- Tokenizer ---
@@ -709,16 +765,6 @@ func tokenToNodeKind(tk TokenKind) NodeKind {
 
 // --- *Type capitalization ---
 
-// capitalizeTypesInTree walks the tree and capitalizes known type
-// names. A word is capitalized if it's a known type name AND:
-//   - it appears after : (type annotation), OR
-//   - it appears as a standalone word (not after def, not before :)
-//
-// Words are NOT capitalized when:
-//   - immediately after "def" (variable name being defined)
-//   - immediately before ":" (parameter/key name)
-//   - they contain a "." (dotted word like table.kind)
-//
 // normaliseStatementEnd rewrites the statement terminator `end` to `;`
 // (STYLE-GUIDE §S6). The two are the same token — the parser aliases `;` to
 // `end` — so this is a spelling canonicalisation, like capitalizeTypesInTree
@@ -733,13 +779,23 @@ func tokenToNodeKind(tk TokenKind) NodeKind {
 //
 // Rewriting either yields `{;: 1}` / `m dot ;`, which is a different program
 // (or none). Everything else is the terminator.
-func normaliseStatementEnd(n *Node) {
-	for i, ch := range n.Children {
-		if ch.Kind == NdWord && ch.Text == "end" && !isNameSlot(n.Children, i) {
-			ch.Kind = NdSemicolon
-			ch.Text = ";"
+//
+// It walks with its own stack, not the Go stack, so it normalises source
+// nested to any depth: ParseTree has no bound of its own, and MaxNesting
+// bounds only the layout. The order it visits the nodes in does not matter,
+// because a node's rewrite reads and respells only its own children.
+func normaliseStatementEnd(root *Node) {
+	stack := []*Node{root}
+	for len(stack) > 0 {
+		n := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		for i, ch := range n.Children {
+			if ch.Kind == NdWord && ch.Text == "end" && !isNameSlot(n.Children, i) {
+				ch.Kind = NdSemicolon
+				ch.Text = ";"
+			}
+			stack = append(stack, ch)
 		}
-		normaliseStatementEnd(ch)
 	}
 }
 
@@ -787,31 +843,55 @@ func isNameSlot(kids []*Node, i int) bool {
 	return false
 }
 
-func capitalizeTypesInTree(n *Node) {
-	for i, ch := range n.Children {
-		if ch.Kind == NdWord && !strings.Contains(ch.Text, ".") {
-			lower := strings.ToLower(ch.Text)
-			if knownTypes[lower] && !isKeyword(lower) {
-				// Skip if after "def" or "refine" (it's a name being defined).
-				afterDef := i > 0 && n.Children[i-1].Kind == NdWord &&
-					(n.Children[i-1].Text == "def" || n.Children[i-1].Text == "refine")
-				// Skip if after a word that itself follows "refine" (e.g. refine Cond record).
-				afterTypeName := i > 1 && n.Children[i-2].Kind == NdWord &&
-					(n.Children[i-2].Text == "refine" || n.Children[i-2].Text == "def")
-				// Skip a NAME slot — a map key (`{integer: 1}`, `{integer?: 1}`)
-				// or an accessor field (`opts dot table`, `opts!.table`), which
-				// QUOTE the bare word, so capitalising it would name a different
-				// key. Shared with normaliseStatementEnd: same slots, same reason.
-				if !afterDef && !afterTypeName && !isNameSlot(n.Children, i) {
-					ch.Text = capitalize(lower)
+// capitalizeTypesInTree walks the tree and capitalizes known type
+// names. A word is capitalized if it's a known type name AND:
+//   - it appears after : (type annotation), OR
+//   - it appears as a standalone word (not after def, not before :)
+//
+// Words are NOT capitalized when:
+//   - immediately after "def" (variable name being defined)
+//   - immediately before ":" (parameter/key name)
+//   - they contain a "." (dotted word like table.kind)
+//
+// Like normaliseStatementEnd it walks with its own stack, and a node's
+// rewrite reads and respells only its own children, so the visiting order
+// does not matter.
+func capitalizeTypesInTree(root *Node) {
+	stack := []*Node{root}
+	for len(stack) > 0 {
+		n := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		for i, ch := range n.Children {
+			if ch.Kind == NdWord && !strings.Contains(ch.Text, ".") {
+				lower := strings.ToLower(ch.Text)
+				if knownTypes[lower] && !isKeyword(lower) {
+					// Skip if after "def" or "refine" (it's a name being defined).
+					afterDef := i > 0 && n.Children[i-1].Kind == NdWord &&
+						(n.Children[i-1].Text == "def" || n.Children[i-1].Text == "refine")
+					// Skip if after a word that itself follows "refine" (e.g. refine Cond record).
+					afterTypeName := i > 1 && n.Children[i-2].Kind == NdWord &&
+						(n.Children[i-2].Text == "refine" || n.Children[i-2].Text == "def")
+					// Skip a NAME slot — a map key (`{integer: 1}`, `{integer?: 1}`)
+					// or an accessor field (`opts dot table`, `opts!.table`), which
+					// QUOTE the bare word, so capitalising it would name a different
+					// key. Shared with normaliseStatementEnd: same slots, same reason.
+					if !afterDef && !afterTypeName && !isNameSlot(n.Children, i) {
+						ch.Text = capitalize(lower)
+					}
 				}
 			}
-		}
-		// Recurse into containers.
-		if ch.Kind == NdList || ch.Kind == NdMap || ch.Kind == NdParen || ch.Kind == NdRoot {
-			capitalizeTypesInTree(ch)
+			// Descend into containers.
+			if isContainer(ch.Kind) {
+				stack = append(stack, ch)
+			}
 		}
 	}
+}
+
+// isContainer reports whether a node of kind k holds a body the emitter lays
+// out: a list, a map, a paren group, or a root.
+func isContainer(k NodeKind) bool {
+	return k == NdList || k == NdMap || k == NdParen || k == NdRoot
 }
 
 // isKeyword returns true for type names that are also used as
@@ -845,12 +925,37 @@ func capitalize(s string) string {
 // lang/spec/fn-triple.tsv). Runs after capitalizeTypesInTree; it only
 // moves nodes, never rewrites their text, so capitalisation is preserved
 // and the rewrite is idempotent (the triple form has no wrapper to match).
-func elideFnBrackets(n *Node) {
-	for _, ch := range n.Children {
-		if ch.Kind == NdList || ch.Kind == NdMap || ch.Kind == NdParen || ch.Kind == NdRoot {
-			elideFnBrackets(ch)
+//
+// A node's containers are elided before the node itself, because the
+// rewrite reads a wrapper's own (already elided) children. It walks with its
+// own stack in that order — each node is seen once on the way down, to queue
+// its containers, and once on the way back, to be rewritten — so source
+// nested to any depth is elided without recursion.
+func elideFnBrackets(root *Node) {
+	type visit struct {
+		n    *Node
+		down bool
+	}
+	stack := []visit{{root, true}}
+	for len(stack) > 0 {
+		v := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if !v.down {
+			elideFnIn(v.n)
+			continue
+		}
+		stack = append(stack, visit{v.n, false})
+		for _, ch := range v.n.Children {
+			if isContainer(ch.Kind) {
+				stack = append(stack, visit{ch, true})
+			}
 		}
 	}
+}
+
+// elideFnIn rewrites the fn definitions among n's own children
+// (elideFnBrackets).
+func elideFnIn(n *Node) {
 	var out []*Node
 	i := 0
 	for i < len(n.Children) {
@@ -1034,18 +1139,38 @@ func (r *renderer) emitStatement(nodes []*Node, indent int) string {
 	if len(nodes) == 0 {
 		return ""
 	}
-	inline := pad(indent) + r.renderInline(nodes, indent)
+	st := &statement{r: r, nodes: nodes, indent: indent}
 	for _, name := range r.ru.Strategies {
-		if s, ok := r.strategy(name, nodes, indent, inline); ok {
+		if s, ok := r.strategy(name, st); ok {
 			return s
 		}
 	}
-	return inline
+	return st.inline()
+}
+
+// statement is one statement being laid out: its nodes, its indent, and its
+// one-line rendering, made only when a template asks for it.
+type statement struct {
+	r      *renderer
+	nodes  []*Node
+	indent int
+	line   string
+	made   bool
+}
+
+// inline is the statement on one line at its indent, whatever its width.
+func (st *statement) inline() string {
+	if !st.made {
+		st.line = st.r.spaces(st.indent) + st.r.renderInline(st.nodes, st.indent)
+		st.made = true
+	}
+	return st.line
 }
 
 // strategy applies one named statement template. The bool reports whether
 // the template claimed the statement.
-func (r *renderer) strategy(name string, nodes []*Node, indent int, inline string) (string, bool) {
+func (r *renderer) strategy(name string, st *statement) (string, bool) {
+	nodes, indent := st.nodes, st.indent
 	switch name {
 	case "comment-only":
 		// A comment-only statement renders as just that comment. This must
@@ -1055,11 +1180,16 @@ func (r *renderer) strategy(name string, nodes []*Node, indent int, inline strin
 		// so a statement starting with one is always comment-only anyway —
 		// len(nodes) == 1.)
 		if len(nodes) == 1 && nodes[0].Kind == NdComment {
-			return pad(indent) + nodes[0].Text, true
+			return r.spaces(indent) + nodes[0].Text, true
 		}
 	case "inline":
-		if len(inline) <= r.ru.Width {
-			return inline, true
+		// The line is its indent's padding and its nodes, so a floor that
+		// overflows rules it out unrendered (minLen).
+		if padLen(indent)+r.minLenOf(nodes) > r.ru.Width {
+			return "", false
+		}
+		if line := st.inline(); len(line) <= r.ru.Width {
+			return line, true
 		}
 	case "trailing-comment":
 		// A statement ending in a trailing comment stays on one line even
@@ -1067,7 +1197,7 @@ func (r *renderer) strategy(name string, nodes []*Node, indent int, inline strin
 		// statement (as in `expr # returns X` doc examples) and must never
 		// be wrapped onto its own line, detached from what it annotates.
 		if nodes[len(nodes)-1].Kind == NdComment {
-			return inline, true
+			return st.inline(), true
 		}
 	case "fn":
 		if s := r.stratFn(nodes, indent); s != "" {
@@ -1129,14 +1259,12 @@ func (r *renderer) stratFn(nodes []*Node, indent int) string {
 		return ""
 	}
 
-	prefix := pad(indent)
-
 	// Header: everything before fn + fn + [args] [returns]
 	headerParts := nodes[:fnIdx+1]
 	headerStr := r.renderInline(headerParts, indent)
 	argsStr := r.emitNode(inner[0], indent)
 	retStr := r.emitNode(inner[1], indent)
-	header := prefix + headerStr + " " + r.ru.ListOpen + argsStr + " " + retStr
+	header := r.spaces(indent) + headerStr + " " + r.ru.ListOpen + argsStr + " " + retStr
 
 	body := inner[2]
 	bodyChildren := nonTrivial(body.Children)
@@ -1166,14 +1294,9 @@ func (r *renderer) stratFn(nodes []*Node, indent int) string {
 	var lines []string
 	lines = append(lines, openLine)
 	for _, grp := range groups {
-		grpLine := pad(bodyIndent) + r.renderInline(grp, bodyIndent)
-		if len(grpLine) <= r.ru.Width {
-			lines = append(lines, grpLine)
-		} else {
-			lines = append(lines, r.wrapStatement(grp, bodyIndent))
-		}
+		lines = append(lines, r.bodyGroup(grp, bodyIndent))
 	}
-	lines = append(lines, prefix+r.ru.ListClose+r.ru.ListClose)
+	lines = append(lines, r.spaces(indent)+r.ru.ListClose+r.ru.ListClose)
 
 	return strings.Join(lines, "\n")
 }
@@ -1190,6 +1313,18 @@ func (r *renderer) renderInline(nodes []*Node, indent int) string {
 		parts = append(parts, s)
 	}
 	return strings.Join(parts, " ")
+}
+
+// bodyGroup lays out one group of a broken body at indent: on one line when
+// it fits, wrapped when it does not. A group whose floor (minLenOf) already
+// overflows the line is wrapped without the one-line attempt.
+func (r *renderer) bodyGroup(grp []*Node, indent int) string {
+	if padLen(indent)+r.minLenOf(grp) <= r.ru.Width {
+		if line := r.spaces(indent) + r.renderInline(grp, indent); len(line) <= r.ru.Width {
+			return line
+		}
+	}
+	return r.wrapStatement(grp, indent)
 }
 
 // attach reports whether the node at index i glues to the previous token
@@ -1224,17 +1359,123 @@ func (r *renderer) attach(nodes []*Node, i int) bool {
 // 53 s for kg/validate.boru (749 lines, nesting ~10), against 48 ms to PARSE
 // the same file. Memoising collapses that to one render per (node, indent).
 //
-// Soundness: the renderer is immutable after newRenderer, and the node tree
-// is only mutated during parsing/normalisation (format.go :624-:793), never
-// during rendering — so (n, indent) fully determines the result.
+// Soundness: the rules are fixed after newRenderer, and the node tree is
+// only mutated during parsing/normalisation (canonicaliseTree), never
+// during rendering — so (n, indent) fully determines the result, until the
+// layout goes over its budget and is abandoned.
+//
+// The memo keeps only the renders that could fit on their line (mayFit).
+// The rest are never tried on one line: every one-line attempt that would
+// hold such a node is skipped (mayFit, at each attempt), so it is rendered
+// only where a layout has already committed to breaking — once for each
+// render of its parent, and its parent's renders are memoised or are
+// committed breaks in turn. Keeping them would keep every level of a deep
+// nest's text, each holding the text of every level below it: memory that
+// grows with the cube of the depth, for renders never asked for again.
 func (r *renderer) emitNode(n *Node, indent int) string {
+	if r.over {
+		return ""
+	}
+	if !r.mayFit(n, indent) {
+		return r.emitCharged(n, indent)
+	}
 	key := emitKey{n: n, indent: indent}
 	if s, ok := r.memo[key]; ok {
 		return s
 	}
-	s := r.emitNodeUncached(n, indent)
+	s := r.emitCharged(n, indent)
 	r.memo[key] = s
 	return s
+}
+
+// emitCharged renders n at indent and charges the text to the layout's
+// budget (charge): a render copies the renders of the levels below it, so
+// this is the work a layout does. A render that takes the layout over its
+// budget is dropped, so the levels above it do not copy it again.
+func (r *renderer) emitCharged(n *Node, indent int) string {
+	s := r.emitNodeUncached(n, indent)
+	if !r.charge(len(s)) {
+		return ""
+	}
+	return s
+}
+
+// mayFit reports whether n, rendered at indent, could fit within the
+// width: whether its floor (minLen) leaves room. When it does not, no
+// rendering of n fits there, so a one-line attempt at n is skipped without
+// changing a byte of the output.
+func (r *renderer) mayFit(n *Node, indent int) bool {
+	return r.minLen(n)+indent <= r.ru.Width
+}
+
+// minLen is a floor under the length of every rendering of n, at any indent
+// and in any layout: the bytes of its text, glyphs and brackets that are not
+// a space or a newline. Every layout emits each of those bytes once; layouts
+// differ only in the spaces and newlines between them, and in the leading
+// spaces a broken container trims from its first line. So a one-line
+// attempt is at least this long, and the layout templates skip one whose
+// floor already overflows (mayFit, minLenOf).
+//
+// A map's floor follows its entries as the emitter renders them, key and
+// glyphs and value, a comma emitting nothing there. A root, or a kind the
+// emitter renders as nothing, has a floor of 0, which is always a floor.
+//
+// It recurses a level for each level of the tree, as the emitter does;
+// FormatRulesWith lays out no tree nested past MaxNesting.
+func (r *renderer) minLen(n *Node) int {
+	if v, ok := r.mins[n]; ok {
+		return v
+	}
+	v := 0
+	switch n.Kind {
+	case NdList:
+		v = solidLen(r.ru.ListOpen) + solidLen(r.ru.ListClose) + r.minLenOf(nonTrivial(n.Children))
+	case NdParen:
+		v = solidLen(r.ru.ParenOpen) + solidLen(r.ru.ParenClose) + r.minLenOf(nonTrivial(n.Children))
+	case NdMap:
+		v = solidLen(r.ru.MapOpen) + solidLen(r.ru.MapClose)
+		for _, e := range parseMapEntries(nonTrivial(n.Children)) {
+			v += r.entryMinLen(e)
+		}
+	case NdWord, NdNumber, NdString, NdComment:
+		v = solidLen(n.Text)
+	case NdComma, NdColon, NdSemicolon, NdDot, NdQuestion, NdBang, NdPipe, NdNewline:
+		v = solidLen(r.glyph(n.Kind))
+	}
+	r.mins[n] = v
+	return v
+}
+
+// minLenOf is the floor under a run of nodes laid out together: the sum of
+// theirs.
+func (r *renderer) minLenOf(nodes []*Node) int {
+	v := 0
+	for _, n := range nodes {
+		v += r.minLen(n)
+	}
+	return v
+}
+
+// entryMinLen is the floor under one map entry as renderMapEntry renders it.
+func (r *renderer) entryMinLen(e mapEntry) int {
+	if e.comment != nil {
+		return solidLen(e.comment.Text)
+	}
+	v := r.minLen(e.value)
+	if e.key == "" {
+		return v
+	}
+	v += solidLen(e.key) + solidLen(r.glyph(NdColon))
+	if e.optional {
+		v += solidLen(r.glyph(NdQuestion))
+	}
+	return v
+}
+
+// solidLen counts the bytes of s that are not a space or a newline: the
+// bytes no layout adds, drops or trims.
+func solidLen(s string) int {
+	return len(s) - strings.Count(s, " ") - strings.Count(s, "\n")
 }
 
 func (r *renderer) emitNodeUncached(n *Node, indent int) string {
@@ -1270,10 +1511,12 @@ func (r *renderer) stratTrailingContainer(nodes []*Node, indent int) string {
 		return ""
 	}
 
-	prefix := pad(indent)
 	head := nodes[:len(nodes)-1]
 	headStr := r.renderInline(head, indent)
 	container := last
+	// The floor under the one-line form (minLen): the header, a space, and
+	// the container. When it overflows, the one-line form is not tried.
+	singleFloor := padLen(indent) + len(headStr) + 1 + r.minLen(container)
 
 	if container.Kind == NdMap {
 		children := nonTrivial(container.Children)
@@ -1283,46 +1526,44 @@ func (r *renderer) stratTrailingContainer(nodes []*Node, indent int) string {
 		// swallow the closing brace). Under the canonical strategy order the
 		// `inline` template has already claimed anything that fits, so this
 		// fires only for rule tables that reorder or drop `inline`.
-		single := prefix + headStr + " " + r.ru.MapOpen + r.renderMapEntries(entries, indent) + r.ru.MapClose
-		if len(single) <= r.ru.Width && !hasLineComment(children) {
-			return single
+		if singleFloor <= r.ru.Width {
+			single := r.spaces(indent) + headStr + " " + r.ru.MapOpen + r.renderMapEntries(entries, indent) + r.ru.MapClose
+			if len(single) <= r.ru.Width && !hasLineComment(children) {
+				return single
+			}
 		}
 
 		// Multi-line with { on header line.
 		childIndent := indent + r.ru.Indent
-		childPfx := pad(childIndent)
 		var lines []string
-		lines = append(lines, prefix+headStr+" "+r.ru.MapOpen)
+		lines = append(lines, r.spaces(indent)+headStr+" "+r.ru.MapOpen)
 		for _, e := range entries {
-			lines = append(lines, childPfx+r.renderMapEntry(e, childIndent))
+			lines = append(lines, r.spaces(childIndent)+r.renderMapEntry(e, childIndent))
 		}
-		lines = append(lines, prefix+r.ru.MapClose)
+		lines = append(lines, r.spaces(indent)+r.ru.MapClose)
 		return strings.Join(lines, "\n")
 	}
 
 	if container.Kind == NdList {
 		children := nonTrivial(container.Children)
-		inner := r.renderInline(children, indent)
-		single := prefix + headStr + " " + r.ru.ListOpen + inner + r.ru.ListClose
-		// Same comment guard and reachability as the map branch above.
-		if len(single) <= r.ru.Width && !hasLineComment(children) {
-			return single
+		// Same comment guard, floor and reachability as the map branch above.
+		if singleFloor <= r.ru.Width {
+			inner := r.renderInline(children, indent)
+			single := r.spaces(indent) + headStr + " " + r.ru.ListOpen + inner + r.ru.ListClose
+			if len(single) <= r.ru.Width && !hasLineComment(children) {
+				return single
+			}
 		}
 
 		// Multi-line with [ on header line.
 		groups := r.splitIntoGroups(children)
 		bodyIndent := indent + r.ru.Indent
 		var lines []string
-		lines = append(lines, prefix+headStr+" "+r.ru.ListOpen)
+		lines = append(lines, r.spaces(indent)+headStr+" "+r.ru.ListOpen)
 		for _, grp := range groups {
-			grpLine := pad(bodyIndent) + r.renderInline(grp, bodyIndent)
-			if len(grpLine) <= r.ru.Width {
-				lines = append(lines, grpLine)
-			} else {
-				lines = append(lines, r.wrapStatement(grp, bodyIndent))
-			}
+			lines = append(lines, r.bodyGroup(grp, bodyIndent))
 		}
-		lines = append(lines, prefix+r.ru.ListClose)
+		lines = append(lines, r.spaces(indent)+r.ru.ListClose)
 		return strings.Join(lines, "\n")
 	}
 
@@ -1336,19 +1577,20 @@ func (r *renderer) stratTrailingContainer(nodes []*Node, indent int) string {
 // all-or-nothing group algebra cannot express it; a text-emitting template
 // trivially does).
 func (r *renderer) wrapStatement(nodes []*Node, indent int) string {
-	prefix := pad(indent)
-	contPrefix := pad(indent + r.ru.Indent)
+	contIndent := indent + r.ru.Indent
 
 	var lines []string
 	var cur []string
 	curLen := indent
+	lineIndent := indent
 
-	flush := func(nextPrefix string) {
+	// flush ends the current line; the lines after it hang at contIndent.
+	flush := func() {
 		if len(cur) > 0 {
-			lines = append(lines, prefix+strings.Join(cur, " "))
+			lines = append(lines, r.spaces(lineIndent)+strings.Join(cur, " "))
 			cur = nil
-			curLen = len(nextPrefix)
-			prefix = nextPrefix
+			curLen = padLen(contIndent)
+			lineIndent = contIndent
 		}
 	}
 
@@ -1362,17 +1604,20 @@ func (r *renderer) wrapStatement(nodes []*Node, indent int) string {
 
 		tokenLen := len(s) + 1
 		if curLen+tokenLen > r.ru.Width && len(cur) > 0 {
-			flush(contPrefix)
+			flush()
 		}
 		cur = append(cur, s)
 		curLen += tokenLen
 		// A line comment runs to end of line, so nothing may follow it on
 		// this line — flush so the next token starts fresh.
 		if n.Kind == NdComment {
-			flush(contPrefix)
+			flush()
 		}
 	}
-	flush(contPrefix)
+	flush()
+	if r.over {
+		return ""
+	}
 	return strings.Join(lines, "\n")
 }
 
@@ -1383,8 +1628,9 @@ func (r *renderer) emitList(n *Node, indent int) string {
 		return r.ru.ListOpen + r.ru.ListClose
 	}
 
-	// Try single line — but not when a line comment would swallow the `]`.
-	if !hasLineComment(children) {
+	// Try single line — but not when a line comment would swallow the `]`,
+	// nor when its floor already overflows (mayFit).
+	if !hasLineComment(children) && r.mayFit(n, indent) {
 		inner := r.renderInline(children, indent)
 		single := r.ru.ListOpen + inner + r.ru.ListClose
 		if len(single)+indent <= r.ru.Width {
@@ -1395,17 +1641,20 @@ func (r *renderer) emitList(n *Node, indent int) string {
 	// Multi-line. Split children into logical groups for wrapping.
 	groups := r.splitIntoGroups(children)
 	childIndent := indent + r.ru.Indent
-	childPfx := pad(childIndent)
+	childPad := padLen(childIndent)
 
 	var lines []string
 	for gi, grp := range groups {
-		line := r.renderInline(grp, childIndent)
-		full := childPfx + line
-		if len(full) <= r.ru.Width {
+		line, fits := "", false
+		if childPad+r.minLenOf(grp) <= r.ru.Width {
+			line = r.renderInline(grp, childIndent)
+			fits = childPad+len(line) <= r.ru.Width
+		}
+		if fits {
 			if gi == 0 {
 				lines = append(lines, r.ru.ListOpen+line)
 			} else {
-				lines = append(lines, full)
+				lines = append(lines, r.spaces(childIndent)+line)
 			}
 		} else {
 			wrapped := r.wrapStatement(grp, childIndent)
@@ -1419,7 +1668,7 @@ func (r *renderer) emitList(n *Node, indent int) string {
 			}
 		}
 	}
-	lines = append(lines, pad(indent)+r.ru.ListClose)
+	lines = append(lines, r.spaces(indent)+r.ru.ListClose)
 	return strings.Join(lines, "\n")
 }
 
@@ -1462,27 +1711,29 @@ func (r *renderer) emitMap(n *Node, indent int) string {
 	entries := parseMapEntries(children)
 
 	// Try single line — but not when a line comment would swallow the `}`.
-	single := r.ru.MapOpen + r.renderMapEntries(entries, indent) + r.ru.MapClose
-	if len(single)+indent <= r.ru.Width && !hasLineComment(children) {
-		return single
-	}
 	// A comma-only map has children but no entries; there is nothing to lay
-	// out multi-line, so keep the single-line render (reachable only through
-	// a hostile rule table — e.g. width 0 — never at the canonical width).
-	if len(entries) == 0 {
-		return single
+	// out multi-line, so it keeps the single-line render (wider than the line
+	// only under a hostile rule table — e.g. width 0 — never at the canonical
+	// width). Otherwise a floor that overflows rules the line out (mayFit).
+	if len(entries) == 0 || r.mayFit(n, indent) {
+		single := r.ru.MapOpen + r.renderMapEntries(entries, indent) + r.ru.MapClose
+		if len(single)+indent <= r.ru.Width && !hasLineComment(children) {
+			return single
+		}
+		if len(entries) == 0 {
+			return single
+		}
 	}
 
 	// Multi-line: first entry on { line, rest indented.
 	childIndent := indent + r.ru.Indent
-	childPfx := pad(childIndent)
 	var lines []string
 	first := r.renderMapEntry(entries[0], childIndent)
 	lines = append(lines, r.ru.MapOpen+first)
 	for _, e := range entries[1:] {
-		lines = append(lines, childPfx+r.renderMapEntry(e, childIndent))
+		lines = append(lines, r.spaces(childIndent)+r.renderMapEntry(e, childIndent))
 	}
-	lines = append(lines, pad(indent)+r.ru.MapClose)
+	lines = append(lines, r.spaces(indent)+r.ru.MapClose)
 	return strings.Join(lines, "\n")
 }
 
@@ -1633,8 +1884,9 @@ func (r *renderer) emitParen(n *Node, indent int) string {
 	}
 
 	// A line comment inside the group forces multi-line: on one line the
-	// closing `)` would land after `# …` and be commented out.
-	if !hasLineComment(children) {
+	// closing `)` would land after `# …` and be commented out. A floor that
+	// overflows rules the line out unrendered (mayFit).
+	if !hasLineComment(children) && r.mayFit(n, indent) {
 		inner := r.renderInline(children, indent)
 		single := r.ru.ParenOpen + inner + r.ru.ParenClose
 		if len(single)+indent <= r.ru.Width {
@@ -1648,7 +1900,7 @@ func (r *renderer) emitParen(n *Node, indent int) string {
 	wlines := strings.Split(wrapped, "\n")
 	wlines[0] = r.ru.ParenOpen + strings.TrimLeft(wlines[0], " ")
 	lines = append(lines, wlines...)
-	lines = append(lines, pad(indent)+r.ru.ParenClose)
+	lines = append(lines, r.spaces(indent)+r.ru.ParenClose)
 	return strings.Join(lines, "\n")
 }
 

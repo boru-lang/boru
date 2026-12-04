@@ -569,7 +569,11 @@ Format `.boru` source **in place**. `fmt` takes file paths only — it has
 no flags and no stdout/diff mode; every named file that changes is
 rewritten and its path is printed. With **no** arguments it walks the
 current directory tree and reformats every `.boru` file it finds
-(skipping anything under `.boru/`).
+(skipping anything under `.boru/`). Source nested deeper than 10,000
+levels (the parser's own limit), or whose layout would build more text
+than its budget allows (64 bytes for each byte of source, and 64 MiB
+besides), is left as written; in a `.md` or `.html` file, block by
+block.
 
 ```bash
 boru fmt script.boru              # rewrite this file in place

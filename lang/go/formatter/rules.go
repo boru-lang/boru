@@ -1,5 +1,7 @@
 package formatter
 
+import "strings"
+
 // Rules is the declarative layout rule table the formatter interprets — the
 // stylesheet of the XSLT-style split the design settled on
 // (design/legacy/fmt-module-and-xslt.0.ignore, Phase 3): the RULES are data (this
@@ -111,11 +113,19 @@ type renderer struct {
 	attachPrev map[NodeKind]bool
 	attachNext map[NodeKind]bool
 	// memo caches emitNode by (node, indent). Rendering is a pure function
-	// of that pair — the renderer is immutable once built and the node tree
-	// is not mutated after parsing — and caching it is what keeps
-	// formatting linear. See emitNode for why it is load-bearing rather
-	// than an optimisation.
+	// of that pair — the rules are fixed once the renderer is built, and the
+	// node tree is not mutated after parsing — and caching it is what keeps
+	// a layout from rendering a level once for every attempt above it. See
+	// emitNode for why it is load-bearing rather than an optimisation, and
+	// for the renders it does not keep.
 	memo map[emitKey]string
+	// mins caches minLen by node.
+	mins map[*Node]int
+	// spent is the text this layout has built so far: every node's render
+	// and every line's padding (charge). Past budget the layout is over: it
+	// builds nothing more, and FormatRulesWith returns the source as written.
+	spent, budget int
+	over          bool
 }
 
 // emitKey identifies one memoised render: a node laid out at one indent.
@@ -140,6 +150,8 @@ func newRenderer(ru Rules) *renderer {
 		attachPrev: map[NodeKind]bool{},
 		attachNext: map[NodeKind]bool{},
 		memo:       map[emitKey]string{},
+		mins:       map[*Node]int{},
+		budget:     layoutAllowance,
 	}
 	for _, w := range ru.StmtStartWords {
 		r.stmtStart[w] = true
@@ -153,25 +165,63 @@ func newRenderer(ru Rules) *renderer {
 	return r
 }
 
+// charge counts n bytes of text built against the layout's budget, and
+// reports whether the layout is still within it.
+func (r *renderer) charge(n int) bool {
+	if !r.over {
+		r.spent += n
+		r.over = r.spent > r.budget
+	}
+	return !r.over
+}
+
+// spaces is the padding for a line indented n columns, charged to the
+// layout's budget: once the layout is over budget it is empty. Every line
+// the emitter builds is padded through here, a line at a time, so a rule
+// table whose indent is huge spends the budget on its padding instead of
+// building it without end.
+func (r *renderer) spaces(n int) string {
+	if !r.charge(padLen(n)) {
+		return ""
+	}
+	return pad(n)
+}
+
+// The layout budget: a layout may build layoutPerByte bytes of text for
+// each byte of its source, and layoutAllowance besides. A layout that would
+// build more is abandoned, and FormatRulesWith returns the source as
+// written.
+//
+// A layout builds far more text than it emits. Each level of a broken
+// layout copies the text of the levels below it, so a nest n levels deep
+// builds text growing as n³; and a rule table with a huge indent pads each
+// line with up to maxPad spaces. The budget bounds that work by the size of
+// the source, and what a format allocates stays within a few times the
+// budget. The files of this repository build 2.5 bytes of text per source
+// byte on average, and 8 at most (kg/validate.boru).
+const (
+	layoutPerByte   = 64
+	layoutAllowance = 64 << 20
+)
+
 // maxPad caps a single padding run. Indentation deeper than this is
 // nonsensical for source layout; the cap keeps a hostile rule table (a
 // huge Indent reaching pad via Fmt.format-with) from forcing an absurd
 // allocation. The boru boundary additionally range-validates width/indent.
 const maxPad = 1 << 16
 
+// blanks is the longest padding run; every pad is a prefix of it.
+var blanks = strings.Repeat(" ", maxPad)
+
 // pad returns n spaces, clamping a negative n to zero and an absurd n to
 // maxPad, so no rule table — hostile, zero-value, or buggy — can panic
-// the processor or force an unbounded allocation.
+// the processor or force an unbounded allocation. It slices one shared run
+// of spaces (blanks), so a pad costs no allocation of its own.
 func pad(n int) string {
-	if n < 0 {
-		n = 0
-	}
-	if n > maxPad {
-		n = maxPad
-	}
-	out := make([]byte, n)
-	for i := range out {
-		out[i] = ' '
-	}
-	return string(out)
+	return blanks[:padLen(n)]
+}
+
+// padLen is the length of pad(n).
+func padLen(n int) int {
+	return min(max(n, 0), maxPad)
 }

@@ -1282,7 +1282,11 @@ Key patterns to follow:
   whose text or order reads what a value holds — the Patrun's matcher, a
   `behave` slot's order over a Micron kind — reads it on the `ValueWalk`
   a kernel walk hands it (`core.WalkFormatter`, `core.WalkComparer`),
-  never by calling `String` or `CompareValues` on a value inside.
+  never by calling `String` or `CompareValues` on a value inside. The
+  formatter's tree (`formatter/`) is no value: its passes walk on a stack
+  of their own, and its emitter, which recurses, lays out no tree nested
+  past `formatter.MaxNesting` and abandons a layout over its budget
+  (`layoutPerByte`), leaving the source as written.
 - **Engine builtin handlers.** Check `args[N].Data() == nil` before calling
   `AsMap(args[N])`/`AsList(args[N])` on arguments matched via
   `TMap`/`TList`/`TAny` signatures. See `native_accessor_dotr.go`

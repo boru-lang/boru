@@ -250,7 +250,7 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR531](#nur531) | `canon` of a string holding a control character is text the parser refuses: `canon 'a\x1bb'` writes the escape byte itself, and that reads back as `unprintable character inside a string` — tab, newline, return, the quote and the backslash are escaped, the other twenty-nine control characters below U+0020 are not (ADR-015) | the review of core/go as a base for command-line tools, against core/go and the shipped words (2026-12-02) |
 | [NUR533](#nur533) | `convert BigDecimal` reads `NaN`, `sNaN` and `Infinity` from a String, where the `0d` literal and the conversion from a Float refuse a decimal that is not finite: the result is a BigDecimal whose canon (`0dNaN`) no parser reads, and that is not `eq` to itself | giving the host bridge its `*apd.Decimal` lift (2026-12-03), against the CLI |
 | [NUR534](#nur534) | A big number crosses the host bridge one way only: `core.FromNative` lifts a `uint64` above the Integer range, a `*big.Int` and a `*apd.Decimal` to a BigInteger and a BigDecimal, and `core.ToNative` hands each back as the String that spells the boru literal (`"0d18446744073709551615"`) | the fix of NUR532 (2026-12-03), against core/go |
-| [NUR535](#nur535) | CRASH: a value nested very deep, or a flex map that holds itself, ends the process where Go code walks it with nothing counting the depth: after `def m (flex {a:1}) m set 'self' m drop`, each of `Debug.shape m` and `Debug.sizeof m` was a Go `fatal error: stack overflow` (exit 2, no boru error) — the kernel's renderers, equalities, order and copiers count and refuse with `evaluation_limit`, and so do its unifier (`m unify m`, `m is m`, `m tand m`), its trace display, a fn's record pattern and body, the deep clone and a class's default, the kernel's other recursive walkers three static audits found, the check pass's walkers, and the walks of the layers above it — `do` over a map, every StructUtil word, `read` and `parse` of a document, `emit <kind>` and `write` of a value, the array words, `walk`, `send` and the query builder, and the Behaviors outside the kernel that read what a value holds — a Micron's print, equality and order, a Patrun's print — the modules that hand a value to Go where the Go data is what they act on, a sandbox's policy among them, and the modules' own walkers (2026-12-04); the formatter's own parser does not yet: `Fmt.tree` of source nested three million deep ends the process | the nesting count that closed NUR528: probing what else reaches the Go stack's ceiling (2026-12-03), against the CLI |
+| [NUR535](#nur535) | CRASH: a value nested very deep, or a flex map that holds itself, ends the process where Go code walks it with nothing counting the depth: after `def m (flex {a:1}) m set 'self' m drop`, each of `Debug.shape m` and `Debug.sizeof m` was a Go `fatal error: stack overflow` (exit 2, no boru error) — the kernel's renderers, equalities, order and copiers count and refuse with `evaluation_limit`, and so do its unifier (`m unify m`, `m is m`, `m tand m`), its trace display, a fn's record pattern and body, the deep clone and a class's default, the kernel's other recursive walkers three static audits found, the check pass's walkers, and the walks of the layers above it — `do` over a map, every StructUtil word, `read` and `parse` of a document, `emit <kind>` and `write` of a value, the array words, `walk`, `send` and the query builder, and the Behaviors outside the kernel that read what a value holds — a Micron's print, equality and order, a Patrun's print — the modules that hand a value to Go where the Go data is what they act on, a sandbox's policy among them, the modules' own walkers, and the formatter, whose passes take any depth and which leaves source nested past the parser's limit as written (2026-12-04) | the nesting count that closed NUR528: probing what else reaches the Go stack's ceiling (2026-12-03), against the CLI |
 | [NUR538](#nur538) | Concurrent branches that call a function of the same module run on that module's ONE registry: a fork isolates a branch from its parent and its siblings, but a function runs where it was defined — three `TimeUtil.await` branches calling one module's function are 299 data-race reports under the race detector (the module registry's engine pool, tape, args stack, def table and context stack, written from three goroutines) | the nesting count that closed NUR528: checking whose goroutine a count shared between registries belongs to (2026-12-04), against lang/go under `-race` |
 | [NUR539](#nur539) | The context written into a store it holds, or into itself through an older handle, IS written — the refusal of a store written into itself (`store_cycle`) reads layers, and each of those is another layer than the one written — and from then on the context holds itself and loses its writes: after `(context dot __sys dot fs) set s (context)`, `context set q 1 end context has 'q'` is `false`, and so it is after `def c (context) end do [ context set me c ]` | the refusal that closed NUR527: measuring which writes of a store into a store it reaches (2026-12-04), through the shipped words and core/go |
 | [NUR540](#nur540) | A store prints as Go's dump of ONE of its layers, heap addresses among it: after `context set a 1 end context set b 2`, `(context)` — and `canon` of it, an interpolation of it, a diagnostic that shows it — is `Store(&{Ideal/Store map[b:2] map[] 0x17bc93365ec0 <nil> })`: the last write alone, and another text every run | the same measuring (2026-12-04), against the CLI; the Lean specification states no print of a store for this reason |
@@ -262,6 +262,7 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR546](#nur546) | A `behave` slot other than `canon` on a refined list, map or flexible container changes its print to Go's dump of the payload: after `def T (refine List) behave size/q (fn [[xs:T] [Integer] [42]])`, a `def t:T [1 2]` prints, and is `canon`, as `T({[1 2]})`, which reads back as a `syntax_error`, and a refined map's as `U({0x1e1a7d080660})`, a heap address that differs from run to run; with no slot each prints as the list or map it is | an independent review of the first bounding of NUR535 (2026-12-04), against the CLI |
 | [NUR548](#nur548) | A source nested to the parser's bound costs far more than its size: each XML `${…}` hole is parsed on a parser of its own, held while the holes inside it parse — 5,000 nested holes, 50 KB of source, allocate 553 MB and take 2.1 s — and an error inside nested interpolations is wrapped once a level, each wrapper built from the text inside it: 20,000 nested backtick templates (60 KB) are refused after 3.1 GB and 2 s, with a 320 KB message | bounding an XML literal's nesting (NUR547): measuring what the bound admits (2026-12-04), against parser/go |
 | [NUR549](#nur549) | parser/ts does not bound an XML literal's nesting: parser/go takes 10,000 nested elements and refuses the next with `evaluation_limit`, where parser/ts fails between 3,000 and 3,200 with a `syntax_error` on the next tag name — its scan recursion overruns Node's stack — after time quadratic in the depth (7 s at 10,000); no corpus row is that deep | the same measuring (2026-12-04), parser/go against parser/ts on Node 22 |
+| [NUR550](#nur550) | `Fmt.render` answers a string past the cap on a word's string result: it pads each line it breaks with its doc's indent, up to 64 KiB a line, and an `indent` doc's `by` is any integer, so a doc of 4,501 hard lines under `by:65536` answers 295 MB (1.1 GB of memory), where `StringUtil.repeat` refuses a result past 256 MiB | bounding the formatter's work (NUR535): measuring the doc renderer beside it (2026-12-04), against the CLI |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -8170,6 +8171,39 @@ an XPath node's text, by the tree the counted mirror built; and
 `FnUtil.curry` builds its levels a call at a time, and walks none.
 `boru:sift`'s specs and `Cli.term-opts` read a value through the
 language layer's counted conversions, and refuse one that holds itself.
+
+So does the formatter (2026-12-04), behind `boru fmt`, the language
+server's formatting, `Fmt.format`, `Fmt.format-with`,
+`Fmt.format-markdown`, `Fmt.format-html` and `Fmt.tree`. Its parser
+reads source a token at a time and builds the tree on a stack of its
+own, but the three passes that canonicalise the tree (type names, fn
+brackets, the terminator) held a Go frame for each level, and so does the
+emitter that lays the tree out: `Fmt.tree` or `Fmt.format` of three
+million `[` and their `]` ended the process. The passes now walk on
+stacks of their own and take any depth, so `Fmt.tree` builds the tree of
+any source, and its value is bounded as above. The emitter lays out
+source nested no deeper than the parser's own limit, 10,000 levels
+(`formatter.MaxNesting`), and needs between 8 and 16 MB of stack at that
+depth; deeper source is left as written, by every entry point, and in a
+document block by block. Laying a tree out took memory as the fourth
+power of its depth, since every rendering of every level was kept and
+each holds the text of the levels below it: `Fmt.format` of 128 nested
+lists allocated 929 MB, and of 256, 14.7 GB, and 128 levels of the
+formatter's own nesting test ran out of memory under a 14 GB limit,
+which no `recover` catches either. Now a one-line attempt is skipped when
+its bytes that are not spaces or newlines already overflow the line,
+which changes no byte of any layout (297,994 layouts — the repository's
+sources, its spec rows and 4,000 random sources, each under a dozen rule
+tables — compared byte for byte with main's); only renderings that could
+fit are kept; and a layout may build 64 bytes of text for each byte of
+its source, and 64 MiB besides. Past that it is abandoned and the source
+is left as written: 10,000 nested lists are, in 0.2 s, and so are 232
+bytes that a rule table indenting by 4,096 columns would lay out as
+7 MB, building 120 MB of text to do it. The repository's files build at
+most 8 bytes of text per source byte
+(`lang/go/formatter/format_depth_test.go`, rows of
+`lang/spec/module-fmt.tsv`).
+
 What remains, with `…` the second line:
 
 ```
@@ -8189,13 +8223,6 @@ What remains, with `…` the second line:
 - **the engine's re-run of a group at its close** steps the close of a
   frame spliced inside the group (`stepCloseParen` calls itself): how
   deep a program can nest that is for the survival lane to try;
-- **the formatter's own parser** (`lang/go/formatter`, behind `boru
-  fmt`, `Fmt.format` and `Fmt.tree`) holds a Go frame for each level the
-  source nests, with no bound of its own where the boru parser has one
-  (10,000 levels): `Fmt.tree` or `Fmt.format` of three million `[` and
-  their `]` ends the process, and laying out what it parsed takes memory
-  about as the fourth power of the depth (`Fmt.format` of 200 levels
-  took 1.8 GB, of 300 more than 7.8 GB);
 - **the layers above the kernel**: the body walks of `Debug.deps`,
   `Scry.deps` and a service's check stop at the bound, and answer from
   the part they read; `await`'s sharing check reads a branch to its end
@@ -8733,3 +8760,36 @@ parser/ts an error, and past 10,000 the two refuse with different codes.
 hole a level below its element, and the literal's depth added where the
 conversion walk meets it (`parseDepth.xml`) — with the rows of
 `parser/go/parse_depth_test.go`, and find where the time goes.
+
+---
+
+## NUR550 — `Fmt.render` answers a string past the cap on a word's string result {#nur550}
+
+**Status:** Pending · **Recorded:** 2026-12-04 · measured on the CLI (lang/go) · loud (memory: the render ends, with a string larger than any string word may answer)
+
+**Rule:** a word that builds a string from a program's values bounds
+what it builds: the string words refuse a result past 256 MiB
+(`maxStringResultBytes`, `lang/go/native/native_string.go`), and the
+formatter abandons a layout that would build more text than its budget
+(NUR535).
+
+**Divergence:** `Fmt.render` pads each line it breaks with the indent of
+the doc around it, clamped at 64 KiB a line (`formatter.RenderDoc`,
+`pad`), and an `indent` doc's `by` is any integer, where
+`Fmt.format-with` takes an indent of at most 4,096. So each hard line can
+cost 64 KiB, and what it answers is bounded by nothing:
+
+```
+def d {fmt:"hardline"} for [0 4500] [def d {fmt:"concat" parts:[{fmt:"hardline"} d]}]
+size (Fmt.render 80 {fmt:"indent" by:65536 body:d})   → 294982037: 1.1 GB of memory, 2.3 s
+size (Fmt.render 80 {fmt:"indent" by:2 body:d})       → 13503
+size (StringUtil.repeat 300000000 "x")                → error: repeat: result would exceed 268435456 bytes
+```
+
+The doc nests about 9,000 levels deep, within the walk's bound. Its breadth is
+bounded by nothing: a parts list of n hard lines answers n × 64 KiB.
+
+**Proposed verdict:** resolve by fix: `Fmt.render` refuses a result past
+the cap the string words keep, as a boru error, or an `indent` doc's
+`by` is range-checked as `Fmt.format-with`'s indent is. The maintainer's
+to choose; the first bounds a wide doc as well.

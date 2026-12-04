@@ -22,6 +22,8 @@ import "boru:fmt" end Fmt.format "x is integer"	'x is Integer\n'	Fmt.format stil
 import "boru:fmt" end Fmt.format "def sum3 fn [[a:Integer b:Integer c:Integer] [Integer] [a add b add c]] end sum3 1 2 3"	'def sum3 fn [[a:Integer b:Integer c:Integer] [Integer] [a add b add c]]\n  ; sum3 1 2 3\n'	Fmt.format never drops statements that trail a fn definition (no truncation); the terminator normalises to `;` (STYLE-GUIDE §S6)
 import "boru:fmt" end Fmt.format-markdown "```boru\ndef  x  1\n```"	'```boru\ndef x 1\n```'	Fmt.format-markdown reformats a fenced boru block
 import "boru:fmt" end Fmt.format-html "<!-- borufmt -->\ndef  z   3\n<!-- /borufmt -->"	'<!-- borufmt -->\ndef z 3\n<!-- /borufmt -->'	Fmt.format-html reformats a marker region, leaving the rest
+import "boru:fmt" import "boru:string-util" end size (Fmt.format ((StringUtil.repeat 200 "[") add (StringUtil.repeat 200 "]")))	79802	Fmt.format lays out source nested 200 lists deep, each level breaking onto lines of its own
+import "boru:fmt" import "boru:string-util" end def s ((StringUtil.repeat 10001 "[") add (StringUtil.repeat 10001 "]")) eq (Fmt.format s) s	true	…and leaves source nested past 10000 levels, the parser's own limit, as written: the formatter never destroys source it will not lay out (NUR535)
 import "boru:fmt" end Fmt.render 40 {fmt:"group" body:{fmt:"concat" parts:["a" {fmt:"line"} "b"]}}	'a b'	Fmt.render lays a doc flat when it fits the width
 import "boru:fmt" end Fmt.render 1 {fmt:"group" body:{fmt:"concat" parts:["a" {fmt:"line"} "b"]}}	'a\nb'	Fmt.render breaks a doc that does not fit the width
 import "boru:fmt" end Fmt.render 20 {fmt:'indent' by:-1 body:{fmt:'concat' parts:[{fmt:'hardline'} 'x']}}	'\nx'	a NEGATIVE document indent clamps to column 0 (no strings.Repeat panic — PR #298 review P1)
@@ -71,6 +73,8 @@ import "boru:fmt" end ((Fmt.rules) get "templates") get "list"	['[' apply/q ']']
 import "boru:fmt" end Fmt.format-with {strategies:['bogus']} "a"	ERROR:unknown strategy	an unknown statement strategy is rejected, not silently ignored
 import "boru:fmt" end Fmt.format-with {widht:72} "a"	ERROR:unknown rule key	a misspelled rule key is rejected (typo protection)
 import "boru:fmt" end Fmt.format-with {width:'x'} "a"	ERROR:width must be an Integer	a non-integer width is rejected
+import "boru:fmt" end size (Fmt.format-with {indent:4096 width:1} "[a b]")	16391	a rule table may indent by thousands of columns: [a b] breaks, its b padded 12288 columns and its ] 4096
+import "boru:fmt" import "boru:string-util" end def s ((StringUtil.repeat 16 "[") add (StringUtil.repeat 100 "a ") add (StringUtil.repeat 16 "]")) eq (Fmt.format-with {indent:4096 width:1} s) s	true	…but a layout may build only so much text: under that table these 232 bytes would build 120 MB of it, past the layout budget, so they are left as written (NUR535)
 import "boru:fmt" import "boru:minilang" end (Fmt.tree "def x 1") mini sp 'count(//children)' {}	[4]	sp (structure-path) selects into the Fmt.tree CST — the path minilang over boru structure
 
 # Stage-3 fn-value dispatch (landed 2026-07-21): the declarative-formatter
