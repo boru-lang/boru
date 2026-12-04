@@ -155,7 +155,7 @@ var unflaggedPins = map[string]int{
 	"class.tsv":             1,
 	"compare-restrict.tsv":  2,
 	"control.tsv":           1,
-	"edge-containers-2.tsv": 14, // 5 -> 14 (2026-12-04, NUR535): the value-depth rows, and two of a type with a `behave` slot. A value is nested past the bound by the rounds of a loop, or holds itself through a write in place, and is refused where a word walks it; the check pass runs no loop and writes no container, so it sees no value to refuse.
+	"edge-containers-2.tsv": 22, // 5 -> 14 (2026-12-04, NUR535): the value-depth rows, and two of a type with a `behave` slot. A value is nested past the bound by the rounds of a loop, or holds itself through a write in place, and is refused where a word walks it; the check pass runs no loop and writes no container, so it sees no value to refuse. 14 -> 22 (2026-12-04, NUR535): the unifier's rows, refused by unify, is, tand, tall and case for the same reason.
 	"edge-containers-3.tsv": 5,
 	"edge-dispatch-2.tsv":   0,
 	// 3 -> 6: the three string-option leniency rows became ERROR rows when

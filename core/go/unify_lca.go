@@ -38,10 +38,14 @@ var ErrNoUnifier = &UnifyError{Reason: "no unifier in this Behavior"}
 // Carriers expose their declared type via Parent — the same walk
 // applies.
 //
-// r is the enclosing chain's registry (nil when unarmed), handed to
-// the Unifier so a rule that re-enters the unifier (a binding body, a
-// disjunct's alternatives) keeps the chain armed.
-func dispatchUnifier(a, b Value, r *Registry) (Value, *UnifyError, bool) {
+// A kernel Unifier whose rule re-enters the unifier (a binding body, a
+// disjunct's alternatives) is handed the chain itself (unifyRoute), so
+// its walk is a step of the unification that reached it: armed as the
+// chain is, and on its count. Any other Unifier — a host's, a `behave
+// unify` body — is a leaf, given the chain's registry; one that fails
+// because something it ran was refused at the depth bound says so (its
+// error's Err), and the chain stops (unifyInner).
+func dispatchUnifier(a, b Value, u *unifyChain) (Value, *UnifyError, bool) {
 	aType := denotedType(a)
 	bType := denotedType(b)
 	if aType == nil || bType == nil {
@@ -77,11 +81,14 @@ func dispatchUnifier(a, b Value, r *Registry) (Value, *UnifyError, bool) {
 
 	for _, start := range starts {
 		for t := start; t != nil; t = t.Parent() {
-			u, ok := unifierOf(t.Behavior())
+			x, ok := unifierOf(t.Behavior())
 			if !ok {
 				continue
 			}
-			v, err := u.Unify(a, b, r)
+			v, err, step := unifyRoute(x, a, b, u)
+			if !step {
+				v, err = x.Unify(a, b, u.r)
+			}
 			if err == ErrNoUnifier {
 				continue
 			}
@@ -95,9 +102,18 @@ func dispatchUnifier(a, b Value, r *Registry) (Value, *UnifyError, bool) {
 // itself, or one beneath a `behave` wrapper (MatchDelegating) or a
 // kernel wrapper chain (Prev). A behave compare/canon install over a
 // predicate/depscalar type must not hide the kind's constraint from
-// the walk.
+// the walk. A wrapper whose Unify is the Behavior beneath it's
+// (UnifyDelegating) is passed through to that Behavior, so a kernel rule
+// under a `behave` layer runs as a step of the chain, not as a leaf that
+// starts a unification of its own.
 func unifierOf(b TypeBehavior) (Unifier, bool) {
 	for b != nil {
+		if d, ok := b.(UnifyDelegating); ok {
+			if next := d.DelegatesUnifyTo(); next != nil {
+				b = next
+				continue
+			}
+		}
 		if u, ok := b.(Unifier); ok {
 			return u, true
 		}

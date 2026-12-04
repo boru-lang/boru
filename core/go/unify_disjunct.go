@@ -36,19 +36,20 @@ func (d *DisjunctUnifier) Match(v Value, t *Type) bool {
 	// looser than `is` (edge-types-2's DIVERGENCE PIN). The `is` word
 	// applies its post-unify value-identity check on top of this Match
 	// (IsDisjunctTypeNode routes it past the short-circuit).
-	return d.matchR(v, t, nil)
+	var u unifyChain
+	return d.matchU(v, t, &u) && !u.over
 }
 
-// matchR is Match with the enclosing unify chain's registry threaded
-// into the alternatives walk (see isR).
-func (d *DisjunctUnifier) matchR(v Value, t *Type, r *Registry) bool {
+// matchU is Match as a step of the enclosing unification: the
+// alternatives walk is the chain's (see isR).
+func (d *DisjunctUnifier) matchU(v Value, t *Type, u *unifyChain) bool {
 	// A TYPE literal is the type itself, not an inhabitant. The None literal
 	// is not one: it is the value a missing member reads as, and a union
 	// that names None admits it as it admits `none` (NUR324).
 	if IsTypeLiteral(&v) {
 		return baseBehavior(d.prev).Match(v, t)
 	}
-	_, err := unifyDisjunct(DisjunctInfo{Alternatives: d.Alternatives}, v, r)
+	_, err := unifyDisjunct(DisjunctInfo{Alternatives: d.Alternatives}, v, u)
 	return err == nil
 }
 
@@ -78,6 +79,13 @@ func IsDisjunctTypeNode(v Value) bool {
 // (design/legacy/TYPE-REPRESENTATION.1.ignore §N3), so `def x:Maybe 5` against the
 // node constraint runs the alternatives.
 func (d *DisjunctUnifier) Unify(a, b Value, r *Registry) (Value, *UnifyError) {
+	u := unifyChain{r: r}
+	v, err := d.unifyU(a, b, &u)
+	return u.answer(a, b, v, err)
+}
+
+// unifyU is Unify as a step of the enclosing unification.
+func (d *DisjunctUnifier) unifyU(a, b Value, u *unifyChain) (Value, *UnifyError) {
 	// The alternatives rule decides whenever exactly one side IS this
 	// disjunct's node; the candidate may be concrete, a carrier, or a
 	// TYPE-level operand (`OptNum unify None` — None is an
@@ -93,7 +101,7 @@ func (d *DisjunctUnifier) Unify(a, b Value, r *Registry) (Value, *UnifyError) {
 	if aSelf {
 		candidate = b
 	}
-	return unifyDisjunct(DisjunctInfo{Alternatives: d.Alternatives}, candidate, r)
+	return unifyDisjunct(DisjunctInfo{Alternatives: d.Alternatives}, candidate, u)
 }
 
 // installDisjunctUnifier attaches a disjunctUnifier to def, wrapping
@@ -130,11 +138,11 @@ func installDisjunctUnifier(def *Type, alternatives []Value, name string) {
 // (mergeMapPatterns).
 //
 // Asymmetric by design: disj is always the disjunct side, val is the
-// other side. The top dispatcher in unify.go handles the swap. r is the
-// enclosing chain's registry, threaded into every alternative's walk.
-func unifyDisjunct(disj DisjunctInfo, val Value, r *Registry) (Value, *UnifyError) {
+// other side. The top dispatcher in unify.go handles the swap. Every
+// alternative's walk is a step of the enclosing chain.
+func unifyDisjunct(disj DisjunctInfo, val Value, u *unifyChain) (Value, *UnifyError) {
 	if len(disj.Alternatives) == 0 {
-		return unifyInner(NewTypeLiteral(TNever), val, r)
+		return unifyInner(NewTypeLiteral(TNever), val, u)
 	}
 
 	// "any" unifies with the whole disjunct, preserving it. Covers
@@ -151,10 +159,10 @@ func unifyDisjunct(disj DisjunctInfo, val Value, r *Registry) (Value, *UnifyErro
 
 	if IsDisjunct(&val) {
 		other, _ := AsDisjunct(val)
-		return unifyDisjunctMeets(disj.Alternatives, other.Alternatives, mergeMapPatterns, r)
+		return unifyDisjunctMeets(disj.Alternatives, other.Alternatives, true, u)
 	}
-	if !isPlainValue(val) {
-		return unifyDisjunctMeets(disj.Alternatives, []Value{val}, narrowMapShape, r)
+	if !isPlainValue(&u.depthWalk, val) {
+		return unifyDisjunctMeets(disj.Alternatives, []Value{val}, false, u)
 	}
 
 	for _, alt := range disj.Alternatives {
@@ -166,13 +174,13 @@ func unifyDisjunct(disj DisjunctInfo, val Value, r *Registry) (Value, *UnifyErro
 			!IsTypedMap(&alt) && !IsTypedMap(&val) &&
 			!IsOptionsType(alt) && !IsOptionsType(val) {
 			if alt.Data() != nil && val.Data() != nil {
-				if openUnifyMap(alt, val, r) {
+				if openUnifyMap(alt, val, u) {
 					return val, nil
 				}
 				continue
 			}
 		}
-		if unified, err := unifyInner(alt, val, r); err == nil {
+		if unified, err := unifyInner(alt, val, u); err == nil {
 			return unified, nil
 		}
 	}
@@ -185,14 +193,16 @@ func unifyDisjunct(disj DisjunctInfo, val Value, r *Registry) (Value, *UnifyErro
 // values. `[1 2]` is one; `[Integer]`, `[:Integer]` and a check-mode
 // carrier are not. DeepConcrete asks a different question — is there a
 // payload to read at every level — and answers yes for a typed container.
-func isPlainValue(v Value) bool {
+// The walk is on the count of the unification that asks (w); a value
+// nested past MaxValueDepth stops it, and the answer is the refusal.
+func isPlainValue(w *depthWalk, v Value) bool {
 	if !IsConcrete(&v) || IsTypeBody(&v) {
 		return false
 	}
 	switch d := v.Data().(type) {
 	case ListPayload:
 		for _, e := range d.Elems {
-			if !isPlainValue(e) {
+			if !isPlainValueIn(w, e) {
 				return false
 			}
 		}
@@ -202,12 +212,22 @@ func isPlainValue(v Value) bool {
 			return false
 		}
 		for _, k := range d.M.Keys() {
-			if mv, _ := d.M.Get(k); !isPlainValue(mv) {
+			if mv, _ := d.M.Get(k); !isPlainValueIn(w, mv) {
 				return false
 			}
 		}
 	}
 	return true
+}
+
+// isPlainValueIn is isPlainValue for a value one level down.
+func isPlainValueIn(w *depthWalk, v Value) bool {
+	if !w.enter() {
+		return false
+	}
+	plain := isPlainValue(w, v)
+	w.leave()
+	return plain
 }
 
 // unifyDisjunctMeets is the meet of a disjunct's alternatives with a set
@@ -216,23 +236,31 @@ func isPlainValue(v Value) bool {
 // or an absorbed alternative dropped, the rest in the total order). No
 // pair unifying is a failure; exactly one surviving meet is that value,
 // not a one-alternative disjunct. The others are a second disjunct's
-// alternatives, or the one type standing against the disjunct; mapMeet is
-// how a map alternative meets a map among them.
+// alternatives (patterns: a map alternative meets a map among them as the
+// two merged, mergeMapPatterns), or the one type standing against the
+// disjunct (a map among them is a shape, narrowMapShape).
 //
 // Before this rule both shapes fell to the first-alternative walk
 // (NUR386): `Integer tor String` unified with ITSELF was `Integer`, and
 // `Scalar` unified with it was `Integer` too.
-func unifyDisjunctMeets(alts, others []Value, mapMeet func(alt, other Value, r *Registry) (Value, bool), r *Registry) (Value, *UnifyError) {
+func unifyDisjunctMeets(alts, others []Value, patterns bool, u *unifyChain) (Value, *UnifyError) {
 	var meets []Value
 	for _, alt := range alts {
 		for _, other := range others {
 			if isPlainConcreteMap(alt) && isPlainConcreteMap(other) {
-				if meet, ok := mapMeet(alt, other, r); ok {
+				var meet Value
+				var ok bool
+				if patterns {
+					meet, ok = mergeMapPatterns(alt, other, u)
+				} else {
+					meet, ok = narrowMapShape(alt, other, u)
+				}
+				if ok {
 					meets = append(meets, meet)
 				}
 				continue
 			}
-			if meet, err := unifyInner(alt, other, r); err == nil {
+			if meet, err := unifyInner(alt, other, u); err == nil {
 				meets = append(meets, FlattenDisjunctAlts(meet)...)
 			}
 		}
@@ -256,7 +284,7 @@ func unifyDisjunctMeets(alts, others []Value, mapMeet func(alt, other Value, r *
 // is the answer. A value is already as narrow as it can be; a shape is
 // not, so each key the pattern names is narrowed to the meet of the two:
 // `{a:1}` against `{a:Integer b:String}` is `{a:1 b:String}`.
-func narrowMapShape(pattern, shape Value, r *Registry) (Value, bool) {
+func narrowMapShape(pattern, shape Value, u *unifyChain) (Value, bool) {
 	pm, _ := AsMap(pattern)
 	sm, _ := AsMap(shape)
 	narrowed := NewOrderedMap()
@@ -270,7 +298,7 @@ func narrowMapShape(pattern, shape Value, r *Registry) (Value, bool) {
 		if !present {
 			have = NewTypeLiteral(TAbsent)
 		}
-		meet, err := unifyWithin(want, have, r)
+		meet, err := unifyWithin(want, have, u)
 		if err != nil {
 			return Value{}, false
 		}
@@ -293,14 +321,14 @@ func narrowMapShape(pattern, shape Value, r *Registry) (Value, bool) {
 // The one-sided subset match cannot serve here: `{a:1}` admits
 // `{a:1 b:2}` but not the reverse, and which of two patterns is "the
 // pattern" is only an accident of operand order.
-func mergeMapPatterns(a, b Value, r *Registry) (Value, bool) {
+func mergeMapPatterns(a, b Value, u *unifyChain) (Value, bool) {
 	am, _ := AsMap(a)
 	bm, _ := AsMap(b)
 	merged := NewOrderedMap()
 	for _, key := range am.Keys() {
 		val, _ := am.Get(key)
 		if other, shared := bm.Get(key); shared {
-			meet, err := unifyWithin(val, other, r)
+			meet, err := unifyWithin(val, other, u)
 			if err != nil {
 				return Value{}, false
 			}

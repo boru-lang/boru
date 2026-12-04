@@ -50,7 +50,11 @@ func TorHandler(args []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Val
 	if IsNegation(args[0]) && IsNegation(args[1]) {
 		a0, _ := AsNegation(args[0])
 		a1, _ := AsNegation(args[1])
-		return []Value{NegateType(TandValues(a1.Inner, a0.Inner))}, nil
+		meet, err := TandValuesStrict(a1.Inner, a0.Inner)
+		if err != nil {
+			return nil, err
+		}
+		return []Value{NegateType(meet)}, nil
 	}
 	alts := append(FlattenDisjunctAlts(args[1]), FlattenDisjunctAlts(args[0])...)
 	simplified := SimplifyDisjunctAlts(alts)
@@ -79,7 +83,13 @@ func TorReturnsFn(args []Value, _ *Registry) []Value {
 	if IsNegation(args[0]) && IsNegation(args[1]) {
 		a0, _ := AsNegation(args[0])
 		a1, _ := AsNegation(args[1])
-		return []Value{NegateType(TandValues(a1.Inner, a0.Inner))}
+		meet, err := TandValuesStrict(a1.Inner, a0.Inner)
+		if err != nil {
+			// Refused at the depth bound: the run raises, and the pass
+			// knows nothing of the result.
+			return []Value{NewCarrier(TAny)}
+		}
+		return []Value{NegateType(meet)}
 	}
 	return []Value{UnionType(args[1], args[0])}
 }
@@ -107,20 +117,29 @@ func UnionType(a, b Value) Value {
 // then survives as a valid type body for a typed-def annotation
 // (`def x:(A tand B) 15`), exactly as TorReturnsFn does for unions. A
 // non-type operand (a carrier from a runtime computation) degrades to the
-// declared Any.
+// declared Any, and so does a pair the run refuses at the depth bound.
 func TandReturnsFn(args []Value, _ *Registry) []Value {
 	if len(args) != 2 || !IsTypeBody(&args[0]) || !IsTypeBody(&args[1]) {
 		return []Value{NewCarrier(TAny)}
 	}
-	return []Value{TandValues(args[1], args[0])}
+	meet, err := TandValuesStrict(args[1], args[0])
+	if err != nil {
+		return []Value{NewCarrier(TAny)}
+	}
+	return []Value{meet}
 }
 
-// TandHandler delegates to TandValues for the actual intersection
+// TandHandler delegates to TandValuesStrict for the actual intersection
 // computation. Args are passed in [args[1], args[0]] order so the
 // natural infix reading (`A tand B → tandValues(A, B)`) matches the
-// b-op-a handler convention — see mirror.tsv.
+// b-op-a handler convention — see mirror.tsv. A pair nested past
+// MaxValueDepth raises evaluation_limit.
 func TandHandler(args []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
-	return []Value{TandValues(args[1], args[0])}, nil
+	meet, err := TandValuesStrict(args[1], args[0])
+	if err != nil {
+		return nil, err
+	}
+	return []Value{meet}, nil
 }
 
 // TandValues computes the type-level intersection of a and b.
@@ -137,7 +156,40 @@ func TandHandler(args []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Va
 // Exported because boru's `tall` (typed-all reduction) folds over a
 // list of values via this same intersection. Future higher-order
 // type combinators may want it too.
+//
+// The intersection walks the pair — a disjunct's alternatives, a map's
+// values, and the unification it falls back to — so it counts its depth
+// (value_depth.go). A pair nested past MaxValueDepth has no intersection
+// to give here: the answer is Never, which says nothing about the pair,
+// and the walk is counted in ValueDepthRefusals. A caller whose answer IS
+// the intersection — the `tand` word, `tall` — uses TandValuesStrict.
 func TandValues(a, b Value) Value {
+	var w depthWalk
+	meet := tandValues(&w, a, b)
+	if w.over {
+		return NewTypeLiteral(TNever)
+	}
+	return meet
+}
+
+// TandValuesStrict is TandValues for a caller whose answer is the
+// intersection: a pair nested past MaxValueDepth is the evaluation_limit
+// error (ValueTooDeep), not an empty intersection.
+func TandValuesStrict(a, b Value) (Value, error) {
+	var w depthWalk
+	meet := tandValues(&w, a, b)
+	if err := w.refused(""); err != nil {
+		return Value{}, err
+	}
+	return meet, nil
+}
+
+// tandValues is the intersection, counted on w: each alternative of a
+// disjunct and each value of a map is a level inside the pair, and the
+// unification the walk falls back to continues the count
+// (unifyContinuing). Once w is over, every answer it gives is Never, and
+// the caller reads the refusal from w.
+func tandValues(w *depthWalk, a, b Value) Value {
 	a, b = resolveTypeOperand(a), resolveTypeOperand(b)
 	// Either operand is Never (sentinel or bare type literal) →
 	// intersection is Never.
@@ -161,7 +213,11 @@ func TandValues(a, b Value) Value {
 		var result []Value
 		for _, ax := range aAlts {
 			for _, bx := range bAlts {
-				result = append(result, TandValues(ax, bx))
+				if !w.enter() {
+					return NewTypeLiteral(TNever)
+				}
+				result = append(result, tandValues(w, ax, bx))
+				w.leave()
 			}
 		}
 		simplified := SimplifyDisjunctAlts(result)
@@ -178,15 +234,15 @@ func TandValues(a, b Value) Value {
 	if isPlainConcreteMap(a) && isPlainConcreteMap(b) {
 		ma, _ := AsMap(a)
 		mb, _ := AsMap(b)
-		merged, ok := mergeMaps(ma, mb)
+		merged, ok := mergeMaps(w, ma, mb)
 		if !ok {
 			return NewTypeLiteral(TNever)
 		}
 		return NewMap(merged)
 	}
 
-	unified, ok := Unify(a, b)
-	if !ok {
+	unified, err := unifyContinuing(w, a, b)
+	if err != nil {
 		return NewTypeLiteral(TNever)
 	}
 	return unified
@@ -297,16 +353,20 @@ func isPlainConcreteMap(v Value) bool {
 }
 
 // mergeMaps walks keys of a then b in order, intersecting values for
-// keys present in both via TandValues. Keys present in only one side
-// are kept as-is. Returns ok=false when any overlapping key has
-// incompatible values — the caller propagates that as Never (the
-// empty intersection).
-func mergeMaps(a, b ReadMap) (*OrderedMap, bool) {
+// keys present in both via tandValues, a level down on w. Keys present in
+// only one side are kept as-is. Returns ok=false when any overlapping key
+// has incompatible values — the caller propagates that as Never (the
+// empty intersection) — or when the walk is over.
+func mergeMaps(w *depthWalk, a, b ReadMap) (*OrderedMap, bool) {
 	result := NewOrderedMap()
 	for _, key := range a.Keys() {
 		aVal, _ := a.Get(key)
 		if bVal, present := b.Get(key); present {
-			combined := TandValues(aVal, bVal)
+			if !w.enter() {
+				return nil, false
+			}
+			combined := tandValues(w, aVal, bVal)
+			w.leave()
 			// Combined is Never — check both forms: sentinel (Parent=
 			// TNever) and bare type literal (NewTypeLiteral(TNever),
 			// Parent=nil after the degenerate-root setup).

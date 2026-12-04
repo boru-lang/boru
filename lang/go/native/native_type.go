@@ -939,18 +939,32 @@ func isHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Valu
 			}
 		}
 	}
-	unified, ok := core.UnifyR(a, b, r)
-	if !ok {
+	// The membership is the unification's: a pair nested past
+	// MaxValueDepth was refused, not declined, and the word raises
+	// evaluation_limit rather than answer a no it did not reach (a
+	// Behavior's Match above answers false for it, and so lands here).
+	unified, uerr := core.UnifyExplainR(a, b, r)
+	if uerr != nil {
+		if core.IsValueTooDeep(uerr) {
+			return nil, core.ValueTooDeep("")
+		}
 		return []Value{NewBoolean(false)}, nil
 	}
 	resolved := ResolveWordsDeep(a)
 	if !unified.Parent().Equal(resolved.Parent()) {
 		return []Value{NewBoolean(false)}, nil
 	}
-	if !ValuesEqual(unified, resolved) {
-		return []Value{NewBoolean(false)}, nil
+	// The unification handed back the very container: nothing narrowed or
+	// swapped it, so the value is a member as it stands — with nothing to
+	// compare, which a container that holds itself could not be.
+	if core.SameContainer(unified, resolved) {
+		return []Value{NewBoolean(true)}, nil
 	}
-	return []Value{NewBoolean(true)}, nil
+	same, err := core.ValuesEqualStrict(unified, resolved)
+	if err != nil {
+		return nil, err
+	}
+	return []Value{NewBoolean(same)}, nil
 }
 
 // ---- teq ----
@@ -1138,7 +1152,7 @@ func baseHandler(args []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Va
 }
 
 // torHandler, torReturnsFn, tandHandler: moved to core/go/core_boolean.go.
-// tand's `tall` reduction (below) calls core.TandValues directly.
+// tand's `tall` reduction (below) calls core.TandValuesStrict directly.
 
 // ---- tany / tall ----
 
@@ -1217,7 +1231,11 @@ func tallHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Va
 	}
 	acc := list.Get(0)
 	for i := 1; i < n; i++ {
-		acc = TandValues(acc, list.Get(i))
+		meet, err := core.TandValuesStrict(acc, list.Get(i))
+		if err != nil {
+			return nil, err
+		}
+		acc = meet
 	}
 	return []Value{acc}, nil
 }

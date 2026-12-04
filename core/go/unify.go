@@ -36,9 +36,7 @@ func Unify(a, b Value) (Value, bool) {
 // which field/element failed (record field unification, options
 // matching, `make` constraint checking, the lang-level `unify` word).
 func UnifyExplain(a, b Value) (Value, *UnifyError) {
-	a = ResolveWordsDeep(a)
-	b = ResolveWordsDeep(b)
-	return unifyInner(a, b, nil)
+	return UnifyExplainR(a, b, nil)
 }
 
 // UnifyR is Unify with a Registry to enable predicate-FnDef
@@ -55,18 +53,16 @@ func UnifyR(a, b Value, r *Registry) (Value, bool) {
 	return v, err == nil
 }
 
-// UnifyExplainR — see UnifyR. Returns structured failure.
+// UnifyExplainR — see UnifyR. Returns structured failure. A pair nested
+// past MaxValueDepth — a flex map written into itself, unified with
+// anything that walks into it — is refused: the error is the refusal
+// (IsValueTooDeep), and the lenient forms, Unify and UnifyR, answer false
+// for it, counted in ValueDepthRefusals.
 //
-// r travels EXPLICITLY through the whole unify: unifyInner takes it,
-// and every family handler, fold, Unifier and helper that recurses
-// back into unifyInner passes it on, so a nested step (list element,
-// map field, disjunct alternative, record field, a Unifier's own
-// re-entry) consults exactly the registry of the UnifyExplainR chain
-// it belongs to. There is deliberately NO package-level state here:
-// the process runs many engines on many goroutines (timer and
-// interval bodies, the net acceptor's per-connection forks, spawned
-// forks), and UnifyExplainR sits on hot paths in all of them, so an
-// ambient stack would race (unify_race_test.go pins that).
+// r travels EXPLICITLY through the whole unify, on the unification's
+// chain (unifyChain): every step that recurses hands the chain on, so a
+// nested step consults exactly the registry of the UnifyExplainR call it
+// belongs to.
 //
 // The chain ends where the ENGINE begins. When a step re-enters the
 // engine — a predicate body run by PredicateUnifier through
@@ -80,12 +76,70 @@ func UnifyR(a, b Value, r *Registry) (Value, bool) {
 // TestPredicateBodyDispatchIsUnarmedLikeTopLevel pins the consistent
 // rule on both engines.
 func UnifyExplainR(a, b Value, r *Registry) (Value, *UnifyError) {
+	u := unifyChain{r: r}
 	// Registry-armed prepass (resolve.go): user-typed words inside
 	// patterns and typed-container children (`[:Foo]`) resolve to
 	// their bound bodies instead of degrading to Atoms (NUR060).
-	a = ResolveWordsDeepR(a, r)
-	b = ResolveWordsDeepR(b, r)
-	return unifyInner(a, b, r)
+	a = resolveWordsDeep(a, r, 0)
+	b = resolveWordsDeep(b, r, 0)
+	v, err := unifyStep(a, b, &u)
+	return u.answer(a, b, v, err)
+}
+
+// unifyChain is one unification: the registry it is armed with (nil when
+// it started at UnifyExplain / Unify) and how deep in the pair it is
+// (depthWalk, value_depth.go). One is made where a unification starts —
+// UnifyExplainR, a kernel Behavior's public Unify or Match, a walk that
+// needs a unification inside it (unifyContinuing) — and every step of the
+// unification takes it by pointer: each family handler, fold and kernel
+// Unifier that recurses hands it back to unifyInner, so a nested step
+// (list element, map field, disjunct alternative, record field, a
+// Unifier's own re-entry) consults the registry of the chain it belongs
+// to and is counted on its count.
+//
+// The registry travels explicitly, with no package-level state: the
+// process runs many engines on many goroutines (timer and interval
+// bodies, the net acceptor's per-connection forks, spawned forks), and
+// the unifier sits on hot paths in all of them, so an ambient stack would
+// race (unify_race_test.go pins that).
+//
+// The count is of steps into the pair: unifyInner is a step, taken for a
+// component of either side — an element, a field, a child type, an
+// alternative, a negation's inner type, a type's body — and the pair a
+// unification starts on is at depth 0. A pair nested past MaxValueDepth
+// is refused, and a unification that meets a refusal anywhere — at its
+// own count, or raised by a rule it ran — stops whole (answer): a step
+// that unwinds past it may answer in ways that mean nothing, a negation
+// admitting what its inner type was refused, so the answer is the
+// refusal, whatever the step that unwound last said.
+type unifyChain struct {
+	r *Registry
+	depthWalk
+}
+
+// answer is a unification's result as its caller gets it: the refusal of
+// the pair a and b it started on when the chain stopped anywhere, else
+// the result of its top step.
+func (u *unifyChain) answer(a, b Value, v Value, err *UnifyError) (Value, *UnifyError) {
+	if u.over || err.refused() {
+		return Value{}, unifyRefused(a, b)
+	}
+	return v, err
+}
+
+// unifyContinuing is UnifyExplain for a walk that needs a unification
+// inside it — the intersection `tand` takes. The unification starts at the
+// walk's depth, so the two count as one, and a refusal stops the walk.
+func unifyContinuing(w *depthWalk, a, b Value) (Value, *UnifyError) {
+	u := unifyChain{depthWalk: depthWalk{depth: w.depth}}
+	a = resolveWordsDeep(a, nil, w.depth)
+	b = resolveWordsDeep(b, nil, w.depth)
+	v, err := unifyStep(a, b, &u)
+	v, err = u.answer(a, b, v, err)
+	if err.refused() {
+		w.stop()
+	}
+	return v, err
 }
 
 // unifyWithin is the plain-Unify entry for a call made from INSIDE an
@@ -95,32 +149,87 @@ func UnifyExplainR(a, b Value, r *Registry) (Value, *UnifyError) {
 // the enclosing chain (nil when the chain started at UnifyExplain /
 // Unify) instead of dropping it at the boundary, so a nested typed
 // container or predicate reference is decided exactly as it would be
-// at the chain's top level.
-func unifyWithin(a, b Value, r *Registry) (Value, *UnifyError) {
-	a = ResolveWordsDeep(a)
-	b = ResolveWordsDeep(b)
-	return unifyInner(a, b, r)
+// at the chain's top level. The prepass resolves as deep as the chain can
+// reach from here (resolveWordsDeep), and the step is the chain's, on its
+// count.
+func unifyWithin(a, b Value, u *unifyChain) (Value, *UnifyError) {
+	a = resolveWordsDeep(a, nil, u.depth)
+	b = resolveWordsDeep(b, nil, u.depth)
+	return unifyInner(a, b, u)
 }
 
-// registryMatcher is the registry-threaded twin of TypeBehavior.Match
-// that the kernel membership Behaviors whose Match recurses into the
-// unifier (disjunct, negation, binding-body, type-parameter) implement:
-// their public Match is matchR with a nil registry. isR consults it so
-// an Is-membership question asked from INSIDE an armed unify keeps the
-// chain's registry for the nested walk.
-type registryMatcher interface {
-	matchR(v Value, t *Type, r *Registry) bool
+// matchRoute is the chain's way into a kernel membership Behavior whose
+// Match recurses into the unifier (disjunct, negation, binding body, type
+// parameter, fn shape) or runs a rule that can be refused (predicate):
+// each one's public Match is its matchU on a chain of its own, and a
+// membership question asked from INSIDE a unification (isR) runs matchU
+// on the unification's chain instead — its registry, its count. ok is
+// false for any other Behavior.
+//
+// The route names the Behaviors by type, never through an interface or a
+// func value: a chain handed to a call the compiler cannot see through
+// escapes to the heap, and a unification would allocate where it
+// allocated nothing. TestUnifyRoutesNameTheChainSteps holds the two
+// routes to the package's matchU and unifyU methods.
+func matchRoute(b TypeBehavior, v Value, t *Type, u *unifyChain) (matched, ok bool) {
+	switch m := b.(type) {
+	case *DisjunctUnifier:
+		return m.matchU(v, t, u), true
+	case *NegationUnifier:
+		return m.matchU(v, t, u), true
+	case *BindingBodyUnifier:
+		return m.matchU(v, t, u), true
+	case *FnUndefUnifier:
+		return m.matchU(v, t, u), true
+	case *genParamUnifier:
+		return m.matchU(v, t, u), true
+	case *PredicateUnifier:
+		return m.matchU(v, t, u), true
+	}
+	return false, false
+}
+
+// unifyRoute is matchRoute for a kernel Unifier whose Unify recurses into
+// the unifier: its public Unify is its unifyU on a chain of its own, and
+// dispatchUnifier runs unifyU on the chain that reached it, so the rule's
+// nested walk is a step of that unification. ok is false for any other
+// Unifier.
+func unifyRoute(x Unifier, a, b Value, u *unifyChain) (Value, *UnifyError, bool) {
+	var v Value
+	var err *UnifyError
+	switch k := x.(type) {
+	case *DisjunctUnifier:
+		v, err = k.unifyU(a, b, u)
+	case *NegationUnifier:
+		v, err = k.unifyU(a, b, u)
+	case *BindingBodyUnifier:
+		v, err = k.unifyU(a, b, u)
+	case *FnUndefUnifier:
+		v, err = k.unifyU(a, b, u)
+	default:
+		return Value{}, nil, false
+	}
+	return v, err, true
 }
 
 // isR is Value.Is for a membership question asked from inside an
-// in-flight unify. When the chain is armed and t's Behavior is one of
-// the kernel Behaviors whose Match recurses into the unifier, the
-// registry is threaded into that walk; otherwise it is exactly v.Is(t)
-// — a wrapped or foreign Behavior is dispatched through Is unchanged.
-func isR(v Value, t *Type, r *Registry) bool {
-	if r != nil && t != nil {
-		if m, ok := t.Behavior().(registryMatcher); ok {
-			return m.matchR(v, t, r)
+// in-flight unify. When t's Behavior — or the Behavior a `behave` wrapper
+// over it delegates its Match to (MatchDelegating) — is one of the kernel
+// Behaviors whose Match recurses into the unifier (matchRoute), that walk
+// is a step of the chain, with its registry and its count; otherwise it
+// is exactly v.Is(t) — a foreign Behavior is dispatched through Is
+// unchanged.
+func isR(v Value, t *Type, u *unifyChain) bool {
+	if t != nil {
+		for b := t.Behavior(); b != nil; {
+			if matched, ok := matchRoute(b, v, t, u); ok {
+				return matched
+			}
+			d, ok := b.(MatchDelegating)
+			if !ok {
+				break
+			}
+			b = d.DelegatesMatchTo()
 		}
 	}
 	return v.Is(t)
@@ -258,23 +367,43 @@ func disjunctHasPredicate(disj DisjunctInfo) bool {
 // type's own predicateUnifier.Unify — the SINGLE predicate-membership
 // path, shared with lattice dispatch. The candidate is unified against
 // the node's type literal, so predicateUnifier.Unify admits it iff the
-// predicate body accepts (via the shared unifyMembership contract).
-func unifyResolvedPredicate(def *Type, candidate Value, r *Registry) (Value, *UnifyError) {
+// predicate body accepts (via the shared unifyMembership contract). The
+// body runs on the engine, as a leaf of the chain: a refusal it raised is
+// the chain's (unifyInner).
+func unifyResolvedPredicate(def *Type, candidate Value, u *unifyChain) (Value, *UnifyError) {
 	pu, ok := def.Behavior().(*PredicateUnifier)
 	if !ok {
 		return Value{}, unifyFail("not a predicate type", candidate, NewTypeLiteral(def))
 	}
-	return pu.Unify(candidate, NewTypeLiteral(def), r)
+	return pu.Unify(candidate, NewTypeLiteral(def), u.r)
 }
 
-// unifyInner is the post-resolution dispatcher. All recursive calls
-// inside the family handlers use this entry so ResolveWordsDeep runs
-// exactly once per top-level call.
+// unifyInner is one step of a unification: the pair a, b is a component
+// of the pair the step that called it was given, one level down. All
+// recursive calls inside the family handlers use this entry so
+// ResolveWordsDeep runs exactly once per top-level call. It counts the
+// level on the chain's count and refuses a pair past MaxValueDepth, and a
+// refusal the step's rules met — a membership body's, a Unifier's from
+// outside the kernel, an equality's — stops the chain (unifyChain).
+func unifyInner(a, b Value, u *unifyChain) (Value, *UnifyError) {
+	if !u.enter() {
+		return Value{}, unifyRefused(a, b)
+	}
+	v, err := unifyStep(a, b, u)
+	u.leave()
+	if err.refused() {
+		u.stop()
+	}
+	return v, err
+}
+
+// unifyStep is the post-resolution dispatcher: the pair at the chain's
+// current level.
 //
-// r is the registry of the enclosing UnifyExplainR chain — nil when
+// u.r is the registry of the enclosing UnifyExplainR chain — nil when
 // the chain started at UnifyExplain / Unify — and every handler that
-// recurses hands it back here unchanged, so one armed call arms the
-// whole structural walk beneath it.
+// recurses hands the chain back to unifyInner unchanged, so one armed
+// call arms the whole structural walk beneath it.
 //
 // Pre-pass: if the chain is armed and either operand is a
 // predicate-fn constraint (or a disjunct containing one), route
@@ -282,8 +411,8 @@ func unifyResolvedPredicate(def *Type, candidate Value, r *Registry) (Value, *Un
 // typed-map child, record field, disjunct alternative — honor
 // predicate types without each handler needing to know about
 // Registry.
-func unifyInner(a, b Value, r *Registry) (Value, *UnifyError) {
-	if r != nil {
+func unifyStep(a, b Value, u *unifyChain) (Value, *UnifyError) {
+	if r := u.r; r != nil {
 		// Two references to ONE predicate type are the same type: an atom
 		// against an atom naming the same predicate (`[:Pos]` in one fn
 		// shape against `[:Pos]` in another, `fnsig` against `fn`) is a
@@ -297,21 +426,21 @@ func unifyInner(a, b Value, r *Registry) (Value, *UnifyError) {
 			}
 		}
 		if def, ok := resolvePredicateRef(a, r); ok && b.Data() != nil {
-			return unifyResolvedPredicate(def, b, r)
+			return unifyResolvedPredicate(def, b, u)
 		}
 		if def, ok := resolvePredicateRef(b, r); ok && a.Data() != nil {
-			return unifyResolvedPredicate(def, a, r)
+			return unifyResolvedPredicate(def, a, u)
 		}
 		if IsDisjunct(&a) {
 			disj, _ := AsDisjunct(a)
 			if disjunctHasPredicate(disj) {
-				return unifyDisjunct(disj, b, r)
+				return unifyDisjunct(disj, b, u)
 			}
 		}
 		if IsDisjunct(&b) {
 			disj, _ := AsDisjunct(b)
 			if disjunctHasPredicate(disj) {
-				return unifyDisjunct(disj, a, r)
+				return unifyDisjunct(disj, a, u)
 			}
 		}
 	}
@@ -339,7 +468,7 @@ func unifyInner(a, b Value, r *Registry) (Value, *UnifyError) {
 	aCons := IsBareTypeNode(&a) && HasConstraintUnify(&a)
 	bCons := IsBareTypeNode(&b) && HasConstraintUnify(&b)
 	if aCons != bCons {
-		if v, err, hit := dispatchUnifier(a, b, r); hit {
+		if v, err, hit := dispatchUnifier(a, b, u); hit {
 			return v, err
 		}
 	}
@@ -347,10 +476,10 @@ func unifyInner(a, b Value, r *Registry) (Value, *UnifyError) {
 	for i := range unifyFolds {
 		f := &unifyFolds[i]
 		if f.ruling(a, sa) {
-			return f.fold(a, b, r)
+			return f.kind.fold(a, b, u)
 		}
 		if f.ruling(b, sb) {
-			return f.fold(b, a, r)
+			return f.kind.fold(b, a, u)
 		}
 	}
 
@@ -361,7 +490,7 @@ func unifyInner(a, b Value, r *Registry) (Value, *UnifyError) {
 	// Unifiers (see core_type.go::InstallType) so narrowing into a
 	// constrained type checks the constraint; external plugin types
 	// and `behave unify/q` user installs also flow through here.
-	if v, err, hit := dispatchUnifier(a, b, r); hit {
+	if v, err, hit := dispatchUnifier(a, b, u); hit {
 		return v, err
 	}
 
@@ -384,10 +513,10 @@ func unifyInner(a, b Value, r *Registry) (Value, *UnifyError) {
 			other, so = a, sa
 		}
 		if IsMapShape(so) {
-			return unifyMapFamily(NewTypeLiteral(TMap), ShapeTypeLiteral, other, so, r)
+			return unifyMapFamily(NewTypeLiteral(TMap), ShapeTypeLiteral, other, so, u)
 		}
 		if IsListShape(so) {
-			return unifyListFamily(NewTypeLiteral(TList), ShapeTypeLiteral, other, so, r)
+			return unifyListFamily(NewTypeLiteral(TList), ShapeTypeLiteral, other, so, u)
 		}
 		// Node vs a narrower node-family type literal (Map, List,
 		// FlexMap, FlexList, …) — the narrower literal wins.
@@ -407,36 +536,83 @@ func unifyInner(a, b Value, r *Registry) (Value, *UnifyError) {
 	aListLit := sa == ShapeTypeLiteral && nodeFamily(denotedType(a)).Equal(TList)
 	bListLit := sb == ShapeTypeLiteral && nodeFamily(denotedType(b)).Equal(TList)
 	if IsListShape(sa) || IsListShape(sb) || aListLit || bListLit {
-		return unifyListFamily(a, sa, b, sb, r)
+		return unifyListFamily(a, sa, b, sb, u)
 	}
 	aMapLit := sa == ShapeTypeLiteral && nodeFamily(denotedType(a)).Equal(TMap)
 	bMapLit := sb == ShapeTypeLiteral && nodeFamily(denotedType(b)).Equal(TMap)
 	if IsMapShape(sa) || IsMapShape(sb) || aMapLit || bMapLit {
-		return unifyMapFamily(a, sa, b, sb, r)
+		return unifyMapFamily(a, sa, b, sb, u)
 	}
 	if sa == ShapeDepScalar || sb == ShapeDepScalar {
 		return unifyDepScalar(a, sa, b, sb)
 	}
 	if sa == ShapeFnUndef || sb == ShapeFnUndef {
-		return unifyFnUndefShape(a, sa, b, sb, r)
+		return unifyFnUndefShape(a, sa, b, sb, u)
 	}
 
 	// General narrowing: type-literal-vs-concrete, same-type literal
 	// compare, subtype relation. Handled together because they're all
-	// just "pick the narrower side if compatible".
-	return unifySameOrSubtype(a, b)
+	// just "pick the narrower side if compatible". The compare is at the
+	// chain's depth.
+	return unifySameOrSubtypeAt(a, b, u.depth)
 }
 
 // unifyFold is one entry in the compound-type dispatch table consulted
 // near the top of unifyInner. ruling reports whether a side is this
 // rule's governing shape (by ValueShape, or by a payload predicate the
-// Shape enum doesn't name — bounded type, surface, type parameter);
-// fold receives the ruling side first, the other side second, and the
-// registry of the enclosing chain (nil when unarmed) for the folds
-// that recurse into unifyInner.
+// Shape enum doesn't name — bounded type, surface, type parameter); kind
+// names the rule, whose fold receives the ruling side first, the other
+// side second, and the enclosing chain for the folds that recurse into
+// unifyInner.
 type unifyFold struct {
 	ruling func(Value, ValueShape) bool
-	fold   func(ruling, other Value, r *Registry) (Value, *UnifyError)
+	kind   foldKind
+}
+
+// foldKind names a fold rule. The rules are called through a switch on
+// it (fold), not as func values in the table: a chain handed to a func
+// value escapes to the heap (matchRoute).
+type foldKind uint8
+
+const (
+	foldBounded foldKind = iota
+	foldDisjunct
+	foldNegation
+	foldSurface
+	foldNever
+	foldNone
+	foldAbsent
+	foldAny
+	foldObject
+	foldTypeParam
+)
+
+// fold runs the rule k names on the pair, the ruling side first.
+func (k foldKind) fold(ruling, other Value, u *unifyChain) (Value, *UnifyError) {
+	switch k {
+	case foldBounded:
+		return unifyBoundedType(ruling, other, u)
+	case foldDisjunct:
+		disj, _ := AsDisjunct(ruling)
+		return unifyDisjunct(disj, other, u)
+	case foldNegation:
+		neg, _ := AsNegation(ruling)
+		return unifyNegation(neg, other, u)
+	case foldSurface:
+		return unifySurface(ruling, other)
+	case foldNever:
+		return foldDegenRoot("never", ShapeNever, ruling, other)
+	case foldNone:
+		return foldNoneRoot(ruling, other)
+	case foldAbsent:
+		return foldDegenRoot("absent", ShapeAbsent, ruling, other)
+	case foldAny:
+		// Any yields the other (more specific) side.
+		return other, nil
+	case foldObject:
+		return unifyObjectType(ruling, other, u)
+	}
+	return unifyTypeParam(ruling, typeParamLitNode(ruling), other, u)
 }
 
 // unifyFolds is the priority-ordered fold table. The order reproduces
@@ -444,40 +620,17 @@ type unifyFold struct {
 // must not reach a family handler), then the union/complement/surface
 // compound folds, then the degenerate roots, then the object-type and
 // type-parameter folds. Each fold's rationale lives on its handler.
-//
-// Populated in init() rather than as a var initializer: the fold
-// handlers call back into Unify → unifyInner, which reads this table,
-// so a direct var initializer trips Go's initialization-cycle check.
-// init() assigns after all package vars are set, breaking the static
-// cycle while the runtime call graph is unchanged.
-var unifyFolds []unifyFold
-
-func init() {
-	unifyFolds = []unifyFold{
-		{func(v Value, _ ValueShape) bool { return IsBoundedType(v) }, unifyBoundedType},
-		{func(_ Value, s ValueShape) bool { return s == ShapeDisjunct }, func(ruling, other Value, r *Registry) (Value, *UnifyError) {
-			disj, _ := AsDisjunct(ruling)
-			return unifyDisjunct(disj, other, r)
-		}},
-		{func(_ Value, s ValueShape) bool { return s == ShapeNegation }, func(ruling, other Value, r *Registry) (Value, *UnifyError) {
-			neg, _ := AsNegation(ruling)
-			return unifyNegation(neg, other, r)
-		}},
-		{func(v Value, _ ValueShape) bool { return IsSurfaceType(v) }, func(ruling, other Value, _ *Registry) (Value, *UnifyError) {
-			return unifySurface(ruling, other)
-		}},
-		{func(_ Value, s ValueShape) bool { return s == ShapeNever }, foldDegenRoot("never", ShapeNever)},
-		{func(_ Value, s ValueShape) bool { return s == ShapeNone }, foldNoneRoot},
-		{func(_ Value, s ValueShape) bool { return s == ShapeAbsent }, foldDegenRoot("absent", ShapeAbsent)},
-		{func(_ Value, s ValueShape) bool { return s == ShapeAny }, func(_, other Value, _ *Registry) (Value, *UnifyError) {
-			// Any yields the other (more specific) side.
-			return other, nil
-		}},
-		{func(v Value, _ ValueShape) bool { return IsClassType(&v) }, unifyObjectType},
-		{func(v Value, _ ValueShape) bool { return isTypeParamLit(&v) }, func(ruling, other Value, r *Registry) (Value, *UnifyError) {
-			return unifyTypeParam(ruling, typeParamLitNode(ruling), other, r)
-		}},
-	}
+var unifyFolds = []unifyFold{
+	{func(v Value, _ ValueShape) bool { return IsBoundedType(v) }, foldBounded},
+	{func(_ Value, s ValueShape) bool { return s == ShapeDisjunct }, foldDisjunct},
+	{func(_ Value, s ValueShape) bool { return s == ShapeNegation }, foldNegation},
+	{func(v Value, _ ValueShape) bool { return IsSurfaceType(v) }, foldSurface},
+	{func(_ Value, s ValueShape) bool { return s == ShapeNever }, foldNever},
+	{func(_ Value, s ValueShape) bool { return s == ShapeNone }, foldNone},
+	{func(_ Value, s ValueShape) bool { return s == ShapeAbsent }, foldAbsent},
+	{func(_ Value, s ValueShape) bool { return s == ShapeAny }, foldAny},
+	{func(v Value, _ ValueShape) bool { return IsClassType(&v) }, foldObject},
+	{func(v Value, _ ValueShape) bool { return isTypeParamLit(&v) }, foldTypeParam},
 }
 
 // foldNoneRoot is the None root's fold: none unifies with none — and
@@ -493,46 +646,44 @@ func init() {
 // in particular the `?:T` optional-key machinery depends on
 // `Unify(Any, Absent)` declining (an `Any` field is required, not
 // optional).
-func foldNoneRoot(ruling, other Value, _ *Registry) (Value, *UnifyError) {
+func foldNoneRoot(ruling, other Value) (Value, *UnifyError) {
 	if Shape(other) == ShapeAny {
 		return ruling, nil
 	}
-	return foldDegenRoot("none", ShapeNone)(ruling, other, nil)
+	return foldDegenRoot("none", ShapeNone, ruling, other)
 }
 
-// foldDegenRoot builds the self-only fold a degenerate root (Never,
-// None, Absent) uses: the pair unifies iff the other side is the same
-// root, otherwise it is a definitive mismatch. The ruling side is
-// returned on success (both-root pairs yield the first-checked side,
-// matching the prior `if sa == sb { return a }` rule).
-func foldDegenRoot(name string, root ValueShape) func(Value, Value, *Registry) (Value, *UnifyError) {
-	return func(ruling, other Value, _ *Registry) (Value, *UnifyError) {
-		if Shape(other) != root {
-			return Value{}, unifyFail(name+" only unifies with "+name, ruling, other)
-		}
-		// Both sides denote this root. Return the concrete inhabitant when
-		// exactly one side is concrete — matching the general type-literal-
-		// vs-value convention (`unify Integer 5 → 5`, not `→ Integer`). The
-		// value `none` unified against the `None` type literal must yield
-		// `none`, so a membership test whose winning disjunct alternative is
-		// the bare `None` literal (`none is (Integer tor None)`) sees a
-		// result whose Parent matches the tested value rather than the None
-		// root — without this the `is` handler's post-unify parent-equality
-		// check wrongly rejected the match. Two literals (or two values)
-		// keep the prior first-checked (`ruling`) side.
-		if IsConcrete(&other) && !IsConcrete(&ruling) {
-			return other, nil
-		}
-		return ruling, nil
+// foldDegenRoot is the self-only fold a degenerate root (Never, None,
+// Absent) uses: the pair unifies iff the other side is the same root,
+// otherwise it is a definitive mismatch. The ruling side is returned on
+// success (both-root pairs yield the first-checked side, matching the
+// prior `if sa == sb { return a }` rule).
+func foldDegenRoot(name string, root ValueShape, ruling, other Value) (Value, *UnifyError) {
+	if Shape(other) != root {
+		return Value{}, unifyFail(name+" only unifies with "+name, ruling, other)
 	}
+	// Both sides denote this root. Return the concrete inhabitant when
+	// exactly one side is concrete — matching the general type-literal-
+	// vs-value convention (`unify Integer 5 → 5`, not `→ Integer`). The
+	// value `none` unified against the `None` type literal must yield
+	// `none`, so a membership test whose winning disjunct alternative is
+	// the bare `None` literal (`none is (Integer tor None)`) sees a
+	// result whose Parent matches the tested value rather than the None
+	// root — without this the `is` handler's post-unify parent-equality
+	// check wrongly rejected the match. Two literals (or two values)
+	// keep the prior first-checked (`ruling`) side.
+	if IsConcrete(&other) && !IsConcrete(&ruling) {
+		return other, nil
+	}
+	return ruling, nil
 }
 
 // unifyObjectType admits the non-ObjectType side by Is-membership in
 // the object type's minted node (see the fold in unifyInner). Two
 // object types unify only when they are the same type (nominal —
-// matching the Record/Options exclusivity rules). r is the enclosing
-// chain's registry, threaded into the membership walk (isR).
-func unifyObjectType(a, b Value, r *Registry) (Value, *UnifyError) {
+// matching the Record/Options exclusivity rules). The membership walk
+// (isR) is a step of the enclosing chain.
+func unifyObjectType(a, b Value, u *unifyChain) (Value, *UnifyError) {
 	ot, other := a, b
 	if !IsClassType(&ot) {
 		ot, other = b, a
@@ -557,7 +708,7 @@ func unifyObjectType(a, b Value, r *Registry) (Value, *UnifyError) {
 	}
 	// Concrete instance or check-mode carrier: Is-membership via the
 	// node's Behavior (subclass instances conform by ancestry).
-	if isR(other, oi.Type, r) {
+	if isR(other, oi.Type, u) {
 		return other, nil
 	}
 	return Value{}, unifyFail("value is not an instance of the object type", a, b)
@@ -568,6 +719,14 @@ func unifyObjectType(a, b Value, r *Registry) (Value, *UnifyError) {
 // non-depscalar, non-fnundef — so it's just type-literal vs concrete
 // or two values along the same scalar lattice chain.
 func unifySameOrSubtype(a, b Value) (Value, *UnifyError) {
+	return unifySameOrSubtypeAt(a, b, 0)
+}
+
+// unifySameOrSubtypeAt is unifySameOrSubtype for a pair depth levels inside
+// a unification: the comparison of two literals of one type continues the
+// chain's count (value_depth.go), so a pair the two walks reach together
+// past MaxValueDepth is refused, as each walk alone refuses one.
+func unifySameOrSubtypeAt(a, b Value, depth int) (Value, *UnifyError) {
 	aType := denotedType(a)
 	bType := denotedType(b)
 
@@ -579,9 +738,16 @@ func unifySameOrSubtype(a, b Value) (Value, *UnifyError) {
 		return a, nil
 	}
 
-	// Same type → compare literal values.
+	// Same type → compare literal values. The comparison is the
+	// unification's answer, so a pair too deep to compare is refused,
+	// not "different".
 	if aType.Equal(bType) {
-		if ValuesEqual(a, b) {
+		w := eqWalk{depthWalk{depth: depth}}
+		eq, err := w.endStrict(w.valuesEqual(a, b))
+		if err != nil {
+			return Value{}, unifyRefused(a, b)
+		}
+		if eq {
 			return a, nil
 		}
 		return Value{}, unifyFail("same type, different literal values", a, b)

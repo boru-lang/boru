@@ -1051,6 +1051,11 @@ func setClassInstanceHandler(args []Value, _ map[string]Value, _ []Value, r *Reg
 		// field check make runs (typed fields conform, predicates run,
 		// defaulted fields constrain to the default's own type).
 		checked, err := MakeClassFieldValue(val, constraint, r)
+		if core.IsValueTooDeep(err) {
+			// A refusal at the depth bound is not the field's verdict
+			// (NUR535): it goes up as it is.
+			return nil, err
+		}
 		if err != nil {
 			return nil, r.BoruError("type_error",
 				fmt.Sprintf("set: field %q: %s", key, err.Error()), "set")

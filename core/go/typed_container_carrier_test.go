@@ -5,7 +5,7 @@ import "testing"
 func TestUnifyTypedContainerCarrierGuard(t *testing.T) {
 	child := NewTypeLiteral(TInteger)
 	lc := NewCarrier(TFlexList)
-	out, uerr := unifyTypedListWithConcrete(lc, child, nil)
+	out, uerr := unifyTypedListWithConcrete(lc, child, testChain(nil))
 	if uerr != nil {
 		t.Fatalf("list carrier: %v", uerr)
 	}
@@ -13,7 +13,7 @@ func TestUnifyTypedContainerCarrierGuard(t *testing.T) {
 		t.Errorf("list carrier not tagged with [:Integer]")
 	}
 	mc := NewCarrier(TFlexMap)
-	outm, merr := unifyTypedMapWithConcrete(mc, child, nil)
+	outm, merr := unifyTypedMapWithConcrete(mc, child, testChain(nil))
 	if merr != nil {
 		t.Fatalf("map carrier: %v", merr)
 	}

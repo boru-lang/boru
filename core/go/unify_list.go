@@ -11,9 +11,8 @@ import "fmt"
 // comes first. This collapses the mirrored "aTyped vs concrete" and
 // "concrete vs bTyped" arms in the prior implementation into one path.
 //
-// r is the enclosing chain's registry (nil when unarmed), handed to
-// every element / child recursion.
-func unifyListFamily(a Value, sa ValueShape, b Value, sb ValueShape, r *Registry) (Value, *UnifyError) {
+// u is the enclosing chain, handed to every element / child recursion.
+func unifyListFamily(a Value, sa ValueShape, b Value, sb ValueShape, u *unifyChain) (Value, *UnifyError) {
 	// Bare FlexList type literal: nominal-subtype rule — unifies only
 	// with a concrete FlexList (or another FlexList literal). A plain
 	// list is NOT a FlexList; the supertype literal `List` accepts
@@ -69,7 +68,7 @@ func unifyListFamily(a Value, sa ValueShape, b Value, sb ValueShape, r *Registry
 		}
 		aTT, _ := AsTableType(a)
 		bTT, _ := AsTableType(b)
-		unified, err := unifyRecordTypes(aTT.Record, bTT.Record, r)
+		unified, err := unifyRecordTypes(aTT.Record, bTT.Record, u)
 		if err != nil {
 			return Value{}, err
 		}
@@ -81,7 +80,7 @@ func unifyListFamily(a Value, sa ValueShape, b Value, sb ValueShape, r *Registry
 	if sa == ShapeTypedList && sb == ShapeTypedList {
 		aCT, _ := AsChildType(a)
 		bCT, _ := AsChildType(b)
-		unified, err := unifyInner(aCT.Child, bCT.Child, r)
+		unified, err := unifyInner(aCT.Child, bCT.Child, u)
 		if err != nil {
 			return Value{}, err.withPath("child")
 		}
@@ -98,7 +97,7 @@ func unifyListFamily(a Value, sa ValueShape, b Value, sb ValueShape, r *Registry
 			typed, concrete = b, a
 		}
 		ct, _ := AsChildType(typed)
-		return unifyTypedListWithConcrete(concrete, ct.Child, r)
+		return unifyTypedListWithConcrete(concrete, ct.Child, u)
 	}
 
 	// Both concrete lists → element-by-element.
@@ -110,7 +109,7 @@ func unifyListFamily(a Value, sa ValueShape, b Value, sb ValueShape, r *Registry
 		return Value{}, unifyFail(
 			fmt.Sprintf("list length mismatch: %d vs %d", len(aElems), len(bElems)), a, b)
 	}
-	result, err := unifyZip(len(aElems), sliceAt(aElems), sliceAt(bElems), r)
+	result, err := unifyZip(len(aElems), sliceAt(aElems), sliceAt(bElems), u)
 	if err != nil {
 		return Value{}, err
 	}
@@ -142,7 +141,7 @@ func reparentSwappedElem(src, unified Value) Value {
 	return MintRetagged(&src, NodeOf(ValueType(unified)))
 }
 
-func unifyTypedListWithConcrete(concrete, childType Value, r *Registry) (Value, *UnifyError) {
+func unifyTypedListWithConcrete(concrete, childType Value, u *unifyChain) (Value, *UnifyError) {
 	if !IsConcrete(&concrete) {
 		// A carrier (a check-mode abstract list with no readable elements) tags
 		// gradually; its concrete elements are validated at runtime.
@@ -150,7 +149,7 @@ func unifyTypedListWithConcrete(concrete, childType Value, r *Registry) (Value, 
 	}
 	lst, _ := AsList(concrete) // concrete list-family (plain or flex) → readable
 	elems := lst.Slice()
-	result, err := unifyZip(lst.Len(), constAt(childType), sliceAt(elems), r)
+	result, err := unifyZip(lst.Len(), constAt(childType), sliceAt(elems), u)
 	if err != nil {
 		return Value{}, err
 	}

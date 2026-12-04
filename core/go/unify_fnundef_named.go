@@ -45,12 +45,13 @@ func (*FnUndefUnifier) ContentMembership() {}
 // itself, not an inhabitant) passes through to the prev/Default walk,
 // mirroring DisjunctUnifier — `IntToStr is Type` must stay true.
 func (f *FnUndefUnifier) Match(v Value, t *Type) bool {
-	return f.matchR(v, t, nil)
+	var u unifyChain
+	return f.matchU(v, t, &u) && !u.over
 }
 
-// matchR is Match with the enclosing unify chain's registry threaded
-// into the signature rule's Pattern-compatibility unify (see isR).
-func (f *FnUndefUnifier) matchR(v Value, t *Type, r *Registry) bool {
+// matchU is Match as a step of the enclosing unification: the signature
+// rule's Pattern-compatibility unify is the chain's (see isR).
+func (f *FnUndefUnifier) matchU(v Value, t *Type, u *unifyChain) bool {
 	if IsBareTypeNode(&v) {
 		return baseBehavior(f.prev).Match(v, t)
 	}
@@ -61,7 +62,7 @@ func (f *FnUndefUnifier) matchR(v Value, t *Type, r *Registry) bool {
 	if v.Carrier() {
 		return v.Parent().ConformsTo(TFunction) || v.Parent().Equal(TAny)
 	}
-	return fnSpecsAdmitR(f.sigs, v, r)
+	return fnSpecsAdmitR(f.sigs, v, u)
 }
 
 // Unify admits a concrete function candidate by the same structural
@@ -72,10 +73,17 @@ func (f *FnUndefUnifier) matchR(v Value, t *Type, r *Registry) bool {
 // (design/legacy/TYPE-REPRESENTATION.1.ignore §N3): without it, `def f:IntToStr
 // fn […]` against the node constraint would fall to unifySameOrSubtype's
 // narrower-literal arm and bind the literal instead of the function.
-// r is the enclosing chain's registry: the signature rule's
-// Pattern-compatibility unify runs with it (fnSigSatisfiesSpecR), so a
-// predicate-typed pattern child is decided as at the chain's top level.
+// The signature rule's Pattern-compatibility unify is a step of the
+// enclosing chain (fnSigSatisfiesSpecR), so a predicate-typed pattern
+// child is decided as at the chain's top level.
 func (f *FnUndefUnifier) Unify(a, b Value, r *Registry) (Value, *UnifyError) {
+	u := unifyChain{r: r}
+	v, err := f.unifyU(a, b, &u)
+	return u.answer(a, b, v, err)
+}
+
+// unifyU is Unify as a step of the enclosing unification.
+func (f *FnUndefUnifier) unifyU(a, b Value, u *unifyChain) (Value, *UnifyError) {
 	// The signature rule decides whenever exactly one side IS this
 	// shape's node; the fn-shape structural unifier handles the
 	// candidate (function value, carrier, or another fn shape) exactly
@@ -97,7 +105,7 @@ func (f *FnUndefUnifier) Unify(a, b Value, r *Registry) (Value, *UnifyError) {
 		}
 		return Value{}, unifyFail("value is not a "+f.typeName+" function", a, b)
 	}
-	if fnSpecsAdmitR(f.sigs, candidate, r) {
+	if fnSpecsAdmitR(f.sigs, candidate, u) {
 		return candidate, nil
 	}
 	return Value{}, unifyFail("function does not satisfy fn shape "+f.typeName, a, b)

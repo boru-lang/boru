@@ -632,9 +632,12 @@ registry, and the HOWTO is corrected.
   kernel's walkers a value is handed to as data — the renderers and the
   printer of Go payloads, the equalities, the total order, the flex and
   node copiers, `ToNative`, the type test (done); the unifier, which
-  walks a value and a type; and the walkers of the layers above the
-  kernel, with the words that still answer over a refused walk and a
-  test that runs every word over such a value in a child process.
+  walks a value and a type, and the words whose answer is a unification
+  — `unify`, `is`, `tand`, `case`, a typed `def`, `make`'s field checks
+  (done); and the walkers of the layers above the kernel, with the words
+  and the unifier's sites that still answer over a refused walk —
+  dispatch, a declared return, a typed container's write — and a test
+  that runs every word over such a value in a child process.
 - The bridge refuses cyclic Go data instead of recursing (done, with
   the `bridge` item).
 - A **survival lane** in the daily fuzz: generators aimed at what the
@@ -851,7 +854,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | `deps-1` | Dependency pass 1 (§9) | `govulncheck` on the `boru` binary: 0 reachable |
 | `corpus-skip` | Tests that read beyond their module skip outside the repository; the lane that tests each module from a module cache (§8) | `go test` of each module from a module cache passes |
 | `bridge` | The Go bridge (NUR532) | the record's table gives lists, maps and numbers, or an error; 200 calls, one key order |
-| `no-crash` | The process-ending programs — NUR528, NUR498, NUR527, and NUR535–537, which probing around the first found — and the survival lane. In slices: nested evaluation (NUR528, done); the store (NUR527, done); the bound (NUR498, done); sandboxes, imports and `await` branches (NUR536, NUR537, done); the value walkers (NUR535: the kernel's renderers, equalities, order and copiers, done; the unifier; the layers above the kernel); the lane | each is a boru error; the lane runs daily |
+| `no-crash` | The process-ending programs — NUR528, NUR498, NUR527, and NUR535–537, which probing around the first found — and the survival lane. In slices: nested evaluation (NUR528, done); the store (NUR527, done); the bound (NUR498, done); sandboxes, imports and `await` branches (NUR536, NUR537, done); the value walkers (NUR535: the kernel's renderers, equalities, order and copiers, done; the unifier, done; the layers above the kernel); the lane | each is a boru error; the lane runs daily |
 | `lib-docs` | Package comments, module READMEs, `Example` tests, the concurrency paragraph — for the modules that exist, and with each new module as it lands | pkg.go.dev would render each module; examples run in CI |
 
 **The kernel**

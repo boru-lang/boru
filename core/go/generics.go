@@ -237,14 +237,15 @@ type genParamUnifier struct {
 func (*genParamUnifier) ContentMembership() {}
 
 func (g *genParamUnifier) Match(v Value, t *Type) bool {
-	return g.matchR(v, t, nil)
+	var u unifyChain
+	return g.matchU(v, t, &u) && !u.over
 }
 
-// matchR is Match with the enclosing unify chain's registry threaded
-// into the bound check (see isR): a placeholder reached from inside an
-// armed unify (`xs:[:T]` element by element) keeps the chain armed for
-// a compound bound's own walk.
-func (g *genParamUnifier) matchR(v Value, t *Type, r *Registry) bool {
+// matchU is Match as a step of the enclosing unification (see isR): a
+// placeholder reached from inside an armed unify (`xs:[:T]` element by
+// element) keeps the chain armed, and on its count, for a compound
+// bound's own walk.
+func (g *genParamUnifier) matchU(v Value, t *Type, u *unifyChain) bool {
 	if v.Parent() != nil && v.Parent().ConformsTo(t) {
 		return true
 	}
@@ -255,9 +256,9 @@ func (g *genParamUnifier) matchR(v Value, t *Type, r *Registry) bool {
 	// v.Is doctrine): lattice bounds, predicates, disjuncts,
 	// negations, and surfaces all answer uniformly.
 	if bnode := boundNode(g.param.Bound); bnode != nil {
-		return isR(v, bnode, r)
+		return isR(v, bnode, u)
 	}
-	_, uerr := unifyWithin(v, g.param.Bound, r)
+	_, uerr := unifyWithin(v, g.param.Bound, u)
 	return uerr == nil
 }
 

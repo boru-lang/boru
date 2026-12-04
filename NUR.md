@@ -250,11 +250,11 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR531](#nur531) | `canon` of a string holding a control character is text the parser refuses: `canon 'a\x1bb'` writes the escape byte itself, and that reads back as `unprintable character inside a string` — tab, newline, return, the quote and the backslash are escaped, the other twenty-nine control characters below U+0020 are not (ADR-015) | the review of core/go as a base for command-line tools, against core/go and the shipped words (2026-12-02) |
 | [NUR533](#nur533) | `convert BigDecimal` reads `NaN`, `sNaN` and `Infinity` from a String, where the `0d` literal and the conversion from a Float refuse a decimal that is not finite: the result is a BigDecimal whose canon (`0dNaN`) no parser reads, and that is not `eq` to itself | giving the host bridge its `*apd.Decimal` lift (2026-12-03), against the CLI |
 | [NUR534](#nur534) | A big number crosses the host bridge one way only: `core.FromNative` lifts a `uint64` above the Integer range, a `*big.Int` and a `*apd.Decimal` to a BigInteger and a BigDecimal, and `core.ToNative` hands each back as the String that spells the boru literal (`"0d18446744073709551615"`) | the fix of NUR532 (2026-12-03), against core/go |
-| [NUR535](#nur535) | CRASH: a value nested very deep, or a flex map that holds itself, ends the process where Go code walks it with nothing counting the depth: after `def m (flex {a:1}) m set 'self' m drop`, each of `m unify m`, `m is m`, `m tand m`, `StructUtil.jsonify m` and `Debug.shape m` is a Go `fatal error: stack overflow` (exit 2, no boru error) — the kernel's renderers, equalities, order and copiers count and refuse with `evaluation_limit` (2026-12-04); the unifier and the walkers of the layers above do not yet | the nesting count that closed NUR528: probing what else reaches the Go stack's ceiling (2026-12-03), against the CLI |
+| [NUR535](#nur535) | CRASH: a value nested very deep, or a flex map that holds itself, ends the process where Go code walks it with nothing counting the depth: after `def m (flex {a:1}) m set 'self' m drop`, each of `StructUtil.jsonify m` and `Debug.shape m` is a Go `fatal error: stack overflow` (exit 2, no boru error) — the kernel's renderers, equalities, order and copiers count and refuse with `evaluation_limit`, and so does its unifier (`m unify m`, `m is m`, `m tand m`; 2026-12-04); the walkers of the layers above do not yet | the nesting count that closed NUR528: probing what else reaches the Go stack's ceiling (2026-12-03), against the CLI |
 | [NUR538](#nur538) | Concurrent branches that call a function of the same module run on that module's ONE registry: a fork isolates a branch from its parent and its siblings, but a function runs where it was defined — three `TimeUtil.await` branches calling one module's function are 299 data-race reports under the race detector (the module registry's engine pool, tape, args stack, def table and context stack, written from three goroutines) | the nesting count that closed NUR528: checking whose goroutine a count shared between registries belongs to (2026-12-04), against lang/go under `-race` |
 | [NUR539](#nur539) | The context written into a store it holds, or into itself through an older handle, IS written — the refusal of a store written into itself (`store_cycle`) reads layers, and each of those is another layer than the one written — and from then on the context holds itself and loses its writes: after `(context dot __sys dot fs) set s (context)`, `context set q 1 end context has 'q'` is `false`, and so it is after `def c (context) end do [ context set me c ]` | the refusal that closed NUR527: measuring which writes of a store into a store it reaches (2026-12-04), through the shipped words and core/go |
 | [NUR540](#nur540) | A store prints as Go's dump of ONE of its layers, heap addresses among it: after `context set a 1 end context set b 2`, `(context)` — and `canon` of it, an interpolation of it, a diagnostic that shows it — is `Store(&{Ideal/Store map[b:2] map[] 0x17bc93365ec0 <nil> })`: the last write alone, and another text every run | the same measuring (2026-12-04), against the CLI; the Lean specification states no print of a store for this reason |
-| [NUR541](#nur541) | A type defined inside a map literal's member is refused by the check pass, where the program runs: `{u:(def L Integer end 1)}` is `{u:1}` under `--no-check` and a `type_error` (`name part "L" … conflicts with an existing type name`) under the check — the top-frame constant fold runs the member twice and a type's name stays reserved after its binding is rolled back (NUR418). A list member, and a member with an effect, are not folded and pass | Pending — proposed: resolve by fix |
+| [NUR541](#nur541) | A type defined inside a map literal's member, or inside a loop's body, is refused by the check pass, where the program runs: `{u:(def L Integer end 1)}` is `{u:1}` under `--no-check` and a `type_error` (`name part "L" … conflicts with an existing type name`) under the check — the top-frame constant fold runs the member twice and a type's name stays reserved after its binding is rolled back (NUR418). A list member, and a member with an effect, are not folded and pass. A loop's body is the same fault at another site: `for [0 2] [ def U String ] 5` is `5` under `--no-check` and the same error under the check, the body's analysis rounds releasing no reservation either | Pending — proposed: resolve by fix |
 | [NUR542](#nur542) | `tany []` answers `Never` and `tall []` answers `Any` — the identities of their folds — where `boru describe` says of each "Errors on an empty list"; no row pins either | Pending — the maintainer's to rule |
 | [NUR543](#nur543) | An error a constructor word raises while `def` collects it is positioned at the `def`: `def X gen [T T] …` points at `def`, `def X (gen [T T] …)` at `gen`; and `gen_without_constructor` has no position in either form | Pending — proposed: resolve by fix |
 | [NUR544](#nur544) | A name read as a map literal's member at the top of a program is reported `unused_def`: `def n 3 end def m {u:n} end m` warns that `n` is never used, where the list `[n]` and a map inside a function body do not — the top-frame constant fold reads the name with the check pass off | Pending — proposed: resolve by fix |
@@ -7855,21 +7855,40 @@ slot: its wrapper says whose print and whose equality it leaves its
 values to (`core.FormatDelegating`, `core.EqualDelegating`), the walk
 reads through it on its own count, and a canon body that renders its
 value at the bound is refused with it (`core.StrictFormatter`;
-`lang/spec/edge-containers-2.tsv`). What remains, with `…` the second
-line:
+`lang/spec/edge-containers-2.tsv`).
+
+The unifier counts too (2026-12-04): every step into the pair — an
+element, a field, a child type, an alternative, a negation's inner type,
+a type's body — is a level of one count (`unifyChain`,
+`core/go/unify.go`), and a kernel rule that re-enters the unifier (a
+binding body, a disjunct, a negation, a function shape) runs as a step of
+that count, not as a unification of its own. `unify`, `is`, `tand`,
+`tall`, `tor` over two complements, `case`, a typed `def`, `make`'s field
+checks (record, class, table, a user micron), `set` on a class field and
+a generic's bound raise `evaluation_limit` for a pair nested past the
+bound, where `m unify m`, `m is m` and `m tand m` ended the process. A
+`behave` slot leaves its type's unification to the rule beneath it
+(`core.UnifyDelegating`), and a `behave unify` body refused at the bound
+refuses the unification that ran it (`lang/spec/edge-containers-2.tsv`,
+`lang/go/native/unify_depth_words_test.go`). What remains, with `…` the
+second line:
 
 ```
-… m unify m                                              → fatal error: stack overflow      (exit status 2)
-… m is m                                                 → the same
-… m tand m                                               → the same
-… import 'boru:struct-util' StructUtil.jsonify m         → the same
+… import 'boru:struct-util' StructUtil.jsonify m         → fatal error: stack overflow      (exit status 2)
 … import 'boru:debug' Debug.shape m                      → the same
 … size (sort [m m])                                      → 2
 ```
 
-- **the unifier** and what is built on it — `unify`, `is`, `tand`,
-  `tor`, `case`, `convert`, the types of a `fn`'s parameters — walks a
-  value, and a type, with nothing counting;
+- **the unifier's lenient sites**, where a unification is one test
+  among others and a refusal reads as a no (counted,
+  `ValueDepthRefusals`): a signature's parameter types (dispatch tries
+  the next signature), a function's declared returns, a typed
+  container's element writes (`set`, `push`, a merge — the write is
+  refused as a `type_error`), `TypeUtil.merge`, a record's `extends`,
+  case exhaustiveness and the check pass. And `is` compares what the
+  unification gave back with the value by deep equality, so `x is
+  [:Any]`, `x` nested past the bound, is refused where the unification
+  answered;
 - **the layers above the kernel** have walkers of their own:
   `boru:struct-util` (`clone`, `merge`, `walk`, `inject`, `transform`,
   `validate`, `jsonify`, …), `boru:emitlang`, `boru:parselang`,
@@ -7890,18 +7909,18 @@ line:
   (`disjunctAltLess`) ties two that each nest past the bound; and
   `core.RebuildXmlFromTmpl`, exported and called by nothing, fills a
   hole with the marker;
-- a chain of `behave canon/q` bodies over values of DIFFERENT types
-  starts a count in each body (the body's `canon` is a walk of its
-  own); a type's body is entered once in a walk, so the chain is as
-  long as the program has such types.
+- a chain of `behave canon/q` or `behave unify/q` bodies over values
+  of DIFFERENT types starts a count in each body (the body's `canon`,
+  or `unify`, is a walk of its own); a type's body is entered once in a
+  walk, so the chain is as long as the program has such types.
 
 Each crash takes about two seconds and a gigabyte. No row can pin one:
 the harness that ran the row would die with it.
 
-**Proposed verdict:** resolve by fix, in the two steps that remain — the
-count threaded through the unifier, then the walkers and the answering
-words of the layers above, with a test that runs every word over such a
-value in a child process and holds it to an error. A write that makes a
+**Proposed verdict:** resolve by fix, in the step that remains — the
+walkers and the answering words of the layers above, and the unifier's
+lenient sites, with a test that runs every word over such a value in a
+child process and holds it to an error. A write that makes a
 container hold itself could be refused where it is made as well (as a
 store's `set` refuses `store_cycle`); that is the maintainer's to rule,
 and the count is needed under either rule, for the value nested deep
@@ -8066,7 +8085,7 @@ store (NUR018).
 
 ---
 
-## NUR541 — a type defined inside a map literal's member is refused by the check pass, where the program runs {#nur541}
+## NUR541 — a type defined inside a map literal's member, or a loop's body, is refused by the check pass, where the program runs {#nur541}
 
 **Status:** Pending · **Recorded:** 2026-12-04 · measured on the CLI (lang/go) · loud (a `type_error` from the check pass, on a program whose run has none)
 
@@ -8103,10 +8122,28 @@ releases the reservations with its bindings
 does not. NUR544 is the fold's other fault. No spec row defines a type
 inside a member.
 
-**Proposed verdict:** resolve by fix — the fold's two runs release the
-type parts they reserved, as a function body's analysis does; and with
-NUR418 fixed (a part is reserved while a binding holds it) there is
-nothing left to release.
+A loop's body is the same fault at another site (found 2026-12-04,
+building a type nested past the depth bound for NUR535's rows): the pass
+analyses a `for` or `while` body in rounds until the bindings it leaves
+settle (`check/go/carrier.go` `AnalyseLoopBody`), takes back what a round
+bound before the next, and keeps the type parts the round reserved, so
+the next round is refused the name — whether or not the loop would run:
+
+```
+for [0 2] [ def U String ] 5                   → 5          (boru --no-check)
+                                               → check: [error] branch_error: branch analysis error: [boru/type_error]: type: name part "U" in "U" conflicts with an existing type name
+def T Integer for [0 2] [ def T String ] 5     → the same two answers
+def T Integer while [false] [ def T String ] 5 → the same two answers
+```
+
+No spec row defines a type in a loop's body; NUR535's rows that would
+(a type nested past the bound, `def T [:T]` in a `for`) are Go tests on
+the plain run instead (`lang/go/native/unify_depth_words_test.go`).
+
+**Proposed verdict:** resolve by fix — the fold's two runs, and a loop
+body's rounds, release the type parts they reserved, as a function
+body's analysis does; and with NUR418 fixed (a part is reserved while a
+binding holds it) there is nothing left to release.
 
 ---
 

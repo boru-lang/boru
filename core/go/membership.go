@@ -74,7 +74,8 @@ func matchMembership(v Value, t *Type, prev TypeBehavior, member func(Value) boo
 //
 // admit returns (output, matched, err): output is the value to yield on a
 // match — the candidate itself for a Go predicate, or RunPredicate's
-// result for a boru one.
+// result for a boru one. An error admit returns is the failure's Err, so
+// a refusal a predicate body met is the unification's (unifyChain).
 func unifyMembership(a, c Value, typeName string, admit func(Value) (Value, bool, error)) (Value, *UnifyError) {
 	aConc, cConc := IsConcrete(&a), IsConcrete(&c)
 	if aConc == cConc {
@@ -88,7 +89,7 @@ func unifyMembership(a, c Value, typeName string, admit func(Value) (Value, bool
 	}
 	out, matched, err := admit(candidate)
 	if err != nil {
-		return Value{}, &UnifyError{Reason: typeName + ": " + err.Error(), A: a, B: c}
+		return Value{}, &UnifyError{Reason: typeName + ": " + err.Error(), A: a, B: c, Err: err}
 	}
 	if matched {
 		return out, nil

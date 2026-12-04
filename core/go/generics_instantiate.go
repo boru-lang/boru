@@ -444,7 +444,13 @@ func InstantiateSchema(r *Registry, info *TypeSchemaInfo, args []Value) (Value, 
 		// lattice folds in unifyInner handle the literal-vs-literal
 		// case).
 		if p.HasBound {
-			if _, uerr := UnifyExplainR(p.Bound, arg, r); uerr != nil {
+			_, uerr := UnifyExplainR(p.Bound, arg, r)
+			if uerr.refused() {
+				// The argument and the bound nest together past
+				// MaxValueDepth: the bound is not decided (NUR535).
+				return Value{}, ValueTooDeep("")
+			}
+			if uerr != nil {
 				return Value{}, &BoruError{
 					Code: "constraint_violation",
 					Detail: fmt.Sprintf("of: type argument %s for parameter %s does not satisfy its bound %s",

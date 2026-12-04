@@ -1243,8 +1243,14 @@ func DefTypedHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) (
 	// type-name child (`def xs:[:Foo]`) that only the registry can
 	// resolve (NUR060) — the registry-free Unify degraded it to an
 	// Atom and declined every value.
-	unified, ok := UnifyR(body, constraint, r)
-	if !ok {
+	unified, uerr := UnifyExplainR(body, constraint, r)
+	if uerr != nil {
+		// A body and a type nested together past MaxValueDepth were not
+		// decided: the def is refused with the limit, on either lane,
+		// rather than with a verdict made up at it (NUR535).
+		if IsValueTooDeep(uerr) {
+			return nil, ValueTooDeep("")
+		}
 		if r.Check.IsActive() {
 			// Same mirror discipline as the refine-ancestor arm above
 			// (NUR058): exactly-known operands stamp RuntimeMirror; a

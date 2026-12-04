@@ -827,7 +827,12 @@ fatal — no `recover()` catches it, so it ends the host's process (NUR535).
   code which can be refused (a canon body) implements `StrictFormatter`: the
   walk calls `FormatStrict`, and its error is the refusal and nothing else.
   An eq or deq body (`ExactEqualer`, `DeepEqualer`) refused at the bound
-  stops the equality walk; any other error declines, as before.
+  stops the equality walk; any other error declines, as before. The
+  unifier reads a wrapper the same way: one whose Unify is the Behavior
+  beneath it implements `UnifyDelegating`, and the kernel's rule runs as a
+  step of the unification that reached it; any other Unifier is a leaf, and
+  one that fails because something it ran was refused says so in its
+  error's `Err` (the chain stops).
 - **Two forms, by who reads the answer.** With no error to return
   (`Value.String`, `CanonValue`, `DeepEqual`, `FormatForPrint`, `ToNative`)
   a refused walk gives a defined answer that says nothing about the value —
@@ -847,8 +852,27 @@ fatal — no `recover()` catches it, so it ends the host's process (NUR535).
   and intern names; `StoreKey`'s spelling of a key that is not a scalar
   does not keep it yet (NUR535).
 
-The unifier and the walkers above the kernel do not carry the count yet;
-NUR535 lists what remains.
+**The unifier counts on the same bound** (`unifyChain`, `unify.go`):
+every step into the pair — an element, a field, a child type, an
+alternative, a negation's inner type, a type's body — is a level, and a
+kernel Unifier whose rule re-enters the unifier (a binding body, a
+disjunct, a negation, a function shape) is handed the chain
+(`unifyRoute`, `matchRoute`) and runs as a step of it, never as a
+unification of its own: one that started from zero at each turn of a
+value that holds itself would never stop. A pair past the bound is
+refused whole (`unifyRefused`): `UnifyExplainR`'s error is the
+`evaluation_limit` refusal (`IsValueTooDeep` reads it), and the forms with
+no error (`Unify`, `UnifyR`, `TandValues`, a Behavior's `Match`) answer
+no and count it. The words whose answer IS a unification take the error
+— `unify`, `is`, `tand`, `tall`, `tor` over two complements (its answer
+is their intersection's complement), `case`, a typed `def`, `make`'s
+field checks, `set` on a class field, a generic's bound. A failure's path
+keeps its outermost 64 segments (`withPath`): a path grown a segment at a
+time through ten thousand levels was a quadratic copy.
+
+The walkers above the kernel, and the sites where a unification is one
+test among others (dispatch, a declared return, a typed container's
+write), do not refuse yet; NUR535 lists what remains.
 
 ## Value's Method Surface Is Deliberately Tiny
 

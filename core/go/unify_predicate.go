@@ -49,6 +49,15 @@ type PredicateUnifier struct {
 func (*PredicateUnifier) ContentMembership() {}
 
 func (p *PredicateUnifier) Match(v Value, t *Type) bool {
+	var u unifyChain
+	return p.matchU(v, t, &u) && !u.over
+}
+
+// matchU is Match as a step of the enclosing unification. The body runs
+// on the engine — a leaf of the chain, not a step of it — and a refusal it
+// raised is the chain's (see isR): the test was not decided, so the
+// unification that asked it is refused, not answered false.
+func (p *PredicateUnifier) matchU(v Value, t *Type, u *unifyChain) bool {
 	// A check-mode CARRIER of the predicate's input type is ADMITTED: the
 	// value it stands for may or may not satisfy the body, and only the run
 	// can tell. The lattice walk matchMembership defers a carrier to says
@@ -80,6 +89,9 @@ func (p *PredicateUnifier) Match(v Value, t *Type) bool {
 		}
 		// Gate 2: run the predicate body.
 		_, matched, err := p.registry.RunPredicate(p.constraint, v)
+		if IsValueTooDeep(err) {
+			u.stop()
+		}
 		return err == nil && matched
 	})
 }
