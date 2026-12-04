@@ -20,7 +20,11 @@ func assertEqualHandler(args []native.Value, _ map[string]native.Value, _ []nati
 	// args[0] is the forward / first arg (expected), args[1] is the
 	// second (actual). Print order: "expected X, got Y".
 	expected, actual := args[0], args[1]
-	if !native.ValuesEqual(expected, actual) {
+	same, err := native.ValuesEqualStrict(expected, actual)
+	if err != nil {
+		return nil, err
+	}
+	if !same {
 		return nil, r.BoruError("assertion_failure",
 			fmt.Sprintf("Assert.equal: expected %s, got %s",
 				native.FormatForPrint(expected),
@@ -31,7 +35,11 @@ func assertEqualHandler(args []native.Value, _ map[string]native.Value, _ []nati
 }
 
 func assertNotEqualHandler(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
-	if native.ValuesEqual(args[0], args[1]) {
+	same, err := native.ValuesEqualStrict(args[0], args[1])
+	if err != nil {
+		return nil, err
+	}
+	if same {
 		return nil, r.BoruError("assertion_failure",
 			fmt.Sprintf("Assert.not-equal: both sides equal %s",
 				native.FormatForPrint(args[0])),

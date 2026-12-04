@@ -155,7 +155,7 @@ var unflaggedPins = map[string]int{
 	"class.tsv":             1,
 	"compare-restrict.tsv":  2,
 	"control.tsv":           1,
-	"edge-containers-2.tsv": 30, // 5 -> 14 (2026-12-04, NUR535): the value-depth rows, and two of a type with a `behave` slot. A value is nested past the bound by the rounds of a loop, or holds itself through a write in place, and is refused where a word walks it; the check pass runs no loop and writes no container, so it sees no value to refuse. 14 -> 22 (2026-12-04, NUR535): the unifier's rows, refused by unify, is, tand, tall and case for the same reason. 22 -> 27 (2026-12-04, NUR535): the rows of the kernel's other walks — a fn's computed record pattern, the captures of a computed fn or lambda body, the deep copy, a class's default — refused for the same reason. 27 -> 30 (2026-12-04, NUR535): a Micron and a Patrun that hold themselves through a flex map, refused by deq and cmp for the same reason.
+	"edge-containers-2.tsv": 37, // 5 -> 14 (2026-12-04, NUR535): the value-depth rows, and two of a type with a `behave` slot. A value is nested past the bound by the rounds of a loop, or holds itself through a write in place, and is refused where a word walks it; the check pass runs no loop and writes no container, so it sees no value to refuse. 14 -> 22 (2026-12-04, NUR535): the unifier's rows, refused by unify, is, tand, tall and case for the same reason. 22 -> 27 (2026-12-04, NUR535): the rows of the kernel's other walks — a fn's computed record pattern, the captures of a computed fn or lambda body, the deep copy, a class's default — refused for the same reason. 27 -> 30 (2026-12-04, NUR535): a Micron and a Patrun that hold themselves through a flex map, refused by deq and cmp for the same reason. 30 -> 37 (2026-12-04, NUR535): the words whose answer is an order or an equality — sort, grade, sortby and teq — refused for the same reason.
 	"edge-containers-3.tsv": 5,
 	"edge-dispatch-2.tsv":   0,
 	// 3 -> 6: the three string-option leniency rows became ERROR rows when
@@ -308,9 +308,10 @@ var unflaggedPins = map[string]int{
 	// (runs < 1, max-shrinks < 0) are RUNTIME value checks — the
 	// signature slots are plain Integer, so the checker cannot see
 	// the domain statically.
-	"module-test.tsv": 5, // 3 -> 5 (2026-09-25, NUR081): two `Test.skip` count rows raise range_error at run time, a value contract the checker does not model
+	"module-test.tsv": 7, // 3 -> 5 (2026-09-25, NUR081): two `Test.skip` count rows raise range_error at run time, a value contract the checker does not model. 5 -> 7 (2026-12-04, NUR535): Assert.equal and Assert.not-equal refuse two values past the depth bound at run time; the check pass runs no loop, so it sees no such value
 
 	"module-time.tsv":      2,
+	"module-type.tsv":      2, // 0 -> 2 (2026-12-04, NUR535): TypeUtil.exclude and TypeUtil.extract refuse two alternatives past the depth bound at run time; the check pass runs no loop, so it sees no such value
 	"module-tui.tsv":       6, // 5 -> 6 (2026-12-04, NUR535): Tui.focusable refuses a widget that is its own child as it walks the tree, at run time
 	"module-vault-tui.tsv": 1,
 	"module-vault.tsv":     45, // 43 -> 45 (2026-12-04, NUR535): an option with a value reaches the backend lookup, and one holding a map that holds itself is refused before it, both at run time; the check pass writes no container

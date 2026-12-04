@@ -104,22 +104,24 @@ func typeBodyArg(v native.Value, opName string, r *native.Registry) (native.Valu
 //
 // Structural type bodies (record/disjunct/object) fall back to
 // strict equality — set-algebra over those is reserved for future
-// work.
-func altSubtypes(alt, target native.Value) bool {
+// work. Two bodies whose comparison would walk past MaxValueDepth are
+// refused, `evaluation_limit`: the word's answer is which alternatives
+// are equal, and the lenient form would find none (NUR535).
+func altSubtypes(alt, target native.Value) (bool, error) {
 	if native.IsBareTypeNode(&alt) && native.IsBareTypeNode(&target) {
 		aNode := &alt
 		tNode := &target
 		for d := aNode; d != nil; d = d.Parent() {
 			if core.IDOf(d) != "" && core.IDOf(tNode) != "" && core.IDOf(d) == core.IDOf(tNode) {
-				return true
+				return true, nil
 			}
 			if d == tNode { //covergate:allow module provably-invariant / grammar-defensive guard (§modules)
-				return true
+				return true, nil
 			}
 		}
-		return false
+		return false, nil
 	}
-	return native.ValuesEqual(alt, target)
+	return native.ValuesEqualStrict(alt, target)
 }
 
 // (typedTypeList helper removed: returning regular Lists from the
@@ -275,7 +277,11 @@ var typeModuleNatives = []native.NativeFunc{
 						// Drop alt if it equals or is a subtype of any
 						// remove-set member — matches TypeScript's
 						// `Exclude<T,U>` "remove subtypes of U" semantic.
-						if altSubtypes(alt, rm) {
+						sub, err := altSubtypes(alt, rm)
+						if err != nil {
+							return nil, err
+						}
+						if sub {
 							drop = true
 							break
 						}
@@ -319,7 +325,11 @@ var typeModuleNatives = []native.NativeFunc{
 						// Keep alt if it equals or is a subtype of any
 						// keep-set member — matches TypeScript's
 						// `Extract<T,U>` "keep subtypes of U" semantic.
-						if altSubtypes(alt, k) {
+						sub, err := altSubtypes(alt, k)
+						if err != nil {
+							return nil, err
+						}
+						if sub {
 							kept = append(kept, alt)
 							break
 						}

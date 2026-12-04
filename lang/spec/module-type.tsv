@@ -35,6 +35,9 @@ import "boru:type-util"  TypeUtil.brand userid/q Integer	brand:userid	tagged nom
 # exclude / extract — TypeScript-style set difference / intersection (infix form: target op what)
 import "boru:type-util"  (Integer tor String) TypeUtil.exclude String	Integer	remove String from the disjunct
 import "boru:type-util"  (Integer tor String) TypeUtil.extract Integer	Integer	keep only the Integer alternative
+import "boru:type-util"  def d 1 for [0 10000] [ def d [d] ] size ((d tor String) TypeUtil.extract (d tor Boolean))	1	an alternative is matched by equality, read to the depth bound: d, a list of one
+import "boru:type-util"  def d 1 for [0 10001] [ def d [d] ] (d tor String) TypeUtil.extract (d tor Boolean)	ERROR:the value nests deeper than 10000 levels	…and an equality past it is refused (it answered Never)
+import "boru:type-util"  def d 1 for [0 10001] [ def d [d] ] (d tor String) TypeUtil.exclude (d tor Boolean)	ERROR:the value nests deeper than 10000 levels	…in `exclude` too (it kept d)
 # lca — least common ancestor in the lattice
 import "boru:type-util"  TypeUtil.lca Integer Float	Number	common supertype of Integer and Float
 # merge — combine two record types (infix form: a op b)

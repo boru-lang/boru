@@ -148,6 +148,23 @@ def m (flex {a:1}) m set 'self' m drop m deq m	ERROR:the value nests deeper than
 def m (flex {a:1}) m set 'self' m drop m deq {a:1}	false	…but a map of another size is told apart at the first level
 def m (flex {a:1}) m set 'self' m drop do [print m] error [dot code]	evaluation_limit/q	`print` raises, and writes nothing
 
+# A word whose answer is an ORDER or an EQUALITY reads it the same way.
+# `sort`, `grade` and `sortby` order by print what the order cannot, and
+# every value past the bound prints as the one marker; `teq` compared two
+# type bodies by the form that finds them unequal. Until 2026-12-04 each
+# answered: the sorts as if the values were equal, `teq` false.
+def x 1 for [0 10000] [ def x [x] ] size (sort [x x])	2	`sort` orders a pair at the bound, read to its end
+def x 1 for [0 10001] [ def x [x] ] sort [x x]	ERROR:the value nests deeper than 10000 levels	…and refuses a pair one level deeper
+def x 1 for [0 10001] [ def x [x] ] sort {a:x b:x}	ERROR:the value nests deeper than 10000 levels	…and a map whose values are such a pair
+def x 1 for [0 10001] [ def x [x] ] (sort [x 1]) get 0	1	…but a pair whose order is settled above the bound is sorted: a list after an integer
+def m (flex {a:1}) m set 'self' m drop sort [m m]	ERROR:the value nests deeper than 10000 levels	…and two maps that hold themselves are refused
+import "boru:array-util" def x 1 for [0 10000] [ def x [x] ] ArrayUtil.grade [x x]	[0 1]	`grade` orders a pair at the bound
+import "boru:array-util" def x 1 for [0 10001] [ def x [x] ] ArrayUtil.grade [x x]	ERROR:the value nests deeper than 10000 levels	…and refuses one a level deeper
+import "boru:array-util" def x 1 for [0 10001] [ def x [x] ] ArrayUtil.sortby [x x] [1 2]	ERROR:the value nests deeper than 10000 levels	…and so does `sortby`
+import "boru:array-util" def x 1 for [0 10001] [ def x [x] ] ArrayUtil.sortby $.k [{k:x} {k:x}]	ERROR:the value nests deeper than 10000 levels	…by a reach too
+def x 1 for [0 9000] [ def x [x] ] (x tor String) teq (x tor String)	true	`teq` reads two type bodies nine thousand levels deep
+def x 1 for [0 10001] [ def x [x] ] (x tor String) teq (x tor String)	ERROR:the value nests deeper than 10000 levels	…and refuses two past the bound
+
 # A type's `behave` slot leaves the print and the equality of its values to
 # the type beneath it, and a walk reads through the slot on its own count.
 # (Until 2026-12-04 a value that held itself through such a type was the
