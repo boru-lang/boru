@@ -157,7 +157,9 @@ func TestTypeParamNodesAndBounds(t *testing.T) {
 	}
 	// AttachGenBound retrofits a bound onto a provisional node.
 	late := MintTypeParam(r, GenParam{Name: "L"})
-	AttachGenBound(r, late, GenParam{Name: "L", HasBound: true, Bound: NewTypeLiteral(TString)})
+	if err := AttachGenBound(r, late, GenParam{Name: "L", HasBound: true, Bound: NewTypeLiteral(TString)}); err != nil {
+		t.Fatalf("AttachGenBound: %v", err)
+	}
 	if IsUnconstrainedTypeParam(late) {
 		t.Error("AttachGenBound did not land the bound")
 	}

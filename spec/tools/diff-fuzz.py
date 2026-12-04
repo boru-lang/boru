@@ -650,13 +650,17 @@ TYPE_BODIES = {"Foo": ["d( Integer String )", "d( Integer String )", "d( 1 2 )",
                       "( genq [q T p( U extendsq T ) ] recq [q {q a: T } {q b: U } ] )",
                       "( genq [q p( T extendsq 5 ) ] recq [q {q a: T } ] )",
                       # a bound that holds its OWN parameter, inside a
-                      # container. (Never with no container in between —
-                      # `T extendsq T`, `d( T … )`, a complement of `T`:
-                      # the kernel overflows its stack, NUR498, and the
-                      # probe dies with it)
+                      # container
                       "( genq [q p( T extendsq [: T ] ) ] recq [q {q a: T } ] )",
                       "( genq [q p( T extendsq {: T } ) ] classq {q value: T } )",
-                      "( genq [q p( T extendsq [: d( T Integer ) ] ) ] recq [q {q a: T } ] )"],
+                      "( genq [q p( T extendsq [: d( T Integer ) ] ) ] recq [q {q a: T } ] )",
+                      # and one that comes back to it with nothing in
+                      # between, or is a type under it: refused where it is
+                      # declared (`bound_cycle`), so the name stays unbound
+                      "( genq [q p( T extendsq T ) ] recq [q {q a: T } ] )",
+                      "( genq [q p( T extendsq d( T Integer ) ) ] recq [q {q a: T } ] )",
+                      "( genq [q p( T extendsq d( ( refineq T ) ) ) ] classq {q value: T } )",
+                      "( genq [q p( T extendsq d( [: T ] Integer ) ) ] recq [q {q a: T } ] )"],
                # and with a DEFAULT: alone, after a bound, naming an earlier
                # parameter; `(T)` is the bare parameter
                "Gd": ["( genq [q p( T defaultq Integer ) ] classq {q value: T } )",
@@ -1151,8 +1155,10 @@ def gen_program(rng, max_len):
                            ["p(", "G", "defaultq", "Integer", ")"], ["G", "p(", "H", "extendsq", "G", ")"],
                            ["p(", "G", "extendsq", "Number", ")", "p(", "H", "defaultq", "G", ")"],
                            # a bound that holds its own parameter, inside a
-                           # container (never bare: NUR498)
-                           ["p(", "G", "extendsq", "[:", "G", "]", ")"], ["p(", "G", "extendsq", "{:", "G", "}", ")"]])
+                           # container; and one that comes back to it bare,
+                           # which is refused (`bound_cycle`)
+                           ["p(", "G", "extendsq", "[:", "G", "]", ")"], ["p(", "G", "extendsq", "{:", "G", "}", ")"],
+                           ["p(", "G", "extendsq", "d(", "G", "Integer", ")", ")"]])
         spec = []
         for _ in range(rng.choice([1, 1, 1, 2])):
             params = rng.choice([["x:G"], ["x:G"], ["G"], ["x:G", "y:G"], ["x:G", "n:Integer"], ["{:", "G", "}"],

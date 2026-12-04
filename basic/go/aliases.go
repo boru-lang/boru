@@ -593,8 +593,8 @@ func CommonAncestorType(a *core.Type, b *core.Type) *core.Type { return core.Com
 func NewTypeSchema(t *core.Type, info *core.TypeSchemaInfo) core.Value {
 	return core.NewTypeSchema(t, info)
 }
-func AttachGenBound(r *core.Registry, node *core.Type, p core.GenParam) {
-	core.AttachGenBound(r, node, p)
+func AttachGenBound(r *core.Registry, node *core.Type, p core.GenParam) error {
+	return core.AttachGenBound(r, node, p)
 }
 func TypeParamName(t *core.Type) string                      { return core.TypeParamName(t) }
 func SchemaInfoOf(t *core.Type) (*core.TypeSchemaInfo, bool) { return core.SchemaInfoOf(t) }

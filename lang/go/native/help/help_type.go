@@ -193,11 +193,19 @@ func init() {
 			"loudly at `of` (constraint_violation). The bound is any type: a " +
 			"lattice type (Number), a refinement ((Integer gt 0)), a disjunction, " +
 			"a negation, or a surface (membership = explicit `exposes` " +
-			"conformance). Only meaningful inside a gen parameter entry.",
+			"conformance). A bound may hold its own parameter inside a " +
+			"container, a record, a class or a function shape — " +
+			"`(T extends [:T])`. One that comes back to the parameter with " +
+			"nothing in between — `(T extends T)`, `(T extends (T tor Integer))`, " +
+			"a complement of it — or that is a type under it — " +
+			"`(T extends (refine T))` — is refused where it is declared " +
+			"(bound_cycle). Only meaningful inside a gen parameter entry.",
 		Examples: []string{
 			`def Sorted gen [(T extends Number)] refine Record [items:[:T]]`,
 			`Sorted of [Integer] ; # ok — Integer is a Number`,
 			`Sorted of [String] ; # ERROR constraint_violation`,
+			`def Nest gen [(T extends [:T])] refine Record [a:T] ; # ok — a bound that holds T`,
+			`def Loop gen [(T extends (T tor Integer))] refine Record [a:T] ; # ERROR bound_cycle`,
 		},
 	})
 

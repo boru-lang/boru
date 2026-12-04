@@ -3742,6 +3742,39 @@ run ; def f ( genq [q p( T extendsq [: d( T Integer ) ] ) ] fn [q [q x:T ] [q An
 run ; def f ( genq [q p( T extendsq [: d( T Integer ) ] ) ] fn [q [q x:T ] [q Any ] [q x ] ] ) ; f [ [ [ 1 ] ] ]	(quote [[[1]]])	ERROR:undefined_word	three levels in
 run ; def f ( genq [q p( T extendsq [: d( T Integer ) ] ) ] fn [q [q x:T ] [q Any ] [q x ] ] ) ; f [ 'x' ]	ERROR:signature_error	ERROR:undefined_word	a string is neither
 
+# --- a bound that comes back to its own parameter ----------------------------------
+# A parameter asks its bound whether it admits a value. A bound that REACHES the
+# parameter with no container in between — the parameter itself, a union with it, a
+# complement of it, a named type whose content is one of these — asks the parameter
+# back about the same value, and a bound whose node is UNDER the parameter — a newtype
+# of it — would make the parameter its own ancestor. Both are refused where the bound
+# is declared — `bound_cycle` — and nothing is attached. (Until 2026-12-04 the kernel
+# kept such a bound; asking it overflowed the stack or never returned, and either ended
+# the process: NUR498.) A typed container in between ends the reach, as the section
+# above has it. core/ts has no generics.
+run genq [q p( T extendsq T ) ] recq [q {q a: T } ]	ERROR:bound_cycle	ERROR:undefined_word	A PARAMETER IS NOT ITS OWN BOUND
+run genq [q p( T extendsq d( T Integer ) ) ] recq [q {q a: T } ]	ERROR:bound_cycle	ERROR:undefined_word	NOR A UNION WITH IT AMONG THE ALTERNATIVES: a value that is no Integer is put to `T`, which puts it to the bound
+run genq [q p( T extendsq d( Integer T ) ) ] recq [q {q a: T } ]	ERROR:bound_cycle	ERROR:undefined_word	wherever it stands among them
+run genq [q p( T extendsq d( Integer d( String T ) ) ) ] recq [q {q a: T } ]	ERROR:bound_cycle	ERROR:undefined_word	and however deep in the unions
+run genq [q p( T extendsq d( ( notq T ) ) ) ] recq [q {q a: T } ]	ERROR:bound_cycle	ERROR:undefined_word	NOR A COMPLEMENT OF IT (a union of one alternative is that alternative): what is no `T` is asked of `T`
+run genq [q p( T extendsq d( Integer ( notq T ) ) ) ] recq [q {q a: T } ]	ERROR:bound_cycle	ERROR:undefined_word	a complement among a union's alternatives
+run genq [q p( T extendsq d( Integer ( notq d( String T ) ) ) ) ] recq [q {q a: T } ]	ERROR:bound_cycle	ERROR:undefined_word	and a union inside a complement inside a union
+run genq [q p( T typeq X d( T Integer ) ; extendsq X ) ] recq [q {q a: T } ]	ERROR:bound_cycle	ERROR:undefined_word	A NAME FOR SUCH A TYPE IS READ THROUGH: the entry is run with the placeholder bound, so it may define the union it then names
+run genq [q p( T typeq X d( T Integer ) ; extendsq d( X String ) ) ] recq [q {q a: T } ]	ERROR:bound_cycle	ERROR:undefined_word	and the name among a union's alternatives
+run genq [q p( T extendsq d( ( refineq T ) ) ) ] recq [q {q a: T } ]	ERROR:bound_cycle	ERROR:undefined_word	A NEWTYPE OF THE PARAMETER IS UNDER IT: the parameter is placed under its bound, and would be its own ancestor
+run genq [q p( T extendsq d( ( refineq ( refineq T ) ) ) ) ] recq [q {q a: T } ]	ERROR:bound_cycle	ERROR:undefined_word	to any depth
+run genq [q T p( U extendsq d( T U ) ) ] recq [q {q a: T } {q b: U } ]	ERROR:bound_cycle	ERROR:undefined_word	each parameter is tested against ITSELF: the second reaches itself here
+run genq [q T p( U extendsq T ) p( V extendsq d( U V ) ) ] recq [q {q a: T } ]	ERROR:bound_cycle	ERROR:undefined_word	and the third here
+run genq [q T p( U extendsq d( T Integer ) ) ] recq [q {q a: T } {q b: U } ]	Type(&{ [{T  false  false {0 0 } T} {U Integer tor T true  false {0 0 } U}] record{a:T b:U} 0 Type})	ERROR:undefined_word	a union with ANOTHER parameter is no cycle: `T` has no bound to ask back
+run genq [q p( T extendsq [: T ] ) p( U extendsq d( T Integer ) ) ] recq [q {q a: T } {q b: U } ]	Type(&{ [{T [:T] true  false {0 0 } T} {U Integer tor T true  false {0 0 } U}] record{a:T b:U} 0 Type})	ERROR:undefined_word	nor where that parameter's own bound holds it in a container
+run genq [q p( T extendsq d( T Integer ) defaultq Integer ) ] recq [q {q a: T } ]	ERROR:bound_cycle	ERROR:undefined_word	a default beside the bound changes nothing
+run genq [q p( T extendsq d( T Integer ) ) ] classq {q a: T }	ERROR:bound_cycle	ERROR:undefined_word	THE REFUSAL IS `gen`'s, whatever constructor follows: a class
+run ; def f ( genq [q p( T extendsq d( T Integer ) ) ] fn [q [q x:T ] [q Any ] [q x ] ] ) ; f 5	ERROR:bound_cycle	ERROR:undefined_word	a function — refused where it is declared, though `5` would have been answered
+run ; typeq B ( genq [q p( T extendsq d( T Integer ) ) ] recq [q {q a: T } ] ) ; makeq B { a: 5 }	ERROR:bound_cycle	ERROR:undefined_word	and a named schema: the name is never bound
+run ; def f ( genq [q p( T extendsq d( [: T ] Integer ) ) ] fn [q [q x:T ] [q Any ] [q x ] ] ) ; f 5	5	ERROR:undefined_word	THE PARAMETER INSIDE A CONTAINER AMONG THE ALTERNATIVES IS NO CYCLE: a number, or a list of such
+run ; def f ( genq [q p( T extendsq d( [: T ] Integer ) ) ] fn [q [q x:T ] [q Any ] [q x ] ] ) ; f [ [ ] 1 ]	(quote [[] 1])	ERROR:undefined_word	each member is asked, one level in
+run ; def f ( genq [q p( T extendsq d( [: T ] Integer ) ) ] fn [q [q x:T ] [q Any ] [q x ] ] ) ; f 'x'	ERROR:signature_error	ERROR:undefined_word	and a string is neither
+
 # --- a table type as the source of a record ----------------------------------------
 run makeq ( recq [q {q } ] ) ( tableq ( recq [q {q a: Integer } ] ) )	{}	ERROR:undefined_word	NUR461: TO A RECORD TYPE A TABLE TYPE IS A LIST OF NO VALUES — it sits at `List` — so a record of no fields is made of it
 run makeq ( recq [q {q a: Integer } ] ) ( tableq ( recq [q {q a: Integer } ] ) )	ERROR:make_error	ERROR:undefined_word	NUR461: and a record of one field counts none where it wants one

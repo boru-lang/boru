@@ -94,16 +94,19 @@ def boundNode? : Value → Option TypeId
   | _ => none
 
 /-- DOES A BOUND REACH THE PARAMETER AT `path` WITHOUT PASSING THROUGH A
-    CONTAINER: the bound is the parameter, or a union with it among the
-    alternatives, or a complement of it — to any depth of unions and
-    complements. Asking such a bound whether it admits a value asks the
-    parameter, which asks the bound: a question with no end, which the
-    kernel answers by overflowing its stack (NUR498). A typed container
-    in between ends it — each step in takes a member of the value, and a
-    value has finitely many — so `T extends [:T]` is a bound that can be
-    asked. -/
+    CONTAINER (core/go `boundReachesParam`): the bound is the parameter;
+    or a union with it among the alternatives; or a complement of it; or
+    a named type whose content is one of these; or ANOTHER parameter
+    whose own bound is — to any depth of them. Asking such a bound
+    whether it admits a value asks the parameter about that same value,
+    which asks the bound: a question with no end. A typed container, a
+    record, a class or a function shape in between ends it — each step in
+    takes a part of the value, and a value has finitely many — so
+    `T extends [:T]` is a bound that can be asked. A newtype of the
+    parameter ends it too: a newtype is asked by its tag alone. -/
 def reachesUnguarded (path : TypeId) : Value → Bool
-  | .named p (.typeParam _ _ _) => p == path
+  | .named p (.typeParam _ b hb) => p == path || (hb && reachesUnguarded path b)
+  | .named _ body => reachesUnguarded path body
   | .disjunct alts | .enumOf alts => anyReaches path alts
   | .negation inner => reachesUnguarded path inner
   | _ => false
@@ -111,6 +114,13 @@ where
   anyReaches (path : TypeId) : List Value → Bool
     | [] => false
     | v :: vs => reachesUnguarded path v || anyReaches path vs
+
+/-- IS A BOUND'S NODE THE PARAMETER AT `path`, OR A TYPE UNDER IT — a
+    newtype of the parameter, to any depth. A parameter is placed under
+    its bound's node (`genEntry`); under such a bound it would be its own
+    ancestor. -/
+def boundUnder (path : TypeId) (bound : Value) : Bool :=
+  (boundNode? bound).any (conforms · path)
 
 /-- `T extends C` (basic's `ExtendsHandler`): a parameter's spec with a
     BOUND. The left side is a placeholder — so the word means something
@@ -157,12 +167,16 @@ abbrev Runner := List Value → Defs → Except BoruError (List Value × Defs)
     the reference inside the bound is the parameter itself
     (`paramAdmits`).
 
+    A BOUND THAT COMES BACK TO ITS OWN PARAMETER IS REFUSED
+    (`bound_cycle`), before anything is attached: one that reaches the
+    parameter with no container in between (`reachesUnguarded`) — asking
+    it would never end — and one whose node is under the parameter
+    (`boundUnder`) — the parameter would be its own ancestor.
+
     Answers the name bound, the spec, and the bindings. Not specified
-    (`unmodelled`): a bound that reaches its own parameter with no
-    container in between — the parameter itself, a union or a complement
-    of it — which has no answer and ends the kernel's process (NUR498,
-    `reachesUnguarded`); and an entry that binds its placeholder under
-    another name before it is bounded. -/
+    (`unmodelled`): a bound that is a node and holds its parameter, and
+    an entry that binds its placeholder under another name before it is
+    bounded. -/
 def genEntry (run : Runner) (d : Defs) (seen : List String) (entry : Value) :
     Except BoruError (String × Value × Defs) := do
   let bad (detail : String) : BoruError := { code := "gen_error", detail := "gen: " ++ detail }
@@ -198,6 +212,10 @@ def genEntry (run : Runner) (d : Defs) (seen : List String) (entry : Value) :
       else throw (bad "a parenthesised entry uses `extends` or `default`")
     | [.genParam n b hb df hd _] =>
       if !hb && n == name then pure (name, .genParam n b hb df hd provPath, d)
+      else if hb && reachesUnguarded provPath b then
+        throw { code := "bound_cycle", detail := "gen: parameter " ++ n ++ ": its bound reaches " ++ n ++ " itself" }
+      else if hb && boundUnder provPath b then
+        throw { code := "bound_cycle", detail := "gen: parameter " ++ n ++ ": its bound is a type under " ++ n }
       else
         let finPath := match (if hb then boundNode? b else none) with
           | some bp => mintedPath bp name i
@@ -210,7 +228,7 @@ def genEntry (run : Runner) (d : Defs) (seen : List String) (entry : Value) :
         -- (`Oracle.walking`). Not specified: a bound that is a node and
         -- holds the parameter, and a placeholder bound under another
         -- name before its bound is attached
-        if (mentions b && (finPath != provPath || reachesUnguarded provPath b))
+        if (mentions b && finPath != provPath)
             || (d.pop name).any (fun (k, vs) => k != Defs.paramsKey && vs.any mentions) then
           throw { code := "unmodelled", detail := "gen: a placeholder held elsewhere when its bound is attached" }
         else

@@ -82,3 +82,28 @@ def Q gen [T U] class {a:T} end make Q {a:1}	ERROR:unbound_param	an uninferable,
 def Sorted gen [(T extends Number)] class {items:[:T]} end make Sorted {items:['x']}	ERROR:constraint_violation	inferred arguments still run the bound check
 def P refine Integer  P of [Integer]	ERROR:not a generic schema	a plain named type's NODE is not instantiable (the bare-node head arm)
 (gen [T] refine Record [value:T]) of [Integer]	record{value:Integer}	an UN-def'd inline schema instantiates directly — the schema-VALUE head arm (a def'd name arrives as its node)
+#
+# §9  a bound that comes back to its own parameter — refused where it is declared
+# A parameter asks its bound whether it admits a value. A bound that reaches the
+# parameter with no container in between asks it back about the same value, and a
+# bound that is a type under the parameter would make it its own ancestor: `gen`
+# refuses both (`bound_cycle`). Before, asking such a bound overflowed the stack or
+# never returned — either ended the process (NUR498). A container in between is the
+# F-bound, and is asked a part of the value at a time.
+def B gen [(T extends T)] refine Record [a:T] end B of [Integer]	ERROR:its bound T reaches T itself	a parameter is not its own bound
+def B gen [(T extends (T tor Integer))] refine Record [a:T] end B of [Integer]	ERROR:its bound Integer tor T reaches T itself	…nor a union with it among the alternatives — refused at the declaration, though Integer would have been answered
+def f gen [(T extends (tnot T))] fn [[x:T] [Any] [x]] end f 'x'	ERROR:its bound tnot T reaches T itself	…nor a complement of it
+def B gen [(T extends (tany [T Integer String]))] refine Record [a:T] end B of [Integer]	ERROR:bound_cycle	…however the union was built
+def B gen [(T extends (def Looped (T tor Integer) Looped))] refine Record [a:T] end B of [Integer]	ERROR:its bound Looped reaches T itself	a NAME for such a union is read through: the entry runs with T bound, so it may define the type it then names
+def B gen [(T extends (refine T))] refine Record [a:T] end B of [Integer]	ERROR:its bound is a type under T	a newtype of the parameter is under it: the parameter is placed under its bound, and would be its own ancestor
+def B gen [(T extends (def Under (refine T) end Under))] refine Record [a:T] end B of [Integer]	ERROR:its bound Under is a type under T	…named or not
+def B gen [T (U extends (T tor U))] refine Record [a:T b:U] end B of [Integer Integer]	ERROR:parameter U: its bound T tor U reaches U itself	each parameter is tested against itself: the second one here
+def B gen [T (U extends (T tor Integer))] refine Record [a:T b:U] end B of [String Integer]	record{a:String b:Integer}	a union with ANOTHER parameter is no cycle
+(do [def B gen [(T extends (T tor Integer))] refine Record [a:T]]) dot code	bound_cycle/q	the refusal is an ordinary error: `do` traps it
+def r (do [def B gen [(T extends (T tor Integer))] refine Record [a:T]]) end def C gen [(T extends ([:T] tor Integer))] refine Record [a:T] end make (C of [Integer]) {a:5}	{a:5}	…and the next gen is unharmed — the refused entry's placeholder was popped
+def f gen [(T extends ([:T] tor Integer))] fn [[x:T] [Any] [x]] end [(f 5) (f [[] 1])]	[5 (quote [[] 1])]	the parameter inside a container among the alternatives is no cycle: a number, or a list of such
+def f gen [(T extends ([:T] tor Integer))] fn [[x:T] [Any] [x]] end f 'x'	ERROR:signature_error	…and a string is neither
+def f gen [(T extends (tnot [:T]))] fn [[x:T] [Any] [x]] end [(f 'x') (f [[]])]	['x' (quote [[]])]	the complement of a list of the parameter is asked too: a list of an empty list is no list of non-lists
+def f gen [(T extends (tnot [:T]))] fn [[x:T] [Any] [x]] end f []	ERROR:signature_error	…and the empty list is a list of anything
+def f gen [(T extends ((refine T) tor Integer))] fn [[x:T] [Any] [x]] end f 5	5	a NEWTYPE of the parameter among the alternatives asks nothing back — a newtype is asked by its tag
+def f gen [(T extends ((refine T) tor Integer))] fn [[x:T] [Any] [x]] end f 'x'	ERROR:signature_error	…so the union is asked and answers
