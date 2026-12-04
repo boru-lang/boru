@@ -299,6 +299,7 @@ var (
 	IsFlexList               = core.IsFlexList
 	IsFlexNode               = core.IsFlexNode
 	IsValueOfType            = core.IsValueOfType
+	IsValueTooDeep           = core.IsValueTooDeep
 	AsBoolean                = core.AsBoolean
 	AsFloat                  = core.AsFloat
 	AsInteger                = core.AsInteger
@@ -557,6 +558,7 @@ var (
 	ValToString            = core.ValToString
 	ValToStringStrict      = core.ValToStringStrict
 	ValidateTypeNameParts  = core.ValidateTypeNameParts
+	ValueTooDeep           = core.ValueTooDeep
 	ValuesEqual            = core.ValuesEqual
 	ValuesEqualStrict      = core.ValuesEqualStrict
 	WithPos                = core.WithPos

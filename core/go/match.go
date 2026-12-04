@@ -124,7 +124,7 @@ func patternsOk(sig *Signature, positions []int, tape *Tape, fwd int, r *Registr
 		// top-level shape, never on nested word resolution, so the
 		// direct path is verdict-identical.
 		if ni, err := AsNegation(pattern); err == nil {
-			if _, uerr := unifyNegation(ni, val, nil); uerr != nil {
+			if !negationAdmits(ni, val) {
 				return false
 			}
 			continue
@@ -207,8 +207,7 @@ func forwardPatternRejects(sig *Signature, pos int, val Value) bool {
 	// Direct unifyNegation path for negation patterns — see the twin
 	// fast path in patternsOk: skips ResolveWordsDeep, verdict-identical.
 	if ni, err := AsNegation(pattern); err == nil {
-		_, uerr := unifyNegation(ni, val, nil)
-		return uerr != nil
+		return !negationAdmits(ni, val)
 	}
 	_, uOk := Unify(val, pattern)
 	return !uOk
@@ -228,14 +227,15 @@ func forwardPatternRejects(sig *Signature, pos int, val Value) bool {
 // implements the "? means None or absent" rule via the type system —
 // no out-of-band optional-key metadata required.
 func OpenUnifyMap(pattern, candidate Value) bool {
-	return openUnifyMap(pattern, candidate, nil)
+	var u unifyChain
+	return openUnifyMap(pattern, candidate, &u) && !u.over
 }
 
-// openUnifyMap is OpenUnifyMap with the enclosing unify chain's
-// registry: the disjunct walk (unifyDisjunct) runs the subset match on
-// a concrete map alternative from INSIDE a unify, so each per-key
-// unify keeps the chain armed. The public entry passes nil.
-func openUnifyMap(pattern, candidate Value, r *Registry) bool {
+// openUnifyMap is OpenUnifyMap as a step of an enclosing unification: the
+// disjunct walk (unifyDisjunct) runs the subset match on a concrete map
+// alternative from INSIDE a unify, so each per-key unify keeps the chain
+// armed and on its count. The public entry starts an unarmed chain.
+func openUnifyMap(pattern, candidate Value, u *unifyChain) bool {
 	pMap, _ := AsMap(pattern)
 	cMap, _ := AsMap(candidate)
 
@@ -246,7 +246,7 @@ func openUnifyMap(pattern, candidate Value, r *Registry) bool {
 	// panicking on pMap.Keys(). Callers' guards vary; this is the
 	// single defensive boundary.
 	if pMap == nil || cMap == nil {
-		_, uerr := unifyWithin(pattern, candidate, r)
+		_, uerr := unifyWithin(pattern, candidate, u)
 		return uerr == nil
 	}
 
@@ -255,12 +255,12 @@ func openUnifyMap(pattern, candidate Value, r *Registry) bool {
 		pVal, _ := pMap.Get(key)
 		cVal, ok := cMap.Get(key)
 		if !ok {
-			if _, uerr := unifyWithin(pVal, absentVal, r); uerr != nil {
+			if _, uerr := unifyWithin(pVal, absentVal, u); uerr != nil {
 				return false
 			}
 			continue
 		}
-		if _, uerr := unifyWithin(pVal, cVal, r); uerr != nil {
+		if _, uerr := unifyWithin(pVal, cVal, u); uerr != nil {
 			return false
 		}
 	}

@@ -56,16 +56,16 @@ func unifyFlexLiteral(a Value, sa ValueShape, b Value, sb ValueShape, flexType *
 // each from leftAt / rightAt, and tags any failure with the indexed path
 // "[i]". It is the shared element-wise traversal behind concrete-list and
 // typed-list-vs-concrete unification: the former pairs a[i] with b[i], the
-// latter pairs the single child type against each element. r is the
-// enclosing chain's registry, handed to every pair.
-func unifyZip(n int, leftAt, rightAt func(int) Value, r *Registry) ([]Value, *UnifyError) {
+// latter pairs the single child type against each element. Every pair
+// is a step of the enclosing chain.
+func unifyZip(n int, leftAt, rightAt func(int) Value, u *unifyChain) ([]Value, *UnifyError) {
 	out := make([]Value, n)
 	for i := 0; i < n; i++ {
-		u, err := unifyInner(leftAt(i), rightAt(i), r)
+		v, err := unifyInner(leftAt(i), rightAt(i), u)
 		if err != nil {
 			return nil, err.withPath(fmt.Sprintf("[%d]", i))
 		}
-		out[i] = u
+		out[i] = v
 	}
 	return out, nil
 }
@@ -114,12 +114,12 @@ func unifyCarrierVsTyped(a Value, sa ValueShape, b Value, sb ValueShape, typedSh
 // unifyMapValues unifies the value at each key of m, sourcing the left side
 // from leftFor(key), and tags failures with "key:<k>". Backing the
 // typed-map-vs-concrete traversal: leftFor returns the shared child type.
-// r is the enclosing chain's registry, handed to every pair.
-func unifyMapValues(m ReadMap, leftFor func(key string) Value, r *Registry) (Value, *UnifyError) {
+// Every pair is a step of the enclosing chain.
+func unifyMapValues(m ReadMap, leftFor func(key string) Value, u *unifyChain) (Value, *UnifyError) {
 	result := NewOrderedMap()
 	for _, key := range m.Keys() {
 		val, _ := m.Get(key)
-		unified, err := unifyInner(leftFor(key), val, r)
+		unified, err := unifyInner(leftFor(key), val, u)
 		if err != nil {
 			return Value{}, err.withPath("key:" + key)
 		}

@@ -111,10 +111,10 @@ func DenotedTypeNode(v Value) *Type {
 // (behavioral bounds — a named disjunct or predicate carried as a
 // reparented body) unifies against the body, whose disjunct fold
 // admits each alternative's literals. Together these mirror how the
-// bound answers `is` for ordinary values. r is the enclosing unify
-// chain's registry: both the membership walk and the body unify are
-// made from inside a unify, so they keep the chain armed.
-func boundedTypeSatisfied(v Value, child Value, r *Registry) bool {
+// bound answers `is` for ordinary values. Both the membership walk and
+// the body unify are made from inside a unify, so they are steps of the
+// enclosing chain: armed as it is, and on its count.
+func boundedTypeSatisfied(v Value, child Value, u *unifyChain) bool {
 	if !TypeMembership(v) {
 		return false
 	}
@@ -123,12 +123,12 @@ func boundedTypeSatisfied(v Value, child Value, r *Registry) bool {
 		if node := DenotedTypeNode(v); node != nil && node.ConformsTo(bound) {
 			return true
 		}
-		if isR(v, bound, r) {
+		if isR(v, bound, u) {
 			return true
 		}
 	}
 	if !IsBareTypeNode(&child) {
-		if _, uerr := unifyWithin(v, child, r); uerr == nil {
+		if _, uerr := unifyWithin(v, child, u); uerr == nil {
 			return true
 		}
 	}
@@ -138,9 +138,9 @@ func boundedTypeSatisfied(v Value, child Value, r *Registry) bool {
 // unifyBoundedType handles Unify when either side is a `Type of [B]`
 // body. A type value vs the bound: the value wins when its denoted
 // node conforms. Bounded vs bounded: the narrower bound wins. Anything
-// else fails with a structured error. r is the enclosing chain's
-// registry, threaded into the bound check.
-func unifyBoundedType(a, b Value, r *Registry) (Value, *UnifyError) {
+// else fails with a structured error. The bound check is a step of the
+// enclosing chain.
+func unifyBoundedType(a, b Value, u *unifyChain) (Value, *UnifyError) {
 	ac, aok := boundedChild(a)
 	bc, bok := boundedChild(b)
 	switch {
@@ -155,11 +155,11 @@ func unifyBoundedType(a, b Value, r *Registry) (Value, *UnifyError) {
 			}
 		}
 	case aok:
-		if boundedTypeSatisfied(b, ac, r) {
+		if boundedTypeSatisfied(b, ac, u) {
 			return b, nil
 		}
 	case bok:
-		if boundedTypeSatisfied(a, bc, r) {
+		if boundedTypeSatisfied(a, bc, u) {
 			return a, nil
 		}
 	}

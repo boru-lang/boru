@@ -160,6 +160,25 @@ def T (refine FlexList) behave size/q (fn [[xs:T] [Integer] [42]]) def P class {
 def T (refine FlexList) behave canon/q (fn [[a:T] [String] [canon [a]]]) def P class {q:Any} def p (make P {q:0}) def t:T (flex [1]) p set q t end t push p drop do [print t] error [dot code]	evaluation_limit/q	a `canon` body that renders the value it is given is refused WITH it, not shown as the body's failure
 def T (refine List) behave size/q (fn [[xs:T] [Integer] [42]]) def x 1 for [0 10001] [ def x [x] ] def y 2 for [0 10001] [ def y [y] ] def t:T x def u:T y (canon t) eq (canon u)	ERROR:the value nests deeper than 10000 levels	two values of such a type that differ past the bound have no canon — so not one
 
+# The unifier walks a pair on one count too: `unify`, `is`, `tand`, `tall`
+# and `case` answer for a pair at the bound and raise for one past it —
+# never a verdict made up at the limit. (Until 2026-12-04 a map that holds
+# itself, unified with itself, was the end of the process.)
+def x 1 for [0 10000] [ def x [x] ] size (x unify x)	1 true	a pair nested TEN THOUSAND deep is at the bound: `unify` walks it
+def x 1 for [0 10000] [ def x [x] ] x is x	true	…and so does `is`
+def x 1 for [0 10001] [ def x [x] ] x unify x	ERROR:the value nests deeper than 10000 levels	ONE LEVEL DEEPER the unification is refused
+def x 1 for [0 10001] [ def x [x] ] x is x	ERROR:the value nests deeper than 10000 levels	…and the membership with it
+def x 1 for [0 10001] [ def x [x] ] x is [:Integer]	false	a type the value fails at the first level decides there
+def x 1 for [0 10001] [ def x [x] ] x is [:Any]	ERROR:the value nests deeper than 10000 levels	`is` compares what the unification gave back with the value, and past the bound that comparison is refused
+def m (flex {a:1}) m set 'self' m drop m unify m	ERROR:the value nests deeper than 10000 levels	a map that holds itself has no end to unify
+def m (flex {a:1}) m set 'self' m drop m is m	ERROR:the value nests deeper than 10000 levels	…so `is` does not say whether it is a member of itself
+def m (flex {a:1}) m set 'self' m drop m tand m	ERROR:the value nests deeper than 10000 levels	…`tand` finds no intersection with itself
+def m (flex {a:1}) m set 'self' m drop tall [m m]	ERROR:the value nests deeper than 10000 levels	…nor does `tall`
+def m (flex {a:1}) m set 'self' m drop case m [ m [ drop 1 ] [ drop 2 ] ]	ERROR:the value nests deeper than 10000 levels	…and `case` does not pick a clause on a guess
+def m (flex {a:1}) m set 'self' m drop case m [ Integer [ drop 1 ] [ drop 2 ] ]	2	a clause the map fails at the first level is passed over
+def m (flex {a:1}) m set 'self' m drop m unify {a:1}	'~unify-fail' false	…a map of another size does not unify with it
+def m (flex {a:1}) m set 'self' m drop m is (tnot Integer)	true	…and it is no Integer
+
 # ====================================================================
 # §8  class-instance writes are in place and visible through every view
 # ====================================================================

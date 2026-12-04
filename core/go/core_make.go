@@ -55,11 +55,27 @@ func MakeRecord(recType RecordTypeInfo, srcVal Value, useBase bool) ([]Value, er
 // refinement's computed bound, left the check pass admitting (NUR310). An
 // error already structured keeps its own code beneath the prefix.
 func makeFieldError(key string, err error) error {
+	if IsValueTooDeep(err) {
+		// A refusal at the depth bound is the walk's, not the field's: it
+		// goes up as it is, for the engine to attribute to the word, as
+		// every other refusal does (NUR535).
+		return err
+	}
 	var ae *BoruError
 	if errors.As(err, &ae) {
 		return fmt.Errorf("make: field %q: %w", key, err)
 	}
 	return &BoruError{Code: "type_error", Detail: fmt.Sprintf("make: field %q: %v", key, err)}
+}
+
+// tableFieldError is a table row's field refusal: the row and the field
+// before the field's own error, which keeps its code; a refusal at the
+// depth bound goes up as it is, as makeFieldError passes it.
+func tableFieldError(rowIdx int, key string, err error) error {
+	if IsValueTooDeep(err) {
+		return err
+	}
+	return fmt.Errorf("make: table row %d: field %q: %w", rowIdx, key, err)
 }
 
 // MakeRecordR is MakeRecord with Registry threading for
@@ -551,7 +567,12 @@ func MakeClassFieldValue(val Value, constraint Value, r *Registry) (Value, error
 
 	// Type constraint — bare node, predicate type, disjunction.
 	// UnifyExplainR runs predicates and reports the reason on failure.
+	// A pair nested past MaxValueDepth was not decided: the field is
+	// refused with the limit (NUR535).
 	unified, uerr := UnifyExplainR(constraint, val, r)
+	if uerr.refused() {
+		return Value{}, ValueTooDeep("")
+	}
 	if uerr != nil {
 		return Value{}, fmt.Errorf("expected %s, got %s (%s): %s",
 			constraint.String(), val.Parent().Name(), val.String(), uerr.Error())
@@ -828,7 +849,7 @@ func MakeTableR(tt TableTypeInfo, srcVal Value, r *Registry) ([]Value, error) {
 				constraint, _ := recType.Fields.Get(key)
 				converted, err := MakeFieldValueR(val, constraint, r)
 				if err != nil {
-					return nil, fmt.Errorf("make: table row %d: field %q: %w", rowIdx, key, err)
+					return nil, tableFieldError(rowIdx, key, err)
 				}
 				result.Set(key, converted)
 			}
@@ -846,7 +867,7 @@ func MakeTableR(tt TableTypeInfo, srcVal Value, r *Registry) ([]Value, error) {
 				constraint, _ := recType.Fields.Get(key)
 				converted, err := MakeFieldValueR(rowElems.Get(i), constraint, r)
 				if err != nil {
-					return nil, fmt.Errorf("make: table row %d: field %q: %w", rowIdx, key, err)
+					return nil, tableFieldError(rowIdx, key, err)
 				}
 				result.Set(key, converted)
 			}
@@ -1217,6 +1238,9 @@ func MakeFieldValueR(val Value, constraint Value, r *Registry) (Value, error) {
 		// would launder it into the newtype.
 		if HasConstraintUnify(constraintType) {
 			out, uerr := UnifyExplainR(constraint, val, r)
+			if uerr.refused() {
+				return Value{}, ValueTooDeep("")
+			}
 			if uerr != nil {
 				return Value{}, fmt.Errorf("%s", uerr.Error())
 			}
@@ -1246,6 +1270,9 @@ func MakeFieldValueR(val Value, constraint Value, r *Registry) (Value, error) {
 	// instead of failing with "incompatible types" when Unify tries to
 	// match an FnDef against a scalar.
 	unified, uerr := UnifyExplainR(constraint, val, r)
+	if uerr.refused() {
+		return Value{}, ValueTooDeep("")
+	}
 	if uerr != nil {
 		return Value{}, fmt.Errorf("value %s does not match constraint %s: %s",
 			val.String(), constraint.String(), uerr.Error())

@@ -78,7 +78,7 @@ func (d *DepScalarUnifier) Unify(a, b Value, _ *Registry) (Value, *UnifyError) {
 		}
 		return v, depScalarCheck(d.depInfo, v), nil
 	})
-	if uerr != nil && uerr != ErrNoUnifier {
+	if uerr != nil && uerr != ErrNoUnifier && !uerr.refused() {
 		// Keep the fold's established failure text (unifyDepScalar) so
 		// the named-node path reports byte-identically to the inline
 		// DepScalar body it replaced.

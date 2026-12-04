@@ -30,7 +30,7 @@ var unifyNatives = []NativeFunc{
 // unifyFoldReturns folds `unify` at check time when BOTH operands are
 // statically-known INERT values — a bare type node, or concrete scalar /
 // list / map data (recursively; type literals allowed inside containers,
-// exactly the pattern-map shape unify consumes). UnifyR is a pure
+// exactly the pattern-map shape unify consumes). The unification is a pure
 // function of such operands, so the checked result IS the runtime result:
 // `unify 2 3` types as (String, Boolean) — the "~unify-fail" arm — and
 // `Node unify {a:1}` as (Map, Boolean). Identity-bearing operands (flex
@@ -91,10 +91,17 @@ func unifyFoldable(v Value) bool {
 	}
 }
 
+// unifyHandler is the word's answer: the unified value, or the failure
+// marker. A pair nested past MaxValueDepth has neither — the unification
+// was refused, not failed — so it raises evaluation_limit (the walk's
+// answer is the word's, value_depth.go).
 func unifyHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	unified, ok := core.UnifyR(args[0], args[1], r)
-	if ok {
+	unified, uerr := core.UnifyExplainR(args[0], args[1], r)
+	if uerr == nil {
 		return []Value{unified, NewBoolean(true)}, nil
+	}
+	if core.IsValueTooDeep(uerr) {
+		return nil, core.ValueTooDeep("")
 	}
 	return []Value{NewString("~unify-fail"), NewBoolean(false)}, nil
 }

@@ -16,10 +16,11 @@ package core
 
 // unifyNegation admits val against `tnot Inner`. Asymmetric by design:
 // neg is always the negation side. Returns val (the admitted value) on
-// success, or a failure when val satisfies the negated inner type. r is
-// the enclosing chain's registry, threaded into the inner membership
-// test.
-func unifyNegation(neg NegationInfo, val Value, r *Registry) (Value, *UnifyError) {
+// success, or a failure when val satisfies the negated inner type. The
+// inner membership test is a step of the enclosing chain — and so a
+// refusal there stops the chain, whatever this answers for it: the
+// complement of a refused test is no answer either (unifyChain).
+func unifyNegation(neg NegationInfo, val Value, u *unifyChain) (Value, *UnifyError) {
 	// Any narrows to the negation constraint itself: Any tand (tnot T)
 	// = tnot T (the top intersected with the complement is the
 	// complement).
@@ -41,7 +42,7 @@ func unifyNegation(neg NegationInfo, val Value, r *Registry) (Value, *UnifyError
 		if HasUnknownRefinement(neg.Inner) {
 			return val, nil
 		}
-		if _, err := unifyInner(neg.Inner, val, r); err != nil {
+		if _, err := unifyInner(neg.Inner, val, u); err != nil {
 			return val, nil
 		}
 		return Value{}, unifyFail("value satisfies the negated type", NewNegation(neg.Inner), val)
@@ -66,6 +67,16 @@ func unifyNegation(neg NegationInfo, val Value, r *Registry) (Value, *UnifyError
 		return Value{}, unifyFail("type is wholly contained in the negated type", NewNegation(neg.Inner), val)
 	}
 	return val, nil
+}
+
+// negationAdmits is unifyNegation as a unification of its own, for the
+// negation fast path of signature dispatch (patternsOk and its twins): a
+// value refused at the depth bound is not admitted, as Unify admits
+// nothing it was refused.
+func negationAdmits(neg NegationInfo, val Value) bool {
+	var u unifyChain
+	_, err := unifyNegation(neg, val, &u)
+	return err == nil && !u.over
 }
 
 // isPlainTypeRef reports whether v denotes a plain lattice type — not a
@@ -93,16 +104,17 @@ type NegationUnifier struct {
 func (*NegationUnifier) ContentMembership() {}
 
 func (n *NegationUnifier) Match(v Value, t *Type) bool {
-	return n.matchR(v, t, nil)
+	var u unifyChain
+	return n.matchU(v, t, &u) && !u.over
 }
 
-// matchR is Match with the enclosing unify chain's registry threaded
-// into the complement walk (see isR).
-func (n *NegationUnifier) matchR(v Value, t *Type, r *Registry) bool {
+// matchU is Match as a step of the enclosing unification: the
+// complement walk is the chain's (see isR).
+func (n *NegationUnifier) matchU(v Value, t *Type, u *unifyChain) bool {
 	if IsBareTypeNode(&v) {
 		return baseBehavior(n.prev).Match(v, t)
 	}
-	_, err := unifyNegation(NegationInfo{Inner: n.inner}, v, r)
+	_, err := unifyNegation(NegationInfo{Inner: n.inner}, v, u)
 	return err == nil
 }
 
@@ -112,6 +124,13 @@ func (n *NegationUnifier) matchR(v Value, t *Type, r *Registry) bool {
 // rule — the Unify capability every membership kind carries
 // (design/legacy/TYPE-REPRESENTATION.1.ignore §N3).
 func (n *NegationUnifier) Unify(a, b Value, r *Registry) (Value, *UnifyError) {
+	u := unifyChain{r: r}
+	v, err := n.unifyU(a, b, &u)
+	return u.answer(a, b, v, err)
+}
+
+// unifyU is Unify as a step of the enclosing unification.
+func (n *NegationUnifier) unifyU(a, b Value, u *unifyChain) (Value, *UnifyError) {
 	// The complement rule decides whenever exactly one side IS this
 	// negation's node — concrete, carrier, or type-level candidate
 	// alike, exactly as the payload fold decided them for the body.
@@ -124,7 +143,7 @@ func (n *NegationUnifier) Unify(a, b Value, r *Registry) (Value, *UnifyError) {
 	if aSelf {
 		candidate = b
 	}
-	return unifyNegation(NegationInfo{Inner: n.inner}, candidate, r)
+	return unifyNegation(NegationInfo{Inner: n.inner}, candidate, u)
 }
 
 // installNegationUnifier attaches a negationUnifier to def, wrapping any

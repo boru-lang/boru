@@ -197,8 +197,14 @@ func CaseClauses(r *Registry, v Value, elems []Value) ([]Value, error) {
 					}
 				}
 			}
-			_, ok := UnifyR(m, v, r)
-			matched = ok
+			_, uerr := UnifyExplainR(m, v, r)
+			if uerr != nil && IsValueTooDeep(uerr) {
+				// The clause and the value nest together past
+				// MaxValueDepth: which clause runs is not decided, and
+				// the case is refused rather than run on a guess (NUR535).
+				return nil, ValueTooDeep("")
+			}
+			matched = uerr == nil
 		}
 		if matched {
 			return caseBlockRegion(r, v, elems[i+1])

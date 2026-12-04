@@ -70,18 +70,19 @@ func FnSigMatchesSpec(sig FnSig, spec FnSigSpec) bool {
 // structural shape), so the type system can't declare a barrier
 // requirement. Candidates may have any BarrierPos.
 func FnSigSatisfiesSpec(sig FnSig, spec FnSigSpec) bool {
-	return fnSigSatisfiesSpecR(sig, spec, nil)
+	var u unifyChain
+	return fnSigSatisfiesSpecR(sig, spec, &u) && !u.over
 }
 
-// fnSigSatisfiesSpecR is FnSigSatisfiesSpec with the registry of an
-// enclosing unify chain threaded into the Pattern-compatibility unify.
-// The fn-shape unifiers (unifyFnUndefShape, FnUndefUnifier) run this
-// check from INSIDE unifyInner, so a pattern pair such as `[:Pos]`
-// against `[:Pos]` is decided with the chain's registry — a
-// predicate-typed child resolves exactly as it would at the chain's
-// top level. The exported entry, called from outside any unify, passes
-// nil and stays unarmed.
-func fnSigSatisfiesSpecR(sig FnSig, spec FnSigSpec, r *Registry) bool {
+// fnSigSatisfiesSpecR is FnSigSatisfiesSpec as a step of an enclosing
+// unification: the Pattern-compatibility unify is the chain's. The
+// fn-shape unifiers (unifyFnUndefShape, FnUndefUnifier) run this check
+// from INSIDE unifyInner, so a pattern pair such as `[:Pos]` against
+// `[:Pos]` is decided with the chain's registry — a predicate-typed
+// child resolves exactly as it would at the chain's top level — and on
+// its count. The exported entry, called from outside any unify, starts an
+// unarmed chain of its own.
+func fnSigSatisfiesSpecR(sig FnSig, spec FnSigSpec, u *unifyChain) bool {
 	if len(sig.Params) != len(spec.Params) {
 		return false
 	}
@@ -109,7 +110,7 @@ func fnSigSatisfiesSpecR(sig FnSig, spec FnSigSpec, r *Registry) bool {
 				// still satisfies the spec's narrower demand.
 				continue
 			}
-			if _, uerr := unifyWithin(*sp.Pattern, *sg.Pattern, r); uerr != nil {
+			if _, uerr := unifyWithin(*sp.Pattern, *sg.Pattern, u); uerr != nil {
 				return false
 			}
 		}
@@ -130,25 +131,25 @@ func fnSigSatisfiesSpecR(sig FnSig, spec FnSigSpec, r *Registry) bool {
 // (TFunction wrapping FnDefInfo) satisfies every FnSigSpec
 // declared by the FnUndef constraint.
 func FnUndefMatchesFnDef(undef Value, fnVal Value) bool {
-	return fnUndefMatchesFnDefR(undef, fnVal, nil)
+	var u unifyChain
+	return fnUndefMatchesFnDefR(undef, fnVal, &u) && !u.over
 }
 
-// fnUndefMatchesFnDefR is FnUndefMatchesFnDef with the enclosing unify
-// chain's registry threaded through to the Pattern-compatibility unify
-// (see fnSigSatisfiesSpecR).
-func fnUndefMatchesFnDefR(undef Value, fnVal Value, r *Registry) bool {
+// fnUndefMatchesFnDefR is FnUndefMatchesFnDef as a step of an enclosing
+// unification (see fnSigSatisfiesSpecR).
+func fnUndefMatchesFnDefR(undef Value, fnVal Value, u *unifyChain) bool {
 	uInfo, ok := undef.Data().(FnUndefInfo)
 	if !ok {
 		return false
 	}
-	return fnSpecsAdmitR(uInfo.Sigs, fnVal, r)
+	return fnSpecsAdmitR(uInfo.Sigs, fnVal, u)
 }
 
 // fnSpecsAdmitR is the signature rule over the specs themselves: fnVal is a
 // function value with an overload satisfying every spec. The fn-shape
 // unifier holds its specs and asks this directly, without minting an
 // FnUndef value per test.
-func fnSpecsAdmitR(specs []FnSigSpec, fnVal Value, r *Registry) bool {
+func fnSpecsAdmitR(specs []FnSigSpec, fnVal Value, u *unifyChain) bool {
 	fnDef, ok := fnVal.Data().(*FnDefInfo)
 	if !ok {
 		return false
@@ -160,7 +161,7 @@ func fnSpecsAdmitR(specs []FnSigSpec, fnVal Value, r *Registry) bool {
 		return true
 	}
 	for _, want := range specs {
-		if !fnDefHasSigR(fnDef, want, r) {
+		if !fnDefHasSigR(fnDef, want, u) {
 			return false
 		}
 	}
@@ -173,14 +174,15 @@ func fnSpecsAdmitR(specs []FnSigSpec, fnVal Value, r *Registry) bool {
 // fallback excluded) so both boru fns and Go-implemented words are
 // considered. The variance rule is delegated to FnSigSatisfiesSpec.
 func FnDefHasSig(fnDef FnDefInfo, want FnSigSpec) bool {
-	return fnDefHasSigR(&fnDef, want, nil)
+	var u unifyChain
+	return fnDefHasSigR(&fnDef, want, &u) && !u.over
 }
 
-// fnDefHasSigR is FnDefHasSig with the enclosing unify chain's registry
-// threaded through (see fnSigSatisfiesSpecR).
-func fnDefHasSigR(fnDef *FnDefInfo, want FnSigSpec, r *Registry) bool {
+// fnDefHasSigR is FnDefHasSig as a step of an enclosing unification (see
+// fnSigSatisfiesSpecR).
+func fnDefHasSigR(fnDef *FnDefInfo, want FnSigSpec, u *unifyChain) bool {
 	for _, s := range fnDef.OwnSigs() {
-		if fnSigSatisfiesSpecR(s, want, r) {
+		if fnSigSatisfiesSpecR(s, want, u) {
 			return true
 		}
 	}

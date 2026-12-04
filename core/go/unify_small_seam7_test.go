@@ -54,7 +54,7 @@ func TestS7UnifyErrorNilReceivers(t *testing.T) {
 func TestS7DispatchUnifierNilDenoted(t *testing.T) {
 	// A Value{} denotes no lattice type (nil Parent, empty ID): dispatch
 	// must decline immediately.
-	if _, _, ok := dispatchUnifier(Value{}, NewInteger(1), nil); ok {
+	if _, _, ok := dispatchUnifier(Value{}, NewInteger(1), testChain(nil)); ok {
 		t.Error("dispatchUnifier with a nil-denoted operand must decline")
 	}
 }
@@ -65,7 +65,7 @@ func TestS7DispatchUnifierNilBehaviorInChain(t *testing.T) {
 	adhoc := addrOf(withID(Type{d: &Datum{tmeta: &typeMeta{Name: "S7Adhoc"}}}, "S7Adhoc"))
 	a := Value{d: &Datum{Parent: adhoc, Data: IntPayload{N: 1}}}
 	b := Value{d: &Datum{Parent: adhoc, Data: IntPayload{N: 2}}}
-	if _, _, ok := dispatchUnifier(a, b, nil); ok {
+	if _, _, ok := dispatchUnifier(a, b, testChain(nil)); ok {
 		t.Error("a nil-Behavior chain has no Unifier; dispatch must decline")
 	}
 }
@@ -174,7 +174,7 @@ func TestS7UnifyFnUndefShapeUndefOnRight(t *testing.T) {
 	// non-function other side then fails.
 	a := NewInteger(1)
 	b := NewInteger(2)
-	if _, uerr := unifyFnUndefShape(a, ShapeScalar, b, ShapeFnUndef, nil); uerr == nil {
+	if _, uerr := unifyFnUndefShape(a, ShapeScalar, b, ShapeFnUndef, testChain(nil)); uerr == nil {
 		t.Error("FnUndef vs non-function must fail to unify")
 	}
 }

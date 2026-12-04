@@ -730,6 +730,24 @@ func (u *userBehavior) Unify(a, b Value, r *core.Registry) (Value, *core.UnifyEr
 	return u.runUnifyBody(a, b)
 }
 
+// DelegatesUnifyTo names the Behavior Unify delegates to
+// (core.UnifyDelegating): prev, wherever no unify body runs — none is
+// installed, or one is already running — and prev unifies. The kernel's
+// walk then runs prev's rule as a step of the unification that reached
+// it, on its count, instead of calling Unify, which would start a
+// unification of its own at every turn of a value that holds itself
+// through the type (NUR535). nil where the body runs, or where there is
+// no Unifier beneath (Unify answers core.ErrNoUnifier).
+func (u *userBehavior) DelegatesUnifyTo() core.TypeBehavior {
+	if len(u.unifyBody) > 0 && !u.inUnify {
+		return nil
+	}
+	if _, ok := u.prev.(core.Unifier); ok {
+		return u.prev
+	}
+	return nil
+}
+
 func (u *userBehavior) runUnifyBody(a, b Value) (Value, *core.UnifyError) {
 	r := u.registry
 	if r == nil {
@@ -744,8 +762,11 @@ func (u *userBehavior) runUnifyBody(a, b Value) (Value, *core.UnifyError) {
 
 	result, err := runBehaviorBody(r, u.unifyBody)
 	if err != nil {
+		// The failure wraps the body's error, so a body refused at the
+		// depth bound refuses the unification that ran it.
 		return Value{}, &core.UnifyError{
 			Reason: fmt.Sprintf("behave unify %s: %v", u.typeName, err),
+			Err:    err,
 		}
 	}
 	if len(result) == 0 {

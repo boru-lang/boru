@@ -28,8 +28,9 @@ import (
 // The walks that count are the ones in this package that a value is handed
 // to as DATA: the renderers (Value.String, canon, print, the Go-payload
 // printer), the equalities and the total order, the flex and node copiers,
-// ToNative, the type test. The unifier and the walkers of the layers above
-// do not yet; NUR535 stays open until they do.
+// ToNative, the type test — and the unifier, which walks a value against a
+// type, or two of either, on one count (unifyChain, unify.go). The walkers
+// of the layers above do not yet; NUR535 stays open until they do.
 //
 // A walk that stops, stops WHOLE. Carrying on past the limit — one marker
 // per refused value — would walk a value that holds itself twice

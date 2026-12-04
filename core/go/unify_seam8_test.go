@@ -51,7 +51,7 @@ func TestW8ResolvePredicateRefGuards(t *testing.T) {
 
 func TestW8UnifyResolvedPredicateNotPredicate(t *testing.T) {
 	// A type whose Behavior is not a predicateUnifier fails cleanly.
-	if _, err := unifyResolvedPredicate(TInteger, NewInteger(1), nil); err == nil {
+	if _, err := unifyResolvedPredicate(TInteger, NewInteger(1), testChain(nil)); err == nil {
 		t.Fatal("non-predicate type must fail unifyResolvedPredicate")
 	}
 }
@@ -59,7 +59,7 @@ func TestW8UnifyResolvedPredicateNotPredicate(t *testing.T) {
 func TestW8UnifyDisjunctAny(t *testing.T) {
 	r := w8reg(t)
 	disj := DisjunctInfo{Alternatives: []Value{NewTypeLiteral(TInteger), NewTypeLiteral(TString)}}
-	got, err := unifyDisjunct(disj, NewTypeLiteral(TAny), r)
+	got, err := unifyDisjunct(disj, NewTypeLiteral(TAny), testChain(r))
 	if err != nil {
 		t.Fatalf("Any vs a disjunct yields the disjunct: %v", err)
 	}

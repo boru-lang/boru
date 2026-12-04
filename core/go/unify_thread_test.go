@@ -82,13 +82,13 @@ func TestUnifyThreadedBindingBodyKeepsRegistry(t *testing.T) {
 		t.Fatal("unarmed: the predicate-fn child cannot resolve without a registry")
 	}
 	// The Match side (the `is` fast path) is unarmed by contract and
-	// declines the same pair; matchR with the registry admits it.
+	// declines the same pair; matchU on a chain with the registry admits it.
 	u := def.Behavior().(*BindingBodyUnifier)
 	if u.Match(lst, def) {
 		t.Fatal("Match is unarmed: the predicate-fn child cannot resolve")
 	}
-	if !u.matchR(lst, def, r) {
-		t.Fatal("matchR with the registry resolves the predicate-fn child")
+	if !u.matchU(lst, def, testChain(r)) {
+		t.Fatal("matchU with the registry resolves the predicate-fn child")
 	}
 }
 
@@ -122,7 +122,7 @@ func TestUnifyThreadedFnShapePatternKeepsRegistry(t *testing.T) {
 
 		// The pair's own verdicts, armed and unarmed, are the reference —
 		// and they agree.
-		_, armedErr := unifyWithin(specPat, fnPat, r)
+		_, armedErr := unifyWithin(specPat, fnPat, testChain(r))
 		_, unarmedOK := Unify(specPat, fnPat)
 		if (armedErr == nil) != c.admit || unarmedOK != c.admit {
 			t.Fatalf("%s: reference — the pair must %v at both levels: armed err=%v, unarmed ok=%v", c.name, verdict(c.admit), armedErr, unarmedOK)
@@ -146,10 +146,10 @@ func TestUnifyThreadedFnShapePatternKeepsRegistry(t *testing.T) {
 		if _, ok := Unify(NewTypeLiteral(def), fn); ok != c.admit {
 			t.Fatalf("%s: unarmed node must %v as the pair does", c.name, verdict(c.admit))
 		}
-		// The Match side: unarmed by contract, matchR with the registry.
+		// The Match side: unarmed by contract, matchU with the registry.
 		fu := def.Behavior().(*FnUndefUnifier)
-		if fu.Match(fn, def) != c.admit || fu.matchR(fn, def, r) != c.admit {
-			t.Fatalf("%s: Match (unarmed) and matchR (armed) must both %v", c.name, verdict(c.admit))
+		if fu.Match(fn, def) != c.admit || fu.matchU(fn, def, testChain(r)) != c.admit {
+			t.Fatalf("%s: Match (unarmed) and matchU (armed) must both %v", c.name, verdict(c.admit))
 		}
 		// The exported entries stay unarmed — and agree.
 		if FnUndefMatchesFnDef(undef, fn) != c.admit || FnDefHasSig(*fn.Data().(*FnDefInfo), spec) != c.admit {

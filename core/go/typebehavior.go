@@ -206,11 +206,27 @@ type ConstBakeable interface {
 // r is the Registry of the UnifyExplainR chain the call belongs to,
 // nil when the chain started unarmed (Unify / UnifyExplain). An
 // implementation that recurses into the unifier passes it on
-// (unifyWithin, or the family helpers) so the nested walk stays armed;
-// one that decides membership on its own ignores it.
+// (UnifyExplainR) so the nested walk stays armed; one that decides
+// membership on its own ignores it. A nested UnifyExplainR is a
+// unification of its own, with a count of its own (unifyChain); one that
+// is refused at the depth bound returns the refusal (IsValueTooDeep), and
+// an implementation that fails for that reason returns it as its error's
+// Err, so the unification that reached it is refused too rather than
+// answered "does not unify".
 type Unifier interface {
 	Unify(a, b Value, r *Registry) (Value, *UnifyError)
 }
+
+// UnifyDelegating is implemented by a Behavior from outside the kernel
+// whose Unify is, where it has no rule of its own, another Behavior's — a
+// wrapper that layers a capability over a type and leaves unification to
+// the Behavior beneath it: `behave`'s userBehavior wherever no unify body
+// is installed. DelegatesUnifyTo names that Behavior, or nil where the
+// wrapper's own Unify decides. The unifier reads it (unifierOf) and runs
+// the Behavior named as a step of the unification it is in, on its count:
+// a Unifier it calls from outside the kernel starts a unification of its
+// own (NUR535).
+type UnifyDelegating interface{ DelegatesUnifyTo() TypeBehavior }
 
 // HasConstraintUnify reports whether t's Behavior chain carries a
 // KERNEL membership-constraint Unifier — a Behavior that is both

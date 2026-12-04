@@ -29,14 +29,14 @@ func (*BindingBodyUnifier) ContentMembership() {}
 func (u *BindingBodyUnifier) Body() Value { return u.body }
 
 func (u *BindingBodyUnifier) Match(v Value, t *Type) bool {
-	return u.matchR(v, t, nil)
+	var ch unifyChain
+	return u.matchU(v, t, &ch) && !ch.over
 }
 
-// matchR is Match with the enclosing unify chain's registry threaded
-// into the body unify (see isR): the candidate-vs-body walk is a unify
-// made from inside a unify, so it keeps the chain's registry rather
-// than starting an unarmed one.
-func (u *BindingBodyUnifier) matchR(v Value, t *Type, r *Registry) bool {
+// matchU is Match as a step of the enclosing unification (see isR): the
+// candidate-vs-body walk is a unify made from inside a unify, so it keeps
+// the chain's registry and its count rather than starting an unarmed one.
+func (u *BindingBodyUnifier) matchU(v Value, t *Type, ch *unifyChain) bool {
 	if v.Carrier() {
 		// Sound check-mode over-approximation, the FnUndefUnifier
 		// discipline: admit a carrier that could still be a member at
@@ -51,7 +51,7 @@ func (u *BindingBodyUnifier) matchR(v Value, t *Type, r *Registry) bool {
 		return v.Parent() != nil && u.body.Parent() != nil && v.Parent().ConformsTo(u.body.Parent())
 	}
 	return matchMembership(v, t, u.prev, func(v Value) bool {
-		_, uerr := unifyWithin(v, u.body, r)
+		_, uerr := unifyWithin(v, u.body, ch)
 		return uerr == nil
 	})
 }
@@ -64,12 +64,19 @@ func (u *BindingBodyUnifier) matchR(v Value, t *Type, r *Registry) bool {
 // membership contract, so the structural fallback cannot re-admit a
 // non-member by lattice subtyping alone. The body unify is a unify
 // made from inside a unify (dispatchUnifier reached this node from
-// unifyInner), so it runs through unifyWithin with the chain's
-// registry: a predicate-typed field or a `[:Foo]` child inside the
-// body is decided exactly as at the chain's top level.
+// unifyInner), so it runs through unifyWithin on the chain: a
+// predicate-typed field or a `[:Foo]` child inside the body is decided
+// exactly as at the chain's top level, and counted on its count.
 func (u *BindingBodyUnifier) Unify(a, b Value, r *Registry) (Value, *UnifyError) {
+	ch := unifyChain{r: r}
+	v, err := u.unifyU(a, b, &ch)
+	return ch.answer(a, b, v, err)
+}
+
+// unifyU is Unify as a step of the enclosing unification.
+func (u *BindingBodyUnifier) unifyU(a, b Value, ch *unifyChain) (Value, *UnifyError) {
 	return unifyMembership(a, b, "type "+u.typeName, func(v Value) (Value, bool, error) {
-		out, uerr := unifyWithin(v, u.body, r)
+		out, uerr := unifyWithin(v, u.body, ch)
 		if uerr != nil {
 			return Value{}, false, nil
 		}

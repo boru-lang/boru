@@ -3,14 +3,13 @@ package core
 // unifyOptionsFamily owns unification when at least one side is an
 // Options type. Options fields can carry concrete defaults, type-
 // literal constraints, or disjuncts — three sub-rules that compose
-// per-field. r is the enclosing chain's registry, handed to every
-// field unify.
-func unifyOptionsFamily(a Value, sa ValueShape, b Value, sb ValueShape, r *Registry) (Value, *UnifyError) {
+// per-field. Every field unify is a step of the enclosing chain.
+func unifyOptionsFamily(a Value, sa ValueShape, b Value, sb ValueShape, u *unifyChain) (Value, *UnifyError) {
 	// Two Options → unify field schemas (order-independent).
 	if sa == ShapeOptions && sb == ShapeOptions {
 		aOT, _ := AsOptionsType(a)
 		bOT, _ := AsOptionsType(b)
-		return unifyOptionsPair(aOT, bOT, r)
+		return unifyOptionsPair(aOT, bOT, u)
 	}
 
 	// Canonicalize: opts on the left, concrete on the right.
@@ -59,7 +58,7 @@ func unifyOptionsFamily(a Value, sa ValueShape, b Value, sb ValueShape, r *Regis
 			result.Set(key, defVal)
 			continue
 		}
-		unified, err := unifyOptionsField(optVal, cVal, r)
+		unified, err := unifyOptionsField(optVal, cVal, u)
 		if err != nil {
 			return Value{}, err.withPath("field:" + key)
 		}
@@ -70,8 +69,8 @@ func unifyOptionsFamily(a Value, sa ValueShape, b Value, sb ValueShape, r *Regis
 
 // unifyOptionsPair unifies two options types by unifying their field
 // schemas. Key order is not significant.
-func unifyOptionsPair(a, b OptionsTypeInfo, r *Registry) (Value, *UnifyError) {
-	result, err := unifyFieldBags(a.Fields, b.Fields, false, r)
+func unifyOptionsPair(a, b OptionsTypeInfo, u *unifyChain) (Value, *UnifyError) {
+	result, err := unifyFieldBags(a.Fields, b.Fields, false, u)
 	if err != nil {
 		return Value{}, err
 	}
@@ -180,12 +179,12 @@ func FillConcreteOptionDefaults(pattern, m Value) Value {
 //   - Type literal: standard Unify (type narrowing)
 //   - Disjunct: apply rules to each alternative
 //
-// r is the enclosing chain's registry, handed to the type-literal arm.
-func unifyOptionsField(optVal, cVal Value, r *Registry) (Value, *UnifyError) {
+// The type-literal arm is a step of the enclosing chain.
+func unifyOptionsField(optVal, cVal Value, u *unifyChain) (Value, *UnifyError) {
 	if IsDisjunct(&optVal) {
 		disj, _ := AsDisjunct(optVal)
 		for _, alt := range disj.Alternatives {
-			if unified, err := unifyOptionsField(alt, cVal, r); err == nil {
+			if unified, err := unifyOptionsField(alt, cVal, u); err == nil {
 				return unified, nil
 			}
 		}
@@ -198,7 +197,7 @@ func unifyOptionsField(optVal, cVal Value, r *Registry) (Value, *UnifyError) {
 		}
 		return Value{}, unifyFail("value does not match field's base type", optVal, cVal)
 	}
-	return unifyInner(optVal, cVal, r)
+	return unifyInner(optVal, cVal, u)
 }
 
 // optionsBaseType returns the base (non-literal) type for a concrete

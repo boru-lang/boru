@@ -2218,6 +2218,11 @@ func makeMicronUser(info MicronTypeInfo, data Value, r *Registry) ([]Value, erro
 				Detail: fmt.Sprintf("make: %s is missing field %q", kindName, key)}
 		}
 		checked, cerr := MakeClassFieldValue(val, constraint, r)
+		if IsValueTooDeep(cerr) {
+			// A refusal at the depth bound is not the field's verdict
+			// (NUR535): it goes up as it is.
+			return nil, cerr
+		}
 		if cerr != nil {
 			return nil, &BoruError{Code: "type_error",
 				Detail: fmt.Sprintf("make: %s field %q: %v", kindName, key, cerr)}

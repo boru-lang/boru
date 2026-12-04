@@ -219,7 +219,8 @@ func TestIsPlainValue(t *testing.T) {
 		{"map holding a disjunct", pairMap("a", NewDisjunct([]Value{NewInteger(5)})), false},
 		{"map with nothing to read", NewValueRaw(TMap, MapPayload{}), false},
 	} {
-		if got := isPlainValue(c.v); got != c.want {
+		var w depthWalk
+		if got := isPlainValue(&w, c.v); got != c.want {
 			t.Errorf("%s: isPlainValue = %v, want %v", c.name, got, c.want)
 		}
 	}
