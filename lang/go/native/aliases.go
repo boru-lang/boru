@@ -429,6 +429,7 @@ var (
 	TraceColorize            = core.TraceColorize
 	RunTrace                 = core.RunTrace
 	WalkBodyWords            = core.WalkBodyWords
+	WalkBodyWordsStrict      = core.WalkBodyWordsStrict
 	PadRight                 = core.PadRight
 	DeepEqual                = core.DeepEqual
 	DeepEqualStrict          = core.DeepEqualStrict

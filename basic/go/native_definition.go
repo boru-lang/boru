@@ -1608,7 +1608,11 @@ func FnConstruct(r *Registry, elems []Value, genSpec *GenSpecInfo) ([]Value, err
 	// ComputeCaptures' baseline check.
 	perSig := make([][]CapturedBinding, len(fnDef.Signatures))
 	for i := range fnDef.Signatures {
-		perSig[i] = core.ComputeCaptures(r, &fnDef.Signatures[i])
+		captured, err := core.ComputeCaptures(r, &fnDef.Signatures[i])
+		if err != nil {
+			return nil, err
+		}
+		perSig[i] = captured
 	}
 	fnDef.Captured = core.MergeCaptures(perSig)
 
@@ -1770,10 +1774,14 @@ func AfnHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Val
 		// instead of only its literal. See core.PatternsFromParams.
 		Patterns: core.PatternsFromParams(params),
 	}
+	captured, err := core.ComputeCaptures(r, &sig)
+	if err != nil {
+		return nil, err
+	}
 	fnDef := FnDefInfo{
 		Signatures: []FnSig{sig},
 		Anonymous:  true,
-		Captured:   core.ComputeCaptures(r, &sig),
+		Captured:   captured,
 		// Home registry, as FnConstruct stamps it: a lambda's free words
 		// resolve where it was written, whichever module applies it.
 		Registry: r,

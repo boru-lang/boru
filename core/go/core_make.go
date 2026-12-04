@@ -256,7 +256,11 @@ func makeClassInstance(objType ClassTypeInfo, provided *OrderedMap, r *Registry)
 				// instances aliasing the single schema value (the
 				// Python mutable-default trap, silent until two
 				// instances cross-talk).
-				result.Set(key, FreshenDefault(constraint))
+				fresh, err := FreshenDefault(constraint)
+				if err != nil {
+					return nil, err
+				}
+				result.Set(key, fresh)
 				continue
 			}
 			return nil, fmt.Errorf("make: missing field %q for class %s", key, objType.Name)
@@ -309,7 +313,11 @@ func makeResource(resType ResourceTypeInfo, provided *OrderedMap, r *Registry) (
 		val, hasVal := provided.Get(key)
 		if !hasVal {
 			if constraint.Data() != nil {
-				result.Set(key, FreshenDefault(constraint))
+				fresh, err := FreshenDefault(constraint)
+				if err != nil {
+					return nil, err
+				}
+				result.Set(key, fresh)
 				continue
 			}
 			return nil, fmt.Errorf("make: missing field %q for %s", key, resType.Name)
@@ -424,8 +432,42 @@ func containsSharedMutable(v Value) bool {
 // (Pointer payloads the kernel cannot meaningfully duplicate — a
 // running Timer/Interval, module/extension payloads — pass through
 // unchanged.)
-func FreshenDefault(v Value) Value {
-	if !containsSharedMutable(v) {
+//
+// It is one walk, and it counts its depth (value_depth.go): a default
+// nested past MaxValueDepth — or a flex node that holds itself, which has no
+// end to copy — is refused with the `evaluation_limit` error, and v comes
+// back as it was. Before the count a class whose default held itself ended
+// the host's process at its first `make` (NUR535). The walk reads each value
+// once: whether a container must be rebuilt is what freshening its members
+// found, not a second walk of them at every level.
+func FreshenDefault(v Value) (Value, error) {
+	var f freshener
+	out := f.freshen(v)
+	if err := f.refused(""); err != nil {
+		return v, err
+	}
+	return out, nil
+}
+
+// freshener is one FreshenDefault walk.
+type freshener struct{ depthWalk }
+
+// freshenIn freshens a value one level down. Past the limit it is v itself,
+// and the walk is over: FreshenDefault drops what was built.
+func (f *freshener) freshenIn(v Value) Value {
+	if !f.enter() {
+		return v
+	}
+	out := f.freshen(v)
+	f.leave()
+	return out
+}
+
+// freshen is FreshenDefault at the value the walk is at. It hands back v
+// itself — the same handle — when nothing inside it was shared-mutable.
+func (f *freshener) freshen(v Value) Value {
+	shared := IsFlexNode(v) || IsWeakFlexNode(v) || IsStore(v) || IsClassInstance(v)
+	if !shared && !IsConcrete(&v) {
 		return v
 	}
 	// The freshened value is CONSTRUCTED around its new payload
@@ -440,11 +482,11 @@ func FreshenDefault(v Value) Value {
 		// referent nobody holds would be dead on arrival.
 		switch wd := v.Data().(type) {
 		case *WeakFlexMapData:
-			data = CloneWeakFlexMapData(wd, FreshenDefault)
+			data = CloneWeakFlexMapData(wd, f.freshenIn)
 		case *WeakFlexListData:
-			data = CloneWeakFlexListData(wd, FreshenDefault)
+			data = CloneWeakFlexListData(wd, f.freshenIn)
 		case *WeakFlexXmlData:
-			data = CloneWeakFlexXmlData(wd, FreshenDefault, freshenAttrMap)
+			data = CloneWeakFlexXmlData(wd, f.freshenIn, f.freshenAttrMap)
 		}
 	case IsClassInstance(v):
 		info, err := AsClassInstance(v)
@@ -454,7 +496,7 @@ func FreshenDefault(v Value) Value {
 		fields := NewOrderedMap()
 		for _, k := range info.Fields.Keys() {
 			fv, _ := info.Fields.Get(k)
-			fields.Set(k, FreshenDefault(fv))
+			fields.Set(k, f.freshenIn(fv))
 		}
 		ninfo := info // struct copy: TypeRef stays shared (class instances are flat, no prototype)
 		ninfo.Fields = fields
@@ -467,7 +509,7 @@ func FreshenDefault(v Value) Value {
 		nsi := *si // Prototype chain stays shared (read-only fallback)
 		nsi.Data = make(map[string]Value, len(si.Data))
 		for k, val := range si.Data {
-			nsi.Data[k] = FreshenDefault(val)
+			nsi.Data[k] = f.freshenIn(val)
 		}
 		data = &nsi
 	case v.Parent().ConformsTo(TMap):
@@ -477,10 +519,9 @@ func FreshenDefault(v Value) Value {
 		if err != nil || m == nil { //covergate:allow shared-assertion / gate-guaranteed kernel guard (§kernel)
 			return v
 		}
-		om := NewOrderedMap()
-		for _, k := range m.Keys() {
-			val, _ := m.Get(k)
-			om.Set(k, FreshenDefault(val))
+		om, rebuilt := f.freshenMap(m, shared)
+		if !rebuilt {
+			return v
 		}
 		data = MapPayload{M: om}
 	case v.Parent().ConformsTo(TList):
@@ -488,27 +529,78 @@ func FreshenDefault(v Value) Value {
 		if err != nil || lst.IsNil() {
 			return v
 		}
-		elems := make([]Value, lst.Len())
-		for i := 0; i < lst.Len(); i++ {
-			elems[i] = FreshenDefault(lst.Get(i))
+		elems, rebuilt := f.freshenElems(lst.Elems(), shared)
+		if !rebuilt {
+			return v
 		}
 		if IsFlexList(v) {
 			data = &FlexListData{Elems: elems}
 		} else {
 			data = ListPayload{Elems: elems}
 		}
+	default:
+		if !shared {
+			return v
+		}
 	}
 	return MintPayload(&v, data)
 }
 
+// freshenMap freshens a map's members a level down. It builds a new map when
+// the map is itself shared-mutable (own), or once a member came back new —
+// and is nil, false when neither: the map is returned as it was.
+func (f *freshener) freshenMap(m ReadMap, own bool) (*OrderedMap, bool) {
+	keys := m.Keys()
+	var om *OrderedMap
+	if own {
+		om = NewOrderedMap()
+	}
+	for i, k := range keys {
+		val, _ := m.Get(k)
+		nv := f.freshenIn(val)
+		if om == nil {
+			if nv.d == val.d {
+				continue
+			}
+			om = NewOrderedMap()
+			for _, pk := range keys[:i] {
+				pv, _ := m.Get(pk)
+				om.Set(pk, pv)
+			}
+		}
+		om.Set(k, nv)
+	}
+	return om, om != nil
+}
+
+// freshenElems is freshenMap for a list's elements.
+func (f *freshener) freshenElems(src []Value, own bool) ([]Value, bool) {
+	var elems []Value
+	if own {
+		elems = make([]Value, len(src))
+	}
+	for i := range src {
+		nv := f.freshenIn(src[i])
+		if elems == nil {
+			if nv.d == src[i].d {
+				continue
+			}
+			elems = make([]Value, len(src))
+			copy(elems, src[:i])
+		}
+		elems[i] = nv
+	}
+	return elems, elems != nil
+}
+
 // freshenAttrMap freshens an XML attribute map for FreshenDefault's
-// weak-xml arm.
-func freshenAttrMap(m *OrderedMap) *OrderedMap {
+// weak-xml arm, a level down.
+func (f *freshener) freshenAttrMap(m *OrderedMap) *OrderedMap {
 	om := NewOrderedMap()
 	if m != nil {
 		for _, k := range m.Keys() {
 			v, _ := m.Get(k)
-			om.Set(k, FreshenDefault(v))
+			om.Set(k, f.freshenIn(v))
 		}
 	}
 	return om

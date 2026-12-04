@@ -167,7 +167,7 @@ func TestFnMiscStage5ComputeCapturesDupAndUnbound(t *testing.T) {
 		NewWord("zz-cap"), NewWord("zz-cap"), // duplicate reference: deduped
 		NewWord("zz-unbound"), // unbound: skipped
 	})}
-	caps := ComputeCaptures(r, sig)
+	caps := capturesOf(r, sig)
 	if len(caps) != 1 || caps[0].Name != "zz-cap" {
 		t.Fatalf("captures = %+v, want [zz-cap]", caps)
 	}

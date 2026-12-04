@@ -14,7 +14,7 @@ import (
 
 func TestStage5CloneTypeLiteralSharesValue(t *testing.T) {
 	lit := NewTypeLiteral(TInteger)
-	cl := CloneValue(lit)
+	cl := cloned(t, lit)
 	if !IsBareTypeNode(&cl) || !ValueType(cl).Equal(TInteger) {
 		t.Errorf("clone of a type literal = %v, want the literal back", cl)
 	}
@@ -30,7 +30,7 @@ func TestStage5CloneMapDeepAndMeta(t *testing.T) {
 	om.Meta = map[string]any{"k": "v"}
 	m := NewMap(om)
 
-	cl := CloneValue(m)
+	cl := cloned(t, m)
 	cm, err := AsMutableMap(cl)
 	if err != nil {
 		t.Fatalf("clone is not a map: %v", err)
@@ -63,7 +63,7 @@ func TestStage5CloneSharedOrderedMapClonesOnce(t *testing.T) {
 	shared.Set("x", NewInteger(1))
 	lst := NewList([]Value{NewMap(shared), NewMap(shared)})
 
-	cl := CloneValue(lst)
+	cl := cloned(t, lst)
 	elems, err := AsMutableList(cl)
 	if err != nil || len(elems) != 2 {
 		t.Fatalf("clone list = %v (%v)", cl, err)
@@ -82,7 +82,7 @@ func TestStage5CloneFlexListSharedAndNil(t *testing.T) {
 	fl := NewFlexList([]Value{NewInteger(1)})
 	pair := NewList([]Value{fl, fl})
 
-	cl := CloneValue(pair)
+	cl := cloned(t, pair)
 	elems, err := AsMutableList(cl)
 	if err != nil || len(elems) != 2 {
 		t.Fatalf("clone list = %v (%v)", cl, err)
@@ -104,7 +104,7 @@ func TestStage5CloneFlexListSharedAndNil(t *testing.T) {
 	}
 
 	// A flex list with a nil element slice exercises cloneSlice's nil arm.
-	nl := CloneValue(NewFlexList(nil))
+	nl := cloned(t, NewFlexList(nil))
 	nd, err := AsFlexList(nl)
 	if err != nil {
 		t.Fatalf("nil-elems flex clone: %v", err)
@@ -139,7 +139,7 @@ func TestStage5CloneStoreGraph(t *testing.T) {
 	om.Set("s1", NewStoreValue(nil, s1))
 	om.Set("s2", NewStoreValue(nil, s2))
 
-	cl := CloneValue(NewMap(om))
+	cl := cloned(t, NewMap(om))
 	cm, err := AsMutableMap(cl)
 	if err != nil {
 		t.Fatalf("clone is not a map: %v", err)
@@ -200,7 +200,7 @@ func TestStage5CloneClassInstance(t *testing.T) {
 	ct := &ClassTypeInfo{Name: "Ideal/Stage5K"}
 	iv := NewClassInstance(TClass, ClassInstanceInfo{TypeRef: ct, Fields: fields})
 
-	cl := CloneValue(iv)
+	cl := cloned(t, iv)
 	ci, ok := cl.Data().(ClassInstanceInfo)
 	if !ok {
 		t.Fatalf("clone payload = %T, want ClassInstanceInfo", cl.Data())
@@ -224,7 +224,7 @@ func TestStage5CloneTable(t *testing.T) {
 		Rows:      []Value{NewInteger(1)},
 		TableName: "stage5t",
 	})
-	cl := CloneValue(tv)
+	cl := cloned(t, tv)
 	td, ok := cl.Data().(TableData)
 	if !ok {
 		t.Fatalf("clone payload = %T, want TableData", cl.Data())
@@ -249,7 +249,7 @@ func TestStage5CloneError(t *testing.T) {
 	data.Set("hint", NewString("h"))
 	ev := NewValueRaw(TError, ErrorInfo{Message: "m", Code: "user_error", Data: data})
 
-	cl := CloneValue(ev)
+	cl := cloned(t, ev)
 	ei, err := AsError(cl)
 	if err != nil {
 		t.Fatalf("clone is not an error: %v", err)
@@ -267,7 +267,7 @@ func TestStage5CloneError(t *testing.T) {
 	}
 
 	// A plain Go error has no payload map — the nil arm.
-	plain := CloneValue(NewError(errors.New("boom")))
+	plain := cloned(t, NewError(errors.New("boom")))
 	pi, err := AsError(plain)
 	if err != nil {
 		t.Fatalf("plain clone: %v", err)
@@ -288,7 +288,7 @@ type stage5OpaqueBody struct{ N int }
 func TestStage5CloneExtensionPayload(t *testing.T) {
 	body := &stage5CloneBody{N: 7}
 	v := NewValueRaw(TAny, ExtensionPayload{Body: body})
-	cl := CloneValue(v)
+	cl := cloned(t, v)
 	ep, ok := cl.Data().(ExtensionPayload)
 	if !ok {
 		t.Fatalf("clone payload = %T, want ExtensionPayload", cl.Data())
@@ -306,7 +306,7 @@ func TestStage5CloneExtensionPayload(t *testing.T) {
 
 	// No DeepCloner: the whole value is shared as-is.
 	ov := NewValueRaw(TAny, ExtensionPayload{Body: stage5OpaqueBody{N: 3}})
-	ocl := CloneValue(ov)
+	ocl := cloned(t, ov)
 	if IDOf(&ocl) != IDOf(&ov) {
 		t.Error("an opaque host body is shared, not re-minted")
 	}

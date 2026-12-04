@@ -22,6 +22,11 @@ type parallelResult struct {
 // the first STATEFUL MUTABLE container an `await` branch body can reach
 // from the parent scope, or ("", "") when every branch is clean.
 //
+// A branch is read to its end or not at all: a body nested past
+// core.MaxValueDepth is the `evaluation_limit` error. The walk stops at the
+// bound, and a word past it still runs, so "nothing reached" from the part
+// it read would let a write below the bound share a container (NUR535).
+//
 // ForkConcurrent isolates execution SCOPES — a `def` or `context set` on
 // a branch stays private — and its header says exactly that. It does not
 // isolate bound VALUES: cloning a binding table copies Values, and a
@@ -166,7 +171,7 @@ func scopeSharedMutable(r *Registry) (string, string) {
 	return "", ""
 }
 
-func branchSharingViolation(r *Registry, elems []Value) (string, string) {
+func branchSharingViolation(r *Registry, elems []Value) (string, string, error) {
 	seen := map[string]bool{}
 	var offender, kind string
 	// opaque records a branch reference the check could not resolve. It is
@@ -211,7 +216,7 @@ func branchSharingViolation(r *Registry, elems []Value) (string, string) {
 	for len(work) > 0 && offender == "" {
 		tokens := work[0]
 		work = work[1:]
-		WalkBodyWords(tokens, func(w WordInfo, _ Value) {
+		err := WalkBodyWordsStrict(tokens, func(w WordInfo, _ Value) {
 			if offender != "" || seen[w.Name] {
 				return
 			}
@@ -239,9 +244,12 @@ func branchSharingViolation(r *Registry, elems []Value) (string, string) {
 				}
 			}
 		})
+		if err != nil {
+			return "", "", err
+		}
 	}
 	if offender != "" {
-		return offender, kind
+		return offender, kind, nil
 	}
 	// Nothing was reached DIRECTLY, but a reference went opaque. The check
 	// cannot bound what that reference reaches, so fall back to the only
@@ -268,10 +276,10 @@ func branchSharingViolation(r *Registry, elems []Value) (string, string) {
 	// it is the direction this boundary already chose over cloning.
 	if opaque != "" {
 		if name, bad := scopeSharedMutable(r); name != "" {
-			return name, bad
+			return name, bad, nil
 		}
 	}
-	return "", ""
+	return "", "", nil
 }
 
 // makeBranchForks builds one isolated registry per branch so the
@@ -291,7 +299,11 @@ func branchSharingViolation(r *Registry, elems []Value) (string, string) {
 // the author wrote and pays a per-branch copy for every container in
 // scope.
 func makeBranchForks(r *Registry, elems []Value) ([]*Registry, error) {
-	if name, kind := branchSharingViolation(r, elems); name != "" {
+	name, kind, err := branchSharingViolation(r, elems)
+	if err != nil {
+		return nil, err
+	}
+	if name != "" {
 		return nil, r.BoruErrorHint("not_sendable",
 			fmt.Sprintf("await: branch reaches `%s`, a mutable %s — a stateful "+
 				"container cannot be shared across concurrent branches", name, kind),

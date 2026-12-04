@@ -179,6 +179,29 @@ def m (flex {a:1}) m set 'self' m drop case m [ Integer [ drop 1 ] [ drop 2 ] ]	
 def m (flex {a:1}) m set 'self' m drop m unify {a:1}	'~unify-fail' false	…a map of another size does not unify with it
 def m (flex {a:1}) m set 'self' m drop m is (tnot Integer)	true	…and it is no Integer
 
+# The kernel's other walks of a value count on the same bound: the display
+# of a step's stack, a fn's record pattern, the captures of a fn's body, the
+# deep copy, and a class's default. A pattern and a body are data a program
+# can compute — the 3-argument `fn` takes both — so they can hold what has
+# no end. (Until 2026-12-04 a map that holds itself ended the process at the
+# trace, the pattern and the default; a body or a value past the bound was
+# walked whole, and one deep enough ran the Go stack out.)
+import "boru:io" def m (flex {a:1}) m set 'self' m drop IO.trace [m] size	2	`trace` only SHOWS each step's stack: a map that holds itself is shown as the marker, and the run goes on
+def c (flex {a:1}) c set 'self' c drop def h {k:c} fn h [Integer] [7]	ERROR:the value nests deeper than 10000 levels	a record pattern that holds such a map has no end to resolve
+def c (flex {a:1}) c set 'self' c drop def h {k:c} do [fn h [Integer] [7]] error [dot code]	evaluation_limit/q	…an ordinary error, which `do` traps
+def h {k:Integer} def f (fn h [Integer] [7]) f {k:5}	7	a computed pattern that ends is a pattern as before
+def x 1 for [0 10001] [ def x [x] ] def b [x] def mk fn [[] [Any] [fn {} [Any] b]] mk	ERROR:the value nests deeper than 10000 levels	a fn made inside a fn captures what its body names, and a computed body past the bound has no end to read
+def x 1 for [0 10001] [ def x [x] ] def b [x] def mk fn [[] [Any] [[] b afn]] mk	ERROR:the value nests deeper than 10000 levels	…nor has a lambda's
+def x 1 for [0 10000] [ def x [x] ] def b [x] def mk fn [[] [Any] [fn {} [Any] b]] typeof (mk)	Function	…and a body at the bound is read whole
+import "boru:struct-util" def x 1 for [0 10001] [ def x [x] ] StructUtil.clone x	ERROR:the value nests deeper than 10000 levels	the deep copy has no copy to finish past the bound
+import "boru:struct-util" def x 1 for [0 10000] [ def x [x] ] size (StructUtil.clone x)	1	…and copies a value at the bound
+import "boru:struct-util" for [0 10001] [ context set 'k' 1 end ] def c (StructUtil.clone (context)) c get 'k'	1	a store's layers, one a write, are a sequence and not a nesting: a context written past the bound is copied whole
+import "boru:struct-util" for [0 10001] [ context set 'k' 1 end ] context del 'k' end def c (StructUtil.clone (context)) c has 'k'	false	…its tombstones with it
+import "boru:struct-util" def m (flex {a:1}) m set 'self' m drop def c (StructUtil.clone m) [(c.self eq c) (c eq m) c.self.self.a]	[true false 1]	a map that holds itself is a cycle the copy follows once: the copy holds itself, not the map
+def m (flex {a:1}) m set 'self' m drop def C class {f: m} make C {}	ERROR:the value nests deeper than 10000 levels	a class's mutable default is copied for each instance, and one that holds itself has no end to copy
+def m (flex {a:1}) m set 'self' m drop def C class {f: m} do [make C {}] error [dot code]	evaluation_limit/q	…which `do` traps
+def m (flex [1]) def C class {f: m} def a (make C {}) def b (make C {}) a.f push 2 drop b.f size	1	a default that ends is each instance's own, as before
+
 # ====================================================================
 # §8  class-instance writes are in place and visible through every view
 # ====================================================================

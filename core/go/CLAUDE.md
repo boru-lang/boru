@@ -870,9 +870,24 @@ field checks, `set` on a class field, a generic's bound. A failure's path
 keeps its outermost 64 segments (`withPath`): a path grown a segment at a
 time through ten thousand levels was a quadratic copy.
 
-The walkers above the kernel, and the sites where a unification is one
-test among others (dispatch, a declared return, a typed container's
-write), do not refuse yet; NUR535 lists what remains.
+A fn's body and a signature's record pattern are values too, and a program
+can compute either (the 3-argument `fn` takes both), so the walks of them
+count on the same bound: `WalkBodyWords` stops at it, `WalkBodyWordsStrict`
+and `ComputeCaptures` refuse (a word past the bound still runs, so captures
+taken from part of a body would be wrong), and a test that reads a body
+for a yes or a no — frame state, an effect — answers yes for a body it
+could not read to its end.
+
+Count nesting, not length. A store's prototype chain is a sequence of
+layers (every write adds one, so a loop makes it as long as it runs), and
+a walk along it is a loop with no level of the count: the clone copies a
+context written ten thousand times and more whole, each layer's values a
+level beneath the store.
+
+The kernel's other recursive walkers, the walkers above the kernel, and
+the sites where a unification is one test among others (dispatch, a
+declared return, a typed container's write), do not refuse yet; NUR535
+lists what remains.
 
 ## Value's Method Surface Is Deliberately Tiny
 

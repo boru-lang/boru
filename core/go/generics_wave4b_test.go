@@ -606,7 +606,10 @@ func TestResolveSigRecordFields(t *testing.T) {
 	fields.Set("rec", NewWord("RsrfRec"))    // user type body
 	fields.Set("nope", NewWord("notAType"))  // names no type
 	fields.Set("status", NewString("ok"))    // a value is a type (ADR-010)
-	got := ResolveSigRecordFields(r, NewMap(fields))
+	got, err := ResolveSigRecordFields(r, NewMap(fields))
+	if err != nil {
+		t.Fatalf("ResolveSigRecordFields: %v", err)
+	}
 	gm, err := AsMap(got)
 	if err != nil {
 		t.Fatalf("AsMap: %v", err)
@@ -639,7 +642,8 @@ func TestResolveSigRecordFields(t *testing.T) {
 	exprFields.Set("two", NewParenExpr([]Value{NewWord("Integer"), NewWord("String")}))
 	exprFields.Set("val", NewParenExpr([]Value{NewInteger(1)}))
 	exprFields.Set("bad", NewParenExpr([]Value{NewWord("noSuchWordAtAll")}))
-	em, _ := AsMap(ResolveSigRecordFields(r, NewMap(exprFields)))
+	exprGot, _ := ResolveSigRecordFields(r, NewMap(exprFields))
+	em, _ := AsMap(exprGot)
 	one, _ := em.Get("one")
 	if !IsBareTypeNode(&one) || !ValueType(one).Equal(TInteger) {
 		t.Errorf("field type expression = %v (want the Integer type)", one)
@@ -655,7 +659,7 @@ func TestResolveSigRecordFields(t *testing.T) {
 	inner.Set("b", NewWord("Integer"))
 	outer := NewOrderedMap()
 	outer.Set("a", NewMap(inner))
-	nested := ResolveSigRecordFields(r, NewMap(outer))
+	nested, _ := ResolveSigRecordFields(r, NewMap(outer))
 	nm, _ := AsMap(nested)
 	av, _ := nm.Get("a")
 	im, _ := AsMap(av)
@@ -670,18 +674,18 @@ func TestResolveSigRecordFields(t *testing.T) {
 	inertFields.Set("a", NewInteger(1))
 	inertFields.Set("b", NewMap(NewOrderedMap()))
 	inert := NewMap(inertFields)
-	if out := ResolveSigRecordFields(r, inert); IDOf(&out) != IDOf(&inert) {
+	if out, _ := ResolveSigRecordFields(r, inert); IDOf(&out) != IDOf(&inert) {
 		t.Errorf("all-concrete field map rebuilt: %v", out)
 	}
 
 	// Non-map values, an empty payload, and a nil registry pass through.
-	if v := ResolveSigRecordFields(r, NewInteger(1)); !IsConcrete(&v) {
+	if v, _ := ResolveSigRecordFields(r, NewInteger(1)); !IsConcrete(&v) {
 		t.Error("integer rewritten")
 	}
-	if v := ResolveSigRecordFields(r, NewMap(nil)); v.Data() == nil {
+	if v, _ := ResolveSigRecordFields(r, NewMap(nil)); v.Data() == nil {
 		t.Error("nil-backed map rewritten")
 	}
-	if v := ResolveSigRecordFields(nil, NewMap(fields)); !v.Parent().Equal(TMap) {
+	if v, _ := ResolveSigRecordFields(nil, NewMap(fields)); !v.Parent().Equal(TMap) {
 		t.Error("nil registry rewrote the value")
 	}
 }

@@ -3195,7 +3195,11 @@ func (e *Engine) execMatch(match *MatchResult) error {
 		// and stay absent. No-op unless this slot's pattern is an Options
 		// type and the arg is a plain concrete map.
 		if pat, ok := SigPattern(match.Sig, i); ok {
-			match.Args[i] = FillConcreteOptionDefaults(pat, match.Args[i])
+			filled, err := FillConcreteOptionDefaults(pat, match.Args[i])
+			if err != nil {
+				return err
+			}
+			match.Args[i] = filled
 		}
 	}
 	// Arg evaluation done — the dispatched word's handler is the
@@ -4927,13 +4931,25 @@ func (e *Engine) AutoEvalMap(val Value, dataMap, consumed bool) (Value, error) {
 // path) must not double or strand: the effectful core word `print`, or a
 // module-bound word fronting an IO/Net/etc. call. The walk mirrors
 // exprRefsCarrier's structural recursion.
+//
+// It counts its depth (value_depth.go): an expression nested past
+// MaxValueDepth is walked to the limit and no further, and the answer for it
+// is yes — a fold the walk could not read through is declined.
 func (e *Engine) exprHasEffect(items []Value) bool {
 	r := e.Registry
 	found := false
+	var dw depthWalk
 	var walk func(vs []Value)
+	// walkIn walks what a token holds, a level down.
+	walkIn := func(vs []Value) {
+		if dw.enter() {
+			walk(vs)
+			dw.leave()
+		}
+	}
 	walk = func(vs []Value) {
 		for _, v := range vs {
-			if found {
+			if found || dw.over {
 				return
 			}
 			if IsWord(&v) {
@@ -4950,35 +4966,35 @@ func (e *Engine) exprHasEffect(items []Value) bool {
 			}
 			if IsParenExpr(&v) {
 				if toks, err := AsParenExpr(&v); err == nil {
-					walk(toks)
+					walkIn(toks)
 				}
 				continue
 			}
 			if IsReach(&v) {
 				if ri, err := AsReach(&v); err == nil {
-					walk(ri.Receiver)
+					walkIn(ri.Receiver)
 					for i := range ri.Segments {
 						if ri.Segments[i].Computed {
-							walk(ri.Segments[i].KeyExpr)
+							walkIn(ri.Segments[i].KeyExpr)
 						}
 					}
 				}
 				continue
 			}
 			if lst, err := AsList(v); err == nil && !lst.IsNil() {
-				walk(lst.Elems())
+				walkIn(lst.Elems())
 				continue
 			}
 			if mp, err := AsMap(v); err == nil && mp != nil {
 				for _, k := range mp.Keys() {
 					mv, _ := mp.Get(k)
-					walk([]Value{mv})
+					walkIn([]Value{mv})
 				}
 			}
 		}
 	}
 	walk(items)
-	return found
+	return found || dw.over
 }
 
 // constFoldContainerVal evaluates a container's computed value (a class field

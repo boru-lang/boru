@@ -250,7 +250,7 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR531](#nur531) | `canon` of a string holding a control character is text the parser refuses: `canon 'a\x1bb'` writes the escape byte itself, and that reads back as `unprintable character inside a string` — tab, newline, return, the quote and the backslash are escaped, the other twenty-nine control characters below U+0020 are not (ADR-015) | the review of core/go as a base for command-line tools, against core/go and the shipped words (2026-12-02) |
 | [NUR533](#nur533) | `convert BigDecimal` reads `NaN`, `sNaN` and `Infinity` from a String, where the `0d` literal and the conversion from a Float refuse a decimal that is not finite: the result is a BigDecimal whose canon (`0dNaN`) no parser reads, and that is not `eq` to itself | giving the host bridge its `*apd.Decimal` lift (2026-12-03), against the CLI |
 | [NUR534](#nur534) | A big number crosses the host bridge one way only: `core.FromNative` lifts a `uint64` above the Integer range, a `*big.Int` and a `*apd.Decimal` to a BigInteger and a BigDecimal, and `core.ToNative` hands each back as the String that spells the boru literal (`"0d18446744073709551615"`) | the fix of NUR532 (2026-12-03), against core/go |
-| [NUR535](#nur535) | CRASH: a value nested very deep, or a flex map that holds itself, ends the process where Go code walks it with nothing counting the depth: after `def m (flex {a:1}) m set 'self' m drop`, each of `StructUtil.jsonify m` and `Debug.shape m` is a Go `fatal error: stack overflow` (exit 2, no boru error) — the kernel's renderers, equalities, order and copiers count and refuse with `evaluation_limit`, and so does its unifier (`m unify m`, `m is m`, `m tand m`; 2026-12-04); the walkers of the layers above do not yet | the nesting count that closed NUR528: probing what else reaches the Go stack's ceiling (2026-12-03), against the CLI |
+| [NUR535](#nur535) | CRASH: a value nested very deep, or a flex map that holds itself, ends the process where Go code walks it with nothing counting the depth: after `def m (flex {a:1}) m set 'self' m drop`, each of `StructUtil.jsonify m` and `Debug.shape m` is a Go `fatal error: stack overflow` (exit 2, no boru error) — the kernel's renderers, equalities, order and copiers count and refuse with `evaluation_limit`, and so do its unifier (`m unify m`, `m is m`, `m tand m`), its trace display, a fn's record pattern and body, the deep clone and a class's default (2026-12-04); the rest of the kernel's walkers and those of the layers above do not yet | the nesting count that closed NUR528: probing what else reaches the Go stack's ceiling (2026-12-03), against the CLI |
 | [NUR538](#nur538) | Concurrent branches that call a function of the same module run on that module's ONE registry: a fork isolates a branch from its parent and its siblings, but a function runs where it was defined — three `TimeUtil.await` branches calling one module's function are 299 data-race reports under the race detector (the module registry's engine pool, tape, args stack, def table and context stack, written from three goroutines) | the nesting count that closed NUR528: checking whose goroutine a count shared between registries belongs to (2026-12-04), against lang/go under `-race` |
 | [NUR539](#nur539) | The context written into a store it holds, or into itself through an older handle, IS written — the refusal of a store written into itself (`store_cycle`) reads layers, and each of those is another layer than the one written — and from then on the context holds itself and loses its writes: after `(context dot __sys dot fs) set s (context)`, `context set q 1 end context has 'q'` is `false`, and so it is after `def c (context) end do [ context set me c ]` | the refusal that closed NUR527: measuring which writes of a store into a store it reaches (2026-12-04), through the shipped words and core/go |
 | [NUR540](#nur540) | A store prints as Go's dump of ONE of its layers, heap addresses among it: after `context set a 1 end context set b 2`, `(context)` — and `canon` of it, an interpolation of it, a diagnostic that shows it — is `Store(&{Ideal/Store map[b:2] map[] 0x17bc93365ec0 <nil> })`: the last write alone, and another text every run | the same measuring (2026-12-04), against the CLI; the Lean specification states no print of a store for this reason |
@@ -7890,8 +7890,29 @@ bound, where `m unify m`, `m is m` and `m tand m` ended the process. A
 `behave` slot leaves its type's unification to the rule beneath it
 (`core.UnifyDelegating`), and a `behave unify` body refused at the bound
 refuses the unification that ran it (`lang/spec/edge-containers-2.tsv`,
-`lang/go/native/unify_depth_words_test.go`). What remains, with `…` the
-second line:
+`lang/go/native/unify_depth_words_test.go`).
+
+So do the kernel's other walks a program reached the end of the Go stack
+through (2026-12-04): the trace's display of a step's stack
+(`TraceColorize`, which shows the marker and goes on), a fn signature's
+record pattern (`ResolveSigRecordFields`), the walks of a fn's body (the
+word walk — `WalkBodyWords` and its `…Strict` twin — the local-def scan,
+and the frame-state and effect tests), the deep clone (`CloneValue`:
+`StructUtil.clone`, a message `send`) and the copy of a class's, a
+resource's or an options map's default (`FreshenDefault`). A pattern and
+a body are data a program can compute — the 3-argument `fn` takes both —
+so `fn h [Integer] [7]`, `h` a map that holds a map that holds itself,
+ended the process where it now raises `evaluation_limit`. A fn or lambda
+made inside a fn from a body nested past the bound raises it too, where
+the walk read the body whole and one deep enough ran the stack out: its
+captures are refused, not taken from the part the walk reached, since a
+word past the bound still runs. A class whose default holds itself raises
+at `make`. A store's prototype chain, one layer a write, is a sequence and
+not a nesting: the clone copies it in a loop, and a context written past
+the bound is copied whole. A test that reads a body for a yes or a no — does it need a
+frame, has it an effect — answers yes for a body it could not read to its
+end (`core/go/value_depth_kernel_walkers_test.go`). What remains, with
+`…` the second line:
 
 ```
 … import 'boru:struct-util' StructUtil.jsonify m         → fatal error: stack overflow      (exit status 2)
@@ -7909,12 +7930,30 @@ second line:
   unification gave back with the value by deep equality, so `x is
   [:Any]`, `x` nested past the bound, is refused where the unification
   answered;
+- **the kernel's other recursive functions**, found by a static audit
+  of its call graph (2026-12-04), each to be held to the count or shown
+  to be bounded by what reaches it: the shape and type tests
+  (`IsRecordShape`, `IsValueOfType`), the tests over a default or a
+  const (`containsCapturingFn`, which follows a flex container and so
+  has no end in one that holds itself; `containsSharedMutable`,
+  `BearsActiveTokens`, the inert-const family), the flex retag
+  (`RetagFlexElem`), the type-parameter substitution
+  (`containsTypeParam`, `SubstituteTypeParams`, `InstantiateSchema`),
+  `ResolveSigChildParam`, `AnnotationRunDependent`,
+  `HasUnknownRefinement`, `FlattenAlternatives`, the chains of a type's
+  parents (`Path`), a class's or a resource's (`AllFields`) and a
+  store's prototypes (`Get`), and the walks of a macro's and an XML
+  literal's template;
 - **the layers above the kernel** have walkers of their own:
-  `boru:struct-util` (`clone`, `merge`, `walk`, `inject`, `transform`,
+  `boru:struct-util` (`merge`, `walk`, `inject`, `transform`,
   `validate`, `jsonify`, …), `boru:emitlang`, `boru:parselang`,
-  `boru:minilang`, `boru:sift`, `boru:debug` (`shape`, `sizeof`,
-  `deps`), `Cli.term-opts`; `walk`, `ArrayUtil.rank` and
-  `ArrayUtil.shape` do not end the process and do not return;
+  `boru:minilang`, `boru:sift`, `boru:debug` (`shape`, `sizeof`),
+  `Cli.term-opts`; `walk`, `ArrayUtil.rank` and `ArrayUtil.shape` do
+  not end the process and do not return. The body walks of
+  `Debug.deps`, `Scry.deps` and a service's check stop at the bound,
+  and answer from the part they read; `await`'s sharing check reads a
+  branch to its end or refuses it, as the check pass's test for a `do`
+  in a fn body answers yes for a body it could not read to its end;
 - **some words answer** over a value a walk refused, where the rule is
   the error: `sort` orders by print what `cmp` will not order, and at
   the limit every print is the one marker; `Assert.equal`,

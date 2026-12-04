@@ -47,12 +47,20 @@ var frameStateWords = map[string]bool{
 // Macro-ness is judged at construction time, consistent with the rest of
 // the frame-state analysis; a word unbound or non-macro here is treated as
 // non-macro (the same assumption recursion's forward refs rely on).
+//
+// The walk counts its depth (value_depth.go): a body a program built at run
+// time can nest past MaxValueDepth, and one that does is walked to the limit
+// and no further. The answer for it is yes — the frame state is what a body
+// that might bind needs, so the walk that could not see the whole body
+// keeps it. A macro's payload is walked where its word stands, on the same
+// count.
 func bodyNeedsFrameState(r *Registry, body []Value) bool {
 	needs := false
 	var seen map[string]bool // guards mutually-recursive macros; built on the first splice word
+	var dw depthWalk
 	var walk func([]Value)
 	walk = func(toks []Value) {
-		walkBodyTokens(toks, func(w WordInfo, _ Value) {
+		walkBodyTokens(&dw, toks, func(w WordInfo, _ Value) {
 			if needs {
 				return
 			}
@@ -99,7 +107,7 @@ func bodyNeedsFrameState(r *Registry, body []Value) bool {
 		})
 	}
 	walk(body)
-	return needs
+	return needs || dw.over
 }
 
 // WalkBodyWords recursively visits every bare Word in a fn body's
@@ -113,8 +121,26 @@ func bodyNeedsFrameState(r *Registry, body []Value) bool {
 //
 // The walker is strictly read-only — it does not mutate body or
 // registry state.
+//
+// It counts its depth (value_depth.go). A body is a value, and one a program
+// built at run time can nest past MaxValueDepth; it is walked to the limit
+// and no further, and the walk that stopped is counted (ValueDepthRefusals).
+// It has no error to return, so it is for a caller that can do with the
+// words it was given; one whose answer must be the whole body's uses
+// WalkBodyWordsStrict.
 func WalkBodyWords(body []Value, callback func(WordInfo, Value)) {
-	walkBodyTokens(body, callback, nil)
+	var w depthWalk
+	walkBodyTokens(&w, body, callback, nil)
+}
+
+// WalkBodyWordsStrict is WalkBodyWords with the refusal of a body nested past
+// MaxValueDepth as the `evaluation_limit` error (ValueTooDeep): the callback
+// has then been given the words down to the limit, and no answer built from
+// them is the body's.
+func WalkBodyWordsStrict(body []Value, callback func(WordInfo, Value)) error {
+	var w depthWalk
+	walkBodyTokens(&w, body, callback, nil)
+	return w.refused("")
 }
 
 // walkBodyTokens is WalkBodyWords plus an optional sugar-marker
@@ -123,21 +149,48 @@ func WalkBodyWords(body []Value, callback func(WordInfo, Value)) {
 // analysis uses it to see the constructions a marker will lower to
 // (a `=>` marker is an afn construction the word walk can no longer
 // observe).
-func walkBodyTokens(body []Value, callback func(WordInfo, Value), sugarCB func(SugarInfo, Value)) {
-	for _, v := range body {
-		walkBodyValue(v, callback, sugarCB)
+//
+// w counts how deep in the body the walk is: the body's own tokens are at its
+// level, and everything a token holds — a list's elements, a map's members, a
+// paren's tokens, a marker's streams — a level further in (walkBodyIn). Once
+// the walk is over it returns at once, and no callback is called again.
+func walkBodyTokens(w *depthWalk, body []Value, callback func(WordInfo, Value), sugarCB func(SugarInfo, Value)) {
+	for i := range body {
+		if w.over {
+			return
+		}
+		walkBodyValue(w, body[i], callback, sugarCB)
 	}
 }
 
-func walkBodyValue(v Value, callback func(WordInfo, Value), sugarCB func(SugarInfo, Value)) {
+// walkBodyIn walks the tokens a value holds, a level down.
+func walkBodyIn(w *depthWalk, toks []Value, callback func(WordInfo, Value), sugarCB func(SugarInfo, Value)) {
+	if !w.enter() {
+		return
+	}
+	walkBodyTokens(w, toks, callback, sugarCB)
+	w.leave()
+}
+
+// walkBodyOneIn walks one value a value holds — a map's member, a marker's
+// head — a level down.
+func walkBodyOneIn(w *depthWalk, v Value, callback func(WordInfo, Value), sugarCB func(SugarInfo, Value)) {
+	if !w.enter() {
+		return
+	}
+	walkBodyValue(w, v, callback, sugarCB)
+	w.leave()
+}
+
+func walkBodyValue(w *depthWalk, v Value, callback func(WordInfo, Value), sugarCB func(SugarInfo, Value)) {
 	// Quoted values are data — skip.
 	if IsQuoted(&v) {
 		return
 	}
 	// Bare Word: emit.
 	if IsWord(&v) {
-		w, _ := AsWord(&v)
-		callback(w, v)
+		wi, _ := AsWord(&v)
+		callback(wi, v)
 		return
 	}
 	// Sugar marker: report it to the marker callback, then walk the
@@ -149,11 +202,9 @@ func walkBodyValue(v Value, callback func(WordInfo, Value), sugarCB func(SugarIn
 			sugarCB(info, v)
 		}
 		if info.Head.Parent() != nil {
-			walkBodyValue(info.Head, callback, sugarCB)
+			walkBodyOneIn(w, info.Head, callback, sugarCB)
 		}
-		for _, it := range info.Items {
-			walkBodyValue(it, callback, sugarCB)
-		}
+		walkBodyIn(w, info.Items, callback, sugarCB)
 		return
 	}
 	// Nested FnDefInfo: opaque. Its captures were resolved at its
@@ -164,27 +215,21 @@ func walkBodyValue(v Value, callback func(WordInfo, Value), sugarCB func(SugarIn
 	// List payload: recurse.
 	if v.Parent().Equal(TList) && v.Data() != nil {
 		lst, _ := AsList(v)
-		for _, e := range lst.Elems() {
-			walkBodyValue(e, callback, sugarCB)
-		}
+		walkBodyIn(w, lst.Elems(), callback, sugarCB)
 		return
 	}
 	// Paren-expr payload (stored inside map values when a paren
 	// group appears as a data position): walk the inner tokens.
 	if IsParenExpr(&v) {
 		toks, _ := AsParenExpr(&v)
-		for _, t := range toks {
-			walkBodyValue(t, callback, sugarCB)
-		}
+		walkBodyIn(w, toks, callback, sugarCB)
 		return
 	}
 	// Interpolated string: walk each expression part.
 	if IsInterpString(&v) {
 		parts, _ := AsInterpString(v)
 		for _, p := range parts {
-			for _, t := range p.Expr {
-				walkBodyValue(t, callback, sugarCB)
-			}
+			walkBodyIn(w, p.Expr, callback, sugarCB)
 		}
 		return
 	}
@@ -193,7 +238,7 @@ func walkBodyValue(v Value, callback func(WordInfo, Value), sugarCB func(SugarIn
 	// closure over `<p>${x}</p>` captures `x`.
 	if IsXmlInterp(&v) {
 		tmpl, _ := AsXmlInterp(v)
-		walkXmlTmplExprs(tmpl, callback, sugarCB)
+		walkXmlTmplExprs(w, tmpl, callback, sugarCB)
 		return
 	}
 	// Map payload: walk each value (keys are strings, not Words).
@@ -204,7 +249,7 @@ func walkBodyValue(v Value, callback func(WordInfo, Value), sugarCB func(SugarIn
 		}
 		for _, key := range m.Keys() {
 			mv, _ := m.Get(key)
-			walkBodyValue(mv, callback, sugarCB)
+			walkBodyOneIn(w, mv, callback, sugarCB)
 		}
 		return
 	}
@@ -217,13 +262,9 @@ func walkBodyValue(v Value, callback func(WordInfo, Value), sugarCB func(SugarIn
 	// field names, not references, and are NOT walked.
 	if IsReach(&v) {
 		if info, err := AsReach(&v); err == nil {
-			for _, t := range info.Receiver {
-				walkBodyValue(t, callback, sugarCB)
-			}
+			walkBodyIn(w, info.Receiver, callback, sugarCB)
 			for _, seg := range info.Segments {
-				for _, t := range seg.KeyExpr {
-					walkBodyValue(t, callback, sugarCB)
-				}
+				walkBodyIn(w, seg.KeyExpr, callback, sugarCB)
 			}
 		}
 		return
@@ -235,24 +276,23 @@ func walkBodyValue(v Value, callback func(WordInfo, Value), sugarCB func(SugarIn
 // walkXmlTmplExprs walks every ${...} expression token in an XML
 // interpolation skeleton — attribute values and child holes — recursing
 // into nested child templates, so closure-capture analysis sees the word
-// references inside a `<tag attr=${e}>${e2}</tag>` literal.
-func walkXmlTmplExprs(t XmlTmpl, callback func(WordInfo, Value), sugarCB func(SugarInfo, Value)) {
+// references inside a `<tag attr=${e}>${e2}</tag>` literal. An expression is
+// a level inside the element that holds it, and a child element a level
+// inside its parent, on the walk's count.
+func walkXmlTmplExprs(w *depthWalk, t XmlTmpl, callback func(WordInfo, Value), sugarCB func(SugarInfo, Value)) {
 	for _, a := range t.Attr {
 		for _, p := range a.Parts {
-			for _, tok := range p.Expr {
-				walkBodyValue(tok, callback, sugarCB)
-			}
+			walkBodyIn(w, p.Expr, callback, sugarCB)
 		}
 	}
 	for _, c := range t.Cren {
 		switch c.Kind {
 		case XmlCrenExpr:
-			for _, tok := range c.Expr {
-				walkBodyValue(tok, callback, sugarCB)
-			}
+			walkBodyIn(w, c.Expr, callback, sugarCB)
 		case XmlCrenChild:
-			if c.Child != nil {
-				walkXmlTmplExprs(*c.Child, callback, sugarCB)
+			if c.Child != nil && w.enter() {
+				walkXmlTmplExprs(w, *c.Child, callback, sugarCB)
+				w.leave()
 			}
 		}
 	}
@@ -269,13 +309,21 @@ func walkXmlTmplExprs(t XmlTmpl, callback func(WordInfo, Value), sugarCB func(Su
 // innermost TopFnBaseline. Names not bound (forward refs / recursion),
 // names bound at module/global scope (Depth ≤ baseline), and the sig's
 // own named params are all skipped.
-func ComputeCaptures(r *Registry, sig *FnSig) []CapturedBinding {
+//
+// The captures are part of what the fn IS, so the walk must see the whole
+// body: a body a program built at run time that nests past MaxValueDepth is
+// refused with the `evaluation_limit` error (ValueTooDeep) rather than given
+// the captures of the part the walk could reach — a word past the limit can
+// still be run, since evaluation is bounded by its own count
+// (evalstack.go), and would read its name where the fn is called, not where
+// it was made.
+func ComputeCaptures(r *Registry, sig *FnSig) ([]CapturedBinding, error) {
 	if r == nil {
-		return nil
+		return nil, nil
 	}
 	baseline := r.TopFnBaseline()
 	if baseline == nil {
-		return nil
+		return nil, nil
 	}
 	paramNames := make(map[string]bool, len(sig.Params))
 	for _, p := range sig.Params {
@@ -291,9 +339,11 @@ func ComputeCaptures(r *Registry, sig *FnSig) []CapturedBinding {
 	// body-local-value-def leaf: an each body `[def j (cur get 0) j]` must capture
 	// only `cur` (the genuine enclosing binding), not its own `j`.
 	bodyLocals := map[string]bool{}
-	CollectBodyLocalDefs(sig.Body(), bodyLocals)
+	if err := collectBodyLocalDefsStrict(sig.Body(), bodyLocals); err != nil {
+		return nil, err
+	}
 	seen := map[string]Value{}
-	WalkBodyWords(sig.Body(), func(w WordInfo, _ Value) {
+	err := WalkBodyWordsStrict(sig.Body(), func(w WordInfo, _ Value) {
 		if w.Name == "" || paramNames[w.Name] || bodyLocals[w.Name] {
 			return
 		}
@@ -309,8 +359,11 @@ func ComputeCaptures(r *Registry, sig *FnSig) []CapturedBinding {
 		}
 		seen[w.Name] = v
 	})
+	if err != nil {
+		return nil, err
+	}
 	if len(seen) == 0 {
-		return nil
+		return nil, nil
 	}
 	names := make([]string, 0, len(seen))
 	for n := range seen {
@@ -321,7 +374,7 @@ func ComputeCaptures(r *Registry, sig *FnSig) []CapturedBinding {
 	for i, n := range names {
 		out[i] = CapturedBinding{Name: n, Value: seen[n]}
 	}
-	return out
+	return out, nil
 }
 
 // collectBodyLocalDefs gathers the names a body binds for ITSELF — `def NAME …`
@@ -330,8 +383,27 @@ func ComputeCaptures(r *Registry, sig *FnSig) []CapturedBinding {
 // ComputeCaptures). It recurses into list / paren tokens but NOT into a nested
 // FnDefInfo (an inner closure owns its own locals + capture analysis), mirroring
 // walkBodyValue's descent rules.
+//
+// It counts its depth as walkBodyValue does: a body nested past MaxValueDepth
+// is walked to the limit and no further, and the walk that stopped is counted
+// (ValueDepthRefusals).
 func CollectBodyLocalDefs(body []Value, locals map[string]bool) {
-	for i := 0; i < len(body); i++ {
+	var w depthWalk
+	collectBodyLocalDefs(&w, body, locals)
+}
+
+// collectBodyLocalDefsStrict is CollectBodyLocalDefs with the refusal of a
+// body nested past MaxValueDepth as the `evaluation_limit` error.
+func collectBodyLocalDefsStrict(body []Value, locals map[string]bool) error {
+	var w depthWalk
+	collectBodyLocalDefs(&w, body, locals)
+	return w.refused("")
+}
+
+// collectBodyLocalDefs is CollectBodyLocalDefs on the walk w: a list's
+// elements and a paren's tokens are a level down.
+func collectBodyLocalDefs(w *depthWalk, body []Value, locals map[string]bool) {
+	for i := 0; i < len(body) && !w.over; i++ {
 		v := body[i]
 		if IsQuoted(&v) {
 			continue
@@ -339,8 +411,8 @@ func CollectBodyLocalDefs(body []Value, locals map[string]bool) {
 		if _, isFn := v.Data().(*FnDefInfo); isFn {
 			continue // nested closure: its defs are its own
 		}
-		if w, err := AsWord(&v); err == nil {
-			switch w.Name {
+		if wi, err := AsWord(&v); err == nil {
+			switch wi.Name {
 			case "def":
 				// def NAME … — NAME is the next bare-word token.
 				if i+1 < len(body) {
@@ -367,14 +439,19 @@ func CollectBodyLocalDefs(body []Value, locals map[string]bool) {
 				}
 			}
 		}
+		var inner []Value
 		if v.Parent().Equal(TList) && v.Data() != nil {
 			if lst, lerr := AsList(v); lerr == nil {
-				CollectBodyLocalDefs(lst.Elems(), locals)
+				inner = lst.Elems()
 			}
 		} else if IsParenExpr(&v) {
 			if toks, perr := AsParenExpr(&v); perr == nil {
-				CollectBodyLocalDefs(toks, locals)
+				inner = toks
 			}
+		}
+		if inner != nil && w.enter() {
+			collectBodyLocalDefs(w, inner, locals)
+			w.leave()
 		}
 	}
 }

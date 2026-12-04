@@ -88,7 +88,7 @@ func TestWt5ContainsSharedMutableMapWalk(t *testing.T) {
 
 func TestWt5FreshenDefaultFlexList(t *testing.T) {
 	orig := NewFlexList([]Value{NewInteger(1)})
-	fresh := FreshenDefault(orig)
+	fresh := freshened(t, orig)
 	if !IsFlexList(fresh) {
 		t.Fatalf("freshened flex list must stay flex, got %v", fresh)
 	}

@@ -21,18 +21,47 @@ const (
 	cGray    = "\033[90m"
 )
 
-// TraceColorize returns a colored string representation of a Value for trace output.
+// TraceColorize returns a colored string representation of a Value for trace
+// output.
+//
+// A trace only shows a value, so this is a renderer with no error to return
+// (value_depth.go): a value nested past MaxValueDepth — a flex list that holds
+// itself among them — renders as the one marker for the whole of it
+// (ValueTooDeepText), and the walk is counted (ValueDepthRefusals). It
+// recursed with no count before, and `trace` over a step that left such a
+// value on the stack ended the host's process (NUR535).
 func TraceColorize(v Value) string {
+	var w render
+	return w.end(traceColor(&w, v))
+}
+
+// traceColorIn colours a value one level down: a list's element, a map's
+// member. It is "" for a value past the limit and from then on, as render's
+// str is.
+func traceColorIn(w *render, v Value) string {
+	if !w.enter() {
+		return ""
+	}
+	s := traceColor(w, v)
+	w.leave()
+	return w.kept(s)
+}
+
+// traceColor colours v, which the walk is already at. What it renders as
+// plain text — a value of no family it colours, a payload it cannot read — it
+// renders on the walk's own count (strBody, payloadText), never through
+// Value.String or fmt, which would start a count of their own.
+func traceColor(w *render, v Value) string {
 	switch {
 	case IsWord(&v):
-		w, _ := AsWord(&v)
-		if w.ForceStack {
-			return cYellow + w.Name + "/s" + cReset
+		wi, _ := AsWord(&v)
+		if wi.ForceStack {
+			return cYellow + wi.Name + "/s" + cReset
 		}
-		if w.ForceForward {
-			return cYellow + w.Name + "/f" + cReset
+		if wi.ForceForward {
+			return cYellow + wi.Name + "/f" + cReset
 		}
-		return cYellow + w.Name + cReset
+		return cYellow + wi.Name + cReset
 	case IsForward(&v):
 		f, _ := AsForward(&v)
 		// A speculative forward (a slot the plan filled with a word
@@ -49,19 +78,19 @@ func TraceColorize(v Value) string {
 	case v.Data() == nil:
 		// Type literal — render the value's OWN type name (it IS its
 		// lattice node), not its parent (which is the supertype).
-		return cCyan + TypeNodeOf(v).String() + cReset
+		return cCyan + w.strBody(*TypeNodeOf(v)) + cReset
 	case v.Parent().ConformsTo(TString):
 		// Unwrap via the accessor: v.Data is the sealed StrPayload
 		// struct, and %q on the struct renders `{"x"}` not `"x"`.
 		s, err := AsString(v)
 		if err != nil {
-			return cGreen + v.String() + cReset
+			return cGreen + w.strBody(v) + cReset
 		}
 		return cGreen + fmt.Sprintf("%q", s) + cReset
 	case v.Parent().ConformsTo(TInteger):
 		n, err := AsInteger(v)
 		if err != nil {
-			return cBlue + v.String() + cReset
+			return cBlue + w.strBody(v) + cReset
 		}
 		return cBlue + fmt.Sprintf("%d", n) + cReset
 	case v.Parent().ConformsTo(TBoolean):
@@ -73,7 +102,7 @@ func TraceColorize(v Value) string {
 	case v.Parent().ConformsTo(TAtom):
 		s, err := AsAtom(v)
 		if err != nil {
-			return cRed + fmt.Sprintf("%v", v.Data()) + cReset
+			return cRed + w.payloadText(v.Data()) + cReset
 		}
 		return cRed + s + cReset
 	case v.Parent().ConformsTo(TList):
@@ -81,22 +110,22 @@ func TraceColorize(v Value) string {
 		elems := _lst.Elems()
 		parts := make([]string, len(elems))
 		for i, e := range elems {
-			parts[i] = TraceColorize(e)
+			parts[i] = traceColorIn(w, e)
 		}
 		return cDim + "[" + cReset + strings.Join(parts, " ") + cDim + "]" + cReset
 	case v.Parent().ConformsTo(TMap):
 		m, _ := AsMap(v)
 		if m == nil {
-			return cWhite + v.String() + cReset
+			return cWhite + w.strBody(v) + cReset
 		}
 		parts := make([]string, 0, m.Len())
 		for _, k := range m.Keys() {
 			val, _ := m.Get(k)
-			parts = append(parts, cWhite+k+cReset+cDim+":"+cReset+TraceColorize(val))
+			parts = append(parts, cWhite+k+cReset+cDim+":"+cReset+traceColorIn(w, val))
 		}
 		return cDim + "{" + cReset + strings.Join(parts, " ") + cDim + "}" + cReset
 	default:
-		return cWhite + v.String() + cReset
+		return cWhite + w.strBody(v) + cReset
 	}
 }
 

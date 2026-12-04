@@ -26,6 +26,14 @@ package core
 // typed list/map, or an object type survives the copy. Container clones
 // receive a fresh ID (they are independent values), matching the kernel
 // constructors. CloneValue never panics (ADR-005).
+//
+// The clone counts its depth (value_depth.go). A cycle through a pointer-
+// backed node is cloned once, whatever its length; a value that nests past
+// MaxValueDepth without one — a list a loop wrapped ten thousand times and
+// more — has no copy the clone could finish, and is refused with the
+// `evaluation_limit` error. Before the count it ended the host's process
+// (NUR535). A store's prototype chain is a sequence of layers and not a
+// nesting, and is copied by a loop (cloneStore).
 
 // DeepCloner is the optional capability a host type stored in an
 // ExtensionPayload implements to take part in deep cloning. DeepClone
@@ -38,10 +46,15 @@ type DeepCloner interface {
 }
 
 // CloneValue returns a deep, independent copy of v. See the file comment
-// for the per-payload contract.
-func CloneValue(v Value) Value {
+// for the per-payload contract. A value nested past MaxValueDepth is the
+// `evaluation_limit` error (ValueTooDeep), and v comes back as it was.
+func CloneValue(v Value) (Value, error) {
 	c := cloner{seen: make(map[any]any)}
-	return c.clone(v)
+	out := c.clone(v)
+	if err := c.refused(""); err != nil {
+		return v, err
+	}
+	return out, nil
 }
 
 // IsMutablePayload reports whether data is a mutable container's payload —
@@ -60,9 +73,23 @@ func IsMutablePayload(data Payload) bool {
 
 // cloner carries the identity map that makes pointer-backed graphs
 // clone cycle-safely: each original pointer payload maps to its single
-// clone, so shared substructure stays shared and cycles terminate.
+// clone, so shared substructure stays shared and cycles terminate. It is a
+// walk, too, and counts how deep in the value it is: a value inside the one
+// being cloned is cloned a level down (cloneIn).
 type cloner struct {
 	seen map[any]any
+	depthWalk
+}
+
+// cloneIn clones a value one level down. Past the limit it is v itself, and
+// the walk is over: CloneValue drops what was built.
+func (c *cloner) cloneIn(v Value) Value {
+	if !c.enter() {
+		return v
+	}
+	out := c.clone(v)
+	c.leave()
+	return out
 }
 
 // withPayload mints the clone of a mutable container: v's kind and facets
@@ -97,7 +124,7 @@ func (c *cloner) clone(v Value) Value {
 		if cp, ok := c.seen[p]; ok {
 			return c.withPayload(v, cp.(*WeakFlexMapData))
 		}
-		nd := CloneWeakFlexMapData(p, c.clone)
+		nd := CloneWeakFlexMapData(p, c.cloneIn)
 		c.seen[p] = nd
 		return c.withPayload(v, nd)
 
@@ -105,7 +132,7 @@ func (c *cloner) clone(v Value) Value {
 		if cp, ok := c.seen[p]; ok {
 			return c.withPayload(v, cp.(*WeakFlexListData))
 		}
-		nd := CloneWeakFlexListData(p, c.clone)
+		nd := CloneWeakFlexListData(p, c.cloneIn)
 		c.seen[p] = nd
 		return c.withPayload(v, nd)
 
@@ -113,7 +140,7 @@ func (c *cloner) clone(v Value) Value {
 		if cp, ok := c.seen[p]; ok {
 			return c.withPayload(v, cp.(*WeakFlexXmlData))
 		}
-		nd := CloneWeakFlexXmlData(p, c.clone, c.cloneOrderedMap)
+		nd := CloneWeakFlexXmlData(p, c.cloneIn, c.cloneOrderedMap)
 		c.seen[p] = nd
 		return c.withPayload(v, nd)
 
@@ -156,8 +183,8 @@ func (c *cloner) cloneSlice(src []Value) []Value {
 		return nil
 	}
 	out := make([]Value, len(src))
-	for i, e := range src {
-		out[i] = c.clone(e)
+	for i := range src {
+		out[i] = c.cloneIn(src[i])
 	}
 	return out
 }
@@ -177,7 +204,7 @@ func (c *cloner) cloneOrderedMap(m *OrderedMap) *OrderedMap {
 	c.seen[m] = out
 	for _, k := range m.Keys() {
 		mv, _ := m.Get(k)
-		out.Set(k, c.clone(mv))
+		out.Set(k, c.cloneIn(mv))
 	}
 	if m.Meta != nil {
 		out.Meta = make(map[string]any, len(m.Meta))
@@ -194,6 +221,12 @@ func (c *cloner) cloneOrderedMap(m *OrderedMap) *OrderedMap {
 // aliasing it. The clone is detached — Parent/ParentKey reset — so it is
 // a fresh root until re-inserted into a container, exactly like a store
 // from `make Store`.
+//
+// The prototype chain is a sequence of layers, not a nesting: every write
+// to a store adds one, so a loop makes it as long as the loop runs. It is
+// cloned by a loop, each layer at the store's own depth, and no layer is a
+// level of the count (a context written ten thousand times and more clones
+// as one written once).
 func (c *cloner) cloneStore(s *StoreInstanceInfo) *StoreInstanceInfo {
 	if s == nil {
 		return nil
@@ -201,16 +234,36 @@ func (c *cloner) cloneStore(s *StoreInstanceInfo) *StoreInstanceInfo {
 	if cp, ok := c.seen[s]; ok {
 		return cp.(*StoreInstanceInfo)
 	}
+	head := c.cloneLayer(s)
+	for out, p := head, s.Prototype; p != nil; p = p.Prototype {
+		// A layer already cloned — one a layer above held in its Data —
+		// came with the rest of the chain beneath it.
+		if cp, ok := c.seen[p]; ok {
+			out.Prototype = cp.(*StoreInstanceInfo)
+			break
+		}
+		next := c.cloneLayer(p)
+		out.Prototype = next
+		out = next
+	}
+	return head
+}
+
+// cloneLayer clones one layer of a store, without its prototype: its own
+// Data, each value a level down, and its tombstones.
+func (c *cloner) cloneLayer(s *StoreInstanceInfo) *StoreInstanceInfo {
 	out := &StoreInstanceInfo{TypeName: s.TypeName}
 	c.seen[s] = out
 	if s.Data != nil {
 		out.Data = make(map[string]Value, len(s.Data))
 		for k, mv := range s.Data {
-			cv := c.clone(mv)
+			cv := c.cloneIn(mv)
 			out.Data[k] = cv
 			// Re-establish the COW back-link for nested stores so the
-			// clone's own propagation stays internally consistent.
-			if child, ok := cv.Data().(*StoreInstanceInfo); ok {
+			// clone's own propagation stays internally consistent. A
+			// refused walk hands a store back as it was, and the whole
+			// clone is discarded: the original keeps its own link.
+			if child, ok := cv.Data().(*StoreInstanceInfo); ok && !c.over {
 				child.Parent = out
 				child.ParentKey = k
 			}
@@ -224,7 +277,6 @@ func (c *cloner) cloneStore(s *StoreInstanceInfo) *StoreInstanceInfo {
 			out.Deleted[k] = d
 		}
 	}
-	out.Prototype = c.cloneStore(s.Prototype)
 	return out
 }
 

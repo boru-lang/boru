@@ -124,17 +124,20 @@ func optionsDefault(v Value) (Value, bool) {
 // Returns m unchanged when pattern is not an Options type or m is not a
 // plain concrete map (AsMap returns nil for a type literal, carrier, or
 // structural map subtype).
-func FillConcreteOptionDefaults(pattern, m Value) Value {
+//
+// A default FreshenDefault refuses — nested past MaxValueDepth, or a flex
+// node that holds itself — is the error, and m comes back as it was.
+func FillConcreteOptionDefaults(pattern, m Value) (Value, error) {
 	if !IsOptionsType(pattern) {
-		return m
+		return m, nil
 	}
 	pot, perr := AsOptionsType(pattern)
 	if perr != nil || pot.Fields == nil {
-		return m
+		return m, nil
 	}
 	cur, err := AsMap(m)
 	if err != nil || cur == nil {
-		return m
+		return m, nil
 	}
 	var filled *OrderedMap
 	for _, key := range pot.Fields.Keys() {
@@ -158,19 +161,23 @@ func FillConcreteOptionDefaults(pattern, m Value) Value {
 		// schema's exact Value would let one caller's `set` leak into later
 		// calls and into the schema itself. Immutable defaults pass through
 		// unchanged (no copy).
-		filled.Set(key, FreshenDefault(def))
+		fresh, err := FreshenDefault(def)
+		if err != nil {
+			return m, err
+		}
+		filled.Set(key, fresh)
 	}
 	if filled == nil {
-		return m
+		return m, nil
 	}
 	// Preserve the caller map's flavor. A FlexMap is accepted at an Options
 	// slot; rebuilding it as a plain Map would silently drop mutability, so
 	// downstream `set` would copy instead of mutating in place. Plain Map
 	// and FlexMap share the MapPayload shape — only the Parent tag differs.
 	if m.Parent().ConformsTo(TFlexMap) {
-		return NewFlexMap(filled)
+		return NewFlexMap(filled), nil
 	}
-	return NewMap(filled)
+	return NewMap(filled), nil
 }
 
 // unifyOptionsField applies Options unification rules for a single
