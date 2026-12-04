@@ -32,7 +32,8 @@ package core
 // MaxValueDepth without one — a list a loop wrapped ten thousand times and
 // more — has no copy the clone could finish, and is refused with the
 // `evaluation_limit` error. Before the count it ended the host's process
-// (NUR535).
+// (NUR535). A store's prototype chain is a sequence of layers and not a
+// nesting, and is copied by a loop (cloneStore).
 
 // DeepCloner is the optional capability a host type stored in an
 // ExtensionPayload implements to take part in deep cloning. DeepClone
@@ -220,6 +221,12 @@ func (c *cloner) cloneOrderedMap(m *OrderedMap) *OrderedMap {
 // aliasing it. The clone is detached — Parent/ParentKey reset — so it is
 // a fresh root until re-inserted into a container, exactly like a store
 // from `make Store`.
+//
+// The prototype chain is a sequence of layers, not a nesting: every write
+// to a store adds one, so a loop makes it as long as the loop runs. It is
+// cloned by a loop, each layer at the store's own depth, and no layer is a
+// level of the count (a context written ten thousand times and more clones
+// as one written once).
 func (c *cloner) cloneStore(s *StoreInstanceInfo) *StoreInstanceInfo {
 	if s == nil {
 		return nil
@@ -227,6 +234,24 @@ func (c *cloner) cloneStore(s *StoreInstanceInfo) *StoreInstanceInfo {
 	if cp, ok := c.seen[s]; ok {
 		return cp.(*StoreInstanceInfo)
 	}
+	head := c.cloneLayer(s)
+	for out, p := head, s.Prototype; p != nil; p = p.Prototype {
+		// A layer already cloned — one a layer above held in its Data —
+		// came with the rest of the chain beneath it.
+		if cp, ok := c.seen[p]; ok {
+			out.Prototype = cp.(*StoreInstanceInfo)
+			break
+		}
+		next := c.cloneLayer(p)
+		out.Prototype = next
+		out = next
+	}
+	return head
+}
+
+// cloneLayer clones one layer of a store, without its prototype: its own
+// Data, each value a level down, and its tombstones.
+func (c *cloner) cloneLayer(s *StoreInstanceInfo) *StoreInstanceInfo {
 	out := &StoreInstanceInfo{TypeName: s.TypeName}
 	c.seen[s] = out
 	if s.Data != nil {
@@ -235,8 +260,10 @@ func (c *cloner) cloneStore(s *StoreInstanceInfo) *StoreInstanceInfo {
 			cv := c.cloneIn(mv)
 			out.Data[k] = cv
 			// Re-establish the COW back-link for nested stores so the
-			// clone's own propagation stays internally consistent.
-			if child, ok := cv.Data().(*StoreInstanceInfo); ok {
+			// clone's own propagation stays internally consistent. A
+			// refused walk hands a store back as it was, and the whole
+			// clone is discarded: the original keeps its own link.
+			if child, ok := cv.Data().(*StoreInstanceInfo); ok && !c.over {
 				child.Parent = out
 				child.ParentKey = k
 			}
@@ -249,12 +276,6 @@ func (c *cloner) cloneStore(s *StoreInstanceInfo) *StoreInstanceInfo {
 		for k, d := range s.Deleted {
 			out.Deleted[k] = d
 		}
-	}
-	// The prototype is a level beneath the layer, on the clone's count: a
-	// chain of them is as deep as a value can be.
-	if s.Prototype != nil && c.enter() {
-		out.Prototype = c.cloneStore(s.Prototype)
-		c.leave()
 	}
 	return out
 }

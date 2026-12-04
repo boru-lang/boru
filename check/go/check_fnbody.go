@@ -738,12 +738,16 @@ func refinedDeclaredReturn(r *core.Registry, t *core.Type, params []core.FnParam
 // provenNarrowerReturn. `def rpt fn [[] [Any] [do [def Big Integer 15 is
 // Big]]]` answers true on its first call and a trapped conflict Error on its
 // second, where the narrowed return claimed Boolean for both.
+//
+// A body nested past core.MaxValueDepth is read to the bound, and a `do`
+// past it still runs: one the walk could not read to its end answers true,
+// as the kernel's yes-or-no body tests do (NUR535).
 func bodyTrapsErrors(body []core.Value) bool {
 	traps := false
-	core.WalkBodyWords(body, func(w core.WordInfo, _ core.Value) {
+	err := core.WalkBodyWordsStrict(body, func(w core.WordInfo, _ core.Value) {
 		if w.Name == "do" {
 			traps = true
 		}
 	})
-	return traps
+	return traps || err != nil
 }

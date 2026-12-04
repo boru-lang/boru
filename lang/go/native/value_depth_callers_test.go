@@ -97,3 +97,24 @@ func TestGetNodeReturnsFlexMemberDepth(t *testing.T) {
 		t.Errorf("a flex member at the bound read as %.60v, want a copy of its own", out)
 	}
 }
+
+// `await` reads each branch to its end or refuses it. Its walk stops at the
+// bound and a word past the bound still runs, so a branch whose write sits
+// beyond an over-deep list must not pass as reaching nothing: it would share
+// the container with the other branches. At the bound the write is found.
+func TestBranchSharingViolationDepth(t *testing.T) {
+	r := seam5Reg(t)
+	r.Defs.Push("m", NewFlexMap(NewOrderedMap()))
+	branch := func(levels int) Value {
+		return NewList([]Value{depthCallersList(levels), NewWord("m"), NewWord("set")})
+	}
+	if _, _, err := branchSharingViolation(r, []Value{branch(core.MaxValueDepth + 1)}); !core.IsValueTooDeep(err) {
+		t.Errorf("a branch past the bound: error %v, want the refusal", err)
+	}
+	if _, err := makeBranchForks(r, []Value{branch(core.MaxValueDepth + 1)}); !core.IsValueTooDeep(err) {
+		t.Errorf("forks over a branch past the bound: error %v, want the refusal", err)
+	}
+	if name, kind, err := branchSharingViolation(r, []Value{branch(core.MaxValueDepth)}); err != nil || name != "m" || kind != "FlexMap" {
+		t.Errorf("a branch at the bound = %q, %q, %v; want m, FlexMap", name, kind, err)
+	}
+}

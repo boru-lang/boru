@@ -7907,7 +7907,9 @@ made inside a fn from a body nested past the bound raises it too, where
 the walk read the body whole and one deep enough ran the stack out: its
 captures are refused, not taken from the part the walk reached, since a
 word past the bound still runs. A class whose default holds itself raises
-at `make`. A test that reads a body for a yes or a no — does it need a
+at `make`. A store's prototype chain, one layer a write, is a sequence and
+not a nesting: the clone copies it in a loop, and a context written past
+the bound is copied whole. A test that reads a body for a yes or a no — does it need a
 frame, has it an effect — answers yes for a body it could not read to its
 end (`core/go/value_depth_kernel_walkers_test.go`). What remains, with
 `…` the second line:
@@ -7948,8 +7950,10 @@ end (`core/go/value_depth_kernel_walkers_test.go`). What remains, with
   `boru:minilang`, `boru:sift`, `boru:debug` (`shape`, `sizeof`),
   `Cli.term-opts`; `walk`, `ArrayUtil.rank` and `ArrayUtil.shape` do
   not end the process and do not return. The body walks of
-  `Debug.deps`, `Scry.deps`, `await` and a service now stop at the
-  bound, and answer from the part they read;
+  `Debug.deps`, `Scry.deps` and a service's check stop at the bound,
+  and answer from the part they read; `await`'s sharing check reads a
+  branch to its end or refuses it, as the check pass's test for a `do`
+  in a fn body answers yes for a body it could not read to its end;
 - **some words answer** over a value a walk refused, where the rule is
   the error: `sort` orders by print what `cmp` will not order, and at
   the limit every print is the one marker; `Assert.equal`,

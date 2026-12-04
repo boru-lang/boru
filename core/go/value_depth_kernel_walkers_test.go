@@ -338,28 +338,14 @@ func TestExprHasEffectDepth(t *testing.T) {
 
 // --- the deep clone ---------------------------------------------------------------
 
-// depthStoreChain is a store whose prototype has a prototype, levels deep.
-func depthStoreChain(levels int) Value {
-	v := NewStore(nil)
-	si := v.Data().(*StoreInstanceInfo)
-	for i := 0; i < levels; i++ {
-		p := &StoreInstanceInfo{Data: map[string]Value{}}
-		si.Prototype = p
-		si = p
-	}
-	return v
-}
-
 // A value that ends past the bound has no copy the clone could finish: it is
 // refused, and comes back as it was. Before the count, a list a loop wrapped
 // past the Go stack ended the process at `clone` or at a message `send`.
-// A prototype chain is as deep as a value can be.
 func TestCloneValueTooDeep(t *testing.T) {
 	for _, shape := range []depthShape{
 		{"list", func() Value { return depthList(MaxValueDepth + 1) }},
 		{"map", func() Value { return depthMap(MaxValueDepth + 1) }},
 		{"flex-list", func() Value { return depthFlexList(MaxValueDepth + 1) }},
-		{"store-prototypes", func() Value { return depthStoreChain(MaxValueDepth + 1) }},
 	} {
 		t.Run(shape.name, func(t *testing.T) {
 			v := shape.make()
@@ -379,8 +365,7 @@ func TestCloneValueTooDeep(t *testing.T) {
 // deeper than its cycle: the clone copies each node once, and holds itself
 // as the original does.
 func TestCloneValueAtTheBoundAndCycles(t *testing.T) {
-	for _, shape := range append(append([]depthShape{}, depthAtBound...),
-		depthShape{"store-prototypes", func() Value { return depthStoreChain(MaxValueDepth) }}) {
+	for _, shape := range depthAtBound {
 		t.Run(shape.name, func(t *testing.T) {
 			v := shape.make()
 			var c Value
@@ -408,6 +393,95 @@ func TestCloneValueAtTheBoundAndCycles(t *testing.T) {
 	self, _ := m.Get("self")
 	if !sameContainer(self.Data(), c.Data()) {
 		t.Error("the clone of a map that holds itself does not hold itself")
+	}
+}
+
+// A store's prototype chain is a sequence of layers, one a write, and not a
+// nesting: a loop of writes makes it as long as the loop runs. A chain far
+// longer than the bound is cloned whole, each layer once with its data and
+// its tombstones, and a layer the head holds in its data is the same clone
+// as the one in the chain.
+func TestCloneStoreChainIsNoDepth(t *testing.T) {
+	const layers = 3*MaxValueDepth + 1
+	v := NewStore(nil)
+	head := v.Data().(*StoreInstanceInfo)
+	var mid *StoreInstanceInfo
+	si := head
+	for i := 0; i < layers; i++ {
+		p := &StoreInstanceInfo{
+			Data:    map[string]Value{"k": NewInteger(int64(i))},
+			Deleted: map[string]bool{"gone": true},
+		}
+		si.Prototype = p
+		si = p
+		if i == layers/2 {
+			mid = p
+		}
+	}
+	head.Data["mid"] = NewStoreValue(nil, mid)
+
+	var c Value
+	if depthRefused(func() { c = cloned(t, v) }) {
+		t.Fatal("a chain of layers was refused")
+	}
+	ci, ok := c.Data().(*StoreInstanceInfo)
+	if !ok || ci == head {
+		t.Fatal("the clone is not a store of its own")
+	}
+	n := 0
+	var cmid *StoreInstanceInfo
+	for o, p := ci.Prototype, head.Prototype; p != nil; o, p = o.Prototype, p.Prototype {
+		if o == nil || o == p {
+			t.Fatalf("layer %d was not cloned", n)
+		}
+		if k, ok := o.Data["k"]; !ok || !ValuesEqual(k, NewInteger(int64(n))) || !o.Deleted["gone"] {
+			t.Fatalf("layer %d lost its data or its tombstone", n)
+		}
+		if p == mid {
+			cmid = o
+		}
+		n++
+	}
+	if n != layers {
+		t.Errorf("the clone has %d layers, want %d", n, layers)
+	}
+	if held, ok := ci.Data["mid"].Data().(*StoreInstanceInfo); !ok || held != cmid {
+		t.Error("the layer the head holds is not the clone in its chain")
+	}
+
+	// A store held twice is cloned once, and the copy is held twice.
+	twice, err := AsList(cloned(t, NewList([]Value{v, v})))
+	if err != nil || twice.Len() != 2 {
+		t.Fatalf("the clone of a list of one store twice: %v", err)
+	}
+	a, _ := twice.Get(0).Data().(*StoreInstanceInfo)
+	b, _ := twice.Get(1).Data().(*StoreInstanceInfo)
+	if a == nil || a != b || a == head {
+		t.Error("a store held twice was not cloned once and held twice")
+	}
+}
+
+// A refused clone is discarded whole and leaves the original as it was. A
+// store nested in stores past the bound comes back from the walk as it was,
+// and keeps its own parent link: the clone used to point it at the copy it
+// was abandoning, and the next write through it went there.
+func TestCloneRefusedLeavesStoreLinks(t *testing.T) {
+	type link struct{ child, parent *StoreInstanceInfo }
+	var links []link
+	child := &StoreInstanceInfo{Data: map[string]Value{}}
+	for i := 0; i <= MaxValueDepth+1; i++ {
+		parent := &StoreInstanceInfo{Data: map[string]Value{"c": NewStoreValue(nil, child)}}
+		child.Parent, child.ParentKey = parent, "c"
+		links = append(links, link{child, parent})
+		child = parent
+	}
+	if _, err := CloneValue(NewStoreValue(nil, child)); !IsValueTooDeep(err) {
+		t.Fatalf("error %v, want the refusal", err)
+	}
+	for i, l := range links {
+		if l.child.Parent != l.parent || l.child.ParentKey != "c" {
+			t.Fatalf("a refused clone changed the parent link of store %d", i)
+		}
 	}
 }
 
