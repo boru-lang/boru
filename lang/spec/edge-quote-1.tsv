@@ -88,6 +88,8 @@ def body (quote [add 1 2]) do body do body add	6	a stored quote re-runs — held
 def ops [quote [1 add 2]] size ops	1	a list literal holding one quote evaluates to one element
 def ops [quote [1 add 2]] do (ops get 0)	3	do over a quote fetched back out of a container
 def ops [quote [2 mul 3] quote [10 sub 4]] do (ops get 1)	6	the second stored program runs independently
+def ops [quote [1 add 2]] def f fn [[x:[Integer Any Integer]] [Integer] [x get 0]] f (ops get 0)	1	a quote fetched back out of a container meets a list pattern at a parameter — the check pass leaves its members to the run (it reported no_signature)
+def ops [quote [1 add 2]] def f fn [[x:[Integer Integer]] [Integer] [x get 0]] f (ops get 0)	ERROR:no signature matches	…and a pattern of another length is no match when the program runs
 [quote [1 add 2] do]	[3]	quote-and-do INSIDE a list literal evaluates in place
 
 # --- §6 do reifies errors; open code unwinds ----------------------------

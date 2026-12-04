@@ -241,7 +241,7 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR520](#nur520) | A parameter of `Map` (or `Node`) takes a generic record schema, which is no map: with `def Gr gen [T] refine Record [{a:T}]` and `def h fn [[m:Map] [String] ["map"]]`, `h Gr` is `map` — though `Gr is Map` is `false` and `Gr unify Map` fails — where a generic class schema and every other type are refused; so `size Gr` is `0`, `keys Gr` is `keys: expected a concrete map` rather than a signature error, and `make Integer "7" Gr` is `make: options must be a map, got Gr` | the Lean specification's differential fuzzer over `make` as the shipped word has it, against core/go and the shipped words (2026-11-29) |
 | [NUR521](#nur521) | The unifier fills an options type's field with the type's OWN mutable default: with `def f (flex [1])` and `def O (make Options {a:f})`, `((O unify {}) drop) get a/q` is `eq` to `f`, so a `push` into it writes the schema's default — where an argument at a parameter of `O` is handed a fresh copy | the Lean specification's model of the flexible containers, against core/go and the shipped words (2026-11-29) |
 | [NUR522](#nur522) | `FlexList` and `List` have no meet, though `FlexList` sits under `List`: `FlexList is List` is `true` and `FlexList unify List` fails (`FlexMap` and `Map` the same) — where `Integer unify Number` is `Integer` and `FlexList unify Node`, two levels up, is `FlexList` | the Lean specification's model of the flexible containers, against core/go and the shipped words (2026-11-29) |
-| [NUR523](#nur523) | The kind of container the unifier hands back for a flexible one depends on the arm: `(flex [1 2]) unify [1 2]`, `… unify [Integer Integer]` and `… unify {a:Integer}` are PLAIN, `… unify [:Integer]` and `… unify {:Integer}` are flexible — a new container, not the one handed — and `… unify List` is the very container | the Lean specification's model of the flexible containers, against core/go and the shipped words (2026-11-29) |
+| [NUR523](#nur523) | The kind of container the unifier hands back for a flexible one depends on the arm: `(flex [1 2]) unify [1 2]`, `… unify [Integer Integer]` and `… unify {a:Integer}` are PLAIN, `… unify [:Integer]` and `… unify {:Integer}` are flexible — a new container, not the one handed — and `… unify List` is the very container; `is` reads the plain answer as a no, so `def f (flex [1 2])`, `f is f` is `false` | the Lean specification's model of the flexible containers, against core/go and the shipped words (2026-11-29) |
 | [NUR524](#nur524) | A typed-container parameter whose child is a newtype tags a plain list's members and leaves a flexible list's alone: with `def Pos (refine Integer)` and `def h fn [[m:[:Pos]] [Any] [typeof (m get 0)]]`, `h [1]` is `Pos` and `h (flex [1])` is `Integer` — so a slot of `Pos` in the body refuses the member the parameter admitted (`{:Pos}` and a flexible map the same) | the Lean specification's model of the flexible containers, against core/go and the shipped words (2026-11-29) |
 | [NUR525](#nur525) | `make` with an options map converts nothing: `make List (flex [1])` is a plain `List` and `make List (flex [1]) {}` the flexible list itself; `make FlexList [1]` makes one and `make FlexList [1] {}` is `unsupported target type FlexList`; `(make FlexList f) eq f` is `false` and `(make FlexList f {}) eq f` is `true` | the Lean specification's model of the flexible containers, against core/go and the shipped words (2026-11-29) |
 | [NUR526](#nur526) | A store's `set` is copy-on-write, though the shipped corpus says it mutates in place: with `def c (context)`, after `c set a 1` the handle `c` does not see the write (`c dot a` is `unknown key: a`) while `(context) dot a` is `1`; and through a NESTED store's handle a second write is lost — `def v (context dot __sys dot __val) v set x 1 end v set y 2 end convert Map (context dot __sys dot __val)` is `{x:1}` — where two writes through a handle on the context itself are both kept | the Lean specification's model of the stores and the scoped context, against core/go and the shipped words (2026-11-30) |
@@ -7495,9 +7495,29 @@ states it as the kernel has it (`spec/Boru/Core/Unify.lean`, the
 flexible arms of `unifyInner`; `Theorems/Flex.lean`
 `nur523_the_unifiers_answer_depends_on_the_arm`).
 
+`is` shows the plain arms as a no (measured 2026-12-04, against the
+CLI): it answers false where the unification hands back a container of
+another type than the value, so a flexible container met member by
+member is not a member of the type it meets — nor of itself — where a
+plain one is:
+
+```
+def f (flex [1 2])
+f is f                   → false
+f is [Integer Integer]   → false
+f is [:Integer]          → true
+f is List                → true
+def g (flex {a:1})
+g is {a:Integer}         → false
+g is {:Integer}          → true
+def l [1 2]
+l is l                   → true
+```
+
 **Proposed verdict:** ruling needed — one answer for a flexible
 container met with a container: plain everywhere (the corpus's
-"by design"), or flexible everywhere.
+"by design"), or flexible everywhere; and with it what `is` answers
+for a flexible container (`f is f` is `false` today).
 
 ---
 

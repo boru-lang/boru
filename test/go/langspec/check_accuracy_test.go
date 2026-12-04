@@ -205,8 +205,14 @@ var unflaggedPins = map[string]int{
 	// join-only monotone: "definitely gone" is a narrowing claim a later
 	// set on another path would falsify. The five `del` COMPILE FAILURE rows in
 	// the same batch (Class, Micron, List, FlexList, WeakFlexList) ARE all
-	// flagged by their guaranteed-error mirrors.
-	"flex.tsv":            10,
+	// flagged by their guaranteed-error mirrors. 10 -> 12 (2026-12-04): a
+	// flex container handed to a map or list pattern it fails — `f (flex
+	// {b:1})` for `x:{a:Integer}`, `f (flex ['s'])` for `x:[Integer]`. The
+	// check pass's carrier for a flex container holds the container's store
+	// shape, not its entries, so it meets a pattern gradually and the run
+	// reads the entries; read as entries it was a nil map (an internal_error
+	// on the matching row) and an empty list (a no_signature on it).
+	"flex.tsv":            12,
 	"forward-barrier.tsv": 1,
 	"generics-class.tsv":  3,
 	"generics-fn.tsv":     1,
