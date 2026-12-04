@@ -433,6 +433,8 @@ func debugNatives() []native.NativeFunc {
 					if derr != nil {
 						return nil, derr
 					}
+					// Recorded inside this word: counted with its caller.
+					sub.NestUnder(r)
 					_, form, cerr := stackform.Compile(sub, body.Elems())
 					if cerr != nil {
 						return nil, r.BoruError("debug_error",

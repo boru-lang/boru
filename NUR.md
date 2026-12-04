@@ -247,12 +247,15 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR525](#nur525) | `make` with an options map converts nothing: `make List (flex [1])` is a plain `List` and `make List (flex [1]) {}` the flexible list itself; `make FlexList [1]` makes one and `make FlexList [1] {}` is `unsupported target type FlexList`; `(make FlexList f) eq f` is `false` and `(make FlexList f {}) eq f` is `true` | the Lean specification's model of the flexible containers, against core/go and the shipped words (2026-11-29) |
 | [NUR526](#nur526) | A store's `set` is copy-on-write, though the shipped corpus says it mutates in place: with `def c (context)`, after `c set a 1` the handle `c` does not see the write (`c dot a` is `unknown key: a`) while `(context) dot a` is `1`; and through a NESTED store's handle a second write is lost — `def v (context dot __sys dot __val) v set x 1 end v set y 2 end convert Map (context dot __sys dot __val)` is `{x:1}` — where two writes through a handle on the context itself are both kept | the Lean specification's model of the stores and the scoped context, against core/go and the shipped words (2026-11-30) |
 | [NUR527](#nur527) | Writing a store into itself, or into a store it is held in, never returns: `context set b (context)` and `(context dot __sys dot fs) set s (context dot __sys)` run the process out of memory (`fatal error: out of memory`) — the copy-on-write climb follows a parent chain the write has just made a cycle | the Lean specification's model of the stores and the scoped context, against core/go and the shipped words (2026-11-30) |
-| [NUR528](#nur528) | CRASH: a function that calls itself inside `do` ends the process: `def f fn [[n:Integer][Any][ do [ f n ] ]] f 1` is a Go `fatal error: stack overflow` (exit 2, no boru error), where seven other spellings of the same runaway recursion are `evaluation_limit` or `tape_exhausted` | the review of core/go as a base for command-line tools, against core/go with basic's words and the shipped words (2026-12-02) |
 | [NUR529](#nur529) | A group handed to a word as its argument is not counted against the step limit: with the limit at 100000, `for [0 3000] [ print (for [0 10000] [ 5 drop ] 5) ] 7` runs some thousand times the limit to the end, where the same group standing as a statement is `evaluation_limit` — the limit bounds each scope, not the run | the review of core/go as a base for command-line tools, against core/go with basic's words and the shipped words (2026-12-02) |
 | [NUR530](#nur530) | A list, a map or a backtick string that is never closed is closed for the writer, and a group or a quoted string is refused: `[1 [2 {a:3` is `[1 [2 {a:3}]]` and `` `ab `` is `ab`, where `(1 2` and `'abc` are `syntax_error` — so no reader can tell unfinished input from finished | the review of core/go as a base for command-line tools, against parser/go and the shipped words (2026-12-02) |
 | [NUR531](#nur531) | `canon` of a string holding a control character is text the parser refuses: `canon 'a\x1bb'` writes the escape byte itself, and that reads back as `unprintable character inside a string` — tab, newline, return, the quote and the backslash are escaped, the other twenty-nine control characters below U+0020 are not (ADR-015) | the review of core/go as a base for command-line tools, against core/go and the shipped words (2026-12-02) |
 | [NUR533](#nur533) | `convert BigDecimal` reads `NaN`, `sNaN` and `Infinity` from a String, where the `0d` literal and the conversion from a Float refuse a decimal that is not finite: the result is a BigDecimal whose canon (`0dNaN`) no parser reads, and that is not `eq` to itself | giving the host bridge its `*apd.Decimal` lift (2026-12-03), against the CLI |
 | [NUR534](#nur534) | A big number crosses the host bridge one way only: `core.FromNative` lifts a `uint64` above the Integer range, a `*big.Int` and a `*apd.Decimal` to a BigInteger and a BigDecimal, and `core.ToNative` hands each back as the String that spells the boru literal (`"0d18446744073709551615"`) | the fix of NUR532 (2026-12-03), against core/go |
+| [NUR535](#nur535) | CRASH: a value nested very deep, or a flex map that holds itself, ends the process wherever Go code walks it: after `def m (flex {a:1}) m set 'self' m drop`, each of `print m`, `canon m`, `m deq m`, `m cmp m`, `sort [m m]`, `inspect m` and an interpolation of it is a Go `fatal error: stack overflow` (exit 2, no boru error), and so is `canon` of a list nested a million deep | the nesting count that closed NUR528: probing what else reaches the Go stack's ceiling (2026-12-03), against the CLI |
+| [NUR536](#nur536) | A sandbox may run a sandbox without end: the policy's `MaxSubEngineDepth` (default 8) is declared, composed and shown, and read nowhere — a program that runs itself through `Vm.run-with` was 2,366 sandboxes deep after 20 s, held 5.9 GB after 40 s and was still going down | the same probing (2026-12-03), against the CLI |
+| [NUR537](#nur537) | A file that imports itself is loaded again at every level, because nothing knows its import is in progress: `import "./self.boru"` inside `self.boru` is refused only when the nesting count runs out — ten thousand loads, 10.3 GB and 57 s later — and `boru check` goes the same way | the same probing (2026-12-03), against the CLI |
+| [NUR538](#nur538) | Concurrent branches that call a function of the same module run on that module's ONE registry: a fork isolates a branch from its parent and its siblings, but a function runs where it was defined — three `TimeUtil.await` branches calling one module's function are 299 data-race reports under the race detector (the module registry's engine pool, tape, args stack, def table and context stack, written from three goroutines) | the nesting count that closed NUR528: checking whose goroutine a count shared between registries belongs to (2026-12-04), against lang/go under `-race` |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -7733,50 +7736,6 @@ the cycle), or copy the store being written before it is re-parented.
 
 ---
 
-## NUR528 — a function that calls itself inside `do` ends the process {#nur528}
-
-**Status:** Pending · **Recorded:** 2026-12-02 · measured on core/go with basic's words, and through the shipped words · CRASH (a Go `fatal error: stack overflow`, which no `recover` catches: the process exits 2 with a runtime dump and no boru error)
-
-**Rule:** a program that never finishes is stopped by a limit and told
-so — `evaluation_limit` for steps, `tape_exhausted` for space (ADR-005:
-record, never panic). Eight spellings of a function that calls itself
-without end were measured; seven are stopped that way.
-
-**Divergence:** `do` runs its body on a nested sub-engine
-(`basic/go/native_control.go` `DoListHandler` → `core/go/invoke.go`
-`InvokeBody` → `engine_pool.go` `runPooledParts`): a Go call made from
-inside the Go call that is stepping the enclosing body. Each sub-engine
-has a step budget and a tape of its own, so neither limit sees the
-nesting — a function that calls itself inside `do` spends a few steps a
-level and fills no tape — and the Go stack grows to the runtime's
-ceiling:
-
-```
-def f fn [[n:Integer][Any][ f n ]] f 1                    → evaluation_limit
-def f fn [[n:Integer][Any][ (f n) ]] f 1                  → evaluation_limit
-def f fn [[n:Integer][Any][ if true [ f n ] [ 0 ] ]] f 1  → evaluation_limit
-def f fn [[n:Integer][Any][ 1 f n ]] f 1                  → tape_exhausted
-def f fn [[n:Integer][Any][ [ (f n) ] ]] f 1              → tape_exhausted
-def f fn [[n:Integer][Any][ {a: (f n)} ]] f 1             → tape_exhausted
-def f fn [[n:Integer][Any][ while [true] [ f n ] ]] f 1   → tape_exhausted
-def f fn [[n:Integer][Any][ for [0 2] [ f n ] ]] f 1      → tape_exhausted
-def f fn [[n:Integer][Any][ do [ f n ] ]] f 1             → runtime: goroutine stack exceeds 1000000000-byte limit
-                                                            fatal error: stack overflow      (exit status 2, after 6 s)
-```
-
-`boru -e` gives the last line the same answer. It is the second process
-ended by a stack overflow (NUR498 is the type-level one) and the third
-ended by a program (NUR527). No row can pin it: the harness that ran the
-row would die with it. Every word that runs a body through `InvokeBody`
-is on the path; `do` is the one a recursion reaches in the shipped words
-today (`each`, `filter`, `apply` and the loops are stopped by a limit).
-
-**Proposed verdict:** resolve by fix — count the nested sub-engine runs
-in `runPooledParts` and refuse, with `evaluation_limit`, past a depth
-the Go stack is measured to hold.
-
----
-
 ## NUR529 — a group handed to a word as its argument is not counted against the step limit {#nur529}
 
 **Status:** Pending · **Recorded:** 2026-12-02 · measured on core/go with basic's words, and through the shipped words · silent (the program runs on past the limit a host set)
@@ -7966,3 +7925,195 @@ number is among the anything else.
 **Proposed verdict:** resolve by fix — `ToNative` hands a BigInteger back
 as a `*big.Int` and a BigDecimal as a `*apd.Decimal`, the types
 `FromNative` takes them in as.
+
+---
+
+## NUR535 — a value nested very deep, or one that holds itself, ends the process where Go code walks it {#nur535}
+
+**Status:** Pending · **Recorded:** 2026-12-03 · measured on the CLI (lang/go) · CRASH (a Go `fatal error: stack overflow`, which no `recover` catches: the process exits 2 with a runtime dump and no boru error)
+
+**Rule:** a program's mistake is a boru error (ADR-005: record, never
+panic), and what nests is bounded where it is taken in or run: source by
+the parser (10,000 levels), a host's data by the bridge (10,000, a cycle
+among them — `core/go/gobridge.go` `maxNativeDepth`), evaluation by the
+nesting count (`core/go/evalstack.go`, which closed NUR528).
+
+**Divergence:** a VALUE has no bound on its depth and may hold itself,
+and the Go functions that walk one hold a frame for every level, with
+nothing counting: the renderers (`Value.String`, `canon`, an
+interpolation, `inspect`), deep equality, the total order, and what is
+built on them. The nesting count does not see them — no evaluation is
+entered on the way down. Two ways to such a value, each through
+documented words:
+
+```
+def x [1] for [0 100000] [ def x [x] ] size (canon x)       → 200003          (9.4 s)
+def x [1] for [0 1000000] [ def x [x] ] size (canon x)      → runtime: goroutine stack exceeds 1000000000-byte limit
+                                                              fatal error: stack overflow      (exit status 2)
+def x [1] for [0 1000000] [ def x [x] ] x                   → the same        (the run printing its result)
+def x [1] for [0 1000000] [ def x [x] ] size `${x}`         → the same
+
+def m (flex {a:1}) m set 'self' m drop 7                    → 7               (a flex write is in place: the map holds itself)
+… size m                                                    → 2
+… keys m                                                    → ['a' 'self']
+… m.self.self.self.a                                        → 1
+… m eq m                                                    → true
+… m cmp {a:1}                                               → 1
+… m                                                         → fatal error: stack overflow      (the run printing its result)
+… print m                                                   → the same
+… size (canon m)                                            → the same
+… size `${m}`                                               → the same
+… inspect m                                                 → the same
+… m deq m                                                   → the same
+… m cmp m                                                   → the same
+… sort [m m]                                                → the same
+… import 'boru:array-util' ArrayUtil.unique [m m]           → the same
+… import 'boru:struct-util' StructUtil.clone m              → the same
+```
+
+(`…` is the first line of the second group as far as `drop`.) Each takes
+about a second and a gigabyte. No row can pin it: the harness that ran
+the row would die with it. The bridge refuses both shapes when they come
+from Go — data nested past its limit, and so a cycle, is an error from
+`FromNativeStrict` and one String from `FromNative`.
+
+**Proposed verdict:** resolve by fix, the rule being the maintainer's to
+choose — the walkers count their depth and refuse past a bound, as the
+bridge does (a value that holds itself is then refused at the bound); or
+a write that would make a container hold itself is refused where it is
+made (as NUR527 proposes for a store), with a bound on depth where a
+value is built; or both. Whatever the rule, the answer is a boru error,
+not the end of the process.
+
+---
+
+## NUR536 — a sandbox may run a sandbox without end: the declared depth limit is read nowhere {#nur536}
+
+**Status:** Pending · **Recorded:** 2026-12-03 · measured on the CLI (lang/go) · loud (the process takes memory until the host ends it)
+
+**Rule:** a limit a policy declares is a limit.
+`policy.Limits.MaxSubEngineDepth` "bounds boru:vm nesting depth", and
+where a policy sets none it is 8 (`lang/go/policy/policy.go`
+`DefaultMaxSubEngineDepth`: it "caps boru:vm.run recursion").
+
+**Divergence:** the limit is resolved, composed with a parent's (the
+smaller wins) and displayed, and nothing reads it where a sandbox is
+entered (`lang/go/modules/vm.go` `runInSubEngine`,
+`newSubEngineRegistry`) — `design/MODULE-SECURITY.0.md` §3.6 says so of
+all six fields of `Limits`. A program that runs itself in a sandbox, and
+grants the sandbox what it needs to do the same:
+
+```
+def d '…' import "boru:vm" { scopes: { engine: { words: { default: "allow" } } modules: { words: { default: "allow" } } } } `def d ${canon d} ${d}` Vm.run-with
+```
+
+where `…` is the program's own text from `import` to its end. A variant
+that prints its level was 2,366 sandboxes deep after 20 s; the program
+held 5.9 GB after 40 s and was still going down, more slowly the deeper
+it was. The sandbox's default policy does not allow it — `import
+"boru:vm"` inside `Vm.run` is `permission_denied` — so the program is
+one a host has given the run of the modules, or the host's own.
+
+The nesting count (which closed NUR528) counts a sandbox with its
+caller — one run a level, and under a limit of 200 runs the program
+above is refused 200 sandboxes down — and at its default it is far from
+stopping this in time: a sandbox is a registry of its own, about 1.6 MB
+a level where a nested body's engine is about 40 KB, so the ten
+thousandth run is some 16 GB away.
+
+**Proposed verdict:** resolve by fix — enforce the declared limit where a
+sandbox is entered: a depth handed from the registry that runs the
+sandbox to the one it builds, and a boru error at `MaxSubEngineDepth`.
+
+---
+
+## NUR537 — a file that imports itself is loaded again at every level {#nur537}
+
+**Status:** Pending · **Recorded:** 2026-12-03 · measured on the CLI (lang/go) · loud (ten gigabytes and a minute before the refusal, on a host that has them; the end of the process on one that has not)
+
+**Rule:** a program that cannot finish is stopped and told why
+(ADR-005; `evaluation_limit`, `tape_exhausted`), at a cost a host can
+bear: ten thousand bodies nested in each other are refused in half a
+second, at a few hundred megabytes.
+
+**Divergence:** `import` of a file reads it, parses it and runs its body
+on a registry of its own, and nothing records that the file's import is
+already in progress (`lang/go/native/native_module_module.go`
+`loadFileModule`; a file module is never cached). A file that imports
+itself, or two that import each other, is loaded again at every level,
+about 1.1 MB each:
+
+```
+# self.boru
+import "./self.boru"
+export "Self" { a: 1 }
+
+boru run -no-check self.boru   → [boru/evaluation_limit]: evaluation nested too deeply — …     after 57 s, at 10.3 GB
+boru run self.boru             → the check pass loads it the same way first: 6.3 GB after 30 s, still loading
+boru check self.boru           → the same
+
+# a.boru                         # b.boru
+import "./b.boru"                import "./a.boru"
+export "A" { a: 1 }              export "B" { b: 1 }
+
+boru run -no-check a.boru      → the same, two files a round
+```
+
+What ends it is the nesting count that closed NUR528 — a module's body
+is a run, one a level, and the ten-thousandth is refused; before the
+count nothing ended it. A host with less than ten gigabytes to give has
+lost the process by then, and the refusal, where it comes, says that
+evaluation nested too deeply: not that an import did, nor which.
+
+**Proposed verdict:** resolve by fix — `import` knows the files whose
+import is in progress and refuses one met again, with an error that
+names the cycle file by file; and a bound of its own on the length of an
+import chain, for the chain that is not a cycle.
+
+---
+
+## NUR538 — concurrent branches that call into one module run on its one registry {#nur538}
+
+**Status:** Pending · **Recorded:** 2026-12-04 · measured on lang/go under the race detector · silent (undefined behaviour in Go: the run below answered, and nothing says it must)
+
+**Rule:** one goroutine to a registry. "Running two engines that share
+one Registry on separate goroutines is therefore a data race", so "each
+concurrent execution gets its OWN registry via ForkConcurrent", and
+"concurrent branches then never touch each other's mutable stacks"
+(`core/go/fork.go`).
+
+**Divergence:** a function runs where it was defined: a call that
+crosses into a module "moves to the defining registry"
+(`core/go/invoke.go` `FnHome`), and a module's registry is among what a
+fork SHARES with its parent and its siblings. Two branches that call a
+function of the same module at once are therefore two engines on one
+registry — the module's:
+
+```
+import "boru:time-util"
+import module [ def bump fn [[n:Integer][Integer][ do [ n add 1 ] ]] export "M" {bump: bump/v} ] end
+TimeUtil.await [[ for [0 300] [ M.bump i ] ] [ for [0 300] [ M.bump i ] ] [ for [0 300] [ M.bump i ] ]]
+```
+
+Run through `lang.New()` in a test under `go test -race`, that is 299
+data-race reports: the module registry's engine pool (`TakeSubEngine`,
+`PutSubEngine`), the tape a pooled engine reloads (`Tape.ReloadRuns`),
+its args stack, its def table (`DefTable.PopEntry`), its context stack
+and its live-engine list, each written from three goroutines. Without
+the detector the run answered. A module whose words are Go natives is
+not on this path — the word is dispatched on the caller's engine — so
+it is a module with functions written in boru: an inline module, a file
+module, a preamble.
+
+The nesting count (`core/go/evalstack.go`) is one more piece of the
+state so shared: a module's registry counts where its caller counts,
+and with two callers at once it follows whichever called last.
+
+No test pins it; the daily race lane has no branch that calls into a
+module.
+
+**Proposed verdict:** resolve by fix, the mechanism being the
+maintainer's to choose — a branch that calls into a module runs the
+call on an instance of that module's registry that is the branch's own
+(forked for it, as the branch's registry was); or calls into one
+module's registry are serialised.

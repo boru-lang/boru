@@ -116,6 +116,11 @@ func InvokeCallbackFn(r *Registry, fnDef *FnDefInfo, sig *Signature, args []Valu
 // definition — attributes the first-application stamp.
 func InvokeCallbackFnAs(r *Registry, fnDef *FnDefInfo, name string, sig *Signature, args []Value) ([]Value, error) {
 	target, caps := FnHome(r, fnDef)
+	if target != r {
+		// The fn's own module runs it, called from inside one of r's
+		// handlers: one stack, so one count of what nests on it.
+		target.NestUnder(r)
+	}
 	return InvokeCallback(target, sig, args, caps)
 }
 

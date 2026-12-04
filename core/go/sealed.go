@@ -96,6 +96,19 @@ func (e *Engine) runSealed(toks []Value, kind string, elemEvalRecordable, group 
 	return e.evalSealed(toks, kind, group)
 }
 
+// sealedPos is where a region's tokens stand in the source: the first of
+// them that has a position, else the token the engine is on. A region is
+// evaluated while a dispatch collects it or a sweep finds it, and the
+// pointer is then on whatever that was doing — not on the literal.
+func (e *Engine) sealedPos(toks []Value) SrcPos {
+	for i := range toks {
+		if pos := toks[i].Pos(); pos.Row != 0 {
+			return pos
+		}
+	}
+	return e.currentPos()
+}
+
 // takeSealed hands out the sealed-region Loop for the current nesting
 // depth — one per depth, minted once and reused. A literal inside a literal
 // needs a region of its own while the outer one is live, and two regions at
@@ -159,6 +172,16 @@ func spliceSealedRegion(t *Tape, i int, lp *Loop, toks []Value, group bool) {
 // and then the elements' own run's report stands: unmatched opening
 // parenthesis.
 func (e *Engine) evalSealed(toks []Value, kind string, group bool) ([]Value, error) {
+	// The region is stepped by this call, from inside the call stepping
+	// whatever holds the literal: one more level of the host's stack,
+	// counted and refused past the limit as a nested run is (evalstack.go)
+	// — before the region is spliced, so a refusal leaves the tape alone.
+	nesting := e.Registry.nesting()
+	if !nesting.enter(regionStackCost) {
+		return nil, nesting.refuse(e, e.sealedPos(toks))
+	}
+	defer nesting.leave(regionStackCost)
+
 	saved := e.Pointer
 	at := min(max(saved+1, 0), e.Tape.Len())
 	tail := e.Tape.Len() - at

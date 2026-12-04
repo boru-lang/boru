@@ -463,6 +463,17 @@ as `[boru/evaluation_limit]`. Unbounded non-tail recursion grows the
 tape — caught by its growth ceiling as `[boru/tape_exhausted]`. Each
 guard names the resource the program actually consumed.
 
+One shape consumes neither. A body a word runs for itself — a `do`
+block, an `error` handler, a `=>` callback — is not a frame on the
+caller's tape: it is an evaluation of its own, started from inside the
+word's handler, with its own tape and its own step budget. A function
+that calls itself from inside such a body spends a few steps a level
+and fills no tape; what it consumes is the host's — the interpreter's
+own call stack, and an evaluation's worth of memory a level. So the
+evaluations in progress are themselves counted, and the one past the
+limit is refused, again as `[boru/evaluation_limit]`: "evaluation
+nested too deeply".
+
 ## Type ordering
 
 boru has a single total order over every value, computed in two stages:

@@ -278,6 +278,12 @@ func runModuleBodyCover(parent *Registry, elems []Value, coverID, coverSrc strin
 		modReg.Contexts.PushExisting(parentCtx)
 	}
 
+	// The body runs inside the import that asked for it, on the importer's
+	// goroutine and further down its stack: its nesting is counted where
+	// the importer's is, so an import reached from inside an import is one
+	// descent (core's evalstack.go).
+	modReg.NestUnder(parent)
+
 	exports := make(map[string]*OrderedMap)
 
 	exportHandler := func(name string, rawMap ReadMap) {

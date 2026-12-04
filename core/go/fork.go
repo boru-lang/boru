@@ -73,6 +73,13 @@ func (r *Registry) ForkConcurrent() *Registry {
 	// capacity), sibling forks would each append into the SHARED backing array,
 	// a data race. Reset alongside Args/FnBaselines for the same reason.
 	fork.debugEngines = nil
+	// The fork runs on a goroutine of its own, so its nested evaluations
+	// hold a stack of its own: a fresh count, under the limits the parent
+	// was given (evalstack.go). Inheriting the pointer would charge two
+	// stacks to one count, from two goroutines. The limits are READ: a
+	// parent that has not counted yet must not be made a count here, where
+	// a sibling fork may be reading it.
+	fork.evalStack = newEvalStack(r.nestingLimits())
 	// enginePool engines pin their creating registry (Engine.registry
 	// points at the PARENT), so the fork must start with an empty pool of
 	// its own — inheriting the slice would run fork work against the

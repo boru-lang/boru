@@ -495,6 +495,11 @@ func (e *Engine) wrapLoopFault(from, to int, err error) error {
 	if e.marks == nil {
 		return err
 	}
+	// A nesting refusal is no loop's: it leaves as itself (evalstack.go,
+	// refusalIn).
+	if refusal := e.Registry.nesting().refusalIn(err); refusal != nil {
+		return refusal
+	}
 	for i := from; i < to; i++ {
 		v := e.Tape.At(i)
 		if !IsMove(&v) {
