@@ -50,7 +50,10 @@ func filterHandler(args []Value, ctx map[string]Value, stack []Value, r *Registr
 		return filterMapFunction(cb, args[1], r)
 	}
 
-	data := valueToAny(args[1])
+	data, err := valueToAnyStrict(args[1], "filter")
+	if err != nil {
+		return nil, err
+	}
 
 	var callErr error
 	result := voxgigstruct.Filter(data, func(pair [2]any) bool {

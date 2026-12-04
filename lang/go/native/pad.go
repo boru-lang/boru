@@ -9,7 +9,10 @@ import (
 //
 // padDefaultHandler calls voxgigstruct.Pad with default width.
 func padDefaultHandler(args []Value, ctx map[string]Value, stack []Value, r *Registry) ([]Value, error) {
-	data := valueToAny(args[0])
+	data, err := valueToAnyStrict(args[0], "pad")
+	if err != nil {
+		return nil, err
+	}
 	result := voxgigstruct.Pad(data)
 	return []Value{NewString(result)}, nil
 }
@@ -20,7 +23,10 @@ func padWidthHandler(args []Value, ctx map[string]Value, stack []Value, r *Regis
 	if err != nil {
 		return nil, err
 	}
-	data := valueToAny(args[1])
+	data, err := valueToAnyStrict(args[1], "pad")
+	if err != nil {
+		return nil, err
+	}
 	result := voxgigstruct.Pad(data, int(width))
 	return []Value{NewString(result)}, nil
 }

@@ -1802,9 +1802,14 @@ to fill a `${…}` hole with it, to compare it by `deq` or order it by
 `cmp` — goes ten thousand levels down, the depth the parser allows in
 source, and the one past that is refused as `[boru/evaluation_limit]`,
 "the value nests deeper than 10000 levels". Nothing of the value is
-written or answered: the refusal is of the whole value. Where a value is
-only SHOWN — the result a run prints, a value quoted in an error
-message — its text is one marker for the whole of it,
+written or answered: the refusal is of the whole value. Data read in
+is bounded the same way: a document nested past ten thousand levels —
+to `IO.read`, `StructUtil.parse`, `parse json` — is refused with that
+error, not reported malformed, and so is data nested that deep handed to
+a word that converts it whole (every `StructUtil` word, `flatten`,
+`pad`, `join`, `filter`, the SDK words).
+Where a value is only SHOWN — the result a run prints, a value
+quoted in an error message — its text is one marker for the whole of it,
 `<a value nested deeper than 10000 levels>`. A word that reads one level
 (`size`, `keys`, `get`, `eq` of a container with itself) answers as for
 any other value.

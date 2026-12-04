@@ -15,7 +15,10 @@ func getpathHandler(args []Value, ctx map[string]Value, stack []Value, r *Regist
 	if err != nil {
 		return nil, err
 	}
-	data := valueToAny(args[1])
+	data, err := valueToAnyStrict(args[1], "getpath")
+	if err != nil {
+		return nil, err
+	}
 
 	result := voxgigstruct.GetPath(path, data)
 

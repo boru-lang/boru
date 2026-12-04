@@ -41,7 +41,11 @@ func removeAPIHandler(args []Value, ctx map[string]Value, stack []Value, r *Regi
 	}
 
 	ent := sdkInst.Entity(entityName, nil)
-	result, err := ent.Remove(extractQuery(apiMap), nil)
+	query, err := extractQuery(apiMap, "remove")
+	if err != nil {
+		return nil, err
+	}
+	result, err := ent.Remove(query, nil)
 	if err != nil {
 		return nil, fmt.Errorf("remove: entity %q: %w", entityName, err)
 	}

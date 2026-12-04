@@ -96,10 +96,11 @@ var valueDepthRefusals atomic.Uint64
 // that holds every word to raising rather than answering over one.
 func ValueDepthRefusals() uint64 { return valueDepthRefusals.Load() }
 
-// valueTooDeepDetail is the refusal in words, the bridge's for Go data said
-// of a value.
-var valueTooDeepDetail = "the value nests deeper than " + strconv.Itoa(MaxValueDepth) +
-	" levels — a value that holds itself?"
+// valueTooDeepDetail is the refusal in words. It names no cause: a value
+// nests this deep when it is built or read in that deep — a document a
+// decoder took in, data a loop wrapped a level at a time — as well as when
+// a flex container is written into itself.
+var valueTooDeepDetail = "the value nests deeper than " + strconv.Itoa(MaxValueDepth) + " levels"
 
 // valueTooDeepText stands for a whole value in the output of a walk that has
 // no error to return.
@@ -118,7 +119,7 @@ func ValueTooDeep(word string) *BoruError {
 		Code:   "evaluation_limit",
 		Detail: valueTooDeepDetail,
 		Src:    word,
-		Hint:   "a flex list or map that is written into itself has no end, and no word can print, compare or copy it; build data that ends",
+		Hint:   "a value nests this deep when it is built or read in this deep, or when a flex list or map is written into itself, which has no end; no word can print, compare or copy it",
 	}
 }
 
@@ -201,3 +202,19 @@ func (w *ValueWalk) Leave() { w.w.leave() }
 
 // Over reports whether the walk has stopped at MaxValueDepth.
 func (w *ValueWalk) Over() bool { return w.w.over }
+
+// Text is v's print (Value.String) as a step of the walk: rendered from the
+// depth the walk has reached (renderWithin), so a walk that falls to a
+// value's print — a conversion with no other spelling for it — holds the
+// two to one bound, as the bridge's conversion does (toNativeText). A render
+// that stopped at MaxValueDepth stops the walk with it, counted once, and
+// the text is "".
+func (w *ValueWalk) Text(v Value) string {
+	r := renderWithin(&w.w)
+	s := r.strBody(v)
+	if r.over {
+		w.w.stop()
+		return ""
+	}
+	return s
+}

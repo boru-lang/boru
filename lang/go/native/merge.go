@@ -12,8 +12,14 @@ import (
 //
 // mergeHandler calls voxgigstruct.Merge on two values, returning the merged result.
 func mergeHandler(args []Value, ctx map[string]Value, stack []Value, r *Registry) ([]Value, error) {
-	a := valueToAny(args[0])
-	b := valueToAny(args[1])
+	a, err := valueToAnyStrict(args[0], "merge")
+	if err != nil {
+		return nil, err
+	}
+	b, err := valueToAnyStrict(args[1], "merge")
+	if err != nil {
+		return nil, err
+	}
 
 	result := voxgigstruct.Merge([]any{a, b})
 

@@ -262,7 +262,7 @@ func readReturns(withOpts bool) ReturnsFunc {
 			// first ({enc:'bytes'} reads Bytes, {offset}/{length} slices
 			// the decoded text), then the explicit-format / extension
 			// resolution doRead routes on.
-			enc, format, _, _, fmtExplicit, _ := parseFileOpts(args[1])
+			enc, format, _, _, fmtExplicit := parseFileOpts(args[1])
 			if enc == "bytes" || enc == "binary" {
 				return []Value{NewCarrier(TBytes)}
 			}
@@ -323,7 +323,7 @@ func writeEncMirror(optsAt int) ReturnsFunc {
 			// time. Modelling doWrite's first step and calling that the
 			// beginning named the option combo instead — the same mistake
 			// this file's audit was fixing, one frame up.
-			enc, format, mode, _, fmtExplicit, _ := parseFileOpts(args[optsAt])
+			enc, format, mode, _, fmtExplicit := parseFileOpts(args[optsAt])
 			if fErr := checkWritableFormat(r, format, fmtExplicit); fErr != nil {
 				return fErr
 			}
@@ -389,7 +389,11 @@ func readFormatResult(format string, dynAny func() []Value) []Value {
 
 func readOptsHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
 	path := extractPath(args[0])
-	enc, format, _, nl, fmtExplicit, parserOpts := parseFileOpts(args[1])
+	enc, format, _, nl, fmtExplicit := parseFileOpts(args[1])
+	parserOpts, err := fileParserOpts(args[1])
+	if err != nil {
+		return nil, err
+	}
 	// Binary ({enc:'bytes'}) and positioned ({offset}/{length}) reads bypass
 	// format decoding; anything else falls through to the normal decode path.
 	if res, handled, err := tryBinaryRead(r, path, enc, args[1]); handled {
@@ -425,7 +429,7 @@ func writeHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]V
 func writeOptsHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
 	path := extractPath(args[0])
 	content, _ := args[1].AsConcreteString()
-	enc, format, mode, nl, fmtExplicit, _ := parseFileOpts(args[2])
+	enc, format, mode, nl, fmtExplicit := parseFileOpts(args[2])
 	if err := checkWritableFormat(r, format, fmtExplicit); err != nil {
 		return nil, err
 	}
@@ -472,7 +476,7 @@ func writeAnyHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) (
 // write: [path/string, any, map] -> [path/string] (for non-string data with fmt)
 func writeAnyOptsHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
 	path := extractPath(args[0])
-	_, format, mode, nl, fmtExplicit, _ := parseFileOpts(args[2])
+	_, format, mode, nl, fmtExplicit := parseFileOpts(args[2])
 	if err := checkWritableFormat(r, format, fmtExplicit); err != nil {
 		return nil, err
 	}

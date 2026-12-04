@@ -12,8 +12,14 @@ import (
 // selectorHandler calls voxgig struct Select, converting between
 // Value and Go any types.
 func selectorHandler(args []Value, ctx map[string]Value, stack []Value, r *Registry) ([]Value, error) {
-	query := valueToAny(args[0])
-	children := valueToAny(args[1])
+	query, err := valueToAnyStrict(args[0], "selector")
+	if err != nil {
+		return nil, err
+	}
+	children, err := valueToAnyStrict(args[1], "selector")
+	if err != nil {
+		return nil, err
+	}
 
 	result := voxgigstruct.Select(children, query)
 

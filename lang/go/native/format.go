@@ -82,7 +82,11 @@ func (f *TabnasFormat) DecodeOpts(content string, opts map[string]any) ([]Value,
 	if err != nil {
 		return nil, fmt.Errorf("%s: %s", f.Kind.Name, FirstCleanLine(err.Error()))
 	}
-	return []Value{f.Kind.Convert(v)}, nil
+	out, err := f.Kind.Convert(v)
+	if err != nil {
+		return nil, err
+	}
+	return []Value{out}, nil
 }
 
 func (f *TabnasFormat) Encode(Value) (string, error) {

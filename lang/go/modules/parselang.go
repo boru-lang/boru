@@ -193,11 +193,20 @@ func formatParseHandler(name string, f native.Format) ParseLang {
 		var out []native.Value
 		var perr error
 		if d, ok := f.(native.DecodeOpter); ok {
-			out, perr = d.DecodeOpts(src, native.OptsToMap(args[1]))
+			opts, oerr := native.OptsToMap(args[1], target)
+			if oerr != nil {
+				return nil, oerr
+			}
+			out, perr = d.DecodeOpts(src, opts)
 		} else {
 			out, perr = f.Decode(src)
 		}
 		if perr != nil {
+			if core.IsValueTooDeep(perr) {
+				// A document nested past the depth bound is refused, not
+				// malformed (NUR535): the refusal goes up as it is.
+				return nil, perr
+			}
 			return nil, r.BoruErrorHint("parse_syntax_error",
 				name+": "+native.FirstCleanLine(perr.Error()), target,
 				"check that the source is well-formed "+name)
@@ -431,6 +440,13 @@ func tabnasParserSpecs() []ParseLangSpec {
 	return specs
 }
 
+// aontuConvert seams the conversion of aontu's output for its refusal arm
+// (design/TEST-SEAMS.10.md). The conversion counts its depth and refuses
+// data nested past the bound (NUR535); aontu itself refuses a document
+// nested past 1,998 levels today ("Cannot unify value"), so its output does
+// not reach the bound — but that guarantee is aontu's, not this package's.
+var aontuConvert = native.AnyToValueStrict
+
 // aontuParserSpec is the built-in aontu parse kind. Its handler decodes the
 // resolved source via native.AontuParse and converts the generic result
 // (map[string]any / []any / scalars) to a boru Node of Maps and Lists; a
@@ -447,34 +463,52 @@ func aontuParserSpec() ParseLangSpec {
 			if err != nil {
 				return nil, r.BoruError("parse_error", "aontu: src: "+err.Error(), "parse_aontu")
 			}
-			v, perr := native.AontuParse(src, native.OptsToMap(args[1]))
+			opts, oerr := native.OptsToMap(args[1], "parse_aontu")
+			if oerr != nil {
+				return nil, oerr
+			}
+			v, perr := native.AontuParse(src, opts)
 			if perr != nil {
 				return nil, r.BoruErrorHint("parse_syntax_error",
 					native.FirstCleanLine(perr.Error()), "parse_aontu",
 					"check that the source is well-formed aontu")
 			}
-			return []native.Value{native.AnyToValue(v)}, nil
+			out, cerr := aontuConvert(v, "parse_aontu")
+			if cerr != nil {
+				return nil, cerr
+			}
+			return []native.Value{out}, nil
 		},
 	}
 }
 
 // tabnasParseHandler builds the ParseLang for one tabnas kind: it runs
 // the decoder over the (already-resolved) source string and converts the
-// result to a boru Value. A decode failure raises [boru/parse_syntax_error].
-func tabnasParseHandler(kind string, parse native.TabnasParser, convert func(any) native.Value) ParseLang {
+// result to a boru Value. A decode failure raises [boru/parse_syntax_error];
+// a document nested past the depth bound is refused with
+// [boru/evaluation_limit] (the kind's Convert, NUR535).
+func tabnasParseHandler(kind string, parse native.TabnasParser, convert func(any) (native.Value, error)) ParseLang {
 	target := "parse_" + kind
 	return func(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
 		src, err := args[0].AsConcreteString() // resolved by the framework
 		if err != nil {
 			return nil, r.BoruError("parse_error", kind+": src: "+err.Error(), target)
 		}
-		v, perr := parse(src, native.OptsToMap(args[1]))
+		opts, err := native.OptsToMap(args[1], target)
+		if err != nil {
+			return nil, err
+		}
+		v, perr := parse(src, opts)
 		if perr != nil {
 			return nil, r.BoruErrorHint("parse_syntax_error",
 				kind+": "+native.FirstCleanLine(perr.Error()), target,
 				"check that the source is well-formed "+kind)
 		}
-		return []native.Value{convert(v)}, nil
+		out, err := convert(v)
+		if err != nil {
+			return nil, err
+		}
+		return []native.Value{out}, nil
 	}
 }
 

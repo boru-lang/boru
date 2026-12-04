@@ -33,9 +33,16 @@ import (
 //     lands as Integer or Float by the field's declared type, a string
 //     becomes an Atom where the field says Atom, and a nested map
 //     hydrates recursively where the field's type is itself a class.
+//
+// Hydration walks the input a field at a time, and a nested class field
+// a level down, so it counts its depth (value_depth.go): an input nested
+// past core.MaxValueDepth is refused with `evaluation_limit`. A chain of
+// classes is as long as a loop makes it, and a map that holds itself has
+// no end.
 func reifyHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
 	target := args[0]
 	input := args[1]
+	w := &valueWalk{}
 
 	// JSON-text form: decode to a generic tree first.
 	if input.Parent().ConformsTo(TString) && IsConcrete(&input) {
@@ -50,7 +57,7 @@ func reifyHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]V
 			return nil, r.BoruError("reify_error",
 				fmt.Sprintf("reify: expected a JSON object, got %T", raw), "reify")
 		}
-		return reifyFromAnyMap(target, m, r)
+		return w.reifyFromAnyMap(target, m, r)
 	}
 
 	// Node form: a concrete Map of already-parsed Values.
@@ -65,20 +72,22 @@ func reifyHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]V
 		anyMap[k] = v
 		keys = append(keys, k)
 	}
-	return reifyFromAnyMapOrdered(target, anyMap, keys, r)
+	return w.reifyFromAnyMapOrdered(target, anyMap, keys, r)
 }
 
 // reifyFromAnyMap hydrates from a decoded JSON object (unordered Go
 // map — JSON objects carry no order, so schema order governs).
-func reifyFromAnyMap(target Value, m map[string]any, r *Registry) ([]Value, error) {
+func (w *valueWalk) reifyFromAnyMap(target Value, m map[string]any, r *Registry) ([]Value, error) {
 	keys := make([]string, 0, len(m))
 	for k := range m {
 		keys = append(keys, k)
 	}
-	return reifyFromAnyMapOrdered(target, m, keys, r)
+	return w.reifyFromAnyMapOrdered(target, m, keys, r)
 }
 
-func reifyFromAnyMapOrdered(target Value, m map[string]any, keys []string, r *Registry) ([]Value, error) {
+// reifyFromAnyMapOrdered hydrates the class target names from m, its
+// fields in keys' order; each field is a level below the map.
+func (w *valueWalk) reifyFromAnyMapOrdered(target Value, m map[string]any, keys []string, r *Registry) ([]Value, error) {
 	// Extract metadata + unescape user $-keys.
 	className := ""
 	fields := make(map[string]any, len(m))
@@ -122,8 +131,13 @@ func reifyFromAnyMapOrdered(target Value, m map[string]any, keys []string, r *Re
 			return nil, r.BoruError("reify_error",
 				fmt.Sprintf("reify: unknown field %q for class %s", k, info.Name), "reify")
 		}
-		val, err := reifyFieldValue(fields[k], constraint, r)
+		val, err := w.reifyFieldIn(fields[k], constraint, r)
 		if err != nil {
+			if core.IsValueTooDeep(err) {
+				// A refusal at the depth bound is not the field's
+				// verdict (NUR535): it goes up as it is.
+				return nil, err
+			}
 			return nil, r.BoruError("reify_error",
 				fmt.Sprintf("reify: field %q: %s", k, err.Error()), "reify")
 		}
@@ -194,12 +208,22 @@ func classShortName(info *core.ClassTypeInfo) string {
 	return name
 }
 
+// reifyFieldIn is reifyFieldValue for a field a level down: past
+// core.MaxValueDepth the walk is over, and the refusal goes up.
+func (w *valueWalk) reifyFieldIn(raw any, constraint Value, r *Registry) (Value, error) {
+	if !w.Enter() {
+		return Value{}, core.ValueTooDeep("reify")
+	}
+	defer w.Leave()
+	return w.reifyFieldValue(raw, constraint, r)
+}
+
 // reifyFieldValue converts one raw input value (a decoded-JSON any or
 // an already-parsed Value) toward a schema field's declared type. The
 // schema drives recovery of JSON's poor scalars; the result is then
 // re-validated strictly by the make path, so recovery never bypasses
 // the field contract.
-func reifyFieldValue(raw any, constraint Value, r *Registry) (Value, error) {
+func (w *valueWalk) reifyFieldValue(raw any, constraint Value, r *Registry) (Value, error) {
 	// A NAMED field constraint holds the class NODE (the Stage 2 flip);
 	// hydration needs the schema recorded on it.
 	if IsBareTypeNode(&constraint) {
@@ -211,7 +235,7 @@ func reifyFieldValue(raw any, constraint Value, r *Registry) (Value, error) {
 	if IsClassType(&constraint) {
 		switch m := raw.(type) {
 		case map[string]any:
-			res, err := reifyFromAnyMap(constraint, m, r)
+			res, err := w.reifyFromAnyMap(constraint, m, r)
 			if err != nil {
 				return Value{}, err
 			}
@@ -225,7 +249,7 @@ func reifyFieldValue(raw any, constraint Value, r *Registry) (Value, error) {
 					anyMap[k] = v
 					keys = append(keys, k)
 				}
-				res, err := reifyFromAnyMapOrdered(constraint, anyMap, keys, r)
+				res, err := w.reifyFromAnyMapOrdered(constraint, anyMap, keys, r)
 				if err != nil {
 					return Value{}, err
 				}
@@ -234,7 +258,7 @@ func reifyFieldValue(raw any, constraint Value, r *Registry) (Value, error) {
 		}
 	}
 
-	val, err := rawToValue(raw)
+	val, err := w.rawToValue(raw)
 	if err != nil {
 		return Value{}, err
 	}
@@ -281,11 +305,23 @@ func targetTypeOf(constraint Value) *core.Type {
 	return nil
 }
 
+// rawToValueIn is rawToValue over data a level down: past
+// core.MaxValueDepth the walk is over, and the refusal goes up.
+// (encoding/json refuses a text nested past 10,000 levels itself, but a
+// field's data starts as deep as the class chain that reached it.)
+func (w *valueWalk) rawToValueIn(raw any) (Value, error) {
+	if !w.Enter() {
+		return Value{}, core.ValueTooDeep("reify")
+	}
+	defer w.Leave()
+	return w.rawToValue(raw)
+}
+
 // rawToValue converts a decoded-JSON leaf (or passes through an
 // already-parsed Value). A JSON number with a fractional part is a
 // Float; an integral one is an Integer — the schema-driven conversion
 // above settles the cases where the field wants the other leaf.
-func rawToValue(raw any) (Value, error) {
+func (w *valueWalk) rawToValue(raw any) (Value, error) {
 	switch v := raw.(type) {
 	case Value:
 		return v, nil
@@ -307,7 +343,7 @@ func rawToValue(raw any) (Value, error) {
 	case map[string]any:
 		om := NewOrderedMap()
 		for _, k := range sortedAnyMapKeys(v) {
-			cv, err := rawToValue(v[k])
+			cv, err := w.rawToValueIn(v[k])
 			if err != nil {
 				return Value{}, err
 			}
@@ -321,7 +357,7 @@ func rawToValue(raw any) (Value, error) {
 	case []any:
 		elems := make([]Value, len(v))
 		for i, item := range v {
-			ev, err := rawToValue(item)
+			ev, err := w.rawToValueIn(item)
 			if err != nil {
 				return Value{}, err
 			}

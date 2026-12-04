@@ -5,6 +5,7 @@ import (
 	"math"
 	"sort"
 
+	core "github.com/boru-lang/boru/core/go"
 	voxgigstruct "github.com/voxgig/struct/go"
 )
 
@@ -16,8 +17,14 @@ import (
 // transformHandler calls voxgig struct Transform.
 // args[0]=spec (Map, forward-collected), args[1]=data (Any, from stack).
 func transformHandler(args []Value, ctx map[string]Value, stack []Value, r *Registry) ([]Value, error) {
-	spec := valueToAny(args[0])
-	data := valueToAny(args[1])
+	spec, err := valueToAnyStrict(args[0], "transform")
+	if err != nil {
+		return nil, err
+	}
+	data, err := valueToAnyStrict(args[1], "transform")
+	if err != nil {
+		return nil, err
+	}
 
 	result := voxgigstruct.Transform(data, spec)
 
@@ -35,10 +42,54 @@ func transformHandler(args []Value, ctx map[string]Value, stack []Value, r *Regi
 // conversion. The unexported valueToAny is the in-package alias
 // kept for existing handler call sites; new external callers (e.g.
 // lang/go/modules) should use this name.
+//
+// It has no error to return: a value nested past core.MaxValueDepth, or one
+// that holds itself, converts to one marker for the whole of it
+// (core.ValueTooDeepText), and the refusal is counted (value_depth.go). A
+// caller whose answer is the conversion uses ValueToAnyStrict.
 func ValueToAny(v Value) any { return valueToAny(v) }
 
-// valueToAny converts an Value to a Go any for use with voxgig struct.
+// ValueToAnyStrict is ValueToAny for a caller whose answer is the
+// conversion: a value nested past core.MaxValueDepth, or one that holds
+// itself, is refused with `evaluation_limit`, word naming the caller.
+func ValueToAnyStrict(v Value, word string) (any, error) { return valueToAnyStrict(v, word) }
+
+// valueToAny converts a Value to a Go any for use with voxgig struct. A
+// value nested past the bound converts to the marker for the whole of it.
 func valueToAny(v Value) any {
+	w := &valueWalk{}
+	out := w.toAny(v)
+	if w.Over() {
+		return core.ValueTooDeepText()
+	}
+	return out
+}
+
+// valueToAnyStrict is valueToAny for a word whose answer is the
+// conversion: a value nested past the bound is refused.
+func valueToAnyStrict(v Value, word string) (any, error) {
+	w := &valueWalk{}
+	out := w.toAny(v)
+	if err := w.refused(word); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// toAnyIn is toAny over a value a level down.
+func (w *valueWalk) toAnyIn(v Value) any {
+	if !w.Enter() {
+		return nil
+	}
+	defer w.Leave()
+	return w.toAny(v)
+}
+
+// toAny is valueToAny on the walk w: what a container holds is a level
+// below it. A value with no Go shape of its own converts to its print, on
+// the walk's count (ValueWalk.Text): a store or a function inside the value
+// prints from the depth the conversion has reached.
+func (w *valueWalk) toAny(v Value) any {
 	// Type literals (e.g. bare Map, List, Integer) have Data==nil.
 	// Return nil rather than panicking on accessor calls.
 	if !IsConcrete(&v) {
@@ -55,7 +106,7 @@ func valueToAny(v Value) any {
 		if f, err := v.AsConcreteFloat(); err == nil {
 			return f
 		}
-		return v.String()
+		return w.Text(v)
 	case v.Parent().ConformsTo(TString):
 		s, _ := AsString(v)
 		return s
@@ -74,12 +125,12 @@ func valueToAny(v Value) any {
 			// OrderedMap (a record/options/typed-map descriptor) — AsMap
 			// returns nil rather than an OrderedMap. Fall back to the
 			// rendered form instead of dereferencing nil (ADR-005).
-			return v.String()
+			return w.Text(v)
 		}
 		out := make(map[string]any, m.Len())
 		for _, key := range m.Keys() {
 			val, _ := m.Get(key)
-			out[key] = valueToAny(val)
+			out[key] = w.toAnyIn(val)
 		}
 		return out
 	case v.Parent().ConformsTo(TList):
@@ -87,7 +138,7 @@ func valueToAny(v Value) any {
 		elems := _lst.Elems()
 		out := make([]any, len(elems))
 		for i, elem := range elems {
-			out[i] = valueToAny(elem)
+			out[i] = w.toAnyIn(elem)
 		}
 		return out
 	case IsFlatInstance(v):
@@ -105,16 +156,34 @@ func valueToAny(v Value) any {
 		out := make(map[string]any, flat.Len())
 		for _, key := range flat.Keys() {
 			val, _ := flat.Get(key)
-			out[key] = valueToAny(val)
+			out[key] = w.toAnyIn(val)
 		}
 		return out
 	default:
-		return v.String()
+		return w.Text(v)
 	}
 }
 
-// anyToValue converts a Go any (as returned by voxgig struct) back to an Value.
+// anyToValue converts a Go any (as returned by voxgig struct) back to a
+// Value. It counts its depth (value_depth.go): Go data nested past
+// core.MaxValueDepth is refused with `evaluation_limit`.
 func anyToValue(v any) (Value, error) {
+	w := &valueWalk{}
+	return w.fromAny(v)
+}
+
+// fromAnyIn is fromAny over data a level down.
+func (w *valueWalk) fromAnyIn(v any) (Value, error) {
+	if !w.Enter() {
+		return Value{}, w.refused("")
+	}
+	defer w.Leave()
+	return w.fromAny(v)
+}
+
+// fromAny is anyToValue on the walk w: what a slice or a map holds is a
+// level below it.
+func (w *valueWalk) fromAny(v any) (Value, error) {
 	switch val := v.(type) {
 	case nil:
 		return NewTypeLiteral(TNone), nil
@@ -138,7 +207,7 @@ func anyToValue(v any) (Value, error) {
 	case []any:
 		elems := make([]Value, len(val))
 		for i, item := range val {
-			e, err := anyToValue(item)
+			e, err := w.fromAnyIn(item)
 			if err != nil {
 				return Value{}, err
 			}
@@ -148,7 +217,7 @@ func anyToValue(v any) (Value, error) {
 	case map[string]any:
 		om := NewOrderedMap()
 		for _, key := range sortedAnyMapKeys(val) {
-			child, err := anyToValue(val[key])
+			child, err := w.fromAnyIn(val[key])
 			if err != nil {
 				return Value{}, err
 			}
@@ -160,18 +229,25 @@ func anyToValue(v any) (Value, error) {
 	}
 }
 
-// valueToMap converts a map-typed Value to map[string]any for use with SDK calls.
-func valueToMap(v Value) map[string]any {
+// valueToMap converts a map-typed Value to map[string]any for use with SDK
+// calls: nil for a value that is no map. The SDK call's data is the
+// conversion, so a map nested past core.MaxValueDepth is refused with
+// `evaluation_limit` for word, rather than sent with a marker in it.
+func valueToMap(v Value, word string) (map[string]any, error) {
 	m, _ := AsMap(v)
 	if m == nil {
-		return nil
+		return nil, nil
 	}
+	w := &valueWalk{}
 	out := make(map[string]any, m.Len())
 	for _, key := range m.Keys() {
 		val, _ := m.Get(key)
-		out[key] = valueToAny(val)
+		out[key] = w.toAnyIn(val)
 	}
-	return out
+	if err := w.refused(word); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // sortedAnyMapKeys returns map keys in sorted order for deterministic

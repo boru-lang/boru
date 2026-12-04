@@ -1251,6 +1251,16 @@ Key patterns to follow:
 - **Guard conversion functions.** `valueToAny()` and `valueToMap()` in
   `native/transform.go` have nil-Data guards. If you add new
   conversion helpers, include the same guard.
+- **Count a walk's depth.** A Go stack overflow is not a panic `recover()`
+  can catch: it ends the process. A recursive walk of a value, or of Go
+  data on its way to becoming one, counts on the kernel's bound as a
+  method of `valueWalk` (`native/value_depth.go`; core/go/CLAUDE.md
+  "Walking a value"), and a word whose answer is the walk takes the strict
+  form — `ValueToAnyStrict`, `valueToMap(v, word)`, `AnyToValueStrict`,
+  `OptsToMap(v, word)` — whose error, `evaluation_limit`, goes up as it is
+  (never rewrapped as a `parse_error` or a `reify_error`: test it with
+  `core.IsValueTooDeep`). `ValueToAny` and `AnyToValue`, with no error to
+  return, give one marker for the whole value and count it.
 - **Engine builtin handlers.** Check `args[N].Data() == nil` before calling
   `AsMap(args[N])`/`AsList(args[N])` on arguments matched via
   `TMap`/`TList`/`TAny` signatures. See `native_accessor_dotr.go`

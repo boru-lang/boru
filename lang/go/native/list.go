@@ -45,7 +45,11 @@ func listAPIHandler(args []Value, ctx map[string]Value, stack []Value, r *Regist
 	}
 
 	ent := sdkInst.Entity(entityName, nil)
-	result, err := ent.List(extractQuery(apiMap), nil)
+	query, err := extractQuery(apiMap, "list")
+	if err != nil {
+		return nil, err
+	}
+	result, err := ent.List(query, nil)
 	if err != nil {
 		return nil, fmt.Errorf("list: entity %q: %w", entityName, err)
 	}

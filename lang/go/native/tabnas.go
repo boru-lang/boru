@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 
+	core "github.com/boru-lang/boru/core/go"
 	parser "github.com/boru-lang/boru/parser/go"
 	tabnascsv "github.com/tabnas/csv/go"
 	tabnasfeed "github.com/tabnas/feed/go"
@@ -48,8 +49,11 @@ type TabnasKind struct {
 	// Parse runs the decoder over the source string with the given opts.
 	Parse TabnasParser
 	// Convert maps the decoder's generic output to a boru Value —
-	// tabnasAnyToValue for most kinds, tabnasXmlToValue for xml.
-	Convert func(any) Value
+	// tabnasAnyToValue for most kinds, tabnasXmlToValue for xml. Data
+	// nested past core.MaxValueDepth is refused with `evaluation_limit`
+	// (value_depth.go): a document is as deep as its text, and a parser
+	// takes in more than the Go stack holds.
+	Convert func(any) (Value, error)
 }
 
 // TabnasKinds returns the parser kinds backed by the tabnas parser family.
@@ -137,10 +141,7 @@ func TabnasKinds() []TabnasKind {
 		// XML decodes to a dedicated Node/Xml value (not a generic Map) so
 		// `parse xml` and an embedded `<…>` literal yield the same shape;
 		// every other kind uses the generic any→Value conversion.
-		convert := tabnasAnyToValue
-		if d.name == "xml" {
-			convert = tabnasXmlToValue
-		}
+		convert := tabnasConverter(d.name)
 		kinds[i] = TabnasKind{
 			Name:    d.name,
 			Returns: d.returns,
@@ -151,20 +152,45 @@ func TabnasKinds() []TabnasKind {
 	return kinds
 }
 
+// tabnasConverter is kind name's Convert: XML to a Node/Xml element tree,
+// every other kind the generic conversion. A document nested past
+// core.MaxValueDepth is refused with `evaluation_limit`, the kind named.
+func tabnasConverter(name string) func(any) (Value, error) {
+	return func(v any) (Value, error) {
+		w := &valueWalk{}
+		var out Value
+		if name == "xml" {
+			out = w.fromXml(v)
+		} else {
+			out = w.fromDecoded(v)
+		}
+		if err := w.refused(name); err != nil {
+			return Value{}, err
+		}
+		return out, nil
+	}
+}
+
 // OptsToMap converts a parser/read options value (the middle `parse <kind>
 // <opts> <source>` map, or read's non-reserved options, `{}` when none) to
 // a generic map[string]any the tabnas plugins understand. A non-Map /
 // empty / non-concrete value yields nil, so a kind's defaults pass through
-// mergeOpts untouched.
-func OptsToMap(v Value) map[string]any {
+// mergeOpts untouched. The word's answer depends on the options, so options
+// nested past core.MaxValueDepth are refused with `evaluation_limit` for
+// word, not dropped.
+func OptsToMap(v Value, word string) (map[string]any, error) {
 	if !v.Parent().ConformsTo(TMap) || !IsConcrete(&v) {
-		return nil
+		return nil, nil
 	}
-	m, ok := ValueToAny(v).(map[string]any)
+	conv, err := valueToAnyStrict(v, word)
+	if err != nil {
+		return nil, err
+	}
+	m, ok := conv.(map[string]any)
 	if !ok { //covergate:allow native handler defensive error-propagation / same-assertion guard (§native)
-		return nil
+		return nil, nil
 	}
-	return m
+	return m, nil
 }
 
 // mergeOpts returns a fresh map of base overlaid with over — the caller's
@@ -219,11 +245,23 @@ func FirstCleanLine(msg string) string {
 // produces. The decoder yields `{name, localName, attributes, children}`
 // where children interleaves text strings and nested element maps; this
 // walks that tree into NewXmlElement(tag, attr, cren). A non-element top
-// level (defensive) falls back to the generic conversion.
-func tabnasXmlToValue(v any) Value {
+// level (defensive) falls back to the generic conversion. A document
+// nested past core.MaxValueDepth is refused.
+func tabnasXmlToValue(v any) (Value, error) {
+	w := &valueWalk{}
+	out := w.fromXml(v)
+	if err := w.refused("xml"); err != nil {
+		return Value{}, err
+	}
+	return out, nil
+}
+
+// fromXml is tabnasXmlToValue on the walk w: a child element is a level
+// below its parent.
+func (w *valueWalk) fromXml(v any) Value {
 	m, ok := v.(map[string]any)
 	if !ok {
-		return tabnasAnyToValue(v)
+		return w.fromDecoded(v)
 	}
 	tag, _ := m["name"].(string)
 	attr := NewOrderedMap()
@@ -244,7 +282,11 @@ func tabnasXmlToValue(v any) Value {
 			case string:
 				cren = append(cren, NewString(cc))
 			case map[string]any:
-				cren = append(cren, tabnasXmlToValue(cc))
+				if !w.Enter() {
+					return Value{}
+				}
+				cren = append(cren, w.fromXml(cc))
+				w.Leave()
 			default:
 				cren = append(cren, NewString(fmt.Sprintf("%v", cc)))
 			}
@@ -253,9 +295,9 @@ func tabnasXmlToValue(v any) Value {
 	return NewXmlElement(tag, attr, cren)
 }
 
-// tabnasMapToValue converts a decoded map to a boru Map, ordering keys
+// fromDecodedMap converts a decoded map to a boru Map, ordering keys
 // deterministically (the parsers hand back unordered Go maps).
-func tabnasMapToValue(m map[string]any) Value {
+func (w *valueWalk) fromDecodedMap(m map[string]any) Value {
 	om := NewOrderedMap()
 	keys := make([]string, 0, len(m))
 	for k := range m {
@@ -263,7 +305,7 @@ func tabnasMapToValue(m map[string]any) Value {
 	}
 	sort.Strings(keys)
 	for _, k := range keys {
-		om.Set(k, tabnasAnyToValue(m[k]))
+		om.Set(k, w.fromDecodedIn(m[k]))
 	}
 	return NewMap(om)
 }
@@ -273,13 +315,49 @@ func tabnasMapToValue(m map[string]any) Value {
 // deterministic key ordering for maps. It is the shared decoder-output
 // converter used by the tabnas formats and reused by other modules (e.g.
 // boru:query's jsonpath/jq results). An unrecognised shape degrades to its
-// string form rather than erroring.
-func AnyToValue(v any) Value { return tabnasAnyToValue(v) }
+// string form rather than erroring, and data nested past
+// core.MaxValueDepth comes back as one String that says so
+// (core.ValueTooDeepText), the refusal counted — as core.FromNative's does.
+// A caller whose answer is the conversion uses AnyToValueStrict.
+func AnyToValue(v any) Value {
+	w := &valueWalk{}
+	out := w.fromDecoded(v)
+	if w.Over() {
+		return NewString(core.ValueTooDeepText())
+	}
+	return out
+}
+
+// AnyToValueStrict is AnyToValue for a caller whose answer is the
+// conversion: data nested past core.MaxValueDepth is refused with
+// `evaluation_limit`, word naming the caller.
+func AnyToValueStrict(v any, word string) (Value, error) {
+	w := &valueWalk{}
+	out := w.fromDecoded(v)
+	if err := w.refused(word); err != nil {
+		return Value{}, err
+	}
+	return out, nil
+}
 
 // tabnasAnyToValue maps a single decoded value to a boru Value. The parsers
 // emit strings, booleans, numbers, nested maps and lists; an unrecognised
-// shape degrades to its string form rather than erroring.
-func tabnasAnyToValue(v any) Value {
+// shape degrades to its string form rather than erroring. Data nested past
+// core.MaxValueDepth is refused.
+func tabnasAnyToValue(v any) (Value, error) { return AnyToValueStrict(v, "parse") }
+
+// fromDecodedIn is fromDecoded over data a level down.
+func (w *valueWalk) fromDecodedIn(v any) Value {
+	if !w.Enter() {
+		return Value{}
+	}
+	defer w.Leave()
+	return w.fromDecoded(v)
+}
+
+// fromDecoded is AnyToValue on the walk w: what a slice or a map holds is
+// a level below it.
+func (w *valueWalk) fromDecoded(v any) Value {
 	switch val := v.(type) {
 	case Value:
 		// A node a custom-parser semantic action already built as a boru
@@ -307,25 +385,25 @@ func tabnasAnyToValue(v any) Value {
 	case []any:
 		elems := make([]Value, len(val))
 		for i, item := range val {
-			elems[i] = tabnasAnyToValue(item)
+			elems[i] = w.fromDecodedIn(item)
 		}
 		return NewList(elems)
 	case *tabnasjsonic.OrderedMap:
-		return tabnasOrderedMapToValue(val)
+		return w.fromOrderedMap(val)
 	case map[string]any:
-		return tabnasMapToValue(val)
+		return w.fromDecodedMap(val)
 	default:
 		return NewString(fmt.Sprintf("%v", val))
 	}
 }
 
-// tabnasOrderedMapToValue converts the parser's insertion-ordered OrderedMap
-// to a boru Map, preserving the source key order (the whole point of the
+// fromOrderedMap converts the parser's insertion-ordered OrderedMap to a
+// boru Map, preserving the source key order (the whole point of the
 // ordered parser node) rather than sorting like the legacy plain-map path.
-func tabnasOrderedMapToValue(src *tabnasjsonic.OrderedMap) Value {
+func (w *valueWalk) fromOrderedMap(src *tabnasjsonic.OrderedMap) Value {
 	om := NewOrderedMap()
 	for _, k := range src.Keys {
-		om.Set(k, tabnasAnyToValue(src.Vals[k]))
+		om.Set(k, w.fromDecodedIn(src.Vals[k]))
 	}
 	return NewMap(om)
 }

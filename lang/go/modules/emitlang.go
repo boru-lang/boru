@@ -218,7 +218,11 @@ func builtinEmitSpecs() []EmitLangSpec {
 func emitKindHandler(kind string, encode func(native.Value, map[string]any) (string, error)) native.Handler {
 	target := "emit_" + kind
 	return func(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
-		s, err := encode(args[0], native.OptsToMap(args[1]))
+		opts, err := native.OptsToMap(args[1], target)
+		if err != nil {
+			return nil, err
+		}
+		s, err := encode(args[0], opts)
 		if err != nil {
 			if code := native.EmitErrorCode(err); code != "" {
 				return nil, r.BoruError(code, err.Error(), target)
@@ -239,9 +243,13 @@ func emitAutoHandler(args []native.Value, _ map[string]native.Value, _ []native.
 			"emit: this value has no natural emit format", "emit_auto",
 			"name a kind explicitly: emit <kind> <data>. Kinds: "+native.EmitKindNames())
 	}
+	opts, err := native.OptsToMap(args[1], "emit_auto")
+	if err != nil {
+		return nil, err
+	}
 	for _, k := range native.EmitKinds() {
 		if k.Name == name {
-			s, err := k.Encode(args[0], native.OptsToMap(args[1]))
+			s, err := k.Encode(args[0], opts)
 			if err != nil {
 				if code := native.EmitErrorCode(err); code != "" {
 					return nil, r.BoruError(code, err.Error(), "emit_auto")

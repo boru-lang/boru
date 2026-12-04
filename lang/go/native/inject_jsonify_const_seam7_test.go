@@ -93,7 +93,10 @@ make Point {x:1 y:2}`)
 	if err != nil || len(res) == 0 {
 		t.Fatalf("class setup: %v / %v", res, err)
 	}
-	out := valueToAnySer(res[len(res)-1])
+	out, serr := valueToAnySer(res[len(res)-1])
+	if serr != nil {
+		t.Fatalf("class instance: %v", serr)
+	}
 	m, ok := out.(map[string]any)
 	if !ok {
 		t.Fatalf("class instance must serialise to a map, got %T", out)
@@ -104,7 +107,7 @@ make Point {x:1 y:2}`)
 
 	// Resource instance: serialises as a flat field map, no $class.
 	inst := entityInst6()
-	rout := valueToAnySer(inst)
+	rout, _ := valueToAnySer(inst)
 	rm, ok := rout.(map[string]any)
 	if !ok {
 		t.Fatalf("resource instance must serialise to a map, got %T", rout)
@@ -116,13 +119,14 @@ make Point {x:1 y:2}`)
 	// A user map key beginning with "$" escapes to "$$".
 	esc := NewOrderedMap()
 	esc.Set("$mongo", NewInteger(7))
-	mout := valueToAnySer(NewMap(esc)).(map[string]any)
+	mraw, _ := valueToAnySer(NewMap(esc))
+	mout := mraw.(map[string]any)
 	if _, ok := mout["$$mongo"]; !ok {
 		t.Fatalf("expected escaped $$mongo key, got %v", mout)
 	}
 
 	// Non-concrete input serialises to nil.
-	if valueToAnySer(NewCarrier(TMap)) != nil {
+	if got, _ := valueToAnySer(NewCarrier(TMap)); got != nil {
 		t.Fatal("non-concrete value must serialise to nil")
 	}
 }

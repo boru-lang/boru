@@ -10,7 +10,10 @@ import (
 // itemsHandler calls voxgigstruct.Items and converts the result to a list of
 // two-element lists [key, value].
 func itemsHandler(args []Value, ctx map[string]Value, stack []Value, r *Registry) ([]Value, error) {
-	data := valueToAny(args[0])
+	data, err := valueToAnyStrict(args[0], "items")
+	if err != nil {
+		return nil, err
+	}
 	pairs := w9ItemsFn(data)
 
 	result := make([]Value, len(pairs))
