@@ -250,7 +250,7 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR531](#nur531) | `canon` of a string holding a control character is text the parser refuses: `canon 'a\x1bb'` writes the escape byte itself, and that reads back as `unprintable character inside a string` — tab, newline, return, the quote and the backslash are escaped, the other twenty-nine control characters below U+0020 are not (ADR-015) | the review of core/go as a base for command-line tools, against core/go and the shipped words (2026-12-02) |
 | [NUR533](#nur533) | `convert BigDecimal` reads `NaN`, `sNaN` and `Infinity` from a String, where the `0d` literal and the conversion from a Float refuse a decimal that is not finite: the result is a BigDecimal whose canon (`0dNaN`) no parser reads, and that is not `eq` to itself | giving the host bridge its `*apd.Decimal` lift (2026-12-03), against the CLI |
 | [NUR534](#nur534) | A big number crosses the host bridge one way only: `core.FromNative` lifts a `uint64` above the Integer range, a `*big.Int` and a `*apd.Decimal` to a BigInteger and a BigDecimal, and `core.ToNative` hands each back as the String that spells the boru literal (`"0d18446744073709551615"`) | the fix of NUR532 (2026-12-03), against core/go |
-| [NUR535](#nur535) | CRASH: a value nested very deep, or a flex map that holds itself, ends the process wherever Go code walks it: after `def m (flex {a:1}) m set 'self' m drop`, each of `print m`, `canon m`, `m deq m`, `m cmp m`, `sort [m m]`, `inspect m` and an interpolation of it is a Go `fatal error: stack overflow` (exit 2, no boru error), and so is `canon` of a list nested a million deep | the nesting count that closed NUR528: probing what else reaches the Go stack's ceiling (2026-12-03), against the CLI |
+| [NUR535](#nur535) | CRASH: a value nested very deep, or a flex map that holds itself, ends the process where Go code walks it with nothing counting the depth: after `def m (flex {a:1}) m set 'self' m drop`, each of `m unify m`, `m is m`, `m tand m`, `StructUtil.jsonify m` and `Debug.shape m` is a Go `fatal error: stack overflow` (exit 2, no boru error) — the kernel's renderers, equalities, order and copiers count and refuse with `evaluation_limit` (2026-12-04); the unifier and the walkers of the layers above do not yet | the nesting count that closed NUR528: probing what else reaches the Go stack's ceiling (2026-12-03), against the CLI |
 | [NUR538](#nur538) | Concurrent branches that call a function of the same module run on that module's ONE registry: a fork isolates a branch from its parent and its siblings, but a function runs where it was defined — three `TimeUtil.await` branches calling one module's function are 299 data-race reports under the race detector (the module registry's engine pool, tape, args stack, def table and context stack, written from three goroutines) | the nesting count that closed NUR528: checking whose goroutine a count shared between registries belongs to (2026-12-04), against lang/go under `-race` |
 | [NUR539](#nur539) | The context written into a store it holds, or into itself through an older handle, IS written — the refusal of a store written into itself (`store_cycle`) reads layers, and each of those is another layer than the one written — and from then on the context holds itself and loses its writes: after `(context dot __sys dot fs) set s (context)`, `context set q 1 end context has 'q'` is `false`, and so it is after `def c (context) end do [ context set me c ]` | the refusal that closed NUR527: measuring which writes of a store into a store it reaches (2026-12-04), through the shipped words and core/go |
 | [NUR540](#nur540) | A store prints as Go's dump of ONE of its layers, heap addresses among it: after `context set a 1 end context set b 2`, `(context)` — and `canon` of it, an interpolation of it, a diagnostic that shows it — is `Store(&{Ideal/Store map[b:2] map[] 0x17bc93365ec0 <nil> })`: the last write alone, and another text every run | the same measuring (2026-12-04), against the CLI; the Lean specification states no print of a store for this reason |
@@ -259,6 +259,7 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR543](#nur543) | An error a constructor word raises while `def` collects it is positioned at the `def`: `def X gen [T T] …` points at `def`, `def X (gen [T T] …)` at `gen`; and `gen_without_constructor` has no position in either form | Pending — proposed: resolve by fix |
 | [NUR544](#nur544) | A name read as a map literal's member at the top of a program is reported `unused_def`: `def n 3 end def m {u:n} end m` warns that `n` is never used, where the list `[n]` and a map inside a function body do not — the top-frame constant fold reads the name with the check pass off | Pending — proposed: resolve by fix |
 | [NUR545](#nur545) | Nothing bounds how many branches are alive at once: `await` starts every body it is given, each on a fork of the registry, and a function that awaits two calls to itself — `def f fn [[n:Integer][Any][ TimeUtil.await [[ f (n add 1) ] [ f (n add 1) ]] ]] f 0` — held 1.9 GB after two seconds and was still doubling; every branch of it is within the nesting limit. An `await` over 200,000 bodies and 200,000 pending timers do the same without recursion | bounding a recursion through `await` in depth (which closed NUR536 and NUR537): asking what the bound does not reach (2026-12-04), against the CLI |
+| [NUR546](#nur546) | A `behave` slot other than `canon` on a refined list, map or flexible container changes its print to Go's dump of the payload: after `def T (refine List) behave size/q (fn [[xs:T] [Integer] [42]])`, a `def t:T [1 2]` prints, and is `canon`, as `T({[1 2]})`, which reads back as a `syntax_error`, and a refined map's as `U({0x1e1a7d080660})`, a heap address that differs from run to run; with no slot each prints as the list or map it is | an independent review of the first bounding of NUR535 (2026-12-04), against the CLI |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -7826,68 +7827,85 @@ as a `*big.Int` and a BigDecimal as a `*apd.Decimal`, the types
 panic), and what nests is bounded where it is taken in or run: source by
 the parser (10,000 levels), a host's data by the bridge (10,000, a cycle
 among them — `core/go/gobridge.go` `maxNativeDepth`), evaluation by the
-nesting count (`core/go/evalstack.go`, which closed NUR528).
+nesting count (`core/go/evalstack.go`, which closed NUR528). A VALUE is
+bounded where Go code walks it: the walk counts the containers it is
+inside and refuses the value past `MaxValueDepth` (10,000) with
+`evaluation_limit` (`core/go/value_depth.go`; the kernel guide's
+"Walking a value").
 
-**Divergence:** a VALUE has no bound on its depth and may hold itself,
-and the Go functions that walk one hold a frame for every level, with
-nothing counting: the renderers (`Value.String`, `canon`, an
-interpolation, `inspect`), deep equality, the total order, and what is
-built on them. The nesting count does not see them — no evaluation is
-entered on the way down. Two ways to such a value, each through
-documented words:
-
-```
-def x [1] for [0 100000] [ def x [x] ] size (canon x)       → 200003          (9.4 s)
-def x [1] for [0 1000000] [ def x [x] ] size (canon x)      → runtime: goroutine stack exceeds 1000000000-byte limit
-                                                              fatal error: stack overflow      (exit status 2)
-def x [1] for [0 1000000] [ def x [x] ] x                   → the same        (the run printing its result)
-def x [1] for [0 1000000] [ def x [x] ] size `${x}`         → the same
-
-def m (flex {a:1}) m set 'self' m drop 7                    → 7               (a flex write is in place: the map holds itself)
-… size m                                                    → 2
-… keys m                                                    → ['a' 'self']
-… m.self.self.self.a                                        → 1
-… m eq m                                                    → true
-… m cmp {a:1}                                               → 1
-… m                                                         → fatal error: stack overflow      (the run printing its result)
-… print m                                                   → the same
-… size (canon m)                                            → the same
-… size `${m}`                                               → the same
-… inspect m                                                 → the same
-… m deq m                                                   → the same
-… m cmp m                                                   → the same
-… sort [m m]                                                → the same
-… import 'boru:array-util' ArrayUtil.unique [m m]           → the same
-… import 'boru:struct-util' StructUtil.clone m              → the same
-```
-
-(`…` is the first line of the second group as far as `drop`.) Each takes
-about a second and a gigabyte. No row can pin it: the harness that ran
-the row would die with it.
-
-A STORE that holds itself is a third (NUR539 is how one is made, the
-refusal of `store_cycle` notwithstanding). Most walkers answer over it —
-`deq` with itself, `cmp`, `sort`, `canon`, an interpolation, `inspect`,
-`convert Map`, `StructUtil.clone` — because a store's print is of one
-layer (NUR540) and two handles on one layer are equal by identity. Deep
-equality of two DIFFERENT stores walks their entries with nothing
-counting (`core/go/compare.go` `storeDeepEqual`):
+**Divergence:** a value has no bound on its depth where it is built, and
+may hold itself; a Go function that walks one holds a frame for every
+level; and not every one of them counts. Two ways to such a value, each
+through documented words:
 
 ```
-def c (context) end c set a 1 end c set b (context) end
-import 'boru:struct-util' end (StructUtil.clone (context)) deq (context)   → fatal error: stack overflow   (exit status 2; 3 s, 1 GB)
-``` The bridge refuses both shapes when they come
-from Go — data nested past its limit, and so a cycle, is an error from
-`FromNativeStrict` and one String from `FromNative`.
+def x [1] for [0 1000000] [ def x [x] ]              a list nested a million deep
+def m (flex {a:1}) m set 'self' m drop               a flex write is in place: the map holds itself
+```
 
-**Proposed verdict:** resolve by fix, the rule being the maintainer's to
-choose — the walkers count their depth and refuse past a bound, as the
-bridge does (a value that holds itself is then refused at the bound); or
-a write that would make a container hold itself is refused where it is
-made (as a store's `set` refuses the one its own climb would not return
-from: `store_cycle`), with a bound on depth where a value is built; or
-both. Whatever the rule, the answer is a boru error,
-not the end of the process.
+The kernel's walkers a value is handed to as DATA count (2026-12-04):
+the renderers, deep equality, the total order, the flex and node
+copiers, `ToNative`, the type test. Over either value above `print`,
+`canon`, a `${…}` hole, `deq`, `cmp` and `ArrayUtil.unique` raise
+`evaluation_limit` where each ended the process, and the result a run
+prints is one marker for the whole value (`<a value nested deeper than
+10000 levels>`). Deep equality of two different stores counts too, for
+the store that holds itself (NUR539), and so does a type's `behave`
+slot: its wrapper says whose print and whose equality it leaves its
+values to (`core.FormatDelegating`, `core.EqualDelegating`), the walk
+reads through it on its own count, and a canon body that renders its
+value at the bound is refused with it (`core.StrictFormatter`;
+`lang/spec/edge-containers-2.tsv`). What remains, with `…` the second
+line:
+
+```
+… m unify m                                              → fatal error: stack overflow      (exit status 2)
+… m is m                                                 → the same
+… m tand m                                               → the same
+… import 'boru:struct-util' StructUtil.jsonify m         → the same
+… import 'boru:debug' Debug.shape m                      → the same
+… size (sort [m m])                                      → 2
+```
+
+- **the unifier** and what is built on it — `unify`, `is`, `tand`,
+  `tor`, `case`, `convert`, the types of a `fn`'s parameters — walks a
+  value, and a type, with nothing counting;
+- **the layers above the kernel** have walkers of their own:
+  `boru:struct-util` (`clone`, `merge`, `walk`, `inject`, `transform`,
+  `validate`, `jsonify`, …), `boru:emitlang`, `boru:parselang`,
+  `boru:minilang`, `boru:sift`, `boru:debug` (`shape`, `sizeof`,
+  `deps`), `Cli.term-opts`; `walk`, `ArrayUtil.rank` and
+  `ArrayUtil.shape` do not end the process and do not return;
+- **some words answer** over a value a walk refused, where the rule is
+  the error: `sort` orders by print what `cmp` will not order, and at
+  the limit every print is the one marker; `Assert.equal`,
+  `Assert.not-equal` and `teq` compare by the form that answers `false`.
+  A lenient answer can turn on where the walk meets the deep value: the
+  type test refuses `[d Integer]`, `d` nested past the bound, and finds
+  the type in `[Integer d]` before it reaches `d`;
+- **identity at the limit**, outside the kernel's caches and intern
+  names: `core.StoreKey` spells a key that is not a scalar by `fmt`, so
+  two such keys that differ past the bound are one (no storage word
+  takes such a key; a host can); the order of a union's alternatives
+  (`disjunctAltLess`) ties two that each nest past the bound; and
+  `core.RebuildXmlFromTmpl`, exported and called by nothing, fills a
+  hole with the marker;
+- a chain of `behave canon/q` bodies over values of DIFFERENT types
+  starts a count in each body (the body's `canon` is a walk of its
+  own); a type's body is entered once in a walk, so the chain is as
+  long as the program has such types.
+
+Each crash takes about two seconds and a gigabyte. No row can pin one:
+the harness that ran the row would die with it.
+
+**Proposed verdict:** resolve by fix, in the two steps that remain — the
+count threaded through the unifier, then the walkers and the answering
+words of the layers above, with a test that runs every word over such a
+value in a child process and holds it to an error. A write that makes a
+container hold itself could be refused where it is made as well (as a
+store's `set` refuses `store_cycle`); that is the maintainer's to rule,
+and the count is needed under either rule, for the value nested deep
+without holding itself.
 
 ---
 
@@ -8242,3 +8260,44 @@ registry and from its forks, waited for or detached) are counted on a
 count the tree shares, and the one past a limit a host can set is
 refused with `evaluation_limit`, as a nesting is. Ten thousand, the run
 limit's number, is some hundreds of megabytes of forks.
+
+---
+
+## NUR546 — a `behave` slot on a refined list or map changes its print to Go's dump of the payload, heap addresses among it {#nur546}
+
+**Status:** Pending · **Recorded:** 2026-12-04 · measured on the CLI (lang/go) · silent (a print that is not source, and differs from run to run)
+
+**Rule:** a value's print is a function of the value (NUR464's rule),
+and ADR-015: canon always round-trips. A `behave` slot gives a type the
+capability it names and leaves the rest of the type as it was — the
+print has a slot of its own, `behave canon/q`.
+
+**Divergence:** a slot other than `canon` changes the print of a
+refined list, map or flexible container:
+
+```
+def T (refine List) def t:T [1 2] t                                                → [1 2]
+def T (refine List) behave size/q (fn [[xs:T] [Integer] [42]]) def t:T [1 2] t     → T({[1 2]})
+… canon t, `${t}`, [t]                                                             → T({[1 2]}), T({[1 2]}), [T({[1 2]})]
+def U (refine Map) behave size/q (fn [[xs:U] [Integer] [42]]) def u:U {a:1} u       → U({0x1e1a7d080660})     (0x30466a816990 on the next run)
+def F (refine FlexList) behave size/q (fn [[xs:F] [Integer] [42]]) def f:F (flex [1 2]) f   → F(&{[1 2]})
+```
+
+`T({[1 2]})` read back is a `syntax_error`. The print of a value walks
+the type's parents for the first Behavior of a type's own, and a
+refinement has none, so `t` prints as the list it is (`core/go/value.go`
+`strBody`). The slot installs one — a wrapper over the Behavior the type
+had (`lang/go/native/native_behave.go` `userBehavior`) — and with no
+canon body it renders by the Behavior it wraps, which for a refinement
+is the kernel's default: that renders a type it has no arm for as the
+type's name and `fmt`'s rendering of the payload (`strDefault`'s last
+arm). A refined scalar prints as before, since the default renders a
+scalar by its payload; `size`, `eq`, `deq` and `cmp` are as the slot
+and the type say. A walk to the bound (NUR535) counts the payload's Go
+struct and slice as two levels more, so such a value is refused two
+levels sooner than the list it holds. No row prints one.
+
+**Proposed verdict:** resolve by fix — a slot with no canon body
+renders the value as the type would without the slot: where the wrapped
+Behavior is the default, the print goes on up the type's parents, as it
+does with no slot.

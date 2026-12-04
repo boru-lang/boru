@@ -4,5 +4,9 @@ package native
 // natives.go. It reports whether the input is a type literal/Options/Node
 // containing a type leaf.
 func istypeHandler(args []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
-	return []Value{NewBoolean(IsTypeValue(args[0]))}, nil
+	isType, err := IsTypeValueStrict(args[0])
+	if err != nil {
+		return nil, err
+	}
+	return []Value{NewBoolean(isType)}, nil
 }

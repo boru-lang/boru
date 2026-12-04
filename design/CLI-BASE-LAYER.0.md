@@ -614,6 +614,27 @@ registry, and the HOWTO is corrected.
   not bounded: that is breadth, and the count is of depth.
 - NUR535, of the same item and open: a value nested very deep, or one
   that holds itself, ends the process in the Go functions that walk it.
+  Nothing bounds a value where it is built — a loop wraps one a level
+  deeper at every turn, a flexible container is written into itself — so
+  it is bounded where it is WALKED: a walk counts the containers it is
+  inside and refuses the value past `core.MaxValueDepth`, ten thousand,
+  the parser's bound on source and the bridge's on Go data
+  (`core/go/value_depth.go`). A refused walk stops whole — one marker
+  per refused value would walk a value that holds itself twice for
+  2^10000 steps — and the answer has two forms, by who reads it. A WORD
+  raises `evaluation_limit`: `print`, `canon`, an interpolation, `deq`,
+  `cmp`, `make`. Where a text is only shown — the result a tool prints,
+  a value quoted in an error message, a log line — it is one marker for
+  the whole value. The marker is never an identity: a cache or an
+  intern name keyed by canon goes without the key instead. A walk to the
+  bound holds up to 16 MB of Go stack, inside the ceiling of a 64-bit
+  platform (1 GB) and of a 32-bit one (250 MB). In three steps: the
+  kernel's walkers a value is handed to as data — the renderers and the
+  printer of Go payloads, the equalities, the total order, the flex and
+  node copiers, `ToNative`, the type test (done); the unifier, which
+  walks a value and a type; and the walkers of the layers above the
+  kernel, with the words that still answer over a refused walk and a
+  test that runs every word over such a value in a child process.
 - The bridge refuses cyclic Go data instead of recursing (done, with
   the `bridge` item).
 - A **survival lane** in the daily fuzz: generators aimed at what the
@@ -830,7 +851,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | `deps-1` | Dependency pass 1 (§9) | `govulncheck` on the `boru` binary: 0 reachable |
 | `corpus-skip` | Tests that read beyond their module skip outside the repository; the lane that tests each module from a module cache (§8) | `go test` of each module from a module cache passes |
 | `bridge` | The Go bridge (NUR532) | the record's table gives lists, maps and numbers, or an error; 200 calls, one key order |
-| `no-crash` | The process-ending programs — NUR528, NUR498, NUR527, and NUR535–537, which probing around the first found — and the survival lane. In slices: nested evaluation (NUR528, done); the store (NUR527, done); the bound (NUR498, done); sandboxes, imports and `await` branches (NUR536, NUR537, done); the value walkers (NUR535); the lane | each is a boru error; the lane runs daily |
+| `no-crash` | The process-ending programs — NUR528, NUR498, NUR527, and NUR535–537, which probing around the first found — and the survival lane. In slices: nested evaluation (NUR528, done); the store (NUR527, done); the bound (NUR498, done); sandboxes, imports and `await` branches (NUR536, NUR537, done); the value walkers (NUR535: the kernel's renderers, equalities, order and copiers, done; the unifier; the layers above the kernel); the lane | each is a boru error; the lane runs daily |
 | `lib-docs` | Package comments, module READMEs, `Example` tests, the concurrency paragraph — for the modules that exist, and with each new module as it lands | pkg.go.dev would render each module; examples run in CI |
 
 **The kernel**

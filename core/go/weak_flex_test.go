@@ -506,7 +506,7 @@ func TestWeakSeamArms(t *testing.T) {
 	}
 
 	// containsFlex / adoption / deep copies.
-	if !containsFlex(wm) {
+	if !containsFlex(&depthWalk{}, wm) {
 		t.Fatal("containsFlex misses weak")
 	}
 	ad, err := AdoptIntoFlex(wm)

@@ -506,7 +506,7 @@ func sameDefEntry(a, b DefEntry) bool {
 	if HasContainerIdentity(x) || HasContainerIdentity(y) {
 		return SameContainer(x, y)
 	}
-	return CanonValue(x) == CanonValue(y)
+	return sameCanon(x, y)
 }
 
 // RestoreEntriesSnapshot restores the table to a SnapshotEntries capture, in

@@ -17,17 +17,29 @@ func (xmlBehavior) Match(v Value, t *Type) bool { return DefaultBehavior.Match(v
 func (xmlBehavior) matchesAsDefault()           {}
 
 func (xmlBehavior) Format(v Value) string {
+	var w render
+	return w.end(w.strXml(v))
+}
+
+// strXml is the XML renderer inside a walk.
+func (w *render) strXml(v Value) string {
 	tag, attr, cren, ok := xmlParts(v)
 	if !ok {
 		// Bare type literal (Data == nil) or unexpected payload.
 		return "Xml"
 	}
 	var b strings.Builder
-	formatXmlInto(&b, tag, attr, cren)
+	w.formatXmlInto(&b, tag, attr, cren)
 	return b.String()
 }
 
 func (xmlBehavior) Equal(a, b Value) bool {
+	var w eqWalk
+	return w.end(w.xmlEqual(a, b))
+}
+
+// xmlEqual is the XML family's Equal inside a walk.
+func (w *eqWalk) xmlEqual(a, b Value) bool {
 	_, _, _, okA := xmlParts(a)
 	_, _, _, okB := xmlParts(b)
 	if okA != okB {
@@ -35,9 +47,9 @@ func (xmlBehavior) Equal(a, b Value) bool {
 	}
 	if !okA {
 		// Both bare type literals: equal iff same lattice node.
-		return DefaultBehavior.Equal(a, b)
+		return w.valuesEqualDefault(a, b)
 	}
-	return xmlElementsEqual(a, b)
+	return w.xmlElementsEqual(a, b)
 }
 
 // xmlParts extracts the (tag, attr, cren) view of an XML element value,
@@ -74,8 +86,10 @@ func XmlParts(v Value) (tag string, attr *OrderedMap, cren []Value, ok bool) {
 
 // formatXmlInto serialises one element. Empty-cren elements self-close
 // (`<tag/>`); otherwise `<tag attrs>children</tag>`. Attribute values
-// and text are entity-escaped. Child elements of either kind recurse.
-func formatXmlInto(b *strings.Builder, tag string, attr *OrderedMap, cren []Value) {
+// and text are entity-escaped. Child elements of either kind recurse, a
+// level down on the walk's count: a FlexXml takes any value as a child,
+// itself among them.
+func (w *render) formatXmlInto(b *strings.Builder, tag string, attr *OrderedMap, cren []Value) {
 	b.WriteByte('<')
 	b.WriteString(tag)
 	if attr != nil {
@@ -84,7 +98,7 @@ func formatXmlInto(b *strings.Builder, tag string, attr *OrderedMap, cren []Valu
 			b.WriteByte(' ')
 			b.WriteString(k)
 			b.WriteString(`="`)
-			b.WriteString(escapeXmlAttr(xmlChildText(val)))
+			b.WriteString(escapeXmlAttr(w.xmlChildText(val)))
 			b.WriteByte('"')
 		}
 	}
@@ -95,10 +109,14 @@ func formatXmlInto(b *strings.Builder, tag string, attr *OrderedMap, cren []Valu
 	b.WriteByte('>')
 	for _, c := range cren {
 		if ctag, cattr, ccren, ok := xmlParts(c); ok {
-			formatXmlInto(b, ctag, cattr, ccren)
+			if !w.enter() {
+				return
+			}
+			w.formatXmlInto(b, ctag, cattr, ccren)
+			w.leave()
 			continue
 		}
-		b.WriteString(escapeXmlText(xmlChildText(c)))
+		b.WriteString(escapeXmlText(w.xmlChildText(c)))
 	}
 	b.WriteString("</")
 	b.WriteString(tag)
@@ -107,17 +125,33 @@ func formatXmlInto(b *strings.Builder, tag string, attr *OrderedMap, cren []Valu
 
 // xmlChildText extracts the raw string of a text/scalar child without
 // the quoting that Value.String adds to a String value.
-func xmlChildText(v Value) string {
+func (w *render) xmlChildText(v Value) string {
 	if sp, ok := v.Data().(StrPayload); ok {
 		return sp.S
 	}
-	return v.String()
+	return w.str(v)
+}
+
+// sameXmlText compares two children, or two attribute values, by their
+// text. A value nested past the limit has none: the comparison is refused
+// (eqWalk.sameString).
+func (w *eqWalk) sameXmlText(a, b Value) bool {
+	r := renderWithin(&w.depthWalk)
+	at, bt := r.xmlChildText(a), r.xmlChildText(b)
+	if r.over {
+		w.stop()
+		return false
+	}
+	return at == bt
 }
 
 // xmlElementsEqual compares two XML element values structurally, reading
 // each through xmlParts so an immutable Node/Xml and a content-equal
 // FlexXml compare equal (flexness is a mutability mode, not identity).
-func xmlElementsEqual(a, b Value) bool {
+//
+// A child element is compared a level down on the walk's count: a FlexXml
+// takes any value as a child, itself among them.
+func (w *eqWalk) xmlElementsEqual(a, b Value) bool {
 	at, aattr, acren, _ := xmlParts(a)
 	bt, battr, bcren, _ := xmlParts(b)
 	if at != bt || len(acren) != len(bcren) {
@@ -130,7 +164,7 @@ func xmlElementsEqual(a, b Value) bool {
 		for _, k := range aattr.Keys() {
 			av, _ := aattr.Get(k)
 			bv, ok := battr.Get(k)
-			if !ok || xmlChildText(av) != xmlChildText(bv) {
+			if !ok || !w.sameXmlText(av, bv) {
 				return false
 			}
 		}
@@ -142,12 +176,17 @@ func xmlElementsEqual(a, b Value) bool {
 			return false
 		}
 		if aIsEl {
-			if !xmlElementsEqual(ca, cb) {
+			if !w.enter() {
+				return false
+			}
+			eq := w.xmlElementsEqual(ca, cb)
+			w.leave()
+			if !eq {
 				return false
 			}
 			continue
 		}
-		if xmlChildText(ca) != xmlChildText(cb) {
+		if !w.sameXmlText(ca, cb) {
 			return false
 		}
 	}

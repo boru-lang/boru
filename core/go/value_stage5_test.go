@@ -332,7 +332,7 @@ func TestS5VRenderInterpParts(t *testing.T) {
 		{Expr: []Value{NewWord("x"), NewInteger(2)}},
 	}
 	want := "interp('a b' ${word(x) 2})"
-	if got := renderInterpParts(parts); got != want {
+	if got := (&render{}).renderInterpParts(parts); got != want {
 		t.Errorf("renderInterpParts = %q, want %q", got, want)
 	}
 	// The InterpString value renders identically through the kernel arm.
@@ -353,8 +353,8 @@ func TestS5VRenderXmlTmplSrc(t *testing.T) {
 		}},
 	}
 	wantLeaf := `<br class="x${word(e) word(f)}"/>`
-	if got := renderXmlTmplSrc(leaf); got != wantLeaf {
-		t.Errorf("renderXmlTmplSrc(leaf) = %q, want %q", got, wantLeaf)
+	if got := (&render{}).renderXmlTmplSrc(leaf); got != wantLeaf {
+		t.Errorf("(&render{}).renderXmlTmplSrc(leaf) = %q, want %q", got, wantLeaf)
 	}
 	full := XmlTmpl{
 		Tag: "div",
@@ -365,8 +365,8 @@ func TestS5VRenderXmlTmplSrc(t *testing.T) {
 		},
 	}
 	wantFull := "<div>hi${word(g) 1}" + wantLeaf + "</div>"
-	if got := renderXmlTmplSrc(full); got != wantFull {
-		t.Errorf("renderXmlTmplSrc(full) = %q, want %q", got, wantFull)
+	if got := (&render{}).renderXmlTmplSrc(full); got != wantFull {
+		t.Errorf("(&render{}).renderXmlTmplSrc(full) = %q, want %q", got, wantFull)
 	}
 	// The XmlInterp skeleton renders through the kernel arm.
 	if got := kernelFormatDefault(NewXmlInterp(full)); got != "interp-xml("+wantFull+")" {

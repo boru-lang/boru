@@ -47,7 +47,7 @@ func TestW9CanonFnDefMultiReturn(t *testing.T) {
 			Impl:    Boru([]Value{NewWord("a")}),
 		}},
 	}
-	if got := canonFnDef(fd); got == "" {
+	if got := (&render{}).canonFnDef(fd); got == "" {
 		t.Error("canonFnDef should render a non-empty canonical string")
 	}
 }

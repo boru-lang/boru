@@ -28,7 +28,26 @@ import "fmt"
 // container KEEPS its element tag (Value.elem) through the flex — flex only
 // toggles mutability, it never drops the element-type contract — so a typed
 // flex node enforces writes just like its immutable form.
+//
+// A value nested past MaxValueDepth — a flex node that holds itself among
+// them, which a copy would have to follow for ever — is an
+// `evaluation_limit` error (value_depth.go).
 func FlexDeepCopy(v Value) (Value, error) {
+	var w depthWalk
+	return flexDeepCopy(&w, v)
+}
+
+// flexDeepCopyIn is flexDeepCopy for a value one level down.
+func flexDeepCopyIn(w *depthWalk, v Value) (Value, error) {
+	if !w.enter() {
+		return Value{}, ValueTooDeep("")
+	}
+	out, err := flexDeepCopy(w, v)
+	w.leave()
+	return out, err
+}
+
+func flexDeepCopy(w *depthWalk, v Value) (Value, error) {
 	if v.Parent().ConformsTo(TMap) && IsConcrete(&v) {
 		m, err := AsMap(v)
 		if err != nil || m == nil {
@@ -37,7 +56,7 @@ func FlexDeepCopy(v Value) (Value, error) {
 		om := NewOrderedMap()
 		for _, k := range m.Keys() {
 			val, _ := m.Get(k)
-			fv, ferr := FlexDeepCopy(val)
+			fv, ferr := flexDeepCopyIn(w, val)
 			if ferr != nil {
 				return Value{}, ferr
 			}
@@ -56,7 +75,7 @@ func FlexDeepCopy(v Value) (Value, error) {
 		}
 		elems := make([]Value, lst.Len())
 		for i := 0; i < lst.Len(); i++ {
-			fv, ferr := FlexDeepCopy(lst.Get(i))
+			fv, ferr := flexDeepCopyIn(w, lst.Get(i))
 			if ferr != nil {
 				return Value{}, ferr
 			}
@@ -73,7 +92,7 @@ func FlexDeepCopy(v Value) (Value, error) {
 		if !ok {
 			return Value{}, fmt.Errorf("flex: cannot make a flex copy of %s", v.String())
 		}
-		nattr, ncren, ferr := flexXmlChildren(attr, cren)
+		nattr, ncren, ferr := flexXmlChildren(w, attr, cren)
 		if ferr != nil {
 			return Value{}, ferr
 		}
@@ -87,12 +106,12 @@ func FlexDeepCopy(v Value) (Value, error) {
 // branch. The attribute *OrderedMap is rebuilt (never aliased with an
 // immutable source) so a flex element's attributes are independently
 // mutable.
-func flexXmlChildren(attr *OrderedMap, cren []Value) (*OrderedMap, []Value, error) {
+func flexXmlChildren(w *depthWalk, attr *OrderedMap, cren []Value) (*OrderedMap, []Value, error) {
 	nattr := NewOrderedMap()
 	if attr != nil {
 		for _, k := range attr.Keys() {
 			av, _ := attr.Get(k)
-			fv, ferr := FlexDeepCopy(av)
+			fv, ferr := flexDeepCopyIn(w, av)
 			if ferr != nil {
 				return nil, nil, ferr
 			}
@@ -101,7 +120,7 @@ func flexXmlChildren(attr *OrderedMap, cren []Value) (*OrderedMap, []Value, erro
 	}
 	ncren := make([]Value, len(cren))
 	for i, c := range cren {
-		fv, ferr := FlexDeepCopy(c)
+		fv, ferr := flexDeepCopyIn(w, c)
 		if ferr != nil {
 			return nil, nil, ferr
 		}
@@ -116,8 +135,31 @@ func flexXmlChildren(attr *OrderedMap, cren []Value) (*OrderedMap, []Value, erro
 // depth. A container with no flex anywhere inside is returned
 // UNCHANGED (same underlying container) — `node plainmap` is identity,
 // which keeps container-identity equality (ExactEqual / `eq`) stable.
+//
+// A value nested past MaxValueDepth is an `evaluation_limit` error, as it
+// is for FlexDeepCopy.
 func NodeDeepCopy(v Value) (Value, error) {
-	if !containsFlex(v) {
+	var w depthWalk
+	return nodeDeepCopy(&w, v)
+}
+
+// nodeDeepCopyIn is nodeDeepCopy for a value one level down.
+func nodeDeepCopyIn(w *depthWalk, v Value) (Value, error) {
+	if !w.enter() {
+		return Value{}, ValueTooDeep("")
+	}
+	out, err := nodeDeepCopy(w, v)
+	w.leave()
+	return out, err
+}
+
+func nodeDeepCopy(w *depthWalk, v Value) (Value, error) {
+	flex := containsFlex(w, v)
+	if w.over {
+		// The scan for a flex node ran past the limit before it met one.
+		return Value{}, ValueTooDeep("")
+	}
+	if !flex {
 		return v, nil
 	}
 	if v.Parent().ConformsTo(TMap) && IsConcrete(&v) {
@@ -128,7 +170,7 @@ func NodeDeepCopy(v Value) (Value, error) {
 		om := NewOrderedMap()
 		for _, k := range m.Keys() {
 			val, _ := m.Get(k)
-			nv, nerr := NodeDeepCopy(val)
+			nv, nerr := nodeDeepCopyIn(w, val)
 			if nerr != nil {
 				return Value{}, nerr
 			}
@@ -147,7 +189,7 @@ func NodeDeepCopy(v Value) (Value, error) {
 		}
 		elems := make([]Value, lst.Len())
 		for i := 0; i < lst.Len(); i++ {
-			nv, nerr := NodeDeepCopy(lst.Get(i))
+			nv, nerr := nodeDeepCopyIn(w, lst.Get(i))
 			if nerr != nil {
 				return Value{}, nerr
 			}
@@ -168,7 +210,7 @@ func NodeDeepCopy(v Value) (Value, error) {
 		if attr != nil {
 			for _, k := range attr.Keys() {
 				av, _ := attr.Get(k)
-				nv, nerr := NodeDeepCopy(av)
+				nv, nerr := nodeDeepCopyIn(w, av)
 				if nerr != nil {
 					return Value{}, nerr
 				}
@@ -177,7 +219,7 @@ func NodeDeepCopy(v Value) (Value, error) {
 		}
 		ncren := make([]Value, len(cren))
 		for i, c := range cren {
-			nv, nerr := NodeDeepCopy(c)
+			nv, nerr := nodeDeepCopyIn(w, c)
 			if nerr != nil {
 				return Value{}, nerr
 			}
@@ -190,7 +232,12 @@ func NodeDeepCopy(v Value) (Value, error) {
 
 // containsFlex reports whether v is a flex node or transitively
 // contains one. Drives NodeDeepCopy's identity fast path.
-func containsFlex(v Value) bool {
+//
+// It stops AT a flex node, so it follows no value that holds itself; what
+// it can run out of is depth, in a plain value nested past the limit. The
+// count is the caller's walk, from where the caller is: false with w.over
+// set says the scan was stopped, not that it found none.
+func containsFlex(w *depthWalk, v Value) bool {
 	if IsFlexNode(v) || IsWeakFlexNode(v) {
 		return true
 	}
@@ -201,7 +248,7 @@ func containsFlex(v Value) bool {
 		if m, err := AsMap(v); err == nil && m != nil {
 			for _, k := range m.Keys() {
 				val, _ := m.Get(k)
-				if containsFlex(val) {
+				if containsFlexIn(w, val) {
 					return true
 				}
 			}
@@ -211,7 +258,7 @@ func containsFlex(v Value) bool {
 	if v.Parent().ConformsTo(TList) {
 		if lst, err := AsList(v); err == nil && !lst.IsNil() {
 			for i := 0; i < lst.Len(); i++ {
-				if containsFlex(lst.Get(i)) {
+				if containsFlexIn(w, lst.Get(i)) {
 					return true
 				}
 			}
@@ -223,13 +270,13 @@ func containsFlex(v Value) bool {
 			if attr != nil {
 				for _, k := range attr.Keys() {
 					av, _ := attr.Get(k)
-					if containsFlex(av) {
+					if containsFlexIn(w, av) {
 						return true
 					}
 				}
 			}
 			for _, c := range cren {
-				if containsFlex(c) {
+				if containsFlexIn(w, c) {
 					return true
 				}
 			}
@@ -237,6 +284,16 @@ func containsFlex(v Value) bool {
 		return false
 	}
 	return false
+}
+
+// containsFlexIn is containsFlex for a value one level down.
+func containsFlexIn(w *depthWalk, v Value) bool {
+	if !w.enter() {
+		return false
+	}
+	found := containsFlex(w, v)
+	w.leave()
+	return found
 }
 
 // AdoptIntoFlex normalises a value being STORED INTO a flex container

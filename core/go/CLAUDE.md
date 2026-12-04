@@ -540,6 +540,18 @@ the dispatch carefully avoiding re-entry), `Equal` delegates to
 `valuesEqualDefault`. Every type registered through the kernel
 paths gets `DefaultBehavior` if the caller doesn't supply one.
 
+A kernel Behavior's `Format` and `Equal` are for callers OUTSIDE a walk.
+Inside one — a render or a comparison already under way — the walk does
+not call them: it reads which kernel renderer or comparison the Behavior
+is (`formatRouteOf`, `equalRouteOf`, by the Behavior's exact type) and
+runs that on its own depth count. A Behavior named in neither is a leaf,
+and its own method is called — every Behavior outside the kernel, unless
+it names the Behavior its method is (`FormatDelegating`,
+`EqualDelegating`), when the route follows it there. So a new kernel
+Behavior is named in both routes, or listed as a leaf with the reason its
+method walks no value (`TestKernelBehaviorsAreRouted` fails otherwise).
+See "Walking a value" below.
+
 Types with semantics the kernel can't infer (time formatting,
 matrix rendering, predicate-type matching, refinement-type
 matching, plugin types) supply a custom Behavior:
@@ -757,7 +769,11 @@ externally-registered type means:
    cross-Micron-kind pairs, etc.
 3. **Structural compare** (`compareStructural`) when types are
    identical: lists by length-then-element-wise, maps by length-
-   then-sorted-keys-then-values, others by `CanonValue` lex.
+   then-sorted-keys-then-values, others by `CanonValue` lex. Each
+   level down is counted (`cmpWalk`): a pair nested past
+   `MaxValueDepth` has no order, and the answer is the
+   `evaluation_limit` error — as it is for a value with no canon to
+   order by.
 
 **Type-literal-first rule.** Every family `Comparer` opens with
 `litVsConcreteOrder(a, b)` — when exactly one side is a bare type
@@ -775,6 +791,64 @@ one deliberate value-level equivalence: cross-leaf numeric
 magnitude (`1 cmp 1.0 → 0`). Full design at
 `design/TYPE-ORDERING.10.md`; verification at
 `lang/spec/compare.tsv`.
+
+## Walking a value: count the depth (CRITICAL)
+
+A value is bounded by nothing: a loop wraps one a level deeper at every
+turn, and a flex container written into itself has no end. Go code that
+recurses over a value holds a frame per level, and a Go stack overflow is
+fatal — no `recover()` catches it, so it ends the host's process (NUR535).
+`core/go/value_depth.go` is the rule's home:
+
+- **Every recursive walk of a value carries a `depthWalk`**, by pointer,
+  and takes `enter()` for each value INSIDE the one it is at (`leave()` on
+  the way out). Past `MaxValueDepth` (10,000 levels — the parser's bound on
+  source and the bridge's on Go data) `enter` fails and the walk is OVER:
+  it stops whole, never one marker per refused value, which would walk a
+  value that holds itself twice for 2^10000 steps. The renderers share one
+  walk (`render`: `Value.String`, canon, print, the Go-payload printer),
+  the equalities another (`eqWalk`), the order a third (`cmpWalk`).
+- **Never start a count inside a walk.** A renderer that calls
+  `v.String()`, `CanonValue(v)` or a Behavior's `Format` on a value inside
+  the one it is rendering starts again from zero, and a value that holds
+  itself through that call is walked for ever. Use the walk's counted step
+  (`w.str`, `w.canon`, `w.json`, `w.deepIn`, `w.in`). A payload the kernel
+  has no spelling for is printed by the walk itself (`payloadText`), never
+  handed to `fmt`, which would call `String` on each Value inside it. A
+  render one walk needs inside another — a canon to compare by, a text to
+  convert to — continues the count: `renderWithin(&w.depthWalk)`, never a
+  fresh `render`.
+- **A Behavior from outside the kernel says what it does.** The walks call
+  it as a leaf, with no count of theirs, so a wrapper whose `Format` or
+  `Equal` is another Behavior's (a `behave` slot over a type) implements
+  `FormatDelegating` / `EqualDelegating`, and the routes follow it to the
+  Behavior that renders or compares — read at each walk, so a wrapper that
+  renders some values itself answers nil for those. A `Format` that runs
+  code which can be refused (a canon body) implements `StrictFormatter`: the
+  walk calls `FormatStrict`, and its error is the refusal and nothing else.
+  An eq or deq body (`ExactEqualer`, `DeepEqualer`) refused at the bound
+  stops the equality walk; any other error declines, as before.
+- **Two forms, by who reads the answer.** With no error to return
+  (`Value.String`, `CanonValue`, `DeepEqual`, `FormatForPrint`, `ToNative`)
+  a refused walk gives a defined answer that says nothing about the value —
+  one marker for the whole of it (`ValueTooDeepText`), `false` for an
+  equality — and is counted (`ValueDepthRefusals`). The `…Strict` twin
+  returns the `evaluation_limit` error (`ValueTooDeep`, `IsValueTooDeep`).
+  **A word whose answer is the walk uses the Strict form** — `print`, `eq`,
+  `deq`, `canon`, `make`, an interpolation hole, a computed key: an answer
+  made up at the limit is not the program's. The form with no error is for
+  where the text is only shown: a result display, a value quoted in an
+  error message, a log line.
+- **The marker is never an identity.** It is one text for every value past
+  the limit, so a key, an intern name or an equality built on it joins
+  values that differ. Identity by canon goes through `sameCanon` (false on
+  a refusal) or `CanonStrict`; a cache keyed by canon goes without the key
+  (`predMemoKey`, `macroOperandsKey`). That holds for the kernel's caches
+  and intern names; `StoreKey`'s spelling of a key that is not a scalar
+  does not keep it yet (NUR535).
+
+The unifier and the walkers above the kernel do not carry the count yet;
+NUR535 lists what remains.
 
 ## Value's Method Surface Is Deliberately Tiny
 

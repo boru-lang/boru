@@ -934,7 +934,11 @@ func uniqueHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]
 	var kept DeqIndex
 	for i := 0; i < list.Len(); i++ {
 		elem := list.Get(i)
-		if kept.FirstMatch(elem) < 0 {
+		at, err := kept.FirstMatchStrict(elem)
+		if err != nil {
+			return nil, err
+		}
+		if at < 0 {
 			kept.Add(elem)
 			result = append(result, elem)
 		}
@@ -1138,7 +1142,11 @@ func memberHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]
 	}
 	result := make([]Value, needles.Len())
 	for i := 0; i < needles.Len(); i++ {
-		result[i] = NewBoolean(idx.FirstMatch(needles.Get(i)) >= 0)
+		at, err := idx.FirstMatchStrict(needles.Get(i))
+		if err != nil {
+			return nil, err
+		}
+		result[i] = NewBoolean(at >= 0)
 	}
 	return []Value{NewList(result)}, nil
 }
@@ -1167,7 +1175,11 @@ func indicesHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([
 	}
 	result := make([]Value, needles.Len())
 	for i := 0; i < needles.Len(); i++ {
-		result[i] = NewInteger(int64(idx.FirstMatch(needles.Get(i))))
+		at, err := idx.FirstMatchStrict(needles.Get(i))
+		if err != nil {
+			return nil, err
+		}
+		result[i] = NewInteger(int64(at))
 	}
 	return []Value{NewList(result)}, nil
 }

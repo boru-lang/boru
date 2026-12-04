@@ -122,6 +122,44 @@ do [context set 'b' (context)] error [drop] context set 'q' 1 end context get 'q
 (context dot __sys) set 'v' (context dot __sys dot __val) end (context dot __sys dot v) eq (context dot __sys dot __val)	true	the other way about is no cycle: a store it HOLDS is written, and is held there too
 (context dot __sys dot __val) set 'f' (context dot __sys dot fs) end (context dot __sys dot __val dot f) dot mem	false	…and so is a store BESIDE it
 
+# A VALUE is not bounded where it is built: a loop wraps one a level
+# deeper at every round, and a flex map is written into itself. It is
+# bounded where a word WALKS it — ten thousand levels down, as deep as
+# source nests — and the value past that is refused whole, with
+# evaluation_limit. (Until 2026-12-04 each refusal below was the end of
+# the process: a Go stack overflow at a million levels, and at once for
+# the map that holds itself.)
+def x 1 for [0 10000] [ def x [x] ] size (canon x)	20001	a value nested TEN THOUSAND deep is at the bound: `canon` writes it
+def x 1 for [0 10000] [ def x [x] ] x deq x	true	…and `deq` reads it
+def x 1 for [0 10000] [ def x [x] ] x cmp x	0	…and `cmp` orders it
+def x 1 for [0 10001] [ def x [x] ] size (canon x)	ERROR:the value nests deeper than 10000 levels	ONE LEVEL DEEPER it is refused
+def x 1 for [0 10001] [ def x [x] ] x deq x	ERROR:the value nests deeper than 10000 levels	…by `deq`
+def x 1 for [0 10001] [ def x [x] ] x cmp x	ERROR:the value nests deeper than 10000 levels	…by `cmp`
+def x 1 for [0 10001] [ def x [x] ] size `${x}`	ERROR:the value nests deeper than 10000 levels	…by an interpolation's hole
+def x 1 for [0 10001] [ def x [x] ] make String x	ERROR:the value nests deeper than 10000 levels	…by `make`
+def x 1 for [0 10001] [ def x [x] ] do [canon x] error [dot code]	evaluation_limit/q	the refusal is an ordinary error: `do` traps it
+def x 1 for [0 10001] [ def x [x] ] size x	1	a word that reads ONE LEVEL answers as for any value
+def x 1 for [0 10001] [ def x [x] ] x eq x	true	…and a container is `eq` to itself by being the same one
+def m (flex {a:1}) m set 'self' m drop size m	2	a flex map WRITTEN INTO ITSELF is a map of two entries
+def m (flex {a:1}) m set 'self' m drop m.self.self.a	1	…that is read as deep as a program asks
+def m (flex {a:1}) m set 'self' m drop m.self eq m	true	…and holds the very map
+def m (flex {a:1}) m set 'self' m drop size (canon m)	ERROR:the value nests deeper than 10000 levels	it has no end, so it has no `canon`
+def m (flex {a:1}) m set 'self' m drop m deq m	ERROR:the value nests deeper than 10000 levels	…and `deq` cannot read it through
+def m (flex {a:1}) m set 'self' m drop m deq {a:1}	false	…but a map of another size is told apart at the first level
+def m (flex {a:1}) m set 'self' m drop do [print m] error [dot code]	evaluation_limit/q	`print` raises, and writes nothing
+
+# A type's `behave` slot leaves the print and the equality of its values to
+# the type beneath it, and a walk reads through the slot on its own count.
+# (Until 2026-12-04 a value that held itself through such a type was the
+# end of the process, and one nested past the bound printed as the marker.)
+def T (refine FlexList) behave size/q (fn [[xs:T] [Integer] [42]]) def P class {q:Any} def p (make P {q:0}) def t:T (flex [1]) p set q t end t push p drop size t	42	a type with a `behave` slot over a flex list that holds itself through an instance: the slot answers
+def T (refine FlexList) behave size/q (fn [[xs:T] [Integer] [42]]) def P class {q:Any} def p (make P {q:0}) def t:T (flex [1]) p set q t end t push p drop (t.1.q) eq t	true	…and the instance holds the very list
+def T (refine FlexList) behave size/q (fn [[xs:T] [Integer] [42]]) def P class {q:Any} def p (make P {q:0}) def t:T (flex [1]) p set q t end t push p drop do [print t] error [dot code]	evaluation_limit/q	the print is the list's, walked on one count, and refused
+def T (refine FlexList) behave size/q (fn [[xs:T] [Integer] [42]]) def P class {q:Any} def p (make P {q:0}) def t:T (flex [1]) p set q t end t push p drop do [canon t] error [dot code]	evaluation_limit/q	…and so is `canon`
+def T (refine FlexList) behave size/q (fn [[xs:T] [Integer] [42]]) def P class {q:Any} def p (make P {q:0}) def t:T (flex [1]) p set q t end t push p drop t deq t	ERROR:the value nests deeper than 10000 levels	…and `deq`
+def T (refine FlexList) behave canon/q (fn [[a:T] [String] [canon [a]]]) def P class {q:Any} def p (make P {q:0}) def t:T (flex [1]) p set q t end t push p drop do [print t] error [dot code]	evaluation_limit/q	a `canon` body that renders the value it is given is refused WITH it, not shown as the body's failure
+def T (refine List) behave size/q (fn [[xs:T] [Integer] [42]]) def x 1 for [0 10001] [ def x [x] ] def y 2 for [0 10001] [ def y [y] ] def t:T x def u:T y (canon t) eq (canon u)	ERROR:the value nests deeper than 10000 levels	two values of such a type that differ past the bound have no canon — so not one
+
 # ====================================================================
 # §8  class-instance writes are in place and visible through every view
 # ====================================================================

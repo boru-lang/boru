@@ -272,6 +272,9 @@ var (
 	IsError                   = core.IsError
 	IsImplicitMap             = core.IsImplicitMap
 	Canon                     = core.Canon
+	CanonStrict               = core.CanonStrict
+	CanonValueStrict          = core.CanonValueStrict
+	StringStrict              = core.StringStrict
 	IsNoneShape               = core.IsNoneShape
 	IsClassInstance           = core.IsClassInstance
 	IsResourceInstance        = core.IsResourceInstance
@@ -287,6 +290,7 @@ var (
 	IsStore                   = core.IsStore
 	IsTableType               = core.IsTableType
 	IsTypeValue               = core.IsTypeValue
+	IsTypeValueStrict         = core.IsTypeValueStrict
 	IsFlexMap                 = core.IsFlexMap
 	IsFlexList                = core.IsFlexList
 	IsFlexNode                = core.IsFlexNode
@@ -418,6 +422,7 @@ var (
 	NewReadList              = core.NewReadList
 	ContextStoreLookup       = core.ContextStoreLookup
 	ExactEqual               = core.ExactEqual
+	ExactEqualStrict         = core.ExactEqualStrict
 	TraceWrap                = core.TraceWrap
 	FlexibleMatch            = core.FlexibleMatch
 	TraceVisibleLen          = core.TraceVisibleLen
@@ -426,8 +431,11 @@ var (
 	WalkBodyWords            = core.WalkBodyWords
 	PadRight                 = core.PadRight
 	DeepEqual                = core.DeepEqual
+	DeepEqualStrict          = core.DeepEqualStrict
 	FormatForPrint           = core.FormatForPrint
+	FormatForPrintStrict     = core.FormatForPrintStrict
 	FormatValueJSON          = core.FormatValueJSON
+	FormatValueJSONStrict    = core.FormatValueJSONStrict
 	NewAtom                  = core.NewAtom
 	AtomReferent             = core.AtomReferent
 	NewBoolean               = core.NewBoolean
@@ -552,8 +560,10 @@ var (
 	UninstallDef           = core.UninstallDef
 	UninstallFnSigs        = core.UninstallFnSigs
 	ValToString            = core.ValToString
+	ValToStringStrict      = core.ValToStringStrict
 	ValidateTypeNameParts  = core.ValidateTypeNameParts
 	ValuesEqual            = core.ValuesEqual
+	ValuesEqualStrict      = core.ValuesEqualStrict
 	WithPos                = core.WithPos
 	// `make` helpers, ported alongside the make word in core/go/core_make.go.
 	makeFieldValue   = core.MakeFieldValue

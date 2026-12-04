@@ -20,6 +20,9 @@ package core
 //	Bytes    → []byte (once a Bytes type is registered)
 //	anything else → v.String() (a textual fallback)
 //
+// A value nested past MaxValueDepth has no Go value: ToNative gives one
+// String that says so, ToNativeStrict an `evaluation_limit` error.
+//
 // FromNative lifts a Go value to a boru Value BY KIND. What decides is the
 // kind of the Go value (reflect.Kind) — not its concrete type, and not its
 // methods: a []int is a List as a []any is, a named map type is a Map, a
@@ -89,7 +92,55 @@ import (
 
 // ToNative converts a boru Value into a plain Go value. See the package
 // header comment for the mapping.
+//
+// It never fails. A value nested past MaxValueDepth — in practice, one that
+// holds itself — comes back as one String that says so (ValueTooDeepText),
+// as data that deep does from FromNative. A host that must know uses
+// ToNativeStrict.
 func ToNative(v Value) any {
+	var w depthWalk
+	out := toNative(&w, v)
+	if w.over {
+		return valueTooDeepText
+	}
+	return out
+}
+
+// ToNativeStrict is ToNative with the refusal of a value nested past
+// MaxValueDepth as an error (ValueTooDeep).
+func ToNativeStrict(v Value) (any, error) {
+	var w depthWalk
+	out := toNative(&w, v)
+	if w.over {
+		return nil, ValueTooDeep("")
+	}
+	return out, nil
+}
+
+// toNativeIn is toNative for a value one level down.
+func toNativeIn(w *depthWalk, v Value) any {
+	if !w.enter() {
+		return nil
+	}
+	out := toNative(w, v)
+	w.leave()
+	return out
+}
+
+// toNativeText is the textual fallback: v's own print, rendered on from the
+// depth the conversion has reached (renderWithin). One that stopped at the
+// limit stops the conversion with it.
+func toNativeText(w *depthWalk, v Value) any {
+	r := renderWithin(w)
+	s := r.strBody(v)
+	if r.over {
+		w.stop()
+		return nil
+	}
+	return s
+}
+
+func toNative(w *depthWalk, v Value) any {
 	switch {
 	case v.Parent() == nil:
 		return nil
@@ -113,22 +164,22 @@ func ToNative(v Value) any {
 	case v.Parent().ConformsTo(TMap):
 		rm, err := AsMap(v)
 		if err != nil {
-			return v.String()
+			return toNativeText(w, v)
 		}
 		out := make(map[string]any, rm.Len())
 		for _, k := range rm.Keys() {
 			vv, _ := rm.Get(k)
-			out[k] = ToNative(vv)
+			out[k] = toNativeIn(w, vv)
 		}
 		return out
 	case v.Parent().ConformsTo(TList):
 		rl, err := AsList(v)
 		if err != nil {
-			return v.String()
+			return toNativeText(w, v)
 		}
 		out := make([]any, rl.Len())
 		for i := 0; i < rl.Len(); i++ {
-			out[i] = ToNative(rl.Get(i))
+			out[i] = toNativeIn(w, rl.Get(i))
 		}
 		return out
 	}
@@ -137,7 +188,7 @@ func ToNative(v Value) any {
 			return b
 		}
 	}
-	return v.String()
+	return toNativeText(w, v)
 }
 
 // bytesFromNativeHook / bytesToNativeHook bridge []byte <-> the Bytes

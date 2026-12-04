@@ -434,7 +434,7 @@ func TestS5bEXmlBehaviorEdges(t *testing.T) {
 }
 
 func TestS5bEXmlChildTextNonString(t *testing.T) {
-	if got := xmlChildText(NewInteger(7)); got != "7" {
+	if got := (&render{}).xmlChildText(NewInteger(7)); got != "7" {
 		t.Errorf("xmlChildText(7) = %q", got)
 	}
 }

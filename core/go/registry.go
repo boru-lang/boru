@@ -1332,10 +1332,35 @@ func BinaryIntOpNative(name string, op func(a, b int64) (int64, error)) NativeFu
 	}
 }
 
-// ValToString converts any scalar Value to its string representation.
+// ValToString converts any scalar Value to its string representation; a
+// value that is not a scalar renders as Value.String does, with the marker
+// (ValueTooDeepText) for one nested past MaxValueDepth.
 func ValToString(v Value) string {
+	var w render
+	return w.end(w.textBody(v))
+}
+
+// ValToStringStrict is ValToString with the refusal as an error
+// (ValueTooDeep) in place of the marker.
+func ValToStringStrict(v Value) (string, error) {
+	var w render
+	return w.endStrict(w.textBody(v))
+}
+
+// text is ValToString for a value one level down.
+func (w *render) text(v Value) string {
+	if !w.enter() {
+		return ""
+	}
+	s := w.textBody(v)
+	w.leave()
+	return w.kept(s)
+}
+
+// textBody is ValToString for v, which the walk is at.
+func (w *render) textBody(v Value) string {
 	if !IsConcrete(&v) {
-		return v.String()
+		return w.strBody(v)
 	}
 	switch {
 	case v.IsDepScalar():
@@ -1369,7 +1394,7 @@ func ValToString(v Value) string {
 		_as14, _ := AsWord(&v)
 		return _as14.Name
 	default:
-		return v.String()
+		return w.strBody(v)
 	}
 }
 
@@ -2015,9 +2040,16 @@ func (r *Registry) ResolveTypedNameValue(v Value) (resolved Value, name string, 
 // rolled back. r.defStacks is already protected by CallBoru's own
 // snapshot.
 // predMemoKey identifies one predicate question at run time: the predicate
-// fn value and the candidate's canonical form.
+// fn value and the candidate's canonical form. It is "" — no key, and the
+// question is asked each time — for a predicate with no identity to key on,
+// and for a candidate nested past MaxValueDepth, which has no canon: the
+// marker every such value shares would answer for all of them.
 func predMemoKey(constraint, candidate Value) string {
-	key := "|" + Canon([]Value{candidate})
+	canon, err := CanonStrict([]Value{candidate})
+	if err != nil {
+		return ""
+	}
+	key := "|" + canon
 	if IDOf(&constraint) != "" {
 		return IDOf(&constraint) + key
 	}

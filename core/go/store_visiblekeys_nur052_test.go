@@ -122,12 +122,12 @@ func TestNUR052DeqUsesTheVisibleProjection(t *testing.T) {
 	s1 := base
 	s2 := nur052Store(map[string]Value{"a": NewInteger(1)}, nil,
 		nur052Store(map[string]Value{"a": NewInteger(7), "b": NewInteger(2)}, nil, nil))
-	if !storeDeepEqual(s1, s2) {
+	if !(&eqWalk{}).storeDeepEqual(s1, s2) {
 		t.Fatal("same visible entries must be deq, whatever the layer shape")
 	}
 	// A genuine value difference still separates them.
 	s3 := nur052Store(map[string]Value{"a": NewInteger(1), "b": NewInteger(99)}, nil, nil)
-	if storeDeepEqual(s1, s3) {
+	if (&eqWalk{}).storeDeepEqual(s1, s3) {
 		t.Fatal("a differing visible value must NOT be deq")
 	}
 }

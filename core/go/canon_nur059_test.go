@@ -98,7 +98,7 @@ func TestNUR072UnspellableSugarKeepsTheFallback(t *testing.T) {
 		{Kind: SugarTypeBound, Items: []Value{NewAtom("w")}},
 		{Kind: SugarTypeBound},
 	} {
-		if out, handled := canonSugar(info); handled {
+		if out, handled := (&render{}).canonSugar(info); handled {
 			t.Errorf("%+v must NOT claim a source spelling (got %q)", info, out)
 		}
 	}

@@ -754,13 +754,13 @@ func TestValuesEqualDefaultShapes(t *testing.T) {
 }
 
 func TestListsEqualHelper(t *testing.T) {
-	if !listsEqual([]Value{NewInteger(1)}, []Value{NewInteger(1)}) {
+	if !(&eqWalk{}).listsEqual([]Value{NewInteger(1)}, []Value{NewInteger(1)}) {
 		t.Error("equal slices unequal")
 	}
-	if listsEqual([]Value{NewInteger(1)}, []Value{NewInteger(1), NewInteger(2)}) {
+	if (&eqWalk{}).listsEqual([]Value{NewInteger(1)}, []Value{NewInteger(1), NewInteger(2)}) {
 		t.Error("length mismatch equal")
 	}
-	if listsEqual([]Value{NewInteger(1)}, []Value{NewInteger(2)}) {
+	if (&eqWalk{}).listsEqual([]Value{NewInteger(1)}, []Value{NewInteger(2)}) {
 		t.Error("distinct elements equal")
 	}
 }

@@ -54,6 +54,38 @@ type ContentMembership interface{ ContentMembership() }
 // wrapped parent is content-based.
 type MatchDelegating interface{ DelegatesMatchTo() TypeBehavior }
 
+// FormatDelegating is implemented by a Behavior from outside the kernel
+// whose Format is another Behavior's: a wrapper that layers a capability
+// over a type and leaves the value's text to the Behavior beneath it —
+// `behave`'s userBehavior wherever no canon body is installed. A walk that
+// renders the value reads it and runs that Behavior on its own count
+// (formatRouteOf): called, the wrapper's Format would start a count of its
+// own, and a value that held itself through the wrapper would be walked
+// with nothing counting until the Go stack ended (NUR535).
+//
+// DelegatesFormatTo returns the Behavior whose Format this one's is —
+// DefaultBehavior where it wraps nothing — or nil where it renders the
+// value itself, and is then called as a leaf. It is asked at each render,
+// so the answer may change (userBehavior's does while its canon body
+// runs). The FormatDelegate marker (value.go) is the fixed form of the
+// same thing for a Behavior whose Format is always the kernel default's.
+type FormatDelegating interface{ DelegatesFormatTo() TypeBehavior }
+
+// EqualDelegating is FormatDelegating for Equal (equalRouteOf).
+type EqualDelegating interface{ DelegatesEqualTo() TypeBehavior }
+
+// StrictFormatter is implemented by a Behavior from outside the kernel
+// whose own Format runs code that can be refused at the bound: `behave
+// canon`'s body renders the parts of the value it is given with words that
+// raise `evaluation_limit` on a value nested past MaxValueDepth, and Format
+// can only answer with text. A walk calls FormatStrict in Format's place:
+// the same text, or the refusal (IsValueTooDeep), which is then the walk's
+// own — a strict word raises it, and no text stands in for the value's.
+// FormatStrict returns an error for the refusal and for nothing else.
+type StrictFormatter interface {
+	FormatStrict(v Value) (string, error)
+}
+
 // behaviorIsContent reports whether b decides membership by content —
 // either it carries the ContentMembership marker directly, or it is a
 // Match-delegating wrapper (MatchDelegating) over a behavior that does.

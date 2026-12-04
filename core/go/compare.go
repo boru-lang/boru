@@ -37,8 +37,28 @@ var ErrNoComparer = errors.New("eng: no comparer in this Behavior")
 //
 // DepScalar values (type-level constraints) flow through this same
 // path.
+//
+// Two values nested past MaxValueDepth — a value that holds itself,
+// compared with itself — have no order the walk can establish: the error is
+// `evaluation_limit` (value_depth.go).
 func CompareValues(a, b Value) (int, error) {
-	n, _, err := compareValuesClassified(a, b)
+	var w cmpWalk
+	n, _, err := w.classified(a, b)
+	return n, err
+}
+
+// cmpWalk is one ordering of two values, and the count of how deep in them
+// it is (depthWalk, value_depth.go).
+type cmpWalk struct{ depthWalk }
+
+// in is CompareValues for a pair one level down — two elements, the values
+// at one key.
+func (w *cmpWalk) in(a, b Value) (int, error) {
+	if !w.enter() {
+		return 0, ValueTooDeep("")
+	}
+	n, _, err := w.classified(a, b)
+	w.leave()
 	return n, err
 }
 
@@ -54,6 +74,11 @@ func CompareValues(a, b Value) (int, error) {
 // pair only when viaFamily is true; tcmp and every internal caller use
 // CompareValues, which keeps the full total order over all values.
 func compareValuesClassified(a, b Value) (n int, viaFamily bool, err error) {
+	var w cmpWalk
+	return w.classified(a, b)
+}
+
+func (w *cmpWalk) classified(a, b Value) (n int, viaFamily bool, err error) {
 	// A bare type literal IS its lattice node; its type-for-comparison
 	// is itself, not its Parent (now the supertype).
 	aType := ValueType(a)
@@ -102,7 +127,7 @@ func compareValuesClassified(a, b Value) (n int, viaFamily bool, err error) {
 	if sa, sb := SizeOf(a), SizeOf(b); sa != sb {
 		return cmpInt(sa, sb), sameType, nil
 	}
-	res, e := compareStructural(a, b)
+	res, e := w.compareStructural(a, b)
 	return res, sameType, e
 }
 
@@ -293,6 +318,21 @@ func scalarSemanticEqual(a, b Value) (equal, handled bool) {
 }
 
 func ExactEqual(a, b Value) bool {
+	var w eqWalk
+	return w.end(w.exactEqual(a, b))
+}
+
+// ExactEqualStrict is ExactEqual for a caller that must know — the `eq`
+// word: a comparison that would have to walk a value nested past
+// MaxValueDepth is an `evaluation_limit` error, where ExactEqual answers
+// false (value_depth.go). Containers are eq by identity, which walks
+// nothing; what walks is a type's declared body.
+func ExactEqualStrict(a, b Value) (bool, error) {
+	var w eqWalk
+	return w.endStrict(w.exactEqual(a, b))
+}
+
+func (w *eqWalk) exactEqual(a, b Value) bool {
 	// none == none
 	if ValueType(a).Equal(TNone) && ValueType(b).Equal(TNone) {
 		return true
@@ -307,7 +347,7 @@ func ExactEqual(a, b Value) bool {
 		if !a.IsDepScalar() || !b.IsDepScalar() {
 			return false
 		}
-		return a.Parent().Equal(b.Parent()) && ValuesEqual(a, b)
+		return a.Parent().Equal(b.Parent()) && w.valuesEqual(a, b)
 	}
 	if af, aok := a.Data().(*FnDefInfo); aok {
 		if bf, bok := b.Data().(*FnDefInfo); bok {
@@ -318,7 +358,7 @@ func ExactEqual(a, b Value) bool {
 
 	// Types: structural comparison.
 	if IsTypeBody(&a) && IsTypeBody(&b) {
-		return a.Parent().Equal(b.Parent()) && ValuesEqual(a, b)
+		return a.Parent().Equal(b.Parent()) && w.valuesEqual(a, b)
 	}
 
 	// Scalars: compare by value — one shared implementation with
@@ -364,7 +404,7 @@ func ExactEqual(a, b Value) bool {
 	// itself. The code values (Function, Word) stay below: they carry no
 	// stable reference these value-copied payloads could compare (NUR031
 	// keeps them as an argued remainder).
-	if eq, handled := opaqueIdealExactEqual(a, b); handled {
+	if eq, handled := w.opaqueIdealExactEqual(a, b); handled {
 		return eq
 	}
 
@@ -372,7 +412,7 @@ func ExactEqual(a, b Value) bool {
 	// ExactEqualer capability answers for its own values — DeepEqual's
 	// placement exactly, so it can only turn this `false` into a real
 	// answer (NUR075). See exactequal_capability.go.
-	if eq, handled := exactEqualCapability(a, b); handled {
+	if eq, handled := w.exactEqualCapability(a, b); handled {
 		return eq
 	}
 
@@ -529,7 +569,37 @@ func deqMapEntries(v Value) (ReadMap, bool) {
 
 // DeepEqual returns true if two values are deeply equal.
 // Traverses lists and maps depth-first comparing all leaf values.
+//
+// It has no error to return: two values nested past MaxValueDepth — a value
+// that holds itself, compared with itself — are not found equal, and the
+// answer is false. DeepEqualStrict returns the error instead.
 func DeepEqual(a, b Value) bool {
+	var w eqWalk
+	return w.end(w.deepEqual(a, b))
+}
+
+// DeepEqualStrict is DeepEqual for a caller that must know — the `deq`
+// word and what is built on it: a comparison that would have to walk past
+// MaxValueDepth is an `evaluation_limit` error, not a false it never
+// established.
+func DeepEqualStrict(a, b Value) (bool, error) {
+	var w eqWalk
+	return w.endStrict(w.deepEqual(a, b))
+}
+
+// deepIn is deepEqual for a pair one level down: an element, an entry, a
+// field. Past the limit it is false and the walk is over; every caller
+// returns false on a false, so the walk unwinds at once.
+func (w *eqWalk) deepIn(a, b Value) bool {
+	if !w.enter() {
+		return false
+	}
+	eq := w.deepEqual(a, b)
+	w.leave()
+	return eq
+}
+
+func (w *eqWalk) deepEqual(a, b Value) bool {
 	// none
 	if ValueType(a).Equal(TNone) && ValueType(b).Equal(TNone) {
 		return true
@@ -542,7 +612,7 @@ func DeepEqual(a, b Value) bool {
 		if !a.IsDepScalar() || !b.IsDepScalar() {
 			return false
 		}
-		return a.Parent().Equal(b.Parent()) && ValuesEqual(a, b)
+		return a.Parent().Equal(b.Parent()) && w.valuesEqual(a, b)
 	}
 
 	// Type literals (NUR034): two bare type nodes are deq iff they are
@@ -580,13 +650,13 @@ func DeepEqual(a, b Value) bool {
 		aElems, aOk := deqListElems(a)
 		bElems, bOk := deqListElems(b)
 		if !aOk || !bOk {
-			return a.String() == b.String()
+			return w.sameString(a, b)
 		}
 		if len(aElems) != len(bElems) {
 			return false
 		}
 		for i := range aElems {
-			if !DeepEqual(aElems[i], bElems[i]) {
+			if !w.deepIn(aElems[i], bElems[i]) {
 				return false
 			}
 		}
@@ -602,7 +672,7 @@ func DeepEqual(a, b Value) bool {
 		aMap, aOk := deqMapEntries(a)
 		bMap, bOk := deqMapEntries(b)
 		if !aOk || !bOk {
-			return a.String() == b.String()
+			return w.sameString(a, b)
 		}
 		if aMap.Len() != bMap.Len() {
 			return false
@@ -613,7 +683,7 @@ func DeepEqual(a, b Value) bool {
 			if !bHas {
 				return false
 			}
-			if !DeepEqual(aVal, bVal) {
+			if !w.deepIn(aVal, bVal) {
 				return false
 			}
 		}
@@ -626,7 +696,7 @@ func DeepEqual(a, b Value) bool {
 	// — compare deeply equal (attribute order is not significant). See
 	// core_xml.go::xmlElementsEqual and design/XML-LITERAL.0.md §5.6.
 	if IsXmlValue(a) && IsXmlValue(b) {
-		return xmlElementsEqual(a, b)
+		return w.xmlElementsEqual(a, b)
 	}
 
 	// Flat instances (class + Resource/Entity): structural equality
@@ -664,7 +734,7 @@ func DeepEqual(a, b Value) bool {
 			if aok != bok {
 				return false
 			}
-			if aok && !DeepEqual(av, bv) {
+			if aok && !w.deepIn(av, bv) {
 				return false
 			}
 		}
@@ -677,7 +747,7 @@ func DeepEqual(a, b Value) bool {
 	// the Module descriptor) have no deeper structure than their
 	// identity, so deq is their reference identity, matching eq. Code
 	// values (Function, Word) stay below at the terminal `false`.
-	if eq, handled := opaqueIdealDeepEqual(a, b); handled {
+	if eq, handled := w.opaqueIdealDeepEqual(a, b); handled {
 		return eq
 	}
 
@@ -693,7 +763,7 @@ func DeepEqual(a, b Value) bool {
 	// what kept `f/v deq f/v` false at all.
 	if af, aok := a.Data().(*FnDefInfo); aok {
 		if bf, bok := b.Data().(*FnDefInfo); bok {
-			return fnStructurallyEqual(*af, *bf)
+			return w.fnStructurallyEqual(*af, *bf)
 		}
 		return false
 	}
@@ -703,7 +773,7 @@ func DeepEqual(a, b Value) bool {
 	// HERE rather than at the top is what makes it additive — it can only
 	// turn this `false` into a real answer, never override an arm above.
 	// See deepequal_capability.go.
-	if eq, handled := deepEqualCapability(a, b); handled {
+	if eq, handled := w.deepEqualCapability(a, b); handled {
 		return eq
 	}
 
@@ -729,7 +799,7 @@ func DeepEqual(a, b Value) bool {
 	// IS the fn's canon — so the VM's closure and the interpreter's fn value
 	// answer deq the same way, by content.
 	if IsTypeBody(&a) && IsTypeBody(&b) {
-		return a.Parent().Equal(b.Parent()) && ValuesEqual(a, b)
+		return a.Parent().Equal(b.Parent()) && w.valuesEqual(a, b)
 	}
 
 	// A SEALED HOST payload (NUR031): box identity, the same answer eq
@@ -753,7 +823,7 @@ func DeepEqual(a, b Value) bool {
 // the caller reach its own fall-through. A pointer-backed handle (Store,
 // Timeout, Interval, the boxed Module descriptor) is eq iff it is the
 // SAME pointer; Error (a value struct) is eq by fields.
-func opaqueIdealExactEqual(a, b Value) (bool, bool) {
+func (w *eqWalk) opaqueIdealExactEqual(a, b Value) (bool, bool) {
 	switch av := a.Data().(type) {
 	case *StoreInstanceInfo:
 		bv, ok := b.Data().(*StoreInstanceInfo)
@@ -769,7 +839,7 @@ func opaqueIdealExactEqual(a, b Value) (bool, bool) {
 		// Error is value-like: eq ≡ deq, so it requires the same exact
 		// type as well as equal fields (a `refine Error` subtype is not
 		// eq to a plain Error).
-		return ok && a.Parent().Equal(b.Parent()) && errorInfoEqual(av, bv), true
+		return ok && a.Parent().Equal(b.Parent()) && w.errorInfoEqual(av, bv), true
 	case WordInfo:
 		bv, ok := b.Data().(WordInfo)
 		// A word is the other value-like code value (NUR031): an
@@ -871,11 +941,11 @@ func isPointerBody(body any) bool {
 // deq-comparable handle by its type ID, so two values DeepEqual can
 // equate must share a type (else the collection words would miss the
 // pair — the store-subtype bug the NUR031 review caught).
-func opaqueIdealDeepEqual(a, b Value) (bool, bool) {
+func (w *eqWalk) opaqueIdealDeepEqual(a, b Value) (bool, bool) {
 	switch av := a.Data().(type) {
 	case *StoreInstanceInfo:
 		bv, ok := b.Data().(*StoreInstanceInfo)
-		return ok && a.Parent().Equal(b.Parent()) && storeDeepEqual(av, bv), true
+		return ok && a.Parent().Equal(b.Parent()) && w.storeDeepEqual(av, bv), true
 	case *TimeoutInfo:
 		bv, ok := b.Data().(*TimeoutInfo)
 		return ok && av == bv, true
@@ -884,7 +954,7 @@ func opaqueIdealDeepEqual(a, b Value) (bool, bool) {
 		return ok && av == bv, true
 	case ErrorInfo:
 		bv, ok := b.Data().(ErrorInfo)
-		return ok && a.Parent().Equal(b.Parent()) && errorInfoEqual(av, bv), true
+		return ok && a.Parent().Equal(b.Parent()) && w.errorInfoEqual(av, bv), true
 	case WordInfo:
 		bv, ok := b.Data().(WordInfo)
 		return ok && a.Parent().Equal(b.Parent()) && av == bv, true
@@ -905,7 +975,11 @@ func opaqueIdealDeepEqual(a, b Value) (bool, bool) {
 // key/value set `convert Map` projects (prototype-inherited keys are not
 // part of a Store's own value, so they are excluded, matching the
 // projection). Pointer-identical stores short-circuit.
-func storeDeepEqual(a, b *StoreInstanceInfo) bool {
+//
+// Two DIFFERENT stores are walked entry by entry, a level down each, and
+// an entry may be a store: one that holds itself, compared with a copy of
+// it, is a walk with no end, stopped at the limit like any other (NUR535).
+func (w *eqWalk) storeDeepEqual(a, b *StoreInstanceInfo) bool {
 	if a == b {
 		return true
 	}
@@ -926,7 +1000,7 @@ func storeDeepEqual(a, b *StoreInstanceInfo) bool {
 	}
 	// Both slices are sorted by key, so one pass compares them.
 	for i, e := range ae {
-		if e.Key != be[i].Key || !DeepEqual(e.Value, be[i].Value) {
+		if e.Key != be[i].Key || !w.deepIn(e.Value, be[i].Value) {
 			return false
 		}
 	}
@@ -936,7 +1010,7 @@ func storeDeepEqual(a, b *StoreInstanceInfo) bool {
 // errorInfoEqual compares two Errors field-wise: code, message, and the
 // optional spec-map Data (deeply, nil-safe). An Error is a value-like
 // Ideal, so eq and deq coincide on it (like a scalar leaf).
-func errorInfoEqual(a, b ErrorInfo) bool {
+func (w *eqWalk) errorInfoEqual(a, b ErrorInfo) bool {
 	if a.Code != b.Code || a.Message != b.Message {
 		return false
 	}
@@ -947,7 +1021,7 @@ func errorInfoEqual(a, b ErrorInfo) bool {
 	if bm == nil {
 		bm = NewOrderedMap()
 	}
-	return DeepEqual(NewMap(am), NewMap(bm))
+	return w.deepIn(NewMap(am), NewMap(bm))
 }
 
 // isDeqComparableHandle reports whether v is an opaque Ideal handle that
@@ -1096,16 +1170,31 @@ func signOf(n int) int {
 	}
 }
 
+// The equality words answer from the comparison or raise: a pair nested
+// past MaxValueDepth is an `evaluation_limit` error, never a false the
+// comparison did not establish (value_depth.go).
 func EqHandler(args []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
-	return []Value{NewBoolean(ExactEqual(args[0], args[1]))}, nil
+	eq, err := ExactEqualStrict(args[0], args[1])
+	if err != nil {
+		return nil, err
+	}
+	return []Value{NewBoolean(eq)}, nil
 }
 
 func NeqHandler(args []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
-	return []Value{NewBoolean(!ExactEqual(args[0], args[1]))}, nil
+	eq, err := ExactEqualStrict(args[0], args[1])
+	if err != nil {
+		return nil, err
+	}
+	return []Value{NewBoolean(!eq)}, nil
 }
 
 func DeqHandler(args []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
-	return []Value{NewBoolean(DeepEqual(args[0], args[1]))}, nil
+	eq, err := DeepEqualStrict(args[0], args[1])
+	if err != nil {
+		return nil, err
+	}
+	return []Value{NewBoolean(eq)}, nil
 }
 
 func sameFnIdentity(a, b FnDefInfo) bool {
@@ -1140,7 +1229,7 @@ func sameFnIdentity(a, b FnDefInfo) bool {
 // comparison is by MODULE (Registry.Home): a fn and the copy of it a
 // concurrent fork sees are the same function, while two identical bodies in
 // two modules are not.
-func fnStructurallyEqual(a, b FnDefInfo) bool {
+func (w *eqWalk) fnStructurallyEqual(a, b FnDefInfo) bool {
 	// The same function is trivially deq to itself, and that is the common
 	// case — worth short-circuiting before rendering two canons.
 	if sameFnIdentity(a, b) {
@@ -1161,21 +1250,29 @@ func fnStructurallyEqual(a, b FnDefInfo) bool {
 	// different behaviour. Comparing the captures is what stops
 	// `(make-adder 5)` and `(make-adder 9)` reading as the same function,
 	// and stops `unique` discarding one of them.
-	if !capturedBindingsEqual(a.Captured, b.Captured) {
+	if !w.capturedBindingsEqual(a.Captured, b.Captured) {
 		return false
 	}
-	return canonFnDef(a) == canonFnDef(b)
+	// A body nested past the limit has no canon to compare by: the
+	// comparison is refused, not answered from two markers that read alike.
+	ak, aok := canonFnDefKey(a, w.depth)
+	bk, bok := canonFnDefKey(b, w.depth)
+	if !aok || !bok {
+		w.stop()
+		return false
+	}
+	return ak == bk
 }
 
 // capturedBindingsEqual compares two closure environments by name and by
 // captured VALUE. Both lists are sorted by name at construction
 // (ComputeCaptures), so a positional walk is a set comparison.
-func capturedBindingsEqual(a, b []CapturedBinding) bool {
+func (w *eqWalk) capturedBindingsEqual(a, b []CapturedBinding) bool {
 	if len(a) != len(b) {
 		return false
 	}
 	for i := range a {
-		if a[i].Name != b[i].Name || !DeepEqual(a[i].Value, b[i].Value) {
+		if a[i].Name != b[i].Name || !w.deepIn(a[i].Value, b[i].Value) {
 			return false
 		}
 	}

@@ -262,7 +262,13 @@ extending the notation and its fixture in all three runners first.
   construction-body rule for a map evaluated there; and the patterns the
   fixture cannot write — a negation, a record or options shape, a
   keyword slot beside a contents-reading one;
-- the step budget's accounting, the tape growth ceiling, tracing.
+- the step budget's accounting, the tape growth ceiling, tracing;
+- the bound on a value's depth where a word walks it (`MaxValueDepth`,
+  `core/go/value_depth.go`): the model prints, compares and copies a
+  value whole, however deep, where the kernel refuses one nested past
+  ten thousand levels with `evaluation_limit` — and a value of the model
+  cannot hold itself, the words that write a container in place being
+  the language layer's.
 
 **Types and values**
 - every type beyond the builtin table and the kinds specified above:

@@ -58,7 +58,7 @@ func TestS7FormatForPrintOptions(t *testing.T) {
 func TestS7FormatMapJSONError(t *testing.T) {
 	// AsMutableMap fails on a record payload -> "{}".
 	rec := NewValueRaw(TMap, RecordTypeInfo{Fields: NewOrderedMap()})
-	if got := formatMapJSON(rec); got != "{}" {
+	if got := (&render{}).formatMapJSON(rec); got != "{}" {
 		t.Errorf("formatMapJSON on a non-mutable map = %q, want {}", got)
 	}
 }

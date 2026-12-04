@@ -8,23 +8,47 @@ import (
 // The `print` / `printstr` word registrations live in
 // lang/go/engine/native_print.go. The handlers and FormatForPrint
 // rendering algorithm stay here as exported eng primitives.
+//
+// A print word's output is the program's: it writes the value's text or
+// raises. A value nested past MaxValueDepth has no text, and nothing is
+// written for it — not the marker a display shows (value_depth.go).
 
 func PrintHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	v := args[0]
-	out := FormatForPrint(v)
+	out, err := FormatForPrintStrict(args[0])
+	if err != nil {
+		return nil, err
+	}
 	fmt.Fprintln(r.Output, out)
 	return nil, nil
 }
 
 func PrintstrHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	v := args[0]
-	out := FormatForPrint(v)
+	out, err := FormatForPrintStrict(args[0])
+	if err != nil {
+		return nil, err
+	}
 	fmt.Fprint(r.Output, out)
 	return nil, nil
 }
 
-// FormatForPrint returns the print representation of a value.
+// FormatForPrint returns the print representation of a value. A value
+// nested past MaxValueDepth has none: it is the one marker for the whole
+// value (ValueTooDeepText). A word, whose output is the program's, takes
+// FormatForPrintStrict.
 func FormatForPrint(v Value) string {
+	var w render
+	return w.end(w.printBody(v))
+}
+
+// FormatForPrintStrict is FormatForPrint with the refusal as an error
+// (ValueTooDeep) in place of the marker.
+func FormatForPrintStrict(v Value) (string, error) {
+	var w render
+	return w.endStrict(w.printBody(v))
+}
+
+// printBody is the print representation of v, which the walk is at.
+func (w *render) printBody(v Value) string {
 	// The value `none` (the unique inhabitant of None, Data != nil
 	// sentinel) prints as "none".
 	if IsNone(&v) {
@@ -40,21 +64,21 @@ func FormatForPrint(v Value) string {
 	// Table: formatted with headers and aligned columns.
 	if IsTableType(v) {
 		if td, ok := v.Data().(TableData); ok {
-			return formatTable(td)
+			return w.formatTable(td)
 		}
 		if mp, ok := v.Data().(MaterializerPayload); ok {
 			td, err := mp.M.Materialize()
 			if err != nil {
 				return "query(error:" + err.Error() + ")"
 			}
-			return formatTable(td)
+			return w.formatTable(td)
 		}
 		if mz, ok := v.Data().(Materializer); ok {
 			td, err := mz.Materialize()
 			if err != nil {
 				return "query(error:" + err.Error() + ")"
 			}
-			return formatTable(td)
+			return w.formatTable(td)
 		}
 	}
 
@@ -68,7 +92,7 @@ func FormatForPrint(v Value) string {
 	// Must run before TString / TInteger / etc. matches because a
 	// DepScalar's Parent also matches its base via the lattice override.
 	if v.IsDepScalar() {
-		return ValToString(v)
+		return w.textBody(v)
 	}
 
 	// String: printed as-is (no quotes).
@@ -79,25 +103,25 @@ func FormatForPrint(v Value) string {
 
 	// Options type: use String() representation.
 	if IsOptionsType(v) {
-		return v.String()
+		return w.strBody(v)
 	}
 
 	// Map: JSON-like output.
 	if v.Parent().Equal(TMap) {
-		return formatMapJSON(v)
+		return w.formatMapJSON(v)
 	}
 
 	// List: JSON-like output.
 	if v.Parent().Equal(TList) && v.Data() != nil {
-		return formatListJSON(v)
+		return w.formatListJSON(v)
 	}
 
 	// Everything else: use ValToString (integers, booleans, atoms).
-	return ValToString(v)
+	return w.textBody(v)
 }
 
 // formatMapJSON formats a map value as a JSON-like string.
-func formatMapJSON(v Value) string {
+func (w *render) formatMapJSON(v Value) string {
 	om, err := AsMutableMap(v)
 	if err != nil {
 		return "{}"
@@ -105,23 +129,46 @@ func formatMapJSON(v Value) string {
 	parts := make([]string, 0, om.Len())
 	for _, k := range om.Keys() {
 		val, _ := om.Get(k)
-		parts = append(parts, fmt.Sprintf("%q: %s", k, FormatValueJSON(val)))
+		parts = append(parts, fmt.Sprintf("%q: %s", k, w.json(val)))
 	}
 	return "{" + strings.Join(parts, ", ") + "}"
 }
 
 // formatListJSON formats a list value as a JSON-like string.
-func formatListJSON(v Value) string {
+func (w *render) formatListJSON(v Value) string {
 	elems, _ := AsList(v)
 	parts := make([]string, elems.Len())
 	for i, e := range elems.Elems() {
-		parts[i] = FormatValueJSON(e)
+		parts[i] = w.json(e)
 	}
 	return "[" + strings.Join(parts, ", ") + "]"
 }
 
-// FormatValueJSON formats any value for JSON-like output.
+// FormatValueJSON formats any value for JSON-like output; the marker
+// (ValueTooDeepText) for a value nested past MaxValueDepth.
 func FormatValueJSON(v Value) string {
+	var w render
+	return w.end(w.jsonBody(v))
+}
+
+// FormatValueJSONStrict is FormatValueJSON with the refusal as an error.
+func FormatValueJSONStrict(v Value) (string, error) {
+	var w render
+	return w.endStrict(w.jsonBody(v))
+}
+
+// json formats a value one level down.
+func (w *render) json(v Value) string {
+	if !w.enter() {
+		return ""
+	}
+	s := w.jsonBody(v)
+	w.leave()
+	return w.kept(s)
+}
+
+// jsonBody formats v, which the walk is at.
+func (w *render) jsonBody(v Value) string {
 	// The value `none` and the None type literal both render as JSON
 	// null — that's how JSON encodes the unit type / absent value.
 	if IsNoneShape(v) {
@@ -154,16 +201,16 @@ func FormatValueJSON(v Value) string {
 	case v.Parent().Equal(TNone):
 		return "null"
 	case v.Parent().Equal(TMap):
-		return formatMapJSON(v)
+		return w.formatMapJSON(v)
 	case v.Parent().Equal(TList):
-		return formatListJSON(v)
+		return w.formatListJSON(v)
 	default:
-		return v.String()
+		return w.strBody(v)
 	}
 }
 
 // formatTable formats a TableData as an aligned text table with headers.
-func formatTable(td TableData) string {
+func (w *render) formatTable(td TableData) string {
 	columns := td.Record.Fields.Keys()
 	if len(columns) == 0 {
 		return "(empty table)"
@@ -176,7 +223,7 @@ func formatTable(td TableData) string {
 		om, _ := AsMap(row)
 		for j, col := range columns {
 			if val, ok := om.Get(col); ok {
-				cells[i][j] = ValToString(val)
+				cells[i][j] = w.text(val)
 			}
 		}
 	}

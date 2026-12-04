@@ -571,29 +571,64 @@ func (u *userBehavior) DelegatesMatchTo() core.TypeBehavior { return u.prev }
 
 // Equal also delegates — equality stays structural by default.
 func (u *userBehavior) Equal(a, b Value) bool {
+	return u.DelegatesEqualTo().Equal(a, b)
+}
+
+// DelegatesEqualTo names the Behavior Equal delegates to
+// (core.EqualDelegating): prev, or the default where `behave` wrapped
+// nothing. A walk comparing two values of the type runs that Behavior on
+// its own count instead of calling Equal, which would start a count of its
+// own at every turn of a value that holds itself through the type (NUR535).
+func (u *userBehavior) DelegatesEqualTo() core.TypeBehavior {
 	if u.prev != nil {
-		return u.prev.Equal(a, b)
+		return u.prev
 	}
-	return core.DefaultBehavior.Equal(a, b)
+	return core.DefaultBehavior
 }
 
 // Format runs the installed canon body if any, otherwise delegates
 // to prev. On re-entry (a canon body triggering another render of
-// the same Parent), falls back to prev to break the loop.
+// the same Parent), falls back to prev to break the loop. A body that
+// fails is shown as the failure, in the value's place.
 func (u *userBehavior) Format(v Value) string {
-	if len(u.canonBody) == 0 || u.inRender {
-		if u.prev != nil {
-			return u.prev.Format(v)
-		}
-		return core.DefaultBehavior.Format(v)
-	}
-	u.inRender = true
-	defer func() { u.inRender = false }()
-	s, err := u.runCanonBody(v)
+	s, err := u.FormatStrict(v)
 	if err != nil {
 		return fmt.Sprintf("<%s canon-error: %v>", u.typeName, err)
 	}
 	return s
+}
+
+// FormatStrict is Format for a walk that renders the value
+// (core.StrictFormatter): the same text, but where the canon body was
+// refused at the bound — it rendered a part of the value nested past
+// core.MaxValueDepth — the refusal itself, so that the walk is refused
+// with it and no failure text stands in for the value's.
+func (u *userBehavior) FormatStrict(v Value) (string, error) {
+	if to := u.DelegatesFormatTo(); to != nil {
+		return to.Format(v), nil
+	}
+	u.inRender = true
+	defer func() { u.inRender = false }()
+	s, err := u.runCanonBody(v)
+	if err != nil && !core.IsValueTooDeep(err) {
+		return fmt.Sprintf("<%s canon-error: %v>", u.typeName, err), nil
+	}
+	return s, err
+}
+
+// DelegatesFormatTo names the Behavior Format delegates to
+// (core.FormatDelegating) — prev, or the default where `behave` wrapped
+// nothing — wherever no canon body runs: none is installed, or one is
+// already running and is rendering a value of its own type. It is nil
+// where the body runs, and the walk then calls FormatStrict.
+func (u *userBehavior) DelegatesFormatTo() core.TypeBehavior {
+	if len(u.canonBody) > 0 && !u.inRender {
+		return nil
+	}
+	if u.prev != nil {
+		return u.prev
+	}
+	return core.DefaultBehavior
 }
 
 // Compare runs the installed comparator body if any. If no body is

@@ -1,7 +1,5 @@
 package core
 
-import "fmt"
-
 // Value equality — the Equal half of the TypeBehavior trio. Lives here
 // (not in unify.go) so the kernel's Equal default sits next to
 // defaultBehavior in typebehavior.go rather than buried inside the
@@ -69,7 +67,31 @@ func containerFamily(t *Type) *Type {
 // cross-Parent case falls through to the default switch since
 // equality across types is a matching-strategy concern, not a
 // per-type concern.
+//
+// It has no error to return; ValuesEqualStrict is the form that has, for a
+// comparison that would have to walk past MaxValueDepth.
 func ValuesEqual(a, b Value) bool {
+	var w eqWalk
+	return w.end(w.valuesEqual(a, b))
+}
+
+// ValuesEqualStrict is ValuesEqual with the refusal as an error.
+func ValuesEqualStrict(a, b Value) (bool, error) {
+	var w eqWalk
+	return w.endStrict(w.valuesEqual(a, b))
+}
+
+// valuesIn is valuesEqual for a pair one level down.
+func (w *eqWalk) valuesIn(a, b Value) bool {
+	if !w.enter() {
+		return false
+	}
+	eq := w.valuesEqual(a, b)
+	w.leave()
+	return eq
+}
+
+func (w *eqWalk) valuesEqual(a, b Value) bool {
 	// Pluggable equality: when both sides share a Parent with a
 	// non-default Behavior, delegate. Type literals (Data==nil) are
 	// excluded — bare type equality is a lattice-identity check, not
@@ -77,9 +99,9 @@ func ValuesEqual(a, b Value) bool {
 	if a.Data() != nil && b.Data() != nil &&
 		a.Parent() != nil && a.Parent() == b.Parent() &&
 		a.Parent().Behavior() != nil && a.Parent().Behavior() != DefaultBehavior {
-		return a.Parent().Behavior().Equal(a, b)
+		return w.equalBy(a.Parent().Behavior(), a, b)
 	}
-	return valuesEqualDefault(a, b)
+	return w.valuesEqualDefault(a, b)
 }
 
 // valuesEqualDefault is the kernel's default equality path,
@@ -88,6 +110,11 @@ func ValuesEqual(a, b Value) bool {
 // override Format but want fall-through equality without
 // triggering infinite re-entry.
 func valuesEqualDefault(a, b Value) bool {
+	var w eqWalk
+	return w.end(w.valuesEqualDefault(a, b))
+}
+
+func (w *eqWalk) valuesEqualDefault(a, b Value) bool {
 	// Two Data==nil values: carriers are abstract (conservatively
 	// equal); two type literals are equal iff they are the same
 	// lattice identity.
@@ -138,7 +165,7 @@ func valuesEqualDefault(a, b Value) bool {
 	// OrderedMap POINTER, making equal-content Microns unequal.
 	if am, aok := a.Data().(MicronPayload); aok {
 		bm, bok := b.Data().(MicronPayload)
-		return bok && mapsEqual(am.Fields, bm.Fields)
+		return bok && w.mapsEqual(am.Fields, bm.Fields)
 	}
 	if _, bok := b.Data().(MicronPayload); bok {
 		return false
@@ -173,7 +200,7 @@ func valuesEqualDefault(a, b Value) bool {
 		aTT, aTbl := a.Data().(TableTypeInfo)
 		bTT, bTbl := b.Data().(TableTypeInfo)
 		if aTbl && bTbl {
-			return mapsEqual(aTT.Record.Fields, bTT.Record.Fields)
+			return w.mapsEqual(aTT.Record.Fields, bTT.Record.Fields)
 		}
 		if aTbl != bTbl {
 			return false
@@ -181,7 +208,7 @@ func valuesEqualDefault(a, b Value) bool {
 		aCT, aOk := a.Data().(ChildTypeInfo)
 		bCT, bOk := b.Data().(ChildTypeInfo)
 		if aOk && bOk {
-			return aCT.Child.Parent().Equal(bCT.Child.Parent()) && ValuesEqual(aCT.Child, bCT.Child)
+			return aCT.Child.Parent().Equal(bCT.Child.Parent()) && w.valuesIn(aCT.Child, bCT.Child)
 		}
 		if aOk != bOk {
 			return false
@@ -198,14 +225,14 @@ func valuesEqualDefault(a, b Value) bool {
 		if aLstErr != nil || bLstErr != nil {
 			// Not list-readable (abstract or foreign payload on a
 			// list-family value): rendering compare, never a nil walk.
-			return fmt.Sprintf("%v", a.Data()) == fmt.Sprintf("%v", b.Data())
+			return w.samePayloadRender(a.Data(), b.Data())
 		}
-		return listsEqual(aLst.Elems(), bLst.Elems())
+		return w.listsEqual(aLst.Elems(), bLst.Elems())
 	case nodeFamily(a.Parent()).Equal(TMap):
 		aRT, aRec := a.Data().(RecordTypeInfo)
 		bRT, bRec := b.Data().(RecordTypeInfo)
 		if aRec && bRec {
-			return mapsEqual(aRT.Fields, bRT.Fields)
+			return w.mapsEqual(aRT.Fields, bRT.Fields)
 		}
 		if aRec != bRec {
 			return false
@@ -213,7 +240,7 @@ func valuesEqualDefault(a, b Value) bool {
 		aOT, aOpt := a.Data().(OptionsTypeInfo)
 		bOT, bOpt := b.Data().(OptionsTypeInfo)
 		if aOpt && bOpt {
-			return mapsEqual(aOT.Fields, bOT.Fields)
+			return w.mapsEqual(aOT.Fields, bOT.Fields)
 		}
 		if aOpt != bOpt {
 			return false
@@ -221,7 +248,7 @@ func valuesEqualDefault(a, b Value) bool {
 		aCT, aOk := a.Data().(ChildTypeInfo)
 		bCT, bOk := b.Data().(ChildTypeInfo)
 		if aOk && bOk {
-			return aCT.Child.Parent().Equal(bCT.Child.Parent()) && ValuesEqual(aCT.Child, bCT.Child)
+			return aCT.Child.Parent().Equal(bCT.Child.Parent()) && w.valuesIn(aCT.Child, bCT.Child)
 		}
 		if aOk != bOk {
 			return false
@@ -240,21 +267,21 @@ func valuesEqualDefault(a, b Value) bool {
 			// A map-family value whose payload is not map-readable (an
 			// abstract check-mode payload, a foreign marker): fall through
 			// to the rendering compare rather than walking a nil ReadMap.
-			return fmt.Sprintf("%v", a.Data()) == fmt.Sprintf("%v", b.Data())
+			return w.samePayloadRender(a.Data(), b.Data())
 		}
-		return mapsEqual(aMap, bMap)
+		return w.mapsEqual(aMap, bMap)
 	default:
-		return fmt.Sprintf("%v", a.Data()) == fmt.Sprintf("%v", b.Data())
+		return w.samePayloadRender(a.Data(), b.Data())
 	}
 }
 
 // listsEqual compares two list payloads element by element.
-func listsEqual(a, b []Value) bool {
+func (w *eqWalk) listsEqual(a, b []Value) bool {
 	if len(a) != len(b) {
 		return false
 	}
 	for i := range a {
-		if !nodeFamily(a[i].Parent()).Equal(nodeFamily(b[i].Parent())) || !ValuesEqual(a[i], b[i]) {
+		if !nodeFamily(a[i].Parent()).Equal(nodeFamily(b[i].Parent())) || !w.valuesIn(a[i], b[i]) {
 			return false
 		}
 	}
@@ -263,6 +290,11 @@ func listsEqual(a, b []Value) bool {
 
 // mapsEqual compares two map payloads by keys and values.
 func mapsEqual(a, b ReadMap) bool {
+	var w eqWalk
+	return w.end(w.mapsEqual(a, b))
+}
+
+func (w *eqWalk) mapsEqual(a, b ReadMap) bool {
 	if a.Len() != b.Len() {
 		return false
 	}
@@ -272,9 +304,120 @@ func mapsEqual(a, b ReadMap) bool {
 		if !ok {
 			return false
 		}
-		if !nodeFamily(aVal.Parent()).Equal(nodeFamily(bVal.Parent())) || !ValuesEqual(aVal, bVal) {
+		if !nodeFamily(aVal.Parent()).Equal(nodeFamily(bVal.Parent())) || !w.valuesIn(aVal, bVal) {
 			return false
 		}
 	}
 	return true
+}
+
+// eqWalk is one equality comparison — by eq, by deq, by a type body's
+// structure — and the count of how deep in the two values it is (depthWalk,
+// value_depth.go). The three are one walk because they fall into each
+// other: deq compares a type body as eq does, and eq a refinement as the
+// structural comparison does.
+//
+// The rule is render's: a pair INSIDE the pair being compared goes through
+// a counted step (deepIn, valuesIn), the pair the walk is AT through the
+// body (deepEqual, valuesEqual, exactEqual). Every step answers false past
+// the limit, and an equality is a conjunction — each caller returns false
+// on a false — so the walk is over as soon as it is refused.
+type eqWalk struct{ depthWalk }
+
+// end is the walk's answer where there is no error to return: a walk that
+// stopped at the limit established nothing, and is not an equality.
+func (w *eqWalk) end(equal bool) bool { return equal && !w.over }
+
+// endStrict is the walk's answer where there is: a walk that stopped is the
+// error.
+func (w *eqWalk) endStrict(equal bool) (bool, error) {
+	if w.over {
+		return false, ValueTooDeep("")
+	}
+	return equal, nil
+}
+
+// sameString compares two values by their rendering — what deq falls to
+// for a type-level operand with no content to read. A value nested past
+// the limit has no rendering, only the marker every such value shares:
+// the comparison is refused, not answered from it.
+func (w *eqWalk) sameString(a, b Value) bool {
+	r := renderWithin(&w.depthWalk)
+	as, bs := r.strBody(a), r.strBody(b)
+	if r.over {
+		w.stop()
+		return false
+	}
+	return as == bs
+}
+
+// samePayloadRender compares two payloads by how they print, the
+// comparison of last resort for a payload the kernel has no reading of. A
+// payload that holds a value nested past the limit has no print: the
+// comparison is refused, not answered from the marker.
+func (w *eqWalk) samePayloadRender(a, b Payload) bool {
+	r := renderWithin(&w.depthWalk)
+	as, bs := r.payloadText(a), r.payloadText(b)
+	if r.over {
+		w.stop()
+		return false
+	}
+	return as == bs
+}
+
+// equalKind names the kernel comparison a Behavior's Equal is, as
+// formatKind does for Format (render.go): a walk runs that comparison on
+// its own count instead of calling Equal, which starts one.
+type equalKind uint8
+
+const (
+	// equalLeaf: Equal compares the values by themselves — every Behavior
+	// outside the kernel. It is called as it is.
+	equalLeaf equalKind = iota
+	// equalDefault: the kernel's structural comparison (valuesEqualDefault).
+	equalDefault
+	// equalXml: the XML family's.
+	equalXml
+)
+
+// equalRouteOf is the kernel comparison b's Equal is, and the Behavior
+// whose Equal is called where there is none — read as formatRouteOf reads
+// Format: the kernel's Behaviors by their exact type, a Behavior from
+// outside the kernel that says its Equal is another's (EqualDelegating)
+// followed to that one, and a leaf for whatever is not named.
+func equalRouteOf(b TypeBehavior) (equalKind, TypeBehavior) {
+	switch bt := b.(type) {
+	case defaultBehavior, idealRootBehavior, typeMembershipBehavior, MemberUnifier,
+		moduleTypeBehavior, listFormatBehavior, mapFormatBehavior,
+		objectConvertBehavior, storeConvertBehavior, errorConvertBehavior,
+		reachConvertBehavior, tableConvertBehavior,
+		numberCompareBehavior, stringCompareBehavior, booleanCompareBehavior,
+		atomCompareBehavior, wordCompareBehavior, scalarCompareBehavior:
+		return equalDefault, b
+	case xmlBehavior:
+		return equalXml, b
+	case *genParamUnifier, *schemaUnifier, *surfaceUnifier,
+		*BindingBodyUnifier, *DepScalarUnifier, *DisjunctUnifier,
+		*FnUndefUnifier, *NegationUnifier, *PredicateUnifier, *bareRefineUnifier:
+		prev, _ := PrevBehavior(b)
+		return equalRouteOf(baseBehavior(prev))
+	case EqualDelegating:
+		if to := bt.DelegatesEqualTo(); to != nil {
+			return equalRouteOf(to)
+		}
+	}
+	return equalLeaf, b
+}
+
+// equalBy compares a and b as the Behavior beh's Equal does, on the walk's
+// count where beh is one of the kernel's comparisons.
+func (w *eqWalk) equalBy(beh TypeBehavior, a, b Value) bool {
+	kind, leaf := equalRouteOf(beh)
+	switch kind {
+	case equalDefault:
+		return w.valuesEqualDefault(a, b)
+	case equalXml:
+		return w.xmlEqual(a, b)
+	}
+	return leaf.Equal(a, b)
 }

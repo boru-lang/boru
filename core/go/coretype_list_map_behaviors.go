@@ -13,38 +13,40 @@ func (listFormatBehavior) Match(v Value, t *Type) bool { return DefaultBehavior.
 func (listFormatBehavior) matchesAsDefault()           {}
 func (listFormatBehavior) Equal(a, b Value) bool       { return DefaultBehavior.Equal(a, b) }
 func (listFormatBehavior) Format(v Value) string {
+	var w render
+	return w.end(w.strList(v))
+}
+
+// strList is the List renderer inside a walk.
+func (w *render) strList(v Value) string {
 	if tt, ok := v.Data().(TableTypeInfo); ok {
-		return formatFieldBag("table", tt.Record.Fields)
+		return w.formatFieldBag("table", tt.Record.Fields)
 	}
 	if td, ok := v.Data().(TableData); ok {
-		rowParts := make([]string, len(td.Rows))
-		for i, row := range td.Rows {
-			rowParts[i] = row.String()
-		}
-		return formatFieldBag("table", td.Record.Fields) + "[" + strings.Join(rowParts, " ") + "]"
+		return w.formatTableDataAsList(td)
 	}
 	if mp, ok := v.Data().(MaterializerPayload); ok {
 		td, err := mp.M.Materialize()
 		if err != nil {
 			return "query(error:" + err.Error() + ")"
 		}
-		return formatTableDataAsList(td)
+		return w.formatTableDataAsList(td)
 	}
 	if mz, ok := v.Data().(Materializer); ok {
 		td, err := mz.Materialize()
 		if err != nil {
 			return "query(error:" + err.Error() + ")"
 		}
-		return formatTableDataAsList(td)
+		return w.formatTableDataAsList(td)
 	}
 	if ct, ok := v.Data().(ChildTypeInfo); ok {
 		// Include any inline elements (`[:Integer 1 2 3]`) — dropping
 		// them made String lossy where canon keeps them (found by the
 		// TS parser stream-parity diff).
 		parts := make([]string, 0, len(ct.Elements)+1)
-		parts = append(parts, ":"+ct.Child.String())
+		parts = append(parts, ":"+w.str(ct.Child))
 		for _, e := range ct.Elements {
-			parts = append(parts, e.String())
+			parts = append(parts, w.str(e))
 		}
 		return "[" + strings.Join(parts, " ") + "]"
 	}
@@ -59,9 +61,20 @@ func (listFormatBehavior) Format(v Value) string {
 			i = end
 			continue
 		}
-		parts = append(parts, elems[i].String())
+		parts = append(parts, w.str(elems[i]))
 	}
 	return "[" + strings.Join(parts, " ") + "]"
+}
+
+// formatTableDataAsList renders a table's rows after its schema — a table
+// value, and a materialized query result, which renders as the table it
+// yields.
+func (w *render) formatTableDataAsList(td TableData) string {
+	rowParts := make([]string, len(td.Rows))
+	for i, row := range td.Rows {
+		rowParts[i] = w.str(row)
+	}
+	return w.formatFieldBag("table", td.Record.Fields) + "[" + strings.Join(rowParts, " ") + "]"
 }
 
 // resugarDotChain recognises a parser-grouped dot-access run inside a
@@ -106,14 +119,6 @@ func resugarDotChain(elems []Value, i int) (string, int, bool) {
 	return b.String(), j, true
 }
 
-// formatTableDataAsList renders TableData by re-wrapping it in a
-// transient List value and calling String — preserving the
-// historical render path for materialized query results.
-func formatTableDataAsList(td TableData) string {
-	v := NewValueRaw(TList, td)
-	return v.String()
-}
-
 // joinEntries renders m's entries as "k:render(v)" joined by spaces —
 // the ONE k:v body every field-bag and map render shares (Value.String
 // for display, CanonValue for canon, class/resource instance field
@@ -131,8 +136,8 @@ func joinEntries(m ReadMap, render func(Value) string) string {
 // formatFieldBag renders an OrderedMap of field name → value as
 // `name{k:v …}` — the shared render shape of record / options /
 // table-schema type values.
-func formatFieldBag(name string, fields *OrderedMap) string {
-	return name + "{" + joinEntries(fields, Value.String) + "}"
+func (w *render) formatFieldBag(name string, fields *OrderedMap) string {
+	return name + "{" + joinEntries(fields, w.str) + "}"
 }
 
 // mapFormatBehavior renders a Map value, dispatching on the
@@ -145,21 +150,27 @@ func (mapFormatBehavior) Match(v Value, t *Type) bool { return DefaultBehavior.M
 func (mapFormatBehavior) matchesAsDefault()           {}
 func (mapFormatBehavior) Equal(a, b Value) bool       { return DefaultBehavior.Equal(a, b) }
 func (mapFormatBehavior) Format(v Value) string {
+	var w render
+	return w.end(w.strMap(v))
+}
+
+// strMap is the Map renderer inside a walk.
+func (w *render) strMap(v Value) string {
 	if ct, ok := v.Data().(ChildTypeInfo); ok {
 		// Include any inline entries (`{:Integer a:1}`) — the map twin
 		// of the typed-list element render above.
 		parts := make([]string, 0, len(ct.Entries)+1)
-		parts = append(parts, ":"+ct.Child.String())
+		parts = append(parts, ":"+w.str(ct.Child))
 		for _, e := range ct.Entries {
-			parts = append(parts, e.Key+":"+e.Value.String())
+			parts = append(parts, e.Key+":"+w.str(e.Value))
 		}
 		return "{" + strings.Join(parts, " ") + "}"
 	}
 	if rt, ok := v.Data().(RecordTypeInfo); ok {
-		return formatFieldBag("record", rt.Fields)
+		return w.formatFieldBag("record", rt.Fields)
 	}
 	if ot, ok := v.Data().(OptionsTypeInfo); ok {
-		return formatFieldBag("options", ot.Fields)
+		return w.formatFieldBag("options", ot.Fields)
 	}
 	m, _ := AsMap(v)
 	if m == nil {
@@ -172,7 +183,7 @@ func (mapFormatBehavior) Format(v Value) string {
 	if ns := ModuleNSOf(v); ns != nil {
 		return "Module(" + ns.Name + "){" + strings.Join(m.Keys(), " ") + "}"
 	}
-	return "{" + joinEntries(m, Value.String) + "}"
+	return "{" + joinEntries(m, w.str) + "}"
 }
 
 func init() {

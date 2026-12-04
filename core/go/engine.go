@@ -4362,10 +4362,20 @@ func (e *Engine) evalInterpParts(parts []InterpPart) (s string, dynamic bool, ho
 			// `${typeof x}`) — which stringify to real text ("None",
 			// "Integer") and must not collapse the whole interpolation to a
 			// String carrier.
+			//
+			// The hole's text is the string's, or an error: a value
+			// nested past MaxValueDepth has none (value_depth.go). It is
+			// taken BEFORE the carrier probe, which walks the value with
+			// no count of its own: a value that has a text is one the
+			// probe can walk.
+			text, terr := ValToStringStrict(r)
+			if terr != nil {
+				return "", dynamic, nil, false, terr
+			}
 			if e.Registry.analysisValueCarriesCarrier(r) {
 				dynamic = true
 			}
-			buf.WriteString(ValToString(r))
+			buf.WriteString(text)
 		}
 		// If the expression raised a flow-control signal, stop
 		// evaluating further parts. The outer Run loop will catch
@@ -4456,6 +4466,10 @@ func (e *Engine) BuildXmlFromTmpl(t XmlTmpl) (Value, bool, []Value, bool, error)
 	// (a carrier under static analysis) marks the build dynamic — its
 	// ValToString render ("Xml", "dynamic(Any)") is a check-mode artefact
 	// the runtime never produces, so the element must not const-fold.
+	//
+	// A value nested past MaxValueDepth has no text to become a node:
+	// tooDeep keeps the refusal, and the build ends on it.
+	var tooDeep error
 	addOne := func(r Value) {
 		if IsXmlValue(r) {
 			cren = append(cren, r)
@@ -4464,7 +4478,12 @@ func (e *Engine) BuildXmlFromTmpl(t XmlTmpl) (Value, bool, []Value, bool, error)
 		if !IsConcrete(&r) {
 			dynamic = true
 		}
-		addText(ValToString(r))
+		text, err := ValToStringStrict(r)
+		if err != nil {
+			tooDeep = err
+			return
+		}
+		addText(text)
 	}
 	// addChild applies the ${...} child-hole splice rule: a List
 	// contributes each of its TOP-LEVEL elements (one level only — a
@@ -4522,6 +4541,9 @@ func (e *Engine) BuildXmlFromTmpl(t XmlTmpl) (Value, bool, []Value, bool, error)
 			}
 			for _, r := range results {
 				addChild(r)
+			}
+			if tooDeep != nil {
+				return Value{}, false, nil, false, tooDeep
 			}
 			if e.Registry.FlowCtrl != FlowNone {
 				return NewXmlElement(t.Tag, attr, cren), dynamic, holes, false, nil
@@ -4747,7 +4769,13 @@ func (e *Engine) AutoEvalMap(val Value, dataMap, consumed bool) (Value, error) {
 				} else if IsAtom(keyResult[0]) {
 					resolvedKey, _ = AsAtom(keyResult[0])
 				} else {
-					resolvedKey = ValToString(keyResult[0])
+					// A key is the value's text, and a value nested past
+					// MaxValueDepth has none (value_depth.go).
+					text, terr := ValToStringStrict(keyResult[0])
+					if terr != nil {
+						return Value{}, fmt.Errorf("computed key [%s]: %w", key, terr)
+					}
+					resolvedKey = text
 				}
 			}
 		}

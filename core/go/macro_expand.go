@@ -34,14 +34,24 @@ func (e *Engine) execMacro(valIdx int, fnDef *FnDefInfo) error {
 	// Memoize on (name + operand canon): the expansion is deterministic, so a
 	// macro re-applied to the same operand forms (e.g. in a loop) expands once
 	// and re-splices the cached tokens. See design/legacy/MACROS-PHASE1.10.ignore §8.
-	key := macroOperandsKey(fnDef.Name, operands)
-	expanded, ok := e.Registry.macroCacheGet(key)
-	if !ok {
+	//
+	// An operand nested past MaxValueDepth has no canon to key by — the
+	// marker every such value shares would hand one operand another's
+	// expansion — so that call expands each time.
+	key, keyed := macroOperandsKey(fnDef.Name, operands)
+	var expanded []Value
+	cached := false
+	if keyed {
+		expanded, cached = e.Registry.macroCacheGet(key)
+	}
+	if !cached {
 		expanded, err = expandMacroWith(e.Registry, fnDef, operands)
 		if err != nil {
 			return err
 		}
-		e.Registry.macroCachePut(key, expanded)
+		if keyed {
+			e.Registry.macroCachePut(key, expanded)
+		}
 	}
 	// Replace the whole `mac operand…` span (valIdx..endIdx) with one __SP
 	// marker; e.pointer == valIdx is left unchanged so the Run loop steps the
@@ -52,15 +62,20 @@ func (e *Engine) execMacro(valIdx int, fnDef *FnDefInfo) error {
 
 // macroOperandsKey builds the expansion-cache key from the macro name and the
 // canon of each operand form — two calls with the same name and operand forms
-// share an expansion, regardless of where they appear.
-func macroOperandsKey(name string, operands []Value) string {
+// share an expansion, regardless of where they appear. keyed is false when
+// an operand has no canon (it nests past MaxValueDepth): there is no key.
+func macroOperandsKey(name string, operands []Value) (key string, keyed bool) {
 	var b strings.Builder
 	b.WriteString(name)
+	var w render
 	for _, op := range operands {
 		b.WriteByte(0)
-		b.WriteString(CanonValue(op))
+		b.WriteString(w.canonBody(op))
 	}
-	return b.String()
+	if w.over {
+		return "", false
+	}
+	return b.String(), true
 }
 
 // scanMacroOperands grabs the next `arity` operand FORMS after the macro value

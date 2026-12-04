@@ -50,10 +50,10 @@ func TestNUR031StoreEquality(t *testing.T) {
 		t.Error("stores of differing size must not be deq")
 	}
 	// storeDeepEqual nil arms.
-	if storeDeepEqual(nil, si) || storeDeepEqual(si, nil) {
+	if (&eqWalk{}).storeDeepEqual(nil, si) || (&eqWalk{}).storeDeepEqual(si, nil) {
 		t.Error("a nil store info is deq to nothing")
 	}
-	if !storeDeepEqual(si, si) {
+	if !(&eqWalk{}).storeDeepEqual(si, si) {
 		t.Error("identical pointer must short-circuit true")
 	}
 	// A store is never eq/deq to a non-store (handled=false path for b).
