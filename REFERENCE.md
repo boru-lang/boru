@@ -2410,6 +2410,17 @@ word — `size` subsumes it.
 >
 > For deep-path updates on plain data, `StructUtil.setpath` remains
 > the tool (`{a:{b:1}} StructUtil.setpath "a/b" 2`).
+>
+> A Store holds a store written into it **by reference**, so it cannot
+> be written into itself, nor into a store it holds: that write is
+> refused with `[boru/store_cycle]`, and nothing is written.
+>
+> ```
+> context set b (context)       # error: a store cannot be written into itself
+> (context dot __sys dot fs) set s (context dot __sys)
+>                               # error: a store cannot be written into a store it holds:
+>                               #        it holds the one written to at fs
+> ```
 
 > **`get`/`.` return `none` for anything not found — silently.** A
 > missing map key (`{a:1} . b` returns `None`), an out-of-range list index
@@ -3019,6 +3030,7 @@ reads `e.code`, `e.message`, and any payload keys (`e.got`), and
 | `index_out_of_range` | An index outside `[0, length)` — `getr` / `!.`, `at`, `insert-at`, `remove-at`. |
 | `range_error` | A numeric argument outside a word's legal range (a value too wide for its bit width, a zero `range` step). |
 | `not_found` | Strict lookup (`!.`, `getr`) found no key. |
+| `store_cycle` | A Store was written into itself, or into a store it holds (`context set b (context)`). Nothing is written. |
 | `read_error` | A read failed — a missing path, an unreadable stream, undecodable content. |
 | `write_error` | A write failed — an unwritable path, a refused exclusive create, a failed atomic rename. |
 | `stat_error` | `IO.stat` failed. `boru:io` reports per-word codes, one per operation — there is no single `io_error`. |

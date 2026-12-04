@@ -93,8 +93,9 @@ PATHS = [["(", "makeq", "Pathon", t, "{", "}", ")"] for t in ["'a/b'", "'/a/b'",
         [["(", "makeq", "Pathon", "[q", "'a'", "'b'", "]", "{", "abs:", "true", "}", ")"],
          ["(", "makeq", "Pathon", "'a/b'", ")"], ["Pathon"]]
 # the STORES: the context, its nested stores, and writes only as whole
-# snippets with scalar values — a store written into itself, or into a
-# store it is held in, runs the kernel out of memory (NUR527)
+# snippets with scalar values. (A store written into another is held
+# there, and one written into itself, or into a store it is held in, is
+# refused — `store_cycle`: core/spec/divergent.tsv pins both.)
 STORES = [["(", "ctxq", ")"], ["(", "ctxq", ")"], ["(", "sgetq", "__sys", "(", "ctxq", ")", ")"],
           ["(", "skeysq", "(", "ctxq", ")", ")"], ["(", "sgetq", "a", "(", "ctxq", ")", ")"],
           ["(", "ssetq", "a", "1", "(", "ctxq", ")", ")"], ["(", "ssetq", "x", "'v'", "(", "sgetq", "__val", "(", "sgetq", "__sys", "(", "ctxq", ")", ")", ")", ")"],

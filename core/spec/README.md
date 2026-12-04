@@ -270,9 +270,8 @@ the kernel's context stack, a chain of copy-on-write key/value layers.
 `smapq store` is the keys and values a store answers for, `skeysq store`
 the keys alone. A key is a name, a string or an integer. A store's own
 print is the engine's raw dump of its layer, which shows an address, so no
-row prints a store; and a store written into itself, or into a store it is
-held in, is never written by a row — the kernel runs out of memory
-(NUR527) — and the Lean specification refuses it as outside the model.
+row prints a store. A store written into itself, or into a store it is
+held in, is refused: `store_cycle`.
 
 `makeq Pathon v { … }` makes a PATH — a volume (a Windows drive, or
 none), whether it is rooted, and its segments — of a path string or of a

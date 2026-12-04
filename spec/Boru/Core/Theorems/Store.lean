@@ -20,9 +20,11 @@
 
   Two things the kernel does that the rules do not say are stated here as
   the kernel has them, and marked: NUR526 (a handle does not see its own
-  write, and a second write through a nested handle is lost) and NUR527
-  (a store written into itself, or into a store it is held in, never
-  returns — refused here, as no answer).
+  write, and a second write through a nested handle is lost) and NUR539
+  (a store is refused the write that would make it hold itself only where
+  the LAYERS say so: through an older handle, or from the layer a program
+  runs in, the context is written into a store it holds, holds itself
+  from then on, and loses its later writes).
 
   Discharged by `native_decide`: the layers directly, and the machine
   over the corpus fixture.
@@ -128,20 +130,44 @@ theorem a_write_to_a_nested_store_climbs :
      out (sset "g" F V ++ sset "q" (.int 1) (g [w "sgetq", w "g", V]) ++ keys F) == "['impl' 'mem']") = true := by
   native_decide
 
-/-- NUR527, AS THE KERNEL HAS IT: A STORE WRITTEN INTO ITSELF, OR INTO A
-    STORE IT IS HELD IN, NEVER RETURNS — the kernel re-parents the store
-    written before it climbs, so the climb follows a cycle and allocates
-    until the process runs out of memory. Such a write is refused here as
-    no answer; a store under the target, or a sibling, is written. -/
-theorem nur527_a_store_written_into_itself_is_refused :
+/-- A STORE DOES NOT HOLD ITSELF (core/go `CowSet`, `storeHeldAt`): the
+    write of a store into itself, or into a store it holds at any depth,
+    is refused — `store_cycle` — and nothing is written; a store the
+    target holds, and one beside it, are written. (The kernel re-parents
+    the store written before it climbs, so the climb would follow a
+    cycle: until 2026-12-04 it did, until the process was out of memory —
+    NUR527.) -/
+theorem a_store_does_not_hold_itself :
     (let d := Store.rootContext
-     Store.writeNeverReturns d 1 (.store 1) && Store.writeNeverReturns d 3 (.store 2) &&
-     Store.writeNeverReturns d 3 (.store 1) && Store.writeNeverReturns d 4 (.store 4) &&
-     !Store.writeNeverReturns d 2 (.store 4) && !Store.writeNeverReturns d 4 (.store 3) &&
-     !Store.writeNeverReturns d 1 (.int 5) &&
-     out (sset "b" C C ++ [.int 5]) == "ERROR:unmodelled" &&
-     out (sset "s" S F ++ [.int 5]) == "ERROR:unmodelled" &&
-     out (sset "v" V S ++ keys (g [w "sgetq", w "v", S])) == "[]") = true := by
+     Store.writeHoldsItself d 1 (.store 1) && Store.writeHoldsItself d 3 (.store 2) &&
+     Store.writeHoldsItself d 3 (.store 1) && Store.writeHoldsItself d 4 (.store 4) &&
+     !Store.writeHoldsItself d 2 (.store 4) && !Store.writeHoldsItself d 4 (.store 3) &&
+     !Store.writeHoldsItself d 1 (.int 5) &&
+     out (sset "b" C C ++ [.int 5]) == "ERROR:store_cycle" &&
+     out (defv "c" C ++ sset "b" (w "c") (w "c")) == "ERROR:store_cycle" &&
+     out (sset "f" F F) == "ERROR:store_cycle" &&
+     out (sset "s" S F ++ [.int 5]) == "ERROR:store_cycle" &&
+     out (sset "g" V F ++ sset "s" S (g [w "sgetq", w "g", F])) == "ERROR:store_cycle" &&
+     out (sset "g" V F ++ sset "s" F (g [w "sgetq", w "g", F])) == "ERROR:store_cycle" &&
+     out (sset "g" V F ++ sset "s" (g [w "sgetq", w "g", F]) F ++ keys F) == "['g' 'impl' 'mem' 's']" &&
+     out (sset "v" V S ++ keys (g [w "sgetq", w "v", S])) == "[]" &&
+     out (sset "n" (.int 5) C ++ sset "b" C C) == "ERROR:store_cycle") = true := by
+  native_decide
+
+/-- NUR539, AS THE KERNEL HAS IT: THE REFUSAL READS THE LAYERS. The
+    context a program runs in is a layer over the one `__sys` is held in,
+    and a handle taken before a write names the layer before it: neither
+    is a store the target is held in, so the context is written into a
+    store it holds. It then holds itself, and a later write to it climbs
+    to where it is held — the context does not see it. -/
+theorem nur539_the_context_written_into_a_store_it_holds :
+    (out (sset "s" C F ++ [g [w "sgetq", w "s", F], w "eqq", C]) == "true" &&
+     out (sset "s" C F ++ sset "q" (.int 1) C ++ [w "sgetq", w "q", C]) == "none" &&
+     out (sset "s" C F ++ sset "q" (.int 1) C ++ [w "sgetq", w "q", g [w "sgetq", w "s", F]]) == "1" &&
+     out (defv "c" C ++ sset "a" (.int 1) (w "c") ++ sset "b" C (w "c") ++ [g [w "sgetq", w "b", C], w "eqq", C])
+       == "true" &&
+     out (defv "c" C ++ sset "a" (.int 1) (w "c") ++ sset "b" C (w "c") ++ sset "q" (.int 1) C ++ [w "sgetq", w "q", C])
+       == "none") = true := by
   native_decide
 
 /-! ## Which constructs keep their writes -/

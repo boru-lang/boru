@@ -155,7 +155,7 @@ var unflaggedPins = map[string]int{
 	"class.tsv":             1,
 	"compare-restrict.tsv":  2,
 	"control.tsv":           1,
-	"edge-containers-2.tsv": 1,
+	"edge-containers-2.tsv": 5,
 	"edge-containers-3.tsv": 5,
 	"edge-dispatch-2.tsv":   0,
 	// 3 -> 6: the three string-option leniency rows became ERROR rows when

@@ -636,8 +636,8 @@ def fixtureNatives : Natives :=
     ("ssetq", .plain fun a d =>
       match (a.getD 2 .none).unquote with
       | .store id =>
-        if Store.writeNeverReturns d id (a.getD 1 .none) then
-          throw { code := "unmodelled", detail := "ssetq: a store written into itself, or into a store it holds — the kernel never returns (NUR527)" }
+        if Store.writeHoldsItself d id (a.getD 1 .none) then
+          throw { code := "store_cycle", detail := "a store cannot be written into itself, or into a store it holds" }
         else pure ([], Store.cowSet d id (Store.key (a.getD 0 .none)) (a.getD 1 .none))
       | _ => throw { code := "type_error", detail := "ssetq: expected a Store" }),
     ("sdelq", .plain fun a d =>

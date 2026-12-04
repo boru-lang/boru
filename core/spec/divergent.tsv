@@ -5833,6 +5833,32 @@ run ssetq g ( sgetq fs ( sgetq __sys ( ctxq ) ) ) ( sgetq __val ( sgetq __sys ( 
 run ssetq g ( sgetq fs ( sgetq __sys ( ctxq ) ) ) ( sgetq __val ( sgetq __sys ( ctxq ) ) ) ; ssetq q 1 ( sgetq g ( sgetq __val ( sgetq __sys ( ctxq ) ) ) ) ; skeysq ( sgetq fs ( sgetq __sys ( ctxq ) ) )	['impl' 'mem']	ERROR:undefined_word	and no longer reaches where it was
 run ssetq g ( sgetq fs ( sgetq __sys ( ctxq ) ) ) ( sgetq __val ( sgetq __sys ( ctxq ) ) ) ; ssetq q 1 ( sgetq fs ( sgetq __sys ( ctxq ) ) ) ; smapq ( sgetq fs ( sgetq __sys ( ctxq ) ) )	{impl:None mem:false}	ERROR:undefined_word	and a write through `fs`, read from its old place, climbs to where the store is held now: `fs` does not see it
 
+# --- stores: a store does not hold itself ------------------------------------------
+# A store written into another is held there, and a write to a store climbs through
+# the stores it is held in. A store written into ITSELF, or into a store it holds at
+# any depth, would be held in itself and the climb would never end: the write is
+# refused — `store_cycle` — and nothing is written. (Until 2026-12-04 the kernel
+# climbed, a layer a step, until the process was out of memory: NUR527.) A store
+# the target holds, and one beside it, are written. The test is of the LAYERS: a
+# handle taken before a write names another layer than the context has now, so a
+# write through it is made, and leaves the context holding itself (NUR539, as the
+# kernel has it).
+run ssetq b ( ctxq ) ( ctxq )	ERROR:store_cycle	ERROR:undefined_word	A STORE IS NOT WRITTEN INTO ITSELF
+run ; def c ( ctxq ) ; ssetq b c c	ERROR:store_cycle	ERROR:undefined_word	nor through a handle on it
+run ssetq f ( sgetq fs ( sgetq __sys ( ctxq ) ) ) ( sgetq fs ( sgetq __sys ( ctxq ) ) )	ERROR:store_cycle	ERROR:undefined_word	a nested store the same
+run ssetq s ( sgetq __sys ( ctxq ) ) ( sgetq fs ( sgetq __sys ( ctxq ) ) )	ERROR:store_cycle	ERROR:undefined_word	NOR INTO A STORE IT HOLDS: `__sys` holds `fs`
+run ssetq g ( sgetq __val ( sgetq __sys ( ctxq ) ) ) ( sgetq fs ( sgetq __sys ( ctxq ) ) ) ; ssetq s ( sgetq __sys ( ctxq ) ) ( sgetq g ( sgetq fs ( sgetq __sys ( ctxq ) ) ) )	ERROR:store_cycle	ERROR:undefined_word	at any depth: `__sys` holds `fs`, which now holds the store written to
+run ssetq g ( sgetq __val ( sgetq __sys ( ctxq ) ) ) ( sgetq fs ( sgetq __sys ( ctxq ) ) ) ; ssetq s ( sgetq fs ( sgetq __sys ( ctxq ) ) ) ( sgetq g ( sgetq fs ( sgetq __sys ( ctxq ) ) ) )	ERROR:store_cycle	ERROR:undefined_word	and `fs` itself, into the store it now holds
+run ssetq g ( sgetq __val ( sgetq __sys ( ctxq ) ) ) ( sgetq fs ( sgetq __sys ( ctxq ) ) ) ; ssetq s ( sgetq g ( sgetq fs ( sgetq __sys ( ctxq ) ) ) ) ( sgetq fs ( sgetq __sys ( ctxq ) ) ) ; skeysq ( sgetq fs ( sgetq __sys ( ctxq ) ) )	['g' 'impl' 'mem' 's']	ERROR:undefined_word	the other way about it is written: `fs` holds that store already, and takes it under a second key
+run ssetq v ( sgetq __val ( sgetq __sys ( ctxq ) ) ) ( sgetq __sys ( ctxq ) ) ; skeysq ( sgetq v ( sgetq __sys ( ctxq ) ) )	[]	ERROR:undefined_word	A STORE THE TARGET HOLDS is written — held twice over, and no cycle
+run ssetq f ( sgetq fs ( sgetq __sys ( ctxq ) ) ) ( sgetq __val ( sgetq __sys ( ctxq ) ) ) ; smapq ( sgetq f ( sgetq __val ( sgetq __sys ( ctxq ) ) ) )	{impl:None mem:false}	ERROR:undefined_word	and so is a store beside it
+run ssetq n 5 ( ctxq ) ; ssetq b ( ctxq ) ( ctxq )	ERROR:store_cycle	ERROR:undefined_word	a write before it changes nothing: the store written is the context now
+run ssetq s ( ctxq ) ( sgetq fs ( sgetq __sys ( ctxq ) ) ) ; ( sgetq s ( sgetq fs ( sgetq __sys ( ctxq ) ) ) ) eqq ( ctxq )	true	ERROR:undefined_word	THE CONTEXT A PROGRAM RUNS IN is a layer over the one `__sys` is held in, so it is written into `fs` — and then holds itself (NUR539)
+run ssetq s ( ctxq ) ( sgetq fs ( sgetq __sys ( ctxq ) ) ) ; ssetq q 1 ( ctxq ) ; sgetq q ( ctxq )	none	ERROR:undefined_word	and a later write to the context is lost to it (NUR539)
+run ssetq s ( ctxq ) ( sgetq fs ( sgetq __sys ( ctxq ) ) ) ; ssetq q 1 ( ctxq ) ; sgetq q ( sgetq s ( sgetq fs ( sgetq __sys ( ctxq ) ) ) )	1	ERROR:undefined_word	it went to where the context is held
+run ; def c ( ctxq ) ; ssetq a 1 c ; ssetq b ( ctxq ) c ; ( sgetq b ( ctxq ) ) eqq ( ctxq )	true	ERROR:undefined_word	THROUGH AN OLDER HANDLE the same: it names the layer before a write, another than the context has now (NUR539)
+run ; def c ( ctxq ) ; ssetq a 1 c ; ssetq b ( ctxq ) c ; ssetq q 1 ( ctxq ) ; sgetq q ( ctxq )	none	ERROR:undefined_word	and a later write to the context is lost to it (NUR539)
+
 # --- stores: which constructs keep their writes ------------------------------------
 # A region that runs over a CONTEXT LAYER of its own keeps what it writes: a list
 # literal (a sealed region), a map member's region, every iteration of a driven

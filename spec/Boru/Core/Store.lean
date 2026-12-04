@@ -204,21 +204,23 @@ def ancestors (d : Defs) (id : Nat) : List Nat :=
       | none => [i]
   go (bound d) ((get? d id).bind (·.parent))
 
-/-- WOULD THE WRITE NEVER RETURN (NUR527, as the kernel has it): the
-    value written is the store itself, or a store it is held in. The
-    kernel makes it the new layer's child BEFORE it climbs the parent
-    chain, which is then a cycle: the climb allocates a layer per step,
-    and the process runs out of memory. -/
-def writeNeverReturns (d : Defs) (id : Nat) (val : Value) : Bool :=
+/-- WOULD THE STORE HOLD ITSELF (core/go `storeHeldAt`): the value
+    written is the store itself, or a store it is held in at any depth.
+    The store written becomes the new layer's child before the climb, so
+    the parent chain the climb follows would be a cycle. The kernel
+    refuses that write — `store_cycle` — and writes nothing. (Until
+    2026-12-04 it climbed, a layer a step, until the process was out of
+    memory: NUR527.) The test is of the LAYERS: a handle on an older layer
+    of a store is another store to it (NUR539). -/
+def writeHoldsItself (d : Defs) (id : Nat) (val : Value) : Bool :=
   match val.unquote with
   | .store cid => cid == id || (ancestors d id).contains cid
   | _ => false
 
 /-- `CowSet`: a new layer over the store with the key written on it.
     Where the value written is itself a store, that store is now held
-    here — its parent written in place. (Where that makes the parent
-    chain a cycle the kernel never returns, and the write is not stated:
-    `writeNeverReturns`.) -/
+    here — its parent written in place. (The write that would make the
+    parent chain a cycle is refused before this: `writeHoldsItself`.) -/
 def cowSet (d : Defs) (id : Nat) (key : String) (val : Value) : Defs :=
   match get? d id with
   | none => d

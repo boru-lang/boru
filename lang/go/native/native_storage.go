@@ -1790,8 +1790,9 @@ func setStoreHandler(args []Value, _ map[string]Value, _ []Value, reg *Registry)
 		return nil, fmt.Errorf("set: expected a Store, got %s", args[2].Parent().String())
 	}
 	key := StoreKey(args[0])
-	CowSet(store, key, args[1], reg)
-	return nil, nil
+	// The kernel refuses a store written into itself, or into a store it
+	// holds (store_cycle): that error is the word's.
+	return nil, CowSet(store, key, args[1], reg)
 }
 
 func setStoreReturnsFn(args []Value, r *Registry) []Value {
