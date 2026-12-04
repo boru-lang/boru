@@ -341,6 +341,11 @@ func buildFnBodyHandler(r *Registry, name string, s FnSig, fnDefCopy FnDefInfo, 
 			target := r
 			if callReg.AnalysisScopeID() == r.AnalysisScopeID() {
 				target = callReg
+			} else {
+				// The module's registry runs the body from inside one
+				// of callReg's handlers: one stack, so one count of
+				// what nests on it.
+				r.NestUnder(callReg)
 			}
 			// A named call: the frame's return count on this path too
 			// (NUR191, CallBoruStrict).

@@ -1211,6 +1211,18 @@ func (e *Engine) RunParts(prefix, body []Value) ([]Value, error) {
 }
 
 func (e *Engine) run(prefix, input []Value) (result []Value, runErr error) {
+	// A run made from inside another holds the host's stack for as long as
+	// it lasts, and neither run's own limits see that (evalstack.go). Every
+	// run passes here, so here it is counted, and refused past the limit —
+	// before it takes a context layer, a tape or the engine stack. The
+	// count is read once: the leave gives back to the count that was
+	// charged, whatever the registry is made to count on meanwhile.
+	nesting := e.Registry.nesting()
+	if !nesting.enterRun() {
+		return nil, nesting.refuse(e, SrcPos{})
+	}
+	defer nesting.leaveRun()
+
 	// Track this engine as the current one for on-demand stack
 	// introspection (Debug.stack). Defer-balanced.
 	e.Registry.pushEngine(e)
@@ -2021,6 +2033,23 @@ func StaticForwardTypeOf(tok *Value) (match Value, kind FwdKind) {
 // OpenParen branch; e.pointer is saved and restored. A flow-control signal
 // raised inside the paren is left on the registry for the outer Run frame.
 func (e *Engine) evalParenGroupAt(scanIdx int) error {
+	// The group is stepped by this call, from inside the call stepping the
+	// word that waits for it: one more level of the host's stack, counted
+	// and refused past the limit as a nested run is (evalstack.go). A
+	// function that calls itself from another word's argument — `n mul
+	// (fact (n sub 1))` — nests one of these a call.
+	nesting := e.Registry.nesting()
+	if !nesting.enter(groupStackCost) {
+		// The parser gives a paren no position of its own: the group then
+		// stands where the word waiting for it stands.
+		pos := e.Tape.Ref(scanIdx).Pos()
+		if pos.Row == 0 {
+			pos = e.currentPos()
+		}
+		return nesting.refuse(e, pos)
+	}
+	defer nesting.leave(groupStackCost)
+
 	savedPointer := e.Pointer
 
 	// This loop tracks the group's extent with a local paren-`depth`
@@ -3303,7 +3332,7 @@ func (e *Engine) execMatch(match *MatchResult) error {
 		fullStack = e.resolvedStackBeforeFrom(base, sortedIndices)
 		results, err := match.Sig.DispatchHandler()(match.Args, ctx, fullStack, e.Registry)
 		if err != nil {
-			return e.stampErrPos(err)
+			return e.stampErrPos(e.Registry.nesting().unwrapped(err))
 		}
 		if e.recorder != nil {
 			e.recorder.OnCall(match.Name, n, len(results))
@@ -3373,7 +3402,10 @@ func (e *Engine) execMatch(match *MatchResult) error {
 	}
 	results, err := handler(match.Args, ctx, nil, e.Registry)
 	if err != nil {
-		return e.stampErrPos(e.maybeAddFnShapeHint(err))
+		// A nesting refusal the handler wrapped on its way through comes
+		// out of the wrapping here, and takes this word's position if it
+		// has none yet (evalstack.go, refusalIn).
+		return e.stampErrPos(e.maybeAddFnShapeHint(e.Registry.nesting().unwrapped(err)))
 	}
 	if e.recorder != nil {
 		if IsLoopRegion(results) {
@@ -6053,6 +6085,9 @@ func (e *Engine) execFnDefSig(valIdx int, sig *FnSig, args []Value, capturedReg 
 			}
 		}
 		restoreCheck := CheckBraid.ShareCheckState(e, capturedReg)
+		// The module's registry runs the body from inside this engine's
+		// step: one stack, so one count of what nests on it.
+		capturedReg.NestUnder(e.Registry)
 		var result []Value
 		var err error
 		if e.Registry.analysisMode() {

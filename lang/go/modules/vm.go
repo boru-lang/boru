@@ -295,6 +295,12 @@ func newSubEngineRegistry(parent *native.Registry, pol policy.Policy) (*native.R
 		return nil, fmt.Errorf("vm: init sub-engine: %w", err)
 	}
 	subReg.SetParseFunc(parent.ParseFunc)
+	// The sub-program runs inside the word that asked for it — on the
+	// parent's goroutine, further down its stack — so what it nests is
+	// counted where the parent's nesting is, and a program that reaches the
+	// sub-engine word again from inside one is one recursion, not a fresh
+	// allowance a level (core's evalstack.go).
+	subReg.NestUnder(parent)
 	// A coverage run armed on the parent records the sub-engine's rows too.
 	subReg.InheritObserveHooks(parent)
 	// Indirect through resolveFn (initialised in init()) so the

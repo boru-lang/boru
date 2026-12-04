@@ -559,24 +559,41 @@ registry, and the HOWTO is corrected.
 
 ### 6.2 No program ends the process
 
-- NUR528: count nested body runs at the one place they all pass
-  (`runPooledParts`) and refuse past a depth the Go stack is measured to
-  hold, with `evaluation_limit`.
+- NUR528 (done): evaluation that nests is counted where it is entered
+  — a nested run, a sealed literal region, an argument group — against
+  two limits a host can set: the Go stack the three are estimated to
+  hold, and the number of runs in progress (10,000, the depth the
+  parser and the bridge already use). The entry past either is refused
+  with `evaluation_limit`, as one error (`core/go/evalstack.go`). This
+  plan first put the count at `runPooledParts` alone. Two measurements
+  moved it: a literal and a group nest on the Go stack as a body does,
+  and the larger cost of a nested body is its engine — a function that
+  called itself through a `=>` callback ran the process out of memory
+  with its stack a fraction full.
 - NUR498 and NUR527: refuse the bound that reaches itself, and the
   write of a store into itself (ruling 4).
-- The bridge refuses cyclic Go data instead of recursing.
+- NUR535–537, found by probing around the first and part of the same
+  item: a value nested very deep, or one that holds itself, ends the
+  process in the Go functions that walk it; a sandbox may run a sandbox
+  without end, the policy's depth limit being read nowhere; a file that
+  imports itself is loaded again at every level, and refused only when
+  the nesting count runs out, ten gigabytes on.
+- The bridge refuses cyclic Go data instead of recursing (done, with
+  the `bridge` item).
 - A **survival lane** in the daily fuzz: generators aimed at what the
-  three known cases share — recursion through a body-running word, a
+  known cases share — recursion through a body-running word, a
   structure that reaches itself — with each program run in a child
-  process, so that a death is one finding and the run goes on. All
-  three were found by reading and probing; none by the fuzzers.
+  process, so that a death is one finding and the run goes on. Every
+  one of them was found by reading and probing; none by the fuzzers.
 
 ### 6.3 Bounds a host can set
 
 - **Steps for the run** (NUR529): the scopes stay; one count for the
   whole run is charged beside them and nothing restarts it. Unset by
   default, so existing programs are unaffected.
-- **Depth**: the guard of §6.2, as an option.
+- **Depth**: the guard of §6.2. In the kernel it is
+  `Registry.SetRunDepthLimit` and `SetEvalStackLimit`; it becomes an
+  option of the embedding API with the budget.
 - **Deadline and cancel**: `RunContext`. The step loop polls the
   context every thousand steps or so (a counter and a branch per step);
   sub-engines share it. This is also the only *time* bound — steps are
@@ -777,7 +794,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | `deps-1` | Dependency pass 1 (§9) | `govulncheck` on the `boru` binary: 0 reachable |
 | `corpus-skip` | Tests that read beyond their module skip outside the repository; the lane that tests each module from a module cache (§8) | `go test` of each module from a module cache passes |
 | `bridge` | The Go bridge (NUR532) | the record's table gives lists, maps and numbers, or an error; 200 calls, one key order |
-| `no-crash` | The process-ending programs (NUR528, NUR498, NUR527) and the survival lane | each of the three is a boru error; the lane runs daily |
+| `no-crash` | The process-ending programs — NUR528, NUR498, NUR527, and NUR535–537, which probing around the first found — and the survival lane. In slices: nested evaluation (NUR528, done); the store; the bound; sandboxes, imports and the value walkers; the lane | each is a boru error; the lane runs daily |
 | `lib-docs` | Package comments, module READMEs, `Example` tests, the concurrency paragraph — for the modules that exist, and with each new module as it lands | pkg.go.dev would render each module; examples run in CI |
 
 **The kernel**

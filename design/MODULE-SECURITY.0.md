@@ -351,6 +351,7 @@ sqlite + output), `boru:net` (network), `boru:time-util` (clock + real timers),
 | **Tape growth ceiling** | ≈ `1024·2.7⁶` ≈ **397k entries ≈ 64 MB** | `tape.go` gap-buffer; `Exhausted()` → `tape_exhausted` |
 | VM operand-stack + frame depth | `vmStackCeiling` (= tape ceiling) | `vm.go` → `tape_exhausted` |
 | Parser nesting depth | `maxParseNestingDepth = 10000` | `parser/parse.go` → `evaluation_limit` |
+| Evaluation nesting (2026-12-03) | `DefaultRunDepthLimit = 10000` runs in progress, and `DefaultEvalStackLimit` (256 MiB of estimated Go stack; 64 MiB where an int is 32 bits) over nested runs, sealed literal regions and argument groups; each settable per registry | `evalstack.go` → `evaluation_limit`, "evaluation nested too deeply" |
 | Check-mode step budget | `DefaultCheckStepBudget = 500_000` | `engine.go` check loop → `step_budget_exceeded` |
 
 > **FOLLOW-UP (2026-07-30) — the step budget is per-group, not aggregate, so

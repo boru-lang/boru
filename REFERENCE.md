@@ -1758,7 +1758,7 @@ A tail call outside these conditions nests as an ordinary call —
 results are always identical either way; only the resource profile
 differs.
 
-**Runaway taxonomy.** The two non-terminating shapes fail on the
+**Runaway taxonomy.** The non-terminating shapes fail on the
 resource they actually consume: an infinite *tail* loop is pure CPU
 and trips the step budget (`[boru/evaluation_limit]`); unbounded
 *non-tail* recursion grows the evaluation tape and trips its ceiling
@@ -1766,6 +1766,18 @@ and trips the step budget (`[boru/evaluation_limit]`); unbounded
 linear space in the depth — fine to four-to-five-digit depths under
 the default tape ceiling, but prefer a tail accumulator (or `for`)
 when the depth is unbounded.
+
+A function that calls itself from inside a body a word runs for
+itself — a `do` block, an `error` handler, a `=>` callback, a `case`
+predicate — is neither: each level is an evaluation started inside the
+one before it, with a tape and a step budget of its own. Those are
+counted, and the one past the limit is refused as
+`[boru/evaluation_limit]`, "evaluation nested too deeply". The limit is
+ten thousand evaluations in progress at once, the program's own among
+them (a host may set another); container literals and argument groups
+nested inside each other are bounded with them. `do` traps the refusal
+like any other error: a `do` whose body nested too deeply answers an
+Error value.
 
 Module functions participate fully: a call into a module crosses the
 module boundary once, and recursion inside it is eliminated as above.

@@ -236,6 +236,16 @@ type Registry struct {
 	// shared backing array.
 	debugEngines []*Engine
 
+	// evalStack counts what this registry's nested evaluations hold — the
+	// Go stack they are estimated to take, and the runs in progress —
+	// against the limits past which the next one is refused (evalstack.go).
+	// Held by pointer because the count is a goroutine's, not a registry's:
+	// NestUnder gives a registry that runs inside another's handlers the
+	// same one, and ForkConcurrent a fresh one. Nil until the first
+	// evaluation or setter makes it (nesting); what only reads the registry
+	// reads the limits without making it (nestingLimits).
+	evalStack *evalStack
+
 	// Procs is the BEAM-style process runtime (see process.go): the pid
 	// table, named-process registry, and root cancellation scope. It is a
 	// POINTER created by NewRegistry, so ForkConcurrent's shallow copy
