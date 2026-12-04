@@ -68,7 +68,7 @@ func TestSeam6DBuilderRegistryInitError(t *testing.T) {
 		}
 	}
 	// The vm sub-engine construction arm (newDefaultRegistryWithPolicy).
-	if _, serr := newSubEngineRegistry(parent, nil); serr == nil ||
+	if _, serr := newSubEngineRegistry(parent, parent, nil); serr == nil ||
 		!strings.Contains(serr.Error(), "vm: init sub-engine") {
 		t.Errorf("newSubEngineRegistry with failing seam: got %v, want 'vm: init sub-engine' error", err)
 	}

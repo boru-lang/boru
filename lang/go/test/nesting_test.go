@@ -2,13 +2,11 @@ package test
 
 import (
 	"fmt"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/lang/go"
-	"github.com/boru-lang/boru/lang/go/capabilities"
 	"github.com/boru-lang/boru/lang/go/native"
 )
 
@@ -222,74 +220,58 @@ func TestSubEnginesCountWithTheirCaller(t *testing.T) {
 }
 
 // sandboxDive is a program that runs itself in a sandbox `depth` times over
-// and answers 7 from the innermost: `d` holds the program's text from the
-// import on, and each level hands the next that text with one level fewer.
-func sandboxDive(depth int) string {
-	body := `import "boru:vm" { scopes: { engine: { words: { default: "allow" } } modules: { words: { default: "allow" } } } } ` +
-		"(if (n gt 0) [ `def n ${n sub 1} def d ${canon d} ${d}` ] [ \"7\" ]) Vm.run-with"
+// and answers 7 from the innermost — depth+1 sandboxes, one inside another:
+// `d` holds the program's text from the import on, and each level hands the
+// next that text with one level fewer. Its policy lets the sandboxed program
+// do the same and declares no depth.
+func sandboxDive(depth int) string { return sandboxDiveUnder(depth, 0) }
+
+// sandboxDiveUnder is sandboxDive under a policy that declares, at every
+// level, that sandboxes may nest `limit` deep.
+func sandboxDiveUnder(depth, limit int) string {
+	body := `import "boru:vm" ` + sandboxPolicy(limit) +
+		" (if (n gt 0) [ `def n ${n sub 1} def d ${canon d} ${d}` ] [ \"7\" ]) Vm.run-with"
 	return fmt.Sprintf("def n %d def d '%s' %s", depth, body, body)
 }
 
 // importChain runs `import "./m0.boru" M0.a` over files m0 … m<depth>, each
-// importing the next, under a limit of nestingTestLimit runs; with cycle,
-// the last file imports the first instead of ending the chain.
-func importChain(t *testing.T, depth int, cycle bool) ([]native.Value, error) {
+// importing the next, under a limit of nestingTestLimit runs.
+func importChain(t *testing.T, depth int) ([]native.Value, error) {
 	t.Helper()
-	mem := capabilities.NewMem()
-	for i := 0; i <= depth; i++ {
-		next := fmt.Sprintf("import \"./m%d.boru\"\n", i+1)
-		if i == depth {
-			next = ""
-			if cycle {
-				next = "import \"./m0.boru\"\n"
-			}
-		}
-		// The model keys a file by its resolved, OS-native path.
-		mem.Files[filepath.Clean(fmt.Sprintf("m%d.boru", i))] = []byte(fmt.Sprintf("%sexport \"M%d\" { a: %d }\n", next, i, i))
-	}
-	a, err := lang.New()
-	if err != nil {
-		t.Fatalf("lang.New: %v", err)
-	}
-	a.SetFileOps(mem)
-	a.NativeRegistry().SetRunDepthLimit(nestingTestLimit)
-	out, err := a.RunInterpValues(`import "./m0.boru" M0.a`)
-	if stack, runs := a.NativeRegistry().EvalNesting(); stack != 0 || runs != 0 {
-		t.Fatalf("the count holds %d bytes in %d runs after the run", stack, runs)
-	}
-	return out, err
+	return levelsRun(t, nestingTestLimit, chainFiles(depth, ""), `import "./m0.boru" M0.a`)
 }
 
-func TestRegistriesNestedWithoutEndAreRefused(t *testing.T) {
+func TestRegistriesNestedAreCountedAsRuns(t *testing.T) {
 	// A sandbox and a file module each run on a registry of their own, one
-	// run a level, counted with the caller's: nested past the limit, the
-	// next is refused — as the one error, whatever each level's word would
-	// have put before it. Nothing else stops either today, and at the
-	// count's default the refusal is gigabytes away (NUR536, NUR537: each
-	// wants a bound of its own); the limit here is one a test reaches.
+	// run a level, counted with the caller's: nested past the run limit,
+	// the next is refused — as the one error, whatever each level's word
+	// would have put before it.
+	//
+	// Neither is left to that count: each holds a megabyte and more a
+	// level, the count's default is ten thousand runs, and each has a bound
+	// of its own that is met long before (nesting_levels_test.go — a
+	// policy's depth for sandboxes, a cycle or MaxImportDepth for imports).
+	// What is pinned here is that the levels ARE runs of the caller's, under
+	// a run limit small enough to be met first.
 	t.Run("a sandbox that runs itself", func(t *testing.T) {
-		out, err := nestingRun(t, nestingTestLimit, sandboxDive(5))
+		// A policy that lets sandboxes nest a thousand deep, so that the
+		// run count is what refuses.
+		out, err := nestingRun(t, nestingTestLimit, sandboxDiveUnder(5, 1000))
 		if err != nil || rendered(out) != `7` {
-			t.Fatalf("five sandboxes deep: %s / %v, want 7", rendered(out), err)
+			t.Fatalf("six sandboxes deep: %s / %v, want 7", rendered(out), err)
 		}
-		_, err = nestingRun(t, nestingTestLimit, sandboxDive(200))
+		_, err = nestingRun(t, nestingTestLimit, sandboxDiveUnder(200, 1000))
 		wantBareRefusal(t, "two hundred sandboxes deep", err)
 	})
 
 	t.Run("a file that imports the next", func(t *testing.T) {
-		out, err := importChain(t, 5, false)
+		out, err := importChain(t, 5)
 		if err != nil || rendered(out) != `0` {
-			t.Fatalf("a chain of five imports: %s / %v, want 0", rendered(out), err)
+			t.Fatalf("a chain of six imports: %s / %v, want 0", rendered(out), err)
 		}
-		_, err = importChain(t, 200, false)
-		wantBareRefusal(t, "a chain of two hundred imports", err)
-	})
-
-	t.Run("files that import each other", func(t *testing.T) {
-		// One file that imports itself, and five in a ring.
-		for _, ring := range []int{0, 4} {
-			_, err := importChain(t, ring, true)
-			wantBareRefusal(t, fmt.Sprintf("a ring of %d files", ring+1), err)
-		}
+		// Eighty files: fewer than MaxImportDepth, more than the runs
+		// allowed here.
+		_, err = importChain(t, 79)
+		wantBareRefusal(t, "a chain of eighty imports", err)
 	})
 }

@@ -304,7 +304,12 @@ func makeBranchForks(r *Registry, elems []Value) ([]*Registry, error) {
 	errOut := NewSyncWriter(r.ErrOutput)
 	forks := make([]*Registry, len(elems))
 	for i := range forks {
-		f := r.ForkConcurrent()
+		// await waits for its branches, so a branch is nested where await
+		// stands: its fork counts on from the runs, the imports and the
+		// sandboxes in progress here (core's ForkNested). With a count
+		// that started from nothing, a function that calls itself inside
+		// a branch went down without end.
+		f := r.ForkNested()
 		f.Output = out
 		f.ErrOutput = errOut
 		forks[i] = f

@@ -390,12 +390,19 @@ without bound latches `exhausted` rather than OOMing the host.
 
 **Declared-only** — `policy.Limits` (`policy.go`) has six fields: `TimeoutMs`,
 `MaxStepBudget`, `MaxStackDepth`, `MaxMemoryBytes`, `MaxOutputBytes`, and
-`MaxSubEngineDepth` (default 8). They are **resolved, composed (min-fold), and
-displayed — but no engine, registry, or module code reads any of them to bound
-execution.** Even `MaxSubEngineDepth` is never checked, so `boru:vm` nesting is
-unbounded today. The *algebra* for treating limits as attenuating quantitative
-capabilities (`Compose(...).Limits()` min-fold) is built and tested; the
-*consumer* is missing. §8 closes this.
+`MaxSubEngineDepth` (default 8). Five of them are **resolved, composed
+(min-fold), and displayed — but no engine, registry, or module code reads
+them to bound execution.** The *algebra* for treating limits as attenuating
+quantitative capabilities (`Compose(...).Limits()` min-fold) is built and
+tested; the *consumer* is missing. §8 closes this.
+
+`MaxSubEngineDepth` is the one that is enforced (2026-12-04, retiring
+NUR536): a sandbox is counted while its program runs, on the stack that runs
+it, and the one past the composed limit is refused with `evaluation_limit`
+(`modules/vm.go::enterSandbox`, over the kernel's
+`core/go/nesting_levels.go`). Until then it was read nowhere, and a program
+that ran itself in a sandbox was 2,366 sandboxes deep and held 5.9 GB when it
+was stopped by hand.
 
 ---
 
@@ -595,10 +602,15 @@ scaffolded:
 2. ~~**Wire the per-export gate**~~ — **DONE (NUR045, 2026-08-02).** The
    production call site exists at module-export dispatch on both engines, so per-export
    denies (e.g. `deny sleep`) actually bite. *(fixes the §3.2 stub)*
-3. **Bound the depth**: enforce `MaxSubEngineDepth` with a counter in
-   `runInSubEngine` / the import path, so a maliciously deep transitive chain
-   (or `boru:vm` recursion) cannot exhaust the Go stack. *(fixes the §3.6
-   inert-limit gap)*
+3. ~~**Bound the depth**~~ — **DONE (NUR536, NUR537, 2026-12-04).**
+   `MaxSubEngineDepth` is enforced at `runInSubEngine` and `checkInSubEngine`,
+   so `boru:vm` recursion is refused at the composed limit. The import path
+   has a bound of its own rather than the policy's: a file whose import is
+   still in progress is refused where it is met again (`import_cycle`), and a
+   chain of file imports that is no cycle at `native.MaxImportDepth` (100) —
+   a file import is not a grant a policy attenuates by depth, and a hundred
+   is what a registry a level costs allows. *(fixes the §3.6 inert-limit gap
+   for depth)*
 
 ---
 
@@ -912,12 +924,12 @@ Two further points close it:
   *harmful* string is not free.
 
 **Residual risk (honest).** The sub-engine inherits the kernel governors (step
-limit, tape ceiling), so a runaway body is bounded — but `MaxSubEngineDepth` is
-unenforced (§3.6) and `newSubEngineRegistry` does not read `pol.Limits()`, so
-**nested `Vm.run` is unbounded** (a Go-stack DoS vector) and a
-`Vm.run-with {limits:…}` declares budgets that do not bite. Closing this is the
-depth-counter + limits-wiring work of §6.1/§8.2. The per-group step budget
-recorded above is a third instance of the same shape — a declared bound that
+limit, tape ceiling), so a runaway body is bounded, and nested `Vm.run` is
+bounded at `MaxSubEngineDepth` (§3.6) — but `newSubEngineRegistry` reads
+nothing else of `pol.Limits()`, so a `Vm.run-with {limits:…}` declares step,
+time, memory and output budgets that do not bite. Closing this is the
+limits-wiring work of §6.1/§8.2. The per-group step budget
+recorded above is another instance of the same shape — a declared bound that
 does not compose — and should be closed with them. And, per §9.2, this is
 in-process attenuation, not OS isolation against truly hostile code.
 
@@ -1075,7 +1087,7 @@ enforced**. Closing it, per field:
 |---|---|---|
 | `MaxStepBudget` | production setter on `Engine.stepLimit`, applied per sub-engine at `newSubEngineRegistry`; the Run loop already meters steps | **low** — the loop exists |
 | **tape ceiling** (`MaxMemoryBytes`) | `reg.TapeConfig` is already per-registry; give a child a stricter `TapeConfig` derived from the composed limit. Bytes→entries needs a `÷160` translation against the entry ceiling | **low–med** — knob exists, needs translation |
-| `MaxSubEngineDepth` | a depth counter threaded through `runInSubEngine` / import, checked against the composed value (default 8) | **low** |
+| `MaxSubEngineDepth` | **done** — sandboxes in progress are counted on the stack that runs them (`core/go/nesting_levels.go`) and checked against the composed value (default 8) where one is entered (`enterSandbox`); an `await` branch counts on from its maker | — |
 | `MaxOutputBytes` | meter `r.Output`/`r.ErrOutput` writers (output is unscoped today) | **med** — new metering |
 | `TimeoutMs` | a `context` deadline cooperatively checked at the step counter (no wall-clock governor exists today; the async `timeout` word is unrelated) | **med** — new mechanism |
 | `MaxStackDepth` | a distinct value-stack-depth check (only the tape/VM ceiling exists today) | **med** |
@@ -1192,8 +1204,8 @@ shippable, matching the PERMISSIONS-PLAN.10 discipline.
 
 - **Phase 0 — finish the substrate (mostly plumbing).** Standardize on
   `Compose`; delete/deprecate `RequireSubset` usage. Wire the per-export gate
-  (`checkModuleCall` → real call site). Enforce `MaxSubEngineDepth` (depth
-  counter). Wire `MaxStepBudget` and the per-registry tape ceiling from
+  (`checkModuleCall` → real call site). ~~Enforce `MaxSubEngineDepth` (depth
+  counter).~~ *(done, 2026-12-04)* Wire `MaxStepBudget` and the per-registry tape ceiling from
   `policy.Limits`. *(No new concepts; closes the §3 gaps.)*
 - **Phase 1 — the manifest.** `capabilities.{requires,subset,limits}` block in
   `boru.jsonic` → `.boru/boru.json`; read at module load; undeclared ⇒ deny;

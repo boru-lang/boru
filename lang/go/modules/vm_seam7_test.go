@@ -152,7 +152,7 @@ func TestS7A_VMSubEngineInitError(t *testing.T) {
 // check_error entry.
 func TestS7A_VMCheckSynthDiag(t *testing.T) {
 	parent := s7aVMReg(t)
-	v, err := checkInSubEngine(parent, "gen [x:Integer]")
+	v, err := checkInSubEngine(parent, parent, "gen [x:Integer]")
 	if err != nil {
 		t.Fatalf("checkInSubEngine must not raise: %v", err)
 	}

@@ -112,7 +112,10 @@ func init() {
 			"For .boru files, executes as an isolated module and installs exports. " +
 			"For .json/.jsonic files, pushes parsed data onto the stack. " +
 			"For .csv/.tsv files, loads data as a table. " +
-			"Use a list argument to rename imports (not supported for data files).",
+			"Use a list argument to rename imports (not supported for data files). " +
+			"A .boru file's import runs the file, so a file cannot import itself, directly or " +
+			"through the files it imports: the import that closes the cycle raises import_cycle and " +
+			"names the files round it. At most 100 file imports may be in progress, one inside another.",
 		Examples: []string{
 			`import "boru:math-util" ; # native module → math.* namespace`,
 			`import "./lib.boru" ; # sibling file's exports`,

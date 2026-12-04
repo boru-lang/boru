@@ -163,8 +163,9 @@ separated — see §9) · **W-CODES** (the code lookup surface, after
 describe's `kind` exists) · **W-TEST** (`-run`, `-json`) · **W-SEED**
 (after W-TEST on `test.go`) · **W-PBT-REPORT** (distinct-inputs, witnesses,
 `Rand.frequency`/`Rand.such-that`) · **W-POLICY-INVENTORY** (generated
-enforcement inventory, seeded allowlist, then `clock` / `MaxStepBudget` /
-`MaxSubEngineDepth`, each wiring PR deleting its own allowlist row).
+enforcement inventory, seeded allowlist, then `clock` / `MaxStepBudget`,
+each wiring PR deleting its own allowlist row; `MaxSubEngineDepth` was wired
+on 2026-12-04, ahead of the inventory, and needs no row).
 
 **Sequencing that is not optional.** Five items declared themselves
 independent and are not:

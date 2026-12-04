@@ -14,12 +14,14 @@ func init() {
 	// which no signature of [String] can show — and picking the wrong one
 	// is the mistake that matters here.
 	registerExamples("boru:vm", map[string][]string{
-		"run":         {`Vm.run "1 add 2"                                ;# 3 — the caller's own policy`},
-		"run-sandbox": {`Vm.run-sandbox "5 mul 7"                        ;# 35 — no capabilities at all`},
+		"run":         {`Vm.run "1 add 2"                                ;# 3 — the 'sandbox' profile, inside the caller's policy`},
+		"run-sandbox": {`Vm.run-sandbox "5 mul 7"                        ;# 35 — the same profile, by name`},
 		"run-compute": {`Vm.run-compute "1 add 2"                        ;# 3 — arithmetic, no I/O`},
 		"run-with": {
 			`{scopes: {engine: {words: {default: "allow"}}}} "10 sub 3" Vm.run-with   ;# 7`,
 			`;# The policy is the FIRST operand and the source the second.`,
+			`;# Sandboxes nest as deep as the policy allows: limits.maxSubEngineDepth, the smallest`,
+			`;# on the way down, and 8 where a policy sets none. The next is refused (evaluation_limit).`,
 		},
 		"check": {
 			`(Vm.check "1 add 2").ok                          ;# true — static check, nothing runs`,

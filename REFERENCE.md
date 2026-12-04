@@ -1786,6 +1786,14 @@ nested inside each other are bounded with them. `do` traps the refusal
 like any other error: a `do` whose body nested too deeply answers an
 Error value.
 
+A block that `await` runs counts on from the call that awaits it. A
+sandbox (`Vm.run` and its kin) and a file `import` are evaluations too,
+and each has a bound of its own that is met far sooner, refused under
+the same code: sandboxes nest as deep as the policy's
+`limits.maxSubEngineDepth` allows — the smallest on the way down, and 8
+where a policy sets none — and at most 100 file imports may be in
+progress, one inside another.
+
 Module functions participate fully: a call into a module crosses the
 module boundary once, and recursion inside it is eliminated as above.
 
@@ -2724,6 +2732,30 @@ import boru:time-util
 import [helper as h] "lib/utils.boru"
 ```
 
+A `.boru` file's import **runs the file**, in a scope of its own, at
+every import — two imports of one file are two loads of it. So a file
+cannot import itself, directly or through the files it imports: the
+import that would close the cycle is refused with
+`[boru/import_cycle]`, and names the files round it.
+
+<!-- boru-test: skip -->
+```
+import "./a.boru"             # a.boru imports ./b.boru, and b.boru imports ./a.boru
+# error: import: ./a.boru: import: b.boru: [boru/import_cycle]:
+#   import: "./a.boru" is already being imported — a.boru → b.boru → a.boru
+```
+
+A file is named by the path it is read from — its full path where the
+program itself was run from a file. Move what the files share into a
+file that imports neither. What is refused is a file met while its own
+import is still **in progress**: two files may both import a third, and
+a function a file exports may import that file once it is loaded.
+`boru check` reports a cycle at the program's import, as the error the
+run raises. Files that are not a cycle by name can still nest without
+end (a directory linked into itself): at most 100 file imports may be in
+progress, one inside another, and the next is refused with
+`[boru/evaluation_limit]`.
+
 ### Concurrency
 
 | Word | Signature | Description |
@@ -2743,6 +2775,18 @@ Await modes (passed as `{mode: 'atom}` in the Options map):
 | `'full` | All complete, results carry `{status,value}` | `Promise.allSettled` |
 | `'first` | First to complete wins | `Promise.race` |
 | `'any` | First non-error wins | `Promise.any` |
+
+A block `await` runs is **nested where the `await` stands**: `await`
+waits for its blocks, so the evaluations a block starts count on from
+the awaiting call's. A function that calls itself from inside a block
+is refused with `[boru/evaluation_limit]` like any other recursion that
+never ends, and the sandboxes and file imports in progress around the
+`await` are in progress for its blocks too. A block that fails is
+answered with its Error value (mode `'all`). How many blocks run side
+by side is not bounded — a function that awaits two calls to itself has
+2ⁿ of them alive n levels down. A `timeout` or `interval` body is not
+nested in the call that set it: it runs when that call is over, and
+counts from nothing.
 
 ### Unification
 
@@ -2793,7 +2837,7 @@ modules keep plain names.
 | `boru:rand` | `Rand` | Seeded random generators (drives `Test.check-prop`). |
 | `boru:query` | `Query` | SQL-flavoured query pipeline. |
 | `boru:report` | `Report` | Tabular result reporting. |
-| `boru:vm` | `Vm` | Run boru source in-memory — `run`, `run-with`, `run-sandbox`, `run-compute`. |
+| `boru:vm` | `Vm` | Run boru source in-memory — `run`, `run-with`, `run-sandbox`, `run-compute`. Sandboxes nest as deep as the policy's `limits.maxSubEngineDepth` allows (8 where it sets none). |
 
 > **`StructUtil.merge` is a deep, index-wise merge** — lists merge
 > element-by-element (`{kids:[99]} {kids:[10,20]} StructUtil.merge`
@@ -3039,6 +3083,8 @@ reads `e.code`, `e.message`, and any payload keys (`e.got`), and
 | `range_error` | A numeric argument outside a word's legal range (a value too wide for its bit width, a zero `range` step). |
 | `not_found` | Strict lookup (`!.`, `getr`) found no key. |
 | `store_cycle` | A Store was written into itself, or into a store it holds (`context set b (context)`). Nothing is written. |
+| `import_cycle` | A file's import met the file again while its own import was still in progress — a file that imports itself, directly or through the files it imports. Raised by the import that closes the cycle, naming the files round it; `boru check` reports it at the program's import. |
+| `evaluation_limit` | A bound on evaluation was passed: a scope's step budget (a loop that never ends), evaluations nested too deeply (a recursion through `do`, a callback, an `await` block), sandboxes nested past the policy's `limits.maxSubEngineDepth`, or more than 100 file imports in progress one inside another. An ordinary error: `do` traps it. |
 | `read_error` | A read failed — a missing path, an unreadable stream, undecodable content. |
 | `write_error` | A write failed — an unwritable path, a refused exclusive create, a failed atomic rename. |
 | `stat_error` | `IO.stat` failed. `boru:io` reports per-word codes, one per operation — there is no single `io_error`. |
