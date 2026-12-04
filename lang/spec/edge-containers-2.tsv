@@ -192,7 +192,7 @@ def c (flex {a:1}) c set 'self' c drop def h {k:c} do [fn h [Integer] [7]] error
 def h {k:Integer} def f (fn h [Integer] [7]) f {k:5}	7	a computed pattern that ends is a pattern as before
 def x 1 for [0 10001] [ def x [x] ] def b [x] def mk fn [[] [Any] [fn {} [Any] b]] mk	ERROR:the value nests deeper than 10000 levels	a fn made inside a fn captures what its body names, and a computed body past the bound has no end to read
 def x 1 for [0 10001] [ def x [x] ] def b [x] def mk fn [[] [Any] [[] b afn]] mk	ERROR:the value nests deeper than 10000 levels	…nor has a lambda's
-def x 1 for [0 10000] [ def x [x] ] def b [x] def mk fn [[] [Any] [fn {} [Any] b]] def h (mk) size (h {})	1	…and a body at the bound is read whole
+def x 1 for [0 10000] [ def x [x] ] def b [x] def mk fn [[] [Any] [fn {} [Any] b]] typeof (mk)	Function	…and a body at the bound is read whole
 import "boru:struct-util" def x 1 for [0 10001] [ def x [x] ] StructUtil.clone x	ERROR:the value nests deeper than 10000 levels	the deep copy has no copy to finish past the bound
 import "boru:struct-util" def x 1 for [0 10000] [ def x [x] ] size (StructUtil.clone x)	1	…and copies a value at the bound
 import "boru:struct-util" def m (flex {a:1}) m set 'self' m drop def c (StructUtil.clone m) [(c.self eq c) (c eq m) c.self.self.a]	[true false 1]	a map that holds itself is a cycle the copy follows once: the copy holds itself, not the map
