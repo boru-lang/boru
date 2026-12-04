@@ -1271,7 +1271,11 @@ Key patterns to follow:
   depth (YAML's indentation, TOML's table paths) is tested near the bound
   on a walk already deep — `Enter` it n times, then hand it a value a few
   levels deep (`value_depth_walkers_test.go`, `deepWalk`) — not at full
-  depth, where its text alone runs to hundreds of megabytes.
+  depth, where its text alone runs to hundreds of megabytes. A Behavior
+  whose text or order reads what a value holds — the Patrun's matcher, a
+  `behave` slot's order over a Micron kind — reads it on the `ValueWalk`
+  a kernel walk hands it (`core.WalkFormatter`, `core.WalkComparer`),
+  never by calling `String` or `CompareValues` on a value inside.
 - **Engine builtin handlers.** Check `args[N].Data() == nil` before calling
   `AsMap(args[N])`/`AsList(args[N])` on arguments matched via
   `TMap`/`TList`/`TAny` signatures. See `native_accessor_dotr.go`

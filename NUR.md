@@ -250,7 +250,7 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR531](#nur531) | `canon` of a string holding a control character is text the parser refuses: `canon 'a\x1bb'` writes the escape byte itself, and that reads back as `unprintable character inside a string` — tab, newline, return, the quote and the backslash are escaped, the other twenty-nine control characters below U+0020 are not (ADR-015) | the review of core/go as a base for command-line tools, against core/go and the shipped words (2026-12-02) |
 | [NUR533](#nur533) | `convert BigDecimal` reads `NaN`, `sNaN` and `Infinity` from a String, where the `0d` literal and the conversion from a Float refuse a decimal that is not finite: the result is a BigDecimal whose canon (`0dNaN`) no parser reads, and that is not `eq` to itself | giving the host bridge its `*apd.Decimal` lift (2026-12-03), against the CLI |
 | [NUR534](#nur534) | A big number crosses the host bridge one way only: `core.FromNative` lifts a `uint64` above the Integer range, a `*big.Int` and a `*apd.Decimal` to a BigInteger and a BigDecimal, and `core.ToNative` hands each back as the String that spells the boru literal (`"0d18446744073709551615"`) | the fix of NUR532 (2026-12-03), against core/go |
-| [NUR535](#nur535) | CRASH: a value nested very deep, or a flex map that holds itself, ends the process where Go code walks it with nothing counting the depth: after `def m (flex {a:1}) m set 'self' m drop`, each of `Debug.shape m` and `Debug.sizeof m` is a Go `fatal error: stack overflow` (exit 2, no boru error) — the kernel's renderers, equalities, order and copiers count and refuse with `evaluation_limit`, and so do its unifier (`m unify m`, `m is m`, `m tand m`), its trace display, a fn's record pattern and body, the deep clone and a class's default, the kernel's other recursive walkers three static audits found, the check pass's walkers, and the walks of the layers above it — `do` over a map, every StructUtil word, `read` and `parse` of a document, `emit <kind>` and `write` of a value, the array words, `walk`, `send` and the query builder (2026-12-04); the modules' walkers, and a Micron's print and equality, do not yet | the nesting count that closed NUR528: probing what else reaches the Go stack's ceiling (2026-12-03), against the CLI |
+| [NUR535](#nur535) | CRASH: a value nested very deep, or a flex map that holds itself, ends the process where Go code walks it with nothing counting the depth: after `def m (flex {a:1}) m set 'self' m drop`, each of `Debug.shape m` and `Debug.sizeof m` is a Go `fatal error: stack overflow` (exit 2, no boru error) — the kernel's renderers, equalities, order and copiers count and refuse with `evaluation_limit`, and so do its unifier (`m unify m`, `m is m`, `m tand m`), its trace display, a fn's record pattern and body, the deep clone and a class's default, the kernel's other recursive walkers three static audits found, the check pass's walkers, and the walks of the layers above it — `do` over a map, every StructUtil word, `read` and `parse` of a document, `emit <kind>` and `write` of a value, the array words, `walk`, `send` and the query builder, and the Behaviors outside the kernel that read what a value holds — a Micron's print, equality and order, a Patrun's print (2026-12-04); the modules' walkers do not yet | the nesting count that closed NUR528: probing what else reaches the Go stack's ceiling (2026-12-03), against the CLI |
 | [NUR538](#nur538) | Concurrent branches that call a function of the same module run on that module's ONE registry: a fork isolates a branch from its parent and its siblings, but a function runs where it was defined — three `TimeUtil.await` branches calling one module's function are 299 data-race reports under the race detector (the module registry's engine pool, tape, args stack, def table and context stack, written from three goroutines) | the nesting count that closed NUR528: checking whose goroutine a count shared between registries belongs to (2026-12-04), against lang/go under `-race` |
 | [NUR539](#nur539) | The context written into a store it holds, or into itself through an older handle, IS written — the refusal of a store written into itself (`store_cycle`) reads layers, and each of those is another layer than the one written — and from then on the context holds itself and loses its writes: after `(context dot __sys dot fs) set s (context)`, `context set q 1 end context has 'q'` is `false`, and so it is after `def c (context) end do [ context set me c ]` | the refusal that closed NUR527: measuring which writes of a store into a store it reaches (2026-12-04), through the shipped words and core/go |
 | [NUR540](#nur540) | A store prints as Go's dump of ONE of its layers, heap addresses among it: after `context set a 1 end context set b 2`, `(context)` — and `canon` of it, an interpolation of it, a diagnostic that shows it — is `Store(&{Ideal/Store map[b:2] map[] 0x17bc93365ec0 <nil> })`: the last write alone, and another text every run | the same measuring (2026-12-04), against the CLI; the Lean specification states no print of a store for this reason |
@@ -8072,15 +8072,37 @@ list holding itself, `send m`, and `b add b` for a Micron whose `Map`
 field held `m` ended the process; `walk` and `ArrayUtil.eachrank` never
 returned, and a breadth-first `walk` grew its queue without end
 (`lang/go/native/value_depth_walkers_test.go`,
-`lang/go/modules/value_depth_parse_emit_test.go`). What remains, with `…`
-the second line:
+`lang/go/modules/value_depth_parse_emit_test.go`).
+
+So do the Behaviors from outside the kernel whose text or order reads
+values a value holds (2026-12-04): a Micron kind's print, equality and
+order, and a Patrun's print. The walks call such a Behavior as a leaf,
+and each call started a count of its own. Now the Behavior says what it
+reads (`core.WalkFormatter`, `core.WalkComparer`), and a walk hands it a
+`ValueWalk` at the depth it has reached: a Micron renders its fields,
+and a Patrun its rules' values, as steps of that walk (`ValueWalk.Text`,
+`ValToString`, `Canon`), and a walk the rendering stopped is refused.
+The family's equality was the kernel's own all along, and now says so
+(`core.EqualDelegating`); a kernel wrapper over a Micron kind, and a
+`behave` slot, order it on the walk's count too. Called from outside any
+walk, `Format` and `Compare` start one at the value. A Micron whose
+`Map` field holds a flex map that holds the Micron, and a Patrun whose
+rule holds one that holds the Patrun, ended the process when printed,
+`canon`, compared by `deq`, `eq` or `cmp`, sorted, emitted (`emit json`,
+`jsonic`, `yaml`, `toml`, `ini`) or inspected; each is refused
+(`core/go/value_depth_walk_behavior_test.go`,
+`basic/go/behavior_depth_test.go`,
+`lang/go/native/behavior_walk_depth_test.go`, rows of
+`lang/spec/edge-containers-2.tsv`). The other Behaviors outside the
+kernel read nothing a value holds: the temporal, bytes, timer and
+handle Behaviors render scalars and ids, and the Fetch family's print and
+equality are the default's, which reads into a Response's map for
+neither. What remains, with `…` the second line:
 
 ```
 … import 'boru:debug' Debug.shape m                      → fatal error: stack overflow      (exit status 2)
 … import 'boru:debug' Debug.sizeof m                     → the same
 … size (sort [m m])                                      → 2
-def Baron refine Micron {foo:Map} def n (flex {a:1}) def b (make Baron {foo:n}) n set 'b' b drop print b
-                                                         → fatal error: stack overflow
 ```
 
 - **the unifier's lenient sites**, where a unification is one test
@@ -8097,12 +8119,7 @@ def Baron refine Micron {foo:Map} def n (flex {a:1}) def b (make Baron {foo:n}) 
   frame spliced inside the group (`stepCloseParen` calls itself): how
   deep a program can nest that is for the survival lane to try;
 - **the layers above the kernel** have walkers that do not count yet:
-  the base layer's Micron family, whose print and equality are a
-  Behavior the kernel's walks call as a leaf, and which start a count of
-  their own at each Micron — so a Micron whose `Map` field holds a flex
-  map that holds the Micron has no end, and the print of a Micron inside
-  another walk gives the marker from a count of its own where the walk
-  would refuse (`emit ini` of one); the modules' own — `boru:minilang`,
+  the modules' own — `boru:minilang`,
   `boru:sift`, `boru:debug` (`shape`, `sizeof`), `Cli.term-opts`; and
   the modules that call the lenient conversion where its answer is
   theirs — `boru:net`'s codec, `boru:vault`, `boru:vm`, the TUI's

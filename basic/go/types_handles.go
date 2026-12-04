@@ -53,24 +53,42 @@ func registerHandleType(path string, fixedID int, b core.TypeBehavior) *core.Typ
 
 // PatrunFormatter is the delegation seam PatrunBehavior renders
 // through: the language layer's matcher (the ExtensionPayload body of
-// every concrete Patrun value) implements it.
-type PatrunFormatter interface{ FormatPatrun() string }
+// every concrete Patrun value) implements it. A rule's value is any
+// value, the Patrun itself among them (through a flex map), so the
+// matcher renders each as a step of the walk it is handed, a level below
+// the Patrun (core.WalkFormatter).
+type PatrunFormatter interface{ FormatPatrun(w *ValueWalk) string }
 
 // ServiceFormatter is the same seam for Service values; the language
 // layer's service state implements it (rendering "Service(…)" or
 // "Endpoint(…)" for a connected remote).
 type ServiceFormatter interface{ FormatService() string }
 
-// PatrunBehavior renders a Patrun via its matcher's own formatter;
-// Match and Equal defer to the kernel default (nominal identity).
+// PatrunBehavior renders a Patrun via its matcher's own formatter, on the
+// count of the walk that reached it (FormatWalk); Match and Equal defer to
+// the kernel default (nominal identity).
 type PatrunBehavior struct{}
 
 func (PatrunBehavior) Match(v Value, t *Type) bool { return core.DefaultBehavior.Match(v, t) }
 func (PatrunBehavior) Equal(a, b Value) bool       { return core.DefaultBehavior.Equal(a, b) }
-func (PatrunBehavior) Format(v Value) string {
+
+// Format is FormatWalk on a walk started at v: past core.MaxValueDepth the
+// text is the marker for the whole value.
+func (pb PatrunBehavior) Format(v Value) string {
+	var w ValueWalk
+	s := pb.FormatWalk(&w, v)
+	if w.Over() {
+		return core.ValueTooDeepText()
+	}
+	return s
+}
+
+// FormatWalk is the Patrun's text as a step of the walk w, at its depth
+// (core.WalkFormatter): the matcher renders its rules' values on w's count.
+func (PatrunBehavior) FormatWalk(w *ValueWalk, v Value) string {
 	if ep, ok := v.Data().(ExtensionPayload); ok {
 		if f, ok := ep.Body.(PatrunFormatter); ok {
-			return f.FormatPatrun()
+			return f.FormatPatrun(w)
 		}
 	}
 	return "Patrun()"

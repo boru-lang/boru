@@ -547,7 +547,9 @@ is (`formatRouteOf`, `equalRouteOf`, by the Behavior's exact type) and
 runs that on its own depth count. A Behavior named in neither is a leaf,
 and its own method is called — every Behavior outside the kernel, unless
 it names the Behavior its method is (`FormatDelegating`,
-`EqualDelegating`), when the route follows it there. So a new kernel
+`EqualDelegating`), when the route follows it there, or reads what the
+value holds on the walk's count (`WalkFormatter`, `WalkComparer`), when
+the walk hands it a `ValueWalk` at its own depth. So a new kernel
 Behavior is named in both routes, or listed as a leaf with the reason its
 method walks no value (`TestKernelBehaviorsAreRouted` fails otherwise).
 See "Walking a value" below.
@@ -827,7 +829,15 @@ fatal — no `recover()` catches it, so it ends the host's process (NUR535).
   code which can be refused (a canon body) implements `StrictFormatter`: the
   walk calls `FormatStrict`, and its error is the refusal and nothing else.
   An eq or deq body (`ExactEqualer`, `DeepEqualer`) refused at the bound
-  stops the equality walk; any other error declines, as before. The
+  stops the equality walk; any other error declines, as before. A
+  Behavior whose text or order reads values the value holds — a Micron
+  kind's fields, a Patrun's rule values — implements `WalkFormatter` /
+  `WalkComparer`: the walk calls `FormatWalk` / `CompareWalk` with a
+  `ValueWalk` at the depth it has reached, the Behavior reads what the
+  value holds as steps of it (`Enter` a level down, then `ValueWalk.Text`,
+  `ValToString` or `Canon`), and a walk its reading stopped is refused.
+  Its `Format` and `Compare`, called from outside any walk, start one at
+  the value. A kernel wrapper's `CompareWalk` is the wrapped Behavior's. The
   unifier reads a wrapper the same way: one whose Unify is the Behavior
   beneath it implements `UnifyDelegating`, and the kernel's rule runs as a
   step of the unification that reached it; any other Unifier is a leaf, and
@@ -914,12 +924,14 @@ tests a value is shared or may be sent, the query builder
 a value's print — a conversion with no other spelling for it — takes it
 as a step of the walk (`ValueWalk.Text`, which renders from the depth the
 walk has reached and stops the walk with a render that stopped), never
-from `v.String()`, which starts a count of its own. The modules'
-walkers, the base layer's Micron Behavior (a leaf to these walks, which
-starts a count of its own at each Micron), the engine's re-run of a group
-at its close, and the sites where a unification is one test among others
-(dispatch, a declared return, a typed container's write), do not refuse
-yet; NUR535 lists what remains.
+from `v.String()`, which starts a count of its own; a walk that is over
+renders nothing. The base layer's Micron Behavior and the language
+layer's Patrun render what a value holds the same way, as steps of the
+walk a kernel walk hands them (`WalkFormatter`, `WalkComparer`, above).
+The modules' walkers, the engine's re-run of a group at its close, and
+the sites where a unification is one test among others (dispatch, a
+declared return, a typed container's write), do not refuse yet; NUR535
+lists what remains.
 
 ## Value's Method Surface Is Deliberately Tiny
 

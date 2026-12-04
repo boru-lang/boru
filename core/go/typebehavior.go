@@ -86,6 +86,32 @@ type StrictFormatter interface {
 	FormatStrict(v Value) (string, error)
 }
 
+// WalkFormatter is implemented by a Behavior from outside the kernel whose
+// Format renders values the value holds — a Micron kind's fields, a
+// Patrun's rule values. Called, Format renders them on a count of its own,
+// and a value that holds itself through the Behavior is rendered for ever
+// (NUR535). A walk calls FormatWalk in Format's place, with a ValueWalk at
+// the depth it has reached, the value's own: the Behavior renders what the
+// value holds as steps of it (ValueWalk.Text, a level down for each value
+// inside), so the walk's bound holds through the Behavior. A walk the
+// Behavior's rendering stopped is over (ValueWalk.Over): its text is not
+// the value's, and the walk gives its refusal or its marker in its place.
+// Format, called from outside any walk, starts one at the value.
+type WalkFormatter interface {
+	FormatWalk(w *ValueWalk, v Value) string
+}
+
+// WalkComparer is a Comparer whose order reads values the pair holds — a
+// Micron kind is ordered by its text, and that text renders its fields. A
+// walk calls CompareWalk in Compare's place, with a ValueWalk at the depth
+// it has reached, so what the order reads is read as steps of the walk. A
+// walk the reading stopped is over, and the pair has no order: the walk's
+// refusal, whatever CompareWalk returned.
+type WalkComparer interface {
+	Comparer
+	CompareWalk(w *ValueWalk, a, b Value) (int, error)
+}
+
 // behaviorIsContent reports whether b decides membership by content —
 // either it carries the ContentMembership marker directly, or it is a
 // Match-delegating wrapper (MatchDelegating) over a behavior that does.
@@ -326,7 +352,10 @@ func (defaultBehavior) Equal(a, b Value) bool {
 // Compare delegates via baseCompare, so a wrapper over a Comparer keeps
 // that capability while a wrapper over DefaultBehavior opts out
 // (ErrNoComparer) and the Comparer walk continues up the lattice — the
-// behaviour predicateUnifier already relied on. The embed deliberately
+// behaviour predicateUnifier already relied on. CompareWalk is the same
+// on a walk's count, so the order of a wrapped WalkComparer stays a step of
+// the walk that reached it; a wrapper that defines a Compare of its own
+// defines CompareWalk with it, or a walk calls the embed's. The embed deliberately
 // does NOT supply Match (every wrapper has its own membership rule) or
 // Unify (only the wrappers reached by dispatchUnifier's Unifier walk
 // define one; supplying it here would make every wrapper a Unifier and
@@ -338,6 +367,9 @@ type behaviorWrapper struct {
 func (w behaviorWrapper) Format(v Value) string           { return baseBehavior(w.prev).Format(v) }
 func (w behaviorWrapper) Equal(a, b Value) bool           { return baseBehavior(w.prev).Equal(a, b) }
 func (w behaviorWrapper) Compare(a, b Value) (int, error) { return baseCompare(w.prev, a, b) }
+func (w behaviorWrapper) CompareWalk(vw *ValueWalk, a, b Value) (int, error) {
+	return baseCompareWalk(w.prev, vw, a, b)
+}
 
 // Prev returns the behavior this wrapper was layered over (DefaultBehavior
 // if none). Kernel unifiers (bareRefine, depScalar, disjunct, …) embed

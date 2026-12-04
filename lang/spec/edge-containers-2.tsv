@@ -160,6 +160,23 @@ def T (refine FlexList) behave size/q (fn [[xs:T] [Integer] [42]]) def P class {
 def T (refine FlexList) behave canon/q (fn [[a:T] [String] [canon [a]]]) def P class {q:Any} def p (make P {q:0}) def t:T (flex [1]) p set q t end t push p drop do [print t] error [dot code]	evaluation_limit/q	a `canon` body that renders the value it is given is refused WITH it, not shown as the body's failure
 def T (refine List) behave size/q (fn [[xs:T] [Integer] [42]]) def x 1 for [0 10001] [ def x [x] ] def y 2 for [0 10001] [ def y [y] ] def t:T x def u:T y (canon t) eq (canon u)	ERROR:the value nests deeper than 10000 levels	two values of such a type that differ past the bound have no canon — so not one
 
+# A Micron kind's field typed Map holds any map — a flex map that holds the
+# Micron among them — and a Patrun's rule holds any value. The family's
+# print, equality and order, and the Patrun's print, read what the value
+# holds on the walk that reached it. (Until 2026-12-04 a Micron or a Patrun
+# that held itself this way was the end of the process when it was printed,
+# compared or ordered.)
+def Baron refine Micron {foo:Map} def m (flex {a:1}) def b (make Baron {foo:m}) m set 'b' b drop m.b.foo.a	1	a Micron whose field holds a flex map that holds the Micron: it is read as deep as a program asks
+def Baron refine Micron {foo:Map} def m (flex {a:1}) def b (make Baron {foo:m}) m set 'b' b drop do [print b] error [dot code]	evaluation_limit/q	…it has no end, so `print` raises
+def Baron refine Micron {foo:Map} def m (flex {a:1}) def b (make Baron {foo:m}) m set 'b' b drop do [canon b] error [dot code]	evaluation_limit/q	…and so does `canon`
+def Baron refine Micron {foo:Map} def m (flex {a:1}) def b (make Baron {foo:m}) m set 'b' b drop b deq b	ERROR:the value nests deeper than 10000 levels	…and `deq`
+def Baron refine Micron {foo:Map} def m (flex {a:1}) def b (make Baron {foo:m}) m set 'b' b drop def n (flex {a:1}) def c (make Baron {foo:n}) n set 'c' c drop b cmp c	ERROR:the value nests deeper than 10000 levels	…and `cmp`, which orders a kind by its text
+def Baron refine Micron {foo:Map} behave truthy/q (fn [[x:Baron] [Boolean] [true]]) def m (flex {a:1}) def b (make Baron {foo:m}) m set 'b' b drop def n (flex {a:1}) def c (make Baron {foo:n}) n set 'c' c drop b cmp c	ERROR:the value nests deeper than 10000 levels	…through a `behave` slot as well
+def Baron refine Micron {foo:Map} def b (make Baron {foo:{a:1}}) def c (make Baron {foo:{a:2}}) b cmp c	-1	a Micron that holds no such map orders by its text as before
+def Baron refine Micron {foo:Map} behave truthy/q (fn [[x:Baron] [Boolean] [true]]) def b (make Baron {foo:{a:1}}) def c (make Baron {foo:{a:2}}) b cmp c	-1	…through a `behave` slot as well
+def p (patrun Any) def m (flex {a:1}) add {cmd:'x'} m p m set 'p' p drop (find {cmd:'x'} p).a	1	a Patrun whose rule holds a flex map that holds the Patrun still matches
+def p (patrun Any) def m (flex {a:1}) add {cmd:'x'} m p m set 'p' p drop do [print p] error [dot code]	evaluation_limit/q	…and its print raises
+
 # The unifier walks a pair on one count too: `unify`, `is`, `tand`, `tall`
 # and `case` answer for a pair at the bound and raise for one past it —
 # never a verdict made up at the limit. (Until 2026-12-04 a map that holds

@@ -121,17 +121,17 @@ func TestMakeCidron(t *testing.T) {
 	}
 	// Ordering: family, address, prefix.
 	lt := func(a, b string) {
-		if compareCidrons(mkLeaf(t, TCidron, makeCidron, a), mkLeaf(t, TCidron, makeCidron, b)) != -1 {
+		if compareCidrons(&ValueWalk{}, mkLeaf(t, TCidron, makeCidron, a), mkLeaf(t, TCidron, makeCidron, b)) != -1 {
 			t.Errorf("cidron %q < %q failed", a, b)
 		}
 	}
 	lt("10.0.0.0/8", "10.0.0.0/16")
 	lt("10.0.0.0/8", "10.0.1.0/24")
 	lt("10.0.0.0/8", "2001:db8::/32")
-	if compareCidrons(mkLeaf(t, TCidron, makeCidron, "10.0.0.0/8"), mkLeaf(t, TCidron, makeCidron, "10.0.0.0/8")) != 0 {
+	if compareCidrons(&ValueWalk{}, mkLeaf(t, TCidron, makeCidron, "10.0.0.0/8"), mkLeaf(t, TCidron, makeCidron, "10.0.0.0/8")) != 0 {
 		t.Error("equal cidron cmp != 0")
 	}
-	if compareCidrons(NewInteger(1), NewInteger(2)) == 0 {
+	if compareCidrons(&ValueWalk{}, NewInteger(1), NewInteger(2)) == 0 {
 		t.Error("non-payload cidron fallback returned equal")
 	}
 }
@@ -273,16 +273,16 @@ func TestMakeColoron(t *testing.T) {
 	}
 	// Ordering by channel tuple.
 	lt := func(a, b string) {
-		if compareColorons(mkLeaf(t, TColoron, makeColoron, a), mkLeaf(t, TColoron, makeColoron, b)) != -1 {
+		if compareColorons(&ValueWalk{}, mkLeaf(t, TColoron, makeColoron, a), mkLeaf(t, TColoron, makeColoron, b)) != -1 {
 			t.Errorf("coloron %q < %q failed", a, b)
 		}
 	}
 	lt("#ff0000", "#ff0001")
 	lt("#00000010", "#ff000000")
-	if compareColorons(mkLeaf(t, TColoron, makeColoron, "#112233"), mkLeaf(t, TColoron, makeColoron, "#112233")) != 0 {
+	if compareColorons(&ValueWalk{}, mkLeaf(t, TColoron, makeColoron, "#112233"), mkLeaf(t, TColoron, makeColoron, "#112233")) != 0 {
 		t.Error("equal coloron cmp != 0")
 	}
-	if compareColorons(NewInteger(1), NewInteger(2)) == 0 {
+	if compareColorons(&ValueWalk{}, NewInteger(1), NewInteger(2)) == 0 {
 		t.Error("non-payload coloron fallback equal")
 	}
 	// Helper edge cases.
@@ -445,17 +445,17 @@ func TestMakeQion(t *testing.T) {
 	}
 	// Ordering: code then magnitude.
 	lt := func(a, b string) {
-		if compareQions(mkLeaf(t, TQion, makeQion, a), mkLeaf(t, TQion, makeQion, b)) != -1 {
+		if compareQions(&ValueWalk{}, mkLeaf(t, TQion, makeQion, a), mkLeaf(t, TQion, makeQion, b)) != -1 {
 			t.Errorf("qion %q < %q failed", a, b)
 		}
 	}
 	lt("USD 9.00", "USD 100.00")
 	lt("USD -3.05", "USD 0.00")
 	lt("EUR 100.00", "USD 1.00")
-	if compareQions(mkLeaf(t, TQion, makeQion, "USD 1.00"), mkLeaf(t, TQion, makeQion, "USD 1.00")) != 0 {
+	if compareQions(&ValueWalk{}, mkLeaf(t, TQion, makeQion, "USD 1.00"), mkLeaf(t, TQion, makeQion, "USD 1.00")) != 0 {
 		t.Error("equal qion cmp != 0")
 	}
-	if compareQions(NewInteger(1), NewInteger(2)) == 0 {
+	if compareQions(&ValueWalk{}, NewInteger(1), NewInteger(2)) == 0 {
 		t.Error("non-payload qion fallback equal")
 	}
 	if isThreeLetters("us") || isThreeLetters("USDD") || isThreeLetters("US1") {
@@ -531,7 +531,7 @@ func TestMicronLeafDefensivePayloads(t *testing.T) {
 	if _, ok := cidronPrefixOf(badCidron); ok {
 		t.Error("garbage cidr parsed")
 	}
-	_ = compareCidrons(badCidron, badCidron) // exercises the fallback path
+	_ = compareCidrons(&ValueWalk{}, badCidron, badCidron) // exercises the fallback path
 
 	// Macon: a payload whose stored addr no longer parses → maconBytes
 	// fails → the derived properties miss.
@@ -570,7 +570,7 @@ func TestMicronLeafDefensivePayloads(t *testing.T) {
 		t.Error("bad-amount qion units present")
 	}
 	good := mkLeaf(t, TQion, makeQion, "USD 1.00")
-	_ = compareQions(badQion, good) // same code, bad amount → CompareValues fallback
+	_ = compareQions(&ValueWalk{}, badQion, good) // same code, bad amount → CompareValues fallback
 
 	// Qion payload missing its amount entirely → render is code-only,
 	// units/negative miss.
@@ -584,7 +584,7 @@ func TestMicronLeafDefensivePayloads(t *testing.T) {
 	if _, ok := MicronProperty(noAmt, "negative"); ok {
 		t.Error("no-amount qion negative present")
 	}
-	_ = compareQions(noAmt, good) // one side missing amount → fallback
+	_ = compareQions(&ValueWalk{}, noAmt, good) // one side missing amount → fallback
 }
 
 func fieldsOf(t *testing.T, v Value) *OrderedMap {
@@ -627,7 +627,7 @@ func TestQionInfiniteAmountHasNoUnits(t *testing.T) {
 	if n, _ := AsInteger(prop(t, mkLeaf(t, TQion, makeQion, "USD 1.50"), "units")); n != 150 {
 		t.Errorf("finite qion units = %d, want 150", n)
 	}
-	if compareQions(mkLeaf(t, TQion, makeQion, "USD 1.00"), mkLeaf(t, TQion, makeQion, "USD 2.00")) != -1 {
+	if compareQions(&ValueWalk{}, mkLeaf(t, TQion, makeQion, "USD 1.00"), mkLeaf(t, TQion, makeQion, "USD 2.00")) != -1 {
 		t.Error("finite same-code qions must order by amount")
 	}
 }

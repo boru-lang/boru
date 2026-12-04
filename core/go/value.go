@@ -4081,8 +4081,9 @@ func (w *render) strDefault(v Value) string {
 		// to the %v branch and render the payload struct. The render
 		// itself is family content, reached through the bridge the
 		// content layer installs at init; with no content layer linked
-		// the guard falls through to the generic arms below.
-		return micronRenderBridge(v)
+		// the guard falls through to the generic arms below. It renders
+		// the fields on this walk's count.
+		return w.walkText(func(vw *ValueWalk) string { return micronRenderBridge(vw, v) })
 	// TList rendering moved to listFormatBehavior in
 	// coretype_list_map_behaviors.go (Step 10). The top-of-function
 	// Behavior dispatch routes List values there.

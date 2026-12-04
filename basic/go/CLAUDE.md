@@ -114,7 +114,12 @@ itself (a slot). It is not a reason to add a dependency edge.
     by `Register` here, lang's `Register`, module sub-registries,
     and the engspec fixture set), the `SubtypeNamer` /
     `MicronSubtypeMinter` Behavior capabilities, and the render
-    bridge.
+    bridge. A user kind's field typed Map, List or Any holds any value,
+    the Micron itself among them, so the family's print and order read
+    the fields as steps of the walk that reached the value
+    (`core.WalkFormatter`, `core.WalkComparer`; the bridge takes the
+    walk too), and its equality is the kernel's own
+    (`core.EqualDelegating`) — never a count of their own (NUR535).
   - `types_bytes.go` — `Scalar/Bytes` (1009): registration,
     Behavior (render/equality/ordering/size/const-bake), the Go
     bridge wiring, and the constructor/unwrapper pair. The bytes
@@ -123,7 +128,9 @@ itself (a slot). It is not a reason to add a dependency edge.
     (5007), `Ideal/Service` (5008): identity + Behavior shells.
     The patrun matcher and service state stay in lang with their
     words and implement the `PatrunFormatter`/`ServiceFormatter`
-    delegation interfaces — never an upward import.
+    delegation interfaces — never an upward import. A Patrun's rule
+    values are any value, so `FormatPatrun` renders them on the walk
+    it is handed (`core.ValueWalk`).
   - `types_timer.go` — the Timeout/Interval handle constructors and
     Behaviors (module-minted types, former FixedIDs retired).
   - `types_resource.go` — the `Resource`/`Entity` definitions.

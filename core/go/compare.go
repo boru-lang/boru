@@ -51,6 +51,23 @@ func CompareValues(a, b Value) (int, error) {
 // it is (depthWalk, value_depth.go).
 type cmpWalk struct{ depthWalk }
 
+// compareBy orders a and b as the Comparer c does: on the walk's count
+// where c reads values the pair holds (WalkComparer). Where that reading
+// stopped at the bound the pair has no order: the refusal, and the walk is
+// over.
+func (w *depthWalk) compareBy(c Comparer, a, b Value) (int, error) {
+	wc, ok := c.(WalkComparer)
+	if !ok {
+		return c.Compare(a, b)
+	}
+	vw := w.valueWalk()
+	n, err := wc.CompareWalk(&vw, a, b)
+	if w.carry(&vw) {
+		return 0, ValueTooDeep("")
+	}
+	return n, err
+}
+
 // in is CompareValues for a pair one level down — two elements, the values
 // at one key.
 func (w *cmpWalk) in(a, b Value) (int, error) {
@@ -102,7 +119,7 @@ func (w *cmpWalk) classified(a, b Value) (n int, viaFamily bool, err error) {
 		if !ok {
 			continue
 		}
-		res, e := cmp.Compare(a, b)
+		res, e := w.compareBy(cmp, a, b)
 		if errors.Is(e, ErrNoComparer) {
 			// Wrapper Behavior signalled "I satisfy Comparer
 			// structurally but have no body installed" (DepScalar
@@ -310,7 +327,7 @@ func (w *eqWalk) scalarSemanticEqual(a, b Value) (equal, handled bool) {
 			!lca.Equal(TScalar) && lca.ConformsTo(TScalar) &&
 			(lca.Equal(a.Parent()) || lca.Equal(b.Parent())) {
 			if cmp, ok := lca.Behavior().(Comparer); ok {
-				if res, e := cmp.Compare(a, b); e == nil {
+				if res, e := w.compareBy(cmp, a, b); e == nil {
 					return res == 0, true
 				}
 			}

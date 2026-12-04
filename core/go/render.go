@@ -179,10 +179,15 @@ func (w *render) strBy(b TypeBehavior, v Value) string {
 }
 
 // leafText is v's text from a Behavior no route reads: its own Format,
-// called as it is. One whose Format runs code that can be refused at the
-// bound says so (StrictFormatter), and the refusal stops the walk — the
-// text Format would give in its place is not the value's.
+// called as it is. One whose Format renders values v holds says so
+// (WalkFormatter), and renders them on the walk's count. One whose Format
+// runs code that can be refused at the bound says so (StrictFormatter), and
+// the refusal stops the walk — the text Format would give in its place is
+// not the value's.
 func (w *render) leafText(b TypeBehavior, v Value) string {
+	if wf, ok := b.(WalkFormatter); ok {
+		return w.walkText(func(vw *ValueWalk) string { return wf.FormatWalk(vw, v) })
+	}
 	if sf, ok := b.(StrictFormatter); ok {
 		s, err := sf.FormatStrict(v)
 		if err != nil {
@@ -192,6 +197,20 @@ func (w *render) leafText(b TypeBehavior, v Value) string {
 		return s
 	}
 	return b.Format(v)
+}
+
+// walkText is text a Behavior from outside the kernel renders on this
+// walk's count (WalkFormatter, the Micron render bridge): f is handed a
+// ValueWalk at the depth the walk has reached, the value's own, and where
+// f's rendering stopped the walk stops with it — the text is not the
+// value's.
+func (w *render) walkText(f func(*ValueWalk) string) string {
+	vw := w.valueWalk()
+	s := f(&vw)
+	if w.carry(&vw) {
+		return ""
+	}
+	return s
 }
 
 // renderWithin is a render that continues the count of the walk w: a walk

@@ -82,7 +82,9 @@ func requireMicronName(name string) error {
 //
 //   - Match: nominal (embedded default — ConformsTo).
 //   - Equal: content — Pathon by segments+abs, MicronPayload by field
-//     map.
+//     map. That is the kernel's own equality for the two payloads, so the
+//     family says its Equal is the default's (core.EqualDelegating) and a
+//     walk compares the fields on its count.
 //   - Compare: family order. A leaf instance resolves against its own
 //     kind (Pathon keeps the verbatim comparePathons ordering; other
 //     kinds order by canonical render); the root opts out for
@@ -91,6 +93,13 @@ func requireMicronName(name string) error {
 //   - Format: canonical render (Emailon → address, Urlon → href, user
 //     kinds → field-map render); Pathon delegates to the kernel
 //     default (segments join).
+//
+// A user kind's field typed Map, List or Any holds any value, the Micron
+// itself among them (through a flex map). So the render and the order a
+// walk asks of the family are steps of that walk — FormatWalk and
+// CompareWalk (core.WalkFormatter, core.WalkComparer) render the fields on
+// its count — and Format and Compare, called from outside any walk, start
+// one at the value (NUR535).
 type micronBehavior struct {
 	kind *Type
 	// info is the field schema for user-minted kinds (set by
@@ -102,9 +111,22 @@ type micronBehavior struct {
 
 func (micronBehavior) Match(v Value, t *Type) bool { return core.DefaultBehavior.Match(v, t) }
 
-func (micronBehavior) Format(v Value) string {
+// Format is FormatWalk on a walk started at v: past core.MaxValueDepth the
+// text is the marker for the whole value.
+func (mb micronBehavior) Format(v Value) string {
+	var w ValueWalk
+	s := mb.FormatWalk(&w, v)
+	if w.Over() {
+		return core.ValueTooDeepText()
+	}
+	return s
+}
+
+// FormatWalk is the family's text for v as a step of the walk w, at v's
+// depth (core.WalkFormatter): a field is a level below its Micron.
+func (micronBehavior) FormatWalk(w *ValueWalk, v Value) string {
 	if IsMicronValue(v) {
-		return micronRender(v)
+		return micronRender(w, v)
 	}
 	if info, ok := v.Data().(MicronTypeInfo); ok {
 		// A type body renders as its bound name; an anonymous body
@@ -112,28 +134,31 @@ func (micronBehavior) Format(v Value) string {
 		if info.Name != "" {
 			return info.Name
 		}
-		return "Micron " + NewMap(info.Fields).String()
+		return "Micron " + w.Text(NewMap(info.Fields))
 	}
+	// A Pathon: its segments joined, the kernel's text for it, which reads
+	// no value inside it.
 	return core.DefaultBehavior.Format(v)
 }
 
-func (micronBehavior) Equal(a, b Value) bool {
-	if ap, ok := a.Data().(PathonPayload); ok {
-		if bp, ok := b.Data().(PathonPayload); ok {
-			return PathonContentEqual(ap.Info, bp.Info)
-		}
-		return false
-	}
-	if am, ok := a.Data().(MicronPayload); ok {
-		if bm, ok := b.Data().(MicronPayload); ok {
-			return core.MicronFieldsEqual(am.Fields, bm.Fields)
-		}
-		return false
-	}
-	return core.DefaultBehavior.Equal(a, b)
+// Equal is the kernel's equality, whose arms for a Micron's field map and a
+// Pathon's segments are the family's content equality.
+func (micronBehavior) Equal(a, b Value) bool { return core.DefaultBehavior.Equal(a, b) }
+
+// DelegatesEqualTo says Equal is the kernel default's (core.EqualDelegating),
+// so a walk comparing two Microns compares their fields on its own count.
+func (micronBehavior) DelegatesEqualTo() TypeBehavior { return core.DefaultBehavior }
+
+// Compare is CompareWalk on a walk started at the pair.
+func (mb micronBehavior) Compare(a, b Value) (int, error) {
+	var w ValueWalk
+	return mb.CompareWalk(&w, a, b)
 }
 
-func (mb micronBehavior) Compare(a, b Value) (int, error) {
+// CompareWalk orders a and b as a step of the walk w (core.WalkComparer): a
+// kind ordered by its text renders it on w's count, and where that render
+// stopped at the bound the pair has no order — the refusal.
+func (mb micronBehavior) CompareWalk(w *ValueWalk, a, b Value) (int, error) {
 	// Type-literal-first rule, inside the family only (the cross-family
 	// scalar catch-all on TScalar stays Rank-only).
 	if c, ok := core.LitVsConcreteOrder(a, b); ok {
@@ -154,36 +179,45 @@ func (mb micronBehavior) Compare(a, b Value) (int, error) {
 	if mb.kind.ConformsTo(TPathon) {
 		return core.ComparePathons(a, b), nil
 	}
-	if mb.kind.ConformsTo(TSemveron) {
-		return compareSemverons(a, b), nil
+	var n int
+	switch {
+	case mb.kind.ConformsTo(TSemveron):
+		n = compareSemverons(w, a, b)
+	case mb.kind.ConformsTo(TCidron):
+		n = compareCidrons(w, a, b)
+	case mb.kind.ConformsTo(TColoron):
+		n = compareColorons(w, a, b)
+	case mb.kind.ConformsTo(TQion):
+		n = compareQions(w, a, b)
+	default:
+		n = strings.Compare(micronCompareKey(w, a), micronCompareKey(w, b))
 	}
-	if mb.kind.ConformsTo(TCidron) {
-		return compareCidrons(a, b), nil
+	if w.Over() {
+		return 0, ValueTooDeep("")
 	}
-	if mb.kind.ConformsTo(TColoron) {
-		return compareColorons(a, b), nil
-	}
-	if mb.kind.ConformsTo(TQion) {
-		return compareQions(a, b), nil
-	}
-	return strings.Compare(micronCompareKey(a), micronCompareKey(b)), nil
+	return n, nil
 }
 
 // micronCompareKey is the ordering key for non-Pathon Micron leaves:
 // the canonical render, computed directly (not via the receiver's
 // Behavior walk, which a newtype's wrapper Behavior would reroute) so
-// newtype-vs-base pairs with equal content compare equal.
-func micronCompareKey(v Value) string {
+// newtype-vs-base pairs with equal content compare equal. It is rendered
+// as a step of the walk w, and so is the canon a value without a Micron
+// payload keys by.
+func micronCompareKey(w *ValueWalk, v Value) string {
 	if IsMicronValue(v) {
-		return micronRender(v)
+		return micronRender(w, v)
 	}
-	return CanonValue(v)
+	return w.Canon(v)
 }
 
 // micronRender is the canonical render for MicronPayload instances:
 // Emailon → the address (user@host), Urlon → the href, user kinds →
-// the field-map render. Also the Compare key for non-Pathon leaves.
-func micronRender(v Value) string {
+// the field-map render. Also the Compare key for non-Pathon leaves. It
+// renders as a step of the walk w, at v's depth: a user kind's fields, a
+// level below it, are rendered on w's count (ValueWalk.Text), so a field
+// that holds the Micron is refused at the bound with the rest of the walk.
+func micronRender(w *ValueWalk, v Value) string {
 	fields, err := AsMicronFields(v)
 	if err != nil {
 		return core.DefaultBehavior.Format(v)
@@ -212,7 +246,7 @@ func micronRender(v Value) string {
 	case v.Parent().ConformsTo(TPhonon):
 		return "+" + micronFieldString(fields, "digits")
 	default:
-		return NewMap(fields).String()
+		return w.Text(NewMap(fields))
 	}
 }
 
@@ -1049,12 +1083,14 @@ func micronFieldInt(fields *OrderedMap, key string) int64 {
 // above a shorter prefix). Build metadata does not affect precedence
 // per the spec, but a final ASCII tiebreak on build keeps the order a
 // strict total order consistent with content equality (two Semverons
-// are equal iff their canonical renders match).
-func compareSemverons(a, b Value) int {
+// are equal iff their canonical renders match). A pair it cannot read
+// falls to micronCompareKey, on the walk w's count — as do the other
+// built-in kinds' orders below.
+func compareSemverons(w *ValueWalk, a, b Value) int {
 	af, aerr := AsMicronFields(a)
 	bf, berr := AsMicronFields(b)
 	if aerr != nil || berr != nil {
-		return strings.Compare(micronCompareKey(a), micronCompareKey(b))
+		return strings.Compare(micronCompareKey(w, a), micronCompareKey(w, b))
 	}
 	for _, k := range []string{"major", "minor", "patch"} {
 		if c := cmpInt64(micronFieldInt(af, k), micronFieldInt(bf, k)); c != 0 {
@@ -1272,11 +1308,11 @@ func cidronPrefixOf(v Value) (netip.Prefix, bool) {
 // then network address ascending, then prefix length ascending (the
 // larger, less-specific block first). netip.Addr.Compare already orders
 // the v4 family below the v6 family.
-func compareCidrons(a, b Value) int {
+func compareCidrons(w *ValueWalk, a, b Value) int {
 	pa, oka := cidronPrefixOf(a)
 	pb, okb := cidronPrefixOf(b)
 	if !oka || !okb {
-		return strings.Compare(micronCompareKey(a), micronCompareKey(b))
+		return strings.Compare(micronCompareKey(w, a), micronCompareKey(w, b))
 	}
 	if c := pa.Addr().Compare(pb.Addr()); c != 0 {
 		return c
@@ -1600,11 +1636,11 @@ func coloronCSS(fields *OrderedMap) string {
 }
 
 // compareColorons orders colours by the (r,g,b,a) channel tuple.
-func compareColorons(a, b Value) int {
+func compareColorons(w *ValueWalk, a, b Value) int {
 	af, aerr := AsMicronFields(a)
 	bf, berr := AsMicronFields(b)
 	if aerr != nil || berr != nil {
-		return strings.Compare(micronCompareKey(a), micronCompareKey(b))
+		return strings.Compare(micronCompareKey(w, a), micronCompareKey(w, b))
 	}
 	for _, k := range []string{"r", "g", "b", "a"} {
 		if c := cmpInt64(micronFieldInt(af, k), micronFieldInt(bf, k)); c != 0 {
@@ -1977,11 +2013,11 @@ func qionUnits(fields *OrderedMap) (Value, bool) {
 
 // compareQions orders money by currency code (lexical) then, within the
 // same code, by exact decimal magnitude.
-func compareQions(a, b Value) int {
+func compareQions(w *ValueWalk, a, b Value) int {
 	af, aerr := AsMicronFields(a)
 	bf, berr := AsMicronFields(b)
 	if aerr != nil || berr != nil {
-		return strings.Compare(micronCompareKey(a), micronCompareKey(b))
+		return strings.Compare(micronCompareKey(w, a), micronCompareKey(w, b))
 	}
 	if c := strings.Compare(micronFieldString(af, "code"), micronFieldString(bf, "code")); c != 0 {
 		return c
@@ -1989,11 +2025,11 @@ func compareQions(a, b Value) int {
 	amtA, okA := af.Get("amount")
 	amtB, okB := bf.Get("amount")
 	if !okA || !okB {
-		return strings.Compare(micronCompareKey(a), micronCompareKey(b))
+		return strings.Compare(micronCompareKey(w, a), micronCompareKey(w, b))
 	}
 	c, err := CompareValues(amtA, amtB)
 	if err != nil { //covergate:allow Qion: CompareValues over two stored BigDecimal amounts never errors (cross-family pairs fall back to Rank, not error) (§kernel)
-		return strings.Compare(micronCompareKey(a), micronCompareKey(b))
+		return strings.Compare(micronCompareKey(w, a), micronCompareKey(w, b))
 	}
 	return c
 }

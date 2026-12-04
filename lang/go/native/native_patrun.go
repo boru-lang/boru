@@ -395,7 +395,12 @@ func patrunOptBool(opts Value, key string) (bool, error) {
 // insertion order — the delegation seam basic.PatrunBehavior formats
 // through (the type identity and Behavior shell moved to basic/go with
 // the Ideal/Patrun registration; the matcher stays here with the words).
-func (m *patrunMatcher) FormatPatrun() string {
+// A rule's value is any value, the Patrun itself among them through a flex
+// map: each is rendered as ValToString renders it, a level below the
+// Patrun, as a step of the walk w that reached it, and past
+// core.MaxValueDepth the walk is over — the text is then not the Patrun's,
+// and the walk refuses it.
+func (m *patrunMatcher) FormatPatrun(w *core.ValueWalk) string {
 	if len(m.order) == 0 {
 		return "Patrun()"
 	}
@@ -408,7 +413,11 @@ func (m *patrunMatcher) FormatPatrun() string {
 		rule := m.side[sig]
 		b.WriteString(rule.disp)
 		b.WriteString(" -> ")
-		b.WriteString(ValToString(rule.val))
+		if !w.Enter() {
+			return ""
+		}
+		b.WriteString(w.ValToString(rule.val))
+		w.Leave()
 	}
 	b.WriteByte(')')
 	return b.String()

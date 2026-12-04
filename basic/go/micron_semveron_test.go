@@ -163,10 +163,10 @@ func TestSemveronOrdering(t *testing.T) {
 		return out[0]
 	}
 	lt := func(a, b string) {
-		if c := compareSemverons(mk(a), mk(b)); c != -1 {
+		if c := compareSemverons(&ValueWalk{}, mk(a), mk(b)); c != -1 {
 			t.Errorf("%s cmp %s = %d, want -1", a, b, c)
 		}
-		if c := compareSemverons(mk(b), mk(a)); c != 1 {
+		if c := compareSemverons(&ValueWalk{}, mk(b), mk(a)); c != 1 {
 			t.Errorf("%s cmp %s = %d, want 1 (reverse)", b, a, c)
 		}
 	}
@@ -187,7 +187,7 @@ func TestSemveronOrdering(t *testing.T) {
 	lt("1.2.3", "1.2.3+b")      // build tiebreak (absent < present)
 
 	// Equal renders compare equal.
-	if c := compareSemverons(mk("1.2.3-rc.1+b"), mk("1.2.3-rc.1+b")); c != 0 {
+	if c := compareSemverons(&ValueWalk{}, mk("1.2.3-rc.1+b"), mk("1.2.3-rc.1+b")); c != 0 {
 		t.Errorf("equal semvers cmp = %d, want 0", c)
 	}
 
@@ -226,7 +226,7 @@ func TestSemveronOrdering(t *testing.T) {
 
 	// compareSemverons falls back to the canonical-key lex when a side is
 	// not a Semveron payload (defensive — never happens via the Comparer).
-	if compareSemverons(NewInteger(1), NewInteger(2)) == 0 {
+	if compareSemverons(&ValueWalk{}, NewInteger(1), NewInteger(2)) == 0 {
 		t.Error("non-payload fallback returned equal")
 	}
 
