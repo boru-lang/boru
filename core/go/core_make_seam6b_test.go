@@ -139,7 +139,7 @@ func TestS6b0FreshenDefaultNilStorePayload(t *testing.T) {
 	// A typed-nil *StoreInstanceInfo payload: IsStore matches, AsStore
 	// yields a nil pointer — FreshenDefault must return v unchanged.
 	v := Value{d: &Datum{Parent: TStore, Data: (*StoreInstanceInfo)(nil)}}
-	out := FreshenDefault(v)
+	out := freshened(t, v)
 	if out.Data() != v.Data() {
 		t.Error("nil store payload must pass through unchanged")
 	}
@@ -149,7 +149,7 @@ func TestS6b0FreshenDefaultNilBackedFlexList(t *testing.T) {
 	// NewFlexList(nil) has a nil element store: the list arm's IsNil
 	// guard returns the value unchanged.
 	v := NewFlexList(nil)
-	out := FreshenDefault(v)
+	out := freshened(t, v)
 	if out.Data() != v.Data() {
 		t.Error("nil-backed flex list must pass through unchanged")
 	}
@@ -159,7 +159,7 @@ func TestS6b0FreshenDefaultFlexMapCopies(t *testing.T) {
 	m := NewOrderedMap()
 	m.Set("k", NewInteger(3))
 	v := NewFlexMap(m)
-	out := FreshenDefault(v)
+	out := freshened(t, v)
 	if out.Data() == v.Data() {
 		t.Fatal("flex map default must be freshened to a new payload")
 	}

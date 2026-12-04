@@ -1536,8 +1536,12 @@ func getNodeReturns(args []Value, r *Registry) []Value {
 	if IsConcrete(&val) && (val.Parent().ConformsTo(TList) || val.Parent().ConformsTo(TMap)) {
 		if _, flex := val.Data().(*FlexListData); flex || IsFlexMap(val) {
 			// A flex member's store is shared by design: the fold reads an
-			// instance of its own.
-			return []Value{CloneValue(val)}
+			// instance of its own — and the member's carrier when it has no
+			// copy, nested past the depth bound.
+			if cloned, err := CloneValue(val); err == nil {
+				return []Value{cloned}
+			}
+			return []Value{elementReadCarrier(val)}
 		}
 		// The stored container itself, under an identity of its own: its
 		// elements are shared (value semantics), so nothing is copied.

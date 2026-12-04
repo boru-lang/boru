@@ -378,7 +378,7 @@ func TestCloneWeakData(t *testing.T) {
 func TestCloneValueWeakArms(t *testing.T) {
 	wm, wd := freshWeakMap()
 	wd.SetValue("n", NewInteger(1))
-	cl := CloneValue(wm)
+	cl := cloned(t, wm)
 	if !IsWeakFlexMap(cl) {
 		t.Fatalf("clone changed kind: %s", cl.Parent().String())
 	}
@@ -387,27 +387,27 @@ func TestCloneValueWeakArms(t *testing.T) {
 	}
 	// Shared payload appears once (seen-cache) inside one clone call.
 	pair := NewList([]Value{wm, wm})
-	cp := CloneValue(pair)
+	cp := cloned(t, pair)
 	lst, _ := AsList(cp)
 	if !sameContainer(lst.Get(0).Data(), lst.Get(1).Data()) {
 		t.Fatal("seen-cache miss: one payload cloned twice")
 	}
 	wlv := NewWeakFlexList()
 	wlv.Data().(*WeakFlexListData).Append(NewInteger(1))
-	if !IsWeakFlexList(CloneValue(wlv)) {
+	if !IsWeakFlexList(cloned(t, wlv)) {
 		t.Fatal("list clone changed kind")
 	}
 	lp := NewList([]Value{wlv, wlv})
-	lc, _ := AsList(CloneValue(lp))
+	lc, _ := AsList(cloned(t, lp))
 	if !sameContainer(lc.Get(0).Data(), lc.Get(1).Data()) {
 		t.Fatal("list seen-cache miss")
 	}
 	wxv := NewWeakFlexXml("t")
-	if !IsWeakFlexXml(CloneValue(wxv)) {
+	if !IsWeakFlexXml(cloned(t, wxv)) {
 		t.Fatal("xml clone changed kind")
 	}
 	xp := NewList([]Value{wxv, wxv})
-	xc, _ := AsList(CloneValue(xp))
+	xc, _ := AsList(cloned(t, xp))
 	if !sameContainer(xc.Get(0).Data(), xc.Get(1).Data()) {
 		t.Fatal("xml seen-cache miss")
 	}
@@ -416,7 +416,7 @@ func TestCloneValueWeakArms(t *testing.T) {
 func TestFreshenDefaultWeakArm(t *testing.T) {
 	wm, wd := freshWeakMap()
 	wd.SetValue("n", NewInteger(1))
-	fr := FreshenDefault(wm)
+	fr := freshened(t, wm)
 	if !IsWeakFlexMap(fr) {
 		t.Fatalf("freshen changed kind: %s", fr.Parent().String())
 	}
@@ -425,19 +425,19 @@ func TestFreshenDefaultWeakArm(t *testing.T) {
 	}
 	wl := NewWeakFlexList()
 	wl.Data().(*WeakFlexListData).Append(NewInteger(1))
-	if !IsWeakFlexList(FreshenDefault(wl)) {
+	if !IsWeakFlexList(freshened(t, wl)) {
 		t.Fatal("list freshen changed kind")
 	}
 	wx := NewWeakFlexXml("t")
 	wx.Data().(*WeakFlexXmlData).SetAttr("a", NewInteger(1))
-	fx := FreshenDefault(wx)
+	fx := freshened(t, wx)
 	if !IsWeakFlexXml(fx) {
 		t.Fatal("xml freshen changed kind")
 	}
 	if fx.Data().(*WeakFlexXmlData).Attr.Len() != 1 {
 		t.Fatal("xml freshen lost attrs")
 	}
-	if m := freshenAttrMap(nil); m == nil || m.Len() != 0 {
+	if m := (&freshener{}).freshenAttrMap(nil); m == nil || m.Len() != 0 {
 		t.Fatal("freshenAttrMap nil arm")
 	}
 }

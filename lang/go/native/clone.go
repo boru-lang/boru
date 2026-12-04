@@ -15,8 +15,15 @@ package native
 //
 // The "clone" word is registered via the consolidated Natives slice in
 // natives.go.
+//
+// A value nested past the kernel's depth bound has no copy to finish:
+// CloneValue's `evaluation_limit` refusal is the word's error.
 func cloneHandler(args []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
-	return []Value{CloneValue(args[0])}, nil
+	cloned, err := CloneValue(args[0])
+	if err != nil {
+		return nil, err
+	}
+	return []Value{cloned}, nil
 }
 
 // cloneReturnsFn types `clone` as the SAME type as its input — CloneValue

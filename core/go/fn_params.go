@@ -792,7 +792,10 @@ func ResolveSigType(r *Registry, v Value) (*Type, *Value, error) {
 		// An INLINE record pattern (`o:{pretty:Boolean}`) resolves its
 		// field type words here, where the named spelling's `record`
 		// dispatch already resolved them (ResolveSigRecordFields).
-		resolved := ResolveSigRecordFields(r, v)
+		resolved, err := ResolveSigRecordFields(r, v)
+		if err != nil {
+			return nil, nil, err
+		}
 		return TMap, &resolved, nil
 	}
 	if v.Parent().Equal(TList) {

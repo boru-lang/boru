@@ -374,7 +374,7 @@ func TestFreshenDefaultCopiesSharedMutables(t *testing.T) {
 	if containsSharedMutable(plain) {
 		t.Fatal("a plain int list must NOT read as a shared mutable")
 	}
-	same := FreshenDefault(plain)
+	same := freshened(t, plain)
 	if got := same.String(); got != plain.String() {
 		t.Errorf("plain list changed by FreshenDefault: %v", got)
 	}
@@ -388,7 +388,7 @@ func TestFreshenDefaultCopiesSharedMutables(t *testing.T) {
 	}
 	si.Data["k"] = NewInteger(1)
 	orig := NewList([]Value{store})
-	fresh := FreshenDefault(orig)
+	fresh := freshened(t, orig)
 	freshElems, _ := AsMutableList(fresh)
 	fsi, err := AsStore(freshElems[0])
 	if err != nil {
@@ -405,7 +405,7 @@ func TestFreshenDefaultCopiesSharedMutables(t *testing.T) {
 	fields := NewOrderedMap()
 	fields.Set("s", store)
 	inst := NewClassInstance(TClass, ClassInstanceInfo{Fields: fields})
-	fi := FreshenDefault(inst)
+	fi := freshened(t, inst)
 	oi, err := AsClassInstance(fi)
 	if err != nil {
 		t.Fatalf("freshened instance unreadable: %v", err)

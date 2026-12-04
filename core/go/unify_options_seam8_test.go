@@ -169,19 +169,19 @@ func TestW8FillConcreteOptionDefaults(t *testing.T) {
 	concreteOpts := w8opts(NewString("x"), NewInteger(1), NewString("y"), NewInteger(2))
 
 	// 1. Non-Options pattern → returned unchanged.
-	if out := FillConcreteOptionDefaults(NewInteger(0), mapOf(NewString("x"), NewInteger(9))); out.String() != mapOf(NewString("x"), NewInteger(9)).String() {
+	if out := optionsFilled(t, NewInteger(0), mapOf(NewString("x"), NewInteger(9))); out.String() != mapOf(NewString("x"), NewInteger(9)).String() {
 		t.Errorf("non-Options pattern should pass m through, got %s", out)
 	}
 	// 2. Options pattern with nil Fields → unchanged.
-	if out := FillConcreteOptionDefaults(NewOptionsType(nil), mapOf(NewString("x"), NewInteger(9))); out.String() != mapOf(NewString("x"), NewInteger(9)).String() {
+	if out := optionsFilled(t, NewOptionsType(nil), mapOf(NewString("x"), NewInteger(9))); out.String() != mapOf(NewString("x"), NewInteger(9)).String() {
 		t.Errorf("nil-Fields Options should pass m through, got %s", out)
 	}
 	// 3. m is not a plain map (AsMap nil) → unchanged.
-	if out := FillConcreteOptionDefaults(concreteOpts, NewInteger(5)); out.String() != "5" {
+	if out := optionsFilled(t, concreteOpts, NewInteger(5)); out.String() != "5" {
 		t.Errorf("non-map m should pass through, got %s", out)
 	}
 	// 4. One concrete default absent → materialized.
-	out := FillConcreteOptionDefaults(concreteOpts, mapOf(NewString("x"), NewInteger(10)))
+	out := optionsFilled(t, concreteOpts, mapOf(NewString("x"), NewInteger(10)))
 	if xv, ok := get(out, "x"); !ok {
 		t.Error("x should remain present")
 	} else if n, _ := AsInteger(xv); n != 10 {
@@ -194,7 +194,7 @@ func TestW8FillConcreteOptionDefaults(t *testing.T) {
 	}
 	// 5. All absent → every default materialized (covers filled-init once
 	// then reuse on the second fill).
-	out = FillConcreteOptionDefaults(concreteOpts, mapOf())
+	out = optionsFilled(t, concreteOpts, mapOf())
 	if xv, ok := get(out, "x"); !ok {
 		t.Error("x default should be materialized")
 	} else if n, _ := AsInteger(xv); n != 1 {
@@ -205,7 +205,7 @@ func TestW8FillConcreteOptionDefaults(t *testing.T) {
 	}
 	// 6. All present → returned unchanged (filled stays nil).
 	full := mapOf(NewString("x"), NewInteger(10), NewString("y"), NewInteger(20))
-	if out := FillConcreteOptionDefaults(concreteOpts, full); out.String() != full.String() {
+	if out := optionsFilled(t, concreteOpts, full); out.String() != full.String() {
 		t.Errorf("all-present should pass through, got %s", out)
 	}
 	// 7. Optional-only (T tor None) field → NOT materialized (no concrete
@@ -214,7 +214,7 @@ func TestW8FillConcreteOptionDefaults(t *testing.T) {
 		NewString("a"), NewDisjunct([]Value{NewTypeLiteral(TBoolean), NewTypeLiteral(TNone)}),
 		NewString("b"), NewTypeLiteral(TString),
 	)
-	out = FillConcreteOptionDefaults(optOpts, mapOf())
+	out = optionsFilled(t, optOpts, mapOf())
 	if _, ok := get(out, "a"); ok {
 		t.Error("None-union field must NOT be materialized")
 	}
@@ -230,8 +230,8 @@ func TestW8FillDefaultsMutableIsolation(t *testing.T) {
 	flexDefault := NewFlexMap(NewOrderedMap())
 	schema := w8opts(NewString("m"), flexDefault)
 
-	out1 := FillConcreteOptionDefaults(schema, NewMap(NewOrderedMap()))
-	out2 := FillConcreteOptionDefaults(schema, NewMap(NewOrderedMap()))
+	out1 := optionsFilled(t, schema, NewMap(NewOrderedMap()))
+	out2 := optionsFilled(t, schema, NewMap(NewOrderedMap()))
 
 	get := func(v Value, key string) Value {
 		m, _ := AsMap(v)
@@ -262,12 +262,12 @@ func TestW8FillDefaultsPreservesFlexMap(t *testing.T) {
 	schema := w8opts(NewString("x"), NewInteger(1))
 
 	// Plain-Map input → plain Map result.
-	plain := FillConcreteOptionDefaults(schema, NewMap(NewOrderedMap()))
+	plain := optionsFilled(t, schema, NewMap(NewOrderedMap()))
 	if plain.Parent().ConformsTo(TFlexMap) {
 		t.Error("plain Map input must not become a FlexMap")
 	}
 	// FlexMap input → FlexMap result (flavor preserved through the fill).
-	flexOut := FillConcreteOptionDefaults(schema, NewFlexMap(NewOrderedMap()))
+	flexOut := optionsFilled(t, schema, NewFlexMap(NewOrderedMap()))
 	if !flexOut.Parent().ConformsTo(TFlexMap) {
 		t.Errorf("FlexMap input lost its flavor: parent=%s", flexOut.Parent())
 	}

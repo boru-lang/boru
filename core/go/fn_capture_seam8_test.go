@@ -37,7 +37,7 @@ func TestW8WalkXmlTmplExprs(t *testing.T) {
 		},
 	}
 	seen := w8collectWords(func(cb func(WordInfo, Value)) {
-		walkXmlTmplExprs(tmpl, cb, nil)
+		walkXmlTmplExprs(&depthWalk{}, tmpl, cb, nil)
 	})
 	for _, w := range []string{"attrw", "exprw", "childw"} {
 		if !seen[w] {
@@ -47,7 +47,7 @@ func TestW8WalkXmlTmplExprs(t *testing.T) {
 }
 
 func TestW8ComputeCapturesNilRegistry(t *testing.T) {
-	if got := ComputeCaptures(nil, &FnSig{}); got != nil {
+	if got, err := ComputeCaptures(nil, &FnSig{}); got != nil || err != nil {
 		t.Fatalf("nil registry yields no captures, got %v", got)
 	}
 }

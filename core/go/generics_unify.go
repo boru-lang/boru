@@ -97,13 +97,31 @@ func ResolveSigChildParam(r *Registry, v Value) Value {
 // concrete List field as code, which is right for a type DECLARATION and
 // wrong for a dispatch PATTERN, where `{a:[1 2]}` pins the field to that
 // list. The two share the type-name cascade, not the value arms.
-func ResolveSigRecordFields(r *Registry, v Value) Value {
+//
+// The walk counts its depth (value_depth.go). A pattern is data a program can
+// build — a map it computed, holding a flex map that holds itself — and a
+// field nested past MaxValueDepth has no resolution a signature could be
+// installed with: the error is the `evaluation_limit` refusal (ValueTooDeep),
+// and the value comes back as it was. Before the count, such a pattern ended
+// the host's process (NUR535).
+func ResolveSigRecordFields(r *Registry, v Value) (Value, error) {
+	var w depthWalk
+	out, _ := resolveSigRecordFields(&w, r, v)
+	if err := w.refused(""); err != nil {
+		return v, err
+	}
+	return out, nil
+}
+
+// resolveSigRecordFields is ResolveSigRecordFields at the map the walk is at,
+// and whether it rebuilt it.
+func resolveSigRecordFields(w *depthWalk, r *Registry, v Value) (Value, bool) {
 	if r == nil {
-		return v
+		return v, false
 	}
 	mp, ok := v.Data().(MapPayload)
 	if !ok || mp.M == nil {
-		return v
+		return v, false
 	}
 	// ONE pass, results held: a field type EXPRESSION is evaluated, and a
 	// scan-then-rebuild would run it twice — visibly, for an expression with
@@ -113,7 +131,14 @@ func ResolveSigRecordFields(r *Registry, v Value) Value {
 	changed := false
 	for i, k := range keys {
 		fv, _ := mp.M.Get(k)
-		rv, hit := resolveSigFieldType(r, fv)
+		if !w.enter() {
+			return v, false
+		}
+		rv, hit := resolveSigFieldType(w, r, fv)
+		w.leave()
+		if w.over {
+			return v, false
+		}
 		resolved[i] = rv
 		changed = changed || hit
 	}
@@ -121,7 +146,7 @@ func ResolveSigRecordFields(r *Registry, v Value) Value {
 	// compared by the dispatcher, so an all-concrete field map is handed
 	// back as the SAME value rather than an equal copy.
 	if !changed {
-		return v
+		return v, false
 	}
 	out := NewOrderedMap()
 	out.Implicit = mp.M.Implicit
@@ -131,33 +156,34 @@ func ResolveSigRecordFields(r *Registry, v Value) Value {
 	}
 	res := NewMap(out)
 	setPosRef(&res, posOf(&v))
-	return res
+	return res, true
 }
 
 // resolveSigFieldType resolves ONE record-pattern field's type expression and
 // reports whether it changed. A bare Word naming a type becomes that type
 // (ResolveSigChildParam's cascade, arm for arm); a nested inline record map
-// recurses. Anything else — a literal value pattern, a typed container, a
-// word naming no type — is returned unchanged.
-func resolveSigFieldType(r *Registry, fv Value) (Value, bool) {
-	w, werr := AsWord(&fv)
+// recurses, on the walk's count — the field is a level inside the map that
+// holds it, and the walk took that level to read it. Anything else — a
+// literal value pattern, a typed container, a word naming no type — is
+// returned unchanged.
+func resolveSigFieldType(w *depthWalk, r *Registry, fv Value) (Value, bool) {
+	wi, werr := AsWord(&fv)
 	if werr != nil {
 		if _, isMap := fv.Data().(MapPayload); isMap {
-			nested := ResolveSigRecordFields(r, fv)
-			return nested, !ExactEqual(nested, fv)
+			return resolveSigRecordFields(w, r, fv)
 		}
 		if IsParenExpr(&fv) {
 			return resolveSigFieldExpr(r, fv)
 		}
 		return fv, false
 	}
-	if def := r.LookupTypeName(w.Name); def != nil && IsTypeParamNode(def) {
+	if def := r.LookupTypeName(wi.Name); def != nil && IsTypeParamNode(def) {
 		return NewTypeLiteral(def), true
 	}
-	if tv, ok := r.TopTypeBody(w.Name); ok && IsTypeBody(&tv) {
+	if tv, ok := r.TopTypeBody(wi.Name); ok && IsTypeBody(&tv) {
 		return tv, true
 	}
-	if t, ok := ResolveBuiltinTypeName(w.Name); ok {
+	if t, ok := ResolveBuiltinTypeName(wi.Name); ok {
 		return NewTypeLiteral(t), true
 	}
 	return fv, false

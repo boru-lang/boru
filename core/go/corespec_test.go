@@ -257,7 +257,7 @@ func coreSpecMacro(specV Value, reg *Registry) ([]Value, error) {
 	return []Value{NewFunction(FnDefInfo{
 		Signatures: []Signature{sig},
 		Macro:      true,
-		Captured:   ComputeCaptures(reg, &sig),
+		Captured:   capturesOf(reg, &sig),
 		Registry:   reg,
 	})}, nil
 }
@@ -2053,7 +2053,7 @@ func coreSpecRegistry(t *testing.T) *Registry {
 			return []Value{NewFunction(FnDefInfo{
 				Signatures: []Signature{sig},
 				Anonymous:  true,
-				Captured:   ComputeCaptures(reg, &sig),
+				Captured:   capturesOf(reg, &sig),
 				Registry:   reg,
 			})}, nil
 		}),
@@ -2279,7 +2279,7 @@ func coreSpecRegistry(t *testing.T) *Registry {
 			return []Value{NewFunction(FnDefInfo{
 				Signatures: []Signature{sig},
 				Anonymous:  true,
-				Captured:   ComputeCaptures(reg, &sig),
+				Captured:   capturesOf(reg, &sig),
 				Registry:   reg,
 			})}, nil
 		}),

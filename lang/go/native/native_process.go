@@ -307,7 +307,11 @@ func sendHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Va
 	}
 	// Deep-copy at the boundary so the receiver can never observe the
 	// sender mutating a shared container (see the file comment).
-	if err := target.Send(CloneValue(msg)); err != nil {
+	copied, err := CloneValue(msg)
+	if err != nil {
+		return nil, err
+	}
+	if err := target.Send(copied); err != nil {
 		if err == core.ErrMailboxOverload {
 			return nil, r.BoruError("overload", "send: target mailbox is full", "send")
 		}

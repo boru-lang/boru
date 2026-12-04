@@ -27,10 +27,16 @@ import (
 //
 // The walks that count are the ones in this package that a value is handed
 // to as DATA: the renderers (Value.String, canon, print, the Go-payload
-// printer), the equalities and the total order, the flex and node copiers,
-// ToNative, the type test — and the unifier, which walks a value against a
-// type, or two of either, on one count (unifyChain, unify.go). The walkers
-// of the layers above do not yet; NUR535 stays open until they do.
+// printer, the trace's display), the equalities and the total order, the
+// flex and node copiers, the deep clone and the copy of a default
+// (CloneValue, FreshenDefault), ToNative, the type test — and the unifier,
+// which walks a value against a type, or two of either, on one count
+// (unifyChain, unify.go). So do the walks of what a program can hand a fn as
+// code or as a pattern, both of which it can compute: a body's words and
+// local defs (fn_capture.go) and a signature's record pattern
+// (ResolveSigRecordFields). This package's other recursive walkers, and those
+// of the layers above, do not yet; NUR535 lists them and stays open until
+// they do.
 //
 // A walk that stops, stops WHOLE. Carrying on past the limit — one marker
 // per refused value — would walk a value that holds itself twice

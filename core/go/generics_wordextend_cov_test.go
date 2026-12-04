@@ -505,7 +505,7 @@ func TestComputeCaptures(t *testing.T) {
 		Params: []FnParam{{Name: "p", Type: TInteger}},
 		Impl:   Boru([]Value{NewWord("outer"), NewWord("p")}),
 	}
-	if caps := ComputeCaptures(r, sig); caps != nil {
+	if caps, err := ComputeCaptures(r, sig); caps != nil || err != nil {
 		t.Errorf("top-level captures = %v, want nil", caps)
 	}
 
@@ -520,7 +520,7 @@ func TestComputeCaptures(t *testing.T) {
 		r.PopFnBaseline()
 	}()
 
-	caps := ComputeCaptures(r, sig)
+	caps := capturesOf(r, sig)
 	if len(caps) != 1 || caps[0].Name != "outer" {
 		t.Fatalf("captures = %+v, want exactly [outer]", caps)
 	}
@@ -530,7 +530,7 @@ func TestComputeCaptures(t *testing.T) {
 
 	// A name at or below the baseline depth stays dynamic.
 	r.PushFnBaseline(map[string]int{"outer": 1, "global": 1})
-	if caps := ComputeCaptures(r, sig); len(caps) != 0 {
+	if caps := capturesOf(r, sig); len(caps) != 0 {
 		t.Errorf("baseline-deep names captured: %+v", caps)
 	}
 	r.PopFnBaseline()
@@ -538,7 +538,7 @@ func TestComputeCaptures(t *testing.T) {
 	// Param names never capture: body references p, which is bound too.
 	r.Defs.Push("p", NewInteger(3))
 	r.PushFnBaseline(map[string]int{})
-	caps = ComputeCaptures(r, sig)
+	caps = capturesOf(r, sig)
 	for _, c := range caps {
 		if c.Name == "p" {
 			t.Error("param name captured")
