@@ -496,14 +496,11 @@ func TestSweepMicronKernelArms(t *testing.T) {
 	}
 	// Render-bridge registration: install then restore the previous hook.
 	prev := micronRenderBridge
-	RegisterMicronRenderBridge(func(Value) string { return "sweep" })
+	RegisterMicronRenderBridge(func(*ValueWalk, Value) string { return "sweep" })
 	if micronRenderBridge == nil {
 		t.Error("bridge not installed")
 	}
 	RegisterMicronRenderBridge(prev)
-	if !MicronFieldsEqual(om, om) {
-		t.Error("a field map must equal itself")
-	}
 }
 
 // --- moduletype.go ---------------------------------------------------------

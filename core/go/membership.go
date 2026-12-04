@@ -31,6 +31,15 @@ func baseCompare(prev TypeBehavior, a, b Value) (int, error) {
 	return 0, ErrNoComparer
 }
 
+// baseCompareWalk is baseCompare on the walk w's count: prev's order, read
+// as steps of w where prev reads values the pair holds (WalkComparer).
+func baseCompareWalk(prev TypeBehavior, w *ValueWalk, a, b Value) (int, error) {
+	if c, ok := baseBehavior(prev).(WalkComparer); ok {
+		return c.CompareWalk(w, a, b)
+	}
+	return baseCompare(prev, a, b)
+}
+
 // matchMembership is the shared Match contract. A non-inhabitant — a bare
 // type literal ("the type itself") or a carrier (a CheckMode abstract
 // value) — defers to the lattice walk; a concrete value is put to member.

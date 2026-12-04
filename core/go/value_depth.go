@@ -208,13 +208,44 @@ func (w *ValueWalk) Over() bool { return w.w.over }
 // value's print — a conversion with no other spelling for it — holds the
 // two to one bound, as the bridge's conversion does (toNativeText). A render
 // that stopped at MaxValueDepth stops the walk with it, counted once, and
-// the text is "".
-func (w *ValueWalk) Text(v Value) string {
+// the text is "". A walk that is over renders nothing, and the text is "".
+func (w *ValueWalk) Text(v Value) string { return w.rendered((*render).strBody, v) }
+
+// ValToString is ValToString(v) as a step of the walk, as Text is v's
+// print: a scalar's own text, and any other value rendered as Text renders
+// it.
+func (w *ValueWalk) ValToString(v Value) string { return w.rendered((*render).textBody, v) }
+
+// Canon is v's canonical text (CanonValue) as a step of the walk, as Text
+// is v's print.
+func (w *ValueWalk) Canon(v Value) string { return w.rendered((*render).canonBody, v) }
+
+// rendered is v as body renders it, from the depth the walk has reached.
+func (w *ValueWalk) rendered(body func(*render, Value) string, v Value) string {
+	if w.w.over {
+		return ""
+	}
 	r := renderWithin(&w.w)
-	s := r.strBody(v)
+	s := body(&r, v)
 	if r.over {
 		w.w.stop()
 		return ""
 	}
 	return s
+}
+
+// valueWalk is a ValueWalk at the depth w has reached, handed to a Behavior
+// from outside the kernel that renders or orders what a value holds on w's
+// count (WalkFormatter, WalkComparer, the Micron render bridge). carry
+// brings back where it stopped.
+func (w *depthWalk) valueWalk() ValueWalk { return ValueWalk{w: depthWalk{depth: w.depth}} }
+
+// carry stops w where vw, a ValueWalk w handed out, stopped at the bound —
+// the refusal counted once, by vw — and reports whether it did.
+func (w *depthWalk) carry(vw *ValueWalk) bool {
+	if vw.w.over {
+		w.stop()
+		return true
+	}
+	return false
 }

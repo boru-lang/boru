@@ -36,11 +36,11 @@ func TestS6b5MicronEqualCrossPayload(t *testing.T) {
 
 func TestS6b5MicronCompareKeyAndRenderFallbacks(t *testing.T) {
 	// A non-MicronPayload value keys by its canonical render.
-	if got := micronCompareKey(NewInteger(7)); got != CanonValue(NewInteger(7)) {
+	if got := micronCompareKey(&ValueWalk{}, NewInteger(7)); got != CanonValue(NewInteger(7)) {
 		t.Errorf("micronCompareKey(7) = %q, want CanonValue", got)
 	}
 	// micronRender on a non-Micron value falls back to the kernel default.
-	if got := micronRender(NewInteger(7)); got != "7" {
+	if got := micronRender(&ValueWalk{}, NewInteger(7)); got != "7" {
 		t.Errorf("micronRender(7) = %q, want 7", got)
 	}
 }

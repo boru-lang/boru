@@ -155,7 +155,7 @@ var unflaggedPins = map[string]int{
 	"class.tsv":             1,
 	"compare-restrict.tsv":  2,
 	"control.tsv":           1,
-	"edge-containers-2.tsv": 27, // 5 -> 14 (2026-12-04, NUR535): the value-depth rows, and two of a type with a `behave` slot. A value is nested past the bound by the rounds of a loop, or holds itself through a write in place, and is refused where a word walks it; the check pass runs no loop and writes no container, so it sees no value to refuse. 14 -> 22 (2026-12-04, NUR535): the unifier's rows, refused by unify, is, tand, tall and case for the same reason. 22 -> 27 (2026-12-04, NUR535): the rows of the kernel's other walks — a fn's computed record pattern, the captures of a computed fn or lambda body, the deep copy, a class's default — refused for the same reason.
+	"edge-containers-2.tsv": 30, // 5 -> 14 (2026-12-04, NUR535): the value-depth rows, and two of a type with a `behave` slot. A value is nested past the bound by the rounds of a loop, or holds itself through a write in place, and is refused where a word walks it; the check pass runs no loop and writes no container, so it sees no value to refuse. 14 -> 22 (2026-12-04, NUR535): the unifier's rows, refused by unify, is, tand, tall and case for the same reason. 22 -> 27 (2026-12-04, NUR535): the rows of the kernel's other walks — a fn's computed record pattern, the captures of a computed fn or lambda body, the deep copy, a class's default — refused for the same reason. 27 -> 30 (2026-12-04, NUR535): a Micron and a Patrun that hold themselves through a flex map, refused by deq and cmp for the same reason.
 	"edge-containers-3.tsv": 5,
 	"edge-dispatch-2.tsv":   0,
 	// 3 -> 6: the three string-option leniency rows became ERROR rows when

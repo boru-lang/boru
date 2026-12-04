@@ -553,7 +553,7 @@ func TestS5VKernelFormatScalarArms(t *testing.T) {
 func TestS5VKernelFormatMicronBridge(t *testing.T) {
 	orig := micronRenderBridge
 	defer func() { micronRenderBridge = orig }()
-	micronRenderBridge = func(Value) string { return "MICRON" }
+	micronRenderBridge = func(*ValueWalk, Value) string { return "MICRON" }
 	mv := NewValueRaw(TMicron, MicronPayload{Fields: NewOrderedMap()})
 	if got := kernelFormatDefault(mv); got != "MICRON" {
 		t.Errorf("micron bridge = %q", got)

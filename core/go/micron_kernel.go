@@ -115,16 +115,12 @@ type MicronSubtypeMinter interface {
 // eng owns the mechanism seam, the owning layer supplies the
 // conversion). Consulted only by the display-string backstop in
 // value.go; nil — an eng-alone build — falls through to the generic
-// rendering.
-var micronRenderBridge func(Value) string
+// rendering. It renders on the count of the walk that reached the
+// Micron, as a WalkFormatter does: a field can hold the Micron itself.
+var micronRenderBridge func(*ValueWalk, Value) string
 
 // RegisterMicronRenderBridge installs the MicronPayload render hook.
 // Called once from the content layer's package init (single-threaded).
-func RegisterMicronRenderBridge(f func(Value) string) { micronRenderBridge = f }
-
-// MicronFieldsEqual is MicronPayload's primary-field equality — the
-// kernel's structural map equality over the payload's field map,
-// exported for the content layer's Behavior (basic/go/micron.go).
-func MicronFieldsEqual(a, b *OrderedMap) bool {
-	return mapsEqual(a, b)
-}
+// f renders the values a Micron holds as steps of the walk it is handed
+// (ValueWalk.Text), never on a count of its own.
+func RegisterMicronRenderBridge(f func(*ValueWalk, Value) string) { micronRenderBridge = f }

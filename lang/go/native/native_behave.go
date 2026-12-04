@@ -644,6 +644,20 @@ func (u *userBehavior) Compare(a, b Value) (int, error) {
 	return 0, core.ErrNoComparer
 }
 
+// CompareWalk is Compare as a step of a walk (core.WalkComparer). An
+// installed comparator body is the program's own order and runs as Compare
+// runs it. With none the order is prev's, and a prev whose order reads
+// values the pair holds — a Micron kind's text — reads them on the walk's
+// count, where its Compare would start a count of its own.
+func (u *userBehavior) CompareWalk(w *core.ValueWalk, a, b Value) (int, error) {
+	if len(u.compareBody) == 0 {
+		if cmp, ok := u.prev.(core.WalkComparer); ok {
+			return cmp.CompareWalk(w, a, b)
+		}
+	}
+	return u.Compare(a, b)
+}
+
 func (u *userBehavior) runCompareBody(a, b Value) (int, error) {
 	r := u.registry
 	if r == nil {

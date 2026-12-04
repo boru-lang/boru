@@ -21,8 +21,8 @@ func TestMicronRenderBridgeBackstop(t *testing.T) {
 	v := core.NewValueRaw(kind, MicronPayload{Fields: om})
 
 	got := core.DefaultBehavior.Format(v)
-	if got != micronRender(v) {
-		t.Errorf("backstop render = %q, want micronRender's %q", got, micronRender(v))
+	if got != micronRender(&ValueWalk{}, v) {
+		t.Errorf("backstop render = %q, want micronRender's %q", got, micronRender(&ValueWalk{}, v))
 	}
 	if !strings.Contains(got, "u") || !strings.Contains(got, "h.io") {
 		t.Errorf("backstop render lost the fields: %q", got)
