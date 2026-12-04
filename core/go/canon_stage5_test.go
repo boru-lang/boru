@@ -319,7 +319,8 @@ func TestX5ScalarSemanticEqualArms(t *testing.T) {
 	same := x5UserType("X5Cmp2", TInteger, x5StubBehavior{})
 	a := NewValueRaw(same, IntPayload{N: 1})
 	b := NewValueRaw(same, IntPayload{N: 2})
-	eq, handled := scalarSemanticEqual(a, b)
+	var w eqWalk
+	eq, handled := w.scalarSemanticEqual(a, b)
 	if !handled || !eq {
 		t.Fatalf("behavior-owned equality, got eq=%v handled=%v", eq, handled)
 	}
@@ -330,7 +331,7 @@ func TestX5ScalarSemanticEqualArms(t *testing.T) {
 	child := x5UserType("X5Cmp4", base, nil)
 	av := NewValueRaw(child, IntPayload{N: 1})
 	bv := NewValueRaw(base, IntPayload{N: 9})
-	eq, handled = scalarSemanticEqual(av, bv)
+	eq, handled = w.scalarSemanticEqual(av, bv)
 	if !handled || !eq {
 		t.Fatalf("LCA comparer equality, got eq=%v handled=%v", eq, handled)
 	}

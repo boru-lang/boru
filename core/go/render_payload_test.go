@@ -3,6 +3,7 @@ package core
 import (
 	"errors"
 	"fmt"
+	"math"
 	"reflect"
 	"strings"
 	"testing"
@@ -85,6 +86,12 @@ func TestPayloadTextIsFmts(t *testing.T) {
 		payloadStringer{1}, (*payloadShape)(nil), struct{ X any }{},
 		[]Value(nil), map[string]Value(nil), [0]Value{},
 		map[float64]Value{1.5: NewInteger(1), 2.5: NewInteger(2)},
+		// Float keys in fmt's order, which is not their text's, and a NaN
+		// key — first, and not equal to itself, so its entry is read where
+		// the map holds it.
+		map[float64]Value{2.5: NewInteger(1), -1: NewInteger(2), 10: NewInteger(3), math.NaN(): NewInteger(42)},
+		map[float32]Value{10: NewInteger(1), 9.5: NewInteger(2)},
+		map[any]Value{math.NaN(): NewInteger(7)},
 	}
 	for i, c := range cases {
 		var w render

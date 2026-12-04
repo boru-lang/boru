@@ -210,7 +210,9 @@ func lowestCommonAncestor(a, b *Type) *Type {
 //     ConformsTo(TScalar) keeps reference-backed non-scalars
 //     (List/Map/Object/Tensor/…) on the callers' identity /
 //     structural paths. The dispatch is the one ValuesEqual already
-//     uses.
+//     uses, and on the walk's count (equalBy): a Behavior that leaves
+//     its Equal to the kernel's is compared on this walk, so a refusal
+//     inside it is the walk's (NUR535).
 //
 //  2. Cross-node, NESTED scalar subtype: a `refine`-newtype value
 //     (def B (refine Bytes); def x:B …) carries the minted node, not
@@ -240,7 +242,7 @@ func lowestCommonAncestor(a, b *Type) *Type {
 // leaf: the exact-int64 arm below was originally added to eq only, so two
 // distinct large Integers (> 2^53) compared deq-equal through the float64
 // projection until the copies were unified.
-func scalarFamilyEqual(a, b Value) (equal, handled bool) {
+func (w *eqWalk) scalarFamilyEqual(a, b Value) (equal, handled bool) {
 	if a.Parent().ConformsTo(TNumber) && b.Parent().ConformsTo(TNumber) {
 		// NUR032: a bare numeric type literal (`Integer`, `Float`) is not
 		// the value 0. It reaches this branch only because the numeric
@@ -292,16 +294,16 @@ func scalarFamilyEqual(a, b Value) (equal, handled bool) {
 		ba, _ := AsAtom(b)
 		return aa == ba, true
 	}
-	return scalarSemanticEqual(a, b)
+	return w.scalarSemanticEqual(a, b)
 }
 
 // Callers must have dispatched the by-value scalar families
 // (Number/String/Boolean/Atom) and DepScalar payloads before calling,
 // so those never reach here.
-func scalarSemanticEqual(a, b Value) (equal, handled bool) {
+func (w *eqWalk) scalarSemanticEqual(a, b Value) (equal, handled bool) {
 	if a.Parent() == b.Parent() && a.Parent() != nil && a.Parent().ConformsTo(TScalar) &&
 		a.Parent().Behavior() != nil && a.Parent().Behavior() != DefaultBehavior {
-		return a.Parent().Behavior().Equal(a, b), true
+		return w.equalBy(a.Parent().Behavior(), a, b), true
 	}
 	if a.Parent() != b.Parent() {
 		if lca := lowestCommonAncestor(a.Parent(), b.Parent()); lca != nil &&
@@ -364,7 +366,7 @@ func (w *eqWalk) exactEqual(a, b Value) bool {
 	// Scalars: compare by value — one shared implementation with
 	// DeepEqual (scalarFamilyEqual) so eq and deq can never drift on a
 	// scalar leaf.
-	if equal, handled := scalarFamilyEqual(a, b); handled {
+	if equal, handled := w.scalarFamilyEqual(a, b); handled {
 		return equal
 	}
 
@@ -634,7 +636,7 @@ func (w *eqWalk) deepEqual(a, b Value) bool {
 	// this path used before 2026-07 rounds magnitudes above 2^53 and
 	// reported distinct large integers as deq-equal while eq correctly
 	// said false.
-	if equal, handled := scalarFamilyEqual(a, b); handled {
+	if equal, handled := w.scalarFamilyEqual(a, b); handled {
 		return equal
 	}
 
