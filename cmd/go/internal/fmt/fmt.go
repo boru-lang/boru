@@ -58,7 +58,8 @@ func printUsage(w io.Writer) {
 	stdfmt.Fprintln(w, "usage: boru fmt [file ...]")
 	stdfmt.Fprintln(w, "  Formats .boru source files in place. With no files it walks the current")
 	stdfmt.Fprintln(w, "  directory tree (skipping .boru/); .md and .html files have only their")
-	stdfmt.Fprintln(w, "  embedded boru reformatted.")
+	stdfmt.Fprintln(w, "  embedded boru reformatted. Source nested deeper than 10000 levels, or whose")
+	stdfmt.Fprintln(w, "  layout would take more memory than its size warrants, is left as written.")
 	stdfmt.Fprintln(w, "  -h, --help  print this usage and exit 0")
 }
 
