@@ -220,6 +220,22 @@ func (w *ValueWalk) ValToString(v Value) string { return w.rendered((*render).te
 // is v's print.
 func (w *ValueWalk) Canon(v Value) string { return w.rendered((*render).canonBody, v) }
 
+// ToNative is v as plain Go data (ToNative) as a step of the walk, as Text
+// is v's print: converted from the depth the walk has reached, so a walk
+// above this package that hands a value inside to the bridge holds one
+// bound. A conversion that stopped at MaxValueDepth stops the walk with it,
+// counted once, and gives nil; a walk that is over converts nothing.
+func (w *ValueWalk) ToNative(v Value) any {
+	if w.w.over {
+		return nil
+	}
+	out := toNative(&w.w, v)
+	if w.w.over {
+		return nil
+	}
+	return out
+}
+
 // rendered is v as body renders it, from the depth the walk has reached.
 func (w *ValueWalk) rendered(body func(*render, Value) string, v Value) string {
 	if w.w.over {

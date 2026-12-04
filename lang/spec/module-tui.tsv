@@ -69,6 +69,8 @@ import "boru:tui"  Tui.edit (Tui.input "pw" {mask: true}) {tag: "key" key: "x" c
 import "boru:tui"  Tui.input "pw" {mask: 5}	{w:'input' value:'pw' cursor:2 placeholder:'' focus:false mask:5}	options pass through the constructor; the renderer declines a non-Boolean mask
 import "boru:tui"  Tui.focusable (Tui.rows [(Tui.input "x" {id: "a"})])	['a']	focusable walks ids in document order
 import "boru:tui"  Tui.focusable (Tui.spacer)	[]	a tree without ids has no focusables
+import "boru:tui"  Tui.focusable {child:{id:'a' children:[{id:'b'}]}}	['a' 'b']	focusable reads a widget's child and its children
+import "boru:tui"  def w (flex {})  w set 'child' w drop  Tui.focusable w	ERROR:evaluation_limit	…and refuses a widget that is its own child, which it walked until the Go stack ran out (NUR535)
 import "boru:tui"  Tui.text 5	ERROR:uncalled_function	text requires a String
 import "boru:tui"  Tui.rows 5	ERROR:uncalled_function	rows requires a children List
 import "boru:tui"  Tui.cols 5	ERROR:uncalled_function	cols requires a children List

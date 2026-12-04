@@ -1255,8 +1255,11 @@ Key patterns to follow:
   can catch: it ends the process. A recursive walk of a value, or of Go
   data on its way to becoming one, counts on the kernel's bound as a
   method of `valueWalk` (`native/value_depth.go`; core/go/CLAUDE.md
-  "Walking a value"), and a word whose answer is the walk takes the strict
-  form — `ValueToAnyStrict`, `valueToMap(v, word)`, `AnyToValueStrict`,
+  "Walking a value") — a module's own walk counts on `core.ValueWalk`
+  itself (`modules/debug.go`), and hands its count on to a conversion it
+  calls with `native.ValueToAnyOn` (`modules/minilang_query.go`) — and a
+  word whose answer is the walk takes the strict form —
+  `ValueToAnyStrict`, `valueToMap(v, word)`, `AnyToValueStrict`,
   `OptsToMap(v, word)`, the encoders, `computeShape`, `setReachNative` —
   whose error, `evaluation_limit`, goes up as it is (never rewrapped as a
   `parse_error` or a `reify_error`: test it with `core.IsValueTooDeep`).
@@ -1274,7 +1277,7 @@ Key patterns to follow:
   loop that does not. A walk whose output grows with the square of the
   depth (YAML's indentation, TOML's table paths) is tested near the bound
   on a walk already deep — `Enter` it n times, then hand it a value a few
-  levels deep (`value_depth_walkers_test.go`, `deepWalk`) — not at full
+  levels deep (`native/value_depth_walkers_test.go`, `deepWalk`) — not at full
   depth, where its text alone runs to hundreds of megabytes. A Behavior
   whose text or order reads what a value holds — the Patrun's matcher, a
   `behave` slot's order over a Micron kind — reads it on the `ValueWalk`

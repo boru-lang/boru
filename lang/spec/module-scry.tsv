@@ -26,6 +26,7 @@ import "boru:scry" size ([1 2 3] Scry.deps)	0	a body that references no word has
 # §3  values — what is this thing
 import "boru:scry" (Scry.shape [1 2 [3]]) get "max-depth"	2	shape counts the nesting depth
 import "boru:scry" (Scry.shape Map) typeof	Map	shape on a bare type literal does not panic
+import "boru:scry" def m (flex {}) m set 'self' m drop Scry.shape m	ERROR:evaluation_limit	shape refuses a value that holds itself, which it walked until the Go stack ran out (NUR535)
 #
 # §4  one constructor, two surfaces — boru:debug's deprecated copies agree
 import "boru:scry" import "boru:debug" ("add" Scry.sig) deq ("add" Debug.sig)	true	sig answers alike on both surfaces

@@ -92,6 +92,34 @@ func TestValueToGoDepth(t *testing.T) {
 	}
 }
 
+// ValueToAnyOn converts a value as a step of a walk above this package: from
+// a walk k levels down, a value that ends at the bound converts as it does
+// alone, and one a level deeper stops the walk — counted once — with nil.
+// From then on the walk converts nothing, and counts nothing again.
+func TestValueToAnyOnContinuesTheWalk(t *testing.T) {
+	const k = 100
+	var w core.ValueWalk
+	for i := 0; i < k; i++ {
+		w.Enter()
+	}
+	at := depthList(core.MaxValueDepth - k)
+	if got, ok := ValueToAnyOn(&w, at).([]any); !ok || len(got) != 1 || w.Over() {
+		t.Fatalf("a value that ends at the bound: %T, over %v; want the nested slices", got, w.Over())
+	}
+	var got any
+	if !refusedOnce(func() { got = ValueToAnyOn(&w, depthList(core.MaxValueDepth-k+1)) }) || got != nil || !w.Over() {
+		t.Fatalf("a value a level past: %v, over %v; want nil and the walk over, counted once", got, w.Over())
+	}
+	before := core.ValueDepthRefusals()
+	if got := ValueToAnyOn(&w, NewString("x")); got != nil || core.ValueDepthRefusals() != before {
+		t.Fatalf("a walk that is over converts nothing, and counts nothing again: %v", got)
+	}
+	var fresh core.ValueWalk
+	if got := ValueToAnyOn(&fresh, NewString("x")); got != "x" || fresh.Over() {
+		t.Fatalf("a scalar converts as it does alone: %v, over %v", got, fresh.Over())
+	}
+}
+
 // A value with no Go shape of its own converts to its print, and the print
 // continues the conversion's count (core.ValueWalk.Text): an XML element in
 // a list prints from depth 1, so one whose innermost element sits at the

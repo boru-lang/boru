@@ -125,7 +125,11 @@ func coverDenominator(parent *native.Registry, src string) map[int]bool {
 
 // coverWalkSeq collects the row of every executable token in seq. A `fn`/`afn`
 // word's following list is a signature: its param/return sub-lists are skipped
-// and only the bodies are walked (recursively — nested fns included).
+// and only the bodies are walked (recursively — nested fns included). The
+// walk (with coverWalkFnSig and coverWalkValue) is bounded by the parser: it
+// reads only the tokens coverDenominator parsed, and parsed source nests no
+// deeper than the parser's bound on lists, maps and parentheses (10000
+// levels, core.MaxValueDepth).
 func coverWalkSeq(seq []native.Value, rows map[int]bool) {
 	for i := 0; i < len(seq); i++ {
 		v := seq[i]

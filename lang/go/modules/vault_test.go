@@ -447,6 +447,14 @@ func TestVaultRegisterContracts(t *testing.T) {
 // vaultAnyToValue: every shape projects, map keys sort, and an
 // unrecognised shape degrades to its string form.
 func TestVaultAnyToValueShapes(t *testing.T) {
+	vaultAnyToValue := func(x any) native.Value {
+		t.Helper()
+		v, err := vaultAnyToValue(x, "Vault.get")
+		if err != nil {
+			t.Fatalf("%T: %v", x, err)
+		}
+		return v
+	}
 	if v := vaultAnyToValue(nil); native.IsConcrete(&v) || !v.Is(native.TNone) {
 		t.Fatalf("nil = %v", v)
 	}

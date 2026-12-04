@@ -3,6 +3,7 @@ package modules
 import (
 	stdfmt "fmt"
 
+	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/lang/go/formatter"
 	"github.com/boru-lang/boru/lang/go/native"
 )
@@ -29,7 +30,8 @@ func renderDocHandler(args []native.Value, _ map[string]native.Value, _ []native
 	if err != nil {
 		return nil, err
 	}
-	doc, err := buildDoc(args[1])
+	var w core.ValueWalk
+	doc, err := buildDoc(&w, args[1])
 	if err != nil {
 		return nil, err
 	}
@@ -46,14 +48,23 @@ func renderDocHandler(args []native.Value, _ map[string]native.Value, _ []native
 //	{fmt:'concat' parts:[d …]}    a sequence of docs
 //	{fmt:'group' body:d}          lay d out flat if it fits, else broken
 //	{fmt:'indent' by:2 body:d}    indent d by `by` columns
-func buildDoc(v native.Value) (formatter.Doc, error) {
+//
+// It reads the doc on the walk w: a doc's body is a level below it, and so is
+// its parts list, each part a level below that. A doc nested past
+// core.MaxValueDepth, or one that holds itself, is refused
+// (`evaluation_limit`, NUR535).
+func buildDoc(w *core.ValueWalk, v native.Value) (formatter.Doc, error) {
 	if native.IsConcrete(&v) && v.Is(native.TString) {
 		s, _ := v.AsConcreteString()
 		return formatter.DocText{S: s}, nil
 	}
 	m, merr := native.AsMap(v)
 	if merr != nil {
-		return nil, stdfmt.Errorf("fmt render: expected a string or a doc map, got %s", v.String())
+		got := w.Text(v)
+		if w.Over() {
+			return nil, core.ValueTooDeep("Fmt.render")
+		}
+		return nil, stdfmt.Errorf("fmt render: expected a string or a doc map, got %s", got)
 	}
 	kind, ok := docStr(m, "fmt")
 	if !ok {
@@ -75,9 +86,13 @@ func buildDoc(v native.Value) (formatter.Doc, error) {
 		if !ok {
 			return nil, stdfmt.Errorf("fmt render: concat needs a list 'parts'")
 		}
+		if !w.Enter() {
+			return nil, core.ValueTooDeep("Fmt.render")
+		}
+		defer w.Leave()
 		parts := make([]formatter.Doc, lst.Len())
 		for i := 0; i < lst.Len(); i++ {
-			d, err := buildDoc(lst.Get(i))
+			d, err := buildDocIn(w, lst.Get(i))
 			if err != nil {
 				return nil, err
 			}
@@ -85,7 +100,7 @@ func buildDoc(v native.Value) (formatter.Doc, error) {
 		}
 		return formatter.DocConcat{Parts: parts}, nil
 	case "group":
-		body, err := docChild(m, "body")
+		body, err := docChild(w, m, "body")
 		if err != nil {
 			return nil, err
 		}
@@ -95,7 +110,7 @@ func buildDoc(v native.Value) (formatter.Doc, error) {
 		if !ok {
 			return nil, stdfmt.Errorf("fmt render: indent needs an integer 'by'")
 		}
-		body, err := docChild(m, "body")
+		body, err := docChild(w, m, "body")
 		if err != nil {
 			return nil, err
 		}
@@ -146,11 +161,21 @@ func docList(m native.ReadMap, key string) (native.ReadList, bool) {
 	return lst, true
 }
 
-// docChild parses the child doc at key, erroring when the key is absent.
-func docChild(m native.ReadMap, key string) (formatter.Doc, error) {
+// docChild parses the child doc at key, a level below the doc on the walk
+// w, erroring when the key is absent.
+func docChild(w *core.ValueWalk, m native.ReadMap, key string) (formatter.Doc, error) {
 	v, ok := m.Get(key)
 	if !ok {
 		return nil, stdfmt.Errorf("fmt render: %s needs a 'body'", key)
 	}
-	return buildDoc(v)
+	return buildDocIn(w, v)
+}
+
+// buildDocIn is buildDoc over a doc a level down.
+func buildDocIn(w *core.ValueWalk, v native.Value) (formatter.Doc, error) {
+	if !w.Enter() {
+		return nil, core.ValueTooDeep("Fmt.render")
+	}
+	defer w.Leave()
+	return buildDoc(w, v)
 }

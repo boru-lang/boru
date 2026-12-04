@@ -135,7 +135,8 @@ func evalFormula(node any, vars map[string]mval, depth int) (mval, error) {
 	}
 }
 
-// evalApply applies the operator at val[0] to the operands at val[1:].
+// evalApply applies the operator at val[0] to the operands at val[1:], each
+// a level down on evalFormula's depth (maxFormulaDepth bounds the two).
 func evalApply(val []any, vars map[string]mval, depth int) (mval, error) {
 	if len(val) == 0 {
 		return mval{}, errMalformedFormula

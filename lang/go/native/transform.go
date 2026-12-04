@@ -54,6 +54,24 @@ func ValueToAny(v Value) any { return valueToAny(v) }
 // itself, is refused with `evaluation_limit`, word naming the caller.
 func ValueToAnyStrict(v Value, word string) (any, error) { return valueToAnyStrict(v, word) }
 
+// ValueToAnyOn is ValueToAny as a step of w, a walk that code above this
+// package is making of a value that holds v: v converts from the depth w has
+// reached, so the conversion continues w's count instead of starting one of
+// its own, and a conversion that met the bound stops w with it — counted
+// once — and gives nil. A walk that is over converts nothing.
+func ValueToAnyOn(w *core.ValueWalk, v Value) any {
+	if w.Over() {
+		return nil
+	}
+	vw := valueWalk{ValueWalk: *w}
+	out := vw.toAny(v)
+	*w = vw.ValueWalk
+	if w.Over() {
+		return nil
+	}
+	return out
+}
+
 // valueToAny converts a Value to a Go any for use with voxgig struct. A
 // value nested past the bound converts to the marker for the whole of it.
 func valueToAny(v Value) any {

@@ -928,10 +928,12 @@ from `v.String()`, which starts a count of its own; a walk that is over
 renders nothing. The base layer's Micron Behavior and the language
 layer's Patrun render what a value holds the same way, as steps of the
 walk a kernel walk hands them (`WalkFormatter`, `WalkComparer`, above).
-The modules' walkers, the engine's re-run of a group at its close, and
-the sites where a unification is one test among others (dispatch, a
-declared return, a typed container's write), do not refuse yet; NUR535
-lists what remains.
+The modules' own walkers count on `ValueWalk` too — a census, a doc, a
+widget tree, a query's subject, a tensor's lists, a grammar's maps
+(`lang/go/modules/value_depth_walkers_test.go`). The engine's re-run of a
+group at its close, the formatter's own parser, and the sites where a
+unification is one test among others (dispatch, a declared return, a
+typed container's write), do not refuse yet; NUR535 lists what remains.
 
 ## Value's Method Surface Is Deliberately Tiny
 

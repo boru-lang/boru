@@ -3,6 +3,7 @@ package modules
 import (
 	"unicode"
 
+	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/lang/go/native"
 )
 
@@ -282,11 +283,19 @@ func tuiFocusableHandler(args []native.Value, _ map[string]native.Value, _ []nat
 		return nil, r.BoruError("tui_error", "focusable: expected a widget tree Map", "focusable")
 	}
 	var ids []native.Value
-	collectFocusable(args[0], &ids)
+	var w core.ValueWalk
+	collectFocusable(&w, args[0], &ids)
+	if w.Over() {
+		return nil, core.ValueTooDeep("Tui.focusable")
+	}
 	return []native.Value{native.NewList(ids)}, nil
 }
 
-func collectFocusable(v native.Value, ids *[]native.Value) {
+// collectFocusable gathers the ids of the widgets in the tree v, in tree
+// order, on the walk w: a widget's child is a level below it, and so is its
+// children list, each child a level below that. A tree nested past
+// core.MaxValueDepth, or one that holds itself, stops the walk (NUR535).
+func collectFocusable(w *core.ValueWalk, v native.Value, ids *[]native.Value) {
 	mp, _ := native.AsMap(v)
 	if mp == nil {
 		return
@@ -297,15 +306,25 @@ func collectFocusable(v native.Value, ids *[]native.Value) {
 		}
 	}
 	if child, ok := mp.Get("child"); ok {
-		collectFocusable(child, ids)
+		collectFocusableIn(w, child, ids)
 	}
 	if children, ok := mp.Get("children"); ok {
-		if l, err := native.RequireConcreteList(children, "focusable"); err == nil {
+		if l, err := native.RequireConcreteList(children, "focusable"); err == nil && w.Enter() {
 			for i := 0; i < l.Len(); i++ {
-				collectFocusable(l.Get(i), ids)
+				collectFocusableIn(w, l.Get(i), ids)
 			}
+			w.Leave()
 		}
 	}
+}
+
+// collectFocusableIn is collectFocusable over a widget a level down.
+func collectFocusableIn(w *core.ValueWalk, v native.Value, ids *[]native.Value) {
+	if !w.Enter() {
+		return
+	}
+	collectFocusable(w, v, ids)
+	w.Leave()
 }
 
 // tuiWidgetNatives lists the Tier-2 pure words.

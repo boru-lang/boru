@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/antchfx/xpath"
+	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/lang/go/native"
 	tabnasexpr "github.com/tabnas/expr/go"
 )
@@ -266,20 +267,20 @@ func TestMiniWave4Jq(t *testing.T) {
 // gojq big.Int projection (both the int64 and the too-big Float arm), the
 // non-concrete document guard, and idealListToAny's non-Ideal fallback.
 func TestMiniWave4QueryInternals(t *testing.T) {
-	if v := queryResultToValue(big.NewInt(5)); v.String() != "5" {
+	if v, _ := queryResultToValue(big.NewInt(5), "lang_jq"); v.String() != "5" {
 		t.Errorf("small big.Int = %q, want 5", v.String())
 	}
 	huge, _ := new(big.Int).SetString("123456789012345678901234567890", 10)
-	v := queryResultToValue(huge)
+	v, _ := queryResultToValue(huge, "lang_jq")
 	if _, err := v.AsConcreteFloat(); err != nil {
 		t.Errorf("oversized big.Int should project to Float, got %v (%v)", v, err)
 	}
 
-	if got := docToAny(native.NewTypeLiteral(native.TMap)); got != nil {
+	if got := docToAny(&core.ValueWalk{}, native.NewTypeLiteral(native.TMap)); got != nil {
 		t.Errorf("docToAny(type literal) = %v, want nil", got)
 	}
 	// Non-Ideal input to idealListToAny falls back to the standard conversion.
-	if got := idealListToAny(native.NewInteger(7)); got != int64(7) && got != any(7) {
+	if got := idealListToAny(&core.ValueWalk{}, native.NewInteger(7)); got != int64(7) && got != any(7) {
 		t.Logf("idealListToAny(7) = %#v", got) // fallback shape is conversion-defined
 	}
 
@@ -355,7 +356,7 @@ func TestMiniWave4XpNav(t *testing.T) {
 	if !native.IsXmlValue(doc) {
 		t.Fatalf("expected an Xml literal, got %v", doc)
 	}
-	root := buildXpTree(doc)
+	root := buildXpTree(&core.ValueWalk{}, doc)
 	nav := newXpNav(root)
 
 	if nav.NodeType() != xpath.RootNode {
@@ -434,7 +435,7 @@ func TestMiniWave4XpNav(t *testing.T) {
 		t.Error("MoveTo(copy) should restore the position")
 	}
 	other := mcovRun(t, r, `<z/>`)
-	foreign := newXpNav(buildXpTree(other[len(other)-1]))
+	foreign := newXpNav(buildXpTree(&core.ValueWalk{}, other[len(other)-1]))
 	if nav.MoveTo(foreign) {
 		t.Error("MoveTo across trees must decline")
 	}
@@ -461,8 +462,8 @@ func TestMiniWave4XpNav(t *testing.T) {
 	}
 
 	// Scalar projections.
-	if xpText(native.NewInteger(5)) != "5" {
-		t.Error("xpText should render a non-String scalar via String()")
+	if xpText(&core.ValueWalk{}, native.NewInteger(5)) != "5" {
+		t.Error("xpText should render a non-String scalar as its print")
 	}
 	if v := xpNumberToValue(2.0); v.String() != "2" {
 		t.Errorf("integral xp number = %q", v.String())

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unsafe"
 
+	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/lang/go/native"
 	"github.com/boru-lang/boru/lang/go/stackform"
 )
@@ -234,7 +235,11 @@ func debugNatives() []native.NativeFunc {
 				Returns:    []*native.Type{native.TInteger},
 				BarrierPos: -1,
 				Impl: native.Go(func(args []native.Value, _ map[string]native.Value, _ []native.Value, _ *native.Registry) ([]native.Value, error) {
-					return []native.Value{native.NewInteger(int64(sizeOfValue(args[0])))}, nil
+					n, err := sizeOfValue(args[0])
+					if err != nil {
+						return nil, err
+					}
+					return []native.Value{native.NewInteger(int64(n))}, nil
 				}),
 			}},
 		},
@@ -636,8 +641,21 @@ func profileRows(counts map[string]int) native.Value {
 // deterministic, so it is useful for relative comparisons. Type literals
 // and carriers (non-concrete) contribute only their node overhead — the
 // walk never calls a list/map accessor on a non-concrete value, so it
-// cannot panic on them.
-func sizeOfValue(v native.Value) int {
+// cannot panic on them. The walk counts its depth: a value nested past
+// core.MaxValueDepth, or one that holds itself, has no size, and is
+// refused (`evaluation_limit`, NUR535).
+func sizeOfValue(v native.Value) (int, error) {
+	var w core.ValueWalk
+	n := sizeOfIn(&w, v)
+	if w.Over() {
+		return 0, core.ValueTooDeep("Debug.sizeof")
+	}
+	return n, nil
+}
+
+// sizeOfIn is sizeOfValue on the walk w: what a list or a map holds is a
+// level below it.
+func sizeOfIn(w *core.ValueWalk, v native.Value) int {
 	const nodeOverhead = int(unsafe.Sizeof(native.Value{}))
 	size := nodeOverhead
 	if !native.IsConcrete(&v) {
@@ -651,7 +669,11 @@ func sizeOfValue(v native.Value) int {
 	case isListValue(v):
 		if lst, lerr := native.AsList(v); lerr == nil && !lst.IsNil() {
 			for _, e := range lst.Elems() {
-				size += sizeOfValue(e)
+				if !w.Enter() {
+					return size
+				}
+				size += sizeOfIn(w, e)
+				w.Leave()
 			}
 		}
 	case isMapValue(v):
@@ -659,7 +681,11 @@ func sizeOfValue(v native.Value) int {
 			for _, k := range m.Keys() {
 				size += len(k)
 				if ev, has := m.Get(k); has {
-					size += sizeOfValue(ev)
+					if !w.Enter() {
+						return size
+					}
+					size += sizeOfIn(w, ev)
+					w.Leave()
 				}
 			}
 		}
@@ -667,11 +693,15 @@ func sizeOfValue(v native.Value) int {
 	return size
 }
 
-// shapeCensus accumulates a structural census during a value walk.
+// shapeCensus accumulates a structural census during a value walk. The
+// walk counts its depth (w): a value nested past core.MaxValueDepth, or one
+// that holds itself, stops it, and the census is refused (NUR535).
 type shapeCensus struct {
 	nodes, lists, maps, strings, scalars, maxDepth int
+	w                                              core.ValueWalk
 }
 
+// walk counts v, depth levels down, and what it holds a level below it.
 func (c *shapeCensus) walk(v native.Value, depth int) {
 	c.nodes++
 	if depth > c.maxDepth {
@@ -682,7 +712,11 @@ func (c *shapeCensus) walk(v native.Value, depth int) {
 		c.lists++
 		if lst, lerr := native.AsList(v); lerr == nil && !lst.IsNil() {
 			for _, e := range lst.Elems() {
+				if !c.w.Enter() {
+					return
+				}
 				c.walk(e, depth+1)
+				c.w.Leave()
 			}
 		}
 	case isMapValue(v):
@@ -690,7 +724,11 @@ func (c *shapeCensus) walk(v native.Value, depth int) {
 		if m, merr := native.AsMap(v); merr == nil && m != nil {
 			for _, k := range m.Keys() {
 				if ev, has := m.Get(k); has {
+					if !c.w.Enter() {
+						return
+					}
 					c.walk(ev, depth+1)
+					c.w.Leave()
 				}
 			}
 		}

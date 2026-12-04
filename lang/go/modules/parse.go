@@ -521,7 +521,9 @@ func applySpecMap(g *parseGrammar, specV native.Value, r *native.Registry, lenie
 	if om != nil || schemaV != 0 {
 		gs := &tabnas.GrammarSpec{V: schemaV}
 		if om != nil {
-			gs.OptionsMap = specAnyMap(om)
+			if gs.OptionsMap, err = specAnyMap(om, "Parse.spec"); err != nil {
+				return err
+			}
 		}
 		g.steps = append(g.steps, func() error {
 			if gerr := g.j.Grammar(gs); gerr != nil {
@@ -1139,7 +1141,10 @@ func altMapToSpec(g *parseGrammar, gs *tabnas.GrammarSpec, altV native.Value, ru
 	// condition form takes parser-internal types (tabnas.AltCond) and is not
 	// expressible from boru; the declarative map is.
 	if cv, ok := m.Get("c"); ok {
-		cm, ok := specDataMap(cv)
+		cm, ok, err := specDataMap(cv, "Parse.rule")
+		if err != nil {
+			return nil, err
+		}
 		if !ok {
 			return nil, r.BoruError("parse_bad_rule",
 				fmt.Sprintf("Parse.rule %q: c: the condition must be a declarative map", rule), "Parse.rule")
@@ -1148,7 +1153,10 @@ func altMapToSpec(g *parseGrammar, gs *tabnas.GrammarSpec, altV native.Value, ru
 	}
 	// u / k — custom (and propagated-custom) props: plain data maps.
 	if uv, ok := m.Get("u"); ok {
-		um, ok := specDataMap(uv)
+		um, ok, err := specDataMap(uv, "Parse.rule")
+		if err != nil {
+			return nil, err
+		}
 		if !ok {
 			return nil, r.BoruError("parse_bad_rule",
 				fmt.Sprintf("Parse.rule %q: u: custom props must be a map", rule), "Parse.rule")
@@ -1156,7 +1164,10 @@ func altMapToSpec(g *parseGrammar, gs *tabnas.GrammarSpec, altV native.Value, ru
 		alt.U = um
 	}
 	if kv, ok := m.Get("k"); ok {
-		km, ok := specDataMap(kv)
+		km, ok, err := specDataMap(kv, "Parse.rule")
+		if err != nil {
+			return nil, err
+		}
 		if !ok {
 			return nil, r.BoruError("parse_bad_rule",
 				fmt.Sprintf("Parse.rule %q: k: propagated props must be a map", rule), "Parse.rule")
@@ -1169,45 +1180,72 @@ func altMapToSpec(g *parseGrammar, gs *tabnas.GrammarSpec, altV native.Value, ru
 // specDataMap converts a concrete boru map to a plain map[string]any for
 // the declarative alt fields (c / u / k). Integers convert to int at
 // every depth — the width tabnas' declarative normalizers (conditions,
-// MapToOptions) match on.
-func specDataMap(v native.Value) (map[string]any, bool) {
+// MapToOptions) match on. ok is false for a value that is no map; a map
+// the conversion refuses (specAnyMap) is the error.
+func specDataMap(v native.Value, word string) (out map[string]any, ok bool, err error) {
 	m, _ := native.AsMap(v)
 	if m == nil {
-		return nil, false
+		return nil, false, nil
 	}
-	return specAnyMap(m), true
+	out, err = specAnyMap(m, word)
+	return out, true, err
 }
 
 // specAnyMap is the deep ReadMap → map[string]any conversion behind
-// specDataMap and the Parse.spec options section.
-func specAnyMap(m native.ReadMap) map[string]any {
+// specDataMap and the Parse.spec options section. The grammar is built from
+// what it gives, so a map nested past core.MaxValueDepth, or one that holds
+// itself, is refused with `evaluation_limit`, word naming the caller
+// (NUR535).
+func specAnyMap(m native.ReadMap, word string) (map[string]any, error) {
+	var w core.ValueWalk
+	out := specAnyMapOn(&w, m)
+	if w.Over() {
+		return nil, core.ValueTooDeep(word)
+	}
+	return out, nil
+}
+
+// specAnyMapOn converts m on the walk w: each member is a level below it. A
+// walk that is over converts no more members.
+func specAnyMapOn(w *core.ValueWalk, m native.ReadMap) map[string]any {
 	out := make(map[string]any, m.Len())
 	for _, k := range m.Keys() {
+		if !w.Enter() {
+			return out
+		}
 		fv, _ := m.Get(k)
-		out[k] = specAnyValue(fv)
+		out[k] = specAnyValue(w, fv)
+		w.Leave()
 	}
 	return out
 }
 
-func specAnyValue(v native.Value) any {
+// specAnyValue converts v on the walk w: an Integer to an int, a map's
+// members and a list's elements each a level below it, and any other value
+// as the bridge converts it (core.ToNative), as a step of the walk.
+func specAnyValue(w *core.ValueWalk, v native.Value) any {
 	switch {
 	case v.Parent().ConformsTo(native.TInteger) && native.IsConcrete(&v):
 		n, _ := v.AsConcreteInteger()
 		return int(n)
 	case v.Parent().ConformsTo(native.TMap) && native.IsConcrete(&v):
 		if m, _ := native.AsMap(v); m != nil {
-			return specAnyMap(m)
+			return specAnyMapOn(w, m)
 		}
 	case v.Parent().ConformsTo(native.TList) && native.IsConcrete(&v):
 		if l, err := native.AsList(v); err == nil {
 			out := make([]any, l.Len())
 			for i := 0; i < l.Len(); i++ {
-				out[i] = specAnyValue(l.Get(i))
+				if !w.Enter() {
+					return out
+				}
+				out[i] = specAnyValue(w, l.Get(i))
+				w.Leave()
 			}
 			return out
 		}
 	}
-	return core.ToNative(v)
+	return w.ToNative(v)
 }
 
 // isCallableValue reports whether v is a function-like value (a Function or an

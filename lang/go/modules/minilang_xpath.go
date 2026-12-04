@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/antchfx/xpath"
+	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/lang/go/native"
 )
 
@@ -91,32 +92,48 @@ type xpAttr struct {
 
 // buildXpTree wraps doc in a synthetic document root (the XPath context node
 // `/`) so absolute paths like `/root` resolve.
-func buildXpTree(doc native.Value) *xpNode {
+//
+// The mirror is a walk of doc on w: an attribute or a child is a level below
+// its element, and a text is rendered as a step of the walk (xpText). A
+// document nested past core.MaxValueDepth, or a flex element that holds
+// itself, stops the walk (w.Over), the tree built so far is partial, and the
+// handler refuses the document (NUR535).
+func buildXpTree(w *core.ValueWalk, doc native.Value) *xpNode {
 	root := &xpNode{typ: xpath.RootNode}
-	el := buildXpElement(doc)
+	el := buildXpElement(w, doc)
 	el.parent = root
 	root.children = []*xpNode{el}
 	return root
 }
 
-// buildXpElement mirrors one boru Xml element (and its subtree) into an xpNode.
-func buildXpElement(v native.Value) *xpNode {
+// buildXpElement mirrors one boru Xml element (and its subtree) into an
+// xpNode, on the walk w. A walk that is over adds no more attributes or
+// children.
+func buildXpElement(w *core.ValueWalk, v native.Value) *xpNode {
 	tag, attr, cren, _ := native.XmlParts(v)
 	n := &xpNode{typ: xpath.ElementNode, name: tag, boru: v}
 	if attr != nil {
 		for _, k := range attr.Keys() {
+			if !w.Enter() {
+				return n
+			}
 			av, _ := attr.Get(k)
-			n.attrs = append(n.attrs, xpAttr{name: k, value: xpText(av)})
+			n.attrs = append(n.attrs, xpAttr{name: k, value: xpText(w, av)})
+			w.Leave()
 		}
 	}
 	var prev *xpNode
 	for _, c := range cren {
+		if !w.Enter() {
+			return n
+		}
 		var child *xpNode
 		if native.IsXmlValue(c) {
-			child = buildXpElement(c)
+			child = buildXpElement(w, c)
 		} else {
-			child = &xpNode{typ: xpath.TextNode, text: xpText(c)}
+			child = &xpNode{typ: xpath.TextNode, text: xpText(w, c)}
 		}
+		w.Leave()
 		child.parent = n
 		child.prev = prev
 		if prev != nil {
@@ -129,17 +146,20 @@ func buildXpElement(v native.Value) *xpNode {
 }
 
 // xpText reads the raw text of a text/attribute child: a String contributes its
-// unquoted content, any other scalar its String() rendering (mirroring the
-// kernel's xmlChildText).
-func xpText(v native.Value) string {
+// unquoted content, any other value its print (mirroring the kernel's
+// xmlChildText), rendered as a step of the walk w (core.ValueWalk.Text) — a
+// walk that is over, or one the render stops, gives "".
+func xpText(w *core.ValueWalk, v native.Value) string {
 	if s, err := native.AsString(v); err == nil {
 		return s
 	}
-	return v.String()
+	return w.Text(v)
 }
 
 // innerText is an element's XPath string-value: the concatenation of every
-// descendant text node, in document order.
+// descendant text node, in document order. Its walk is bounded by the tree:
+// the counted walk that built it (buildXpTree, buildSpTree) stopped at
+// core.MaxValueDepth, and a tree it could not finish was refused.
 func (n *xpNode) innerText() string {
 	if n.typ == xpath.TextNode {
 		return n.text
@@ -282,7 +302,12 @@ func miniXPathHandler(args []native.Value, _ map[string]native.Value, _ []native
 		return nil, r.BoruErrorHint("mini_parse_error", "xp: "+perr.Error(), "lang_xp",
 			"write an XPath like //book/title, //@id or count(//item)")
 	}
-	result := expr.Evaluate(newXpNav(buildXpTree(doc)))
+	var w core.ValueWalk
+	tree := buildXpTree(&w, doc)
+	if w.Over() {
+		return nil, core.ValueTooDeep("lang_xp")
+	}
+	result := expr.Evaluate(newXpNav(tree))
 	return []native.Value{native.NewList(xpResultToList(result))}, nil
 }
 

@@ -189,7 +189,7 @@ func TestMatrixRankEdgesWave3(t *testing.T) {
 		t.Errorf("Format rank-0 = %q, want Tensor(scalar)", got)
 	}
 	// tensorNested with a zero-length leading dimension yields [].
-	empty := tensorNested(TensorData{Shape: []int{0, 2}, Data: nil}, 0, 0, 0)
+	empty := tensorNested(&core.ValueWalk{}, TensorData{Shape: []int{0, 2}, Data: nil}, 0, 0, 0)
 	if lst, _ := native.AsList(empty); lst.Len() != 0 {
 		t.Errorf("tensorNested zero dim = %s, want []", empty.String())
 	}

@@ -293,8 +293,16 @@ func readFloatList(v native.Value, ctx string) ([]float64, error) {
 
 // flattenNested infers a tensor shape from nested lists and flattens
 // the data into row-major order. Sub-tensors must all share a shape —
-// ragged data is an error.
+// ragged data is an error. A sub-tensor is a level below its list, on the
+// kernel's bound: data nested past core.MaxValueDepth, or a flex list that
+// holds itself, is refused with `evaluation_limit` (NUR535).
 func flattenNested(v native.Value) ([]int, []float64, error) {
+	var w core.ValueWalk
+	return flattenNestedOn(&w, v)
+}
+
+// flattenNestedOn is flattenNested on the walk w.
+func flattenNestedOn(w *core.ValueWalk, v native.Value) ([]int, []float64, error) {
 	lst, _ := native.AsList(v)
 	if lst.IsNil() {
 		return nil, nil, fmt.Errorf("make Tensor: expected nested lists or a {shape data} map")
@@ -302,9 +310,13 @@ func flattenNested(v native.Value) ([]int, []float64, error) {
 	if lst.Len() == 0 {
 		return nil, nil, fmt.Errorf("make Tensor: empty tensor")
 	}
-	// A list of numbers is a rank-1 leaf.
+	// A list of numbers is a rank-1 leaf; its numbers are a level below it.
 	if _, err := native.AsNumber(lst.Get(0)); err == nil {
+		if !w.Enter() {
+			return nil, nil, core.ValueTooDeep("make Tensor")
+		}
 		nums, err := readFloatList(v, "make Tensor")
+		w.Leave()
 		if err != nil {
 			return nil, nil, err
 		}
@@ -314,7 +326,11 @@ func flattenNested(v native.Value) ([]int, []float64, error) {
 	var subShape []int
 	var flat []float64
 	for i := 0; i < lst.Len(); i++ {
-		s, d, err := flattenNested(lst.Get(i))
+		if !w.Enter() {
+			return nil, nil, core.ValueTooDeep("make Tensor")
+		}
+		s, d, err := flattenNestedOn(w, lst.Get(i))
+		w.Leave()
 		if err != nil {
 			return nil, nil, err
 		}

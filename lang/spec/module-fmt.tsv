@@ -25,6 +25,10 @@ import "boru:fmt" end Fmt.format-html "<!-- borufmt -->\ndef  z   3\n<!-- /boruf
 import "boru:fmt" end Fmt.render 40 {fmt:"group" body:{fmt:"concat" parts:["a" {fmt:"line"} "b"]}}	'a b'	Fmt.render lays a doc flat when it fits the width
 import "boru:fmt" end Fmt.render 1 {fmt:"group" body:{fmt:"concat" parts:["a" {fmt:"line"} "b"]}}	'a\nb'	Fmt.render breaks a doc that does not fit the width
 import "boru:fmt" end Fmt.render 20 {fmt:'indent' by:-1 body:{fmt:'concat' parts:[{fmt:'hardline'} 'x']}}	'\nx'	a NEGATIVE document indent clamps to column 0 (no strings.Repeat panic — PR #298 review P1)
+import "boru:fmt" end Fmt.render 40 {fmt:'group' body:{fmt:'group' body:'x'}}	'x'	Fmt.render reads a doc a body at a time
+import "boru:fmt" end def d (flex {fmt:'group'})  d set 'body' d drop  Fmt.render 40 d	ERROR:evaluation_limit	…and refuses a doc that is its own body, which it read until the Go stack ran out (NUR535)
+import "boru:fmt" end Fmt.render 40 {fmt:'group' body:[1]}	ERROR:expected a string or a doc map, got [1]	a body that is no doc is named in the error
+import "boru:fmt" end def l (flex [])  push l l drop  Fmt.render 40 {fmt:'group' body:l}	ERROR:evaluation_limit	…and one that holds itself, which has no end to name, is refused
 #
 # The XSLT-style rule vocabulary: Fmt.kind supplies a node's dispatch key
 # (an XSLT match pattern) and Fmt.children its child sequence
@@ -46,6 +50,8 @@ import "boru:fmt" end 5 Fmt.children	[]	Fmt.children yields no children for a sc
 #
 import "boru:fmt" end Fmt.kind (Fmt.tree "x")	root/q	Fmt.tree parses source into a $kind-tagged CST whose root node classifies as 'root'
 import "boru:fmt" end (((Fmt.tree "foo") get "children") get 0) get "text"	'foo'	Fmt.tree exposes each node's text and children, so a rule set can walk real boru source
+import "boru:fmt" import "boru:string-util" end size (Fmt.tree ((StringUtil.repeat 4999 "[") add (StringUtil.repeat 4999 "]")))	3	Fmt.tree builds the tree of source nested 4999 lists deep: a node's children list is a level below it, so the deepest is 9999 levels down
+import "boru:fmt" import "boru:string-util" end Fmt.tree ((StringUtil.repeat 5000 "[") add (StringUtil.repeat 5000 "]"))	ERROR:evaluation_limit	…a list deeper would put one past the bound, and is refused (NUR535)
 #
 # The declarative rule table: Fmt.rules exposes the canonical layout
 # stylesheet as boru data; Fmt.format-with formats under a (partial)
