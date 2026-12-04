@@ -27,7 +27,9 @@ import (
 // Mixed-type pairs that CompareValues can't order fall back to
 // lexical comparison of their canonical Value.String forms, matching
 // the existing `ArrayUtil.sort` semantics — sort stays total even when
-// the lattice walk doesn't find a Comparer for the pair.
+// the lattice walk doesn't find a Comparer for the pair. A pair nested
+// past MaxValueDepth has neither an order nor a print to order by, and
+// the sort is refused (sortOrder).
 var sortNative = NativeFunc{
 	Name: "sort",
 
@@ -55,9 +57,13 @@ func sortListHandler(args []Value, _ map[string]Value, _ []Value, _ *Registry) (
 	for i := 0; i < n; i++ {
 		out[i] = lst.Get(i)
 	}
+	var order sortOrder
 	sort.SliceStable(out, func(i, j int) bool {
-		return compareForSort(out[i], out[j]) < 0
+		return order.less(out[i], out[j])
 	})
+	if order.refused != nil {
+		return nil, order.refused
+	}
 	// #4 (round 3): sort reorders the list in place of a copy — retain the
 	// source [:T] tag so downstream reads/writes stay typed.
 	return []Value{d2RetainElem(core.NewList(out), args[0])}, nil
@@ -81,9 +87,13 @@ func sortMapHandler(args []Value, _ map[string]Value, _ []Value, _ *Registry) ([
 		v, _ := m.Get(k)
 		pairs[i] = kv{k: k, v: v}
 	}
+	var order sortOrder
 	sort.SliceStable(pairs, func(i, j int) bool {
-		return compareForSort(pairs[i].v, pairs[j].v) < 0
+		return order.less(pairs[i].v, pairs[j].v)
 	})
+	if order.refused != nil {
+		return nil, order.refused
+	}
 	out := core.NewOrderedMap()
 	for _, p := range pairs {
 		out.Set(p.k, p.v)
@@ -94,22 +104,38 @@ func sortMapHandler(args []Value, _ map[string]Value, _ []Value, _ *Registry) ([
 	return []Value{d2RetainElem(core.NewMap(out), args[0])}, nil
 }
 
-// compareForSort wraps core.CompareValues with a string-form fallback
-// for pairs the kernel can't order (different scalar branches, value
-// shapes without a Comparer). Mirrors the lang/go/native array-sort
-// pattern so sort stays total.
-func compareForSort(a, b Value) int {
-	cmp, err := core.CompareValues(a, b)
+// sortOrder is the order of one sort's elements — `sort`, `grade` and
+// `sortby`: the kernel's order (core.CompareValues), and their print where
+// the kernel has none for a pair, so the sort stays total. A pair nested
+// past MaxValueDepth has neither: the order refuses it, and every value
+// past the bound prints as the one marker, so ordering by print would make
+// up an order the program never had (NUR535). The sort is refused instead:
+// the first refusal is kept, every comparison after it answers at once,
+// and the word answers the refusal, `evaluation_limit`.
+type sortOrder struct{ refused error }
+
+// less reports whether a sorts before b; false once the sort is refused.
+func (o *sortOrder) less(a, b Value) bool {
+	if o.refused != nil {
+		return false
+	}
+	n, err := core.CompareValues(a, b)
 	if err == nil {
-		return cmp
+		return n < 0
 	}
-	as, bs := a.String(), b.String()
-	switch {
-	case as < bs:
-		return -1
-	case as > bs:
-		return 1
-	default:
-		return 0
+	if core.IsValueTooDeep(err) {
+		o.refused = err
+		return false
 	}
+	as, err := core.StringStrict(a)
+	if err != nil {
+		o.refused = err
+		return false
+	}
+	bs, err := core.StringStrict(b)
+	if err != nil {
+		o.refused = err
+		return false
+	}
+	return as < bs
 }

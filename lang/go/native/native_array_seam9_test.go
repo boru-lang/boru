@@ -8,8 +8,7 @@ import (
 )
 
 // Coverage for the error/edge arms of the array words (native_array.go):
-// shape/reshape helpers, take/shed boundary maths, the arrCompareValues
-// error fallback, the reach-form lens error
+// shape/reshape helpers, take/shed boundary maths, the reach-form lens error
 // arms, and the inner/eachrank/foldaxis body-run failure arms. Handlers
 // and their pure helpers are driven directly with crafted args.
 
@@ -103,24 +102,6 @@ func TestW9TakeShedWhereUnique(t *testing.T) {
 	out, err = uniqueHandler([]Value{w9List()}, nil, nil, r)
 	if err != nil || len(out) != 1 {
 		t.Fatalf("unique empty: out=%v err=%v", out, err)
-	}
-}
-
-func TestW9ArrCompareValuesFallback(t *testing.T) {
-	// Values with a nil Parent make CompareValues error, forcing the
-	// string-comparison fallback with distinguishable string forms.
-	a := NewString("aaa")
-	a.SetParent(nil)
-	b := NewString("bbb")
-	b.SetParent(nil)
-	if got := arrCompareValues(a, b); got != -1 {
-		t.Fatalf("arrCompareValues(a,b) = %d, want -1", got)
-	}
-	if got := arrCompareValues(b, a); got != 1 {
-		t.Fatalf("arrCompareValues(b,a) = %d, want 1", got)
-	}
-	if got := arrCompareValues(a, a); got != 0 {
-		t.Fatalf("arrCompareValues(a,a) = %d, want 0", got)
 	}
 }
 

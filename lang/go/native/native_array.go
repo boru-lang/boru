@@ -31,7 +31,7 @@ import (
 // transpose has no core counterpart, so it keeps its plain name.
 //
 // Pure helpers (computeShape, flattenList, buildNested,
-// arrCompareValues, transposeListOfLists, doFold,
+// transposeListOfLists, doFold,
 // analyseHigherOrderBody) live alongside their handlers below.
 var allArrayNatives = []NativeFunc{
 	// ---- core ----
@@ -1013,34 +1013,18 @@ func gradeHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]V
 	}
 	// Stable, like every sorting word (NUR016): equal-comparing elements
 	// grade in input order, so `grade` agrees with `sort`'s tie handling.
+	var order sortOrder
 	sort.SliceStable(indices, func(a, b int) bool {
-		va := list.Get(indices[a])
-		vb := list.Get(indices[b])
-		return arrCompareValues(va, vb) < 0
+		return order.less(list.Get(indices[a]), list.Get(indices[b]))
 	})
+	if order.refused != nil {
+		return nil, order.refused
+	}
 	elems := make([]Value, n)
 	for i, idx := range indices {
 		elems[i] = NewInteger(int64(idx))
 	}
 	return []Value{NewList(elems)}, nil
-}
-
-// arrCompareValues is a non-error variant of CompareValues for use in sort functions.
-// Falls back to string comparison if CompareValues returns an error.
-func arrCompareValues(a, b Value) int {
-	cmp, err := CompareValues(a, b)
-	if err != nil {
-		// Fallback: compare string representations
-		as, bs := a.String(), b.String()
-		if as < bs {
-			return -1
-		}
-		if as > bs {
-			return 1
-		}
-		return 0
-	}
-	return cmp
 }
 
 // ---- at ----
@@ -1159,9 +1143,13 @@ func sortbyHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]
 	}
 	// Stable, like the reach-form sortby and sort itself (NUR016):
 	// equal keys keep their data elements in input order.
+	var order sortOrder
 	sort.SliceStable(indices, func(a, b int) bool {
-		return arrCompareValues(keys.Get(indices[a]), keys.Get(indices[b])) < 0
+		return order.less(keys.Get(indices[a]), keys.Get(indices[b]))
 	})
+	if order.refused != nil {
+		return nil, order.refused
+	}
 	result := make([]Value, n)
 	for i, idx := range indices {
 		result[i] = data.Get(idx)
@@ -1534,9 +1522,13 @@ func sortbyReachHandler(args []Value, _ map[string]Value, _ []Value, r *Registry
 	for i := range indices {
 		indices[i] = i
 	}
+	var order sortOrder
 	sort.SliceStable(indices, func(a, b int) bool {
-		return arrCompareValues(keys[indices[a]], keys[indices[b]]) < 0
+		return order.less(keys[indices[a]], keys[indices[b]])
 	})
+	if order.refused != nil {
+		return nil, order.refused
+	}
 	result := make([]Value, n)
 	for i, idx := range indices {
 		result[i] = data.Get(idx)

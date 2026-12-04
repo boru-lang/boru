@@ -1272,7 +1272,12 @@ Key patterns to follow:
   the Go data is what the code acts on — a policy, a body it sends, a
   widget tree, a grammar's token — take the strict form. `Vm.run-with`
   once read a policy holding a value past the bound as the marker, a
-  string, so as no policy, which allows every word (NUR535). A spine down a list's first elements
+  string, so as no policy, which allows every word (NUR535). A word whose
+  answer is an order or an equality reads it the strict way too: the sorts
+  order on `sortOrder` (`native/native_sort.go`), which refuses a pair past
+  the bound where ordering by print would order by the marker, and `teq`
+  and the Assert and TypeUtil equalities compare with `ValuesEqualStrict`.
+  A spine down a list's first elements
   (`shape`, `rank`) is a nesting read by a loop, and counts; a chain is a
   loop that does not. A walk whose output grows with the square of the
   depth (YAML's indentation, TOML's table paths) is tested near the bound

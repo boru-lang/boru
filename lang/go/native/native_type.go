@@ -989,7 +989,9 @@ func isHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Valu
 // teqHandler implements strict type equality. Both args must be
 // IsTypeBody; otherwise return false. Bare type literals compare by
 // lattice node Equal (ID identity), structural type bodies (record /
-// disjunct / object / etc.) compare via ValuesEqual. Distinct from
+// disjunct / object / etc.) compare via ValuesEqualStrict: two bodies
+// whose comparison would walk past MaxValueDepth are refused,
+// `evaluation_limit`, not found unequal (NUR535). Distinct from
 // `is`, which is subtype-membership and is asymmetric on its RHS
 // (`5 is Integer` true, `Integer is 5` false). `teq` is symmetric and
 // rejects non-type values from either side.
@@ -1003,7 +1005,11 @@ func teqHandler(args []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Val
 		bNode := &b
 		return []Value{NewBoolean(aNode.Equal(bNode))}, nil
 	}
-	return []Value{NewBoolean(ValuesEqual(a, b))}, nil
+	same, err := ValuesEqualStrict(a, b)
+	if err != nil {
+		return nil, err
+	}
+	return []Value{NewBoolean(same)}, nil
 }
 
 // ---- tis ----

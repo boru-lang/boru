@@ -71,5 +71,8 @@ import "boru:test"  Test.TestSet istype	true	TestSet is a type
 #
 # §8  negative — a failed assertion raises assertion_failure
 import "boru:test"  Assert.equal 1 2	ERROR:assertion_failure	Assert.equal raises when sides differ
+import "boru:test"  def x 1 for [0 10000] [ def x [x] ] Assert.equal x x 7	7	Assert.equal reads two values at the depth bound to their end
+import "boru:test"  def x 1 for [0 10001] [ def x [x] ] Assert.equal x x	ERROR:the value nests deeper than 10000 levels	…and is refused two a level deeper (it failed, quoting the one marker on both sides)
+import "boru:test"  def x 1 for [0 10001] [ def x [x] ] Assert.not-equal x x	ERROR:the value nests deeper than 10000 levels	Assert.not-equal is refused them too (it passed, telling apart two values it never read)
 # the namespaces are unbound until imported
 Assert.equal 1 1	ERROR:undefined_word	`Assert` is undefined without `import`

@@ -6,7 +6,7 @@ import (
 
 // Wave-7 coverage for native_sort.go: the AsList/AsMap accessor-error
 // arms of the sort handlers, the nil-map short-circuit, and the
-// string-form fallback in compareForSort for value pairs the kernel
+// string-form fallback in sortOrder for value pairs the kernel
 // cannot order (design/TEST-SEAMS.10.md).
 
 func TestSortListHandlerRejectsTypeLiteral(t *testing.T) {
@@ -54,25 +54,29 @@ func TestSortMapHandlerArms(t *testing.T) {
 	}
 }
 
-func TestCompareForSortStringFallback(t *testing.T) {
+func TestSortOrderStringFallback(t *testing.T) {
 	// Values with a nil Parent make CompareValues error ("nil type"), so
-	// compareForSort takes its lexical String()-form fallback.
+	// sortOrder takes its fallback: their print.
 	a := NewString("aaa")
 	a.SetParent(nil)
 	b := NewString("bbb")
 	b.SetParent(nil)
-	if got := compareForSort(a, b); got != -1 {
-		t.Fatalf("compareForSort(a,b) = %d, want -1 (as<bs)", got)
+	var o sortOrder
+	if !o.less(a, b) {
+		t.Fatal("less(a,b) = false, want true (aaa < bbb)")
 	}
-	if got := compareForSort(b, a); got != 1 {
-		t.Fatalf("compareForSort(b,a) = %d, want 1 (as>bs)", got)
+	if o.less(b, a) {
+		t.Fatal("less(b,a) = true, want false")
 	}
-	if got := compareForSort(a, a); got != 0 {
-		t.Fatalf("compareForSort(a,a) = %d, want 0 (equal fallback)", got)
+	if o.less(a, a) {
+		t.Fatal("less(a,a) = true, want false (equal prints)")
 	}
 	// Positive pair: a normal orderable pair uses the kernel comparer.
-	if got := compareForSort(NewInteger(1), NewInteger(2)); got != -1 {
-		t.Fatalf("compareForSort(1,2) = %d, want -1", got)
+	if !o.less(NewInteger(1), NewInteger(2)) || o.less(NewInteger(2), NewInteger(1)) {
+		t.Fatal("less over 1 and 2: want the kernel's order")
+	}
+	if o.refused != nil {
+		t.Fatalf("refused = %v, want none", o.refused)
 	}
 }
 
