@@ -2784,9 +2784,14 @@ never ends, and the sandboxes and file imports in progress around the
 `await` are in progress for its blocks too. A block that fails is
 answered with its Error value (mode `'all`). How many blocks run side
 by side is not bounded — a function that awaits two calls to itself has
-2ⁿ of them alive n levels down. A `timeout` or `interval` body is not
-nested in the call that set it: it runs when that call is over, and
-counts from nothing.
+2ⁿ of them alive n levels down.
+
+The nesting lasts as long as the waiting. In modes `'first` and `'any`
+`await` has its answer while other blocks are still running, and goes
+on; a block it has gone on without is nested in nothing from then, and
+counts from nothing — the file whose body awaited it may be imported by
+it, once `await` has returned. A `timeout` or `interval` body is never
+nested in the call that set it: it runs when that call is over.
 
 ### Unification
 

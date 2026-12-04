@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	core "github.com/boru-lang/boru/core/go"
@@ -27,7 +28,7 @@ import (
 //     2,366 deep and held 5.9 GB when it was stopped by hand (NUR536).
 //
 // And the level the count carries on where it did not: a branch `await`
-// waits for is nested where the await stands.
+// waits for is nested where the await stands — for as long as it waits.
 
 // levelsHost is a fresh interpreter over files (path → text), which may hold
 // `limit` runs at once (0: the default).
@@ -558,5 +559,98 @@ func TestABranchIsNestedWhereAwaitStands(t *testing.T) {
 	out, err = levelsRun(t, 0, nil, side)
 	if want := "[" + strings.TrimSpace(strings.Repeat("7 ", 6)) + "]"; err != nil || rendered(out) != want {
 		t.Fatalf("six branches, each two sandboxes deep under a limit of two: %s / %v, want %s", rendered(out), err, want)
+	}
+}
+
+// leftBehind is levelsHost with three words more in every file's body, for
+// a branch its `await` goes on without:
+//
+//	once    true the first time it is called, false after
+//	gate    returns when the test opens it
+//	report  hands what it is given to the test, rendered
+//
+// A file's body runs on a registry of its own, which the host seeds as it
+// seeds every module's (Modules.InitFunc): that is where the words are put.
+type leftBehind struct {
+	a        *lang.Boru
+	open     chan struct{}
+	reported chan string
+}
+
+func newLeftBehind(t *testing.T, files map[string]string) *leftBehind {
+	t.Helper()
+	h := &leftBehind{a: levelsHost(t, 0, files), open: make(chan struct{}), reported: make(chan string, 1)}
+	var called atomic.Bool
+	word := func(name string, args, returns []*native.Type, fn func(args []native.Value) []native.Value) native.NativeFunc {
+		return native.NativeFunc{Name: name, Signatures: []native.Signature{{
+			Args: args, Returns: returns, BarrierPos: -1,
+			Impl: native.Go(func(args []native.Value, _ map[string]native.Value, _ []native.Value, _ *native.Registry) ([]native.Value, error) {
+				return fn(args), nil
+			}),
+		}}}
+	}
+	words := []native.NativeFunc{
+		word("once", nil, []*native.Type{native.TBoolean}, func([]native.Value) []native.Value {
+			return []native.Value{native.NewBoolean(!called.Swap(true))}
+		}),
+		word("gate", nil, []*native.Type{}, func([]native.Value) []native.Value {
+			<-h.open
+			return nil
+		}),
+		word("report", []*native.Type{native.TAny}, []*native.Type{}, func(args []native.Value) []native.Value {
+			h.reported <- args[0].String()
+			return nil
+		}),
+	}
+	modules := h.a.NativeRegistry().Modules
+	seed := modules.InitFunc
+	modules.InitFunc = func(child *native.Registry) {
+		seed(child)
+		for _, w := range words {
+			child.RegisterNativeFunc(w)
+		}
+	}
+	return h
+}
+
+func TestABranchAwaitGoesOnWithoutCountsFromNothing(t *testing.T) {
+	// `await` in modes 'first and 'any has its answer when one branch is
+	// done, and goes on with the others still running. What it stood in —
+	// the file whose body called it, a sandbox, the runs — ends behind it,
+	// and a branch that went on counting them was refused for work that is
+	// sound.
+	for _, mode := range []string{"first", "any"} {
+		t.Run(mode, func(t *testing.T) {
+			// The file's body awaits two branches and has its answer from
+			// the first. The second is still at the gate when the body is
+			// done and the file's import is over; let through, it imports
+			// the file — which nothing is importing any longer. (The file
+			// awaits only the first time it is loaded, or the branch's
+			// import would leave a branch behind in turn, without end.)
+			file := "import \"boru:time-util\"\n" +
+				"def r (if (once) [ TimeUtil.await {mode:'" + mode + "'} [ [1] " +
+				"[ gate report (do [ import \"./g.boru\" G.v ] error [ dot code ]) ] ] ] [ 0 ])\n" +
+				"export \"G\" { v: 5 r: r }\n"
+			h := newLeftBehind(t, map[string]string{"g.boru": file})
+			out, err := levelsOn(t, h.a, `import "./g.boru" G.r`)
+			if err != nil || rendered(out) != "1" {
+				t.Fatalf("a file whose body awaits two branches, one of them held at a gate: %s / %v, want the other's 1", rendered(out), err)
+			}
+			close(h.open)
+			if got := <-h.reported; got != "5" {
+				t.Fatalf("a branch its await went on without imported the file the await stood in, "+
+					"when that import was over: it reports %s, want the file's 5", got)
+			}
+
+			// While await still waits — one branch, and no answer before it
+			// is done — the file's import is in progress for the branch, in
+			// these modes as in the others.
+			held := "import \"boru:time-util\"\n" +
+				"def r (TimeUtil.await {mode:'" + mode + "'} [[ import \"./w.boru\" 1 ]])\n" +
+				"export \"W\" { r: r }\n"
+			out, err = levelsRun(t, 0, map[string]string{"w.boru": held}, `import "./w.boru" W.r`)
+			wantErrorValue(t, "a file imported from the one branch its body waits for", out, err, "import_cycle",
+				fmt.Sprintf("%q is already being imported — %s", "./w.boru", trail("w.boru", "w.boru")))
+		})
 	}
 }

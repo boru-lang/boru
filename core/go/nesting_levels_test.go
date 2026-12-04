@@ -10,8 +10,8 @@ import (
 // Pins for the levels the count carries for the language layer
 // (nesting_levels.go): the imports and the sandboxes in progress are the
 // STACK's — shared by the registries nested on it, absent from a fork that
-// outlives the call that made it, and handed on, with the runs, to a fork
-// its maker waits for.
+// outlives the call that made it, and in progress, with the runs, for a
+// fork its maker waits for — for as long as it waits.
 
 func TestImportsAndSandboxesInProgress(t *testing.T) {
 	// Nothing is in progress on a registry that has not counted, and asking
@@ -183,6 +183,204 @@ func TestForkStartsWhereItsMakerStandsOnlyWhenTheMakerWaits(t *testing.T) {
 	if _, runs := young.EvalNesting(); runs != 0 || young.ImportsInProgress() != nil || young.SandboxDepth() != 0 {
 		t.Fatalf("the nested fork of an unrun registry starts with something in progress: %d runs, %v, depth %d",
 			runs, young.ImportsInProgress(), young.SandboxDepth())
+	}
+}
+
+func TestAForkIsNestedOnlyWhileItsMakerWaits(t *testing.T) {
+	r := nestReg(t)
+	r.SetRunDepthLimit(50)
+	r.EnterImport("main/a.boru")
+	r.EnterSandbox()
+	r.nesting().runs = 7
+
+	// A fork, and a fork of that fork, each waited for by its maker.
+	outer := r.ForkNested()
+	outer.EnterImport("main/b.boru")
+	outer.EnterSandbox()
+	outer.nesting().runs = 2
+	inner := outer.ForkNested()
+	inner.EnterImport("main/c.boru")
+	inProgress := func(what string, reg *Registry, imports []string, depth, runs int) {
+		t.Helper()
+		if got := reg.ImportsInProgress(); !reflect.DeepEqual(got, imports) {
+			t.Fatalf("%s: imports in progress = %v, want %v", what, got, imports)
+		}
+		if got := reg.SandboxDepth(); got != depth {
+			t.Fatalf("%s: sandbox depth = %d, want %d", what, got, depth)
+		}
+		if _, got := reg.EvalNesting(); got != runs {
+			t.Fatalf("%s: runs in progress = %d, want %d", what, got, runs)
+		}
+	}
+	// While both makers wait, everything up the chain is in progress for
+	// the innermost: each maker's own count, and a run for each fork.
+	inProgress("the maker", r, []string{"main/a.boru"}, 1, 7)
+	inProgress("its fork", outer, []string{"main/a.boru", "main/b.boru"}, 2, 7+1+2)
+	inProgress("the fork's fork", inner, []string{"main/a.boru", "main/b.boru", "main/c.boru"}, 2, 7+1+2+1)
+
+	// The first maker goes on without its fork. The fork counts from
+	// nothing but its own — and ITS fork, which it still waits for, goes on
+	// counting it, and no longer what it was nested in.
+	outer.ReleaseNested()
+	inProgress("the maker, after it let go", r, []string{"main/a.boru"}, 1, 7)
+	inProgress("a fork its maker let go of", outer, []string{"main/b.boru"}, 1, 2)
+	inProgress("the fork of a fork that was let go of", inner, []string{"main/b.boru", "main/c.boru"}, 1, 2+1)
+	// A fork made from it now is nested in it alone.
+	inProgress("a later fork of a fork that was let go of", outer.ForkNested(), []string{"main/b.boru"}, 1, 2+1)
+
+	// The second maker lets go too: what its fork entered for itself is all
+	// that is left. Letting go twice is letting go.
+	inner.ReleaseNested()
+	inProgress("the innermost, let go of", inner, []string{"main/c.boru"}, 0, 0)
+	inner.ReleaseNested()
+	inProgress("the innermost, let go of twice", inner, []string{"main/c.boru"}, 0, 0)
+	inner.LeaveImport()
+	inProgress("the innermost, its own import over", inner, nil, 0, 0)
+
+	// There is nothing to let go of in a registry no maker waits for: a
+	// fork that was never nested, the maker itself, one that has not
+	// counted.
+	detached := r.ForkConcurrent()
+	detached.ReleaseNested()
+	inProgress("a detached fork", detached, nil, 0, 0)
+	r.ReleaseNested()
+	inProgress("the maker, released as if it were a fork", r, []string{"main/a.boru"}, 1, 7)
+	bare := &Registry{}
+	bare.ReleaseNested()
+	if bare.evalStack != nil {
+		t.Fatal("releasing a registry that has not counted made its count")
+	}
+}
+
+func TestAReleasedForkHasTheWholeAllowance(t *testing.T) {
+	r := nestReg(t)
+	r.SetRunDepthLimit(12)
+	r.nesting().runs = 7 // seven runs in progress where the fork is made
+
+	// The fork is the eighth run: four more fit under a limit of twelve —
+	// the run of its program and three nested in it — and a fifth does not.
+	fork := r.ForkNested()
+	out, err := New(fork).Run([]Value{NewInteger(3), NewWord("diven")})
+	if err != nil || renderAll(out) != "0" {
+		t.Fatalf("four runs on a fork nested eight deep, under a limit of twelve: %v / %v", renderAll(out), err)
+	}
+	_, err = New(fork).Run([]Value{NewInteger(4), placed("diven")})
+	if be, ok := err.(*BoruError); !ok || be.Code != "evaluation_limit" {
+		t.Fatalf("five runs on a fork nested eight deep, under a limit of twelve: err = %T %v, want evaluation_limit", err, err)
+	}
+
+	// Let go of, it has the limit to itself: twelve runs fit, thirteen do
+	// not.
+	fork.ReleaseNested()
+	if out, err = New(fork).Run([]Value{NewInteger(11), NewWord("diven")}); err != nil || renderAll(out) != "0" {
+		t.Fatalf("twelve runs on a fork its maker let go of: %v / %v", renderAll(out), err)
+	}
+	_, err = New(fork).Run([]Value{NewInteger(12), placed("diven")})
+	if be, ok := err.(*BoruError); !ok || be.Code != "evaluation_limit" {
+		t.Fatalf("thirteen runs on a fork its maker let go of: err = %T %v, want evaluation_limit", err, err)
+	}
+	if _, runs := fork.EvalNesting(); runs != 0 {
+		t.Fatalf("the released fork holds %d runs after its last run left", runs)
+	}
+}
+
+// leftRunning is what a branch its maker has gone on without found in
+// progress when it was let run, and whether ten runs nested in its own fit.
+type leftRunning struct {
+	imports []string
+	depth   int
+	runs    int
+	dive    error
+}
+
+// firstReg is nestReg plus two words that fork as `await` does and go on as
+// its mode 'first does — when one branch is done, with the other still to
+// run:
+//
+//	first      lets go of the branches it leaves (ReleaseNested)
+//	firstheld  does not
+//
+// The branch left behind waits for gate, then sends what it finds on left.
+func firstReg(t *testing.T, gate <-chan struct{}, left chan<- leftRunning) *Registry {
+	t.Helper()
+	r := nestReg(t)
+	first := func(name string, release bool) {
+		r.RegisterNativeFunc(NativeFunc{Name: name, Signatures: []Signature{{
+			Impl: Go(func(_ []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
+				winner, loser := reg.ForkNested(), reg.ForkNested()
+				won := make(chan []Value, 1)
+				go func() {
+					out, _ := New(winner).Run([]Value{NewWord("one")})
+					won <- out
+				}()
+				go func() {
+					<-gate
+					_, runs := loser.EvalNesting()
+					found := leftRunning{imports: loser.ImportsInProgress(), depth: loser.SandboxDepth(), runs: runs}
+					_, found.dive = New(loser).Run([]Value{NewInteger(10), NewWord("diven")})
+					left <- found
+				}()
+				out := <-won
+				if release {
+					winner.ReleaseNested()
+					loser.ReleaseNested()
+				}
+				return out, nil
+			}),
+			Returns: []*Type{TAny}, BarrierPos: 0,
+		}}})
+	}
+	first("first", true)
+	first("firstheld", false)
+	if err := r.Err(); err != nil {
+		t.Fatalf("registration: %v", err)
+	}
+	return r
+}
+
+func TestABranchLeftRunningCountsFromNothing(t *testing.T) {
+	// The word runs where an import and a sandbox are in progress, as a
+	// file's body does, and has its answer while one branch is still to
+	// run. By the time that branch runs, the import and the sandbox are
+	// over.
+	leave := func(word string) leftRunning {
+		gate, left := make(chan struct{}), make(chan leftRunning, 1)
+		r := firstReg(t, gate, left)
+		r.SetRunDepthLimit(12)
+		r.EnterImport("main/a.boru")
+		r.EnterSandbox()
+		out, err := NewTop(r).Run([]Value{NewWord(word)})
+		if err != nil || renderAll(out) != "1" {
+			t.Fatalf("%s: %v / %v, want the first branch's 1", word, renderAll(out), err)
+		}
+		r.LeaveSandbox()
+		r.LeaveImport()
+		wantIdle(t, r)
+		close(gate)
+		return <-left
+	}
+
+	// Let go of, the branch is nested in nothing: no import, no sandbox, no
+	// run but its own — eleven of them fit under a limit of twelve.
+	found := leave("first")
+	if found.imports != nil || found.depth != 0 || found.runs != 0 {
+		t.Fatalf("a branch its maker let go of still counts the maker's: imports %v, sandbox depth %d, %d runs",
+			found.imports, found.depth, found.runs)
+	}
+	if found.dive != nil {
+		t.Fatalf("a branch its maker let go of was refused its own eleven runs: %v", found.dive)
+	}
+
+	// Not let go of, it goes on counting what was in progress when it was
+	// made, though none of it is any longer: this is what the release is
+	// for.
+	found = leave("firstheld")
+	if !reflect.DeepEqual(found.imports, []string{"main/a.boru"}) || found.depth != 1 || found.runs != 2 {
+		t.Fatalf("a branch its maker never let go of: imports %v, sandbox depth %d, %d runs — want the maker's import, sandbox and run, and one for the fork",
+			found.imports, found.depth, found.runs)
+	}
+	if be, ok := found.dive.(*BoruError); !ok || be.Code != "evaluation_limit" {
+		t.Fatalf("eleven runs on a branch nested two deep, under a limit of twelve: err = %T %v, want evaluation_limit", found.dive, found.dive)
 	}
 }
 

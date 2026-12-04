@@ -308,13 +308,27 @@ func makeBranchForks(r *Registry, elems []Value) ([]*Registry, error) {
 		// stands: its fork counts on from the runs, the imports and the
 		// sandboxes in progress here (core's ForkNested). With a count
 		// that started from nothing, a function that calls itself inside
-		// a branch went down without end.
+		// a branch went down without end. A mode that stops waiting with
+		// branches still running lets go of them (releaseBranches).
 		f := r.ForkNested()
 		f.Output = out
 		f.ErrOutput = errOut
 		forks[i] = f
 	}
 	return forks, nil
+}
+
+// releaseBranches ends what the branches are nested in: await has its
+// answer and goes on, with some of them still running. Modes 'first and
+// 'any do — the losers are left to finish on their own — and from here the
+// import, the sandbox and the runs await stood in are ending. A branch
+// that went on counting them was refused for work that is sound: a file it
+// imported, loaded and done with since, as a cycle (core's nestedUnder).
+// From now each counts from nothing, as a timer's body does.
+func releaseBranches(forks []*Registry) {
+	for _, f := range forks {
+		f.ReleaseNested()
+	}
 }
 
 // runParallelBranch executes one element with do semantics on its own
@@ -453,6 +467,7 @@ func awaitFirst(r *Registry, elems []Value) ([]Value, error) {
 		}(i, elem, forks[i])
 	}
 	first := <-ch
+	releaseBranches(forks)
 	return first.values, nil
 }
 
@@ -481,6 +496,7 @@ func awaitAny(r *Registry, elems []Value) ([]Value, error) {
 	for range elems {
 		ir := <-ch
 		if !ir.pr.err {
+			releaseBranches(forks)
 			return ir.pr.values, nil
 		}
 		lastErr = ir.pr

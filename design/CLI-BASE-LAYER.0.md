@@ -605,10 +605,13 @@ registry, and the HOWTO is corrected.
   inside a branch was bounded by nothing at all — 3.7 GB at twenty
   thousand levels, and still going. A branch its maker waits for counts
   on from where the maker stands (`Registry.ForkNested`), the imports
-  and sandboxes in progress with it; a timer's body, which runs when the
-  call that set it is over, still starts from nothing. How many branches
-  are alive side by side is not bounded: that is breadth, and the count
-  is of depth.
+  and sandboxes in progress with it — for as long as the maker waits: a
+  branch `await` goes on without (modes `'first` and `'any`) is let go
+  of (`Registry.ReleaseNested`) and counts from nothing, or it would go
+  on counting an import that is over and be refused the file as a
+  cycle. A timer's body, which runs when the call that set it is over,
+  still starts from nothing. How many branches are alive side by side is
+  not bounded: that is breadth, and the count is of depth.
 - NUR535, of the same item and open: a value nested very deep, or one
   that holds itself, ends the process in the Go functions that walk it.
 - The bridge refuses cyclic Go data instead of recursing (done, with
