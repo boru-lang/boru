@@ -953,24 +953,25 @@ func BodyHasSentinel(body core.Value) bool {
 // sentinel gate; the escaped break then reached the loop epilogue as "flow
 // signal with no enclosing loop" and was caught as a value — a miscompile.
 // Nested fn bodies are still skipped: their sentinel targets their own scope.
+//
+// It counts its depth (value_depth.go): a body nested past MaxValueDepth has
+// a sentinel — the analysis it gates declines a body it could not read to
+// its end.
 func valueHasSentinel(v core.Value) bool {
+	w := &checkWalk{}
+	return w.hasSentinel(v)
+}
+
+// hasSentinel is valueHasSentinel's walk, on w's count.
+func (w *checkWalk) hasSentinel(v core.Value) bool {
 	if _, ok := v.Data().(*core.FnDefInfo); ok {
 		return false
 	}
 	if core.IsWord(&v) {
-		w, _ := core.AsWord(&v)
-		return w.Name == "break" || w.Name == "continue" || w.Name == "return"
+		wi, _ := core.AsWord(&v)
+		return wi.Name == "break" || wi.Name == "continue" || wi.Name == "return"
 	}
-	if v.Parent() != nil && v.Parent().Equal(core.TList) && v.Data() != nil {
-		lst, _ := core.AsList(v)
-		for i := 0; i < lst.Len(); i++ {
-			if valueHasSentinel(lst.Get(i)) {
-				return true
-			}
-		}
-		return false
-	}
-	return scanBodyContainers(v, valueHasSentinel)
+	return w.scanBodyContainers(v, w.hasSentinel)
 }
 
 // scanBodyContainers applies scan to every code-position element of v's
@@ -982,78 +983,107 @@ func valueHasSentinel(v core.Value) bool {
 // `${break}` / a `{k: break}` map value in a quoted do-body breaks the
 // loop in the interpreter. A non-container value returns false — leaf
 // classification (words, fn payloads) belongs to the caller's scan.
-func scanBodyContainers(v core.Value, scan func(core.Value) bool) bool {
+//
+// What a container holds is a level below it on w's count, as in the
+// kernel's walk of a body (walkBodyTokens). Contents past MaxValueDepth are
+// a hit: a scan for what a body might do answers yes for a body it could not
+// read to its end.
+func (w *checkWalk) scanBodyContainers(v core.Value, scan func(core.Value) bool) bool {
 	if v.Parent() != nil && v.Parent().Equal(core.TList) && v.Data() != nil {
 		lst, _ := core.AsList(v)
-		for i := 0; i < lst.Len(); i++ {
-			if scan(lst.Get(i)) {
-				return true
-			}
+		if !w.Enter() {
+			return true
 		}
-		return false
+		hit := false
+		for i := 0; i < lst.Len() && !hit; i++ {
+			hit = scan(lst.Get(i))
+		}
+		w.Leave()
+		return hit
 	}
 	if core.IsParenExpr(&v) {
 		toks, _ := core.AsParenExpr(&v)
-		for _, t := range toks {
-			if scan(t) {
-				return true
-			}
-		}
-		return false
+		return w.scanIn(toks, scan)
 	}
 	if core.IsInterpString(&v) {
 		parts, _ := core.AsInterpString(v)
 		for _, p := range parts {
-			for _, t := range p.Expr {
-				if scan(t) {
-					return true
-				}
+			if w.scanIn(p.Expr, scan) {
+				return true
 			}
 		}
 		return false
 	}
 	if core.IsXmlInterp(&v) {
 		tmpl, _ := core.AsXmlInterp(v)
-		return xmlTmplScan(tmpl, scan)
+		return w.xmlTmplScan(tmpl, scan)
 	}
 	if v.Parent() != nil && v.Parent().Equal(core.TMap) && v.Data() != nil {
 		m, _ := core.AsMap(v)
 		if m == nil {
 			return false
 		}
+		if !w.Enter() {
+			return true
+		}
+		hit := false
 		for _, key := range m.Keys() {
 			mv, _ := m.Get(key)
-			if scan(mv) {
-				return true
+			if hit = scan(mv); hit {
+				break
 			}
 		}
+		w.Leave()
+		return hit
 	}
 	return false
 }
 
+// scanIn applies scan to toks, a level below the value that holds them, and
+// reports the first hit; tokens past MaxValueDepth are a hit.
+func (w *checkWalk) scanIn(toks []core.Value, scan func(core.Value) bool) bool {
+	if !w.Enter() {
+		return true
+	}
+	hit := false
+	for _, tok := range toks {
+		if hit = scan(tok); hit {
+			break
+		}
+	}
+	w.Leave()
+	return hit
+}
+
 // xmlTmplScan applies scan to every ${...} expression token in an XML
 // interpolation skeleton — attribute values and child holes, recursing
-// into nested child templates (mirrors walkXmlTmplExprs).
-func xmlTmplScan(t core.XmlTmpl, scan func(core.Value) bool) bool {
+// into nested child templates (mirrors walkXmlTmplExprs, and counts as it
+// does: an expression is a level inside the element that holds it, a child
+// element a level inside its parent).
+func (w *checkWalk) xmlTmplScan(t core.XmlTmpl, scan func(core.Value) bool) bool {
 	for _, a := range t.Attr {
 		for _, p := range a.Parts {
-			for _, tok := range p.Expr {
-				if scan(tok) {
-					return true
-				}
+			if w.scanIn(p.Expr, scan) {
+				return true
 			}
 		}
 	}
 	for _, c := range t.Cren {
 		switch c.Kind {
 		case core.XmlCrenExpr:
-			for _, tok := range c.Expr {
-				if scan(tok) {
-					return true
-				}
+			if w.scanIn(c.Expr, scan) {
+				return true
 			}
 		case core.XmlCrenChild:
-			if c.Child != nil && xmlTmplScan(*c.Child, scan) {
+			if c.Child == nil {
+				continue
+			}
+			if !w.Enter() {
+				return true
+			}
+			hit := w.xmlTmplScan(*c.Child, scan)
+			w.Leave()
+			if hit {
 				return true
 			}
 		}
@@ -1625,25 +1655,45 @@ func isAnyCarrier(v core.Value) bool {
 // element is a carrier or dynamic — i.e. statically unknown. Used to scope
 // the static generic-record construction validation to fully-literal data;
 // carrier-bearing data defers to the runtime constructor.
+//
+// It counts its depth (value_depth.go): a tree nested past MaxValueDepth has
+// carriers, so data the walk could not read to its end defers too.
 func valueTreeHasCarriers(v core.Value) bool {
+	w := &checkWalk{}
+	return w.treeHasCarriers(v)
+}
+
+// treeHasCarriers is valueTreeHasCarriers' walk: each member a level down
+// on w's count.
+func (w *checkWalk) treeHasCarriers(v core.Value) bool {
 	if v.Carrier() || core.IsDynamic(&v) {
 		return true
 	}
 	if m, err := core.AsMap(v); err == nil && m.Len() > 0 {
 		for _, k := range m.Keys() {
-			if mv, ok := m.Get(k); ok && valueTreeHasCarriers(mv) {
+			if mv, ok := m.Get(k); ok && w.treeHasCarriersIn(mv) {
 				return true
 			}
 		}
 	}
 	if l, err := core.AsList(v); err == nil && l.Len() > 0 {
 		for _, e := range l.Elems() {
-			if valueTreeHasCarriers(e) {
+			if w.treeHasCarriersIn(e) {
 				return true
 			}
 		}
 	}
 	return false
+}
+
+// treeHasCarriersIn is treeHasCarriers a level down: true past the bound.
+func (w *checkWalk) treeHasCarriersIn(v core.Value) bool {
+	if !w.Enter() {
+		return true
+	}
+	has := w.treeHasCarriers(v)
+	w.Leave()
+	return has
 }
 
 // ReturnsFreshInstance is a ReturnsFunc for IMPURE constructors (make):

@@ -884,18 +884,32 @@ a walk along it is a loop with no level of the count: the clone copies a
 context written ten thousand times and more whole, each layer's values a
 level beneath the store.
 
-The recursive walkers of a value that two static audits of this module's
+The recursive walkers of a value that three static audits of this module's
 call graph found (2026-12-04) — the second kept only the cycles that pass
-through no count — count, or are bounded by what reaches them: a test that
-answers a yes or a no over a value it could not read to its end answers the
-careful way — it captures, it is shared, it is active, it is not inert, it
-does not match — and a new recursive walk counts in the same way, or says
-in its doc comment what bounds it. A chain — a type's parents, a
-Behavior's wrappers, a placeholder's bounds — is a sequence, read by a
-loop like the store's. The check pass's walks, the walkers above the
-kernel, the engine's re-run of a group at its close, and the sites where a
-unification is one test among others (dispatch, a declared return, a typed
-container's write), do not refuse yet; NUR535 lists what remains.
+through no count, the third followed a call through a variable bound to a
+closure and a function named as a value — count, or are bounded by what
+reaches them: a test that answers a yes or a no over a value it could not
+read to its end answers the careful way — it captures, it is shared, it is
+active, it is not inert, it does not match, it is not pure — and a new
+recursive walk counts in the same way, or says in its doc comment what
+bounds it. A chain — a type's parents, a Behavior's wrappers, a
+placeholder's bounds, the call graph — is a sequence, read by a loop like
+the store's.
+
+**Read a value once at each level.** A walk that asks two questions of
+the same value, where the answer to one is to ask the other
+(`walkA(v) || walkB(v)`), reads it twice at every level, and a value n
+levels deep 2^n times. The count does not save it: 40 levels is far
+inside the bound, and 2^40 reads take hours. `IsInertConst` did, over a
+union nested in unions, until 2026-12-04 (`constOrBodyIn`).
+
+Code above the kernel counts on the same bound through `ValueWalk`
+(`Enter`/`Leave`/`Over`), and a refusal there is counted with the
+kernel's: the check pass's walks do (`check/go/value_depth.go`). The
+walkers above the check pass, the engine's re-run of a group at its close,
+and the sites where a unification is one test among others (dispatch, a
+declared return, a typed container's write), do not refuse yet; NUR535
+lists what remains.
 
 ## Value's Method Surface Is Deliberately Tiny
 

@@ -169,27 +169,49 @@ func checkForwardStrandsOperand(e *core.Engine, w core.WordInfo, sig *core.Signa
 // leaves when a list/map literal embeds a computed element. Used by the
 // interpolation bake probe above; at run time there are no carriers, so
 // the walk is check-mode-only work.
+//
+// It counts its depth (value_depth.go): a value nested past MaxValueDepth
+// carries a carrier, so the interpolation stays dynamic. The kernel's probe
+// renders the value first, on the Strict form, which refuses such a value
+// already; the count holds for any other caller of the slot.
 func valueCarriesCarrier(v core.Value) bool {
+	w := &checkWalk{}
+	return w.carriesCarrier(v)
+}
+
+// carriesCarrier is valueCarriesCarrier's walk: each member a level down
+// on w's count.
+func (w *checkWalk) carriesCarrier(v core.Value) bool {
 	if v.Carrier() {
 		return true
 	}
 	switch d := v.Data().(type) {
 	case core.ListPayload:
 		for _, e := range d.Elems {
-			if valueCarriesCarrier(e) {
+			if w.carriesCarrierIn(e) {
 				return true
 			}
 		}
 	case core.MapPayload:
 		if d.M != nil {
 			for _, k := range d.M.Keys() {
-				if mv, ok := d.M.Get(k); ok && valueCarriesCarrier(mv) {
+				if mv, ok := d.M.Get(k); ok && w.carriesCarrierIn(mv) {
 					return true
 				}
 			}
 		}
 	}
 	return false
+}
+
+// carriesCarrierIn is carriesCarrier a level down: true past the bound.
+func (w *checkWalk) carriesCarrierIn(v core.Value) bool {
+	if !w.Enter() {
+		return true
+	}
+	has := w.carriesCarrier(v)
+	w.Leave()
+	return has
 }
 
 // exprRefsCarrier reports whether a folded container expression references a
@@ -199,13 +221,26 @@ func valueCarriesCarrier(v core.Value) bool {
 // a wrong constant. A user TYPE binding (a type literal, Carrier=false) or a
 // concrete literal binding is NOT a carrier and still folds. Walks nested paren-
 // exprs, lists, and map values; builtins (not in Defs) are ignored.
+//
+// It counts its depth as its kernel twin does (exprHasEffect;
+// value_depth.go): what a token holds is a level down, an expression nested
+// past MaxValueDepth is walked to the limit and no further, and the answer
+// for it is yes — a fold the walk could not read through is declined.
 func exprRefsCarrier(e *core.Engine, items []core.Value) bool {
 	r := e.Registry
 	found := false
+	var dw core.ValueWalk
 	var walk func(vs []core.Value)
+	// walkIn walks what a token holds, a level down.
+	walkIn := func(vs []core.Value) {
+		if dw.Enter() {
+			walk(vs)
+			dw.Leave()
+		}
+	}
 	walk = func(vs []core.Value) {
 		for _, v := range vs {
-			if found {
+			if found || dw.Over() {
 				return
 			}
 			if core.IsWord(&v) {
@@ -218,7 +253,7 @@ func exprRefsCarrier(e *core.Engine, items []core.Value) bool {
 			}
 			if core.IsParenExpr(&v) {
 				if toks, err := core.AsParenExpr(&v); err == nil {
-					walk(toks)
+					walkIn(toks)
 				}
 				continue
 			}
@@ -227,29 +262,29 @@ func exprRefsCarrier(e *core.Engine, items []core.Value) bool {
 			// fold declines rather than baking the carrier's check-time value.
 			if core.IsReach(&v) {
 				if ri, err := core.AsReach(&v); err == nil {
-					walk(ri.Receiver)
+					walkIn(ri.Receiver)
 					for i := range ri.Segments {
 						if ri.Segments[i].Computed {
-							walk(ri.Segments[i].KeyExpr)
+							walkIn(ri.Segments[i].KeyExpr)
 						}
 					}
 				}
 				continue
 			}
 			if lst, err := core.AsList(v); err == nil && !lst.IsNil() {
-				walk(lst.Elems())
+				walkIn(lst.Elems())
 				continue
 			}
 			if mp, err := core.AsMap(v); err == nil && mp != nil {
 				for _, k := range mp.Keys() {
 					mv, _ := mp.Get(k)
-					walk([]core.Value{mv})
+					walkIn([]core.Value{mv})
 				}
 			}
 		}
 	}
 	walk(items)
-	return found
+	return found || dw.Over()
 }
 
 // concreteEvalOnce runs items in a throwaway sub-engine with check mode OFF (so

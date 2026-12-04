@@ -666,17 +666,35 @@ func checkFnBodyAtConstruction(r *core.Registry, name string, fnDef core.FnDefIn
 // check time that both lanes then returned (NUR309). A residual provably
 // outside the refinement's base, or a compile-time-known scalar, still
 // decides.
+//
+// It counts its depth (value_depth.go): an alternative is a level inside its
+// union, and the residual's own alternatives are read on the same count. A
+// pattern the walk could not read to its end is undecided — the run's RET
+// check asks what the pass could not.
 func refinementUndecided(pattern, got core.Value) bool {
 	if ScalarFoldOperand(got) {
 		return false
 	}
+	w := &checkWalk{}
+	return w.undecided(pattern, got)
+}
+
+// undecided is refinementUndecided's walk, on w's count. The residual is
+// the same at every level, so whether it is a compile-time-known scalar is
+// asked once, before the walk.
+func (w *checkWalk) undecided(pattern, got core.Value) bool {
 	if pattern.IsDepScalar() {
-		return !residualProvablyDisjoint(got, pattern.Parent())
+		return !w.provablyDisjoint(got, pattern.Parent())
 	}
 	if core.IsDisjunct(&pattern) {
 		di, _ := core.AsDisjunct(pattern) // IsDisjunct: the payload is a DisjunctInfo
 		for _, alt := range di.Alternatives {
-			if refinementUndecided(alt, got) {
+			if !w.Enter() {
+				return true
+			}
+			undecided := w.undecided(alt, got)
+			w.Leave()
+			if undecided {
 				return true
 			}
 		}

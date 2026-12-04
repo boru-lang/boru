@@ -10,8 +10,10 @@ It drives the SAME dispatch machinery core drives, over carriers
 instead of payloads. The kernel conventions in
 [core/go/CLAUDE.md](../../core/go/CLAUDE.md) apply to this module
 verbatim — the payload seal, signature ordering, no zero-value
-overload, canonical `*Type` pointers, the payload-presence predicates
-— and that guide is their single home.
+overload, canonical `*Type` pointers, the payload-presence predicates,
+the depth count of a walk over a value (here through `checkWalk`,
+`value_depth.go`, on the kernel's `core.ValueWalk`) — and that guide is
+their single home.
 
 Since the compiler lane was removed (2026-10-16,
 design/COMPILER-LANE-REMOVAL.0.md) check is the top of the kernel chain
