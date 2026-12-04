@@ -99,6 +99,10 @@ func withPos(v core.Value, pos core.SrcPos) core.Value {
 // yet far below the overflow point, so it turns a crash into a clean
 // evaluation_limit error. It also caps the super-linear conversion cost deep
 // nesting incurs.
+//
+// An XML literal's elements and its `${…}` holes nest on the same count, and
+// so does the program in a hole, which is parsed on its own (parseAt): the
+// count is of the whole source (NUR547).
 const maxParseNestingDepth = 10000
 
 // parseDepth tracks the live container-nesting depth of the single conversion
@@ -106,10 +110,14 @@ const maxParseNestingDepth = 10000
 // pre-pass — the bound is enforced IN the one pass that already builds the
 // values): each container converter calls enter on the way in and leave on the
 // way out, so cur mirrors the Go recursion depth. One *parseDepth is created
-// per Parse call, so the counter is per-parse and concurrency-safe.
+// per Parse call, so the counter is per-parse and concurrency-safe. It starts
+// at 0 for a whole source, and at the depth of the hole for the program in
+// an XML literal's `${…}` hole (parseAt). deep is the deepest level the walk
+// reached, which the scan of the literal that holds the hole reads.
 type parseDepth struct {
-	cur int
-	src string
+	cur  int
+	deep int
+	src  string
 }
 
 // enter descends one container level, failing with a clean evaluation_limit
@@ -118,12 +126,35 @@ type parseDepth struct {
 func (d *parseDepth) enter() error {
 	d.cur++
 	if d.cur > maxParseNestingDepth {
-		return core.MakeBoruError("evaluation_limit",
-			fmt.Sprintf("source nesting exceeds the depth limit of %d — lists, maps, and parentheses are nested too deeply", maxParseNestingDepth),
-			"", d.src,
-			"flatten the structure or split it across definitions; nesting this deep is almost always generated, not intended")
+		return nestingRefusal(d.src, "lists, maps, and parentheses")
 	}
+	d.deep = max(d.deep, d.cur)
 	return nil
+}
+
+// xml counts an XML literal where the walk meets it: its elements, its holes
+// and their programs nest rel levels below the level the walk is at. The
+// literal's scan counted them from where its parse began, before this walk
+// ran, so it never saw the lists, maps and parens around the literal; here
+// the two counts add up. The scan's own bound is what keeps its recursion
+// on the stack in check; this one keeps the literal inside what a walk of
+// the value it parses to can render (TestDeepestSourceRendersAndReparses).
+func (d *parseDepth) xml(rel int) error {
+	if d.cur+rel > maxParseNestingDepth {
+		return nestingRefusal(d.src, xmlNestingWhat)
+	}
+	d.deep = max(d.deep, d.cur+rel)
+	return nil
+}
+
+// nestingRefusal is the error for source nested past maxParseNestingDepth,
+// what naming what nests: lists, maps and parens in the conversion walk, an
+// XML literal's elements and holes in its scan (buildXmlTmpl).
+func nestingRefusal(src, what string) error {
+	return core.MakeBoruError("evaluation_limit",
+		fmt.Sprintf("source nesting exceeds the depth limit of %d — %s are nested too deeply", maxParseNestingDepth, what),
+		"", src,
+		"flatten the structure or split it across definitions; nesting this deep is almost always generated, not intended")
 }
 
 // leave ascends one container level. Always deferred immediately after enter.
@@ -144,6 +175,25 @@ func (d *parseDepth) leave() { d.cur-- }
 //   - Inside lists at the top level: unquoted text → words (quotation).
 //   - Inside lists inside maps: all text → scalar data.
 func Parse(src string) ([]core.Value, error) {
+	vals, _, err := parseAt(src, 0)
+	return vals, err
+}
+
+// xmlDepthKey is the parse metadata that carries parseAt's depth to the XML
+// literal matcher of the parse it starts, so an element in a `${…}` hole's
+// program counts on from the hole (xmlBaseDepth).
+const xmlDepthKey = "boru_xml_depth"
+
+// parseAt parses src as a program nested depth levels deep in the source
+// around it: 0 for a whole source, and for the program in an XML literal's
+// `${…}` hole, the depth of the hole (scanInterp). The conversion walk counts
+// on from there, and so does an XML literal in src, so one count bounds the
+// nesting of the whole source, holes and all (maxParseNestingDepth). It
+// answers the deepest level the program reached, which the scan of the
+// literal around it takes as its own. A hole is a parse of its own, on a
+// parser of its own, so before the count a hole in an element in a hole …
+// ran the Go stack out with no list in sight (NUR547).
+func parseAt(src string, depth int) ([]core.Value, int, error) {
 	// Program tokens must carry compile identities even though parsing
 	// runs outside any check/compile pass — the emitter's provenance
 	// tracking keys on the IDs of the parsed literals themselves. Runtime
@@ -157,9 +207,15 @@ func Parse(src string) ([]core.Value, error) {
 	if j == nil {
 		j = newBoruParser()
 	}
-	result, err := j.Parse(src)
+	var meta map[string]any
+	if depth > 0 {
+		meta = map[string]any{xmlDepthKey: depth}
+	}
+	result, err := j.ParseMeta(src, meta)
 	parserPool.Put(j)
-	return convertParsed(result, err, src)
+	d := &parseDepth{cur: depth, deep: depth, src: src}
+	vals, err := convertParsed(result, err, d)
+	return vals, d.deep, err
 }
 
 // parserPool holds configured boru parsers. Building one — the jsonic
@@ -226,10 +282,10 @@ func newBoruParser() *jsonic.Jsonic {
 }
 
 // convertParsed converts a jsonic parse result to engine values (or
-// translates its error).
-func convertParsed(result any, err error, src string) ([]core.Value, error) {
+// translates its error), its nesting counted on d (parseAt).
+func convertParsed(result any, err error, d *parseDepth) ([]core.Value, error) {
 	if err != nil {
-		return nil, translateParseError(err, src)
+		return nil, translateParseError(err, d.src)
 	}
 
 	if result == nil {
@@ -245,11 +301,10 @@ func convertParsed(result any, err error, src string) ([]core.Value, error) {
 	// caret) the program that is one list literal.
 	result, rootPos := deSite(result)
 
-	// One depth tracker for this parse, threaded through the recursive
+	// d is this parse's one depth tracker, threaded through the recursive
 	// converters so pathologically deep nesting fails with a clean
 	// evaluation_limit error instead of overflowing the Go stack — enforced
 	// inside the single conversion walk, not as a separate pre-pass.
-	d := &parseDepth{src: src}
 
 	// With ListRef and MapRef enabled, jsonic returns ListRef/MapRef for
 	// all lists and maps. ListRef.Implicit and MapRef.Implicit distinguish
@@ -292,7 +347,7 @@ func convertParsed(result any, err error, src string) ([]core.Value, error) {
 		}
 		return []core.Value{withPos(mv, rootPos)}, nil
 	case unclosedParen:
-		return nil, core.MakeBoruError("syntax_error", "unmatched opening parenthesis", "(", src, "")
+		return nil, core.MakeBoruError("syntax_error", "unmatched opening parenthesis", "(", d.src, "")
 
 	case parenGroup:
 		// Single paren group at top level: expand to paren markers, sited
@@ -678,6 +733,9 @@ func convertTopLevelValueInner(v any, d *parseDepth) (core.Value, error) {
 		if val.Err != nil {
 			return core.Value{}, val.Err
 		}
+		if err := d.xml(val.Depth); err != nil {
+			return core.Value{}, err
+		}
 		return val.V, nil
 
 	case numberVal:
@@ -1032,6 +1090,9 @@ func convertDataValueInner(v any, d *parseDepth) (core.Value, error) {
 		// immutable Node/Xml value the matcher built.
 		if val.Err != nil {
 			return core.Value{}, val.Err
+		}
+		if err := d.xml(val.Depth); err != nil {
+			return core.Value{}, err
 		}
 		return val.V, nil
 

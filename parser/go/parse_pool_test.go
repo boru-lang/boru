@@ -37,7 +37,7 @@ func renderParse(src string) string {
 func renderFresh(src string) string {
 	j := newBoruParser()
 	result, err := j.Parse(src)
-	vals, cerr := convertParsed(result, err, src)
+	vals, cerr := convertParsed(result, err, &parseDepth{src: src})
 	if cerr != nil {
 		return "ERR " + cerr.Error()
 	}

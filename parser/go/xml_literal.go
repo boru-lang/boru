@@ -12,10 +12,14 @@ import (
 // matcher to the converter. The matcher builds the immutable Node/Xml
 // value (V) directly — one parse, in the lexer — so the converter just
 // hands V through. A build failure rides in Err so the converter can
-// surface a clean error rather than a generic jsonic parse error.
+// surface a clean error rather than a generic jsonic parse error. Depth is
+// how far the literal nests below the level its parse began at — its
+// elements, its holes and their programs — which the converter adds to the
+// containers around it (parseDepth.xml).
 type xmlElemVal struct {
-	V   core.Value
-	Err error
+	V     core.Value
+	Err   error
+	Depth int
 }
 
 // setupXmlGrammar wires the embedded XML literal rule. The val.Open `<`
@@ -65,7 +69,9 @@ func setupXmlMatcher(j *jsonic.Jsonic, t parserTokens) {
 		cursor := lex.Cursor()
 		s := lex.Src
 		afterLA := cursor.SI // position just past the `<` the val.Open alt consumed
-		tmpl, end, err := buildXmlTmpl(s, afterLA)
+		base := xmlBaseDepth(lex)
+		deep := base
+		tmpl, end, err := buildXmlTmpl(s, afterLA, base+1, &deep)
 		if err != nil {
 			// Absorb the rest of the source so leftover tokens don't
 			// trigger a confusing jsonic error before conversion surfaces
@@ -93,7 +99,7 @@ func setupXmlMatcher(j *jsonic.Jsonic, t parserTokens) {
 			la = 0
 		}
 		raw := s[la:end]
-		tkn := lex.Token("#XML", t.XML, xmlElemVal{V: v, Err: err}, raw)
+		tkn := lex.Token("#XML", t.XML, xmlElemVal{V: v, Err: err, Depth: deep - base}, raw)
 		for _, ch := range s[afterLA:end] {
 			if ch == '\n' {
 				cursor.RI++
@@ -105,6 +111,22 @@ func setupXmlMatcher(j *jsonic.Jsonic, t parserTokens) {
 		cursor.SI = end
 		return tkn
 	})
+}
+
+// xmlNestingWhat names what nests too deeply when an XML literal's scan
+// refuses (nestingRefusal).
+const xmlNestingWhat = "XML elements and their ${…} holes"
+
+// xmlBaseDepth is the depth the parse the matcher runs in starts at
+// (parseAt): 0 for a whole source, and for the program in a `${…}` hole,
+// the depth of the hole. The literal's outermost element is one level
+// below it.
+func xmlBaseDepth(lex *jsonic.Lex) int {
+	if lex.Ctx == nil {
+		return 0
+	}
+	d, _ := lex.Ctx.Meta[xmlDepthKey].(int)
+	return d
 }
 
 func isXmlNameStart(c byte) bool {
@@ -129,11 +151,23 @@ func isXmlSpace(c byte) bool {
 // so the matcher can still advance the cursor and surface the error through
 // conversion. When the very first character is not a tag name, it returns
 // end == i so the matcher declines.
-func buildXmlTmpl(s string, i int) (*core.XmlTmpl, int, error) {
+//
+// depth is the element's nesting depth, its parents and the parse's base
+// (xmlBaseDepth) counted: an element past maxParseNestingDepth is refused,
+// as a list that deep is, and the scan stops there. Each level of the scan
+// is a Go frame, and a hole a parse of its own on top of it, so before the
+// count a deep enough literal overflowed the stack and ended the process
+// (NUR547). deep keeps the deepest level the scan reached, its holes'
+// programs among it.
+func buildXmlTmpl(s string, i, depth int, deep *int) (*core.XmlTmpl, int, error) {
 	n := len(s)
 	if i >= n || !isXmlNameStart(s[i]) {
 		return nil, i, fmt.Errorf("xml: expected a tag name after '<'")
 	}
+	if depth > maxParseNestingDepth {
+		return nil, n, nestingRefusal(s, xmlNestingWhat)
+	}
+	*deep = max(*deep, depth)
 	nameStart := i
 	for i < n && isXmlNameChar(s[i]) {
 		i++
@@ -183,14 +217,14 @@ func buildXmlTmpl(s string, i int) (*core.XmlTmpl, int, error) {
 			}
 			if i < n && s[i] == '$' && i+1 < n && s[i+1] == '{' {
 				// Bare interpolation as the whole value: `name=${expr}`.
-				toks, end, err := scanInterp(s, i)
+				toks, end, err := scanInterp(s, i, depth, deep)
 				if err != nil {
 					return nil, end, err
 				}
 				parts = []core.InterpPart{{Expr: toks}}
 				i = end
 			} else if i < n && (s[i] == '"' || s[i] == '\'') {
-				vparts, end, err := scanAttrValue(s, i+1, s[i], aname, t.Tag)
+				vparts, end, err := scanAttrValue(s, i+1, s[i], aname, t.Tag, depth, deep)
 				if err != nil {
 					return nil, end, err
 				}
@@ -218,7 +252,7 @@ func buildXmlTmpl(s string, i int) (*core.XmlTmpl, int, error) {
 		// ${expr} interpolation hole in content (child position).
 		if s[i] == '$' && i+1 < n && s[i+1] == '{' {
 			flush()
-			toks, end, err := scanInterp(s, i)
+			toks, end, err := scanInterp(s, i, depth, deep)
 			if err != nil {
 				return nil, end, err
 			}
@@ -272,7 +306,7 @@ func buildXmlTmpl(s string, i int) (*core.XmlTmpl, int, error) {
 		}
 		// Child element.
 		flush()
-		child, ni, err := buildXmlTmpl(s, i+1)
+		child, ni, err := buildXmlTmpl(s, i+1, depth+1, deep)
 		if err != nil {
 			return nil, ni, err
 		}
@@ -283,8 +317,10 @@ func buildXmlTmpl(s string, i int) (*core.XmlTmpl, int, error) {
 
 // scanAttrValue parses a quoted attribute value beginning at i (just past
 // the opening quote q) into InterpParts — literal segments plus `${expr}`
-// holes — returning the index just past the closing quote.
-func scanAttrValue(s string, i int, q byte, aname, tag string) ([]core.InterpPart, int, error) {
+// holes — returning the index just past the closing quote. depth is the
+// depth of the element the attribute is on, and deep the scan's deepest
+// level (buildXmlTmpl).
+func scanAttrValue(s string, i int, q byte, aname, tag string, depth int, deep *int) ([]core.InterpPart, int, error) {
 	n := len(s)
 	var parts []core.InterpPart
 	var lit strings.Builder
@@ -304,7 +340,7 @@ func scanAttrValue(s string, i int, q byte, aname, tag string) ([]core.InterpPar
 		}
 		if s[i] == '$' && i+1 < n && s[i+1] == '{' {
 			flush()
-			toks, end, err := scanInterp(s, i)
+			toks, end, err := scanInterp(s, i, depth, deep)
 			if err != nil {
 				return nil, end, err
 			}
@@ -321,12 +357,22 @@ func scanAttrValue(s string, i int, q byte, aname, tag string) ([]core.InterpPar
 // scanInterp consumes a `${ … }` interpolation beginning at i (where
 // s[i:i+2] == "${"), returning the parsed expression tokens, the index
 // just past the closing `}`, and any error. The matching brace is found by
-// depth counting that skips over quoted strings (', ", `), so a `}` inside
+// counting braces, skipping over quoted strings (', ", `), so a `}` inside
 // a string does not close the hole early.
-func scanInterp(s string, i int) ([]core.Value, int, error) {
+//
+// depth is the depth of the element the hole is in. The hole is a level
+// below it — its program is values inside the element, as a list's
+// elements are inside the list, and every walk of the literal counts them
+// so — and the program is parsed as nested that deep (parseAt): its lists
+// and its own XML elements count on from the hole. The deepest level the
+// program reached is the scan's (deep).
+func scanInterp(s string, i, depth int, deep *int) ([]core.Value, int, error) {
 	n := len(s)
+	if depth >= maxParseNestingDepth {
+		return nil, n, nestingRefusal(s, xmlNestingWhat)
+	}
 	j := i + 2
-	depth := 1
+	braces := 1
 	for j < n {
 		switch s[j] {
 		case '\'', '"', '`':
@@ -344,16 +390,17 @@ func scanInterp(s string, i int) ([]core.Value, int, error) {
 				j++
 			}
 		case '{':
-			depth++
+			braces++
 			j++
 		case '}':
-			depth--
-			if depth == 0 {
+			braces--
+			if braces == 0 {
 				inner := strings.TrimSpace(s[i+2 : j])
-				toks, err := Parse(inner)
+				toks, reached, err := parseAt(inner, depth+1)
 				if err != nil {
 					return nil, j + 1, fmt.Errorf("xml: in ${...}: %w", err)
 				}
+				*deep = max(*deep, reached)
 				return toks, j + 1, nil
 			}
 			j++
