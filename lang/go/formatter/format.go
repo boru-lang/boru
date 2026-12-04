@@ -1244,12 +1244,17 @@ func (r *renderer) stratFn(nodes []*Node, indent int) string {
 		return ""
 	}
 
-	// Extract the inner lists from the wrapper.
+	// Extract the inner lists from the wrapper. Nothing else of it is
+	// emitted here, so a wrapper holding any other node but a newline — a
+	// comment, a comma, a bare word — is declined, and the general path,
+	// which emits every node, lays the statement out. Taking the lists alone
+	// dropped a comment inside the wrapper from the formatted source.
 	var inner []*Node
-	for _, ch := range wrapper.Children {
-		if ch.Kind == NdList {
-			inner = append(inner, ch)
+	for _, ch := range nonTrivial(wrapper.Children) {
+		if ch.Kind != NdList {
+			return ""
 		}
+		inner = append(inner, ch)
 	}
 	// Only a single signature triple ([args] [returns] [body]) is handled;
 	// this renderer emits only inner[0..2], so a multi-overload wrapper (6, 9,
