@@ -2,6 +2,7 @@ package modules
 
 import (
 	"github.com/antchfx/xpath"
+	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/lang/go/native"
 )
 
@@ -35,9 +36,15 @@ import (
 // xpNode tree the antchfx cursor walks. The subject's own entries become
 // the document root's children (no wrapper element), so an absolute `/key`
 // addresses a top-level entry.
-func buildSpTree(v native.Value) *xpNode {
+//
+// The mirror is a walk of the subject on w: an entry or an element is a
+// level below its container, and a scalar's text is rendered as a step of
+// the walk (xpText). A subject nested past core.MaxValueDepth, or one that
+// holds itself, stops the walk (w.Over), the tree built so far is partial,
+// and the handler refuses the subject (NUR535).
+func buildSpTree(w *core.ValueWalk, v native.Value) *xpNode {
 	root := &xpNode{typ: xpath.RootNode}
-	container := buildSpElement("", v)
+	container := buildSpElement(w, "", v)
 	root.children = container.children
 	for _, c := range root.children {
 		c.parent = root
@@ -49,23 +56,32 @@ func buildSpTree(v native.Value) *xpNode {
 // Map recurses into key-named element children; a List into repeated `item`
 // element children; any other value becomes a single text child (its scalar
 // rendering). Each element keeps a back-reference to its source boru value so
-// a match converts straight back.
-func buildSpElement(name string, v native.Value) *xpNode {
+// a match converts straight back. A child is a level below v on the walk w,
+// and a walk that is over adds no more children.
+func buildSpElement(w *core.ValueWalk, name string, v native.Value) *xpNode {
 	n := &xpNode{typ: xpath.ElementNode, name: name, boru: v}
 	if m, err := native.AsMap(v); err == nil {
 		for _, k := range m.Keys() {
+			if !w.Enter() {
+				return n
+			}
 			cv, _ := m.Get(k)
-			spAppend(n, buildSpElement(k, cv))
+			spAppend(n, buildSpElement(w, k, cv))
+			w.Leave()
 		}
 		return n
 	}
 	if lst, err := native.AsList(v); err == nil {
 		for i := 0; i < lst.Len(); i++ {
-			spAppend(n, buildSpElement("item", lst.Get(i)))
+			if !w.Enter() {
+				return n
+			}
+			spAppend(n, buildSpElement(w, "item", lst.Get(i)))
+			w.Leave()
 		}
 		return n
 	}
-	spAppend(n, &xpNode{typ: xpath.TextNode, text: xpText(v)})
+	spAppend(n, &xpNode{typ: xpath.TextNode, text: xpText(w, v)})
 	return n
 }
 
@@ -101,7 +117,12 @@ func miniSpHandler(args []native.Value, _ map[string]native.Value, _ []native.Va
 		return nil, r.BoruErrorHint("mini_parse_error", "sp: "+perr.Error(), "lang_sp",
 			"write an XPath like /name, //title or count(//item)")
 	}
-	result := expr.Evaluate(newXpNav(buildSpTree(doc)))
+	var w core.ValueWalk
+	tree := buildSpTree(&w, doc)
+	if w.Over() {
+		return nil, core.ValueTooDeep("lang_sp")
+	}
+	result := expr.Evaluate(newXpNav(tree))
 	return []native.Value{native.NewList(spResultToList(result))}, nil
 }
 

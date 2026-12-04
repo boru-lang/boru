@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sort"
 
+	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/lang/go/native"
 )
 
@@ -160,6 +161,9 @@ func (s selfKnowledge) shape() native.NativeFunc {
 			Impl: native.Go(func(args []native.Value, _ map[string]native.Value, _ []native.Value, _ *native.Registry) ([]native.Value, error) {
 				var c shapeCensus
 				c.walk(args[0], 0)
+				if c.w.Over() {
+					return nil, core.ValueTooDeep(s.op("shape"))
+				}
 				om := native.NewOrderedMap()
 				om.Set("nodes", native.NewInteger(int64(c.nodes)))
 				om.Set("lists", native.NewInteger(int64(c.lists)))

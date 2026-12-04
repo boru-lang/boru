@@ -3,6 +3,7 @@ package modules
 import (
 	"testing"
 
+	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/lang/go/native"
 )
 
@@ -20,5 +21,5 @@ import (
 // carrier) is projected through idealListToAny.
 func TestS7B_QueryDocToAnyListIdeal(t *testing.T) {
 	v := native.NewTypedList(native.NewTypeLiteral(native.TInteger))
-	_ = docToAny(v)
+	_ = docToAny(&core.ValueWalk{}, v)
 }

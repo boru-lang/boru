@@ -83,3 +83,12 @@ import "boru:matrix-util"  make MatrixUtil.Matrix [[1 2][3 4]]	Matrix(2x2)	make 
 import module [import "boru:matrix-util"  export "M" {Matrix: MatrixUtil.Matrix}]  make M.Matrix [[1 2][3 4]]	Matrix(2x2)	a FACADE re-export stays constructible — import transports the type's ideal alongside the adopted literal
 import "boru:matrix-util"  make MatrixUtil.Vector [1 2 3] is MatrixUtil.Matrix	false	sibling tensor kinds stay distinct
 import "boru:matrix-util"  typeof (make MatrixUtil.Vector [1 2 3])	Vector	Vector is module-minted too
+#
+# §9  a tensor past the bound (NUR535): make reads nested lists a sub-tensor
+#     at a time, and a tensor's list view holds its numbers as deep as its
+#     rank, both on the kernel's depth bound
+import "boru:matrix-util"  make MatrixUtil.Tensor [[1 2] [3 4]]	Tensor(2x2)	make reads nested lists a sub-tensor at a time
+import "boru:matrix-util"  def l (flex [])  push l l drop  make MatrixUtil.Tensor l	ERROR:evaluation_limit	…and refuses a list that holds itself, which it read until the Go stack ran out
+import "boru:matrix-util"  convert List (make MatrixUtil.Tensor {shape: [1 1 2] data: [5 6]})	[[[5.0 6.0]]]	the list view of a rank-3 tensor holds its numbers three lists deep
+import "boru:matrix-util"  def ones (each [drop 1] (range 0 10000))  size (convert List (make MatrixUtil.Tensor {shape: ones data: [5]}))	1	…a rank at the bound converts
+import "boru:matrix-util"  def ones (each [drop 1] (range 0 10001))  convert List (make MatrixUtil.Tensor {shape: ones data: [5]})	ERROR:evaluation_limit	…a rank past it is refused, and convert raises the refusal as it is

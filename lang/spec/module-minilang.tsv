@@ -342,3 +342,19 @@ import "boru:minilang"  import module [ def dbl fn [[src:String opts:Map] [Strin
 import "boru:minilang"  import module [ def dbl fn [[src:String opts:Map] [String] [src add src]] export "M" {dbl: dbl/v} ] end mini (M.dbl) 'ab'	'abab'	…and through a paren
 import "boru:minilang"  import module [ def dbl fn [[src:String opts:Map] [String] [src add src]] export "M" {dbl: dbl/v} ] end def g M.dbl/v end mini g 'ab'	'abab'	…and through a local def of the member — the spelling that always worked
 import "boru:minilang"  def f3 fn [[src:String opts:Map subject:Any] [Any] [subject]] end 'zz' mini (f3/v) 'ab'	'zz'	a FILTER-shaped `/v` value builds the partial over its own signatures (the fallback used to crash the build)
+#
+# §depth  A SUBJECT PAST THE BOUND (NUR535): jp, jq, sp and xp convert or
+#         mirror their subject a member at a time on the kernel's depth
+#         bound. A subject that holds itself, or jq data built past the
+#         bound, is refused (`evaluation_limit`), where the walk ran until
+#         the Go stack ran out, which ends the process.
+import "boru:minilang"  {a:{self:1}} mini jq '.a.self' {}	[1]	jq reads a nested subject
+import "boru:minilang"  def m (flex {})  m set 'self' m drop  m mini jq '.' {}	ERROR:evaluation_limit	…and refuses one that holds itself
+import "boru:minilang"  {a:{self:1}} mini jp '$.a.self' {}	[1]	jp reads a nested subject
+import "boru:minilang"  def m (flex {})  m set 'self' m drop  m mini jp '$.self' {}	ERROR:evaluation_limit	…and refuses one that holds itself
+import "boru:minilang"  size ([] mini jq 'reduce range(0; 10000) as $i (1; [.])')	1	jq data that ends at the bound, 1 inside 10000 lists, comes back
+import "boru:minilang"  size ([] mini jq 'reduce range(0; 10001) as $i (1; [.])')	ERROR:evaluation_limit	…a level deeper is refused
+import "boru:minilang"  {a:{self:1}} mini sp 'count(//self)' {}	[1]	sp mirrors a nested subject
+import "boru:minilang"  def m (flex {})  m set 'self' m drop  m mini sp 'count(//self)' {}	ERROR:evaluation_limit	…and refuses one that holds itself
+import "boru:minilang"  <a><a/></a> mini xp 'count(//a)'	[2]	xp mirrors a nested document
+import "boru:minilang"  def x (flex <a/>)  x append x drop  x mini xp 'count(//a)'	ERROR:evaluation_limit	…and refuses an element that holds itself

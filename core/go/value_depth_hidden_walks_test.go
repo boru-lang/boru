@@ -1,6 +1,7 @@
 package core
 
 import (
+	"reflect"
 	"strconv"
 	"testing"
 )
@@ -95,6 +96,43 @@ func TestValueWalkText(t *testing.T) {
 				t.Fatalf("%s: a scalar's text: %q, over %v; want %q", c.name, got, fresh.Over(), c.alone(v))
 			}
 		}
+	}
+}
+
+// ToNative converts a value from the depth its walk has reached, as Text
+// prints one: from a walk k levels down, a value nested MaxValueDepth-k deep
+// converts as it does alone, and one a level deeper stops the walk —
+// counted once — with nothing; from then on the walk converts nothing.
+func TestValueWalkToNative(t *testing.T) {
+	nest := func(levels int) Value {
+		v := NewInteger(1)
+		for i := 0; i < levels; i++ {
+			v = NewList([]Value{v})
+		}
+		return v
+	}
+	const k = 100
+	var w ValueWalk
+	for i := 0; i < k; i++ {
+		w.Enter()
+	}
+	at := nest(MaxValueDepth - k)
+	if got := w.ToNative(at); !reflect.DeepEqual(got, ToNative(at)) || w.Over() {
+		t.Fatalf("a value that ends at the bound converts as it does alone; over %v", w.Over())
+	}
+	before := ValueDepthRefusals()
+	if got := w.ToNative(nest(MaxValueDepth - k + 1)); got != nil || !w.Over() {
+		t.Fatalf("a value a level past it: %T, over %v; want nil and the walk over", got, w.Over())
+	}
+	if n := ValueDepthRefusals() - before; n != 1 {
+		t.Fatalf("the refusal is counted once, counted %d", n)
+	}
+	if got := w.ToNative(NewString("x")); got != nil || ValueDepthRefusals()-before != 1 {
+		t.Fatalf("a walk that is over converts nothing, and counts nothing again: %v", got)
+	}
+	var fresh ValueWalk
+	if got := fresh.ToNative(NewString("x")); got != "x" || fresh.Over() {
+		t.Fatalf("a scalar converts as it does alone: %v, over %v", got, fresh.Over())
 	}
 }
 

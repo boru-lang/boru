@@ -26,7 +26,13 @@ import (
 // []any / scalars) the query engines operate on. Nodes (Map/List), Objects and
 // Records go through the standard value→any path; Arrays, Tables and other
 // Ideals are projected through their IdealConverter.
-func docToAny(v native.Value) any {
+//
+// It converts on the walk w: what a map, a list or an Ideal's projection
+// holds is a level below it, and a value the standard path converts
+// continues the walk (native.ValueToAnyOn). A subject nested past
+// core.MaxValueDepth, or one that holds itself, stops the walk, and the
+// query word refuses it (NUR535).
+func docToAny(w *core.ValueWalk, v native.Value) any {
 	if !native.IsConcrete(&v) {
 		return nil
 	}
@@ -34,23 +40,23 @@ func docToAny(v native.Value) any {
 	case v.Parent().ConformsTo(native.TMap):
 		m, err := native.AsMap(v)
 		if err != nil || m == nil { //covergate:allow module provably-invariant / grammar-defensive guard (§modules)
-			return native.ValueToAny(v)
+			return native.ValueToAnyOn(w, v)
 		}
 		out := make(map[string]any, m.Len())
 		for _, k := range m.Keys() {
 			vv, _ := m.Get(k)
-			out[k] = docToAny(vv)
+			out[k] = docToAnyIn(w, vv)
 		}
 		return out
 	case v.Parent().ConformsTo(native.TList):
 		// Plain List, or a Table (a TList value carrying TableData that AsList
 		// can't read — project its rows via the Ideal converter).
 		if lst, err := native.AsList(v); err == nil {
-			return sliceToAny(lst.Elems())
+			return sliceToAny(w, lst.Elems())
 		}
-		return idealListToAny(v)
+		return idealListToAny(w, v)
 	case native.IsClassInstance(v):
-		return native.ValueToAny(v) // already a recursive field map
+		return native.ValueToAnyOn(w, v) // already a recursive field map
 	default:
 		// Other Ideals (Store, …) project to a map; everything else (scalars)
 		// falls through to the standard conversion.
@@ -59,48 +65,72 @@ func docToAny(v native.Value) any {
 				out := make(map[string]any, m.Len())
 				for _, k := range m.Keys() {
 					vv, _ := m.Get(k)
-					out[k] = docToAny(vv)
+					out[k] = docToAnyIn(w, vv)
 				}
 				return out
 			}
 		}
-		return native.ValueToAny(v)
+		return native.ValueToAnyOn(w, v)
 	}
+}
+
+// docToAnyIn is docToAny over a value a level down.
+func docToAnyIn(w *core.ValueWalk, v native.Value) any {
+	if !w.Enter() {
+		return nil
+	}
+	defer w.Leave()
+	return docToAny(w, v)
 }
 
 // idealListToAny projects an Ideal (Array, Table, …) to a []any via its
-// IdealConverter list projection.
-func idealListToAny(v native.Value) any {
+// IdealConverter list projection, on the walk w.
+func idealListToAny(w *core.ValueWalk, v native.Value) any {
 	lv, err := core.ConvertIdealToList(v)
 	if err != nil {
-		return native.ValueToAny(v)
+		return native.ValueToAnyOn(w, v)
 	}
 	lst, err := native.AsList(lv)
 	if err != nil {
-		return native.ValueToAny(v)
+		return native.ValueToAnyOn(w, v)
 	}
-	return sliceToAny(lst.Elems())
+	return sliceToAny(w, lst.Elems())
 }
 
-func sliceToAny(elems []native.Value) []any {
+// sliceToAny converts the elements of a list, each a level below it on the
+// walk w.
+func sliceToAny(w *core.ValueWalk, elems []native.Value) []any {
 	out := make([]any, len(elems))
 	for i, e := range elems {
-		out[i] = docToAny(e)
+		out[i] = docToAnyIn(w, e)
 	}
 	return out
 }
 
 // queryResultToValue converts a jsonpath / jq output value back to a boru
 // Value, reusing the shared any→Value conversion and handling gojq's big.Int.
-func queryResultToValue(v any) native.Value {
+// A jq filter can build data as deep as it likes: data nested past
+// core.MaxValueDepth is refused (`evaluation_limit`), word naming the query.
+func queryResultToValue(v any, word string) (native.Value, error) {
 	if bi, ok := v.(*big.Int); ok {
 		if bi.IsInt64() {
-			return native.NewInteger(bi.Int64())
+			return native.NewInteger(bi.Int64()), nil
 		}
 		f, _ := new(big.Float).SetInt(bi).Float64()
-		return native.NewFloat(f)
+		return native.NewFloat(f), nil
 	}
-	return native.AnyToValue(v)
+	return native.AnyToValueStrict(v, word)
+}
+
+// queryDoc is the subject as the query engines take it: a subject nested
+// past core.MaxValueDepth, or one that holds itself, is refused.
+func queryDoc(v native.Value, word string) (any, error) {
+	var w core.ValueWalk
+	doc := docToAny(&w, v)
+	if w.Over() {
+		return nil, core.ValueTooDeep(word)
+	}
+	return doc, nil
 }
 
 // miniJsonPathHandler implements `jp`: run a JSONPath query (args[0]) over the
@@ -115,10 +145,16 @@ func miniJsonPathHandler(args []native.Value, _ map[string]native.Value, _ []nat
 		return nil, r.BoruErrorHint("mini_parse_error", "jp: "+perr.Error(), "lang_jp",
 			"write a JSONPath like $.store.book[*].title")
 	}
-	matches := expr.Get(docToAny(args[2]))
+	doc, err := queryDoc(args[2], "lang_jp")
+	if err != nil {
+		return nil, err
+	}
+	matches := expr.Get(doc)
 	out := make([]native.Value, len(matches))
 	for i, m := range matches {
-		out[i] = queryResultToValue(m)
+		if out[i], err = queryResultToValue(m, "lang_jp"); err != nil { //covergate:allow a jp match is a node of the subject, which docToAny accepted within core.MaxValueDepth, or a scalar a path function computed; the strict conversion's only error is the depth refusal, so converting a match back cannot fail (§modules)
+			return nil, err
+		}
 	}
 	return []native.Value{native.NewList(out)}, nil
 }
@@ -136,7 +172,11 @@ func miniJqHandler(args []native.Value, _ map[string]native.Value, _ []native.Va
 			"write a jq filter like .store.book[].title")
 	}
 	var out []native.Value
-	iter := query.Run(docToAny(args[2]))
+	doc, err := queryDoc(args[2], "lang_jq")
+	if err != nil {
+		return nil, err
+	}
+	iter := query.Run(doc)
 	for {
 		v, ok := iter.Next()
 		if !ok {
@@ -146,7 +186,11 @@ func miniJqHandler(args []native.Value, _ map[string]native.Value, _ []native.Va
 			return nil, r.BoruErrorHint("mini_eval_error", "jq: "+e.Error(), "lang_jq",
 				"check the filter and that it matches the document shape")
 		}
-		out = append(out, queryResultToValue(v))
+		rv, rErr := queryResultToValue(v, "lang_jq")
+		if rErr != nil {
+			return nil, rErr
+		}
+		out = append(out, rv)
 	}
 	return []native.Value{native.NewList(out)}, nil
 }

@@ -19,7 +19,7 @@ func w8Store(fields map[string]native.Value) native.Value {
 // projection (minilang_query.go:58/60/64): a concrete Store projects to a
 // non-empty map.
 func TestW8QueryDocToAnyIdealMap(t *testing.T) {
-	out := docToAny(w8Store(map[string]native.Value{"x": native.NewInteger(1)}))
+	out := docToAny(&core.ValueWalk{}, w8Store(map[string]native.Value{"x": native.NewInteger(1)}))
 	m, ok := out.(map[string]any)
 	if !ok {
 		t.Fatalf("docToAny(Store) = %#v, want map[string]any", out)
@@ -32,7 +32,7 @@ func TestW8QueryDocToAnyIdealMap(t *testing.T) {
 // TestW8QueryIdealListToAnyError drives idealListToAny's ConvertIdealToList
 // error fallback (minilang_query.go:75): a scalar is not list-convertible.
 func TestW8QueryIdealListToAnyError(t *testing.T) {
-	_ = idealListToAny(native.NewInteger(5)) // must not panic; falls back to ValueToAny
+	_ = idealListToAny(&core.ValueWalk{}, native.NewInteger(5)) // must not panic; falls back to ValueToAny
 }
 
 // TestW8FormatValueFallbacks drives the AsList / AsMap fallback arms of

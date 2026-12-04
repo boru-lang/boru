@@ -982,6 +982,10 @@ func jsonToValue(data []byte) (native.Value, error) {
 	return anyJSONToValue(v), nil
 }
 
+// anyJSONToValue converts decoded JSON to a value. Its walk is bounded by
+// the decoder's: encoding/json refuses a document nested past 10000 levels
+// (its maxNestingDepth, core.MaxValueDepth), and decoded data holds no
+// cycle.
 func anyJSONToValue(v any) native.Value {
 	switch x := v.(type) {
 	case nil:
@@ -1032,7 +1036,10 @@ func valueToJSON(v native.Value) ([]byte, error) {
 }
 
 // jsonReady normalises ValueToAny output for encoding/json (it already
-// returns plain Go types; this guards unexpected leaves).
+// returns plain Go types; this guards unexpected leaves). Its walk is
+// bounded by its input: every tree handed to it is the strict conversion's
+// (ValueToAnyStrict), which stopped at core.MaxValueDepth and holds no
+// cycle.
 func jsonReady(v any) any {
 	switch x := v.(type) {
 	case map[string]any:

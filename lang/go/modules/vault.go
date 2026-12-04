@@ -305,7 +305,22 @@ func vaultCollectParams(op vaultOp, args []native.Value, r *native.Registry) (ma
 // vaultAnyToValue projects a backend result onto a boru value. Map keys
 // are emitted in sorted order so results canon deterministically; an
 // unrecognised shape degrades to its string form rather than erroring.
-func vaultAnyToValue(v any) native.Value {
+// What a slice or a map holds is a level below it, on the kernel's bound:
+// the result is the word's answer, so one nested past core.MaxValueDepth,
+// or a slice or a map that holds itself, is refused with
+// `evaluation_limit`, word naming the op (NUR535).
+func vaultAnyToValue(v any, word string) (native.Value, error) {
+	var w core.ValueWalk
+	out := vaultAnyOn(&w, v)
+	if w.Over() {
+		return native.Value{}, core.ValueTooDeep(word)
+	}
+	return out, nil
+}
+
+// vaultAnyOn is vaultAnyToValue on the walk w. A walk that is over converts
+// no more members.
+func vaultAnyOn(w *core.ValueWalk, v any) native.Value {
 	switch val := v.(type) {
 	case nil:
 		return native.NewTypeLiteral(native.TNone)
@@ -320,9 +335,13 @@ func vaultAnyToValue(v any) native.Value {
 	case float64:
 		return native.NewFloat(val)
 	case []any:
-		items := make([]native.Value, len(val))
-		for i, it := range val {
-			items[i] = vaultAnyToValue(it)
+		items := make([]native.Value, 0, len(val))
+		for _, it := range val {
+			if !w.Enter() {
+				break
+			}
+			items = append(items, vaultAnyOn(w, it))
+			w.Leave()
 		}
 		return native.NewList(items)
 	case map[string]any:
@@ -333,7 +352,11 @@ func vaultAnyToValue(v any) native.Value {
 		sort.Strings(keys)
 		om := native.NewOrderedMap()
 		for _, k := range keys {
-			om.Set(k, vaultAnyToValue(val[k]))
+			if !w.Enter() {
+				break
+			}
+			om.Set(k, vaultAnyOn(w, val[k]))
+			w.Leave()
 		}
 		return native.NewMap(om)
 	default:
@@ -366,7 +389,11 @@ func makeVaultHandler(op vaultOp) func([]native.Value, map[string]native.Value, 
 		if op.ret == nil {
 			return nil, nil
 		}
-		return []native.Value{vaultAnyToValue(res)}, nil
+		out, cErr := vaultAnyToValue(res, op.name)
+		if cErr != nil {
+			return nil, cErr
+		}
+		return []native.Value{out}, nil
 	}
 }
 

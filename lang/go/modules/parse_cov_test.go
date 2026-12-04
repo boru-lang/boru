@@ -571,9 +571,9 @@ func TestParseCovSpecAnyValueDirect(t *testing.T) {
 	m.Set("sub", native.NewMap(inner))
 	m.Set("lst", native.NewList([]native.Value{native.NewInteger(2), native.NewString("y")}))
 
-	out, ok := specDataMap(native.NewMap(m))
-	if !ok {
-		t.Fatal("specDataMap should accept a concrete map")
+	out, ok, err := specDataMap(native.NewMap(m), "Parse.rule")
+	if !ok || err != nil {
+		t.Fatalf("specDataMap should accept a concrete map: ok %v, err %v", ok, err)
 	}
 	if out["n"] != 1 {
 		t.Errorf("n = %#v, want int 1", out["n"])
@@ -590,8 +590,8 @@ func TestParseCovSpecAnyValueDirect(t *testing.T) {
 		t.Errorf("lst = %#v, want [2 y]", out["lst"])
 	}
 
-	if _, ok := specDataMap(native.NewInteger(9)); ok {
-		t.Error("specDataMap should decline a non-map")
+	if _, ok, err := specDataMap(native.NewInteger(9), "Parse.rule"); ok || err != nil {
+		t.Errorf("specDataMap should decline a non-map: ok %v, err %v", ok, err)
 	}
 }
 

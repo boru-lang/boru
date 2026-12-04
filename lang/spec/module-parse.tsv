@@ -56,3 +56,14 @@ import "boru:parse"  def g Parse.grammar  Parse.spec g {matcher:{skip:{fn:([s:St
 import "boru:parse"  def g Parse.grammar  Parse.spec g {abnf:{start:'op'}}	ERROR:parse_bad_abnf	an abnf entry map must carry src
 import "boru:parse"  def g Parse.grammar  Parse.spec g {rule:{extra:'nope'}}	ERROR:parse_bad_rule	a rule entry must be a {open close} map
 import "boru:parse"  import "boru:parselang"  def g Parse.grammar  Parse.spec g {abnf:{src:'op = "inc"' start:'op'}}  def sp10 (Parse.parser g)  Parse.spec g {options:{}}	ERROR:parse_grammar_done	a builder is single-use — Parse.spec obeys the same seal as the chained words
+#
+# §6  a declarative map past the bound (NUR535): Parse.spec's options and a
+#     rule alt's c, u and k are converted a member at a time on the kernel's
+#     depth bound; a map that holds itself is refused, where the conversion
+#     ran until the Go stack ran out
+import "boru:parse"  import "boru:parselang"  def g Parse.grammar  Parse.spec g {options:{rule:{start:'top'} x:{a:[1]}} rule:{top:{open:[{s:'#TX' a:([nd:Any] => ['got'])}]}}}  def sp5 (Parse.parser g)  end  parse sp5 'hello'	'got'	an option holding nested data converts
+import "boru:parse"  import "boru:parselang"  def p (flex {})  p set 'self' p drop  def g Parse.grammar  Parse.spec g {options:{rule:{start:'top'} x:p} rule:{top:{open:[{s:'#TX' a:([nd:Any] => ['got'])}]}}}	ERROR:evaluation_limit	…an option holding a map that holds itself is refused
+import "boru:parse"  import "boru:parselang"  def g Parse.grammar  Parse.spec g {options:{rule:{start:'top'}} rule:{top:{open:[{s:'#TX' u:{q:{a:[1]}} a:([nd:Any] => ['got'])}]}}}  def sp6 (Parse.parser g)  end  parse sp6 'hello'	'got'	an alt's custom props holding nested data convert
+import "boru:parse"  import "boru:parselang"  def p (flex {})  p set 'self' p drop  def g Parse.grammar  Parse.spec g {options:{rule:{start:'top'}} rule:{top:{open:[{s:'#TX' u:{q:p} a:([nd:Any] => ['got'])}]}}}	ERROR:evaluation_limit	…custom props holding a map that holds itself are refused
+import "boru:parse"  import "boru:parselang"  def g Parse.grammar  Parse.rule g top {open:[{s:'#TX' k:{q:{a:[1]}}}]}  'ok'	'ok'	Parse.rule converts an alt's propagated props
+import "boru:parse"  import "boru:parselang"  def p (flex {})  p set 'self' p drop  def g Parse.grammar  Parse.rule g top {open:[{s:'#TX' k:{q:p}}]}	ERROR:evaluation_limit	…propagated props holding a map that holds itself are refused

@@ -1006,7 +1006,12 @@ func (tensorFormatBehavior) ToList(v native.Value) (native.Value, error) {
 	if !ok {
 		return native.NewList(nil), nil
 	}
-	return tensorNested(t, 0, 0, len(t.Data)), nil
+	var w core.ValueWalk
+	view := tensorNested(&w, t, 0, 0, len(t.Data))
+	if w.Over() {
+		return native.Value{}, core.ValueTooDeep("convert")
+	}
+	return view, nil
 }
 
 func (tensorFormatBehavior) ToMap(v native.Value) (native.Value, error) {
@@ -1030,11 +1035,23 @@ func (tensorFormatBehavior) ToMap(v native.Value) (native.Value, error) {
 
 // tensorNested builds the nested-list view of t's [lo,hi) data slice for
 // the dimension at the given axis. Rank-1 → flat list of Floats.
-func tensorNested(t TensorData, axis, lo, hi int) native.Value {
+//
+// It is a walk of the view on w: what a list holds is a level below it, so
+// the numbers of a tensor ranked r sit r levels down. A rank past
+// core.MaxValueDepth — a view nested past the bound, which a {shape data}
+// map can make with a shape of ten thousand and one 1s — stops the walk
+// (w.Over), and the lists it had not built are empty.
+func tensorNested(w *core.ValueWalk, t TensorData, axis, lo, hi int) native.Value {
 	if axis >= len(t.Shape)-1 {
 		elems := make([]native.Value, 0, hi-lo)
-		for i := lo; i < hi; i++ {
-			elems = append(elems, native.NewFloat(t.Data[i]))
+		if hi > lo {
+			if !w.Enter() {
+				return native.NewList(nil)
+			}
+			for i := lo; i < hi; i++ {
+				elems = append(elems, native.NewFloat(t.Data[i]))
+			}
+			w.Leave()
 		}
 		return native.NewList(elems)
 	}
@@ -1042,10 +1059,14 @@ func tensorNested(t TensorData, axis, lo, hi int) native.Value {
 	if dim == 0 {
 		return native.NewList(nil)
 	}
+	if !w.Enter() {
+		return native.NewList(nil)
+	}
+	defer w.Leave()
 	stride := (hi - lo) / dim
 	rows := make([]native.Value, 0, dim)
 	for i := 0; i < dim; i++ {
-		rows = append(rows, tensorNested(t, axis+1, lo+i*stride, lo+(i+1)*stride))
+		rows = append(rows, tensorNested(w, t, axis+1, lo+i*stride, lo+(i+1)*stride))
 	}
 	return native.NewList(rows)
 }

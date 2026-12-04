@@ -312,7 +312,26 @@ func pureParseFoldReturns(returns []*native.Type, shell native.Handler) native.R
 // call, which would be an unsound commitment. Identity-bearing payloads
 // (stores, class instances, fn values, timers) are NOT inert — their
 // check-time state is not their runtime state — so they decline the fold.
+//
+// A member is a level below its container, on the kernel's bound: a value
+// the test could not read to its end — nested past core.MaxValueDepth, or
+// holding itself — is not foldable (NUR535).
 func parseFoldableValue(v native.Value) bool {
+	var w core.ValueWalk
+	return parseFoldableOn(&w, v)
+}
+
+// parseFoldableIn is parseFoldableOn over a value a level down.
+func parseFoldableIn(w *core.ValueWalk, v native.Value) bool {
+	if !w.Enter() {
+		return false
+	}
+	defer w.Leave()
+	return parseFoldableOn(w, v)
+}
+
+// parseFoldableOn is parseFoldableValue on the walk w.
+func parseFoldableOn(w *core.ValueWalk, v native.Value) bool {
 	if v.Carrier() || core.IsDynamic(&v) || core.IsUndefined(&v) || !native.IsConcrete(&v) {
 		return false
 	}
@@ -323,7 +342,7 @@ func parseFoldableValue(v native.Value) bool {
 			return false
 		}
 		for i := 0; i < l.Len(); i++ {
-			if !parseFoldableValue(l.Get(i)) {
+			if !parseFoldableIn(w, l.Get(i)) {
 				return false
 			}
 		}
@@ -335,7 +354,7 @@ func parseFoldableValue(v native.Value) bool {
 		}
 		for _, k := range m.Keys() {
 			e, _ := m.Get(k)
-			if !parseFoldableValue(e) {
+			if !parseFoldableIn(w, e) {
 				return false
 			}
 		}

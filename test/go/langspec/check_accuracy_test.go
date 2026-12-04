@@ -229,9 +229,9 @@ var unflaggedPins = map[string]int{
 	// need element-type carriers on the list slots, which the checker
 	// does not have and this record did not open.
 	"module-array.tsv":    6,
-	"module-debug.tsv":    3,
+	"module-debug.tsv":    5, // 3 -> 5 (2026-12-04, NUR535): Debug.sizeof and Debug.shape refuse a value that holds itself as they walk it, at run time; the check pass writes no container
 	"module-emitlang.tsv": 8,
-	"module-fmt.tsv":      3,
+	"module-fmt.tsv":      7, // 3 -> 7 (2026-12-04, NUR535): Fmt.render refuses a doc that is its own body and a body that holds itself, and names a body that is no doc, as it reads the doc; Fmt.tree refuses source whose tree ends past the bound as it builds it — all run-time facts of the value
 	// module-fn.tsv: the two `FnUtil.curry` compile failure rows. Both are the
 	// native's own RUNTIME shape checks over the operand it received — a
 	// multi-overload function, and a unary one — and the checker sees a
@@ -259,9 +259,10 @@ var unflaggedPins = map[string]int{
 	// exactly the line between the two: shape is static, value is not.
 	"module-io.tsv":        30,
 	"module-log.tsv":       6,
-	"module-minilang.tsv":  20,
+	"module-matrix.tsv":    2,  // 0 -> 2 (2026-12-04, NUR535): make refuses a list that holds itself, and convert a list view past the bound, as each walks the value at run time
+	"module-minilang.tsv":  25, // 20 -> 25 (2026-12-04, NUR535): jq, jp, sp and xp refuse a subject that holds itself, and jq data built past the bound, as they convert it at run time
 	"module-net.tsv":       2,
-	"module-parse.tsv":     5, // 4 -> 5 (2026-12-04, NUR535): a custom matcher's token value that holds itself is refused when the parser RUNS; the check pass runs no parser, and writes no container
+	"module-parse.tsv":     8, // 4 -> 5 (2026-12-04, NUR535): a custom matcher's token value that holds itself is refused when the parser RUNS; the check pass runs no parser, and writes no container. 5 -> 8 (2026-12-04, NUR535): an option, and an alt's custom and propagated props, holding a map that holds itself are refused as the grammar is built, at run time
 	"module-parselang.tsv": 13,
 	"module-query.tsv":     1,
 	// module-rand.tsv: 0 -> 1. `Rand.list-of [] 2` — an EMPTY generator
@@ -300,7 +301,7 @@ var unflaggedPins = map[string]int{
 	// remaining lane graduates off the island.
 	"path-modifier.tsv": 3,
 	"module-rand.tsv":   1,
-	"module-scry.tsv":   2, // the two unknown-word rows: Scry.sig / Scry.body look the NAME up at run time, as their Debug twins do (NUR063)
+	"module-scry.tsv":   3, // the two unknown-word rows: Scry.sig / Scry.body look the NAME up at run time, as their Debug twins do (NUR063). 2 -> 3 (2026-12-04, NUR535): Scry.shape refuses a value that holds itself as it walks it
 	"module-sift.tsv":   24,
 	"module-struct.tsv": 2,
 	// module-test.tsv: 0 -> 3. The three check-prop count guards
@@ -310,7 +311,7 @@ var unflaggedPins = map[string]int{
 	"module-test.tsv": 5, // 3 -> 5 (2026-09-25, NUR081): two `Test.skip` count rows raise range_error at run time, a value contract the checker does not model
 
 	"module-time.tsv":      2,
-	"module-tui.tsv":       5,
+	"module-tui.tsv":       6, // 5 -> 6 (2026-12-04, NUR535): Tui.focusable refuses a widget that is its own child as it walks the tree, at run time
 	"module-vault-tui.tsv": 1,
 	"module-vault.tsv":     45, // 43 -> 45 (2026-12-04, NUR535): an option with a value reaches the backend lookup, and one holding a map that holds itself is refused before it, both at run time; the check pass writes no container
 	"module-vm.tsv":        7,  // 0 -> 4 (2026-12-04, NUR536): the sandbox-depth rows. A sandbox past the policy's depth is refused when the program asking for it RUNS inside a sandbox; the check pass runs no sandboxed program. 4 -> 7 (2026-12-04, NUR535): a deny policy refuses the code as it runs, and a policy holding a map that holds itself is refused as it is read, at run time

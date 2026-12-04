@@ -3,6 +3,7 @@ package modules
 import (
 	"testing"
 
+	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/lang/go/formatter"
 	"github.com/boru-lang/boru/lang/go/native"
 )
@@ -37,7 +38,7 @@ func TestBuildDocPositive(t *testing.T) {
 			dmap(dstr("fmt"), dstr("line")),
 			dstr(")"),
 		)))
-	d, err := buildDoc(doc)
+	d, err := buildDoc(&core.ValueWalk{}, doc)
 	if err != nil {
 		t.Fatalf("buildDoc: %v", err)
 	}
@@ -49,7 +50,7 @@ func TestBuildDocPositive(t *testing.T) {
 	}
 
 	// text node + hard line.
-	d2, err := buildDoc(dmap(dstr("fmt"), dstr("concat"), dstr("parts"), dlist(
+	d2, err := buildDoc(&core.ValueWalk{}, dmap(dstr("fmt"), dstr("concat"), dstr("parts"), dlist(
 		dmap(dstr("fmt"), dstr("text"), dstr("s"), dstr("a")),
 		dmap(dstr("fmt"), dstr("hardline")),
 		dstr("b"),
@@ -85,7 +86,7 @@ func TestBuildDocErrors(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if _, err := buildDoc(c.v); err == nil {
+			if _, err := buildDoc(&core.ValueWalk{}, c.v); err == nil {
 				t.Errorf("%s: expected an error", c.name)
 			}
 		})

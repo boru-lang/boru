@@ -1741,6 +1741,12 @@ func convertIdealHandler(args []Value, _ map[string]Value, _ []Value, r *Registr
 		return []Value{m}, nil
 	case t.Equal(TList):
 		l, err := core.ConvertIdealToList(src)
+		if core.IsValueTooDeep(err) {
+			// A converter whose list is a value nested past the bound — a
+			// tensor's view at a rank past it — refuses it, and the refusal
+			// goes up as it is (NUR535).
+			return nil, err
+		}
 		if err != nil { //covergate:allow native handler defensive error-propagation / same-assertion guard (§native)
 			return nil, r.BoruError("convert_error", "convert to List: "+err.Error(), "convert")
 		}

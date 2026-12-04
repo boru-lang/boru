@@ -542,7 +542,9 @@ var fnUtilNatives = []native.NativeFunc{
 // curryLevel builds one level of the curry chain: a 1-param fn that,
 // with the final argument, applies the original; before that, returns
 // the next level. bound is copied per call so sibling partial
-// applications never share a backing array.
+// applications never share a backing array. It is not a recursive walk:
+// the level's closure builds the next level and returns it, and nothing
+// runs that level until the program calls it, so no call holds another.
 func curryLevel(fn native.Value, bound []native.Value, total int) native.Value {
 	return goFnValue("curry", 1,
 		func(hargs []native.Value, _ map[string]native.Value, _ []native.Value, hr *native.Registry) ([]native.Value, error) {

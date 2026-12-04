@@ -40,6 +40,10 @@ import "boru:debug" (Debug.stack) typeof	List	stack snapshots the current data s
 import "boru:debug" (42 Debug.sizeof) typeof	Integer	sizeof returns an estimated byte size
 import "boru:debug" (Debug.shape [1 2 [3]]) typeof	Map	shape returns a structural census map
 import "boru:debug" (Debug.shape Map) typeof	Map	shape on a bare type literal does not panic
+import "boru:debug" (Debug.sizeof {a:{b:1}}) gt 0	true	sizeof walks a nested value
+import "boru:debug" def m (flex {}) m set 'self' m drop Debug.sizeof m	ERROR:evaluation_limit	…and refuses one that holds itself, which it walked until the Go stack ran out (NUR535)
+import "boru:debug" (Debug.shape {a:{b:1}}) get "max-depth"	2	shape walks a nested value
+import "boru:debug" def m (flex {}) m set 'self' m drop Debug.shape m	ERROR:evaluation_limit	…and refuses one that holds itself
 import "boru:debug" Debug.heap typeof	Map	heap returns Go-runtime heap stats
 import "boru:debug" Debug.gc typeof	Map	gc forces a collection and reports deltas
 #
