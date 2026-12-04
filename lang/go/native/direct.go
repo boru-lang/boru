@@ -17,7 +17,10 @@ func directAPIHandler(args []Value, ctx map[string]Value, stack []Value, r *Regi
 		return nil, err
 	}
 
-	fetchargs := buildFetchArgs(apiMap)
+	fetchargs, err := buildFetchArgs(apiMap, "direct")
+	if err != nil {
+		return nil, err
+	}
 
 	result, err := sdkInst.Direct(fetchargs)
 	if err != nil {

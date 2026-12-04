@@ -905,11 +905,18 @@ union nested in unions, until 2026-12-04 (`constOrBodyIn`).
 
 Code above the kernel counts on the same bound through `ValueWalk`
 (`Enter`/`Leave`/`Over`), and a refusal there is counted with the
-kernel's: the check pass's walks do (`check/go/value_depth.go`). The
-walkers above the check pass, the engine's re-run of a group at its close,
-and the sites where a unification is one test among others (dispatch, a
-declared return, a typed container's write), do not refuse yet; NUR535
-lists what remains.
+kernel's: the check pass's walks do (`check/go/value_depth.go`), `do`
+over a map does (`basic/go/native_control.go`), and so does every
+conversion between a value and Go data in the language layer
+(`lang/go/native/value_depth.go`). A walk above the kernel that falls to
+a value's print — a conversion with no other spelling for it — takes it
+as a step of the walk (`ValueWalk.Text`, which renders from the depth the
+walk has reached and stops the walk with a render that stopped), never
+from `v.String()`, which starts a count of its own. The language layer's
+other walkers and the modules', the engine's re-run of a group at its
+close, and the sites where a unification is one test among others
+(dispatch, a declared return, a typed container's write), do not refuse
+yet; NUR535 lists what remains.
 
 ## Value's Method Surface Is Deliberately Tiny
 

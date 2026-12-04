@@ -15,7 +15,10 @@ import (
 // walkHandler uses voxgigstruct.Walk to traverse the value depth-first,
 // collecting each leaf node into a list of maps with "path" and "value" keys.
 func walkHandler(args []Value, ctx map[string]Value, stack []Value, r *Registry) ([]Value, error) {
-	data := valueToAny(args[0])
+	data, err := valueToAnyStrict(args[0], "walk")
+	if err != nil {
+		return nil, err
+	}
 
 	var leaves []Value
 
@@ -88,7 +91,14 @@ func makeWalkApply(cb Value, r *Registry, callErr *error) func(*string, any, any
 			return val
 		}
 		if len(cbResult) > 0 {
-			return valueToAny(cbResult[0])
+			// The callback's value replaces the node, so the conversion is
+			// the walk's answer: one nested past the bound is refused.
+			out, err := valueToAnyStrict(cbResult[0], "walk")
+			if err != nil {
+				*callErr = err
+				return val
+			}
+			return out
 		}
 		return val
 	}
@@ -99,7 +109,10 @@ func makeWalkApply(cb Value, r *Registry, callErr *error) func(*string, any, any
 // value replaces the node. Returns the transformed tree.
 func walkBeforeHandler(args []Value, ctx map[string]Value, stack []Value, r *Registry) ([]Value, error) {
 	beforeCb := args[0]
-	data := valueToAny(args[1])
+	data, err := valueToAnyStrict(args[1], "walk")
+	if err != nil {
+		return nil, err
+	}
 
 	var callErr error
 	beforeApply := makeWalkApply(beforeCb, r, &callErr)
@@ -123,7 +136,10 @@ func walkBeforeHandler(args []Value, ctx map[string]Value, stack []Value, r *Reg
 func walkBeforeAfterHandler(args []Value, ctx map[string]Value, stack []Value, r *Registry) ([]Value, error) {
 	beforeCb := args[0]
 	afterCb := args[1]
-	data := valueToAny(args[2])
+	data, err := valueToAnyStrict(args[2], "walk")
+	if err != nil {
+		return nil, err
+	}
 
 	var callErr error
 	beforeApply := makeWalkApply(beforeCb, r, &callErr)

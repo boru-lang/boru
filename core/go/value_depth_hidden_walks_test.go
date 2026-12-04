@@ -47,6 +47,40 @@ func TestValueWalk(t *testing.T) {
 	}
 }
 
+// Text prints a value from the depth its walk has reached, so the two are
+// held to one bound: from a walk k levels down, a value nested
+// MaxValueDepth-k deep prints, and one a level deeper stops the walk —
+// counted once — with no text. The walk's own depth is not moved.
+func TestValueWalkText(t *testing.T) {
+	nest := func(levels int) Value {
+		v := NewInteger(1)
+		for i := 0; i < levels; i++ {
+			v = NewList([]Value{v})
+		}
+		return v
+	}
+	const k = 100
+	var w ValueWalk
+	for i := 0; i < k; i++ {
+		w.Enter()
+	}
+	at := nest(MaxValueDepth - k)
+	if got := w.Text(at); got != at.String() || w.Over() {
+		t.Fatalf("a value that ends at the bound prints as it does alone: %d bytes, over %v", len(got), w.Over())
+	}
+	before := ValueDepthRefusals()
+	if got := w.Text(nest(MaxValueDepth - k + 1)); got != "" || !w.Over() {
+		t.Fatalf("a value a level past it: %d bytes, over %v; want no text and the walk over", len(got), w.Over())
+	}
+	if n := ValueDepthRefusals() - before; n != 1 {
+		t.Fatalf("the refusal is counted once, counted %d", n)
+	}
+	var fresh ValueWalk
+	if got := fresh.Text(NewString("x")); got != NewString("x").String() || fresh.Over() {
+		t.Fatalf("a scalar's text: %q, over %v", got, fresh.Over())
+	}
+}
+
 // --- a predicate's body, read for purity -----------------------------------------
 
 // A predicate's body is read for purity a list at a time. A body whose word

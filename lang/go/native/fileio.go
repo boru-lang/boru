@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/lang/go/capabilities"
 	parser "github.com/boru-lang/boru/parser/go"
 	jsonic "github.com/tabnas/jsonic/go"
@@ -145,11 +146,9 @@ func applyNL(content string, nl string) string {
 }
 
 // parseFileOpts extracts options from a boru map value. fmtExplicit is
-// true if the user explicitly set the fmt option. parserOpts holds every
-// remaining (non-reserved) key, forwarded to an opts-aware decoder — e.g.
-// `read foo.csv {fmt:'csv' field:{separation:';'}}` yields
-// parserOpts={field:{separation:';'}}. It is nil when no extra keys exist.
-func parseFileOpts(opts Value) (enc, format, mode, nl string, fmtExplicit bool, parserOpts map[string]any) {
+// true if the user explicitly set the fmt option. The remaining
+// (non-reserved) keys are the decoder's: fileParserOpts reads them.
+func parseFileOpts(opts Value) (enc, format, mode, nl string, fmtExplicit bool) {
 	enc = "utf8"
 	format = "text"
 	mode = "write"
@@ -174,24 +173,62 @@ func parseFileOpts(opts Value) (enc, format, mode, nl string, fmtExplicit bool, 
 		nl = s
 	}
 
-	// Surface any non-reserved keys as parser options for the decoder.
-	if raw, ok := ValueToAny(opts).(map[string]any); ok {
-		delete(raw, "enc")
-		delete(raw, "fmt")
-		delete(raw, "mode")
-		delete(raw, "nl")
-		delete(raw, "atomic")
-		if len(raw) > 0 {
-			parserOpts = raw
-		}
-	}
-
 	return
 }
 
+// fileParserOpts is every non-reserved key of read's options, forwarded to
+// an opts-aware decoder — e.g. `read foo.csv {fmt:'csv'
+// field:{separation:';'}}` yields {field:{separation:';'}}. It is nil when
+// no extra keys exist. The decode's answer depends on them, so options
+// nested past core.MaxValueDepth are refused (value_depth.go), not
+// dropped.
+func fileParserOpts(opts Value) (map[string]any, error) {
+	if !opts.Parent().Equal(TMap) || !IsConcrete(&opts) {
+		return nil, nil
+	}
+	conv, err := valueToAnyStrict(opts, "read")
+	if err != nil {
+		return nil, err
+	}
+	// A map-typed value with no entries of its own (a record or typed-map
+	// type) converts to its print: no map, and no options. delete on the
+	// nil map is a no-op.
+	raw, _ := conv.(map[string]any)
+	delete(raw, "enc")
+	delete(raw, "fmt")
+	delete(raw, "mode")
+	delete(raw, "nl")
+	delete(raw, "atomic")
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	return raw, nil
+}
+
 // jsonicToValue converts a jsonic parse result to a boru Value.
-// This uses data context: all text becomes strings, not words.
+// This uses data context: all text becomes strings, not words. A document
+// nested past core.MaxValueDepth is refused with `evaluation_limit`
+// (value_depth.go): the parser takes in a JSON text six megabytes long that
+// nests three million deep, and a walk with a Go frame for each level would
+// end the process (NUR535).
 func jsonicToValue(v any) (Value, error) {
+	w := &valueWalk{}
+	return w.fromJsonic(v)
+}
+
+// fromJsonicIn is fromJsonic over data a level down. Past
+// core.MaxValueDepth the walk is over and the refusal goes up.
+func (w *valueWalk) fromJsonicIn(v any) (Value, error) {
+	if !w.Enter() {
+		return Value{}, core.ValueTooDeep("read")
+	}
+	defer w.Leave()
+	return w.fromJsonic(v)
+}
+
+// fromJsonic is jsonicToValue on the walk w: what a list or a map holds is
+// a level below it.
+func (w *valueWalk) fromJsonic(v any) (Value, error) {
 	// A number-Sub-wrapped token (from parser.SafeParseData) carries its
 	// exact source text, so "42.0" stays a Float and "42" an Integer (and
 	// large integers keep full precision / raise integer_overflow). The
@@ -216,7 +253,7 @@ func jsonicToValue(v any) (Value, error) {
 	case []any:
 		elems := make([]Value, len(val))
 		for i, item := range val {
-			e, err := jsonicToValue(item)
+			e, err := w.fromJsonicIn(item)
 			if err != nil {
 				return Value{}, err
 			}
@@ -228,7 +265,7 @@ func jsonicToValue(v any) (Value, error) {
 		// (the whole point) instead of sorting like the plain-map fallback.
 		om := NewOrderedMap()
 		for _, key := range val.Keys {
-			child, err := jsonicToValue(val.Vals[key])
+			child, err := w.fromJsonicIn(val.Vals[key])
 			if err != nil {
 				return Value{}, err
 			}
@@ -238,7 +275,7 @@ func jsonicToValue(v any) (Value, error) {
 	case map[string]any:
 		om := NewOrderedMap()
 		for _, key := range sortedMapKeys(val) {
-			child, err := jsonicToValue(val[key])
+			child, err := w.fromJsonicIn(val[key])
 			if err != nil {
 				return Value{}, err
 			}
@@ -248,9 +285,12 @@ func jsonicToValue(v any) (Value, error) {
 	case jsonic.Text:
 		return NewString(val.Str), nil
 	case jsonic.ListRef:
-		return jsonicToValue(val.Val)
+		// The parser's metadata around a list, not a level of the value:
+		// its Val is the []any itself, so this is one step, never a chain.
+		return w.fromJsonic(val.Val)
 	case jsonic.MapRef:
-		return jsonicToValue(val.Val)
+		// The same around a map: its Val is the map[string]any.
+		return w.fromJsonic(val.Val)
 	default:
 		return Value{}, fmt.Errorf("unsupported jsonic type: %T", v)
 	}
@@ -332,6 +372,11 @@ func doRead(r *Registry, path, enc, format, nl string, opts map[string]any, pos 
 		result, err = f.Decode(content)
 	}
 	if err != nil {
+		if core.IsValueTooDeep(err) {
+			// A document nested past the depth bound is refused, not
+			// malformed (NUR535): the refusal goes up as it is.
+			return nil, err
+		}
 		return nil, r.BoruErrorAt("read_error", fmt.Sprintf("read: %v", err), "read", pos)
 	}
 

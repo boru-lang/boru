@@ -9,7 +9,7 @@ import (
 
 func TestW9OptsToMapReject(t *testing.T) {
 	// A non-map value yields nil (161.9,163.3).
-	if m := OptsToMap(NewInteger(1)); m != nil {
+	if m, _ := OptsToMap(NewInteger(1), "parse"); m != nil {
 		t.Fatalf("OptsToMap(Integer) = %v, want nil", m)
 	}
 }

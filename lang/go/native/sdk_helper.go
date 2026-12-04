@@ -120,20 +120,24 @@ func convertResultItem(item any, opName string) (Value, error) {
 	return v, nil
 }
 
-// extractQuery extracts an optional query map from the API options map.
-func extractQuery(apiMap ReadMap) map[string]any {
+// extractQuery extracts an optional query map from the API options map,
+// for the SDK word op. A query nested past core.MaxValueDepth is refused
+// (valueToMap).
+func extractQuery(apiMap ReadMap, op string) (map[string]any, error) {
 	if queryVal, ok := apiMap.Get("query"); ok && queryVal.Parent().ConformsTo(TMap) {
-		return valueToMap(queryVal)
+		return valueToMap(queryVal, op)
 	}
-	return nil
+	return nil, nil
 }
 
-// extractData extracts an optional data map from the API options map.
-func extractData(apiMap ReadMap) map[string]any {
+// extractData extracts an optional data map from the API options map, for
+// the SDK word op. Data nested past core.MaxValueDepth is refused
+// (valueToMap).
+func extractData(apiMap ReadMap, op string) (map[string]any, error) {
 	if dataVal, ok := apiMap.Get("data"); ok && dataVal.Parent().ConformsTo(TMap) {
-		return valueToMap(dataVal)
+		return valueToMap(dataVal, op)
 	}
-	return nil
+	return nil, nil
 }
 
 // mergeAPIOptions merges the keys of an options map into the base API map.

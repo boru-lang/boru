@@ -87,7 +87,12 @@ func sliceListReturns(dataIdx int) func([]Value, *Registry) []Value {
 }
 
 // sliceResultItem converts a single item produced by voxgigstruct.Slice
-// into an Value, recursing into nested []interface{} slices.
+// into an Value, recursing into nested []interface{} slices. What bounds
+// the recursion is its input: Slice reorders and sub-ranges the top level
+// of what valueToSliceArg built and never looks inside an element, and
+// valueToSliceArg boxes each element as the Value it is — so an item is a
+// Value, a scalar, or one []interface{} of them, and the Value case ends
+// it (NUR535).
 func sliceResultItem(item interface{}) (Value, error) {
 	switch v := item.(type) {
 	case Value:

@@ -37,6 +37,8 @@ type (
 	ReachInfo       = core.ReachInfo
 	ReachSeg        = core.ReachSeg
 	ChildEntry      = core.ChildEntry
+	// ValueWalk is a recursive walk's depth count (core/go/value_depth.go).
+	ValueWalk = core.ValueWalk
 	// Sealed Payload variants (post Step 5).
 	Payload              = core.Payload
 	IntPayload           = core.IntPayload

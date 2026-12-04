@@ -511,7 +511,18 @@ func doEvalDataList(r *Registry, elems []Value) ([]Value, error) {
 
 // DoEvalMapValue recursively evaluates list values within a map. Used
 // by `do` to walk a map literal and evaluate any embedded code lists.
+//
+// It counts its depth (core/go/value_depth.go): a map a program computed
+// can nest past MaxValueDepth, or hold itself, and `do`'s answer is the
+// walk, so a map nested past the bound is refused with `evaluation_limit`.
 func DoEvalMapValue(r *Registry, v Value) (Value, error) {
+	var w ValueWalk
+	return doEvalMapValue(r, &w, v)
+}
+
+// doEvalMapValue is DoEvalMapValue on the walk w: a map's members are a
+// level below it.
+func doEvalMapValue(r *Registry, w *ValueWalk, v Value) (Value, error) {
 	if v.Parent().Equal(TList) && v.Data() != nil && !IsTypedList(&v) && !IsTableType(v) {
 		_lst, _ := AsList(v)
 		results, err := doEvalDataList(r, _lst.Elems())
@@ -528,7 +539,11 @@ func DoEvalMapValue(r *Registry, v Value) (Value, error) {
 		out := NewOrderedMap()
 		for _, key := range m.Keys() {
 			val, _ := m.Get(key)
-			evaluated, err := DoEvalMapValue(r, val)
+			if !w.Enter() {
+				return Value{}, ValueTooDeep("do")
+			}
+			evaluated, err := doEvalMapValue(r, w, val)
+			w.Leave()
 			if err != nil {
 				return Value{}, err
 			}

@@ -330,10 +330,10 @@ func TestTabnasFormatNoPanic(t *testing.T) {
 		_, _ = f.Encode(NewTypeLiteral(TList))
 	}
 	// OptsToMap must tolerate type-literal / non-map values.
-	if OptsToMap(NewTypeLiteral(TMap)) != nil {
+	if m, _ := OptsToMap(NewTypeLiteral(TMap), "parse"); m != nil {
 		t.Error("OptsToMap(type literal) should be nil")
 	}
-	if OptsToMap(NewInteger(0)) != nil {
+	if m, _ := OptsToMap(NewInteger(0), "parse"); m != nil {
 		t.Error("OptsToMap(non-map) should be nil")
 	}
 }

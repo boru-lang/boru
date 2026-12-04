@@ -24,7 +24,10 @@ func jsonifyDefaultHandler(args []Value, ctx map[string]Value, stack []Value, r 
 	if err != nil {
 		return nil, err
 	}
-	data := valueToAnySer(projected)
+	data, err := valueToAnySer(projected)
+	if err != nil {
+		return nil, err
+	}
 	result := voxgigstruct.Jsonify(data)
 	return []Value{NewString(result)}, nil
 }
@@ -36,14 +39,38 @@ func jsonifyDefaultHandler(args []Value, ctx map[string]Value, stack []Value, r 
 // with "$" escape to "$$", so a spoofed "$class" inside plain data is
 // structurally impossible and MongoDB-style $-keys round-trip through
 // reify's unescape. Output is pure JSON (design/legacy/CLASS-OBJECT.10.ignore §3e).
-func valueToAnySer(v Value) any {
+//
+// jsonify's answer is the conversion, so a value nested past
+// core.MaxValueDepth, or one that holds itself, is refused with
+// `evaluation_limit` (value_depth.go).
+func valueToAnySer(v Value) (any, error) {
+	w := &valueWalk{}
+	out := w.toAnySer(v)
+	if err := w.refused("jsonify"); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// toAnySerIn is toAnySer over a value a level down.
+func (w *valueWalk) toAnySerIn(v Value) any {
+	if !w.Enter() {
+		return nil
+	}
+	defer w.Leave()
+	return w.toAnySer(v)
+}
+
+// toAnySer is valueToAnySer on the walk w: a field, a member and an
+// element are a level below what holds them.
+func (w *valueWalk) toAnySer(v Value) any {
 	if !IsConcrete(&v) {
 		return nil
 	}
 	if IsClassInstance(v) {
 		oi, err := AsClassInstance(v)
 		if err != nil { //covergate:allow native handler defensive error-propagation / same-assertion guard (§native)
-			return v.String()
+			return w.Text(v)
 		}
 		flat := ClassFields(&oi)
 		out := make(map[string]any, flat.Len()+1)
@@ -52,7 +79,7 @@ func valueToAnySer(v Value) any {
 		}
 		for _, key := range flat.Keys() {
 			val, _ := flat.Get(key)
-			out[escapeSerKey(key)] = valueToAnySer(val)
+			out[escapeSerKey(key)] = w.toAnySerIn(val)
 		}
 		return out
 	}
@@ -63,12 +90,12 @@ func valueToAnySer(v Value) any {
 		// emitting one would produce JSON reify could not round-trip.
 		flat, ok := FlatInstanceFields(v)
 		if !ok { //covergate:allow native handler defensive error-propagation / same-assertion guard (§native)
-			return v.String()
+			return w.Text(v)
 		}
 		out := make(map[string]any, flat.Len())
 		for _, key := range flat.Keys() {
 			val, _ := flat.Get(key)
-			out[escapeSerKey(key)] = valueToAnySer(val)
+			out[escapeSerKey(key)] = w.toAnySerIn(val)
 		}
 		return out
 	}
@@ -77,7 +104,7 @@ func valueToAnySer(v Value) any {
 			out := make(map[string]any, m.Len())
 			for _, key := range m.Keys() {
 				val, _ := m.Get(key)
-				out[escapeSerKey(key)] = valueToAnySer(val)
+				out[escapeSerKey(key)] = w.toAnySerIn(val)
 			}
 			return out
 		}
@@ -87,12 +114,12 @@ func valueToAnySer(v Value) any {
 			elems := _lst.Elems()
 			out := make([]any, len(elems))
 			for i, elem := range elems {
-				out[i] = valueToAnySer(elem)
+				out[i] = w.toAnySerIn(elem)
 			}
 			return out
 		}
 	}
-	return valueToAny(v)
+	return w.toAny(v)
 }
 
 // escapeSerKey escapes a user data key for serialization: a leading
@@ -107,15 +134,22 @@ func escapeSerKey(k string) string {
 
 // jsonifyFlagsHandler calls voxgigstruct.Jsonify with a flags map.
 func jsonifyFlagsHandler(args []Value, ctx map[string]Value, stack []Value, r *Registry) ([]Value, error) {
-	flags, ok := valueToAny(args[0]).(map[string]any)
+	rawFlags, err := valueToAnyStrict(args[0], "jsonify")
+	if err != nil {
+		return nil, err
+	}
+	flags, ok := rawFlags.(map[string]any)
 	if !ok {
-		return nil, fmt.Errorf("jsonify: expected map for flags, got %T", valueToAny(args[0]))
+		return nil, fmt.Errorf("jsonify: expected map for flags, got %T", rawFlags)
 	}
 	projected, err := core.NodifyValue(args[1])
 	if err != nil {
 		return nil, err
 	}
-	data := valueToAnySer(projected)
+	data, err := valueToAnySer(projected)
+	if err != nil {
+		return nil, err
+	}
 	result := voxgigstruct.Jsonify(data, flags)
 	return []Value{NewString(result)}, nil
 }

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	core "github.com/boru-lang/boru/core/go"
 	parser "github.com/boru-lang/boru/parser/go"
 )
 
@@ -40,6 +41,11 @@ func parseTextHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) 
 	}
 	v, cerr := jsonicToValue(result)
 	if cerr != nil {
+		if core.IsValueTooDeep(cerr) {
+			// A document nested past the depth bound is refused, not
+			// malformed (NUR535): the refusal goes up as it is.
+			return nil, cerr
+		}
 		return nil, r.BoruError("parse_error",
 			fmt.Sprintf("parse: %v", cerr), "parse")
 	}

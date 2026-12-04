@@ -12,8 +12,14 @@ import (
 // validateHandler calls voxgigstruct.Validate on data with the given spec.
 // Returns the validated data, or an error if validation fails.
 func validateHandler(args []Value, ctx map[string]Value, stack []Value, r *Registry) ([]Value, error) {
-	spec := valueToAny(args[0])
-	data := valueToAny(args[1])
+	spec, err := valueToAnyStrict(args[0], "validate")
+	if err != nil {
+		return nil, err
+	}
+	data, err := valueToAnyStrict(args[1], "validate")
+	if err != nil {
+		return nil, err
+	}
 
 	result, err := voxgigstruct.Validate(data, spec)
 	if err != nil {

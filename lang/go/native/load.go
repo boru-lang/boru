@@ -41,7 +41,11 @@ func loadAPIHandler(args []Value, ctx map[string]Value, stack []Value, r *Regist
 	}
 
 	ent := sdkInst.Entity(entityName, nil)
-	result, err := ent.Load(extractQuery(apiMap), nil)
+	query, err := extractQuery(apiMap, "load")
+	if err != nil {
+		return nil, err
+	}
+	result, err := ent.Load(query, nil)
 	if err != nil {
 		return nil, fmt.Errorf("load: entity %q: %w", entityName, err)
 	}

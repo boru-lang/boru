@@ -40,20 +40,30 @@ func isCodeBody(v Value) bool {
 // spliceArg (code-body list → `( … )`, scalar → as-is).
 //
 // Empty slice → no tokens. One element → just that element's tokens (a
-// lone else). The else branch of clause k is, recursively, ifClause of
-// elems[2k+2:].
+// lone else). The else branch of clause k is the tokens of the clauses
+// after it, so they are built from the last clause back to the first.
+//
+// That is a loop, not a recursion: a clause list is as long as a program
+// makes it (`if (range 0 12000000)`), and a recursion held a Go frame for
+// every clause until the Go stack ended, which ends the process (NUR535;
+// core/go/CLAUDE.md, "Walking a value": a chain is read by a loop). The
+// clauses get their mark ids in the order the recursion gave them, the
+// last clause's first.
 func ifClause(elems []Value, pos SrcPos) []Value {
-	switch len(elems) {
-	case 0:
-		return nil
-	case 1:
-		return spliceArg(elems[0])
+	pairs := len(elems) - len(elems)%2
+	var tokens []Value
+	if pairs < len(elems) {
+		tokens = spliceArg(elems[pairs])
 	}
+	for k := pairs - 2; k >= 0; k -= 2 {
+		tokens = ifPair(elems[k], spliceArg(elems[k+1]), tokens, pos)
+	}
+	return tokens
+}
 
-	cond := elems[0]
-	thenBranch := spliceArg(elems[1])
-	elseBranch := ifClause(elems[2:], pos)
-
+// ifPair is the tokens of one clause of a clause list: its condition, its
+// body's tokens and the tokens of the clauses after it, its else branch.
+func ifPair(cond Value, thenBranch, elseBranch []Value, pos SrcPos) []Value {
 	if isCodeBody(cond) {
 		_lst, _ := AsList(cond)
 		condSlice := _lst.Elems()

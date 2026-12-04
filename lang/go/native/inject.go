@@ -11,8 +11,14 @@ import (
 //
 // injectHandler calls voxgigstruct.Inject to resolve path references.
 func injectHandler(args []Value, ctx map[string]Value, stack []Value, r *Registry) ([]Value, error) {
-	val := valueToAny(args[0])
-	store := valueToAny(args[1])
+	val, err := valueToAnyStrict(args[0], "inject")
+	if err != nil {
+		return nil, err
+	}
+	store, err := valueToAnyStrict(args[1], "inject")
+	if err != nil {
+		return nil, err
+	}
 
 	result := voxgigstruct.Inject(val, store)
 

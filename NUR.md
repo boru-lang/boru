@@ -250,7 +250,7 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR531](#nur531) | `canon` of a string holding a control character is text the parser refuses: `canon 'a\x1bb'` writes the escape byte itself, and that reads back as `unprintable character inside a string` — tab, newline, return, the quote and the backslash are escaped, the other twenty-nine control characters below U+0020 are not (ADR-015) | the review of core/go as a base for command-line tools, against core/go and the shipped words (2026-12-02) |
 | [NUR533](#nur533) | `convert BigDecimal` reads `NaN`, `sNaN` and `Infinity` from a String, where the `0d` literal and the conversion from a Float refuse a decimal that is not finite: the result is a BigDecimal whose canon (`0dNaN`) no parser reads, and that is not `eq` to itself | giving the host bridge its `*apd.Decimal` lift (2026-12-03), against the CLI |
 | [NUR534](#nur534) | A big number crosses the host bridge one way only: `core.FromNative` lifts a `uint64` above the Integer range, a `*big.Int` and a `*apd.Decimal` to a BigInteger and a BigDecimal, and `core.ToNative` hands each back as the String that spells the boru literal (`"0d18446744073709551615"`) | the fix of NUR532 (2026-12-03), against core/go |
-| [NUR535](#nur535) | CRASH: a value nested very deep, or a flex map that holds itself, ends the process where Go code walks it with nothing counting the depth: after `def m (flex {a:1}) m set 'self' m drop`, each of `StructUtil.jsonify m` and `Debug.shape m` is a Go `fatal error: stack overflow` (exit 2, no boru error) — the kernel's renderers, equalities, order and copiers count and refuse with `evaluation_limit`, and so do its unifier (`m unify m`, `m is m`, `m tand m`), its trace display, a fn's record pattern and body, the deep clone and a class's default, the kernel's other recursive walkers three static audits found, and the check pass's walkers (2026-12-04); those of the layers above do not yet | the nesting count that closed NUR528: probing what else reaches the Go stack's ceiling (2026-12-03), against the CLI |
+| [NUR535](#nur535) | CRASH: a value nested very deep, or a flex map that holds itself, ends the process where Go code walks it with nothing counting the depth: after `def m (flex {a:1}) m set 'self' m drop`, each of `Debug.shape m` and `Debug.sizeof m` is a Go `fatal error: stack overflow` (exit 2, no boru error) — the kernel's renderers, equalities, order and copiers count and refuse with `evaluation_limit`, and so do its unifier (`m unify m`, `m is m`, `m tand m`), its trace display, a fn's record pattern and body, the deep clone and a class's default, the kernel's other recursive walkers three static audits found, the check pass's walkers, and the conversions of the layers above it — `do` over a map, every StructUtil word, `read` and `parse` of a document, `emit`'s options (2026-12-04); the language layer's other walkers and the modules' do not yet | the nesting count that closed NUR528: probing what else reaches the Go stack's ceiling (2026-12-03), against the CLI |
 | [NUR538](#nur538) | Concurrent branches that call a function of the same module run on that module's ONE registry: a fork isolates a branch from its parent and its siblings, but a function runs where it was defined — three `TimeUtil.await` branches calling one module's function are 299 data-race reports under the race detector (the module registry's engine pool, tape, args stack, def table and context stack, written from three goroutines) | the nesting count that closed NUR528: checking whose goroutine a count shared between registries belongs to (2026-12-04), against lang/go under `-race` |
 | [NUR539](#nur539) | The context written into a store it holds, or into itself through an older handle, IS written — the refusal of a store written into itself (`store_cycle`) reads layers, and each of those is another layer than the one written — and from then on the context holds itself and loses its writes: after `(context dot __sys dot fs) set s (context)`, `context set q 1 end context has 'q'` is `false`, and so it is after `def c (context) end do [ context set me c ]` | the refusal that closed NUR527: measuring which writes of a store into a store it reaches (2026-12-04), through the shipped words and core/go |
 | [NUR540](#nur540) | A store prints as Go's dump of ONE of its layers, heap addresses among it: after `context set a 1 end context set b 2`, `(context)` — and `canon` of it, an interpolation of it, a diagnostic that shows it — is `Store(&{Ideal/Store map[b:2] map[] 0x17bc93365ec0 <nil> })`: the last write alone, and another text every run | the same measuring (2026-12-04), against the CLI; the Lean specification states no print of a store for this reason |
@@ -8014,11 +8014,42 @@ is an inert constant (`IsInertConst`) asked a type body its question,
 then asked again, as a constant whose answer is the body's, so a union
 nested n deep over a carrier took 2^n reads — a third of a second at 24
 levels, hours at 40 — and the check pass that asked it did not end. It
-reads a body once. What remains, with `…` the second line:
+reads a body once.
+
+So do the walks of the two layers above the kernel that a value is handed
+to whole (2026-12-04). In the base layer, `do` over a map evaluates the
+code lists it holds on a count, and refuses a map nested past the bound
+(`DoEvalMapValue`); and `if`'s clause list, a chain, is read by a loop:
+`if (range 0 12000000)` held a Go frame for each of its six million
+clauses and ended the process (`basic/go/do_if_depth_test.go`). In the
+language layer every conversion between a value and Go data counts: a
+value to the data voxgig struct and the serialisers take (`ValueToAny`,
+its `…Strict` twin, `jsonify`'s), and decoded data to a value
+(`AnyToValue` and its twin, each tabnas kind's, the XML decoder's element
+tree, the jsonic decoder behind `read` and `StructUtil.parse`, and
+`reify`'s fields). A value with no Go shape of its own converts to its
+print, and the print continues the conversion's count
+(`core.ValueWalk.Text`). Where the conversion is the answer the refusal
+is `evaluation_limit`: every StructUtil word, `read`,
+`StructUtil.parse` and `parse <kind>` of a document, the options of
+`parse <kind>` and `emit <kind>`, and the SDK words, which send what
+they convert. A JSON
+file six megabytes long nests three million deep: `IO.read` of it and
+`StructUtil.parse` of its text ended the process, as `StructUtil.jsonify
+m` of the map above did. A document nested past the bound is refused,
+not reported malformed (the refusal goes up as it is), and so is one
+nested 20,000 deep, which `read` took in before. The lenient conversion
+a host calls gives the marker for the whole value, counted
+(`lang/go/native/value_depth_convert_test.go`,
+`lang/go/native/value_depth_struct_words_test.go`,
+`lang/go/modules/value_depth_parse_emit_test.go`). aontu refuses a
+document nested past 1,998 levels itself. What remains, with `…` the
+second line:
 
 ```
-… import 'boru:struct-util' StructUtil.jsonify m         → fatal error: stack overflow      (exit status 2)
-… import 'boru:debug' Debug.shape m                      → the same
+… import 'boru:debug' Debug.shape m                      → fatal error: stack overflow      (exit status 2)
+… import 'boru:debug' Debug.sizeof m                     → the same
+… import 'boru:emitlang' emit json m                     → the same
 … size (sort [m m])                                      → 2
 ```
 
@@ -8035,11 +8066,16 @@ reads a body once. What remains, with `…` the second line:
 - **the engine's re-run of a group at its close** steps the close of a
   frame spliced inside the group (`stepCloseParen` calls itself): how
   deep a program can nest that is for the survival lane to try;
-- **the layers above the kernel** have walkers of their own:
-  `boru:struct-util` (`merge`, `walk`, `inject`, `transform`,
-  `validate`, `jsonify`, …), `boru:emitlang`, `boru:parselang`,
+- **the layers above the kernel** have walkers that do not count yet:
+  the language layer's encoders (`emit <kind>`'s), the XML text
+  collector, the reach write (`setReachNative`), the tests a value is
+  shared or may be sent (`sharedMutableKind`, `sendableViolation`) and
+  `unify`'s fold test (`unifyFoldable`); the modules' own —
   `boru:minilang`, `boru:sift`, `boru:debug` (`shape`, `sizeof`),
-  `Cli.term-opts`; `walk`, `ArrayUtil.rank` and `ArrayUtil.shape` do
+  `Cli.term-opts`; and the modules that call the lenient conversion
+  where its answer is theirs — `boru:net`'s codec, `boru:vault`,
+  `boru:vm`, the TUI's render. `walk` (the generic, iterative one;
+  `StructUtil.walk` counts), `ArrayUtil.rank` and `ArrayUtil.shape` do
   not end the process and do not return. The body walks of
   `Debug.deps`, `Scry.deps` and a service's check stop at the bound,
   and answer from the part they read; `await`'s sharing check reads a

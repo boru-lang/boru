@@ -11,7 +11,10 @@ import (
 //
 // joinDefaultHandler calls voxgigstruct.Join with default separator (comma).
 func joinDefaultHandler(args []Value, ctx map[string]Value, stack []Value, r *Registry) ([]Value, error) {
-	data := valueToAny(args[0])
+	data, err := valueToAnyStrict(args[0], "join")
+	if err != nil {
+		return nil, err
+	}
 	arr, ok := data.([]any)
 	if !ok {
 		return nil, r.BoruError("join_error", fmt.Sprintf("join: expected list, got %T", data), "join")
@@ -26,7 +29,10 @@ func joinSepHandler(args []Value, ctx map[string]Value, stack []Value, r *Regist
 	if err != nil {
 		return nil, fmt.Errorf("join: separator: %w", err)
 	}
-	data := valueToAny(args[1])
+	data, err := valueToAnyStrict(args[1], "join")
+	if err != nil {
+		return nil, err
+	}
 	arr, ok := data.([]any)
 	if !ok {
 		return nil, r.BoruError("join_error", fmt.Sprintf("join: expected list, got %T", data), "join")

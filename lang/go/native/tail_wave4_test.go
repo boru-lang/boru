@@ -266,7 +266,7 @@ func TestW4StructItemsAndJsonify(t *testing.T) {
 	if escapeSerKey("$x") != "$$x" || escapeSerKey("x") != "x" || escapeSerKey("") != "" {
 		t.Error("escapeSerKey wrong")
 	}
-	if valueToAnySer(NewTypeLiteral(TMap)) != nil {
+	if got, _ := valueToAnySer(NewTypeLiteral(TMap)); got != nil {
 		t.Error("non-concrete value should serialise to nil")
 	}
 }
@@ -396,14 +396,14 @@ func TestW4ValueToMap(t *testing.T) {
 	m := NewOrderedMap()
 	m.Set("a", NewInteger(1))
 	m.Set("b", NewString("x"))
-	got := valueToMap(NewMap(m))
+	got, _ := valueToMap(NewMap(m), "test")
 	if len(got) != 2 || got["a"] == nil || got["b"] != "x" {
 		t.Errorf("valueToMap = %v", got)
 	}
-	if valueToMap(NewTypeLiteral(TMap)) != nil {
+	if got, _ := valueToMap(NewTypeLiteral(TMap), "test"); got != nil {
 		t.Error("valueToMap of a type literal should be nil")
 	}
-	if valueToMap(NewInteger(1)) != nil {
+	if got, _ := valueToMap(NewInteger(1), "test"); got != nil {
 		t.Error("valueToMap of a scalar should be nil")
 	}
 }

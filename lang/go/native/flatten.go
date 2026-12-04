@@ -12,7 +12,10 @@ import (
 //
 // flattenDefaultHandler calls voxgigstruct.Flatten with default depth (1).
 func flattenDefaultHandler(args []Value, ctx map[string]Value, stack []Value, r *Registry) ([]Value, error) {
-	data := valueToAny(args[0])
+	data, err := valueToAnyStrict(args[0], "flatten")
+	if err != nil {
+		return nil, err
+	}
 	result := voxgigstruct.Flatten(data)
 	val, err := structConvert(result)
 	if err != nil {
@@ -34,7 +37,10 @@ func flattenDepthHandler(args []Value, ctx map[string]Value, stack []Value, r *R
 	if err != nil {
 		return nil, fmt.Errorf("flatten: depth: %w", err)
 	}
-	data := valueToAny(args[1])
+	data, err := valueToAnyStrict(args[1], "flatten")
+	if err != nil {
+		return nil, err
+	}
 	d := int(depth)
 	if d < 0 {
 		// _flattenDepth recurses only into real sublists (bounded by the

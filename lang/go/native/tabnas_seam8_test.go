@@ -9,13 +9,13 @@ import (
 
 func TestW8TabnasAnyToValueIntAndDefault(t *testing.T) {
 	// `int` case -> Integer.
-	v := tabnasAnyToValue(int(5))
+	v, _ := tabnasAnyToValue(int(5))
 	if n, _ := AsInteger(v); n != 5 {
 		t.Errorf("int(5) -> %v, want Integer 5", v)
 	}
 	// unrecognised shape -> string form (a float32 is not one of the
 	// recognised cases).
-	v = tabnasAnyToValue(float32(1.5))
+	v, _ = tabnasAnyToValue(float32(1.5))
 	if s, _ := AsString(v); !strings.Contains(s, "1.5") {
 		t.Errorf("float32 fallback -> %q, want a string containing 1.5", s)
 	}
@@ -28,7 +28,7 @@ func TestW8TabnasXmlValueOtherChild(t *testing.T) {
 		"name":     "tag",
 		"children": []any{42}, // neither string nor map[string]any
 	}
-	v := tabnasXmlToValue(m)
+	v, _ := tabnasXmlToValue(m)
 	// A well-formed element value is produced without panicking; the
 	// numeric child was stringified.
 	if !v.Parent().ConformsTo(TXml) {
@@ -49,7 +49,7 @@ func TestW8TabnasXmlValueOtherChild(t *testing.T) {
 // reintroduces a non-element success would land here again.
 func TestW8TabnasXmlValueNonElementTop(t *testing.T) {
 	// A string top level: generic conversion, NOT an Xml element.
-	v := tabnasXmlToValue("hello")
+	v, _ := tabnasXmlToValue("hello")
 	if s, _ := AsString(v); s != "hello" || !v.Is(TString) {
 		t.Errorf("non-map top level -> %s, want String hello", v.String())
 	}
@@ -57,7 +57,7 @@ func TestW8TabnasXmlValueNonElementTop(t *testing.T) {
 		t.Errorf("non-map top level must not become an Xml element, got %s", v.String())
 	}
 	// The nil top level the pre-v0.7.1 decoder produced: None, not a panic.
-	if got := tabnasXmlToValue(nil); !got.Is(TNone) {
+	if got, _ := tabnasXmlToValue(nil); !got.Is(TNone) {
 		t.Errorf("nil top level -> %s, want None", got.String())
 	}
 }

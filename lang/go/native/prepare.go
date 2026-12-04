@@ -18,7 +18,10 @@ func prepareAPIHandler(args []Value, ctx map[string]Value, stack []Value, r *Reg
 		return nil, err
 	}
 
-	fetchargs := buildFetchArgs(apiMap)
+	fetchargs, err := buildFetchArgs(apiMap, "prepare")
+	if err != nil {
+		return nil, err
+	}
 
 	fetchdef, err := sdkInst.Prepare(fetchargs)
 	if err != nil {
@@ -35,7 +38,9 @@ func prepareAPIHandler(args []Value, ctx map[string]Value, stack []Value, r *Reg
 
 // buildFetchArgs extracts fetch arguments (path, method, headers, body, params, query)
 // from an API options map, excluding the kind/spec/entity control fields.
-func buildFetchArgs(apiMap ReadMap) map[string]any {
+// The arguments are what the SDK word op sends, so one nested past
+// core.MaxValueDepth is refused rather than sent with a marker in it.
+func buildFetchArgs(apiMap ReadMap, op string) (map[string]any, error) {
 	out := make(map[string]any)
 	for _, key := range apiMap.Keys() {
 		switch key {
@@ -43,8 +48,12 @@ func buildFetchArgs(apiMap ReadMap) map[string]any {
 			continue
 		default:
 			v, _ := apiMap.Get(key)
-			out[key] = valueToAny(v)
+			arg, err := valueToAnyStrict(v, op)
+			if err != nil {
+				return nil, err
+			}
+			out[key] = arg
 		}
 	}
-	return out
+	return out, nil
 }

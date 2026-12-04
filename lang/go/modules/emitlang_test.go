@@ -206,7 +206,7 @@ func TestEmitHostEmitterOptsUnchecked(t *testing.T) {
 	v, err := NewEmitLangFn(EmitLangSpec{
 		Name: "hostfmt",
 		Handler: func(args []native.Value, _ map[string]native.Value, _ []native.Value, _ *native.Registry) ([]native.Value, error) {
-			opts := native.OptsToMap(args[1])
+			opts, _ := native.OptsToMap(args[1], "emit_hostfmt")
 			if _, ok := opts["custom"]; ok {
 				return []native.Value{native.NewString("CUSTOM")}, nil
 			}
