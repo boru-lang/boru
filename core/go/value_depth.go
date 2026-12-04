@@ -35,12 +35,15 @@ import (
 // code or as a pattern, both of which it can compute: a body's words and
 // local defs (fn_capture.go) and a signature's record pattern
 // (ResolveSigRecordFields, ResolveSigChildParam). So do the other recursive
-// walkers in this package that an audit of its call graph found — the tests
-// over a default or a const, the type-parameter substitution, a macro's
-// binders, the flattening of a union — or they are bounded by what reaches
-// them, and say so. The cycles of the call graph that pass through no count,
-// which a sharper audit found, and the walkers of the layers above, do not
-// yet; NUR535 lists them and stays open until they do.
+// walkers in this package that two audits of its call graph found — the
+// tests over a default or a const, the type-parameter substitution, a
+// macro's binders and its expansion, the flattening of a union, a union's
+// alternatives in dispatch, the stamp of a loaded program's atoms, the
+// search for a position — or they are bounded by what reaches them, and say
+// so; a chain (a type's parents, a Behavior's wrappers, a placeholder's
+// bounds) is read by a loop. The check pass's walks and the walkers of the
+// layers above do not count yet; NUR535 lists them and stays open until
+// they do.
 //
 // A walk that stops, stops WHOLE. Carrying on past the limit — one marker
 // per refused value — would walk a value that holds itself twice

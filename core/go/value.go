@@ -3892,7 +3892,7 @@ func (w *render) strBody(v Value) string {
 	// the base and has no refinement to read — Bytes' printed `Bytes<?>`
 	// for every Bytes refinement (NUR009).
 	if v.IsDepScalar() {
-		return renderDepScalar(v)
+		return w.renderDepScalar(v)
 	}
 	if v.Data() != nil && v.Parent() != nil {
 		for t := v.Parent(); t != nil; t = t.Parent() {
@@ -4037,7 +4037,7 @@ func (w *render) strDefault(v Value) string {
 		// lattice override makes DepString.ConformsTo(TString) (and the
 		// numeric counterparts) true, so without this case the value
 		// payload would be cast to the wrong concrete type.
-		return renderDepScalar(v)
+		return w.renderDepScalar(v)
 	case v.Parent().ConformsTo(TString):
 		s, _ := AsString(v)
 		return fmt.Sprintf("'%s'", s)
@@ -4146,7 +4146,7 @@ func (w *render) strDefault(v Value) string {
 	// map (a 600-line spill into error messages). See formatFnDef.
 	case isFnDefValue(v):
 		fd, _ := FnDefOf(v.Data())
-		return formatFnDefAs(fd, FnNameOf(&v))
+		return w.formatFnDefAs(fd, FnNameOf(&v))
 	// TMap rendering moved to mapFormatBehavior in
 	// coretype_list_map_behaviors.go (Step 10). The top-of-function
 	// Behavior dispatch routes Map values (and TMap-rooted subtypes
@@ -4157,7 +4157,7 @@ func (w *render) strDefault(v Value) string {
 		// it holds are counted (payloadText).
 		parent := "<nil>"
 		if t := v.Parent(); t != nil {
-			parent = t.String()
+			parent = w.str(*t)
 		}
 		return parent + "(" + w.payloadText(v.Data()) + ")"
 	}
@@ -4185,6 +4185,12 @@ func FormatFnDef(fd FnDefInfo) string {
 // formatFnDefAs is FormatFnDef under the name a holder knows the fn by
 // (FnNameOf), which a binding may have given it in place of the payload's.
 func formatFnDefAs(fd *FnDefInfo, name string) string {
+	var w render
+	return w.end(w.formatFnDefAs(fd, name))
+}
+
+// formatFnDefAs is the summary on a render's count (describeSigArgs).
+func (w *render) formatFnDefAs(fd *FnDefInfo, name string) string {
 	// Summarise the argument shapes. Prefer non-empty signatures; a
 	// synthesized 0-arg fallback alongside real overloads is noise here
 	// (it is not shown by `help` either), so drop empty sigs when any
@@ -4192,7 +4198,7 @@ func formatFnDefAs(fd *FnDefInfo, name string) string {
 	var sigParts []string
 	for i := range fd.Signatures {
 		if fd.Signatures[i].TotalArgs() > 0 {
-			sigParts = append(sigParts, describeSigArgs(&fd.Signatures[i]))
+			sigParts = append(sigParts, w.describeSigArgs(&fd.Signatures[i]))
 		}
 	}
 	sigPart := strings.Join(sigParts, " or ")

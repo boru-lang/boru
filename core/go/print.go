@@ -182,7 +182,7 @@ func (w *render) jsonBody(v Value) string {
 	// constraint payload renders via the DepScalar formatter rather
 	// than crashing through AsString. Quote the form so it's a valid
 	// JSON string.
-	if s := renderDepScalar(v); s != "" {
+	if s := w.renderDepScalar(v); s != "" {
 		return fmt.Sprintf("%q", s)
 	}
 	switch {

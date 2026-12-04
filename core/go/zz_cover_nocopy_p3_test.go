@@ -102,7 +102,7 @@ func TestP3AtomReferentsIn(t *testing.T) {
 	r.Defs.Push("a", NewInteger(7))
 	inner := NewList([]Value{NewAtom("a")})
 	elems := []Value{NewAtom("a"), NewAtom("p3unbound"), inner, NewInteger(1)}
-	out := atomReferentsIn(r, elems)
+	out := new(depthWalk).atomReferentsIn(r, elems)
 	if len(out) != len(elems) {
 		t.Fatalf("a run with a bound atom is rebuilt: %v", out)
 	}
@@ -126,7 +126,7 @@ func TestP3AtomReferentsIn(t *testing.T) {
 	if _, ok := AtomReferent(*il.Ref(0)); ok {
 		t.Error("the program's nested array was written")
 	}
-	if atomReferentsIn(r, []Value{NewAtom("p3unbound"), NewInteger(2)}) != nil {
+	if new(depthWalk).atomReferentsIn(r, []Value{NewAtom("p3unbound"), NewInteger(2)}) != nil {
 		t.Error("a run no atom of which is bound keeps its own array")
 	}
 }

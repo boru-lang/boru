@@ -245,21 +245,56 @@ func (g *genParamUnifier) Match(v Value, t *Type) bool {
 // placeholder reached from inside an armed unify (`xs:[:T]` element by
 // element) keeps the chain armed, and on its count, for a compound
 // bound's own walk.
+//
+// A placeholder bounded by another placeholder is a link of a chain — `T2
+// extends T1`, `T1 extends T0` — and a chain is a sequence, not a nesting:
+// it is followed by a loop, to its end. (AttachGenBound's walk counts the
+// links it can see, but not one a `behave` wrapper hides; this loop
+// follows the wrapper, as isR does.)
 func (g *genParamUnifier) matchU(v Value, t *Type, u *unifyChain) bool {
-	if v.Parent() != nil && v.Parent().ConformsTo(t) {
-		return true
+	for {
+		if v.Parent() != nil && v.Parent().ConformsTo(t) {
+			return true
+		}
+		if !g.param.HasBound {
+			return true
+		}
+		// Bound membership routes through the bound's own Behavior (the
+		// v.Is doctrine): lattice bounds, predicates, disjuncts,
+		// negations, and surfaces all answer uniformly.
+		bnode := boundNode(g.param.Bound)
+		if bnode == nil {
+			_, uerr := unifyWithin(v, g.param.Bound, u)
+			return uerr == nil
+		}
+		// isR would route a placeholder bound to its matchU: the next link.
+		// So isR is asked only of a bound whose rule is not a placeholder's,
+		// and does not come back here but through a counted step.
+		next := genParamRoute(bnode)
+		if next == nil {
+			return isR(v, bnode, u)
+		}
+		g, t = next, bnode
 	}
-	if !g.param.HasBound {
-		return true
+}
+
+// genParamRoute is the placeholder whose rule isR runs for a membership
+// question in t — t's Behavior, or the one a `behave` wrapper over it
+// delegates its Match to, read as isR reads it — or nil when that rule is
+// not a placeholder's. No kernel Behavior isR routes delegates its Match, so
+// the first Behavior along the delegation that does not is the one isR runs.
+func genParamRoute(t *Type) *genParamUnifier {
+	b := t.Behavior()
+	for {
+		if g, ok := b.(*genParamUnifier); ok {
+			return g
+		}
+		d, ok := b.(MatchDelegating)
+		if !ok {
+			return nil
+		}
+		b = d.DelegatesMatchTo()
 	}
-	// Bound membership routes through the bound's own Behavior (the
-	// v.Is doctrine): lattice bounds, predicates, disjuncts,
-	// negations, and surfaces all answer uniformly.
-	if bnode := boundNode(g.param.Bound); bnode != nil {
-		return isR(v, bnode, u)
-	}
-	_, uerr := unifyWithin(v, g.param.Bound, u)
-	return uerr == nil
 }
 
 func (g *genParamUnifier) Format(v Value) string {
@@ -313,18 +348,22 @@ func MintTypeParam(r *Registry, p GenParam) *Type {
 // placeholder about a PART of the value, and a value has finitely many
 // parts. A newtype of the placeholder ends it too: a newtype is asked by
 // its tag alone. seen holds the nodes whose content is already read.
-func boundReachesParam(bound Value, param *Type, seen map[*Type]bool) bool {
+//
+// Each step — an alternative, a complement's inner type, a node's content —
+// is a level of w's count, so a union nested in a union past MaxValueDepth
+// stops the walk, and the caller refuses the bound (w.over).
+func (w *depthWalk) boundReachesParam(bound Value, param *Type, seen map[*Type]bool) bool {
 	switch {
 	case IsDisjunct(&bound):
 		di, _ := AsDisjunct(bound)
 		for i := range di.Alternatives {
-			if boundReachesParam(di.Alternatives[i], param, seen) {
+			if w.boundReachesIn(di.Alternatives[i], param, seen) {
 				return true
 			}
 		}
 	case IsNegation(bound):
 		ni, _ := AsNegation(bound)
-		return boundReachesParam(ni.Inner, param, seen)
+		return w.boundReachesIn(ni.Inner, param, seen)
 	case IsBareTypeNode(&bound):
 		node := NodeOf(&bound)
 		if node.Equal(param) {
@@ -335,13 +374,23 @@ func boundReachesParam(bound Value, param *Type, seen map[*Type]bool) bool {
 		}
 		seen[node] = true
 		if g, ok := node.Behavior().(*genParamUnifier); ok {
-			return g.param.HasBound && boundReachesParam(g.param.Bound, param, seen)
+			return g.param.HasBound && w.boundReachesIn(g.param.Bound, param, seen)
 		}
 		if body, ok := bound.TypeBody(); ok {
-			return boundReachesParam(body, param, seen)
+			return w.boundReachesIn(body, param, seen)
 		}
 	}
 	return false
+}
+
+// boundReachesIn is boundReachesParam a level down: false past the limit,
+// where the walk is over.
+func (w *depthWalk) boundReachesIn(bound Value, param *Type, seen map[*Type]bool) bool {
+	if !w.enter() {
+		return false
+	}
+	defer w.leave()
+	return w.boundReachesParam(bound, param, seen)
 }
 
 // boundCycle is the refusal of a bound that cannot be attached to param's
@@ -386,7 +435,14 @@ func boundCycle(r *Registry, p GenParam, reaches bool) error {
 func AttachGenBound(r *Registry, node *Type, p GenParam) error {
 	var parent *Type
 	if p.HasBound {
-		if boundReachesParam(p.Bound, node, map[*Type]bool{}) {
+		var w depthWalk
+		reaches := w.boundReachesParam(p.Bound, node, map[*Type]bool{})
+		if w.over {
+			// A bound nested past the limit is refused, not taken for one
+			// that does not reach: the walk could not read it to its end.
+			return ValueTooDeep("")
+		}
+		if reaches {
 			return boundCycle(r, p, true)
 		}
 		if bn := boundNode(p.Bound); bn != nil {

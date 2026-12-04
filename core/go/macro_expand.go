@@ -492,8 +492,7 @@ func macroByName(r *Registry, name string) (FnDefInfo, bool) {
 // runaway self-expansion.
 func expandAllMacros(r *Registry, toks []Value, depth int) ([]Value, error) {
 	if depth > maxMacroExpandDepth {
-		return nil, &BoruError{Code: "macroexpand_error",
-			Detail: "macroexpand: expansion too deep (recursive macro?)"}
+		return nil, macroExpandTooDeep()
 	}
 	out := make([]Value, 0, len(toks))
 	for i := 0; i < len(toks); i++ {
@@ -528,7 +527,18 @@ func expandAllMacros(r *Registry, toks []Value, depth int) ([]Value, error) {
 	return out, nil
 }
 
-// expandAllNested recurses expandAllMacros into a container value.
+// macroExpandTooDeep is the refusal of an expansion nested past
+// maxMacroExpandDepth: a macro that expands to a call to itself, or a form
+// whose data nests that deep.
+func macroExpandTooDeep() *BoruError {
+	return &BoruError{Code: "macroexpand_error",
+		Detail: "macroexpand: expansion too deep (recursive macro?)"}
+}
+
+// expandAllNested recurses expandAllMacros into a container value. A map's
+// value is a level of the depth as a list's element is, so maps nested in
+// maps — a form's data, which a program can nest as deep as it likes — are
+// held to the same bound. (A flex container is not walked.)
 func expandAllNested(r *Registry, t Value, depth int) (Value, error) {
 	switch {
 	case t.Parent().Equal(TList) && IsConcrete(&t):
@@ -552,10 +562,13 @@ func expandAllNested(r *Registry, t Value, depth int) (Value, error) {
 		if m == nil {
 			return t, nil
 		}
+		if depth >= maxMacroExpandDepth {
+			return Value{}, macroExpandTooDeep()
+		}
 		out := NewOrderedMap()
 		for _, k := range m.Keys() {
 			v, _ := m.Get(k)
-			rv, err := expandAllNested(r, v, depth)
+			rv, err := expandAllNested(r, v, depth+1)
 			if err != nil {
 				return Value{}, err
 			}

@@ -276,7 +276,26 @@ func FlexibleMatch(values []Value, sig *Signature) ([]Value, bool) {
 // level — but semantically they are abstract VALUES, not types. They
 // satisfy ordinary value slots (Carrier{Integer} matches TInteger)
 // and are rejected at TypeArgs slots by sigTypeMatchesAsType.
+//
+// A disjunct's alternatives are matched a level down, on a count: a union
+// whose alternative is a union nested past MaxValueDepth does not match,
+// whatever a part of it the walk read would have said.
 func SigTypeMatches(v *Value, t *Type) bool {
+	var w depthWalk
+	return w.sigTypeMatches(v, t) && !w.over
+}
+
+// sigTypeMatchesIn is sigTypeMatches for a value one level down: false
+// past the limit.
+func (w *depthWalk) sigTypeMatchesIn(v *Value, t *Type) bool {
+	if !w.enter() {
+		return false
+	}
+	defer w.leave()
+	return w.sigTypeMatches(v, t)
+}
+
+func (w *depthWalk) sigTypeMatches(v *Value, t *Type) bool {
 	// Dispatch ascription (`v as T` — design/OPEN-WORDS.1.md §9): match as
 	// if the value were tagged with the ascribed ancestor type. The VIEW is
 	// a reparented copy used for this test only — the delivered arg is the
@@ -293,7 +312,7 @@ func SigTypeMatches(v *Value, t *Type) bool {
 		view := MintRetagged(v, a)
 		view.SetAscribed(nil)
 		SetDynamic(&view, false)
-		return SigTypeMatches(&view, t)
+		return w.sigTypeMatches(&view, t)
 	}
 	// Gradual (dynamic) carrier: matches the slot unless its bound is
 	// PROVABLY disjoint from t — the not-disjoint rule, the optimistic
@@ -339,8 +358,13 @@ func SigTypeMatches(v *Value, t *Type) bool {
 						probe = CarrierOfLiteral(alt)
 					}
 					SetDynamic(&probe, true)
-					if SigTypeMatches(&probe, t) {
+					if w.sigTypeMatchesIn(&probe, t) {
 						return true
+					}
+					// A walk that stopped is not asked again below, at each
+					// level on its way out, from zero.
+					if w.over {
+						return false
 					}
 				}
 			}
@@ -366,7 +390,7 @@ func SigTypeMatches(v *Value, t *Type) bool {
 				if IsBareTypeNode(&alt) {
 					probe = CarrierOfLiteral(alt)
 				}
-				if !SigTypeMatches(&probe, t) {
+				if !w.sigTypeMatchesIn(&probe, t) {
 					all = false
 					break
 				}

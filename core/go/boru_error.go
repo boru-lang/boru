@@ -365,13 +365,21 @@ func describeStackTypes(tape *Tape, pointer int) string {
 // describeSigArgs returns a human-readable description of a signature's
 // expected argument types.
 func describeSigArgs(sig *Signature) string {
+	var w render
+	return w.end(w.describeSigArgs(sig))
+}
+
+// describeSigArgs is the description on a render's count: an argument type
+// is rendered a level down, so a function value whose parameter type holds
+// another's signature is counted as the render walks it.
+func (w *render) describeSigArgs(sig *Signature) string {
 	if sig == nil || sig.TotalArgs() == 0 {
 		return "(no args)"
 	}
 	argTypes := sig.ArgTypes()
 	parts := make([]string, len(argTypes))
 	for i, t := range argTypes {
-		parts[i] = t.String()
+		parts[i] = w.str(*t)
 	}
 	return "(" + strings.Join(parts, ", ") + ")"
 }

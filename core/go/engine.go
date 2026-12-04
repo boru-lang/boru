@@ -1121,7 +1121,12 @@ func traceSigStr(name string, sig *Signature) string {
 // unaffected (the referent is occurrence state; see AtomPayload). Names with
 // no current binding are left unresolved — the honest "bound only at
 // runtime" case.
-func stampAtomReferents(r *Registry, t *Tape, from int) {
+//
+// A list of the program nested past MaxValueDepth is refused, and so is the
+// run: the stamp walks it a level at a time on a count. The parser refuses
+// source nested that deep (maxParseNestingDepth), so only a list a program
+// built at run time and ran as a body — a fn's, a behaviour's — reaches it.
+func stampAtomReferents(r *Registry, t *Tape, from int) error {
 	for i, n := 0, t.Len(); i < n; i++ {
 		c := t.Ref(i)
 		switch data := c.Data().(type) {
@@ -1138,11 +1143,17 @@ func stampAtomReferents(r *Registry, t *Tape, from int) {
 			}
 			// The cell's own payload is replaced; the array it held is the
 			// program's and stays as it was.
-			if elems := atomReferentsIn(r, data.Elems); elems != nil {
+			var w depthWalk
+			elems := w.atomReferentsIn(r, data.Elems)
+			if w.over {
+				return ValueTooDeep("")
+			}
+			if elems != nil {
 				c.SetData(ListPayload{Elems: elems})
 			}
 		}
 	}
+	return nil
 }
 
 // atomReferentsIn is elems with every atom at any depth that has no
@@ -1150,8 +1161,9 @@ func stampAtomReferents(r *Registry, t *Tape, from int) {
 // the other elements — nil when no atom took one, so a list none of whose
 // atoms is bound keeps its own array. FlexListData is deliberately not
 // handled: this walk runs on loaded programs, and flex nodes exist only at
-// runtime.
-func atomReferentsIn(r *Registry, elems []Value) []Value {
+// runtime. A nested list is a level of w's count: past the limit the walk
+// is over, and the answer is nil.
+func (w *depthWalk) atomReferentsIn(r *Registry, elems []Value) []Value {
 	var out []Value
 	for i := range elems {
 		var bound *Value
@@ -1167,7 +1179,12 @@ func atomReferentsIn(r *Registry, elems []Value) []Value {
 			}
 			bound = b
 		case ListPayload:
-			if nested = atomReferentsIn(r, data.Elems); nested == nil {
+			if !w.enter() {
+				return nil
+			}
+			nested = w.atomReferentsIn(r, data.Elems)
+			w.leave()
+			if nested == nil {
 				continue
 			}
 		default:
@@ -1310,7 +1327,10 @@ func (e *Engine) run(prefix, input []Value) (result []Value, runErr error) {
 	// which the load just copied, so the caller's slice and the program's
 	// nested arrays are never written.
 	if e.IsTop && !e.Registry.analysisActive() {
-		stampAtomReferents(e.Registry, e.Tape, e.StartAt)
+		if err := stampAtomReferents(e.Registry, e.Tape, e.StartAt); err != nil {
+			e.StartAt = 0
+			return nil, err
+		}
 	}
 	// Per-run scratch state is cleared on EVERY entry (not only the
 	// Reload branch) so a reused engine whose previous tape was too
@@ -4428,6 +4448,11 @@ func (e *Engine) EvalXmlInterp(val Value) (Value, error) {
 // exactly one value — the precondition RecordInterpXml needs to lower the
 // element to OpInterpXml (one operand-stack value per hole), mirroring
 // evalInterpParts' holes contract.
+//
+// It recurses once per nested element and does not count: only the parser
+// makes a template (parser/go xml_literal.go), and it bounds the nesting
+// (NUR547). A hole's expression runs as a sealed region, which the
+// evaluation stack counts (evalstack.go).
 func (e *Engine) BuildXmlFromTmpl(t XmlTmpl) (Value, bool, []Value, bool, error) {
 	dynamic := false
 	holesOK := true
@@ -5037,8 +5062,15 @@ func (e *Engine) constFoldContainerVal(items []Value) (Value, bool) {
 
 // noteFoldedFnBodies queues every fn value inside a folded constant for the
 // end-of-pass body check (NoteFnBodyPending), walking lists and maps the way
-// containsCapturingFn does.
+// containsCapturingFn does. It counts: a fold's canons agreed, but a type's
+// own canon need not read its members, and a flex member may hold itself —
+// past MaxValueDepth the walk stops, and the bodies below are not queued.
 func noteFoldedFnBodies(r *Registry, v Value) {
+	var w depthWalk
+	w.noteFoldedFnBodies(r, v)
+}
+
+func (w *depthWalk) noteFoldedFnBodies(r *Registry, v Value) {
 	if fd, ok := v.Data().(*FnDefInfo); ok {
 		// In the registry it was WRITTEN in (FnHome), as the module-export
 		// queue does (NoteFnBodyPendingIn): a folded value can carry a fn
@@ -5054,17 +5086,25 @@ func noteFoldedFnBodies(r *Registry, v Value) {
 	}
 	if v.Parent().ConformsTo(TMap) {
 		if m, err := AsMap(v); err == nil && m != nil {
+			if !w.enter() {
+				return
+			}
+			defer w.leave()
 			for _, k := range m.Keys() {
 				val, _ := m.Get(k)
-				noteFoldedFnBodies(r, val)
+				w.noteFoldedFnBodies(r, val)
 			}
 		}
 		return
 	}
 	if v.Parent().ConformsTo(TList) {
 		if lst, err := AsList(v); err == nil && !lst.IsNil() {
+			if !w.enter() {
+				return
+			}
+			defer w.leave()
 			for i := 0; i < lst.Len(); i++ {
-				noteFoldedFnBodies(r, lst.Get(i))
+				w.noteFoldedFnBodies(r, lst.Get(i))
 			}
 		}
 	}

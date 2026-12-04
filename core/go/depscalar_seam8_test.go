@@ -41,7 +41,7 @@ func TestW8DepBoundCheckCompareError(t *testing.T) {
 func TestW8BoundsEqualDifferentParent(t *testing.T) {
 	a := &DepBound{Inclusive: true, Value: NewInteger(1)}
 	b := &DepBound{Inclusive: true, Value: NewString("x")}
-	if boundsEqual(a, b) {
+	if new(eqWalk).boundsEqual(a, b) {
 		t.Fatal("bounds with different parent types are not equal")
 	}
 }

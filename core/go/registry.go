@@ -1368,7 +1368,7 @@ func (w *render) textBody(v Value) string {
 		// lattice override makes DepString.ConformsTo(TString) true,
 		// so without this case AsString would crash on the wrong
 		// payload type.
-		return renderDepScalar(v)
+		return w.renderDepScalar(v)
 	case v.Parent().ConformsTo(TString):
 		_as8, _ := AsString(v)
 		return _as8
