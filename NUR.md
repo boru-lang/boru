@@ -8030,7 +8030,8 @@ tree, the jsonic decoder behind `read` and `StructUtil.parse`, and
 `reify`'s fields). A value with no Go shape of its own converts to its
 print, and the print continues the conversion's count
 (`core.ValueWalk.Text`). Where the conversion is the answer the refusal
-is `evaluation_limit`: every StructUtil word, `read`,
+is `evaluation_limit`: every StructUtil word and the core words that
+convert the same way (`flatten`, `pad`, `join`, `filter`), `read`,
 `StructUtil.parse` and `parse <kind>` of a document, the options of
 `parse <kind>` and `emit <kind>`, and the SDK words, which send what
 they convert. A JSON

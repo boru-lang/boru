@@ -1806,7 +1806,8 @@ written or answered: the refusal is of the whole value. Data read in
 is bounded the same way: a document nested past ten thousand levels —
 to `IO.read`, `StructUtil.parse`, `parse json` — is refused with that
 error, not reported malformed, and so is data nested that deep handed to
-a word that converts it whole (every `StructUtil` word, the SDK words).
+a word that converts it whole (every `StructUtil` word, `flatten`,
+`pad`, `join`, `filter`, the SDK words).
 Where a value is only SHOWN — the result a run prints, a value
 quoted in an error message — its text is one marker for the whole of it,
 `<a value nested deeper than 10000 levels>`. A word that reads one level
