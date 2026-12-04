@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"math"
 	"reflect"
 	"sort"
 	"strconv"
@@ -123,13 +124,13 @@ func (w *render) goText(b *strings.Builder, f reflect.Value, top bool) {
 		b.WriteByte('}')
 	case reflect.Map:
 		b.WriteString("map[")
-		for i, k := range goSortedKeys(f) {
+		for i, e := range goSortedEntries(f) {
 			if i > 0 {
 				b.WriteByte(' ')
 			}
-			w.goText(b, k, false)
+			w.goText(b, e.key, false)
 			b.WriteByte(':')
-			w.goText(b, f.MapIndex(k), false)
+			w.goText(b, e.val, false)
 		}
 		b.WriteByte(']')
 	default: // reflect.Array, reflect.Slice: nothing else holds a Value
@@ -144,25 +145,43 @@ func (w *render) goText(b *strings.Builder, f reflect.Value, top bool) {
 	}
 }
 
-// goSortedKeys is the keys of the map m in the order fmt prints them, for
-// the kinds of key a payload has — strings and integers. Keys of another
-// kind are ordered by how fmt prints each: a fixed order, though not always
-// fmt's.
-func goSortedKeys(m reflect.Value) []reflect.Value {
-	keys := m.MapKeys()
-	var less func(a, b reflect.Value) bool
-	switch m.Type().Key().Kind() {
-	case reflect.String:
-		less = func(a, b reflect.Value) bool { return a.String() < b.String() }
-	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
-		less = func(a, b reflect.Value) bool { return a.Int() < b.Int() }
-	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
-		less = func(a, b reflect.Value) bool { return a.Uint() < b.Uint() }
-	default:
-		less = func(a, b reflect.Value) bool { return fmt.Sprintf("%v", a) < fmt.Sprintf("%v", b) }
+// goEntry is one entry of a Go map, read where the map holds it: a key that
+// is not equal to itself — a NaN — cannot be looked up again.
+type goEntry struct{ key, val reflect.Value }
+
+// goSortedEntries is the entries of the map m in the order fmt prints them,
+// for the kinds of key a payload has — strings, integers and floats, a NaN
+// first as fmt has it. Keys of another kind are ordered by how fmt prints
+// each: a fixed order, though not always fmt's.
+func goSortedEntries(m reflect.Value) []goEntry {
+	entries := make([]goEntry, 0, m.Len())
+	for it := m.MapRange(); it.Next(); {
+		entries = append(entries, goEntry{it.Key(), it.Value()})
 	}
-	sort.Slice(keys, func(i, j int) bool { return less(keys[i], keys[j]) })
-	return keys
+	less := goKeyLess(m.Type().Key().Kind())
+	sort.SliceStable(entries, func(i, j int) bool { return less(entries[i].key, entries[j].key) })
+	return entries
+}
+
+// goKeyLess is the order of fmt's print of a map, for keys of the kind k.
+func goKeyLess(k reflect.Kind) func(a, b reflect.Value) bool {
+	switch k {
+	case reflect.String:
+		return func(a, b reflect.Value) bool { return a.String() < b.String() }
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		return func(a, b reflect.Value) bool { return a.Int() < b.Int() }
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+		return func(a, b reflect.Value) bool { return a.Uint() < b.Uint() }
+	case reflect.Float32, reflect.Float64:
+		return func(a, b reflect.Value) bool {
+			x, y := a.Float(), b.Float()
+			if math.IsNaN(x) || math.IsNaN(y) {
+				return math.IsNaN(x) && !math.IsNaN(y)
+			}
+			return x < y
+		}
+	}
+	return func(a, b reflect.Value) bool { return fmt.Sprintf("%v", a) < fmt.Sprintf("%v", b) }
 }
 
 // goValueType is Value's Go type.

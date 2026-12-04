@@ -271,3 +271,53 @@ func TestRenderWithinContinuesTheCount(t *testing.T) {
 		t.Errorf("a function's key from the top = %q, %v", key, ok)
 	}
 }
+
+// depthScalarWrapper is a host's Behavior under Scalar that leaves its Equal
+// to the kernel's default, and says so.
+type depthScalarWrapper struct{}
+
+func (depthScalarWrapper) Match(v Value, t *Type) bool    { return DefaultBehavior.Match(v, t) }
+func (depthScalarWrapper) Format(v Value) string          { return DefaultBehavior.Format(v) }
+func (depthScalarWrapper) Equal(a, b Value) bool          { return DefaultBehavior.Equal(a, b) }
+func (depthScalarWrapper) DelegatesEqualTo() TypeBehavior { return DefaultBehavior }
+
+// `eq` and `deq` compare two scalars of one type by the type's Behavior —
+// on the walk's count, as ValuesEqual does: a payload that holds itself is
+// refused by all three, never answered false by two of them.
+func TestScalarEqualityIsWalkedOnTheCount(t *testing.T) {
+	r, err := NewRegistry()
+	if err != nil {
+		t.Fatalf("NewRegistry: %v", err)
+	}
+	ty := r.Types.MintType("DepthScalar", TScalar)
+	ty.SetBehavior(depthScalarWrapper{})
+	self := map[string]any{}
+	self["self"] = self
+	cycle := NewValueRaw(ty, ExtensionPayload{Body: self})
+	ends := NewValueRaw(ty, ExtensionPayload{Body: map[string]any{"k": NewInteger(1)}})
+
+	equalities := []struct {
+		name    string
+		lenient func(Value, Value) bool
+		strict  func(Value, Value) (bool, error)
+	}{
+		{"ExactEqual", ExactEqual, ExactEqualStrict},
+		{"DeepEqual", DeepEqual, DeepEqualStrict},
+		{"ValuesEqual", ValuesEqual, ValuesEqualStrict},
+	}
+	want, err := ValuesEqualStrict(ends, ends)
+	if err != nil {
+		t.Fatalf("ValuesEqualStrict of a payload that ends: %v", err)
+	}
+	for _, eq := range equalities {
+		if got, err := eq.strict(cycle, cycle); !IsValueTooDeep(err) {
+			t.Errorf("%sStrict of a payload that holds itself = %v, %v; want the refusal", eq.name, got, err)
+		}
+		if eq.lenient(cycle, cycle) {
+			t.Errorf("%s of a payload that holds itself is true", eq.name)
+		}
+		if got, err := eq.strict(ends, ends); err != nil || got != want {
+			t.Errorf("%sStrict of a payload that ends = %v, %v; want %v, as ValuesEqual has it", eq.name, got, err, want)
+		}
+	}
+}
