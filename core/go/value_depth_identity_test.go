@@ -234,15 +234,19 @@ func TestCanonCacheKeysAtTheLimit(t *testing.T) {
 }
 
 // A generic instantiation is interned by the canon of its arguments: an
-// argument with none makes no instantiation — the error names the schema —
-// where the marker would have made every such argument the same one.
+// argument with none makes no instantiation, where the marker would have
+// made every such argument the same one. The refusal is passed up as it is,
+// whether the scan for a placeholder met the bound first (a type argument)
+// or the canon did (a value argument, which the scan does not read into).
 func TestInstantiateSchemaAtTheLimit(t *testing.T) {
 	r := newTestRegistry(t)
 	info := w4bSchema(t, r, "DepthBox", []GenParam{{Name: "T"}}, w4bRecordBody("value"))
 
-	_, err := InstantiateSchema(r, info, []Value{depthListType(MaxValueDepth + 1)})
-	if !IsValueTooDeep(err) || !strings.Contains(err.Error(), "of: DepthBox") {
-		t.Errorf("InstantiateSchema over an argument with no canon: %v, want the refusal naming the schema", err)
+	for _, arg := range []Value{depthListType(MaxValueDepth + 1), depthList(MaxValueDepth + 1)} {
+		_, err := InstantiateSchema(r, info, []Value{arg})
+		if be, ok := err.(*BoruError); !ok || !IsValueTooDeep(be) {
+			t.Errorf("InstantiateSchema over an argument with no canon: %v, want the refusal as it is", err)
+		}
 	}
 	a, err := InstantiateSchema(r, info, []Value{depthListType(3)})
 	if err != nil {
@@ -255,10 +259,10 @@ func TestInstantiateSchemaAtTheLimit(t *testing.T) {
 
 	// In a message the argument is the marker, where there is no error to
 	// return.
-	if got := canonTypeArg(depthListType(MaxValueDepth + 1)); got != ValueTooDeepText() {
+	if got := canonTypeArg(new(depthWalk), depthListType(MaxValueDepth+1)); got != ValueTooDeepText() {
 		t.Errorf("canonTypeArg past the bound = %.60q, want the marker", got)
 	}
-	if got := canonTypeArg(NewTypeLiteral(TInteger)); got != "Integer" {
+	if got := canonTypeArg(new(depthWalk), NewTypeLiteral(TInteger)); got != "Integer" {
 		t.Errorf("canonTypeArg(Integer) = %q", got)
 	}
 }

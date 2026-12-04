@@ -806,23 +806,45 @@ type ClassTypeInfo struct {
 // first, followed by the type's own fields. Own fields override inherited
 // fields with the same name. The result is cached since ClassTypeInfo is
 // immutable after registration.
+//
+// The parent chain is read by a loop: the types with no merged map yet,
+// nearest first, then merged from the deepest down, each over the one
+// above it, and each cached. A class refined from a class, as many times as
+// a program likes, is a chain as long as it made it, and a frame a type ran
+// the Go stack out on one long enough (NUR535). The chain is a sequence,
+// not a nesting.
 func (o *ClassTypeInfo) AllFields() *OrderedMap {
-	if o.cachedAllFields != nil {
-		return o.cachedAllFields
+	var pending []*ClassTypeInfo
+	c := o
+	for ; c != nil && c.cachedAllFields == nil; c = c.Parent {
+		pending = append(pending, c)
 	}
+	var base *OrderedMap
+	if c != nil {
+		base = c.cachedAllFields
+	}
+	for i := len(pending) - 1; i >= 0; i-- {
+		pending[i].cachedAllFields = mergeFields(base, pending[i].Fields)
+		base = pending[i].cachedAllFields
+	}
+	return o.cachedAllFields
+}
+
+// mergeFields is a type's whole field map: base's fields (the parent's, nil
+// for a root) first, then own's, an own field overriding the inherited one
+// of the same name. AllFields' step, for a class or a resource type.
+func mergeFields(base, own *OrderedMap) *OrderedMap {
 	result := NewOrderedMap()
-	if o.Parent != nil {
-		parentFields := o.Parent.AllFields()
-		for _, k := range parentFields.Keys() {
-			v, _ := parentFields.Get(k)
+	if base != nil {
+		for _, k := range base.Keys() {
+			v, _ := base.Get(k)
 			result.Set(k, v)
 		}
 	}
-	for _, k := range o.Fields.Keys() {
-		v, _ := o.Fields.Get(k)
+	for _, k := range own.Keys() {
+		v, _ := own.Get(k)
 		result.Set(k, v)
 	}
-	o.cachedAllFields = result
 	return result
 }
 
@@ -869,24 +891,23 @@ type ResourceTypeInfo struct {
 }
 
 // AllFields returns all fields including inherited ones (parent first,
-// own overriding), mirroring ClassTypeInfo.AllFields.
+// own overriding), mirroring ClassTypeInfo.AllFields — the parent chain read
+// by a loop, each type's merged map cached.
 func (o *ResourceTypeInfo) AllFields() *OrderedMap {
-	if o.cachedAllFields != nil {
-		return o.cachedAllFields
+	var pending []*ResourceTypeInfo
+	c := o
+	for ; c != nil && c.cachedAllFields == nil; c = c.Parent {
+		pending = append(pending, c)
 	}
-	result := NewOrderedMap()
-	if o.Parent != nil {
-		for _, k := range o.Parent.AllFields().Keys() {
-			v, _ := o.Parent.AllFields().Get(k)
-			result.Set(k, v)
-		}
+	var base *OrderedMap
+	if c != nil {
+		base = c.cachedAllFields
 	}
-	for _, k := range o.Fields.Keys() {
-		v, _ := o.Fields.Get(k)
-		result.Set(k, v)
+	for i := len(pending) - 1; i >= 0; i-- {
+		pending[i].cachedAllFields = mergeFields(base, pending[i].Fields)
+		base = pending[i].cachedAllFields
 	}
-	o.cachedAllFields = result
-	return result
+	return o.cachedAllFields
 }
 
 // ResourceInstanceInfo is a flat, schema-resolved instance of a
@@ -926,15 +947,19 @@ type StoreInstanceInfo struct {
 // the same shape as a JS prototype chain's own-property shadowing, except
 // the shadow is "no value" rather than a value. Data wins over Deleted:
 // a set after a del re-binds the key in the same layer.
+//
+// The chain is read by a loop. Every write adds a layer, so a program that
+// writes in a loop makes the chain as long as the loop runs, and a lookup
+// that recursed a frame a layer ran the Go stack out on a key no layer held
+// (NUR535). The chain is a sequence, not a nesting.
 func (si *StoreInstanceInfo) Get(key string) (Value, bool) {
-	if v, ok := si.Data[key]; ok {
-		return v, true
-	}
-	if si.Deleted[key] {
-		return Value{}, false
-	}
-	if si.Prototype != nil {
-		return si.Prototype.Get(key)
+	for layer := si; layer != nil; layer = layer.Prototype {
+		if v, ok := layer.Data[key]; ok {
+			return v, true
+		}
+		if layer.Deleted[key] {
+			return Value{}, false
+		}
 	}
 	return Value{}, false
 }

@@ -308,8 +308,9 @@ states the rule where the kernel departs from it, with no row to pin
 them: a predicate's verdict memo hands a repeated candidate back as
 itself (NUR455); a function called between `gen` and its constructor
 takes the pending type parameters (NUR472); a schema whose body
-instantiates itself with a growing argument never ends in the kernel,
-where the model bounds the descent and refuses (NUR474); a type
+instantiates itself with a growing argument is refused by the kernel
+only at the value bound, about a minute and a half on, where the model
+bounds the descent of instantiations and refuses at once (NUR474); a type
 parameter bounded by `Any` or `None`, beside an `Any` slot of another
 signature, crashes the kernel where the function is defined, where the
 model orders the signatures and answers (NUR491); and the fresh names a

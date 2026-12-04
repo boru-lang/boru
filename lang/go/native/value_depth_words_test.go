@@ -87,3 +87,44 @@ func TestWordsThatWalkTheirArgument(t *testing.T) {
 		}
 	}
 }
+
+// `is Type` and a child-typed `enum` answer with a type test of their
+// argument, so they answer for one at the bound and raise the walk's
+// refusal for one nested past it, not a plain no (NUR535).
+func TestTypeWordsThatWalkTheirArgument(t *testing.T) {
+	r := w9Reg(t)
+	// shape is a record shape levels maps deep whose deepest field is a
+	// type: the walk enters each map inside the outermost.
+	shape := func(levels int) Value {
+		v := NewTypeLiteral(core.TInteger)
+		for i := 0; i < levels; i++ {
+			m := NewOrderedMap()
+			m.Set("k", v)
+			v = NewMap(m)
+		}
+		return v
+	}
+	isType := func(v Value) ([]Value, error) {
+		return isHandler([]Value{NewTypeLiteral(core.TType), v}, nil, nil, r)
+	}
+	if out, err := isType(shape(core.MaxValueDepth + 1)); err != nil || len(out) != 1 {
+		t.Errorf("is Type at the bound: %v, %v; want true", out, err)
+	} else if b, _ := AsBoolean(out[0]); !b {
+		t.Errorf("is Type at the bound: %v; want true", out)
+	}
+	if out, err := isType(shape(core.MaxValueDepth + 2)); !core.IsValueTooDeep(err) {
+		t.Errorf("is Type one past the bound: %v, %v; want the refusal", out, err)
+	}
+
+	// enum checks each element against the list's child type.
+	enumOf := func(levels int) ([]Value, error) {
+		list := NewTypedListWithElements(depthListTypeOf(levels), []Value{depthList(levels)})
+		return enumHandler([]Value{list}, nil, nil, r)
+	}
+	if out, err := enumOf(core.MaxValueDepth); err != nil || len(out) != 1 {
+		t.Errorf("enum at the bound: %v, %v; want the enum", short(out, err), err)
+	}
+	if out, err := enumOf(core.MaxValueDepth + 1); !core.IsValueTooDeep(err) {
+		t.Errorf("enum one past the bound: %v; want the refusal", short(out, err))
+	}
+}

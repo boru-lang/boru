@@ -111,7 +111,31 @@ func TypeOf(v Value) Value {
 // has a concrete x payload and so is also NOT a record shape (typeof
 // returns Map). Singleton-typed shapes still go via `is`'s structural
 // unification path.
+//
+// The answer is the whole map's, so the test walks it to its leaves, on a
+// count (value_depth.go): a map nested past MaxValueDepth is not a shape
+// here, and the refusal is counted (ValueDepthRefusals). A word whose
+// answer this is uses IsRecordShapeStrict.
 func IsRecordShape(v Value) bool {
+	var w depthWalk
+	return isRecordShape(&w, v)
+}
+
+// IsRecordShapeStrict is IsRecordShape for a word whose answer it is
+// (`is Type`): a map nested past MaxValueDepth is the evaluation_limit
+// refusal (ValueTooDeep), not a no.
+func IsRecordShapeStrict(v Value) (bool, error) {
+	var w depthWalk
+	ok := isRecordShape(&w, v)
+	if err := w.refused(""); err != nil {
+		return false, err
+	}
+	return ok, nil
+}
+
+// isRecordShape is IsRecordShape on the walk w: a nested shape is a level
+// down.
+func isRecordShape(w *depthWalk, v Value) bool {
 	if !v.Parent().Equal(TMap) || !IsConcrete(&v) {
 		return false
 	}
@@ -124,10 +148,14 @@ func IsRecordShape(v Value) bool {
 		if IsBareTypeNode(&fv) {
 			continue // type literal (or None type literal)
 		}
-		if IsRecordShape(fv) {
-			continue // nested shape
+		if !w.enter() {
+			return false
 		}
-		return false
+		nested := isRecordShape(w, fv)
+		w.leave()
+		if !nested {
+			return false
+		}
 	}
 	return true
 }
@@ -164,7 +192,31 @@ func IsRecordShape(v Value) bool {
 //     Unifiers (predicate, disjunct, dep-scalar, bare-refine) take
 //     over for user-defined refinements.
 //   - T is anything else: structural unification on (v, t).
+//
+// v and t are walked together, an element or a field a level down, on one
+// count with the unification at a leaf (value_depth.go): past MaxValueDepth
+// the answer is no, and the refusal is counted (ValueDepthRefusals). A word
+// whose answer this is uses IsValueOfTypeStrict.
 func IsValueOfType(v, t Value) bool {
+	var w depthWalk
+	return isValueOfType(&w, v, t)
+}
+
+// IsValueOfTypeStrict is IsValueOfType for a word whose answer it is
+// (`enum`'s check of each element against its child type): a pair nested
+// past MaxValueDepth is the evaluation_limit refusal (ValueTooDeep), not a
+// no.
+func IsValueOfTypeStrict(v, t Value) (bool, error) {
+	var w depthWalk
+	ok := isValueOfType(&w, v, t)
+	if err := w.refused(""); err != nil {
+		return false, err
+	}
+	return ok, nil
+}
+
+// isValueOfType is IsValueOfType on the walk w.
+func isValueOfType(w *depthWalk, v, t Value) bool {
 	// A NAMED type in the type slot evaluates to its minted node (the
 	// Stage 2 flip); this predicate has always decided membership
 	// against the declared content, which the node records
@@ -198,7 +250,7 @@ func IsValueOfType(v, t Value) bool {
 			return false
 		}
 		for i := 0; i < lst.Len(); i++ {
-			if !IsValueOfType(lst.Get(i), ci.Child) {
+			if !w.isValueOfTypeIn(lst.Get(i), ci.Child) {
 				return false
 			}
 		}
@@ -215,7 +267,7 @@ func IsValueOfType(v, t Value) bool {
 		}
 		for _, k := range vMap.Keys() {
 			vv, _ := vMap.Get(k)
-			if !IsValueOfType(vv, ci.Child) {
+			if !w.isValueOfTypeIn(vv, ci.Child) {
 				return false
 			}
 		}
@@ -242,7 +294,7 @@ func IsValueOfType(v, t Value) bool {
 			if !ok {
 				return false
 			}
-			if !IsValueOfType(vv, tv) {
+			if !w.isValueOfTypeIn(vv, tv) {
 				return false
 			}
 		}
@@ -271,7 +323,7 @@ func IsValueOfType(v, t Value) bool {
 			if v.Carrier() {
 				return false
 			}
-			return IsBareTypeNode(&v) || IsTypeBody(&v) || IsRecordShape(v) || v.Parent().ConformsTo(TType)
+			return IsBareTypeNode(&v) || IsTypeBody(&v) || isRecordShape(w, v) || v.Parent().ConformsTo(TType)
 		}
 		// Canonical dispatch site: route through Behavior so custom
 		// type semantics (predicate types, dependent scalars, future
@@ -279,8 +331,18 @@ func IsValueOfType(v, t Value) bool {
 		// the historical lattice walk.
 		return v.Is(&t)
 	}
-	_, ok := Unify(v, t)
-	return ok
+	_, uerr := unifyContinuing(w, nil, v, t)
+	return uerr == nil
+}
+
+// isValueOfTypeIn tests an element or a field of the pair the walk is at,
+// a level down.
+func (w *depthWalk) isValueOfTypeIn(v, t Value) bool {
+	if !w.enter() {
+		return false
+	}
+	defer w.leave()
+	return isValueOfType(w, v, t)
 }
 
 // InstallType is the single kernel entry point for installing a

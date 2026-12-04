@@ -68,7 +68,7 @@ func TestAllInertAndFields(t *testing.T) {
 func TestTypeBodyConstOKChildType(t *testing.T) {
 	// Child not const-safe → false.
 	bad := Value{d: &Datum{Data: ChildTypeInfo{Child: NewCarrier(TInteger)}}}
-	if typeBodyConstOK(bad) {
+	if new(depthWalk).typeBodyConstOK(bad) {
 		t.Fatal("carrier child should decline")
 	}
 	// Child ok, but an entry value is not const-safe → false.
@@ -76,7 +76,7 @@ func TestTypeBodyConstOKChildType(t *testing.T) {
 		Child:   NewInteger(1),
 		Entries: []ChildEntry{{Key: "k", Value: NewCarrier(TInteger)}},
 	}}}
-	if typeBodyConstOK(badEntry) {
+	if new(depthWalk).typeBodyConstOK(badEntry) {
 		t.Fatal("carrier entry should decline")
 	}
 }
@@ -103,41 +103,41 @@ func TestIsInertConstPayloadArms(t *testing.T) {
 func TestFnSigConstOK(t *testing.T) {
 	pat := NewCarrier(TInteger)
 	info := FnUndefInfo{Sigs: []FnSigSpec{{Params: []FnParam{{Pattern: &pat}}}}}
-	if fnSigConstOK(info) {
+	if new(depthWalk).fnSigConstOK(info) {
 		t.Fatal("a carrier param pattern should decline")
 	}
 }
 
 func TestSurfaceConstOK(t *testing.T) {
-	if surfaceConstOK(nil) {
+	if new(depthWalk).surfaceConstOK(nil) {
 		t.Fatal("nil surface should decline")
 	}
-	if surfaceConstOK(&SurfaceInfo{Type: nil}) {
+	if new(depthWalk).surfaceConstOK(&SurfaceInfo{Type: nil}) {
 		t.Fatal("no canonical node should decline")
 	}
-	if !surfaceConstOK(&SurfaceInfo{Type: TInteger}) {
+	if !new(depthWalk).surfaceConstOK(&SurfaceInfo{Type: TInteger}) {
 		t.Fatal("a surface with no required ops should be const-ok")
 	}
 }
 
 func TestSchemaConstOK(t *testing.T) {
-	if schemaConstOK(nil) {
+	if new(depthWalk).schemaConstOK(nil) {
 		t.Fatal("nil schema should decline")
 	}
-	if schemaConstOK(&TypeSchemaInfo{Type: nil}) {
+	if new(depthWalk).schemaConstOK(&TypeSchemaInfo{Type: nil}) {
 		t.Fatal("no canonical node should decline")
 	}
 	// A body Word that names no parameter → isParam false, declines.
-	if schemaConstOK(&TypeSchemaInfo{Type: TInteger, Body: NewWord("nope")}) {
+	if new(depthWalk).schemaConstOK(&TypeSchemaInfo{Type: TInteger, Body: NewWord("nope")}) {
 		t.Fatal("a non-param body word should decline")
 	}
 	// param bound not const-safe → false.
-	if schemaConstOK(&TypeSchemaInfo{Type: TInteger, Body: NewInteger(1),
+	if new(depthWalk).schemaConstOK(&TypeSchemaInfo{Type: TInteger, Body: NewInteger(1),
 		Params: []GenParam{{HasBound: true, Bound: NewCarrier(TInteger)}}}) {
 		t.Fatal("carrier bound should decline")
 	}
 	// param default not const-safe → false.
-	if schemaConstOK(&TypeSchemaInfo{Type: TInteger, Body: NewInteger(1),
+	if new(depthWalk).schemaConstOK(&TypeSchemaInfo{Type: TInteger, Body: NewInteger(1),
 		Params: []GenParam{{HasDefault: true, Default: NewCarrier(TInteger)}}}) {
 		t.Fatal("carrier default should decline")
 	}
@@ -147,41 +147,41 @@ func TestIsInertQuotedParen(t *testing.T) {
 	// Quoted but not actually a paren-expr payload → AsParenExpr errors.
 	bad := Value{d: &Datum{Parent: TParenExpr, Data: IntPayload{N: 1}}}
 	SetQuoted(&bad, true)
-	if isInertQuotedParen(bad) {
+	if new(depthWalk).isInertQuotedParen(bad) {
 		t.Fatal("a non-paren payload should decline")
 	}
 	// Quoted paren with a carrier token → declines.
 	p := NewParenExpr([]Value{NewCarrier(TInteger)})
 	SetQuoted(&p, true)
-	if isInertQuotedParen(p) {
+	if new(depthWalk).isInertQuotedParen(p) {
 		t.Fatal("a carrier token should decline")
 	}
 }
 
 func TestIsInertReach(t *testing.T) {
 	// Not a reach → false.
-	if isInertReach(NewInteger(1)) {
+	if new(depthWalk).isInertReach(NewInteger(1)) {
 		t.Fatal("an integer is not an inert reach")
 	}
 	// A reach with a computed segment → false.
 	r := NewReach(ReachInfo{Segments: []ReachSeg{{Computed: true}}})
-	if isInertReach(r) {
+	if new(depthWalk).isInertReach(r) {
 		t.Fatal("a computed segment should decline")
 	}
 }
 
 func TestInertReachMemberSeam7(t *testing.T) {
 	// Not a reach → false.
-	if inertReachMember(NewInteger(1)) {
+	if new(depthWalk).inertReachMember(NewInteger(1)) {
 		t.Fatal("an integer is not a reach member")
 	}
 	// IsReach by parent but the payload is not ReachInfo → AsReach errors.
-	if inertReachMember(Value{d: &Datum{Parent: TReach, Data: IntPayload{N: 1}}}) {
+	if new(depthWalk).inertReachMember(Value{d: &Datum{Parent: TReach, Data: IntPayload{N: 1}}}) {
 		t.Fatal("a non-reach payload should decline")
 	}
 	// A reach whose receiver token is a carrier → declines.
 	r := NewReach(ReachInfo{Receiver: []Value{NewCarrier(TInteger)}})
-	if inertReachMember(r) {
+	if new(depthWalk).inertReachMember(r) {
 		t.Fatal("a carrier receiver should decline")
 	}
 }
@@ -200,7 +200,7 @@ func TestIsInertConstMemberParenErr(t *testing.T) {
 func TestTypeBodyConstOKElements(t *testing.T) {
 	// Child ok, but an Elements entry is a carrier → allInert fails.
 	v := Value{d: &Datum{Data: ChildTypeInfo{Child: NewInteger(1), Elements: []Value{NewCarrier(TInteger)}}}}
-	if typeBodyConstOK(v) {
+	if new(depthWalk).typeBodyConstOK(v) {
 		t.Fatal("a carrier element should decline")
 	}
 }
@@ -224,7 +224,7 @@ func TestTypeBodyConstOKElements(t *testing.T) {
 // --- Finalize residual arms ---------------------------------------------
 
 func TestIsInertReachForeignPayload(t *testing.T) {
-	if isInertReach(Value{d: &Datum{Parent: TReach, Data: IntPayload{N: 1}}}) {
+	if new(depthWalk).isInertReach(Value{d: &Datum{Parent: TReach, Data: IntPayload{N: 1}}}) {
 		t.Fatal("a non-reach payload should decline")
 	}
 }

@@ -96,14 +96,38 @@ const anyFixedID = 1
 // "Any/Scalar"). This keeps FixedIDs / serialised Value IDs / spec
 // tests / external registrations stable while still letting
 // `typeof Scalar` saturate at `Any`.
+//
+// The chain is read by a loop, and the path written once: a class refined
+// from a class, as many times as a program likes, is a chain as long as it
+// made it, and a frame a type, each joining the whole path so far, ran the
+// Go stack out on one long enough (NUR535). The chain is a sequence, not a
+// nesting.
 func (t *Type) Path() string {
 	if t == nil {
 		return ""
 	}
-	if t.Parent() == nil || t.Parent().FixedID() == anyFixedID {
+	var buf [8]*Type
+	chain := buf[:0]
+	size := -1
+	for n := t; ; n = n.Parent() {
+		chain = append(chain, n)
+		size += len(n.Name()) + 1
+		if p := n.Parent(); p == nil || p.FixedID() == anyFixedID {
+			break
+		}
+	}
+	if len(chain) == 1 {
 		return t.Name()
 	}
-	return t.Parent().Path() + "/" + t.Name()
+	var b strings.Builder
+	b.Grow(size)
+	for i := len(chain) - 1; i >= 0; i-- {
+		b.WriteString(chain[i].Name())
+		if i > 0 {
+			b.WriteByte('/')
+		}
+	}
+	return b.String()
 }
 
 // Root returns the top of the ancestry chain.

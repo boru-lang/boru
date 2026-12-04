@@ -691,7 +691,9 @@ func TestMakeAndBoundRefusals(t *testing.T) {
 		Params: []GenParam{{Name: "T", HasBound: true, Bound: deepType()}},
 		Body:   NewTypeLiteral(TInteger),
 	}
-	if _, err := InstantiateSchema(r, info, []Value{deepType()}); !bare(err) {
+	// A value argument: the scan for a placeholder does not read into it,
+	// so the bound is what meets the bound.
+	if _, err := InstantiateSchema(r, info, []Value{deepVal()}); !bare(err) {
 		t.Errorf("InstantiateSchema: want the refusal, got %v", err)
 	}
 	if _, err := InstantiateSchema(r, info, []Value{NewTypeLiteral(TString)}); err == nil || IsValueTooDeep(err) {

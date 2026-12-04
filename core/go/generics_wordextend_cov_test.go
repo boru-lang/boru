@@ -157,25 +157,25 @@ func TestContainsTypeParam(t *testing.T) {
 	lit := NewTypeLiteral(spec.Params[0].Node)
 	PopGenBindings(r, spec)
 
-	if !containsTypeParam(lit) {
+	if !containsTypeParam(new(depthWalk), lit) {
 		t.Error("placeholder literal not detected")
 	}
-	if containsTypeParam(NewTypeLiteral(TInteger)) {
+	if containsTypeParam(new(depthWalk), NewTypeLiteral(TInteger)) {
 		t.Error("Integer literal misread as a placeholder")
 	}
 	// Nested in a record body.
 	fields := NewOrderedMap()
 	fields.Set("v", lit)
-	if !containsTypeParam(NewRecordType(fields)) {
+	if !containsTypeParam(new(depthWalk), NewRecordType(fields)) {
 		t.Error("record holding a placeholder not detected")
 	}
 	// Nested in a disjunct.
 	dj := NewDisjunct([]Value{NewTypeLiteral(TInteger), lit})
-	if !containsTypeParam(dj) {
+	if !containsTypeParam(new(depthWalk), dj) {
 		t.Error("disjunct holding a placeholder not detected")
 	}
 	// A concrete value has no placeholders.
-	if containsTypeParam(NewInteger(1)) {
+	if containsTypeParam(new(depthWalk), NewInteger(1)) {
 		t.Error("concrete integer misread as a placeholder")
 	}
 }

@@ -50,12 +50,32 @@ const CarrierDisjunctCap = 8
 // type literals it represents. For a disjunct carrier, flattens its
 // alternatives recursively; for any other carrier, returns a single
 // type literal of its Parent.
+//
+// The walk counts its depth (value_depth.go). A union can nest past
+// MaxValueDepth — an instantiation substitutes a union for a parameter
+// inside another without flattening it — and one that does is read to the
+// bound and stands for Any beyond it: what the walk could not read may be
+// anything.
 func FlattenAlternatives(v Value) []Value {
+	var w depthWalk
+	out := flattenAlternatives(&w, v, nil)
+	if w.over {
+		out = append(out, NewTypeLiteral(TAny))
+	}
+	return out
+}
+
+// flattenAlternatives appends the type literals v represents to out, on the
+// walk w: it stops where w meets the bound.
+func flattenAlternatives(w *depthWalk, v Value, out []Value) []Value {
 	if IsDisjunct(&v) {
 		di, _ := AsDisjunct(v)
-		var out []Value
 		for _, alt := range di.Alternatives {
-			out = append(out, FlattenAlternatives(alt)...)
+			if !w.enter() {
+				return out
+			}
+			out = flattenAlternatives(w, alt, out)
+			w.leave()
 		}
 		return out
 	}
@@ -64,9 +84,9 @@ func FlattenAlternatives(v Value) []Value {
 	// node's parent), silently widening every stored alternative on
 	// re-join. Carriers and concrete values stand for their Parent.
 	if IsBareTypeNode(&v) {
-		return []Value{v}
+		return append(out, v)
 	}
-	return []Value{NewTypeLiteral(v.Parent())}
+	return append(out, NewTypeLiteral(v.Parent()))
 }
 
 // JoinCarriers folds two carriers into a single carrier that

@@ -323,7 +323,7 @@ func TestS3NodeContentConsumerArms(t *testing.T) {
 	}
 
 	// canonTypeArg: the named argument canonicalises by its content.
-	if got := canonTypeArg(bigLit); !strings.Contains(got, "gt") {
+	if got := canonTypeArg(new(depthWalk), bigLit); !strings.Contains(got, "gt") {
 		t.Errorf("canonTypeArg must canonicalise the node by its bounds, got %q", got)
 	}
 

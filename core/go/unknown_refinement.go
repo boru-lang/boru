@@ -28,7 +28,8 @@ func hasUnknownRefinement(v Value, depth int) bool {
 	}
 	switch d := v.Data().(type) {
 	case DepScalarInfo:
-		return !depBoundConst(d.Lo) || !depBoundConst(d.Hi)
+		var w depthWalk
+		return !w.depBoundConst(d.Lo) || !w.depBoundConst(d.Hi)
 	case DisjunctInfo:
 		for _, alt := range d.Alternatives {
 			if hasUnknownRefinement(alt, depth+1) {

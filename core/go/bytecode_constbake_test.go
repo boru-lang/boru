@@ -130,8 +130,8 @@ func TestIsInertConstTableTypeBody(t *testing.T) {
 			"data-only record must be const-bakeable (it is a thin wrapper over RecordTypeInfo, "+
 			"which already bakes). Disassemble: %v", dataTable)
 	}
-	if !typeBodyConstOK(dataTable) {
-		t.Error("typeBodyConstOK(data Table) = false; want true")
+	if !new(depthWalk).typeBodyConstOK(dataTable) {
+		t.Error("new(depthWalk).typeBodyConstOK(data Table) = false; want true")
 	}
 
 	// NEGATIVE — a carrier in the row schema (a check-mode artefact that must
@@ -144,8 +144,8 @@ func TestIsInertConstTableTypeBody(t *testing.T) {
 		t.Error("isInertConst(Table over carrier-bearing record) = true; a carrier interior must " +
 			"keep the structural type body off the const pool")
 	}
-	if typeBodyConstOK(carrierTable) {
-		t.Error("typeBodyConstOK(carrier Table) = true; want false")
+	if new(depthWalk).typeBodyConstOK(carrierTable) {
+		t.Error("new(depthWalk).typeBodyConstOK(carrier Table) = true; want false")
 	}
 }
 
@@ -167,8 +167,8 @@ func TestInertReachMember(t *testing.T) {
 
 	// POSITIVE — a dot-access reach is an inert const MEMBER, so a code body
 	// holding it (`[r.int 0 9]`) bakes as a const list.
-	if !inertReachMember(dotReach) {
-		t.Error("inertReachMember(r.int) = false; a dot-access reach must ride as a const member")
+	if !new(depthWalk).inertReachMember(dotReach) {
+		t.Error("new(depthWalk).inertReachMember(r.int) = false; a dot-access reach must ride as a const member")
 	}
 	body := NewList([]Value{dotReach, NewInteger(0), NewInteger(9)})
 	if !IsInertConst(&body) {
@@ -189,8 +189,8 @@ func TestInertReachMember(t *testing.T) {
 		Segments: []ReachSeg{{Computed: true, KeyExpr: []Value{NewWord("k")}}},
 		Eval:     true,
 	})
-	if inertReachMember(computedReach) {
-		t.Error("inertReachMember(p.(k)) = true; a computed segment is code and must decline")
+	if new(depthWalk).inertReachMember(computedReach) {
+		t.Error("new(depthWalk).inertReachMember(p.(k)) = true; a computed segment is code and must decline")
 	}
 	if IsInertConst(addrOf(NewList([]Value{computedReach}))) {
 		t.Error("isInertConst([p.(k)]) = true; a reach with a computed segment must keep the body off the const path")

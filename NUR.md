@@ -193,7 +193,7 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR471](#nur471) | A bound that names an earlier parameter is that parameter's placeholder, not its argument: with `def S gen [T (U extends T)] refine Record [{a:T} {b:U}]`, `S of [Integer String]` is accepted — `U` is held to nothing; and where `T` is itself bounded, `U` is held to `T`'s bound, never to the `T` it was given | the Lean specification's model of bounds, against core/go and the shipped words (2026-11-28) |
 | [NUR472](#nur472) | A function called through the callback seam between `gen [...]` and its constructor takes the pending type parameters: `def r (gen [T] (print (4 is Even)) refine Record [{a:Integer}])` binds a plain record where a schema was declared, `... refine Record [{a:T}]` is `undefined word: T`, and `(def e:Even 4)` there raises `gen_without_constructor` from inside the predicate | the Lean specification's model of bounds, against core/go and the shipped words (2026-11-28) |
 | [NUR473](#nur473) | Two type parameters have a meet one way round and none the other: under `gen [(T extends Integer) U]`, `T unify U` is `T` and `U unify T` fails; and an unbounded parameter, which admits everything else, has no meet with `None` | the Lean specification's model of bounds, against core/go and the shipped words (2026-11-28) |
-| [NUR474](#nur474) | A schema whose body instantiates itself with a GROWING argument never ends: `def L gen [T] refine Record [{value:T} {other:(Self of [[:T]])}]` declares, and `L of [Integer]` hangs — no step budget, no depth limit, no error | the Lean specification's model of deferred instantiation, against core/go and the shipped words (2026-11-28) |
+| [NUR474](#nur474) | A schema whose body instantiates itself with a GROWING argument is refused only after a minute and a half: `def L gen [T] refine Record [{value:T} {other:(Self of [[:T]])}]` declares, and `L of [Integer]` is `evaluation_limit` only at the value bound (until 2026-12-04 it hung) — no step budget, no limit on instantiations | the Lean specification's model of deferred instantiation, against core/go and the shipped words (2026-11-28) |
 | [NUR475](#nur475) | A schema no program named cannot be found again from its instantiation: inside `def s (gen [T] refine Record [{a:T} {b:(Self of [String])}])`, `s of [Integer]` is `record{a:Integer b:Type of [Integer]}` — `Self of [...]`'s arguments are not read, nor counted — where the named `S` gives `record{a:Integer b:record{a:String b:S of [String]}}`; and a deferred `t of [U]` of an unnamed `t` fails when it is made | the Lean specification's model of deferred instantiation, against core/go and the shipped words (2026-11-28) |
 | [NUR476](#nur476) | A schema's argument is inferred as the node the value sits at: `make Box {value:"a"}` is a `Box of [ProperString]` — `(make Box {value:"a"}) is (Box of [String])` is `false`, and `{value:""}` gives a third type, `Box of [EmptyString]`; and a type handed as the value infers the node above it — `make Box {value:Integer}` is `Box of [Number]` | the Lean specification's model of schema inference, against core/go and the shipped words (2026-11-28) |
 | [NUR477](#nur477) | Only a map gives evidence for a schema's arguments: `make Pair [1 "x"]` is refused where `make (Pair of [Integer String]) [1 "x"]` is `{fst:1 snd:"x"}`; and `def j:Box i`, with `i` an instance of `Box of [Integer]` for which `i is Box` is `true`, is refused — `type parameter T cannot be inferred from the construction body` | the Lean specification's model of schema inference, against core/go and the shipped words (2026-11-28) |
@@ -250,7 +250,7 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR531](#nur531) | `canon` of a string holding a control character is text the parser refuses: `canon 'a\x1bb'` writes the escape byte itself, and that reads back as `unprintable character inside a string` — tab, newline, return, the quote and the backslash are escaped, the other twenty-nine control characters below U+0020 are not (ADR-015) | the review of core/go as a base for command-line tools, against core/go and the shipped words (2026-12-02) |
 | [NUR533](#nur533) | `convert BigDecimal` reads `NaN`, `sNaN` and `Infinity` from a String, where the `0d` literal and the conversion from a Float refuse a decimal that is not finite: the result is a BigDecimal whose canon (`0dNaN`) no parser reads, and that is not `eq` to itself | giving the host bridge its `*apd.Decimal` lift (2026-12-03), against the CLI |
 | [NUR534](#nur534) | A big number crosses the host bridge one way only: `core.FromNative` lifts a `uint64` above the Integer range, a `*big.Int` and a `*apd.Decimal` to a BigInteger and a BigDecimal, and `core.ToNative` hands each back as the String that spells the boru literal (`"0d18446744073709551615"`) | the fix of NUR532 (2026-12-03), against core/go |
-| [NUR535](#nur535) | CRASH: a value nested very deep, or a flex map that holds itself, ends the process where Go code walks it with nothing counting the depth: after `def m (flex {a:1}) m set 'self' m drop`, each of `StructUtil.jsonify m` and `Debug.shape m` is a Go `fatal error: stack overflow` (exit 2, no boru error) — the kernel's renderers, equalities, order and copiers count and refuse with `evaluation_limit`, and so do its unifier (`m unify m`, `m is m`, `m tand m`), its trace display, a fn's record pattern and body, the deep clone and a class's default (2026-12-04); the rest of the kernel's walkers and those of the layers above do not yet | the nesting count that closed NUR528: probing what else reaches the Go stack's ceiling (2026-12-03), against the CLI |
+| [NUR535](#nur535) | CRASH: a value nested very deep, or a flex map that holds itself, ends the process where Go code walks it with nothing counting the depth: after `def m (flex {a:1}) m set 'self' m drop`, each of `StructUtil.jsonify m` and `Debug.shape m` is a Go `fatal error: stack overflow` (exit 2, no boru error) — the kernel's renderers, equalities, order and copiers count and refuse with `evaluation_limit`, and so do its unifier (`m unify m`, `m is m`, `m tand m`), its trace display, a fn's record pattern and body, the deep clone and a class's default, and the kernel's other recursive walkers a static audit found (2026-12-04); the kernel's cycles a sharper audit found, the check pass's walkers and those of the layers above do not yet | the nesting count that closed NUR528: probing what else reaches the Go stack's ceiling (2026-12-03), against the CLI |
 | [NUR538](#nur538) | Concurrent branches that call a function of the same module run on that module's ONE registry: a fork isolates a branch from its parent and its siblings, but a function runs where it was defined — three `TimeUtil.await` branches calling one module's function are 299 data-race reports under the race detector (the module registry's engine pool, tape, args stack, def table and context stack, written from three goroutines) | the nesting count that closed NUR528: checking whose goroutine a count shared between registries belongs to (2026-12-04), against lang/go under `-race` |
 | [NUR539](#nur539) | The context written into a store it holds, or into itself through an older handle, IS written — the refusal of a store written into itself (`store_cycle`) reads layers, and each of those is another layer than the one written — and from then on the context holds itself and loses its writes: after `(context dot __sys dot fs) set s (context)`, `context set q 1 end context has 'q'` is `false`, and so it is after `def c (context) end do [ context set me c ]` | the refusal that closed NUR527: measuring which writes of a store into a store it reaches (2026-12-04), through the shipped words and core/go |
 | [NUR540](#nur540) | A store prints as Go's dump of ONE of its layers, heap addresses among it: after `context set a 1 end context set b 2`, `(context)` — and `canon` of it, an interpolation of it, a diagnostic that shows it — is `Store(&{Ideal/Store map[b:2] map[] 0x17bc93365ec0 <nil> })`: the last write alone, and another text every run | the same measuring (2026-12-04), against the CLI; the Lean specification states no print of a store for this reason |
@@ -5156,9 +5156,9 @@ unbounded parameter.
 
 ---
 
-## NUR474 — a schema that instantiates itself with a growing argument never ends {#nur474}
+## NUR474 — a schema that instantiates itself with a growing argument is refused only after a minute and a half {#nur474}
 
-**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · loud only as a hang
+**Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · loud only after a minute and a half (a hang until 2026-12-04)
 
 **Rule:** Every run is bounded: the step budget ends a program that does
 not end by itself, with `evaluation_limit`. A type-level computation is
@@ -5169,29 +5169,39 @@ ties the knot for a schema that names ITSELF — the in-flight node is
 memoised before the body is substituted, so `Self of [T]` finds it. But
 `Self of [...]` with OTHER arguments "is a genuinely new instantiation
 of the same schema" (`SubstituteTypeParams`' own comment), made inside
-this one, and nothing counts how deep that goes. Where each one asks for
-a larger one, the recursion is in Go — inside the `of` handler — and no
-step is ever taken that a budget could see:
+this one. Where each one asks for a larger one, the recursion is in Go —
+inside the `of` handler — and no step is ever taken that a budget could
+see:
 
 ```
 def L gen [T] refine Record [{value:T} {other:(Self of [[:T]])}]     → (declared)
-L of [Integer]                                                        → never returns
+L of [Integer]                                                        → evaluation_limit, after about 90 s
 ```
 
 `L of [Integer]` asks for `L of [[:Integer]]`, which asks for
 `L of [[:[:Integer]]]`, and so on, each a new memo entry and a new node.
-The declaration is accepted; the hang is at the first instantiation.
+The declaration is accepted. Until 2026-12-04 nothing counted how deep
+that went, and the first instantiation never returned. Now the
+instantiations run on one count of the value bound (NUR535): each is
+made inside the substitution of the one that asked for it, a level below
+it, so the descent is refused at `MaxValueDepth`, some five thousand
+instantiations down. But the bound is a depth of value, not a count of
+instantiations, and each instantiation renders its argument's canon to
+memoise it — a text as long as the argument is deep — so the descent
+costs the cube of its depth: about a minute and a half on the CLI
+(2026-12-04), with the step budget seeing none of it.
 
-No corpus row can hold it. The Lean specification bounds the descent
-(`Generic.lean` `instFuel`) and refuses with `evaluation_limit`
-(`Theorems/Generic.lean` `nur474_a_growing_instantiation_does_not_end`):
-the model's answer, not the kernel's.
+No corpus row can hold it. The Lean specification bounds the descent of
+instantiations (`Generic.lean` `instFuel`) and refuses with
+`evaluation_limit` at once (`Theorems/Generic.lean`
+`nur474_a_growing_instantiation_does_not_end`): the kernel's answer is
+the model's now, a minute and a half later.
 
-**Proposed verdict:** resolve by fix — instantiation carries a depth
-(the registry already counts nesting for the check pass's bodies), and
-past a limit it is `evaluation_limit`; or the growth is refused where it
-is declared — a `Self of [...]` whose argument holds a parameter under a
-constructor.
+**Proposed verdict:** resolve by fix — instantiation carries a depth of
+its own, far below the value bound (the registry already counts nesting
+for the check pass's bodies), and past it is `evaluation_limit`; or the
+growth is refused where it is declared — a `Self of [...]` whose
+argument holds a parameter under a constructor.
 
 ---
 
@@ -7913,8 +7923,36 @@ at `make`. A store's prototype chain, one layer a write, is a sequence and
 not a nesting: the clone copies it in a loop, and a context written past
 the bound is copied whole. A test that reads a body for a yes or a no — does it need a
 frame, has it an effect — answers yes for a body it could not read to its
-end (`core/go/value_depth_kernel_walkers_test.go`). What remains, with
-`…` the second line:
+end (`core/go/value_depth_kernel_walkers_test.go`).
+
+So do the kernel's other recursive walkers that a static audit of its
+call graph found (2026-12-04). The shape and type tests count
+(`IsRecordShape`, `IsValueOfType`), and `is Type` and `enum`, whose answer
+each is, raise `evaluation_limit` through their `…Strict` twins. The
+tests over a default or a const count, and each answers the careful way
+for a value it could not read to its end: it captures a function
+(`containsCapturingFn`, which follows a flex container and so had no end
+in one that holds itself), it is shared and mutable
+(`containsSharedMutable`), it bears active tokens (`BearsActiveTokens`),
+it depends on the run (`AnnotationRunDependent`), it is not inert (the
+inert-const family, which the const-folding reads). The type-parameter
+substitution walks a schema's arguments, their bounds and canons, its
+default and its body on one count (`containsTypeParam`,
+`SubstituteTypeParams`, `InstantiateSchema`), and a refusal inside it is
+passed up as it is, said once and not once an instantiation; a
+signature's typed list or map is resolved on a count
+(`ResolveSigChildParam`), and a signature nested past the bound is
+refused; `FlattenAlternatives` flattens what it read of a union nested
+past the bound, and `Any` for the rest; a macro's template is walked for
+its binders on a count, and the expansion walks no deeper than that walk
+did. The chains — a type's parents (`Path`), a class's or a resource's
+(`AllFields`) and a store's prototypes (`Get`) — are sequences, not
+nestings, and each is read by a loop. Three are bounded by what reaches
+them: the flex retag (`RetagFlexElem`), whose every caller first unifies
+the same element type on a count; `HasUnknownRefinement`, which stops at
+32 levels of its own; and an XML literal's template, which only the
+parser makes, and which it bounds (NUR547). What remains, with `…` the
+second line:
 
 ```
 … import 'boru:struct-util' StructUtil.jsonify m         → fatal error: stack overflow      (exit status 2)
@@ -7932,20 +7970,26 @@ end (`core/go/value_depth_kernel_walkers_test.go`). What remains, with
   unification gave back with the value by deep equality, so `x is
   [:Any]`, `x` nested past the bound, is refused where the unification
   answered;
-- **the kernel's other recursive functions**, found by a static audit
-  of its call graph (2026-12-04), each to be held to the count or shown
-  to be bounded by what reaches it: the shape and type tests
-  (`IsRecordShape`, `IsValueOfType`), the tests over a default or a
-  const (`containsCapturingFn`, which follows a flex container and so
-  has no end in one that holds itself; `containsSharedMutable`,
-  `BearsActiveTokens`, the inert-const family), the flex retag
-  (`RetagFlexElem`), the type-parameter substitution
-  (`containsTypeParam`, `SubstituteTypeParams`, `InstantiateSchema`),
-  `ResolveSigChildParam`, `AnnotationRunDependent`,
-  `HasUnknownRefinement`, `FlattenAlternatives`, the chains of a type's
-  parents (`Path`), a class's or a resource's (`AllFields`) and a
-  store's prototypes (`Get`), and the walks of a macro's and an XML
-  literal's template;
+- **the kernel's cycles that pass through no count**, found by a sharper
+  audit of the same call graph (2026-12-04), each to be held to the count
+  or shown to be bounded by what reaches it: the stamping of a loaded
+  program's atoms (`atomReferentsIn`), which a list built at run time and
+  run as a body reaches; the routes along a type's Behavior chain
+  (`formatRouteOf`, `equalRouteOf`); a union's alternatives in an Options
+  field and in dispatch (`unifyOptionsField`, `SigTypeMatches`); the
+  position search of a signature and of a body (`sigDeclPos`, `bodyEnd`);
+  a bound's reach to its parameter (`boundReachesParam`); the expansion of
+  a body's macros (`expandAllMacros`); the Go bridge's lift and its map
+  keys (`liftNative`, `nativeKeyText`); the name lookup's fallback
+  (`Lookup`); and the equalities, renders and unifications that start a
+  count of their own inside another (`boundsEqual` calling `ValuesEqual`,
+  `Value.String` inside a render, `Unify` inside a predicate's run);
+- **the check pass's own walks over a value** (`check/go`), found by the
+  same audit, each to be held to the count or shown to be bounded by
+  what reaches it: the classifiers over a carrier or a sentinel
+  (`valueHasSentinel`, `valueTreeHasCarriers`, `valueCarriesCarrier`),
+  `refinementUndecided`, `residualProvablyDisjoint`,
+  `evalFixedWindowToken` and the scan of an XML literal's template;
 - **the layers above the kernel** have walkers of their own:
   `boru:struct-util` (`merge`, `walk`, `inject`, `transform`,
   `validate`, `jsonify`, …), `boru:emitlang`, `boru:parselang`,

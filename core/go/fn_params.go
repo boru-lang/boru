@@ -509,22 +509,41 @@ func EvalSigTypeExpr(r *Registry, typeVal Value, what string) (Value, error) {
 // one, or as a typed container's child. A carrier that holds the type
 // content itself (`(tnot Integer)`, whose ReturnsFn builds the negation
 // exactly) is the run's type.
+//
+// It counts its depth (value_depth.go): a type is a value a program can
+// compute, and one it cannot read to its end is the run's to decide too.
 func AnnotationRunDependent(v Value) bool {
+	var w depthWalk
+	return annotationRunDependent(&w, v)
+}
+
+// annotationRunDependent is AnnotationRunDependent on the walk w.
+func annotationRunDependent(w *depthWalk, v Value) bool {
 	if v.Carrier() && !IsTypeBody(&v) {
 		return true
 	}
 	if IsTypedList(&v) || IsTypedMap(&v) {
 		ci, _ := AsChildType(v)
-		return AnnotationRunDependent(ci.Child)
+		return w.runDependentIn(ci.Child)
 	}
 	if di, err := AsDisjunct(v); err == nil {
 		for _, alt := range di.Alternatives {
-			if AnnotationRunDependent(alt) {
+			if w.runDependentIn(alt) {
 				return true
 			}
 		}
 	}
 	return false
+}
+
+// runDependentIn tests a component of the type the walk is at, a level
+// down.
+func (w *depthWalk) runDependentIn(v Value) bool {
+	if !w.enter() {
+		return true
+	}
+	defer w.leave()
+	return annotationRunDependent(w, v)
 }
 
 // unwrapNamedReturn resolves the `name:Type` spelling of a RETURN
@@ -786,7 +805,10 @@ func ResolveSigType(r *Registry, v Value) (*Type, *Value, error) {
 			if err != nil {
 				return nil, nil, err
 			}
-			resolved = ResolveSigChildParam(r, resolved)
+			resolved, err = ResolveSigChildParam(r, resolved)
+			if err != nil {
+				return nil, nil, err
+			}
 			return TMap, &resolved, nil
 		}
 		// An INLINE record pattern (`o:{pretty:Boolean}`) resolves its
@@ -809,7 +831,10 @@ func ResolveSigType(r *Registry, v Value) (*Type, *Value, error) {
 			if err != nil {
 				return nil, nil, err
 			}
-			resolved = ResolveSigChildParam(r, resolved)
+			resolved, err = ResolveSigChildParam(r, resolved)
+			if err != nil {
+				return nil, nil, err
+			}
 			return TList, &resolved, nil
 		}
 		return TList, &v, nil

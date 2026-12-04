@@ -523,7 +523,7 @@ func TestX5ResolveSigChildParamNested(t *testing.T) {
 	// rebuilds the outer container.
 	inner := NewTypedList(NewWord("Integer"))
 	outer := NewTypedList(inner)
-	got := ResolveSigChildParam(r, outer)
+	got := resolveChild(t, r, outer)
 	ci, err := AsChildType(got)
 	if err != nil {
 		t.Fatalf("resolved outer is a typed list: %v", err)
@@ -537,9 +537,9 @@ func TestX5ResolveSigChildParamNested(t *testing.T) {
 	}
 
 	// Nested typed list whose inner child does NOT resolve — the outer
-	// value passes through unchanged (ExactEqual arm).
+	// value passes through unchanged: nothing beneath it was rebuilt.
 	inert := NewTypedList(NewTypedList(NewInteger(1)))
-	if got := ResolveSigChildParam(r, inert); !ExactEqual(got, inert) {
+	if got := resolveChild(t, r, inert); !ExactEqual(got, inert) {
 		t.Fatalf("unresolvable nested child must pass through, got %v", got)
 	}
 }
@@ -550,7 +550,7 @@ func TestX5ResolveSigChildParamUserType(t *testing.T) {
 		t.Fatalf("InstallType: %v", err)
 	}
 	v := NewTypedList(NewWord("X5UT"))
-	got := ResolveSigChildParam(r, v)
+	got := resolveChild(t, r, v)
 	ci, err := AsChildType(got)
 	if err != nil {
 		t.Fatalf("resolved value is a typed list: %v", err)

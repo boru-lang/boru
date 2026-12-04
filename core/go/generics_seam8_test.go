@@ -59,7 +59,7 @@ func TestW8ContainsTypeParamObjectField(t *testing.T) {
 	of := NewOrderedMap()
 	of.Set("f", w8ParamLit(r))
 	ot := NewClassType(node, ClassTypeInfo{Fields: of})
-	if !containsTypeParam(ot) {
+	if !containsTypeParam(new(depthWalk), ot) {
 		t.Fatal("object type with a placeholder field must contain a type param")
 	}
 }

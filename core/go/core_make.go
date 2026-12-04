@@ -348,57 +348,60 @@ func MakeClassInstance(objType ClassTypeInfo, provided *OrderedMap, r *Registry)
 	return vals[0], nil
 }
 
-// containsSharedMutable reports whether v is — or transitively
-// contains — a payload whose mutations are visible through shared
-// Value copies: a flex node (FlexList's *FlexListData, FlexMap's
-// pointer-backed *OrderedMap), a Store (*StoreInstanceInfo), or an
-// object/class instance (whose Fields *OrderedMap `set` writes in
-// place). Drives FreshenDefault's identity fast path: scalars and
-// purely-immutable nodes share safely and are returned unchanged.
 // containsCapturingFn reports whether v is, or holds at any depth, a fn
 // value WITH captures — a closure, whose captured state no const can carry.
+//
+// It counts its depth (value_depth.go), and it follows a flex map, which can
+// hold itself: a value it cannot read to its end may hold a closure, so the
+// answer for one is yes, and nothing is folded.
 func containsCapturingFn(v Value) bool {
-	if fd, ok := v.Data().(*FnDefInfo); ok {
-		return len(fd.Captured) > 0
-	}
-	if !IsConcrete(&v) {
-		return false
-	}
-	if v.Parent().ConformsTo(TMap) {
-		if m, err := AsMap(v); err == nil && m != nil {
-			for _, k := range m.Keys() {
-				val, _ := m.Get(k)
-				if containsCapturingFn(val) {
-					return true
-				}
-			}
+	var w depthWalk
+	return w.holds(v, func(v Value) (bool, bool) {
+		if fd, ok := v.Data().(*FnDefInfo); ok {
+			return len(fd.Captured) > 0, true
 		}
-		return false
-	}
-	if v.Parent().ConformsTo(TList) {
-		if lst, err := AsList(v); err == nil && !lst.IsNil() {
-			for i := 0; i < lst.Len(); i++ {
-				if containsCapturingFn(lst.Get(i)) {
-					return true
-				}
-			}
-		}
-	}
-	return false
+		return false, false
+	})
 }
 
+// containsSharedMutable reports whether v is — or holds at any depth — a
+// payload whose mutations are visible through shared Value copies: a flex
+// node (FlexList's *FlexListData, FlexMap's pointer-backed *OrderedMap), a
+// Store (*StoreInstanceInfo), or an object/class instance (whose Fields
+// *OrderedMap `set` writes in place). The engine's const fold keeps such a
+// value off the const path. Like containsCapturingFn it answers yes for a
+// value it cannot read to its end.
 func containsSharedMutable(v Value) bool {
-	if IsFlexNode(v) || IsWeakFlexNode(v) || IsStore(v) || IsClassInstance(v) {
-		return true
+	var w depthWalk
+	return w.holds(v, func(v Value) (bool, bool) {
+		if IsFlexNode(v) || IsWeakFlexNode(v) || IsStore(v) || IsClassInstance(v) {
+			return true, true
+		}
+		return false, false
+	})
+}
+
+// holds reports whether test finds what it looks for in v or in any value a
+// concrete map or list holds, at any depth: test answers (found, decided),
+// and a value it does not decide is read into. The walk counts its depth,
+// and a value past MaxValueDepth — or one that holds itself — is a yes: the
+// careful answer for each caller, which declines a fold over what it finds.
+func (w *depthWalk) holds(v Value, test func(Value) (found, decided bool)) bool {
+	if found, decided := test(v); decided {
+		return found
 	}
 	if !IsConcrete(&v) {
 		return false
 	}
 	if v.Parent().ConformsTo(TMap) {
 		if m, err := AsMap(v); err == nil && m != nil {
+			if !w.enter() {
+				return true
+			}
+			defer w.leave()
 			for _, k := range m.Keys() {
 				val, _ := m.Get(k)
-				if containsSharedMutable(val) {
+				if w.holds(val, test) {
 					return true
 				}
 			}
@@ -407,13 +410,16 @@ func containsSharedMutable(v Value) bool {
 	}
 	if v.Parent().ConformsTo(TList) {
 		if lst, err := AsList(v); err == nil && !lst.IsNil() {
+			if !w.enter() {
+				return true
+			}
+			defer w.leave()
 			for i := 0; i < lst.Len(); i++ {
-				if containsSharedMutable(lst.Get(i)) {
+				if w.holds(lst.Get(i), test) {
 					return true
 				}
 			}
 		}
-		return false
 	}
 	return false
 }

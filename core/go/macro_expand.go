@@ -213,14 +213,23 @@ func expandMacroWith(r *Registry, fnDef *FnDefInfo, operands []Value) ([]Value, 
 	// through unchanged, so a macro that intentionally binds a user-visible
 	// name still can. (Free-word capture-pinning (#2) and DefCleanup teardown
 	// are refinements — see MACROS-PHASE1.10.md.)
+	//
+	// The template is a value the body computed, so the walk for its
+	// binders counts its depth (value_depth.go): a template nested past
+	// MaxValueDepth is refused (ValueTooDeep), where it ran the Go stack
+	// out. The expansion is bounded by it (expandTemplate).
 	renames := map[string]string{}
 	binders := map[string]bool{}
-	collectTemplateBinders(tmpl, binders)
-	for name := range binders {
-		renames[name] = r.NextGensym()
+	var w depthWalk
+	collectTemplateBinders(&w, tmpl, binders)
+	var expanded []Value
+	expErr := w.refused("")
+	if expErr == nil {
+		for name := range binders {
+			renames[name] = r.NextGensym()
+		}
+		expanded, expErr = expandTemplate(r, tmpl, bindings, renames)
 	}
-
-	expanded, expErr := expandTemplate(r, tmpl, bindings, renames)
 	r.Defs.RestoreEntriesSnapshot(snap)
 	if expErr != nil {
 		return nil, fmt.Errorf("macro %s: %w", fnDef.Name, expErr)
@@ -231,8 +240,9 @@ func expandMacroWith(r *Registry, fnDef *FnDefInfo, operands []Value) ([]Value, 
 // collectTemplateBinders gathers the names a template binds with a literal
 // `def <name>` (template-origin binders), recursing into nested containers. A
 // `def unquote …` / `def splice …` name is user-controlled and excluded, so it
-// is never auto-renamed.
-func collectTemplateBinders(toks []Value, set map[string]bool) {
+// is never auto-renamed. It walks on w: past MaxValueDepth it stops, and w is
+// over.
+func collectTemplateBinders(w *depthWalk, toks []Value, set map[string]bool) {
 	for i := 0; i < len(toks); i++ {
 		t := toks[i]
 		if IsWord(&t) {
@@ -244,34 +254,52 @@ func collectTemplateBinders(toks []Value, set map[string]bool) {
 				}
 			}
 		}
-		collectBindersNested(t, set)
+		collectBindersNested(w, t, set)
 	}
 }
 
-// collectBindersNested recurses collectTemplateBinders into a container value.
-func collectBindersNested(t Value, set map[string]bool) {
+// collectBindersNested recurses collectTemplateBinders into a container
+// value: what it holds is a level down.
+func collectBindersNested(w *depthWalk, t Value, set map[string]bool) {
 	switch {
 	case t.Parent().Equal(TList) && IsConcrete(&t):
 		l, _ := AsList(t)
-		collectTemplateBinders(l.Elems(), set)
+		w.collectBindersIn(l.Elems(), set)
 	case IsParenExpr(&t):
 		pt, _ := AsParenExpr(&t)
-		collectTemplateBinders(pt, set)
+		w.collectBindersIn(pt, set)
 	case t.Parent().Equal(TMap) && IsConcrete(&t):
 		m, _ := AsMap(t)
-		if m == nil {
+		if m == nil || !w.enter() {
 			return
 		}
 		for _, k := range m.Keys() {
 			v, _ := m.Get(k)
-			collectBindersNested(v, set)
+			collectBindersNested(w, v, set)
 		}
+		w.leave()
 	}
+}
+
+// collectBindersIn gathers the binders of a container's tokens, a level
+// down.
+func (w *depthWalk) collectBindersIn(toks []Value, set map[string]bool) {
+	if !w.enter() {
+		return
+	}
+	collectTemplateBinders(w, toks, set)
+	w.leave()
 }
 
 // expandTemplate walks a template token list, resolving `unquote x` (insert one
 // grouped node) and `splice xs` (flatten a list's elements), and recursing into
 // nested List / ParenExpr / Map values. Bare tokens pass through as code.
+//
+// It does not count its depth: it runs only over a template the walk for its
+// binders read to its end (expandMacroWith), and that walk enters every
+// container this one does — the same lists, parens and maps, and an escape's
+// operand besides, which this one inserts without reading into. So it goes no
+// deeper than MaxValueDepth.
 func expandTemplate(r *Registry, toks []Value, bindings map[string]Value, renames map[string]string) ([]Value, error) {
 	out := make([]Value, 0, len(toks))
 	for i := 0; i < len(toks); i++ {
