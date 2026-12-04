@@ -36,7 +36,7 @@ The specification is three things at once, on purpose:
 | [`Boru/Core/FnSpec.lean`](Boru/Core/FnSpec.lean) | a function's written specification read into signatures, and the install that compiles it under a name |
 | [`Boru/Core/TypeInstall.lean`](Boru/Core/TypeInstall.lean) | a type a program defines: the alias, the minted node, the installer's checks |
 | [`Boru/Core/Infer.lean`](Boru/Core/Infer.lean) | what a type parameter stands for, inferred from values: the evidence a value gives, and a generic function's call — what it infers from its arguments and binds for the body |
-| [`Boru/Core/Generic.lean`](Boru/Core/Generic.lean) | generic schemas: a `gen` list's entries, a parameter's bound and default, what an argument is, where it stands, the instantiation — deferred, and of a schema that names itself — and the inference of a schema's arguments from a value; of a record, a class and a function shape; and the generic function a `gen` before `fn` makes |
+| [`Boru/Core/Generic.lean`](Boru/Core/Generic.lean) | generic schemas: a `gen` list's entries, a parameter's bound — refused where it comes back to the parameter itself (`bound_cycle`) — and default, what an argument is, where it stands, the instantiation — deferred, and of a schema that names itself — and the inference of a schema's arguments from a value; of a record, a class and a function shape; and the generic function a `gen` before `fn` makes |
 | [`Boru/Core/Make.lean`](Boru/Core/Make.lean) | `make`: a record instance, an options type, a class instance, a table, the conversions, a newtype as the target |
 | [`Boru/Core/Theorems/`](Boru/Core/Theorems) | what is proved |
 | [`Boru/Corespec/`](Boru/Corespec), [`Corespec.lean`](Corespec.lean) | the corpus notation, the fixture words, and the runner |
@@ -294,19 +294,14 @@ own write and a second write through a nested handle is lost (NUR526);
 and a store is refused the write that would make it hold itself by its
 layers alone, so the context is written into a store it holds through an
 older handle, or from the layer a program runs in (NUR539).
-Five more
+Four more
 are recorded and not modelled: a type bound under a newtype is retagged
 into a node that prints as the type that went in (NUR516: the fixture
 declines it); `make Integer` of a text that reads as a
 Float with no whole part within 64 bits is the processor's answer
 (NUR452); a value of a predicate type is printed by the engine's debug
 print, which for an atom and for a String that needs an escape is no
-source (NUR514: the fixture declines both); a type parameter whose
-bound reaches the parameter itself with no container in between — the
-parameter, a union or a complement of it — ends the kernel's process
-where the bound is asked: a question with no end, which the model does
-not ask (NUR498; a bound that holds its parameter inside a typed
-container, `T extends [:T]`, is specified); and a macro that applies itself inside an escape
+source (NUR514: the fixture declines both); and a macro that applies itself inside an escape
 of its own expansion ends the kernel's process, descending without a
 bound (NUR501). And on five the specification
 states the rule where the kernel departs from it, with no row to pin

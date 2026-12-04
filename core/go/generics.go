@@ -302,21 +302,105 @@ func MintTypeParam(r *Registry, p GenParam) *Type {
 	return node
 }
 
+// boundReachesParam reports whether asking bound about a value asks the
+// placeholder param about that SAME value. It does when bound IS the
+// placeholder; when it is a union or an enum with such an alternative,
+// or the complement of such a type; and when it is a named type whose
+// content is one of these, or ANOTHER placeholder whose own bound is —
+// to any depth of them. A typed container, a record, a class, a
+// function shape or a surface in between ends the reach: each asks the
+// placeholder about a PART of the value, and a value has finitely many
+// parts. A newtype of the placeholder ends it too: a newtype is asked by
+// its tag alone. seen holds the nodes whose content is already read.
+func boundReachesParam(bound Value, param *Type, seen map[*Type]bool) bool {
+	switch {
+	case IsDisjunct(&bound):
+		di, _ := AsDisjunct(bound)
+		for i := range di.Alternatives {
+			if boundReachesParam(di.Alternatives[i], param, seen) {
+				return true
+			}
+		}
+	case IsNegation(bound):
+		ni, _ := AsNegation(bound)
+		return boundReachesParam(ni.Inner, param, seen)
+	case IsBareTypeNode(&bound):
+		node := NodeOf(&bound)
+		if node.Equal(param) {
+			return true
+		}
+		if seen[node] {
+			return false
+		}
+		seen[node] = true
+		if g, ok := node.Behavior().(*genParamUnifier); ok {
+			return g.param.HasBound && boundReachesParam(g.param.Bound, param, seen)
+		}
+		if body, ok := bound.TypeBody(); ok {
+			return boundReachesParam(body, param, seen)
+		}
+	}
+	return false
+}
+
+// boundCycle is the refusal of a bound that cannot be attached to param's
+// placeholder node: reaches says which of the two reasons holds (see
+// AttachGenBound). An unnamed type — `(refine T)` — renders as nothing,
+// so the bound is named only when it has a name to give.
+func boundCycle(r *Registry, p GenParam, reaches bool) error {
+	text := p.Bound.String()
+	if text != "" {
+		text = " " + text
+	}
+	if reaches {
+		return r.BoruErrorHintAt("bound_cycle",
+			fmt.Sprintf("gen: parameter %s: its bound%s reaches %s itself", p.Name, text, p.Name), "gen",
+			"a bound may hold its parameter inside a container, a record, a class or a function shape — "+
+				"(T extends [:T]) — where each step takes a part of the value; the parameter itself, "+
+				"a union with it or a complement of it asks the same question of the same value without end",
+			p.Pos)
+	}
+	return r.BoruErrorHintAt("bound_cycle",
+		fmt.Sprintf("gen: parameter %s: its bound%s is a type under %s", p.Name, text, p.Name), "gen",
+		"a parameter is placed under its bound in the type lattice; "+
+			"a bound that is already under the parameter would make the parameter its own ancestor",
+		p.Pos)
+}
+
 // AttachGenBound finalises a provisionally-minted placeholder node
 // once its gen-list entry has evaluated: the bound/default land on the
 // unifier, and the node reparents at the bound's node when the bound
 // denotes one (D9 — so a surface-bounded placeholder's parent chain
 // reaches the surface). Safe pre-publication: while the gen list is
 // still being walked nothing outside it holds the node.
-func AttachGenBound(r *Registry, node *Type, p GenParam) {
+//
+// Two bounds are refused with bound_cycle, and the node is left as it
+// was minted (NUR498). A placeholder asks its bound whether it admits a
+// value. A bound that REACHES the placeholder with no container in
+// between (boundReachesParam) asks it back about the same value, a
+// question with no end: the walk overflowed the Go stack, which ends the
+// process. And a bound whose node is UNDER the placeholder — a newtype
+// of it — would make the lattice's parent chain a cycle, which every
+// ancestor walk then follows for ever.
+func AttachGenBound(r *Registry, node *Type, p GenParam) error {
+	var parent *Type
+	if p.HasBound {
+		if boundReachesParam(p.Bound, node, map[*Type]bool{}) {
+			return boundCycle(r, p, true)
+		}
+		if bn := boundNode(p.Bound); bn != nil {
+			if parent = NodeOf(bn); parent.ConformsTo(node) {
+				return boundCycle(r, p, false)
+			}
+		}
+	}
 	if g, ok := node.Behavior().(*genParamUnifier); ok {
 		g.param = p
 	}
-	if p.HasBound {
-		if bn := boundNode(p.Bound); bn != nil {
-			node.SetParent(NodeOf(bn))
-		}
+	if parent != nil {
+		node.SetParent(parent)
 	}
+	return nil
 }
 
 // IsTypeParamNode reports whether t is a minted type-parameter

@@ -217,7 +217,6 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR495](#nur495) | An optional parameter typed by a union keeps only the union's first alternative: `def f fn [[n:(Integer tor String tor None)] [Any] [n]]` takes `5`, and `f "a"` is `[0, "a"]` — the String finds only the signature that omits the parameter, which answers the Integer base value and leaves the String where it was | the Lean specification's model of the function-spec reader's pair, against core/go and the shipped words (2026-11-29) |
 | [NUR496](#nur496) | A parameter of an options or a record type means one thing with a name and another without: `def Op (make Options {a:1 b:"x"}) ; def f fn [[o:Op] [Any] [o]] ; f {a:5}` is `{a:5 b:'x'}` where `def g fn [[Op] [Any] []] ; g {a:5}` is `{a:5}`; and with `def R (refine Record [{a:Integer} {b:String}])`, `def f fn [[m:R][Any]["hit"]]` takes `{a:5 b:"x"}` where `def g fn [[R][Any Any]["hit"]]` refuses it | the Lean specification's model of a parameter's slot, against core/go and the shipped words (2026-11-29) |
 | [NUR497](#nur497) | A parameter declared `Options` takes what is not an `Options`, and a return declared `Options` refuses it: `def f fn [[o:Options] [Options] [o]] ; f {a:5}` is `type_error: expected Options, got Map`; the slot also takes a type written out — `(refine Record [{a:Integer}])`, `{:Integer}`, `(make Options {a:1})` — and refuses the same types under a name, a named options type among them | the Lean specification's model of a parameter's slot, against core/go and the shipped words (2026-11-29) |
-| [NUR498](#nur498) | CRASH: a type parameter whose bound reaches the parameter itself with no container in between — the parameter, a union or a complement of it — ends the process: `def B gen [(T extends (T tor Integer))] refine Record [{a:T}] ; B of [Integer]`, `def f gen [(T extends (tnot T))] fn [[x:T] [Any] [x]] ; f 5` and `def f gen [(T extends T)] fn [[x:T] [Any] [x]] ; f 5` are a Go `fatal error: stack overflow` (exit 2, no boru error), where `(T extends [:T])` answers | the Lean specification's work on F-bounds, against core/go and the shipped words (2026-11-29) |
 | [NUR499](#nur499) | The names a macro's hygiene gives its binders are numbered in a different order from run to run: with `def m (macro [[a] [quote [def t 7 def u 8 def v 9 def w 1]]])`, `macroexpand (m 5)` prints `def tmp$g1 7 def tmp$g2 8 …` in one run and `def tmp$g3 7 def tmp$g4 8 …` in the next, and after `m 5` the name `tmp$g1` is bound to 7, 8, 9 or 1 | the Lean specification's work on macros, against core/go and the shipped words (2026-11-29) |
 | [NUR500](#nur500) | A list or map literal written in a macro's template is not the literal it is in the expansion — it is rebuilt plain: never evaluated (`def m (macro [[a] [quote [def t 1 [t t]]]]) ; m 0` is `[word(tmp$g1) word(tmp$g1)]`, where `def t 1 ; [t t]` is `[1 1]`), and untyped (`[:Integer]` in a template is `[]`), where the same literal handed in as an operand is evaluated and keeps its type | the Lean specification's model of macros, against core/go and the shipped words (2026-11-29) |
 | [NUR501](#nur501) | CRASH: a macro that applies itself inside an escape ends the process — `def m (macro [[a] [quote [unquote (m 1)]]]) ; m 1` is a Go `fatal error: out of memory` (exit 2, no boru error), where a macro that expands to a call of itself (`[m unquote a]`) and a function that calls itself are `evaluation_limit` | the Lean specification's model of macros, against core/go and the shipped words (2026-11-29) |
@@ -257,6 +256,10 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR538](#nur538) | Concurrent branches that call a function of the same module run on that module's ONE registry: a fork isolates a branch from its parent and its siblings, but a function runs where it was defined — three `TimeUtil.await` branches calling one module's function are 299 data-race reports under the race detector (the module registry's engine pool, tape, args stack, def table and context stack, written from three goroutines) | the nesting count that closed NUR528: checking whose goroutine a count shared between registries belongs to (2026-12-04), against lang/go under `-race` |
 | [NUR539](#nur539) | The context written into a store it holds, or into itself through an older handle, IS written — the refusal of a store written into itself (`store_cycle`) reads layers, and each of those is another layer than the one written — and from then on the context holds itself and loses its writes: after `(context dot __sys dot fs) set s (context)`, `context set q 1 end context has 'q'` is `false`, and so it is after `def c (context) end do [ context set me c ]` | the refusal that closed NUR527: measuring which writes of a store into a store it reaches (2026-12-04), through the shipped words and core/go |
 | [NUR540](#nur540) | A store prints as Go's dump of ONE of its layers, heap addresses among it: after `context set a 1 end context set b 2`, `(context)` — and `canon` of it, an interpolation of it, a diagnostic that shows it — is `Store(&{Ideal/Store map[b:2] map[] 0x17bc93365ec0 <nil> })`: the last write alone, and another text every run | the same measuring (2026-12-04), against the CLI; the Lean specification states no print of a store for this reason |
+| [NUR541](#nur541) | A type defined inside a map literal's member is refused by the check pass, where the program runs: `{u:(def L Integer end 1)}` is `{u:1}` under `--no-check` and a `type_error` (`name part "L" … conflicts with an existing type name`) under the check — the top-frame constant fold runs the member twice and a type's name stays reserved after its binding is rolled back (NUR418). A list member, and a member with an effect, are not folded and pass | Pending — proposed: resolve by fix |
+| [NUR542](#nur542) | `tany []` answers `Never` and `tall []` answers `Any` — the identities of their folds — where `boru describe` says of each "Errors on an empty list"; no row pins either | Pending — the maintainer's to rule |
+| [NUR543](#nur543) | An error a constructor word raises while `def` collects it is positioned at the `def`: `def X gen [T T] …` points at `def`, `def X (gen [T T] …)` at `gen`; and `gen_without_constructor` has no position in either form | Pending — proposed: resolve by fix |
+| [NUR544](#nur544) | A name read as a map literal's member at the top of a program is reported `unused_def`: `def n 3 end def m {u:n} end m` warns that `n` is never used, where the list `[n]` and a map inside a function body do not — the top-frame constant fold reads the name with the check pass off | Pending — proposed: resolve by fix |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -6267,85 +6270,6 @@ convention and the return check consults the same `SigTypeMatches`.
 
 ---
 
-## NUR498 — a bound that reaches its own parameter with no container in between ends the process {#nur498}
-
-**Status:** Pending · **Recorded:** 2026-11-29 · measured through the shipped words · CRASH (a Go `fatal error: stack overflow`, which no `recover` catches: the process exits 2 with a runtime dump and no boru error)
-
-**Rule:** a program's mistake is a boru error (ADR-005: record, never
-panic), and `gen` says a bound may name its own parameter: each entry is
-"evaluated with THIS parameter's placeholder pre-bound, so F-bounded
-constraints (`(T extends Container of [T])`) and later-parameter
-references to earlier ones work without special casing"
-(`basic/go/native_type_gen.go` `GenHandler`).
-
-**Divergence:** a placeholder is a member-test that asks its bound
-(`core/go/generics.go` `genParamUnifier.matchR`: with a bound that is
-not one node, `unifyWithin(v, g.param.Bound, r)`). Where the bound is a
-UNION with the placeholder among its alternatives, unifying a candidate
-with the union tries the placeholder alternative, which asks the bound,
-which is the union again — `unifyDisjunct` → `unifyTypeParam` → `isR` →
-`matchR` → `unifyWithin` → `unifyDisjunct` … — with nothing that
-remembers the question is already being asked. A COMPLEMENT of the
-placeholder regresses the same way, and so does the placeholder as its
-own bound (`T extends T`), and any nesting of the three. The definition
-is accepted; what
-asks the bound ends the process — `of`'s argument check, `make`'s, and
-a generic function's call:
-
-```
-def B gen [(T extends (T tor Integer))] refine Record [{a:T}]
-"defined"                              → defined
-B of [Integer]                         → runtime: goroutine stack exceeds 1000000000-byte limit
-                                         fatal error: stack overflow          (exit status 2)
-B of [String]                          → the same
-make B {a:5}                           → the same
-def f gen [(T extends (T tor Integer))] fn [[x:T] [Any] [x]]
-f "x"                                  → the same
-f 5                                    → 5
-
-def B gen [(T extends (tnot T))] refine Record [{a:T}]
-B of [[:String]]                       → the same
-B of [Integer]                         → record{a:Integer}
-make B {a:5}                           → {a:5}
-def f gen [(T extends (tnot T))] fn [[x:T] [Any] [x]]
-f 5                                    → fatal error: stack overflow
-f "x"                                  → the same
-
-def B gen [(T extends T)] refine Record [{a:T}]
-B of [Integer]                         → the same
-def f gen [(T extends T)] fn [[x:T] [Any] [x]]
-f 5                                    → the same
-```
-
-Which arguments end the process and which answer follows no rule a
-program can see: under the union `of [Integer]` overflows and the
-function's `f 5` answers; under the complement it is the other way
-round. A bound that holds its parameter inside a typed container
-answers every question put to it:
-
-```
-def B gen [(T extends [:T])] refine Record [{a:T}]
-B of [List]                            → record{a:List}
-B of [Integer]                         → constraint_violation: … does not satisfy its bound [:T]
-```
-
-No corpus row pins it: a row that ends the process ends the runner. The
-Lean specification names the shape (`Generic.lean` `reachesUnguarded`:
-the parameter, or a union or a complement that reaches it, to any
-depth) and does not ask such a bound — its `gen` answers `unmodelled` —
-where a bound that holds its parameter inside a typed container is
-specified (`Theorems/Generic.lean`
-`nur498_a_bound_that_reaches_its_parameter_unguarded_is_not_asked`).
-
-**Proposed verdict:** resolve by fix — the bound walk remembers the
-(candidate, placeholder) pairs it is in the middle of, and a pair met
-again inside itself is not a member by that path (the least fixed
-point: `T tor Integer` is then `Integer`; `tnot T` has none, and is
-refused where it is declared). Whatever the rule chosen, the answer is
-a boru error or a type, not the end of the process.
-
----
-
 ## NUR499 — the names a macro's hygiene gives its binders are numbered in a different order from run to run {#nur499}
 
 **Status:** Pending · **Recorded:** 2026-11-29 · measured through the shipped words · silent (the same program prints different text, and binds a name to different values, on different runs)
@@ -8207,3 +8131,150 @@ printed by a marker (NUR535, NUR539), with no address: `store<Store>{a:1
 b:2 …}`, as a class instance's print is. Whether `canon` of a store is
 then source that makes one is the maintainer's to rule: no word makes a
 store (NUR018).
+
+---
+
+## NUR541 — a type defined inside a map literal's member is refused by the check pass, where the program runs {#nur541}
+
+**Status:** Pending · **Recorded:** 2026-12-04 · measured on the CLI (lang/go) · loud (a `type_error` from the check pass, on a program whose run has none)
+
+**Rule:** the check pass reports as an error what the run would raise
+(core/go/CLAUDE.md, "Check-mode guaranteed-error mirrors"), and a
+definition made inside a container literal's member lasts as long as the
+member's evaluation: `{u:(def L Integer end 1)} end L` is
+`undefined word: L` after either kind of literal, and the name is free
+to be defined again.
+
+**Divergence:** at the top frame the check pass FOLDS a map member that
+is a computation by running it concretely, twice, in a throwaway
+sub-engine (`core/go/engine.go` `constFoldContainerVal`, from
+`autoEvalMapGroupMember` and the bare-value arm beside it), and rolls
+back what each run bound. A type's name is reserved as well as bound
+(NUR418), and the reservation is not rolled back, so the next run of the
+same member is refused its own name:
+
+```
+{u:(def L Integer end 1)}                      → {u:1}      (boru --no-check)
+                                               → check error: [boru/type_error]: type: name part "L" in "L" conflicts with an existing type name
+def m {u:(def L Integer end 1)} end m          → the same two answers
+def C class {u:(def L Integer end 1)} end 5    → 5, and the same check error
+def R refine Record [{u:(def L Integer end Integer)}] end R   → the same
+[(def L Integer end 1)]                        → [1], and check: 0 error(s)      (a list member is not folded)
+{u:(def L Integer end print "x" end 1)}        → check: 0 error(s)               (a member with an effect is not folded)
+{u:(def l 5 end 1)}                            → check: 0 error(s)               (a value's name is not reserved)
+```
+
+`boru run` and `boru -e` check first, so the program does not run at
+all without `--no-check`. The body of a function had the same fault and
+releases the reservations with its bindings
+(`check/go/carrier.go` `RunFnBodyOnce`, `ForgetTypePartsSince`); the fold
+does not. NUR544 is the fold's other fault. No spec row defines a type
+inside a member.
+
+**Proposed verdict:** resolve by fix — the fold's two runs release the
+type parts they reserved, as a function body's analysis does; and with
+NUR418 fixed (a part is reserved while a binding holds it) there is
+nothing left to release.
+
+---
+
+## NUR542 — `tany []` and `tall []` answer `Never` and `Any`, where their help says they are errors {#nur542}
+
+**Status:** Pending · **Recorded:** 2026-12-04 · measured on the CLI (lang/go) · silent (a type where the documentation promises an error)
+
+**Rule:** a word does what `boru describe` says it does. `tany`: "A
+single-element list returns that element unchanged. Errors on an empty
+list." `tall`: "Errors on an empty list or unifiable failure."
+(`lang/go/native/help/help_type.go`).
+
+**Divergence:** neither is an error. Each answers its fold's identity:
+
+```
+tany []            → Never          5 is (tany [])   → false
+tall []            → Any            5 is (tall [])   → true
+```
+
+and the check pass reports nothing for either. No spec row pins the
+empty list under either word, and REFERENCE.md does not say.
+
+**Proposed verdict:** the maintainer's to rule which is the rule. The
+identities are what the algebra gives — a union of nothing admits
+nothing, an intersection of nothing admits everything — and a program
+that builds a bound from a computed list is served by them; then the
+two help texts are wrong and two rows pin the answers. If an empty list
+is a mistake worth refusing, the words raise and the rows pin that.
+
+---
+
+## NUR543 — an error a constructor word raises while `def` collects it is positioned at `def`, and `gen_without_constructor` has no position {#nur543}
+
+**Status:** Pending · **Recorded:** 2026-12-04 · measured on the CLI (lang/go) · loud (the right error, pointing at the wrong token or at none)
+
+**Rule:** an error names the place it was raised: the `-->` line and the
+caret are the token of the word that refused (REFERENCE.md, "Errors").
+The constructor words — `gen`, `refine`, `class`, `enum` — may follow
+`def Name` with no group, and a group changes no meaning.
+
+**Divergence:** an error that carries no position of its own is given
+the position of the token the engine is stepping
+(`core/go/engine.go` `stampErrPos`, `currentPos`). A constructor word
+that runs inside `def`'s forward collection is stepped as part of
+`def`'s dispatch, so its error points at `def`; in a group it is its
+own step and points at itself:
+
+```
+def r 1 end def X gen [T T] refine Record [x:Integer]     → gen_error: gen: duplicate type parameter "T"   --> 1:13   (the `def`)
+def r 1 end def X (gen [T T] refine Record [x:Integer])   → the same error                                   --> 1:20   (the `gen`)
+def r 1 end def X gen [T] refine Record 5                 → gen_without_constructor: gen: parameter spec was not consumed by a type constructor   --> source position unknown
+def r 1 end def X (gen [T] refine Record 5)               → the same, source position unknown
+```
+
+The last two have no position in either form: the error is raised where
+the run ends with a parameter list still pending
+(`core/go/engine.go`, `core/go/generics.go`), and the `gen` that left it
+is not remembered. A `bound_cycle` carries its own position, the
+entry's, and is right in both forms.
+
+**Proposed verdict:** resolve by fix — a word run inside another's
+collection stamps its own token's position on the error it raises, as
+its grouped form does; and the pending parameter list keeps the
+position of the `gen` that made it, for `gen_without_constructor` to
+report.
+
+---
+
+## NUR544 — a name read as a map literal's member at the top of a program is reported as never used {#nur544}
+
+**Status:** Pending · **Recorded:** 2026-12-04 · measured on the CLI (lang/go) · loud (an `unused_def` warning on a definition the program reads)
+
+**Rule:** `unused_def` says a definition is never read
+(`core/go/check_state.go`: a name bound and not referenced before the
+check run ends). A list and a map are the two containers, and a member
+of either reads the name written in it.
+
+**Divergence:** at the top frame the check pass folds a map member to a
+constant by running it concretely in a throwaway sub-engine WITH THE
+CHECK PASS OFF (`core/go/engine.go` `constFoldContainerVal`: "The fold
+ran with the check pass OFF"), so a name the member reads is read where
+nothing counts the use. The fold already queues the function bodies it
+built, for the same reason (`noteFoldedFnBodies`, NUR105); it does not
+note the names it read:
+
+```
+def n 3
+def m {u:n}
+print m                                 → {"u": 3}
+                                        → check: 1:5: [warning] unused_def: def n is never used
+
+def n 3 end def m {u:(n add 1)} end m   → the same warning
+def n 3 end def m [n] end m             → check: 0 error(s), 0 warning(s)       (a list member)
+def n 3 end def f fn [[][Any][{u:n}]] end (f)   → check: 0 error(s), 0 warning(s)   (inside a body nothing is folded)
+```
+
+So the commonest shape of a configuration script — values named, then
+gathered into a map — warns on every name. NUR541 is the fold's other
+fault. No spec row pins the warning either way.
+
+**Proposed verdict:** resolve by fix — the fold notes a use for every
+name its expression reads, as it queues the function bodies it built;
+or the uses are counted where the member is written, before the fold.

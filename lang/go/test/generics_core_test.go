@@ -157,3 +157,71 @@ func TestGenMemoIdentity(t *testing.T) {
 		t.Errorf("memo identity: got %v", res)
 	}
 }
+
+// TestGenRefusesABoundThatReachesItsParameter pins NUR498's refusal
+// through the `gen` word. A parameter asks its bound whether it admits
+// a value; a bound that is the parameter, a union with it or a
+// complement of it asked the parameter back about the same value, and
+// that walk overflowed the Go stack — it ended the process, so no test
+// could hold the old behaviour. `gen` refuses such a bound where it is
+// declared, pops the placeholders it pushed, and leaves the next `gen`
+// as it was. The other half: a bound that holds its parameter inside a
+// container is declared, instantiated and asked as before.
+func TestGenRefusesABoundThatReachesItsParameter(t *testing.T) {
+	for _, tc := range []struct{ bound, detail string }{
+		{`T`, `gen: parameter T: its bound T reaches T itself`},
+		{`(T tor Integer)`, `gen: parameter T: its bound Integer tor T reaches T itself`},
+		{`(tnot T)`, `gen: parameter T: its bound tnot T reaches T itself`},
+		{`(tany [T Integer String])`, `reaches T itself`},
+		{`(def Looped (T tor Integer) Looped)`, `gen: parameter T: its bound Looped reaches T itself`},
+		{`(refine T)`, `gen: parameter T: its bound is a type under T`},
+		{`(def Under (refine T) end Under)`, `gen: parameter T: its bound Under is a type under T`},
+		// A parameter declared inside this one's entry may name this one in
+		// its own bound: the reach goes through that bound.
+		{`(def Inner gen [(U extends (T tor Integer))] refine Record [{u:(def LeakU U end U)}] end LeakU)`,
+			`gen: parameter T: its bound U reaches T itself`},
+	} {
+		err := genSteps(t, []string{`def B gen [(T extends ` + tc.bound + `)] refine Record [{a:T}]`})
+		if err == nil || !strings.Contains(err.Error(), "[boru/bound_cycle]") || !strings.Contains(err.Error(), tc.detail) {
+			t.Errorf("(T extends %s): want bound_cycle %q, got %v", tc.bound, tc.detail, err)
+		}
+	}
+
+	// The refusal is an ordinary error: `do` traps it, the placeholder is
+	// popped, the schema was never bound, and a later `gen` is unharmed.
+	res, err := runNativeSteps(t, nil, []string{
+		`def trapped (do [def B gen [(T extends (T tor Integer))] refine Record [{a:T}]])`,
+		`def C gen [(T extends ([:T] tor Integer))] refine Record [{a:T}]`,
+		`[(trapped dot code) (make (C of [Integer]) {a:5})]`,
+	})
+	if err != nil {
+		t.Fatalf("after a trapped refusal: %v", err)
+	}
+	if len(res) != 1 || res[0].String() != `[bound_cycle {a:5}]` {
+		t.Errorf("after a trapped refusal: got %v, want [bound_cycle {a:5}]", res)
+	}
+	for _, name := range []string{`T`, `B`} {
+		err = genSteps(t, []string{
+			`do [def B gen [(T extends (T tor Integer))] refine Record [{a:T}]]`,
+			name,
+		})
+		if err == nil || !strings.Contains(err.Error(), "undefined word") {
+			t.Errorf("a refused gen left %s bound (err=%v)", name, err)
+		}
+	}
+
+	// Not refused: the parameter inside a container, and a union whose
+	// alternative is a NEWTYPE of the parameter — a newtype is asked by
+	// its tag, so it asks nothing back.
+	res, err = runNativeSteps(t, nil, []string{
+		`def f gen [(T extends ([:T] tor Integer))] fn [[x:T] [Any] [x]]`,
+		`def g gen [(T extends ((refine T) tor Integer))] fn [[x:T] [Any] [x]]`,
+		`[(f 5) (f [[]]) (g 5) (do [f 'x'] dot code) (do [g 'x'] dot code)]`,
+	})
+	if err != nil {
+		t.Fatalf("a bound that holds its parameter: %v", err)
+	}
+	if len(res) != 1 || res[0].String() != `[5 [[]] 5 signature_error signature_error]` {
+		t.Errorf("a bound that holds its parameter: got %v", res)
+	}
+}

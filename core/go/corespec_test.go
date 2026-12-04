@@ -1440,7 +1440,9 @@ func coreSpecGenParam(entry Value, seen map[string]bool, spec *GenSpecInfo, reg 
 	}
 	declared.Pos = entry.Pos()
 	declared.Node = p.Node
-	AttachGenBound(reg, declared.Node, declared)
+	if aerr := AttachGenBound(reg, declared.Node, declared); aerr != nil {
+		return GenParam{}, aerr
+	}
 	return declared, nil
 }
 

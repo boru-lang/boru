@@ -174,7 +174,9 @@ func GenHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Val
 			}
 			p.Pos = entry.Pos()
 			p.Node = prov.Node
-			AttachGenBound(r, p.Node, p)
+			if err := AttachGenBound(r, p.Node, p); err != nil {
+				return fail(err)
+			}
 			spec.Params = append(spec.Params, p)
 
 		default:

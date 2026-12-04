@@ -949,26 +949,53 @@ theorem an_f_bound_is_checked_at_instantiation :
      out (f ++ [w "f", .list [.int 1] false]) == "ERROR:signature_error") = true := by
   native_decide
 
-/-- NUR498. A BOUND THAT REACHES ITS OWN PARAMETER WITH NO CONTAINER IN
-    BETWEEN — the parameter itself, a union with it among the
-    alternatives, a complement of it, to any depth of the two — is a
-    question with no end: asking the bound asks the parameter, which
-    asks the bound. The kernel answers by overflowing its stack; the
-    specification does not ask it (`unmodelled`). A typed container in
-    between ends it. -/
-theorem nur498_a_bound_that_reaches_its_parameter_unguarded_is_not_asked :
+/-- A BOUND THAT COMES BACK TO ITS OWN PARAMETER IS REFUSED WHERE IT IS
+    DECLARED (`bound_cycle`). One that REACHES the parameter with no
+    container in between — the parameter itself, a union with it among
+    the alternatives, a complement of it, a named type whose content is
+    one of these, another parameter whose own bound is, to any depth of
+    them — is a question with no end: asking the bound asks the
+    parameter, which asks the bound. One whose node is UNDER the
+    parameter — a newtype of it — would make the parameter its own
+    ancestor. The kernel answered the first by overflowing its stack and
+    the second by never answering (NUR498, resolved); `gen` refuses both
+    before the bound is attached. A typed container in between ends the
+    reach, and so does a newtype among a union's alternatives: a newtype
+    is asked by its tag alone. -/
+theorem a_bound_that_comes_back_to_its_parameter_is_refused :
     (let t := param "T" 1
+     let u (bound : Value) : Value := .named (mintedPath TTypeParam "U" 2) (.typeParam "U" bound true)
+     let under : Value := .newtype (mintedPath fPath "" 3)
      let gen (bound : Value) := [Value.endMark, w "typeq", w "B", .openParen, w "genq", quot [entry "T" [w "extendsq", bound]],
                w "recq", quot [.map [("a", w "T")] false], .closeParen, .endMark, w "B"]
+     -- the reach
      Generic.reachesUnguarded fPath t &&
      Generic.reachesUnguarded fPath (.disjunct [t, tInt]) &&
+     Generic.reachesUnguarded fPath (.enumOf [tInt, t]) &&
      Generic.reachesUnguarded fPath (.negation t) &&
      Generic.reachesUnguarded fPath (.disjunct [tInt, .negation (.disjunct [tStr, t])]) &&
+     Generic.reachesUnguarded fPath (.named pairPath (.disjunct [t, tInt])) &&
+     Generic.reachesUnguarded fPath (u t) &&
+     Generic.reachesUnguarded fPath (u (.disjunct [t, tInt])) &&
+     Generic.reachesUnguarded fPath (.disjunct [tStr, u (.negation t)]) &&
+     -- and what ends it
      !Generic.reachesUnguarded fPath (.typedList t []) &&
      !Generic.reachesUnguarded fPath (.typedList (.disjunct [t, tInt]) []) &&
      !Generic.reachesUnguarded fPath (.disjunct [tInt, tStr]) &&
      !Generic.reachesUnguarded fPath (param "U" 2) &&
-     out (gen (.disjunct [w "T", tInt])) == "ERROR:unmodelled" &&
+     !Generic.reachesUnguarded fPath (u (.typedList t [])) &&
+     !Generic.reachesUnguarded fPath (.named pairPath (.record [("a", t)])) &&
+     !Generic.reachesUnguarded fPath (.disjunct [under, tInt]) &&
+     -- a bound under the parameter
+     Generic.boundUnder fPath under &&
+     Generic.boundUnder fPath (.newtype (mintedPath (mintedPath fPath "" 3) "" 4)) &&
+     !Generic.boundUnder fPath tInt &&
+     !Generic.boundUnder fPath (param "U" 2) &&
+     !Generic.boundUnder fPath (.disjunct [under, tInt]) &&
+     !Generic.boundUnder fPath (.typedList t []) &&
+     -- through the machine
+     out (gen (w "T")) == "ERROR:bound_cycle" &&
+     out (gen (.disjunct [w "T", tInt])) == "ERROR:bound_cycle" &&
      out (gen (.typedList (w "T") [])) == "B") = true := by
   native_decide
 

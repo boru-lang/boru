@@ -577,7 +577,17 @@ registry, and the HOWTO is corrected.
   than the one written is still written, holds itself from then on and
   loses its later writes. That is NUR539, found here and left for a
   ruling with NUR526, whose root it shares.
-- NUR498: refuse the bound that reaches itself (ruling 4).
+- NUR498 (done): a type parameter's bound that comes back to the
+  parameter is refused where it is declared, with `bound_cycle`, before
+  anything is attached (ruling 4). Two shapes. A bound that reaches the
+  parameter with nothing in between — the parameter itself, a union with
+  it, a complement of it, a named type that is one of these, another
+  parameter bounded by one — is a question with no end, and the kernel
+  overflowed its stack where the bound was asked. A bound that is a type
+  under the parameter — a newtype of it — made the parameter its own
+  ancestor, and the walk up never returned. A container, a record, a
+  class or a function shape in between ends the reach, so
+  `(T extends [:T])` is asked as it was (`core/go/generics.go`).
 - NUR535–537, found by probing around the first and part of the same
   item: a value nested very deep, or one that holds itself, ends the
   process in the Go functions that walk it; a sandbox may run a sandbox
@@ -800,7 +810,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | `deps-1` | Dependency pass 1 (§9) | `govulncheck` on the `boru` binary: 0 reachable |
 | `corpus-skip` | Tests that read beyond their module skip outside the repository; the lane that tests each module from a module cache (§8) | `go test` of each module from a module cache passes |
 | `bridge` | The Go bridge (NUR532) | the record's table gives lists, maps and numbers, or an error; 200 calls, one key order |
-| `no-crash` | The process-ending programs — NUR528, NUR498, NUR527, and NUR535–537, which probing around the first found — and the survival lane. In slices: nested evaluation (NUR528, done); the store (NUR527, done); the bound; sandboxes, imports and the value walkers; the lane | each is a boru error; the lane runs daily |
+| `no-crash` | The process-ending programs — NUR528, NUR498, NUR527, and NUR535–537, which probing around the first found — and the survival lane. In slices: nested evaluation (NUR528, done); the store (NUR527, done); the bound (NUR498, done); sandboxes, imports and the value walkers; the lane | each is a boru error; the lane runs daily |
 | `lib-docs` | Package comments, module READMEs, `Example` tests, the concurrency paragraph — for the modules that exist, and with each new module as it lands | pkg.go.dev would render each module; examples run in CI |
 
 **The kernel**

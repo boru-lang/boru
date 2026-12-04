@@ -980,9 +980,16 @@ instantiation. Bounds constrain parameters with `extends`
 (`T extends C` inside angles); membership is the ordinary `is`
 test, so lattice types, predicate refinements, disjunctions, and
 **surfaces** all work as bounds, and violations reject at dispatch
-and instantiation (`constraint_violation`). Defaults are declared
-with `=` in angle form (`(T default D)` canonically) and may
-reference earlier parameters:
+and instantiation (`constraint_violation`). A bound may hold its
+own parameter inside a container, a record, a class or a function
+shape — `(T extends [:T])` — where each step of the test takes a
+part of the value. A bound that comes back to its parameter with
+nothing in between — the parameter itself, a union with it, a
+complement of it, a named type that is one of these, another
+parameter bounded by one — or that is a type under it
+(`(T extends (refine T))`) is refused where it is declared
+(`bound_cycle`). Defaults are declared with `=` in angle form
+(`(T default D)` canonically) and may reference earlier parameters:
 
 ```
 def Sorted<T extends Number> class {items:[:T]}
@@ -3020,6 +3027,7 @@ reads `e.code`, `e.message`, and any payload keys (`e.got`), and
 | `extend_conflict` | Two different modules transplanted the same signature tuple onto one word at import. |
 | `extend_owner` | A word extension's signature carries no nominal argument type the extending scope owns — anchor it with a type this scope mints (`refine` / `class`), or pick a name that isn't already a core word. |
 | `constraint_violation` | A generic type argument does not satisfy its `extends` bound. |
+| `bound_cycle` | A generic parameter's `extends` bound comes back to the parameter itself — `(T extends T)`, `(T extends (T tor Integer))`, `(T extends (refine T))`. Raised where the parameter is declared; nothing is defined. |
 | `arity_mismatch` | `of` received the wrong number of type arguments (defaults fill only the tail). |
 | `unbound_param` | A generic parameter could not be inferred and has no default. |
 | `gen_without_constructor` | A `gen [...]` was never consumed by a type constructor. |
