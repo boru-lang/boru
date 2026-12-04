@@ -100,7 +100,7 @@ func TestW8ExpandNonListTemplate(t *testing.T) {
 
 func TestW8CollectBindersNestedNilMap(t *testing.T) {
 	set := map[string]bool{}
-	collectBindersNested(w8nilMap(), set) // nil-map guard: returns without touching set
+	collectBindersNested(new(depthWalk), w8nilMap(), set) // nil-map guard: returns without touching set
 	if len(set) != 0 {
 		t.Fatalf("nil map contributed binders: %v", set)
 	}

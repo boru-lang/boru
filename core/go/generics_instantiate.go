@@ -46,8 +46,8 @@ const genMemoPrefix = "__gen:"
 // canonTypeArg renders one instantiation argument canonically for a
 // message: canonTypeArgStrict, with the marker for an argument nested past
 // MaxValueDepth.
-func canonTypeArg(arg Value) string {
-	s, err := canonTypeArgStrict(arg)
+func canonTypeArg(w *depthWalk, arg Value) string {
+	s, err := canonTypeArgStrict(w, arg)
 	if err != nil {
 		return valueTooDeepText
 	}
@@ -55,12 +55,14 @@ func canonTypeArg(arg Value) string {
 }
 
 // canonTypeArgStrict renders one instantiation argument canonically for the
-// memo key and the instantiation node's display name. A named node
-// renders by name; everything else by its canon — and an argument nested
-// past MaxValueDepth has none: the marker every such value shares would
-// make one instantiation of them all, so it is the `evaluation_limit`
+// memo key and the instantiation node's display name, on from the depth the
+// walk w has reached (renderWithin): an instantiation reached from another's
+// body renders its arguments a level below the reference to it. A named
+// node renders by name; everything else by its canon — and an argument
+// nested past MaxValueDepth has none: the marker every such value shares
+// would make one instantiation of them all, so it is the `evaluation_limit`
 // error.
-func canonTypeArgStrict(arg Value) (string, error) {
+func canonTypeArgStrict(w *depthWalk, arg Value) (string, error) {
 	// A NAMED argument evaluates to its minted node (the Stage 2 flip);
 	// canonicalise by its recorded declaration content so the named
 	// refinement and its inline spelling instantiate identically —
@@ -75,7 +77,8 @@ func canonTypeArgStrict(arg Value) (string, error) {
 	if node := typeArgNode(arg); node != nil && node.Name() != "" {
 		return node.Name(), nil
 	}
-	return CanonValueStrict(arg)
+	rw := renderWithin(w)
+	return rw.endStrict(rw.canonBody(arg))
 }
 
 // typeArgNode returns the lattice node a type argument denotes, when
@@ -97,18 +100,20 @@ func typeArgNode(arg Value) *Type {
 
 // containsTypeParam reports whether v (a type value) still references
 // a placeholder — the F-bound / Self-recursion shape whose
-// instantiation must be deferred (GenInstRef, D5).
-func containsTypeParam(v Value) bool {
+// instantiation must be deferred (GenInstRef, D5). It walks v on w, a
+// component a level down: past MaxValueDepth the answer is no and w is
+// over, which the caller reads (instantiateSchema).
+func containsTypeParam(w *depthWalk, v Value) bool {
 	if IsBareTypeNode(&v) {
 		return IsTypeParamNode(&v) || IDOf(&v) == IDOf(TSelf)
 	}
 	if IsGenInstRef(v) {
 		ref, _ := AsGenInstRef(v)
-		if containsTypeParam(ref.Head) {
+		if w.containsTypeParamIn(ref.Head) {
 			return true
 		}
 		for _, a := range ref.Args {
-			if containsTypeParam(a) {
+			if w.containsTypeParamIn(a) {
 				return true
 			}
 		}
@@ -119,7 +124,7 @@ func containsTypeParam(v Value) bool {
 		ri, _ := AsRecordType(v)
 		for _, k := range ri.Fields.Keys() {
 			fv, _ := ri.Fields.Get(k)
-			if containsTypeParam(fv) {
+			if w.containsTypeParamIn(fv) {
 				return true
 			}
 		}
@@ -127,7 +132,7 @@ func containsTypeParam(v Value) bool {
 		oi, _ := AsClassType(v)
 		for _, k := range oi.Fields.Keys() {
 			fv, _ := oi.Fields.Get(k)
-			if containsTypeParam(fv) {
+			if w.containsTypeParamIn(fv) {
 				return true
 			}
 		}
@@ -137,17 +142,17 @@ func containsTypeParam(v Value) bool {
 		// build time) cannot be classified without bindings; defer
 		// detection stays literal-only and the word substitutes by
 		// name at instantiation.
-		return containsTypeParam(ci.Child)
+		return w.containsTypeParamIn(ci.Child)
 	case IsDisjunct(&v):
 		di, _ := AsDisjunct(v)
 		for _, alt := range di.Alternatives {
-			if containsTypeParam(alt) {
+			if w.containsTypeParamIn(alt) {
 				return true
 			}
 		}
 	case IsNegation(v):
 		ni, _ := AsNegation(v)
-		return containsTypeParam(ni.Inner)
+		return w.containsTypeParamIn(ni.Inner)
 	case v.Parent() != nil && v.Parent().Equal(TFnUndef):
 		if fi, ok := v.Data().(FnUndefInfo); ok {
 			for _, sig := range fi.Sigs {
@@ -155,7 +160,7 @@ func containsTypeParam(v Value) bool {
 					if p.Type != nil && (IsTypeParamNode(p.Type) || IDOf(p.Type) == IDOf(TSelf)) {
 						return true
 					}
-					if p.Pattern != nil && containsTypeParam(*p.Pattern) {
+					if p.Pattern != nil && w.containsTypeParamIn(*p.Pattern) {
 						return true
 					}
 				}
@@ -170,13 +175,44 @@ func containsTypeParam(v Value) bool {
 	return false
 }
 
+// containsTypeParamIn tests a component of the type the walk is at, a
+// level down.
+func (w *depthWalk) containsTypeParamIn(v Value) bool {
+	if !w.enter() {
+		return false
+	}
+	defer w.leave()
+	return containsTypeParam(w, v)
+}
+
 // SubstituteTypeParams rewrites v with every placeholder reference
 // replaced per bindings (parameter name → concrete type argument).
 // Generalises SubstituteSelf across the type-shape kinds a schema body
 // can carry. selfNode, when non-nil, is the in-flight instantiation
 // node `Self` references resolve to (D5 — the knot-tying for
 // recursive schemas).
+//
+// It walks v, a component a level down, on a count (value_depth.go), and a
+// reference to another instantiation instantiates it on the same count: a
+// body nested past MaxValueDepth, or a recursion through instantiations
+// that deep, is the evaluation_limit refusal (ValueTooDeep), unwrapped.
 func SubstituteTypeParams(r *Registry, v Value, bindings map[string]Value, selfNode *Type) (Value, error) {
+	var w depthWalk
+	return substituteTypeParams(&w, r, v, bindings, selfNode)
+}
+
+// substituteIn substitutes in a component of the type the walk is at, a
+// level down.
+func (w *depthWalk) substituteIn(r *Registry, v Value, bindings map[string]Value, selfNode *Type) (Value, error) {
+	if !w.enter() {
+		return Value{}, ValueTooDeep("")
+	}
+	defer w.leave()
+	return substituteTypeParams(w, r, v, bindings, selfNode)
+}
+
+// substituteTypeParams is SubstituteTypeParams on the walk w.
+func substituteTypeParams(w *depthWalk, r *Registry, v Value, bindings map[string]Value, selfNode *Type) (Value, error) {
 	// A RAW WORD naming a parameter: positions the field-type resolver
 	// does not reach (a typed-list/map CHILD like `[:T]` stays a Word
 	// at schema-build time) substitute by name here. Words naming
@@ -212,13 +248,13 @@ func SubstituteTypeParams(r *Registry, v Value, bindings map[string]Value, selfN
 	// Deferred instantiation (Self of [T], nested X of [T]).
 	if IsGenInstRef(v) {
 		ref, _ := AsGenInstRef(v)
-		head, err := SubstituteTypeParams(r, ref.Head, bindings, selfNode)
+		head, err := w.substituteIn(r, ref.Head, bindings, selfNode)
 		if err != nil {
 			return Value{}, err
 		}
 		args := make([]Value, len(ref.Args))
 		for i, a := range ref.Args {
-			sa, err := SubstituteTypeParams(r, a, bindings, selfNode)
+			sa, err := w.substituteIn(r, a, bindings, selfNode)
 			if err != nil {
 				return Value{}, err
 			}
@@ -232,19 +268,19 @@ func SubstituteTypeParams(r *Registry, v Value, bindings map[string]Value, selfN
 		if IsBareTypeNode(&head) {
 			hn := NodeOf(&head)
 			if sinfo, ok := SchemaInfoOf(hn); ok {
-				return InstantiateSchema(r, sinfo, args)
+				return instantiateSchema(w, r, sinfo, args)
 			}
 			if hn != nil && selfNode != nil && IDOf(hn) == IDOf(selfNode) {
 				// Self resolved to the in-flight node and the schema
 				// payload is reachable through its parent (the schema).
 				if sinfo, ok := SchemaInfoOf(hn.Parent()); ok {
-					return InstantiateSchema(r, sinfo, args)
+					return instantiateSchema(w, r, sinfo, args)
 				}
 				return NewTypeLiteral(selfNode), nil
 			}
 		}
 		if sinfo, err := AsTypeSchema(head); err == nil {
-			return InstantiateSchema(r, sinfo, args)
+			return instantiateSchema(w, r, sinfo, args)
 		}
 		return Value{}, fmt.Errorf("of: head does not resolve to a generic schema (got %s)", head.String())
 	}
@@ -255,7 +291,7 @@ func SubstituteTypeParams(r *Registry, v Value, bindings map[string]Value, selfN
 		fields := NewOrderedMap()
 		for _, k := range ri.Fields.Keys() {
 			fv, _ := ri.Fields.Get(k)
-			sv, err := SubstituteTypeParams(r, fv, bindings, selfNode)
+			sv, err := w.substituteIn(r, fv, bindings, selfNode)
 			if err != nil {
 				return Value{}, err
 			}
@@ -268,7 +304,7 @@ func SubstituteTypeParams(r *Registry, v Value, bindings map[string]Value, selfN
 		fields := NewOrderedMap()
 		for _, k := range oi.Fields.Keys() {
 			fv, _ := oi.Fields.Get(k)
-			sv, err := SubstituteTypeParams(r, fv, bindings, selfNode)
+			sv, err := w.substituteIn(r, fv, bindings, selfNode)
 			if err != nil {
 				return Value{}, err
 			}
@@ -280,7 +316,7 @@ func SubstituteTypeParams(r *Registry, v Value, bindings map[string]Value, selfN
 
 	case IsTypedList(&v):
 		ci, _ := AsChildType(v)
-		child, err := SubstituteTypeParams(r, ci.Child, bindings, selfNode)
+		child, err := w.substituteIn(r, ci.Child, bindings, selfNode)
 		if err != nil {
 			return Value{}, err
 		}
@@ -288,7 +324,7 @@ func SubstituteTypeParams(r *Registry, v Value, bindings map[string]Value, selfN
 
 	case IsTypedMap(&v):
 		ci, _ := AsChildType(v)
-		child, err := SubstituteTypeParams(r, ci.Child, bindings, selfNode)
+		child, err := w.substituteIn(r, ci.Child, bindings, selfNode)
 		if err != nil {
 			return Value{}, err
 		}
@@ -298,7 +334,7 @@ func SubstituteTypeParams(r *Registry, v Value, bindings map[string]Value, selfN
 		di, _ := AsDisjunct(v)
 		alts := make([]Value, len(di.Alternatives))
 		for i, alt := range di.Alternatives {
-			sa, err := SubstituteTypeParams(r, alt, bindings, selfNode)
+			sa, err := w.substituteIn(r, alt, bindings, selfNode)
 			if err != nil {
 				return Value{}, err
 			}
@@ -308,7 +344,7 @@ func SubstituteTypeParams(r *Registry, v Value, bindings map[string]Value, selfN
 
 	case IsNegation(v):
 		ni, _ := AsNegation(v)
-		inner, err := SubstituteTypeParams(r, ni.Inner, bindings, selfNode)
+		inner, err := w.substituteIn(r, ni.Inner, bindings, selfNode)
 		if err != nil {
 			return Value{}, err
 		}
@@ -335,7 +371,7 @@ func SubstituteTypeParams(r *Registry, v Value, bindings map[string]Value, selfN
 					np.Type = nt
 				}
 				if p.Pattern != nil {
-					sp, err := SubstituteTypeParams(r, *p.Pattern, bindings, selfNode)
+					sp, err := w.substituteIn(r, *p.Pattern, bindings, selfNode)
 					if err != nil {
 						return Value{}, err
 					}
@@ -395,14 +431,33 @@ func substituteParamNode(r *Registry, t *Type, bindings map[string]Value, selfNo
 // Args that still carry placeholders (inside another schema's body —
 // F-bounds, Self recursion) defer: the result is a GenInstRef resolved
 // at the enclosing instantiation.
+//
+// The args, their bounds and canons, and the body are walked on one count
+// (value_depth.go), and an instantiation the body reaches runs on the same
+// count, a level below the reference to it: args nested past MaxValueDepth,
+// or a recursion through instantiations that deep, is the evaluation_limit
+// refusal (ValueTooDeep), passed up as it is — said once, not once an
+// instantiation — and each in-flight node is retired. Before the count, a
+// schema whose body instantiated itself at a bigger argument (`Self of
+// [[T]]`) recursed with no end (NUR474, NUR535).
 func InstantiateSchema(r *Registry, info *TypeSchemaInfo, args []Value) (Value, error) {
+	var w depthWalk
+	return instantiateSchema(&w, r, info, args)
+}
+
+// instantiateSchema is InstantiateSchema on the walk w.
+func instantiateSchema(w *depthWalk, r *Registry, info *TypeSchemaInfo, args []Value) (Value, error) {
 	if info == nil || info.Type == nil {
 		return Value{}, fmt.Errorf("of: schema has no minted node (declare it with def)")
 	}
 
 	// Deferred path: placeholders in the args.
 	for _, a := range args {
-		if containsTypeParam(a) {
+		found := containsTypeParam(w, a)
+		if err := w.refused(""); err != nil {
+			return Value{}, err
+		}
+		if found {
 			return NewGenInstRef(GenInstRef{Head: NewTypeLiteral(info.Type), Args: args}), nil
 		}
 	}
@@ -424,8 +479,11 @@ func InstantiateSchema(r *Registry, info *TypeSchemaInfo, args []Value) (Value, 
 		case i < len(args):
 			arg = args[i]
 		case p.HasDefault:
-			d, err := SubstituteTypeParams(r, p.Default, bindings, nil)
+			d, err := substituteTypeParams(w, r, p.Default, bindings, nil)
 			if err != nil {
+				if IsValueTooDeep(err) {
+					return Value{}, err
+				}
 				return Value{}, fmt.Errorf("of: default for %s: %w", p.Name, err)
 			}
 			arg = d
@@ -444,17 +502,18 @@ func InstantiateSchema(r *Registry, info *TypeSchemaInfo, args []Value) (Value, 
 		// lattice folds in unifyInner handle the literal-vs-literal
 		// case).
 		if p.HasBound {
-			_, uerr := UnifyExplainR(p.Bound, arg, r)
+			_, uerr := unifyContinuing(w, r, p.Bound, arg)
 			if uerr.refused() {
 				// The argument and the bound nest together past
 				// MaxValueDepth: the bound is not decided (NUR535).
 				return Value{}, ValueTooDeep("")
 			}
 			if uerr != nil {
+				rw := renderWithin(w)
 				return Value{}, &BoruError{
 					Code: "constraint_violation",
 					Detail: fmt.Sprintf("of: type argument %s for parameter %s does not satisfy its bound %s",
-						canonTypeArg(arg), p.Name, CanonValue(p.Bound)),
+						canonTypeArg(w, arg), p.Name, rw.end(rw.canonBody(p.Bound))),
 					Row: p.Pos.Row, Col: p.Pos.Col,
 					Hint: "the bound was declared with `extends` at the schema's gen list",
 				}
@@ -467,9 +526,9 @@ func InstantiateSchema(r *Registry, info *TypeSchemaInfo, args []Value) (Value, 
 	// Memo lookup (const-interning pattern).
 	canonArgs := make([]string, len(full))
 	for i, a := range full {
-		c, err := canonTypeArgStrict(a)
+		c, err := canonTypeArgStrict(w, a)
 		if err != nil {
-			return Value{}, fmt.Errorf("of: %s: %w", schemaShortName(info), err)
+			return Value{}, err
 		}
 		canonArgs[i] = c
 	}
@@ -488,10 +547,15 @@ func InstantiateSchema(r *Registry, info *TypeSchemaInfo, args []Value) (Value, 
 	node := r.Types.MintType(displayName, info.Type)
 	r.Defs.PushType(key, node, NewTypeLiteral(node))
 
-	body, err := SubstituteTypeParams(r, info.Body, bindings, node)
+	body, err := substituteTypeParams(w, r, info.Body, bindings, node)
 	if err != nil {
 		r.Defs.Pop(key)
 		r.Types.Retire(node)
+		if IsValueTooDeep(err) {
+			// As it is: a wrapper at each instantiation would carry its
+			// name, which grows with the depth.
+			return Value{}, err
+		}
 		return Value{}, fmt.Errorf("of: %s: %w", displayName, err)
 	}
 

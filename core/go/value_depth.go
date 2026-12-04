@@ -34,9 +34,12 @@ import (
 // (unifyChain, unify.go). So do the walks of what a program can hand a fn as
 // code or as a pattern, both of which it can compute: a body's words and
 // local defs (fn_capture.go) and a signature's record pattern
-// (ResolveSigRecordFields). This package's other recursive walkers, and those
-// of the layers above, do not yet; NUR535 lists them and stays open until
-// they do.
+// (ResolveSigRecordFields, ResolveSigChildParam). So does every other
+// recursive walker in this package, found by an audit of its call graph — the
+// tests over a default or a const, the type-parameter substitution, a
+// macro's binders, the flattening of a union — or it is bounded by what
+// reaches it, and says so. The walkers of the layers above do not yet; NUR535
+// lists them and stays open until they do.
 //
 // A walk that stops, stops WHOLE. Carrying on past the limit — one marker
 // per refused value — would walk a value that holds itself twice

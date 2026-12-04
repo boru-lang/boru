@@ -357,7 +357,8 @@ the schema it stands in is instantiated. A field's value that is a
 call is written as a paren expression in an EVALUATED list — `recq [ {
 next: p( ofq Self [q T ] ) } ]` is `refine Record [{next:(Self of
 [T])}]`. NO ROW instantiates a schema whose body asks for itself with a
-GROWING argument (`Self of [[:T]]`): the kernel does not end (NUR474).
+GROWING argument (`Self of [[:T]]`): the kernel refuses it only at the
+value bound, about a minute and a half on (NUR474).
 `ofq Type [q B ]` is `Type of [B]` — what `B/t` and `Type<B>` are: the
 type of the TYPES under one bound, which reads as `B/t`. The handler
 reads the bound's NAME before its value, as the shipped one does: a

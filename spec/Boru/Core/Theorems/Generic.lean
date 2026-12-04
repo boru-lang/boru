@@ -467,9 +467,11 @@ theorem nur475_an_unnamed_schema_is_not_found_again :
 
 /-- NUR474, as the kernel has it — and here only as far as it can be
     stated: A SCHEMA WHOSE BODY INSTANTIATES ITSELF WITH A GROWING
-    ARGUMENT never ends in the kernel, which has no bound on the descent.
-    `Self of [[:T]]` asks for `G of [[:Integer]]`, which asks for `G of
-    [[:[:Integer]]]`, and so on. The model has a bound, and refuses. -/
+    ARGUMENT has no end. `Self of [[:T]]` asks for `G of [[:Integer]]`,
+    which asks for `G of [[:[:Integer]]]`, and so on. The kernel bounds
+    the descent only by the value bound (NUR535), and refuses with this
+    error about a minute and a half on. The model has a bound of its own
+    on the descent, and refuses at once. -/
 theorem nur474_a_growing_instantiation_does_not_end :
     (inst (named [("v", pT), ("other", selfOf [.typedList pT []])]) [tInt] == .error "evaluation_limit") = true := by
   native_decide

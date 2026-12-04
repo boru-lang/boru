@@ -295,6 +295,7 @@ var (
 	IsFlexList                = core.IsFlexList
 	IsFlexNode                = core.IsFlexNode
 	IsValueOfType             = core.IsValueOfType
+	IsValueOfTypeStrict       = core.IsValueOfTypeStrict
 	AsBoolean                 = core.AsBoolean
 	AsFloat                   = core.AsFloat
 	AsInteger                 = core.AsInteger
@@ -385,6 +386,7 @@ var (
 	DeepConcrete             = core.DeepConcrete
 	DeepKnown                = core.DeepKnown
 	IsRecordShape            = core.IsRecordShape
+	IsRecordShapeStrict      = core.IsRecordShapeStrict
 	JoinCarrierStacks        = core.JoinCarrierStacks
 	JoinCarriers             = core.JoinCarriers
 	FoldVariadicArms         = core.FoldVariadicArms

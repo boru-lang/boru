@@ -241,7 +241,7 @@ func tandValues(w *depthWalk, a, b Value) Value {
 		return NewMap(merged)
 	}
 
-	unified, err := unifyContinuing(w, a, b)
+	unified, err := unifyContinuing(w, nil, a, b)
 	if err != nil {
 		return NewTypeLiteral(TNever)
 	}

@@ -216,72 +216,72 @@ func TestContainsTypeParamShapes(t *testing.T) {
 	pn := MintTypeParam(r, GenParam{Name: "T"})
 	lit := NewTypeLiteral(pn)
 
-	if !containsTypeParam(lit) {
+	if !containsTypeParam(new(depthWalk), lit) {
 		t.Error("bare placeholder literal missed")
 	}
-	if !containsTypeParam(NewTypeLiteral(TSelf)) {
+	if !containsTypeParam(new(depthWalk), NewTypeLiteral(TSelf)) {
 		t.Error("Self literal missed")
 	}
-	if containsTypeParam(NewTypeLiteral(TInteger)) {
+	if containsTypeParam(new(depthWalk), NewTypeLiteral(TInteger)) {
 		t.Error("Integer literal flagged")
 	}
 	fields := NewOrderedMap()
 	fields.Set("v", lit)
-	if !containsTypeParam(NewRecordType(fields)) {
+	if !containsTypeParam(new(depthWalk), NewRecordType(fields)) {
 		t.Error("record field placeholder missed")
 	}
 	clean := NewOrderedMap()
 	clean.Set("v", NewTypeLiteral(TInteger))
-	if containsTypeParam(NewRecordType(clean)) {
+	if containsTypeParam(new(depthWalk), NewRecordType(clean)) {
 		t.Error("clean record flagged")
 	}
-	if !containsTypeParam(NewTypedList(lit)) || containsTypeParam(NewTypedList(NewTypeLiteral(TInteger))) {
+	if !containsTypeParam(new(depthWalk), NewTypedList(lit)) || containsTypeParam(new(depthWalk), NewTypedList(NewTypeLiteral(TInteger))) {
 		t.Error("typed-list child detection broken")
 	}
-	if !containsTypeParam(NewTypedMap(lit)) {
+	if !containsTypeParam(new(depthWalk), NewTypedMap(lit)) {
 		t.Error("typed-map child placeholder missed")
 	}
-	if !containsTypeParam(NewDisjunct([]Value{NewTypeLiteral(TInteger), lit})) {
+	if !containsTypeParam(new(depthWalk), NewDisjunct([]Value{NewTypeLiteral(TInteger), lit})) {
 		t.Error("disjunct alternative placeholder missed")
 	}
-	if containsTypeParam(NewDisjunct([]Value{NewTypeLiteral(TInteger), NewTypeLiteral(TString)})) {
+	if containsTypeParam(new(depthWalk), NewDisjunct([]Value{NewTypeLiteral(TInteger), NewTypeLiteral(TString)})) {
 		t.Error("clean disjunct flagged")
 	}
-	if !containsTypeParam(NewNegation(lit)) || containsTypeParam(NewNegation(NewTypeLiteral(TInteger))) {
+	if !containsTypeParam(new(depthWalk), NewNegation(lit)) || containsTypeParam(new(depthWalk), NewNegation(NewTypeLiteral(TInteger))) {
 		t.Error("negation inner detection broken")
 	}
 	// GenInstRef head and args.
 	ref := NewGenInstRef(GenInstRef{Head: NewTypeLiteral(TSelf), Args: []Value{NewTypeLiteral(TInteger)}})
-	if !containsTypeParam(ref) {
+	if !containsTypeParam(new(depthWalk), ref) {
 		t.Error("Self-headed instref missed")
 	}
 	ref2 := NewGenInstRef(GenInstRef{Head: NewTypeLiteral(TInteger), Args: []Value{lit}})
-	if !containsTypeParam(ref2) {
+	if !containsTypeParam(new(depthWalk), ref2) {
 		t.Error("placeholder arg in instref missed")
 	}
 	ref3 := NewGenInstRef(GenInstRef{Head: NewTypeLiteral(TInteger), Args: []Value{NewTypeLiteral(TString)}})
-	if containsTypeParam(ref3) {
+	if containsTypeParam(new(depthWalk), ref3) {
 		t.Error("clean instref flagged")
 	}
 	// Fn-shape params / patterns / returns.
 	fnP := NewFnUndef(FnUndefInfo{Sigs: []FnSigSpec{{Params: []FnParam{{Name: "x", Type: pn}}}}})
-	if !containsTypeParam(fnP) {
+	if !containsTypeParam(new(depthWalk), fnP) {
 		t.Error("fn param placeholder missed")
 	}
 	pat := NewTypedList(lit)
 	fnPat := NewFnUndef(FnUndefInfo{Sigs: []FnSigSpec{{Params: []FnParam{{Name: "x", Type: TList, Pattern: &pat}}}}})
-	if !containsTypeParam(fnPat) {
+	if !containsTypeParam(new(depthWalk), fnPat) {
 		t.Error("fn pattern placeholder missed")
 	}
 	fnR := NewFnUndef(FnUndefInfo{Sigs: []FnSigSpec{{Returns: []*Type{pn}}}})
-	if !containsTypeParam(fnR) {
+	if !containsTypeParam(new(depthWalk), fnR) {
 		t.Error("fn return placeholder missed")
 	}
 	fnClean := NewFnUndef(FnUndefInfo{Sigs: []FnSigSpec{{
 		Params:  []FnParam{{Name: "x", Type: TInteger}},
 		Returns: []*Type{TString},
 	}}})
-	if containsTypeParam(fnClean) {
+	if containsTypeParam(new(depthWalk), fnClean) {
 		t.Error("clean fn shape flagged")
 	}
 }
@@ -502,10 +502,10 @@ func TestSchemaShortNameAndCanonArg(t *testing.T) {
 	if schemaShortName(&TypeSchemaInfo{}) != "<schema>" {
 		t.Error("empty short name fallback broken")
 	}
-	if canonTypeArg(NewTypeLiteral(TInteger)) != "Integer" {
+	if canonTypeArg(new(depthWalk), NewTypeLiteral(TInteger)) != "Integer" {
 		t.Error("named node canon broken")
 	}
-	if got := canonTypeArg(NewInteger(3)); got != "3" {
+	if got := canonTypeArg(new(depthWalk), NewInteger(3)); got != "3" {
 		t.Errorf("value canon = %q", got)
 	}
 	// typeArgNode: class types denote their minted node.
@@ -519,7 +519,7 @@ func TestSchemaShortNameAndCanonArg(t *testing.T) {
 	if node := typeArgNode(body); node == nil || node.Name() != "W4bCArg" {
 		t.Errorf("class typeArgNode = %v", node)
 	}
-	if got := canonTypeArg(body); got != "W4bCArg" {
+	if got := canonTypeArg(new(depthWalk), body); got != "W4bCArg" {
 		t.Errorf("class canon arg = %q", got)
 	}
 	if typeArgNode(NewInteger(1)) != nil {
@@ -529,6 +529,17 @@ func TestSchemaShortNameAndCanonArg(t *testing.T) {
 
 // --- inference (generics_unify.go) -----------------------------------------------
 
+// resolveChild is ResolveSigChildParam over a pattern a test builds shallow:
+// a refusal fails the test.
+func resolveChild(t *testing.T, r *Registry, v Value) Value {
+	t.Helper()
+	got, err := ResolveSigChildParam(r, v)
+	if err != nil {
+		t.Fatalf("ResolveSigChildParam refused a shallow pattern: %v", err)
+	}
+	return got
+}
+
 func TestResolveSigChildParam(t *testing.T) {
 	r := newTestRegistry(t)
 	spec := &GenSpecInfo{Params: []GenParam{{Name: "T"}}}
@@ -537,47 +548,47 @@ func TestResolveSigChildParam(t *testing.T) {
 
 	// A raw-Word child naming the live placeholder resolves to its literal.
 	tl := NewTypedList(NewWord("T"))
-	got := ResolveSigChildParam(r, tl)
+	got := resolveChild(t, r, tl)
 	ci, _ := AsChildType(got)
 	if !IsBareTypeNode(&ci.Child) || TypeParamName(&ci.Child) != "T" {
 		t.Errorf("resolved child = %v", ci.Child)
 	}
 	// Typed map form.
-	got = ResolveSigChildParam(r, NewTypedMap(NewWord("T")))
+	got = resolveChild(t, r, NewTypedMap(NewWord("T")))
 	ci, _ = AsChildType(got)
 	if TypeParamName(&ci.Child) != "T" {
 		t.Errorf("typed-map child = %v", ci.Child)
 	}
 	// Elements / entries survive the rebuild.
 	withElems := NewTypedListWithElements(NewWord("T"), []Value{NewInteger(1)})
-	got = ResolveSigChildParam(r, withElems)
+	got = resolveChild(t, r, withElems)
 	ci, _ = AsChildType(got)
 	if len(ci.Elements) != 1 {
 		t.Error("typed-list elements lost")
 	}
 	withEntries := NewTypedMapWithEntries(NewWord("T"), []ChildEntry{{Key: "k", Value: NewInteger(1)}})
-	got = ResolveSigChildParam(r, withEntries)
+	got = resolveChild(t, r, withEntries)
 	ci, _ = AsChildType(got)
 	if len(ci.Entries) != 1 {
 		t.Error("typed-map entries lost")
 	}
 	// A word naming a non-placeholder passes through untouched.
 	passthru := NewTypedList(NewWord("NoSuchParam"))
-	got = ResolveSigChildParam(r, passthru)
+	got = resolveChild(t, r, passthru)
 	ci, _ = AsChildType(got)
 	if !IsWord(&ci.Child) {
 		t.Error("unrelated word child rewritten")
 	}
 	// Non-childtype values and nil registries pass through.
-	if v := ResolveSigChildParam(r, NewInteger(1)); !IsConcrete(&v) {
+	if v := resolveChild(t, r, NewInteger(1)); !IsConcrete(&v) {
 		t.Error("integer rewritten")
 	}
-	if v := ResolveSigChildParam(nil, tl); !IsTypedList(&v) {
+	if v := resolveChild(t, nil, tl); !IsTypedList(&v) {
 		t.Error("nil registry rewrote the value")
 	}
 	// A literal child (already resolved) passes through.
 	lit := NewTypedList(NewTypeLiteral(TInteger))
-	got = ResolveSigChildParam(r, lit)
+	got = resolveChild(t, r, lit)
 	ci, _ = AsChildType(got)
 	if !(&ci.Child).Equal(TInteger) {
 		t.Error("literal child rewritten")

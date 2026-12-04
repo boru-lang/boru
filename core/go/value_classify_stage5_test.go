@@ -209,13 +209,13 @@ func TestS5CTypeBodyConstOKArms(t *testing.T) {
 	fresh := NewOrderedMap()
 	fresh.Set("xs", NewFlexList(nil))
 	rec := Value{d: &Datum{Parent: TMap, Data: RecordTypeInfo{Fields: fresh}}}
-	if !typeBodyConstOK(rec) {
+	if !new(depthWalk).typeBodyConstOK(rec) {
 		t.Error("a record whose default is a freshened instance bakes")
 	}
 	of := NewOrderedMap()
 	of.Set("o", NewTypeLiteral(TInteger))
 	opts := Value{d: &Datum{Parent: TMap, Data: OptionsTypeInfo{Fields: of}}}
-	if !typeBodyConstOK(opts) {
+	if !new(depthWalk).typeBodyConstOK(opts) {
 		t.Error("an inert options body bakes")
 	}
 	child := Value{d: &Datum{Parent: TList, Data: ChildTypeInfo{
@@ -223,23 +223,23 @@ func TestS5CTypeBodyConstOKArms(t *testing.T) {
 		Elements: []Value{NewInteger(1)},
 		Entries:  []ChildEntry{{Key: "k", Value: NewInteger(2)}},
 	}}}
-	if !typeBodyConstOK(child) {
+	if !new(depthWalk).typeBodyConstOK(child) {
 		t.Error("an inert typed-container body bakes")
 	}
 	dis := Value{d: &Datum{Parent: TDisjunct, Data: DisjunctInfo{Alternatives: []Value{NewTypeLiteral(TInteger)}}}}
-	if !typeBodyConstOK(dis) {
+	if !new(depthWalk).typeBodyConstOK(dis) {
 		t.Error("an inert disjunct body bakes")
 	}
 	cf := NewOrderedMap()
 	cf.Set("a", NewTypeLiteral(TInteger))
 	class := Value{d: &Datum{Parent: TClass, Data: ClassTypeInfo{Fields: cf}}}
-	if !typeBodyConstOK(class) {
+	if !new(depthWalk).typeBodyConstOK(class) {
 		t.Error("a data-only class body bakes")
 	}
 	mf := NewOrderedMap()
 	mf.Set("m", NewTypeLiteral(TString))
 	micron := Value{d: &Datum{Parent: TMicron, Data: MicronTypeInfo{Fields: mf}}}
-	if !typeBodyConstOK(micron) {
+	if !new(depthWalk).typeBodyConstOK(micron) {
 		t.Error("an inert Micron type body bakes")
 	}
 }
@@ -248,7 +248,7 @@ func TestS5CTypeBodyConstOKArms(t *testing.T) {
 
 func TestS5CInertReachAndConstMembers(t *testing.T) {
 	lens := NewReach(ReachInfo{Segments: []ReachSeg{{KeyLit: NewAtom("name")}}})
-	if !isInertReach(lens) {
+	if !new(depthWalk).isInertReach(lens) {
 		t.Error("a receiverless literal-key lens is inert")
 	}
 	lit := NewTypeLiteral(TInteger)

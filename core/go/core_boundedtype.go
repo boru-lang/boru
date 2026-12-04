@@ -84,11 +84,22 @@ func AsBoundedType(v Value) (*Type, error) {
 // reads as — a bare node, which a Type slot takes as it takes the run's
 // (NUR328). A widened `none` value shares the None carrier and is no type;
 // the pass takes the literal, the common case.
+//
+// A record shape is a type when every field is one, so the test walks it,
+// on a count (IsRecordShape): past MaxValueDepth it is no type here, and
+// the refusal is counted.
 func TypeMembership(v Value) bool {
+	var w depthWalk
+	return typeMembership(&w, v)
+}
+
+// typeMembership is TypeMembership on the walk w: a bound's check runs it
+// on the unification's own count (boundedTypeSatisfied).
+func typeMembership(w *depthWalk, v Value) bool {
 	if v.Carrier() {
 		return !IsDynamic(&v) && v.Parent() != nil && (v.Parent().Equal(TType) || v.Parent().Equal(TNone))
 	}
-	return IsBareTypeNode(&v) || IsTypeBody(&v) || IsRecordShape(v) ||
+	return IsBareTypeNode(&v) || IsTypeBody(&v) || isRecordShape(w, v) ||
 		(v.Parent() != nil && v.Parent().ConformsTo(TType))
 }
 
@@ -115,7 +126,7 @@ func DenotedTypeNode(v Value) *Type {
 // the body unify are made from inside a unify, so they are steps of the
 // enclosing chain: armed as it is, and on its count.
 func boundedTypeSatisfied(v Value, child Value, u *unifyChain) bool {
-	if !TypeMembership(v) {
+	if !typeMembership(&u.depthWalk, v) {
 		return false
 	}
 	bound := boundedBoundNode(child)

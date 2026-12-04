@@ -615,10 +615,18 @@ func enumHandler(args []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Va
 			w, _ := AsWord(&e)
 			e = NewAtom(w.Name)
 		}
-		if hasChild && !IsValueOfType(e, childType) {
-			return nil, &BoruError{
-				Code:   "type_error",
-				Detail: "enum: element " + e.String() + " does not satisfy child type " + childType.String(),
+		if hasChild {
+			// The check is the answer, so an element nested past the
+			// limit is refused, not reported as not satisfying the type.
+			ok, err := IsValueOfTypeStrict(e, childType)
+			if err != nil {
+				return nil, err
+			}
+			if !ok {
+				return nil, &BoruError{
+					Code:   "type_error",
+					Detail: "enum: element " + e.String() + " does not satisfy child type " + childType.String(),
+				}
 			}
 		}
 		alts = append(alts, e)
@@ -873,7 +881,16 @@ func isHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Valu
 			if a.Carrier() {
 				return []Value{NewBoolean(false)}, nil
 			}
-			return []Value{NewBoolean(IsBareTypeNode(&a) || IsTypeBody(&a) || IsRecordShape(a) || a.Parent().ConformsTo(TType))}, nil
+			if IsBareTypeNode(&a) || IsTypeBody(&a) || a.Parent().ConformsTo(TType) {
+				return []Value{NewBoolean(true)}, nil
+			}
+			// A map is a type when every field is one: the answer is the
+			// walk's, so a map nested past the limit is refused, not a no.
+			shape, err := IsRecordShapeStrict(a)
+			if err != nil {
+				return nil, err
+			}
+			return []Value{NewBoolean(shape)}, nil
 		}
 		if bNode.ConformsTo(TType) {
 			// Type/-rooted subtype RHS (`Function` / `Disjunct` / `Enum`

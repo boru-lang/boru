@@ -127,13 +127,15 @@ func (u *unifyChain) answer(a, b Value, v Value, err *UnifyError) (Value, *Unify
 	return v, err
 }
 
-// unifyContinuing is UnifyExplain for a walk that needs a unification
-// inside it — the intersection `tand` takes. The unification starts at the
-// walk's depth, so the two count as one, and a refusal stops the walk.
-func unifyContinuing(w *depthWalk, a, b Value) (Value, *UnifyError) {
-	u := unifyChain{depthWalk: depthWalk{depth: w.depth}}
-	a = resolveWordsDeep(a, nil, w.depth)
-	b = resolveWordsDeep(b, nil, w.depth)
+// unifyContinuing is UnifyExplainR for a walk that needs a unification
+// inside it — the intersection `tand` takes, the type test's last resort, a
+// type argument's bound. The unification starts at the walk's depth, so the
+// two count as one, and a refusal stops the walk. r arms the chain as
+// UnifyExplainR's does; nil is UnifyExplain's.
+func unifyContinuing(w *depthWalk, r *Registry, a, b Value) (Value, *UnifyError) {
+	u := unifyChain{r: r, depthWalk: depthWalk{depth: w.depth}}
+	a = resolveWordsDeep(a, r, w.depth)
+	b = resolveWordsDeep(b, r, w.depth)
 	v, err := unifyStep(a, b, &u)
 	v, err = u.answer(a, b, v, err)
 	if err.refused() {

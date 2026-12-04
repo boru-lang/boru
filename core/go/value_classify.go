@@ -9,17 +9,31 @@ package core
 // Carrier flag or ID). ok=false when the member's original is unknown, so the
 // whole container cannot be recovered. The shared per-member step of
 // materialise's list and map arms.
-// bearsActiveTokens reports whether a value (recursively through lists and
+// BearsActiveTokens reports whether a value (recursively through lists and
 // maps) contains a token the interpreter evaluates or re-steps — a word, a
 // paren expression, an interpolation, a splice or reach marker.
+//
+// It counts its depth (value_depth.go), and a map's members are a flex
+// map's too, which can hold itself: a value it cannot read to its end may
+// hold such a token, and the answer for it is yes.
 func BearsActiveTokens(v Value) bool {
+	var w depthWalk
+	return bearsActiveTokens(&w, v)
+}
+
+// bearsActiveTokens is BearsActiveTokens on the walk w.
+func bearsActiveTokens(w *depthWalk, v Value) bool {
 	if IsWord(&v) || IsParenExpr(&v) || IsInterpString(&v) || IsSplice(&v) || IsReach(&v) {
 		return true
 	}
 	switch d := v.Data().(type) {
 	case ListPayload:
+		if !w.enter() {
+			return true
+		}
+		defer w.leave()
 		for _, e := range d.Elems {
-			if BearsActiveTokens(e) {
+			if bearsActiveTokens(w, e) {
 				return true
 			}
 		}
@@ -27,9 +41,13 @@ func BearsActiveTokens(v Value) bool {
 		if d.M == nil {
 			return false
 		}
+		if !w.enter() {
+			return true
+		}
+		defer w.leave()
 		for _, k := range d.M.Keys() {
 			mv, _ := d.M.Get(k)
-			if BearsActiveTokens(mv) {
+			if bearsActiveTokens(w, mv) {
 				return true
 			}
 		}
@@ -146,12 +164,56 @@ func IsSteplessWindow(vs []Value) bool {
 }
 
 // depBoundConst reports whether a refinement's bound side is absent or an
-// inert const (NUR308).
-func depBoundConst(b *DepBound) bool {
-	return b == nil || IsInertConst(&b.Value)
+// inert const (NUR308). The bound is a value inside the refinement, a level
+// down.
+func (w *depthWalk) depBoundConst(b *DepBound) bool {
+	return b == nil || w.constIn(&b.Value)
 }
 
+// IsInertConst reports whether v is data a const may hold as it is: a value
+// no run changes, read to its end.
+//
+// The walk counts its depth (value_depth.go), as one walk through the family
+// below — a container's members, a type body's fields and defaults, a
+// signature's patterns, a refinement's bound — and a map's members are a
+// flex map's too, which can hold itself: a value it cannot read to its end
+// is not inert, and nothing is baked.
 func IsInertConst(v *Value) bool {
+	var w depthWalk
+	return w.inertConst(v)
+}
+
+// constIn is inertConst over a value a level down.
+func (w *depthWalk) constIn(v *Value) bool {
+	if !w.enter() {
+		return false
+	}
+	defer w.leave()
+	return w.inertConst(v)
+}
+
+// memberIn is inertConstMember over a value a level down.
+func (w *depthWalk) memberIn(v Value) bool {
+	if !w.enter() {
+		return false
+	}
+	defer w.leave()
+	return w.inertConstMember(v)
+}
+
+// constOrBodyIn reports whether a value a level down is an inert const or a
+// const-safe type body: what a type body's member, a signature's pattern and
+// a surface's required shape may be.
+func (w *depthWalk) constOrBodyIn(v Value) bool {
+	if !w.enter() {
+		return false
+	}
+	defer w.leave()
+	return w.typeBodyConstOK(v) || w.inertConst(&v)
+}
+
+// inertConst is IsInertConst on the walk w.
+func (w *depthWalk) inertConst(v *Value) bool {
 	if v.Carrier() || IsDynamic(v) || IsBareTypeNode(v) {
 		return false
 	}
@@ -189,7 +251,7 @@ func IsInertConst(v *Value) bool {
 		// A Micron type body (`refine Micron {fields}`): structural
 		// descriptor like the RecordTypeInfo arm below — sound when its
 		// field map is carrier-free.
-		return typeBodyConstOK(*v)
+		return w.typeBodyConstOK(*v)
 	case DepScalarInfo:
 		// A predicate / refinement type (`Integer gt 10`): self-contained
 		// (base family + bound, no registry, no canonical-pointer hazard per
@@ -200,7 +262,7 @@ func IsInertConst(v *Value) bool {
 		// Only a KNOWN bound is self-contained: a computed one (`Integer gt
 		// (size s)`) is the analysis pass's carrier, and a predicate over it
 		// baked a bound that is no value (NUR308).
-		return depBoundConst(d.Lo) && depBoundConst(d.Hi)
+		return w.depBoundConst(d.Lo) && w.depBoundConst(d.Hi)
 	case RecordTypeInfo, OptionsTypeInfo, ChildTypeInfo, DisjunctInfo, ClassTypeInfo, TableTypeInfo:
 		// STRUCTURAL type bodies (what a bound type name pushes at a
 		// use site — make's operand). Sound as consts when their
@@ -211,7 +273,7 @@ func IsInertConst(v *Value) bool {
 		// when every field default is data (no method fn-values). A
 		// Table type (`Test.TestSet`) is a thin wrapper over its row
 		// RecordType, so it folds whenever that record does.
-		return typeBodyConstOK(*v)
+		return w.typeBodyConstOK(*v)
 	case FnUndefInfo:
 		// A function SIGNATURE value (`fnsig [[Integer] [String]]`,
 		// `typeof (Mapper of [Integer String])`): pure descriptor data —
@@ -220,7 +282,7 @@ func IsInertConst(v *Value) bool {
 		// canonical from construction). typeof/teq/is then read the baked
 		// signature at run time. A pattern-bearing param (rare in signatures)
 		// could embed non-const data, so it declines conservatively.
-		return fnSigConstOK(d)
+		return w.fnSigConstOK(d)
 	case *FnDefInfo:
 		// A function VALUE used as DATA — a residual (`f/v`), a map/list member
 		// (`{b:f/v}`), or an introspection operand (`arityof (fn …)`) — NOT a
@@ -262,10 +324,10 @@ func IsInertConst(v *Value) bool {
 		// it lets `Shape` as a residual / operand to is/typeof/teq/tand/tor/tnot/
 		// unify all compile. The Required method shapes are fnsig values, const
 		// by fnSigConstOK above.
-		return surfaceConstOK(d)
+		return w.surfaceConstOK(d)
 	case ListPayload:
 		for _, e := range d.Elems {
-			if !IsInertConstMember(e) {
+			if !w.memberIn(e) {
 				return false
 			}
 		}
@@ -276,7 +338,7 @@ func IsInertConst(v *Value) bool {
 		}
 		for _, k := range d.M.Keys() {
 			mv, _ := d.M.Get(k)
-			if !IsInertConstMember(mv) {
+			if !w.memberIn(mv) {
 				return false
 			}
 		}
@@ -294,14 +356,14 @@ func IsInertConst(v *Value) bool {
 		// scalars + nested immutable elements, recursed via isInertConstMember →
 		// isInertConst).
 		for _, c := range d.Cren {
-			if !IsInertConstMember(c) {
+			if !w.memberIn(c) {
 				return false
 			}
 		}
 		if d.Attr != nil {
 			for _, k := range d.Attr.Keys() {
 				av, _ := d.Attr.Get(k)
-				if !IsInertConstMember(av) {
+				if !w.memberIn(av) {
 					return false
 				}
 			}
@@ -312,7 +374,7 @@ func IsInertConst(v *Value) bool {
 		// isInertReach: only the non-eval, no-receiver, all-literal-key shape
 		// qualifies — the dot-access Eval reach (which the engine expands in
 		// place) is excluded.
-		return isInertReach(*v)
+		return w.isInertReach(*v)
 	case ParenExprPayload:
 		// A codequote'd (Quoted) ParenExpr — `codequote (1 add 2)` →
 		// `paren([1 word(add) 2])`. It is immutable CODE-AS-DATA: stepLiteral
@@ -322,7 +384,7 @@ func IsInertConst(v *Value) bool {
 		// re-stepped in place, so it is NEVER a const — gate strictly on Quoted.
 		// Its tokens must themselves be inert members (Words / atoms / scalars /
 		// nested inert parens), screened by isInertConstMember.
-		return isInertQuotedParen(*v)
+		return w.isInertQuotedParen(*v)
 	case *TypeSchemaInfo:
 		// An installed generic schema (`def Box gen [T] class {value:T}`). The
 		// schema is immutable data — its instantiation memo lives in the
@@ -332,7 +394,7 @@ func IsInertConst(v *Value) bool {
 		// inferred at run time), `is`/`typeof`/`teq` over the schema, and the
 		// schema as a residual all compile; the instantiated `Box of [Integer]`
 		// type already baked via typeBodyConstOK.
-		return schemaConstOK(d)
+		return w.schemaConstOK(d)
 	default:
 		return false
 	}
@@ -464,7 +526,7 @@ var DynStackShuffleWords = map[string]bool{
 // caught differential mismatch rendered `r:Float` where the
 // interpreter rebuilds `r:1.0` — so any carrier, or any payload this
 // walk doesn't know, declines.
-func typeBodyConstOK(v Value) bool {
+func (w *depthWalk) typeBodyConstOK(v Value) bool {
 	if v.Carrier() || IsDynamic(&v) {
 		return false
 	}
@@ -484,7 +546,7 @@ func typeBodyConstOK(v Value) bool {
 		if !m.Carrier() && !IsDynamic(&m) && isFreshenedInstance(m) {
 			return true
 		}
-		return typeBodyConstOK(m) || IsInertConst(&m)
+		return w.constOrBodyIn(m)
 	}
 	switch d := v.Data().(type) {
 	case RecordTypeInfo:
@@ -535,10 +597,10 @@ func typeBodyConstOK(v Value) bool {
 // The signature is pure type/descriptor data; the only embeddable Value is an
 // optional structural pattern on a param, which must itself be const-safe (a
 // pattern that carried a carrier or data map would not be inert).
-func fnSigConstOK(info FnUndefInfo) bool {
+func (w *depthWalk) fnSigConstOK(info FnUndefInfo) bool {
 	for _, sig := range info.Sigs {
 		for _, p := range sig.Params {
-			if p.Pattern != nil && !(IsInertConst(p.Pattern) || typeBodyConstOK(*p.Pattern)) {
+			if p.Pattern != nil && !w.constOrBodyIn(*p.Pattern) {
 				return false
 			}
 		}
@@ -549,16 +611,14 @@ func fnSigConstOK(info FnUndefInfo) bool {
 // surfaceConstOK reports whether a surface type bakes as a const: it must ride
 // a canonical node (Type != nil) and every required-operation shape must be a
 // const-safe value (a fnsig descriptor, or any other inert member).
-func surfaceConstOK(s *SurfaceInfo) bool {
+func (w *depthWalk) surfaceConstOK(s *SurfaceInfo) bool {
 	if s == nil || s.Type == nil {
 		return false
 	}
 	if s.Required == nil {
 		return true
 	}
-	return allFieldsInert(s.Required, func(v Value) bool {
-		return IsInertConst(&v) || typeBodyConstOK(v)
-	})
+	return allFieldsInert(s.Required, w.constOrBodyIn)
 }
 
 // schemaConstOK reports whether a generic schema bakes as a const: its body
@@ -566,7 +626,7 @@ func surfaceConstOK(s *SurfaceInfo) bool {
 // and every parameter's extends-bound / default must be inert or a bare type
 // node. A computed constraint or a non-data (method-bearing fn) body declines,
 // falling back faithfully.
-func schemaConstOK(s *TypeSchemaInfo) bool {
+func (w *depthWalk) schemaConstOK(s *TypeSchemaInfo) bool {
 	if s == nil || s.Type == nil {
 		return false
 	}
@@ -576,7 +636,7 @@ func schemaConstOK(s *TypeSchemaInfo) bool {
 	// live — so bare type nodes cover them and no Word-member escape
 	// hatch is needed (the pre-opacity isParam plumbing is gone).
 	memberOK := func(m Value) bool {
-		return IsBareTypeNode(&m) || typeBodyConstOK(m) || IsInertConst(&m)
+		return IsBareTypeNode(&m) || w.constOrBodyIn(m)
 	}
 	for _, p := range s.Params {
 		if p.HasBound && !memberOK(p.Bound) {
@@ -597,7 +657,7 @@ func schemaConstOK(s *TypeSchemaInfo) bool {
 // interpreter's data value. An UNQUOTED ParenExpr is expanded and re-stepped in
 // place, so it is NEVER baked here. Every token must itself be an inert const
 // member (Words / atoms / scalars / nested inert parens), via isInertConstMember.
-func isInertQuotedParen(v Value) bool {
+func (w *depthWalk) isInertQuotedParen(v Value) bool {
 	if !IsQuoted(&v) || v.Carrier() || IsDynamic(&v) {
 		return false
 	}
@@ -606,7 +666,7 @@ func isInertQuotedParen(v Value) bool {
 		return false
 	}
 	for _, tk := range toks {
-		if !IsInertConstMember(tk) {
+		if !w.memberIn(tk) {
 			return false
 		}
 	}
@@ -626,7 +686,7 @@ func isInertQuotedParen(v Value) bool {
 // Atoms / scalars whose Parents are the canonical kernel types, copied by value
 // safely (isInertConstMember screens out a bare type node). So the inert lens
 // pools into the const table like an atom or a path.
-func isInertReach(v Value) bool {
+func (w *depthWalk) isInertReach(v Value) bool {
 	if !IsReach(&v) || v.Carrier() || IsDynamic(&v) {
 		return false
 	}
@@ -643,10 +703,10 @@ func isInertReach(v Value) bool {
 		// key tokens themselves inert, no computed segment). An UNQUOTED
 		// receiver reach stays out: it is the structural token the engine
 		// lowers to a get-chain in place.
-		return IsQuoted(&v) && inertReachMember(v)
+		return IsQuoted(&v) && w.inertReachMember(v)
 	}
 	for _, seg := range info.Segments {
-		if seg.Computed || !IsInertConstMember(seg.KeyLit) {
+		if seg.Computed || !w.memberIn(seg.KeyLit) {
 			return false
 		}
 	}
@@ -661,7 +721,15 @@ func isInertReach(v Value) bool {
 // switch still rejects a bare FnDefInfo (a top-level fn value is the apply /
 // closure case, not bakeable data). At run time a poly `get` of the field
 // returns the fn, which the fn-value-call boundary (OpCallDynamic) applies.
+//
+// It is one walk with IsInertConst's, and counts its depth the same way.
 func IsInertConstMember(v Value) bool {
+	var w depthWalk
+	return w.inertConstMember(v)
+}
+
+// inertConstMember is IsInertConstMember on the walk w.
+func (w *depthWalk) inertConstMember(v Value) bool {
 	if !v.Carrier() && !IsDynamic(&v) {
 		// A Word token riding inside a quoted (non-eval) compound — what
 		// `macroexpand` returns as data (`[5 word(add) 5]`). Safe as a const
@@ -713,7 +781,7 @@ func IsInertConstMember(v Value) bool {
 		// themselves be inert members (Words / atoms / scalars, canonical
 		// Parents); a COMPUTED segment (a paren to evaluate) is code, so decline.
 		if IsReach(&v) {
-			return inertReachMember(v)
+			return w.inertReachMember(v)
 		}
 		// A deferred paren expression (`(add 1 2)`, `(k)`) riding inside a
 		// NEVER-evaluated compound — a `reach` key list's computed segment
@@ -731,7 +799,7 @@ func IsInertConstMember(v Value) bool {
 				return false
 			}
 			for _, tk := range toks {
-				if !IsInertConstMember(tk) {
+				if !w.memberIn(tk) {
 					return false
 				}
 			}
@@ -749,18 +817,18 @@ func IsInertConstMember(v Value) bool {
 		// rejects a bare marker, so a top-level marker never bakes as
 		// code.
 		if sinfo, ok := AsSugar(v); ok && IsSugar(&v) {
-			if sinfo.Head.Parent() != nil && !IsInertConstMember(sinfo.Head) {
+			if sinfo.Head.Parent() != nil && !w.memberIn(sinfo.Head) {
 				return false
 			}
 			for _, it := range sinfo.Items {
-				if !IsInertConstMember(it) {
+				if !w.memberIn(it) {
 					return false
 				}
 			}
 			return true
 		}
 	}
-	return IsInertConst(&v)
+	return w.inertConst(&v)
 }
 
 // isDelegationFnDef reports whether a Function VALUE is a trivial-delegation
@@ -825,7 +893,7 @@ func allFieldsInert(m *OrderedMap, pred func(Value) bool) bool {
 // engine pointer (the containing compound is inert), so a receiver and Eval=true
 // are fine — only a computed segment (a ParenExpr to run) or a non-inert
 // receiver/key token disqualifies it.
-func inertReachMember(v Value) bool {
+func (w *depthWalk) inertReachMember(v Value) bool {
 	if !IsReach(&v) || v.Carrier() || IsDynamic(&v) {
 		return false
 	}
@@ -834,12 +902,12 @@ func inertReachMember(v Value) bool {
 		return false
 	}
 	for _, rt := range info.Receiver {
-		if !IsInertConstMember(rt) {
+		if !w.memberIn(rt) {
 			return false
 		}
 	}
 	for _, seg := range info.Segments {
-		if seg.Computed || !IsInertConstMember(seg.KeyLit) {
+		if seg.Computed || !w.memberIn(seg.KeyLit) {
 			return false
 		}
 	}

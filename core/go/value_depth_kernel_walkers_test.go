@@ -664,3 +664,483 @@ func TestCloneStoreNil(t *testing.T) {
 		t.Errorf("the clone of a typed-nil store = %v, want a typed-nil store", si)
 	}
 }
+
+// --- the generics walkers ------------------------------------------------------
+
+// placeholderT is the literal of a fresh type parameter named T, as a
+// schema's body holds it.
+func placeholderT(t *testing.T, r *Registry) Value {
+	t.Helper()
+	spec := &GenSpecInfo{Params: []GenParam{{Name: "T"}}}
+	PushGenBindings(r, spec)
+	defer PopGenBindings(r, spec)
+	return NewTypeLiteral(spec.Params[0].Node)
+}
+
+// growingSchema is `def Name gen [T] refine Record {v:T next:(Self of
+// [[:[: … T]]])}`, the argument by levels lists bigger than T: a schema whose
+// body instantiates itself at a bigger argument, so that no two of its
+// instantiations are the same one (NUR474).
+func growingSchema(t *testing.T, r *Registry, name string, levels int) *TypeSchemaInfo {
+	return w4bSchema(t, r, name, []GenParam{{Name: "T"}}, func(spec *GenSpecInfo) Value {
+		fields := NewOrderedMap()
+		fields.Set("v", NewTypeLiteral(spec.Params[0].Node))
+		fields.Set("next", NewGenInstRef(GenInstRef{
+			Head: NewTypeLiteral(TSelf),
+			Args: []Value{depthNest(levels, NewTypeLiteral(spec.Params[0].Node), NewTypedList)},
+		}))
+		return NewRecordType(fields)
+	})
+}
+
+// The scan for a placeholder, which defers an instantiation, reads a type
+// argument to the bound. Past it the answer is no and the walk is over,
+// which the instantiation reads as the refusal.
+func TestContainsTypeParamDepth(t *testing.T) {
+	r := newTestRegistry(t)
+	lit := placeholderT(t, r)
+
+	var w depthWalk
+	if !containsTypeParam(&w, depthNest(MaxValueDepth, lit, NewTypedList)) || w.over {
+		t.Error("a placeholder at the bound was not found")
+	}
+	w = depthWalk{}
+	if containsTypeParam(&w, depthNest(MaxValueDepth+1, lit, NewTypedList)) || !w.over {
+		t.Error("a placeholder past the bound was found, or the walk went on")
+	}
+	// The walk is the instantiation's: a deferred argument past the bound
+	// is the refusal, not a deferral.
+	info := w4bSchema(t, r, "DepthDefer", []GenParam{{Name: "U"}}, w4bRecordBody("value"))
+	if _, err := InstantiateSchema(r, info, []Value{depthNest(MaxValueDepth+1, lit, NewTypedList)}); !IsValueTooDeep(err) {
+		t.Errorf("an argument whose placeholder is past the bound: %v, want the refusal", err)
+	}
+	if got, err := InstantiateSchema(r, info, []Value{depthNest(3, lit, NewTypedList)}); err != nil || !IsGenInstRef(got) {
+		t.Errorf("an argument holding a placeholder = %v, %v, want the deferral", got, err)
+	}
+}
+
+// Substitution rebuilds a schema's body to the bound, and refuses a body
+// that nests past it.
+func TestSubstituteTypeParamsDepth(t *testing.T) {
+	r := newTestRegistry(t)
+	lit := placeholderT(t, r)
+	bindings := map[string]Value{"T": NewTypeLiteral(TString)}
+
+	got, err := SubstituteTypeParams(r, depthNest(MaxValueDepth, lit, NewTypedList), bindings, nil)
+	if err != nil {
+		t.Fatalf("a body at the bound: %v", err)
+	}
+	leaf := got
+	for i := 0; i < MaxValueDepth; i++ {
+		ci, cerr := AsChildType(leaf)
+		if cerr != nil {
+			t.Fatalf("level %d of the substituted body is not a typed list: %v", i, cerr)
+		}
+		leaf = ci.Child
+	}
+	if !leaf.Equal(TString) {
+		t.Errorf("the placeholder at the bound became %v, want String", leaf)
+	}
+	_, err = SubstituteTypeParams(r, depthNest(MaxValueDepth+1, lit, NewTypedList), bindings, nil)
+	if be, ok := err.(*BoruError); !ok || !IsValueTooDeep(be) {
+		t.Errorf("a body past the bound: %v, want the refusal as it is", err)
+	}
+}
+
+// An instantiation whose body, or a default, nests past the bound is
+// refused, and leaves nothing behind: the in-flight node is unbound and
+// retired, so the same arguments instantiate afresh, and are refused again.
+func TestInstantiateSchemaBodyAndDefaultDepth(t *testing.T) {
+	r := newTestRegistry(t)
+	info := w4bSchema(t, r, "DepthDeepBody", []GenParam{{Name: "T"}}, func(spec *GenSpecInfo) Value {
+		return depthNest(MaxValueDepth+1, NewTypeLiteral(spec.Params[0].Node), NewTypedList)
+	})
+	key := genMemoKey(IDOf(info.Type), "Integer")
+	for i := 0; i < 2; i++ {
+		_, err := InstantiateSchema(r, info, []Value{NewTypeLiteral(TInteger)})
+		if be, ok := err.(*BoruError); !ok || !IsValueTooDeep(be) {
+			t.Errorf("a body past the bound, call %d: %v, want the refusal as it is", i, err)
+		}
+		if _, ok := r.TopTypeBody(key); ok {
+			t.Errorf("call %d left the in-flight instantiation in the memo", i)
+		}
+	}
+
+	defaulted := w4bSchema(t, r, "DepthDeepDefault", []GenParam{{Name: "T", HasDefault: true, Default: depthListType(MaxValueDepth + 1)}},
+		w4bRecordBody("value"))
+	_, err := InstantiateSchema(r, defaulted, nil)
+	if be, ok := err.(*BoruError); !ok || !IsValueTooDeep(be) {
+		t.Errorf("a default past the bound: %v, want the refusal as it is", err)
+	}
+	if got, err := InstantiateSchema(r, defaulted, []Value{NewTypeLiteral(TInteger)}); err != nil || !IsRecordType(got) {
+		t.Errorf("the same schema given its argument = %v, %v", got, err)
+	}
+}
+
+// A schema whose body instantiates itself at a bigger argument has no end:
+// each instantiation is a new one, a level below the last. The walk runs
+// through them all on one count, so the recursion is refused at the bound —
+// it had no end before (NUR474) — and every in-flight node is
+// unbound on the way out. (The schema here grows its argument 2,500 levels
+// at a time, so it meets the bound in four instantiations; one that grows a
+// level at a time meets it after some five thousand, each rendering its
+// argument's canon, which is what NUR474 measures.)
+func TestInstantiateSchemaThatGrowsIsRefused(t *testing.T) {
+	r := newTestRegistry(t)
+	info := growingSchema(t, r, "DepthGrow", 2500)
+	before := len(r.Defs.Names())
+
+	_, err := InstantiateSchema(r, info, []Value{NewTypeLiteral(TInteger)})
+	if be, ok := err.(*BoruError); !ok || !IsValueTooDeep(be) {
+		t.Fatalf("a schema that grows: %v, want the refusal as it is", err)
+	}
+	if after := len(r.Defs.Names()); after != before {
+		t.Errorf("the refused recursion left %d binding(s) behind", after-before)
+	}
+	// The schema that ties its knot instead is instantiated as before.
+	link := w4bSchema(t, r, "DepthLink", []GenParam{{Name: "T"}}, func(spec *GenSpecInfo) Value {
+		fields := NewOrderedMap()
+		fields.Set("next", NewGenInstRef(GenInstRef{
+			Head: NewTypeLiteral(TSelf),
+			Args: []Value{NewTypeLiteral(spec.Params[0].Node)},
+		}))
+		return NewRecordType(fields)
+	})
+	if _, err := InstantiateSchema(r, link, []Value{NewTypeLiteral(TInteger)}); err != nil {
+		t.Errorf("a schema that ties its knot: %v", err)
+	}
+}
+
+// A signature's typed-container pattern resolves to the bound, and one
+// nested past it is refused and comes back as it was.
+func TestResolveSigChildParamDepth(t *testing.T) {
+	r := newTestRegistry(t)
+
+	got, err := ResolveSigChildParam(r, depthNest(MaxValueDepth+1, NewWord("Integer"), NewTypedList))
+	if err != nil {
+		t.Fatalf("a pattern whose deepest container is at the bound: %v", err)
+	}
+	leaf := got
+	for i := 0; i <= MaxValueDepth; i++ {
+		ci, cerr := AsChildType(leaf)
+		if cerr != nil {
+			t.Fatalf("level %d of the resolved pattern is not a typed list: %v", i, cerr)
+		}
+		leaf = ci.Child
+	}
+	if !IsBareTypeNode(&leaf) || !leaf.Equal(TInteger) {
+		t.Errorf("the child at the bound resolved to %v, want Integer", leaf)
+	}
+
+	over := depthNest(MaxValueDepth+2, NewWord("Integer"), NewTypedList)
+	got, err = ResolveSigChildParam(r, over)
+	if !IsValueTooDeep(err) {
+		t.Errorf("a pattern past the bound: error %v, want the refusal", err)
+	}
+	if got.d != over.d {
+		t.Error("a refused pattern did not come back as it was")
+	}
+	// The signature it is part of is refused with it, a list pattern or a
+	// map one.
+	if _, _, err := ResolveSigType(r, over); !IsValueTooDeep(err) {
+		t.Errorf("ResolveSigType over the pattern: %v, want the refusal", err)
+	}
+	if _, _, err := ResolveSigType(r, depthNest(MaxValueDepth+2, NewWord("Integer"), NewTypedMap)); !IsValueTooDeep(err) {
+		t.Errorf("ResolveSigType over a map pattern: %v, want the refusal", err)
+	}
+}
+
+// --- the walk of a macro's template ---------------------------------------------
+
+// A macro's template is a value its body computes, and the walk for its
+// binders reads it to the bound: a template nested past it — in lists, or in
+// maps — is refused, at a call of the macro and at macroexpand alike.
+func TestMacroTemplateDepth(t *testing.T) {
+	r := covRegistry(t, func(r *Registry) {
+		installMacro(r, "mbound", nil, depthList(MaxValueDepth+1))
+		installMacro(r, "mdeep", nil, depthList(MaxValueDepth+2))
+		installMacro(r, "mdeepmap", nil, inList(depthNest(MaxValueDepth+1, NewInteger(1), inMap)))
+	})
+	form := func(name string) Value { return NewParenExpr([]Value{NewWord(name)}) }
+	expand := func(name string) ([]Value, error) {
+		fd, _ := macroByName(r, name)
+		return expandMacroWith(r, &fd, nil)
+	}
+
+	// (macroexpand holds what it expands to a nesting limit of its own,
+	// maxMacroExpandDepth, so the expansion at the bound is read here.)
+	got, err := expand("mbound")
+	if err != nil || len(got) != 1 {
+		t.Fatalf("a template whose deepest value is at the bound = %d token(s), %v", len(got), err)
+	}
+	leaf := got[0]
+	for i := 0; i < MaxValueDepth; i++ {
+		l, lerr := AsList(leaf)
+		if lerr != nil || l.Len() != 1 {
+			t.Fatalf("level %d of the expansion is not a list of one: %v", i, lerr)
+		}
+		leaf = l.Elems()[0]
+	}
+	if n, _ := AsInteger(leaf); n != 1 {
+		t.Errorf("the expansion's value at the bound = %v, want 1", leaf)
+	}
+
+	for _, name := range []string{"mdeep", "mdeepmap"} {
+		if _, err := expand(name); !IsValueTooDeep(err) {
+			t.Errorf("the expansion of %s: %v, want the refusal", name, err)
+		}
+		if _, err := ExpandMacroForm(r, form(name)); !IsValueTooDeep(err) {
+			t.Errorf("macroexpand (%s): %v, want the refusal", name, err)
+		}
+		if _, err := NewTop(r).Run([]Value{NewWord(name)}); !IsValueTooDeep(err) {
+			t.Errorf("%s: %v, want the refusal", name, err)
+		}
+	}
+}
+
+// --- the tests over a default or a const -----------------------------------------
+
+// inDisjunct is a union of String and v.
+func inDisjunct(v Value) Value { return NewDisjunct([]Value{NewTypeLiteral(TString), v}) }
+
+// The tests the check pass's const fold asks of a value — does it hold a
+// closure, a shared mutable value, a token that runs, is it inert — read it
+// to the bound, and answer carefully for one they cannot read to its end, or
+// one that holds itself: it may hold a closure, a mutable value or a token,
+// and it is not inert, so nothing is folded or baked. Before the count, each
+// recursed with nothing to stop it, and the const tests follow a flex map.
+func TestConstTestsDepth(t *testing.T) {
+	type answer struct {
+		name string
+		test func(Value) bool
+		// at is the answer for a value whose deepest member is at the bound,
+		// which holds nothing the test looks for.
+		at bool
+	}
+	answers := []answer{
+		{"containsCapturingFn", containsCapturingFn, false},
+		{"containsSharedMutable", containsSharedMutable, false},
+		{"BearsActiveTokens", BearsActiveTokens, false},
+		{"IsInertConst", func(v Value) bool { return IsInertConst(&v) }, true},
+		{"IsInertConstMember", IsInertConstMember, true},
+	}
+	shapes := []struct {
+		name string
+		at   Value
+		past Value
+	}{
+		{"lists", depthList(MaxValueDepth), depthList(MaxValueDepth + 1)},
+		{"maps", depthNest(MaxValueDepth, NewInteger(1), inMap), depthNest(MaxValueDepth+1, NewInteger(1), inMap)},
+	}
+	for _, a := range answers {
+		for _, sh := range shapes {
+			if got := a.test(sh.at); got != a.at {
+				t.Errorf("%s over %s at the bound = %v, want %v", a.name, sh.name, got, a.at)
+			}
+			if got := a.test(sh.past); got == a.at {
+				t.Errorf("%s over %s past the bound = %v, want %v", a.name, sh.name, got, !a.at)
+			}
+		}
+	}
+	// A list that holds a flex map that holds itself: a closure, a token or
+	// an inert value may lie anywhere in it, and none is found or read.
+	self := inList(depthSelfMap())
+	if !containsCapturingFn(self) || !BearsActiveTokens(self) || IsInertConst(&self) {
+		t.Error("a value that holds itself is read as one that ends")
+	}
+}
+
+// A type body is inert when its members are, read to the bound: a typed
+// container's child types, and a refinement's bound, are a level down.
+func TestInertConstTypeBodyDepth(t *testing.T) {
+	at, past := depthListType(MaxValueDepth), depthListType(MaxValueDepth+1)
+	if !IsInertConst(&at) {
+		t.Error("a type body at the bound is not inert")
+	}
+	if IsInertConst(&past) {
+		t.Error("a type body past the bound is inert")
+	}
+	// A refinement at the bound reads its bound a level below it.
+	gt0 := NewDepScalar(DepGT, NewInteger(0))
+	if v := depthNest(MaxValueDepth-1, gt0, inList); !IsInertConst(&v) {
+		t.Error("a refinement whose bound is at the bound is not inert")
+	}
+	if v := depthNest(MaxValueDepth, gt0, inList); IsInertConst(&v) {
+		t.Error("a refinement whose bound is past the bound is inert")
+	}
+}
+
+// The check pass's test for an annotation only the run computes reads a type
+// to the bound, and leaves one it cannot read to its end to the run.
+func TestAnnotationRunDependentDepth(t *testing.T) {
+	if AnnotationRunDependent(depthListType(MaxValueDepth)) {
+		t.Error("a typed container at the bound is run-dependent")
+	}
+	if !AnnotationRunDependent(depthListType(MaxValueDepth + 1)) {
+		t.Error("a typed container past the bound is not left to the run")
+	}
+	if AnnotationRunDependent(depthNest(MaxValueDepth, NewTypeLiteral(TInteger), inDisjunct)) {
+		t.Error("a union at the bound is run-dependent")
+	}
+	if !AnnotationRunDependent(depthNest(MaxValueDepth+1, NewTypeLiteral(TInteger), inDisjunct)) {
+		t.Error("a union past the bound is not left to the run")
+	}
+}
+
+// A union's alternatives are flattened to the bound; past it, the part the
+// walk could not read stands as Any.
+func TestFlattenAlternativesDepth(t *testing.T) {
+	at := FlattenAlternatives(depthNest(MaxValueDepth, NewTypeLiteral(TInteger), inDisjunct))
+	if len(at) != MaxValueDepth+1 || !at[len(at)-1].Equal(TInteger) {
+		t.Errorf("a union at the bound flattens to %d alternative(s) ending %v, want %d ending Integer",
+			len(at), at[len(at)-1], MaxValueDepth+1)
+	}
+	for _, alt := range at {
+		if alt.Equal(TAny) {
+			t.Fatal("a union at the bound has Any among its alternatives")
+		}
+	}
+	past := FlattenAlternatives(depthNest(MaxValueDepth+1, NewTypeLiteral(TInteger), inDisjunct))
+	if last := past[len(past)-1]; !last.Equal(TAny) {
+		t.Errorf("a union past the bound ends %v, want Any", last)
+	}
+}
+
+// --- the shape and type tests ---------------------------------------------------
+
+// The record-shape test and the type test read their value to the bound.
+// Past it the forms with no error answer no and count the refusal, and the
+// Strict forms — for `is Type` and `enum`, whose answer each is — raise it.
+func TestTypeTestsDepth(t *testing.T) {
+	shapeAt := depthNest(MaxValueDepth+1, NewTypeLiteral(TInteger), inMap)
+	shapePast := depthNest(MaxValueDepth+2, NewTypeLiteral(TInteger), inMap)
+	if !IsRecordShape(shapeAt) {
+		t.Error("a record shape whose deepest map is at the bound is not a shape")
+	}
+	if ok, err := IsRecordShapeStrict(shapeAt); !ok || err != nil {
+		t.Errorf("IsRecordShapeStrict at the bound = %v, %v", ok, err)
+	}
+	before := ValueDepthRefusals()
+	if IsRecordShape(shapePast) {
+		t.Error("a record shape past the bound is a shape")
+	}
+	if ValueDepthRefusals() == before {
+		t.Error("the refused shape test was not counted")
+	}
+	if _, err := IsRecordShapeStrict(shapePast); !IsValueTooDeep(err) {
+		t.Errorf("IsRecordShapeStrict past the bound: %v, want the refusal", err)
+	}
+
+	if !IsValueOfType(depthList(MaxValueDepth), depthListType(MaxValueDepth)) {
+		t.Error("a list at the bound is not of its type")
+	}
+	if ok, err := IsValueOfTypeStrict(depthList(MaxValueDepth), depthListType(MaxValueDepth)); !ok || err != nil {
+		t.Errorf("IsValueOfTypeStrict at the bound = %v, %v", ok, err)
+	}
+	if IsValueOfType(depthList(MaxValueDepth+1), depthListType(MaxValueDepth+1)) {
+		t.Error("a list past the bound is of its type")
+	}
+	if _, err := IsValueOfTypeStrict(depthList(MaxValueDepth+1), depthListType(MaxValueDepth+1)); !IsValueTooDeep(err) {
+		t.Errorf("IsValueOfTypeStrict past the bound: %v, want the refusal", err)
+	}
+	// A pair that is not of the type, without reaching the bound, is a plain
+	// no.
+	if ok, err := IsValueOfTypeStrict(NewString("s"), depthListType(3)); ok || err != nil {
+		t.Errorf("IsValueOfTypeStrict of a string against a list type = %v, %v", ok, err)
+	}
+	// `is Type` reads a record shape on the same count.
+	if !IsValueOfType(shapeAt, NewTypeLiteral(TType)) {
+		t.Error("a record shape at the bound is not a Type")
+	}
+	if _, err := IsValueOfTypeStrict(shapePast, NewTypeLiteral(TType)); !IsValueTooDeep(err) {
+		t.Errorf("is Type over a record shape past the bound: %v, want the refusal", err)
+	}
+}
+
+// --- the chains ------------------------------------------------------------------
+
+// A type's parents, a class's or a resource's, and a store's prototypes are
+// chains — a program makes one as long as it likes, a refinement or a write
+// at a time — and not nestings: each is read by a loop, to its end, however
+// far past the bound it runs.
+func TestChainsAreSequences(t *testing.T) {
+	const links = 3*MaxValueDepth + 1
+	r := newTestRegistry(t)
+
+	// A type's path names every type above it. (The chain is built here
+	// whole: a mint reads its parent's branch from the root, so a loop of
+	// mints is quadratic in the chain's length.)
+	ty := TInteger
+	for i := 0; i < links; i++ {
+		ty = &Type{d: &Datum{Parent: ty, tmeta: &typeMeta{Name: "c"}}}
+	}
+	want := TInteger.Path() + strings.Repeat("/c", links)
+	if got := ty.Path(); got != want {
+		t.Errorf("the path of a chain of %d types has length %d, want %d", links, len(got), len(want))
+	}
+	if got := r.Types.MintType("Root", nil).Path(); got != "Root" {
+		t.Errorf("the path of a type with no parent = %q", got)
+	}
+
+	// A class's fields are its parents' and its own, the nearest winning.
+	// Asked first in the middle of the chain, the rest of the chain is
+	// merged over that answer.
+	fields := func(k string, v int64) *OrderedMap {
+		m := NewOrderedMap()
+		m.Set(k, NewInteger(v))
+		return m
+	}
+	root := &ClassTypeInfo{Fields: fields("root", -1)}
+	cls, mid := root, root
+	for i := 0; i < links; i++ {
+		cls = &ClassTypeInfo{Fields: fields("k", int64(i)), Parent: cls}
+		if i == links/2 {
+			mid = cls
+		}
+	}
+	if got, _ := mid.AllFields().Get("k"); !ValuesEqual(got, NewInteger(int64(links/2))) {
+		t.Errorf("the middle class's k = %v", got)
+	}
+	all := cls.AllFields()
+	if k, _ := all.Get("k"); all.Len() != 2 || !ValuesEqual(k, NewInteger(links-1)) {
+		t.Errorf("the class at the end of the chain has %d fields, k = %v", all.Len(), k)
+	}
+	if r, ok := all.Get("root"); !ok || !ValuesEqual(r, NewInteger(-1)) {
+		t.Error("the class at the end of the chain lost the root's field")
+	}
+	if cls.AllFields() != all {
+		t.Error("a class's merged fields were not kept")
+	}
+
+	res := &ResourceTypeInfo{Fields: fields("root", -1)}
+	for i := 0; i < links; i++ {
+		res = &ResourceTypeInfo{Fields: fields("k", int64(i)), Parent: res}
+	}
+	if k, _ := res.AllFields().Get("k"); res.AllFields().Len() != 2 || !ValuesEqual(k, NewInteger(links-1)) {
+		t.Errorf("the resource at the end of the chain has k = %v", k)
+	}
+
+	// A store's lookup reads its layers to the first that holds the key or
+	// deleted it.
+	head := &StoreInstanceInfo{Data: map[string]Value{}}
+	si := head
+	for i := 0; i < links; i++ {
+		p := &StoreInstanceInfo{Data: map[string]Value{}}
+		if i == links/2 {
+			p.Deleted = map[string]bool{"shadowed": true}
+		}
+		si.Prototype = p
+		si = p
+	}
+	si.Data["deep"] = NewInteger(7)
+	si.Data["shadowed"] = NewInteger(8)
+	if v, ok := head.Get("deep"); !ok || !ValuesEqual(v, NewInteger(7)) {
+		t.Errorf("the deepest layer's key = %v, %v", v, ok)
+	}
+	if _, ok := head.Get("shadowed"); ok {
+		t.Error("a key deleted part way down the chain was found beneath")
+	}
+	if _, ok := head.Get("absent"); ok {
+		t.Error("a key no layer holds was found")
+	}
+}

@@ -19,49 +19,71 @@ import "fmt"
 // this while parsing the signature. Non-placeholder children (builtin
 // literals, concrete patterns, user-type Words) pass through
 // untouched.
-func ResolveSigChildParam(r *Registry, v Value) Value {
+//
+// The walk counts its depth (value_depth.go), as ResolveSigRecordFields's
+// does: a pattern is data a program can build, and a container nested past
+// MaxValueDepth has no resolution a signature could be installed with — the
+// error is the `evaluation_limit` refusal (ValueTooDeep), and the value
+// comes back as it was.
+func ResolveSigChildParam(r *Registry, v Value) (Value, error) {
+	var w depthWalk
+	out, _ := resolveSigChildParam(&w, r, v)
+	if err := w.refused(""); err != nil {
+		return v, err
+	}
+	return out, nil
+}
+
+// resolveSigChildParam is ResolveSigChildParam at the container the walk is
+// at, and whether it rebuilt it.
+func resolveSigChildParam(w *depthWalk, r *Registry, v Value) (Value, bool) {
 	if r == nil {
-		return v
+		return v, false
 	}
 	ci, err := AsChildType(v)
 	if err != nil {
-		return v
+		return v, false
 	}
 	var child Value
 	if IsTypedList(&ci.Child) || IsTypedMap(&ci.Child) {
 		// A nested container child (`m:{:{:Integer}}`) resolves its
-		// own child recursively.
-		child = ResolveSigChildParam(r, ci.Child)
-		if ExactEqual(child, ci.Child) {
-			return v
+		// own child recursively, a level down.
+		if !w.enter() {
+			return v, false
 		}
-	} else if w, werr := AsWord(&ci.Child); werr == nil {
-		if def := r.LookupTypeName(w.Name); def != nil && IsTypeParamNode(def) {
+		nested, rebuilt := resolveSigChildParam(w, r, ci.Child)
+		w.leave()
+		if !rebuilt {
+			return v, false
+		}
+		child = nested
+	} else if word, werr := AsWord(&ci.Child); werr == nil {
+		if def := r.LookupTypeName(word.Name); def != nil && IsTypeParamNode(def) {
 			child = NewTypeLiteral(def)
-		} else if tv, ok := r.TopTypeBody(w.Name); ok && IsTypeBody(&tv) {
+		} else if tv, ok := r.TopTypeBody(word.Name); ok && IsTypeBody(&tv) {
 			// A user-type child (`xs:[:Foo]`) resolves at sig install,
 			// exactly when the named param types resolve (ResolveSigType).
 			child = tv
-		} else if t, ok := ResolveBuiltinTypeName(w.Name); ok {
+		} else if t, ok := ResolveBuiltinTypeName(word.Name); ok {
 			// The builtin arm of the canonical cascade (ADR-012 rule 4):
 			// post-opacity, `xs:[:Integer]` arrives here as a Word.
 			child = NewTypeLiteral(t)
 		} else {
-			return v
+			return v, false
 		}
 	} else {
-		return v
+		return v, false
 	}
 	if IsTypedMap(&v) {
 		if len(ci.Entries) > 0 {
-			return NewTypedMapWithEntries(child, ci.Entries)
+			return NewTypedMapWithEntries(child, ci.Entries), true
 		}
-		return NewTypedMap(child)
+		return NewTypedMap(child), true
 	}
 	if len(ci.Elements) > 0 {
-		return NewTypedListWithElements(child, ci.Elements)
+		return NewTypedListWithElements(child, ci.Elements), true
 	}
-	return NewTypedList(child)
+	return NewTypedList(child), true
 }
 
 // ResolveSigRecordFields is ResolveSigChildParam's STRUCTURAL-RECORD twin: it

@@ -295,8 +295,9 @@ def genericFn (spec : Option (List Value)) (sigs : List Sig) (d : Defs) : List S
 
 /-- The descent an instantiation is given: far more than any schema a
     program writes needs. One whose body instantiates the same schema
-    with a GROWING argument never ends in the kernel (NUR474); here it
-    ends when this runs out. -/
+    with a GROWING argument ends in the kernel only at the value bound,
+    about a minute and a half on (NUR474); here it ends when this runs
+    out. -/
 def instFuel : Nat := 1000
 
 /-- THE SLOT A TYPE ARGUMENT FILLS in a function shape (core/go

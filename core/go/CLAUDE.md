@@ -884,7 +884,12 @@ a walk along it is a loop with no level of the count: the clone copies a
 context written ten thousand times and more whole, each layer's values a
 level beneath the store.
 
-The kernel's other recursive walkers, the walkers above the kernel, and
+Every recursive walker of a value in this module counts, or is bounded by
+what reaches it (a static audit of the call graph, 2026-12-04): a test that
+answers a yes or a no over a value it could not read to its end answers the
+careful way — it captures, it is shared, it is active, it is not inert —
+and a new recursive walk counts in the same way, or says in its doc comment
+what bounds it. The check pass's walks, the walkers above the kernel, and
 the sites where a unification is one test among others (dispatch, a
 declared return, a typed container's write), do not refuse yet; NUR535
 lists what remains.
