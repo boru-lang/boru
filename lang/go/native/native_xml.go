@@ -77,13 +77,20 @@ func textHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Va
 		return nil, r.BoruError("xml_text_error", "xml-text: expected an Xml element, got "+args[0].Parent().String(), "xml-text")
 	}
 	var b strings.Builder
-	collectXmlText(&b, args[0])
+	var w valueWalk
+	w.collectXmlText(&b, args[0])
+	if err := w.refused("xml-text"); err != nil {
+		return nil, err
+	}
 	return []Value{NewString(b.String())}, nil
 }
 
 // collectXmlText appends the subtree's text content: a text-node child
-// contributes its raw string; an element child recurses.
-func collectXmlText(b *strings.Builder, v Value) {
+// contributes its raw string; an element child recurses, a level below its
+// element. A FlexXml takes any value as a child, itself among them, so the
+// walk counts (value_depth.go): past core.MaxValueDepth it is over, and
+// xml-text raises the refusal rather than the text of part of the subtree.
+func (w *valueWalk) collectXmlText(b *strings.Builder, v Value) {
 	_, _, cren, ok := XmlParts(v)
 	if !ok {
 		if s, err := AsString(v); err == nil {
@@ -92,7 +99,11 @@ func collectXmlText(b *strings.Builder, v Value) {
 		return
 	}
 	for _, c := range cren {
-		collectXmlText(b, c)
+		if !w.Enter() {
+			return
+		}
+		w.collectXmlText(b, c)
+		w.Leave()
 	}
 }
 

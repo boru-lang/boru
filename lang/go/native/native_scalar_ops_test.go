@@ -336,7 +336,7 @@ func TestApplyScalarBinaryOpCrossTypeAndNonConcrete(t *testing.T) {
 func TestMapListFieldwiseErrors(t *testing.T) {
 	r := opsReg(t)
 	// non-concrete map
-	if _, err := mapFieldwiseOp(r, "add", NewTypeLiteral(TMap), NewMap(NewOrderedMap())); err == nil {
+	if _, err := new(valueWalk).mapFieldwiseOp(r, "add", NewTypeLiteral(TMap), NewMap(NewOrderedMap())); err == nil {
 		t.Errorf("non-concrete map: want error")
 	}
 	// inner error (shared Boolean key)
@@ -344,13 +344,13 @@ func TestMapListFieldwiseErrors(t *testing.T) {
 	m1.Set("f", NewBoolean(true))
 	m2 := NewOrderedMap()
 	m2.Set("f", NewBoolean(false))
-	if _, err := mapFieldwiseOp(r, "add", NewMap(m1), NewMap(m2)); err == nil {
+	if _, err := new(valueWalk).mapFieldwiseOp(r, "add", NewMap(m1), NewMap(m2)); err == nil {
 		t.Errorf("map inner error: want error")
 	}
 	// left-only key branch
 	m3 := NewOrderedMap()
 	m3.Set("only", NewInteger(7))
-	res, err := mapFieldwiseOp(r, "add", NewMap(m3), NewMap(NewOrderedMap()))
+	res, err := new(valueWalk).mapFieldwiseOp(r, "add", NewMap(m3), NewMap(NewOrderedMap()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -359,11 +359,11 @@ func TestMapListFieldwiseErrors(t *testing.T) {
 		t.Errorf("map left-only key dropped")
 	}
 	// non-concrete list
-	if _, err := listElementwiseOp(r, "add", NewTypeLiteral(TList), NewList(nil)); err == nil {
+	if _, err := new(valueWalk).listElementwiseOp(r, "add", NewTypeLiteral(TList), NewList(nil)); err == nil {
 		t.Errorf("non-concrete list: want error")
 	}
 	// list inner error
-	if _, err := listElementwiseOp(r, "add",
+	if _, err := new(valueWalk).listElementwiseOp(r, "add",
 		NewList([]Value{NewBoolean(true)}), NewList([]Value{NewBoolean(false)})); err == nil {
 		t.Errorf("list inner error: want error")
 	}

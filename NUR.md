@@ -250,7 +250,7 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR531](#nur531) | `canon` of a string holding a control character is text the parser refuses: `canon 'a\x1bb'` writes the escape byte itself, and that reads back as `unprintable character inside a string` — tab, newline, return, the quote and the backslash are escaped, the other twenty-nine control characters below U+0020 are not (ADR-015) | the review of core/go as a base for command-line tools, against core/go and the shipped words (2026-12-02) |
 | [NUR533](#nur533) | `convert BigDecimal` reads `NaN`, `sNaN` and `Infinity` from a String, where the `0d` literal and the conversion from a Float refuse a decimal that is not finite: the result is a BigDecimal whose canon (`0dNaN`) no parser reads, and that is not `eq` to itself | giving the host bridge its `*apd.Decimal` lift (2026-12-03), against the CLI |
 | [NUR534](#nur534) | A big number crosses the host bridge one way only: `core.FromNative` lifts a `uint64` above the Integer range, a `*big.Int` and a `*apd.Decimal` to a BigInteger and a BigDecimal, and `core.ToNative` hands each back as the String that spells the boru literal (`"0d18446744073709551615"`) | the fix of NUR532 (2026-12-03), against core/go |
-| [NUR535](#nur535) | CRASH: a value nested very deep, or a flex map that holds itself, ends the process where Go code walks it with nothing counting the depth: after `def m (flex {a:1}) m set 'self' m drop`, each of `Debug.shape m` and `Debug.sizeof m` is a Go `fatal error: stack overflow` (exit 2, no boru error) — the kernel's renderers, equalities, order and copiers count and refuse with `evaluation_limit`, and so do its unifier (`m unify m`, `m is m`, `m tand m`), its trace display, a fn's record pattern and body, the deep clone and a class's default, the kernel's other recursive walkers three static audits found, the check pass's walkers, and the conversions of the layers above it — `do` over a map, every StructUtil word, `read` and `parse` of a document, `emit`'s options (2026-12-04); the language layer's other walkers and the modules' do not yet | the nesting count that closed NUR528: probing what else reaches the Go stack's ceiling (2026-12-03), against the CLI |
+| [NUR535](#nur535) | CRASH: a value nested very deep, or a flex map that holds itself, ends the process where Go code walks it with nothing counting the depth: after `def m (flex {a:1}) m set 'self' m drop`, each of `Debug.shape m` and `Debug.sizeof m` is a Go `fatal error: stack overflow` (exit 2, no boru error) — the kernel's renderers, equalities, order and copiers count and refuse with `evaluation_limit`, and so do its unifier (`m unify m`, `m is m`, `m tand m`), its trace display, a fn's record pattern and body, the deep clone and a class's default, the kernel's other recursive walkers three static audits found, the check pass's walkers, and the walks of the layers above it — `do` over a map, every StructUtil word, `read` and `parse` of a document, `emit <kind>` and `write` of a value, the array words, `walk`, `send` and the query builder (2026-12-04); the modules' walkers, and a Micron's print and equality, do not yet | the nesting count that closed NUR528: probing what else reaches the Go stack's ceiling (2026-12-03), against the CLI |
 | [NUR538](#nur538) | Concurrent branches that call a function of the same module run on that module's ONE registry: a fork isolates a branch from its parent and its siblings, but a function runs where it was defined — three `TimeUtil.await` branches calling one module's function are 299 data-race reports under the race detector (the module registry's engine pool, tape, args stack, def table and context stack, written from three goroutines) | the nesting count that closed NUR528: checking whose goroutine a count shared between registries belongs to (2026-12-04), against lang/go under `-race` |
 | [NUR539](#nur539) | The context written into a store it holds, or into itself through an older handle, IS written — the refusal of a store written into itself (`store_cycle`) reads layers, and each of those is another layer than the one written — and from then on the context holds itself and loses its writes: after `(context dot __sys dot fs) set s (context)`, `context set q 1 end context has 'q'` is `false`, and so it is after `def c (context) end do [ context set me c ]` | the refusal that closed NUR527: measuring which writes of a store into a store it reaches (2026-12-04), through the shipped words and core/go |
 | [NUR540](#nur540) | A store prints as Go's dump of ONE of its layers, heap addresses among it: after `context set a 1 end context set b 2`, `(context)` — and `canon` of it, an interpolation of it, a diagnostic that shows it — is `Store(&{Ideal/Store map[b:2] map[] 0x17bc93365ec0 <nil> })`: the last write alone, and another text every run | the same measuring (2026-12-04), against the CLI; the Lean specification states no print of a store for this reason |
@@ -8044,14 +8044,43 @@ a host calls gives the marker for the whole value, counted
 (`lang/go/native/value_depth_convert_test.go`,
 `lang/go/native/value_depth_struct_words_test.go`,
 `lang/go/modules/value_depth_parse_emit_test.go`). aontu refuses a
-document nested past 1,998 levels itself. What remains, with `…` the
-second line:
+document nested past 1,998 levels itself.
+
+So do the language layer's other walkers (2026-12-04), on the same count
+(`valueWalk`). Where the walk is the answer the refusal is
+`evaluation_limit`, raised as it is: `emit <kind>` — JSON, jsonic, YAML,
+CSV and TSV, TOML, INI and XML, and the print an encoder falls to for a
+value with no spelling of its own — and `write` of a value, which writes
+its jsonic text and writes no file past the bound; `xml-text`;
+`ArrayUtil.shape`, `rank`, `reshape` and `eachrank`, which read a list
+down its first elements, a nesting read by a loop that counts; the reach
+write (`setpath`, a dotted path of 10,001 keys); the generic `walk`,
+which reads its value to the end before a hook runs and counts the levels
+its traversal reaches, since a hook can make the value deeper as it goes;
+`send`'s test of a message and `await`'s test of a binding a branch may
+share; the query builder's condition groups, column lists and set
+operations; and the field-wise ops over a Micron (`b add b`), whose field
+typed `Map` or `List` holds any value. `unify`'s test of a value it may
+fold at check time answers the careful way: a value it could not read to
+its end is not folded. A recursive `IO.list` or `IO.copy` of a directory
+tree refuses past 10,000 levels: on disk the length of a path stops it
+first, but a file system a host gives need not have one (the in-memory
+one has none, and a copy of a directory into itself went down without
+end). Over the map above, `emit json m`, `IO.write` of it, `xml-text` of
+an element holding itself, `ArrayUtil.shape`, `rank` and `reshape` of a
+list holding itself, `send m`, and `b add b` for a Micron whose `Map`
+field held `m` ended the process; `walk` and `ArrayUtil.eachrank` never
+returned, and a breadth-first `walk` grew its queue without end
+(`lang/go/native/value_depth_walkers_test.go`,
+`lang/go/modules/value_depth_parse_emit_test.go`). What remains, with `…`
+the second line:
 
 ```
 … import 'boru:debug' Debug.shape m                      → fatal error: stack overflow      (exit status 2)
 … import 'boru:debug' Debug.sizeof m                     → the same
-… import 'boru:emitlang' emit json m                     → the same
 … size (sort [m m])                                      → 2
+def Baron refine Micron {foo:Map} def n (flex {a:1}) def b (make Baron {foo:n}) n set 'b' b drop print b
+                                                         → fatal error: stack overflow
 ```
 
 - **the unifier's lenient sites**, where a unification is one test
@@ -8068,20 +8097,20 @@ second line:
   frame spliced inside the group (`stepCloseParen` calls itself): how
   deep a program can nest that is for the survival lane to try;
 - **the layers above the kernel** have walkers that do not count yet:
-  the language layer's encoders (`emit <kind>`'s), the XML text
-  collector, the reach write (`setReachNative`), the tests a value is
-  shared or may be sent (`sharedMutableKind`, `sendableViolation`) and
-  `unify`'s fold test (`unifyFoldable`); the modules' own —
-  `boru:minilang`, `boru:sift`, `boru:debug` (`shape`, `sizeof`),
-  `Cli.term-opts`; and the modules that call the lenient conversion
-  where its answer is theirs — `boru:net`'s codec, `boru:vault`,
-  `boru:vm`, the TUI's render. `walk` (the generic, iterative one;
-  `StructUtil.walk` counts), `ArrayUtil.rank` and `ArrayUtil.shape` do
-  not end the process and do not return. The body walks of
-  `Debug.deps`, `Scry.deps` and a service's check stop at the bound,
-  and answer from the part they read; `await`'s sharing check reads a
-  branch to its end or refuses it, as the check pass's test for a `do`
-  in a fn body answers yes for a body it could not read to its end;
+  the base layer's Micron family, whose print and equality are a
+  Behavior the kernel's walks call as a leaf, and which start a count of
+  their own at each Micron — so a Micron whose `Map` field holds a flex
+  map that holds the Micron has no end, and the print of a Micron inside
+  another walk gives the marker from a count of its own where the walk
+  would refuse (`emit ini` of one); the modules' own — `boru:minilang`,
+  `boru:sift`, `boru:debug` (`shape`, `sizeof`), `Cli.term-opts`; and
+  the modules that call the lenient conversion where its answer is
+  theirs — `boru:net`'s codec, `boru:vault`, `boru:vm`, the TUI's
+  render. The body walks of `Debug.deps`, `Scry.deps` and a service's
+  check stop at the bound, and answer from the part they read; `await`'s
+  sharing check reads a branch to its end or refuses it, as the check
+  pass's test for a `do` in a fn body answers yes for a body it could not
+  read to its end;
 - **some words answer** over a value a walk refused, where the rule is
   the error: `sort` orders by print what `cmp` will not order, and at
   the limit every print is the one marker; `Assert.equal`,

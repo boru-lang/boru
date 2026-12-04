@@ -943,7 +943,7 @@ func TestNewRegistryHasStore(t *testing.T) {
 
 func TestBuildWhereClauseEmpty(t *testing.T) {
 	cond := NewList([]Value{})
-	clause, err := buildWhereClause(cond)
+	clause, err := buildWhereClause(cond, "where")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -954,7 +954,7 @@ func TestBuildWhereClauseEmpty(t *testing.T) {
 
 func TestBuildWhereClauseSimpleEq(t *testing.T) {
 	cond := NewList([]Value{NewAtom("name"), NewAtom("eq"), NewString("alice")})
-	clause, err := buildWhereClause(cond)
+	clause, err := buildWhereClause(cond, "where")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -977,7 +977,7 @@ func TestBuildWhereClauseLtGteLteNeq(t *testing.T) {
 	}
 	for _, tt := range tests {
 		cond := NewList([]Value{NewAtom("age"), NewAtom(tt.op), NewInteger(25)})
-		clause, err := buildWhereClause(cond)
+		clause, err := buildWhereClause(cond, "where")
 		if err != nil {
 			t.Errorf("op %s: %v", tt.op, err)
 			continue
@@ -990,7 +990,7 @@ func TestBuildWhereClauseLtGteLteNeq(t *testing.T) {
 
 func TestBuildWhereClauseIsNull(t *testing.T) {
 	cond := NewList([]Value{NewAtom("name"), NewAtom("is"), NewAtom("null")})
-	clause, err := buildWhereClause(cond)
+	clause, err := buildWhereClause(cond, "where")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1001,7 +1001,7 @@ func TestBuildWhereClauseIsNull(t *testing.T) {
 
 func TestBuildWhereClauseIsNotNull(t *testing.T) {
 	cond := NewList([]Value{NewAtom("name"), NewAtom("is"), NewAtom("not"), NewAtom("null")})
-	clause, err := buildWhereClause(cond)
+	clause, err := buildWhereClause(cond, "where")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1012,7 +1012,7 @@ func TestBuildWhereClauseIsNotNull(t *testing.T) {
 
 func TestBuildWhereClauseBetween(t *testing.T) {
 	cond := NewList([]Value{NewAtom("age"), NewAtom("between"), NewInteger(20), NewInteger(30)})
-	clause, err := buildWhereClause(cond)
+	clause, err := buildWhereClause(cond, "where")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1024,7 +1024,7 @@ func TestBuildWhereClauseBetween(t *testing.T) {
 func TestBuildWhereClauseIn(t *testing.T) {
 	inList := NewList([]Value{NewInteger(1), NewInteger(2), NewInteger(3)})
 	cond := NewList([]Value{NewAtom("id"), NewAtom("in"), inList})
-	clause, err := buildWhereClause(cond)
+	clause, err := buildWhereClause(cond, "where")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1036,7 +1036,7 @@ func TestBuildWhereClauseIn(t *testing.T) {
 func TestBuildWhereClauseNotIn(t *testing.T) {
 	inList := NewList([]Value{NewInteger(1), NewInteger(2)})
 	cond := NewList([]Value{NewAtom("id"), NewAtom("not"), NewAtom("in"), inList})
-	clause, err := buildWhereClause(cond)
+	clause, err := buildWhereClause(cond, "where")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1047,7 +1047,7 @@ func TestBuildWhereClauseNotIn(t *testing.T) {
 
 func TestBuildWhereClauseNotBetween(t *testing.T) {
 	cond := NewList([]Value{NewAtom("age"), NewAtom("not"), NewAtom("between"), NewInteger(20), NewInteger(30)})
-	clause, err := buildWhereClause(cond)
+	clause, err := buildWhereClause(cond, "where")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1062,7 +1062,7 @@ func TestBuildWhereClauseAndOr(t *testing.T) {
 		NewAtom("and"),
 		NewAtom("name"), NewAtom("eq"), NewString("alice"),
 	})
-	clause, err := buildWhereClause(cond)
+	clause, err := buildWhereClause(cond, "where")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1075,7 +1075,7 @@ func TestBuildWhereClauseCollate(t *testing.T) {
 	cond := NewList([]Value{
 		NewAtom("name"), NewAtom("eq"), NewString("alice"), NewAtom("collate"), NewAtom("nocase"),
 	})
-	clause, err := buildWhereClause(cond)
+	clause, err := buildWhereClause(cond, "where")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1088,7 +1088,7 @@ func TestBuildWhereClauseNotPrefix(t *testing.T) {
 	// not [sub-condition]
 	sub := NewList([]Value{NewAtom("age"), NewAtom("gt"), NewInteger(20)})
 	cond := NewList([]Value{NewAtom("not"), sub})
-	clause, err := buildWhereClause(cond)
+	clause, err := buildWhereClause(cond, "where")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1101,7 +1101,7 @@ func TestBuildWhereClauseSubgroup(t *testing.T) {
 	// [[age gt 20] and name eq "alice"]
 	sub := NewList([]Value{NewAtom("age"), NewAtom("gt"), NewInteger(20)})
 	cond := NewList([]Value{sub, NewAtom("and"), NewAtom("name"), NewAtom("eq"), NewString("alice")})
-	clause, err := buildWhereClause(cond)
+	clause, err := buildWhereClause(cond, "where")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1113,7 +1113,7 @@ func TestBuildWhereClauseSubgroup(t *testing.T) {
 func TestBuildWhereClauseValueBoolNone(t *testing.T) {
 	// Test boolean and none in WHERE value
 	cond := NewList([]Value{NewAtom("active"), NewAtom("eq"), NewBoolean(true)})
-	clause, err := buildWhereClause(cond)
+	clause, err := buildWhereClause(cond, "where")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1257,10 +1257,21 @@ Key patterns to follow:
   method of `valueWalk` (`native/value_depth.go`; core/go/CLAUDE.md
   "Walking a value"), and a word whose answer is the walk takes the strict
   form — `ValueToAnyStrict`, `valueToMap(v, word)`, `AnyToValueStrict`,
-  `OptsToMap(v, word)` — whose error, `evaluation_limit`, goes up as it is
-  (never rewrapped as a `parse_error` or a `reify_error`: test it with
-  `core.IsValueTooDeep`). `ValueToAny` and `AnyToValue`, with no error to
-  return, give one marker for the whole value and count it.
+  `OptsToMap(v, word)`, the encoders, `computeShape`, `setReachNative` —
+  whose error, `evaluation_limit`, goes up as it is (never rewrapped as a
+  `parse_error` or a `reify_error`: test it with `core.IsValueTooDeep`).
+  The engine reads a native's error as a boru error only when it is one,
+  unwrapped, so a word that names itself in its errors wraps with
+  `wordErr(word, err)`, which passes the refusal through. `ValueToAny` and
+  `AnyToValue`, with no error to return, give one marker for the whole
+  value and count it; a test for a yes or a no answers the careful way
+  (`unifyFoldable`: not foldable). A spine down a list's first elements
+  (`shape`, `rank`) is a nesting read by a loop, and counts; a chain is a
+  loop that does not. A walk whose output grows with the square of the
+  depth (YAML's indentation, TOML's table paths) is tested near the bound
+  on a walk already deep — `Enter` it n times, then hand it a value a few
+  levels deep (`value_depth_walkers_test.go`, `deepWalk`) — not at full
+  depth, where its text alone runs to hundreds of megabytes.
 - **Engine builtin handlers.** Check `args[N].Data() == nil` before calling
   `AsMap(args[N])`/`AsList(args[N])` on arguments matched via
   `TMap`/`TList`/`TAny` signatures. See `native_accessor_dotr.go`

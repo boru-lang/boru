@@ -37,7 +37,7 @@ func TestSharedMutableKindClassifiesEveryContainer(t *testing.T) {
 	}
 	for _, c := range mutable {
 		t.Run(c.name, func(t *testing.T) {
-			if got := sharedMutableKind(c.v); got != c.want {
+			if got, err := sharedMutableKind(c.v); err != nil || got != c.want {
 				t.Errorf("sharedMutableKind = %q, want %q — an in-place-mutable "+
 					"container must never cross a branch boundary", got, c.want)
 			}
@@ -61,7 +61,7 @@ func TestSharedMutableKindClassifiesEveryContainer(t *testing.T) {
 	}
 	for _, c := range immutable {
 		t.Run("immutable/"+c.name, func(t *testing.T) {
-			if got := sharedMutableKind(c.v); got != "" {
+			if got, err := sharedMutableKind(c.v); err != nil || got != "" {
 				t.Errorf("sharedMutableKind = %q, want \"\" — declining this would "+
 					"break programs that share it legitimately", got)
 			}
@@ -70,7 +70,7 @@ func TestSharedMutableKindClassifiesEveryContainer(t *testing.T) {
 
 	// A Value with no Parent (a zero Value reaching the predicate through
 	// an unbound or malformed binding) must not panic — ADR-005.
-	if got := sharedMutableKind(Value{}); got != "" {
+	if got, err := sharedMutableKind(Value{}); err != nil || got != "" {
 		t.Errorf("zero Value = %q, want \"\"", got)
 	}
 }
@@ -86,28 +86,28 @@ func TestSharedMutableKindFindsNestedContainers(t *testing.T) {
 
 	t.Run("inside a plain List", func(t *testing.T) {
 		v := NewList([]Value{NewInteger(1), flex})
-		if got := sharedMutableKind(v); got != "FlexMap" {
+		if got, err := sharedMutableKind(v); err != nil || got != "FlexMap" {
 			t.Errorf("got %q, want FlexMap", got)
 		}
 	})
 	t.Run("inside a plain Map", func(t *testing.T) {
 		outer := NewOrderedMap()
 		outer.Set("nested", flex)
-		if got := sharedMutableKind(NewMap(outer)); got != "FlexMap" {
+		if got, err := sharedMutableKind(NewMap(outer)); err != nil || got != "FlexMap" {
 			t.Errorf("got %q, want FlexMap", got)
 		}
 	})
 	t.Run("two levels down", func(t *testing.T) {
 		mid := NewOrderedMap()
 		mid.Set("deep", NewList([]Value{NewFlexList([]Value{})}))
-		if got := sharedMutableKind(NewMap(mid)); got != "FlexList" {
+		if got, err := sharedMutableKind(NewMap(mid)); err != nil || got != "FlexList" {
 			t.Errorf("got %q, want FlexList", got)
 		}
 	})
 	t.Run("all-immutable nesting stays clean", func(t *testing.T) {
 		m := NewOrderedMap()
 		m.Set("a", NewList([]Value{NewInteger(1), NewString("s")}))
-		if got := sharedMutableKind(NewMap(m)); got != "" {
+		if got, err := sharedMutableKind(NewMap(m)); err != nil || got != "" {
 			t.Errorf("got %q, want \"\" — nothing mutable is in here", got)
 		}
 	})

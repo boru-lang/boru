@@ -33,24 +33,24 @@ func w9Reach(t *testing.T) Value {
 
 func TestW9ShapeHelpers(t *testing.T) {
 	// computeShape: nil list, empty list, and a ragged sub-list.
-	if s := computeShape(NewTypeLiteral(TList)); s != nil {
+	if s, err := computeShape(NewTypeLiteral(TList), "shape"); err != nil || s != nil {
 		t.Fatalf("computeShape(nil list) = %v, want nil", s)
 	}
 	// An explicitly non-nil empty list (variadic w9List() would pass a nil
 	// slice, which reads back as IsNil and hits the nil arm instead).
-	if s := computeShape(NewList([]Value{})); len(s) != 1 || s[0] != 0 {
+	if s, err := computeShape(NewList([]Value{}), "shape"); err != nil || len(s) != 1 || s[0] != 0 {
 		t.Fatalf("computeShape(empty) = %v, want [0]", s)
 	}
 	ragged := w9List(w9List(NewInteger(1), NewInteger(2)), w9List(NewInteger(3)))
-	if s := computeShape(ragged); len(s) != 1 || s[0] != 2 {
+	if s, err := computeShape(ragged, "shape"); err != nil || len(s) != 1 || s[0] != 2 {
 		t.Fatalf("computeShape(ragged) = %v, want [2]", s)
 	}
 
 	// flattenList: nil list and the nested-recursion branch.
-	if f := flattenList(NewTypeLiteral(TList)); f != nil {
+	if f, err := flattenList(NewTypeLiteral(TList)); err != nil || f != nil {
 		t.Fatalf("flattenList(nil) = %v, want nil", f)
 	}
-	if f := flattenList(w9List(w9List(NewInteger(1), NewInteger(2)))); len(f) != 2 {
+	if f, err := flattenList(w9List(w9List(NewInteger(1), NewInteger(2)))); err != nil || len(f) != 2 {
 		t.Fatalf("flattenList(nested) len = %d, want 2", len(f))
 	}
 
@@ -68,7 +68,7 @@ func TestW9ShapeHelpers(t *testing.T) {
 	}
 
 	// listDepth breaks on an empty spine list.
-	if d := listDepth(w9List()); d != 1 {
+	if d, err := listDepth(w9List()); err != nil || d != 1 {
 		t.Fatalf("listDepth(empty) = %d, want 1", d)
 	}
 

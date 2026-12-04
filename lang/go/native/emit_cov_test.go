@@ -336,7 +336,7 @@ func TestYamlScalarQuoting(t *testing.T) {
 		t.Errorf("yamlScalar(5) = %q, want 5", got)
 	}
 	// yamlLeaf falls back to a quoted String() for non-scalars.
-	if got := yamlLeaf(NewWord("w")); got == "" {
+	if got := new(valueWalk).yamlLeaf(NewWord("w")); got == "" {
 		t.Error("yamlLeaf(word) must render something")
 	}
 }
@@ -544,7 +544,7 @@ func TestEncodeINIRejections(t *testing.T) {
 	}
 	// iniScalar falls back to String() for non-scalar-leaf shapes.
 	none := ValueOf(&Datum{Parent: TNone})
-	if got := iniScalar(none); got != none.String() {
+	if got := new(valueWalk).iniScalar(none); got != none.String() {
 		t.Errorf("iniScalar(None) = %q, want String() fallback %q", got, none.String())
 	}
 }
@@ -606,7 +606,7 @@ func TestXmlPrettyNonXmlFallback(t *testing.T) {
 	// A non-Xml node renders as its escaped String() form on its own line.
 	var sb strings.Builder
 	v := NewString("x<y")
-	xmlPretty(&sb, v, 2, 0)
+	new(valueWalk).xmlPretty(&sb, v, 2, 0)
 	want := xmlText(v.String()) + "\n"
 	if sb.String() != want {
 		t.Errorf("fallback = %q, want %q", sb.String(), want)

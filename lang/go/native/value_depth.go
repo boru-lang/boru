@@ -1,6 +1,10 @@
 package native
 
-import core "github.com/boru-lang/boru/core/go"
+import (
+	"fmt"
+
+	core "github.com/boru-lang/boru/core/go"
+)
 
 // The language layer's walks of a value count their depth.
 //
@@ -37,4 +41,27 @@ func (w *valueWalk) refused(word string) error {
 		return core.ValueTooDeep(word)
 	}
 	return nil
+}
+
+// wordErr is err as word's error, wrapped with the word's name — except the
+// refusal of a value past the bound, which goes up as it is: the engine
+// reads a native's error as a boru error only when it is one unwrapped, and
+// the refusal is evaluation_limit, not the word's own failure.
+func wordErr(word string, err error) error {
+	if core.IsValueTooDeep(err) {
+		return err
+	}
+	return fmt.Errorf("%s: %w", word, err)
+}
+
+// textIn is the print of v, a value a level below the one the walk is at,
+// as a step of the walk (core.ValueWalk.Text): "" — the walk over — past
+// the bound.
+func (w *valueWalk) textIn(v Value) string {
+	if !w.Enter() {
+		return ""
+	}
+	s := w.Text(v)
+	w.Leave()
+	return s
 }

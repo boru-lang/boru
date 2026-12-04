@@ -58,7 +58,30 @@ var arithOps = []string{"add", "sub", "mul", "div", "mod", "pow"}
 // pair is a type error ("within a type, not across"). Nested Map / List
 // field values recurse element-wise (Maps and Lists are not exposed on
 // the public op words — only reachable inside a Micron field).
+//
+// A Micron field typed Map holds any map — one nested as deep as a program
+// built it, or a flex map that holds itself — so the recursion is a walk
+// of the pair and counts its depth (value_depth.go): each field and each
+// element is a level, and a pair nested past the bound is refused with
+// op's evaluation_limit, as it is.
 func applyScalarBinaryOp(r *Registry, op string, left, right Value) (Value, error) {
+	var w valueWalk
+	return w.scalarOp(r, op, left, right)
+}
+
+// scalarOpIn is scalarOp a level down — a field or an element of the pair
+// — as the walk's next step: refused past the bound.
+func (w *valueWalk) scalarOpIn(r *Registry, op string, left, right Value) (Value, error) {
+	if !w.Enter() {
+		return Value{}, w.refused(op)
+	}
+	v, err := w.scalarOp(r, op, left, right)
+	w.Leave()
+	return v, err
+}
+
+// scalarOp is applyScalarBinaryOp at one level of its walk.
+func (w *valueWalk) scalarOp(r *Registry, op string, left, right Value) (Value, error) {
 	if !IsConcrete(&left) || !IsConcrete(&right) {
 		return Value{}, opCrossTypeError(r, op, left, right)
 	}
@@ -91,11 +114,11 @@ func applyScalarBinaryOp(r *Registry, op string, left, right Value) (Value, erro
 		b, _ := asBytes(right)
 		return bytesSeqOp(r, op, a, b)
 	case lp.ConformsTo(TMicron) && rp.ConformsTo(TMicron):
-		return micronBinaryOp(r, op, left, right)
+		return w.micronOp(r, op, left, right)
 	case lp.ConformsTo(TMap) && rp.ConformsTo(TMap):
-		return mapFieldwiseOp(r, op, left, right)
+		return w.mapFieldwiseOp(r, op, left, right)
 	case lp.ConformsTo(TList) && rp.ConformsTo(TList):
-		return listElementwiseOp(r, op, left, right)
+		return w.listElementwiseOp(r, op, left, right)
 	default:
 		return Value{}, opCrossTypeError(r, op, left, right)
 	}
@@ -291,6 +314,13 @@ func booleanArithReturns(op string) ReturnsFunc {
 // same kind (core operations apply within a kind, not across); Qion and
 // Pathon are hand-written, every other kind uses the field-wise default.
 func micronBinaryOp(r *Registry, op string, left, right Value) (Value, error) {
+	var w valueWalk
+	return w.micronOp(r, op, left, right)
+}
+
+// micronOp is micronBinaryOp as a step of the walk of a pair
+// (applyScalarBinaryOp): a Micron field may hold a Micron.
+func (w *valueWalk) micronOp(r *Registry, op string, left, right Value) (Value, error) {
 	lk, rk := left.Parent(), right.Parent()
 	if lk == nil || rk == nil || !lk.Equal(rk) {
 		return Value{}, r.BoruError("type_error",
@@ -303,13 +333,13 @@ func micronBinaryOp(r *Registry, op string, left, right Value) (Value, error) {
 	case lk.ConformsTo(TPathon):
 		return pathonOp(r, op, left, right)
 	default:
-		return micronFieldwiseOp(r, op, left, right)
+		return w.micronFieldwiseOp(r, op, left, right)
 	}
 }
 
 // micronFieldwiseOp applies op field by field over the two primary field
 // maps and rebuilds the result through the kind's single make validator.
-func micronFieldwiseOp(r *Registry, op string, left, right Value) (Value, error) {
+func (w *valueWalk) micronFieldwiseOp(r *Registry, op string, left, right Value) (Value, error) {
 	lf, lerr := core.AsMicronFields(left)
 	rf, rerr := core.AsMicronFields(right)
 	if lerr != nil || rerr != nil { //covergate:allow only non-Pathon Microns reach here (Pathon is special-cased), and every one carries a MicronPayload, so the projection cannot fail
@@ -319,7 +349,7 @@ func micronFieldwiseOp(r *Registry, op string, left, right Value) (Value, error)
 	for _, k := range lf.Keys() {
 		lv, _ := lf.Get(k)
 		if rv, ok := rf.Get(k); ok {
-			ov, oerr := applyScalarBinaryOp(r, op, lv, rv)
+			ov, oerr := w.scalarOpIn(r, op, lv, rv)
 			if oerr != nil {
 				return Value{}, micronFieldError(r, op, left.Parent(), k, oerr)
 			}
@@ -348,7 +378,12 @@ func remakeMicron(r *Registry, kind *Type, fields *OrderedMap) (Value, error) {
 	return out[0], nil
 }
 
+// micronFieldError names the field an op failed in. The refusal of a pair
+// nested past the bound goes up as it is (value_depth.go).
 func micronFieldError(r *Registry, op string, kind *Type, field string, inner error) error {
+	if core.IsValueTooDeep(inner) {
+		return inner
+	}
 	name := "Micron"
 	if kind != nil {
 		name = kind.Leaf()
@@ -385,10 +420,15 @@ func qionOp(r *Registry, op string, left, right Value) (Value, error) {
 		}
 		la, _ := lf.Get("amount")
 		ra, _ := rf.Get("amount")
-		sum, err := applyScalarBinaryOp(r, op, la, ra)
+		// Both amounts are Numbers (the kind's validator), so the sum is
+		// the numeric tower's: towerApply computes args[1] OP args[0], so
+		// (ra, la) is la OP ra.
+		ops, _ := towerOpsFor(op)
+		out, err := towerApply(ops, &ra, &la, r)
 		if err != nil { //covergate:allow both amounts are concrete BigDecimals of the same currency, so the tower add/sub cannot fault
 			return Value{}, err
 		}
+		sum := out[0]
 		m := NewOrderedMap()
 		m.Set("code", lc)
 		m.Set("amount", sum)
@@ -453,7 +493,7 @@ func stripSegSuffix(a, b []string) []string {
 
 // mapFieldwiseOp applies op key by key over two maps: a shared key
 // recurses, a key on one side only passes through.
-func mapFieldwiseOp(r *Registry, op string, left, right Value) (Value, error) {
+func (w *valueWalk) mapFieldwiseOp(r *Registry, op string, left, right Value) (Value, error) {
 	lm, lerr := RequireConcreteMap(left, op)
 	rm, rerr := RequireConcreteMap(right, op)
 	if lerr != nil || rerr != nil {
@@ -463,7 +503,7 @@ func mapFieldwiseOp(r *Registry, op string, left, right Value) (Value, error) {
 	for _, k := range lm.Keys() {
 		lv, _ := lm.Get(k)
 		if rv, ok := rm.Get(k); ok {
-			ov, oerr := applyScalarBinaryOp(r, op, lv, rv)
+			ov, oerr := w.scalarOpIn(r, op, lv, rv)
 			if oerr != nil {
 				return Value{}, oerr
 			}
@@ -483,7 +523,7 @@ func mapFieldwiseOp(r *Registry, op string, left, right Value) (Value, error) {
 
 // listElementwiseOp applies op position by position over two lists; the
 // longer list's tail passes through unchanged.
-func listElementwiseOp(r *Registry, op string, left, right Value) (Value, error) {
+func (w *valueWalk) listElementwiseOp(r *Registry, op string, left, right Value) (Value, error) {
 	ll, lerr := RequireConcreteList(left, op)
 	rl, rerr := RequireConcreteList(right, op)
 	if lerr != nil || rerr != nil {
@@ -495,7 +535,7 @@ func listElementwiseOp(r *Registry, op string, left, right Value) (Value, error)
 	}
 	out := make([]Value, 0, ll.Len())
 	for i := 0; i < n; i++ {
-		ov, oerr := applyScalarBinaryOp(r, op, ll.Get(i), rl.Get(i))
+		ov, oerr := w.scalarOpIn(r, op, ll.Get(i), rl.Get(i))
 		if oerr != nil {
 			return Value{}, oerr
 		}

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/lang/go/native"
 )
 
@@ -214,7 +215,9 @@ func builtinEmitSpecs() []EmitLangSpec {
 }
 
 // emitKindHandler builds the emitter native for one kind: it runs the kind's
-// Encode over the value and opts, mapping an emit error to its boru code.
+// Encode over the value and opts, mapping an emit error to its boru code. A
+// value nested past core.MaxValueDepth has no text: the encoder's refusal,
+// `evaluation_limit`, goes up as it is.
 func emitKindHandler(kind string, encode func(native.Value, map[string]any) (string, error)) native.Handler {
 	target := "emit_" + kind
 	return func(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
@@ -224,6 +227,9 @@ func emitKindHandler(kind string, encode func(native.Value, map[string]any) (str
 		}
 		s, err := encode(args[0], opts)
 		if err != nil {
+			if core.IsValueTooDeep(err) {
+				return nil, err
+			}
 			if code := native.EmitErrorCode(err); code != "" {
 				return nil, r.BoruError(code, err.Error(), target)
 			}
@@ -251,6 +257,9 @@ func emitAutoHandler(args []native.Value, _ map[string]native.Value, _ []native.
 		if k.Name == name {
 			s, err := k.Encode(args[0], opts)
 			if err != nil {
+				if core.IsValueTooDeep(err) {
+					return nil, err
+				}
 				if code := native.EmitErrorCode(err); code != "" {
 					return nil, r.BoruError(code, err.Error(), "emit_auto")
 				}

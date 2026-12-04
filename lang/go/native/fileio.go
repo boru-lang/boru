@@ -304,13 +304,13 @@ func sortedMapKeys(m map[string]any) []string {
 }
 
 // valueToJsonic converts a boru Value to a compact json/jsonic-compatible
-// string. It is a thin wrapper over the canonical walk-based json encoder
-// (emit.go) — the single emit code path — keeping its name and signature for
-// the existing callers/tests. Compact, double-quoted keys (the json profile),
-// byte-for-byte identical to the previous hand-rolled implementation.
-func valueToJsonic(v Value) string {
-	s, _ := encodeJSON(v, nil)
-	return s
+// string for a file write. It is a thin wrapper over the canonical
+// walk-based json encoder (emit.go) — the single emit code path. Compact,
+// double-quoted keys (the json profile), byte-for-byte identical to the
+// previous hand-rolled implementation. A value nested past
+// core.MaxValueDepth is refused, `evaluation_limit`, and nothing is written.
+func valueToJsonic(v Value) (string, error) {
+	return encodeJSONText(v, nil, false, "write")
 }
 
 func doRead(r *Registry, path, enc, format, nl string, opts map[string]any, pos SrcPos) ([]Value, error) {

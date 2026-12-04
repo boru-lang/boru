@@ -17,6 +17,21 @@ import (
 // (classifyNode) — there is NO bespoke parallel traversal. json, jsonic,
 // yaml, csv, tsv, toml, ini and xml all flow through this one classifier, so
 // `write`, `emit`, and any future encoder share exactly one code path.
+//
+// Every encoder is a walk of the value on a count (value_depth.go): what a
+// container holds is a level below it, and a value nested past
+// core.MaxValueDepth — a flex container written into itself among them,
+// which has no end — stops the walk whole. The encoder then answers the
+// refusal, `evaluation_limit`, and none of the text it wrote: the text of
+// part of a value is not the value's text. A value with no spelling of its
+// own in a format (an Xml element inside json or yaml, a leaf or a cell with
+// no scalar form) is written as its print, taken as a step of the walk
+// (core.ValueWalk.Text) — never from v.String(), which starts a count of its
+// own (NUR535).
+
+// emitWord names the walk in an encoder's refusal: the word whose answer it
+// is. A file write names its own (writeContent).
+const emitWord = "emit"
 
 // emitNodeKind is the structural classification of a value, decided by TYPE
 // (so an EMPTY container still classifies as a container even though
@@ -247,15 +262,16 @@ func scalarLeaf(v Value, quote func(string) string) (string, bool) {
 // Float→FormatFloat(f,'f',-1,64), Integer→%d, Boolean→true/false, None→null,
 // Atom→JSON-quoted, anything else→JSON-quoted String(). Strings go through
 // jsonQuote (not %q) so control bytes escape as \u00XX and the output is always
-// valid, parseable JSON. Shared by json and jsonic.
-func emitScalarText(v Value) string {
+// valid, parseable JSON. Shared by json and jsonic. The print of anything
+// else is a step of the walk w.
+func (w *valueWalk) emitScalarText(v Value) string {
 	if s, ok := scalarLeaf(v, jsonQuote); ok {
 		return s
 	}
 	if IsNoneShape(v) {
 		return "null"
 	}
-	return jsonQuote(v.String())
+	return jsonQuote(w.Text(v))
 }
 
 // jsonQuote renders s as a valid JSON string literal. It escapes the JSON
@@ -371,39 +387,47 @@ var bareIdent = func() func(string) bool {
 }()
 
 func encodeJSON(v Value, opts map[string]any) (string, error) {
-	indent, pretty := optIndent(opts, 2)
-	var sb strings.Builder
-	jsonNode(&sb, v, indent, pretty, 0, false)
-	return sb.String(), nil
+	return encodeJSONText(v, opts, false, emitWord)
 }
 
 func encodeJsonic(v Value, opts map[string]any) (string, error) {
+	return encodeJSONText(v, opts, true, emitWord)
+}
+
+// encodeJSONText is the json and jsonic encoders' walk; word names it in the
+// refusal of a value nested past the bound.
+func encodeJSONText(v Value, opts map[string]any, bare bool, word string) (string, error) {
 	indent, pretty := optIndent(opts, 2)
 	var sb strings.Builder
-	jsonNode(&sb, v, indent, pretty, 0, true)
+	var w valueWalk
+	w.jsonNode(&sb, v, indent, pretty, 0, bare)
+	if err := w.refused(word); err != nil {
+		return "", err
+	}
 	return sb.String(), nil
 }
 
 // jsonNode renders a node into sb. bare=true renders identifier map keys
 // without quotes (the jsonic profile). The traversal is via classifyNode (=
 // the walk engine).
-func jsonNode(sb *strings.Builder, v Value, indent int, pretty bool, depth int, bare bool) {
+func (w *valueWalk) jsonNode(sb *strings.Builder, v Value, indent int, pretty bool, depth int, bare bool) {
 	kind, entries := classifyNode(v)
 	switch kind {
 	case emitMap:
-		jsonContainer(sb, entries, indent, pretty, depth, bare, '{', '}', true)
+		w.jsonContainer(sb, entries, indent, pretty, depth, bare, '{', '}', true)
 	case emitList:
-		jsonContainer(sb, entries, indent, pretty, depth, bare, '[', ']', false)
+		w.jsonContainer(sb, entries, indent, pretty, depth, bare, '[', ']', false)
 	case emitXml:
 		// XML inside json renders as its source string (the {tag,attr,children}
 		// projection is optional; the textual form round-trips for parse xml).
-		sb.WriteString(jsonQuote(v.String()))
+		sb.WriteString(jsonQuote(w.Text(v)))
 	default:
-		sb.WriteString(emitScalarText(v))
+		sb.WriteString(w.emitScalarText(v))
 	}
 }
 
-func jsonContainer(sb *strings.Builder, entries []walkEntry, indent int, pretty bool, depth int, bare bool, open, close byte, isMap bool) {
+// jsonContainer renders a container's entries, each a level below it.
+func (w *valueWalk) jsonContainer(sb *strings.Builder, entries []walkEntry, indent int, pretty bool, depth int, bare bool, open, close byte, isMap bool) {
 	sb.WriteByte(open)
 	if len(entries) == 0 {
 		sb.WriteByte(close)
@@ -426,7 +450,11 @@ func jsonContainer(sb *strings.Builder, entries []walkEntry, indent int, pretty 
 				sb.WriteByte(':')
 			}
 		}
-		jsonNode(sb, e.val, indent, pretty, childDepth, bare)
+		if !w.Enter() {
+			return
+		}
+		w.jsonNode(sb, e.val, indent, pretty, childDepth, bare)
+		w.Leave()
 	}
 	if pretty {
 		sb.WriteByte('\n')
@@ -451,14 +479,19 @@ func encodeYAML(v Value, opts map[string]any) (string, error) {
 		indent = 2
 	}
 	var sb strings.Builder
-	yamlNode(&sb, v, indent, 0, true)
+	var w valueWalk
+	w.yamlNode(&sb, v, indent, 0, true)
+	if err := w.refused(emitWord); err != nil {
+		return "", err
+	}
 	out := sb.String()
 	return strings.TrimRight(out, "\n"), nil
 }
 
 // yamlNode renders v in block style. atTop suppresses the leading newline for
-// the root container. The traversal is via classifyNode.
-func yamlNode(sb *strings.Builder, v Value, indent, depth int, atTop bool) {
+// the root container. The traversal is via classifyNode; each entry is a
+// level below v.
+func (w *valueWalk) yamlNode(sb *strings.Builder, v Value, indent, depth int, atTop bool) {
 	kind, entries := classifyNode(v)
 	pad := strings.Repeat(" ", indent*depth)
 	switch kind {
@@ -468,13 +501,16 @@ func yamlNode(sb *strings.Builder, v Value, indent, depth int, atTop bool) {
 			return
 		}
 		for _, e := range entries {
+			if !w.Enter() {
+				return
+			}
 			ck, _ := classifyNode(e.val)
 			sb.WriteString(pad)
 			sb.WriteString(yamlScalar(NewString(e.key)))
 			sb.WriteByte(':')
 			if ck == emitScalar || ck == emitXml {
 				sb.WriteByte(' ')
-				sb.WriteString(yamlLeaf(e.val))
+				sb.WriteString(w.yamlLeaf(e.val))
 				sb.WriteByte('\n')
 			} else {
 				// nested block on following lines
@@ -489,9 +525,10 @@ func yamlNode(sb *strings.Builder, v Value, indent, depth int, atTop bool) {
 					sb.WriteByte('\n')
 				} else {
 					sb.WriteByte('\n')
-					yamlNode(sb, e.val, indent, depth+1, false)
+					w.yamlNode(sb, e.val, indent, depth+1, false)
 				}
 			}
+			w.Leave()
 		}
 	case emitList:
 		if len(entries) == 0 {
@@ -499,11 +536,14 @@ func yamlNode(sb *strings.Builder, v Value, indent, depth int, atTop bool) {
 			return
 		}
 		for _, e := range entries {
+			if !w.Enter() {
+				return
+			}
 			ck, _ := classifyNode(e.val)
 			sb.WriteString(pad)
 			sb.WriteString("- ")
 			if ck == emitScalar || ck == emitXml {
-				sb.WriteString(yamlLeaf(e.val))
+				sb.WriteString(w.yamlLeaf(e.val))
 				sb.WriteByte('\n')
 			} else {
 				_, nentries := classifyNode(e.val)
@@ -518,21 +558,23 @@ func yamlNode(sb *strings.Builder, v Value, indent, depth int, atTop bool) {
 					// inline the nested block one indent deeper, first line on
 					// the same `- ` line.
 					sb.WriteByte('\n')
-					yamlNode(sb, e.val, indent, depth+1, false)
+					w.yamlNode(sb, e.val, indent, depth+1, false)
 				}
 			}
+			w.Leave()
 		}
 	default:
 		sb.WriteString(pad)
-		sb.WriteString(yamlLeaf(v))
+		sb.WriteString(w.yamlLeaf(v))
 		sb.WriteByte('\n')
 	}
 }
 
-// yamlLeaf renders a scalar (or an Xml element as its string) for yaml.
-func yamlLeaf(v Value) string {
+// yamlLeaf renders a scalar (or an Xml element as its string) for yaml. A
+// print is a step of the walk w.
+func (w *valueWalk) yamlLeaf(v Value) string {
 	if IsXmlValue(v) {
-		return yamlQuote(v.String())
+		return yamlQuote(w.Text(v))
 	}
 	if s, ok := scalarLeaf(v, yamlQuote); ok {
 		return s
@@ -540,7 +582,7 @@ func yamlLeaf(v Value) string {
 	if IsNoneShape(v) {
 		return "null"
 	}
-	return yamlQuote(v.String())
+	return yamlQuote(w.Text(v))
 }
 
 // yamlQuote routes a raw string through yaml's minimal-quoting scalar rule.
@@ -591,8 +633,19 @@ func yamlNeedsQuote(s string) bool {
 // value, a Materializer / QueryBuilder (materialized first), a list of records
 // (list of maps), or a list of lists. The header comes from the Table record
 // schema or the first row's keys. The traversal walks the rows and cells via
-// classifyNode. Output reproduces the legacy encodeDelimited.
+// classifyNode, a row a level below the table and a cell a level below its
+// row. Output reproduces the legacy encodeDelimited.
 func encodeTabular(v Value, sep, name string) (string, error) {
+	var w valueWalk
+	s, err := w.tabular(v, sep, name)
+	if rerr := w.refused(emitWord); rerr != nil {
+		return "", rerr
+	}
+	return s, err
+}
+
+// tabular is encodeTabular's walk.
+func (w *valueWalk) tabular(v Value, sep, name string) (string, error) {
 	var rows []Value
 	var columns []string
 	tabular := false // a Table / Materializer carries an explicit schema
@@ -638,7 +691,7 @@ func encodeTabular(v Value, sep, name string) (string, error) {
 			return "", nil
 		}
 		// list-of-lists: no named columns. Emit each row's cells directly.
-		return encodeTabularListOfLists(rows, sep)
+		return w.tabularListOfLists(rows, sep)
 	}
 
 	var sb strings.Builder
@@ -650,13 +703,16 @@ func encodeTabular(v Value, sep, name string) (string, error) {
 			continue
 		}
 		parts := make([]string, len(columns))
-		for i, col := range columns {
-			val, exists := m.Get(col)
-			if !exists {
-				parts[i] = ""
-				continue
+		if w.Enter() {
+			for i, col := range columns {
+				val, exists := m.Get(col)
+				if !exists {
+					parts[i] = ""
+					continue
+				}
+				parts[i] = w.csvCell(val, sep)
 			}
-			parts[i] = csvCell(val, sep)
+			w.Leave()
 		}
 		sb.WriteString(joinFields(parts, sep))
 		sb.WriteByte('\n')
@@ -664,9 +720,9 @@ func encodeTabular(v Value, sep, name string) (string, error) {
 	return sb.String(), nil
 }
 
-// encodeTabularListOfLists handles a list of lists (no named columns): each
-// inner list is a row, cells walked one level.
-func encodeTabularListOfLists(rows []Value, sep string) (string, error) {
+// tabularListOfLists handles a list of lists (no named columns): each inner
+// list is a row, cells walked one level.
+func (w *valueWalk) tabularListOfLists(rows []Value, sep string) (string, error) {
 	if len(rows) == 0 {
 		return "", nil
 	}
@@ -675,13 +731,16 @@ func encodeTabularListOfLists(rows []Value, sep string) (string, error) {
 		kind, entries := classifyNode(row)
 		if kind != emitList {
 			// a non-list row degrades to a single cell.
-			sb.WriteString(csvCell(row, sep))
+			sb.WriteString(w.csvCell(row, sep))
 			sb.WriteByte('\n')
 			continue
 		}
 		parts := make([]string, 0, len(entries))
-		for _, e := range entries {
-			parts = append(parts, csvCell(e.val, sep))
+		if w.Enter() {
+			for _, e := range entries {
+				parts = append(parts, w.csvCell(e.val, sep))
+			}
+			w.Leave()
 		}
 		sb.WriteString(joinFields(parts, sep))
 		sb.WriteByte('\n')
@@ -696,13 +755,14 @@ func joinFields(fields []string, sep string) string {
 
 // csvCell renders one field, applying RFC-4180 quoting (a String containing
 // the separator, a quote, newline or carriage return is wrapped in quotes
-// with internal quotes doubled). Non-string cells render via String().
-func csvCell(v Value, sep string) string {
+// with internal quotes doubled). A non-string cell, a level below the walk's
+// place, renders as its print.
+func (w *valueWalk) csvCell(v Value, sep string) string {
 	var s string
 	if v.Parent().ConformsTo(TString) && IsConcrete(&v) {
 		s, _ = AsString(v)
 	} else {
-		s = v.String()
+		s = w.textIn(v)
 	}
 	if strings.Contains(s, sep) || strings.ContainsAny(s, "\"\n\r") {
 		return "\"" + strings.ReplaceAll(s, "\"", "\"\"") + "\""
@@ -721,15 +781,21 @@ func encodeTOML(v Value, _ map[string]any) (string, error) {
 		return "", emitUnsupported("toml", "top-level value must be a Map")
 	}
 	var sb strings.Builder
-	if err := tomlTable(&sb, entries, nil); err != nil {
+	var w valueWalk
+	err := w.tomlTable(&sb, entries, nil)
+	if rerr := w.refused(emitWord); rerr != nil {
+		return "", rerr
+	}
+	if err != nil {
 		return "", err
 	}
 	return strings.Trim(sb.String(), "\n"), nil
 }
 
 // tomlTable emits the scalar/array keys of a table, then recurses into nested
-// tables under a [path] header. prefix is the dotted table path (raw keys).
-func tomlTable(sb *strings.Builder, entries []walkEntry, prefix []string) error {
+// tables under a [path] header, each a level below this one. prefix is the
+// dotted table path (raw keys).
+func (w *valueWalk) tomlTable(sb *strings.Builder, entries []walkEntry, prefix []string) error {
 	// First pass: scalar and array-of-scalar keys.
 	var nested []walkEntry
 	for _, e := range entries {
@@ -738,7 +804,7 @@ func tomlTable(sb *strings.Builder, entries []walkEntry, prefix []string) error 
 		case emitMap:
 			nested = append(nested, e)
 		case emitList:
-			arr, err := tomlArray(e.val)
+			arr, err := w.tomlArray(e.val)
 			if err != nil {
 				return err
 			}
@@ -747,7 +813,7 @@ func tomlTable(sb *strings.Builder, entries []walkEntry, prefix []string) error 
 			sb.WriteString(arr)
 			sb.WriteByte('\n')
 		default:
-			sc, err := tomlScalar(e.val)
+			sc, err := w.tomlScalar(e.val)
 			if err != nil {
 				return err
 			}
@@ -769,7 +835,12 @@ func tomlTable(sb *strings.Builder, entries []walkEntry, prefix []string) error 
 		sb.WriteByte('[')
 		sb.WriteString(strings.Join(header, "."))
 		sb.WriteString("]\n")
-		if err := tomlTable(sb, nentries, path); err != nil {
+		if !w.Enter() {
+			return nil
+		}
+		err := w.tomlTable(sb, nentries, path)
+		w.Leave()
+		if err != nil {
 			return err
 		}
 	}
@@ -794,9 +865,14 @@ func tomlKey(s string) string {
 	return s
 }
 
-// tomlArray renders a list. A list of maps is unsupported here (would need
-// [[array of tables]] which the flat encoder does not emit inline).
-func tomlArray(v Value) (string, error) {
+// tomlArray renders a list, a level below the table that holds it. A list
+// of maps is unsupported here (would need [[array of tables]] which the flat
+// encoder does not emit inline).
+func (w *valueWalk) tomlArray(v Value) (string, error) {
+	if !w.Enter() {
+		return "", nil
+	}
+	defer w.Leave()
 	_, entries := classifyNode(v)
 	parts := make([]string, 0, len(entries))
 	for _, e := range entries {
@@ -804,7 +880,7 @@ func tomlArray(v Value) (string, error) {
 		if ck != emitScalar {
 			return "", emitUnsupported("toml", "arrays of tables are not supported")
 		}
-		sc, err := tomlScalar(e.val)
+		sc, err := w.tomlScalar(e.val)
 		if err != nil {
 			return "", err
 		}
@@ -815,12 +891,13 @@ func tomlArray(v Value) (string, error) {
 
 // tomlScalar renders a scalar TOML value, or returns emit_unsupported for a
 // value TOML cannot represent (e.g. None — TOML has no null) so the type is
-// never silently corrupted to a string on round-trip.
-func tomlScalar(v Value) (string, error) {
+// never silently corrupted to a string on round-trip. The message quotes the
+// value's print, a level below the walk's place.
+func (w *valueWalk) tomlScalar(v Value) (string, error) {
 	if s, ok := scalarLeaf(v, jsonQuote); ok {
 		return s, nil
 	}
-	return "", emitUnsupported("toml", "cannot represent value: "+v.String())
+	return "", emitUnsupported("toml", "cannot represent value: "+w.textIn(v))
 }
 
 // ---- ini -----------------------------------------------------------------
@@ -847,10 +924,11 @@ func encodeINI(v Value, _ map[string]any) (string, error) {
 		}
 	}
 	var sb strings.Builder
+	var w valueWalk
 	for _, e := range flat {
 		sb.WriteString(e.key)
 		sb.WriteByte('=')
-		sb.WriteString(iniScalar(e.val))
+		sb.WriteString(w.iniScalar(e.val))
 		sb.WriteByte('\n')
 	}
 	for _, e := range sections {
@@ -868,20 +946,27 @@ func encodeINI(v Value, _ map[string]any) (string, error) {
 			}
 			sb.WriteString(kv.key)
 			sb.WriteByte('=')
-			sb.WriteString(iniScalar(kv.val))
+			if w.Enter() {
+				sb.WriteString(w.iniScalar(kv.val))
+				w.Leave()
+			}
 			sb.WriteByte('\n')
 		}
+	}
+	if err := w.refused(emitWord); err != nil {
+		return "", err
 	}
 	return strings.TrimRight(sb.String(), "\n"), nil
 }
 
 // iniScalar renders a scalar for ini: strings and atoms stay raw (no
-// quoting), everything else (incl. None) falls back to String().
-func iniScalar(v Value) string {
+// quoting), everything else (incl. None) falls back to its print, a level
+// below the walk's place.
+func (w *valueWalk) iniScalar(v Value) string {
 	if s, ok := scalarLeaf(v, func(s string) string { return s }); ok {
 		return s
 	}
-	return v.String()
+	return w.textIn(v)
 }
 
 // ---- xml -----------------------------------------------------------------
@@ -892,21 +977,29 @@ func encodeXML(v Value, opts map[string]any) (string, error) {
 	if !IsXmlValue(v) {
 		return "", emitUnsupported("xml", "top-level value must be an Xml element")
 	}
+	var w valueWalk
+	var out string
 	if !optBool(opts, "pretty") {
-		return v.String(), nil
+		out = w.Text(v)
+	} else {
+		var sb strings.Builder
+		w.xmlPretty(&sb, v, 2, 0)
+		out = strings.TrimRight(sb.String(), "\n")
 	}
-	var sb strings.Builder
-	xmlPretty(&sb, v, 2, 0)
-	return strings.TrimRight(sb.String(), "\n"), nil
+	if err := w.refused(emitWord); err != nil {
+		return "", err
+	}
+	return out, nil
 }
 
 // xmlPretty renders an XML element with indentation. Text-only children stay
-// inline; element children break onto their own lines.
-func xmlPretty(sb *strings.Builder, v Value, indent, depth int) {
+// inline; element children break onto their own lines. A child is a level
+// below its element.
+func (w *valueWalk) xmlPretty(sb *strings.Builder, v Value, indent, depth int) {
 	tag, attr, cren, ok := XmlParts(v)
 	if !ok {
 		sb.WriteString(strings.Repeat(" ", indent*depth))
-		sb.WriteString(xmlText(v.String()))
+		sb.WriteString(xmlText(w.Text(v)))
 		sb.WriteByte('\n')
 		return
 	}
@@ -943,7 +1036,7 @@ func xmlPretty(sb *strings.Builder, v Value, indent, depth int) {
 			if s, e := AsString(c); e == nil {
 				sb.WriteString(xmlText(s))
 			} else {
-				sb.WriteString(xmlText(c.String()))
+				sb.WriteString(xmlText(w.textIn(c)))
 			}
 		}
 		sb.WriteString("</")
@@ -954,11 +1047,15 @@ func xmlPretty(sb *strings.Builder, v Value, indent, depth int) {
 	sb.WriteString(">\n")
 	for _, c := range cren {
 		if IsXmlValue(c) {
-			xmlPretty(sb, c, indent, depth+1)
+			if !w.Enter() {
+				return
+			}
+			w.xmlPretty(sb, c, indent, depth+1)
+			w.Leave()
 		} else {
-			s := c.String()
-			if st, e := AsString(c); e == nil {
-				s = st
+			s, e := AsString(c)
+			if e != nil {
+				s = w.textIn(c)
 			}
 			if strings.TrimSpace(s) == "" {
 				continue

@@ -96,3 +96,35 @@ func TestEmitOptionsDepth(t *testing.T) {
 		t.Errorf("emit_auto's options past the bound: %v; want the refusal", err)
 	}
 }
+
+// emit <kind> and the natural emit of a value nested past the bound raise
+// the encoder's refusal as it is, not as an emit_error: the value is not
+// one the format cannot write. A flex map that holds itself is such a
+// value; before the count, its encoder never returned.
+func TestEmitDataDepth(t *testing.T) {
+	r := mcovReg(t)
+	om := native.NewOrderedMap()
+	self := native.NewFlexMap(om)
+	om.Set("self", self)
+	empty := native.NewMap(native.NewOrderedMap())
+	enc := map[string]func(native.Value, map[string]any) (string, error){}
+	for _, k := range native.EmitKinds() {
+		enc[k.Name] = k.Encode
+	}
+	h := emitKindHandler("json", enc["json"])
+	for name, run := range map[string]func() ([]native.Value, error){
+		"emit json":    func() ([]native.Value, error) { return h([]native.Value{self, empty}, nil, nil, r) },
+		"natural emit": func() ([]native.Value, error) { return emitAutoHandler([]native.Value{self, empty}, nil, nil, r) },
+	} {
+		_, err := run()
+		if be, ok := err.(*native.BoruError); !ok || !core.IsValueTooDeep(be) {
+			t.Errorf("%s of a flex map that holds itself: %v; want the refusal, unwrapped", name, err)
+		}
+	}
+	// A value the format cannot write keeps the encoder's own error.
+	ini := emitKindHandler("ini", enc["ini"])
+	if _, err := ini([]native.Value{native.NewInteger(1), empty}, nil, nil, r); err == nil || core.IsValueTooDeep(err) ||
+		!strings.Contains(err.Error(), "emit_unsupported") {
+		t.Errorf("emit ini 1: %v; want emit_unsupported", err)
+	}
+}
