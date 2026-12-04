@@ -100,6 +100,21 @@ func unifyListFamily(a Value, sa ValueShape, b Value, sb ValueShape, u *unifyCha
 		return unifyTypedListWithConcrete(concrete, ct.Child, u)
 	}
 
+	// A check-mode carrier that carries a payload — a flex list's store
+	// shape, a code body's analysed effect — has no elements to read: it
+	// stands for a list the dispatch, or the word, reads when the program
+	// runs. The pair unifies gradually to the carrier, as a typed list's
+	// carrier does (unifyTypedListWithConcrete). Read as a list it had no
+	// elements, and a pattern of one or more failed: `f (flex [1])` for f's
+	// parameter `x:[Integer]` was a no_signature under the check, where the
+	// program runs.
+	if !IsConcrete(&a) {
+		return a, nil
+	}
+	if !IsConcrete(&b) {
+		return b, nil
+	}
+
 	// Both concrete lists → element-by-element.
 	aLst, _ := AsList(a)
 	bLst, _ := AsList(b)

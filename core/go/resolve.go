@@ -98,14 +98,20 @@ func resolveWordsDeep(v Value, r *Registry, depth int) Value {
 	if IsWord(&v) {
 		return resolveWordValue(v, r)
 	}
-	if v.Parent().Equal(TList) && v.Data() != nil && !IsTypedList(&v) && !IsTableType(v) {
-		lst, _ := AsList(v)
-		elems := lst.Elems()
-		resolved := make([]Value, len(elems))
-		for i, e := range elems {
-			resolved[i] = resolveWordsDeepIn(e, r, depth)
+	// A list or map is rebuilt with its members resolved; one whose payload
+	// is not members — a check-mode carrier's analysed code effect — is
+	// left as it stands: rebuilt, it was an empty concrete list, and a
+	// quoted code element read out of a container met no list pattern of
+	// one member or more under the check.
+	if v.Parent().Equal(TList) && !IsTypedList(&v) && !IsTableType(v) {
+		if lst, err := AsList(v); err == nil {
+			elems := lst.Elems()
+			resolved := make([]Value, len(elems))
+			for i, e := range elems {
+				resolved[i] = resolveWordsDeepIn(e, r, depth)
+			}
+			return NewList(resolved)
 		}
-		return NewList(resolved)
 	}
 	// Disjunct alternatives: a bare type-name alternative arrives as a
 	// Word (the `{a?:T}` optional-field desugar, a stored `tor` shape)
@@ -170,14 +176,15 @@ func resolveWordsDeep(v Value, r *Registry, depth int) Value {
 		}
 		return NewTypedMapWithEntries(child, entries)
 	}
-	if v.Parent().Equal(TMap) && v.Data() != nil && !IsTypedMap(&v) && !IsRecordType(v) && !IsOptionsType(v) {
-		m, _ := AsMap(v)
-		result := NewOrderedMap()
-		for _, key := range m.Keys() {
-			val, _ := m.Get(key)
-			result.Set(key, resolveWordsDeepIn(val, r, depth))
+	if v.Parent().Equal(TMap) && !IsTypedMap(&v) && !IsRecordType(v) && !IsOptionsType(v) {
+		if m, err := AsMap(v); err == nil {
+			result := NewOrderedMap()
+			for _, key := range m.Keys() {
+				val, _ := m.Get(key)
+				result.Set(key, resolveWordsDeepIn(val, r, depth))
+			}
+			return NewMap(result)
 		}
-		return NewMap(result)
 	}
 	return v
 }

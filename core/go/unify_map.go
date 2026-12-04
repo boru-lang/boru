@@ -27,8 +27,9 @@ func unifyMapFamily(a Value, sa ValueShape, b Value, sb ValueShape, u *unifyChai
 
 	// A flex-family carrier (check-mode `(flex …)` residual with no shape
 	// tracking) vs a typed map {:T}: gradual accept, element-tagged. (The
-	// shape-tracked map carrier is ShapeMap and flows through the concrete arm
-	// below; this covers the bare-carrier fallback.) See unifyCarrierVsTyped.
+	// shape-tracked map carrier is ShapeMap and takes the typed-vs-concrete
+	// arm below, or the carrier arm before the key-by-key one; this covers
+	// the bare-carrier fallback.) See unifyCarrierVsTyped.
 	if res, handled := unifyCarrierVsTyped(a, sa, b, sb, ShapeTypedMap, TFlexMap); handled {
 		return res, nil
 	}
@@ -125,9 +126,23 @@ func unifyMapFamily(a Value, sa ValueShape, b Value, sb ValueShape, u *unifyChai
 		return unifyTypedMapWithConcrete(concrete, ct.Child, u)
 	}
 
+	// A check-mode carrier that carries a payload — a flex map's store
+	// shape (*StoreShapeInfo) — has no entries to read: it stands for a
+	// map the dispatch, or the word, reads when the program runs. The pair
+	// unifies gradually to the carrier, as a typed map's carrier does
+	// (unifyTypedMapWithConcrete). Read as a map it was a nil map, and the
+	// check pass ended in an internal_error on `f (flex {a:1})` for f's
+	// parameter `x:{a:Integer}`.
+	if !IsConcrete(&a) {
+		return a, nil
+	}
+	if !IsConcrete(&b) {
+		return b, nil
+	}
+
 	// Both concrete maps: key-by-key unification, with absent-on-one-
 	// side keys defaulting against None.
-	aMap, _ := AsMap(a)
+	aMap, _ := AsMap(a) // a concrete map-family value (plain or flex) is readable
 	bMap, _ := AsMap(b)
 	return unifyConcreteMaps(aMap, bMap, u)
 }

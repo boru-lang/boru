@@ -202,6 +202,10 @@ Node unify 1	'~unify-fail' false	no scalar passes the Node literal
 [] is FlexList	false	
 (flex [1 2]) unify [1 2]	[1 2] true	unify output is a plain node (by design)
 List unify (flex [1 2])	(flex [1 2]) true	the List literal accepts a flex value and keeps it
+def f fn [[x:{a:Integer}] [Integer] [x.a]] f (flex {a:1})	1	a flex map meets a map pattern at a parameter — the check pass leaves its entries to the run (it ended in an internal_error)
+def f fn [[x:{a:Integer}] [Integer] [x.a]] f (flex {b:1})	ERROR:no signature matches	…and one without the key is no match when the program runs
+def f fn [[x:[Integer]] [Integer] [x get 0]] f (flex [1])	1	a flex list meets a list pattern at a parameter — the check pass leaves its members to the run (it reported no_signature)
+def f fn [[x:[Integer]] [Integer] [x get 0]] f (flex ['s'])	ERROR:no signature matches	…and one whose member fails the pattern is no match
 		
 # ====================================================================		
 # 11. Inherited non-mutating words — results are PLAIN (by design)		
