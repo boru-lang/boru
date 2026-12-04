@@ -250,7 +250,7 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR531](#nur531) | `canon` of a string holding a control character is text the parser refuses: `canon 'a\x1bb'` writes the escape byte itself, and that reads back as `unprintable character inside a string` — tab, newline, return, the quote and the backslash are escaped, the other twenty-nine control characters below U+0020 are not (ADR-015) | the review of core/go as a base for command-line tools, against core/go and the shipped words (2026-12-02) |
 | [NUR533](#nur533) | `convert BigDecimal` reads `NaN`, `sNaN` and `Infinity` from a String, where the `0d` literal and the conversion from a Float refuse a decimal that is not finite: the result is a BigDecimal whose canon (`0dNaN`) no parser reads, and that is not `eq` to itself | giving the host bridge its `*apd.Decimal` lift (2026-12-03), against the CLI |
 | [NUR534](#nur534) | A big number crosses the host bridge one way only: `core.FromNative` lifts a `uint64` above the Integer range, a `*big.Int` and a `*apd.Decimal` to a BigInteger and a BigDecimal, and `core.ToNative` hands each back as the String that spells the boru literal (`"0d18446744073709551615"`) | the fix of NUR532 (2026-12-03), against core/go |
-| [NUR535](#nur535) | CRASH: a value nested very deep, or a flex map that holds itself, ends the process where Go code walks it with nothing counting the depth: after `def m (flex {a:1}) m set 'self' m drop`, each of `StructUtil.jsonify m` and `Debug.shape m` is a Go `fatal error: stack overflow` (exit 2, no boru error) — the kernel's renderers, equalities, order and copiers count and refuse with `evaluation_limit`, and so do its unifier (`m unify m`, `m is m`, `m tand m`), its trace display, a fn's record pattern and body, the deep clone and a class's default, and the kernel's other recursive walkers two static audits found (2026-12-04); the check pass's walkers and those of the layers above do not yet | the nesting count that closed NUR528: probing what else reaches the Go stack's ceiling (2026-12-03), against the CLI |
+| [NUR535](#nur535) | CRASH: a value nested very deep, or a flex map that holds itself, ends the process where Go code walks it with nothing counting the depth: after `def m (flex {a:1}) m set 'self' m drop`, each of `StructUtil.jsonify m` and `Debug.shape m` is a Go `fatal error: stack overflow` (exit 2, no boru error) — the kernel's renderers, equalities, order and copiers count and refuse with `evaluation_limit`, and so do its unifier (`m unify m`, `m is m`, `m tand m`), its trace display, a fn's record pattern and body, the deep clone and a class's default, the kernel's other recursive walkers three static audits found, and the check pass's walkers (2026-12-04); those of the layers above do not yet | the nesting count that closed NUR528: probing what else reaches the Go stack's ceiling (2026-12-03), against the CLI |
 | [NUR538](#nur538) | Concurrent branches that call a function of the same module run on that module's ONE registry: a fork isolates a branch from its parent and its siblings, but a function runs where it was defined — three `TimeUtil.await` branches calling one module's function are 299 data-race reports under the race detector (the module registry's engine pool, tape, args stack, def table and context stack, written from three goroutines) | the nesting count that closed NUR528: checking whose goroutine a count shared between registries belongs to (2026-12-04), against lang/go under `-race` |
 | [NUR539](#nur539) | The context written into a store it holds, or into itself through an older handle, IS written — the refusal of a store written into itself (`store_cycle`) reads layers, and each of those is another layer than the one written — and from then on the context holds itself and loses its writes: after `(context dot __sys dot fs) set s (context)`, `context set q 1 end context has 'q'` is `false`, and so it is after `def c (context) end do [ context set me c ]` | the refusal that closed NUR527: measuring which writes of a store into a store it reaches (2026-12-04), through the shipped words and core/go |
 | [NUR540](#nur540) | A store prints as Go's dump of ONE of its layers, heap addresses among it: after `context set a 1 end context set b 2`, `(context)` — and `canon` of it, an interpolation of it, a diagnostic that shows it — is `Store(&{Ideal/Store map[b:2] map[] 0x17bc93365ec0 <nil> })`: the last write alone, and another text every run | the same measuring (2026-12-04), against the CLI; the Lean specification states no print of a store for this reason |
@@ -7984,8 +7984,37 @@ on `String`: it renders by the kernel's switch
 them: the Go bridge's lift (`liftNative`), on the bridge's own count, and
 its map keys (`nativeKeyText`), whose type is never an interface twice.
 What the audit read as cycles through the name lookup and a predicate's
-body were the calls of closures, not of the functions around them. What
-remains, with `…` the second line:
+body were the calls of closures, not of the functions around them.
+
+So do the check pass's own walks over a value (2026-12-04). The pass reads
+values that a fold built by running part of the program, and values a host
+hands it, so each of its recursive walks counts on the kernel's bound,
+through the count the kernel exports for the code above it
+(`core.ValueWalk`), and answers the careful way for a value it could not
+read to its end: the scan of a body for a sentinel (`valueHasSentinel`,
+an XML literal's template with it) finds one, and the code-effect analysis
+declines; the tests for a carrier in a tree (`valueTreeHasCarriers`,
+`valueCarriesCarrier`) find one; a window token is not evaluation-fixed
+(`evalFixedWindowToken`); a return pattern's refinement is undecided
+(`refinementUndecided`) and a residual is not provably disjoint
+(`residualProvablyDisjoint`), the two on one count; the fold's veto
+declines, as its kernel twin does (`exprRefsCarrier`, `exprHasEffect`);
+and a body's span ends at the last position read (`bodySpanEnd`;
+`check/go/value_depth_test.go`). The shape walks stop at their own cap
+of 8. A third audit (2026-12-04) followed what the first two could not
+see — a call through a variable bound to a closure, and a function named
+as a value — and found three more in the kernel: the test of a
+predicate's body for purity (`predicateBodyPure`), which counts and is not
+pure past the bound; a chain of macros, each naming the next, which the
+frame-state test reads a level at a time; and the search of the call
+graph (`callReaches`), a chain read by a loop
+(`core/go/value_depth_hidden_walks_test.go`). And the check pass's new
+test found a walk that read a value twice at every level: whether a value
+is an inert constant (`IsInertConst`) asked a type body its question,
+then asked again, as a constant whose answer is the body's, so a union
+nested n deep over a carrier took 2^n reads — a third of a second at 24
+levels, hours at 40 — and the check pass that asked it did not end. It
+reads a body once. What remains, with `…` the second line:
 
 ```
 … import 'boru:struct-util' StructUtil.jsonify m         → fatal error: stack overflow      (exit status 2)
@@ -8006,12 +8035,6 @@ remains, with `…` the second line:
 - **the engine's re-run of a group at its close** steps the close of a
   frame spliced inside the group (`stepCloseParen` calls itself): how
   deep a program can nest that is for the survival lane to try;
-- **the check pass's own walks over a value** (`check/go`), found by the
-  same audit, each to be held to the count or shown to be bounded by
-  what reaches it: the classifiers over a carrier or a sentinel
-  (`valueHasSentinel`, `valueTreeHasCarriers`, `valueCarriesCarrier`),
-  `refinementUndecided`, `residualProvablyDisjoint`,
-  `evalFixedWindowToken` and the scan of an XML literal's template;
 - **the layers above the kernel** have walkers of their own:
   `boru:struct-util` (`merge`, `walk`, `inject`, `transform`,
   `validate`, `jsonify`, …), `boru:emitlang`, `boru:parselang`,

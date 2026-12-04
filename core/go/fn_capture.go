@@ -52,8 +52,9 @@ var frameStateWords = map[string]bool{
 // time can nest past MaxValueDepth, and one that does is walked to the limit
 // and no further. The answer for it is yes — the frame state is what a body
 // that might bind needs, so the walk that could not see the whole body
-// keeps it. A macro's payload is walked where its word stands, on the same
-// count.
+// keeps it. A macro's payload is walked a level below the word that names
+// it, on the same count: a chain of macros, each naming the next, is as
+// deep as the walk goes into it, as a list's elements are.
 func bodyNeedsFrameState(r *Registry, body []Value) bool {
 	needs := false
 	var seen map[string]bool // guards mutually-recursive macros; built on the first splice word
@@ -92,7 +93,10 @@ func bodyNeedsFrameState(r *Registry, body []Value) bool {
 				seen = map[string]bool{}
 			}
 			seen[w.Name] = true
-			walk(SpliceExpand(info.Data))
+			if dw.enter() {
+				walk(SpliceExpand(info.Data))
+				dw.leave()
+			}
 		}, func(info SugarInfo, _ Value) {
 			// A sugar marker steps as its bound role word (a `=>` marker
 			// IS the afn construction) — judge it by the word the registry

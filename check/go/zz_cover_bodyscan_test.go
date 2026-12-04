@@ -123,22 +123,23 @@ func TestScanBodyContainersMap(t *testing.T) {
 }
 
 func TestScanBodyContainersDirectListAndLeaf(t *testing.T) {
-	// Called directly (as the transitive scan does) the list arm is
-	// scanBodyContainers' own.
+	// Called directly the list arm is scanBodyContainers' own (the sentinel
+	// scan hands every container to it).
+	w := &checkWalk{}
 	hit := core.NewList([]core.Value{core.NewInteger(1), core.NewWord("break")})
-	if !scanBodyContainers(hit, valueHasSentinel) {
+	if !w.scanBodyContainers(hit, w.hasSentinel) {
 		t.Error("a list element hit must be reported")
 	}
 	clean := core.NewList([]core.Value{core.NewInteger(1)})
-	if scanBodyContainers(clean, valueHasSentinel) {
+	if w.scanBodyContainers(clean, w.hasSentinel) {
 		t.Error("a clean list scans to false")
 	}
 	// Doc: a non-container value returns false — leaf classification
 	// belongs to the caller's scan.
-	if scanBodyContainers(core.NewInteger(5), valueHasSentinel) {
+	if w.scanBodyContainers(core.NewInteger(5), w.hasSentinel) {
 		t.Error("a scalar leaf is not a container")
 	}
-	if scanBodyContainers(core.NewWord("break"), valueHasSentinel) {
+	if w.scanBodyContainers(core.NewWord("break"), w.hasSentinel) {
 		t.Error("even a sentinel WORD is the caller's leaf, not a container")
 	}
 }

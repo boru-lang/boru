@@ -63,7 +63,18 @@ import core "github.com/boru-lang/boru/core/go"
 // identity on it — no words, parens, interpolations, reaches, splices,
 // fn values, computed map keys, carriers, or undefined placeholders —
 // so the baked const IS the value the interpreter's handler receives.
+//
+// It counts its depth (value_depth.go): a member past MaxValueDepth is not
+// evaluation-fixed, so the model declines a window it could not read to its
+// end.
 func evalFixedWindowToken(v core.Value) bool {
+	w := &checkWalk{}
+	return w.evalFixed(v)
+}
+
+// evalFixed is evalFixedWindowToken's walk: each member a level down on w's
+// count.
+func (w *checkWalk) evalFixed(v core.Value) bool {
 	if v.Carrier() || core.IsDynamic(&v) || core.IsUndefined(&v) {
 		return false
 	}
@@ -73,7 +84,7 @@ func evalFixedWindowToken(v core.Value) bool {
 		return true
 	case core.ListPayload:
 		for _, ev := range d.Elems {
-			if !evalFixedWindowToken(ev) {
+			if !w.evalFixedIn(ev) {
 				return false
 			}
 		}
@@ -89,13 +100,23 @@ func evalFixedWindowToken(v core.Value) bool {
 		}
 		for _, k := range d.M.Keys() {
 			mv, _ := d.M.Get(k)
-			if !evalFixedWindowToken(mv) {
+			if !w.evalFixedIn(mv) {
 				return false
 			}
 		}
 		return true
 	}
 	return false
+}
+
+// evalFixedIn is evalFixed a level down: false past the bound.
+func (w *checkWalk) evalFixedIn(v core.Value) bool {
+	if !w.Enter() {
+		return false
+	}
+	fixed := w.evalFixed(v)
+	w.Leave()
+	return fixed
 }
 
 // modifiedAsData reports whether a dispatch modifier (`/v`, `/q`) follows

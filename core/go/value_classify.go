@@ -204,12 +204,34 @@ func (w *depthWalk) memberIn(v Value) bool {
 // constOrBodyIn reports whether a value a level down is an inert const or a
 // const-safe type body: what a type body's member, a signature's pattern and
 // a surface's required shape may be.
+//
+// A structural type body is read once. inertConst answers for one by asking
+// typeBodyConstOK the same question, so asking it again after a no read the
+// body twice, and a body whose member is a body twice at every level: a
+// union nested n deep over a carrier took 2^n reads to say no.
 func (w *depthWalk) constOrBodyIn(v Value) bool {
 	if !w.enter() {
 		return false
 	}
 	defer w.leave()
-	return w.typeBodyConstOK(v) || w.inertConst(&v)
+	if w.typeBodyConstOK(v) {
+		return true
+	}
+	if isStructuralTypeBody(v) {
+		return false
+	}
+	return w.inertConst(&v)
+}
+
+// isStructuralTypeBody reports whether v's payload is one of the structural
+// type bodies typeBodyConstOK reads, for which inertConst's answer is
+// typeBodyConstOK's.
+func isStructuralTypeBody(v Value) bool {
+	switch v.Data().(type) {
+	case RecordTypeInfo, OptionsTypeInfo, ChildTypeInfo, DisjunctInfo, ClassTypeInfo, TableTypeInfo, MicronTypeInfo:
+		return true
+	}
+	return false
 }
 
 // inertConst is IsInertConst on the walk w.

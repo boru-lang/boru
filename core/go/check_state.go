@@ -1489,27 +1489,31 @@ func (c *CheckState) DynamicScopeReachable(name, reader string) bool {
 // recorded call graph. A fn reaches itself ONLY via an actual recursion edge
 // (from→…→from), never trivially — so a non-recursive fn's own body-local
 // binding is not treated as visible to a same-fn read on a sibling branch.
+//
+// The search is a loop over a worklist, not a recursion: a chain of calls is
+// as long as the program makes it, and a recursion would hold a Go frame for
+// every fn along it (core/go/CLAUDE.md, "Walking a value": a chain is read
+// by a loop).
 func (c *CheckState) callReaches(from, to string) bool {
 	if len(c.FnCallGraph) == 0 {
 		return false
 	}
 	seen := map[string]bool{}
-	var walk func(n string) bool
-	walk = func(n string) bool {
+	work := []string{from}
+	for len(work) > 0 {
+		n := work[len(work)-1]
+		work = work[:len(work)-1]
 		for callee := range c.FnCallGraph[n] {
 			if callee == to {
 				return true
 			}
 			if !seen[callee] {
 				seen[callee] = true
-				if walk(callee) {
-					return true
-				}
+				work = append(work, callee)
 			}
 		}
-		return false
 	}
-	return walk(from)
+	return false
 }
 
 // RecordContextSet records (key → carrier) for the given store-set

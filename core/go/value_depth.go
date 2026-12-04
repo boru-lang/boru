@@ -35,15 +35,22 @@ import (
 // code or as a pattern, both of which it can compute: a body's words and
 // local defs (fn_capture.go) and a signature's record pattern
 // (ResolveSigRecordFields, ResolveSigChildParam). So do the other recursive
-// walkers in this package that two audits of its call graph found — the
+// walkers in this package that three audits of its call graph found — the
 // tests over a default or a const, the type-parameter substitution, a
-// macro's binders and its expansion, the flattening of a union, a union's
-// alternatives in dispatch, the stamp of a loaded program's atoms, the
-// search for a position — or they are bounded by what reaches them, and say
-// so; a chain (a type's parents, a Behavior's wrappers, a placeholder's
-// bounds) is read by a loop. The check pass's walks and the walkers of the
-// layers above do not count yet; NUR535 lists them and stays open until
-// they do.
+// macro's binders and its expansion, a chain of macros each naming the
+// next, the flattening of a union, a union's alternatives in dispatch, the
+// stamp of a loaded program's atoms, the search for a position, the test of
+// a predicate's body for purity — or they are bounded by what reaches them,
+// and say so; a chain (a type's parents, a Behavior's wrappers, a
+// placeholder's bounds, the call graph) is read by a loop. So do the check
+// pass's walks, on the count this package exports for the code above it
+// (ValueWalk). The walkers of the layers above do not count yet; NUR535
+// lists them and stays open until they do.
+//
+// A walk reads a value once at each level. One that asks two questions of
+// the same value, where the answer to one is to ask the other, reads it
+// twice at every level, and a value n levels deep 2^n times: the test for
+// an inert constant did, over a union nested in unions (constOrBodyIn).
 //
 // A walk that stops, stops WHOLE. Carrying on past the limit — one marker
 // per refused value — would walk a value that holds itself twice
@@ -169,3 +176,28 @@ func (w *depthWalk) refused(word string) error {
 	}
 	return nil
 }
+
+// ValueWalk is a walk's count for the code above this package — the check
+// pass, the language layer — so that its recursive walkers of a value stop
+// on the same bound as the kernel's, and are counted in ValueDepthRefusals
+// the same way. The zero value is a walk at the value it starts on. Carry it
+// by pointer from that value down to each value inside it:
+//
+//	if !w.Enter() { return … }   // past the limit, or the walk is over
+//	… walk what v holds …
+//	w.Leave()
+//
+// A walk that answers a yes or a no answers the careful way for a value it
+// could not read to its end, as the kernel's do.
+type ValueWalk struct{ w depthWalk }
+
+// Enter counts one level down. It is false — and the walk is over — when
+// that level is past MaxValueDepth, and false at once for a walk already
+// over.
+func (w *ValueWalk) Enter() bool { return w.w.enter() }
+
+// Leave ends the level a successful Enter began.
+func (w *ValueWalk) Leave() { w.w.leave() }
+
+// Over reports whether the walk has stopped at MaxValueDepth.
+func (w *ValueWalk) Over() bool { return w.w.over }

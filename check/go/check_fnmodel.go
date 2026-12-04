@@ -461,39 +461,54 @@ func unnamedParamCount(params []core.FnParam) int {
 // position seen, i.e. the start of the body's LAST token at any depth.
 // Together with the first token's position it bounds the body's source span
 // for diagnostic attribution. Zero when no token carries a position.
+//
+// It counts its depth (value_depth.go), as the kernel's bodyEnd does: what a
+// token holds is a level down, a body nested past MaxValueDepth is walked to
+// the limit and no further, and its end is the last position read.
 func bodySpanEnd(body []core.Value) core.SrcPos {
 	var end core.SrcPos
+	var dw core.ValueWalk
 	var walk func(vs []core.Value)
+	// walkIn walks what a token holds, a level down.
+	walkIn := func(vs []core.Value) {
+		if dw.Enter() {
+			walk(vs)
+			dw.Leave()
+		}
+	}
 	walk = func(vs []core.Value) {
 		for _, v := range vs {
+			if dw.Over() {
+				return
+			}
 			if posBefore(end.Row, end.Col, v.Pos()) {
 				end = v.Pos()
 			}
 			if core.IsParenExpr(&v) {
 				if toks, err := core.AsParenExpr(&v); err == nil {
-					walk(toks)
+					walkIn(toks)
 				}
 				continue
 			}
 			if core.IsReach(&v) {
 				if ri, err := core.AsReach(&v); err == nil {
-					walk(ri.Receiver)
+					walkIn(ri.Receiver)
 					for i := range ri.Segments {
 						if ri.Segments[i].Computed {
-							walk(ri.Segments[i].KeyExpr)
+							walkIn(ri.Segments[i].KeyExpr)
 						}
 					}
 				}
 				continue
 			}
 			if lst, err := core.AsList(v); err == nil && !lst.IsNil() {
-				walk(lst.Elems())
+				walkIn(lst.Elems())
 				continue
 			}
 			if mp, err := core.AsMap(v); err == nil && mp != nil {
 				for _, k := range mp.Keys() {
 					mv, _ := mp.Get(k)
-					walk([]core.Value{mv})
+					walkIn([]core.Value{mv})
 				}
 			}
 		}
@@ -508,7 +523,18 @@ func bodySpanEnd(body []core.Value) core.SrcPos {
 // sigTypeMatches' gradual rule (tand wrongly reports two container-family
 // types as disjoint when one conforms to the other). A disjunct residual is
 // disjoint only if every alternative is.
+//
+// It counts its depth (value_depth.go): an alternative is a level inside its
+// union, and a residual whose alternatives nest past MaxValueDepth is not
+// provably disjoint — the run's RET check decides what the walk could not
+// read to its end.
 func residualProvablyDisjoint(got core.Value, exp *core.Type) bool {
+	w := &checkWalk{}
+	return w.provablyDisjoint(got, exp)
+}
+
+// provablyDisjoint is residualProvablyDisjoint's walk, on w's count.
+func (w *checkWalk) provablyDisjoint(got core.Value, exp *core.Type) bool {
 	if core.IsDisjunct(&got) {
 		di, err := core.AsDisjunct(got)
 		if err != nil || len(di.Alternatives) == 0 {
@@ -519,7 +545,12 @@ func residualProvablyDisjoint(got core.Value, exp *core.Type) bool {
 			if core.IsBareTypeNode(&alt) {
 				probe = core.CarrierOfLiteral(alt)
 			}
-			if !residualProvablyDisjoint(probe, exp) {
+			if !w.Enter() {
+				return false
+			}
+			disjoint := w.provablyDisjoint(probe, exp)
+			w.Leave()
+			if !disjoint {
 				return false
 			}
 		}

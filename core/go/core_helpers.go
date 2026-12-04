@@ -565,6 +565,14 @@ func RetagTypedContainerValue(pat, arg Value) Value {
 // retagged IN PLACE so a nested write enforces the contract at every depth
 // (FlexDeepCopy makes the whole tree flex, so every child is a mutable flex
 // container). Fixes the nested-container invariant hole (#8, Codex round 8).
+//
+// The recursion follows the element type down into the value, so it goes no
+// deeper than the shallower of the two, and it counts nothing of its own: it
+// is bounded by what reaches it (value_depth.go). Every caller has unified
+// the pair first, on the unifier's count — dispatch element-checks a typed
+// container argument before RetagTypedContainerValue binds it, and a typed
+// write unifies the value with the element type before it stores it — so a
+// pair nested past MaxValueDepth is refused there and never reaches here.
 func RetagFlexElem(v Value, elemType Value) Value {
 	out := MintElemTyped(&v, &elemType)
 	if IsTypedMap(&elemType) || IsTypedList(&elemType) {

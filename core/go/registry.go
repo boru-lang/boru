@@ -2177,11 +2177,17 @@ func (r *Registry) RunPredicate(constraint, candidate Value) (out Value, matched
 // run time. A body reading a user def (`n gt limit`) is not: the def may be
 // rebound between the analysis and the call, so the pass keeps its
 // optimism for it (NUR141).
+//
+// It counts its depth (value_depth.go): a program can compute a predicate's
+// body, and one nested past MaxValueDepth is walked to the limit and no
+// further. Such a body is not pure: the pass keeps its optimism for a body
+// it could not read to its end.
 func predicateBodyPure(r *Registry, predSig *FnSig) bool {
 	// predSig is the signature RunPredicate's one-value application
 	// selected (MatchFnSig over the candidate), so it has the one parameter
 	// the candidate bound.
 	param := predSig.Params[0].Name
+	var dw depthWalk
 	var pure func(items []Value) bool
 	pure = func(items []Value) bool {
 		for _, it := range items {
@@ -2192,7 +2198,12 @@ func predicateBodyPure(r *Registry, predSig *FnSig) bool {
 				return false
 			}
 			if lst, err := AsList(it); err == nil && !lst.IsNil() {
-				if !pure(lst.Elems()) {
+				if !dw.enter() {
+					return false
+				}
+				inner := pure(lst.Elems())
+				dw.leave()
+				if !inner {
 					return false
 				}
 			}
