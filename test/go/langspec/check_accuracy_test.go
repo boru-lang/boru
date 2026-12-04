@@ -261,7 +261,7 @@ var unflaggedPins = map[string]int{
 	"module-log.tsv":       6,
 	"module-minilang.tsv":  20,
 	"module-net.tsv":       2,
-	"module-parse.tsv":     4,
+	"module-parse.tsv":     5, // 4 -> 5 (2026-12-04, NUR535): a custom matcher's token value that holds itself is refused when the parser RUNS; the check pass runs no parser, and writes no container
 	"module-parselang.tsv": 13,
 	"module-query.tsv":     1,
 	// module-rand.tsv: 0 -> 1. `Rand.list-of [] 2` — an EMPTY generator
@@ -312,8 +312,8 @@ var unflaggedPins = map[string]int{
 	"module-time.tsv":      2,
 	"module-tui.tsv":       5,
 	"module-vault-tui.tsv": 1,
-	"module-vault.tsv":     43,
-	"module-vm.tsv":        4, // 0 -> 4 (2026-12-04, NUR536): the sandbox-depth rows. A sandbox past the policy's depth is refused when the program asking for it RUNS inside a sandbox; the check pass runs no sandboxed program
+	"module-vault.tsv":     45, // 43 -> 45 (2026-12-04, NUR535): an option with a value reaches the backend lookup, and one holding a map that holds itself is refused before it, both at run time; the check pass writes no container
+	"module-vm.tsv":        7,  // 0 -> 4 (2026-12-04, NUR536): the sandbox-depth rows. A sandbox past the policy's depth is refused when the program asking for it RUNS inside a sandbox; the check pass runs no sandboxed program. 4 -> 7 (2026-12-04, NUR535): a deny policy refuses the code as it runs, and a policy holding a map that holds itself is refused as it is read, at run time
 	"open-words.tsv":       3,
 	"patrun.tsv":           1,
 	"reach.tsv":            3,

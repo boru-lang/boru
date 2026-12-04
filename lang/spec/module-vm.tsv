@@ -18,6 +18,9 @@ import "boru:vm" Vm.run-compute "1 add 2"	3	the 'compute' profile permits arithm
 #
 # §3  run-with — explicit policy supplied as a data map
 import "boru:vm" { scopes: { engine: { words: { default: "allow" } } } } "10 sub 3" Vm.run-with	7	policy map + code; an allow-all engine scope runs the arithmetic
+import "boru:vm" { scopes: { engine: { words: { default: "deny" } } } } "10 sub 3" Vm.run-with	ERROR:permission denied	a deny-all engine scope refuses the arithmetic
+import "boru:vm" { scopes: { engine: { words: { default: "deny" rules: [{ allow: ["add"] where: { a: [1] } }] } } } } "10 sub 3" Vm.run-with	ERROR:permission denied	…and so does one whose rule allows another word
+import "boru:vm" def p (flex {}) p set 'self' p drop { scopes: { engine: { words: { default: "deny" rules: [{ allow: ["add"] where: { a: [p] } }] } } } } "10 sub 3" Vm.run-with	ERROR:evaluation_limit	…but a policy holding a map that holds itself is refused, not read as no policy (no policy allows every word)
 #
 # §4  parse — boru source → inspectable structure (no evaluation).
 #     Returns a QUOTED list of the engine's parse values; element

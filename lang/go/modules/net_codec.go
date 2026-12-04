@@ -653,6 +653,9 @@ func makeJSONLinesCodec() native.Value {
 	encode := func(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
 		data, err := valueToJSON(args[0])
 		if err != nil {
+			if core.IsValueTooDeep(err) {
+				return nil, err
+			}
 			return nil, r.BoruError("codec_error", "json-lines: unencodable reply: "+err.Error(), "encode")
 		}
 		return []native.Value{native.NewBytesValue(append(data, '\n'))}, nil
@@ -710,6 +713,7 @@ func makeHTTPCodec() native.Value {
 	encode := func(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
 		status, headers, body := 200, map[string]string{}, []byte(nil)
 		contentType := ""
+		var err error
 		v := args[0]
 		if mp, _ := native.AsMap(v); mp != nil {
 			if sv, ok := mp.Get("status"); ok {
@@ -725,7 +729,7 @@ func makeHTTPCodec() native.Value {
 					}
 				}
 				if bv, ok := mp.Get("body"); ok {
-					body, contentType = renderHTTPBody(bv)
+					body, contentType, err = renderHTTPBody(bv)
 				}
 			} else if ev, ok := mp.Get("error"); ok {
 				// A dispatch error reply: map the error code to a status.
@@ -735,12 +739,15 @@ func makeHTTPCodec() native.Value {
 				} else {
 					status = 500
 				}
-				body, contentType = renderHTTPBody(v)
+				body, contentType, err = renderHTTPBody(v)
 			} else {
-				body, contentType = renderHTTPBody(v)
+				body, contentType, err = renderHTTPBody(v)
 			}
 		} else {
-			body, contentType = renderHTTPBody(v)
+			body, contentType, err = renderHTTPBody(v)
+		}
+		if err != nil {
+			return nil, err
 		}
 		if contentType != "" {
 			if _, has := headers["content-type"]; !has {
@@ -782,7 +789,11 @@ func makeHTTPCodec() native.Value {
 		var body []byte
 		if bv, ok := mp.Get("body"); ok {
 			ct := ""
-			body, ct = renderHTTPBody(bv)
+			var err error
+			body, ct, err = renderHTTPBody(bv)
+			if err != nil {
+				return nil, err
+			}
 			if _, has := headers["content-type"]; !has && ct != "" {
 				headers["content-type"] = ct
 			}
@@ -902,21 +913,27 @@ func parseQuery(q string) native.Value {
 }
 
 // renderHTTPBody turns a reply body value into wire bytes plus the
-// content type it implies: Bytes → raw, String → text, other → JSON.
-func renderHTTPBody(v native.Value) ([]byte, string) {
+// content type it implies: Bytes → raw, String → text, other → JSON. A body
+// nested past core.MaxValueDepth, or one that holds itself, is refused
+// (`evaluation_limit`): it is not sent as the marker.
+func renderHTTPBody(v native.Value) ([]byte, string, error) {
 	if b, ok := native.AsBytesValue(v); ok {
-		return b, "application/octet-stream"
+		return b, "application/octet-stream", nil
 	}
 	if s, err := core.AsString(v); err == nil {
-		return []byte(s), "text/plain; charset=utf-8"
+		return []byte(s), "text/plain; charset=utf-8", nil
 	}
 	if !native.IsConcrete(&v) {
-		return nil, ""
+		return nil, "", nil
 	}
-	if data, err := valueToJSON(v); err == nil {
-		return data, "application/json"
+	data, err := valueToJSON(v)
+	if err == nil {
+		return data, "application/json", nil
 	}
-	return []byte(native.ValToString(v)), "text/plain; charset=utf-8"
+	if core.IsValueTooDeep(err) {
+		return nil, "", err
+	}
+	return []byte(native.ValToString(v)), "text/plain; charset=utf-8", nil
 }
 
 func httpStatusText(code int) string {
@@ -1001,11 +1018,17 @@ func anyJSONToValue(v any) native.Value {
 	}
 }
 
+// valueToJSON is v's JSON text. A value nested past core.MaxValueDepth, or
+// one that holds itself, is refused (`evaluation_limit`).
 func valueToJSON(v native.Value) ([]byte, error) {
 	if !native.IsConcrete(&v) {
 		return []byte("null"), nil
 	}
-	return json.Marshal(jsonReady(native.ValueToAny(v)))
+	a, err := native.ValueToAnyStrict(v, "encode")
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(jsonReady(a))
 }
 
 // jsonReady normalises ValueToAny output for encoding/json (it already

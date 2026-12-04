@@ -3,6 +3,7 @@ package modules
 import (
 	"fmt"
 
+	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/lang/go/native"
 	"github.com/boru-lang/boru/lang/go/policy"
 )
@@ -180,6 +181,9 @@ func vmNatives(parent *native.Registry) []native.NativeFunc {
 					}
 					pol, err := policyFromMapValue(args[1])
 					if err != nil {
+						if core.IsValueTooDeep(err) {
+							return nil, err
+						}
 						return nil, fmt.Errorf("running Vm.run-with: %w", err)
 					}
 					return runInSubEngine(parent, caller, "Vm.run-with", code, pol)
@@ -461,7 +465,10 @@ func severityString(s native.CheckSeverity) string {
 }
 
 // policyFromMapValue converts a boru Map value (as received in a
-// Vm.run-with arg) into a policy.Policy.
+// Vm.run-with arg) into a policy.Policy. A map nested past
+// core.MaxValueDepth, or one that holds itself, has no Go form, and is
+// refused (`evaluation_limit`): never read as an empty policy, which
+// allows everything.
 func policyFromMapValue(v native.Value) (policy.Policy, error) {
 	if !native.IsConcrete(&v) {
 		return nil, fmt.Errorf("policy map cannot be a type literal or carrier")
@@ -471,9 +478,14 @@ func policyFromMapValue(v native.Value) (policy.Policy, error) {
 	}
 	// Convert the boru map to a generic map[string]any for the policy loader.
 	// RequireConcreteMap has already established that v is a concrete map
-	// backed by an OrderedMap payload, so native.ValueToAny always yields a
-	// map[string]any here (see native.valueToAny's TMap arm) — the assertion
-	// cannot fail, so no unreachable error arm is left to guard (ADR-005).
-	asMap, _ := native.ValueToAny(v).(map[string]any)
+	// backed by an OrderedMap payload, so the conversion, where it is not
+	// refused, yields a map[string]any (see native.valueToAnyStrict's TMap
+	// arm) — the assertion cannot fail, so no unreachable error arm is left
+	// to guard (ADR-005).
+	a, err := native.ValueToAnyStrict(v, "Vm.run-with")
+	if err != nil {
+		return nil, err
+	}
+	asMap, _ := a.(map[string]any)
 	return policy.FromMap(asMap)
 }

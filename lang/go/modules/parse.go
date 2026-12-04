@@ -819,7 +819,10 @@ func parseParserReturns(_ []native.Value, _ *native.Registry) []native.Value {
 // parseHandler builds the ParseLang (the ParseLangSpec handler) that runs
 // the constructed parser over a source string and converts the result. It
 // binds g.r for the duration of the parse (so callbacks dispatch boru fns)
-// and surfaces the first callback error as a parse error.
+// and surfaces the first callback error as a parse error. A result — or a
+// node handed to an action, or a matcher's token value — nested past
+// core.MaxValueDepth is refused (`evaluation_limit`), and the refusal goes
+// up as it is.
 func (g *parseGrammar) parseHandler(kind string) ParseLang {
 	target := "parse_" + kind
 	return func(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
@@ -832,6 +835,9 @@ func (g *parseGrammar) parseHandler(kind string) ParseLang {
 		out, perr := g.j.Parse(src)
 		g.r = nil
 		if g.firstErr != nil {
+			if core.IsValueTooDeep(g.firstErr) {
+				return nil, g.firstErr
+			}
 			return nil, r.BoruErrorHint("parse_syntax_error",
 				kind+": "+native.FirstCleanLine(g.firstErr.Error()), target,
 				"a grammar action/matcher raised this error")
@@ -841,8 +847,18 @@ func (g *parseGrammar) parseHandler(kind string) ParseLang {
 				kind+": "+native.FirstCleanLine(perr.Error()), target,
 				"check that the source is well-formed "+kind)
 		}
-		return []native.Value{native.AnyToValue(out)}, nil
+		return parseResult(out)
 	}
+}
+
+// parseResult is a parse's output as its result: data nested past
+// core.MaxValueDepth is refused (`evaluation_limit`), never the marker.
+func parseResult(out any) ([]native.Value, error) {
+	v, err := native.AnyToValueStrict(out, "parse")
+	if err != nil {
+		return nil, err
+	}
+	return []native.Value{v}, nil
 }
 
 // wrapAction wraps a boru fn as a tabnas semantic action (an AltAction): it
@@ -855,7 +871,11 @@ func (g *parseGrammar) wrapAction(fn native.Value) tabnas.AltAction {
 		if g.firstErr != nil || g.r == nil {
 			return
 		}
-		node := native.AnyToValue(rule.Node)
+		node, nErr := native.AnyToValueStrict(rule.Node, "parse")
+		if nErr != nil {
+			g.setErr(nErr)
+			return
+		}
 		res, err := callParseFn(g.r, fn, []native.Value{node})
 		if err != nil {
 			g.setErr(err)
@@ -918,7 +938,12 @@ func (g *parseGrammar) wrapMatcher(fn native.Value) tabnas.LexMatcher {
 		}
 		var val any = matched
 		if vv, ok := m.Get("val"); ok {
-			val = native.ValueToAny(vv)
+			a, aErr := native.ValueToAnyStrict(vv, "parse")
+			if aErr != nil {
+				g.setErr(aErr)
+				return nil
+			}
+			val = a
 		}
 		tkn := lex.Token(tinName, tin, val, matched)
 		cur.SI += len(matched)

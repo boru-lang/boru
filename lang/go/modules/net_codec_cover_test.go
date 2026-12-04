@@ -587,25 +587,30 @@ func TestHTTPCodecDecodeRespArms(t *testing.T) {
 // ---- renderHTTPBody / httpStatusText ----
 
 func TestRenderHTTPBodyArms(t *testing.T) {
-	if b, ct := renderHTTPBody(native.NewBytesValue([]byte("raw"))); string(b) != "raw" ||
-		ct != "application/octet-stream" {
-		t.Errorf("bytes body = %q %q", b, ct)
+	if b, ct, err := renderHTTPBody(native.NewBytesValue([]byte("raw"))); string(b) != "raw" ||
+		ct != "application/octet-stream" || err != nil {
+		t.Errorf("bytes body = %q %q %v", b, ct, err)
 	}
-	if b, ct := renderHTTPBody(native.NewString("txt")); string(b) != "txt" ||
-		!strings.HasPrefix(ct, "text/plain") {
-		t.Errorf("string body = %q %q", b, ct)
+	if b, ct, err := renderHTTPBody(native.NewString("txt")); string(b) != "txt" ||
+		!strings.HasPrefix(ct, "text/plain") || err != nil {
+		t.Errorf("string body = %q %q %v", b, ct, err)
 	}
-	if b, ct := renderHTTPBody(native.NewTypeLiteral(native.TMap)); b != nil || ct != "" {
-		t.Errorf("type-literal body = %q %q, want empty", b, ct)
+	if b, ct, err := renderHTTPBody(native.NewTypeLiteral(native.TMap)); b != nil || ct != "" || err != nil {
+		t.Errorf("type-literal body = %q %q %v, want empty", b, ct, err)
 	}
 	// NaN cannot marshal: falls back to ValToString text.
-	if b, ct := renderHTTPBody(native.NewFloat(math.NaN())); len(b) == 0 ||
-		!strings.HasPrefix(ct, "text/plain") {
-		t.Errorf("NaN body = %q %q", b, ct)
+	if b, ct, err := renderHTTPBody(native.NewFloat(math.NaN())); len(b) == 0 ||
+		!strings.HasPrefix(ct, "text/plain") || err != nil {
+		t.Errorf("NaN body = %q %q %v", b, ct, err)
 	}
-	if b, ct := renderHTTPBody(codecTestMap("a", native.NewInteger(1))); string(b) != `{"a":1}` ||
-		ct != "application/json" {
-		t.Errorf("map body = %q %q", b, ct)
+	if b, ct, err := renderHTTPBody(codecTestMap("a", native.NewInteger(1))); string(b) != `{"a":1}` ||
+		ct != "application/json" || err != nil {
+		t.Errorf("map body = %q %q %v", b, ct, err)
+	}
+	// A body that holds itself has no end: refused, never sent as the
+	// marker's text.
+	if b, ct, err := renderHTTPBody(depthSelfMap()); !core.IsValueTooDeep(err) || b != nil || ct != "" {
+		t.Errorf("a body that holds itself = %q %q %v, want the refusal", b, ct, err)
 	}
 }
 

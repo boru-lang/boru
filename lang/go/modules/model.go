@@ -233,7 +233,8 @@ func modelNewHandlerFor(tModel *native.Type) native.Handler {
 }
 
 // parseSpec decodes the spec Map, wiring boru-function actions through
-// makeAction.
+// makeAction. Its args nested past core.MaxValueDepth, or args that hold
+// themselves, are refused (`evaluation_limit`), never dropped.
 func parseSpec(specMap native.ReadMap, h *modelHandle, r *native.Registry) (parsedSpec, error) {
 	var ps parsedSpec
 
@@ -255,7 +256,11 @@ func parseSpec(specMap native.ReadMap, h *modelHandle, r *native.Registry) (pars
 	}
 
 	if v, ok := specMap.Get("args"); ok && native.IsConcrete(&v) {
-		if m, mok := native.ValueToAny(v).(map[string]any); mok {
+		a, err := native.ValueToAnyStrict(v, "Model.new")
+		if err != nil {
+			return ps, err
+		}
+		if m, mok := a.(map[string]any); mok {
 			ps.args = m
 		}
 	}

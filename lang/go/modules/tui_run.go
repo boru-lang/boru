@@ -193,10 +193,16 @@ func tuiRunHandler(args []native.Value, _ map[string]native.Value, _ []native.Va
 
 // localPaint is the local half of the renderer seam (P4): view trees
 // lay out through the P2 core and present on the backend. The remote
-// half (tui_serve.go) marshals the tree onto the wire instead.
+// half (tui_serve.go) marshals the tree onto the wire instead. A tree
+// nested past core.MaxValueDepth, or one that holds itself, is refused
+// (`evaluation_limit`), not painted as the marker.
 func localPaint(r *native.Registry, word string, backend tuikit.Backend) func(native.Value, int, int) error {
 	return func(tree native.Value, cols, rows int) error {
-		res, rErr := tuikit.Render(native.ValueToAny(tree), cols, rows)
+		t, tErr := native.ValueToAnyStrict(tree, word)
+		if tErr != nil {
+			return tErr
+		}
+		res, rErr := tuikit.Render(t, cols, rows)
 		if rErr != nil {
 			return r.BoruError("bad_widget", word+": "+rErr.Error(), word)
 		}

@@ -1265,7 +1265,11 @@ Key patterns to follow:
   `wordErr(word, err)`, which passes the refusal through. `ValueToAny` and
   `AnyToValue`, with no error to return, give one marker for the whole
   value and count it; a test for a yes or a no answers the careful way
-  (`unifyFoldable`: not foldable). A spine down a list's first elements
+  (`unifyFoldable`: not foldable). Nothing acts on that marker: where
+  the Go data is what the code acts on — a policy, a body it sends, a
+  widget tree, a grammar's token — take the strict form. `Vm.run-with`
+  once read a policy holding a value past the bound as the marker, a
+  string, so as no policy, which allows every word (NUR535). A spine down a list's first elements
   (`shape`, `rank`) is a nesting read by a loop, and counts; a chain is a
   loop that does not. A walk whose output grows with the square of the
   depth (YAML's indentation, TOML's table paths) is tested near the bound
