@@ -165,6 +165,20 @@ import "boru:array-util" def x 1 for [0 10001] [ def x [x] ] ArrayUtil.sortby $.
 def x 1 for [0 9000] [ def x [x] ] (x tor String) teq (x tor String)	true	`teq` reads two type bodies nine thousand levels deep
 def x 1 for [0 10001] [ def x [x] ] (x tor String) teq (x tor String)	ERROR:the value nests deeper than 10000 levels	…and refuses two past the bound
 
+# A word whose answer is a UNION tells its alternatives apart and puts them
+# in order the same way: `tor`, `tany`, and the union `tand` makes of two
+# complements. Until 2026-12-05 such a union kept both copies of a value
+# repeated past the bound, and its alternatives in the order they were
+# written, so `x tor y` and `y tor x` differed.
+def x 1 for [0 10000] [ def x [x] ] size (x tor x)	1	`tor` sees a repeat at the bound: the union is the value, a list of one
+def x 1 for [0 10001] [ def x [x] ] x tor x	ERROR:the value nests deeper than 10000 levels	…and refuses a repeat one level deeper
+def x 1 for [0 10001] [ def x [x] ] def y 2 for [0 10001] [ def y [y] ] x tor y	ERROR:the value nests deeper than 10000 levels	…and two values it cannot put in order
+import "boru:type-util" def x 1 for [0 10001] [ def x [x] ] size (TypeUtil.alts (x tor 1))	2	…but a pair whose order is settled above the bound is a union
+def x 1 for [0 10000] [ def x [x] ] size (tany [x x])	1	`tany` sees a repeat at the bound
+def x 1 for [0 10001] [ def x [x] ] tany [x x]	ERROR:the value nests deeper than 10000 levels	…and refuses one a level deeper
+def x 1 for [0 10001] [ def x [x] ] def y 2 for [0 10001] [ def y [y] ] (tnot x) tand (tnot y)	ERROR:the value nests deeper than 10000 levels	…and so does the union `tand` makes of two complements
+def m (flex {z:1}) m set 'a' m drop def n (flex {z:2}) n set 'a' n drop m tor n	ERROR:the value nests deeper than 10000 levels	two maps that hold themselves, told apart at `z` but ordered from `a`, are refused
+
 # A type's `behave` slot leaves the print and the equality of its values to
 # the type beneath it, and a walk reads through the slot on its own count.
 # (Until 2026-12-04 a value that held itself through such a type was the

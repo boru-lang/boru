@@ -1082,10 +1082,17 @@ func tpartialHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) (
 	switch {
 	case IsRecordType(t):
 		rec, _ := AsRecordType(t)
-		return []Value{NewRecordType(partializeFields(rec.Fields))}, nil
+		fields, err := partializeFields(rec.Fields)
+		if err != nil {
+			return nil, err
+		}
+		return []Value{NewRecordType(fields)}, nil
 	case IsClassType(&t):
 		info, _ := AsClassType(t)
-		newFields := partializeFields(info.AllFields())
+		newFields, err := partializeFields(info.AllFields())
+		if err != nil {
+			return nil, err
+		}
 		id := GenerateObjectTypeID()
 		newInfo := ClassTypeInfo{
 			Fields: newFields,
@@ -1101,33 +1108,42 @@ func tpartialHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) (
 	}
 }
 
-func partializeFields(fields *OrderedMap) *OrderedMap {
+func partializeFields(fields *OrderedMap) (*OrderedMap, error) {
 	result := NewOrderedMap()
 	for _, k := range fields.Keys() {
 		ft, _ := fields.Get(k)
-		result.Set(k, makeOptionalType(ft))
+		opt, err := makeOptionalType(ft)
+		if err != nil {
+			return nil, err
+		}
+		result.Set(k, opt)
 	}
-	return result
+	return result, nil
 }
 
 // makeOptionalType returns `t | None` as a Disjunct, or `t` unchanged
-// if t already includes None as an alternative (or IS None).
-func makeOptionalType(t Value) Value {
+// if t already includes None as an alternative (or IS None). The union
+// is the answer, so two of t's alternatives it cannot tell apart or put
+// in order, nested past the depth bound, refuse it.
+func makeOptionalType(t Value) (Value, error) {
 	if IsNoneShape(t) {
-		return t
+		return t, nil
 	}
 	alts := FlattenDisjunctAlts(t)
 	for _, alt := range alts {
 		if IsNoneShape(alt) {
-			return t
+			return t, nil
 		}
 	}
 	alts = append(alts, NewTypeLiteral(TNone))
-	simplified := SimplifyDisjunctAlts(alts)
-	if len(simplified) == 1 {
-		return simplified[0]
+	simplified, err := core.SimplifyDisjunctAltsStrict(alts)
+	if err != nil {
+		return Value{}, err
 	}
-	return NewDisjunct(simplified)
+	if len(simplified) == 1 {
+		return simplified[0], nil
+	}
+	return NewDisjunct(simplified), nil
 }
 
 // ---- guard ----
@@ -1233,7 +1249,12 @@ func tanyHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Va
 	for i := 0; i < n; i++ {
 		alts = append(alts, FlattenDisjunctAlts(list.Get(i))...)
 	}
-	simplified := SimplifyDisjunctAlts(alts)
+	// The union is the answer: two alternatives it cannot tell apart or
+	// put in order, nested past the depth bound, refuse it.
+	simplified, err := core.SimplifyDisjunctAltsStrict(alts)
+	if err != nil {
+		return nil, err
+	}
 	if len(simplified) == 0 {
 		return []Value{NewTypeLiteral(TNever)}, nil
 	}

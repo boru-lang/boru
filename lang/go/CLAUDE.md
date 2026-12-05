@@ -1277,6 +1277,9 @@ Key patterns to follow:
   order on `sortOrder` (`native/native_sort.go`), which refuses a pair past
   the bound where ordering by print would order by the marker, and `teq`
   and the Assert and TypeUtil equalities compare with `ValuesEqualStrict`.
+  A word whose answer is a union (`tany`, `tpartial`) builds it with
+  `SimplifyDisjunctAltsStrict`, which refuses two alternatives past the
+  bound that it would otherwise keep both of, in the order given.
   A spine down a list's first elements
   (`shape`, `rank`) is a nesting read by a loop, and counts; a chain is a
   loop that does not. A walk whose output grows with the square of the
