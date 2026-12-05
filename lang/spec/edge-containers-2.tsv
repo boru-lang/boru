@@ -263,10 +263,26 @@ def x 1 for [0 10001] [ def x [x] ] def Unsafe x def check fn [[p:Unsafe] [Strin
 def x 1 for [0 10001] [ def x [x] ] def Unsafe (x tor String) def check fn [[p:Unsafe] [String] ['deny'] [p:Any] [String] ['allow']] check x	ERROR:the value nests deeper than 10000 levels	…or through a union whose alternative the test cannot finish
 def x 1 for [0 10001] [ def x [x] ] def Unsafe x def check fn [[p:Unsafe] [String] ['deny'] [p:Any] [String] ['allow']] check 'a'	'allow'	a value the test tells apart at its first level is answered, and the catch-all takes it
 def x 1 for [0 10001] [ def x [x] ] def Unsafe x def one fn [[p:Unsafe] [String] ['deny']] one x	ERROR:the value nests deeper than 10000 levels	a word with the typed overload alone raises the refusal, not that no signature matched
-def x 1 for [0 10001] [ def x [x] ] def Unsafe x def Wide (tnot String) def check fn [[p:Wide] [String] ['wide'] [p:Unsafe] [String] ['deny']] check x	'wide'	a refusal decides only where the refused signature might have been taken: one tried first that matches is the answer
+def x 1 for [0 10001] [ def x [x] ] def Unsafe x def Wide (tnot String) def check fn [[p:Wide] [String] ['wide'] [p:Unsafe] [String] ['deny']] check x	'wide'	a refusal decides only where the refused signature comes before the one the call takes: one tried first that matches is the answer
 def x 1 for [0 10001] [ def x [x] ] def Unsafe x def Wide (tnot String) def check fn [[p:Wide] [String] ['wide'] [p:Unsafe] [String] ['deny']] x check dup	'wide' 'wide'	…and so where a word follows the call, which defers every signature without a quoted head: one tried after the deferred match the call takes could not have been taken
 def x 1 for [0 10001] [ def x [x] ] def Unsafe x def check fn [[p:Unsafe] [String] ['deny'] [p:Atom/q] [String] ['named']] check x	'named'	…nor could a deferred one where a signature with a quoted head, preferred where a word follows, takes the call
 def x 1 for [0 10001] [ def x [x] ] def Unsafe x def check fn [[p:Unsafe] [String] ['deny'] [p:Atom/q] [String] ['named']] x check	ERROR:the value nests deeper than 10000 levels	…but with the value on the stack the quoted head takes nothing, and the refused signature is tried first
+
+# The engine's probes on the matcher refuse the same way. A word parked with
+# a value it claimed is asked, at a statement boundary, whether it would run
+# with that value alone; a value call that finished collecting is asked
+# whether a wider overload claims the next token. Either answer changes what
+# the program does — the word runs now, or waits for the next statement's
+# value; the call widens, or seals — so a test the probe cannot read is
+# raised at the word. (Until 2026-12-05 it was a no: the parked `chk` below
+# reported that it was still waiting for an argument, and with
+# BORU_NO_STRICT_BARRIER set it waited, took `def`'s value and answered
+# allow; `m.f 1 x` sealed at one argument and left x behind.)
+def x 1 for [0 9999] [ def x [x] ] def Unsafe x def chk fn [[p:Unsafe] [String] ['deny'] [p:Any q:Any] [String] ['allow']] chk (x) def y 5 y	'deny' 5	a word parked with a member of its one-parameter overload commits at the statement boundary
+def x 1 for [0 10001] [ def x [x] ] def Unsafe x def chk fn [[p:Unsafe] [String] ['deny'] [p:Any q:Any] [String] ['allow']] chk (x) def y 5 y	ERROR:the value nests deeper than 10000 levels	…and one past the bound is refused there, not left waiting for the next statement's value
+def x 1 for [0 9999] [ def x [x] ] def Unsafe x def m {f: (fn [[a:Integer] [String] ['one'] [p:Unsafe a:Integer] [String] ['two']])} m.f 1 x	'two'	a value call that finished collecting widens where a wider overload claims the next token
+def x 1 for [0 10001] [ def x [x] ] def Unsafe x def m {f: (fn [[a:Integer] [String] ['one'] [p:Unsafe a:Integer] [String] ['two']])} m.f 1 x	ERROR:the value nests deeper than 10000 levels	…and a token past the bound is refused, not left behind a sealed call
+def x 1 for [0 10001] [ def x [x] ] def Unsafe x def m {f: (fn [[a:Integer] [String] ['one'] [p:Unsafe a:Integer] [String] ['two']])} m.f 1 'a'	'one' 'a'	a token the wider overload tells apart at its first level seals the call, as before
 
 # The kernel's other walks of a value count on the same bound: the display
 # of a step's stack, a fn's record pattern, the captures of a fn's body, the

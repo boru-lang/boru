@@ -1213,13 +1213,31 @@ func (r *Registry) fnFallbackSig(name string) Signature {
 }
 
 // Match finds the best matching signature for a function name given the
-// resolved stack state and word modifiers.
+// resolved stack state and word modifiers. It answers nil where no
+// signature matches, and where a test of a signature tried before the first
+// match was refused past MaxValueDepth (NUR535); MatchStrict tells the two
+// apart.
 func (r *Registry) Match(name string, resolved []Value, modifiers WordInfo) *MatchResult {
+	m, _ := r.MatchStrict(name, resolved, modifiers)
+	return m
+}
+
+// MatchStrict is Match with its refusal as an error: a test of a signature
+// tried before the first match that met a value nested past MaxValueDepth,
+// or a container that holds itself, is ValueTooDeep at the word (NUR535),
+// for the refused signature might have been the match. A word with no
+// definition, or no signature that matches, answers nil and no error.
+func (r *Registry) MatchStrict(name string, resolved []Value, modifiers WordInfo) (*MatchResult, error) {
 	fnDef := r.Lookup(name)
 	if fnDef == nil {
-		return nil
+		return nil, nil
 	}
-	return MatchSignature(fnDef.Signatures, resolved, modifiers)
+	var note refusalFlag
+	m := matchSignatureOn(&note, fnDef.Signatures, resolved, modifiers)
+	if note.on {
+		return nil, ValueTooDeep(name)
+	}
+	return m, nil
 }
 
 // InitRootContext initializes the root context Store with the __sys key.

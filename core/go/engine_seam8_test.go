@@ -61,7 +61,9 @@ func TestW8StepEndNoPendingForward(t *testing.T) {
 func TestW8CurryOrStackNonWordFunc(t *testing.T) {
 	// funcIdx points at a non-word → early return, pointer set to funcIdx.
 	e := engWithTape(t, []Value{NewInteger(1)}, 0)
-	e.curryOrStack(0, 0, 0)
+	if err := e.curryOrStack(0, 0, 0); err != nil {
+		t.Fatal(err)
+	}
 	if e.Pointer != 0 {
 		t.Errorf("pointer = %d, want 0", e.Pointer)
 	}
@@ -78,7 +80,9 @@ func TestW8CurryOrStackExcludeIndices(t *testing.T) {
 	e.Tape = NewTape([]Value{
 		NewInteger(100), NewInteger(200), NewWord("cadd"), inner, NewWord("cmul"),
 	}, StackHeadroom)
-	e.curryOrStack(4, 0, 0)
+	if err := e.curryOrStack(4, 0, 0); err != nil {
+		t.Fatal(err)
+	}
 	// cmul left on the stack; no panic is the key assertion.
 	if e.Tape.Len() == 0 {
 		t.Fatal("tape emptied unexpectedly")
@@ -92,7 +96,9 @@ func TestW8CurryOrStackCurryList(t *testing.T) {
 	outer := NewForward(ForwardInfo{FuncName: "cmul", FuncIndex: 2, CollectedArgs: 0, StackArgs: 0})
 	e := NewTop(r)
 	e.Tape = NewTape([]Value{outer, NewInteger(7), NewWord("cadd")}, StackHeadroom)
-	e.curryOrStack(2, 1, 0)
+	if err := e.curryOrStack(2, 1, 0); err != nil {
+		t.Fatal(err)
+	}
 	// A curry list should now sit where cadd+7 were.
 	found := false
 	for i := 0; i < e.Tape.Len(); i++ {
@@ -111,7 +117,9 @@ func TestW8CurryOrStackCheckStartClamp(t *testing.T) {
 	r := covRegistry(t, nil)
 	e := NewTop(r)
 	e.Tape = NewTape([]Value{NewInteger(1), NewWord("cadd")}, StackHeadroom)
-	e.curryOrStack(1, 5, 0)
+	if err := e.curryOrStack(1, 5, 0); err != nil {
+		t.Fatal(err)
+	}
 	if e.Pointer != 1 {
 		t.Errorf("pointer = %d, want 1 (force-stacked at funcIdx)", e.Pointer)
 	}

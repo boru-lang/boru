@@ -250,7 +250,7 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR531](#nur531) | `canon` of a string holding a control character is text the parser refuses: `canon 'a\x1bb'` writes the escape byte itself, and that reads back as `unprintable character inside a string` — tab, newline, return, the quote and the backslash are escaped, the other twenty-nine control characters below U+0020 are not (ADR-015) | the review of core/go as a base for command-line tools, against core/go and the shipped words (2026-12-02) |
 | [NUR533](#nur533) | `convert BigDecimal` reads `NaN`, `sNaN` and `Infinity` from a String, where the `0d` literal and the conversion from a Float refuse a decimal that is not finite: the result is a BigDecimal whose canon (`0dNaN`) no parser reads, and that is not `eq` to itself | giving the host bridge its `*apd.Decimal` lift (2026-12-03), against the CLI |
 | [NUR534](#nur534) | A big number crosses the host bridge one way only: `core.FromNative` lifts a `uint64` above the Integer range, a `*big.Int` and a `*apd.Decimal` to a BigInteger and a BigDecimal, and `core.ToNative` hands each back as the String that spells the boru literal (`"0d18446744073709551615"`) | the fix of NUR532 (2026-12-03), against core/go |
-| [NUR535](#nur535) | CRASH: a value nested very deep, or a flex map that holds itself, ends the process where Go code walks it with nothing counting the depth: after `def m (flex {a:1}) m set 'self' m drop`, each of `Debug.shape m` and `Debug.sizeof m` was a Go `fatal error: stack overflow` (exit 2, no boru error) — the kernel's renderers, equalities, order and copiers count and refuse with `evaluation_limit`, and so do its unifier (`m unify m`, `m is m`, `m tand m`), its trace display, a fn's record pattern and body, the deep clone and a class's default, the kernel's other recursive walkers three static audits found, the check pass's walkers, and the walks of the layers above it — `do` over a map, every StructUtil word, `read` and `parse` of a document, `emit <kind>` and `write` of a value, the array words, `walk`, `send` and the query builder, and the Behaviors outside the kernel that read what a value holds — a Micron's print, equality and order, a Patrun's print — the modules that hand a value to Go where the Go data is what they act on, a sandbox's policy among them, the modules' own walkers, and the formatter, whose passes take any depth and which leaves source nested past the parser's limit as written, and the words whose answer is an order or an equality — `sort`, `ArrayUtil.grade` and `ArrayUtil.sortby`, `teq`, `Assert.equal` and `Assert.not-equal`, `TypeUtil.exclude` and `TypeUtil.extract` (2026-12-04), and the words whose answer is a union — `tor`, `tany`, `tand`'s unions, `tpartial` (2026-12-05), and a store's key a host hands the kernel (`core.StoreKey`, 2026-12-05), and the sites where a unification is one test among others — a declared return, a typed container's write, a child class's field, `TypeUtil.merge` — and `is` over a container that holds itself (2026-12-05), and a dispatch's match, which took the next signature, a catch-all among them, for a test it could not read to its end (2026-12-05) | the nesting count that closed NUR528: probing what else reaches the Go stack's ceiling (2026-12-03), against the CLI |
+| [NUR535](#nur535) | CRASH: a value nested very deep, or a flex map that holds itself, ends the process where Go code walks it with nothing counting the depth: after `def m (flex {a:1}) m set 'self' m drop`, each of `Debug.shape m` and `Debug.sizeof m` was a Go `fatal error: stack overflow` (exit 2, no boru error) — the kernel's renderers, equalities, order and copiers count and refuse with `evaluation_limit`, and so do its unifier (`m unify m`, `m is m`, `m tand m`), its trace display, a fn's record pattern and body, the deep clone and a class's default, the kernel's other recursive walkers three static audits found, the check pass's walkers, and the walks of the layers above it — `do` over a map, every StructUtil word, `read` and `parse` of a document, `emit <kind>` and `write` of a value, the array words, `walk`, `send` and the query builder, and the Behaviors outside the kernel that read what a value holds — a Micron's print, equality and order, a Patrun's print — the modules that hand a value to Go where the Go data is what they act on, a sandbox's policy among them, the modules' own walkers, and the formatter, whose passes take any depth and which leaves source nested past the parser's limit as written, and the words whose answer is an order or an equality — `sort`, `ArrayUtil.grade` and `ArrayUtil.sortby`, `teq`, `Assert.equal` and `Assert.not-equal`, `TypeUtil.exclude` and `TypeUtil.extract` (2026-12-04), and the words whose answer is a union — `tor`, `tany`, `tand`'s unions, `tpartial` (2026-12-05), and a store's key a host hands the kernel (`core.StoreKey`, 2026-12-05), and the sites where a unification is one test among others — a declared return, a typed container's write, a child class's field, `TypeUtil.merge` — and `is` over a container that holds itself (2026-12-05), and a dispatch's match, which took the next signature, a catch-all among them, for a test it could not read to its end (2026-12-05), and the engine's probes on the matcher — a parked word's commit at a statement boundary, a closed window's stack match, a fn value's, a reach-read fn's claim on the next token and a value call's widening (2026-12-05) | the nesting count that closed NUR528: probing what else reaches the Go stack's ceiling (2026-12-03), against the CLI |
 | [NUR538](#nur538) | Concurrent branches that call a function of the same module run on that module's ONE registry: a fork isolates a branch from its parent and its siblings, but a function runs where it was defined — three `TimeUtil.await` branches calling one module's function are 299 data-race reports under the race detector (the module registry's engine pool, tape, args stack, def table and context stack, written from three goroutines) | the nesting count that closed NUR528: checking whose goroutine a count shared between registries belongs to (2026-12-04), against lang/go under `-race` |
 | [NUR539](#nur539) | The context written into a store it holds, or into itself through an older handle, IS written — the refusal of a store written into itself (`store_cycle`) reads layers, and each of those is another layer than the one written — and from then on the context holds itself and loses its writes: after `(context dot __sys dot fs) set s (context)`, `context set q 1 end context has 'q'` is `false`, and so it is after `def c (context) end do [ context set me c ]` | the refusal that closed NUR527: measuring which writes of a store into a store it reaches (2026-12-04), through the shipped words and core/go |
 | [NUR540](#nur540) | A store prints as Go's dump of ONE of its layers, heap addresses among it: after `context set a 1 end context set b 2`, `(context)` — and `canon` of it, an interpolation of it, a diagnostic that shows it — is `Store(&{Ideal/Store map[b:2] map[] 0x17bc93365ec0 <nil> })`: the last write alone, and another text every run | the same measuring (2026-12-04), against the CLI; the Lean specification states no print of a store for this reason |
@@ -8293,16 +8293,41 @@ parameter they cannot read, so its refusal counts even where another of
 its parameters rules it out (What remains). The plan walk's prune stays
 lenient: the match tests every candidate the prune dropped.
 
+So do the engine's probes on the matcher (2026-12-05). A dispatch asks
+the matcher more than which signature a call takes, and each probe read
+a refusal as a no. A word parked with the value it claimed is asked, at
+a statement boundary, whether it would run with that value alone: with
+`def chk fn [[p:Unsafe] [String] ['deny'] [p:Any q:Any] [String]
+['allow']]`, `chk (x) def y 5 y` reported that `chk` was still waiting
+for an argument, and with `BORU_NO_STRICT_BARRIER` set it waited, took
+the next statement's value and answered `allow`; a level short of the
+bound it answers `deny` and `5`. A value call that finished collecting
+with its narrower overload is asked whether a wider one claims the next
+token: with `def m {f: (fn [[a:Integer] [String] ['one'] [p:Unsafe
+a:Integer] [String] ['two']])}`, `m.f 1 x` sealed at one argument and
+left `x` on the stack beside `one`, where a level short it answers
+`two`. The others are a word whose forward window closed, asked whether
+it runs on the stack or is curried for an outer word (`curryOrStack`, at
+an implicit end, an `end`, a paren's close and the end of the input), a
+fn value's match over the stack (`ExecFnDefSigStackMatch`), and a
+reach-read fn value's claim on the token after it, which decides where a
+forward walk stops and whether an arriving value is a call
+(`ReachFnWouldClaim`). Each raises the refusal at its word now, before
+it acts. A probe that asks which signature runs refuses where a
+signature tried before the first match was refused, as the plan's match
+does; one that asks whether any signature claims a token — the reach
+claim, the widening — refuses only where none claims it. The positional
+match fails closed with no engine behind it: `MatchSignature` and
+`Registry.Match` answer no match for a refusal, and
+`Registry.MatchStrict` returns it as the error it is
+(`core/go/dispatch_probe_depth_test.go`, rows of
+`lang/spec/edge-containers-2.tsv`).
+
 What remains:
 
-- **dispatch's other seats on the matcher**, where a refusal still
-  reads as a no (counted, `ValueDepthRefusals`): the probes of a parked
-  word at a statement boundary and at an implicit end (`MatchSignature`),
-  the stack match of a fn value (`stackMatchSig`), the reach and
-  arity-widening probes, a callback's choice of its signature
-  (`MatchFnSig`, in the words that call one) and the registry's call by
-  name (`Registry.Match`, which no caller in the repository uses and an
-  embedding host may). The check pass's sites and case exhaustiveness
+- **a callback's choice of its signature** (`MatchFnSig`, in the words
+  that call one), where a refusal still reads as a no (counted,
+  `ValueDepthRefusals`). The check pass's sites and case exhaustiveness
   hold no value past the bound: the check pass runs no loop, and the
   parser stops at 10,000 levels;
 - **a refused signature that another of its parameters rules out**: a
@@ -8313,7 +8338,8 @@ What remains:
   dispatch refused, it answered `allow`. The refusal fails closed: no
   wrong signature runs. A refused parameter read as a provisional match,
   so that only a signature whose other tests all pass is refused, would
-  settle it, at the arrival of a parked word's value as well;
+  settle it, at the arrival of a parked word's value and in the engine's
+  probes as well;
 - **`is` over a plain list**: the unification's prepass
   (`resolveWordsDeep`) rebuilds every level of a plain list down to the
   bound, so `x is [:Any]`, `x` nested past the bound, is compared to its
@@ -8339,8 +8365,8 @@ Each crash takes about two seconds and a gigabyte. No row can pin one:
 the harness that ran the row would die with it.
 
 **Proposed verdict:** resolve by fix, in the step that remains — the
-walkers and the answering words of the layers above, and dispatch's
-other seats on the matcher, with
+walkers and the answering words of the layers above, and a callback's
+choice of its signature, with
 a test that runs every word over such a value in a child process and
 holds it to an error. A write that makes a
 container hold itself could be refused where it is made as well (as a

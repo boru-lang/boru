@@ -1674,7 +1674,9 @@ func (e *Engine) resolveOrphanedForwards() error {
 		}
 
 		// Try stack match or create curry list.
-		e.curryOrStack(funcIdx, collectedCount, stackArgCount)
+		if err := e.curryOrStack(funcIdx, collectedCount, stackArgCount); err != nil {
+			return err
+		}
 
 		// Retry from the current pointer position.
 		for step := 0; step < 100; step++ {
@@ -1917,6 +1919,11 @@ func pruneKeywordViable(viable []ViableSig, pos int, tok Value) []ViableSig {
 // as the window and the token after the dispatching word as the start.
 // The walk itself lives in collect_kernel.go, where the three collection
 // loops meet one seam (design/FULL-COMPILATION.0.md §6.2).
+//
+// The walk's prune is lenient — the match tests every candidate it drops —
+// but where it stops is a decision: a reach-read call head's claim the walk
+// could not read past MaxValueDepth would stop it there or let it scan on,
+// so that refusal is raised at the word (NUR535).
 func (e *Engine) resolveForwardArgs(fn *FnDefInfo, w WordInfo) error {
 	d := e.viableDepth
 	if d == len(e.viableBufs) {
@@ -1924,8 +1931,14 @@ func (e *Engine) resolveForwardArgs(fn *FnDefInfo, w WordInfo) error {
 	}
 	e.viableBufs[d] = slices.Grow(e.viableBufs[d][:0], len(fn.Signatures))
 	e.viableDepth = d + 1
-	err := CollectForward(e, fn, w, e.Pointer+1, e.viableBufs[d][:0])
+	at := e.Pointer
+	held := e.beginMatch()
+	err := CollectForward(e, fn, w, at+1, e.viableBufs[d][:0])
+	refused := e.endMatch(held)
 	e.viableDepth = d
+	if err == nil && refused {
+		err = e.matchRefusedAt(w.Name, at)
+	}
 	return err
 }
 
@@ -2459,8 +2472,8 @@ func (e *Engine) stepWordUsurp(val Value, w WordInfo) error {
 	// barrier and `if (c) [t] sub/u 10 3` swallowed the usurped
 	// wrapper as a phantom else instead of running it. On commit the
 	// loop re-steps this /u word with no forward pending.
-	if e.commitBarrierForward() {
-		return nil
+	if committed, err := e.commitBarrierForward(); err != nil || committed {
+		return err
 	}
 	if strictForwardBarrier {
 		if serr := e.strandedForwardError(w.Name); serr != nil {
@@ -4021,8 +4034,8 @@ func (e *Engine) stepLiteral() error {
 	case ArrivalDispatchFn:
 		return e.execFnDefLiteral(valIdx)
 	case ArrivalBarrierClose:
-		if e.commitBarrierForward() {
-			return nil
+		if committed, err := e.commitBarrierForward(); err != nil || committed {
+			return err
 		}
 		return e.implicitEnd(fwdIdx)
 	case ArrivalImplicitEnd:
@@ -4078,8 +4091,7 @@ func (e *Engine) stepLiteral() error {
 			if IsWord(e.Tape.Ref(funcIdx)) {
 				w, _ := AsWord(e.Tape.Ref(funcIdx))
 				e.forceStackWord(funcIdx, w)
-			} else if fv, _, isFn := e.fnDefAtPointer(e.Tape.At(funcIdx)); isFn &&
-				!e.fnValueWouldWiden(fv, fwd.CollectedArgs+fwd.StackArgs, funcIdx+1) {
+			} else if fv, _, isFn := e.fnDefAtPointer(e.Tape.At(funcIdx)); isFn {
 				// A VALUE-called function (a dot-read export, a stored
 				// fn, a lambda) has no WordInfo to stamp /s on. Arm the
 				// one-shot seal instead, so the re-step below matches
@@ -4090,8 +4102,18 @@ func (e *Engine) stepLiteral() error {
 				// claims the next forward token keeps the collection
 				// open (arity widening — `concat parts {sep}`); the
 				// plan barrier still stops a re-plan at a reach-read
-				// call head, so widening cannot cross a statement.
-				e.sealFnValue, e.sealFnValueIdx = true, funcIdx
+				// call head, so widening cannot cross a statement. A
+				// widening test that could not read the token past
+				// MaxValueDepth decides neither way: it is raised here
+				// (NUR535).
+				held := e.beginMatch()
+				widens := e.fnValueWouldWiden(fv, fwd.CollectedArgs+fwd.StackArgs, funcIdx+1)
+				if e.endMatch(held) {
+					return e.matchRefusedAt(fwd.FuncName, funcIdx)
+				}
+				if !widens {
+					e.sealFnValue, e.sealFnValueIdx = true, funcIdx
+				}
 			}
 		}
 
@@ -5741,14 +5763,18 @@ func (e *Engine) upcomingArgs(valIdx int) []Value {
 	return out
 }
 
-// stackMatchSig is ExecFnDefSigStackMatch's selection: the index of the first
+// stackMatchSigOn is ExecFnDefSigStackMatch's selection: the index of the first
 // own signature the legacy pure-stack path dispatches over resolved (a 0-param
 // signature always; otherwise one whose params the stack's top values
 // satisfy), or -1 when none does. named reports the binding order the match
 // used — a signature with a named param reads the stack top-down (param 0 is
 // the top), an all-unnamed one reads its window bottom-up — which is the order
 // the caller seats the args in.
-func stackMatchSig(ownSigs []Signature, resolved []Value) (int, bool) {
+//
+// A test refused past MaxValueDepth is reported to the matcher host h
+// (NUR535), and the selection stops there and answers -1: the refused
+// signature might have been the one, so no later one is an answer.
+func stackMatchSigOn(h any, ownSigs []Signature, resolved []Value) (int, bool) {
 	for i := range ownSigs {
 		sig := &ownSigs[i]
 		nArgs := len(sig.Params)
@@ -5771,7 +5797,7 @@ func stackMatchSig(ownSigs []Signature, resolved []Value) (int, bool) {
 			if named {
 				v = resolved[len(resolved)-1-j]
 			}
-			if !stackParamMatches(sig, j, v, p) {
+			if !stackParamMatchesOn(h, sig, j, v, p) {
 				match = false
 				break
 			}
@@ -5779,16 +5805,20 @@ func stackMatchSig(ownSigs []Signature, resolved []Value) (int, bool) {
 		if match {
 			return i, named
 		}
+		if noted(h) {
+			return -1, false
+		}
 	}
 	return -1, false
 }
 
-// stackParamMatches is the legacy pure-stack path's per-param test: the
-// slot's admission (stackSlotAdmits — the matcher's own rule, NUR248), then a
-// structural pattern (an open unify for a concrete map pattern that is not an
-// options type, Unify otherwise).
-func stackParamMatches(sig *Signature, j int, v Value, p FnParam) bool {
-	if !stackSlotAdmits(sig, j, v) {
+// stackParamMatchesOn is the legacy pure-stack path's per-param test: the
+// slot's admission (stackSlotAdmitsOn — the matcher's own rule, NUR248),
+// then a structural pattern (an open unify for a concrete map pattern that
+// is not an options type, Unify otherwise). A test refused past
+// MaxValueDepth is reported to h (NUR535) and is a no here.
+func stackParamMatchesOn(h any, sig *Signature, j int, v Value, p FnParam) bool {
+	if !stackSlotAdmitsOn(h, sig, j, v) {
 		return false
 	}
 	if p.Pattern == nil {
@@ -5798,26 +5828,34 @@ func stackParamMatches(sig *Signature, j int, v Value, p FnParam) bool {
 	if pat.Parent().Equal(TMap) && v.Parent().Equal(TMap) &&
 		pat.Data() != nil && v.Data() != nil &&
 		!IsOptionsType(pat) {
-		return OpenUnifyMap(pat, v)
+		return openUnifyMapOn(h, pat, v)
 	}
-	_, ok := Unify(v, pat)
-	return ok
+	return unifiesOn(h, v, pat)
 }
 
-// ExecFnDefSigStackMatch is the legacy pure-stack dispatch path for
-// boru-defined functions whose signatures carry named params. Used as a
-// fallback when matchSignature's aggregate match returns nothing.
 // stackSlotAdmits is the stack match's per-position type test: the
 // matcher's own rule (SigArgMatches), including its refusal of a bare type
 // literal at a concrete-payload slot (rejectsTypeLiteral). Asking
 // SigTypeMatches alone let an anonymous fn value re-stepped at a paren's
 // close take `Integer` for an Integer param, where every other dispatch —
-// a named call, a def-bound lambda — refuses it (NUR248).
+// a named call, a def-bound lambda — refuses it (NUR248). It is the lenient
+// form: a test refused past MaxValueDepth answers false.
 func stackSlotAdmits(sig *Signature, j int, v Value) bool {
-	isTypeArg := sig.TypeArgs != nil && sig.TypeArgs[j]
-	return SigArgMatches(sig, j, &v) && (isTypeArg || !rejectsTypeLiteral(v, SigArgType(sig, j)))
+	return stackSlotAdmitsOn(nil, sig, j, v)
 }
 
+// stackSlotAdmitsOn is stackSlotAdmits over the matcher host h, which a
+// test refused past MaxValueDepth is reported to (NUR535).
+func stackSlotAdmitsOn(h any, sig *Signature, j int, v Value) bool {
+	isTypeArg := sig.TypeArgs != nil && sig.TypeArgs[j]
+	return argMatchesOn(h, sig, j, &v) && (isTypeArg || !rejectsTypeLiteral(v, SigArgType(sig, j)))
+}
+
+// ExecFnDefSigStackMatch is the legacy pure-stack dispatch path for
+// boru-defined functions whose signatures carry named params. Used as a
+// fallback when matchSignature's aggregate match returns nothing. A test
+// its selection could not read past MaxValueDepth is raised at the fn value
+// (NUR535), before any signature runs.
 func (e *Engine) ExecFnDefSigStackMatch(valIdx int, fnDef *FnDefInfo, resolved []Value) error {
 	resolvedIdx := e.ResolvedIndicesBefore(len(resolved))
 	checkMode := e.Registry != nil && e.Registry.analysisMode() && fnDef.Anonymous
@@ -5836,7 +5874,12 @@ func (e *Engine) ExecFnDefSigStackMatch(valIdx int, fnDef *FnDefInfo, resolved [
 	// body must run via CallBoru in that registry — the execFnDefLiteral
 	// sub-registry branch handles them) and macros.
 	ownSigs := fnDef.OwnSigs()
-	if i, named := stackMatchSig(ownSigs, resolved); i >= 0 {
+	held := e.beginMatch()
+	i, named := stackMatchSigOn(e, ownSigs, resolved)
+	if e.endMatch(held) {
+		return e.matchRefusedAt(fnDef.Name, valIdx)
+	}
+	if i >= 0 {
 		sig := &ownSigs[i]
 		nArgs := len(sig.Params)
 		var args []Value
@@ -6427,9 +6470,11 @@ func (e *Engine) execFnDefSig(valIdx int, sig *FnSig, args []Value, capturedReg 
 // all leaves the fn with no claim (data — the pinned `typeof IO.stdin`
 // / `def sqrt MathUtil.sqrt` reference idioms). A group/reach/interp
 // token has an unknowable result type and counts as claimable (the
-// runtime would collect it optimistically).
+// runtime would collect it optimistically). A claim its test could not read
+// past MaxValueDepth, where no signature claims the token, is reported to
+// the engine (NUR535): the decision asking raises it.
 func (e *Engine) ReachFnWouldClaim(fnVal Value, idx int) bool {
-	return ReachFnWouldClaimOn(e.Tape, e.Registry, fnVal, idx)
+	return reachFnWouldClaimOn(e, e.Tape, e.Registry, fnVal, idx)
 }
 
 // ReachFnWouldClaimOn is ReachFnWouldClaim over an explicit window and
@@ -6437,7 +6482,17 @@ func (e *Engine) ReachFnWouldClaim(fnVal Value, idx int) bool {
 // ForwardClaimProbeOn, and for the same reason: this is the NUR038
 // call-vs-data decision, and a VM adapter that answered it differently would
 // diverge from the interpreter on exactly the shapes the census still holds.
+// It is the lenient form: a claim refused past MaxValueDepth answers false.
 func ReachFnWouldClaimOn(win CollectWindow, reg *Registry, fnVal Value, idx int) bool {
+	return reachFnWouldClaimOn(nil, win, reg, fnVal, idx)
+}
+
+// reachFnWouldClaimOn is ReachFnWouldClaimOn over the matcher host h. The
+// claim is any signature's: one that claims the token answers true whatever
+// another's test met. Where none claims it and a test was refused past
+// MaxValueDepth, the refused signature might have claimed it: the refusal is
+// reported to h (NUR535).
+func reachFnWouldClaimOn(h any, win CollectWindow, reg *Registry, fnVal Value, idx int) bool {
 	fd, isFn := fnVal.Data().(*FnDefInfo)
 	if !isFn || !fnHasForwardSigPast(*fd, 0) {
 		return false
@@ -6449,14 +6504,20 @@ func ReachFnWouldClaimOn(win CollectWindow, reg *Registry, fnVal Value, idx int)
 	case probeOptimistic:
 		return true
 	}
+	refused := false
 	for i := range fd.Signatures {
 		sig := &fd.Signatures[i]
 		if sig.TotalArgs() == 0 || sig.Fallback || sig.BarrierPos == 0 {
 			continue // nothing to claim forward
 		}
-		if SigArgMatches(sig, 0, &probe) {
+		matched, r := sigArgMatchesR(sig, 0, &probe)
+		if matched {
 			return true
 		}
+		refused = refused || r
+	}
+	if refused {
+		refuseOn(h)
 	}
 	return false
 }
@@ -6469,7 +6530,9 @@ func ReachFnWouldClaimOn(win CollectWindow, reg *Registry, fnVal Value, idx int)
 // 1-arg [List] plan; the 2-arg [Map List] overload then takes the map
 // forward at sig[0] with the list deep on the stack at sig[1]), so the
 // next token is tested against EVERY forward-eligible slot of each wider
-// sig, not just position `completed`.
+// sig, not just position `completed`. A wider overload's test the probe
+// could not read past MaxValueDepth, where none claims the token, is
+// reported to the engine (NUR535): the completion raises it.
 func (e *Engine) fnValueWouldWiden(fnVal Value, completed, idx int) bool {
 	fd, isFn := fnVal.Data().(*FnDefInfo)
 	if !isFn || !fnHasForwardSigPast(*fd, completed) {
@@ -6489,6 +6552,7 @@ func (e *Engine) fnValueWouldWiden(fnVal Value, completed, idx int) bool {
 	case probeOptimistic:
 		return true
 	}
+	refused := false
 	for i := range fd.Signatures {
 		sig := &fd.Signatures[i]
 		if sig.TotalArgs() <= completed || sig.Fallback || sig.BarrierPos == 0 {
@@ -6499,10 +6563,15 @@ func (e *Engine) fnValueWouldWiden(fnVal Value, completed, idx int) bool {
 			limit = sig.TotalArgs()
 		}
 		for slot := 0; slot < limit; slot++ {
-			if SigArgMatches(sig, slot, &probe) {
+			matched, r := sigArgMatchesR(sig, slot, &probe)
+			if matched {
 				return true
 			}
+			refused = refused || r
 		}
+	}
+	if refused {
+		refuseOn(e)
 	}
 	return false
 }
@@ -6856,7 +6925,7 @@ func (e *Engine) expandScanSugar(tok Value, pos, scanIdx int, viable []ViableSig
 // Any slots stay barred: Any also admits a fn value, but as a swallowed
 // call head, which is the misfire the barrier exists for).
 func (e *Engine) reachCallHeadBarrier(tok Value, scanIdx int) bool {
-	return ReachCallHeadBarrierOn(e.Tape, e.Registry, tok, scanIdx)
+	return reachCallHeadBarrierOn(e, e.Tape, e.Registry, tok, scanIdx)
 }
 
 // ReachCallHeadBarrierOn is the fn-word barrier's VALUE twin (NUR038) over an
@@ -6867,12 +6936,19 @@ func (e *Engine) reachCallHeadBarrier(tok Value, scanIdx int) bool {
 // admit a reach-collapsed fn as its own operand (the retired
 // sigWantsFunctionAt), which let a dot read spell a reference where a bare
 // word calls. A dot read of a function is a call wherever it is written;
-// the reference is `m.f/v`.
+// the reference is `m.f/v`. It is the lenient form: a claim refused past
+// MaxValueDepth answers false.
 func ReachCallHeadBarrierOn(win CollectWindow, reg *Registry, tok Value, scanIdx int) bool {
+	return reachCallHeadBarrierOn(nil, win, reg, tok, scanIdx)
+}
+
+// reachCallHeadBarrierOn is ReachCallHeadBarrierOn over the matcher host h,
+// which a claim refused past MaxValueDepth is reported to (NUR535).
+func reachCallHeadBarrierOn(h any, win CollectWindow, reg *Registry, tok Value, scanIdx int) bool {
 	if !IsReachGroup(&tok) || IsQuoted(&tok) || !isFnDefValue(tok) {
 		return false
 	}
-	return ReachFnWouldClaimOn(win, reg, tok, scanIdx+1)
+	return reachFnWouldClaimOn(h, win, reg, tok, scanIdx+1)
 }
 
 // Probe classifications returned by forwardClaimProbe.
@@ -7043,8 +7119,7 @@ func (e *Engine) implicitEnd(fwdIdx int) error {
 		funcIdx--
 	}
 
-	e.curryOrStack(funcIdx, collectedCount, stackArgCount)
-	return nil
+	return e.curryOrStack(funcIdx, collectedCount, stackArgCount)
 }
 
 // policyGateWord consults the engine scope's word policy before a
@@ -7099,8 +7174,9 @@ func (e *Engine) policyGateModuleCall(gate *ModuleCallID) error {
 // loudly at plan time).
 //
 // Returns true when a forward was committed; the caller must return
-// to the engine loop (the pointer has moved to the committed word).
-func (e *Engine) commitBarrierForward() bool {
+// to the engine loop (the pointer has moved to the committed word). The
+// error is a refusal the probe met (NUR535).
+func (e *Engine) commitBarrierForward() (bool, error) {
 	// Nearest pending forward, stopping at open-paren scope barriers —
 	// the same scan stepEnd performs.
 	fwdIdx := -1
@@ -7114,7 +7190,7 @@ func (e *Engine) commitBarrierForward() bool {
 		}
 	}
 	if fwdIdx < 0 {
-		return false
+		return false, nil
 	}
 
 	fwd, _ := AsForward(e.Tape.Ref(fwdIdx))
@@ -7122,15 +7198,15 @@ func (e *Engine) commitBarrierForward() bool {
 	claimed := fwd.CollectedArgs + fwd.StackArgs
 	if claimed == 0 {
 		// Nothing collected yet — no smaller-arity dispatch to commit.
-		return false
+		return false, nil
 	}
 	if funcIdx < 0 || funcIdx >= e.Tape.Len() || !IsWord(e.Tape.Ref(funcIdx)) {
-		return false
+		return false, nil
 	}
 	w, _ := AsWord(e.Tape.Ref(funcIdx))
 	fn := e.Registry.Lookup(w.Name)
 	if fn == nil {
-		return false
+		return false, nil
 	}
 
 	// Probe: would the parked word dispatch with ONLY its claimed args
@@ -7142,7 +7218,7 @@ func (e *Engine) commitBarrierForward() bool {
 	// layout MatchSignature reads bottom-first.
 	start := funcIdx - claimed
 	if start < 0 {
-		return false
+		return false, nil
 	}
 	var resolved []Value
 	for i := start; i < funcIdx; i++ {
@@ -7153,12 +7229,19 @@ func (e *Engine) commitBarrierForward() bool {
 		resolved = append(resolved, v)
 	}
 	if len(resolved) == 0 {
-		return false
+		return false, nil
 	}
 	testW := WordInfo{Name: w.Name, ArgCount: -1, ForceStack: true}
-	m := MatchSignature(fn.Signatures, resolved, testW)
+	// A test the probe could not read past MaxValueDepth decides neither
+	// way — the word would commit now, or wait for the next statement's
+	// value — so it is raised at the parked word (NUR535).
+	held := e.beginMatch()
+	m := matchSignatureOn(e, fn.Signatures, resolved, testW)
+	if e.endMatch(held) {
+		return false, e.matchRefusedAt(w.Name, funcIdx)
+	}
 	if m == nil || m.Sig == nil {
-		return false
+		return false, nil
 	}
 	// The commit must consume EXACTLY the claimed args through a real
 	// overload. boru-bodied fns carry a synthetic 0-arg Fallback in the
@@ -7169,7 +7252,7 @@ func (e *Engine) commitBarrierForward() bool {
 	// error at the boundary. Likewise a shorter real overload must not
 	// fire while claimed args would be stranded.
 	if m.Sig.Fallback || m.Sig.TotalArgs() != len(resolved) {
-		return false
+		return false, nil
 	}
 
 	// The commit is correct; in check mode additionally leave a
@@ -7196,7 +7279,7 @@ func (e *Engine) commitBarrierForward() bool {
 	}
 	e.Pointer = funcIdx
 	e.rearrangeForForward(fwd.StackArgs, fwd.CollectedArgs)
-	return true
+	return true, nil
 }
 
 // wordBarrier is the forward-collection barrier a function word beginning
@@ -7204,8 +7287,8 @@ func (e *Engine) commitBarrierForward() bool {
 // already fire (committed — the caller returns, and the loop re-steps the
 // word), or, under the strict rule, strand one that cannot.
 func (e *Engine) wordBarrier(name string) (committed bool, err error) {
-	if e.commitBarrierForward() {
-		return true, nil
+	if committed, err = e.commitBarrierForward(); err != nil || committed {
+		return committed, err
 	}
 	if strictForwardBarrier {
 		if serr := e.strandedForwardError(name); serr != nil {
@@ -7321,8 +7404,7 @@ func (e *Engine) stepEnd() error {
 		}
 	}
 
-	e.curryOrStack(funcIdx, fwd.CollectedArgs, fwd.StackArgs)
-	return nil
+	return e.curryOrStack(funcIdx, fwd.CollectedArgs, fwd.StackArgs)
 }
 
 // stepMark records the mark's ID in the marks hash table and advances.
@@ -8059,7 +8141,9 @@ func (e *Engine) stepCloseParen(reStepped, feedsForward bool) error {
 				}
 
 				// Try stack match or create curry list.
-				e.curryOrStack(funcIdx, collectedCount, stackArgCount)
+				if err := e.curryOrStack(funcIdx, collectedCount, stackArgCount); err != nil {
+					return err
+				}
 
 				// Recalculate closeIdx after potential stack changes.
 				closeIdx = e.findCloseParenAfter(openIdx)
@@ -8410,8 +8494,9 @@ func (e *Engine) isInsidePendingForward() bool {
 // stack mode for normal execution. Otherwise, it packages the word and
 // its collectedCount forward args into a list value (partial application).
 // When the list is later expanded (e.g., via def body substitution), the
-// word and args are spliced back onto the stack for completion.
-func (e *Engine) curryOrStack(funcIdx int, collectedCount int, stackArgCount ...int) {
+// word and args are spliced back onto the stack for completion. The error
+// is a refusal its stack probe met (NUR535).
+func (e *Engine) curryOrStack(funcIdx int, collectedCount int, stackArgCount ...int) error {
 	sac := 0
 	if len(stackArgCount) > 0 {
 		sac = stackArgCount[0]
@@ -8424,7 +8509,7 @@ func (e *Engine) curryOrStack(funcIdx int, collectedCount int, stackArgCount ...
 		// cannot re-open the closed statement: the tagged value is a plan
 		// barrier (matchSignature / resolveForwardArgs, NUR038).
 		e.Pointer = funcIdx
-		return
+		return nil
 	}
 
 	w, _ := AsWord(e.Tape.Ref(funcIdx))
@@ -8482,11 +8567,18 @@ func (e *Engine) curryOrStack(funcIdx int, collectedCount int, stackArgCount ...
 			e.rearrangeForForward(sac, collectedCount)
 		}
 
-		match := MatchSignature(fn.Signatures, resolved, testW)
+		// A test the probe could not read past MaxValueDepth decides
+		// neither way — the word would run now, or be curried for an
+		// outer forward — so it is raised at the word (NUR535).
+		held := e.beginMatch()
+		match := matchSignatureOn(e, fn.Signatures, resolved, testW)
+		if e.endMatch(held) {
+			return e.matchRefusedAt(w.Name, funcIdx)
+		}
 		if match != nil {
 			e.forceStackWord(funcIdx, w)
 			e.Pointer = funcIdx
-			return
+			return nil
 		}
 	}
 
@@ -8525,12 +8617,13 @@ func (e *Engine) curryOrStack(funcIdx int, collectedCount int, stackArgCount ...
 
 		e.Tape.Splice(startIdx, collectedCount+1, NewList(elems))
 		e.Pointer = startIdx
-		return
+		return nil
 	}
 
 	// No outer forward - force stack (may result in error on next step).
 	e.forceStackWord(funcIdx, w)
 	e.Pointer = funcIdx
+	return nil
 }
 
 // hasPendingForwardQuoteArg reports whether there is a pending forward

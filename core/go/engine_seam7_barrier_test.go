@@ -16,7 +16,7 @@ func fwdMarker(name string, funcIdx, collected, stack int) Value {
 
 func TestS7CommitBarrierNoPendingForward(t *testing.T) {
 	e := engWithTape(t, []Value{NewInteger(1)}, 1)
-	if e.commitBarrierForward() {
+	if committedBarrier(t, e) {
 		t.Error("no pending forward → false")
 	}
 }
@@ -24,7 +24,7 @@ func TestS7CommitBarrierNoPendingForward(t *testing.T) {
 func TestS7CommitBarrierNothingClaimed(t *testing.T) {
 	// A forward that has claimed nothing yet → false.
 	e := engWithTape(t, []Value{fwdMarker("cadd", 0, 0, 0), NewInteger(1)}, 2)
-	if e.commitBarrierForward() {
+	if committedBarrier(t, e) {
 		t.Error("claimed==0 → false")
 	}
 }
@@ -32,7 +32,7 @@ func TestS7CommitBarrierNothingClaimed(t *testing.T) {
 func TestS7CommitBarrierFuncIdxOutOfRange(t *testing.T) {
 	// funcIdx points past the tape → guard returns false.
 	e := engWithTape(t, []Value{NewInteger(1), fwdMarker("cadd", 99, 1, 0)}, 2)
-	if e.commitBarrierForward() {
+	if committedBarrier(t, e) {
 		t.Error("out-of-range funcIdx → false")
 	}
 }
@@ -40,7 +40,7 @@ func TestS7CommitBarrierFuncIdxOutOfRange(t *testing.T) {
 func TestS7CommitBarrierUnregisteredWord(t *testing.T) {
 	// funcIdx names a word with no registered fn → false.
 	e := engWithTape(t, []Value{NewWord("nope"), fwdMarker("nope", 0, 1, 0)}, 2)
-	if e.commitBarrierForward() {
+	if committedBarrier(t, e) {
 		t.Error("unregistered word → false")
 	}
 }
@@ -48,7 +48,7 @@ func TestS7CommitBarrierUnregisteredWord(t *testing.T) {
 func TestS7CommitBarrierStartNegative(t *testing.T) {
 	// start = funcIdx - claimed < 0 → false.
 	e := engWithTape(t, []Value{NewWord("cadd"), fwdMarker("cadd", 0, 1, 0)}, 2)
-	if e.commitBarrierForward() {
+	if committedBarrier(t, e) {
 		t.Error("start<0 → false")
 	}
 }
@@ -56,7 +56,7 @@ func TestS7CommitBarrierStartNegative(t *testing.T) {
 func TestS7CommitBarrierAllMarkersEmptyResolved(t *testing.T) {
 	// The claimed region is entirely markers → resolved empty → false.
 	e := engWithTape(t, []Value{NewMark("m"), NewWord("cadd"), fwdMarker("cadd", 1, 1, 0)}, 3)
-	if e.commitBarrierForward() {
+	if committedBarrier(t, e) {
 		t.Error("all-marker claimed region → false")
 	}
 }
@@ -65,7 +65,7 @@ func TestS7CommitBarrierSkipsMarkerInResolved(t *testing.T) {
 	// A marker inside the claimed region is skipped; the remaining single
 	// value can't fill cadd's 2-arg sig → no commit, but the skip arm runs.
 	e := engWithTape(t, []Value{NewMark("m"), NewInteger(5), NewWord("cadd"), fwdMarker("cadd", 2, 2, 0)}, 4)
-	if e.commitBarrierForward() {
+	if committedBarrier(t, e) {
 		t.Error("under-filled sig → false (but marker-skip arm exercised)")
 	}
 }
@@ -76,7 +76,7 @@ func TestS7CommitBarrierSuccessfulCommit(t *testing.T) {
 	e := engWithTape(t, []Value{
 		fwdMarker("cadd", 3, 2, 0), NewInteger(3), NewInteger(4), NewWord("cadd"),
 	}, 4)
-	if !e.commitBarrierForward() {
+	if !committedBarrier(t, e) {
 		t.Fatal("a fully-claimed 2-arg forward should commit")
 	}
 	// The forward marker was removed and the word force-stacked.
@@ -85,4 +85,15 @@ func TestS7CommitBarrierSuccessfulCommit(t *testing.T) {
 			t.Error("forward marker should have been removed on commit")
 		}
 	}
+}
+
+// committedBarrier is commitBarrierForward's commit verdict, with no
+// refusal expected: these probes read shallow values.
+func committedBarrier(t *testing.T, e *Engine) bool {
+	t.Helper()
+	committed, err := e.commitBarrierForward()
+	if err != nil {
+		t.Fatalf("commitBarrierForward: %v", err)
+	}
+	return committed
 }
