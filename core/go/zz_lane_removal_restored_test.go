@@ -45,20 +45,35 @@ func TestS5AAutoEvalListRecording(t *testing.T) {
 
 // --- interp string / xml interp dynamic arms ------------------------------
 
+// The carrier probe is asked only under analysis. At run time there are no
+// carriers, and a hole is its text whatever the probe would answer: its
+// careful yes over a value it cannot read to its end made up a String type
+// in the hole's place (NUR535). Under analysis the same yes collapses the
+// string to a String carrier.
 func TestS5AInterpStringDynamicHole(t *testing.T) {
 	r := covRegistry(t, nil)
 	savedVCC := AnalysisImpl.ValueCarriesCarrier
-	AnalysisImpl.ValueCarriesCarrier = func(v Value) bool { return v.Carrier() }
+	asked := 0
+	AnalysisImpl.ValueCarriesCarrier = func(Value) bool { asked++; return true }
 	defer func() { AnalysisImpl.ValueCarriesCarrier = savedVCC }()
 
 	e := s5aEng(t, r, nil, 0)
-	is := NewInterpString([]InterpPart{{Expr: []Value{NewCarrier(TInteger)}}})
+	is := NewInterpString([]InterpPart{{Lit: "n="}, {Expr: []Value{NewInteger(7)}}})
 	got, err := e.evalInterpString(is)
 	if err != nil {
 		t.Fatalf("evalInterpString: %v", err)
 	}
-	if !got.Carrier() || !got.Parent().Equal(TString) {
-		t.Errorf("dynamic interp = %v, want String carrier", got)
+	if got.Carrier() || got.String() != `'n=7'` || asked != 0 {
+		t.Errorf("interp at run time = %v (probe asked %d time(s)), want 'n=7' and no probe", got, asked)
+	}
+
+	s5aCheckOn(t, r)
+	got, err = e.evalInterpString(is)
+	if err != nil {
+		t.Fatalf("evalInterpString under analysis: %v", err)
+	}
+	if !got.Carrier() || !got.Parent().Equal(TString) || asked != 1 {
+		t.Errorf("dynamic interp = %v (probe asked %d time(s)), want String carrier", got, asked)
 	}
 }
 

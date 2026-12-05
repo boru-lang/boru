@@ -104,8 +104,10 @@ func TestLiteralHolesRaiseAtTheLimit(t *testing.T) {
 }
 
 // The hole's text is taken before anything else walks the value: the
-// analysis pass's carrier probe has no count of its own, and is only handed
-// a value that has a text.
+// analysis pass's carrier probe is only handed a value that has a text. And
+// it is asked only under analysis: at run time a hole is its text, as the
+// probe's careful yes over a value it cannot read to its end would make up a
+// String type in the hole's place (NUR535).
 func TestInterpolationRefusesBeforeTheCarrierProbe(t *testing.T) {
 	prev := AnalysisImpl.ValueCarriesCarrier
 	defer func() { AnalysisImpl.ValueCarriesCarrier = prev }()
@@ -121,18 +123,23 @@ func TestInterpolationRefusesBeforeTheCarrierProbe(t *testing.T) {
 	hole := func(word string) Value {
 		return NewInterpString([]InterpPart{{Expr: []Value{NewWord(word)}}})
 	}
-	if _, err := NewTop(r).Run([]Value{hole("deep")}); !IsValueTooDeep(err) {
-		t.Fatalf("interpolation of a value that does not end: %v, want the refusal", err)
+	for _, analysis := range []bool{false, true} {
+		r.Check.Mode = analysis
+		probed = nil
+		if _, err := NewTop(r).Run([]Value{hole("deep")}); !IsValueTooDeep(err) {
+			t.Fatalf("analysis %v: interpolation of a value that does not end: %v, want the refusal", analysis, err)
+		}
+		if len(probed) != 0 {
+			t.Errorf("analysis %v: the carrier probe was handed a value with no text: %d call(s)", analysis, len(probed))
+		}
+		if out, err := NewTop(r).Run([]Value{hole("ok")}); err != nil || len(out) != 1 || out[0].String() != `'7'` {
+			t.Fatalf("analysis %v: interpolation of 7 = %v, %v", analysis, out, err)
+		}
+		if want := map[bool]int{false: 0, true: 1}[analysis]; len(probed) != want {
+			t.Errorf("analysis %v: the carrier probe ran %d time(s) over a value with a text, want %d", analysis, len(probed), want)
+		}
 	}
-	if len(probed) != 0 {
-		t.Errorf("the carrier probe was handed a value with no text: %d call(s)", len(probed))
-	}
-	if out, err := NewTop(r).Run([]Value{hole("ok")}); err != nil || len(out) != 1 || out[0].String() != `'7'` {
-		t.Fatalf("interpolation of 7 = %v, %v", out, err)
-	}
-	if len(probed) != 1 {
-		t.Errorf("the carrier probe ran %d time(s) over a value with a text, want 1", len(probed))
-	}
+	r.Check.Mode = false
 }
 
 // Identity by canon: two values are one binding, one constant, one pattern

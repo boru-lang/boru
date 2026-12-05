@@ -621,12 +621,18 @@ func s5beAt(v core.Value, row, col int) core.Value {
 	return v
 }
 
+// The carrier probe is asked only under analysis: at run time there are no
+// carriers, and an attribute is its text (NUR535).
 func TestS7BuildXmlAttrDynamic(t *testing.T) {
 	r := xmlReg(t)
 	e := core.NewTop(r)
 	tmpl := core.XmlTmpl{Tag: "p", Attr: []core.XmlAttrTmpl{{
 		Name: "x", Parts: []core.InterpPart{{Expr: []core.Value{core.NewWord("dynv")}}},
 	}}}
+	if _, dynamic, _, _, err := e.BuildXmlFromTmpl(tmpl); err != nil || dynamic {
+		t.Errorf("attr at run time: dynamic %v, %v; want a build that is not dynamic", dynamic, err)
+	}
+	defer r.Check.Begin()()
 	_, dynamic, _, _, err := e.BuildXmlFromTmpl(tmpl)
 	if err != nil {
 		t.Fatalf("attr dynamic: %v", err)
@@ -643,6 +649,7 @@ func TestS7BuildXmlNestedChildDynamic(t *testing.T) {
 		Name: "x", Parts: []core.InterpPart{{Expr: []core.Value{core.NewWord("dynv")}}},
 	}}}
 	tmpl := core.XmlTmpl{Tag: "p", Cren: []core.XmlCren{{Kind: core.XmlCrenChild, Child: child}}}
+	defer r.Check.Begin()()
 	_, dynamic, _, _, err := e.BuildXmlFromTmpl(tmpl)
 	if err != nil {
 		t.Fatalf("nested child dynamic: %v", err)

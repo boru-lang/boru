@@ -46,7 +46,7 @@ smoke_files="callbacks.tsv,code-bodies.tsv,each-variants.tsv,module-composition.
 # Corpus tests that do not walk the spec files (they generate, fuzz or
 # transform their own programs, or read real programs) and are slow: the
 # smoke skips them, the shards run them.
-smoke_skip='TestPropertyRobustness|TestRealProgramsRun|TestCheckRunFalsePositive'
+smoke_skip='TestPropertyRobustness|TestRealProgramsRun|TestCheckRunFalsePositive|TestEveryWordOverADeepValue'
 
 modules=$(sed -n 's/^MODULES := //p' Makefile)
 t0=$(date +%s)
