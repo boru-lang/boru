@@ -75,9 +75,16 @@ func TestServerLifecycle(t *testing.T) {
 	}
 	base := "http://127.0.0.1:" + port
 
+	// One connection per request, closed after it. The default client
+	// pools connections, and it can dial a spare while the last one is
+	// still on its way back to the pool. A spare that never sends a
+	// request holds Shutdown for 5 seconds (net/http counts a new
+	// connection as busy until then), which is the whole of Stop's
+	// deadline below.
+	client := &http.Client{Transport: &http.Transport{DisableKeepAlives: true}}
 	get := func(path string) int {
 		t.Helper()
-		resp, err := http.Get(base + path)
+		resp, err := client.Get(base + path)
 		if err != nil {
 			t.Fatalf("GET %s: %v", path, err)
 		}
