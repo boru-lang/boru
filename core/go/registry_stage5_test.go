@@ -80,7 +80,7 @@ func TestValToStringArms(t *testing.T) {
 	if got := ValToString(lst); got != lst.String() {
 		t.Fatalf("default must fall back to String(), got %q", got)
 	}
-	if got := StoreKey(NewInteger(42)); got != "42" {
+	if got := mustStoreKey(t, NewInteger(42)); got != "42" {
 		t.Fatalf("integer store key: got %q, want 42", got)
 	}
 }

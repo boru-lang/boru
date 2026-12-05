@@ -356,9 +356,9 @@ func TestRegistryTailArms(t *testing.T) {
 	if got := ValToString(NewWord("hello")); got != "hello" {
 		t.Errorf("ValToString(word) = %q", got)
 	}
-	// StoreKey of a type literal renders the type path.
-	if got := StoreKey(NewTypeLiteral(TInteger)); got == "" {
-		t.Error("StoreKey(literal) must render the type")
+	// StoreKey of a type literal is the type's own name.
+	if got := mustStoreKey(t, NewTypeLiteral(TInteger)); got != "Integer" {
+		t.Errorf("StoreKey(Integer literal) = %q, want Integer", got)
 	}
 
 	// Match: hit and unknown-name miss.

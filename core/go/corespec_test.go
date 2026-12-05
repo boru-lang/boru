@@ -1102,16 +1102,28 @@ func coreSpecStoreWords(r *Registry) {
 		quote := kt == TAtom
 		sets = append(sets, sig([]string{"key", "val", "store"}, []*Type{kt, TAny, TStore}, quote, func(a []Value, reg *Registry) ([]Value, error) {
 			st, _ := AsStore(a[2])
-			return nil, CowSet(st, StoreKey(a[0]), a[1], reg)
+			key, err := StoreKey(a[0])
+			if err != nil {
+				return nil, err
+			}
+			return nil, CowSet(st, key, a[1], reg)
 		}))
 		dels = append(dels, sig([]string{"key", "store"}, []*Type{kt, TStore}, quote, func(a []Value, reg *Registry) ([]Value, error) {
 			st, _ := AsStore(a[1])
-			CowDel(st, StoreKey(a[0]), reg)
+			key, err := StoreKey(a[0])
+			if err != nil {
+				return nil, err
+			}
+			CowDel(st, key, reg)
 			return nil, nil
 		}))
 		gets = append(gets, sig([]string{"key", "store"}, []*Type{kt, TStore}, quote, func(a []Value, _ *Registry) ([]Value, error) {
 			st, _ := AsStore(a[1])
-			if v, ok := st.Get(StoreKey(a[0])); ok {
+			key, err := StoreKey(a[0])
+			if err != nil {
+				return nil, err
+			}
+			if v, ok := st.Get(key); ok {
 				return []Value{v}, nil
 			}
 			return []Value{NewNone()}, nil

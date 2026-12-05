@@ -273,13 +273,13 @@ func TestContextStore(t *testing.T) {
 }
 
 func TestStoreKeyKinds(t *testing.T) {
-	if k := StoreKey(NewString("s")); k == "" {
-		t.Error("StoreKey(string) empty")
+	if k := mustStoreKey(t, NewString("s")); k != "s" {
+		t.Errorf("StoreKey(string) = %q, want s", k)
 	}
-	if k := StoreKey(NewAtom("a")); k == "" {
-		t.Error("StoreKey(atom) empty")
+	if k := mustStoreKey(t, NewAtom("a")); k != "a" {
+		t.Errorf("StoreKey(atom) = %q, want a", k)
 	}
-	if StoreKey(NewString("x")) == StoreKey(NewString("y")) {
+	if mustStoreKey(t, NewString("x")) == mustStoreKey(t, NewString("y")) {
 		t.Error("distinct strings share a store key")
 	}
 }

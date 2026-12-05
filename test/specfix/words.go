@@ -834,7 +834,9 @@ func registerEngSpecStorage(r *core.Registry) {
 		if !core.IsConcrete(&container) {
 			return nil, fmt.Errorf("set: cannot set field on type literal")
 		}
-		key := core.StoreKey(args[0])
+		// The signatures take a String or an Atom key, which StoreKey
+		// spells with no walk: there is no refusal to return.
+		key, _ := core.StoreKey(args[0])
 		oi, ok := container.Data().(core.ClassInstanceInfo)
 		if !ok {
 			return nil, fmt.Errorf("set: expected an Object instance, got %s", container.Parent().String())

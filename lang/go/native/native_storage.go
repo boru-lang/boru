@@ -688,6 +688,16 @@ func d2CheckWrite(r *Registry, recv, v Value, word string, pos SrcPos) {
 		word, pos)
 }
 
+// storageKey is the key a storage word's key argument names. The words'
+// signatures take a String or an Atom (a word, quoted) — in check mode a
+// carrier of either — and StoreKey spells each with no walk. Its refusal is
+// for a key nested past the depth bound, which only a host can hand it:
+// no signature here binds one.
+func storageKey(v Value) string {
+	key, _ := StoreKey(v)
+	return key
+}
+
 // setMapHandler is the Map form of set. A Map stays immutable: the
 // handler returns a NEW map with the key bound (overwriting an existing
 // entry), leaving the receiver untouched. This is the language's rule
@@ -700,7 +710,7 @@ func setMapHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]
 	if err != nil {
 		return nil, err
 	}
-	key := StoreKey(args[0])
+	key := storageKey(args[0])
 	// The copy-returning column stays ENTIRELY immutable: a value with
 	// flex inside is snapshot to its plain shape (core.AdoptIntoNode),
 	// so the "immutable" result can never change underneath through a
@@ -737,7 +747,7 @@ func delMapHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]
 	if err != nil {
 		return nil, err
 	}
-	key := StoreKey(args[0])
+	key := storageKey(args[0])
 	out := NewOrderedMap()
 	for _, k := range m.Keys() {
 		if k == key {
@@ -762,7 +772,7 @@ func delFlexMapHandler(args []Value, _ map[string]Value, _ []Value, r *Registry)
 	if err != nil {
 		return nil, r.BoruError("del_error", "del: expected a FlexMap, got "+container.Parent().String(), "del")
 	}
-	m.Delete(StoreKey(args[0]))
+	m.Delete(storageKey(args[0]))
 	return []Value{container}, nil
 }
 
@@ -778,7 +788,7 @@ func delWeakFlexMapHandler(args []Value, _ map[string]Value, _ []Value, r *Regis
 		return nil, r.BoruError("del_error",
 			"del: expected a WeakFlexMap, got "+container.Parent().String(), "del")
 	}
-	wd.DeleteKey(StoreKey(args[0]))
+	wd.DeleteKey(storageKey(args[0]))
 	return []Value{container}, nil
 }
 
@@ -807,7 +817,7 @@ func delFlexXmlHandler(args []Value, _ map[string]Value, _ []Value, r *Registry)
 			"del: expected a FlexXml, got "+container.Parent().String(), "del")
 	}
 	if fd.Attr != nil {
-		fd.Attr.Delete(StoreKey(args[0]))
+		fd.Attr.Delete(storageKey(args[0]))
 	}
 	return []Value{container}, nil
 }
@@ -822,7 +832,7 @@ func delWeakFlexXmlHandler(args []Value, _ map[string]Value, _ []Value, r *Regis
 		return nil, r.BoruError("del_error",
 			"del: expected a WeakFlexXml, got "+container.Parent().String(), "del")
 	}
-	wd.DeleteAttr(StoreKey(args[0]))
+	wd.DeleteAttr(storageKey(args[0]))
 	return []Value{container}, nil
 }
 
@@ -836,7 +846,7 @@ func delStoreHandler(args []Value, _ map[string]Value, _ []Value, reg *Registry)
 		return nil, reg.BoruError("del_error",
 			"del: expected a Store, got "+args[1].Parent().String(), "del")
 	}
-	CowDel(store, StoreKey(args[0]), reg)
+	CowDel(store, storageKey(args[0]), reg)
 	return nil, nil
 }
 
@@ -850,7 +860,7 @@ func delStoreReturnsFn(args []Value, r *Registry) []Value {
 	if r == nil || len(args) < 2 {
 		return nil
 	}
-	key := StoreKey(args[0])
+	key := storageKey(args[0])
 	// The forget marker is DYNAMIC Any — the widening this comment
 	// describes — not strict. Strict Any is the one carrier that conforms
 	// to NO typed slot, so recording it turns "this key is no longer
@@ -957,7 +967,7 @@ func delMapTypedReturns(args []Value, _ *Registry) []Value {
 func delFlexMapReturns(args []Value, r *Registry) []Value {
 	if r != nil && len(args) >= 2 {
 		if ss, ok := check.StoreShapeOf(args[1]); ok {
-			ss.RecordKey(StoreKey(args[0]), NewCarrier(TAny))
+			ss.RecordKey(storageKey(args[0]), NewCarrier(TAny))
 			return []Value{args[1]}
 		}
 	}
@@ -1001,7 +1011,7 @@ func setClassInstanceReturns(args []Value, r *Registry) []Value {
 	if !ok {
 		return []Value{}
 	}
-	key := StoreKey(args[0])
+	key := storageKey(args[0])
 	all := info.AllFields()
 	constraint, declared := all.Get(key)
 	if !declared {
@@ -1032,7 +1042,7 @@ func setClassInstanceHandler(args []Value, _ map[string]Value, _ []Value, r *Reg
 	if !ok {
 		return nil, fmt.Errorf("set: expected a class instance, got %s", container.Parent().String())
 	}
-	key := StoreKey(args[0])
+	key := storageKey(args[0])
 	val := args[1]
 	if oi.TypeRef != nil {
 		all := oi.TypeRef.AllFields()
@@ -1086,7 +1096,7 @@ func setFlexMapHandler(args []Value, _ map[string]Value, _ []Value, r *Registry)
 	if aerr != nil {
 		return nil, r.BoruError("set_error", aerr.Error(), "set")
 	}
-	m.Set(StoreKey(args[0]), val)
+	m.Set(storageKey(args[0]), val)
 	return []Value{container}, nil
 }
 
@@ -1107,7 +1117,7 @@ func setWeakFlexMapHandler(args []Value, _ map[string]Value, _ []Value, r *Regis
 	if werr != nil {
 		return nil, werr
 	}
-	if refusal := wd.SetValue(StoreKey(args[0]), tagged); refusal != nil {
+	if refusal := wd.SetValue(storageKey(args[0]), tagged); refusal != nil {
 		return nil, WeakRefusalError(r, "set", "WeakFlexMap", refusal)
 	}
 	return []Value{container}, nil
@@ -1218,7 +1228,7 @@ func setWeakFlexXmlHandler(args []Value, _ map[string]Value, _ []Value, r *Regis
 	if err != nil {
 		return nil, r.BoruError("set_error", "set: expected a WeakFlexXml, got "+container.Parent().String(), "set")
 	}
-	wd.SetAttr(StoreKey(args[0]), args[1])
+	wd.SetAttr(storageKey(args[0]), args[1])
 	return []Value{container}, nil
 }
 
@@ -1258,7 +1268,7 @@ func setFlexXmlHandler(args []Value, _ map[string]Value, _ []Value, r *Registry)
 	if err != nil {
 		return nil, r.BoruError("set_error", "set: expected a FlexXml, got "+container.Parent().String(), "set")
 	}
-	name := StoreKey(args[0])
+	name := storageKey(args[0])
 	if !core.IsValidXmlName(name) {
 		return nil, r.BoruErrorHint("set_error",
 			"set: "+name+" is not a valid XML attribute name", "set",
@@ -1270,7 +1280,7 @@ func setFlexXmlHandler(args []Value, _ map[string]Value, _ []Value, r *Registry)
 	if !val.Is(TString) {
 		val = NewString(ValToString(val))
 	}
-	fd.Attr.Set(StoreKey(args[0]), val)
+	fd.Attr.Set(storageKey(args[0]), val)
 	return []Value{container}, nil
 }
 
@@ -1798,7 +1808,7 @@ func setStoreHandler(args []Value, _ map[string]Value, _ []Value, reg *Registry)
 	if err != nil {
 		return nil, fmt.Errorf("set: expected a Store, got %s", args[2].Parent().String())
 	}
-	key := StoreKey(args[0])
+	key := storageKey(args[0])
 	// The kernel refuses a store written into itself, or into a store it
 	// holds (store_cycle): that error is the word's.
 	return nil, CowSet(store, key, args[1], reg)
@@ -1812,11 +1822,11 @@ func setStoreReturnsFn(args []Value, r *Registry) []Value {
 	// unshaped readers, so precision only increases.
 	if r != nil && len(args) >= 3 {
 		if ss, ok := check.StoreShapeOf(args[2]); ok {
-			ss.RecordKey(StoreKey(args[0]), args[1])
+			ss.RecordKey(storageKey(args[0]), args[1])
 		}
 	}
 	if len(args) >= 2 {
-		r.Check.RecordContextSet(StoreKey(args[0]), args[1])
+		r.Check.RecordContextSet(storageKey(args[0]), args[1])
 	}
 	return nil
 }
@@ -1869,12 +1879,12 @@ func getStoreReturnsFn(args []Value, r *Registry) []Value {
 	}
 	if r != nil {
 		if ss, ok := check.StoreShapeOf(args[1]); ok {
-			if v, hit := ss.LookupKey(StoreKey(args[0])); hit {
+			if v, hit := ss.LookupKey(storageKey(args[0])); hit {
 				return []Value{v}
 			}
 		}
 	}
-	v, ok := r.Check.LookupContextType(StoreKey(args[0]))
+	v, ok := r.Check.LookupContextType(storageKey(args[0]))
 	if !ok {
 		// Escape hatch: the checker has no proven type for this key.
 		// Emit a bounded gradual carrier dynamic(Any) — optimistically
@@ -1936,7 +1946,7 @@ func setFlexMapReturns(args []Value, r *Registry) []Value {
 	// short arg window (defensive — panic prevention).
 	if r != nil && len(args) >= 3 {
 		if ss, ok := check.StoreShapeOf(args[2]); ok {
-			ss.RecordKey(StoreKey(args[0]), check.AdoptShapeValue(args[1], 1))
+			ss.RecordKey(storageKey(args[0]), check.AdoptShapeValue(args[1], 1))
 			return []Value{args[2]}
 		}
 	}
