@@ -896,10 +896,12 @@ cannot read to its end is reported to the engine (`sigArgMatchesR`,
 signature — the next signature is no answer, and a catch-all would take
 the value. A decision the match is for brackets it (`beginMatch`,
 `endMatch`), so a match nested in another keeps its own note, and the plan
-keeps apart the refusals of candidates it could not have taken — those
+keeps apart the refusals of candidates its order rules out — those
 deferred behind a match already found, or behind a preferred one
-(`planRefusals`). The plan walk's prune stays lenient: the match itself
-tests every candidate the prune dropped. A failure's path
+(`planRefusals`). A candidate's tests stop at the parameter they cannot
+read, so its refusal counts though another of its parameters might rule
+it out (NUR535, What remains). The plan walk's prune stays lenient: the
+match itself tests every candidate the prune dropped. A failure's path
 keeps its outermost 64 segments (`withPath`): a path grown a segment at a
 time through ten thousand levels was a quadratic copy.
 

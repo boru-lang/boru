@@ -8283,13 +8283,15 @@ on a signature: in the plan's match (`PlanMatch`, its per-candidate
 scan, its patterns) and in the test of a value arriving at a parked word
 (`core/go/dispatch_depth_test.go`, rows of
 `lang/spec/edge-containers-2.tsv`). A refusal decides only where the
-refused signature might have been taken: the plan takes the first
-signature that matches, so it tries none after it; and where a word
+refused signature comes before the one the call takes: the plan takes
+the first signature that matches, so it tries none after it; and where a word
 follows the call, a signature without a quoted head is deferred behind
 one with it, so the refusal of a deferred signature tried after the
 deferred match the call takes, or where a preferred one takes it, is
-kept apart (`planRefusals`). The plan walk's prune stays lenient: the
-match tests every candidate the prune dropped.
+kept apart (`planRefusals`). A signature's tests stop at the first
+parameter they cannot read, so its refusal counts even where another of
+its parameters rules it out (What remains). The plan walk's prune stays
+lenient: the match tests every candidate the prune dropped.
 
 What remains:
 
@@ -8299,9 +8301,19 @@ What remains:
   the stack match of a fn value (`stackMatchSig`), the reach and
   arity-widening probes, a callback's choice of its signature
   (`MatchFnSig`, in the words that call one) and the registry's call by
-  name (`CallBoruNamed`). The check pass's sites and case exhaustiveness
+  name (`Registry.Match`, which no caller in the repository uses and an
+  embedding host may). The check pass's sites and case exhaustiveness
   hold no value past the bound: the check pass runs no loop, and the
   parser stops at 10,000 levels;
+- **a refused signature that another of its parameters rules out**: a
+  signature's tests stop at the parameter they cannot read. With
+  `def f fn [[p:Unsafe q:String] [String] ['deny'] [p:Any q:Any]
+  [String] ['allow']]`, `f x 1` raises in every form, though `1` is no
+  String and the first signature could not have been taken. Before the
+  dispatch refused, it answered `allow`. The refusal fails closed: no
+  wrong signature runs. A refused parameter read as a provisional match,
+  so that only a signature whose other tests all pass is refused, would
+  settle it, at the arrival of a parked word's value as well;
 - **`is` over a plain list**: the unification's prepass
   (`resolveWordsDeep`) rebuilds every level of a plain list down to the
   bound, so `x is [:Any]`, `x` nested past the bound, is compared to its
