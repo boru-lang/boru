@@ -98,7 +98,7 @@ func patternsOk(sig *Signature, positions []int, tape *Tape, fwd int, r *Registr
 			if val, ok = patternOperand(pe, sig, idx, positions[idx], val); !ok {
 				return false
 			}
-			if !OpenUnifyMap(pattern, val) {
+			if !openUnifyMapOn(pe, pattern, val) {
 				return false
 			}
 			continue
@@ -124,16 +124,27 @@ func patternsOk(sig *Signature, positions []int, tape *Tape, fwd int, r *Registr
 		// top-level shape, never on nested word resolution, so the
 		// direct path is verdict-identical.
 		if ni, err := AsNegation(pattern); err == nil {
-			if !negationAdmits(ni, val) {
+			if !negationAdmitsOn(pe, ni, val) {
 				return false
 			}
 			continue
 		}
-		if _, uOk := Unify(val, pattern); !uOk {
+		if !unifiesOn(pe, val, pattern) {
 			return false
 		}
 	}
 	return true
+}
+
+// unifiesOn is a pattern's Unify at a dispatch: a pair refused past
+// MaxValueDepth is reported to the host h, which raises it (NUR535), and is
+// a no here.
+func unifiesOn(h any, val, pattern Value) bool {
+	_, err := UnifyExplain(val, pattern)
+	if err.refused() {
+		refuseOn(h)
+	}
+	return err == nil
 }
 
 // patternOperandHost is the dispatching engine's seat on a pending
@@ -227,8 +238,20 @@ func forwardPatternRejects(sig *Signature, pos int, val Value) bool {
 // implements the "? means None or absent" rule via the type system —
 // no out-of-band optional-key metadata required.
 func OpenUnifyMap(pattern, candidate Value) bool {
+	return openUnifyMapOn(nil, pattern, candidate)
+}
+
+// openUnifyMapOn is OpenUnifyMap at a dispatch: a pair refused past
+// MaxValueDepth is reported to the host h, which raises it (NUR535), and is
+// a no here, as it is for OpenUnifyMap, whose h is nil.
+func openUnifyMapOn(h any, pattern, candidate Value) bool {
 	var u unifyChain
-	return openUnifyMap(pattern, candidate, &u) && !u.over
+	ok := openUnifyMap(pattern, candidate, &u)
+	if u.over {
+		refuseOn(h)
+		return false
+	}
+	return ok
 }
 
 // openUnifyMap is OpenUnifyMap as a step of an enclosing unification: the

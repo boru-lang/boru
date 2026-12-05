@@ -249,6 +249,25 @@ def P class {a:Integer} def C refine P {a:String} 1	ERROR:cannot expand parent t
 import "boru:type-util" def x 1 for [0 10002] [ def x [x] ] def z 1 for [0 10002] [ def z [z] ] (refine Record [a:x]) TypeUtil.merge (refine Record [a:z])	ERROR:the value nests deeper than 10000 levels	`TypeUtil.merge` refuses two such record fields
 import "boru:type-util" (refine Record [a:Integer]) TypeUtil.merge (refine Record [a:String])	ERROR:field "a" cannot unify	…and two that do not unify are the type error they were
 
+# A dispatch refuses a signature's test it cannot read to its end: the word
+# raises the refusal at its own token, before it acts on a signature. The
+# next signature is no answer, because a catch-all after a typed overload
+# would take what the typed overload was there to stop. (Until 2026-12-05
+# the refused test was a no and the match went on: `check x` below answered
+# allow past the bound, where a level short of it it answers deny, and a
+# word with the typed overload alone reported that no signature matched.)
+def x 1 for [0 9999] [ def x [x] ] def Unsafe x def check fn [[p:Unsafe] [String] ['deny'] [p:Any] [String] ['allow']] check x	'deny'	a parameter's type is a membership, read to its end: the type's body is a level, so a value nested 9,999 deep is at the bound
+def x 1 for [0 10001] [ def x [x] ] def Unsafe x def check fn [[p:Unsafe] [String] ['deny'] [p:Any] [String] ['allow']] check x	ERROR:the value nests deeper than 10000 levels	…and one past it is refused, not handed to the catch-all
+def x 1 for [0 10001] [ def x [x] ] def Unsafe x def check fn [[p:Unsafe] [String] ['deny'] [p:Any] [String] ['allow']] x check	ERROR:the value nests deeper than 10000 levels	…written on the stack
+def x 1 for [0 10001] [ def x [x] ] def Unsafe x def check fn [[p:Unsafe] [String] ['deny'] [p:Any] [String] ['allow']] check (x)	ERROR:the value nests deeper than 10000 levels	…or as a group
+def x 1 for [0 10001] [ def x [x] ] def Unsafe (x tor String) def check fn [[p:Unsafe] [String] ['deny'] [p:Any] [String] ['allow']] check x	ERROR:the value nests deeper than 10000 levels	…or through a union whose alternative the test cannot finish
+def x 1 for [0 10001] [ def x [x] ] def Unsafe x def check fn [[p:Unsafe] [String] ['deny'] [p:Any] [String] ['allow']] check 'a'	'allow'	a value the test tells apart at its first level is answered, and the catch-all takes it
+def x 1 for [0 10001] [ def x [x] ] def Unsafe x def one fn [[p:Unsafe] [String] ['deny']] one x	ERROR:the value nests deeper than 10000 levels	a word with the typed overload alone raises the refusal, not that no signature matched
+def x 1 for [0 10001] [ def x [x] ] def Unsafe x def Wide (tnot String) def check fn [[p:Wide] [String] ['wide'] [p:Unsafe] [String] ['deny']] check x	'wide'	a refusal decides only where the refused signature might have been taken: one tried first that matches is the answer
+def x 1 for [0 10001] [ def x [x] ] def Unsafe x def Wide (tnot String) def check fn [[p:Wide] [String] ['wide'] [p:Unsafe] [String] ['deny']] x check dup	'wide' 'wide'	…and so where a word follows the call, which defers every signature without a quoted head: one tried after the deferred match the call takes could not have been taken
+def x 1 for [0 10001] [ def x [x] ] def Unsafe x def check fn [[p:Unsafe] [String] ['deny'] [p:Atom/q] [String] ['named']] check x	'named'	…nor could a deferred one where a signature with a quoted head, preferred where a word follows, takes the call
+def x 1 for [0 10001] [ def x [x] ] def Unsafe x def check fn [[p:Unsafe] [String] ['deny'] [p:Atom/q] [String] ['named']] x check	ERROR:the value nests deeper than 10000 levels	…but with the value on the stack the quoted head takes nothing, and the refused signature is tried first
+
 # The kernel's other walks of a value count on the same bound: the display
 # of a step's stack, a fn's record pattern, the captures of a fn's body, the
 # deep copy, and a class's default. A pattern and a body are data a program

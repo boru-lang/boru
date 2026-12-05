@@ -678,7 +678,7 @@ func CollectCandidateScan(h CollectHost, sig *Signature, forwardLimit int, posit
 				_, isFnPayload := top.Data().(*FnDefInfo)
 				isFnBinding := isFnPayload || IsFnTypedCarrier(top) ||
 					(IsDynamic(top) && (expectedType.ConformsTo(TFunction) || TypeIsFnShape(expectedType)))
-				byValue := SigArgMatches(sig, fwd, top) && (!isFnBinding || ww.ForceVal)
+				byValue := argMatchesOn(h, sig, fwd, top) && (!isFnBinding || ww.ForceVal)
 				if byValue || expectedType.Equal(TAny) || gradualAny {
 					// A dispatching binding (FnDefInfo) planned as an
 					// operand is SPECULATIVE: at runtime this token
@@ -726,7 +726,7 @@ func CollectCandidateScan(h CollectHost, sig *Signature, forwardLimit int, posit
 			// Known literals: true/false → Boolean, type names → type literal.
 			if ww.Name == "true" || ww.Name == "false" {
 				probe := Value{d: &booleanProbeDatum}
-				if SigArgMatches(sig, fwd, &probe) || expectedType.Equal(TAny) {
+				if argMatchesOn(h, sig, fwd, &probe) || expectedType.Equal(TAny) {
 					positions[fwd] = scanIdx
 					fwd++
 					scanIdx++
@@ -736,7 +736,7 @@ func CollectCandidateScan(h CollectHost, sig *Signature, forwardLimit int, posit
 			}
 			if tn, isType := ResolveBuiltinTypeName(ww.Name); isType {
 				lit := NewTypeLiteral(tn)
-				if SigArgMatches(sig, fwd, &lit) {
+				if argMatchesOn(h, sig, fwd, &lit) {
 					// Same admission a future LITERAL token gets
 					// (the block below): a type literal is declined
 					// at a concrete-payload slot, so the plan never
@@ -755,7 +755,7 @@ func CollectCandidateScan(h CollectHost, sig *Signature, forwardLimit int, posit
 
 			// Undefined word: always resolves to Atom.
 			probe := Value{d: &atomProbeDatum}
-			if SigArgMatches(sig, fwd, &probe) || expectedType.Equal(TAny) {
+			if argMatchesOn(h, sig, fwd, &probe) || expectedType.Equal(TAny) {
 				positions[fwd] = scanIdx
 				fwd++
 				scanIdx++
@@ -827,12 +827,12 @@ func CollectCandidateScan(h CollectHost, sig *Signature, forwardLimit int, posit
 		}
 		// Literal value: direct type check. The `Any` escape is for a
 		// gradual VALUE slot. A type-arg slot declared `Any` still takes
-		// only a type, and the arrival decision (CollectArrival) asks
-		// SigArgMatches alone — so the escape planned a concrete literal
+		// only a type, and the arrival decision (CollectArrival) asks the
+		// slot's own test alone — so the escape planned a concrete literal
 		// there that arrival then declined: a plan claiming what the
 		// arrival refuses (NUR388).
 		isTypeArg := sig.TypeArgs != nil && sig.TypeArgs[fwd]
-		if SigArgMatches(sig, fwd, tok) || (expectedType.Equal(TAny) && !isTypeArg) {
+		if argMatchesOn(h, sig, fwd, tok) || (expectedType.Equal(TAny) && !isTypeArg) {
 			if !isTypeArg && rejectsTypeLiteral(*tok, expectedType) {
 				break // reject type literal at concrete-payload sig
 			}
@@ -906,7 +906,7 @@ func CollectArrival(h CollectHost, fwd ForwardInfo, valIdx int) ArrivalVerdict {
 	win := h.Window()
 	val := win.Ref(valIdx) // read where it lies, re-read after a write
 	nextIdx := fwd.CollectedArgs
-	matches := SigArgMatches(fwd.Sig, nextIdx, val)
+	matches := argMatchesOn(h, fwd.Sig, nextIdx, val)
 	// A /q-marked TAtom slot accepts a Word: convert it in place so the
 	// eventual handler sees a uniform Atom rather than having to extract a
 	// name from either shape.

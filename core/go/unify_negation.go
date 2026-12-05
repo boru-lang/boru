@@ -74,9 +74,20 @@ func unifyNegation(neg NegationInfo, val Value, u *unifyChain) (Value, *UnifyErr
 // value refused at the depth bound is not admitted, as Unify admits
 // nothing it was refused.
 func negationAdmits(neg NegationInfo, val Value) bool {
+	return negationAdmitsOn(nil, neg, val)
+}
+
+// negationAdmitsOn is negationAdmits at a dispatch: an operand refused past
+// MaxValueDepth is reported to the host h, which raises it (NUR535), and is
+// a no here, as it is for negationAdmits, whose h is nil.
+func negationAdmitsOn(h any, neg NegationInfo, val Value) bool {
 	var u unifyChain
 	_, err := unifyNegation(neg, val, &u)
-	return err == nil && !u.over
+	if u.over {
+		refuseOn(h)
+		return false
+	}
+	return err == nil
 }
 
 // isPlainTypeRef reports whether v denotes a plain lattice type — not a
