@@ -1,6 +1,7 @@
 package core
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -295,6 +296,95 @@ func TestRunErrorUnwindsFrameOnceAfterResidualError(t *testing.T) {
 		t.Fatalf("want the residual's error, got %v", err)
 	}
 	requireFrameTornDownOnce(t, r)
+}
+
+// groupedErrorFrame is runErrorFrame's frame inside forward paren groups
+// the native cdub waits for, depth deep: `cdub ( cdub ( frame ) )` for 2.
+// Each group is stepped by evalParenGroupAt, from inside the dispatch of
+// the cdub waiting for it.
+func groupedErrorFrame(t *testing.T, r *Registry, depth int, body ...Value) []Value {
+	t.Helper()
+	toks := runErrorFrame(t, r, body...)
+	for range depth {
+		toks = append(append([]Value{NewWord("cdub"), NewOpenParen()}, toks...), NewCloseParen())
+	}
+	return toks
+}
+
+// TestGroupErrorUnwindsFrameInside pins NUR554: an error raised inside a
+// frame a forward paren group's run spliced — the callee of `size (g)`, of
+// `1 add (2 add (g))` — abandons the tape with that frame open on it, and
+// the run's fault return tears it down as it tears down a frame the main
+// loop stepped into. The group's run put the pointer back at the word
+// waiting for the group, behind the frame, so the unwind passed the frame
+// by: `def t 0  def g fn [[][Integer][def t 9 raise 'x']]  do [size (g)]
+// t` read 9, and the next REPL line read the callee's bindings. The frame
+// tears down once at every depth of group.
+func TestGroupErrorUnwindsFrameInside(t *testing.T) {
+	for _, depth := range []int{1, 2, 3} {
+		t.Run(fmt.Sprintf("depth %d", depth), func(t *testing.T) {
+			r := covRegistry(t, registerCraise)
+			_, err := NewTop(r).Run(groupedErrorFrame(t, r, depth, NewWord("craise")))
+			if err == nil || !strings.Contains(err.Error(), "craise boom") {
+				t.Fatalf("want the body's error, got %v", err)
+			}
+			requireFrameTornDownOnce(t, r)
+		})
+	}
+}
+
+// TestSealedGroupErrorUnwindsFrameInside is NUR554 in a sealed region: the
+// group stands in a list literal whose elements step on the run's tape
+// (runSealed), and the region's fault return (failSealed) unwinds the
+// frames open inside the region before its tokens leave the tape. The
+// group's run put the pointer back behind the frame there too, and the
+// frame left the tape with the region still holding its state.
+func TestSealedGroupErrorUnwindsFrameInside(t *testing.T) {
+	r := covRegistry(t, registerCraise)
+	list := pendingList(groupedErrorFrame(t, r, 1, NewWord("craise"))...)
+	_, err := NewTop(r).Run([]Value{NewWord("clen"), list})
+	if err == nil || !strings.Contains(err.Error(), "craise boom") {
+		t.Fatalf("want the body's error, got %v", err)
+	}
+	requireFrameTornDownOnce(t, r)
+}
+
+// TestGroupErrorAfterFrameClosedReplaysNoTail is the negative: a frame the
+// group's run spliced and that CLOSED before the group raised ran its own
+// tail, and the fault return leaves it alone — a second replay would pop
+// the caller's args entry and its same-named binding.
+func TestGroupErrorAfterFrameClosedReplaysNoTail(t *testing.T) {
+	r := covRegistry(t, registerCraise)
+	toks := groupedErrorFrame(t, r, 1)
+	// The raise goes after the frame's close, inside the group: before the
+	// group's own close.
+	toks = append(append(toks[:len(toks)-1:len(toks)-1], NewWord("craise")), NewCloseParen())
+	_, err := NewTop(r).Run(toks)
+	if err == nil || !strings.Contains(err.Error(), "craise boom") {
+		t.Fatalf("want the group's error, got %v", err)
+	}
+	requireFrameTornDownOnce(t, r)
+}
+
+// TestGroupErrorFaultNoteAtRaise pins where the fault note stands for an
+// error inside a group: at the token that raised, as it stands for an
+// error on the main loop — the debugger's pause-before-unwind shows the
+// raise's row — and not at the word waiting for the group.
+func TestGroupErrorFaultNoteAtRaise(t *testing.T) {
+	r := covRegistry(t, registerCraise)
+	var at string
+	r.SetDebugTrace(func(_, pointer int, snap []Value, note string) {
+		if strings.HasPrefix(note, "fault: ") && at == "" && pointer >= 0 && pointer < len(snap) {
+			at = snap[pointer].String()
+		}
+	})
+	_, err := NewTop(r).Run([]Value{NewWord("cdub"), NewOpenParen(), NewWord("craise"), NewCloseParen()})
+	if err == nil || !strings.Contains(err.Error(), "craise boom") {
+		t.Fatalf("want the group's error, got %v", err)
+	}
+	if at != "word(craise)" {
+		t.Errorf("the fault note stands at %q, want the raising word craise", at)
+	}
 }
 
 // unwindDepthFrames is how many frames TestUnwindManyNestedFramesIsLinear

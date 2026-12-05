@@ -265,7 +265,6 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR551](#nur551) | A canon body that the nesting guard refuses is shown as its failure's text, where one refused at the depth bound is refused: with 12,000 types, each of whose `behave canon/q` body renders the value inside it, `canon` of the outermost answers 20,351 characters — 9,999 `<`, then `<T canon-error: [boru/evaluation_limit]: evaluation nested too deeply — …>` with the guard's hint, then 9,999 `>` | the sweep of every word over a value nested past the bound (NUR535): settling a chain of `behave` bodies (2026-12-05), against the CLI |
 | [NUR552](#nur552) | A flexible container takes a write of itself, where a store refuses one: `def m (flex {a:1}) m set 'self' m drop` leaves `m` holding itself (`size m` is 2), while a store written into itself is refused with `store_cycle` (NUR527's fix) | closing NUR535, which left the choice to the maintainer (2026-12-05), against the CLI |
 | [NUR553](#nur553) | Whether a test is refused at the depth bound turns on how much it reads and in what order, not on what its answer needs: `{a:1 b:d} is Type` answers `false` and `{a:d b:1} is Type` raises `evaluation_limit`, `d` nested past the bound; `f x 1` raises though `1` is no String and the signature whose parameter it cannot read needs one; `x is [:Any]` raises though every list is one | closing NUR535, whose What remains listed them (2026-12-05), against the CLI |
-| [NUR554](#nur554) | An error trapped from inside an argument group leaves the callee's frame bound: after `def n 0 def g fn [[n:Integer] [Integer] [raise 'x']]`, `do [ 1 add (g 5) ] drop n` answers 5, `g`'s parameter, where `do [ g 5 ] drop n` answers 0; a body-local def stays bound the same way, and in the REPL the next line reads the callee's binding | counting a group's re-run: why an argument group's refusal unwound in no time (2026-12-05), against the CLI and its REPL, the same on main |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -8533,47 +8532,3 @@ nothing it read settles the answer. A signature with a parameter it
 cannot read is refused only where its other tests pass — in the plan's
 match, at the arrival of a parked word's value and in the engine's
 probes. The prepass rebuilds only what the unification reads.
-
----
-
-## NUR554 — an error trapped from inside an argument group leaves the callee's frame bound {#nur554}
-
-**Status:** Pending · **Recorded:** 2026-12-05 · measured on the CLI and its REPL (lang/go), the same on main (908650f) · uniformity (an error closes a frame outside a group and leaves one inside it open)
-
-**Rule:** an error that leaves a function's frame closes it as the frame's
-tail would: its body-local defs are truncated, its args list and
-baseline popped, its parameters and captures unbound (the run's fault
-return, `faultReturn`). A `do` that traps the error resumes with the
-caller's scope as it was, and so does a REPL's next line.
-
-**Divergence:** where the call stands in an argument group, nothing
-closes its frame:
-
-```
-def n 0  def g fn [[n:Integer] [Integer] [raise 'x']]
-do [ g 5 ] drop n                → 0
-do [ 1 add (g 5) ] drop n        → 5, g's parameter
-
-def t 0  def g fn [[] [Integer] [def t 9 raise 'x']]
-do [g] drop t                    → 0
-do [ size (g) ] drop t           → 9, g's body-local def
-do [ [ (g) ] ] drop t            → 0
-```
-
-In the REPL, after the line `1 add (g 5)` is refused with the user's
-error, the next line `n` answers 5.
-
-A group's run (`evalParenGroupAt`) puts the pointer back at the word
-that collects the group when a step inside it fails, and the fault
-return closes only the frames opened before the pointer
-(`unwindLiveFrames`). The frames the group's run spliced stand after it,
-so they stay open. A list literal's element is closed (`[ (g) ]`): the
-sealed region unwinds its own region on an error. The same function's
-path for a flow signal tears down the frames its run spliced and takes
-the group off the tape.
-
-**Proposed verdict:** resolve by fix: a group's run that fails tears
-down the frames it spliced and leaves the tape, as its path for a flow
-signal does. Each group nested in another then closes its own frames,
-so a recursion through groups, refused at the nesting count's limit,
-still unwinds in time linear in its depth.

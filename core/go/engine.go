@@ -2086,8 +2086,22 @@ func StaticForwardTypeOf(tok *Value) (match Value, kind FwdKind) {
 // evalParenGroupAt collapses the forward paren group at stack index scanIdx
 // in place, evaluating its contents on this engine and leaving the result
 // value(s) at scanIdx. Extracted verbatim from the former preEvalParens
-// OpenParen branch; e.pointer is saved and restored. A flow-control signal
-// raised inside the paren is left on the registry for the outer Run frame.
+// OpenParen branch. The pointer comes back to where it stood when the group
+// collapses, and when a flow-control signal leaves it: the signal is left
+// on the registry for the outer Run frame, the group torn down and spliced
+// out.
+//
+// An error leaves the pointer where the fault stood, inside the group. The
+// error abandons the tape, and what it leaves through unwinds every frame
+// open around that point — the run's fault return (faultReturn), a sealed
+// region holding the group (failSealed) — the frames the group's run
+// spliced among them. Put back at the word waiting for the group, the
+// pointer stood behind those frames and the unwind passed them by: a
+// callee's args and bindings stayed on the registry past a `do` that
+// trapped the error, and into the next REPL line (NUR554). One unwind
+// serves every group the error leaves, so its cost stays linear in the tape
+// however deep the groups nest, and the debugger's fault note stands at the
+// token that raised.
 func (e *Engine) evalParenGroupAt(scanIdx int) error {
 	// The group is stepped by this call, from inside the call stepping the
 	// word that waits for it: one more level of the host's stack, counted
@@ -2153,7 +2167,6 @@ func (e *Engine) evalParenGroupAt(scanIdx int) error {
 
 	// Advance past the OpenParen marker.
 	if err := e.stepOpenParen(); err != nil { //covergate:allow interpreter step/dispatch defensive index+error arm; unreachable via eng harness (design/COVERAGE-ALLOWLIST.10.md §engine)
-		e.Pointer = savedPointer
 		return err
 	}
 
@@ -2218,7 +2231,6 @@ func (e *Engine) evalParenGroupAt(scanIdx int) error {
 			}
 			depth--
 			if err := e.stepCloseParen(false, depth == 0); err != nil {
-				e.Pointer = savedPointer
 				return err
 			}
 			if depth == 0 {
@@ -2231,19 +2243,16 @@ func (e *Engine) evalParenGroupAt(scanIdx int) error {
 		switch {
 		case IsWord(&v):
 			if err := e.stepWord(&v); err != nil {
-				e.Pointer = savedPointer
 				return err
 			}
 		case IsEnd(&v):
 			if err := e.stepEnd(); err != nil { //covergate:allow interpreter step/dispatch defensive index+error arm; unreachable via eng harness (design/COVERAGE-ALLOWLIST.10.md §engine)
-				e.Pointer = savedPointer
 				return err
 			}
 		case IsMark(&v):
 			e.stepMark(v)
 		case IsMove(&v):
 			if err := e.stepMove(v); err != nil {
-				e.Pointer = savedPointer
 				return err
 			}
 		case IsForward(&v):
@@ -2252,7 +2261,6 @@ func (e *Engine) evalParenGroupAt(scanIdx int) error {
 			e.Pointer++
 		case IsDefCleanup(&v):
 			if err := e.stepDefCleanup(v, e.Pointer); err != nil {
-				e.Pointer = savedPointer
 				return err
 			}
 			e.Pointer++
@@ -2263,7 +2271,6 @@ func (e *Engine) evalParenGroupAt(scanIdx int) error {
 			// to a String rather than a raw InterpString token.
 			result, err := e.evalInterpString(v)
 			if err != nil {
-				e.Pointer = savedPointer
 				return err
 			}
 			setPosRef(&result, posOf(&v))
@@ -2273,14 +2280,12 @@ func (e *Engine) evalParenGroupAt(scanIdx int) error {
 			// XML literal — `f (<p>${x}</p>)` — collapses to a Node/Xml.
 			result, err := e.EvalXmlInterp(v)
 			if err != nil {
-				e.Pointer = savedPointer
 				return err
 			}
 			setPosRef(&result, posOf(&v))
 			e.Tape.Set(e.Pointer, result)
 		default:
 			if err := e.stepLiteral(); err != nil {
-				e.Pointer = savedPointer
 				return err
 			}
 		}
@@ -2317,7 +2322,6 @@ func (e *Engine) evalParenGroupAt(scanIdx int) error {
 	// returning a half-evaluated group, which would later surface as a
 	// phantom "unmatched opening parenthesis" at the top-level drain.
 	if depth > 0 && e.Pointer < e.Tape.Len() && !regionEnd { //covergate:allow interpreter step/dispatch defensive index+error arm; unreachable via eng harness (design/COVERAGE-ALLOWLIST.10.md §engine)
-		e.Pointer = savedPointer
 		return e.evalLimitError(e.stepLimit)
 	}
 
