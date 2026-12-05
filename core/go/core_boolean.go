@@ -56,20 +56,18 @@ func TorHandler(args []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Val
 		}
 		return []Value{NegateType(meet)}, nil
 	}
-	alts := append(FlattenDisjunctAlts(args[1]), FlattenDisjunctAlts(args[0])...)
-	simplified := SimplifyDisjunctAlts(alts)
-	if len(simplified) == 0 {
-		return []Value{NewTypeLiteral(TNever)}, nil
+	// The union is the answer: two alternatives it cannot tell apart or
+	// put in order, nested past the depth bound, refuse it.
+	u, err := unionTypeStrict(args[1], args[0])
+	if err != nil {
+		return nil, err
 	}
-	if len(simplified) == 1 {
-		return []Value{simplified[0]}, nil
-	}
-	return []Value{NewDisjunct(simplified)}, nil
+	return []Value{u}, nil
 }
 
 // TorReturnsFn is the carrier-mode counterpart. `tor` is a type UNION, so the
 // check-mode result must mirror TorHandler's disjunct construction
-// (flatten / simplify / NewDisjunct via unionType), NOT a branch-merge
+// (flatten / simplify / NewDisjunct via UnionType), NOT a branch-merge
 // JoinCarriers — the latter applies subsumption / sibling-collapse / width-cap
 // and mishandles a nil-Parent None type literal (the union arm of
 // `String tor None`), producing a zero Value that halts the check-mode tape
@@ -91,16 +89,40 @@ func TorReturnsFn(args []Value, _ *Registry) []Value {
 		}
 		return []Value{NegateType(meet)}
 	}
-	return []Value{UnionType(args[1], args[0])}
+	u, err := unionTypeStrict(args[1], args[0])
+	if err != nil {
+		// Refused at the depth bound, as the run is.
+		return []Value{NewCarrier(TAny)}
+	}
+	return []Value{u}
 }
 
-// unionType builds the simplified disjunction of two type values
+// UnionType builds the simplified disjunction of two type values
 // (flatten, dedupe, subsume): Never for an empty union, the lone
 // alternative for a singleton, else a fresh disjunct. The same
 // reduction TorHandler applies, factored out for the De Morgan folds
 // and the DepScalar complement.
+//
+// It keeps two alternatives nested past MaxValueDepth as they stand
+// (SimplifyDisjunctAlts); unionTypeStrict, for a word whose answer is the
+// union, refuses them.
 func UnionType(a, b Value) Value {
-	s := SimplifyDisjunctAlts(append(FlattenDisjunctAlts(a), FlattenDisjunctAlts(b)...))
+	return unionOf(SimplifyDisjunctAlts(append(FlattenDisjunctAlts(a), FlattenDisjunctAlts(b)...)))
+}
+
+// unionTypeStrict is UnionType with the refusal as an error
+// (SimplifyDisjunctAltsStrict).
+func unionTypeStrict(a, b Value) (Value, error) {
+	s, err := SimplifyDisjunctAltsStrict(append(FlattenDisjunctAlts(a), FlattenDisjunctAlts(b)...))
+	if err != nil {
+		return Value{}, err
+	}
+	return unionOf(s), nil
+}
+
+// unionOf is the union of simplified alternatives: Never for none, the
+// lone alternative for one, else a fresh disjunct.
+func unionOf(s []Value) Value {
 	switch len(s) {
 	case 0:
 		return NewTypeLiteral(TNever)
@@ -204,7 +226,12 @@ func tandValues(w *depthWalk, a, b Value) Value {
 	if IsNegation(a) && IsNegation(b) {
 		ai, _ := AsNegation(a)
 		bi, _ := AsNegation(b)
-		return NegateType(UnionType(ai.Inner, bi.Inner))
+		u, err := unionTypeStrict(ai.Inner, bi.Inner)
+		if err != nil {
+			w.stop()
+			return NewTypeLiteral(TNever)
+		}
+		return NegateType(u)
 	}
 
 	if IsDisjunct(&a) || IsDisjunct(&b) {
@@ -220,15 +247,14 @@ func tandValues(w *depthWalk, a, b Value) Value {
 				w.leave()
 			}
 		}
-		simplified := SimplifyDisjunctAlts(result)
-		switch len(simplified) {
-		case 0:
+		// The meets are the answer's alternatives: two it cannot tell
+		// apart or put in order stop the walk (counted where they met).
+		simplified, err := SimplifyDisjunctAltsStrict(result)
+		if err != nil {
+			w.stop()
 			return NewTypeLiteral(TNever)
-		case 1:
-			return simplified[0]
-		default:
-			return NewDisjunct(simplified)
 		}
+		return unionOf(simplified)
 	}
 
 	if isPlainConcreteMap(a) && isPlainConcreteMap(b) {

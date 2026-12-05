@@ -376,12 +376,13 @@ func TestS5VRenderXmlTmplSrc(t *testing.T) {
 
 // --- disjunct ordering tiebreak -------------------------------------------
 
-func TestS5VDisjunctAltLessCanonTiebreak(t *testing.T) {
+func TestS5VAltOrderCanonTiebreak(t *testing.T) {
 	a, b := NewInteger(1), NewFloat(1)
 	// Cross-leaf magnitude equality: the primary CompareValues order
 	// cannot separate 1 and 1.0, so the CanonValue tiebreak must give a
 	// strict deterministic order (exactly one direction is "less").
-	if disjunctAltLess(a, b) == disjunctAltLess(b, a) {
+	var o altOrder
+	if o.less(a, b) == o.less(b, a) {
 		t.Error("canon tiebreak must order 1 and 1.0 strictly")
 	}
 }

@@ -263,7 +263,7 @@ func TestW3Tpartial(t *testing.T) {
 
 func TestW3MakeOptionalTypeNone(t *testing.T) {
 	// A None field is left unchanged (the IsNoneShape arm).
-	got := makeOptionalType(NewTypeLiteral(TNone))
+	got, _ := makeOptionalType(NewTypeLiteral(TNone))
 	if !IsNoneShape(got) {
 		t.Errorf("makeOptionalType(None) = %v, want None", got)
 	}

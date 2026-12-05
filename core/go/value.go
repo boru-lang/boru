@@ -2882,20 +2882,55 @@ func NewDisjunct(alternatives []Value) Value {
 	return NewValueRaw(TDisjunct, DisjunctInfo{Alternatives: alternatives})
 }
 
-// disjunctAltLess is the canonical ordering predicate for disjunct
-// alternatives: primarily CompareValues (the `tcmp` total order); a CanonValue
-// lexical tiebreak resolves both incomparable pairs (CompareValues errs) AND
-// value-equal-but-distinct pairs (CompareValues returns 0). The tie case is
-// real: cross-leaf numeric magnitude equality (`1 cmp 1.0 == 0`) leaves two
-// type-distinct alts the primary order cannot separate, so without the tiebreak
-// `1 tor 1.0` and `1.0 tor 1` would keep the caller's order and render/store
-// differently despite `tor` being commutative. CanonValue distinguishes them
-// (`1` vs `1.0`), keeping the sort a deterministic strict weak ordering.
-func disjunctAltLess(a, b Value) bool {
-	if c, err := CompareValues(a, b); err == nil && c != 0 {
+// altOrder is the order of a union's alternatives: the total order
+// (CompareValues, `tcmp`), and their canon where it has none for a pair
+// (CompareValues errs) or ties two distinct alternatives (it returns 0).
+// The tie is real: cross-leaf numeric magnitude equality (`1 cmp 1.0 ==
+// 0`) leaves two type-distinct alts the primary order cannot separate, so
+// without the canon `1 tor 1.0` and `1.0 tor 1` would keep the caller's
+// order and render/store differently despite `tor` being commutative. The
+// canon distinguishes them (`1` vs `1.0`), keeping the sort a
+// deterministic strict weak ordering.
+//
+// A pair nested past MaxValueDepth has neither an order nor a canon. The
+// strict order keeps the first refusal and answers at once after it, and
+// its sort is refused; the other leaves the pair where it stands. Neither
+// orders by the one marker every such value prints as, which put two of
+// them in whatever order they came in.
+type altOrder struct {
+	strict  bool
+	refused error
+}
+
+func (o *altOrder) less(a, b Value) bool {
+	if o.refused != nil {
+		return false
+	}
+	c, err := CompareValues(a, b)
+	if err == nil && c != 0 {
 		return c < 0
 	}
-	return CanonValue(a) < CanonValue(b)
+	if err != nil && IsValueTooDeep(err) {
+		return o.refuse(err)
+	}
+	ca, err := CanonValueStrict(a)
+	if err != nil {
+		return o.refuse(err)
+	}
+	cb, err := CanonValueStrict(b)
+	if err != nil {
+		return o.refuse(err)
+	}
+	return ca < cb
+}
+
+// refuse is the order's answer for a pair it cannot read: neither is less,
+// and the strict order keeps the refusal.
+func (o *altOrder) refuse(err error) bool {
+	if o.strict {
+		o.refused = err
+	}
+	return false
 }
 
 // NewEnum creates an Enum value (Type/Disjunct/Enum) — a fixed

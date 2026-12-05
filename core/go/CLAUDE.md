@@ -858,9 +858,14 @@ fatal — no `recover()` catches it, so it ends the host's process (NUR535).
   the limit, so a key, an intern name or an equality built on it joins
   values that differ. Identity by canon goes through `sameCanon` (false on
   a refusal) or `CanonStrict`; a cache keyed by canon goes without the key
-  (`predMemoKey`, `macroOperandsKey`). That holds for the kernel's caches
-  and intern names; `StoreKey`'s spelling of a key that is not a scalar
-  does not keep it yet (NUR535).
+  (`predMemoKey`, `macroOperandsKey`). Nor is it an order: a union's
+  alternatives are ordered by `altOrder`, which falls to their strict
+  canon and orders nothing past the bound, and a word whose answer is the
+  union builds it with `SimplifyDisjunctAltsStrict` (`tor`, `tany`,
+  `tand`, `tpartial`), which refuses two alternatives it cannot tell apart
+  or order. That holds for the kernel's caches, intern names and unions;
+  `StoreKey`'s spelling of a key that is not a scalar does not keep it yet
+  (NUR535).
 
 **The unifier counts on the same bound** (`unifyChain`, `unify.go`):
 every step into the pair — an element, a field, a child type, an

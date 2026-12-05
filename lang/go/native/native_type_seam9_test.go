@@ -95,18 +95,18 @@ func TestW9IsHandlerCarrierIsType(t *testing.T) {
 func TestW9MakeOptionalTypeCollapsesToOne(t *testing.T) {
 	// `Any | None` simplifies to a single alternative (Any absorbs None), so
 	// makeOptionalType returns simplified[0] rather than a Disjunct.
-	out := makeOptionalType(NewTypeLiteral(TAny))
+	out, _ := makeOptionalType(NewTypeLiteral(TAny))
 	if IsDisjunct(&out) {
 		t.Fatalf("Any|None should collapse to one alt, got disjunct %s", out.String())
 	}
 	// Positive pair: a plain type gains a None alternative (a 2-alt disjunct).
-	opt := makeOptionalType(NewTypeLiteral(TInteger))
+	opt, _ := makeOptionalType(NewTypeLiteral(TInteger))
 	if !IsDisjunct(&opt) {
 		t.Fatalf("Integer should become Integer|None disjunct, got %s", opt.String())
 	}
 	// And an already-optional disjunct is returned unchanged (idempotent).
 	already := NewDisjunct([]Value{NewTypeLiteral(TInteger), NewTypeLiteral(TNone)})
-	if got := makeOptionalType(already); !ValuesEqual(got, already) {
+	if got, _ := makeOptionalType(already); !ValuesEqual(got, already) {
 		t.Fatalf("already-optional type must be unchanged, got %s", got.String())
 	}
 }

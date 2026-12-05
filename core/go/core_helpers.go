@@ -1177,18 +1177,13 @@ func ResolveWordValue(v Value) Value {
 	return resolveWordValue(v, nil)
 }
 
-// SimplifyDisjunctAlts filters Never, dedupes structurally identical
-// alternatives, and applies subsumption: a strict subtype drops in
-// favour of its supertype, and a concrete value drops if some other
-// alternative is a covering type literal. Two concrete values of the
-// same type are both kept — each one is a distinct piece of
-// information that the type literal couldn't replace.
 // disjunctAltsCanonical reports whether alts is already exactly what
 // SimplifyDisjunctAlts would return — nothing to drop and nothing out of
 // order — without building the result. It asks the same questions in the
 // same terms, so the two cannot drift apart silently: the unit test runs
 // every case through both.
 func disjunctAltsCanonical(alts []Value) bool {
+	var order altOrder
 	for i := range alts {
 		ti := ValueType(alts[i])
 		if ti.Equal(TNever) {
@@ -1209,14 +1204,42 @@ func disjunctAltsCanonical(alts []Value) bool {
 				return false // absorbed by a wider bare type
 			}
 		}
-		if i > 0 && disjunctAltLess(alts[i], alts[i-1]) {
+		if i > 0 && order.less(alts[i], alts[i-1]) {
 			return false // out of order
 		}
 	}
 	return true
 }
 
+// SimplifyDisjunctAlts filters Never, dedupes structurally identical
+// alternatives, and applies subsumption: a strict subtype drops in
+// favour of its supertype, and a concrete value drops if some other
+// alternative is a covering type literal. Two concrete values of the
+// same type are both kept — each one is a distinct piece of
+// information that the type literal couldn't replace. What it keeps is
+// put in the union's order (altOrder).
+//
+// Two alternatives nested past MaxValueDepth can be neither told apart
+// nor put in order. This form keeps both, where they stand in the order
+// it was given: the careful answer, counted (ValueDepthRefusals), for a
+// union built along the way — a check-mode join, a unification's meets.
+// A word whose answer is the union takes SimplifyDisjunctAltsStrict.
 func SimplifyDisjunctAlts(alts []Value) []Value {
+	out, _ := simplifyDisjunctAlts(alts, false)
+	return out
+}
+
+// SimplifyDisjunctAltsStrict is SimplifyDisjunctAlts for a word whose
+// answer is the union — `tor`, `tany`, `tand`, `tpartial`: a pair of
+// alternatives nested past MaxValueDepth, which it must tell apart or put
+// in order, is the `evaluation_limit` error. A union built the other way
+// kept both copies of a value repeated (`d tor d`), and its alternatives
+// in the order they were written (`a tor c` and `c tor a` differed).
+func SimplifyDisjunctAltsStrict(alts []Value) ([]Value, error) {
+	return simplifyDisjunctAlts(alts, true)
+}
+
+func simplifyDisjunctAlts(alts []Value, strict bool) ([]Value, error) {
 	// First pass: drop Never.
 	live := make([]Value, 0, len(alts))
 	for _, alt := range alts {
@@ -1234,7 +1257,14 @@ outer:
 		candType := ValueType(cand)
 		// Drop if structurally equal to an earlier kept alt.
 		for j := 0; j < i; j++ {
-			if ValueType(live[j]).Equal(candType) && ValuesEqual(live[j], cand) {
+			if !ValueType(live[j]).Equal(candType) {
+				continue
+			}
+			same, err := ValuesEqualStrict(live[j], cand)
+			if err != nil && strict {
+				return nil, err
+			}
+			if same {
 				continue outer
 			}
 		}
@@ -1271,10 +1301,14 @@ outer:
 	// extract / the check-mode carrier merge), so `None tor 1` and
 	// `1 tor None` reduce to the identical value — equal under `tcmp`,
 	// identical when printed.
+	order := altOrder{strict: strict}
 	sort.SliceStable(out, func(i, j int) bool {
-		return disjunctAltLess(out[i], out[j])
+		return order.less(out[i], out[j])
 	})
-	return out
+	if order.refused != nil {
+		return nil, order.refused
+	}
+	return out, nil
 }
 
 // FnDefsOverlap returns true if any signature in a has the same parameter
