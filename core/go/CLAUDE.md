@@ -901,7 +901,17 @@ deferred behind a match already found, or behind a preferred one
 (`planRefusals`). A candidate's tests stop at the parameter they cannot
 read, so its refusal counts though another of its parameters might rule
 it out (NUR535, What remains). The plan walk's prune stays lenient: the
-match itself tests every candidate the prune dropped. A failure's path
+match itself tests every candidate the prune dropped. The engine's probes
+on the matcher raise the same way, each inside a bracket of the decision
+it informs: a parked word's commit at a statement boundary
+(`commitBarrierForward`), a closed window's stack match (`curryOrStack`),
+a fn value's (`ExecFnDefSigStackMatch`), a reach-read fn value's claim on
+the next token — which stops a forward walk, so `resolveForwardArgs`
+brackets the walk — and a completed value call's widening
+(`fnValueWouldWiden`). A probe that asks whether any signature claims a
+token refuses only where none claims it. A seat with no engine behind it
+notes a refusal on a `refusalFlag`: `MatchSignature` answers no match,
+and `Registry.MatchStrict` returns the refusal as an error. A failure's path
 keeps its outermost 64 segments (`withPath`): a path grown a segment at a
 time through ten thousand levels was a quadratic copy.
 
@@ -958,10 +968,9 @@ widget tree, a query's subject, a tensor's lists, a grammar's maps
 (`lang/go/modules/value_depth_walkers_test.go`). The formatter walks its
 tree on stacks of its own, and lays out no source nested past the
 parser's limit (`formatter.MaxNesting`), under a budget on the text a
-layout builds. The engine's re-run of a group at its close, and the seats
-on the matcher other than a dispatch's match — the probes of a parked
-word, a callback's choice of its signature, a call by name — where a
-refusal reads as no match, do not refuse yet; NUR535 lists what remains.
+layout builds. The engine's re-run of a group at its close, and a
+callback's choice of its signature (`MatchFnSig`), where a refusal reads
+as no match, do not refuse yet; NUR535 lists what remains.
 
 ## Value's Method Surface Is Deliberately Tiny
 

@@ -181,8 +181,20 @@ func (m *MatchResult) DispatchRegistry(main *Registry) *Registry {
 // stack is the resolved portion of the stack (index 0 = bottom, last = top).
 // modifiers control filtering (forceStack, forceForward, argCount).
 //
-// Returns nil if no signature matches.
+// Returns nil if no signature matches, and also where a test of a signature
+// tried before the first match was refused past MaxValueDepth (NUR535): the
+// refused signature might have been the match, so no later one is an
+// answer. Registry.MatchStrict reports that refusal as the error it is.
 func MatchSignature(sigs []Signature, stack []Value, modifiers WordInfo) *MatchResult {
+	return matchSignatureOn(&refusalFlag{}, sigs, stack, modifiers)
+}
+
+// matchSignatureOn is MatchSignature over the matcher host h. A test refused
+// past MaxValueDepth is reported to h, and the match stops there and answers
+// nil, for no signature after the refused one may be taken. h's note must be
+// the decision's own: a fresh refusalFlag, or an Engine between beginMatch
+// and endMatch.
+func matchSignatureOn(h any, sigs []Signature, stack []Value, modifiers WordInfo) *MatchResult {
 	for i := range sigs {
 		sig := &sigs[i]
 
@@ -195,47 +207,13 @@ func MatchSignature(sigs []Signature, stack []Value, modifiers WordInfo) *MatchR
 			continue
 		}
 
-		// Extract top n values from the stack.
-		base := len(stack) - n
-		top := stack[base:]
-
-		// Try flexible match.
-		ordered, ok := FlexibleMatch(top, sig)
-		if !ok {
-			continue
-		}
-
-		// Check structural patterns (e.g. map literals in fn signatures).
-		// Maps use open (subset) matching: the pattern's key-value pairs
-		// must be present in the argument, but extra keys are allowed.
-		patternOk := true
-		for idx := 0; idx < sig.TotalArgs(); idx++ {
-			pattern, pok := SigPattern(sig, idx)
-			if !pok {
-				continue
+		// The top n values of the stack, matched positionally, then
+		// against the signature's structural patterns.
+		ordered := stack[len(stack)-n:]
+		if !positionalMatchOn(h, ordered, sig) || !positionalPatternsOn(h, ordered, sig) {
+			if noted(h) {
+				return nil
 			}
-			// Carrier pattern: a check-mode placeholder for a computed
-			// pattern value — unknowable statically, never enforced
-			// (see patternsOk in match.go).
-			if pattern.Carrier() {
-				continue
-			}
-			if pattern.Parent().Equal(TMap) && ordered[idx].Parent().Equal(TMap) &&
-				pattern.Data() != nil && ordered[idx].Data() != nil &&
-				!IsOptionsType(pattern) && !IsTypedMap(&pattern) &&
-				!IsRecordType(ordered[idx]) && !IsTypedMap(&ordered[idx]) && !IsOptionsType(ordered[idx]) {
-				if !OpenUnifyMap(pattern, ordered[idx]) {
-					patternOk = false
-					break
-				}
-			} else {
-				if _, uOk := Unify(ordered[idx], pattern); !uOk {
-					patternOk = false
-					break
-				}
-			}
-		}
-		if !patternOk {
 			continue
 		}
 
@@ -247,9 +225,41 @@ func MatchSignature(sigs []Signature, stack []Value, modifiers WordInfo) *MatchR
 	return nil
 }
 
+// positionalPatternsOn checks a positional match's structural patterns
+// (e.g. map literals in fn signatures). Maps use open (subset) matching:
+// the pattern's key-value pairs must be present in the argument, but extra
+// keys are allowed. A unification refused past MaxValueDepth is reported to
+// h (NUR535) and is a no here.
+func positionalPatternsOn(h any, ordered []Value, sig *Signature) bool {
+	for idx := 0; idx < sig.TotalArgs(); idx++ {
+		pattern, pok := SigPattern(sig, idx)
+		if !pok {
+			continue
+		}
+		// Carrier pattern: a check-mode placeholder for a computed
+		// pattern value — unknowable statically, never enforced
+		// (see patternsOk in match.go).
+		if pattern.Carrier() {
+			continue
+		}
+		if pattern.Parent().Equal(TMap) && ordered[idx].Parent().Equal(TMap) &&
+			pattern.Data() != nil && ordered[idx].Data() != nil &&
+			!IsOptionsType(pattern) && !IsTypedMap(&pattern) &&
+			!IsRecordType(ordered[idx]) && !IsTypedMap(&ordered[idx]) && !IsOptionsType(ordered[idx]) {
+			if !openUnifyMapOn(h, pattern, ordered[idx]) {
+				return false
+			}
+		} else if !unifiesOn(h, ordered[idx], pattern) {
+			return false
+		}
+	}
+	return true
+}
+
 // FlexibleMatch checks whether values match the given signature positionally.
 // Arguments are never permuted — values[i] must match Params[i].
-// Returns the values slice unchanged if matched, or false.
+// Returns the values slice unchanged if matched, or false. It is a lenient
+// test: one refused past MaxValueDepth answers false.
 func FlexibleMatch(values []Value, sig *Signature) ([]Value, bool) {
 	n := sig.TotalArgs()
 	if len(values) < n {
@@ -528,10 +538,22 @@ func refuseOn(h any) {
 	}
 }
 
+// noted reports whether a refusal has been reported to the host h.
+func noted(h any) bool {
+	rh, ok := h.(matchRefusalHost)
+	return ok && *rh.refusalNote()
+}
+
+// refusalFlag is a matcher host that only notes a refusal: the seat of a
+// decision with no engine behind it (MatchSignature, Registry.MatchStrict).
+type refusalFlag struct{ on bool }
+
+func (f *refusalFlag) refusalNote() *bool { return &f.on }
+
 // argMatchesOn is SigArgMatches for a test a dispatch decides by: a refusal
 // is reported to the host h, which raises it for the decision in flight
 // (NUR535), and is a no here, so the loop asking it goes on as it would.
-func argMatchesOn(h CollectHost, sig *Signature, idx int, v *Value) bool {
+func argMatchesOn(h any, sig *Signature, idx int, v *Value) bool {
 	matched, refused := sigArgMatchesR(sig, idx, v)
 	if refused {
 		refuseOn(h)
@@ -614,7 +636,15 @@ func rejectsTypeLiteral(v Value, expectedType *Type) bool {
 // path, where a raw Word can land at the sig position. For stack-only
 // matching the value is never a Word (stepWord has already resolved it),
 // so the branch falls through to the regular sigTypeMatches check.
+//
+// It is the lenient form: a test refused past MaxValueDepth answers false.
 func positionalMatch(values []Value, sig *Signature) bool {
+	return positionalMatchOn(nil, values, sig)
+}
+
+// positionalMatchOn is positionalMatch over the matcher host h, which a
+// test refused past MaxValueDepth is reported to (NUR535).
+func positionalMatchOn(h any, values []Value, sig *Signature) bool {
 	for i := 0; i < sig.TotalArgs(); i++ {
 		t := SigArgType(sig, i)
 		v := values[i]
@@ -637,7 +667,7 @@ func positionalMatch(values []Value, sig *Signature) bool {
 		if sig.QuoteArgs != nil && sig.QuoteArgs[i] && v.Carrier() && !IsConcrete(&v) && !v.Parent().ConformsTo(TAtom) {
 			return false
 		}
-		if !SigArgMatches(sig, i, &v) {
+		if !argMatchesOn(h, sig, i, &v) {
 			return false
 		}
 		// Reject type literals (Data==nil) for concrete Map/List
