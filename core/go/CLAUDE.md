@@ -880,7 +880,16 @@ no error (`Unify`, `UnifyR`, `TandValues`, a Behavior's `Match`) answer
 no and count it. The words whose answer IS a unification take the error
 — `unify`, `is`, `tand`, `tall`, `tor` over two complements (its answer
 is their intersection's complement), `case`, a typed `def`, `make`'s
-field checks, `set` on a class field, a generic's bound. A failure's path
+field checks, `set` on a class field, a generic's bound. So do the sites
+where a unification is one test among others and its answer is still the
+program's: a declared return asks its membership as `IsStrict` (Is with
+the refusal as an error) and its pattern as `UnifyExplain`, and so does a
+write into a typed container, a child class's field against its parent's
+and `TypeUtil.merge`'s fields. `is` compares what its unification handed
+back with the value through `UnifiedAsIsStrict`, which reads only what the
+unification rebuilt: a container handed back as it stands, at any level,
+is the value, unread, so a container that holds itself can be a member.
+Dispatch still reads a refusal as no match (NUR535). A failure's path
 keeps its outermost 64 segments (`withPath`): a path grown a segment at a
 time through ten thousand levels was a quadratic copy.
 
@@ -937,9 +946,8 @@ widget tree, a query's subject, a tensor's lists, a grammar's maps
 (`lang/go/modules/value_depth_walkers_test.go`). The formatter walks its
 tree on stacks of its own, and lays out no source nested past the
 parser's limit (`formatter.MaxNesting`), under a budget on the text a
-layout builds. The engine's re-run of a group at its close, and the
-sites where a unification is one test among others (dispatch, a declared
-return, a typed container's write), do not refuse yet; NUR535 lists what
+layout builds. The engine's re-run of a group at its close, and dispatch,
+where a refusal reads as no match, do not refuse yet; NUR535 lists what
 remains.
 
 ## Value's Method Surface Is Deliberately Tiny

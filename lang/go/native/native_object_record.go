@@ -1,6 +1,10 @@
 package native
 
-import "fmt"
+import (
+	"fmt"
+
+	core "github.com/boru-lang/boru/core/go"
+)
 
 // This file holds the record / object type-construction handlers.
 // They are not registered as words of their own — the `type`
@@ -135,8 +139,12 @@ func objectWithParentHandler(args []Value, _ map[string]Value, _ []Value, r *Reg
 		if !exists {
 			continue
 		}
-		_, ok := Unify(parentConstraint, childConstraint)
-		if !ok {
+		// A field nested past the depth bound has no answer: refused, not
+		// a field that cannot expand its parent's (NUR535).
+		if _, uerr := core.UnifyExplain(parentConstraint, childConstraint); uerr != nil {
+			if core.IsValueTooDeep(uerr) {
+				return nil, core.ValueTooDeep("refine")
+			}
 			return nil, fmt.Errorf("object: field %q in child type cannot expand parent type %s (child: %s, parent: %s)",
 				key, parentInfo.Name, childConstraint.String(), parentConstraint.String())
 		}

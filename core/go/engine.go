@@ -984,7 +984,8 @@ func (e *Engine) returnCountError(rc ReturnCheckInfo, expected, got int, values 
 // ends symmetrically: a predicate refine runs its predicate on the way out
 // (subset semantics), a bare refine stays nominal (newtype), and
 // builtins/objects are unchanged (v.Is ≡ v.Parent.ConformsTo on concrete
-// values). See design/REFINE-NEWTYPE-VS-SUBSET.10.md.
+// values). See design/REFINE-NEWTYPE-VS-SUBSET.10.md. It is asked as
+// IsStrict, so a pair nested past MaxValueDepth is refused, not answered no.
 func (e *Engine) validateReturnTypes(rc ReturnCheckInfo, results []Value, extra int) error {
 	return validateReturnTypesIn(e.Registry, rc, results, extra, e.effectiveSource())
 }
@@ -1013,7 +1014,14 @@ func validateReturnTypesIn(reg *Registry, rc ReturnCheckInfo, results []Value, e
 		if IsDynamic(&got) && reg != nil && reg.analysisActive() {
 			continue
 		}
-		if !got.Is(exp) {
+		// The membership and the pattern below are the check's answer: a
+		// pair nested past MaxValueDepth is refused, not a type error that
+		// names the marker on both sides (NUR535).
+		member, err := IsStrict(got, exp)
+		if err != nil {
+			return returnRefused(src, rc)
+		}
+		if !member {
 			return BuildReturnTypeError(src, rc.FuncName, k+1, exp, got, rc.Pos, rc.Decl)
 		}
 		// A declared return whose *Type degraded to Any carries its real
@@ -1025,7 +1033,10 @@ func validateReturnTypesIn(reg *Registry, rc ReturnCheckInfo, results []Value, e
 		// and renders as the declared union rather than as the useless
 		// "expected Any" the degraded type would produce.
 		if pat := rc.ReturnPattern(k); pat != nil {
-			if _, ok := Unify(*pat, got); !ok {
+			if _, uerr := UnifyExplain(*pat, got); uerr != nil {
+				if IsValueTooDeep(uerr) {
+					return returnRefused(src, rc)
+				}
 				return BuildReturnTypeError(src, rc.FuncName, k+1, pat, got, rc.Pos, rc.Decl)
 			}
 		}

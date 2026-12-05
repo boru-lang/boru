@@ -526,8 +526,13 @@ func d2AdoptTyped(r *Registry, container, v Value, word string) (Value, error) {
 	if !ok {
 		return v, nil
 	}
-	unified, uok := Unify(elem, v)
-	if !uok {
+	// The write is the unification's: a pair nested past the depth bound is
+	// refused, not a type error that names the marker on both sides (NUR535).
+	unified, uerr := core.UnifyExplain(elem, v)
+	if uerr != nil {
+		if core.IsValueTooDeep(uerr) {
+			return Value{}, core.ValueTooDeep(word)
+		}
 		return Value{}, r.BoruError("type_error",
 			fmt.Sprintf("%s: value %s does not conform to element type %s", word, v.String(), elem.String()),
 			word)
@@ -613,8 +618,11 @@ func d2ReTagContainer(r *Registry, typedSrc, result Value, word string) (Value, 
 	default:
 		return result, nil
 	}
-	unified, uok := Unify(constraint, result)
-	if !uok {
+	unified, uerr := core.UnifyExplain(constraint, result)
+	if uerr != nil {
+		if core.IsValueTooDeep(uerr) {
+			return Value{}, core.ValueTooDeep(word)
+		}
 		return Value{}, r.BoruError("type_error",
 			fmt.Sprintf("%s: a merged value does not conform to element type %s", word, elem.String()), word)
 	}

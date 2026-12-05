@@ -468,8 +468,13 @@ var typeModuleNatives = []native.NativeFunc{
 				for _, k := range bf.Keys() {
 					vb, _ := bf.Get(k)
 					if existing, ok := newFields.Get(k); ok {
-						unified, uok := core.Unify(existing, vb)
-						if !uok {
+						// Two fields nested past the depth bound have no
+						// meet: refused, not a pair that cannot unify (NUR535).
+						unified, uerr := core.UnifyExplain(existing, vb)
+						if uerr != nil {
+							if core.IsValueTooDeep(uerr) {
+								return nil, core.ValueTooDeep("merge")
+							}
 							return nil, r.BoruError("type_error",
 								fmt.Sprintf("TypeUtil.merge: field %q cannot unify (%s vs %s)", k, existing.String(), vb.String()), "merge")
 						}

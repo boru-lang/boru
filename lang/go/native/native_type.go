@@ -971,13 +971,11 @@ func isHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Valu
 	if !unified.Parent().Equal(resolved.Parent()) {
 		return []Value{NewBoolean(false)}, nil
 	}
-	// The unification handed back the very container: nothing narrowed or
-	// swapped it, so the value is a member as it stands — with nothing to
-	// compare, which a container that holds itself could not be.
-	if core.SameContainer(unified, resolved) {
-		return []Value{NewBoolean(true)}, nil
-	}
-	same, err := core.ValuesEqualStrict(unified, resolved)
+	// What the unification handed back as it stands — the very container,
+	// at any level — is the value, unread: nothing narrowed or swapped it.
+	// Only what it rebuilt is compared, so a container that holds itself is
+	// a member (`m is {:Any}`, NUR535).
+	same, err := core.UnifiedAsIsStrict(unified, resolved)
 	if err != nil {
 		return nil, err
 	}

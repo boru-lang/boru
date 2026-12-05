@@ -217,7 +217,7 @@ def x 1 for [0 10000] [ def x [x] ] x is x	true	…and so does `is`
 def x 1 for [0 10001] [ def x [x] ] x unify x	ERROR:the value nests deeper than 10000 levels	ONE LEVEL DEEPER the unification is refused
 def x 1 for [0 10001] [ def x [x] ] x is x	ERROR:the value nests deeper than 10000 levels	…and the membership with it
 def x 1 for [0 10001] [ def x [x] ] x is [:Integer]	false	a type the value fails at the first level decides there
-def x 1 for [0 10001] [ def x [x] ] x is [:Any]	ERROR:the value nests deeper than 10000 levels	`is` compares what the unification gave back with the value, and past the bound that comparison is refused
+def x 1 for [0 10001] [ def x [x] ] x is [:Any]	ERROR:the value nests deeper than 10000 levels	`is` compares what the unification rebuilt with the value, and a plain list is rebuilt at every level: past the bound that comparison is refused
 def m (flex {a:1}) m set 'self' m drop m unify m	ERROR:the value nests deeper than 10000 levels	a map that holds itself has no end to unify
 def m (flex {a:1}) m set 'self' m drop m is m	ERROR:the value nests deeper than 10000 levels	…so `is` does not say whether it is a member of itself
 def m (flex {a:1}) m set 'self' m drop m tand m	ERROR:the value nests deeper than 10000 levels	…`tand` finds no intersection with itself
@@ -226,6 +226,28 @@ def m (flex {a:1}) m set 'self' m drop case m [ m [ drop 1 ] [ drop 2 ] ]	ERROR:
 def m (flex {a:1}) m set 'self' m drop case m [ Integer [ drop 1 ] [ drop 2 ] ]	2	a clause the map fails at the first level is passed over
 def m (flex {a:1}) m set 'self' m drop m unify {a:1}	'~unify-fail' false	…a map of another size does not unify with it
 def m (flex {a:1}) m set 'self' m drop m is (tnot Integer)	true	…and it is no Integer
+def m (flex {a:1}) m set 'self' m drop m is {:Any}	true	…and it is a member of `{:Any}`: what the unification hands back as it stands is the value, unread
+def m (flex {a:1}) m set 'self' m drop [m] is [:Any]	true	…and a list of it is a member of `[:Any]`
+def m (flex {a:1}) m set 'self' m drop {k:m} is {:Any}	true	…and a map of it of `{:Any}`
+def m (flex {a:1}) m set 'self' m drop m is {:Integer}	false	…but not of `{:Integer}`: the map it holds under `self` is no integer
+
+# A unification that is one test among others refuses a pair it cannot
+# read to its end, as the words whose answer it is do: a declared return,
+# a write into a typed container, a child class's field against its
+# parent's, and `TypeUtil.merge`'s fields. (Until 2026-12-05 each read the
+# refusal as a no, and raised a type error that named the marker on both
+# sides.)
+def x 1 for [0 9999] [ def x [x] ] def T x def h fn [[] [T] [x]] size (h)	1	a declared return is a membership, read to its end: the type's body is a level, so a value nested 9,999 deep is at the bound
+def x 1 for [0 10001] [ def x [x] ] def T x def h fn [[] [T] [x]] size (h)	ERROR:the value nests deeper than 10000 levels	…and one past it is refused
+def T [[1]] def h fn [[] [T] [[[2]]]] h	ERROR:expected T, got List	…while a return that is no member is the type error it was
+def x 1 for [0 10000] [ def x [x] ] def T x def l:[:T] [] size (l push x)	1	a write into a typed list is a unification, read to its end at the bound
+def x 1 for [0 10001] [ def x [x] ] def T x def l:[:T] [] l push x	ERROR:the value nests deeper than 10000 levels	…and refused past it
+def x 1 for [0 10001] [ def x [x] ] def T x def m:{:T} {} m set 'k' x	ERROR:the value nests deeper than 10000 levels	…as a write into a typed map is
+def T [[1]] def l:[:T] [] l push [[2]]	ERROR:does not conform to element type	…while a value that does not conform is the type error it was
+def x 1 for [0 10002] [ def x [x] ] def z 1 for [0 10002] [ def z [z] ] def P class {a:x} def C refine P {a:z} 1	ERROR:the value nests deeper than 10000 levels	a child class's field against its parent's: a field's type written as a list is run, and is the list's one element, so two such lists built apart are refused a level deeper
+def P class {a:Integer} def C refine P {a:String} 1	ERROR:cannot expand parent type	…and a field that cannot expand its parent's is the error it was
+import "boru:type-util" def x 1 for [0 10002] [ def x [x] ] def z 1 for [0 10002] [ def z [z] ] (refine Record [a:x]) TypeUtil.merge (refine Record [a:z])	ERROR:the value nests deeper than 10000 levels	`TypeUtil.merge` refuses two such record fields
+import "boru:type-util" (refine Record [a:Integer]) TypeUtil.merge (refine Record [a:String])	ERROR:field "a" cannot unify	…and two that do not unify are the type error they were
 
 # The kernel's other walks of a value count on the same bound: the display
 # of a step's stack, a fn's record pattern, the captures of a fn's body, the

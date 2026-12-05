@@ -81,8 +81,28 @@ func ValuesEqualStrict(a, b Value) (bool, error) {
 	return w.endStrict(w.valuesEqual(a, b))
 }
 
+// UnifiedAsIsStrict is ValuesEqualStrict for what a unification handed back
+// and the value it was handed (`is`): a container it handed back as it
+// stands — the very container, at any level — is equal without being read,
+// so the comparison reads only what the unification rebuilt. A flex map that
+// holds itself is a member of `{:Any}` (`m is {:Any}`), where
+// ValuesEqualStrict would read it for ever and refuse it (NUR535). A plain
+// list comes back rebuilt at every level the prepass reaches
+// (resolveWordsDeep), so one nested past MaxValueDepth is still read, and
+// refused.
+func UnifiedAsIsStrict(unified, v Value) (bool, error) {
+	if SameContainer(unified, v) {
+		return true, nil
+	}
+	w := eqWalk{asIs: true}
+	return w.endStrict(w.valuesEqual(unified, v))
+}
+
 // valuesIn is valuesEqual for a pair one level down.
 func (w *eqWalk) valuesIn(a, b Value) bool {
+	if w.asIs && SameContainer(a, b) {
+		return true
+	}
 	if !w.enter() {
 		return false
 	}
@@ -322,7 +342,13 @@ func (w *eqWalk) mapsEqual(a, b ReadMap) bool {
 // body (deepEqual, valuesEqual, exactEqual). Every step answers false past
 // the limit, and an equality is a conjunction — each caller returns false
 // on a false — so the walk is over as soon as it is refused.
-type eqWalk struct{ depthWalk }
+//
+// asIs is UnifiedAsIsStrict's walk: a pair that is one container is equal
+// without being read.
+type eqWalk struct {
+	depthWalk
+	asIs bool
+}
 
 // end is the walk's answer where there is no error to return: a walk that
 // stopped at the limit established nothing, and is not an equality.

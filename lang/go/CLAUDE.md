@@ -1280,6 +1280,12 @@ Key patterns to follow:
   A word whose answer is a union (`tany`, `tpartial`) builds it with
   `SimplifyDisjunctAltsStrict`, which refuses two alternatives past the
   bound that it would otherwise keep both of, in the order given.
+  A unification that is one test among others is read the strict way
+  where its answer is still the program's: a write into a typed
+  container (`d2AdoptTyped`, `d2ReTagContainer`), a child class's field
+  against its parent's, `TypeUtil.merge`'s fields — `core.UnifyExplain`,
+  with `core.IsValueTooDeep` on its error — and `is`, which compares
+  what its unification handed back with `core.UnifiedAsIsStrict`.
   A spine down a list's first elements
   (`shape`, `rank`) is a nesting read by a loop, and counts; a chain is a
   loop that does not. A walk whose output grows with the square of the

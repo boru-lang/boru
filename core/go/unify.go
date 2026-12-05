@@ -237,6 +237,20 @@ func isR(v Value, t *Type, u *unifyChain) bool {
 	return v.Is(t)
 }
 
+// IsStrict is v.Is(t) with the refusal as an error: a kernel Behavior whose
+// Match recurses into the unifier (matchRoute) runs on a chain of its own,
+// and a pair nested past MaxValueDepth is the `evaluation_limit` refusal,
+// where Is answers false for it (NUR535). Any other Behavior is asked as
+// v.Is(t).
+func IsStrict(v Value, t *Type) (bool, error) {
+	var u unifyChain
+	matched := isR(v, t, &u)
+	if u.over {
+		return false, ValueTooDeep("")
+	}
+	return matched, nil
+}
+
 // IsDeclaredPredicateFn reports whether v is a fn value whose author
 // DECLARED it a membership test with `fnpred` — the one route into the
 // predicate-type branch (NUR099: the parameter-count route it replaced
@@ -744,7 +758,7 @@ func unifySameOrSubtypeAt(a, b Value, depth int) (Value, *UnifyError) {
 	// unification's answer, so a pair too deep to compare is refused,
 	// not "different".
 	if aType.Equal(bType) {
-		w := eqWalk{depthWalk{depth: depth}}
+		w := eqWalk{depthWalk: depthWalk{depth: depth}}
 		eq, err := w.endStrict(w.valuesEqual(a, b))
 		if err != nil {
 			return Value{}, unifyRefused(a, b)
