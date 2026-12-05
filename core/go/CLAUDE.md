@@ -235,8 +235,9 @@ Two things to know when touching the engine. **Per-dispatch engine state
 is shared with the region.** The dispatch holding the literal may be
 mid-match (a pattern evaluating a member, NUR235) or mid-collection, so
 the region sets aside what that dispatch keeps live — the resolved-stack
-scratch its match reads, the pattern-evaluation flags, the void-group and
-recovery-raw records, the StackForm recorder — and the TCO paren-depth
+scratch its match reads, the pattern-evaluation flags, the note of a
+refusal its match met, the void-group and recovery-raw records, the
+StackForm recorder — and the TCO paren-depth
 guard, which the region's own stepping does not need (`sealedHold`). A
 new engine-level scratch buffer or one-shot flag that a dispatch holds
 across its argument evaluation belongs in that hold. **The analysis pass
@@ -889,7 +890,18 @@ and `TypeUtil.merge`'s fields. `is` compares what its unification handed
 back with the value through `UnifiedAsIsStrict`, which reads only what the
 unification rebuilt: a container handed back as it stands, at any level,
 is the value, unread, so a container that holds itself can be a member.
-Dispatch still reads a refusal as no match (NUR535). A failure's path
+So does a dispatch's match: a signature's parameter type or pattern it
+cannot read to its end is reported to the engine (`sigArgMatchesR`,
+`refuseOn`), which raises the refusal at the word before it acts on a
+signature — the next signature is no answer, and a catch-all would take
+the value. A decision the match is for brackets it (`beginMatch`,
+`endMatch`), so a match nested in another keeps its own note, and the plan
+keeps apart the refusals of candidates its order rules out — those
+deferred behind a match already found, or behind a preferred one
+(`planRefusals`). A candidate's tests stop at the parameter they cannot
+read, so its refusal counts though another of its parameters might rule
+it out (NUR535, What remains). The plan walk's prune stays lenient: the
+match itself tests every candidate the prune dropped. A failure's path
 keeps its outermost 64 segments (`withPath`): a path grown a segment at a
 time through ten thousand levels was a quadratic copy.
 
@@ -946,9 +958,10 @@ widget tree, a query's subject, a tensor's lists, a grammar's maps
 (`lang/go/modules/value_depth_walkers_test.go`). The formatter walks its
 tree on stacks of its own, and lays out no source nested past the
 parser's limit (`formatter.MaxNesting`), under a budget on the text a
-layout builds. The engine's re-run of a group at its close, and dispatch,
-where a refusal reads as no match, do not refuse yet; NUR535 lists what
-remains.
+layout builds. The engine's re-run of a group at its close, and the seats
+on the matcher other than a dispatch's match — the probes of a parked
+word, a callback's choice of its signature, a call by name — where a
+refusal reads as no match, do not refuse yet; NUR535 lists what remains.
 
 ## Value's Method Surface Is Deliberately Tiny
 

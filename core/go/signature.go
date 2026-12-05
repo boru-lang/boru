@@ -373,8 +373,14 @@ func (w *depthWalk) sigTypeMatches(v *Value, t *Type) bool {
 		SetDynamic(&bound, false)
 		return !IsNeverShape(TandValues(bound, NewCarrier(t)))
 	}
-	if v.Is(t) {
+	// The membership test is a step of the walk (is): a type whose test
+	// reads into the value reads on the walk's count, and a refusal there
+	// ends the walk, which no arm below can answer.
+	if w.is(v, t) {
 		return true
+	}
+	if w.over {
+		return false
 	}
 	// Strict disjunct carrier (check mode only — runtime values are
 	// never carriers): matches iff EVERY alternative matches, so
@@ -486,11 +492,51 @@ func sigTypeMatchesAsType(v Value, t *Type) bool {
 // based on sig.TypeArgs[idx]. Use this at every call site that has
 // a *Signature in hand; bare sigTypeMatches stays for the
 // no-sig-context paths (carrier promotion, predicate sandbox).
+//
+// It is the lenient form: a test refused past MaxValueDepth answers no.
+// A dispatch deciding by the test asks sigArgMatchesR.
 func SigArgMatches(sig *Signature, idx int, v *Value) bool {
+	matched, _ := sigArgMatchesR(sig, idx, v)
+	return matched
+}
+
+// sigArgMatchesR is SigArgMatches with its refusal reported: refused is true
+// when the test met a value nested past MaxValueDepth, or a container that
+// holds itself, so its no is not an answer (NUR535). A dispatch raises the
+// refusal rather than try the next signature, which an `Any` overload would
+// take. A type-literal slot reads the value's tag and no deeper.
+func sigArgMatchesR(sig *Signature, idx int, v *Value) (matched, refused bool) {
 	if sig.TypeArgs != nil && sig.TypeArgs[idx] {
-		return sigTypeMatchesAsType(*v, SigArgType(sig, idx))
+		return sigTypeMatchesAsType(*v, SigArgType(sig, idx)), false
 	}
-	return SigTypeMatches(v, SigArgType(sig, idx))
+	var w depthWalk
+	matched = w.sigTypeMatches(v, SigArgType(sig, idx))
+	return matched && !w.over, w.over
+}
+
+// matchRefusalHost is a matcher host that raises a refusal its tests meet
+// (NUR535): the Engine, and the dispatch's patternDispatch over it. A test
+// refused sets the host's note; the decision the match is for reads it
+// (beginMatch, endMatch), and a plan keeps apart the refusals of the
+// candidates it could not have taken (planRefusals).
+type matchRefusalHost interface{ refusalNote() *bool }
+
+// refuseOn reports a test's refusal to the host h, when h raises one.
+func refuseOn(h any) {
+	if rh, ok := h.(matchRefusalHost); ok {
+		*rh.refusalNote() = true
+	}
+}
+
+// argMatchesOn is SigArgMatches for a test a dispatch decides by: a refusal
+// is reported to the host h, which raises it for the decision in flight
+// (NUR535), and is a no here, so the loop asking it goes on as it would.
+func argMatchesOn(h CollectHost, sig *Signature, idx int, v *Value) bool {
+	matched, refused := sigArgMatchesR(sig, idx, v)
+	if refused {
+		refuseOn(h)
+	}
+	return matched
 }
 
 // rejectsTypeLiteral reports whether a value with Data==nil should be

@@ -131,6 +131,11 @@ func PlanMatch(h CollectHost, win *Tape, reg *Registry, fn *FnDefInfo, w WordInf
 	// stack-matched args. Filled into the tail region of intBuf.
 	resolvedIdx := resolvedIndicesBeforeInto(win, pointer, intBuf[maxSigArgs+nDefer:maxSigArgs+nDefer], nStack)
 
+	// A test a candidate asks may be refused past MaxValueDepth (NUR535):
+	// the refusals of candidates the plan could not have taken are kept
+	// apart from those it raises.
+	refusals := newPlanRefusals(h)
+
 	// ── 0.1: one outer loop over sorted signatures ───────────────
 	for si := range fn.Signatures {
 		sig := &fn.Signatures[si]
@@ -152,6 +157,7 @@ func PlanMatch(h CollectHost, win *Tape, reg *Registry, fn *FnDefInfo, w WordInf
 		// Check if this is a preferred (/q at arg[0]) signature.
 		isPreferred := preferWordSig && nArgs > 0 &&
 			sig.QuoteArgs != nil && sig.QuoteArgs[0]
+		refusals.candidate(preferWordSig, isPreferred, haveDeferred)
 
 		// Effective forward limit for this match attempt — the same
 		// predicate the phase-1 plan walk uses (see effectiveForwardLimit).
@@ -199,7 +205,7 @@ func PlanMatch(h CollectHost, win *Tape, reg *Registry, fn *FnDefInfo, w WordInf
 				canStack := true
 				for j := 0; j < remaining; j++ {
 					stackVal := &resolved[len(resolved)-1-j]
-					if !SigArgMatches(sig, fwd+j, stackVal) {
+					if !argMatchesOn(h, sig, fwd+j, stackVal) {
 						canStack = false
 						break
 					}
@@ -281,7 +287,7 @@ func PlanMatch(h CollectHost, win *Tape, reg *Registry, fn *FnDefInfo, w WordInf
 				allMatch = false
 				break
 			}
-			if !SigArgMatches(sig, sigIdx, stackVal) {
+			if !argMatchesOn(h, sig, sigIdx, stackVal) {
 				allMatch = false
 				break
 			}
@@ -314,6 +320,9 @@ func PlanMatch(h CollectHost, win *Tape, reg *Registry, fn *FnDefInfo, w WordInf
 		return sig, positions, specAt
 	}
 
+	// The plan takes the deferred match, a fallback, or nothing.
+	refusals.settle()
+
 	// Return deferred non-preferred match if one was found.
 	if haveDeferred {
 		return bestDeferred.sig, bestDeferred.positions, bestDeferred.specAt
@@ -331,4 +340,70 @@ func PlanMatch(h CollectHost, win *Tape, reg *Registry, fn *FnDefInfo, w WordInf
 	}
 
 	return nil, nil, -1
+}
+
+// planRefusals keeps the refusals a plan's candidates meet past
+// MaxValueDepth (NUR535) apart by whether the plan's order lets them bear
+// on the signature it takes. A candidate is decisive where the plan takes
+// the first that matches: a refusal of its tests sets the host's note as
+// it is met. (The tests stop at the parameter they cannot read, so the
+// note is set though another parameter might rule the candidate out:
+// NUR535, What remains.) Where a word follows the call
+// (preferWordSig), a candidate without the /q head is deferred instead:
+// the plan takes the first deferred match only when no preferred candidate
+// matches. A deferred candidate's refusal is noted apart while it is
+// tested, and set on the host's note only where the plan takes the
+// deferred match, a fallback or nothing — and then only one met before
+// the deferred match was found, for a candidate after it could not have
+// been taken.
+type planRefusals struct {
+	note     *bool // the host's note; nil where the host raises no refusal
+	open     bool  // a deferred candidate's tests are under way
+	held     bool  // the host's note, set aside while they are
+	counted  bool  // that candidate was reached before a deferred match was found
+	deferred bool  // a deferred candidate's refusal that bears on the deferred match
+}
+
+// newPlanRefusals is a plan's record of its refusals, over the note of the
+// host h.
+func newPlanRefusals(h CollectHost) planRefusals {
+	var p planRefusals
+	if rh, ok := h.(matchRefusalHost); ok {
+		p.note = rh.refusalNote()
+	}
+	return p
+}
+
+// candidate starts a candidate's tests, and ends the deferred candidate's
+// before it: a deferred one — a word follows, and the candidate is not
+// preferred — is noted apart.
+func (p *planRefusals) candidate(preferWordSig, isPreferred, haveDeferred bool) {
+	p.close()
+	if p.note == nil || !preferWordSig || isPreferred {
+		return
+	}
+	p.open, p.counted = true, !haveDeferred
+	p.held, *p.note = *p.note, false
+}
+
+// close ends a deferred candidate's tests: its refusal is kept when the
+// candidate was reached before a deferred match was found, and the host's
+// note is handed back.
+func (p *planRefusals) close() {
+	if !p.open {
+		return
+	}
+	p.open = false
+	p.deferred = p.deferred || (*p.note && p.counted)
+	*p.note = p.held
+}
+
+// settle is the plan's end where it takes the deferred match, a fallback
+// or nothing: the deferred candidates' refusals that bear on it are set on
+// the host's note.
+func (p *planRefusals) settle() {
+	p.close()
+	if p.deferred {
+		*p.note = true
+	}
 }

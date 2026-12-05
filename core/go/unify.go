@@ -251,6 +251,28 @@ func IsStrict(v Value, t *Type) (bool, error) {
 	return matched, nil
 }
 
+// is is v.Is(t) as a step of the walk w: a Behavior whose Match recurses
+// into the unifier (matchRoute) reads on a chain continued from w's depth,
+// and a refusal there, counted once, stops w (NUR535). Any other Behavior
+// is asked as v.Is(t).
+func (w *depthWalk) is(v *Value, t *Type) bool {
+	// A Behavior whose Match is the default reads the tag and no deeper:
+	// it is asked in place, as Is asks it, and the route is not looked up —
+	// the common case of every signature test a dispatch makes.
+	if t != nil {
+		if _, plain := t.Behavior().(defaultMatcher); plain {
+			return defaultMatch(v, t)
+		}
+	}
+	u := unifyChain{depthWalk: depthWalk{depth: w.depth}}
+	matched := isR(*v, t, &u)
+	if u.over {
+		w.stop()
+		return false
+	}
+	return matched
+}
+
 // IsDeclaredPredicateFn reports whether v is a fn value whose author
 // DECLARED it a membership test with `fnpred` — the one route into the
 // predicate-type branch (NUR099: the parameter-count route it replaced

@@ -178,6 +178,18 @@ type Engine struct {
 	patternEvalMake bool
 	patternEvalDid  bool
 	patternEvalErr  error
+	// matchRefused notes that a test a dispatch's match asked — a
+	// parameter's type, a pattern — was refused past MaxValueDepth, so its
+	// no is no answer (NUR535). The matcher sets it through its host
+	// (refusalNote); the decision the match is for raises it before acting
+	// on what the match chose, because the signature it would take next —
+	// an `Any` overload — may be one the refused test was there to keep the
+	// value from. Each decision sets the note aside for its own match and
+	// hands it back (beginMatch, endMatch), so a match nested in another —
+	// a group a pattern operand's evaluation dispatches — keeps its own;
+	// and a plan keeps apart the refusals of the candidates it could not
+	// have taken (planRefusals).
+	matchRefused bool
 	// startAt is a one-shot start offset for the next Run: the leading
 	// startAt input values are RESOLVED arguments (a callback's inputs, a
 	// fn call's unnamed args) and enter as stack data below the pointer,
@@ -3997,8 +4009,15 @@ func (e *Engine) stepLiteral() error {
 	// the collection kernel (collect_kernel.go); the three non-collect
 	// verdicts are DISPATCHES, and dispatching stays here with the host.
 	// The kernel's own in-place edits — the /q Word→Atom conversion, the
-	// `/v` marker consumption — are read back off the tape below.
-	switch CollectArrival(e, fwd, valIdx) {
+	// `/v` marker consumption — are read back off the tape below. A slot
+	// test refused past MaxValueDepth is no verdict: the value may fill the
+	// slot or end the collection, and only the test could tell (NUR535).
+	held := e.beginMatch()
+	verdict := CollectArrival(e, fwd, valIdx)
+	if e.endMatch(held) {
+		return e.matchRefusedAt(fwd.FuncName, funcIdx)
+	}
+	switch verdict {
 	case ArrivalDispatchFn:
 		return e.execFnDefLiteral(valIdx)
 	case ArrivalBarrierClose:
@@ -8584,17 +8603,50 @@ func (e *Engine) MatchSignature(fn *FnDefInfo, w WordInfo, resolved []Value) (*S
 func (e *Engine) matchForDispatch(fn *FnDefInfo, w WordInfo) (sig *Signature, positions []int, specAt int, resolved []Value, abandon bool, err error) {
 	resolved = e.EffectiveResolved()
 	e.patternEvalMake, e.patternEvalDid = w.Name == "make", false
+	held := e.beginMatch()
 	sig, positions, specAt = e.matchSignatureDispatching(fn, w, resolved)
-	if sig == nil && fn.HasForwardSigs() && !w.ForceStack && !e.patternEvalAbandoned() {
+	if sig == nil && fn.HasForwardSigs() && !w.ForceStack && !e.patternEvalAbandoned() && !e.matchRefused {
 		wDeep := w
 		wDeep.ForceStack = true
 		sig, positions, specAt = e.matchSignatureDispatching(fn, wDeep, e.patternResolved(resolved))
 	}
+	refused := e.endMatch(held)
 	if e.patternEvalAbandoned() {
 		err, e.patternEvalErr = e.patternEvalErr, nil
 		return nil, nil, 0, nil, true, err
 	}
+	// A candidate's test was refused past MaxValueDepth: the signature the
+	// match went on to take, or its no match, is no answer (NUR535).
+	if refused {
+		return nil, nil, 0, nil, true, e.matchRefusedAt(w.Name, e.Pointer)
+	}
 	return sig, positions, specAt, e.patternResolved(resolved), false, nil
+}
+
+// matchRefusedAt is the refusal a dispatch's match met (NUR535), placed at
+// the dispatching word's token, tape index at.
+func (e *Engine) matchRefusedAt(word string, at int) *BoruError {
+	r := ValueTooDeep(word)
+	return makeBoruErrorAt(r.Code, r.Detail, word, e.effectiveSource(), r.Hint, derefPos(posOf(e.Tape.Ref(at))))
+}
+
+// refusalNote is the Engine's seat on a refusal its matcher meets: the note
+// a test the match in flight asked sets when it is refused past
+// MaxValueDepth (NUR535).
+func (e *Engine) refusalNote() *bool { return &e.matchRefused }
+
+// beginMatch starts a decision's match: it sets aside the refusal note the
+// enclosing decision holds, for endMatch to hand back.
+func (e *Engine) beginMatch() (held bool) {
+	held, e.matchRefused = e.matchRefused, false
+	return held
+}
+
+// endMatch ends a decision's match: it reports whether a test the match
+// asked was refused, and hands back the note the enclosing decision held.
+func (e *Engine) endMatch(held bool) (refused bool) {
+	refused, e.matchRefused = e.matchRefused, held
+	return refused
 }
 
 // patternResolved is resolved, re-read when a pattern operand's evaluation
