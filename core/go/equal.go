@@ -355,10 +355,11 @@ type eqWalk struct {
 func (w *eqWalk) end(equal bool) bool { return equal && !w.over }
 
 // endStrict is the walk's answer where there is: a walk that stopped is the
-// error.
+// error — its own, or the refusal a render it fell to carried
+// (depthWalk.refused).
 func (w *eqWalk) endStrict(equal bool) (bool, error) {
 	if w.over {
-		return false, ValueTooDeep("")
+		return false, w.refused("")
 	}
 	return equal, nil
 }
@@ -371,7 +372,7 @@ func (w *eqWalk) sameString(a, b Value) bool {
 	r := renderWithin(&w.depthWalk)
 	as, bs := r.strBody(a), r.strBody(b)
 	if r.over {
-		w.stop()
+		w.stopAs(&r.depthWalk)
 		return false
 	}
 	return as == bs
@@ -385,7 +386,7 @@ func (w *eqWalk) samePayloadRender(a, b Payload) bool {
 	r := renderWithin(&w.depthWalk)
 	as, bs := r.payloadText(a), r.payloadText(b)
 	if r.over {
-		w.stop()
+		w.stopAs(&r.depthWalk)
 		return false
 	}
 	return as == bs

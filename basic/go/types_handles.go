@@ -72,13 +72,14 @@ type PatrunBehavior struct{}
 func (PatrunBehavior) Match(v Value, t *Type) bool { return core.DefaultBehavior.Match(v, t) }
 func (PatrunBehavior) Equal(a, b Value) bool       { return core.DefaultBehavior.Equal(a, b) }
 
-// Format is FormatWalk on a walk started at v: past core.MaxValueDepth the
-// text is the marker for the whole value.
+// Format is FormatWalk on a walk started at v: past core.MaxValueDepth, or
+// where a rule value's render met another limit, the text is the marker for
+// the whole value (ValueWalk.Marker).
 func (pb PatrunBehavior) Format(v Value) string {
 	var w ValueWalk
 	s := pb.FormatWalk(&w, v)
 	if w.Over() {
-		return core.ValueTooDeepText()
+		return w.Marker()
 	}
 	return s
 }

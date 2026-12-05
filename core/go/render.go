@@ -18,20 +18,20 @@ import "strings"
 type render struct{ depthWalk }
 
 // end is the walk's result where there is no error to return: s, or the
-// marker for a walk that stopped at the limit — what it built is not the
-// value, and is dropped.
+// marker for a walk that stopped — what it built is not the value, and is
+// dropped.
 func (w *render) end(s string) string {
 	if w.over {
-		return valueTooDeepText
+		return w.marker()
 	}
 	return s
 }
 
 // endStrict is the walk's result where there is: a walk that stopped is the
-// error.
+// error — its own, or the refusal it carried (depthWalk.refused).
 func (w *render) endStrict(s string) (string, error) {
 	if w.over {
-		return "", ValueTooDeep("")
+		return "", w.refused("")
 	}
 	return s, nil
 }
@@ -181,9 +181,10 @@ func (w *render) strBy(b TypeBehavior, v Value) string {
 // leafText is v's text from a Behavior no route reads: its own Format,
 // called as it is. One whose Format renders values v holds says so
 // (WalkFormatter), and renders them on the walk's count. One whose Format
-// runs code that can be refused at the bound says so (StrictFormatter), and
+// runs code that can be refused at a limit says so (StrictFormatter), and
 // the refusal stops the walk — the text Format would give in its place is
-// not the value's.
+// not the value's. The nesting count's refusal is carried, and the walk is
+// refused with it (depthWalk.stopOn).
 func (w *render) leafText(b TypeBehavior, v Value) string {
 	if wf, ok := b.(WalkFormatter); ok {
 		return w.walkText(func(vw *ValueWalk) string { return wf.FormatWalk(vw, v) })
@@ -191,7 +192,7 @@ func (w *render) leafText(b TypeBehavior, v Value) string {
 	if sf, ok := b.(StrictFormatter); ok {
 		s, err := sf.FormatStrict(v)
 		if err != nil {
-			w.stop()
+			w.stopOn(err)
 			return ""
 		}
 		return s

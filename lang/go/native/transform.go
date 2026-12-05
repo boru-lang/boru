@@ -78,7 +78,7 @@ func valueToAny(v Value) any {
 	w := &valueWalk{}
 	out := w.toAny(v)
 	if w.Over() {
-		return core.ValueTooDeepText()
+		return w.Marker()
 	}
 	return out
 }

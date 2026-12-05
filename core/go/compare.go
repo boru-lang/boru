@@ -63,7 +63,7 @@ func (w *depthWalk) compareBy(c Comparer, a, b Value) (int, error) {
 	vw := w.valueWalk()
 	n, err := wc.CompareWalk(&vw, a, b)
 	if w.carry(&vw) {
-		return 0, ValueTooDeep("")
+		return 0, w.refused("")
 	}
 	return n, err
 }

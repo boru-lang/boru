@@ -100,12 +100,13 @@ func (w *cmpWalk) compareStructural(a, b Value) (int, error) {
 // compareCanon orders two values by their canonical rendering, rendered on
 // from the depth the walk has reached (renderWithin). A value nested past
 // MaxValueDepth has none — only the marker every such value shares, which
-// would order two different values as one — so the ordering is refused.
+// would order two different values as one — so the ordering is refused, as
+// it is with the refusal a canon body's run met (depthWalk.refused).
 func (w *cmpWalk) compareCanon(a, b Value) (int, error) {
 	r := renderWithin(&w.depthWalk)
 	ac, bc := r.canonBody(a), r.canonBody(b)
 	if r.over {
-		return 0, ValueTooDeep("")
+		return 0, r.refused("")
 	}
 	return strings.Compare(ac, bc), nil
 }

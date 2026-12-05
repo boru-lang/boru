@@ -35,13 +35,9 @@ import (
 type valueWalk struct{ core.ValueWalk }
 
 // refused is the walk's refusal for word as an error: nil while it has not
-// stopped.
-func (w *valueWalk) refused(word string) error {
-	if w.Over() {
-		return core.ValueTooDeep(word)
-	}
-	return nil
-}
+// stopped, and the refusal it carried where a render it made stopped on one
+// — a canon body the nesting count refused (core.ValueWalk.Refused, NUR551).
+func (w *valueWalk) refused(word string) error { return w.Refused(word) }
 
 // wordErr is err as word's error, wrapped with the word's name — except the
 // refusal of a value past the bound, which goes up as it is: the engine

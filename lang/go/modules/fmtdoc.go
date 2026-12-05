@@ -62,7 +62,7 @@ func buildDoc(w *core.ValueWalk, v native.Value) (formatter.Doc, error) {
 	if merr != nil {
 		got := w.Text(v)
 		if w.Over() {
-			return nil, core.ValueTooDeep("Fmt.render")
+			return nil, w.Refused("Fmt.render")
 		}
 		return nil, stdfmt.Errorf("fmt render: expected a string or a doc map, got %s", got)
 	}
