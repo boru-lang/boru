@@ -506,12 +506,23 @@ func invokeHandler(r *Registry, state Value, req Value, handler Value, rest []ch
 	// run, or fresh on an idle actor registry) and falls back to CallBoru — the
 	// interpreter — for a body that didn't compile (e.g. one that calls `prior`).
 	priorFn := makePriorFn(r, state, rest)
+	// A test either match could not read to its end is refused at `call`
+	// (NUR535): a refused [req state prior] signature is no reason to try
+	// the [req state] ones, which may be the catch-all it was there to keep
+	// the request from.
 	args3 := []Value{req, state, priorFn}
-	if sig := MatchFnSig(handler, args3); sig != nil {
+	sig, err := MatchFnSigStrict(handler, args3, "call")
+	if err != nil {
+		return nil, err
+	}
+	if sig != nil {
 		return core.InvokeCallbackFn(r, fnInfo, sig, args3)
 	}
 	args2 := []Value{req, state}
-	if sig := MatchFnSig(handler, args2); sig != nil {
+	if sig, err = MatchFnSigStrict(handler, args2, "call"); err != nil {
+		return nil, err
+	}
+	if sig != nil {
 		return core.InvokeCallbackFn(r, fnInfo, sig, args2)
 	}
 	return nil, r.BoruErrorHint("service_error",

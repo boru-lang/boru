@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	core "github.com/boru-lang/boru/core/go"
 	voxgigstruct "github.com/voxgig/struct/go"
 )
 
@@ -69,12 +70,23 @@ func makeWalkApply(cb Value, r *Registry, callErr *error) func(*string, any, any
 
 		v, err := w9WalkAnyToValue(val)
 		if err != nil {
+			// A node a callback's answer made deeper than the bound has no
+			// value to hand the next callback: its print would be an answer
+			// made up in its place, which a callback could keep (NUR535).
+			if core.IsValueTooDeep(err) {
+				*callErr = err
+				return val
+			}
 			v = NewString(fmt.Sprintf("%v", val))
 		}
 		leaf.Set("value", v)
 
 		cbArgs := []Value{NewMap(leaf)}
-		cbSig := MatchFnSig(cb, cbArgs)
+		cbSig, err := MatchFnSigStrict(cb, cbArgs, "walk")
+		if err != nil {
+			*callErr = err
+			return val
+		}
 		if cbSig == nil {
 			// A BoruError, not a bare fmt.Errorf (NUR164): a non-Boru error
 			// off the VM reads as an internal bail and re-runs the interpreter.
@@ -120,12 +132,12 @@ func walkBeforeHandler(args []Value, ctx map[string]Value, stack []Value, r *Reg
 	result := voxgigstruct.Walk(data, beforeApply)
 
 	if callErr != nil {
-		return nil, fmt.Errorf("walk: before callback error: %w", callErr)
+		return nil, wordErr("walk: before callback error", callErr)
 	}
 
 	resultVal, err := w9WalkAnyToValue(result)
 	if err != nil {
-		return nil, fmt.Errorf("walk: error converting result: %w", err)
+		return nil, wordErr("walk: error converting result", err)
 	}
 	return []Value{resultVal}, nil
 }
@@ -148,12 +160,12 @@ func walkBeforeAfterHandler(args []Value, ctx map[string]Value, stack []Value, r
 	result := voxgigstruct.Walk(data, beforeApply, afterApply)
 
 	if callErr != nil {
-		return nil, fmt.Errorf("walk: callback error: %w", callErr)
+		return nil, wordErr("walk: callback error", callErr)
 	}
 
 	resultVal, err := w9WalkAnyToValue(result)
 	if err != nil {
-		return nil, fmt.Errorf("walk: error converting result: %w", err)
+		return nil, wordErr("walk: error converting result", err)
 	}
 	return []Value{resultVal}, nil
 }

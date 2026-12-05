@@ -1286,6 +1286,14 @@ Key patterns to follow:
   against its parent's, `TypeUtil.merge`'s fields — `core.UnifyExplain`,
   with `core.IsValueTooDeep` on its error — and `is`, which compares
   what its unification handed back with `core.UnifiedAsIsStrict`.
+  A word that applies a function value — a callback, a hook, a handler, a
+  codec — chooses the signature it runs with `MatchFnSigStrict(fn, args,
+  word)` and returns its error as it is: a refused test of a signature
+  tried first is no answer, since the catch-all after it would take the
+  value. `MatchFnSig`, with no error to return, answers no signature for
+  one (it fails closed). Work applied off the program's goroutine — a
+  connection's handler, a server session's codec — logs the refusal and
+  drops the work, as it logs a handler's error.
   A spine down a list's first elements
   (`shape`, `rank`) is a nesting read by a loop, and counts; a chain is a
   loop that does not. A walk whose output grows with the square of the

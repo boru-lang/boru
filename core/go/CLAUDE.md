@@ -911,7 +911,16 @@ brackets the walk — and a completed value call's widening
 (`fnValueWouldWiden`). A probe that asks whether any signature claims a
 token refuses only where none claims it. A seat with no engine behind it
 notes a refusal on a `refusalFlag`: `MatchSignature` answers no match,
-and `Registry.MatchStrict` returns the refusal as an error. A failure's path
+and `Registry.MatchStrict` returns the refusal as an error. A matcher host
+is told apart by its type (`refusalNoteOf`: the engine, the dispatch's
+pattern host over it, a `refusalFlag`), never through an interface, which
+would move every caller's flag to the heap. A word that applies a function
+value — a callback, a hook, a handler — chooses the signature it runs by
+the same match: `MatchFnSig` fails closed, answering no signature for a
+refusal, and `MatchFnSigStrict(fn, args, word)` returns the refusal as an
+error the word raises; a predicate is applied the same way
+(`RunPredicate`), and `is` asks a predicate type's membership as
+`IsStrict`. A failure's path
 keeps its outermost 64 segments (`withPath`): a path grown a segment at a
 time through ten thousand levels was a quadratic copy.
 
@@ -968,9 +977,8 @@ widget tree, a query's subject, a tensor's lists, a grammar's maps
 (`lang/go/modules/value_depth_walkers_test.go`). The formatter walks its
 tree on stacks of its own, and lays out no source nested past the
 parser's limit (`formatter.MaxNesting`), under a budget on the text a
-layout builds. The engine's re-run of a group at its close, and a
-callback's choice of its signature (`MatchFnSig`), where a refusal reads
-as no match, do not refuse yet; NUR535 lists what remains.
+layout builds. The engine's re-run of a group at its close does not
+refuse yet; NUR535 lists what remains.
 
 ## Value's Method Surface Is Deliberately Tiny
 

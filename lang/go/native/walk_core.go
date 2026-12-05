@@ -162,13 +162,16 @@ func callWalkHook(r *Registry, h walkHook, arg Value) error {
 		return nil
 	}
 	if h.lambda {
-		sig := MatchFnSig(h.fn, []Value{arg})
+		sig, err := MatchFnSigStrict(h.fn, []Value{arg}, "walk")
+		if err != nil {
+			return err
+		}
 		if sig == nil {
 			return r.BoruError("walk_error", "walk: no matching hook signature", "walk")
 		}
 		// InvokeCallbackFn, not r.CallBoru: a hook lambda written in another module
 		// resolves its free words THERE (design/FUNCTION-VALUE-SCOPE.0.md).
-		_, err := InvokeCallbackFn(r, h.fnDef, sig, []Value{arg})
+		_, err = InvokeCallbackFn(r, h.fnDef, sig, []Value{arg})
 		return err
 	}
 	_, _, err := runQuotationBody(r, h.tokens, []Value{arg})

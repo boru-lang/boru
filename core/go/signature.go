@@ -524,31 +524,44 @@ func sigArgMatchesR(sig *Signature, idx int, v *Value) (matched, refused bool) {
 	return matched && !w.over, w.over
 }
 
-// matchRefusalHost is a matcher host that raises a refusal its tests meet
-// (NUR535): the Engine, and the dispatch's patternDispatch over it. A test
-// refused sets the host's note; the decision the match is for reads it
-// (beginMatch, endMatch), and a plan keeps apart the refusals of the
-// candidates it could not have taken (planRefusals).
-type matchRefusalHost interface{ refusalNote() *bool }
+// refusalNoteOf is the note of a matcher host that raises a refusal its
+// tests meet (NUR535), or nil for a host that raises none — nil among them,
+// the lenient form. A test refused sets the note; the decision the match is
+// for reads it (beginMatch, endMatch), and a plan keeps apart the refusals
+// of the candidates it could not have taken (planRefusals). The hosts are
+// the Engine, the dispatch's patternDispatch over it, and a refusalFlag.
+// They are told apart by their types, not through a method an interface
+// calls: escape analysis cannot see into a call through an interface, so
+// a refusalFlag on the Go stack would move to the heap at every match.
+func refusalNoteOf(h any) *bool {
+	switch h := h.(type) {
+	case *Engine:
+		return &h.matchRefused
+	case patternDispatch:
+		return &h.matchRefused
+	case *refusalFlag:
+		return &h.on
+	}
+	return nil
+}
 
 // refuseOn reports a test's refusal to the host h, when h raises one.
 func refuseOn(h any) {
-	if rh, ok := h.(matchRefusalHost); ok {
-		*rh.refusalNote() = true
+	if note := refusalNoteOf(h); note != nil {
+		*note = true
 	}
 }
 
 // noted reports whether a refusal has been reported to the host h.
 func noted(h any) bool {
-	rh, ok := h.(matchRefusalHost)
-	return ok && *rh.refusalNote()
+	note := refusalNoteOf(h)
+	return note != nil && *note
 }
 
 // refusalFlag is a matcher host that only notes a refusal: the seat of a
-// decision with no engine behind it (MatchSignature, Registry.MatchStrict).
+// decision with no engine behind it (MatchSignature, Registry.MatchStrict,
+// MatchFnSigStrict).
 type refusalFlag struct{ on bool }
-
-func (f *refusalFlag) refusalNote() *bool { return &f.on }
 
 // argMatchesOn is SigArgMatches for a test a dispatch decides by: a refusal
 // is reported to the host h, which raises it for the decision in flight

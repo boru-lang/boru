@@ -375,7 +375,10 @@ func (d *tuiDriver) applyUpdate(state, msg native.Value) (native.Value, bool, er
 	if d.app.isService {
 		return d.applyServiceUpdate(msg)
 	}
-	sig := native.MatchFnSig(d.app.update, []native.Value{state, msg})
+	sig, err := native.MatchFnSigStrict(d.app.update, []native.Value{state, msg}, "run")
+	if err != nil {
+		return native.Value{}, false, err
+	}
 	if sig == nil {
 		return native.Value{}, false, d.reg.BoruError("tui_error", "run: update does not accept (state, event)", "run")
 	}
@@ -418,7 +421,10 @@ func (d *tuiDriver) applyServiceUpdate(msg native.Value) (native.Value, bool, er
 }
 
 func (d *tuiDriver) render(state native.Value) error {
-	sig := native.MatchFnSig(d.app.view, []native.Value{state})
+	sig, err := native.MatchFnSigStrict(d.app.view, []native.Value{state}, "run")
+	if err != nil {
+		return err
+	}
 	if sig == nil {
 		return d.reg.BoruError("tui_error", "run: view does not accept the state", "run")
 	}

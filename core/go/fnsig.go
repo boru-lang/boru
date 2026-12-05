@@ -203,7 +203,34 @@ func fnDefHasSigR(fnDef *FnDefInfo, want FnSigSpec, u *unifyChain) bool {
 // A value with no FnDefInfo payload — a fn-typed CARRIER, a closure — has no
 // own signatures to consult and answers nil, so a caller must treat nil as "no
 // opinion" unless it has already established that the value carries sigs.
+//
+// It answers nil as well where a test of a signature tried before the first
+// that admits args was refused past MaxValueDepth (NUR535): the refused
+// signature might have been the one, so no later one is an answer — a
+// catch-all after it would take the value. MatchFnSigStrict tells the two
+// apart.
 func MatchFnSig(fn Value, args []Value) *FnSig {
+	var note refusalFlag
+	return matchFnSigOn(&note, fn, args)
+}
+
+// MatchFnSigStrict is MatchFnSig with its refusal as an error: a test of a
+// signature tried before the first that admits args, met by a value nested
+// past MaxValueDepth or a container that holds itself, is ValueTooDeep at
+// word, the word that calls the function (NUR535). A function no signature
+// of which admits args answers nil and no error, as MatchFnSig does.
+func MatchFnSigStrict(fn Value, args []Value, word string) (*FnSig, error) {
+	var note refusalFlag
+	sig := matchFnSigOn(&note, fn, args)
+	if note.on {
+		return nil, ValueTooDeep(word)
+	}
+	return sig, nil
+}
+
+// matchFnSigOn is MatchFnSig over the matcher host h. A test refused past
+// MaxValueDepth is reported to h, and the match stops there and answers nil.
+func matchFnSigOn(h any, fn Value, args []Value) *FnSig {
 	fnDef, ok := fn.Data().(*FnDefInfo)
 	if !ok {
 		return nil
@@ -214,36 +241,41 @@ func MatchFnSig(fn Value, args []Value) *FnSig {
 		if len(sig.Params) != len(args) {
 			continue
 		}
-		match := true
-		for j, p := range sig.Params {
-			// The matcher's own per-slot rule (stackSlotAdmits): a bare
-			// type node's Parent is its SUPERTYPE, so the ConformsTo this
-			// used to ask refused `Integer` at a `t:Type` slot the
-			// interpreter's dispatch fills, and a type literal at a
-			// concrete slot is refused by the rule, not by accident (NUR248).
-			if !stackSlotAdmits(sig, j, args[j]) {
-				match = false
-				break
-			}
-			if p.Pattern != nil && !p.Pattern.Carrier() {
-				pat := *p.Pattern
-				if pat.Parent().Equal(TMap) && args[j].Parent().Equal(TMap) &&
-					pat.Data() != nil && args[j].Data() != nil {
-					if !OpenUnifyMap(pat, args[j]) {
-						match = false
-						break
-					}
-				} else {
-					if _, uOk := Unify(args[j], pat); !uOk {
-						match = false
-						break
-					}
-				}
-			}
-		}
-		if match {
+		if fnSigAdmitsOn(h, sig, args) {
 			return sig
+		}
+		if noted(h) {
+			return nil
 		}
 	}
 	return nil
+}
+
+// fnSigAdmitsOn reports whether sig's params admit args, pairwise in sig
+// order. Its tests stop at the first parameter that fails or cannot be
+// read; a test refused past MaxValueDepth is reported to h (NUR535).
+func fnSigAdmitsOn(h any, sig *FnSig, args []Value) bool {
+	for j, p := range sig.Params {
+		// The matcher's own per-slot rule (stackSlotAdmitsOn): a bare type
+		// node's Parent is its SUPERTYPE, so the ConformsTo this used to
+		// ask refused `Integer` at a `t:Type` slot the interpreter's
+		// dispatch fills, and a type literal at a concrete slot is refused
+		// by the rule, not by accident (NUR248).
+		if !stackSlotAdmitsOn(h, sig, j, args[j]) {
+			return false
+		}
+		if p.Pattern == nil || p.Pattern.Carrier() {
+			continue
+		}
+		pat := *p.Pattern
+		if pat.Parent().Equal(TMap) && args[j].Parent().Equal(TMap) &&
+			pat.Data() != nil && args[j].Data() != nil {
+			if !openUnifyMapOn(h, pat, args[j]) {
+				return false
+			}
+		} else if !unifiesOn(h, args[j], pat) {
+			return false
+		}
+	}
+	return true
 }

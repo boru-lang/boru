@@ -957,7 +957,10 @@ func (g *parseGrammar) wrapMatcher(fn native.Value) tabnas.LexMatcher {
 // callParseFn invokes a boru function value (a matcher or action callback)
 // against args — the same seam filter's callback uses (native/filter.go).
 func callParseFn(r *native.Registry, fn native.Value, args []native.Value) ([]native.Value, error) {
-	sig := native.MatchFnSig(fn, args)
+	sig, err := native.MatchFnSigStrict(fn, args, "parse")
+	if err != nil {
+		return nil, err
+	}
 	if sig == nil {
 		return nil, fmt.Errorf("no matching callback signature")
 	}

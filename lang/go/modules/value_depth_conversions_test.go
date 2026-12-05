@@ -100,7 +100,7 @@ func TestCodecsRefuseABodyPastTheBound(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, eErr := invokeFn(reg, jl.encode, self); !core.IsValueTooDeep(eErr) {
+	if _, eErr := invokeFn(reg, "call", jl.encode, self); !core.IsValueTooDeep(eErr) {
 		t.Errorf("json-lines reply that holds itself: %v, want the refusal, unwrapped", eErr)
 	}
 
@@ -118,12 +118,12 @@ func TestCodecsRefuseABodyPastTheBound(t *testing.T) {
 		"a reply that is not a map":      fl,
 		"a reply that is the map itself": self,
 	} {
-		if _, eErr := invokeFn(reg, cf.encode, reply); !core.IsValueTooDeep(eErr) {
+		if _, eErr := invokeFn(reg, "call", cf.encode, reply); !core.IsValueTooDeep(eErr) {
 			t.Errorf("http reply, %s that holds itself: %v, want the refusal", name, eErr)
 		}
 	}
 	req := codecTestMap("method", native.NewString("POST"), "path", native.NewString("/"), "body", self)
-	if _, eErr := invokeFn(reg, cf.encodeReq, req); !core.IsValueTooDeep(eErr) {
+	if _, eErr := invokeFn(reg, "call", cf.encodeReq, req); !core.IsValueTooDeep(eErr) {
 		t.Errorf("http request whose body holds itself: %v, want the refusal", eErr)
 	}
 }

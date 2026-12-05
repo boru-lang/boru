@@ -1630,12 +1630,14 @@ func (r *Registry) RegisterNativeFunc(fn NativeFunc) {
 
 // CallBoru invokes a boru function value (FnDefInfo) with a pre-matched
 // signature and arguments in a sub-engine. The caller is responsible for
-// signature matching — use MatchFnSig to find the matching sig.
+// signature matching — use MatchFnSigStrict to find the matching sig, which
+// raises at the calling word a test it could not read to its end (NUR535).
 // `captures` is the FnDefInfo's lexical-closure binding list (may be
 // nil); they're installed as defs alongside named params and torn down
 // at exit.
 //
-//	sig := MatchFnSig(fn, args)
+//	sig, err := MatchFnSigStrict(fn, args, word)
+//	…
 //	result, err := r.CallBoru(sig, args, fnDef.Captured)
 func (r *Registry) CallBoru(sig *FnSig, args []Value, captures []CapturedBinding) ([]Value, error) {
 	return r.CallBoruNamed(sig, args, captures, "")
@@ -2177,7 +2179,14 @@ func (r *Registry) RunPredicate(constraint, candidate Value) (out Value, matched
 	// the one a one-value application selects, exactly as it would not be
 	// for any call; a predicate none of whose signatures can is a type no
 	// single value inhabits, and every membership question answers so.
-	predSig := MatchFnSig(constraint, []Value{candidate})
+	//
+	// A test of a signature the application could not read to its end
+	// (NUR535) is no verdict: the refused signature might have been the
+	// one, so the refusal is the answer, as it is for a call.
+	predSig, err := MatchFnSigStrict(constraint, []Value{candidate}, fnDef.Name)
+	if err != nil {
+		return Value{}, false, err
+	}
 	if predSig == nil {
 		return candidate, false, nil
 	}
@@ -2289,8 +2298,9 @@ func (r *Registry) runPredicateBody(fnDef FnDefInfo, predSig *FnSig, candidate V
 	// module resolves its free words THERE
 	// (design/FUNCTION-VALUE-SCOPE.0.md). This site is the worst one in the
 	// tree to get wrong — native_type.go turns a predicate failure into a
-	// silent `false`, so a `refine` predicate that cannot reach its own
-	// helper quietly rejects every value. The suppression bracket above is
+	// silent `false` (all but a refusal past MaxValueDepth, which `is`
+	// raises), so a `refine` predicate that cannot reach its own helper
+	// quietly rejects every value. The suppression bracket above is
 	// orthogonal and still applies.
 	r.predicateCalls++
 	result, err := InvokeCallbackFn(r, &fnDef, predSig, []Value{candidate})

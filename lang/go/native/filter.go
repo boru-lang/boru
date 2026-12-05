@@ -89,7 +89,7 @@ func filterHandler(args []Value, ctx map[string]Value, stack []Value, r *Registr
 	})
 
 	if callErr != nil {
-		return nil, fmt.Errorf("filter: callback error: %w", callErr)
+		return nil, wordErr("filter: callback error", callErr)
 	}
 
 	val, err := structConvert(result)
@@ -152,7 +152,10 @@ func newFilterCallback(cb Value) filterCallback {
 // predicate result.
 func runFilterCallback(r *Registry, fc filterCallback, cbArgs []Value) ([]Value, error) {
 	cb := fc.val
-	sig := MatchFnSig(cb, cbArgs)
+	sig, err := MatchFnSigStrict(cb, cbArgs, "filter")
+	if err != nil {
+		return nil, err
+	}
 	if sig == nil {
 		// A BoruError, not a bare fmt.Errorf (NUR164).
 		return nil, r.BoruError("signature_error", "filter: no matching callback signature", "filter")

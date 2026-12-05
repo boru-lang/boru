@@ -284,6 +284,32 @@ def x 1 for [0 9999] [ def x [x] ] def Unsafe x def m {f: (fn [[a:Integer] [Stri
 def x 1 for [0 10001] [ def x [x] ] def Unsafe x def m {f: (fn [[a:Integer] [String] ['one'] [p:Unsafe a:Integer] [String] ['two']])} m.f 1 x	ERROR:the value nests deeper than 10000 levels	…and a token past the bound is refused, not left behind a sealed call
 def x 1 for [0 10001] [ def x [x] ] def Unsafe x def m {f: (fn [[a:Integer] [String] ['one'] [p:Unsafe a:Integer] [String] ['two']])} m.f 1 'a'	'one' 'a'	a token the wider overload tells apart at its first level seals the call, as before
 
+# A word that applies a function value — a callback, a hook, a handler, a
+# predicate — chooses the signature it runs as a call would, and refuses the
+# same way: a test of a signature tried before the one it takes, that it
+# cannot read to its end, is raised at the word. Each row's Deep is a
+# predicate type whose body canonicalizes x, so the member test of Deep
+# admits every value at the bound and is refused past it. (Until 2026-12-05
+# the refused test was a no: `filter` below kept both elements past the
+# bound, where at it it keeps none, the service handler answered true, and
+# `is` answered false.)
+def x 1 for [0 9999] [ def x [x] ] def Deep fnpred v:Any [canon x drop v] def k fn [[p:Deep] [Any] [false] [p:Any] [Any] [true]] filter k/v [1 2]	[]	a callback's signature is tried as a call tries it: at the bound the member test of Deep admits each element, and `filter` keeps none
+def x 1 for [0 10001] [ def x [x] ] def Deep fnpred v:Any [canon x drop v] def k fn [[p:Deep] [Any] [false] [p:Any] [Any] [true]] filter k/v [1 2]	ERROR:the value nests deeper than 10000 levels	…and past it the test is refused at `filter`, not handed to the catch-all, which keeps both
+def x 1 for [0 10001] [ def x [x] ] def Deep fnpred v:Any [canon x drop v] def k fn [[p:Deep] [Any] [false] [p:Any] [Any] [true]] each k/v {a:1}	ERROR:the value nests deeper than 10000 levels	…at a lambda over a map
+def x 1 for [0 10001] [ def x [x] ] def Deep fnpred v:Any [canon x drop v] def k fn [[a:Deep b:Any] [Any] [false] [a:Any b:Any] [Any] [true]] fold k/v {a:1} 0	ERROR:the value nests deeper than 10000 levels	…at `fold`'s
+def x 1 for [0 10001] [ def x [x] ] def Deep fnpred v:Any [canon x drop v] def k fn [[p:Deep] [Any] [false] [p:Any] [Any] [true]] walk {mode: "depth"} {a:1} k/v	ERROR:the value nests deeper than 10000 levels	…at `walk`'s hook
+def x 1 for [0 10001] [ def x [x] ] def Deep fnpred v:Any [canon x drop v] import "boru:fn-util" def k fn [[p:Deep] [Any] [false] [p:Any] [Any] [true]] def i fn [[v:Any] [Any] [v]] def h (FnUtil.compose k/v i/v) end (h 1)	ERROR:the value nests deeper than 10000 levels	…at a combinator's operand
+def x 1 for [0 10001] [ def x [x] ] def Deep fnpred v:Any [canon x drop v] import "boru:struct-util" def k fn [[p:Deep] [Any] [false] [p:Any] [Any] [true]] StructUtil.walk k/v {a:1}	ERROR:the value nests deeper than 10000 levels	…at `StructUtil.walk`'s callback
+def x 1 for [0 10001] [ def x [x] ] def Deep fnpred v:Any [canon x drop v] import "boru:io" def k fn [[p:Deep] [String] ['deny'] [p:Any] [String] ['allow']] IO.mount {read: k/v} do [IO.read (make Pathon "x")] error [dot code]	evaluation_limit/q	…and at a mounted filesystem's handler, whose refusal is no failure of the read's
+def x 1 for [0 9999] [ def x [x] ] def Deep fnpred v:Any [canon x drop v] def svc (service {}) add {op:"x"} (fn [[req:Deep state:Any] [Any] [false] [req:Any state:Any] [Any] [true]]) svc call {op:"x"} svc	false	a service's handler is chosen the same way: a request at the bound takes the typed overload
+def x 1 for [0 10001] [ def x [x] ] def Deep fnpred v:Any [canon x drop v] def svc (service {}) add {op:"x"} (fn [[req:Deep state:Any] [Any] [false] [req:Any state:Any] [Any] [true]]) svc call {op:"x"} svc	ERROR:the value nests deeper than 10000 levels	…and one past it is refused, not handed to the catch-all
+def x 1 for [0 9999] [ def x [x] ] def Deep fnpred v:Any [canon x drop v] def Deep2 fnpred [[v:Deep] [v] [v:Any] [None]] 1 is Deep2	true	`is` applies a predicate as a call would: its signature over Deep admits a member at the bound
+def x 1 for [0 10001] [ def x [x] ] def Deep fnpred v:Any [canon x drop v] def Deep2 fnpred [[v:Deep] [v] [v:Any] [None]] 1 is Deep2	ERROR:the value nests deeper than 10000 levels	…and past it the signature's refused test is `is`'s refusal, not a false
+def x 1 for [0 10001] [ def x [x] ] def Deep fnpred v:Any [canon x drop v] 1 is Deep	ERROR:the value nests deeper than 10000 levels	…as a predicate type's body that cannot be read to its end is
+def bad fnpred v:Any [raise "boom"] 1 is bad/v	false	…while any other failure of a predicate is no member, as before
+import "boru:struct-util" def y 1 for [0 9999] [ def y [y] ] size (StructUtil.walk (fn [[p:Any] [Any] [if (p.key eq "k") [y] [p.value]]]) (fn [[p:Any] [Any] [p.value]]) {k:1})	1	a callback's answer replaces its node, so a walk's tree can nest deeper than any answer: at the bound it is answered
+import "boru:struct-util" def y 1 for [0 10000] [ def y [y] ] StructUtil.walk (fn [[p:Any] [Any] [if (p.key eq "k") [y] [p.value]]]) (fn [[p:Any] [Any] [p.value]]) {k:1}	ERROR:the value nests deeper than 10000 levels	…and past it the node has no value to hand the next callback, which was handed its print and kept it as the answer
+
 # The kernel's other walks of a value count on the same bound: the display
 # of a step's stack, a fn's record pattern, the captures of a fn's body, the
 # deep copy, and a class's default. A pattern and a body are data a program
