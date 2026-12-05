@@ -58,7 +58,19 @@ func ShrinkCost(form *stackform.StackForm, policy *Policy) int {
 //     true→false even though both PushLits have the same Op base.
 //   - List: element count + recursive complexity of each element.
 //   - Other (atom, map, paths, …): 1 placeholder.
+//
+// The walk counts its depth on the kernel's bound (NUR535): what a list
+// holds is a level below it. A list nested past core.MaxValueDepth, or a
+// flexible list that holds itself, is priced for what the walk read before
+// it stopped; each element it did not read counts 1, as in the element
+// count.
 func literalComplexity(v core.Value) int {
+	var w core.ValueWalk
+	return literalComplexityIn(&w, v)
+}
+
+// literalComplexityIn is literalComplexity on the walk w.
+func literalComplexityIn(w *core.ValueWalk, v core.Value) int {
 	if v.Parent() == nil {
 		return 0
 	}
@@ -86,7 +98,11 @@ func literalComplexity(v core.Value) int {
 		if lst, err := core.RequireConcreteList(v, "literalComplexity"); err == nil {
 			c := lst.Len()
 			for i := 0; i < lst.Len(); i++ {
-				c += literalComplexity(lst.Get(i))
+				if !w.Enter() {
+					return c
+				}
+				c += literalComplexityIn(w, lst.Get(i))
+				w.Leave()
 			}
 			return c
 		}

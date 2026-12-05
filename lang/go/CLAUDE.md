@@ -1309,6 +1309,13 @@ Key patterns to follow:
   of their own, and its emitter, which recurses, lays out no tree nested
   past `formatter.MaxNesting` and abandons a layout over its budget
   (`layoutPerByte`), leaving the source as written.
+  `TestEveryWordOverADeepValue` (`test/go/langspec/deep_value_sweep_test.go`,
+  CI's langspec shard 4) runs every word and every module export over a
+  list and a map nested past the bound and a flexible map and list that
+  hold themselves, each program in a child process, and fails on a crash,
+  a hang or an `internal_error`. A new word is in it by being registered;
+  a signature with a parameter none of its fillers fits is counted, not
+  run, so give the sweep a filler for a new parameter type.
 - **Engine builtin handlers.** Check `args[N].Data() == nil` before calling
   `AsMap(args[N])`/`AsList(args[N])` on arguments matched via
   `TMap`/`TList`/`TAny` signatures. See `native_accessor_dotr.go`

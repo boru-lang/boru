@@ -168,12 +168,15 @@ func checkForwardStrandsOperand(e *core.Engine, w core.WordInfo, sig *core.Signa
 // container holding one at any depth — the shape a hole's auto-eval
 // leaves when a list/map literal embeds a computed element. Used by the
 // interpolation bake probe above; at run time there are no carriers, so
-// the walk is check-mode-only work.
+// the kernel asks it only under analysis.
 //
 // It counts its depth (value_depth.go): a value nested past MaxValueDepth
-// carries a carrier, so the interpolation stays dynamic. The kernel's probe
-// renders the value first, on the Strict form, which refuses such a value
-// already; the count holds for any other caller of the slot.
+// carries a carrier, so the interpolation stays dynamic. The kernel takes
+// the value's text first, on the Strict form, but that text can come from a
+// canon body that never reads the value through, so a value past the bound
+// does reach this walk. Under analysis the careful yes is right: the hole's
+// text is not known. At run time it would make up a String type in the
+// hole's place, which is why the kernel does not ask then (NUR535).
 func valueCarriesCarrier(v core.Value) bool {
 	w := &checkWalk{}
 	return w.carriesCarrier(v)

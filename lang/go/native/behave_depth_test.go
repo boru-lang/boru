@@ -103,3 +103,41 @@ d`)
 		t.Errorf("StringStrict of the D: %v; want the refusal", err)
 	}
 }
+
+// An interpolation hole is its value's text. A canon body can give a value
+// nested past the bound a text without reading it through, and the hole is
+// that text. The analysis pass's carrier probe answers yes for a value it
+// cannot read to its end; at run time it made up the type String in the
+// hole's place, so the kernel asks it only under analysis (NUR535). A value
+// with no text — no canon body, or one that reads the value — is refused.
+func TestBehaveCanonTextFillsAnInterpolationHole(t *testing.T) {
+	const setup = `
+def T (refine Map)
+behave canon/q (fn [[a:T] [String] ['leaf']])
+def R (refine Map)
+behave canon/q (fn [[a:R] [String] [canon [a.inner]]])
+`
+	for _, c := range []struct {
+		name, n, hole string
+		want          string // the hole's string, or "" for the refusal
+	}{
+		{"a canon body's text, inside the bound", "100", "def t:T {inner: y} `${t}`", `'leaf'`},
+		{"a canon body's text, past the bound", "10001", "def t:T {inner: y} `${t}`", `'leaf'`},
+		{"a canon body's text among literal text", "10001", "def t:T {inner: y} `<${t}>`", `'<leaf>'`},
+		{"a canon body that reads the value, inside the bound", "3", "def t:R {inner: y} `${t}`", `'[{a:{a:{a:1}}}]'`},
+		{"a canon body that reads the value, past the bound", "10001", "def t:R {inner: y} `${t}`", ""},
+		{"no canon body, past the bound", "10001", "def t {inner: y} `${t}`", ""},
+	} {
+		r := w9Reg(t)
+		out, err := w9Run(t, r, setup+"def y 1 for [0 "+c.n+"] [ def y {a: y} ]\n"+c.hole)
+		if c.want == "" {
+			if !core.IsValueTooDeep(err) {
+				t.Errorf("%s: %v, %v; want the refusal", c.name, out, err)
+			}
+			continue
+		}
+		if err != nil || len(out) != 1 || !IsConcrete(&out[0]) || out[0].String() != c.want {
+			t.Errorf("%s: %v, %v; want %s", c.name, out, err, c.want)
+		}
+	}
+}

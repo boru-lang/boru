@@ -19,6 +19,7 @@
 3	TestRowTBAbortsTheRowNotTheTest
 4	TestCheckAccuracyRatchet
 4	TestSpecFilterMustSelectEveryPattern
+4	TestEveryWordOverADeepValue
 5	TestCheckAnyFrontier
 5	TestSpecWalkVisitsEveryRowOnce
 6	TestRealProgramsRun

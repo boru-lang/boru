@@ -4444,11 +4444,18 @@ func (e *Engine) evalInterpParts(parts []InterpPart) (s string, dynamic bool, ho
 			// taken BEFORE the carrier probe, which walks the value with
 			// no count of its own: a value that has a text is one the
 			// probe can walk.
+			//
+			// The probe is asked only under analysis. At run time there
+			// are no carriers to find, and the probe answers the careful
+			// way for a value it cannot read to its end: yes. A value
+			// nested past the bound can still have a text (a `behave`
+			// canon body gives one), so at run time that yes made up a
+			// String type in the hole's place (NUR535).
 			text, terr := ValToStringStrict(r)
 			if terr != nil {
 				return "", dynamic, nil, false, terr
 			}
-			if e.Registry.analysisValueCarriesCarrier(r) {
+			if e.Registry.analysisMode() && e.Registry.analysisValueCarriesCarrier(r) {
 				dynamic = true
 			}
 			buf.WriteString(text)
