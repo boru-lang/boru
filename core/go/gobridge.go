@@ -101,18 +101,19 @@ func ToNative(v Value) any {
 	var w depthWalk
 	out := toNative(&w, v)
 	if w.over {
-		return valueTooDeepText
+		return w.marker()
 	}
 	return out
 }
 
 // ToNativeStrict is ToNative with the refusal of a value nested past
-// MaxValueDepth as an error (ValueTooDeep).
+// MaxValueDepth as an error (ValueTooDeep) — or the refusal a print the
+// conversion fell to met (depthWalk.refused).
 func ToNativeStrict(v Value) (any, error) {
 	var w depthWalk
 	out := toNative(&w, v)
 	if w.over {
-		return nil, ValueTooDeep("")
+		return nil, w.refused("")
 	}
 	return out, nil
 }
@@ -134,7 +135,7 @@ func toNativeText(w *depthWalk, v Value) any {
 	r := renderWithin(w)
 	s := r.strBody(v)
 	if r.over {
-		w.stop()
+		w.stopAs(&r.depthWalk)
 		return nil
 	}
 	return s

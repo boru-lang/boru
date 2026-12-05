@@ -142,9 +142,21 @@ func IsValueTooDeep(err error) bool {
 // at depth 0 and is not counted. Once the limit is met the walk is over:
 // every later enter fails at once, so the walk unwinds in the time it took
 // to get there, whatever the value's shape.
+//
+// A walk can also stop at a limit that is not its own. A canon body renders
+// the value it is given by running code (StrictFormatter), and the run can
+// be refused by the nesting count: a body nested inside ten thousand others
+// — a chain of values each rendered by its own type's body, or a render at
+// the bottom of a deep recursion. That refusal is carried: the walk stops
+// on it, and is refused with it as it was raised, where it would give its
+// own (NUR551). Its own would name the wrong limit: the value may be
+// shallow, and it is the evaluations that went too deep.
 type depthWalk struct {
 	depth int
 	over  bool
+	// carried is the refusal the walk stopped on that is not its own (nil
+	// where it stopped at MaxValueDepth, or has not stopped).
+	carried *BoruError
 }
 
 // enter counts one level down. It is false — and the walk is over — when
@@ -170,12 +182,52 @@ func (w *depthWalk) leave() { w.depth-- }
 // the walk called for a key, which stopped at the limit itself.
 func (w *depthWalk) stop() { w.over = true }
 
-// refused is the walk's refusal as an error: nil while it has not stopped.
-func (w *depthWalk) refused(word string) error {
-	if w.over {
-		return ValueTooDeep(word)
+// stopAs ends the walk where o, a walk it handed a value to, stopped: a
+// render it fell to, a ValueWalk it handed a Behavior. The refusal o
+// carried, if any, is the walk's, unless it carries one already.
+func (w *depthWalk) stopAs(o *depthWalk) {
+	w.over = true
+	if w.carried == nil {
+		w.carried = o.carried
 	}
-	return nil
+}
+
+// stopOn ends the walk on the refusal a Behavior's code met for the value
+// the walk is at (StrictFormatter). A refusal at MaxValueDepth was met by a
+// walk the code made, counted there, and is the walk's own: it is given as
+// the walk gives it. Any other is carried, unless the walk carries one
+// already: the first refusal is the walk's.
+func (w *depthWalk) stopOn(err error) {
+	w.over = true
+	var be *BoruError
+	if w.carried == nil && !IsValueTooDeep(err) && errors.As(err, &be) {
+		w.carried = be
+	}
+}
+
+// refused is the walk's refusal as an error: nil while it has not stopped,
+// the refusal it carried where it stopped on one, and ValueTooDeep(word)
+// where it stopped at the limit.
+func (w *depthWalk) refused(word string) error {
+	if !w.over {
+		return nil
+	}
+	if w.carried != nil {
+		return w.carried
+	}
+	return ValueTooDeep(word)
+}
+
+// marker is what stands for the whole value in the output of a walk that
+// stopped and has no error to return: valueTooDeepText where it stopped at
+// the limit, and the carried refusal's detail, in the same brackets, where
+// it stopped on one — a display does not say a value nests too deep where
+// the evaluations did.
+func (w *depthWalk) marker() string {
+	if w.carried != nil {
+		return "<" + w.carried.Detail + ">"
+	}
+	return valueTooDeepText
 }
 
 // ValueWalk is a walk's count for the code above this package — the check
@@ -200,8 +252,21 @@ func (w *ValueWalk) Enter() bool { return w.w.enter() }
 // Leave ends the level a successful Enter began.
 func (w *ValueWalk) Leave() { w.w.leave() }
 
-// Over reports whether the walk has stopped at MaxValueDepth.
+// Over reports whether the walk has stopped: at MaxValueDepth, or on a
+// refusal a render it made met (Refused).
 func (w *ValueWalk) Over() bool { return w.w.over }
+
+// Refused is the walk's refusal for word as an error: nil while it goes on,
+// ValueTooDeep(word) where it stopped at MaxValueDepth, and, where a render
+// it made stopped at another limit — a canon body the nesting count refused
+// — that refusal, as it was raised. A walk whose answer is the walk returns
+// it in place of ValueTooDeep (NUR551).
+func (w *ValueWalk) Refused(word string) error { return w.w.refused(word) }
+
+// Marker is what stands for the whole value in the output of a walk that
+// stopped and has no error to return: ValueTooDeepText, or the marker of the
+// refusal it stopped on (Refused).
+func (w *ValueWalk) Marker() string { return w.w.marker() }
 
 // Text is v's print (Value.String) as a step of the walk: rendered from the
 // depth the walk has reached (renderWithin), so a walk that falls to a
@@ -244,7 +309,7 @@ func (w *ValueWalk) rendered(body func(*render, Value) string, v Value) string {
 	r := renderWithin(&w.w)
 	s := body(&r, v)
 	if r.over {
-		w.w.stop()
+		w.w.stopAs(&r.depthWalk)
 		return ""
 	}
 	return s
@@ -256,11 +321,12 @@ func (w *ValueWalk) rendered(body func(*render, Value) string, v Value) string {
 // brings back where it stopped.
 func (w *depthWalk) valueWalk() ValueWalk { return ValueWalk{w: depthWalk{depth: w.depth}} }
 
-// carry stops w where vw, a ValueWalk w handed out, stopped at the bound —
-// the refusal counted once, by vw — and reports whether it did.
+// carry stops w where vw, a ValueWalk w handed out, stopped — at the bound,
+// the refusal counted once, by vw; or on a refusal vw carried, which w then
+// carries — and reports whether it did.
 func (w *depthWalk) carry(vw *ValueWalk) bool {
 	if vw.w.over {
-		w.stop()
+		w.stopAs(&vw.w)
 		return true
 	}
 	return false

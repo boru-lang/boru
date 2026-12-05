@@ -111,13 +111,14 @@ type micronBehavior struct {
 
 func (micronBehavior) Match(v Value, t *Type) bool { return core.DefaultBehavior.Match(v, t) }
 
-// Format is FormatWalk on a walk started at v: past core.MaxValueDepth the
-// text is the marker for the whole value.
+// Format is FormatWalk on a walk started at v: past core.MaxValueDepth, or
+// where a field's render met another limit, the text is the marker for the
+// whole value (ValueWalk.Marker).
 func (mb micronBehavior) Format(v Value) string {
 	var w ValueWalk
 	s := mb.FormatWalk(&w, v)
 	if w.Over() {
-		return core.ValueTooDeepText()
+		return w.Marker()
 	}
 	return s
 }
@@ -193,7 +194,7 @@ func (mb micronBehavior) CompareWalk(w *ValueWalk, a, b Value) (int, error) {
 		n = strings.Compare(micronCompareKey(w, a), micronCompareKey(w, b))
 	}
 	if w.Over() {
-		return 0, ValueTooDeep("")
+		return 0, w.Refused("")
 	}
 	return n, nil
 }
