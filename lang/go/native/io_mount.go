@@ -64,7 +64,10 @@ func (a *boruFileOps) call(op string, args []Value) (Value, error) {
 	if !ok {
 		return Value{}, &os.PathError{Op: op, Path: pathOfArgs(args), Err: errMountUnsupported}
 	}
-	sig := MatchFnSig(fnVal, args)
+	sig, err := MatchFnSigStrict(fnVal, args, op)
+	if err != nil {
+		return Value{}, err
+	}
 	if sig == nil {
 		return Value{}, &os.PathError{Op: op, Path: pathOfArgs(args),
 			Err: fmt.Errorf("mounted %s handler has no signature matching %d argument(s)", op, len(args))}

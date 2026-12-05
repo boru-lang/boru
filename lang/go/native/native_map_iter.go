@@ -29,6 +29,7 @@ type mapBody struct {
 	fn     Value      // when lambda: the Function value
 	fnDef  *FnDefInfo // when lambda: its definition (captures + defining registry)
 	tokens []Value    // when quotation: the body tokens
+	word   string     // the construct (each, for-each, fold, scan), where a lambda's refused match is raised
 }
 
 // newMapBody classifies the body arg: a (lambda) Function is handed a
@@ -36,7 +37,7 @@ type mapBody struct {
 // value).
 func newMapBody(reg *Registry, body Value, word string) (mapBody, error) {
 	if body.Parent().ConformsTo(TFunction) {
-		mb := mapBody{lambda: true, fn: body}
+		mb := mapBody{lambda: true, fn: body, word: word}
 		if fd, ok := body.Data().(*FnDefInfo); ok {
 			mb.fnDef = fd // read, never written: the payload itself
 		}
@@ -94,7 +95,10 @@ func (mb mapBody) fold(reg *Registry, acc Value, k string, v Value, i, n int64) 
 }
 
 func (mb mapBody) callLambda(reg *Registry, args []Value) (Value, bool, error) {
-	sig := MatchFnSig(mb.fn, args)
+	sig, err := MatchFnSigStrict(mb.fn, args, mb.word)
+	if err != nil {
+		return Value{}, false, err
+	}
 	if sig == nil {
 		return Value{}, false, noLambdaMatch(reg, args)
 	}
@@ -182,7 +186,7 @@ func eachMapHandler(args []Value, _ map[string]Value, _ []Value, reg *Registry) 
 		v, _ := data.Get(k)
 		res, ok, err := mb.value(reg, k, v, int64(idx), n)
 		if err != nil {
-			return nil, fmt.Errorf("each: key %q: %w", k, err)
+			return nil, wordErr(fmt.Sprintf("each: key %q", k), err)
 		}
 		if !ok {
 			return nil, reg.BoruError("each_error", fmt.Sprintf("each: key %q: body produced no result", k), "each")
@@ -211,7 +215,7 @@ func forEachMapHandler(args []Value, _ map[string]Value, _ []Value, reg *Registr
 	for idx, k := range keys {
 		v, _ := data.Get(k)
 		if _, _, err := mb.value(reg, k, v, int64(idx), n); err != nil {
-			return nil, fmt.Errorf("for-each: key %q: %w", k, err)
+			return nil, wordErr(fmt.Sprintf("for-each: key %q", k), err)
 		}
 	}
 	return nil, nil
@@ -259,7 +263,7 @@ func doFoldMap(reg *Registry, body, acc Value, data ReadMap, start int) ([]Value
 		v, _ := data.Get(k)
 		res, ok, err := mb.fold(reg, acc, k, v, int64(idx), n)
 		if err != nil {
-			return nil, fmt.Errorf("fold: key %q: %w", k, err)
+			return nil, wordErr(fmt.Sprintf("fold: key %q", k), err)
 		}
 		if !ok {
 			return nil, reg.BoruError("fold_error", fmt.Sprintf("fold: key %q: body produced no result", k), "fold")
@@ -298,7 +302,7 @@ func scanMapHandler(args []Value, _ map[string]Value, _ []Value, reg *Registry) 
 		v, _ := data.Get(k)
 		res, ok, err := mb.fold(reg, acc, k, v, int64(idx), n)
 		if err != nil {
-			return nil, fmt.Errorf("scan: key %q: %w", k, err)
+			return nil, wordErr(fmt.Sprintf("scan: key %q", k), err)
 		}
 		if !ok {
 			return nil, reg.BoruError("scan_error", fmt.Sprintf("scan: key %q: body produced no result", k), "scan")

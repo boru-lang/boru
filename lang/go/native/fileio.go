@@ -47,6 +47,12 @@ const (
 // The two answers are kept apart on purpose: a rule said no (widen the
 // rule) versus the capability isn't there at all (install it).
 func fileOpError(r *Registry, def, word, detail string, err error, pos SrcPos) error {
+	// A mounted file system's handler is chosen as a call would choose it,
+	// and a test of its signature refused past the bound goes up as it is,
+	// not as the op's error (NUR535): it is no failure of the file's.
+	if core.IsValueTooDeep(err) {
+		return err
+	}
 	var missing *notInstalledError
 	if errors.As(err, &missing) {
 		return r.BoruErrorAt("capability_not_installed", detail, word, pos)

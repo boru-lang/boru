@@ -43,6 +43,7 @@ var (
 // public lang API, cmd/go).
 var (
 	MatchFnSig               = basic.MatchFnSig
+	MatchFnSigStrict         = basic.MatchFnSigStrict
 	ResetCheckFnCarrierBinds = basic.ResetCheckFnCarrierBinds
 	RecordTypeInitError      = basic.RecordTypeInitError
 	SwapTypeInitErrs         = basic.SwapTypeInitErrs

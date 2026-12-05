@@ -529,6 +529,7 @@ var (
 	CheckFullStack         = core.CheckFullStack
 	NextMarkID             = core.NextMarkID
 	MatchFnSig             = core.MatchFnSig
+	MatchFnSigStrict       = core.MatchFnSigStrict
 	OpenUnifyMap           = core.OpenUnifyMap
 	RankSignatures         = core.RankSignatures
 	UnaryNumOpNative       = core.UnaryNumOpNative

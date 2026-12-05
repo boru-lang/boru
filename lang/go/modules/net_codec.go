@@ -72,7 +72,7 @@ func goFn(name string, arity int, handler core.Handler) native.Value {
 // built-in codec) dispatches its handler directly — CallBoru only splices
 // boru bodies; a boru-authored function (a user codec lambda) takes the
 // MatchFnSig + CallBoru path.
-func invokeFn(r *native.Registry, fn native.Value, args ...native.Value) (native.Value, error) {
+func invokeFn(r *native.Registry, word string, fn native.Value, args ...native.Value) (native.Value, error) {
 	fnInfo, ok := native.FnDefFromValue(fn)
 	if !ok {
 		return native.Value{}, fmt.Errorf("codec entry is not a function")
@@ -90,7 +90,10 @@ func invokeFn(r *native.Registry, fn native.Value, args ...native.Value) (native
 			return res[len(res)-1], nil
 		}
 	}
-	sig := native.MatchFnSig(fn, args)
+	sig, err := native.MatchFnSigStrict(fn, args, word)
+	if err != nil {
+		return native.Value{}, err
+	}
 	if sig == nil {
 		return native.Value{}, fmt.Errorf("codec function does not accept %d argument(s)", len(args))
 	}
@@ -104,6 +107,16 @@ func invokeFn(r *native.Registry, fn native.Value, args ...native.Value) (native
 		return native.NewTypeLiteral(native.TNone), nil
 	}
 	return res[len(res)-1], nil
+}
+
+// codecErr is a client codec's failure as call's error. The refusal of a
+// value past the bound goes up as it is, not as a net_error (NUR535): the
+// engine reads it only unwrapped, and it is no failure of the codec's.
+func codecErr(r *native.Registry, direction string, err error) error {
+	if core.IsValueTooDeep(err) {
+		return err
+	}
+	return r.BoruError("net_error", "call: codec "+direction+" failed: "+err.Error(), "call")
 }
 
 // codecFuncs resolves a codec Map's four directions, defaulting the
@@ -260,7 +273,7 @@ func runConnSession(r *native.Registry, conn net.Conn, cf codecFuncs, svc native
 	for {
 		// Decode as many complete messages as the buffer holds.
 		for len(buf) > 0 {
-			res, dErr := invokeFn(r, cf.decode, native.NewBytesValue(append([]byte(nil), buf...)))
+			res, dErr := invokeFn(r, "listen", cf.decode, native.NewBytesValue(append([]byte(nil), buf...)))
 			if dErr != nil {
 				fmt.Fprintf(r.ErrOutput, "[boru/net] codec decode error: %v\n", dErr)
 				return
@@ -275,7 +288,7 @@ func runConnSession(r *native.Registry, conn net.Conn, cf codecFuncs, svc native
 			}
 			buf = append([]byte(nil), step.rest...)
 			reply := dispatchDecoded(r, svc, step.msg, peerVal)
-			out, eErr := invokeFn(r, cf.encode, reply)
+			out, eErr := invokeFn(r, "listen", cf.encode, reply)
 			if eErr != nil {
 				fmt.Fprintf(r.ErrOutput, "[boru/net] codec encode error: %v\n", eErr)
 				return
@@ -550,9 +563,9 @@ func (tr *endpointTransport) dispatch(r *native.Registry, req native.Value, opts
 		}
 	}
 
-	out, err := invokeFn(r, tr.cf.encodeReq, req)
+	out, err := invokeFn(r, "call", tr.cf.encodeReq, req)
 	if err != nil {
-		return nil, r.BoruError("net_error", "call: codec encode failed: "+err.Error(), "call")
+		return nil, codecErr(r, "encode", err)
 	}
 	data, okB := native.AsBytesValue(out)
 	if !okB {
@@ -568,9 +581,9 @@ func (tr *endpointTransport) dispatch(r *native.Registry, req native.Value, opts
 	chunk := make([]byte, 4096)
 	for {
 		if len(tr.buf) > 0 {
-			res, dErr := invokeFn(r, tr.cf.decodeResp, native.NewBytesValue(append([]byte(nil), tr.buf...)))
+			res, dErr := invokeFn(r, "call", tr.cf.decodeResp, native.NewBytesValue(append([]byte(nil), tr.buf...)))
 			if dErr != nil {
-				return nil, r.BoruError("net_error", "call: codec decode failed: "+dErr.Error(), "call")
+				return nil, codecErr(r, "decode", dErr)
 			}
 			step := readDecodeStep(res)
 			if step.invalid != "" {

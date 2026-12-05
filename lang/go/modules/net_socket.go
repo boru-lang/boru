@@ -588,7 +588,7 @@ func serveRawHandler(args []native.Value, _ map[string]native.Value, _ []native.
 			sock := newSocketValue(conn)
 			go func() {
 				defer func() {
-					if rec := recover(); rec != nil { //covergate:allow per-connection recover body: MatchFnSig is nil-safe and CallBoru runs the handler in a NewTop sub-engine whose own recover converts body panics to internal_error BoruErrors, which flow through the covered error-logging arm (§native)
+					if rec := recover(); rec != nil { //covergate:allow per-connection recover body: MatchFnSigStrict is nil-safe and CallBoru runs the handler in a NewTop sub-engine whose own recover converts body panics to internal_error BoruErrors, which flow through the covered error-logging arm (§native)
 						fmt.Fprintf(connFork.ErrOutput, "[boru/net] connection handler crashed: %v\n", rec)
 					}
 					if sc, ok := asSocket(sock); ok {
@@ -604,7 +604,11 @@ func serveRawHandler(args []native.Value, _ map[string]native.Value, _ []native.
 					fmt.Fprintf(connFork.ErrOutput, "[boru/net] TLS handshake failed: %v\n", hErr)
 					return
 				}
-				sig := native.MatchFnSig(handler, []native.Value{sock})
+				sig, mErr := native.MatchFnSigStrict(handler, []native.Value{sock}, "serve-raw")
+				if mErr != nil {
+					fmt.Fprintf(connFork.ErrOutput, "[boru/net] connection handler error: %v\n", mErr)
+					return
+				}
 				if sig == nil {
 					fmt.Fprintf(connFork.ErrOutput, "[boru/net] serve-raw handler does not accept a Socket argument\n")
 					return

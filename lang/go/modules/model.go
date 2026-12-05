@@ -388,7 +388,11 @@ func makeAction(h *modelHandle, fnVal native.Value, step model.Step) model.Actio
 			defer h.mu.Unlock()
 
 			modelVal := native.AnyToValue(mdl)
-			sig := native.MatchFnSig(fnVal, []native.Value{modelVal})
+			sig, mErr := native.MatchFnSigStrict(fnVal, []native.Value{modelVal}, "action")
+			if mErr != nil {
+				h.actErrs = append(h.actErrs, fmt.Errorf("action: %w", mErr))
+				return model.ActionResult{OK: false}
+			}
 			if sig == nil {
 				h.actErrs = append(h.actErrs, fmt.Errorf("action: no matching signature (declare one param for the model Map)"))
 				return model.ActionResult{OK: false}

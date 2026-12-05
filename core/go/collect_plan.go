@@ -367,11 +367,7 @@ type planRefusals struct {
 // newPlanRefusals is a plan's record of its refusals, over the note of the
 // host h.
 func newPlanRefusals(h CollectHost) planRefusals {
-	var p planRefusals
-	if rh, ok := h.(matchRefusalHost); ok {
-		p.note = rh.refusalNote()
-	}
-	return p
+	return planRefusals{note: refusalNoteOf(h)}
 }
 
 // candidate starts a candidate's tests, and ends the deferred candidate's

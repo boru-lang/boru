@@ -857,9 +857,15 @@ func isHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Valu
 	// minted subtype of Function (the boru:minilang partial kinds,
 	// MiniLang.Re / …) and must fall through to the type-literal
 	// branch below, where a.Is(bNode) runs its member predicate.
+	// A predicate that could not be applied to its end — a test of its
+	// signature, or its body, met a value nested past MaxValueDepth — is
+	// refused, not answered false (NUR535); any other failure is no member.
 	if b.Parent().Equal(TFunction) && !IsBareTypeNode(&b) {
 		_, matched, err := r.RunPredicate(b, a)
 		if err != nil {
+			if core.IsValueTooDeep(err) {
+				return nil, err
+			}
 			return []Value{NewBoolean(false)}, nil
 		}
 		return []Value{NewBoolean(matched)}, nil
@@ -907,8 +913,16 @@ func isHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Valu
 			// edge-types-2's DIVERGENCE PIN), so `is` keeps its stricter
 			// answer through the Unify + value-identity path below:
 			// `42 is (P tor String)` is false while `42 g` dispatches.
+			//
+			// Asked as IsStrict: a member test that met a value nested
+			// past MaxValueDepth — a predicate type's body, a signature
+			// its application tests — is refused, not a no (NUR535).
 			if !core.IsDisjunctTypeNode(b) || !IsConcrete(&a) {
-				return []Value{NewBoolean(a.Is(bNode))}, nil
+				member, err := core.IsStrict(a, bNode)
+				if err != nil {
+					return nil, err
+				}
+				return []Value{NewBoolean(member)}, nil
 			}
 		}
 		// A const singleton RHS (and every other membership type) answers

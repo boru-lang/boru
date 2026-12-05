@@ -82,13 +82,13 @@ func TestInvokeFnDirectArms(t *testing.T) {
 	reg := newCodecTestRegistry(t)
 
 	// Not a function at all.
-	if _, err := invokeFn(reg, native.NewInteger(1), native.NewInteger(2)); err == nil ||
+	if _, err := invokeFn(reg, "call", native.NewInteger(1), native.NewInteger(2)); err == nil ||
 		!strings.Contains(err.Error(), "not a function") {
 		t.Errorf("non-function codec entry must be rejected, got %v", err)
 	}
 
 	// A Go handler error propagates.
-	if _, err := invokeFn(reg, goFnErr("boom"), native.NewInteger(1)); err == nil ||
+	if _, err := invokeFn(reg, "call", goFnErr("boom"), native.NewInteger(1)); err == nil ||
 		!strings.Contains(err.Error(), "boom") {
 		t.Errorf("Go handler error must propagate, got %v", err)
 	}
@@ -97,7 +97,7 @@ func TestInvokeFnDirectArms(t *testing.T) {
 	empty := goFn("empty-fn", 1, func(_ []native.Value, _ map[string]native.Value, _ []native.Value, _ *native.Registry) ([]native.Value, error) {
 		return nil, nil
 	})
-	res, err := invokeFn(reg, empty, native.NewInteger(1))
+	res, err := invokeFn(reg, "call", empty, native.NewInteger(1))
 	if err != nil {
 		t.Fatalf("empty Go handler: %v", err)
 	}
@@ -109,13 +109,13 @@ func TestInvokeFnDirectArms(t *testing.T) {
 	two := goFn("two-fn", 2, func(_ []native.Value, _ map[string]native.Value, _ []native.Value, _ *native.Registry) ([]native.Value, error) {
 		return nil, nil
 	})
-	if _, err := invokeFn(reg, two, native.NewInteger(1)); err == nil ||
+	if _, err := invokeFn(reg, "call", two, native.NewInteger(1)); err == nil ||
 		!strings.Contains(err.Error(), "does not accept 1 argument") {
 		t.Errorf("arity mismatch must be rejected, got %v", err)
 	}
 
 	// Positive: the Go fast path returns the handler's last result.
-	res, err = invokeFn(reg, goFnConst(native.NewString("ok")), native.NewInteger(1))
+	res, err = invokeFn(reg, "call", goFnConst(native.NewString("ok")), native.NewInteger(1))
 	if err != nil {
 		t.Fatalf("const Go handler: %v", err)
 	}
@@ -131,7 +131,7 @@ func TestInvokeFnBoruArms(t *testing.T) {
 		t.Fatalf("build failing lambda: %v", err)
 	}
 	fn := vals[len(vals)-1]
-	if _, iErr := invokeFn(reg, fn, native.NewInteger(1)); iErr == nil {
+	if _, iErr := invokeFn(reg, "call", fn, native.NewInteger(1)); iErr == nil {
 		t.Error("failing boru codec body must surface its error")
 	}
 
@@ -141,7 +141,7 @@ func TestInvokeFnBoruArms(t *testing.T) {
 		t.Fatalf("build empty lambda: %v", err)
 	}
 	fn2 := vals2[len(vals2)-1]
-	res, iErr := invokeFn(reg2, fn2, native.NewInteger(1))
+	res, iErr := invokeFn(reg2, "call", fn2, native.NewInteger(1))
 	if iErr != nil {
 		t.Fatalf("empty boru codec body: %v", iErr)
 	}
@@ -174,7 +174,7 @@ func TestResolveCodecArms(t *testing.T) {
 	if err != nil {
 		t.Fatalf("minimal codec must resolve: %v", err)
 	}
-	out, iErr := invokeFn(reg, cf.encodeReq, native.NewInteger(1))
+	out, iErr := invokeFn(reg, "call", cf.encodeReq, native.NewInteger(1))
 	if iErr != nil {
 		t.Fatalf("defaulted encode-req: %v", iErr)
 	}
@@ -371,7 +371,7 @@ func TestLinesCodecArms(t *testing.T) {
 		t.Fatal(err)
 	}
 	// No newline yet: ask for more bytes.
-	res, dErr := invokeFn(reg, cf.decode, native.NewBytesValue([]byte("abc")))
+	res, dErr := invokeFn(reg, "call", cf.decode, native.NewBytesValue([]byte("abc")))
 	if dErr != nil {
 		t.Fatal(dErr)
 	}
@@ -379,7 +379,7 @@ func TestLinesCodecArms(t *testing.T) {
 		t.Errorf("partial line must return {need}, got %v", res)
 	}
 	// A map reply without line: renders via ValToString.
-	out, eErr := invokeFn(reg, cf.encode, codecTestMap("a", native.NewInteger(1)))
+	out, eErr := invokeFn(reg, "call", cf.encode, codecTestMap("a", native.NewInteger(1)))
 	if eErr != nil {
 		t.Fatal(eErr)
 	}
@@ -387,7 +387,7 @@ func TestLinesCodecArms(t *testing.T) {
 		t.Errorf("map-without-line encode = %v", out)
 	}
 	// A non-string, non-map scalar reply renders via ValToString.
-	out, eErr = invokeFn(reg, cf.encode, native.NewInteger(42))
+	out, eErr = invokeFn(reg, "call", cf.encode, native.NewInteger(42))
 	if eErr != nil {
 		t.Fatal(eErr)
 	}
@@ -403,7 +403,7 @@ func TestJSONLinesCodecArms(t *testing.T) {
 		t.Fatal(err)
 	}
 	// No newline yet.
-	res, dErr := invokeFn(reg, cf.decode, native.NewBytesValue([]byte(`{"a":1}`)))
+	res, dErr := invokeFn(reg, "call", cf.decode, native.NewBytesValue([]byte(`{"a":1}`)))
 	if dErr != nil {
 		t.Fatal(dErr)
 	}
@@ -411,17 +411,17 @@ func TestJSONLinesCodecArms(t *testing.T) {
 		t.Errorf("partial NDJSON frame must return {need}, got %v", res)
 	}
 	// A malformed frame is a codec error.
-	if _, dErr := invokeFn(reg, cf.decode, native.NewBytesValue([]byte("{oops\n"))); dErr == nil ||
+	if _, dErr := invokeFn(reg, "call", cf.decode, native.NewBytesValue([]byte("{oops\n"))); dErr == nil ||
 		!strings.Contains(dErr.Error(), "malformed JSON") {
 		t.Errorf("malformed frame must error, got %v", dErr)
 	}
 	// An unencodable reply (NaN) is a codec error.
-	if _, eErr := invokeFn(reg, cf.encode, native.NewFloat(math.NaN())); eErr == nil ||
+	if _, eErr := invokeFn(reg, "call", cf.encode, native.NewFloat(math.NaN())); eErr == nil ||
 		!strings.Contains(eErr.Error(), "unencodable") {
 		t.Errorf("NaN reply must be unencodable, got %v", eErr)
 	}
 	// Positive round shape.
-	out, eErr := invokeFn(reg, cf.encode, codecTestMap("a", native.NewInteger(1)))
+	out, eErr := invokeFn(reg, "call", cf.encode, codecTestMap("a", native.NewInteger(1)))
 	if eErr != nil {
 		t.Fatal(eErr)
 	}
@@ -437,7 +437,7 @@ func TestHTTPCodecDecodeArms(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Incomplete head: ask for more.
-	res, dErr := invokeFn(reg, cf.decode, native.NewBytesValue([]byte("GET /")))
+	res, dErr := invokeFn(reg, "call", cf.decode, native.NewBytesValue([]byte("GET /")))
 	if dErr != nil {
 		t.Fatal(dErr)
 	}
@@ -445,7 +445,7 @@ func TestHTTPCodecDecodeArms(t *testing.T) {
 		t.Errorf("partial request must return {need}, got %v", res)
 	}
 	// Incomplete body: content-length says more is coming.
-	res, dErr = invokeFn(reg, cf.decode,
+	res, dErr = invokeFn(reg, "call", cf.decode,
 		native.NewBytesValue([]byte("GET / HTTP/1.1\r\ncontent-length: 5\r\n\r\nab")))
 	if dErr != nil {
 		t.Fatal(dErr)
@@ -454,18 +454,18 @@ func TestHTTPCodecDecodeArms(t *testing.T) {
 		t.Errorf("short body must return {need}, got %v", res)
 	}
 	// A bad content-length is a codec error.
-	if _, dErr := invokeFn(reg, cf.decode,
+	if _, dErr := invokeFn(reg, "call", cf.decode,
 		native.NewBytesValue([]byte("GET / HTTP/1.1\r\ncontent-length: zz\r\n\r\n"))); dErr == nil ||
 		!strings.Contains(dErr.Error(), "content-length") {
 		t.Errorf("bad content-length must error, got %v", dErr)
 	}
 	// A junk request line is a codec error.
-	if _, dErr := invokeFn(reg, cf.decode, native.NewBytesValue([]byte("JUNK\r\n\r\n"))); dErr == nil ||
+	if _, dErr := invokeFn(reg, "call", cf.decode, native.NewBytesValue([]byte("JUNK\r\n\r\n"))); dErr == nil ||
 		!strings.Contains(dErr.Error(), "malformed request line") {
 		t.Errorf("junk request line must error, got %v", dErr)
 	}
 	// A query string splits off the path and parses pairs (and bare keys).
-	res, dErr = invokeFn(reg, cf.decode,
+	res, dErr = invokeFn(reg, "call", cf.decode,
 		native.NewBytesValue([]byte("GET /a?x=1&flag HTTP/1.1\r\n\r\n")))
 	if dErr != nil {
 		t.Fatal(dErr)
@@ -495,7 +495,7 @@ func TestHTTPCodecEncodeArms(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Explicit status + headers + body.
-	out, eErr := invokeFn(reg, cf.encode, codecTestMap(
+	out, eErr := invokeFn(reg, "call", cf.encode, codecTestMap(
 		"status", native.NewInteger(201),
 		"headers", codecTestMap("x-token", native.NewString("t1")),
 		"body", native.NewString("hi")))
@@ -509,7 +509,7 @@ func TestHTTPCodecEncodeArms(t *testing.T) {
 		}
 	}
 	// A non-no_match error reply maps to 500.
-	out, eErr = invokeFn(reg, cf.encode, codecTestMap(
+	out, eErr = invokeFn(reg, "call", cf.encode, codecTestMap(
 		"error", native.NewString("boom"), "message", native.NewString("m")))
 	if eErr != nil {
 		t.Fatal(eErr)
@@ -519,7 +519,7 @@ func TestHTTPCodecEncodeArms(t *testing.T) {
 		t.Errorf("error reply must map to 500, got %q", b)
 	}
 	// A Bytes body ships raw with an octet-stream content type.
-	out, eErr = invokeFn(reg, cf.encode, codecTestMap(
+	out, eErr = invokeFn(reg, "call", cf.encode, codecTestMap(
 		"status", native.NewInteger(200), "body", native.NewBytesValue([]byte{1, 2, 3})))
 	if eErr != nil {
 		t.Fatal(eErr)
@@ -537,12 +537,12 @@ func TestHTTPCodecEncodeReqArms(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A request must be a map.
-	if _, eErr := invokeFn(reg, cf.encodeReq, native.NewInteger(1)); eErr == nil ||
+	if _, eErr := invokeFn(reg, "call", cf.encodeReq, native.NewInteger(1)); eErr == nil ||
 		!strings.Contains(eErr.Error(), "must be a") {
 		t.Errorf("non-map request must be rejected, got %v", eErr)
 	}
 	// A structured body implies a JSON content type.
-	out, eErr := invokeFn(reg, cf.encodeReq, codecTestMap(
+	out, eErr := invokeFn(reg, "call", cf.encodeReq, codecTestMap(
 		"method", native.NewString("POST"),
 		"path", native.NewString("/p"),
 		"body", codecTestMap("a", native.NewInteger(1))))
@@ -564,7 +564,7 @@ func TestHTTPCodecDecodeRespArms(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Incomplete response: ask for more.
-	res, dErr := invokeFn(reg, cf.decodeResp, native.NewBytesValue([]byte("HTTP/1.1 200")))
+	res, dErr := invokeFn(reg, "call", cf.decodeResp, native.NewBytesValue([]byte("HTTP/1.1 200")))
 	if dErr != nil {
 		t.Fatal(dErr)
 	}
@@ -572,13 +572,13 @@ func TestHTTPCodecDecodeRespArms(t *testing.T) {
 		t.Errorf("partial response must return {need}, got %v", res)
 	}
 	// A bad content-length is a codec error.
-	if _, dErr := invokeFn(reg, cf.decodeResp,
+	if _, dErr := invokeFn(reg, "call", cf.decodeResp,
 		native.NewBytesValue([]byte("HTTP/1.1 200 OK\r\ncontent-length: zz\r\n\r\n"))); dErr == nil ||
 		!strings.Contains(dErr.Error(), "content-length") {
 		t.Errorf("bad content-length must error, got %v", dErr)
 	}
 	// A junk status line is a codec error.
-	if _, dErr := invokeFn(reg, cf.decodeResp, native.NewBytesValue([]byte("BAD\r\n\r\n"))); dErr == nil ||
+	if _, dErr := invokeFn(reg, "call", cf.decodeResp, native.NewBytesValue([]byte("BAD\r\n\r\n"))); dErr == nil ||
 		!strings.Contains(dErr.Error(), "malformed status line") {
 		t.Errorf("junk status line must error, got %v", dErr)
 	}

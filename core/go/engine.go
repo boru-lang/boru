@@ -181,7 +181,7 @@ type Engine struct {
 	// matchRefused notes that a test a dispatch's match asked — a
 	// parameter's type, a pattern — was refused past MaxValueDepth, so its
 	// no is no answer (NUR535). The matcher sets it through its host
-	// (refusalNote); the decision the match is for raises it before acting
+	// (refusalNoteOf); the decision the match is for raises it before acting
 	// on what the match chose, because the signature it would take next —
 	// an `Any` overload — may be one the refused test was there to keep the
 	// value from. Each decision sets the note aside for its own match and
@@ -5833,19 +5833,14 @@ func stackParamMatchesOn(h any, sig *Signature, j int, v Value, p FnParam) bool 
 	return unifiesOn(h, v, pat)
 }
 
-// stackSlotAdmits is the stack match's per-position type test: the
+// stackSlotAdmitsOn is the stack match's per-position type test: the
 // matcher's own rule (SigArgMatches), including its refusal of a bare type
 // literal at a concrete-payload slot (rejectsTypeLiteral). Asking
 // SigTypeMatches alone let an anonymous fn value re-stepped at a paren's
 // close take `Integer` for an Integer param, where every other dispatch —
-// a named call, a def-bound lambda — refuses it (NUR248). It is the lenient
-// form: a test refused past MaxValueDepth answers false.
-func stackSlotAdmits(sig *Signature, j int, v Value) bool {
-	return stackSlotAdmitsOn(nil, sig, j, v)
-}
-
-// stackSlotAdmitsOn is stackSlotAdmits over the matcher host h, which a
-// test refused past MaxValueDepth is reported to (NUR535).
+// a named call, a def-bound lambda — refuses it (NUR248). A test refused
+// past MaxValueDepth is reported to the matcher host h (NUR535) and is a
+// no here.
 func stackSlotAdmitsOn(h any, sig *Signature, j int, v Value) bool {
 	isTypeArg := sig.TypeArgs != nil && sig.TypeArgs[j]
 	return argMatchesOn(h, sig, j, &v) && (isTypeArg || !rejectsTypeLiteral(v, SigArgType(sig, j)))
@@ -8722,11 +8717,6 @@ func (e *Engine) matchRefusedAt(word string, at int) *BoruError {
 	r := ValueTooDeep(word)
 	return makeBoruErrorAt(r.Code, r.Detail, word, e.effectiveSource(), r.Hint, derefPos(posOf(e.Tape.Ref(at))))
 }
-
-// refusalNote is the Engine's seat on a refusal its matcher meets: the note
-// a test the match in flight asked sets when it is refused past
-// MaxValueDepth (NUR535).
-func (e *Engine) refusalNote() *bool { return &e.matchRefused }
 
 // beginMatch starts a decision's match: it sets aside the refusal note the
 // enclosing decision holds, for endMatch to hand back.

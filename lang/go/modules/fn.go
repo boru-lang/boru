@@ -100,7 +100,10 @@ func fnUtilSingleSig(fd native.FnDefInfo, opName string, r *native.Registry) (*n
 // fn-VALUE half: match a signature, run InvokeCallbackFn on the fn's DEFINING
 // registry (design/FUNCTION-VALUE-SCOPE.0.md).
 func invokeFnUtil(r *native.Registry, opName string, fn native.Value, args []native.Value) ([]native.Value, error) {
-	sig := native.MatchFnSig(fn, args)
+	sig, err := native.MatchFnSigStrict(fn, args, opName)
+	if err != nil {
+		return nil, err
+	}
 	if sig == nil {
 		return nil, r.BoruError("signature_error",
 			fmt.Sprintf("%s: no signature of the applied function matches %d argument(s)", opName, len(args)), opName)
