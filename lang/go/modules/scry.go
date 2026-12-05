@@ -58,7 +58,10 @@ func (s selfKnowledge) natives() []native.NativeFunc {
 	return []native.NativeFunc{s.words(), s.defs(), s.modules(), s.sig(), s.body(), s.deps(), s.shape()}
 }
 
-// deps: the distinct word names a quoted body references.
+// deps: the distinct word names a quoted body references. The names are the
+// whole body's, so a body nested past the bound, which the walk cannot read to
+// its end, is refused (NUR535): the names of the part it read are not the
+// answer.
 func (s selfKnowledge) deps() native.NativeFunc {
 	return native.NativeFunc{
 		Name: s.name("deps"),
@@ -74,13 +77,15 @@ func (s selfKnowledge) deps() native.NativeFunc {
 				}
 				seen := map[string]bool{}
 				var names []string
-				native.WalkBodyWords(body.Elems(), func(w native.WordInfo, _ native.Value) {
+				if err := native.WalkBodyWordsStrict(body.Elems(), func(w native.WordInfo, _ native.Value) {
 					if w.Name == "" || seen[w.Name] {
 						return
 					}
 					seen[w.Name] = true
 					names = append(names, w.Name)
-				})
+				}); err != nil {
+					return nil, err
+				}
 				sort.Strings(names)
 				return []native.Value{stringsToList(names)}, nil
 			}),

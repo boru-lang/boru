@@ -2704,6 +2704,39 @@ func coreSpecRegistry(t *testing.T) *Registry {
 
 // evalCoreSpec turns one row's expression into its rendered result, or into
 // an "ERROR:<code>" string.
+// coreSpecRun runs a `run` row's program on r and hands back what the run
+// does, its error as it is.
+func coreSpecRun(t *testing.T, r *Registry, prog string) ([]Value, error) {
+	t.Helper()
+	// A leading `def NAME <item> ;` clause installs a def BINDING before
+	// the program runs, which is the only way the corpus can reach the
+	// engine's def-substitution paths — nothing in the fixture
+	// vocabulary binds a name. `;` ends the clause; several may stack.
+	toks := coreSpecFields(prog)
+	for len(toks) > 0 && toks[0] == "def" {
+		var bound Value
+		bound, pos := coreSpecItem(t, r, toks, 2)
+		if pos >= len(toks) || toks[pos] != ";" {
+			t.Fatalf("def clause for %q must end with ';'", toks[1])
+		}
+		r.Defs.Push(toks[1], bound)
+		toks = toks[pos+1:]
+	}
+	eng := NewTop(r)
+	if os.Getenv("CORE_PROBE_TRACE") != "" {
+		// the probe's own view of a run: the tape and the pointer at
+		// every step, to stderr
+		eng.SetTrace(func(step, pointer int, tape []Value, note string) {
+			cells := make([]string, len(tape))
+			for i := range tape {
+				cells[i] = CanonValue(tape[i])
+			}
+			fmt.Fprintf(os.Stderr, "%4d @%d  %s   %s\n", step, pointer, strings.Join(cells, " · "), note)
+		})
+	}
+	return eng.Run(coreSpecAssemble(t, r, toks))
+}
+
 func evalCoreSpec(t *testing.T, r *Registry, expr string) string {
 	t.Helper()
 	kind, arg, _ := strings.Cut(expr, " ")
@@ -2777,33 +2810,7 @@ func evalCoreSpec(t *testing.T, r *Registry, expr string) string {
 	case "list":
 		return CanonValue(NewList(coreSpecAssemble(t, r, coreSpecFields(arg))))
 	case "run":
-		// A leading `def NAME <item> ;` clause installs a def BINDING before
-		// the program runs, which is the only way the corpus can reach the
-		// engine's def-substitution paths — nothing in the fixture
-		// vocabulary binds a name. `;` ends the clause; several may stack.
-		toks := coreSpecFields(arg)
-		for len(toks) > 0 && toks[0] == "def" {
-			var bound Value
-			bound, pos := coreSpecItem(t, r, toks, 2)
-			if pos >= len(toks) || toks[pos] != ";" {
-				t.Fatalf("def clause for %q must end with ';'", toks[1])
-			}
-			r.Defs.Push(toks[1], bound)
-			toks = toks[pos+1:]
-		}
-		eng := NewTop(r)
-		if os.Getenv("CORE_PROBE_TRACE") != "" {
-			// the probe's own view of a run: the tape and the pointer at
-			// every step, to stderr
-			eng.SetTrace(func(step, pointer int, tape []Value, note string) {
-				cells := make([]string, len(tape))
-				for i := range tape {
-					cells[i] = CanonValue(tape[i])
-				}
-				fmt.Fprintf(os.Stderr, "%4d @%d  %s   %s\n", step, pointer, strings.Join(cells, " · "), note)
-			})
-		}
-		out, err := eng.Run(coreSpecAssemble(t, r, toks))
+		out, err := coreSpecRun(t, r, arg)
 		if err != nil {
 			var be *BoruError
 			if errors.As(err, &be) {

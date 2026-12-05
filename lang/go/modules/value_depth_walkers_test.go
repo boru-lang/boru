@@ -450,3 +450,40 @@ func TestVaultResultDepth(t *testing.T) {
 		t.Fatalf("Vault.status with a result that holds itself: %v, want the refusal", err)
 	}
 }
+
+// depthBody is the word w inside levels lists: a body whose word is levels
+// deep.
+func depthBody(levels int) native.Value {
+	v := native.NewList([]native.Value{native.NewWord("w")})
+	for i := 1; i < levels; i++ {
+		v = native.NewList([]native.Value{v})
+	}
+	return v
+}
+
+// Scry.deps and Debug.deps answer the names a body references, so a body
+// nested past the bound, which the walk cannot read to its end, is refused:
+// the names of the part it read are not the body's. One a level shallower is
+// read whole. Debug's copy is built by Scry's constructor (debugSelf), so the
+// two answer alike.
+func TestSelfKnowledgeDepsDepth(t *testing.T) {
+	r, _ := debugRegistry(t)
+	for _, sk := range []selfKnowledge{
+		{prefix: "scry", ns: "Scry", code: "scry_unknown_word"},
+		debugSelf,
+	} {
+		n := sk.deps()
+		// The body's own tokens are at the walk's first level, so a body
+		// whose word is MaxValueDepth lists deep is read to its end.
+		out, err := w4Handler(t, n, 0, r, native.NewList([]native.Value{depthBody(core.MaxValueDepth)}))
+		if err != nil || len(out) != 1 || out[0].String() != "['w']" {
+			t.Fatalf("%s.deps at the bound = %v, %v; want ['w']", sk.ns, out, err)
+		}
+		before := core.ValueDepthRefusals()
+		out, err = w4Handler(t, n, 0, r, native.NewList([]native.Value{depthBody(core.MaxValueDepth + 1)}))
+		if len(out) != 0 {
+			t.Fatalf("%s.deps past the bound answered %v", sk.ns, out)
+		}
+		refusedOnce(t, sk.ns+".deps past the bound", err, before)
+	}
+}

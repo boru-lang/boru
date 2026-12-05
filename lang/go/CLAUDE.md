@@ -1309,6 +1309,10 @@ Key patterns to follow:
   of their own, and its emitter, which recurses, lays out no tree nested
   past `formatter.MaxNesting` and abandons a layout over its budget
   (`layoutPerByte`), leaving the source as written.
+  A walk of a body whose answer is the body's — the words it uses
+  (`Debug.deps`, `Scry.deps`) — refuses with `WalkBodyWordsStrict`; one
+  whose answer only excuses a report (a service's check) stays lenient,
+  and says why in its doc comment.
   `TestEveryWordOverADeepValue` (`test/go/langspec/deep_value_sweep_test.go`,
   CI's langspec shard 4) runs every word and every module export over a
   list and a map nested past the bound and a flexible map and list that

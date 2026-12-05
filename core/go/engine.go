@@ -8099,6 +8099,21 @@ func (e *Engine) regionOpenFor(closeIdx int) int {
 	return -1
 }
 
+// rerunPos is where the count's refusal of the close at closeIdx stands: at
+// the word of the call left waiting inside it — the call that close would
+// complete — or at the close itself where no call with a position waits.
+// The splice gives a frame's parens no position of their own.
+func (e *Engine) rerunPos(closeIdx int) SrcPos {
+	for i := closeIdx - 1; i >= 0 && !IsOpenParen(e.Tape.Ref(i)); i-- {
+		if fwd, err := AsForward(e.Tape.Ref(i)); err == nil {
+			if pos := e.Tape.Ref(fwd.FuncIndex).Pos(); pos.Row != 0 {
+				return pos
+			}
+		}
+	}
+	return e.currentPos()
+}
+
 func (e *Engine) stepCloseParen(reStepped, feedsForward bool) error {
 	closeIdx := e.Pointer
 
@@ -8175,7 +8190,20 @@ func (e *Engine) stepCloseParen(reStepped, feedsForward bool) error {
 						// Reached: the close of a FRAME spliced inside the group
 						// while its tokens are re-run (a usurped call completing
 						// at the group's end — orphan_forward_inert_args_test.go).
-						if err := e.stepCloseParen(false, false); err != nil { //covergate:allow interpreter step/dispatch defensive index+error arm; unreachable via eng harness (design/COVERAGE-ALLOWLIST.10.md §engine)
+						// That close re-runs the frame's tokens the same way, from
+						// inside this call, so a function whose body is such a
+						// call — `def un fn [[Any][Any][ un/u not/uv ]]` — nests
+						// one more of this function's frames a call. The count
+						// holds each, as it holds an argument group
+						// (evalstack.go): with the tape's ceiling raised, the
+						// recursion ran to the end of the Go stack.
+						nesting := e.Registry.nesting()
+						if !nesting.enter(rerunStackCost) {
+							return nesting.refuse(e, e.rerunPos(e.Pointer))
+						}
+						err := e.stepCloseParen(false, false)
+						nesting.leave(rerunStackCost)
+						if err != nil {
 							return err
 						}
 						closeIdx = e.findCloseParenAfter(openIdx)

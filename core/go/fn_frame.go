@@ -266,71 +266,81 @@ func PopFrameArgs(r *Registry) error {
 //
 // Frames unwind innermost-first so the per-call stacks pop in the same
 // LIFO order normal tail execution produces.
+//
+// One pass over the region finds them. It pairs every paren with its close
+// on a stack, and notes each cleanup marker that is a DIRECT child of a
+// frame: the frame is the innermost paren open where the marker stands. A
+// frame is live iff it opened below the pointer and closes at or after it
+// — the tail between them has not executed — or does not close inside the
+// region at all. The pass is linear in the region. A scan from each frame's
+// open to its close, and another to replay its tail, went through every
+// frame inside it, so n frames nested on one tape cost n²: a function whose
+// body is a usurped call completing at its frame's end nests one a call
+// (stepCloseParen), and the nesting count's refusal of the 262,144th left
+// that many open, which unwound for hours.
 func (e *Engine) unwindLiveFrames(from, to int) {
 	if to > e.Tape.Len() {
 		to = e.Tape.Len()
 	}
-	var opens []int
-	for i := from; i < to && i < e.Pointer; i++ {
-		if !IsFrameOpen(e.Tape.Ref(i)) {
-			continue
-		}
-		// Live iff the frame's matching close paren is at/after the
-		// pointer — the tail between them has not executed.
-		depth := 0
-		closed := -1
-		for j := i; j < to; j++ {
-			v := e.Tape.At(j)
-			if IsOpenParen(&v) {
-				depth++
-			} else if IsCloseParen(&v) {
-				depth--
-				if depth == 0 {
-					closed = j
-					break
-				}
+	type paren struct {
+		frame   bool  // a frame's open, below the pointer
+		markers []int // the frame's own cleanup markers, in tape order
+	}
+	var open []paren // the parens open where the pass stands, innermost last
+	var live []paren // innermost first
+	for j := from; j < to; j++ {
+		v := e.Tape.Ref(j)
+		switch {
+		case IsOpenParen(v):
+			open = append(open, paren{frame: j < e.Pointer && IsFrameOpen(v)})
+		case IsCloseParen(v):
+			if len(open) == 0 {
+				continue // the close of a paren opened before the region
+			}
+			p := open[len(open)-1]
+			open = open[:len(open)-1]
+			if p.frame && j >= e.Pointer {
+				live = append(live, p)
+			}
+		case len(open) > 0 && IsDefCleanup(v):
+			if p := &open[len(open)-1]; p.frame {
+				p.markers = append(p.markers, j)
 			}
 		}
-		if closed < 0 || closed >= e.Pointer {
-			opens = append(opens, i)
+	}
+	// The live frames that closed all hold the pointer, so they nest, and
+	// closed innermost first. A frame the region never closes opened before
+	// every one of them — a close pairs with the innermost paren open — and
+	// the deepest of those is the last left on the stack.
+	for k := len(open) - 1; k >= 0; k-- {
+		if open[k].frame {
+			live = append(live, open[k])
 		}
 	}
-	for k := len(opens) - 1; k >= 0; k-- {
-		e.unwindFrameTail(opens[k], to)
+	for _, p := range live {
+		e.unwindFrameTail(p.markers)
 	}
 }
 
-// unwindFrameTail replays the cleanup marker of the frame opened at
-// openIdx — body-local def truncation, the Args + FnBaseline pop, the
-// capture/param teardown — exactly as stepping it would. Only a DIRECT
-// child of the frame paren is executed (depth 1) — a nested live frame's
-// marker is unwound by its own unwindLiveFrames entry, innermost-first.
-// The __DC anchor is unambiguous: DefCleanupInfo is a machine-generated
-// payload no user source can produce, so user-written tokens in the
-// (skipped) body region — an `undef name` among them — are never
-// executed. A marker the main loop already stepped is SPENT in place
-// (stepDefCleanup) and replays as a no-op, so a frame abandoned between
-// its marker and its close paren pops nothing twice. The ReturnCheck, if
-// any, is deliberately NOT executed — an aborted body has no returns to
-// check.
-func (e *Engine) unwindFrameTail(openIdx, to int) {
-	depth := 0
-	for j := openIdx; j < to; j++ {
-		v := e.Tape.At(j)
-		switch {
-		case IsOpenParen(&v):
-			depth++
-		case IsCloseParen(&v):
-			depth--
-			if depth == 0 {
-				return
-			}
-		case depth == 1 && IsDefCleanup(&v):
-			// Registry-balance replay of a DISCARDED frame: the region's
-			// values (any pending residual included) are dropped by the
-			// flow resolver, so the in-frame residual eval is skipped —
-			// markerIdx -1 disables the scan and no error is possible.
-			_ = e.stepDefCleanup(v, -1)
-		}
+// unwindFrameTail replays the cleanup markers of one live frame —
+// body-local def truncation, the Args + FnBaseline pop, the capture/param
+// teardown — exactly as stepping them would. The markers are the frame's
+// DIRECT children (unwindLiveFrames): a nested live frame's marker is
+// unwound by its own entry, innermost-first. The __DC anchor is
+// unambiguous: DefCleanupInfo is a machine-generated payload no user
+// source can produce, so user-written tokens in the (skipped) body region
+// — an `undef name` among them — are never executed. A marker the main
+// loop already stepped is SPENT in place (stepDefCleanup) and replays as a
+// no-op, so a frame abandoned between its marker and its close paren pops
+// nothing twice. The ReturnCheck, if any, is deliberately NOT executed —
+// an aborted body has no returns to check. A replay writes nothing to the
+// tape, so each marker is where the pass found it.
+func (e *Engine) unwindFrameTail(markers []int) {
+	for _, m := range markers {
+		// Registry-balance replay of a DISCARDED frame: the region's
+		// values (any pending residual included) are dropped by the
+		// flow resolver, so the in-frame residual eval is skipped —
+		// markerIdx -1 disables the scan and no error is possible.
+		_ = e.stepDefCleanup(e.Tape.At(m), -1)
 	}
 }

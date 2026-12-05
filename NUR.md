@@ -250,7 +250,6 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR531](#nur531) | `canon` of a string holding a control character is text the parser refuses: `canon 'a\x1bb'` writes the escape byte itself, and that reads back as `unprintable character inside a string` — tab, newline, return, the quote and the backslash are escaped, the other twenty-nine control characters below U+0020 are not (ADR-015) | the review of core/go as a base for command-line tools, against core/go and the shipped words (2026-12-02) |
 | [NUR533](#nur533) | `convert BigDecimal` reads `NaN`, `sNaN` and `Infinity` from a String, where the `0d` literal and the conversion from a Float refuse a decimal that is not finite: the result is a BigDecimal whose canon (`0dNaN`) no parser reads, and that is not `eq` to itself | giving the host bridge its `*apd.Decimal` lift (2026-12-03), against the CLI |
 | [NUR534](#nur534) | A big number crosses the host bridge one way only: `core.FromNative` lifts a `uint64` above the Integer range, a `*big.Int` and a `*apd.Decimal` to a BigInteger and a BigDecimal, and `core.ToNative` hands each back as the String that spells the boru literal (`"0d18446744073709551615"`) | the fix of NUR532 (2026-12-03), against core/go |
-| [NUR535](#nur535) | CRASH: a value nested very deep, or a flex map that holds itself, ends the process where Go code walks it with nothing counting the depth: after `def m (flex {a:1}) m set 'self' m drop`, each of `Debug.shape m` and `Debug.sizeof m` was a Go `fatal error: stack overflow` (exit 2, no boru error) — the kernel's renderers, equalities, order and copiers count and refuse with `evaluation_limit`, and so do its unifier (`m unify m`, `m is m`, `m tand m`), its trace display, a fn's record pattern and body, the deep clone and a class's default, the kernel's other recursive walkers three static audits found, the check pass's walkers, and the walks of the layers above it — `do` over a map, every StructUtil word, `read` and `parse` of a document, `emit <kind>` and `write` of a value, the array words, `walk`, `send` and the query builder, and the Behaviors outside the kernel that read what a value holds — a Micron's print, equality and order, a Patrun's print — the modules that hand a value to Go where the Go data is what they act on, a sandbox's policy among them, the modules' own walkers, and the formatter, whose passes take any depth and which leaves source nested past the parser's limit as written, and the words whose answer is an order or an equality — `sort`, `ArrayUtil.grade` and `ArrayUtil.sortby`, `teq`, `Assert.equal` and `Assert.not-equal`, `TypeUtil.exclude` and `TypeUtil.extract` (2026-12-04), and the words whose answer is a union — `tor`, `tany`, `tand`'s unions, `tpartial` (2026-12-05), and a store's key a host hands the kernel (`core.StoreKey`, 2026-12-05), and the sites where a unification is one test among others — a declared return, a typed container's write, a child class's field, `TypeUtil.merge` — and `is` over a container that holds itself (2026-12-05), and a dispatch's match, which took the next signature, a catch-all among them, for a test it could not read to its end (2026-12-05), and the engine's probes on the matcher — a parked word's commit at a statement boundary, a closed window's stack match, a fn value's, a reach-read fn's claim on the next token and a value call's widening (2026-12-05), and a callback's choice of its signature, which took the catch-all after a signature whose test it could not read to its end, and `is` over a predicate it could not read to its end (2026-12-05), and the property tester's shrinker over a flexible list that holds itself (`Test.check-prop`), and an interpolation hole, which made up the type `String` for a value past the bound that a canon body gives a text (2026-12-05) | the nesting count that closed NUR528: probing what else reaches the Go stack's ceiling (2026-12-03), against the CLI |
 | [NUR538](#nur538) | Concurrent branches that call a function of the same module run on that module's ONE registry: a fork isolates a branch from its parent and its siblings, but a function runs where it was defined — three `TimeUtil.await` branches calling one module's function are 299 data-race reports under the race detector (the module registry's engine pool, tape, args stack, def table and context stack, written from three goroutines); a predicate type's body likewise runs on the registry that defined it, from a serve-raw connection's goroutine (2026-12-05) | the nesting count that closed NUR528: checking whose goroutine a count shared between registries belongs to (2026-12-04), against lang/go under `-race` |
 | [NUR539](#nur539) | The context written into a store it holds, or into itself through an older handle, IS written — the refusal of a store written into itself (`store_cycle`) reads layers, and each of those is another layer than the one written — and from then on the context holds itself and loses its writes: after `(context dot __sys dot fs) set s (context)`, `context set q 1 end context has 'q'` is `false`, and so it is after `def c (context) end do [ context set me c ]` | the refusal that closed NUR527: measuring which writes of a store into a store it reaches (2026-12-04), through the shipped words and core/go |
 | [NUR540](#nur540) | A store prints as Go's dump of ONE of its layers, heap addresses among it: after `context set a 1 end context set b 2`, `(context)` — and `canon` of it, an interpolation of it, a diagnostic that shows it — is `Store(&{Ideal/Store map[b:2] map[] 0x17bc93365ec0 <nil> })`: the last write alone, and another text every run | the same measuring (2026-12-04), against the CLI; the Lean specification states no print of a store for this reason |
@@ -264,6 +263,9 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR549](#nur549) | parser/ts does not bound an XML literal's nesting: parser/go takes 10,000 nested elements and refuses the next with `evaluation_limit`, where parser/ts fails between 3,000 and 3,200 with a `syntax_error` on the next tag name — its scan recursion overruns Node's stack — after time quadratic in the depth (7 s at 10,000); no corpus row is that deep | the same measuring (2026-12-04), parser/go against parser/ts on Node 22 |
 | [NUR550](#nur550) | `Fmt.render` answers a string past the cap on a word's string result: it pads each line it breaks with its doc's indent, up to 64 KiB a line, and an `indent` doc's `by` is any integer, so a doc of 4,501 hard lines under `by:65536` answers 295 MB (1.1 GB of memory), where `StringUtil.repeat` refuses a result past 256 MiB | bounding the formatter's work (NUR535): measuring the doc renderer beside it (2026-12-04), against the CLI |
 | [NUR551](#nur551) | A canon body that the nesting guard refuses is shown as its failure's text, where one refused at the depth bound is refused: with 12,000 types, each of whose `behave canon/q` body renders the value inside it, `canon` of the outermost answers 20,351 characters — 9,999 `<`, then `<T canon-error: [boru/evaluation_limit]: evaluation nested too deeply — …>` with the guard's hint, then 9,999 `>` | the sweep of every word over a value nested past the bound (NUR535): settling a chain of `behave` bodies (2026-12-05), against the CLI |
+| [NUR552](#nur552) | A flexible container takes a write of itself, where a store refuses one: `def m (flex {a:1}) m set 'self' m drop` leaves `m` holding itself (`size m` is 2), while a store written into itself is refused with `store_cycle` (NUR527's fix) | closing NUR535, which left the choice to the maintainer (2026-12-05), against the CLI |
+| [NUR553](#nur553) | Whether a test is refused at the depth bound turns on how much it reads and in what order, not on what its answer needs: `{a:1 b:d} is Type` answers `false` and `{a:d b:1} is Type` raises `evaluation_limit`, `d` nested past the bound; `f x 1` raises though `1` is no String and the signature whose parameter it cannot read needs one; `x is [:Any]` raises though every list is one | closing NUR535, whose What remains listed them (2026-12-05), against the CLI |
+| [NUR554](#nur554) | An error trapped from inside an argument group leaves the callee's frame bound: after `def n 0 def g fn [[n:Integer] [Integer] [raise 'x']]`, `do [ 1 add (g 5) ] drop n` answers 5, `g`'s parameter, where `do [ g 5 ] drop n` answers 0; a body-local def stays bound the same way, and in the REPL the next line reads the callee's binding | counting a group's re-run: why an argument group's refusal unwound in no time (2026-12-05), against the CLI and its REPL, the same on main |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -7853,586 +7855,6 @@ as a `*big.Int` and a BigDecimal as a `*apd.Decimal`, the types
 
 ---
 
-## NUR535 — a value nested very deep, or one that holds itself, ends the process where Go code walks it {#nur535}
-
-**Status:** Pending · **Recorded:** 2026-12-03 · measured on the CLI (lang/go) · CRASH (a Go `fatal error: stack overflow`, which no `recover` catches: the process exits 2 with a runtime dump and no boru error)
-
-**Rule:** a program's mistake is a boru error (ADR-005: record, never
-panic), and what nests is bounded where it is taken in or run: source by
-the parser (10,000 levels), a host's data by the bridge (10,000, a cycle
-among them — `core/go/gobridge.go` `maxNativeDepth`), evaluation by the
-nesting count (`core/go/evalstack.go`, which closed NUR528). A VALUE is
-bounded where Go code walks it: the walk counts the containers it is
-inside and refuses the value past `MaxValueDepth` (10,000) with
-`evaluation_limit` (`core/go/value_depth.go`; the kernel guide's
-"Walking a value").
-
-**Divergence:** a value has no bound on its depth where it is built, and
-may hold itself; a Go function that walks one holds a frame for every
-level; and not every one of them counts. Two ways to such a value, each
-through documented words:
-
-```
-def x [1] for [0 1000000] [ def x [x] ]              a list nested a million deep
-def m (flex {a:1}) m set 'self' m drop               a flex write is in place: the map holds itself
-```
-
-The kernel's walkers a value is handed to as DATA count (2026-12-04):
-the renderers, deep equality, the total order, the flex and node
-copiers, `ToNative`, the type test. Over either value above `print`,
-`canon`, a `${…}` hole, `deq`, `cmp` and `ArrayUtil.unique` raise
-`evaluation_limit` where each ended the process, and the result a run
-prints is one marker for the whole value (`<a value nested deeper than
-10000 levels>`). Deep equality of two different stores counts too, for
-the store that holds itself (NUR539), and so does a type's `behave`
-slot: its wrapper says whose print and whose equality it leaves its
-values to (`core.FormatDelegating`, `core.EqualDelegating`), the walk
-reads through it on its own count, and a canon body that renders its
-value at the bound is refused with it (`core.StrictFormatter`;
-`lang/spec/edge-containers-2.tsv`).
-
-The unifier counts too (2026-12-04): every step into the pair — an
-element, a field, a child type, an alternative, a negation's inner type,
-a type's body — is a level of one count (`unifyChain`,
-`core/go/unify.go`), and a kernel rule that re-enters the unifier (a
-binding body, a disjunct, a negation, a function shape) runs as a step of
-that count, not as a unification of its own. `unify`, `is`, `tand`,
-`tall`, `tor` over two complements, `case`, a typed `def`, `make`'s field
-checks (record, class, table, a user micron), `set` on a class field and
-a generic's bound raise `evaluation_limit` for a pair nested past the
-bound, where `m unify m`, `m is m` and `m tand m` ended the process. A
-`behave` slot leaves its type's unification to the rule beneath it
-(`core.UnifyDelegating`), and a `behave unify` body refused at the bound
-refuses the unification that ran it (`lang/spec/edge-containers-2.tsv`,
-`lang/go/native/unify_depth_words_test.go`).
-
-So do the kernel's other walks a program reached the end of the Go stack
-through (2026-12-04): the trace's display of a step's stack
-(`TraceColorize`, which shows the marker and goes on), a fn signature's
-record pattern (`ResolveSigRecordFields`), the walks of a fn's body (the
-word walk — `WalkBodyWords` and its `…Strict` twin — the local-def scan,
-and the frame-state and effect tests), the deep clone (`CloneValue`:
-`StructUtil.clone`, a message `send`) and the copy of a class's, a
-resource's or an options map's default (`FreshenDefault`). A pattern and
-a body are data a program can compute — the 3-argument `fn` takes both —
-so `fn h [Integer] [7]`, `h` a map that holds a map that holds itself,
-ended the process where it now raises `evaluation_limit`. A fn or lambda
-made inside a fn from a body nested past the bound raises it too, where
-the walk read the body whole and one deep enough ran the stack out: its
-captures are refused, not taken from the part the walk reached, since a
-word past the bound still runs. A class whose default holds itself raises
-at `make`. A store's prototype chain, one layer a write, is a sequence and
-not a nesting: the clone copies it in a loop, and a context written past
-the bound is copied whole. A test that reads a body for a yes or a no — does it need a
-frame, has it an effect — answers yes for a body it could not read to its
-end (`core/go/value_depth_kernel_walkers_test.go`).
-
-So do the kernel's other recursive walkers that a static audit of its
-call graph found (2026-12-04). The shape and type tests count
-(`IsRecordShape`, `IsValueOfType`), and `is Type` and `enum`, whose answer
-each is, raise `evaluation_limit` through their `…Strict` twins. The
-tests over a default or a const count, and each answers the careful way
-for a value it could not read to its end: it captures a function
-(`containsCapturingFn`, which follows a flex container and so had no end
-in one that holds itself), it is shared and mutable
-(`containsSharedMutable`), it bears active tokens (`BearsActiveTokens`),
-it depends on the run (`AnnotationRunDependent`), it is not inert (the
-inert-const family, which the const-folding reads). The type-parameter
-substitution walks a schema's arguments, their bounds and canons, its
-default and its body on one count (`containsTypeParam`,
-`SubstituteTypeParams`, `InstantiateSchema`), and a refusal inside it is
-passed up as it is, said once and not once an instantiation; a
-signature's typed list or map is resolved on a count
-(`ResolveSigChildParam`), and a signature nested past the bound is
-refused; `FlattenAlternatives` flattens what it read of a union nested
-past the bound, and `Any` for the rest; a macro's template is walked for
-its binders on a count, and the expansion walks no deeper than that walk
-did. The chains — a type's parents (`Path`), a class's or a resource's
-(`AllFields`) and a store's prototypes (`Get`) — are sequences, not
-nestings, and each is read by a loop. Three are bounded by what reaches
-them: the flex retag (`RetagFlexElem`), whose every caller first unifies
-the same element type on a count; `HasUnknownRefinement`, which stops at
-32 levels of its own; and an XML literal's template, which only the
-parser makes, and which it bounds (NUR547).
-
-So do the cycles of the kernel's call graph that passed through no count,
-which a sharper audit found (2026-12-04). The stamp of a loaded program's
-atoms (`atomReferentsIn`) counts, and a list nested past the bound is
-refused, and the run with it: a body a program built at run time reaches
-it, as source cannot. The search of a signature and of a body for a
-position counts (`sigDeclPos`, `bodyEnd`), and gives what it found within
-the bound. A bound's reach to its own placeholder counts
-(`boundReachesParam`), and `gen` refuses a bound nested past the bound,
-not taking it for one that does not reach. A union's alternatives are
-levels of the count in an Options field (`unifyOptionsField`) and in
-dispatch (`SigTypeMatches`), which answers no for a union it could not
-read to its end, whatever a part of it said. `macroexpand` counts a map's
-values as it counted a list's elements (to its own limit of 256): maps
-nested in a form's data had no limit. The folding of a
-constant counts as it queues the fn bodies inside it, and queues none past
-the bound. The equalities and renders that started a count of their own
-inside another continue it: a constrained scalar whose bound is one
-(`Integer gt (Integer gt 1)`, `boundsEqual`, `formatDepScalar`), a
-signature's argument types in a function's text and in an error that
-describes it (`describeSigArgs`), and a value's type name in the kernel's
-default render. The routes along a Behavior chain (`formatRouteOf`,
-`equalRouteOf`) and a placeholder's chain of bounds (`T2 extends T1`, …;
-`matchU`, which follows a `behave` wrapper over a link as `is` does) are
-sequences, each read by a loop. And a value of a Reach type whose payload
-is not a reach's — Go code can build one — went back and forth between the
-reach renderer and the render that routed it there, and ended the process
-on `String`: it renders by the kernel's switch
-(`core/go/value_depth_kernel_cycles_test.go`). Bounded by what reaches
-them: the Go bridge's lift (`liftNative`), on the bridge's own count, and
-its map keys (`nativeKeyText`), whose type is never an interface twice.
-What the audit read as cycles through the name lookup and a predicate's
-body were the calls of closures, not of the functions around them.
-
-So do the check pass's own walks over a value (2026-12-04). The pass reads
-values that a fold built by running part of the program, and values a host
-hands it, so each of its recursive walks counts on the kernel's bound,
-through the count the kernel exports for the code above it
-(`core.ValueWalk`), and answers the careful way for a value it could not
-read to its end: the scan of a body for a sentinel (`valueHasSentinel`,
-an XML literal's template with it) finds one, and the code-effect analysis
-declines; the tests for a carrier in a tree (`valueTreeHasCarriers`,
-`valueCarriesCarrier`) find one; a window token is not evaluation-fixed
-(`evalFixedWindowToken`); a return pattern's refinement is undecided
-(`refinementUndecided`) and a residual is not provably disjoint
-(`residualProvablyDisjoint`), the two on one count; the fold's veto
-declines, as its kernel twin does (`exprRefsCarrier`, `exprHasEffect`);
-and a body's span ends at the last position read (`bodySpanEnd`;
-`check/go/value_depth_test.go`). The shape walks stop at their own cap
-of 8. A third audit (2026-12-04) followed what the first two could not
-see — a call through a variable bound to a closure, and a function named
-as a value — and found three more in the kernel: the test of a
-predicate's body for purity (`predicateBodyPure`), which counts and is not
-pure past the bound; a chain of macros, each naming the next, which the
-frame-state test reads a level at a time; and the search of the call
-graph (`callReaches`), a chain read by a loop
-(`core/go/value_depth_hidden_walks_test.go`). And the check pass's new
-test found a walk that read a value twice at every level: whether a value
-is an inert constant (`IsInertConst`) asked a type body its question,
-then asked again, as a constant whose answer is the body's, so a union
-nested n deep over a carrier took 2^n reads — a third of a second at 24
-levels, hours at 40 — and the check pass that asked it did not end. It
-reads a body once.
-
-So do the walks of the two layers above the kernel that a value is handed
-to whole (2026-12-04). In the base layer, `do` over a map evaluates the
-code lists it holds on a count, and refuses a map nested past the bound
-(`DoEvalMapValue`); and `if`'s clause list, a chain, is read by a loop:
-`if (range 0 12000000)` held a Go frame for each of its six million
-clauses and ended the process (`basic/go/do_if_depth_test.go`). In the
-language layer every conversion between a value and Go data counts: a
-value to the data voxgig struct and the serialisers take (`ValueToAny`,
-its `…Strict` twin, `jsonify`'s), and decoded data to a value
-(`AnyToValue` and its twin, each tabnas kind's, the XML decoder's element
-tree, the jsonic decoder behind `read` and `StructUtil.parse`, and
-`reify`'s fields). A value with no Go shape of its own converts to its
-print, and the print continues the conversion's count
-(`core.ValueWalk.Text`). Where the conversion is the answer the refusal
-is `evaluation_limit`: every StructUtil word and the core words that
-convert the same way (`flatten`, `pad`, `join`, `filter`), `read`,
-`StructUtil.parse` and `parse <kind>` of a document, the options of
-`parse <kind>` and `emit <kind>`, and the SDK words, which send what
-they convert. A JSON
-file six megabytes long nests three million deep: `IO.read` of it and
-`StructUtil.parse` of its text ended the process, as `StructUtil.jsonify
-m` of the map above did. A document nested past the bound is refused,
-not reported malformed (the refusal goes up as it is), and so is one
-nested 20,000 deep, which `read` took in before. The lenient conversion
-a host calls gives the marker for the whole value, counted
-(`lang/go/native/value_depth_convert_test.go`,
-`lang/go/native/value_depth_struct_words_test.go`,
-`lang/go/modules/value_depth_parse_emit_test.go`). aontu refuses a
-document nested past 1,998 levels itself.
-
-So do the language layer's other walkers (2026-12-04), on the same count
-(`valueWalk`). Where the walk is the answer the refusal is
-`evaluation_limit`, raised as it is: `emit <kind>` — JSON, jsonic, YAML,
-CSV and TSV, TOML, INI and XML, and the print an encoder falls to for a
-value with no spelling of its own — and `write` of a value, which writes
-its jsonic text and writes no file past the bound; `xml-text`;
-`ArrayUtil.shape`, `rank`, `reshape` and `eachrank`, which read a list
-down its first elements, a nesting read by a loop that counts; the reach
-write (`setpath`, a dotted path of 10,001 keys); the generic `walk`,
-which reads its value to the end before a hook runs and counts the levels
-its traversal reaches, since a hook can make the value deeper as it goes;
-`send`'s test of a message and `await`'s test of a binding a branch may
-share; the query builder's condition groups, column lists and set
-operations; and the field-wise ops over a Micron (`b add b`), whose field
-typed `Map` or `List` holds any value. `unify`'s test of a value it may
-fold at check time answers the careful way: a value it could not read to
-its end is not folded. A recursive `IO.list` or `IO.copy` of a directory
-tree refuses past 10,000 levels: on disk the length of a path stops it
-first, but a file system a host gives need not have one (the in-memory
-one has none, and a copy of a directory into itself went down without
-end). Over the map above, `emit json m`, `IO.write` of it, `xml-text` of
-an element holding itself, `ArrayUtil.shape`, `rank` and `reshape` of a
-list holding itself, `send m`, and `b add b` for a Micron whose `Map`
-field held `m` ended the process; `walk` and `ArrayUtil.eachrank` never
-returned, and a breadth-first `walk` grew its queue without end
-(`lang/go/native/value_depth_walkers_test.go`,
-`lang/go/modules/value_depth_parse_emit_test.go`).
-
-So do the Behaviors from outside the kernel whose text or order reads
-values a value holds (2026-12-04): a Micron kind's print, equality and
-order, and a Patrun's print. The walks call such a Behavior as a leaf,
-and each call started a count of its own. Now the Behavior says what it
-reads (`core.WalkFormatter`, `core.WalkComparer`), and a walk hands it a
-`ValueWalk` at the depth it has reached: a Micron renders its fields,
-and a Patrun its rules' values, as steps of that walk (`ValueWalk.Text`,
-`ValToString`, `Canon`), and a walk the rendering stopped is refused.
-The family's equality was the kernel's own all along, and now says so
-(`core.EqualDelegating`); a kernel wrapper over a Micron kind, and a
-`behave` slot, order it on the walk's count too. Called from outside any
-walk, `Format` and `Compare` start one at the value. A Micron whose
-`Map` field holds a flex map that holds the Micron, and a Patrun whose
-rule holds one that holds the Patrun, ended the process when printed,
-`canon`, compared by `deq`, `eq` or `cmp`, sorted, emitted (`emit json`,
-`jsonic`, `yaml`, `toml`, `ini`) or inspected; each is refused
-(`core/go/value_depth_walk_behavior_test.go`,
-`basic/go/behavior_depth_test.go`,
-`lang/go/native/behavior_walk_depth_test.go`, rows of
-`lang/spec/edge-containers-2.tsv`). The other Behaviors outside the
-kernel read nothing a value holds: the temporal, bytes, timer and
-handle Behaviors render scalars and ids, and the Fetch family's print and
-equality are the default's, which reads into a Response's map for
-neither.
-
-So do the modules that hand a value to Go code as Go data, where the
-data is what the module acts on (2026-12-04): a sandbox's policy
-(`Vm.run-with`), a model's args (`Model.new`), a vault word's options,
-a body on the wire (`boru:net`'s JSON, json-lines and HTTP codecs, a
-reply and a request), a TUI frame (`Tui.run`'s paint and `Tui.serve`'s
-wire), and a custom grammar's data (`boru:parse`: a matcher's token
-value, the node an action is handed, and the parse's result). Each took
-the lenient conversion, which gives one marker in place of a value
-nested past the bound, or one that holds itself, and acted on the
-marker. **A sandbox's policy failed open**: `Vm.run-with` read a policy
-that held such a value anywhere — in a rule's `where`, say — as the
-marker, a string, so as no policy, and no policy allows every word.
-With `p` a flex map that holds itself, `{scopes: {engine: {words:
-{default: "deny" rules: [{allow: ["add"] where: {a: [p]}}]}}}} "10 sub
-3" Vm.run-with` answered `7` where the policy denies `sub` (since the
-lenient conversion began to count, earlier the same day; before, the
-program ended the process). The others acted on the marker in the
-value's place: a body went out on the wire as the marker's text, a
-model's args were dropped, a vault option was passed on as the marker, a
-custom grammar parsed it, and a TUI frame was refused as a bad widget,
-not as too deep. Each now takes the strict form, and the refusal,
-`evaluation_limit`, goes up as it is: the policy, the args and the
-option are refused before they are used, and a custom grammar's refusal
-is not read as a syntax error
-(`lang/go/modules/value_depth_conversions_test.go`, rows of
-`lang/spec/module-vm.tsv`, `module-vault.tsv` and `module-parse.tsv`).
-The lenient conversion remains in one place in the modules: a model's
-result and the model an action is handed, aontu's own data, which
-aontu's unification bounds at 2,000 levels (a model nested 2,010 deep,
-or three references chained 1,500 deep each, does not unify).
-
-So do the modules' own walkers (2026-12-04), on the kernel's count
-(`core.ValueWalk`). Where the walk is the answer the refusal is
-`evaluation_limit`, raised as it is: `Debug.sizeof`, and the census of
-`Debug.shape` and `Scry.shape`; `Tui.focusable`'s walk of a widget tree,
-a widget's child and its children list a level below it; `Fmt.render`'s
-doc, a body, a parts list and each part a level down, and a body that is
-no doc converts to its print as a step of the walk; `Fmt.tree`'s value
-tree, where a node's children list is a level below its map, so source
-nested 4,999 lists deep is built and 5,000 refused; the subjects of the
-minilang queries, which `jp` and `jq` convert a member at a time and
-`sp` and `xp` mirror into the tree XPath runs over, an attribute, a
-child and a scalar's text each a step of the walk; the data a `jq`
-filter builds, which may nest as deep as it likes and is converted back
-strictly; `make` of a tensor from nested lists, and a tensor's list view
-(`convert List`), which holds its numbers as deep as its rank, so a
-tensor made from `{shape data}` with ten thousand and one 1s in its
-shape is refused there, and `convert` raises the refusal as it is; a
-grammar's declarative maps, `Parse.spec`'s options and a rule alt's
-`c`, `u` and `k`; and a vault backend's result. The fold test for a
-pure parser (`boru:parselang`) answers the careful way: a value it could
-not read to its end is not foldable. Over the map above, `Debug.sizeof
-m`, `Scry.shape m`, `m mini jq '.' {}`, `m mini jp '$.self' {}` and
-`m mini sp …` ended the process, as did `Tui.focusable` of a widget that
-is its own child, `Fmt.render` of a doc that is its own body, `x mini xp
-…` of an element that holds itself, `make MatrixUtil.Tensor` of a list
-that holds itself, `convert List` of a tensor ranked five million and
-`Parse.spec` of options or custom props that hold `m`; `jq` data built
-10,001 deep came back as the marker, and `Fmt.tree` built a value nested
-past the bound. Each is refused (`lang/go/modules/value_depth_walkers_test.go`,
-rows of `lang/spec/module-debug.tsv`, `module-scry.tsv`, `module-tui.tsv`,
-`module-fmt.tsv`, `module-minilang.tsv`, `module-matrix.tsv` and
-`module-parse.tsv`). The modules' other recursive walks are bounded by
-what reaches them: a JSON body's decode, by encoding/json's own bound of
-10,000 levels; what `boru:net` encodes, by the strict conversion it
-comes from; a minilang formula, by its own limit of 256 levels; the
-coverage walk of a test file, by the parser's bound on what it parsed;
-an XPath node's text, by the tree the counted mirror built; and
-`FnUtil.curry` builds its levels a call at a time, and walks none.
-`boru:sift`'s specs and `Cli.term-opts` read a value through the
-language layer's counted conversions, and refuse one that holds itself.
-
-So does the formatter (2026-12-04), behind `boru fmt`, the language
-server's formatting, `Fmt.format`, `Fmt.format-with`,
-`Fmt.format-markdown`, `Fmt.format-html` and `Fmt.tree`. Its parser
-reads source a token at a time and builds the tree on a stack of its
-own, but the three passes that canonicalise the tree (type names, fn
-brackets, the terminator) held a Go frame for each level, and so does the
-emitter that lays the tree out: `Fmt.tree` or `Fmt.format` of three
-million `[` and their `]` ended the process. The passes now walk on
-stacks of their own and take any depth, so `Fmt.tree` builds the tree of
-any source, and its value is bounded as above. The emitter lays out
-source nested no deeper than the parser's own limit, 10,000 levels
-(`formatter.MaxNesting`), and needs between 8 and 16 MB of stack at that
-depth; deeper source is left as written, by every entry point, and in a
-document block by block. Laying a tree out took memory as the fourth
-power of its depth, since every rendering of every level was kept and
-each holds the text of the levels below it: `Fmt.format` of 128 nested
-lists allocated 929 MB, and of 256, 14.7 GB, and 128 levels of the
-formatter's own nesting test ran out of memory under a 14 GB limit,
-which no `recover` catches either. Now a one-line attempt is skipped when
-its bytes that are not spaces or newlines already overflow the line,
-which changes no byte of any layout (297,994 layouts — the repository's
-sources, its spec rows and 4,000 random sources, each under a dozen rule
-tables — compared byte for byte with main's); only renderings that could
-fit are kept; and a layout may build 64 bytes of text for each byte of
-its source, and 64 MiB besides. Past that it is abandoned and the source
-is left as written: 10,000 nested lists are, in 0.2 s, and so are 232
-bytes that a rule table indenting by 4,096 columns would lay out as
-7 MB, building 120 MB of text to do it. The repository's files build at
-most 8 bytes of text per source byte
-(`lang/go/formatter/format_depth_test.go`, rows of
-`lang/spec/module-fmt.tsv`).
-
-The words whose answer is an order or an equality take the strict form
-too (2026-12-04). `sort`, `ArrayUtil.grade` and `ArrayUtil.sortby` order
-their elements by the kernel's order, and by print where it has none;
-past the bound there is neither — every value past it prints as the one
-marker — and each sorted such a pair as if it were equal: `size (sort
-[m m])` answered 2. `teq` compared two type bodies, and
-`TypeUtil.exclude` and `TypeUtil.extract` a union's alternatives, by the
-form that finds them unequal, so `extract` answered `Never`;
-`Assert.not-equal` passed for two values it never told apart, and
-`Assert.equal` failed quoting the marker on both sides. Each raises
-`evaluation_limit` where its answer would have to read past the bound,
-and answers as before where it need not: `sort [x 1]` orders the list
-after the integer whatever the list holds
-(`lang/go/native/value_depth_answers_test.go`,
-`lang/go/modules/value_depth_answers_test.go`, rows of
-`lang/spec/edge-containers-2.tsv`, `module-test.tsv` and
-`module-type.tsv`).
-
-So do the words whose answer is a union (2026-12-05). A union's
-alternatives are told apart by the equality and put in order by the
-order (`altOrder`, which falls to their canon where the order has
-none). Past the bound there is neither: the union kept both copies of a
-value repeated — `TypeUtil.alts (x tor x)`, `x` nested past the bound,
-held two — and two alternatives that differ past it in the order they
-were written, ordered by the one marker, so `x tor y` and `y tor x`
-differed. `tor`, `tany`, the union `tand` makes of two complements and
-of the meets of two unions, and `tpartial`'s `T tor None` build it with
-`SimplifyDisjunctAltsStrict`, and raise `evaluation_limit`; a pair whose
-order is settled above the bound is a union as before (`x tor 1`). The
-form with no error, for a union built along the way — a check-mode join,
-a unification's meets — keeps both where they stand, and no longer
-reads the marker (`core/go/union_order_depth_test.go`,
-`lang/go/native/union_depth_test.go`, rows of
-`lang/spec/edge-containers-2.tsv`).
-
-So does a store's key (2026-12-05). `core.StoreKey`, the text a store,
-a map or an object keys a value by, spelled a value that is not a
-scalar by Go's print of its payload — a map by the address of its
-entries, so two equal maps were two keys, and a list by its elements'
-print, so two lists that differ two levels past the bound were one key,
-`{[<a value nested deeper than 10000 levels>]}` — and a type literal by
-its parent's name, so `Integer` was keyed as `Number`. It spells such a value by its
-canon, as the Lean model's `Store.key` does, and a type literal by its
-own name; a value nested past the bound has no canon, and its key is
-`evaluation_limit` (`core/go/storekey_depth_test.go`). No storage word
-takes such a key — each binds a String or an Atom — so only a host
-sees the change. `core.RebuildXmlFromTmpl`, exported and called by
-nothing, filled a hole with the marker; it is deleted.
-
-So do the sites where a unification is one test among others
-(2026-12-05). A function's declared return, a write into a typed list
-or map (`set`, `push`, `unshift`, `append`, `insert-at`, `setpath`, and
-a merge's re-tag of what it built), a child class's field against its
-parent's (`refine P {…}`) and `TypeUtil.merge`'s fields read a refusal
-as a no, and raised the type error, naming the marker on both sides:
-`push: value <a value nested deeper than 10000 levels> does not conform
-to element type <a value nested deeper than 10000 levels>`. Each raises
-the refusal now (`core.IsStrict`, `UnifyExplain`). And `is` reads only
-what its unification rebuilt (`core.UnifiedAsIsStrict`): a container
-handed back as it stands is the value, unread, so a flex map that holds
-itself is a member of `{:Any}` (`m is {:Any}`, `[m] is [:Any]`), where
-it was refused (`core/go/lenient_depth_test.go`,
-`lang/go/native/lenient_depth_test.go`,
-`lang/go/modules/value_depth_answers_test.go`, rows of
-`lang/spec/edge-containers-2.tsv`).
-
-So does a dispatch's match (2026-12-05). A parameter's type, or its
-pattern, that the match could not read to its end was a no, and the
-match went on to the next signature. With `def Unsafe x`, `x` a list
-nested 10,001 deep, and `def check fn [[p:Unsafe] [String] ['deny']
-[p:Any] [String] ['allow']]`, `check x` answered `allow`, where a level
-short of the bound it answers `deny`; a word with the typed overload
-alone reported that no signature matched. The matcher reports the
-refusal to the engine (`sigArgMatchesR`, and the `…On` forms of the
-pattern tests), and the word raises it at its own token, before it acts
-on a signature: in the plan's match (`PlanMatch`, its per-candidate
-scan, its patterns) and in the test of a value arriving at a parked word
-(`core/go/dispatch_depth_test.go`, rows of
-`lang/spec/edge-containers-2.tsv`). A refusal decides only where the
-refused signature comes before the one the call takes: the plan takes
-the first signature that matches, so it tries none after it; and where a word
-follows the call, a signature without a quoted head is deferred behind
-one with it, so the refusal of a deferred signature tried after the
-deferred match the call takes, or where a preferred one takes it, is
-kept apart (`planRefusals`). A signature's tests stop at the first
-parameter they cannot read, so its refusal counts even where another of
-its parameters rules it out (What remains). The plan walk's prune stays
-lenient: the match tests every candidate the prune dropped.
-
-So do the engine's probes on the matcher (2026-12-05). A dispatch asks
-the matcher more than which signature a call takes, and each probe read
-a refusal as a no. A word parked with the value it claimed is asked, at
-a statement boundary, whether it would run with that value alone: with
-`def chk fn [[p:Unsafe] [String] ['deny'] [p:Any q:Any] [String]
-['allow']]`, `chk (x) def y 5 y` reported that `chk` was still waiting
-for an argument, and with `BORU_NO_STRICT_BARRIER` set it waited, took
-the next statement's value and answered `allow`; a level short of the
-bound it answers `deny` and `5`. A value call that finished collecting
-with its narrower overload is asked whether a wider one claims the next
-token: with `def m {f: (fn [[a:Integer] [String] ['one'] [p:Unsafe
-a:Integer] [String] ['two']])}`, `m.f 1 x` sealed at one argument and
-left `x` on the stack beside `one`, where a level short it answers
-`two`. The others are a word whose forward window closed, asked whether
-it runs on the stack or is curried for an outer word (`curryOrStack`, at
-an implicit end, an `end`, a paren's close and the end of the input), a
-fn value's match over the stack (`ExecFnDefSigStackMatch`), and a
-reach-read fn value's claim on the token after it, which decides where a
-forward walk stops and whether an arriving value is a call
-(`ReachFnWouldClaim`). Each raises the refusal at its word now, before
-it acts. A probe that asks which signature runs refuses where a
-signature tried before the first match was refused, as the plan's match
-does; one that asks whether any signature claims a token — the reach
-claim, the widening — refuses only where none claims it. The positional
-match fails closed with no engine behind it: `MatchSignature` and
-`Registry.Match` answer no match for a refusal, and
-`Registry.MatchStrict` returns it as the error it is
-(`core/go/dispatch_probe_depth_test.go`, rows of
-`lang/spec/edge-containers-2.tsv`).
-
-So does a callback's choice of its signature (2026-12-05). A word that
-applies a function value chooses the signature it runs as a call would
-(`MatchFnSig`), and read a refused test as a no: the catch-all after the
-refused signature took the value. With `x` nested 10,001 deep, `def Deep
-fnpred v:Any [canon x drop v]` (a member test of `Deep` reads `x`) and
-`def k fn [[p:Deep] [Any] [false] [p:Any] [Any] [true]]`, `filter k/v
-[1 2]` kept both elements, where a level short of the bound it keeps
-none; and so did a lambda over a map under `each` and `fold`, `walk`'s
-hook, `StructUtil.walk`'s callbacks, `FnUtil`'s combinators, a service's
-handler, a mounted file system's handler, a grammar's matcher and action,
-a codec's directions, a serve-raw handler, a model's action and a TUI
-app's update and view: each answered by its catch-all. `MatchFnSig` now
-answers no signature for a refusal, and `MatchFnSigStrict` returns it as
-the error it is, which each of those words raises at its own name; a
-service's handler is not tried at its plain arity once its layering
-arity was refused, and work off the program's goroutine — a serve-raw
-connection, a server session's codec — logs the refusal and is dropped.
-A predicate is applied by the same matcher (`RunPredicate`), and `is`
-raises a predicate it could not read to its end — a predicate type's
-body, or a signature its application tried first — where it read every
-failure of one as false; any other failure is still no member. The IO
-words handed a mounted handler's refusal up as their own `read_error`.
-`filter`, and `each`, `for-each`, `fold` and `scan` over a map, wrapped a
-callback's error in one of their own, and so did `walk` a refusal of the
-tree its callbacks built; the engine places no wrapped error, so the
-refusal of `walk`'s tree printed `--> source position unknown`, as a
-refused test of a callback's signature, which has no position of its
-own, would have. Each goes up as it is. And a node that a
-callback's answer made deeper than the bound was handed to the next
-callback as its Go print, so `StructUtil.walk` with an after callback
-that keeps its node answered a string 20,008 characters long; it is
-refused
-(`core/go/fnsig_depth_test.go`, `lang/go/native/callback_depth_test.go`,
-`lang/go/modules/callback_depth_test.go`, rows of
-`lang/spec/edge-containers-2.tsv`).
-
-Every word over such a value (2026-12-05). A test runs every word over
-one: each builtin and each module's export, at each of its signatures,
-handed a list and a map nested past the bound and a flexible map and list
-that hold themselves — in every slot that admits the value, together and
-alone, other slots filled with a value of their type, in forward and in
-stack form — each program in a child process, so a crash ends the child
-and not the test (`test/go/langspec/deep_value_sweep_test.go`,
-`TestEveryWordOverADeepValue`). Each program is held to an answer or a
-boru error: a crash, a hang or an `internal_error` fails it. Its first run
-found one crash, in four programs: `Test.check-prop` over a flexible list
-that holds itself, whose shrinker priced a literal by recursing into it
-(`literalComplexity`); the price counts on a `ValueWalk` now. Beside it
-one made-up answer: with `def T (refine Map) behave canon/q (fn [[a:T]
-[String] ['leaf']])` and `t:T` holding a value nested past the bound,
-`` `${t}` `` answered the type `String`. The analysis pass's carrier
-probe, asked at run time too, answered yes for a value it could not read
-to its end, and the hole collapsed to a String carrier; it is asked only
-under analysis now, so the hole is `'leaf'`
-(`lang/go/native/behave_depth_test.go`). And a chain of `behave canon/q`
-or `behave unify/q` bodies over values of different types, which What
-remains listed, ends no process: each body runs inside the one before it,
-and the nesting guard (NUR528) stops the chain — at 12,000 types and at
-40,000 each answered, the canon chain with the same 20,351 characters.
-What the canon chain answers is NUR551.
-
-What remains:
-
-- **a refused signature that another of its parameters rules out**: a
-  signature's tests stop at the parameter they cannot read. With
-  `def f fn [[p:Unsafe q:String] [String] ['deny'] [p:Any q:Any]
-  [String] ['allow']]`, `f x 1` raises in every form, though `1` is no
-  String and the first signature could not have been taken. Before the
-  dispatch refused, it answered `allow`. The refusal fails closed: no
-  wrong signature runs. A refused parameter read as a provisional match,
-  so that only a signature whose other tests all pass is refused, would
-  settle it, at the arrival of a parked word's value and in the engine's
-  probes as well;
-- **`is` over a plain list**: the unification's prepass
-  (`resolveWordsDeep`) rebuilds every level of a plain list down to the
-  bound, so `x is [:Any]`, `x` nested past the bound, is compared to its
-  end and refused, where the unification answered;
-- **the engine's re-run of a group at its close** steps the close of a
-  frame spliced inside the group (`stepCloseParen` calls itself): how
-  deep a program can nest that is for the survival lane to try;
-- **the layers above the kernel**: the body walks of `Debug.deps`,
-  `Scry.deps` and a service's check stop at the bound, and answer from
-  the part they read; `await`'s sharing check reads a branch to its end
-  or refuses it, as the check pass's test for a `do` in a fn body answers
-  yes for a body it could not read to its end;
-- **a search that stops at its first find** answers by where the walk
-  meets the deep value: the type test refuses `[d Integer]`, `d` nested
-  past the bound, and finds the type in `[Integer d]` before it reaches
-  `d`.
-
-Each crash takes about two seconds and a gigabyte. No row can pin one:
-the harness that ran the row would die with it, which is why the sweep
-runs each program in a child process.
-
-**Proposed verdict:** resolve by fix, in the step that remains — the
-body walks of the layers above (`Debug.deps`, `Scry.deps`, a service's
-check) refuse a body they cannot read to its end, where they answer from
-the part they read. The other items of What remains fail closed (a
-refused signature another parameter rules out, `is` over a plain list, a
-search that stops at its first find) or are the survival lane's (the
-re-run of a group at its close): when this record closes, each moves to a
-record of its own or to the lane. A write that makes a
-container hold itself could be refused where it is made as well (as a
-store's `set` refuses `store_cycle`); that is the maintainer's to rule,
-and the count is needed under either rule, for the value nested deep
-without holding itself.
-
----
-
 ## NUR538 — concurrent branches that call into one module run on its one registry {#nur538}
 
 **Status:** Pending · **Recorded:** 2026-12-04 · measured on lang/go under the race detector · silent (undefined behaviour in Go: the run below answered, and nothing says it must)
@@ -9023,3 +8445,135 @@ guard's refusal as it hands up the depth refusal. The guard knows its
 refusal by identity (`refusalIn`, `core/go/evalstack.go`), so core
 exports that test and the Behavior asks it; a body's own failure stays
 text.
+
+---
+
+## NUR552 — a flexible container takes a write of itself, where a store refuses one {#nur552}
+
+**Status:** Pending · **Recorded:** 2026-12-05 · measured on the CLI (lang/go) · uniformity (one container refuses the write another takes)
+
+**Rule:** a write means the same in every container that can be written
+to. A store refuses one that would make it hold itself, or hold a store
+it is held in: `store_cycle`, and nothing is written (`core.CowSet`,
+NUR527's fix).
+
+**Divergence:** a flexible list or map takes that write, in place, and
+holds itself after it:
+
+```
+def m (flex {a:1}) m set 'self' m drop      size m → 2, and m holds itself
+def l (flex [1]) l push l drop              size l → 2, and l holds itself
+```
+
+Every walk of such a value is bounded (NUR535, resolved): a word whose
+answer is the walk refuses it with `evaluation_limit`, and a display
+shows one marker for the part past the depth bound. `is` reads only what
+its unification rebuilt, so `m is {:Any}` is `true`.
+
+The store's refusal has a reason the flexible containers do not share. A
+store's write adds a layer, and a climb follows the layers' parent
+chain; a store written into itself made that chain a cycle, and the
+climb never ended. A flexible container is written in place, and
+nothing climbs.
+
+**Proposed verdict:** the maintainer's to rule, as NUR535 left it. One
+way refuses the write where it is made, as the store does: `set`, `push`
+and their kin refuse a value that holds the container written to, which
+costs a walk of the value written at every write. The other keeps the
+write, as Allowed, on the ground that every walk of such a value is
+bounded and that a graph is a thing a program may build. The depth count
+was needed under either rule, for a value nested deep that does not
+hold itself.
+
+---
+
+## NUR553 — whether a test is refused at the depth bound turns on how much it reads, and in what order {#nur553}
+
+**Status:** Pending · **Recorded:** 2026-12-05 · measured on the CLI (lang/go) · fails closed (a refusal where what the test can read settles the answer; no wrong answer is given)
+
+**Rule:** a test is refused at the depth bound where its answer turns on
+the part past the bound: a refusal, never a made-up yes or no (NUR535,
+resolved). Where what the test can read settles the answer, the program
+is owed that answer, whatever order the kernel reads in.
+
+**Divergence:** three tests read further than their answer needs, or
+stop where the order they read in meets the deep part first. Below, `x`
+is a list nested 10,001 deep (`def x 1 for [0 10001] [ def x [x] ]`) and
+`d` a record shape nested as deep (`def d {x:Integer} for [0 10001] [
+def d {x:d} ]`).
+
+- **A search stops at its first find.** `{a:1 b:d} is Type` answers
+  `false`: field `a` is no type, and the test stops there. `{a:d b:1} is
+  Type` raises `evaluation_limit`, since the test reaches `d` first
+  (`IsRecordShapeStrict`). The answer is `false` either way: `1` is no
+  type.
+- **A dispatch's match stops at the parameter it cannot read.** With
+  `def Unsafe x` and `def f fn [[p:Unsafe q:String] [String] ['deny']
+  [p:Any q:Any] [String] ['allow']]`, `f x 1` and `1 x f` raise
+  `evaluation_limit`, though `1` is no String and the first signature
+  could not be taken. `f 5 1` answers `allow`. The match tests `p`
+  first, and its refusal is the word's (`sigArgMatchesR`,
+  `planRefusals`).
+- **`is` over a plain list reads every level.** `x is [:Any]` raises
+  `evaluation_limit`, though every list is a list of Any, and `x unify
+  [:Any]` answers `true`. The unification's prepass rebuilds the list
+  down to the bound (`resolveWordsDeep`), and `is` compares what the
+  unification rebuilt with the value level by level
+  (`UnifiedAsIsStrict`), so it reads to the bound. A flexible map that
+  holds itself is a member: `m is {:Any}` is `true`, since the prepass
+  rebuilds no flexible container and `is` compares only what was
+  rebuilt.
+
+Each fails closed: no signature runs that could not be taken, and no
+answer is made up.
+
+**Proposed verdict:** resolve by fix: a refused read is provisional. A
+search goes on past an element it cannot read, and is refused only where
+nothing it read settles the answer. A signature with a parameter it
+cannot read is refused only where its other tests pass — in the plan's
+match, at the arrival of a parked word's value and in the engine's
+probes. The prepass rebuilds only what the unification reads.
+
+---
+
+## NUR554 — an error trapped from inside an argument group leaves the callee's frame bound {#nur554}
+
+**Status:** Pending · **Recorded:** 2026-12-05 · measured on the CLI and its REPL (lang/go), the same on main (908650f) · uniformity (an error closes a frame outside a group and leaves one inside it open)
+
+**Rule:** an error that leaves a function's frame closes it as the frame's
+tail would: its body-local defs are truncated, its args list and
+baseline popped, its parameters and captures unbound (the run's fault
+return, `faultReturn`). A `do` that traps the error resumes with the
+caller's scope as it was, and so does a REPL's next line.
+
+**Divergence:** where the call stands in an argument group, nothing
+closes its frame:
+
+```
+def n 0  def g fn [[n:Integer] [Integer] [raise 'x']]
+do [ g 5 ] drop n                → 0
+do [ 1 add (g 5) ] drop n        → 5, g's parameter
+
+def t 0  def g fn [[] [Integer] [def t 9 raise 'x']]
+do [g] drop t                    → 0
+do [ size (g) ] drop t           → 9, g's body-local def
+do [ [ (g) ] ] drop t            → 0
+```
+
+In the REPL, after the line `1 add (g 5)` is refused with the user's
+error, the next line `n` answers 5.
+
+A group's run (`evalParenGroupAt`) puts the pointer back at the word
+that collects the group when a step inside it fails, and the fault
+return closes only the frames opened before the pointer
+(`unwindLiveFrames`). The frames the group's run spliced stand after it,
+so they stay open. A list literal's element is closed (`[ (g) ]`): the
+sealed region unwinds its own region on an error. The same function's
+path for a flow signal tears down the frames its run spliced and takes
+the group off the tape.
+
+**Proposed verdict:** resolve by fix: a group's run that fails tears
+down the frames it spliced and leaves the tape, as its path for a flow
+signal does. Each group nested in another then closes its own frames,
+so a recursion through groups, refused at the nesting count's limit,
+still unwinds in time linear in its depth.

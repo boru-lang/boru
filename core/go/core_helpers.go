@@ -287,7 +287,7 @@ func buildFnBodyHandler(r *Registry, name string, s FnSig, fnDefCopy FnDefInfo, 
 	// cells it splices them into (stampResultCells), so every call and
 	// every ForkConcurrent engine sharing this handler reads one immutable
 	// run. Nothing keys on the shared tokens' Value.IDs — the tail probe and
-	// unwindFrameTail match structurally.
+	// the unwind (unwindLiveFrames) match structurally.
 	var (
 		skeleton   []Value
 		unnamedIdx []int // param positions whose args splice into the frame head
