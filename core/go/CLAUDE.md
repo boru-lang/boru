@@ -124,7 +124,13 @@ frame's marker before it executes; the flow resolvers therefore run
 replays each open frame's marker (innermost-first) so all three stacks
 stay balanced. Without it the dead callee's args list shadows the
 caller's `args` for the rest of the loop. An error leaving the run
-unwinds the same way (`faultReturn`). The unwind is one pass over the
+unwinds the same way (`faultReturn`), and so does one leaving a sealed
+region (`failSealed`): each unwinds the frames open around the pointer,
+so an error leaves the pointer where the fault stood. A forward group's
+run (`evalParenGroupAt`) put it back at the word waiting for the group,
+behind the frames the group spliced, and the unwind passed them by — a
+callee's bindings outlived a `do` that trapped its raise (NUR554,
+`TestGroupErrorUnwindsFrameInside`). The unwind is one pass over the
 region, pairing the parens on a stack, so frames nested deep on one
 tape unwind in time linear in it: the nesting count refuses a group's
 re-run with 262,144 frames open, and a scan from each frame to its
