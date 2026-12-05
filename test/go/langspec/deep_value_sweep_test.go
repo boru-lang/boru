@@ -311,6 +311,11 @@ func deepSweepChild(t *testing.T) {
 // have stopped answering.
 const deepSweepHang = 2 * time.Minute
 
+// deepSweepTick is how often the sweep says how far it has come: it runs
+// for minutes, and a transient task reports progress at least every 30
+// seconds (AGENTS.md, "Transient tasks report progress").
+const deepSweepTick = 20 * time.Second
+
 // deepSweepRun runs programs [lo, hi) in children, one after another,
 // starting the next child after the program a child died in. It reports
 // each program's outcome, and a crash or a hang as one.
@@ -401,6 +406,9 @@ func TestEveryWordOverADeepValue(t *testing.T) {
 		return
 	}
 	progs, skipped := deepSweepPrograms(t)
+	if len(progs) == 0 {
+		t.Fatal("deep-value sweep: no programs to run")
+	}
 	file := t.TempDir() + "/programs.txt"
 	if err := os.WriteFile(file, []byte(strings.Join(progs, "\n")+"\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -413,12 +421,37 @@ func TestEveryWordOverADeepValue(t *testing.T) {
 		mu       sync.Mutex
 		outcomes = make([]string, len(progs))
 		details  = make([]string, len(progs))
+		done     int
 	)
 	report := func(i int, outcome, detail string) {
 		mu.Lock()
+		if outcomes[i] == "" {
+			done++
+		}
 		outcomes[i], details[i] = outcome, detail
 		mu.Unlock()
 	}
+	// The progress line: the programs that have ended of all of them, every
+	// deepSweepTick whether or not one ended since the last.
+	start := time.Now()
+	stop, stopped := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(stopped)
+		tick := time.NewTicker(deepSweepTick)
+		defer tick.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-tick.C:
+				mu.Lock()
+				n := done
+				mu.Unlock()
+				t.Logf("deep-value sweep: %d of %d programs (%d%%) in %s",
+					n, len(progs), 100*n/len(progs), time.Since(start).Round(time.Second))
+			}
+		}
+	}()
 	var wg sync.WaitGroup
 	for k := 0; k < workers; k++ {
 		lo, hi := k*len(progs)/workers, (k+1)*len(progs)/workers
@@ -429,6 +462,8 @@ func TestEveryWordOverADeepValue(t *testing.T) {
 		}()
 	}
 	wg.Wait()
+	close(stop)
+	<-stopped
 
 	counts := map[string]int{}
 	for i, o := range outcomes {
