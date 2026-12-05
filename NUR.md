@@ -250,7 +250,7 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR531](#nur531) | `canon` of a string holding a control character is text the parser refuses: `canon 'a\x1bb'` writes the escape byte itself, and that reads back as `unprintable character inside a string` — tab, newline, return, the quote and the backslash are escaped, the other twenty-nine control characters below U+0020 are not (ADR-015) | the review of core/go as a base for command-line tools, against core/go and the shipped words (2026-12-02) |
 | [NUR533](#nur533) | `convert BigDecimal` reads `NaN`, `sNaN` and `Infinity` from a String, where the `0d` literal and the conversion from a Float refuse a decimal that is not finite: the result is a BigDecimal whose canon (`0dNaN`) no parser reads, and that is not `eq` to itself | giving the host bridge its `*apd.Decimal` lift (2026-12-03), against the CLI |
 | [NUR534](#nur534) | A big number crosses the host bridge one way only: `core.FromNative` lifts a `uint64` above the Integer range, a `*big.Int` and a `*apd.Decimal` to a BigInteger and a BigDecimal, and `core.ToNative` hands each back as the String that spells the boru literal (`"0d18446744073709551615"`) | the fix of NUR532 (2026-12-03), against core/go |
-| [NUR535](#nur535) | CRASH: a value nested very deep, or a flex map that holds itself, ends the process where Go code walks it with nothing counting the depth: after `def m (flex {a:1}) m set 'self' m drop`, each of `Debug.shape m` and `Debug.sizeof m` was a Go `fatal error: stack overflow` (exit 2, no boru error) — the kernel's renderers, equalities, order and copiers count and refuse with `evaluation_limit`, and so do its unifier (`m unify m`, `m is m`, `m tand m`), its trace display, a fn's record pattern and body, the deep clone and a class's default, the kernel's other recursive walkers three static audits found, the check pass's walkers, and the walks of the layers above it — `do` over a map, every StructUtil word, `read` and `parse` of a document, `emit <kind>` and `write` of a value, the array words, `walk`, `send` and the query builder, and the Behaviors outside the kernel that read what a value holds — a Micron's print, equality and order, a Patrun's print — the modules that hand a value to Go where the Go data is what they act on, a sandbox's policy among them, the modules' own walkers, and the formatter, whose passes take any depth and which leaves source nested past the parser's limit as written, and the words whose answer is an order or an equality — `sort`, `ArrayUtil.grade` and `ArrayUtil.sortby`, `teq`, `Assert.equal` and `Assert.not-equal`, `TypeUtil.exclude` and `TypeUtil.extract` (2026-12-04), and the words whose answer is a union — `tor`, `tany`, `tand`'s unions, `tpartial` (2026-12-05), and a store's key a host hands the kernel (`core.StoreKey`, 2026-12-05) | the nesting count that closed NUR528: probing what else reaches the Go stack's ceiling (2026-12-03), against the CLI |
+| [NUR535](#nur535) | CRASH: a value nested very deep, or a flex map that holds itself, ends the process where Go code walks it with nothing counting the depth: after `def m (flex {a:1}) m set 'self' m drop`, each of `Debug.shape m` and `Debug.sizeof m` was a Go `fatal error: stack overflow` (exit 2, no boru error) — the kernel's renderers, equalities, order and copiers count and refuse with `evaluation_limit`, and so do its unifier (`m unify m`, `m is m`, `m tand m`), its trace display, a fn's record pattern and body, the deep clone and a class's default, the kernel's other recursive walkers three static audits found, the check pass's walkers, and the walks of the layers above it — `do` over a map, every StructUtil word, `read` and `parse` of a document, `emit <kind>` and `write` of a value, the array words, `walk`, `send` and the query builder, and the Behaviors outside the kernel that read what a value holds — a Micron's print, equality and order, a Patrun's print — the modules that hand a value to Go where the Go data is what they act on, a sandbox's policy among them, the modules' own walkers, and the formatter, whose passes take any depth and which leaves source nested past the parser's limit as written, and the words whose answer is an order or an equality — `sort`, `ArrayUtil.grade` and `ArrayUtil.sortby`, `teq`, `Assert.equal` and `Assert.not-equal`, `TypeUtil.exclude` and `TypeUtil.extract` (2026-12-04), and the words whose answer is a union — `tor`, `tany`, `tand`'s unions, `tpartial` (2026-12-05), and a store's key a host hands the kernel (`core.StoreKey`, 2026-12-05), and the sites where a unification is one test among others — a declared return, a typed container's write, a child class's field, `TypeUtil.merge` — and `is` over a container that holds itself (2026-12-05) | the nesting count that closed NUR528: probing what else reaches the Go stack's ceiling (2026-12-03), against the CLI |
 | [NUR538](#nur538) | Concurrent branches that call a function of the same module run on that module's ONE registry: a fork isolates a branch from its parent and its siblings, but a function runs where it was defined — three `TimeUtil.await` branches calling one module's function are 299 data-race reports under the race detector (the module registry's engine pool, tape, args stack, def table and context stack, written from three goroutines) | the nesting count that closed NUR528: checking whose goroutine a count shared between registries belongs to (2026-12-04), against lang/go under `-race` |
 | [NUR539](#nur539) | The context written into a store it holds, or into itself through an older handle, IS written — the refusal of a store written into itself (`store_cycle`) reads layers, and each of those is another layer than the one written — and from then on the context holds itself and loses its writes: after `(context dot __sys dot fs) set s (context)`, `context set q 1 end context has 'q'` is `false`, and so it is after `def c (context) end do [ context set me c ]` | the refusal that closed NUR527: measuring which writes of a store into a store it reaches (2026-12-04), through the shipped words and core/go |
 | [NUR540](#nur540) | A store prints as Go's dump of ONE of its layers, heap addresses among it: after `context set a 1 end context set b 2`, `(context)` — and `canon` of it, an interpolation of it, a diagnostic that shows it — is `Store(&{Ideal/Store map[b:2] map[] 0x17bc93365ec0 <nil> })`: the last write alone, and another text every run | the same measuring (2026-12-04), against the CLI; the Lean specification states no print of a store for this reason |
@@ -8253,18 +8253,36 @@ takes such a key — each binds a String or an Atom — so only a host
 sees the change. `core.RebuildXmlFromTmpl`, exported and called by
 nothing, filled a hole with the marker; it is deleted.
 
+So do the sites where a unification is one test among others
+(2026-12-05). A function's declared return, a write into a typed list
+or map (`set`, `push`, `unshift`, `append`, `insert-at`, `setpath`, and
+a merge's re-tag of what it built), a child class's field against its
+parent's (`refine P {…}`) and `TypeUtil.merge`'s fields read a refusal
+as a no, and raised the type error, naming the marker on both sides:
+`push: value <a value nested deeper than 10000 levels> does not conform
+to element type <a value nested deeper than 10000 levels>`. Each raises
+the refusal now (`core.IsStrict`, `UnifyExplain`). And `is` reads only
+what its unification rebuilt (`core.UnifiedAsIsStrict`): a container
+handed back as it stands is the value, unread, so a flex map that holds
+itself is a member of `{:Any}` (`m is {:Any}`, `[m] is [:Any]`), where
+it was refused (`core/go/lenient_depth_test.go`,
+`lang/go/native/lenient_depth_test.go`,
+`lang/go/modules/value_depth_answers_test.go`, rows of
+`lang/spec/edge-containers-2.tsv`).
+
 What remains:
 
-- **the unifier's lenient sites**, where a unification is one test
-  among others and a refusal reads as a no (counted,
-  `ValueDepthRefusals`): a signature's parameter types (dispatch tries
-  the next signature), a function's declared returns, a typed
-  container's element writes (`set`, `push`, a merge — the write is
-  refused as a `type_error`), `TypeUtil.merge`, a record's `extends`,
-  case exhaustiveness and the check pass. And `is` compares what the
-  unification gave back with the value by deep equality, so `x is
-  [:Any]`, `x` nested past the bound, is refused where the unification
-  answered;
+- **dispatch**, where a unification is one test among others and a
+  refusal reads as a no (counted, `ValueDepthRefusals`): a signature's
+  parameter types and patterns, so dispatch tries the next signature,
+  and an `Any` overload takes a value the one before it could not read.
+  The check pass's sites and case exhaustiveness hold no value past the
+  bound: the check pass runs no loop, and the parser stops at 10,000
+  levels;
+- **`is` over a plain list**: the unification's prepass
+  (`resolveWordsDeep`) rebuilds every level of a plain list down to the
+  bound, so `x is [:Any]`, `x` nested past the bound, is compared to its
+  end and refused, where the unification answered;
 - **the engine's re-run of a group at its close** steps the close of a
   frame spliced inside the group (`stepCloseParen` calls itself): how
   deep a program can nest that is for the survival lane to try;
@@ -8286,9 +8304,9 @@ Each crash takes about two seconds and a gigabyte. No row can pin one:
 the harness that ran the row would die with it.
 
 **Proposed verdict:** resolve by fix, in the step that remains — the
-walkers and the answering words of the layers above, and the unifier's
-lenient sites, with a test that runs every word over such a value in a
-child process and holds it to an error. A write that makes a
+walkers and the answering words of the layers above, and dispatch, with
+a test that runs every word over such a value in a child process and
+holds it to an error. A write that makes a
 container hold itself could be refused where it is made as well (as a
 store's `set` refuses `store_cycle`); that is the maintainer's to rule,
 and the count is needed under either rule, for the value nested deep

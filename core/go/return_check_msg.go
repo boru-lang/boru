@@ -71,6 +71,14 @@ func BuildReturnTypeError(source, funcName string, index int, expected *Type, go
 	return ae
 }
 
+// returnRefused is the refusal of a declared return the check could not read
+// to its end — the value returned, or the type declared, nested past
+// MaxValueDepth (NUR535) — at the place the return's type error would be.
+func returnRefused(source string, rc ReturnCheckInfo) *BoruError {
+	e := ValueTooDeep(rc.FuncName)
+	return makeBoruErrorAt(e.Code, e.Detail, rc.FuncName, source, e.Hint, rc.Pos)
+}
+
 // buildReturnCountError assembles the COMPLETE return-count diagnostic — the
 // shared detail text plus the declaration span — so both engines match.
 func BuildReturnCountError(source, funcName string, expected, got int, values []Value, primaryPos SrcPos, decl DeclSite) *BoruError {
