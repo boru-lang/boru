@@ -196,21 +196,21 @@ func TestW9RegisterPartNil(t *testing.T) {
 }
 
 func TestW9StoreKeyKinds(t *testing.T) {
-	if got := StoreKey(NewWord("w")); got != "w" {
+	if got := mustStoreKey(t, NewWord("w")); got != "w" {
 		t.Errorf("word key = %q", got)
 	}
-	if got := StoreKey(NewFloat(1.5)); got == "" {
-		t.Error("float key should be non-empty")
+	if got := mustStoreKey(t, NewFloat(1.5)); got != "1.5" {
+		t.Errorf("float key = %q, want 1.5", got)
 	}
-	if got := StoreKey(NewBoolean(true)); got != "true" {
+	if got := mustStoreKey(t, NewBoolean(true)); got != "true" {
 		t.Errorf("true key = %q", got)
 	}
-	if got := StoreKey(NewBoolean(false)); got != "false" {
+	if got := mustStoreKey(t, NewBoolean(false)); got != "false" {
 		t.Errorf("false key = %q", got)
 	}
-	// A concrete list falls through to the default %v rendering.
-	if got := StoreKey(NewList([]Value{NewInteger(1)})); got == "" {
-		t.Error("list key should render via the default arm")
+	// A concrete list is spelled by its canon.
+	if got := mustStoreKey(t, NewList([]Value{NewInteger(1)})); got != "[1]" {
+		t.Errorf("list key = %q, want [1]", got)
 	}
 }
 

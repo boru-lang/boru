@@ -863,9 +863,8 @@ fatal — no `recover()` catches it, so it ends the host's process (NUR535).
   canon and orders nothing past the bound, and a word whose answer is the
   union builds it with `SimplifyDisjunctAltsStrict` (`tor`, `tany`,
   `tand`, `tpartial`), which refuses two alternatives it cannot tell apart
-  or order. That holds for the kernel's caches, intern names and unions;
-  `StoreKey`'s spelling of a key that is not a scalar does not keep it yet
-  (NUR535).
+  or order. Nor is it a key: `StoreKey` spells a key that is not a scalar
+  by its strict canon, and refuses one past the bound (NUR535).
 
 **The unifier counts on the same bound** (`unifyChain`, `unify.go`):
 every step into the pair — an element, a field, a child type, an

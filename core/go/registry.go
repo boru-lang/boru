@@ -1539,39 +1539,49 @@ func ResolveTypeLiteralDef(v Value, reg *Registry) Value {
 // word-visible value binding would shadow it with the raw schema body.
 func ResourceDefKey(name string) string { return "__resource:" + name }
 
-// StoreKey converts a Value to a string key for the store.
-func StoreKey(v Value) string {
+// StoreKey is the text a store, a map or an object keys the value v by: a
+// String's or an Atom's text, a word's name, an Integer, a Float or a
+// Boolean as written, and — for a value that is not concrete, a check-mode
+// carrier or a type literal — the name of the type it stands for. Any other
+// value is spelled by its canon (CanonValueStrict), so two such keys are one
+// exactly where their canons are. A value nested past MaxValueDepth has no
+// canon, and its key is the `evaluation_limit` error: the one marker every
+// such value prints as would make every such key the same (NUR535).
+//
+// The storage words take a String or an Atom key, which is spelled with no
+// walk; a host may hand StoreKey any value.
+func StoreKey(v Value) (string, error) {
 	if !IsConcrete(&v) {
-		return v.Parent().String()
+		return TypeNodeOf(v).String(), nil
 	}
 	if IsWord(&v) {
 		_as15, _ := AsWord(&v)
-		return _as15.Name
+		return _as15.Name, nil
 	}
 	if v.Parent().ConformsTo(TString) {
 		_as16, _ := AsString(v)
-		return _as16
+		return _as16, nil
 	}
 	if IsAtom(v) {
 		_as17, _ := AsAtom(v)
-		return _as17
+		return _as17, nil
 	}
 	if v.Parent().ConformsTo(TInteger) {
 		n, _ := AsInteger(v)
-		return strconv.FormatInt(n, 10)
+		return strconv.FormatInt(n, 10), nil
 	}
 	if v.Parent().ConformsTo(TFloat) {
 		f, _ := AsFloat(v)
-		return FormatFloat(f)
+		return FormatFloat(f), nil
 	}
 	if v.Parent().ConformsTo(TBoolean) {
 		b, _ := AsBoolean(v)
 		if b {
-			return "true"
+			return "true", nil
 		}
-		return "false"
+		return "false", nil
 	}
-	return fmt.Sprintf("%v", v.Data())
+	return CanonValueStrict(v)
 }
 
 // RegisterNativeFunc installs a NativeFunc into the registry, converts
