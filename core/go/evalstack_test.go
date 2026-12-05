@@ -423,6 +423,86 @@ func TestArgumentGroupIsCounted(t *testing.T) {
 	}
 }
 
+// A group's re-run at its close (stepCloseParen's implicit end) steps the
+// close of a frame spliced inside the group from inside its own call, and
+// that close re-runs the frame's tokens the same way: a usurped call that
+// completes at its frame's end, in a body that is such a call, nests one
+// re-run a call. Each is counted (rerunStackCost) and the one past the limit
+// is refused. Uncounted, `def un fn [[Any][Any][ un/u not/uv ]]` called as
+// `( un/u not/uv )` ran to the end of the Go stack once the tape's ceiling
+// was raised past where it stopped the recursion first.
+func TestGroupRerunIsCounted(t *testing.T) {
+	const (
+		u3  = "def u3 fn( _ Any Any [ ] ) ; "
+		u2  = "def u2 fn( _ Any Any [ u3/u negq/uv ] ) ; "
+		u1  = "def u1 fn( _ Any Any [ u2/u negq/uv ] ) ; "
+		ans = "fn negq(Integer)" // u3 hands back what it was handed
+	)
+	// k usurped frames, each spliced inside the one before, are k re-runs:
+	// they fit a limit with room for k, and the k-th is refused a byte under.
+	for k, prog := range map[int]string{
+		1: u3 + "( u3/u negq/uv )",
+		2: u3 + u2 + "( u2/u negq/uv )",
+		3: u3 + u2 + u1 + "( u1/u negq/uv )",
+	} {
+		r := coreSpecRegistry(t)
+		r.SetEvalStackLimit(runStackCost + k*rerunStackCost)
+		out, err := coreSpecRun(t, r, prog)
+		if err != nil || renderAll(out) != ans {
+			t.Fatalf("%d re-runs under a limit that fits them: %v / %v", k, renderAll(out), err)
+		}
+		wantIdle(t, r)
+		r.SetEvalStackLimit(runStackCost + k*rerunStackCost - 1)
+		_, err = coreSpecRun(t, r, prog)
+		// The innermost frame waits for no call: the refusal has no word to
+		// stand at, and the frame's close has no position of its own.
+		if be := wantRefusal(t, r, err); be.Row != 0 {
+			t.Errorf("%d re-runs: refusal at %d:%d, want none", k, be.Row, be.Col)
+		}
+	}
+
+	// A function whose body is such a call nests without end: refused where
+	// the limit falls, not at the tape's ceiling or the Go stack's.
+	r := coreSpecRegistry(t)
+	r.SetEvalStackLimit(runStackCost + 64*rerunStackCost)
+	_, err := coreSpecRun(t, r, "def un fn( _ Any Any [ un/u negq/uv ] ) ; ( un/u negq/uv )")
+	wantRefusal(t, r, err)
+
+	// A refused close stands at the word of the call it would complete.
+	r = coreSpecRegistry(t)
+	install := func(name string, body ...Value) {
+		InstallFnDef(r, name, FnDefInfo{Signatures: []Signature{{
+			Params:     []FnParam{{Type: TAny}},
+			Returns:    []*Type{TAny},
+			Impl:       Boru(body),
+			BarrierPos: 1,
+		}}})
+	}
+	install("u3")
+	install("u2", at(coreSpecToken("u3/u"), 7, 3), coreSpecToken("negq/uv"))
+	install("u1", coreSpecToken("u2/u"), coreSpecToken("negq/uv"))
+	prog := func(fn string) []Value {
+		return []Value{NewOpenParen(), coreSpecToken(fn + "/u"), coreSpecToken("negq/uv"), NewCloseParen()}
+	}
+	// u2's frame is the first close re-run, and u3/u waits in it.
+	r.SetEvalStackLimit(runStackCost)
+	_, err = NewTop(r).Run(prog("u2"))
+	if be := wantRefusal(t, r, err); be.Row != 7 || be.Col != 3 {
+		t.Errorf("refusal at %d:%d, want the waiting call's 7:3", be.Row, be.Col)
+	}
+	// From u1, u2's frame is the second, and u2/u, waiting in u1's frame, has
+	// no position: the refusal at u1's frame has none either.
+	_, err = NewTop(r).Run(prog("u1"))
+	if be := wantRefusal(t, r, err); be.Row != 0 {
+		t.Errorf("refusal at %d:%d, want none", be.Row, be.Col)
+	}
+	r.SetEvalStackLimit(runStackCost + rerunStackCost)
+	_, err = NewTop(r).Run(prog("u1"))
+	if be := wantRefusal(t, r, err); be.Row != 7 || be.Col != 3 {
+		t.Errorf("refusal at %d:%d, want the waiting call's 7:3", be.Row, be.Col)
+	}
+}
+
 // The three doors a call takes into ANOTHER registry (a module's, from its
 // importer's): each makes the registry entered count where the caller
 // counts, so the nesting on the two sides is one total under one limit.

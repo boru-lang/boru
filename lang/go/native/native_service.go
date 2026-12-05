@@ -281,6 +281,12 @@ func serviceAddHandler(args []Value, _ map[string]Value, _ []Value, r *Registry)
 // the handler, as a `receive` clause's body sees it), so the pass notes each
 // such token for RescueForwardRefDiagnostics to excuse: that token, not the
 // name (NUR064).
+//
+// The body walk stops at the bound (NUR535) and does not refuse: what it
+// finds only excuses a diagnostic, so a read past the bound that it does not
+// reach keeps its diagnostic — a report too many, never one too few. A body
+// written in source never reaches the bound, since the parser bounds its
+// nesting first.
 func serviceAddCheck(args []Value, r *Registry) []Value {
 	// The check pass's unmatched-dispatch recovery calls a candidate's
 	// check half over whatever operands the call had (`'x' add`).

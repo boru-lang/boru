@@ -560,16 +560,22 @@ registry, and the HOWTO is corrected.
 ### 6.2 No program ends the process
 
 - NUR528 (done): evaluation that nests is counted where it is entered
-  — a nested run, a sealed literal region, an argument group — against
-  two limits a host can set: the Go stack the three are estimated to
-  hold, and the number of runs in progress (10,000, the depth the
+  — a nested run, a sealed literal region, an argument group, a group's
+  re-run at its close — against two limits a host can set: the Go stack
+  the four are estimated to hold, and the number of runs in progress (10,000, the depth the
   parser and the bridge already use). The entry past either is refused
   with `evaluation_limit`, as one error (`core/go/evalstack.go`). This
   plan first put the count at `runPooledParts` alone. Two measurements
   moved it: a literal and a group nest on the Go stack as a body does,
   and the larger cost of a nested body is its engine — a function that
   called itself through a `=>` callback ran the process out of memory
-  with its stack a fraction full.
+  with its stack a fraction full. The fourth was found after, with the
+  tape's ceiling raised: at a group's close the frame of a call that
+  completes there is closed from inside that close, so a function whose
+  body is a usurped call completing at its frame's end nested one Go
+  call a call, and ran to the end of the Go stack. The re-run is charged
+  as the others are (`rerunStackCost`); under the default ceiling the
+  tape is exhausted first.
 - NUR527 (done): a store written into itself, or into a store it holds,
   is refused with `store_cycle` and nothing is written — the write whose
   copy-on-write climb never returned (ruling 4). The refusal is of that
@@ -612,7 +618,7 @@ registry, and the HOWTO is corrected.
   cycle. A timer's body, which runs when the call that set it is over,
   still starts from nothing. How many branches are alive side by side is
   not bounded: that is breadth, and the count is of depth.
-- NUR535, of the same item and open: a value nested very deep, or one
+- NUR535 (done), of the same item: a value nested very deep, or one
   that holds itself, ends the process in the Go functions that walk it.
   Nothing bounds a value where it is built — a loop wraps one a level
   deeper at every turn, a flexible container is written into itself — so
@@ -637,7 +643,11 @@ registry, and the HOWTO is corrected.
   (done); and the walkers of the layers above the kernel, with the words
   and the unifier's sites that still answer over a refused walk —
   dispatch, a declared return, a typed container's write — and a test
-  that runs every word over such a value in a child process.
+  that runs every word over such a value in a child process (done). Two
+  questions it left are records of their own: whether a flexible
+  container may take a write of itself, which a store may not (NUR552,
+  the maintainer's to rule), and the tests refused at the bound where
+  what they read settles the answer (NUR553; each fails closed).
 - The bridge refuses cyclic Go data instead of recursing (done, with
   the `bridge` item).
 - A **survival lane** in the daily fuzz: generators aimed at what the
@@ -854,7 +864,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | `deps-1` | Dependency pass 1 (§9) | `govulncheck` on the `boru` binary: 0 reachable |
 | `corpus-skip` | Tests that read beyond their module skip outside the repository; the lane that tests each module from a module cache (§8) | `go test` of each module from a module cache passes |
 | `bridge` | The Go bridge (NUR532) | the record's table gives lists, maps and numbers, or an error; 200 calls, one key order |
-| `no-crash` | The process-ending programs — NUR528, NUR498, NUR527, and NUR535–537, which probing around the first found — and the survival lane. In slices: nested evaluation (NUR528, done); the store (NUR527, done); the bound (NUR498, done); sandboxes, imports and `await` branches (NUR536, NUR537, done); the value walkers (NUR535: the kernel's renderers, equalities, order and copiers, done; the unifier, done; the kernel's other walkers a first audit found, done; the kernel's cycles a sharper audit found, done; the check pass's, and the kernel's closure walks a third audit found, done; the base layer's and the language layer's conversions between a value and Go data, done; the language layer's other walkers, done; the Behaviors outside the kernel that read what a value holds — the Micron family and the Patrun, done; the modules' conversions of a value to the Go data they act on, a sandbox's policy among them, done; the modules' walkers, done; the formatter, done; the words whose answer is an order or an equality, done; the words whose answer is a union, done; a store's key a host hands the kernel, done; the sites where a unification is one test among others — a declared return, a typed container's write, a child class's field, `TypeUtil.merge` — and `is` over a container that holds itself, done; a dispatch's match, done; the engine's probes on the matcher, done; a callback's choice of its signature, done); the lane | each is a boru error; the lane runs daily |
+| `no-crash` | The process-ending programs — NUR528, NUR498, NUR527, and NUR535–537, which probing around the first found — and the survival lane. In slices: nested evaluation (NUR528, done); the store (NUR527, done); the bound (NUR498, done); sandboxes, imports and `await` branches (NUR536, NUR537, done); the value walkers (NUR535: the kernel's renderers, equalities, order and copiers, done; the unifier, done; the kernel's other walkers a first audit found, done; the kernel's cycles a sharper audit found, done; the check pass's, and the kernel's closure walks a third audit found, done; the base layer's and the language layer's conversions between a value and Go data, done; the language layer's other walkers, done; the Behaviors outside the kernel that read what a value holds — the Micron family and the Patrun, done; the modules' conversions of a value to the Go data they act on, a sandbox's policy among them, done; the modules' walkers, done; the formatter, done; the words whose answer is an order or an equality, done; the words whose answer is a union, done; a store's key a host hands the kernel, done; the sites where a unification is one test among others — a declared return, a typed container's write, a child class's field, `TypeUtil.merge` — and `is` over a container that holds itself, done; a dispatch's match, done; the engine's probes on the matcher, done; a callback's choice of its signature, done; the sweep of every word over such a value, done); a group's re-run at its close (NUR528's count, done); the lane | each is a boru error; the lane runs daily |
 | `lib-docs` | Package comments, module READMEs, `Example` tests, the concurrency paragraph — for the modules that exist, and with each new module as it lands | pkg.go.dev would render each module; examples run in CI |
 
 **The kernel**

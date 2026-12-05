@@ -3,6 +3,7 @@ package core
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 // Direct kernel pins for unwindLiveFrames / unwindFrameTail (fn_frame.go):
@@ -294,4 +295,69 @@ func TestRunErrorUnwindsFrameOnceAfterResidualError(t *testing.T) {
 		t.Fatalf("want the residual's error, got %v", err)
 	}
 	requireFrameTornDownOnce(t, r)
+}
+
+// unwindDepthFrames is how many frames TestUnwindManyNestedFramesIsLinear
+// nests: more than the nesting count lets a program hold open at once on a
+// 64-bit host (DefaultEvalStackLimit over rerunStackCost, 262,144), so a
+// refusal the count gives unwinds within it.
+const unwindDepthFrames = 300000
+
+// TestUnwindManyNestedFramesIsLinear pins the unwind's cost: frames nested n
+// deep on one tape unwind in one pass over it. A function whose body is a
+// usurped call completing at its frame's end nests a frame inside the last
+// one at every call (stepCloseParen's re-run), and the nesting count refuses
+// the call past its limit with every frame still open. The unwind scanned
+// from each frame's open to its close, and again to replay its tail, through
+// every frame inside it: n² in all, and the refusal of 262,144 frames
+// unwound for hours where the count stopped the recursion in a second. Every
+// frame's tail replays once, and the caller's state beneath them stays.
+func TestUnwindManyNestedFramesIsLinear(t *testing.T) {
+	r, err := NewRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := New(r)
+	// The caller's own per-call state, beneath every frame.
+	r.PushFnBaseline(r.Defs.Snapshot())
+	if err := r.Args.Push(NewList(nil)); err != nil {
+		t.Fatal(err)
+	}
+	n := unwindDepthFrames
+	tokens := make([]Value, 0, 3*n+1)
+	tails := make([][]Value, n)
+	for i := range n {
+		r.PushFnBaseline(r.Defs.Snapshot())
+		if err := r.Args.Push(NewList(nil)); err != nil {
+			t.Fatal(err)
+		}
+		tokens = append(tokens, NewFrameOpenSpan(fnValueFrameMeta, 0))
+		tails[i] = AppendFrameTail(nil, FrameTailSpec{Registry: r, Snapshot: r.Defs.Snapshot(), FuncName: "uwn"})
+	}
+	tokens = append(tokens, NewWord("uwbody"))
+	for i := n - 1; i >= 0; i-- {
+		tokens = append(tokens, tails[i]...)
+		tokens = append(tokens, NewCloseParen())
+	}
+	e.Tape = NewTape(tokens, 4)
+	e.Pointer = n // at the body word: every frame open, no tail reached
+
+	done := make(chan struct{})
+	start := time.Now()
+	go func() {
+		e.unwindLiveFrames(0, e.Tape.Len())
+		close(done)
+	}()
+	select {
+	case <-done:
+		t.Logf("unwound %d nested frames in %s", n, time.Since(start))
+	case <-time.After(20 * time.Second):
+		t.Fatalf("unwinding %d nested frames took more than 20s", n)
+	}
+	if d := r.Args.Depth(); d != 1 {
+		t.Errorf("args depth after the unwind = %d, want 1, the caller's", d)
+	}
+	if len(r.FnBaselines) != 1 {
+		t.Errorf("fn baselines after the unwind = %d, want 1, the caller's", len(r.FnBaselines))
+	}
 }

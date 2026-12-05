@@ -123,7 +123,12 @@ frame's marker before it executes; the flow resolvers therefore run
 `unwindLiveFrames` (`fn_frame.go`) over the discarded region, which
 replays each open frame's marker (innermost-first) so all three stacks
 stay balanced. Without it the dead callee's args list shadows the
-caller's `args` for the rest of the loop.
+caller's `args` for the rest of the loop. An error leaving the run
+unwinds the same way (`faultReturn`). The unwind is one pass over the
+region, pairing the parens on a stack, so frames nested deep on one
+tape unwind in time linear in it: the nesting count refuses a group's
+re-run with 262,144 frames open, and a scan from each frame to its
+close cost n² (`TestUnwindManyNestedFramesIsLinear`).
 
 The baseline is what closure-capture detection consults at fn-
 construction time: an inner-fn body Word whose `Defs.Depth(name) >
@@ -900,7 +905,7 @@ keeps apart the refusals of candidates its order rules out — those
 deferred behind a match already found, or behind a preferred one
 (`planRefusals`). A candidate's tests stop at the parameter they cannot
 read, so its refusal counts though another of its parameters might rule
-it out (NUR535, What remains). The plan walk's prune stays lenient: the
+it out (NUR553). The plan walk's prune stays lenient: the
 match itself tests every candidate the prune dropped. The engine's probes
 on the matcher raise the same way, each inside a bracket of the decision
 it informs: a parked word's commit at a statement boundary
@@ -977,8 +982,10 @@ widget tree, a query's subject, a tensor's lists, a grammar's maps
 (`lang/go/modules/value_depth_walkers_test.go`). The formatter walks its
 tree on stacks of its own, and lays out no source nested past the
 parser's limit (`formatter.MaxNesting`), under a budget on the text a
-layout builds. The engine's re-run of a group at its close does not
-refuse yet; NUR535 lists what remains.
+layout builds. The engine's re-run of a group at its close is no walk of
+a value, but it nests on the Go stack too, a frame for each frame it
+closes from inside its own call: the nesting count holds it
+(`rerunStackCost`, `evalstack.go`).
 
 ## Value's Method Surface Is Deliberately Tiny
 

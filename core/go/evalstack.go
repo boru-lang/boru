@@ -6,7 +6,7 @@ import "math/bits"
 // run holds memory besides.
 //
 // The step loop is a loop: a function that calls itself runs as frames on
-// the tape, and costs the Go stack nothing. Three constructs are evaluated
+// the tape, and costs the Go stack nothing. Four constructs are evaluated
 // by a Go call made from inside the Go call that is stepping whatever holds
 // them, so each nests on the Go stack as deep as the program nests it:
 //
@@ -16,7 +16,12 @@ import "math/bits"
 //   - a sealed REGION — the elements of a list or map literal, a map member,
 //     an interpolation hole, stepped where the literal stands (evalSealed);
 //   - an argument GROUP — a paren group a waiting word evaluates
-//     (evalParenGroupAt).
+//     (evalParenGroupAt);
+//   - a group's RE-RUN — at a group's close the tokens it holds are run
+//     again once its waiting calls complete, and the close of a frame one
+//     of them spliced is stepped from inside that close, re-running the
+//     frame's tokens the same way (stepCloseParen): a body that is a
+//     usurped call completing at its frame's end nests one a call.
 //
 // None of the limits a run already has sees that nesting. A step budget is a
 // scope's own, and so is a sub-engine's tape: a function that calls itself
@@ -27,7 +32,7 @@ import "math/bits"
 // level is an engine, and the process was out of memory with its stack a
 // fraction full.
 //
-// So nesting is counted, twice over. The STACK the three constructs hold is
+// So nesting is counted, twice over. The STACK the four constructs hold is
 // estimated in bytes: each is charged, as it is entered, what one level of
 // it was measured to hold. Bytes, because the stack is the thing that runs
 // out, the constructs cost different amounts, and a program mixes them. And
@@ -45,6 +50,7 @@ import "math/bits"
 //	sealed region      1288–3208  (an interpolation hole 1288, a list literal
 //	                              2912, a map member 3208)
 //	argument group     1960
+//	group re-run        925
 //
 // The charges are those rounded up to a power of two. The stack limit is a
 // quarter of the stack the Go runtime gives a goroutine — 1 GB where an int
@@ -86,6 +92,7 @@ import "math/bits"
 // progress ON THIS STACK is the count's to know, and it keeps both for that
 // layer (nesting_levels.go).
 const (
+	rerunStackCost  = 1 << 10
 	groupStackCost  = 2 << 10
 	regionStackCost = 4 << 10
 	runStackCost    = 8 << 10
@@ -94,7 +101,8 @@ const (
 // DefaultEvalStackLimit is the stack, in bytes, the evaluations nested at
 // one moment may be estimated to hold before the next is refused: 256 MiB
 // where an int is 64 bits and 64 MiB where it is 32. At the charges above
-// that is 65536 sealed regions or 131072 argument groups on a 64-bit host —
+// that is 65536 sealed regions, 131072 argument groups or 262144 re-runs on
+// a 64-bit host —
 // a function that calls itself from another word's argument (`n mul (fact (n
 // sub 1))`) meets the tape's own ceiling first, as it did before the count —
 // and a quarter of each on a 32-bit one.

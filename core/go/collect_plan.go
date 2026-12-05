@@ -348,7 +348,7 @@ func PlanMatch(h CollectHost, win *Tape, reg *Registry, fn *FnDefInfo, w WordInf
 // the first that matches: a refusal of its tests sets the host's note as
 // it is met. (The tests stop at the parameter they cannot read, so the
 // note is set though another parameter might rule the candidate out:
-// NUR535, What remains.) Where a word follows the call
+// NUR553.) Where a word follows the call
 // (preferWordSig), a candidate without the /q head is deferred instead:
 // the plan takes the first deferred match only when no preferred candidate
 // matches. A deferred candidate's refusal is noted apart while it is
