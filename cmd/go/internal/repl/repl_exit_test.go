@@ -57,10 +57,42 @@ func TestReplGroupRaiseLeavesNoCalleeBindings(t *testing.T) {
 			if !strings.Contains(got, "user_error") {
 				t.Fatalf("the raise was not reported: %q", got)
 			}
-			lines := strings.Split(strings.TrimRight(got, "\n"), "\n")
-			if last := strings.TrimSpace(lines[len(lines)-1]); last != tc.want {
+			if last := lastValueLine(got); last != tc.want {
 				t.Errorf("the next line reads t as %q, want %s: %q", last, tc.want, got)
 			}
 		})
 	}
+}
+
+// lastValueLine reads past what the line editor draws: the tail of a
+// Windows session's output as the daily build recorded it (2026-12-08),
+// where the session ends on a prompt, and the same session where the editor
+// draws nothing. Output the editor alone drew holds no value.
+func TestLastValueLineSkipsTheEditorsDrawing(t *testing.T) {
+	windows := ">> t\r\b\r\b\r\b\r\b\x1b[J>> t\n0\n\r\b\r\b\r\b\x1b[J>> \r\b\r\b\r\b\x1b[J"
+	for name, c := range map[string]struct{ out, want string }{
+		"windows":      {windows, "0"},
+		"no editor":    {"  error: [boru/user_error]: x\n0\n", "0"},
+		"only drawing": {"\r\b\r\b\r\b\x1b[J>> \r\b\r\b\r\b\x1b[J", ""},
+		"nothing":      {"", ""},
+	} {
+		if got := lastValueLine(c.out); got != c.want {
+			t.Errorf("%s: lastValueLine = %q, want %q", name, got, c.want)
+		}
+	}
+}
+
+// lastValueLine is the last line of a session's output that the line editor
+// did not draw. Where the input is no terminal the editor draws nothing on
+// Linux and macOS; on Windows it echoes its prompt and each key typed, with
+// escape sequences, around the values the session prints, and the output
+// ends on a prompt.
+func lastValueLine(out string) string {
+	lines := strings.Split(out, "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		if l := strings.TrimSpace(lines[i]); l != "" && !strings.Contains(l, "\x1b[") {
+			return l
+		}
+	}
+	return ""
 }
