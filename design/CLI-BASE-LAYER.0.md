@@ -741,9 +741,19 @@ registry, and the HOWTO is corrected.
   next message end with the context, through `Registry.RunContext`,
   and stop the run through `Registry.RunCancelled`; a fork's work that
   starts after the end — a timer's callback, an interval's tick — looks
-  before its first step, and an interval stops ticking. What remains
-  (slice 3): the network's waits — `fetch`, and a socket's connect,
-  accept and receive — end with the context too.
+  before its first step, and an interval stops ticking. Done in the
+  network's waits too (slice 3): `fetch` is made under the context, and
+  a socket's dial and TLS handshake take it; an accept, a receive and a
+  send, which cannot, are interrupted by a deadline in the past
+  (`Registry.OnRunEnd`); a codec `call` closes its Endpoint, whose
+  exchange the end left half done; and a server the run started —
+  `serve-raw`, a codec service, `Tui.serve` waiting for its first
+  viewer — closes when the context ends, its connections with it. A
+  read of the program's input (`IO.read-line`) is not woken: it waits
+  for its line, or for the input to end. The input is the kernel's
+  `Registry.Input`, so a host that must end that wait gives a reader it
+  can end (§4.2: no stream the host did not pass); `lang`, which reads
+  the process's standard input, gains the setting with the `host` item.
 - **Source size** and **nesting**: a byte limit before parsing, and the
   nesting limit applied while lexing rather than after 5 s of work.
 - **Diagnostics**: a source excerpt is capped per line and in total, and
@@ -959,7 +969,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 |---|---|---|
 | `install` | `Registry.Install` and finishing steps (§3.5); each signature placed in order as it arrives (done) | shuffled registration gives identical signature lists or an error; a file module's registry has each signature once; `lang.New()` under 1 ms |
 | `budget` | Run-wide step budget; depth as an option (NUR529). In slices: the count in the Go kernel, and the options (done); a corpus notation for the count, and the TypeScript and Lean lanes (done) | the record's last line is `evaluation_limit` when the budget is set |
-| `cancel` | `RunContext`: cancel and deadline. In slices: the step loop looks at the context (done); the waits that take no step end with it (done); the network's waits end with it | a cancelled 10-second loop returns within 10 ms; measured cost on the step benchmark under 2% |
+| `cancel` | `RunContext`: cancel and deadline. In slices: the step loop looks at the context (done); the waits that take no step end with it (done); the network's waits end with it (done) | a cancelled 10-second loop returns within 10 ms; measured cost on the step benchmark under 2% |
 | `dispatch` | Dispatch cost independent of stack depth (§7) | the 16,000-call benchmark under its ceiling |
 | `escape` | `canon`, print and JSON escaping; capped, escaped diagnostics (NUR531) | every string reads back from `canon`; no output byte below U+0020 but newline and tab |
 | `unfinished` | The parser refuses unclosed structures and marks unfinished input; one error type from `Parse` (NUR530) | the five rows of the record are refusals carrying the mark |

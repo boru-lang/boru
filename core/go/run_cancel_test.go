@@ -311,6 +311,23 @@ func TestRunContextForAWait(t *testing.T) {
 	}
 }
 
+// A registry no run has counted on, and a nil one — a word's Go code
+// called directly — have no run in progress: the context is Background,
+// nothing has ended and nothing is watched; and asking writes nothing.
+func TestRunContextNoRun(t *testing.T) {
+	for _, r := range []*Registry{nil, {}} {
+		if ctx, err := r.RunContext(), r.RunCancelled(); ctx != context.Background() || err != nil {
+			t.Fatalf("no run (nil registry %v): %v / %v", r == nil, ctx, err)
+		}
+		if r.OnRunEnd(func() { t.Error("interrupted with no run") })() {
+			t.Fatal("no run, and ended says the context ended")
+		}
+		if r != nil && r.evalStack != nil {
+			t.Fatal("asking about the run wrote to the registry")
+		}
+	}
+}
+
 // A fork's work that starts after its run's context ended takes no step —
 // a timer's callback, a process's body — though its few steps might pass
 // no look at the context of their own. While the context lives, it runs.
@@ -330,5 +347,79 @@ func TestRunContextForkLooksFirst(t *testing.T) {
 	wantCancelled(t, err, context.Canceled)
 	if w.ticks.Load() != 1 {
 		t.Fatal("a fork's work took a step after its run's context ended")
+	}
+}
+
+// A wait that cannot be given a context is interrupted when the run's
+// ends. OnRunEnd calls the interrupt; the wait returns; and the function it
+// gave reports that the context ended only once the interrupt has run to
+// its end — here the interrupt lets the wait go first, and finishes after.
+// A wait that is over before the end is not interrupted, then or later,
+// and outside a run, or in a run whose context cannot end, nothing is
+// watched.
+func TestOnRunEnd(t *testing.T) {
+	var cancel context.CancelFunc
+	var interrupts, finished atomic.Int64
+	var sawFinished bool
+	word := func(name string, impl func(reg *Registry) error) NativeFunc {
+		return NativeFunc{Name: name, Signatures: []Signature{{
+			Args: []*Type{},
+			Impl: Go(func(_ []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
+				return nil, impl(reg)
+			}),
+			Returns: []*Type{},
+		}}}
+	}
+	r := covRegistry(t, func(r *Registry) {
+		r.RegisterNativeFunc(word("rmblock", func(reg *Registry) error {
+			release := make(chan struct{})
+			ended := reg.OnRunEnd(func() {
+				interrupts.Add(1)
+				close(release)
+				time.Sleep(10 * time.Millisecond)
+				finished.Store(1)
+			})
+			cancel()
+			<-release
+			if !ended() {
+				return errors.New("the context ended, and ended says not")
+			}
+			sawFinished = finished.Load() == 1
+			return reg.RunCancelled()
+		}))
+		r.RegisterNativeFunc(word("rmfree", func(reg *Registry) error {
+			ended := reg.OnRunEnd(func() { interrupts.Add(1) })
+			if ended() {
+				return errors.New("the context lives, and ended says not")
+			}
+			return nil
+		}))
+	})
+
+	ctx, c := context.WithCancel(context.Background())
+	cancel = c
+	_, err := NewTop(r).RunContext(ctx, []Value{NewWord("rmblock"), NewInteger(7)})
+	wantCancelled(t, err, context.Canceled)
+	if interrupts.Load() != 1 || !sawFinished {
+		t.Fatalf("interrupts %d, finished before ended answered: %v", interrupts.Load(), sawFinished)
+	}
+
+	interrupts.Store(0)
+	ctx, c = context.WithCancel(context.Background())
+	out, err := NewTop(r).RunContext(ctx, []Value{NewWord("rmfree"), NewInteger(7)})
+	if err != nil || len(out) != 1 || out[0].String() != "7" {
+		t.Fatalf("a wait over before the end: %v / %v", out, err)
+	}
+	c()
+	time.Sleep(20 * time.Millisecond)
+	if interrupts.Load() != 0 {
+		t.Fatal("a wait that was over was interrupted when the context ended")
+	}
+
+	if out, err := NewTop(r).RunContext(context.Background(), []Value{NewWord("rmfree"), NewInteger(7)}); err != nil || len(out) != 1 {
+		t.Fatalf("under a context that cannot end: %v / %v", out, err)
+	}
+	if r.OnRunEnd(func() { interrupts.Add(1) })() || interrupts.Load() != 0 {
+		t.Fatal("outside a run, nothing is watched")
 	}
 }

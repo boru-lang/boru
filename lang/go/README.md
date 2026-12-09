@@ -52,11 +52,13 @@ The package's examples show each of these, and `go test` runs them.
   `context.Context`. Cancelled, or past its deadline, the run ends
   within a millisecond with the error code `cancelled`, and
   `errors.Is(err, context.Canceled)` (or `context.DeadlineExceeded`)
-  holds. A program waiting in `sleep`, on a mailbox or for the
-  terminal's next event is woken by it, and an interval it set stops
-  ticking. A wait on the network is not yet: `fetch` ends at its own
-  timeout, and the run then answers `cancelled`, for it looks at the
-  context once more as it returns.
+  holds. A program waiting in `sleep`, on a mailbox, for the terminal's
+  next event or on the network — `fetch`, a socket's connect, accept,
+  receive and send, a codec `call` — is woken by it. What the run
+  leaves running is its work, and ends with it too: an interval stops
+  ticking, and a server the run started closes. A read of standard
+  input (`IO.read-line`, `IO.read`) is not woken: it waits for its
+  line, or for the input to end.
 - **One instance per goroutine.** An instance is not safe for concurrent
   use. Instances share nothing a program writes, which
   `TestOneInstancePerGoroutine` checks under the race detector.

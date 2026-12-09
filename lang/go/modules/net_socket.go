@@ -3,6 +3,7 @@ package modules
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
@@ -403,8 +404,8 @@ func acceptHandler(args []native.Value, _ map[string]native.Value, _ []native.Va
 	if dErr != nil {
 		return nil, r.BoruError("net_error", "accept: "+dErr.Error(), "accept")
 	}
+	dl, canDeadline := nl.deadlineOn.(interface{ SetDeadline(time.Time) error })
 	if has {
-		dl, canDeadline := nl.deadlineOn.(interface{ SetDeadline(time.Time) error })
 		if !canDeadline {
 			return nil, r.BoruError("net_error", "accept: this Listener does not support {within: ms}", "accept")
 		}
@@ -415,7 +416,21 @@ func acceptHandler(args []native.Value, _ map[string]native.Value, _ []native.Va
 		// the same Listener block indefinitely again (the documented default).
 		defer func() { _ = dl.SetDeadline(time.Time{}) }()
 	}
+	// The wait takes no step, so the run's end reaches it as a deadline
+	// in the past; the Listener is the program's, and stays open.
+	ended := r.OnRunEnd(func() {
+		if canDeadline {
+			_ = dl.SetDeadline(time.Now())
+		}
+	})
 	conn, err := nl.ln.Accept()
+	if ended() {
+		closeConn(conn)
+		if canDeadline {
+			_ = dl.SetDeadline(time.Time{})
+		}
+		return nil, r.RunCancelled()
+	}
 	if err != nil {
 		return nil, mapNetErr(r, "accept", err)
 	}
@@ -423,19 +438,30 @@ func acceptHandler(args []native.Value, _ map[string]native.Value, _ []native.Va
 	// side: a `recv` must never return plaintext from a peer that was
 	// never authenticated, and a `require-client:` rejection belongs at
 	// `accept` rather than surfacing later as an opaque read error.
-	if hErr := tlsServerHandshake(conn, within, has); hErr != nil {
-		_ = conn.Close()
+	if hErr := tlsServerHandshake(r.RunContext(), conn, within, has); hErr != nil {
+		closeConn(conn)
+		if cErr := r.RunCancelled(); cErr != nil {
+			return nil, cErr
+		}
 		return nil, mapNetErr(r, "accept", hErr)
 	}
 	return []native.Value{newSocketValue(conn)}, nil
+}
+
+// closeConn closes a connection a word will not hand on, if it has one.
+func closeConn(conn net.Conn) {
+	if conn != nil {
+		_ = conn.Close()
+	}
 }
 
 // tlsServerHandshake completes the server side of the handshake on an
 // accepted connection, if it is a TLS one at all. `within` bounds it:
 // without a deadline a peer that opens a connection and then says
 // nothing would pin the acceptor indefinitely — the same denial the
-// recv words' {within:} exists to prevent.
-func tlsServerHandshake(conn net.Conn, within time.Duration, hasDeadline bool) error {
+// recv words' {within:} exists to prevent. ctx bounds it as well: it is the
+// run's, and the handshake ends with it.
+func tlsServerHandshake(ctx context.Context, conn net.Conn, within time.Duration, hasDeadline bool) error {
 	tconn, ok := conn.(*tls.Conn)
 	if !ok {
 		return nil
@@ -446,7 +472,7 @@ func tlsServerHandshake(conn net.Conn, within time.Duration, hasDeadline bool) e
 		// then reports properly and more specifically.
 		_ = tconn.SetDeadline(time.Now().Add(within))
 	}
-	if err := tconn.Handshake(); err != nil {
+	if err := tconn.HandshakeContext(ctx); err != nil {
 		return err
 	}
 	if hasDeadline {
@@ -476,12 +502,17 @@ func connectRawHandler(args []native.Value, _ map[string]native.Value, _ []nativ
 			return nil, pErr
 		}
 	}
-	conn, cErr := dialer.Dial(opts.network, opts.addr)
+	ctx := r.RunContext()
+	conn, cErr := netDial(ctx, &dialer, opts.network, opts.addr)
 	if cErr != nil {
+		// The run's context ended the dial: the run ends, `cancelled`.
+		if rErr := r.RunCancelled(); rErr != nil {
+			return nil, rErr
+		}
 		return nil, mapNetErr(r, "connect-raw", cErr)
 	}
 	if opts.hasTLS {
-		tconn, tErr := tlsClientConn(r, conn, opts, within, has)
+		tconn, tErr := tlsClientConn(ctx, r, conn, opts, within, has)
 		if tErr != nil {
 			_ = conn.Close()
 			return nil, tErr
@@ -491,12 +522,19 @@ func connectRawHandler(args []native.Value, _ map[string]native.Value, _ []nativ
 	return []native.Value{newSocketValue(conn)}, nil
 }
 
+// netDial makes connect-raw's connection under the run's context. It is a
+// seam: a dial on the loopback does not wait, and a test of a dial the
+// run's end cuts short stands one that does in its place.
+var netDial = func(ctx context.Context, d *net.Dialer, network, addr string) (net.Conn, error) {
+	return d.DialContext(ctx, network, addr)
+}
+
 // tlsClientConn wraps a dialled connection in a TLS client and completes
 // the handshake before the Socket escapes, so a `recv` never returns
 // plaintext from a connection whose peer was never verified. TLS is a
 // socket OPTION, not a separate API (NETWORK-SERVERS.0.md §4.4): the
 // returned Socket is the same type with the same words.
-func tlsClientConn(r *native.Registry, conn net.Conn, opts netAddrOpts, within time.Duration, hasDeadline bool) (net.Conn, error) {
+func tlsClientConn(ctx context.Context, r *native.Registry, conn net.Conn, opts netAddrOpts, within time.Duration, hasDeadline bool) (net.Conn, error) {
 	cfg, err := native.TLSConfigForProfile(r, opts.tlsProfile, "connect-raw")
 	if err != nil {
 		return nil, err
@@ -516,7 +554,10 @@ func tlsClientConn(r *native.Registry, conn net.Conn, opts netAddrOpts, within t
 		// error for the same condition.
 		_ = tconn.SetDeadline(time.Now().Add(within))
 	}
-	if hErr := tconn.Handshake(); hErr != nil {
+	if hErr := tconn.HandshakeContext(ctx); hErr != nil {
+		if cErr := r.RunCancelled(); cErr != nil {
+			return nil, cErr
+		}
 		return nil, mapNetErr(r, "connect-raw", hErr)
 	}
 	if hasDeadline {
@@ -571,7 +612,12 @@ func serveRawHandler(args []native.Value, _ map[string]native.Value, _ []native.
 		acceptorFork.ErrOutput = rt.SyncOutput(r.ErrOutput)
 	}
 
+	// The server is the work of the run that started it: when that run's
+	// context ends, the listener closes and the loop below with it.
+	stopWatch := context.AfterFunc(acceptorFork.RunContext(), func() { _ = nl.close() })
+
 	go func() {
+		defer stopWatch()
 		defer func() {
 			if rec := recover(); rec != nil { //covergate:allow acceptor-goroutine recover body: the loop calls only Accept on a listener serveRawHandler itself minted (failure is an error at the covered 404 arm, never a panic) plus panic-free ForkConcurrent/newSocketValue (§native)
 				fmt.Fprintf(acceptorFork.ErrOutput, "[boru/net] acceptor crashed: %v\n", rec)
@@ -600,7 +646,7 @@ func serveRawHandler(args []native.Value, _ map[string]native.Value, _ []native.
 				// stalls must cost one goroutine, not the whole
 				// acceptor. The handler therefore never sees a Socket
 				// whose peer is unauthenticated.
-				if hErr := tlsServerHandshake(conn, 0, false); hErr != nil {
+				if hErr := tlsServerHandshake(connFork.RunContext(), conn, 0, false); hErr != nil {
 					fmt.Fprintf(connFork.ErrOutput, "[boru/net] TLS handshake failed: %v\n", hErr)
 					return
 				}
@@ -619,10 +665,11 @@ func serveRawHandler(args []native.Value, _ map[string]native.Value, _ []native.
 				// interpreter penalty the networking benchmark measured — else it
 				// falls back to CallBoru, byte-identical.
 				if _, hErr := core.InvokeCallbackFn(connFork, fnInfo, sig, []native.Value{sock}); hErr != nil {
-					// `closed` is the normal end of a connection; anything
-					// else is a real handler failure worth logging.
+					// `closed` is the normal end of a connection, and
+					// `cancelled` the end of the run that serves it;
+					// anything else is a real handler failure worth logging.
 					var ae *core.BoruError
-					if !errors.As(hErr, &ae) || ae.Code != "closed" {
+					if !errors.As(hErr, &ae) || ae.Code != "closed" && ae.Code != "cancelled" {
 						fmt.Fprintf(connFork.ErrOutput, "[boru/net] connection handler error: %v\n", hErr)
 					}
 				}
@@ -655,7 +702,11 @@ func recvHandler(args []native.Value, _ map[string]native.Value, _ []native.Valu
 		size = 4096
 	}
 	buf := make([]byte, size)
+	ended := r.OnRunEnd(sc.interruptRead)
 	read, err := sc.br.Read(buf)
+	if ended() {
+		return nil, r.RunCancelled()
+	}
 	if read > 0 {
 		return []native.Value{native.NewBytesValue(buf[:read])}, nil
 	}
@@ -684,7 +735,12 @@ func recvBytesHandler(args []native.Value, _ map[string]native.Value, _ []native
 		return nil, mapNetErr(r, "recv-bytes", err)
 	}
 	buf := make([]byte, n)
-	if _, err := io.ReadFull(sc.br, buf); err != nil {
+	ended := r.OnRunEnd(sc.interruptRead)
+	_, err := io.ReadFull(sc.br, buf)
+	if ended() {
+		return nil, r.RunCancelled()
+	}
+	if err != nil {
 		if errors.Is(err, io.ErrUnexpectedEOF) {
 			return nil, r.BoruError("closed", "recv-bytes: connection closed mid-frame", "recv-bytes")
 		}
@@ -711,24 +767,50 @@ func recvUntilHandler(args []native.Value, _ map[string]native.Value, _ []native
 	if err := setReadDeadline(sc, within, has); err != nil {
 		return nil, mapNetErr(r, "recv-until", err)
 	}
+	ended := r.OnRunEnd(sc.interruptRead)
+	out, err := readUntil(sc.br, delim)
+	if ended() {
+		return nil, r.RunCancelled()
+	}
+	if err == nil {
+		return []native.Value{native.NewBytesValue(out)}, nil
+	}
+	if errors.Is(err, errClosedMidLine) {
+		// Peer closed mid-line: surface `closed` — a framing loop
+		// treats the partial tail as a broken frame.
+		return nil, r.BoruError("closed", "recv-until: connection closed before delimiter", "recv-until")
+	}
+	return nil, mapNetErr(r, "recv-until", err)
+}
+
+// errClosedMidLine is readUntil's answer for a peer that closed after some
+// bytes of a line and before its delimiter.
+var errClosedMidLine = errors.New("closed before the delimiter")
+
+// readUntil reads up to and through delim, and answers what came before
+// it.
+func readUntil(br *bufio.Reader, delim []byte) ([]byte, error) {
 	var out []byte
 	last := delim[len(delim)-1]
 	for {
-		chunk, err := sc.br.ReadBytes(last)
+		chunk, err := br.ReadBytes(last)
 		out = append(out, chunk...)
 		if err == nil && bytes.HasSuffix(out, delim) {
-			return []native.Value{native.NewBytesValue(out[:len(out)-len(delim)])}, nil
+			return out[:len(out)-len(delim)], nil
 		}
 		if err != nil {
 			if errors.Is(err, io.EOF) && len(out) > 0 {
-				// Peer closed mid-line: surface `closed` — a framing loop
-				// treats the partial tail as a broken frame.
-				return nil, r.BoruError("closed", "recv-until: connection closed before delimiter", "recv-until")
+				return nil, errClosedMidLine
 			}
-			return nil, mapNetErr(r, "recv-until", err)
+			return nil, err
 		}
 	}
 }
+
+// interruptRead makes a read under way on the socket return: the run that
+// waits in it has ended (Registry.OnRunEnd). The next recv sets the
+// deadline it reads under afresh.
+func (sc *socketConn) interruptRead() { _ = sc.conn.SetReadDeadline(time.Now()) }
 
 func setReadDeadline(sc *socketConn, within time.Duration, has bool) error {
 	if has {
@@ -748,7 +830,17 @@ func sendBytesHandler(args []native.Value, _ map[string]native.Value, _ []native
 	}
 	sc.wmu.Lock()
 	defer sc.wmu.Unlock()
-	if _, err := sc.conn.Write(data); err != nil {
+	// A write to a peer that does not read waits once the buffers fill: the
+	// run's end reaches it as a deadline in the past, cleared after, so
+	// the next send waits as long as it must. What was written of the
+	// bytes is on the wire, and a TLS socket refuses every later write.
+	ended := r.OnRunEnd(func() { _ = sc.conn.SetWriteDeadline(time.Now()) })
+	_, err := sc.conn.Write(data)
+	if ended() {
+		_ = sc.conn.SetWriteDeadline(time.Time{})
+		return nil, r.RunCancelled()
+	}
+	if err != nil {
 		return nil, mapNetErr(r, "send-bytes", err)
 	}
 	return nil, nil

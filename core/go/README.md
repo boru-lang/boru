@@ -73,7 +73,9 @@ is a small calculator, REPL included, built on core and the parser alone.
   `errors.Is(err, context.Canceled)` (or `context.DeadlineExceeded`)
   holds. A wait on a mailbox ends with it too. A word of the host's own
   that waits reads the run's context with `Registry.RunContext`, and
-  ends the run with `Registry.RunCancelled`.
+  ends the run with `Registry.RunCancelled`; one whose wait cannot be
+  given a context, a read on a socket, has it interrupted with
+  `Registry.OnRunEnd`.
 - **Go data in and out.** `FromNative` and `ToNative` carry Go data into a
   program and its results back; a Go map's keys come in sorted order, so
   the same data gives the same value every time.
