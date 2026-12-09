@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"math/bits"
 	"sync/atomic"
 )
@@ -198,14 +199,14 @@ func (s *evalStack) leave(cost int) { s.held -= cost }
 // left: it has nothing left to travel through, and an error the program
 // raises again is its own. It starts the run's meter, too, when metered —
 // a run of the program, not a check pass the host runs — and a limit is
-// set.
-func (s *evalStack) enterRun(metered bool) bool {
+// set, or when ctx, the outermost run's context, can end (startMeter).
+func (s *evalStack) enterRun(metered bool, ctx context.Context) bool {
 	if s.runs+s.runsUnder() >= s.maxRuns || !s.enter(runStackCost) {
 		return false
 	}
 	if s.runs == 0 {
 		s.refused = nil
-		s.startMeter(metered)
+		s.startMeter(metered, ctx)
 	}
 	s.runs++
 	return true

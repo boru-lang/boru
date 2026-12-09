@@ -1,6 +1,11 @@
 package core
 
-import "sync/atomic"
+import (
+	"context"
+	"errors"
+	"math"
+	"sync/atomic"
+)
 
 // runMeter counts the steps of one run, every scope's together (NUR529).
 //
@@ -34,15 +39,81 @@ import "sync/atomic"
 // charged like the rest: exempt, a check would cost the run the few steps of
 // its call and spend up to its own budget uncharged, and a loop of them
 // would run as long as it liked under any limit.
+//
+// The meter is also how a host stops a run (Engine.RunContext): the run's
+// context rides on it, and the count it keeps says when to look. Every
+// pollEvery steps of the run, whichever engine takes the step looks at the
+// context — a select that does not wait — and once the context is done the
+// meter halts: no engine of the run takes another step, and the run ends
+// with the `cancelled` error, whose Unwrap reaches the context's error and
+// its cause. A step is some 400 ns, so a run is stopped within a fraction of
+// a millisecond of its context's end, wherever its steps are taken — a
+// callback's few steps on an engine of their own are counted with the
+// rest. A host's check pass started under a context has a meter too: it
+// charges no limit, and stops when the context ends.
 type runMeter struct {
-	limit int64        // the steps the run may take
-	used  atomic.Int64 // the steps it has taken
+	limit int64        // the steps the run may take; unbounded for none
+	used  atomic.Int64 // the steps it has taken; halted once it was stopped
+	// ctx is the run's context, and done its Done channel: nil when the run
+	// has none, or one that is never done.
+	ctx  context.Context
+	done <-chan struct{}
 }
+
+// The meter's counts. A run with a context and no limit is bounded at
+// unbounded, which no run reaches. A stopped run's count is set to halted,
+// past every limit, so the steps of every engine of the run are refused —
+// and an atomic add a fork made meanwhile only takes it further past.
+const (
+	unbounded = math.MaxInt64 >> 2
+	halted    = math.MaxInt64 >> 1
+	// pollEvery is how many of the run's steps pass between two looks at
+	// its context: a power of two, so the test is a mask.
+	pollEvery = 1024
+)
 
 // left reports whether the run may take another step. Every nil meter has
 // steps left: no limit is set, or no run of the program is in progress.
 func (m *runMeter) left() bool {
 	return m == nil || m.used.Load() < m.limit
+}
+
+// stopped reports whether the run's context ended it.
+func (m *runMeter) stopped() bool {
+	return m != nil && m.used.Load() >= halted
+}
+
+// poll looks at the run's context without waiting, and halts the run when
+// the context is done. It reports whether the run may go on.
+func (m *runMeter) poll() bool {
+	select {
+	case <-m.done:
+		m.used.Store(halted)
+		return false
+	default:
+		return true
+	}
+}
+
+// cancelledError is the error a run its context ended ends with. Its Unwrap
+// reaches the context's error, so errors.Is(err, context.Canceled) — or
+// context.DeadlineExceeded — holds, and the cause the context was given
+// (context.WithCancelCause) when there is one. It names no place in the
+// source: the program did not fail at one, and a run its context ended
+// before it began has no tape to point into.
+func cancelledError(m *runMeter) *BoruError {
+	cause := m.ctx.Err()
+	if c := context.Cause(m.ctx); c != cause {
+		cause = errors.Join(cause, c)
+	}
+	detail := "the run was cancelled"
+	if errors.Is(cause, context.DeadlineExceeded) {
+		detail = "the run passed its deadline"
+	}
+	be := makeBoruErrorAt("cancelled", detail, "", "",
+		"the host ended the run through its context (Engine.RunContext); the program did not fail", SrcPos{})
+	be.Cause = cause
+	return be
 }
 
 // scopeLeft reports whether the scope the engine runs has steps left
@@ -57,7 +128,8 @@ func (e *Engine) scopeLeft(limit int) bool {
 func (e *Engine) tick() bool {
 	e.stepsTaken++
 	if m := e.meter; m != nil {
-		return m.used.Add(1) <= m.limit
+		n := m.used.Add(1)
+		return n <= m.limit && (n&(pollEvery-1) != 0 || m.done == nil || m.poll())
 	}
 	return true
 }
@@ -80,15 +152,35 @@ func (r *Registry) RunStepLimit() int {
 }
 
 // startMeter begins the meter of a run starting on the count: a fresh one
-// when a limit is set and the run is metered, else none. A fork's count
+// when a limit is set and the run is metered, or when the run has a context
+// that can end; else none. A check pass the host runs is not metered, and
+// its meter, if it has a context, bounds it at no count. A context already
+// done starts the meter halted, and the run takes no step. A fork's count
 // keeps its maker's meter (inheritMeter), whatever run starts on it.
-func (s *evalStack) startMeter(metered bool) {
+func (s *evalStack) startMeter(metered bool, ctx context.Context) {
 	if s.meterFixed {
 		return
 	}
-	var m *runMeter
+	var limit int64
 	if metered && s.maxSteps > 0 {
-		m = &runMeter{limit: int64(s.maxSteps)}
+		limit = int64(s.maxSteps)
+	}
+	var done <-chan struct{}
+	if ctx != nil {
+		done = ctx.Done()
+	}
+	var m *runMeter
+	switch {
+	case done != nil:
+		if limit == 0 {
+			limit = unbounded
+		}
+		m = &runMeter{limit: limit, ctx: ctx, done: done}
+		if ctx.Err() != nil {
+			m.used.Store(halted)
+		}
+	case limit > 0:
+		m = &runMeter{limit: limit}
 	}
 	s.meter.Store(m)
 }

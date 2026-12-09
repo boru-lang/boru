@@ -57,7 +57,16 @@ type BoruError struct {
 
 	// fullSource is the complete source text for generating context extracts.
 	FullSource string
+
+	// Cause is the error behind this one that is not a boru error, when
+	// there is one: for `cancelled`, the context's error and the cause the
+	// context was given (Engine.RunContext). Unwrap returns it.
+	Cause error
 }
+
+// Unwrap returns the error's Cause, so errors.Is and errors.As reach it:
+// errors.Is(err, context.Canceled) holds for a run its host cancelled.
+func (e *BoruError) Unwrap() error { return e.Cause }
 
 // DiagSpan is one secondary labeled source location attached to a
 // BoruError. The error's own Row/Col/Src is the primary span (rendered

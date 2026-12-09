@@ -48,6 +48,12 @@ The package's examples show each of these, and `go test` runs them.
   depth as an error with a code, not as a crash. Memory has no bound of
   its own: run untrusted programs in a process of their own, under the
   system's limit.
+- **Runs a host can stop.** `RunContext` runs a program under a
+  `context.Context`. Cancelled, or past its deadline, the run ends
+  within a millisecond with the error code `cancelled`, and
+  `errors.Is(err, context.Canceled)` (or `context.DeadlineExceeded`)
+  holds. A program waiting in `sleep` or on a mailbox sees it only when
+  the wait ends.
 - **One instance per goroutine.** An instance is not safe for concurrent
   use. Instances share nothing a program writes, which
   `TestOneInstancePerGoroutine` checks under the race detector.

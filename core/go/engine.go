@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"slices"
@@ -1104,6 +1105,9 @@ func (e *Engine) runtimeError(code, detail, word, hint string) *BoruError {
 // (non-terminating or pathologically deep) program, replacing the
 // phantom "unmatched opening parenthesis" the old silent break produced.
 func (e *Engine) evalLimitError(limit int) *BoruError {
+	if m := e.meter; m.stopped() {
+		return cancelledError(m)
+	}
 	if m := e.meter; !m.left() {
 		return e.runtimeError("evaluation_limit",
 			fmt.Sprintf("evaluation exceeded the run's step limit of %d — the program ran too long (an infinite loop or unbounded recursion?)", m.limit),
@@ -1249,7 +1253,23 @@ func hasAtomReferent(v *Value) bool { return v.occ != nil && v.occ.referent != n
 // value, keep the slice for a list, or splice it back into a parent
 // tape.
 func (e *Engine) Run(input []Value) ([]Value, error) {
-	return e.run(nil, input)
+	return e.run(context.Background(), nil, input)
+}
+
+// RunContext is Run under a context the host can end: cancelled, or past
+// its deadline, the run takes no more steps and returns the `cancelled`
+// error, whose Unwrap reaches ctx's error — errors.Is(err,
+// context.Canceled), or context.DeadlineExceeded — and the cause ctx was
+// given, if any. A context already done runs nothing.
+//
+// The context is the run's: every run nested in it, on any engine, every
+// registry nested in it and every goroutine it forks is stopped with it
+// (runMeter), within a step or two of the run's next look at the context,
+// which comes every 1,024 of its steps. A word's own work between two steps
+// is not interrupted. A context passed to a run nested in another is not
+// read: the outermost run's governs.
+func (e *Engine) RunContext(ctx context.Context, input []Value) ([]Value, error) {
+	return e.run(ctx, nil, input)
 }
 
 // RunParts is Run over the program prefix followed by body, loaded onto the
@@ -1258,10 +1278,10 @@ func (e *Engine) Run(input []Value) ([]Value, error) {
 // arguments) and a body never assembles the two first.
 // The caller's StartAt still says where stepping starts.
 func (e *Engine) RunParts(prefix, body []Value) ([]Value, error) {
-	return e.run(prefix, body)
+	return e.run(context.Background(), prefix, body)
 }
 
-func (e *Engine) run(prefix, input []Value) (result []Value, runErr error) {
+func (e *Engine) run(ctx context.Context, prefix, input []Value) (result []Value, runErr error) {
 	// A run made from inside another holds the host's stack for as long as
 	// it lasts, and neither run's own limits see that (evalstack.go). Every
 	// run passes here, so here it is counted, and refused past the limit —
@@ -1269,7 +1289,7 @@ func (e *Engine) run(prefix, input []Value) (result []Value, runErr error) {
 	// count is read once: the leave gives back to the count that was
 	// charged, whatever the registry is made to count on meanwhile.
 	nesting := e.Registry.nesting()
-	if !nesting.enterRun(!e.Registry.analysisActive()) {
+	if !nesting.enterRun(!e.Registry.analysisActive(), ctx) {
 		return nil, nesting.refuse(e, SrcPos{})
 	}
 	defer nesting.leaveRun()
@@ -1277,9 +1297,24 @@ func (e *Engine) run(prefix, input []Value) (result []Value, runErr error) {
 	// bounds a run (runMeter): the outermost run started it, and every run
 	// nested in that one, on any engine, charges the same one — a check pass
 	// the program starts among them, which is the program's work.
+	//
+	// A run its context ended answers nothing, whatever the steps it took
+	// left behind: the error a word made of the refusal, or a value a trap
+	// put in its place. And a context already done runs nothing. (One
+	// deferred call gives the meter back and makes the answer: every
+	// callback is a run, and pays for each.)
 	outerMeter := e.meter
-	e.meter = nesting.meter.Load()
-	defer func() { e.meter = outerMeter }()
+	m := nesting.meter.Load()
+	e.meter = m
+	defer func() {
+		e.meter = outerMeter
+		if m.stopped() {
+			result, runErr = nil, cancelledError(m)
+		}
+	}()
+	if m.stopped() {
+		return nil, cancelledError(m)
+	}
 
 	// Track this engine as the current one for on-demand stack
 	// introspection (Debug.stack). Defer-balanced.
