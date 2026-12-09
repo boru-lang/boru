@@ -240,8 +240,11 @@ func listenSvcHandler(args []native.Value, _ map[string]native.Value, _ []native
 	// The service is the work of the run that started it: when that run's
 	// context ends, the listener closes and the loop below with it.
 	stopWatch := context.AfterFunc(acceptorFork.RunContext(), func() { _ = nl.close() })
+	// The loop holds the Listener's turn while it serves (takeTurn).
+	nl.turn <- struct{}{}
 
 	go func() {
+		defer nl.giveTurn()
 		defer stopWatch()
 		defer func() {
 			if rec := recover(); rec != nil { //covergate:allow acceptor-goroutine recover body: the loop calls only Accept (errors, never panics) and ForkConcurrent on a listener listenHandler mints valid; per-connection panics land in runConnSession's own covered recover (§native)

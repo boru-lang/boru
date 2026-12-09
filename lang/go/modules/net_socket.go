@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -109,6 +110,13 @@ type netListener struct {
 	// closed latches so double-close is a no-op and the serve-raw accept
 	// loop can distinguish deliberate shutdown from accept errors.
 	closed atomic.Bool
+	// turn lets one accept at a time wait on the Listener (takeTurn). A
+	// Listener's deadline is the listener's, not one Accept call's: the
+	// deadline an accept sets — its {within:}, or the past one its run's end
+	// sets — would reach every other accept in flight, and time out a run
+	// that asked for neither. Holding the turn, an accept is the only one.
+	// A server's loop holds it for as long as it serves.
+	turn chan struct{}
 }
 
 func newListenerValue(ln net.Listener) native.Value {
@@ -118,7 +126,7 @@ func newListenerValue(ln net.Listener) native.Value {
 // newListenerValueOn is newListenerValue for a wrapped listener:
 // `accept` reads from ln and sets deadlines on deadlineOn.
 func newListenerValueOn(ln, deadlineOn net.Listener) native.Value {
-	nl := &netListener{id: native.GenerateID("LS_"), ln: ln, deadlineOn: deadlineOn}
+	nl := &netListener{id: native.GenerateID("LS_"), ln: ln, deadlineOn: deadlineOn, turn: make(chan struct{}, 1)}
 	return core.NewExtension(TListener, nl)
 }
 
@@ -130,6 +138,29 @@ func asListener(v native.Value) (*netListener, bool) {
 	nl, ok := ep.Body.(*netListener)
 	return nl, ok
 }
+
+// takeTurn waits for the Listener's turn: while ctx lives, and until
+// deadline when it is not zero. Its error is ctx's, or
+// os.ErrDeadlineExceeded when the deadline came first.
+func (nl *netListener) takeTurn(ctx context.Context, deadline time.Time) error {
+	var expired <-chan time.Time
+	if !deadline.IsZero() {
+		timer := time.NewTimer(time.Until(deadline))
+		defer timer.Stop()
+		expired = timer.C
+	}
+	select {
+	case nl.turn <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-expired:
+		return os.ErrDeadlineExceeded
+	}
+}
+
+// giveTurn hands the Listener's turn on.
+func (nl *netListener) giveTurn() { <-nl.turn }
 
 func (nl *netListener) close() error {
 	if nl.closed.Swap(true) {
@@ -405,11 +436,24 @@ func acceptHandler(args []native.Value, _ map[string]native.Value, _ []native.Va
 		return nil, r.BoruError("net_error", "accept: "+dErr.Error(), "accept")
 	}
 	dl, canDeadline := nl.deadlineOn.(interface{ SetDeadline(time.Time) error })
+	if has && !canDeadline {
+		return nil, r.BoruError("net_error", "accept: this Listener does not support {within: ms}", "accept")
+	}
+	var deadline time.Time
 	if has {
-		if !canDeadline {
-			return nil, r.BoruError("net_error", "accept: this Listener does not support {within: ms}", "accept")
+		deadline = time.Now().Add(within)
+	}
+	// One accept at a time waits on a Listener, so the deadline this one
+	// sets below reaches no other; {within:} counts the wait for the turn.
+	if tErr := nl.takeTurn(r.RunContext(), deadline); tErr != nil {
+		if cErr := r.RunCancelled(); cErr != nil {
+			return nil, cErr
 		}
-		if sErr := dl.SetDeadline(time.Now().Add(within)); sErr != nil {
+		return nil, mapNetErr(r, "accept", tErr)
+	}
+	defer nl.giveTurn()
+	if has {
+		if sErr := dl.SetDeadline(deadline); sErr != nil {
 			return nil, mapNetErr(r, "accept", sErr)
 		}
 		// Clear the deadline once this accept resolves so later accepts on
@@ -615,8 +659,13 @@ func serveRawHandler(args []native.Value, _ map[string]native.Value, _ []native.
 	// The server is the work of the run that started it: when that run's
 	// context ends, the listener closes and the loop below with it.
 	stopWatch := context.AfterFunc(acceptorFork.RunContext(), func() { _ = nl.close() })
+	// The loop holds the Listener's turn while it serves: an accept the
+	// program makes on it waits for the server to stop, and no deadline it
+	// sets ends the loop.
+	nl.turn <- struct{}{}
 
 	go func() {
+		defer nl.giveTurn()
 		defer stopWatch()
 		defer func() {
 			if rec := recover(); rec != nil { //covergate:allow acceptor-goroutine recover body: the loop calls only Accept on a listener serveRawHandler itself minted (failure is an error at the covered 404 arm, never a panic) plus panic-free ForkConcurrent/newSocketValue (§native)
