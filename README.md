@@ -112,8 +112,8 @@ forward collection works underneath.
 
 ## Install
 
-Until v0.1.0 is tagged, build from a clone (the `cmd/go` module
-carries local `replace` directives, so `go install …@latest` is
+Until the first release is tagged, build from a clone (the `cmd/go`
+module carries local `replace` directives, so `go install …@latest` is
 not yet supported). It needs Go 1.27 or newer: every module states
 `go 1.27.0` as its minimum.
 
@@ -137,6 +137,9 @@ boru help                             # introduction + the subcommand list
 boru describe                         # a categorised guide to every built-in word
 ```
 
+The command's own [README](cmd/go/README.md) says more, among it how to
+run a program you did not write under a policy.
+
 A wasm-powered browser playground is bundled in
 [`docs/index.html`](docs/index.html); build it locally with
 `make -C wpg wasm`. On every push to `main`, the
@@ -144,6 +147,33 @@ A wasm-powered browser playground is bundled in
 rebuilds it and publishes the result to GitHub Pages, so the live
 playground always tracks the latest engine.
 
+## Use boru from Go
+
+Each module is a Go library, and a program takes as much of the language
+as it needs. Each module's README says how to start:
+
+| Module | What it gives a program |
+|--------|-------------------------|
+| [`core`](core/go/README.md) | the kernel: values, the step loop, and the host's own words |
+| [`parser`](parser/go/README.md) | source text to values |
+| [`basic`](basic/go/README.md) | definitions, functions, generics, the control and stack words |
+| [`check`](check/go/README.md) | the static check |
+| [`lang`](lang/go/README.md) | the whole language and its modules |
+
+```go
+b, err := lang.New()
+if err != nil {
+	return err
+}
+out, err := b.Run(`1 add 2`) // out is []any{int64(3)}
+```
+
+With no policy, a program's file, network and database words run with
+the access the process has; give a program you did not write one
+(`lang.Options.Policy`, or `boru -perms sandbox`). Until the first release
+is tagged, the modules require one another at `v0.0.0` through local
+`replace` directives, so use them from a clone, with a `go.work` file or
+`replace` directives of your own.
 
 ## Documentation
 

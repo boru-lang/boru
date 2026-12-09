@@ -23,6 +23,7 @@
 // The surface is deliberately read-only: provisioning hands secrets
 // out; mutating the vault stays on the authenticated CLI. Every denial
 // is a JSON {"errors":[...]} body that never carries a secret.
+
 package vault
 
 import (

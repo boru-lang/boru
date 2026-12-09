@@ -1,20 +1,17 @@
-// Package basic is the boru base language layer: the fundamental
-// words (stack, definition, control, type-generics) and the predefined
-// global content types (the Scalar/Time family, Resource/Entity),
-// registered against the kernel.
-//
-// It depends on CORE and (for tests) parser — and on nothing else
-// (ADR-013 rule 1, as amended 2026-08-08). The checker is no longer
-// among them: defining language types and words is expressible in the
-// interpreter's own primitives, so where a word here has an analysis
-// half it is written in core's vocabulary (carrier_join.go,
-// carrier_body.go, guard_narrow.go) and where it genuinely needs the
-// analysis PASS — the fn / loop body models — it goes through a
-// core-owned seam slot (core.RunFnBodyAnalysis, core.RunLoopBodyAnalysis).
+// The base language layer depends on CORE and (for tests) parser — and
+// on nothing else (ADR-013 rule 1, as amended 2026-08-08). The checker
+// is no longer among them: defining language types and words is
+// expressible in the interpreter's own primitives, so where a word here
+// has an analysis half it is written in core's vocabulary
+// (carrier_join.go, carrier_body.go, guard_narrow.go) and where it
+// genuinely needs the analysis PASS — the fn / loop body models — it goes
+// through a core-owned seam slot (core.RunFnBodyAnalysis,
+// core.RunLoopBodyAnalysis).
 //
 // This file is the core shim: it re-exports core's types and functions
 // so the word files in this package can stay module-agnostic, mirroring
-// lang/go/native/aliases.go.
+// lang/go/native/aliases.go. The package comment is in doc.go.
+
 package basic
 
 import (

@@ -592,6 +592,12 @@
     { key: "core-guide", type: "Document", label: "core/go/CLAUDE.md" }
     { key: "parser-guide", type: "Document", label: "parser/go/CLAUDE.md" }
     { key: "lang-guide", type: "Document", label: "lang/go/CLAUDE.md" }
+    { key: "core-readme", type: "Document", label: "core/go/README.md" }
+    { key: "parser-readme", type: "Document", label: "parser/go/README.md" }
+    { key: "basic-readme", type: "Document", label: "basic/go/README.md" }
+    { key: "check-readme", type: "Document", label: "check/go/README.md" }
+    { key: "lang-readme", type: "Document", label: "lang/go/README.md" }
+    { key: "cmd-readme", type: "Document", label: "cmd/go/README.md" }
     { key: "vault", type: "Concept", label: "secrets vault"
       attributes: { role: "encrypted API-key / token store, driven by the boru vault subcommand" } }
     { key: "vault-wire", type: "Concept", label: "vault wire protocol"
@@ -840,6 +846,36 @@
       object: { kind: "entity", entity: "lang-go" }
       evidence: [{ source: "src:agents", locator: "Working in the code",
         quote: "Language layer — native words, modules, registry, help/describe, capabilities | lang/go/CLAUDE.md" }]
+      confidence: 0.95 }
+    { subject: "core-readme", predicate: "supports"
+      object: { kind: "entity", entity: "core-go" }
+      evidence: [{ source: "src:readme", locator: "Use boru from Go",
+        quote: "[`core`](core/go/README.md) | the kernel: values, the step loop, and the host's own words" }]
+      confidence: 0.95 }
+    { subject: "parser-readme", predicate: "supports"
+      object: { kind: "entity", entity: "parser-go" }
+      evidence: [{ source: "src:readme", locator: "Use boru from Go",
+        quote: "[`parser`](parser/go/README.md) | source text to values" }]
+      confidence: 0.95 }
+    { subject: "basic-readme", predicate: "supports"
+      object: { kind: "entity", entity: "basic-go" }
+      evidence: [{ source: "src:readme", locator: "Use boru from Go",
+        quote: "[`basic`](basic/go/README.md) | definitions, functions, generics, the control and stack words" }]
+      confidence: 0.95 }
+    { subject: "check-readme", predicate: "supports"
+      object: { kind: "entity", entity: "check-go" }
+      evidence: [{ source: "src:readme", locator: "Use boru from Go",
+        quote: "[`check`](check/go/README.md) | the static check" }]
+      confidence: 0.95 }
+    { subject: "lang-readme", predicate: "supports"
+      object: { kind: "entity", entity: "lang-go" }
+      evidence: [{ source: "src:readme", locator: "Use boru from Go",
+        quote: "[`lang`](lang/go/README.md) | the whole language and its modules" }]
+      confidence: 0.95 }
+    { subject: "cmd-readme", predicate: "supports"
+      object: { kind: "entity", entity: "cmd-go" }
+      evidence: [{ source: "src:readme", locator: "Install",
+        quote: "The command's own [README](cmd/go/README.md) says more, among it how to run a program you did not write under a policy." }]
       confidence: 0.95 }
     { subject: "wpg", predicate: "supports"
       object: { kind: "entity", entity: "boru" }

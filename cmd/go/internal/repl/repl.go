@@ -1,3 +1,13 @@
+// Package repl is the boru command's read-eval-print loop: `boru repl`,
+// and `boru` with no arguments. It reads a line, runs it on one long-lived registry, so that
+// definitions and imports carry from line to line, and prints what the
+// line left on the stack. Lines are read with chzyer/readline, which keeps
+// a history; a line that starts with / is a meta-command (/help,
+// /describe, /stack and the rest: [MetaRegistry]); and [Server] runs the
+// loop as a service a host can start, stop, pause and resume.
+//
+// The package is internal to the command. The REPL a host embeds is to
+// live in the host module (design/CLI-BASE-LAYER.0.md).
 package repl
 
 import (

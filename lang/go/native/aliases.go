@@ -1,7 +1,9 @@
-// Package native is a thin shim over the core and check modules: it
-// re-exports their types and functions so the surrounding lang codebase can
-// import "github.com/boru-lang/boru/lang/go/native" while the actual
-// interpreter machinery lives in the standalone core module.
+// Package native holds the boru language's words and the registry they are
+// installed on: DefaultRegistry and DefaultRegistryWithPolicy build a
+// registry with every word, and package lang wraps one in its embedding
+// API. It also re-exports the types and functions of the core and check
+// modules, so the code here and the packages that import native name them
+// unqualified, while the interpreter machinery itself lives in core.
 //
 // Word-defining files (native_*.go, format.go, query.go, sqlite.go,
 // fileio.go, …) continue to live here. Anything that's truly engine

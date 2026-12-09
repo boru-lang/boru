@@ -1,3 +1,13 @@
+// Package formatter lays boru source out in the house style: [Format]
+// takes source text and returns it formatted, as `boru fmt` does. The
+// layout follows a stylesheet written in boru (fmt-rules.boru, embedded
+// and read at first use: [DefaultRules]), and [FormatRules] lays source
+// out under other [Rules].
+//
+// The formatter parses the source and runs none of it: it needs no
+// registry and no language layer. Source it cannot lay out within its
+// limits — nested past [MaxNesting], or whose layout would build more text
+// than its budget — comes back as written.
 package formatter
 
 import (

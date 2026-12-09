@@ -32,6 +32,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -307,7 +308,26 @@ func TestSurvival(t *testing.T) {
 	}
 	base, seeds, iters := fuzzSeedBase(), fuzzEnv("BORU_FUZZ_SEEDS", 2), fuzzEnv("BORU_SURVIVAL_ITERS", 20)
 	progs, at := survivalPrograms(t, base, seeds, iters)
-	results := sweepInChildren(t, "survival lane", "TestSurvival", survivalHang, survivalWorkers, progs)
+	// A finding is recorded as its program ends: a run the test binary's
+	// timeout ends keeps the findings it had, and the report files them.
+	var toldMu sync.Mutex
+	told := make([]bool, len(progs))
+	finding := func(i int, r sweepResult) {
+		toldMu.Lock()
+		told[i] = true
+		toldMu.Unlock()
+		if !isSweepFinding(r.outcome) {
+			return
+		}
+		t.Errorf("%s: seed %d, iteration %d (BORU_SURVIVAL_REPLAY=%d:%d):\n%s\n  %s",
+			r.outcome, at[i].seed, at[i].iter, at[i].seed, at[i].iter, progs[i], r.detail)
+		recordFuzz(t, map[string]any{
+			"kind": "internal_error", "outcome": r.outcome, "test": "TestSurvival",
+			"seed": at[i].seed, "iter": at[i].iter,
+			"program": progs[i], "min": progs[i], "error": r.outcome + ": " + r.detail,
+		})
+	}
+	results := sweepInChildren(t, "survival lane", "TestSurvival", survivalHang, survivalWorkers, progs, finding)
 
 	failures := 0
 	counts := map[string]int{}
@@ -316,15 +336,12 @@ func TestSurvival(t *testing.T) {
 		switch {
 		case o == "":
 			t.Errorf("no outcome for seed %d, iteration %d:\n%s", at[i].seed, at[i].iter, progs[i])
+		case !told[i]:
+			// Every program that ended passed the lane its outcome as it
+			// ended, or a finding would wait for the end of the sweep.
+			t.Errorf("seed %d, iteration %d ended (%s) without the sweep telling the lane", at[i].seed, at[i].iter, o)
 		case isSweepFinding(o):
 			failures++
-			t.Errorf("%s: seed %d, iteration %d (BORU_SURVIVAL_REPLAY=%d:%d):\n%s\n  %s",
-				o, at[i].seed, at[i].iter, at[i].seed, at[i].iter, progs[i], r.detail)
-			recordFuzz(t, map[string]any{
-				"kind": "internal_error", "outcome": o, "test": "TestSurvival",
-				"seed": at[i].seed, "iter": at[i].iter,
-				"program": progs[i], "min": progs[i], "error": o + ": " + r.detail,
-			})
 		}
 		if strings.HasPrefix(o, "goerr:") {
 			o = "(not a boru error)"

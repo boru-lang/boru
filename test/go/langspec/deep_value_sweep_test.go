@@ -291,7 +291,7 @@ func TestEveryWordOverADeepValue(t *testing.T) {
 	if len(progs) == 0 {
 		t.Fatal("deep-value sweep: no programs to run")
 	}
-	results := sweepInChildren(t, "deep-value sweep", "TestEveryWordOverADeepValue", deepSweepHang, deepSweepWorkers, progs)
+	results := sweepInChildren(t, "deep-value sweep", "TestEveryWordOverADeepValue", deepSweepHang, deepSweepWorkers, progs, nil)
 
 	counts := map[string]int{}
 	for i, r := range results {

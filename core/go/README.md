@@ -1,0 +1,88 @@
+# boru core
+
+The kernel of [boru](https://github.com/boru-lang/boru), a concatenative
+language for querying and shaping data: values and types, the signatures
+that say how a word takes its arguments, the registry that holds a
+program's words and bindings, and the step loop that runs a program.
+
+```
+go get github.com/boru-lang/boru/core/go
+```
+
+The import path ends in `/go`, because the repository keeps a TypeScript
+port beside the Go code; the package is `core`.
+
+## Where it sits
+
+A Go program takes as much of the language as it needs:
+
+| module | gives a program | modules from outside boru |
+|---|---|---|
+| **core** | literals, lists, maps, groups, and the host's own words | `cockroachdb/apd` |
+| [parser](https://pkg.go.dev/github.com/boru-lang/boru/parser/go) | source text to values | the tabnas parser family |
+| [basic](https://pkg.go.dev/github.com/boru-lang/boru/basic/go) | definitions, functions, generics, `if` `case` `for` `while` `do`, stack words | `tabnas/parser` |
+| [check](https://pkg.go.dev/github.com/boru-lang/boru/check/go) | the static check | none beyond core's |
+| [lang](https://pkg.go.dev/github.com/boru-lang/boru/lang/go) | the whole language and its modules | many |
+
+## A first program
+
+```go
+r, err := core.NewRegistry()
+if err != nil {
+	return err
+}
+r.RegisterNativeFunc(core.NativeFunc{
+	Name: "greet",
+	Signatures: []core.Signature{{
+		Args:       []*core.Type{core.TString},
+		Returns:    []*core.Type{core.TString},
+		BarrierPos: -1,
+		Impl: core.Go(func(args []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
+			name, err := args[0].AsConcreteString()
+			if err != nil {
+				return nil, err
+			}
+			return []core.Value{core.NewString("hello, " + name)}, nil
+		}),
+	}},
+})
+if err := r.Err(); err != nil {
+	return err
+}
+r.InitRootContext()
+r.MarkReady()
+
+// `greet "world"`, written as values; the parser makes the same from source.
+out, err := core.NewTop(r).Run([]core.Value{core.NewWord("greet"), core.NewString("world")})
+// core.ToNative(out[0]) == "hello, world"
+```
+
+This is the package's `Example`, which `go test` runs. For a whole
+program on the kernel, [calc](https://github.com/boru-lang/boru/tree/main/calc/go)
+is a small calculator, REPL included, built on core and the parser alone.
+
+## What a host can count on
+
+- **Bounded runs.** A run meets its step limit, its tape's growth, the
+  nesting of evaluations and of values as an error with a code, not as a
+  crash. Memory has no bound of its own: run untrusted programs in a
+  process of their own, under the system's limit.
+- **Go data in and out.** `FromNative` and `ToNative` carry Go data into a
+  program and its results back; a Go map's keys come in sorted order, so
+  the same data gives the same value every time.
+- **One registry per goroutine.** A registry is not safe for concurrent
+  use. Two registries share nothing a run writes, which
+  `TestOneRegistryPerGoroutine` checks under the race detector.
+
+## Status
+
+The module is at major version zero: its exported surface is the
+kernel's own, large, and may change in any release. It needs Go 1.27 or
+newer and builds for 64-bit platforms.
+
+The language itself is documented in the repository:
+[tutorial](https://github.com/boru-lang/boru/blob/main/TUTORIAL.md),
+[reference](https://github.com/boru-lang/boru/blob/main/REFERENCE.md),
+[explanation](https://github.com/boru-lang/boru/blob/main/EXPLANATION.md).
+
+MIT licensed; see [LICENSE](https://github.com/boru-lang/boru/blob/main/LICENSE).

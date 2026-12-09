@@ -28,20 +28,25 @@ type FileOps = capabilities.FileOps
 // Format handles encoding and decoding file content for a specific format.
 type Format = native.Format
 
-// Type represents a boru type such as "string", "number/integer", or "any".
-// Use NewType to create types from slash-separated paths.
+// Type is a node of boru's type lattice, such as Integer, String or Any.
+// NewType looks a built-in type up by its path; a host defines its own with
+// DefineType, DefineEnum, DefineMemberType or DefineTypeFromSource.
 type Type = native.Type
 
-// Value is a typed entry on the boru stack.
+// Value is a boru value, as a word receives and returns it.
 type Value = native.Value
 
-// Signature describes one way a function can be called.
-// Args lists the types the word needs, ordered deepest-first (Args[0] = deepest
-// on the stack, Args[last] = top of the stack for prefix matching).
+// Signature describes one way a word can be called. Args lists the
+// argument types in the order the handler receives them. A call fills
+// them from the tokens written after the word, in written order, up to
+// BarrierPos, then from the stack, top first: with every argument on the
+// stack, Args[0] takes the top. BarrierPos -1 lets every argument be
+// written after the word; 0 takes them all from the stack.
 //
-// Handler receives the matched args, the current context map, the resolved
-// stack (only for FullStack signatures), and the registry. Most handlers
-// only use the first parameter and ignore the rest with _.
+// Impl holds the handler (core.Go wraps a Go func). It receives the
+// matched args, the current context map, the resolved stack (only for
+// FullStack signatures), and the registry; most handlers use only the
+// first parameter and ignore the rest with _.
 type Signature = native.Signature
 
 // Well-known boru types for use in Signature definitions.
@@ -63,17 +68,18 @@ var (
 	TResourceEntity = native.TResourceEntity
 )
 
-// NewType creates a *Type from a slash-separated path (e.g. "string/proper",
-// "number/integer"). Use this for custom or hierarchical types.
+// NewType looks up a built-in type by its slash-separated path ("Integer",
+// "Scalar/String"); every part begins with a capital. A path it does not
+// know is an error: a host's own types come from the Define methods.
 var NewType = native.NewType
 
-// NewString creates a string Value.
+// NewString creates a String Value.
 var NewString = native.NewString
 
-// NewInteger creates a number/integer Value.
+// NewInteger creates an Integer Value.
 var NewInteger = native.NewInteger
 
-// NewBoolean creates a boolean Value.
+// NewBoolean creates a Boolean Value.
 var NewBoolean = native.NewBoolean
 
 // NewList creates a list Value from a slice of Values.
@@ -155,7 +161,8 @@ type Options struct {
 
 // TapeOptions configures the execution tape's bounded growth — see
 // core/go/tape.go. InitialSize 0 derives from the program; MaxGrows 0 and
-// GrowthFactor 0 use the defaults (7 and 2.7).
+// GrowthFactor 0 use core.DefaultTapeMaxGrows and
+// core.DefaultTapeGrowthFactor.
 type TapeOptions = native.TapeConfig
 
 // boru is an independent boru execution instance.
@@ -412,21 +419,14 @@ func (a *Boru) RegisterFormat(name string, f Format, exts ...string) {
 	_ = native.RegisterFormat(a.registry, name, f, exts...)
 }
 
-// Register adds a named word with one or more signatures. Any sig
-// whose BarrierPos is left at 0 is treated as forward-collecting:
-// the engine collects arguments from tokens after the word before
-// falling back to stack matching.
-//
-// Example — register a word "double" that doubles an integer
-// (extra handler params are context, stack, and registry — use _ to ignore):
-//
-//	a.Register("double", lang.Signature{
-//	    Args: []lang.Type{lang.TInteger},
-//	    Handler: func(args []lang.Value, _ map[string]lang.Value, _ []lang.Value, _ *native.Registry) ([]lang.Value, error) {
-//	        n := args[0].AsConcreteInteger()
-//	        return []lang.Value{lang.NewInteger(n * 2)}, nil
-//	    },
-//	})
+// Register adds a named word with one or more signatures. A signature's
+// BarrierPos says where its arguments may come from: -1 lets every
+// argument be written after the word (`double 21`), as the language's own
+// words do; 0 takes them all from the stack (`21 double`); a value between
+// lets the first BarrierPos come after the word and the rest from the
+// stack. The zero value is 0, so a signature that leaves it unset takes
+// its arguments from the stack. The package's Register example writes
+// one.
 func (a *Boru) Register(name string, sigs ...Signature) {
 	a.registry.Register(name, sigs...)
 }
@@ -656,6 +656,10 @@ func (a *Boru) SetSDK(spec string, sdk any) {
 // Returns the result stack as Go values:
 //   - int64 for integers
 //   - string for strings
+//   - the printed text for every other value (a list prints as [1 2 3])
+//
+// RunInterpValues returns the values themselves, and core.ToNative turns
+// one into Go data (a list into a []any, a map into a map[string]any).
 //
 // State from set/get persists across multiple Run calls on the same instance.
 //
