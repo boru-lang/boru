@@ -5,25 +5,21 @@ import "testing"
 // TestUpsertFnDefLeavesEarlierHolders — registering another signature under
 // a name builds the merged set as a new array: a value read before the
 // registration (a Lookup, an `f/v` value, a table clone) keeps dispatching
-// on the signatures it saw, in the order it saw them. The merge appended
-// into the previous array's spare capacity and sorted it in place, so an
-// earlier holder's signatures were reordered under it.
+// on the signatures it saw, in the order it saw them. The merge once
+// appended into the previous array's spare capacity and sorted it in place,
+// so an earlier holder's signatures were reordered under it. Each list is
+// now placed into a new array of its own length (placeSignatures), with no
+// spare capacity for an append to write into.
 func TestUpsertFnDefLeavesEarlierHolders(t *testing.T) {
 	r := newTestRegistry(t)
 	echo := Go(func(a []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) { return a, nil })
-	// Register until the binding's array has spare capacity: the shape in
-	// which an append writes into the array an earlier holder shares.
-	var heldFn *FnDefInfo
-	for _, ty := range []*Type{TAny, TString, TBoolean, TList, TMap, TAtom, TFloat, TPathon} {
+	for _, ty := range []*Type{TAny, TString, TBoolean, TList, TMap} {
 		r.upsertFnDef("w", Signature{Args: []*Type{ty}, Impl: echo})
-		held, _ := r.Defs.Top("w")
-		if fn, _ := FnDefOf(held.Data()); cap(fn.Signatures) > len(fn.Signatures) {
-			heldFn = fn
-			break
-		}
 	}
-	if heldFn == nil {
-		t.Fatal("no registration left spare capacity")
+	held, _ := r.Defs.Top("w")
+	heldFn, _ := FnDefOf(held.Data())
+	if cap(heldFn.Signatures) != len(heldFn.Signatures) {
+		t.Fatalf("a word's list has no spare capacity: len %d, cap %d", len(heldFn.Signatures), cap(heldFn.Signatures))
 	}
 	want := make([]*Type, len(heldFn.Signatures))
 	for i := range heldFn.Signatures {

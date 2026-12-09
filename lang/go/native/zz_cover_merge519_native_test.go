@@ -39,6 +39,7 @@ func TestMerge519BehaveReturnsSeesOnlyConcreteCheckCalls(t *testing.T) {
 	}
 	r.InitRootContext()
 	Register(r)
+	r.MarkReady()
 
 	src := `def P class {a:Integer} end def mk fn [[x:Any] [P] [make P {a: 42}]] end`
 	toks, err := parser.Parse(src)

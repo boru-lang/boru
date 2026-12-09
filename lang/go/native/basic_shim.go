@@ -11,19 +11,11 @@ import (
 	basic "github.com/boru-lang/boru/basic/go"
 )
 
-// Registration groups consumed by Register (register.go) at the
-// historical registration points — the interleaving with the rest of
-// the word library is order-sensitive (overload appends).
-var (
-	stackNatives      = basic.StackNatives
-	definitionNatives = basic.DefinitionNatives
-	genNatives        = basic.GenNatives
-	controlNatives    = basic.ControlNatives
-	constNative       = basic.ConstNative
-
-	registerDefKeywordForms = basic.RegisterDefKeywordForms
-	installResourceTypes    = basic.InstallResourceTypes
-)
+// The base language's sets of words are installed by name in Register's
+// list (register.go: basic.InstallStack, basic.InstallDefinitions, …);
+// def's keyword forms are their finishing step. This one is still called
+// by its historical spelling, by the keyword-form tests.
+var registerDefKeywordForms = basic.RegisterDefKeywordForms
 
 // Helpers still referenced by the word files that stay in this package.
 var (
@@ -33,7 +25,6 @@ var (
 	installAndRecordDef          = basic.InstallAndRecordDef
 	lookupResourceTypeByName     = basic.LookupResourceTypeByName
 	genWrapSchema                = basic.GenWrapSchema
-	installMicronIdeals          = basic.InstallMicronIdeals
 	basicCheckMicronConstruction = basic.CheckMicronConstruction
 	basicMicronProperty          = basic.MicronProperty
 	genUnsupported               = basic.GenUnsupported

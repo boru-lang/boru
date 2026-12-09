@@ -62,6 +62,23 @@ func TestRegisterDefKeywordFormsGuards(t *testing.T) {
 		Signature{Args: []*Type{TList}, NoEvalArgs: map[int]bool{0: true},
 			Impl: Go(fnHandler, RunInCheck()), Returns: []*Type{TFunction}, BarrierPos: -1},
 	)
+	// Without gen, only the plain forms mirror: a gen chain runs gen's
+	// handler first.
+	registerDefKeywordForms(r2)
+	if def := r2.Lookup("def"); def == nil || len(def.Signatures) != 2 ||
+		def.Signatures[0].TotalArgs() != 3 || def.Signatures[1].TotalArgs() != 3 {
+		t.Fatalf("fn without gen mirrors the plain forms alone, got %v", def)
+	}
+	r2, err = core.NewRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r2.Register("fn",
+		Signature{Fallback: true, Returns: []*Type{}, BarrierPos: -1},
+		Signature{Args: []*Type{TList}, NoEvalArgs: map[int]bool{0: true},
+			Impl: Go(fnHandler, RunInCheck()), Returns: []*Type{TFunction}, BarrierPos: -1},
+	)
+	r2.Register("gen", Signature{Args: []*Type{TList}, Impl: Go(fnHandler), Returns: []*Type{}, BarrierPos: -1})
 	registerDefKeywordForms(r2)
 	def := r2.Lookup("def")
 	if def == nil {

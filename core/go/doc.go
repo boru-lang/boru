@@ -26,6 +26,16 @@
 // github.com/boru-lang/boru/lang/go, everything else. The package example
 // is the whole path.
 //
+// # Sets of words
+//
+// A library of words installs itself as named sets ([Registry.Install]),
+// each once per registry, so a host may name the sets it wants in any order
+// and name one twice; [Registry.Installed] reports which are there. A
+// word's signatures are kept in the order they sort in, wherever they came
+// from. A registration that needs other sets in place first is a finishing
+// step ([Registry.AddFinisher]): it runs when the host marks the registry
+// ready ([Registry.MarkReady]), and again after each set installed later.
+//
 // # Words and their arguments
 //
 // A word's [Signature] lists the types of its arguments. A call binds them

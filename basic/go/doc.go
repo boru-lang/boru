@@ -9,6 +9,14 @@
 // family, the structured scalars (e-mail addresses, URLs, currencies and
 // the rest of the Micron family), Bytes, and Resource and Entity.
 //
+// The words come in five sets — [InstallStack], [InstallDefinitions],
+// [InstallGenerics], [InstallTypes] and [InstallControl] — which a host may
+// install alone, together or in any order; [Register] installs all five.
+// Each is installed once per registry. def's keyword forms (`def f fn
+// […]`) are made from the constructors installed by the time the host
+// marks the registry ready (core's MarkReady), and from those of a set
+// installed after.
+//
 // There are no arithmetic, string or collection words here. A host adds
 // the words its programs need beside these, registered as with the kernel
 // alone, or takes the whole language from

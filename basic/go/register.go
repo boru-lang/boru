@@ -1,20 +1,18 @@
 package basic
 
-// Register installs the basic layer on the given registry: the
-// forth-style stack words, the definition family (def / undef / var /
-// fn / afn / fnsig / args), the type-generics words (gen / extends /
-// default / of), `const`, the predefined Resource / Entity type
-// definitions, and the control-flow words (do / if / case / for /
-// break / continue / error). The relative order mirrors the order
-// lang's Register applies the same groups.
+// Register installs the base language on the given registry: every set
+// below, in the order lang's Register installs the same sets. Each is
+// installed once (core's Install), so a registry that has some of them
+// already keeps each signature once.
 //
-// lang does NOT call this: its Register interleaves these groups with
-// the rest of the word library at the historical registration points
-// (overload appends are order-sensitive there). Register is for a host
-// that wants the fundamental words without the whole language — calc/go
-// builds on the kernel alone the same way, one layer down.
+// lang does not call this: it installs these sets among its own, in its
+// own order. Register is for a host that wants the fundamental words
+// without the whole language — calc/go builds on the kernel alone the same
+// way, one layer down.
 //
-// It returns the first registration failure, or nil. Both channels a
+// def's keyword forms (`def f fn […]`) are a finishing step: they are made
+// when the host marks the registry ready, from the constructors installed
+// by then. It returns the first registration failure, or nil. Both channels a
 // failure can arrive on are folded in, because a host on the kernel has
 // no DefaultRegistryWithPolicy above it to check them: the init-time
 // type-registration accumulator (typeinit.go) and the registry's own
@@ -27,23 +25,75 @@ func Register(r *Registry) error {
 	if err := TypeInitError(); err != nil {
 		return err
 	}
-	for _, n := range StackNatives {
-		r.RegisterNativeFunc(n)
+	for _, install := range []func(*Registry) error{
+		InstallStack, InstallDefinitions, InstallGenerics, InstallTypes, InstallControl,
+	} {
+		if err := install(r); err != nil {
+			return err
+		}
 	}
-	for _, n := range DefinitionNatives {
-		r.RegisterNativeFunc(n)
-	}
-	for _, n := range GenNatives {
-		r.RegisterNativeFunc(n)
-	}
-	r.RegisterNativeFunc(ConstNative)
-	InstallResourceTypes(r)
-	InstallMicronIdeals(r)
-	for _, n := range ControlNatives {
-		r.RegisterNativeFunc(n)
-	}
-	// After every constructor slice above: the def keyword forms are
-	// synthesized from the constructors' live signature tables.
-	RegisterDefKeywordForms(r)
 	return r.Err()
+}
+
+// The base language's sets of words. Each function installs its set once
+// per registry, under the name it passes to core's Install, and a host may
+// install any of them alone: a set needs none of the others to register.
+
+// InstallStack installs the stack words: dup, swap, drop, over, rot, nip,
+// tuck, dup2, swap2, drop2, over2, depth, pick and roll.
+func InstallStack(r *Registry) error {
+	return installNatives(r, "basic/stack", StackNatives)
+}
+
+// InstallDefinitions installs the definition words — def, undef, var, fn,
+// afn, fnsig, fnpred, args and const — and the finishing step that gives
+// def its keyword forms (`def f fn […]`, `def Name class {…}`): when the
+// registry is marked ready, def mirrors the signatures of each constructor
+// installed by then.
+func InstallDefinitions(r *Registry) error {
+	return r.Install("basic/definitions", func(r *Registry) error {
+		registerNatives(r, DefinitionNatives)
+		r.RegisterNativeFunc(ConstNative)
+		r.AddFinisher("basic/def-keyword-forms", defKeywordFormsStep())
+		return nil
+	})
+}
+
+// InstallGenerics installs the type-generics words: gen, extends, default
+// and of.
+func InstallGenerics(r *Registry) error {
+	return installNatives(r, "basic/generics", GenNatives)
+}
+
+// InstallTypes installs the predefined types that live in a registry: the
+// Resource and Entity definitions, and the Micron family's Ideal, which
+// `make` builds an Emailon, a Urlon or another Micron kind through.
+func InstallTypes(r *Registry) error {
+	return r.Install("basic/types", func(r *Registry) error {
+		InstallResourceTypes(r)
+		InstallMicronIdeals(r)
+		return nil
+	})
+}
+
+// InstallControl installs the control words: do, if, case, for, while,
+// break, continue and error.
+func InstallControl(r *Registry) error {
+	return installNatives(r, "basic/control", ControlNatives)
+}
+
+// installNatives installs, once, the set called name made of the given
+// native words.
+func installNatives(r *Registry, name string, natives []NativeFunc) error {
+	return r.Install(name, func(r *Registry) error {
+		registerNatives(r, natives)
+		return nil
+	})
+}
+
+// registerNatives registers each of the given native words.
+func registerNatives(r *Registry, natives []NativeFunc) {
+	for _, n := range natives {
+		r.RegisterNativeFunc(n)
+	}
 }

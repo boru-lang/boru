@@ -77,16 +77,8 @@ func (s *Signature) ArgTypes() []*Type {
 // so introspection that reads either view stays consistent. Idempotent.
 func NormalizeSig(s *Signature) {
 	if s.usesLegacyArgs() {
-		s.Params = make([]FnParam, len(s.Args))
-		for i, t := range s.Args {
-			s.Params[i] = FnParam{Type: t, Quote: s.QuoteArgs[i]}
-			if s.Patterns != nil {
-				if pat, ok := s.Patterns[i]; ok {
-					p := pat
-					s.Params[i].Pattern = &p
-				}
-			}
-		}
+		normalizeLegacySig(s)
+		return
 	}
 	// Refresh the exported mirrors from Params (the source of truth).
 	s.Args = make([]*Type, len(s.Params))
@@ -119,6 +111,42 @@ func NormalizeSig(s *Signature) {
 		}
 	}
 	s.Patterns = patterns
+}
+
+// normalizeLegacySig is NormalizeSig for a signature built with the
+// positional Args/Patterns fields, as every native signature is: it derives
+// Params from them. Args and Patterns already mirror what it derives, so
+// they stay as they are rather than being rebuilt — they are often the
+// author's package-level table, which every registry shares and nothing
+// writes — and the signature's patterns are held in one array for its
+// Params to point into. A Patterns entry past the last argument mirrors
+// nothing, so the mirror is then rebuilt without it.
+func normalizeLegacySig(s *Signature) {
+	params := make([]FnParam, len(s.Args))
+	var held []Value
+	for i, t := range s.Args {
+		params[i] = FnParam{Type: t, Quote: s.QuoteArgs[i]}
+		if pat, ok := s.Patterns[i]; ok {
+			if held == nil {
+				held = make([]Value, 0, len(s.Patterns))
+			}
+			held = append(held, pat)
+			params[i].Pattern = &held[len(held)-1]
+		}
+	}
+	s.Params = params
+	switch {
+	case len(held) == 0:
+		s.Patterns = nil
+	case len(held) < len(s.Patterns):
+		mirror := make(map[int]Value, len(held))
+		for i := range params {
+			if params[i].Pattern != nil {
+				mirror[i] = *params[i].Pattern
+			}
+		}
+		s.Patterns = mirror
+	}
 }
 
 // sigArgType returns the declared type at signature position i. It is the
@@ -759,9 +787,10 @@ func CompareSignatures(a, b *Signature) int {
 		return c
 	}
 	for i := 0; i < a.TotalArgs(); i++ {
-		av := sigSlotValue(a, i)
-		bv := sigSlotValue(b, i)
-		c, err := CompareValues(av, bv)
+		if sameSlot(a, b, i) {
+			continue
+		}
+		c, err := CompareValues(sigSlotValue(a, i), sigSlotValue(b, i))
 		if err != nil || c == 0 {
 			continue
 		}
@@ -782,27 +811,105 @@ func CompareSignatures(a, b *Signature) int {
 	return 0
 }
 
+// sameSlot reports whether a and b declare the same thing at position i:
+// one type and no pattern. Their slot values are then the same bare type
+// node, which orders level with itself (TestSameTypeSlotsTie holds every
+// builtin node to that), so CompareSignatures moves to the next position
+// without walking the lattice. About a third of the slot pairs a
+// registry's construction compares are such pairs.
+func sameSlot(a, b *Signature, i int) bool {
+	if _, ok := SigPattern(a, i); ok {
+		return false
+	}
+	if _, ok := SigPattern(b, i); ok {
+		return false
+	}
+	return SigArgType(a, i) == SigArgType(b, i)
+}
+
 // SortSignatures sorts a slice of signatures in-place by reversed
 // lattice order (see CompareSignatures): longer arity first, then per
 // position the more specific type/pattern first. Stable: sigs that
 // compare equal preserve registration order.
 func SortSignatures(sigs []Signature) {
-	sort.SliceStable(sigs, func(i, j int) bool {
-		return CompareSignatures(&sigs[i], &sigs[j]) < 0
-	})
+	orderInPlace(sigs)
+}
+
+// orderInPlace puts sigs in signature order where they stand (placeOrder),
+// moving each signature once: it follows each cycle of the order, holding
+// one signature aside.
+func orderInPlace(sigs []Signature) {
+	if len(sigs) < 2 {
+		return
+	}
+	order := placeOrder(len(sigs), 0, func(i int) *Signature { return &sigs[i] })
+	for k := range order {
+		if order[k] == k {
+			continue
+		}
+		held := sigs[k]
+		j := k
+		for {
+			next := order[j]
+			order[j] = j
+			if next == k {
+				sigs[j] = held
+				break
+			}
+			sigs[j] = sigs[next]
+			j = next
+		}
+	}
 }
 
 // RankSignatures returns the indices of sigs sorted by priority (best
 // first), using the same reversed-lattice order as SortSignatures.
 func RankSignatures(sigs []Signature) []int {
-	indices := make([]int, len(sigs))
-	for i := range indices {
-		indices[i] = i
+	return placeOrder(len(sigs), 0, func(i int) *Signature { return &sigs[i] })
+}
+
+// placeSignatures returns a new list: sorted, which is in signature order
+// already, with each of add placed in turn (placeOrder). Neither argument's
+// array is written, so a holder of either still reads what it held.
+func placeSignatures(sorted, add []Signature) []Signature {
+	n := len(sorted)
+	at := func(i int) *Signature {
+		if i < n {
+			return &sorted[i]
+		}
+		return &add[i-n]
 	}
-	sort.SliceStable(indices, func(i, j int) bool {
-		return CompareSignatures(&sigs[indices[i]], &sigs[indices[j]]) < 0
-	})
-	return indices
+	order := placeOrder(n+len(add), n, at)
+	out := make([]Signature, len(order))
+	for k, i := range order {
+		out[k] = *at(i)
+	}
+	return out
+}
+
+// placeOrder returns the indices 0…n-1 in signature order
+// (CompareSignatures). The first fixed are in order already and stay as
+// they are; each later index is placed after every index already placed
+// whose signature it does not sort before, found by a binary search. So
+// signatures that compare equal keep their order, and n of them cost about
+// n·log₂n comparisons. A word's list is built this way a registration at a
+// time — each signature is placed once, where a sort of the whole list
+// after every registration compared the list again each time.
+func placeOrder(n, fixed int, sigAt func(int) *Signature) []int {
+	order := make([]int, fixed, n)
+	for i := range order {
+		order[i] = i
+	}
+	for k := fixed; k < n; k++ {
+		x := sigAt(k)
+		at := sort.Search(len(order), func(m int) bool {
+			return CompareSignatures(x, sigAt(order[m])) < 0
+		})
+		order = append(order, 0)
+		copy(order[at+1:], order[at:])
+		order[at] = k
+	}
+	return order
 }
 
 // TagDeterminedSigs reports whether MatchSignature's first match over the

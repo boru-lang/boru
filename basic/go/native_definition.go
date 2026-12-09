@@ -34,9 +34,10 @@ var DefinitionNatives = []NativeFunc{
 			// The constructor FORMS — `def name fn [...]`, `def name
 			// class {…}`, `def name gen [T] fn [...]`, … — are NOT
 			// listed here: they are synthesized mechanically from the
-			// blessed constructors' own signature tables at the end of
-			// Register (RegisterDefKeywordForms), so a constructor
-			// overload added later propagates to def automatically.
+			// blessed constructors' own signature tables by the
+			// definition set's finishing step (defKeywordFormsStep),
+			// when the registry is marked ready, so a constructor's
+			// overloads propagate to def automatically.
 			{
 				Args:       []*Type{TString, TAny},
 				Impl:       Go(DefHandler, RunInCheck()),
@@ -545,13 +546,16 @@ func defFormRun(ctor string, base *Signature, offset int, genChain bool) func([]
 func synthDefKeywordSigNamed(ctor string, base *Signature, genChain bool, nameType *Type) Signature {
 	nameQuote := nameType == TAtom
 	offset := 2
-	args := []*Type{nameType, TAtom}
+	if genChain {
+		offset = 4
+	}
+	args := make([]*Type, 0, offset+len(base.Args))
+	args = append(args, nameType, TAtom)
 	quote := map[int]bool{0: nameQuote, 1: true}
 	patterns := map[int]Value{1: NewAtom(ctor)}
 	noEval := map[int]bool{}
 	if genChain {
-		offset = 4
-		args = []*Type{nameType, TAtom, TList, TAtom}
+		args = append(args, TList, TAtom)
 		quote[3] = true
 		patterns = map[int]Value{1: NewAtom("gen"), 3: NewAtom(ctor)}
 		noEval[2] = true // gen's params list is code, not data
@@ -621,7 +625,7 @@ func synthDefKeywordSigNamed(ctor string, base *Signature, genChain bool, nameTy
 // HasStructuralSlots reports whether a signature captures any position
 // structurally — /q word capture, raw paren, macro form, or type-
 // literal slot. Such signatures are excluded from the def keyword
-// mirror (see RegisterDefKeywordForms).
+// mirror (see defKeywordSigs).
 func HasStructuralSlots(sig *Signature) bool {
 	if len(sig.QuoteArgs) > 0 || len(sig.RawParens) > 0 ||
 		len(sig.FormArgs) > 0 || len(sig.TypeArgs) > 0 {
@@ -644,16 +648,56 @@ func ShiftPosFlags(src map[int]bool, by int) map[int]bool {
 }
 
 // RegisterDefKeywordForms synthesizes def's keyword overloads from the
-// blessed constructors' live signature tables. Called at the end of
-// Register, after every constructor slice has registered.
+// blessed constructors' live signature tables, in one batch, and registers
+// them on def. A registry gets them from the finishing step its definition
+// set adds (InstallDefinitions), when it is marked ready; this is the step
+// with no record of what it has done, for a registry built by hand.
 func RegisterDefKeywordForms(r *Registry) {
+	if sigs := defKeywordSigs(r, nil); len(sigs) > 0 {
+		r.Register("def", sigs...)
+	}
+}
+
+// defKeywordFormsStep returns the finishing step that gives def its keyword
+// forms. It mirrors each constructor the first time it finds it registered,
+// and keeps a record of which, so a run after a later set mirrors only the
+// constructors that set brought.
+func defKeywordFormsStep() func(*Registry) error {
+	done := map[string]bool{}
+	return func(r *Registry) error {
+		if sigs := defKeywordSigs(r, done); len(sigs) > 0 {
+			r.Register("def", sigs...)
+		}
+		return nil
+	}
+}
+
+// defKeywordSigs synthesizes def's keyword overloads from the constructors
+// registered on r, in the order they are registered in: for each
+// constructor, each of its signatures in its own order, the Atom-named form
+// before the String-named one; the plain forms before the gen chains. A gen
+// chain runs gen's handler before the constructor's, so it is made only
+// once gen is registered too. With a record (done), a constructor already
+// in it is skipped, and each one mirrored is added to it.
+func defKeywordSigs(r *Registry, done map[string]bool) []Signature {
+	var out []Signature
 	synth := func(ctor string, genChain bool) {
+		key := ctor
+		if genChain {
+			key = "gen " + ctor
+		}
+		if done[key] || genChain && !r.IsBuiltinWord("gen") {
+			return
+		}
 		fnDef := r.Lookup(ctor)
 		if fnDef == nil {
 			return
 		}
+		if done != nil {
+			done[key] = true
+		}
 		for i := range fnDef.Signatures {
-			base := fnDef.Signatures[i]
+			base := &fnDef.Signatures[i]
 			if base.Fallback {
 				continue
 			}
@@ -668,11 +712,12 @@ func RegisterDefKeywordForms(r *Registry) {
 			// Among the blessed constructors this only excludes
 			// quote's word-capture sig; `def a quote foo` spells as
 			// `def a foo/q`.
-			if HasStructuralSlots(&base) {
+			if HasStructuralSlots(base) {
 				continue
 			}
-			r.Register("def", synthDefKeywordSigNamed(ctor, &base, genChain, TAtom))
-			r.Register("def", synthDefKeywordSigNamed(ctor, &base, genChain, TString))
+			out = append(out,
+				synthDefKeywordSigNamed(ctor, base, genChain, TAtom),
+				synthDefKeywordSigNamed(ctor, base, genChain, TString))
 		}
 	}
 	for _, ctor := range defKeywordConstructors {
@@ -681,6 +726,7 @@ func RegisterDefKeywordForms(r *Registry) {
 	for _, tail := range defGenChainTails {
 		synth(tail, true)
 	}
+	return out
 }
 
 func DefHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {

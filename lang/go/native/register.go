@@ -1,206 +1,158 @@
 package native
 
-// Register installs every built-in word on the given registry. Called
-// from DefaultRegistry. Word definitions live in the various
-// native_*.go and feature files alongside their handlers.
+import (
+	basic "github.com/boru-lang/boru/basic/go"
+)
+
+// Register installs every built-in word on the given registry: each of the
+// language's sets (langSets), once. Called from DefaultRegistry. Word
+// definitions live in the various native_*.go and feature files alongside
+// their handlers; the fundamental words are the base language's sets
+// (basic/go), installed here among the language's own.
 //
-// Lang owns every word name. The eng kernel exposes algorithm
+// Lang owns every word name. The core kernel exposes algorithm
 // primitives (CoerceBoolean, TandValues, TorHandler, ...) that the
-// registrations below wire into the dispatch; eng does not register
+// registrations below wire into the dispatch; core does not register
 // any word of its own.
 //
-// Post-consolidation (engine → native), this is the single entry
-// point. The Natives slice (in natives.go) covers the
-// data-manipulation words formerly registered by native.Register;
-// the per-category slices below cover the language-layer primitives
-// formerly registered by engine.Register.
+// A word may get signatures from more than one set (add, get, dot, …), and
+// a set may be installed in any order: the kernel keeps each word's list
+// in the one order its signatures sort in. The two registrations that need
+// every set in place first are finishing steps, run when the registry is
+// marked ready: the scalar defaults on the arithmetic words (installMath)
+// and def's keyword forms (basic.InstallDefinitions). So the language is
+// whole once the registry is marked ready (MarkReady), as DefaultRegistry
+// does.
 func Register(r *Registry) {
-	for _, n := range makeNatives {
-		r.RegisterNativeFunc(n)
-	}
-	for _, n := range inspectNatives {
-		r.RegisterNativeFunc(n)
-	}
-	// break / continue are owned by lang (see native_control.go); the
-	// kernel only provides the FlowCtrl type and the Run-loop dispatch.
+	installLanguage(r)
+	r.Modules.InitFunc = initModuleRegistry
+}
 
-	// String words moved to the boru:string-util module.
+// installLanguage installs each of the language's sets on r.
+func installLanguage(r *Registry) {
+	for _, install := range langSets() {
+		_ = install(r)
+	}
+}
 
-	// Stack ops
-	for _, n := range stackNatives {
-		r.RegisterNativeFunc(n)
-	}
+// initModuleRegistry seeds a module's sub-registry with the language. A
+// sub-registry is a default registry already (newSubRegistry), so every
+// set is installed and each Install here does nothing: it is here for a
+// sub-registry built some other way. Before the sets were installed once
+// per registry, this registered the list words and def's keyword forms a
+// second time, and a module's registry carried those signatures twice
+// (def: 95 for 47).
+//
+// It leaves the sub-registry's module configuration as the importer's
+// (InheritConfig): a host that wraps this function to add words of its own
+// has them in a module's modules too.
+func initModuleRegistry(child *Registry) {
+	installLanguage(child)
+	child.MarkReady()
+}
 
-	// Math: basic arithmetic.
-	for _, n := range mathNatives {
-		r.RegisterNativeFunc(n)
+// langSets returns the language's sets of words, in the order Register
+// installs them. It is built when called, not at package initialisation:
+// miscNatives is assigned in an init function.
+func langSets() []func(*Registry) error {
+	return []func(*Registry) error{
+		nativeSet("lang/make", makeNatives),
+		nativeSet("lang/inspect", inspectNatives),
+		basic.InstallStack,
+		installMath,
+		nativeSet("lang/boolean", booleanNatives),
+		// Bitwise operators (band, bor, …) moved to the boru:bin-util module.
+		nativeSet("lang/comparison", comparisonNatives),
+		nativeSet("lang/storage", storageNatives),
+		basic.InstallDefinitions,
+		// unpack: map/record destructuring into local bindings.
+		nativeSet("lang/unpack", unpackNatives),
+		// ref / apply: the first-class function value pipeline.
+		nativeSet("lang/valof", valofNatives),
+		// __folder / __file: source-location words.
+		nativeSet("lang/file-info", fileInfoNatives),
+		basic.InstallGenerics,
+		nativeSet("lang/types", typeNatives, []NativeFunc{behaveNative}),
+		// nodify moved to the boru:struct-util module (see struct_module.go).
+		nativeSet("lang/sort", []NativeFunc{sortNative}),
+		basic.InstallTypes,
+		installSet("lang/ideals", installIdeals),
+		installSet("lang/sugar", bindSugarWords),
+		basic.InstallControl,
+		// raise, and the Error value's fields.
+		nativeSet("lang/error", errorNatives),
+		nativeSet("lang/accessor", accessorNatives),
+		// The Bytes type: construction, conversion and slicing.
+		nativeSet("lang/bytes", bytesNatives),
+		// I/O, help, module, temporal. printstr / read / write / stdin /
+		// stdout / stderr / trace moved to the boru:io module (see
+		// io_module.go); only `print` stays here.
+		nativeSet("lang/misc", miscNatives),
+		nativeSet("lang/print", printNatives),
+		nativeSet("lang/unify", unifyNatives),
+		// Arrays, core and higher-order.
+		nativeSet("lang/array", arrayNatives),
+		// Map projections (keys / vals); the each/for-each/fold/filter Map
+		// overloads live on those words' own signatures.
+		nativeSet("lang/map", mapNatives),
+		// Flex nodes (flex / node / append).
+		nativeSet("lang/flex", flexNatives),
+		// XML accessor and query words (elem / text / xml-attr).
+		nativeSet("lang/xml", xmlNatives),
+		// The macro system (gensym; macro / unquote / splice / macroexpand).
+		nativeSet("lang/macro", macroNatives),
+		// The data-manipulation words (the former native.Register body).
+		nativeSet("lang/natives", Natives),
+		// The Patrun pattern-matching dispatch table (patrun / find /
+		// patterns, and add / remove over a Patrun).
+		nativeSet("lang/patrun", patrunNatives),
+		// BEAM-style processes (spawn / self / send / receive / register /
+		// whereis / unregister); receive routes clauses through the
+		// Patrun trie.
+		nativeSet("lang/process", processNatives),
+		// In-process services (service / add / call / send / state / wrap).
+		nativeSet("lang/service", serviceNatives),
 	}
+}
 
-	// Boolean.
-	for _, n := range booleanNatives {
-		r.RegisterNativeFunc(n)
-	}
+// installMath installs the arithmetic words and the finishing step that
+// gives them their scalar defaults (scalarOpDefaultsStep).
+func installMath(r *Registry) error {
+	return r.Install("lang/math", func(r *Registry) error {
+		registerNatives(r, mathNatives)
+		r.AddFinisher("lang/scalar-op-defaults", scalarOpDefaultsStep())
+		return nil
+	})
+}
 
-	// Bitwise operators (band, bor, …) moved to the boru:bin module.
+// nativeSet returns the set called name made of the given groups of native
+// words, installed once.
+func nativeSet(name string, groups ...[]NativeFunc) func(*Registry) error {
+	return func(r *Registry) error {
+		return r.Install(name, func(r *Registry) error {
+			for _, g := range groups {
+				registerNatives(r, g)
+			}
+			return nil
+		})
+	}
+}
 
-	// Comparison
-	for _, n := range comparisonNatives {
-		r.RegisterNativeFunc(n)
+// installSet returns the set called name that install puts on a registry,
+// installed once.
+func installSet(name string, install func(*Registry)) func(*Registry) error {
+	return func(r *Registry) error {
+		return r.Install(name, func(r *Registry) error {
+			install(r)
+			return nil
+		})
 	}
+}
 
-	// Storage
-	for _, n := range storageNatives {
+// registerNatives registers each of the given native words.
+func registerNatives(r *Registry, natives []NativeFunc) {
+	for _, n := range natives {
 		r.RegisterNativeFunc(n)
-	}
-
-	// Definition
-	for _, n := range definitionNatives {
-		r.RegisterNativeFunc(n)
-	}
-
-	// Unpack — map/record destructuring into local bindings.
-	for _, n := range unpackNatives {
-		r.RegisterNativeFunc(n)
-	}
-
-	// Ref / apply — first-class function value pipeline.
-	for _, n := range valofNatives {
-		r.RegisterNativeFunc(n)
-	}
-
-	// __folder / __file — source-location words.
-	for _, n := range fileInfoNatives {
-		r.RegisterNativeFunc(n)
-	}
-
-	// *Type
-	for _, n := range genNatives {
-		r.RegisterNativeFunc(n)
-	}
-
-	for _, n := range typeNatives {
-		r.RegisterNativeFunc(n)
-	}
-	r.RegisterNativeFunc(behaveNative)
-	r.RegisterNativeFunc(constNative)
-	// nodify moved to the boru:struct module (see struct_module.go).
-	r.RegisterNativeFunc(sortNative)
-	installResourceTypes(r)
-	installIdeals(r)
-	installMicronIdeals(r)
-	bindSugarWords(r)
-
-	// Control flow
-	for _, n := range controlNatives {
-		r.RegisterNativeFunc(n)
-	}
-
-	// Error raising (raise) + Error-value field access
-	for _, n := range errorNatives {
-		r.RegisterNativeFunc(n)
-	}
-
-	// Accessors
-	for _, n := range accessorNatives {
-		r.RegisterNativeFunc(n)
-	}
-
-	// Bytes type — core construction / conversion / slicing words.
-	for _, n := range bytesNatives {
-		r.RegisterNativeFunc(n)
-	}
-
-	// Within-type scalar & Micron operations (String/Atom/Bytes occurrence
-	// package, Boolean's defined arithmetic error, the Micron field-wise
-	// default) — installed as CoreDefault overloads AFTER mathNatives and
-	// bytesNatives so they append to the existing arithmetic words. Unlocked
-	// (CoreDefault) so a user's more-specific override wins; see
-	// installScalarOpDefaults.
-	installScalarOpDefaults(r)
-
-	// I/O, help, module, temporal (consolidated)
-	for _, n := range miscNatives {
-		r.RegisterNativeFunc(n)
-	}
-	for _, n := range printNatives {
-		r.RegisterNativeFunc(n)
-	}
-	// printstr / read / write / stdin / stdout / stderr / trace moved to the
-	// boru:io module (see io_module.go); only `print` stays in core.
-
-	// Unify
-	for _, n := range unifyNatives {
-		r.RegisterNativeFunc(n)
-	}
-
-	// Array (core + higher-order)
-	for _, n := range arrayNatives {
-		r.RegisterNativeFunc(n)
-	}
-
-	// Map projections (keys / vals); the each/for-each/fold/filter Map
-	// overloads live on those words' own signatures.
-	for _, n := range mapNatives {
-		r.RegisterNativeFunc(n)
-	}
-
-	// Flex nodes (flex / node / append)
-	for _, n := range flexNatives {
-		r.RegisterNativeFunc(n)
-	}
-
-	// XML accessor / query words (elem / text / xml-attr)
-	for _, n := range xmlNatives {
-		r.RegisterNativeFunc(n)
-	}
-
-	// Macro system (gensym; macro/unquote/splice/macroexpand in later phases)
-	for _, n := range macroNatives {
-		r.RegisterNativeFunc(n)
-	}
-
-	// Data-manipulation words (former native.Register body).
-	for _, n := range Natives {
-		r.RegisterNativeFunc(n)
-	}
-	// Patrun pattern-matching dispatch table (patrun / find / patterns, plus
-	// the add / remove Patrun overloads). Registered AFTER mathNatives and
-	// Natives so the add / remove overloads append to the existing words
-	// (upsertFnDef) rather than starting fresh.
-	for _, n := range patrunNatives {
-		r.RegisterNativeFunc(n)
-	}
-	// BEAM-style processes (spawn / self / send / receive / register /
-	// whereis / unregister). Registered after patrunNatives — `receive`
-	// routes clauses through the same trie.
-	for _, n := range processNatives {
-		r.RegisterNativeFunc(n)
-	}
-	// In-process services (service / add / call / send / state / wrap).
-	// After processNatives so the `send` Service overload appends.
-	for _, n := range serviceNatives {
-		r.RegisterNativeFunc(n)
-	}
-	// def's keyword-form overloads (`def name fn […]`, `def name gen
-	// [T] class {…}`, …) are synthesized from the constructors' live
-	// signature tables, so this must run AFTER every constructor slice
-	// above has registered — and again for module sub-registries, whose
-	// preambles use the same idioms.
-	registerDefKeywordForms(r)
-
-	r.Modules.InitFunc = func(child *Registry) {
-		for _, n := range Natives {
-			child.RegisterNativeFunc(n)
-		}
-		registerDefKeywordForms(child)
-		// Module sub-registries construct microns in preambles the
-		// same way top-level source does — the family Ideal moved to
-		// basic with the content (the kernel no longer registers it),
-		// so install it here too.
-		installMicronIdeals(child)
-		// Module sub-registries run preamble source with the same
-		// surface sugars — bind the roles there too.
-		bindSugarWords(child)
 	}
 }
 

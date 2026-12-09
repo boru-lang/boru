@@ -84,9 +84,10 @@ itself (a slot). It is not a reason to add a dependency edge.
 
 ## What lives here
 
-- **Fundamental words** (each file exposes registration slices that
-  lang's `Register` applies at its historical points, and
-  `register.go` here composes for kernel-only embedders):
+- **Fundamental words**, in five sets a host installs by name
+  (`register.go`: `InstallStack`, `InstallDefinitions`,
+  `InstallGenerics`, `InstallTypes`, `InstallControl`; `Register` is
+  all five, and lang's `Register` lists them among its own):
   - `native_stack.go` — the forth-style stack vocabulary (`dup`,
     `swap`, `drop`, `over`, `rot`, `nip`, `tuck`, `dup2`, `swap2`,
     `drop2`, `over2`, `depth`, `pick`, `roll`).
@@ -110,13 +111,12 @@ itself (a slot). It is not a reason to add a dependency edge.
     property tables, the currency table, and the `-on` naming
     rule. The identities stay kernel-declared (core's `builtinDecls`,
     the Resource/Entity precedent); the content plugs in through
-    core's capabilities — `InstallMicronIdeals` per registry (called
-    by `Register` here, lang's `Register`, module sub-registries,
-    and the engspec fixture set), the `SubtypeNamer` /
-    `MicronSubtypeMinter` Behavior capabilities, and the render
-    bridge. A user kind's field typed Map, List or Any holds any value,
-    the Micron itself among them, so the family's print and order read
-    the fields as steps of the walk that reached the value
+    core's capabilities — `InstallMicronIdeals` per registry (the
+    types set, `InstallTypes`, and the engspec fixture set), the
+    `SubtypeNamer` / `MicronSubtypeMinter` Behavior capabilities, and
+    the render bridge. A user kind's field typed Map, List or Any holds
+    any value, the Micron itself among them, so the family's print and
+    order read the fields as steps of the walk that reached the value
     (`core.WalkFormatter`, `core.WalkComparer`; the bridge takes the
     walk too), and its equality is the kernel's own
     (`core.EqualDelegating`) — never a count of their own (NUR535).
@@ -150,10 +150,16 @@ itself (a slot). It is not a reason to add a dependency edge.
 - Identifiers that lang's word files or test suites still reference
   are exported and re-imported through `lang/go/native/basic_shim.go`.
   When you export a new one, add the shim alias in the same change.
-- Word registration order matters for overload appends. lang applies
-  this module's slices at its historical points in
-  `lang/go/native/register.go`; keep `Register` here consistent with
-  that relative order.
+- A set is installed once per registry, under its name
+  (`core.Registry.Install`), and needs none of the others to register.
+  The order sets come in does not matter: the kernel places each
+  signature where it sorts. A registration that needs other sets in
+  place first is a finishing step (`AddFinisher`), run when the
+  registry is marked ready and again after each set installed later —
+  def's keyword forms are one (`defKeywordFormsStep`): it keeps a record
+  of the constructors it has mirrored, and makes a `gen` chain only once
+  `gen` is registered. A host that installs these sets marks the
+  registry ready before running a program.
 - FixedIDs are wire-stable — never renumber
   (`lang/go/test/fixedid_stability_test.go` is the gate).
 - The coverage gate (ADR-008) measures this module through the merged

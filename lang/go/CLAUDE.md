@@ -31,9 +31,14 @@ alongside as `<component>/ts/`. The Go modules are:
   `lang/go/native/` package — see `Package layout` below. The
   fundamental-word slices and predefined content types moved DOWN to
   `basic/go` (ADR-013); `native/basic_shim.go` re-exports them so the
-  files here keep their historical spellings, and `Register` still
-  applies the moved groups at the historical registration points
-  (overload appends are order-sensitive).
+  files here keep their historical spellings. `Register` installs the
+  language as named sets of words (`langSets`; basic's five among them,
+  `basic.InstallStack` …), each once per registry (core's `Install`).
+  The order no longer matters: the kernel places each signature where
+  it sorts, and the two registrations that need every set first —
+  def's keyword forms and the scalar defaults on the arithmetic words —
+  are finishing steps, run when the registry is marked ready
+  (`AddFinisher`, `MarkReady`).
 - `cmd/go/` — the `boru` CLI / REPL
   (`github.com/boru-lang/boru/cmd/go`).
 - `calc/go/` — a small calculator built directly on `core` + `parser` (learning example,
