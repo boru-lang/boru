@@ -1,6 +1,9 @@
 package core
 
-import "fmt"
+import (
+	"fmt"
+	"maps"
+)
 
 // A registry is built from sets of words. A set is installed with Install,
 // which runs the set's install function once per registry: a set installs
@@ -14,10 +17,27 @@ import "fmt"
 // again after each set installed later, so it finds the words it works on
 // whatever order the sets came in.
 
-// finisher is a finishing step: its name and the function that runs it.
+// finisher is a finishing step: its name, the function that runs it, and
+// its record on this registry.
 type finisher struct {
 	name string
-	run  func(*Registry) error
+	run  func(r *Registry, done map[string]bool) error
+	// done is what the step has done on this registry, in keys of the
+	// step's own. The registry keeps it, not the step: a fork takes a copy
+	// (cloneFinishers), so the fork and its maker each go on from what was
+	// done before the fork, and neither takes the other's work for its own.
+	done map[string]bool
+}
+
+// cloneFinishers is a fork's copy of the finishing steps: the same steps,
+// each with a copy of its record.
+func cloneFinishers(steps []finisher) []finisher {
+	out := make([]finisher, len(steps))
+	for i := range steps {
+		out[i] = steps[i]
+		out[i].done = maps.Clone(steps[i].done)
+	}
+	return out
 }
 
 // Install installs the set of words called name on the registry by running
@@ -56,19 +76,22 @@ func (r *Registry) Installed(name string) bool {
 
 // AddFinisher adds the finishing step called name. finish runs when the
 // registry is marked ready, and again after each set installed later, so it
-// runs on a registry it has already finished: it keeps its own record of
-// what it has done, and does only what is new. Adding a name already added
-// does nothing. A step added after the registry is ready runs at once.
+// runs on a registry it has already finished. It is handed its record of
+// what it has done there, done, to mark what it does in keys of its own and
+// to do only what is new. The registry keeps the record: every run on one
+// registry is handed the same map, and a fork of the registry
+// (ForkConcurrent) a copy of it. Adding a name already added does nothing.
+// A step added after the registry is ready runs at once.
 //
 // An error finish returns is recorded with the registry's registration
 // errors (Err).
-func (r *Registry) AddFinisher(name string, finish func(*Registry) error) {
+func (r *Registry) AddFinisher(name string, finish func(r *Registry, done map[string]bool) error) {
 	for i := range r.finishers {
 		if r.finishers[i].name == name {
 			return
 		}
 	}
-	r.finishers = append(r.finishers, finisher{name: name, run: finish})
+	r.finishers = append(r.finishers, finisher{name: name, run: finish, done: map[string]bool{}})
 	if r.ready {
 		_ = r.runFinisher(len(r.finishers) - 1)
 	}
@@ -89,7 +112,7 @@ func (r *Registry) finish() error {
 // runFinisher runs the i-th finishing step, recording its error.
 func (r *Registry) runFinisher(i int) error {
 	f := r.finishers[i]
-	if err := f.run(r); err != nil {
+	if err := f.run(r, f.done); err != nil {
 		err = fmt.Errorf("finish %s: %w", f.name, err)
 		r.errs = append(r.errs, err)
 		return err

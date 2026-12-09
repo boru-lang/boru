@@ -1,6 +1,10 @@
 package core
 
-import "fmt"
+import (
+	"fmt"
+	"strconv"
+	"strings"
+)
 
 // Word extensions — the open-words merge (design/OPEN-WORDS.0.md).
 //
@@ -105,6 +109,56 @@ func sigTupleEqual(a, b *Signature) bool {
 		}
 	}
 	return true
+}
+
+// SigTupleKey is a key for sig's argument tuple, read as sigTupleEqual
+// reads it — its arity, and at each position the declared type and the
+// value pattern: two signatures that declare the same tuple have the same
+// key, and two that do not have different keys. A word's signatures carry
+// no identity of their own — every registration that adds one places the
+// list anew (upsert) — so code that records which of them it has handled
+// keys its record on this: def's keyword forms record each constructor
+// signature they mirror by it.
+//
+// A type is keyed by its ID, or by its node where it has none: such a type
+// is equal to itself alone. A pattern is keyed by its canon. One too deep
+// to have a canon (MaxValueDepth), which sigTupleEqual holds equal to
+// nothing, is keyed by what it holds, so a signature keeps its own key and
+// shares it with no other.
+func SigTupleKey(sig *Signature) string {
+	n := sig.TotalArgs()
+	var b strings.Builder
+	b.Grow(4 + 20*n)
+	b.WriteString(strconv.Itoa(n))
+	for i := range n {
+		t := SigArgType(sig, i)
+		if t == nil {
+			t = TAny
+		}
+		b.WriteByte(' ')
+		if id := IDOf(t); id != "" {
+			writeKeyPart(&b, '#', id)
+		} else {
+			writeKeyPart(&b, '&', fmt.Sprintf("%p", NodeOf(t)))
+		}
+		if p, ok := SigPattern(sig, i); ok {
+			if canon, err := CanonValueStrict(p); err == nil {
+				writeKeyPart(&b, '=', canon)
+			} else {
+				writeKeyPart(&b, '&', fmt.Sprintf("%p", p.d))
+			}
+		}
+	}
+	return b.String()
+}
+
+// writeKeyPart writes one part of a key — a byte saying what it is, then
+// s after its length — so that no two lists of parts write the same key.
+func writeKeyPart(b *strings.Builder, kind byte, s string) {
+	b.WriteByte(kind)
+	b.WriteString(strconv.Itoa(len(s)))
+	b.WriteByte(':')
+	b.WriteString(s)
 }
 
 // mergeExtensionSigs merges incoming signatures into a copy of base's
