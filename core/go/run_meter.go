@@ -51,6 +51,13 @@ import (
 // callback's few steps on an engine of their own are counted with the
 // rest. A host's check pass started under a context has a meter too: it
 // charges no limit, and stops when the context ends.
+//
+// A wait takes no step, so a word that waits — a sleep, a mailbox's
+// receive, a terminal's next event — waits on the run's context as well
+// (Registry.RunContext), and once that ends it stops the run itself
+// (Registry.RunCancelled). And a fork's work that starts after the end —
+// a timer's callback, a process's body — looks before it takes its first
+// step, for a few steps of its own might pass no look at all.
 type runMeter struct {
 	limit int64        // the steps the run may take; unbounded for none
 	used  atomic.Int64 // the steps it has taken; halted once it was stopped
@@ -160,6 +167,32 @@ func (r *Registry) RunStepLimit() int {
 	return 0
 }
 
+// RunContext is the context the run in progress on r was given
+// (Engine.RunContext), for a word that waits on something other than a
+// step — a timer, a mailbox, the network — to wait on as well, so that the
+// host's cancel ends the wait. It is the run's on every registry nested in
+// the run and on every fork it made; context.Background() when the run was
+// given none, or none is in progress.
+func (r *Registry) RunContext() context.Context {
+	if m := r.nesting().meter.Load(); m != nil && m.ctx != nil {
+		return m.ctx
+	}
+	return context.Background()
+}
+
+// RunCancelled is nil while the run in progress on r may go on. Once the
+// run's context is done, it stops the run — no engine of it takes another
+// step, as when the step loop finds the end itself — and is the run's
+// `cancelled` error: what a word that left a wait because the context ended
+// returns.
+func (r *Registry) RunCancelled() error {
+	m := r.nesting().meter.Load()
+	if !m.stopped() && !m.ended() {
+		return nil
+	}
+	return cancelledError(m)
+}
+
 // startMeter begins the meter of a run starting on the count: a fresh one
 // when a limit is set and the run is metered, or when the run has a context
 // that can end; else none. A check pass the host runs is not metered, and
@@ -168,6 +201,9 @@ func (r *Registry) RunStepLimit() int {
 // keeps its maker's meter (inheritMeter), whatever run starts on it.
 func (s *evalStack) startMeter(metered bool, ctx context.Context) {
 	if s.meterFixed {
+		// The fork's work is its maker's run's, and starts only while that
+		// run may go on: a look now stops it if the run's context ended.
+		s.meter.Load().ended()
 		return
 	}
 	var limit int64

@@ -246,3 +246,89 @@ func TestBoruErrorUnwrap(t *testing.T) {
 		t.Fatalf("Unwrap = %v", be.Unwrap())
 	}
 }
+
+// waitProbe is what the words of waitReg see and do: rmwait leaves in ctx
+// and err what Registry.RunContext and Registry.RunCancelled answer, as a
+// word that waits reads them; rmend cancels the run's context first; rmkeep
+// keeps a fork of the registry, as a timer does for its callback; rmtick
+// counts its steps.
+type waitProbe struct {
+	cancel context.CancelFunc
+	ctx    context.Context
+	err    error
+	fork   *Registry
+	ticks  atomic.Int64
+}
+
+func waitReg(t *testing.T, w *waitProbe) *Registry {
+	t.Helper()
+	word := func(name string, impl func(reg *Registry)) NativeFunc {
+		return NativeFunc{Name: name, Signatures: []Signature{{
+			Args: []*Type{},
+			Impl: Go(func(_ []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
+				impl(reg)
+				return nil, nil
+			}),
+			Returns: []*Type{},
+		}}}
+	}
+	return covRegistry(t, func(r *Registry) {
+		r.RegisterNativeFunc(word("rmwait", func(reg *Registry) { w.ctx, w.err = reg.RunContext(), reg.RunCancelled() }))
+		r.RegisterNativeFunc(word("rmend", func(reg *Registry) {
+			w.cancel()
+			w.ctx, w.err = reg.RunContext(), reg.RunCancelled()
+		}))
+		r.RegisterNativeFunc(word("rmkeep", func(reg *Registry) { w.fork = reg.ForkConcurrent() }))
+		r.RegisterNativeFunc(word("rmtick", func(*Registry) { w.ticks.Add(1) }))
+	})
+}
+
+// A word that waits on something other than a step waits on the run's
+// context as well, and once that ends, stops the run itself: the run takes
+// no step after the word, and ends with `cancelled`. Outside a run, and in
+// a run given no context, the context is one that never ends, and nothing
+// is stopped.
+func TestRunContextForAWait(t *testing.T) {
+	var w waitProbe
+	r := waitReg(t, &w)
+	if ctx, err := r.RunContext(), r.RunCancelled(); ctx != context.Background() || err != nil {
+		t.Fatalf("outside a run: %v / %v", ctx, err)
+	}
+	if _, err := NewTop(r).Run([]Value{NewWord("rmwait")}); err != nil || w.ctx != context.Background() || w.err != nil {
+		t.Fatalf("a run given no context: %v / %v / %v", err, w.ctx, w.err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	w.cancel = cancel
+	if _, err := NewTop(r).RunContext(ctx, []Value{NewWord("rmwait")}); err != nil || w.ctx != ctx || w.err != nil {
+		t.Fatalf("a run under a live context: %v / %v / %v", err, w.ctx, w.err)
+	}
+	_, err := NewTop(r).RunContext(ctx, []Value{NewWord("rmend"), NewWord("rmtick")})
+	wantCancelled(t, err, context.Canceled)
+	wantCancelled(t, w.err, context.Canceled)
+	if w.ticks.Load() != 0 {
+		t.Fatal("the run took a step after the word that saw its end")
+	}
+}
+
+// A fork's work that starts after its run's context ended takes no step —
+// a timer's callback, a process's body — though its few steps might pass
+// no look at the context of their own. While the context lives, it runs.
+func TestRunContextForkLooksFirst(t *testing.T) {
+	var w waitProbe
+	r := waitReg(t, &w)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if _, err := NewTop(r).RunContext(ctx, []Value{NewWord("rmkeep")}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewTop(w.fork).Run([]Value{NewWord("rmtick")}); err != nil || w.ticks.Load() != 1 {
+		t.Fatalf("a fork's work under a live context: %v, %d steps", err, w.ticks.Load())
+	}
+	cancel()
+	_, err := NewTop(w.fork).Run([]Value{NewWord("rmtick")})
+	wantCancelled(t, err, context.Canceled)
+	if w.ticks.Load() != 1 {
+		t.Fatal("a fork's work took a step after its run's context ended")
+	}
+}

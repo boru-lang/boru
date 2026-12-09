@@ -114,3 +114,69 @@ func TestRunContextDone(t *testing.T) {
 		t.Fatalf("a run whose context was done printed %q", out.String())
 	}
 }
+
+// Programs that wait where they take no step: a sleep, a receive with
+// nothing to receive (with a deadline and without), and a send into a full
+// mailbox under "block", whose process never receives. Each would wait a
+// minute.
+var waitPrograms = map[string]string{
+	"sleep":         `import "boru:time-util"  TimeUtil.sleep 60000  7`,
+	"receive":       `receive [ {} [ 1 ] ]  7`,
+	"receive after": `receive [ {} [ 1 ] after 60000 [ 2 ] ]  7`,
+	"send": `import "boru:time-util"
+		def p (spawn [ TimeUtil.sleep 60000 ] {mailbox: 1 overflow: "block"})
+		send 1 p  send 2 p  7`,
+}
+
+// A program waiting where it takes no step is ended by its context too,
+// as soon as one that steps.
+func TestRunContextEndsWaits(t *testing.T) {
+	for name, src := range waitPrograms {
+		t.Run(name, func(t *testing.T) {
+			b, err := New()
+			if err != nil {
+				t.Fatalf("New: %v", err)
+			}
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			cancelled := make(chan time.Time, 1)
+			go func() {
+				time.Sleep(50 * time.Millisecond)
+				cancelled <- time.Now()
+				cancel()
+			}()
+			out, err := b.RunContext(ctx, src)
+			after := time.Since(<-cancelled)
+			wantCancelled(t, err, context.Canceled)
+			if out != nil {
+				t.Fatalf("a cancelled run answered %v", out)
+			}
+			if after > 500*time.Millisecond {
+				t.Fatalf("the run returned %v after its context was cancelled", after)
+			}
+			if out, err := b.Run(`7`); err != nil || len(out) != 1 || out[0] != int64(7) {
+				t.Fatalf("after the cancel: %v / %v", out, err)
+			}
+		})
+	}
+}
+
+// The waits go on as before under a context that lives: a sleep sleeps,
+// and a receive takes what it was sent.
+func TestRunContextWaitsLive(t *testing.T) {
+	b, err := New()
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	start := time.Now()
+	out, err := b.RunContext(ctx, `import "boru:time-util"
+		TimeUtil.sleep 20  send {n: 5} (self)  receive [ {n: Integer} [ n ] ]`)
+	if err != nil || len(out) != 1 || out[0] != int64(5) {
+		t.Fatalf("under a live context: %v / %v", out, err)
+	}
+	if d := time.Since(start); d < 20*time.Millisecond {
+		t.Fatalf("the sleep took %v", d)
+	}
+}

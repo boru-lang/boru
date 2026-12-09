@@ -411,23 +411,25 @@ func tuiReadEventHandler(args []native.Value, _ map[string]native.Value, _ []nat
 		return nil, r.BoruError("tui_error", "read-event: "+dErr.Error(), "read-event")
 	}
 	events := ts.backend.Events()
-	if !has {
-		ev, ok := <-events
-		if !ok {
-			return nil, r.BoruError("closed", "read-event: terminal input has ended", "read-event")
-		}
-		return []native.Value{eventToMap(ev)}, nil
+	// The wait ends with the run's context too: it takes no step, so the
+	// run's own looks at its context would never see the end.
+	ended := r.RunContext().Done()
+	var timeout <-chan time.Time // nil, and never ready, without a deadline
+	if has {
+		timer := time.NewTimer(dur)
+		defer timer.Stop()
+		timeout = timer.C
 	}
-	timer := time.NewTimer(dur)
-	defer timer.Stop()
 	select {
 	case ev, ok := <-events:
 		if !ok {
 			return nil, r.BoruError("closed", "read-event: terminal input has ended", "read-event")
 		}
 		return []native.Value{eventToMap(ev)}, nil
-	case <-timer.C:
+	case <-timeout:
 		return []native.Value{native.NewTypeLiteral(native.TNone)}, nil
+	case <-ended:
+		return nil, r.RunCancelled()
 	}
 }
 

@@ -340,9 +340,13 @@ func sendHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Va
 	if err != nil {
 		return nil, err
 	}
-	if err := target.Send(copied); err != nil {
+	// A full mailbox holds the sender no longer than its run.
+	if err := target.SendContext(r.RunContext(), copied); err != nil {
 		if err == core.ErrMailboxOverload {
 			return nil, r.BoruError("overload", "send: target mailbox is full", "send")
+		}
+		if cErr := r.RunCancelled(); cErr != nil {
+			return nil, cErr
 		}
 		return nil, r.BoruError("process_error", "send: "+err.Error(), "send")
 	}
@@ -622,12 +626,18 @@ func receiveHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([
 	}
 	var msg Value
 	var got bool
+	// The wait ends with the run's context: a receive takes no step, so the
+	// run's own looks at its context would never see the end.
+	ctx := r.RunContext()
 	if after != nil {
-		msg, got, err = p.PopFront(time.Duration(after.ms)*time.Millisecond, true)
+		msg, got, err = p.PopFrontContext(ctx, time.Duration(after.ms)*time.Millisecond, true)
 	} else {
-		msg, got, err = p.PopFront(0, false)
+		msg, got, err = p.PopFrontContext(ctx, 0, false)
 	}
 	if err != nil {
+		if cErr := r.RunCancelled(); cErr != nil {
+			return nil, cErr
+		}
 		return nil, r.BoruError("process_error", "receive: "+err.Error(), "receive")
 	}
 	if !got {

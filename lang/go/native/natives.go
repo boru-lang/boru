@@ -659,14 +659,23 @@ func nowHandler(_ []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value,
 	return []Value{NewInstant(EffectiveClock(r).Now())}, nil
 }
 
-// sleepHandler pauses the current goroutine for the given milliseconds.
+// sleepHandler pauses the current goroutine for the given milliseconds,
+// or until the run's context ends (Registry.RunContext): a sleep takes no
+// step, so the run's own looks at its context would not see the end until
+// the sleep was over.
 func sleepHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
 	ms, _ := args[0].AsConcreteInteger()
 	if ms < 0 {
 		return nil, r.BoruError("sleep_error", fmt.Sprintf("sleep: milliseconds must be non-negative, got %d", ms), "sleep")
 	}
-	time.Sleep(time.Duration(ms) * time.Millisecond)
-	return nil, nil
+	timer := time.NewTimer(time.Duration(ms) * time.Millisecond)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+		return nil, nil
+	case <-r.RunContext().Done():
+		return nil, r.RunCancelled()
+	}
 }
 
 // intervalListHandler / intervalAtomHandler schedule a repeated callback
@@ -699,10 +708,17 @@ func startInterval(tt TemporalModuleTypes, args []Value, r *Registry, isList boo
 	// interpreter. The fork is reused across ticks; its private scopes
 	// persist between invocations like a long-lived handler's state.
 	fork := r.ForkConcurrent()
+	// The ticks are the run's work: once its context ends, no callback
+	// would take a step (the fork's first look refuses it), so the ticking
+	// ends too.
+	ended := r.RunContext().Done()
 	go func() {
 		for {
 			select {
 			case <-done:
+				return
+			case <-ended:
+				ticker.Stop()
 				return
 			case <-ticker.C:
 				RunTimerCallback(fork, callback, isList)
