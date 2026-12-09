@@ -15,20 +15,25 @@ import "sync/atomic"
 //
 // The meter is the run's bound. Every step of the run is charged to it —
 // the run loop's, a sealed region's, an argument group's, a group's re-run
-// at its close, on every engine the run makes, on every registry nested in
-// it (NestUnder) and on every goroutine it forks (ForkNested,
-// ForkConcurrent) — and nothing restarts it. Past its limit no engine of the
-// run takes another step: each meets the scope-limit exit it already has,
-// and evalLimitError names the run's limit. A trap cannot go on past it, for
-// going on is a step.
+// at its close, the steps of a call that completes at the end of the input
+// (resolveOrphanedForwards), on every engine the run makes, on every
+// registry nested in it (NestUnder) and on every goroutine it forks
+// (ForkNested, ForkConcurrent) — and nothing restarts it. Past its limit no
+// engine of the run takes another step: each meets the scope-limit exit it
+// already has, and evalLimitError names the run's limit. A trap cannot go on
+// past it, for going on is a step.
 //
 // It belongs to the nesting count (evalStack), which knows a run's start:
 // the outermost run on a count starts a meter when a limit is set
 // (Registry.SetRunStepLimit) and ends it when it leaves. Unset — the
 // default — there is no meter, and a step costs one nil test more. Forks
 // charge their maker's meter from other goroutines, so the count is atomic.
-// A check pass is not a run of the program: it has a step budget of its own
-// (CheckState.StepBudget), and starts no meter.
+// A check pass the host runs is not a run of the program: it has a step
+// budget of its own (CheckState.StepBudget), and starts no meter. One the
+// program starts — Vm.check — is the program's work, and its steps are
+// charged like the rest: exempt, a check would cost the run the few steps of
+// its call and spend up to its own budget uncharged, and a loop of them
+// would run as long as it liked under any limit.
 type runMeter struct {
 	limit int64        // the steps the run may take
 	used  atomic.Int64 // the steps it has taken

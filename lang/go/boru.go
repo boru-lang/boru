@@ -170,10 +170,11 @@ type Options struct {
 // core.DefaultEvalStackLimit).
 type RunOptions struct {
 	// Steps is the steps a run may take, all of them counted together:
-	// its top level, every scope and argument group inside it, and every
-	// goroutine it forks. A run past it ends with an evaluation_limit
-	// error, and nothing in the program can go on past it. Each run starts
-	// a fresh count.
+	// its top level, every scope and argument group inside it, every
+	// goroutine it forks, and every check it asks for (Vm.check). A run
+	// past it ends with an evaluation_limit error, and nothing in the
+	// program can go on past it. Each run starts a fresh count. The check
+	// a host runs before the program (Check) has a budget of its own.
 	Steps int
 	// Depth is the runs that may be in progress at once, nested in one
 	// another, the outermost included.

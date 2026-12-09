@@ -197,7 +197,8 @@ func (s *evalStack) leave(cost int) { s.held -= cost }
 // with a leaveRun. An outermost run forgets the refusal an earlier one
 // left: it has nothing left to travel through, and an error the program
 // raises again is its own. It starts the run's meter, too, when metered —
-// a run of the program, not of the check pass — and a limit is set.
+// a run of the program, not a check pass the host runs — and a limit is
+// set.
 func (s *evalStack) enterRun(metered bool) bool {
 	if s.runs+s.runsUnder() >= s.maxRuns || !s.enter(runStackCost) {
 		return false
