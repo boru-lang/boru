@@ -799,7 +799,11 @@ moving data across the bridge.
   read rather than searched, and bound the forward-argument scans the
   same way. Target: the cost of a call does not depend on the stack
   below it — `echo 1 ;` × 16,000 at under 12 µs a call (from 740) —
-  held by a benchmark with a ceiling.
+  held by a benchmark with a ceiling (done, `dispatch`: 1.7 µs a call,
+  1.3× the cost at 1,000 calls). As built, the match reads the top of
+  the resolved stack only, as deep as the word's widest signature, and
+  the scans for a pending forward are skipped while the tape holds no
+  Forward.
 - **Start-up** (§2.2 has the breakdown). Three separate costs:
   *registration* — place each signature where it sorts as it arrives,
   instead of sorting the word's list on every append, and make the

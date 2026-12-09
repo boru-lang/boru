@@ -140,6 +140,13 @@ type Engine struct {
 	excludeScratch  map[int]bool
 	source          string // original source text for error reporting
 	IsTop           bool   // true for engines created via NewTop; an unhandled FlowCtrl at end-of-Run is an error here, propagates upward otherwise
+	// topScratch is resolvedTop's buffer, by resolvedScratch's argument: a
+	// dispatch's match reads it and returns before any further dispatch on
+	// this buffer — a dispatch inside a sealed region the match evaluates
+	// gets a buffer of its own (sealedHold). It is not resolvedScratch, so
+	// a full view read while a top view is held (the fn value's stack
+	// path) does not write over it.
+	topScratch []Value
 	// elemEvalRecordable marks a SUB-engine spawned by autoEvalList/autoEvalMap
 	// to evaluate CONTAINER ELEMENTS of a recordable container eval (top-level or
 	// consumed): a map/list literal ELEMENT inside it is residual-evaluated
@@ -2954,7 +2961,7 @@ func (e *Engine) stepWord(val *Value) error {
 	}
 
 	// Unified signature matching: one path for all words.
-	sig, positions, specAt, _, abandon, err := e.matchForDispatch(fn, w)
+	sig, positions, specAt, abandon, err := e.matchForDispatch(fn, w)
 	if abandon {
 		return err
 	}
@@ -5434,7 +5441,7 @@ func (e *Engine) execFnDefLiteral(valIdx int) error {
 	}
 
 	// Mirrors stepWord's match, with its CallBoru-input recovery.
-	sig, positions, specAt, resolved, abandon, err := e.matchForDispatch(fn, w)
+	sig, positions, specAt, abandon, err := e.matchForDispatch(fn, w)
 	if abandon {
 		return err
 	}
@@ -5476,7 +5483,7 @@ func (e *Engine) execFnDefLiteral(valIdx int) error {
 	// path. Macro values are excluded: they stay on the legacy path
 	// (data — applied only by name; MACROS-PHASE1.10.md §5).
 	if sig == nil || (sig.DispatchHandler() == nil && !fnDef.Anonymous && (fwdCount == 0 || fnDef.Macro)) {
-		return e.ExecFnDefSigStackMatch(valIdx, fnDef, resolved)
+		return e.ExecFnDefSigStackMatch(valIdx, fnDef, e.EffectiveResolved())
 	}
 
 	// Anonymous lambdas (afn / =>) are VALUES that auto-dispatch only
@@ -5520,7 +5527,7 @@ func (e *Engine) execFnDefLiteral(valIdx int) error {
 	// Handler) take the legacy stack-match path, which splices the
 	// body via execFnDefSig and binds named params via def-stack.
 	if sig.DispatchHandler() == nil { //covergate:allow interpreter step/dispatch defensive index+error arm; unreachable via eng harness (design/COVERAGE-ALLOWLIST.10.md §engine)
-		return e.ExecFnDefSigStackMatch(valIdx, fnDef, resolved)
+		return e.ExecFnDefSigStackMatch(valIdx, fnDef, e.EffectiveResolved())
 	}
 
 	// Module closures: the FnDef carries a captured sub-registry
@@ -7254,17 +7261,8 @@ func (e *Engine) policyGateModuleCall(gate *ModuleCallID) error {
 // error is a refusal the probe met (NUR535).
 func (e *Engine) commitBarrierForward() (bool, error) {
 	// Nearest pending forward, stopping at open-paren scope barriers —
-	// the same scan stepEnd performs.
-	fwdIdx := -1
-	for i := e.Pointer - 1; i >= 0; i-- {
-		if IsOpenParen(e.Tape.Ref(i)) {
-			break
-		}
-		if IsForward(e.Tape.Ref(i)) {
-			fwdIdx = i
-			break
-		}
-	}
+	// the scan stepEnd performs too, pendingForwardIdx's.
+	fwdIdx := e.pendingForwardIdx()
 	if fwdIdx < 0 {
 		return false, nil
 	}
@@ -7401,16 +7399,7 @@ func (e *Engine) strandedForwardError(boundary string) *BoruError {
 	if strings.HasPrefix(boundary, "__") {
 		return nil
 	}
-	fwdIdx := -1
-	for i := e.Pointer - 1; i >= 0; i-- {
-		if IsOpenParen(e.Tape.Ref(i)) {
-			break
-		}
-		if IsForward(e.Tape.Ref(i)) {
-			fwdIdx = i
-			break
-		}
-	}
+	fwdIdx := e.pendingForwardIdx()
 	if fwdIdx < 0 {
 		return nil
 	}
@@ -7437,16 +7426,7 @@ func (e *Engine) stepEnd() error {
 	endIdx := e.Pointer
 
 	// Find nearest pending forward, stopping at open-paren barriers.
-	fwdIdx := -1
-	for i := endIdx - 1; i >= 0; i-- {
-		if IsOpenParen(e.Tape.Ref(i)) {
-			break
-		}
-		if IsForward(e.Tape.Ref(i)) {
-			fwdIdx = i
-			break
-		}
-	}
+	fwdIdx := e.pendingForwardIdx()
 
 	if fwdIdx < 0 {
 		e.Tape.Remove(endIdx)
@@ -8589,6 +8569,47 @@ func (e *Engine) EffectiveResolved() []Value {
 	return resolved
 }
 
+// resolvedTop is the top k values of the effective resolved stack —
+// EffectiveResolved's last k, or all of it when it holds fewer — for a
+// reader that looks no deeper: a dispatch's match reads at most its
+// word's widest signature down from the top (sigsMaxArgs). With no
+// Forward on the tape nothing is excluded, so the walk down from the
+// pointer stops once it holds k values, or at the group's open: the view
+// costs what the match reads, not the depth of the stack below it (`echo
+// 1 ;` sixteen thousand times was quadratic). A Forward's exclusions are
+// read from every Forward in the group, so with one on the tape the
+// whole view is taken, and its top returned.
+func (e *Engine) resolvedTop(k int) []Value {
+	if e.Tape.hasForward() {
+		all := e.EffectiveResolved()
+		return all[max(len(all)-k, 0):]
+	}
+	top := e.topScratch[:0]
+	for i := e.Pointer - 1; i >= 0 && len(top) < k; i-- {
+		v := e.Tape.Ref(i)
+		if IsOpenParen(v) {
+			break
+		}
+		if IsMark(v) || IsMove(v) {
+			continue
+		}
+		top = append(top, *v)
+	}
+	slices.Reverse(top)
+	e.topScratch = top
+	return top
+}
+
+// sigsMaxArgs is the most arguments any of sigs takes: the deepest a match
+// over them reads the stack.
+func sigsMaxArgs(sigs []Signature) int {
+	n := 0
+	for i := range sigs {
+		n = max(n, sigs[i].TotalArgs())
+	}
+	return n
+}
+
 // isInsidePendingForward returns true if the current pointer is within the
 // collection scope of a pending forward (i.e., another function is waiting
 // to collect this function's result as a forward arg).
@@ -8746,22 +8767,15 @@ func (e *Engine) curryOrStack(funcIdx int, collectedCount int, stackArgCount ...
 // general word-capture mechanism used by def, undef, type, untype,
 // quote, inspect, etc.; see signature.go §1.5 on /q.
 func (e *Engine) hasPendingForwardQuoteArg() bool {
-	for i := e.Pointer - 1; i >= 0; i-- {
-		if IsOpenParen(e.Tape.Ref(i)) {
-			break
-		}
-		if IsForward(e.Tape.Ref(i)) {
-			fwd, _ := AsForward(e.Tape.Ref(i))
-			// Forward args fill from sigArgs[0]; the next forward slot
-			// is at index CollectedArgs.
-			nextIdx := fwd.CollectedArgs
-			if nextIdx < fwd.Sig.TotalArgs() {
-				return fwd.Sig.QuoteArgs != nil && fwd.Sig.QuoteArgs[nextIdx]
-			}
-			break
-		}
+	i := e.pendingForwardIdx()
+	if i < 0 {
+		return false
 	}
-	return false
+	fwd, _ := AsForward(e.Tape.Ref(i))
+	// Forward args fill from sigArgs[0]; the next forward slot is at index
+	// CollectedArgs.
+	nextIdx := fwd.CollectedArgs
+	return nextIdx < fwd.Sig.TotalArgs() && fwd.Sig.QuoteArgs != nil && fwd.Sig.QuoteArgs[nextIdx]
 }
 
 // hasPendingForwardFormArg reports whether the nearest enclosing pending
@@ -8769,20 +8783,13 @@ func (e *Engine) hasPendingForwardQuoteArg() bool {
 // collected as a raw Word (not executed, not coerced to an Atom). Mirrors
 // hasPendingForwardQuoteArg. See design/legacy/MACROS-PHASE1.10.ignore §3.
 func (e *Engine) hasPendingForwardFormArg() bool {
-	for i := e.Pointer - 1; i >= 0; i-- {
-		if IsOpenParen(e.Tape.Ref(i)) {
-			break
-		}
-		if IsForward(e.Tape.Ref(i)) {
-			fwd, _ := AsForward(e.Tape.Ref(i))
-			nextIdx := fwd.CollectedArgs
-			if nextIdx < fwd.Sig.TotalArgs() {
-				return fwd.Sig.FormArgs != nil && fwd.Sig.FormArgs[nextIdx]
-			}
-			break
-		}
+	i := e.pendingForwardIdx()
+	if i < 0 {
+		return false
 	}
-	return false
+	fwd, _ := AsForward(e.Tape.Ref(i))
+	nextIdx := fwd.CollectedArgs
+	return nextIdx < fwd.Sig.TotalArgs() && fwd.Sig.FormArgs != nil && fwd.Sig.FormArgs[nextIdx]
 }
 
 // MatchSignature is the Engine's seat on PlanMatch (collect_plan.go): the
@@ -8804,30 +8811,34 @@ func (e *Engine) MatchSignature(fn *FnDefInfo, w WordInfo, resolved []Value) (*S
 // (err) or let a break/continue out (nil — the run resolves the signal),
 // and the dispatch stops there.
 //
-// resolved is the effective resolved stack the match ran over — re-read
-// when an evaluation replaced an operand, so it holds the values the call
-// takes.
-func (e *Engine) matchForDispatch(fn *FnDefInfo, w WordInfo) (sig *Signature, positions []int, specAt int, resolved []Value, abandon bool, err error) {
-	resolved = e.EffectiveResolved()
+// The match reads the top of the effective resolved stack only, as deep as
+// the word's widest signature (resolvedTop): a call costs the same whatever
+// the stack below it holds.
+func (e *Engine) matchForDispatch(fn *FnDefInfo, w WordInfo) (sig *Signature, positions []int, specAt int, abandon bool, err error) {
+	depth := sigsMaxArgs(fn.Signatures)
+	resolved := e.resolvedTop(depth)
 	e.patternEvalMake, e.patternEvalDid = w.Name == "make", false
 	held := e.beginMatch()
 	sig, positions, specAt = e.matchSignatureDispatching(fn, w, resolved)
 	if sig == nil && fn.HasForwardSigs() && !w.ForceStack && !e.patternEvalAbandoned() && !e.matchRefused {
 		wDeep := w
 		wDeep.ForceStack = true
-		sig, positions, specAt = e.matchSignatureDispatching(fn, wDeep, e.patternResolved(resolved))
+		if e.patternEvalDid {
+			resolved = e.resolvedTop(depth)
+		}
+		sig, positions, specAt = e.matchSignatureDispatching(fn, wDeep, resolved)
 	}
 	refused := e.endMatch(held)
 	if e.patternEvalAbandoned() {
 		err, e.patternEvalErr = e.patternEvalErr, nil
-		return nil, nil, 0, nil, true, err
+		return nil, nil, 0, true, err
 	}
 	// A candidate's test was refused past MaxValueDepth: the signature the
 	// match went on to take, or its no match, is no answer (NUR535).
 	if refused {
-		return nil, nil, 0, nil, true, e.matchRefusedAt(w.Name, e.Pointer)
+		return nil, nil, 0, true, e.matchRefusedAt(w.Name, e.Pointer)
 	}
-	return sig, positions, specAt, e.patternResolved(resolved), false, nil
+	return sig, positions, specAt, false, nil
 }
 
 // matchRefusedAt is the refusal a dispatch's match met (NUR535), placed at
@@ -8849,15 +8860,6 @@ func (e *Engine) beginMatch() (held bool) {
 func (e *Engine) endMatch(held bool) (refused bool) {
 	refused, e.matchRefused = e.matchRefused, held
 	return refused
-}
-
-// patternResolved is resolved, re-read when a pattern operand's evaluation
-// replaced a value on the tape.
-func (e *Engine) patternResolved(resolved []Value) []Value {
-	if e.patternEvalDid {
-		return e.EffectiveResolved()
-	}
-	return resolved
 }
 
 // patternEvalAbandoned reports whether a pattern operand's evaluation during

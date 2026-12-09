@@ -552,9 +552,11 @@ func (r *Registry) PutSubEngine(e *Engine) {
 	e.rrValues = e.rrValues[:0]
 	// The other per-run Value scratch buffers pin the same way: a loop's
 	// re-mark tokens, a paren expansion's span, the matcher's resolved
-	// window, and its exclusion set (exceptions list C2).
+	// window (whole and top), and its exclusion set (exceptions list C2).
 	clear(e.resolvedScratch[:cap(e.resolvedScratch)])
 	e.resolvedScratch = e.resolvedScratch[:0]
+	clear(e.topScratch[:cap(e.topScratch)])
+	e.topScratch = e.topScratch[:0]
 	clear(e.excludeScratch)
 	// The plan walk's viable-set buffers hold the last walks' signatures.
 	for i := range e.viableBufs {
