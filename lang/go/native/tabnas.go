@@ -265,14 +265,11 @@ func (w *valueWalk) fromXml(v any) Value {
 	}
 	tag, _ := m["name"].(string)
 	attr := NewOrderedMap()
-	if am, ok := m["attributes"].(map[string]any); ok {
-		keys := make([]string, 0, len(am))
-		for k := range am {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys) // tabnas hands back an unordered map; sort for determinism
-		for _, k := range keys {
-			attr.Set(k, NewString(fmt.Sprintf("%v", am[k])))
+	if am, ok := m["attributes"].(*tabnasjsonic.OrderedMap); ok {
+		// In document order, as tabnas/xml hands them back: the order an
+		// embedded `<tag …>` literal keeps (parser/go/xml_literal.go).
+		for _, k := range am.Keys {
+			attr.Set(k, NewString(fmt.Sprintf("%v", am.Vals[k])))
 		}
 	}
 	var cren []Value

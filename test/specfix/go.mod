@@ -19,9 +19,9 @@ require (
 
 require (
 	github.com/cockroachdb/apd/v3 v3.2.3 // indirect
-	github.com/tabnas/json/go v0.5.2 // indirect
-	github.com/tabnas/jsonic/go v0.6.2 // indirect
-	github.com/tabnas/parser/go v0.8.3 // indirect
+	github.com/tabnas/json/go v0.5.21 // indirect
+	github.com/tabnas/jsonic/go v0.7.12 // indirect
+	github.com/tabnas/parser/go v0.12.22 // indirect
 )
 
 replace github.com/boru-lang/boru/core/go => ../../core/go

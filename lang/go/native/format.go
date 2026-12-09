@@ -139,16 +139,16 @@ type JsonicFormat struct {
 }
 
 func (f *JsonicFormat) Decode(content string) ([]Value, error) {
-	var j *jsonic.Jsonic
+	j := parser.SafeMake()
 	if f.Resolver != nil {
-		// Constructed directly: tabnas/parser v0.8.0's instance counter is
-		// atomic and Make is documented concurrent-safe, so this no longer
-		// needs to be funnelled through a locking wrapper (ADR-014).
-		j = multisource.MakeJsonic(multisource.MultiSourceOptions{
-			Resolver: f.Resolver,
-		})
-	} else {
-		j = parser.SafeMake()
+		// The multisource plugin installs on a parser its host builds (it
+		// has no constructor of its own since tabnas/multisource v0.7): the
+		// same default instance, with the plugin resolving @"path" through
+		// f.Resolver. Make is documented concurrent-safe, so this needs no
+		// locking wrapper (ADR-014).
+		if err := j.Use(multisource.MultiSource, map[string]any{"resolver": f.Resolver}); err != nil { //covergate:allow native handler defensive error-propagation / same-assertion guard (§native)
+			return nil, fmt.Errorf("invalid jsonic: %w", err)
+		}
 	}
 	result, err := j.Parse(content)
 	if err != nil {

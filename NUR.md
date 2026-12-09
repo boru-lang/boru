@@ -264,6 +264,7 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR552](#nur552) | A flexible container takes a write of itself, where a store refuses one: `def m (flex {a:1}) m set 'self' m drop` leaves `m` holding itself (`size m` is 2), while a store written into itself is refused with `store_cycle` (NUR527's fix) | closing NUR535, which left the choice to the maintainer (2026-12-05), against the CLI |
 | [NUR553](#nur553) | Whether a test is refused at the depth bound turns on how much it reads and in what order, not on what its answer needs: `{a:1 b:d} is Type` answers `false` and `{a:d b:1} is Type` raises `evaluation_limit`, `d` nested past the bound; `f x 1` raises though `1` is no String and the signature whose parameter it cannot read needs one; `x is [:Any]` raises though every list is one | closing NUR535, whose What remains listed them (2026-12-05), against the CLI |
 | [NUR555](#nur555) | A body a Behavior runs that the nesting count refuses answers as if it had run, where a canon body's refusal goes up: ten thousand calls deep, `5 is Pos` over a `fnpred` answers `false`, `size` of a refined list whose `behave size` body answers 42 answers the list's own size, a `behave unify` body's unification fails, and `if` over a value whose `behave truthy` body answers `false` takes the cascade's reading | fixing NUR551: asking which other bodies the count's refusal reaches (2026-12-05), against the CLI |
+| [NUR556](#nur556) | Two yaml parses at once race on the one parser instance `tabnas/yaml` shares, where every other format kind parses concurrently: its plugin keeps a parse's working state where every parse on the instance reads it, so `parse yaml` on two `lang` instances on two goroutines read and write each other's anchors, pending tokens and source position (349 race reports against the bare v0.5.34; 4 wrong values in 400 parses against v0.5.2) | the tabnas upgrade: each format kind parsed on eight goroutines at once under the race detector (2026-12-09), against the CLI and the bare dependency |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -8501,3 +8502,48 @@ predicate's and the unify body's on the unify chain, which reads the
 refusal in `UnifyError.Err`; the size and truthy bodies' through a strict
 path that `size` and `if` lack today (a `Sizer` has no error, and
 `CoerceBoolean` is total).
+
+## NUR556 — two yaml parses at once race on one parser instance {#nur556}
+
+**Status:** Pending · **Recorded:** 2026-12-09 · measured on the CLI (lang/go) and on `tabnas/yaml/go` alone · silent (a data race: a parse reads another's state)
+
+**Rule:** one `lang` instance per goroutine is safe — the concurrency
+paragraph of `lang`'s package documentation, held by
+`TestOneInstancePerGoroutine`. Each format kind but one keeps it:
+`TestTabnasKindsParseConcurrently` and `TestTabnasKindsRefuseConcurrently`
+(`lang/go/native/tabnas_concurrency_test.go`) parse each on eight
+goroutines at once, and hold every parse to the answer a parse alone
+gives.
+
+**Divergence:** yaml. The `yaml` kind (`lang/go/native/tabnas.go`) calls
+`tabnasyaml.Parse`, which reuses one parser instance for the whole
+process, and the `Yaml` plugin keeps a parse's working state in variables
+its closures share: the anchors, the pending tokens, the tag handles, the
+flow scan, the stream documents and the source tracker. It resets them on
+the first call of each parse, so two parses at once reset and write each
+other's state. Against the bare dependency, eight goroutines parsing one
+document fifty times each:
+
+- v0.5.34, the version boru consumes: 349 race reports;
+- v0.5.2, the version before: 75 reports, and 4 of the 400 parses gave a
+  value other than the document's.
+
+`tabnas/ini` had the same defect through v0.5.2, there a fatal
+`concurrent map writes` that ended the process; v0.5.24 holds its
+per-parse state on the parse's context, and boru consumes it. The yaml
+kind is left out of the two concurrency tests until this is resolved.
+
+The langspec corpus, which runs its files in parallel, has met both.
+On the old pins:
+
+- a CI shard ended with ini's `concurrent map writes`, two `parse ini`
+  rows running at once (2026-12-09);
+- a local run once answered `none` for `module-parselang.tsv` row 75,
+  `(parse yaml 'greeting: hello') get 'greeting'`. That is the kind of
+  wrong value this race gives, and the row passes when run alone.
+
+**Owner:** upstream (ADR-014). The fix is the one ini made: the per-parse
+state held on the parse's context, not in the plugin. A parser instance
+per parse is no workaround: one costs about 3.3 ms to build against about
+28 µs to parse a short document. Resolved by consuming the fixed release,
+when the yaml kind joins the two concurrency tests.

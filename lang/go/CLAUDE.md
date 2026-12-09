@@ -248,8 +248,8 @@ normally using the cached modules.
 
 ## Jsonic Token Usage
 
-boru uses `github.com/tabnas/jsonic/go` (v0.6.2, over
-`github.com/tabnas/parser/go` v0.8.3) for all tokenization and
+boru uses `github.com/tabnas/jsonic/go` (v0.7.12, over
+`github.com/tabnas/parser/go` v0.12.22) for all tokenization and
 structural parsing. (This replaced the legacy `github.com/jsonicjs/jsonic/go`
 v0.1.6 — the tabnas family is an API-compatible superset port; the swap
 removed the jsonicjs dependency entirely.) Defects in it are fixed
@@ -284,6 +284,11 @@ were removed — jsonic is the sole parsing path.) Key jsonic integration:
   onto its OWN `r.Node`, or the fold is dropped. Dotchain additionally pushes
   one segment per `val.Close` (not an `R:"dotchain"` self-loop) so `r.Child`
   tracks the latest segment.
+- **Quote enders**: the tabnas lexer ends unquoted text at whitespace,
+  fixed tokens and comment starters only — `a"b` is one text token there.
+  boru names `'` and `"` as enders (`Options.Ender`, `quoteEnders` in
+  `parser/go/grammar.go`), so `a's'` is the word `a` and the string `s`;
+  `LexTokens` passes the same option.
 - **Custom tokens**: `(`, `)`, `.`, `;`, `` ` ``, `${` are registered via
   `j.Token()` so jsonic lexes them as separate fixed tokens even when
   adjacent to text.

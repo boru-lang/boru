@@ -70,7 +70,9 @@ Implementation landed in Increment 4 (`parse xml` alignment):
 - the tabnas `parse xml` handler now converts its `{name, attributes,
   children}` output into a `Node/Xml` element via `tabnasXmlToValue`
   rather than a generic Map — text children stay Strings, element
-  children recurse, attributes sort for determinism
+  children recurse, attributes keep the document's order, as a literal's
+  do (they were sorted while tabnas/xml handed them back unordered;
+  v0.7 hands them back in order)
   (`lang/go/modules/parselang.go`; `Returns` is now `TXml`; doc updated in
   `docs_parselang.go`). `NewXmlElement` re-exported in `native/aliases.go`.
 - `DeepEqual` gained an XML branch routing to `xmlElementsEqual`
