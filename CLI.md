@@ -135,8 +135,10 @@ runaway sooner. See `design/legacy/TAPE-DATA-STRUCTURE.10.ignore`.
 word a group takes a fresh count for each group, so a program can run
 many times past it. `run:steps` counts every step of the run, in every
 scope and on every goroutine the run forks, and nothing restarts it but
-the next run; past it the run ends with `[boru/evaluation_limit]`. To
-bound a script you did not write, set `run:steps`.
+the next run; past it the run ends with `[boru/evaluation_limit]`. The
+pre-flight check is not part of the run, and a check the program asks
+for (`Vm.check`) is. To bound a script you did not write, set
+`run:steps`.
 
 
 ## Language execution

@@ -709,7 +709,9 @@ registry, and the HOWTO is corrected.
   `Options.Run.Steps` in `lang`, `--options run:steps:N` on the command
   line. The count is the nesting count's, so a registry nested in the run
   and a goroutine the run forks charge it, and a trap cannot go on past
-  it; a check pass has a budget of its own and charges nothing to it.
+  it. The host's check pass has a budget of its own and charges nothing
+  to it; a check the program starts (`Vm.check`) is the program's work,
+  and is charged.
 - **Depth**: the guard of §6.2. In the kernel it is
   `Registry.SetRunDepthLimit` and `SetEvalStackLimit`; with the budget it
   became an option, `Options.Run.Depth` and `Options.Run.Stack`

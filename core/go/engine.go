@@ -1275,7 +1275,8 @@ func (e *Engine) run(prefix, input []Value) (result []Value, runErr error) {
 	defer nesting.leaveRun()
 	// The run's steps are charged to the meter the count holds, if the host
 	// bounds a run (runMeter): the outermost run started it, and every run
-	// nested in that one, on any engine, charges the same one.
+	// nested in that one, on any engine, charges the same one — a check pass
+	// the program starts among them, which is the program's work.
 	outerMeter := e.meter
 	e.meter = nesting.meter.Load()
 	defer func() { e.meter = outerMeter }()
@@ -1697,10 +1698,16 @@ func (e *Engine) resolveOrphanedForwards() error {
 			return err
 		}
 
-		// Retry from the current pointer position.
-		for step := 0; step < 100; step++ {
-			if e.Pointer >= e.Tape.Len() {
-				break
+		// Step on from the pointer to the end of the tape. The call resolved
+		// here is the program's, and so is the body it splices: each step is
+		// metered as the main loop meters one, against the scope's step
+		// limit and charged to the run's count (tick), and a body runs as
+		// long as those allow. A fixed count of steps here charged nothing,
+		// and cut a longer body off part-way, so the drain then blamed the
+		// frame's open paren for the close the loop never reached.
+		for e.Pointer < e.Tape.Len() {
+			if !e.scopeLeft(e.stepLimit) || !e.tick() {
+				return e.evalLimitError(e.stepLimit)
 			}
 			val := e.Tape.At(e.Pointer)
 			// Line-coverage seam (coverage.go): this forward-retry loop steps

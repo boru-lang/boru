@@ -10,8 +10,10 @@ import (
 // do: rmburn runs a body of rmSteps literals on a sub-engine of its own — a
 // scope of its own, as a `do` body or a callback is — and rmtrap does the
 // same and swallows the body's error, as `do` traps one. rmfork and rmnest
-// run the body on a fork of the registry, as `await` and a timer do. rmone
-// is 1, and rmprobe leaves the meter its run is charged to in *meterSeen.
+// run the body on a fork of the registry, as `await` and a timer do, and
+// rmcheck runs it as a check pass on a registry nested in the run, as
+// Vm.check does, which reports what it finds as data. rmone is 1, and
+// rmprobe leaves the meter its run is charged to in *meterSeen.
 func meterReg(t *testing.T, meterSeen **runMeter) *Registry {
 	t.Helper()
 	body := func(reg *Registry) error {
@@ -40,6 +42,12 @@ func meterReg(t *testing.T, meterSeen **runMeter) *Registry {
 		}))
 		r.RegisterNativeFunc(word("rmnest", func(_ []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
 			return nil, body(reg.ForkNested())
+		}))
+		r.RegisterNativeFunc(word("rmcheck", func(_ []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
+			sub := reg.ForkNested()
+			defer sub.Check.Begin()()
+			_ = body(sub)
+			return nil, nil
 		}))
 		r.RegisterNativeFunc(NativeFunc{Name: "rmone", Signatures: []Signature{{
 			Args: []*Type{},
@@ -153,8 +161,9 @@ func TestRunStepLimitChargesForks(t *testing.T) {
 	wantRunLimit(t, err, 2000)
 }
 
-// A check pass is not a run of the program: it has a step budget of its
-// own, and starts no meter. A run of the program with a limit set does.
+// A check pass the host runs is not a run of the program: it has a step
+// budget of its own, and starts no meter. A run of the program with a
+// limit set does.
 func TestRunStepLimitExemptsTheCheckPass(t *testing.T) {
 	var seen *runMeter
 	r := meterReg(t, &seen)
@@ -173,9 +182,50 @@ func TestRunStepLimitExemptsTheCheckPass(t *testing.T) {
 	}
 }
 
+// A check pass the program starts is the program's work, and the run's
+// count sees it: each body the check runs is charged to the run that asked
+// for it. Exempt, a check would cost the run the few steps of its call and
+// spend up to its own budget uncharged, and a loop of them would run as
+// long as it liked under any limit. Three checks of a body fit in 2,000
+// steps; ten do not, though the check swallows its own refusal — the
+// program's next step is past the limit too.
+func TestRunStepLimitChargesACheckTheProgramStarts(t *testing.T) {
+	var seen *runMeter
+	r := meterReg(t, &seen)
+	r.SetRunStepLimit(2000)
+	if _, err := NewTop(r).Run(times(3, "rmcheck")); err != nil {
+		t.Fatalf("three checks fit in the run's limit: %v", err)
+	}
+	_, err := NewTop(r).Run(times(10, "rmcheck"))
+	wantRunLimit(t, err, 2000)
+}
+
+// A call that completes at the end of the input — a usurped call, whose
+// arguments never all came — runs its body there, on a loop of its own:
+// the body is the program's, and its steps are charged to the run. The
+// body here is some 300 steps after a run of 20: inside a limit of 1,000,
+// and past one of 100.
+func TestRunStepLimitChargesALateCall(t *testing.T) {
+	expr := "run def un fn( _ Any Any [ 5 " + strings.Repeat("negq/s ", 150) + "] ) ; un/u negq/uv"
+	for _, c := range []struct {
+		limit int
+		want  string
+	}{
+		{1000, "5"},
+		{100, "ERROR:evaluation_limit"},
+	} {
+		r := coreSpecRegistry(t)
+		r.SetRunStepLimit(c.limit)
+		if got := evalCoreSpec(t, r, expr); got != c.want {
+			t.Errorf("a late call under a run limit of %d: got %s, want %s", c.limit, got, c.want)
+		}
+	}
+}
+
 // The run's limit holds at each place the engine takes a step: an argument
-// group stepped off the main loop, a sealed literal, and a group's re-run
-// at its close, which had no limit of its own until the meter came.
+// group stepped off the main loop, a sealed literal, a group's re-run at
+// its close, and the steps after a call completed at the end of the input
+// — the last two of which had no limit of their own until the meter came.
 func TestRunStepLimitAtEachStepSite(t *testing.T) {
 	spent := func() *runMeter {
 		m := &runMeter{limit: 3}
@@ -202,6 +252,23 @@ func TestRunStepLimitAtEachStepSite(t *testing.T) {
 	e = w8scpEng(t, []Value{NewOpenParen(), w8scpFwd("cadd", 2), NewInteger(9), NewCloseParen()}, 3)
 	e.stepLimit, e.stepsTaken = 5, 5
 	if be, ok := e.stepCloseParen(true, false).(*BoruError); !ok || be.Code != "evaluation_limit" ||
+		!strings.Contains(be.Detail, "the step limit of 5") {
+		t.Fatalf("err = %v, want the scope's evaluation_limit", be)
+	}
+
+	// The steps after a call completed at the end of the input, and those
+	// are bounded by the scope's limit too.
+	late := func() *Engine {
+		e := NewTop(covRegistry(t, nil))
+		e.Tape = NewTape([]Value{NewInteger(9), NewForward(ForwardInfo{FuncName: "cadd", FuncIndex: 0})}, StackHeadroom)
+		return e
+	}
+	e = late()
+	e.meter = spent()
+	wantRunLimit(t, e.resolveOrphanedForwards(), 3)
+	e = late()
+	e.stepLimit, e.stepsTaken = 5, 5
+	if be, ok := e.resolveOrphanedForwards().(*BoruError); !ok || be.Code != "evaluation_limit" ||
 		!strings.Contains(be.Detail, "the step limit of 5") {
 		t.Fatalf("err = %v, want the scope's evaluation_limit", be)
 	}
