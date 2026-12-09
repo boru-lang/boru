@@ -35,7 +35,7 @@ type LexToken struct {
 // (TestLexTokensUnterminatedBacktickIsNotALexError). A front end must not read
 // ok==true as "every construct is well formed".
 func LexTokens(src string) ([]LexToken, bool) {
-	j := SafeMake(jsonic.Options{})
+	j := SafeMake(jsonic.Options{Ender: quoteEnders})
 	t, _ := setupBaseTokens(j, loadDeclGrammar())
 	setupTemplateLiteralMatcher(j, t)
 	setupStringEscapeMatcher(j)

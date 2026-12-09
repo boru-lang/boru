@@ -246,6 +246,7 @@ func newBoruParser() *jsonic.Jsonic {
 		List:  &jsonic.ListOptions{Pair: boolPtr(true), Child: boolPtr(true)},
 		Map:   &jsonic.MapOptions{Child: boolPtr(true)},
 		Value: &jsonic.ValueOptions{Lex: boolPtr(false)},
+		Ender: quoteEnders,
 		// The library's own error rendering is silenced at the source:
 		// parse failures are translated into boru syntax_errors
 		// (translateParseError), so the always-on ANSI palette, the

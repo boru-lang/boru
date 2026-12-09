@@ -95,6 +95,15 @@ type parserTokens struct {
 	XML jsonic.Tin // embedded XML literal <tag>…</tag> (matcher-produced)
 }
 
+// quoteEnders are the quotes that end an unquoted token: `a's'` is the
+// word a and the string 's', with no space between (parser/spec
+// parse.tsv, "quote boundaries"). The tabnas lexer ends text at
+// whitespace, fixed tokens and comment starters only — `a"b` is one
+// text token there, as in its TypeScript port — and a grammar that
+// wants a quote to end text names it as an ender. These are jsonic's
+// string chars once setupBaseTokens has taken the backtick out.
+var quoteEnders = []string{"'", `"`}
+
 // setupBaseTokens registers the boru token table from the declarative
 // grammar artifact (grammar.json — fixed tokens with their source
 // text, matcher-produced tokens by name; `<` / `>` are general-purpose

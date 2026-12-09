@@ -821,7 +821,11 @@ moving data across the bridge.
   byte (1.0 MB of source: 564 ms, 337 MB). That is fine for command
   lines and wrong for data, and the answer for data is §4.4 — bind it,
   do not parse it. Parser throughput itself is tabnas's and is not on
-  this plan's critical path (ADR-014: upstream first).
+  this plan's critical path (ADR-014: upstream first). Since the
+  `tabnas` upgrade a small program's parse costs about 34 µs, against
+  18 before. tabnas now builds its index of each rule's alternates on
+  every parse, a quarter of the parse's CPU; keeping the index on the
+  parser instance is a change for upstream.
 
 ---
 
@@ -876,11 +880,24 @@ versions. In the order the plan takes them:
    through `x/crypto`, and nothing imports it), and `creack/pty` stays
    in `lang`, because a test of the terminal words imports it — it
    leaves with them when `praxis/go` is cut.
-2. **Its own change:** the tabnas family the parser stands on —
-   `jsonic` v0.6.2 → v0.7.12, `parser` v0.8.3 → v0.12.21, `json`
-   v0.5.2 → v0.5.20. The parser module is gated at 100% coverage with a
-   full corpus, which is the judge; parse throughput is measured before
-   and after.
+2. **Its own change (done, `tabnas`):** the tabnas family the parser
+   stands on — `jsonic` v0.6.2 → v0.7.12, `parser` v0.8.3 → v0.12.22,
+   `json` v0.5.2 → v0.5.21 — and the format family with it, each at its
+   newest: `ini` v0.5.24, `yaml` v0.5.34, `toml` v0.5.23, `xml`
+   v0.7.20, `markdown` v0.7.15, `multisource` v0.7.0 and the rest. It
+   was brought forward for two defects in the old pins. Two `ini` parses
+   at once ended the process. A 1 KB markdown document took 67 s and
+   21 GB; a 23 KB one now takes about 55 ms. The parser corpus and its
+   100% coverage were the judge; one grammar option keeps a quote ending
+   a word (`Options.Ender`). Throughput:
+   - a megabyte source parses at 2.27–2.46 MB/s, against 2.04–2.49
+     before;
+   - a small program's parse costs about 1.9× (18 µs → 34 µs), because
+     tabnas builds its alternate index on every parse (§7);
+   - the format kinds parse 11–28% slower and xml 67% slower, toml 35%
+     faster.
+
+   One defect stays upstream: two yaml parses at once race (NUR556).
 3. **With their modules:** `modernc.org/sqlite` v1.46.1 → v1.64.0 as
    `praxis/sqlite` is cut; the voxgig family (`aontu` v0.1.6 → v0.76.3,
    `struct` v0.1.2 → v0.3.1, `model`, `udk`), whose version distance
@@ -1007,7 +1024,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 
 | | Change | Done when |
 |---|---|---|
-| `tabnas` | tabnas upgrade under the parser | corpus and coverage gate green; throughput not worse |
+| `tabnas` | tabnas upgrade under the parser, and the format kinds with it (done) | corpus and coverage gate green; throughput not worse |
 | `updates` | Update automation; scheduled vulnerability run | first grouped PR opened by the bot |
 | `release-tools` | Release machinery (§10) | a dry run prints fifteen modules; the library lane passes against a local proxy |
 | `release` | Cut the release | on a go-ahead |

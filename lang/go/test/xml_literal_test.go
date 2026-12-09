@@ -125,6 +125,10 @@ func TestXmlParseAlignment(t *testing.T) {
 		{`parse xml '<r><a>1</a></r>'`, "<r><a>1</a></r>"},
 		// a parsed element and the equivalent literal are deeply equal.
 		{`(parse xml '<a x="1"><b/></a>') deq <a x="1"><b/></a>`, "true"},
+		// attributes keep the document's order, as a literal's do.
+		{`parse xml '<a z="1" y="2"><b q="3" p="4"/></a>'`, `<a z="1" y="2"><b q="3" p="4"/></a>`},
+		{`<a z="1" y="2"><b q="3" p="4"/></a>`, `<a z="1" y="2"><b q="3" p="4"/></a>`},
+		{`(parse xml '<a z="1" y="2"><b q="3" p="4"/></a>') deq <a z="1" y="2"><b q="3" p="4"/></a>`, "true"},
 	}
 	for _, c := range cases {
 		a, err := lang.New()
