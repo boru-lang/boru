@@ -262,9 +262,9 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR548](#nur548) | A source nested to the parser's bound costs far more than its size: each XML `${…}` hole is parsed on a parser of its own, held while the holes inside it parse — 5,000 nested holes, 50 KB of source, allocate 553 MB and take 2.1 s — and an error inside nested interpolations is wrapped once a level, each wrapper built from the text inside it: 20,000 nested backtick templates (60 KB) are refused after 3.1 GB and 2 s, with a 320 KB message | bounding an XML literal's nesting (NUR547): measuring what the bound admits (2026-12-04), against parser/go |
 | [NUR549](#nur549) | parser/ts does not bound an XML literal's nesting: parser/go takes 10,000 nested elements and refuses the next with `evaluation_limit`, where parser/ts fails between 3,000 and 3,200 with a `syntax_error` on the next tag name — its scan recursion overruns Node's stack — after time quadratic in the depth (7 s at 10,000); no corpus row is that deep | the same measuring (2026-12-04), parser/go against parser/ts on Node 22 |
 | [NUR550](#nur550) | `Fmt.render` answers a string past the cap on a word's string result: it pads each line it breaks with its doc's indent, up to 64 KiB a line, and an `indent` doc's `by` is any integer, so a doc of 4,501 hard lines under `by:65536` answers 295 MB (1.1 GB of memory), where `StringUtil.repeat` refuses a result past 256 MiB | bounding the formatter's work (NUR535): measuring the doc renderer beside it (2026-12-04), against the CLI |
-| [NUR551](#nur551) | A canon body that the nesting guard refuses is shown as its failure's text, where one refused at the depth bound is refused: with 12,000 types, each of whose `behave canon/q` body renders the value inside it, `canon` of the outermost answers 20,351 characters — 9,999 `<`, then `<T canon-error: [boru/evaluation_limit]: evaluation nested too deeply — …>` with the guard's hint, then 9,999 `>` | the sweep of every word over a value nested past the bound (NUR535): settling a chain of `behave` bodies (2026-12-05), against the CLI |
 | [NUR552](#nur552) | A flexible container takes a write of itself, where a store refuses one: `def m (flex {a:1}) m set 'self' m drop` leaves `m` holding itself (`size m` is 2), while a store written into itself is refused with `store_cycle` (NUR527's fix) | closing NUR535, which left the choice to the maintainer (2026-12-05), against the CLI |
 | [NUR553](#nur553) | Whether a test is refused at the depth bound turns on how much it reads and in what order, not on what its answer needs: `{a:1 b:d} is Type` answers `false` and `{a:d b:1} is Type` raises `evaluation_limit`, `d` nested past the bound; `f x 1` raises though `1` is no String and the signature whose parameter it cannot read needs one; `x is [:Any]` raises though every list is one | closing NUR535, whose What remains listed them (2026-12-05), against the CLI |
+| [NUR555](#nur555) | A body a Behavior runs that the nesting count refuses answers as if it had run, where a canon body's refusal goes up: ten thousand calls deep, `5 is Pos` over a `fnpred` answers `false`, `size` of a refined list whose `behave size` body answers 42 answers the list's own size, a `behave unify` body's unification fails, and `if` over a value whose `behave truthy` body answers `false` takes the cascade's reading | fixing NUR551: asking which other bodies the count's refusal reaches (2026-12-05), against the CLI |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -8399,54 +8399,6 @@ to choose; the first bounds a wide doc as well.
 
 ---
 
-## NUR551 — a canon body that the nesting guard refuses is shown as its failure's text {#nur551}
-
-**Status:** Pending · **Recorded:** 2026-12-05 · measured on the CLI (lang/go) · silent (a string made of an error's text, where the program is owed the error)
-
-**Rule:** a word whose answer is a walk takes the strict form, and a
-refusal at a limit goes up as it is: an answer made up at the limit is
-not the program's (NUR535). A canon body refused at the depth bound is
-refused with the walk (`core.StrictFormatter`); the nesting guard's
-refusal (NUR528) is a limit of the same kind, with the same code.
-
-**Divergence:** a `behave canon/q` body whose run the nesting guard
-refuses is shown as its failure, as a body's own failure is
-(`userBehavior.FormatStrict`, `lang/go/native/native_behave.go`), and
-the walk goes on with that text. With a chain of types, each of whose
-canon body renders the value inside it:
-
-```
-def prev 1
-for 12000 [
-  def T (refine Map)
-  behave canon/q (fn [[a:T] [String] [`<${canon (a get "inner")}>`]])
-  def v:T {inner: prev}
-  def prev v
-]
-size (canon prev)     → 20351   (the same at 40,000 types)
-canon prev            → 9,999 `<`, then
-                        <T canon-error: [boru/evaluation_limit]: evaluation nested too deeply — a body, a literal or an argument group inside another, past what the host gives it (unbounded recursion?)
-                          -- source position unknown
-                          = check for a recursion that never ends; …>
-                        then 9,999 `>`
-```
-
-The program ends normally, and `canon`, `print` and an interpolation hole
-each answer the text, the guard's message and hint inside it. A canon
-body over a value nested past the depth bound is refused instead: with
-`def D (refine List) behave canon/q (fn [[a:D] [String] [canon [a]]])`
-and `d:D` holding a list nested 10,001 deep, `canon d` raises
-`evaluation_limit` (`lang/go/native/behave_depth_test.go`). No row pins
-the chain.
-
-**Proposed verdict:** resolve by fix — `FormatStrict` hands up the
-guard's refusal as it hands up the depth refusal. The guard knows its
-refusal by identity (`refusalIn`, `core/go/evalstack.go`), so core
-exports that test and the Behavior asks it; a body's own failure stays
-text.
-
----
-
 ## NUR552 — a flexible container takes a write of itself, where a store refuses one {#nur552}
 
 **Status:** Pending · **Recorded:** 2026-12-05 · measured on the CLI (lang/go) · uniformity (one container refuses the write another takes)
@@ -8532,3 +8484,66 @@ nothing it read settles the answer. A signature with a parameter it
 cannot read is refused only where its other tests pass — in the plan's
 match, at the arrival of a parked word's value and in the engine's
 probes. The prepass rebuilds only what the unification reads.
+
+---
+
+## NUR555 — a body a Behavior runs that the nesting count refuses answers as if it had run {#nur555}
+
+**Status:** Pending · **Recorded:** 2026-12-05 · measured on the CLI (lang/go) · silent (an answer the body did not give, where the program is owed the refusal)
+
+**Rule:** a refusal at a limit goes up as it is: an answer made up at the
+limit is not the program's (NUR535). The nesting count's refusal of a
+canon body refuses the walk that ran it (NUR551, resolved), and its
+refusal of a `behave compare` body refuses the comparison.
+
+**Divergence:** four other bodies a Behavior runs take the count's
+refusal for the body's own failure, and the word answers as if no body
+were installed, or as if it had said no. Each probe asks its test in a
+function nested ten thousand calls deep, under a `do` that traps the
+count's refusal of the call itself:
+
+```
+def f fn [[n:Integer] [Any] [ if TEST [ do [f (n add 1)] ] [ [n ANSWER] ] ]]
+f 0
+```
+
+A body that runs at every level, or is refused, ends in the count's
+refusal; an answer that is not the body's ends the recursion at `n`
+9,999, the same on the build before NUR551's fix.
+
+- **A predicate type's membership.** With `def Pos fnpred n:Integer [if
+  (n gt 0) [n] [None]]` and the test `5 is Pos`, `f 0` answers `[9999
+  false]`: `PredicateUnifier.matchU` (`core/go/unify_predicate.go`) stops
+  the chain on the depth refusal and answers `err == nil && matched` on
+  any other error.
+- **A `behave size` body.** With `def S (refine List) behave size/q (fn
+  [[xs:S] [Integer] [a drop 42]])`, `def s:S [1 2]` and the test `(size
+  s) eq 42`, `f 0` answers `[9999 2]`, the list's own size:
+  `userBehavior.Size` (`lang/go/native/native_behave.go`) falls to the
+  size beneath on any error.
+- **A `behave unify` body.** With `def Item (refine Integer) behave
+  unify/q (fn [[a:Item b:Item] [Any] [a b add]])`, `def x:Item 3` and
+  `def y:Item 4`, `x unify y` answers `7 true`, and ten thousand calls
+  deep `'~unify-fail' false`: the body's error rides the failure
+  (`UnifyError.Err`), and `UnifyError.refused` (`core/go/unify_error.go`)
+  reads only the depth refusal there.
+- **A `behave truthy` body.** With `def B (refine Map) behave truthy/q
+  (fn [[x:B] [Boolean] [a drop false]])` and `def b:B {a:1}`, `if b`
+  takes its second branch; refused, it takes the first, the cascade's
+  reading of a map that is not empty (`truthinessOf`,
+  `core/go/truthy.go`, falls to the cascade on any error). With the
+  branches swapped, `f 0` answers 9999.
+
+By reading, an `eq` or `deq` body does the same: an error that is not the
+depth refusal declines (`core/go/exactequal_capability.go`,
+`core/go/deepequal_capability.go`), and the kernel's equality answers; a
+value whose `eq` slot runs is not made from boru source today. A body of
+constants alone runs without the engine and never meets the count. No
+row pins any of these: the corpus does not reach the count.
+
+**Proposed verdict:** resolve by fix — each body hands the count's
+refusal up as the canon body does (`Registry.NestingRefusal`): the
+predicate's and the unify body's on the unify chain, which reads the
+refusal in `UnifyError.Err`; the size and truthy bodies' through a strict
+path that `size` and `if` lack today (a `Sizer` has no error, and
+`CoerceBoolean` is total).

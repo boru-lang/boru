@@ -143,8 +143,10 @@ const DefaultRunDepthLimit = 10000
 type evalStack struct {
 	held, limit   int // estimated Go stack, bytes
 	runs, maxRuns int
-	// refused is the refusal the count last gave, while runs are still in
-	// progress: what lets the way out know it again (refusalIn).
+	// refused is the refusal the count last gave, from the run it was given
+	// in until the count's next outermost run begins: what lets the way out
+	// know it again (refusalIn), and code the last run handed it to
+	// (NestingRefusal).
 	refused *BoruError
 	// imports are the file imports in progress, outermost first, and
 	// sandboxes is how many sandboxes are, one inside another. The language
@@ -179,23 +181,27 @@ func (s *evalStack) leave(cost int) { s.held -= cost }
 
 // enterRun counts one more run and charges its stack, and reports whether
 // both fit; a refused run is neither counted nor charged. Pair every true
-// with a leaveRun.
+// with a leaveRun. An outermost run forgets the refusal an earlier one
+// left: it has nothing left to travel through, and an error the program
+// raises again is its own.
 func (s *evalStack) enterRun() bool {
 	if s.runs+s.runsUnder() >= s.maxRuns || !s.enter(runStackCost) {
 		return false
+	}
+	if s.runs == 0 {
+		s.refused = nil
 	}
 	s.runs++
 	return true
 }
 
 // leaveRun gives back what the matching enterRun took. The last run out
-// forgets the refusal: nothing is left for it to travel through.
+// keeps the refusal it ends with, for the code it hands the error to: a
+// Behavior that ran a body as that run, and must tell the refusal from the
+// body's own failure (NestingRefusal).
 func (s *evalStack) leaveRun() {
 	s.runs--
 	s.leave(runStackCost)
-	if s.runs == 0 {
-		s.refused = nil
-	}
 }
 
 // refusalIn is the count's own refusal when err is it, or wraps it, and nil
@@ -228,6 +234,23 @@ func (s *evalStack) refusalIn(err error) *BoruError {
 		err = w.Unwrap()
 	}
 	return nil
+}
+
+// NestingRefusal is the refusal of r's nesting count when err is it, or
+// wraps it, and nil for every other error — refusalIn, for code above this
+// package that runs a body on r and must tell the count's refusal from the
+// body's own failure: a Behavior that renders a value by running a body
+// hands the refusal up, where it shows a failure as text (StrictFormatter,
+// NUR551). It is known by identity, from the run that gave it until the
+// count's next outermost run begins: the body may have been that outermost
+// run — a value rendered from outside any run — and its refusal is still
+// the count's when the body's run hands it back. It reads r and writes
+// nothing; a nil registry, or one that has not counted, has no refusal.
+func (r *Registry) NestingRefusal(err error) *BoruError {
+	if r == nil || r.evalStack == nil {
+		return nil
+	}
+	return r.evalStack.refusalIn(err)
 }
 
 // unwrapped is err, or the count's refusal when err wraps it.

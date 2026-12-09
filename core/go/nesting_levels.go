@@ -181,8 +181,8 @@ func (r *Registry) LeaveSandbox() {
 // everything that nested, and travels out the same way: a hundred imports
 // deep, each import on the way would put its file's name before it. The
 // count's refusal is handed on as it was raised (refusalIn), and this one is
-// the count's — until the runs in progress have ended, or the count gives
-// another. It is still an ordinary error: a `do` on the way traps it.
+// the count's — until the count's next outermost run begins, or the count
+// gives another. It is still an ordinary error: a `do` on the way traps it.
 //
 // With no run in progress there is nothing for a refusal to travel out
 // through, and none is recorded.

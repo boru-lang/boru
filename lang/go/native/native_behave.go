@@ -600,9 +600,13 @@ func (u *userBehavior) Format(v Value) string {
 
 // FormatStrict is Format for a walk that renders the value
 // (core.StrictFormatter): the same text, but where the canon body was
-// refused at the bound — it rendered a part of the value nested past
-// core.MaxValueDepth — the refusal itself, so that the walk is refused
-// with it and no failure text stands in for the value's.
+// refused at a limit, the refusal itself, so that the walk is refused with
+// it and no failure text stands in for the value's. The limits are two: the
+// body rendered a part of the value nested past core.MaxValueDepth, or the
+// nesting count refused the body's run, or a run inside it — a body nested
+// inside ten thousand others (NUR551). The count's refusal goes up as it was
+// raised, as the engine hands it on: it is about the evaluations that went
+// too deep, not about the value. A body's own failure is shown as text.
 func (u *userBehavior) FormatStrict(v Value) (string, error) {
 	if to := u.DelegatesFormatTo(); to != nil {
 		return to.Format(v), nil
@@ -610,10 +614,13 @@ func (u *userBehavior) FormatStrict(v Value) (string, error) {
 	u.inRender = true
 	defer func() { u.inRender = false }()
 	s, err := u.runCanonBody(v)
-	if err != nil && !core.IsValueTooDeep(err) {
-		return fmt.Sprintf("<%s canon-error: %v>", u.typeName, err), nil
+	if err == nil || core.IsValueTooDeep(err) {
+		return s, err
 	}
-	return s, err
+	if refusal := u.registry.NestingRefusal(err); refusal != nil {
+		return "", refusal
+	}
+	return fmt.Sprintf("<%s canon-error: %v>", u.typeName, err), nil
 }
 
 // DelegatesFormatTo names the Behavior Format delegates to

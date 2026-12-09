@@ -75,13 +75,16 @@ type FormatDelegating interface{ DelegatesFormatTo() TypeBehavior }
 type EqualDelegating interface{ DelegatesEqualTo() TypeBehavior }
 
 // StrictFormatter is implemented by a Behavior from outside the kernel
-// whose own Format runs code that can be refused at the bound: `behave
+// whose own Format runs code that can be refused at a limit: `behave
 // canon`'s body renders the parts of the value it is given with words that
-// raise `evaluation_limit` on a value nested past MaxValueDepth, and Format
-// can only answer with text. A walk calls FormatStrict in Format's place:
-// the same text, or the refusal (IsValueTooDeep), which is then the walk's
-// own — a strict word raises it, and no text stands in for the value's.
-// FormatStrict returns an error for the refusal and for nothing else.
+// raise `evaluation_limit` on a value nested past MaxValueDepth, its run can
+// be refused by the nesting count (Registry.NestingRefusal), and Format can
+// only answer with text. A walk calls FormatStrict in Format's place: the
+// same text, or the refusal, which then stops the walk — a strict word
+// raises it, and no text stands in for the value's. A refusal at the bound
+// (IsValueTooDeep) is the walk's own; the nesting count's is carried, and
+// the walk is refused with it as it was raised (NUR551). FormatStrict
+// returns an error for a refusal and for nothing else.
 type StrictFormatter interface {
 	FormatStrict(v Value) (string, error)
 }

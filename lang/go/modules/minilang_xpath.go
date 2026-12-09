@@ -305,7 +305,7 @@ func miniXPathHandler(args []native.Value, _ map[string]native.Value, _ []native
 	var w core.ValueWalk
 	tree := buildXpTree(&w, doc)
 	if w.Over() {
-		return nil, core.ValueTooDeep("lang_xp")
+		return nil, w.Refused("lang_xp")
 	}
 	result := expr.Evaluate(newXpNav(tree))
 	return []native.Value{native.NewList(xpResultToList(result))}, nil

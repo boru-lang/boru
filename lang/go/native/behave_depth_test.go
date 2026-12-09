@@ -1,6 +1,8 @@
 package native
 
 import (
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -101,6 +103,79 @@ d`)
 	}
 	if _, err := core.StringStrict(d); !core.IsValueTooDeep(err) {
 		t.Errorf("StringStrict of the D: %v; want the refusal", err)
+	}
+}
+
+// A canon body's run can be refused by the nesting count: here, a chain of
+// values each rendered by its own type's body, which renders the value
+// inside it — one body inside another, a run a level. The refusal is not
+// the body's failure, to be shown as text in the value's place: it goes up
+// as it was raised, and every word whose answer is the render is refused
+// with it, as with the refusal of a value nested too deep (NUR551). A
+// display has no error to return, and shows the refusal's marker. The
+// limit is lowered here; under the default the chain is 10,000 types long.
+func TestBehaveCanonBodyRefusedByTheCountGoesUp(t *testing.T) {
+	const chain = `
+def prev 1
+for %d [
+  def T (refine Map)
+  behave canon/q (fn [[a:T] [String] [` + "`<${canon (a get \"inner\")}>`" + `]])
+  def v:T {inner: prev}
+  def prev v
+]
+`
+	run := func(n int, tail string) ([]Value, error) {
+		r := w9Reg(t)
+		r.SetRunDepthLimit(40)
+		return w9Run(t, r, fmt.Sprintf(chain, n)+tail)
+	}
+	wantCount := func(what string, err error) {
+		t.Helper()
+		var be *core.BoruError
+		if !errors.As(err, &be) || be.Code != "evaluation_limit" || !strings.Contains(be.Detail, "nested too deeply") || core.IsValueTooDeep(err) {
+			t.Errorf("%s: err = %v; want the nesting count's refusal", what, err)
+		}
+	}
+
+	// Inside the limit the chain renders through.
+	if out, err := run(5, "canon prev"); err != nil || len(out) != 1 || out[0].String() != "'<<<<<1>>>>>'" {
+		t.Fatalf("a chain of five: %v, %v; want '<<<<<1>>>>>'", out, err)
+	}
+
+	// Past it, each word whose answer is the render is refused.
+	for _, tail := range []string{"canon prev", "size (canon prev)", "size `${prev}`", "canon [1 prev]"} {
+		out, err := run(60, tail)
+		if err == nil {
+			t.Errorf("%s: %v; want the refusal", tail, out)
+			continue
+		}
+		wantCount(tail, err)
+	}
+
+	// The refusal is an error like any: a `do` traps it, and the run goes on.
+	if out, err := run(60, "do [canon prev] drop 7"); err != nil || len(out) != 1 || out[0].String() != "7" {
+		t.Errorf("do over the refused render: %v, %v; want 7", out, err)
+	}
+
+	// From outside any run, the count's refusal is still its own when the
+	// outermost body's run hands it back: a strict render is refused with
+	// it, and a display shows its marker.
+	out, err := run(60, "prev")
+	if err != nil || len(out) != 1 {
+		t.Fatalf("building the chain: %v, %v", out, err)
+	}
+	prev := out[0]
+	_, err = core.StringStrict(prev)
+	wantCount("StringStrict from outside a run", err)
+	if got := prev.String(); !strings.HasPrefix(got, "<evaluation nested too deeply") || strings.Contains(got, "canon-error") {
+		t.Errorf("the display = %.80q; want the refusal's marker", got)
+	}
+	// The behave wrapper itself hands it up, where a body's own failure is
+	// text (TestBehaveCanonBodyRefusalIsTheWalks).
+	_, err = prev.Parent().Behavior().(*userBehavior).FormatStrict(prev)
+	wantCount("FormatStrict", err)
+	if got := prev.Parent().Behavior().(*userBehavior).Format(prev); !strings.HasPrefix(got, "<T canon-error: ") {
+		t.Errorf("Format = %.60q; want the refusal shown as the failure", got)
 	}
 }
 

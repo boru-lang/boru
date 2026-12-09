@@ -839,9 +839,17 @@ fatal — no `recover()` catches it, so it ends the host's process (NUR535).
   Behavior that renders or compares — read at each walk, so a wrapper that
   renders some values itself answers nil for those. A `Format` that runs
   code which can be refused (a canon body) implements `StrictFormatter`: the
-  walk calls `FormatStrict`, and its error is the refusal and nothing else.
+  walk calls `FormatStrict`, and its error is the refusal and nothing else —
+  the depth refusal, which is the walk's own, or the nesting count's, which
+  `Registry.NestingRefusal` tells from a body's own failure by identity
+  (from the run that gave it until the count's next outermost run, so a
+  host's strict render after the run and the REPL's echo still tell it).
+  The walk carries the count's refusal (`depthWalk.carried`; a walk handed
+  another's stop takes it too: `stopAs`, `carry`) and is refused with it as
+  it was raised (NUR551).
   An eq or deq body (`ExactEqualer`, `DeepEqualer`) refused at the bound
-  stops the equality walk; any other error declines, as before. A
+  stops the equality walk; any other error declines, as before — the
+  count's refusal among them, for now (NUR555). A
   Behavior whose text or order reads values the value holds — a Micron
   kind's fields, a Patrun's rule values — implements `WalkFormatter` /
   `WalkComparer`: the walk calls `FormatWalk` / `CompareWalk` with a
@@ -861,6 +869,10 @@ fatal — no `recover()` catches it, so it ends the host's process (NUR535).
   one marker for the whole of it (`ValueTooDeepText`), `false` for an
   equality — and is counted (`ValueDepthRefusals`). The `…Strict` twin
   returns the `evaluation_limit` error (`ValueTooDeep`, `IsValueTooDeep`).
+  A walk that stopped on a refusal it carries gives that refusal instead:
+  the strict twin returns it as it was raised, and the display shows its
+  marker (`<` its detail `>`), not the depth marker — the value may be
+  shallow, and the depth refusal would name the wrong limit.
   **A word whose answer is the walk uses the Strict form** — `print`, `eq`,
   `deq`, `canon`, `make`, an interpolation hole, a computed key: an answer
   made up at the limit is not the program's. The form with no error is for
@@ -969,7 +981,9 @@ inside the bound, and 2^40 reads take hours. `IsInertConst` did, over a
 union nested in unions, until 2026-12-04 (`constOrBodyIn`).
 
 Code above the kernel counts on the same bound through `ValueWalk`
-(`Enter`/`Leave`/`Over`), and a refusal there is counted with the
+(`Enter`/`Leave`/`Over`, and `Refused(word)` / `Marker()` for the refusal
+and the marker of where it stopped, never `ValueTooDeep` by name, which
+would rename a refusal it carries), and a refusal there is counted with the
 kernel's: the check pass's walks do (`check/go/value_depth.go`), `do`
 over a map does (`basic/go/native_control.go`), and so does every walk of
 a value in the language layer's `native` package — the conversions

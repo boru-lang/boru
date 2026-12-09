@@ -1203,7 +1203,7 @@ func specAnyMap(m native.ReadMap, word string) (map[string]any, error) {
 	var w core.ValueWalk
 	out := specAnyMapOn(&w, m)
 	if w.Over() {
-		return nil, core.ValueTooDeep(word)
+		return nil, w.Refused(word)
 	}
 	return out, nil
 }

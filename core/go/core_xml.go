@@ -139,7 +139,7 @@ func (w *eqWalk) sameXmlText(a, b Value) bool {
 	r := renderWithin(&w.depthWalk)
 	at, bt := r.xmlChildText(a), r.xmlChildText(b)
 	if r.over {
-		w.stop()
+		w.stopAs(&r.depthWalk)
 		return false
 	}
 	return at == bt

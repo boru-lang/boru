@@ -103,14 +103,13 @@ func wantRefusal(t *testing.T, r *Registry, err error) *BoruError {
 	return be
 }
 
-// wantIdle asserts the count holds nothing and remembers no refusal.
+// wantIdle asserts the count holds nothing. A refusal the last run ended
+// with is still the count's, until the next outermost run begins
+// (TestRefusalOutlivesItsRunUntilTheNext).
 func wantIdle(t *testing.T, r *Registry) {
 	t.Helper()
 	if stack, runs := r.EvalNesting(); stack != 0 || runs != 0 {
 		t.Fatalf("after the run the count holds %d bytes in %d runs, want none", stack, runs)
-	}
-	if s := r.evalStack; s != nil && s.refused != nil {
-		t.Fatalf("the count still remembers a refusal after its last run left")
 	}
 }
 
@@ -318,6 +317,49 @@ func TestRefusalLeavesUnwrapped(t *testing.T) {
 		t.Fatalf("trapdive: %v / %v", renderAll(out), err)
 	}
 	wantIdle(t, r)
+}
+
+// The count keeps the refusal its last run ended with, for the code that
+// run hands the error to — a Behavior that ran a body as the outermost run,
+// and must tell the refusal from the body's own failure (NestingRefusal,
+// NUR551) — and the next outermost run forgets it: raised again, it is an
+// ordinary error.
+func TestRefusalOutlivesItsRunUntilTheNext(t *testing.T) {
+	r := nestReg(t)
+	r.SetRunDepthLimit(6)
+	_, err := NewTop(r).Run([]Value{placed("divew")})
+	be := wantRefusal(t, r, err)
+	if got := r.NestingRefusal(err); got != be {
+		t.Fatalf("after its run, NestingRefusal = %v; want the refusal", got)
+	}
+	if got := r.NestingRefusal(fmt.Errorf("host: %w", err)); got != be {
+		t.Fatalf("wrapped, NestingRefusal = %v; want the refusal", got)
+	}
+	// An error of another origin is no refusal, an evaluation_limit among
+	// them: the refusal is known by identity.
+	for _, other := range []error{nil, errors.New("plain"), r.BoruError("evaluation_limit", "out of steps", "x"),
+		fmt.Errorf("host: %w", r.BoruError("tl_error", "plain failure", "x"))} {
+		if got := r.NestingRefusal(other); got != nil {
+			t.Errorf("NestingRefusal(%v) = %v, want nil", other, got)
+		}
+	}
+	// A nested run does not forget it…
+	if _, err := NewTop(r).Run([]Value{NewInteger(2), NewWord("diven")}); err != nil {
+		t.Fatalf("2 diven: %v", err)
+	}
+	// …but the next outermost run did.
+	if got := r.NestingRefusal(err); got != nil {
+		t.Errorf("after the next run, NestingRefusal = %v; want nil", got)
+	}
+	wantIdle(t, r)
+	// A registry that has not counted, and no registry, have no refusal.
+	if got := (&Registry{}).NestingRefusal(err); got != nil {
+		t.Errorf("a registry that has not counted: %v, want nil", got)
+	}
+	var none *Registry
+	if got := none.NestingRefusal(err); got != nil {
+		t.Errorf("a nil registry: %v, want nil", got)
+	}
 }
 
 func TestRefusalIsNoLoopsFault(t *testing.T) {
