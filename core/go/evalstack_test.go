@@ -135,11 +135,11 @@ func TestEvalStackCountsAndRefuses(t *testing.T) {
 	// A run is counted and charged; the run past the count is neither.
 	s = newEvalStack(3*runStackCost, 2)
 	for run := 1; run <= 2; run++ {
-		if !s.enterRun(true) {
+		if !s.enterRun(true, nil) {
 			t.Fatalf("run %d does not fit a count of two", run)
 		}
 	}
-	if s.enterRun(true) || s.runs != 2 || s.held != 2*runStackCost {
+	if s.enterRun(true, nil) || s.runs != 2 || s.held != 2*runStackCost {
 		t.Fatalf("a third run: runs %d held %d, want it refused and 2 / %d", s.runs, s.held, 2*runStackCost)
 	}
 	s.leaveRun()
@@ -149,7 +149,7 @@ func TestEvalStackCountsAndRefuses(t *testing.T) {
 	}
 	// A run the STACK has no room for is refused the same way.
 	s = newEvalStack(runStackCost-1, 5)
-	if s.enterRun(true) || s.runs != 0 || s.held != 0 {
+	if s.enterRun(true, nil) || s.runs != 0 || s.held != 0 {
 		t.Fatalf("a run past the stack limit: runs %d held %d, want it refused and none", s.runs, s.held)
 	}
 }

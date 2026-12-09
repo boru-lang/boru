@@ -719,10 +719,25 @@ registry, and the HOWTO is corrected.
   `Registry.SetRunDepthLimit` and `SetEvalStackLimit`; with the budget it
   became an option, `Options.Run.Depth` and `Options.Run.Stack`
   (`--options run:depth:N`, `run:stack:N`).
-- **Deadline and cancel**: `RunContext`. The step loop polls the
-  context every thousand steps or so (a counter and a branch per step);
-  sub-engines share it. This is also the only *time* bound — steps are
-  not seconds (2.5 million a second here).
+- **Deadline and cancel**: `RunContext`. Done in the step loop
+  (`cancel`, slice 1): `Engine.RunContext` in the kernel and `RunContext`
+  in `lang` run a program under a `context.Context`. The run's meter —
+  the count above, which a context alone also starts, with no limit —
+  looks at the context every 1,024 steps, a mask and a branch on the
+  count the loop already keeps; on the step benchmark the cost is below
+  what the benchmark can measure. A registry nested in the run and a
+  goroutine the run forks charge the same meter, so they stop with it. A
+  cancelled run ends within a millisecond with `cancelled`, whose
+  `Unwrap` reaches `context.Canceled` or `context.DeadlineExceeded`, and
+  the cause a `context.WithCancelCause` gave. The stop is sticky: a trap
+  that catches it is refused at its next step, a run whose context is
+  done before it starts takes none, and a run looks at the context once
+  more as it returns, so one that ends among its last few steps, or in a
+  word's wait, still ends it. This is also the only *time*
+  bound — steps are not seconds (2.5 million a second here). What
+  remains (slice 2): the waits that take no step — `sleep`, a mailbox's
+  receive and its backpressure, a terminal's timer — end when the
+  context does, so a cancel reaches a run blocked in one.
 - **Source size** and **nesting**: a byte limit before parsing, and the
   nesting limit applied while lexing rather than after 5 s of work.
 - **Diagnostics**: a source excerpt is capped per line and in total, and
@@ -938,7 +953,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 |---|---|---|
 | `install` | `Registry.Install` and finishing steps (§3.5); each signature placed in order as it arrives (done) | shuffled registration gives identical signature lists or an error; a file module's registry has each signature once; `lang.New()` under 1 ms |
 | `budget` | Run-wide step budget; depth as an option (NUR529). In slices: the count in the Go kernel, and the options (done); a corpus notation for the count, and the TypeScript and Lean lanes (done) | the record's last line is `evaluation_limit` when the budget is set |
-| `cancel` | `RunContext`: cancel and deadline | a cancelled 10-second loop returns within 10 ms; measured cost on the step benchmark under 2% |
+| `cancel` | `RunContext`: cancel and deadline. In slices: the step loop looks at the context (done); the waits that take no step end with it | a cancelled 10-second loop returns within 10 ms; measured cost on the step benchmark under 2% |
 | `dispatch` | Dispatch cost independent of stack depth (§7) | the 16,000-call benchmark under its ceiling |
 | `escape` | `canon`, print and JSON escaping; capped, escaped diagnostics (NUR531) | every string reads back from `canon`; no output byte below U+0020 but newline and tab |
 | `unfinished` | The parser refuses unclosed structures and marks unfinished input; one error type from `Parse` (NUR530) | the five rows of the record are refusals carrying the mark |

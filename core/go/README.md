@@ -67,6 +67,13 @@ is a small calculator, REPL included, built on core and the parser alone.
   nesting of evaluations and of values as an error with a code, not as a
   crash. Memory has no bound of its own: run untrusted programs in a
   process of their own, under the system's limit.
+- **Runs a host can stop.** `Engine.RunContext` runs a program under a
+  `context.Context`. Cancelled, or past its deadline, the run ends
+  within a millisecond with the error code `cancelled`, and
+  `errors.Is(err, context.Canceled)` (or `context.DeadlineExceeded`)
+  holds. A wait that takes no step, on a mailbox, sees it only when the
+  wait ends; the run answers `cancelled` all the same, for it looks at
+  the context once more as it returns.
 - **Go data in and out.** `FromNative` and `ToNative` carry Go data into a
   program and its results back; a Go map's keys come in sorted order, so
   the same data gives the same value every time.

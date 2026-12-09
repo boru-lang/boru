@@ -1,6 +1,7 @@
 package lang
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -699,7 +700,22 @@ func (a *Boru) SetSDK(spec string, sdk any) {
 //
 // Run executes src on the tree-walking interpreter — the one engine.
 func (a *Boru) Run(src string) ([]any, error) {
-	result, err := a.runValues(src)
+	return a.RunContext(context.Background(), src)
+}
+
+// RunContext is Run under a context the host can end. Cancelled, or past
+// its deadline, the program takes no more steps, and the error is a
+// *core.BoruError with the code `cancelled`, whose Unwrap reaches the
+// context's error: errors.Is(err, context.Canceled), or
+// context.DeadlineExceeded, holds. A context already done runs nothing.
+//
+// The run looks at the context every 1,024 of its steps, wherever they are
+// taken — a callback's, an imported module's, a forked goroutine's — so a
+// program is stopped within a fraction of a millisecond of the cancel. A
+// word's own work between two steps runs to its end first: a long sleep, a
+// read that blocks.
+func (a *Boru) RunContext(ctx context.Context, src string) ([]any, error) {
+	result, err := a.runValues(ctx, src)
 	if err != nil {
 		return nil, err
 	}
@@ -719,13 +735,13 @@ func (a *Boru) RunInterp(src string) ([]any, error) {
 // Values, for callers whose renderer needs the engine's own Value.String()
 // (the REPL's per-line echo).
 func (a *Boru) RunInterpValues(src string) ([]native.Value, error) {
-	return a.runValues(src)
+	return a.runValues(context.Background(), src)
 }
 
 // runValues is Run without the host-value projection: the raw engine stack,
 // so a host renderer (the REPL's v.String()) stays byte-identical with what
 // the engine produced.
-func (a *Boru) runValues(src string) ([]native.Value, error) {
+func (a *Boru) runValues(ctx context.Context, src string) ([]native.Value, error) {
 	values, err := parser.Parse(src)
 	if err != nil {
 		return nil, err
@@ -734,7 +750,7 @@ func (a *Boru) runValues(src string) ([]native.Value, error) {
 	a.registry.Source = src
 	eng := native.NewTop(a.registry)
 	eng.SetSource(src)
-	return eng.Run(values)
+	return eng.RunContext(ctx, values)
 }
 
 // convertResults maps a residual engine stack to host-friendly Go

@@ -1,6 +1,7 @@
 package lang
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -90,7 +91,7 @@ func BenchmarkInterpExec(b *testing.B) {
 func TestInterpExecRerunIsStable(t *testing.T) {
 	for _, bb := range execBenches() {
 		p := prepareExec(t, bb.setup, bb.src)
-		fresh, err := p.a.runValues(bb.src)
+		fresh, err := p.a.runValues(context.Background(), bb.src)
 		if err != nil {
 			t.Fatalf("%s: fresh run: %v", bb.name, err)
 		}

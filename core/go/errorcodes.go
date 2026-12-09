@@ -171,7 +171,7 @@ func LookupErrorCode(code string) (ErrorCode, bool) {
 // left with the compiler.
 var kernelErrorCodes = []string{
 	"analysis_truncated", "arity_mismatch", "bound_cycle", "branch_error",
-	"constraint_violation", "def_error", "dynamic_dispatch", "evaluation_limit",
+	"cancelled", "constraint_violation", "def_error", "dynamic_dispatch", "evaluation_limit",
 	"exit", "extend_conflict", "extend_owner", "float_overflow",
 	"flow_error", "fn_body_error",
 	"for_error", "forward_strands_operand", "gen_without_constructor", "halt", "illegal_key", "illegal_ref",
