@@ -122,7 +122,10 @@ func isSweepFinding(outcome string) bool {
 // sweepInChildren runs progs in children that re-enter test, up to workers
 // at a time, and returns what it learnt of each; a program that gives no
 // answer in hang is a hang. label names the sweep in its progress lines.
-func sweepInChildren(t *testing.T, label, test string, hang time.Duration, workers int, progs []string) []sweepResult {
+// each, when it is not nil, is told of every program as the program ends,
+// from the worker that ran it: what it records is kept though the sweep
+// never returns, as when the test binary's timeout ends it.
+func sweepInChildren(t *testing.T, label, test string, hang time.Duration, workers int, progs []string, each func(i int, r sweepResult)) []sweepResult {
 	file := t.TempDir() + "/programs.txt"
 	lines := make([]string, len(progs))
 	for i, p := range progs {
@@ -144,6 +147,9 @@ func sweepInChildren(t *testing.T, label, test string, hang time.Duration, worke
 		}
 		results[i] = r
 		mu.Unlock()
+		if each != nil {
+			each(i, r)
+		}
 	}
 	// The progress line: the programs that have ended of all of them, every
 	// childSweepTick whether or not one ended since the last.
