@@ -217,8 +217,9 @@ func (ft FetchModuleTypes) doFetch(reqOM ReadMap, r *Registry) ([]Value, error) 
 		bodyReader = strings.NewReader(bvStr)
 	}
 
-	// Build http.Request.
-	req, err := http.NewRequest(method, urlStr, bodyReader)
+	// Build http.Request, under the run's context: a request the host's
+	// cancel or deadline reaches mid-flight ends, and the run with it.
+	req, err := http.NewRequestWithContext(r.RunContext(), method, urlStr, bodyReader)
 	if err != nil {
 		return nil, r.BoruError("fetch_error", "fetch: "+err.Error(), "fetch")
 	}
@@ -285,6 +286,10 @@ func (ft FetchModuleTypes) doFetch(reqOM ReadMap, r *Registry) ([]Value, error) 
 	client := &http.Client{Timeout: timeout, Transport: transport}
 	resp, err := client.Do(req)
 	if err != nil {
+		// The run's context ended the request: the run ends, `cancelled`.
+		if cErr := r.RunCancelled(); cErr != nil {
+			return nil, cErr
+		}
 		// The wire failed: classify into closed/timeout/transport so a
 		// guest can retry a timeout and fail fast on the rest.
 		return nil, MapTransportErr(r, "fetch", err)
@@ -294,6 +299,9 @@ func (ft FetchModuleTypes) doFetch(reqOM ReadMap, r *Registry) ([]Value, error) 
 	// Read response body.
 	bodyBytes, err := io.ReadAll(resp.Body)
 	if err != nil {
+		if cErr := r.RunCancelled(); cErr != nil {
+			return nil, cErr
+		}
 		return nil, MapTransportErrAs(r, "fetch", "fetch: reading body", err)
 	}
 

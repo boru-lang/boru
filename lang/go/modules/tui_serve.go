@@ -350,15 +350,22 @@ func tuiServeHandler(args []native.Value, _ map[string]native.Value, _ []native.
 	firstCh := make(chan tuiSession, 1)
 	go tuiAcceptor(hub, ln, opts.token, firstCh)
 
-	session, ok := <-firstCh
-	if !ok {
-		return nil, r.BoruError("closed", "serve: listener closed before a viewer attached", "serve")
-	}
-
 	teardown := func() {
 		_ = ln.Close()
 		hub.goodbye()
 		hub.readers.Wait()
+	}
+
+	// Waiting for the first viewer takes no step: the run's end closes
+	// the listener, the acceptor leaves, and the wait with it.
+	ended := r.OnRunEnd(func() { _ = ln.Close() })
+	session, ok := <-firstCh
+	if ended() {
+		teardown()
+		return nil, r.RunCancelled()
+	}
+	if !ok {
+		return nil, r.BoruError("closed", "serve: listener closed before a viewer attached", "serve")
 	}
 
 	proc := core.NewProcess(rt, core.DefaultMailboxBound, core.OverflowBlock)

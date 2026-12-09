@@ -13,14 +13,16 @@ import (
 )
 
 // A terminal's waits end with the run's context: a read of the next event,
-// with a deadline and without, and an app waiting for its next message.
-// None takes a step while it waits, and no event comes.
+// with a deadline and without, an app waiting for its next message, and an
+// app served to the network waiting for its first viewer. None takes a step
+// while it waits, and no event comes, and no viewer.
 func TestTuiWaitsEndWithTheRun(t *testing.T) {
-	app := `Tui.run {update: ([s:Map e:Map] => [s])  view: ([s:Map] => [Tui.spacer])}`
+	app := `{update: ([s:Map e:Map] => [s])  view: ([s:Map] => [Tui.spacer])}`
 	for name, src := range map[string]string{
 		"read-event":        `Tui.read-event (Tui.open {})`,
 		"read-event within": `Tui.read-event (Tui.open {}) {within: 60000}`,
-		"run":               app,
+		"run":               `Tui.run ` + app,
+		"serve":             `Tui.serve {tcp: 0  token: "t"} ` + app,
 	} {
 		t.Run(name, func(t *testing.T) {
 			reg := trcRegWithBackend(t, tuikit.NewVirtualBackend(4, 2))

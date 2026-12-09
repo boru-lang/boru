@@ -2,6 +2,7 @@ package modules
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -236,7 +237,12 @@ func listenSvcHandler(args []native.Value, _ map[string]native.Value, _ []native
 		acceptorFork.ErrOutput = rt.SyncOutput(r.ErrOutput)
 	}
 
+	// The service is the work of the run that started it: when that run's
+	// context ends, the listener closes and the loop below with it.
+	stopWatch := context.AfterFunc(acceptorFork.RunContext(), func() { _ = nl.close() })
+
 	go func() {
+		defer stopWatch()
 		defer func() {
 			if rec := recover(); rec != nil { //covergate:allow acceptor-goroutine recover body: the loop calls only Accept (errors, never panics) and ForkConcurrent on a listener listenHandler mints valid; per-connection panics land in runConnSession's own covered recover (§native)
 				fmt.Fprintf(acceptorFork.ErrOutput, "[boru/net] listen acceptor crashed: %v\n", rec)
@@ -260,6 +266,9 @@ func listenSvcHandler(args []native.Value, _ map[string]native.Value, _ []native
 // connection.
 func runConnSession(r *native.Registry, conn net.Conn, cf codecFuncs, svc native.Value) {
 	sc := &socketConn{id: native.GenerateID("SK_"), conn: conn}
+	// The session is the service's run's work too: that run's end closes
+	// the connection, and the read the loop waits in returns.
+	defer context.AfterFunc(r.RunContext(), func() { _ = sc.close() })()
 	defer func() {
 		if rec := recover(); rec != nil {
 			fmt.Fprintf(r.ErrOutput, "[boru/net] connection session crashed: %v\n", rec)
@@ -571,6 +580,20 @@ func (tr *endpointTransport) dispatch(r *native.Registry, req native.Value, opts
 	if !okB {
 		return nil, r.BoruError("net_error", "call: codec encode must return Bytes", "call")
 	}
+	// The exchange waits on the peer, and takes no step: the run's end
+	// closes the Endpoint's connection, which ends it. A request cut off
+	// leaves the exchange half done, so the Endpoint is closed, not left
+	// to pair the next request with this one's reply.
+	ended := r.OnRunEnd(func() { _ = tr.sc.close() })
+	res, err := tr.exchange(r, data, deadline)
+	if ended() {
+		return nil, r.RunCancelled()
+	}
+	return res, err
+}
+
+// exchange writes one encoded request and reads until one reply decodes.
+func (tr *endpointTransport) exchange(r *native.Registry, data []byte, deadline time.Time) ([]native.Value, error) {
 	tr.sc.wmu.Lock()
 	_, wErr := tr.sc.conn.Write(data)
 	tr.sc.wmu.Unlock()

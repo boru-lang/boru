@@ -172,9 +172,9 @@ func (r *Registry) RunStepLimit() int {
 // step — a timer, a mailbox, the network — to wait on as well, so that the
 // host's cancel ends the wait. It is the run's on every registry nested in
 // the run and on every fork it made; context.Background() when the run was
-// given none, or none is in progress.
+// given none, or none is in progress — on a nil registry, none is.
 func (r *Registry) RunContext() context.Context {
-	if m := r.nesting().meter.Load(); m != nil && m.ctx != nil {
+	if m := r.runMeter(); m != nil && m.ctx != nil {
 		return m.ctx
 	}
 	return context.Background()
@@ -186,12 +186,53 @@ func (r *Registry) RunContext() context.Context {
 // `cancelled` error: what a word that left a wait because the context ended
 // returns.
 func (r *Registry) RunCancelled() error {
-	m := r.nesting().meter.Load()
+	m := r.runMeter()
 	if !m.stopped() && !m.ended() {
 		return nil
 	}
 	return cancelledError(m)
 }
+
+// runMeter is the meter of the run in progress on r, read without writing
+// r: nil when no run is, on a registry no run has counted on, and on a nil
+// registry — a word's Go code called directly, with no run around it.
+func (r *Registry) runMeter() *runMeter {
+	if r == nil || r.evalStack == nil {
+		return nil
+	}
+	return r.evalStack.meter.Load()
+}
+
+// OnRunEnd is for a word whose wait cannot be given a context — a read on
+// a socket, an accept on a listener. It calls interrupt, which makes the
+// wait return (a deadline in the past, say), if the context of the run in
+// progress on r ends while the word waits. Call the function it returns,
+// once, when the wait is over: it reports whether the context ended, and
+// if it did, the word returns RunCancelled. By then interrupt has run to its
+// end, so the word may undo what interrupt did — clear the deadline —
+// without racing it. Under a context that cannot end no watch is set, and
+// the wait costs nothing more.
+func (r *Registry) OnRunEnd(interrupt func()) (ended func() bool) {
+	ctx := r.RunContext()
+	if ctx.Done() == nil {
+		return notEnded
+	}
+	finished := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() {
+		interrupt()
+		close(finished)
+	})
+	return func() bool {
+		if stop() {
+			return false
+		}
+		<-finished
+		return true
+	}
+}
+
+// notEnded is OnRunEnd's answer under a context that cannot end.
+func notEnded() bool { return false }
 
 // startMeter begins the meter of a run starting on the count: a fresh one
 // when a limit is set and the run is metered, or when the run has a context
