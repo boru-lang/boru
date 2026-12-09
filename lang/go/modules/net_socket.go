@@ -162,6 +162,51 @@ func (nl *netListener) takeTurn(ctx context.Context, deadline time.Time) error {
 // giveTurn hands the Listener's turn on.
 func (nl *netListener) giveTurn() { <-nl.turn }
 
+// acceptOnTurn takes the Listener's turn and, holding it, accepts the next
+// connection: by deadline when it is not zero, and until the run ends. dl
+// sets the Listener's deadline, and is nil for a Listener that takes none.
+// One accept at a time waits on a Listener, so the deadline this one sets
+// reaches no other; deadline counts the wait for the turn. The turn goes
+// back as acceptOnTurn returns, and every deadline it set on the Listener
+// is cleared first: a handshake after it is the connection's own, and
+// holds no other accept however long its client takes.
+func (nl *netListener) acceptOnTurn(r *native.Registry, dl interface{ SetDeadline(time.Time) error }, deadline time.Time) (net.Conn, error) {
+	if tErr := nl.takeTurn(r.RunContext(), deadline); tErr != nil {
+		if cErr := r.RunCancelled(); cErr != nil {
+			return nil, cErr
+		}
+		return nil, mapNetErr(r, "accept", tErr)
+	}
+	defer nl.giveTurn()
+	if !deadline.IsZero() {
+		if sErr := dl.SetDeadline(deadline); sErr != nil {
+			return nil, mapNetErr(r, "accept", sErr)
+		}
+		// Clear the deadline before the turn goes, so the next accept on
+		// the Listener blocks indefinitely again (the documented default).
+		defer func() { _ = dl.SetDeadline(time.Time{}) }()
+	}
+	// The wait takes no step, so the run's end reaches it as a deadline
+	// in the past; the Listener is the program's, and stays open.
+	ended := r.OnRunEnd(func() {
+		if dl != nil {
+			_ = dl.SetDeadline(time.Now())
+		}
+	})
+	conn, err := nl.ln.Accept()
+	if ended() {
+		closeConn(conn)
+		if dl != nil {
+			_ = dl.SetDeadline(time.Time{})
+		}
+		return nil, r.RunCancelled()
+	}
+	if err != nil {
+		return nil, mapNetErr(r, "accept", err)
+	}
+	return conn, nil
+}
+
 func (nl *netListener) close() error {
 	if nl.closed.Swap(true) {
 		return nil
@@ -443,45 +488,16 @@ func acceptHandler(args []native.Value, _ map[string]native.Value, _ []native.Va
 	if has {
 		deadline = time.Now().Add(within)
 	}
-	// One accept at a time waits on a Listener, so the deadline this one
-	// sets below reaches no other; {within:} counts the wait for the turn.
-	if tErr := nl.takeTurn(r.RunContext(), deadline); tErr != nil {
-		if cErr := r.RunCancelled(); cErr != nil {
-			return nil, cErr
-		}
-		return nil, mapNetErr(r, "accept", tErr)
-	}
-	defer nl.giveTurn()
-	if has {
-		if sErr := dl.SetDeadline(deadline); sErr != nil {
-			return nil, mapNetErr(r, "accept", sErr)
-		}
-		// Clear the deadline once this accept resolves so later accepts on
-		// the same Listener block indefinitely again (the documented default).
-		defer func() { _ = dl.SetDeadline(time.Time{}) }()
-	}
-	// The wait takes no step, so the run's end reaches it as a deadline
-	// in the past; the Listener is the program's, and stays open.
-	ended := r.OnRunEnd(func() {
-		if canDeadline {
-			_ = dl.SetDeadline(time.Now())
-		}
-	})
-	conn, err := nl.ln.Accept()
-	if ended() {
-		closeConn(conn)
-		if canDeadline {
-			_ = dl.SetDeadline(time.Time{})
-		}
-		return nil, r.RunCancelled()
-	}
+	conn, err := nl.acceptOnTurn(r, dl, deadline)
 	if err != nil {
-		return nil, mapNetErr(r, "accept", err)
+		return nil, err
 	}
 	// Finish the handshake before the Socket escapes, mirroring the dial
 	// side: a `recv` must never return plaintext from a peer that was
 	// never authenticated, and a `require-client:` rejection belongs at
-	// `accept` rather than surfacing later as an opaque read error.
+	// `accept` rather than surfacing later as an opaque read error. The
+	// turn is given back by now: a client that stalls its handshake holds
+	// this accept only.
 	if hErr := tlsServerHandshake(r.RunContext(), conn, within, has); hErr != nil {
 		closeConn(conn)
 		if cErr := r.RunCancelled(); cErr != nil {

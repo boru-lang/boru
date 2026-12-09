@@ -345,7 +345,10 @@ registry, each `recover()`ed, so one connection crashing logs and dies alone.
 > listener, not to one `accept` call, so one `accept` at a time waits on a
 > Listener: accepts made on it from several runs take turns, and the
 > deadline one sets — its `{within:}`, or the past deadline its run's end
-> sets — reaches no other. `{within:}` counts the wait for the turn.
+> sets — reaches no other. `{within:}` counts the wait for the turn. The
+> turn covers the wait for a connection, not the TLS handshake after it,
+> which is the connection's own: a client that stalls its handshake holds
+> that one accept only.
 > `serve-raw`'s loop, and `listen`'s with a codec, hold the turn for as long
 > as they serve, so an `accept` the program makes on a served Listener
 > waits until the server stops; its `{within:}` or its run's end ends that
