@@ -56,8 +56,11 @@ var fuzzFindingsMu sync.Mutex
 // scripts/fuzz-daily.sh renders the file into the daily build's report and
 // files each finding as an issue, so a finding carries what acting on it
 // needs: its seed and iteration (the reproduction), the program, the shrunk
-// program and the engine's message. A write failure fails the test — a
-// finding that never reaches the report is a finding lost.
+// program and the engine's message. A finding of the survival lane
+// (survival_test.go) also says what the program did, as its "outcome": a
+// crash, a kill by the system, a hang or an internal error. A write failure
+// fails the test — a finding that never reaches the report is a finding
+// lost.
 func recordFuzz(t testing.TB, rec map[string]any) {
 	path := os.Getenv("BORU_FUZZ_FINDINGS")
 	if path == "" {

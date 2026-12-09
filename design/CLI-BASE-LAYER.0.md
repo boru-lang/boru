@@ -667,11 +667,16 @@ registry, and the HOWTO is corrected.
   wrote ran for a minute or more, or did not finish — and each is linear
   now: an abandon unwinds its group alone, and the mark is found back
   from the loop's move.
-- A **survival lane** in the daily fuzz: generators aimed at what the
-  known cases share — recursion through a body-running word, a
-  structure that reaches itself — with each program run in a child
-  process, so that a death is one finding and the run goes on. Every
-  one of them was found by reading and probing; none by the fuzzers.
+- A **survival lane** in the daily fuzz (done): generators aimed at
+  what the known cases share — a recursion through one to three words
+  that run a body, a type whose `behave` slots run an operation that runs
+  a slot again, a value nested past the bound — with each program run in
+  a child process, so that a death is one finding and the run goes on
+  (`TestSurvival`). A crash, a kill by the system, a hang or an internal
+  error is a finding, filed as the property fuzzers' are. A PR runs 40
+  programs, and the daily build 1,000 from that day's seeds. The cases
+  above were found by reading and probing, and the last two by the
+  lane's first runs; none by the property fuzzers.
 
 ### 6.3 Bounds a host can set
 
@@ -689,6 +694,15 @@ registry, and the HOWTO is corrected.
   nesting limit applied while lexing rather than after 5 s of work.
 - **Diagnostics**: a source excerpt is capped per line and in total, and
   escaped.
+- **Memory** has no bound of its own. The tape's ceiling and the depth
+  guard stop a recursion, but what a level holds depends on what it
+  runs: a recursion through `each` and a lambda holds 800 MB when the
+  default tape stops it, eight times as much as one through a quotation.
+  And a program can ask for memory the square of a depth by a word's own
+  definition: `flex` at every level of a recursion copies every level
+  beneath it, 4.4 GB at 4,000 levels (the survival lane's first runs). A
+  host that must bound memory runs boru in a process of its own under
+  the system's limit, where running past it ends that process alone.
 
 ### 6.4 Output
 
@@ -881,7 +895,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | `deps-1` | Dependency pass 1 (§9) | `govulncheck` on the `boru` binary: 0 reachable |
 | `corpus-skip` | Tests that read beyond their module skip outside the repository; the lane that tests each module from a module cache (§8) | `go test` of each module from a module cache passes |
 | `bridge` | The Go bridge (NUR532) | the record's table gives lists, maps and numbers, or an error; 200 calls, one key order |
-| `no-crash` | The process-ending programs — NUR528, NUR498, NUR527, and NUR535–537, which probing around the first found — and the survival lane. In slices: nested evaluation (NUR528, done); the store (NUR527, done); the bound (NUR498, done); sandboxes, imports and `await` branches (NUR536, NUR537, done); the value walkers (NUR535: the kernel's renderers, equalities, order and copiers, done; the unifier, done; the kernel's other walkers a first audit found, done; the kernel's cycles a sharper audit found, done; the check pass's, and the kernel's closure walks a third audit found, done; the base layer's and the language layer's conversions between a value and Go data, done; the language layer's other walkers, done; the Behaviors outside the kernel that read what a value holds — the Micron family and the Patrun, done; the modules' conversions of a value to the Go data they act on, a sandbox's policy among them, done; the modules' walkers, done; the formatter, done; the words whose answer is an order or an equality, done; the words whose answer is a union, done; a store's key a host hands the kernel, done; the sites where a unification is one test among others — a declared return, a typed container's write, a child class's field, `TypeUtil.merge` — and `is` over a container that holds itself, done; a dispatch's match, done; the engine's probes on the matcher, done; a callback's choice of its signature, done; the sweep of every word over such a value, done); a group's re-run at its close (NUR528's count, done); a fault's attribution, which the lane's first runs found (done); a break or a continue raised deep in a recursion, which they found too (done); the lane | each is a boru error; the lane runs daily |
+| `no-crash` | The process-ending programs — NUR528, NUR498, NUR527, and NUR535–537, which probing around the first found — and the survival lane. In slices: nested evaluation (NUR528, done); the store (NUR527, done); the bound (NUR498, done); sandboxes, imports and `await` branches (NUR536, NUR537, done); the value walkers (NUR535: the kernel's renderers, equalities, order and copiers, done; the unifier, done; the kernel's other walkers a first audit found, done; the kernel's cycles a sharper audit found, done; the check pass's, and the kernel's closure walks a third audit found, done; the base layer's and the language layer's conversions between a value and Go data, done; the language layer's other walkers, done; the Behaviors outside the kernel that read what a value holds — the Micron family and the Patrun, done; the modules' conversions of a value to the Go data they act on, a sandbox's policy among them, done; the modules' walkers, done; the formatter, done; the words whose answer is an order or an equality, done; the words whose answer is a union, done; a store's key a host hands the kernel, done; the sites where a unification is one test among others — a declared return, a typed container's write, a child class's field, `TypeUtil.merge` — and `is` over a container that holds itself, done; a dispatch's match, done; the engine's probes on the matcher, done; a callback's choice of its signature, done; the sweep of every word over such a value, done); a group's re-run at its close (NUR528's count, done); a fault's attribution, which the lane's first runs found (done); a break or a continue raised deep in a recursion, which they found too (done); the lane (done) | each is a boru error; the lane runs daily |
 | `lib-docs` | Package comments, module READMEs, `Example` tests, the concurrency paragraph — for the modules that exist, and with each new module as it lands | pkg.go.dev would render each module; examples run in CI |
 
 **The kernel**
