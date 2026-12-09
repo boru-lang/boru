@@ -1,6 +1,9 @@
 package lang
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestParseOptionsNesting(t *testing.T) {
 	// Colon chains nest (the documented --options syntax).
@@ -65,6 +68,11 @@ func TestApplyOptionsRejectsBadInput(t *testing.T) {
 		"steps:0",          // a budget of 0 aborts before the first step
 		"steps:-5",         // negative is meaningless
 		"steps:1.5",        // non-integer where an int is required
+		"run:1",            // the run section is a map
+		"run:bogus:1",      // misspelled key in the run section
+		"run:steps:0",      // a run of no steps: zero is "unset"
+		"run:depth:-1",     // negative is meaningless
+		"run:stack:1.5",    // non-integer where an int is required
 	}
 	for _, src := range cases {
 		var o Options
@@ -95,6 +103,45 @@ func TestApplyOptionsSteps(t *testing.T) {
 	var unset Options
 	if unset.Steps != 0 {
 		t.Errorf("zero Options.Steps = %d, want 0 (engine default)", unset.Steps)
+	}
+}
+
+// `run:…` sets the bounds of the whole run; unset leaves each at its
+// default.
+func TestApplyOptionsRun(t *testing.T) {
+	for src, want := range map[string]RunOptions{
+		"run:steps:1000000,run:depth:500,run:stack:65536": {Steps: 1000000, Depth: 500, Stack: 65536},
+		"run:{steps:7}": {Steps: 7},
+		"steps:9":       {},
+	} {
+		var o Options
+		m, err := ParseOptions(src)
+		if err != nil {
+			t.Fatalf("ParseOptions(%q): %v", src, err)
+		}
+		if err := ApplyOptions(&o, m); err != nil {
+			t.Fatalf("ApplyOptions(%q): %v", src, err)
+		}
+		if o.Run != want {
+			t.Errorf("%q: Run = %+v, want %+v", src, o.Run, want)
+		}
+	}
+	// A rejection names what it rejects, and what it knows.
+	for src, want := range map[string]string{
+		"run:bogus:1": `unknown run option "bogus" (known: steps, depth, stack)`,
+		"run:1":       `option "run" must be a map`,
+		"run:steps:0": `option "run:steps" must be at least 1, got 0`,
+		"run:depth:x": `option "run:depth" must be an integer`,
+		"bogus:1":     `(known: tape, steps, run)`,
+	} {
+		var o Options
+		m, err := ParseOptions(src)
+		if err != nil {
+			t.Fatalf("ParseOptions(%q): %v", src, err)
+		}
+		if err := ApplyOptions(&o, m); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("ApplyOptions(%q) = %v, want %q", src, err, want)
+		}
 	}
 }
 

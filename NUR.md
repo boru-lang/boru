@@ -245,7 +245,6 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR524](#nur524) | A typed-container parameter whose child is a newtype tags a plain list's members and leaves a flexible list's alone: with `def Pos (refine Integer)` and `def h fn [[m:[:Pos]] [Any] [typeof (m get 0)]]`, `h [1]` is `Pos` and `h (flex [1])` is `Integer` — so a slot of `Pos` in the body refuses the member the parameter admitted (`{:Pos}` and a flexible map the same) | the Lean specification's model of the flexible containers, against core/go and the shipped words (2026-11-29) |
 | [NUR525](#nur525) | `make` with an options map converts nothing: `make List (flex [1])` is a plain `List` and `make List (flex [1]) {}` the flexible list itself; `make FlexList [1]` makes one and `make FlexList [1] {}` is `unsupported target type FlexList`; `(make FlexList f) eq f` is `false` and `(make FlexList f {}) eq f` is `true` | the Lean specification's model of the flexible containers, against core/go and the shipped words (2026-11-29) |
 | [NUR526](#nur526) | A store's `set` is copy-on-write, though the shipped corpus says it mutates in place: with `def c (context)`, after `c set a 1` the handle `c` does not see the write (`c dot a` is `unknown key: a`) while `(context) dot a` is `1`; and through a NESTED store's handle a second write is lost — `def v (context dot __sys dot __val) v set x 1 end v set y 2 end convert Map (context dot __sys dot __val)` is `{x:1}` — where two writes through a handle on the context itself are both kept | the Lean specification's model of the stores and the scoped context, against core/go and the shipped words (2026-11-30) |
-| [NUR529](#nur529) | A group handed to a word as its argument is not counted against the step limit: with the limit at 100000, `for [0 3000] [ print (for [0 10000] [ 5 drop ] 5) ] 7` runs some thousand times the limit to the end, where the same group standing as a statement is `evaluation_limit` — the limit bounds each scope, not the run | the review of core/go as a base for command-line tools, against core/go with basic's words and the shipped words (2026-12-02) |
 | [NUR530](#nur530) | A list, a map or a backtick string that is never closed is closed for the writer, and a group or a quoted string is refused: `[1 [2 {a:3` is `[1 [2 {a:3}]]` and `` `ab `` is `ab`, where `(1 2` and `'abc` are `syntax_error` — so no reader can tell unfinished input from finished | the review of core/go as a base for command-line tools, against parser/go and the shipped words (2026-12-02) |
 | [NUR531](#nur531) | `canon` of a string holding a control character is text the parser refuses: `canon 'a\x1bb'` writes the escape byte itself, and that reads back as `unprintable character inside a string` — tab, newline, return, the quote and the backslash are escaped, the other twenty-nine control characters below U+0020 are not (ADR-015) | the review of core/go as a base for command-line tools, against core/go and the shipped words (2026-12-02) |
 | [NUR533](#nur533) | `convert BigDecimal` reads `NaN`, `sNaN` and `Infinity` from a String, where the `0d` literal and the conversion from a Float refuse a decimal that is not finite: the result is a BigDecimal whose canon (`0dNaN`) no parser reads, and that is not `eq` to itself | giving the host bridge its `*apd.Decimal` lift (2026-12-03), against the CLI |
@@ -7659,51 +7658,6 @@ container (the write lands on the layer the handle names, and every
 handle sees it), as the corpus states; or the write is copy-on-write and
 the corpus is restated, with the nested case fixed so that a second write
 through a stale handle is not shadowed.
-
----
-
-## NUR529 — a group handed to a word as its argument is not counted against the step limit {#nur529}
-
-**Status:** Pending · **Recorded:** 2026-12-02 · measured on core/go with basic's words, and through the shipped words · silent (the program runs on past the limit a host set)
-
-**Rule:** one limit bounds one evaluation. `Registry.StepLimit` "caps
-the interpreter's Run loop", a host sets it to bound a run
-(`lang.Options.Steps`, `--options steps:N`), and the error it raises
-says what it measured: "evaluation exceeded the step limit of N — the
-program ran too long".
-
-**Divergence:** a paren group collected as a word's forward argument is
-"a budget scope of its own … its steps are never charged to the run that
-collects it" (`core/go/engine.go`, the group's stepping loop: the base
-moves up by what the group spent). The same group standing as a
-statement is charged. So the limit bounds each scope and not the run:
-scopes nest, and a program may take the limit once for every group it
-hands to a word. With the limit at 100000 (`echo` a host word of one
-forward argument that returns it):
-
-```
-for [0 5000000] [ 5 drop ]                                 → evaluation_limit      (40 ms)
-for [0 3000] [ for [0 3000] [ 5 drop ] ]                   → evaluation_limit
-(for [0 10000] [ 5 drop ] 5)                               → 5                     (one group, under the limit)
-for [0 300] [ (for [0 10000] [ 5 drop ] 5) drop ] 7        → evaluation_limit      (the group as a statement)
-for [0 300] [ echo (for [0 10000] [ 5 drop ] 5) drop ] 7   → 7                     (4.7 s)
-for [0 3000] [ echo (for [0 10000] [ 5 drop ] 5) drop ] 7  → 7                     (46.8 s — some thousand times the limit)
-```
-
-Through the shipped words, `boru --options steps:100000 -e 'for [0 3000]
-[ print (for [0 10000] [ 5 drop ] 5) ] 7'` runs to the end (46 s) where
-the statement form is refused. The scope is deliberate — it keeps what a
-sub-engine's own budget once gave a body — and a driven loop's
-iteration with a context of its own has the same (`loop.go`
-`beginLoopIteration`). What it leaves out is a bound on the run: a host
-that sets a limit to stop a script has not stopped this one, and there
-is no other bound to set — a run takes no deadline and cannot be
-cancelled. (Through the shipped words: with the limit at 100000,
-`size (each [ ] (iota 3000000))` is `3000000`.)
-
-**Proposed verdict:** resolve by fix — keep the scopes, and charge every
-step to one count for the run as well, with a limit of its own that no
-scope restarts.
 
 ---
 

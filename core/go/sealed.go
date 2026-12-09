@@ -194,10 +194,9 @@ func (e *Engine) evalSealed(toks []Value, kind string, group bool) ([]Value, err
 	spliceSealedRegion(e.Tape, at, lp, toks, group)
 	e.Pointer = at
 	for step := 0; !drv.done; step++ {
-		if e.stepsTaken-e.budgetBase >= e.stepLimit {
+		if !e.scopeLeft(e.stepLimit) || !e.tick() {
 			return nil, e.failSealed(saved, at, tail, e.evalLimitError(e.stepLimit))
 		}
-		e.stepsTaken++
 		if e.Tape.Exhausted() {
 			return nil, e.failSealed(saved, at, tail, e.tapeExhaustedError())
 		}

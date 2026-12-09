@@ -40,7 +40,9 @@
 // A run meets its bounds as an error, never as the end of the host's
 // process. [Options].Steps caps the steps each scope of a run takes
 // (core.DefaultStepLimit when zero), and past it the run ends with an
-// evaluation_limit error; [Options].Tape bounds how far the run's tape
+// evaluation_limit error; [RunOptions].Steps caps the steps of the whole
+// run, every scope's together (none when zero), and [RunOptions].Depth and
+// [RunOptions].Stack how deep its evaluations nest; [Options].Tape bounds how far the run's tape
 // grows (tape_exhausted); and the kernel's own counts — of nesting, of
 // recursion, of a value's depth — refuse a program past them with an
 // evaluation_limit error. Memory has no bound of its own: a host that

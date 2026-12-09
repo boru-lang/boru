@@ -704,10 +704,16 @@ registry, and the HOWTO is corrected.
 
 - **Steps for the run** (NUR529): the scopes stay; one count for the
   whole run is charged beside them and nothing restarts it. Unset by
-  default, so existing programs are unaffected.
+  default, so existing programs are unaffected. Done in the Go kernel
+  (`budget`): `Registry.SetRunStepLimit` (`core/go/run_meter.go`),
+  `Options.Run.Steps` in `lang`, `--options run:steps:N` on the command
+  line. The count is the nesting count's, so a registry nested in the run
+  and a goroutine the run forks charge it, and a trap cannot go on past
+  it; a check pass has a budget of its own and charges nothing to it.
 - **Depth**: the guard of §6.2. In the kernel it is
-  `Registry.SetRunDepthLimit` and `SetEvalStackLimit`; it becomes an
-  option of the embedding API with the budget.
+  `Registry.SetRunDepthLimit` and `SetEvalStackLimit`; with the budget it
+  became an option, `Options.Run.Depth` and `Options.Run.Stack`
+  (`--options run:depth:N`, `run:stack:N`).
 - **Deadline and cancel**: `RunContext`. The step loop polls the
   context every thousand steps or so (a counter and a branch per step);
   sub-engines share it. This is also the only *time* bound — steps are
@@ -759,9 +765,10 @@ moving data across the bridge.
   below it — `echo 1 ;` × 16,000 at under 12 µs a call (from 740) —
   held by a benchmark with a ceiling.
 - **Start-up** (§2.2 has the breakdown). Three separate costs:
-  *registration* — sort a word's signatures once, when the registry is
-  marked ready, instead of on every append, and build the keyword
-  forms of `def` on first use; target: `lang.New()` under 1 ms from 2.0–4.7.
+  *registration* — place each signature where it sorts as it arrives,
+  instead of sorting the word's list on every append, and make the
+  keyword forms of `def` in a finishing step (§3.5); target: `lang.New()`
+  under 1 ms from 2.0–4.7 (done, `install`: 0.61–0.77 ms).
   *Package initialisation* — only not linking a package removes its
   share, which is what the tiers do (4.8 ms for `lang` against 1.6 for
   the kernel). *The kernel's own floor* — 1.0 ms of every boru process
@@ -925,7 +932,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | | Change | Done when |
 |---|---|---|
 | `install` | `Registry.Install` and finishing steps (§3.5); each signature placed in order as it arrives (done) | shuffled registration gives identical signature lists or an error; a file module's registry has each signature once; `lang.New()` under 1 ms |
-| `budget` | Run-wide step budget; depth as an option (NUR529) | the record's last line is `evaluation_limit` when the budget is set |
+| `budget` | Run-wide step budget; depth as an option (NUR529). In slices: the count in the Go kernel, and the options (done); a corpus notation for the count, and the TypeScript and Lean lanes | the record's last line is `evaluation_limit` when the budget is set |
 | `cancel` | `RunContext`: cancel and deadline | a cancelled 10-second loop returns within 10 ms; measured cost on the step benchmark under 2% |
 | `dispatch` | Dispatch cost independent of stack depth (§7) | the 16,000-call benchmark under its ceiling |
 | `escape` | `canon`, print and JSON escaping; capped, escaped diagnostics (NUR531) | every string reads back from `canon`; no output byte below U+0020 but newline and tab |

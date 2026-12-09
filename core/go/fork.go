@@ -92,6 +92,10 @@ func (r *Registry) ForkConcurrent() *Registry {
 	// a sibling fork may be reading it. A fork its maker waits for is
 	// nested in the maker's besides (ForkNested).
 	fork.evalStack = newEvalStack(r.nestingLimits())
+	// Its steps are its maker's run's, if one is in progress: the fork
+	// charges that run's meter however long it outlives the call that made
+	// it, so a run cannot pass its limit by forking (run_meter.go).
+	fork.evalStack.inheritMeter(r.evalStack)
 	// enginePool engines pin their creating registry (Engine.registry
 	// points at the PARENT), so the fork must start with an empty pool of
 	// its own — inheriting the slice would run fork work against the

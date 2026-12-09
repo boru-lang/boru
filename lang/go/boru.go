@@ -150,13 +150,37 @@ type Options struct {
 	// capabilities.FixedStreamProbe, which is the only way the "yes, a
 	// terminal" arm is reachable in a suite whose streams are redirected.
 	Streams capabilities.StreamProbe
-	// Steps caps evaluation: the interpreter's Run loop and a single
-	// paren-group evaluation. Zero uses the
-	// engine defaults (core.DefaultStepLimit / DefaultSubStepLimit). Set
-	// via the CLI's --options flag (e.g. `--options steps:50000000`) when
-	// a legitimately long computation trips the default ceiling, or
-	// downward to bound an untrusted program.
+	// Steps caps the steps each scope of a run takes: the run's top level,
+	// and each argument group and body inside it, counted apart. Zero uses
+	// the engine defaults (core.DefaultStepLimit / DefaultSubStepLimit).
+	// Set via the CLI's --options flag (e.g. `--options steps:50000000`)
+	// when a legitimately long computation trips the default ceiling. It
+	// does not bound a program — a loop whose every turn hands a word a
+	// group takes a fresh count for each group — and Run.Steps does.
 	Steps int
+	// Run bounds a run of the program as a whole. Set via the CLI's
+	// --options flag (e.g. `--options run:steps:1000000`) or directly by a
+	// host; a host bounding a program it did not write sets Run.Steps.
+	Run RunOptions
+}
+
+// RunOptions bounds a run of a program as a whole. A field at zero (or
+// below) leaves its bound at the engine's default: no step count for the
+// run, and the nesting guard's own limits (core.DefaultRunDepthLimit,
+// core.DefaultEvalStackLimit).
+type RunOptions struct {
+	// Steps is the steps a run may take, all of them counted together:
+	// its top level, every scope and argument group inside it, and every
+	// goroutine it forks. A run past it ends with an evaluation_limit
+	// error, and nothing in the program can go on past it. Each run starts
+	// a fresh count.
+	Steps int
+	// Depth is the runs that may be in progress at once, nested in one
+	// another, the outermost included.
+	Depth int
+	// Stack is the Go stack, in bytes as the engine estimates it, that the
+	// evaluations nested in a run may hold.
+	Stack int
 }
 
 // TapeOptions configures the execution tape's bounded growth — see
@@ -197,6 +221,15 @@ func New(opts ...Options) (*Boru, error) {
 	}
 	reg.TapeConfig = o.Tape
 	reg.StepLimit = o.Steps
+	if o.Run.Steps > 0 {
+		reg.SetRunStepLimit(o.Run.Steps)
+	}
+	if o.Run.Depth > 0 {
+		reg.SetRunDepthLimit(o.Run.Depth)
+	}
+	if o.Run.Stack > 0 {
+		reg.SetEvalStackLimit(o.Run.Stack)
+	}
 	if o.Env != nil {
 		native.SetHostEnvOps(reg, o.Env)
 	}
