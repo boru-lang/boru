@@ -165,6 +165,12 @@ body fault with the driver's attribution (`each: element 2: …`). Every
 loop is annotated — `Loop.Word`, `Iter`, `Count`, `Describe()` — and the
 trace notes `loop <state>` / `loop next` / `loop done` (the debugger
 treats `loop next` as an iteration boundary, as it treats `for next`).
+Only a driven region is sealed: a `for` or `while` region is `mark … move`,
+so a close paren right before its move ends a group of the body, and
+nothing looks for a seal there (`regionOpenFor`). A scan for one ran to the
+start of the tape at every such close, and a function that recursed through
+`for` from a group at the end of its body ran in time quadratic in its depth
+(`TestGroupBeforeCountedMoveIsLinear`).
 
 Until 2026-10-08 the driven words looped in Go and ran their body on a
 pooled sub-engine per element; the registry `Invoker` that drive ran
