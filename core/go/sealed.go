@@ -42,9 +42,10 @@ type sealedDriver struct {
 	kind string  // what the region evaluates, for the trace and the debugger
 	out  []Value // the residual, caller-owned (the sub-engine protocol's copy)
 	done bool
-	// resolved is the region's own resolved-stack scratch (Engine.
-	// resolvedScratch), swapped in for its duration (sealedHold).
-	resolved []Value
+	// resolved and top are the region's own resolved-stack scratch
+	// (Engine.resolvedScratch, Engine.topScratch), swapped in for its
+	// duration (sealedHold).
+	resolved, top []Value
 }
 
 // Next is asked for iteration 1 only — the region itself is spliced by
@@ -272,11 +273,12 @@ func (e *Engine) failSealed(saved, at, tail int, err error) error {
 // the dispatch HOLDING the literal keeps live across the evaluation, and
 // what a sub-engine kept apart as state of its own.
 //
-//   - resolvedScratch: the holder's match reads its resolved stack through
-//     a view of this buffer (EffectiveResolved) while a pattern evaluates
-//     the literal mid-match (evalPatternOperand); a dispatch inside the
-//     region would rebuild the buffer under that view. The region's
-//     dispatches get a buffer of their own.
+//   - resolvedScratch, topScratch: the holder's match reads its resolved
+//     stack through a view of one of these buffers (EffectiveResolved,
+//     resolvedTop) while a pattern evaluates the literal mid-match
+//     (evalPatternOperand); a dispatch inside the region would rebuild the
+//     buffer under that view. The region's dispatches get buffers of their
+//     own.
 //   - parenEvalDepth: a tail call nests under a forward paren group's
 //     evaluation because that loop counts the group's parens as it steps
 //     them (tcoEligible); the region's tokens are stepped here, inside one
@@ -298,7 +300,7 @@ func (e *Engine) failSealed(saved, at, tail int, err error) error {
 //   - recorder: the StackForm recorder saw a literal's elements on no
 //     engine of its own; it does not see them now.
 type sealedHold struct {
-	resolved        []Value
+	resolved, top   []Value
 	parenDepth      int
 	patMake, patDid bool
 	matchRefused    bool
@@ -309,18 +311,19 @@ type sealedHold struct {
 
 func (e *Engine) holdForSealed(drv *sealedDriver) sealedHold {
 	h := sealedHold{
-		resolved: e.resolvedScratch, parenDepth: e.parenEvalDepth,
+		resolved: e.resolvedScratch, top: e.topScratch, parenDepth: e.parenEvalDepth,
 		patMake: e.patternEvalMake, patDid: e.patternEvalDid, matchRefused: e.matchRefused,
 		voidGroups: e.voidGroups, recoveryRaw: e.recoveryRaw, recorder: e.recorder,
 	}
-	e.resolvedScratch, e.parenEvalDepth, e.voidGroups, e.recoveryRaw, e.recorder = drv.resolved, 0, nil, nil, nil
+	e.resolvedScratch, e.topScratch = drv.resolved, drv.top
+	e.parenEvalDepth, e.voidGroups, e.recoveryRaw, e.recorder = 0, nil, nil, nil
 	e.matchRefused = false
 	return h
 }
 
 func (e *Engine) releaseSealed(drv *sealedDriver, h sealedHold) {
-	drv.resolved = e.resolvedScratch
-	e.resolvedScratch, e.parenEvalDepth = h.resolved, h.parenDepth
+	drv.resolved, drv.top = e.resolvedScratch, e.topScratch
+	e.resolvedScratch, e.topScratch, e.parenEvalDepth = h.resolved, h.top, h.parenDepth
 	e.patternEvalMake, e.patternEvalDid = h.patMake, h.patDid
 	e.matchRefused = h.matchRefused
 	e.voidGroups = h.voidGroups

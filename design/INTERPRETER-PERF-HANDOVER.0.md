@@ -110,7 +110,13 @@ an allocation profile of the whole corpus at the last commit:
    backward walks: `EffectiveResolved` copies every resolved value in scope
    on each dispatch, although the match reads only the top `maxSigArgs`;
    `strandedForwardError`, `hasPendingForwardFormArg` and the tape's
-   forward count each walk too.
+   forward count each walk too. *Done* (`dispatch`,
+   [CLI-BASE-LAYER.0.md](CLI-BASE-LAYER.0.md) §7): the match reads the top
+   `maxSigArgs` values only (`resolvedTop`), and those scans skip their
+   walk while the tape holds no Forward. `echo 1 ;` × 16,000 went from
+   725 µs a call to 1.7; `parentIs` is still a fifth of that benchmark's
+   CPU, now in the per-step kind checks (`stepToken`, the collectors)
+   rather than in walks that grow with the stack.
 5. **Smaller items:** `stepWord`'s per-dispatch `Args` slice (4.5% of
    bytes; a scratch buffer needs an audit that no handler retains its
    `args`), the per-run tape floor (1024 cells per `Run`, 13% of the corpus's
