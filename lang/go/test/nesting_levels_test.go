@@ -196,8 +196,15 @@ func TestImportCycleIsRefusedWhereItCloses(t *testing.T) {
 				t.Errorf("the refusal's hint does not say what is wrong: %q", be.Hint)
 			}
 			msg := err.Error()
-			for _, file := range c.under {
-				prefix := "import: " + filepath.FromSlash(file) + ": "
+			for i, file := range c.under {
+				// The outermost import names its path as the program wrote
+				// it, with no file's directory to resolve it against; an
+				// import inside a file names the path it resolved against
+				// that file's directory, in the host's spelling.
+				if i > 0 {
+					file = filepath.FromSlash(file)
+				}
+				prefix := "import: " + file + ": "
 				if !strings.Contains(msg, prefix) {
 					t.Errorf("the error lacks %q on its way out: %.200s", prefix, msg)
 				}
