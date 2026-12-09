@@ -348,12 +348,21 @@ sqlite + output), `boru:net` (network), `boru:time-util` (clock + real timers),
 |---|---|---|
 | Interpreter step limit | `DefaultStepLimit = 10_000_000`, host-overridable via `Options.Steps` | `engine.go` Run loop → `evaluation_limit` |
 | Paren-group step cap | per-group, = the engine's step limit | `evalParenGroupAt` → `evaluation_limit` — **does not compose, see below** |
+| Run step count (2026-12-09) | unset by default; `Options.Run.Steps` (`--options run:steps:N`, `Registry.SetRunStepLimit`) | `run_meter.go`: every step of a run, in every scope and every goroutine it forks, on one count no scope restarts → `evaluation_limit`, "the run's step limit of N" |
 | **Tape growth ceiling** | ≈ `1024·2.7⁶` ≈ **397k entries ≈ 64 MB** | `tape.go` gap-buffer; `Exhausted()` → `tape_exhausted` |
 | VM operand-stack + frame depth | `vmStackCeiling` (= tape ceiling) | `vm.go` → `tape_exhausted` |
 | Parser nesting depth | `maxParseNestingDepth = 10000` over lists, maps and parens, an XML literal's elements and `${…}` holes (2026-12-04, NUR547), and the program in a hole, one count from the outermost container in | `parser/go/parse.go`, `parser/go/xml_literal.go` → `evaluation_limit`; what a source nested to the bound costs is NUR548 |
-| Evaluation nesting (2026-12-03) | `DefaultRunDepthLimit = 10000` runs in progress, and `DefaultEvalStackLimit` (256 MiB of estimated Go stack; 64 MiB where an int is 32 bits) over nested runs, sealed literal regions and argument groups; each settable per registry | `evalstack.go` → `evaluation_limit`, "evaluation nested too deeply" |
+| Evaluation nesting (2026-12-03) | `DefaultRunDepthLimit = 10000` runs in progress, and `DefaultEvalStackLimit` (256 MiB of estimated Go stack; 64 MiB where an int is 32 bits) over nested runs, sealed literal regions and argument groups; each settable per registry, and through `Options.Run.Depth` and `Run.Stack` (`--options run:depth:N`, `run:stack:N`) | `evalstack.go` → `evaluation_limit`, "evaluation nested too deeply" |
 | Check-mode step budget | `DefaultCheckStepBudget = 500_000` | `engine.go` check loop → `step_budget_exceeded` |
 
+> **Resolved for a host that sets it (2026-12-09, NUR529).** The scopes
+> still count apart, as below, so `Options.Steps` alone still bounds one
+> scope at a time. A second count, the run's, takes every step of the run
+> beside them: `Options.Run.Steps` (`--options run:steps:N`) bounds a
+> program, paren-heavy or not. The acceptance test named below is
+> `TestRunStepsBoundTheProgram` (lang) and `TestExecuteRunStepsOption`
+> (cmd), each with its negative twin.
+>
 > **FOLLOW-UP (2026-07-30) — the step budget is per-group, not aggregate, so
 > `Options.Steps` does not bound a program.** Raised in review of PR #319,
 > confirmed twice by independent verification against the code and by running

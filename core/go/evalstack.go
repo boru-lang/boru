@@ -1,6 +1,9 @@
 package core
 
-import "math/bits"
+import (
+	"math/bits"
+	"sync/atomic"
+)
 
 // Evaluation that nests holds the host's stack, and a level of it that is a
 // run holds memory besides.
@@ -67,7 +70,8 @@ import "math/bits"
 // any error — which bounds what a program holds, not how long it runs: a
 // function that calls itself twice a level, each call under a trap, is
 // refused at the bottom of every path and goes on to the next. That is a
-// matter of steps, and steps are bounded a scope at a time (NUR529).
+// matter of steps: they are bounded a scope at a time, and, where the host
+// bounds a run, for the whole run (runMeter), past which no trap goes on.
 //
 // What the count does NOT bound:
 //
@@ -158,6 +162,15 @@ type evalStack struct {
 	// on the stack of the goroutine that made the fork, for as long as that
 	// goroutine waits for it (ForkNested). Nil for every other count.
 	under *nestedUnder
+	// maxSteps is the steps a run may take (Registry.SetRunStepLimit), 0
+	// for no limit. meter counts the steps of the run in progress on the
+	// count, nil between runs or with no limit; meterFixed marks a fork's
+	// count, whose meter is its maker's run's and outlasts the fork's own
+	// runs (run_meter.go). The meter is read from other goroutines — a
+	// fork's engines charge it — so it is held atomically.
+	maxSteps   int
+	meter      atomic.Pointer[runMeter]
+	meterFixed bool
 }
 
 // newEvalStack returns an empty count under the given limits.
@@ -183,13 +196,15 @@ func (s *evalStack) leave(cost int) { s.held -= cost }
 // both fit; a refused run is neither counted nor charged. Pair every true
 // with a leaveRun. An outermost run forgets the refusal an earlier one
 // left: it has nothing left to travel through, and an error the program
-// raises again is its own.
-func (s *evalStack) enterRun() bool {
+// raises again is its own. It starts the run's meter, too, when metered —
+// a run of the program, not of the check pass — and a limit is set.
+func (s *evalStack) enterRun(metered bool) bool {
 	if s.runs+s.runsUnder() >= s.maxRuns || !s.enter(runStackCost) {
 		return false
 	}
 	if s.runs == 0 {
 		s.refused = nil
+		s.startMeter(metered)
 	}
 	s.runs++
 	return true
@@ -198,10 +213,13 @@ func (s *evalStack) enterRun() bool {
 // leaveRun gives back what the matching enterRun took. The last run out
 // keeps the refusal it ends with, for the code it hands the error to: a
 // Behavior that ran a body as that run, and must tell the refusal from the
-// body's own failure (NestingRefusal).
+// body's own failure (NestingRefusal). It ends the run's meter.
 func (s *evalStack) leaveRun() {
 	s.runs--
 	s.leave(runStackCost)
+	if s.runs == 0 {
+		s.endMeter()
+	}
 }
 
 // refusalIn is the count's own refusal when err is it, or wraps it, and nil

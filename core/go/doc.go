@@ -63,7 +63,9 @@
 // A run is bounded, and meets its bound as an error. [Registry].StepLimit
 // caps the steps of each loop a run steps — the run's own and each
 // evaluation nested in it, counted apart, so it bounds a scope rather than
-// the whole run ([DefaultStepLimit] when unset). A run's tape grows a
+// the whole run ([DefaultStepLimit] when unset). [Registry.SetRunStepLimit]
+// bounds the whole run: every step of it, in every scope and every fork it
+// makes, counted together (none when unset). A run's tape grows a
 // bounded number of times ([TapeConfig]). Evaluations nested inside one
 // another are counted ([DefaultEvalStackLimit], [DefaultRunDepthLimit]),
 // and so is a value's nesting ([MaxValueDepth]). Memory has no bound of its

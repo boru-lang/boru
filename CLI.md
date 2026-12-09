@@ -118,6 +118,10 @@ Recognised options:
 | `tape:initial` | int | Initial execution-tape capacity, in entries. | program size, floored at 1024 |
 | `tape:grows`   | int | Max number of tape reallocations (N). | 7 |
 | `tape:factor`  | number | Per-grow size multiplier (M). | 2.7 |
+| `steps`        | int | Steps each scope of the run may take: the top level, and each argument group and body inside it, counted apart. | 10,000,000 |
+| `run:steps`    | int | Steps the whole run may take, every scope's together. | none |
+| `run:depth`    | int | Runs that may be in progress at once, nested in one another. | 10,000 |
+| `run:stack`    | int | Go stack, in bytes as the engine estimates it, that nested evaluations may hold. | 256 MiB (64 MiB on 32-bit) |
 
 The tape is the engine's execution buffer. It grows at most `grows`
 times by `factor` from `initial`, a hard ceiling of `initial · factorᴺ`
@@ -126,6 +130,13 @@ loudly with `[boru/tape_exhausted]` — the engine never consumes unbounded
 space. Raise `tape:initial` (or `tape:grows`) for a legitimately large
 program (deep recursion, huge generated programs); lower it to trip a
 runaway sooner. See `design/legacy/TAPE-DATA-STRUCTURE.10.ignore`.
+
+`steps` bounds a scope, not a program: a loop whose every turn hands a
+word a group takes a fresh count for each group, so a program can run
+many times past it. `run:steps` counts every step of the run, in every
+scope and on every goroutine the run forks, and nothing restarts it but
+the next run; past it the run ends with `[boru/evaluation_limit]`. To
+bound a script you did not write, set `run:steps`.
 
 
 ## Language execution

@@ -70,7 +70,12 @@ type Engine struct {
 	// budget of its own and its steps are never charged to the run that
 	// holds the loop, exactly as the sub-engine protocol metered a body.
 	budgetBase int
-	marks      map[string]bool // active mark IDs (for mark/move control flow)
+	// meter counts the steps of the whole run this engine is stepping for,
+	// every scope's together, when the host bounds a run (runMeter,
+	// Registry.SetRunStepLimit); nil when it does not. Each run sets it
+	// from the nesting count, and puts back what it found when it ends.
+	meter *runMeter
+	marks map[string]bool // active mark IDs (for mark/move control flow)
 	// sealFnValue / sealFnValueIdx: one-shot commit seal for a VALUE-called
 	// function whose forward collection just COMPLETED. Completion re-steps
 	// the callee stack-only; a WORD callee gets that via the /s token
@@ -1099,6 +1104,12 @@ func (e *Engine) runtimeError(code, detail, word, hint string) *BoruError {
 // (non-terminating or pathologically deep) program, replacing the
 // phantom "unmatched opening parenthesis" the old silent break produced.
 func (e *Engine) evalLimitError(limit int) *BoruError {
+	if m := e.meter; !m.left() {
+		return e.runtimeError("evaluation_limit",
+			fmt.Sprintf("evaluation exceeded the run's step limit of %d — the program ran too long (an infinite loop or unbounded recursion?)", m.limit),
+			"",
+			"if this is a legitimately long computation, raise the run's limit with `--options run:steps:N` (or lang.Options.Run.Steps); otherwise check for a loop or recursion that never terminates")
+	}
 	return e.runtimeError("evaluation_limit",
 		fmt.Sprintf("evaluation exceeded the step limit of %d — the program ran too long (an infinite loop or unbounded recursion?)", limit),
 		"",
@@ -1258,10 +1269,16 @@ func (e *Engine) run(prefix, input []Value) (result []Value, runErr error) {
 	// count is read once: the leave gives back to the count that was
 	// charged, whatever the registry is made to count on meanwhile.
 	nesting := e.Registry.nesting()
-	if !nesting.enterRun() {
+	if !nesting.enterRun(!e.Registry.analysisActive()) {
 		return nil, nesting.refuse(e, SrcPos{})
 	}
 	defer nesting.leaveRun()
+	// The run's steps are charged to the meter the count holds, if the host
+	// bounds a run (runMeter): the outermost run started it, and every run
+	// nested in that one, on any engine, charges the same one.
+	outerMeter := e.meter
+	e.meter = nesting.meter.Load()
+	defer func() { e.meter = outerMeter }()
 
 	// Track this engine as the current one for on-demand stack
 	// introspection (Debug.stack). Defer-balanced.
@@ -1385,8 +1402,10 @@ func (e *Engine) run(prefix, input []Value) (result []Value, runErr error) {
 	prevBase := e.budgetBase
 	e.budgetBase = e.stepsTaken
 	defer func() { e.budgetBase = prevBase }()
-	for step := 0; e.stepsTaken-e.budgetBase < limit; step++ {
-		e.stepsTaken++
+	for step := 0; e.scopeLeft(limit); step++ {
+		if !e.tick() {
+			break
+		}
 		// Memory guard FIRST: a previous edit hit the tape's growth
 		// ceiling (and was dropped to avoid an out-of-bounds write).
 		// This must precede the completion check — a dropped FINAL
@@ -2184,8 +2203,10 @@ func (e *Engine) evalParenGroupAt(scanIdx int) error {
 	prevBase, entry := e.budgetBase, e.stepsTaken
 	e.budgetBase = entry
 	defer func() { e.budgetBase = prevBase + (e.stepsTaken - entry) }()
-	for e.stepsTaken-e.budgetBase < e.stepLimit && depth > 0 {
-		e.stepsTaken++
+	for e.scopeLeft(e.stepLimit) && depth > 0 {
+		if !e.tick() {
+			break
+		}
 		if e.Pointer >= e.Tape.Len() {
 			break
 		}
@@ -2319,10 +2340,11 @@ func (e *Engine) evalParenGroupAt(scanIdx int) error {
 	}
 
 	// Budget exhausted before the group closed (depth still open with tape
-	// left to process). Report it explicitly rather than silently
-	// returning a half-evaluated group, which would later surface as a
-	// phantom "unmatched opening parenthesis" at the top-level drain.
-	if depth > 0 && e.Pointer < e.Tape.Len() && !regionEnd { //covergate:allow interpreter step/dispatch defensive index+error arm; unreachable via eng harness (design/COVERAGE-ALLOWLIST.10.md §engine)
+	// left to process): the group's own, or the run's. Report it explicitly
+	// rather than silently returning a half-evaluated group, which would
+	// later surface as a phantom "unmatched opening parenthesis" at the
+	// top-level drain.
+	if depth > 0 && e.Pointer < e.Tape.Len() && !regionEnd {
 		return e.evalLimitError(e.stepLimit)
 	}
 
@@ -8179,9 +8201,13 @@ func (e *Engine) stepCloseParen(reStepped, feedsForward bool) error {
 					return e.syntaxError("unmatched closing parenthesis", ")")
 				}
 
-				// Re-evaluate from current pointer up to closeIdx.
+				// Re-evaluate from current pointer up to closeIdx. The re-run
+				// steps in the scope that stepped the close, and is bounded
+				// with it: by that scope's limit and by the run's.
 				for e.Pointer < closeIdx {
-					e.stepsTaken++
+					if !e.scopeLeft(e.stepLimit) || !e.tick() {
+						return e.evalLimitError(e.stepLimit)
+					}
 					val := e.Tape.At(e.Pointer)
 					// Line-coverage seam (coverage.go): this nested forward-
 					// resolution loop steps tokens off the main loop; mirror
