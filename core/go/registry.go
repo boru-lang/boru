@@ -738,7 +738,9 @@ func (r *Registry) AnalysisScopeID() uint64 {
 	return r.regID
 }
 
-// SetParseFunc sets the parser callback used by file-based import.
+// SetParseFunc sets the parser callback used by file-based import. The
+// kernel and the base language never call it; the language layer's words
+// that read source at run time (a module's import, help) do.
 func (r *Registry) SetParseFunc(fn func(string) ([]Value, error)) {
 	r.ParseFunc = fn
 }

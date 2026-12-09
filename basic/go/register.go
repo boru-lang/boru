@@ -10,12 +10,12 @@ package basic
 //
 // lang does NOT call this: its Register interleaves these groups with
 // the rest of the word library at the historical registration points
-// (overload appends are order-sensitive there). Register exists for
-// eng-only embedders that want the fundamental words without the full
-// language layer — the calc/go pattern, one layer up.
+// (overload appends are order-sensitive there). Register is for a host
+// that wants the fundamental words without the whole language — calc/go
+// builds on the kernel alone the same way, one layer down.
 //
 // It returns the first registration failure, or nil. Both channels a
-// failure can arrive on are folded in, because an eng-only embedder has
+// failure can arrive on are folded in, because a host on the kernel has
 // no DefaultRegistryWithPolicy above it to check them: the init-time
 // type-registration accumulator (typeinit.go) and the registry's own
 // error list, which RegisterNativeFunc appends to rather than raising.

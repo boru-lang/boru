@@ -1,0 +1,71 @@
+# boru lang
+
+The whole of [boru](https://github.com/boru-lang/boru), a concatenative
+language for querying and shaping data: every word, the loadable modules
+(`boru:io`, `boru:net`, `boru:math-util` and the rest), the static check,
+and the entry points a Go program uses to run boru source.
+
+```
+go get github.com/boru-lang/boru/lang/go
+```
+
+The import path ends in `/go`, because the repository keeps a TypeScript
+port beside the Go code; the package is `lang`.
+
+## Use
+
+```go
+b, err := lang.New()
+if err != nil {
+	return err
+}
+out, err := b.Run(`
+def fact fn [[n:Integer] [Integer] [if (n lte 1) [1] [n mul (fact (n sub 1))]]]
+fact 10
+`)
+// out is []any{int64(3628800)}
+```
+
+`Run` hands back integers and strings as Go values and anything else as
+its printed text; `RunInterpValues` hands back the values, and
+[`core.ToNative`](https://pkg.go.dev/github.com/boru-lang/boru/core/go#ToNative)
+turns one into Go data. `Check` reads a program without running it and
+reports what would fail, and where. `Register` adds a word written in Go.
+The package's examples show each of these, and `go test` runs them.
+
+## What a host should know
+
+- **Give programs you did not write a policy.** With none, every word
+  runs with the access the process has: the file words, `fetch` and the
+  SQLite words among them. `lang.New(lang.Options{Policy: p})`, with `p`
+  from `policy.Load("sandbox")` (or `"compute"`, `"read-only"`, or a
+  profile of your own), confines them. The environment and the terminal
+  are the other way round: a program reads no environment variable
+  unless `Options.Env` hands it a view, and learns nothing of the
+  terminal unless `Options.Streams` installs a probe.
+- **Bounded runs.** A run meets its step limit (`Options.Steps`), its
+  tape's growth (`Options.Tape`) and the kernel's counts of nesting and
+  depth as an error with a code, not as a crash. Memory has no bound of
+  its own: run untrusted programs in a process of their own, under the
+  system's limit.
+- **One instance per goroutine.** An instance is not safe for concurrent
+  use. Instances share nothing a program writes, which
+  `TestOneInstancePerGoroutine` checks under the race detector.
+- **Size.** The module brings in an HTTP client, SQLite (the pure-Go
+  `modernc.org/sqlite`) and the parsers of a dozen data formats, so a
+  binary that links it is large. A host that needs less of the language
+  takes less of it: [core](https://pkg.go.dev/github.com/boru-lang/boru/core/go)
+  alone, or with [basic](https://pkg.go.dev/github.com/boru-lang/boru/basic/go)
+  and [check](https://pkg.go.dev/github.com/boru-lang/boru/check/go).
+
+## Status
+
+The module is at major version zero, and a release may change its API.
+It needs Go 1.27 or newer and builds for 64-bit platforms.
+
+The language itself is documented in the repository:
+[tutorial](https://github.com/boru-lang/boru/blob/main/TUTORIAL.md),
+[reference](https://github.com/boru-lang/boru/blob/main/REFERENCE.md),
+[explanation](https://github.com/boru-lang/boru/blob/main/EXPLANATION.md).
+
+MIT licensed; see [LICENSE](https://github.com/boru-lang/boru/blob/main/LICENSE).

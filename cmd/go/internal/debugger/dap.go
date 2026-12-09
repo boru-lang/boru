@@ -15,6 +15,7 @@
 // goroutine; if the expression itself pauses (a Debug.break), OnStep's
 // TryLock fails against the parked engine's hold and continues — the
 // same guard that protects the prompt.
+
 package debugger
 
 import (

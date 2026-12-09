@@ -112,8 +112,10 @@ case "$step" in
   race-gates)
     # `make test` does not run under -race. Two registries unifying on two
     # goroutines: the registry-armed unify once kept a package-global
-    # stack (the test walks' parallel rows found it).
-    ( cd core/go && run go test . -run 'TestUnifyRegistryArmedConcurrentNoRace' -race ) ;;
+    # stack (the test walks' parallel rows found it). One registry per
+    # goroutine is the kernel's concurrency promise to a host (core's
+    # package comment), and TestOneRegistryPerGoroutine holds it to that.
+    ( cd core/go && run go test . -run 'TestUnifyRegistryArmedConcurrentNoRace|TestOneRegistryPerGoroutine' -race ) ;;
   wasm)             run make -C wpg wasm ;;
   spec)
     if command -v "${LAKE:-lake}" >/dev/null 2>&1; then

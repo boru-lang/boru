@@ -1,0 +1,63 @@
+// Package lang is the boru language: every word, the loadable modules
+// (boru:io, boru:net, boru:math-util and the rest), and the entry points a
+// Go program uses to run boru source, check it, and add words of its own.
+//
+// # Use
+//
+//	b, err := lang.New()
+//	if err != nil {
+//		return err
+//	}
+//	out, err := b.Run(`1 add 2`) // out is []any{int64(3)}
+//
+// [Boru.Run] parses the source, runs it, and returns what the program left
+// on the stack: integers and strings as Go values, anything else as its
+// printed text. [Boru.RunInterpValues] returns the values themselves, and
+// core.ToNative turns one into Go data. [Boru.Check] reads a program
+// without running it and reports, with positions, what its words'
+// signatures say would fail. [Boru.Register] adds a word written in Go,
+// [Boru.DefineType] and its siblings a type, and [Boru.SetOutput] sets the
+// writer print writes to.
+//
+// # What a program can reach
+//
+// The language has words that read and write files, fetch over HTTP and
+// open SQLite databases, and with no policy every one of them runs, with
+// the access the process has. A host that runs a program it did
+// not write passes a policy in [Options].Policy — a built-in profile from
+// policy.Load ("sandbox", "compute", "read-only" and others) or its own —
+// and the engine, the module resolver and each capability consult it
+// before they act. Two capabilities are the other way round: a program
+// sees no environment variables unless [Options].Env hands it a view, and
+// every stream reports that it is no terminal unless [Options].Streams
+// installs a probe. The capabilities themselves — files
+// ([Boru.SetFileOps]), the clock ([Boru.SetClock]) and HTTP
+// ([Boru.SetHTTPOps]) — can be replaced, to confine them or to stub them
+// in tests.
+//
+// # Limits
+//
+// A run meets its bounds as an error, never as the end of the host's
+// process. [Options].Steps caps the steps each scope of a run takes
+// (core.DefaultStepLimit when zero), and past it the run ends with an
+// evaluation_limit error; [Options].Tape bounds how far the run's tape
+// grows (tape_exhausted); and the kernel's own counts — of nesting, of
+// recursion, of a value's depth — refuse a program past them with an
+// evaluation_limit error. Memory has no bound of its own: a host that
+// must bound it runs programs in a process of its own, under the system's
+// limit.
+//
+// # Concurrency
+//
+// An instance is not safe for concurrent use: Run and Check both change
+// it. Give each goroutine its own instance from [New]; instances share
+// nothing a program writes, and the package's tests run several at once
+// under the race detector.
+//
+// # Packages
+//
+// The sub-packages are for hosts that go further: native holds the words
+// and the registry they are installed on, policy the permission profiles,
+// capabilities the host interfaces (FileOps, Clock, HTTPOps), modules the
+// loadable modules, and formatter the source formatter.
+package lang

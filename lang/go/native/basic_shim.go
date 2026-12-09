@@ -1,9 +1,10 @@
 // The basic shim: re-exports the fundamental-word and predefined-type
 // layer that moved to the basic/go module (ADR-013), mirroring what
-// aliases.go does for eng. The word files that stay in this package —
+// aliases.go does for core. The word files that stay in this package —
 // and the sibling packages that import native — keep their spellings;
 // the implementations live one layer down in basic, which depends on
-// eng only.
+// core only.
+
 package native
 
 import (

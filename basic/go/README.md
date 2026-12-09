@@ -1,0 +1,61 @@
+# boru basic
+
+The base language of [boru](https://github.com/boru-lang/boru):
+definitions, functions, generics, the control words (`if`, `case`, `for`,
+`while`, `do`) and the stack words, and the predefined content types —
+the time family, resources and entities, and the structured scalars such
+as e-mail addresses and URLs.
+
+```
+go get github.com/boru-lang/boru/basic/go
+```
+
+The import path ends in `/go`, because the repository keeps a TypeScript
+port beside the Go code; the package is `basic`. It depends on
+[core](https://pkg.go.dev/github.com/boru-lang/boru/core/go), and a host
+parses source with [parser](https://pkg.go.dev/github.com/boru-lang/boru/parser/go).
+
+## Use
+
+```go
+r, err := core.NewRegistry()
+if err != nil {
+	return err
+}
+if err := basic.Register(r); err != nil {
+	return err
+}
+// …the host's own words, registered as with core alone…
+r.InitRootContext()
+r.MarkReady()
+
+program, err := parser.Parse(`
+def speed fn [[fast:Boolean] [String] [if fast ["fast"] ["slow"]]]
+def first (speed false)
+[first (speed true)]
+`)
+out, err := core.NewTop(r).Run(program)
+// core.ToNative(out[0]) is []any{"slow", "fast"}
+```
+
+The package's `Example` is this program, and `go test` runs it. The base
+language has no arithmetic, string or collection words: the whole
+language ([lang](https://pkg.go.dev/github.com/boru-lang/boru/lang/go))
+has those.
+
+## What a host should know
+
+- **Linking.** The structured scalars import `net`, `net/mail` and
+  `net/url` to validate what they hold (they only parse: nothing here opens
+  a connection), so a binary that links this module is dynamically linked
+  when cgo is on (the default on most systems). Build with
+  `CGO_ENABLED=0` for a static binary.
+- **One registry per goroutine**, as with core: a registry is not safe
+  for concurrent use, and two registries share nothing a run writes.
+
+## Status
+
+The module is at major version zero, and a release may change its API.
+It needs Go 1.27 or newer.
+
+MIT licensed; see [LICENSE](https://github.com/boru-lang/boru/blob/main/LICENSE).
