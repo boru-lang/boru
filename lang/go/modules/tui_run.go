@@ -278,11 +278,19 @@ func (d *tuiDriver) run() (final native.Value, err error) {
 		return native.Value{}, err
 	}
 
+	// The app waits for its next message no longer than its run: the wait
+	// takes no step, so the run's own looks at its context would never see
+	// the end.
+	ctx := d.reg.RunContext()
 	for {
-		msg, ok, perr := d.proc.PopFront(0, false)
+		msg, ok, perr := d.proc.PopFrontContext(ctx, 0, false)
 		if perr != nil || !ok {
-			// runtime shut down underneath the app (host exit): the
-			// current state is the final state
+			// the run's context ended the wait, and the run with it; or
+			// the runtime shut down underneath the app (host exit), and
+			// the current state is the final state
+			if cErr := d.reg.RunCancelled(); cErr != nil {
+				return native.Value{}, cErr
+			}
 			return state, nil
 		}
 		state, quit, err = d.step(state, msg)
