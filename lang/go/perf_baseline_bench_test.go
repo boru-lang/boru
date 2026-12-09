@@ -83,3 +83,15 @@ func BenchmarkPerfCheck(b *testing.B) {
 		})
 	}
 }
+
+// BenchmarkPerfNew pins what a host pays for a registry with the whole
+// language: lang.New() with no options, which installs every set of words
+// and the host capabilities, then marks the registry ready.
+func BenchmarkPerfNew(b *testing.B) {
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := New(); err != nil {
+			b.Fatal(err)
+		}
+	}
+}

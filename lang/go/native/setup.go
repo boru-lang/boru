@@ -85,11 +85,14 @@ func DefaultRegistryWithPolicy(p policy.Policy, providers ...func(*Registry)) (*
 	}
 	SetHostSQLite(r, sqlStore)
 
-	// Register engine-bundled words and any caller-supplied providers.
+	// Register engine-bundled words and any caller-supplied providers, then
+	// mark the registry ready, which runs the finishing steps over all of
+	// them (core's Install): the scalar defaults and def's keyword forms.
 	Register(r)
 	for _, p := range providers {
 		p(r)
 	}
+	r.MarkReady()
 	if err := r.Err(); err != nil {
 		return nil, err
 	}

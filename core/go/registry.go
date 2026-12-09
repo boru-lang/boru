@@ -133,6 +133,8 @@ type Registry struct {
 	home           *Registry
 	errs           []error           // registration errors accumulated during setup
 	ready          bool              // true after initial setup; triggers dynamic help generation
+	installed      map[string]bool   // the sets of words Install has installed (install.go)
+	finishers      []finisher        // the finishing steps, run at MarkReady and after each later Install
 	OnRegisterHook func(name string) // called when a function is registered after startup
 	helpWords      map[string]bool   // names noted by OnRegisterHook as eligible for ON-DEMAND help example generation
 	builtinWords   map[string]bool   // names registered via Register (natives + host words); user def/undef must not shadow these
@@ -745,10 +747,17 @@ func (r *Registry) SetParseFunc(fn func(string) ([]Value, error)) {
 	r.ParseFunc = fn
 }
 
-// MarkReady signals that initial setup is complete. Subsequent Register
-// calls are NOTED via OnRegisterHook as eligible for help example
-// generation, which happens on demand when the word is described.
+// MarkReady signals that initial setup is complete. It runs the finishing
+// steps (AddFinisher) over the sets installed so far; their errors join the
+// registry's registration errors (Err). Subsequent Register calls are NOTED
+// via OnRegisterHook as eligible for help example generation, which happens
+// on demand when the word is described. Marking a ready registry again does
+// nothing.
 func (r *Registry) MarkReady() {
+	if r.ready {
+		return
+	}
+	_ = r.finish()
 	r.ready = true
 }
 
@@ -820,9 +829,15 @@ func (r *Registry) TopFnBaseline() map[string]int {
 // `RegisterStackOnly` wrapper was retired in favor of an explicit
 // per-sig `BarrierPos`.
 func (r *Registry) Register(name string, sigs ...Signature) {
-	for _, sig := range sigs {
-		if sig.TotalArgs() > MaxArgs {
-			r.errs = append(r.errs, fmt.Errorf("signature for %q has %d args, max is %d", name, sig.TotalArgs(), MaxArgs))
+	r.register(name, sigs, false)
+}
+
+// register is Register. owned says sigs was made for this call alone
+// (RegisterNativeFunc's batch), so a word it registers for the first time
+// keeps sigs as its list, put in order where it stands, instead of a copy.
+func (r *Registry) register(name string, sigs []Signature, owned bool) {
+	for i := range sigs {
+		if r.overArgLimit(name, &sigs[i]) {
 			return
 		}
 	}
@@ -843,22 +858,41 @@ func (r *Registry) Register(name string, sigs ...Signature) {
 	for i := range sigs {
 		sigs[i].Locked = true
 	}
-	r.upsertFnDef(name, sigs...)
+	r.upsert(name, sigs, owned)
 	if r.ready && r.OnRegisterHook != nil {
 		r.OnRegisterHook(name)
 	}
 }
 
+// overArgLimit reports whether sig takes more arguments than a signature
+// may (MaxArgs), and records the refusal against name when it does: Register
+// refuses a call that holds one, and RegisterNativeFunc leaves out that one
+// signature, as it did when each of a native's signatures went in alone.
+func (r *Registry) overArgLimit(name string, sig *Signature) bool {
+	if sig.TotalArgs() <= MaxArgs {
+		return false
+	}
+	r.errs = append(r.errs, fmt.Errorf("signature for %q has %d args, max is %d", name, sig.TotalArgs(), MaxArgs))
+	return true
+}
+
 // RegisterCoreDefault appends UNLOCKED CoreDefault overloads onto an
-// already-registered builtin word's native FnDefInfo (it must already be a
-// builtin — Register must have run first). The sigs dispatch after every
-// more-specific overload (they are unlocked, so a user/module override
-// wins by specificity) yet live on the native definition, so `undef` of
-// the builtin still declines and no def-clone is created. They carry the
-// CoreDefault flag so the export transplant skips them. The word stays in
-// builtinWords — this does NOT introduce a new dispatchable name.
+// already-registered builtin word's native FnDefInfo. The word must already
+// be a builtin — Register must have run first: for a word that is not, the
+// sigs are not installed and the failure is recorded with the registration
+// errors (Err), so a registration made out of order is an error and not a
+// silent loss. The sigs dispatch after every more-specific overload (they
+// are unlocked, so a user/module override wins by specificity) yet live on
+// the native definition, so `undef` of the builtin still declines and no
+// def-clone is created. They carry the CoreDefault flag so the export
+// transplant skips them. The word stays in builtinWords — this does NOT
+// introduce a new dispatchable name.
 func (r *Registry) RegisterCoreDefault(name string, sigs ...Signature) {
-	if r == nil || !r.builtinWords[name] {
+	if r == nil {
+		return
+	}
+	if !r.builtinWords[name] {
+		r.errs = append(r.errs, fmt.Errorf("default signatures for %q: the word is not registered", name))
 		return
 	}
 	stamped := make([]Signature, len(sigs))
@@ -870,7 +904,7 @@ func (r *Registry) RegisterCoreDefault(name string, sigs ...Signature) {
 	}
 	// The word is already registered (Register fired any OnRegisterHook);
 	// this only appends overloads to its native definition.
-	r.upsertFnDef(name, stamped...)
+	r.upsert(name, stamped, true)
 }
 
 // reservedLiterals are the value literals the parser produces directly
@@ -928,6 +962,12 @@ func (r *Registry) RegisteredWordNames() []string {
 // "stack default" mode (the ForwardArgs flag and RegisterStackOnly
 // method were retired in the BarrierPos cleanup).
 func (r *Registry) upsertFnDef(name string, sigs ...Signature) {
+	r.upsert(name, sigs, false)
+}
+
+// upsert is upsertFnDef. owned says sigs was made for this call alone: a
+// new word's list is then sigs itself, put in order where it stands.
+func (r *Registry) upsert(name string, sigs []Signature, owned bool) {
 	for i := range sigs {
 		// Normalize the positional Args/Patterns constructor-convenience
 		// fields into Params so every stored sig is Params-authoritative
@@ -941,24 +981,29 @@ func (r *Registry) upsertFnDef(name string, sigs ...Signature) {
 	// place for one carrying the merged signatures. The merged set is a new
 	// array: the previous payload's array is every earlier holder's — a
 	// Lookup, an `f/v` value, a table clone, a fork — and appending into its
-	// spare capacity, then sorting, would rewrite what they dispatch on.
+	// spare capacity, then sorting, would rewrite what they dispatch on. The
+	// list is in order, so each new signature is placed into it
+	// (placeSignatures) rather than the whole list sorted again.
 	if top, ok := r.Defs.TopValue(name); ok {
 		if prev, ok := FnDefOf(top.Data()); ok {
 			fnDef := *prev
-			n := len(prev.Signatures)
-			fnDef.Signatures = append(prev.Signatures[:n:n], sigs...)
-			SortSignatures(fnDef.Signatures)
+			fnDef.Signatures = placeSignatures(prev.Signatures, sigs)
 			fnDef.MaxForwardArgs = calcMaxForwardArgs(fnDef.Signatures)
 			r.Defs.SetTopData(name, &fnDef)
 			return
 		}
 	}
 	// No existing FnDefInfo on top — push a new one.
+	list := sigs[:len(sigs):len(sigs)]
+	if owned {
+		orderInPlace(list)
+	} else {
+		list = placeSignatures(nil, sigs)
+	}
 	fnDef := FnDefInfo{
 		Name:       name,
-		Signatures: append([]Signature(nil), sigs...),
+		Signatures: list,
 	}
-	SortSignatures(fnDef.Signatures)
 	fnDef.MaxForwardArgs = calcMaxForwardArgs(fnDef.Signatures)
 	r.Defs.Push(name, NewFunction(fnDef))
 }
@@ -1617,16 +1662,28 @@ func (r *Registry) RegisterNativeFunc(fn NativeFunc) {
 		r.errs = append(r.errs, err)
 		return
 	}
-	for _, sig := range fn.Signatures {
-		// The native author fills a plain Signature (positional Args + a Go
-		// Handler); Register → upsertFnDef → normalizeSig synthesizes the
-		// authoritative Params from Args+Patterns. Only the WORD-level field
-		// (ConstFold) folds onto each sig here. `BarrierAllForward`
-		// (-1) is the "default all-forward" sentinel; `0` is explicit all-stack —
-		// upsertFnDef resolves it once.
-		s := sig
+	// The native author fills a plain Signature (positional Args + a Go
+	// Handler); Register → upsertFnDef → normalizeSig synthesizes the
+	// authoritative Params from Args+Patterns. Only the WORD-level field
+	// (ConstFold) folds onto each sig here. `BarrierAllForward` (-1) is the
+	// "default all-forward" sentinel; `0` is explicit all-stack —
+	// upsertFnDef resolves it once.
+	//
+	// The signatures go in as one batch, so the word's list is copied and
+	// put in order once for the word, not once for each signature. A
+	// signature with too many arguments is refused on its own, as it was
+	// when each went in alone: the error is recorded and the others go in.
+	sigs := make([]Signature, 0, len(fn.Signatures))
+	for i := range fn.Signatures {
+		if r.overArgLimit(fn.Name, &fn.Signatures[i]) {
+			continue
+		}
+		s := fn.Signatures[i]
 		s.ConstFold = s.ConstFold || fn.ConstFold
-		r.Register(fn.Name, s)
+		sigs = append(sigs, s)
+	}
+	if len(sigs) > 0 {
+		r.register(fn.Name, sigs, true)
 	}
 }
 

@@ -54,6 +54,9 @@ func TestRegisterErrorArms(t *testing.T) {
 	if r2.Lookup("stage5-never-registered") != nil {
 		t.Fatal("RegisterCoreDefault on a non-builtin must install nothing")
 	}
+	if last := r2.errs[len(r2.errs)-1]; !strings.Contains(last.Error(), `"stage5-never-registered"`) {
+		t.Fatalf("RegisterCoreDefault on a non-builtin records the failure, got %v", last)
+	}
 	if !r2.IsBuiltinWord("none") {
 		t.Fatal("reserved literals are builtin words")
 	}

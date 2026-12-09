@@ -22,7 +22,7 @@ func TestCaseNumericValueNonConcrete(t *testing.T) {
 }
 
 // lookupResourceTypeByName declines a hidden-key binding that is not a
-// ResourceType — nothing but installResourceTypes writes these keys,
+// ResourceType — nothing but basic.InstallResourceTypes writes these keys,
 // so the guard is the seam against a mis-installed schema.
 func TestLookupResourceTypeByNameNonResourcePayload(t *testing.T) {
 	r := seam5Reg(t)

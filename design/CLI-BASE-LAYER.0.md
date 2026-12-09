@@ -335,6 +335,25 @@ A small addition to `core.Registry`:
   again if a set is installed afterwards. A missing prerequisite becomes
   an error instead of dropped signatures.
 
+Done (`install`). `Install`, `Installed` and `AddFinisher` are on
+`core.Registry` (`core/go/install.go`), and `MarkReady` runs the steps.
+The language is 33 named sets (`langSets` in
+`lang/go/native/register.go`, basic's five among them), and the two
+steps are the scalar defaults (`lang/scalar-op-defaults`) and def's
+keyword forms (`basic/def-keyword-forms`); each keeps a record of what
+it has done, so a run after a later set adds only what is new, and a
+`gen` chain waits for `gen`. Defaults for a word that is not registered
+are a registration error. A word's list is kept in order as its
+signatures arrive, each placed after the ones it does not sort before by
+a binary search. That is the order a stable sort of the whole list gives
+(`TestPlacementIsAStableSort`), and unlike a sort at ready it holds at
+every moment, before ready too. Shuffled sets, with the registry marked
+ready part-way, give the canonical table
+(`TestLangSetsInstallInAnyOrder`); a module's registry holds each
+signature once (`def`: 47). `lang.New()` takes 0.61–0.77 ms where it
+took 2.65–2.79 ms, in 550 KB and 2,669 allocations where it took
+2.36 MB and 5,507 (`BenchmarkPerfNew`).
+
 This rests on something the inventory measured: `RegisterNativeFunc`
 *appends* to an existing word and sorts by specificity, and over 300
 random orderings of the other 36 registration steps every word's
@@ -902,7 +921,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 
 | | Change | Done when |
 |---|---|---|
-| `install` | `Registry.Install` and finishing steps (§3.5); signatures sorted once, at ready | shuffled registration gives identical signature lists or an error; a file module's registry has each signature once; `lang.New()` under 1 ms |
+| `install` | `Registry.Install` and finishing steps (§3.5); each signature placed in order as it arrives (done) | shuffled registration gives identical signature lists or an error; a file module's registry has each signature once; `lang.New()` under 1 ms |
 | `budget` | Run-wide step budget; depth as an option (NUR529) | the record's last line is `evaluation_limit` when the budget is set |
 | `cancel` | `RunContext`: cancel and deadline | a cancelled 10-second loop returns within 10 ms; measured cost on the step benchmark under 2% |
 | `dispatch` | Dispatch cost independent of stack depth (§7) | the 16,000-call benchmark under its ceiling |

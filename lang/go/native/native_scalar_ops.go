@@ -676,7 +676,7 @@ func micronOpReturns(op string) ReturnsFunc {
 }
 
 // scalarOpsNatives are the within-type signatures for the scalar leaves,
-// installed as CoreDefault overloads (installScalarOpDefaults). String add
+// installed as CoreDefault overloads (scalarOpDefaultsStep). String add
 // and Bytes add already concatenate (the existing [String Scalar] /
 // [Bytes Bytes] sigs), so add is omitted for those; every other (op, type)
 // pair is defined here. CoreDefault (not a locked native sig) so a user's
@@ -711,25 +711,54 @@ var scalarOpsNatives = func() []NativeFunc {
 	return out
 }()
 
-// installScalarOpDefaults installs every within-type scalar overload
-// (String / Atom / Boolean / Bytes) plus the [Micron Micron] field-wise
-// default as CoreDefault overloads on the arithmetic words. They must
-// dispatch AFTER any more-specific overload — so a user's own `def add fn
-// [[a:Kindon b:Kindon] …]` (or a module extending `add` for a refine
-// type) wins — which rules out locked native sigs (locked sigs pre-empt
-// every unlocked override — the locked-first ordering theorem).
-// CoreDefault gives exactly that: unlocked overloads that still live on
-// the native definition (so `undef add` declines) and are skipped by the
-// export transplant (so they never ride a module's word extension into an
-// importer, where their kernel-only tuple, anchored on nothing the module
-// owns, would fail the transplant's requireOwnedAnchor admission).
-func installScalarOpDefaults(r *Registry) {
-	for _, nf := range scalarOpsNatives {
-		r.RegisterCoreDefault(nf.Name, nf.Signatures...)
-	}
-	for _, op := range arithOps {
-		r.RegisterCoreDefault(op, Signature{
-			Args: []*Type{TMicron, TMicron}, Impl: Go(micronOpHandler(op)), ReturnsFn: micronOpReturns(op), BarrierPos: -1,
-		})
+// scalarOpDefaultsStep returns the finishing step that installs the scalar
+// defaults: every within-type scalar overload (String / Atom / Boolean /
+// Bytes) plus the [Micron Micron] field-wise default as CoreDefault
+// overloads on the arithmetic words. They must dispatch AFTER any
+// more-specific overload — so a user's own `def add fn [[a:Kindon
+// b:Kindon] …]` (or a module extending `add` for a refine type) wins —
+// which rules out locked native sigs (locked sigs pre-empt every unlocked
+// override — the locked-first ordering theorem). CoreDefault gives exactly
+// that: unlocked overloads that still live on the native definition (so
+// `undef add` declines) and are skipped by the export transplant (so they
+// never ride a module's word extension into an importer, where their
+// kernel-only tuple, anchored on nothing the module owns, would fail the
+// transplant's requireOwnedAnchor admission).
+//
+// The step runs when the registry is marked ready, after every set, so the
+// arithmetic words have their own overloads by then whatever order the sets
+// came in. It gives a word its defaults the first time it finds the word
+// registered, in one registration (a word appears in scalarOpsNatives once
+// for each type family), and keeps a record of which, so a run after a
+// later set does only what that set made possible.
+func scalarOpDefaultsStep() func(*Registry) error {
+	done := map[string]bool{}
+	return func(r *Registry) error {
+		var words []string
+		batch := map[string][]Signature{}
+		take := func(word string, sigs ...Signature) {
+			if b, open := batch[word]; open {
+				batch[word] = append(b, sigs...)
+				return
+			}
+			if done[word] || !r.IsBuiltinWord(word) {
+				return
+			}
+			done[word] = true
+			words = append(words, word)
+			batch[word] = append([]Signature(nil), sigs...)
+		}
+		for _, nf := range scalarOpsNatives {
+			take(nf.Name, nf.Signatures...)
+		}
+		for _, op := range arithOps {
+			take(op, Signature{
+				Args: []*Type{TMicron, TMicron}, Impl: Go(micronOpHandler(op)), ReturnsFn: micronOpReturns(op), BarrierPos: -1,
+			})
+		}
+		for _, word := range words {
+			r.RegisterCoreDefault(word, batch[word]...)
+		}
+		return nil
 	}
 }

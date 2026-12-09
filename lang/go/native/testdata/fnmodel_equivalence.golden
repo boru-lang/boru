@@ -15,11 +15,11 @@ WORD add
   [Scalar/String Scalar] barrier=2 +returnsfn
   [Scalar/Number Scalar/Number] barrier=2 +returnsfn
   [Scalar Scalar/String] barrier=2 +returnsfn
-  [Scalar/Micron Scalar/Micron] barrier=2 +returnsfn
-  [Scalar/Boolean Scalar/Boolean] barrier=2 +returnsfn
-  [Scalar/Atom Scalar/Atom] barrier=2 +returnsfn
+  [Scalar/Micron Scalar/Micron] barrier=2 coredefault +returnsfn
+  [Scalar/Boolean Scalar/Boolean] barrier=2 coredefault +returnsfn
+  [Scalar/Atom Scalar/Atom] barrier=2 coredefault +returnsfn
 WORD afn
-  [Any Any] barrier=2 runcheck noeval={0,1} noevalmap={1} returns=[Type/Function]
+  [Any Any] barrier=2 runcheck noeval={0,1} noevalmap={1} rawparen={0} returns=[Type/Function]
 WORD all
   [Node/List] barrier=1 returns=[Scalar/Boolean]
 WORD and
@@ -93,10 +93,10 @@ WORD close
   [Ideal/Lock] barrier=1
   [Ideal/File] barrier=1
 WORD cmp
-  [Any Any] barrier=2 returns=[Scalar/Number/Integer] +returnsfn
+  [Any Any] barrier=2 constfold returns=[Scalar/Number/Integer] +returnsfn
 WORD codequote
   [Scalar/Atom] barrier=1 runcheck quote={0} returns=[Scalar/Atom]
-  [Any] barrier=1 runcheck noeval={0} +returnsfn
+  [Any] barrier=1 runcheck noeval={0} rawparen={0} +returnsfn
 WORD concat
   [Node/Map Node/List] barrier=2 returns=[Scalar/String]
   [Node/List] barrier=1 returns=[Scalar/String]
@@ -111,13 +111,13 @@ WORD continue
   [] barrier=0
 WORD convert
   [Scalar/Boolean Node/Map Any] barrier=3 typearg={0} +returnsfn
-  [Scalar Node/Map Scalar] barrier=3 typearg={0} +returnsfn
+  [Scalar Node/Map Scalar] pattern={1=options{base:String tor None truthy:Boolean tor None accuracy:String tor None places:Integer tor None}} barrier=3 typearg={0} +returnsfn
   [Node/List Scalar/Bytes] barrier=2 typearg={0} +returnsfn
   [Node Ideal] barrier=2 typearg={0} +returnsfn
   [Scalar/Bytes Ideal/Class] barrier=2 typearg={0} +returnsfn
   [Scalar/Bytes Node/List] barrier=2 typearg={0} +returnsfn
   [Scalar/Bytes Scalar/Bytes] barrier=2 typearg={0} +returnsfn
-  [Scalar/Bytes Scalar/String] barrier=2 typearg={0} +returnsfn
+  [Scalar/Bytes Scalar/String] barrier=2 constfold typearg={0} +returnsfn
   [Scalar/String Scalar/Bytes] barrier=2 typearg={0} +returnsfn
   [Scalar/Boolean Any] barrier=2 typearg={0} +returnsfn
   [Scalar Scalar] barrier=2 typearg={0} +returnsfn
@@ -126,58 +126,58 @@ WORD copy
   [Scalar/Micron/Pathon Scalar/Micron/Pathon] barrier=2 returns=[Scalar/Micron/Pathon]
 WORD create
   [Node/Map Ideal/Resource/Entity] barrier=2 returns=[Any]
-  [Node/Map Node/Map] barrier=2 returns=[Any]
+  [Node/Map Node/Map] pattern={1={kind:'api'}} barrier=2 returns=[Any]
   [Node/Map Node/Map] barrier=2 returns=[Node/List]
   [Node/Map Node/List] barrier=2 returns=[Node/List]
   [Ideal/Resource/Entity] barrier=1 returns=[Any]
-  [Node/Map] barrier=1 returns=[Any]
+  [Node/Map] pattern={0={kind:'api'}} barrier=1 returns=[Any]
 WORD def
-  [Scalar/String Scalar/Atom Node/List Scalar/Atom Any Any Node/List] barrier=7 runcheck noeval={2,4,5,6} noevalmap={4,5,6} quote={1,3}
-  [Scalar/Atom Scalar/Atom Node/List Scalar/Atom Any Any Node/List] barrier=7 runcheck noeval={2,4,5,6} noevalmap={4,5,6} quote={0,1,3}
-  [Scalar/String Scalar/Atom Node/List Scalar/Atom Any Node] barrier=6 runcheck noeval={2,4,5} noevalmap={4,5} quote={1,3}
-  [Scalar/String Scalar/Atom Node/List Scalar/Atom Any Any] barrier=6 runcheck noeval={2,4,5} noevalmap={4,5} quote={1,3}
-  [Scalar/Atom Scalar/Atom Node/List Scalar/Atom Any Node] barrier=6 runcheck noeval={2,4,5} noevalmap={4,5} quote={0,1,3}
-  [Scalar/Atom Scalar/Atom Node/List Scalar/Atom Any Any] barrier=6 runcheck noeval={2,4,5} noevalmap={4,5} quote={0,1,3}
-  [Scalar/String Scalar/Atom Node/List Scalar/Atom Any] barrier=5 runcheck noeval={2,4} noevalmap={4} quote={1,3}
-  [Scalar/String Scalar/Atom Node/List Scalar/Atom Node/List] barrier=5 runcheck noeval={2,4} noevalmap={4} quote={1,3}
-  [Scalar/String Scalar/Atom Node/List Scalar/Atom Node/List] barrier=5 runcheck noeval={2,4} noevalmap={4} quote={1,3}
-  [Scalar/String Scalar/Atom Node/List Scalar/Atom Node/Map] barrier=5 runcheck noeval={2,4} noevalmap={4} quote={1,3}
-  [Scalar/String Scalar/Atom Any Any Node/List] barrier=5 runcheck noeval={2,3,4} noevalmap={2} quote={1}
-  [Scalar/Atom Scalar/Atom Node/List Scalar/Atom Any] barrier=5 runcheck noeval={2,4} noevalmap={4} quote={0,1,3}
-  [Scalar/Atom Scalar/Atom Node/List Scalar/Atom Node/List] barrier=5 runcheck noeval={2,4} noevalmap={4} quote={0,1,3}
-  [Scalar/Atom Scalar/Atom Node/List Scalar/Atom Node/List] barrier=5 runcheck noeval={2,4} noevalmap={4} quote={0,1,3}
-  [Scalar/Atom Scalar/Atom Node/List Scalar/Atom Node/Map] barrier=5 runcheck noeval={2,4} noevalmap={4} quote={0,1,3}
-  [Scalar/Atom Scalar/Atom Any Any Node/List] barrier=5 runcheck noeval={2,3,4} noevalmap={2} quote={0,1}
-  [Scalar/String Scalar/Atom Any Node] barrier=4 runcheck quote={1}
-  [Scalar/String Scalar/Atom Node/List Scalar/Atom] barrier=4 runcheck noeval={2} quote={1,3}
-  [Scalar/String Scalar/Atom Any Any] barrier=4 runcheck noeval={2,3} noevalmap={2} quote={1}
-  [Scalar/String Scalar/Atom Any Any] barrier=4 runcheck noeval={2,3} noevalmap={2} quote={1}
-  [Scalar/Atom Scalar/Atom Any Node] barrier=4 runcheck quote={0,1}
-  [Scalar/Atom Scalar/Atom Node/List Scalar/Atom] barrier=4 runcheck noeval={2} quote={0,1,3}
-  [Scalar/Atom Scalar/Atom Any Any] barrier=4 runcheck noeval={2,3} noevalmap={2} quote={0,1}
-  [Scalar/Atom Scalar/Atom Any Any] barrier=4 runcheck noeval={2,3} noevalmap={2} quote={0,1}
-  [Scalar/String Scalar/Atom Any] barrier=3 runcheck noeval={2} quote={1}
-  [Scalar/String Scalar/Atom Node/Map] barrier=3 runcheck quote={1}
-  [Scalar/String Scalar/Atom Any] barrier=3 runcheck quote={1}
-  [Scalar/String Scalar/Atom Any] barrier=3 runcheck noeval={2} quote={1}
-  [Scalar/String Scalar/Atom Node/List] barrier=3 runcheck noeval={2} quote={1}
-  [Scalar/String Scalar/Atom Node/List] barrier=3 runcheck noeval={2} quote={1}
-  [Scalar/String Scalar/Atom Node/List] barrier=3 runcheck noeval={2} quote={1}
-  [Scalar/String Scalar/Atom Node/List] barrier=3 runcheck noeval={2} quote={1}
-  [Scalar/String Scalar/Atom Node/Map] barrier=3 runcheck quote={1}
-  [Scalar/Atom Scalar/Atom Any] barrier=3 runcheck noeval={2} quote={0,1}
-  [Scalar/Atom Scalar/Atom Node/Map] barrier=3 runcheck quote={0,1}
-  [Scalar/Atom Scalar/Atom Any] barrier=3 runcheck quote={0,1}
-  [Scalar/Atom Scalar/Atom Any] barrier=3 runcheck noeval={2} quote={0,1}
-  [Scalar/Atom Scalar/Atom Node/List] barrier=3 runcheck noeval={2} quote={0,1}
-  [Scalar/Atom Scalar/Atom Node/List] barrier=3 runcheck noeval={2} quote={0,1}
-  [Scalar/Atom Scalar/Atom Node/List] barrier=3 runcheck noeval={2} quote={0,1}
-  [Scalar/Atom Scalar/Atom Node/List] barrier=3 runcheck noeval={2} quote={0,1}
-  [Scalar/Atom Scalar/Atom Node/Map] barrier=3 runcheck quote={0,1}
+  [Scalar/String Scalar/Atom Node/List Scalar/Atom Any Any Node/List] pattern={1=gen,3=fn,4=tnot List} barrier=7 runcheck noeval={2,4,5,6} noevalmap={4,5,6} quote={1,3}
+  [Scalar/Atom Scalar/Atom Node/List Scalar/Atom Any Any Node/List] pattern={1=gen,3=fn,4=tnot List} barrier=7 runcheck noeval={2,4,5,6} noevalmap={4,5,6} quote={0,1,3}
+  [Scalar/String Scalar/Atom Node/List Scalar/Atom Any Node] pattern={1=gen,3=refine} barrier=6 runcheck noeval={2,4,5} noevalmap={4,5} quote={1,3}
+  [Scalar/String Scalar/Atom Node/List Scalar/Atom Any Any] pattern={1=gen,3=fnsig,4=tnot List} barrier=6 runcheck noeval={2,4,5} noevalmap={4,5} quote={1,3}
+  [Scalar/Atom Scalar/Atom Node/List Scalar/Atom Any Node] pattern={1=gen,3=refine} barrier=6 runcheck noeval={2,4,5} noevalmap={4,5} quote={0,1,3}
+  [Scalar/Atom Scalar/Atom Node/List Scalar/Atom Any Any] pattern={1=gen,3=fnsig,4=tnot List} barrier=6 runcheck noeval={2,4,5} noevalmap={4,5} quote={0,1,3}
+  [Scalar/String Scalar/Atom Node/List Scalar/Atom Any] pattern={1=gen,3=refine} barrier=5 runcheck noeval={2,4} noevalmap={4} quote={1,3}
+  [Scalar/String Scalar/Atom Node/List Scalar/Atom Node/List] pattern={1=gen,3=fnsig} barrier=5 runcheck noeval={2,4} noevalmap={4} quote={1,3}
+  [Scalar/String Scalar/Atom Node/List Scalar/Atom Node/List] pattern={1=gen,3=fn} barrier=5 runcheck noeval={2,4} noevalmap={4} quote={1,3}
+  [Scalar/String Scalar/Atom Node/List Scalar/Atom Node/Map] pattern={1=gen,3=class} barrier=5 runcheck noeval={2,4} noevalmap={4} quote={1,3}
+  [Scalar/String Scalar/Atom Any Any Node/List] pattern={1=fn,2=tnot List} barrier=5 runcheck noeval={2,3,4} noevalmap={2} quote={1}
+  [Scalar/Atom Scalar/Atom Node/List Scalar/Atom Any] pattern={1=gen,3=refine} barrier=5 runcheck noeval={2,4} noevalmap={4} quote={0,1,3}
+  [Scalar/Atom Scalar/Atom Node/List Scalar/Atom Node/List] pattern={1=gen,3=fnsig} barrier=5 runcheck noeval={2,4} noevalmap={4} quote={0,1,3}
+  [Scalar/Atom Scalar/Atom Node/List Scalar/Atom Node/List] pattern={1=gen,3=fn} barrier=5 runcheck noeval={2,4} noevalmap={4} quote={0,1,3}
+  [Scalar/Atom Scalar/Atom Node/List Scalar/Atom Node/Map] pattern={1=gen,3=class} barrier=5 runcheck noeval={2,4} noevalmap={4} quote={0,1,3}
+  [Scalar/Atom Scalar/Atom Any Any Node/List] pattern={1=fn,2=tnot List} barrier=5 runcheck noeval={2,3,4} noevalmap={2} quote={0,1}
+  [Scalar/String Scalar/Atom Any Node] pattern={1=refine} barrier=4 runcheck quote={1}
+  [Scalar/String Scalar/Atom Node/List Scalar/Atom] pattern={1=gen,3=fn} barrier=4 runcheck noeval={2} quote={1,3}
+  [Scalar/String Scalar/Atom Any Any] pattern={1=fnsig,2=tnot List} barrier=4 runcheck noeval={2,3} noevalmap={2} quote={1}
+  [Scalar/String Scalar/Atom Any Any] pattern={1=fnpred,2=tnot List} barrier=4 runcheck noeval={2,3} noevalmap={2} quote={1}
+  [Scalar/Atom Scalar/Atom Any Node] pattern={1=refine} barrier=4 runcheck quote={0,1}
+  [Scalar/Atom Scalar/Atom Node/List Scalar/Atom] pattern={1=gen,3=fn} barrier=4 runcheck noeval={2} quote={0,1,3}
+  [Scalar/Atom Scalar/Atom Any Any] pattern={1=fnsig,2=tnot List} barrier=4 runcheck noeval={2,3} noevalmap={2} quote={0,1}
+  [Scalar/Atom Scalar/Atom Any Any] pattern={1=fnpred,2=tnot List} barrier=4 runcheck noeval={2,3} noevalmap={2} quote={0,1}
+  [Scalar/String Scalar/Atom Any] pattern={1=word} barrier=3 runcheck noeval={2} quote={1}
+  [Scalar/String Scalar/Atom Node/Map] pattern={1=surface} barrier=3 runcheck quote={1}
+  [Scalar/String Scalar/Atom Any] pattern={1=refine} barrier=3 runcheck quote={1}
+  [Scalar/String Scalar/Atom Any] pattern={1=quote} barrier=3 runcheck noeval={2} quote={1}
+  [Scalar/String Scalar/Atom Node/List] pattern={1=fnsig} barrier=3 runcheck noeval={2} quote={1}
+  [Scalar/String Scalar/Atom Node/List] pattern={1=fnpred} barrier=3 runcheck noeval={2} quote={1}
+  [Scalar/String Scalar/Atom Node/List] pattern={1=fn} barrier=3 runcheck noeval={2} quote={1}
+  [Scalar/String Scalar/Atom Node/List] pattern={1=enum} barrier=3 runcheck noeval={2} quote={1}
+  [Scalar/String Scalar/Atom Node/Map] pattern={1=class} barrier=3 runcheck quote={1}
+  [Scalar/Atom Scalar/Atom Any] pattern={1=word} barrier=3 runcheck noeval={2} quote={0,1}
+  [Scalar/Atom Scalar/Atom Node/Map] pattern={1=surface} barrier=3 runcheck quote={0,1}
+  [Scalar/Atom Scalar/Atom Any] pattern={1=refine} barrier=3 runcheck quote={0,1}
+  [Scalar/Atom Scalar/Atom Any] pattern={1=quote} barrier=3 runcheck noeval={2} quote={0,1}
+  [Scalar/Atom Scalar/Atom Node/List] pattern={1=fnsig} barrier=3 runcheck noeval={2} quote={0,1}
+  [Scalar/Atom Scalar/Atom Node/List] pattern={1=fnpred} barrier=3 runcheck noeval={2} quote={0,1}
+  [Scalar/Atom Scalar/Atom Node/List] pattern={1=fn} barrier=3 runcheck noeval={2} quote={0,1}
+  [Scalar/Atom Scalar/Atom Node/List] pattern={1=enum} barrier=3 runcheck noeval={2} quote={0,1}
+  [Scalar/Atom Scalar/Atom Node/Map] pattern={1=class} barrier=3 runcheck quote={0,1}
   [Node/Map Any] barrier=2 runcheck noevalmap={0}
-  [Scalar/String Scalar/Atom] barrier=2 runcheck quote={1}
+  [Scalar/String Scalar/Atom] pattern={1=fn} barrier=2 runcheck quote={1}
   [Scalar/String Any] barrier=2 runcheck
-  [Scalar/Atom Scalar/Atom] barrier=2 runcheck quote={0,1}
+  [Scalar/Atom Scalar/Atom] pattern={1=fn} barrier=2 runcheck quote={0,1}
   [Scalar/Atom Any] barrier=2 runcheck quote={0}
 WORD default
   [Any Type/GenParam] barrier=1 runcheck returns=[Type/GenParam]
@@ -205,21 +205,21 @@ WORD del
 WORD depth
   [] barrier=0 fullstack
 WORD deq
-  [Any Any] barrier=2 returns=[Scalar/Boolean]
+  [Any Any] barrier=2 constfold returns=[Scalar/Boolean]
 WORD describe
   [Scalar/String] barrier=1
   [Scalar/Atom] barrier=1
   [Scalar/Atom] barrier=1 quote={0}
   [] barrier=0
 WORD direct
-  [Node/Map] barrier=1 returns=[Any] +returnsfn
+  [Node/Map] pattern={0={kind:'api'}} barrier=1 returns=[Any] +returnsfn
 WORD div
   [Scalar/Number Scalar/Number] barrier=2 +returnsfn
-  [Scalar/Bytes Scalar/Bytes] barrier=2 +returnsfn
-  [Scalar/Micron Scalar/Micron] barrier=2 +returnsfn
-  [Scalar/String Scalar/String] barrier=2 +returnsfn
-  [Scalar/Boolean Scalar/Boolean] barrier=2 +returnsfn
-  [Scalar/Atom Scalar/Atom] barrier=2 +returnsfn
+  [Scalar/Bytes Scalar/Bytes] barrier=2 coredefault +returnsfn
+  [Scalar/Micron Scalar/Micron] barrier=2 coredefault +returnsfn
+  [Scalar/String Scalar/String] barrier=2 coredefault +returnsfn
+  [Scalar/Boolean Scalar/Boolean] barrier=2 coredefault +returnsfn
+  [Scalar/Atom Scalar/Atom] barrier=2 coredefault +returnsfn
 WORD do
   [Node/Map] barrier=1 returns=[Any]
   [Node/List] barrier=1 noeval={0} +returnsfn
@@ -290,7 +290,7 @@ WORD env
 WORD env-all
   [] barrier=0 returns=[Node/Map]
 WORD eq
-  [Any Any] barrier=2 returns=[Scalar/Boolean]
+  [Any Any] barrier=2 constfold returns=[Scalar/Boolean]
 WORD error
   [Node/List Any] barrier=1 noeval={0} returns=[Any] +returnsfn
 WORD escape
@@ -325,14 +325,14 @@ WORD flush
   [Ideal/Mmap] barrier=1 returns=[Ideal/Mmap]
   [Ideal/File] barrier=1 returns=[Ideal/File]
 WORD fn
-  [Any Any Node/List] barrier=3 runcheck noeval={0,1,2} noevalmap={0} returns=[Type/Function]
+  [Any Any Node/List] pattern={0=tnot List} barrier=3 runcheck noeval={0,1,2} noevalmap={0} returns=[Type/Function]
   [Node/List] barrier=1 runcheck noeval={0} returns=[Type/Function]
   [] barrier=0 runcheck returns=[Type/Function]
 WORD fnpred
-  [Any Any] barrier=2 runcheck noeval={0,1} noevalmap={0} returns=[Type/Function]
+  [Any Any] pattern={0=tnot List} barrier=2 runcheck noeval={0,1} noevalmap={0} returns=[Type/Function]
   [Node/List] barrier=1 runcheck noeval={0} returns=[Type/Function]
 WORD fnsig
-  [Any Any] barrier=2 runcheck noeval={0,1} noevalmap={0} returns=[Type/FunctionSignature]
+  [Any Any] pattern={0=tnot List} barrier=2 runcheck noeval={0,1} noevalmap={0} returns=[Type/FunctionSignature]
   [Node/List] barrier=1 runcheck noeval={0} returns=[Type/FunctionSignature]
 WORD fold
   [Type/Function Node/Map Any] barrier=3 +returnsfn
@@ -406,11 +406,11 @@ WORD getr
   [Scalar/Atom None] barrier=1 +returnsfn
   [Any None] barrier=1 +returnsfn
 WORD gt
-  [Scalar Scalar] barrier=2 runcheck typearg={1} returns=[Scalar]
-  [Any Any] barrier=2 returns=[Scalar/Boolean] +returnsfn
+  [Scalar Scalar] barrier=2 constfold runcheck typearg={1} returns=[Scalar]
+  [Any Any] barrier=2 constfold returns=[Scalar/Boolean] +returnsfn
 WORD gte
-  [Scalar Scalar] barrier=2 runcheck typearg={1} returns=[Scalar]
-  [Any Any] barrier=2 returns=[Scalar/Boolean] +returnsfn
+  [Scalar Scalar] barrier=2 constfold runcheck typearg={1} returns=[Scalar]
+  [Any Any] barrier=2 constfold returns=[Scalar/Boolean] +returnsfn
 WORD guard
   [Any Scalar/Boolean] barrier=1 +returnsfn
 WORD has
@@ -488,22 +488,22 @@ WORD link
   [Scalar/Micron/Pathon Scalar/Micron/Pathon] barrier=2 returns=[Scalar/Micron/Pathon]
 WORD list
   [Node/Map Ideal/Resource/Entity] barrier=2 returns=[Node/List]
-  [Node/Map Node/Map] barrier=2 returns=[Node/List]
+  [Node/Map Node/Map] pattern={1={kind:'api'}} barrier=2 returns=[Node/List]
   [Node/Map Node/Map] barrier=2 returns=[Node/List]
   [Node/Map Node/List] barrier=2 returns=[Node/List]
   [Scalar/Micron/Pathon Node/Map] barrier=2 returns=[Node/List]
   [Ideal/Resource/Entity] barrier=1 returns=[Node/List]
-  [Node/Map] barrier=1 returns=[Node/List]
+  [Node/Map] pattern={0={kind:'api'}} barrier=1 returns=[Node/List]
   [Node/Map] barrier=1 returns=[Node/List]
   [Node/List] barrier=1 returns=[Node/List]
   [Scalar/Micron/Pathon] barrier=1 returns=[Node/List]
 WORD load
   [Node/Map Ideal/Resource/Entity] barrier=2 returns=[Any]
-  [Node/Map Node/Map] barrier=2 returns=[Any]
+  [Node/Map Node/Map] pattern={1={kind:'api'}} barrier=2 returns=[Any]
   [Node/Map Node/Map] barrier=2 returns=[Node/Map]
   [Node/Map Node/List] barrier=2 returns=[Node/Map]
   [Ideal/Resource/Entity] barrier=1 returns=[Any]
-  [Node/Map] barrier=1 returns=[Any]
+  [Node/Map] pattern={0={kind:'api'}} barrier=1 returns=[Any]
 WORD lock
   [Scalar/Micron/Pathon Node/Map] barrier=2 returns=[Any] +returnsfn
   [Scalar/Micron/Pathon] barrier=1 returns=[Any] +returnsfn
@@ -511,15 +511,15 @@ WORD lower
   [Scalar/String] barrier=1 returns=[Scalar/String]
   [Scalar/Atom] barrier=1 returns=[Scalar/String]
 WORD lt
-  [Scalar Scalar] barrier=2 runcheck typearg={1} returns=[Scalar]
-  [Any Any] barrier=2 returns=[Scalar/Boolean] +returnsfn
+  [Scalar Scalar] barrier=2 constfold runcheck typearg={1} returns=[Scalar]
+  [Any Any] barrier=2 constfold returns=[Scalar/Boolean] +returnsfn
 WORD lte
-  [Scalar Scalar] barrier=2 runcheck typearg={1} returns=[Scalar]
-  [Any Any] barrier=2 returns=[Scalar/Boolean] +returnsfn
+  [Scalar Scalar] barrier=2 constfold runcheck typearg={1} returns=[Scalar]
+  [Any Any] barrier=2 constfold returns=[Scalar/Boolean] +returnsfn
 WORD macro
   [Node/List] barrier=1 runcheck noeval={0} returns=[Type/Function]
 WORD macroexpand
-  [Any] barrier=1 returns=[Node/List]
+  [Any] barrier=1 form={0} returns=[Node/List]
 WORD make
   [Scalar Node/Map Any] barrier=3 typearg={0} +returnsfn
   [Any Any Node/Map] barrier=3 returns=[Any]
@@ -544,11 +544,11 @@ WORD mmap
   [Scalar/Micron/Pathon] barrier=1 returns=[Ideal/Mmap]
 WORD mod
   [Scalar/Number Scalar/Number] barrier=2 +returnsfn
-  [Scalar/Bytes Scalar/Bytes] barrier=2 +returnsfn
-  [Scalar/Micron Scalar/Micron] barrier=2 +returnsfn
-  [Scalar/String Scalar/String] barrier=2 +returnsfn
-  [Scalar/Boolean Scalar/Boolean] barrier=2 +returnsfn
-  [Scalar/Atom Scalar/Atom] barrier=2 +returnsfn
+  [Scalar/Bytes Scalar/Bytes] barrier=2 coredefault +returnsfn
+  [Scalar/Micron Scalar/Micron] barrier=2 coredefault +returnsfn
+  [Scalar/String Scalar/String] barrier=2 coredefault +returnsfn
+  [Scalar/Boolean Scalar/Boolean] barrier=2 coredefault +returnsfn
+  [Scalar/Atom Scalar/Atom] barrier=2 coredefault +returnsfn
 WORD module
   [Node/List] barrier=1 runcheck noeval={0} returns=[Ideal/Module]
 WORD mount
@@ -560,16 +560,16 @@ WORD move
   [Scalar/Micron/Pathon Scalar/Micron/Pathon] barrier=2 returns=[Scalar/Micron/Pathon]
 WORD mul
   [Scalar/Number Scalar/Number] barrier=2 +returnsfn
-  [Scalar/Bytes Scalar/Bytes] barrier=2 +returnsfn
-  [Scalar/Micron Scalar/Micron] barrier=2 +returnsfn
-  [Scalar/String Scalar/String] barrier=2 +returnsfn
-  [Scalar/Boolean Scalar/Boolean] barrier=2 +returnsfn
-  [Scalar/Atom Scalar/Atom] barrier=2 +returnsfn
+  [Scalar/Bytes Scalar/Bytes] barrier=2 coredefault +returnsfn
+  [Scalar/Micron Scalar/Micron] barrier=2 coredefault +returnsfn
+  [Scalar/String Scalar/String] barrier=2 coredefault +returnsfn
+  [Scalar/Boolean Scalar/Boolean] barrier=2 coredefault +returnsfn
+  [Scalar/Atom Scalar/Atom] barrier=2 coredefault +returnsfn
 WORD nand
   [Scalar/Boolean Scalar/Boolean] barrier=2 returns=[Scalar/Boolean]
   [Any Any] barrier=2 returns=[Scalar/Boolean]
 WORD neq
-  [Any Any] barrier=2 returns=[Scalar/Boolean]
+  [Any Any] barrier=2 constfold returns=[Scalar/Boolean]
 WORD nip
   [Any Any] barrier=0 +returnsfn
 WORD node
@@ -627,13 +627,13 @@ WORD pop
   [Node/List] barrier=1 returns=[Node/List Any] +returnsfn
 WORD pow
   [Scalar/Number Scalar/Number] barrier=2 +returnsfn
-  [Scalar/Bytes Scalar/Bytes] barrier=2 +returnsfn
-  [Scalar/Micron Scalar/Micron] barrier=2 +returnsfn
-  [Scalar/String Scalar/String] barrier=2 +returnsfn
-  [Scalar/Boolean Scalar/Boolean] barrier=2 +returnsfn
-  [Scalar/Atom Scalar/Atom] barrier=2 +returnsfn
+  [Scalar/Bytes Scalar/Bytes] barrier=2 coredefault +returnsfn
+  [Scalar/Micron Scalar/Micron] barrier=2 coredefault +returnsfn
+  [Scalar/String Scalar/String] barrier=2 coredefault +returnsfn
+  [Scalar/Boolean Scalar/Boolean] barrier=2 coredefault +returnsfn
+  [Scalar/Atom Scalar/Atom] barrier=2 coredefault +returnsfn
 WORD prepare
-  [Node/Map] barrier=1 returns=[Any] +returnsfn
+  [Node/Map] pattern={0={kind:'api'}} barrier=1 returns=[Any] +returnsfn
 WORD print
   [Any] barrier=1
 WORD printstr
@@ -685,12 +685,12 @@ WORD reify
 WORD remove
   [Node/Map Ideal/Patrun] barrier=2
   [Node/Map Ideal/Resource/Entity] barrier=2 returns=[Any]
-  [Node/Map Node/Map] barrier=2 returns=[Any]
+  [Node/Map Node/Map] pattern={1={kind:'api'}} barrier=2 returns=[Any]
   [Node/Map Node/Map] barrier=2 returns=[Node/List]
   [Node/Map Node/List] barrier=2 returns=[Node/List]
   [Scalar/Micron/Pathon Node/Map] barrier=2 returns=[Scalar/Micron/Pathon]
   [Ideal/Resource/Entity] barrier=1 returns=[Any]
-  [Node/Map] barrier=1 returns=[Any]
+  [Node/Map] pattern={0={kind:'api'}} barrier=1 returns=[Any]
   [Scalar/Micron/Pathon] barrier=1 returns=[Scalar/Micron/Pathon]
 WORD repeat
   [Scalar/Number/Integer Scalar/String Node/Map] barrier=3 returns=[Scalar/String]
@@ -800,11 +800,11 @@ WORD stdout
   [] barrier=0 returns=[Scalar/Atom/StreamKind]
 WORD sub
   [Scalar/Number Scalar/Number] barrier=2 +returnsfn
-  [Scalar/Bytes Scalar/Bytes] barrier=2 +returnsfn
-  [Scalar/Micron Scalar/Micron] barrier=2 +returnsfn
-  [Scalar/String Scalar/String] barrier=2 +returnsfn
-  [Scalar/Boolean Scalar/Boolean] barrier=2 +returnsfn
-  [Scalar/Atom Scalar/Atom] barrier=2 +returnsfn
+  [Scalar/Bytes Scalar/Bytes] barrier=2 coredefault +returnsfn
+  [Scalar/Micron Scalar/Micron] barrier=2 coredefault +returnsfn
+  [Scalar/String Scalar/String] barrier=2 coredefault +returnsfn
+  [Scalar/Boolean Scalar/Boolean] barrier=2 coredefault +returnsfn
+  [Scalar/Atom Scalar/Atom] barrier=2 coredefault +returnsfn
 WORD surface
   [Node/Map] barrier=1 runcheck returns=[Type]
 WORD swap
@@ -820,7 +820,7 @@ WORD tand
 WORD tany
   [Node/List] barrier=1 returns=[Any] +returnsfn
 WORD tcmp
-  [Any Any] barrier=2 returns=[Scalar/Number/Integer]
+  [Any Any] barrier=2 constfold returns=[Scalar/Number/Integer]
 WORD temp
   [Node/Map] barrier=1 returns=[Scalar/Micron/Pathon]
 WORD teq
@@ -884,11 +884,11 @@ WORD unwatch
   [Ideal/Watcher] barrier=1
 WORD update
   [Node/Map Ideal/Resource/Entity] barrier=2 returns=[Any]
-  [Node/Map Node/Map] barrier=2 returns=[Any]
+  [Node/Map Node/Map] pattern={1={kind:'api'}} barrier=2 returns=[Any]
   [Node/Map Node/Map] barrier=2 returns=[Node/List]
   [Node/Map Node/List] barrier=2 returns=[Node/List]
   [Ideal/Resource/Entity] barrier=1 returns=[Any]
-  [Node/Map] barrier=1 returns=[Any]
+  [Node/Map] pattern={0={kind:'api'}} barrier=1 returns=[Any]
 WORD upper
   [Scalar/String] barrier=1 returns=[Scalar/String]
   [Scalar/Atom] barrier=1 returns=[Scalar/String]

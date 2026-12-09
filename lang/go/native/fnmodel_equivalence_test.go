@@ -7,8 +7,12 @@ package native
 //
 //  1. The SIGNATURE TABLE of every registered word — a canonical dump
 //     of each word's compiled Signatures in dispatch (sorted) order:
-//     arity, per-arg type path, BarrierPos, NoEval/Quote/Type arg sets,
-//     FullStack/Fallback/RunInCheckMode flags, and declared Returns.
+//     arity, per-arg type path, value patterns, BarrierPos, the
+//     CoreDefault/ConstFold/FullStack/Fallback/RunInCheckMode flags, the
+//     NoEval/Quote/Type/RawParen/Form arg sets, and declared Returns. It
+//     is also the guard of design/CLI-BASE-LAYER.0.md §3.8: the default
+//     registry keeps the same words and, per word, the same ordered
+//     signature list as the language is cut into sets.
 //  2. The BEHAVIOUR of a broad corpus of programs — named fns, afn /
 //     => lambdas, closures, module wrappers, higher-order words, and
 //     the control words whose code-body (NoEval) semantics are the
@@ -72,7 +76,26 @@ func renderSig(s *Signature) string {
 		b.WriteString(typePath(t))
 	}
 	b.WriteByte(']')
+	if len(s.Patterns) > 0 {
+		keys := make([]int, 0, len(s.Patterns))
+		for k := range s.Patterns {
+			keys = append(keys, k)
+		}
+		sort.Ints(keys)
+		parts := make([]string, len(keys))
+		for i, k := range keys {
+			pat := s.Patterns[k]
+			parts[i] = fmt.Sprintf("%d=%s", k, pat.String())
+		}
+		b.WriteString(" pattern={" + strings.Join(parts, ",") + "}")
+	}
 	fmt.Fprintf(&b, " barrier=%d", s.BarrierPos)
+	if s.CoreDefault {
+		b.WriteString(" coredefault")
+	}
+	if s.ConstFold {
+		b.WriteString(" constfold")
+	}
 	if g, ok := s.Impl.(*GoImpl); ok {
 		if g.FullStack {
 			b.WriteString(" fullstack")
@@ -94,6 +117,12 @@ func renderSig(s *Signature) string {
 		b.WriteString(" " + m)
 	}
 	if m := renderIntSet("typearg", s.TypeArgs); m != "" {
+		b.WriteString(" " + m)
+	}
+	if m := renderIntSet("rawparen", s.RawParens); m != "" {
+		b.WriteString(" " + m)
+	}
+	if m := renderIntSet("form", s.FormArgs); m != "" {
 		b.WriteString(" " + m)
 	}
 	if len(s.Returns) > 0 {
