@@ -2309,9 +2309,10 @@ func (e *Engine) evalParenGroupAt(scanIdx int) error {
 		}
 		if e.Registry.FlowCtrl != FlowNone {
 			e.Registry.HoldFlowAt(e.currentPos())
-			e.unwindLiveFrames(scanIdx, e.Tape.Len())
-			e.abandonDrivenLoops(scanIdx, e.Tape.Len())
-			e.Tape.Splice(scanIdx, groupExtent(e.Tape, scanIdx))
+			end := scanIdx + groupExtent(e.Tape, scanIdx)
+			e.unwindLiveFrames(scanIdx, end)
+			e.abandonDrivenLoops(scanIdx, end)
+			e.Tape.Splice(scanIdx, end-scanIdx)
 			e.Pointer = savedPointer
 			return nil
 		}
@@ -7555,6 +7556,26 @@ func (e *Engine) stepMark(val Value) {
 	e.Pointer++
 }
 
+// markBefore is the position of the mark that opens the region of the move
+// at moveIdx, whose id is id, or -1 when it is gone. It scans backward from
+// the move: a loop's mark is behind its move, beyond the region, and a mark
+// id is on the tape once (NextMarkID), so the scan costs the region's
+// length, not the tape's. A move's step walked the whole tape from the
+// front, once per iteration, until 2026-10-08; break and continue did until
+// 2026-12-09, so a loop that a function called itself from inside, and left
+// with a break, cost the tape below it at every level — the square of the
+// depth.
+func (e *Engine) markBefore(moveIdx int, id string) int {
+	for i := moveIdx - 1; i >= 0; i-- {
+		if v := e.Tape.Ref(i); IsMark(v) {
+			if m, _ := AsMark(v); m.ID == id {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
 // stepMove jumps the pointer back to the corresponding mark, replaying the
 // original body. Both the mark and the move are removed from the stack after
 // the jump to prevent infinite loops. If the target mark is not found, an
@@ -7570,22 +7591,7 @@ func (e *Engine) stepMove(val Value) error {
 		return e.runtimeError("move_error", fmt.Sprintf("mark %q not found (%s)", info.To, info.Reason), info.To, "")
 	}
 
-	// Find the mark's current position: backward from the move, where it
-	// sits just beyond the region — a loop's mark is the nearest one
-	// behind its move, and a mark id is on the tape once, so the scan
-	// costs the region's length, not the tape's (it walked the whole tape
-	// from the front, once per iteration, until 2026-10-08).
-	markIdx := -1
-	for i := moveIdx - 1; i >= 0; i-- {
-		v := e.Tape.At(i)
-		if !IsMark(&v) {
-			continue
-		}
-		if _as2, _ := AsMark(&v); _as2.ID == info.To {
-			markIdx = i
-			break
-		}
-	}
+	markIdx := e.markBefore(moveIdx, info.To)
 	if markIdx < 0 {
 		// Mark was removed from the stack (e.g. by a for-loop controller
 		// signalling loop completion). Remove this orphaned move quietly.
@@ -7933,14 +7939,7 @@ func (e *Engine) handleLoopBreak() bool {
 			// passed through the handler's Go loop (loop.go).
 			if info.Cont != nil && info.Cont.Driver == nil {
 				// Found the for-loop's move. Find its mark.
-				markIdx := -1
-				for j := 0; j < i; j++ {
-					_as3, _ := AsMark(e.Tape.Ref(j))
-					if IsMark(e.Tape.Ref(j)) && _as3.ID == info.To {
-						markIdx = j
-						break
-					}
-				}
+				markIdx := e.markBefore(i, info.To)
 				if markIdx < 0 {
 					delete(e.marks, info.To)
 					continue
@@ -7976,14 +7975,7 @@ func (e *Engine) handleLoopContinue() bool {
 			info, _ := AsMove(e.Tape.Ref(i))
 			if info.Cont != nil && info.Cont.Driver == nil {
 				// Found the for-loop's move. Find its mark.
-				markIdx := -1
-				for j := 0; j < i; j++ {
-					_as4, _ := AsMark(e.Tape.Ref(j))
-					if IsMark(e.Tape.Ref(j)) && _as4.ID == info.To {
-						markIdx = j
-						break
-					}
-				}
+				markIdx := e.markBefore(i, info.To)
 				if markIdx < 0 {
 					delete(e.marks, info.To)
 					continue

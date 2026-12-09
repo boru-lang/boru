@@ -397,6 +397,9 @@ func TestS5VAccessorErrorArms(t *testing.T) {
 	if _, err := AsMove(&notIt); err == nil {
 		t.Error("AsMove(int) must error")
 	}
+	if _, err := AsMark(&notIt); err == nil {
+		t.Error("AsMark(int) must error")
+	}
 	if _, err := AsDisjunct(notIt); err == nil {
 		t.Error("AsDisjunct(int) must error")
 	}

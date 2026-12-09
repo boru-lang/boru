@@ -134,7 +134,15 @@ callee's bindings outlived a `do` that trapped its raise (NUR554,
 region, pairing the parens on a stack, so frames nested deep on one
 tape unwind in time linear in it: the nesting count refuses a group's
 re-run with 262,144 frames open, and a scan from each frame to its
-close cost n² (`TestUnwindManyNestedFramesIsLinear`).
+close cost n² (`TestUnwindManyNestedFramesIsLinear`). A signal that
+leaves an argument group abandons the group, and the group is all its
+run unwinds: past its close stand the levels outside it, whose frames
+and driven loops the resolver unwinds over the region of the loop that
+takes the signal, or the run's exit when none does. Each abandon
+unwound to the end of the tape until 2026-12-09, so a signal raised
+under n argument groups — a function that calls itself from an argument
+and breaks out at the bottom — cost n²/2 levels' cells
+(`TestFlowOutOfDeepArgumentGroupsIsLinear`).
 
 The baseline is what closure-capture detection consults at fn-
 construction time: an inner-fn body Word whose `Defs.Depth(name) >
@@ -178,7 +186,13 @@ so a close paren right before its move ends a group of the body, and
 nothing looks for a seal there (`regionOpenFor`). A scan for one ran to the
 start of the tape at every such close, and a function that recursed through
 `for` from a group at the end of its body ran in time quadratic in its depth
-(`TestGroupBeforeCountedMoveIsLinear`).
+(`TestGroupBeforeCountedMoveIsLinear`). A break or a continue finds the
+counted loop's move ahead of the pointer and then the loop's mark back
+from the move, as the move's own step does (`markBefore`): a mark id is
+on the tape once, so the mark is the nearest behind its move. The
+resolvers looked for it from the start of the tape until 2026-12-09, and
+a recursion through a loop that each level leaves with a signal ran in
+time quadratic in its depth (`TestLoopSignalOutOfEveryLevelIsLinear`).
 
 Until 2026-10-08 the driven words looped in Go and ran their body on a
 pooled sub-engine per element; the registry `Invoker` that drive ran
