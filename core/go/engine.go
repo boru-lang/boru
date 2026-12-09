@@ -8063,16 +8063,6 @@ func (e *Engine) stepPastOpenParen(val Value) {
 	e.Pointer += openArgSpan(val)
 }
 
-// reStepped tells stepCloseParen whether the MAIN loop will re-encounter the
-// survivors at the pointer (true), or whether this collapse is happening off
-// the main loop on behalf of a pending forward collection (false), where the
-// survivors become ARGUMENTS instead. Only the recorder accounting reads it —
-// see creditParenSurvivorSkips. feedsForward narrows the second case to the
-// GROUP's own close under the eager forward-argument evaluator
-// (evalParenGroupAt at depth 0): its survivors are the collecting word's
-// candidates in written order, where a paren nested inside the group is
-// re-stepped by the group's own loop exactly as the main loop would
-// (NUR184's trailing-fn arm reads it).
 // frameOpenBefore returns the index of the nearest call-FRAME open paren
 // before i, or -1. Frames nest and collapse innermost first, so by the time
 // a frame's cleanup marker is stepped the nearest frame open is its own.
@@ -8087,20 +8077,34 @@ func (e *Engine) frameOpenBefore(i int) int {
 
 // regionOpenFor returns the tape index of the open paren of the sealed
 // REGION that the close paren at closeIdx ends, or -1 when that close is not
-// a region's own. A region is laid out `mark (ₗ … ) move` (Loop.splice,
+// a region's own. A region is laid out `mark (ₗ … ) move` (loopRegionTokens,
 // spliceSealedRegion): its close is the one directly followed by the loop's
 // move, and its open the one carrying that loop's LoopOpenInfo.
+//
+// Only a driven loop's region is sealed — a call region and a sealed
+// literal are driven loops too. A counted or while loop's region is
+// `mark … move`, with no paren of its own, so a close right before its move
+// ends a group of the body and nothing is looked for: the scan found no open
+// and went on to the start of the tape, at every such close, and a function
+// that recursed through `for` from a group at the end of its body
+// (`for 1 [f (n add 1)]`) ran in time quadratic in its depth.
 func (e *Engine) regionOpenFor(closeIdx int) int {
-	if closeIdx+1 < e.Tape.Len() {
-		if mv, err := AsMove(e.Tape.Ref(closeIdx + 1)); err == nil && mv.Cont != nil {
-			for i := closeIdx - 1; i >= 0; i-- {
-				if loi, ok := e.Tape.Ref(i).Data().(LoopOpenInfo); ok && loi.Loop == mv.Cont {
-					return i
-				}
-			}
+	if closeIdx+1 >= e.Tape.Len() {
+		return -1
+	}
+	mv, err := AsMove(e.Tape.Ref(closeIdx + 1))
+	if err != nil || mv.Cont == nil || mv.Cont.Driver == nil {
+		return -1
+	}
+	// The region's open is inside the region; a scan that finds none ends
+	// at -1.
+	i := closeIdx - 1
+	for ; i >= 0; i-- {
+		if loi, ok := e.Tape.Ref(i).Data().(LoopOpenInfo); ok && loi.Loop == mv.Cont {
+			break
 		}
 	}
-	return -1
+	return i
 }
 
 // rerunPos is where the count's refusal of the close at closeIdx stands: at
@@ -8118,6 +8122,17 @@ func (e *Engine) rerunPos(closeIdx int) SrcPos {
 	return e.currentPos()
 }
 
+// stepCloseParen collapses the group the close paren at the pointer ends.
+// reStepped tells it whether the MAIN loop will re-encounter the survivors
+// at the pointer (true), or whether this collapse is happening off the main
+// loop on behalf of a pending forward collection (false), where the
+// survivors become ARGUMENTS instead. Only the recorder accounting reads it
+// — see creditParenSurvivorSkips. feedsForward narrows the second case to
+// the GROUP's own close under the eager forward-argument evaluator
+// (evalParenGroupAt at depth 0): its survivors are the collecting word's
+// candidates in written order, where a paren nested inside the group is
+// re-stepped by the group's own loop exactly as the main loop would
+// (NUR184's trailing-fn arm reads it).
 func (e *Engine) stepCloseParen(reStepped, feedsForward bool) error {
 	closeIdx := e.Pointer
 

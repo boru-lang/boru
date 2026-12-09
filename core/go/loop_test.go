@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Core-suite pins for the DRIVEN loop protocol (loop.go): a native looping
@@ -593,5 +594,100 @@ func TestLoopRegionSealsTheStackView(t *testing.T) {
 	out, err := NewTop(r).Run([]Value{NewInteger(10), NewInteger(20), NewWord("tstack")})
 	if err != nil || renderAll(out) != "10 | 20 | [10 20]" {
 		t.Fatalf("top-level view: %s / %v", renderAll(out), err)
+	}
+}
+
+// countedDepth is how many counted loops TestGroupBeforeCountedMoveIsLinear
+// nests one inside the last.
+const countedDepth = 190000
+
+// TestGroupBeforeCountedMoveIsLinear pins the cost of a close paren right
+// before a counted loop's move. Only a driven loop seals its region, so that
+// close ends a group of the loop's body; regionOpenFor took it for a
+// region's close and looked for the region's open, which is never there,
+// from the close to the start of the tape. `cdive n` is a group holding `for
+// 1 [cdive (n-1)]` — the shape of a function that recurses through `for`
+// from a group at the end of its body, the group standing for the call's
+// frame — so the loops nest n deep, and at every level a group closes right
+// before a loop's move twice: the argument group on the way down, the
+// level's own group on the way back. That was 2n scans of up to 3n cells.
+func TestGroupBeforeCountedMoveIsLinear(t *testing.T) {
+	r := loopReg(t)
+	r.RegisterNativeFunc(NativeFunc{Name: "cdive", Signatures: []Signature{{
+		Args: []*Type{TInteger},
+		Impl: Go(func(args []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
+			n, _ := AsInteger(args[0])
+			if n == 0 {
+				return []Value{NewInteger(0)}, nil
+			}
+			body := NewList([]Value{NewWord("cdive"), NewOpenParen(), NewInteger(n - 1), NewCloseParen()})
+			loop, err := coreSpecFor(reg, "for", 0, 1, 1, body)
+			if err != nil {
+				return nil, err
+			}
+			return append(append([]Value{NewOpenParen()}, loop...), NewCloseParen()), nil
+		}),
+		Returns: []*Type{TAny}, BarrierPos: 1,
+	}}})
+	if err := r.Err(); err != nil {
+		t.Fatal(err)
+	}
+	// Four cells a level stay on the tape: the group's parens, the loop's
+	// mark and its move.
+	r.TapeConfig = TapeConfig{MaxGrows: 8}
+
+	type result struct {
+		out []Value
+		err error
+	}
+	done := make(chan result, 1)
+	start := time.Now()
+	go func() {
+		out, err := NewTop(r).Run([]Value{NewWord("cdive"), NewOpenParen(), NewInteger(countedDepth), NewCloseParen()})
+		done <- result{out, err}
+	}()
+	select {
+	case res := <-done:
+		t.Logf("ran %d nested counted loops in %s", countedDepth, time.Since(start))
+		if res.err != nil || renderAll(res.out) != "0" {
+			t.Fatalf("%d nested counted loops: %s / %v, want 0", countedDepth, renderAll(res.out), res.err)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatalf("%d nested counted loops took more than 20s", countedDepth)
+	}
+	if d := r.Defs.Depth("i"); d != 0 {
+		t.Errorf("%d of the loops' indexes outlived them", d)
+	}
+}
+
+// TestRegionOpenForFindsOnlyASeal pins what regionOpenFor pairs a close
+// before a loop's move with. A driven region's close takes the region's
+// seal, past an open of the body's that has no close of its own (NUR387);
+// a counted loop's close before its move takes nothing, and its group
+// closes on the nearest open.
+func TestRegionOpenForFindsOnlyASeal(t *testing.T) {
+	r := loopReg(t)
+	e := New(r)
+
+	driven := &Loop{Registry: r, Word: "tl", Count: 1, Driver: &tlDriver{reg: r}}
+	e.Tape = NewTape([]Value{
+		NewLoopMark("rgD", driven), NewLoopOpen(driven, 0), NewInteger(1),
+		NewOpenParen(), NewCloseParen(), NewMoveCont("rgD", "tl loop", driven),
+	}, StackHeadroom)
+	if got := e.regionOpenFor(4); got != 1 {
+		t.Errorf("a driven region's close: regionOpenFor = %d, want 1, the seal", got)
+	}
+	// A close that no move follows is not a region's.
+	if got := e.regionOpenFor(3); got != -1 {
+		t.Errorf("a close the move does not follow: regionOpenFor = %d, want -1", got)
+	}
+
+	counted := &Loop{Registry: r, Word: "for", Count: 1}
+	e.Tape = NewTape([]Value{
+		NewMark("rgC"), NewOpenParen(), NewInteger(1), NewCloseParen(),
+		NewMoveCont("rgC", "for loop", counted),
+	}, StackHeadroom)
+	if got := e.regionOpenFor(3); got != -1 {
+		t.Errorf("a counted loop's close before its move: regionOpenFor = %d, want -1", got)
 	}
 }
