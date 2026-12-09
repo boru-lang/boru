@@ -788,35 +788,42 @@ def steps (nat : Natives) : Nat → Engine → Except BoruError Engine
         | none => pure e
       else steps nat fuel e
 
-/-- Step the token at the pointer. -/
+/-- Step the token at the pointer: one step of the run's count
+    (`Defs.chargeStep`, NUR529), whichever machine of the run steps it. -/
 def stepToken (nat : Natives) : Nat → Engine → Except BoruError Engine
   | 0, _ => Engine.outOfFuel
   | fuel + 1, e =>
     match e.tok? e.ptr with
     | none => pure e
-    | some (.word w) => stepWord nat fuel e w
-    | some (.forward _ _) => pure { e with ptr := e.ptr + 1 }
+    | some tok =>
+    match e.defs.chargeStep with
+    | none => Engine.err "evaluation_limit" "evaluation exceeded the run's step limit"
+    | some defs =>
+    let e := { e with defs := defs }
+    match tok with
+    | (.word w) => stepWord nat fuel e w
+    | (.forward _ _) => pure { e with ptr := e.ptr + 1 }
     -- an open paren is stepped PAST, and past the inert arguments a call
     -- frame's carries (core/go `stepPastOpenParen`)
-    | some .openParen | some .reachOpen => pure { e with ptr := e.ptr + 1 }
-    | some (.frameOpen span) => pure { e with ptr := e.ptr + 1 + span }
-    | some .closeParen => stepCloseParen nat fuel e
-    | some .endMark => stepEnd nat fuel e
+    | .openParen | .reachOpen => pure { e with ptr := e.ptr + 1 }
+    | (.frameOpen span) => pure { e with ptr := e.ptr + 1 + span }
+    | .closeParen => stepCloseParen nat fuel e
+    | .endMark => stepEnd nat fuel e
     -- AN INTERPOLATED STRING is evaluated where it stands (core/go
     -- `stepToken`): the String takes its place and is stepped as the
     -- value it is, so a waiting word may collect it
-    | some (.interp parts) => do
+    | (.interp parts) => do
       let (text, defs) ← evalInterp nat fuel e.defs parts ""
       pure { e with tape := setAt e.tape e.ptr (.str text), defs := defs }
     -- AN INTERPOLATED XML LITERAL the same (core/go `EvalXmlInterp`): the
     -- element it builds takes its place, and is stepped as the value it is
-    | some (.xmlInterp tag attrs children _) => do
+    | (.xmlInterp tag attrs children _) => do
       let (elem, defs) ← evalXml nat fuel e.defs tag attrs children
       pure { e with tape := setAt e.tape e.ptr elem, defs := defs }
-    | some (.returnCheck _ _ _) => pure { e with ptr := e.ptr + 1 }
-    | some (.mark _) => pure { e with ptr := e.ptr + 1 }
-    | some (.move to loop) => stepMove nat fuel e to loop
-    | some (.defCleanup names evalResidual snap) => do
+    | (.returnCheck _ _ _) => pure { e with ptr := e.ptr + 1 }
+    | (.mark _) => pure { e with ptr := e.ptr + 1 }
+    | (.move to loop) => stepMove nat fuel e to loop
+    | (.defCleanup names evalResidual snap) => do
       -- the frame's cleanup runs ONCE: stepped, the marker is spent and
       -- leaves the tape, so the frame's close finds nothing to run again
       -- (run twice, it unbound an outer binding a parameter had shadowed)
@@ -825,7 +832,7 @@ def stepToken (nat : Natives) : Nat → Engine → Except BoruError Engine
       -- the resolution closes it — the marker is left unspent for that
       if e.defs.flowing then pure e
       else pure { e with defs := popNames e.defs names snap, tape := removeAt e.tape e.ptr }
-    | some _ => stepLiteral nat fuel e
+    | _ => stepLiteral nat fuel e
 
 /-- Step a word: a bound value substitutes; a function word dispatches. -/
 def stepWord (nat : Natives) : Nat → Engine → WordInfo → Except BoruError Engine

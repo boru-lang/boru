@@ -3,7 +3,8 @@
 // literals through, and pre-evaluating paren groups so a function
 // word's forward scan sees fully-resolved values.
 //
-// PARITY GAP: the Go engine has step budgets, check-mode, trace,
+// PARITY GAP: the Go engine has scope step budgets (the run's step
+// count, NUR529, is ported: Registry.setRunStepLimit), check-mode, trace,
 // loop break/continue handling, mark/move continuation, args-stack,
 // context-store push/pop, interpolated strings, parser-eval lists,
 // and module sub-engines. The TS port here is the interpreter slice
@@ -173,6 +174,15 @@ function bindsReferent(name: string): boolean {
 
 const STEP_LIMIT = 22222;
 
+/** The run is past the steps the host allows it (NUR529). */
+function runLimitError(limit: number): BoruError {
+  return new BoruError(
+    "evaluation_limit",
+    `evaluation exceeded the run's step limit of ${limit} — the program ` +
+      "ran too long (an infinite loop or unbounded recursion?)",
+  );
+}
+
 export class Engine {
   readonly registry: Registry;
   private stack: Value[] = [];
@@ -204,6 +214,7 @@ export class Engine {
    * Throws BoruError on undefined word, signature mismatch, etc.
    */
   run(input: Value[]): Value[] {
+    this.registry.enterRun();
     try {
       return this.runSteps(input);
     } catch (e) {
@@ -222,6 +233,8 @@ export class Engine {
         );
       }
       throw e;
+    } finally {
+      this.registry.leaveRun();
     }
   }
 
@@ -246,8 +259,16 @@ export class Engine {
     }
     this.pointer = 0;
 
+    // Every step of the run is charged to its meter, when the host bounds
+    // the run (Registry.setRunStepLimit): this engine's, and every engine
+    // the run makes. Past the limit no engine of the run takes another
+    // step, and nothing restarts the count. Mirrors Go's tick.
+    const meter = this.registry.meter;
     for (let step = 0; step < STEP_LIMIT; step++) {
       if (this.pointer >= this.stack.length) break;
+      if (undefined !== meter && ++meter.used > meter.limit) {
+        throw runLimitError(meter.limit);
+      }
 
       const val = this.stack[this.pointer]!;
       // A paren-expression VALUE (the parser's nested `( … )` node)

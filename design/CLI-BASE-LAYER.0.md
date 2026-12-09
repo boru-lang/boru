@@ -711,7 +711,10 @@ registry, and the HOWTO is corrected.
   and a goroutine the run forks charge it, and a trap cannot go on past
   it. The host's check pass has a budget of its own and charges nothing
   to it; a check the program starts (`Vm.check`) is the program's work,
-  and is charged.
+  and is charged. The corpus states the count in all three lanes:
+  `runsteps N <program>` (`core/spec/steps.tsv`) runs a program on a run
+  bounded at N steps, and core/go, core/ts (`Registry.setRunStepLimit`)
+  and the Lean model (`Defs.withRunSteps`) agree on every row.
 - **Depth**: the guard of §6.2. In the kernel it is
   `Registry.SetRunDepthLimit` and `SetEvalStackLimit`; with the budget it
   became an option, `Options.Run.Depth` and `Options.Run.Stack`
@@ -934,7 +937,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | | Change | Done when |
 |---|---|---|
 | `install` | `Registry.Install` and finishing steps (§3.5); each signature placed in order as it arrives (done) | shuffled registration gives identical signature lists or an error; a file module's registry has each signature once; `lang.New()` under 1 ms |
-| `budget` | Run-wide step budget; depth as an option (NUR529). In slices: the count in the Go kernel, and the options (done); a corpus notation for the count, and the TypeScript and Lean lanes | the record's last line is `evaluation_limit` when the budget is set |
+| `budget` | Run-wide step budget; depth as an option (NUR529). In slices: the count in the Go kernel, and the options (done); a corpus notation for the count, and the TypeScript and Lean lanes (done) | the record's last line is `evaluation_limit` when the budget is set |
 | `cancel` | `RunContext`: cancel and deadline | a cancelled 10-second loop returns within 10 ms; measured cost on the step benchmark under 2% |
 | `dispatch` | Dispatch cost independent of stack depth (§7) | the 16,000-call benchmark under its ceiling |
 | `escape` | `canon`, print and JSON escaping; capped, escaped diagnostics (NUR531) | every string reads back from `canon`; no output byte below U+0020 but newline and tab |

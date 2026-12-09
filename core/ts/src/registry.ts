@@ -29,6 +29,15 @@ export interface FunctionEntry {
   maxForwardArgs: number;
 }
 
+/**
+ * The meter of one run: the steps the run may take, and the steps it has
+ * taken, every scope's together (NUR529). Mirrors Go's runMeter.
+ */
+export interface RunMeter {
+  readonly limit: number;
+  used: number;
+}
+
 /** Snapshot of mutable registry state for speculative compile/check passes. */
 export interface RegistrySnapshot {
   defStacks: Map<string, Value[]>;
@@ -63,6 +72,22 @@ export class Registry {
 
   /** Static type-checker state. Inactive until check.begin() is called. */
   readonly check = new CheckState();
+
+  /**
+   * The steps a whole run may take, every scope's together (NUR529); 0,
+   * the default, bounds nothing. Mirrors Go Registry.SetRunStepLimit.
+   */
+  private runStepLimit = 0;
+  /** The runs in progress on the registry, the outermost one's among them. */
+  private runs = 0;
+  /**
+   * The meter of the run in progress: undefined when no limit is set, or
+   * when no run of the program is in progress. Every engine the run makes
+   * runs on this registry and charges its steps here (Engine.runSteps), and
+   * nothing restarts the count while the run lasts. It is not part of a
+   * snapshot: a pass that is rolled back has still taken its steps.
+   */
+  meter: RunMeter | undefined = undefined;
 
   /** Bind a sugar role to the word name the engine expands it to. */
   bindSugarWord(kind: string, word: string): void {
@@ -359,6 +384,42 @@ export class Registry {
 
   topArgs(): Value[] | undefined {
     return this.argsStack[this.argsStack.length - 1];
+  }
+
+  // ── The run's step count (NUR529) ─────────────────────────────────────
+
+  /**
+   * Set the steps a whole run may take, every scope's together; below 1, a
+   * run may take any number (the default). A run started before the call
+   * keeps the limit it started with.
+   */
+  setRunStepLimit(steps: number): void {
+    this.runStepLimit = Math.max(0, Math.trunc(steps));
+  }
+
+  /** The steps a whole run may take; 0 when no limit is set. */
+  getRunStepLimit(): number {
+    return this.runStepLimit;
+  }
+
+  /**
+   * A run starts on the registry. The outermost one starts the meter, when
+   * a limit is set and the run is the program's: a check pass the host runs
+   * is not, and has a step budget of its own. A run nested in it — a
+   * group's, a region's, a call's body — charges the meter it started.
+   */
+  enterRun(): void {
+    if (0 === this.runs++) {
+      this.meter =
+        this.runStepLimit > 0 && !this.check.isActive()
+          ? { limit: this.runStepLimit, used: 0 }
+          : undefined;
+    }
+  }
+
+  /** A run leaves the registry; the outermost one ends the meter. */
+  leaveRun(): void {
+    if (0 === --this.runs) this.meter = undefined;
   }
 
   /**

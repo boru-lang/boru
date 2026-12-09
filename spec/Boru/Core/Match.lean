@@ -313,6 +313,28 @@ def freshMark (d : Defs) : Nat × Defs :=
     | _ => 1
   (n, (markKey, [.int (n + 1)]) :: d.filter (fun (k, _) => k != markKey))
 
+/-- THE RUN'S STEP COUNT rides in the binding table too (core/go
+    `runMeter`, NUR529): what is left of the steps a host allows the whole
+    run, every scope's together. Every run the program makes — a group's,
+    a region's, a call's body — threads the table, so each of their steps
+    is taken from the one count, and none is given back. With no count in
+    the table, the default, a run is not bounded.
+
+    One run does not hand its table back: a predicate's (`askPredicate`),
+    whose answer is a verdict. The steps a predicate's body takes are not
+    taken from the count here; the kernel takes them. -/
+def stepsKey : String := " steps"
+
+/-- Bound the run over the table at `n` steps. -/
+def withRunSteps (d : Defs) (n : Nat) : Defs :=
+  (stepsKey, [.int (Int.ofNat n)]) :: d.filter (fun (k, _) => k != stepsKey)
+
+/-- Take a step from the run's count: `none` when the count is spent. -/
+def chargeStep (d : Defs) : Option Defs :=
+  match d.stack stepsKey with
+  | .int k :: _ => if k ≤ 0 then none else some (d.withRunSteps (k - 1).toNat)
+  | _ => some d
+
 end Defs
 
 /-! ## Dispatch order -/
