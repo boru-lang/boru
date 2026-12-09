@@ -61,7 +61,7 @@ func (d *tlDriver) Finish() ([]Value, error) {
 func (d *tlDriver) Describe() string { return fmt.Sprintf("tl %d/%d", len(d.kept)+1, len(d.elems)) }
 
 func (d *tlDriver) WrapError(it int, err error) error {
-	return fmt.Errorf("tl: element %d: %w", it, err)
+	return Attribute(err, fmt.Sprintf("tl: element %d", it))
 }
 
 // loopReg is nurReg plus the driven-loop words: tl (the plain loop) and
@@ -250,6 +250,36 @@ func TestDrivenLoopBodyFaultIsAttributedAndUnwound(t *testing.T) {
 	}
 	if r.Contexts.Depth() != depth {
 		t.Fatalf("nested: context depth %d, want %d", r.Contexts.Depth(), depth)
+	}
+}
+
+// A fault raised under driven loops nested past the attribution's limit
+// names the outermost of them and elides the rest: each loop the fault
+// leaves is a level of one attribution (Attribute), not an error wrapping
+// the text of every loop inside it.
+func TestDrivenLoopFaultDeepKeepsTheOutermostLoops(t *testing.T) {
+	r := loopReg(t)
+	depth := r.Contexts.Depth()
+	const loops = 3 * maxFaultPath
+	toks := tlCall("tl", words("nosuch_word"), ints(1))
+	for i := 1; i < loops; i++ {
+		toks = tlCall("tl", NewList(toks), ints(1))
+	}
+	_, err := NewTop(r).Run(toks)
+	if err == nil {
+		t.Fatalf("no fault from %d nested loops", loops)
+	}
+	msg := err.Error()
+	want := strings.Repeat("tl: element 0: ", maxFaultPath-1) + faultPathElided + ": "
+	if !strings.HasPrefix(msg, want) || strings.Count(msg, "tl: element") != maxFaultPath-1 {
+		t.Fatalf("%d nested loops: %q, want the outermost %d and an elision", loops, msg, maxFaultPath-1)
+	}
+	var be *BoruError
+	if !errors.As(err, &be) || be.Code != "undefined_word" {
+		t.Fatalf("the attributed fault lost its BoruError: %v", err)
+	}
+	if r.Contexts.Depth() != depth {
+		t.Fatalf("context depth %d after the fault, want %d", r.Contexts.Depth(), depth)
 	}
 }
 

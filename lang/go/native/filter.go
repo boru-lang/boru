@@ -116,7 +116,7 @@ func filterMapFunction(cb filterCallback, mapVal Value, r *Registry) ([]Value, e
 		cbArgs := []Value{NewKeyVal(k, v, int64(idx), n)}
 		res, err := runFilterCallback(r, cb, cbArgs)
 		if err != nil {
-			return nil, fmt.Errorf("filter: key %q: %w", k, err)
+			return nil, Attribute(err, fmt.Sprintf("filter: key %q", k))
 		}
 		if len(res) == 0 {
 			return nil, r.BoruError("filter_error", fmt.Sprintf("filter: key %q: predicate produced no result", k), "filter")
@@ -222,7 +222,7 @@ func filterReachHandler(args []Value, _ map[string]Value, _ []Value, r *Registry
 			elem := data.Get(i)
 			ok, err := keep(elem)
 			if err != nil {
-				return nil, fmt.Errorf("filter: element %d: %w", i, err)
+				return nil, Attribute(err, fmt.Sprintf("filter: element %d", i))
 			}
 			if ok {
 				out = append(out, elem)
@@ -237,7 +237,7 @@ func filterReachHandler(args []Value, _ map[string]Value, _ []Value, r *Registry
 			v, _ := data.Get(k)
 			ok, err := keep(v)
 			if err != nil {
-				return nil, fmt.Errorf("filter: key %q: %w", k, err)
+				return nil, Attribute(err, fmt.Sprintf("filter: key %q", k))
 			}
 			if ok {
 				out.Set(k, v)

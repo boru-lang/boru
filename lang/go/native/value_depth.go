@@ -1,8 +1,6 @@
 package native
 
 import (
-	"fmt"
-
 	core "github.com/boru-lang/boru/core/go"
 )
 
@@ -47,7 +45,7 @@ func wordErr(word string, err error) error {
 	if core.IsValueTooDeep(err) {
 		return err
 	}
-	return fmt.Errorf("%s: %w", word, err)
+	return core.Attribute(err, word)
 }
 
 // textIn is the print of v, a value a level below the one the walk is at,

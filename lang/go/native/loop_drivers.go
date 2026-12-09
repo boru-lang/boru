@@ -71,7 +71,7 @@ func (d *eachListDriver) Describe() string {
 }
 
 func (d *eachListDriver) WrapError(it int, err error) error {
-	return fmt.Errorf("%s: element %d: %w", d.word, it, err)
+	return Attribute(err, fmt.Sprintf("%s: element %d", d.word, it))
 }
 
 // ---- fold over a list ----
@@ -112,7 +112,7 @@ func (d *foldDriver) Describe() string {
 }
 
 func (d *foldDriver) WrapError(it int, err error) error {
-	return fmt.Errorf("fold: step %d: %w", it, err)
+	return Attribute(err, fmt.Sprintf("fold: step %d", it))
 }
 
 // ---- scan over a list ----
@@ -156,7 +156,7 @@ func (d *scanDriver) Describe() string {
 }
 
 func (d *scanDriver) WrapError(it int, err error) error {
-	return fmt.Errorf("scan: step %d: %w", it+1, err)
+	return Attribute(err, fmt.Sprintf("scan: step %d", it+1))
 }
 
 // ---- outer ----
@@ -219,7 +219,7 @@ func (d *outerDriver) Describe() string {
 
 func (d *outerDriver) WrapError(it int, err error) error {
 	i, j := d.cell(it)
-	return fmt.Errorf("outer: (%d,%d): %w", i, j, err)
+	return Attribute(err, fmt.Sprintf("outer: (%d,%d)", i, j))
 }
 
 // ---- inner ----
@@ -383,9 +383,9 @@ func (d *innerDriver) WrapError(_ int, err error) error {
 		return err // the 2D form reports a body error as it stands
 	}
 	if d.folding {
-		return fmt.Errorf("inner: fold %d: %w", d.k, err)
+		return Attribute(err, fmt.Sprintf("inner: fold %d", d.k))
 	}
-	return fmt.Errorf("inner: pair %d: %w", d.k, err)
+	return Attribute(err, fmt.Sprintf("inner: pair %d", d.k))
 }
 
 // ---- eachrank ----
@@ -505,7 +505,7 @@ func (d *eachrankDriver) Finish() ([]Value, error) { return []Value{d.result}, n
 
 func (d *eachrankDriver) Describe() string { return fmt.Sprintf("eachrank cell %d", d.cells) }
 
-func (d *eachrankDriver) WrapError(_ int, err error) error { return fmt.Errorf("eachrank: %w", err) }
+func (d *eachrankDriver) WrapError(_ int, err error) error { return Attribute(err, "eachrank") }
 
 // ---- foldaxis ----
 
@@ -582,7 +582,7 @@ func (d *foldaxisDriver) Describe() string {
 }
 
 func (d *foldaxisDriver) WrapError(_ int, err error) error {
-	return fmt.Errorf("foldaxis: lane %d: %w", d.lane, fmt.Errorf("fold: step %d: %w", d.k-1, err))
+	return Attribute(Attribute(err, fmt.Sprintf("fold: step %d", d.k-1)), fmt.Sprintf("foldaxis: lane %d", d.lane))
 }
 
 // ---- filter (quotation form) ----
@@ -668,7 +668,7 @@ func (d *filterDriver) Describe() string {
 }
 
 func (d *filterDriver) WrapError(it int, err error) error {
-	return fmt.Errorf("filter: %s: %w", d.label(it), err)
+	return Attribute(err, "filter: "+d.label(it))
 }
 
 // ---- the map forms over a quotation body ----
@@ -754,5 +754,5 @@ func (d *mapQuotDriver) Describe() string {
 }
 
 func (d *mapQuotDriver) WrapError(it int, err error) error {
-	return fmt.Errorf("%s: key %q: %w", d.word, d.keys[d.start+it], err)
+	return Attribute(err, fmt.Sprintf("%s: key %q", d.word, d.keys[d.start+it]))
 }
