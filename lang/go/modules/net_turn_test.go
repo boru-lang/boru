@@ -118,3 +118,72 @@ func TestNetServedListenerKeepsItsTurn(t *testing.T) {
 		})
 	}
 }
+
+// waitTurn waits until want accepts hold the Listener's turn: 1 or 0.
+func waitTurn(t *testing.T, nl *netListener, want int, what string) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for len(nl.turn) != want {
+		if time.Now().After(deadline) {
+			t.Fatal(what)
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+// The turn covers the accept, not the TLS handshake after it, which is the
+// connection's own: a client that connects and never sends its ClientHello
+// holds that accept only. Another run's accept on the Listener takes the
+// turn meanwhile, and the next connection with it.
+func TestNetTLSHandshakeHoldsNoTurn(t *testing.T) {
+	r, caPEM := tlsListenReg(t)
+	lv, addr := listenTLS(t, r, nscMap("identity", native.NewAtom("srv")))
+	nl, _ := asListener(lv)
+
+	stalled := make(chan error, 1)
+	go func() {
+		_, err := acceptHandler([]native.Value{lv}, nil, nil, r.ForkConcurrent())
+		stalled <- err
+	}()
+	waitTurn(t, nl, 1, "the accept never took the Listener's turn")
+	silent, err := net.Dial("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer silent.Close()
+	waitTurn(t, nl, 0, "the accept kept the Listener's turn through the TLS handshake")
+
+	next := make(chan error, 1)
+	go func() {
+		fork := r.ForkConcurrent()
+		out, err := acceptHandler([]native.Value{lv, nscMap("within", native.NewInteger(5000))}, nil, nil, fork)
+		if err == nil {
+			_, _ = closeHandler(out, nil, nil, fork)
+		}
+		next <- err
+	}()
+	cli, err := connectRawHandler([]native.Value{nscMap("tcp", native.NewString(addr), "within", native.NewInteger(5000),
+		"tls", nscMap("ca", native.NewString(caPEM)))}, nil, nil, r)
+	if err != nil {
+		t.Fatalf("a client after the stalled one: %v", err)
+	}
+	defer func() { _, _ = closeHandler(cli, nil, nil, r) }()
+	if err := <-next; err != nil {
+		t.Fatalf("the accept after the stalled handshake: %v", err)
+	}
+	select {
+	case err := <-stalled:
+		t.Fatalf("the stalled handshake's accept ended with the other: %v", err)
+	default:
+	}
+	// The stalled accept waits on its own client, and ends with it.
+	_ = silent.Close()
+	select {
+	case err := <-stalled:
+		if err == nil {
+			t.Fatal("a handshake whose client closed answered a Socket")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the stalled accept did not end with its client")
+	}
+}
