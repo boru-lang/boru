@@ -9,9 +9,11 @@
 # issues: the merged coverage gate once sat red four nights running and
 # nothing said so.
 #
-#   findings  files each internal error in a fuzz findings file
-#             (scripts/fuzz-daily.sh) as an issue labelled `fuzz`, one per
-#             distinct shrunk program. A program already open in an issue
+#   findings  files each finding in a fuzz findings file
+#             (scripts/fuzz-daily.sh) — an internal error, or a program of
+#             the survival lane's that crashed the process running it, got
+#             it killed or stopped answering — as an issue labelled `fuzz`,
+#             one per distinct shrunk program. A program already open in an issue
 #             (its "Finding key" line) gets a comment instead. A fuzz issue
 #             never closes itself: tomorrow's seeds generate different
 #             programs, so a green day proves nothing; the PR that fixes
@@ -60,7 +62,31 @@ last_action=""
 
 # The command that regenerates a finding (the same as scripts/fuzz-daily.sh's).
 repro() { # repro <test> <seed> <iter>
+  if [ "$1" = TestSurvival ]; then
+    echo "cd test/go && BORU_SURVIVAL_REPLAY=$2:$3 go test ./langspec/ -run '^TestSurvival\$' -v"
+    return
+  fi
   echo "cd test/go && BORU_FUZZ_SEED_BASE=$(($2 - 1)) BORU_FUZZ_SEEDS=1 BORU_FUZZ_ITERS=$(($3 + 1)) go test ./langspec/ -run '^$1\$' -v"
+}
+
+# What a finding's program did, by its record's outcome (the survival lane
+# records one; the property fuzzers' findings are internal errors): a short
+# name for the issue's title, and the sentence that opens its body.
+finding_name() { # finding_name <record>
+  case $(jq -r '.outcome // "internal_error"' <<< "$1") in
+    crash) echo "crash" ;;
+    killed) echo "process killed" ;;
+    hang) echo "hang" ;;
+    *) echo "internal error" ;;
+  esac
+}
+finding_what() { # finding_what <record>
+  case $(jq -r '.outcome // "internal_error"' <<< "$1") in
+    crash) echo "ends the process that runs it: a crash, which no \`recover\` catches — a Go stack overflow, a fatal runtime error, or a panic outside any guard" ;;
+    killed) echo "gets the process that runs it killed by the system, most often for its memory" ;;
+    hang) echo "stops answering: it ran past the survival lane's time limit" ;;
+    *) echo "makes the engine fail internally: an \`internal_error\`, the engine's own failure, not the program's" ;;
+  esac
 }
 
 ensure_label() { # ensure_label <name> <colour> <description>
@@ -93,7 +119,7 @@ finding_body() { # finding_body <record> <key>
   local rec=$1 key=$2 t seed iter
   t=$(jq -r .test <<< "$rec"); seed=$(jq -r .seed <<< "$rec"); iter=$(jq -r .iter <<< "$rec")
   cat <<EOF
-The daily build's property fuzz found a program that makes the engine fail internally: an \`internal_error\`, the engine's own failure, not the program's.
+The daily build's fuzz found a program that $(finding_what "$rec").
 
 Finding key: \`$key\` (the fuzzer and the shrunk program). A later run that shrinks to the same program comments here rather than opening a new issue.
 
@@ -137,7 +163,7 @@ cmd_findings() { # cmd_findings <findings.jsonl>
     echo "==> findings: none in ${file}"
     return 0
   fi
-  ensure_label "$label" d93f0b "An internal error the daily property fuzz found"
+  ensure_label "$label" d93f0b "A program the daily fuzz found to fail internally, crash, be killed or hang"
   local open
   open=$(open_with_label "$label")
   while IFS= read -r rec; do
@@ -157,7 +183,7 @@ cmd_findings() { # cmd_findings <findings.jsonl>
     else
       body=$(mktemp)
       finding_body "$rec" "$key" > "$body"
-      num=$(create_issue "$label" "Fuzz: internal error in $(printf '%s' "$min" | cut -c1-70)" "$body")
+      num=$(create_issue "$label" "Fuzz: $(finding_name "$rec") in $(printf '%s' "$min" | cut -c1-70)" "$body")
       rm -f "$body"
       echo "==> findings: $key filed as #$num"
       filed=$((filed + 1))

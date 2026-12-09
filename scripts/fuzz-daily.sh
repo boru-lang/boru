@@ -7,11 +7,16 @@
 # Runs the property fuzzers in test/go/langspec at the deep budget:
 # TestPropertyRobustness (no generated program may hit an internal error)
 # and TestCheckRunFalsePositive (programs the checker rejects that run
-# clean — counted and sampled, never gated at this budget). The seeds move
-# every day: BORU_FUZZ_SEED_BASE defaults to the UTC date × 100, so
-# 2026-10-19 runs seeds 2026101901 … 2026101920 and no two days repeat a
-# program; set it to replay a day. BORU_FUZZ_SEEDS and BORU_FUZZ_ITERS set
-# the budget (default 20 × 5000 a fuzzer, a few minutes).
+# clean — counted and sampled, never gated at this budget); and the
+# survival lane, TestSurvival (no generated program may crash the process
+# that runs it, get it killed, stop answering or hit an internal error;
+# each runs in a child process). The seeds move every day:
+# BORU_FUZZ_SEED_BASE defaults to the UTC date × 100, so 2026-10-19 runs
+# seeds 2026101901 … 2026101920 and no two days repeat a program; set it to
+# replay a day. BORU_FUZZ_SEEDS and BORU_FUZZ_ITERS set the property
+# fuzzers' budget (default 20 × 5000 a fuzzer, a few minutes), and
+# BORU_SURVIVAL_ITERS the survival lane's programs a seed (default
+# 50, about eight minutes).
 #
 # Writes OUT_DIR (default fuzz-out/):
 #   findings.jsonl  the tests' own records (BORU_FUZZ_FINDINGS): one line
@@ -27,7 +32,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
-fuzzers="TestPropertyRobustness TestCheckRunFalsePositive"
+fuzzers="TestPropertyRobustness TestCheckRunFalsePositive TestSurvival"
 
 report_only=0
 if [ "${1:-}" = "--report-only" ]; then report_only=1; shift; fi
@@ -38,23 +43,27 @@ log=$out/go-test.log
 report=$out/report.md
 
 # The command that regenerates a finding: the same seed's iterations up to
-# and including the one that failed.
+# and including the one that failed. A survival program depends on its seed
+# and iteration alone, so its command runs that one program.
 repro() { # repro <test> <seed> <iter>
+  if [ "$1" = TestSurvival ]; then
+    echo "cd test/go && BORU_SURVIVAL_REPLAY=$2:$3 go test ./langspec/ -run '^TestSurvival\$' -v"
+    return
+  fi
   echo "cd test/go && BORU_FUZZ_SEED_BASE=$(($2 - 1)) BORU_FUZZ_SEEDS=1 BORU_FUZZ_ITERS=$(($3 + 1)) go test ./langspec/ -run '^$1\$' -v"
 }
 
 render() { # render <go test exit status> — writes $report, returns the verdict
-  local rc=$1 verdict=0 n base seeds iters
+  local rc=$1 verdict=0 n base seeds
   touch "$findings"
   base=$(jq -rs '[.[] | select(.kind == "summary")][0].seedBase // empty' "$findings")
   seeds=$(jq -rs '[.[] | select(.kind == "summary")][0].seeds // empty' "$findings")
-  iters=$(jq -rs '[.[] | select(.kind == "summary")][0].iters // empty' "$findings")
   n=$(jq -s '[.[] | select(.kind == "internal_error")] | length' "$findings")
   {
     echo "## Daily property fuzz"
     echo
     if [ -n "$base" ]; then
-      echo "Seeds $((base + 1)) … $((base + seeds)), $iters programs each (\`BORU_FUZZ_SEED_BASE=$base\`)."
+      echo "Seeds $((base + 1)) … $((base + seeds)) (\`BORU_FUZZ_SEED_BASE=$base\`); the table gives each fuzzer's programs."
     fi
     echo
     echo "| fuzzer | programs | result |"
@@ -66,6 +75,8 @@ render() { # render <go test exit status> — writes $report, returns the verdic
         | if . == null then empty
           elif .test == "TestPropertyRobustness" then
             "| \(.test) | \(.programs) | " + (if .failures == 0 then "clean" else "**\(.failures) internal error(s)**" end) + " |"
+          elif .test == "TestSurvival" then
+            "| \(.test) | \(.programs) | " + (if .failures == 0 then "clean" else "**\(.failures) crash(es), kill(s), hang(s) or internal error(s)**" end) + " |"
           else
             "| \(.test) | \(.programs) | \(.rejected) check-rejected, \(.divergent) of them run clean (reported, not gated) |"
           end' "$findings")
@@ -85,9 +96,10 @@ render() { # render <go test exit status> — writes $report, returns the verdic
       local i=0
       while IFS= read -r rec; do
         i=$((i + 1))
-        local t seed iter
+        local t seed iter outcome
         t=$(jq -r .test <<< "$rec"); seed=$(jq -r .seed <<< "$rec"); iter=$(jq -r .iter <<< "$rec")
-        echo "#### $i. $t — seed $seed, iteration $iter"
+        outcome=$(jq -r '.outcome // "internal_error"' <<< "$rec")
+        echo "#### $i. $t — seed $seed, iteration $iter: $outcome"
         echo
         echo "Engine message:"
         echo '~~~'; jq -r '.error // "(none recorded)"' <<< "$rec"; echo '~~~'
@@ -133,13 +145,21 @@ case $base in
 esac
 seeds=${BORU_FUZZ_SEEDS:-20}
 iters=${BORU_FUZZ_ITERS:-5000}
+survival_iters=${BORU_SURVIVAL_ITERS:-50}
 rm -f "$findings"
-echo "==> fuzz-daily: seeds $((base + 1))..$((base + seeds)), $iters programs each, into $out"
-pattern="^($(echo $fuzzers | tr ' ' '|'))\$"
+echo "==> fuzz-daily: seeds $((base + 1))..$((base + seeds)), $iters programs each a fuzzer and $survival_iters for the survival lane, into $out"
+# The survival lane runs in a go test of its own, under a timeout of its own:
+# its programs' cost has a long tail (each may run for a minute before it is
+# a hang), and a timeout ends the whole test binary, with every finding of
+# the fuzzers it was running.
 ( cd test/go && BORU_FUZZ_SEED_BASE=$base BORU_FUZZ_SEEDS=$seeds BORU_FUZZ_ITERS=$iters \
-    BORU_FUZZ_FINDINGS=$findings go test ./langspec/ -run "$pattern" -count=1 -v -timeout 25m ) > "$log" 2>&1
+    BORU_FUZZ_FINDINGS=$findings go test ./langspec/ -run '^(TestPropertyRobustness|TestCheckRunFalsePositive)$' \
+    -count=1 -v -timeout 20m ) > "$log" 2>&1
 rc=$?
-grep -E '^(--- |ok|FAIL)|fuzz: seeds' "$log" | sed 's/^ *//'
+( cd test/go && BORU_FUZZ_SEED_BASE=$base BORU_FUZZ_SEEDS=$seeds BORU_SURVIVAL_ITERS=$survival_iters \
+    BORU_FUZZ_FINDINGS=$findings go test ./langspec/ -run '^TestSurvival$' -count=1 -v -timeout 20m ) >> "$log" 2>&1
+rc=$((rc | $?))
+grep -E '^(--- |ok|FAIL)|fuzz: seeds|survival lane: [0-9]+ programs' "$log" | sed 's/^ *//'
 render "$rc"
 verdict=$?
 echo "==> fuzz-daily: report in $report ($([ "$verdict" = 0 ] && echo clean || echo 'FINDINGS or FAILURE'))"

@@ -10,7 +10,8 @@ name: Daily build
 #   - The full test suite natively on macOS and Windows (every module,
 #     langspec included), where a PR runs only the platform regressions.
 #   - The deep property fuzz (scripts/fuzz-daily.sh): both fuzzers at 20
-#     seeds × 5000 programs from a seed base that moves every day, so each
+#     seeds × 5000 programs, and the survival lane at 20 seeds × 50
+#     in child processes, from a seed base that moves every day, so each
 #     day explores programs no earlier day generated. The report is in the
 #     run's summary and its artifact.
 #   - The suites too long for a PR: every RACE_MODULES package under the
@@ -143,7 +144,10 @@ jobs:
 
   fuzz:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # The property fuzzers and the survival lane each run under a 20-minute
+    # go test timeout (scripts/fuzz-daily.sh); today they take about 6 and
+    # 8 minutes.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       # The fuzzers live in the langspec package, so the shards' build

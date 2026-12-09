@@ -15,16 +15,9 @@ package langspec
 // edge-containers rows); this test asks only that it answers.
 
 import (
-	"bufio"
-	"errors"
 	"fmt"
-	"os"
-	"os/exec"
-	"runtime"
 	"sort"
-	"strconv"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -249,20 +242,7 @@ func deepSweepPrograms(t *testing.T) (progs []string, skipped int) {
 // fresh instance, and writes "B i" before program i and "E i <outcome>"
 // after it: "ok", a boru error's code, or "goerr:" and the message of an
 // error that is not a boru error.
-const (
-	deepSweepEnvFile = "BORU_DEEP_SWEEP_FILE"
-	deepSweepEnvFrom = "BORU_DEEP_SWEEP_FROM"
-	deepSweepEnvTo   = "BORU_DEEP_SWEEP_TO"
-)
-
 func deepSweepChild(t *testing.T) {
-	data, err := os.ReadFile(os.Getenv(deepSweepEnvFile))
-	if err != nil {
-		t.Fatal(err)
-	}
-	progs := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
-	from, _ := strconv.Atoi(os.Getenv(deepSweepEnvFrom))
-	to, _ := strconv.Atoi(os.Getenv(deepSweepEnvTo))
 	pol, err := policy.LoadInline(deepSweepPolicy)
 	if err != nil {
 		t.Fatal(err)
@@ -275,8 +255,7 @@ func deepSweepChild(t *testing.T) {
 		om.Set("a", y)
 		y = native.NewMap(om)
 	}
-	out := bufio.NewWriter(os.Stdout)
-	for i := from; i < to; i++ {
+	sweepChild(t, func(prog string) error {
 		a, err := lang.New(lang.Options{Policy: pol})
 		if err != nil {
 			t.Fatal(err)
@@ -291,117 +270,20 @@ func deepSweepChild(t *testing.T) {
 		if _, err := a.Run(deepSweepSetup); err != nil {
 			t.Fatalf("setup: %v", err)
 		}
-		fmt.Fprintf(out, "B %d\n", i)
-		_ = out.Flush()
-		_, rerr := a.Run(progs[i])
-		outcome := "ok"
-		var be *core.BoruError
-		switch {
-		case errors.As(rerr, &be):
-			outcome = be.Code
-		case rerr != nil:
-			outcome = "goerr:" + strings.ReplaceAll(rerr.Error(), "\n", " ")
-		}
-		fmt.Fprintf(out, "E %d %s\n", i, outcome)
-		_ = out.Flush()
-	}
+		_, err = a.Run(prog)
+		return err
+	})
 }
 
 // deepSweepHang is how long a program may run before its child is taken to
 // have stopped answering.
 const deepSweepHang = 2 * time.Minute
 
-// deepSweepTick is how often the sweep says how far it has come: it runs
-// for minutes, and a transient task reports progress at least every 30
-// seconds (AGENTS.md, "Transient tasks report progress").
-const deepSweepTick = 20 * time.Second
-
-// deepSweepRun runs programs [lo, hi) in children, one after another,
-// starting the next child after the program a child died in. It reports
-// each program's outcome, and a crash or a hang as one.
-func deepSweepRun(t *testing.T, file string, progs []string, lo, hi int, report func(i int, outcome, detail string)) {
-	i := lo
-	for i < hi {
-		cmd := exec.Command(os.Args[0], "-test.run=^TestEveryWordOverADeepValue$")
-		cmd.Env = append(os.Environ(),
-			deepSweepEnvFile+"="+file,
-			deepSweepEnvFrom+"="+strconv.Itoa(i),
-			deepSweepEnvTo+"="+strconv.Itoa(hi))
-		stdout, err := cmd.StdoutPipe()
-		if err != nil {
-			t.Error(err)
-			return
-		}
-		var stderr strings.Builder
-		cmd.Stderr = &stderr
-		if err := cmd.Start(); err != nil {
-			t.Error(err)
-			return
-		}
-		lines := make(chan string)
-		go func() {
-			sc := bufio.NewScanner(stdout)
-			sc.Buffer(make([]byte, 1<<20), 1<<20)
-			for sc.Scan() {
-				lines <- sc.Text()
-			}
-			close(lines)
-		}()
-		begun, ended, hung := -1, -1, false
-		timer := time.NewTimer(deepSweepHang)
-	read:
-		for {
-			select {
-			case ln, open := <-lines:
-				if !open {
-					break read
-				}
-				fs := strings.SplitN(ln, " ", 3)
-				switch {
-				case len(fs) == 2 && fs[0] == "B":
-					begun, _ = strconv.Atoi(fs[1])
-					timer.Reset(deepSweepHang)
-				case len(fs) == 3 && fs[0] == "E":
-					ended, _ = strconv.Atoi(fs[1])
-					report(ended, fs[2], "")
-				}
-			case <-timer.C:
-				hung = true
-				_ = cmd.Process.Kill()
-				for range lines {
-				}
-				break read
-			}
-		}
-		timer.Stop()
-		werr := cmd.Wait()
-		switch {
-		case begun > ended && hung:
-			report(begun, "hang", "no answer in "+deepSweepHang.String())
-		case begun > ended:
-			msg := stderr.String()
-			if k := strings.Index(msg, "fatal error"); k >= 0 {
-				msg = msg[k:]
-			}
-			if len(msg) > 300 {
-				msg = msg[:300]
-			}
-			report(begun, "crash", fmt.Sprintf("%v: %s", werr, msg))
-		case ended < hi-1:
-			// The child ended between programs: a fault of the harness.
-			t.Errorf("deep-value sweep: a child ended after program %d of [%d, %d): %v\n%s", ended, lo, hi, werr, stderr.String())
-			return
-		}
-		if begun > ended {
-			i = begun + 1
-		} else {
-			i = hi
-		}
-	}
-}
+// deepSweepWorkers is how many children the sweep runs at once.
+const deepSweepWorkers = 4
 
 func TestEveryWordOverADeepValue(t *testing.T) {
-	if os.Getenv(deepSweepEnvFile) != "" {
+	if isSweepChild() {
 		deepSweepChild(t)
 		return
 	}
@@ -409,69 +291,16 @@ func TestEveryWordOverADeepValue(t *testing.T) {
 	if len(progs) == 0 {
 		t.Fatal("deep-value sweep: no programs to run")
 	}
-	file := t.TempDir() + "/programs.txt"
-	if err := os.WriteFile(file, []byte(strings.Join(progs, "\n")+"\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	workers := runtime.GOMAXPROCS(0)
-	if workers > 4 {
-		workers = 4
-	}
-	var (
-		mu       sync.Mutex
-		outcomes = make([]string, len(progs))
-		details  = make([]string, len(progs))
-		done     int
-	)
-	report := func(i int, outcome, detail string) {
-		mu.Lock()
-		if outcomes[i] == "" {
-			done++
-		}
-		outcomes[i], details[i] = outcome, detail
-		mu.Unlock()
-	}
-	// The progress line: the programs that have ended of all of them, every
-	// deepSweepTick whether or not one ended since the last.
-	start := time.Now()
-	stop, stopped := make(chan struct{}), make(chan struct{})
-	go func() {
-		defer close(stopped)
-		tick := time.NewTicker(deepSweepTick)
-		defer tick.Stop()
-		for {
-			select {
-			case <-stop:
-				return
-			case <-tick.C:
-				mu.Lock()
-				n := done
-				mu.Unlock()
-				t.Logf("deep-value sweep: %d of %d programs (%d%%) in %s",
-					n, len(progs), 100*n/len(progs), time.Since(start).Round(time.Second))
-			}
-		}
-	}()
-	var wg sync.WaitGroup
-	for k := 0; k < workers; k++ {
-		lo, hi := k*len(progs)/workers, (k+1)*len(progs)/workers
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			deepSweepRun(t, file, progs, lo, hi, report)
-		}()
-	}
-	wg.Wait()
-	close(stop)
-	<-stopped
+	results := sweepInChildren(t, "deep-value sweep", "TestEveryWordOverADeepValue", deepSweepHang, deepSweepWorkers, progs)
 
 	counts := map[string]int{}
-	for i, o := range outcomes {
+	for i, r := range results {
+		o := r.outcome
 		switch {
 		case o == "":
 			t.Errorf("no outcome for program %d: %s", i, progs[i])
-		case o == "crash", o == "hang", o == "internal_error":
-			t.Errorf("%s: %s\n  %s", o, progs[i], details[i])
+		case isSweepFinding(o):
+			t.Errorf("%s: %s\n  %s", o, progs[i], r.detail)
 		}
 		if strings.HasPrefix(o, "goerr:") {
 			o = "(not a boru error)"
@@ -487,6 +316,6 @@ func TestEveryWordOverADeepValue(t *testing.T) {
 	for _, c := range codes {
 		fmt.Fprintf(&sb, " %s:%d", c, counts[c])
 	}
-	t.Logf("deep-value sweep: %d programs in %d children (%d signatures with a parameter no filler fits not run);%s",
-		len(progs), workers, skipped, sb.String())
+	t.Logf("deep-value sweep: %d programs (%d signatures with a parameter no filler fits not run);%s",
+		len(progs), skipped, sb.String())
 }

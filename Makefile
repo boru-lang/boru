@@ -563,10 +563,11 @@ fuzz:
 	@echo "==> property fuzz: PASSED"
 
 # fuzz-daily — the daily build's fuzz run, locally: both property fuzzers at
-# 20 seeds x 5000 programs from today's seed base, the findings and the
-# report in fuzz-out/ (scripts/fuzz-daily.sh; AGENTS.md "Daily fuzz
-# findings" says how to act on one). BORU_FUZZ_SEED_BASE=<base> replays a
-# day, BORU_FUZZ_SEEDS / BORU_FUZZ_ITERS change the budget.
+# 20 seeds x 5000 programs and the survival lane at 20 seeds x 50,
+# from today's seed base, the findings and the report in fuzz-out/
+# (scripts/fuzz-daily.sh; AGENTS.md "Daily fuzz findings" says how to act
+# on one). BORU_FUZZ_SEED_BASE=<base> replays a day; BORU_FUZZ_SEEDS,
+# BORU_FUZZ_ITERS and BORU_SURVIVAL_ITERS change the budget.
 .PHONY: fuzz-daily
 fuzz-daily:
 	@scripts/fuzz-daily.sh fuzz-out

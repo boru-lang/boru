@@ -204,8 +204,12 @@ run it on its branch before merging: `gh workflow run daily.yml --ref
 
 The daily build runs the two property fuzzers in `test/go/langspec`
 (`TestPropertyRobustness`, `TestCheckRunFalsePositive`) at 20 seeds ×
-5000 programs each, from seeds that change every day
-(`BORU_FUZZ_SEED_BASE`, the UTC date × 100). `make fuzz-daily` is the
+5000 programs each, and the survival lane (`TestSurvival`) at 20 seeds ×
+50 programs, from seeds that change every day
+(`BORU_FUZZ_SEED_BASE`, the UTC date × 100). The survival lane runs each
+program in a child process. Its findings are programs that crash the
+process, get it killed by the system (most often for its memory), stop
+answering for a minute, or hit an internal error. `make fuzz-daily` is the
 same run locally. The report lists each finding with its shrunk program,
 the engine's message and the command that regenerates it. It is in the
 run's summary and its `fuzz-report` artifact. Every finding is also filed
@@ -213,7 +217,8 @@ as a `fuzz` issue, one per distinct shrunk program; a later run that
 finds the same program adds a comment. To act on one:
 
 1. Reproduce it with the command in the issue. The same seed and
-   iteration regenerate the same program.
+   iteration regenerate the same program; a survival finding runs alone
+   (`BORU_SURVIVAL_REPLAY=<seed>:<iteration>`).
 2. Pin the shrunk program as a regression test that fails today, with its
    negative pair: a `lang/spec/*.tsv` row in its family, or a Go test
    beside the construct.

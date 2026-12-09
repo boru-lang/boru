@@ -1326,6 +1326,15 @@ Key patterns to follow:
   a hang or an `internal_error`. A new word is in it by being registered;
   a signature with a parameter none of its fillers fits is counted, not
   run, so give the sweep a filler for a new parameter type.
+  `TestSurvival` (`test/go/langspec/survival_test.go`, shard 1; the daily
+  build runs it deeper) generates programs aimed at what the crashes and
+  hangs found so far share — a recursion through one to three words that
+  run a body, a type whose `behave` slots run an operation that runs a slot
+  again, a value nested past the bound — and runs each in a child process
+  the same way. A crash, a kill by the system, a hang or an internal error
+  is a finding, filed as a `fuzz` issue, and
+  `BORU_SURVIVAL_REPLAY=<seed>:<iteration>` runs one again. A new word that
+  runs a body belongs among its wraps (`survivalWraps`).
 - **Engine builtin handlers.** Check `args[N].Data() == nil` before calling
   `AsMap(args[N])`/`AsList(args[N])` on arguments matched via
   `TMap`/`TList`/`TAny` signatures. See `native_accessor_dotr.go`
