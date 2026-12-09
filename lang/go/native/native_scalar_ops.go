@@ -676,7 +676,7 @@ func micronOpReturns(op string) ReturnsFunc {
 }
 
 // scalarOpsNatives are the within-type signatures for the scalar leaves,
-// installed as CoreDefault overloads (scalarOpDefaultsStep). String add
+// installed as CoreDefault overloads (finishScalarOpDefaults). String add
 // and Bytes add already concatenate (the existing [String Scalar] /
 // [Bytes Bytes] sigs), so add is omitted for those; every other (op, type)
 // pair is defined here. CoreDefault (not a locked native sig) so a user's
@@ -711,7 +711,7 @@ var scalarOpsNatives = func() []NativeFunc {
 	return out
 }()
 
-// scalarOpDefaultsStep returns the finishing step that installs the scalar
+// finishScalarOpDefaults is the finishing step that installs the scalar
 // defaults: every within-type scalar overload (String / Atom / Boolean /
 // Bytes) plus the [Micron Micron] field-wise default as CoreDefault
 // overloads on the arithmetic words. They must dispatch AFTER any
@@ -729,36 +729,34 @@ var scalarOpsNatives = func() []NativeFunc {
 // arithmetic words have their own overloads by then whatever order the sets
 // came in. It gives a word its defaults the first time it finds the word
 // registered, in one registration (a word appears in scalarOpsNatives once
-// for each type family), and keeps a record of which, so a run after a
-// later set does only what that set made possible.
-func scalarOpDefaultsStep() func(*Registry) error {
-	done := map[string]bool{}
-	return func(r *Registry) error {
-		var words []string
-		batch := map[string][]Signature{}
-		take := func(word string, sigs ...Signature) {
-			if b, open := batch[word]; open {
-				batch[word] = append(b, sigs...)
-				return
-			}
-			if done[word] || !r.IsBuiltinWord(word) {
-				return
-			}
-			done[word] = true
-			words = append(words, word)
-			batch[word] = append([]Signature(nil), sigs...)
+// for each type family), and marks the word in done, its record on the
+// registry, so a run after a later set does only what that set made
+// possible.
+func finishScalarOpDefaults(r *Registry, done map[string]bool) error {
+	var words []string
+	batch := map[string][]Signature{}
+	take := func(word string, sigs ...Signature) {
+		if b, open := batch[word]; open {
+			batch[word] = append(b, sigs...)
+			return
 		}
-		for _, nf := range scalarOpsNatives {
-			take(nf.Name, nf.Signatures...)
+		if done[word] || !r.IsBuiltinWord(word) {
+			return
 		}
-		for _, op := range arithOps {
-			take(op, Signature{
-				Args: []*Type{TMicron, TMicron}, Impl: Go(micronOpHandler(op)), ReturnsFn: micronOpReturns(op), BarrierPos: -1,
-			})
-		}
-		for _, word := range words {
-			r.RegisterCoreDefault(word, batch[word]...)
-		}
-		return nil
+		done[word] = true
+		words = append(words, word)
+		batch[word] = append([]Signature(nil), sigs...)
 	}
+	for _, nf := range scalarOpsNatives {
+		take(nf.Name, nf.Signatures...)
+	}
+	for _, op := range arithOps {
+		take(op, Signature{
+			Args: []*Type{TMicron, TMicron}, Impl: Go(micronOpHandler(op)), ReturnsFn: micronOpReturns(op), BarrierPos: -1,
+		})
+	}
+	for _, word := range words {
+		r.RegisterCoreDefault(word, batch[word]...)
+	}
+	return nil
 }

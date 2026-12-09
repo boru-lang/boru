@@ -340,9 +340,12 @@ Done (`install`). `Install`, `Installed` and `AddFinisher` are on
 The language is 33 named sets (`langSets` in
 `lang/go/native/register.go`, basic's five among them), and the two
 steps are the scalar defaults (`lang/scalar-op-defaults`) and def's
-keyword forms (`basic/def-keyword-forms`); each keeps a record of what
-it has done, so a run after a later set adds only what is new, and a
-`gen` chain waits for `gen`. Defaults for a word that is not registered
+keyword forms (`basic/def-keyword-forms`). Each is handed its record of
+what it has done on the registry — the registry keeps it, and a fork
+takes a copy — so a run after a later set adds only what is new, and a
+`gen` chain waits for `gen`. def's record holds each constructor
+signature it has mirrored, by argument tuple (`core.SigTupleKey`), so an
+overload a later set adds to a constructor gets its forms too. Defaults for a word that is not registered
 are a registration error. A word's list is kept in order as its
 signatures arrive, each placed after the ones it does not sort before by
 a binary search. That is the order a stable sort of the whole list gives

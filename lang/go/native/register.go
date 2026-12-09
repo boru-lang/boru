@@ -116,11 +116,11 @@ func langSets() []func(*Registry) error {
 }
 
 // installMath installs the arithmetic words and the finishing step that
-// gives them their scalar defaults (scalarOpDefaultsStep).
+// gives them their scalar defaults (finishScalarOpDefaults).
 func installMath(r *Registry) error {
 	return r.Install("lang/math", func(r *Registry) error {
 		registerNatives(r, mathNatives)
-		r.AddFinisher("lang/scalar-op-defaults", scalarOpDefaultsStep())
+		r.AddFinisher("lang/scalar-op-defaults", finishScalarOpDefaults)
 		return nil
 	})
 }

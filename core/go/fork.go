@@ -60,14 +60,16 @@ func (r *Registry) ForkConcurrent() *Registry {
 	}
 	fork.sugarWords = sw
 	// The sets installed and the finishing steps are setup state, read when
-	// a set is installed. Snapshot the record and clip the steps' slice so
-	// an Install on either side never writes what the other reads.
+	// a set is installed. The fork takes a copy of the record of sets, and
+	// of each step with its record (cloneFinishers): an Install on either
+	// side never writes what the other reads, and a step run on one side
+	// does not count as done on the other.
 	inst := make(map[string]bool, len(r.installed))
 	for name := range r.installed {
 		inst[name] = true
 	}
 	fork.installed = inst
-	fork.finishers = r.finishers[:len(r.finishers):len(r.finishers)]
+	fork.finishers = cloneFinishers(r.finishers)
 	fork.Contexts = NewContextStack()
 	// A private child layer over the inherited context chain: reads walk
 	// down into the (parked) parent's stores, writes land in the child.
