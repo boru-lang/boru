@@ -81,13 +81,18 @@ type tuiViewerHub struct {
 	// the session — but no broadcast may reach them, because the wire contract
 	// is hello -> accept -> chrome and a title or frame arriving first is a
 	// protocol violation the client rejects. See admitPending.
-	pending   map[int]bool
-	lastTree  []byte
-	lastLine  []byte
-	titleLine []byte
-	seq       int
-	events    chan tuikit.Event
-	readers   sync.WaitGroup
+	pending map[int]bool
+	// handshaking is the connection the acceptor is reading an attach
+	// from, not yet admitted. goodbye closes it: a client that connects and
+	// says nothing would otherwise hold the acceptor, and the session's end,
+	// for the handshake's ten seconds.
+	handshaking net.Conn
+	lastTree    []byte
+	lastLine    []byte
+	titleLine   []byte
+	seq         int
+	events      chan tuikit.Event
+	readers     sync.WaitGroup
 }
 
 func newTuiViewerHub(max int, reattach bool) *tuiViewerHub {
@@ -289,6 +294,10 @@ func (h *tuiViewerHub) goodbye() {
 		return
 	}
 	h.closed = true
+	if h.handshaking != nil {
+		_ = h.handshaking.Close()
+		h.handshaking = nil
+	}
 	line := []byte(`{"tag":"quit"}` + "\n")
 	for id, conn := range h.viewers {
 		if h.pending[id] {
@@ -311,6 +320,26 @@ func (h *tuiViewerHub) goodbye() {
 		_ = conn.Close()
 		delete(h.viewers, id)
 	}
+}
+
+// startHandshake records conn as the connection the acceptor reads an
+// attach from. When the session is already over it closes conn instead,
+// and the read fails at once.
+func (h *tuiViewerHub) startHandshake(conn net.Conn) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.closed {
+		_ = conn.Close()
+		return
+	}
+	h.handshaking = conn
+}
+
+// endHandshake records that the acceptor's read of an attach is over.
+func (h *tuiViewerHub) endHandshake() {
+	h.mu.Lock()
+	h.handshaking = nil
+	h.mu.Unlock()
 }
 
 func tuiServeHandler(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
@@ -356,13 +385,18 @@ func tuiServeHandler(args []native.Value, _ map[string]native.Value, _ []native.
 		hub.readers.Wait()
 	}
 
-	// Waiting for the first viewer takes no step: the run's end closes
-	// the listener, the acceptor leaves, and the wait with it.
-	ended := r.OnRunEnd(func() { _ = ln.Close() })
-	session, ok := <-firstCh
-	if ended() {
+	// Waiting for the first viewer takes no step, so it waits on the run's
+	// context too. The run's end tears the session down: the listener, and
+	// a connection still in its handshake, so the acceptor leaves at once.
+	var session tuiSession
+	ok := false
+	select {
+	case session, ok = <-firstCh:
+	case <-r.RunContext().Done():
+	}
+	if cErr := r.RunCancelled(); cErr != nil {
 		teardown()
-		return nil, r.RunCancelled()
+		return nil, cErr
 	}
 	if !ok {
 		return nil, r.BoruError("closed", "serve: listener closed before a viewer attached", "serve")
@@ -497,7 +531,9 @@ func tuiAcceptor(hub *tuiViewerHub, ln net.Listener, token string, firstCh chan<
 			}
 			return
 		}
+		hub.startHandshake(conn)
 		cols, rows, why := tuiHandshake(conn, token)
+		hub.endHandshake()
 		if why != "" {
 			_ = tuiWriteDeny(conn, why)
 			_ = conn.Close()
