@@ -730,8 +730,10 @@ registry, and the HOWTO is corrected.
   cancelled run ends within a millisecond with `cancelled`, whose
   `Unwrap` reaches `context.Canceled` or `context.DeadlineExceeded`, and
   the cause a `context.WithCancelCause` gave. The stop is sticky: a trap
-  that catches it is refused at its next step, and a run whose context
-  is done before it starts takes none. This is also the only *time*
+  that catches it is refused at its next step, a run whose context is
+  done before it starts takes none, and a run looks at the context once
+  more as it returns, so one that ends among its last few steps, or in a
+  word's wait, still ends it. This is also the only *time*
   bound — steps are not seconds (2.5 million a second here). What
   remains (slice 2): the waits that take no step — `sleep`, a mailbox's
   receive and its backpressure, a terminal's timer — end when the

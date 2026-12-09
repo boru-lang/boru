@@ -108,6 +108,44 @@ func TestRunContextAlreadyDone(t *testing.T) {
 	wantCancelled(t, err, context.Canceled)
 }
 
+// A context that ends after the run's last look at it still ends the run.
+// A word cancels it, and the program goes on for a step — too few for the
+// count to come round to a look — leaving 7: the run answers `cancelled`,
+// not the 7, for the outermost run looks once more as it returns. A run
+// nested in it does not look: the word's own body, run after the cancel,
+// answers what it left, and the run it is nested in looks for it. Under a
+// live context the program answers what it left.
+func TestRunContextLooksAsItReturns(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var nestedOut []Value
+	var nestedErr error
+	r := covRegistry(t, func(r *Registry) {
+		r.RegisterNativeFunc(NativeFunc{Name: "rmcancel", Signatures: []Signature{{
+			Args: []*Type{},
+			Impl: Go(func(_ []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
+				cancel()
+				nestedOut, nestedErr = New(reg).Run([]Value{NewInteger(1)})
+				return nil, nil
+			}),
+			Returns: []*Type{},
+		}}})
+	})
+	live, stop := context.WithCancel(context.Background())
+	defer stop()
+	if out, err := NewTop(r).RunContext(live, []Value{NewInteger(7)}); err != nil || len(out) != 1 || out[0].String() != "7" {
+		t.Fatalf("under a live context: %v / %v", out, err)
+	}
+	out, err := NewTop(r).RunContext(ctx, []Value{NewWord("rmcancel"), NewInteger(7)})
+	wantCancelled(t, err, context.Canceled)
+	if out != nil {
+		t.Fatalf("a cancelled run answered %v", out)
+	}
+	if nestedErr != nil || len(nestedOut) != 1 || nestedOut[0].String() != "1" {
+		t.Fatalf("the nested run answered %v / %v: want its own answer", nestedOut, nestedErr)
+	}
+}
+
 // A trap does not go on past a cancel: the body it runs is stopped and its
 // error swallowed, and the run's next step is refused. Nor does a value a
 // trap leaves stand for the run's answer.

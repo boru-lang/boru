@@ -75,6 +75,24 @@ func TestRunContextDeadline(t *testing.T) {
 	wantCancelled(t, err, context.DeadlineExceeded)
 }
 
+// A deadline that passes while a word waits — a wait that takes no step,
+// so no look at the context comes in it — ends the program all the same:
+// the run looks once more as it returns, and answers `cancelled`, not the 7
+// it left.
+func TestRunContextDeadlineInAWait(t *testing.T) {
+	b, err := New()
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	out, err := b.RunContext(ctx, `import "boru:time-util" TimeUtil.sleep 100 7`)
+	wantCancelled(t, err, context.DeadlineExceeded)
+	if out != nil {
+		t.Fatalf("a run past its deadline answered %v", out)
+	}
+}
+
 // A context already done runs nothing: the program's print never happens.
 // A live one changes nothing.
 func TestRunContextDone(t *testing.T) {

@@ -72,7 +72,8 @@ is a small calculator, REPL included, built on core and the parser alone.
   within a millisecond with the error code `cancelled`, and
   `errors.Is(err, context.Canceled)` (or `context.DeadlineExceeded`)
   holds. A wait that takes no step, on a mailbox, sees it only when the
-  wait ends.
+  wait ends; the run answers `cancelled` all the same, for it looks at
+  the context once more as it returns.
 - **Go data in and out.** `FromNative` and `ToNative` carry Go data into a
   program and its results back; a Go map's keys come in sorted order, so
   the same data gives the same value every time.

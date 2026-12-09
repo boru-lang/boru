@@ -95,6 +95,15 @@ func (m *runMeter) poll() bool {
 	}
 }
 
+// ended looks at the run's context once more, as tick does every pollEvery
+// steps, and reports whether the context is done — halting the run if it
+// is. The outermost run looks as it returns (Engine.run): a context that
+// ended after the run's last look, among its last few steps or in a wait
+// that takes none, has ended the run all the same.
+func (m *runMeter) ended() bool {
+	return m != nil && m.done != nil && !m.poll()
+}
+
 // cancelledError is the error a run its context ended ends with. Its Unwrap
 // reaches the context's error, so errors.Is(err, context.Canceled) — or
 // context.DeadlineExceeded — holds, and the cause the context was given

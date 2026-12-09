@@ -1300,15 +1300,20 @@ func (e *Engine) run(ctx context.Context, prefix, input []Value) (result []Value
 	//
 	// A run its context ended answers nothing, whatever the steps it took
 	// left behind: the error a word made of the refusal, or a value a trap
-	// put in its place. And a context already done runs nothing. (One
-	// deferred call gives the meter back and makes the answer: every
-	// callback is a run, and pays for each.)
+	// put in its place. And a context already done runs nothing. The
+	// outermost run looks at the context once more as it returns: the count
+	// looks only every pollEvery steps, and a context that ended after its
+	// last look — in a word's wait, or among the run's last few steps — has
+	// ended the run too, so the host that ended it is not handed an answer.
+	// A nested run does not look: its steps are the outermost run's, and
+	// that run looks for them. (One deferred call gives the meter back and
+	// makes the answer: every callback is a run, and pays for each.)
 	outerMeter := e.meter
 	m := nesting.meter.Load()
 	e.meter = m
 	defer func() {
 		e.meter = outerMeter
-		if m.stopped() {
+		if m.stopped() || nesting.runs == 1 && m.ended() {
 			result, runErr = nil, cancelledError(m)
 		}
 	}()

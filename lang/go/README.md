@@ -53,7 +53,8 @@ The package's examples show each of these, and `go test` runs them.
   within a millisecond with the error code `cancelled`, and
   `errors.Is(err, context.Canceled)` (or `context.DeadlineExceeded`)
   holds. A program waiting in `sleep` or on a mailbox sees it only when
-  the wait ends.
+  the wait ends; the run answers `cancelled` all the same, for it looks
+  at the context once more as it returns.
 - **One instance per goroutine.** An instance is not safe for concurrent
   use. Instances share nothing a program writes, which
   `TestOneInstancePerGoroutine` checks under the race detector.
