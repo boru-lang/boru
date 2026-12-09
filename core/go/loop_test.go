@@ -690,6 +690,172 @@ func TestGroupBeforeCountedMoveIsLinear(t *testing.T) {
 	}
 }
 
+// runWithin runs prog on a top engine over r, failing the test when the run
+// takes more than limit; what names the run in the log and the failure.
+func runWithin(t *testing.T, r *Registry, prog []Value, limit time.Duration, what string) ([]Value, error) {
+	t.Helper()
+	type result struct {
+		out []Value
+		err error
+	}
+	done := make(chan result, 1)
+	start := time.Now()
+	go func() {
+		out, err := NewTop(r).Run(prog)
+		done <- result{out, err}
+	}()
+	select {
+	case res := <-done:
+		t.Logf("%s in %s", what, time.Since(start))
+		return res.out, res.err
+	case <-time.After(limit):
+		t.Fatalf("%s took more than %s", what, limit)
+		return nil, nil
+	}
+}
+
+// flowDepth is how many argument groups TestFlowOutOfDeepArgumentGroupsIsLinear
+// nests one inside the last: well inside the 131,072 the nesting count lets
+// a program hold open (DefaultEvalStackLimit over groupStackCost).
+const flowDepth = 40000
+
+// flowPad is how many values each level of the dive writes after its
+// argument group; the signal leaves them unstepped.
+const flowPad = 8
+
+// diveReg is loopReg plus `gwait`, which waits for one argument and answers
+// it, and `gdive n`, which is `gwait (gdive (n-1))` and flowPad values, or the
+// word signal when n is 0. The group gwait waits for holds the next level's
+// call, so the levels nest one argument group inside the last, as a function
+// that calls itself from an argument does (`n add (f (n sub 1))`).
+func diveReg(t *testing.T, signal string) *Registry {
+	t.Helper()
+	r := loopReg(t)
+	r.RegisterNativeFunc(NativeFunc{Name: "gwait", Signatures: []Signature{{
+		Args: []*Type{TAny},
+		Impl: Go(func(args []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
+			return []Value{args[0]}, nil
+		}),
+		Returns: []*Type{TAny}, BarrierPos: 1,
+	}}})
+	r.RegisterNativeFunc(NativeFunc{Name: "gdive", Signatures: []Signature{{
+		Args: []*Type{TInteger},
+		Impl: Go(func(args []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
+			n, _ := AsInteger(args[0])
+			if n == 0 {
+				return []Value{NewWord(signal)}, nil
+			}
+			out := []Value{NewWord("gwait"), NewOpenParen(), NewWord("gdive"), NewOpenParen(), NewInteger(n - 1), NewCloseParen(), NewCloseParen()}
+			for range flowPad {
+				out = append(out, NewInteger(0))
+			}
+			return out, nil
+		}),
+		Returns: []*Type{TAny}, BarrierPos: 1,
+	}}})
+	if err := r.Err(); err != nil {
+		t.Fatal(err)
+	}
+	// Eleven cells a level stay on the tape: the level's call, its group's
+	// parens and its values.
+	r.TapeConfig = TapeConfig{MaxGrows: 8}
+	return r
+}
+
+// TestFlowOutOfDeepArgumentGroupsIsLinear pins the cost of a break or a
+// continue raised under argument groups nested deep. The signal abandons
+// the groups one at a time on the way out, each as the run evaluating it
+// sees the signal, and each abandon unwound the frames and abandoned the
+// driven loops from its group to the END of the tape, where every level
+// outside it still stood: n levels cost n²/2 levels' cells, twice over. A
+// function that called itself from an argument and broke out of a loop at
+// the bottom ran 30,000 levels in 87 seconds. An abandon discards the group,
+// and only the group is its to unwind: a frame or a driven loop outside it
+// is unwound by the resolver over the region of the loop that takes the
+// signal, or by the run's exit when no loop does.
+func TestFlowOutOfDeepArgumentGroupsIsLinear(t *testing.T) {
+	dive := []Value{NewWord("gwait"), NewOpenParen(), NewWord("gdive"), NewOpenParen(), NewInteger(flowDepth), NewCloseParen(), NewCloseParen()}
+	for _, signal := range []string{"nbrk", "ncont"} {
+		r := diveReg(t, signal)
+		loop, err := coreSpecFor(r, "for", 0, 1, 1, NewList(dive))
+		if err != nil {
+			t.Fatal(err)
+		}
+		what := fmt.Sprintf("%s out of %d argument groups", signal, flowDepth)
+		out, err := runWithin(t, r, append([]Value{NewInteger(7)}, loop...), 20*time.Second, what)
+		if err != nil || renderAll(out) != "7" {
+			t.Fatalf("%s: %s / %v, want 7, the loop left with nothing", what, renderAll(out), err)
+		}
+		if d := r.Defs.Depth("i"); d != 0 {
+			t.Errorf("%s: the loop's index outlived it (depth %d)", what, d)
+		}
+	}
+	// With no counted loop to take it, the signal passes through a driven
+	// loop at the top, which the run's exit abandons, and is raised there.
+	r := diveReg(t, "nbrk")
+	depth := r.Contexts.Depth()
+	what := fmt.Sprintf("nbrk out of %d argument groups and a driven loop", flowDepth)
+	_, err := runWithin(t, r, tlCall("tl", NewList(dive), ints(1)), 20*time.Second, what)
+	if be, ok := err.(*BoruError); !ok || be.Code != "flow_error" || !strings.Contains(be.Detail, "break outside loop") {
+		t.Fatalf("%s: %v, want flow_error break outside loop", what, err)
+	}
+	if r.Contexts.Depth() != depth {
+		t.Errorf("%s: context depth %d, want %d (the driven loop's layer outlived it)", what, r.Contexts.Depth(), depth)
+	}
+}
+
+// signalDepth is how many counted loops TestLoopSignalOutOfEveryLevelIsLinear
+// nests one inside the last: fewer than countedDepth, as each level's loop
+// is left by a signal that the race detector makes dear, and still hours of
+// the scan from the start of the tape.
+const signalDepth = 60000
+
+// TestLoopSignalOutOfEveryLevelIsLinear pins the cost of a break or a
+// continue that leaves a counted loop at every level of a recursion through
+// it. `cleave n` is a group holding `for 1 [cleave (n-1) signal]`, so each
+// loop is left by its own signal once the level inside it has returned — a
+// function that loops until the call it makes comes back. The resolver finds
+// the loop's move ahead of the signal and then the loop's mark, which it
+// looked for from the start of the tape, past every level outside the loop,
+// reading each cell as a mark and formatting an error for each that was
+// not: n signals over up to 5n cells. It scans back from the move, as the
+// move's own step does (markBefore).
+func TestLoopSignalOutOfEveryLevelIsLinear(t *testing.T) {
+	for _, signal := range []string{"nbrk", "ncont"} {
+		r := loopReg(t)
+		r.RegisterNativeFunc(NativeFunc{Name: "cleave", Signatures: []Signature{{
+			Args: []*Type{TInteger},
+			Impl: Go(func(args []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
+				n, _ := AsInteger(args[0])
+				if n == 0 {
+					return []Value{NewInteger(0)}, nil
+				}
+				body := NewList([]Value{NewWord("cleave"), NewOpenParen(), NewInteger(n - 1), NewCloseParen(), NewWord(signal)})
+				loop, err := coreSpecFor(reg, "for", 0, 1, 1, body)
+				if err != nil {
+					return nil, err
+				}
+				return append(append([]Value{NewOpenParen()}, loop...), NewCloseParen()), nil
+			}),
+			Returns: []*Type{TAny}, BarrierPos: 1,
+		}}})
+		if err := r.Err(); err != nil {
+			t.Fatal(err)
+		}
+		// Five cells a level stay on the tape: the group's parens, the
+		// loop's mark and its move, and the signal.
+		r.TapeConfig = TapeConfig{MaxGrows: 8}
+		what := fmt.Sprintf("%s out of %d nested counted loops", signal, signalDepth)
+		out, err := runWithin(t, r, []Value{NewInteger(7), NewWord("cleave"), NewOpenParen(), NewInteger(signalDepth), NewCloseParen()}, 20*time.Second, what)
+		if err != nil || renderAll(out) != "7" {
+			t.Fatalf("%s: %s / %v, want 7, every loop left with nothing", what, renderAll(out), err)
+		}
+		if d := r.Defs.Depth("i"); d != 0 {
+			t.Errorf("%s: %d of the loops' indexes outlived them", what, d)
+		}
+	}
+}
+
 // TestRegionOpenForFindsOnlyASeal pins what regionOpenFor pairs a close
 // before a loop's move with. A driven region's close takes the region's
 // seal, past an open of the body's that has no close of its own (NUR387);
