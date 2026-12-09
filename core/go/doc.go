@@ -34,7 +34,10 @@
 // word's signatures are kept in the order they sort in, wherever they came
 // from. A registration that needs other sets in place first is a finishing
 // step ([Registry.AddFinisher]): it runs when the host marks the registry
-// ready ([Registry.MarkReady]), and again after each set installed later.
+// ready ([Registry.MarkReady]), and again after each set installed later,
+// with the record of what it has done on that registry — the registry
+// keeps it, and a fork of the registry takes a copy — so it does only what
+// is new.
 //
 // # Words and their arguments
 //

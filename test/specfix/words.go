@@ -459,7 +459,7 @@ func registerEngSpecDefinition(r *core.Registry) {
 	// `def name word BODY` — the Forth-style splice binder. `word` is a
 	// KEYWORD SLOT (quoted, pattern-matched), so def captures it structurally
 	// instead of stranding on it under the strict forward-barrier. Mirrors
-	// the keyword form basic synthesizes (defKeywordFormsStep); the eng
+	// the keyword form basic synthesizes (finishDefKeywordForms); the eng
 	// fixture spells it directly since it has no basic registry.
 	defWord := func(args []core.Value, _ map[string]core.Value, _ []core.Value, reg *core.Registry) ([]core.Value, error) {
 		name, _ := args[0].AsConcreteAtom()

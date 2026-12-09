@@ -155,11 +155,15 @@ itself (a slot). It is not a reason to add a dependency edge.
   The order sets come in does not matter: the kernel places each
   signature where it sorts. A registration that needs other sets in
   place first is a finishing step (`AddFinisher`), run when the
-  registry is marked ready and again after each set installed later —
-  def's keyword forms are one (`defKeywordFormsStep`): it keeps a record
-  of the constructors it has mirrored, and makes a `gen` chain only once
-  `gen` is registered. A host that installs these sets marks the
-  registry ready before running a program.
+  registry is marked ready and again after each set installed later.
+  A step is handed its record of what it has done on the registry,
+  which the registry keeps and a fork copies; a step that keeps state
+  of its own instead shares it with every fork. def's keyword forms are
+  one step (`finishDefKeywordForms`): its record holds each constructor
+  signature it has mirrored, keyed by the argument tuple
+  (`core.SigTupleKey`), so an overload a later set adds gets its forms;
+  it makes a `gen` chain only once `gen` is registered. A host that
+  installs these sets marks the registry ready before running a program.
 - FixedIDs are wire-stable — never renumber
   (`lang/go/test/fixedid_stability_test.go` is the gate).
 - The coverage gate (ADR-008) measures this module through the merged

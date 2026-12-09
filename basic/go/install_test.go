@@ -94,16 +94,93 @@ func TestDefKeywordFormsFollowTheSets(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	run := func(src string) error {
-		values, err := parser.Parse(src)
-		if err != nil {
-			return err
-		}
-		_, err = NewTop(r).Run(values)
+	if err := runOn(r, "def f gen [T] fn [[x:T] [T] [x]] f 1"); err != nil {
+		t.Fatalf("a gen chain runs once gen is installed: %v", err)
+	}
+}
+
+// runOn runs src on r and returns its error.
+func runOn(r *Registry, src string) error {
+	values, err := parser.Parse(src)
+	if err != nil {
 		return err
 	}
-	if err := run("def f gen [T] fn [[x:T] [T] [x]] f 1"); err != nil {
-		t.Fatalf("a gen chain runs once gen is installed: %v", err)
+	_, err = NewTop(r).Run(values)
+	return err
+}
+
+// A fork's keyword forms are its own: generics installed on the fork make
+// the gen chains there, and installed on the parent after, make them there
+// too. The record of what the step had made was one map for both, and the
+// parent's install found the chains made.
+func TestDefKeywordFormsOnAForkAndItsParent(t *testing.T) {
+	r := newTestRegistry(t)
+	r.SetParseFunc(parser.Parse)
+	if err := InstallDefinitions(r); err != nil {
+		t.Fatal(err)
+	}
+	r.MarkReady()
+	before := len(r.Lookup("def").Signatures)
+	fork := r.ForkConcurrent()
+	for _, reg := range []*Registry{fork, r} {
+		if err := InstallGenerics(reg); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mine, its := len(r.Lookup("def").Signatures), len(fork.Lookup("def").Signatures)
+	if mine != its || mine <= before {
+		t.Fatalf("both sides make the gen chains: %d forms before, then %d on the parent and %d on the fork",
+			before, mine, its)
+	}
+	for _, reg := range []*Registry{fork, r} {
+		if err := runOn(reg, "def f gen [T] fn [[x:T] [T] [x]] f 1"); err != nil {
+			t.Fatalf("a gen chain runs on each side: %v", err)
+		}
+	}
+}
+
+// An overload a later set adds to a constructor def already mirrors gets
+// its keyword forms, as it does from a set installed before the registry is
+// ready, and no form is made twice.
+func TestDefKeywordFormsForALaterOverload(t *testing.T) {
+	overload := func(r *Registry) error {
+		r.Register("fnsig", Signature{
+			Args: []*Type{TInteger},
+			Impl: Go(func([]Value, map[string]Value, []Value, *Registry) ([]Value, error) {
+				return []Value{NewTypeLiteral(TInteger)}, nil
+			}),
+			BarrierPos: -1,
+		})
+		return nil
+	}
+	build := func(late bool) *Registry {
+		r := newTestRegistry(t)
+		r.SetParseFunc(parser.Parse)
+		if err := InstallDefinitions(r); err != nil {
+			t.Fatal(err)
+		}
+		if late {
+			r.MarkReady()
+		}
+		if err := r.Install("test/fnsig-overload", overload); err != nil {
+			t.Fatal(err)
+		}
+		r.MarkReady()
+		return r
+	}
+	early, late := build(false), build(true)
+	forms := len(late.Lookup("def").Signatures)
+	if want := len(early.Lookup("def").Signatures); forms != want {
+		t.Fatalf("a later overload gets the forms an earlier one does: %d, not %d", forms, want)
+	}
+	if err := runOn(late, "def T fnsig 7"); err != nil {
+		t.Fatalf("the later overload's keyword form runs: %v", err)
+	}
+	if err := late.Install("test/nothing-new", func(*Registry) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if again := len(late.Lookup("def").Signatures); again != forms {
+		t.Fatalf("a run with nothing new makes no form twice: %d forms, then %d", forms, again)
 	}
 }
 
@@ -114,7 +191,7 @@ func TestRegisterReturnsAFinishingStepsFailure(t *testing.T) {
 	r := newTestRegistry(t)
 	r.MarkReady()
 	boom := errors.New("boom")
-	r.AddFinisher("test/fails", func(*Registry) error { return boom })
+	r.AddFinisher("test/fails", func(*Registry, map[string]bool) error { return boom })
 	if err := Register(r); !errors.Is(err, boom) {
 		t.Fatalf("Register returns the finishing step's failure, got %v", err)
 	}

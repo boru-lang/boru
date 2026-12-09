@@ -156,7 +156,7 @@ func TestScalarOpDefaultsStep(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := scalarOpDefaultsStep()(bare); err != nil {
+	if err := finishScalarOpDefaults(bare, map[string]bool{}); err != nil {
 		t.Fatal(err)
 	}
 	if err := bare.Err(); err != nil {
@@ -185,9 +185,9 @@ func TestScalarOpDefaultsStep(t *testing.T) {
 	if got, _ := signatureLines(r, "add"); got != want {
 		t.Fatalf("a second run attached the defaults again\n%s", firstDiff(want, got))
 	}
-	// A fresh step on the same registry has no record, and attaches them
-	// again: the record is what keeps a run from repeating one.
-	if err := scalarOpDefaultsStep()(r); err != nil {
+	// A run handed an empty record attaches them again: the record the
+	// registry keeps is what keeps a run from repeating one.
+	if err := finishScalarOpDefaults(r, map[string]bool{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, again := signatureLines(r, "add"); again != n+coreDefaults {

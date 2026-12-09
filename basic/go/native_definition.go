@@ -35,7 +35,7 @@ var DefinitionNatives = []NativeFunc{
 			// class {…}`, `def name gen [T] fn [...]`, … — are NOT
 			// listed here: they are synthesized mechanically from the
 			// blessed constructors' own signature tables by the
-			// definition set's finishing step (defKeywordFormsStep),
+			// definition set's finishing step (finishDefKeywordForms),
 			// when the registry is marked ready, so a constructor's
 			// overloads propagate to def automatically.
 			{
@@ -658,18 +658,16 @@ func RegisterDefKeywordForms(r *Registry) {
 	}
 }
 
-// defKeywordFormsStep returns the finishing step that gives def its keyword
-// forms. It mirrors each constructor the first time it finds it registered,
-// and keeps a record of which, so a run after a later set mirrors only the
-// constructors that set brought.
-func defKeywordFormsStep() func(*Registry) error {
-	done := map[string]bool{}
-	return func(r *Registry) error {
-		if sigs := defKeywordSigs(r, done); len(sigs) > 0 {
-			r.Register("def", sigs...)
-		}
-		return nil
+// finishDefKeywordForms is the finishing step that gives def its keyword
+// forms. It mirrors each constructor signature the first time it finds it
+// registered, and marks it in done, its record on the registry: a run after
+// a later set mirrors only the signatures that set brought — a constructor
+// of its own, or an overload of one already mirrored.
+func finishDefKeywordForms(r *Registry, done map[string]bool) error {
+	if sigs := defKeywordSigs(r, done); len(sigs) > 0 {
+		r.Register("def", sigs...)
 	}
+	return nil
 }
 
 // defKeywordSigs synthesizes def's keyword overloads from the constructors
@@ -677,24 +675,17 @@ func defKeywordFormsStep() func(*Registry) error {
 // constructor, each of its signatures in its own order, the Atom-named form
 // before the String-named one; the plain forms before the gen chains. A gen
 // chain runs gen's handler before the constructor's, so it is made only
-// once gen is registered too. With a record (done), a constructor already
-// in it is skipped, and each one mirrored is added to it.
+// once gen is registered too. With a record (done), a signature already in
+// it is skipped, and each one mirrored is added to it (mirrorKey).
 func defKeywordSigs(r *Registry, done map[string]bool) []Signature {
 	var out []Signature
 	synth := func(ctor string, genChain bool) {
-		key := ctor
-		if genChain {
-			key = "gen " + ctor
-		}
-		if done[key] || genChain && !r.IsBuiltinWord("gen") {
+		if genChain && !r.IsBuiltinWord("gen") {
 			return
 		}
 		fnDef := r.Lookup(ctor)
 		if fnDef == nil {
 			return
-		}
-		if done != nil {
-			done[key] = true
 		}
 		for i := range fnDef.Signatures {
 			base := &fnDef.Signatures[i]
@@ -715,6 +706,13 @@ func defKeywordSigs(r *Registry, done map[string]bool) []Signature {
 			if HasStructuralSlots(base) {
 				continue
 			}
+			if done != nil {
+				key := mirrorKey(ctor, genChain, base)
+				if done[key] {
+					continue
+				}
+				done[key] = true
+			}
 			out = append(out,
 				synthDefKeywordSigNamed(ctor, base, genChain, TAtom),
 				synthDefKeywordSigNamed(ctor, base, genChain, TString))
@@ -727,6 +725,18 @@ func defKeywordSigs(r *Registry, done map[string]bool) []Signature {
 		synth(tail, true)
 	}
 	return out
+}
+
+// mirrorKey is the record's key for the forms made from base, one of
+// ctor's signatures, plain or chained after gen. A signature is keyed by
+// its argument tuple (core.SigTupleKey): two of ctor's signatures with one
+// tuple make forms with one tuple, and a call reaches the first of those,
+// so a tuple is mirrored once.
+func mirrorKey(ctor string, genChain bool, base *Signature) string {
+	if genChain {
+		return "gen " + ctor + " " + core.SigTupleKey(base)
+	}
+	return ctor + " " + core.SigTupleKey(base)
 }
 
 func DefHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {

@@ -8,6 +8,8 @@ import (
 
 func nopSet(*Registry) error { return nil }
 
+func nopStep(*Registry, map[string]bool) error { return nil }
+
 func TestInstallRunsASetOnce(t *testing.T) {
 	var none *Registry
 	if none.Installed("t/a") {
@@ -64,8 +66,8 @@ func TestInstallRecordsASetsFailure(t *testing.T) {
 func TestFinishingStepsRunAtReadyAndAfterLaterSets(t *testing.T) {
 	r := newTestRegistry(t)
 	var seen []string
-	step := func(name string) func(*Registry) error {
-		return func(*Registry) error { seen = append(seen, name); return nil }
+	step := func(name string) func(*Registry, map[string]bool) error {
+		return func(*Registry, map[string]bool) error { seen = append(seen, name); return nil }
 	}
 	r.AddFinisher("t/f", step("f"))
 	r.AddFinisher("t/f", step("f again"))
@@ -102,8 +104,8 @@ func TestFinishingStepFailures(t *testing.T) {
 	r := newTestRegistry(t)
 	first, second := errors.New("first"), errors.New("second")
 	runs := 0
-	r.AddFinisher("t/one", func(*Registry) error { runs++; return first })
-	r.AddFinisher("t/two", func(*Registry) error { runs++; return second })
+	r.AddFinisher("t/one", func(*Registry, map[string]bool) error { runs++; return first })
+	r.AddFinisher("t/two", func(*Registry, map[string]bool) error { runs++; return second })
 	r.MarkReady()
 	if runs != 2 || len(r.errs) != 2 {
 		t.Fatalf("every step runs and each failure is recorded: %d runs, %v", runs, r.errs)
@@ -115,29 +117,84 @@ func TestFinishingStepFailures(t *testing.T) {
 	if !errors.Is(err, first) || runs != 4 {
 		t.Fatalf("an install after ready returns the steps' first failure: %v after %d runs", err, runs)
 	}
-	r.AddFinisher("t/three", func(*Registry) error { return errors.New("third") })
+	r.AddFinisher("t/three", func(*Registry, map[string]bool) error { return errors.New("third") })
 	if got := r.errs[len(r.errs)-1].Error(); got != "finish t/three: third" {
 		t.Fatalf("a step added after ready runs at once, and its failure is recorded, got %q", got)
 	}
 }
 
+// A finishing step is handed its record on the registry: the same map at
+// every run, which the registry keeps, so a later run sees what an earlier
+// one marked and does only what is new.
+func TestFinishingStepKeepsItsRecordOnTheRegistry(t *testing.T) {
+	r := newTestRegistry(t)
+	var made []string
+	// The step makes each word it finds new, as def's keyword forms do.
+	r.AddFinisher("t/make", func(r *Registry, done map[string]bool) error {
+		for _, w := range []string{"t-a", "t-b"} {
+			if !done[w] && r.Installed(w) {
+				done[w] = true
+				made = append(made, w)
+			}
+		}
+		return nil
+	})
+	if err := r.Install("t-a", nopSet); err != nil {
+		t.Fatal(err)
+	}
+	r.MarkReady()
+	if err := r.Install("t-b", nopSet); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Install("t/other", nopSet); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(made, ",") != "t-a,t-b" {
+		t.Fatalf("each word is made once, at the run that finds it: %v", made)
+	}
+	if done := r.finishers[0].done; !done["t-a"] || !done["t-b"] || len(done) != 2 {
+		t.Fatalf("the registry keeps the step's record: %v", done)
+	}
+}
+
 // A fork keeps its own record of the sets and steps: an Install or a step
-// added on either side is not the other's.
+// added on either side is not the other's, and a step's record is copied,
+// so what a step does on one side is not done on the other.
 func TestForkKeepsItsOwnSetsAndSteps(t *testing.T) {
 	r := newTestRegistry(t)
 	if err := r.Install("t/shared", nopSet); err != nil {
 		t.Fatal(err)
 	}
-	r.AddFinisher("t/one", nopSet)
+	// The step marks each set it finds installed, as a step marks what it
+	// has done.
+	r.AddFinisher("t/one", func(r *Registry, done map[string]bool) error {
+		for _, name := range []string{"t/shared", "t/fork", "t/parent"} {
+			if r.Installed(name) {
+				done[name] = true
+			}
+		}
+		return nil
+	})
+	r.MarkReady()
 	fork := r.ForkConcurrent()
 	if !fork.Installed("t/shared") || len(fork.finishers) != 1 {
 		t.Fatal("a fork starts with its parent's sets and steps")
 	}
+	if !fork.finishers[0].done["t/shared"] {
+		t.Fatal("a fork starts with what its parent's steps had done")
+	}
 	if err := fork.Install("t/fork", nopSet); err != nil {
 		t.Fatal(err)
 	}
-	fork.AddFinisher("t/fork-step", nopSet)
-	r.AddFinisher("t/parent-step", nopSet)
+	if err := r.Install("t/parent", nopSet); err != nil {
+		t.Fatal(err)
+	}
+	if mine, its := r.finishers[0].done, fork.finishers[0].done; mine["t/fork"] || its["t/parent"] ||
+		!mine["t/parent"] || !its["t/fork"] {
+		t.Fatalf("what a step does on one side is that side's: parent %v, fork %v", mine, its)
+	}
+	fork.AddFinisher("t/fork-step", nopStep)
+	r.AddFinisher("t/parent-step", nopStep)
 	if r.Installed("t/fork") || fork.Installed("t/missing") {
 		t.Fatal("a set installed on the fork is the fork's")
 	}

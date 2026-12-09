@@ -54,7 +54,7 @@ func InstallDefinitions(r *Registry) error {
 	return r.Install("basic/definitions", func(r *Registry) error {
 		registerNatives(r, DefinitionNatives)
 		r.RegisterNativeFunc(ConstNative)
-		r.AddFinisher("basic/def-keyword-forms", defKeywordFormsStep())
+		r.AddFinisher("basic/def-keyword-forms", finishDefKeywordForms)
 		return nil
 	})
 }
