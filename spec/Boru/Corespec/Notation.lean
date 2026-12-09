@@ -404,6 +404,18 @@ def renderResult : Except BoruError (List Value) → String
   | .ok vs => canonValues vs
   | .error e => "ERROR:" ++ e.code
 
+/-- A `run` row's program, run over the fixture bindings; with a count, on
+    a run bounded at that many steps (`runsteps`, NUR529). -/
+def runRow (arg : String) (steps : Option Nat) (fuel : Nat) : Except String String := do
+  let (defs, toks) ← defClauses fixtureDefs (fields arg)
+  let program ← assemble toks
+  -- the program's own `fn(` functions are made before it runs too
+  let program := program.map (install defs)
+  let defs := match steps with
+    | some n => defs.withRunSteps n
+    | none => defs
+  pure (renderResult (run fixtureNatives defs program fuel))
+
 /-- Evaluate one row's expression to the string its `expected` column
     is compared with. -/
 def eval (expr : String) (fuel : Nat := defaultFuel) : Except String String :=
@@ -444,11 +456,18 @@ def eval (expr : String) (fuel : Nat := defaultFuel) : Except String String :=
   | "list" => do
     let vs ← assemble (fields arg)
     pure (canon (.list vs false))
-  | "run" => do
-    let (defs, toks) ← defClauses fixtureDefs (fields arg)
-    let program ← assemble toks
-    -- the program's own `fn(` functions are made before it runs too
-    pure (renderResult (run fixtureNatives defs (program.map (install defs)) fuel))
+  | "run" => runRow arg none fuel
+  | "runsteps" =>
+    -- `runsteps N <program>`: the `run` row's program, on a run the host
+    -- bounds at N steps, every scope's together (NUR529)
+    match arg.splitOn " " with
+    | n :: rest =>
+      match n.toNat? with
+      | some k =>
+        if k == 0 then throw s!"runsteps {n}: the count must be a positive integer"
+        else runRow (" ".intercalate rest) (some k) fuel
+      | none => throw s!"runsteps {n}: the count must be a positive integer"
+    | [] => throw "runsteps needs a count"
   | k => throw s!"unknown expression kind {k}"
 
 end Boru.Corespec

@@ -2819,6 +2819,17 @@ func evalCoreSpec(t *testing.T, r *Registry, expr string) string {
 			return "ERROR:non_boru:" + err.Error()
 		}
 		return render(out)
+	case "runsteps":
+		// `runsteps N <program>`: the `run` row's program, on a run whose
+		// steps the host bounds at N, every scope's together (NUR529,
+		// Registry.SetRunStepLimit).
+		n, prog, _ := strings.Cut(arg, " ")
+		limit, err := strconv.Atoi(n)
+		if err != nil || limit < 1 {
+			t.Fatalf("runsteps %q: the count must be a positive integer", n)
+		}
+		r.SetRunStepLimit(limit)
+		return evalCoreSpec(t, r, "run "+prog)
 	}
 	t.Fatalf("unknown expression kind %q", kind)
 	return ""

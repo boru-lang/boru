@@ -1,0 +1,31 @@
+# The run's step count (NUR529): a host bounds a whole run, every scope's
+# steps together, and a run past the bound is refused with evaluation_limit.
+#
+# `runsteps N <program>` runs a `run` row's program on a run bounded at N
+# steps (core/go `Registry.SetRunStepLimit`; core/ts `Registry.setRunStepLimit`;
+# the Lean model's `Defs.withRunSteps`).
+#
+# The count is a bound, not a measure. Each engine counts its steps its own
+# way — core/go a turn of its step loop, core/ts a turn of the loop of
+# whichever engine runs (a word takes its arguments without a turn of their
+# own), the model a token stepped — so one program costs each engine a
+# different count. A row sets its count well clear of every engine's cost:
+# low enough that each refuses the program, or high enough that each
+# answers it as it would with no count.
+
+# --- a run inside its count answers as with none ----------------------------
+runsteps 1000 addq 1 2	3	a run well inside its count
+runsteps 1 addq 1 2	ERROR:evaluation_limit	one step: too few for any engine to run the call and step its answer
+
+# --- the count is the run's: every scope's steps add up ---------------------
+# Each group is small, and none of them comes near a scope's own limit; the
+# run's count takes all of them together.
+runsteps 2000 ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 )	3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3	thirty groups, inside the count
+runsteps 30 ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 ) ( addq 1 2 )	ERROR:evaluation_limit	thirty groups, past it together
+runsteps 5000 def g fn( n Integer Integer [ addq n 1 ] ) ; g ( g ( g ( g ( g ( g ( g ( g ( g ( g ( g ( g ( g ( g ( g ( g ( g ( g ( g ( g ( 0 ) ) ) ) ) ) ) ) ) ) ) ) ) ) ) ) ) ) ) )	20	twenty nested calls, each a frame of its own, inside the count
+runsteps 10 def g fn( n Integer Integer [ addq n 1 ] ) ; g ( g ( g ( g ( g ( g ( g ( g ( g ( g ( g ( g ( g ( g ( g ( g ( g ( g ( g ( g ( 0 ) ) ) ) ) ) ) ) ) ) ) ) ) ) ) ) ) ) ) )	ERROR:evaluation_limit	past it together
+
+# --- a run that never ends is stopped by the count --------------------------
+# Unbounded, a function that calls itself with no way out meets a different
+# wall in each engine; under a count, each stops it at the count.
+runsteps 100 def f fn( _ Any Any [ f 1 ] ) ; f 1	ERROR:evaluation_limit	a function that calls itself forever

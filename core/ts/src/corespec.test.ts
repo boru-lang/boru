@@ -1092,30 +1092,50 @@ function evalExpr(expr: string): string {
     }
     case "list":
       return canon([newList(assemble(fields(arg)))]);
-    case "run": {
-      try {
-        // A leading `def NAME <item> ;` clause installs a def BINDING before
-        // the program runs, which is the only way the corpus can reach the
-        // engine's def-substitution paths — nothing in the fixture
-        // vocabulary binds a name. `;` ends the clause; several may stack.
-        let toks = fields(arg);
-        const reg = fixtureRegistry();
-        while (toks.length > 0 && "def" === toks[0]) {
-          const st = { i: 2 };
-          const bound = item(toks, st);
-          if (";" !== toks[st.i])
-            throw new Error(`def clause for ${toks[1]} must end with ';'`);
-          reg.pushDef(toks[1]!, bound);
-          toks = toks.slice(st.i + 1);
-        }
-        return render(new Engine(reg).run(assemble(toks)));
-      } catch (e) {
-        if (e instanceof BoruError) return `ERROR:${e.code}`;
-        return `ERROR:non_boru:${(e as Error).message}`;
-      }
+    case "run":
+      return runRow(arg, 0);
+    case "runsteps": {
+      // `runsteps N <program>`: the `run` row's program, on a run whose
+      // steps the host bounds at N, every scope's together (NUR529,
+      // Registry.setRunStepLimit).
+      const sp2 = arg.indexOf(" ");
+      const n = Number(sp2 < 0 ? arg : arg.slice(0, sp2));
+      assert.ok(
+        Number.isInteger(n) && n >= 1,
+        `runsteps ${JSON.stringify(arg)}: the count must be a positive integer`,
+      );
+      return runRow(sp2 < 0 ? "" : arg.slice(sp2 + 1), n);
     }
   }
   throw new Error(`unknown expression kind ${JSON.stringify(kind)}`);
+}
+
+/**
+ * A `run` row's program, run on the fixture registry; with steps above
+ * zero, on a run the host bounds at that many steps.
+ */
+function runRow(arg: string, steps: number): string {
+  try {
+    // A leading `def NAME <item> ;` clause installs a def BINDING before
+    // the program runs, which is the only way the corpus can reach the
+    // engine's def-substitution paths — nothing in the fixture
+    // vocabulary binds a name. `;` ends the clause; several may stack.
+    let toks = fields(arg);
+    const reg = fixtureRegistry();
+    reg.setRunStepLimit(steps);
+    while (toks.length > 0 && "def" === toks[0]) {
+      const st = { i: 2 };
+      const bound = item(toks, st);
+      if (";" !== toks[st.i])
+        throw new Error(`def clause for ${toks[1]} must end with ';'`);
+      reg.pushDef(toks[1]!, bound);
+      toks = toks.slice(st.i + 1);
+    }
+    return render(new Engine(reg).run(assemble(toks)));
+  } catch (e) {
+    if (e instanceof BoruError) return `ERROR:${e.code}`;
+    return `ERROR:non_boru:${(e as Error).message}`;
+  }
 }
 
 // divergent.tsv is the parity DEBT and has a different column shape, so it

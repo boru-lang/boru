@@ -43,6 +43,7 @@ expr	expected	note
 | `typelit` | a builtin type name | that type's literal value |
 | `list` | space-separated tokens | a List of them |
 | `run` | space-separated tokens | runs them through the step loop |
+| `runsteps` | a count `N`, then a `run` row's tokens | runs them on a run whose steps are bounded at `N` |
 
 `run` tokens: a bare decimal is an Integer, a decimal with a point (`1.5`,
 `-0.25`) is a Float, `'…'` is a String, a known builtin
@@ -100,6 +101,17 @@ one — break ends the loop with what its completed rounds left, continue
 drops the round — and it passes through a group, a container literal, a
 call frame and a driven loop to reach it. With no loop to take it, it is
 `ERROR:flow_error`.
+
+### The run's step count
+
+`runsteps N …` bounds a run as a host does (NUR529): every step of it,
+in every scope and every run nested in it, counted together, and a run
+past `N` is `ERROR:evaluation_limit`. The count is a bound, not a
+measure: each engine counts its steps its own way, so one program costs
+each a different count. A row sets its count well clear of every
+engine's cost — low enough that each refuses the program, or high
+enough that each answers it as it would with no count. `steps.tsv`
+holds the rows.
 
 ### Binding at run time
 
