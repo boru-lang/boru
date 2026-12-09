@@ -161,7 +161,15 @@ the paren re-step (its residual is never re-stepped, as a sub-engine's
 was not), runs under its own context layer and its own step budget (a
 body's steps are never charged to the run holding the loop), lets
 break/continue pass THROUGH to the enclosing `for`/`while`, and wraps a
-body fault with the driver's attribution (`each: element 2: …`). Every
+body fault with the driver's attribution (`each: element 2: …`). The
+attribution is a level of one error however many loops the fault leaves
+(`Attribute`, `fault_path.go`): it names the outermost 63 and elides the
+rest, as a unification's failure path does. Written as an error wrapping
+an error with its text, each loop copied the text of every loop inside it,
+so a fault raised under 16,000 nested `each` loops took 3.9 GB and one under
+32,000 ended the process (`TestDrivenLoopFaultDeepKeepsTheOutermostLoops`);
+a callback, and a word that names itself in a fault (`wordErr`), are levels
+of it the same way. Every
 loop is annotated — `Loop.Word`, `Iter`, `Count`, `Describe()` — and the
 trace notes `loop <state>` / `loop next` / `loop done` (the debugger
 treats `loop next` as an iteration boundary, as it treats `for next`).

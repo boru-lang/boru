@@ -239,6 +239,7 @@ const (
 
 // Function re-exports — every exported borueng function.
 var (
+	Attribute                 = core.Attribute
 	AnalyseFnBody             = core.RunFnBodyAnalysis
 	RunPendingFnBodyChecks    = core.RunPendingFnBodyChecks
 	AnalyseLoopBody           = core.RunLoopBodyAnalysis

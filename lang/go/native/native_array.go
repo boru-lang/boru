@@ -1490,7 +1490,7 @@ func eachReachHandler(args []Value, _ map[string]Value, _ []Value, reg *Registry
 	for i := 0; i < data.Len(); i++ {
 		v, err := ApplyReach(reg, info, data.Get(i))
 		if err != nil {
-			return nil, fmt.Errorf("each: element %d: %w", i, err)
+			return nil, Attribute(err, fmt.Sprintf("each: element %d", i))
 		}
 		results[i] = v
 	}
@@ -1514,7 +1514,7 @@ func sortbyReachHandler(args []Value, _ map[string]Value, _ []Value, r *Registry
 	for i := 0; i < n; i++ {
 		k, err := ApplyReach(r, info, data.Get(i))
 		if err != nil {
-			return nil, fmt.Errorf("sortby: element %d: %w", i, err)
+			return nil, Attribute(err, fmt.Sprintf("sortby: element %d", i))
 		}
 		keys[i] = k
 	}

@@ -50,7 +50,10 @@ type LoopDriver interface {
 	Describe() string
 	// WrapError attributes a BODY error raised inside iteration it to the
 	// construct (`each: element 2: …`), as the handler wrapped the
-	// sub-engine's error.
+	// sub-engine's error. A construct that names itself does it through
+	// Attribute: a fault raised in a recursion through a loop leaves every
+	// loop it is under, and an attribution that copied the text of the
+	// levels inside it at each cost memory the square of the depth.
 	WrapError(it int, err error) error
 }
 

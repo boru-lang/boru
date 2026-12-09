@@ -1265,7 +1265,13 @@ Key patterns to follow:
   `parse_error` or a `reify_error`: test it with `core.IsValueTooDeep`).
   The engine reads a native's error as a boru error only when it is one,
   unwrapped, so a word that names itself in its errors wraps with
-  `wordErr(word, err)`, which passes the refusal through. `ValueToAny` and
+  `wordErr(word, err)`, which passes the refusal through and names the word
+  as a level of the fault's attribution (`core.Attribute`), as a driven loop
+  names its iteration and a callback form its element: a fault that leaves a
+  recursion keeps its outermost 63 levels, where errors wrapping errors
+  copied the text of every level into each level outside it and cost memory
+  the square of the depth (`TestFaultAttributionKeepsTheOutermostLevels`).
+  A new wrap that a recursion can nest goes through it too. `ValueToAny` and
   `AnyToValue`, with no error to return, give one marker for the whole
   value and count it; a test for a yes or a no answers the careful way
   (`unifyFoldable`: not foldable). Nothing acts on that marker: where
