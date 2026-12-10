@@ -272,6 +272,29 @@ func TestMakeHoston(t *testing.T) {
 			t.Errorf("bad authority %q accepted", bad)
 		}
 	}
+	// A control character in the host is refused, in either form, where
+	// the same host without one is taken: no host name or address holds
+	// one, and the host is the text a Hoston displays (NUR531).
+	for _, c := range []struct {
+		src  Value
+		good bool
+	}{
+		{NewString("ab.com:80"), true},
+		{NewString("a\x1bb.com:80"), false},
+		{NewString("a\x00b"), false},
+		{NewString("a\x7fb:80"), false},
+		{NewString("a\u0085b:80"), false},
+		{mapOf("host", NewString("ab.com")), true},
+		{mapOf("host", NewString("a\x1bb.com")), false},
+	} {
+		_, err := mval(c.src)
+		if c.good && err != nil {
+			t.Errorf("host %v refused: %v", c.src, err)
+		}
+		if !c.good && (err == nil || !strings.Contains(err.Error(), "must not contain a control character")) {
+			t.Errorf("host %v: err = %v, want a control character refused", c.src, err)
+		}
+	}
 	// Negative space — map + source.
 	if _, err := mval(mapOf("port", NewInteger(80))); err == nil {
 		t.Error("missing host accepted")

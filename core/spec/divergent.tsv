@@ -3805,7 +3805,7 @@ run ; def f ( fn [q [q n: Atom/q ] [q Any ] [q n ] ] ) ; f foo	foo/q	ERROR:undef
 run ; def f ( fn [q [q n: Atom/q ] [q Any ] [q n ] ] ) ; f/v	fn [[n:Atom][Any][n]]	ERROR:undefined_word	the same signature
 run ; def f ( fn [q [q n: kw/q ] [q Any ] [q n ] ] ) ; f kw	kw/q	ERROR:undefined_word	and `name: kw/q` a named keyword slot
 run ; def f ( fn [q [q n: kw/q ] [q Any ] [q n ] ] ) ; f foo	ERROR:signature_error	ERROR:undefined_word	which refuses another word
-run ; def f ( fn [q [q n?: Atom/q ] [q Any ] [q n ] ] ) ; f/v	fn [[n:Atom][Any][n] [][Any][f /q]]	ERROR:undefined_word	an optional one adds the signature that omits it
+run ; def f ( fn [q [q n?: Atom/q ] [q Any ] [q n ] ] ) ; f/v	fn [[n:Atom][Any][n] [][Any][f (make Atom '')]]	ERROR:undefined_word	an optional one adds the signature that omits it
 run ; def f ( fn [q [q n: Integer/q ] [q Any ] [q n ] ] ) ; f foo	ERROR:signature_error	ERROR:undefined_word	a capturing slot of another type takes no word: the atom it would capture is no Integer
 run ; def f ( fn [q [q n: Integer/q ] [q Any ] [q n ] ] ) ; f/v	fn [[n:Integer][Any][n]]	ERROR:undefined_word	its type is the one the atom names
 run ; def f ( fn [q [q 9x: Atom/q ] [q Any ] [q ] ] )	ERROR:fn_invalid_spec	ERROR:undefined_word	a pair's name is checked before its atom is read
@@ -4908,7 +4908,7 @@ run makeq String ( makeq Float '1e20' )	'100000000000000000000.0'	ERROR:undefine
 run makeq String ( makeq Float 'nan' )	'nan'	ERROR:undefined_word	a NaN's text is the word that reads as it
 run makeq String ( makeq Float '-inf' )	'-inf'	ERROR:undefined_word	and an infinity's
 run makeq Float ( makeq String 0.1 )	0.1	ERROR:undefined_word	so a Float made a String and back is the Float it was
-run makeq Atom 1.5	1.5/q	ERROR:undefined_word	an atom is named by the text
+run makeq Atom 1.5	(make Atom '1.5')	ERROR:undefined_word	an atom is named by the text
 run makeq Boolean 1.5	true	ERROR:undefined_word	a Float's truth: any but zero is true
 run makeq Boolean 0.0	false	ERROR:undefined_word	zero is false
 run makeq Boolean -0.0	false	ERROR:undefined_word	either zero
@@ -4940,7 +4940,7 @@ run ; typeq M ( refineq Number ) ; makeq Float ( tagq M 1 )	ERROR:type_error	ERR
 run ; typeq M ( refineq Number ) ; makeq Integer ( tagq M 1.5 )	ERROR:type_error	ERROR:undefined_word	nor an Integer
 run ; typeq S ( refineq Scalar ) ; makeq S 1.5	S({1.5})	ERROR:undefined_word	under a newtype of Scalar the same print
 run ; typeq S ( refineq Scalar ) ; makeq S foo/q	S({foo})	ERROR:undefined_word	an atom there is its bare name
-run ; typeq A ( refineq Atom ) ; makeq A 1.5	1.5/q	ERROR:undefined_word	a Float made a newtype of Atom names the atom
+run ; typeq A ( refineq Atom ) ; makeq A 1.5	(make Atom '1.5')	ERROR:undefined_word	a Float made a newtype of Atom names the atom
 run ; typeq T ( refineq String ) ; makeq T 1.5	'1.5'	ERROR:undefined_word	made a newtype of String it is its text
 run ; typeq B ( refineq Boolean ) ; makeq B 0.0	false	ERROR:undefined_word	and of Boolean its truth
 
@@ -5298,7 +5298,7 @@ run makeq ( recq [q {q a: Number } ] ) {q } {q base: true }	{a:0}	ERROR:undefine
 run makeq ( recq [q {q a: Boolean } ] ) {q } {q base: true }	{a:false}	ERROR:undefined_word	of `Boolean`
 run makeq ( recq [q {q a: List } ] ) {q } {q base: true }	{a:[]}	ERROR:undefined_word	of `List`
 run makeq ( recq [q {q a: Map } ] ) {q } {q base: true }	{a:{}}	ERROR:undefined_word	of `Map`
-run makeq ( recq [q {q a: Atom } ] ) {q } {q base: true }	{a:/q}	ERROR:undefined_word	of `Atom`: the atom of no name
+run makeq ( recq [q {q a: Atom } ] ) {q } {q base: true }	{a:(make Atom '')}	ERROR:undefined_word	of `Atom`: the atom of no name
 run makeq ( recq [q {q a: None } ] ) {q } {q base: true }	{a:None}	ERROR:undefined_word	of `None`
 run makeq ( recq [q {q a: Any } ] ) {q } {q base: true }	ERROR:type_error	ERROR:undefined_word	`Any` has none: refused
 run makeq ( recq [q {q a: Scalar } ] ) {q } {q base: true }	ERROR:type_error	ERROR:undefined_word	nor has `Scalar`
@@ -5791,7 +5791,7 @@ run ; typeq P2 ( refineq Pathon ) ; ifq [q tagq P2 ( makeq Pathon '' { } ) ] [q 
 run makeq String ( makeq Pathon 'a/b' { } )	'a/b'	ERROR:undefined_word	AS TEXT a path is its print
 run makeq Integer ( makeq Pathon '7' { } )	7	ERROR:undefined_word	read as a number
 run makeq Boolean ( makeq Pathon '' { } )	false	ERROR:undefined_word	as a Boolean
-run makeq Atom ( makeq Pathon 'a/b' { } )	a/b/q	ERROR:undefined_word	as an atom
+run makeq Atom ( makeq Pathon 'a/b' { } )	(make Atom 'a/b')	ERROR:undefined_word	as an atom
 run i( 'p=' p( makeq Pathon 'a/b' { } ) )	'p=a/b'	ERROR:undefined_word	in a template
 run x( p p( makeq Pathon 'a/b' { } ) )	<p>a/b</p>	ERROR:undefined_word	in an XML hole
 run ; typeq P2 ( refineq Pathon ) ; makeq String ( tagq P2 ( makeq Pathon 'a' { } ) )	'P2({a})'	ERROR:undefined_word	tagged, the newtype's name around its print

@@ -718,7 +718,7 @@ through `.` / `get`. Five leaves are built in:
 | `Emailon` | a plain `user@host` string, or a `{user host}` map | `user`, `host`, **`address`** |
 | `Urlon` | an absolute-URL string, or a `{scheme host port? path? query? fragment?}` map | `scheme`, `host`, `port`, `path`, `query`, `fragment`, **`href`** |
 | `Ipon` | an IPv4/IPv6 address string (`net.ParseIP`-validated), or an `{addr}` map | `addr` (canonical), `version` (`4`/`6`) |
-| `Hoston` | a `host:port` string (optional port; IPv6 bracketed `[::1]:80`), or a `{host port?}` map | `host`, `port` (optional), **`authority`** |
+| `Hoston` | a `host:port` string (optional port; IPv6 bracketed `[::1]:80`; a control character in the host is refused), or a `{host port?}` map | `host`, `port` (optional), **`authority`** |
 | `Semveron` | a SemVer 2.0.0 string (`'1.2.3-rc.1+b.5'`, no leading `v`), or a `{major minor patch prerelease? build?}` map (prerelease/build as a String or a `List` of identifiers) | `major`, `minor`, `patch`, `prerelease` (opt), `build` (opt), **`prereleaseParts`**, **`buildParts`**, **`release`**, **`stable`**, **`version`** |
 | `Cidron` | a CIDR string (`'10.0.0.0/8'`, `'2001:db8::/32'`; host bits masked away), or an `{addr prefix version?}` map | `cidr`, `addr`, `prefix`, `version` (`4`/`6`), **`hostbits`**, **`count`** |
 | `Macon` | a MAC-48/EUI-64 string in any IEEE form (colon/hyphen/Cisco-dot/bare-hex), or an `{addr}` map | `addr` (canonical lowercase colon), **`bits`**, **`eui64`**, **`oui`**, **`multicast`**, **`local`**, **`broadcast`** |
@@ -2662,20 +2662,29 @@ Row`. See **[HOWTO: Define a record/table/object type](HOWTO.md#define-a-record-
 
 **`canon` is round-trippable for data.** The result is the same
 canonical rendering the executable spec compares against, and for data
-values — scalars, atoms (`foo/q`), `none`, type literals, paths, and
-plain or flex Node trees — evaluating it reproduces an equivalent
-value. Flexness is marked at every level (`canon (flex {a:[1]})`
-returns `'(flex {a:(flex [1])})'`), strings pick a quoting that
-re-parses exactly (`canon "it's"` returns `"it's"` double-quoted;
-content with both quote kinds, a backslash or a control character is
-escaped — a control character as `\u00HH` (ESC is `\u001b`), a line
-break, tab or return as `\n`, `\t`, `\r` — so the result holds no
-control character), and a plain list renders bare. The value print, which the REPL shows, quotes a
-string as `canon` does, and `print` of a list or map writes JSON
-(`print ["a\u001bb"]` writes `["a\u001bb"]`). Identity-bearing values
-— `Store`, class instances, functions, timers — still render, but
-rebuilding them from the source produces a *fresh* container: data
-round-trips, identity does not.
+values — scalars, atoms, `none`, type literals, and plain or flex Node
+trees — evaluating it reproduces an equivalent value. Flexness is
+marked at every level (`canon (flex {a:[1]})` returns
+`'(flex {a:(flex [1])})'`), strings pick a quoting that re-parses
+exactly (`canon "it's"` returns `"it's"` double-quoted; content with
+both quote kinds, a backslash or a control character is escaped — a
+control character as `\u00HH` (ESC is `\u001b`), a line break, tab or
+return as `\n`, `\t`, `\r` — so the result holds no control
+character), an atom is `foo/q`, or, where its name is no word — empty,
+with a space, a dot, a quote or a control character in it — the
+conversion that makes it (`canon (make Atom "a b")` returns
+`(make Atom 'a b')`), and a plain list renders bare. A micron (a path,
+an address, a URL…), an Error value and a union do not read back yet:
+each renders as its value print (NUR559). The value print, which the
+REPL shows, quotes a string as `canon` does, writes an atom's name, a
+path and an Error value's message bare with their control characters
+escaped the same way, and `print` of a list or map writes JSON
+(`print ["a\u001bb"]` writes `["a\u001bb"]`); `print` of a string, an
+atom, a path or an Error value alone, and a conversion to a String,
+write the text as it is. Identity-bearing values — `Store`, class
+instances, functions, timers — still render, but rebuilding them from
+the source produces a *fresh* container: data round-trips, identity
+does not.
 
 ### I/O
 

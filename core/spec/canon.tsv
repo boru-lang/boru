@@ -44,6 +44,29 @@ strx a\u00a0é	'a é'	U+00A0 (a no-break space) and every character after it is
 strx it's\u001b	'it\'s\u001b'	a quote and a control: single quotes, both escaped
 strx \u001b"	'\u001b"'	a double quote with a control: single quotes, the double quote as it is
 
+# --- atoms: a word and /q, or the conversion (NUR531) ---
+# An atom whose name is a word the parser reads back is written name/q.
+# Any other — the empty name, one with a space, a dot, a quote or a
+# control character in it, or a word the parser reads as a big number —
+# is written as the conversion that makes it, (make Atom '…'), its name
+# in a string's source form. An `atomx` row decodes its argument as a
+# `strx` row does. (Every name here is ASCII: the kernel takes any
+# Unicode letter or digit in a word, and the model states ASCII.)
+atomx foo	foo/q	a word: letters
+atomx tmp$g1	tmp$g1/q	letters, digits and $
+atomx a-b_c@d	a-b_c@d/q	- _ and @ are a word's characters too
+atomx 1x	1x/q	a digit first is still a word
+atomx 0d	0d/q	0d alone is a word
+atomx 0d5	(make Atom '0d5')	0d with something after it the parser reads as a big number
+atomx 0dx	(make Atom '0dx')	or refuses as a malformed one
+atomx -0D_	(make Atom '-0D_')	signed, in either case
+atomx 	(make Atom '')	the empty name
+atomx a b	(make Atom 'a b')	a space
+atomx a.b	(make Atom 'a.b')	a dot, which the parser reads as a member access
+atomx it's	(make Atom "it's")	a quote: the string's own quoting rule
+atomx a\u001bb	(make Atom 'a\u001bb')	ESC, escaped as a string escapes it
+atomx \u0085	(make Atom '\u0085')	a C1 control
+
 # --- type literals (REFERENCE.md: type names push type-literal values) ---
 typelit Integer	Integer	
 typelit String	String	

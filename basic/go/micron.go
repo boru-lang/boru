@@ -45,6 +45,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/cockroachdb/apd/v3"
 
@@ -764,13 +765,18 @@ func splitHoston(s string) (host string, port int64, hasPort bool, err error) {
 	}
 }
 
-// validHostonHost rejects an empty or whitespace-bearing host.
+// validHostonHost rejects an empty host, and one that holds whitespace or
+// any other control character: no host name or address holds one, and
+// the host is the text a Hoston displays (NUR531).
 func validHostonHost(h string) error {
 	if h == "" {
 		return hostonErr("Hoston requires a non-empty host")
 	}
 	if strings.ContainsAny(h, " \t\r\n") {
 		return hostonErr(fmt.Sprintf("Hoston host %q must not contain whitespace", h))
+	}
+	if strings.ContainsFunc(h, unicode.IsControl) {
+		return hostonErr(fmt.Sprintf("Hoston host %q must not contain a control character", h))
 	}
 	// A Hoston is a network authority (host[:port]), not a URL: the
 	// authority delimiters end it, so a host must not contain them.

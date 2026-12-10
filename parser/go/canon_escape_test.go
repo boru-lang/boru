@@ -3,6 +3,7 @@ package parser
 import (
 	"fmt"
 	"math/rand"
+	"strings"
 	"testing"
 
 	core "github.com/boru-lang/boru/core/go"
@@ -125,4 +126,64 @@ func TestCanonTemplateTextReadsBack(t *testing.T) {
 			t.Fatalf("template %q: canon %q reads back as %s", lit, src, vals[0].String())
 		}
 	}
+}
+
+// An atom reads back from canon whatever its name (NUR531). Where canon
+// writes `name/q` the parser reads the one atom of that name; where it
+// writes the call that makes the atom, `(make Atom '…')`, the parser reads
+// that call — the canon of what it reads is the text again — with the name
+// as its string. Either way canon writes no control character. The names
+// mix the characters a word holds (letters, digits, `_ $ - @`, and the
+// letters of number literals), the marks the lexer splits on, quotes,
+// controls and bytes that are not UTF-8, so the word rule canon spells by
+// (core atomNameIsWord) is held to the parser.
+func TestCanonAtomReadsBack(t *testing.T) {
+	alphabet := []string{
+		"a", "Z", "é", "日", "0", "1", "9", "٣", "_", "$", "-", "@", "d", "D", "e", "x", "b", "n",
+		".", ":", "/", "?", "!", "#", "<", ">", "|", ",", ";", "'", "\"", "`", "\\", "(", ")",
+		"[", "]", "{", "}", "+", "*", "=", "%", "&", "~", "^",
+		" ", "\t", "\n", "\x1b", "\x00", "\x7f", "\u0085", "\xff",
+	}
+	names := []string{"", "foo", "0d5", "-0d5", "0D_", "0d", "0dx", "1x", "1e", "1e-", "0x", "-", "--", "tmp$g1", "a b", "a.b", "1.5", "it's"}
+	rng := rand.New(rand.NewSource(97))
+	for i := 0; i < 4000; i++ {
+		var b strings.Builder
+		for n := 1 + rng.Intn(6); n > 0; n-- {
+			b.WriteString(alphabet[rng.Intn(len(alphabet))])
+		}
+		names = append(names, b.String())
+	}
+	for _, name := range names {
+		atomReadsBack(t, name)
+	}
+}
+
+// atomReadsBack checks canon's spelling of the atom name reads back as it.
+func atomReadsBack(t *testing.T, name string) {
+	t.Helper()
+	src := core.CanonValue(core.NewAtom(name))
+	canonWritesNoControl(t, fmt.Sprintf("atom %q", name), src)
+	vals, err := Parse(src)
+	if err != nil {
+		t.Fatalf("atom %q: canon %q does not parse: %v", name, src, err)
+	}
+	if strings.HasSuffix(src, "/q") && !strings.HasPrefix(src, "(") {
+		got, err := core.AsAtom(vals[0])
+		if len(vals) != 1 || err != nil || got != name {
+			t.Fatalf("atom %q: canon %q reads back as %s", name, src, core.CanonValues(vals))
+		}
+		return
+	}
+	if back := core.CanonValues(vals); back != src {
+		t.Fatalf("atom %q: canon %q reads back as %q", name, src, back)
+	}
+	if len(vals) == 1 && core.IsParenExpr(&vals[0]) {
+		call, _ := core.AsParenExpr(&vals[0])
+		if len(call) == 3 {
+			if s, err := core.AsString(call[2]); err == nil && s == name {
+				return
+			}
+		}
+	}
+	t.Fatalf("atom %q: canon %q is not the call that makes it: %s", name, src, core.CanonValues(vals))
 }

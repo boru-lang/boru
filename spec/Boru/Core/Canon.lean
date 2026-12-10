@@ -6,7 +6,8 @@
   data — read back from. Two rules shape every arm:
 
     * the form keeps the TYPE: a Float always shows a point, a BigInteger
-      its `0d` marker, an atom its `/q`, a typed container its tag;
+      its `0d` marker, an atom its `/q` (or, where its name is no word,
+      the conversion that makes it), a typed container its tag;
     * the form is SOURCE: a marker renders as the token that wrote it
       (`end`, `)`, `/q`), never as nothing.
 
@@ -51,11 +52,53 @@ def canonString (s : String) : String :=
     "'" ++ String.join (cs.map esc) ++ "'"
 
 /-- A map key's source form: bare when it is letters, digits and
-    `_ $ - @`; a quoted string otherwise. -/
+    `_ $ - @`; a quoted string otherwise. (Stated for ASCII: the kernel
+    takes any Unicode letter or digit, `unicode.IsLetter`/`IsDigit`.) -/
 def canonKey (k : String) : String :=
   if k.isEmpty then canonString k
   else if k.toList.all (fun c => c.isAlpha || c.isDigit || c == '_' || c == '$' || c == '-' || c == '@')
   then k else canonString k
+
+/-- What a display writes for a text it shows bare — an atom's name, a
+    path, an error's message, a payload with no spelling of its own
+    (core/go `escapeControls`): the text as it is, its control characters
+    escaped as a string escapes them — newline, tab and return as
+    `\n \t \r`, any other as `\u00XX` — and nothing else, so a backslash
+    stays one (NUR531). -/
+def escapeControls (s : String) : String :=
+  String.join (s.toList.map fun c =>
+    if c == '\n' then "\\n"
+    else if c == '\t' then "\\t"
+    else if c == '\r' then "\\r"
+    else if isControl c then controlEscape c
+    else String.singleton c)
+
+/-- Does a word start as a big number does — `0d` or `0D`, after a sign
+    or none, with something after it (parser `isBigNumberLiteral`)? The
+    parser reads such a word as a number, or refuses it as a malformed
+    one: `0d5/q` is the number, and `0dx/q` an error. -/
+def bigNumberStart (s : String) : Bool :=
+  let cs := match s.toList with
+    | '-' :: rest => rest
+    | cs => cs
+  match cs with
+  | '0' :: d :: _ :: _ => d == 'd' || d == 'D'
+  | _ => false
+
+/-- Is an atom's name a word the parser reads back before `/q` — a bare
+    key's characters (canonKey, and stated for ASCII as it is), and no
+    big number's start (core/go `atomNameIsWord`)? -/
+def atomNameIsWord (name : String) : Bool :=
+  !name.isEmpty && !bigNumberStart name
+    && name.toList.all (fun c => c.isAlpha || c.isDigit || c == '_' || c == '$' || c == '-' || c == '@')
+
+/-- An atom's source form: its name and `/q` where the name is a word;
+    otherwise the conversion that makes the atom from its name as a
+    string, `(make Atom '…')` — the one spelling that reads back for a
+    name with a space, a dot or a control character in it (core/go
+    `canonAtom`, NUR531). -/
+def canonAtom (name : String) : String :=
+  if atomNameIsWord name then name ++ "/q" else "(make Atom " ++ canonString name ++ ")"
 
 /-- A word's call-site modifiers, in their one written order. -/
 def canonWordModifiers (w : WordInfo) : String :=
@@ -88,7 +131,8 @@ def payloadBase : Value → TypeId
     no quotes and an atom no suffix, and a Float is as Go's `%v` writes
     one — so the Integer `1`, the Float `1.0` and the String `'1'` are
     ONE print. Stated for the scalars a program of the corpus can tag;
-    what the dump shows for any other is not stated. -/
+    what the dump shows for any other is not stated. The print escapes
+    its control characters (escapeControls, at its one use). -/
 def rawPayload : Value → String
   | .int n => toString n
   | .float f => f.goV
@@ -213,7 +257,7 @@ def canon : Value → String
   -- to its debug print: the type's name around the raw payload (NUR428)
   | .tagged path v =>
     if pathUnder path (payloadBase v) then canon v
-    else leafOf path ++ "({" ++ rawPayload v ++ "})"
+    else leafOf path ++ "({" ++ escapeControls (rawPayload v) ++ "})"
   | .typeBind node _ => canon node
   | .bigInt n => canonBigInt n
   | .bigDec d => d.canon
@@ -221,9 +265,9 @@ def canon : Value → String
   | .float f => f.canon
   | .str s => canonString s
   | .bool b => if b then "true" else "false"
-  | .atom name => name ++ "/q"
-  -- a PATH is written as it prints
-  | .pathon v a ps => Pathon.render v a ps
+  | .atom name => canonAtom name
+  -- a PATH is written as it prints, its control characters escaped
+  | .pathon v a ps => escapeControls (Pathon.render v a ps)
   -- A STORE is printed by the engine's raw dump of its layer, which
   -- shows the layer's address: no print of one is stated
   | .store _ => "Store(…)"
@@ -383,7 +427,9 @@ def canonTag : Value → String
     is not canon: a word prints as `word(name)`, without its modifiers; a
     string is quoted as canon quotes it (NUR531), and a map's key spelled
     as canon spells it; a paren expression is `paren([…])`; an atom is
-    its bare name; a list, a map and a typed container print their
+    its bare name and a path its text, each with its control characters
+    escaped (escapeControls, NUR531); a list, a map and a typed container
+    print their
     members the same way; and a
     union is its alternatives with no parentheses around them, wherever
     it stands. What it prints for a
@@ -392,8 +438,8 @@ def debugValue : Value → String
   | .word w => "word(" ++ w.name ++ ")"
   | .table fields => "table{" ++ " ".intercalate (debugEntries fields) ++ "}"
   | .str s => canonString s
-  | .atom name => name
-  | .pathon v a ps => Pathon.render v a ps
+  | .atom name => escapeControls name
+  | .pathon v a ps => escapeControls (Pathon.render v a ps)
   | .store _ => "Store(…)"
   | .parenExpr items => "paren([" ++ " ".intercalate (debugList items) ++ "])"
   | .list elems _ => "[" ++ " ".intercalate (debugList elems) ++ "]"
@@ -618,11 +664,12 @@ def canonEntries : List (String × Value) → List String
     (canonKey k ++ ":(" ++ " tor ".intercalate (canonAlts alts) ++ ")") :: canonEntries es
   | (k, v) :: es => (canonKey k ++ ":" ++ canon v) :: canonEntries es
 
-/-- A disjunct's alternatives: an atom shows its bare name, a type its
+/-- A disjunct's alternatives: an atom shows its bare name where the name
+    is a word, and its conversion otherwise (canonAtom); a type its
     leaf. -/
 def canonAlts : List Value → List String
   | [] => []
-  | .atom name :: vs => name :: canonAlts vs
+  | .atom name :: vs => (if atomNameIsWord name then name else canonAtom name) :: canonAlts vs
   | v :: vs => canon v :: canonAlts vs
 
 /-- A function shape's print. A function shape has no canonical form:

@@ -265,6 +265,7 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR555](#nur555) | A body a Behavior runs that the nesting count refuses answers as if it had run, where a canon body's refusal goes up: ten thousand calls deep, `5 is Pos` over a `fnpred` answers `false`, `size` of a refined list whose `behave size` body answers 42 answers the list's own size, a `behave unify` body's unification fails, and `if` over a value whose `behave truthy` body answers `false` takes the cascade's reading | fixing NUR551: asking which other bodies the count's refusal reaches (2026-12-05), against the CLI |
 | [NUR556](#nur556) | Two yaml parses at once race on the one parser instance `tabnas/yaml` shares, where every other format kind parses concurrently: its plugin keeps a parse's working state where every parse on the instance reads it, so `parse yaml` on two `lang` instances on two goroutines read and write each other's anchors, pending tokens and source position (349 race reports against the bare v0.5.34; 4 wrong values in 400 parses against v0.5.2) | the tabnas upgrade: each format kind parsed on eight goroutines at once under the race detector (2026-12-09), against the CLI and the bare dependency |
 | [NUR557](#nur557) | An XML literal's text and attribute values, and a mini literal's source, have no spelling for a control character: the literal and the lexer take the raw byte, where a quoted string refuses it, and `canon` and the value print write it back raw — `canon (parse xml "<a>t&#x1b;u</a>")` puts the escape byte on the terminal; and the XML literal keeps a numeric reference as text (`<a>t&#65;u</a>` holds `t&#65;u`) where `parse xml` reads it (`tAu`) | the escape item, against core/go, parser/go and the shipped words (2026-12-10) |
+| [NUR559](#nur559) | A micron, an Error value and a union have no `canon` spelling that reads back, where ADR-015 has every value read back: a micron canons as its text (`/a/b`, `a@b.co`, `1.2.3.4`), which reads back as an undefined word, a number or a comment; an Error value as `error(boom)`, which drops its code; a union as `green tor red`, whose alternatives read back as words; and no gate reads back a computed value's canon | the escape item: giving every atom a spelling that reads back (2026-12-10), against the CLI |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -8568,3 +8569,58 @@ string from outside did before NUR531 was resolved.
 - the lexer refuses a control character in a mini source as it refuses a
   line break, and `canon` falls back for a marker that holds one, as it
   does for a line break (the value print escapes it).
+
+---
+
+## NUR559 — a micron, an Error value and a union have no canon spelling that reads back {#nur559}
+
+**Status:** Pending · **Recorded:** 2026-12-10 · measured on the CLI (lang/go) · silent (`canon` answers; its text reads back as something else, or not at all)
+
+**Rule:** ADR-015 — `canon v` reads back as a value `deq` to `v`, for
+every value, with no exempt kinds; reading back includes evaluation, as
+`(flex […])` does, and as `(make Atom '…')` now does for an atom whose
+name is no word (NUR531).
+
+**Divergence:** three kinds of value canon as their value print, which
+is no source for them. A micron canons as its text, which reads back as
+a word, a number or a comment; an Error value as `error(…)`, which drops
+its code; a union as its alternatives joined by `tor`, an atom
+alternative bare, which reads back as a word. Each row is `canon v`, then
+what `do [(Vm.run (canon v)) deq v] error []` answers:
+
+```
+canon (make Pathon '/a/b')              → /a/b                        undefined word: /a/b
+canon (make Pathon 'a/b')               → a/b                         undefined word: a/b
+canon (make Emailon 'a@b.co')           → a@b.co                      undefined word: a@b
+canon (make Urlon 'https://x.y/p')      → https://x.y/p               empty list element: …
+canon (make Hoston 'example.com:8080')  → example.com:8080            undefined word: example
+canon (make Ipon '1.2.3.4')             → 1.2.3.4                     a number has no members to access with `.`
+canon (make Semveron '1.2.3')           → 1.2.3                       (the same)
+canon (make Coloron '#ff0000')          → #ff0000                     false (a comment reads back)
+canon (make Serviceon 'a.com:80')       → a.com:80                    undefined word: a   (def Serviceon refine Hoston end)
+canon (make Baron {foo:'x'})            → {foo:'x'}                   false (a Map)       (def Baron refine Micron {foo:String})
+canon (do [raise "boom"] error [])      → error(boom)                 undefined word: boom
+canon (green/q tor red/q)               → green tor red               undefined word: green
+canon {k:(green/q tor red/q)}           → {k:(green tor red)}         undefined word: green
+canon [(green/q tor red/q)]             → (quote [(green tor red)])   false (a paren of words)
+```
+
+No gate sees it: the canon-fixpoint ledger
+(`parser/spec/canon-fixpoint.tsv`) reads back the `parse.tsv` rows,
+which are source, and nothing reads back the canon of a value a program
+computes. A `make` of each reads back: `(make Pathon '/a/b')`,
+`(make Baron {foo:'x'})`; and so does the raise that makes an Error
+value with its code, `(do [raise {code:user_error/q message:'boom'}]
+error [])` is `deq` to `(do [raise 'boom'] error [])`.
+
+**Proposed verdict:** resolve by fix:
+
+- a micron canons as the conversion that makes it, as an atom whose name
+  is no word does: `(make Pathon '/a/b')`, `(make Emailon 'a@b.co')`,
+  and a user micron by its fields, `(make Baron {foo:'x'})`;
+- a union writes each atom alternative as an atom, `green/q tor red/q`;
+- an Error value canons as the raise that makes it, its code, message
+  and payload in the map (`make` stays closed to Error, NUR018);
+- a gate reads back the canon of each value the lang corpus computes and
+  holds it `deq` to the value, with a shrink-only ledger for what does
+  not yet.
