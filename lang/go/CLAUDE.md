@@ -40,12 +40,12 @@ alongside as `<component>/ts/`. The Go modules are:
   `basic/go/content`); `native/basic_shim.go` re-exports them so the
   files here keep their historical spellings. `Register` installs the
   language as named sets of words (`langSets`; basic's four, its
-  content set and pure's twelve among them, `basic.InstallStack` …
+  content set and pure's fourteen among them, `basic.InstallStack` …
   `content.Install`, `pure.InstallArithmetic`, `pure.InstallBoolean`,
   `pure.InstallBytes`, `pure.InstallComparison`, `pure.InstallError`,
-  `pure.InstallInspect`, `pure.InstallMake`, `pure.InstallSort`,
+  `pure.InstallFlex`, `pure.InstallInspect`, `pure.InstallMake`, `pure.InstallSort`,
   `pure.InstallTypes`, `pure.InstallUnify`, `pure.InstallUnpack`,
-  `pure.InstallValof`),
+  `pure.InstallValof`, `pure.InstallXml`),
   each once per registry (core's `Install`).
   The order no longer matters: the kernel places each signature where
   it sorts, and the two registrations that need every set first —

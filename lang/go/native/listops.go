@@ -39,7 +39,7 @@ func pushHandler(args []Value, ctx map[string]Value, stack []Value, r *Registry)
 	// with flex inside is snapshot to its plain shape (AdoptIntoNode).
 	newElem, aerr := core.AdoptIntoNode(tagged)
 	if aerr != nil {
-		return nil, r.BoruError("push_error", aerr.Error(), "push")
+		return nil, copyRefusal(r, aerr, "push_error", "push")
 	}
 	// ReadList.Slice always allocates (make), so it never returns nil — a
 	// "list == nil" guard here would be dead (design/TEST-SEAMS.10.md,
@@ -88,7 +88,7 @@ func unshiftHandler(args []Value, ctx map[string]Value, stack []Value, r *Regist
 	// pushHandler.
 	newElem, aerr := core.AdoptIntoNode(tagged)
 	if aerr != nil {
-		return nil, r.BoruError("unshift_error", aerr.Error(), "unshift")
+		return nil, copyRefusal(r, aerr, "unshift_error", "unshift")
 	}
 	// Dead "list == nil" guard removed: ReadList.Slice always allocates
 	// (design/TEST-SEAMS.10.md, ADR-005). See pushHandler.
@@ -140,7 +140,7 @@ func pushFlexHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) (
 	// flexed on the way in (core.AdoptIntoFlex; flex handles share).
 	elem, aerr := core.AdoptIntoFlex(tagged)
 	if aerr != nil {
-		return nil, r.BoruError("push_error", aerr.Error(), "push")
+		return nil, copyRefusal(r, aerr, "push_error", "push")
 	}
 	fd.Elems = append(fd.Elems, elem)
 	return []Value{args[1]}, nil
@@ -172,7 +172,7 @@ func unshiftFlexHandler(args []Value, _ map[string]Value, _ []Value, r *Registry
 	// Entirely-mutable invariant: adopt a plain Node element into flex.
 	elem, aerr := core.AdoptIntoFlex(tagged)
 	if aerr != nil {
-		return nil, r.BoruError("unshift_error", aerr.Error(), "unshift")
+		return nil, copyRefusal(r, aerr, "unshift_error", "unshift")
 	}
 	fd.Elems = append([]Value{elem}, fd.Elems...)
 	return []Value{args[1]}, nil

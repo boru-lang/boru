@@ -68,7 +68,9 @@ func TestFlexNodeResidualRetainsTag(t *testing.T) {
 	if tcHasTypeError(r2, "does not conform") {
 		t.Errorf("conforming append into a flex should be silent: %+v", r2.Check.Diagnostics)
 	}
-	// The flexReturns / nodeReturns residuals carry the elem tag directly.
+	// The flex / node check-mode residuals carry the elem tag directly.
+	flexReturns := pureSig(t, "flex", TNode).ReturnsFn
+	nodeReturns := pureSig(t, "node", TNode).ReturnsFn
 	xs, _ := tcValue(t, `def xs:[:Integer] [1 2 3] xs`)
 	fres := flexReturns([]Value{xs}, nil)
 	if e, ok := fres[0].ElemConstraint(); !ok || !e.Equal(TInteger) {

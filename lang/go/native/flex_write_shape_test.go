@@ -36,6 +36,8 @@ func TestGetIntKeyReturnsLiveWordReSteps(t *testing.T) {
 func TestFlexListShapeWritersAndRead(t *testing.T) {
 	r := w9Reg(t)
 	r.Check.Mode = true
+	flexReturns := pureSig(t, "flex", TNode).ReturnsFn
+	appendListReturns := pureSig(t, "append", TList, TFlexList).ReturnsFn
 	// flex over an empty concrete list mints a shaped FlexList.
 	f := flexReturns([]Value{NewList([]Value{})}, r)[0]
 	ss, ok := check.FlexListShapeOf(f)

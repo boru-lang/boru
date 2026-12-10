@@ -93,6 +93,23 @@ func selfMap() core.Value {
 	return m
 }
 
+// selfXml is a flex element that holds itself as its last child.
+func selfXml() core.Value {
+	x := core.NewFlexXml("a", nil, []core.Value{core.NewXmlElement("b", nil, nil)})
+	fd, _ := core.AsFlexXml(x)
+	fd.Cren = append(fd.Cren, x)
+	return x
+}
+
+// xmlAround is child inside n elements.
+func xmlAround(n int, child core.Value) core.Value {
+	v := core.NewXmlElement("e", nil, []core.Value{child})
+	for i := 1; i < n; i++ {
+		v = core.NewXmlElement("e", nil, []core.Value{v})
+	}
+	return v
+}
+
 // refusedOnce runs f and reports whether the process counted exactly one
 // depth refusal while it ran.
 func refusedOnce(f func()) bool {

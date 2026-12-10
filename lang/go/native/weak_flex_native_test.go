@@ -102,36 +102,6 @@ func TestSetWeakFlexXmlHandlerArms(t *testing.T) {
 	}
 }
 
-func TestAppendWeakHandlersArms(t *testing.T) {
-	r := weakReg(t)
-	w := core.NewWeakFlexList()
-	out, err := appendWeakElemHandler([]Value{core.NewInteger(1), w}, nil, nil, r)
-	if err != nil || !core.IsWeakFlexList(out[0]) {
-		t.Fatalf("elem success: %v", err)
-	}
-	_, err = appendWeakElemHandler([]Value{core.NewList(nil), w}, nil, nil, r)
-	if err == nil || !strings.Contains(err.Error(), "weak_value_error") {
-		t.Fatalf("elem refusal: %v", err)
-	}
-	_, err = appendWeakElemHandler([]Value{core.NewInteger(1), core.NewTypeLiteral(TWeakFlexList)}, nil, nil, r)
-	if err == nil || !strings.Contains(err.Error(), "expected a WeakFlexList") {
-		t.Fatalf("elem container: %v", err)
-	}
-	x := core.NewWeakFlexXml("t")
-	out, err = appendWeakXmlChildHandler([]Value{core.NewString("hi"), x}, nil, nil, r)
-	if err != nil || !core.IsWeakFlexXml(out[0]) {
-		t.Fatalf("xml success: %v", err)
-	}
-	_, err = appendWeakXmlChildHandler([]Value{core.NewMap(core.NewOrderedMap()), x}, nil, nil, r)
-	if err == nil || !strings.Contains(err.Error(), "weak_value_error") {
-		t.Fatalf("xml refusal: %v", err)
-	}
-	_, err = appendWeakXmlChildHandler([]Value{core.NewString("hi"), core.NewTypeLiteral(TWeakFlexXml)}, nil, nil, r)
-	if err == nil || !strings.Contains(err.Error(), "expected a WeakFlexXml") {
-		t.Fatalf("xml container: %v", err)
-	}
-}
-
 // ── no-panic battery: bare weak type literals through the words ──────
 
 func TestWeakTypeLiteralNoPanic(t *testing.T) {
@@ -195,8 +165,6 @@ func TestWeakReturnsFnsArityGuards(t *testing.T) {
 	}{
 		{"set map", weakSetMapReturns, TWeakFlexMap},
 		{"set list", weakSetListReturns, TWeakFlexList},
-		{"append list", weakAppendListReturns, TWeakFlexList},
-		{"append xml", weakAppendXmlReturns, TWeakFlexXml},
 	} {
 		out := tc.fn(nil, r)
 		if len(out) != 1 || !out[0].Parent().Equal(tc.want) {
@@ -234,7 +202,6 @@ func TestWeakValueMirrorBranches(t *testing.T) {
 	r := mirrorReg(t)
 	wm := core.NewWeakFlexMap()
 	wl := core.NewWeakFlexList()
-	wx := core.NewWeakFlexXml("a")
 
 	// Dynamic value: proves nothing, stays silent.
 	weakSetMapReturns([]Value{core.NewAtom("k"), NewCarrier(TMap), wm}, r)
@@ -247,30 +214,30 @@ func TestWeakValueMirrorBranches(t *testing.T) {
 	if n := countWeakDiags(r); n != 0 {
 		t.Fatalf("valid handle flagged: %d", n)
 	}
-	// Concrete refusal through each ReturnsFn (distinct containers keep
-	// the dedupe key distinct).
+	// Concrete refusal through each of set's ReturnsFns (distinct
+	// containers keep the dedupe key distinct). append's are pure's
+	// (pure/go/flex_weak_test.go).
 	weakSetMapReturns([]Value{core.NewAtom("k"), core.NewMap(core.NewOrderedMap()), wm}, r)
 	weakSetListReturns([]Value{core.NewInteger(0), core.NewList([]Value{core.NewInteger(1)}), wl}, r)
-	weakAppendListReturns([]Value{core.NewMap(core.NewOrderedMap()), wl}, r)
-	weakAppendXmlReturns([]Value{core.NewList([]Value{core.NewInteger(1)}), wx}, r)
-	if n := countWeakDiags(r); n != 4 {
-		t.Fatalf("refusals flagged = %d, want 4: %+v", n, r.Check.Diagnostics)
+	if n := countWeakDiags(r); n != 2 {
+		t.Fatalf("refusals flagged = %d, want 2: %+v", n, r.Check.Diagnostics)
 	}
 	// A bare type literal is statically refused too.
 	weakSetMapReturns([]Value{core.NewAtom("k"), core.NewTypeLiteral(TInteger), wm}, r)
-	if n := countWeakDiags(r); n != 5 {
+	if n := countWeakDiags(r); n != 3 {
 		t.Fatalf("type literal not flagged: %d", n)
 	}
 	// A None-typed carrier is provably none (single inhabitant).
 	weakSetMapReturns([]Value{core.NewAtom("k"), NewCarrier(core.TNone), wm}, r)
-	if n := countWeakDiags(r); n != 6 {
+	if n := countWeakDiags(r); n != 4 {
 		t.Fatalf("None carrier not flagged: %d", n)
 	}
 }
 
 // TestWeakHandlersEnforceElemTag pins the runtime d2AdoptTyped wiring
-// in the weak set/append handlers: a tagged weak container refuses a
+// in the weak set handlers: a tagged weak container refuses a
 // non-conforming write with type_error and accepts a conforming one.
+// append's is pure's (pure/go/flex_weak_test.go).
 func TestWeakHandlersEnforceElemTag(t *testing.T) {
 	r := weakReg(t)
 	intLit := core.NewTypeLiteral(TInteger)
@@ -286,11 +253,9 @@ func TestWeakHandlersEnforceElemTag(t *testing.T) {
 
 	wl := core.NewWeakFlexList()
 	wl.SetElemConstraint(intLit)
-	if _, err := appendWeakElemHandler([]Value{core.NewString("x"), wl}, nil, nil, r); err == nil || !strings.Contains(err.Error(), "type_error") {
-		t.Fatalf("list append: non-conforming write accepted: %v", err)
-	}
-	if _, err := appendWeakElemHandler([]Value{core.NewInteger(1), wl}, nil, nil, r); err != nil {
-		t.Fatalf("list append: conforming write refused: %v", err)
+	wd, _ := core.AsWeakFlexList(wl)
+	if refusal := wd.Append(core.NewInteger(1)); refusal != nil {
+		t.Fatalf("seed the list: %v", refusal)
 	}
 	if _, err := setWeakFlexListHandler([]Value{core.NewInteger(0), core.NewString("x"), wl}, nil, nil, r); err == nil || !strings.Contains(err.Error(), "type_error") {
 		t.Fatalf("list set: non-conforming write accepted: %v", err)

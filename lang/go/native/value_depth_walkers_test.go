@@ -308,27 +308,6 @@ func TestWriteAnyDepth(t *testing.T) {
 	}
 }
 
-// xml-text collects an element's text, a level for each child: an element
-// that holds itself is refused, not walked for ever.
-func TestXmlTextDepth(t *testing.T) {
-	r := seam5Reg(t)
-	out, err := textHandler([]Value{xmlAround(core.MaxValueDepth, NewString("hi"))}, nil, nil, r)
-	if err != nil || len(out) != 1 {
-		t.Fatalf("xml-text at the bound = %v, %v", out, err)
-	}
-	if s, _ := AsString(out[0]); s != "hi" {
-		t.Errorf("xml-text at the bound = %q, want hi", s)
-	}
-	for name, v := range map[string]Value{
-		"one past the bound":               xmlAround(core.MaxValueDepth+1, NewString("hi")),
-		"a flex element that holds itself": selfXml(),
-	} {
-		if !refusedWith(func() error { _, err := textHandler([]Value{v}, nil, nil, r); return err }) {
-			t.Errorf("xml-text of %s: want the refusal, counted once", name)
-		}
-	}
-}
-
 // ---- the array words ----
 
 // shape, rank and eachrank read a list down its first elements, and

@@ -26,6 +26,8 @@ var specFiles = []string{
 	"lang/spec/collection.tsv",
 	"lang/spec/compare-restrict.tsv",
 	"lang/spec/compare.tsv",
+	"lang/spec/edge-containers-1.tsv",
+	"lang/spec/edge-containers-4.tsv",
 	"lang/spec/edge-dispatch-2.tsv",
 	"lang/spec/edge-errors-1.tsv",
 	"lang/spec/edge-quote-1.tsv",
@@ -51,6 +53,7 @@ var specFiles = []string{
 	"lang/spec/valof.tsv",
 	"lang/spec/weak-flex.tsv",
 	"lang/spec/word-splice.tsv",
+	"lang/spec/xml.tsv",
 }
 
 // sharedWords are the words these sets give some of their signatures, and
