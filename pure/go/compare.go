@@ -1,4 +1,4 @@
-package native
+package pure
 
 import (
 	check "github.com/boru-lang/boru/check/go"
@@ -30,20 +30,20 @@ import (
 //
 // Algorithms (LtHandler / GtHandler / CmpHandler / TcmpHandler /
 // EqHandler / DeqHandler / CompareValues / MakeDepScalarSig /
-// BetweenHandler) live in eng; this file owns the word names and
-// dispatch wiring.
-var comparisonNatives = []NativeFunc{
+// BetweenHandler) live in the kernel (core/go); this file owns the word
+// names and dispatch wiring.
+var comparisonNatives = []core.NativeFunc{
 	{
 		Name:      "lt",
 		ConstFold: true,
 
-		Signatures: []Signature{
+		Signatures: []core.Signature{
 			core.MakeDepScalarSig("lt", core.DepLT),
 			{
-				Args:      []*Type{TAny, TAny},
-				Impl:      Go(core.LtHandler),
-				Returns:   []*Type{TBoolean},
-				ReturnsFn: check.OrderingReturnsFn(core.LtHandler, TBoolean), BarrierPos: -1,
+				Args:      []*core.Type{core.TAny, core.TAny},
+				Impl:      core.Go(core.LtHandler),
+				Returns:   []*core.Type{core.TBoolean},
+				ReturnsFn: check.OrderingReturnsFn(core.LtHandler, core.TBoolean), BarrierPos: -1,
 			},
 		},
 	},
@@ -51,13 +51,13 @@ var comparisonNatives = []NativeFunc{
 		Name:      "gt",
 		ConstFold: true,
 
-		Signatures: []Signature{
+		Signatures: []core.Signature{
 			core.MakeDepScalarSig("gt", core.DepGT),
 			{
-				Args:      []*Type{TAny, TAny},
-				Impl:      Go(core.GtHandler),
-				Returns:   []*Type{TBoolean},
-				ReturnsFn: check.OrderingReturnsFn(core.GtHandler, TBoolean), BarrierPos: -1,
+				Args:      []*core.Type{core.TAny, core.TAny},
+				Impl:      core.Go(core.GtHandler),
+				Returns:   []*core.Type{core.TBoolean},
+				ReturnsFn: check.OrderingReturnsFn(core.GtHandler, core.TBoolean), BarrierPos: -1,
 			},
 		},
 	},
@@ -65,13 +65,13 @@ var comparisonNatives = []NativeFunc{
 		Name:      "lte",
 		ConstFold: true,
 
-		Signatures: []Signature{
+		Signatures: []core.Signature{
 			core.MakeDepScalarSig("lte", core.DepLTE),
 			{
-				Args:      []*Type{TAny, TAny},
-				Impl:      Go(core.LteHandler),
-				Returns:   []*Type{TBoolean},
-				ReturnsFn: check.OrderingReturnsFn(core.LteHandler, TBoolean), BarrierPos: -1,
+				Args:      []*core.Type{core.TAny, core.TAny},
+				Impl:      core.Go(core.LteHandler),
+				Returns:   []*core.Type{core.TBoolean},
+				ReturnsFn: check.OrderingReturnsFn(core.LteHandler, core.TBoolean), BarrierPos: -1,
 			},
 		},
 	},
@@ -79,13 +79,13 @@ var comparisonNatives = []NativeFunc{
 		Name:      "gte",
 		ConstFold: true,
 
-		Signatures: []Signature{
+		Signatures: []core.Signature{
 			core.MakeDepScalarSig("gte", core.DepGTE),
 			{
-				Args:      []*Type{TAny, TAny},
-				Impl:      Go(core.GteHandler),
-				Returns:   []*Type{TBoolean},
-				ReturnsFn: check.OrderingReturnsFn(core.GteHandler, TBoolean), BarrierPos: -1,
+				Args:      []*core.Type{core.TAny, core.TAny},
+				Impl:      core.Go(core.GteHandler),
+				Returns:   []*core.Type{core.TBoolean},
+				ReturnsFn: check.OrderingReturnsFn(core.GteHandler, core.TBoolean), BarrierPos: -1,
 			},
 		},
 	},
@@ -97,11 +97,11 @@ var comparisonNatives = []NativeFunc{
 		Name:      "cmp",
 		ConstFold: true,
 
-		Signatures: []Signature{{
-			Args:      []*Type{TAny, TAny},
-			Impl:      Go(core.CmpHandler),
-			Returns:   []*Type{TInteger},
-			ReturnsFn: check.OrderingReturnsFn(core.CmpHandler, TInteger), BarrierPos: -1,
+		Signatures: []core.Signature{{
+			Args:      []*core.Type{core.TAny, core.TAny},
+			Impl:      core.Go(core.CmpHandler),
+			Returns:   []*core.Type{core.TInteger},
+			ReturnsFn: check.OrderingReturnsFn(core.CmpHandler, core.TInteger), BarrierPos: -1,
 		}},
 	},
 	{
@@ -113,20 +113,20 @@ var comparisonNatives = []NativeFunc{
 		Name:      "tcmp",
 		ConstFold: true,
 
-		Signatures: []Signature{{
-			Args:    []*Type{TAny, TAny},
-			Impl:    Go(core.TcmpHandler),
-			Returns: []*Type{TInteger}, BarrierPos: -1,
+		Signatures: []core.Signature{{
+			Args:    []*core.Type{core.TAny, core.TAny},
+			Impl:    core.Go(core.TcmpHandler),
+			Returns: []*core.Type{core.TInteger}, BarrierPos: -1,
 		}},
 	},
 	{
 		Name: "between",
 
-		Signatures: []Signature{{
-			Args:       []*Type{TScalar, TScalar, TScalar},
+		Signatures: []core.Signature{{
+			Args:       []*core.Type{core.TScalar, core.TScalar, core.TScalar},
 			TypeArgs:   map[int]bool{2: true},
-			Impl:       Go(core.BetweenHandler, RunInCheck()),
-			Returns:    []*Type{TScalar},
+			Impl:       core.Go(core.BetweenHandler, core.RunInCheck()),
+			Returns:    []*core.Type{core.TScalar},
 			BarrierPos: -1,
 		}},
 	},
@@ -134,30 +134,30 @@ var comparisonNatives = []NativeFunc{
 		Name:      "eq",
 		ConstFold: true,
 
-		Signatures: []Signature{{
-			Args:    []*Type{TAny, TAny},
-			Impl:    Go(core.EqHandler),
-			Returns: []*Type{TBoolean}, BarrierPos: -1,
+		Signatures: []core.Signature{{
+			Args:    []*core.Type{core.TAny, core.TAny},
+			Impl:    core.Go(core.EqHandler),
+			Returns: []*core.Type{core.TBoolean}, BarrierPos: -1,
 		}},
 	},
 	{
 		Name:      "neq",
 		ConstFold: true,
 
-		Signatures: []Signature{{
-			Args:    []*Type{TAny, TAny},
-			Impl:    Go(core.NeqHandler),
-			Returns: []*Type{TBoolean}, BarrierPos: -1,
+		Signatures: []core.Signature{{
+			Args:    []*core.Type{core.TAny, core.TAny},
+			Impl:    core.Go(core.NeqHandler),
+			Returns: []*core.Type{core.TBoolean}, BarrierPos: -1,
 		}},
 	},
 	{
 		Name:      "deq",
 		ConstFold: true,
 
-		Signatures: []Signature{{
-			Args:    []*Type{TAny, TAny},
-			Impl:    Go(core.DeqHandler),
-			Returns: []*Type{TBoolean}, BarrierPos: -1,
+		Signatures: []core.Signature{{
+			Args:    []*core.Type{core.TAny, core.TAny},
+			Impl:    core.Go(core.DeqHandler),
+			Returns: []*core.Type{core.TBoolean}, BarrierPos: -1,
 		}},
 	},
 }

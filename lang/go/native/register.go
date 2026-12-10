@@ -3,6 +3,7 @@ package native
 import (
 	basic "github.com/boru-lang/boru/basic/go"
 	"github.com/boru-lang/boru/basic/go/content"
+	pure "github.com/boru-lang/boru/pure/go"
 )
 
 // Register installs every built-in word on the given registry: each of the
@@ -62,9 +63,9 @@ func langSets() []func(*Registry) error {
 		nativeSet("lang/inspect", inspectNatives),
 		basic.InstallStack,
 		installMath,
-		nativeSet("lang/boolean", booleanNatives),
+		pure.InstallBoolean,
 		// Bitwise operators (band, bor, …) moved to the boru:bin-util module.
-		nativeSet("lang/comparison", comparisonNatives),
+		pure.InstallComparison,
 		nativeSet("lang/storage", storageNatives),
 		basic.InstallDefinitions,
 		// unpack: map/record destructuring into local bindings.

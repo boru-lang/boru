@@ -11,7 +11,9 @@ cmd/go	0	0
 core/go	0	0
 lang/go	0	0
 parser/go	0	0
+pure/go	0	0
 test/go	0	0
+tools/puritygate	0	0
 tools/vetcopies	0	0
 test/solardemo	0	0
 test/specfix	0	0

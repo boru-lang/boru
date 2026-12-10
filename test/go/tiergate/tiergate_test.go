@@ -1,15 +1,16 @@
 // tiergate_test.go holds the lower tiers' linking
 // (design/CLI-BASE-LAYER.0.md §3.4, §3.6): a host built on the kernel, the
-// parser and basic's words links no network code, so its binary is
-// statically linked even with cgo on. A tool built on them is one file to
-// copy, with no C library to match on the machine it is copied to.
+// parser, basic's words and the pure words links no network code, so its
+// binary is statically linked even with cgo on. A tool built on them is
+// one file to copy, with no C library to match on the machine it is
+// copied to. It is part 4 of the purity gate (§3.3; `make purity-gate`).
 //
 // Each tier is a small program under testdata (a directory the go tool's
 // `./...` leaves alone): tier0 is the kernel and the parser, tier1 adds
-// basic's words, and withcontent adds basic's content types, whose
-// structured scalars validate what they hold with net, net/mail and
-// net/url. withcontent is the gate's negative half: it shows the gate sees
-// the network code it is there to keep out.
+// basic's words, tier2 adds the pure words, and withcontent adds basic's
+// content types to tier1, whose structured scalars validate what they
+// hold with net, net/mail and net/url. withcontent is the gate's negative
+// half: it shows the gate sees the network code it is there to keep out.
 //
 // Two checks, the first on every platform and the second where the
 // binary is ELF:
@@ -24,7 +25,7 @@
 //   - On Linux the tier is built with cgo on and its binary must have no
 //     program interpreter (PT_INTERP) and need no shared library
 //     (DT_NEEDED). It runs a program, too, to show the static binary
-//     works.
+//     works, and holds tier2 to within 3 MB of tier1 (§3.8).
 //
 // If it fails on a package you changed: the static tiers must not import
 // net, or a package that does. A word that needs the network belongs in
@@ -47,6 +48,7 @@ import (
 	content "github.com/boru-lang/boru/basic/go/content"
 	core "github.com/boru-lang/boru/core/go"
 	parser "github.com/boru-lang/boru/parser/go"
+	pure "github.com/boru-lang/boru/pure/go"
 )
 
 // The packages the tier programs import, linked into this test binary
@@ -60,6 +62,7 @@ var (
 	_ = parser.Parse
 	_ = basic.Register
 	_ = content.Install
+	_ = pure.Register
 )
 
 // tier is one program the gate builds.
@@ -72,8 +75,13 @@ type tier struct {
 var tiers = []tier{
 	{"tier0", true, `greet "world"`},
 	{"tier1", true, `if true [greet "world"] ["no"]`},
+	{"tier2", true, `if ((1 lt 2) and ("b" gt "a")) [greet "world"] ["no"]`},
 	{"withcontent", false, `if true [greet "world"] ["no"]`},
 }
+
+// tier2Room is how much larger than tier1 the tier-2 binary may be
+// (design/CLI-BASE-LAYER.0.md §3.8): 3 MB.
+const tier2Room = 3 << 20
 
 // netPackages are what makes a binary dynamically linked when cgo is on:
 // net's resolver is built with cgo then (on Linux and the BSDs), and
@@ -206,6 +214,7 @@ func TestTierBinaryIsStatic(t *testing.T) {
 		t.Fatalf("go env CC GOARCH GOHOSTARCH: got %q", env)
 	}
 	cc, goarch, hostarch := env[0], env[1], env[2]
+	sizes := map[string]int64{}
 	for _, tr := range tiers {
 		t.Run(tr.dir, func(t *testing.T) {
 			if !tr.static {
@@ -221,6 +230,9 @@ func TestTierBinaryIsStatic(t *testing.T) {
 			tierSource(t, tr.dir)
 			bin := filepath.Join(t.TempDir(), tr.dir)
 			goTool(t, "", "build", "-o", bin, "./testdata/"+tr.dir)
+			if fi, err := os.Stat(bin); err == nil {
+				sizes[tr.dir] = fi.Size()
+			}
 			interp, needed := dynamicLinking(t, bin)
 			switch {
 			case tr.static && (interp != "" || len(needed) > 0):
@@ -237,6 +249,11 @@ func TestTierBinaryIsStatic(t *testing.T) {
 				t.Errorf("%s answers %q, want %q", tr.dir, got, want)
 			}
 		})
+	}
+	if t1, t2 := sizes["tier1"], sizes["tier2"]; t1 == 0 || t2 == 0 {
+		t.Errorf("tier1 is %d bytes and tier2 %d: both must build for the gate to compare them", t1, t2)
+	} else if t2-t1 > tier2Room {
+		t.Errorf("tier2 is %d bytes, %d more than tier1's %d; a tier-2 host is within %d of tier 1 (design/CLI-BASE-LAYER.0.md §3.8)", t2, t2-t1, t1, tier2Room)
 	}
 }
 

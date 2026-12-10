@@ -3,9 +3,9 @@ package core
 // This file owns the algorithms behind the type-level connective
 // words (tor / tand) and the helper TandValues which is reused by
 // lang's typed-all reduction. The matching word registrations now
-// live in lang/go/engine/native_boolean.go (not/and/or) and
-// lang/go/engine/native_type.go (tor/tand) — eng exposes only the
-// algorithm primitives.
+// live in pure/go/boolean.go (not/and/or) and
+// lang/go/native/native_type.go (tor/tand) — the kernel exposes only
+// the algorithm primitives.
 //
 // tor / tand operate on *Type-shaped values:
 //

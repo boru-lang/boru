@@ -7,6 +7,7 @@ require (
 	github.com/boru-lang/boru/core/go v0.0.0
 	github.com/boru-lang/boru/lang/go v0.0.0
 	github.com/boru-lang/boru/parser/go v0.0.0
+	github.com/boru-lang/boru/pure/go v0.0.0
 	github.com/boru-lang/boru/test/specfix v0.0.0
 )
 
@@ -62,6 +63,8 @@ replace github.com/boru-lang/boru/basic/go => ../../basic/go
 replace github.com/boru-lang/boru/lang/go => ../../lang/go
 
 replace github.com/boru-lang/boru/parser/go => ../../parser/go
+
+replace github.com/boru-lang/boru/pure/go => ../../pure/go
 
 replace github.com/boru-lang/boru/test/specfix => ../specfix
 

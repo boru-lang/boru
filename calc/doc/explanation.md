@@ -59,8 +59,8 @@ in eng. Why bother exporting handlers if the words don't exist?
 Because the **handler is the algorithm** and the **registration
 is the language design**. Lang and calc both want a `lt` word
 that compares two values, but they might want different
-signatures or different dispatch boundaries. Lang's `lt` in
-`lang/go/native/native_compare.go` registers two overloads — one
+signatures or different dispatch boundaries. Lang's `lt` (from
+`pure/go/compare.go`) registers two overloads — one
 that builds a DepScalar refinement (`Integer lt 10`), another
 that does ordinary comparison. A host that didn't want the
 DepScalar overload would register only the second.

@@ -214,8 +214,8 @@ end
 "core/go depends on no sibling — the chain's base" Test.test end
 [(deps-of "check-go") ["core-go"] Assert.equal]
 "check/go depends on core/go" Test.test end
-[(deps-of "lang-go") ["basic-go" "check-go" "core-go" "parser-go"] Assert.equal]
-"lang/go depends on the four modules below it" Test.test end
+[(deps-of "lang-go") ["basic-go" "check-go" "core-go" "parser-go" "pure-go"] Assert.equal]
+"lang/go depends on the five modules below it" Test.test end
 [((by-key "compiler-go") is None) true Assert.equal]
 "compiler/go is no longer a workspace member — the compiler lane was removed"
 Test.test end
@@ -227,6 +227,9 @@ Test.test end
 Test.test end
 [(deps-of "basic-go") ["core-go" "parser-go"] Assert.equal]
 "basic/go depends on core and parser alone — not check, not compiler (ADR-013)"
+Test.test end
+[(deps-of "pure-go") ["check-go" "core-go" "parser-go"] Assert.equal]
+"pure/go depends on the kernel alone — core, parser and check (ADR-017)"
 Test.test end
 
 # The question that started this: a package is not a module. eng/go/parser

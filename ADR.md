@@ -287,6 +287,9 @@ kernel machinery. It depends on the pieces it uses and nothing else, and
 > `parser`. Core-typed primitives moved down, two pass drivers became S1
 > slots. [BASIC-CHECK-CUT.0.md](design/legacy/BASIC-CHECK-CUT.0.ignore)
 
+> **Amendment (2026-12-10).** `pure` is a second component below `lang`,
+> beside `basic`, on the kernel alone (ADR-017).
+
 ---
 
 ## ADR-014 — Tabnas parser defects are fixed upstream, never worked around {#adr-014}
@@ -350,3 +353,18 @@ callback compile and refused a two-input one — turned up during unrelated
 work, having survived unrecorded because it read as a coverage limit
 rather than a semantic exception. Live divergences are tracked as
 [NUR100](design/NUR-ARCHIVE.0.md#nur100).
+
+---
+
+## ADR-017 — `pure` modules have no side effects {#adr-017}
+
+**Status:** Accepted · **Date:** 2026-12-10
+
+A word in a module under `pure/` computes from its arguments and the
+engine's state, and changes nothing else: no file, environment, clock,
+randomness, socket, process, terminal or stream, and no state shared
+across the Go process. There are no exemptions: a set that cannot keep
+the rule is a `praxis` set. `make purity-gate` holds every module under
+`pure/` to it on every pull request — requirements, imports and their
+closure, an analyser over calls and package-level writes, and static
+tier binaries. [CLI-BASE-LAYER.0.md §3.3](design/CLI-BASE-LAYER.0.md)

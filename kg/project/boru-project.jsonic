@@ -561,6 +561,7 @@
     { key: "cmd-go", type: "SoftwareModule", label: "cmd/go module" }
     { key: "lang-go", type: "SoftwareModule", label: "lang/go module" }
     { key: "basic-go", type: "SoftwareModule", label: "basic/go module" }
+    { key: "pure-go", type: "SoftwareModule", label: "pure/go module" }
     { key: "core-go", type: "SoftwareModule", label: "core/go module" }
     { key: "check-go", type: "SoftwareModule", label: "check/go module" }
     { key: "calc-go", type: "SoftwareModule", label: "calc/go module" }
@@ -595,6 +596,7 @@
     { key: "core-readme", type: "Document", label: "core/go/README.md" }
     { key: "parser-readme", type: "Document", label: "parser/go/README.md" }
     { key: "basic-readme", type: "Document", label: "basic/go/README.md" }
+    { key: "pure-readme", type: "Document", label: "pure/go/README.md" }
     { key: "check-readme", type: "Document", label: "check/go/README.md" }
     { key: "lang-readme", type: "Document", label: "lang/go/README.md" }
     { key: "cmd-readme", type: "Document", label: "cmd/go/README.md" }
@@ -861,6 +863,11 @@
       object: { kind: "entity", entity: "basic-go" }
       evidence: [{ source: "src:readme", locator: "Use boru from Go",
         quote: "[`basic`](basic/go/README.md) | definitions, functions, generics, the control and stack words" }]
+      confidence: 0.95 }
+    { subject: "pure-readme", predicate: "supports"
+      object: { kind: "entity", entity: "pure-go" }
+      evidence: [{ source: "src:readme", locator: "Use boru from Go",
+        quote: "[`pure`](pure/go/README.md) | the pure words, which compute and change nothing" }]
       confidence: 0.95 }
     { subject: "check-readme", predicate: "supports"
       object: { kind: "entity", entity: "check-go" }
@@ -1177,6 +1184,11 @@
       object: { kind: "entity", entity: "basic-go" }
       evidence: [{ source: "src:cli-base-layer", locator: "3.6 What moves where",
         quote: "**Content types move to their own package and set**" }]
+      confidence: 0.95 }
+    { subject: "cli-base-layer", predicate: "supports"
+      object: { kind: "entity", entity: "pure-go" }
+      evidence: [{ source: "src:cli-base-layer", locator: "3.6 What moves where",
+        quote: "Done for `pure`, slice 1. The module `pure/go` holds the Boolean and" }]
       confidence: 0.95 }
     { subject: "cli-base-layer", predicate: "supports"
       object: { kind: "entity", entity: "cmd-go" }

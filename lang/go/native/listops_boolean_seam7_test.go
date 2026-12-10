@@ -5,8 +5,9 @@ import (
 	"testing"
 )
 
-// Seam-7 coverage for listops.go (push/pop/unshift/shift, plain + flex) and
-// native_boolean.go edge arms (design/TEST-SEAMS.10.md).
+// Seam-7 coverage for listops.go (push/pop/unshift/shift, plain + flex)
+// (design/TEST-SEAMS.10.md). The Boolean words' edge arms moved with them
+// to pure/go (boolean_test.go).
 
 func TestB3PushUnshiftAdoptError(t *testing.T) {
 	r := seam5Reg(t)
@@ -64,42 +65,5 @@ func TestB3FlexAdoptError(t *testing.T) {
 	if _, err := unshiftFlexHandler([]Value{badElem, NewFlexList([]Value{NewInteger(1)})}, nil, nil, r); err == nil ||
 		!strings.Contains(err.Error(), "unshift") {
 		t.Fatalf("unshiftFlex: expected AdoptIntoFlex error, got %v", err)
-	}
-}
-
-func TestB3BooleanNonConcrete(t *testing.T) {
-	// anyHandler: non-concrete -> false (OR identity).
-	out, err := anyHandler([]Value{NewTypeLiteral(TList)}, nil, nil, nil)
-	if err != nil || len(out) != 1 {
-		t.Fatalf("any: unexpected %v / %v", out, err)
-	}
-	if b, _ := AsBoolean(out[0]); b {
-		t.Fatalf("any(non-concrete) must be false, got %v", out[0])
-	}
-	// allHandler: non-concrete -> true (AND identity).
-	out2, err := allHandler([]Value{NewTypeLiteral(TList)}, nil, nil, nil)
-	if err != nil || len(out2) != 1 {
-		t.Fatalf("all: unexpected %v / %v", out2, err)
-	}
-	if b, _ := AsBoolean(out2[0]); !b {
-		t.Fatalf("all(non-concrete) must be true, got %v", out2[0])
-	}
-	// Positive pair: concrete lists reduce as expected.
-	pos, _ := anyHandler([]Value{NewList([]Value{NewBoolean(false), NewBoolean(true)})}, nil, nil, nil)
-	if b, _ := AsBoolean(pos[0]); !b {
-		t.Fatalf("any([false true]) must be true")
-	}
-}
-
-func TestB3OperandJoinArity(t *testing.T) {
-	// operandJoinReturns with != 2 args -> Any carrier fallback.
-	got := operandJoinReturns([]Value{NewInteger(1)}, nil)
-	if len(got) != 1 || !got[0].Parent().ConformsTo(TAny) {
-		t.Fatalf("operandJoin arity!=2 must yield an Any carrier, got %v", got)
-	}
-	// Positive pair: two operands join their carriers.
-	got2 := operandJoinReturns([]Value{NewInteger(1), NewString("x")}, nil)
-	if len(got2) != 1 {
-		t.Fatalf("operandJoin(2) must yield one carrier, got %v", got2)
 	}
 }

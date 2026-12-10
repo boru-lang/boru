@@ -1,0 +1,10 @@
+# The purity gate's family list (design/CLI-BASE-LAYER.0.md §3.3, part 1;
+# tools/puritygate/requirements.go). A family module under pure/ — the
+# formats, the query languages, the struct utilities — may require, besides
+# the kernel's own third-party modules, the modules its row names here, and
+# its packages may import theirs. One row per family:
+#
+#   <module directory><TAB><module path>,<module path>…
+#
+# A module with no row adds no third-party module: pure/go has none. A row
+# for a directory that is no module under pure/ fails the gate.

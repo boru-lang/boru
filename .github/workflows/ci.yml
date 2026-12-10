@@ -86,6 +86,16 @@ jobs:
       - uses: ./.github/actions/setup
       - run: scripts/ci-steps.sh vet-copies
 
+  # The purity gate (design/CLI-BASE-LAYER.0.md §3.3): every module under
+  # pure/ computes and changes nothing — its requirements, its imports and
+  # their closure, the calls analyser, and the tier programs built static.
+  purity-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: scripts/ci-steps.sh purity-gate
+
   # The module suites, three ways: the small modules together; lang/go
   # split into its root package and the rest; cmd/go with test/go's
   # non-corpus packages.

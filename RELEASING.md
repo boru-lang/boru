@@ -8,7 +8,7 @@ go install github.com/boru-lang/boru/cmd/go/boru@latest
 
 ## How the modules fit together
 
-This repo is a **multi-module** monorepo. Six modules are published:
+This repo is a **multi-module** monorepo. Seven modules are published:
 
 | Module | Path | Depends on |
 |---|---|---|
@@ -16,7 +16,8 @@ This repo is a **multi-module** monorepo. Six modules are published:
 | parser | `github.com/boru-lang/boru/parser/go` | core/go |
 | check pass | `github.com/boru-lang/boru/check/go` | core/go |
 | base layer | `github.com/boru-lang/boru/basic/go` | core/go, parser/go |
-| language | `github.com/boru-lang/boru/lang/go` | core/go, check/go, parser/go, basic/go |
+| pure words | `github.com/boru-lang/boru/pure/go` | core/go, check/go (parser/go for its tests) |
+| language | `github.com/boru-lang/boru/lang/go` | core/go, check/go, parser/go, basic/go, pure/go |
 | CLI | `github.com/boru-lang/boru/cmd/go` | lang/go (and the pieces below it) |
 
 `calc/go`, `wpg`, `test/go`, `test/specfix`, `test/solardemo` and
@@ -64,7 +65,7 @@ gh workflow run release.yml -f dry-run=false   # the release
    below). To release something newer, run the daily build on `main` first
    (`gh workflow run daily.yml`) and release once it is green.
 2. **The release** (`scripts/release.sh`), on a work branch at that commit. For
-   `core/go` → `parser/go` → `check/go` → `basic/go` → `lang/go` → `cmd/go`, in
+   `core/go` → `parser/go` → `check/go` → `basic/go` → `pure/go` → `lang/go` → `cmd/go`, in
    dependency order, it bumps the module's patch from its latest `<module>/vX.Y.Z`
    tag (or `v0.0.1` for a first release), strips the local `replace` directives, pins
    the sibling `require`s to the versions being released, runs `go mod tidy`, commits,

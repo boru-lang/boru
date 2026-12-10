@@ -403,6 +403,19 @@ tier 1 with cgo on, reads their ELF headers and runs them, and holds a
 binary with the content types to dynamic linking, so the gate is seen
 to see what it keeps out.
 
+Done for `pure`, slice 1. The module `pure/go` holds the Boolean and
+comparison words as two sets (`InstallBoolean`, `pure/boolean`;
+`InstallComparison`, `pure/comparison`; `pure.Register` installs both),
+which `lang` lists where its own two were; `boru:logic-util` builds its
+connectives with `pure.BooleanConnective`, and no `native` alias was
+needed. Each set installs alone and passes the rows of its corpus files
+that use only the kernel's words and its own. The gate of §3.3 is
+`tools/puritygate` (`make purity-gate`, a CI job, a commit-gate lane),
+and ADR-017 states the rule. `test/go/tiergate` adds the tier-2 program:
+built with cgo on it is static, 10.3 MB (7.0 stripped) against tier 1's
+9.9 (6.7), and it starts in 4.1–4.5 ms as tier 1 does (an empty Go
+program 1.5–1.6 ms).
+
 Three things stand in the way, all inside `lang/go/native`:
 
 - **It is one package** — 115 of its 125 files depend on its alias
@@ -1027,7 +1040,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | | Change | Done when |
 |---|---|---|
 | `basic-sets` | `basic` as sets; content types in their own package (done: four sets of words, and the content types the package `basic/go/content` with a set of their own; `test/go/tiergate` holds tiers 0 and 1 static) | a tier-1 binary is static with cgo on |
-| `pure` | `pure/go`, cut by slices behind `native` aliases; the five list words on values. The first slice carries the purity gate, the ADR-013 amendment and the purity ADR (ruling 12) | §3.8 |
+| `pure` | `pure/go`, cut by slices behind `native` aliases; the five list words on values. The first slice carries the purity gate, the ADR-013 amendment and the purity ADR (ruling 12). In slices: the Boolean and comparison sets, with the gate, the tier-2 program, ADR-017 and the amendment (done) | §3.8 |
 | `pure-format`, `pure-query`, `pure-struct` | The three effect-free families as modules | each passes the gate; `lang.New()` unchanged |
 | `praxis` | `praxis/go`, cut by slices; the capability implementations and `policy` move with it | `lang.New()` unchanged by the signature comparison and the corpus |
 | `praxis-sqlite`, `praxis-sdk` | The two heavy families as modules; the SQLite store opened on first use | a host without them links neither; `lang.New()` unchanged |

@@ -391,8 +391,8 @@ precisely (`foldOrJoin` folds statically decided selections, otherwise
 the join of the operand types), so static analysis never degrades to
 `Any`.
 
-**Evidence:** `lang/go/native/native_boolean.go` — `andHandler` /
-`orHandler` (operand return) vs `notHandler` / `boolBinaryNative` /
+**Evidence:** `pure/go/boolean.go` — `andHandler` /
+`orHandler` (operand return) vs `notHandler` / `BooleanConnective` /
 `anyHandler` / `allHandler` (strict), and `foldOrJoin`. REFERENCE.md
 §Boolean ("**`and` / `or` return an operand, not a coerced boolean.**").
 `design/TRUTHINESS.0.md` §"The connectives" — short-circuiting,

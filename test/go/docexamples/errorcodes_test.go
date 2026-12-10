@@ -78,13 +78,15 @@ import (
 // since the ADR-013 layering split; `core/go` carries the kernel sites that
 // moved with the interpreter-core cut (design/legacy/ENG-FOUR-PIECE.0.ignore Stage 4);
 // `parser/go` carries the syntax sites (float_overflow, integer_overflow,
-// syntax_error …) that moved with the parser cut.
+// syntax_error …) that moved with the parser cut; `pure/go` carries the
+// pure words (design/CLI-BASE-LAYER.0.md §3.6), whose refusals are the
+// kernel's today and whose later slices bring sites of their own.
 //
 // This list is COUPLED TO THE MODULE LAYOUT. Extracting a module without
 // adding it here does not fail at the extraction — it fails later as
 // "registered but attached by no site", which is how the parser cut was
 // caught (float_overflow, minted in parse.go, fell out of every root).
-var codeSourceRoots = []string{"core/go", "check/go", "parser/go", "basic/go", "lang/go"}
+var codeSourceRoots = []string{"core/go", "check/go", "parser/go", "basic/go", "pure/go", "lang/go"}
 
 // codeMintPatterns match every shape that ATTACHES an error code to an
 // error or a diagnostic. Capture group 1 is the code.
