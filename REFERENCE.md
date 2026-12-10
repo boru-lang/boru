@@ -302,10 +302,11 @@ arriving at a paren:
 ### String escapes
 
 One escape vocabulary for every string form — `"…"`, `'…'` and a backtick
-template: `\n` `\t` `\r` `\b` `\f` `\v`; `\xHH` (two hex digits);
-`\uHHHH` (four hex digits — a surrogate pair split across two such escapes
-is one code point); `\u{H…}` (1–6 hex digits, up to `10FFFF`); any other
-character after `\` is that character (`\\`, `\"`, `` \` ``, `\$`, `\z`).
+template: `\n` `\t` `\r` `\b` `\f` `\v`; `\xHH` (two hex digits: the
+character U+00HH, so `\xe9` is `é`); `\uHHHH` (four hex digits — a
+surrogate pair split across two such escapes is one code point);
+`\u{H…}` (1–6 hex digits, up to `10FFFF`); any other character after `\`
+is that character (`\\`, `\"`, `` \` ``, `\$`, `\z`).
 A malformed `\x` / `\u` escape is a syntax error in every form, naming the
 escape (`invalid ascii escape: \xZZ`). In a template, use `\$` for a
 literal `${`. An empty hole (`${}`, `${ }`) holds no expression and

@@ -104,13 +104,17 @@ Box<>	Box<>	-
 # channel, so it keeps the literal reading — recorded, not silent).
 # The \\b / \\f / \\v control characters read alike in the three forms
 # too; canon spells each as \\u00XX (NUR531), which a TSV line can hold.
-`a\\x41b`	'aAb'	two-hex-digit byte, newly live in a template (NUR026)
+`a\\x41b`	'aAb'	two hex digits, newly live in a template (NUR026)
 `a\\u0041b`	'aAb'	four-hex-digit rune, newly live (NUR026)
 `a\\0b`	'a0b'	\\0 is the digit, exactly as in a quoted string (NUR026)
 `a\\bb\\fc\\vd`	'a\\u0008b\\u000cc\\u000bd'	\\b \\f \\v in a template; canon spells each as \\u00XX (NUR531)
 "a\\bb\\fc\\vd"	'a\\u0008b\\u000cc\\u000bd'	the same in a double-quoted string
 'a\\bb\\fc\\vd'	'a\\u0008b\\u000cc\\u000bd'	and in a single-quoted one
 `a\\x1bb`	'a\\u001bb'	ESC: canon writes the escape the parser reads, not the byte (NUR531)
+`a\\xe9b`	'aéb'	\\xHH is the character U+00HH in a template, from \\x80 up too, not the byte (NUR558)
+"a\\xe9b"	'aéb'	as in a double-quoted string
+'a\\xe9b'	'aéb'	and in a single-quoted one
+`\\x80\\xff`	'\\u0080ÿ'	U+0080, a C1 control, which canon escapes, and U+00FF
 `a\\xZZb`	ERR [boru/syntax_error]: invalid ascii escape: \\xZZ	a MALFORMED \\x is refused in a template as in a quoted string (NUR026)
 [inf -inf nan]	[inf -inf nan]	-
 0x10	16	-
