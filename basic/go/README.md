@@ -56,6 +56,8 @@ has those.
 ## Status
 
 The module is at major version zero, and a release may change its API.
-It needs Go 1.27 or newer.
+It needs Go 1.27 or newer. It answers a program the same way on 32-bit
+platforms as on 64-bit ones: CI runs its tests as linux/386 binaries as
+well, and builds them for linux/arm.
 
 MIT licensed; see [LICENSE](https://github.com/boru-lang/boru/blob/main/LICENSE).

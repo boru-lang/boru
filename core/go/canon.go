@@ -968,7 +968,7 @@ func (w *render) canonFnDef(fd FnDefInfo) string {
 func canonWordModifiers(w WordInfo) string {
 	var b strings.Builder
 	if w.ArgCount >= 0 {
-		b.WriteString(strconv.Itoa(w.ArgCount))
+		b.WriteString(strconv.FormatInt(w.ArgCount, 10))
 	}
 	switch {
 	case w.ForceForward:

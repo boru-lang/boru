@@ -83,7 +83,7 @@ func flattenStamped(form *StackForm) ([]core.Value, map[string]bool) {
 		case Call:
 			// stack-only invocation: the engine reaches the Word
 			// with all args already on the stack below it.
-			w := core.NewWordModified(o.Name, o.Arity, true, false)
+			w := core.NewWordModified(o.Name, int64(o.Arity), true, false)
 			out = append(out, w)
 			// A statement end after every call PARKS a Function-valued
 			// result: re-encountered at the pointer, an unquoted fn value

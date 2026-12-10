@@ -34,15 +34,21 @@ var fsTypeNames = map[int64]string{
 	0x73717368: "squashfs",
 }
 
+// statfsInt widens a statfs(2) field to an int64. The fields' Go types
+// differ by architecture — int64 on amd64 and arm64, int32 on 386 and
+// arm, uint32 on s390x — so the one conversion is spelled over all of
+// them.
+func statfsInt[T ~int32 | ~int64 | ~uint32](v T) int64 { return int64(v) }
+
 func osStatfs(path string) (FsInfo, error) {
 	var st unix.Statfs_t
 	if err := statfsFn(path, &st); err != nil {
 		return FsInfo{}, &os.PathError{Op: "statfs", Path: path, Err: err}
 	}
-	bsize := st.Bsize
-	name, ok := fsTypeNames[st.Type]
+	bsize := statfsInt(st.Bsize)
+	name, ok := fsTypeNames[statfsInt(st.Type)]
 	if !ok {
-		name = hexMagic(st.Type)
+		name = hexMagic(statfsInt(st.Type))
 	}
 	return FsInfo{
 		TotalBytes: st.Blocks * uint64(bsize),

@@ -155,9 +155,13 @@ func (tensorFormatBehavior) Format(v native.Value) string {
 // dense array, so a 3x3 Matrix sizes to 9 and a length-5 Vector to 5.
 // This satisfies the kernel's core.Sizer capability, which SizeOf (the
 // `size` word) consults.
-func (tensorFormatBehavior) Size(v native.Value) int {
-	return len(AsTensor(v).Data)
+func (tensorFormatBehavior) Size(v native.Value) int64 {
+	return int64(len(AsTensor(v).Data))
 }
+
+// A Size that drifted from core.Sizer's signature would leave a tensor
+// without a size; this makes it a build error.
+var _ core.Sizer = tensorFormatBehavior{}
 
 // tensorKindName names the tensor kind a type belongs to — by
 // walking the parent chain for the kind names, so it needs no access

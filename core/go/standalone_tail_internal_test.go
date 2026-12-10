@@ -27,7 +27,7 @@ func TestSizeOfArms(t *testing.T) {
 	cases := []struct {
 		name string
 		v    Value
-		want int
+		want int64
 	}{
 		{"string", NewString("abcd"), 4},
 		{"boolean-true", NewBoolean(true), 1},

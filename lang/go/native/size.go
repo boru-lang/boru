@@ -8,7 +8,7 @@ import (
 // natives.go. It reports the natural size of any value through the
 // kernel's Sizer behaviour — see core.SizeOf for the per-type rules.
 func sizeHandler(args []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
-	return []Value{NewInteger(int64(SizeOf(args[0])))}, nil
+	return []Value{NewInteger(SizeOf(args[0]))}, nil
 }
 
 // sizeReturns folds `size` over a CONCRETE list or map to its statically-known

@@ -46,7 +46,9 @@ registry to a result, and `go test` runs it.
 ## Status
 
 The module is at major version zero, and a release may change its API.
-It needs Go 1.27 or newer. Its grammar is built on the
+It needs Go 1.27 or newer. It reads a program the same way on 32-bit
+platforms as on 64-bit ones: CI runs its tests as linux/386 binaries as
+well, and builds them for linux/arm. Its grammar is built on the
 [tabnas](https://github.com/tabnas) parser family; the language is
 documented in the repository's
 [tutorial](https://github.com/boru-lang/boru/blob/main/TUTORIAL.md) and

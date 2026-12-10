@@ -449,7 +449,7 @@ func IsRefinePrefab(v Value) bool {
 // so external/user types always sort after every positional kernel
 // type in the same branch. Types with no recognised root (or rooted
 // directly at Any/None/Never) fall back to the parent's Rank.
-func externalBandFor(parent *Type) int {
+func externalBandFor(parent *Type) int64 {
 	if parent == nil {
 		return 0
 	}
@@ -690,7 +690,7 @@ type builtinDecl struct {
 	FixedID    int
 	IsInternal bool   // true for Word/__XX runtime markers
 	Alias      string // optional friendly short name for ExpandShortName (e.g. "Paren" → Word/__OP)
-	Rank       int    // unified lattice rank — see builtinDecls
+	Rank       int64  // unified lattice rank — see builtinDecls
 }
 
 // builtinDecls lists every builtin type. Parent-first ordering is
@@ -712,8 +712,9 @@ type builtinDecl struct {
 //
 // User types (MintType) and external builtins (RegisterType)
 // do not get a positional slot — they inherit the parent's Rank, and
-// compareTypes breaks the resulting ties by name/id. Max rank ≈ 6e10,
-// far under the int64 ceiling.
+// compareTypes breaks the resulting ties by name/id. Max rank ≈ 6e10:
+// past a 32-bit int, which is why Rank is an int64, and far under its
+// ceiling.
 var builtinDecls = []builtinDecl{
 	// Roots. Any/None/Never are childless degenerate roots packed into
 	// the first 1e10 Rank band; the five structural roots take a 1e10

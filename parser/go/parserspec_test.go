@@ -506,7 +506,7 @@ func renderShapeValue(v core.Value) string {
 			b.WriteString(",w={name=")
 			b.WriteString(strconv.Quote(w.Name))
 			b.WriteString(",argc=")
-			b.WriteString(strconv.Itoa(w.ArgCount))
+			b.WriteString(strconv.FormatInt(w.ArgCount, 10))
 			b.WriteString(",stack=")
 			b.WriteByte(shapeBit(w.ForceStack))
 			b.WriteString(",forward=")

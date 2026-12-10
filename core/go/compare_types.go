@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"sort"
 	"strings"
 )
@@ -24,7 +25,7 @@ func compareTypes(a, b *Type) int {
 	if a == b {
 		return 0
 	}
-	if c := cmpInt(rankOf(a), rankOf(b)); c != 0 {
+	if c := cmp.Compare(rankOf(a), rankOf(b)); c != 0 {
 		return c
 	}
 	if c := cmpInt(typeDepth(a), typeDepth(b)); c != 0 {
@@ -40,7 +41,7 @@ func compareTypes(a, b *Type) int {
 // RegisterType all set Rank at creation, so this normally
 // returns t.Rank directly; the parent-chain walk is a fallback for a
 // *Type assembled without one (chiefly in tests).
-func rankOf(t *Type) int {
+func rankOf(t *Type) int64 {
 	for ; t != nil; t = t.Parent() {
 		if t.Rank() != 0 {
 			return t.Rank()

@@ -284,6 +284,17 @@ jobs:
       - uses: ./.github/actions/setup
       - run: scripts/ci-steps.sh race-gates
 
+  # The kernel's modules on 32-bit platforms (make test-32bit): their tests
+  # built for linux/386 and linux/arm, and run as linux/386 binaries, which
+  # the runner runs as they are. An int of 32 bits is where a program would
+  # answer differently on one platform than on another.
+  test-32bit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: scripts/ci-steps.sh test-32bit
+
   # The current compiler beside the modules' own Go line in `checks`: a new
   # Go release adds deprecation checks (reflect.Ptr for reflect.Pointer was
   # one) that the minimum line cannot see — while the two are the same

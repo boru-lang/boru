@@ -226,7 +226,7 @@ func matchSignatureOn(h any, sigs []Signature, stack []Value, modifiers WordInfo
 	for i := range sigs {
 		sig := &sigs[i]
 
-		if modifiers.ArgCount >= 0 && sig.TotalArgs() != modifiers.ArgCount {
+		if modifiers.ArgCount >= 0 && int64(sig.TotalArgs()) != modifiers.ArgCount {
 			continue
 		}
 

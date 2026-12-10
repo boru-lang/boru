@@ -167,9 +167,13 @@ func (BytesBehavior) Compare(a, b Value) (int, error) {
 
 // Size reports the byte length (the Sizer capability) so the generic
 // `size` word works on Bytes with no dedicated word.
-func (BytesBehavior) Size(v Value) int {
+func (BytesBehavior) Size(v Value) int64 {
 	if b, ok := AsBytes(v); ok {
-		return len(b)
+		return int64(len(b))
 	}
 	return 0
 }
+
+// A Size that drifted from core.Sizer's signature would leave Bytes
+// without a size; this makes it a build error.
+var _ core.Sizer = BytesBehavior{}

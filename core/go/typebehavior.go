@@ -187,9 +187,11 @@ type Walker interface {
 // report a natural size — the length of a dominant collection (a
 // List's elements, a Map's keys, a Pathon's segments, an Object's
 // fields), a number's floored magnitude, a string's length. SizeOf
-// consults it; a type with no Sizer in its lattice sizes to 0.
+// consults it; a type with no Sizer in its lattice sizes to 0. A size
+// is an Integer, the same on every platform, so it is an int64 where
+// an int may have 32 bits.
 type Sizer interface {
-	Size(v Value) int
+	Size(v Value) int64
 }
 
 // ConstBakeable is an optional capability interface for extension-backed
