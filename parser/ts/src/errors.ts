@@ -14,7 +14,7 @@ import { JsonicError } from '@tabnas/jsonic'
 
 import { BoruError } from '@boru-lang/core'
 import { normalizeReportedPos } from './nodes.ts'
-import { openerKey, refusedAt, srcSnippet, unfinishedText } from './unfinished.ts'
+import { asBoruError, openerKey, refusedAt, srcSnippet, unfinishedText } from './unfinished.ts'
 
 // colorOff pins the library renderer's color off; the translated
 // BoruError owns presentation (color is caller-resolved there).
@@ -27,18 +27,58 @@ export const colorOff = false
 // (Go: parseErrMsgOptions — grammar.ts inlines the same setting.)
 export const errMsgOptions = { name: 'boru', suffix: false }
 
+// INTERNAL_HINT is the help of a refusal that only a defect in the parser
+// can raise, the kernel's own wording for its internal_error. (Go:
+// internalHint.)
+export const INTERNAL_HINT = 'this is a bug in boru; please report it'
+
+// internalParseError is the refusal of a state no source reaches: a
+// converter handed a node it has no arm for, or the grammar library
+// throwing something it never throws. It is an internal_error, as the
+// kernel's are, so even a defect reaches the caller as the one error type
+// parse throws. (Go: internalParseError.)
+export function internalParseError(detail: string, src: string): BoruError {
+  return new BoruError('internal_error', detail, '', { fullSource: src, hint: INTERNAL_HINT })
+}
+
+// toBoruError is the one error type at the parser's door: a BoruError, or
+// an error whose cause chain holds one (asBoruError), passes as that
+// BoruError, and anything else becomes an internal_error that keeps its
+// text. Every throw from parse comes through here, so a caller's
+// `instanceof BoruError` never fails and the refusal always has a code.
+// (Go: toBoruError.)
+export function toBoruError(e: unknown, src: string): BoruError {
+  const be = asBoruError(e)
+  if (be !== undefined) {
+    return be
+  }
+  const msg = e instanceof Error ? e.message : String(e)
+  return internalParseError('parse error: ' + msg, src)
+}
+
+// HOLE_NOTE is the note on a refusal raised by the program in a template
+// string's `${…}` hole. The refusal is otherwise the program's own — its
+// code, its detail and its position — so the note is what says where.
+// (Go: holeNote.)
+export const HOLE_NOTE = 'this is inside the `${…}` hole of a template string'
+
+// inHole marks a refusal raised by a `${…}` hole's program with HOLE_NOTE,
+// once however deeply the holes nest, and answers it. (Go: inHole.)
+export function inHole(be: BoruError): BoruError {
+  if (!be.notes.includes(HOLE_NOTE)) {
+    be.notes.push(HOLE_NOTE)
+  }
+  return be
+}
+
 // translateParseError rebuilds a jsonic parse failure as a boru error at
 // the same source position: an unfinished_input refusal where the source
 // ends inside a structure (NUR530), positioned at the structure's opener,
-// and a syntax_error otherwise. Errors of any other type keep the
-// historical `parse error: %w`-style wrapping.
+// and a syntax_error otherwise. Anything else the library throws — a
+// BoruError a matcher raised passes as itself — goes through toBoruError.
 export function translateParseError(e: unknown, src: string): BoruError {
-  if (e instanceof BoruError) {
-    return e
-  }
   if (!(e instanceof JsonicError)) {
-    const msg = e instanceof Error ? e.message : String(e)
-    return new BoruError('syntax_error', 'parse error: ' + msg, '')
+    return toBoruError(e, src)
   }
   // The library assigns code/lineNumber/… dynamically (errdesc), so the
   // declared TabnasError type carries none of them — go via unknown.

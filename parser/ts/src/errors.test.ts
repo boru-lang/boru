@@ -11,7 +11,16 @@ import { strict as assert } from 'node:assert'
 import { JsonicError } from '@tabnas/jsonic'
 
 import { BoruError } from '@boru-lang/core'
-import { colorOff, errMsgOptions, parseErrText, translateParseError } from './errors.ts'
+import {
+  HOLE_NOTE,
+  INTERNAL_HINT,
+  colorOff,
+  errMsgOptions,
+  inHole,
+  parseErrText,
+  toBoruError,
+  translateParseError,
+} from './errors.ts'
 
 interface FakeFields {
   code: string
@@ -80,16 +89,37 @@ describe('parse-error translation', () => {
     assert.deepEqual(defaults.suggestions, [])
   })
 
-  it('wraps a plain Error as a syntax_error', () => {
+  it('refuses a plain Error as an internal_error that keeps its text', () => {
+    // The library never throws one; if it did, the refusal is still the one
+    // error type parse throws, and nothing passes as the user's fault
+    // (Go: TestParseErrorNonJsonicFallback).
     const out = translateParseError(new Error('boom'), 'src')
-    assert.equal(out.code, 'syntax_error')
-    assert.match(out.detail, /parse error: boom/)
+    assert.ok(out instanceof BoruError)
+    assert.equal(out.code, 'internal_error')
+    assert.equal(out.detail, 'parse error: boom')
+    assert.equal(out.hint, INTERNAL_HINT)
+    assert.equal(out.fullSource, 'src')
   })
 
-  it('wraps a non-Error thrown value via String()', () => {
+  it('refuses a non-Error thrown value via String()', () => {
     const out = translateParseError('just a string', 'src')
-    assert.equal(out.code, 'syntax_error')
-    assert.match(out.detail, /parse error: just a string/)
+    assert.equal(out.code, 'internal_error')
+    assert.equal(out.detail, 'parse error: just a string')
+  })
+
+  it('passes a BoruError through the door as itself, wrapped or not', () => {
+    // Go: TestAsBoruErrorPassesABoruErrorThrough (errors.As there, the
+    // cause chain here).
+    const be = new BoruError('syntax_error', 'the refusal', 'x')
+    assert.equal(toBoruError(be, 'x'), be)
+    assert.equal(toBoruError(new Error('context', { cause: be }), 'x'), be)
+    assert.equal(translateParseError(be, 'x'), be)
+  })
+
+  it('marks a hole refusal with the hole note once, however deep', () => {
+    const be = new BoruError('float_overflow', 'out of range', '1e400', { notes: ['its own note'] })
+    assert.equal(inHole(inHole(be)), be)
+    assert.deepEqual(be.notes, ['its own note', HOLE_NOTE])
   })
 
   it('translates a JsonicError with a txts() detail line', () => {

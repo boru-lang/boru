@@ -307,9 +307,9 @@ value. `scripts/parity-probe.sh` is what found them.
 The main corpus grew from 370 rows to 648 unique sources while driving
 `parser/ts` from 93.97% to 100% line coverage; the final gate also requires
 100% branches and functions. The 2026-08-09 probe sweep then grew it to 698.
-Both runners machine-pin the current corpus sizes: 711 parse rows, 34
-raw-lexer rows, 65 data-decode rows, 18 generated-depth rows, 26
-semantic-shape rows, and 9 live divergence rows. An intentional corpus change updates both independent
+Both runners machine-pin the current corpus sizes: 829 parse rows, 34
+raw-lexer rows, 65 data-decode rows, 18 generated-depth rows, 43
+semantic-shape rows, and 0 live divergence rows. An intentional corpus change updates both independent
 constants and this prose together — a rule this file has now drifted from
 three times in three PRs, because the constants are machine-pinned and the
 prose is not. Nothing fails when only the constants move, so re-read this
@@ -324,7 +324,9 @@ crossdiff could not:
   Go rejects;
 - an error raised while CONVERTING `${…}` rendered its two halves in the
   opposite order (`interpolation expression error:` before or after
-  `[boru/float_overflow]:`).
+  `[boru/float_overflow]:`). Both wrappers are gone since: a refusal in a
+  hole is the hole program's own BoruError, with a note that says it is in
+  a hole, so Parse answers one error type (NUR530).
 
 Each was found by sweeping the regions the coverage report called
 uncovered, which is the general lesson: **an uncovered branch in one port is

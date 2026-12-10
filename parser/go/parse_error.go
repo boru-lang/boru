@@ -2,7 +2,7 @@ package parser
 
 import (
 	"errors"
-	"fmt"
+	"slices"
 
 	core "github.com/boru-lang/boru/core/go"
 	jsonic "github.com/tabnas/jsonic/go"
@@ -34,12 +34,13 @@ var parseErrMsgOptions = jsonic.ErrMsgOptions{
 // translateParseError rebuilds a jsonic parse failure as a boru error at
 // the same source position: an unfinished_input refusal where the source
 // ends inside a structure (NUR530), positioned at the structure's opener,
-// and a syntax_error otherwise. Errors of any other type keep the
-// historical `parse error: %w` wrap.
+// and a syntax_error otherwise. An error of any other type, which the
+// library never answers (it turns even a panic in a matcher into a
+// *jsonic.JsonicError), goes through toBoruError.
 func translateParseError(err error, src string) error {
 	var te *jsonic.JsonicError
 	if !errors.As(err, &te) {
-		return fmt.Errorf("parse error: %w", err)
+		return toBoruError(err, src)
 	}
 	at := refusedAt(te.Code, te.Src)
 	pos := core.SrcPos{Row: te.Row, Col: te.Col, Src: at}
@@ -48,6 +49,46 @@ func translateParseError(err error, src string) error {
 	}
 	detail, note, help := parseErrText(te)
 	return withNoteHelp(core.MakeBoruErrorAt("syntax_error", detail, at, src, "", pos), note, help)
+}
+
+// internalHint is the help of a refusal that only a defect in the parser
+// can raise, the kernel's own wording for its internal_error.
+const internalHint = "this is a bug in boru; please report it"
+
+// internalParseError is the refusal of a state no source reaches: a
+// converter handed a node it has no arm for, or the grammar library
+// answering with an error of a type it never answers. It is an
+// internal_error, as the kernel's are, so even a defect reaches the
+// caller as the one error type Parse answers.
+func internalParseError(detail, src string) *core.BoruError {
+	return core.MakeBoruError("internal_error", detail, "", src, internalHint)
+}
+
+// toBoruError is the one error type at the parser's door: a
+// *core.BoruError, wrapped or not, passes as itself, and anything else
+// becomes an internal_error that keeps its text. Every error Parse answers
+// comes through here, so a caller's errors.As never comes back empty and
+// the refusal always has a code.
+func toBoruError(err error, src string) *core.BoruError {
+	var be *core.BoruError
+	if errors.As(err, &be) {
+		return be
+	}
+	return internalParseError("parse error: "+err.Error(), src)
+}
+
+// holeNote is the note on a refusal raised by the program in a template
+// string's `${…}` hole. The refusal is otherwise the program's own — its
+// code, its detail and its position — so the note is what says where.
+const holeNote = "this is inside the `${…}` hole of a template string"
+
+// inHole marks a refusal raised by a `${…}` hole's program with holeNote,
+// once however deeply the holes nest, and answers it.
+func inHole(be *core.BoruError) *core.BoruError {
+	if !slices.Contains(be.Notes, holeNote) {
+		be.Notes = append(be.Notes, holeNote)
+	}
+	return be
 }
 
 // withNoteHelp adds a refusal's explanatory note and its actionable help,
