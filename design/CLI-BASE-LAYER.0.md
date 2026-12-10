@@ -535,6 +535,23 @@ same trivial program it starts in 4.1–4.4 ms, as slice 5's tier-2
 binary does in the same interleaved runs (4.0–5.0 ms; tier 1
 3.9–4.1 ms; an empty Go program 1.4–1.6 ms).
 
+Done for `pure`, slice 7. `inspect` and `canon` are pure's twelfth set
+(`InstallInspect`, `pure/inspect`; `pure/go/inspect.go`, from
+`native_inspect.go`). `inspect` names each signature's return types
+through `SigReturnNames`, which `lang`'s `describe` calls too, so the
+two cannot disagree; the function and the inference behind it — the
+per-word table and the rules for the arithmetic, unary-math, comparison
+and boolean words, which name a builtin's returns more closely than its
+declaration does, or where it declares none — came with it
+(`pure/go/sigreturns.go`, from `native_help.go`), and `lang` aliases the
+two names it calls. pure's spec test now runs `canon.tsv`, `flex.tsv`,
+`weak-flex.tsv`, `word-splice.tsv` and two edge-quote files too: 1,459
+rows on pure alone, against 1,369. The tier-2 program asks `canon` as
+well: static, 11.4 MB (7.8 stripped), 57 KB more stripped than slice
+6's, and on the same trivial program it starts in 4.0–4.5 ms, as slice
+6's tier-2 binary does in the same interleaved runs (4.1–4.5 ms; tier 1
+3.7–4.1 ms; an empty Go program 1.2–1.4 ms).
+
 Three things stand in the way, all inside `lang/go/native`:
 
 - **It is one package** — 115 of its 125 files depend on its alias
@@ -1159,7 +1176,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | | Change | Done when |
 |---|---|---|
 | `basic-sets` | `basic` as sets; content types in their own package (done: four sets of words, and the content types the package `basic/go/content` with a set of their own; `test/go/tiergate` holds tiers 0 and 1 static) | a tier-1 binary is static with cgo on |
-| `pure` | `pure/go`, cut by slices behind `native` aliases; the five list words on values. The first slice carries the purity gate, the ADR-013 amendment and the purity ADR (ruling 12). In slices: the Boolean and comparison sets, with the gate, the tier-2 program, ADR-017 and the amendment (done); the arithmetic words, their scalar defaults and the Bytes type (done); the Bytes words and the binary frames (done); `raise` with the Error fields, `sort`, `unify` and the function-value words (done); `make` and the structural `unpack`, with the helpers they needed moved into the kernel (done); the type words, `behave` and the Ideals' constructors (done) | §3.8 |
+| `pure` | `pure/go`, cut by slices behind `native` aliases; the five list words on values. The first slice carries the purity gate, the ADR-013 amendment and the purity ADR (ruling 12). In slices: the Boolean and comparison sets, with the gate, the tier-2 program, ADR-017 and the amendment (done); the arithmetic words, their scalar defaults and the Bytes type (done); the Bytes words and the binary frames (done); `raise` with the Error fields, `sort`, `unify` and the function-value words (done); `make` and the structural `unpack`, with the helpers they needed moved into the kernel (done); the type words, `behave` and the Ideals' constructors (done); `inspect` and `canon`, with the return-type inference `describe` shares (done) | §3.8 |
 | `pure-format`, `pure-query`, `pure-struct` | The three effect-free families as modules | each passes the gate; `lang.New()` unchanged |
 | `praxis` | `praxis/go`, cut by slices; the capability implementations and `policy` move with it | `lang.New()` unchanged by the signature comparison and the corpus |
 | `praxis-sqlite`, `praxis-sdk` | The two heavy families as modules; the SQLite store opened on first use | a host without them links neither; `lang.New()` unchanged |

@@ -1053,8 +1053,8 @@ func registerEngSpecObjectRecord(r *core.Registry) {
 }
 
 // registerEngSpecInspect installs `inspect` as a spec-runner fixture
-// that mirrors lang/go/engine/native_inspect.go. The production
-// registration lives in lang; engspec keeps a copy so the
+// that mirrors pure/go/inspect.go. The production registration
+// lives in pure (pure.InstallInspect); engspec keeps a copy so the
 // eng/spec/inspect.tsv rows continue to exercise the kernel-only
 // dispatch and value-introspection paths.
 func registerEngSpecInspect(r *core.Registry) {
@@ -1069,7 +1069,7 @@ func registerEngSpecInspect(r *core.Registry) {
 			}
 		}
 		// Builtin arm of the canonical cascade (ADR-012 rule 4) —
-		// mirrors lang's inspectAtomHandler: post-opacity every type
+		// mirrors pure's inspectAtomHandler: post-opacity every type
 		// name reaches this handler as a captured Atom.
 		if t, ok := core.ResolveBuiltinTypeName(name); ok {
 			return []core.Value{buildTypeInspection("", core.NewTypeLiteral(t))}, nil

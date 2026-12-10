@@ -60,7 +60,7 @@ func initModuleRegistry(child *Registry) {
 func langSets() []func(*Registry) error {
 	return []func(*Registry) error{
 		pure.InstallMake,
-		nativeSet("lang/inspect", inspectNatives),
+		pure.InstallInspect,
 		basic.InstallStack,
 		pure.InstallArithmetic,
 		pure.InstallBoolean,

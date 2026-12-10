@@ -75,7 +75,7 @@ type tier struct {
 var tiers = []tier{
 	{"tier0", true, `greet "world"`},
 	{"tier1", true, `if true [greet "world"] ["no"]`},
-	{"tier2", true, `unpack [w] {w: "ld"}  if (all [((2 add 3) lt 6) ("b" gt "a") ((sort [3 1 2]) deq [1 2 3]) (false not/v apply) ((make Integer "5") eq 5) (5 is Integer)]) [greet (convert String (convert Bytes ("wor" add w)))] ["no"]`},
+	{"tier2", true, `unpack [w] {w: "ld"}  if (all [((2 add 3) lt 6) ("b" gt "a") ((sort [3 1 2]) deq [1 2 3]) (false not/v apply) ((make Integer "5") eq 5) (5 is Integer) ((canon [1 2]) eq "[1 2]")]) [greet (convert String (convert Bytes ("wor" add w)))] ["no"]`},
 	{"withcontent", false, `if true [greet "world"] ["no"]`},
 }
 

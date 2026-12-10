@@ -49,6 +49,13 @@ var (
 	TPartialModuleNatives = pure.TPartialNatives
 )
 
+// help names a signature's return types as inspect does
+// (pure.SigReturnNames, pure.InferReturns), so the two cannot disagree.
+var (
+	SigReturnNames = pure.SigReturnNames
+	inferReturns   = pure.InferReturns
+)
+
 // d2RetainElem keeps a rebuilt list's or map's element tag
 // (pure.RetainElem): the immutable list mutators, and the set/setpath
 // check-mode residuals.

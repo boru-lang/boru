@@ -14,8 +14,8 @@ import core "github.com/boru-lang/boru/core/go"
 func Register(r *core.Registry) error {
 	for _, install := range []func(*core.Registry) error{
 		InstallArithmetic, InstallBoolean, InstallBytes, InstallComparison,
-		InstallError, InstallMake, InstallSort, InstallTypes, InstallUnify,
-		InstallUnpack, InstallValof,
+		InstallError, InstallInspect, InstallMake, InstallSort, InstallTypes,
+		InstallUnify, InstallUnpack, InstallValof,
 	} {
 		if err := install(r); err != nil {
 			return err
@@ -88,6 +88,15 @@ func InstallComparison(r *core.Registry) error {
 // get and dot over an Error value: its code, its message and those keys.
 func InstallError(r *core.Registry) error {
 	return installNatives(r, "pure/error", errorNatives)
+}
+
+// InstallInspect installs inspect and canon. inspect describes a word, a
+// value or a type as a map — a word's kind and signatures, a type's kind
+// and its fields, alternatives, child or bounds — the machine-readable
+// counterpart of describe. canon writes a value as the boru source that
+// reads back as it (core.CanonValueStrict).
+func InstallInspect(r *core.Registry) error {
+	return installNatives(r, "pure/inspect", inspectNatives)
 }
 
 // InstallMake installs make: a typed value built from data — a scalar of

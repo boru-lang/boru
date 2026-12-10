@@ -73,10 +73,11 @@ belongs in `praxis`, not in an exemption.
   (`pure/arithmetic`, with the finishing step
   `pure/scalar-op-defaults`), `InstallBoolean` (`pure/boolean`),
   `InstallBytes` (`pure/bytes`), `InstallComparison`
-  (`pure/comparison`), `InstallError` (`pure/error`), `InstallMake`
-  (`pure/make`), `InstallSort` (`pure/sort`), `InstallTypes`
-  (`pure/types`), `InstallUnify` (`pure/unify`), `InstallUnpack`
-  (`pure/unpack`) and `InstallValof` (`pure/valof`).
+  (`pure/comparison`), `InstallError` (`pure/error`), `InstallInspect`
+  (`pure/inspect`), `InstallMake` (`pure/make`), `InstallSort`
+  (`pure/sort`), `InstallTypes` (`pure/types`), `InstallUnify`
+  (`pure/unify`), `InstallUnpack` (`pure/unpack`) and `InstallValof`
+  (`pure/valof`).
 - `arithmetic.go` — `add`, `sub`, `mul`, `div`, `mod`, `pow` and
   `with-decimal`: the per-word numeric towers (`towerOps`), add's String
   concatenation, the check-mode mirrors of a fault, and `CheckedAddInt`
@@ -128,6 +129,20 @@ belongs in `praxis`, not in an exemption.
   Error value (`errorFieldReturns`: `code` is an Atom or None, `message`
   a String, a payload key Any). `get`'s and `dot`'s other receivers are
   lang's (`native_storage.go`).
+- `inspect.go` — `inspect` and `canon`. `inspect` answers a map that
+  describes a word (its kind — native, defined or unknown — and each
+  signature's argument and return type names), a value (its type) or a
+  type (its kind and, by kind, its fields, alternatives, child, bounds
+  or function shape): the machine-readable counterpart of lang's
+  `describe`. `canon` writes a value as the boru source that reads back
+  as it (`core.CanonValueStrict`).
+- `sigreturns.go` — `SigReturnNames`, a signature's return type names
+  as `inspect` and lang's `describe` show them: for a native,
+  `InferReturns`' guess from the word's name and argument types (the
+  per-word table `inferExact`, then the arithmetic, unary-math,
+  comparison and boolean families) where it has one; otherwise the
+  declared returns, a return's pattern where it carries one.
+  Presentation only — dispatch never reads it.
 - `types.go` — the type set's words (`typeNatives`): `refine`, the
   uniform type constructor (a bare subtype, a predicate base passed
   through, and through the Ideals a record, a table or a subclass, with
