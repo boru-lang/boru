@@ -268,55 +268,6 @@ func TestWeakValueMirrorBranches(t *testing.T) {
 	}
 }
 
-// TestMakeNodeReturnsTagCarry pins the check residual's element-tag
-// carry through make — mirroring exactly what the runtime carries per
-// target: weak targets keep header AND typed-literal tags, flex targets
-// keep the header tag only (FlexDeepCopy), other targets keep none.
-func TestMakeNodeReturnsTagCarry(t *testing.T) {
-	r := mirrorReg(t)
-	fn := makeNodeReturns()
-	intLit := core.NewTypeLiteral(TInteger)
-
-	om := core.NewOrderedMap()
-	om.Set("a", core.NewInteger(1))
-	headerMap := core.NewMap(om)
-	headerMap.SetElemConstraint(intLit)
-	literalMap := core.NewValueRaw(TMap, core.ChildTypeInfo{
-		Child:   intLit,
-		Entries: []core.ChildEntry{{Key: "a", Value: core.NewInteger(1)}},
-	})
-
-	for _, tc := range []struct {
-		name    string
-		target  *Type
-		src     Value
-		carried bool
-	}{
-		{"weak map, header source", TWeakFlexMap, headerMap, true},
-		{"weak map, typed literal", TWeakFlexMap, literalMap, true},
-		{"weak list, header source", TWeakFlexList, headerMap, true},
-		{"flex map, header source", TFlexMap, headerMap, true},
-		{"flex map, typed literal (runtime drops it)", TFlexMap, literalMap, false},
-		{"plain Map target (no tag home)", TMap, headerMap, false},
-	} {
-		out := fn([]Value{core.NewTypeLiteral(tc.target), tc.src}, r)
-		if len(out) != 1 {
-			t.Fatalf("%s: residual = %v", tc.name, out)
-		}
-		_, ok := out[0].ElemConstraint()
-		if ok != tc.carried {
-			t.Errorf("%s: carried=%v, want %v", tc.name, ok, tc.carried)
-		}
-	}
-	// Arity and non-bare-target guards pass through untouched.
-	if out := fn([]Value{core.NewTypeLiteral(TWeakFlexMap)}, r); len(out) != 1 {
-		t.Errorf("short-args residual = %v", out)
-	}
-	if out := fn([]Value{core.NewMap(om), headerMap}, r); len(out) != 1 {
-		t.Errorf("concrete-target residual = %v", out)
-	}
-}
-
 // TestWeakHandlersEnforceElemTag pins the runtime d2AdoptTyped wiring
 // in the weak set/append handlers: a tagged weak container refuses a
 // non-conforming write with type_error and accepts a conforming one.

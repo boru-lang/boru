@@ -384,21 +384,8 @@ func resolveTypeArg(r *Registry, v Value) Value {
 // is pending they build their body with the placeholders still bound
 // (gen pushed them; record fields and fn params resolve type names at
 // handler time), pop the bindings, and wrap the result as a
-// TypeSchema for InstallType.
-
-// GenWrapSchema finishes a generic constructor: validates the body
-// kind, pops the placeholder bindings, and wraps the TypeSchema.
-func GenWrapSchema(r *Registry, spec *GenSpecInfo, body Value, kind SchemaKind) ([]Value, error) {
-	PopGenBindings(r, spec)
-	info := &TypeSchemaInfo{Params: spec.Params, Body: body, Kind: kind}
-	return []Value{NewTypeSchema(TType, info)}, nil
-}
-
-// GenUnsupported reports a constructor that cannot host a gen spec in
-// v1, popping the bindings so nothing leaks.
-func GenUnsupported(r *Registry, spec *GenSpecInfo, word string, got string) error {
-	PopGenBindings(r, spec)
-	return r.BoruErrorHint("gen_unsupported_constructor",
-		fmt.Sprintf("gen: %s cannot build a generic schema from %s in v1", word, got), word,
-		"hint: generic schemas are `gen [...] refine Record [...]`, `gen [...] class {...}`, or `gen [...] fnsig [...]`")
-}
+// TypeSchema for InstallType: GenWrapSchema, or GenUnsupported for a
+// body no schema can hold. Both moved down to the kernel
+// (core/go/generics_instantiate.go), so a constructor in a word library
+// over the kernel alone consumes a spec too; aliases.go keeps their
+// spellings here.

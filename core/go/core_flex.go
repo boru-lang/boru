@@ -5,8 +5,8 @@ import "fmt"
 // Flex node conversion primitives — the algorithms behind the `flex`
 // and `node` words and the Node-targeted `make` overloads
 // (`make FlexMap m`, `make Map flexmap`, …). The word names and
-// dispatch wiring live in lang/go/native/native_flex.go and
-// native_make.go; only the algorithms live kernel-side, mirroring
+// dispatch wiring live in lang/go/native/native_flex.go and pure/go's
+// make.go; only the algorithms live kernel-side, mirroring
 // core_make.go.
 //
 // Both conversions are DEEP and COPYING: a flex node must never alias

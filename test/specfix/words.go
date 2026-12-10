@@ -804,7 +804,7 @@ func registerEngSpecTypeWords(r *core.Registry) {
 
 // registerEngSpecMake installs `make` as a spec-runner fixture
 // using the eng-exported algorithm handlers. Production
-// registration lives in lang/go/engine/native_make.go.
+// registration lives in pure/go/make.go.
 func registerEngSpecMake(r *core.Registry) {
 	r.RegisterNativeFunc(core.NativeFunc{
 		Name: "make",

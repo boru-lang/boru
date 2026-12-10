@@ -13,7 +13,7 @@ import (
 // Wave-4 coverage for native_query.go (the boru:query DSL handlers),
 // native_module_module.go (file / native / data-file module loading,
 // export installation, renames), describe.go (module describe paths),
-// and native_unpack.go (module unpack).
+// and module unpack (pure/go: unpack.go) through the module loader.
 
 // ---------------------------------------------------------------------------
 // Query DSL (native_query.go)

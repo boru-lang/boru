@@ -21,10 +21,9 @@ import (
 // lang/go/engine/native_type_make_helpers.go); the handlers are
 // ported verbatim. Lang re-exports the helpers via aliases so any
 // callers that reach into the package-private surface keep working.
-// The `make` word registration has moved to
-// lang/go/engine/native_make.go. The Make* handlers below are exported
-// algorithm primitives — lang's registration wires the dispatch
-// table without forking the algorithm.
+// The `make` word's registration is pure's (pure/go: make.go). The
+// Make* handlers below are exported algorithm primitives — that
+// registration wires the dispatch table without forking the algorithm.
 
 // isTypeLike returns true if v looks like a type target for make
 // (type literal with nil Data, record type, options type, table

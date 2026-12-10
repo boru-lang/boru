@@ -73,8 +73,9 @@ belongs in `praxis`, not in an exemption.
   (`pure/arithmetic`, with the finishing step
   `pure/scalar-op-defaults`), `InstallBoolean` (`pure/boolean`),
   `InstallBytes` (`pure/bytes`), `InstallComparison`
-  (`pure/comparison`), `InstallError` (`pure/error`), `InstallSort`
-  (`pure/sort`), `InstallUnify` (`pure/unify`) and `InstallValof`
+  (`pure/comparison`), `InstallError` (`pure/error`), `InstallMake`
+  (`pure/make`), `InstallSort` (`pure/sort`), `InstallUnify`
+  (`pure/unify`), `InstallUnpack` (`pure/unpack`) and `InstallValof`
   (`pure/valof`).
 - `arithmetic.go` — `add`, `sub`, `mul`, `div`, `mod`, `pow` and
   `with-decimal`: the per-word numeric towers (`towerOps`), add's String
@@ -99,9 +100,9 @@ belongs in `praxis`, not in an exemption.
   (`readBitSegments`, which reads the layout's data and parses nothing;
   ADR-007), the bit codec, `convert Bytes` over a frame, `unpack` and
   `unpack-prefix`. A frame type is a sealed class carrying its layout
-  (`core.ClassTypeInfo.BinaryLayout`); `refine` and `make`, which define
-  and fill one, are lang's (design/go-modules/BYTES.10.md §7). The tests
-  build frame types in Go (`frames_test.go`).
+  (`core.ClassTypeInfo.BinaryLayout`); `refine`, which defines one, is
+  lang's, and `make` fills one (design/go-modules/BYTES.10.md §7). The
+  tests build frame types in Go (`frames_test.go`).
 - `boolean.go` — `not`, `and`, `or`, `otherwise`, `xor`, `any`, `all`,
   and `BooleanConnective`, which lang's `boru:logic-util` uses to build
   `nand`, `nor`, `iff` and `xnor`.
@@ -109,6 +110,17 @@ belongs in `praxis`, not in an exemption.
   `deq` and `between`. The algorithms are the kernel's (`core.LtHandler`
   and the rest); the checker gives the ordering words their checked
   result types (`check.OrderingReturnsFn`).
+- `make.go` — `make`'s six signatures over the kernel's handlers
+  (`core_make.go`, `core_flex.go`) and their check-mode results: a
+  class or Resource construction checked against its schema
+  (`check.CheckMakeConstruction`); a scalar one through the kind that
+  claims the target (`core.CheckIdealInstantiate`, which runs the
+  claiming Ideal's `CheckInstantiate` — a Micron kind's is content's
+  `CheckMicronConstruction`), with a `PureInstantiate` kind's
+  construction over concrete data run at analysis time; and a node
+  conversion's element tag carried as the runtime carries it. A Micron
+  kind's constructor is content's, so on a pure-only registry `make`
+  refuses one as unsupported.
 - `raise.go` — `raise` (a message; a code and a message; a spec map,
   whose other keys ride on the Error value's data), the check-mode
   mirror that flags a raise on the top-level straight line
@@ -127,6 +139,14 @@ belongs in `praxis`, not in an exemption.
   check-time fold when both operands are concrete and foldable
   (`unifyFoldReturns`, `unifyFoldable`, which answers no for a value
   past the depth bound).
+- `unpack.go` — the structural `unpack`: the three selector forms over
+  a Map or a record (`unpack [names] m`, `unpack all m`,
+  `unpack {src: local} m`), each name bound through
+  `core.InstallAndRecordDef` (strict on a missing key; a check-mode
+  carrier, flagged when the source is proven), and the module forms
+  (`unpack 'boru:mod'`, `unpack Export 'boru:mod'`), which resolve
+  through `r.Modules.Resolver` — the host's; lang installs its loader.
+  The binary frames' `unpack` is the bytes set's (`bytes_words.go`).
 - `valof.go` — `valof`, `apply` (a Function on its stack args, or a
   Reach on a receiver), `rebind`, and `usurp`, `stack-args`,
   `force-arity` and `forward-args`, the function-form companions of the
@@ -173,7 +193,11 @@ tests, and `lang`'s `langSets` lists the new set where the old one was.
   binds — lang's signature table (`fnmodel_equivalence.golden`) names
   them — is passed over even when its expected error matches the
   refusal by accident (`def answer 42  nope/v` expects nope's
-  `undefined_word`; here def's is raised).
+  `undefined_word`; here def's is raised). Two more rows reach another
+  layer: one that makes a Micron (the kind's constructor is content's,
+  so `make` refuses the kind here as unsupported; `madeElsewhere`) and
+  one that unpacks a module (the resolver is the host's;
+  `resolvedElsewhere`).
 - Tests that read outside the module ask for the path through
   `fromRepo` (`fromrepo_test.go`), so they skip in a module cache.
 - The coverage gate (ADR-008) measures this module through the merged

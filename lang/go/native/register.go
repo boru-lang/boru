@@ -59,7 +59,7 @@ func initModuleRegistry(child *Registry) {
 // miscNatives is assigned in an init function.
 func langSets() []func(*Registry) error {
 	return []func(*Registry) error{
-		nativeSet("lang/make", makeNatives),
+		pure.InstallMake,
 		nativeSet("lang/inspect", inspectNatives),
 		basic.InstallStack,
 		pure.InstallArithmetic,
@@ -69,7 +69,7 @@ func langSets() []func(*Registry) error {
 		nativeSet("lang/storage", storageNatives),
 		basic.InstallDefinitions,
 		// unpack: map/record destructuring into local bindings.
-		nativeSet("lang/unpack", unpackNatives),
+		pure.InstallUnpack,
 		// valof / apply: the first-class function value pipeline.
 		pure.InstallValof,
 		// __folder / __file: source-location words.

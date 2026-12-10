@@ -483,6 +483,31 @@ tier 1's 9.9 (6.7), and on the same trivial program it starts in
 3.7–4.0 ms, as slice 3's tier-2 binary does in the same interleaved runs
 (tier 1 3.5–3.7 ms; an empty Go program 1.3–1.4 ms).
 
+Done for `pure`, slice 5. The helpers that stood in the way went down
+to the kernel, not to a new layer: `core.DefName`,
+`core.InstallAndRecordDef` (`core_helpers.go`), `core.GenWrapSchema`
+and `core.GenUnsupported` (`generics_instantiate.go`), with `basic`
+aliasing them under their old names. The content package's Micron check
+is reached through the kind that claims the target instead of by
+import: an Ideal gains `CheckInstantiate`, its constructor's check-mode
+mirror, `core.CheckIdealInstantiate` runs the claiming Ideal's, and the
+Micron Ideal's is `CheckMicronConstruction`. Then two sets came over
+whole: `InstallMake` (`pure/make`: `make`, from `native_make.go`) and
+`InstallUnpack` (`pure/unpack`: the structural `unpack`, from
+`native_unpack.go`). On a registry without basic's content set, `make`
+refuses a Micron kind, whose constructor is content's; `unpack`'s
+module forms resolve through the registry's module resolver, which the
+host installs (`lang` installs its loader), and are refused without
+one. pure's spec test passes over a row that makes a Micron or unpacks
+a module, as it does a row that reaches a word from elsewhere, and now
+runs `unpack.tsv` too. The tier-2 program unpacks and makes as well:
+static, 11.0 MB (7.5 stripped) against tier 1's 9.9 (6.7), and on the
+same trivial program it starts in 4.3–5.0 ms, as slice 4's tier-2
+binary does in the same interleaved runs (4.0–5.1 ms; tier 1
+3.8–4.4 ms; an empty Go program 1.3–1.7 ms). The type words, `behave`
+and `installIdeals` are the next slice; what they took from `basic`
+(`DefName`, `GenWrapSchema`, `GenUnsupported`) is the kernel's now.
+
 Three things stand in the way, all inside `lang/go/native`:
 
 - **It is one package** — 115 of its 125 files depend on its alias
@@ -1107,7 +1132,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | | Change | Done when |
 |---|---|---|
 | `basic-sets` | `basic` as sets; content types in their own package (done: four sets of words, and the content types the package `basic/go/content` with a set of their own; `test/go/tiergate` holds tiers 0 and 1 static) | a tier-1 binary is static with cgo on |
-| `pure` | `pure/go`, cut by slices behind `native` aliases; the five list words on values. The first slice carries the purity gate, the ADR-013 amendment and the purity ADR (ruling 12). In slices: the Boolean and comparison sets, with the gate, the tier-2 program, ADR-017 and the amendment (done); the arithmetic words, their scalar defaults and the Bytes type (done); the Bytes words and the binary frames (done); `raise` with the Error fields, `sort`, `unify` and the function-value words (done) | §3.8 |
+| `pure` | `pure/go`, cut by slices behind `native` aliases; the five list words on values. The first slice carries the purity gate, the ADR-013 amendment and the purity ADR (ruling 12). In slices: the Boolean and comparison sets, with the gate, the tier-2 program, ADR-017 and the amendment (done); the arithmetic words, their scalar defaults and the Bytes type (done); the Bytes words and the binary frames (done); `raise` with the Error fields, `sort`, `unify` and the function-value words (done); `make` and the structural `unpack`, with the helpers they needed moved into the kernel (done) | §3.8 |
 | `pure-format`, `pure-query`, `pure-struct` | The three effect-free families as modules | each passes the gate; `lang.New()` unchanged |
 | `praxis` | `praxis/go`, cut by slices; the capability implementations and `policy` move with it | `lang.New()` unchanged by the signature comparison and the corpus |
 | `praxis-sqlite`, `praxis-sdk` | The two heavy families as modules; the SQLite store opened on first use | a host without them links neither; `lang.New()` unchanged |

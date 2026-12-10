@@ -1188,7 +1188,7 @@ func coreSpecStoreWords(r *Registry) {
 }
 
 // coreSpecMakeWord registers `makeq` as lang registers `make`
-// (lang/go/native/native_make.go): the kernel's SIX handlers, each under the
+// (pure/go: make.go): the kernel's SIX handlers, each under the
 // signature the shipped word gives it and in the shipped order, so the
 // kernel's own dispatch picks the handler — a scalar target with options, an
 // Ideal target over a map, a Node target, a scalar target, the three-operand
@@ -1407,20 +1407,19 @@ func coreSpecRecord(spec Value, reg *Registry) ([]Value, error) {
 	return []Value{NewRecordType(fields)}, nil
 }
 
-// coreSpecGen finishes a constructor a `genq` came before (basic's
-// GenWrapSchema): the placeholders the spec bound are unbound, and what
-// the constructor built — with them in it — is wrapped as a GENERIC
-// SCHEMA of its kind. With no spec pending the constructor's answer
-// stands.
+// coreSpecGen finishes a constructor a `genq` came before (GenWrapSchema):
+// the placeholders the spec bound are unbound, and what the constructor
+// built — with them in it — is wrapped as a GENERIC SCHEMA of its kind.
+// With no spec pending the constructor's answer stands.
 func coreSpecGen(reg *Registry, spec *GenSpecInfo, out []Value, err error, kind SchemaKind) ([]Value, error) {
 	if spec == nil {
 		return out, err
 	}
-	PopGenBindings(reg, spec)
 	if err != nil {
+		PopGenBindings(reg, spec)
 		return nil, err
 	}
-	return []Value{NewTypeSchema(TType, &TypeSchemaInfo{Params: spec.Params, Body: out[0], Kind: kind})}, nil
+	return GenWrapSchema(reg, spec, out[0], kind)
 }
 
 // coreSpecGenParams is `gen [...]` (basic's GenHandler): each entry

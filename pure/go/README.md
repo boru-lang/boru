@@ -3,8 +3,9 @@
 The pure words of [boru](https://github.com/boru-lang/boru): the words
 that compute an answer from their arguments and change nothing outside the
 run. So far, the arithmetic, Boolean, comparison and bytes words,
-`raise` and the Error fields, `sort`, `unify`, and the words over
-function values (`valof`, `apply` and their kin).
+`raise` and the Error fields, `sort`, `unify`, the words over function
+values (`valof`, `apply` and their kin), `make`, and the structural
+`unpack`.
 
 ```
 go get github.com/boru-lang/boru/pure/go
@@ -57,10 +58,11 @@ The words come in sets — `InstallArithmetic` (`add`, `sub`, `mul`,
 `BinarySpec`, `unpack`, `unpack-prefix`), `InstallComparison` (`lt`,
 `gt`, `lte`, `gte`, `cmp`, `tcmp`, `eq`, `neq`, `deq`, `between`),
 `InstallError` (`raise`, and `get` and `dot` over an Error value),
-`InstallSort` (`sort`), `InstallUnify` (`unify`) and `InstallValof`
-(`valof`, `apply`, `rebind`, `usurp`, `stack-args`, `force-arity`,
-`forward-args`) — which a host may install alone, together or in any
-order; `Register` installs them all. The arithmetic set computes over the numeric tower (Integer,
+`InstallMake` (`make`), `InstallSort` (`sort`), `InstallUnify`
+(`unify`), `InstallUnpack` (`unpack` over a Map, a record or a module)
+and `InstallValof` (`valof`, `apply`, `rebind`, `usurp`, `stack-args`,
+`force-arity`, `forward-args`) — which a host may install alone,
+together or in any order; `Register` installs them all. The arithmetic set computes over the numeric tower (Integer,
 BigInteger, BigDecimal, Float), and `add` concatenates when one side is a
 String; when the registry is marked ready, a finishing step gives the six
 words their arithmetic within a type: String and Atom, Bytes, two
@@ -82,10 +84,22 @@ them.
   over it: `convert Bytes "hi"` is a String's bytes, `slice 1 3 b` a
   range of them, and `unpack Header b` decodes a binary frame. A program
   defines a frame type with the language's `refine`
-  (`def Header (refine BinarySpec [layout])`) and makes a frame with its
-  `make`, which are in
+  (`def Header (refine BinarySpec [layout])`), which is in
   [lang](https://pkg.go.dev/github.com/boru-lang/boru/lang/go) until the
-  type words' slice moves them here.
+  type words' slice moves it here, and makes a frame with `make`.
+- **make and the content types.** `make` builds a scalar from its text, a
+  class or Resource instance, a record or a table, and the flexible
+  containers. A Micron (`Pathon`, `Emailon`, a kind a program refines)
+  is built by its kind's constructor, which basic's `content` package
+  installs (`content.Install`): on a registry without it, `make`
+  refuses a Micron kind as a target it cannot build.
+- **unpack and modules.** `unpack [a b] m`, `unpack all m` and
+  `unpack {a: x} m` bind a Map's or a record's entries as words.
+  `unpack 'boru:math-util'` binds a module's words without their
+  namespace, and resolves the module through the registry's module
+  resolver (`r.Modules.Resolver`), which the host installs — the whole
+  language installs its loader. On a registry without one, `unpack`
+  refuses the module.
 - **Errors.** `raise "boom"` stops the run: `Run` returns a
   `*core.BoruError` with the code `user_error`, or the code the program
   names (`raise bad_input "expected a list"`, or a spec map whose other
@@ -103,8 +117,9 @@ them.
 
 The module is filled by slices: the Boolean and comparison words came
 first, the arithmetic words second, the bytes words and the binary
-frames third, and `raise` with the Error fields, `sort`, `unify` and the
-function-value words fourth. The language's other computation
+frames third, `raise` with the Error fields, `sort`, `unify` and the
+function-value words fourth, and `make` and the structural `unpack`
+fifth. The language's other computation
 words — strings, lists, maps, access, types and conversion, the other
 sorts — are in
 [lang](https://pkg.go.dev/github.com/boru-lang/boru/lang/go) until

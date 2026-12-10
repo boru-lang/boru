@@ -98,18 +98,6 @@ func TestGetrNodeReturnsGuards(t *testing.T) {
 	}
 }
 
-func TestUnpackSourceProvenRecord(t *testing.T) {
-	// The record branch reports proven=true; strings.Contains sanity keeps
-	// the import used if assertions change shape later.
-	r := mirrorReg(t)
-	fields := NewOrderedMap()
-	fields.Set("k", NewInteger(9))
-	_, keys, proven, err := unpackSource(NewRecordType(fields), r)
-	if err != nil || !proven || len(keys) != 1 || !strings.Contains(keys[0], "k") {
-		t.Fatalf("record source: keys=%v proven=%v err=%v", keys, proven, err)
-	}
-}
-
 func TestGetrObjectReturnsNonClassBinding(t *testing.T) {
 	// The receiver's type name resolves to a NON-class body (a refine
 	// prefab): AsClassType declines and no static miss is claimed.

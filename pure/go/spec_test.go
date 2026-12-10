@@ -35,6 +35,7 @@ var specFiles = []string{
 	"lang/spec/path-modifier.tsv",
 	"lang/spec/reach.tsv",
 	"lang/spec/scalar-micron-ops.tsv",
+	"lang/spec/unpack.tsv",
 	"lang/spec/usurp.tsv",
 	"lang/spec/valof.tsv",
 }
@@ -55,14 +56,19 @@ var sharedWords = map[string]string{
 // test/specfix reads it — the result stack in canonical form, or an
 // `ERROR:<text>` the error contains.
 //
-// A row that uses a word from outside the sets — def, make, import — is
-// refused when it reaches that word, as an undefined word. That row is
-// another set's as well as these, and the whole language runs it
+// A row that uses a word from outside the sets — def, import — is refused
+// when it reaches that word, as an undefined word. That row is another
+// set's as well as these, and the whole language runs it
 // (test/go/langspec); here it is counted and passed over. It is passed
 // over even when its expected column is an error the refusal happens to
 // match: `def answer 42  nope/v` expects nope's undefined_word, and here
-// def's is the one raised. So is a row refused because a shared word has
-// no signature here for its arguments: the signature is another set's.
+// def's is the one raised. A row that makes a Micron is passed over the
+// same way: make is these sets' word, but a Micron kind's constructor is
+// the content layer's (content.InstallMicronIdeals), and here make refuses
+// the kind as a target it cannot build. So is a row that unpacks a module,
+// which needs the module resolver a host installs (lang's loader), and a
+// row refused because a shared word has no signature here for its
+// arguments: the signature is another set's.
 // But not in that word's own file, where every row runs here or reaches a
 // word from elsewhere. A row refused for a word of these sets fails: the
 // set has lost the word.
@@ -81,7 +87,7 @@ func TestSpecRows(t *testing.T) {
 			eachRow(t, path, func(line int, input, expected string) {
 				out, err := runRow(t, input)
 				switch {
-				case boundElsewhere(err, own, language):
+				case boundElsewhere(err, own, language), madeElsewhere(err), resolvedElsewhere(err):
 					elsewhere++
 				case rowPasses(out, err, expected):
 					ran++
@@ -189,6 +195,67 @@ func outside(err error, own map[string]bool) bool {
 func boundElsewhere(err error, own, language map[string]bool) bool {
 	word, sugar := refused(err)
 	return sugar || word != "" && !own[word] && language[word]
+}
+
+// madeElsewhere reports whether err is make's refusal of a Micron kind, a
+// builtin type below Micron: the kind's constructor is the content
+// layer's, so the row reached that layer.
+func madeElsewhere(err error) bool {
+	var be *core.BoruError
+	if !errors.As(err, &be) || be.Code != "unsupported" {
+		return false
+	}
+	name, ok := strings.CutPrefix(be.Detail, "make: unsupported target type ")
+	if !ok {
+		return false
+	}
+	kind, ok := core.ResolveBuiltinTypeName(name)
+	return ok && kind != core.TMicron && kind.ConformsTo(core.TMicron)
+}
+
+// make's refusal of a Micron kind is the content layer's row; make's other
+// refusals are the row's own answer.
+func TestMadeElsewhere(t *testing.T) {
+	for input, want := range map[string]bool{
+		`make Pathon ['a' 'b']`: true, // a Micron kind
+		`make Coloron '#fff'`:   true,
+		`make Micron 'x'`:       false, // Micron itself is no kind
+		`make Bytes 'x'`:        false, // unsupported, but no Micron
+		`make Integer 'x'`:      false, // refused, but not as unsupported
+		`make Integer '12'`:     false, // not refused
+		`raise "boom"`:          false, // refused, but not by make
+	} {
+		_, err := runRow(t, input)
+		if got := madeElsewhere(err); got != want {
+			t.Errorf("%s: madeElsewhere = %v, want %v (err %v)", input, got, want, err)
+		}
+	}
+}
+
+// resolvedElsewhere reports whether err is unpack's refusal of a module
+// for want of a module resolver: the resolver is the host's, so the row
+// reached the host.
+func resolvedElsewhere(err error) bool {
+	var be *core.BoruError
+	return errors.As(err, &be) && be.Code == "unpack_error" &&
+		strings.HasPrefix(be.Detail, "unpack: module resolver not configured")
+}
+
+// unpack's refusal of a module for want of a resolver is the host's row;
+// its other refusals are the row's own answer.
+func TestResolvedElsewhere(t *testing.T) {
+	for input, want := range map[string]bool{
+		`unpack 'boru:math-util'`:          true,  // a module
+		`unpack MathUtil 'boru:math-util'`: true,  // one export of it
+		`unpack 'boru:'`:                   false, // no module named
+		`unpack [z] {a:1}`:                 false, // unpack_error, not a module's
+		`raise "boom"`:                     false, // refused, but not by unpack
+	} {
+		_, err := runRow(t, input)
+		if got := resolvedElsewhere(err); got != want {
+			t.Errorf("%s: resolvedElsewhere = %v, want %v (err %v)", input, got, want, err)
+		}
+	}
 }
 
 // A refusal of a word the whole language binds is another set's row; a

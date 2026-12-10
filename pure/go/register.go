@@ -14,7 +14,8 @@ import core "github.com/boru-lang/boru/core/go"
 func Register(r *core.Registry) error {
 	for _, install := range []func(*core.Registry) error{
 		InstallArithmetic, InstallBoolean, InstallBytes, InstallComparison,
-		InstallError, InstallSort, InstallUnify, InstallValof,
+		InstallError, InstallMake, InstallSort, InstallUnify, InstallUnpack,
+		InstallValof,
 	} {
 		if err := install(r); err != nil {
 			return err
@@ -89,6 +90,15 @@ func InstallError(r *core.Registry) error {
 	return installNatives(r, "pure/error", errorNatives)
 }
 
+// InstallMake installs make: a typed value built from data — a scalar of
+// a type, through the kind that claims the type (a Micron kind's, which the
+// content layer brings); an instance of a class or a Resource; a record or
+// a table; and a FlexMap or FlexList copied from a node, or a Map or List
+// back — with an options map where the target takes one.
+func InstallMake(r *core.Registry) error {
+	return installNatives(r, "pure/make", makeNatives)
+}
+
 // InstallSort installs sort: a List or a Map put in ascending order (a Map
 // by its values), by the kernel's order, and by print where the kernel has
 // none for a pair.
@@ -101,6 +111,15 @@ func InstallSort(r *core.Registry) error {
 // and false.
 func InstallUnify(r *core.Registry) error {
 	return installNatives(r, "pure/unify", unifyNatives)
+}
+
+// InstallUnpack installs the structural unpack: entries of a Map or a
+// record bound as words in the current scope — the ones named, every one
+// (`all`), or each under a name of its own — and the words a module exports
+// bound without their namespace, through the module resolver a host
+// installs on the registry. The binary frames' unpack is the bytes set's.
+func InstallUnpack(r *core.Registry) error {
+	return installNatives(r, "pure/unpack", unpackNatives)
 }
 
 // InstallValof installs the words of function values: valof (a name's

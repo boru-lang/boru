@@ -6,7 +6,7 @@
 #   unpack all map         — bind every key
 #   unpack {renames} map   — bind source keys under chosen local names
 # Missing keys and capitalised (type) target names are errors.
-# See lang/go/native/native_unpack.go.
+# See pure/go/unpack.go.
 # =====================================================================
 
 def m {x:1} unpack [x] m x	1	names: binds one named entry

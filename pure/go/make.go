@@ -1,4 +1,4 @@
-package native
+package pure
 
 import (
 	check "github.com/boru-lang/boru/check/go"
@@ -19,13 +19,14 @@ import (
 // MakeObject / MakeConvert / MakeFieldValue / ResolveFieldType) live
 // in core/go/core_make.go; this file owns the word name, signature
 // shape, and dispatch wiring.
+
 // makeObjReturns is the class/Resource make sig's check-mode result:
 // ReturnsFreshInstance(0) plus the schema-decidable construction validation
 // (check.CheckMakeConstruction — unknown / missing / mistyped fields on a
 // concrete construction map, with the byte-identical runtime messages).
-func makeObjReturns() ReturnsFunc {
-	fresh := ReturnsFreshInstance(0)
-	return func(args []Value, r *Registry) []Value {
+func makeObjReturns() core.ReturnsFunc {
+	fresh := check.ReturnsFreshInstance(0)
+	return func(args []core.Value, r *core.Registry) []core.Value {
 		if len(args) >= 2 && !core.HasMaker(r, args[0]) {
 			check.CheckMakeConstruction(r, args[0], args[1], args[0].Pos())
 		}
@@ -34,17 +35,18 @@ func makeObjReturns() ReturnsFunc {
 }
 
 // makeScalarReturns is the scalar make sig's check-mode result:
-// ReturnsFreshInstance(0) plus the Micron construction validation
-// (basicCheckMicronConstruction — string parsing, unknown / missing /
-// mistyped fields, the abstract root — on a fully-concrete source,
-// with the byte-identical runtime messages). Micron targets dispatch
-// through the scalar sig (the family roots under Scalar), so this is
-// their CheckMakeConstruction analogue.
-func makeScalarReturns() ReturnsFunc {
-	fresh := ReturnsFreshInstance(0)
-	return func(args []Value, r *Registry) []Value {
+// ReturnsFreshInstance(0) plus the construction validation of the kind
+// that claims the target (core.CheckIdealInstantiate: for a Micron kind,
+// the content layer's CheckMicronConstruction — string parsing, unknown /
+// missing / mistyped fields, the abstract root — on a fully-concrete
+// source, with the byte-identical runtime messages). Micron targets
+// dispatch through the scalar sig (the family roots under Scalar), so this
+// is their CheckMakeConstruction analogue.
+func makeScalarReturns() core.ReturnsFunc {
+	fresh := check.ReturnsFreshInstance(0)
+	return func(args []core.Value, r *core.Registry) []core.Value {
 		if len(args) >= 2 {
-			basicCheckMicronConstruction(r, args[0], args[1], args[0].Pos())
+			core.CheckIdealInstantiate(r, args[0], args[1], args[0].Pos())
 			// An Ideal-routed construction over a fully-concrete source is
 			// a PURE parse of immutable scalar data — the same Instantiate
 			// the runtime runs, deterministic in its arguments — so the
@@ -81,16 +83,16 @@ func makeScalarReturns() ReturnsFunc {
 // header tag and a typed-literal's ChildTypeInfo tag (MakeNodeHandler's
 // weak arms) — so a later non-conforming write into the made container
 // is check-flagged exactly where the runtime raises (d2CheckWrite).
-func makeNodeReturns() ReturnsFunc {
-	fresh := ReturnsFreshInstance(0)
-	return func(args []Value, r *Registry) []Value {
+func makeNodeReturns() core.ReturnsFunc {
+	fresh := check.ReturnsFreshInstance(0)
+	return func(args []core.Value, r *core.Registry) []core.Value {
 		out := fresh(args, r)
 		if len(args) != 2 || len(out) != 1 || !core.IsBareTypeNode(&args[0]) {
 			return out
 		}
 		target, src := args[0], args[1]
-		weakTarget := target.Equal(TWeakFlexMap) || target.Equal(TWeakFlexList)
-		if !weakTarget && !target.Equal(TFlexMap) && !target.Equal(TFlexList) {
+		weakTarget := target.Equal(core.TWeakFlexMap) || target.Equal(core.TWeakFlexList)
+		if !weakTarget && !target.Equal(core.TFlexMap) && !target.Equal(core.TFlexList) {
 			return out
 		}
 		if elem, ok := src.ElemConstraint(); ok {
@@ -102,28 +104,28 @@ func makeNodeReturns() ReturnsFunc {
 	}
 }
 
-var makeNatives = []NativeFunc{
+var makeNatives = []core.NativeFunc{
 	{
 		Name: "make",
 
-		Signatures: []Signature{
+		Signatures: []core.Signature{
 			// make is an IMPURE constructor: each call mints a fresh
 			// instance at run time (NewValueRaw), so its check-mode result
 			// carrier must also be fresh-identity per call — ReturnsIdentity
 			// would return the SAME type-literal value (one Value.ID), which
 			// collapses two `make P {}` operands onto one in the bytecode
 			// lowerer's per-value provenance. See ReturnsFreshInstance.
-			{Args: []*Type{TScalar, TMap, TAny}, TypeArgs: map[int]bool{0: true}, Impl: Go(core.MakeScalarOptsHandler), ReturnsFn: ReturnsFreshInstance(0), BarrierPos: -1},
-			{Args: []*Type{TIdeal, TMap}, TypeArgs: map[int]bool{0: true}, Impl: Go(core.MakeObjHandler), ReturnsFn: makeObjReturns(), BarrierPos: -1},
+			{Args: []*core.Type{core.TScalar, core.TMap, core.TAny}, TypeArgs: map[int]bool{0: true}, Impl: core.Go(core.MakeScalarOptsHandler), ReturnsFn: check.ReturnsFreshInstance(0), BarrierPos: -1},
+			{Args: []*core.Type{core.TIdeal, core.TMap}, TypeArgs: map[int]bool{0: true}, Impl: core.Go(core.MakeObjHandler), ReturnsFn: makeObjReturns(), BarrierPos: -1},
 			// Node-family targets: make FlexMap/FlexList (mutable deep
 			// copy) and make Map/List (deep immutable conversion — the
 			// inverse). Structural type bodies that land in the Node
 			// TypeArgs slot are deferred back to MakeHandler inside
 			// the handler.
-			{Args: []*Type{TNode, TAny}, TypeArgs: map[int]bool{0: true}, Impl: Go(core.MakeNodeHandler), ReturnsFn: makeNodeReturns(), BarrierPos: -1},
-			{Args: []*Type{TScalar, TAny}, TypeArgs: map[int]bool{0: true}, Impl: Go(core.MakeScalarHandler), ReturnsFn: makeScalarReturns(), BarrierPos: -1},
-			{Args: []*Type{TAny, TAny, TMap}, Impl: Go(core.MakeWithOpts), Returns: []*Type{TAny}, BarrierPos: -1},
-			{Args: []*Type{TAny, TAny}, Impl: Go(core.MakeHandler), Returns: []*Type{TAny}, BarrierPos: -1},
+			{Args: []*core.Type{core.TNode, core.TAny}, TypeArgs: map[int]bool{0: true}, Impl: core.Go(core.MakeNodeHandler), ReturnsFn: makeNodeReturns(), BarrierPos: -1},
+			{Args: []*core.Type{core.TScalar, core.TAny}, TypeArgs: map[int]bool{0: true}, Impl: core.Go(core.MakeScalarHandler), ReturnsFn: makeScalarReturns(), BarrierPos: -1},
+			{Args: []*core.Type{core.TAny, core.TAny, core.TMap}, Impl: core.Go(core.MakeWithOpts), Returns: []*core.Type{core.TAny}, BarrierPos: -1},
+			{Args: []*core.Type{core.TAny, core.TAny}, Impl: core.Go(core.MakeHandler), Returns: []*core.Type{core.TAny}, BarrierPos: -1},
 		},
 	},
 }

@@ -276,24 +276,6 @@ func TestW9FnSigArgListNilArgType(t *testing.T) {
 	}
 }
 
-// --- check-mode paths: installAndRecordDef / defWordExtension DefsUsed init ---
-
-func TestW9InstallAndRecordDefLazyDefsUsed(t *testing.T) {
-	// In check mode with DefsUsed not yet allocated, installAndRecordDef
-	// lazily creates the map (the DefsUsed==nil arm) and then clears the
-	// def's own spurious self-use.
-	r := seam5Reg(t)
-	cleanup := r.Check.Begin()
-	defer cleanup()
-	r.Check.DefsUsed = nil
-	if _, err := installAndRecordDef(r, "myvar", NewInteger(1), SrcPos{}); err != nil {
-		t.Fatalf("installAndRecordDef: %v", err)
-	}
-	if r.Check.DefsUsed == nil {
-		t.Fatal("installAndRecordDef must lazily allocate DefsUsed in check mode")
-	}
-}
-
 func TestW9DefTypedChildTypeExprError(t *testing.T) {
 	// A typed-list annotation whose child is a paren expression that errors
 	// surfaces through ResolveChildTypeExpr.
@@ -301,6 +283,9 @@ func TestW9DefTypedChildTypeExprError(t *testing.T) {
 		t.Fatal("def xs:[:(undefined)] must error in the child-type expression")
 	}
 }
+
+// --- check-mode path: defWordExtension DefsUsed init (installAndRecordDef's
+// is core's now: core/go/core_helpers_def_test.go) ---
 
 func TestW9CheckModeWordExtensionLazyDefsUsed(t *testing.T) {
 	// defWordExtension's DefsUsed==nil arm: extend a builtin (`add`) in

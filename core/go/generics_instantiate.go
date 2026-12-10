@@ -35,6 +35,33 @@ func PopGenBindings(r *Registry, spec *GenSpecInfo) {
 	spec.Bound = nil
 }
 
+// ---- GenSpec consumption by the type constructors (D2, revised) ----
+//
+// The constructors call TakePendingGen at handler entry. When a spec
+// is pending they build their body with the placeholders still bound
+// (gen pushed them; record fields and fn params resolve type names at
+// handler time), pop the bindings, and wrap the result as a
+// TypeSchema for InstallType. The two helpers below moved here from the
+// base language (basic/go), so that a constructor in a word library over
+// the kernel alone (pure/go) consumes a spec as basic's fnsig does.
+
+// GenWrapSchema finishes a generic constructor: pops the placeholder
+// bindings and wraps the body as a TypeSchema of the given kind.
+func GenWrapSchema(r *Registry, spec *GenSpecInfo, body Value, kind SchemaKind) ([]Value, error) {
+	PopGenBindings(r, spec)
+	info := &TypeSchemaInfo{Params: spec.Params, Body: body, Kind: kind}
+	return []Value{NewTypeSchema(TType, info)}, nil
+}
+
+// GenUnsupported reports a constructor that cannot host a gen spec in
+// v1, popping the bindings so nothing leaks.
+func GenUnsupported(r *Registry, spec *GenSpecInfo, word string, got string) error {
+	PopGenBindings(r, spec)
+	return r.BoruErrorHint("gen_unsupported_constructor",
+		fmt.Sprintf("gen: %s cannot build a generic schema from %s in v1", word, got), word,
+		"hint: generic schemas are `gen [...] refine Record [...]`, `gen [...] class {...}`, or `gen [...] fnsig [...]`")
+}
+
 // genMemoKey builds the registry-local interning key for an
 // instantiation (the const-interning pattern: a hidden Defs binding).
 func genMemoKey(schemaID string, canon string) string {

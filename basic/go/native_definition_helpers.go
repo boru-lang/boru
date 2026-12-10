@@ -1,21 +1,8 @@
 package basic
 
-// DefName extracts a word name from a Value that is either a word,
-// an atom, or a string. Used by def, undef, type, untype handlers.
-// /q-marked sig positions deliver Atoms; bare-word slots deliver
-// Words; quoted-string slots deliver Strings.
-func DefName(v Value) string {
-	if IsWord(&v) {
-		_as0, _ := AsWord(&v)
-		return _as0.Name
-	}
-	if IsAtom(v) {
-		s, _ := AsAtom(v)
-		return s
-	}
-	s, _ := AsString(v)
-	return s
-}
+// DefName — the word name a Word, an Atom or a String carries, as def,
+// undef and the type words take it — moved down to the kernel
+// (core/go/core_helpers.go); aliases.go keeps the spelling here.
 
 // DefStackOnly returns true if the name word carries the /s modifier,
 // indicating the defined word should be stack-only (not forward

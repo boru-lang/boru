@@ -18,8 +18,8 @@
 #                    predefined content types; depends on core and parser only)
 #   pure/go        — the pure words, which compute and change nothing
 #                    (arithmetic, Boolean, comparison, bytes, errors,
-#                    sort, unify and function values so far; depends
-#                    on the kernel only)
+#                    sort, unify, function values, make and unpack so
+#                    far; depends on the kernel only)
 #   lang/go        — the language layer (native_* words, modules, the Boru API)
 #   cmd/go         — the boru CLI command
 #   calc/go        — small calculator built directly on core (learning example)
