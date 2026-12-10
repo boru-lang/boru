@@ -4,7 +4,7 @@ package native
 //
 // Microns are object-like scalars: `get`/`dot` read their named
 // properties (primary fields plus the derived address/href/parts/abs —
-// basic.MicronProperty owns the property table), `getr`/`dotr` are the
+// content.MicronProperty owns the property table), `getr`/`dotr` are the
 // strict twins (a miss errors instead of reading none), `has` answers
 // presence, and `set` is an EXPLICIT error — Microns are immutable, and
 // the erroring signature pins a clear message where sig-absence would
@@ -130,7 +130,7 @@ func getrMicronReturns(args []Value, r *Registry) []Value {
 // reads (modeled on getObjectReturns). A concrete receiver answers
 // precisely from the instance itself; a carrier receiver narrows from
 // the static per-kind field tables (user kinds from their schema via
-// basic.MicronSchemaFor). Optional Urlon fields (port/path/query/
+// content.MicronSchemaFor). Optional Urlon fields (port/path/query/
 // fragment) are per-instance, so a carrier read of those stays
 // dynamic.
 func getMicronReturns(args []Value, r *Registry) []Value {

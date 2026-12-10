@@ -20,7 +20,6 @@ func TestSetsInstallAlone(t *testing.T) {
 		{"basic/stack", InstallStack, []string{"dup", "roll"}, []string{"def", "if"}},
 		{"basic/definitions", InstallDefinitions, []string{"def", "fn", "const"}, []string{"dup", "gen"}},
 		{"basic/generics", InstallGenerics, []string{"gen", "of"}, []string{"def", "fn"}},
-		{"basic/types", InstallTypes, nil, []string{"def", "dup"}},
 		{"basic/control", InstallControl, []string{"if", "for", "error"}, []string{"def", "dup"}},
 	}
 	for _, c := range cases {

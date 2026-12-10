@@ -2,13 +2,15 @@ package native
 
 import (
 	basic "github.com/boru-lang/boru/basic/go"
+	"github.com/boru-lang/boru/basic/go/content"
 )
 
 // Register installs every built-in word on the given registry: each of the
 // language's sets (langSets), once. Called from DefaultRegistry. Word
 // definitions live in the various native_*.go and feature files alongside
 // their handlers; the fundamental words are the base language's sets
-// (basic/go), installed here among the language's own.
+// (basic/go), and its content types one more (basic/go/content), installed
+// here among the language's own.
 //
 // Lang owns every word name. The core kernel exposes algorithm
 // primitives (CoerceBoolean, TandValues, TorHandler, ...) that the
@@ -75,7 +77,7 @@ func langSets() []func(*Registry) error {
 		nativeSet("lang/types", typeNatives, []NativeFunc{behaveNative}),
 		// nodify moved to the boru:struct-util module (see struct_module.go).
 		nativeSet("lang/sort", []NativeFunc{sortNative}),
-		basic.InstallTypes,
+		content.Install,
 		installSet("lang/ideals", installIdeals),
 		installSet("lang/sugar", bindSugarWords),
 		basic.InstallControl,

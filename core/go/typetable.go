@@ -771,7 +771,7 @@ var builtinDecls = []builtinDecl{
 	// kernel-declared here; the family CONTENT — validators,
 	// grammars, Behaviors, the -on naming rule (a SubtypeNamer
 	// capability the bind sites consult generically) — lives in
-	// basic/go/micron.go. Pathon keeps Path's historical FixedID 47:
+	// basic/go/content/micron.go. Pathon keeps Path's historical FixedID 47:
 	// formatFixedID derives serialised IDs from the path ROOT only,
 	// so the rename is byte-identical on the wire.
 	{Path: "Scalar/Micron", FixedID: 111, Rank: 20_500_000_000},

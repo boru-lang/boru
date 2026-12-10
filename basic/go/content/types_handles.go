@@ -1,8 +1,9 @@
-package basic
+package content
 
 import (
 	"fmt"
 
+	basic "github.com/boru-lang/boru/basic/go"
 	core "github.com/boru-lang/boru/core/go"
 )
 
@@ -46,7 +47,7 @@ func registerHandleType(path string, fixedID int, b core.TypeBehavior) *core.Typ
 	t, err := core.Builtin.RegisterType(path, fixedID, core.OwnerKernel, b)
 	if err != nil {
 		// Init-time registration error — recorded, not panicked (ADR-005).
-		recordTypeInitErr(fmt.Errorf("types_handles: register %s: %w", path, err))
+		basic.RecordTypeInitError(fmt.Errorf("types_handles: register %s: %w", path, err))
 	}
 	return t
 }

@@ -22,7 +22,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	basic "github.com/boru-lang/boru/basic/go"
+	"github.com/boru-lang/boru/basic/go/content"
 	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/parser/go"
 	"github.com/boru-lang/boru/test/specfix"
@@ -40,7 +40,7 @@ func TestSpec(t *testing.T) {
 			return nil, err
 		}
 		specfix.RegisterSpecWords(r)
-		basic.InstallMicronIdeals(r)
+		content.InstallMicronIdeals(r)
 		r.InitRootContext()
 		return core.NewTop(r).Run(values)
 	})

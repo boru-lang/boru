@@ -118,13 +118,7 @@ type (
 	Type                 = core.Type
 	Value                = core.Value
 	WordInfo             = core.WordInfo
-	// Datum is what a Value handle refers to (design/VALUE-NO-COPY.0.md
-	// phase 4): construct one in a literal handed to ValueOf.
-	Datum = core.Datum
 )
-
-// ValueOf is a handle on a datum the caller has just constructed (core.ValueOf).
-func ValueOf(d *Datum) Value { return core.ValueOf(d) }
 
 // Well-known *Type values — re-exported for convenience.
 var (
@@ -611,19 +605,14 @@ func TypeParamName(t *core.Type) string                      { return core.TypeP
 func SchemaInfoOf(t *core.Type) (*core.TypeSchemaInfo, bool) { return core.SchemaInfoOf(t) }
 func NodeOf(t *core.Type) *core.Type                         { return core.NodeOf(t) }
 func MintRetagged(v *core.Value, def *core.Type) core.Value  { return core.MintRetagged(v, def) }
-func ThreadPos(dst, src *core.Value)                         { core.ThreadPos(dst, src) }
 func IsBareTypeNode(v *core.Value) bool                      { return core.IsBareTypeNode(v) }
 func IsConcrete(v *core.Value) bool                          { return core.IsConcrete(v) }
 func IsTypeBody(v *core.Value) bool                          { return core.IsTypeBody(v) }
 func IsTypeLiteral(v *core.Value) bool                       { return core.IsTypeLiteral(v) }
-func NewValueRaw(t *core.Type, data core.Payload) core.Value { return core.NewValueRaw(t, data) }
 func NewCarrier(t *core.Type) core.Value                     { return core.NewCarrier(t) }
 func NewDynamicCarrier(t *core.Type) core.Value              { return core.NewDynamicCarrier(t) }
-func NewResourceType(t *core.Type, info core.ResourceTypeInfo) core.Value {
-	return core.NewResourceType(t, info)
-}
-func NewTypeLiteral(t *core.Type) core.Value     { return core.NewTypeLiteral(t) }
-func NewBoundedType(bound *core.Type) core.Value { return core.NewBoundedType(bound) }
+func NewTypeLiteral(t *core.Type) core.Value                 { return core.NewTypeLiteral(t) }
+func NewBoundedType(bound *core.Type) core.Value             { return core.NewBoundedType(bound) }
 func NewBoundedTypeBody(node *core.Type, body core.Value) core.Value {
 	return core.NewBoundedTypeBody(node, body)
 }

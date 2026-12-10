@@ -598,10 +598,10 @@ Types with semantics the kernel can't infer (time formatting,
 matrix rendering, predicate-type matching, refinement-type
 matching, plugin types) supply a custom Behavior:
 
-- `basic/go/native_temporal.go` — Time family Behaviors.
-- `basic/go/types_timer.go` — Timeout/Interval Behaviors.
-- `basic/go/types_bytes.go` — Bytes Behavior (render/order/size/bake).
-- `basic/go/types_handles.go` — Patrun/Pid/Service Behavior shells
+- `basic/go/content/native_temporal.go` — Time family Behaviors.
+- `basic/go/content/types_timer.go` — Timeout/Interval Behaviors.
+- `basic/go/content/types_bytes.go` — Bytes Behavior (render/order/size/bake).
+- `basic/go/content/types_handles.go` — Patrun/Pid/Service Behavior shells
   (the matcher/service state stays in lang and implements the
   delegation interfaces there).
 - `lang/go/modules/matrix.go` — Tensor/Matrix/Vector Behavior.
@@ -662,9 +662,9 @@ constants) **iff** one of these holds:
    (`micron_kernel.go`, `core_make.go`), while the CONTENT — the
    twelve leaf validators, the literal grammars, the family
    Behavior/Comparer, `iso4217.go`, and the `-on` naming rule —
-   lives in `basic/go/micron.go` and plugs back in through
+   lives in `basic/go/content/micron.go` and plugs back in through
    capabilities (rule 5): the family Ideal is registered per
-   registry by `basic.InstallMicronIdeals`, the `-on` rule rides
+   registry by `content.InstallMicronIdeals`, the `-on` rule rides
    the `SubtypeNamer` Behavior capability, typed-def minting asks
    `MicronSubtypeMinter`, and the display backstop renders through
    `RegisterMicronRenderBridge`. The kernel names no Micron leaf.

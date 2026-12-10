@@ -1,10 +1,11 @@
-package basic
+package content
 
 import (
 	"bytes"
 	"fmt"
 	"strings"
 
+	basic "github.com/boru-lang/boru/basic/go"
 	core "github.com/boru-lang/boru/core/go"
 )
 
@@ -28,7 +29,7 @@ var TBytes = registerBytesType()
 func registerBytesType() *core.Type {
 	t, err := core.Builtin.RegisterType("Scalar/Bytes", 1009, core.OwnerKernel, BytesBehavior{})
 	if err != nil { //covergate:allow native handler defensive error-propagation / same-assertion guard (§native)
-		recordTypeInitErr(fmt.Errorf("types_bytes: register Scalar/Bytes: %w", err))
+		basic.RecordTypeInitError(fmt.Errorf("types_bytes: register Scalar/Bytes: %w", err))
 	}
 	// Bytes is an ordered scalar leaf (a byte-lexicographic Comparer), so
 	// it declares itself a refinement base: `Bytes gte (convert Bytes "a")`

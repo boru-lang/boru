@@ -467,7 +467,7 @@ func InstallTypeBody(r *Registry, name string, body Value) error {
 		// (ADR-012 rule 5): the SubtypeNamer naming rule and the
 		// MicronSubtypeMinter Behavior (which carries the schema so
 		// `make` can find it through the parent walk). The content
-		// layer (basic/go/micron.go) supplies both; without it the
+		// layer (basic/go/content/micron.go) supplies both; without it the
 		// mint keeps DefaultBehavior.
 		decl, _ := AsMicronType(body)
 		if err := validateSubtypeNameFor(body.Parent(), name); err != nil {

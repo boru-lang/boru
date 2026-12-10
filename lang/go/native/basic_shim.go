@@ -3,12 +3,14 @@
 // aliases.go does for core. The word files that stay in this package —
 // and the sibling packages that import native — keep their spellings;
 // the implementations live one layer down in basic, which depends on
-// core only.
+// core only: the words in its root package, the content types in its
+// content package.
 
 package native
 
 import (
 	basic "github.com/boru-lang/boru/basic/go"
+	"github.com/boru-lang/boru/basic/go/content"
 )
 
 // The base language's sets of words are installed by name in Register's
@@ -25,8 +27,8 @@ var (
 	installAndRecordDef          = basic.InstallAndRecordDef
 	lookupResourceTypeByName     = basic.LookupResourceTypeByName
 	genWrapSchema                = basic.GenWrapSchema
-	basicCheckMicronConstruction = basic.CheckMicronConstruction
-	basicMicronProperty          = basic.MicronProperty
+	basicCheckMicronConstruction = content.CheckMicronConstruction
+	basicMicronProperty          = content.MicronProperty
 	genUnsupported               = basic.GenUnsupported
 	recordTypeInitErr            = basic.RecordTypeInitError
 )
@@ -64,7 +66,7 @@ var (
 	doListHandler           = basic.DoListHandler
 	doListReturnsFn         = basic.DoListReturnsFn
 	doMapHandler            = basic.DoMapHandler
-	durationFromValue       = basic.DurationFromValue
+	durationFromValue       = content.DurationFromValue
 	errorHandler            = basic.ErrorHandler
 	extendsHandler          = basic.ExtendsHandler
 	fnHandler               = basic.FnHandler
@@ -83,9 +85,9 @@ var (
 	parseRange              = basic.ParseRange
 	pickCheckFullStack      = basic.PickCheckFullStack
 	popArgsHandler          = basic.PopArgsHandler
-	registerTemporalType    = basic.RegisterTemporalType
+	registerTemporalType    = content.RegisterTemporalType
 	resolveResourceTypeInfo = basic.ResolveResourceTypeInfo
-	resourceDefKey          = basic.ResourceDefKey
+	resourceDefKey          = content.ResourceDefKey
 	rollCheckFullStack      = basic.RollCheckFullStack
 	runForLoop              = basic.RunForLoop
 	shiftPosFlags           = basic.ShiftPosFlags
@@ -96,80 +98,81 @@ var (
 // Behavior structs of the moved Scalar/Time family and timer handles —
 // the test suites construct them directly.
 type (
-	timeCompareBehavior       = basic.TimeCompareBehavior
-	dateFormatBehavior        = basic.DateFormatBehavior
-	dateTimeFormatBehavior    = basic.DateTimeFormatBehavior
-	instantFormatBehavior     = basic.InstantFormatBehavior
-	timeOfDayFormatBehavior   = basic.TimeOfDayFormatBehavior
-	calDurationFormatBehavior = basic.CalDurationFormatBehavior
-	clkDurationFormatBehavior = basic.ClkDurationFormatBehavior
-	timezoneFormatBehavior    = basic.TimezoneFormatBehavior
-	timeoutFormatBehavior     = basic.TimeoutFormatBehavior
-	intervalFormatBehavior    = basic.IntervalFormatBehavior
+	timeCompareBehavior       = content.TimeCompareBehavior
+	dateFormatBehavior        = content.DateFormatBehavior
+	dateTimeFormatBehavior    = content.DateTimeFormatBehavior
+	instantFormatBehavior     = content.InstantFormatBehavior
+	timeOfDayFormatBehavior   = content.TimeOfDayFormatBehavior
+	calDurationFormatBehavior = content.CalDurationFormatBehavior
+	clkDurationFormatBehavior = content.ClkDurationFormatBehavior
+	timezoneFormatBehavior    = content.TimezoneFormatBehavior
+	timeoutFormatBehavior     = content.TimeoutFormatBehavior
+	intervalFormatBehavior    = content.IntervalFormatBehavior
 )
 
-// Scalar/Bytes lives in basic (type + Behavior + bridge); the bytes
-// words and the binary-frame machinery stay here.
+// Scalar/Bytes lives in basic's content package (type + Behavior +
+// bridge); the bytes words and the binary-frame machinery stay here.
 var (
-	TBytes        = basic.TBytes
-	NewBytesValue = basic.NewBytesValue
-	AsBytesValue  = basic.AsBytesValue
-	newBytes      = basic.NewBytes
-	asBytes       = basic.AsBytes
+	TBytes        = content.TBytes
+	NewBytesValue = content.NewBytesValue
+	AsBytesValue  = content.AsBytesValue
+	newBytes      = content.NewBytes
+	asBytes       = content.AsBytes
 )
 
-type bytesBehavior = basic.BytesBehavior
+type bytesBehavior = content.BytesBehavior
 
 // The opaque-handle content types (Patrun / Pid / Service) live in
-// basic; the matcher and service state stay here with the words and
-// implement basic's delegation interfaces.
+// basic's content package; the matcher and service state stay here with
+// the words and implement its delegation interfaces.
 var (
-	TPatrun  = basic.TPatrun
-	TPid     = basic.TPid
-	TService = basic.TService
+	TPatrun  = content.TPatrun
+	TPid     = content.TPid
+	TService = content.TService
 
-	NewPid     = basic.NewPid
-	PidProcess = basic.PidProcess
-	asPid      = basic.AsPid
+	NewPid     = content.NewPid
+	PidProcess = content.PidProcess
+	asPid      = content.AsPid
 
-	registerPatrunType  = basic.RegisterPatrunType
-	registerPidType     = basic.RegisterPidType
-	registerServiceType = basic.RegisterServiceType
+	registerPatrunType  = content.RegisterPatrunType
+	registerPidType     = content.RegisterPidType
+	registerServiceType = content.RegisterServiceType
 )
 
 // Behavior structs of the moved handle types — the coverage suites
 // construct them directly.
 type (
-	patrunBehavior  = basic.PatrunBehavior
-	pidBehavior     = basic.PidBehavior
-	serviceBehavior = basic.ServiceBehavior
+	patrunBehavior  = content.PatrunBehavior
+	pidBehavior     = content.PidBehavior
+	serviceBehavior = content.ServiceBehavior
 )
 
 // The Scalar/Time family — types, constructors, accessors and the
-// module-mint surface — lives in basic (its owning component).
-type TemporalModuleTypes = basic.TemporalModuleTypes
+// module-mint surface — lives in basic's content package (its owning
+// component).
+type TemporalModuleTypes = content.TemporalModuleTypes
 
 var (
-	TTime     = basic.TTime
-	TDate     = basic.TDate
-	TDateTime = basic.TDateTime
-	TInstant  = basic.TInstant
+	TTime     = content.TTime
+	TDate     = content.TDate
+	TDateTime = content.TDateTime
+	TInstant  = content.TInstant
 
-	MintTemporalModuleTypes = basic.MintTemporalModuleTypes
-	NewDate                 = basic.NewDate
-	NewDateTime             = basic.NewDateTime
-	NewInstant              = basic.NewInstant
-	AsDate                  = basic.AsDate
-	AsDateTime              = basic.AsDateTime
-	AsInstant               = basic.AsInstant
-	AsTimeOfDay             = basic.AsTimeOfDay
-	AsCalendarDuration      = basic.AsCalendarDuration
-	AsClockDuration         = basic.AsClockDuration
-	AsTimezone              = basic.AsTimezone
+	MintTemporalModuleTypes = content.MintTemporalModuleTypes
+	NewDate                 = content.NewDate
+	NewDateTime             = content.NewDateTime
+	NewInstant              = content.NewInstant
+	AsDate                  = content.AsDate
+	AsDateTime              = content.AsDateTime
+	AsInstant               = content.AsInstant
+	AsTimeOfDay             = content.AsTimeOfDay
+	AsCalendarDuration      = content.AsCalendarDuration
+	AsClockDuration         = content.AsClockDuration
+	AsTimezone              = content.AsTimezone
 )
 
 // Re-exports of functions that read a Value through a pointer. They are
 // wrapper functions rather than variables, so a call is direct: it can
 // inline, and escape analysis sees that the pointer does not escape (a
 // call through a function variable would move every &v to the heap).
-func basicMicronSchemaFor(t *basic.Type) (*basic.OrderedMap, bool) { return basic.MicronSchemaFor(t) }
+func basicMicronSchemaFor(t *basic.Type) (*basic.OrderedMap, bool) { return content.MicronSchemaFor(t) }

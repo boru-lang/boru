@@ -30,10 +30,12 @@ alongside as `<component>/ts/`. The Go modules are:
   `lang/go/native/` (data-manipulation words) was merged into a single
   `lang/go/native/` package — see `Package layout` below. The
   fundamental-word slices and predefined content types moved DOWN to
-  `basic/go` (ADR-013); `native/basic_shim.go` re-exports them so the
+  `basic/go` (ADR-013; the content types are its package
+  `basic/go/content`); `native/basic_shim.go` re-exports them so the
   files here keep their historical spellings. `Register` installs the
-  language as named sets of words (`langSets`; basic's five among them,
-  `basic.InstallStack` …), each once per registry (core's `Install`).
+  language as named sets of words (`langSets`; basic's four and its
+  content set among them, `basic.InstallStack` … `content.Install`),
+  each once per registry (core's `Install`).
   The order no longer matters: the kernel places each signature where
   it sorts, and the two registrations that need every set first —
   def's keyword forms and the scalar defaults on the arithmetic words —

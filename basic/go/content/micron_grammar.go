@@ -1,4 +1,4 @@
-package basic
+package content
 
 // Micron literal grammars — each builtin Micron leaf owns a tabnas
 // grammar (github.com/tabnas/parser/go) that recognizes its literal

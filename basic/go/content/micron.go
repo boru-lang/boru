@@ -1,4 +1,4 @@
-package basic
+package content
 
 // Scalar/Micron — the structured-scalar family.
 //

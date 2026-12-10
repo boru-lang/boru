@@ -1,9 +1,17 @@
 package basic
 
-// Register installs the base language on the given registry: every set
-// below, in the order lang's Register installs the same sets. Each is
-// installed once (core's Install), so a registry that has some of them
-// already keeps each signature once.
+// Register installs the base language's words on the given registry:
+// every set below, in the order lang's Register installs the same sets.
+// Each is installed once (core's Install), so a registry that has some of
+// them already keeps each signature once.
+//
+// The content types — the time family, the structured scalars (e-mail
+// addresses, URLs and the rest of the Micron family), Bytes, and Resource
+// and Entity — are a package and a set of their own, basic/go/content,
+// which a host installs beside these with content.Install. Register does
+// not install them, so a host that takes only the words links no network
+// code: the structured scalars' validators use net, net/mail and net/url,
+// and those make a binary built with cgo dynamically linked.
 //
 // lang does not call this: it installs these sets among its own, in its
 // own order. Register is for a host that wants the fundamental words
@@ -26,7 +34,7 @@ func Register(r *Registry) error {
 		return err
 	}
 	for _, install := range []func(*Registry) error{
-		InstallStack, InstallDefinitions, InstallGenerics, InstallTypes, InstallControl,
+		InstallStack, InstallDefinitions, InstallGenerics, InstallControl,
 	} {
 		if err := install(r); err != nil {
 			return err
@@ -63,17 +71,6 @@ func InstallDefinitions(r *Registry) error {
 // and of.
 func InstallGenerics(r *Registry) error {
 	return installNatives(r, "basic/generics", GenNatives)
-}
-
-// InstallTypes installs the predefined types that live in a registry: the
-// Resource and Entity definitions, and the Micron family's Ideal, which
-// `make` builds an Emailon, a Urlon or another Micron kind through.
-func InstallTypes(r *Registry) error {
-	return r.Install("basic/types", func(r *Registry) error {
-		InstallResourceTypes(r)
-		InstallMicronIdeals(r)
-		return nil
-	})
 }
 
 // InstallControl installs the control words: do, if, case, for, while,

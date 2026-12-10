@@ -1,0 +1,71 @@
+// Command tier1 is the tier-1 process (design/CLI-BASE-LAYER.0.md §3.4):
+// tier 0 and basic's words, and a word of the host's own. It runs the
+// program in its first argument and prints what the program leaves.
+package main
+
+import (
+	"fmt"
+	"os"
+
+	basic "github.com/boru-lang/boru/basic/go"
+	core "github.com/boru-lang/boru/core/go"
+	parser "github.com/boru-lang/boru/parser/go"
+)
+
+func main() {
+	r, err := core.NewRegistry()
+	if err != nil {
+		fail(err)
+	}
+	if err := basic.Register(r); err != nil {
+		fail(err)
+	}
+	r.RegisterNativeFunc(greet)
+	if err := r.Err(); err != nil {
+		fail(err)
+	}
+	r.InitRootContext()
+	r.MarkReady()
+	run(r)
+}
+
+// run parses the first argument, runs it on r, and prints each value it
+// leaves.
+func run(r *core.Registry) {
+	args := os.Args[1:]
+	if len(args) != 1 {
+		fail(fmt.Errorf("usage: %s program", os.Args[0]))
+	}
+	program, err := parser.Parse(args[0])
+	if err != nil {
+		fail(err)
+	}
+	out, err := core.NewTop(r).Run(program)
+	if err != nil {
+		fail(err)
+	}
+	for _, v := range out {
+		fmt.Println(core.ToNative(v))
+	}
+}
+
+var greet = core.NativeFunc{
+	Name: "greet",
+	Signatures: []core.Signature{{
+		Args:       []*core.Type{core.TString},
+		Returns:    []*core.Type{core.TString},
+		BarrierPos: -1,
+		Impl: core.Go(func(args []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
+			name, err := args[0].AsConcreteString()
+			if err != nil {
+				return nil, err
+			}
+			return []core.Value{core.NewString("hello, " + name)}, nil
+		}),
+	}},
+}
+
+func fail(err error) {
+	fmt.Fprintln(os.Stderr, err)
+	os.Exit(1)
+}

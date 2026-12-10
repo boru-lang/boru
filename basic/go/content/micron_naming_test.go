@@ -1,4 +1,4 @@
-package basic
+package content
 
 // The -on naming-rule enforcement tests, moved from eng with the rule:
 // the rule is now the family Behavior's SubtypeNamer capability

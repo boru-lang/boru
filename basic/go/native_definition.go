@@ -953,15 +953,16 @@ func ResolveResourceTypeInfo(r *Registry, constraint Value) (ResourceTypeInfo, b
 }
 
 // LookupResourceTypeByName resolves a Resource/Entity ResourceTypeInfo
-// from a type name. Resource and Entity are installed as def bindings
-// (InstallResourceTypes), so — unlike a user class, which is a type
-// binding reachable via TopTypeBody — their schema is found through the
-// def store.
+// from a type name. Resource and Entity are installed as def bindings (the
+// content set's InstallResourceTypes, basic/go/content), so — unlike a
+// user class, which is a type binding reachable via TopTypeBody — their
+// schema is found through the def store, and a registry without the
+// content set finds none.
 func LookupResourceTypeByName(r *Registry, name string) (ResourceTypeInfo, bool) {
 	if r == nil || name == "" {
 		return ResourceTypeInfo{}, false
 	}
-	v, ok := r.Defs.Top(ResourceDefKey(name))
+	v, ok := r.Defs.Top(core.ResourceDefKey(name))
 	if !ok {
 		return ResourceTypeInfo{}, false
 	}

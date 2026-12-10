@@ -1,4 +1,4 @@
-package basic
+package content
 
 import (
 	core "github.com/boru-lang/boru/core/go"

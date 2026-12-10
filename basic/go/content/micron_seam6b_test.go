@@ -1,4 +1,4 @@
-package basic
+package content
 
 // Seam-6b cluster B5: unit tests exercising previously-unreached blocks
 // in micron.go (the Micron family Behavior, constructors, and the make
