@@ -60,3 +60,17 @@ var (
 // (pure.RetainElem): the immutable list mutators, and the set/setpath
 // check-mode residuals.
 var d2RetainElem = pure.RetainElem
+
+// The write rules of a typed or weak container, which the flex words
+// (pure.InstallFlex) share with set, setpath, push, unshift and insert-at:
+// a write adopts the element tag (pure.AdoptTyped), check mode reports a
+// write that cannot conform (pure.CheckTypedWrite) or that the weak domain
+// declines (pure.WeakValueMirror), and a FlexList's grow words record the
+// element shape (pure.FlexListShapeWrite, pure.FlexGrowReturns).
+var (
+	d2AdoptTyped       = pure.AdoptTyped
+	d2CheckWrite       = pure.CheckTypedWrite
+	weakValueMirror    = pure.WeakValueMirror
+	flexListShapeWrite = pure.FlexListShapeWrite
+	flexGrowReturns    = pure.FlexGrowReturns
+)

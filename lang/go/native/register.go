@@ -101,9 +101,9 @@ func langSets() []func(*Registry) error {
 		// overloads live on those words' own signatures.
 		nativeSet("lang/map", mapNatives),
 		// Flex nodes (flex / node / append).
-		nativeSet("lang/flex", flexNatives),
-		// XML accessor and query words (elem / text / xml-attr).
-		nativeSet("lang/xml", xmlNatives),
+		pure.InstallFlex,
+		// XML accessor and query words (xml-elem / xml-text / xml-attr).
+		pure.InstallXml,
 		// The macro system (gensym; macro / unquote / splice / macroexpand).
 		nativeSet("lang/macro", macroNatives),
 		// The data-manipulation words (the former native.Register body).

@@ -73,11 +73,12 @@ belongs in `praxis`, not in an exemption.
   (`pure/arithmetic`, with the finishing step
   `pure/scalar-op-defaults`), `InstallBoolean` (`pure/boolean`),
   `InstallBytes` (`pure/bytes`), `InstallComparison`
-  (`pure/comparison`), `InstallError` (`pure/error`), `InstallInspect`
+  (`pure/comparison`), `InstallError` (`pure/error`), `InstallFlex`
+  (`pure/flex`), `InstallInspect`
   (`pure/inspect`), `InstallMake` (`pure/make`), `InstallSort`
   (`pure/sort`), `InstallTypes` (`pure/types`), `InstallUnify`
-  (`pure/unify`), `InstallUnpack` (`pure/unpack`) and `InstallValof`
-  (`pure/valof`).
+  (`pure/unify`), `InstallUnpack` (`pure/unpack`), `InstallValof`
+  (`pure/valof`) and `InstallXml` (`pure/xml`).
 - `arithmetic.go` — `add`, `sub`, `mul`, `div`, `mod`, `pow` and
   `with-decimal`: the per-word numeric towers (`towerOps`), add's String
   concatenation, the check-mode mirrors of a fault, and `CheckedAddInt`
@@ -143,6 +144,33 @@ belongs in `praxis`, not in an exemption.
   comparison and boolean families) where it has one; otherwise the
   declared returns, a return's pattern where it carries one.
   Presentation only — dispatch never reads it.
+- `flex.go` — `flex`, `node` and `append`. `flex` makes a deep mutable
+  copy of a node (a Map becomes a FlexMap, a List a FlexList, an Xml a
+  FlexXml) and `node` the deep immutable copy back; `append` adds one
+  element, or a List's elements, to a FlexList, a WeakFlexList, a
+  FlexXml or a WeakFlexXml in place, and answers the receiver so calls
+  chain. A plain node appended is deep-flexed on the way in
+  (`core.AdoptIntoFlex`), so a flex tree stays mutable throughout. In
+  check mode `flex` of a concrete Map or List mints the shape that
+  `set`, `get` and the grow words read and write
+  (`check.MintFlexShapeCarrier`, `check.MintFlexListShapeCarrier`), and
+  `flex` of a shaped FlexMap clones it. The in-place `set` and the flex
+  `push`, `pop`, `unshift` and `shift` are lang's, with its storage and
+  list words.
+- `writes.go` — the write rules of a typed or weak container, which
+  the flex words share with lang's `set`, `setpath`, `push`, `unshift`
+  and `insert-at`: `AdoptTyped` (a write into a `[:T]`/`{:T}` container must
+  conform, and a container written into one is tagged in its turn; a
+  flex child keeps its identity), `CheckTypedWrite` and
+  `WeakValueMirror` (the check-mode twins of the runtime's type_error
+  and weak_value_error), and `FlexListShapeWrite` and `FlexGrowReturns`
+  (a FlexList's grow words record what they add in its shape).
+- `xml.go` — `xml-elem` (an element's child elements, its text nodes
+  left out), `xml-text` (the text of the whole subtree, in document
+  order) and `xml-attr` (an attribute's value, by a String or an Atom
+  name, or none), over an Xml or a FlexXml. An element's stored fields
+  (`tag`, `attr`, `cren`) are read with `get` and `dot`, which are
+  lang's.
 - `types.go` — the type set's words (`typeNatives`): `refine`, the
   uniform type constructor (a bare subtype, a predicate base passed
   through, and through the Ideals a record, a table or a subclass, with

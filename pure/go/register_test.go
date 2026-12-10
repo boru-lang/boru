@@ -28,6 +28,8 @@ var sets = []struct {
 		[]string{"between", "cmp", "deq", "eq", "gt", "gte", "lt", "lte", "neq", "tcmp"}},
 	{"pure/error", pure.InstallError,
 		[]string{"dot", "get", "raise"}},
+	{"pure/flex", pure.InstallFlex,
+		[]string{"append", "flex", "node"}},
 	{"pure/inspect", pure.InstallInspect,
 		[]string{"canon", "inspect"}},
 	{"pure/make", pure.InstallMake,
@@ -42,6 +44,8 @@ var sets = []struct {
 		[]string{"unpack"}},
 	{"pure/valof", pure.InstallValof,
 		[]string{"apply", "force-arity", "forward-args", "rebind", "stack-args", "usurp", "valof"}},
+	{"pure/xml", pure.InstallXml,
+		[]string{"xml-attr", "xml-elem", "xml-text"}},
 }
 
 // newRegistry is a kernel registry with its root context and nothing else.

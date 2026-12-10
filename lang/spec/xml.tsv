@@ -4,7 +4,7 @@
 # The KERNEL literal grammar (parsing, rendering, entity escaping, ${} holes,
 # the syntax negatives) lives in eng/spec/xml-literal.tsv. This file pins the
 # LANG-LAYER words over a Node/Xml value: the xml-elem / xml-text / xml-attr
-# accessors (native_xml.go), structural equality via deq, and the FlexXml
+# accessors (pure/go/xml.go), structural equality via deq, and the FlexXml
 # mutability mode (flex / node). See design/XML-LITERAL.0.md.
 #
 # Scope note: FlexXml MUTATION (set / append on a flex element) and a

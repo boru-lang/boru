@@ -14,8 +14,8 @@ import core "github.com/boru-lang/boru/core/go"
 func Register(r *core.Registry) error {
 	for _, install := range []func(*core.Registry) error{
 		InstallArithmetic, InstallBoolean, InstallBytes, InstallComparison,
-		InstallError, InstallInspect, InstallMake, InstallSort, InstallTypes,
-		InstallUnify, InstallUnpack, InstallValof,
+		InstallError, InstallFlex, InstallInspect, InstallMake, InstallSort,
+		InstallTypes, InstallUnify, InstallUnpack, InstallValof, InstallXml,
 	} {
 		if err := install(r); err != nil {
 			return err
@@ -90,6 +90,16 @@ func InstallError(r *core.Registry) error {
 	return installNatives(r, "pure/error", errorNatives)
 }
 
+// InstallFlex installs the flex-node words: flex (a deep mutable copy of a
+// node: a Map becomes a FlexMap, a List a FlexList, an Xml a FlexXml),
+// node (the inverse, a deep immutable copy), and append (one element, or a
+// List's elements, added in place to a FlexList, a WeakFlexList, a FlexXml
+// or a WeakFlexXml, which it answers so calls chain). A write into a
+// container with an element tag adopts the tag (writes.go).
+func InstallFlex(r *core.Registry) error {
+	return installNatives(r, "pure/flex", flexNatives)
+}
+
 // InstallInspect installs inspect and canon. inspect describes a word, a
 // value or a type as a map — a word's kind and signatures, a type's kind
 // and its fields, alternatives, child or bounds — the machine-readable
@@ -161,6 +171,14 @@ func InstallUnpack(r *core.Registry) error {
 // given count of them).
 func InstallValof(r *core.Registry) error {
 	return installNatives(r, "pure/valof", valofNatives)
+}
+
+// InstallXml installs the XML accessor words: xml-elem (an element's
+// child elements, its text nodes left out), xml-text (the text of the whole
+// subtree, concatenated) and xml-attr (an attribute's value, or none). Each
+// takes an Xml or a FlexXml.
+func InstallXml(r *core.Registry) error {
+	return installNatives(r, "pure/xml", xmlNatives)
 }
 
 // installNatives installs the words natives as the set called name, once.

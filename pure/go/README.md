@@ -59,13 +59,14 @@ The words come in sets — `InstallArithmetic` (`add`, `sub`, `mul`,
 `BinarySpec`, `unpack`, `unpack-prefix`), `InstallComparison` (`lt`,
 `gt`, `lte`, `gte`, `cmp`, `tcmp`, `eq`, `neq`, `deq`, `between`),
 `InstallError` (`raise`, and `get` and `dot` over an Error value),
-`InstallInspect` (`inspect`, `canon`), `InstallMake` (`make`), `InstallSort` (`sort`), `InstallTypes`
+`InstallFlex` (`flex`, `node`, `append`), `InstallInspect` (`inspect`, `canon`), `InstallMake` (`make`), `InstallSort` (`sort`), `InstallTypes`
 (`refine`, `class`, `enum`, `surface`, `exposes`, `typeof`, `is`, `as`,
 `convert`, `tor`, `tand`, `tnot`, `tany`, `tall`, `teq`, `tis`, `guard`,
 `base`, `pathof`, `behave`), `InstallUnify` (`unify`), `InstallUnpack`
-(`unpack` over a Map, a record or a module)
-and `InstallValof` (`valof`, `apply`, `rebind`, `usurp`, `stack-args`,
-`force-arity`, `forward-args`) — which a host may install alone,
+(`unpack` over a Map, a record or a module), `InstallValof` (`valof`,
+`apply`, `rebind`, `usurp`, `stack-args`, `force-arity`,
+`forward-args`) and `InstallXml` (`xml-elem`, `xml-text`, `xml-attr`)
+— which a host may install alone,
 together or in any order; `Register` installs them all. The arithmetic set computes over the numeric tower (Integer,
 BigInteger, BigDecimal, Float), and `add` concatenates when one side is a
 String; when the registry is marked ready, a finishing step gives the six
@@ -112,6 +113,17 @@ them.
   is built by its kind's constructor, which basic's `content` package
   installs (`content.Install`): on a registry without it, `make`
   refuses a Micron kind as a target it cannot build.
+- **Flexible containers.** `flex` copies a Map, a List or an Xml into
+  its mutable twin — a FlexMap, a FlexList, a FlexXml — and `node`
+  copies one back. `append 3 fl` adds to a FlexList in place and
+  answers it, so calls chain; a plain Map or List appended is made
+  flexible too, so the tree stays mutable throughout. A typed
+  container (`[:Integer]`) keeps its element type across both copies
+  and refuses a write that does not conform to it. The in-place `set`
+  and the flex `push`, `pop`, `unshift` and `shift` are the whole
+  language's, with its storage and list words. `xml-elem`, `xml-text`
+  and `xml-attr` read an Xml or a FlexXml: its child elements, the text
+  of its subtree, an attribute.
 - **unpack and modules.** `unpack [a b] m`, `unpack all m` and
   `unpack {a: x} m` bind a Map's or a record's entries as words.
   `unpack 'boru:math-util'` binds a module's words without their
@@ -138,7 +150,8 @@ The module is filled by slices: the Boolean and comparison words came
 first, the arithmetic words second, the bytes words and the binary
 frames third, `raise` with the Error fields, `sort`, `unify` and the
 function-value words fourth, `make` and the structural `unpack` fifth,
-the type words with `behave` sixth, and `inspect` and `canon` seventh.
+the type words with `behave` sixth, `inspect` and `canon` seventh, and
+the flex and XML words eighth.
 The language's other computation words — strings, lists, maps, access,
 the other sorts — are in
 [lang](https://pkg.go.dev/github.com/boru-lang/boru/lang/go) until

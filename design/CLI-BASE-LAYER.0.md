@@ -552,6 +552,28 @@ well: static, 11.4 MB (7.8 stripped), 57 KB more stripped than slice
 6's tier-2 binary does in the same interleaved runs (4.1–4.5 ms; tier 1
 3.7–4.1 ms; an empty Go program 1.2–1.4 ms).
 
+Done for `pure`, slice 8. The flex and XML words are pure's thirteenth
+and fourteenth sets: `InstallFlex` (`pure/flex`: `flex`, `node` and
+`append`; `pure/go/flex.go`, from `native_flex.go`) and `InstallXml`
+(`pure/xml`: `xml-elem`, `xml-text` and `xml-attr`; `pure/go/xml.go`,
+from `native_xml.go`). The write rules of a typed or weak container
+came with them (`pure/go/writes.go`, from `native_storage.go`): a write
+into a `[:T]` or `{:T}` container must conform, and tags a container
+written into it (`AdoptTyped`); the check pass reports the write the
+run refuses (`CheckTypedWrite`, `WeakValueMirror`) and records what a
+FlexList's grow words add to its shape (`FlexListShapeWrite`,
+`FlexGrowReturns`). `append` shares them with `lang`'s `set`,
+`setpath`, `push`, `unshift` and `insert-at`, and `lang` aliases the
+five names it calls; the in-place `set` and the flex `push`, `pop`, `unshift` and
+`shift` stay with its storage and list words. pure's spec test now runs
+`xml.tsv` and two more edge-container files too, and 77 rows of
+`flex.tsv` where it ran 24, now that `append` is here: 1,570 rows on
+pure alone, against 1,459. The tier-2 program asks `flex`, `append`,
+`node` and `xml-text` as well: static, 11.5 MB (7.9 stripped), 57 KB
+more stripped than slice 7's, and on the same trivial program it starts
+in 4.3–5.0 ms, as slice 7's tier-2 binary does in the same interleaved
+runs (4.3–4.8 ms; tier 1 3.9–4.4 ms; an empty Go program 1.4–1.7 ms).
+
 Three things stand in the way, all inside `lang/go/native`:
 
 - **It is one package** — 115 of its 125 files depend on its alias
@@ -1176,7 +1198,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | | Change | Done when |
 |---|---|---|
 | `basic-sets` | `basic` as sets; content types in their own package (done: four sets of words, and the content types the package `basic/go/content` with a set of their own; `test/go/tiergate` holds tiers 0 and 1 static) | a tier-1 binary is static with cgo on |
-| `pure` | `pure/go`, cut by slices behind `native` aliases; the five list words on values. The first slice carries the purity gate, the ADR-013 amendment and the purity ADR (ruling 12). In slices: the Boolean and comparison sets, with the gate, the tier-2 program, ADR-017 and the amendment (done); the arithmetic words, their scalar defaults and the Bytes type (done); the Bytes words and the binary frames (done); `raise` with the Error fields, `sort`, `unify` and the function-value words (done); `make` and the structural `unpack`, with the helpers they needed moved into the kernel (done); the type words, `behave` and the Ideals' constructors (done); `inspect` and `canon`, with the return-type inference `describe` shares (done) | §3.8 |
+| `pure` | `pure/go`, cut by slices behind `native` aliases; the five list words on values. The first slice carries the purity gate, the ADR-013 amendment and the purity ADR (ruling 12). In slices: the Boolean and comparison sets, with the gate, the tier-2 program, ADR-017 and the amendment (done); the arithmetic words, their scalar defaults and the Bytes type (done); the Bytes words and the binary frames (done); `raise` with the Error fields, `sort`, `unify` and the function-value words (done); `make` and the structural `unpack`, with the helpers they needed moved into the kernel (done); the type words, `behave` and the Ideals' constructors (done); `inspect` and `canon`, with the return-type inference `describe` shares (done); the flex and XML words, with the write rules of a typed or weak container that the storage words share (done) | §3.8 |
 | `pure-format`, `pure-query`, `pure-struct` | The three effect-free families as modules | each passes the gate; `lang.New()` unchanged |
 | `praxis` | `praxis/go`, cut by slices; the capability implementations and `policy` move with it | `lang.New()` unchanged by the signature comparison and the corpus |
 | `praxis-sqlite`, `praxis-sdk` | The two heavy families as modules; the SQLite store opened on first use | a host without them links neither; `lang.New()` unchanged |

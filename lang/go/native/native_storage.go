@@ -496,64 +496,6 @@ func stripQuoteArgs(sigs []Signature) []Signature {
 
 // ---- kernel-container handlers (Node / Store / Class / None) ----
 
-// d2WriteConforms reports whether writing `v` into a typed container whose
-// element constraint is `elem` is permitted — the SAME per-element unify the
-// construction check runs (unifyMapValues: unifyInner(childType, val)). The
-// element order (elem first) mirrors construction exactly. A carrier/dynamic
-// written value can't be statically judged, so it conforms (gradual — the
-// runtime handler re-checks the concrete value). See
-// design/TYPED-CONTAINER-TAG-RETENTION.0.md.
-func d2WriteConforms(elem, v Value) bool {
-	if !IsConcrete(&v) {
-		return true
-	}
-	_, ok := Unify(elem, v)
-	return ok
-}
-
-// d2AdoptTyped is the runtime write-adoption for a typed container: it both
-// ENFORCES the element tag AND recursively RE-TAGS the stored value, mirroring
-// construction (unifyTyped{Map,List}WithConcrete). Returns the value to store
-// (unchanged for an untyped container / a scalar element / a non-concrete
-// value) or a type_error. The re-tag is the fix for the nested-container hole:
-// writing an UNTYPED `{y:2}` into a `{:{:Integer}}` must leave `{y:2}` tagged
-// `{:Integer}` so a later write into IT is enforced — construction tags nested
-// containers recursively, and writes must too. Scoped to CONTAINER element
-// types: a scalar element (`{:Integer}`) needs no tag, so the value is returned
-// byte-identical (no stored-representation churn).
-func d2AdoptTyped(r *Registry, container, v Value, word string) (Value, error) {
-	elem, ok := container.ElemConstraint()
-	if !ok {
-		return v, nil
-	}
-	// The write is the unification's: a pair nested past the depth bound is
-	// refused, not a type error that names the marker on both sides (NUR535).
-	unified, uerr := core.UnifyExplain(elem, v)
-	if uerr != nil {
-		if core.IsValueTooDeep(uerr) {
-			return Value{}, core.ValueTooDeep(word)
-		}
-		return Value{}, r.BoruError("type_error",
-			fmt.Sprintf("%s: value %s does not conform to element type %s", word, v.String(), elem.String()),
-			word)
-	}
-	if IsTypedMap(&elem) || IsTypedList(&elem) {
-		// Nested typed container — store the recursively-tagged value. A FLEX child
-		// is by-reference: Unify above validated it but rebuilt a DETACHED copy
-		// (unifyTyped*WithConcrete's flex branch allocates a fresh store), so a
-		// later mutation through the original child would not be visible through
-		// the container. Keep the caller's flex value and retag it IN PLACE
-		// instead (#9, Codex round 9) — validation already passed via Unify.
-		if IsFlexMap(v) || IsFlexList(v) {
-			if ci, cerr := AsChildType(elem); cerr == nil {
-				return core.RetagFlexElem(v, ci.Child), nil
-			}
-		}
-		return unified, nil
-	}
-	return v, nil
-}
-
 // setFlexListReturns mirrors setFlexListHandler's [:T] write enforcement in
 // check mode (the FlexList set sig otherwise has no ReturnsFn). args are
 // [index, value, FlexList].
@@ -565,38 +507,6 @@ func setFlexListReturns(args []Value, r *Registry) []Value {
 		res = d2RetainElem(res, args[2])
 	}
 	return []Value{res}
-}
-
-// flexListShapeWrite joins a value written into a SHAPED FlexList receiver
-// (check.MintFlexListShapeCarrier — `flex [...]` of a concrete list) into its
-// element shape, adopted the way the runtime AdoptIntoFlex adopts it (a plain
-// map element becomes a FlexMap). The FlexMap twin (setFlexMapReturns) keys
-// its writes; a list's positions shift, so every write joins the one element
-// bound. Both check passes record: a read surfaces the join GRADUAL
-// (check.ShapeFieldRead), so on the compile pass it only picks the overload a
-// runtime re-match then confirms — `set x 9 (f get 0)` over a pushed map
-// commits the FlexMap `set` and its one result (flex.tsv L230), where the
-// dynamic(Any) element committed the Class overload's none.
-func flexListShapeWrite(recv, v Value) {
-	if ss, ok := check.FlexListShapeOf(recv); ok {
-		ss.RecordVal(check.AdoptShapeValue(v, 1))
-	}
-}
-
-// flexGrowReturns builds the check-mode mirror for a flex GROW word
-// (append/push/unshift over a FlexList): args are [value, FlexList], so a
-// non-conforming top-level grow into a typed flex list is flagged at check time
-// the same way the runtime raises. word rides in the diagnostic.
-func flexGrowReturns(word string) func([]Value, *Registry) []Value {
-	return func(args []Value, r *Registry) []Value {
-		res := NewCarrier(TFlexList)
-		if len(args) == 2 {
-			d2CheckWrite(r, args[1], args[0], word, args[0].Pos())
-			flexListShapeWrite(args[1], args[0])
-			res = d2RetainElem(res, args[1])
-		}
-		return []Value{res}
-	}
 }
 
 // d2ReTagContainer enforces + re-tags a whole rebuilt container (a merge result
@@ -664,25 +574,6 @@ func d2TypedMapResidual(src Value) Value {
 	v.SetCarrier(true)
 	v.SetElemConstraint(elem)
 	return v
-}
-
-// d2CheckWrite is the check-mode mirror of the write enforcement: at the
-// top-level straight line, a provably-non-conforming CONCRETE write into a
-// tagged container is flagged as the type_error the runtime raises identically
-// (a RuntimeMirror — the program compiles and raises). Inside a fn body the
-// runtime still enforces (both compiled and interpreted raise), but the
-// checker stays conservative here, matching setClassInstanceReturns.
-func d2CheckWrite(r *Registry, recv, v Value, word string, pos SrcPos) {
-	if !atUncaughtTopLevel(r) {
-		return
-	}
-	elem, ok := recv.ElemConstraint()
-	if !ok || d2WriteConforms(elem, v) {
-		return
-	}
-	core.CheckAddUniqueDiagnostic(r, "type_error",
-		fmt.Sprintf("%s: value %s does not conform to element type %s", word, v.String(), elem.String()),
-		word, pos)
 }
 
 // storageKey is the key a storage word's key argument names. The words'
@@ -1120,30 +1011,6 @@ func setWeakFlexMapHandler(args []Value, _ map[string]Value, _ []Value, r *Regis
 	return []Value{container}, nil
 }
 
-// weakValueMirror is the check-time twin of the runtime weak-domain
-// refusal (the guaranteed-error mirror discipline, core/go/CLAUDE.md):
-// a statically-known stored value outside the weak domain — a concrete
-// value or a bare type literal — deterministically raises
-// weak_value_error at runtime, so the checker reports the same
-// diagnostic. Dynamic values stay runtime-only.
-func weakValueMirror(r *Registry, v Value, word, container string) {
-	if !atUncaughtTopLevel(r) {
-		return
-	}
-	// Statically-known stored values: a concrete value, a bare type
-	// literal, or ANY None-shaped check value — None has a single
-	// inhabitant, so even a None carrier is provably the none the
-	// runtime declines.
-	if !IsConcrete(&v) && !core.IsBareTypeNode(&v) && !core.IsNoneShape(v) {
-		return
-	}
-	if refusal := core.ClassifyWeakRefusal(v); refusal != nil {
-		core.CheckAddUniqueDiagnostic(r, "weak_value_error",
-			fmt.Sprintf("%s: cannot store %s in a %s", word, refusal.Kind, container),
-			word, v.Pos())
-	}
-}
-
 // weakSetMapReturns / weakSetListReturns / weakAppendListReturns /
 // weakAppendXmlReturns run the weak-domain mirror plus the typed-write
 // mirror (d2CheckWrite — a weak {:T}/[:T] enforces on writes exactly
@@ -1165,25 +1032,6 @@ func weakSetListReturns(args []Value, r *Registry) []Value {
 	weakValueMirror(r, args[1], "set", "WeakFlexList")
 	d2CheckWrite(r, args[2], args[1], "set", args[0].Pos())
 	return []Value{args[2]}
-}
-
-func weakAppendListReturns(args []Value, r *Registry) []Value {
-	if len(args) != 2 {
-		return []Value{NewCarrier(TWeakFlexList)}
-	}
-	weakValueMirror(r, args[0], "append", "WeakFlexList")
-	d2CheckWrite(r, args[1], args[0], "append", args[0].Pos())
-	return []Value{args[1]}
-}
-
-// weakAppendXmlReturns has no typed-write mirror: Xml carries no
-// element constraint (there is no typed-Xml literal).
-func weakAppendXmlReturns(args []Value, r *Registry) []Value {
-	if len(args) != 2 {
-		return []Value{NewCarrier(TWeakFlexXml)}
-	}
-	weakValueMirror(r, args[0], "append", "WeakFlexXml")
-	return []Value{args[1]}
 }
 
 // setWeakFlexListHandler replaces one element of a WeakFlexList. The

@@ -33,6 +33,13 @@
 //     the language's `do [body] error [handler]` catches, and get and dot
 //     over an Error value's fields (its code, its message, and the keys a
 //     raise's spec map carried);
+//   - [InstallFlex]: flex, which copies a Map, a List or an Xml into its
+//     mutable twin (a FlexMap, a FlexList, a FlexXml); node, which copies
+//     one back; and append, which adds one element, or a List's
+//     elements, to a FlexList or a FlexXml (or its weak form) in place
+//     and answers it. A plain Map or List appended is made flexible too,
+//     and a write into a typed container must conform to its element
+//     type;
 //   - [InstallInspect]: inspect, which answers a map describing a word
 //     (its kind and signatures), a value or a type (its kind and, by
 //     kind, its fields, alternatives, child, bounds or function shape),
@@ -68,7 +75,10 @@
 //   - [InstallValof]: the words over function values — valof, apply,
 //     rebind, and usurp, stack-args, force-arity and forward-args, which
 //     wrap a function so it dispatches as the /u, /s, /N and /f modifiers
-//     say.
+//     say;
+//   - [InstallXml]: xml-elem, xml-text and xml-attr, which read an Xml or
+//     a FlexXml: its child elements, the text of its subtree, and an
+//     attribute's value.
 //
 // The package holds the Bytes type too ([TBytes], [NewBytes], [AsBytes]),
 // which the bytes words make, slice and join, and on which the arithmetic
@@ -78,12 +88,16 @@
 //
 // [SortOrder] is the order sort sorts by, and the whole language's grade
 // and sortby order by it too; [RetainElem] keeps a list's or a map's
-// element type on a container built from it.
+// element type on a container built from it. [AdoptTyped],
+// [CheckTypedWrite], [WeakValueMirror], [FlexListShapeWrite] and
+// [FlexGrowReturns] are the write rules of a typed or weak container, at
+// run time and in the check pass, which the flex words share with the
+// whole language's set, setpath, push, unshift and insert-at.
 //
 // The package is filled by slices: so far the Boolean, comparison,
 // arithmetic and bytes words, raise and the Error fields, sort, unify, the
 // function-value words, make, the structural unpack, the type words,
-// inspect and canon.
+// inspect and canon, and the flex and XML words.
 // The other words that compute — strings, lists, maps, access, and the
 // other sorts — are in the whole language,
 // github.com/boru-lang/boru/lang/go, until their slices move them here.
