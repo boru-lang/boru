@@ -176,13 +176,27 @@ func (d *parseDepth) leave() { d.cur-- }
 // limit. A refusal raised by the program in a template string's `${…}`
 // hole is that program's own, with a note that says it is in the hole.
 // internal_error is left for a defect in the parser, which no source
-// should reach.
-func Parse(src string) ([]core.Value, error) {
-	vals, _, err := parseAt(src, 0)
+// should reach — a panic in the parser among them, which Parse answers as
+// that error rather than passing it to the caller.
+func Parse(src string) (vals []core.Value, err error) {
+	defer containParsePanic(src, &vals, &err)
+	vals, _, err = parseAt(src, 0)
 	if err != nil {
 		return vals, toBoruError(err, src)
 	}
 	return vals, nil
+}
+
+// containParsePanic is Parse's last guard: a panic in the parse or the
+// conversion is a defect in the parser, which no source should reach, and
+// Parse answers it as the internal_error it is — as the top engine
+// answers a panic in a run — so the host's process outlives it. The
+// parser it panicked on is not returned to the pool (parseAt).
+func containParsePanic(src string, vals *[]core.Value, err *error) {
+	if rec := recover(); rec != nil {
+		*vals = nil
+		*err = internalParseError(fmt.Sprintf("internal parser error: %v", rec), src)
+	}
 }
 
 // xmlDepthKey is the parse metadata that carries parseAt's depth to the XML

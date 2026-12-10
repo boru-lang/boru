@@ -139,7 +139,7 @@ type Engine struct {
 	resolvedScratch []Value
 	excludeScratch  map[int]bool
 	source          string // original source text for error reporting
-	IsTop           bool   // true for engines created via NewTop; an unhandled FlowCtrl at end-of-Run is an error here, propagates upward otherwise
+	IsTop           bool   // true for engines created via NewTop: an unhandled FlowCtrl at end-of-Run is an error, and a panic is answered as internal_error, here; both propagate upward otherwise
 	// topScratch is resolvedTop's buffer, by resolvedScratch's argument: a
 	// dispatch's match reads it and returns before any further dispatch on
 	// this buffer — a dispatch inside a sealed region the match evaluates
@@ -361,9 +361,16 @@ func (e *Engine) StepBudget(limit int) (restore func()) {
 	return func() { e.stepLimit = prevLimit }
 }
 
-// New creates an Engine with the given function registry.
-// The returned engine uses the sub-engine step limit.
-// Use NewTop for the top-level engine with a higher limit.
+// New creates a sub-engine on the given function registry: the engine
+// the kernel runs a body on inside a run, with the sub-engine step limit
+// (DefaultSubStepLimit, unless the registry sets StepLimit). A host runs a
+// program on NewTop.
+//
+// A sub-engine does not contain a panic. A panic in a word's handler, or
+// in the step loop, tears down what it left open on the engine's tape — the
+// fn frames, with their parameters, and the loops, with their iterators —
+// as an error does, and goes on to the engine that contains it: the
+// outermost NewTop engine, or the caller when there is none.
 func New(registry *Registry) *Engine {
 	e := &Engine{Registry: registry, stepLimit: StepLimitFor(registry, DefaultSubStepLimit)}
 	if registry != nil {
@@ -372,9 +379,14 @@ func New(registry *Registry) *Engine {
 	return e
 }
 
-// NewTop creates a top-level Engine with the maximum step limit.
-// isTop is set so an unhandled FlowCtrl signal at end-of-Run is reported
-// as an error rather than propagating outward.
+// NewTop creates a top-level Engine, the one a host runs a program on,
+// with the top-level step limit (DefaultStepLimit, unless the registry sets
+// StepLimit). Two things set it apart from New (IsTop): an unhandled
+// FlowCtrl signal at the end of a run is reported as an error rather than
+// propagating outward, and a panic in the run — a host word with a bug —
+// is contained and answered as an internal_error. Every engine the panic
+// passed through has torn down what it left open, so the session the run
+// belonged to stands as an error would have left it.
 func NewTop(registry *Registry) *Engine {
 	e := &Engine{Registry: registry, stepLimit: StepLimitFor(registry, DefaultStepLimit), IsTop: true}
 	if registry != nil {
@@ -418,6 +430,17 @@ func (e *Engine) faultReturn(err error) error {
 	e.unwindLiveLoops(e.Pointer, e.Tape.Len())
 	e.unwindLiveFrames(0, e.Tape.Len())
 	return err
+}
+
+// unwindAfterPanic is faultReturn's teardown for a panic: the loops and
+// fn frames the panic left open on this tape. The panic may have struck
+// in the middle of a tape edit, so a fault in the teardown itself is let
+// go — the panic being carried on is the one to report — and the teardown
+// does as much as the tape allows.
+func (e *Engine) unwindAfterPanic() {
+	defer func() { _ = recover() }()
+	e.unwindLiveLoops(e.Pointer, e.Tape.Len())
+	e.unwindLiveFrames(0, e.Tape.Len())
 }
 
 // unwindLiveLoops uninstalls the iterator of every `for` loop the error
@@ -1336,9 +1359,10 @@ func (e *Engine) run(ctx context.Context, prefix, input []Value) (result []Value
 	// Last-resort panic guard at the top-level engine boundary. A bug in
 	// any handler or in the step loop should surface to the user as a
 	// clean boru error, never as a goroutine stack trace. Only the
-	// outermost (NewTop) engine recovers; sub-engines let the panic
-	// propagate so it unwinds to here with the original stack intact for
-	// the debug detail. Errors returned normally are untouched.
+	// outermost (NewTop) engine recovers; a sub-engine tears down what the
+	// panic left open on its own tape and passes the panic on (the guard
+	// before the step loop), so it reaches here with every engine between
+	// unwound. Errors returned normally are untouched.
 	if e.IsTop {
 		defer func() {
 			if rec := recover(); rec != nil {
@@ -1450,6 +1474,21 @@ func (e *Engine) run(ctx context.Context, prefix, input []Value) (result []Value
 	prevBase := e.budgetBase
 	e.budgetBase = e.stepsTaken
 	defer func() { e.budgetBase = prevBase }()
+	// The panic path unwinds as the error path does (faultReturn): a
+	// panic in a word's handler, or in the loop itself, leaves the fn
+	// frames and loops it interrupted open on this tape, and they are
+	// torn down — a frame's parameters and per-call argument list, a
+	// loop's iterator, a driven loop's or a literal region's context
+	// layer — before the panic goes on to the engine that contains it.
+	// Left open, a session that survived the panic kept the function's
+	// parameter bound, and the dead iteration's context layer under every
+	// later run.
+	defer func() {
+		if rec := recover(); rec != nil {
+			e.unwindAfterPanic()
+			panic(rec)
+		}
+	}()
 	for step := 0; e.scopeLeft(limit); step++ {
 		if !e.tick() {
 			break

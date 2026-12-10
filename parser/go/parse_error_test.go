@@ -119,6 +119,34 @@ func TestParseErrorNonJsonicFallback(t *testing.T) {
 	}
 }
 
+// TestParseContainsAPanic: Parse's last guard (containParsePanic) answers
+// a panic in the parse — a defect in the parser, which no source reaches —
+// as an internal_error that keeps the panic's text and the kernel's help,
+// so the host's process outlives it; and it leaves a parse that did not
+// panic as it was.
+func TestParseContainsAPanic(t *testing.T) {
+	vals, err := func() (vals []core.Value, err error) {
+		defer containParsePanic("x y", &vals, &err)
+		vals = []core.Value{core.NewInteger(1)}
+		panic("boom")
+	}()
+	var be *core.BoruError
+	if vals != nil || !errors.As(err, &be) {
+		t.Fatalf("a panic must answer no values and a *core.BoruError, got %v, %T %v", vals, err, err)
+	}
+	if be.Code != "internal_error" || be.Detail != "internal parser error: boom" || be.Hint != internalHint {
+		t.Errorf("got code %q, detail %q, hint %q", be.Code, be.Detail, be.Hint)
+	}
+
+	vals, err = func() (vals []core.Value, err error) {
+		defer containParsePanic("1", &vals, &err)
+		return []core.Value{core.NewInteger(1)}, nil
+	}()
+	if err != nil || len(vals) != 1 {
+		t.Errorf("a parse that did not panic must pass as it was, got %v, %v", vals, err)
+	}
+}
+
 func TestAsBoruErrorPassesABoruErrorThrough(t *testing.T) {
 	// A *core.BoruError passes as itself, wrapped or not: the door keeps the
 	// refusal's own code, detail and position rather than re-wrapping it.
