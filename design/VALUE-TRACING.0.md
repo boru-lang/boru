@@ -27,6 +27,19 @@ explicit instruction") this stays a `design/` note. No ADR entry is proposed.
 > same occurrence record, beside the recorder key. The text below predates
 > both.
 
+> **The ID stream has moved too (2026-12, library manners,
+> [CLI-BASE-LAYER.0.md](CLI-BASE-LAYER.0.md) §6.5).** `idState` and
+> `SetIDSeed` are gone. A value's identity is minted from the shared
+> stream (`sharedIDs`, `core/go/value.go`), which starts from the clock and
+> which nothing reseeds, so a host making a second seeded instance can no
+> longer make a live registry mint an identity it already holds. A seed
+> (`Registry.SeedIDs`, which `lang.Options.Seed` sets) gives one registry a
+> stream of its own for the IDs a program sees — a pid, a timer, a handle,
+> a socket, a class. §4.2's case for one stream holds for the shared
+> stream; its closing claim does not, since a value's identity no longer
+> repeats from run to run, so a golden trace would print a value's place
+> in the transcript rather than its ID.
+
 ---
 
 ## 1. The idea, and what it buys

@@ -60,9 +60,11 @@ type termState struct {
 	delivering atomic.Bool
 }
 
-func newTerminalValue(b tuikit.Backend, info tuikit.Info) native.Value {
+// newTerminalValue wraps the backend b as a Terminal for a program on r,
+// its ID — which the program sees (Terminal<TM_…>) — from r's stream.
+func newTerminalValue(r *native.Registry, b tuikit.Backend, info tuikit.Info) native.Value {
 	ts := &termState{
-		id:      native.GenerateID("TM_"),
+		id:      r.GenerateID("TM_"),
 		backend: b,
 		grid:    tuikit.NewFrame(info.Cols, info.Rows),
 	}
@@ -369,7 +371,7 @@ func tuiOpenHandler(args []native.Value, _ map[string]native.Value, _ []native.V
 	if err != nil {
 		return nil, err
 	}
-	return []native.Value{newTerminalValue(backend, info)}, nil
+	return []native.Value{newTerminalValue(r, backend, info)}, nil
 }
 
 func tuiCloseHandler(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {

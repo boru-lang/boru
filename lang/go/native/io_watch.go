@@ -132,7 +132,7 @@ func doWatchWord(args []Value, r *Registry, watcherType *Type, opts Value) ([]Va
 	if err != nil {
 		return nil, r.BoruError("watch_error", fmt.Sprintf("watch: %v", err), "watch")
 	}
-	info := &WatcherInfo{ID: GenerateID("W_"), Path: path, stop: stop, done: make(chan struct{})}
+	info := &WatcherInfo{ID: r.GenerateID("W_"), Path: path, stop: stop, done: make(chan struct{})}
 	// Fork now, on the subscribing goroutine, so every event runs the
 	// body on an isolated registry and never races the main interpreter
 	// — the same pattern interval's ticker uses.

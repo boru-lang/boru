@@ -144,7 +144,7 @@ func constructRecordOrObjectLike(original native.Value, newFields *native.Ordere
 	if native.IsRecordType(original) {
 		return native.NewRecordType(newFields)
 	}
-	id := native.GenerateObjectTypeID()
+	id := r.GenerateObjectTypeID()
 	info := native.ClassTypeInfo{
 		Fields: newFields,
 		Parent: nil,

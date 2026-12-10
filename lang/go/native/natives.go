@@ -699,7 +699,7 @@ func startInterval(tt TemporalModuleTypes, args []Value, r *Registry, isList boo
 	}
 	callback := args[1]
 
-	id := GenerateID("T_")
+	id := r.GenerateID("T_")
 	ticker := time.NewTicker(time.Duration(ms) * time.Millisecond)
 	done := make(chan struct{})
 

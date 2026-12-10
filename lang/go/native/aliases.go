@@ -551,7 +551,6 @@ var (
 	RunCarrierBody         = core.RunCarrierBody
 	RunCarrierBodyKeepDefs = core.RunCarrierBodyKeepDefs
 	AnalyseCodeEffect      = check.AnalyseCodeEffectCarrier
-	SetIDSeed              = core.SetIDSeed
 	SeverityFor            = core.SeverityFor
 	CompareSignatures      = core.CompareSignatures
 	SimplifyDisjunctAlts   = core.SimplifyDisjunctAlts

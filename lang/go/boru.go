@@ -112,8 +112,12 @@ func (a *Boru) HostFileOps() FileOps {
 type Options struct {
 	// Registry is a string identifier for the registry to use.
 	Registry string
-	// Seed sets the random seed for ID generation.
-	// If zero, the current time is used.
+	// Seed, when non-zero, gives the instance's registry an ID stream of
+	// its own started at Seed (core.Registry.SeedIDs): the IDs a program
+	// sees — a pid, a timer, a handle, a class — are then the same for the
+	// same program and seed, and seeding one instance moves no other's
+	// stream. Zero mints from the stream shared by every unseeded
+	// registry, which starts from the clock.
 	Seed int64
 	// Policy is the optional permissions profile applied to this
 	// instance. Nil means "no permissions configured" — the engine
@@ -213,13 +217,12 @@ func New(opts ...Options) (*Boru, error) {
 		o = opts[0]
 	}
 
-	if o.Seed != 0 {
-		native.SetIDSeed(o.Seed)
-	}
-
 	reg, err := newDefaultRegistryWithPolicy(o.Policy)
 	if err != nil {
 		return nil, err
+	}
+	if o.Seed != 0 {
+		reg.SeedIDs(o.Seed)
 	}
 	reg.TapeConfig = o.Tape
 	reg.StepLimit = o.Steps

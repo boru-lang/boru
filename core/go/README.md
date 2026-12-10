@@ -81,6 +81,16 @@ is a small calculator, REPL included, built on core and the parser alone.
   `ErrOutput` discard what a program writes, and its `Input` is empty,
   until the host passes streams of its own; the kernel's warnings (a
   run's tape nearing its ceiling) go to the `Warn` hook, or nowhere.
+- **Setup that reports itself.** `Err` reports every registration that
+  failed, not only the first, and `InitRootContext` may be called again
+  without harm. The global type table takes a host's types while the
+  process starts — in a package-level variable or an init function — and
+  refuses a registration once a program has run, since programs read it
+  without a lock.
+- **Reproducible IDs.** `SeedIDs` gives a registry an ID stream of its
+  own: the IDs a program sees — a pid, a timer, a handle, a class — are
+  the same for the same program and seed, and seeding one registry moves
+  no other's.
 - **Go data in and out.** `FromNative` and `ToNative` carry Go data into a
   program and its results back; a Go map's keys come in sorted order, so
   the same data gives the same value every time.

@@ -99,12 +99,12 @@ func classHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]V
 		fields := parseObjectFields(m, r)
 		body := NewValueRaw(TClass, ClassTypeInfo{
 			Fields: fields,
-			ID:     GenerateObjectTypeID(),
+			ID:     r.GenerateObjectTypeID(),
 		})
 		return genWrapSchema(r, spec, body, SchemaClass)
 	}
 	fields := parseObjectFields(m, r)
-	id := GenerateObjectTypeID()
+	id := r.GenerateObjectTypeID()
 	info := ClassTypeInfo{
 		Fields: fields,
 		ID:     id,
@@ -150,7 +150,7 @@ func objectWithParentHandler(args []Value, _ map[string]Value, _ []Value, r *Reg
 		}
 	}
 
-	id := GenerateObjectTypeID()
+	id := r.GenerateObjectTypeID()
 	info := ClassTypeInfo{
 		Fields: fields,
 		Parent: &parentInfo,

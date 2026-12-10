@@ -73,9 +73,11 @@ type socketConn struct {
 	closed atomic.Bool
 }
 
-func newSocketValue(conn net.Conn) native.Value {
+// newSocketValue wraps conn as a Socket for a program on r, its ID — which
+// the program sees (Socket<SK_…>) — from r's stream.
+func newSocketValue(r *native.Registry, conn net.Conn) native.Value {
 	sc := &socketConn{
-		id:   native.GenerateID("SK_"),
+		id:   r.GenerateID("SK_"),
 		conn: conn,
 		br:   bufio.NewReader(conn),
 	}
@@ -505,7 +507,7 @@ func acceptHandler(args []native.Value, _ map[string]native.Value, _ []native.Va
 		}
 		return nil, mapNetErr(r, "accept", hErr)
 	}
-	return []native.Value{newSocketValue(conn)}, nil
+	return []native.Value{newSocketValue(r, conn)}, nil
 }
 
 // closeConn closes a connection a word will not hand on, if it has one.
@@ -579,7 +581,7 @@ func connectRawHandler(args []native.Value, _ map[string]native.Value, _ []nativ
 		}
 		conn = tconn
 	}
-	return []native.Value{newSocketValue(conn)}, nil
+	return []native.Value{newSocketValue(r, conn)}, nil
 }
 
 // netDial makes connect-raw's connection under the run's context. It is a
@@ -696,7 +698,7 @@ func serveRawHandler(args []native.Value, _ map[string]native.Value, _ []native.
 			// The acceptor goroutine owns acceptorFork and is idle here,
 			// so forking it per connection honours the fork contract.
 			connFork := acceptorFork.ForkConcurrent()
-			sock := newSocketValue(conn)
+			sock := newSocketValue(connFork, conn)
 			go func() {
 				defer func() {
 					if rec := recover(); rec != nil { //covergate:allow per-connection recover body: MatchFnSigStrict is nil-safe and CallBoru runs the handler in a NewTop sub-engine whose own recover converts body panics to internal_error BoruErrors, which flow through the covered error-logging arm (§native)

@@ -146,7 +146,7 @@ func doMmapWord(args []Value, r *Registry, mmapType *Type) ([]Value, error) {
 	if err != nil {
 		return nil, r.BoruError("mmap_error", fmt.Sprintf("mmap: %v", err), "mmap")
 	}
-	info := &MmapInfo{ID: GenerateID("M_"), Path: path, Writable: writable, region: region}
+	info := &MmapInfo{ID: r.GenerateID("M_"), Path: path, Writable: writable, region: region}
 	return []Value{core.NewValueRaw(mmapType, ExtensionPayload{Body: info})}, nil
 }
 

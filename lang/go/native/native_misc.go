@@ -930,7 +930,7 @@ func doTimeout(tt TemporalModuleTypes, r *Registry, args []Value, isList bool) (
 	}
 	callback := args[1]
 
-	id := GenerateID("T_")
+	id := r.GenerateID("T_")
 	// Fork now, on the scheduling goroutine, so the callback runs on an
 	// isolated registry and cannot race the main interpreter when it
 	// fires later on the timer goroutine.

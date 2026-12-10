@@ -541,7 +541,6 @@ var (
 	ReturnsIdentity        = core.ReturnsIdentity
 	RunCarrierBody         = core.RunCarrierBody
 	RunCarrierBodyKeepDefs = core.RunCarrierBodyKeepDefs
-	SetIDSeed              = core.SetIDSeed
 	SeverityFor            = core.SeverityFor
 	CompareSignatures      = core.CompareSignatures
 	SimplifyDisjunctAlts   = core.SimplifyDisjunctAlts

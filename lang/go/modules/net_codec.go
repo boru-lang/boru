@@ -268,7 +268,7 @@ func listenSvcHandler(args []native.Value, _ map[string]native.Value, _ []native
 // fork per connection; a crash or protocol error kills only this
 // connection.
 func runConnSession(r *native.Registry, conn net.Conn, cf codecFuncs, svc native.Value) {
-	sc := &socketConn{id: native.GenerateID("SK_"), conn: conn}
+	sc := &socketConn{id: r.GenerateID("SK_"), conn: conn}
 	// The session is the service's run's work too: that run's end closes
 	// the connection, and the read the loop waits in returns.
 	defer context.AfterFunc(r.RunContext(), func() { _ = sc.close() })()

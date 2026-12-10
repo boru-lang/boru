@@ -161,7 +161,7 @@ func tuiRunHandler(args []native.Value, _ map[string]native.Value, _ []native.Va
 	if _, taken := rt.Whereis(tuiRegisteredName); taken {
 		return nil, r.BoruError("already_running", "run: another TUI app already owns the terminal", "run")
 	}
-	proc := core.NewProcess(rt, core.DefaultMailboxBound, core.OverflowBlock)
+	proc := core.NewProcessWithID(rt, r.GenerateID("P_"), core.DefaultMailboxBound, core.OverflowBlock)
 	if err := rt.Insert(proc); err != nil {
 		return nil, mapTuiErr(r, "run", err)
 	}

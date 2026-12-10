@@ -167,7 +167,7 @@ func TestNSCAsSocketAsListenerMisses(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = ln.Close() })
 	lnVal := newListenerValue(ln)
-	sockVal := newSocketValue(nscZeroConn{})
+	sockVal := newSocketValue(nil, nscZeroConn{})
 	if _, ok := asSocket(lnVal); ok {
 		t.Error("asSocket must reject a Listener payload")
 	}
@@ -193,8 +193,8 @@ func TestNSCListenerDoubleCloseIsNoOp(t *testing.T) {
 // ---- behaviors: Equal / Format ----
 
 func TestNSCSocketBehaviorEqualFormat(t *testing.T) {
-	a := newSocketValue(nscZeroConn{})
-	b := newSocketValue(nscZeroConn{})
+	a := newSocketValue(nil, nscZeroConn{})
+	b := newSocketValue(nil, nscZeroConn{})
 	beh := socketBehavior{}
 	if !beh.Equal(a, a) {
 		t.Error("a socket must equal itself")
@@ -364,7 +364,7 @@ func TestNSCAcceptArms(t *testing.T) {
 	reg := nscReg(t)
 
 	// Not a Listener.
-	_, err := acceptHandler([]native.Value{newSocketValue(nscZeroConn{})}, nil, nil, reg)
+	_, err := acceptHandler([]native.Value{newSocketValue(nil, nscZeroConn{})}, nil, nil, reg)
 	nscErrContains(t, err, "expected a Listener")
 
 	ln, lErr := net.Listen("tcp", "127.0.0.1:0")
@@ -474,7 +474,7 @@ func TestNSCServeRawHandlerErrorLogged(t *testing.T) {
 
 func TestNSCRecvArgArms(t *testing.T) {
 	reg := nscReg(t)
-	sock := newSocketValue(nscZeroConn{})
+	sock := newSocketValue(nil, nscZeroConn{})
 
 	_, err := recvHandler([]native.Value{native.NewInteger(1), native.NewInteger(1)}, nil, nil, reg)
 	nscErrContains(t, err, "expected a Socket")
@@ -489,7 +489,7 @@ func TestNSCRecvArgArms(t *testing.T) {
 func TestNSCRecvDeadlineSetFailsOnClosedSocket(t *testing.T) {
 	reg := nscReg(t)
 	client, _ := nscTCPPair(t)
-	sock := newSocketValue(client)
+	sock := newSocketValue(nil, client)
 	sc, _ := asSocket(sock)
 	_ = sc.close()
 	_, err := recvHandler([]native.Value{sock, native.NewInteger(1), nscMap("within", native.NewInteger(10))}, nil, nil, reg)
@@ -504,7 +504,7 @@ func TestNSCRecvZeroCountReadsAvailable(t *testing.T) {
 	if _, err := server.Write([]byte("abc")); err != nil {
 		t.Fatal(err)
 	}
-	out, err := recvHandler([]native.Value{newSocketValue(client), native.NewInteger(0)}, nil, nil, reg)
+	out, err := recvHandler([]native.Value{newSocketValue(nil, client), native.NewInteger(0)}, nil, nil, reg)
 	if err != nil {
 		t.Fatalf("recv 0: %v", err)
 	}
@@ -518,7 +518,7 @@ func TestNSCRecvZeroByteReadYieldsEmptyBytes(t *testing.T) {
 	reg := nscReg(t)
 	// bufio's large-direct-read path forwards the underlying (0, nil) —
 	// recv maps it to an empty Bytes rather than an error.
-	out, err := recvHandler([]native.Value{newSocketValue(nscZeroConn{}), native.NewInteger(4096)}, nil, nil, reg)
+	out, err := recvHandler([]native.Value{newSocketValue(nil, nscZeroConn{}), native.NewInteger(4096)}, nil, nil, reg)
 	if err != nil {
 		t.Fatalf("recv over zero-reader: %v", err)
 	}
@@ -531,7 +531,7 @@ func TestNSCRecvZeroByteReadYieldsEmptyBytes(t *testing.T) {
 
 func TestNSCRecvBytesArgArms(t *testing.T) {
 	reg := nscReg(t)
-	sock := newSocketValue(nscZeroConn{})
+	sock := newSocketValue(nil, nscZeroConn{})
 
 	_, err := recvBytesHandler([]native.Value{native.NewInteger(1), native.NewInteger(1)}, nil, nil, reg)
 	nscErrContains(t, err, "expected a Socket")
@@ -548,7 +548,7 @@ func TestNSCRecvBytesClosedArms(t *testing.T) {
 
 	// Deadline set fails on an already-closed socket.
 	client, _ := nscTCPPair(t)
-	sock := newSocketValue(client)
+	sock := newSocketValue(nil, client)
 	sc, _ := asSocket(sock)
 	_ = sc.close()
 	_, err := recvBytesHandler([]native.Value{sock, native.NewInteger(1)}, nil, nil, reg)
@@ -559,7 +559,7 @@ func TestNSCRecvBytesClosedArms(t *testing.T) {
 	// A clean EOF (peer closed, zero bytes) maps through mapNetErr.
 	client2, server2 := nscTCPPair(t)
 	_ = server2.Close()
-	_, err = recvBytesHandler([]native.Value{newSocketValue(client2), native.NewInteger(3)}, nil, nil, reg)
+	_, err = recvBytesHandler([]native.Value{newSocketValue(nil, client2), native.NewInteger(3)}, nil, nil, reg)
 	if got := nscCode(t, err); got != "closed" {
 		t.Errorf("recv-bytes after peer close code = %q (%v)", got, err)
 	}
@@ -573,7 +573,7 @@ func TestNSCRecvBytesClosedArms(t *testing.T) {
 		t.Fatal(wErr)
 	}
 	_ = server3.Close()
-	_, err = recvBytesHandler([]native.Value{newSocketValue(client3), native.NewInteger(5)}, nil, nil, reg)
+	_, err = recvBytesHandler([]native.Value{newSocketValue(nil, client3), native.NewInteger(5)}, nil, nil, reg)
 	nscErrContains(t, err, "connection closed mid-frame")
 }
 
@@ -581,7 +581,7 @@ func TestNSCRecvBytesClosedArms(t *testing.T) {
 
 func TestNSCRecvUntilArgArms(t *testing.T) {
 	reg := nscReg(t)
-	sock := newSocketValue(nscZeroConn{})
+	sock := newSocketValue(nil, nscZeroConn{})
 	nl := native.NewBytesValue([]byte("\n"))
 
 	_, err := recvUntilHandler([]native.Value{native.NewInteger(1), nl}, nil, nil, reg)
@@ -602,7 +602,7 @@ func TestNSCRecvUntilClosedArms(t *testing.T) {
 
 	// Deadline set fails on an already-closed socket.
 	client, _ := nscTCPPair(t)
-	sock := newSocketValue(client)
+	sock := newSocketValue(nil, client)
 	sc, _ := asSocket(sock)
 	_ = sc.close()
 	_, err := recvUntilHandler([]native.Value{sock, nl}, nil, nil, reg)
@@ -617,7 +617,7 @@ func TestNSCRecvUntilClosedArms(t *testing.T) {
 		t.Fatal(wErr)
 	}
 	_ = server2.Close()
-	_, err = recvUntilHandler([]native.Value{newSocketValue(client2), nl}, nil, nil, reg)
+	_, err = recvUntilHandler([]native.Value{newSocketValue(nil, client2), nl}, nil, nil, reg)
 	nscErrContains(t, err, "closed before delimiter")
 }
 
@@ -627,7 +627,7 @@ func TestNSCSendBytesArms(t *testing.T) {
 	reg := nscReg(t)
 	data := native.NewBytesValue([]byte("x"))
 
-	_, err := sendBytesHandler([]native.Value{native.NewInteger(1), newSocketValue(nscZeroConn{})}, nil, nil, reg)
+	_, err := sendBytesHandler([]native.Value{native.NewInteger(1), newSocketValue(nil, nscZeroConn{})}, nil, nil, reg)
 	nscErrContains(t, err, "expected Bytes")
 
 	_, err = sendBytesHandler([]native.Value{data, native.NewInteger(1)}, nil, nil, reg)
@@ -635,7 +635,7 @@ func TestNSCSendBytesArms(t *testing.T) {
 
 	// Writing to a closed socket maps through mapNetErr.
 	client, _ := nscTCPPair(t)
-	sock := newSocketValue(client)
+	sock := newSocketValue(nil, client)
 	sc, _ := asSocket(sock)
 	_ = sc.close()
 	_, err = sendBytesHandler([]native.Value{data, sock}, nil, nil, reg)
@@ -653,12 +653,12 @@ func TestNSCShutdownArms(t *testing.T) {
 	nscErrContains(t, err, "expected a Socket")
 
 	// Half-close needs a TCP socket.
-	_, err = shutdownHandler([]native.Value{newSocketValue(nscZeroConn{}), native.NewString("read")}, nil, nil, reg)
+	_, err = shutdownHandler([]native.Value{newSocketValue(nil, nscZeroConn{}), native.NewString("read")}, nil, nil, reg)
 	nscErrContains(t, err, "only supported on TCP")
 
 	for _, half := range []string{"read", "write"} {
 		client, _ := nscTCPPair(t)
-		if _, hErr := shutdownHandler([]native.Value{newSocketValue(client), native.NewString(half)}, nil, nil, reg); hErr != nil {
+		if _, hErr := shutdownHandler([]native.Value{newSocketValue(nil, client), native.NewString(half)}, nil, nil, reg); hErr != nil {
 			t.Errorf("shutdown %q: %v", half, hErr)
 		}
 	}
@@ -666,7 +666,7 @@ func TestNSCShutdownArms(t *testing.T) {
 	// "both" closes; a later half-close on the closed conn errors and
 	// maps through mapNetErr.
 	client, _ := nscTCPPair(t)
-	sock := newSocketValue(client)
+	sock := newSocketValue(nil, client)
 	if _, hErr := shutdownHandler([]native.Value{sock, native.NewString("both")}, nil, nil, reg); hErr != nil {
 		t.Fatalf("shutdown both: %v", hErr)
 	}
@@ -677,7 +677,7 @@ func TestNSCShutdownArms(t *testing.T) {
 
 	// Unknown half.
 	client2, _ := nscTCPPair(t)
-	_, err = shutdownHandler([]native.Value{newSocketValue(client2), native.NewString("sideways")}, nil, nil, reg)
+	_, err = shutdownHandler([]native.Value{newSocketValue(nil, client2), native.NewString("sideways")}, nil, nil, reg)
 	nscErrContains(t, err, `half must be "read", "write" or "both"`)
 }
 
@@ -701,7 +701,7 @@ func TestNSCCloseArms(t *testing.T) {
 func TestNSCAddrArms(t *testing.T) {
 	reg := nscReg(t)
 
-	_, err := addrHandler([]native.Value{newSocketValue(nscZeroConn{})}, nil, nil, reg)
+	_, err := addrHandler([]native.Value{newSocketValue(nil, nscZeroConn{})}, nil, nil, reg)
 	nscErrContains(t, err, "expected a Listener")
 
 	// A unix listener's address has no host:port shape — the whole
@@ -738,7 +738,7 @@ func TestNSCPeerArms(t *testing.T) {
 	nscErrContains(t, err, "expected a Socket")
 
 	// A remote address without host:port shape lands whole in host.
-	out, pErr := peerHandler([]native.Value{newSocketValue(nscZeroConn{})}, nil, nil, reg)
+	out, pErr := peerHandler([]native.Value{newSocketValue(nil, nscZeroConn{})}, nil, nil, reg)
 	if pErr != nil {
 		t.Fatalf("peer on portless conn: %v", pErr)
 	}
@@ -753,7 +753,7 @@ func TestNSCPeerArms(t *testing.T) {
 
 	// The positive contract: a TCP peer splits into host + real port.
 	client, server := nscTCPPair(t)
-	out, pErr = peerHandler([]native.Value{newSocketValue(client)}, nil, nil, reg)
+	out, pErr = peerHandler([]native.Value{newSocketValue(nil, client)}, nil, nil, reg)
 	if pErr != nil {
 		t.Fatalf("peer on tcp conn: %v", pErr)
 	}

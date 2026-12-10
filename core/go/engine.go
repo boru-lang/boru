@@ -1297,6 +1297,9 @@ func (e *Engine) RunParts(prefix, body []Value) ([]Value, error) {
 }
 
 func (e *Engine) run(ctx context.Context, prefix, input []Value) (result []Value, runErr error) {
+	// A program is running, and reads the global type table without a lock:
+	// from now on the table takes no registration (typetable.go).
+	sealBuiltinTypes()
 	// A run made from inside another holds the host's stack for as long as
 	// it lasts, and neither run's own limits see that (evalstack.go). Every
 	// run passes here, so here it is counted, and refused past the limit —

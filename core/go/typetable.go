@@ -475,6 +475,21 @@ func externalBandFor(parent *Type) int {
 	return parent.Rank()
 }
 
+// builtinSealed is set when the first program runs (Engine.run): from then
+// on the package-level Builtin table takes no registration. Type
+// resolution and the parser's bare-name snapshot read the table without a
+// lock, which is sound only while nothing writes it, so it is written only
+// while the process starts, before any program runs.
+var builtinSealed atomic.Bool
+
+// sealBuiltinTypes closes the Builtin table to registrations. Every run
+// calls it as it starts; only the first changes anything.
+func sealBuiltinTypes() {
+	if !builtinSealed.Load() {
+		builtinSealed.Store(true)
+	}
+}
+
 // RegisterType installs a globally-registered, wire-stable type from
 // outside the kernel decl table — host modules (temporal, matrix,
 // fetch, plugin packages, …) that own a type the kernel doesn't need
@@ -498,10 +513,12 @@ func externalBandFor(parent *Type) int {
 //	 5000-9999   reserved for future kernel use
 //	10000+       host / third-party plugin types
 //
-// Callers register at module init (e.g. modules.RegisterTypes(r))
-// and capture the returned *Type into a package-level variable. The
-// kernel's dispatch path consults the type's Behavior — no special
-// case for "external vs builtin" exists at runtime.
+// Callers register into Builtin while the process starts — in a
+// package-level variable or an init function — and capture the returned
+// *Type into a package-level variable. Programs read the table without a
+// lock, so once one has run a registration into Builtin is refused
+// (builtinSealed). The kernel's dispatch path consults the type's
+// Behavior — no special case for "external vs builtin" exists at runtime.
 //
 // Validates the path is well-formed (every part starts with [A-Z]),
 // the parent path is registered, and the FixedID is unused. Returns
@@ -542,6 +559,12 @@ func (tt *TypeTable) RegisterType(path string, fixedID int, owner string, behavi
 	id := formatFixedID(path, fixedID)
 	if existing, dup := tt.byID[id]; dup {
 		return nil, fmt.Errorf("RegisterType: FixedID %d for %q collides with %q", fixedID, path, existing.Path())
+	}
+	// The checks above only read the table. What follows writes it, which
+	// Builtin no longer takes once a program has run (builtinSealed); a
+	// registration refused above keeps the reason it was refused for.
+	if tt == Builtin && builtinSealed.Load() {
+		return nil, fmt.Errorf("RegisterType: %q: the global type table takes registrations only while the process starts (a package-level variable or an init function), before any program runs", path)
 	}
 
 	if behavior == nil {
