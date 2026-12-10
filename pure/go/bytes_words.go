@@ -572,6 +572,8 @@ type bitWriter struct {
 func (w *bitWriter) aligned() bool { return w.accCnt == 0 }
 
 // room refuses n more bits when they would take the frame past maxFrameBits.
+// Every segment asks it before it writes, a fixed-width field too: a frame
+// at the cap takes nothing more.
 func (w *bitWriter) room(n int64, r *core.Registry, word string) error {
 	if n > maxFrameBits-(int64(len(w.out))*8+int64(w.accCnt)) {
 		return r.BoruError("bytes_error", fmt.Sprintf("%s: the frame would exceed %d bytes", word, MaxStringResultBytes), word)
@@ -851,6 +853,9 @@ func packSeg(w *bitWriter, seg bitSeg, fields core.ReadMap, r *core.Registry, wo
 			return missing()
 		}
 		f, _ := core.AsFloat(v)
+		if err := w.room(32, r, word); err != nil {
+			return err
+		}
 		w.writeBytes(putUint(uint64(math.Float32bits(float32(f))), 4, seg.little))
 	case "f64":
 		v, ok := packValue(seg, fields)
@@ -858,6 +863,9 @@ func packSeg(w *bitWriter, seg bitSeg, fields core.ReadMap, r *core.Registry, wo
 			return missing()
 		}
 		f, _ := core.AsFloat(v)
+		if err := w.room(64, r, word); err != nil {
+			return err
+		}
 		w.writeBytes(putUint(math.Float64bits(f), 8, seg.little))
 	default: // fixed ints
 		v, ok := packValue(seg, fields)
@@ -871,6 +879,9 @@ func packSeg(w *bitWriter, seg bitSeg, fields core.ReadMap, r *core.Registry, wo
 				kind = "i"
 			}
 			return r.BoruError("bytes_error", fmt.Sprintf("%s: value %d does not fit %s%d", word, n, kind, seg.width*8), word)
+		}
+		if err := w.room(int64(seg.width)*8, r, word); err != nil {
+			return err
 		}
 		w.writeBytes(putUint(uint64(n), seg.width, seg.little))
 	}

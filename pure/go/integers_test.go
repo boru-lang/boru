@@ -215,13 +215,15 @@ func TestFrameRoomIsTheCap(t *testing.T) {
 	}
 
 	// A Bytes or a String field is no exception: one byte more than a full
-	// frame is refused before it is copied. The two frames share one
-	// allocation, address space the test never touches but for the last
-	// byte, so they cost no memory; the frame a byte short writes its byte
-	// into that allocation's capacity, so the append copies nothing.
+	// frame is refused before it is copied. The frames share one
+	// allocation, address space the test never touches but for its last
+	// few bytes, so they cost no memory; a frame short of full writes into
+	// that allocation's capacity, so the append copies nothing.
 	om := core.NewOrderedMap()
 	om.Set("b", NewBytes([]byte("x")))
 	om.Set("s", core.NewString("x"))
+	om.Set("i", core.NewInteger(-2))
+	om.Set("f", core.NewFloat(1.5))
 	fields, merr := core.RequireConcreteMap(core.NewMap(om), "t")
 	if merr != nil {
 		t.Fatal(merr)
@@ -235,6 +237,25 @@ func TestFrameRoomIsTheCap(t *testing.T) {
 		err := packSeg(full, seg, fields, r, "convert")
 		if err == nil || !strings.Contains(err.Error(), "the frame would exceed") || len(full.out) != MaxStringResultBytes {
 			t.Errorf("packSeg(%s) into a full frame: %v, %d bytes; want the cap refused", seg.typ, err, len(full.out))
+		}
+	}
+
+	// Nor is a fixed-width field: it fits a frame short of full by its
+	// width, and a frame a byte shorter than that refuses it unwritten.
+	for _, seg := range []bitSeg{
+		{isLit: true, litVal: 7, typ: "u8", width: 1},
+		{name: "i", typ: "i16", width: 2, signed: true},
+		{name: "f", typ: "f32", width: 4},
+		{isLit: true, litVal: 7, typ: "u64", width: 8},
+		{name: "f", typ: "f64", width: 8},
+	} {
+		if err := packSeg(&bitWriter{out: frame[:MaxStringResultBytes-seg.width]}, seg, fields, r, "convert"); err != nil {
+			t.Errorf("packSeg(%s) with %d bytes free: %v", seg.typ, seg.width, err)
+		}
+		short := &bitWriter{out: frame[:MaxStringResultBytes-seg.width+1]}
+		err := packSeg(short, seg, fields, r, "convert")
+		if err == nil || !strings.Contains(err.Error(), "the frame would exceed") || len(short.out) != MaxStringResultBytes-seg.width+1 {
+			t.Errorf("packSeg(%s) with %d bytes free: %v, %d bytes; want the cap refused", seg.typ, seg.width-1, err, len(short.out))
 		}
 	}
 }
