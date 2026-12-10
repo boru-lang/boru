@@ -72,7 +72,7 @@ func AsBoundedType(v Value) (*Type, error) {
 }
 
 // TypeMembership reports whether v is a TYPE — the membership rule of
-// `v is Type`, shared verbatim with isHandler (lang/native_type.go):
+// `v is Type`, shared verbatim with isHandler (pure/go types.go):
 // a bare type literal, a structural type body (record shape, typed
 // list/map, disjunct, fn-shape, bounded Type), or a Type-branch value
 // (Function, Disjunct, Enum). Carriers are abstract VALUES; concrete

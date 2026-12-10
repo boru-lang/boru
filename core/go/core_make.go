@@ -979,8 +979,8 @@ func MakeTableR(tt TableTypeInfo, srcVal Value, r *Registry) ([]Value, error) {
 // registerKernelIdeals installs the kernel type-kind descriptors with
 // their dispatch predicate (Accepts) and value constructor
 // (Instantiate). The type-level constructor (Ideal.Construct) is
-// filled in by the language layer's installIdeals — type construction
-// reuses the surface-registered object/record handlers. Called from
+// filled in by pure's type set (installIdeals, pure/go types.go) — type
+// construction reuses the class/record handlers. Called from
 // NewRegistry so every Registry, including the bare eng spec runner,
 // can `make` the structural kinds.
 func registerKernelIdeals(r *Registry) {

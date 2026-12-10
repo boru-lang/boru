@@ -25,8 +25,8 @@
 //     List of byte values, slice and add over Bytes, and the binary
 //     frames — the types Binary and BinarySpec, convert Bytes over a
 //     frame, unpack and unpack-prefix. A program defines a frame type with
-//     the language's refine (`def Header (refine BinarySpec [layout])`),
-//     which is not in this package yet, and makes a frame with make;
+//     the type set's refine (`def Header (refine BinarySpec [layout])`)
+//     and makes a frame with make;
 //   - [InstallComparison]: lt, gt, lte, gte, cmp, tcmp, eq, neq, deq and
 //     between;
 //   - [InstallError]: raise, which stops the run with a boru error that
@@ -42,6 +42,14 @@
 //     kind as a target it cannot build;
 //   - [InstallSort]: sort, which orders a List, or a Map by its values, in
 //     the values' natural order;
+//   - [InstallTypes]: the type words — refine, class, enum and surface,
+//     which build types; typeof, is and as; exposes; the type algebra
+//     (tor, tand, tnot, tany, tall), teq and tis; guard, base and pathof;
+//     convert, between the scalar types; and behave, which gives a type
+//     the program defines a capability of its own (an order, a canonical
+//     text, an equality, a size, a constructor) from a function. It gives
+//     the kernel's Object, Record and Table Ideals the constructors refine
+//     reaches;
 //   - [InstallUnify]: unify, the kernel's structural unification as a
 //     word;
 //   - [InstallUnpack]: the structural unpack, which binds entries of a Map
@@ -69,14 +77,13 @@
 //
 // The package is filled by slices: so far the Boolean, comparison,
 // arithmetic and bytes words, raise and the Error fields, sort, unify, the
-// function-value words, make and the structural unpack. The other words
-// that compute — strings,
-// lists, maps, access, types and conversion, and the other sorts — are in
-// the whole language, github.com/boru-lang/boru/lang/go, until their
-// slices move them here. The whole language installs these sets among
-// its own; it adds get's and dot's other receivers, and its
-// boru:time-util module adds calendar arithmetic to add, sub, div and
-// mod.
+// function-value words, make, the structural unpack and the type words.
+// The other words that compute — strings, lists, maps, access, and the
+// other sorts — are in the whole language,
+// github.com/boru-lang/boru/lang/go, until their slices move them here.
+// The whole language installs these sets among its own; it adds get's and
+// dot's other receivers, and its boru:time-util module adds calendar
+// arithmetic to add, sub, div and mod.
 //
 // # Use
 //

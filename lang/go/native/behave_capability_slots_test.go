@@ -1,7 +1,6 @@
 package native
 
 import (
-	"errors"
 	"strings"
 	"testing"
 
@@ -311,29 +310,6 @@ def x:Level 3
 	}
 }
 
-// TestUnknownBehaviorNamesEverySlot pins that the unknown-name error is
-// derived from the table, not written out. The literal it replaced still
-// said "compare, canon, nodify, unify" after three slots were added — a
-// user asking `behave truthy/q` on a typo would have been told truthy
-// does not exist.
-func TestUnknownBehaviorNamesEverySlot(t *testing.T) {
-	_, err := w9Run(t, w9Reg(t), `def T (refine Integer)
-behave nope/q (fn [[T] [Boolean] [true]])`)
-	if err == nil {
-		t.Fatal("an unknown behavior name was accepted")
-	}
-	msg := err.Error()
-	for name := range behaviors {
-		if !strings.Contains(msg, name) {
-			t.Errorf("the unknown-name error omits the installable slot %q: %s", name, msg)
-		}
-	}
-	// And it must not advertise a name the table does not carry.
-	if strings.Contains(msg, "nope;") {
-		t.Errorf("the error echoes the bad name into the known list: %s", msg)
-	}
-}
-
 // TestBehaveSizeDoesNotSwallowTheWalk pins the regression the PR #325
 // review surfaced: the wrapper satisfies core.Sizer structurally whether
 // or not a size body was installed, and Sizer has no decline channel —
@@ -606,42 +582,5 @@ behave canon/q (fn B String ["<b>"])
 	}
 	if b, _ := core.AsBoolean(elems[1]); !b {
 		t.Error("the base's constructor must build a value of the SUBTYPE")
-	}
-}
-
-// prevMaker is a Behavior that also constructs — the shape a Go-side host
-// type would install directly.
-type prevMaker struct {
-	core.TypeBehavior
-	built Value
-}
-
-func (p prevMaker) MakeValue(*core.Type, Value) (Value, error) { return p.built, nil }
-
-// A wrapper carrying no make body hands construction to the Behavior it
-// REPLACED, rather than declining outright.
-//
-// Not reachable from boru source: `behave` reuses an existing wrapper on
-// the same type rather than nesting, and refuses builtin types outright,
-// so no boru program can put a Maker underneath a wrapper. It is reachable
-// the day a Go host installs a constructing Behavior on a user type and a
-// boru `behave canon` wraps it — at which point declining here would
-// silently drop that constructor, since makerCapability's walk moves on to
-// the PARENT node and never revisits this one.
-func TestBehaveMakeDelegatesToTheWrappedBehavior(t *testing.T) {
-	built := NewFloat(7)
-	u := &userBehavior{prev: prevMaker{TypeBehavior: core.DefaultBehavior, built: built}}
-	out, err := u.MakeValue(core.TFloat, NewString("x"))
-	if err != nil {
-		t.Fatalf("delegation must reach the wrapped Maker: %v", err)
-	}
-	if f, _ := core.AsFloat(out); f != 7 {
-		t.Errorf("got %s, want the wrapped Behavior's answer", out.String())
-	}
-	// …and with no Maker underneath, it declines so the parent-chain walk
-	// continues rather than claiming the construction.
-	plain := &userBehavior{prev: core.DefaultBehavior}
-	if _, err := plain.MakeValue(core.TFloat, NewString("x")); !errors.Is(err, core.ErrNoMaker) {
-		t.Errorf("a slotless wrapper must decline with ErrNoMaker, got %v", err)
 	}
 }

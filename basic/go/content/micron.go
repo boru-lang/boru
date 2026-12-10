@@ -343,7 +343,7 @@ func (micronBehavior) MintSubtypeBehavior(def *Type, info *MicronTypeInfo) TypeB
 // instantiation. The kernel no longer registers the family
 // (registerKernelIdeals dropped it with the content move); every
 // registry that should construct microns installs this, the way
-// lang's installIdeals wires Object/Record/Table.
+// pure's type set (installIdeals) wires Object/Record/Table.
 func InstallMicronIdeals(r *Registry) {
 	r.Ideals.Register(&core.Ideal{
 		Name:      "Micron",

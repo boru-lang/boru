@@ -70,13 +70,8 @@ def v1 (make F {x:1}) def v2 (make F {x:2}) v1 v2 lt`, "quux")
 	w3BehaveErr(t, `def G class {x:Integer}
 behave compare/q (fn [[G G] [Integer] [drop drop 'nope']])
 def v1 (make G {x:1}) def v2 (make G {x:2}) v1 v2 lt`, "")
-	// The fn arg must be a Function value (direct call: dispatch gates
-	// non-functions away).
-	r := w3TypeReg()
-	if _, err := behaveHandler([]Value{NewAtom("compare"), NewInteger(5)}, nil, nil, r); err == nil ||
-		!strings.Contains(err.Error(), "must be a Function") {
-		t.Errorf("behave with non-fn: got %v", err)
-	}
+	// The fn arg must be a Function value: pure/go/behave_test.go calls
+	// the handler directly, as dispatch gates non-functions away.
 }
 
 // ---- behave canon ----

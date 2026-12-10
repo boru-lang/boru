@@ -25,9 +25,7 @@ var (
 	doEvalList               = basic.DoEvalList
 	checkFnCarrierBind       = basic.CheckFnCarrierBind
 	lookupResourceTypeByName = basic.LookupResourceTypeByName
-	genWrapSchema            = basic.GenWrapSchema
 	basicMicronProperty      = content.MicronProperty
-	genUnsupported           = basic.GenUnsupported
 )
 
 // Exported passthroughs used by sibling packages (lang/go/modules, the

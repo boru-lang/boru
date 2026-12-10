@@ -74,9 +74,9 @@ belongs in `praxis`, not in an exemption.
   `pure/scalar-op-defaults`), `InstallBoolean` (`pure/boolean`),
   `InstallBytes` (`pure/bytes`), `InstallComparison`
   (`pure/comparison`), `InstallError` (`pure/error`), `InstallMake`
-  (`pure/make`), `InstallSort` (`pure/sort`), `InstallUnify`
-  (`pure/unify`), `InstallUnpack` (`pure/unpack`) and `InstallValof`
-  (`pure/valof`).
+  (`pure/make`), `InstallSort` (`pure/sort`), `InstallTypes`
+  (`pure/types`), `InstallUnify` (`pure/unify`), `InstallUnpack`
+  (`pure/unpack`) and `InstallValof` (`pure/valof`).
 - `arithmetic.go` — `add`, `sub`, `mul`, `div`, `mod`, `pow` and
   `with-decimal`: the per-word numeric towers (`towerOps`), add's String
   concatenation, the check-mode mirrors of a fault, and `CheckedAddInt`
@@ -101,8 +101,8 @@ belongs in `praxis`, not in an exemption.
   ADR-007), the bit codec, `convert Bytes` over a frame, `unpack` and
   `unpack-prefix`. A frame type is a sealed class carrying its layout
   (`core.ClassTypeInfo.BinaryLayout`); `refine`, which defines one, is
-  lang's, and `make` fills one (design/go-modules/BYTES.10.md §7). The
-  tests build frame types in Go (`frames_test.go`).
+  the type set's, and `make` fills one (design/go-modules/BYTES.10.md
+  §7). The tests build frame types in Go (`frames_test.go`).
 - `boolean.go` — `not`, `and`, `or`, `otherwise`, `xor`, `any`, `all`,
   and `BooleanConnective`, which lang's `boru:logic-util` uses to build
   `nand`, `nor`, `iff` and `xnor`.
@@ -128,6 +128,29 @@ belongs in `praxis`, not in an exemption.
   Error value (`errorFieldReturns`: `code` is an Atom or None, `message`
   a String, a payload key Any). `get`'s and `dot`'s other receivers are
   lang's (`native_storage.go`).
+- `types.go` — the type set's words (`typeNatives`): `refine`, the
+  uniform type constructor (a bare subtype, a predicate base passed
+  through, and through the Ideals a record, a table or a subclass, with
+  `gen`'s schema wrap); `class`, `enum`, `typeof`, `is`, `as`,
+  `convert` (between the scalar types, the Big leaves with Float's
+  opt-in accuracy, an Ideal to a Map or a List), the type algebra
+  (`tor`, `tand`, `tnot`, `tany`, `tall`), `teq`, `tis`, `guard`, `base`
+  and `pathof`; and `installIdeals`, which gives the kernel's Object,
+  Record and Table Ideals the constructors `refine` reaches. Its
+  check-mode results (`asReturns`, `typeofReturns`, the fold of the
+  list algebra) are the checker's carriers.
+- `object_record.go` — the class and record handlers the `class` word
+  and the Ideals' constructors call (`classHandler`,
+  `objectWithParentHandler`, `recordHandler`, `parseObjectFields`).
+- `surface.go` — `surface` and `exposes`: a surface's contract, and a
+  type's declared conformance to it (`RenderSpec` spells a gap the way
+  lang's help lists a surface's operations).
+- `behave.go` — `behave`: the capability slots a type the program
+  defines can fill with a function (`behaviors`: compare, canon, nodify,
+  unify, truthy, deq, eq, size and make), the `userBehavior` wrapper
+  that runs them over the Behavior the type had, and `behaveReturns`,
+  which notes a make slot for the check pass. `NodifyHandler` is lang's
+  struct module's way in.
 - `sort.go` — `sort` over a List, and over a Map by value; `SortOrder`,
   the order it sorts by — the kernel's Comparer where the pair has one,
   the print order where it has none, and a refusal (`Err`) for a pair
@@ -183,11 +206,12 @@ tests, and `lang`'s `langSets` lists the new set where the old one was.
   (`spec_test.go`): the rows of its corpus files that use only the
   kernel's words and these sets'. A row that reaches a word from
   elsewhere is passed over; one refused for a word of these sets fails.
-  `convert` and `slice` are shared: the bytes set holds their Bytes
-  signatures and the language the rest, so outside `bytes.tsv` a row
-  refused because one of them has no signature here for its arguments
-  is passed over too; so are `get` and `dot`, whose Error signatures
-  are the error set's, outside `error.tsv`. A row refused because a
+  `slice` is shared: the bytes set holds its Bytes signatures and the
+  language the rest, so outside `bytes.tsv` a row refused because it has
+  no signature here for its arguments is passed over too; so are `get`
+  and `dot`, whose Error signatures are the error set's, outside
+  `error.tsv`. `convert` is wholly here: the bytes set holds its Bytes
+  signatures and the type set the rest. A row refused because a
   word it names (`usurp if`) or a sugar it uses has no binding here
   reaches elsewhere too. A row refused for a word the whole language
   binds — lang's signature table (`fnmodel_equivalence.golden`) names
@@ -200,6 +224,13 @@ tests, and `lang`'s `langSets` lists the new set where the old one was.
   `resolvedElsewhere`).
 - Tests that read outside the module ask for the path through
   `fromRepo` (`fromrepo_test.go`), so they skip in a module cache.
+- The type words' tests have no `def` or `fn`: they name a type and
+  build a function value in Go, as those words would — `defType`,
+  `fnOf`, `fnParams` and `behaveOn` (`types_helpers_test.go`); a body
+  that leaves nothing behind uses the tests' own `drop` (`dropReg`).
+  Programs that need the whole language stay in `lang/go/native`, and
+  read a wrapper through the kernel's interfaces
+  (`core.StrictFormatter`, `core.FormatDelegating`, …), not its fields.
 - The coverage gate (ADR-008) measures this module through the merged
   cross-suite profile, so lang's suites cover statements here as they
   cover core's.

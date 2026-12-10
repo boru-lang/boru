@@ -258,8 +258,8 @@ var pinnedAritySites = map[string]int{
 
 	// ── Native words and modules reading a user fn's declared shape to
 	//    present it (help text, macro expansion, behaviour install, codecs).
-	"lang/go/native/native_behave.go": 8,
-	"lang/go/native/help/help.go":     8,
+	"pure/go/behave.go":           8,
+	"lang/go/native/help/help.go": 8,
 	// 5 -> 4 (2026-09-25): the runtime `parse <fn>` dispatch's overload-list
 	// presence test now reads the value's own signature list through a
 	// local (`len(own) == 0`, the list a fn-shaped value resolves to) — the

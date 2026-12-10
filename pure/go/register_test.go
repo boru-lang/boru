@@ -32,6 +32,8 @@ var sets = []struct {
 		[]string{"make"}},
 	{"pure/sort", pure.InstallSort,
 		[]string{"sort"}},
+	{"pure/types", pure.InstallTypes,
+		[]string{"as", "base", "behave", "class", "convert", "enum", "exposes", "guard", "is", "pathof", "refine", "surface", "tall", "tand", "tany", "teq", "tis", "tnot", "tor", "typeof"}},
 	{"pure/unify", pure.InstallUnify,
 		[]string{"unify"}},
 	{"pure/unpack", pure.InstallUnpack,

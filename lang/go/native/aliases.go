@@ -627,24 +627,17 @@ func IsTypedMap(v *core.Value) bool                            { return core.IsT
 func IsWord(v *core.Value) bool                                { return core.IsWord(v) }
 func AsForward(v *core.Value) (core.ForwardInfo, error)        { return core.AsForward(v) }
 func AsWord(v *core.Value) (core.WordInfo, error)              { return core.AsWord(v) }
-func BaseValue(t *core.Type) (core.Value, error)               { return core.BaseValue(t) }
 func CommonAncestorType(a *core.Type, b *core.Type) *core.Type { return core.CommonAncestorType(a, b) }
-func SubstituteSelf(spec core.FnSigSpec, node *core.Type) core.FnSigSpec {
-	return core.SubstituteSelf(spec, node)
-}
-func NewSurfaceType(t *core.Type, info *core.SurfaceInfo) core.Value {
-	return core.NewSurfaceType(t, info)
-}
-func NodeOf(t *core.Type) *core.Type                         { return core.NodeOf(t) }
-func IsBareTypeNode(v *core.Value) bool                      { return core.IsBareTypeNode(v) }
-func IsConcrete(v *core.Value) bool                          { return core.IsConcrete(v) }
-func IsTypeBody(v *core.Value) bool                          { return core.IsTypeBody(v) }
-func IsTypeLiteral(v *core.Value) bool                       { return core.IsTypeLiteral(v) }
-func NewValueRaw(t *core.Type, data core.Payload) core.Value { return core.NewValueRaw(t, data) }
-func NewCarrier(t *core.Type) core.Value                     { return core.NewCarrier(t) }
-func NewElementCarrier(t *core.Type) core.Value              { return check.NewElementCarrier(t) }
-func NewCarrierTypedList(elem *core.Type) core.Value         { return core.NewCarrierTypedList(elem) }
-func NewDynamicCarrier(t *core.Type) core.Value              { return core.NewDynamicCarrier(t) }
+func NodeOf(t *core.Type) *core.Type                           { return core.NodeOf(t) }
+func IsBareTypeNode(v *core.Value) bool                        { return core.IsBareTypeNode(v) }
+func IsConcrete(v *core.Value) bool                            { return core.IsConcrete(v) }
+func IsTypeBody(v *core.Value) bool                            { return core.IsTypeBody(v) }
+func IsTypeLiteral(v *core.Value) bool                         { return core.IsTypeLiteral(v) }
+func NewValueRaw(t *core.Type, data core.Payload) core.Value   { return core.NewValueRaw(t, data) }
+func NewCarrier(t *core.Type) core.Value                       { return core.NewCarrier(t) }
+func NewElementCarrier(t *core.Type) core.Value                { return check.NewElementCarrier(t) }
+func NewCarrierTypedList(elem *core.Type) core.Value           { return core.NewCarrierTypedList(elem) }
+func NewDynamicCarrier(t *core.Type) core.Value                { return core.NewDynamicCarrier(t) }
 func NewClassInstance(t *core.Type, info core.ClassInstanceInfo) core.Value {
 	return core.NewClassInstance(t, info)
 }

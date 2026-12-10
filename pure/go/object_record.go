@@ -1,4 +1,4 @@
-package native
+package pure
 
 import (
 	"fmt"
@@ -7,8 +7,8 @@ import (
 )
 
 // This file holds the record / object type-construction handlers.
-// They are not registered as words of their own — the `type`
-// constructor (native_type.go) dispatches to them:
+// They are not registered as words of their own — the `class` word and
+// the Ideals' constructors `refine` reaches (types.go) dispatch to them:
 //
 //	type Record [a:Integer b:String …]   RecordType from a list
 //	                                          of single-pair maps.
@@ -22,44 +22,44 @@ import (
 // Algorithms (ResolveFieldType, Unify, MintType, NewRecordType,
 // NewClassType, …) live in eng.
 
-func recordHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func recordHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	list := args[0]
-	if !list.Parent().Equal(TList) {
+	if !list.Parent().Equal(core.TList) {
 		return nil, r.BoruError("record_error", "record: argument must be a list", "record")
 	}
-	if !IsConcrete(&list) {
+	if !core.IsConcrete(&list) {
 		return nil, r.BoruError("record_error", "record: argument must be a concrete list, got type literal", "record")
 	}
-	elems, _ := AsList(list)
+	elems, _ := core.AsList(list)
 	if elems.Len() == 0 {
 		return nil, r.BoruError("record_error", "record: list must have at least one field", "record")
 	}
-	fields := NewOrderedMap()
+	fields := core.NewOrderedMap()
 	for _, elem := range elems.Elems() {
-		if !elem.Parent().Equal(TMap) {
+		if !elem.Parent().Equal(core.TMap) {
 			return nil, fmt.Errorf("record: each element must be a pair (map), got %s", elem.String())
 		}
-		m, err := AsMutableMap(elem)
+		m, err := core.AsMutableMap(elem)
 		if err != nil {
 			return nil, fmt.Errorf("record: each element must be a concrete pair, got %s", elem.String())
 		}
 		for _, key := range m.Keys() {
 			val, _ := m.Get(key)
-			val = ResolveFieldType(r, val)
+			val = core.ResolveFieldType(r, val)
 			fields.Set(key, val)
 		}
 	}
-	return []Value{NewRecordType(fields)}, nil
+	return []core.Value{core.NewRecordType(fields)}, nil
 }
 
 // parseObjectFields converts a map of field definitions into an
 // OrderedMap of field name → type-constraint Value, resolving type
 // references via r.
-func parseObjectFields(fieldsMap *OrderedMap, r *Registry) *OrderedMap {
-	fields := NewOrderedMap()
+func parseObjectFields(fieldsMap *core.OrderedMap, r *core.Registry) *core.OrderedMap {
+	fields := core.NewOrderedMap()
 	for _, key := range fieldsMap.Keys() {
 		val, _ := fieldsMap.Get(key)
-		val = ResolveFieldType(r, val)
+		val = core.ResolveFieldType(r, val)
 		fields.Set(key, val)
 	}
 	return fields
@@ -72,19 +72,19 @@ func parseObjectFields(fieldsMap *OrderedMap, r *Registry) *OrderedMap {
 // a type value declares a required field, a concrete value declares a
 // default. Subclassing reuses `refine <ClassType> {…}`, which routes
 // through objectWithParentHandler and propagates the Class flag.
-func classHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func classHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	fieldsVal := args[0]
-	if !fieldsVal.Parent().Equal(TMap) {
+	if !fieldsVal.Parent().Equal(core.TMap) {
 		if spec := r.TakePendingGen(); spec != nil {
-			PopGenBindings(r, spec)
+			core.PopGenBindings(r, spec)
 		}
 		return nil, r.BoruError("class_error",
 			fmt.Sprintf("class: argument must be a map of field definitions, got %s", fieldsVal.String()), "class")
 	}
-	m, err := AsMutableMap(fieldsVal)
+	m, err := core.AsMutableMap(fieldsVal)
 	if err != nil {
 		if spec := r.TakePendingGen(); spec != nil {
-			PopGenBindings(r, spec)
+			core.PopGenBindings(r, spec)
 		}
 		return nil, r.BoruError("class_error",
 			fmt.Sprintf("class: argument must be a concrete map, got %s", fieldsVal.String()), "class")
@@ -97,38 +97,38 @@ func classHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]V
 	// identity (deq "same exact class", is-by-ancestry).
 	if spec := r.TakePendingGen(); spec != nil {
 		fields := parseObjectFields(m, r)
-		body := NewValueRaw(TClass, ClassTypeInfo{
+		body := core.NewValueRaw(core.TClass, core.ClassTypeInfo{
 			Fields: fields,
 			ID:     r.GenerateObjectTypeID(),
 		})
-		return genWrapSchema(r, spec, body, SchemaClass)
+		return core.GenWrapSchema(r, spec, body, core.SchemaClass)
 	}
 	fields := parseObjectFields(m, r)
 	id := r.GenerateObjectTypeID()
-	info := ClassTypeInfo{
+	info := core.ClassTypeInfo{
 		Fields: fields,
 		ID:     id,
 	}
-	def := r.Types.MintType(id, TClass)
-	return []Value{NewClassType(def, info)}, nil
+	def := r.Types.MintType(id, core.TClass)
+	return []core.Value{core.NewClassType(def, info)}, nil
 }
 
-func objectWithParentHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func objectWithParentHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	fieldsVal := args[0]
 	parentVal := args[1]
 
-	if !fieldsVal.Parent().Equal(TMap) {
+	if !fieldsVal.Parent().Equal(core.TMap) {
 		return nil, fmt.Errorf("object: first argument must be a map of field definitions, got %s", fieldsVal.String())
 	}
-	m, err := AsMutableMap(fieldsVal)
+	m, err := core.AsMutableMap(fieldsVal)
 	if err != nil {
 		return nil, fmt.Errorf("object: first argument must be a concrete map, got %s", fieldsVal.String())
 	}
 
-	if !IsClassType(&parentVal) {
+	if !core.IsClassType(&parentVal) {
 		return nil, fmt.Errorf("object: parent must be an object type, got %s", parentVal.String())
 	}
-	parentInfo, _ := AsClassType(parentVal)
+	parentInfo, _ := core.AsClassType(parentVal)
 
 	fields := parseObjectFields(m, r)
 
@@ -151,7 +151,7 @@ func objectWithParentHandler(args []Value, _ map[string]Value, _ []Value, r *Reg
 	}
 
 	id := r.GenerateObjectTypeID()
-	info := ClassTypeInfo{
+	info := core.ClassTypeInfo{
 		Fields: fields,
 		Parent: &parentInfo,
 		ID:     id,
@@ -162,8 +162,8 @@ func objectWithParentHandler(args []Value, _ map[string]Value, _ []Value, r *Reg
 	}
 	parentDef := parentInfo.Type
 	if parentDef == nil {
-		parentDef = TClass
+		parentDef = core.TClass
 	}
 	def := r.Types.MintType(id, parentDef)
-	return []Value{NewClassType(def, info)}, nil
+	return []core.Value{core.NewClassType(def, info)}, nil
 }

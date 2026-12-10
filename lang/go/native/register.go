@@ -75,11 +75,12 @@ func langSets() []func(*Registry) error {
 		// __folder / __file: source-location words.
 		nativeSet("lang/file-info", fileInfoNatives),
 		basic.InstallGenerics,
-		nativeSet("lang/types", typeNatives, []NativeFunc{behaveNative}),
+		// The type words and behave, with the type-level constructors of the
+		// kernel's Object, Record and Table Ideals that refine reaches.
+		pure.InstallTypes,
 		// nodify moved to the boru:struct-util module (see struct_module.go).
 		pure.InstallSort,
 		content.Install,
-		installSet("lang/ideals", installIdeals),
 		installSet("lang/sugar", bindSugarWords),
 		basic.InstallControl,
 		// raise, and the Error value's fields.
