@@ -564,15 +564,21 @@ run refuses (`CheckTypedWrite`, `WeakValueMirror`) and records what a
 FlexList's grow words add to its shape (`FlexListShapeWrite`,
 `FlexGrowReturns`). `append` shares them with `lang`'s `set`,
 `setpath`, `push`, `unshift` and `insert-at`, and `lang` aliases the
-five names it calls; the in-place `set` and the flex `push`, `pop`, `unshift` and
-`shift` stay with its storage and list words. pure's spec test now runs
+six names it calls; the in-place `set` and the flex `push`, `pop`,
+`unshift` and `shift` stay with its storage and list words. The move
+found that six words that copy a value (`flex`, `node` and `append`,
+and `lang`'s `set`, `push` and `unshift`) did not refuse a value nested
+past the depth bound as a walk does: all but `set` into a plain
+container wrapped `evaluation_limit` in their own code. Each now
+refuses it as every walk does (`CopyRefusal`), and 21 rows of
+`edge-containers-2.tsv` pin it. pure's spec test now runs
 `xml.tsv` and two more edge-container files too, and 77 rows of
 `flex.tsv` where it ran 24, now that `append` is here: 1,570 rows on
 pure alone, against 1,459. The tier-2 program asks `flex`, `append`,
-`node` and `xml-text` as well: static, 11.5 MB (7.9 stripped), 57 KB
+`node` and `xml-text` as well: static, 11.5 MB (7.9 stripped), 52 KB
 more stripped than slice 7's, and on the same trivial program it starts
-in 4.3–5.0 ms, as slice 7's tier-2 binary does in the same interleaved
-runs (4.3–4.8 ms; tier 1 3.9–4.4 ms; an empty Go program 1.4–1.7 ms).
+in 4.2–4.7 ms, as slice 7's tier-2 binary does in the same interleaved
+runs (4.1–4.9 ms; tier 1 3.7–4.4 ms; an empty Go program 1.2–1.7 ms).
 
 Three things stand in the way, all inside `lang/go/native`:
 

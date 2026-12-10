@@ -97,14 +97,9 @@ func TestSeam7NodeHandler(t *testing.T) {
 		!strings.Contains(err.Error(), "concrete") {
 		t.Fatalf("expected node concrete error, got %v", err)
 	}
-	// NOTE: nodeHandler's NodeDeepCopy-error arm (marked covergate:allow)
-	// is provably unreachable. NodeDeepCopy short-circuits on
-	// !containsFlex(v); containsFlex uses the identical Data-based
-	// extraction (AsMap / AsList / xmlParts) the deep-copy then performs,
-	// so any value that passes containsFlex cannot fail extraction. The
-	// guard stays as defensive error propagation on an error-returning
-	// call. (flexHandler differs: FlexDeepCopy has no containsFlex
-	// pre-check, so its failure arm is reachable above.)
+	// Its copy fails only on a value past the depth bound: NodeDeepCopy's
+	// scan for flex inside reads a value as the copy would, so a broken
+	// payload never reaches the copy (TestTheCopyWordsRefuseAValuePastTheBound).
 }
 
 func TestSeam7AppendElemHandler(t *testing.T) {

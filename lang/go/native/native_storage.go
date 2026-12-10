@@ -610,8 +610,8 @@ func setMapHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]
 		return nil, werr
 	}
 	val, aerr := core.AdoptIntoNode(tagged)
-	if aerr != nil { //covergate:allow native handler defensive error-propagation / same-assertion guard (§native)
-		return nil, aerr
+	if aerr != nil {
+		return nil, copyRefusal(r, aerr, "set_error", "set")
 	}
 	out := NewOrderedMap()
 	for _, k := range m.Keys() {
@@ -982,7 +982,7 @@ func setFlexMapHandler(args []Value, _ map[string]Value, _ []Value, r *Registry)
 	// inner is copy-returning and silently lost. Flex handles share.
 	val, aerr := core.AdoptIntoFlex(tagged)
 	if aerr != nil {
-		return nil, r.BoruError("set_error", aerr.Error(), "set")
+		return nil, copyRefusal(r, aerr, "set_error", "set")
 	}
 	m.Set(storageKey(args[0]), val)
 	return []Value{container}, nil
@@ -1101,7 +1101,7 @@ func setFlexListHandler(args []Value, _ map[string]Value, _ []Value, r *Registry
 	// Entirely-mutable invariant: adopt a plain Node element into flex.
 	val, aerr := core.AdoptIntoFlex(tagged)
 	if aerr != nil {
-		return nil, r.BoruError("set_error", aerr.Error(), "set")
+		return nil, copyRefusal(r, aerr, "set_error", "set")
 	}
 	fd.Elems[idx] = val
 	return []Value{container}, nil
@@ -1858,8 +1858,8 @@ func setListHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([
 	// Entirely-immutable invariant for the copy-returning column: see
 	// setMapHandler.
 	val, aerr := core.AdoptIntoNode(tagged)
-	if aerr != nil { //covergate:allow native handler defensive error-propagation / same-assertion guard (§native)
-		return nil, aerr
+	if aerr != nil {
+		return nil, copyRefusal(r, aerr, "set_error", "set")
 	}
 	out := make([]Value, n)
 	for i := 0; i < n; i++ {

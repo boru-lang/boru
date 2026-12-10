@@ -93,6 +93,9 @@
 // [FlexGrowReturns] are the write rules of a typed or weak container, at
 // run time and in the check pass, which the flex words share with the
 // whole language's set, setpath, push, unshift and insert-at.
+// [CopyRefusal] refuses a value that flex, node, append, set, push or
+// unshift cannot copy: one nested past the depth bound with
+// evaluation_limit, as every word that walks one refuses it.
 //
 // The package is filled by slices: so far the Boolean, comparison,
 // arithmetic and bytes words, raise and the Error fields, sort, unify, the

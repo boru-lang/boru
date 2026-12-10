@@ -73,6 +73,21 @@ func AdoptTyped(r *core.Registry, container, v core.Value, word string) (core.Va
 	return v, nil
 }
 
+// CopyRefusal is the refusal of a word whose deep copy of a value failed
+// (core.FlexDeepCopy, core.NodeDeepCopy, core.AdoptIntoFlex,
+// core.AdoptIntoNode). A value nested past the depth bound is refused as
+// that — evaluation_limit, naming the word, as every word that walks such a
+// value refuses it (lang/spec/edge-containers-2.tsv) — and any other failure
+// with the word's own code. flex, node and append answer with it, and so do
+// lang's set, push and unshift: a write into a flex container copies a plain
+// value in, and a write into a plain one copies any flex out.
+func CopyRefusal(r *core.Registry, err error, code, word string) error {
+	if core.IsValueTooDeep(err) {
+		return core.ValueTooDeep(word)
+	}
+	return r.BoruError(code, err.Error(), word)
+}
+
 // FlexListShapeWrite joins a value written into a SHAPED FlexList receiver
 // (check.MintFlexListShapeCarrier — `flex [...]` of a concrete list) into its
 // element shape, adopted the way the runtime AdoptIntoFlex adopts it (a plain

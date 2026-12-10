@@ -66,8 +66,11 @@ var d2RetainElem = pure.RetainElem
 // a write adopts the element tag (pure.AdoptTyped), check mode reports a
 // write that cannot conform (pure.CheckTypedWrite) or that the weak domain
 // declines (pure.WeakValueMirror), and a FlexList's grow words record the
-// element shape (pure.FlexListShapeWrite, pure.FlexGrowReturns).
+// element shape (pure.FlexListShapeWrite, pure.FlexGrowReturns). A write
+// whose copy of a value fails is refused (pure.CopyRefusal): a value nested
+// past the depth bound with evaluation_limit, as every word that walks it.
 var (
+	copyRefusal        = pure.CopyRefusal
 	d2AdoptTyped       = pure.AdoptTyped
 	d2CheckWrite       = pure.CheckTypedWrite
 	weakValueMirror    = pure.WeakValueMirror

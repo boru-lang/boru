@@ -140,6 +140,27 @@ def x 1 for [0 10001] [ def x [x] ] make String x	ERROR:the value nests deeper t
 def x 1 for [0 10001] [ def x [x] ] do [canon x] error [dot code]	evaluation_limit/q	the refusal is an ordinary error: `do` traps it
 def x 1 for [0 10001] [ def x [x] ] size x	1	a word that reads ONE LEVEL answers as for any value
 def x 1 for [0 10001] [ def x [x] ] x eq x	true	…and a container is `eq` to itself by being the same one
+def x 1 for [0 10000] [ def x [x] ] size (flex x)	1	a word that COPIES a value walks it: `flex` copies one at the bound
+def x 1 for [0 10001] [ def x [x] ] do [flex x] error [dot code]	evaluation_limit/q	…and refuses one past it, as a walk does, with the walk's code
+def x 1 for [0 10000] [ def x [x] ] size (node x)	1	…and so does `node`
+def x 1 for [0 10001] [ def x [x] ] do [node x] error [dot code]	evaluation_limit/q	…which refuses one past it
+def x 1 for [0 9999] [ def x [x] ] def f (flex []) f push x drop size (node f)	1	a flex list is one level deeper than what it holds: `node` copies one holding a value one short of the bound
+def x 1 for [0 10000] [ def x [x] ] def f (flex []) f push x drop do [node f] error [dot code]	evaluation_limit/q	…and refuses one holding a value at it
+def x 1 for [0 10000] [ def x [x] ] size (append [x] (flex []))	1	a WRITE into a flex list copies a plain value in: `append` copies one at the bound
+def x 1 for [0 10001] [ def x [x] ] do [append [x] (flex [])] error [dot code]	evaluation_limit/q	…and refuses one past it, among a list's elements
+def x 1 for [0 10001] [ def x {a:x} ] do [append x (flex [])] error [dot code]	evaluation_limit/q	…or as one element
+def x 1 for [0 10000] [ def x [x] ] size (push x (flex []))	1	…and so do `push`
+def x 1 for [0 10001] [ def x [x] ] do [push x (flex [])] error [dot code]	evaluation_limit/q	…which refuses one past it
+def x 1 for [0 10000] [ def x [x] ] size (unshift x (flex []))	1	…`unshift`
+def x 1 for [0 10001] [ def x [x] ] do [unshift x (flex [])] error [dot code]	evaluation_limit/q	…which refuses one past it
+def x 1 for [0 10000] [ def x [x] ] size (set 'k' x (flex {}))	1	…and `set`, into a flex map
+def x 1 for [0 10001] [ def x [x] ] do [set 'k' x (flex {})] error [dot code]	evaluation_limit/q	…which refuses one past it
+def x 1 for [0 10001] [ def x [x] ] do [set 0 x (flex [1])] error [dot code]	evaluation_limit/q	…as it does into a flex list
+def x 1 for [0 10001] [ def x [x] ] do [push x []] error [dot code]	evaluation_limit/q	a write into a PLAIN list copies any flex out of the value, so it walks it too: `push` refuses one past the bound
+def x 1 for [0 10001] [ def x [x] ] do [unshift x []] error [dot code]	evaluation_limit/q	…and so does `unshift`
+def x 1 for [0 10000] [ def x [x] ] size (set 'k' x {})	1	…and `set` copies one at the bound into a plain map
+def x 1 for [0 10001] [ def x [x] ] do [set 'k' x {}] error [dot code]	evaluation_limit/q	…and refuses one past it
+def x 1 for [0 10001] [ def x [x] ] do [set 0 x [1]] error [dot code]	evaluation_limit/q	…as it does into a plain list
 def m (flex {a:1}) m set 'self' m drop size m	2	a flex map WRITTEN INTO ITSELF is a map of two entries
 def m (flex {a:1}) m set 'self' m drop m.self.self.a	1	…that is read as deep as a program asks
 def m (flex {a:1}) m set 'self' m drop m.self eq m	true	…and holds the very map

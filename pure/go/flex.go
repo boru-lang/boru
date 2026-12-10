@@ -197,7 +197,7 @@ func flexHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *
 	}
 	out, err := core.FlexDeepCopy(args[0])
 	if err != nil {
-		return nil, r.BoruError("flex_error", err.Error(), "flex")
+		return nil, CopyRefusal(r, err, "flex_error", "flex")
 	}
 	return []core.Value{out}, nil
 }
@@ -207,8 +207,8 @@ func nodeHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *
 		return nil, r.BoruError("node_error", "node: expected a concrete map or list, got "+args[0].String(), "node")
 	}
 	out, err := core.NodeDeepCopy(args[0])
-	if err != nil { //covergate:allow native handler defensive error-propagation / same-assertion guard (§native)
-		return nil, r.BoruError("node_error", err.Error(), "node")
+	if err != nil {
+		return nil, CopyRefusal(r, err, "node_error", "node")
 	}
 	return []core.Value{out}, nil
 }
@@ -227,7 +227,7 @@ func appendElemHandler(args []core.Value, _ map[string]core.Value, _ []core.Valu
 	// flexed on the way in (core.AdoptIntoFlex; flex handles share).
 	elem, aerr := core.AdoptIntoFlex(tagged)
 	if aerr != nil {
-		return nil, r.BoruError("append_error", aerr.Error(), "append")
+		return nil, CopyRefusal(r, aerr, "append_error", "append")
 	}
 	fd.Elems = append(fd.Elems, elem)
 	return []core.Value{args[1]}, nil
@@ -274,7 +274,7 @@ func appendXmlChildHandler(args []core.Value, _ map[string]core.Value, _ []core.
 	// deep-flexed on the way in; flex handles share.
 	child, aerr := core.AdoptIntoFlex(args[0])
 	if aerr != nil {
-		return nil, r.BoruError("append_error", aerr.Error(), "append")
+		return nil, CopyRefusal(r, aerr, "append_error", "append")
 	}
 	fd.Cren = append(fd.Cren, child)
 	return []core.Value{args[1]}, nil
@@ -293,7 +293,7 @@ func appendXmlListHandler(args []core.Value, _ map[string]core.Value, _ []core.V
 	for _, el := range elems {
 		child, aerr := core.AdoptIntoFlex(el)
 		if aerr != nil {
-			return nil, r.BoruError("append_error", aerr.Error(), "append")
+			return nil, CopyRefusal(r, aerr, "append_error", "append")
 		}
 		fd.Cren = append(fd.Cren, child)
 	}
@@ -322,7 +322,7 @@ func appendListHandler(args []core.Value, _ map[string]core.Value, _ []core.Valu
 		}
 		a, aerr := core.AdoptIntoFlex(tagged)
 		if aerr != nil {
-			return nil, r.BoruError("append_error", aerr.Error(), "append")
+			return nil, CopyRefusal(r, aerr, "append_error", "append")
 		}
 		adopted[i] = a
 	}

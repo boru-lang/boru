@@ -163,8 +163,12 @@ belongs in `praxis`, not in an exemption.
   conform, and a container written into one is tagged in its turn; a
   flex child keeps its identity), `CheckTypedWrite` and
   `WeakValueMirror` (the check-mode twins of the runtime's type_error
-  and weak_value_error), and `FlexListShapeWrite` and `FlexGrowReturns`
-  (a FlexList's grow words record what they add in its shape).
+  and weak_value_error), `FlexListShapeWrite` and `FlexGrowReturns`
+  (a FlexList's grow words record what they add in its shape), and
+  `CopyRefusal` (a word whose deep copy of a value fails — `flex`,
+  `node`, `append`, and lang's `set`, `push` and `unshift` — refuses a
+  value nested past the depth bound with `evaluation_limit`, as every
+  walk does, and any other failure with its own code).
 - `xml.go` — `xml-elem` (an element's child elements, its text nodes
   left out), `xml-text` (the text of the whole subtree, in document
   order) and `xml-attr` (an attribute's value, by a String or an Atom
