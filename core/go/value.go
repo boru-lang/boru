@@ -2663,7 +2663,7 @@ func (w *render) renderInterpParts(parts []InterpPart) string {
 			}
 			b.WriteString("}")
 		} else {
-			b.WriteString("'" + p.Lit + "'")
+			b.WriteString(canonString(p.Lit))
 		}
 	}
 	b.WriteString(")")
@@ -4003,7 +4003,7 @@ func (w *render) strDefault(v Value) string {
 		case SugarForceArity:
 			return fmt.Sprintf("sugar(%s %d)", info.Kind, info.N)
 		case SugarMini:
-			return fmt.Sprintf("sugar(%s %s '%s')", info.Kind, info.Name, info.Src)
+			return fmt.Sprintf("sugar(%s %s %s)", info.Kind, info.Name, canonString(info.Src))
 		case SugarAngle:
 			return fmt.Sprintf("sugar(%s %s %s)", info.Kind, info.Name, w.strSeq(info.Items))
 		case SugarTypeBound:
@@ -4074,8 +4074,11 @@ func (w *render) strDefault(v Value) string {
 		// payload would be cast to the wrong concrete type.
 		return w.renderDepScalar(v)
 	case v.Parent().ConformsTo(TString):
+		// Quoted as canon quotes it (NUR531): a quote, a backslash or a
+		// control character in the text is escaped, so the display reads
+		// back and writes nothing a terminal acts on.
 		s, _ := AsString(v)
-		return fmt.Sprintf("'%s'", s)
+		return canonString(s)
 	case v.Parent().ConformsTo(TAtom):
 		s, _ := AsAtom(v)
 		return s

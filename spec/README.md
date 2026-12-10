@@ -300,8 +300,8 @@ into a node that prints as the type that went in (NUR516: the fixture
 declines it); `make Integer` of a text that reads as a
 Float with no whole part within 64 bits is the processor's answer
 (NUR452); a value of a predicate type is printed by the engine's debug
-print, which for an atom and for a String that needs an escape is no
-source (NUR514: the fixture declines both); and a macro that applies itself inside an escape
+print, which for an atom is no source (NUR514: the fixture declines
+it); and a macro that applies itself inside an escape
 of its own expansion ends the kernel's process, descending without a
 bound (NUR501). And on five the specification
 states the rule where the kernel departs from it, with no row to pin

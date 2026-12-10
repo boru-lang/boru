@@ -992,7 +992,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | `budget` | Run-wide step budget; depth as an option (NUR529). In slices: the count in the Go kernel, and the options (done); a corpus notation for the count, and the TypeScript and Lean lanes (done) | the record's last line is `evaluation_limit` when the budget is set |
 | `cancel` | `RunContext`: cancel and deadline. In slices: the step loop looks at the context (done); the waits that take no step end with it (done); the network's waits end with it (done) | a cancelled 10-second loop returns within 10 ms; measured cost on the step benchmark under 2% |
 | `dispatch` | Dispatch cost independent of stack depth (§7) | the 16,000-call benchmark under its ceiling |
-| `escape` | `canon`, print and JSON escaping; capped, escaped diagnostics (NUR531) | every string reads back from `canon`; no output byte below U+0020 but newline and tab |
+| `escape` | `canon`, print and JSON escaping; capped, escaped diagnostics (NUR531). In slices: a string's control characters in `canon`, the value print and the JSON print (done); the XML and mini literals' (NUR557); the diagnostics | every string reads back from `canon`; no output byte below U+0020 but newline and tab |
 | `unfinished` | The parser refuses unclosed structures and marks unfinished input; one error type from `Parse` (NUR530) | the five rows of the record are refusals carrying the mark |
 | `manners` | Library manners (§6.5) | no environment read, no write to a stream the host did not pass; a session survives a panicking host word |
 | `32-bit` | 32-bit build | the tier examples cross-compile for linux/386 and linux/arm |

@@ -80,13 +80,14 @@ func traceColor(w *render, v Value) string {
 		// lattice node), not its parent (which is the supertype).
 		return cCyan + w.strBody(*TypeNodeOf(v)) + cReset
 	case v.Parent().ConformsTo(TString):
-		// Unwrap via the accessor: v.Data is the sealed StrPayload
-		// struct, and %q on the struct renders `{"x"}` not `"x"`.
+		// Unwrap via the accessor (v.Data is the sealed StrPayload) and
+		// quote as canon does, so the trace writes no raw control
+		// character (NUR531).
 		s, err := AsString(v)
 		if err != nil {
 			return cGreen + w.strBody(v) + cReset
 		}
-		return cGreen + fmt.Sprintf("%q", s) + cReset
+		return cGreen + canonString(s) + cReset
 	case v.Parent().ConformsTo(TInteger):
 		n, err := AsInteger(v)
 		if err != nil {
@@ -121,7 +122,7 @@ func traceColor(w *render, v Value) string {
 		parts := make([]string, 0, m.Len())
 		for _, k := range m.Keys() {
 			val, _ := m.Get(k)
-			parts = append(parts, cWhite+k+cReset+cDim+":"+cReset+traceColorIn(w, val))
+			parts = append(parts, cWhite+canonKey(k)+cReset+cDim+":"+cReset+traceColorIn(w, val))
 		}
 		return cDim + "{" + cReset + strings.Join(parts, " ") + cDim + "}" + cReset
 	default:

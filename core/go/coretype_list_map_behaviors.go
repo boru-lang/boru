@@ -122,13 +122,16 @@ func resugarDotChain(elems []Value, i int) (string, int, bool) {
 // joinEntries renders m's entries as "k:render(v)" joined by spaces —
 // the ONE k:v body every field-bag and map render shares (Value.String
 // for display, CanonValue for canon, class/resource instance field
-// bags). Keys iterate in insertion order; commas are optional in boru
-// source and the default render omits them.
+// bags). Each key is spelled as canon spells it (canonKey): bare when it
+// lexes back as itself, quoted otherwise, so the display of a key that
+// holds a space or a control character reads back too (NUR531). Keys
+// iterate in insertion order; commas are optional in boru source and
+// the default render omits them.
 func joinEntries(m ReadMap, render func(Value) string) string {
 	parts := make([]string, 0, m.Len())
 	for _, k := range m.Keys() {
 		val, _ := m.Get(k)
-		parts = append(parts, k+":"+render(val))
+		parts = append(parts, canonKey(k)+":"+render(val))
 	}
 	return strings.Join(parts, " ")
 }
@@ -162,7 +165,7 @@ func (w *render) strMap(v Value) string {
 		parts := make([]string, 0, len(ct.Entries)+1)
 		parts = append(parts, ":"+w.str(ct.Child))
 		for _, e := range ct.Entries {
-			parts = append(parts, e.Key+":"+w.str(e.Value))
+			parts = append(parts, canonKey(e.Key)+":"+w.str(e.Value))
 		}
 		return "{" + strings.Join(parts, " ") + "}"
 	}

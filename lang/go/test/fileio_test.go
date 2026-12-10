@@ -118,7 +118,8 @@ func TestReadNormalizesLineEndings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != "'line1\nline2\n'" {
+	// The result's display escapes each line ending, as canon does (NUR531).
+	if got != `'line1\nline2\n'` {
 		t.Errorf("got %q, want 'line1\\nline2\\n'", got)
 	}
 }
@@ -130,7 +131,7 @@ func TestReadNormalizesCR(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != "'a\nb\n'" {
+	if got != `'a\nb\n'` {
 		t.Errorf("got %q, want 'a\\nb\\n'", got)
 	}
 }
@@ -142,7 +143,7 @@ func TestReadRawLineEndings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != "'a\r\nb\r'" {
+	if got != `'a\r\nb\r'` {
 		t.Errorf("got %q, want 'a\\r\\nb\\r'", got)
 	}
 }

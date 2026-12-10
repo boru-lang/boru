@@ -920,14 +920,11 @@ def fixtureNatives : Natives :=
         | some out =>
           if (predicateInput? sg).isNone then pure ([out], d)
           else match out.untag with
-            | .int _ | .float _ | .bool _ => pure ([.tagged path out.untag], d)
             -- A value of a predicate type prints as the engine's DEBUG
-            -- print has its payload, which for a String that needs an
-            -- escape, and for an atom, is no source (NUR514): those two
-            -- prints are not stated
-            | .str s =>
-              if canon (.str s) == "'" ++ s ++ "'" then pure ([.tagged path out.untag], d)
-              else throw { code := "unmodelled", detail := "tagq: the print of a predicate-typed String that needs an escape" }
+            -- print has its payload, which for a String is canon's (the
+            -- value print quotes as canon does, NUR531) and for an atom is
+            -- no source (NUR514): that print is not stated
+            | .int _ | .float _ | .bool _ | .str _ => pure ([.tagged path out.untag], d)
             | _ => throw { code := "unmodelled", detail := "tagq: a number, a String or a Boolean is tagged here" }
       -- A RESOURCE TYPE's typed bind (basic's `DefTypedHandler`, its
       -- resource arm): the schema is found by the type's name; a map is

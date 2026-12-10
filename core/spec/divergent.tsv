@@ -1126,7 +1126,7 @@ run def w s( [q 5 ] ) ; ; def f ( fn [q [q n:Atom/q ] [q Any ] [q 'name' ] [q In
 run def w s( [q 5 ] ) ; ; def f ( fn [q [q n:kw/q ] [q Any ] [q 'keyword' ] ] ) ; f w	ERROR:signature_error	ERROR:undefined_word	with only the keyword overload, the group's value is no keyword
 
 # --- a marker's print, for other payloads ------------------------------------------
-run def w s( [q 'a'b' p( addq 1 2 ) ] ) ; w/v	word()({['a'b' paren([word(addq) 1 2])]})	word(undefined)	NUR416: the payload is in the engine's value print, not canon — a string between single quotes with nothing escaped, a paren expression as `paren([…])`
+run def w s( [q 'a'b' p( addq 1 2 ) ] ) ; w/v	word()({["a'b" paren([word(addq) 1 2])]})	word(undefined)	NUR416: the payload is in the engine's value print, not canon — a string quoted as canon quotes it (NUR531), a paren expression as `paren([…])`
 
 # --- a function of no parameters: where core/ts differs ----------------------------
 run { a: fn( Any [ 42 ] ) }	{a:42}	{a:fn [[][Any][42]]}	WRITTEN AS A MAP MEMBER it is stepped in the member's region, and called — core/ts leaves the member a function
@@ -1941,6 +1941,7 @@ run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 In
 run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; addq ( tagq Pos 5 ) 1	6	ERROR:undefined_word	and still an Integer
 run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; def f ( fn [q [q n:Pos ] [q Any ] [q n ] ] ) ; f ( tagq Pos 5 )	5	ERROR:undefined_word	a slot of the type takes it
 run ; typeq Inc ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q addq n 1 ] ] ) ) ; tagq Inc 5	6	ERROR:undefined_word	the OUTPUT is what is bound
+run ; typeq Ps ( fnpredq ( fn [q [q s:String ] [q Any ] [q s ] ] ) ) ; tagq Ps 'it's'	"it's"	ERROR:undefined_word	A STRING OF A PREDICATE TYPE prints as the engine's value print has it, which quotes as canon does (NUR531): it reads back
 run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; typeq Nt ( refineq Pos ) ; tagq Nt 5	5	ERROR:undefined_word	a newtype of a predicate type answers its content: the same predicate, under another name
 run ; typeq Pos ( fnpredq ( fn [q [q n:Integer ] [q Any ] [q unifyq n ( gtq 0 Integer ) ] ] ) ) ; typeq Nt ( refineq Pos ) ; tagq Nt 0	ERROR:fixture_not_a_member	ERROR:undefined_word	with the same members
 

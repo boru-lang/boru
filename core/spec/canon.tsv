@@ -21,6 +21,28 @@ none 	none	None is spelled none, and is its own sole inhabitant
 str hello	'hello'	a plain string canonicalises single-quoted
 str 	''	the empty string
 str with space	'with space'	spaces need no escape
+str it's	"it's"	a single quote alone switches to double quotes
+str a"b'c	'a"b\'c'	both quote kinds: single quotes, the single quote escaped
+
+# --- strings: control characters (NUR531) ---
+# canon writes each control character as the escape the parser reads:
+# newline, tab and return as \n \t \r, and every other one — the rest of
+# C0, DEL and the C1 controls — as \u00XX. The parser refuses the C0 ones
+# raw inside a string; DEL and C1 it reads, but a terminal acts on them.
+# A `strx` row decodes its argument's \\ \n \t \r and \uXXXX first, so
+# the row holds the character itself.
+strx a\\b	'a\\b'	a backslash is escaped
+strx tab\there nl\nx cr\r	'tab\there nl\nx cr\r'	newline, tab and return keep their short escapes
+strx a\u001bb	'a\u001bb'	ESC, which starts every terminal control sequence
+strx a\u0000b	'a\u0000b'	NUL
+strx \u0001\u001f	'\u0001\u001f'	the first and the last C0 control after NUL
+strx \u0008\u000b\u000c	'\u0008\u000b\u000c'	backspace, vertical tab, form feed: \u00XX, the one spelling for every control but newline, tab and return
+strx a\u007fb	'a\u007fb'	DEL
+strx a\u0085b	'a\u0085b'	NEL, a C1 control
+strx \u0080\u009f	'\u0080\u009f'	the first and the last C1 control
+strx a\u00a0é	'a é'	U+00A0 (a no-break space) and every character after it is written as it is
+strx it's\u001b	'it\'s\u001b'	a quote and a control: single quotes, both escaped
+strx \u001b"	'\u001b"'	a double quote with a control: single quotes, the double quote as it is
 
 # --- type literals (REFERENCE.md: type names push type-literal values) ---
 typelit Integer	Integer	

@@ -38,6 +38,7 @@ expr	expected	note
 | `int` | a decimal integer | an Integer value |
 | `float` | a decimal number | a Float value |
 | `str` | the rest of the line, raw | a String value |
+| `strx` | the rest of the line, with `\\`, `\n`, `\t`, `\r` and `\uXXXX` decoded | a String value holding characters a TSV line cannot carry raw (NUR531) |
 | `bool` | `true` / `false` | a Boolean value |
 | `none` | — | the None value |
 | `typelit` | a builtin type name | that type's literal value |
