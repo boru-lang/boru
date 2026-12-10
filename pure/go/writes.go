@@ -5,8 +5,9 @@ package pure
 // conform, and a nested container written into it is tagged in its turn
 // (AdoptTyped). Check mode reports the type_error a write the runtime will
 // refuse raises (CheckTypedWrite), and the weak_value_error a weak
-// container declines (WeakValueMirror). The flex words here share them with
-// lang's set, setpath, push, unshift and insert-at, which reach them by name.
+// container declines (WeakValueMirror). The flex and storage words here
+// share them with lang's setpath, push, unshift and insert-at, which reach
+// them by name.
 
 import (
 	"fmt"
@@ -78,8 +79,8 @@ func AdoptTyped(r *core.Registry, container, v core.Value, word string) (core.Va
 // core.AdoptIntoNode). A value nested past the depth bound is refused as
 // that — evaluation_limit, naming the word, as every word that walks such a
 // value refuses it (lang/spec/edge-containers-2.tsv) — and any other failure
-// with the word's own code. flex, node and append answer with it, and so do
-// lang's set, push and unshift: a write into a flex container copies a plain
+// with the word's own code. flex, node, append and set answer with it, and
+// so do lang's push and unshift: a write into a flex container copies a plain
 // value in, and a write into a plain one copies any flex out.
 func CopyRefusal(r *core.Registry, err error, code, word string) error {
 	if core.IsValueTooDeep(err) {

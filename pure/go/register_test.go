@@ -18,6 +18,8 @@ var sets = []struct {
 	install func(*core.Registry) error
 	words   []string
 }{
+	{"pure/accessor", pure.InstallAccessor,
+		[]string{"dotr", "getr", "has"}},
 	{"pure/arithmetic", pure.InstallArithmetic,
 		[]string{"add", "div", "mod", "mul", "pow", "sub", "with-decimal"}},
 	{"pure/boolean", pure.InstallBoolean,
@@ -36,6 +38,8 @@ var sets = []struct {
 		[]string{"make"}},
 	{"pure/sort", pure.InstallSort,
 		[]string{"sort"}},
+	{"pure/storage", pure.InstallStorage,
+		[]string{"context", "del", "dot", "get", "set"}},
 	{"pure/types", pure.InstallTypes,
 		[]string{"as", "base", "behave", "class", "convert", "enum", "exposes", "guard", "is", "pathof", "refine", "surface", "tall", "tand", "tany", "teq", "tis", "tnot", "tor", "typeof"}},
 	{"pure/unify", pure.InstallUnify,

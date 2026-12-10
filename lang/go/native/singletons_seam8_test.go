@@ -5,27 +5,6 @@ import (
 	"testing"
 )
 
-// --- native_accessor.go: hasObjectHandler map-container branch ---
-
-func TestW8HasObjectMapContainer(t *testing.T) {
-	r := w8Reg(t)
-	m := NewOrderedMap()
-	m.Set("k", NewInteger(1))
-	// container is a concrete (mutable) map -> the AsMutableMap branch.
-	out, err := hasObjectHandler([]Value{NewString("k"), NewMap(m)}, nil, nil, r)
-	if err != nil {
-		t.Fatalf("hasObject: %v", err)
-	}
-	if b, _ := AsBoolean(out[0]); !b {
-		t.Error("hasObject should report the present key as found")
-	}
-	// Absent key on the same map path.
-	out, _ = hasObjectHandler([]Value{NewString("missing"), NewMap(m)}, nil, nil, r)
-	if b, _ := AsBoolean(out[0]); b {
-		t.Error("hasObject should report an absent key as not found")
-	}
-}
-
 // --- setpath.go: non-reach path arg that fails AsString ---
 
 func TestW8SetpathPathNotConcreteString(t *testing.T) {
@@ -37,22 +16,6 @@ func TestW8SetpathPathNotConcreteString(t *testing.T) {
 	pathArg := ValueOf(&Datum{Parent: TString})
 	if _, err := setpathHandler([]Value{NewMap(dm), pathArg, NewInteger(9)}, nil, nil, r); err == nil {
 		t.Fatal("setpath with a non-concrete String path must error")
-	}
-}
-
-// --- native_storage.go: setFlexListHandler non-integer index ---
-
-func TestW8SetFlexListNonIntIndex(t *testing.T) {
-	r := w8Reg(t)
-	out, err := w8RunOn(t, r, `flex [1 2 3]`)
-	if err != nil || len(out) != 1 {
-		t.Fatalf("build flexlist: err=%v len=%d", err, len(out))
-	}
-	flexVal := out[0]
-	// args: index, newVal, container. A non-integer index errors.
-	_, herr := setFlexListHandler([]Value{NewString("notint"), NewInteger(9), flexVal}, nil, nil, r)
-	if herr == nil {
-		t.Fatal("set on a FlexList with a non-integer index must error")
 	}
 }
 

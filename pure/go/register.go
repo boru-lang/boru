@@ -13,9 +13,10 @@ import core "github.com/boru-lang/boru/core/go"
 // language.
 func Register(r *core.Registry) error {
 	for _, install := range []func(*core.Registry) error{
-		InstallArithmetic, InstallBoolean, InstallBytes, InstallComparison,
-		InstallError, InstallFlex, InstallInspect, InstallMake, InstallSort,
-		InstallTypes, InstallUnify, InstallUnpack, InstallValof, InstallXml,
+		InstallAccessor, InstallArithmetic, InstallBoolean, InstallBytes,
+		InstallComparison, InstallError, InstallFlex, InstallInspect,
+		InstallMake, InstallSort, InstallStorage, InstallTypes, InstallUnify,
+		InstallUnpack, InstallValof, InstallXml,
 	} {
 		if err := install(r); err != nil {
 			return err
@@ -27,6 +28,16 @@ func Register(r *core.Registry) error {
 // The sets. Each function installs its set once per registry, under the
 // name it passes to core's Install, and a host may install any of them
 // alone: a set needs no other set to register.
+
+// InstallAccessor installs the strict and presence readers beside get:
+// getr, which raises not_found where get reads none (a missing key or
+// field, an index out of range, a None parent), and dotr, its twin for a
+// bare-word key, which the `!.` sugar lowers to; and has, which answers
+// whether a key, an index or a field is bound and never raises. They read
+// every receiver get does but a Micron (see InstallStorage).
+func InstallAccessor(r *core.Registry) error {
+	return installNatives(r, "pure/accessor", accessorNatives)
+}
 
 // InstallArithmetic installs the arithmetic words: add, sub, mul, div,
 // mod and pow over numbers (the numeric tower: Integer, BigInteger,
@@ -123,6 +134,21 @@ func InstallMake(r *core.Registry) error {
 // none for a pair.
 func InstallSort(r *core.Registry) error {
 	return installNatives(r, "pure/sort", []core.NativeFunc{sortNative})
+}
+
+// InstallStorage installs the storage words: get, which reads a key, an
+// index or a field and answers none where it is absent, and dot, its twin
+// for a bare-word key, which the `.` sugar lowers to; set, which writes one
+// — into a copy of a Map or a List, in place into a flex node, a Store
+// (copy on write) or a class instance — and del, which removes one where
+// set writes it; and context, the Store of the innermost active context.
+// They read and write a Map, List or record (a module namespace among
+// them), a class instance or a Resource, a Store, an Xml element, a Module
+// descriptor and None; a write into a container with an element tag must
+// conform to it (writes.go). A Micron's rows are not here: its properties
+// are its content kind's, and lang adds them.
+func InstallStorage(r *core.Registry) error {
+	return installNatives(r, "pure/storage", storageNatives)
 }
 
 // InstallTypes installs the type words: refine (a subtype of a type, or a

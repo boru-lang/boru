@@ -66,7 +66,8 @@ func langSets() []func(*Registry) error {
 		pure.InstallBoolean,
 		// Bitwise operators (band, bor, …) moved to the boru:bin-util module.
 		pure.InstallComparison,
-		nativeSet("lang/storage", storageNatives),
+		// The storage words (get / dot / set / del / context).
+		pure.InstallStorage,
 		basic.InstallDefinitions,
 		// unpack: map/record destructuring into local bindings.
 		pure.InstallUnpack,
@@ -85,7 +86,10 @@ func langSets() []func(*Registry) error {
 		basic.InstallControl,
 		// raise, and the Error value's fields.
 		pure.InstallError,
-		nativeSet("lang/accessor", accessorNatives),
+		// The strict and presence readers (getr / dotr / has).
+		pure.InstallAccessor,
+		// Their rows for a Micron, whose properties are its content kind's.
+		nativeSet("lang/micron", micronNatives),
 		// The bytes words: conversion, slicing, concatenation and the
 		// binary frames.
 		pure.InstallBytes,

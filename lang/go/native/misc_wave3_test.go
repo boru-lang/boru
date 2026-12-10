@@ -8,11 +8,12 @@ import (
 )
 
 // Wave-3 coverage for native_control.go (case / for / do / error / clause-
-// list if), conditional.go, forloop.go, listops.go, native_accessor.go
-// (has / getr / dotr), getpath.go and istype, and the function-value words
-// (valof / apply / rebind / usurp / stack-args / forward-args /
-// force-arity) as programs of the whole language: the words are pure's,
-// and their handlers are tested there (pure/go/valof_test.go).
+// list if), conditional.go, forloop.go, listops.go, getpath.go and istype,
+// and, as programs of the whole language, the strict reads (has / getr /
+// dotr) and the function-value words (valof / apply / rebind / usurp /
+// stack-args / forward-args / force-arity): those words are pure's, and
+// their handlers are tested there (pure/go/accessor_seam_test.go,
+// pure/go/valof_test.go).
 
 func w3Misc(t *testing.T, src string) (string, error) {
 	t.Helper()
@@ -288,19 +289,6 @@ func TestW3Has(t *testing.T) {
 	// Store (the context store).
 	w3MiscWant(t, `context set 'k' 1 end context has 'k'`, `true`)
 	w3MiscWant(t, `context has 'nope-w3'`, `false`)
-	// A type-literal container answers false, it never raises.
-	out, err := hasNodeHandler([]Value{NewAtom("a"), NewTypeLiteral(TMap)}, nil, nil, nil)
-	if err != nil || Canon(out) != `false` {
-		t.Errorf("has over Map literal = %v (%v), want false", Canon(out), err)
-	}
-	out, err = hasObjectHandler([]Value{NewAtom("a"), NewTypeLiteral(TClass)}, nil, nil, nil)
-	if err != nil || Canon(out) != `false` {
-		t.Errorf("has over Class literal = %v (%v), want false", Canon(out), err)
-	}
-	out, err = hasStoreHandler([]Value{NewAtom("a"), NewTypeLiteral(TStore)}, nil, nil, nil)
-	if err != nil || Canon(out) != `false` {
-		t.Errorf("has over Store literal = %v (%v), want false", Canon(out), err)
-	}
 }
 
 func TestW3Getr(t *testing.T) {
@@ -315,28 +303,6 @@ func TestW3Getr(t *testing.T) {
 	// Strict class-instance reads.
 	w3MiscWant(t, `def P class {x:1} (make P {x:5}) dotr x`, `5`)
 	w3MiscErr(t, `def P class {x:1} (make P {x:5}) dotr y`, "not found")
-	// Type-literal containers are loud for the strict readers.
-	r := w3TypeReg()
-	if _, err := getrMapHandler([]Value{NewAtom("a"), NewTypeLiteral(TMap)}, nil, nil, r); err == nil ||
-		!strings.Contains(err.Error(), "type literal") {
-		t.Errorf("getr over Map literal: got %v", err)
-	}
-	if _, err := getrObjectHandler([]Value{NewAtom("a"), NewTypeLiteral(TClass)}, nil, nil, r); err == nil ||
-		!strings.Contains(err.Error(), "type literal") {
-		t.Errorf("getr over Class literal: got %v", err)
-	}
-}
-
-func TestW3GetrCheckMode(t *testing.T) {
-	// returnsGetrIndexChecked flags a provably out-of-range literal index.
-	_, r := w3MiscCheck(t, `[10 20] getr 1`)
-	if len(r.Check.Diagnostics) != 0 {
-		t.Errorf("in-range getr should not diagnose: %+v", r.Check.Diagnostics)
-	}
-	out := returnsGetrIndexChecked(nil, r)
-	if len(out) != 1 || !out[0].Parent().Equal(TAny) {
-		t.Errorf("returnsGetrIndexChecked() = %v, want Any carrier", out)
-	}
 }
 
 // ---- ref / apply / rebind / usurp / stack-args / forward-args / force-arity ----

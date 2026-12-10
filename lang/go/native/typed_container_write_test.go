@@ -307,33 +307,6 @@ func TestSetpathReturnsCheck(t *testing.T) {
 	}
 }
 
-// d2TypedContainerBound (Part B read narrowing) — its edge branches are not
-// reachable through ordinary dispatch (the accessor callers gate on
-// IsTypedMap/IsTypedList, and the disjunct-child read currently ends dynamic
-// Any before reaching here), so pin them by direct call, the same discipline
-// w3HandlerErr uses for dispatch-unreachable arms.
-func TestD2TypedContainerBoundBranches(t *testing.T) {
-	// Non-container → AsChildType errors → no bound.
-	if _, ok := d2TypedContainerBound(NewInteger(5)); ok {
-		t.Errorf("d2TypedContainerBound(Integer) should not produce a bound")
-	}
-	// Disjunct child → the bound preserves the disjunct verbatim.
-	disj := core.NewDisjunct([]Value{NewTypeLiteral(TString), NewTypeLiteral(TInteger)})
-	b, ok := d2TypedContainerBound(core.NewTypedMap(disj))
-	if !ok || !core.IsDisjunct(&b) {
-		t.Errorf("disjunct-typed-map bound = (%v, %v), want a disjunct carrier", b.Parent(), ok)
-	}
-	// Single-type child → a dynamic carrier. It binds child.Parent (the
-	// element's SUPERTYPE — Integer→Number); the exact-type narrowing (R4) is
-	// held back because it diverges the compiled/interpreted differential (see
-	// d2TypedContainerBound). R2's write-check is exact regardless (it unifies
-	// against the child value directly).
-	b2, ok2 := d2TypedContainerBound(core.NewTypedMap(NewTypeLiteral(TInteger)))
-	if !ok2 || core.IsConcrete(&b2) {
-		t.Errorf("integer-typed-map bound = (%v, %v), want a dynamic carrier", b2.Parent(), ok2)
-	}
-}
-
 // The set residual retains the element tag, so a CHAINED / BOUND write is
 // caught in check mode too (mirrors the runtime — Codex review #2).
 func TestChainedWriteCheckMode(t *testing.T) {

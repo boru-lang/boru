@@ -56,24 +56,39 @@ var (
 	inferReturns   = pure.InferReturns
 )
 
-// d2RetainElem keeps a rebuilt list's or map's element tag
-// (pure.RetainElem): the immutable list mutators, and the set/setpath
-// check-mode residuals.
+// d2RetainElem gives a list or map a word rebuilds from another the
+// other's element tag (pure.RetainElem): clone, filter, the list mutators
+// and the iteration words, at run time and in their check-mode residuals.
 var d2RetainElem = pure.RetainElem
 
-// The write rules of a typed or weak container, which the flex words
-// (pure.InstallFlex) share with set, setpath, push, unshift and insert-at:
-// a write adopts the element tag (pure.AdoptTyped), check mode reports a
-// write that cannot conform (pure.CheckTypedWrite) or that the weak domain
-// declines (pure.WeakValueMirror), and a FlexList's grow words record the
-// element shape (pure.FlexListShapeWrite, pure.FlexGrowReturns). A write
-// whose copy of a value fails is refused (pure.CopyRefusal): a value nested
-// past the depth bound with evaluation_limit, as every word that walks it.
+// The write rules of a typed or weak container, which pure's flex and
+// storage words (pure.InstallFlex, pure.InstallStorage) share with lang's
+// setpath, push, unshift and insert-at: a write adopts the element tag
+// (pure.AdoptTyped), check mode reports a write that cannot conform
+// (pure.CheckTypedWrite), and a FlexList's grow words record the element
+// shape (pure.FlexGrowReturns). A write whose copy of a value fails is
+// refused (pure.CopyRefusal): a value nested past the depth bound with
+// evaluation_limit, as every word that walks it.
 var (
-	copyRefusal        = pure.CopyRefusal
-	d2AdoptTyped       = pure.AdoptTyped
-	d2CheckWrite       = pure.CheckTypedWrite
-	weakValueMirror    = pure.WeakValueMirror
-	flexListShapeWrite = pure.FlexListShapeWrite
-	flexGrowReturns    = pure.FlexGrowReturns
+	copyRefusal     = pure.CopyRefusal
+	d2AdoptTyped    = pure.AdoptTyped
+	d2CheckWrite    = pure.CheckTypedWrite
+	flexGrowReturns = pure.FlexGrowReturns
+)
+
+// The storage and accessor words are pure's sets (pure.InstallStorage,
+// pure.InstallAccessor); lang adds their rows for a Micron (micronNatives).
+// What lang's other words share with them: merge and inject re-tag a
+// rebuilt container with its operand's element tag (pure.ReTagContainer,
+// pure.TypedMergeOperand), a copy's check residual keeps a list's or map's
+// tag (pure.TypedListResidual, pure.TypedMapResidual), and help and the
+// macro words read a module namespace's fields (pure.ModuleExportGet,
+// pure.ModuleNSFields).
+var (
+	d2ReTagContainer    = pure.ReTagContainer
+	d2typedMergeOperand = pure.TypedMergeOperand
+	d2TypedListResidual = pure.TypedListResidual
+	d2TypedMapResidual  = pure.TypedMapResidual
+	moduleExportGet     = pure.ModuleExportGet
+	moduleNSFields      = pure.ModuleNSFields
 )

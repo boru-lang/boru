@@ -24,15 +24,6 @@ func depthCallersList(levels int) Value {
 	return v
 }
 
-// depthCallersFlexList is the integer 1 inside levels flex lists.
-func depthCallersFlexList(levels int) Value {
-	v := NewInteger(1)
-	for i := 0; i < levels; i++ {
-		v = NewFlexList([]Value{v})
-	}
-	return v
-}
-
 func TestCloneWordDepth(t *testing.T) {
 	r := seam5Reg(t)
 	if _, err := cloneHandler([]Value{depthCallersList(core.MaxValueDepth + 1)}, nil, nil, r); !core.IsValueTooDeep(err) {
@@ -91,24 +82,6 @@ func TestMacroCapturesDepth(t *testing.T) {
 	}
 	if out, err := macroHandler([]Value{spec(core.MaxValueDepth)}, nil, nil, r); err != nil || len(out) != 1 {
 		t.Errorf("a macro whose body is at the bound = %v, %v", out, err)
-	}
-}
-
-// The check pass reads a flex member as an instance of its own — a copy.
-// One nested past the bound has none, and the read is the member's carrier.
-func TestGetNodeReturnsFlexMemberDepth(t *testing.T) {
-	r := w9Reg(t)
-
-	over := depthCallersFlexList(core.MaxValueDepth + 1)
-	out := getNodeReturns([]Value{NewString("f"), w9Map("f", over)}, r)
-	if len(out) != 1 || IsConcrete(&out[0]) || !out[0].Parent().ConformsTo(TList) {
-		t.Errorf("a flex member past the bound read as %.60v, want its carrier", out)
-	}
-
-	at := depthCallersFlexList(core.MaxValueDepth)
-	out = getNodeReturns([]Value{NewString("f"), w9Map("f", at)}, r)
-	if len(out) != 1 || !IsConcrete(&out[0]) || out[0].Data() == at.Data() {
-		t.Errorf("a flex member at the bound read as %.60v, want a copy of its own", out)
 	}
 }
 

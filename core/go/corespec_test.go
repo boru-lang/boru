@@ -1092,9 +1092,9 @@ func coreSpecFlexWords(r *Registry) {
 // (contextstack.go, StoreInstanceInfo, CowSet, CowDel). They are the
 // language layer's words with the kernel's primitives under them:
 //
-//	ctxq                the current context store (lang's `context`):
+//	ctxq                the current context store (pure's `context`):
 //	                    the top of the registry's context stack
-//	ssetq key val store a copy-on-write write (lang's `set` on a Store):
+//	ssetq key val store a copy-on-write write (pure's `set` on a Store):
 //	                    `CowSet` — a new layer over the store, propagated
 //	                    up through the stores it is held in and rebound
 //	                    in the context stack; nothing is handed back

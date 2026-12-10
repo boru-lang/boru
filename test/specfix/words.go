@@ -822,7 +822,7 @@ func registerEngSpecMake(r *core.Registry) {
 // registerEngSpecStorage installs the kernel-container `get` and
 // `set` signatures (Node / Object / Array / None) as spec-runner
 // fixtures. The production registration in
-// lang/go/engine/native_storage.go adds Store-side sigs on top of
+// pure/go/storage.go adds Store-side sigs on top of
 // these; engspec mirrors only the kernel slice so eng/spec rows
 // that inspect `get` / `set` see the expected shape.
 func registerEngSpecStorage(r *core.Registry) {

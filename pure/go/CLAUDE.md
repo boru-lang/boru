@@ -69,14 +69,14 @@ belongs in `praxis`, not in an exemption.
 
 ## What lives here
 
-- `register.go` — `Register` and the sets: `InstallArithmetic`
-  (`pure/arithmetic`, with the finishing step
-  `pure/scalar-op-defaults`), `InstallBoolean` (`pure/boolean`),
-  `InstallBytes` (`pure/bytes`), `InstallComparison`
+- `register.go` — `Register` and the sets: `InstallAccessor`
+  (`pure/accessor`), `InstallArithmetic` (`pure/arithmetic`, with the
+  finishing step `pure/scalar-op-defaults`), `InstallBoolean`
+  (`pure/boolean`), `InstallBytes` (`pure/bytes`), `InstallComparison`
   (`pure/comparison`), `InstallError` (`pure/error`), `InstallFlex`
-  (`pure/flex`), `InstallInspect`
-  (`pure/inspect`), `InstallMake` (`pure/make`), `InstallSort`
-  (`pure/sort`), `InstallTypes` (`pure/types`), `InstallUnify`
+  (`pure/flex`), `InstallInspect` (`pure/inspect`), `InstallMake`
+  (`pure/make`), `InstallSort` (`pure/sort`), `InstallStorage`
+  (`pure/storage`), `InstallTypes` (`pure/types`), `InstallUnify`
   (`pure/unify`), `InstallUnpack` (`pure/unpack`), `InstallValof`
   (`pure/valof`) and `InstallXml` (`pure/xml`).
 - `arithmetic.go` — `add`, `sub`, `mul`, `div`, `mod`, `pow` and
@@ -129,7 +129,7 @@ belongs in `praxis`, not in an exemption.
   (`raiseReturns`, `unconditional_raise`), and `get` and `dot` over an
   Error value (`errorFieldReturns`: `code` is an Atom or None, `message`
   a String, a payload key Any). `get`'s and `dot`'s other receivers are
-  lang's (`native_storage.go`).
+  the storage set's (`storage.go`).
 - `inspect.go` — `inspect` and `canon`. `inspect` answers a map that
   describes a word (its kind — native, defined or unknown — and each
   signature's argument and return type names), a value (its type) or a
@@ -154,19 +154,19 @@ belongs in `praxis`, not in an exemption.
   check mode `flex` of a concrete Map or List mints the shape that
   `set`, `get` and the grow words read and write
   (`check.MintFlexShapeCarrier`, `check.MintFlexListShapeCarrier`), and
-  `flex` of a shaped FlexMap clones it. The in-place `set` and the flex
-  `push`, `pop`, `unshift` and `shift` are lang's, with its storage and
-  list words.
+  `flex` of a shaped FlexMap clones it. The in-place `set` is the
+  storage set's (`storage.go`); the flex `push`, `pop`, `unshift` and
+  `shift` are lang's, with its list words.
 - `writes.go` — the write rules of a typed or weak container, which
-  the flex words share with lang's `set`, `setpath`, `push`, `unshift`
-  and `insert-at`: `AdoptTyped` (a write into a `[:T]`/`{:T}` container must
+  the flex and storage words share with lang's `setpath`, `push`,
+  `unshift` and `insert-at`: `AdoptTyped` (a write into a `[:T]`/`{:T}` container must
   conform, and a container written into one is tagged in its turn; a
   flex child keeps its identity), `CheckTypedWrite` and
   `WeakValueMirror` (the check-mode twins of the runtime's type_error
   and weak_value_error), `FlexListShapeWrite` and `FlexGrowReturns`
   (a FlexList's grow words record what they add in its shape), and
   `CopyRefusal` (a word whose deep copy of a value fails — `flex`,
-  `node`, `append`, and lang's `set`, `push` and `unshift` — refuses a
+  `node`, `append`, `set`, and lang's `push` and `unshift` — refuses a
   value nested past the depth bound with `evaluation_limit`, as every
   walk does, and any other failure with its own code).
 - `xml.go` — `xml-elem` (an element's child elements, its text nodes
@@ -174,7 +174,7 @@ belongs in `praxis`, not in an exemption.
   order) and `xml-attr` (an attribute's value, by a String or an Atom
   name, or none), over an Xml or a FlexXml. An element's stored fields
   (`tag`, `attr`, `cren`) are read with `get` and `dot`, which are
-  lang's.
+  the storage set's.
 - `types.go` — the type set's words (`typeNatives`): `refine`, the
   uniform type constructor (a bare subtype, a predicate base passed
   through, and through the Ideals a record, a table or a subclass, with
@@ -225,6 +225,34 @@ belongs in `praxis`, not in an exemption.
   than calling it, so every arity dispatches down the one path
   (lang/go/CLAUDE.md, "Mark, do not call"); `valof` resolves through
   `core.ResolveRef`, the definition `/v` shares.
+- `storage.go` — the storage set (`storageNatives`): `get` and `dot`
+  (a key, an index or a field, none where it is absent; `dot` quotes a
+  bare-word key, `get` evaluates it — `stripQuoteArgs`), `set` (into a
+  copy of a Map or a List; in place into a flex node, a Store — copy
+  on write — or a class instance), `del` (removes a key where `set`
+  writes one) and `context` (the innermost active context's Store),
+  over a Map, List or record, a class instance or a Resource, a Store,
+  an Xml element, a Module descriptor and None. Its check-mode results
+  thread the store shape (`contextReturns`, `setStoreReturnsFn`,
+  `getStoreReturnsFn`, `delStoreReturnsFn`, `setFlexMapReturns`) and
+  mirror the runtime's refusals (`setClassInstanceReturns`'s
+  `sealed_field`). `ReTagContainer` and `TypedMergeOperand` (lang's
+  `merge` and `inject`) and `TypedListResidual` and `TypedMapResidual`
+  keep an element tag on a container rebuilt from a tagged one. A
+  Micron's property rows are not here: they are its content kind's,
+  and lang adds them.
+- `accessor.go` — the accessor set (`accessorNatives`): `getr` and
+  `dotr`, the strict reads (`not_found` where `get` reads none; in check
+  mode, a miss the store shape or a class schema proves —
+  `getrNodeReturns`, `getrObjectReturns`), and `has`, which answers
+  whether a key, an index or a field is bound and never raises.
+- `module_fields.go` — what `get`, `dot`, `getr`, `dotr` and `has` read
+  over a module namespace (the plain Map `import` binds, with the
+  kernel's facet) and over the Module descriptor its `$module` names:
+  the synthetic `$name` and `$module`, the module-flavored `not_found`,
+  and the check-mode raw-export resolution (`moduleNSGetReturns`,
+  `moduleNSGetrReturns`). `ModuleNSFields` and `ModuleExportGet` are
+  how lang's help and macro words read a namespace's fields.
 
 The module is filled by slices (design/CLI-BASE-LAYER.0.md §3.6). Each
 slice moves a group of words out of `lang/go/native` whole, with its

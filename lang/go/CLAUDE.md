@@ -40,10 +40,11 @@ alongside as `<component>/ts/`. The Go modules are:
   `basic/go/content`); `native/basic_shim.go` re-exports them so the
   files here keep their historical spellings. `Register` installs the
   language as named sets of words (`langSets`; basic's four, its
-  content set and pure's fourteen among them, `basic.InstallStack` …
-  `content.Install`, `pure.InstallArithmetic`, `pure.InstallBoolean`,
-  `pure.InstallBytes`, `pure.InstallComparison`, `pure.InstallError`,
-  `pure.InstallFlex`, `pure.InstallInspect`, `pure.InstallMake`, `pure.InstallSort`,
+  content set and pure's sixteen among them, `basic.InstallStack` …
+  `content.Install`, `pure.InstallAccessor`, `pure.InstallArithmetic`,
+  `pure.InstallBoolean`, `pure.InstallBytes`, `pure.InstallComparison`,
+  `pure.InstallError`, `pure.InstallFlex`, `pure.InstallInspect`,
+  `pure.InstallMake`, `pure.InstallSort`, `pure.InstallStorage`,
   `pure.InstallTypes`, `pure.InstallUnify`, `pure.InstallUnpack`,
   `pure.InstallValof`, `pure.InstallXml`),
   each once per registry (core's `Install`).
@@ -385,9 +386,10 @@ Key conversion functions in `parse.go`:
     `m get "a"` uses the string). `get` / `getr` therefore carry NO
     QuoteArgs atom sigs — a bare-word `get` with an unbound name is an
     `undefined_word` error. Both pairs share one signature set
-    (`accessorGetSignatures` / `accessorGetrSignatures` in
-    `native_storage.go` / `native_accessor.go`); `get` / `getr` use the
-    `dropQuoteAtomSigs` subset. Every checker fold site that
+    (`accessorGetSignatures` / `accessorGetrSignatures` in pure's
+    `storage.go` / `accessor.go`); `get` / `getr` take the same
+    signatures with their `QuoteArgs` stripped (`stripQuoteArgs`).
+    Every checker fold site that
     special-cases the family routes through `isGetWord` / `isGetrWord`
     (`core/go/get_words.go`) so `dot` folds identically to `get`.
 - A `/` modifier on a paren / dotted-path result applies to the WHOLE
@@ -890,7 +892,7 @@ module's namespaces share one **`Ideal/Module`** descriptor
   `get`/`getr`/`has`/`dot`/`dotr` sigs; the facet-only behaviours hook
   in via `moduleNSGetSynthetic` / `moduleNSGetReturns` /
   `moduleNSGetrReturns` / `moduleNSGetrMiss`
-  (`native_module_types.go`): the `$module`/`$name` synthetics, the
+  (pure's `module_fields.go`): the `$module`/`$name` synthetics, the
   module-flavored `not_found` ("export … not found in module"), and the
   check-mode raw-export resolution (a fn export keeps its `FnDefInfo`;
   a missing key stays strict Any because the keyspace can grow).
@@ -1376,8 +1378,7 @@ Key patterns to follow:
   runs a body belongs among its wraps (`survivalWraps`).
 - **Engine builtin handlers.** Check `args[N].Data() == nil` before calling
   `AsMap(args[N])`/`AsList(args[N])` on arguments matched via
-  `TMap`/`TList`/`TAny` signatures. See `native_accessor_dotr.go`
-  for the canonical pattern.
+  `TMap`/`TList`/`TAny` signatures.
 - **Prefer `val, ok := v.Data().(Type)` over `v.Data().(Type)`.** The
   two-value form never panics; the single-value form panics on mismatch.
 - **Write tests that use `recover()`.** For any new word or native

@@ -647,9 +647,6 @@ func NewClassType(t *core.Type, info core.ClassTypeInfo) core.Value {
 func NewResourceInstance(t *core.Type, info core.ResourceInstanceInfo) core.Value {
 	return core.NewResourceInstance(t, info)
 }
-func NewResourceType(t *core.Type, info core.ResourceTypeInfo) core.Value {
-	return core.NewResourceType(t, info)
-}
 func NewStore(t *core.Type) core.Value { return core.NewStore(t) }
 func NewStoreValue(t *core.Type, si *core.StoreInstanceInfo) core.Value {
 	return core.NewStoreValue(t, si)

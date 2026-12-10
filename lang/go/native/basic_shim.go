@@ -21,11 +21,10 @@ var registerDefKeywordForms = basic.RegisterDefKeywordForms
 
 // Helpers still referenced by the word files that stay in this package.
 var (
-	defName                  = basic.DefName
-	doEvalList               = basic.DoEvalList
-	checkFnCarrierBind       = basic.CheckFnCarrierBind
-	lookupResourceTypeByName = basic.LookupResourceTypeByName
-	basicMicronProperty      = content.MicronProperty
+	defName             = basic.DefName
+	doEvalList          = basic.DoEvalList
+	checkFnCarrierBind  = basic.CheckFnCarrierBind
+	basicMicronProperty = content.MicronProperty
 )
 
 // Exported passthroughs used by sibling packages (lang/go/modules, the

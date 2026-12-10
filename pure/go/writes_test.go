@@ -11,8 +11,9 @@ import (
 // The write rules of a typed or weak container (writes.go), driven
 // directly: what a write adopts, what check mode reports, and what a
 // FlexList's shape records. The words that use them are tested through
-// them in flex_seam_test.go and flex_weak_test.go, and lang's set, del and
-// list mutators in lang/go/native.
+// them in flex_seam_test.go and flex_weak_test.go, set and del in the
+// storage tests (storage_*_test.go), and lang's list mutators in
+// lang/go/native.
 
 // typedOver is src under the element type elem, as a typed declaration
 // leaves it.

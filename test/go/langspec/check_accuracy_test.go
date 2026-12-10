@@ -348,7 +348,7 @@ var unflaggedPins = map[string]int{
 	// the file is left for the static pass to miss.
 	"valof.tsv": 0,
 	// The weak set/append compile failures and typed weak writes are check-
-	// mirrored (weakValueMirror + d2CheckWrite, native_storage.go). The
+	// mirrored (WeakValueMirror + CheckTypedWrite, pure/go/writes.go). The
 	// residue is make's own errors — source-family mismatch and a
 	// declined CONSTRUCTION entry (no make mirror) — plus an
 	// out-of-bounds index the static length tracker cannot see.

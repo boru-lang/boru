@@ -549,8 +549,8 @@ var checkCodeSeverity = map[string]CheckSeverity{
 	// A strict read (getr/dotr) whose miss is statically decidable — a
 	// known Micron kind with a concrete unknown key (native_micron.go), a
 	// concrete map / class schema / module export the key provably misses
-	// (native_accessor.go getrNodeReturns / getrObjectReturns,
-	// native_module_types.go), or a statically-None strict-read parent.
+	// (pure/go: accessor.go getrNodeReturns / getrObjectReturns,
+	// module_fields.go), or a statically-None strict-read parent.
 	"not_found": SeverityError,
 	// A strict read whose CONTAINER is provably the wrong shape — a
 	// concrete list read with a non-integer key ("getr: expected a map").
@@ -615,10 +615,10 @@ var checkCodeSeverity = map[string]CheckSeverity{
 	// is one that reaches the raise, not merely one that spells a bad mode.
 	"await_error": SeverityError,
 	// `set` of a field outside a class instance's CLOSED schema
-	// (native_storage.go setClassInstanceReturns — the runtime's own code).
+	// (pure/go: storage.go setClassInstanceReturns — the runtime's own code).
 	"sealed_field": SeverityError,
 	// A statically-known value outside the weak container domain
-	// (native_storage.go weakValueMirror — the runtime's own code,
+	// (pure/go: writes.go WeakValueMirror — the runtime's own code,
 	// design/FLEX-ATTRS.1.md §4.4).
 	"weak_value_error": SeverityError,
 	// Dry-pass mirrors of PURE words over concrete literals

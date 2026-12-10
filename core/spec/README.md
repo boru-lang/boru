@@ -277,7 +277,7 @@ are the same two conversions through `make`. The flexible XML element
 Lean (`unmodelled`), and neither is a container tagged with a newtype
 of `List` or of `FlexList`.
 
-`ctxq` is the CONTEXT STORE — what lang's `context` hands back: the top of
+`ctxq` is the CONTEXT STORE — what pure's `context` hands back: the top of
 the kernel's context stack, a chain of copy-on-write key/value layers.
 `ssetq key val store` writes (`CowSet`), `sdelq key store` deletes
 (`CowDel`), `sgetq key store` reads, `none` where the key is absent;

@@ -52,21 +52,23 @@ out, err := core.NewTop(r).Run(program)
 
 The package's `Example` is this program, and `go test` runs it.
 
-The words come in sets — `InstallArithmetic` (`add`, `sub`, `mul`,
-`div`, `mod`, `pow`, `with-decimal`), `InstallBoolean` (`not`, `and`,
-`or`, `otherwise`, `xor`, `any`, `all`), `InstallBytes` (`convert`,
-`slice` and `add` over Bytes, and the binary frames: `Binary`,
-`BinarySpec`, `unpack`, `unpack-prefix`), `InstallComparison` (`lt`,
-`gt`, `lte`, `gte`, `cmp`, `tcmp`, `eq`, `neq`, `deq`, `between`),
-`InstallError` (`raise`, and `get` and `dot` over an Error value),
-`InstallFlex` (`flex`, `node`, `append`), `InstallInspect` (`inspect`, `canon`), `InstallMake` (`make`), `InstallSort` (`sort`), `InstallTypes`
-(`refine`, `class`, `enum`, `surface`, `exposes`, `typeof`, `is`, `as`,
-`convert`, `tor`, `tand`, `tnot`, `tany`, `tall`, `teq`, `tis`, `guard`,
-`base`, `pathof`, `behave`), `InstallUnify` (`unify`), `InstallUnpack`
-(`unpack` over a Map, a record or a module), `InstallValof` (`valof`,
-`apply`, `rebind`, `usurp`, `stack-args`, `force-arity`,
-`forward-args`) and `InstallXml` (`xml-elem`, `xml-text`, `xml-attr`)
-— which a host may install alone,
+The words come in sets — `InstallAccessor` (`getr`, `dotr`, `has`),
+`InstallArithmetic` (`add`, `sub`, `mul`, `div`, `mod`, `pow`,
+`with-decimal`), `InstallBoolean` (`not`, `and`, `or`, `otherwise`,
+`xor`, `any`, `all`), `InstallBytes` (`convert`, `slice` and `add` over
+Bytes, and the binary frames: `Binary`, `BinarySpec`, `unpack`,
+`unpack-prefix`), `InstallComparison` (`lt`, `gt`, `lte`, `gte`, `cmp`,
+`tcmp`, `eq`, `neq`, `deq`, `between`), `InstallError` (`raise`, and
+`get` and `dot` over an Error value), `InstallFlex` (`flex`, `node`,
+`append`), `InstallInspect` (`inspect`, `canon`), `InstallMake`
+(`make`), `InstallSort` (`sort`), `InstallStorage` (`get`, `dot`, `set`,
+`del`, `context`), `InstallTypes` (`refine`, `class`, `enum`,
+`surface`, `exposes`, `typeof`, `is`, `as`, `convert`, `tor`, `tand`,
+`tnot`, `tany`, `tall`, `teq`, `tis`, `guard`, `base`, `pathof`,
+`behave`), `InstallUnify` (`unify`), `InstallUnpack` (`unpack` over a
+Map, a record or a module), `InstallValof` (`valof`, `apply`, `rebind`,
+`usurp`, `stack-args`, `force-arity`, `forward-args`) and `InstallXml`
+(`xml-elem`, `xml-text`, `xml-attr`) — which a host may install alone,
 together or in any order; `Register` installs them all. The arithmetic set computes over the numeric tower (Integer,
 BigInteger, BigDecimal, Float), and `add` concatenates when one side is a
 String; when the registry is marked ready, a finishing step gives the six
@@ -119,11 +121,21 @@ them.
   answers it, so calls chain; a plain Map or List appended is made
   flexible too, so the tree stays mutable throughout. A typed
   container (`[:Integer]`) keeps its element type across both copies
-  and refuses a write that does not conform to it. The in-place `set`
-  and the flex `push`, `pop`, `unshift` and `shift` are the whole
-  language's, with its storage and list words. `xml-elem`, `xml-text`
+  and refuses a write that does not conform to it. `set` writes into
+  one in place; the flex `push`, `pop`, `unshift` and `shift` are the
+  whole language's, with its list words. `xml-elem`, `xml-text`
   and `xml-attr` read an Xml or a FlexXml: its child elements, the text
   of its subtree, an attribute.
+- **Reading and writing.** `m get "a"` reads a key, an index or a
+  field and answers none where it is absent; `getr` refuses the miss
+  with `not_found`, and `has` answers whether the key is bound. `dot`
+  and `dotr` take a bare word as the field's name, and the `.` and `!.`
+  sugar lower to them (`m.a`, `m!.a`). `m set "b" 2` writes into a
+  copy of a Map or a List, and in place into a flex node, a Store or a
+  class instance; `del` removes a key where `set` writes one, and
+  `context` is the innermost active context's Store. A Micron's
+  properties read the same way, but their rows are its content
+  kind's: the whole language adds them.
 - **unpack and modules.** `unpack [a b] m`, `unpack all m` and
   `unpack {a: x} m` bind a Map's or a record's entries as words.
   `unpack 'boru:math-util'` binds a module's words without their

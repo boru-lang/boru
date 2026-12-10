@@ -27,8 +27,8 @@ import (
 //
 // The algorithms (FlexDeepCopy, NodeDeepCopy, MakeNodeHandler) live
 // in core/go/core_flex.go; this file owns the word names and dispatch
-// wiring. The in-place `set` sigs and the flex push/pop/unshift/shift
-// sigs are lang's, with its storage and list words.
+// wiring. The in-place `set` sigs are the storage set's (storage.go);
+// the flex push/pop/unshift/shift sigs are lang's, with its list words.
 var flexNatives = []core.NativeFunc{
 	{
 		Name: "flex",
@@ -140,7 +140,7 @@ func flexReturns(args []core.Value, r *core.Registry) []core.Value {
 	shapes := r != nil && r.Check.IsActive()
 	// flex only toggles mutability — a {:T}/[:T] source stays typed, so carry the
 	// element tag onto the residual (FlexDeepCopy preserves it at runtime). The
-	// tag drives the check-mode write mirror (d2CheckWrite reads ElemConstraint),
+	// tag drives the check-mode write mirror (CheckTypedWrite reads ElemConstraint),
 	// so `append "bad" (flex xs)` for xs:[:Integer] is diagnosed (#6, Codex round 6).
 	switch p := args[0].Parent(); {
 	case p.ConformsTo(core.TMap):

@@ -3,10 +3,11 @@ package native
 import "testing"
 
 // pureSig is the signature of word whose argument types are args, as the
-// default registry holds it. The flex and xml words are pure's
-// (pure.InstallFlex, pure.InstallXml), and their handlers and check-mode
-// models are unexported there: the tests here that pin how lang's storage
-// words read what flex builds reach them through the registered signature.
+// default registry holds it. The flex and storage words are pure's
+// (pure.InstallFlex, pure.InstallStorage), and their handlers and
+// check-mode models are unexported there: the tests here that pin how they
+// treat what lang's words build (an inject result, a typed def) reach
+// them through the registered signature.
 func pureSig(t *testing.T, word string, args ...*Type) Signature {
 	t.Helper()
 	r, err := DefaultRegistry()
