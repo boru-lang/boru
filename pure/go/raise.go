@@ -54,13 +54,13 @@ var errorNatives = []core.NativeFunc{
 	},
 	{
 		// get on an Error value — code/message plus any raise payload
-		// keys. Registered here, not with get's other receivers (lang's
-		// storage words), to keep the whole Error surface in one set.
+		// keys. Registered here, not with get's other receivers (the
+		// storage set's), to keep the whole Error surface in one set.
 		// `get` EVALUATES its key: the String AND Atom overloads accept an
 		// already-evaluated key (a string, or a variable bound to
 		// `code/q`), but NEITHER quotes a bare word — the
 		// bare-word-quoting (QuoteArgs) variant lives on `dot`. Mirrors
-		// the get/dot split of lang's storage words.
+		// the get/dot split of the storage words.
 		Name: "get",
 
 		Signatures: []core.Signature{

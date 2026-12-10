@@ -1674,6 +1674,28 @@ func ResolveTypeLiteralDef(v Value, reg *Registry) Value {
 // word-visible value binding would shadow it with the raw schema body.
 func ResourceDefKey(name string) string { return "__resource:" + name }
 
+// LookupResourceTypeByName resolves a Resource/Entity ResourceTypeInfo
+// from a type name. Resource and Entity are installed as def bindings
+// under their hidden key (ResourceDefKey; the content set's
+// InstallResourceTypes, basic/go/content), so — unlike a user class, which
+// is a type binding reachable via TopTypeBody — their schema is found
+// through the def store, and a registry without the content set finds
+// none.
+func LookupResourceTypeByName(r *Registry, name string) (ResourceTypeInfo, bool) {
+	if r == nil || name == "" {
+		return ResourceTypeInfo{}, false
+	}
+	v, ok := r.Defs.Top(ResourceDefKey(name))
+	if !ok {
+		return ResourceTypeInfo{}, false
+	}
+	info, err := AsResourceType(v)
+	if err != nil {
+		return ResourceTypeInfo{}, false
+	}
+	return info, true
+}
+
 // StoreKey is the text a store, a map or an object keys the value v by: a
 // String's or an Atom's text, a word's name, an Integer, a Float or a
 // Boolean as written, and — for a value that is not concrete, a check-mode

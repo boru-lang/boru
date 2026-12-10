@@ -282,7 +282,7 @@ var Natives = []NativeFunc{
 
 		Signatures: []Signature{
 			// CompileStoresFn: push STORES its operand and never steps it —
-			// the rule is stated once, at `set` (native_storage.go).
+			// the rule is stated once, at `set` (pure/go/storage.go).
 			{Args: []*Type{TAny, TFlexList}, Impl: Go(pushFlexHandler), Returns: []*Type{TFlexList}, ReturnsFn: flexGrowReturns("push"), BarrierPos: -1},
 			// Returns a List (was undeclared → Any, which widened a fold/scan
 			// accumulator to Any on the second round and then wrongly rejected the

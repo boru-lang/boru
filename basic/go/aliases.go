@@ -262,6 +262,7 @@ var (
 	AsClassType              = core.AsClassType
 	AsResourceInstance       = core.AsResourceInstance
 	AsResourceType           = core.AsResourceType
+	LookupResourceTypeByName = core.LookupResourceTypeByName
 	AsOptionsType            = core.AsOptionsType
 	AsRecordType             = core.AsRecordType
 	AsStore                  = core.AsStore

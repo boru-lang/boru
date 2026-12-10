@@ -908,27 +908,6 @@ func ResolveResourceTypeInfo(r *Registry, constraint Value) (ResourceTypeInfo, b
 	return ResourceTypeInfo{}, false
 }
 
-// LookupResourceTypeByName resolves a Resource/Entity ResourceTypeInfo
-// from a type name. Resource and Entity are installed as def bindings (the
-// content set's InstallResourceTypes, basic/go/content), so — unlike a
-// user class, which is a type binding reachable via TopTypeBody — their
-// schema is found through the def store, and a registry without the
-// content set finds none.
-func LookupResourceTypeByName(r *Registry, name string) (ResourceTypeInfo, bool) {
-	if r == nil || name == "" {
-		return ResourceTypeInfo{}, false
-	}
-	v, ok := r.Defs.Top(core.ResourceDefKey(name))
-	if !ok {
-		return ResourceTypeInfo{}, false
-	}
-	info, err := AsResourceType(v)
-	if err != nil {
-		return ResourceTypeInfo{}, false
-	}
-	return info, true
-}
-
 // typedDefUnifyMirror emits the failed-unify check diagnostic for a typed
 // def (NUR058). An INERT-CONST body is an exactly-known operand — the
 // check-time value IS the runtime value, byte for byte — so the finding is

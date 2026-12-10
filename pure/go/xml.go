@@ -8,7 +8,7 @@ import (
 
 // xmlNatives installs the Node/Xml query/accessor words (Increment 5 of
 // design/XML-LITERAL.0.md §5.5). The stored fields tag / attr / cren are
-// reached by dotted access (`x.tag`) via lang's get; these
+// reached by dotted access (`x.tag`) via the storage set's get; these
 // words are the COMPUTED views. All carry the `xml-` prefix so they never
 // shadow the generic `text` / `elem` identifiers programs use freely:
 //

@@ -82,7 +82,7 @@ func makeScalarReturns() core.ReturnsFunc {
 // {:T}/[:T] through FlexDeepCopy, and the weak targets keep both the
 // header tag and a typed-literal's ChildTypeInfo tag (MakeNodeHandler's
 // weak arms) — so a later non-conforming write into the made container
-// is check-flagged exactly where the runtime raises (d2CheckWrite).
+// is check-flagged exactly where the runtime raises (CheckTypedWrite).
 func makeNodeReturns() core.ReturnsFunc {
 	fresh := check.ReturnsFreshInstance(0)
 	return func(args []core.Value, r *core.Registry) []core.Value {

@@ -63,3 +63,16 @@ func w9Driven(r *Registry) func([]Value, error) ([]Value, error) {
 		return NewTop(r).Run(out)
 	}
 }
+
+// w9Top runs src and returns the top-of-stack value.
+func w9Top(t *testing.T, src string) Value {
+	t.Helper()
+	out, err := w9Run(t, w9Reg(t), src)
+	if err != nil {
+		t.Fatalf("run %q: %v", src, err)
+	}
+	if len(out) == 0 {
+		t.Fatalf("run %q: empty stack", src)
+	}
+	return out[len(out)-1]
+}

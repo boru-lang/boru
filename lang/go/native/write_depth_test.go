@@ -15,7 +15,6 @@ import (
 // is stored.
 func TestTheWritesRefuseAValuePastTheBound(t *testing.T) {
 	r := w9Reg(t)
-	key, zero := core.NewString("k"), core.NewInteger(0)
 	writes := []struct {
 		name, word string
 		run        func(v Value) ([]Value, error)
@@ -31,18 +30,6 @@ func TestTheWritesRefuseAValuePastTheBound(t *testing.T) {
 		}},
 		{"unshift into a flex list", "unshift", func(v Value) ([]Value, error) {
 			return unshiftFlexHandler([]Value{v, core.NewFlexList(nil)}, nil, nil, r)
-		}},
-		{"set into a map", "set", func(v Value) ([]Value, error) {
-			return setMapHandler([]Value{key, v, core.NewMap(core.NewOrderedMap())}, nil, nil, r)
-		}},
-		{"set into a list", "set", func(v Value) ([]Value, error) {
-			return setListHandler([]Value{zero, v, core.NewList([]Value{zero})}, nil, nil, r)
-		}},
-		{"set into a flex map", "set", func(v Value) ([]Value, error) {
-			return setFlexMapHandler([]Value{key, v, core.NewFlexMap(core.NewOrderedMap())}, nil, nil, r)
-		}},
-		{"set into a flex list", "set", func(v Value) ([]Value, error) {
-			return setFlexListHandler([]Value{zero, v, core.NewFlexList([]Value{zero})}, nil, nil, r)
 		}},
 	}
 	at, past := depthList(core.MaxValueDepth), depthList(core.MaxValueDepth+1)

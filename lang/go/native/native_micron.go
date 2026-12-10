@@ -6,16 +6,99 @@ package native
 // properties (primary fields plus the derived address/href/parts/abs —
 // content.MicronProperty owns the property table), `getr`/`dotr` are the
 // strict twins (a miss errors instead of reading none), `has` answers
-// presence, and `set` is an EXPLICIT error — Microns are immutable, and
-// the erroring signature pins a clear message where sig-absence would
-// give an opaque dispatch failure. The signature rows live in
-// accessorGetSignatures / accessorGetrSignatures / the has and set sig
-// sets, keyed on the TMicron receiver.
+// presence, and `set` and `del` are EXPLICIT errors — Microns are
+// immutable, and the erroring signature pins a clear message where
+// sig-absence would give an opaque dispatch failure.
 
 import (
 	"fmt"
 	core "github.com/boru-lang/boru/core/go"
 )
+
+// micronNatives are the storage and accessor words' rows for a Micron
+// receiver. The words are pure's (pure.InstallStorage, pure.InstallAccessor);
+// a Micron's properties are its content kind's, so its rows are added here,
+// beside the other receivers' by the append rule: no Micron row ties with
+// another receiver's, so the words keep one order whichever set installs
+// first. As with the other receivers, get, getr and has evaluate their key,
+// and dot and dotr take a bare word as a literal field name.
+var micronNatives = []NativeFunc{
+	{
+		Name: "set",
+		Signatures: []Signature{
+			// isInertConst's MicronPayload arm relies on this staying an
+			// error.
+			{
+				Args:      []*Type{TString, TAny, TMicron},
+				Impl:      Go(setMicronHandler),
+				Returns:   []*Type{},
+				ReturnsFn: setMicronReturns, BarrierPos: -1,
+			},
+			{
+				Args:      []*Type{TAtom, TAny, TMicron},
+				QuoteArgs: map[int]bool{0: true},
+				Impl:      Go(setMicronHandler),
+				Returns:   []*Type{},
+				ReturnsFn: setMicronReturns, BarrierPos: -1,
+			},
+		},
+	},
+	{
+		Name: "del",
+		Signatures: []Signature{
+			{
+				Args:      []*Type{TString, TMicron},
+				Impl:      Go(delMicronHandler),
+				Returns:   []*Type{},
+				ReturnsFn: delMicronReturns, BarrierPos: -1,
+			},
+			{
+				Args:      []*Type{TAtom, TMicron},
+				QuoteArgs: map[int]bool{0: true},
+				Impl:      Go(delMicronHandler),
+				Returns:   []*Type{},
+				ReturnsFn: delMicronReturns, BarrierPos: -1,
+			},
+		},
+	},
+	{
+		Name: "get",
+		Signatures: []Signature{
+			{Args: []*Type{TAtom, TMicron}, BarrierPos: 1, Impl: Go(getMicronHandler), ReturnsFn: getMicronReturns},
+			{Args: []*Type{TString, TMicron}, BarrierPos: 1, Impl: Go(getMicronHandler), ReturnsFn: getMicronReturns},
+		},
+	},
+	{
+		Name: "dot",
+		Signatures: []Signature{
+			{Args: []*Type{TAtom, TMicron}, QuoteArgs: map[int]bool{0: true}, BarrierPos: 1, Impl: Go(getMicronHandler), ReturnsFn: getMicronReturns},
+			{Args: []*Type{TString, TMicron}, BarrierPos: 1, Impl: Go(getMicronHandler), ReturnsFn: getMicronReturns},
+		},
+	},
+	{
+		Name: "getr",
+		Signatures: []Signature{
+			{Args: []*Type{TAtom, TMicron}, BarrierPos: 1, Impl: Go(getrMicronHandler), ReturnsFn: getrMicronReturns},
+			{Args: []*Type{TString, TMicron}, BarrierPos: 1, Impl: Go(getrMicronHandler), ReturnsFn: getrMicronReturns},
+		},
+	},
+	{
+		Name: "dotr",
+		Signatures: []Signature{
+			{Args: []*Type{TAtom, TMicron}, QuoteArgs: map[int]bool{0: true}, BarrierPos: 1, Impl: Go(getrMicronHandler), ReturnsFn: getrMicronReturns},
+			{Args: []*Type{TString, TMicron}, BarrierPos: 1, Impl: Go(getrMicronHandler), ReturnsFn: getrMicronReturns},
+		},
+	},
+	{
+		// The derived properties (address/href/parts/abs) are present,
+		// and an absent optional Urlon field (port) answers false.
+		Name: "has",
+		Signatures: []Signature{
+			{Args: []*Type{TAtom, TMicron}, BarrierPos: 1, Impl: Go(hasMicronHandler), Returns: []*Type{TBoolean}},
+			{Args: []*Type{TString, TMicron}, BarrierPos: 1, Impl: Go(hasMicronHandler), Returns: []*Type{TBoolean}},
+		},
+	},
+}
 
 func getMicronHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
 	key := args[0]

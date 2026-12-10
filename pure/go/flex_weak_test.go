@@ -9,8 +9,8 @@ import (
 
 // append over a WeakFlexList and a WeakFlexXml: the handlers' arms, the
 // check-mode models' weak-domain mirror (WeakValueMirror) and the element
-// tag a typed weak list enforces on a grow. lang's set over the weak
-// containers is tested in lang/go/native/weak_flex_native_test.go.
+// tag a typed weak list enforces on a grow. set over the weak containers
+// is tested in storage_weak_test.go.
 
 // TestAppendWeakHandlersArms walks each arm of the two weak append
 // handlers: a value the weak domain holds is appended, one it declines is

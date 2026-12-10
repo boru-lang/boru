@@ -14,6 +14,10 @@
 // any order; [Register] installs them all, and each is installed once per
 // registry:
 //
+//   - [InstallAccessor]: getr and dotr, the strict reads, which refuse a
+//     missing key or field, an index out of range or a None parent with
+//     not_found where get and dot answer none; and has, which answers
+//     whether a key, an index or a field is bound;
 //   - [InstallArithmetic]: add, sub, mul, div, mod, pow and with-decimal
 //     over the numeric tower (Integer, BigInteger, BigDecimal, Float), and
 //     add's String concatenation. Its finishing step, run when the
@@ -54,6 +58,13 @@
 //     kind as a target it cannot build;
 //   - [InstallSort]: sort, which orders a List, or a Map by its values, in
 //     the values' natural order;
+//   - [InstallStorage]: get, which reads a key, an index or a field and
+//     answers none where it is absent, and dot, its twin for a bare-word
+//     key, which the `.` sugar lowers to; set, which writes one — into a
+//     copy of a Map or a List, in place into a flex node, a Store or a
+//     class instance; del, which removes one; and context, the Store of
+//     the innermost active context. A write into a container with an
+//     element type must conform to it;
 //   - [InstallTypes]: the type words — refine, class, enum and surface,
 //     which build types; typeof, is and as; exposes; the type algebra
 //     (tor, tand, tnot, tany, tall), teq and tis; guard, base and pathof;
@@ -91,8 +102,13 @@
 // element type on a container built from it. [AdoptTyped],
 // [CheckTypedWrite], [WeakValueMirror], [FlexListShapeWrite] and
 // [FlexGrowReturns] are the write rules of a typed or weak container, at
-// run time and in the check pass, which the flex words share with the
-// whole language's set, setpath, push, unshift and insert-at.
+// run time and in the check pass, which the flex and storage words share
+// with the whole language's setpath, push, unshift and insert-at.
+// [ReTagContainer] and [TypedMergeOperand] give a container rebuilt from
+// a typed operand that operand's element type, [TypedListResidual] and
+// [TypedMapResidual] keep it on a copy's check-mode result, and
+// [ModuleNSFields] and [ModuleExportGet] read a module namespace's
+// fields.
 // [CopyRefusal] refuses a value that flex, node, append, set, push or
 // unshift cannot copy: one nested past the depth bound with
 // evaluation_limit, as every word that walks one refuses it.
@@ -100,13 +116,14 @@
 // The package is filled by slices: so far the Boolean, comparison,
 // arithmetic and bytes words, raise and the Error fields, sort, unify, the
 // function-value words, make, the structural unpack, the type words,
-// inspect and canon, and the flex and XML words.
-// The other words that compute — strings, lists, maps, access, and the
-// other sorts — are in the whole language,
+// inspect and canon, the flex and XML words, and the storage and
+// accessor words. The other words that compute — strings, lists, maps
+// and the other sorts — are in the whole language,
 // github.com/boru-lang/boru/lang/go, until their slices move them here.
-// The whole language installs these sets among its own; it adds get's and
-// dot's other receivers, and its boru:time-util module adds calendar
-// arithmetic to add, sub, div and mod.
+// The whole language installs these sets among its own; it adds the
+// storage and accessor words' rows for a Micron, whose properties are its
+// content kind's, and its boru:time-util module adds calendar arithmetic
+// to add, sub, div and mod.
 //
 // # Use
 //

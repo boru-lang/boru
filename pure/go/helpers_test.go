@@ -124,3 +124,16 @@ func refusedWith(f func() error) bool {
 	var err error
 	return refusedOnce(func() { err = f() }) && core.IsValueTooDeep(err)
 }
+
+// listOf is a List of elems.
+func listOf(elems ...core.Value) core.Value { return core.NewList(elems) }
+
+// entityInst is a Resource instance with an Entity's fields: kind, spec
+// and entity.
+func entityInst() core.Value {
+	fields := core.NewOrderedMap()
+	fields.Set("kind", core.NewString("api"))
+	fields.Set("spec", core.NewString("fakespec"))
+	fields.Set("entity", core.NewString("planet"))
+	return core.NewResourceInstance(core.TResource, core.ResourceInstanceInfo{Fields: fields})
+}

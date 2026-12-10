@@ -104,7 +104,7 @@ func TestW9DefTypedResourceInstancePassThrough(t *testing.T) {
 	}
 }
 
-// --- resolveResourceTypeInfo / lookupResourceTypeByName ---
+// --- resolveResourceTypeInfo ---
 
 func TestW9ResolveResourceTypeInfoDirect(t *testing.T) {
 	r := seam5Reg(t)
@@ -122,17 +122,10 @@ func TestW9ResolveResourceTypeInfoDirect(t *testing.T) {
 	}
 }
 
-func TestW9LookupResourceTypeByNameEmpty(t *testing.T) {
-	r := seam5Reg(t)
-	if _, ok := lookupResourceTypeByName(r, ""); ok {
-		t.Fatal("empty name must not resolve a ResourceType")
-	}
-}
-
 func TestW9DefTypedResourceNonMutableMapBody(t *testing.T) {
 	r := seam5Reg(t)
 	// A bare Entity type literal is what `def e:Entity …` parses to; it
-	// resolves as a Resource via lookupResourceTypeByName. A map-typed but
+	// resolves as a Resource via LookupResourceTypeByName. A map-typed but
 	// non-OrderedMap body (a carrier) then fails AsMutableMap.
 	om := NewOrderedMap()
 	om.Set("e", NewTypeLiteral(TResourceEntity))

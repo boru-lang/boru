@@ -418,7 +418,8 @@ func fetchHasHandler(args []Value, _ map[string]Value, _ []Value, _ *Registry) (
 // anchored on its own minted type, and `import` transplants them onto
 // the importer's bare word. It is the only mechanism available here —
 // the Fetch family is minted per import, so no static signature in
-// native_storage.go could name it, and a catch-all sig on TIdeal would
+// pure's storage words (pure/go/storage.go) could name it, and a
+// catch-all sig on TIdeal would
 // hand dot access to Error, Table, Record and every other Ideal.
 //
 // The sigs are anchored on ft.Fetch, the family root, so Request and

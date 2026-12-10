@@ -580,6 +580,39 @@ more stripped than slice 7's, and on the same trivial program it starts
 in 4.2–4.7 ms, as slice 7's tier-2 binary does in the same interleaved
 runs (4.1–4.9 ms; tier 1 3.7–4.4 ms; an empty Go program 1.2–1.7 ms).
 
+Done for `pure`, slice 9. The storage and accessor words are pure's
+fifteenth and sixteenth sets: `InstallStorage` (`pure/storage`: `get`,
+`dot`, `set`, `del` and `context`; `pure/go/storage.go`, from
+`native_storage.go`) and `InstallAccessor` (`pure/accessor`: `getr`,
+`dotr` and `has`; `pure/go/accessor.go`, from `native_accessor.go`).
+What they read over a module namespace and over the Module descriptor
+its `$module` names came with them (`pure/go/module_fields.go`, from
+`native_module_types.go`); what binds a namespace stays `lang`'s. The
+one signature table split by receiver, as the append rule allows: a
+Micron's rows are its content kind's, so `lang` adds them beside pure's
+(`micronNatives`), and since no Micron row ties with another
+receiver's, the words keep one order whichever set installs first — the
+default registry has the same words with the same signatures in the
+same order. The kernel took `LookupResourceTypeByName` from `basic`,
+which pure may not import, with a test of its own. `lang` aliases the
+six names its other words share with the storage words — `merge` and
+`inject` re-tag a rebuilt container, a copy's check residual keeps its
+element type, and help and the macro words read a namespace's fields —
+and drops the four the move left without a caller. pure's spec test now
+runs `accessor.tsv` and `storage.tsv` too, with the containers' edge
+cases of writing and reading (`edge-containers-2.tsv`,
+`edge-containers-3.tsv`), and the rows of the files it already ran that
+use these words: 1,744 rows on pure alone, against 1,570. The tier-2
+program asks `get`, `set`, `del`, `getr` and `has` as well: static,
+11.8 MB (8.1 stripped), 215 KB more stripped than slice 8's. On the same
+trivial program it starts in 4.0–4.4 ms, where slice 8's tier-2 binary
+starts in 3.9–4.1 ms in the same interleaved runs (tier 1 3.5–3.8 ms; an
+empty Go program 1.2–1.5 ms). Of the 0.2 ms between them (the median of
+16 paired rounds), pure's package init, whose tables grow from 34 KB to
+74 KB, and registering the two sets take 0.12 ms; the rest falls outside
+the package inits and `main`, in a binary 281 KB larger. The tier stays
+well inside §3.8's 8 ms.
+
 Three things stand in the way, all inside `lang/go/native`:
 
 - **It is one package** — 115 of its 125 files depend on its alias
@@ -1204,7 +1237,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | | Change | Done when |
 |---|---|---|
 | `basic-sets` | `basic` as sets; content types in their own package (done: four sets of words, and the content types the package `basic/go/content` with a set of their own; `test/go/tiergate` holds tiers 0 and 1 static) | a tier-1 binary is static with cgo on |
-| `pure` | `pure/go`, cut by slices behind `native` aliases; the five list words on values. The first slice carries the purity gate, the ADR-013 amendment and the purity ADR (ruling 12). In slices: the Boolean and comparison sets, with the gate, the tier-2 program, ADR-017 and the amendment (done); the arithmetic words, their scalar defaults and the Bytes type (done); the Bytes words and the binary frames (done); `raise` with the Error fields, `sort`, `unify` and the function-value words (done); `make` and the structural `unpack`, with the helpers they needed moved into the kernel (done); the type words, `behave` and the Ideals' constructors (done); `inspect` and `canon`, with the return-type inference `describe` shares (done); the flex and XML words, with the write rules of a typed or weak container that the storage words share (done) | §3.8 |
+| `pure` | `pure/go`, cut by slices behind `native` aliases; the five list words on values. The first slice carries the purity gate, the ADR-013 amendment and the purity ADR (ruling 12). In slices: the Boolean and comparison sets, with the gate, the tier-2 program, ADR-017 and the amendment (done); the arithmetic words, their scalar defaults and the Bytes type (done); the Bytes words and the binary frames (done); `raise` with the Error fields, `sort`, `unify` and the function-value words (done); `make` and the structural `unpack`, with the helpers they needed moved into the kernel (done); the type words, `behave` and the Ideals' constructors (done); `inspect` and `canon`, with the return-type inference `describe` shares (done); the flex and XML words, with the write rules of a typed or weak container that the storage words share (done); the storage and accessor words, with what they read over a module namespace (done) | §3.8 |
 | `pure-format`, `pure-query`, `pure-struct` | The three effect-free families as modules | each passes the gate; `lang.New()` unchanged |
 | `praxis` | `praxis/go`, cut by slices; the capability implementations and `policy` move with it | `lang.New()` unchanged by the signature comparison and the corpus |
 | `praxis-sqlite`, `praxis-sdk` | The two heavy families as modules; the SQLite store opened on first use | a host without them links neither; `lang.New()` unchanged |

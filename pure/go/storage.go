@@ -1,4 +1,4 @@
-package native
+package pure
 
 import (
 	"fmt"
@@ -19,10 +19,10 @@ import (
 // r.LookupContextType) so check-mode can recover a typed carrier
 // from a previous set on the same key.
 //
-// Algorithms (GetKey, AsStore, AsArray, CowSet, AsClassInstance,
-// AsMutableMap, …) live in eng; this file owns the word names and
+// Algorithms (GetKey, AsStore, CowSet, AsClassInstance, AsMutableMap,
+// …) are the kernel's (core/go); this file owns the word names and
 // dispatch wiring.
-var storageNatives = []NativeFunc{
+var storageNatives = []core.NativeFunc{
 	{
 		// Every `set` signature declares CompileStoresFn: `set` WRITES its
 		// value operand into the container and never puts it back on the
@@ -40,20 +40,20 @@ var storageNatives = []NativeFunc{
 		// the one-value paren that did not apply — was fixed by NUR173).
 		Name: "set",
 
-		Signatures: []Signature{
+		Signatures: []core.Signature{
 			// Store (copy-on-write)
 
 			{
-				Args:      []*Type{TString, TAny, TStore},
-				Impl:      Go(setStoreHandler),
-				Returns:   []*Type{},
+				Args:      []*core.Type{core.TString, core.TAny, core.TStore},
+				Impl:      core.Go(setStoreHandler),
+				Returns:   []*core.Type{},
 				ReturnsFn: setStoreReturnsFn, BarrierPos: -1,
 			},
 			{
-				Args:      []*Type{TAtom, TAny, TStore},
+				Args:      []*core.Type{core.TAtom, core.TAny, core.TStore},
 				QuoteArgs: map[int]bool{0: true},
-				Impl:      Go(setStoreHandler),
-				Returns:   []*Type{},
+				Impl:      core.Go(setStoreHandler),
+				Returns:   []*core.Type{},
 				ReturnsFn: setStoreReturnsFn, BarrierPos: -1,
 			},
 
@@ -62,16 +62,16 @@ var storageNatives = []NativeFunc{
 			// a NEW map with the key bound and leaves the receiver
 			// untouched — the same contract as push / StructUtil.setpath.
 			{
-				Args:      []*Type{TString, TAny, TMap},
-				Impl:      Go(setMapHandler),
-				Returns:   []*Type{TMap},
+				Args:      []*core.Type{core.TString, core.TAny, core.TMap},
+				Impl:      core.Go(setMapHandler),
+				Returns:   []*core.Type{core.TMap},
 				ReturnsFn: setMapTypedReturns, BarrierPos: -1,
 			},
 			{
-				Args:      []*Type{TAtom, TAny, TMap},
+				Args:      []*core.Type{core.TAtom, core.TAny, core.TMap},
 				QuoteArgs: map[int]bool{0: true},
-				Impl:      Go(setMapHandler),
-				Returns:   []*Type{TMap},
+				Impl:      core.Go(setMapHandler),
+				Returns:   []*core.Type{core.TMap},
 				ReturnsFn: setMapTypedReturns, BarrierPos: -1,
 			},
 
@@ -81,9 +81,9 @@ var storageNatives = []NativeFunc{
 			// provably out-of-range index over a known length is flagged
 			// at check time (setListIndexReturns → CheckListIndex).
 			{
-				Args:    []*Type{TInteger, TAny, TList},
-				Impl:    Go(setListHandler),
-				Returns: []*Type{TList}, ReturnsFn: setListIndexReturns, BarrierPos: -1,
+				Args:    []*core.Type{core.TInteger, core.TAny, core.TList},
+				Impl:    core.Go(setListHandler),
+				Returns: []*core.Type{core.TList}, ReturnsFn: setListIndexReturns, BarrierPos: -1,
 			},
 
 			// Class instance (in-place, SEALED): a declared field
@@ -94,53 +94,53 @@ var storageNatives = []NativeFunc{
 			// same MakeClassFieldValue check the write runs) is flagged
 			// at check time (setClassInstanceReturns).
 			{
-				Args:    []*Type{TString, TAny, TClass},
-				Impl:    Go(setClassInstanceHandler),
-				Returns: []*Type{}, ReturnsFn: setClassInstanceReturns, BarrierPos: -1,
+				Args:    []*core.Type{core.TString, core.TAny, core.TClass},
+				Impl:    core.Go(setClassInstanceHandler),
+				Returns: []*core.Type{}, ReturnsFn: setClassInstanceReturns, BarrierPos: -1,
 			},
 			{
-				Args:      []*Type{TAtom, TAny, TClass},
+				Args:      []*core.Type{core.TAtom, core.TAny, core.TClass},
 				QuoteArgs: map[int]bool{0: true},
-				Impl:      Go(setClassInstanceHandler),
-				Returns:   []*Type{}, ReturnsFn: setClassInstanceReturns, BarrierPos: -1,
+				Impl:      core.Go(setClassInstanceHandler),
+				Returns:   []*core.Type{}, ReturnsFn: setClassInstanceReturns, BarrierPos: -1,
 			},
 
 			// FlexMap (in-place key set; returns the node for chaining)
 			{
-				Args:      []*Type{TString, TAny, TFlexMap},
-				Impl:      Go(setFlexMapHandler),
-				Returns:   []*Type{TFlexMap},
+				Args:      []*core.Type{core.TString, core.TAny, core.TFlexMap},
+				Impl:      core.Go(setFlexMapHandler),
+				Returns:   []*core.Type{core.TFlexMap},
 				ReturnsFn: setFlexMapReturns, BarrierPos: -1,
 			},
 			{
-				Args:      []*Type{TAtom, TAny, TFlexMap},
+				Args:      []*core.Type{core.TAtom, core.TAny, core.TFlexMap},
 				QuoteArgs: map[int]bool{0: true},
-				Impl:      Go(setFlexMapHandler),
-				Returns:   []*Type{TFlexMap},
+				Impl:      core.Go(setFlexMapHandler),
+				Returns:   []*core.Type{core.TFlexMap},
 				ReturnsFn: setFlexMapReturns, BarrierPos: -1,
 			},
 
 			// FlexList (in-place index set; 0..len-1 only — sparse is
 			// an error, growth is append's job)
 			{
-				Args:      []*Type{TInteger, TAny, TFlexList},
-				Impl:      Go(setFlexListHandler),
-				Returns:   []*Type{TFlexList},
+				Args:      []*core.Type{core.TInteger, core.TAny, core.TFlexList},
+				Impl:      core.Go(setFlexListHandler),
+				Returns:   []*core.Type{core.TFlexList},
 				ReturnsFn: setFlexListReturns, BarrierPos: -1,
 			},
 
 			// FlexXml (in-place attribute set; name → value, like the DOM
 			// setAttribute. Children grow via `append`.)
 			{
-				Args:    []*Type{TString, TAny, TFlexXml},
-				Impl:    Go(setFlexXmlHandler),
-				Returns: []*Type{TFlexXml}, BarrierPos: -1,
+				Args:    []*core.Type{core.TString, core.TAny, core.TFlexXml},
+				Impl:    core.Go(setFlexXmlHandler),
+				Returns: []*core.Type{core.TFlexXml}, BarrierPos: -1,
 			},
 			{
-				Args:      []*Type{TAtom, TAny, TFlexXml},
+				Args:      []*core.Type{core.TAtom, core.TAny, core.TFlexXml},
 				QuoteArgs: map[int]bool{0: true},
-				Impl:      Go(setFlexXmlHandler),
-				Returns:   []*Type{TFlexXml}, BarrierPos: -1,
+				Impl:      core.Go(setFlexXmlHandler),
+				Returns:   []*core.Type{core.TFlexXml}, BarrierPos: -1,
 			},
 
 			// WeakFlexMap (in-place key set; scalars store STRONGLY,
@@ -150,59 +150,40 @@ var storageNatives = []NativeFunc{
 			// the inherited FlexMap handler's AsMutableMap declines the
 			// weak payload, by design.)
 			{
-				Args:      []*Type{TString, TAny, TWeakFlexMap},
-				Impl:      Go(setWeakFlexMapHandler),
-				Returns:   []*Type{TWeakFlexMap},
+				Args:      []*core.Type{core.TString, core.TAny, core.TWeakFlexMap},
+				Impl:      core.Go(setWeakFlexMapHandler),
+				Returns:   []*core.Type{core.TWeakFlexMap},
 				ReturnsFn: weakSetMapReturns, BarrierPos: -1,
 			},
 			{
-				Args:      []*Type{TAtom, TAny, TWeakFlexMap},
+				Args:      []*core.Type{core.TAtom, core.TAny, core.TWeakFlexMap},
 				QuoteArgs: map[int]bool{0: true},
-				Impl:      Go(setWeakFlexMapHandler),
-				Returns:   []*Type{TWeakFlexMap},
+				Impl:      core.Go(setWeakFlexMapHandler),
+				Returns:   []*core.Type{core.TWeakFlexMap},
 				ReturnsFn: weakSetMapReturns, BarrierPos: -1,
 			},
 
 			// WeakFlexList (in-place index set over the post-sweep
 			// view; same value domain as WeakFlexMap).
 			{
-				Args:      []*Type{TInteger, TAny, TWeakFlexList},
-				Impl:      Go(setWeakFlexListHandler),
-				Returns:   []*Type{TWeakFlexList},
+				Args:      []*core.Type{core.TInteger, core.TAny, core.TWeakFlexList},
+				Impl:      core.Go(setWeakFlexListHandler),
+				Returns:   []*core.Type{core.TWeakFlexList},
 				ReturnsFn: weakSetListReturns, BarrierPos: -1,
 			},
 
 			// WeakFlexXml (in-place attribute set; attributes are part
 			// of the element and always store strongly).
 			{
-				Args:    []*Type{TString, TAny, TWeakFlexXml},
-				Impl:    Go(setWeakFlexXmlHandler),
-				Returns: []*Type{TWeakFlexXml}, BarrierPos: -1,
+				Args:    []*core.Type{core.TString, core.TAny, core.TWeakFlexXml},
+				Impl:    core.Go(setWeakFlexXmlHandler),
+				Returns: []*core.Type{core.TWeakFlexXml}, BarrierPos: -1,
 			},
 			{
-				Args:      []*Type{TAtom, TAny, TWeakFlexXml},
+				Args:      []*core.Type{core.TAtom, core.TAny, core.TWeakFlexXml},
 				QuoteArgs: map[int]bool{0: true},
-				Impl:      Go(setWeakFlexXmlHandler),
-				Returns:   []*Type{TWeakFlexXml}, BarrierPos: -1,
-			},
-
-			// Micron (IMMUTABLE — always errors): the explicit erroring
-			// sig pins "set: <Kind> values are immutable" where
-			// sig-absence would raise an opaque dispatch failure.
-			// isInertConst's MicronPayload arm relies on this staying
-			// an error.
-			{
-				Args:      []*Type{TString, TAny, TMicron},
-				Impl:      Go(setMicronHandler),
-				Returns:   []*Type{},
-				ReturnsFn: setMicronReturns, BarrierPos: -1,
-			},
-			{
-				Args:      []*Type{TAtom, TAny, TMicron},
-				QuoteArgs: map[int]bool{0: true},
-				Impl:      Go(setMicronHandler),
-				Returns:   []*Type{},
-				ReturnsFn: setMicronReturns, BarrierPos: -1,
+				Impl:      core.Go(setWeakFlexXmlHandler),
+				Returns:   []*core.Type{core.TWeakFlexXml}, BarrierPos: -1,
 			},
 		},
 	},
@@ -222,7 +203,9 @@ var storageNatives = []NativeFunc{
 		//   - Store: copy-on-write, via a tombstone layer (CowDel).
 		//   - Class: a declared field cannot be removed — the shape is
 		//     SEALED. Registered refusal.
-		//   - Micron: immutable. Registered refusal, mirroring set's.
+		//   - Micron: immutable. Registered refusal, mirroring set's;
+		//     a Micron's rows are the whole language's (lang's
+		//     micronNatives), as its properties are its content kind's.
 		//   - List / FlexList / WeakFlexList: index removal SHIFTS the
 		//     tail, which is not the inverse of set's in-place replace.
 		//     Registered refusal naming the words that do it.
@@ -237,50 +220,50 @@ var storageNatives = []NativeFunc{
 		// Keys are strings or atoms, computed keys via parens:
 		// `m del (k)`.
 		Name: "del",
-		Signatures: []Signature{
+		Signatures: []core.Signature{
 			// Store (copy-on-write, mirroring set's Store form: writes
 			// nothing to the stack, the context layer is the effect).
 			{
-				Args:      []*Type{TString, TStore},
-				Impl:      Go(delStoreHandler),
-				Returns:   []*Type{},
+				Args:      []*core.Type{core.TString, core.TStore},
+				Impl:      core.Go(delStoreHandler),
+				Returns:   []*core.Type{},
 				ReturnsFn: delStoreReturnsFn, BarrierPos: -1,
 			},
 			{
-				Args:      []*Type{TAtom, TStore},
+				Args:      []*core.Type{core.TAtom, core.TStore},
 				QuoteArgs: map[int]bool{0: true},
-				Impl:      Go(delStoreHandler),
-				Returns:   []*Type{},
+				Impl:      core.Go(delStoreHandler),
+				Returns:   []*core.Type{},
 				ReturnsFn: delStoreReturnsFn, BarrierPos: -1,
 			},
 
 			// Map (immutable — copy-returning, mirroring set's Map form).
 			{
-				Args:      []*Type{TString, TMap},
-				Impl:      Go(delMapHandler),
-				Returns:   []*Type{TMap},
+				Args:      []*core.Type{core.TString, core.TMap},
+				Impl:      core.Go(delMapHandler),
+				Returns:   []*core.Type{core.TMap},
 				ReturnsFn: delMapTypedReturns, BarrierPos: -1,
 			},
 			{
-				Args:      []*Type{TAtom, TMap},
+				Args:      []*core.Type{core.TAtom, core.TMap},
 				QuoteArgs: map[int]bool{0: true},
-				Impl:      Go(delMapHandler),
-				Returns:   []*Type{TMap},
+				Impl:      core.Go(delMapHandler),
+				Returns:   []*core.Type{core.TMap},
 				ReturnsFn: delMapTypedReturns, BarrierPos: -1,
 			},
 
 			// FlexMap (in-place key delete; returns the node for chaining).
 			{
-				Args:      []*Type{TString, TFlexMap},
-				Impl:      Go(delFlexMapHandler),
-				Returns:   []*Type{TFlexMap},
+				Args:      []*core.Type{core.TString, core.TFlexMap},
+				Impl:      core.Go(delFlexMapHandler),
+				Returns:   []*core.Type{core.TFlexMap},
 				ReturnsFn: delFlexMapReturns, BarrierPos: -1,
 			},
 			{
-				Args:      []*Type{TAtom, TFlexMap},
+				Args:      []*core.Type{core.TAtom, core.TFlexMap},
 				QuoteArgs: map[int]bool{0: true},
-				Impl:      Go(delFlexMapHandler),
-				Returns:   []*Type{TFlexMap},
+				Impl:      core.Go(delFlexMapHandler),
+				Returns:   []*core.Type{core.TFlexMap},
 				ReturnsFn: delFlexMapReturns, BarrierPos: -1,
 			},
 
@@ -288,94 +271,79 @@ var storageNatives = []NativeFunc{
 			// reason set's is: the inherited FlexMap handler's
 			// AsMutableMap declines the weak payload by design.
 			{
-				Args:      []*Type{TString, TWeakFlexMap},
-				Impl:      Go(delWeakFlexMapHandler),
-				Returns:   []*Type{TWeakFlexMap},
+				Args:      []*core.Type{core.TString, core.TWeakFlexMap},
+				Impl:      core.Go(delWeakFlexMapHandler),
+				Returns:   []*core.Type{core.TWeakFlexMap},
 				ReturnsFn: delWeakFlexMapReturns, BarrierPos: -1,
 			},
 			{
-				Args:      []*Type{TAtom, TWeakFlexMap},
+				Args:      []*core.Type{core.TAtom, core.TWeakFlexMap},
 				QuoteArgs: map[int]bool{0: true},
-				Impl:      Go(delWeakFlexMapHandler),
-				Returns:   []*Type{TWeakFlexMap},
+				Impl:      core.Go(delWeakFlexMapHandler),
+				Returns:   []*core.Type{core.TWeakFlexMap},
 				ReturnsFn: delWeakFlexMapReturns, BarrierPos: -1,
 			},
 
 			// FlexXml / WeakFlexXml (in-place attribute delete).
 			{
-				Args:    []*Type{TString, TFlexXml},
-				Impl:    Go(delFlexXmlHandler),
-				Returns: []*Type{TFlexXml}, BarrierPos: -1,
+				Args:    []*core.Type{core.TString, core.TFlexXml},
+				Impl:    core.Go(delFlexXmlHandler),
+				Returns: []*core.Type{core.TFlexXml}, BarrierPos: -1,
 			},
 			{
-				Args:      []*Type{TAtom, TFlexXml},
+				Args:      []*core.Type{core.TAtom, core.TFlexXml},
 				QuoteArgs: map[int]bool{0: true},
-				Impl:      Go(delFlexXmlHandler),
-				Returns:   []*Type{TFlexXml}, BarrierPos: -1,
+				Impl:      core.Go(delFlexXmlHandler),
+				Returns:   []*core.Type{core.TFlexXml}, BarrierPos: -1,
 			},
 			{
-				Args:    []*Type{TString, TWeakFlexXml},
-				Impl:    Go(delWeakFlexXmlHandler),
-				Returns: []*Type{TWeakFlexXml}, BarrierPos: -1,
+				Args:    []*core.Type{core.TString, core.TWeakFlexXml},
+				Impl:    core.Go(delWeakFlexXmlHandler),
+				Returns: []*core.Type{core.TWeakFlexXml}, BarrierPos: -1,
 			},
 			{
-				Args:      []*Type{TAtom, TWeakFlexXml},
+				Args:      []*core.Type{core.TAtom, core.TWeakFlexXml},
 				QuoteArgs: map[int]bool{0: true},
-				Impl:      Go(delWeakFlexXmlHandler),
-				Returns:   []*Type{TWeakFlexXml}, BarrierPos: -1,
+				Impl:      core.Go(delWeakFlexXmlHandler),
+				Returns:   []*core.Type{core.TWeakFlexXml}, BarrierPos: -1,
 			},
 
 			// Class (SEALED — always errors): a declared field is part
 			// of the class shape, so removing one would leave an
 			// instance that no longer satisfies its own type.
 			{
-				Args:      []*Type{TString, TClass},
-				Impl:      Go(delClassInstanceHandler),
-				Returns:   []*Type{},
+				Args:      []*core.Type{core.TString, core.TClass},
+				Impl:      core.Go(delClassInstanceHandler),
+				Returns:   []*core.Type{},
 				ReturnsFn: delClassInstanceReturns, BarrierPos: -1,
 			},
 			{
-				Args:      []*Type{TAtom, TClass},
+				Args:      []*core.Type{core.TAtom, core.TClass},
 				QuoteArgs: map[int]bool{0: true},
-				Impl:      Go(delClassInstanceHandler),
-				Returns:   []*Type{},
+				Impl:      core.Go(delClassInstanceHandler),
+				Returns:   []*core.Type{},
 				ReturnsFn: delClassInstanceReturns, BarrierPos: -1,
-			},
-
-			// Micron (IMMUTABLE — always errors), mirroring set's pair.
-			{
-				Args:      []*Type{TString, TMicron},
-				Impl:      Go(delMicronHandler),
-				Returns:   []*Type{},
-				ReturnsFn: delMicronReturns, BarrierPos: -1,
-			},
-			{
-				Args:      []*Type{TAtom, TMicron},
-				QuoteArgs: map[int]bool{0: true},
-				Impl:      Go(delMicronHandler),
-				Returns:   []*Type{},
-				ReturnsFn: delMicronReturns, BarrierPos: -1,
 			},
 
 			// List / FlexList / WeakFlexList (always error): removal at
 			// an index shifts the tail, so it is not set's inverse. The
 			// sigs exist to name the words that do it.
 			{
-				Args:      []*Type{TInteger, TList},
-				Impl:      Go(delListHandler),
-				Returns:   []*Type{},
+				Args:      []*core.Type{core.TInteger, core.TList},
+				Impl:      core.Go(delListHandler),
+				Returns:   []*core.Type{},
 				ReturnsFn: delListReturns, BarrierPos: -1,
 			},
 			{
-				Args:      []*Type{TInteger, TFlexList},
-				Impl:      Go(delListHandler),
-				Returns:   []*Type{},
+				Args:      []*core.Type{core.TInteger, core.TFlexList},
+				Impl:      core.Go(delListHandler),
+				Returns:   []*core.Type{},
 				ReturnsFn: delListReturns, BarrierPos: -1,
 			},
 			{
-				Args:      []*Type{TInteger, TWeakFlexList},
-				Impl:      Go(delListHandler),
-				Returns:   []*Type{},
+				Args:      []*core.Type{core.TInteger, core.TWeakFlexList},
+				Impl:      core.Go(delListHandler),
+				Returns:   []*core.Type{},
 				ReturnsFn: delListReturns, BarrierPos: -1,
 			},
 		},
@@ -398,10 +366,10 @@ var storageNatives = []NativeFunc{
 	{
 		Name: "context",
 
-		Signatures: []Signature{{
-			Args:      []*Type{},
-			Impl:      Go(contextHandler),
-			Returns:   []*Type{TStore},
+		Signatures: []core.Signature{{
+			Args:      []*core.Type{},
+			Impl:      core.Go(contextHandler),
+			Returns:   []*core.Type{core.TStore},
 			ReturnsFn: contextReturns, BarrierPos: -1,
 		}},
 	},
@@ -414,8 +382,8 @@ var storageNatives = []NativeFunc{
 // bare WORD is evaluated but an already-evaluated Atom key still matches).
 // Keeping ONE
 // source for both words prevents the two from drifting apart.
-func accessorGetSignatures() []Signature {
-	return []Signature{
+func accessorGetSignatures() []core.Signature {
+	return []core.Signature{
 		// [Key | Node] — covers Map, List, Options, record-shape. The
 		// atom / string key sigs narrow a concrete map FIELD read via
 		// getNodeReturns; the integer-key sig stays Any because an
@@ -426,53 +394,46 @@ func accessorGetSignatures() []Signature {
 		// facet) dispatches these same rows: getNodeHandler answers the
 		// $name/$module synthetics from the facet, and getNodeReturns
 		// resolves exports to their raw values in check mode.
-		{Args: []*Type{TAtom, TNode}, QuoteArgs: map[int]bool{0: true}, BarrierPos: 1, Impl: Go(getNodeHandler), ReturnsFn: getNodeReturns},
-		{Args: []*Type{TString, TNode}, BarrierPos: 1, Impl: Go(getNodeHandler), ReturnsFn: getNodeReturns},
-		{Args: []*Type{TInteger, TNode}, BarrierPos: 1, Impl: Go(getNodeHandler), ReturnsFn: getIntKeyReturns},
+		{Args: []*core.Type{core.TAtom, core.TNode}, QuoteArgs: map[int]bool{0: true}, BarrierPos: 1, Impl: core.Go(getNodeHandler), ReturnsFn: getNodeReturns},
+		{Args: []*core.Type{core.TString, core.TNode}, BarrierPos: 1, Impl: core.Go(getNodeHandler), ReturnsFn: getNodeReturns},
+		{Args: []*core.Type{core.TInteger, core.TNode}, BarrierPos: 1, Impl: core.Go(getNodeHandler), ReturnsFn: getIntKeyReturns},
 		// [Key | Module] — descriptor fields (id/kind/file/folder/exports)
-		{Args: []*Type{TAtom, TModuleInst}, QuoteArgs: map[int]bool{0: true}, BarrierPos: 1, Impl: Go(getModuleInstHandler), ReturnsFn: moduleInstGetReturns},
-		{Args: []*Type{TString, TModuleInst}, BarrierPos: 1, Impl: Go(getModuleInstHandler), ReturnsFn: moduleInstGetReturns},
+		{Args: []*core.Type{core.TAtom, core.TModule}, QuoteArgs: map[int]bool{0: true}, BarrierPos: 1, Impl: core.Go(getModuleInstHandler), ReturnsFn: moduleInstGetReturns},
+		{Args: []*core.Type{core.TString, core.TModule}, BarrierPos: 1, Impl: core.Go(getModuleInstHandler), ReturnsFn: moduleInstGetReturns},
 		// [Key | Class instance] — flat field read (no prototype
 		// chain; class instances resolve every field at make). Field
 		// type resolved from the schema (getObjectReturns).
-		{Args: []*Type{TAtom, TClass}, QuoteArgs: map[int]bool{0: true}, BarrierPos: 1, Impl: Go(getObjectHandler), ReturnsFn: getObjectReturns},
-		{Args: []*Type{TString, TClass}, BarrierPos: 1, Impl: Go(getObjectHandler), ReturnsFn: getObjectReturns},
+		{Args: []*core.Type{core.TAtom, core.TClass}, QuoteArgs: map[int]bool{0: true}, BarrierPos: 1, Impl: core.Go(getObjectHandler), ReturnsFn: getObjectReturns},
+		{Args: []*core.Type{core.TString, core.TClass}, BarrierPos: 1, Impl: core.Go(getObjectHandler), ReturnsFn: getObjectReturns},
 		// Resource/Entity instances (SDK object hierarchy) — flat field
 		// read. Field type resolved from the Resource schema (getResourceReturns).
-		{Args: []*Type{TAtom, TResource}, QuoteArgs: map[int]bool{0: true}, BarrierPos: 1, Impl: Go(getObjectHandler), ReturnsFn: getResourceReturns},
-		{Args: []*Type{TString, TResource}, BarrierPos: 1, Impl: Go(getObjectHandler), ReturnsFn: getResourceReturns},
+		{Args: []*core.Type{core.TAtom, core.TResource}, QuoteArgs: map[int]bool{0: true}, BarrierPos: 1, Impl: core.Go(getObjectHandler), ReturnsFn: getResourceReturns},
+		{Args: []*core.Type{core.TString, core.TResource}, BarrierPos: 1, Impl: core.Go(getObjectHandler), ReturnsFn: getResourceReturns},
 		// [Key | None] — chained-read propagation: a read through a missing
 		// member stays None (`{a:1}.b.c`), so the atom row carries QuoteArgs
 		// like every other receiver's — without it a BARE-WORD key over a
 		// run-time None was never collected, and the word stepped on its
 		// own as `undefined word: c` (NUR198; the string and
 		// materialised-atom keys always propagated).
-		{Args: []*Type{TAtom, TNone}, QuoteArgs: map[int]bool{0: true}, BarrierPos: 1, Impl: Go(getNoneHandler), Returns: []*Type{TNone}},
-		{Args: []*Type{TAny, TNone}, BarrierPos: 1, Impl: Go(getNoneHandler), Returns: []*Type{TNone}},
+		{Args: []*core.Type{core.TAtom, core.TNone}, QuoteArgs: map[int]bool{0: true}, BarrierPos: 1, Impl: core.Go(getNoneHandler), Returns: []*core.Type{core.TNone}},
+		{Args: []*core.Type{core.TAny, core.TNone}, BarrierPos: 1, Impl: core.Go(getNoneHandler), Returns: []*core.Type{core.TNone}},
 		// [Key | Store] — check-mode-aware ReturnsFn picks up a
 		// typed carrier from a previously-set key.
 		{
-			Args: []*Type{TString, TStore}, BarrierPos: 1, Impl: Go(getStoreHandler),
+			Args: []*core.Type{core.TString, core.TStore}, BarrierPos: 1, Impl: core.Go(getStoreHandler),
 			ReturnsFn: getStoreReturnsFn,
 		},
 		{
-			Args: []*Type{TAtom, TStore}, QuoteArgs: map[int]bool{0: true}, BarrierPos: 1, Impl: Go(getStoreHandler),
+			Args: []*core.Type{core.TAtom, core.TStore}, QuoteArgs: map[int]bool{0: true}, BarrierPos: 1, Impl: core.Go(getStoreHandler),
 			ReturnsFn: getStoreReturnsFn,
 		},
-		// [Key | Micron] — structured-scalar property read: primary
-		// fields plus the derived properties (Pathon parts/abs,
-		// Emailon address, Urlon href). A miss reads none; the strict
-		// twin is in accessorGetrSignatures. Microns sit under Scalar,
-		// so these don't overlap the [Key | Node] rows above.
-		{Args: []*Type{TAtom, TMicron}, QuoteArgs: map[int]bool{0: true}, BarrierPos: 1, Impl: Go(getMicronHandler), ReturnsFn: getMicronReturns},
-		{Args: []*Type{TString, TMicron}, BarrierPos: 1, Impl: Go(getMicronHandler), ReturnsFn: getMicronReturns},
 		// [Key | Node/Xml] — well-known field read: 'tag' / 'attr' /
 		// 'cren' (any other key → none). More specific than the
 		// [Key | Node] sigs above, so it wins for an XML receiver and
 		// keeps getNodeHandler off the non-map XML payload. Covers
 		// FlexXml too (it conforms to Node/Xml).
-		{Args: []*Type{TAtom, TXml}, QuoteArgs: map[int]bool{0: true}, BarrierPos: 1, Impl: Go(getXmlHandler), Returns: []*Type{TAny}},
-		{Args: []*Type{TString, TXml}, BarrierPos: 1, Impl: Go(getXmlHandler), Returns: []*Type{TAny}},
+		{Args: []*core.Type{core.TAtom, core.TXml}, QuoteArgs: map[int]bool{0: true}, BarrierPos: 1, Impl: core.Go(getXmlHandler), Returns: []*core.Type{core.TAny}},
+		{Args: []*core.Type{core.TString, core.TXml}, BarrierPos: 1, Impl: core.Go(getXmlHandler), Returns: []*core.Type{core.TAny}},
 	}
 }
 
@@ -485,8 +446,8 @@ func accessorGetSignatures() []Signature {
 // no overload, and errors, which is the split's intent. `dot`/`dotr` keep the
 // QuoteArgs versions (literal bare-word keys). Sigs are copied so the shared
 // accessorGetSignatures slice (used by `dot`) keeps its QuoteArgs.
-func stripQuoteArgs(sigs []Signature) []Signature {
-	out := make([]Signature, len(sigs))
+func stripQuoteArgs(sigs []core.Signature) []core.Signature {
+	out := make([]core.Signature, len(sigs))
 	for i, s := range sigs {
 		s.QuoteArgs = nil
 		out[i] = s
@@ -499,31 +460,34 @@ func stripQuoteArgs(sigs []Signature) []Signature {
 // setFlexListReturns mirrors setFlexListHandler's [:T] write enforcement in
 // check mode (the FlexList set sig otherwise has no ReturnsFn). args are
 // [index, value, FlexList].
-func setFlexListReturns(args []Value, r *Registry) []Value {
-	res := NewCarrier(TFlexList)
+func setFlexListReturns(args []core.Value, r *core.Registry) []core.Value {
+	res := core.NewCarrier(core.TFlexList)
 	if len(args) == 3 {
-		d2CheckWrite(r, args[2], args[1], "set", args[0].Pos())
-		flexListShapeWrite(args[2], args[1])
-		res = d2RetainElem(res, args[2])
+		CheckTypedWrite(r, args[2], args[1], "set", args[0].Pos())
+		FlexListShapeWrite(args[2], args[1])
+		res = RetainElem(res, args[2])
 	}
-	return []Value{res}
+	return []core.Value{res}
 }
 
-// d2ReTagContainer enforces + re-tags a whole rebuilt container (a merge result
-// that lost its tag through valueToAny/structConvert) against a typed operand's
-// element constraint: every entry must conform, and the result carries the tag.
-// Returns the result unchanged when neither operand is a typed container. word
-// rides in the diagnostic.
-func d2ReTagContainer(r *Registry, typedSrc, result Value, word string) (Value, error) {
+// ReTagContainer checks a rebuilt container against the element tag of the
+// operand it was built from, and tags it again: a merge rebuilds its result
+// (through valueToAny and structConvert), which loses the tag of a `{:T}` or
+// `[:T]` operand, so every entry must conform to T and the result carries
+// the tag. An operand with no tag, or a result that is neither a map nor a
+// list, gives the result back unchanged. The refusal names word: type_error
+// for an entry that does not conform, evaluation_limit for one nested past
+// the depth bound.
+func ReTagContainer(r *core.Registry, typedSrc, result core.Value, word string) (core.Value, error) {
 	elem, ok := typedSrc.ElemConstraint()
 	if !ok {
 		return result, nil
 	}
-	var constraint Value
+	var constraint core.Value
 	switch {
-	case result.Parent().ConformsTo(TMap):
+	case result.Parent().ConformsTo(core.TMap):
 		constraint = core.NewTypedMap(elem)
-	case result.Parent().ConformsTo(TList):
+	case result.Parent().ConformsTo(core.TList):
 		constraint = core.NewCarrierTypedListValue(elem)
 	default:
 		return result, nil
@@ -531,44 +495,46 @@ func d2ReTagContainer(r *Registry, typedSrc, result Value, word string) (Value, 
 	unified, uerr := core.UnifyExplain(constraint, result)
 	if uerr != nil {
 		if core.IsValueTooDeep(uerr) {
-			return Value{}, core.ValueTooDeep(word)
+			return core.Value{}, core.ValueTooDeep(word)
 		}
-		return Value{}, r.BoruError("type_error",
+		return core.Value{}, r.BoruError("type_error",
 			fmt.Sprintf("%s: a merged value does not conform to element type %s", word, elem.String()), word)
 	}
 	return unified, nil
 }
 
-// d2typedMergeOperand returns whichever of a/b carries an element tag (a first),
-// or a when neither does (d2ReTagContainer then no-ops).
-func d2typedMergeOperand(a, b Value) Value {
+// TypedMergeOperand is the operand of a merge whose element tag
+// ReTagContainer applies: a when it carries one, and b otherwise (with no
+// tag on b either, ReTagContainer changes nothing).
+func TypedMergeOperand(a, b core.Value) core.Value {
 	if _, ok := a.ElemConstraint(); ok {
 		return a
 	}
 	return b
 }
 
-// d2TypedListResidual / d2TypedMapResidual build a set-copy check residual as a
-// PROPER typed carrier when the receiver is tagged: the element type rides in
-// BOTH the carrier's ChildTypeInfo.Child (so a READ from `(xs set i v)` narrows
-// to the element bound via getIntKeyReturns instead of degrading to dynamic(Any)
-// — Codex round 4) AND the `elem` pointer (so a CHAINED write into the residual
-// stays enforced — d2CheckWrite reads ElemConstraint, round-3 #3). An untyped
-// receiver keeps the bare carrier.
-func d2TypedListResidual(src Value) Value {
+// TypedListResidual is what a write that copies the list src answers in
+// check mode: a List carrier which, when src carries an element tag, carries
+// it twice over — as its child type, so a read from `(xs set i v)` narrows
+// to the element type (getIntKeyReturns) instead of dynamic(Any), and as its
+// element constraint, so a further write into the result is checked
+// against it (CheckTypedWrite). An untagged src answers the bare carrier.
+func TypedListResidual(src core.Value) core.Value {
 	elem, ok := src.ElemConstraint()
 	if !ok {
-		return NewCarrier(TList)
+		return core.NewCarrier(core.TList)
 	}
 	v := core.NewCarrierTypedListValue(elem)
 	v.SetElemConstraint(elem)
 	return v
 }
 
-func d2TypedMapResidual(src Value) Value {
+// TypedMapResidual is TypedListResidual for a map: a Map carrier with the
+// element tag of src, when it carries one.
+func TypedMapResidual(src core.Value) core.Value {
 	elem, ok := src.ElemConstraint()
 	if !ok {
-		return NewCarrier(TMap)
+		return core.NewCarrier(core.TMap)
 	}
 	v := core.NewTypedMap(elem)
 	v.SetCarrier(true)
@@ -581,8 +547,8 @@ func d2TypedMapResidual(src Value) Value {
 // carrier of either — and StoreKey spells each with no walk. Its refusal is
 // for a key nested past the depth bound, which only a host can hand it:
 // no signature here binds one.
-func storageKey(v Value) string {
-	key, _ := StoreKey(v)
+func storageKey(v core.Value) string {
+	key, _ := core.StoreKey(v)
 	return key
 }
 
@@ -593,8 +559,8 @@ func storageKey(v Value) string {
 // mutate in place and return nothing; immutable values return the
 // updated copy. Keys are strings or atoms, computed keys via parens:
 // `m set (k) v`.
-func setMapHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	m, err := RequireConcreteMap(args[2], "set")
+func setMapHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
+	m, err := core.RequireConcreteMap(args[2], "set")
 	if err != nil {
 		return nil, err
 	}
@@ -605,38 +571,38 @@ func setMapHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]
 	// live flex handle. Flex-free values pass through untouched.
 	// R2: a write into a typed container ({:T}) must conform to the element tag
 	// and store the recursively re-tagged value (nested {:{:T}} stays enforced).
-	tagged, werr := d2AdoptTyped(r, args[2], args[1], "set")
+	tagged, werr := AdoptTyped(r, args[2], args[1], "set")
 	if werr != nil {
 		return nil, werr
 	}
 	val, aerr := core.AdoptIntoNode(tagged)
 	if aerr != nil {
-		return nil, copyRefusal(r, aerr, "set_error", "set")
+		return nil, CopyRefusal(r, aerr, "set_error", "set")
 	}
-	out := NewOrderedMap()
+	out := core.NewOrderedMap()
 	for _, k := range m.Keys() {
 		v, _ := m.Get(k)
 		out.Set(k, v)
 	}
 	out.Set(key, val)
-	res := NewMap(out)
+	res := core.NewMap(out)
 	if elem, ok := args[2].ElemConstraint(); ok {
 		res.SetElemConstraint(elem)
 	}
-	return []Value{res}, nil
+	return []core.Value{res}, nil
 }
 
 // delMapHandler is the Map form of del. A Map stays immutable: the
 // handler returns a NEW map without the key, leaving the receiver
 // untouched — the same copy-returning contract as set's Map form. A
 // missing key returns an unchanged copy (no-op, never an error).
-func delMapHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	m, err := RequireConcreteMap(args[1], "del")
+func delMapHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
+	m, err := core.RequireConcreteMap(args[1], "del")
 	if err != nil {
 		return nil, err
 	}
 	key := storageKey(args[0])
-	out := NewOrderedMap()
+	out := core.NewOrderedMap()
 	for _, k := range m.Keys() {
 		if k == key {
 			continue
@@ -644,24 +610,24 @@ func delMapHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]
 		v, _ := m.Get(k)
 		out.Set(k, v)
 	}
-	res := NewMap(out)
+	res := core.NewMap(out)
 	if elem, ok := args[1].ElemConstraint(); ok {
 		res.SetElemConstraint(elem)
 	}
-	return []Value{res}, nil
+	return []core.Value{res}, nil
 }
 
 // delFlexMapHandler is the FlexMap form of del: removes the key in
 // place and returns the node for chaining, mirroring set's FlexMap
 // contract. A missing key is a no-op.
-func delFlexMapHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func delFlexMapHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	container := args[1]
-	m, err := AsMutableMap(container)
+	m, err := core.AsMutableMap(container)
 	if err != nil {
 		return nil, r.BoruError("del_error", "del: expected a FlexMap, got "+container.Parent().String(), "del")
 	}
 	m.Delete(storageKey(args[0]))
-	return []Value{container}, nil
+	return []core.Value{container}, nil
 }
 
 // delWeakFlexMapHandler is the WeakFlexMap form of del. It mirrors
@@ -669,26 +635,26 @@ func delFlexMapHandler(args []Value, _ map[string]Value, _ []Value, r *Registry)
 // payload has its own accessor (AsMutableMap declines it by design).
 // Unlike set's weak form there is no value to classify, so this cannot
 // raise weak_value_error.
-func delWeakFlexMapHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func delWeakFlexMapHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	container := args[1]
-	wd, err := AsWeakFlexMap(container)
+	wd, err := core.AsWeakFlexMap(container)
 	if err != nil {
 		return nil, r.BoruError("del_error",
 			"del: expected a WeakFlexMap, got "+container.Parent().String(), "del")
 	}
 	wd.DeleteKey(storageKey(args[0]))
-	return []Value{container}, nil
+	return []core.Value{container}, nil
 }
 
 // delWeakFlexMapReturns is the check-mode twin of weakSetMapReturns
 // minus both mirrors it runs: del stores nothing, so neither the
 // weak-domain refusal nor the typed-write enforcement can fire. The
 // receiver passes through, matching the in-place runtime contract.
-func delWeakFlexMapReturns(args []Value, _ *Registry) []Value {
+func delWeakFlexMapReturns(args []core.Value, _ *core.Registry) []core.Value {
 	if len(args) != 2 {
-		return []Value{NewCarrier(TWeakFlexMap)}
+		return []core.Value{core.NewCarrier(core.TWeakFlexMap)}
 	}
-	return []Value{args[1]}
+	return []core.Value{args[1]}
 }
 
 // delFlexXmlHandler removes one ATTRIBUTE of a FlexXml element — the
@@ -697,9 +663,9 @@ func delWeakFlexMapReturns(args []Value, _ *Registry) []Value {
 // no-op. The name is NOT validity-checked the way set's is: set declines
 // an invalid name to keep one from being created, while removing a name
 // that could never have been created is already a no-op.
-func delFlexXmlHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func delFlexXmlHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	container := args[1]
-	fd, err := AsFlexXml(container)
+	fd, err := core.AsFlexXml(container)
 	if err != nil {
 		return nil, r.BoruError("del_error",
 			"del: expected a FlexXml, got "+container.Parent().String(), "del")
@@ -707,34 +673,34 @@ func delFlexXmlHandler(args []Value, _ map[string]Value, _ []Value, r *Registry)
 	if fd.Attr != nil {
 		fd.Attr.Delete(storageKey(args[0]))
 	}
-	return []Value{container}, nil
+	return []core.Value{container}, nil
 }
 
 // delWeakFlexXmlHandler is delFlexXmlHandler over the weak payload.
 // Attributes are part of the element and always strong, so weakness
 // changes nothing about deletion.
-func delWeakFlexXmlHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func delWeakFlexXmlHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	container := args[1]
-	wd, err := AsWeakFlexXml(container)
+	wd, err := core.AsWeakFlexXml(container)
 	if err != nil {
 		return nil, r.BoruError("del_error",
 			"del: expected a WeakFlexXml, got "+container.Parent().String(), "del")
 	}
 	wd.DeleteAttr(storageKey(args[0]))
-	return []Value{container}, nil
+	return []core.Value{container}, nil
 }
 
 // delStoreHandler is the Store form of del: a copy-on-write tombstone
 // layer, mirroring set's CowSet. Like set's Store form it returns
 // nothing — the context layer is the effect. Removing a key that was
 // never bound is a no-op.
-func delStoreHandler(args []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
-	store, err := AsStore(args[1])
+func delStoreHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, reg *core.Registry) ([]core.Value, error) {
+	store, err := core.AsStore(args[1])
 	if err != nil {
 		return nil, reg.BoruError("del_error",
 			"del: expected a Store, got "+args[1].Parent().String(), "del")
 	}
-	CowDel(store, storageKey(args[0]), reg)
+	core.CowDel(store, storageKey(args[0]), reg)
 	return nil, nil
 }
 
@@ -744,7 +710,7 @@ func delStoreHandler(args []Value, _ map[string]Value, _ []Value, reg *Registry)
 // widening the key to dynamic Any — exactly as delFlexMapReturns does
 // for the flex column. The flat context tracker is widened too, since
 // it is the fallback unshaped readers consult.
-func delStoreReturnsFn(args []Value, r *Registry) []Value {
+func delStoreReturnsFn(args []core.Value, r *core.Registry) []core.Value {
 	if r == nil || len(args) < 2 {
 		return nil
 	}
@@ -769,9 +735,9 @@ func delStoreReturnsFn(args []Value, r *Registry) []Value {
 	// genuinely-recorded carrier strict, so ordinary set/get precision —
 	// and the refusals that depend on it — is untouched.
 	if ss, ok := check.StoreShapeOf(args[1]); ok {
-		ss.RecordKey(key, NewDynamicCarrier(TAny))
+		ss.RecordKey(key, core.NewDynamicCarrier(core.TAny))
 	}
-	r.Check.RecordContextSet(key, NewDynamicCarrier(TAny))
+	r.Check.RecordContextSet(key, core.NewDynamicCarrier(core.TAny))
 	return nil
 }
 
@@ -781,12 +747,12 @@ func delStoreReturnsFn(args []Value, r *Registry) []Value {
 // cleared by writing to it, not by deleting it. Registered rather than
 // absent for the same reason set's Micron form is: a specific message
 // beats an opaque dispatch failure.
-func delClassInstanceHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func delClassInstanceHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	return nil, r.BoruErrorHint("type_error", delClassDetail(args), "del",
 		"a class declares its fields — set the field to a new value instead")
 }
 
-func delClassDetail(args []Value) string {
+func delClassDetail(args []core.Value) string {
 	name := "Class"
 	if len(args) == 2 && args[1].Parent() != nil {
 		name = args[1].Parent().Leaf()
@@ -796,11 +762,11 @@ func delClassDetail(args []Value) string {
 
 // delClassInstanceReturns is the guaranteed-error mirror of the
 // always-erroring handler.
-func delClassInstanceReturns(args []Value, r *Registry) []Value {
+func delClassInstanceReturns(args []core.Value, r *core.Registry) []core.Value {
 	if r != nil && r.Check.IsActive() && len(args) == 2 {
 		core.CheckAddUniqueDiagnostic(r, "type_error", delClassDetail(args), "del", args[0].Pos())
 	}
-	return []Value{}
+	return []core.Value{}
 }
 
 // delListHandler declines index removal on every list flavour. set
@@ -808,14 +774,14 @@ func delClassInstanceReturns(args []Value, r *Registry) []Value {
 // shifts the tail, so it is a different operation with different words
 // — which the hint names. The sig exists to say that rather than to
 // fail opaquely.
-func delListHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func delListHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	return nil, r.BoruErrorHint("type_error", delListDetail(args), "del", delListHint)
 }
 
 const delListHint = "removing an element shifts the tail, which `set` does not do — " +
 	"use pop / shift, or ArrayUtil.remove-at for an arbitrary index"
 
-func delListDetail(args []Value) string {
+func delListDetail(args []core.Value) string {
 	name := "List"
 	if len(args) == 2 && args[1].Parent() != nil {
 		name = args[1].Parent().Leaf()
@@ -824,24 +790,24 @@ func delListDetail(args []Value) string {
 }
 
 // delListReturns is the guaranteed-error mirror of delListHandler.
-func delListReturns(args []Value, r *Registry) []Value {
+func delListReturns(args []core.Value, r *core.Registry) []core.Value {
 	if r != nil && r.Check.IsActive() && len(args) == 2 {
 		core.CheckAddUniqueDiagnostic(r, "type_error", delListDetail(args), "del", args[0].Pos())
 	}
-	return []Value{}
+	return []core.Value{}
 }
 
 // delMapTypedReturns is the check-mode mirror of delMapHandler's
 // constraint preservation: the updated-copy residual keeps the
 // receiver's {:T} tag so chained writes stay enforced and reads keep
 // narrowing (the same residual set's Map form uses). del writes no
-// value, so there is no d2CheckWrite write-enforcement mirror.
-func delMapTypedReturns(args []Value, _ *Registry) []Value {
-	res := NewCarrier(TMap)
+// value, so there is no CheckTypedWrite write-enforcement mirror.
+func delMapTypedReturns(args []core.Value, _ *core.Registry) []core.Value {
+	res := core.NewCarrier(core.TMap)
 	if len(args) == 2 {
-		res = d2TypedMapResidual(args[1])
+		res = TypedMapResidual(args[1])
 	}
-	return []Value{res}
+	return []core.Value{res}
 }
 
 // delFlexMapReturns is the FlexMap `del` check-mode twin of
@@ -852,14 +818,14 @@ func delMapTypedReturns(args []Value, _ *Registry) []Value {
 // runtime contract (`del … f` leaves f, so the shape flows on for
 // chaining). An unshaped receiver keeps the legacy fresh FlexMap carrier,
 // exactly as set's twin does.
-func delFlexMapReturns(args []Value, r *Registry) []Value {
+func delFlexMapReturns(args []core.Value, r *core.Registry) []core.Value {
 	if r != nil && len(args) >= 2 {
 		if ss, ok := check.StoreShapeOf(args[1]); ok {
-			ss.RecordKey(storageKey(args[0]), NewCarrier(TAny))
-			return []Value{args[1]}
+			ss.RecordKey(storageKey(args[0]), core.NewCarrier(core.TAny))
+			return []core.Value{args[1]}
 		}
 	}
-	return []Value{NewCarrier(TFlexMap)}
+	return []core.Value{core.NewCarrier(core.TFlexMap)}
 }
 
 // setClassInstanceHandler is the sealed in-place write for class
@@ -873,16 +839,16 @@ func delFlexMapReturns(args []Value, r *Registry) []Value {
 // instantiated generic whose minted node carries no ClassTypeInfo payload
 // — reports false and the caller stays silent (the runtime write-time
 // check still guards those instances through their retained TypeRef).
-func classSchemaOf(r *Registry, recv Value) (ClassTypeInfo, bool) {
+func classSchemaOf(r *core.Registry, recv core.Value) (core.ClassTypeInfo, bool) {
 	if recv.Parent() == nil {
-		return ClassTypeInfo{}, false
+		return core.ClassTypeInfo{}, false
 	}
 	if body, ok := r.TopTypeBody(recv.Parent().Leaf()); ok {
-		if info, err := AsClassType(body); err == nil {
+		if info, err := core.AsClassType(body); err == nil {
 			return info, true
 		}
 	}
-	return ClassTypeInfo{}, false
+	return core.ClassTypeInfo{}, false
 }
 
 // setClassInstanceReturns is the check-mode mirror of the sealed-write
@@ -891,13 +857,13 @@ func classSchemaOf(r *Registry, recv Value) (ClassTypeInfo, bool) {
 // runtime write runs — is a guaranteed type_error. Both flag on the
 // top-level straight line; a carrier value, unresolvable schema, or
 // computed key keeps the declared no-residual model silently.
-func setClassInstanceReturns(args []Value, r *Registry) []Value {
-	if !atUncaughtTopLevel(r) || len(args) != 3 || !IsConcrete(&args[0]) {
-		return []Value{}
+func setClassInstanceReturns(args []core.Value, r *core.Registry) []core.Value {
+	if !check.CheckAtUncaughtTopLevel(r) || len(args) != 3 || !core.IsConcrete(&args[0]) {
+		return []core.Value{}
 	}
 	info, ok := classSchemaOf(r, args[2])
 	if !ok {
-		return []Value{}
+		return []core.Value{}
 	}
 	key := storageKey(args[0])
 	all := info.AllFields()
@@ -910,23 +876,23 @@ func setClassInstanceReturns(args []Value, r *Registry) []Value {
 		core.CheckAddUniqueDiagnostic(r, "sealed_field",
 			fmt.Sprintf("set: %q is not a field of %s (fields: %s)", key, name, strings.Join(all.Keys(), " ")),
 			"set", args[0].Pos())
-		return []Value{}
+		return []core.Value{}
 	}
-	if IsConcrete(&args[1]) {
-		if _, err := MakeClassFieldValue(args[1], constraint, r); err != nil {
+	if core.IsConcrete(&args[1]) {
+		if _, err := core.MakeClassFieldValue(args[1], constraint, r); err != nil {
 			core.CheckAddUniqueDiagnostic(r, "type_error",
 				fmt.Sprintf("set: field %q: %s", key, err.Error()), "set", args[0].Pos())
 		}
 	}
-	return []Value{}
+	return []core.Value{}
 }
 
-func setClassInstanceHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func setClassInstanceHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	container := args[2]
-	if !IsConcrete(&container) {
+	if !core.IsConcrete(&container) {
 		return nil, r.BoruError("set_error", "set: cannot set field on type literal", "set")
 	}
-	oi, ok := container.Data().(ClassInstanceInfo)
+	oi, ok := container.Data().(core.ClassInstanceInfo)
 	if !ok {
 		return nil, fmt.Errorf("set: expected a class instance, got %s", container.Parent().String())
 	}
@@ -948,7 +914,7 @@ func setClassInstanceHandler(args []Value, _ map[string]Value, _ []Value, r *Reg
 		// Write-time enforcement matches construction: the same strict
 		// field check make runs (typed fields conform, predicates run,
 		// defaulted fields constrain to the default's own type).
-		checked, err := MakeClassFieldValue(val, constraint, r)
+		checked, err := core.MakeClassFieldValue(val, constraint, r)
 		if core.IsValueTooDeep(err) {
 			// A refusal at the depth bound is not the field's verdict
 			// (NUR535): it goes up as it is.
@@ -964,16 +930,16 @@ func setClassInstanceHandler(args []Value, _ map[string]Value, _ []Value, r *Reg
 	return nil, nil
 }
 
-func setFlexMapHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func setFlexMapHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	container := args[2]
-	m, err := AsMutableMap(container)
+	m, err := core.AsMutableMap(container)
 	if err != nil {
 		return nil, r.BoruError("set_error", "set: expected a FlexMap, got "+container.Parent().String(), "set")
 	}
 	// A typed flex map ({:T}) enforces its element tag on an IN-PLACE write and
 	// stores the recursively re-tagged value — flex only toggles mutability, it
 	// never drops the element contract (incl. nested {:{:T}}).
-	tagged, werr := d2AdoptTyped(r, container, args[1], "set")
+	tagged, werr := AdoptTyped(r, container, args[1], "set")
 	if werr != nil {
 		return nil, werr
 	}
@@ -982,64 +948,64 @@ func setFlexMapHandler(args []Value, _ map[string]Value, _ []Value, r *Registry)
 	// inner is copy-returning and silently lost. Flex handles share.
 	val, aerr := core.AdoptIntoFlex(tagged)
 	if aerr != nil {
-		return nil, copyRefusal(r, aerr, "set_error", "set")
+		return nil, CopyRefusal(r, aerr, "set_error", "set")
 	}
 	m.Set(storageKey(args[0]), val)
-	return []Value{container}, nil
+	return []core.Value{container}, nil
 }
 
 // setWeakFlexMapHandler stores one entry in a WeakFlexMap. The value
 // domain is the decided Python-style rule (design/FLEX-ATTRS.1.md
 // §4.4): scalars strong, mutable handles weak, everything else declined
 // with the rich weak_value_error diagnostic.
-func setWeakFlexMapHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func setWeakFlexMapHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	container := args[2]
-	wd, err := AsWeakFlexMap(container)
+	wd, err := core.AsWeakFlexMap(container)
 	if err != nil {
 		return nil, r.BoruError("set_error", "set: expected a WeakFlexMap, got "+container.Parent().String(), "set")
 	}
 	// A typed weak map ({:T}) enforces its element tag on a write,
 	// exactly like the flex column — weakness never drops the element
 	// contract.
-	tagged, werr := d2AdoptTyped(r, container, args[1], "set")
+	tagged, werr := AdoptTyped(r, container, args[1], "set")
 	if werr != nil {
 		return nil, werr
 	}
 	if refusal := wd.SetValue(storageKey(args[0]), tagged); refusal != nil {
-		return nil, WeakRefusalError(r, "set", "WeakFlexMap", refusal)
+		return nil, core.WeakRefusalError(r, "set", "WeakFlexMap", refusal)
 	}
-	return []Value{container}, nil
+	return []core.Value{container}, nil
 }
 
 // weakSetMapReturns / weakSetListReturns / weakAppendListReturns /
 // weakAppendXmlReturns run the weak-domain mirror plus the typed-write
-// mirror (d2CheckWrite — a weak {:T}/[:T] enforces on writes exactly
+// mirror (CheckTypedWrite — a weak {:T}/[:T] enforces on writes exactly
 // like the flex column) and pass the receiver through (the runtime
 // returns the node for chaining, tag intact).
-func weakSetMapReturns(args []Value, r *Registry) []Value {
+func weakSetMapReturns(args []core.Value, r *core.Registry) []core.Value {
 	if len(args) != 3 {
-		return []Value{NewCarrier(TWeakFlexMap)}
+		return []core.Value{core.NewCarrier(core.TWeakFlexMap)}
 	}
-	weakValueMirror(r, args[1], "set", "WeakFlexMap")
-	d2CheckWrite(r, args[2], args[1], "set", args[0].Pos())
-	return []Value{args[2]}
+	WeakValueMirror(r, args[1], "set", "WeakFlexMap")
+	CheckTypedWrite(r, args[2], args[1], "set", args[0].Pos())
+	return []core.Value{args[2]}
 }
 
-func weakSetListReturns(args []Value, r *Registry) []Value {
+func weakSetListReturns(args []core.Value, r *core.Registry) []core.Value {
 	if len(args) != 3 {
-		return []Value{NewCarrier(TWeakFlexList)}
+		return []core.Value{core.NewCarrier(core.TWeakFlexList)}
 	}
-	weakValueMirror(r, args[1], "set", "WeakFlexList")
-	d2CheckWrite(r, args[2], args[1], "set", args[0].Pos())
-	return []Value{args[2]}
+	WeakValueMirror(r, args[1], "set", "WeakFlexList")
+	CheckTypedWrite(r, args[2], args[1], "set", args[0].Pos())
+	return []core.Value{args[2]}
 }
 
 // setWeakFlexListHandler replaces one element of a WeakFlexList. The
 // index addresses the post-sweep view; out-of-range is the same error
 // as FlexList (sparse weak lists are equally illegal).
-func setWeakFlexListHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func setWeakFlexListHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	container := args[2]
-	wd, err := AsWeakFlexList(container)
+	wd, err := core.AsWeakFlexList(container)
 	if err != nil {
 		return nil, r.BoruError("set_error", "set: expected a WeakFlexList, got "+container.Parent().String(), "set")
 	}
@@ -1054,32 +1020,32 @@ func setWeakFlexListHandler(args []Value, _ map[string]Value, _ []Value, r *Regi
 			"set", "use append to grow; note entries may have been collected — length reflects surviving elements")
 	}
 	// Typed weak list ([:T]) enforcement, mirroring the flex column.
-	tagged, werr := d2AdoptTyped(r, container, args[1], "set")
+	tagged, werr := AdoptTyped(r, container, args[1], "set")
 	if werr != nil {
 		return nil, werr
 	}
 	if refusal := wd.SetIndex(idx, tagged); refusal != nil {
-		return nil, WeakRefusalError(r, "set", "WeakFlexList", refusal)
+		return nil, core.WeakRefusalError(r, "set", "WeakFlexList", refusal)
 	}
-	return []Value{container}, nil
+	return []core.Value{container}, nil
 }
 
 // setWeakFlexXmlHandler writes one attribute of a WeakFlexXml element.
 // Attributes are part of the element (not weak entries) and always
 // store strongly, mirroring FlexXml.
-func setWeakFlexXmlHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func setWeakFlexXmlHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	container := args[2]
-	wd, err := AsWeakFlexXml(container)
+	wd, err := core.AsWeakFlexXml(container)
 	if err != nil {
 		return nil, r.BoruError("set_error", "set: expected a WeakFlexXml, got "+container.Parent().String(), "set")
 	}
 	wd.SetAttr(storageKey(args[0]), args[1])
-	return []Value{container}, nil
+	return []core.Value{container}, nil
 }
 
-func setFlexListHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func setFlexListHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	container := args[2]
-	fd, err := AsFlexList(container)
+	fd, err := core.AsFlexList(container)
 	if err != nil {
 		return nil, r.BoruError("set_error", "set: expected a FlexList, got "+container.Parent().String(), "set")
 	}
@@ -1094,22 +1060,22 @@ func setFlexListHandler(args []Value, _ map[string]Value, _ []Value, r *Registry
 			"set", "use append to grow a FlexList; sparse FlexLists are an error")
 	}
 	// A typed flex list ([:T]) enforces + recursively re-tags on an in-place write.
-	tagged, werr := d2AdoptTyped(r, container, args[1], "set")
+	tagged, werr := AdoptTyped(r, container, args[1], "set")
 	if werr != nil {
 		return nil, werr
 	}
 	// Entirely-mutable invariant: adopt a plain Node element into flex.
 	val, aerr := core.AdoptIntoFlex(tagged)
 	if aerr != nil {
-		return nil, copyRefusal(r, aerr, "set_error", "set")
+		return nil, CopyRefusal(r, aerr, "set_error", "set")
 	}
 	fd.Elems[idx] = val
-	return []Value{container}, nil
+	return []core.Value{container}, nil
 }
 
-func setFlexXmlHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func setFlexXmlHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	container := args[2]
-	fd, err := AsFlexXml(container)
+	fd, err := core.AsFlexXml(container)
 	if err != nil {
 		return nil, r.BoruError("set_error", "set: expected a FlexXml, got "+container.Parent().String(), "set")
 	}
@@ -1122,11 +1088,11 @@ func setFlexXmlHandler(args []Value, _ map[string]Value, _ []Value, r *Registry)
 	// Attributes are String-valued; store a String view of the value so a
 	// flex attribute round-trips through `node` and renders correctly.
 	val := args[1]
-	if !val.Is(TString) {
-		val = NewString(ValToString(val))
+	if !val.Is(core.TString) {
+		val = core.NewString(core.ValToString(val))
 	}
 	fd.Attr.Set(storageKey(args[0]), val)
-	return []Value{container}, nil
+	return []core.Value{container}, nil
 }
 
 // getXmlHandler reads a well-known field of a Node/Xml (or FlexXml)
@@ -1134,20 +1100,20 @@ func setFlexXmlHandler(args []Value, _ map[string]Value, _ []Value, r *Registry)
 // Any other key reads as None (lenient, like a missing map key), so
 // `x.tag` / `x.attr` / `x.cren` dotted access works. The element-only
 // view and subtree text are the computed words `elem` / `text`.
-func getXmlHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	tag, attr, cren, ok := XmlParts(args[1])
+func getXmlHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
+	tag, attr, cren, ok := core.XmlParts(args[1])
 	if !ok {
 		return nil, r.BoruError("get_error", "get: cannot access field on a non-Xml value", "get")
 	}
-	switch getKey(args[0]) {
+	switch core.GetKey(args[0]) {
 	case "tag":
-		return []Value{NewString(tag)}, nil
+		return []core.Value{core.NewString(tag)}, nil
 	case "attr":
-		return []Value{NewMap(attr)}, nil
+		return []core.Value{core.NewMap(attr)}, nil
 	case "cren":
-		return []Value{NewList(cren)}, nil
+		return []core.Value{core.NewList(cren)}, nil
 	default:
-		return []Value{NewTypeLiteral(TNone)}, nil
+		return []core.Value{core.NewTypeLiteral(core.TNone)}, nil
 	}
 }
 
@@ -1155,18 +1121,18 @@ func getXmlHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]
 // accessor family covers one container table): the same three
 // well-known fields, but any other key raises not_found instead of
 // reading None.
-func getrXmlHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	tag, attr, cren, ok := XmlParts(args[1])
+func getrXmlHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
+	tag, attr, cren, ok := core.XmlParts(args[1])
 	if !ok {
 		return nil, r.BoruError("getr_error", "getr: cannot access field on a non-Xml value", "getr")
 	}
-	switch k := getKey(args[0]); k {
+	switch k := core.GetKey(args[0]); k {
 	case "tag":
-		return []Value{NewString(tag)}, nil
+		return []core.Value{core.NewString(tag)}, nil
 	case "attr":
-		return []Value{NewMap(attr)}, nil
+		return []core.Value{core.NewMap(attr)}, nil
 	case "cren":
-		return []Value{NewList(cren)}, nil
+		return []core.Value{core.NewList(cren)}, nil
 	default:
 		return nil, r.BoruError("not_found", fmt.Sprintf("getr: Xml has no field %q (tag / attr / cren)", k), "getr")
 	}
@@ -1191,9 +1157,9 @@ func getrXmlHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([
 // value the schema did not pin reads optimistically and is discharged by a
 // guard. A field outside the schema, or a dispatch-bearing
 // (Function/FnDef) field, keeps dynamic Any.
-func recordSchemaFieldReturns(rt RecordTypeInfo, key Value) []Value {
-	dyn := []Value{NewDynamicCarrier(TAny)}
-	fv, ok := rt.Fields.Get(getKey(key))
+func recordSchemaFieldReturns(rt core.RecordTypeInfo, key core.Value) []core.Value {
+	dyn := []core.Value{core.NewDynamicCarrier(core.TAny)}
+	fv, ok := rt.Fields.Get(core.GetKey(key))
 	if !ok {
 		return dyn
 	}
@@ -1202,14 +1168,14 @@ func recordSchemaFieldReturns(rt RecordTypeInfo, key Value) []Value {
 	// `mini re` result carrier) propagates the nested schema so a
 	// chained read (`r.fst.m`) narrows too. Same gradual modality as
 	// the flat field case: dynamic, discharged by a guard at run time.
-	if nested, ok := fv.Data().(RecordTypeInfo); ok && nested.Fields != nil {
-		return []Value{NewDynamicCarrierValue(NewRecordType(nested.Fields))}
+	if nested, ok := fv.Data().(core.RecordTypeInfo); ok && nested.Fields != nil {
+		return []core.Value{core.NewDynamicCarrierValue(core.NewRecordType(nested.Fields))}
 	}
-	ft := ValueType(fv)
-	if ft == nil || ft.ConformsTo(TFunction) {
+	ft := core.ValueType(fv)
+	if ft == nil || ft.ConformsTo(core.TFunction) {
 		return dyn
 	}
-	return []Value{NewDynamicCarrier(ft)}
+	return []core.Value{core.NewDynamicCarrier(ft)}
 }
 
 // d2TypedContainerBound is the D2 (read-type precision) narrowing: a read over a
@@ -1223,14 +1189,14 @@ func recordSchemaFieldReturns(rt RecordTypeInfo, key Value) []Value {
 // {:Boolean} read reaching an Integer|String word) declines at compile time, while
 // a COVERED read commits or polys exactly as the element type warrants, and an
 // UNTYPED read is unchanged.
-func d2TypedContainerBound(container Value) (Value, bool) {
-	ci, err := AsChildType(container)
+func d2TypedContainerBound(container core.Value) (core.Value, bool) {
+	ci, err := core.AsChildType(container)
 	if err != nil {
-		return Value{}, false
+		return core.Value{}, false
 	}
 	child := ci.Child
-	if child.Parent() == nil || child.Parent().Equal(TAny) {
-		return Value{}, false
+	if child.Parent() == nil || child.Parent().Equal(core.TAny) {
+		return core.Value{}, false
 	}
 	// A disjunct element ({:(String tor Integer)}) keeps its DisjunctInfo bound;
 	// clone for a fresh identity (the shared child ID would collide in operand-
@@ -1242,14 +1208,14 @@ func d2TypedContainerBound(container Value) (Value, bool) {
 	// (r get 1)` over an each-produced typed list folded differently). The
 	// exact narrowing needs the downstream dispatch fixed first; kept at the
 	// supertype until then. See design/TYPED-CONTAINER-TAG-RETENTION.0.md (R4).
-	if IsDisjunct(&child) {
-		return NewDynamicCarrierValue(child), true
+	if core.IsDisjunct(&child) {
+		return core.NewDynamicCarrierValue(child), true
 	}
-	return NewDynamicCarrier(child.Parent()), true
+	return core.NewDynamicCarrier(child.Parent()), true
 }
 
-func getNodeReturns(args []Value, r *Registry) []Value {
-	dyn := []Value{NewDynamicCarrier(TAny)}
+func getNodeReturns(args []core.Value, r *core.Registry) []core.Value {
+	dyn := []core.Value{core.NewDynamicCarrier(core.TAny)}
 	if len(args) != 2 {
 		return dyn
 	}
@@ -1260,7 +1226,7 @@ func getNodeReturns(args []Value, r *Registry) []Value {
 		return out
 	}
 	key, container := args[0], args[1]
-	if !IsConcrete(&key) {
+	if !core.IsConcrete(&key) {
 		return dyn
 	}
 	// A record-schema carrier (a record-typed param reparented at the call
@@ -1272,7 +1238,7 @@ func getNodeReturns(args []Value, r *Registry) []Value {
 	// guard — never a committed strict op on a possibly-absent field (the
 	// Array<T> OOB→None lesson). A field outside the schema, or a dispatch-
 	// bearing (Function/FnDef) field, keeps dynamic Any.
-	if rt, ok := container.Data().(RecordTypeInfo); ok && rt.Fields != nil {
+	if rt, ok := container.Data().(core.RecordTypeInfo); ok && rt.Fields != nil {
 		return recordSchemaFieldReturns(rt, key)
 	}
 	// A DYNAMIC DISJUNCT receiver with a SHAPED alternative — stat's
@@ -1283,10 +1249,10 @@ func getNodeReturns(args []Value, r *Registry) []Value {
 	// field absent at run time read optimistically and are discharged by
 	// a guard — recordSchemaFieldReturns never claims strictly. A union
 	// with no record alternative falls through unchanged.
-	if IsDynamic(&container) {
-		if di, err := AsDisjunct(container); err == nil {
+	if core.IsDynamic(&container) {
+		if di, err := core.AsDisjunct(container); err == nil {
 			for _, alt := range di.Alternatives {
-				if rt, ok := alt.Data().(RecordTypeInfo); ok && rt.Fields != nil {
+				if rt, ok := alt.Data().(core.RecordTypeInfo); ok && rt.Fields != nil {
 					return recordSchemaFieldReturns(rt, key)
 				}
 			}
@@ -1308,8 +1274,8 @@ func getNodeReturns(args []Value, r *Registry) []Value {
 	// to the interpreter instead of shifting the stack).
 	if ss, ok := check.StoreShapeOf(container); ok {
 		if r != nil {
-			if v, hit := ss.LookupKey(getKey(key)); hit {
-				return []Value{check.ShapeFieldRead(v)}
+			if v, hit := ss.LookupKey(core.GetKey(key)); hit {
+				return []core.Value{check.ShapeFieldRead(v)}
 			}
 		}
 		return dyn
@@ -1319,28 +1285,28 @@ func getNodeReturns(args []Value, r *Registry) []Value {
 	// lattice node carries its RecordTypeInfo body — recover the field
 	// schema from the canonical node so instance field reads narrow too.
 	if container.Carrier() && container.Parent() != nil {
-		if rt, ok := container.Parent().Data().(RecordTypeInfo); ok && rt.Fields != nil {
+		if rt, ok := container.Parent().Data().(core.RecordTypeInfo); ok && rt.Fields != nil {
 			return recordSchemaFieldReturns(rt, key)
 		}
 	}
 	// D2 Part B: a TYPED-map carrier ({:T}) narrows the read to its declared
 	// element type. A concrete map falls through to the exact per-key narrowing
 	// below; an untyped carrier keeps dynamic(Any).
-	if !IsConcrete(&container) && IsTypedMap(&container) {
+	if !core.IsConcrete(&container) && core.IsTypedMap(&container) {
 		if b, ok := d2TypedContainerBound(container); ok {
-			return []Value{b}
+			return []core.Value{b}
 		}
 	}
-	if !IsConcrete(&container) || !container.Parent().ConformsTo(TMap) {
+	if !core.IsConcrete(&container) || !container.Parent().ConformsTo(core.TMap) {
 		return dyn
 	}
-	m, err := AsMap(container)
+	m, err := core.AsMap(container)
 	if err != nil || m == nil {
 		return dyn
 	}
-	val, ok := m.Get(getKey(key))
+	val, ok := m.Get(core.GetKey(key))
 	if !ok {
-		return []Value{NewCarrier(TNone)} // statically-absent key reads as None
+		return []core.Value{core.NewCarrier(core.TNone)} // statically-absent key reads as None
 	}
 	// Only narrow plain DATA fields. A field bearing dispatch — a stored
 	// Function / FnDef, a /v ref (Reach), or a word-splice — keeps the
@@ -1356,13 +1322,13 @@ func getNodeReturns(args []Value, r *Registry) []Value {
 	// A stored fn value is read as itself, so the pass dispatches it over
 	// what follows exactly as the run does — `def m {a:size/v}  m.a [1 2 3]`
 	// leaves one Integer, not the member and its argument (NUR112).
-	if r != nil && val.Parent().ConformsTo(TFunction) {
-		if _, ok := val.Data().(*FnDefInfo); ok {
-			return []Value{val}
+	if r != nil && val.Parent().ConformsTo(core.TFunction) {
+		if _, ok := val.Data().(*core.FnDefInfo); ok {
+			return []core.Value{val}
 		}
 	}
-	if val.Parent().ConformsTo(TFunction) ||
-		IsReach(&val) || IsSplice(&val) {
+	if val.Parent().ConformsTo(core.TFunction) ||
+		core.IsReach(&val) || core.IsSplice(&val) {
 		// Shaped-instance-method annotation (check/go/method_shape.go): a
 		// NON-closure delegation wrapper member (`l.info`, `c.add`, `r.int`)
 		// stays dynamic — the runtime instance carries per-call state — but
@@ -1371,10 +1337,10 @@ func getNodeReturns(args []Value, r *Registry) []Value {
 		// NoteMethodShape vets the member (delegation wrapper only, never a
 		// genuine 0-arg overload); everything it declines keeps the bare
 		// dynamic Any.
-		if r != nil && val.Parent().ConformsTo(TFunction) {
-			out := NewDynamicCarrier(TAny)
+		if r != nil && val.Parent().ConformsTo(core.TFunction) {
+			out := core.NewDynamicCarrier(core.TAny)
 			r.Check.NoteMethodShape(out, val)
-			return []Value{out}
+			return []core.Value{out}
 		}
 		return dyn
 	}
@@ -1388,21 +1354,21 @@ func getNodeReturns(args []Value, r *Registry) []Value {
 	// than analysed over Any (module-test:38). Scalars keep the type
 	// carrier — there is nothing to fold, and the ID-collision guard above
 	// is the reason we never returned the bare stored scalar.
-	if IsConcrete(&val) && (val.Parent().ConformsTo(TList) || val.Parent().ConformsTo(TMap)) {
-		if _, flex := val.Data().(*FlexListData); flex || IsFlexMap(val) {
+	if core.IsConcrete(&val) && (val.Parent().ConformsTo(core.TList) || val.Parent().ConformsTo(core.TMap)) {
+		if _, flex := val.Data().(*core.FlexListData); flex || core.IsFlexMap(val) {
 			// A flex member's store is shared by design: the fold reads an
 			// instance of its own — and the member's carrier when it has no
 			// copy, nested past the depth bound.
-			if cloned, err := CloneValue(val); err == nil {
-				return []Value{cloned}
+			if cloned, err := core.CloneValue(val); err == nil {
+				return []core.Value{cloned}
 			}
-			return []Value{elementReadCarrier(val)}
+			return []core.Value{elementReadCarrier(val)}
 		}
 		// The stored container itself, under an identity of its own: its
 		// elements are shared (value semantics), so nothing is copied.
-		return []Value{core.MintFresh(&val)}
+		return []core.Value{core.MintFresh(&val)}
 	}
-	return []Value{elementReadCarrier(val)}
+	return []core.Value{elementReadCarrier(val)}
 }
 
 // elementReadCarrier builds the carrier for a container element / field
@@ -1427,7 +1393,7 @@ func getNodeReturns(args []Value, r *Registry) []Value {
 // A stored TYPE (`{e: Integer}`) is no value of its Parent: it reads as
 // core.ValueCarrier's Type carrier, so `sub m.e 3` re-matches at run time
 // where it committed sub's Number handler over the type literal (NUR323).
-func elementReadCarrier(el Value) Value {
+func elementReadCarrier(el core.Value) core.Value {
 	return core.ValueCarrier(el)
 }
 
@@ -1440,44 +1406,44 @@ func elementReadCarrier(el Value) Value {
 // element keeps dynamic(Any). Restricting to LISTS is deliberate: an integer
 // key over a list is an INDEX, never a stringified map key (the bug that
 // mistyped a parselang `get 1` over a list as None).
-func getIntKeyReturns(args []Value, r *Registry) []Value {
-	dyn := []Value{NewDynamicCarrier(TAny)}
+func getIntKeyReturns(args []core.Value, r *core.Registry) []core.Value {
+	dyn := []core.Value{core.NewDynamicCarrier(core.TAny)}
 	// D2 Part B: an index read over a TYPED-list carrier ([:T]) narrows to its
 	// declared element type. A concrete list falls through to the exact per-index
 	// narrowing below; an untyped carrier keeps dynamic(Any).
-	if len(args) == 2 && IsConcrete(&args[0]) && !IsConcrete(&args[1]) && IsTypedList(&args[1]) {
+	if len(args) == 2 && core.IsConcrete(&args[0]) && !core.IsConcrete(&args[1]) && core.IsTypedList(&args[1]) {
 		if b, ok := d2TypedContainerBound(args[1]); ok {
-			return []Value{b}
+			return []core.Value{b}
 		}
 	}
 	// A SHAPED FlexList (check.MintFlexListShapeCarrier, joined by its
-	// writers — flexListShapeWrite) reads back its element join, GRADUAL: an
+	// writers — FlexListShapeWrite) reads back its element join, GRADUAL: an
 	// index the shape cannot place (out of range reads None, a hidden writer)
 	// is a bound the runtime re-match discharges, never a committed claim. An
 	// empty or poisoned join keeps dynamic(Any).
 	if len(args) == 2 {
 		if ss, ok := check.FlexListShapeOf(args[1]); ok {
 			if v, hit := ss.LookupVals(); hit {
-				return []Value{check.ShapeFieldRead(v)}
+				return []core.Value{check.ShapeFieldRead(v)}
 			}
 			return dyn
 		}
 	}
-	if len(args) != 2 || !IsConcrete(&args[0]) || !IsConcrete(&args[1]) ||
-		!args[1].Parent().ConformsTo(TList) {
+	if len(args) != 2 || !core.IsConcrete(&args[0]) || !core.IsConcrete(&args[1]) ||
+		!args[1].Parent().ConformsTo(core.TList) {
 		return dyn
 	}
-	idx, err := AsInteger(args[0])
+	idx, err := core.AsInteger(args[0])
 	if err != nil {
 		return dyn
 	}
-	list, lerr := AsList(args[1])
+	list, lerr := core.AsList(args[1])
 	if lerr != nil || list.IsNil() {
 		return dyn
 	}
 	i := int(idx)
 	if i < 0 || i >= list.Len() {
-		return []Value{NewCarrier(TNone)} // out-of-range index reads as None
+		return []core.Value{core.NewCarrier(core.TNone)} // out-of-range index reads as None
 	}
 	el := list.Get(i)
 	// A LIVE WORD element — a quoted list's word node (`quote [add 1 2] get
@@ -1489,11 +1455,11 @@ func getIntKeyReturns(args []Value, r *Registry) []Value {
 	// verbatim (toCarrier keeps a word as-is) so the check pass re-steps it
 	// the same way and models the call it makes. A bare type node is
 	// a type literal, data like any other, and keeps the carrier below.
-	if IsWord(&el) && !IsBareTypeNode(&el) {
-		return []Value{el}
+	if core.IsWord(&el) && !core.IsBareTypeNode(&el) {
+		return []core.Value{el}
 	}
-	if el.Parent().ConformsTo(TFunction) ||
-		IsReach(&el) || IsSplice(&el) {
+	if el.Parent().ConformsTo(core.TFunction) ||
+		core.IsReach(&el) || core.IsSplice(&el) {
 		return dyn
 	}
 	// A QUOTED CODE element (a dispatch-table entry — `def ops [quote [1
@@ -1502,45 +1468,45 @@ func getIntKeyReturns(args []Value, r *Registry) []Value {
 	// dynamic(Any) hatch (design/legacy/checker-precision-fronts.0.ignore §1 stage 1).
 	// The helper declines anything it cannot analyse cleanly, so this
 	// only ever NARROWS the plain-carrier fallback below.
-	if c, ok := AnalyseCodeEffect(r, el); ok {
-		return []Value{c}
+	if c, ok := check.AnalyseCodeEffectCarrier(r, el); ok {
+		return []core.Value{c}
 	}
-	return []Value{elementReadCarrier(el)}
+	return []core.Value{elementReadCarrier(el)}
 }
 
-func getNodeHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func getNodeHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	key := args[0]
 	container := args[1]
-	if !IsConcrete(&container) {
+	if !core.IsConcrete(&container) {
 		return nil, r.BoruError("get_error", "get: cannot access property on type literal", "get")
 	}
 	// Integer key: list index access.
-	if key.Parent().ConformsTo(TInteger) {
-		idx, _ := AsInteger(key)
-		if list, _ := AsList(container); !list.IsNil() && container.Parent().ConformsTo(TList) {
+	if key.Parent().ConformsTo(core.TInteger) {
+		idx, _ := core.AsInteger(key)
+		if list, _ := core.AsList(container); !list.IsNil() && container.Parent().ConformsTo(core.TList) {
 			i := int(idx)
 			if i < 0 || i >= list.Len() {
-				return []Value{NewTypeLiteral(TNone)}, nil
+				return []core.Value{core.NewTypeLiteral(core.TNone)}, nil
 			}
-			return []Value{list.Get(i)}, nil
+			return []core.Value{list.Get(i)}, nil
 		}
 		// Fall through to map lookup with stringified key.
 	}
 	// String/atom/word key: map property access.
-	k := getKey(key)
+	k := core.GetKey(key)
 	// A module namespace answers $name/$module from its facet; every
 	// other key falls through to the plain map read below.
 	if val, ok := moduleNSGetSynthetic(container, k); ok {
-		return []Value{val}, nil
+		return []core.Value{val}, nil
 	}
-	if m, _ := AsMap(container); m != nil {
+	if m, _ := core.AsMap(container); m != nil {
 		val, ok := m.Get(k)
 		if !ok {
-			return []Value{NewTypeLiteral(TNone)}, nil
+			return []core.Value{core.NewTypeLiteral(core.TNone)}, nil
 		}
-		return []Value{val}, nil
+		return []core.Value{val}, nil
 	}
-	return []Value{NewTypeLiteral(TNone)}, nil
+	return []core.Value{core.NewTypeLiteral(core.TNone)}, nil
 }
 
 // getObjectReturns narrows a field read over an OBJECT / CLASS instance
@@ -1551,115 +1517,116 @@ func getNodeHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([
 // field (→ None), or a type whose schema can't be resolved keeps the
 // dynamic(Any) the poly path handles — the same dispatch-bearing exclusion
 // as the concrete-map case.
-func getObjectReturns(args []Value, r *Registry) []Value {
-	dyn := []Value{NewDynamicCarrier(TAny)}
-	if r == nil || len(args) != 2 || !IsConcrete(&args[0]) || args[1].Parent() == nil {
+func getObjectReturns(args []core.Value, r *core.Registry) []core.Value {
+	dyn := []core.Value{core.NewDynamicCarrier(core.TAny)}
+	if r == nil || len(args) != 2 || !core.IsConcrete(&args[0]) || args[1].Parent() == nil {
 		return dyn
 	}
 	body, ok := r.TopTypeBody(args[1].Parent().Leaf())
 	if !ok {
 		return dyn
 	}
-	info, oerr := AsClassType(body)
+	info, oerr := core.AsClassType(body)
 	if oerr != nil {
 		return dyn
 	}
-	fv, ok := info.AllFields().Get(getKey(args[0]))
+	fv, ok := info.AllFields().Get(core.GetKey(args[0]))
 	if !ok {
-		return []Value{NewCarrier(TNone)} // sealed / absent field reads as None
+		return []core.Value{core.NewCarrier(core.TNone)} // sealed / absent field reads as None
 	}
-	ft := ValueType(fv)
-	if ft == nil || ft.ConformsTo(TFunction) {
+	ft := core.ValueType(fv)
+	if ft == nil || ft.ConformsTo(core.TFunction) {
 		return dyn
 	}
-	out := NewCarrier(ft)
+	out := core.NewCarrier(ft)
 	// An ANONYMOUS fn-shape field (`{op:(fnsig Integer Integer)}`) types its
 	// carrier by the bare FunctionSignature node, which has lost the shape:
 	// note the declared signature by the carrier's id, so the plain check's
 	// shape window models the member's apply as a named shape's is (NUR096).
-	if info, ok := fv.Data().(FnUndefInfo); ok {
+	if info, ok := fv.Data().(core.FnUndefInfo); ok {
 		if s, claim := check.FnShapeOfSpec(info); claim {
 			r.Check.NoteFnShape(out, s)
 		}
 	}
-	return []Value{out}
+	return []core.Value{out}
 }
 
 // getResourceReturns is getObjectReturns for the Resource/Entity
 // hierarchy: it reads the field type from the ResourceType schema so a
 // Resource-instance field read (`e.spec`) carries its declared type in
-// check mode instead of degrading to Any. Resource/Entity
-// are installed as type bindings (content.InstallResourceTypes), so their
-// schema is reachable via TopTypeBody like a class type's.
-func getResourceReturns(args []Value, r *Registry) []Value {
-	dyn := []Value{NewDynamicCarrier(TAny)}
-	if r == nil || len(args) != 2 || !IsConcrete(&args[0]) || args[1].Parent() == nil {
+// check mode instead of degrading to Any. Unlike a class's, their schema
+// is not a type binding's body: it is a def binding under a hidden key
+// (core.LookupResourceTypeByName), so a registry without the content set
+// finds none and the read stays Any.
+func getResourceReturns(args []core.Value, r *core.Registry) []core.Value {
+	dyn := []core.Value{core.NewDynamicCarrier(core.TAny)}
+	if r == nil || len(args) != 2 || !core.IsConcrete(&args[0]) || args[1].Parent() == nil {
 		return dyn
 	}
 	// Resource/Entity are def bindings, not type bindings, so resolve
 	// the schema through the def store by the instance's type name.
-	info, ok := lookupResourceTypeByName(r, args[1].Parent().Leaf())
+	info, ok := core.LookupResourceTypeByName(r, args[1].Parent().Leaf())
 	if !ok {
 		return dyn
 	}
-	fv, ok := info.AllFields().Get(getKey(args[0]))
+	fv, ok := info.AllFields().Get(core.GetKey(args[0]))
 	if !ok {
-		return []Value{NewCarrier(TNone)} // absent field reads as None
+		return []core.Value{core.NewCarrier(core.TNone)} // absent field reads as None
 	}
-	ft := ValueType(fv)
-	if ft == nil || ft.ConformsTo(TFunction) {
+	ft := core.ValueType(fv)
+	if ft == nil || ft.ConformsTo(core.TFunction) {
 		return dyn
 	}
-	return []Value{NewCarrier(ft)}
+	return []core.Value{core.NewCarrier(ft)}
 }
 
-func getObjectHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func getObjectHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	key := args[0]
 	container := args[1]
-	if !IsConcrete(&container) {
+	if !core.IsConcrete(&container) {
 		return nil, r.BoruError("get_error", "get: cannot access property on type literal", "get")
 	}
-	k := getKey(key)
-	if m, err := AsMutableMap(container); err == nil {
+	k := core.GetKey(key)
+	if m, err := core.AsMutableMap(container); err == nil {
 		val, found := m.Get(k)
 		if !found {
-			return []Value{NewTypeLiteral(TNone)}, nil
+			return []core.Value{core.NewTypeLiteral(core.TNone)}, nil
 		}
-		return []Value{val}, nil
+		return []core.Value{val}, nil
 	}
-	if ri, err := AsResourceInstance(container); err == nil {
+	if ri, err := core.AsResourceInstance(container); err == nil {
 		val, ok := ri.GetField(k)
 		if !ok {
-			return []Value{NewTypeLiteral(TNone)}, nil
+			return []core.Value{core.NewTypeLiteral(core.TNone)}, nil
 		}
-		return []Value{val}, nil
+		return []core.Value{val}, nil
 	}
-	oi, _ := AsClassInstance(container)
+	oi, _ := core.AsClassInstance(container)
 	val, ok := oi.GetField(k)
 	if !ok {
-		return []Value{NewTypeLiteral(TNone)}, nil
+		return []core.Value{core.NewTypeLiteral(core.TNone)}, nil
 	}
-	return []Value{val}, nil
+	return []core.Value{val}, nil
 }
 
-func getNoneHandler(_ []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
-	return []Value{NewTypeLiteral(TNone)}, nil
+func getNoneHandler(_ []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
+	return []core.Value{core.NewTypeLiteral(core.TNone)}, nil
 }
 
 // ---- set Store handler ----
 
-func setStoreHandler(args []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
-	store, err := AsStore(args[2])
+func setStoreHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, reg *core.Registry) ([]core.Value, error) {
+	store, err := core.AsStore(args[2])
 	if err != nil {
 		return nil, fmt.Errorf("set: expected a Store, got %s", args[2].Parent().String())
 	}
 	key := storageKey(args[0])
 	// The kernel refuses a store written into itself, or into a store it
 	// holds (store_cycle): that error is the word's.
-	return nil, CowSet(store, key, args[1], reg)
+	return nil, core.CowSet(store, key, args[1], reg)
 }
 
-func setStoreReturnsFn(args []Value, r *Registry) []Value {
+func setStoreReturnsFn(args []core.Value, r *core.Registry) []core.Value {
 	// Store-identity typing (design/legacy/checker-precision-fronts.0.ignore §2
 	// stage 1): a SHAPED store carrier records the write in ITS OWN
 	// KeyTypes, so two stores' same-named keys no longer join. The flat
@@ -1678,12 +1645,12 @@ func setStoreReturnsFn(args []Value, r *Registry) []Value {
 
 // ---- get Store handler ----
 
-func getStoreHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	store, err := AsStore(args[1])
+func getStoreHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
+	store, err := core.AsStore(args[1])
 	if err != nil {
 		return nil, fmt.Errorf("get: expected a Store, got %s", args[1].Parent().String())
 	}
-	key := getKey(args[0])
+	key := core.GetKey(args[0])
 	val, ok := store.Get(key)
 	if !ok {
 		// `key_error` — the historical code the getr twin's comment names. It
@@ -1693,39 +1660,39 @@ func getStoreHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) (
 		// matched by any `case` arm, and the WORD is what a diagnostic names.
 		return nil, r.BoruError("key_error", fmt.Sprintf("unknown key: %s", key), "get")
 	}
-	return []Value{val}, nil
+	return []core.Value{val}, nil
 }
 
 // getrStoreHandler is the strict twin of getStoreHandler (NUR021): the
 // same lookup, with the miss raised as the accessor family's not_found
 // (getStoreHandler predates the family codes and keeps its historical
 // key_error).
-func getrStoreHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	store, err := AsStore(args[1])
+func getrStoreHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
+	store, err := core.AsStore(args[1])
 	if err != nil {
 		return nil, fmt.Errorf("getr: expected a Store, got %s", args[1].Parent().String())
 	}
-	key := getKey(args[0])
+	key := core.GetKey(args[0])
 	val, ok := store.Get(key)
 	if !ok {
 		return nil, r.BoruError("not_found", fmt.Sprintf("getr: key %q not found in store", key), "getr")
 	}
-	return []Value{val}, nil
+	return []core.Value{val}, nil
 }
 
-func getStoreReturnsFn(args []Value, r *Registry) []Value {
+func getStoreReturnsFn(args []core.Value, r *core.Registry) []core.Value {
 	// Store-identity typing: a SHAPED store answers a key it saw
 	// written through ITSELF (no cross-store join). A key the shape
 	// missed falls back to the flat map — today's optimism, unchanged
 	// (the prototype chain / another scope's layer may have written
 	// it).
 	if len(args) < 2 {
-		return []Value{NewDynamicCarrier(TAny)}
+		return []core.Value{core.NewDynamicCarrier(core.TAny)}
 	}
 	if r != nil {
 		if ss, ok := check.StoreShapeOf(args[1]); ok {
 			if v, hit := ss.LookupKey(storageKey(args[0])); hit {
-				return []Value{v}
+				return []core.Value{v}
 			}
 		}
 	}
@@ -1738,9 +1705,9 @@ func getStoreReturnsFn(args []Value, r *Registry) []Value {
 		// or Any catch-all. (design/legacy/dynamic-modality-report.10.ignore, escape
 		// hatch 1.) A key recorded by a prior `set` keeps its real, strict
 		// carrier.
-		return []Value{NewDynamicCarrier(TAny)}
+		return []core.Value{core.NewDynamicCarrier(core.TAny)}
 	}
-	return []Value{v}
+	return []core.Value{v}
 }
 
 // ---- context handler ----
@@ -1750,12 +1717,12 @@ func getStoreReturnsFn(args []Value, r *Registry) []Value {
 //
 // The context is a Store (Object/Store), allowing get/set to operate on it
 // directly and prototype chain resolution for nested scopes.
-func contextHandler(_ []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
+func contextHandler(_ []core.Value, _ map[string]core.Value, _ []core.Value, reg *core.Registry) ([]core.Value, error) {
 	store := reg.Contexts.Top()
 	if store == nil {
 		return nil, reg.BoruError("context_error", "context: no active context", "context")
 	}
-	return []Value{NewStoreValue(TStore, store)}, nil
+	return []core.Value{core.NewStoreValue(core.TStore, store)}, nil
 }
 
 // contextReturns is `context`'s check-mode twin: it returns the ABSTRACT
@@ -1766,15 +1733,15 @@ func contextHandler(_ []Value, _ map[string]Value, _ []Value, reg *Registry) ([]
 // site minting would be wrong — every `context` call in one scope
 // returns the SAME runtime store, so they must share ONE shape or a
 // set-then-get across two `context` calls would miss.
-func contextReturns(_ []Value, r *Registry) []Value {
+func contextReturns(_ []core.Value, r *core.Registry) []core.Value {
 	if r == nil {
-		return []Value{NewCarrier(TStore)}
+		return []core.Value{core.NewCarrier(core.TStore)}
 	}
 	top := r.Contexts.Top()
 	if top == nil {
-		return []Value{NewCarrier(TStore)}
+		return []core.Value{core.NewCarrier(core.TStore)}
 	}
-	return []Value{r.Check.ContextShape(top, r.Contexts.Depth())}
+	return []core.Value{r.Check.ContextShape(top, r.Contexts.Depth())}
 }
 
 // setFlexMapReturns is the FlexMap `set` check-mode twin: it records the
@@ -1783,23 +1750,23 @@ func contextReturns(_ []Value, r *Registry) []Value {
 // shape) and returns the RECEIVER carrier itself, mirroring the in-place
 // runtime contract (`set … f` leaves f, so the same shape flows on for
 // chaining). An unshaped receiver keeps the legacy fresh FlexMap carrier.
-func setFlexMapReturns(args []Value, r *Registry) []Value {
+func setFlexMapReturns(args []core.Value, r *core.Registry) []core.Value {
 	if len(args) == 3 {
-		d2CheckWrite(r, args[2], args[1], "set", args[0].Pos()) // flex {:T} write mirror
+		CheckTypedWrite(r, args[2], args[1], "set", args[0].Pos()) // flex {:T} write mirror
 	}
 	// len guard: the no-signature recovery can assume this sig with a
 	// short arg window (defensive — panic prevention).
 	if r != nil && len(args) >= 3 {
 		if ss, ok := check.StoreShapeOf(args[2]); ok {
 			ss.RecordKey(storageKey(args[0]), check.AdoptShapeValue(args[1], 1))
-			return []Value{args[2]}
+			return []core.Value{args[2]}
 		}
 	}
-	res := NewCarrier(TFlexMap)
+	res := core.NewCarrier(core.TFlexMap)
 	if len(args) == 3 {
-		res = d2RetainElem(res, args[2]) // chained/bound flex writes stay checked
+		res = RetainElem(res, args[2]) // chained/bound flex writes stay checked
 	}
-	return []Value{res}
+	return []core.Value{res}
 }
 
 // setListHandler is the List form of set: copy-returning, like Map —
@@ -1811,35 +1778,35 @@ func setFlexMapReturns(args []Value, r *Registry) []Value {
 // statically-known length is a guaranteed runtime index_out_of_range —
 // CheckListIndex flags it. The result model is the declared updated-copy
 // List either way (soundness: an unknown length or index stays silent).
-func setListIndexReturns(args []Value, r *Registry) []Value {
-	res := NewCarrier(TList)
+func setListIndexReturns(args []core.Value, r *core.Registry) []core.Value {
+	res := core.NewCarrier(core.TList)
 	if len(args) == 3 {
-		CheckListIndex(r, args[0], args[2], "set")
-		d2CheckWrite(r, args[2], args[1], "set", args[0].Pos()) // R2: [:T] write enforcement
-		res = d2TypedListResidual(args[2])
+		check.CheckListIndex(r, args[0], args[2], "set")
+		CheckTypedWrite(r, args[2], args[1], "set", args[0].Pos()) // R2: [:T] write enforcement
+		res = TypedListResidual(args[2])
 	}
-	return []Value{res}
+	return []core.Value{res}
 }
 
 // setMapTypedReturns is the check-mode mirror of setMapHandler's typed-container
 // write enforcement (R2): a non-conforming concrete write into a {:T} map is the
 // type_error the runtime raises. The residual is the declared updated-copy Map
 // (unchanged) — the receiver's tag drives the check, not the residual.
-func setMapTypedReturns(args []Value, r *Registry) []Value {
-	res := NewCarrier(TMap)
+func setMapTypedReturns(args []core.Value, r *core.Registry) []core.Value {
+	res := core.NewCarrier(core.TMap)
 	if len(args) == 3 {
-		d2CheckWrite(r, args[2], args[1], "set", args[0].Pos())
-		res = d2TypedMapResidual(args[2]) // typed carrier: chained writes + read narrowing
+		CheckTypedWrite(r, args[2], args[1], "set", args[0].Pos())
+		res = TypedMapResidual(args[2]) // typed carrier: chained writes + read narrowing
 	}
-	return []Value{res}
+	return []core.Value{res}
 }
 
-func setListHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func setListHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	_idx, err := args[0].AsConcreteInteger()
 	if err != nil {
 		return nil, r.BoruError("set_error", "set: expected a concrete Integer index", "set")
 	}
-	lst, err2 := RequireConcreteList(args[2], "set")
+	lst, err2 := core.RequireConcreteList(args[2], "set")
 	if err2 != nil {
 		return nil, err2
 	}
@@ -1851,7 +1818,7 @@ func setListHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([
 	}
 	// R2: a typed list ([:T]) enforces + recursively re-tags on write (see
 	// setMapHandler) and keeps the tag on the returned copy.
-	tagged, werr := d2AdoptTyped(r, args[2], args[1], "set")
+	tagged, werr := AdoptTyped(r, args[2], args[1], "set")
 	if werr != nil {
 		return nil, werr
 	}
@@ -1859,16 +1826,16 @@ func setListHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([
 	// setMapHandler.
 	val, aerr := core.AdoptIntoNode(tagged)
 	if aerr != nil {
-		return nil, copyRefusal(r, aerr, "set_error", "set")
+		return nil, CopyRefusal(r, aerr, "set_error", "set")
 	}
-	out := make([]Value, n)
+	out := make([]core.Value, n)
 	for i := 0; i < n; i++ {
 		out[i] = lst.Get(i)
 	}
 	out[idx] = val
-	res := NewList(out)
+	res := core.NewList(out)
 	if elem, ok := args[2].ElemConstraint(); ok {
 		res.SetElemConstraint(elem)
 	}
-	return []Value{res}, nil
+	return []core.Value{res}, nil
 }

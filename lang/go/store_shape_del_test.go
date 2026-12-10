@@ -1,6 +1,6 @@
 package lang
 
-// The `del` check-mode twins (native_storage.go delMapTypedReturns /
+// The `del` check-mode twins (pure/go/storage.go delMapTypedReturns /
 // delFlexMapReturns): a deleted flex key must stop narrowing. The shape
 // model is join-only monotone ("widen, never replace" —
 // store_shape.go::RecordKey), so del expresses forgetting as widening

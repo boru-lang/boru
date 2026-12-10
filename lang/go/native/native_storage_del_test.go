@@ -2,10 +2,11 @@ package native
 
 import "testing"
 
-// Coverage for `del` (native_storage.go): the Map copy-returning form,
-// the FlexMap in-place form, key skipping, elem-constraint retention,
-// and the reject arms of both handlers (driven directly with crafted
-// args, in the native_storage_seam9_test.go style).
+// `del` as a program of the whole language: the Map copy-returning
+// form, the FlexMap in-place form, a missing key, the atom-key form and
+// elem-constraint retention. `del` is pure's (pure/go/storage.go), and
+// the reject arms of its handlers are tested there
+// (pure/go/storage_arms_test.go).
 
 func TestDelMapCopyReturning(t *testing.T) {
 	// Present key: the copy lacks it, the receiver is untouched.
@@ -65,16 +66,4 @@ func TestDelFlexMapInPlace(t *testing.T) {
 	if got, _ := v.AsConcreteInteger(); got != 1 {
 		t.Fatalf("chained del size %d, want 1", got)
 	}
-}
-
-func TestDelContainerRejects(t *testing.T) {
-	r := w9Reg(t)
-
-	// delMapHandler: non-concrete map receiver.
-	_, err := delMapHandler([]Value{NewString("k"), NewTypeLiteral(TMap)}, nil, nil, r)
-	w9wantErr(t, err, "")
-
-	// delFlexMapHandler: non-FlexMap receiver.
-	_, err = delFlexMapHandler([]Value{NewString("k"), NewTypeLiteral(TFlexMap)}, nil, nil, r)
-	w9wantErr(t, err, "expected a FlexMap")
 }

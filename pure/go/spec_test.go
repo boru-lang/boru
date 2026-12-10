@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -15,6 +16,7 @@ import (
 
 // specFiles are the language corpus's files for the words these sets hold.
 var specFiles = []string{
+	"lang/spec/accessor.tsv",
 	"lang/spec/apply.tsv",
 	"lang/spec/arithmetic.tsv",
 	"lang/spec/as.tsv",
@@ -27,6 +29,8 @@ var specFiles = []string{
 	"lang/spec/compare-restrict.tsv",
 	"lang/spec/compare.tsv",
 	"lang/spec/edge-containers-1.tsv",
+	edgeWrites,
+	edgeReads,
 	"lang/spec/edge-containers-4.tsv",
 	"lang/spec/edge-dispatch-2.tsv",
 	"lang/spec/edge-errors-1.tsv",
@@ -46,6 +50,7 @@ var specFiles = []string{
 	"lang/spec/reach.tsv",
 	"lang/spec/record.tsv",
 	"lang/spec/scalar-micron-ops.tsv",
+	"lang/spec/storage.tsv",
 	"lang/spec/surface.tsv",
 	"lang/spec/unpack.tsv",
 	"lang/spec/user-types.tsv",
@@ -57,15 +62,30 @@ var specFiles = []string{
 }
 
 // sharedWords are the words these sets give some of their signatures, and
-// the language's other sets the rest, each with the corpus file of the
-// signatures these sets hold: slice over Bytes (the bytes words'), and get
-// and dot over an Error value (the error words'). convert is no longer
-// one: the bytes set holds its Bytes signatures and the type set the rest.
-var sharedWords = map[string]string{
-	"slice": "lang/spec/bytes.tsv",
-	"get":   "lang/spec/error.tsv",
-	"dot":   "lang/spec/error.tsv",
+// the language's other sets the rest, each with the corpus files of the
+// signatures these sets hold: slice over Bytes (the bytes words'); the
+// storage and accessor words over every receiver but a Micron, whose rows
+// are lang's (get and dot over an Error value are the error words'), in
+// their own files and in the containers' edge cases that use them. convert
+// is no longer one: the bytes set holds its Bytes signatures and the type
+// set the rest.
+var sharedWords = map[string][]string{
+	"slice": {"lang/spec/bytes.tsv"},
+	"get":   {"lang/spec/error.tsv", "lang/spec/storage.tsv", edgeWrites, edgeReads},
+	"dot":   {"lang/spec/error.tsv", "lang/spec/storage.tsv", edgeWrites, edgeReads},
+	"set":   {"lang/spec/storage.tsv", edgeWrites, edgeReads},
+	"del":   {"lang/spec/storage.tsv", edgeWrites},
+	"getr":  {"lang/spec/accessor.tsv", edgeReads},
+	"dotr":  {"lang/spec/accessor.tsv", edgeReads},
+	"has":   {"lang/spec/accessor.tsv", edgeWrites},
 }
+
+// edgeWrites and edgeReads are the corpus's edge cases of writing to
+// containers and of reading from them.
+const (
+	edgeWrites = "lang/spec/edge-containers-2.tsv"
+	edgeReads  = "lang/spec/edge-containers-3.tsv"
+)
 
 // The sets pass their own spec rows: each row of the corpus files above
 // runs on a registry with these sets and nothing else, and is read as
@@ -330,9 +350,9 @@ func sharedElsewhere(err error, file string) bool {
 	if !errors.As(err, &be) || be.Code != "signature_error" {
 		return false
 	}
-	for w, ownFile := range sharedWords {
+	for w, ownFiles := range sharedWords {
 		if be.Detail == core.NoMatchDetail(w) {
-			return file != ownFile
+			return !slices.Contains(ownFiles, file)
 		}
 	}
 	return false

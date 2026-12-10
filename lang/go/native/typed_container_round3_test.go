@@ -145,7 +145,8 @@ func TestInjectPreservesTagWriteReject(t *testing.T) {
 		t.Fatalf("inject: %v", err)
 	}
 	tagged := out[0]
-	if _, werr := setMapHandler([]Value{NewString("a"), NewString("bad"), tagged}, nil, nil, r); werr == nil ||
+	setMap := pureSig(t, "set", TString, TAny, TMap).Impl.(*GoImpl).Handler
+	if _, werr := setMap([]Value{NewString("a"), NewString("bad"), tagged}, nil, nil, r); werr == nil ||
 		!strings.Contains(werr.Error(), "does not conform to element type Integer") {
 		t.Errorf("write into inject result should reject: got %v", werr)
 	}
@@ -155,7 +156,7 @@ func TestInjectPreservesTagWriteReject(t *testing.T) {
 	if uerr != nil {
 		t.Fatalf("untyped inject: %v", uerr)
 	}
-	if _, werr := setMapHandler([]Value{NewString("a"), NewString("ok"), uout[0]}, nil, nil, ur); werr != nil {
+	if _, werr := setMap([]Value{NewString("a"), NewString("ok"), uout[0]}, nil, nil, ur); werr != nil {
 		t.Errorf("write into untyped inject result should succeed: %v", werr)
 	}
 }

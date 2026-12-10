@@ -81,14 +81,4 @@ func TestReturnsFnsWithoutARegistry(t *testing.T) {
 	if out := patrunNewReturns(nil, nil); len(out) != 1 || !out[0].Carrier() || !out[0].Parent().Equal(TPatrun) {
 		t.Fatalf("patrunNewReturns(nil) = %v, want a Patrun carrier", out)
 	}
-	if out := contextReturns(nil, nil); len(out) != 1 || !out[0].Carrier() || !out[0].Parent().Equal(TStore) {
-		t.Fatalf("contextReturns(nil) = %v, want a Store carrier", out)
-	}
-	if out := delFlexMapReturns(nil, nil); len(out) != 1 || !out[0].Carrier() || !out[0].Parent().Equal(TFlexMap) {
-		t.Fatalf("delFlexMapReturns(nil) = %v, want a FlexMap carrier", out)
-	}
-	r := w9Reg(t)
-	if out := delFlexMapReturns([]Value{NewString("a"), NewCarrier(TFlexMap)}, r); len(out) != 1 || !out[0].Parent().Equal(TFlexMap) {
-		t.Fatalf("delFlexMapReturns over an unshaped receiver = %v, want a fresh FlexMap carrier", out)
-	}
 }

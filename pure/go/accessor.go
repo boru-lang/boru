@@ -1,6 +1,8 @@
-package native
+package pure
 
 import (
+	check "github.com/boru-lang/boru/check/go"
+
 	"fmt"
 
 	core "github.com/boru-lang/boru/core/go"
@@ -19,7 +21,7 @@ import (
 //	{a:1} b getr       → ERROR (key not found)
 //	none a getr        → ERROR (parent is none)
 //	[10,20] 5 getr     → ERROR (index out of bounds)
-var accessorNatives = []NativeFunc{
+var accessorNatives = []core.NativeFunc{
 	{
 		Name: "getr",
 		// getr EVALUATES its key (the strict sibling of `get`); the
@@ -57,43 +59,38 @@ var accessorNatives = []NativeFunc{
 		// still match an EVALUATED Atom key.
 		Name: "has",
 
-		Signatures: []Signature{
+		Signatures: []core.Signature{
 			// [Key | Node] — Map, List, Options, record-shape
-			{Args: []*Type{TAtom, TNode}, BarrierPos: 1, Impl: Go(hasNodeHandler), Returns: []*Type{TBoolean}},
-			{Args: []*Type{TString, TNode}, BarrierPos: 1, Impl: Go(hasNodeHandler), Returns: []*Type{TBoolean}},
-			{Args: []*Type{TInteger, TNode}, BarrierPos: 1, Impl: Go(hasNodeHandler), Returns: []*Type{TBoolean}},
+			{Args: []*core.Type{core.TAtom, core.TNode}, BarrierPos: 1, Impl: core.Go(hasNodeHandler), Returns: []*core.Type{core.TBoolean}},
+			{Args: []*core.Type{core.TString, core.TNode}, BarrierPos: 1, Impl: core.Go(hasNodeHandler), Returns: []*core.Type{core.TBoolean}},
+			{Args: []*core.Type{core.TInteger, core.TNode}, BarrierPos: 1, Impl: core.Go(hasNodeHandler), Returns: []*core.Type{core.TBoolean}},
 			// [Key | Class instance]
-			{Args: []*Type{TAtom, TClass}, BarrierPos: 1, Impl: Go(hasObjectHandler), Returns: []*Type{TBoolean}},
-			{Args: []*Type{TString, TClass}, BarrierPos: 1, Impl: Go(hasObjectHandler), Returns: []*Type{TBoolean}},
-			{Args: []*Type{TAtom, TResource}, BarrierPos: 1, Impl: Go(hasObjectHandler), Returns: []*Type{TBoolean}},
-			{Args: []*Type{TString, TResource}, BarrierPos: 1, Impl: Go(hasObjectHandler), Returns: []*Type{TBoolean}},
+			{Args: []*core.Type{core.TAtom, core.TClass}, BarrierPos: 1, Impl: core.Go(hasObjectHandler), Returns: []*core.Type{core.TBoolean}},
+			{Args: []*core.Type{core.TString, core.TClass}, BarrierPos: 1, Impl: core.Go(hasObjectHandler), Returns: []*core.Type{core.TBoolean}},
+			{Args: []*core.Type{core.TAtom, core.TResource}, BarrierPos: 1, Impl: core.Go(hasObjectHandler), Returns: []*core.Type{core.TBoolean}},
+			{Args: []*core.Type{core.TString, core.TResource}, BarrierPos: 1, Impl: core.Go(hasObjectHandler), Returns: []*core.Type{core.TBoolean}},
 			// [Key | Store]
-			{Args: []*Type{TAtom, TStore}, BarrierPos: 1, Impl: Go(hasStoreHandler), Returns: []*Type{TBoolean}},
-			{Args: []*Type{TString, TStore}, BarrierPos: 1, Impl: Go(hasStoreHandler), Returns: []*Type{TBoolean}},
-			// [Key | Micron] — property presence, including the
-			// derived properties (address/href/parts/abs) and the
-			// optional Urlon fields (an absent port answers false).
-			{Args: []*Type{TAtom, TMicron}, BarrierPos: 1, Impl: Go(hasMicronHandler), Returns: []*Type{TBoolean}},
-			{Args: []*Type{TString, TMicron}, BarrierPos: 1, Impl: Go(hasMicronHandler), Returns: []*Type{TBoolean}},
+			{Args: []*core.Type{core.TAtom, core.TStore}, BarrierPos: 1, Impl: core.Go(hasStoreHandler), Returns: []*core.Type{core.TBoolean}},
+			{Args: []*core.Type{core.TString, core.TStore}, BarrierPos: 1, Impl: core.Go(hasStoreHandler), Returns: []*core.Type{core.TBoolean}},
 			// [Key | Node/Xml] — the three well-known fields (tag / attr
 			// / cren) are BOUND on every Xml element, so `has` agrees
 			// with what dot/get can read (NUR021: it used to answer
 			// false for a field `dot` successfully returned); any other
 			// key answers false. Wins over [Key | Node] by specificity.
-			{Args: []*Type{TAtom, TXml}, BarrierPos: 1, Impl: Go(hasXmlHandler), Returns: []*Type{TBoolean}},
-			{Args: []*Type{TString, TXml}, BarrierPos: 1, Impl: Go(hasXmlHandler), Returns: []*Type{TBoolean}},
+			{Args: []*core.Type{core.TAtom, core.TXml}, BarrierPos: 1, Impl: core.Go(hasXmlHandler), Returns: []*core.Type{core.TBoolean}},
+			{Args: []*core.Type{core.TString, core.TXml}, BarrierPos: 1, Impl: core.Go(hasXmlHandler), Returns: []*core.Type{core.TBoolean}},
 			// [Key | Module] — presence over the same descriptor lookup
 			// get/getr read (NUR021). A module NAMESPACE is a plain Map
 			// (facet-carrying), so it takes the [Key | Node] rows above;
 			// hasNodeHandler answers the $name/$module synthetics there.
-			{Args: []*Type{TAtom, TModuleInst}, BarrierPos: 1, Impl: Go(hasModuleInstHandler), Returns: []*Type{TBoolean}},
-			{Args: []*Type{TString, TModuleInst}, BarrierPos: 1, Impl: Go(hasModuleInstHandler), Returns: []*Type{TBoolean}},
+			{Args: []*core.Type{core.TAtom, core.TModule}, BarrierPos: 1, Impl: core.Go(hasModuleInstHandler), Returns: []*core.Type{core.TBoolean}},
+			{Args: []*core.Type{core.TString, core.TModule}, BarrierPos: 1, Impl: core.Go(hasModuleInstHandler), Returns: []*core.Type{core.TBoolean}},
 			// [Key | None] — total: an absent parent answers false.
 			// The Atom overload takes an EVALUATED atom key (`none has
 			// a/q`, `(m get sub) has k/q`) — aligned with get/getr
 			// since the 2026-08-21 get-parity ruling.
-			{Args: []*Type{TAtom, TNone}, BarrierPos: 1, Impl: Go(hasNoneHandler), Returns: []*Type{TBoolean}},
-			{Args: []*Type{TAny, TNone}, BarrierPos: 1, Impl: Go(hasNoneHandler), Returns: []*Type{TBoolean}},
+			{Args: []*core.Type{core.TAtom, core.TNone}, BarrierPos: 1, Impl: core.Go(hasNoneHandler), Returns: []*core.Type{core.TBoolean}},
+			{Args: []*core.Type{core.TAny, core.TNone}, BarrierPos: 1, Impl: core.Go(hasNoneHandler), Returns: []*core.Type{core.TBoolean}},
 		},
 	},
 }
@@ -103,48 +100,43 @@ var accessorNatives = []NativeFunc{
 // literal field — the `!.` sugar); `getr` uses the stripQuoteArgs variant
 // (same overloads, QuoteArgs cleared: an evaluated Atom key still matches; a
 // bare WORD is evaluated). One source keeps the two words from drifting.
-func accessorGetrSignatures() []Signature {
-	return []Signature{
+func accessorGetrSignatures() []core.Signature {
+	return []core.Signature{
 		// [Key | Node] — key forward, container from stack
 		// Field type narrows exactly as get's twin does (getNodeReturns);
 		// the strict-read difference is the miss behaviour (raise vs none),
 		// so a statically-provable miss over a concrete container is
 		// flagged at check time (getrNodeReturns).
-		{Args: []*Type{TAtom, TNode}, QuoteArgs: map[int]bool{0: true}, BarrierPos: 1, Impl: Go(getrMapHandler), ReturnsFn: getrNodeReturns},
-		{Args: []*Type{TString, TNode}, BarrierPos: 1, Impl: Go(getrMapHandler), ReturnsFn: getrNodeReturns},
-		{Args: []*Type{TInteger, TNode}, BarrierPos: 1, Impl: Go(getrMapHandler), ReturnsFn: returnsGetrIndexChecked},
+		{Args: []*core.Type{core.TAtom, core.TNode}, QuoteArgs: map[int]bool{0: true}, BarrierPos: 1, Impl: core.Go(getrMapHandler), ReturnsFn: getrNodeReturns},
+		{Args: []*core.Type{core.TString, core.TNode}, BarrierPos: 1, Impl: core.Go(getrMapHandler), ReturnsFn: getrNodeReturns},
+		{Args: []*core.Type{core.TInteger, core.TNode}, BarrierPos: 1, Impl: core.Go(getrMapHandler), ReturnsFn: returnsGetrIndexChecked},
 		// [Key | Class instance] — strict field read (mirrors get's TClass
 		// sigs; getrObjectHandler resolves the flat instance via
 		// AsClassInstance and raises on a missing field). Field type
 		// narrows from the schema via getObjectReturns, as get does; a
 		// concrete key provably outside the CLOSED class schema is a
 		// guaranteed runtime not_found, flagged by the getr wrapper.
-		{Args: []*Type{TAtom, TClass}, QuoteArgs: map[int]bool{0: true}, BarrierPos: 1, Impl: Go(getrObjectHandler), ReturnsFn: getrObjectReturns},
-		{Args: []*Type{TString, TClass}, BarrierPos: 1, Impl: Go(getrObjectHandler), ReturnsFn: getrObjectReturns},
-		{Args: []*Type{TAtom, TResource}, QuoteArgs: map[int]bool{0: true}, BarrierPos: 1, Impl: Go(getrObjectHandler), Returns: []*Type{TAny}},
-		{Args: []*Type{TString, TResource}, BarrierPos: 1, Impl: Go(getrObjectHandler), Returns: []*Type{TAny}},
+		{Args: []*core.Type{core.TAtom, core.TClass}, QuoteArgs: map[int]bool{0: true}, BarrierPos: 1, Impl: core.Go(getrObjectHandler), ReturnsFn: getrObjectReturns},
+		{Args: []*core.Type{core.TString, core.TClass}, BarrierPos: 1, Impl: core.Go(getrObjectHandler), ReturnsFn: getrObjectReturns},
+		{Args: []*core.Type{core.TAtom, core.TResource}, QuoteArgs: map[int]bool{0: true}, BarrierPos: 1, Impl: core.Go(getrObjectHandler), Returns: []*core.Type{core.TAny}},
+		{Args: []*core.Type{core.TString, core.TResource}, BarrierPos: 1, Impl: core.Go(getrObjectHandler), Returns: []*core.Type{core.TAny}},
 		// [Key | Module] — descriptor fields. A module NAMESPACE is a
 		// plain Map (facet-carrying) and takes the [Key | Node] rows
 		// above; getrMapHandler answers its synthetics and raises the
 		// module-flavored miss there.
-		{Args: []*Type{TAtom, TModuleInst}, QuoteArgs: map[int]bool{0: true}, BarrierPos: 1, Impl: Go(getrModuleInstHandler), ReturnsFn: moduleInstGetReturns},
-		{Args: []*Type{TString, TModuleInst}, BarrierPos: 1, Impl: Go(getrModuleInstHandler), ReturnsFn: moduleInstGetReturns},
-		// [Key | Micron] — strict structured-scalar property read
-		// (mirrors get's TMicron sigs; a miss raises not_found instead
-		// of reading none).
-		{Args: []*Type{TAtom, TMicron}, QuoteArgs: map[int]bool{0: true}, BarrierPos: 1, Impl: Go(getrMicronHandler), ReturnsFn: getrMicronReturns},
-		{Args: []*Type{TString, TMicron}, BarrierPos: 1, Impl: Go(getrMicronHandler), ReturnsFn: getrMicronReturns},
+		{Args: []*core.Type{core.TAtom, core.TModule}, QuoteArgs: map[int]bool{0: true}, BarrierPos: 1, Impl: core.Go(getrModuleInstHandler), ReturnsFn: moduleInstGetReturns},
+		{Args: []*core.Type{core.TString, core.TModule}, BarrierPos: 1, Impl: core.Go(getrModuleInstHandler), ReturnsFn: moduleInstGetReturns},
 		// [Key | Store] — strict store read (NUR021: mirrors get's TStore
 		// sigs; the miss raises the family's not_found).
-		{Args: []*Type{TAtom, TStore}, QuoteArgs: map[int]bool{0: true}, BarrierPos: 1, Impl: Go(getrStoreHandler), ReturnsFn: getStoreReturnsFn},
-		{Args: []*Type{TString, TStore}, BarrierPos: 1, Impl: Go(getrStoreHandler), ReturnsFn: getStoreReturnsFn},
+		{Args: []*core.Type{core.TAtom, core.TStore}, QuoteArgs: map[int]bool{0: true}, BarrierPos: 1, Impl: core.Go(getrStoreHandler), ReturnsFn: getStoreReturnsFn},
+		{Args: []*core.Type{core.TString, core.TStore}, BarrierPos: 1, Impl: core.Go(getrStoreHandler), ReturnsFn: getStoreReturnsFn},
 		// [Key | Node/Xml] — strict well-known-field read (NUR021: mirrors
 		// get's TXml sigs; wins over the [Key | Node] rows by specificity
 		// exactly as get's do, so `x!.tag` reads and an unknown field
 		// raises not_found, mirrored statically by getrXmlReturns).
 		// Covers FlexXml via conformance.
-		{Args: []*Type{TAtom, TXml}, QuoteArgs: map[int]bool{0: true}, BarrierPos: 1, Impl: Go(getrXmlHandler), ReturnsFn: getrXmlReturns},
-		{Args: []*Type{TString, TXml}, BarrierPos: 1, Impl: Go(getrXmlHandler), ReturnsFn: getrXmlReturns},
+		{Args: []*core.Type{core.TAtom, core.TXml}, QuoteArgs: map[int]bool{0: true}, BarrierPos: 1, Impl: core.Go(getrXmlHandler), ReturnsFn: getrXmlReturns},
+		{Args: []*core.Type{core.TString, core.TXml}, BarrierPos: 1, Impl: core.Go(getrXmlHandler), ReturnsFn: getrXmlReturns},
 		// [Key | None]
 		// Always raises not_found — never produces a value; a receiver the
 		// checker KNOWS is None (a literal, a strict None carrier from a
@@ -152,88 +144,88 @@ func accessorGetrSignatures() []Signature {
 		// The atom row quotes a bare-word key as every other receiver's
 		// does (NUR198's strict twin: `m.b!.c` raises the family's
 		// not_found, not `undefined word: c`).
-		{Args: []*Type{TAtom, TNone}, QuoteArgs: map[int]bool{0: true}, BarrierPos: 1, Impl: Go(getrNoneHandler), ReturnsFn: getrNoneReturns},
-		{Args: []*Type{TAny, TNone}, BarrierPos: 1, Impl: Go(getrNoneHandler), ReturnsFn: getrNoneReturns},
+		{Args: []*core.Type{core.TAtom, core.TNone}, QuoteArgs: map[int]bool{0: true}, BarrierPos: 1, Impl: core.Go(getrNoneHandler), ReturnsFn: getrNoneReturns},
+		{Args: []*core.Type{core.TAny, core.TNone}, BarrierPos: 1, Impl: core.Go(getrNoneHandler), ReturnsFn: getrNoneReturns},
 	}
 }
 
 // ---- has handlers (the get lookups, returning presence as Boolean) ----
 
-func hasNodeHandler(args []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
+func hasNodeHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
 	key := args[0]
 	container := args[1]
-	if !IsConcrete(&container) {
-		return []Value{NewBoolean(false)}, nil
+	if !core.IsConcrete(&container) {
+		return []core.Value{core.NewBoolean(false)}, nil
 	}
-	if key.Parent().ConformsTo(TInteger) {
-		idx, _ := AsInteger(key)
-		if list, _ := AsList(container); !list.IsNil() && container.Parent().ConformsTo(TList) {
+	if key.Parent().ConformsTo(core.TInteger) {
+		idx, _ := core.AsInteger(key)
+		if list, _ := core.AsList(container); !list.IsNil() && container.Parent().ConformsTo(core.TList) {
 			i := int(idx)
-			return []Value{NewBoolean(i >= 0 && i < list.Len())}, nil
+			return []core.Value{core.NewBoolean(i >= 0 && i < list.Len())}, nil
 		}
 		// Fall through to map lookup with stringified key (get parity).
 	}
-	k := getKey(key)
+	k := core.GetKey(key)
 	// A module namespace additionally answers its facet synthetics —
 	// presence agrees with what get/getr can read (NUR021).
 	if _, ok := moduleNSGetSynthetic(container, k); ok {
-		return []Value{NewBoolean(true)}, nil
+		return []core.Value{core.NewBoolean(true)}, nil
 	}
-	if m, _ := AsMap(container); m != nil {
+	if m, _ := core.AsMap(container); m != nil {
 		_, ok := m.Get(k)
-		return []Value{NewBoolean(ok)}, nil
+		return []core.Value{core.NewBoolean(ok)}, nil
 	}
-	return []Value{NewBoolean(false)}, nil
+	return []core.Value{core.NewBoolean(false)}, nil
 }
 
-func hasObjectHandler(args []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
+func hasObjectHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
 	container := args[1]
-	if !IsConcrete(&container) {
-		return []Value{NewBoolean(false)}, nil
+	if !core.IsConcrete(&container) {
+		return []core.Value{core.NewBoolean(false)}, nil
 	}
-	k := getKey(args[0])
-	if m, err := AsMutableMap(container); err == nil {
+	k := core.GetKey(args[0])
+	if m, err := core.AsMutableMap(container); err == nil {
 		_, found := m.Get(k)
-		return []Value{NewBoolean(found)}, nil
+		return []core.Value{core.NewBoolean(found)}, nil
 	}
-	if ri, err := AsResourceInstance(container); err == nil {
+	if ri, err := core.AsResourceInstance(container); err == nil {
 		_, ok := ri.GetField(k)
-		return []Value{NewBoolean(ok)}, nil
+		return []core.Value{core.NewBoolean(ok)}, nil
 	}
-	oi, err := AsClassInstance(container)
+	oi, err := core.AsClassInstance(container)
 	if err != nil {
-		return []Value{NewBoolean(false)}, nil
+		return []core.Value{core.NewBoolean(false)}, nil
 	}
 	_, ok := oi.GetField(k)
-	return []Value{NewBoolean(ok)}, nil
+	return []core.Value{core.NewBoolean(ok)}, nil
 }
 
-func hasStoreHandler(args []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
-	store, err := AsStore(args[1])
+func hasStoreHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
+	store, err := core.AsStore(args[1])
 	if err != nil {
-		return []Value{NewBoolean(false)}, nil
+		return []core.Value{core.NewBoolean(false)}, nil
 	}
-	_, ok := store.Get(getKey(args[0]))
-	return []Value{NewBoolean(ok)}, nil
+	_, ok := store.Get(core.GetKey(args[0]))
+	return []core.Value{core.NewBoolean(ok)}, nil
 }
 
-func hasNoneHandler(_ []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
-	return []Value{NewBoolean(false)}, nil
+func hasNoneHandler(_ []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
+	return []core.Value{core.NewBoolean(false)}, nil
 }
 
 // hasXmlHandler answers presence for the Xml well-known fields: tag /
 // attr / cren are bound on every Xml element (they are exactly what
 // dot/get/getr can read), anything else is false. Total — a type
 // literal or non-Xml payload answers false.
-func hasXmlHandler(args []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
-	if _, _, _, ok := XmlParts(args[1]); !ok {
-		return []Value{NewBoolean(false)}, nil
+func hasXmlHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
+	if _, _, _, ok := core.XmlParts(args[1]); !ok {
+		return []core.Value{core.NewBoolean(false)}, nil
 	}
-	switch getKey(args[0]) {
+	switch core.GetKey(args[0]) {
 	case "tag", "attr", "cren":
-		return []Value{NewBoolean(true)}, nil
+		return []core.Value{core.NewBoolean(true)}, nil
 	}
-	return []Value{NewBoolean(false)}, nil
+	return []core.Value{core.NewBoolean(false)}, nil
 }
 
 // hasModuleInstHandler answers presence over the SAME lookup the
@@ -241,12 +233,12 @@ func hasXmlHandler(args []Value, _ map[string]Value, _ []Value, _ *Registry) ([]
 // what is bound. Total — a type literal answers false where the getters
 // raise. (Module NAMESPACE presence — export fields + synthetics — rides
 // the plain-map hasNodeHandler above.)
-func hasModuleInstHandler(args []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
-	if !IsConcrete(&args[1]) {
-		return []Value{NewBoolean(false)}, nil
+func hasModuleInstHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
+	if !core.IsConcrete(&args[1]) {
+		return []core.Value{core.NewBoolean(false)}, nil
 	}
-	_, ok := moduleGet(args[1], getKey(args[0]))
-	return []Value{NewBoolean(ok)}, nil
+	_, ok := moduleGet(args[1], core.GetKey(args[0]))
+	return []core.Value{core.NewBoolean(ok)}, nil
 }
 
 // returnsGetrIndexChecked is the check-mode ReturnsFn for the
@@ -255,12 +247,12 @@ func hasModuleInstHandler(args []Value, _ map[string]Value, _ []Value, _ *Regist
 // the container's element-type carrier. `getr` errors at runtime on an
 // out-of-bounds list index, so a provably out-of-range literal —
 // `[10 20] 5 getr` — is flagged at `boru check`.
-func returnsGetrIndexChecked(args []Value, r *Registry) []Value {
+func returnsGetrIndexChecked(args []core.Value, r *core.Registry) []core.Value {
 	if len(args) >= 2 {
-		CheckListIndex(r, args[0], args[1], "getr")
-		return ReturnsListElemAt(1)(args, r)
+		check.CheckListIndex(r, args[0], args[1], "getr")
+		return check.ReturnsListElemAt(1)(args, r)
 	}
-	return []Value{NewCarrier(TAny)}
+	return []core.Value{core.NewCarrier(core.TAny)}
 }
 
 // getrXmlReturns is the Xml twin of getrNodeReturns' strict-read
@@ -277,22 +269,22 @@ func returnsGetrIndexChecked(args []Value, r *Registry) []Value {
 // the handler's fixed result shapes (tag → String, attr → Map, cren →
 // List); a computed key keeps the gradual dynamic(Any) the
 // declared-Any sig produced before this mirror.
-func getrXmlReturns(args []Value, r *Registry) []Value {
-	dyn := []Value{NewDynamicCarrier(TAny)}
-	if len(args) != 2 || !IsConcrete(&args[0]) {
+func getrXmlReturns(args []core.Value, r *core.Registry) []core.Value {
+	dyn := []core.Value{core.NewDynamicCarrier(core.TAny)}
+	if len(args) != 2 || !core.IsConcrete(&args[0]) {
 		return dyn
 	}
-	switch k := getKey(args[0]); k {
+	switch k := core.GetKey(args[0]); k {
 	case "tag":
-		return []Value{NewCarrier(TString)}
+		return []core.Value{core.NewCarrier(core.TString)}
 	case "attr":
-		return []Value{NewCarrier(TMap)}
+		return []core.Value{core.NewCarrier(core.TMap)}
 	case "cren":
-		return []Value{NewCarrier(TList)}
+		return []core.Value{core.NewCarrier(core.TList)}
 	default:
 		// A bare `Xml` type literal in the value slot would signature-
 		// error at runtime, not not_found — exclude it from the claim.
-		if r != nil && r.Check.IsActive() && !IsBareTypeNode(&args[1]) {
+		if r != nil && r.Check.IsActive() && !core.IsBareTypeNode(&args[1]) {
 			core.CheckAddUniqueDiagnostic(r, "not_found",
 				fmt.Sprintf("getr: Xml has no field %q (tag / attr / cren)", k), "getr", args[0].Pos())
 		}
@@ -301,15 +293,16 @@ func getrXmlReturns(args []Value, r *Registry) []Value {
 }
 
 // getrNodeReturns is getNodeReturns plus the strict-read static-miss
-// contract (the map/list twin of getrMicronReturns): getr means REQUIRED,
-// so a miss the checker can prove — a concrete key absent from a concrete
-// map, or a concrete list read with a non-integer key — is a guaranteed
-// runtime error, flagged with the byte-identical getrMapHandler text. The
-// miss is re-proved against the container directly (never inferred from
-// the None carrier getNodeReturns returns) because a PRESENT key whose
-// stored value is `none` produces the same carrier shape and succeeds at
-// runtime. Everything non-concrete keeps getNodeReturns' gradual result.
-func getrNodeReturns(args []Value, r *Registry) []Value {
+// contract (the map/list twin of lang's getrMicronReturns): getr means
+// REQUIRED, so a miss the checker can prove — a concrete key absent from a
+// concrete map, or a concrete list read with a non-integer key — is a
+// guaranteed runtime error, flagged with the byte-identical getrMapHandler
+// text. The miss is re-proved against the container directly (never
+// inferred from the None carrier getNodeReturns returns) because a PRESENT
+// key whose stored value is `none` produces the same carrier shape and
+// succeeds at runtime. Everything non-concrete keeps getNodeReturns'
+// gradual result.
+func getrNodeReturns(args []core.Value, r *core.Registry) []core.Value {
 	// A module NAMESPACE receiver (facet map) takes its own strict-read
 	// model — raw export resolution, and a not_found TRAP for a provably
 	// missing export — instead of the mutable-map miss diagnostic below.
@@ -318,19 +311,19 @@ func getrNodeReturns(args []Value, r *Registry) []Value {
 	}
 	out := getNodeReturns(args, r)
 	if r == nil || !r.Check.IsActive() || len(args) != 2 ||
-		!IsConcrete(&args[0]) || !IsConcrete(&args[1]) {
+		!core.IsConcrete(&args[0]) || !core.IsConcrete(&args[1]) {
 		return out
 	}
 	key, container := args[0], args[1]
-	if container.Parent().ConformsTo(TList) && !key.Parent().ConformsTo(TInteger) {
+	if container.Parent().ConformsTo(core.TList) && !key.Parent().ConformsTo(core.TInteger) {
 		core.CheckAddUniqueDiagnostic(r, "getr_error",
 			fmt.Sprintf("getr: expected a map, got %s", container.Parent().String()), "getr", key.Pos())
 		return out
 	}
-	if m, err := AsMap(container); err == nil && m != nil && container.Parent().ConformsTo(TMap) {
-		if _, ok := m.Get(getKey(key)); !ok {
+	if m, err := core.AsMap(container); err == nil && m != nil && container.Parent().ConformsTo(core.TMap) {
+		if _, ok := m.Get(core.GetKey(key)); !ok {
 			core.CheckAddUniqueDiagnostic(r, "not_found",
-				fmt.Sprintf("getr: key %q not found in map", getKey(key)), "getr", key.Pos())
+				fmt.Sprintf("getr: key %q not found in map", core.GetKey(key)), "getr", key.Pos())
 		}
 	}
 	return out
@@ -343,23 +336,23 @@ func getrNodeReturns(args []Value, r *Registry) []Value {
 // not_found, flagged with getrObjectHandler's text. An unresolvable
 // schema, a computed key, and every present field keep getObjectReturns'
 // result unchanged.
-func getrObjectReturns(args []Value, r *Registry) []Value {
+func getrObjectReturns(args []core.Value, r *core.Registry) []core.Value {
 	out := getObjectReturns(args, r)
 	if r == nil || !r.Check.IsActive() || len(args) != 2 ||
-		!IsConcrete(&args[0]) || args[1].Parent() == nil {
+		!core.IsConcrete(&args[0]) || args[1].Parent() == nil {
 		return out
 	}
 	body, ok := r.TopTypeBody(args[1].Parent().Leaf())
 	if !ok {
 		return out
 	}
-	info, oerr := AsClassType(body)
+	info, oerr := core.AsClassType(body)
 	if oerr != nil {
 		return out
 	}
-	if _, ok := info.AllFields().Get(getKey(args[0])); !ok {
+	if _, ok := info.AllFields().Get(core.GetKey(args[0])); !ok {
 		core.CheckAddUniqueDiagnostic(r, "not_found",
-			fmt.Sprintf("getr: field %q not found in object", getKey(args[0])), "getr", args[0].Pos())
+			fmt.Sprintf("getr: field %q not found in object", core.GetKey(args[0])), "getr", args[0].Pos())
 	}
 	return out
 }
@@ -370,13 +363,13 @@ func getrObjectReturns(args []Value, r *Registry) []Value {
 // lenient read — flags the same not_found. A DYNAMIC None (an optimistic
 // maybe-miss) stays silent; the residual model stays empty either way
 // (the sig never produces a value).
-func getrNoneReturns(args []Value, r *Registry) []Value {
+func getrNoneReturns(args []core.Value, r *core.Registry) []core.Value {
 	if r != nil && r.Check.IsActive() && len(args) == 2 &&
-		core.IsNoneShape(args[1]) && !IsDynamic(&args[1]) {
+		core.IsNoneShape(args[1]) && !core.IsDynamic(&args[1]) {
 		core.CheckAddUniqueDiagnostic(r, "not_found",
 			"getr: parent is None — nothing to read a key from", "getr", args[0].Pos())
 	}
-	return []Value{}
+	return []core.Value{}
 }
 
 // notFoundKeyError builds the strict-read not_found error with a
@@ -384,14 +377,14 @@ func getrNoneReturns(args []Value, r *Registry) []Value {
 // diagnostics phase-4 hook: a typo'd key suggests its neighbours) and
 // the key's source position, so the report points at the offending
 // access.
-func notFoundKeyError(r *Registry, detail, key string, keyPos core.SrcPos, keys []string) error {
+func notFoundKeyError(r *core.Registry, detail, key string, keyPos core.SrcPos, keys []string) error {
 	return buildNotFoundKeyError(r, detail, key, keyPos, keys)
 }
 
 // buildNotFoundKeyError is the shared not_found builder both the runtime
 // handlers and the compile-time trap use, so the strict-read miss error
 // is byte-identical across engines.
-func buildNotFoundKeyError(r *Registry, detail, key string, keyPos core.SrcPos, keys []string) *core.BoruError {
+func buildNotFoundKeyError(r *core.Registry, detail, key string, keyPos core.SrcPos, keys []string) *core.BoruError {
 	ae := core.MakeBoruErrorAt("not_found", detail, "getr", srcOf(r), "", keyPos)
 	if s := core.DidYouMean(key, keys); s != "" {
 		ae.Suggestions = append(ae.Suggestions, core.DiagSuggestion{Message: s})
@@ -400,23 +393,23 @@ func buildNotFoundKeyError(r *Registry, detail, key string, keyPos core.SrcPos, 
 }
 
 // srcOf returns the registry's source text (for error excerpts), or "".
-func srcOf(r *Registry) string {
+func srcOf(r *core.Registry) string {
 	if r == nil {
 		return ""
 	}
 	return r.Source
 }
 
-func getrMapHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func getrMapHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	key := args[0]
 	container := args[1]
-	if !IsConcrete(&container) {
+	if !core.IsConcrete(&container) {
 		return nil, r.BoruError("getr_error", "getr: cannot access property on type literal", "getr")
 	}
 	// Integer key on list.
-	if key.Parent().ConformsTo(TInteger) {
-		if list, _ := AsList(container); !list.IsNil() && container.Parent().ConformsTo(TList) {
-			_as3, _ := AsInteger(key)
+	if key.Parent().ConformsTo(core.TInteger) {
+		if list, _ := core.AsList(container); !list.IsNil() && container.Parent().ConformsTo(core.TList) {
+			_as3, _ := core.AsInteger(key)
 			idx := int(_as3)
 			// index_out_of_range is the code this very condition's
 			// CHECK-MODE mirror emits (eng/go/indexcheck.go emitIndexOOB).
@@ -427,17 +420,17 @@ func getrMapHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([
 				return nil, r.BoruError("index_out_of_range",
 					fmt.Sprintf("getr: index %d out of bounds (length %d)", idx, list.Len()), "getr")
 			}
-			return []Value{list.Get(idx)}, nil
+			return []core.Value{list.Get(idx)}, nil
 		}
 	}
-	k := getKey(key)
+	k := core.GetKey(key)
 	// A module namespace answers $name/$module from its facet, and a
 	// missing export raises the module-flavored miss (the strict export
 	// contract) instead of the generic map wording.
 	if val, ok := moduleNSGetSynthetic(container, k); ok {
-		return []Value{val}, nil
+		return []core.Value{val}, nil
 	}
-	m, _ := AsMap(container)
+	m, _ := core.AsMap(container)
 	if m == nil {
 		// Same code, same message, as this handler's own check-mode mirror
 		// forty lines up (getrNodeReturns) — which was already coded while
@@ -452,38 +445,38 @@ func getrMapHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([
 		}
 		return nil, notFoundKeyError(r, fmt.Sprintf("getr: key %q not found in map", k), k, key.Pos(), m.Keys())
 	}
-	return []Value{val}, nil
+	return []core.Value{val}, nil
 }
 
-func getrObjectHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func getrObjectHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	key := args[0]
 	container := args[1]
-	if !IsConcrete(&container) {
+	if !core.IsConcrete(&container) {
 		return nil, r.BoruError("getr_error", "getr: cannot access property on type literal", "getr")
 	}
-	k := getKey(key)
-	if m, err := AsMutableMap(container); err == nil {
+	k := core.GetKey(key)
+	if m, err := core.AsMutableMap(container); err == nil {
 		val, found := m.Get(k)
 		if !found {
 			return nil, notFoundKeyError(r, fmt.Sprintf("getr: key %q not found in object", k), k, key.Pos(), m.Keys())
 		}
-		return []Value{val}, nil
+		return []core.Value{val}, nil
 	}
-	if ri, err := AsResourceInstance(container); err == nil {
+	if ri, err := core.AsResourceInstance(container); err == nil {
 		val, ok := ri.GetField(k)
 		if !ok {
 			return nil, notFoundKeyError(r, fmt.Sprintf("getr: field %q not found in resource", k), k, key.Pos(), ri.Fields.Keys())
 		}
-		return []Value{val}, nil
+		return []core.Value{val}, nil
 	}
-	oi, _ := AsClassInstance(container)
+	oi, _ := core.AsClassInstance(container)
 	val, ok := oi.GetField(k)
 	if !ok {
 		return nil, notFoundKeyError(r, fmt.Sprintf("getr: field %q not found in object", k), k, key.Pos(), oi.Fields.Keys())
 	}
-	return []Value{val}, nil
+	return []core.Value{val}, nil
 }
 
-func getrNoneHandler(_ []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func getrNoneHandler(_ []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	return nil, r.BoruError("not_found", "getr: parent is None — nothing to read a key from", "getr")
 }

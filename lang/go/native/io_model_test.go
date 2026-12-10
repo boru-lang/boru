@@ -172,38 +172,6 @@ func TestStatSpaceShapeReturns(t *testing.T) {
 	}
 }
 
-func TestGetNodeReturnsDynamicDisjunctSchema(t *testing.T) {
-	r := mirrorReg(t)
-
-	// A dynamic Record∪None receiver resolves a schema field GRADUALLY.
-	recv := statShapeReturns(TAtom)(nil, r)[0]
-	out := getNodeReturns([]Value{NewString("size"), recv}, r)
-	if len(out) != 1 || !IsDynamic(&out[0]) || !out[0].Parent().Equal(TInteger) {
-		t.Fatalf("schema field through the union = %v, want dynamic Integer", out)
-	}
-	// A field outside the schema keeps dynamic Any (an open map at run
-	// time may carry it).
-	out = getNodeReturns([]Value{NewString("bogus"), recv}, r)
-	if len(out) != 1 || !IsDynamic(&out[0]) || !out[0].Parent().Equal(TAny) {
-		t.Fatalf("unknown field through the union = %v, want dynamic Any", out)
-	}
-	// A dynamic union with NO record alternative (env's String∪None)
-	// falls through unchanged.
-	strUnion := NewDynamicCarrierValue(NewDisjunct([]Value{
-		NewTypeLiteral(TString), NewTypeLiteral(TNone),
-	}))
-	out = getNodeReturns([]Value{NewString("size"), strUnion}, r)
-	if len(out) != 1 || !IsDynamic(&out[0]) || !out[0].Parent().Equal(TAny) {
-		t.Fatalf("recordless union = %v, want dynamic Any", out)
-	}
-	// A dynamic NON-disjunct receiver (plain dynamic Any) declines the
-	// probe and keeps the fallback.
-	out = getNodeReturns([]Value{NewString("size"), NewDynamicCarrier(TAny)}, r)
-	if len(out) != 1 || !IsDynamic(&out[0]) || !out[0].Parent().Equal(TAny) {
-		t.Fatalf("plain dynamic receiver = %v, want dynamic Any", out)
-	}
-}
-
 // The boru:io guaranteed-error mirrors (exit / open / write-encoding).
 // The corpus drives the flagged shapes; these own the silent arms and
 // the gate declines that keep the false-positive pin at zero.
