@@ -12,24 +12,6 @@ import (
 // a registry that never registered a hook. Every negative row has its
 // positive twin beside it, per lang/go/CLAUDE.md.
 
-// requireConcreteMap refuses a concrete value that is neither collection
-// with the dispatcher's own signature_error; a carrier keeps the word's
-// error, and a real map passes.
-func TestRequireConcreteMapRefusesAConcreteScalar(t *testing.T) {
-	r := w9Reg(t)
-	_, err := requireConcreteMap(r, NewInteger(5), "keys")
-	if err == nil || !strings.Contains(err.Error(), "signature_error") {
-		t.Fatalf("a concrete Integer: %v, want signature_error", err)
-	}
-	if _, err := requireConcreteMap(r, NewCarrier(TMap), "keys"); err == nil ||
-		!strings.Contains(err.Error(), "keys_error") {
-		t.Fatalf("a Map carrier: %v, want keys_error", err)
-	}
-	if m, err := requireConcreteMap(r, w9Map("a", NewInteger(1)), "keys"); err != nil || m.Len() != 1 {
-		t.Fatalf("a concrete map: %v / %v", m, err)
-	}
-}
-
 // parse over a Function-family value with no FnDefInfo payload: under
 // analysis a carrier degrades to dynamic(Any); a concrete one — only a
 // crafted value — is refused.

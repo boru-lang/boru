@@ -37,17 +37,6 @@ type valueWalk struct{ core.ValueWalk }
 // — a canon body the nesting count refused (core.ValueWalk.Refused, NUR551).
 func (w *valueWalk) refused(word string) error { return w.Refused(word) }
 
-// wordErr is err as word's error, wrapped with the word's name — except the
-// refusal of a value past the bound, which goes up as it is: the engine
-// reads a native's error as a boru error only when it is one unwrapped, and
-// the refusal is evaluation_limit, not the word's own failure.
-func wordErr(word string, err error) error {
-	if core.IsValueTooDeep(err) {
-		return err
-	}
-	return core.Attribute(err, word)
-}
-
 // textIn is the print of v, a value a level below the one the walk is at,
 // as a step of the walk (core.ValueWalk.Text): "" — the walk over — past
 // the bound.

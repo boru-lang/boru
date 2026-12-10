@@ -635,7 +635,6 @@ func IsTypeBody(v *core.Value) bool                            { return core.IsT
 func IsTypeLiteral(v *core.Value) bool                         { return core.IsTypeLiteral(v) }
 func NewValueRaw(t *core.Type, data core.Payload) core.Value   { return core.NewValueRaw(t, data) }
 func NewCarrier(t *core.Type) core.Value                       { return core.NewCarrier(t) }
-func NewElementCarrier(t *core.Type) core.Value                { return check.NewElementCarrier(t) }
 func NewCarrierTypedList(elem *core.Type) core.Value           { return core.NewCarrierTypedList(elem) }
 func NewDynamicCarrier(t *core.Type) core.Value                { return core.NewDynamicCarrier(t) }
 func NewClassInstance(t *core.Type, info core.ClassInstanceInfo) core.Value {
@@ -652,9 +651,6 @@ func NewStoreValue(t *core.Type, si *core.StoreInstanceInfo) core.Value {
 	return core.NewStoreValue(t, si)
 }
 func NewTypeLiteral(t *core.Type) core.Value { return core.NewTypeLiteral(t) }
-func NewCarrierTypedListLen(elem *core.Type, n int) core.Value {
-	return check.NewCarrierTypedListLen(elem, n)
-}
 func makeConvert(src core.Value, targetType *core.Type) (core.Value, error) {
 	return core.MakeConvert(src, targetType)
 }

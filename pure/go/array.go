@@ -1,10 +1,11 @@
-package native
+package pure
 
 import (
 	"fmt"
 	"sort"
 	"strings"
 
+	check "github.com/boru-lang/boru/check/go"
 	core "github.com/boru-lang/boru/core/go"
 )
 
@@ -24,23 +25,24 @@ import (
 //
 // Per ADR-001 (no module export shadows a core word — see ADR.md in
 // the repo root), deep flatten is NOT an array-module word: it is
-// `flatten -1` (a depth on the core flatten word, flatten.go). The
+// `flatten -1` (a depth on the core flatten word, lang's flatten.go). The
 // list-membership lookup IS an array-module word, `indices` (for each
 // needle, its index in the haystack, -1 when absent) — a distinct name,
-// not a shadow of the string word indexof (string-only, native_string.go).
-// transpose has no core counterpart, so it keeps its plain name.
+// not a shadow of the string word indexof (string-only, lang's
+// native_string.go). transpose has no core counterpart, so it keeps its
+// plain name.
 //
-// Pure helpers (computeShape, flattenList, buildNested,
-// transposeListOfLists, doFold,
-// analyseHigherOrderBody) live alongside their handlers below.
-var allArrayNatives = []NativeFunc{
+// The helpers (computeShape, flattenList, buildNested,
+// transposeListOfLists, doFold, analyseHigherOrderBody) live alongside
+// their handlers below.
+var allArrayNatives = []core.NativeFunc{
 	// ---- core ----
 	{
 		Name: "iota",
 
-		Signatures: []Signature{{
-			Args:      []*Type{TInteger},
-			Impl:      Go(iotaHandler),
+		Signatures: []core.Signature{{
+			Args:      []*core.Type{core.TInteger},
+			Impl:      core.Go(iotaHandler),
 			ReturnsFn: returnsIotaLen, BarrierPos: -1,
 		}},
 	},
@@ -51,15 +53,15 @@ var allArrayNatives = []NativeFunc{
 		// 2-arg sig (step defaults to 1) handles `range start stop`.
 		Name: "range",
 
-		Signatures: []Signature{
+		Signatures: []core.Signature{
 			{
-				Args:      []*Type{TInteger, TInteger, TInteger},
-				Impl:      Go(rangeThreeHandler),
+				Args:      []*core.Type{core.TInteger, core.TInteger, core.TInteger},
+				Impl:      core.Go(rangeThreeHandler),
 				ReturnsFn: returnsCarrierTypedListInteger, BarrierPos: -1,
 			},
 			{
-				Args:      []*Type{TInteger, TInteger},
-				Impl:      Go(rangeTwoHandler),
+				Args:      []*core.Type{core.TInteger, core.TInteger},
+				Impl:      core.Go(rangeTwoHandler),
 				ReturnsFn: returnsCarrierTypedListInteger, BarrierPos: -1,
 			},
 		},
@@ -67,113 +69,113 @@ var allArrayNatives = []NativeFunc{
 	{
 		Name: "shape",
 
-		Signatures: []Signature{{
-			Args:      []*Type{TList},
-			Impl:      Go(shapeHandler),
+		Signatures: []core.Signature{{
+			Args:      []*core.Type{core.TList},
+			Impl:      core.Go(shapeHandler),
 			ReturnsFn: returnsCarrierTypedListInteger, BarrierPos: -1,
 		}},
 	},
 	{
 		Name: "rank",
 
-		Signatures: []Signature{{
-			Args:    []*Type{TList},
-			Impl:    Go(rankHandler),
-			Returns: []*Type{TInteger}, BarrierPos: -1,
+		Signatures: []core.Signature{{
+			Args:    []*core.Type{core.TList},
+			Impl:    core.Go(rankHandler),
+			Returns: []*core.Type{core.TInteger}, BarrierPos: -1,
 		}},
 	},
 	{
 		Name: "reshape",
 
-		Signatures: []Signature{{
-			Args:      []*Type{TList, TList},
-			Impl:      Go(reshapeHandler),
-			ReturnsFn: ReturnsPreserveListAt(1), BarrierPos: -1,
+		Signatures: []core.Signature{{
+			Args:      []*core.Type{core.TList, core.TList},
+			Impl:      core.Go(reshapeHandler),
+			ReturnsFn: check.ReturnsPreserveListAt(1), BarrierPos: -1,
 		}},
 	},
 	{
 		// transpose has no core-word counterpart, so it keeps its plain
 		// name (no "arr-" prefix needed). Deep flatten and list indexof,
 		// by contrast, are now overloads of the core flatten/indexof
-		// words rather than separate array words — see flatten.go and
-		// native_string.go.
+		// words rather than separate array words — see lang's flatten.go
+		// and native_string.go.
 		Name: "transpose",
 
-		Signatures: []Signature{{
-			Args:      []*Type{TList},
-			Impl:      Go(arrTransposeHandler),
-			ReturnsFn: ReturnsPreserveListAt(0), BarrierPos: -1,
+		Signatures: []core.Signature{{
+			Args:      []*core.Type{core.TList},
+			Impl:      core.Go(arrTransposeHandler),
+			ReturnsFn: check.ReturnsPreserveListAt(0), BarrierPos: -1,
 		}},
 	},
 	{
 		Name: "reverse",
 
-		Signatures: []Signature{{
-			Args:      []*Type{TList},
-			Impl:      Go(reverseHandler),
-			ReturnsFn: ReturnsPreserveListAt(0), BarrierPos: -1,
+		Signatures: []core.Signature{{
+			Args:      []*core.Type{core.TList},
+			Impl:      core.Go(reverseHandler),
+			ReturnsFn: check.ReturnsPreserveListAt(0), BarrierPos: -1,
 		}},
 	},
 	{
 		Name: "take",
 
-		Signatures: []Signature{{
-			Args:      []*Type{TInteger, TList},
-			Impl:      Go(takeHandler),
-			ReturnsFn: ReturnsPreserveListAt(1), BarrierPos: -1,
+		Signatures: []core.Signature{{
+			Args:      []*core.Type{core.TInteger, core.TList},
+			Impl:      core.Go(takeHandler),
+			ReturnsFn: check.ReturnsPreserveListAt(1), BarrierPos: -1,
 		}},
 	},
 	{
 		Name: "shed",
 
-		Signatures: []Signature{{
-			Args:      []*Type{TInteger, TList},
-			Impl:      Go(shedHandler),
-			ReturnsFn: ReturnsPreserveListAt(1), BarrierPos: -1,
+		Signatures: []core.Signature{{
+			Args:      []*core.Type{core.TInteger, core.TList},
+			Impl:      core.Go(shedHandler),
+			ReturnsFn: check.ReturnsPreserveListAt(1), BarrierPos: -1,
 		}},
 	},
 	{
 		Name: "where",
 
-		Signatures: []Signature{{
-			Args:      []*Type{TList},
-			Impl:      Go(whereHandler),
+		Signatures: []core.Signature{{
+			Args:      []*core.Type{core.TList},
+			Impl:      core.Go(whereHandler),
 			ReturnsFn: returnsCarrierTypedListInteger, BarrierPos: -1,
 		}},
 	},
 	{
 		Name: "unique",
 
-		Signatures: []Signature{{
-			Args:      []*Type{TList},
-			Impl:      Go(uniqueHandler),
-			ReturnsFn: ReturnsPreserveListAt(0), BarrierPos: -1,
+		Signatures: []core.Signature{{
+			Args:      []*core.Type{core.TList},
+			Impl:      core.Go(uniqueHandler),
+			ReturnsFn: check.ReturnsPreserveListAt(0), BarrierPos: -1,
 		}},
 	},
 	{
 		Name: "indices",
 
-		Signatures: []Signature{{
-			Args:      []*Type{TList, TList},
-			Impl:      Go(indicesHandler),
+		Signatures: []core.Signature{{
+			Args:      []*core.Type{core.TList, core.TList},
+			Impl:      core.Go(indicesHandler),
 			ReturnsFn: returnsCarrierTypedListInteger, BarrierPos: -1,
 		}},
 	},
 	{
 		Name: "grade",
 
-		Signatures: []Signature{{
-			Args:      []*Type{TList},
-			Impl:      Go(gradeHandler),
+		Signatures: []core.Signature{{
+			Args:      []*core.Type{core.TList},
+			Impl:      core.Go(gradeHandler),
 			ReturnsFn: returnsCarrierTypedListInteger, BarrierPos: -1,
 		}},
 	},
 	{
 		Name: "at",
 
-		Signatures: []Signature{{
-			Args:      []*Type{TList, TList},
-			Impl:      Go(atHandler),
+		Signatures: []core.Signature{{
+			Args:      []*core.Type{core.TList, core.TList},
+			Impl:      core.Go(atHandler),
 			ReturnsFn: returnsAtChecked, BarrierPos: -1,
 		}},
 	},
@@ -186,14 +188,14 @@ var allArrayNatives = []NativeFunc{
 		// take/concat/shed composition.
 		Name: "insert-at",
 
-		Signatures: []Signature{{
-			Args: []*Type{TInteger, TAny, TList},
-			Impl: Go(insertAtHandler),
+		Signatures: []core.Signature{{
+			Args: []*core.Type{core.TInteger, core.TAny, core.TList},
+			Impl: core.Go(insertAtHandler),
 			// Pure copy-returning edit: a top-level call over concrete
 			// literals with a provably out-of-range index flags at check
 			// time with the runtime's own index_out_of_range text.
-			ReturnsFn: DryPassReturns(insertAtHandler, TList),
-			Returns:   []*Type{TList}, BarrierPos: -1,
+			ReturnsFn: check.DryPassReturns(insertAtHandler, core.TList),
+			Returns:   []*core.Type{core.TList}, BarrierPos: -1,
 		}},
 	},
 	{
@@ -202,91 +204,91 @@ var allArrayNatives = []NativeFunc{
 		// `[1 2 3] remove-at 1`.
 		Name: "remove-at",
 
-		Signatures: []Signature{{
-			Args: []*Type{TInteger, TList},
-			Impl: Go(removeAtHandler),
+		Signatures: []core.Signature{{
+			Args: []*core.Type{core.TInteger, core.TList},
+			Impl: core.Go(removeAtHandler),
 			// Pure copy-returning edit (see insert-at): the dry pass flags
 			// a provably out-of-range concrete index; the base ReturnsFn
 			// keeps its element-preserving residual model.
-			ReturnsFn: DryPassWrap(removeAtHandler, ReturnsPreserveListAt(1)), BarrierPos: -1,
+			ReturnsFn: check.DryPassWrap(removeAtHandler, check.ReturnsPreserveListAt(1)), BarrierPos: -1,
 		}},
 	},
 	{
 		Name: "sortby",
 
-		Signatures: []Signature{
+		Signatures: []core.Signature{
 			{
-				Args:      []*Type{TList, TList},
-				Impl:      Go(sortbyHandler),
-				ReturnsFn: ReturnsPreserveListAt(1), BarrierPos: -1,
+				Args:      []*core.Type{core.TList, core.TList},
+				Impl:      core.Go(sortbyHandler),
+				ReturnsFn: check.ReturnsPreserveListAt(1), BarrierPos: -1,
 			},
 			// Lens form: `sortby $.age people` derives the sort key from each
 			// element via the reach, then sorts the data by those keys.
 			{
-				Args:      []*Type{TReach, TList},
-				Impl:      Go(sortbyReachHandler),
-				ReturnsFn: ReturnsPreserveListAt(1), BarrierPos: -1,
+				Args:      []*core.Type{core.TReach, core.TList},
+				Impl:      core.Go(sortbyReachHandler),
+				ReturnsFn: check.ReturnsPreserveListAt(1), BarrierPos: -1,
 			},
 		},
 	},
 	{
 		Name: "member",
 
-		Signatures: []Signature{{
-			Args:      []*Type{TList, TList},
-			Impl:      Go(memberHandler),
+		Signatures: []core.Signature{{
+			Args:      []*core.Type{core.TList, core.TList},
+			Impl:      core.Go(memberHandler),
 			ReturnsFn: returnsCarrierTypedListBoolean, BarrierPos: -1,
 		}},
 	},
 	{
 		Name: "group",
 
-		Signatures: []Signature{
+		Signatures: []core.Signature{
 			{
-				Args:    []*Type{TList, TList},
-				Impl:    Go(groupTwoHandler),
-				Returns: []*Type{TMap}, BarrierPos: -1,
+				Args:    []*core.Type{core.TList, core.TList},
+				Impl:    core.Go(groupTwoHandler),
+				Returns: []*core.Type{core.TMap}, BarrierPos: -1,
 			},
 			{
-				Args:    []*Type{TList},
-				Impl:    Go(groupOneHandler),
-				Returns: []*Type{TMap}, BarrierPos: -1,
+				Args:    []*core.Type{core.TList},
+				Impl:    core.Go(groupOneHandler),
+				Returns: []*core.Type{core.TMap}, BarrierPos: -1,
 			},
 		},
 	},
 	{
 		Name: "replicate",
 
-		Signatures: []Signature{{
-			Args:      []*Type{TList, TList},
-			Impl:      Go(replicateHandler),
-			ReturnsFn: ReturnsPreserveListAt(1), BarrierPos: -1,
+		Signatures: []core.Signature{{
+			Args:      []*core.Type{core.TList, core.TList},
+			Impl:      core.Go(replicateHandler),
+			ReturnsFn: check.ReturnsPreserveListAt(1), BarrierPos: -1,
 		}},
 	},
 	{
 		Name: "expand",
 
-		Signatures: []Signature{{
-			Args:      []*Type{TList, TList},
-			Impl:      Go(expandHandler),
-			ReturnsFn: ReturnsPreserveListAt(1), BarrierPos: -1,
+		Signatures: []core.Signature{{
+			Args:      []*core.Type{core.TList, core.TList},
+			Impl:      core.Go(expandHandler),
+			ReturnsFn: check.ReturnsPreserveListAt(1), BarrierPos: -1,
 		}},
 	},
 	{
 		Name: "window",
 
-		Signatures: []Signature{{
-			Args:      []*Type{TInteger, TList},
-			Impl:      Go(windowHandler),
+		Signatures: []core.Signature{{
+			Args:      []*core.Type{core.TInteger, core.TList},
+			Impl:      core.Go(windowHandler),
 			ReturnsFn: windowReturnsFn, BarrierPos: -1,
 		}},
 	},
 	{
 		Name: "pairs",
 
-		Signatures: []Signature{{
-			Args:      []*Type{TList},
-			Impl:      Go(pairsHandler),
+		Signatures: []core.Signature{{
+			Args:      []*core.Type{core.TList},
+			Impl:      core.Go(pairsHandler),
 			ReturnsFn: pairsReturnsFn, BarrierPos: -1,
 		}},
 	},
@@ -295,19 +297,19 @@ var allArrayNatives = []NativeFunc{
 	{
 		Name: "each",
 
-		Signatures: []Signature{
+		Signatures: []core.Signature{
 			{
-				Args:       []*Type{TList, TList},
+				Args:       []*core.Type{core.TList, core.TList},
 				NoEvalArgs: map[int]bool{0: true},
-				Impl:       Go(eachHandler),
+				Impl:       core.Go(eachHandler),
 				ReturnsFn:  eachReturnsFn, BarrierPos: -1,
 			},
 			// Lens form: `each $.name people` plucks the reach from every
 			// element (the receiverless Reach acts as an arity-1 accessor fn).
 			{
-				Args:    []*Type{TReach, TList},
-				Impl:    Go(eachReachHandler),
-				Returns: []*Type{TList}, BarrierPos: -1,
+				Args:    []*core.Type{core.TReach, core.TList},
+				Impl:    core.Go(eachReachHandler),
+				Returns: []*core.Type{core.TList}, BarrierPos: -1,
 			},
 			// LIST Function form (NUR086's fix, 2026-08-24): the same
 			// handler, the same element — a Function value reaches the
@@ -317,12 +319,12 @@ var allArrayNatives = []NativeFunc{
 			// form hands the container's natural unit (element for a list,
 			// KeyVal for a map). `filter`'s single cross-container form is
 			// the documented exception — it hands a position descriptor.
-			{Args: []*Type{TFunction, TList}, Impl: Go(eachHandler), ReturnsFn: eachReturnsFn, BarrierPos: -1},
+			{Args: []*core.Type{core.TFunction, core.TList}, Impl: core.Go(eachHandler), ReturnsFn: eachReturnsFn, BarrierPos: -1},
 			// Map forms — iterate entries in key order, keeping the map shape
 			// (mapValues). Quotation pushes the value; a lambda receives a
-			// KeyVal {k v i n}. See native_map_iter.go.
-			{Args: []*Type{TList, TMap}, NoEvalArgs: map[int]bool{0: true}, Impl: Go(eachMapHandler), Returns: []*Type{TMap}, BarrierPos: -1},
-			{Args: []*Type{TFunction, TMap}, Impl: Go(eachMapHandler), Returns: []*Type{TMap}, BarrierPos: -1},
+			// KeyVal {k v i n}. See map_iter.go.
+			{Args: []*core.Type{core.TList, core.TMap}, NoEvalArgs: map[int]bool{0: true}, Impl: core.Go(eachMapHandler), Returns: []*core.Type{core.TMap}, BarrierPos: -1},
+			{Args: []*core.Type{core.TFunction, core.TMap}, Impl: core.Go(eachMapHandler), Returns: []*core.Type{core.TMap}, BarrierPos: -1},
 		},
 	},
 	{
@@ -334,11 +336,11 @@ var allArrayNatives = []NativeFunc{
 		// result" rule. See §7.4 in the DX report.
 		Name: "for-each",
 
-		Signatures: []Signature{
+		Signatures: []core.Signature{
 			{
-				Args:       []*Type{TList, TList},
+				Args:       []*core.Type{core.TList, core.TList},
 				NoEvalArgs: map[int]bool{0: true},
-				Impl:       Go(forEachHandler),
+				Impl:       core.Go(forEachHandler),
 				ReturnsFn:  forEachReturnsFn, BarrierPos: -1,
 			},
 			// LIST Function form (NUR086's fix, 2026-08-24): the same
@@ -349,31 +351,31 @@ var allArrayNatives = []NativeFunc{
 			// form hands the container's natural unit (element for a list,
 			// KeyVal for a map). `filter`'s single cross-container form is
 			// the documented exception — it hands a position descriptor.
-			{Args: []*Type{TFunction, TList}, Impl: Go(forEachHandler), ReturnsFn: forEachReturnsFn, BarrierPos: -1},
+			{Args: []*core.Type{core.TFunction, core.TList}, Impl: core.Go(forEachHandler), ReturnsFn: forEachReturnsFn, BarrierPos: -1},
 			// Map forms — iterate entries for side effects, produce nothing.
-			{Args: []*Type{TList, TMap}, NoEvalArgs: map[int]bool{0: true}, Impl: Go(forEachMapHandler), Returns: []*Type{}, BarrierPos: -1},
-			{Args: []*Type{TFunction, TMap}, Impl: Go(forEachMapHandler), Returns: []*Type{}, BarrierPos: -1},
+			{Args: []*core.Type{core.TList, core.TMap}, NoEvalArgs: map[int]bool{0: true}, Impl: core.Go(forEachMapHandler), Returns: []*core.Type{}, BarrierPos: -1},
+			{Args: []*core.Type{core.TFunction, core.TMap}, Impl: core.Go(forEachMapHandler), Returns: []*core.Type{}, BarrierPos: -1},
 		},
 	},
 	{
 		Name: "fold",
 
-		Signatures: []Signature{
+		Signatures: []core.Signature{
 			{
 				// With initial value: init fold body data → result.
 				// Sig is body-first (matching each/scan) so the infix form
 				// `init fold body data` collects body+data forward and
 				// init from the stack.
-				Args:       []*Type{TList, TList, TAny},
+				Args:       []*core.Type{core.TList, core.TList, core.TAny},
 				NoEvalArgs: map[int]bool{0: true},
-				Impl:       Go(foldWithInitHandler),
+				Impl:       core.Go(foldWithInitHandler),
 				ReturnsFn:  foldWithInitReturnsFn, BarrierPos: -1,
 			},
 			{
 				// Without initial: body data → result (uses first element as init)
-				Args:       []*Type{TList, TList},
+				Args:       []*core.Type{core.TList, core.TList},
 				NoEvalArgs: map[int]bool{0: true},
-				Impl:       Go(foldNoInitHandler),
+				Impl:       core.Go(foldNoInitHandler),
 				ReturnsFn:  foldNoInitReturnsFn, BarrierPos: -1,
 			},
 			// LIST Function form (NUR086's fix, 2026-08-24): the same
@@ -384,28 +386,28 @@ var allArrayNatives = []NativeFunc{
 			// form hands the container's natural unit (element for a list,
 			// KeyVal for a map). `filter`'s single cross-container form is
 			// the documented exception — it hands a position descriptor.
-			{Args: []*Type{TFunction, TList, TAny}, Impl: Go(foldWithInitHandler), ReturnsFn: foldWithInitReturnsFn, BarrierPos: -1},
-			{Args: []*Type{TFunction, TList}, Impl: Go(foldNoInitHandler), ReturnsFn: foldNoInitReturnsFn, BarrierPos: -1},
+			{Args: []*core.Type{core.TFunction, core.TList, core.TAny}, Impl: core.Go(foldWithInitHandler), ReturnsFn: foldWithInitReturnsFn, BarrierPos: -1},
+			{Args: []*core.Type{core.TFunction, core.TList}, Impl: core.Go(foldNoInitHandler), ReturnsFn: foldNoInitReturnsFn, BarrierPos: -1},
 			// Map forms — reduce entries (quotation: acc beneath, value on top;
 			// lambda: (acc, KeyVal)). Seeded explicitly, or by the first value.
 			// The accumulator-type inference is collection-agnostic
 			// (DataListElemTypeFromValue reads a map's common value type), so the
 			// list ReturnsFns narrow the map forms too — `fold [add] {map} 0`
 			// checks as Integer, not Any.
-			{Args: []*Type{TList, TMap, TAny}, NoEvalArgs: map[int]bool{0: true}, Impl: Go(foldMapInitHandler), ReturnsFn: foldWithInitReturnsFn, BarrierPos: -1},
-			{Args: []*Type{TList, TMap}, NoEvalArgs: map[int]bool{0: true}, Impl: Go(foldMapNoInitHandler), ReturnsFn: foldNoInitReturnsFn, BarrierPos: -1},
-			{Args: []*Type{TFunction, TMap, TAny}, Impl: Go(foldMapInitHandler), ReturnsFn: foldWithInitReturnsFn, BarrierPos: -1},
-			{Args: []*Type{TFunction, TMap}, Impl: Go(foldMapNoInitHandler), ReturnsFn: foldNoInitReturnsFn, BarrierPos: -1},
+			{Args: []*core.Type{core.TList, core.TMap, core.TAny}, NoEvalArgs: map[int]bool{0: true}, Impl: core.Go(foldMapInitHandler), ReturnsFn: foldWithInitReturnsFn, BarrierPos: -1},
+			{Args: []*core.Type{core.TList, core.TMap}, NoEvalArgs: map[int]bool{0: true}, Impl: core.Go(foldMapNoInitHandler), ReturnsFn: foldNoInitReturnsFn, BarrierPos: -1},
+			{Args: []*core.Type{core.TFunction, core.TMap, core.TAny}, Impl: core.Go(foldMapInitHandler), ReturnsFn: foldWithInitReturnsFn, BarrierPos: -1},
+			{Args: []*core.Type{core.TFunction, core.TMap}, Impl: core.Go(foldMapNoInitHandler), ReturnsFn: foldNoInitReturnsFn, BarrierPos: -1},
 		},
 	},
 	{
 		Name: "scan",
 
-		Signatures: []Signature{
+		Signatures: []core.Signature{
 			{
-				Args:       []*Type{TList, TList},
+				Args:       []*core.Type{core.TList, core.TList},
 				NoEvalArgs: map[int]bool{0: true},
-				Impl:       Go(scanHandler),
+				Impl:       core.Go(scanHandler),
 				ReturnsFn:  scanReturnsFn, BarrierPos: -1,
 			},
 			// LIST Function form (NUR086's fix, 2026-08-24): the same
@@ -416,31 +418,31 @@ var allArrayNatives = []NativeFunc{
 			// form hands the container's natural unit (element for a list,
 			// KeyVal for a map). `filter`'s single cross-container form is
 			// the documented exception — it hands a position descriptor.
-			{Args: []*Type{TFunction, TList}, Impl: Go(scanHandler), ReturnsFn: scanReturnsFn, BarrierPos: -1},
+			{Args: []*core.Type{core.TFunction, core.TList}, Impl: core.Go(scanHandler), ReturnsFn: scanReturnsFn, BarrierPos: -1},
 			// Map forms — running fold over a map's values (the first value
 			// seeds), keeping the map shape. Quotation: acc beneath, value on
 			// top; lambda: (acc, KeyVal).
-			{Args: []*Type{TList, TMap}, NoEvalArgs: map[int]bool{0: true}, Impl: Go(scanMapHandler), Returns: []*Type{TMap}, BarrierPos: -1},
-			{Args: []*Type{TFunction, TMap}, Impl: Go(scanMapHandler), Returns: []*Type{TMap}, BarrierPos: -1},
+			{Args: []*core.Type{core.TList, core.TMap}, NoEvalArgs: map[int]bool{0: true}, Impl: core.Go(scanMapHandler), Returns: []*core.Type{core.TMap}, BarrierPos: -1},
+			{Args: []*core.Type{core.TFunction, core.TMap}, Impl: core.Go(scanMapHandler), Returns: []*core.Type{core.TMap}, BarrierPos: -1},
 		},
 	},
 	{
 		Name: "outer",
 
-		Signatures: []Signature{{
-			Args:       []*Type{TList, TList, TList},
+		Signatures: []core.Signature{{
+			Args:       []*core.Type{core.TList, core.TList, core.TList},
 			NoEvalArgs: map[int]bool{0: true},
-			Impl:       Go(outerHandler),
+			Impl:       core.Go(outerHandler),
 			ReturnsFn:  outerReturnsFn, BarrierPos: -1,
 		}},
 	},
 	{
 		Name: "inner",
 
-		Signatures: []Signature{{
-			Args:       []*Type{TList, TList, TList, TList},
+		Signatures: []core.Signature{{
+			Args:       []*core.Type{core.TList, core.TList, core.TList, core.TList},
 			NoEvalArgs: map[int]bool{0: true, 1: true},
-			Impl:       Go(innerHandler),
+			Impl:       core.Go(innerHandler),
 			ReturnsFn:  innerReturnsFn, BarrierPos: -1,
 		}},
 	},
@@ -449,10 +451,10 @@ var allArrayNatives = []NativeFunc{
 		// boru:array module word like where/replicate.
 		Name: "compress",
 
-		Signatures: []Signature{{
-			Args:      []*Type{TList, TList},
-			Impl:      Go(compressHandler),
-			ReturnsFn: ReturnsPreserveListAt(1), BarrierPos: -1,
+		Signatures: []core.Signature{{
+			Args:      []*core.Type{core.TList, core.TList},
+			Impl:      core.Go(compressHandler),
+			ReturnsFn: check.ReturnsPreserveListAt(1), BarrierPos: -1,
 		}},
 	},
 	{
@@ -461,11 +463,11 @@ var allArrayNatives = []NativeFunc{
 		// via NoEvalArgs.
 		Name: "eachrank",
 
-		Signatures: []Signature{{
-			Args:       []*Type{TInteger, TList, TList},
+		Signatures: []core.Signature{{
+			Args:       []*core.Type{core.TInteger, core.TList, core.TList},
 			NoEvalArgs: map[int]bool{1: true},
-			Impl:       Go(eachrankHandler),
-			ReturnsFn:  ReturnsPreserveListAt(2), BarrierPos: -1,
+			Impl:       core.Go(eachrankHandler),
+			ReturnsFn:  check.ReturnsPreserveListAt(2), BarrierPos: -1,
 		}},
 	},
 	{
@@ -474,10 +476,10 @@ var allArrayNatives = []NativeFunc{
 		// NoEvalArgs.
 		Name: "foldaxis",
 
-		Signatures: []Signature{{
-			Args:       []*Type{TInteger, TList, TList},
+		Signatures: []core.Signature{{
+			Args:       []*core.Type{core.TInteger, core.TList, core.TList},
 			NoEvalArgs: map[int]bool{1: true},
-			Impl:       Go(foldaxisHandler),
+			Impl:       core.Go(foldaxisHandler),
 			ReturnsFn:  foldaxisReturnsFn, BarrierPos: -1,
 		}},
 	},
@@ -492,20 +494,24 @@ var arrayCoreNames = map[string]bool{
 	"take": true, "shed": true, "reverse": true,
 }
 
-// arrayNatives are the core array words registered globally (see
-// register.go). ArrayModuleNatives are the specialised words that the
-// boru:array module registers into its own sub-registry instead — they
-// are NOT globally available, matching how boru:math gates sin/cos/etc.
-var arrayNatives, ArrayModuleNatives = func() (core, module []NativeFunc) {
+// arrayNatives are the array words InstallArray installs on a registry.
+// ArrayModuleNatives are the specialised words a host registers into a
+// module's own registry instead — lang's boru:array module does — so they
+// are not on the global registry, as boru:math keeps sin and cos off it.
+var arrayNatives, ArrayModuleNatives = splitArrayNatives()
+
+// splitArrayNatives parts allArrayNatives by arrayCoreNames: the global
+// words, then the module's, each in table order.
+func splitArrayNatives() (global, module []core.NativeFunc) {
 	for _, n := range allArrayNatives {
 		if arrayCoreNames[n.Name] {
-			core = append(core, n)
+			global = append(global, n)
 		} else {
 			module = append(module, n)
 		}
 	}
-	return core, module
-}()
+	return global, module
+}
 
 // ---- shared arg guards ----
 
@@ -522,11 +528,11 @@ func arrayWordErrCode(word string) string {
 // are pinned by the langspec ERROR rows, so this reproduces the historical
 // hand-rolled format exactly; it deliberately does NOT delegate to eng's
 // RequireConcreteList, whose message format differs.
-func requireListArg(r *Registry, v Value, word, what string) (ReadList, error) {
-	if !IsConcrete(&v) {
-		return ReadList{}, r.BoruError(arrayWordErrCode(word), word+": expected "+what, word)
+func requireListArg(r *core.Registry, v core.Value, word, what string) (core.ReadList, error) {
+	if !core.IsConcrete(&v) {
+		return core.ReadList{}, r.BoruError(arrayWordErrCode(word), word+": expected "+what, word)
 	}
-	list, _ := AsList(v)
+	list, _ := core.AsList(v)
 	return list, nil
 }
 
@@ -534,9 +540,9 @@ func requireListArg(r *Registry, v Value, word, what string) (ReadList, error) {
 // handlers that guard several args behind one combined error (e.g. each's
 // "each: expected concrete lists" over body and data). Same pinned
 // code/detail format; no unwrapping.
-func requireConcreteArgs(r *Registry, word, what string, vals ...Value) error {
+func requireConcreteArgs(r *core.Registry, word, what string, vals ...core.Value) error {
 	for _, v := range vals {
-		if !IsConcrete(&v) {
+		if !core.IsConcrete(&v) {
 			return r.BoruError(arrayWordErrCode(word), word+": expected "+what, word)
 		}
 	}
@@ -545,66 +551,73 @@ func requireConcreteArgs(r *Registry, word, what string, vals ...Value) error {
 
 // ---- shared ReturnsFn helpers ----
 
-func returnsCarrierTypedListInteger(_ []Value, _ *Registry) []Value {
-	return []Value{NewCarrierTypedList(TInteger)}
+func returnsCarrierTypedListInteger(_ []core.Value, _ *core.Registry) []core.Value {
+	return []core.Value{core.NewCarrierTypedList(core.TInteger)}
 }
 
 // returnsIotaLen returns a length-refined integer-list carrier: iota's
 // result length is exactly its non-negative count argument, so a
 // downstream static index check can reason about an `iota n` list (a
 // computed list whose length would otherwise be unknown). Falls back to
-// an unrefined carrier when the count isn't a concrete integer.
-func returnsIotaLen(args []Value, _ *Registry) []Value {
+// an unrefined carrier when the count isn't a concrete integer, or is
+// one iota refuses — negative, or past the cap — for which there is no
+// list to have a length. The count is tested as the Integer it is: made
+// an int first, a count past 2^31 would wrap where an int has 32 bits,
+// and `iota 4294967296` would check as a list of length 0.
+func returnsIotaLen(args []core.Value, _ *core.Registry) []core.Value {
 	if len(args) >= 1 {
-		if n, err := args[0].AsConcreteInteger(); err == nil && n >= 0 {
-			return []Value{NewCarrierTypedListLen(TInteger, int(n))}
+		if n, err := args[0].AsConcreteInteger(); err == nil && n >= 0 && n <= maxArrayElems {
+			return []core.Value{check.NewCarrierTypedListLen(core.TInteger, int(n))}
 		}
 	}
-	return []Value{NewCarrierTypedList(TInteger)}
+	return []core.Value{core.NewCarrierTypedList(core.TInteger)}
 }
 
 // returnsAtChecked runs the check-mode index-bounds check for `at` (the
 // list of indices against the data list) and then delegates to the
 // element-type-preserving return shape.
-func returnsAtChecked(args []Value, r *Registry) []Value {
+func returnsAtChecked(args []core.Value, r *core.Registry) []core.Value {
 	if len(args) >= 2 {
-		CheckAtIndices(r, args[0], args[1], "at")
+		check.CheckAtIndices(r, args[0], args[1], "at")
 	}
-	return ReturnsPreserveListAt(1)(args, r)
+	return check.ReturnsPreserveListAt(1)(args, r)
 }
 
-func returnsCarrierTypedListBoolean(_ []Value, _ *Registry) []Value {
-	return []Value{NewCarrierTypedList(TBoolean)}
+func returnsCarrierTypedListBoolean(_ []core.Value, _ *core.Registry) []core.Value {
+	return []core.Value{core.NewCarrierTypedList(core.TBoolean)}
 }
 
 // ---- iota ----
 
-func iotaHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	_as0, _ := args[0].AsConcreteInteger()
-	n := int(_as0)
+// iotaHandler tests its count as the Integer it is, like every array
+// word that takes a count, an index or a dimension: made an int first, a
+// count past 2^31 would wrap where an int has 32 bits, and `iota
+// 4294967296` would answer [] where it is past the cap.
+func iotaHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
+	n, _ := args[0].AsConcreteInteger()
 	if n < 0 {
 		return nil, r.BoruError("iota_error", fmt.Sprintf("iota: negative count %d", n), "iota")
 	}
 	if n > maxArrayElems {
 		return nil, r.BoruError("iota_error", fmt.Sprintf("iota: count %d exceeds the cap of %d", n, maxArrayElems), "iota")
 	}
-	elems := make([]Value, n)
-	for i := 0; i < n; i++ {
-		elems[i] = NewInteger(int64(i))
+	elems := make([]core.Value, n)
+	for i := range elems {
+		elems[i] = core.NewInteger(int64(i))
 	}
-	return []Value{NewList(elems)}, nil
+	return []core.Value{core.NewList(elems)}, nil
 }
 
 // ---- range ----
 
-func rangeThreeHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func rangeThreeHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	start, _ := args[0].AsConcreteInteger()
 	stop, _ := args[1].AsConcreteInteger()
 	step, _ := args[2].AsConcreteInteger()
 	return buildRange(start, stop, step, r)
 }
 
-func rangeTwoHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func rangeTwoHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	start, _ := args[0].AsConcreteInteger()
 	stop, _ := args[1].AsConcreteInteger()
 	return buildRange(start, stop, 1, r)
@@ -615,26 +628,26 @@ func rangeTwoHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) (
 // counts down; a zero step is an error. The half-open convention makes
 // `range 0 n 1` equal to `iota n`, and an empty range (start already
 // past stop in the step direction) yields [].
-func buildRange(start, stop, step int64, r *Registry) ([]Value, error) {
+func buildRange(start, stop, step int64, r *core.Registry) ([]core.Value, error) {
 	if step == 0 {
 		return nil, r.BoruError("range_error", "range: step must be non-zero", "range")
 	}
-	elems := []Value{}
+	elems := []core.Value{}
 	if step > 0 {
 		for i := start; i < stop; i += step {
-			elems = append(elems, NewInteger(i))
+			elems = append(elems, core.NewInteger(i))
 		}
 	} else {
 		for i := start; i > stop; i += step {
-			elems = append(elems, NewInteger(i))
+			elems = append(elems, core.NewInteger(i))
 		}
 	}
-	return []Value{NewList(elems)}, nil
+	return []core.Value{core.NewList(elems)}, nil
 }
 
 // ---- shape ----
 
-func shapeHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func shapeHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	if _, err := requireListArg(r, args[0], "shape", "concrete list"); err != nil {
 		return nil, err
 	}
@@ -642,25 +655,25 @@ func shapeHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]V
 	if err != nil {
 		return nil, err
 	}
-	elems := make([]Value, len(dims))
+	elems := make([]core.Value, len(dims))
 	for i, d := range dims {
-		elems[i] = NewInteger(int64(d))
+		elems[i] = core.NewInteger(int64(d))
 	}
-	return []Value{NewList(elems)}, nil
+	return []core.Value{core.NewList(elems)}, nil
 }
 
 // computeShape is v's shape, read down its first-element spine: the
 // length of each level, for as long as every list at that level is as long
 // as the first. Each level is the first element of the one above, so the
 // spine is read by a loop; and each step down is a level of the value, so
-// the loop counts it (value_depth.go). A list nested past the bound — or a
-// flex list that holds itself first, which has no end — is refused with
-// word's evaluation_limit: the shape is the walk.
-func computeShape(v Value, word string) ([]int, error) {
+// the loop counts it (core/go/value_depth.go). A list nested past the
+// bound — or a flex list that holds itself first, which has no end — is
+// refused with word's evaluation_limit: the shape is the walk.
+func computeShape(v core.Value, word string) ([]int, error) {
 	var w valueWalk
 	var dims []int
 	for {
-		list, _ := AsList(v)
+		list, _ := core.AsList(v)
 		if list.IsNil() {
 			return dims, nil
 		}
@@ -669,15 +682,15 @@ func computeShape(v Value, word string) ([]int, error) {
 			return dims, nil
 		}
 		first := list.Get(0)
-		if !first.Parent().ConformsTo(TList) || !IsConcrete(&first) {
+		if !first.Parent().ConformsTo(core.TList) || !core.IsConcrete(&first) {
 			return dims, nil
 		}
-		_lst, _ := AsList(first)
+		_lst, _ := core.AsList(first)
 		firstLen := _lst.Len()
 		for i := 1; i < list.Len(); i++ {
 			sub := list.Get(i)
-			_subLst, _ := AsList(sub)
-			if !sub.Parent().ConformsTo(TList) || !IsConcrete(&sub) || _subLst.Len() != firstLen {
+			_subLst, _ := core.AsList(sub)
+			if !sub.Parent().ConformsTo(core.TList) || !core.IsConcrete(&sub) || _subLst.Len() != firstLen {
 				return dims, nil
 			}
 		}
@@ -690,7 +703,7 @@ func computeShape(v Value, word string) ([]int, error) {
 
 // ---- rank ----
 
-func rankHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func rankHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	if _, err := requireListArg(r, args[0], "rank", "concrete list"); err != nil {
 		return nil, err
 	}
@@ -698,7 +711,7 @@ func rankHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Va
 	if err != nil {
 		return nil, err
 	}
-	return []Value{NewInteger(int64(len(dims)))}, nil
+	return []core.Value{core.NewInteger(int64(len(dims)))}, nil
 }
 
 // ---- reshape ----
@@ -709,7 +722,7 @@ func rankHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Va
 // path. ~16M Value entries.
 const maxArrayElems = 1 << 24
 
-func reshapeHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func reshapeHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	shapeList, err := requireListArg(r, args[0], "reshape", "concrete shape list")
 	if err != nil {
 		return nil, err
@@ -719,18 +732,21 @@ func reshapeHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([
 	}
 	dims := make([]int, shapeList.Len())
 	for i := 0; i < shapeList.Len(); i++ {
-		_as1, _ := AsInteger(shapeList.Get(i))
-		dims[i] = int(_as1)
-		if dims[i] < 0 {
-			return nil, r.BoruError("reshape_error", fmt.Sprintf("reshape: negative dimension %d", dims[i]), "reshape")
+		// The dimension is tested as the Integer it is: made an int first,
+		// one past 2^31 would wrap where an int has 32 bits — 2^62 to 0,
+		// which passes both tests.
+		d, _ := core.AsInteger(shapeList.Get(i))
+		if d < 0 {
+			return nil, r.BoruError("reshape_error", fmt.Sprintf("reshape: negative dimension %d", d), "reshape")
 		}
 		// Bound each dimension. Without this, a single huge dim (e.g. 2^62)
 		// drives buildNested's make([]Value, dims[0]) into a panicking /
 		// OOMing allocation even when the overall product passes the
 		// length check (e.g. [2^62, 0] over empty data). See ADR-005.
-		if dims[i] > maxArrayElems {
-			return nil, r.BoruError("reshape_error", fmt.Sprintf("reshape: dimension %d exceeds the cap of %d", dims[i], maxArrayElems), "reshape")
+		if d > maxArrayElems {
+			return nil, r.BoruError("reshape_error", fmt.Sprintf("reshape: dimension %d exceeds the cap of %d", d, maxArrayElems), "reshape")
 		}
+		dims[i] = int(d)
 	}
 	flat, err := flattenList(args[1])
 	if err != nil {
@@ -754,14 +770,14 @@ func reshapeHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([
 		return nil, fmt.Errorf("reshape: shape product %d does not match data length %d", product, len(flat))
 	}
 	result := buildNested(flat, dims)
-	return []Value{result}, nil
+	return []core.Value{result}, nil
 }
 
 // flattenList is v's leaves in order — the elements of v and of every list
-// nested in it — read on a count (value_depth.go): data nested past the
-// bound, or a flex list that holds itself, is refused with reshape's
+// nested in it — read on a count (core/go/value_depth.go): data nested past
+// the bound, or a flex list that holds itself, is refused with reshape's
 // evaluation_limit.
-func flattenList(v Value) ([]Value, error) {
+func flattenList(v core.Value) ([]core.Value, error) {
 	var w valueWalk
 	flat := w.flattenInto(nil, v)
 	if err := w.refused("reshape"); err != nil {
@@ -772,11 +788,11 @@ func flattenList(v Value) ([]Value, error) {
 
 // flattenInto appends the leaves of the list v to out, and stops whole at
 // the bound.
-func (w *valueWalk) flattenInto(out []Value, v Value) []Value {
-	list, _ := AsList(v)
+func (w *valueWalk) flattenInto(out []core.Value, v core.Value) []core.Value {
+	list, _ := core.AsList(v)
 	for i := 0; i < list.Len(); i++ {
 		elem := list.Get(i)
-		if !elem.Parent().ConformsTo(TList) || elem.Data() == nil {
+		if !elem.Parent().ConformsTo(core.TList) || elem.Data() == nil {
 			out = append(out, elem)
 			continue
 		}
@@ -796,12 +812,12 @@ func (w *valueWalk) flattenInto(out []Value, v Value) []Value {
 // (one no walk can read to its end). reshapeHandler has bounded every
 // count of lists the loop makes: the product of the dimensions above a
 // level is at most maxArrayElems, and 0 below a zero dimension.
-func buildNested(flat []Value, dims []int) Value {
+func buildNested(flat []core.Value, dims []int) core.Value {
 	if len(dims) == 0 {
 		if len(flat) == 1 {
 			return flat[0]
 		}
-		return NewList(flat)
+		return core.NewList(flat)
 	}
 	// lists[k] is the number of lists at level k: the product of the
 	// dimensions above it.
@@ -814,9 +830,9 @@ func buildNested(flat []Value, dims []int) Value {
 	level := flat
 	for k := len(dims) - 1; k >= 0; k-- {
 		d := dims[k]
-		up := make([]Value, lists[k])
+		up := make([]core.Value, lists[k])
 		for i := range up {
-			up[i] = NewList(level[i*d : (i+1)*d : (i+1)*d])
+			up[i] = core.NewList(level[i*d : (i+1)*d : (i+1)*d])
 		}
 		level = up
 	}
@@ -825,148 +841,138 @@ func buildNested(flat []Value, dims []int) Value {
 
 // ---- transpose ----
 
-func arrTransposeHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func arrTransposeHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	outer, err := requireListArg(r, args[0], "transpose", "concrete list")
 	if err != nil {
 		return nil, err
 	}
 	if outer.Len() == 0 {
-		return []Value{NewList(nil)}, nil
+		return []core.Value{core.NewList(nil)}, nil
 	}
 	first := outer.Get(0)
-	if !first.Parent().ConformsTo(TList) || !IsConcrete(&first) {
+	if !first.Parent().ConformsTo(core.TList) || !core.IsConcrete(&first) {
 		return nil, r.BoruError("transpose_error", "transpose: expected rank-2 list", "transpose")
 	}
-	_lst, _ := AsList(first)
+	_lst, _ := core.AsList(first)
 	cols := _lst.Len()
 	for i := 1; i < outer.Len(); i++ {
 		sub := outer.Get(i)
-		_subLst, _ := AsList(sub)
-		if !sub.Parent().ConformsTo(TList) || !IsConcrete(&sub) || _subLst.Len() != cols {
+		_subLst, _ := core.AsList(sub)
+		if !sub.Parent().ConformsTo(core.TList) || !core.IsConcrete(&sub) || _subLst.Len() != cols {
 			return nil, r.BoruError("transpose_error", "transpose: expected rectangular rank-2 list", "transpose")
 		}
 	}
 	rows := outer.Len()
-	result := make([]Value, cols)
+	result := make([]core.Value, cols)
 	for c := 0; c < cols; c++ {
-		row := make([]Value, rows)
+		row := make([]core.Value, rows)
 		for r := 0; r < rows; r++ {
-			_rowLst, _ := AsList(outer.Get(r))
+			_rowLst, _ := core.AsList(outer.Get(r))
 			row[r] = _rowLst.Get(c)
 		}
-		result[c] = NewList(row)
+		result[c] = core.NewList(row)
 	}
-	return []Value{NewList(result)}, nil
+	return []core.Value{core.NewList(result)}, nil
 }
 
 // ---- reverse ----
 
-func reverseHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func reverseHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	list, err := requireListArg(r, args[0], "reverse", "concrete list")
 	if err != nil {
 		return nil, err
 	}
 	n := list.Len()
-	elems := make([]Value, n)
+	elems := make([]core.Value, n)
 	for i := 0; i < n; i++ {
 		elems[i] = list.Get(n - 1 - i)
 	}
 	// #4 (round 3): reverse is a pure reorder — retain the source [:T] tag so
 	// downstream reads narrow and downstream writes stay enforced.
-	return []Value{d2RetainElem(NewList(elems), args[0])}, nil
+	return []core.Value{RetainElem(core.NewList(elems), args[0])}, nil
 }
 
 // ---- take ----
 
-func takeHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func takeHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	list, err := requireListArg(r, args[1], "take", "concrete list")
 	if err != nil {
 		return nil, err
 	}
-	_as2, _ := args[0].AsConcreteInteger()
-	n := int(_as2)
-	length := list.Len()
-	var start, end int
+	// The count is clamped to the list as the Integer it is. Made an int
+	// first, a count past 2^31 would wrap where an int has 32 bits. And a
+	// negative count is added to the length, not negated: the least
+	// Integer has no negation, and negating it made an allocation of
+	// negative length.
+	n, _ := args[0].AsConcreteInteger()
+	length := int64(list.Len())
+	var from, to int64
 	if n >= 0 {
-		end = n
-		if end > length {
-			end = length
-		}
-		start = 0
+		to = min(n, length)
 	} else {
-		abs := -n
-		if abs > length {
-			abs = length
-		}
-		start = length - abs
-		end = length
+		from = max(length+n, 0)
+		to = length
 	}
-	elems := make([]Value, end-start)
+	start, end := int(from), int(to)
+	elems := make([]core.Value, end-start)
 	for i := start; i < end; i++ {
 		elems[i-start] = list.Get(i)
 	}
 	// #4 (round 3): take selects a contiguous subset — element types are
 	// preserved, so retain the source list's [:T] tag.
-	return []Value{d2RetainElem(NewList(elems), args[1])}, nil
+	return []core.Value{RetainElem(core.NewList(elems), args[1])}, nil
 }
 
 // ---- shed ----
 
-func shedHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func shedHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	list, err := requireListArg(r, args[1], "shed", "concrete list")
 	if err != nil {
 		return nil, err
 	}
-	_as3, _ := args[0].AsConcreteInteger()
-	n := int(_as3)
-	length := list.Len()
-	var start, end int
+	// The count is clamped to the list as the Integer it is, as take's is.
+	n, _ := args[0].AsConcreteInteger()
+	length := int64(list.Len())
+	var from, to int64
 	if n >= 0 {
-		start = n
-		if start > length {
-			start = length
-		}
-		end = length
+		from = min(n, length)
+		to = length
 	} else {
-		abs := -n
-		if abs > length {
-			abs = length
-		}
-		start = 0
-		end = length - abs
+		to = max(length+n, 0)
 	}
-	elems := make([]Value, end-start)
+	start, end := int(from), int(to)
+	elems := make([]core.Value, end-start)
 	for i := start; i < end; i++ {
 		elems[i-start] = list.Get(i)
 	}
 	// #4 (round 3): shed drops a prefix/suffix — the remaining elements keep
 	// their type, so retain the source list's [:T] tag.
-	return []Value{d2RetainElem(NewList(elems), args[1])}, nil
+	return []core.Value{RetainElem(core.NewList(elems), args[1])}, nil
 }
 
 // ---- where ----
 
-func whereHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func whereHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	list, err := requireListArg(r, args[0], "where", "concrete list")
 	if err != nil {
 		return nil, err
 	}
-	var result []Value
+	var result []core.Value
 	for i := 0; i < list.Len(); i++ {
 		elem := list.Get(i)
-		if CoerceBoolean(elem) {
-			result = append(result, NewInteger(int64(i)))
+		if core.CoerceBoolean(elem) {
+			result = append(result, core.NewInteger(int64(i)))
 		}
 	}
 	if result == nil {
-		result = []Value{}
+		result = []core.Value{}
 	}
-	return []Value{NewList(result)}, nil
+	return []core.Value{core.NewList(result)}, nil
 }
 
 // ---- unique ----
 
-func uniqueHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func uniqueHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	list, err := requireListArg(r, args[0], "unique", "concrete list")
 	if err != nil {
 		return nil, err
@@ -978,8 +984,8 @@ func uniqueHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]
 	// (deq-equal, renders differ) while `unique [["a"] ["a"]]` merged
 	// values eq distinguishes (NUR015). The DeqIndex holds the kept
 	// elements so the dup probe stays near-linear.
-	var result []Value
-	var kept DeqIndex
+	var result []core.Value
+	var kept core.DeqIndex
 	for i := 0; i < list.Len(); i++ {
 		elem := list.Get(i)
 		at, err := kept.FirstMatchStrict(elem)
@@ -992,16 +998,16 @@ func uniqueHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]
 		}
 	}
 	if result == nil {
-		result = []Value{}
+		result = []core.Value{}
 	}
 	// #4 (round 3): unique is a dedup subset — elements are unchanged, so
 	// retain the source list's [:T] tag.
-	return []Value{d2RetainElem(NewList(result), args[0])}, nil
+	return []core.Value{RetainElem(core.NewList(result), args[0])}, nil
 }
 
 // ---- grade ----
 
-func gradeHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func gradeHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	list, err := requireListArg(r, args[0], "grade", "concrete list")
 	if err != nil {
 		return nil, err
@@ -1013,23 +1019,23 @@ func gradeHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]V
 	}
 	// Stable, like every sorting word (NUR016): equal-comparing elements
 	// grade in input order, so `grade` agrees with `sort`'s tie handling.
-	var order sortOrder
+	var order SortOrder
 	sort.SliceStable(indices, func(a, b int) bool {
 		return order.Less(list.Get(indices[a]), list.Get(indices[b]))
 	})
 	if refused := order.Err(); refused != nil {
 		return nil, refused
 	}
-	elems := make([]Value, n)
+	elems := make([]core.Value, n)
 	for i, idx := range indices {
-		elems[i] = NewInteger(int64(idx))
+		elems[i] = core.NewInteger(int64(idx))
 	}
-	return []Value{NewList(elems)}, nil
+	return []core.Value{core.NewList(elems)}, nil
 }
 
 // ---- at ----
 
-func atHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func atHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	indices, err := requireListArg(r, args[0], "at", "concrete indices list")
 	if err != nil {
 		return nil, err
@@ -1039,17 +1045,18 @@ func atHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Valu
 		return nil, err
 	}
 	dataLen := data.Len()
-	result := make([]Value, indices.Len())
+	result := make([]core.Value, indices.Len())
 	for i := 0; i < indices.Len(); i++ {
-		_as4, _ := AsInteger(indices.Get(i))
-		idx := int(_as4)
-		if idx < 0 || idx >= dataLen {
+		// The index is tested as the Integer it is: made an int first, one
+		// past 2^31 would wrap where an int has 32 bits, into the list.
+		idx, _ := core.AsInteger(indices.Get(i))
+		if idx < 0 || idx >= int64(dataLen) {
 			return nil, r.BoruError("at_error", fmt.Sprintf("at: index %d out of bounds (length %d)", idx, dataLen), "at")
 		}
-		result[i] = data.Get(idx)
+		result[i] = data.Get(int(idx))
 	}
 	// #4: `at` gathers a subset of the data list's elements — retain its [:T] tag.
-	return []Value{d2RetainElem(NewList(result), args[1])}, nil
+	return []core.Value{RetainElem(core.NewList(result), args[1])}, nil
 }
 
 // ---- insert-at / remove-at ----
@@ -1059,8 +1066,8 @@ func atHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Valu
 // len appends. An out-of-range index is a loud error: these are edits,
 // not lookups, so the silent None-for-missing convention of `get` does
 // not apply.
-func insertAtHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	_idx, err := args[0].AsConcreteInteger()
+func insertAtHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
+	pos, err := args[0].AsConcreteInteger()
 	if err != nil {
 		return nil, r.BoruError("insert_at_error", "insert-at: expected a concrete Integer index", "insert-at")
 	}
@@ -1068,19 +1075,20 @@ func insertAtHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) (
 	if err != nil {
 		return nil, err
 	}
-	idx := int(_idx)
+	// The index is tested as the Integer it is, as at's is.
 	n := data.Len()
-	if idx < 0 || idx > n {
-		return nil, r.BoruError("index_out_of_range", fmt.Sprintf("insert-at: index %d out of range for list of length %d (valid: 0..%d)", idx, n, n), "insert-at")
+	if pos < 0 || pos > int64(n) {
+		return nil, r.BoruError("index_out_of_range", fmt.Sprintf("insert-at: index %d out of range for list of length %d (valid: 0..%d)", pos, n, n), "insert-at")
 	}
+	idx := int(pos)
 	// insert-at adds args[1] as a NEW element — enforce it against the data's
 	// [:T] element type (like push/set), storing the recursively-retagged value,
 	// and retain the tag on the result copy (#4, Codex round 4).
-	tagged, terr := d2AdoptTyped(r, args[2], args[1], "insert-at")
+	tagged, terr := AdoptTyped(r, args[2], args[1], "insert-at")
 	if terr != nil {
 		return nil, terr
 	}
-	result := make([]Value, 0, n+1)
+	result := make([]core.Value, 0, n+1)
 	for i := 0; i < idx; i++ {
 		result = append(result, data.Get(i))
 	}
@@ -1088,14 +1096,14 @@ func insertAtHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) (
 	for i := idx; i < n; i++ {
 		result = append(result, data.Get(i))
 	}
-	return []Value{d2RetainElem(NewList(result), args[2])}, nil
+	return []core.Value{RetainElem(core.NewList(result), args[2])}, nil
 }
 
 // removeAtHandler returns a new list with the element at index args[0]
 // of the list args[1] removed. Valid indices are 0..len-1; out of range
 // is a loud error (same rationale as insert-at).
-func removeAtHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	_idx, err := args[0].AsConcreteInteger()
+func removeAtHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
+	pos, err := args[0].AsConcreteInteger()
 	if err != nil {
 		return nil, r.BoruError("remove_at_error", "remove-at: expected a concrete Integer index", "remove-at")
 	}
@@ -1103,15 +1111,16 @@ func removeAtHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) (
 	if err != nil {
 		return nil, err
 	}
-	idx := int(_idx)
 	n := data.Len()
 	if n == 0 {
 		return nil, r.BoruError("index_out_of_range", "remove-at: cannot remove from an empty list", "remove-at")
 	}
-	if idx < 0 || idx >= n {
-		return nil, r.BoruError("index_out_of_range", fmt.Sprintf("remove-at: index %d out of range for list of length %d (valid: 0..%d)", idx, n, n-1), "remove-at")
+	// The index is tested as the Integer it is, as at's is.
+	if pos < 0 || pos >= int64(n) {
+		return nil, r.BoruError("index_out_of_range", fmt.Sprintf("remove-at: index %d out of range for list of length %d (valid: 0..%d)", pos, n, n-1), "remove-at")
 	}
-	result := make([]Value, 0, n-1)
+	idx := int(pos)
+	result := make([]core.Value, 0, n-1)
 	for i := 0; i < n; i++ {
 		if i == idx {
 			continue
@@ -1119,12 +1128,12 @@ func removeAtHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) (
 		result = append(result, data.Get(i))
 	}
 	// #4 (Codex round 4): remove-at is a subset — retain the source [:T] tag.
-	return []Value{d2RetainElem(NewList(result), args[1])}, nil
+	return []core.Value{RetainElem(core.NewList(result), args[1])}, nil
 }
 
 // ---- sortby ----
 
-func sortbyHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func sortbyHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	keys, err := requireListArg(r, args[0], "sortby", "concrete keys list")
 	if err != nil {
 		return nil, err
@@ -1143,24 +1152,24 @@ func sortbyHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]
 	}
 	// Stable, like the reach-form sortby and sort itself (NUR016):
 	// equal keys keep their data elements in input order.
-	var order sortOrder
+	var order SortOrder
 	sort.SliceStable(indices, func(a, b int) bool {
 		return order.Less(keys.Get(indices[a]), keys.Get(indices[b]))
 	})
 	if refused := order.Err(); refused != nil {
 		return nil, refused
 	}
-	result := make([]Value, n)
+	result := make([]core.Value, n)
 	for i, idx := range indices {
 		result[i] = data.Get(idx)
 	}
 	// #4 (round 3): sortby reorders the data list — retain its [:T] tag.
-	return []Value{d2RetainElem(NewList(result), args[1])}, nil
+	return []core.Value{RetainElem(core.NewList(result), args[1])}, nil
 }
 
 // ---- member ----
 
-func memberHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func memberHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	needles, err := requireListArg(r, args[0], "member", "concrete needles list")
 	if err != nil {
 		return nil, err
@@ -1172,19 +1181,19 @@ func memberHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]
 	// Membership is deq — the value equality (NUR015; it was keyed on
 	// the rendered form). The haystack is indexed once so each needle
 	// probes only its own deq bucket.
-	var idx DeqIndex
+	var idx core.DeqIndex
 	for j := 0; j < haystack.Len(); j++ {
 		idx.Add(haystack.Get(j))
 	}
-	result := make([]Value, needles.Len())
+	result := make([]core.Value, needles.Len())
 	for i := 0; i < needles.Len(); i++ {
 		at, err := idx.FirstMatchStrict(needles.Get(i))
 		if err != nil {
 			return nil, err
 		}
-		result[i] = NewBoolean(at >= 0)
+		result[i] = core.NewBoolean(at >= 0)
 	}
-	return []Value{NewList(result)}, nil
+	return []core.Value{core.NewList(result)}, nil
 }
 
 // ---- indices ----
@@ -1193,7 +1202,7 @@ func memberHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]
 // needle in the first list, its index in the second (haystack) list, or
 // -1 when absent. Vectorised lookup — returns a list of indices, one per
 // needle. The first match wins for duplicate haystack entries.
-func indicesHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func indicesHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	needles, err := requireListArg(r, args[0], "indices", "concrete needles list")
 	if err != nil {
 		return nil, err
@@ -1205,19 +1214,19 @@ func indicesHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([
 	// Lookup is deq — the value equality (NUR015); first match wins.
 	// DeqIndex.FirstMatch returns the earliest insertion position, so
 	// indexing the haystack once preserves the first-match rule.
-	var idx DeqIndex
+	var idx core.DeqIndex
 	for j := 0; j < haystack.Len(); j++ {
 		idx.Add(haystack.Get(j))
 	}
-	result := make([]Value, needles.Len())
+	result := make([]core.Value, needles.Len())
 	for i := 0; i < needles.Len(); i++ {
 		at, err := idx.FirstMatchStrict(needles.Get(i))
 		if err != nil {
 			return nil, err
 		}
-		result[i] = NewInteger(int64(at))
+		result[i] = core.NewInteger(int64(at))
 	}
-	return []Value{NewList(result)}, nil
+	return []core.Value{core.NewList(result)}, nil
 }
 
 // ---- group ----
@@ -1250,32 +1259,32 @@ func indicesHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([
 //   - NaN totality changes character — `nan` cannot be a key at all, so
 //     a non-reflexive key is FORBIDDEN rather than folded.
 type deqGrouper struct {
-	reps    DeqIndex       // class representatives, in creation order
+	reps    core.DeqIndex  // class representatives, in creation order
 	rkIndex map[string]int // key content → class position
 	repKeys []string
-	groups  [][]Value
+	groups  [][]core.Value
 }
 
 // groupKeyContent returns key's string content, or an error naming the
 // String requirement. A bare `signature_error` would leave a user
 // guessing which argument was wrong and why, so the message says the
 // word, the offending type and the fix.
-func groupKeyContent(r *Registry, key Value) (string, error) {
-	if !key.Parent().ConformsTo(TString) {
+func groupKeyContent(r *core.Registry, key core.Value) (string, error) {
+	if !key.Parent().ConformsTo(core.TString) {
 		return "", r.BoruError(
 			arrayWordErrCode("group"),
-			"group: grouping keys must be Strings; got "+TypeNameOf(key)+
+			"group: grouping keys must be Strings; got "+core.TypeNameOf(key)+
 				" — convert the key first (a Map key is a string, so a"+
 				" non-String key would have to be rendered, and two"+
 				" distinct keys can render alike)",
 			"group",
 		)
 	}
-	s, _ := AsString(key)
+	s, _ := core.AsString(key)
 	return s, nil
 }
 
-func (g *deqGrouper) add(r *Registry, key, v Value) error {
+func (g *deqGrouper) add(r *core.Registry, key, v core.Value) error {
 	content, err := groupKeyContent(r, key)
 	if err != nil {
 		return err
@@ -1293,19 +1302,19 @@ func (g *deqGrouper) add(r *Registry, key, v Value) error {
 	}
 	g.rkIndex[content] = g.reps.Add(key)
 	g.repKeys = append(g.repKeys, content)
-	g.groups = append(g.groups, []Value{v})
+	g.groups = append(g.groups, []core.Value{v})
 	return nil
 }
 
-func (g *deqGrouper) toMap() Value {
-	om := NewOrderedMap()
+func (g *deqGrouper) toMap() core.Value {
+	om := core.NewOrderedMap()
 	for ri := range g.repKeys {
-		om.Set(g.repKeys[ri], NewList(g.groups[ri]))
+		om.Set(g.repKeys[ri], core.NewList(g.groups[ri]))
 	}
-	return NewMap(om)
+	return core.NewMap(om)
 }
 
-func groupTwoHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func groupTwoHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	keys, err := requireListArg(r, args[0], "group", "concrete keys list")
 	if err != nil {
 		return nil, err
@@ -1323,26 +1332,26 @@ func groupTwoHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) (
 			return nil, err
 		}
 	}
-	return []Value{g.toMap()}, nil
+	return []core.Value{g.toMap()}, nil
 }
 
-func groupOneHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func groupOneHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	list, err := requireListArg(r, args[0], "group", "concrete list")
 	if err != nil {
 		return nil, err
 	}
 	var g deqGrouper
 	for i := 0; i < list.Len(); i++ {
-		if err := g.add(r, list.Get(i), NewInteger(int64(i))); err != nil {
+		if err := g.add(r, list.Get(i), core.NewInteger(int64(i))); err != nil {
 			return nil, err
 		}
 	}
-	return []Value{g.toMap()}, nil
+	return []core.Value{g.toMap()}, nil
 }
 
 // ---- replicate ----
 
-func replicateHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func replicateHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	counts, err := requireListArg(r, args[0], "replicate", "concrete counts list")
 	if err != nil {
 		return nil, err
@@ -1354,29 +1363,31 @@ func replicateHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) 
 	if counts.Len() != data.Len() {
 		return nil, fmt.Errorf("replicate: counts length %d does not match data length %d", counts.Len(), data.Len())
 	}
-	var result []Value
+	var result []core.Value
 	for i := 0; i < counts.Len(); i++ {
-		_as5, _ := AsInteger(counts.Get(i))
-		c := int(_as5)
+		// The count is tested and counted as the Integer it is: made an
+		// int first, one past 2^31 would wrap where an int has 32 bits —
+		// 2^32 to no copies at all.
+		c, _ := core.AsInteger(counts.Get(i))
 		if c < 0 {
 			return nil, r.BoruError("replicate_error", fmt.Sprintf("replicate: negative count %d at index %d", c, i), "replicate")
 		}
 		elem := data.Get(i)
-		for j := 0; j < c; j++ {
+		for j := int64(0); j < c; j++ {
 			result = append(result, elem)
 		}
 	}
 	if result == nil {
-		result = []Value{}
+		result = []core.Value{}
 	}
 	// #4: replicate repeats each source element — all elements come from the
 	// data list unchanged, so retain its [:T] tag.
-	return []Value{d2RetainElem(NewList(result), args[1])}, nil
+	return []core.Value{RetainElem(core.NewList(result), args[1])}, nil
 }
 
 // ---- expand ----
 
-func expandHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func expandHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	mask, err := requireListArg(r, args[0], "expand", "concrete mask list")
 	if err != nil {
 		return nil, err
@@ -1385,100 +1396,103 @@ func expandHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]
 	if err != nil {
 		return nil, err
 	}
-	result := make([]Value, mask.Len())
+	result := make([]core.Value, mask.Len())
 	dataIdx := 0
 	for i := 0; i < mask.Len(); i++ {
-		if CoerceBoolean(mask.Get(i)) {
+		if core.CoerceBoolean(mask.Get(i)) {
 			if dataIdx >= data.Len() {
 				return nil, r.BoruError("expand_error", "expand: not enough data elements for mask", "expand")
 			}
 			result[i] = data.Get(dataIdx)
 			dataIdx++
 		} else {
-			result[i] = NewInteger(0)
+			result[i] = core.NewInteger(0)
 		}
 	}
-	return []Value{NewList(result)}, nil
+	return []core.Value{core.NewList(result)}, nil
 }
 
 // ---- window ----
 
-func windowHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func windowHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	list, err := requireListArg(r, args[1], "window", "concrete list")
 	if err != nil {
 		return nil, err
 	}
-	_as6, _ := args[0].AsConcreteInteger()
-	size := int(_as6)
+	// The size is tested as the Integer it is: made an int first, one
+	// past 2^31 would wrap where an int has 32 bits — 2^32 to 0, refused,
+	// and 2^32+1 to 1, which every list has windows of.
+	n, _ := args[0].AsConcreteInteger()
 	length := list.Len()
-	if size <= 0 {
-		return nil, r.BoruError("window_error", fmt.Sprintf("window: size must be positive, got %d", size), "window")
+	if n <= 0 {
+		return nil, r.BoruError("window_error", fmt.Sprintf("window: size must be positive, got %d", n), "window")
 	}
-	if size > length {
-		return []Value{NewList([]Value{})}, nil
+	if n > int64(length) {
+		return []core.Value{core.NewList([]core.Value{})}, nil
 	}
-	windows := make([]Value, length-size+1)
+	size := int(n)
+	windows := make([]core.Value, length-size+1)
 	for i := 0; i <= length-size; i++ {
-		win := make([]Value, size)
+		win := make([]core.Value, size)
 		for j := 0; j < size; j++ {
 			win[j] = list.Get(i + j)
 		}
-		windows[i] = NewList(win)
+		windows[i] = core.NewList(win)
 	}
-	return []Value{NewList(windows)}, nil
+	return []core.Value{core.NewList(windows)}, nil
 }
 
 // window yields a TList<TList<sameElem>>: wrap the source-data
 // element carrier twice.
-func windowReturnsFn(args []Value, _ *Registry) []Value {
-	inner := CarrierTypedListOf(ElementCarrierOf(args[1]))
-	return []Value{NewCarrierTypedListValue(inner)}
+func windowReturnsFn(args []core.Value, _ *core.Registry) []core.Value {
+	inner := core.CarrierTypedListOf(check.ElementCarrierOf(args[1]))
+	return []core.Value{core.NewCarrierTypedListValue(inner)}
 }
 
 // ---- pairs ----
 
-func pairsHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func pairsHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	list, err := requireListArg(r, args[0], "pairs", "concrete list")
 	if err != nil {
 		return nil, err
 	}
 	length := list.Len()
 	if length < 2 {
-		return []Value{NewList([]Value{})}, nil
+		return []core.Value{core.NewList([]core.Value{})}, nil
 	}
-	result := make([]Value, length-1)
+	result := make([]core.Value, length-1)
 	for i := 0; i < length-1; i++ {
-		pair := []Value{list.Get(i), list.Get(i + 1)}
-		result[i] = NewList(pair)
+		pair := []core.Value{list.Get(i), list.Get(i + 1)}
+		result[i] = core.NewList(pair)
 	}
-	return []Value{NewList(result)}, nil
+	return []core.Value{core.NewList(result)}, nil
 }
 
 // pairs yields TList<TList<sameElem>> (2-tuples).
-func pairsReturnsFn(args []Value, _ *Registry) []Value {
-	inner := CarrierTypedListOf(ElementCarrierOf(args[0]))
-	return []Value{NewCarrierTypedListValue(inner)}
+func pairsReturnsFn(args []core.Value, _ *core.Registry) []core.Value {
+	inner := core.CarrierTypedListOf(check.ElementCarrierOf(args[0]))
+	return []core.Value{core.NewCarrierTypedListValue(inner)}
 }
 
 // ---- each ----
 
-func eachHandler(args []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
+func eachHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, reg *core.Registry) ([]core.Value, error) {
 	if err := requireConcreteArgs(reg, "each", "concrete lists", args[0], args[1]); err != nil {
 		return nil, err
 	}
-	dataList, _ := AsList(args[1])
+	dataList, _ := core.AsList(args[1])
 	// The loop runs ON THE TAPE (core loop.go): one sealed region per
 	// element, the body's top as the element's answer, break/continue
 	// passing through to the enclosing loop, a body error attributed
 	// `each: element N:`.
-	return StartLoop(reg, "each", newEachListDriver(reg, "each", args[0], dataList, true))
+	return core.StartLoop(reg, "each", newEachListDriver(reg, "each", args[0], dataList, true))
 }
 
 // eachReachHandler is the lens form of each: it applies a receiverless Reach
 // (args[0]) to every element of the data list (args[1]) — `each $.name people`
 // → the list of names. The reach acts as an arity-1 accessor function.
-func eachReachHandler(args []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
-	info, err := AsReach(&args[0])
+func eachReachHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, reg *core.Registry) ([]core.Value, error) {
+	info, err := core.AsReach(&args[0])
 	if err != nil {
 		return nil, fmt.Errorf("each: %w", err)
 	}
@@ -1486,22 +1500,22 @@ func eachReachHandler(args []Value, _ map[string]Value, _ []Value, reg *Registry
 	if err != nil {
 		return nil, err
 	}
-	results := make([]Value, data.Len())
+	results := make([]core.Value, data.Len())
 	for i := 0; i < data.Len(); i++ {
-		v, err := ApplyReach(reg, info, data.Get(i))
+		v, err := core.ApplyReach(reg, info, data.Get(i))
 		if err != nil {
-			return nil, Attribute(err, fmt.Sprintf("each: element %d", i))
+			return nil, core.Attribute(err, fmt.Sprintf("each: element %d", i))
 		}
 		results[i] = v
 	}
-	return []Value{NewList(results)}, nil
+	return []core.Value{core.NewList(results)}, nil
 }
 
 // sortbyReachHandler is the lens form of sortby: it derives a sort key from
 // each element via the Reach (args[0]), then returns the data list (args[1])
 // sorted by those keys — `sortby $.age people`.
-func sortbyReachHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	info, err := AsReach(&args[0])
+func sortbyReachHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
+	info, err := core.AsReach(&args[0])
 	if err != nil {
 		return nil, fmt.Errorf("sortby: %w", err)
 	}
@@ -1510,11 +1524,11 @@ func sortbyReachHandler(args []Value, _ map[string]Value, _ []Value, r *Registry
 		return nil, err
 	}
 	n := data.Len()
-	keys := make([]Value, n)
+	keys := make([]core.Value, n)
 	for i := 0; i < n; i++ {
-		k, err := ApplyReach(r, info, data.Get(i))
+		k, err := core.ApplyReach(r, info, data.Get(i))
 		if err != nil {
-			return nil, Attribute(err, fmt.Sprintf("sortby: element %d", i))
+			return nil, core.Attribute(err, fmt.Sprintf("sortby: element %d", i))
 		}
 		keys[i] = k
 	}
@@ -1522,43 +1536,43 @@ func sortbyReachHandler(args []Value, _ map[string]Value, _ []Value, r *Registry
 	for i := range indices {
 		indices[i] = i
 	}
-	var order sortOrder
+	var order SortOrder
 	sort.SliceStable(indices, func(a, b int) bool {
 		return order.Less(keys[indices[a]], keys[indices[b]])
 	})
 	if refused := order.Err(); refused != nil {
 		return nil, refused
 	}
-	result := make([]Value, n)
+	result := make([]core.Value, n)
 	for i, idx := range indices {
 		result[i] = data.Get(idx)
 	}
 	// #4 (round 3): sortby (reach form) reorders the data list — retain its [:T] tag.
-	return []Value{d2RetainElem(NewList(result), args[1])}, nil
+	return []core.Value{RetainElem(core.NewList(result), args[1])}, nil
 }
 
 // forEachHandler runs the body once per data element for its side effects,
 // discarding each body result and producing nothing. Unlike eachHandler
 // it does NOT error when the body leaves the stack empty.
-func forEachHandler(args []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
+func forEachHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, reg *core.Registry) ([]core.Value, error) {
 	if err := requireConcreteArgs(reg, "for-each", "concrete lists", args[0], args[1]); err != nil {
 		return nil, err
 	}
-	dataList, _ := AsList(args[1])
-	return StartLoop(reg, "for-each", newEachListDriver(reg, "for-each", args[0], dataList, false))
+	dataList, _ := core.AsList(args[1])
+	return core.StartLoop(reg, "for-each", newEachListDriver(reg, "for-each", args[0], dataList, false))
 }
 
 // forEachReturnsFn runs the body once in check mode (for its diagnostics)
 // and reports that for-each produces nothing.
-func forEachReturnsFn(args []Value, r *Registry) []Value {
-	analyseHigherOrderBodyVals(r, args[0], ElementCarrierFromValue(args[1]))
+func forEachReturnsFn(args []core.Value, r *core.Registry) []core.Value {
+	analyseHigherOrderBodyVals(r, args[0], check.ElementCarrierFromValue(args[1]))
 	return nil
 }
 
 // each returns a list whose element type is whatever the body's
 // top-of-stack produces. Pass the concrete data list's element
 // carrier into the body so diagnostics fire against realistic types.
-func eachReturnsFn(args []Value, r *Registry) []Value {
+func eachReturnsFn(args []core.Value, r *core.Registry) []core.Value {
 	// A fn VALUE callback (`each mk/v xs`, the list Function form) types the
 	// result by the fn's ONE declared return: a declared-Function factory
 	// makes `[:Function]`, so a member read of the result is a fn-typed lead
@@ -1566,16 +1580,16 @@ func eachReturnsFn(args []Value, r *Registry) []Value {
 	// calls, 2026-09-22). An anonymous lambda's placeholder Any, an Any
 	// return and a multi-return fn keep the untyped list, as does a fn-typed
 	// CARRIER callback (the body analysis below finds no list body).
-	if fd, ok := args[0].Data().(*FnDefInfo); ok && !fd.Anonymous {
-		if sig, has := fd.FirstOwnSig(); has && len(sig.Returns) == 1 && sig.Returns[0] != nil && !sig.Returns[0].Equal(TAny) {
-			return []Value{NewCarrierTypedList(sig.Returns[0])}
+	if fd, ok := args[0].Data().(*core.FnDefInfo); ok && !fd.Anonymous {
+		if sig, has := fd.FirstOwnSig(); has && len(sig.Returns) == 1 && sig.Returns[0] != nil && !sig.Returns[0].Equal(core.TAny) {
+			return []core.Value{core.NewCarrierTypedList(sig.Returns[0])}
 		}
 	}
-	stk := analyseHigherOrderBodyVals(r, args[0], ElementCarrierFromValue(args[1]))
+	stk := analyseHigherOrderBodyVals(r, args[0], check.ElementCarrierFromValue(args[1]))
 	if len(stk) == 0 {
-		return []Value{NewCarrier(TList)}
+		return []core.Value{core.NewCarrier(core.TList)}
 	}
-	return []Value{CarrierTypedListOf(stk[len(stk)-1])}
+	return []core.Value{core.CarrierTypedListOf(stk[len(stk)-1])}
 }
 
 // analyseHigherOrderBody runs a literal code-body list through a
@@ -1584,14 +1598,14 @@ func eachReturnsFn(args []Value, r *Registry) []Value {
 // residual carrier stack, or nil if the body is not concrete. The
 // primary purpose is side-effect: any diagnostics the body produces
 // (type mismatches, undefined words) are accumulated on the registry.
-func analyseHigherOrderBody(r *Registry, body Value, elems ...*Type) []Value {
-	vals := make([]Value, len(elems))
+func analyseHigherOrderBody(r *core.Registry, body core.Value, elems ...*core.Type) []core.Value {
+	vals := make([]core.Value, len(elems))
 	for i, t := range elems {
 		// An UNTYPED element (TAny — an untyped list like `Test.results end`'s
 		// declared `[List]`) rides as a DYNAMIC carrier so a body access (`get`,
 		// a field read) matches optimistically rather than failing no_signature
 		// against the bare Any root. A known element type stays strict.
-		vals[i] = NewElementCarrier(t)
+		vals[i] = check.NewElementCarrier(t)
 	}
 	return analyseHigherOrderBodyVals(r, body, vals...)
 }
@@ -1604,7 +1618,7 @@ func analyseHigherOrderBody(r *Registry, body Value, elems ...*Type) []Value {
 // does: the body's defs stay in the model (a later read is the body's
 // binding, not the one before the call), under the multi-run guard and the
 // conditional-reach depth (the body may run zero times).
-func AnalyseMultiRunBody(r *Registry, body Value, inputs ...Value) []Value {
+func AnalyseMultiRunBody(r *core.Registry, body core.Value, inputs ...core.Value) []core.Value {
 	return analyseHigherOrderBodyVals(r, body, inputs...)
 }
 
@@ -1613,18 +1627,18 @@ func AnalyseMultiRunBody(r *Registry, body Value, inputs ...Value) []Value {
 // (disjuncts, typed lists), not just bare types. Used by the fold
 // accumulator fixed point, whose accumulator may widen to a disjunct
 // between rounds.
-func analyseHigherOrderBodyVals(r *Registry, body Value, vals ...Value) []Value {
-	if !IsConcrete(&body) {
+func analyseHigherOrderBodyVals(r *core.Registry, body core.Value, vals ...core.Value) []core.Value {
+	if !core.IsConcrete(&body) {
 		return nil
 	}
-	bodyList, _ := AsList(body)
+	bodyList, _ := core.AsList(body)
 	if bodyList.IsNil() {
 		return nil
 	}
-	input := make([]Value, 0, len(vals)+bodyList.Len())
+	input := make([]core.Value, 0, len(vals)+bodyList.Len())
 	input = append(input, vals...)
 	input = append(input, bodyList.Elems()...)
-	sub := New(r)
+	sub := core.New(r)
 	// A higher-order body (each/fold/scan/outer/inner/…) is CONDITIONALLY
 	// reached — the collection may be empty, so the body runs zero times.
 	// It is a speculative region: an `undef` of an enclosing binding inside
@@ -1634,7 +1648,7 @@ func analyseHigherOrderBodyVals(r *Registry, body Value, vals ...Value) []Value 
 	result, err := sub.Run(input)
 	r.Check.PopSpecBaseline()
 	if err != nil {
-		r.Check.AddDiagnostic(CheckDiagnostic{
+		r.Check.AddDiagnostic(core.CheckDiagnostic{
 			Code:   "body_error",
 			Detail: "higher-order body analysis error: " + err.Error(),
 		})
@@ -1651,7 +1665,7 @@ func analyseHigherOrderBodyVals(r *Registry, body Value, vals ...Value) []Value 
 // Bounded by the same round count as AnalyseLoopBody; only the final
 // round's diagnostics are kept. Returns the stabilised accumulator
 // carrier, or ok=false when the body is not analysable.
-func foldAccumFixedPoint(r *Registry, body Value, initAcc Value, elemCarrier Value) (Value, bool) {
+func foldAccumFixedPoint(r *core.Registry, body core.Value, initAcc core.Value, elemCarrier core.Value) (core.Value, bool) {
 	// Normalise the seed to a container-faithful carrier. A List/Map SUBTYPE seed
 	// (`[]` / `[9]`) reaches here either concrete or already stripped to a carrier
 	// whose Data==nil — both drop the load-bearing ChildTypeInfo, so a body word
@@ -1668,10 +1682,10 @@ func foldAccumFixedPoint(r *Registry, body Value, initAcc Value, elemCarrier Val
 		r.Check.TruncateDiagnostics(diagBase)
 		stk := analyseHigherOrderBodyVals(r, body, acc, elemCarrier)
 		if len(stk) == 0 {
-			return Value{}, false
+			return core.Value{}, false
 		}
-		joined := JoinCarriers(acc, stk[len(stk)-1])
-		if ValuesEqual(joined, acc) || round >= 2 {
+		joined := core.JoinCarriers(acc, stk[len(stk)-1])
+		if core.ValuesEqual(joined, acc) || round >= 2 {
 			return joined, true
 		}
 		acc = joined
@@ -1689,17 +1703,17 @@ func foldAccumFixedPoint(r *Registry, body Value, initAcc Value, elemCarrier Val
 // container shape: a typed-list carrier for a list seed (keeping the element
 // type), an Any-mapped carrier for a map seed, and the plain Parent carrier for
 // a scalar seed (`0 fold [add]`, unchanged).
-func foldAccCarrier(init Value) Value {
-	var out Value
+func foldAccCarrier(init core.Value) core.Value {
+	var out core.Value
 	switch {
-	case init.Parent().ConformsTo(TList):
-		out = CarrierTypedListOf(ElementCarrierOf(init))
-	case init.Parent().ConformsTo(TMap):
-		out = NewCarrier(TMap)
+	case init.Parent().ConformsTo(core.TList):
+		out = core.CarrierTypedListOf(check.ElementCarrierOf(init))
+	case init.Parent().ConformsTo(core.TMap):
+		out = core.NewCarrier(core.TMap)
 	case core.IsTypeLiteral(&init):
 		out = core.ValueCarrier(init) // a type VALUE seed (NUR323)
 	default:
-		out = NewCarrier(init.Parent())
+		out = core.NewCarrier(init.Parent())
 	}
 	// A gradual (dynamic) seed yields a gradual accumulator: a seed of
 	// statically-unknown type (`(do {…})`, a get-result threaded as the init)
@@ -1707,19 +1721,19 @@ func foldAccCarrier(init Value) Value {
 	// optimistically rather than fail no_signature against a strict Any. Without
 	// this, `(do {n:0}) … [acc … get] fold` typed the accumulator strict Any and
 	// every `acc … get`/`add` in the body errored (radix's common-prefix-len).
-	if IsDynamic(&init) {
+	if core.IsDynamic(&init) {
 		out.SetCarrier(true)
-		SetDynamic(&out, true)
+		core.SetDynamic(&out, true)
 	}
 	return out
 }
 
-func foldWithInitHandler(args []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
+func foldWithInitHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, reg *core.Registry) ([]core.Value, error) {
 	// Sig is [TList, TList, TAny]: args[0]=body, args[1]=data, args[2]=init.
 	if err := requireConcreteArgs(reg, "fold", "concrete lists", args[0], args[1]); err != nil {
 		return nil, err
 	}
-	dataList, _ := AsList(args[1])
+	dataList, _ := core.AsList(args[1])
 	init := args[2]
 	return doFold(reg, init, args[0], dataList)
 }
@@ -1729,46 +1743,46 @@ func foldWithInitHandler(args []Value, _ map[string]Value, _ []Value, reg *Regis
 // bounded fixed point (foldAccumFixedPoint) so a body that widens
 // its accumulator types correctly. The join with the init covers the
 // empty-list case (result IS the init).
-func foldWithInitReturnsFn(args []Value, r *Registry) []Value {
+func foldWithInitReturnsFn(args []core.Value, r *core.Registry) []core.Value {
 	// A ReturnsFn reads its operands positionally, so a window shorter than
 	// its signature (a failed dispatch's recovery, NUR332) is answered with
 	// the dynamic Any, never indexed.
 	if len(args) < 3 {
-		return []Value{NewDynamicCarrier(TAny)}
+		return []core.Value{core.NewDynamicCarrier(core.TAny)}
 	}
-	acc, ok := foldAccumFixedPoint(r, args[0], args[2], ElementCarrierFromValue(args[1]))
+	acc, ok := foldAccumFixedPoint(r, args[0], args[2], check.ElementCarrierFromValue(args[1]))
 	if !ok {
-		return []Value{NewCarrier(TAny)}
+		return []core.Value{core.NewCarrier(core.TAny)}
 	}
-	return []Value{acc}
+	return []core.Value{acc}
 }
 
-func foldNoInitHandler(args []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
+func foldNoInitHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, reg *core.Registry) ([]core.Value, error) {
 	if err := requireConcreteArgs(reg, "fold", "concrete lists", args[0], args[1]); err != nil {
 		return nil, err
 	}
-	dataList, _ := AsList(args[1])
+	dataList, _ := core.AsList(args[1])
 	if dataList.Len() == 0 {
 		return nil, reg.BoruError("fold_error", "fold: empty list with no initial value", "fold")
 	}
 	init := dataList.Get(0)
 	// Create a sub-list from element 1 onwards
-	rest := make([]Value, dataList.Len()-1)
+	rest := make([]core.Value, dataList.Len()-1)
 	for i := 1; i < dataList.Len(); i++ {
 		rest[i-1] = dataList.Get(i)
 	}
-	restList := NewReadList(rest)
+	restList := core.NewReadList(rest)
 	return doFold(reg, init, args[0], restList)
 }
 
 // No init — accumulator type and element type both come from the
 // data list; same bounded fixed point as the init form.
-func foldNoInitReturnsFn(args []Value, r *Registry) []Value {
+func foldNoInitReturnsFn(args []core.Value, r *core.Registry) []core.Value {
 	// A ReturnsFn reads its operands positionally, so a window shorter than
 	// its signature (a failed dispatch's recovery, NUR332) is answered with
 	// the dynamic Any, never indexed.
 	if len(args) < 2 {
-		return []Value{NewDynamicCarrier(TAny)}
+		return []core.Value{core.NewDynamicCarrier(core.TAny)}
 	}
 	// A statically-EMPTY collection with no initial value is fold's own
 	// GUARANTEED runtime error (the accumulator has nothing to seed from) —
@@ -1783,25 +1797,25 @@ func foldNoInitReturnsFn(args []Value, r *Registry) []Value {
 	// dedupe absorbs re-analysis under repeated call shapes.
 	if emptyDetail := staticEmptyFoldDetail(args[1]); emptyDetail != "" {
 		core.CheckAddUniqueDiagnostic(r, "fold_error", emptyDetail, "fold", args[1].Pos())
-		return []Value{NewCarrier(TAny)}
+		return []core.Value{core.NewCarrier(core.TAny)}
 	}
-	elemC := ElementCarrierFromValue(args[1])
+	elemC := check.ElementCarrierFromValue(args[1])
 	acc, ok := foldAccumFixedPoint(r, args[0], elemC, elemC)
 	if !ok {
-		return []Value{NewCarrier(TAny)}
+		return []core.Value{core.NewCarrier(core.TAny)}
 	}
-	return []Value{acc}
+	return []core.Value{acc}
 }
 
 // staticEmptyFoldDetail returns the runtime error text a no-init fold raises
 // over the given collection when it is STATICALLY empty, or "" when the
 // collection is non-empty or its size is unknown (a carrier).
-func staticEmptyFoldDetail(coll Value) string {
-	if n, ok := StaticListLen(coll); ok && n == 0 {
+func staticEmptyFoldDetail(coll core.Value) string {
+	if n, ok := check.StaticListLen(coll); ok && n == 0 {
 		return "fold: empty list with no initial value"
 	}
-	if IsConcrete(&coll) && coll.Parent().ConformsTo(TMap) {
-		if m, _ := AsMap(coll); m != nil && m.Len() == 0 {
+	if core.IsConcrete(&coll) && coll.Parent().ConformsTo(core.TMap) {
+		if m, _ := core.AsMap(coll); m != nil && m.Len() == 0 {
 			return "fold: empty map with no initial value"
 		}
 	}
@@ -1823,24 +1837,24 @@ func staticEmptyFoldDetail(coll Value) string {
 // uniform one its plain type. A data argument the check pass cannot open —
 // non-concrete, a non-list row, or no element at all — is the gradual Any
 // carrier: the honest answer when there is no element to take a type from.
-func rank2ElemCarrier(data Value) Value {
-	rows, err := AsList(data)
-	if err != nil || !IsConcrete(&data) {
-		return NewElementCarrier(TAny)
+func rank2ElemCarrier(data core.Value) core.Value {
+	rows, err := core.AsList(data)
+	if err != nil || !core.IsConcrete(&data) {
+		return check.NewElementCarrier(core.TAny)
 	}
-	var elems []Value
+	var elems []core.Value
 	for i := 0; i < rows.Len(); i++ {
 		row := rows.Get(i)
-		if !row.Parent().ConformsTo(TList) || !IsConcrete(&row) {
-			return NewElementCarrier(TAny)
+		if !row.Parent().ConformsTo(core.TList) || !core.IsConcrete(&row) {
+			return check.NewElementCarrier(core.TAny)
 		}
-		rl, _ := AsList(row)
+		rl, _ := core.AsList(row)
 		elems = append(elems, rl.Elems()...)
 	}
 	if len(elems) == 0 {
-		return NewElementCarrier(TAny)
+		return check.NewElementCarrier(core.TAny)
 	}
-	return ElementCarrierFromValue(NewList(elems))
+	return check.ElementCarrierFromValue(core.NewList(elems))
 }
 
 // foldaxisReturnsFn is fold's accumulator fixed point one rank down. Each
@@ -1858,9 +1872,9 @@ func rank2ElemCarrier(data Value) Value {
 // analysing it would flag operand-starved words (`foldaxis 0 [add add] []`)
 // that can never run, declining at check a program both engines answer `[]`
 // (found in review, 2026-09-02). The bare List carrier is the sound answer.
-func foldaxisReturnsFn(args []Value, r *Registry) []Value {
-	if n, ok := StaticListLen(args[2]); ok && n == 0 {
-		return []Value{NewCarrier(TList)}
+func foldaxisReturnsFn(args []core.Value, r *core.Registry) []core.Value {
+	if n, ok := check.StaticListLen(args[2]); ok && n == 0 {
+		return []core.Value{core.NewCarrier(core.TList)}
 	}
 	// The empty-lane error, mirrored at check time exactly as fold's own
 	// statically-empty no-init case is (staticEmptyFoldDetail, NUR058's
@@ -1878,14 +1892,14 @@ func foldaxisReturnsFn(args []Value, r *Registry) []Value {
 			pos = r.Check.CurCallPos
 		}
 		core.CheckAddUniqueDiagnostic(r, "foldaxis_error", detail, "foldaxis", pos)
-		return []Value{NewCarrier(TList)}
+		return []core.Value{core.NewCarrier(core.TList)}
 	}
 	elemC := rank2ElemCarrier(args[2])
 	acc, ok := foldAccumFixedPoint(r, args[1], elemC, elemC)
 	if !ok {
-		return []Value{NewCarrier(TList)}
+		return []core.Value{core.NewCarrier(core.TList)}
 	}
-	return []Value{CarrierTypedListOf(acc)}
+	return []core.Value{core.CarrierTypedListOf(acc)}
 }
 
 // staticEmptyLaneDetail is the runtime error text foldaxis raises over a
@@ -1896,16 +1910,16 @@ func foldaxisReturnsFn(args []Value, r *Registry) []Value {
 // `[]`). Only the FIRST row decides: the handler enforces rectangularity, so
 // zero columns in row 0 is zero columns everywhere, and lane 0 is the row
 // that raises.
-func staticEmptyLaneDetail(args []Value) string {
+func staticEmptyLaneDetail(args []core.Value) string {
 	axis, err := args[0].AsConcreteInteger()
 	if err != nil || axis != 1 {
 		return ""
 	}
-	rows, err := AsList(args[2])
-	if err != nil || !IsConcrete(&args[2]) || rows.Len() == 0 {
+	rows, err := core.AsList(args[2])
+	if err != nil || !core.IsConcrete(&args[2]) || rows.Len() == 0 {
 		return ""
 	}
-	if n, ok := StaticListLen(rows.Get(0)); ok && n == 0 {
+	if n, ok := check.StaticListLen(rows.Get(0)); ok && n == 0 {
 		return "foldaxis: lane 0 is empty (no initial value)"
 	}
 	return ""
@@ -1913,117 +1927,117 @@ func staticEmptyLaneDetail(args []Value) string {
 
 // doFold is the shared fold implementation used by both fold signatures:
 // the accumulator threads through a tape loop (foldDriver, core loop.go).
-func doFold(reg *Registry, acc Value, body Value, data ReadList) ([]Value, error) {
-	return StartLoop(reg, "fold", &foldDriver{reg: reg, body: body, data: data, acc: acc})
+func doFold(reg *core.Registry, acc core.Value, body core.Value, data core.ReadList) ([]core.Value, error) {
+	return core.StartLoop(reg, "fold", &foldDriver{reg: reg, body: body, data: data, acc: acc})
 }
 
 // ---- scan ----
 
-func scanHandler(args []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
+func scanHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, reg *core.Registry) ([]core.Value, error) {
 	if err := requireConcreteArgs(reg, "scan", "concrete lists", args[0], args[1]); err != nil {
 		return nil, err
 	}
-	dataList, _ := AsList(args[1])
+	dataList, _ := core.AsList(args[1])
 	if dataList.Len() == 0 {
-		return []Value{NewList(nil)}, nil
+		return []core.Value{core.NewList(nil)}, nil
 	}
 
-	results := make([]Value, dataList.Len())
+	results := make([]core.Value, dataList.Len())
 	acc := dataList.Get(0)
 	results[0] = acc
-	return StartLoop(reg, "scan", &scanDriver{reg: reg, body: args[0], data: dataList, acc: acc, results: results})
+	return core.StartLoop(reg, "scan", &scanDriver{reg: reg, body: args[0], data: dataList, acc: acc, results: results})
 }
 
 // scan returns the list of accumulator states, so its element type
 // is the stabilised accumulator (same fixed point as fold).
-func scanReturnsFn(args []Value, r *Registry) []Value {
+func scanReturnsFn(args []core.Value, r *core.Registry) []core.Value {
 	// A statically-empty collection runs the body ZERO times ("empty in,
 	// empty out"), so the body never executes at runtime — analysing it here
 	// would flag operand-starved words (`scan [add] []` reports no_signature on
 	// `add` over the empty element type) that can never actually run. Skip the
 	// body analysis and return an empty-list carrier. Sound: the runtime result
 	// is the empty list, which a bare List carrier admits.
-	if n, ok := StaticListLen(args[1]); ok && n == 0 {
-		return []Value{NewCarrier(TList)}
+	if n, ok := check.StaticListLen(args[1]); ok && n == 0 {
+		return []core.Value{core.NewCarrier(core.TList)}
 	}
-	elemC := ElementCarrierFromValue(args[1])
+	elemC := check.ElementCarrierFromValue(args[1])
 	acc, ok := foldAccumFixedPoint(r, args[0], elemC, elemC)
 	if !ok {
-		return []Value{NewCarrier(TList)}
+		return []core.Value{core.NewCarrier(core.TList)}
 	}
-	return []Value{CarrierTypedListOf(acc)}
+	return []core.Value{core.CarrierTypedListOf(acc)}
 }
 
 // ---- outer ----
 
-func outerHandler(args []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
+func outerHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, reg *core.Registry) ([]core.Value, error) {
 	if err := requireConcreteArgs(reg, "outer", "concrete lists", args[0], args[1], args[2]); err != nil {
 		return nil, err
 	}
-	left, _ := AsList(args[1])
-	right, _ := AsList(args[2])
+	left, _ := core.AsList(args[1])
+	right, _ := core.AsList(args[2])
 	// The body sees (left[i], right[j]) on the stack, one tape region per
 	// pair, row-major (outerDriver, core loop.go).
-	return StartLoop(reg, "outer", newOuterDriver(reg, args[0], left, right))
+	return core.StartLoop(reg, "outer", newOuterDriver(reg, args[0], left, right))
 }
 
-func outerReturnsFn(args []Value, r *Registry) []Value {
+func outerReturnsFn(args []core.Value, r *core.Registry) []core.Value {
 	// A ReturnsFn reads its operands positionally, so a window shorter than
 	// its signature (a failed dispatch's recovery, NUR332) is answered with
 	// the dynamic Any, never indexed.
 	if len(args) < 3 {
-		return []Value{NewDynamicCarrier(TAny)}
+		return []core.Value{core.NewDynamicCarrier(core.TAny)}
 	}
 	stk := analyseHigherOrderBodyVals(r, args[0],
-		ElementCarrierFromValue(args[1]), ElementCarrierFromValue(args[2]))
+		check.ElementCarrierFromValue(args[1]), check.ElementCarrierFromValue(args[2]))
 	// outer produces a 2D list: TList<TList<body-result>>.
-	innerElem := TAny
+	innerElem := core.TAny
 	if len(stk) > 0 {
 		innerElem = stk[len(stk)-1].Parent()
 	}
-	inner := NewCarrierTypedList(innerElem)
-	return []Value{NewCarrierTypedListValue(inner)}
+	inner := core.NewCarrierTypedList(innerElem)
+	return []core.Value{core.NewCarrierTypedListValue(inner)}
 }
 
 // ---- inner ----
 
-func innerHandler(args []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
+func innerHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, reg *core.Registry) ([]core.Value, error) {
 	if err := requireConcreteArgs(reg, "inner", "concrete lists", args[0], args[1], args[2], args[3]); err != nil {
 		return nil, err
 	}
-	left, _ := AsList(args[2])
-	right, _ := AsList(args[3])
+	left, _ := core.AsList(args[2])
+	right, _ := core.AsList(args[3])
 
 	// 1D case: zip then fold
-	if left.Len() > 0 && !left.Get(0).Parent().ConformsTo(TList) {
+	if left.Len() > 0 && !left.Get(0).Parent().ConformsTo(core.TList) {
 		if left.Len() != right.Len() {
 			return nil, reg.BoruError("inner_error", "inner: vectors must have same length", "inner")
 		}
 		// Pair-op over each pair, then the agg-op fold over the pairs —
 		// one tape loop in two phases (innerDriver, core loop.go).
-		return StartLoop(reg, "inner", newInnerDriver1D(reg, args[0], args[1], left, right))
+		return core.StartLoop(reg, "inner", newInnerDriver1D(reg, args[0], args[1], left, right))
 	}
 
 	// 2D case: matrix inner product — left is a list of rows, right a list
 	// of rows transposed to columns; each cell pairs then folds, through
 	// the same driver, checking its dimensions as it is reached.
-	return StartLoop(reg, "inner", newInnerDriver2D(reg, args[0], args[1], left, right))
+	return core.StartLoop(reg, "inner", newInnerDriver2D(reg, args[0], args[1], left, right))
 }
 
-func innerReturnsFn(args []Value, r *Registry) []Value {
+func innerReturnsFn(args []core.Value, r *core.Registry) []core.Value {
 	// A ReturnsFn reads its operands positionally, so a window shorter than
 	// its signature (a failed dispatch's recovery, NUR332) is answered with
 	// the dynamic Any, never indexed.
 	if len(args) < 4 {
-		return []Value{NewDynamicCarrier(TAny)}
+		return []core.Value{core.NewDynamicCarrier(core.TAny)}
 	}
 	// pair op consumes (left-elem, right-elem); agg consumes
 	// (accumulator, pair-result). Without carrier list element
 	// tracking we use the pair output as TAny for the agg input.
 	analyseHigherOrderBodyVals(r, args[0],
-		ElementCarrierFromValue(args[2]), ElementCarrierFromValue(args[3]))
-	analyseHigherOrderBody(r, args[1], TAny, TAny)
-	return []Value{NewCarrier(TList)}
+		check.ElementCarrierFromValue(args[2]), check.ElementCarrierFromValue(args[3]))
+	analyseHigherOrderBody(r, args[1], core.TAny, core.TAny)
+	return []core.Value{core.NewCarrier(core.TList)}
 }
 
 // ---- compress ----
@@ -2032,7 +2046,7 @@ func innerReturnsFn(args []Value, r *Registry) []Value {
 // truthy. Like `replicate` with a boolean mask, but reads as a filter.
 // Sig is [mask, data] (mask top-of-stack), matching replicate's
 // counts-first order.
-func compressHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func compressHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	mask, err := requireListArg(r, args[0], "compress", "concrete mask list")
 	if err != nil {
 		return nil, err
@@ -2044,14 +2058,14 @@ func compressHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) (
 	if mask.Len() != data.Len() {
 		return nil, fmt.Errorf("compress: mask length %d does not match data length %d", mask.Len(), data.Len())
 	}
-	result := []Value{}
+	result := []core.Value{}
 	for i := 0; i < mask.Len(); i++ {
-		if CoerceBoolean(mask.Get(i)) {
+		if core.CoerceBoolean(mask.Get(i)) {
 			result = append(result, data.Get(i))
 		}
 	}
 	// #4: compress is a mask-filtered subset — retain the data list's [:T] tag.
-	return []Value{d2RetainElem(NewList(result), args[1])}, nil
+	return []core.Value{RetainElem(core.NewList(result), args[1])}, nil
 }
 
 // ---- eachrank ----
@@ -2060,7 +2074,7 @@ func compressHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) (
 // (nesting depth) of a nested list. Rank 0 targets each scalar leaf,
 // rank 1 each innermost list, rank 2 each list-of-lists, and so on.
 // Sig is [rank, body, data] — body is a quoted code list (NoEvalArgs).
-func eachrankHandler(args []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
+func eachrankHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, reg *core.Registry) ([]core.Value, error) {
 	depth, err := args[0].AsConcreteInteger()
 	if err != nil {
 		return nil, reg.BoruError("eachrank_error", "eachrank: rank must be an integer", "eachrank")
@@ -2079,29 +2093,32 @@ func eachrankHandler(args []Value, _ map[string]Value, _ []Value, reg *Registry)
 	if err != nil {
 		return nil, err
 	}
-	descend := total - int(depth)
-	if descend < 0 {
+	// The rank is tested as the Integer it is: made an int first, one
+	// past 2^31 would wrap where an int has 32 bits, and 2^32 would be
+	// rank 0.
+	if depth > int64(total) {
 		return nil, reg.BoruError("eachrank_error", fmt.Sprintf("eachrank: rank %d exceeds data rank %d", depth, total), "eachrank")
 	}
+	descend := total - int(depth)
 	// The walk runs as one tape loop over the cells at that depth, in
 	// depth-first order, rebuilding the nesting around the bodies' tops
 	// (eachrankDriver, core loop.go).
-	return StartLoop(reg, "eachrank", &eachrankDriver{reg: reg, body: args[1], root: args[2], depth: descend})
+	return core.StartLoop(reg, "eachrank", &eachrankDriver{reg: reg, body: args[1], root: args[2], depth: descend})
 }
 
 // listDepth reports the nesting depth of v along its first-element
 // spine: a scalar is 0, a flat list 1, a list of lists 2, and so on. Each
 // step down is a level of the value, so the loop counts it
-// (value_depth.go): past the bound — a flex list that holds itself first
-// has no end — it is refused with eachrank's evaluation_limit.
-func listDepth(v Value) (int, error) {
+// (core/go/value_depth.go): past the bound — a flex list that holds itself
+// first has no end — it is refused with eachrank's evaluation_limit.
+func listDepth(v core.Value) (int, error) {
 	var w valueWalk
 	d := 0
-	for v.Parent().ConformsTo(TList) && IsConcrete(&v) {
+	for v.Parent().ConformsTo(core.TList) && core.IsConcrete(&v) {
 		if d > 0 && !w.Enter() {
 			return 0, w.refused("eachrank")
 		}
-		list, _ := AsList(v)
+		list, _ := core.AsList(v)
 		d++
 		if list.Len() == 0 {
 			break
@@ -2117,7 +2134,7 @@ func listDepth(v Value) (int, error) {
 // body. axis 0 folds down columns (result has one entry per column),
 // axis 1 folds along rows (one entry per row). Sig is [axis, body,
 // data] — body is a quoted code list (NoEvalArgs).
-func foldaxisHandler(args []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
+func foldaxisHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, reg *core.Registry) ([]core.Value, error) {
 	axis, err := args[0].AsConcreteInteger()
 	if err != nil {
 		return nil, reg.BoruError("foldaxis_error", "foldaxis: axis must be an integer", "foldaxis")
@@ -2128,29 +2145,29 @@ func foldaxisHandler(args []Value, _ map[string]Value, _ []Value, reg *Registry)
 	if err := requireConcreteArgs(reg, "foldaxis", "concrete body and data lists", args[1], args[2]); err != nil {
 		return nil, err
 	}
-	rows, _ := AsList(args[2])
+	rows, _ := core.AsList(args[2])
 	if rows.Len() == 0 {
-		return []Value{NewList([]Value{})}, nil
+		return []core.Value{core.NewList([]core.Value{})}, nil
 	}
 	// Validate a rectangular rank-2 list.
-	if !rows.Get(0).Parent().ConformsTo(TList) || !IsConcrete(rows.Ref(0)) {
+	if !rows.Get(0).Parent().ConformsTo(core.TList) || !core.IsConcrete(rows.Ref(0)) {
 		return nil, reg.BoruError("foldaxis_error", "foldaxis: expected a rank-2 list", "foldaxis")
 	}
-	first, _ := AsList(rows.Get(0))
+	first, _ := core.AsList(rows.Get(0))
 	cols := first.Len()
 	for i := 1; i < rows.Len(); i++ {
-		ri, _ := AsList(rows.Get(i))
-		if !rows.Get(i).Parent().ConformsTo(TList) || !IsConcrete(rows.Ref(i)) || ri.Len() != cols {
+		ri, _ := core.AsList(rows.Get(i))
+		if !rows.Get(i).Parent().ConformsTo(core.TList) || !core.IsConcrete(rows.Ref(i)) || ri.Len() != cols {
 			return nil, reg.BoruError("foldaxis_error", "foldaxis: expected a rectangular rank-2 list", "foldaxis")
 		}
 	}
 	// axis 1 reduces each row directly; axis 0 reduces each column, i.e.
 	// each row of the transpose.
-	var lanes [][]Value
+	var lanes [][]core.Value
 	if axis == 1 {
-		lanes = make([][]Value, rows.Len())
+		lanes = make([][]core.Value, rows.Len())
 		for i := 0; i < rows.Len(); i++ {
-			ri, _ := AsList(rows.Get(i))
+			ri, _ := core.AsList(rows.Get(i))
 			lanes[i] = ri.Slice()
 		}
 	} else {
@@ -2163,22 +2180,22 @@ func foldaxisHandler(args []Value, _ map[string]Value, _ []Value, reg *Registry)
 	// reached. `[[]]` reduced along axis 1 is the shape: one row, zero
 	// columns, one empty lane. Indexing lane[0] here panicked before
 	// (2026-09-02; panics are forbidden).
-	return StartLoop(reg, "foldaxis", &foldaxisDriver{reg: reg, body: args[1], lanes: lanes, result: make([]Value, len(lanes))})
+	return core.StartLoop(reg, "foldaxis", &foldaxisDriver{reg: reg, body: args[1], lanes: lanes, result: make([]core.Value, len(lanes))})
 }
 
 // transposeListOfLists transposes a list-of-lists, returning columns as [][]Value.
-func transposeListOfLists(rows ReadList) [][]Value {
+func transposeListOfLists(rows core.ReadList) [][]core.Value {
 	if rows.Len() == 0 {
 		return nil
 	}
-	firstRow, _ := AsList(rows.Get(0))
+	firstRow, _ := core.AsList(rows.Get(0))
 	cols := firstRow.Len()
-	result := make([][]Value, cols)
+	result := make([][]core.Value, cols)
 	for j := 0; j < cols; j++ {
-		result[j] = make([]Value, rows.Len())
+		result[j] = make([]core.Value, rows.Len())
 	}
 	for i := 0; i < rows.Len(); i++ {
-		row, _ := AsList(rows.Get(i))
+		row, _ := core.AsList(rows.Get(i))
 		for j := 0; j < cols && j < row.Len(); j++ {
 			result[j][i] = row.Get(j)
 		}

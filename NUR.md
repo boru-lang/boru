@@ -332,7 +332,7 @@ inert for non-Boolean targets.
 and the `truthy` option plumbing. REFERENCE.md ("**`convert Boolean` is
 presence coercion; `{truthy: true}` opts into YAML parsing**", and §`if`:
 "the exact same rule as `convert Boolean` and `make Boolean`").
-`lang/go/native/native_type_convert_seam9_test.go` (both modes, positive
+`pure/go/convert_seam_test.go` (both modes, positive
 and negative); `lang/go/native/integration_coverage_test.go` (`'false'
 convert Boolean` → `true`).
 
@@ -8399,7 +8399,7 @@ refusal; an answer that is not the body's ends the recursion at `n`
 - **A `behave size` body.** With `def S (refine List) behave size/q (fn
   [[xs:S] [Integer] [a drop 42]])`, `def s:S [1 2]` and the test `(size
   s) eq 42`, `f 0` answers `[9999 2]`, the list's own size:
-  `userBehavior.Size` (`lang/go/native/native_behave.go`) falls to the
+  `userBehavior.Size` (`pure/go/behave.go`) falls to the
   size beneath on any error.
 - **A `behave unify` body.** With `def Item (refine Integer) behave
   unify/q (fn [[a:Item b:Item] [Any] [a b add]])`, `def x:Item 3` and

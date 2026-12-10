@@ -14,9 +14,9 @@ import (
 // and fn — a type is named with defType, a function value built with fnOf.
 
 // dropWord is the base language's `drop`, which this package does not
-// hold: it takes one value and answers nothing. A behaviour body `1 drop`
-// runs and leaves an empty stack, the arm each run*Body helper refuses
-// with "body produced no result".
+// hold: it takes one value off the stack and answers nothing. A behaviour
+// body `1 drop` runs and leaves an empty stack, the arm each run*Body
+// helper refuses with "body produced no result".
 var dropWord = core.NativeFunc{
 	Name: "drop",
 	Signatures: []core.Signature{{
@@ -24,7 +24,8 @@ var dropWord = core.NativeFunc{
 		Impl: core.Go(func([]core.Value, map[string]core.Value, []core.Value, *core.Registry) ([]core.Value, error) {
 			return nil, nil
 		}),
-		BarrierPos: -1,
+		Returns:    []*core.Type{},
+		BarrierPos: 0,
 	}},
 }
 

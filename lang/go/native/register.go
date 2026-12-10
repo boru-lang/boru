@@ -100,10 +100,10 @@ func langSets() []func(*Registry) error {
 		nativeSet("lang/print", printNatives),
 		pure.InstallUnify,
 		// Arrays, core and higher-order.
-		nativeSet("lang/array", arrayNatives),
+		pure.InstallArray,
 		// Map projections (keys / vals); the each/for-each/fold/filter Map
 		// overloads live on those words' own signatures.
-		nativeSet("lang/map", mapNatives),
+		pure.InstallMap,
 		// Flex nodes (flex / node / append).
 		pure.InstallFlex,
 		// XML accessor and query words (xml-elem / xml-text / xml-attr).

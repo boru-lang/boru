@@ -85,12 +85,18 @@ func TestCallbackSignatureRefusesPastBound(t *testing.T) {
 	k1 := val(`fn [[p:Deep] [Any] [false] [p:Any] [Any] [true]]`)
 	k2 := val(`fn [[a:Deep b:Any] [Any] [false] [a:Any b:Any] [Any] [true]]`)
 	m, l := val(`{a:1 b:2}`), val(`[1]`)
+	// The map forms are pure's (pure/go/map_iter.go): each is called through
+	// the handler its signature holds, as the engine calls it.
+	each := goHandler(t, r, "each", TFunction, TMap)
+	forEach := goHandler(t, r, "for-each", TFunction, TMap)
+	fold := goHandler(t, r, "fold", TFunction, TMap, TAny)
+	scan := goHandler(t, r, "scan", TFunction, TMap)
 	for word, call := range map[string]func() ([]Value, error){
 		"filter":   func() ([]Value, error) { return filterHandler([]Value{k1, l}, nil, nil, r) },
-		"each":     func() ([]Value, error) { return eachMapHandler([]Value{k1, m}, nil, nil, r) },
-		"for-each": func() ([]Value, error) { return forEachMapHandler([]Value{k1, m}, nil, nil, r) },
-		"fold":     func() ([]Value, error) { return foldMapInitHandler([]Value{k2, m, NewInteger(0)}, nil, nil, r) },
-		"scan":     func() ([]Value, error) { return scanMapHandler([]Value{k2, m}, nil, nil, r) },
+		"each":     func() ([]Value, error) { return each([]Value{k1, m}, nil, nil, r) },
+		"for-each": func() ([]Value, error) { return forEach([]Value{k1, m}, nil, nil, r) },
+		"fold":     func() ([]Value, error) { return fold([]Value{k2, m, NewInteger(0)}, nil, nil, r) },
+		"scan":     func() ([]Value, error) { return scan([]Value{k2, m}, nil, nil, r) },
 	} {
 		out, err := call()
 		if be, asIs := err.(*core.BoruError); !asIs || !core.IsValueTooDeep(err) || be.Src != word {
@@ -233,4 +239,30 @@ func TestMountHandlerSignatureRefusesPastBound(t *testing.T) {
 	if res, err := handler(cbDepthReg(t, core.MaxValueDepth+1)).call("read", path); !core.IsValueTooDeep(err) {
 		t.Errorf("past the bound: %v, %v; want the refusal", res, err)
 	}
+}
+
+// goHandler is the Go handler of word's signature over exactly args, as r
+// holds it: a word another module defines is called from Go as the engine
+// calls it.
+func goHandler(t *testing.T, r *Registry, word string, args ...*Type) core.Handler {
+	t.Helper()
+	fn := r.Lookup(word)
+	if fn == nil {
+		t.Fatalf("%s: no such word", word)
+	}
+	for i := range fn.Signatures {
+		got := fn.Signatures[i].ArgTypes()
+		if len(got) != len(args) {
+			continue
+		}
+		same := true
+		for j := range got {
+			same = same && got[j] == args[j]
+		}
+		if g, ok := fn.Signatures[i].Impl.(*core.GoImpl); ok && same {
+			return g.Handler
+		}
+	}
+	t.Fatalf("%s: no Go signature over %v", word, args)
+	return nil
 }

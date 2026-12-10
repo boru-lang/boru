@@ -56,7 +56,7 @@ whose analysis half is filed in the wrong module.
   | `NewCarrierTypedList(Value)`, `NewDynamicCarrierValue`, `UnionCarrierForType`, `ReturnsIdentity` | `core/go/carrier_new.go` |
   | `FoldVariadicArms`, `SpreadPayload` | `core/go/carrier_spread.go` |
   | `DeadSignatures`, `DeadSig` | `core/go/deadsig.go` |
-  | `RecordTypedDefMake` | `core/go/record_typed_def.go` |
+  | `RecordTypedDefMake` | (removed since, with the compiler lane) |
   | `CheckAddUniqueDiagnostic`, `CheckAddUnique` | `core/go/check_state.go` |
 
   Two knock-on retirements: `core.JoinCarriersHook` and the

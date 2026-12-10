@@ -6,7 +6,9 @@ run. So far, the arithmetic, Boolean, comparison and bytes words,
 `raise` and the Error fields, `sort`, `unify`, the words over function
 values (`valof`, `apply` and their kin), `make`, the structural
 `unpack`, the type words (`refine`, `class`, `is`, `as`, `convert`,
-`behave` and their kin), `inspect` and `canon`.
+`behave` and their kin), `inspect` and `canon`, the flex and XML words,
+the storage and accessor words (`get`, `set`, `has` and their kin), and
+the array and map words (`each`, `fold`, `keys` and their kin).
 
 ```
 go get github.com/boru-lang/boru/pure/go
@@ -54,14 +56,16 @@ The package's `Example` is this program, and `go test` runs it.
 
 The words come in sets — `InstallAccessor` (`getr`, `dotr`, `has`),
 `InstallArithmetic` (`add`, `sub`, `mul`, `div`, `mod`, `pow`,
-`with-decimal`), `InstallBoolean` (`not`, `and`, `or`, `otherwise`,
+`with-decimal`), `InstallArray` (`iota`, `range`, `take`, `shed`,
+`reverse`, `each`, `for-each`, `fold`, `scan`, `outer`, `inner`),
+`InstallBoolean` (`not`, `and`, `or`, `otherwise`,
 `xor`, `any`, `all`), `InstallBytes` (`convert`, `slice` and `add` over
 Bytes, and the binary frames: `Binary`, `BinarySpec`, `unpack`,
 `unpack-prefix`), `InstallComparison` (`lt`, `gt`, `lte`, `gte`, `cmp`,
 `tcmp`, `eq`, `neq`, `deq`, `between`), `InstallError` (`raise`, and
 `get` and `dot` over an Error value), `InstallFlex` (`flex`, `node`,
 `append`), `InstallInspect` (`inspect`, `canon`), `InstallMake`
-(`make`), `InstallSort` (`sort`), `InstallStorage` (`get`, `dot`, `set`,
+(`make`), `InstallMap` (`keys`, `vals`), `InstallSort` (`sort`), `InstallStorage` (`get`, `dot`, `set`,
 `del`, `context`), `InstallTypes` (`refine`, `class`, `enum`,
 `surface`, `exposes`, `typeof`, `is`, `as`, `convert`, `tor`, `tand`,
 `tnot`, `tany`, `tall`, `teq`, `tis`, `guard`, `base`, `pathof`,
@@ -136,6 +140,17 @@ them.
   `context` is the innermost active context's Store. A Micron's
   properties read the same way, but their rows are its content
   kind's: the whole language adds them.
+- **Lists and bodies.** `iota 3` is `[0 1 2]` and `range 1 4` is
+  `[1 2 3]`; `take`, `shed` and `reverse` cut and turn a list.
+  `each [mul 2] [1 2]` is `[2 4]` and `fold [add] [1 2 3] 0` is `6`:
+  the body runs on the engine's own tape, one element at a time, and a
+  failure names the element (`each: element 0: …`). `each`,
+  `for-each`, `fold` and `scan` take a Map too and keep its keys, and
+  `keys` and `vals` read a Map's keys and values in insertion order.
+  The specialised array words — `shape`, `reshape`, `where`, `grade`
+  and the rest — are in `ArrayModuleNatives`, which no set installs: a
+  host registers them into a module's own registry, as the whole
+  language's `boru:array-util` does.
 - **unpack and modules.** `unpack [a b] m`, `unpack all m` and
   `unpack {a: x} m` bind a Map's or a record's entries as words.
   `unpack 'boru:math-util'` binds a module's words without their
@@ -162,10 +177,10 @@ The module is filled by slices: the Boolean and comparison words came
 first, the arithmetic words second, the bytes words and the binary
 frames third, `raise` with the Error fields, `sort`, `unify` and the
 function-value words fourth, `make` and the structural `unpack` fifth,
-the type words with `behave` sixth, `inspect` and `canon` seventh, and
-the flex and XML words eighth.
-The language's other computation words — strings, lists, maps, access,
-the other sorts — are in
+the type words with `behave` sixth, `inspect` and `canon` seventh, the
+flex and XML words eighth, the storage and accessor words ninth, and the
+array and map words tenth. The language's other computation words —
+strings, the other list and map words, the other sorts — are in
 [lang](https://pkg.go.dev/github.com/boru-lang/boru/lang/go) until
 their slices move them here. The module is at major version zero, and a
 release may change its API. It needs Go 1.27 or newer.

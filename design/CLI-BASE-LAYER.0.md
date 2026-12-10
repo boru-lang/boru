@@ -613,6 +613,48 @@ empty Go program 1.2–1.5 ms). Of the 0.2 ms between them (the median of
 the package inits and `main`, in a binary 281 KB larger. The tier stays
 well inside §3.8's 8 ms.
 
+Done for `pure`, slice 10. The array and map words are pure's
+seventeenth and eighteenth sets: `InstallArray` (`pure/array`: `iota`,
+`range`, `take`, `shed` and `reverse`, and the words that run a body over
+a list — `each`, `for-each`, `fold`, `scan`, `outer` and `inner`;
+`pure/go/array.go`, from `native_array.go`) and `InstallMap`
+(`pure/map`: `keys` and `vals`). `each`, `for-each`, `fold` and `scan`
+take a Map too, and keep its shape; those forms came with them
+(`pure/go/map_iter.go`, from `native_map_iter.go`), and so did the loop
+drivers that run a body one element at a time on the engine's tape
+(`pure/go/loop_drivers.go`). The specialised array words — `shape`,
+`reshape`, `where`, `grade` and the rest — came as a table, not a set:
+`boru:array-util` registers them into its own registry, as before
+(`ArrayModuleNatives`). `filter`'s driver stays `lang`'s until `filter`
+moves with the list words (`lang/go/native/filter_driver.go`). `lang`
+aliases the four names its other words share with the moved ones —
+`boru:array-util`'s table, the check model of a body `boru:rand` runs
+many times, the quotation body `walk` runs at each node, and `wordErr`,
+which names the word a body failed in and passes a value past the depth
+bound's refusal up as it is — and drops the three names the move left
+without a caller. pure's spec test now runs `list.tsv`, `map.tsv`,
+`higher-order.tsv`, `each-variants.tsv`, `code-bodies.tsv` and
+`edge-forward-1.tsv` too, and the rows of the files it already ran that
+use these words: 2,074 rows on pure alone, against 1,744. The moved
+tests now run as linux/386 binaries too (`make test-32bit` runs pure's),
+and there they found that the array words made a count, an index or a
+dimension an `int` before testing it: where an `int` has 32 bits,
+`reshape [2^62 4] []` passed the cap as `[0 4]`, and `take 4294967296
+[10 20 30]` answered `[]`. They test the Integer as it is now, and
+`take` and `shed`, which negated a negative count, no longer end the run
+with `internal_error` given the least Integer, on any platform. Code
+earlier slices moved narrows the same way — `getr`, `has` and `set` on a
+list, the Bytes `slice`, the bit frames' sizes — and is fixed next, on
+its own. The tier-2 program asks `fold`, `each`, `iota`, `range`,
+`reverse` and `keys` as well: static, 12.1 MB (8.3 stripped), 222 KB more stripped than slice
+9's. It is now 2.1 MB larger than tier 1, of the 3 MB §3.8 allows, so
+the slices still to come need watching against that bound. On the same
+trivial program it starts in 4.7–5.5 ms, where slice 9's tier-2 binary
+starts in 4.7–5.4 ms in the same interleaved runs (tier 1 4.0–4.8 ms; an
+empty Go program 1.5–1.7 ms — the machine ran slower than for slice 9's
+numbers); the median of 16 paired rounds puts slice 10 0.08 ms behind
+slice 9. The tier stays inside §3.8's 8 ms.
+
 Three things stand in the way, all inside `lang/go/native`:
 
 - **It is one package** — 115 of its 125 files depend on its alias
@@ -1237,7 +1279,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | | Change | Done when |
 |---|---|---|
 | `basic-sets` | `basic` as sets; content types in their own package (done: four sets of words, and the content types the package `basic/go/content` with a set of their own; `test/go/tiergate` holds tiers 0 and 1 static) | a tier-1 binary is static with cgo on |
-| `pure` | `pure/go`, cut by slices behind `native` aliases; the five list words on values. The first slice carries the purity gate, the ADR-013 amendment and the purity ADR (ruling 12). In slices: the Boolean and comparison sets, with the gate, the tier-2 program, ADR-017 and the amendment (done); the arithmetic words, their scalar defaults and the Bytes type (done); the Bytes words and the binary frames (done); `raise` with the Error fields, `sort`, `unify` and the function-value words (done); `make` and the structural `unpack`, with the helpers they needed moved into the kernel (done); the type words, `behave` and the Ideals' constructors (done); `inspect` and `canon`, with the return-type inference `describe` shares (done); the flex and XML words, with the write rules of a typed or weak container that the storage words share (done); the storage and accessor words, with what they read over a module namespace (done) | §3.8 |
+| `pure` | `pure/go`, cut by slices behind `native` aliases; the five list words on values. The first slice carries the purity gate, the ADR-013 amendment and the purity ADR (ruling 12). In slices: the Boolean and comparison sets, with the gate, the tier-2 program, ADR-017 and the amendment (done); the arithmetic words, their scalar defaults and the Bytes type (done); the Bytes words and the binary frames (done); `raise` with the Error fields, `sort`, `unify` and the function-value words (done); `make` and the structural `unpack`, with the helpers they needed moved into the kernel (done); the type words, `behave` and the Ideals' constructors (done); `inspect` and `canon`, with the return-type inference `describe` shares (done); the flex and XML words, with the write rules of a typed or weak container that the storage words share (done); the storage and accessor words, with what they read over a module namespace (done); the array and map words, with the loop drivers and the array module's table (done) | §3.8 |
 | `pure-format`, `pure-query`, `pure-struct` | The three effect-free families as modules | each passes the gate; `lang.New()` unchanged |
 | `praxis` | `praxis/go`, cut by slices; the capability implementations and `policy` move with it | `lang.New()` unchanged by the signature comparison and the corpus |
 | `praxis-sqlite`, `praxis-sdk` | The two heavy families as modules; the SQLite store opened on first use | a host without them links neither; `lang.New()` unchanged |

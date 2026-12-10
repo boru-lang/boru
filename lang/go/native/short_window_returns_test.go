@@ -4,46 +4,33 @@ import "testing"
 
 // TestNativeReturnsFnsGuardShortWindow pins NUR332's guard on the language
 // layer's ReturnsFns the failed-dispatch recovery reached over a window
-// shorter than their signature (`fold`, `outer` and `inner` stranded with
-// too few operands panicked the check pass; `as` and `behave` did too, and
-// are pure's: pure/go/behave_test.go). The check pass no longer hands a
-// short window to a ReturnsFn; each also refuses to index one: the dynamic
-// Any (the Service `add` check half: nothing — its guard predates NUR332
-// and was reached only through the recovery's short window, which
-// declaredReturnCarriers now refuses at the source).
+// shorter than their signature: `fold`, `outer` and `inner` stranded with
+// too few operands panicked the check pass, and `as` and `behave` did too;
+// all five are pure's (pure/go/array_test.go, behave_test.go). The check
+// pass no longer hands a short window to a ReturnsFn; the one lang keeps,
+// the Service `add` check half, also refuses to index one and answers
+// nothing — its guard predates NUR332 and was reached only through the
+// recovery's short window, which declaredReturnCarriers now refuses at the
+// source.
 func TestNativeReturnsFnsGuardShortWindow(t *testing.T) {
 	r, err := DefaultRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, c := range []struct {
-		name string
-		fn   func([]Value, *Registry) []Value
-		full int
-		want int
-	}{
-		{"fold (seeded)", foldWithInitReturnsFn, 3, 1},
-		{"fold", foldNoInitReturnsFn, 2, 1},
-		{"outer", outerReturnsFn, 3, 1},
-		{"inner", innerReturnsFn, 4, 1},
-		{"service add", serviceAddCheck, 2, 0},
-	} {
-		for n := 0; n < c.full; n++ {
-			args := make([]Value, n)
-			for i := range args {
-				args[i] = NewInteger(1)
-			}
-			func() {
-				defer func() {
-					if rec := recover(); rec != nil {
-						t.Errorf("%s over %d operand(s) panicked: %v", c.name, n, rec)
-					}
-				}()
-				out := c.fn(args, r)
-				if len(out) != c.want || (c.want == 1 && (!IsDynamic(&out[0]) || !out[0].Parent().Equal(TAny))) {
-					t.Errorf("%s over %d operand(s) = %#v, want %d dynamic Any", c.name, n, out, c.want)
+	for n := 0; n < 2; n++ {
+		args := make([]Value, n)
+		for i := range args {
+			args[i] = NewInteger(1)
+		}
+		func() {
+			defer func() {
+				if rec := recover(); rec != nil {
+					t.Errorf("service add over %d operand(s) panicked: %v", n, rec)
 				}
 			}()
-		}
+			if out := serviceAddCheck(args, r); len(out) != 0 {
+				t.Errorf("service add over %d operand(s) = %#v, want nothing", n, out)
+			}
+		}()
 	}
 }

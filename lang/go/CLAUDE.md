@@ -40,11 +40,12 @@ alongside as `<component>/ts/`. The Go modules are:
   `basic/go/content`); `native/basic_shim.go` re-exports them so the
   files here keep their historical spellings. `Register` installs the
   language as named sets of words (`langSets`; basic's four, its
-  content set and pure's sixteen among them, `basic.InstallStack` …
+  content set and pure's eighteen among them, `basic.InstallStack` …
   `content.Install`, `pure.InstallAccessor`, `pure.InstallArithmetic`,
-  `pure.InstallBoolean`, `pure.InstallBytes`, `pure.InstallComparison`,
-  `pure.InstallError`, `pure.InstallFlex`, `pure.InstallInspect`,
-  `pure.InstallMake`, `pure.InstallSort`, `pure.InstallStorage`,
+  `pure.InstallArray`, `pure.InstallBoolean`, `pure.InstallBytes`,
+  `pure.InstallComparison`, `pure.InstallError`, `pure.InstallFlex`,
+  `pure.InstallInspect`, `pure.InstallMake`, `pure.InstallMap`,
+  `pure.InstallSort`, `pure.InstallStorage`,
   `pure.InstallTypes`, `pure.InstallUnify`, `pure.InstallUnpack`,
   `pure.InstallValof`, `pure.InstallXml`),
   each once per registry (core's `Install`).

@@ -1,6 +1,8 @@
-package native
+package pure
 
 import (
+	core "github.com/boru-lang/boru/core/go"
+
 	"strings"
 	"testing"
 
@@ -17,21 +19,21 @@ import (
 // w3Run parses src and runs it on r, returning the canonical stack render
 // and any run error. Parse errors fail the test immediately: every source
 // string in this file is expected to parse.
-func w3Run(t *testing.T, r *Registry, src string) (string, error) {
+func w3Run(t *testing.T, r *core.Registry, src string) (string, error) {
 	t.Helper()
 	toks, err := parser.Parse(src)
 	if err != nil {
 		t.Fatalf("parse %q: %v", src, err)
 	}
-	out, runErr := NewTop(r).Run(toks)
-	return Canon(out), runErr
+	out, runErr := core.NewTop(r).Run(toks)
+	return core.Canon(out), runErr
 }
 
 // w3Array runs src against a registry with the boru:array-util words
-// registered bare (arrayTestReg, shared with array_test.go).
+// registered bare (arrayReg, array_helpers_test.go).
 func w3Array(t *testing.T, src string) (string, error) {
 	t.Helper()
-	return w3Run(t, arrayTestReg(), src)
+	return w3Run(t, arrayReg(t), src)
 }
 
 // w3ArrayWant asserts the canonical result of src.
@@ -60,15 +62,15 @@ func w3ArrayErr(t *testing.T, src, substr string) {
 
 // w3ArrayCheck runs src in check mode on an array registry and returns
 // the residual carrier stack (as canonical type paths) plus diagnostics.
-func w3ArrayCheck(t *testing.T, src string) ([]Value, *Registry) {
+func w3ArrayCheck(t *testing.T, src string) ([]core.Value, *core.Registry) {
 	t.Helper()
-	r := arrayTestReg()
+	r := arrayReg(t)
 	r.Check.Mode = true
 	toks, err := parser.Parse(src)
 	if err != nil {
 		t.Fatalf("parse %q: %v", src, err)
 	}
-	out, runErr := NewTop(r).Run(toks)
+	out, runErr := core.NewTop(r).Run(toks)
 	if runErr != nil {
 		t.Fatalf("check run %q: %v", src, runErr)
 	}
@@ -79,9 +81,9 @@ func w3ArrayCheck(t *testing.T, src string) ([]Value, *Registry) {
 // raises an error containing substr — the type-literal guard arms are not
 // reachable by dispatch (matchSignature gates a bare `List` away from a
 // TList slot), so they are pinned by direct calls.
-func w3HandlerErr(t *testing.T, name string, h func([]Value, map[string]Value, []Value, *Registry) ([]Value, error), substr string, args ...Value) {
+func w3HandlerErr(t *testing.T, name string, h func([]core.Value, map[string]core.Value, []core.Value, *core.Registry) ([]core.Value, error), substr string, args ...core.Value) {
 	t.Helper()
-	r := arrayTestReg()
+	r := arrayReg(t)
 	_, err := h(args, nil, nil, r)
 	if err == nil {
 		t.Fatalf("%s: expected error containing %q, got none", name, substr)
@@ -99,7 +101,7 @@ func TestW3GroupOneArg(t *testing.T) {
 	w3ArrayWant(t, `group ['a' 'b' 'a' 'c' 'b']`, `{a:[0 2] b:[1 4] c:[3]}`)
 	w3ArrayWant(t, `group []`, `{}`)
 	w3HandlerErr(t, "group", groupOneHandler, "group: expected",
-		NewTypeLiteral(TList))
+		core.NewTypeLiteral(core.TList))
 }
 
 // ---- insert-at / remove-at ----
@@ -110,9 +112,9 @@ func TestW3InsertAt(t *testing.T) {
 	w3ArrayWant(t, `insert-at 3 99 [1 2 3]`, `[1 2 3 99]`) // index == len appends
 	w3ArrayErr(t, `insert-at 4 99 [1 2 3]`, "out of range")
 	w3HandlerErr(t, "insert-at", insertAtHandler, "insert-at: expected a concrete data list",
-		NewInteger(1), NewInteger(99), NewTypeLiteral(TList))
+		core.NewInteger(1), core.NewInteger(99), core.NewTypeLiteral(core.TList))
 	w3HandlerErr(t, "insert-at", insertAtHandler, "concrete Integer index",
-		NewTypeLiteral(TInteger), NewInteger(99), NewList([]Value{NewInteger(1)}))
+		core.NewTypeLiteral(core.TInteger), core.NewInteger(99), core.NewList([]core.Value{core.NewInteger(1)}))
 }
 
 func TestW3RemoveAt(t *testing.T) {
@@ -121,9 +123,9 @@ func TestW3RemoveAt(t *testing.T) {
 	w3ArrayErr(t, `remove-at 0 []`, "empty list")
 	w3ArrayErr(t, `remove-at 3 [1 2 3]`, "out of range")
 	w3HandlerErr(t, "remove-at", removeAtHandler, "remove-at: expected a concrete data list",
-		NewInteger(0), NewTypeLiteral(TList))
+		core.NewInteger(0), core.NewTypeLiteral(core.TList))
 	w3HandlerErr(t, "remove-at", removeAtHandler, "concrete Integer index",
-		NewTypeLiteral(TInteger), NewList([]Value{NewInteger(1)}))
+		core.NewTypeLiteral(core.TInteger), core.NewList([]core.Value{core.NewInteger(1)}))
 }
 
 // ---- expand ----
@@ -133,9 +135,9 @@ func TestW3Expand(t *testing.T) {
 	w3ArrayWant(t, `expand [] []`, `[]`)
 	w3ArrayErr(t, `expand [true true] [1]`, "not enough data")
 	w3HandlerErr(t, "expand", expandHandler, "expand: expected",
-		NewTypeLiteral(TList), NewList([]Value{NewInteger(1)}))
+		core.NewTypeLiteral(core.TList), core.NewList([]core.Value{core.NewInteger(1)}))
 	w3HandlerErr(t, "expand", expandHandler, "expand: expected",
-		NewList([]Value{NewBoolean(true)}), NewTypeLiteral(TList))
+		core.NewList([]core.Value{core.NewBoolean(true)}), core.NewTypeLiteral(core.TList))
 }
 
 // ---- Reach lens forms of each / sortby ----
@@ -144,29 +146,29 @@ func TestW3EachReach(t *testing.T) {
 	w3ArrayWant(t, `each $.name [{name:'ada'} {name:'bob'}]`, `['ada' 'bob']`)
 	// A lens over a type-literal data list is a loud error (direct call:
 	// dispatch gates the bare List literal away from the TList slot).
-	r := arrayTestReg()
+	r := arrayReg(t)
 	toks, err := parser.Parse(`$.name`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := NewTop(r).Run(toks)
+	out, err := core.NewTop(r).Run(toks)
 	if err != nil || len(out) != 1 {
 		t.Fatalf("building reach: %v %v", out, err)
 	}
 	reach := out[0]
-	if _, herr := eachReachHandler([]Value{reach, NewTypeLiteral(TList)}, nil, nil, r); herr == nil ||
+	if _, herr := eachReachHandler([]core.Value{reach, core.NewTypeLiteral(core.TList)}, nil, nil, r); herr == nil ||
 		!strings.Contains(herr.Error(), "each: expected a concrete data list") {
 		t.Errorf("each reach over List: got %v", herr)
 	}
-	if _, herr := sortbyReachHandler([]Value{reach, NewTypeLiteral(TList)}, nil, nil, r); herr == nil ||
+	if _, herr := sortbyReachHandler([]core.Value{reach, core.NewTypeLiteral(core.TList)}, nil, nil, r); herr == nil ||
 		!strings.Contains(herr.Error(), "sortby: expected a concrete data list") {
 		t.Errorf("sortby reach over List: got %v", herr)
 	}
 	// A non-Reach first arg is rejected by both lens handlers.
-	if _, herr := eachReachHandler([]Value{NewInteger(1), NewList(nil)}, nil, nil, r); herr == nil {
+	if _, herr := eachReachHandler([]core.Value{core.NewInteger(1), core.NewList(nil)}, nil, nil, r); herr == nil {
 		t.Error("each reach with non-Reach arg should error")
 	}
-	if _, herr := sortbyReachHandler([]Value{NewInteger(1), NewList(nil)}, nil, nil, r); herr == nil {
+	if _, herr := sortbyReachHandler([]core.Value{core.NewInteger(1), core.NewList(nil)}, nil, nil, r); herr == nil {
 		t.Error("sortby reach with non-Reach arg should error")
 	}
 }
@@ -179,7 +181,7 @@ func TestW3SortbyErrors(t *testing.T) {
 	w3ArrayWant(t, `sortby [2 1] ['b' 'a']`, `['a' 'b']`)
 	w3ArrayErr(t, `sortby [1] ['a' 'b']`, "does not match data length")
 	w3HandlerErr(t, "sortby", sortbyHandler, "sortby: expected",
-		NewTypeLiteral(TList), NewList([]Value{NewInteger(1)}))
+		core.NewTypeLiteral(core.TList), core.NewList([]core.Value{core.NewInteger(1)}))
 }
 
 // ---- inner: 1D and 2D forms ----
@@ -201,52 +203,52 @@ func TestW3Inner2D(t *testing.T) {
 // ---- pinned type-literal error arms (requireListArg, direct calls) ----
 
 func TestW3ArrayTypeLiteralErrArms(t *testing.T) {
-	lit := NewTypeLiteral(TList)
-	one := NewList([]Value{NewInteger(1)})
-	tru := NewList([]Value{NewBoolean(true)})
-	type h = func([]Value, map[string]Value, []Value, *Registry) ([]Value, error)
+	lit := core.NewTypeLiteral(core.TList)
+	one := core.NewList([]core.Value{core.NewInteger(1)})
+	tru := core.NewList([]core.Value{core.NewBoolean(true)})
+	type h = func([]core.Value, map[string]core.Value, []core.Value, *core.Registry) ([]core.Value, error)
 	cases := []struct {
 		name    string
 		handler h
 		substr  string
-		args    []Value
+		args    []core.Value
 	}{
-		{"shape", shapeHandler, "shape: expected", []Value{lit}},
-		{"rank", rankHandler, "rank: expected", []Value{lit}},
-		{"transpose", arrTransposeHandler, "transpose: expected", []Value{lit}},
-		{"reverse", reverseHandler, "reverse: expected", []Value{lit}},
-		{"take", takeHandler, "take: expected", []Value{NewInteger(1), lit}},
-		{"shed", shedHandler, "shed: expected", []Value{NewInteger(1), lit}},
-		{"where", whereHandler, "where: expected", []Value{lit}},
-		{"unique", uniqueHandler, "unique: expected", []Value{lit}},
-		{"at-0", atHandler, "at: expected", []Value{lit, one}},
-		{"at-1", atHandler, "at: expected", []Value{one, lit}},
-		{"member-0", memberHandler, "member: expected", []Value{lit, one}},
-		{"member-1", memberHandler, "member: expected", []Value{one, lit}},
-		{"indices-0", indicesHandler, "indices: expected", []Value{lit, one}},
-		{"indices-1", indicesHandler, "indices: expected", []Value{one, lit}},
-		{"replicate-0", replicateHandler, "replicate: expected", []Value{lit, one}},
-		{"replicate-1", replicateHandler, "replicate: expected", []Value{one, lit}},
-		{"window", windowHandler, "window: expected", []Value{NewInteger(1), lit}},
-		{"pairs", pairsHandler, "pairs: expected", []Value{lit}},
-		{"compress-0", compressHandler, "compress: expected", []Value{lit, one}},
-		{"compress-1", compressHandler, "compress: expected", []Value{tru, lit}},
-		{"reshape-0", reshapeHandler, "reshape: expected", []Value{lit, one}},
-		{"reshape-1", reshapeHandler, "reshape: expected", []Value{one, lit}},
-		{"grade", gradeHandler, "grade: expected", []Value{lit}},
-		{"group-2", groupTwoHandler, "group: expected", []Value{lit, one}},
-		{"inner", innerHandler, "inner: expected", []Value{lit, one, one, one}},
+		{"shape", shapeHandler, "shape: expected", []core.Value{lit}},
+		{"rank", rankHandler, "rank: expected", []core.Value{lit}},
+		{"transpose", arrTransposeHandler, "transpose: expected", []core.Value{lit}},
+		{"reverse", reverseHandler, "reverse: expected", []core.Value{lit}},
+		{"take", takeHandler, "take: expected", []core.Value{core.NewInteger(1), lit}},
+		{"shed", shedHandler, "shed: expected", []core.Value{core.NewInteger(1), lit}},
+		{"where", whereHandler, "where: expected", []core.Value{lit}},
+		{"unique", uniqueHandler, "unique: expected", []core.Value{lit}},
+		{"at-0", atHandler, "at: expected", []core.Value{lit, one}},
+		{"at-1", atHandler, "at: expected", []core.Value{one, lit}},
+		{"member-0", memberHandler, "member: expected", []core.Value{lit, one}},
+		{"member-1", memberHandler, "member: expected", []core.Value{one, lit}},
+		{"indices-0", indicesHandler, "indices: expected", []core.Value{lit, one}},
+		{"indices-1", indicesHandler, "indices: expected", []core.Value{one, lit}},
+		{"replicate-0", replicateHandler, "replicate: expected", []core.Value{lit, one}},
+		{"replicate-1", replicateHandler, "replicate: expected", []core.Value{one, lit}},
+		{"window", windowHandler, "window: expected", []core.Value{core.NewInteger(1), lit}},
+		{"pairs", pairsHandler, "pairs: expected", []core.Value{lit}},
+		{"compress-0", compressHandler, "compress: expected", []core.Value{lit, one}},
+		{"compress-1", compressHandler, "compress: expected", []core.Value{tru, lit}},
+		{"reshape-0", reshapeHandler, "reshape: expected", []core.Value{lit, one}},
+		{"reshape-1", reshapeHandler, "reshape: expected", []core.Value{one, lit}},
+		{"grade", gradeHandler, "grade: expected", []core.Value{lit}},
+		{"group-2", groupTwoHandler, "group: expected", []core.Value{lit, one}},
+		{"inner", innerHandler, "inner: expected", []core.Value{lit, one, one, one}},
 		{"eachrank", eachrankHandler, "eachrank: expected",
-			[]Value{NewInteger(0), lit, one}},
+			[]core.Value{core.NewInteger(0), lit, one}},
 		{"foldaxis", foldaxisHandler, "foldaxis: expected",
-			[]Value{NewInteger(0), lit, one}},
-		{"each", eachHandler, "each: expected", []Value{lit, one}},
-		{"for-each", forEachHandler, "for-each: expected", []Value{lit, one}},
+			[]core.Value{core.NewInteger(0), lit, one}},
+		{"each", eachHandler, "each: expected", []core.Value{lit, one}},
+		{"for-each", forEachHandler, "for-each: expected", []core.Value{lit, one}},
 		{"fold-init", foldWithInitHandler, "fold: expected",
-			[]Value{lit, one, NewInteger(0)}},
-		{"fold-noinit", foldNoInitHandler, "fold: expected", []Value{lit, one}},
-		{"scan", scanHandler, "scan: expected", []Value{lit, one}},
-		{"outer", outerHandler, "outer: expected", []Value{lit, one, one}},
+			[]core.Value{lit, one, core.NewInteger(0)}},
+		{"fold-noinit", foldNoInitHandler, "fold: expected", []core.Value{lit, one}},
+		{"scan", scanHandler, "scan: expected", []core.Value{lit, one}},
+		{"outer", outerHandler, "outer: expected", []core.Value{lit, one, one}},
 	}
 	for _, c := range cases {
 		w3HandlerErr(t, c.name, c.handler, c.substr, c.args...)
@@ -366,12 +368,12 @@ func TestW3EachOverAMap(t *testing.T) {
 
 func TestW3CheckIotaLen(t *testing.T) {
 	out, _ := w3ArrayCheck(t, `iota 3`)
-	if len(out) != 1 || !out[0].Parent().ConformsTo(TList) {
+	if len(out) != 1 || !out[0].Parent().ConformsTo(core.TList) {
 		t.Fatalf("check iota 3: got %v", out)
 	}
 	// A statically-unknown count falls back to the unrefined carrier.
 	out, _ = w3ArrayCheck(t, `iota (1 add 2)`)
-	if len(out) != 1 || !out[0].Parent().ConformsTo(TList) {
+	if len(out) != 1 || !out[0].Parent().ConformsTo(core.TList) {
 		t.Fatalf("check iota (1 add 2): got %v", out)
 	}
 }
@@ -456,13 +458,13 @@ func TestW3CheckFoldaxisEmptyLaneDiagnostic(t *testing.T) {
 func TestW3CheckHigherOrderBodyDiagnostic(t *testing.T) {
 	// A body that errors during analysis lands a body_error diagnostic
 	// (analyseHigherOrderBodyVals' error arm).
-	r := arrayTestReg()
+	r := arrayReg(t)
 	r.Check.Mode = true
 	toks, err := parser.Parse(`each [1 raise 'boom'] [1 2]`)
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
-	if _, runErr := NewTop(r).Run(toks); runErr != nil {
+	if _, runErr := core.NewTop(r).Run(toks); runErr != nil {
 		t.Fatalf("check run: %v", runErr)
 	}
 }

@@ -71,11 +71,13 @@ belongs in `praxis`, not in an exemption.
 
 - `register.go` — `Register` and the sets: `InstallAccessor`
   (`pure/accessor`), `InstallArithmetic` (`pure/arithmetic`, with the
-  finishing step `pure/scalar-op-defaults`), `InstallBoolean`
+  finishing step `pure/scalar-op-defaults`), `InstallArray`
+  (`pure/array`), `InstallBoolean`
   (`pure/boolean`), `InstallBytes` (`pure/bytes`), `InstallComparison`
   (`pure/comparison`), `InstallError` (`pure/error`), `InstallFlex`
   (`pure/flex`), `InstallInspect` (`pure/inspect`), `InstallMake`
-  (`pure/make`), `InstallSort` (`pure/sort`), `InstallStorage`
+  (`pure/make`), `InstallMap` (`pure/map`), `InstallSort`
+  (`pure/sort`), `InstallStorage`
   (`pure/storage`), `InstallTypes` (`pure/types`), `InstallUnify`
   (`pure/unify`), `InstallUnpack` (`pure/unpack`), `InstallValof`
   (`pure/valof`) and `InstallXml` (`pure/xml`).
@@ -158,8 +160,8 @@ belongs in `praxis`, not in an exemption.
   storage set's (`storage.go`); the flex `push`, `pop`, `unshift` and
   `shift` are lang's, with its list words.
 - `writes.go` — the write rules of a typed or weak container, which
-  the flex and storage words share with lang's `setpath`, `push`,
-  `unshift` and `insert-at`: `AdoptTyped` (a write into a `[:T]`/`{:T}` container must
+  the flex and storage words and the array module's `insert-at` share
+  with lang's `setpath`, `push` and `unshift`: `AdoptTyped` (a write into a `[:T]`/`{:T}` container must
   conform, and a container written into one is tagged in its turn; a
   flex child keeps its identity), `CheckTypedWrite` and
   `WeakValueMirror` (the check-mode twins of the runtime's type_error
@@ -202,7 +204,7 @@ belongs in `praxis`, not in an exemption.
   the order it sorts by — the kernel's Comparer where the pair has one,
   the print order where it has none, and a refusal (`Err`) for a pair
   past the value-depth bound, where the print would be the marker —
-  which lang's `grade`, `sortby` and ArrayUtil's sorts order by too; and
+  which the array module's `grade` and `sortby` order by too; and
   `RetainElem`, which keeps a container's `[:T]`/`{:T}` tag on one
   rebuilt from it.
 - `unify.go` — `unify`, the kernel's `core.Unify` as a word, and its
@@ -253,6 +255,33 @@ belongs in `praxis`, not in an exemption.
   and the check-mode raw-export resolution (`moduleNSGetReturns`,
   `moduleNSGetrReturns`). `ModuleNSFields` and `ModuleExportGet` are
   how lang's help and macro words read a namespace's fields.
+- `array.go` — the array words, from one table (`allArrayNatives`)
+  split by `arrayCoreNames`: the array set (`arrayNatives`) — `iota`,
+  `range`, `take`, `shed`, `reverse`, and the words that run a body
+  over a list, `each`, `for-each`, `fold`, `scan`, `outer` and `inner`
+  — and `ArrayModuleNatives`, the specialised words (`shape`,
+  `reshape`, `transpose`, `where`, `unique`, `grade`, `at`,
+  `insert-at`, `remove-at`, `sortby`, `member`, `group`, `replicate`,
+  `expand`, `compress`, `window`, `pairs`, `eachrank`, `foldaxis` and
+  the rest), which no set installs: lang's `boru:array-util` registers
+  them into its own registry. The check-mode models of a body
+  (`analyseHigherOrderBodyVals`; `AnalyseMultiRunBody`, which lang's
+  `boru:rand` uses for a generator body it runs many times) and the
+  ReturnsFns that keep a list's element type and length are here too.
+- `map_iter.go` — the Map forms of `each`, `for-each`, `fold` and
+  `scan` (a quotation body sees an entry's value, a lambda its KeyVal;
+  the result keeps the map's keys), and the map set (`mapNatives`):
+  `keys` and `vals`. `RunQuotationBody` runs a quotation body over
+  given inputs (lang's `walk` runs a hook with it), and `WordErr`
+  wraps a body's error with the word's name, but passes a value past
+  the depth bound's refusal up as it is.
+- `loop_drivers.go` — the LoopDrivers of the collection words: a
+  handler builds the driver and exits through `StartLoop`, and the
+  engine runs one iteration at a time on the tape (or `DriveLoop`
+  drives the same driver from Go). One driver defines a word's
+  iteration order, result assembly and error texts (`each: element 0:
+  …`) for both. `filter`'s driver is lang's, beside `filter`, until the
+  list words move (`lang/go/native/filter_driver.go`).
 
 The module is filled by slices (design/CLI-BASE-LAYER.0.md §3.6). Each
 slice moves a group of words out of `lang/go/native` whole, with its

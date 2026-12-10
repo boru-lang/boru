@@ -52,8 +52,9 @@ var arithOps = []string{"add", "sub", "mul", "div", "mod", "pow"}
 
 // ---- the recursion engine (used by the Micron field-wise default) ----
 
-// valueWalk is one walk's count (core.ValueWalk): the walkers of a pair are
-// its methods, so each continues the count of the walk that reached it.
+// valueWalk is one walk's count (core.ValueWalk): the walkers of a value —
+// of a pair here, of a list's spine and leaves in array.go — are its
+// methods, so each continues the count of the walk that reached it.
 type valueWalk struct{ core.ValueWalk }
 
 // refused is the walk's refusal for word as an error: nil while it has not

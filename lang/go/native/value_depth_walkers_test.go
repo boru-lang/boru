@@ -1,17 +1,17 @@
 package native
 
 // The language layer's other walkers count their depth (NUR535): the emit
-// encoders and `write`, `xml-text`, the array words, the reach write, the
-// generic `walk`, `send`'s and `await`'s tests of a value, and the query
-// builder's clause lists and set operations. (The scalar ops over a
-// Micron's fields and `unify`'s fold test are pure's, and so are their
-// tests: pure/go/scalar_ops_test.go, unify_test.go.) Before the count each
-// recursed as deep as its input went, and a flex container written into
-// itself has no end: one deep enough ran the Go stack out, which ends the
-// process (the array words and `walk` never returned). A walk whose answer
-// is the walk raises the refusal, `evaluation_limit`, counted once, and
-// answers nothing it made from part of the value; a test that answers a yes
-// or a no answers the careful way.
+// encoders and `write`, `xml-text`, the reach write, the generic `walk`,
+// `send`'s and `await`'s tests of a value, and the query builder's clause
+// lists and set operations. (The scalar ops over a Micron's fields,
+// `unify`'s fold test and the array words are pure's, and so are their
+// tests: pure/go/scalar_ops_test.go, unify_test.go, array_depth_test.go.)
+// Before the count each recursed as deep as its input went, and a flex
+// container written into itself has no end: one deep enough ran the Go
+// stack out, which ends the process (`walk` never returned). A walk whose
+// answer is the walk raises the refusal, `evaluation_limit`, counted once,
+// and answers nothing it made from part of the value; a test that answers a
+// yes or a no answers the careful way.
 
 import (
 	"os"
@@ -21,6 +21,15 @@ import (
 	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/lang/go/capabilities"
 )
+
+// leafList is leaf inside n lists.
+func leafList(n int, leaf Value) Value {
+	v := leaf
+	for i := 0; i < n; i++ {
+		v = NewList([]Value{v})
+	}
+	return v
+}
 
 // selfMap is a flex map that holds itself under "self".
 func selfMap() Value {
@@ -309,89 +318,6 @@ func TestWriteAnyDepth(t *testing.T) {
 }
 
 // ---- the array words ----
-
-// shape, rank and eachrank read a list down its first elements, and
-// reshape reads its data's leaves: each step down is a level. Each answers
-// for a list at the bound and refuses one past it, and a flex list that
-// holds itself first is refused (before, shape and rank never returned).
-func TestArrayWordsDepth(t *testing.T) {
-	r := w9Reg(t)
-	// A list holds its lists down to the bound; the integer inside the
-	// last is not a level these words read.
-	at, past := depthList(core.MaxValueDepth+1), depthList(core.MaxValueDepth+2)
-	words := []struct {
-		name string
-		run  func(v Value) ([]Value, error)
-	}{
-		{"shape", func(v Value) ([]Value, error) { return shapeHandler([]Value{v}, nil, nil, r) }},
-		{"rank", func(v Value) ([]Value, error) { return rankHandler([]Value{v}, nil, nil, r) }},
-		{"reshape", func(v Value) ([]Value, error) {
-			return reshapeHandler([]Value{NewList([]Value{NewInteger(1)}), v}, nil, nil, r)
-		}},
-	}
-	for _, w := range words {
-		if out, err := w.run(at); err != nil || len(out) != 1 {
-			t.Errorf("%s at the bound = %v, %v", w.name, out, err)
-		}
-		if !refusedWith(func() error { _, err := w.run(past); return err }) {
-			t.Errorf("%s one past the bound: want the refusal, counted once", w.name)
-		}
-		if !refusedWith(func() error { _, err := w.run(selfList()); return err }) {
-			t.Errorf("%s of a flex list that holds itself: want the refusal, counted once", w.name)
-		}
-	}
-	if out, _ := rankHandler([]Value{at}, nil, nil, r); len(out) != 1 || !out[0].Is(TInteger) {
-		t.Errorf("rank at the bound = %v", out)
-	} else if n, _ := AsInteger(out[0]); n != core.MaxValueDepth+1 {
-		t.Errorf("rank at the bound = %d, want %d", n, core.MaxValueDepth+1)
-	}
-	if d, err := listDepth(at); err != nil || d != core.MaxValueDepth+1 {
-		t.Errorf("eachrank's depth at the bound = %d, %v", d, err)
-	}
-	empty := NewList(nil)
-	for name, v := range map[string]Value{"one past the bound": past, "a flex list that holds itself": selfList()} {
-		if !refusedWith(func() error { _, err := eachrankHandler([]Value{NewInteger(0), empty, v}, nil, nil, r); return err }) {
-			t.Errorf("eachrank of %s: want the refusal, counted once", name)
-		}
-	}
-}
-
-// reshape builds its result a level at a time from the innermost out: a
-// shape as long as a program makes it is read by a loop, and the result
-// nests as deep as the shape is long.
-func TestReshapeLongShape(t *testing.T) {
-	r := w9Reg(t)
-	const n = 3 * core.MaxValueDepth
-	dims := make([]Value, n)
-	for i := range dims {
-		dims[i] = NewInteger(1)
-	}
-	out, err := reshapeHandler([]Value{NewList(dims), NewList([]Value{NewInteger(7)})}, nil, nil, r)
-	if err != nil || len(out) != 1 {
-		t.Fatalf("reshape to %d ones = %v, %v", n, out, err)
-	}
-	v, levels := out[0], 0
-	for v.Parent().ConformsTo(TList) {
-		l, _ := AsList(v)
-		if l.Len() != 1 {
-			t.Fatalf("level %d holds %d elements, want 1", levels, l.Len())
-		}
-		v, levels = l.Get(0), levels+1
-	}
-	if levels != n || !v.Is(TInteger) {
-		t.Errorf("reshape to %d ones nests %d deep around %v", n, levels, v)
-	}
-	// A zero dimension below others: lists of empty lists, as before.
-	out, err = reshapeHandler([]Value{NewList([]Value{NewInteger(2), NewInteger(3), NewInteger(0)}), NewList(nil)}, nil, nil, r)
-	if err != nil || len(out) != 1 {
-		t.Fatalf("reshape [2 3 0] = %v, %v", out, err)
-	}
-	if got := out[0].String(); got != "[[[] [] []] [[] [] []]]" {
-		t.Errorf("reshape [2 3 0] = %s", got)
-	}
-}
-
-// ---- setpath ----
 
 // The reach write goes down its path a level at a key: a path whose last
 // key writes a level past the bound is refused, and one at the bound

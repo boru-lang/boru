@@ -257,8 +257,8 @@ the strict modelling of the `Any` param.
    instead of failing `no_signature` against the strict `Any` top.
 2. **Failed dispatch is not a word extension (defense-in-depth).** A value whose
    producing call genuinely fails to dispatch is left as a `FailedDispatch`
-   Function carrying the native's locked signatures; `defWordExtension`
-   (`lang/go/native/native_definition.go`) now declines to treat it as an
+   Function carrying the native's locked signatures; `DefWordExtension`
+   (`basic/go/native_definition.go`) now declines to treat it as an
    open-words merge, so a def-bound failed dispatch inside a loop reports the real
    dispatch diagnostic instead of a spurious `locked_signature`.
 
