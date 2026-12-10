@@ -15,28 +15,40 @@ import (
 
 // specFiles are the language corpus's files for the words these sets hold.
 var specFiles = []string{
+	"lang/spec/apply.tsv",
 	"lang/spec/arithmetic.tsv",
 	"lang/spec/bignum.tsv",
 	"lang/spec/boolean.tsv",
 	"lang/spec/bytes.tsv",
+	"lang/spec/collection.tsv",
 	"lang/spec/compare.tsv",
 	"lang/spec/compare-restrict.tsv",
+	"lang/spec/edge-dispatch-2.tsv",
+	"lang/spec/edge-errors-1.tsv",
 	"lang/spec/edge-scalars-1.tsv",
 	"lang/spec/edge-scalars-2.tsv",
 	"lang/spec/edge-scalars-3.tsv",
+	"lang/spec/error.tsv",
 	"lang/spec/float-special.tsv",
+	"lang/spec/fold-map-filter.tsv",
 	"lang/spec/numeric-cross-product.tsv",
+	"lang/spec/path-modifier.tsv",
+	"lang/spec/reach.tsv",
 	"lang/spec/scalar-micron-ops.tsv",
+	"lang/spec/usurp.tsv",
+	"lang/spec/valof.tsv",
 }
 
 // sharedWords are the words these sets give some of their signatures, and
-// the language's other sets the rest: convert and slice over the types
-// other than Bytes.
-var sharedWords = []string{"convert", "slice"}
-
-// ownFile is the corpus file of the shared words' signatures these sets
-// hold: the bytes words'.
-const ownFile = "lang/spec/bytes.tsv"
+// the language's other sets the rest, each with the corpus file of the
+// signatures these sets hold: convert and slice over Bytes (the bytes
+// words'), and get and dot over an Error value (the error words').
+var sharedWords = map[string]string{
+	"convert": "lang/spec/bytes.tsv",
+	"slice":   "lang/spec/bytes.tsv",
+	"get":     "lang/spec/error.tsv",
+	"dot":     "lang/spec/error.tsv",
+}
 
 // The sets pass their own spec rows: each row of the corpus files above
 // runs on a registry with these sets and nothing else, and is read as
@@ -46,11 +58,14 @@ const ownFile = "lang/spec/bytes.tsv"
 // A row that uses a word from outside the sets — def, make, import — is
 // refused when it reaches that word, as an undefined word. That row is
 // another set's as well as these, and the whole language runs it
-// (test/go/langspec); here it is counted and passed over. So is a row
-// refused because a shared word has no signature here for its arguments:
-// the signature is another set's. But not in ownFile, where every row runs
-// here or reaches a word from elsewhere. A row refused for a word of these
-// sets fails: the set has lost the word.
+// (test/go/langspec); here it is counted and passed over. It is passed
+// over even when its expected column is an error the refusal happens to
+// match: `def answer 42  nope/v` expects nope's undefined_word, and here
+// def's is the one raised. So is a row refused because a shared word has
+// no signature here for its arguments: the signature is another set's.
+// But not in that word's own file, where every row runs here or reaches a
+// word from elsewhere. A row refused for a word of these sets fails: the
+// set has lost the word.
 func TestSpecRows(t *testing.T) {
 	own := map[string]bool{}
 	for _, set := range sets {
@@ -58,6 +73,7 @@ func TestSpecRows(t *testing.T) {
 			own[w] = true
 		}
 	}
+	language := languageWords(t)
 	for _, file := range specFiles {
 		path := fromRepo(t, filepath.Join(repoRoot, filepath.FromSlash(file)))
 		t.Run(strings.TrimSuffix(filepath.Base(file), ".tsv"), func(t *testing.T) {
@@ -65,9 +81,11 @@ func TestSpecRows(t *testing.T) {
 			eachRow(t, path, func(line int, input, expected string) {
 				out, err := runRow(t, input)
 				switch {
+				case boundElsewhere(err, own, language):
+					elsewhere++
 				case rowPasses(out, err, expected):
 					ran++
-				case outside(err, own), file != ownFile && sharedElsewhere(err):
+				case outside(err, own), sharedElsewhere(err, file):
 					elsewhere++
 				default:
 					t.Errorf("%s:%d: %s\n  want %s\n  got  %s", file, line, input, expected, outcome(out, err))
@@ -134,26 +152,104 @@ func rowPasses(out []core.Value, err error, expected string) bool {
 	return err == nil && core.Canon(out) == expected
 }
 
-// outside reports whether err refuses a word that is not one of own.
-func outside(err error, own map[string]bool) bool {
+// refused names the word err refuses as unbound — a word written bare, or
+// a name a by-name form (`valof if`, `usurp context`) finds unbound — or
+// reports sugar when err refuses a surface form for want of the word it
+// stands for (the lambda's `[] => […]`: these sets bind no sugar).
+func refused(err error) (word string, sugar bool) {
 	var be *core.BoruError
-	if !errors.As(err, &be) || be.Code != "undefined_word" {
-		return false
+	if !errors.As(err, &be) {
+		return "", false
 	}
-	word, ok := strings.CutPrefix(be.Detail, core.UndefinedWordDetail(""))
-	return ok && !own[word]
+	switch be.Code {
+	case "sugar_unbound":
+		return "", true
+	case "undefined_word":
+		if word, ok := strings.CutPrefix(be.Detail, core.UndefinedWordDetail("")); ok {
+			return word, false
+		}
+		if _, rest, named := strings.Cut(be.Detail, ": name "); named {
+			if name, unbound := strings.CutSuffix(rest, " is not bound"); unbound {
+				return name, false
+			}
+		}
+	}
+	return "", false
+}
+
+// outside reports whether err refuses a word that is not one of own, or a
+// sugar.
+func outside(err error, own map[string]bool) bool {
+	word, sugar := refused(err)
+	return sugar || word != "" && !own[word]
+}
+
+// boundElsewhere reports whether err refuses a word the whole language
+// binds and own does not, or a sugar: the row reached another set.
+func boundElsewhere(err error, own, language map[string]bool) bool {
+	word, sugar := refused(err)
+	return sugar || word != "" && !own[word] && language[word]
+}
+
+// A refusal of a word the whole language binds is another set's row; a
+// refusal of a name nothing binds is the row's own answer.
+func TestBoundElsewhere(t *testing.T) {
+	own := map[string]bool{}
+	for _, set := range sets {
+		for _, w := range set.words {
+			own[w] = true
+		}
+	}
+	language := languageWords(t)
+	for input, want := range map[string]bool{
+		`def answer 42  nope/v`: true,  // def is the language's
+		`valof def`:             true,  // by name, too
+		`[] => [1]`:             true,  // the lambda's sugar
+		`nope/v`:                false, // nothing binds nope
+		`valof nope`:            false,
+		`raise "boom"`:          false, // refused, but not for a word
+		`1 add 2`:               false, // not refused
+	} {
+		_, err := runRow(t, input)
+		if got := boundElsewhere(err, own, language); got != want {
+			t.Errorf("%s: boundElsewhere = %v, want %v (err %v)", input, got, want, err)
+		}
+	}
+}
+
+// languageWords are the words the whole language binds: the WORD lines of
+// lang's signature table, which lang's TestFnModelEquivalence holds to the
+// default registry.
+func languageWords(t *testing.T) map[string]bool {
+	t.Helper()
+	path := fromRepo(t, filepath.Join(repoRoot, "lang", "go", "native", "testdata", "fnmodel_equivalence.golden"))
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	words := map[string]bool{}
+	for _, line := range strings.Split(string(data), "\n") {
+		if word, ok := strings.CutPrefix(line, "WORD "); ok {
+			words[strings.TrimSpace(word)] = true
+		}
+	}
+	if !words["def"] || !words["sort"] {
+		t.Fatalf("%s: no WORD line for def or sort, so this is not the signature table it was", path)
+	}
+	return words
 }
 
 // sharedElsewhere reports whether err refuses a call of a shared word for
-// want of a signature for its arguments.
-func sharedElsewhere(err error) bool {
+// want of a signature for its arguments, in a file that is not the word's
+// own.
+func sharedElsewhere(err error, file string) bool {
 	var be *core.BoruError
 	if !errors.As(err, &be) || be.Code != "signature_error" {
 		return false
 	}
-	for _, w := range sharedWords {
+	for w, ownFile := range sharedWords {
 		if be.Detail == core.NoMatchDetail(w) {
-			return true
+			return file != ownFile
 		}
 	}
 	return false

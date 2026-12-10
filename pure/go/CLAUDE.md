@@ -72,8 +72,10 @@ belongs in `praxis`, not in an exemption.
 - `register.go` — `Register` and the sets: `InstallArithmetic`
   (`pure/arithmetic`, with the finishing step
   `pure/scalar-op-defaults`), `InstallBoolean` (`pure/boolean`),
-  `InstallBytes` (`pure/bytes`) and `InstallComparison`
-  (`pure/comparison`).
+  `InstallBytes` (`pure/bytes`), `InstallComparison`
+  (`pure/comparison`), `InstallError` (`pure/error`), `InstallSort`
+  (`pure/sort`), `InstallUnify` (`pure/unify`) and `InstallValof`
+  (`pure/valof`).
 - `arithmetic.go` — `add`, `sub`, `mul`, `div`, `mod`, `pow` and
   `with-decimal`: the per-word numeric towers (`towerOps`), add's String
   concatenation, the check-mode mirrors of a fault, and `CheckedAddInt`
@@ -107,6 +109,32 @@ belongs in `praxis`, not in an exemption.
   `deq` and `between`. The algorithms are the kernel's (`core.LtHandler`
   and the rest); the checker gives the ordering words their checked
   result types (`check.OrderingReturnsFn`).
+- `raise.go` — `raise` (a message; a code and a message; a spec map,
+  whose other keys ride on the Error value's data), the check-mode
+  mirror that flags a raise on the top-level straight line
+  (`raiseReturns`, `unconditional_raise`), and `get` and `dot` over an
+  Error value (`errorFieldReturns`: `code` is an Atom or None, `message`
+  a String, a payload key Any). `get`'s and `dot`'s other receivers are
+  lang's (`native_storage.go`).
+- `sort.go` — `sort` over a List, and over a Map by value; `SortOrder`,
+  the order it sorts by — the kernel's Comparer where the pair has one,
+  the print order where it has none, and a refusal (`Err`) for a pair
+  past the value-depth bound, where the print would be the marker —
+  which lang's `grade`, `sortby` and ArrayUtil's sorts order by too; and
+  `RetainElem`, which keeps a container's `[:T]`/`{:T}` tag on one
+  rebuilt from it.
+- `unify.go` — `unify`, the kernel's `core.Unify` as a word, and its
+  check-time fold when both operands are concrete and foldable
+  (`unifyFoldReturns`, `unifyFoldable`, which answers no for a value
+  past the depth bound).
+- `valof.go` — `valof`, `apply` (a Function on its stack args, or a
+  Reach on a receiver), `rebind`, and `usurp`, `stack-args`,
+  `force-arity` and `forward-args`, the function-form companions of the
+  `/u`, `/s`, `/N` and `/f` modifiers, each over a function value or a
+  name. `apply` marks a 0-arg fn applied (`core.MarkApplied`) rather
+  than calling it, so every arity dispatches down the one path
+  (lang/go/CLAUDE.md, "Mark, do not call"); `valof` resolves through
+  `core.ResolveRef`, the definition `/v` shares.
 
 The module is filled by slices (design/CLI-BASE-LAYER.0.md §3.6). Each
 slice moves a group of words out of `lang/go/native` whole, with its
@@ -138,7 +166,14 @@ tests, and `lang`'s `langSets` lists the new set where the old one was.
   `convert` and `slice` are shared: the bytes set holds their Bytes
   signatures and the language the rest, so outside `bytes.tsv` a row
   refused because one of them has no signature here for its arguments
-  is passed over too.
+  is passed over too; so are `get` and `dot`, whose Error signatures
+  are the error set's, outside `error.tsv`. A row refused because a
+  word it names (`usurp if`) or a sugar it uses has no binding here
+  reaches elsewhere too. A row refused for a word the whole language
+  binds — lang's signature table (`fnmodel_equivalence.golden`) names
+  them — is passed over even when its expected error matches the
+  refusal by accident (`def answer 42  nope/v` expects nope's
+  `undefined_word`; here def's is raised).
 - Tests that read outside the module ask for the path through
   `fromRepo` (`fromrepo_test.go`), so they skip in a module cache.
 - The coverage gate (ADR-008) measures this module through the merged

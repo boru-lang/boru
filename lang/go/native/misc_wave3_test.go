@@ -9,8 +9,10 @@ import (
 
 // Wave-3 coverage for native_control.go (case / for / do / error / clause-
 // list if), conditional.go, forloop.go, listops.go, native_accessor.go
-// (has / getr / dotr), native_valof.go (valof / apply / rebind / usurp /
-// stack-args / forward-args / force-arity), getpath.go, and istype.
+// (has / getr / dotr), getpath.go and istype, and the function-value words
+// (valof / apply / rebind / usurp / stack-args / forward-args /
+// force-arity) as programs of the whole language: the words are pure's,
+// and their handlers are tested there (pure/go/valof_test.go).
 
 func w3Misc(t *testing.T, src string) (string, error) {
 	t.Helper()
@@ -349,19 +351,7 @@ func TestW3RefApply(t *testing.T) {
 	// `valof` is TOTAL over binding kinds: a non-fn binding is the identity,
 	// not a rejection. Only an unbound name declines (the row above).
 	w3MiscWant(t, `def x 5  valof x`, `5`)
-	// apply rejections (direct calls).
-	if _, err := applyHandler([]Value{NewInteger(5)}, nil, nil, nil); err == nil ||
-		!strings.Contains(err.Error(), "expected Function") {
-		t.Errorf("apply non-fn: got %v", err)
-	}
-	// A Function-typed value whose payload is not an FnDefInfo (the
-	// sealed-payload rule forbids arbitrary Data, so rewrap an integer).
-	bogus := NewInteger(5)
-	bogus.SetParent(TFunction)
-	if _, err := applyHandler([]Value{bogus}, nil, nil, nil); err == nil ||
-		!strings.Contains(err.Error(), "no FnDefInfo") {
-		t.Errorf("apply bogus payload: got %v", err)
-	}
+	// apply's refusals are pure's, and tested there (pure/go/valof_test.go).
 }
 
 func TestW3ApplyRebindReach(t *testing.T) {
@@ -371,14 +361,9 @@ func TestW3ApplyRebindReach(t *testing.T) {
 	w3MiscWant(t, `def p {name:'ada'}  typeof (rebind $.name p)`, `Reach`)
 	w3MiscWant(t, `getpath $.a.b {a:{b:7}}`, `7`)
 	w3MiscWant(t, `getpath 'a.b' {a:{b:7}}`, `7`)
-	// Rejections: a non-Reach where a lens is expected (direct calls).
+	// Rejections: a non-Reach where a lens is expected (a direct call; apply's
+	// and rebind's are pure's, pure/go/valof_test.go).
 	r := w3TypeReg()
-	if _, err := applyReachHandler([]Value{NewInteger(1), NewInteger(2)}, nil, nil, r); err == nil {
-		t.Error("applyReach with non-Reach should error")
-	}
-	if _, err := rebindHandler([]Value{NewInteger(1), NewInteger(2)}, nil, nil, r); err == nil {
-		t.Error("rebind with non-Reach should error")
-	}
 	if _, err := getpathReachHandler([]Value{NewInteger(1), NewInteger(2)}, nil, nil, r); err == nil {
 		t.Error("getpath with non-Reach should error")
 	}
@@ -390,12 +375,6 @@ func TestW3Usurp(t *testing.T) {
 	w3MiscWant(t, `def sub2 fn [[a:Integer b:Integer][Integer][a sub b]]  10 3 sub2/uv apply`, `7`)
 	w3MiscErr(t, `usurp no-such-w3`, "not bound")
 	w3MiscErr(t, `def x 5 usurp x`, "requires a function word")
-	// A non-fn VALUE is rejected by the value form (direct call).
-	r := w3TypeReg()
-	if _, err := usurpHandler([]Value{NewInteger(5)}, nil, nil, r); err == nil ||
-		!strings.Contains(err.Error(), "requires a function value") {
-		t.Errorf("usurp non-fn value: got %v", err)
-	}
 }
 
 func TestW3StackForwardArgs(t *testing.T) {
@@ -405,28 +384,12 @@ func TestW3StackForwardArgs(t *testing.T) {
 	w3MiscErr(t, `def x 5 stack-args x`, "requires a function word")
 	w3MiscErr(t, `forward-args no-such-w3`, "not bound")
 	w3MiscErr(t, `def x 5 forward-args x`, "requires a function word")
-	// Value-form rejection (direct).
-	r := w3TypeReg()
-	if _, err := stackArgsHandler([]Value{NewInteger(5)}, nil, nil, r); err == nil ||
-		!strings.Contains(err.Error(), "requires a function value") {
-		t.Errorf("stack-args non-fn value: got %v", err)
-	}
-	if _, err := rebarrierAtom(nil, nil, "stack-args", r); err == nil ||
-		!strings.Contains(err.Error(), "missing name") {
-		t.Errorf("rebarrierAtom no args: got %v", err)
-	}
 }
 
 func TestW3ForceArity(t *testing.T) {
 	w3MiscWant(t, `def add2 fn [[a:Integer b:Integer][Integer][a add b]]  1 2 (force-arity 2 add2)/v apply`, `3`)
 	w3MiscErr(t, `force-arity 2 no-such-w3`, "not bound")
 	w3MiscErr(t, `def x 5 force-arity 2 x`, "requires a function word")
-	// A negative arity / non-fn value is rejected (direct).
-	r := w3TypeReg()
-	if _, err := forceArityHandler([]Value{NewInteger(-1), NewInteger(5)}, nil, nil, r); err == nil ||
-		!strings.Contains(err.Error(), "non-negative arity") {
-		t.Errorf("force-arity bad args: got %v", err)
-	}
 }
 
 func TestW3RefCheckModeGradual(t *testing.T) {
@@ -435,15 +398,6 @@ func TestW3RefCheckModeGradual(t *testing.T) {
 	out, _ := w3MiscCheck(t, `def m {a:add/v}  usurp (m dot a)`)
 	if len(out) == 0 {
 		t.Error("check usurp over dynamic field: expected a carrier")
-	}
-	// checkModeGradualFn direct arms.
-	r := w3TypeReg()
-	if _, ok := checkModeGradualFn(r, NewCarrier(TInteger)); ok {
-		t.Error("a concrete-typed carrier is provably not a function")
-	}
-	r.Check.Mode = true
-	if out, ok := checkModeGradualFn(r, NewDynamicCarrier(TAny)); !ok || len(out) != 1 {
-		t.Errorf("dynamic Any should ride gradual, got %v %v", out, ok)
 	}
 }
 

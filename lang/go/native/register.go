@@ -70,20 +70,20 @@ func langSets() []func(*Registry) error {
 		basic.InstallDefinitions,
 		// unpack: map/record destructuring into local bindings.
 		nativeSet("lang/unpack", unpackNatives),
-		// ref / apply: the first-class function value pipeline.
-		nativeSet("lang/valof", valofNatives),
+		// valof / apply: the first-class function value pipeline.
+		pure.InstallValof,
 		// __folder / __file: source-location words.
 		nativeSet("lang/file-info", fileInfoNatives),
 		basic.InstallGenerics,
 		nativeSet("lang/types", typeNatives, []NativeFunc{behaveNative}),
 		// nodify moved to the boru:struct-util module (see struct_module.go).
-		nativeSet("lang/sort", []NativeFunc{sortNative}),
+		pure.InstallSort,
 		content.Install,
 		installSet("lang/ideals", installIdeals),
 		installSet("lang/sugar", bindSugarWords),
 		basic.InstallControl,
 		// raise, and the Error value's fields.
-		nativeSet("lang/error", errorNatives),
+		pure.InstallError,
 		nativeSet("lang/accessor", accessorNatives),
 		// The bytes words: conversion, slicing, concatenation and the
 		// binary frames.
@@ -93,7 +93,7 @@ func langSets() []func(*Registry) error {
 		// io_module.go); only `print` stays here.
 		nativeSet("lang/misc", miscNatives),
 		nativeSet("lang/print", printNatives),
-		nativeSet("lang/unify", unifyNatives),
+		pure.InstallUnify,
 		// Arrays, core and higher-order.
 		nativeSet("lang/array", arrayNatives),
 		// Map projections (keys / vals); the each/for-each/fold/filter Map

@@ -1,4 +1,4 @@
-package native
+package pure
 
 import (
 	"fmt"
@@ -6,41 +6,42 @@ import (
 	core "github.com/boru-lang/boru/core/go"
 )
 
-// valofNatives registers the two words that complete boru's first-class
-// function-value pipeline:
+// valofNatives registers the words over function values (the set
+// pure/valof):
 //
-//   - `val name`  — resolves a name to its bound VALUE, disabling any
-//     call the name would otherwise induce; companion to
-//     the `/v` word suffix that lives in the
-//     parser+stepWord path. It is total over every binding
-//     kind: for a fn binding it suppresses the call, and
-//     for any other binding it is the identity. That
-//     totality is the point — it is the one spelling that
-//     reads a slot whose kind is not known statically
-//     (NUR085).
-//   - `apply fn`  — invokes a captured function value against the
-//     preceding stack args. The opposite-direction
-//     complement of `valof`: val converts a call site
-//     into a value, apply converts a value back into a
-//     call site.
+//   - `valof name` — resolves a name to its bound VALUE, disabling any
+//     call the name would otherwise induce; the companion of the `/v`
+//     word suffix, which the parser and the kernel's stepWord handle. It
+//     is total over every binding kind: for a fn binding it suppresses
+//     the call, and for any other binding it is the identity. That
+//     totality is the point — it is the one spelling that reads a slot
+//     whose kind is not known statically (NUR085).
+//   - `apply fn` — invokes a captured function value against the
+//     preceding stack args; `receiver lens apply` reads through a Reach.
+//     The opposite-direction complement of `valof`: valof converts a
+//     call site into a value, apply converts a value back into a call
+//     site.
+//   - `rebind lens receiver` — a new Reach with the receiver bound.
+//   - `usurp`, `stack-args`, `force-arity` and `forward-args` — the
+//     function-form companions of the `/u`, `/s`, `/N` and `/f`
+//     modifiers: each wraps a function value, or the function a name is
+//     bound to, in a new Function that dispatches as its modifier says.
 //
-// Both words sit in lang because every other built-in does (eng
-// ships only kernel-level shapes and parser features). The actual
-// name-resolution algorithm lives in core.ResolveRef so that
+// The name-resolution algorithm lives in core.ResolveRef, so that
 // stepWord's `/v` short-circuit and this `valof` handler share one
 // definition.
-var valofNatives = []NativeFunc{
+var valofNatives = []core.NativeFunc{
 	{
 		Name: "valof",
 
-		Signatures: []Signature{{
+		Signatures: []core.Signature{{
 			// /q on the name slot lets the parser capture the upcoming
 			// Word as an Atom rather than executing it. `valof add` then
 			// arrives here with args[0] = Atom(add).
-			Args:      []*Type{TAtom},
+			Args:      []*core.Type{core.TAtom},
 			QuoteArgs: map[int]bool{0: true},
-			Impl:      Go(valofHandler, RunInCheck(), Park()),
-			Returns:   []*Type{TAny},
+			Impl:      core.Go(valofHandler, core.RunInCheck(), core.Park()),
+			Returns:   []*core.Type{core.TAny},
 			// ParkResult: leave the resolved Function value as inert data at
 			// the call site instead of re-stepping it — so `valof f` behaves
 			// exactly like `f/v`, never auto-invoking (not even a 0-arg fn).
@@ -58,10 +59,10 @@ var valofNatives = []NativeFunc{
 		// Forward collection would force callers to put fn-args after
 		// the fn, which fights boru's left-to-right stack flow.
 
-		Signatures: []Signature{
+		Signatures: []core.Signature{
 			{
-				Args: []*Type{TFunction},
-				Impl: Go(applyHandler),
+				Args: []*core.Type{core.TFunction},
+				Impl: core.Go(applyHandler),
 				// Check mode: return the applied fn VALUE concrete (identity,
 				// not widened to Any) so the check engine re-steps it exactly as
 				// runtime — the fn then dispatches against its preceding stack
@@ -69,16 +70,16 @@ var valofNatives = []NativeFunc{
 				// compiler lower `…args fn apply`. Runtime is unchanged
 				// (applyHandler still re-steps the fn).
 				ReturnsFn: applyReturns,
-				Returns:   []*Type{TAny}, BarrierPos: 0,
+				Returns:   []*core.Type{core.TAny}, BarrierPos: 0,
 			},
 			// Apply a Reach (a lens) to a receiver: `person $.name apply`
 			// rebinds the reach's receiver to `person` and evaluates it —
 			// the lens "get". Stack-only like the Function overload
 			// (NUR098's fix): the lens on top, its receiver beneath.
 			{
-				Args:    []*Type{TReach, TAny},
-				Impl:    Go(applyReachHandler),
-				Returns: []*Type{TAny}, BarrierPos: 0,
+				Args:    []*core.Type{core.TReach, core.TAny},
+				Impl:    core.Go(applyReachHandler),
+				Returns: []*core.Type{core.TAny}, BarrierPos: 0,
 			},
 		},
 	},
@@ -88,10 +89,10 @@ var valofNatives = []NativeFunc{
 		// Reach with `person` as the receiver (inert data — a bound lens).
 		// Apply it / read it later with `apply` or `getpath`. For an
 		// already-bound reach it swaps the receiver. Forward-eligible.
-		Signatures: []Signature{{
-			Args:    []*Type{TReach, TAny},
-			Impl:    Go(rebindHandler),
-			Returns: []*Type{TReach}, BarrierPos: -1,
+		Signatures: []core.Signature{{
+			Args:    []*core.Type{core.TReach, core.TAny},
+			Impl:    core.Go(rebindHandler),
+			Returns: []*core.Type{core.TReach}, BarrierPos: -1,
 		}},
 	},
 	{
@@ -107,18 +108,18 @@ var valofNatives = []NativeFunc{
 		//                     function-form companion of the `/u` suffix).
 		// When the next token is a Word, matchSignature prefers the /q
 		// Atom sig; a parenthesised Function value takes the [Function] sig.
-		Signatures: []Signature{
+		Signatures: []core.Signature{
 			{
-				Args:       []*Type{TFunction},
-				Impl:       Go(usurpHandler, RunInCheck()),
-				Returns:    []*Type{TFunction},
+				Args:       []*core.Type{core.TFunction},
+				Impl:       core.Go(usurpHandler, core.RunInCheck()),
+				Returns:    []*core.Type{core.TFunction},
 				BarrierPos: -1,
 			},
 			{
-				Args:       []*Type{TAtom},
+				Args:       []*core.Type{core.TAtom},
 				QuoteArgs:  map[int]bool{0: true},
-				Impl:       Go(usurpAtomHandler, RunInCheck()),
-				Returns:    []*Type{TFunction},
+				Impl:       core.Go(usurpAtomHandler, core.RunInCheck()),
+				Returns:    []*core.Type{core.TFunction},
 				BarrierPos: -1,
 			},
 		},
@@ -128,18 +129,18 @@ var valofNatives = []NativeFunc{
 		// The function-form companion of the `/s` modifier: wrap a function
 		// so it dispatches in STACK form. Like `usurp`, returns a new
 		// Function and accepts a value ([Function]) or a name ([Atom] /q).
-		Signatures: []Signature{
+		Signatures: []core.Signature{
 			{
-				Args:       []*Type{TFunction},
-				Impl:       Go(stackArgsHandler, RunInCheck()),
-				Returns:    []*Type{TFunction},
+				Args:       []*core.Type{core.TFunction},
+				Impl:       core.Go(stackArgsHandler, core.RunInCheck()),
+				Returns:    []*core.Type{core.TFunction},
 				BarrierPos: -1,
 			},
 			{
-				Args:       []*Type{TAtom},
+				Args:       []*core.Type{core.TAtom},
 				QuoteArgs:  map[int]bool{0: true},
-				Impl:       Go(stackArgsAtomHandler, RunInCheck()),
-				Returns:    []*Type{TFunction},
+				Impl:       core.Go(stackArgsAtomHandler, core.RunInCheck()),
+				Returns:    []*core.Type{core.TFunction},
 				BarrierPos: -1,
 			},
 		},
@@ -151,18 +152,18 @@ var valofNatives = []NativeFunc{
 		// new Function. Like usurp, accepts a function value or a name:
 		//   - [Integer, Function]  `force-arity 2 (f/v)`
 		//   - [Integer, Atom] (/q) `force-arity 2 f`
-		Signatures: []Signature{
+		Signatures: []core.Signature{
 			{
-				Args:       []*Type{TInteger, TFunction},
-				Impl:       Go(forceArityHandler, RunInCheck()),
-				Returns:    []*Type{TFunction},
+				Args:       []*core.Type{core.TInteger, core.TFunction},
+				Impl:       core.Go(forceArityHandler, core.RunInCheck()),
+				Returns:    []*core.Type{core.TFunction},
 				BarrierPos: -1,
 			},
 			{
-				Args:       []*Type{TInteger, TAtom},
+				Args:       []*core.Type{core.TInteger, core.TAtom},
 				QuoteArgs:  map[int]bool{1: true},
-				Impl:       Go(forceArityAtomHandler, RunInCheck()),
-				Returns:    []*Type{TFunction},
+				Impl:       core.Go(forceArityAtomHandler, core.RunInCheck()),
+				Returns:    []*core.Type{core.TFunction},
 				BarrierPos: -1,
 			},
 		},
@@ -171,18 +172,18 @@ var valofNatives = []NativeFunc{
 		Name: "forward-args",
 		// The function-form companion of the `/f` modifier: wrap a function
 		// so it dispatches in FORWARD form.
-		Signatures: []Signature{
+		Signatures: []core.Signature{
 			{
-				Args:       []*Type{TFunction},
-				Impl:       Go(forwardArgsHandler, RunInCheck()),
-				Returns:    []*Type{TFunction},
+				Args:       []*core.Type{core.TFunction},
+				Impl:       core.Go(forwardArgsHandler, core.RunInCheck()),
+				Returns:    []*core.Type{core.TFunction},
 				BarrierPos: -1,
 			},
 			{
-				Args:       []*Type{TAtom},
+				Args:       []*core.Type{core.TAtom},
 				QuoteArgs:  map[int]bool{0: true},
-				Impl:       Go(forwardArgsAtomHandler, RunInCheck()),
-				Returns:    []*Type{TFunction},
+				Impl:       core.Go(forwardArgsAtomHandler, core.RunInCheck()),
+				Returns:    []*core.Type{core.TFunction},
 				BarrierPos: -1,
 			},
 		},
@@ -191,20 +192,20 @@ var valofNatives = []NativeFunc{
 
 // stack-args / forward-args mirror usurp: a value form (wrap a Function) and
 // a by-name form (resolve a function word, then wrap).
-func stackArgsHandler(args []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
+func stackArgsHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, reg *core.Registry) ([]core.Value, error) {
 	return rebarrierResult(core.ForceStackFunction, args[0], "stack-args", reg)
 }
-func forwardArgsHandler(args []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
+func forwardArgsHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, reg *core.Registry) ([]core.Value, error) {
 	return rebarrierResult(core.ForceForwardFunction, args[0], "forward-args", reg)
 }
-func stackArgsAtomHandler(args []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
+func stackArgsAtomHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, reg *core.Registry) ([]core.Value, error) {
 	return rebarrierAtom(core.ForceStackFunction, args, "stack-args", reg)
 }
-func forwardArgsAtomHandler(args []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
+func forwardArgsAtomHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, reg *core.Registry) ([]core.Value, error) {
 	return rebarrierAtom(core.ForceForwardFunction, args, "forward-args", reg)
 }
 
-func forceArityHandler(args []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
+func forceArityHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, reg *core.Registry) ([]core.Value, error) {
 	n, _ := args[0].AsConcreteInteger()
 	wrapped, ok := core.ForceArityFunction(args[1], int(n))
 	if !ok {
@@ -217,7 +218,7 @@ func forceArityHandler(args []Value, _ map[string]Value, _ []Value, reg *Registr
 		}
 		return nil, fmt.Errorf("%s", detail)
 	}
-	return []Value{wrapped}, nil
+	return []core.Value{wrapped}, nil
 }
 
 // forceArityAtomHandler is the by-name form `force-arity N foo`: it
@@ -226,7 +227,7 @@ func forceArityHandler(args []Value, _ map[string]Value, _ []Value, reg *Registr
 // unboundNameError raises undefined_word for a by-name reference whose
 // atom resolves to nothing, with the same did-you-mean the bare-word
 // path offers (diagnostics phase 4).
-func unboundNameError(reg *Registry, detail, name string) error {
+func unboundNameError(reg *core.Registry, detail, name string) error {
 	err := reg.BoruError("undefined_word", detail, name)
 	if ae, ok := err.(*core.BoruError); ok {
 		if s := core.DidYouMean(name, reg.SuggestionCandidates()); s != "" {
@@ -236,8 +237,8 @@ func unboundNameError(reg *Registry, detail, name string) error {
 	return err
 }
 
-func forceArityAtomHandler(args []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
-	name, err := AsAtom(args[1])
+func forceArityAtomHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, reg *core.Registry) ([]core.Value, error) {
+	name, err := core.AsAtom(args[1])
 	if err != nil {
 		return nil, fmt.Errorf("force-arity: expected an atom name, got %s", args[1].Parent().String())
 	}
@@ -255,10 +256,10 @@ func forceArityAtomHandler(args []Value, _ map[string]Value, _ []Value, reg *Reg
 		detail := "force-arity requires a function word: " + name + " is bound to " + v.Parent().String()
 		return nil, reg.BoruError("illegal_ref", detail, name)
 	}
-	return forceArityHandler([]Value{args[0], v}, nil, nil, reg)
+	return forceArityHandler([]core.Value{args[0], v}, nil, nil, reg)
 }
 
-func rebarrierResult(wrap func(Value) (Value, bool), v Value, word string, reg *Registry) ([]Value, error) {
+func rebarrierResult(wrap func(core.Value) (core.Value, bool), v core.Value, word string, reg *core.Registry) ([]core.Value, error) {
 	wrapped, ok := wrap(v)
 	if !ok {
 		if out, gradual := checkModeGradualFn(reg, v); gradual {
@@ -270,14 +271,14 @@ func rebarrierResult(wrap func(Value) (Value, bool), v Value, word string, reg *
 		}
 		return nil, fmt.Errorf("%s", detail)
 	}
-	return []Value{wrapped}, nil
+	return []core.Value{wrapped}, nil
 }
 
-func rebarrierAtom(wrap func(Value) (Value, bool), args []Value, word string, reg *Registry) ([]Value, error) {
+func rebarrierAtom(wrap func(core.Value) (core.Value, bool), args []core.Value, word string, reg *core.Registry) ([]core.Value, error) {
 	if len(args) < 1 {
 		return nil, fmt.Errorf("%s: missing name", word)
 	}
-	name, err := AsAtom(args[0])
+	name, err := core.AsAtom(args[0])
 	if err != nil {
 		return nil, fmt.Errorf("%s: expected an atom name, got %s", word, args[0].Parent().String())
 	}
@@ -304,11 +305,11 @@ func rebarrierAtom(wrap func(Value) (Value, bool), args []Value, word string, re
 // no reversed wrapper to build over a non-fn value) and then returns the argument-reversed wrapper. It is the
 // function-form companion of the `/u` word suffix; `usurp (valof foo)` /
 // `usurp (foo/v)` pass the value directly via the [Function] overload.
-func usurpAtomHandler(args []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
+func usurpAtomHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, reg *core.Registry) ([]core.Value, error) {
 	if len(args) < 1 {
 		return nil, fmt.Errorf("usurp: missing name")
 	}
-	name, err := AsAtom(args[0])
+	name, err := core.AsAtom(args[0])
 	if err != nil {
 		return nil, fmt.Errorf("usurp: expected an atom name, got %s", args[0].Parent().String())
 	}
@@ -325,18 +326,18 @@ func usurpAtomHandler(args []Value, _ map[string]Value, _ []Value, reg *Registry
 		detail := "usurp requires a function word: " + name + " is bound to " + v.Parent().String()
 		return nil, reg.BoruError("illegal_ref", detail, name)
 	}
-	return usurpHandler([]Value{v}, nil, nil, reg)
+	return usurpHandler([]core.Value{v}, nil, nil, reg)
 }
 
 // refHandler resolves the captured atom name to its bound value and
 // returns it. Failure to bind raises an undefined_word error, the
 // same code stepWord raises for an unbound bare word — so the two
 // surfaces report identical errors.
-func valofHandler(args []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
+func valofHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, reg *core.Registry) ([]core.Value, error) {
 	if len(args) < 1 {
 		return nil, fmt.Errorf("valof: missing name")
 	}
-	name, err := AsAtom(args[0])
+	name, err := core.AsAtom(args[0])
 	if err != nil {
 		return nil, fmt.Errorf("valof: expected an atom name, got %s", args[0].Parent().String())
 	}
@@ -352,7 +353,7 @@ func valofHandler(args []Value, _ map[string]Value, _ []Value, reg *Registry) ([
 	// fn binding that suppresses the call; for any other binding it is
 	// the identity. No kind gate — that is what makes one spelling able
 	// to read a slot whose kind is not known statically (NUR085).
-	return []Value{v}, nil
+	return []core.Value{v}, nil
 }
 
 // applyHandler unquotes the captured Function value and returns it.
@@ -382,8 +383,8 @@ func valofHandler(args []Value, _ map[string]Value, _ []Value, reg *Registry) ([
 // applied at the handler and had to declare the shape uncompilable to stay
 // honest; re-stepping models it exactly instead, so there is nothing left
 // to decline.
-func applyReturns(args []Value, r *Registry) []Value {
-	out := ReturnsIdentity(0)(args, r)
+func applyReturns(args []core.Value, r *core.Registry) []core.Value {
+	out := core.ReturnsIdentity(0)(args, r)
 	if len(out) == 1 {
 		// The handler hands the value back UNQUOTED (applyHandler below), and
 		// the model must too: a `/v`-marked reach group (`M.inc/v`) arrives
@@ -392,7 +393,7 @@ func applyReturns(args []Value, r *Registry) []Value {
 		// dispatches nothing, records nothing, and `5 M.inc/v apply`
 		// compiled to `[5 fn]` for the interpreter's 6 (NUR156). A word's
 		// own `/v` read (`inc/v`) is delivered unquoted and never met this.
-		SetQuoted(&out[0], false)
+		core.SetQuoted(&out[0], false)
 		out[0] = markApplied(out[0])
 	}
 	return out
@@ -405,17 +406,17 @@ func applyReturns(args []Value, r *Registry) []Value {
 // the re-step's inert-lambda gate must yield for. That is the whole reason
 // the mark is a value stamp rather than a call — a handler runs only at
 // runtime, and the check pass would have had to guess.
-func markApplied(v Value) Value { return core.MarkApplied(v) }
+func markApplied(v core.Value) core.Value { return core.MarkApplied(v) }
 
-func applyHandler(args []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
+func applyHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
 	v := args[0]
-	if !v.Parent().Equal(TFunction) {
+	if !v.Parent().Equal(core.TFunction) {
 		return nil, fmt.Errorf("apply: expected Function, got %s", v.Parent().String())
 	}
-	if _, ok := v.Data().(*FnDefInfo); !ok {
+	if _, ok := v.Data().(*core.FnDefInfo); !ok {
 		return nil, fmt.Errorf("apply: function value carries no FnDefInfo (got %T)", v.Data())
 	}
-	SetQuoted(&v, false)
+	core.SetQuoted(&v, false)
 	// ADR-016 (NUR077 §5 Hole 1): a fn whose ONLY signatures are 0-arg
 	// must apply the same way whatever its ORIGIN. The re-step reaches
 	// execFnDefLiteral's data gate, which parks a 0-arg ANONYMOUS value —
@@ -445,38 +446,38 @@ func applyHandler(args []Value, _ map[string]Value, _ []Value, _ *Registry) ([]V
 	// about to satisfy (the NUR035 hazard). Macros are excluded by the
 	// gate itself — applying a macro is never a stack-value dispatch
 	// (design/legacy/MACROS-PHASE1.10.ignore §5, D4).
-	return []Value{markApplied(v)}, nil
+	return []core.Value{markApplied(v)}, nil
 }
 
 // applyReachHandler applies a Reach (a lens) to a receiver value: it rebinds
 // the reach's receiver to args[1] and evaluates the segment walk (the lens
 // "get"). getr strictness and computed keys behave exactly as bare m.a.b.
-func applyReachHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	info, err := AsReach(&args[0])
+func applyReachHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
+	info, err := core.AsReach(&args[0])
 	if err != nil {
 		return nil, fmt.Errorf("apply: %w", err)
 	}
-	out, err := ApplyReach(r, info, args[1])
+	out, err := core.ApplyReach(r, info, args[1])
 	if err != nil {
 		return nil, err
 	}
-	return []Value{out}, nil
+	return []core.Value{out}, nil
 }
 
 // rebindHandler returns a new inert Reach with its receiver swapped to
 // args[1] — composition, not evaluation. The result is a bound lens (data);
 // `apply` / `getpath` read through it.
-func rebindHandler(args []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
-	info, err := AsReach(&args[0])
+func rebindHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
+	info, err := core.AsReach(&args[0])
 	if err != nil {
 		return nil, fmt.Errorf("rebind: %w", err)
 	}
-	bound := ReachInfo{
-		Receiver: []Value{args[1]},
+	bound := core.ReachInfo{
+		Receiver: []core.Value{args[1]},
 		Segments: info.Segments,
 		Eval:     false,
 	}
-	return []Value{NewReach(bound)}, nil
+	return []core.Value{core.NewReach(bound)}, nil
 }
 
 // usurpHandler wraps a Function value so its signature argument order is
@@ -484,7 +485,7 @@ func rebindHandler(args []Value, _ map[string]Value, _ []Value, _ *Registry) ([]
 // `f c b a`. Mirrors the /u modifier (core.UsurpFunction). The wrapper is
 // returned unquoted, so — like a bare function word — it dispatches
 // immediately when args follow, and stays inert when captured with quote.
-func usurpHandler(args []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
+func usurpHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, reg *core.Registry) ([]core.Value, error) {
 	wrapped, ok := core.UsurpFunction(args[0])
 	if !ok {
 		if out, gradual := checkModeGradualFn(reg, args[0]); gradual {
@@ -496,7 +497,7 @@ func usurpHandler(args []Value, _ map[string]Value, _ []Value, reg *Registry) ([
 		}
 		return nil, fmt.Errorf("%s", detail)
 	}
-	return []Value{wrapped}, nil
+	return []core.Value{wrapped}, nil
 }
 
 // checkModeGradualFn handles a dispatch-modifier word (usurp / stack-args /
@@ -508,8 +509,8 @@ func usurpHandler(args []Value, _ map[string]Value, _ []Value, reg *Registry) ([
 // / illegal_ref, path-modifier.tsv), return a gradual Function carrier so the
 // downstream arg dispatch types optimistically. Only fires for a carrier the
 // real wrapper already declined (a concrete Function still wraps normally).
-func checkModeGradualFn(reg *Registry, v Value) ([]Value, bool) {
-	if reg == nil || !reg.Check.IsActive() || IsConcrete(&v) || v.Parent() == nil {
+func checkModeGradualFn(reg *core.Registry, v core.Value) ([]core.Value, bool) {
+	if reg == nil || !reg.Check.IsActive() || core.IsConcrete(&v) || v.Parent() == nil {
 		return nil, false
 	}
 	// Only a STATICALLY-UNKNOWN carrier (a dynamic Any from a dispatch-bearing
@@ -518,8 +519,8 @@ func checkModeGradualFn(reg *Registry, v Value) ([]Value, bool) {
 	// binding, e.g. `def x 5 x/u`) is provably NOT a function — let the strict
 	// handler flag it (a real illegal_ref), so the fallback never masks a
 	// genuine non-fn modifier error.
-	if (IsDynamic(&v) && v.Parent().Equal(TAny)) || v.Parent().ConformsTo(TFunction) {
-		return []Value{NewDynamicCarrier(TFunction)}, true
+	if (core.IsDynamic(&v) && v.Parent().Equal(core.TAny)) || v.Parent().ConformsTo(core.TFunction) {
+		return []core.Value{core.NewDynamicCarrier(core.TFunction)}, true
 	}
 	return nil, false
 }

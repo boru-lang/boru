@@ -92,25 +92,3 @@ func TestReturnsFnsWithoutARegistry(t *testing.T) {
 		t.Fatalf("delFlexMapReturns over an unshaped receiver = %v, want a fresh FlexMap carrier", out)
 	}
 }
-
-// A dispatch modifier over a non-concrete fn value under analysis: a
-// dynamic Any or a Function carrier is plausibly a function at run time and
-// rides a gradual Function carrier; a concrete-typed carrier is provably not
-// one and is left to the strict handler.
-func TestCheckModeGradualFn(t *testing.T) {
-	r := seam5Reg(t)
-	if _, ok := checkModeGradualFn(r, NewCarrier(TInteger)); ok {
-		t.Fatal("inactive check mode must not gradual-wrap")
-	}
-	defer r.Check.Begin()()
-	if _, ok := checkModeGradualFn(r, NewCarrier(TInteger)); ok {
-		t.Fatal("Integer carrier must not gradual-wrap")
-	}
-	if out, ok := checkModeGradualFn(r, NewDynamicCarrier(TAny)); !ok ||
-		len(out) != 1 || !out[0].Parent().ConformsTo(TFunction) {
-		t.Fatalf("dynamic Any carrier must gradual-wrap, got %v / %v", out, ok)
-	}
-	if out, ok := checkModeGradualFn(r, NewCarrier(TFunction)); !ok || len(out) != 1 {
-		t.Fatalf("Function carrier must gradual-wrap, got %v / %v", out, ok)
-	}
-}

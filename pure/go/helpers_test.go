@@ -83,3 +83,27 @@ func depthList(n int) core.Value {
 	}
 	return v
 }
+
+// selfMap is a flex map that holds itself under "self".
+func selfMap() core.Value {
+	om := core.NewOrderedMap()
+	om.Set("a", core.NewInteger(1))
+	m := core.NewFlexMap(om)
+	om.Set("self", m)
+	return m
+}
+
+// refusedOnce runs f and reports whether the process counted exactly one
+// depth refusal while it ran.
+func refusedOnce(f func()) bool {
+	before := core.ValueDepthRefusals()
+	f()
+	return core.ValueDepthRefusals()-before == 1
+}
+
+// refusedWith runs f and reports whether it raised the depth refusal,
+// counted once.
+func refusedWith(f func() error) bool {
+	var err error
+	return refusedOnce(func() { err = f() }) && core.IsValueTooDeep(err)
+}

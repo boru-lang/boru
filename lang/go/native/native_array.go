@@ -1015,10 +1015,10 @@ func gradeHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]V
 	// grade in input order, so `grade` agrees with `sort`'s tie handling.
 	var order sortOrder
 	sort.SliceStable(indices, func(a, b int) bool {
-		return order.less(list.Get(indices[a]), list.Get(indices[b]))
+		return order.Less(list.Get(indices[a]), list.Get(indices[b]))
 	})
-	if order.refused != nil {
-		return nil, order.refused
+	if refused := order.Err(); refused != nil {
+		return nil, refused
 	}
 	elems := make([]Value, n)
 	for i, idx := range indices {
@@ -1145,10 +1145,10 @@ func sortbyHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]
 	// equal keys keep their data elements in input order.
 	var order sortOrder
 	sort.SliceStable(indices, func(a, b int) bool {
-		return order.less(keys.Get(indices[a]), keys.Get(indices[b]))
+		return order.Less(keys.Get(indices[a]), keys.Get(indices[b]))
 	})
-	if order.refused != nil {
-		return nil, order.refused
+	if refused := order.Err(); refused != nil {
+		return nil, refused
 	}
 	result := make([]Value, n)
 	for i, idx := range indices {
@@ -1524,10 +1524,10 @@ func sortbyReachHandler(args []Value, _ map[string]Value, _ []Value, r *Registry
 	}
 	var order sortOrder
 	sort.SliceStable(indices, func(a, b int) bool {
-		return order.less(keys[indices[a]], keys[indices[b]])
+		return order.Less(keys[indices[a]], keys[indices[b]])
 	})
-	if order.refused != nil {
-		return nil, order.refused
+	if refused := order.Err(); refused != nil {
+		return nil, refused
 	}
 	result := make([]Value, n)
 	for i, idx := range indices {

@@ -5,8 +5,9 @@ import (
 	"testing"
 )
 
-// Wave-4 coverage for the wide tail: filter.go (all three forms),
-// native_error_raise.go (raise + Error field access), the boru:struct
+// Wave-4 coverage for the wide tail: filter.go (all three forms), raise
+// and the Error value's fields as programs of the whole language (the
+// words are pure's, pure/go/raise.go), the boru:struct
 // words merge/items/jsonify/parse (struct_module.go + merge.go +
 // jsonify.go + parse_text.go), native_fileinfo.go (__folder/__file),
 // and the small check-mode ReturnsFns (size, clone, io_stream,
@@ -102,52 +103,6 @@ func TestW4ErrorFieldAccess(t *testing.T) {
 	// String-key get on an Error value.
 	w3MiscWant(t, `def e (do [raise "x"]) e "message" get`, `'x'`)
 	w3MiscWant(t, `def e (do [raise "x"]) e "code" get`, `user_error/q`)
-}
-
-func TestW4RaiseHandlerGuards(t *testing.T) {
-	r := w3TypeReg()
-	strLit := NewTypeLiteral(TString)
-	atomLit := NewTypeLiteral(TAtom)
-	if _, err := raiseMessageHandler([]Value{strLit}, nil, nil, r); err == nil ||
-		!strings.Contains(err.Error(), "must be a concrete string") {
-		t.Errorf("raiseMessageHandler guard: %v", err)
-	}
-	if _, err := raiseCodeMessageHandler([]Value{atomLit, NewString("m")}, nil, nil, r); err == nil ||
-		!strings.Contains(err.Error(), "code must be an atom") {
-		t.Errorf("raiseCodeMessageHandler code guard: %v", err)
-	}
-	if _, err := raiseCodeMessageHandler([]Value{NewAtom("c"), strLit}, nil, nil, r); err == nil ||
-		!strings.Contains(err.Error(), "message must be a concrete string") {
-		t.Errorf("raiseCodeMessageHandler message guard: %v", err)
-	}
-	if _, err := raiseSpecHandler([]Value{NewTypeLiteral(TMap)}, nil, nil, r); err == nil ||
-		!strings.Contains(err.Error(), "concrete map") {
-		t.Errorf("raiseSpecHandler guard: %v", err)
-	}
-}
-
-func TestW4ErrorFieldReturns(t *testing.T) {
-	// nil registry (or a compiling one) reproduces the declared-Any carrier.
-	if out := errorFieldReturns([]Value{NewAtom("code")}, nil); len(out) != 1 {
-		t.Fatalf("nil registry = %v", out)
-	}
-	r := w3TypeReg()
-	if out := errorFieldReturns([]Value{NewAtom("code")}, r); len(out) != 1 {
-		t.Errorf("code key = %v", out)
-	}
-	if out := errorFieldReturns([]Value{NewString("message")}, r); len(out) != 1 ||
-		!out[0].Parent().ConformsTo(TString) {
-		t.Errorf("message key should narrow to String, got %v", out)
-	}
-	if out := errorFieldReturns([]Value{NewAtom("payload")}, r); len(out) != 1 {
-		t.Errorf("payload key = %v", out)
-	}
-	if out := errorFieldReturns([]Value{NewTypeLiteral(TAtom)}, r); len(out) != 1 {
-		t.Errorf("non-concrete key = %v", out)
-	}
-	if out := errorFieldReturns(nil, r); len(out) != 1 {
-		t.Errorf("no args = %v", out)
-	}
 }
 
 // ---- struct words: merge / items / jsonify / parse -----------------------------

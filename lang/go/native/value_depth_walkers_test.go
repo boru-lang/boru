@@ -2,16 +2,16 @@ package native
 
 // The language layer's other walkers count their depth (NUR535): the emit
 // encoders and `write`, `xml-text`, the array words, the reach write, the
-// generic `walk`, `send`'s and `await`'s tests of a value, `unify`'s fold
-// test, and the query builder's clause lists and set operations. (The scalar
-// ops over a Micron's fields are pure's, and so is their test:
-// pure/go/scalar_ops_test.go.) Before the count each recursed as deep as its
-// input went, and a flex container written into itself has no end: one deep
-// enough ran the Go stack out, which ends the process (the array words and
-// `walk` never returned). A walk whose answer is the walk raises the
-// refusal, `evaluation_limit`, counted once, and answers nothing it made
-// from part of the value; a test that answers a yes or a no answers the
-// careful way.
+// generic `walk`, `send`'s and `await`'s tests of a value, and the query
+// builder's clause lists and set operations. (The scalar ops over a
+// Micron's fields and `unify`'s fold test are pure's, and so are their
+// tests: pure/go/scalar_ops_test.go, unify_test.go.) Before the count each
+// recursed as deep as its input went, and a flex container written into
+// itself has no end: one deep enough ran the Go stack out, which ends the
+// process (the array words and `walk` never returned). A walk whose answer
+// is the walk raises the refusal, `evaluation_limit`, counted once, and
+// answers nothing it made from part of the value; a test that answers a yes
+// or a no answers the careful way.
 
 import (
 	"os"
@@ -580,28 +580,6 @@ func TestAwaitSharingDepth(t *testing.T) {
 	r.Defs.Push("deep", hidden(core.MaxValueDepth))
 	if name, kind, err := branchSharingViolation(r, []Value{opaque}); err != nil || name != "deep" || kind != "FlexMap" {
 		t.Errorf("an opaque branch over a binding at the bound = %q, %q, %v; want deep, FlexMap", name, kind, err)
-	}
-}
-
-// unify folds at check time only a value it read to its end: one nested
-// past the bound, or a flex map that holds itself, is not foldable. A pair
-// at the bound folds to the unifier's answer.
-func TestUnifyFoldableDepth(t *testing.T) {
-	if !unifyFoldable(depthList(core.MaxValueDepth)) {
-		t.Error("a list at the bound: want foldable")
-	}
-	var ok bool
-	if !refusedOnce(func() { ok = unifyFoldable(depthList(core.MaxValueDepth + 1)) }) || ok {
-		t.Error("a list past the bound: want not foldable, counted once")
-	}
-	if !refusedOnce(func() { ok = unifyFoldable(selfMap()) }) || ok {
-		t.Error("a flex map that holds itself: want not foldable, counted once")
-	}
-	r := w9Reg(t)
-	at := depthList(core.MaxValueDepth)
-	out := unifyFoldReturns([]Value{at, at}, r)
-	if len(out) != 2 || out[0].Carrier() {
-		t.Errorf("unify's fold of a pair at the bound = %v; want the unified value", out)
 	}
 }
 

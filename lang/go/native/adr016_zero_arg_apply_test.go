@@ -16,6 +16,23 @@ func runTail(t *testing.T, r *Registry, src string) Value {
 	return out[len(out)-1]
 }
 
+// applyFn is the handler of apply's Function form, as r holds it. The word
+// is pure's (pure/go/valof.go): these tests reach it through the registry,
+// with the function values the whole language makes.
+func applyFn(t *testing.T, r *Registry) Handler {
+	t.Helper()
+	if def := r.Lookup("apply"); def != nil {
+		for i := range def.Signatures {
+			sig := &def.Signatures[i]
+			if g, ok := sig.Impl.(*GoImpl); ok && sig.TotalArgs() == 1 {
+				return g.Handler
+			}
+		}
+	}
+	t.Fatal("apply has no Go handler of one argument")
+	return nil
+}
+
 // parkedFn parks a fn with `/v` and returns the Function VALUE. A bare
 // 0-arg NAMED fn would dispatch on the spot (which is half of the
 // asymmetry under test), so only the parked form yields what `apply`
@@ -63,11 +80,12 @@ func TestADR016ZeroArgApplyIgnoresOrigin(t *testing.T) {
 // against its stack args, which is what makes `5 inc/v apply` work.
 func TestADR016ApplyKeepsArgTakingFnInert(t *testing.T) {
 	r := seam5Reg(t)
+	apply := applyFn(t, r)
 	for _, src := range []string{
 		`def inc fn [[n:Integer] [Integer] [n add 1]] end inc/v`,
 		`def ov fn [[] [Integer] [99] [n:Integer] [Integer] [n add 1]] end ov/v`,
 	} {
-		out, err := applyHandler([]Value{parkedFn(t, r, src)}, nil, nil, r)
+		out, err := apply([]Value{parkedFn(t, r, src)}, nil, nil, r)
 		if err != nil {
 			t.Fatalf("applyHandler %q: %v", src, err)
 		}
@@ -86,7 +104,7 @@ func TestADR016ApplyKeepsArgTakingFnInert(t *testing.T) {
 // a non-Function, those regressions are back too.
 func TestADR016AppliedMarkIsNotACall(t *testing.T) {
 	r := seam5Reg(t)
-	out, err := applyHandler(
+	out, err := applyFn(t, r)(
 		[]Value{parkedFn(t, r, `def f ([] => [42]) end f/v`)}, nil, nil, r)
 	if err != nil {
 		t.Fatalf("applyHandler: %v", err)

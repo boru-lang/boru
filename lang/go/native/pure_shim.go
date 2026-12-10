@@ -2,11 +2,12 @@ package native
 
 import pure "github.com/boru-lang/boru/pure/go"
 
-// The pure words' names this package uses (pure/go). The arithmetic and
-// bytes words are pure's sets (pure.InstallArithmetic, pure.InstallBytes,
-// among langSets); what stays here reaches the Bytes type, the numeric
-// builders boru:math-util's words are made with, and the cap on a built
-// string through these names.
+// The pure words' names this package uses (pure/go). The arithmetic,
+// bytes, sort, error, valof and unify words are pure's sets
+// (pure.InstallArithmetic, pure.InstallBytes, … among langSets); what stays
+// here reaches the Bytes type, the numeric builders boru:math-util's words
+// are made with, the cap on a built string, the sorting words' order and
+// the element tag's rule through these names.
 
 // TBytes is Scalar/Bytes, which is pure's (type, Behavior and bridge), as
 // are the bytes words and the binary frames.
@@ -32,3 +33,12 @@ var (
 // maxStringResultBytes caps the size of a string repeat or pad builds, as
 // it caps the arithmetic words' (pure.MaxStringResultBytes).
 const maxStringResultBytes = pure.MaxStringResultBytes
+
+// sortOrder is the order grade and sortby sort their elements by, as sort
+// does (pure.SortOrder).
+type sortOrder = pure.SortOrder
+
+// d2RetainElem keeps a rebuilt list's or map's element tag
+// (pure.RetainElem): the immutable list mutators, and the set/setpath
+// check-mode residuals.
+var d2RetainElem = pure.RetainElem

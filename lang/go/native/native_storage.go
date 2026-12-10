@@ -638,17 +638,6 @@ func d2typedMergeOperand(a, b Value) Value {
 	return b
 }
 
-// d2RetainElem copies src's element tag (if any) onto res and returns res — a
-// rebuilt map/list copy (the immutable list mutators, and the set/setpath
-// check-mode residuals) must carry the {:T}/[:T] tag so downstream reads narrow
-// and downstream writes stay enforced (the checker mirrors the runtime).
-func d2RetainElem(res, src Value) Value {
-	if elem, ok := src.ElemConstraint(); ok {
-		res.SetElemConstraint(elem)
-	}
-	return res
-}
-
 // d2TypedListResidual / d2TypedMapResidual build a set-copy check residual as a
 // PROPER typed carrier when the receiver is tagged: the element type rides in
 // BOTH the carrier's ChildTypeInfo.Child (so a READ from `(xs set i v)` narrows

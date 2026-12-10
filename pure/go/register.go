@@ -14,6 +14,7 @@ import core "github.com/boru-lang/boru/core/go"
 func Register(r *core.Registry) error {
 	for _, install := range []func(*core.Registry) error{
 		InstallArithmetic, InstallBoolean, InstallBytes, InstallComparison,
+		InstallError, InstallSort, InstallUnify, InstallValof,
 	} {
 		if err := install(r); err != nil {
 			return err
@@ -79,6 +80,37 @@ func InstallBoolean(r *core.Registry) error {
 // tcmp, eq, neq, deq and between.
 func InstallComparison(r *core.Registry) error {
 	return installNatives(r, "pure/comparison", comparisonNatives)
+}
+
+// InstallError installs raise — a program's own error, from a message, a
+// code and a message, or a spec map whose other keys ride along on it — and
+// get and dot over an Error value: its code, its message and those keys.
+func InstallError(r *core.Registry) error {
+	return installNatives(r, "pure/error", errorNatives)
+}
+
+// InstallSort installs sort: a List or a Map put in ascending order (a Map
+// by its values), by the kernel's order, and by print where the kernel has
+// none for a pair.
+func InstallSort(r *core.Registry) error {
+	return installNatives(r, "pure/sort", []core.NativeFunc{sortNative})
+}
+
+// InstallUnify installs unify: the kernel's structural unification of two
+// values, answered as the unified value and true, or as the failure marker
+// and false.
+func InstallUnify(r *core.Registry) error {
+	return installNatives(r, "pure/unify", unifyNatives)
+}
+
+// InstallValof installs the words of function values: valof (a name's
+// bound value, never a call), apply (a function value called on the stack,
+// or a lens read off its receiver), rebind (a lens given a receiver), and
+// usurp, stack-args, forward-args and force-arity (a function wrapped to
+// dispatch with its arguments reversed, from the stack, forward, or with a
+// given count of them).
+func InstallValof(r *core.Registry) error {
+	return installNatives(r, "pure/valof", valofNatives)
 }
 
 // installNatives installs the words natives as the set called name, once.

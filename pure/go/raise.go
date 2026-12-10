@@ -1,7 +1,9 @@
-package native
+package pure
 
 import (
 	"fmt"
+
+	check "github.com/boru-lang/boru/check/go"
 	core "github.com/boru-lang/boru/core/go"
 )
 
@@ -22,47 +24,48 @@ import (
 // The Error value's fields are readable in handlers via dot access /
 // get: `e.code` (atom), `e.message` (string), plus any raise payload
 // keys; `convert Map e` projects the same fields.
-var errorNatives = []NativeFunc{
+var errorNatives = []core.NativeFunc{
 	{
 		Name: "raise",
 
-		Signatures: []Signature{
+		Signatures: []core.Signature{
 			// raise <code> <message> — the /q'd Atom position lets a
 			// bare word name the code (raise bad_input "…").
 			{
-				Args:      []*Type{TAtom, TString},
+				Args:      []*core.Type{core.TAtom, core.TString},
 				QuoteArgs: map[int]bool{0: true},
-				Impl:      Go(raiseCodeMessageHandler),
-				Returns:   []*Type{}, ReturnsFn: raiseReturns, BarrierPos: -1,
+				Impl:      core.Go(raiseCodeMessageHandler),
+				Returns:   []*core.Type{}, ReturnsFn: raiseReturns, BarrierPos: -1,
 			},
 			// raise <message> — code defaults to user_error.
 			{
-				Args:    []*Type{TString},
-				Impl:    Go(raiseMessageHandler),
-				Returns: []*Type{}, ReturnsFn: raiseReturns, BarrierPos: -1,
+				Args:    []*core.Type{core.TString},
+				Impl:    core.Go(raiseMessageHandler),
+				Returns: []*core.Type{}, ReturnsFn: raiseReturns, BarrierPos: -1,
 			},
 			// raise <spec> — {code:… message:…} required; remaining
 			// keys are preserved on the Error value for the handler.
 			{
-				Args:    []*Type{TMap},
-				Impl:    Go(raiseSpecHandler),
-				Returns: []*Type{}, ReturnsFn: raiseReturns, BarrierPos: -1,
+				Args:    []*core.Type{core.TMap},
+				Impl:    core.Go(raiseSpecHandler),
+				Returns: []*core.Type{}, ReturnsFn: raiseReturns, BarrierPos: -1,
 			},
 		},
 	},
 	{
 		// get on an Error value — code/message plus any raise payload
-		// keys. Registered here (not native_storage.go) to keep the
-		// whole Error surface in one file. `get` EVALUATES its key: the
-		// String AND Atom overloads accept an already-evaluated key (a
-		// string, or a variable bound to `code/q`), but NEITHER quotes a
-		// bare word — the bare-word-quoting (QuoteArgs) variant lives on
-		// `dot`. Mirrors the get/dot split in native_storage.go.
+		// keys. Registered here, not with get's other receivers (lang's
+		// storage words), to keep the whole Error surface in one set.
+		// `get` EVALUATES its key: the String AND Atom overloads accept an
+		// already-evaluated key (a string, or a variable bound to
+		// `code/q`), but NEITHER quotes a bare word — the
+		// bare-word-quoting (QuoteArgs) variant lives on `dot`. Mirrors
+		// the get/dot split of lang's storage words.
 		Name: "get",
 
-		Signatures: []Signature{
-			{Args: []*Type{TString, TError}, Impl: Go(getErrorFieldHandler), ReturnsFn: errorFieldReturns, Returns: []*Type{TAny}, BarrierPos: -1},
-			{Args: []*Type{TAtom, TError}, Impl: Go(getErrorFieldHandler), ReturnsFn: errorFieldReturns, Returns: []*Type{TAny}, BarrierPos: -1},
+		Signatures: []core.Signature{
+			{Args: []*core.Type{core.TString, core.TError}, Impl: core.Go(getErrorFieldHandler), ReturnsFn: errorFieldReturns, Returns: []*core.Type{core.TAny}, BarrierPos: -1},
+			{Args: []*core.Type{core.TAtom, core.TError}, Impl: core.Go(getErrorFieldHandler), ReturnsFn: errorFieldReturns, Returns: []*core.Type{core.TAny}, BarrierPos: -1},
 		},
 	},
 	{
@@ -70,9 +73,9 @@ var errorNatives = []NativeFunc{
 		// key as a literal field name (`err.code` ≡ `err dot code`).
 		Name: "dot",
 
-		Signatures: []Signature{
-			{Args: []*Type{TString, TError}, Impl: Go(getErrorFieldHandler), ReturnsFn: errorFieldReturns, Returns: []*Type{TAny}, BarrierPos: -1},
-			{Args: []*Type{TAtom, TError}, QuoteArgs: map[int]bool{0: true}, Impl: Go(getErrorFieldHandler), ReturnsFn: errorFieldReturns, Returns: []*Type{TAny}, BarrierPos: -1},
+		Signatures: []core.Signature{
+			{Args: []*core.Type{core.TString, core.TError}, Impl: core.Go(getErrorFieldHandler), ReturnsFn: errorFieldReturns, Returns: []*core.Type{core.TAny}, BarrierPos: -1},
+			{Args: []*core.Type{core.TAtom, core.TError}, QuoteArgs: map[int]bool{0: true}, Impl: core.Go(getErrorFieldHandler), ReturnsFn: errorFieldReturns, Returns: []*core.Type{core.TAny}, BarrierPos: -1},
 		},
 	},
 }
@@ -88,12 +91,12 @@ var errorNatives = []NativeFunc{
 // compile pass models raise as a diverging terminal (CompileDiverges) and
 // the compile failure loop skips mirrors, so the row still compiles and raises
 // identically. The residual model is unchanged: raise produces no value.
-func raiseReturns(args []Value, r *Registry) []Value {
+func raiseReturns(args []core.Value, r *core.Registry) []core.Value {
 	// A raise always raises when reached: at a `do` body's own level it
 	// ends the body (NoteDefiniteRaise — the body's result is the caught
 	// Error and nothing after the raise runs).
 	r.Check.NoteDefiniteRaise(r.Defs.Snapshot)
-	if atUncaughtTopLevel(r) && len(args) > 0 {
+	if check.CheckAtUncaughtTopLevel(r) && len(args) > 0 {
 		detail := "raise: this raise is unconditionally reached — the program always errors"
 		if msg, err := args[len(args)-1].AsConcreteString(); err == nil && len(args) <= 2 {
 			code := "user_error"
@@ -106,10 +109,10 @@ func raiseReturns(args []Value, r *Registry) []Value {
 		}
 		core.CheckAddUniqueDiagnostic(r, "unconditional_raise", detail, "raise", args[0].Pos())
 	}
-	return []Value{}
+	return []core.Value{}
 }
 
-func raiseMessageHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func raiseMessageHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	msg, err := args[0].AsConcreteString()
 	if err != nil {
 		return nil, r.BoruError("raise_error", "raise: message must be a concrete string", "raise")
@@ -117,7 +120,7 @@ func raiseMessageHandler(args []Value, _ map[string]Value, _ []Value, r *Registr
 	return nil, r.BoruError("user_error", msg, "raise")
 }
 
-func raiseCodeMessageHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func raiseCodeMessageHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	code, err := args[0].AsConcreteAtom()
 	if err != nil {
 		return nil, r.BoruError("raise_error", "raise: code must be an atom (a bare word works: raise bad_input \"…\")", "raise")
@@ -129,8 +132,8 @@ func raiseCodeMessageHandler(args []Value, _ map[string]Value, _ []Value, r *Reg
 	return nil, r.BoruError(code, msg, "raise")
 }
 
-func raiseSpecHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	m, err := RequireConcreteMap(args[0], "raise")
+func raiseSpecHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
+	m, err := core.RequireConcreteMap(args[0], "raise")
 	if err != nil {
 		return nil, r.BoruError("raise_error", "raise: spec must be a concrete map", "raise")
 	}
@@ -155,18 +158,18 @@ func raiseSpecHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) 
 		return nil, r.BoruError("raise_error",
 			fmt.Sprintf("raise: message must be a string, got %s", msgVal.String()), "raise")
 	}
-	var data *OrderedMap
+	var data *core.OrderedMap
 	for _, k := range m.Keys() {
 		if k == "code" || k == "message" {
 			continue
 		}
 		if data == nil {
-			data = NewOrderedMap()
+			data = core.NewOrderedMap()
 		}
 		v, _ := m.Get(k)
 		data.Set(k, v)
 	}
-	ae := MakeBoruError(code, msg, "raise", r.Source, "")
+	ae := core.MakeBoruError(code, msg, "raise", r.Source, "")
 	ae.Data = data
 	return nil, ae
 }
@@ -177,19 +180,19 @@ func raiseSpecHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) 
 // code) and `message`→String. A payload key (an arbitrary raise-spec entry)
 // or a computed/absent key stays dynamic(Any). Gradual (a caught Error may
 // lack the key), discharged by the runtime read.
-func errorFieldReturns(args []Value, r *Registry) []Value {
-	dyn := []Value{NewDynamicCarrier(TAny)}
+func errorFieldReturns(args []core.Value, r *core.Registry) []core.Value {
+	dyn := []core.Value{core.NewDynamicCarrier(core.TAny)}
 	if r == nil {
 		return dyn
 	}
-	if len(args) < 1 || !IsConcrete(&args[0]) {
+	if len(args) < 1 || !core.IsConcrete(&args[0]) {
 		return dyn
 	}
-	switch getKey(args[0]) {
+	switch core.GetKey(args[0]) {
 	case "code":
-		return []Value{NewDynamicCarrierValue(JoinCarriers(NewCarrier(TAtom), NewCarrier(TNone)))}
+		return []core.Value{core.NewDynamicCarrierValue(core.JoinCarriers(core.NewCarrier(core.TAtom), core.NewCarrier(core.TNone)))}
 	case "message":
-		return []Value{NewDynamicCarrier(TString)}
+		return []core.Value{core.NewDynamicCarrier(core.TString)}
 	}
 	return dyn
 }
@@ -198,25 +201,25 @@ func errorFieldReturns(args []Value, r *Registry) []Value {
 // atom; none when the error carries no stable code), "message" (the
 // short description), or any key the raising spec map carried. An
 // unknown key yields none, mirroring map reads.
-func getErrorFieldHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	key := ValToString(args[0])
-	ei, err := AsError(args[1])
+func getErrorFieldHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
+	key := core.ValToString(args[0])
+	ei, err := core.AsError(args[1])
 	if err != nil {
 		return nil, r.BoruError("get_error", "get: not an error value", "get")
 	}
 	switch key {
 	case "code":
 		if ei.Code == "" {
-			return []Value{NewTypeLiteral(TNone)}, nil
+			return []core.Value{core.NewTypeLiteral(core.TNone)}, nil
 		}
-		return []Value{NewAtom(ei.Code)}, nil
+		return []core.Value{core.NewAtom(ei.Code)}, nil
 	case "message":
-		return []Value{NewString(ei.Message)}, nil
+		return []core.Value{core.NewString(ei.Message)}, nil
 	}
 	if ei.Data != nil {
 		if v, ok := ei.Data.Get(key); ok {
-			return []Value{v}, nil
+			return []core.Value{v}, nil
 		}
 	}
-	return []Value{NewTypeLiteral(TNone)}, nil
+	return []core.Value{core.NewTypeLiteral(core.TNone)}, nil
 }

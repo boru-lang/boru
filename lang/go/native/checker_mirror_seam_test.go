@@ -98,17 +98,6 @@ func TestGetrNodeReturnsGuards(t *testing.T) {
 	}
 }
 
-func TestRaiseReturnsGuards(t *testing.T) {
-	r := mirrorReg(t)
-	// Zero args (defensive): silent, empty residual.
-	if out := raiseReturns(nil, r); len(out) != 0 {
-		t.Errorf("nil-args residual = %v, want empty", out)
-	}
-	if len(r.Check.Diagnostics) != 0 {
-		t.Errorf("nil-args emitted diagnostics: %+v", r.Check.Diagnostics)
-	}
-}
-
 func TestUnpackSourceProvenRecord(t *testing.T) {
 	// The record branch reports proven=true; strings.Contains sanity keeps
 	// the import used if assertions change shape later.

@@ -1,13 +1,13 @@
 package native
 
 import (
-	"fmt"
 	"strings"
 	"testing"
 )
 
-// Seam-7 coverage for io_stream.go, native_error_raise.go and
-// native_surface.go edge arms (design/TEST-SEAMS.10.md).
+// Seam-7 coverage for io_stream.go and native_surface.go edge arms
+// (design/TEST-SEAMS.10.md). The Error words' arms are pure's
+// (pure/go/raise_test.go).
 
 func TestB3IsStreamAtomNonAtom(t *testing.T) {
 	// Non-atom value -> not a stream (AsConcreteAtom declines).
@@ -20,37 +20,6 @@ func TestB3IsStreamAtomNonAtom(t *testing.T) {
 	}
 	if isStreamAtom(NewAtom("notastream")) {
 		t.Fatal("unknown atom name must not be a stream atom")
-	}
-}
-
-func TestB3GetErrorFieldNotError(t *testing.T) {
-	r := seam5Reg(t)
-	// args[1] is not an error value -> AsError error.
-	if _, err := getErrorFieldHandler([]Value{NewString("code"), NewInteger(1)}, nil, nil, r); err == nil ||
-		!strings.Contains(err.Error(), "not an error value") {
-		t.Fatalf("getErrorField: expected not-an-error error, got %v", err)
-	}
-	// Positive pair: reading "message" off a real error value works.
-	ev := NewError(fmt.Errorf("boom"))
-	out, err := getErrorFieldHandler([]Value{NewString("message"), ev}, nil, nil, r)
-	if err != nil || len(out) != 1 {
-		t.Fatalf("getErrorField(message): unexpected %v / %v", out, err)
-	}
-	// A BARE (code-less) error reads `code` as the None literal — the
-	// branch used to be covered by div-by-zero rows, which now carry
-	// arith_error (phase-5 taxonomy normalisation).
-	out, err = getErrorFieldHandler([]Value{NewString("code"), ev}, nil, nil, r)
-	if err != nil || len(out) != 1 || !ValueType(out[0]).Equal(TNone) {
-		t.Fatalf("getErrorField(code) on a bare error: want the None literal, got %v / %v", out, err)
-	}
-	// And a CODED error reads its code as an atom.
-	cv := NewError(MakeBoruError("arith_error", "division by zero", "div", "", ""))
-	out, err = getErrorFieldHandler([]Value{NewString("code"), cv}, nil, nil, r)
-	if err != nil || len(out) != 1 {
-		t.Fatalf("getErrorField(code) on a coded error: unexpected %v / %v", out, err)
-	}
-	if a, aerr := AsAtom(out[0]); aerr != nil || a != "arith_error" {
-		t.Fatalf("coded error code = %v, want arith_error atom", out[0])
 	}
 }
 
