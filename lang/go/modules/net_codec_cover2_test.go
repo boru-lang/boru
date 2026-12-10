@@ -79,7 +79,7 @@ func runScriptSession(t *testing.T, conn net.Conn, cf codecFuncs) string {
 	reg := newCodecTestRegistry(t)
 	var errBuf bytes.Buffer
 	reg.ErrOutput = &errBuf
-	runConnSession(reg, conn, cf, native.NewServiceValue(nil))
+	runConnSession(reg, conn, cf, emptyService(t))
 	return errBuf.String()
 }
 

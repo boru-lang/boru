@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	core "github.com/boru-lang/boru/core/go"
 )
 
 // Coverage for native_service.go (ADR-008): the in-process service
@@ -31,6 +33,17 @@ func svcCoverFn(t *testing.T, r *Registry, src string) Value {
 	return out[0]
 }
 
+// emptyService is an in-process Service with an empty state, which cannot
+// fail.
+func emptyService(t *testing.T) Value {
+	t.Helper()
+	svc, err := NewServiceValue(nil)
+	if err != nil {
+		t.Fatalf("NewServiceValue(nil): %v", err)
+	}
+	return svc
+}
+
 // ---- registration ----
 
 func TestServiceCoverRegisterServiceTypeDuplicate(t *testing.T) {
@@ -56,7 +69,10 @@ func TestServiceCoverNewServiceValueFlexFallback(t *testing.T) {
 	rec := ValueOf(&Datum{Parent: TMap, Data: RecordTypeInfo{Fields: NewOrderedMap()}})
 	om := NewOrderedMap()
 	om.Set("rec", rec)
-	svc := NewServiceValue(om)
+	svc, err := NewServiceValue(om)
+	if err != nil {
+		t.Fatalf("NewServiceValue over a field the copy cannot read: %v", err)
+	}
 
 	out, err := serviceStateHandler([]Value{svc}, nil, nil, r)
 	if err != nil || len(out) != 1 {
@@ -76,7 +92,10 @@ func TestServiceCoverNewServiceValueFlexFallback(t *testing.T) {
 	// Positive twin: a flexable initial map produces a flex state.
 	fom := NewOrderedMap()
 	fom.Set("count", NewInteger(1))
-	fsvc := NewServiceValue(fom)
+	fsvc, err := NewServiceValue(fom)
+	if err != nil {
+		t.Fatalf("NewServiceValue over a flexable map: %v", err)
+	}
 	fout, fErr := serviceStateHandler([]Value{fsvc}, nil, nil, r)
 	if fErr != nil || len(fout) != 1 {
 		t.Fatalf("state-of on flex service: %v / %v", fout, fErr)
@@ -101,6 +120,49 @@ func TestServiceCoverServiceNewHandlerNonConcreteMap(t *testing.T) {
 	}
 }
 
+// A Service's state is a flex copy of its initial fields, a level above
+// them. A field nested past the depth bound is refused as every walk of it
+// refuses it — evaluation_limit, naming `service` — where the constructor
+// once kept it in a plain map, which drops a handler's writes. A state at
+// the bound is copied, and is a flex map.
+func TestServiceRefusesAFieldPastTheBound(t *testing.T) {
+	r := seam5Reg(t)
+	fields := func(v Value) *OrderedMap {
+		om := NewOrderedMap()
+		om.Set("k", v)
+		return om
+	}
+	at, past := fields(depthList(core.MaxValueDepth-1)), fields(depthList(core.MaxValueDepth))
+
+	out, err := serviceNewHandler([]Value{NewMap(at)}, nil, nil, r)
+	if err != nil || len(out) != 1 {
+		t.Fatalf("service at the bound: %v, %v; want a Service", out, err)
+	}
+	if st, err := serviceStateHandler(out, nil, nil, r); err != nil || !st[0].Parent().Equal(TFlexMap) {
+		t.Errorf("service at the bound: state %v, %v; want a flex map", st, err)
+	}
+
+	var got error
+	if !refusedWith(func() error {
+		_, got = serviceNewHandler([]Value{NewMap(past)}, nil, nil, r)
+		return got
+	}) {
+		t.Errorf("service one past the bound: %v; want the refusal, counted once", got)
+	}
+	var be *core.BoruError
+	if !errors.As(got, &be) || be.Src != "service" {
+		t.Errorf("service one past the bound: %v; want it naming service", got)
+	}
+
+	// The constructor a host calls answers the kernel's refusal itself.
+	if svc, err := NewServiceValue(past); !core.IsValueTooDeep(err) {
+		t.Errorf("NewServiceValue one past the bound: %v, %v; want the refusal", svc, err)
+	}
+	if _, err := NewServiceValue(at); err != nil {
+		t.Errorf("NewServiceValue at the bound: %v; want a Service", err)
+	}
+}
+
 // ---- ServiceCloser / asService guards ----
 
 func TestServiceCoverServiceCloserArms(t *testing.T) {
@@ -113,7 +175,7 @@ func TestServiceCoverServiceCloserArms(t *testing.T) {
 		t.Error("ServiceCloser on a Patrun must be nil")
 	}
 	// Plain in-process service: closer is nil.
-	if ServiceCloser(NewServiceValue(nil)) != nil {
+	if ServiceCloser(emptyService(t)) != nil {
 		t.Error("ServiceCloser on a plain service must be nil")
 	}
 	// Positive twin: a remote endpoint carries its closer.
@@ -135,8 +197,8 @@ func TestServiceCoverServiceCloserArms(t *testing.T) {
 
 func TestServiceCoverBehaviorEqual(t *testing.T) {
 	b := serviceBehavior{}
-	s1 := NewServiceValue(nil)
-	s2 := NewServiceValue(nil)
+	s1 := emptyService(t)
+	s2 := emptyService(t)
 	if !b.Equal(s1, s1) {
 		t.Error("a service must equal itself")
 	}
@@ -166,7 +228,7 @@ func TestServiceCoverBehaviorFormat(t *testing.T) {
 	}
 
 	// Plain service with one handler and one wrap.
-	svc := NewServiceValue(nil)
+	svc := emptyService(t)
 	fn := svcCoverFn(t, r, `([req:Map state:Any] => [ 1 ])`)
 	if _, err := serviceAddHandler([]Value{svcCoverMap("op", NewString("x")), fn, svc}, nil, nil, r); err != nil {
 		t.Fatalf("add: %v", err)
@@ -220,7 +282,7 @@ func TestServiceCoverReceiverTypeErrors(t *testing.T) {
 
 func TestServiceCoverAddRejectsNonScalarPattern(t *testing.T) {
 	r := seam5Reg(t)
-	svc := NewServiceValue(nil)
+	svc := emptyService(t)
 	fn := svcCoverFn(t, r, `([req:Map state:Any] => [ 1 ])`)
 
 	badPat := svcCoverMap("a", NewList([]Value{NewInteger(1)}))
@@ -274,7 +336,7 @@ func TestServiceCoverRemoteSendForwards(t *testing.T) {
 
 func TestServiceCoverSendPropagatesDispatchError(t *testing.T) {
 	r := seam5Reg(t)
-	svc := NewServiceValue(nil)
+	svc := emptyService(t)
 	// No handlers registered: local dispatch raises no_match and send
 	// must propagate it rather than swallow it.
 	if _, err := serviceSendHandler([]Value{svcCoverMap("op", NewString("x")), svc}, nil, nil, r); err == nil ||
@@ -285,7 +347,7 @@ func TestServiceCoverSendPropagatesDispatchError(t *testing.T) {
 
 func TestServiceCoverDispatchSubjectCoercionError(t *testing.T) {
 	r := seam5Reg(t)
-	svc := NewServiceValue(nil)
+	svc := emptyService(t)
 	// A non-concrete request cannot be routed: coerceSubject declines it.
 	if _, err := DispatchServiceValue(r, svc, NewCarrier(TMap)); err == nil {
 		t.Fatal("dispatch with a non-concrete request must error")
@@ -301,7 +363,7 @@ func TestServiceCoverDispatchServiceValueArms(t *testing.T) {
 	}
 	// Positive twin: a catch-all handler answers via the Go hook.
 	r2 := seam5Reg(t)
-	svc := NewServiceValue(nil)
+	svc := emptyService(t)
 	fn := svcCoverFn(t, r2, `([req:Map state:Any] => [ "fallback" ])`)
 	if _, err := serviceAddHandler([]Value{NewMap(NewOrderedMap()), fn, svc}, nil, nil, r2); err != nil {
 		t.Fatalf("add catch-all: %v", err)
@@ -325,7 +387,7 @@ func TestServiceCoverRoutePatternsNonService(t *testing.T) {
 
 func TestServiceCoverHandlerArityMismatch(t *testing.T) {
 	r := seam5Reg(t)
-	svc := NewServiceValue(nil)
+	svc := emptyService(t)
 	// A 1-param function passes requireHandlerFn but matches neither
 	// [req state] nor [req state prior] at dispatch time.
 	bad := svcCoverFn(t, r, `([a:Map] => [ 1 ])`)

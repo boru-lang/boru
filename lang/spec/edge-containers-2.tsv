@@ -161,6 +161,8 @@ def x 1 for [0 10001] [ def x [x] ] do [unshift x []] error [dot code]	evaluatio
 def x 1 for [0 10000] [ def x [x] ] size (set 'k' x {})	1	…and `set` copies one at the bound into a plain map
 def x 1 for [0 10001] [ def x [x] ] do [set 'k' x {}] error [dot code]	evaluation_limit/q	…and refuses one past it
 def x 1 for [0 10001] [ def x [x] ] do [set 0 x [1]] error [dot code]	evaluation_limit/q	…as it does into a plain list
+def x 1 for [0 9999] [ def x [x] ] size (state-of (service {k: x}))	1	a Service's state is a flex copy of its initial map, a level above the map's values: `service` copies one holding a value one short of the bound
+def x 1 for [0 10000] [ def x [x] ] do [service {k: x}] error [dot code]	evaluation_limit/q	…and refuses one holding a value at it, as a walk does, where it kept the map plain and a handler's writes were lost
 def m (flex {a:1}) m set 'self' m drop size m	2	a flex map WRITTEN INTO ITSELF is a map of two entries
 def m (flex {a:1}) m set 'self' m drop m.self.self.a	1	…that is read as deep as a program asks
 def m (flex {a:1}) m set 'self' m drop m.self eq m	true	…and holds the very map
