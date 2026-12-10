@@ -1,10 +1,17 @@
-# The purity gate's family list (design/CLI-BASE-LAYER.0.md §3.3, part 1;
-# tools/puritygate/requirements.go). A family module under pure/ — the
-# formats, the query languages, the struct utilities — may require, besides
-# the kernel's own third-party modules, the modules its row names here, and
-# its packages may import theirs. One row per family:
+# The purity gate's family list (design/CLI-BASE-LAYER.0.md §3.3, parts 1
+# and 2; tools/puritygate/requirements.go). A row names the third-party
+# modules a module under pure/ may import from, besides the kernel's and
+# pure's packages. A family module — the formats, the query languages, the
+# struct utilities — may require them too, besides the kernel's own
+# third-party modules. A row may name one of the kernel's own: then the
+# module's packages may import it directly, and the module links nothing
+# the kernel does not. One row per module:
 #
 #   <module directory><TAB><module path>,<module path>…
 #
-# A module with no row adds no third-party module: pure/go has none. A row
-# for a directory that is no module under pure/ fails the gate.
+# A module with no row imports no third-party package. A row for a
+# directory that is no module under pure/ fails the gate.
+#
+# pure/go computes with the kernel's decimal arithmetic: the numeric tower,
+# BigDecimal and the decimal contexts of `with-decimal`.
+pure/go	github.com/cockroachdb/apd/v3

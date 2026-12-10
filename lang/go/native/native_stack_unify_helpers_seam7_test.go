@@ -9,8 +9,9 @@ import (
 )
 
 // Seam-7 coverage for the check-mode narrowers and helpers in
-// native_stack.go, native_unify.go, native_helpers.go and
-// native_definition_helpers.go (design/TEST-SEAMS.10.md).
+// native_stack.go, native_unify.go and native_definition_helpers.go, and
+// for pure's ApdUnaryNative as lang builds its math words with it
+// (design/TEST-SEAMS.10.md).
 
 func TestSeam7StackCheckNarrowers(t *testing.T) {
 	r := seam5Reg(t)
@@ -153,38 +154,6 @@ func TestSeam7UnifyFoldReturns(t *testing.T) {
 	// The folded result is a dynamic carrier (type-as-value ridden dynamic).
 	if !IsDynamic(&dout[0]) {
 		t.Fatalf("expected disjunct result ridden dynamic, got %v dyn=%v", dout[0].Parent(), IsDynamic(&dout[0]))
-	}
-}
-
-func TestSeam7DecimalContextNilRegistry(t *testing.T) {
-	// A nil registry (or nil Contexts) yields the package default context.
-	if decimalContext(nil) == nil {
-		t.Fatal("decimalContext(nil) must return the default context")
-	}
-	r := seam5Reg(t)
-	if decimalContext(r) == nil {
-		t.Fatal("decimalContext(r) must return a context")
-	}
-}
-
-func TestSeam7IsStaticZeroIntDivisor(t *testing.T) {
-	// Non-concrete → false.
-	if isStaticZeroIntDivisor(NewCarrier(TInteger)) {
-		t.Fatal("carrier must not be a static zero divisor")
-	}
-	// A broken BigInteger (Parent claims BigInteger, integer payload) hits
-	// the AsBigInteger-failure return.
-	badBig := NewInteger(1)
-	badBig.SetParent(TBigInteger)
-	if isStaticZeroIntDivisor(badBig) {
-		t.Fatal("broken bigint must fall through to false")
-	}
-	// A real zero Integer is a static zero divisor; a non-zero is not.
-	if !isStaticZeroIntDivisor(NewInteger(0)) {
-		t.Fatal("0 must be a static zero divisor")
-	}
-	if isStaticZeroIntDivisor(NewInteger(5)) {
-		t.Fatal("5 must not be a static zero divisor")
 	}
 }
 

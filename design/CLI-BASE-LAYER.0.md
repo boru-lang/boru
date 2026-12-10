@@ -281,12 +281,14 @@ cannot pass is a `praxis` set.
    family, its named third-party modules besides.
 2. *Imports.* Every non-test package under `pure/` imports directly
    only from an allowlist: boru's kernel and pure packages, the
-   family's own third-party packages, and the standard-library packages
-   that cannot act (`strings`, `math`, `sort`, `unicode`, …; not `os`,
-   `net`, `time`, `math/rand`, `os/exec`, `syscall`, `runtime`,
-   `unsafe`, `log`, `path/filepath`). The transitive closure links none
-   of `net`, `net/http`, `os/exec`, `os/signal`, `database/sql`,
-   `crypto/tls`, `plugin`, and no cgo.
+   third-party packages its module's row in
+   `tools/puritygate/families.tsv` names (a family's own; for
+   `pure/go`, the kernel's decimal library), and the standard-library
+   packages that cannot act (`strings`, `math`, `sort`, `unicode`, …;
+   not `os`, `net`, `time`, `math/rand`, `os/exec`, `syscall`,
+   `runtime`, `unsafe`, `log`, `path/filepath`). The transitive
+   closure links none of `net`, `net/http`, `os/exec`, `os/signal`,
+   `database/sql`, `crypto/tls`, `plugin`, and no cgo.
 3. *Calls.* An analyser, in the manner of `tools/vetcopies`, refuses in
    those packages any reference to the registry's output streams or to
    a capability interface, any call that writes to the process's own
@@ -340,7 +342,7 @@ Done (`install`). `Install`, `Installed` and `AddFinisher` are on
 The language is 33 named sets (`langSets` in
 `lang/go/native/register.go`, basic's four and its content set among
 them), and the two
-steps are the scalar defaults (`lang/scalar-op-defaults`) and def's
+steps are the scalar defaults (`pure/scalar-op-defaults`) and def's
 keyword forms (`basic/def-keyword-forms`). Each is handed its record of
 what it has done on the registry — the registry keeps it, and a fork
 takes a copy — so a run after a later set adds only what is new, and a
@@ -415,6 +417,26 @@ and ADR-017 states the rule. `test/go/tiergate` adds the tier-2 program:
 built with cgo on it is static, 10.3 MB (7.0 stripped) against tier 1's
 9.9 (6.7), and it starts in 4.1–4.5 ms as tier 1 does (an empty Go
 program 1.5–1.6 ms).
+
+Done for `pure`, slice 2. The arithmetic words are pure's third set
+(`InstallArithmetic`, `pure/arithmetic`: `add`, `sub`, `mul`, `div`,
+`mod`, `pow` and `with-decimal`), with the numeric tower they compute on
+and the finishing step that gives the six words their arithmetic within
+a type (`pure/scalar-op-defaults`). The Bytes type came with them from
+`basic/go/content`, since those defaults concatenate and compare it, and
+the Go bridge's `[]byte` conversion with it; the Bytes words stay in
+`lang`, which re-exports the type and the math builders under their old
+names (`pure_shim.go`). The calendar arithmetic stays with
+`boru:time-util` in `lang` (`native_temporal_arith.go`), beside the
+types it computes on. `pure/go` imports the kernel's decimal library
+directly: its row in `tools/puritygate/families.tsv` names it, and the
+module still requires nothing the kernel does not. Two reads of apd's
+package-level context through a pointer method, which the gate refuses,
+became copies (`decimalWith`). The set passes the rows of its corpus
+files that use only the kernel's words and pure's, and the tier-2
+program computes with it: static, 10.6 MB (7.2 stripped) against tier
+1's 9.9 (6.7), starting in 3.7–3.9 ms as tier 1 does (an empty Go
+program 1.3–1.5 ms).
 
 Three things stand in the way, all inside `lang/go/native`:
 
@@ -1040,7 +1062,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | | Change | Done when |
 |---|---|---|
 | `basic-sets` | `basic` as sets; content types in their own package (done: four sets of words, and the content types the package `basic/go/content` with a set of their own; `test/go/tiergate` holds tiers 0 and 1 static) | a tier-1 binary is static with cgo on |
-| `pure` | `pure/go`, cut by slices behind `native` aliases; the five list words on values. The first slice carries the purity gate, the ADR-013 amendment and the purity ADR (ruling 12). In slices: the Boolean and comparison sets, with the gate, the tier-2 program, ADR-017 and the amendment (done) | §3.8 |
+| `pure` | `pure/go`, cut by slices behind `native` aliases; the five list words on values. The first slice carries the purity gate, the ADR-013 amendment and the purity ADR (ruling 12). In slices: the Boolean and comparison sets, with the gate, the tier-2 program, ADR-017 and the amendment (done); the arithmetic words, their scalar defaults and the Bytes type (done) | §3.8 |
 | `pure-format`, `pure-query`, `pure-struct` | The three effect-free families as modules | each passes the gate; `lang.New()` unchanged |
 | `praxis` | `praxis/go`, cut by slices; the capability implementations and `policy` move with it | `lang.New()` unchanged by the signature comparison and the corpus |
 | `praxis-sqlite`, `praxis-sdk` | The two heavy families as modules; the SQLite store opened on first use | a host without them links neither; `lang.New()` unchanged |

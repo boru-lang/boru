@@ -5,8 +5,8 @@ import (
 	"time"
 )
 
-// Seam-9 coverage (W9_nativeC) for native_math.go: date/clock arithmetic
-// handlers and the big-integer pow negative-exponent guard.
+// Seam-9 coverage (W9_nativeC) for native_temporal_arith.go: the date and
+// clock arithmetic handlers.
 
 func w9ClockDur(d time.Duration) Value { return NewValueRaw(TTime, DurationPayload{D: d}) }
 

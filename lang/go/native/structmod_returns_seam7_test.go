@@ -49,14 +49,6 @@ func TestB3ReifyReturnsAnyTarget(t *testing.T) {
 	}
 }
 
-func TestB3WithDecimalBadBody(t *testing.T) {
-	r := seam5Reg(t)
-	// Body is not a concrete list -> type error.
-	if _, err := withDecimalHandler([]Value{NewMap(NewOrderedMap()), NewInteger(1)}, nil, nil, r); err == nil {
-		t.Fatalf("with-decimal: expected body-not-a-list error")
-	}
-}
-
 func TestB3ExportNoopNonMap(t *testing.T) {
 	r := seam5Reg(t)
 	done := r.Check.Begin()

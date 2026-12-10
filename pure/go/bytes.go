@@ -1,56 +1,60 @@
-package content
+package pure
 
 import (
 	"bytes"
 	"fmt"
 	"strings"
 
-	basic "github.com/boru-lang/boru/basic/go"
 	core "github.com/boru-lang/boru/core/go"
 )
 
-// Scalar/Bytes — the immutable byte-string content type, moved out of
-// lang's word file (ADR-013 staged follow-up). The type identity,
-// Behavior (render / equality / ordering / size / const-bakeability),
-// Go-bridge wiring, and the constructor/unwrapper pair live here; the
-// bytes WORDS and the binary-frame (BinarySpec / Binary) machinery
-// stay in lang with the class codec they build on.
+// Scalar/Bytes — the immutable byte string. The type identity, its
+// Behavior (render, equality, ordering, size, const-bakeability), the Go
+// bridge's []byte conversion and the constructor and unwrapper pair live
+// here, beside the arithmetic's within-type Bytes overloads
+// (scalar_ops.go). The bytes words and the binary-frame (BinarySpec /
+// Binary) machinery stay in lang, with the class codec they build on.
 
 // TBytes is the Scalar/Bytes type — an immutable byte string and the
 // foundation for all binary-adjacent functionality (design/go-modules/
-// BYTES.10.md). FixedID 1009 comes from the Scalar band
-// (1000-1999, alongside the Scalar/Time family — both owned by this
-// component since the ADR-013 staged move); it is pinned in
+// BYTES.10.md). FixedID 1009 comes from the Scalar band (1000-1999,
+// alongside the Scalar/Time family); it is pinned in
 // lang/go/test/fixedid_stability_test.go. Registered as an external
 // builtin in the var initialiser so package-level signature slices that
 // reference TBytes see a non-nil pointer at slice-init time.
-var TBytes = registerBytesType()
+//
+// bytesTypeErr is the error that registration met, or nil. It can only be
+// another registration of the same path or FixedID linked into the same
+// program — a programmer's error, never a program's — and InstallArithmetic
+// reports it rather than registering words over a type that is not there
+// (ADR-005: no deliberate panics).
+var TBytes, bytesTypeErr = registerBytesType()
 
-func registerBytesType() *core.Type {
+func registerBytesType() (*core.Type, error) {
 	t, err := core.Builtin.RegisterType("Scalar/Bytes", 1009, core.OwnerKernel, BytesBehavior{})
-	if err != nil { //covergate:allow native handler defensive error-propagation / same-assertion guard (§native)
-		basic.RecordTypeInitError(fmt.Errorf("types_bytes: register Scalar/Bytes: %w", err))
+	if err != nil {
+		return nil, fmt.Errorf("pure: register Scalar/Bytes: %w", err)
 	}
 	// Bytes is an ordered scalar leaf (a byte-lexicographic Comparer), so
 	// it declares itself a refinement base: `Bytes gte (convert Bytes "a")`
 	// refines it as `Integer gte 0` refines Integer (NUR009).
 	core.DeclareRefinementBase(t)
-	return t
+	return t, nil
 }
 
-// init teaches the Go bridge how to convert []byte <-> Bytes. eng owns
-// the bridge but not the type, so the conversion is installed here. The
+// init teaches the Go bridge how to convert []byte <-> Bytes. The kernel
+// owns the bridge but not the type, so the conversion is installed here. The
 // from-side copies (copy-on-ingest): the caller may reuse its slice.
 // Done in init() rather than inside registerBytesType so the closures'
 // reference to NewBytes (-> TBytes) does not form a var-initialisation
-// cycle — same reason lang builds miscNatives in init().
+// cycle.
 func init() {
 	core.RegisterBytesBridge(
-		func(b []byte) Value { return NewBytes(append([]byte(nil), b...)) },
+		func(b []byte) core.Value { return NewBytes(append([]byte(nil), b...)) },
 		// copy-on-export: a host that calls core.ToNative gets a fresh copy,
 		// so mutating it cannot corrupt the immutable Bytes value's backing
 		// array (the export twin of FromNative's copy-on-ingest, §4.2).
-		func(v Value) ([]byte, bool) {
+		func(v core.Value) ([]byte, bool) {
 			b, ok := AsBytes(v)
 			if !ok {
 				return nil, false
@@ -65,26 +69,16 @@ func init() {
 // backing array zero-copy on clone/fork/send (no DeepCloner), which is
 // safe precisely because no word mutates a Bytes in place (BYTES.10.md
 // §4). Construction at a trust boundary (the Go bridge, a future socket
-// recv) must hand newBytes a fresh copy.
-func NewBytes(b []byte) Value { return core.NewExtension(TBytes, b) }
+// recv) must hand NewBytes a fresh copy.
+func NewBytes(b []byte) core.Value { return core.NewExtension(TBytes, b) }
 
-// NewBytesValue wraps an OWNED []byte as a Bytes value without copying —
-// same contract as newBytes (the caller must never retain or mutate the
-// slice). Exported for the boru:net socket words, whose recv path hands
-// over freshly-read buffers (the copy-on-ingest boundary NewBytes's doc
-// anticipates).
-func NewBytesValue(b []byte) Value { return NewBytes(b) }
-
-// AsBytesValue unwraps a Bytes value's backing slice (shared, not
-// copied); ok=false when v is not a concrete Bytes. Exported for boru:net.
-func AsBytesValue(v Value) ([]byte, bool) { return AsBytes(v) }
-
-// AsBytes extracts the backing slice of a Bytes value.
-func AsBytes(v Value) ([]byte, bool) {
+// AsBytes unwraps a Bytes value's backing slice (shared, not copied):
+// ok=false when v is not a concrete Bytes.
+func AsBytes(v core.Value) ([]byte, bool) {
 	if v.Parent() == nil || !v.Parent().ConformsTo(TBytes) {
 		return nil, false
 	}
-	ep, ok := v.Data().(ExtensionPayload)
+	ep, ok := v.Data().(core.ExtensionPayload)
 	if !ok {
 		return nil, false
 	}
@@ -97,7 +91,7 @@ func AsBytes(v Value) ([]byte, bool) {
 // default for non-Bytes operands.
 type BytesBehavior struct{}
 
-func (BytesBehavior) Match(v Value, t *Type) bool { return core.DefaultBehavior.Match(v, t) }
+func (BytesBehavior) Match(v core.Value, t *core.Type) bool { return core.DefaultBehavior.Match(v, t) }
 
 // BakeableConst opts Bytes into the compiler's const pool
 // (core.ConstBakeable): Bytes is immutable — no word mutates the backing
@@ -108,10 +102,10 @@ func (BytesBehavior) Match(v Value, t *Type) bool { return core.DefaultBehavior.
 // stored-fn unit instead of declining the unit; since the seventy-first
 // increment a stored unit reads such a binding live instead, and the
 // pool takes Bytes wherever else a const is baked.
-func (BytesBehavior) BakeableConst(_ Value) bool { return true }
+func (BytesBehavior) BakeableConst(_ core.Value) bool { return true }
 
 // Format renders Bytes as length-capped hex, e.g. Bytes<68 65 6c 6c 6f>.
-func (BytesBehavior) Format(v Value) string {
+func (BytesBehavior) Format(v core.Value) string {
 	b, ok := AsBytes(v)
 	if !ok {
 		return "Bytes<?>"
@@ -136,7 +130,7 @@ func (BytesBehavior) Format(v Value) string {
 	return sb.String()
 }
 
-func (BytesBehavior) Equal(a, b Value) bool {
+func (BytesBehavior) Equal(a, b core.Value) bool {
 	ab, aok := AsBytes(a)
 	bb, bok := AsBytes(b)
 	if !aok || !bok {
@@ -148,8 +142,8 @@ func (BytesBehavior) Equal(a, b Value) bool {
 // Compare orders Bytes byte-lexicographically (the Comparer capability),
 // opening with the type-literal-first rule so a bare `Bytes` literal
 // sorts below every concrete value (two literals bubble to Rank).
-func (BytesBehavior) Compare(a, b Value) (int, error) {
-	aLit, bLit := IsBareTypeNode(&a), IsBareTypeNode(&b)
+func (BytesBehavior) Compare(a, b core.Value) (int, error) {
+	aLit, bLit := core.IsBareTypeNode(&a), core.IsBareTypeNode(&b)
 	switch {
 	case aLit && bLit:
 		return 0, core.ErrNoComparer
@@ -168,7 +162,7 @@ func (BytesBehavior) Compare(a, b Value) (int, error) {
 
 // Size reports the byte length (the Sizer capability) so the generic
 // `size` word works on Bytes with no dedicated word.
-func (BytesBehavior) Size(v Value) int64 {
+func (BytesBehavior) Size(v core.Value) int64 {
 	if b, ok := AsBytes(v); ok {
 		return int64(len(b))
 	}

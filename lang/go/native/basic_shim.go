@@ -110,18 +110,6 @@ type (
 	intervalFormatBehavior    = content.IntervalFormatBehavior
 )
 
-// Scalar/Bytes lives in basic's content package (type + Behavior +
-// bridge); the bytes words and the binary-frame machinery stay here.
-var (
-	TBytes        = content.TBytes
-	NewBytesValue = content.NewBytesValue
-	AsBytesValue  = content.AsBytesValue
-	newBytes      = content.NewBytes
-	asBytes       = content.AsBytes
-)
-
-type bytesBehavior = content.BytesBehavior
-
 // The opaque-handle content types (Patrun / Pid / Service) live in
 // basic's content package; the matcher and service state stay here with
 // the words and implement its delegation interfaces.

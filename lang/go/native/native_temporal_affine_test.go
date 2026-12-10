@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// The affine temporal arithmetic handlers (native_math.go). The
+// The affine temporal arithmetic handlers (native_temporal_arith.go). The
 // end-to-end word behaviour is pinned by lang/spec/module-time.tsv §23;
 // these Go tests reach what the frozen-clock UTC spec harness cannot:
 // the civil-day Date subtraction across a DST transition, the pre-epoch

@@ -17,7 +17,7 @@
 //
 // The predefined content types — the time family, the structured scalars
 // (e-mail addresses, URLs, currencies and the rest of the Micron family),
-// Bytes, and Resource and Entity — are a package of their own,
+// and Resource and Entity — are a package of their own,
 // github.com/boru-lang/boru/basic/go/content, which a host links and
 // installs beside these words (its Install). Register does not install
 // them, and this package does not import that one.

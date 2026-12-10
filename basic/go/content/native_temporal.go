@@ -25,7 +25,7 @@ import (
 //     doesn't see the types at all. They are reachable as
 //     `TimeUtil.CalendarDuration` etc. The temporal add/sub overloads ride
 //     the module's word-extension exports (TemporalArithmeticExtensions,
-//     native_math.go), and the minted types are what anchor those
+//     lang/go/native/native_temporal_arith.go), and the minted types are what anchor those
 //     extensions under the ownership-anchor rule
 //     (design/OPEN-WORDS.1.md R1).
 //

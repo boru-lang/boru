@@ -75,7 +75,7 @@ type tier struct {
 var tiers = []tier{
 	{"tier0", true, `greet "world"`},
 	{"tier1", true, `if true [greet "world"] ["no"]`},
-	{"tier2", true, `if ((1 lt 2) and ("b" gt "a")) [greet "world"] ["no"]`},
+	{"tier2", true, `if (((2 add 3) lt 6) and ("b" gt "a")) [greet ("wor" add "ld")] ["no"]`},
 	{"withcontent", false, `if true [greet "world"] ["no"]`},
 }
 

@@ -86,7 +86,7 @@ func TestLangSetsInstallOnce(t *testing.T) {
 	if got := dumpSignatureTable(r); got != want {
 		t.Fatalf("a second install changed the table\n%s", firstDiff(want, got))
 	}
-	if !r.Installed("lang/math") || !r.Installed("basic/definitions") {
+	if !r.Installed("pure/arithmetic") || !r.Installed("basic/definitions") {
 		t.Fatal("the sets are recorded as installed")
 	}
 	if r.Installed("lang/no-such-set") {
@@ -145,53 +145,6 @@ func TestModuleRegistryHoldsEachSignatureOnce(t *testing.T) {
 	}
 	if _, n := signatureLines(child, "def"); n == 0 || n > 60 {
 		t.Fatalf("def holds each of its signatures once in the module registry: got %d", n)
-	}
-}
-
-// The scalar defaults are a finishing step: it attaches a word's defaults
-// the first time it finds the word, and leaves a word it has done, or one
-// no set has registered, as it is.
-func TestScalarOpDefaultsStep(t *testing.T) {
-	bare, err := newEngRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := finishScalarOpDefaults(bare, map[string]bool{}); err != nil {
-		t.Fatal(err)
-	}
-	if err := bare.Err(); err != nil {
-		t.Fatalf("a word no set registered is skipped, not refused: %v", err)
-	}
-	if bare.Lookup("add") != nil {
-		t.Fatal("no defaults are attached to a word no set registered")
-	}
-
-	r := buildFromSets(t, langSets(), -1)
-	want, n := signatureLines(r, "add")
-	coreDefaults := 0
-	for i := range r.Lookup("add").Signatures {
-		if r.Lookup("add").Signatures[i].CoreDefault {
-			coreDefaults++
-		}
-	}
-	if coreDefaults == 0 {
-		t.Fatalf("add carries its scalar defaults: %d signatures, none a default", n)
-	}
-	// A set installed on the ready registry runs the step again: every word
-	// is done, so it attaches nothing twice.
-	if err := r.Install("test/after-ready", func(*Registry) error { return nil }); err != nil {
-		t.Fatal(err)
-	}
-	if got, _ := signatureLines(r, "add"); got != want {
-		t.Fatalf("a second run attached the defaults again\n%s", firstDiff(want, got))
-	}
-	// A run handed an empty record attaches them again: the record the
-	// registry keeps is what keeps a run from repeating one.
-	if err := finishScalarOpDefaults(r, map[string]bool{}); err != nil {
-		t.Fatal(err)
-	}
-	if _, again := signatureLines(r, "add"); again != n+coreDefaults {
-		t.Fatalf("a step with no record attaches each default once more: %d, want %d", again, n+coreDefaults)
 	}
 }
 

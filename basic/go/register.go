@@ -6,8 +6,8 @@ package basic
 // them already keeps each signature once.
 //
 // The content types — the time family, the structured scalars (e-mail
-// addresses, URLs and the rest of the Micron family), Bytes, and Resource
-// and Entity — are a package and a set of their own, basic/go/content,
+// addresses, URLs and the rest of the Micron family), and Resource and
+// Entity — are a package and a set of their own, basic/go/content,
 // which a host installs beside these with content.Install. Register does
 // not install them, so a host that takes only the words links no network
 // code: the structured scalars' validators use net, net/mail and net/url,

@@ -109,23 +109,6 @@ func TestRaiseReturnsGuards(t *testing.T) {
 	}
 }
 
-func TestReturnsDivModNonZeroDelegates(t *testing.T) {
-	r := mirrorReg(t)
-	out := returnsDivMod("division by zero")([]Value{NewInteger(2), NewInteger(10)}, r)
-	if len(out) != 1 || !out[0].Parent().Equal(TInteger) {
-		t.Errorf("non-zero divisor residual = %v, want Integer carrier", out)
-	}
-}
-
-func TestCheckBigFloatMixGuards(t *testing.T) {
-	r := mirrorReg(t)
-	// Bare type nodes are excluded (numLeaf would misclassify a literal).
-	checkBigFloatMix(r, []Value{NewTypeLiteral(TFloat), NewTypeLiteral(TBigInteger)})
-	if len(r.Check.Diagnostics) != 0 {
-		t.Errorf("type-literal operands wrongly flagged: %+v", r.Check.Diagnostics)
-	}
-}
-
 func TestUnpackSourceProvenRecord(t *testing.T) {
 	// The record branch reports proven=true; strings.Contains sanity keeps
 	// the import used if assertions change shape later.
@@ -173,15 +156,5 @@ func TestSetClassInstanceReturnsNamelessSchema(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("nameless schema did not fall back to the type-node name: %+v", r.Check.Diagnostics)
-	}
-}
-
-func TestIsStaticZeroIntDivisorBigDecimalGuard(t *testing.T) {
-	// A BigDecimal-typed value whose payload is not a decimal (defensive
-	// seam — the sealed-payload rules make this a hand-built shape only)
-	// answers false rather than claiming a zero divisor.
-	v := ValueOf(&Datum{Parent: TBigDecimal, Data: IntPayload{N: 0}})
-	if isStaticZeroIntDivisor(v) {
-		t.Error("non-decimal payload wrongly classified as a zero divisor")
 	}
 }

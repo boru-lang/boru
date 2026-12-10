@@ -13,7 +13,7 @@ import core "github.com/boru-lang/boru/core/go"
 // language.
 func Register(r *core.Registry) error {
 	for _, install := range []func(*core.Registry) error{
-		InstallBoolean, InstallComparison,
+		InstallArithmetic, InstallBoolean, InstallComparison,
 	} {
 		if err := install(r); err != nil {
 			return err
@@ -25,6 +25,27 @@ func Register(r *core.Registry) error {
 // The sets. Each function installs its set once per registry, under the
 // name it passes to core's Install, and a host may install any of them
 // alone: a set needs no other set to register.
+
+// InstallArithmetic installs the arithmetic words: add, sub, mul, div,
+// mod and pow over numbers (the numeric tower: Integer, BigInteger,
+// BigDecimal and Float), add's string concatenation, and with-decimal. Its
+// finishing step gives the six words their within-type defaults once the
+// registry is marked ready — String, Atom, Boolean and Bytes pairs, and the
+// field-wise default for two Microns of one kind (scalar_ops.go) — after
+// every set, so a more specific overload another set brings dispatches
+// first.
+func InstallArithmetic(r *core.Registry) error {
+	return r.Install("pure/arithmetic", func(r *core.Registry) error {
+		if bytesTypeErr != nil {
+			return bytesTypeErr
+		}
+		for _, n := range mathNatives {
+			r.RegisterNativeFunc(n)
+		}
+		r.AddFinisher("pure/scalar-op-defaults", finishScalarOpDefaults)
+		return nil
+	})
+}
 
 // InstallBoolean installs the Boolean words: not, and, or, otherwise, xor,
 // any and all.

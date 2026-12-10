@@ -3,8 +3,9 @@ package native
 // The language layer's other walkers count their depth (NUR535): the emit
 // encoders and `write`, `xml-text`, the array words, the reach write, the
 // generic `walk`, `send`'s and `await`'s tests of a value, `unify`'s fold
-// test, the query builder's clause lists and set operations, and the scalar
-// ops over a Micron's fields. Before the count each recursed as deep as its
+// test, and the query builder's clause lists and set operations. (The scalar
+// ops over a Micron's fields are pure's, and so is their test:
+// pure/go/scalar_ops_test.go.) Before the count each recursed as deep as its
 // input went, and a flex container written into itself has no end: one deep
 // enough ran the Go stack out, which ends the process (the array words and
 // `walk` never returned). A walk whose answer is the walk raises the
@@ -690,45 +691,6 @@ func TestQuerySetOpDepth(t *testing.T) {
 	}
 	if !refusedWith(func() error { _, err := past.MaterializeWithColumns(nil); return err }) {
 		t.Error("running set operations past the bound with columns: want the refusal, counted once")
-	}
-}
-
-// ---- the scalar ops over a Micron's fields ----
-
-// A Micron field typed Map or List holds any value — one nested deep, or a
-// flex map that holds itself — and the field-wise op walks the pair: a pair
-// past the bound is refused as it is, not as a field's type error.
-func TestMicronFieldOpDepth(t *testing.T) {
-	r := seam5Reg(t)
-	if _, err := seam5Run(r, `def Baron refine Micron {foo:Map} def Listron refine Micron {xs:List}`); err != nil {
-		t.Fatal(err)
-	}
-	mk := func(kind, field string, v Value) Value {
-		r.Defs.Push("v", v)
-		defer r.Defs.Pop("v")
-		res, err := seam5Run(r, `make `+kind+` {`+field+`:v}`)
-		if err != nil || len(res) == 0 {
-			t.Fatalf("make %s: %v / %v", kind, res, err)
-		}
-		return res[len(res)-1]
-	}
-	// The field is a level, and each entry below it another.
-	at := mk("Baron", "foo", depthMaps(core.MaxValueDepth-1))
-	if out, err := micronBinaryOp(r, "add", at, at); err != nil || !out.Parent().ConformsTo(TMicron) {
-		t.Errorf("add of a pair at the bound = %v, %v", out, err)
-	}
-	for name, v := range map[string]Value{
-		"a map field past the bound":         mk("Baron", "foo", depthMaps(core.MaxValueDepth)),
-		"a list field past the bound":        mk("Listron", "xs", depthList(core.MaxValueDepth)),
-		"a flex map field that holds itself": mk("Baron", "foo", selfMap()),
-	} {
-		var err error
-		if !refusedWith(func() error { _, err = micronBinaryOp(r, "add", v, v); return err }) {
-			t.Errorf("add over %s: %v; want the refusal, counted once", name, err)
-		}
-		if be, ok := err.(*BoruError); !ok || be.Code != "evaluation_limit" {
-			t.Errorf("add over %s: %v; want evaluation_limit as it is", name, err)
-		}
 	}
 }
 

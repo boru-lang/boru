@@ -537,6 +537,7 @@ var (
 	ReturnsIdentity        = core.ReturnsIdentity
 	ReturnsListElemAt      = check.ReturnsListElemAt
 	ReturnsNumericBinary   = check.ReturnsNumericBinary
+	atUncaughtTopLevel     = check.CheckAtUncaughtTopLevel
 	ReturnsAddConcat       = check.ReturnsAddConcat
 	ReturnsPreserveListAt  = check.ReturnsPreserveListAt
 	ReturnsStatic          = check.ReturnsStatic

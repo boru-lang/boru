@@ -298,7 +298,7 @@ not an opaque dispatch miss; check mode mirrors it; and the signatures
 are CoreDefault, so `refine Boolean` can still extend a word by
 specificity.
 
-**Evidence:** `lang/go/native/native_scalar_ops.go` —
+**Evidence:** `pure/go/scalar_ops.go` —
 `booleanArithHandler` / `booleanArithError` / `booleanArithReturns` and
 the six erroring signatures. REFERENCE.md §"Within-type operations"
 ("**`Boolean`** arithmetic is a **defined error**").
@@ -461,9 +461,9 @@ name and Bytes are raw octets, so stringifying would manufacture bugs.
 
 **Evidence:** REFERENCE.md §"Within-type operations" states the
 exception at the rule ("The **sole language-level exception** is
-`String` `add` …"). `lang/go/native/native_math.go`
+`String` `add` …"). `pure/go/arithmetic.go`
 — the `[TString TScalar]` / `[TScalar TString]` overloads and the
-"string-or-bust" comment; `native_scalar_ops.go` / `native_bytes.go` —
+"string-or-bust" comment; `pure/go/scalar_ops.go` / `lang/go/native/native_bytes.go` —
 the within-type Atom and Bytes signatures. `lang/spec/arithmetic.tsv`
 §3 — the concat battery with the `add true 1` / `add true false`
 negatives.

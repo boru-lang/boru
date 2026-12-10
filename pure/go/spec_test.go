@@ -15,9 +15,17 @@ import (
 
 // specFiles are the language corpus's files for the words these sets hold.
 var specFiles = []string{
+	"lang/spec/arithmetic.tsv",
+	"lang/spec/bignum.tsv",
 	"lang/spec/boolean.tsv",
 	"lang/spec/compare.tsv",
 	"lang/spec/compare-restrict.tsv",
+	"lang/spec/edge-scalars-1.tsv",
+	"lang/spec/edge-scalars-2.tsv",
+	"lang/spec/edge-scalars-3.tsv",
+	"lang/spec/float-special.tsv",
+	"lang/spec/numeric-cross-product.tsv",
+	"lang/spec/scalar-micron-ops.tsv",
 }
 
 // The sets pass their own spec rows: each row of the corpus files above
