@@ -172,8 +172,10 @@ func TestTemplateWave3InterpNested(t *testing.T) {
 }
 
 func TestTemplateWave3InterpErrors(t *testing.T) {
-	// A malformed expression inside ${} surfaces the inner error.
-	wantParseErrWave3(t, "`${1__0}`", "interpolation expression error")
+	// A malformed expression inside ${} is refused as itself: the hole's
+	// refusal is the one Parse answers, with a note that it is in a hole.
+	wantParseErrWave3(t, "`${1__0}`", "[boru/syntax_error]: misplaced `_` in numeric literal: 1__0")
+	wantParseErrWave3(t, "`${1__0}`", "= note: "+holeNote)
 	// An empty ${} hole holds no expression and contributes nothing
 	// (NUR060): the template continues past it, and one whose holes are
 	// all empty is the plain string it spells.

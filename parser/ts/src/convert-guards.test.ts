@@ -65,6 +65,7 @@ import {
   normalizeReportedPos,
   normalizeSrcPos,
 } from './nodes.ts'
+import { HOLE_NOTE } from './errors.ts'
 
 const d = (): ParseDepth => new ParseDepth('')
 
@@ -115,8 +116,15 @@ describe('value-converter arms the grammar never produces', () => {
     it(`${where}: an unsupported node type is refused`, () => {
       // Go's `default:` with %T. Neither engine can produce the node; the
       // arm exists so a future grammar change fails loudly instead of
-      // silently dropping a value.
-      assert.throws(() => convert(Symbol('x'), d()), /unsupported value type/)
+      // silently dropping a value — as an internal_error, the one error
+      // type parse throws, like the kernel's own.
+      assert.throws(
+        () => convert(Symbol('x'), d()),
+        (e: any) =>
+          e instanceof BoruError &&
+          e.code === 'internal_error' &&
+          e.detail === 'unsupported value type symbol',
+      )
     })
   }
 
@@ -311,16 +319,15 @@ describe('remaining converter guards', () => {
     // The pre-pass DEFERS the breach as a failure cell (Go raises the
     // limit when its source-ordered walk enters the frame, so an earlier
     // error elsewhere must be able to win); the ordinary converter then
-    // rethrows it with the expression's own interpolation wrapper.
+    // rethrows it as the hole's refusal, with the hole note.
     const depth = d()
     prepareNestedConversions(nested, depth)
     assert.throws(
       () => convertTopLevelValueInner(nested, depth),
       (e: any) =>
-        e instanceof Error &&
-        e.message.startsWith('interpolation expression error: [boru/evaluation_limit]:') &&
-        e.cause instanceof BoruError &&
-        e.cause.code === 'evaluation_limit',
+        e instanceof BoruError &&
+        e.code === 'evaluation_limit' &&
+        e.notes.filter((n: string) => n === HOLE_NOTE).length === 1,
     )
   })
 
@@ -346,31 +353,21 @@ describe('remaining converter guards', () => {
     )
   })
 
-  it('restores interpolation error wrappers around preconverted structures', () => {
-    for (const src of ['`${[1,,2]}`', '`${{a/ss}}`', '`${(1,,2)}`']) {
+  it('a hole refusal through preconverted structures is the program\'s own', () => {
+    // The explicit work stack reaches these failures through structural
+    // list/map/paren descendants, and through a hole in a hole; each is
+    // the program's own BoruError with the hole note exactly once
+    // (Go: TestHoleRefusalIsTheProgramsOwn).
+    for (const src of ['`${[1,,2]}`', '`${{a/ss}}`', '`${(1,,2)}`', '`${`${[1,,2]}`}`']) {
       assert.throws(
         () => parse(src),
         (error: any) =>
-          error instanceof Error &&
-          !(error instanceof BoruError) &&
-          error.message.startsWith('interpolation expression error: [boru/syntax_error]:') &&
-          error.cause instanceof BoruError,
+          error instanceof BoruError &&
+          error.code === 'syntax_error' &&
+          error.notes.filter((n: string) => n === HOLE_NOTE).length === 1,
         src,
       )
     }
-
-    // Each nested interpolation is a separate Go fmt.Errorf("...: %w")
-    // frame. The explicit work stack must rebuild both frames and causes.
-    assert.throws(
-      () => parse('`${`${[1,,2]}`}`'),
-      (error: any) =>
-        error instanceof Error &&
-        error.message.startsWith(
-          'interpolation expression error: interpolation expression error: [boru/syntax_error]:',
-        ) &&
-        error.cause instanceof Error &&
-        error.cause.cause instanceof BoruError,
-    )
   })
 
   it('normalises unknown thrown values and unknown source positions', () => {
@@ -430,7 +427,13 @@ describe('remaining converter guards', () => {
 
   it('an interp group with an unknown part type is refused', () => {
     // Go: TestS5bEConvertInterpGroupUnknownPart.
-    assert.throws(() => convertInterpGroup(new InterpGroup([42]), d()), /unexpected interp part type/)
+    assert.throws(
+      () => convertInterpGroup(new InterpGroup([42]), d()),
+      (e: any) =>
+        e instanceof BoruError &&
+        e.code === 'internal_error' &&
+        e.detail === 'unexpected interp part type number',
+    )
   })
 
   it('groupModifier declines everything that is not an ARGUMENT-SHAPE modifier', () => {

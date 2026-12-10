@@ -166,9 +166,23 @@ func (d *parseDepth) leave() { d.cur-- }
 //   - Inside maps (including implicit): all text → scalar data.
 //   - Inside lists at the top level: unquoted text → words (quotation).
 //   - Inside lists inside maps: all text → scalar data.
+//
+// Every error Parse answers is a *core.BoruError with a code, so errors.As
+// always finds one. A source the grammar refuses is a syntax_error, and one
+// that ends inside a structure it opened is unfinished_input (IsUnfinished).
+// A few refusals have a code of their own: float_overflow and
+// integer_overflow for a numeric literal out of range, illegal_key for a
+// word modifier on a map key, evaluation_limit for nesting past the depth
+// limit. A refusal raised by the program in a template string's `${…}`
+// hole is that program's own, with a note that says it is in the hole.
+// internal_error is left for a defect in the parser, which no source
+// should reach.
 func Parse(src string) ([]core.Value, error) {
 	vals, _, err := parseAt(src, 0)
-	return vals, err
+	if err != nil {
+		return vals, toBoruError(err, src)
+	}
+	return vals, nil
 }
 
 // xmlDepthKey is the parse metadata that carries parseAt's depth to the XML
@@ -814,7 +828,7 @@ func convertTopLevelValueInner(v any, d *parseDepth) (core.Value, error) {
 		return core.Value{}, emptyElementError()
 
 	default:
-		return core.Value{}, fmt.Errorf("unsupported value type %T", v)
+		return core.Value{}, internalParseError(fmt.Sprintf("unsupported value type %T", v), d.src)
 	}
 }
 
@@ -1144,7 +1158,7 @@ func convertDataValueInner(v any, d *parseDepth) (core.Value, error) {
 		return core.Value{}, emptyElementError()
 
 	default:
-		return core.Value{}, fmt.Errorf("unsupported value type %T", v)
+		return core.Value{}, internalParseError(fmt.Sprintf("unsupported value type %T", v), d.src)
 	}
 }
 
@@ -1839,11 +1853,15 @@ func convertInterpGroup(grp interpGroup, d *parseDepth) (core.Value, error) {
 			hasExpr = true
 			exprVals, err := convertTopLevelItems([]any(v), d)
 			if err != nil {
-				return core.Value{}, fmt.Errorf("interpolation expression error: %w", err)
+				// The hole's refusal is the refusal: its code, detail and
+				// position are the program's own, and a note says it is in
+				// a hole (inHole). A `%w` wrap here once made it the one
+				// error Parse answered that was not a *core.BoruError.
+				return core.Value{}, inHole(toBoruError(err, d.src))
 			}
 			parts = append(parts, core.InterpPart{Expr: exprVals})
 		default:
-			return core.Value{}, fmt.Errorf("unexpected interp part type %T", item)
+			return core.Value{}, internalParseError(fmt.Sprintf("unexpected interp part type %T", item), d.src)
 		}
 	}
 	if !hasExpr {

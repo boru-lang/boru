@@ -2176,9 +2176,12 @@ func TestConvertTopLevelValueNil(t *testing.T) {
 }
 
 func TestConvertTopLevelValueUnsupported(t *testing.T) {
+	// No source reaches the default arm; a node it has no arm for is a
+	// defect in the parser, refused as an internal_error like the kernel's.
 	_, err := convertTopLevelValue(struct{}{}, &parseDepth{})
-	if err == nil {
-		t.Fatal("expected error for unsupported type")
+	ae, ok := err.(*core.BoruError)
+	if !ok || ae.Code != "internal_error" || !strings.Contains(ae.Detail, "unsupported value type struct {}") {
+		t.Fatalf("expected an internal_error for an unsupported type, got %T: %v", err, err)
 	}
 }
 
@@ -2205,9 +2208,12 @@ func TestConvertDataValueNil(t *testing.T) {
 }
 
 func TestConvertDataValueUnsupported(t *testing.T) {
+	// No source reaches the default arm; a node it has no arm for is a
+	// defect in the parser, refused as an internal_error like the kernel's.
 	_, err := convertDataValue(struct{}{}, &parseDepth{})
-	if err == nil {
-		t.Fatal("expected error for unsupported type")
+	ae, ok := err.(*core.BoruError)
+	if !ok || ae.Code != "internal_error" || !strings.Contains(ae.Detail, "unsupported value type struct {}") {
+		t.Fatalf("expected an internal_error for an unsupported type, got %T: %v", err, err)
 	}
 }
 

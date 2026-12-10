@@ -2,6 +2,7 @@ package parser
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -102,15 +103,30 @@ func TestParseErrorSyntheticCodes(t *testing.T) {
 }
 
 func TestParseErrorNonJsonicFallback(t *testing.T) {
-	// A non-library error keeps the historical wrap so no failure is
-	// ever silently reshaped.
+	// An error of a type the library never answers is still the one error
+	// type Parse answers: an internal_error that keeps the error's text,
+	// so nothing is lost and nothing passes as the user's fault.
 	err := translateParseError(errors.New("boom"), "src")
-	if err == nil || err.Error() != "parse error: boom" {
-		t.Fatalf("non-jsonic errors keep the parse error wrap, got %v", err)
+	ae, ok := err.(*core.BoruError)
+	if !ok {
+		t.Fatalf("a non-jsonic error must come back a *core.BoruError, got %T: %v", err, err)
 	}
-	var ae *core.BoruError
-	if errors.As(err, &ae) {
-		t.Fatal("non-jsonic errors must not be reshaped into BoruError")
+	if ae.Code != "internal_error" || ae.Detail != "parse error: boom" || ae.Hint != internalHint {
+		t.Fatalf("got code %q, detail %q, hint %q", ae.Code, ae.Detail, ae.Hint)
+	}
+	if !strings.Contains(ae.Error(), "source position unknown") {
+		t.Fatalf("an internal refusal has no position and must say so:\n%s", ae.Error())
+	}
+}
+
+func TestAsBoruErrorPassesABoruErrorThrough(t *testing.T) {
+	// A *core.BoruError passes as itself, wrapped or not: the door keeps the
+	// refusal's own code, detail and position rather than re-wrapping it.
+	be := core.MakeBoruError("syntax_error", "the refusal", "x", "x", "")
+	for _, err := range []error{be, fmt.Errorf("context: %w", be)} {
+		if got := toBoruError(err, "x"); got != be {
+			t.Fatalf("toBoruError(%v) = %v, want the refusal itself", err, got)
+		}
 	}
 }
 
@@ -144,5 +160,39 @@ func TestParseErrorQuotesASnippet(t *testing.T) {
 	ae = parseErrOf(t, "print 1 ] `a\x1bb")
 	if out := ae.Error(); strings.ContainsRune(out, 0x1b) {
 		t.Fatalf("a control character reached the report:\n%q", out)
+	}
+}
+
+// TestHoleRefusalIsTheProgramsOwn: a refusal raised by the program in a
+// template string's `${…}` hole is that program's refusal — its code and
+// detail render the same first line as the program refused on its own — and
+// it carries holeNote exactly once, however deeply the holes nest. It used
+// to come back as a plain `interpolation expression error: %w` wrap, the one
+// error Parse answered that was not a *core.BoruError.
+func TestHoleRefusalIsTheProgramsOwn(t *testing.T) {
+	firstLine := func(s string) string { return strings.SplitN(s, "\n", 2)[0] }
+	for _, c := range []struct{ src, program, code string }{
+		{"`${1e400}`", "1e400", "float_overflow"},
+		{"`x${1__0}y`", "1__0", "syntax_error"},
+		{"`${[1,,2]}`", "[1,,2]", "syntax_error"},
+		{"`${`${1__0}`}`", "1__0", "syntax_error"},
+		{"`a${`b${`c${1e400}`}`}`", "1e400", "float_overflow"},
+		{"{k: `${{a/ss}}`}", "{a/ss}", "syntax_error"},
+	} {
+		_, err := Parse(c.src)
+		ae, ok := err.(*core.BoruError)
+		if !ok {
+			t.Fatalf("Parse(%q) answered %T, not a *core.BoruError: %v", c.src, err, err)
+		}
+		if ae.Code != c.code {
+			t.Errorf("Parse(%q): code %q, want %q", c.src, ae.Code, c.code)
+		}
+		alone := parseErrOf(t, c.program)
+		if got, want := firstLine(ae.Error()), firstLine(alone.Error()); got != want {
+			t.Errorf("Parse(%q): first line %q, want the program's own %q", c.src, got, want)
+		}
+		if n := strings.Count(ae.Error(), "= note: "+holeNote); n != 1 {
+			t.Errorf("Parse(%q): the hole note appears %d times, want once:\n%s", c.src, n, ae.Error())
+		}
 	}
 }

@@ -1,7 +1,9 @@
 // The boru TS parser — the jsonic-based twin of parser/go, built on
 // @tabnas/parser + @tabnas/jsonic (the same two-layer engine/grammar
 // system as the Go port, same version family). Its primary entry is
-// parse(src) → Value[] (throwing BoruError on syntax errors), and
+// parse(src) → Value[], and every throw from it is a BoruError with a code
+// (syntax_error for text that is not boru, and the few codes of their own
+// that parse's doc comment lists), so `instanceof BoruError` never fails.
 // isUnfinished(e) tells the refusal of a source that ends inside an open
 // structure — a prompt's cue to read another line — from any other.
 //

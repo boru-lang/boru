@@ -56,7 +56,7 @@ import {
 } from './nodes.ts'
 import type { SrcPos } from './nodes.ts'
 import { makeBoruJsonic } from './grammar.ts'
-import { translateParseError } from './errors.ts'
+import { inHole, internalParseError, toBoruError, translateParseError } from './errors.ts'
 
 // ── jsonic info-node access ─────────────────────────────────────────────────
 
@@ -296,6 +296,17 @@ class FailedConvertedNode {
  *   - Inside lists at the top level: unquoted text → words (quotation).
  *   - Inside lists inside maps: all text → scalar data.
  *
+ * Every throw from parse is a BoruError with a code, so `instanceof
+ * BoruError` never fails. A source the grammar refuses is a syntax_error,
+ * and one that ends inside a structure it opened is unfinished_input
+ * (isUnfinished). A few refusals have a code of their own: float_overflow
+ * and integer_overflow for a numeric literal out of range, illegal_key for
+ * a word modifier on a map key, evaluation_limit for nesting past the depth
+ * limit. A refusal raised by the program in a template string's `${…}`
+ * hole is that program's own, with a note that says it is in the hole.
+ * internal_error is left for a defect in the parser, which no source
+ * should reach.
+ *
  * Mirrors Go Parse. (Go's BeginIDMintScope has no TS counterpart — the
  * TS value layer mints no IDs; recorded in deviations.)
  */
@@ -308,12 +319,6 @@ interface ConversionTask {
   replace?: (next: unknown) => void
   exit?: boolean
   root?: boolean
-}
-
-function interpolationExpressionError(err: unknown): Error {
-  return Object.assign(new Error(`interpolation expression error: ${errMessage(err)}`), {
-    cause: err,
-  })
 }
 
 function nestingLimitError(src: string): BoruError {
@@ -497,8 +502,19 @@ export function prepareNestedConversions(root: unknown, d: ParseDepth): void {
   }
 }
 
-
 export function parse(src: string): Value[] {
+  // The door (toBoruError, as Go's Parse has): whatever the parse and the
+  // conversion throw, parse throws a BoruError, so the contract on the
+  // doc comment above holds for an arm that forgets it too.
+  try {
+    return parseProgram(src)
+  } catch (e) {
+    throw toBoruError(e, src)
+  }
+}
+
+// parseProgram is parse's body: the parse proper, then the conversion.
+function parseProgram(src: string): Value[] {
   // Stages 1-2 (lex + grammar setup) live in grammar.ts; the instance is
   // built per parse, exactly as Go Parse constructs a fresh jsonic.
   const { j, xml } = makeBoruJsonic()
@@ -1026,7 +1042,7 @@ export function convertTopLevelValueInner(v: unknown, d: ParseDepth): Value {
     throw emptyElementError()
   }
 
-  throw new Error(`unsupported value type ${typeName(v)}`)
+  throw internalParseError(`unsupported value type ${typeName(v)}`, d.src)
 }
 
 // emptyElementError is raised when a list literal contains an empty
@@ -1349,7 +1365,7 @@ export function convertDataValueInner(v: unknown, d: ParseDepth): Value {
     throw emptyElementError()
   }
 
-  throw new Error(`unsupported value type ${typeName(v)}`)
+  throw internalParseError(`unsupported value type ${typeName(v)}`, d.src)
 }
 
 // convertTypedList converts a list node with a child$ into a typed list value.
@@ -2076,10 +2092,10 @@ export function convertInterpGroup(grp: InterpGroup, d: ParseDepth): Value {
     const [item] = deSite(raw) // interp parts are not normally sited; guard anyway
     if (item instanceof FailedConvertedNode) {
       // A `${...}` expression frame the pre-pass could not convert (e.g.
-      // a deferred nesting-limit breach). Rethrow with this expression's
-      // own wrapper, exactly as the catch below adds it for a failure
-      // raised during live conversion.
-      throw interpolationExpressionError(item.error)
+      // a deferred nesting-limit breach). Rethrow it as the hole's
+      // refusal, exactly as the catch below does for a failure raised
+      // during live conversion.
+      throw inHole(toBoruError(item.error, d.src))
     }
     const t = asText(item)
     if (t !== undefined) {
@@ -2100,27 +2116,17 @@ export function convertInterpGroup(grp: InterpGroup, d: ParseDepth): Value {
       try {
         exprVals = convertTopLevelItems(item.items, d)
       } catch (err) {
-        // Go wraps with `fmt.Errorf("…: %w", err)`, which renders the
-        // INNER error's own text — `[boru/float_overflow]: …` — after
-        // the prefix, and leaves the top-level error an ordinary wrapped
-        // one. An earlier version re-raised a BoruError carrying the
-        // inner CODE with the prefix moved onto the detail, which
-        // rendered the two halves in the opposite order:
-        //
-        //   go: interpolation expression error: [boru/float_overflow]: …
-        //   ts: [boru/float_overflow]: interpolation expression error: …
-        //
-        // Matching Go means the thrown error must render like Go's, so
-        // it is a plain Error over the inner error's rendered text. The
-        // taxonomy survives on `cause`, which is what errors.As unwraps
-        // to on the Go side — a caller that needs the code still has it,
-        // and the rendered text is identical.
-        throw interpolationExpressionError(err)
+        // The hole's refusal is the refusal: its code, detail and
+        // position are the program's own, and a note says it is in a hole
+        // (inHole), as in Go. Both ports once wrapped it — Go with a `%w`,
+        // this port with a plain Error over the text — which made it the
+        // one parse failure that was not a BoruError (NUR530).
+        throw inHole(toBoruError(err, d.src))
       }
       parts.push({ expr: exprVals })
       continue
     }
-    throw new Error(`unexpected interp part type ${typeName(item)}`)
+    throw internalParseError(`unexpected interp part type ${typeName(item)}`, d.src)
   }
   if (!hasExpr) {
     // No interpolations — just concatenate literals into a plain string.

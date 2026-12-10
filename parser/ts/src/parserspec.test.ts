@@ -54,7 +54,7 @@ import { parse } from './index.ts'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const SPEC_DIR = path.resolve(__dirname, '..', '..', 'spec')
-const PARSE_SPEC_ROW_COUNT = 826
+const PARSE_SPEC_ROW_COUNT = 829
 const DIVERGENT_SPEC_ROW_COUNT = 0
 const NESTING_SPEC_ROW_COUNT = 18
 const SHAPE_SPEC_ROW_COUNT = 43
@@ -620,4 +620,48 @@ describe('parser spec — shape.tsv', () => {
       assert.equal(renderShape(r.src), r.expected, JSON.stringify(r.src))
     })
   }
+})
+
+// The one-error-type contract on parse's doc comment: every throw from
+// parse is a BoruError with a code, and none is an internal_error, which
+// only a defect in the parser raises (Go: TestParseAnswersOneErrorType,
+// which sweeps the same sources with its own reader). It sweeps every
+// corpus source and every prefix of each. The prefixes are where the
+// refusals are: a well-formed source cut short ends inside a structure it
+// opened, or cuts a literal, a template or a hole in two. Over the same
+// sweep the `${…}` hole's wrapper was the one throw left that was not a
+// BoruError (NUR530).
+const ONE_ERROR_TYPE_PREFIX_CODE_POINTS = 400
+
+describe('parser spec — one error type from parse', () => {
+  it('every refusal over the corpus and its prefixes is a BoruError with a code', () => {
+    const srcs = [
+      ...readSpec('parse.tsv').map((r) => r.src),
+      ...readSpec('divergent.tsv').map((r) => r.src),
+      ...readShapeSpec().map((r) => r.src),
+    ]
+    const seen = new Set<string>()
+    let refused = 0
+    const check = (src: string): void => {
+      if (seen.has(src)) return
+      seen.add(src)
+      try {
+        parse(src)
+      } catch (e) {
+        refused++
+        const what = `parse(${JSON.stringify(src)})`
+        assert.ok(e instanceof BoruError, `${what} threw ${String(e)}, not a BoruError`)
+        assert.notEqual(e.code, '', `${what} threw a refusal with no code`)
+        assert.notEqual(e.code, 'internal_error', `${what} threw an internal_error: ${e.message}`)
+      }
+    }
+    for (const src of srcs) {
+      check(src)
+      const cps = Array.from(src)
+      if (cps.length > ONE_ERROR_TYPE_PREFIX_CODE_POINTS) continue
+      for (let i = 1; i < cps.length; i++) check(cps.slice(0, i).join(''))
+    }
+    // The sweep must reach the refusals to mean anything.
+    assert.ok(refused >= 1000, `only ${refused} of ${seen.size} sources were refused`)
+  })
 })

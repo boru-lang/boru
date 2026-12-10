@@ -32,8 +32,14 @@ registry to a result, and `go test` runs it.
 ## What a host can count on
 
 - **Refusals, not crashes.** Text that is not boru is refused with
-  `syntax_error`, and source nested past 10,000 levels with
+  `syntax_error`, text that ends inside a structure it opened with
+  `unfinished_input` (`IsUnfinished` tells it, so a prompt can read
+  another line), and source nested past 10,000 levels with
   `evaluation_limit`.
+- **One error type.** Every error `Parse` returns is a `*core.BoruError`
+  with a code, so `errors.As` always finds one. A refusal in a template
+  string's `${…}` hole is the hole's program's own, with a note that says
+  so.
 - **Concurrent use.** `Parse` may be called from several goroutines at
   once: each call takes a parser of its own from a pool.
 

@@ -367,8 +367,9 @@ func TestS5bEConvertFloat64(t *testing.T) {
 
 func TestS5bEConvertInterpGroupUnknownPart(t *testing.T) {
 	_, err := convertInterpGroup(interpGroup{42}, &parseDepth{})
-	if err == nil || !strings.Contains(err.Error(), "unexpected interp part type") {
-		t.Errorf("expected the unexpected-part error, got %v", err)
+	ae, ok := err.(*core.BoruError)
+	if !ok || ae.Code != "internal_error" || !strings.Contains(ae.Detail, "unexpected interp part type int") {
+		t.Errorf("expected the unexpected-part internal_error, got %T: %v", err, err)
 	}
 }
 

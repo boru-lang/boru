@@ -449,9 +449,9 @@ _1	_1	not digit-led, so an ordinary word — the separator rule is numeric-only
 1._0e400	ERR [boru/syntax_error]: misplaced `_` in numeric literal: 1._0e400	separator after decimal point
 [1.e2]	[100.0]	list data context
 {a: 1.0e400}	ERR [boru/float_overflow]: floating-point literal out of range: 1.0e400 overflows to infinity	map data context
-`x${1.e400}`	ERR interpolation expression error: [boru/float_overflow]: floating-point literal out of range: 1.e400 overflows to infinity	interpolation context
+`x${1.e400}`	ERR [boru/float_overflow]: floating-point literal out of range: 1.e400 overflows to infinity	interpolation context: the refusal is the program's own
 [+.1e400]	ERR [boru/syntax_error]: numeric literal has no digit before `.`: +.1e400	signed leading-dot form in data context
-`x${1e400.foo}`	ERR interpolation expression error: [boru/syntax_error]: a number has no members to access with `.`	numeric receiver in interpolation
+`x${1e400.foo}`	ERR [boru/syntax_error]: a number has no members to access with `.`	numeric receiver in interpolation
 
 # Suffix-boundary error precedence. The TS stack-safe conversion preparation
 # must defer a descendant failure until the ordinary source/context walk
@@ -465,7 +465,7 @@ _1	_1	not digit-led, so an ordinary word — the separator rule is numeric-only
 [1.e:]	ERR [boru/syntax_error]: a number has no members to access with `.`	explicit-list source order
 {a:1.e:}	ERR [boru/syntax_error]: empty list element: remove the leading/repeated comma (write `none` for an explicit empty value)	typed-map child conversion precedes the concrete a entry
 {a:1.0e=>}	ERR [boru/syntax_error]: unexpected `=>` — nothing valid can appear here	map grammar refusal precedes nested numeric conversion
-`x${1..1:}`	ERR interpolation expression error: [boru/syntax_error]: a number has no members to access with `.`	interpolation adds exactly one error wrapper after deferred conversion
+`x${1..1:}`	ERR [boru/syntax_error]: a number has no members to access with `.`	a hole's refusal after deferred conversion is still the program's own, unwrapped
 {a:[1,,2]}	ERR [boru/syntax_error]: empty list element: remove the leading/repeated comma (write `none` for an explicit empty value)	a deferred data-context failure rethrows when its map entry is reached
 
 # --- the element-type tag and the collection barrier survive canon -------
@@ -892,20 +892,23 @@ a/2f2	ERR [boru/syntax_error]: invalid word modifier /2f2 on "a"	-
 `${'x}`	ERR [boru/unfinished_input]: this string is never closed: 'x}`	-
 
 # --- errors raised while CONVERTING an interpolation, and key dedup -------
-# Go wraps a conversion failure inside `${…}` with `fmt.Errorf("…: %w")`,
-# which renders the inner error's own text after the prefix — so the
-# rendered halves are `interpolation expression error:` THEN
-# `[boru/float_overflow]:`. The TS port used to re-raise a BoruError
-# carrying the code with the prefix on the detail, which put them the
-# other way round; it now throws to match and keeps the taxonomy on
-# `cause`. The explicit TS conversion stack must retain that wrapper around
-# failures reached through structural list/map/paren descendants too. A
-# repeated key keeps its FIRST slot and LAST value however many times it
-# repeats.
-`${1e400}`	ERR interpolation expression error: [boru/float_overflow]: floating-point literal out of range: 1e400 overflows to infinity	-
-`${[1,,2]}`	ERR interpolation expression error: [boru/syntax_error]: empty list element: remove the leading/repeated comma (write `none` for an explicit empty value)	-
-`${{a/ss}}`	ERR interpolation expression error: [boru/syntax_error]: invalid word modifier /ss on "a"	-
-`${(1,,2)}`	ERR interpolation expression error: [boru/syntax_error]: empty list element: remove the leading/repeated comma (write `none` for an explicit empty value)	-
+# A conversion failure inside `${…}` is the hole program's own refusal: the
+# same code, detail and position as that program refused on its own, with a
+# note (not pinned here: the corpus keeps first lines) that says it is in a
+# hole, once however deeply the holes nest. Both ports used to wrap it —
+# Go with `fmt.Errorf("interpolation expression error: %w")`, TS with a
+# plain Error over the text — which made it the one parse failure that was
+# not a BoruError (NUR530: one error type from Parse). The explicit TS
+# conversion stack reaches failures through structural list/map/paren
+# descendants and nested holes too. A repeated key keeps its FIRST slot and
+# LAST value however many times it repeats.
+`${1e400}`	ERR [boru/float_overflow]: floating-point literal out of range: 1e400 overflows to infinity	-
+`${[1,,2]}`	ERR [boru/syntax_error]: empty list element: remove the leading/repeated comma (write `none` for an explicit empty value)	-
+`${{a/ss}}`	ERR [boru/syntax_error]: invalid word modifier /ss on "a"	-
+`${(1,,2)}`	ERR [boru/syntax_error]: empty list element: remove the leading/repeated comma (write `none` for an explicit empty value)	-
+`${`${1__0}`}`	ERR [boru/syntax_error]: misplaced `_` in numeric literal: 1__0	a refusal in a nested hole is the innermost program's own, not wrapped once per hole
+`a${`b${1e400}`}`	ERR [boru/float_overflow]: floating-point literal out of range: 1e400 overflows to infinity	nested holes with text around them
+`${`${[1,,2]}`}`	ERR [boru/syntax_error]: empty list element: remove the leading/repeated comma (write `none` for an explicit empty value)	a nested hole reached through a structural descendant
 {a:1 a:2 a:3}	{a:3}	-
 {b:0 a:1 a:2}	{b:0 a:2}	-
 {a: `x${1}`}	{a:`x${1}`}	-
