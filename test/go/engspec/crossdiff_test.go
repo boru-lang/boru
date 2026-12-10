@@ -31,7 +31,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	basic "github.com/boru-lang/boru/basic/go"
+	"github.com/boru-lang/boru/basic/go/content"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -77,7 +77,7 @@ func goValueResult(input string) (bool, string) {
 		return false, "UNEXPECTED:newRegistry"
 	}
 	specfix.RegisterSpecWords(r)
-	basic.InstallMicronIdeals(r)
+	content.InstallMicronIdeals(r)
 	r.InitRootContext()
 	out, runErr := core.NewTop(r).Run(values)
 	if runErr != nil {

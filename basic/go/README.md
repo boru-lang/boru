@@ -2,18 +2,20 @@
 
 The base language of [boru](https://github.com/boru-lang/boru):
 definitions, functions, generics, the control words (`if`, `case`, `for`,
-`while`, `do`) and the stack words, and the predefined content types —
-the time family, resources and entities, and the structured scalars such
-as e-mail addresses and URLs.
+`while`, `do`) and the stack words, and, in a package of their own, the
+predefined content types — the time family, resources and entities, and
+the structured scalars such as e-mail addresses and URLs.
 
 ```
 go get github.com/boru-lang/boru/basic/go
 ```
 
 The import path ends in `/go`, because the repository keeps a TypeScript
-port beside the Go code; the package is `basic`. It depends on
-[core](https://pkg.go.dev/github.com/boru-lang/boru/core/go), and a host
-parses source with [parser](https://pkg.go.dev/github.com/boru-lang/boru/parser/go).
+port beside the Go code; the package is `basic`, and the content types are
+the package `content` at `github.com/boru-lang/boru/basic/go/content`. It
+depends on [core](https://pkg.go.dev/github.com/boru-lang/boru/core/go),
+and a host parses source with
+[parser](https://pkg.go.dev/github.com/boru-lang/boru/parser/go).
 
 ## Use
 
@@ -43,12 +45,32 @@ language has no arithmetic, string or collection words: the whole
 language ([lang](https://pkg.go.dev/github.com/boru-lang/boru/lang/go))
 has those.
 
+The words come in four sets, `InstallStack`, `InstallDefinitions`,
+`InstallGenerics` and `InstallControl`, which a host may install alone,
+together or in any order; `Register` installs all four. The content types
+are a fifth set, in their own package, and `Register` does not install
+them. A host that wants them links the package and installs it beside the
+words:
+
+```go
+if err := basic.Register(r); err != nil {
+	return err
+}
+if err := content.Install(r); err != nil {
+	return err
+}
+```
+
+The `content` package's `Example` makes an e-mail address that way.
+
 ## What a host should know
 
-- **Linking.** The structured scalars import `net`, `net/mail` and
-  `net/url` to validate what they hold (they only parse: nothing here opens
-  a connection), so a binary that links this module is dynamically linked
-  when cgo is on (the default on most systems). Build with
+- **Linking.** The words link no network code, so a binary built on core,
+  the parser and `basic` is statically linked even when cgo is on (the
+  default on most systems). The structured scalars in `content` import
+  `net`, `net/mail` and `net/url` to validate what they hold (they only
+  parse: nothing here opens a connection), so a binary that links
+  `content` is dynamically linked when cgo is on. Build that one with
   `CGO_ENABLED=0` for a static binary.
 - **One registry per goroutine**, as with core: a registry is not safe
   for concurrent use, and two registries share nothing a run writes.

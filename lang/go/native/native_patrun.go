@@ -392,7 +392,7 @@ func patrunOptBool(opts Value, key string) (bool, error) {
 // ---- behavior ----
 
 // FormatPatrun renders the matcher as "Patrun(k=v,… -> value; …)" in
-// insertion order — the delegation seam basic.PatrunBehavior formats
+// insertion order — the delegation seam content.PatrunBehavior formats
 // through (the type identity and Behavior shell moved to basic/go with
 // the Ideal/Patrun registration; the matcher stays here with the words).
 // A rule's value is any value, the Patrun itself among them through a flex

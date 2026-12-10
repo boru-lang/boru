@@ -338,7 +338,8 @@ A small addition to `core.Registry`:
 Done (`install`). `Install`, `Installed` and `AddFinisher` are on
 `core.Registry` (`core/go/install.go`), and `MarkReady` runs the steps.
 The language is 33 named sets (`langSets` in
-`lang/go/native/register.go`, basic's five among them), and the two
+`lang/go/native/register.go`, basic's four and its content set among
+them), and the two
 steps are the scalar defaults (`lang/scalar-op-defaults`) and def's
 keyword forms (`basic/def-keyword-forms`). Each is handed its record of
 what it has done on the registry — the registry keeps it, and a fork
@@ -387,6 +388,20 @@ the native modules in `lang/go/modules`:
 | `praxis/sqlite/go` | the SQLite store and its query words |
 | `praxis/sdk/go` | the SDK entity words, which today sit in the default registry beside the list words, and `boru:model` |
 | decided at the slice | patrun, `boru:cli`, `report`, `scry`, `sift`: `pure` if they pass the gate |
+
+Done for `basic` (`basic-sets`). The words are four sets
+(`InstallStack`, `InstallDefinitions`, `InstallGenerics`,
+`InstallControl`; `basic.Register` installs them), and the content types
+are the package `basic/go/content` and a set of their own
+(`content.Install`, `basic/content`), which `lang` lists among its sets
+and `basic.Register` does not install. A binary of the kernel, the
+parser and the words links no network code: built with cgo on, it is
+static, 9.4 MB (6.4 stripped) where it was 10.2 (6.9) and dynamic, and
+it starts in 4.2–4.6 ms where it took 5.4–6.0 (an empty Go program
+1.6–1.7 ms on the same machine). `test/go/tiergate` builds tier 0 and
+tier 1 with cgo on, reads their ELF headers and runs them, and holds a
+binary with the content types to dynamic linking, so the gate is seen
+to see what it keeps out.
 
 Three things stand in the way, all inside `lang/go/native`:
 
@@ -1011,7 +1026,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 
 | | Change | Done when |
 |---|---|---|
-| `basic-sets` | `basic` as sets; content types in their own package | a tier-1 binary is static with cgo on |
+| `basic-sets` | `basic` as sets; content types in their own package (done: four sets of words, and the content types the package `basic/go/content` with a set of their own; `test/go/tiergate` holds tiers 0 and 1 static) | a tier-1 binary is static with cgo on |
 | `pure` | `pure/go`, cut by slices behind `native` aliases; the five list words on values. The first slice carries the purity gate, the ADR-013 amendment and the purity ADR (ruling 12) | §3.8 |
 | `pure-format`, `pure-query`, `pure-struct` | The three effect-free families as modules | each passes the gate; `lang.New()` unchanged |
 | `praxis` | `praxis/go`, cut by slices; the capability implementations and `policy` move with it | `lang.New()` unchanged by the signature comparison and the corpus |

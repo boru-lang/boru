@@ -156,7 +156,7 @@ as it needs. Each module's README says how to start:
 |--------|-------------------------|
 | [`core`](core/go/README.md) | the kernel: values, the step loop, and the host's own words |
 | [`parser`](parser/go/README.md) | source text to values |
-| [`basic`](basic/go/README.md) | definitions, functions, generics, the control and stack words |
+| [`basic`](basic/go/README.md) | definitions, functions, generics, the control and stack words; and, in its `content` package, the predefined types (times, e-mail addresses, URLs, bytes) |
 | [`check`](check/go/README.md) | the static check |
 | [`lang`](lang/go/README.md) | the whole language and its modules |
 
@@ -214,7 +214,7 @@ Suggested reading orders:
 |------|------------|
 | `cmd/go/` | The `boru` CLI / REPL (`github.com/boru-lang/boru/cmd/go`). |
 | `lang/go/` | The language layer: public `lang` API and the consolidated `native` word library. |
-| `basic/go/` | The base language layer: fundamental words and predefined content types, on core+parser only (ADR-013). |
+| `basic/go/` | The base language layer: fundamental words, and predefined content types in `basic/go/content`, on core+parser only (ADR-013). |
 | `check/go/` | The type-checker module: the analysis pass, carriers, and check-mode diagnostics. Builds on core alone. |
 | `core/go/` | The interpreter kernel: values, types, matching, the step loop — the one execution path. Standalone (apd only); every other module builds on it. |
 | `parser/go/` | The parser module: boru source text to kernel values (tabnas/jsonic lexer plus the declarative grammar, compiled in). Depends on core alone. |

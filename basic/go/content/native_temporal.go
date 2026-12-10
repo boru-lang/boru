@@ -1,9 +1,10 @@
-package basic
+package content
 
 import (
 	"fmt"
 	"time"
 
+	basic "github.com/boru-lang/boru/basic/go"
 	core "github.com/boru-lang/boru/core/go"
 )
 
@@ -84,7 +85,7 @@ func RegisterTemporalType(path string, fixedID int, behavior core.TypeBehavior) 
 	if err != nil {
 		// Init-time registration error — recorded, not panicked.
 		// See ADR-005 and typeinit.go.
-		recordTypeInitErr(fmt.Errorf("native_temporal: register %s: %w", path, err))
+		basic.RecordTypeInitError(fmt.Errorf("native_temporal: register %s: %w", path, err))
 	}
 	return t
 }

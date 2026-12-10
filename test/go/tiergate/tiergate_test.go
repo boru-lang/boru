@@ -1,0 +1,272 @@
+// tiergate_test.go holds the lower tiers' linking
+// (design/CLI-BASE-LAYER.0.md §3.4, §3.6): a host built on the kernel, the
+// parser and basic's words links no network code, so its binary is
+// statically linked even with cgo on. A tool built on them is one file to
+// copy, with no C library to match on the machine it is copied to.
+//
+// Each tier is a small program under testdata (a directory the go tool's
+// `./...` leaves alone): tier0 is the kernel and the parser, tier1 adds
+// basic's words, and withcontent adds basic's content types, whose
+// structured scalars validate what they hold with net, net/mail and
+// net/url. withcontent is the gate's negative half: it shows the gate sees
+// the network code it is there to keep out.
+//
+// Two checks, the first on every platform and the second where the
+// binary is ELF:
+//
+//   - `go list -deps` with cgo on must not reach net or runtime/cgo from a
+//     static tier, read for this machine and for linux, darwin and windows
+//     targets, since a file built for one platform alone could import net
+//     there. It names the import chain when it does, so a failure says
+//     which package brought the network code in. withcontent must reach
+//     net on each; whether net brings runtime/cgo is the platform's (it
+//     does on Linux and the BSDs, not on macOS or Windows).
+//   - On Linux the tier is built with cgo on and its binary must have no
+//     program interpreter (PT_INTERP) and need no shared library
+//     (DT_NEEDED). It runs a program, too, to show the static binary
+//     works.
+//
+// If it fails on a package you changed: the static tiers must not import
+// net, or a package that does. A word that needs the network belongs in
+// a set a host asks for (praxis, design/CLI-BASE-LAYER.0.md §3.6), and a
+// type that validates with it belongs in basic's content package.
+package tiergate
+
+import (
+	"bufio"
+	"bytes"
+	"debug/elf"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+
+	basic "github.com/boru-lang/boru/basic/go"
+	content "github.com/boru-lang/boru/basic/go/content"
+	core "github.com/boru-lang/boru/core/go"
+	parser "github.com/boru-lang/boru/parser/go"
+)
+
+// The packages the tier programs import, linked into this test binary
+// though it never calls them. go test caches a pass by the test binary,
+// its flags, and the files and environment the test read; the builds the
+// gate runs are not among them. Linking the packages makes a change to any
+// of them a new binary, so the gate runs again, and tierSource reads the
+// programs' own sources for the same reason.
+var (
+	_ = core.NewRegistry
+	_ = parser.Parse
+	_ = basic.Register
+	_ = content.Install
+)
+
+// tier is one program the gate builds.
+type tier struct {
+	dir     string // the program's directory, under testdata
+	static  bool   // whether its binary must be statically linked
+	program string // a program it runs, which prints "hello, world"
+}
+
+var tiers = []tier{
+	{"tier0", true, `greet "world"`},
+	{"tier1", true, `if true [greet "world"] ["no"]`},
+	{"withcontent", false, `if true [greet "world"] ["no"]`},
+}
+
+// netPackages are what makes a binary dynamically linked when cgo is on:
+// net's resolver is built with cgo then (on Linux and the BSDs), and
+// runtime/cgo brings in the C library and the program interpreter.
+var netPackages = []string{"net", "runtime/cgo"}
+
+// platforms are the targets whose import graphs the gate reads: this
+// machine's (""), and one of each family the tiers are built for.
+var platforms = []string{"", "linux/amd64", "darwin/arm64", "windows/amd64"}
+
+// goTool runs the go tool with cgo on, in this package's directory, for
+// platform ("goos/goarch", or "" for this machine's), and returns its
+// standard output.
+func goTool(t *testing.T, platform string, args ...string) []byte {
+	t.Helper()
+	cmd := exec.Command("go", args...)
+	cmd.Env = append(os.Environ(), "CGO_ENABLED=1")
+	if goos, goarch, ok := strings.Cut(platform, "/"); ok {
+		cmd.Env = append(cmd.Env, "GOOS="+goos, "GOARCH="+goarch)
+	}
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("go %s: %v\n%s", strings.Join(args, " "), err, stderr.String())
+	}
+	return out
+}
+
+// importGraph reads the import graph of the program in dir, as
+// `go list -deps` reports it for platform with cgo on: each package's
+// import path, and the paths it imports. A package that uses cgo imports
+// the pseudo-package "C", which the go tool links as runtime/cgo, and the
+// graph says so. It also returns the program's own import path.
+func importGraph(t *testing.T, dir, platform string) (map[string][]string, string) {
+	t.Helper()
+	out := goTool(t, platform, "list", "-deps", "-f", "{{.ImportPath}}:{{range .Imports}} {{.}}{{end}}", "./testdata/"+dir)
+	graph := map[string][]string{}
+	var last string
+	sc := bufio.NewScanner(bytes.NewReader(out))
+	for sc.Scan() {
+		path, imports, ok := strings.Cut(sc.Text(), ":")
+		if !ok {
+			t.Fatalf("go list: unexpected line %q", sc.Text())
+		}
+		deps := strings.Fields(imports)
+		for i, d := range deps {
+			if d == "C" {
+				deps[i] = "runtime/cgo"
+			}
+		}
+		graph[path] = deps
+		last = path // -deps lists a package after everything it imports
+	}
+	if err := sc.Err(); err != nil {
+		t.Fatalf("go list: %v", err)
+	}
+	if last == "" {
+		t.Fatalf("go list: no packages for %s", dir)
+	}
+	return graph, last
+}
+
+// tierSource reads the source of the program in dir, so that go test's
+// cache, which tracks the files a test reads, sees a change to it.
+func tierSource(t *testing.T, dir string) {
+	t.Helper()
+	if _, err := os.ReadFile(filepath.Join("testdata", dir, "main.go")); err != nil {
+		t.Fatalf("read the %s program: %v", dir, err)
+	}
+}
+
+// importChain is the shortest chain of imports from root to target in
+// graph, or nil when root does not reach target.
+func importChain(graph map[string][]string, root, target string) []string {
+	from := map[string]string{root: ""}
+	queue := []string{root}
+	for len(queue) > 0 {
+		p := queue[0]
+		queue = queue[1:]
+		if p == target {
+			var chain []string
+			for ; p != ""; p = from[p] {
+				chain = append([]string{p}, chain...)
+			}
+			return chain
+		}
+		for _, q := range graph[p] {
+			if _, seen := from[q]; !seen {
+				from[q] = p
+				queue = append(queue, q)
+			}
+		}
+	}
+	return nil
+}
+
+func TestTierImportsNoNetwork(t *testing.T) {
+	for _, platform := range platforms {
+		name, tag := platform, strings.ReplaceAll(platform, "/", "_")
+		if platform == "" {
+			name, tag = "this machine", "host"
+		}
+		for _, tr := range tiers {
+			t.Run(tr.dir+"_"+tag, func(t *testing.T) {
+				tierSource(t, tr.dir)
+				graph, root := importGraph(t, tr.dir, platform)
+				if !tr.static {
+					if importChain(graph, root, "net") == nil {
+						t.Errorf("%s does not reach net for %s; the gate no longer sees the network code it keeps out of the static tiers", tr.dir, name)
+					}
+					return
+				}
+				for _, pkg := range netPackages {
+					if chain := importChain(graph, root, pkg); chain != nil {
+						t.Errorf("%s reaches %s for %s: %s", tr.dir, pkg, name, strings.Join(chain, " → "))
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestTierBinaryIsStatic(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skipf("the binary's linking is read from its ELF headers; %s binaries are not ELF, or link the system's C library by design", runtime.GOOS)
+	}
+	env := strings.Fields(string(goTool(t, "", "env", "CC", "GOARCH", "GOHOSTARCH")))
+	if len(env) != 3 {
+		t.Fatalf("go env CC GOARCH GOHOSTARCH: got %q", env)
+	}
+	cc, goarch, hostarch := env[0], env[1], env[2]
+	for _, tr := range tiers {
+		t.Run(tr.dir, func(t *testing.T) {
+			if !tr.static {
+				// The negative half builds with cgo, so it needs a C
+				// toolchain for the target; the static tiers need none.
+				if _, err := exec.LookPath(cc); err != nil {
+					t.Skipf("%s links cgo, and the C compiler %q is not installed: %v", tr.dir, cc, err)
+				}
+				if goarch != hostarch {
+					t.Skipf("%s links cgo, and a cgo build for %s on %s needs that architecture's C library", tr.dir, goarch, hostarch)
+				}
+			}
+			tierSource(t, tr.dir)
+			bin := filepath.Join(t.TempDir(), tr.dir)
+			goTool(t, "", "build", "-o", bin, "./testdata/"+tr.dir)
+			interp, needed := dynamicLinking(t, bin)
+			switch {
+			case tr.static && (interp != "" || len(needed) > 0):
+				t.Errorf("%s is dynamically linked with cgo on: interpreter %q, needs %v", tr.dir, interp, needed)
+			case !tr.static && interp == "" && len(needed) == 0:
+				t.Errorf("%s is statically linked with cgo on; the gate no longer sees the dynamic linking it keeps out of the static tiers", tr.dir)
+			}
+
+			out, err := exec.Command(bin, tr.program).CombinedOutput()
+			if err != nil {
+				t.Fatalf("%s: %v\n%s", tr.dir, err, out)
+			}
+			if got, want := strings.TrimSpace(string(out)), "hello, world"; got != want {
+				t.Errorf("%s answers %q, want %q", tr.dir, got, want)
+			}
+		})
+	}
+}
+
+// dynamicLinking reads the ELF binary at path: its program interpreter
+// (PT_INTERP), empty when it has none, and the shared libraries it needs
+// (DT_NEEDED).
+func dynamicLinking(t *testing.T, path string) (string, []string) {
+	t.Helper()
+	f, err := elf.Open(path)
+	if err != nil {
+		t.Fatalf("read %s: %v", path, err)
+	}
+	defer f.Close()
+	var interp string
+	for _, p := range f.Progs {
+		if p.Type != elf.PT_INTERP {
+			continue
+		}
+		b := make([]byte, p.Filesz)
+		if _, err := p.ReadAt(b, 0); err != nil {
+			t.Fatalf("read %s's interpreter: %v", path, err)
+		}
+		interp = strings.TrimRight(string(b), "\x00")
+		if interp == "" {
+			interp = "(unnamed)"
+		}
+	}
+	needed, err := f.ImportedLibraries()
+	if err != nil {
+		t.Fatalf("read %s's libraries: %v", path, err)
+	}
+	return interp, needed
+}

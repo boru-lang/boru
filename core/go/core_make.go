@@ -1038,7 +1038,7 @@ func registerKernelIdeals(r *Registry) {
 		},
 	})
 	// The "Micron" Ideal moved to the family's content layer
-	// (basic/go/micron.go — InstallMicronIdeals registers the full
+	// (basic/go/content/micron.go — InstallMicronIdeals registers the full
 	// descriptor per registry), so the kernel no longer names the
 	// structured-scalar family here; MakeScalarHandler reaches it
 	// through the generic Ideal dispatch below.

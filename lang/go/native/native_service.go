@@ -137,7 +137,7 @@ func asService(v Value) (*serviceState, bool) {
 }
 
 // FormatService renders the state with its handler count — the
-// delegation seam basic.ServiceBehavior formats through (the type
+// delegation seam content.ServiceBehavior formats through (the type
 // identity and Behavior shell moved to basic/go with the Ideal/Service
 // registration; the handler state stays here with the words). A
 // connected remote renders as an Endpoint.

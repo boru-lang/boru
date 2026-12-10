@@ -13,7 +13,7 @@ package engspec
 
 import (
 	"fmt"
-	basic "github.com/boru-lang/boru/basic/go"
+	"github.com/boru-lang/boru/basic/go/content"
 	"os"
 	"path/filepath"
 	"strings"
@@ -38,7 +38,7 @@ func runCheckRow(input string) (string, error) {
 		return "", err
 	}
 	specfix.RegisterSpecWords(r)
-	basic.InstallMicronIdeals(r)
+	content.InstallMicronIdeals(r)
 	specfix.RegisterCheckExtras(r)
 	r.InitRootContext()
 	r.Source = input

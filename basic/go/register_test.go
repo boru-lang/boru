@@ -100,3 +100,31 @@ func TestRegisterRefusesOnTypeInitError(t *testing.T) {
 		t.Fatal("Register must not install words after declining")
 	}
 }
+
+// Register installs the four sets of words and not the content types:
+// those are a set of their own, in the content package, which a host
+// installs beside these (content.Install). A registry with the words alone
+// holds no Resource or Entity definition and no Micron Ideal.
+func TestRegisterLeavesTheContentSetOut(t *testing.T) {
+	r := newTestRegistry(t)
+	if err := Register(r); err != nil {
+		t.Fatalf("basic.Register: %v", err)
+	}
+	r.MarkReady()
+	for _, set := range []string{"basic/stack", "basic/definitions", "basic/generics", "basic/control"} {
+		if !r.Installed(set) {
+			t.Errorf("Register installs %s", set)
+		}
+	}
+	if r.Installed("basic/content") {
+		t.Error("Register does not install basic/content")
+	}
+	for _, name := range []string{"Resource", "Entity"} {
+		if n := r.Defs.Depth(core.ResourceDefKey(name)); n != 0 {
+			t.Errorf("Register defines no %s; the registry holds %d", name, n)
+		}
+	}
+	if r.Ideals.Get("Micron") != nil {
+		t.Error("Register registers no Micron Ideal")
+	}
+}

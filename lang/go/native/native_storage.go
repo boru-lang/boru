@@ -1752,7 +1752,7 @@ func getObjectReturns(args []Value, r *Registry) []Value {
 // hierarchy: it reads the field type from the ResourceType schema so a
 // Resource-instance field read (`e.spec`) carries its declared type in
 // check mode instead of degrading to Any. Resource/Entity
-// are installed as type bindings (basic.InstallResourceTypes), so their
+// are installed as type bindings (content.InstallResourceTypes), so their
 // schema is reachable via TopTypeBody like a class type's.
 func getResourceReturns(args []Value, r *Registry) []Value {
 	dyn := []Value{NewDynamicCarrier(TAny)}

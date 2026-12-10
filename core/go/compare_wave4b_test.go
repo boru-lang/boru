@@ -728,7 +728,7 @@ func TestValuesEqualDefaultShapes(t *testing.T) {
 	}
 	// Micron payloads: content equality; mixed kinds unequal. Built
 	// from the kernel payload directly — the Emailon VALIDATOR is
-	// content (basic/go/micron.go), but the payload and its equality
+	// content (basic/go/content/micron.go), but the payload and its equality
 	// are kernel machinery, which is what this test pins.
 	emailon := func() Value {
 		om := NewOrderedMap()

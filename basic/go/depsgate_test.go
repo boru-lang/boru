@@ -1,7 +1,9 @@
 package basic
 
 import (
+	"io/fs"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -112,27 +114,32 @@ func TestBasicDependsOnItsRealPieces(t *testing.T) {
 // TestBasicSourceNamesNoChecker is the source-level twin of the go.mod gate:
 // a `replace` directive plus a workspace `use` can make a sibling importable
 // even with the require line gone, so the manifest alone is not proof. No
-// file in this package may name the check module at all.
+// file in the module — this package or the content package beneath it — may
+// name the check module at all.
 func TestBasicSourceNamesNoChecker(t *testing.T) {
-	entries, err := os.ReadDir(".")
-	if err != nil {
-		t.Fatalf("read dir: %v", err)
-	}
-	for _, e := range entries {
-		name := e.Name()
-		if e.IsDir() || !strings.HasSuffix(name, ".go") {
-			continue
-		}
-		src, err := os.ReadFile(name)
+	read := 0
+	err := filepath.WalkDir(".", func(path string, e fs.DirEntry, err error) error {
 		if err != nil {
-			t.Fatalf("read %s: %v", name, err)
+			return err
 		}
 		// This file quotes the path in its own ban message; skip itself.
-		if name == "depsgate_test.go" {
-			continue
+		if e.IsDir() || !strings.HasSuffix(path, ".go") || path == "depsgate_test.go" {
+			return nil
 		}
+		src, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		read++
 		if strings.Contains(string(src), "boru/check/go") {
-			t.Errorf("ADR-013: %s names the check module — see TestBasicDependsOnItsRealPieces", name)
+			t.Errorf("ADR-013: %s names the check module — see TestBasicDependsOnItsRealPieces", path)
 		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("walk the module: %v", err)
+	}
+	if content, _ := filepath.Glob(filepath.Join("content", "*.go")); len(content) == 0 || read <= len(content) {
+		t.Fatalf("the walk reads both packages: %d files, %d of them content's", read, len(content))
 	}
 }

@@ -21,7 +21,7 @@ import (
 //
 // `Resource` and `Entity` (the builtin object types) are NOT installed
 // via NativeFunc — they are user-typed values pushed onto the type
-// stack by the base language's types set (basic.InstallTypes).
+// stack by the base language's content set (content.Install).
 var typeNatives = []NativeFunc{
 	{
 		// refine is the uniform type constructor — see

@@ -10,7 +10,7 @@ import "fmt"
 // equality (equal.go), the render bridge, and the two opt-in
 // capabilities (ADR-012 rule 5) through which the CONTENT half —
 // validators, grammars, Behaviors, the -on naming rule, now in
-// basic/go/micron.go — plugs back in without the kernel naming a
+// basic/go/content/micron.go — plugs back in without the kernel naming a
 // single Micron leaf.
 
 // MicronTypeInfo is the type body produced by `refine Micron {fields}`

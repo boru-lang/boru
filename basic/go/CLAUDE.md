@@ -1,9 +1,10 @@
 # basic/go — Base Language Layer CLAUDE.md
 
 The `basic` module (`github.com/boru-lang/boru/basic/go`, package
-`basic`) is the boru **base language layer**: the fundamental words and
-the predefined global content types, registered against the kernel. It
-sits below `lang`:
+`basic`) is the boru **base language layer**: the fundamental words, and
+in the package `content` beneath them (`basic/go/content`) the predefined
+global content types, registered against the kernel. It sits below
+`lang`:
 
 ```
 core/go  ←  basic/go  ←  lang/go  ←  cmd/go
@@ -84,10 +85,10 @@ itself (a slot). It is not a reason to add a dependency edge.
 
 ## What lives here
 
-- **Fundamental words**, in five sets a host installs by name
+- **Fundamental words**, in four sets a host installs by name
   (`register.go`: `InstallStack`, `InstallDefinitions`,
-  `InstallGenerics`, `InstallTypes`, `InstallControl`; `Register` is
-  all five, and lang's `Register` lists them among its own):
+  `InstallGenerics`, `InstallControl`; `Register` is all four, and
+  lang's `Register` lists them among its own):
   - `native_stack.go` — the forth-style stack vocabulary (`dup`,
     `swap`, `drop`, `over`, `rot`, `nip`, `tuck`, `dup2`, `swap2`,
     `drop2`, `over2`, `depth`, `pick`, `roll`).
@@ -99,12 +100,29 @@ itself (a slot). It is not a reason to add a dependency edge.
   - `native_type_gen.go` — the type-generics words (`gen`,
     `extends`, `default`, `of`), coupled to the def keyword forms.
   - `native_const.go` — `const`.
+- `typeinit.go` — the init-time registration-error accumulator
+  (ADR-005: record, never panic; surfaced at registry construction, by
+  `Register` and by `content.Install`).
 - **Predefined content types** with their type-local logic (the
-  ADR-012 rule 1 middle home):
-  - `native_temporal.go` — the `Scalar/Time` family (FixedIDs
+  ADR-012 rule 1 middle home), in the package `content`
+  (`basic/go/content`) and a set of their own: `content.Install`
+  installs what a registry holds of them, under `basic/content` — the
+  Resource/Entity definitions and the Micron Ideal — and lang lists it
+  among its sets. They are apart from the words so that the root
+  package links no network code: the structured scalars validate with
+  `net`, `net/mail` and `net/url`, which make a build with cgo on
+  dynamically linked, and `test/go/tiergate` holds a binary of the
+  kernel, the parser and the words static with cgo on. `content`
+  imports the root (for the accumulator, `basic.RecordTypeInitError`),
+  so the root cannot import `content`, `Register` cannot install it,
+  and the root's tests cannot reach it — a content test lives in
+  `content`.
+  - `content/register.go` — `Install`, the set.
+  - `content/native_temporal.go` — the `Scalar/Time` family (FixedIDs
     1000-1003): registrations, Behaviors/Comparers, constructors,
     and the `boru:time-util` module mints.
-  - `micron.go` + `micron_grammar.go` + `iso4217.go` — the
+  - `content/micron.go` + `content/micron_grammar.go` +
+    `content/iso4217.go` — the
     `Scalar/Micron` structured-scalar family's CONTENT: the twelve
     leaf validators/constructors, the merged literal grammar
     (`MicronFromString`), the family Behavior/Comparer, the
@@ -112,7 +130,7 @@ itself (a slot). It is not a reason to add a dependency edge.
     rule. The identities stay kernel-declared (core's `builtinDecls`,
     the Resource/Entity precedent); the content plugs in through
     core's capabilities — `InstallMicronIdeals` per registry (the
-    types set, `InstallTypes`, and the engspec fixture set), the
+    content set, `content.Install`, and the engspec fixture set), the
     `SubtypeNamer` / `MicronSubtypeMinter` Behavior capabilities, and
     the render bridge. A user kind's field typed Map, List or Any holds
     any value, the Micron itself among them, so the family's print and
@@ -120,35 +138,36 @@ itself (a slot). It is not a reason to add a dependency edge.
     (`core.WalkFormatter`, `core.WalkComparer`; the bridge takes the
     walk too), and its equality is the kernel's own
     (`core.EqualDelegating`) — never a count of their own (NUR535).
-  - `types_bytes.go` — `Scalar/Bytes` (1009): registration,
+  - `content/types_bytes.go` — `Scalar/Bytes` (1009): registration,
     Behavior (render/equality/ordering/size/const-bake), the Go
     bridge wiring, and the constructor/unwrapper pair. The bytes
     WORDS and the binary-frame machinery stay in lang.
-  - `types_handles.go` — `Ideal/Patrun` (5004), `Ideal/Pid`
+  - `content/types_handles.go` — `Ideal/Patrun` (5004), `Ideal/Pid`
     (5007), `Ideal/Service` (5008): identity + Behavior shells.
     The patrun matcher and service state stay in lang with their
     words and implement the `PatrunFormatter`/`ServiceFormatter`
     delegation interfaces — never an upward import. A Patrun's rule
     values are any value, so `FormatPatrun` renders them on the walk
     it is handed (`core.ValueWalk`).
-  - `types_timer.go` — the Timeout/Interval handle constructors and
+  - `content/types_timer.go` — the Timeout/Interval handle constructors and
     Behaviors (module-minted types, former FixedIDs retired).
-  - `types_resource.go` — the `Resource`/`Entity` definitions.
-  - `typeinit.go` — the init-time registration-error accumulator
-    (ADR-005: record, never panic; surfaced at registry
-    construction).
+  - `content/types_resource.go` — the `Resource`/`Entity` definitions.
 
 ## Conventions
 
 - `aliases.go` re-exports core exactly like
   `lang/go/native/aliases.go` re-exports its own dependencies — word
-  files here stay module-agnostic and name everything unqualified. Everything in
+  files here stay module-agnostic and name everything unqualified.
+  `content/aliases.go` does the same for the content files, and the core
+  names only its tests use are in `content/aliases_test.go`, so they
+  add no API. Everything in
   `lang/go/CLAUDE.md` (argument ordering, registry bindings, helper
   API discipline, panic prevention, negative-test pairing) applies to
   this package unchanged; read that guide before changing word
   handlers here.
 - Identifiers that lang's word files or test suites still reference
-  are exported and re-imported through `lang/go/native/basic_shim.go`.
+  are exported and re-imported through `lang/go/native/basic_shim.go`,
+  from the root or from `content`.
   When you export a new one, add the shim alias in the same change.
 - A set is installed once per registry, under its name
   (`core.Registry.Install`), and needs none of the others to register.
