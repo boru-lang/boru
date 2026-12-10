@@ -1086,6 +1086,8 @@ function evalExpr(expr: string): string {
       return canon([newString(arg)]);
     case "strx":
       return canon([newString(unescapeRow(arg))]);
+    case "atomx":
+      return canon([newAtom(unescapeRow(arg))]);
     case "bool":
       return canon([newBoolean(arg === "true")]);
     case "none":

@@ -77,6 +77,54 @@ function controlEscape(c: string): string {
 }
 
 /**
+ * escapeControls is the text a display writes for what it shows bare — an
+ * atom's name, a path, an Error value's message: each control character as
+ * a quoted string spells it (\n \t \r, and \u00XX for the rest of C0, DEL
+ * and C1), every other character as it is. Mirrors core/go/canon.go's
+ * escapeControls (NUR531).
+ */
+export function escapeControls(s: string): string {
+  if (!CONTROL.test(s)) return s;
+  let b = "";
+  for (const r of s) {
+    switch (r) {
+      case "\n":
+        b += "\\n";
+        break;
+      case "\t":
+        b += "\\t";
+        break;
+      case "\r":
+        b += "\\r";
+        break;
+      default:
+        b += CONTROL.test(r) ? controlEscape(r) : r;
+    }
+  }
+  return b;
+}
+
+/**
+ * atomNameIsWord reports whether `name/q` reads back as the atom name:
+ * letters, decimal digits, `_`, `$`, `-` and `@` (canonKey's characters),
+ * and not a word the parser reads as a `0d` literal — an optional `-`,
+ * `0d` or `0D`, and anything after. Mirrors core/go/canon.go.
+ */
+export function atomNameIsWord(name: string): boolean {
+  return /^[\p{L}\p{Nd}_$@-]+$/u.test(name) && !/^-?0[dD]./su.test(name);
+}
+
+/**
+ * canonAtom spells an atom: `name/q` where the name is a word, and the call
+ * that makes the atom, `(make Atom '…')`, for any other name — a control
+ * character, which no word holds, an empty name, a space, a mark the lexer
+ * splits on. Mirrors core/go/canon.go's canonAtom (NUR531).
+ */
+export function canonAtom(name: string): string {
+  return atomNameIsWord(name) ? `${name}/q` : `(make Atom ${canonString(name)})`;
+}
+
+/**
  * canonString renders a string payload as parseable boru source. Plain
  * content uses single quotes; content with a single quote switches to
  * double quotes; content with both quote kinds, a backslash or a control
@@ -238,7 +286,7 @@ export function canonValue(v: Value): string {
   }
   // A caught-error VALUE (the do escape hatch) — mirrors Go's render.
   if (v.data instanceof ErrorInfo) {
-    return `error(${v.data.message})`;
+    return `error(${escapeControls(v.data.message)})`;
   }
   if (v.vType.matches(TInteger)) {
     return v.asInteger().toString();
@@ -253,7 +301,7 @@ export function canonValue(v: Value): string {
     return v.asBoolean() ? "true" : "false";
   }
   if (v.vType.equal(TAtom)) {
-    return `${v.asAtom()}/q`;
+    return canonAtom(v.asAtom());
   }
   if (
     v.vType.equal(TPathon) &&
@@ -262,7 +310,7 @@ export function canonValue(v: Value): string {
     "segments" in v.data
   ) {
     const p = v.data as { segments: string[]; abs: boolean };
-    return (p.abs ? "/" : "") + p.segments.join("/");
+    return escapeControls((p.abs ? "/" : "") + p.segments.join("/"));
   }
   if (
     v.vType.equal(TEmailon) &&
@@ -271,7 +319,7 @@ export function canonValue(v: Value): string {
     "user" in v.data
   ) {
     const e = v.data as { user: string; host: string };
-    return `${e.user}@${e.host}`;
+    return escapeControls(`${e.user}@${e.host}`);
   }
   if (
     v.vType.equal(TUrlon) &&
@@ -279,7 +327,7 @@ export function canonValue(v: Value): string {
     typeof v.data === "object" &&
     "scheme" in v.data
   ) {
-    return urlonHref(v.data as UrlonInfo);
+    return escapeControls(urlonHref(v.data as UrlonInfo));
   }
   if (v.data instanceof ChildType) {
     const ct = v.data;
@@ -374,7 +422,9 @@ export function canonValue(v: Value): string {
       .asDisjunct()
       .alternatives.map((a) =>
         a.vType.equal(TAtom) && a.data !== null
-          ? a.asAtom()
+          ? atomNameIsWord(a.asAtom())
+            ? a.asAtom()
+            : canonAtom(a.asAtom())
           : a.data === null
             ? a.vType.leaf()
             : canonValue(a),

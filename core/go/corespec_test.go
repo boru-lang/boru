@@ -2817,6 +2817,8 @@ func evalCoreSpec(t *testing.T, r *Registry, expr string) string {
 		return CanonValue(NewString(arg))
 	case "strx":
 		return CanonValue(NewString(coreSpecUnescape(t, arg)))
+	case "atomx":
+		return CanonValue(NewAtom(coreSpecUnescape(t, arg)))
 	case "bool":
 		return CanonValue(NewBoolean(arg == "true"))
 	case "none":

@@ -7,14 +7,27 @@
 import { describe, it } from "node:test";
 import { strict as assert } from "node:assert";
 
-import { canonString, canonValue, formatFloat } from "./canon.ts";
-import { TInteger, TString } from "./type.ts";
 import {
+  canonAtom,
+  canonString,
+  canonValue,
+  escapeControls,
+  formatFloat,
+} from "./canon.ts";
+import { makePathon } from "./make.ts";
+import { TError, TInteger, TString } from "./type.ts";
+import {
+  newAtom,
+  newDisjunct,
+  newErrorValue,
   newFnDef,
   newInteger,
+  newList,
+  newString,
   newTypeLiteral,
   newTypedList,
   newTypedMap,
+  Value,
 } from "./value.ts";
 
 describe("canonString escape fallback", () => {
@@ -82,5 +95,53 @@ describe("canonValue typed containers and fn defs", () => {
       ],
     });
     assert.match(canonValue(fd), /^fn \[\[x:.*\]\[.*\]\[1\]\]$/);
+  });
+});
+
+// What a display shows bare — an atom's name, a path, an error's message —
+// writes each control character as a string spells it, and an atom whose
+// name is no word canonicalises as the conversion that makes it. Mirrors
+// core/go/escape_test.go (NUR531).
+describe("control characters a display shows bare (NUR531)", () => {
+  it("escapes each control character as a string spells it, and nothing else", () => {
+    assert.equal(escapeControls(""), "");
+    assert.equal(escapeControls(`plain \\ 'quoted'`), `plain \\ 'quoted'`);
+    assert.equal(escapeControls("a\x1bb"), "a\\u001bb");
+    assert.equal(escapeControls("\n\t\r"), "\\n\\t\\r");
+    assert.equal(
+      escapeControls("\x00\x1f\x7f\x85\x9f"),
+      "\\u0000\\u001f\\u007f\\u0085\\u009f",
+    );
+    assert.equal(escapeControls("é日\u00a0"), "é日\u00a0");
+  });
+  it("writes an atom whose name is a word as name/q", () => {
+    for (const name of ["foo", "tmp$g1", "a-b_c@d", "1x", "-", "é日", "0d"]) {
+      assert.equal(canonAtom(name), `${name}/q`);
+    }
+  });
+  it("writes any other atom as the conversion that makes it", () => {
+    assert.equal(canonAtom(""), "(make Atom '')");
+    assert.equal(canonAtom("a b"), "(make Atom 'a b')");
+    assert.equal(canonAtom("a.b"), "(make Atom 'a.b')");
+    assert.equal(canonAtom("it's"), `(make Atom "it's")`);
+    assert.equal(canonAtom("0d5"), "(make Atom '0d5')");
+    assert.equal(canonAtom("0dx"), "(make Atom '0dx')");
+    assert.equal(canonAtom("-0D_"), "(make Atom '-0D_')");
+    assert.equal(canonAtom("a\x1bb"), "(make Atom 'a\\u001bb')");
+    assert.equal(canonAtom("x\u0085"), "(make Atom 'x\\u0085')");
+  });
+  it("spells a union's atom alternatives the same way", () => {
+    const u = newDisjunct([newAtom("a\x1bb"), newAtom("green")]);
+    assert.equal(canonValue(u), "(make Atom 'a\\u001bb') tor green");
+    assert.equal(u.toString(), "a\\u001bb tor green");
+  });
+  it("escapes an atom, a path and an error's message in the value print", () => {
+    assert.equal(newAtom("a\x1bb").toString(), "a\\u001bb");
+    assert.equal(newList([newAtom("a\x1bb")]).toString(), "[a\\u001bb]");
+    assert.equal(newErrorValue("x\x1by\nz").toString(), "error(x\\u001by\\nz)");
+    const [path] = makePathon(newString("/d\x1be/f"), undefined);
+    assert.equal(path?.toString(), "/d\\u001be/f");
+    // a payload no arm recognises prints as it is, escaped
+    assert.equal(new Value(TError, "a\x1bb").toString(), "a\\u001bb");
   });
 });

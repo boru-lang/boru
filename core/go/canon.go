@@ -95,13 +95,99 @@ func writeControlEscape(b *strings.Builder, c byte) {
 	b.WriteByte(hex[c&0xf])
 }
 
+// escapeControls is the text a display writes for what it shows bare — an
+// atom's name, a path, an Error value's message: each control character as
+// a quoted string spells it (\n \t \r, and \u00XX for the rest of C0, DEL
+// and the C1 controls), and every other character as it is, a backslash
+// and a byte that is not UTF-8 among them. A display is not source, so
+// nothing is quoted; text that holds no control is returned as it is
+// (NUR531).
+func escapeControls(s string) string {
+	i := 0
+	for i < len(s) && !isControlAt(s, i) {
+		i++
+	}
+	if i == len(s) {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s) + 8)
+	b.WriteString(s[:i])
+	for ; i < len(s); i++ {
+		switch c := s[i]; {
+		case c == '\n':
+			b.WriteString(`\n`)
+		case c == '\t':
+			b.WriteString(`\t`)
+		case c == '\r':
+			b.WriteString(`\r`)
+		case c < 0x20 || c == 0x7f:
+			writeControlEscape(&b, c)
+		case isC1At(s, i):
+			i++
+			writeControlEscape(&b, s[i])
+		default:
+			b.WriteByte(c)
+		}
+	}
+	return b.String()
+}
+
+// isControlAt reports whether s holds a control character at byte i: C0,
+// DEL, or a C1 control (isC1At).
+func isControlAt(s string, i int) bool {
+	c := s[i]
+	return c < 0x20 || c == 0x7f || isC1At(s, i)
+}
+
+// canonAtom spells an atom. Where its name is a word (atomNameIsWord),
+// `name/q` reads back as the atom; any other name is written as the call
+// that makes the atom, `(make Atom '…')`, the name quoted as a string is.
+// That covers a name with a control character in it, which no word holds
+// and no escape in a word spells (NUR531), and a name no word carries: an
+// empty one, a space, a mark the lexer splits on (`a.b`, `a:b`).
+func canonAtom(name string) string {
+	if atomNameIsWord(name) {
+		return name + "/q"
+	}
+	return "(make Atom " + canonString(name) + ")"
+}
+
+// atomNameIsWord reports whether `name/q` reads back as the atom name: a
+// name of letters, digits, `_`, `$`, `-` and `@` — the characters a map key
+// is written bare in (canonKey) — that does not start as a big number's
+// `0d` literal, which the lexer reads as the number (`0d5/q`). The
+// parser's tests hold the rule to the parser (TestCanonAtomReadsBack).
+func atomNameIsWord(name string) bool {
+	if name == "" || bigNumberStart(name) {
+		return false
+	}
+	for _, r := range name {
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '_' && r != '$' && r != '-' && r != '@' {
+			return false
+		}
+	}
+	return true
+}
+
+// bigNumberStart reports whether a name of atomNameIsWord's characters is
+// one the parser reads as a big number's `0d` literal, or refuses as a
+// malformed one: an optional `-`, then `0d` or `0D`, then anything at all
+// (parser/go parse.go, isBigNumberLiteral) — `0d5/q` is the number, and
+// `0dx/q` an error.
+func bigNumberStart(s string) bool {
+	s = strings.TrimPrefix(s, "-")
+	return len(s) > 2 && s[0] == '0' && (s[1] == 'd' || s[1] == 'D')
+}
+
 // Canon renders a stack of values as canonical boru source — a string
 // that, when parsed and evaluated, reproduces the input stack. Where it
 // diverges from Value.String:
 //
 //   - atoms render as `name/q` (bare `name` would parse as a word
 //     lookup, not as an atom value; the /q suffix is the preferred
-//     short form over `(quote name)`)
+//     short form over `(quote name)`), and an atom whose name is not a
+//     word as `(make Atom '…')` (canonAtom)
 //   - quoted lists render as `(quote [...])` so the Quoted flag survives
 //     a round-trip (the /q suffix is only defined for words)
 //
@@ -276,7 +362,7 @@ func (w *render) canonBody(v Value) string {
 		return "false"
 	case v.Parent().ConformsTo(TAtom):
 		s, _ := AsAtom(v)
-		return s + "/q"
+		return canonAtom(s)
 	case IsBoundedType(v):
 		// `Type of [B]` canons as the suffix sugar B/t (the shortest
 		// round-trippable spelling — the /q-for-atoms convention).
@@ -406,7 +492,13 @@ func (w *render) canonBody(v Value) string {
 		for i, alt := range di.Alternatives {
 			switch {
 			case alt.Parent() != nil && alt.Parent().Equal(TAtom) && alt.Data() != nil:
-				parts[i], _ = AsAtom(alt)
+				// A name that is not a word takes the call that makes it,
+				// as canonAtom writes it: its text is never written raw.
+				name, _ := AsAtom(alt)
+				parts[i] = name
+				if !atomNameIsWord(name) {
+					parts[i] = canonAtom(name)
+				}
 			case alt.Data() == nil:
 				parts[i] = TypeNodeOf(alt).Leaf()
 			default:

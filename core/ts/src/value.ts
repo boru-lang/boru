@@ -53,6 +53,7 @@ import {
   canonString,
   canonValue,
   canonXml,
+  escapeControls,
   formatBigDecimal,
   formatBigInteger,
   formatFloat,
@@ -564,7 +565,7 @@ export class Value {
       return String(this.data);
     }
     if (this.vType.matches(TAtom)) {
-      return String(this.data);
+      return escapeControls(String(this.data));
     }
     if (this.vType.matches(TList) && Array.isArray(this.data)) {
       const elems = (this.data as Value[]).map((v) => v.toString());
@@ -611,7 +612,9 @@ export class Value {
     if (this.canonRenders()) {
       return canonValue(this);
     }
-    return String(this.data);
+    // Its control characters escaped (escapeControls), as Go's fallback
+    // arm escapes the payload it prints (NUR531).
+    return escapeControls(String(this.data));
   }
 
   /**

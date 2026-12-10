@@ -99,6 +99,7 @@ make Hoston 'host:99999'	ERROR:0..65535	port out of range
 make Hoston ''	ERROR:non-empty host	empty authority
 make Hoston '1:2:3'	ERROR:not a valid IPv6	ambiguous multi-colon
 make Hoston 42	ERROR:Hoston source must be a string or map	wrong source type
+make Hoston "a\u001bb.com:80"	ERROR:must not contain a control character	a control character in the host is refused (NUR531)
 make Hoston {host:'a' extra:'y'}	ERROR:Hoston has no field extra	unknown field
 make Hoston {port:80}	ERROR:Hoston requires a host	missing host
 make Hoston {host:42}	ERROR:field host must be a String	non-string host

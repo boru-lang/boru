@@ -41,5 +41,21 @@ import "boru:vm" def v (flex {a:[1]}) typeof (Vm.run (canon v))	FlexMap	…and s
 import "boru:vm" def s "it's \"q\" \\ ok" (Vm.run (canon s)) eq s	true	the escaped string round-trips exactly
 import "boru:vm" (Vm.run (canon [1 {a:none} x/q])) deq [1 {a:none} x/q]	true	mixed data (none, atom) round-trips
 #
+# §4b an atom whose name is no word — empty, with a space, a quote or a
+#     control character in it, or a word the parser reads as a big
+#     number — renders as the conversion that makes it, and round-trips;
+#     a path and an Error value write their control characters escaped
+#     (NUR531). An atom's TEXT, which a string conversion and print
+#     write, is its name as it is.
+canon (make Atom "a b")	"(make Atom 'a b')"	a space: no word, so the conversion
+canon (make Atom "a\u001bb")	'(make Atom \'a\\u001bb\')'	ESC, escaped as a string escapes it
+canon (make Atom "")	"(make Atom '')"	the empty name
+canon (make Atom "0d5")	"(make Atom '0d5')"	0d5/q would read back as the big number
+import "boru:vm" def a (make Atom "a\u001bb") (Vm.run (canon a)) eq a	true	the escaped name round-trips exactly
+import "boru:vm" def l [(make Atom "a b") (make Atom "") (make Atom "0d5") (make Atom "it's") x/q] (Vm.run (canon l)) deq l	true	names that are no words round-trip beside one that is
+canon (make Pathon "/d\u001be/f")	'/d\\u001be/f'	a path writes a control character in a segment escaped
+canon (do [raise "x\u001by"] error [])	'error(x\\u001by)'	an Error value writes its message's control characters escaped
+(convert String (make Atom "a\u001bb")) eq "a\u001bb"	true	an atom's text is its name as it is
+#
 # §5  totality and limits
 canon	ERROR:signature	canon needs a value

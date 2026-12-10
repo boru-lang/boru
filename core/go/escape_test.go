@@ -144,3 +144,133 @@ func TestDiagnosticRendersEscape(t *testing.T) {
 		t.Errorf("the trace of a map = %q, want its key and value escaped", got)
 	}
 }
+
+// A display writes each control character in what it shows bare as a
+// quoted string spells it, and every other byte as it is: a backslash, a
+// quote, a character of several bytes, a byte that is not UTF-8. Text
+// with no control is returned as it is.
+func TestEscapeControls(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"", ""},
+		{"plain", "plain"},
+		{`a\b'"`, `a\b'"`},
+		{"é日\xff", "é日\xff"},
+		{"a\x1bb", `a\u001bb`},
+		{"\n\t\r", `\n\t\r`},
+		{"x\x00\x1f\x7f", `x\u0000\u001f\u007f`},
+		{"\u0080\u0085\u009f", `\u0080\u0085\u009f`},
+		{"\xc2", "\xc2"},
+		{"é\x1b\xff\u0085", `é\u001b` + "\xff" + `\u0085`},
+	}
+	for _, c := range cases {
+		if got := escapeControls(c.in); got != c.want {
+			t.Errorf("escapeControls(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
+// canon writes an atom whose name is a word as `name/q`, and any other
+// as the call that makes it: a name with a control character, which no
+// word holds, an empty name, a space, a mark the lexer splits on, and a
+// name the lexer reads as a big number. Whether `name/q` reads back is
+// held to the parser by parser/go's TestCanonAtomReadsBack.
+func TestCanonAtom(t *testing.T) {
+	cases := []struct{ name, want string }{
+		{"foo", "foo/q"},
+		{"tmp$g1", "tmp$g1/q"},
+		{"a-b_c@d", "a-b_c@d/q"},
+		{"1x", "1x/q"},
+		{"-", "-/q"},
+		{"é日", "é日/q"},
+		{"0d", "0d/q"},
+		{"0dx", "(make Atom '0dx')"},
+		{"a\x1bb", `(make Atom 'a\u001bb')`},
+		{"", "(make Atom '')"},
+		{"a b", "(make Atom 'a b')"},
+		{"a.b", "(make Atom 'a.b')"},
+		{"it's", `(make Atom "it's")`},
+		{"0d5", "(make Atom '0d5')"},
+		{"-0D_", "(make Atom '-0D_')"},
+		{"x\u0085", `(make Atom 'x\u0085')`},
+	}
+	for _, c := range cases {
+		if got := CanonValue(NewAtom(c.name)); got != c.want {
+			t.Errorf("canon of the atom %q = %q, want %q", c.name, got, c.want)
+		}
+	}
+	// A union's atom alternatives: a word bare, as the union has always
+	// written one, and any other name as canonAtom writes it.
+	u := NewDisjunct([]Value{NewAtom("a\x1bb"), NewAtom("green")})
+	if got, want := CanonValue(u), `(make Atom 'a\u001bb') tor green`; got != want {
+		t.Errorf("canon of the union = %q, want %q", got, want)
+	}
+	if got, want := u.String(), `a\u001bb tor green`; got != want {
+		t.Errorf("the value print of the union = %q, want %q", got, want)
+	}
+}
+
+// The value print shows an atom's name, a path and an Error value's
+// message bare, its control characters escaped (NUR531) — alone and
+// inside a list, in the trace and in a stack label. The text of each,
+// which print writes at the top and a string conversion reads, is the
+// value's own: an atom's name, a path's segments and an Error's message
+// as they are.
+func TestDisplayEscapesNamesPathsAndMessages(t *testing.T) {
+	atom := NewAtom("a\x1bb")
+	path := NewPathon([]string{"d\x1be", "f"}, true)
+	errv := NewError(&BoruError{Code: "raised", Detail: "x\x1by\nz"})
+	for _, c := range []struct {
+		v          Value
+		shown      string
+		text, line string
+	}{
+		{atom, `a\u001bb`, "a\x1bb", "a\x1bb"},
+		{path, `/d\u001be/f`, "/d\x1be/f", "/d\x1be/f"},
+		{errv, `error(x\u001by\nz)`, `error(x\u001by\nz)`, "x\x1by\nz"},
+	} {
+		if got := c.v.String(); got != c.shown {
+			t.Errorf("the value print = %q, want %q", got, c.shown)
+		}
+		if got, want := NewList([]Value{c.v}).String(), "["+c.shown+"]"; got != want {
+			t.Errorf("the value print in a list = %q, want %q", got, want)
+		}
+		if got := ValToString(c.v); got != c.text {
+			t.Errorf("the text = %q, want %q", got, c.text)
+		}
+		if got := FormatForPrint(c.v); got != c.line {
+			t.Errorf("print = %q, want %q", got, c.line)
+		}
+		if got, want := FormatForPrint(NewList([]Value{c.v})), "["+c.shown+"]"; got != want {
+			t.Errorf("print of a list = %q, want %q", got, want)
+		}
+	}
+	if got := TraceColorize(atom); !strings.Contains(got, `a\u001bb`) || strings.Contains(got, "a\x1bb") {
+		t.Errorf("the trace of an atom = %q, want its name escaped", got)
+	}
+	tape := NewTape([]Value{atom}, 1)
+	if got := describeStackTypes(tape, 1); !strings.Contains(got, `atom(a\u001bb)`) {
+		t.Errorf("the stack label of an atom = %q, want its name escaped", got)
+	}
+	// A payload with no spelling of its own — a name under a type above
+	// its own, a string under Atom — prints as fmt writes it, its control
+	// characters escaped; the comparison of last resort still reads it as
+	// fmt writes it, so two payloads the escape would make one print stay
+	// two.
+	for _, c := range []struct {
+		name string
+		got  string
+	}{
+		{"the value print of a name under Any", MintRetagged(addrOf(NewAtom("a\x1bb")), TAny).String()},
+		{"the trace of a string under Atom", TraceColorize(MintRetagged(addrOf(NewString("a\x1bb")), TAtom))},
+	} {
+		// (the trace's own colours are escape sequences: the name is what
+		// must not be raw)
+		if strings.Contains(c.got, "a\x1bb") || !strings.Contains(c.got, `{a\u001bb}`) {
+			t.Errorf("%s = %q, want the payload escaped", c.name, c.got)
+		}
+	}
+	raw, lit := MintRetagged(addrOf(NewAtom("a\x1bb")), TAny), MintRetagged(addrOf(NewAtom(`a\u001bb`)), TAny)
+	if raw.String() != lit.String() || ValuesEqual(raw, lit) {
+		t.Errorf("a name holding ESC and one holding its escape: prints %q and %q, equal %v; want one print and two values", raw.String(), lit.String(), ValuesEqual(raw, lit))
+	}
+}

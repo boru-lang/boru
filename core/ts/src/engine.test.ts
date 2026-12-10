@@ -779,7 +779,9 @@ describe("Engine — check mode, behind a fake AnalysisImpl", () => {
           [TBoolean, "false"],
           [TList, "(quote [])"],
           [TMap, "{}"],
-          [TAtom, "/q"],
+          // the empty name is no word: `/q` alone would read back as the
+          // dispatch modifier (NUR531)
+          [TAtom, "(make Atom '')"],
           [TNone, "none"],
         ];
         for (const [t, want] of cases) {

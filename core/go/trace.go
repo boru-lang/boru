@@ -103,9 +103,9 @@ func traceColor(w *render, v Value) string {
 	case v.Parent().ConformsTo(TAtom):
 		s, err := AsAtom(v)
 		if err != nil {
-			return cRed + w.payloadText(v.Data()) + cReset
+			return cRed + escapeControls(w.payloadText(v.Data())) + cReset
 		}
-		return cRed + s + cReset
+		return cRed + escapeControls(s) + cReset
 	case v.Parent().ConformsTo(TList):
 		_lst, _ := AsList(v)
 		elems := _lst.Elems()

@@ -461,6 +461,9 @@ def eval (expr : String) (fuel : Nat := defaultFuel) : Except String String :=
   | "strx" => do
     let cs ← unescapeRow arg.toList
     pure (canon (.str (String.ofList cs)))
+  | "atomx" => do
+    let cs ← unescapeRow arg.toList
+    pure (canon (.atom (String.ofList cs)))
   | "bool" => pure (canon (.bool (arg == "true")))
   | "none" => pure (canon .none)
   | "end" => pure (canon .endMark)

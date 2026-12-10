@@ -344,7 +344,7 @@ func describeStackTypes(tape *Tape, pointer int) string {
 			label = "word(" + w.Name + ")"
 		} else if IsAtom(v) {
 			a, _ := AsAtom(v)
-			label = "atom(" + a + ")"
+			label = "atom(" + escapeControls(a) + ")"
 		} else if s := renderDepScalar(v); s != "" {
 			// Render the constraint payload rather than falling
 			// into a ConformsTo(TString)/AsString path that would

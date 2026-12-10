@@ -4055,8 +4055,10 @@ func (w *render) strDefault(v Value) string {
 	case IsDefCleanup(&v):
 		return "__dc"
 	case IsError(v):
+		// The message is escaped as an atom's name is: a raised text is
+		// often data from outside (NUR531).
 		_as3, _ := AsError(v)
-		return fmt.Sprintf("error(%s)", _as3.Message)
+		return "error(" + escapeControls(_as3.Message) + ")"
 	case IsNone(&v):
 		// The VALUE none (NonePayload, Data non-nil) — lowercase, like
 		// the source literal and eng.Canon. The None TYPE literal has
@@ -4080,8 +4082,12 @@ func (w *render) strDefault(v Value) string {
 		s, _ := AsString(v)
 		return canonString(s)
 	case v.Parent().ConformsTo(TAtom):
+		// Bare, its control characters escaped (escapeControls): an atom
+		// made from a string can hold one (NUR531). The text of an atom,
+		// which print and a string conversion write, is its name as it is
+		// (render.textBody).
 		s, _ := AsAtom(v)
-		return s
+		return escapeControls(s)
 	// Big leaves come before Integer/Float: they don't conform to either,
 	// but listing them first keeps the numeric arms grouped and guards
 	// against a future widening of those checks.
@@ -4109,8 +4115,12 @@ func (w *render) strDefault(v Value) string {
 	// coretype_format_behaviors.go and dispatched at the top of this
 	// function. Their old switch arms have been removed.
 	case IsPathon(v):
+		// A path's segments can hold any character a file name can, a
+		// control character among them: escaped as an atom's name is. The
+		// path's own text (PathonInfo.String, render.textBody) is the
+		// one the file system is given.
 		_as6, _ := AsPathon(v)
-		return _as6.String()
+		return escapeControls(_as6.String())
 	case IsMicronValue(v) && micronRenderBridge != nil:
 		// Backstop for Micron instances whose minted node carries a
 		// wrapper Behavior that delegates Format to the kernel default
@@ -4193,12 +4203,16 @@ func (w *render) strDefault(v Value) string {
 	default:
 		// A payload with no spelling of its own prints as fmt renders it,
 		// under its type's name. The walk renders it, so that the values
-		// it holds are counted (payloadText).
+		// it holds are counted (payloadText). Its control characters are
+		// escaped (escapeControls): a host's strings, or an atom's name
+		// under a newtype of a type above Atom, can hold one (NUR531).
+		// payloadText itself stays as fmt writes it, since equality
+		// compares payloads by it (samePayloadRender).
 		parent := "<nil>"
 		if t := v.Parent(); t != nil {
 			parent = w.str(*t)
 		}
-		return parent + "(" + w.payloadText(v.Data()) + ")"
+		return parent + "(" + escapeControls(w.payloadText(v.Data())) + ")"
 	}
 }
 
