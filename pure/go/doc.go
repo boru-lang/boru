@@ -11,8 +11,8 @@
 // requires, what its packages import and link, and what they call.
 //
 // The words come in sets, which a host may install alone, together or in
-// any order; [Register] installs them all, and each is installed once per
-// registry:
+// any order; [Register] installs all but the macro set, which a host opts
+// in to, and each is installed once per registry:
 //
 //   - [InstallAccessor]: getr and dotr, the strict reads, which refuse a
 //     missing key or field, an index out of range or a None parent with
@@ -66,6 +66,19 @@
 //     List from a List, a FlexList in place). They work on the values they
 //     are given, so what flatten and filter keep is kept as it is: an
 //     atom, a big Integer, a Float's 1.0, none, a map's key order;
+//   - [InstallMacro], the set [Register] leaves out: the words with which
+//     a program writes code. macro builds a macro, a function whose
+//     operands arrive as the code written and whose answer is spliced
+//     where it was called; unquote and splice are its template's escapes,
+//     refused outside one; macroexpand answers an expansion without
+//     running it; and gensym mints a name no program's collides with.
+//     mini, parse and emit expand to a call of a mini-language, a parser
+//     or an emitter: a kind a module exports into the namespace a program
+//     imports (MiniLang, ParseLang, EmitLang), or a fn value the program
+//     passes. The module that exports a mini-language kind may give mini a
+//     compile hook for it on the importing registry
+//     (core.Registry.SetMiniCompileHook). A host that does not install
+//     the set links none of its code;
 //   - [InstallMake]: make, which builds a value of a type from data — a
 //     scalar from its text, an instance of a class or a Resource, a record
 //     or a table from a map, a FlexMap or FlexList copied from a node and a
@@ -136,7 +149,10 @@
 // a typed operand that operand's element type, [TypedListResidual] and
 // [TypedMapResidual] keep it on a copy's check-mode result, and
 // [ModuleNSFields] and [ModuleExportGet] read a module namespace's
-// fields.
+// fields. [ParseLangFnSigWhy], [MiniLangFnSigWhy] and [EmitLangFnSigWhy]
+// are the contracts a fn value meets to serve parse, mini and emit, and
+// [MiniLangFnFilterShaped] says whether a mini-language is a filter, whose
+// expansion waits for its subject.
 // [CopyRefusal] refuses a value that flex, node, append, set, push,
 // unshift, flatten or filter cannot copy: one nested past the depth
 // bound with evaluation_limit, as every word that walks one refuses it.
@@ -157,10 +173,10 @@
 // function-value words, make, the structural unpack, the type words,
 // inspect and canon, the flex and XML words, the storage and accessor
 // words, the array and map words, the list words, the quote words and
-// walk. The other words that compute — strings, the other map words, and
-// the other sorts — are in
-// the whole language,
-// github.com/boru-lang/boru/lang/go, until their slices move them here.
+// walk, and the macro words. The other words that compute — the string
+// words, help and describe, the module mechanism and the utility modules —
+// are in the whole language, github.com/boru-lang/boru/lang/go, until
+// their slices move them here.
 // The whole language installs these sets among its own; it adds the
 // storage and accessor words' rows for a Micron, whose properties are its
 // content kind's, and its boru:time-util module adds calendar arithmetic

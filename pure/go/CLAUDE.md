@@ -82,7 +82,8 @@ belongs in `praxis`, not in an exemption.
   (`pure/storage`), `InstallTypes` (`pure/types`), `InstallUnify`
   (`pure/unify`), `InstallUnpack` (`pure/unpack`), `InstallValof`
   (`pure/valof`), `InstallWalk` (`pure/walk`) and `InstallXml`
-  (`pure/xml`).
+  (`pure/xml`); and `InstallMacro` (`pure/macro`), the set `Register`
+  leaves out, which a host opts in to.
 - `arithmetic.go` — `add`, `sub`, `mul`, `div`, `mod`, `pow` and
   `with-decimal`: the per-word numeric towers (`towerOps`), add's String
   concatenation, the check-mode mirrors of a fault, and `CheckedAddInt`
@@ -257,8 +258,11 @@ belongs in `praxis`, not in an exemption.
   kernel's facet) and over the Module descriptor its `$module` names:
   the synthetic `$name` and `$module`, the module-flavored `not_found`,
   and the check-mode raw-export resolution (`moduleNSGetReturns`,
-  `moduleNSGetrReturns`). `ModuleNSFields` and `ModuleExportGet` are
-  how lang's help and macro words read a namespace's fields.
+  `moduleNSGetrReturns`). `ModuleExportGet` is how lang's help reads a
+  namespace's export, and `moduleNamespaceBound` and
+  `moduleNamespaceExport` how the macro words find the kinds the
+  `MiniLang`, `ParseLang` or `EmitLang` namespace a program imports
+  exports.
 - `array.go` — the array words, from one table (`allArrayNatives`)
   split by `arrayCoreNames`: the array set (`arrayNatives`) — `iota`,
   `range`, `take`, `shed`, `reverse`, and the words that run a body
@@ -304,6 +308,21 @@ belongs in `praxis`, not in an exemption.
   visit-only traversal of any value, its hooks run on every node.
   `ChildrenOf` and `WalkEntry` are the node enumeration lang's emit
   words write a value through.
+- `macro.go` — the macro set (`macroNatives`), which `Register` leaves
+  out and a host installs with `InstallMacro`: `macro` (a function whose
+  operands arrive as the code written; what it answers is spliced where
+  it was called), `unquote` and `splice` (its template's escapes,
+  refused outside one), `macroexpand`, `gensym`, and `mini`, `parse` and
+  `emit`, which expand to a call of a kind the `MiniLang`, `ParseLang`
+  or `EmitLang` namespace a program imports exports, or of a fn value of
+  the kind's shape (`MiniLangFnSigWhy`, `ParseLangFnSigWhy`,
+  `EmitLangFnSigWhy`; `MiniLangFnFilterShaped` says whether a
+  mini-language is a filter, whose expansion waits for its subject).
+  Their state is the kernel's, per registry: the check pass's table of
+  the names bound to a fn carrier (`core.CheckFnCarrierBind`), the count
+  that numbers a partial mini-language (`Registry.NextMiniPartial`), and
+  the compile hook the module that exports a mini-language kind gives
+  `mini` for it (`Registry.SetMiniCompileHook`).
 
 The module is filled by slices (design/CLI-BASE-LAYER.0.md §3.6). Each
 slice moves a group of words out of `lang/go/native` whole, with its
@@ -324,6 +343,15 @@ tests, and `lang`'s `langSets` lists the new set where the old one was.
 - A set is installed once per registry, under its name
   (`core.Registry.Install`), and needs no other set to register. A set
   that needs another installs it through `Install` itself.
+- A set `Register` leaves out — the macro set — is one a host opts in
+  to. Its table is built by a function its `Install…` calls
+  (`macroNatives`), never a package variable: a variable built by calls
+  is built at init, which would keep every handler linked; built when a
+  host installs the set, a host that does not links none of its code.
+  The tier-2 program opts in, under the tier gate's bound. The tests
+  name the opt-in sets in `optInSets` (`register_test.go`): `everySet`
+  is them and `Register`'s, and the spec rows run with them installed
+  beside `Register`'s.
 - The default registry does not change when words move here: the same
   words and, per word, the same ordered signatures
   (`lang/go/native` `TestFnModelEquivalence` and its golden file), and
@@ -350,6 +378,13 @@ tests, and `lang`'s `langSets` lists the new set where the old one was.
   `resolvedElsewhere`).
 - Tests that read outside the module ask for the path through
   `fromRepo` (`fromrepo_test.go`), so they skip in a module cache.
+- The macro words' tests bind stand-ins of their own (`macroReg`,
+  `macro_test.go`): a mini-language, a parser and an emitter are fns
+  bound as the fields of a `MiniLang`, `ParseLang` and `EmitLang`
+  namespace (`testModuleNamespace`) and as plain names, so `mini`,
+  `parse` and `emit` meet both a kind and a fn value. The whole
+  language's minilang, parselang and emitlang modules are lang's, and
+  the tests of their kinds stay there.
 - The type words' tests have no `def` or `fn`: they name a type and
   build a function value in Go, as those words would — `defType`,
   `fnOf`, `fnParams` and `behaveOn` (`types_helpers_test.go`); a body

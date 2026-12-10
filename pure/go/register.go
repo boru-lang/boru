@@ -10,7 +10,8 @@ import core "github.com/boru-lang/boru/core/go"
 //
 // lang does not call this: it installs these sets among its own. Register
 // is for a host that wants the computation words without the whole
-// language.
+// language. It leaves out the macro words, which a host installs on its own
+// (InstallMacro).
 func Register(r *core.Registry) error {
 	for _, install := range []func(*core.Registry) error{
 		InstallAccessor, InstallArithmetic, InstallArray, InstallBoolean,
@@ -146,6 +147,23 @@ func InstallInspect(r *core.Registry) error {
 // its start).
 func InstallList(r *core.Registry) error {
 	return installNatives(r, "pure/list", listNatives)
+}
+
+// InstallMacro installs the macro words, the set Register leaves out: a
+// host that installs it lets a program write code. macro builds a macro, a
+// function the expander runs on its operands as they were written,
+// splicing what it answers where it was called; unquote and splice are its
+// template's escapes, and are refused outside one; macroexpand answers an
+// expansion without running it; gensym mints an atom no program's name
+// collides with. mini, parse and emit expand to a call of a mini-language,
+// a parser or an emitter: a kind a module exports into the MiniLang,
+// ParseLang or EmitLang namespace a program imports, or a fn value of the
+// kind's shape. The module that exports a mini-language kind may give mini
+// a compile hook for it on the importing registry
+// (core.Registry.SetMiniCompileHook). A host that does not call
+// InstallMacro links none of the set's code.
+func InstallMacro(r *core.Registry) error {
+	return installNatives(r, "pure/macro", macroNatives())
 }
 
 // InstallMake installs make: a typed value built from data — a scalar of

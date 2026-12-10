@@ -11,13 +11,16 @@ import (
 	pure "github.com/boru-lang/boru/pure/go"
 )
 
-// sets is every set the package holds, with the name it installs under and
-// the words it brings, sorted.
-var sets = []struct {
+// wordSet is a set the package holds: the name it installs under, its
+// installer and the words it brings, sorted.
+type wordSet struct {
 	name    string
 	install func(*core.Registry) error
 	words   []string
-}{
+}
+
+// sets are the sets Register installs.
+var sets = []wordSet{
 	{"pure/accessor", pure.InstallAccessor,
 		[]string{"dotr", "getr", "has"}},
 	{"pure/arithmetic", pure.InstallArithmetic,
@@ -62,6 +65,16 @@ var sets = []struct {
 		[]string{"xml-attr", "xml-elem", "xml-text"}},
 }
 
+// optInSets are the sets Register leaves out, which a host installs on its
+// own: the macro words, with which a program writes code.
+var optInSets = []wordSet{
+	{"pure/macro", pure.InstallMacro,
+		[]string{"emit", "gensym", "macro", "macroexpand", "mini", "parse", "splice", "unquote"}},
+}
+
+// everySet is every set the package holds: Register's and the opt-in ones.
+func everySet() []wordSet { return slices.Concat(sets, optInSets) }
+
 // newRegistry is a kernel registry with its root context and nothing else.
 func newRegistry(t *testing.T) *core.Registry {
 	t.Helper()
@@ -100,7 +113,7 @@ func table(r *core.Registry) map[string]int {
 // Each set installs alone: its own words and nothing else, on a registry
 // that has no other set.
 func TestSetsInstallAlone(t *testing.T) {
-	for _, set := range sets {
+	for _, set := range everySet() {
 		r := newRegistry(t)
 		if err := set.install(r); err != nil {
 			t.Fatalf("%s: %v", set.name, err)
@@ -115,7 +128,7 @@ func TestSetsInstallAlone(t *testing.T) {
 		if got := added(t, r); !slices.Equal(got, set.words) {
 			t.Errorf("%s installs %v, want %v", set.name, got, set.words)
 		}
-		for _, other := range sets {
+		for _, other := range everySet() {
 			if other.name != set.name && r.Installed(other.name) {
 				t.Errorf("%s installs %s too", set.name, other.name)
 			}
@@ -123,7 +136,8 @@ func TestSetsInstallAlone(t *testing.T) {
 	}
 }
 
-// Register installs every set, and the words are theirs and no others.
+// Register installs every set but the opt-in ones, and the words are
+// theirs and no others.
 func TestRegisterInstallsEverySet(t *testing.T) {
 	r := newRegistry(t)
 	if err := pure.Register(r); err != nil {
@@ -137,6 +151,11 @@ func TestRegisterInstallsEverySet(t *testing.T) {
 		}
 		want = append(want, set.words...)
 	}
+	for _, set := range optInSets {
+		if r.Installed(set.name) {
+			t.Errorf("Register installs %s, which a host opts in to", set.name)
+		}
+	}
 	slices.Sort(want)
 	want = slices.Compact(want)
 	if got := added(t, r); !slices.Equal(got, want) {
@@ -149,10 +168,16 @@ func TestRegisterInstallsEverySet(t *testing.T) {
 // signature. And the order the sets come in makes the same table. The
 // tables are of ready registries: the scalar defaults are a finishing step
 // (pure/scalar-op-defaults), which runs when a registry is marked ready.
+// Every set is Register's and the opt-in ones.
 func TestSetsInstallOnce(t *testing.T) {
 	single := newRegistry(t)
 	if err := pure.Register(single); err != nil {
 		t.Fatal(err)
+	}
+	for _, set := range optInSets {
+		if err := set.install(single); err != nil {
+			t.Fatal(err)
+		}
 	}
 	single.MarkReady()
 	once := table(single)
@@ -161,7 +186,7 @@ func TestSetsInstallOnce(t *testing.T) {
 	if err := pure.Register(r); err != nil {
 		t.Fatal(err)
 	}
-	for _, set := range sets {
+	for _, set := range everySet() {
 		if err := set.install(r); err != nil {
 			t.Fatal(err)
 		}
@@ -175,8 +200,9 @@ func TestSetsInstallOnce(t *testing.T) {
 	}
 
 	reversed := newRegistry(t)
-	for i := len(sets) - 1; i >= 0; i-- {
-		if err := sets[i].install(reversed); err != nil {
+	all := everySet()
+	for i := len(all) - 1; i >= 0; i-- {
+		if err := all[i].install(reversed); err != nil {
 			t.Fatal(err)
 		}
 	}

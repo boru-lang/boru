@@ -721,6 +721,49 @@ runs (tier 1 3.3–3.8 ms; an empty Go program 1.2–1.4 ms); the median of
 16 paired rounds puts slice 11 0.08 ms behind slice 10. The tier stays
 inside §3.8's 8 ms.
 
+Done for `pure`, slice 12. The macro words are pure's twenty-second set,
+and the first of its sets a host opts in to: `InstallMacro`
+(`pure/macro`: `macro`, `unquote`, `splice`, `macroexpand`, `gensym`,
+`mini`, `parse` and `emit`; `pure/go/macro.go`, from `native_macro.go`),
+which `pure.Register` leaves out and `lang` lists among its sets. A
+language in which a program writes code is a host's to offer, and a host
+that does not call `InstallMacro` links none of the set's code: the
+set's table is built by a function when the set is installed, where a
+package variable, built at init, kept every handler linked. Three things
+the words keep between calls moved into the kernel first. The check
+pass's table of the names bound to a computed fn's carrier, and the
+compile hook the module that exports a mini-language kind gives `mini`
+for it, lived in the host's capability store, which a pure word may not
+read; the first is now the registry's own (`core.CheckFnCarrierBind`),
+the second its module registry's (`Registry.SetMiniCompileHook`). The
+count that names each partial function a `mini` expansion builds was a
+package variable written at run time, a data race between engines; it is
+now the registry's (`Registry.NextMiniPartial`), as `gensym`'s count is.
+So a partial's name counts the registry's partials — a program's first
+is `mini-re#1` however many the process built before it, where the CLI
+printed `mini-re#3` for one whose check pass had built two — and nothing
+compares partials by name. `mini`, `parse` and `emit` find a kind in the
+`MiniLang`, `ParseLang` or `EmitLang` namespace a program imports, which
+`lang`'s `boru:minilang`, `boru:parselang` and `boru:emitlang` bind and
+pure only reads (`pure/go/module_fields.go`), or take a fn value of the
+kind's shape, whose contracts pure now holds (`ParseLangFnSigWhy` and
+its kin). Since a host may now give `mini` a hook that fails, through the
+kernel's public method, the guard over a failing hook is a tested path
+and leaves the coverage allowlist. `lang` drops the alias the move left
+without a caller. pure's spec test runs `macro.tsv` too, with the opt-in
+set installed beside `Register`'s: 2,552 rows on pure alone, against
+2,544 — the file's other rows mostly `def` a macro, and `def` is
+`basic`'s. The tier-2 program opts in to the set and runs a macro and
+`gensym`: static, 12,399,908 bytes (8,540,320 stripped), 77,824 more
+stripped than slice 11's; a tier-2 program that does not opt in is the
+size of slice 11's. It is 2,515,759 bytes larger than tier 1, which
+leaves 0.6 MB of §3.8's 3 MB for help and describe, the module mechanism
+and the util modules. On the same trivial program it starts in 4.3–4.6
+ms, as slice 11's tier-2 binary does in the same interleaved runs (tier
+1 3.6–3.8 ms; an empty Go program 1.2–1.4 ms); the median of 16 paired
+rounds puts slice 12 0.05 ms behind slice 11. The tier stays inside
+§3.8's 8 ms.
+
 Three things stand in the way, all inside `lang/go/native`:
 
 - **It is one package** — 115 of its 125 files depend on its alias

@@ -23,7 +23,7 @@ parse : string → value        emit : value → string
 
 ## Shape (mirrors `boru:parselang`)
 
-- Core macro word **`emit`** (`lang/go/native/native_macro.go`): expands
+- Core macro word **`emit`** (`pure/go/macro.go`): expands
   `emit <kind> <opts?> <data>` → `EmitLang get emit_<kind> <data> <opts> end`,
   spliced at the call site (same `__SP` mechanism as `parse`/`mini`). `data` is
   the required LAST surface arg, `opts` the optional middle one (arity

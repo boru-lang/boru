@@ -1085,9 +1085,9 @@ func ResolveAnyModule(r *Registry, ref string) (ModuleDesc, error) {
 // repeated top-level import stays a no-op rather than stacking bindings.
 // The re-bind MUST be a real facet-carrying namespace, exactly like the
 // first-load installExports — a facet-LESS Map here would make the
-// re-bound namespace a different value kind (moduleNSFields fails), so
-// mini/parse kind lookups and `$module`/`$name` reads would break after
-// any teardown+re-import.
+// re-bound namespace a different value kind (pure.ModuleNSFields
+// answers nil), so mini/parse kind lookups and `$module`/`$name` reads
+// would break after any teardown+re-import.
 func ensureExportsBound(r *Registry, desc ModuleDesc) {
 	mod := NewModuleInstance(desc)
 	// SORTED, for installExports' reason: these installs note bind-ledger

@@ -1,7 +1,7 @@
 # boru Mini-Languages — the `mini` macro and the MiniLang module
 
 **Status:** Phase 1 **LANDED** (2026-06-12) with two kinds: the core
-`mini` word (`lang/go/native/native_macro.go`), the `boru:minilang`
+`mini` word (`pure/go/macro.go`), the `boru:minilang`
 module with `re` (Go regexp) and `bf` (brainfuck) plus
 `MiniLang.register` / `MiniLang.kinds` (`lang/go/modules/minilang.go`),
 static checking through the expansion, and the
@@ -831,7 +831,7 @@ the `Rand.with-seed` style). Rev 1's kind catalogue is retained as
 ## Appendix B — the validated pure-boru prototype
 
 The §10 prototype, verbatim as last run (green). This is *model*
-code: the real `mini` is native (`lang/go/native/native_macro.go`,
+code: the real `mini` is native (`pure/go/macro.go`,
 beside the macro words — **landed**) and the standard kinds are Go
 (`lang/go/modules/minilang.go` — **landed**); the executable spec is
 now `lang/spec/module-minilang.tsv`. The appendix remains as the

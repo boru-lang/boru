@@ -25,7 +25,8 @@ alongside as `<component>/ts/`. The Go modules are:
 - `pure/go/` — the pure words (`github.com/boru-lang/boru/pure/go`):
   the accessor, arithmetic, array, Boolean, bytes, comparison, error,
   flex, inspect, list, make, map, quote, sort, storage, types, unify,
-  unpack, valof, walk and xml sets, and the Bytes type. A second
+  unpack, valof, walk and xml sets, the macro set a host opts in to,
+  and the Bytes type. A second
   component below lang, beside basic, on the kernel alone
   (`core ← pure ← lang`; ADR-013's amendment). Its words compute from their arguments and change
   nothing (ADR-017), and `make purity-gate` holds it to that.
@@ -41,14 +42,16 @@ alongside as `<component>/ts/`. The Go modules are:
   `basic/go/content`); `native/basic_shim.go` re-exports them so the
   files here keep their historical spellings. `Register` installs the
   language as named sets of words (`langSets`; basic's four, its
-  content set and pure's eighteen among them, `basic.InstallStack` …
+  content set and pure's twenty-two among them — the macro set, which
+  `pure.Register` leaves out, too — `basic.InstallStack` …
   `content.Install`, `pure.InstallAccessor`, `pure.InstallArithmetic`,
   `pure.InstallArray`, `pure.InstallBoolean`, `pure.InstallBytes`,
   `pure.InstallComparison`, `pure.InstallError`, `pure.InstallFlex`,
-  `pure.InstallInspect`, `pure.InstallMake`, `pure.InstallMap`,
-  `pure.InstallSort`, `pure.InstallStorage`,
-  `pure.InstallTypes`, `pure.InstallUnify`, `pure.InstallUnpack`,
-  `pure.InstallValof`, `pure.InstallXml`),
+  `pure.InstallInspect`, `pure.InstallList`, `pure.InstallMacro`,
+  `pure.InstallMake`, `pure.InstallMap`, `pure.InstallQuote`,
+  `pure.InstallSort`, `pure.InstallStorage`, `pure.InstallTypes`,
+  `pure.InstallUnify`, `pure.InstallUnpack`, `pure.InstallValof`,
+  `pure.InstallWalk`, `pure.InstallXml`),
   each once per registry (core's `Install`).
   The order no longer matters: the kernel places each signature where
   it sorts, and the two registrations that need every set first —
@@ -104,8 +107,8 @@ Language-agnostic content stays at the top of each component:
     structural `unpack`, the type words (`refine`, `class`, `is`,
     `as`, `convert`, `behave` and their kin), `inspect` and `canon`,
     the flex and XML words, the storage and accessor words, the array
-    and map words, and the list, quote and walk words live in
-    `pure/go` and arrive as its sets
+    and map words, the list, quote and walk words, and the macro words
+    live in `pure/go` and arrive as its sets
     (`logic_module.go` builds
     nand/nor/iff/xnor with `pure.BooleanConnective`; `pure_shim.go`
     re-exports the Bytes type, the math builders, the sort order and

@@ -27,7 +27,7 @@ import (
 // `{src:…}` Source map) while `opts` is the optional middle one. The first
 // surface argument may instead BE the parser — a fn value (or a word bound
 // to one) carrying the standard prefix — which `parse` calls directly with
-// no kind lookup (the ParseLang-value form; see native_macro.go
+// no kind lookup (the ParseLang-value form; see pure/go/macro.go
 // parseFnExpand).
 //
 // The kind namespace is FIXED: the built-in kinds below are the whole set,

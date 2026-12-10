@@ -23,7 +23,6 @@ var registerDefKeywordForms = basic.RegisterDefKeywordForms
 var (
 	defName             = basic.DefName
 	doEvalList          = basic.DoEvalList
-	checkFnCarrierBind  = basic.CheckFnCarrierBind
 	basicMicronProperty = content.MicronProperty
 )
 

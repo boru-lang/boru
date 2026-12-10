@@ -274,8 +274,10 @@ var pinnedAritySites = map[string]int{
 	// sweep's last cells): recordMacroFnDispatch picks the emit / mini
 	// fn-dispatch native's signature whose arg count is the macro call's
 	// SURFACE operand count — overload selection by the declared
-	// signature, the argument rule, never behaviour by arity.
-	"lang/go/native/native_macro.go": 4,
+	// signature, the argument rule, never behaviour by arity. It moved here
+	// from lang/go/native/native_macro.go with the macro words; no site
+	// changed meaning.
+	"pure/go/macro.go": 4,
 	// 3 -> 2: the return-type inference's site moved to pure/go/sigreturns.go
 	// with inspect, unchanged; no site changed meaning.
 	"lang/go/native/native_help.go": 2,

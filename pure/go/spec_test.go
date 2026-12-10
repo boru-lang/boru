@@ -59,6 +59,7 @@ var specFiles = []string{
 	"lang/spec/higher-order.tsv",
 	"lang/spec/list-words.tsv",
 	"lang/spec/list.tsv",
+	"lang/spec/macro.tsv",
 	"lang/spec/map.tsv",
 	"lang/spec/numeric-cross-product.tsv",
 	"lang/spec/path-modifier.tsv",
@@ -102,7 +103,8 @@ const (
 )
 
 // The sets pass their own spec rows: each row of the corpus files above
-// runs on a registry with these sets and nothing else, and is read as
+// runs on a registry with these sets — Register's and the opt-in ones —
+// and nothing else, and is read as
 // test/specfix reads it — the result stack in canonical form, or an
 // `ERROR:<text>` the error contains.
 //
@@ -124,7 +126,7 @@ const (
 // set has lost the word.
 func TestSpecRows(t *testing.T) {
 	own := map[string]bool{}
-	for _, set := range sets {
+	for _, set := range everySet() {
 		for _, w := range set.words {
 			own[w] = true
 		}
@@ -189,6 +191,11 @@ func runRow(t *testing.T, input string) ([]core.Value, error) {
 	r := newRegistry(t)
 	if err := pure.Register(r); err != nil {
 		t.Fatal(err)
+	}
+	for _, set := range optInSets {
+		if err := set.install(r); err != nil {
+			t.Fatal(err)
+		}
 	}
 	r.SetParseFunc(parser.Parse)
 	r.MarkReady()
@@ -312,7 +319,7 @@ func TestResolvedElsewhere(t *testing.T) {
 // refusal of a name nothing binds is the row's own answer.
 func TestBoundElsewhere(t *testing.T) {
 	own := map[string]bool{}
-	for _, set := range sets {
+	for _, set := range everySet() {
 		for _, w := range set.words {
 			own[w] = true
 		}
