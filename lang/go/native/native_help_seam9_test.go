@@ -8,7 +8,8 @@ import (
 
 // Seam-9 coverage (W9_nativeC) for native_help.go: the dynamic-help hook
 // arms, the makeDynamicEval ParseFunc/parse-error arms, and the
-// inferReturns / FnDefFuncInfo edge arms — driven directly (FS-hermetic).
+// FnDefFuncInfo edge arms — driven directly (FS-hermetic). The inferReturns
+// helpers' own arms are pure's (pure/go/sigreturns_test.go).
 
 func TestW9EnableDynamicHelpHookArms(t *testing.T) {
 	// info == nil arm (17.18,19.4): an unregistered, non-def name.
@@ -96,25 +97,5 @@ func TestW9FnDefForwardEligibleAllStack(t *testing.T) {
 	fn2 := &FnDefInfo{Signatures: []Signature{{BarrierPos: 0}, {BarrierPos: 2}}}
 	if !fnDefForwardEligible(fn2) {
 		t.Fatal("a nonzero-barrier sig must be forward-eligible")
-	}
-}
-
-func TestW9InferReturnsHelpers(t *testing.T) {
-	// inferExact: math-pi / math-e constant words (398.27,399.41).
-	if got := inferExact("math-pi", Signature{}); len(got) != 1 || got[0] != "Scalar/Number/Float" {
-		t.Fatalf("inferExact(math-pi) = %v", got)
-	}
-	if got := inferExact("math-e", Signature{}); len(got) != 1 {
-		t.Fatalf("inferExact(math-e) = %v", got)
-	}
-
-	// inferArithReturns: wrong arity → nil (472.30,474.3).
-	if got := inferArithReturns("add", Signature{}); got != nil {
-		t.Fatalf("inferArithReturns(non-2-arg) = %v, want nil", got)
-	}
-	// inferArithReturns: add with two Scalar args → String (478.55,480.3).
-	scalarSig := Signature{Args: []*Type{TScalar, TScalar}}
-	if got := inferArithReturns("add", scalarSig); len(got) != 1 || got[0] != "Scalar/String" {
-		t.Fatalf("inferArithReturns(add, Scalar Scalar) = %v", got)
 	}
 }

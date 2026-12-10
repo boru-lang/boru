@@ -5,8 +5,8 @@ that compute an answer from their arguments and change nothing outside the
 run. So far, the arithmetic, Boolean, comparison and bytes words,
 `raise` and the Error fields, `sort`, `unify`, the words over function
 values (`valof`, `apply` and their kin), `make`, the structural
-`unpack`, and the type words (`refine`, `class`, `is`, `as`, `convert`,
-`behave` and their kin).
+`unpack`, the type words (`refine`, `class`, `is`, `as`, `convert`,
+`behave` and their kin), `inspect` and `canon`.
 
 ```
 go get github.com/boru-lang/boru/pure/go
@@ -59,7 +59,7 @@ The words come in sets — `InstallArithmetic` (`add`, `sub`, `mul`,
 `BinarySpec`, `unpack`, `unpack-prefix`), `InstallComparison` (`lt`,
 `gt`, `lte`, `gte`, `cmp`, `tcmp`, `eq`, `neq`, `deq`, `between`),
 `InstallError` (`raise`, and `get` and `dot` over an Error value),
-`InstallMake` (`make`), `InstallSort` (`sort`), `InstallTypes`
+`InstallInspect` (`inspect`, `canon`), `InstallMake` (`make`), `InstallSort` (`sort`), `InstallTypes`
 (`refine`, `class`, `enum`, `surface`, `exposes`, `typeof`, `is`, `as`,
 `convert`, `tor`, `tand`, `tnot`, `tany`, `tall`, `teq`, `tis`, `guard`,
 `base`, `pathof`, `behave`), `InstallUnify` (`unify`), `InstallUnpack`
@@ -97,6 +97,15 @@ them.
   canonical text, an equality, a size, a constructor — from a function
   the program writes with basic's `fn`; `convert` turns one scalar into
   another, and a Float into a BigDecimal at the accuracy it asks for.
+- **inspect and canon.** `inspect` describes a word, a value or a type
+  as a map — a word's kind and each signature's argument and return
+  types, a value's type, a type's kind and its fields, alternatives,
+  child, bounds or function shape: the data behind lang's `describe`.
+  `canon` writes a value as the boru source that reads back as it:
+  `canon [1 'x']` is the String `[1 'x']`, and a value nested past the
+  depth bound is refused. A value whose identity is a live container — a
+  store, an array, an object instance, a function — still renders, but
+  its source builds a new one.
 - **make and the content types.** `make` builds a scalar from its text, a
   class or Resource instance, a record or a table, and the flexible
   containers. A Micron (`Pathon`, `Emailon`, a kind a program refines)
@@ -129,9 +138,9 @@ The module is filled by slices: the Boolean and comparison words came
 first, the arithmetic words second, the bytes words and the binary
 frames third, `raise` with the Error fields, `sort`, `unify` and the
 function-value words fourth, `make` and the structural `unpack` fifth,
-and the type words with `behave` sixth. The language's other
-computation words — strings, lists, maps, access, the other sorts —
-are in
+the type words with `behave` sixth, and `inspect` and `canon` seventh.
+The language's other computation words — strings, lists, maps, access,
+the other sorts — are in
 [lang](https://pkg.go.dev/github.com/boru-lang/boru/lang/go) until
 their slices move them here. The module is at major version zero, and a
 release may change its API. It needs Go 1.27 or newer.

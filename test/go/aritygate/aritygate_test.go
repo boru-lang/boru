@@ -258,7 +258,12 @@ var pinnedAritySites = map[string]int{
 
 	// ── Native words and modules reading a user fn's declared shape to
 	//    present it (help text, macro expansion, behaviour install, codecs).
-	"pure/go/behave.go":           8,
+	"pure/go/behave.go": 8,
+	// SigReturnNames' inference names a builtin signature's return types
+	// for help and inspect from its declared shape (two operands of an
+	// arithmetic word, one of a unary math word) — presentation, never
+	// behaviour. It moved here from native_help.go with inspect.
+	"pure/go/sigreturns.go":       1,
 	"lang/go/native/help/help.go": 8,
 	// 5 -> 4 (2026-09-25): the runtime `parse <fn>` dispatch's overload-list
 	// presence test now reads the value's own signature list through a
@@ -271,8 +276,10 @@ var pinnedAritySites = map[string]int{
 	// SURFACE operand count — overload selection by the declared
 	// signature, the argument rule, never behaviour by arity.
 	"lang/go/native/native_macro.go": 4,
-	"lang/go/native/native_help.go":  3,
-	"lang/go/modules/net_codec.go":   1,
+	// 3 -> 2: the return-type inference's site moved to pure/go/sigreturns.go
+	// with inspect, unchanged; no site changed meaning.
+	"lang/go/native/native_help.go": 2,
+	"lang/go/modules/net_codec.go":  1,
 	// A StackForm replays a RECORDED call: its Arity is how many operands
 	// the recorder saw the call take, the argument rule as it ran, never a
 	// function's parameter count. walk.go's structural equality compares

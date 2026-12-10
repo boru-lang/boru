@@ -1,4 +1,4 @@
-package native
+package pure
 
 import (
 	core "github.com/boru-lang/boru/core/go"
@@ -34,18 +34,18 @@ import (
 //
 // The returned value carries Parent `Inspect` but its payload is an
 // OrderedMap so it renders and round-trips like a map. Algorithms
-// (IsRecordType / AsClassType / IsDepScalar / …) live in eng; this
-// file owns the word name and dispatch wiring.
-var inspectNatives = []NativeFunc{
+// (IsRecordType / AsClassType / IsDepScalar / …) live in the kernel
+// (core); this file owns the word name and dispatch wiring.
+var inspectNatives = []core.NativeFunc{
 	{
 		Name: "inspect",
 
-		Signatures: []Signature{
+		Signatures: []core.Signature{
 			// /q captures the upcoming Word as an Atom; the same sig
 			// also matches an explicit Atom on the stack (per
 			// signature.go §1.5 — Atom/q subsumes Atom).
-			{Args: []*Type{TAtom}, QuoteArgs: map[int]bool{0: true}, Impl: Go(inspectAtomHandler), Returns: []*Type{TInspect}, BarrierPos: -1},
-			{Args: []*Type{TAny}, Impl: Go(inspectTypeHandler), Returns: []*Type{TInspect}, BarrierPos: -1},
+			{Args: []*core.Type{core.TAtom}, QuoteArgs: map[int]bool{0: true}, Impl: core.Go(inspectAtomHandler), Returns: []*core.Type{core.TInspect}, BarrierPos: -1},
+			{Args: []*core.Type{core.TAny}, Impl: core.Go(inspectTypeHandler), Returns: []*core.Type{core.TInspect}, BarrierPos: -1},
 		},
 	},
 
@@ -62,33 +62,33 @@ var inspectNatives = []NativeFunc{
 	{
 		Name: "canon",
 
-		Signatures: []Signature{
-			{Args: []*Type{TAny}, Impl: Go(canonHandler), Returns: []*Type{TString}, BarrierPos: -1},
+		Signatures: []core.Signature{
+			{Args: []*core.Type{core.TAny}, Impl: core.Go(canonHandler), Returns: []*core.Type{core.TString}, BarrierPos: -1},
 		},
 	},
 }
 
-func canonHandler(args []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
+func canonHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
 	// The answer is source that reads back as the value, or an error: a
 	// value nested past MaxValueDepth has no source form.
 	src, err := core.CanonValueStrict(args[0])
 	if err != nil {
 		return nil, err
 	}
-	return []Value{NewString(src)}, nil
+	return []core.Value{core.NewString(src)}, nil
 }
 
-func inspectAtomHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func inspectAtomHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	name, _ := args[0].AsConcreteAtom()
 	if tv, ok := r.TopTypeBody(name); ok {
-		return []Value{buildTypeInspection(name, tv)}, nil
+		return []core.Value{buildTypeInspection(name, tv)}, nil
 	}
 	if top, ok := r.Defs.Top(name); ok {
 		// FnDef / Function defs are functions, not types — report
 		// their sig structure via buildInspection instead of treating
 		// the def as a type body.
-		if IsTypeBody(&top) && !top.Parent().Equal(TFunction) {
-			return []Value{buildTypeInspection(name, top)}, nil
+		if core.IsTypeBody(&top) && !top.Parent().Equal(core.TFunction) {
+			return []core.Value{buildTypeInspection(name, top)}, nil
 		}
 	}
 	// Builtin arm of the canonical cascade: any type registered after
@@ -96,36 +96,36 @@ func inspectAtomHandler(args []Value, _ map[string]Value, _ []Value, r *Registry
 	// Date`), exactly like a user type — without this arm it rendered
 	// kind:unknown (NUR059).
 	if t, ok := core.ResolveBuiltinTypeName(name); ok {
-		return []Value{buildTypeInspection(name, NewTypeLiteral(t))}, nil
+		return []core.Value{buildTypeInspection(name, core.NewTypeLiteral(t))}, nil
 	}
-	return []Value{buildInspection(r, name)}, nil
+	return []core.Value{buildInspection(r, name)}, nil
 }
 
-func inspectTypeHandler(args []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
-	return []Value{buildTypeInspection("", args[0])}, nil
+func inspectTypeHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
+	return []core.Value{buildTypeInspection("", args[0])}, nil
 }
 
 // buildInspection constructs a word-inspection map for the named word.
-func buildInspection(r *Registry, name string) Value {
-	result := NewOrderedMap()
-	result.Set("name", NewString(name))
+func buildInspection(r *core.Registry, name string) core.Value {
+	result := core.NewOrderedMap()
+	result.Set("name", core.NewString(name))
 
 	fn := r.Lookup(name)
 	if fn == nil {
 		if r.Defs.Has(name) {
-			result.Set("kind", NewAtom("defined"))
+			result.Set("kind", core.NewAtom("defined"))
 			// A plain `def`-bound value (not a registered word): include
 			// the value itself, e.g. `def f 99; inspect f` → {…value:99…}.
 			if v, ok := r.Defs.Top(name); ok {
-				result.Set("type", NewString(v.Parent().Leaf()))
+				result.Set("type", core.NewString(v.Parent().Leaf()))
 				result.Set("value", v)
 			}
-			result.Set("signatures", NewList(nil))
-			return NewValueRaw(TInspect, MapPayload{M: result})
+			result.Set("signatures", core.NewList(nil))
+			return core.NewValueRaw(core.TInspect, core.MapPayload{M: result})
 		}
-		result.Set("kind", NewAtom("unknown"))
-		result.Set("signatures", NewList(nil))
-		return NewValueRaw(TInspect, MapPayload{M: result})
+		result.Set("kind", core.NewAtom("unknown"))
+		result.Set("signatures", core.NewList(nil))
+		return core.NewValueRaw(core.TInspect, core.MapPayload{M: result})
 	}
 
 	// Every inspection reports a `type`: a word bound to a function is a
@@ -133,7 +133,7 @@ func buildInspection(r *Registry, name string) Value {
 	// type for it to have. Without this the word form was the only
 	// inspection with no `type` key at all, so `inspect f` and
 	// `inspect 2` answered different questions.
-	result.Set("type", NewString(TFunction.Leaf()))
+	result.Set("type", core.NewString(core.TFunction.Leaf()))
 
 	ownSigs := fn.OwnSigs()
 	isDefined := false
@@ -144,170 +144,170 @@ func buildInspection(r *Registry, name string) Value {
 		}
 	}
 	if isDefined {
-		result.Set("kind", NewAtom("defined"))
+		result.Set("kind", core.NewAtom("defined"))
 	} else {
-		result.Set("kind", NewAtom("native"))
+		result.Set("kind", core.NewAtom("native"))
 	}
 
 	// Iterate the full aggregate dispatch table (which, for a boru fn,
 	// includes the synthetic 0-arg fallback rendered as {args:[]}) so the
 	// inspect surface matches the dispatcher's view.
-	var sigMaps []Value
+	var sigMaps []core.Value
 	for _, sig := range fn.Signatures {
-		sm := NewOrderedMap()
+		sm := core.NewOrderedMap()
 
-		var argVals []Value
+		var argVals []core.Value
 		for _, argType := range sig.ArgTypes() {
-			argVals = append(argVals, NewString(argType.Leaf()))
+			argVals = append(argVals, core.NewString(argType.Leaf()))
 		}
 		if argVals == nil {
-			argVals = []Value{}
+			argVals = []core.Value{}
 		}
-		sm.Set("args", NewList(argVals))
+		sm.Set("args", core.NewList(argVals))
 
 		// The RETURN types. Omitting them made `inspect` an incomplete
 		// answer to "what is this function's signature?" — half a
 		// contract, with no way to recover the other half. Shared with
 		// `describe` (SigReturnNames) so the two surfaces agree.
-		retVals := []Value{}
+		retVals := []core.Value{}
 		for _, retName := range SigReturnNames(name, sig) {
-			retVals = append(retVals, NewString(retName))
+			retVals = append(retVals, core.NewString(retName))
 		}
-		sm.Set("returns", NewList(retVals))
+		sm.Set("returns", core.NewList(retVals))
 
-		sigMaps = append(sigMaps, NewMap(sm))
+		sigMaps = append(sigMaps, core.NewMap(sm))
 	}
 	if sigMaps == nil { //covergate:allow native handler defensive error-propagation / same-assertion guard (§native)
-		sigMaps = []Value{}
+		sigMaps = []core.Value{}
 	}
-	result.Set("signatures", NewList(sigMaps))
+	result.Set("signatures", core.NewList(sigMaps))
 
-	return NewValueRaw(TInspect, MapPayload{M: result})
+	return core.NewValueRaw(core.TInspect, core.MapPayload{M: result})
 }
 
 // buildTypeInspection constructs a type-inspection map for a type value.
-func buildTypeInspection(name string, tv Value) Value {
-	result := NewOrderedMap()
+func buildTypeInspection(name string, tv core.Value) core.Value {
+	result := core.NewOrderedMap()
 
 	if name != "" {
-		result.Set("name", NewString(name))
+		result.Set("name", core.NewString(name))
 	}
 
 	// A TYPE value (a bare type literal, or a structural type body) has
 	// type-of `*Type`; its underlying structure leaf goes to `struct`.
 	// A concrete value reports its own Parent leaf as `type` and has no
 	// `struct`.
-	if IsBareTypeNode(&tv) || IsTypeBody(&tv) || IsRecordShape(tv) {
-		result.Set("type", NewString("Type"))
-		result.Set("struct", NewString(TypeNameOf(tv)))
+	if core.IsBareTypeNode(&tv) || core.IsTypeBody(&tv) || core.IsRecordShape(tv) {
+		result.Set("type", core.NewString("Type"))
+		result.Set("struct", core.NewString(core.TypeNameOf(tv)))
 	} else {
-		result.Set("type", NewString(tv.Parent().Leaf()))
+		result.Set("type", core.NewString(tv.Parent().Leaf()))
 	}
 
 	switch {
-	case IsRecordType(tv):
-		result.Set("kind", NewAtom("record"))
-		rt, _ := AsRecordType(tv)
-		fields := NewOrderedMap()
+	case core.IsRecordType(tv):
+		result.Set("kind", core.NewAtom("record"))
+		rt, _ := core.AsRecordType(tv)
+		fields := core.NewOrderedMap()
 		for _, k := range rt.Fields.Keys() {
 			v, _ := rt.Fields.Get(k)
-			fields.Set(k, NewString(TypeNameOf(v)))
+			fields.Set(k, core.NewString(core.TypeNameOf(v)))
 		}
-		result.Set("fields", NewMap(fields))
+		result.Set("fields", core.NewMap(fields))
 
-	case IsRecordShape(tv):
-		result.Set("kind", NewAtom("record"))
-		m, _ := AsMap(tv)
-		fields := NewOrderedMap()
+	case core.IsRecordShape(tv):
+		result.Set("kind", core.NewAtom("record"))
+		m, _ := core.AsMap(tv)
+		fields := core.NewOrderedMap()
 		for _, k := range m.Keys() {
 			v, _ := m.Get(k)
-			fields.Set(k, NewString(TypeNameOf(v)))
+			fields.Set(k, core.NewString(core.TypeNameOf(v)))
 		}
-		result.Set("fields", NewMap(fields))
+		result.Set("fields", core.NewMap(fields))
 
-	case IsClassType(&tv):
-		result.Set("kind", NewAtom("object"))
-		oi, _ := AsClassType(tv)
+	case core.IsClassType(&tv):
+		result.Set("kind", core.NewAtom("object"))
+		oi, _ := core.AsClassType(tv)
 		if oi.Parent != nil {
-			result.Set("parent", NewString(oi.Parent.Name))
+			result.Set("parent", core.NewString(oi.Parent.Name))
 		}
 		af := oi.AllFields()
-		fields := NewOrderedMap()
+		fields := core.NewOrderedMap()
 		for _, k := range af.Keys() {
 			v, _ := af.Get(k)
-			fields.Set(k, NewString(TypeNameOf(v)))
+			fields.Set(k, core.NewString(core.TypeNameOf(v)))
 		}
-		result.Set("fields", NewMap(fields))
+		result.Set("fields", core.NewMap(fields))
 
-	case IsTableType(tv):
-		result.Set("kind", NewAtom("table"))
-		tt, _ := AsTableType(tv)
-		fields := NewOrderedMap()
+	case core.IsTableType(tv):
+		result.Set("kind", core.NewAtom("table"))
+		tt, _ := core.AsTableType(tv)
+		fields := core.NewOrderedMap()
 		for _, k := range tt.Record.Fields.Keys() {
 			v, _ := tt.Record.Fields.Get(k)
-			fields.Set(k, NewString(TypeNameOf(v)))
+			fields.Set(k, core.NewString(core.TypeNameOf(v)))
 		}
-		result.Set("fields", NewMap(fields))
+		result.Set("fields", core.NewMap(fields))
 
-	case IsDisjunct(&tv):
-		result.Set("kind", NewAtom("disjunct"))
-		di, _ := AsDisjunct(tv)
-		alts := make([]Value, len(di.Alternatives))
+	case core.IsDisjunct(&tv):
+		result.Set("kind", core.NewAtom("disjunct"))
+		di, _ := core.AsDisjunct(tv)
+		alts := make([]core.Value, len(di.Alternatives))
 		for i, alt := range di.Alternatives {
-			alts[i] = NewString(TypePathOf(alt))
+			alts[i] = core.NewString(core.TypePathOf(alt))
 		}
-		result.Set("alternatives", NewList(alts))
+		result.Set("alternatives", core.NewList(alts))
 
-	case IsTypedList(&tv):
-		result.Set("kind", NewAtom("typed_list"))
-		ci, _ := AsChildType(tv)
-		result.Set("child", NewString(TypePathOf(ci.Child)))
+	case core.IsTypedList(&tv):
+		result.Set("kind", core.NewAtom("typed_list"))
+		ci, _ := core.AsChildType(tv)
+		result.Set("child", core.NewString(core.TypePathOf(ci.Child)))
 
-	case IsTypedMap(&tv):
-		result.Set("kind", NewAtom("typed_map"))
-		ci, _ := AsChildType(tv)
-		result.Set("child", NewString(TypePathOf(ci.Child)))
+	case core.IsTypedMap(&tv):
+		result.Set("kind", core.NewAtom("typed_map"))
+		ci, _ := core.AsChildType(tv)
+		result.Set("child", core.NewString(core.TypePathOf(ci.Child)))
 
-	case ValueType(tv).Equal(TFnUndef):
-		result.Set("kind", NewAtom("function_shape"))
-		uInfo, _ := tv.Data().(FnUndefInfo)
-		sigs := make([]Value, 0, len(uInfo.Sigs))
+	case core.ValueType(tv).Equal(core.TFnUndef):
+		result.Set("kind", core.NewAtom("function_shape"))
+		uInfo, _ := tv.Data().(core.FnUndefInfo)
+		sigs := make([]core.Value, 0, len(uInfo.Sigs))
 		for _, spec := range uInfo.Sigs {
-			sig := NewOrderedMap()
-			params := make([]Value, len(spec.Params))
+			sig := core.NewOrderedMap()
+			params := make([]core.Value, len(spec.Params))
 			for i, p := range spec.Params {
-				params[i] = NewString(p.Type.Leaf())
+				params[i] = core.NewString(p.Type.Leaf())
 			}
-			sig.Set("params", NewList(params))
-			rets := make([]Value, len(spec.Returns))
+			sig.Set("params", core.NewList(params))
+			rets := make([]core.Value, len(spec.Returns))
 			for i, ret := range spec.Returns {
-				rets[i] = NewString(ret.Leaf())
+				rets[i] = core.NewString(ret.Leaf())
 			}
-			sig.Set("returns", NewList(rets))
-			sigs = append(sigs, NewMap(sig))
+			sig.Set("returns", core.NewList(rets))
+			sigs = append(sigs, core.NewMap(sig))
 		}
-		result.Set("signatures", NewList(sigs))
+		result.Set("signatures", core.NewList(sigs))
 
 	case tv.IsDepScalar():
-		result.Set("kind", NewAtom("dependent_scalar"))
+		result.Set("kind", core.NewAtom("dependent_scalar"))
 		info, _ := tv.AsDepScalar()
-		result.Set("leaf", NewString(tv.Parent().Name()))
+		result.Set("leaf", core.NewString(tv.Parent().Name()))
 		if info.Lo != nil {
-			lo := NewOrderedMap()
-			lo.Set("kind", NewString(BoundToKind(info.Lo, true).String()))
+			lo := core.NewOrderedMap()
+			lo.Set("kind", core.NewString(core.BoundToKind(info.Lo, true).String()))
 			lo.Set("value", info.Lo.Value)
-			result.Set("lo", NewMap(lo))
+			result.Set("lo", core.NewMap(lo))
 		}
 		if info.Hi != nil {
-			hi := NewOrderedMap()
-			hi.Set("kind", NewString(BoundToKind(info.Hi, false).String()))
+			hi := core.NewOrderedMap()
+			hi.Set("kind", core.NewString(core.BoundToKind(info.Hi, false).String()))
 			hi.Set("value", info.Hi.Value)
-			result.Set("hi", NewMap(hi))
+			result.Set("hi", core.NewMap(hi))
 		}
 
 	default:
-		result.Set("kind", NewAtom("literal"))
+		result.Set("kind", core.NewAtom("literal"))
 	}
 
-	return NewValueRaw(TInspect, MapPayload{M: result})
+	return core.NewValueRaw(core.TInspect, core.MapPayload{M: result})
 }

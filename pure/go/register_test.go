@@ -28,6 +28,8 @@ var sets = []struct {
 		[]string{"between", "cmp", "deq", "eq", "gt", "gte", "lt", "lte", "neq", "tcmp"}},
 	{"pure/error", pure.InstallError,
 		[]string{"dot", "get", "raise"}},
+	{"pure/inspect", pure.InstallInspect,
+		[]string{"canon", "inspect"}},
 	{"pure/make", pure.InstallMake,
 		[]string{"make"}},
 	{"pure/sort", pure.InstallSort,

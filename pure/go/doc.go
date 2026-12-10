@@ -33,6 +33,11 @@
 //     the language's `do [body] error [handler]` catches, and get and dot
 //     over an Error value's fields (its code, its message, and the keys a
 //     raise's spec map carried);
+//   - [InstallInspect]: inspect, which answers a map describing a word
+//     (its kind and signatures), a value or a type (its kind and, by
+//     kind, its fields, alternatives, child, bounds or function shape),
+//     and canon, which writes a value as the boru source that reads back
+//     as it;
 //   - [InstallMake]: make, which builds a value of a type from data — a
 //     scalar from its text, an instance of a class or a Resource, a record
 //     or a table from a map, a FlexMap or FlexList copied from a node and a
@@ -77,7 +82,8 @@
 //
 // The package is filled by slices: so far the Boolean, comparison,
 // arithmetic and bytes words, raise and the Error fields, sort, unify, the
-// function-value words, make, the structural unpack and the type words.
+// function-value words, make, the structural unpack, the type words,
+// inspect and canon.
 // The other words that compute — strings, lists, maps, access, and the
 // other sorts — are in the whole language,
 // github.com/boru-lang/boru/lang/go, until their slices move them here.
