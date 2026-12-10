@@ -169,7 +169,11 @@ tests, and `lang`'s `langSets` lists the new set where the old one was.
   is passed over too; so are `get` and `dot`, whose Error signatures
   are the error set's, outside `error.tsv`. A row refused because a
   word it names (`usurp if`) or a sugar it uses has no binding here
-  reaches elsewhere too.
+  reaches elsewhere too. A row refused for a word the whole language
+  binds — lang's signature table (`fnmodel_equivalence.golden`) names
+  them — is passed over even when its expected error matches the
+  refusal by accident (`def answer 42  nope/v` expects nope's
+  `undefined_word`; here def's is raised).
 - Tests that read outside the module ask for the path through
   `fromRepo` (`fromrepo_test.go`), so they skip in a module cache.
 - The coverage gate (ADR-008) measures this module through the merged
