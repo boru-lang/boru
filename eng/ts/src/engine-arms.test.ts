@@ -31,8 +31,10 @@ describe('engine syntax guards', () => {
   it('an unmatched close paren refuses', () => {
     assert.match(runErr(') 1'), /unmatched '\)'/)
   })
-  it('an unmatched open paren refuses', () => {
-    assert.match(runErr('(1 2'), /unmatched opening parenthesis/)
+  it('an open paren the source never closes is refused as unfinished', () => {
+    // The parser refuses it (NUR530) before the engine runs; the engine's
+    // own refusal of a programmatic one is below.
+    assert.match(runErr('(1 2'), /\[boru\/unfinished_input\]: this `\(` is never closed/)
   })
 })
 
@@ -72,7 +74,9 @@ describe('omitted optional params take base values (pinned to Go)', () => {
     // The base list rides the binding quote like any list arg.
     assert.equal(run('def f fn [[l:List ?] [Any] [l]] f'), '(quote [])')
     assert.equal(run('def f fn [[m:Map ?] [Any] [m]] f'), '{}')
-    assert.equal(run('def f fn [[a:Atom ?] [Any] [a]] f'), '/q')
+    // The atom of no name: its canon is the call that makes it, as a bare
+    // `/q` modifies nothing (core/spec/canon.tsv, NUR531).
+    assert.equal(run('def f fn [[a:Atom ?] [Any] [a]] f'), "(make Atom '')")
   })
 })
 

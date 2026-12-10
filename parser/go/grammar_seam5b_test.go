@@ -345,22 +345,12 @@ func TestS5bEIelemUndefinedNode(t *testing.T) {
 func TestS5bEAngleActionsNilParent(t *testing.T) {
 	j, _ := s5beGrammar()
 	bc := s5beActions(j, "angle", "bc")
-	ac := s5beActions(j, "angle", "ac")
-	if len(bc) == 0 || len(ac) == 0 {
+	if len(bc) == 0 {
 		t.Fatal("angle actions not registered")
 	}
 	// BC with a nil parent: inert.
 	bc[0](&jsonic.Rule{}, nil)
 	bc[0](&jsonic.Rule{Parent: jsonic.NoRule}, nil)
-	// AC on an unclosed group with a nil parent: inert.
-	ac[0](&jsonic.Rule{U: map[string]any{}}, nil)
-	ac[0](&jsonic.Rule{U: map[string]any{}, Parent: jsonic.NoRule}, nil)
-	// AC on a closed group returns before touching the node.
-	closed := &jsonic.Rule{U: map[string]any{"closed": true}, Node: "keep"}
-	ac[0](closed, nil)
-	if closed.Node != "keep" {
-		t.Errorf("closed angle AC must not rewrite the node, got %#v", closed.Node)
-	}
 }
 
 // --- parse.go conversions -------------------------------------------------------

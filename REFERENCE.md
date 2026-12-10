@@ -242,7 +242,7 @@ Rounding names: `half-even` (default), `half-up`, `half-down`, `down`,
 | `{:Type}` | Typed map (every value must match `Type`) |
 
 Commas are optional inside list and map literals — `[1 2 3]` and
-`[1, 2, 3]` are equivalent. Two things to know:
+`[1, 2, 3]` are equivalent. Three things to know:
 
 * An **empty element** — a leading or repeated comma (`[,1]`, `[1,,2]`)
   — is a **syntax error** (`[boru/syntax_error]`), not a fabricated
@@ -250,6 +250,11 @@ Commas are optional inside list and map literals — `[1 2 3]` and
   empty value. (A trailing comma, `[1,]`, is fine.)
 * A **duplicate key** in a map literal is accepted silently and the
   last value wins: `{a: 1, a: 2}` returns `{a:2}`.
+* A list or map the source **never closes** (`[1 2`, `{a: 1`) is
+  refused (`[boru/unfinished_input]`), pointing at its opening bracket —
+  the parser does not close it for you. The same holds for every
+  structure that has a close: a group, a string, a template and its
+  `${…}` hole, a block comment, a type argument list, an XML literal.
 
 ### Comments
 
@@ -261,8 +266,8 @@ Commas are optional inside list and map literals — `[1 2 3]` and
 
 There is no `## text ##` block form — a `##` opens an ordinary `#`
 line comment (the rest of the line is ignored; a second `##` closes
-nothing). An unterminated `/*` is a parse error
-(`[boru/unterminated_comment]`).
+nothing). An unterminated `/*` is refused: the source ends inside it
+(`[boru/unfinished_input]`).
 
 ### Grouping
 
@@ -272,6 +277,10 @@ collection:
 ```
 mul 2 (add 3 4)               # returns 14
 ```
+
+A group may end with a comma, as a list may — `(1,)` is `(1)` — and a
+group the source never closes, `(add 3 4`, is refused
+(`[boru/unfinished_input]`).
 
 **A paren places its result; it never calls it.** Grouping is not a use
 site (ADR-011: *calling is an act of the use site*), so when a group
@@ -311,6 +320,9 @@ A malformed `\x` / `\u` escape is a syntax error in every form, naming the
 escape (`invalid ascii escape: \xZZ`). In a template, use `\$` for a
 literal `${`. An empty hole (`${}`, `${ }`) holds no expression and
 contributes nothing: `` `x${}y` `` is the string `'xy'`.
+A quoted string cannot hold a raw line break (write `\n`); a backtick
+template can. A string the source never closes is refused
+(`[boru/unfinished_input]`).
 
 ### Word modifiers
 
@@ -3117,6 +3129,8 @@ reads `e.code`, `e.message`, and any payload keys (`e.got`), and
 
 | Code | Meaning |
 |------|---------|
+| `syntax_error` | The parser refused the source: a token nothing valid can be, a closer that closes nothing open, a malformed literal. Nothing runs. |
+| `unfinished_input` | The source ends inside a structure it opened — a list, map or group, a string, a template string or its `${…}` hole, a comment, a type argument list, an XML literal — and never closed. Nothing runs. It points where the innermost open structure opened. A prompt reads it as the cue to read another line and parse the lines together (`parser.IsUnfinished` in Go); from a file, it means the file was cut short. |
 | `undefined_word` | A bare name was used outside a quoted slot. |
 | `user_error` | Default code for `raise "message"`. |
 | `def_error` | `def`'s value expression produced no value to bind. |

@@ -1,7 +1,9 @@
 // The boru TS parser — the jsonic-based twin of parser/go, built on
 // @tabnas/parser + @tabnas/jsonic (the same two-layer engine/grammar
 // system as the Go port, same version family). Its primary entry is
-// parse(src) → Value[] (throwing BoruError on syntax errors).
+// parse(src) → Value[] (throwing BoruError on syntax errors), and
+// isUnfinished(e) tells the refusal of a source that ends inside an open
+// structure — a prompt's cue to read another line — from any other.
 //
 // Both ports implement the same language contract. Go is the historical
 // reference by convention, while the shared independent oracles adjudicate
@@ -11,6 +13,7 @@
 // identically: the parser is type-name-opaque and emits structural sugar
 // markers — it never invents a word name.
 export { convertParsedNumber, parse } from './convert.ts'
+export { isUnfinished } from './unfinished.ts'
 export {
   lexTokens,
   parseConfig,

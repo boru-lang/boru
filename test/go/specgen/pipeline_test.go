@@ -47,8 +47,11 @@ func TestClassifyFrontierKnownInputs(t *testing.T) {
 		wantClass  frontierClass
 		wantDetail string // substring of the detail
 	}{
-		// Unparseable → check stage, with the parser's error code.
-		{"'unterminated", classCheck, "syntax_error"},
+		// Unparseable → check stage, with the parser's error code: a
+		// source that ends inside a structure is unfinished (NUR530), a
+		// malformed one is a syntax error.
+		{"'unterminated", classCheck, "unfinished_input"},
+		{"1 }", classCheck, "syntax_error"},
 		// An error-severity diagnostic → check stage, with the stable
 		// diagnostic code as the detail.
 		{"frobnicate", classCheck, "undefined_word"},

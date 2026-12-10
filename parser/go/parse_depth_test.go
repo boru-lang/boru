@@ -205,8 +205,8 @@ func TestXmlHoleNestingRefusalKeepsItsCode(t *testing.T) {
 		if !errors.As(err, &be) || be.Code != "evaluation_limit" {
 			t.Fatalf("%d bytes: %v, want an evaluation_limit error", len(src), err)
 		}
-		if !strings.HasPrefix(err.Error(), "xml: in ${...}: ") {
-			t.Errorf("%d bytes: %q, want the hole's prefix", len(src), err)
+		if !strings.HasPrefix(be.Detail, "xml: in ${...}: ") {
+			t.Errorf("%d bytes: %q, want the hole's prefix", len(src), be.Detail)
 		}
 	}
 	// Past the bound at the literal's own level, the refusal names what

@@ -279,8 +279,11 @@ consume past the closing marker. In data contexts, a parenthesized expression is
 stored as a parenthesized expression node and evaluated when its containing value
 auto-evaluates.
 
-Unmatched opening parentheses are syntax errors. Unmatched closing parentheses
-are syntax errors or runtime syntax errors, depending on when they are detected.
+An opening parenthesis the source never closes is an error, as is any other
+structure the source opens and never closes (a list, a map, a string, a
+template, a block comment): the source ends inside it, and the error says so
+(unfinished input). Unmatched closing parentheses are syntax errors or runtime
+syntax errors, depending on when they are detected.
 
 ## 4. Abstract Syntax
 
@@ -567,7 +570,8 @@ pre-call stack prefix.
 A conforming implementation MUST diagnose the following as errors no later than
 the point at which the relevant construct is parsed, checked, or dispatched:
 
-- unmatched opening or closing parenthesis;
+- unmatched opening or closing parenthesis, and any other structure the source
+  opens and never closes;
 - illegal map-key modifier on explicit bare keys;
 - malformed function signatures or output signatures;
 - unresolved type names in type/signature context;

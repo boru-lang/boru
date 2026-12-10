@@ -66,10 +66,13 @@ func (mr *MetaRegistry) Names() []string {
 }
 
 // ParseAndRun checks if a line is a meta command (starts with /) and
-// executes it. Returns true if the line was handled as a meta command.
+// executes it. Returns true if the line was handled as a meta command. A
+// line that starts with a comment (`//` or `/*`) is program text, not a
+// command: a block comment opened at the start of a line can then go on
+// at the continuation prompt.
 func (mr *MetaRegistry) ParseAndRun(line string, ctx *MetaContext) (bool, error) {
 	line = strings.TrimSpace(line)
-	if !strings.HasPrefix(line, "/") {
+	if !strings.HasPrefix(line, "/") || isCommentStart(line) {
 		return false, nil
 	}
 
@@ -96,6 +99,13 @@ func (mr *MetaRegistry) ParseAndRun(line string, ctx *MetaContext) (bool, error)
 	ctx.RawArgs = argStr
 
 	return true, cmd.Handler(args, ctx)
+}
+
+// isCommentStart reports whether a line starts with one of boru's comment
+// openers that begin with a slash: `//` (to the end of the line) or `/*`
+// (to its `*/`).
+func isCommentStart(line string) bool {
+	return strings.HasPrefix(line, "//") || strings.HasPrefix(line, "/*")
 }
 
 // splitCommand splits "name arg1 arg2" into ("name", "arg1 arg2").

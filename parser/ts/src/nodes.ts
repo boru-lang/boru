@@ -11,7 +11,7 @@
 // info marker, array, plain object, number, boolean, null), or a
 // primitive produced by a custom matcher.
 
-import type { Value } from '@boru-lang/core'
+import type { BoruError, Value } from '@boru-lang/core'
 import type { XmlTmpl } from '@boru-lang/core'
 
 /** 1-based source position; 0 row = unknown. Mirrors eng.SrcPos. */
@@ -88,14 +88,6 @@ export class ParenGroup {
   }
 }
 
-/** A paren group auto-closed at EOF (no matching `)`). */
-export class UnclosedParen {
-  items: unknown[]
-  constructor(items: unknown[]) {
-    this.items = items
-  }
-}
-
 /**
  * A generics angle-bracket group: `Box<Integer>` folds the receiver
  * name and the collected items into one node. Converts to ONE
@@ -107,14 +99,6 @@ export class AngleGroup {
   constructor(name: string, items: unknown[]) {
     this.name = name
     this.items = items
-  }
-}
-
-/** An angle group auto-closed at EOF (no matching `>`). */
-export class UnclosedAngle {
-  name: string
-  constructor(name: string) {
-    this.name = name
   }
 }
 
@@ -182,15 +166,16 @@ export class ArrowTag {}
 /**
  * A finished embedded XML literal (or the reason it failed to build),
  * carried on the #XML token from the xml matcher. Mirrors Go
- * xmlElemVal — the build failure rides in `err` so the converter can
- * surface a clean error rather than a generic jsonic parse failure.
+ * xmlElemVal — the build failure rides in `err`, a refusal positioned
+ * where the literal went wrong, so the converter can surface it rather
+ * than a generic jsonic parse failure.
  */
 export class XmlElemVal {
   v: Value | undefined
-  err: string | undefined
+  err: BoruError | undefined
   /** The unresolved template when the literal carries ${…} holes. */
   tmpl?: XmlTmpl
-  constructor(v: Value | undefined, err: string | undefined, tmpl?: XmlTmpl) {
+  constructor(v: Value | undefined, err: BoruError | undefined, tmpl?: XmlTmpl) {
     this.v = v
     this.err = err
     this.tmpl = tmpl

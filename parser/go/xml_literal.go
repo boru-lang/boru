@@ -1,8 +1,10 @@
 package parser
 
 import (
-	"fmt"
+	"errors"
+	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	core "github.com/boru-lang/boru/core/go"
 	jsonic "github.com/tabnas/jsonic/go"
@@ -53,12 +55,22 @@ func setupXmlGrammar(j *jsonic.Jsonic, t parserTokens) {
 	})
 }
 
+// xmlFaults is where an XML literal's matcher records its refusal in the
+// parse it runs in. A refused literal takes the rest of the source into its
+// token (setupXmlMatcher), so a parse refuses one literal at most, and a
+// grammar that then refuses the source — a list around the literal never
+// closed, as the grammar sees it — refuses it for the literal's doing; the
+// parse reports the literal's own refusal instead (boruParser.parse).
+type xmlFaults struct{ err error }
+
 // setupXmlMatcher registers the lex matcher that, when armed by the xml
 // rule's BO (rule.K["boru_xml"]), scans the whole balanced element that
 // follows the already-consumed `<` and emits one #XML token carrying the
 // built Node/Xml value. It runs ONLY when armed, so it never touches the
-// generics `<` (which is lexed outside the xml rule) or any other `<`.
-func setupXmlMatcher(j *jsonic.Jsonic, t parserTokens) {
+// generics `<` (which is lexed outside the xml rule) or any other `<`. It
+// answers where the matcher records the literal it refuses.
+func setupXmlMatcher(j *jsonic.Jsonic, t parserTokens) *xmlFaults {
+	faults := &xmlFaults{}
 	addMatcher(j, "xml_literal", 1000003, func(lex *jsonic.Lex, rule *jsonic.Rule) *jsonic.Token {
 		if rule == nil {
 			return nil
@@ -82,6 +94,10 @@ func setupXmlMatcher(j *jsonic.Jsonic, t parserTokens) {
 			// No progress (`<` at end of source): decline and let normal
 			// lexing report the unexpected character.
 			return nil
+		}
+		if err != nil {
+			err = xmlRefusal(s, err)
+			faults.err = err
 		}
 		// No interpolation anywhere → freeze to a constant Node/Xml (the
 		// Increment-1 path). Otherwise emit the skeleton; the engine
@@ -111,6 +127,59 @@ func setupXmlMatcher(j *jsonic.Jsonic, t parserTokens) {
 		cursor.SI = end
 		return tkn
 	})
+	return faults
+}
+
+// xmlFault is a refusal of an XML literal's scan: msg at byte offset at of
+// the source the scan walks, where the text src stands. unfinished marks a
+// scan that ran out of source inside the literal — an element, a tag, an
+// attribute's value, a comment or a `${…}` hole never closed — which is
+// unfinished input, not a syntax error (NUR530). The matcher turns it into
+// a *core.BoruError at that offset (xmlRefusal).
+type xmlFault struct {
+	at         int
+	src        string
+	msg        string
+	unfinished bool
+}
+
+func (f *xmlFault) Error() string { return f.msg }
+
+// xmlRefusal is the *core.BoruError an XML literal's scan refuses s with:
+// an xmlFault at its row and column — an unfinished_input refusal where the
+// scan ran out of source, a syntax_error otherwise. Any other error is a
+// *core.BoruError already (the nesting bound's, a hole program's) and stays
+// as it is.
+func xmlRefusal(s string, err error) error {
+	var f *xmlFault
+	if !errors.As(err, &f) {
+		return err
+	}
+	row, col := srcPosAt(s, f.at)
+	pos := core.SrcPos{Row: row, Col: col, Src: f.src}
+	if f.unfinished {
+		return withNoteHelp(core.MakeBoruErrorAt("unfinished_input", f.msg, f.src, s, "", pos),
+			"the source ends inside the XML literal", "")
+	}
+	return core.MakeBoruErrorAt("syntax_error", f.msg, f.src, s, "", pos)
+}
+
+// holeRefusal is the refusal of the program in an XML literal's `${…}` hole
+// that opens at byte offset at of s: the program's own refusal — its code,
+// its detail after where it stands — at the hole. The hole closes, and the
+// source goes on after it, so a program the source would end inside is
+// malformed here, not unfinished: its `unfinished_input` is a syntax_error
+// at the hole.
+func holeRefusal(s string, at int, err error) error {
+	be := &core.BoruError{Code: "syntax_error", Detail: err.Error()}
+	errors.As(err, &be)
+	code := be.Code
+	if code == "unfinished_input" {
+		code = "syntax_error"
+	}
+	row, col := srcPosAt(s, at)
+	return core.MakeBoruErrorAt(code, "xml: in ${...}: "+be.Detail, "${", s, "",
+		core.SrcPos{Row: row, Col: col, Src: "${"})
 }
 
 // xmlNestingWhat names what nests too deeply when an XML literal's scan
@@ -161,8 +230,9 @@ func isXmlSpace(c byte) bool {
 // programs among it.
 func buildXmlTmpl(s string, i, depth int, deep *int) (*core.XmlTmpl, int, error) {
 	n := len(s)
+	open := max(i-1, 0) // the element's `<` (a matcher driven at the source's start has none)
 	if i >= n || !isXmlNameStart(s[i]) {
-		return nil, i, fmt.Errorf("xml: expected a tag name after '<'")
+		return nil, i, &xmlFault{at: open, src: "<", msg: "xml: expected a tag name after '<'", unfinished: i >= n}
 	}
 	if depth > maxParseNestingDepth {
 		return nil, n, nestingRefusal(s, xmlNestingWhat)
@@ -173,6 +243,7 @@ func buildXmlTmpl(s string, i, depth int, deep *int) (*core.XmlTmpl, int, error)
 		i++
 	}
 	t := &core.XmlTmpl{Tag: s[nameStart:i]}
+	opener := s[open:i]
 	seenAttr := map[string]bool{}
 
 	// Opening-tag attributes, up to `>` or `/>`.
@@ -181,20 +252,21 @@ func buildXmlTmpl(s string, i, depth int, deep *int) (*core.XmlTmpl, int, error)
 			i++
 		}
 		if i >= n {
-			return nil, n, fmt.Errorf("xml: unterminated opening tag <%s>", t.Tag)
+			return nil, n, &xmlFault{at: open, src: opener, msg: "xml: unterminated opening tag <" + t.Tag + ">", unfinished: true}
 		}
 		if s[i] == '/' {
 			if i+1 < n && s[i+1] == '>' {
 				return t, i + 2, nil
 			}
-			return nil, i + 1, fmt.Errorf("xml: expected '/>' to close <%s>", t.Tag)
+			return nil, i + 1, &xmlFault{at: i, src: "/", msg: "xml: expected '/>' to close <" + t.Tag + ">", unfinished: i+1 >= n}
 		}
 		if s[i] == '>' {
 			i++
 			break
 		}
 		if !isXmlNameStart(s[i]) {
-			return nil, i + 1, fmt.Errorf("xml: invalid attribute name in <%s>", t.Tag)
+			_, w := utf8.DecodeRuneInString(s[i:])
+			return nil, i + 1, &xmlFault{at: i, src: s[i : i+w], msg: "xml: invalid attribute name in <" + t.Tag + ">"}
 		}
 		anStart := i
 		for i < n && isXmlNameChar(s[i]) {
@@ -202,7 +274,7 @@ func buildXmlTmpl(s string, i, depth int, deep *int) (*core.XmlTmpl, int, error)
 		}
 		aname := s[anStart:i]
 		if seenAttr[aname] {
-			return nil, i, fmt.Errorf("xml: duplicate attribute %q in <%s>", aname, t.Tag)
+			return nil, i, &xmlFault{at: anStart, src: aname, msg: "xml: duplicate attribute " + strconv.Quote(aname) + " in <" + t.Tag + ">"}
 		}
 		seenAttr[aname] = true
 		for i < n && isXmlSpace(s[i]) {
@@ -231,7 +303,8 @@ func buildXmlTmpl(s string, i, depth int, deep *int) (*core.XmlTmpl, int, error)
 				parts = vparts
 				i = end
 			} else {
-				return nil, i, fmt.Errorf("xml: attribute %q in <%s> must have a quoted value", aname, t.Tag)
+				return nil, i, &xmlFault{at: anStart, src: aname,
+					msg: "xml: attribute " + strconv.Quote(aname) + " in <" + t.Tag + "> must have a quoted value", unfinished: i >= n}
 			}
 		}
 		t.Attr = append(t.Attr, core.XmlAttrTmpl{Name: aname, Parts: parts})
@@ -247,7 +320,7 @@ func buildXmlTmpl(s string, i, depth int, deep *int) (*core.XmlTmpl, int, error)
 	}
 	for {
 		if i >= n {
-			return nil, n, fmt.Errorf("xml: unterminated element <%s>", t.Tag)
+			return nil, n, &xmlFault{at: open, src: opener, msg: "xml: unterminated element <" + t.Tag + ">", unfinished: true}
 		}
 		// ${expr} interpolation hole in content (child position).
 		if s[i] == '$' && i+1 < n && s[i+1] == '{' {
@@ -285,21 +358,22 @@ func buildXmlTmpl(s string, i, depth int, deep *int) (*core.XmlTmpl, int, error)
 				if stop > n {
 					stop = n
 				}
-				return nil, stop, fmt.Errorf("xml: malformed closing tag for <%s>", t.Tag)
+				return nil, stop, &xmlFault{at: i, src: "</", msg: "xml: malformed closing tag for <" + t.Tag + ">", unfinished: j >= n}
 			}
 			if cname != t.Tag {
-				return nil, j + 1, fmt.Errorf("xml: mismatched closing tag </%s> for <%s>", cname, t.Tag)
+				return nil, j + 1, &xmlFault{at: i, src: s[i : j+1], msg: "xml: mismatched closing tag </" + cname + "> for <" + t.Tag + ">"}
 			}
 			return t, j + 1, nil
 		}
-		if i+3 < n && s[i+1] == '!' && s[i+2] == '-' && s[i+3] == '-' {
+		if rest := s[i:]; strings.HasPrefix(rest, "<!--") || (len(rest) > 1 && strings.HasPrefix("<!--", rest)) {
+			// A comment — or the source ends partway through its `<!--`.
 			flush()
 			k := i + 4
 			for k+2 < n && !(s[k] == '-' && s[k+1] == '-' && s[k+2] == '>') {
 				k++
 			}
 			if k+2 >= n {
-				return nil, n, fmt.Errorf("xml: unterminated comment in <%s>", t.Tag)
+				return nil, n, &xmlFault{at: i, src: "<!--", msg: "xml: unterminated comment in <" + t.Tag + ">", unfinished: true}
 			}
 			i = k + 3
 			continue
@@ -322,6 +396,7 @@ func buildXmlTmpl(s string, i, depth int, deep *int) (*core.XmlTmpl, int, error)
 // level (buildXmlTmpl).
 func scanAttrValue(s string, i int, q byte, aname, tag string, depth int, deep *int) ([]core.InterpPart, int, error) {
 	n := len(s)
+	open := i - 1 // the value's opening quote
 	var parts []core.InterpPart
 	var lit strings.Builder
 	flush := func() {
@@ -351,7 +426,8 @@ func scanAttrValue(s string, i int, q byte, aname, tag string, depth int, deep *
 		lit.WriteByte(s[i])
 		i++
 	}
-	return nil, n, fmt.Errorf("xml: unterminated value for attribute %q in <%s>", aname, tag)
+	return nil, n, &xmlFault{at: open, src: s[open : open+1],
+		msg: "xml: unterminated value for attribute " + strconv.Quote(aname) + " in <" + tag + ">", unfinished: true}
 }
 
 // scanInterp consumes a `${ … }` interpolation beginning at i (where
@@ -398,7 +474,7 @@ func scanInterp(s string, i, depth int, deep *int) ([]core.Value, int, error) {
 				inner := strings.TrimSpace(s[i+2 : j])
 				toks, reached, err := parseAt(inner, depth+1)
 				if err != nil {
-					return nil, j + 1, fmt.Errorf("xml: in ${...}: %w", err)
+					return nil, j + 1, holeRefusal(s, i, err)
 				}
 				*deep = max(*deep, reached)
 				return toks, j + 1, nil
@@ -408,7 +484,7 @@ func scanInterp(s string, i, depth int, deep *int) ([]core.Value, int, error) {
 			j++
 		}
 	}
-	return nil, n, fmt.Errorf("xml: unterminated ${...} interpolation")
+	return nil, n, &xmlFault{at: i, src: "${", msg: "xml: unterminated ${...} interpolation", unfinished: true}
 }
 
 // freezeXmlTmpl returns a constant Node/Xml value for a skeleton with no

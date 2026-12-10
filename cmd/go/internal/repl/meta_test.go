@@ -71,6 +71,19 @@ func TestParseAndRunNonMeta(t *testing.T) {
 	}
 }
 
+// A line that starts with a comment is program text, not a meta command —
+// the twin of TestParseAndRunUnknownCommand, whose `/nope` is one.
+func TestParseAndRunCommentLineIsProgramText(t *testing.T) {
+	mr := NewMetaRegistry()
+	for _, line := range []string{"// a note", "/* a note */ 1", "  /* opened"} {
+		ctx := &MetaContext{Out: &bytes.Buffer{}}
+		handled, err := mr.ParseAndRun(line, ctx)
+		if handled || err != nil {
+			t.Errorf("%q: handled=%v err=%v, want program text", line, handled, err)
+		}
+	}
+}
+
 func TestParseAndRunEmptyCommand(t *testing.T) {
 	mr := NewMetaRegistry()
 	ctx := &MetaContext{Out: &bytes.Buffer{}}

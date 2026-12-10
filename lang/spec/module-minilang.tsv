@@ -251,8 +251,9 @@ import "boru:minilang"  def s 'alice@example.com'  mini micron s typeof	Emailon	
 import "boru:minilang"  def s ('alice@' add 'example.com')  mini m s typeof	Emailon	a COMPUTED String src through the short form
 import "boru:minilang"  def as-m (macro [[x] [quote [mini m (unquote x)]]])  (as-m 'bob@corp.io') typeof	Emailon	a micron inside a MACRO: the template wraps `mini m` around the operand
 import "boru:minilang"  def home (macro [[u] [quote [mini m '192.168.0.1']]])  home 0 typeof	Pathon	a macro template carrying a fixed micron call expands and dispatches at the call site
+import "boru:minilang"  def home (macro [[u] [quote [+m:192.168.0.1:]]])  home 0 typeof	Pathon	a closed micron literal rides in a quote template the same way
 # §mi3  negatives
-import "boru:minilang"  def home (macro [[u] [quote [+m:192.168.0.1]]])  home 0	ERROR:syntax_error	a raw +m literal cannot ride in a quote template — it desugars to a paren group at parse time; spell the template with `mini m '…'` instead
+import "boru:minilang"  def home (macro [[u] [quote [+m:192.168.0.1]]])  home 0	ERROR:this `[` is never closed	an open micron literal runs to the next whitespace, so it takes the `]]])` as its source and the lists are never closed (unfinished_input, NUR530); close the literal first, `+m:192.168.0.1:` (the row above)
 #
 # §fn  minilangs are FUNCTIONS in place. Conceptually every mini expansion
 #      produces a partially-applied function (src and opts bound); a value

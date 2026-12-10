@@ -121,10 +121,11 @@ describe('parse-error translation', () => {
       details: {},
     })
     const out = translateParseError(e, "'abc")
+    assert.equal(out.code, 'unfinished_input')
     assert.match(out.detail, /this string is never closed: 'abc/)
   })
 
-  it('yields an empty src for codes whose template carries none', () => {
+  it('refuses the source the library finds ending mid-expression as unfinished, quoting nothing', () => {
     const e = fakeJsonicError({
       code: 'end_of_source',
       message: '[boru/end_of_source]: source ended unexpectedly',
@@ -133,12 +134,46 @@ describe('parse-error translation', () => {
       details: {},
       txts: () => ({ msg: 'source ended unexpectedly' }),
     })
-    const [detail, note] = parseErrText(e as unknown as Parameters<typeof parseErrText>[0])
-    assert.match(detail, /source ends in the middle/)
-    assert.match(note, /unclosed/)
     const out = translateParseError(e, '[1')
+    assert.equal(out.code, 'unfinished_input')
+    assert.match(out.detail, /source ends in the middle/)
+    assert.equal(out.src, '')
     assert.deepEqual(out.suggestions, [])
     assert.match(out.notes[0] ?? '', /unclosed/)
+  })
+
+  it('refuses an unclosed comment as unfinished, quoting its opener', () => {
+    // The library's token is a span from the opener that the end of the
+    // source cuts short (and Go's cuts it to one character): the refusal
+    // quotes the opener itself, as every other structure's does.
+    const e = fakeJsonicError({
+      code: 'unterminated_comment',
+      message: '[boru/unterminated_comment]: unterminated comment: /* c',
+      lineNumber: 1,
+      columnNumber: 3,
+      details: {},
+      txts: () => ({ msg: 'unterminated comment: /* c' }),
+    })
+    const out = translateParseError(e, '1 /* c')
+    assert.equal(out.code, 'unfinished_input')
+    assert.equal(out.detail, 'this comment is never closed')
+    assert.equal(out.src, '/*')
+    assert.equal(out.col, 3)
+  })
+
+  it('refuses a structure the grammar finds unclosed at the opener its details name', () => {
+    const e = fakeJsonicError({
+      code: 'unfinished_angle',
+      message: '[boru/unfinished_angle]: unknown',
+      lineNumber: 1,
+      columnNumber: 3,
+      details: { boru_open: 'Box<' },
+    })
+    const out = translateParseError(e, 'x Box<Integer')
+    assert.equal(out.code, 'unfinished_input')
+    assert.equal(out.detail, 'this `Box<` is never closed')
+    assert.equal(out.src, 'Box<')
+    assert.deepEqual(out.suggestions, [{ message: 'add the closing `>`' }])
   })
 
   it('yields an empty src when the detail does not match the template', () => {
@@ -156,7 +191,6 @@ describe('parse-error translation', () => {
 
   it('maps every templated code to its boru-voice text', () => {
     const cases: Array<[code: string, msg: string, wantDetail: RegExp]> = [
-      ['unterminated_comment', 'unterminated comment: /*', /comment is never closed/],
       ['invalid_unicode', 'invalid unicode escape: \\uZZZZ', /invalid unicode escape: \\uZZZZ/],
       ['invalid_ascii', 'invalid ascii escape: \\xZZ', /invalid ascii escape: \\xZZ/],
       ['unprintable', 'unprintable character: \u0001', /unprintable character inside a string/],
@@ -173,6 +207,20 @@ describe('parse-error translation', () => {
       const [detail] = parseErrText(e as unknown as Parameters<typeof parseErrText>[0])
       assert.match(detail, wantDetail, code)
     }
+  })
+
+  it('quotes at most the snippet cap of a long token', () => {
+    const long = 'u{' + '1'.repeat(60)
+    const e = fakeJsonicError({
+      code: 'invalid_unicode',
+      message: `[boru/invalid_unicode]: invalid unicode escape: ${long}`,
+      lineNumber: 1,
+      columnNumber: 1,
+      details: {},
+      txts: () => ({ msg: `invalid unicode escape: ${long}` }),
+    })
+    const [detail] = parseErrText(e as unknown as Parameters<typeof parseErrText>[0])
+    assert.equal(detail, 'invalid unicode escape: ' + long.slice(0, 40) + '…')
   })
 
   it('keeps the library detail for unknown codes with the honest note', () => {

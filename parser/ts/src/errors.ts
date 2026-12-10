@@ -4,15 +4,17 @@
 // rendering is disabled at the source (errMsgOptions / colorOff below
 // kill the always-on ANSI palette, the `--internal:` suffix block, and
 // the library docs link), and every JsonicError is rebuilt as an
-// [boru/syntax_error] carrying the same position, a boru-phrased detail
-// line, and a plain-language note — so parse failures render through the
-// shared diagnostic renderer exactly like every other boru error, on
-// every surface (CLI, REPL, LSP, wasm).
+// [boru/syntax_error] — or, where the source ends inside a structure, an
+// [boru/unfinished_input] (unfinished.ts) — carrying the same position, a
+// boru-phrased detail line, and a plain-language note — so parse failures
+// render through the shared diagnostic renderer exactly like every other
+// boru error, on every surface (CLI, REPL, LSP, wasm).
 
 import { JsonicError } from '@tabnas/jsonic'
 
 import { BoruError } from '@boru-lang/core'
 import { normalizeReportedPos } from './nodes.ts'
+import { openerKey, refusedAt, srcSnippet, unfinishedText } from './unfinished.ts'
 
 // colorOff pins the library renderer's color off; the translated
 // BoruError owns presentation (color is caller-resolved there).
@@ -25,9 +27,11 @@ export const colorOff = false
 // (Go: parseErrMsgOptions — grammar.ts inlines the same setting.)
 export const errMsgOptions = { name: 'boru', suffix: false }
 
-// translateParseError rebuilds a jsonic parse failure as a boru
-// syntax_error at the same source position. Errors of any other type
-// keep the historical `parse error: %w`-style wrapping.
+// translateParseError rebuilds a jsonic parse failure as a boru error at
+// the same source position: an unfinished_input refusal where the source
+// ends inside a structure (NUR530), positioned at the structure's opener,
+// and a syntax_error otherwise. Errors of any other type keep the
+// historical `parse error: %w`-style wrapping.
 export function translateParseError(e: unknown, src: string): BoruError {
   if (e instanceof BoruError) {
     return e
@@ -39,19 +43,28 @@ export function translateParseError(e: unknown, src: string): BoruError {
   // The library assigns code/lineNumber/… dynamically (errdesc), so the
   // declared TabnasError type carries none of them — go via unknown.
   const te = e as unknown as JsonicErrorFields
-  const tokenSrc = jsonicErrSrc(te)
-  const [detail, note, help] = parseErrText(te)
+  // A structure the source ends inside is refused on a token that carries
+  // its opener's text in the details (unfinished.ts endsInside); the
+  // library's own errors carry their token's text in the message.
+  const opened = te.details[openerKey]
+  const tokenSrc = 'string' === typeof opened ? opened : jsonicErrSrc(te)
+  const at = refusedAt(te.code, tokenSrc)
+  const unfinished = unfinishedText(te.code, tokenSrc)
+  const code = undefined === unfinished ? 'syntax_error' : 'unfinished_input'
+  const [detail, note, help] = unfinished ?? parseErrText(te)
   const pos = normalizeReportedPos(src, {
     row: te.lineNumber,
     col: te.columnNumber,
-    src: tokenSrc,
+    src: at,
   })
-  return new BoruError('syntax_error', detail, tokenSrc, {
+  return new BoruError(code, detail, at, {
     row: pos.row,
     col: pos.col,
-    src: tokenSrc,
+    src: at,
     fullSource: src,
-    notes: '' === note ? [] : [note],
+    // Every code's text has a note (parseErrText, unfinishedText); only
+    // some have a help.
+    notes: [note],
     suggestions: '' === help ? [] : [{ message: help }],
   })
 }
@@ -114,11 +127,12 @@ function jsonicErrSrc(te: JsonicErrorFields): string {
 
 // parseErrText maps a tabnas error code to the boru-voice detail line,
 // an explanatory note, and an actionable help suggestion (either may be
-// empty). The code set is the library's errorMessages table; unknown
+// empty). The code set is the library's errorMessages table, less the
+// codes of a source that ends inside a structure (unfinishedText); unknown
 // codes keep the library detail with an honest parser-internal note.
 export function parseErrText(te: JsonicErrorFields): [detail: string, note: string, help: string] {
   const q = (s: string): string => '`' + s + '`'
-  const src = jsonicErrSrc(te)
+  const src = srcSnippet(jsonicErrSrc(te))
   switch (te.code) {
     case 'unexpected':
       return [
@@ -137,16 +151,6 @@ export function parseErrText(te: JsonicErrorFields): [detail: string, note: stri
         '`=>` has no body',
         "a lambda's body follows the arrow: nothing does here",
         'write the body after the arrow, e.g. `x => [ x mul 2 ]`',
-      ]
-    case 'unterminated_string':
-      return ['this string is never closed: ' + src, '', 'add the closing quote']
-    case 'unterminated_comment':
-      return ['this comment is never closed', '', 'close the comment before the end of the source']
-    case 'end_of_source':
-      return [
-        'the source ends in the middle of an expression',
-        'an unclosed `[` list, `{` map, `(` group, or string earlier is the usual cause',
-        '',
       ]
     case 'invalid_unicode':
       return [

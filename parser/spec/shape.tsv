@@ -29,7 +29,7 @@ map-facets	[a:1 {[k]:2}]	values=[v(c="[{a:1} {k:2}]",p=1:1:"[",e=1,q=0,list=[v(c
 typed-container-payloads	[:Integer 1] {:String a:'x'}	values=[v(c="[:Integer 1]",p=1:1:"[",e=0,q=0,typed={kind="list",child=v(c="Integer",p=1:3:"Integer",e=0,q=0,w={name="Integer",argc=-1,stack=0,forward=0,val=0,usurp=0}),elements=[v(c="1",p=1:11:"1",e=0,q=0)],entries=[]}),v(c="{:String a:'x'}",p=1:14:"{",e=0,q=0,typed={kind="map",child=v(c="String",p=1:16:"String",e=0,q=0,w={name="String",argc=-1,stack=0,forward=0,val=0,usurp=0}),elements=[],entries=["a"=>v(c="'x'",p=1:25:"'x'",e=0,q=0)]})]
 angle-sugar-payloads	Box<Integer> Box<lower> Box<T extends>	values=[v(c="Box<Integer>",p=1:1:"Box",e=0,q=0,sugar={kind="angle",n=0,name="Box",src="",head=v(c="[Integer]",p=0:0:"",e=1,q=0,list=[v(c="Integer",p=1:5:"Integer",e=0,q=0,w={name="Integer",argc=-1,stack=0,forward=0,val=0,usurp=0})]),headErr="",items=[v(c="Integer",p=1:5:"Integer",e=0,q=0,w={name="Integer",argc=-1,stack=0,forward=0,val=0,usurp=0})]}),v(c="Box<lower>",p=1:14:"Box",e=0,q=0,sugar={kind="angle",n=0,name="Box",src="",head=none,headErr="[boru/syntax_error]: generic parameter must be a capitalised name\\n  --> 1:18\\n  = write def Name<T> / def Name<T extends Bound> / def Name<T = Default>",items=[v(c="lower",p=1:18:"lower",e=0,q=0,w={name="lower",argc=-1,stack=0,forward=0,val=0,usurp=0})]}),v(c="Box<T extends>",p=1:25:"Box",e=0,q=0,sugar={kind="angle",n=0,name="Box",src="",head=none,headErr="[boru/syntax_error]: generic parameter T: extends needs a value\\n  --> 1:29",items=[v(c="T",p=1:29:"T",e=0,q=0,w={name="T",argc=-1,stack=0,forward=0,val=0,usurp=0}),v(c="extends",p=1:31:"extends",e=0,q=0,w={name="extends",argc=-1,stack=0,forward=0,val=0,usurp=0})]})]
 illegal-map-modifier-error	{foo/v: 1}	error(code="illegal_key",detail="word modifier not allowed on map key \"foo/v\" (modifiers qualify values, not keys; quote the key as 'foo/v' for a literal slash)",p=0:0:"",full="",hint="",notes=[],help=[])
-root-unclosed-paren-error	(1	error(code="syntax_error",detail="unmatched opening parenthesis",p=0:0:"(",full="(1",hint="",notes=[],help=[])
+root-unclosed-paren-error	(1	error(code="unfinished_input",detail="this `(` is never closed",p=1:1:"(",full="(1",hint="",notes=["the source ends inside the group it opens"],help=["add the closing `)`"])
 
 # Go and JavaScript count non-ASCII source columns differently unless the TS
 # port deliberately converts the parser's UTF-16 offsets to the Go contract.
@@ -48,3 +48,20 @@ reach-reserved-literal-segments	m.none.end	values=[v(c="m.none.end",p=1:1:"m",e=
 reach-semicolon-segment-stays-marker	m.;	values=[v(c="m.;",p=1:1:"m",e=0,q=0,reach={eval=1,recv=[v(c="m",p=1:1:"m",e=0,q=0,w={name="m",argc=-1,stack=0,forward=0,val=0,usurp=0})],segs=[dot(lit=v(c="end",p=1:3:";",e=0,q=0))]})]
 root-paren-position	  (baz 1)	values=[v(c="(baz 1)",p=1:3:"(",e=0,q=0,paren=[v(c="baz",p=1:4:"baz",e=0,q=0,w={name="baz",argc=-1,stack=0,forward=0,val=0,usurp=0}),v(c="1",p=1:8:"1",e=0,q=0)])]
 root-map-position	{a: 1}	values=[v(c="{a:1}",p=1:1:"{",e=1,q=0,map={implicit=0,computed=[],entries=["a"=>v(c="1",p=1:5:"1",e=0,q=0)]})]
+
+# A source that ends inside an open structure is refused as unfinished_input
+# where the innermost open structure opened (NUR530); a refused XML literal
+# reports its own fault, and a hole's program, which is whole, is malformed.
+unfinished-list-second-line	[1 2]\n[3	error(code="unfinished_input",detail="this `[` is never closed",p=2:1:"[",full="[1 2]\\n[3",hint="",notes=["the source ends inside the list it opens"],help=["add the closing `]`"])
+unfinished-innermost-map	[1 [2 {a:3	error(code="unfinished_input",detail="this `{` is never closed",p=1:7:"{",full="[1 [2 {a:3",hint="",notes=["the source ends inside the map it opens"],help=["add the closing `}`"])
+unfinished-group-member	x.(1	error(code="unfinished_input",detail="this `(` is never closed",p=1:3:"(",full="x.(1",hint="",notes=["the source ends inside the group it opens"],help=["add the closing `)`"])
+unfinished-hole	`a${1	error(code="unfinished_input",detail="this `${` is never closed",p=1:3:"${",full="`a${1",hint="",notes=["the source ends inside the template string's `${…}` hole"],help=["add the closing `}`"])
+unfinished-template	x `ab	error(code="unfinished_input",detail="this template string is never closed",p=1:3:"`",full="x `ab",hint="",notes=["the source ends inside it"],help=["add the closing backtick"])
+unfinished-string	x 'abc	error(code="unfinished_input",detail="this string is never closed: 'abc",p=1:3:"'abc",full="x 'abc",hint="",notes=["the source ends inside it"],help=["add the closing quote"])
+unfinished-comment	1 /* c	error(code="unfinished_input",detail="this comment is never closed",p=1:3:"/*",full="1 /* c",hint="",notes=["the source ends inside it"],help=["close the comment before the end of the source"])
+unfinished-angle	x Box<Integer	error(code="unfinished_input",detail="this `Box<` is never closed",p=1:3:"Box<",full="x Box<Integer",hint="",notes=["the source ends inside the type arguments it opens"],help=["add the closing `>`"])
+unicode-unfinished-list	'🙂' [1	error(code="unfinished_input",detail="this `[` is never closed",p=1:5:"[",full="'🙂' [1",hint="",notes=["the source ends inside the list it opens"],help=["add the closing `]`"])
+unfinished-xml-element	x <a>	error(code="unfinished_input",detail="xml: unterminated element <a>",p=1:3:"<a",full="x <a>",hint="",notes=["the source ends inside the XML literal"],help=[])
+xml-fault-in-list	[<a></b>]	error(code="syntax_error",detail="xml: mismatched closing tag </b> for <a>",p=1:5:"</b>",full="[<a></b>]",hint="",notes=[],help=[])
+xml-hole-unfinished-is-malformed	<a>${[1}</a>	error(code="syntax_error",detail="xml: in ${...}: this `[` is never closed",p=1:4:"${",full="<a>${[1}</a>",hint="",notes=[],help=[])
+unicode-xml-attribute-name	<a 🙂>	error(code="syntax_error",detail="xml: invalid attribute name in <a>",p=1:4:"🙂",full="<a 🙂>",hint="",notes=[],help=[])

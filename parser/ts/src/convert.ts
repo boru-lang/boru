@@ -41,9 +41,7 @@ import { Decimal, decimalFromString } from '@boru-lang/core'
 import { BoruError } from '@boru-lang/core'
 import {
   ParenGroup,
-  UnclosedParen,
   AngleGroup,
-  UnclosedAngle,
   InterpGroup,
   IexprGroup,
   MiniLitVal,
@@ -503,15 +501,23 @@ export function prepareNestedConversions(root: unknown, d: ParseDepth): void {
 export function parse(src: string): Value[] {
   // Stages 1-2 (lex + grammar setup) live in grammar.ts; the instance is
   // built per parse, exactly as Go Parse constructs a fresh jsonic.
-  const { j } = makeBoruJsonic()
+  const { j, xml } = makeBoruJsonic()
 
   // Stage 3: Parse and convert to engine values. The library's own error
   // rendering is silenced at the source (grammar.ts options); failures
-  // are translated into boru syntax_errors here.
+  // are translated into boru syntax_errors (or unfinished_input refusals)
+  // here.
   let result: unknown
   try {
     result = j.parse(src)
   } catch (e) {
+    if (undefined !== xml.err) {
+      // A refused XML literal took the rest of the source into its
+      // token, so the grammar's refusal is the literal's doing — the
+      // list around it never closed, as the grammar sees it. The
+      // literal's own refusal is the one to report.
+      throw xml.err
+    }
     throw translateParseError(e, src)
   }
 
@@ -574,11 +580,6 @@ export function parse(src: string): Value[] {
       mv = markEval(mv)
     }
     return [withPos(mv, rootPos)]
-  }
-  if (res instanceof UnclosedParen) {
-    throw new BoruError('syntax_error', 'unmatched opening parenthesis', '(', {
-      fullSource: src,
-    })
   }
   if (res instanceof ParenGroup) {
     // Single paren group at top level: expand to paren markers, sited as
@@ -774,11 +775,6 @@ export function convertTopLevelItems(items: unknown[], d: ParseDepth): Value[] {
         throw danglingDotError(poss[i]!)
       }
 
-      // Unclosed paren: error at parse time.
-      if (items[i] instanceof UnclosedParen) {
-        throw new BoruError('syntax_error', 'unmatched opening parenthesis', '(')
-      }
-
       // A standalone `/mod` token right after a primary (e.g. `(expr)/s`)
       // applies the modifier to that primary's result. Word modifiers are
       // emitted BEFORE the primary (so they forward-collect the result
@@ -833,12 +829,9 @@ function isDollarReceiver(recv: Value[]): boolean {
 }
 
 // isChainReceiver reports whether an item can be the receiver of a dot
-// chain — anything except the "." / "!" operator markers and an unclosed
-// paren (i.e. a real value, word, or paren group).
+// chain — anything except the "." / "!" operator markers (i.e. a real
+// value, word, or paren group).
 function isChainReceiver(item: unknown): boolean {
-  if (item instanceof UnclosedParen) {
-    return false
-  }
   return !isToken(item, '.') && !isToken(item, '!')
 }
 
@@ -967,7 +960,7 @@ export function convertTopLevelValueInner(v: unknown, d: ParseDepth): Value {
     // Embedded XML literal `<tag>…</tag>`: the matcher already built
     // the immutable Node/Xml value; surface any build error here.
     if (v.err !== undefined) {
-      throw new Error(v.err)
+      throw v.err
     }
     return v.v!
   }
@@ -1018,17 +1011,6 @@ export function convertTopLevelValueInner(v: unknown, d: ParseDepth): Value {
     // `( Box of [Integer] )` (a ParenExpr, exactly what the
     // canonical source produces in word context).
     return angleUseSite(v, d)
-  }
-
-  if (v instanceof UnclosedAngle) {
-    throw unclosedAngleError(v)
-  }
-
-  if (v instanceof UnclosedParen) {
-    // An unclosed group in a member or operand position (`a.(`,
-    // `quote . ( =`): the item loop's refusal, never the internal marker's
-    // type name (NUR060).
-    throw new BoruError('syntax_error', 'unmatched opening parenthesis', '(')
   }
 
   if (typeof v === 'boolean') {
@@ -1304,7 +1286,7 @@ export function convertDataValueInner(v: unknown, d: ParseDepth): Value {
     // Embedded XML literal in data context (a map value): same
     // immutable Node/Xml value the matcher built.
     if (v.err !== undefined) {
-      throw new Error(v.err)
+      throw v.err
     }
     return v.v!
   }
@@ -1340,10 +1322,6 @@ export function convertDataValueInner(v: unknown, d: ParseDepth): Value {
     return convertDataList(v, d)
   }
 
-  if (v instanceof UnclosedParen) {
-    throw new BoruError('syntax_error', 'unmatched opening parenthesis', '(')
-  }
-
   if (v instanceof ParenGroup) {
     // Paren group in data context: convert items in word context
     // and wrap as a ParenExpr for inline evaluation by autoEvalMap.
@@ -1356,10 +1334,6 @@ export function convertDataValueInner(v: unknown, d: ParseDepth): Value {
     // annotations — becomes the same ParenExpr the canonical
     // `(Box of [Integer])` produces here.
     return angleUseSite(v, d)
-  }
-
-  if (v instanceof UnclosedAngle) {
-    throw unclosedAngleError(v)
   }
 
   if (typeof v === 'boolean') {
@@ -1557,11 +1531,6 @@ function angleGenList(items: unknown[], pos: SrcPos, d: ParseDepth): Value {
     i++
   }
   return withPos(newList(entries, { eval: true }), pos)
-}
-
-// unclosedAngleError is raised for an angle group auto-closed at EOF.
-function unclosedAngleError(ua: UnclosedAngle): BoruError {
-  return new BoruError('syntax_error', 'unclosed angle bracket: ' + ua.name + '<… has no matching `>`')
 }
 
 // convertDataList converts a list in data context (inside maps).

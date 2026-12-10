@@ -526,11 +526,12 @@ lower "B"	'b'
 # Unmatched closing parenthesis
 )		syntax_error
 
-# Unmatched opening parenthesis
-(1		syntax_error
+# An opening parenthesis never closed: the source ends inside the group,
+# and the parser refuses it as unfinished (NUR530)
+(1		unfinished_input
 
-# Nested unmatched opening parenthesis
-((1)		syntax_error
+# Nested: the outer group is the one never closed
+((1)		unfinished_input
 
 # Nested empty paren as the last element (regression: a closed `()` used to
 # steal the enclosing paren's `)`, producing a bogus unmatched-paren error)

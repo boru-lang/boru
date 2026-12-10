@@ -175,9 +175,10 @@ func TestReachWave3MapValueDotChains(t *testing.T) {
 // --- unclosed parens ---
 
 func TestParenWave3Unclosed(t *testing.T) {
-	// In an item run, and in data (map-value) context.
-	wantParseErrWave3(t, "1 (2", "unmatched opening parenthesis")
-	wantParseErrWave3(t, "{a:(1", "unmatched opening parenthesis")
+	// In an item run, and in data (map-value) context: the source ends
+	// inside the group (NUR530).
+	wantParseErrWave3(t, "1 (2", "this `(` is never closed")
+	wantParseErrWave3(t, "{a:(1", "this `(` is never closed")
 	// Errors inside a data-context paren group surface too.
 	wantParseErrWave3(t, "{a:(1__0)}", "misplaced `_`")
 	// …and inside a paren group qualified by a standalone modifier.

@@ -3,8 +3,11 @@
 // definitions and imports carry from line to line, and prints what the
 // line left on the stack. Lines are read with chzyer/readline, which keeps
 // a history; a line that starts with / is a meta-command (/help,
-// /describe, /stack and the rest: [MetaRegistry]); and [Server] runs the
-// loop as a service a host can start, stop, pause and resume.
+// /describe, /stack and the rest: [MetaRegistry]); a line that ends inside
+// a structure it opens — a list, a map, a group, a template string, a
+// comment — is continued at the [CONTINUE_PROMPT] until the structure
+// closes (parser.IsUnfinished); and [Server] runs the loop as a service a
+// host can start, stop, pause and resume.
 //
 // The package is internal to the command. The REPL a host embeds is to
 // live in the host module (design/CLI-BASE-LAYER.0.md).
@@ -34,6 +37,10 @@ import (
 
 // PROMPT is the REPL prompt string.
 const PROMPT = ">> "
+
+// CONTINUE_PROMPT is the prompt for a line that continues the program the
+// lines before it opened and did not close.
+const CONTINUE_PROMPT = ".. "
 
 // newReadline and newRegistry are package-level vars for testability.
 var newReadline = func(cfg *readline.Config) (readliner, error) {
@@ -69,6 +76,7 @@ var langNewFromRegistry = lang.NewFromRegistry
 // readliner abstracts the readline interface for testing.
 type readliner interface {
 	Readline() (string, error)
+	SetPrompt(prompt string)
 	Close() error
 }
 
@@ -123,6 +131,20 @@ func startWithPauseGate(in io.Reader, out io.Writer, registryPath string, paused
 
 	meta := NewMetaRegistry()
 	var lastStack []native.Value
+	// pending is the program the lines so far opened and did not close;
+	// while there is one, the prompt is CONTINUE_PROMPT, and each line read
+	// goes on with it.
+	pending := ""
+	setPending := func(src string) {
+		if (pending == "") != (src == "") {
+			if src == "" {
+				rl.SetPrompt(PROMPT)
+			} else {
+				rl.SetPrompt(CONTINUE_PROMPT)
+			}
+		}
+		pending = src
+	}
 	// Diagnostics render with the ANSI palette when out is a real
 	// terminal (NO_COLOR honored); the plain rendering is byte-identical
 	// to the historical output.
@@ -134,48 +156,77 @@ func startWithPauseGate(in io.Reader, out io.Writer, registryPath string, paused
 	for {
 		line, err := rl.Readline()
 		if err != nil { // EOF or interrupt
+			if pending != "" && errors.Is(err, readline.ErrInterrupt) {
+				// Ctrl-C at the continuation prompt drops the unfinished
+				// program, not the session.
+				setPending("")
+				continue
+			}
+			if pending != "" {
+				// The input ends with a structure still open: say which.
+				_, perr := parser.Parse(pending)
+				fmt.Fprintf(out, "  parse error: %s\n", renderErr(perr))
+			}
 			return
 		}
 
-		if line == "" {
-			continue
-		}
+		src := line
+		if pending == "" {
+			if line == "" {
+				continue
+			}
 
-		// `exit` and `quit` are extra REPL words that shut down the loop,
-		// matching the EOF behaviour without needing Ctrl-D. Checked BEFORE
-		// the pause gate so a paused Service can still be exited from stdin
-		// (the gate would otherwise swallow the line as ignored input).
-		if isExitWord(line) {
-			return
+			// `exit` and `quit` are extra REPL words that shut down the loop,
+			// matching the EOF behaviour without needing Ctrl-D. Checked BEFORE
+			// the pause gate so a paused Service can still be exited from stdin
+			// (the gate would otherwise swallow the line as ignored input).
+			// At the continuation prompt a line is program text, whatever it
+			// says.
+			if isExitWord(line) {
+				return
+			}
+		} else {
+			src = pending + "\n" + line
 		}
 
 		if paused != nil && paused.Load() {
 			fmt.Fprintln(out, "  (paused — input ignored)")
+			setPending("")
 			continue
 		}
 
-		// Check for meta commands (/help, /stack, etc.).
-		handled, metaErr := meta.ParseAndRun(line, &MetaContext{
-			Out:      out,
-			Registry: registry,
-			Stack:    lastStack,
-		})
-		if handled {
-			if metaErr != nil {
-				fmt.Fprintf(out, "  error: %s\n", metaErr)
+		// Check for meta commands (/help, /stack, etc.) — at the main prompt
+		// only.
+		if pending == "" {
+			handled, metaErr := meta.ParseAndRun(line, &MetaContext{
+				Out:      out,
+				Registry: registry,
+				Stack:    lastStack,
+			})
+			if handled {
+				if metaErr != nil {
+					fmt.Fprintf(out, "  error: %s\n", metaErr)
+				}
+				continue
 			}
-			continue
 		}
 
 		// The parse probe keeps the historical "parse error:" prefix for
 		// malformed lines (a run would fold a parse failure into the generic
-		// error arm); a well-formed line then runs.
-		if _, perr := parser.Parse(line); perr != nil {
+		// error arm); a program the lines so far leave open waits for the
+		// next line; a well-formed one then runs.
+		_, perr := parser.Parse(src)
+		if parser.IsUnfinished(perr) && continuable(src) {
+			setPending(src)
+			continue
+		}
+		setPending("")
+		if perr != nil {
 			fmt.Fprintf(out, "  parse error: %s\n", renderErr(perr))
 			continue
 		}
 
-		result, err := boruInst.RunInterpValues(line)
+		result, err := boruInst.RunInterpValues(src)
 		if err != nil {
 			// `IO.exit N` from a REPL line ENDS THE SESSION, the same way
 			// the bare `exit` word does — the interactive analogue of a
@@ -201,6 +252,16 @@ func startWithPauseGate(in io.Reader, out io.Writer, registryPath string, paused
 			fmt.Fprintln(out, strings.Join(parts, " "))
 		}
 	}
+}
+
+// continuable reports whether src, a program the parser refuses as
+// unfinished, can go on on the next line: whether it is still unfinished
+// with the line break the next line brings. A string in quotes cannot hold
+// a line break, so a line that ends inside one is refused as it stands
+// rather than waiting for a line that could never close it.
+func continuable(src string) bool {
+	_, err := parser.Parse(src + "\n")
+	return parser.IsUnfinished(err)
 }
 
 // isExitWord reports whether a REPL line is one of the shutdown words
