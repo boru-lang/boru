@@ -1912,7 +1912,7 @@ func processTemplateEscapes(s string) string {
 // measured 2026-08-15:
 //
 //	\n \t \r \b \f \v   the control characters
-//	\xNN                one byte, two hex digits
+//	\xNN                one character, U+0000 to U+00FF, two hex digits
 //	\uNNNN              one rune, four hex digits
 //	anything else       the character itself, backslash DROPPED
 //
@@ -1950,8 +1950,11 @@ func writeStringEscape(buf *strings.Builder, s string, at int) int {
 	case 'v':
 		buf.WriteByte('\v')
 	case 'x':
+		// The character U+00NN, as jsonic reads it in a quoted string and
+		// parser/ts in a template: not the byte, which from \x80 up is no
+		// UTF-8 (NUR558).
 		if r, ok := parseHexEscape(s, at+1, 2); ok {
-			buf.WriteByte(byte(r))
+			buf.WriteRune(rune(r))
 			return 3
 		}
 		buf.WriteByte(c)

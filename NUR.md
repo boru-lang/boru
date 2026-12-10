@@ -265,7 +265,6 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR555](#nur555) | A body a Behavior runs that the nesting count refuses answers as if it had run, where a canon body's refusal goes up: ten thousand calls deep, `5 is Pos` over a `fnpred` answers `false`, `size` of a refined list whose `behave size` body answers 42 answers the list's own size, a `behave unify` body's unification fails, and `if` over a value whose `behave truthy` body answers `false` takes the cascade's reading | fixing NUR551: asking which other bodies the count's refusal reaches (2026-12-05), against the CLI |
 | [NUR556](#nur556) | Two yaml parses at once race on the one parser instance `tabnas/yaml` shares, where every other format kind parses concurrently: its plugin keeps a parse's working state where every parse on the instance reads it, so `parse yaml` on two `lang` instances on two goroutines read and write each other's anchors, pending tokens and source position (349 race reports against the bare v0.5.34; 4 wrong values in 400 parses against v0.5.2) | the tabnas upgrade: each format kind parsed on eight goroutines at once under the race detector (2026-12-09), against the CLI and the bare dependency |
 | [NUR557](#nur557) | An XML literal's text and attribute values, and a mini literal's source, have no spelling for a control character: the literal and the lexer take the raw byte, where a quoted string refuses it, and `canon` and the value print write it back raw — `canon (parse xml "<a>t&#x1b;u</a>")` puts the escape byte on the terminal; and the XML literal keeps a numeric reference as text (`<a>t&#65;u</a>` holds `t&#65;u`) where `parse xml` reads it (`tAu`) | the escape item, against core/go, parser/go and the shipped words (2026-12-10) |
-| [NUR558](#nur558) | A template's `\xHH` above `\x7f` is one byte, where a quoted string's is the character U+00HH and parser/ts's template reads the character too: `` `\xe9` `` holds the byte E9, which is not UTF-8, and is not `eq` to `"\xe9"` (`é`) | the escape item, against parser/go, parser/ts and the shipped words (2026-12-10) |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -8569,35 +8568,3 @@ string from outside did before NUR531 was resolved.
 - the lexer refuses a control character in a mini source as it refuses a
   line break, and `canon` falls back for a marker that holds one, as it
   does for a line break (the value print escapes it).
-
----
-
-## NUR558 — a template's `\xHH` above `7f` is a byte, a quoted string's is a character {#nur558}
-
-**Status:** Pending · **Recorded:** 2026-12-10 · measured on parser/go, parser/ts and through the shipped words · silent (a different string, and text that is not UTF-8)
-
-**Rule:** one escape vocabulary for every string form — REFERENCE.md,
-"String escapes": "One escape vocabulary for every string form — `"…"`,
-`'…'` and a backtick template: … `\xHH` (two hex digits)"; and the
-decoder's own statement of it (`writeStringEscape`, parser/go/parse.go):
-"A reader should not have to know which quoting form they are in to know
-what `\x41` means."
-
-**Divergence:** `writeStringEscape` decodes a template's `\xHH` as the
-byte HH (`buf.WriteByte(byte(r))`; its comment says "one byte, two hex
-digits"). jsonic decodes a quoted string's as the character U+00HH, and
-parser/ts's template decoder (`String.fromCharCode`,
-parser/ts/src/convert.ts) does too. Below `\x80` the byte is the
-character and the forms agree; from `\x80` up the Go template holds one
-byte that is not UTF-8:
-
-```
-canon '\xe9'        → 'é'           (C3 A9: the character U+00E9)
-canon "\xe9"        → 'é'
-canon `\xe9`        → the byte E9 between single quotes
-eq `\xe9` "\xe9"    → false
-```
-
-**Proposed verdict:** resolve by fix — a template reads `\xHH` as the
-character U+00HH, as a quoted string and parser/ts do, and the decoder's
-comment says so.

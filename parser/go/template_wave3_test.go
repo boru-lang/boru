@@ -24,7 +24,9 @@ func TestTemplateWave3Escapes(t *testing.T) {
 		{"`a\\bb`", "a\bb"},                // newly live: backspace
 		{"`a\\fb`", "a\fb"},                // newly live: formfeed
 		{"`a\\vb`", "a\vb"},                // newly live: vertical tab
-		{"`a\\x41b`", "aAb"},               // newly live: two-hex-digit byte
+		{"`a\\x41b`", "aAb"},               // newly live: two hex digits
+		{"`a\\xe9b`", "aéb"},               // the character U+00E9, as in "a\xe9b" — not the byte E9 (NUR558)
+		{"`\\x80\\xff`", "\u0080ÿ"},        // from \x80 up, each is the character U+00NN (NUR558)
 		{"`a\\u0041b`", "aAb"},             // newly live: four-hex-digit rune
 		{"`a\\u{41}b`", "aAb"},             // the braced form, as in "a\u{41}b" (NUR026)
 		{"`\\ud83d\\ude00`", "\U0001F600"}, // a surrogate pair is one code point (NUR026)
