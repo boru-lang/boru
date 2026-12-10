@@ -40,7 +40,6 @@ var (
 	ResetCheckFnCarrierBinds = basic.ResetCheckFnCarrierBinds
 	RecordTypeInitError      = basic.RecordTypeInitError
 	SwapTypeInitErrs         = basic.SwapTypeInitErrs
-	TypeInitErrs             = basic.TypeInitErrs
 	TypeInitError            = basic.TypeInitError
 )
 
