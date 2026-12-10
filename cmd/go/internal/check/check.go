@@ -567,10 +567,13 @@ func printDiagnostics(w io.Writer, diags []lang.CheckDiagnostic, source string, 
 		if sev == "" {
 			sev = "info"
 		}
+		// The detail is escaped as the report beneath it is: it can quote
+		// the program's source or its data (NUR531).
+		detail := lang.DiagText(d.Detail)
 		if d.Row > 0 {
-			fmt.Fprintf(w, "check: %d:%d: [%s] %s: %s\n", d.Row, d.Col, sev, d.Code, d.Detail)
+			fmt.Fprintf(w, "check: %d:%d: [%s] %s: %s\n", d.Row, d.Col, sev, d.Code, detail)
 		} else {
-			fmt.Fprintf(w, "check: [%s] %s: %s\n", sev, d.Code, d.Detail)
+			fmt.Fprintf(w, "check: [%s] %s: %s\n", sev, d.Code, detail)
 		}
 		if block := lang.RenderCheckDiagnostic(d, source, "", lang.RenderOpts{Color: color}); block != "" {
 			fmt.Fprintln(w, block)

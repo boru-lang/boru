@@ -53,7 +53,7 @@ func needsStringEscape(s string) bool {
 // controls (U+0080–U+009F) it reads raw, but a terminal may act on them,
 // so they are escaped too (NUR531). A byte that is not UTF-8 is written
 // as it is: the parser reads it back as itself, and no escape spells it
-// (`\xNN` is the rune U+00NN in a quoted string).
+// (`\xNN` is the rune U+00NN, in a quoted string and a template alike).
 func writeStringBody(b *strings.Builder, s string) {
 	for i := 0; i < len(s); i++ {
 		switch c := s[i]; {
@@ -85,9 +85,9 @@ func isC1At(s string, i int) bool {
 }
 
 // writeControlEscape spells the control character c (C0, DEL or the
-// last byte of a C1) as \u00XX — the one escape that means the same
-// rune in a quoted string, a template and both parsers (`\xNN` above
-// 0x7F does not: a template reads it as a byte).
+// last byte of a C1) as \u00XX, which means the same rune in a quoted
+// string, a template and both parsers. A diagnostic writes a control
+// character the same way (DiagText).
 func writeControlEscape(b *strings.Builder, c byte) {
 	const hex = "0123456789abcdef"
 	b.WriteString(`\u00`)

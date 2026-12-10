@@ -3079,6 +3079,18 @@ embedding the engine reach the structure itself — code, positions,
 spans, notes, suggestions — via `errors.As` with `*lang.BoruError` and
 re-render with `Render(lang.RenderOpts{Color: true})`.
 
+What a report quotes is escaped and bounded, since a message, a source
+line or a file's name can come from outside data. A control character
+is written as `canon` spells it (`\r`, `\u001b`; a newline and a tab
+stay), and a byte that is not UTF-8 as U+FFFD, so nothing in a report
+moves the terminal's cursor or changes its state. A source line wider
+than 160 columns shows a window of 160 around the caret, each cut
+marked `…`, and the caret's indent copies the line's tabs, so it stays
+under the token. A text longer than 2,000 characters — a `raise` of a
+file's contents — shows its start, marked `…`; the Error value keeps
+the whole message. A host that writes an error's text itself, such as
+the message an Error value carries, passes it through `lang.DiagText`.
+
 ## Error codes
 
 Errors are values of type `Ideal/Error` with a `code` atom and a
