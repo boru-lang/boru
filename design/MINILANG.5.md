@@ -744,8 +744,10 @@ hooks are layered on top.
 
 **One registration path, one discovery point** (`miniHandler`):
 
-- **Go** — a built-in's `native.RegisterMiniCompileGoHook`. The hook is a Go
-  func `(src, opts, r) → []Value`. Stored in a per-registry table.
+- **Go** — a built-in's `Registry.SetMiniCompileHook`, which the kind's module
+  calls on the importing registry. The hook is a Go func
+  `(src, opts, r) → []Value`. Stored in a per-registry table that the
+  registry's forks share (core/go/mini.go).
 
 > **Retired (2026-07):** the boru path — `MiniLang.register-compiled <name>
 > (macro …)` stored as `compile_<name>` — died with the frozen kind

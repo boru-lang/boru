@@ -4,9 +4,8 @@ import (
 	"testing"
 )
 
-// Wave-7 coverage for minilang_compile.go (the no-state arms of
-// miniCompileStateFor / miniGoHook) and native_temporal_await.go (the
-// branch-error and multi-value awaitFull arms) — design/TEST-SEAMS.10.md.
+// Wave-7 coverage for native_temporal_await.go (the branch-error and
+// multi-value awaitFull arms) — design/TEST-SEAMS.10.md.
 
 func TestRunParallelBranchError(t *testing.T) {
 	r := b2Reg(t)

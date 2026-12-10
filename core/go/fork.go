@@ -128,6 +128,9 @@ func (r *Registry) ForkConcurrent() *Registry {
 	// (compiler's StampDetachedSig).
 	fork.Check = NewCheckState()
 	fork.Check.StepBudget = r.Check.StepBudget
+	// The pass's table of computed-fn binds is the parent's pass's, so the
+	// fork starts without one too (check_fncarrier.go).
+	fork.checkFnCarriers = nil
 	// The fork is an instance of the parent's module, never a module of its
 	// own: a fn the parent minted runs on the fork when invoked there (FnHome).
 	fork.home = r.Home()

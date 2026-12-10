@@ -227,7 +227,7 @@ func TestMiniGoHookExpansion(t *testing.T) {
 	const src = `import "boru:minilang" end mini bf '++++++++[>++++++++<-]>+.'`
 	for _, c := range []struct {
 		name string
-		hook native.MiniCompileHook
+		hook func(string, native.Value, *native.Registry) ([]native.Value, error)
 		want string
 	}{
 		{"splices the hook's tokens", func(s string, _ native.Value, _ *native.Registry) ([]native.Value, error) {
@@ -241,7 +241,7 @@ func TestMiniGoHookExpansion(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		native.RegisterMiniCompileGoHook(a.registry, "bf", c.hook)
+		a.registry.SetMiniCompileHook("bf", c.hook)
 		got, err := a.Run(src)
 		if err != nil || fmt.Sprint(got) != c.want {
 			t.Errorf("%s: %v / %v, want %s", c.name, got, err, c.want)

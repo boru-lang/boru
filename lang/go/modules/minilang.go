@@ -160,7 +160,7 @@ func BuildMiniLangModule(parent *native.Registry) (native.ModuleDesc, error) {
 	exports.Set("run-re", wrapMiniFnDef("minilang-run-re", [][]native.FnParam{
 		{{Type: tMini}, {Type: native.TMap}, {Type: native.TString}},
 	}, []*native.Type{native.TMap}, nil, subReg))
-	native.RegisterMiniCompileGoHook(parent, "re", miniReCompileFor(tMini))
+	parent.SetMiniCompileHook("re", miniReCompileFor(tMini))
 	mintMiniFnType("re")
 
 	// ---- kind: bf — brainfuck ------------------------------------------

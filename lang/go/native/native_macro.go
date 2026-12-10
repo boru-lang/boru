@@ -498,7 +498,7 @@ func miniHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Va
 	// their work (as `re` does). A non-concrete runtime src falls back to the
 	// standard transducer call.
 	if !r.Check.IsActive() {
-		goHook, hasGo := miniGoHook(r, kind)
+		goHook, hasGo := r.MiniCompileHookFor(kind)
 		if hasGo {
 			if src, serr := args[1].AsConcreteString(); serr == nil {
 				hookToks, herr := goHook(src, opts, r)
@@ -581,7 +581,7 @@ func miniFnExpand(fn Value, args []Value, r *Registry) ([]Value, error) {
 	tail := []Value{appliedTransducer(fn), args[1], opts, NewEnd()}
 	if MiniLangFnFilterShaped(*fnDef) {
 		// No trailing End on the partial splice — see miniPartialFn.
-		partial := miniPartialFromSigs("fn", "", fnDef.OwnSigs(), tail)
+		partial := miniPartialFromSigs(r, "fn", "", fnDef.OwnSigs(), tail)
 		return []Value{NewSplice(NewList([]Value{partial}))}, nil
 	}
 	return []Value{NewSplice(NewList(tail))}, nil
@@ -626,7 +626,7 @@ func miniPartialFn(r *Registry, kind, target string, tail []Value) (Value, bool)
 	if !ok || !MiniLangFnFilterShaped(*info) {
 		return Value{}, false
 	}
-	return miniPartialFromSigs(kind, kind, info.OwnSigs(), tail), true
+	return miniPartialFromSigs(r, kind, kind, info.OwnSigs(), tail), true
 }
 
 // miniPartialFromSigs builds the partially-applied filter Function from the
@@ -635,7 +635,7 @@ func miniPartialFn(r *Registry, kind, target string, tail []Value) (Value, bool)
 // the per-kind member types match) and the fn-VALUE form (miniFnExpand,
 // kindTag = "" — an anonymous transducer has no name-keyed member type).
 // label names the partial for downstream identity.
-func miniPartialFromSigs(label, kindTag string, sigs []FnSig, tail []Value) Value {
+func miniPartialFromSigs(r *Registry, label, kindTag string, sigs []FnSig, tail []Value) Value {
 	// The tail's trailing End is the bare-splice statement terminator;
 	// inside a SIG BODY it instead ends the CALLER's statement when the
 	// partial dispatches within an enclosing fn body (dropping pending
@@ -662,10 +662,10 @@ func miniPartialFromSigs(label, kindTag string, sigs []FnSig, tail []Value) Valu
 		})
 	}
 	// Uniquely named per expansion: two partials of the same kind carry
-	// different bound sources, and downstream identity keys on the name.
-	miniPartialSeq++
+	// different bound sources, and the check pass keys its per-function
+	// tables on the name. The count is the registry's (NextMiniPartial).
 	return NewFunction(FnDefInfo{
-		Name:       fmt.Sprintf("mini-%s#%d", label, miniPartialSeq),
+		Name:       fmt.Sprintf("mini-%s#%d", label, r.NextMiniPartial()),
 		Signatures: outSigs,
 		Anonymous:  true,
 		// The kind tag the per-kind member types (MiniLang.Re, …)
@@ -675,12 +675,10 @@ func miniPartialFromSigs(label, kindTag string, sigs []FnSig, tail []Value) Valu
 	})
 }
 
-// miniPartialSeq disambiguates partial names process-wide.
-var miniPartialSeq int
-
 // (miniCompileExport / miniInvokeBoruCompile — the boru compile-hook plumbing —
 // died with the frozen kind namespace: hooks are Go-only builtin machinery
-// now, discovered via miniGoHook.)
+// now, which the kind's module sets on the importing registry
+// (Registry.SetMiniCompileHook).)
 
 // miniNamespaceBound reports whether the `MiniLang` namespace is bound to a
 // module namespace in the current scope.
