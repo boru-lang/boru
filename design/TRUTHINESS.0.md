@@ -185,7 +185,7 @@ things in the literature:
 ## 6. Interaction with typing
 
 The non-uniform return type of `and`/`or` never degrades static
-analysis to `Any` (`lang/go/native/native_boolean.go`):
+analysis to `Any` (`pure/go/boolean.go`):
 
 - **Concrete fold** (`foldOrJoin`): when both operands are concrete,
   the selection is statically determined, so check mode runs the pure
@@ -213,10 +213,10 @@ truthiness is used"). Every site routes through `CoerceBoolean`:
 | `if` condition (both arities) | `lang/go/native/native_control.go` / `conditional.go`; interpreter fold `core/go/engine.go`; VM branch `eng/go/vm.go` |
 | `case` predicate clauses | `conditional.go` (`caseClauses`) |
 | Loop continuation conditions | `native_control.go` |
-| `not` | `native_boolean.go` |
-| `and` / `or` (selection test) | `native_boolean.go` |
-| `any` / `all` (per element) | `native_boolean.go` |
-| `xor` and the `boru:logic-util` gates (`nand`/`nor`/`xnor`/`iff`/`implies`) | `boolBinaryNative`, `impliesHandler` |
+| `not` | `pure/go/boolean.go` |
+| `and` / `or` (selection test) | `pure/go/boolean.go` |
+| `any` / `all` (per element) | `pure/go/boolean.go` |
+| `xor` and the `boru:logic-util` gates (`nand`/`nor`/`xnor`/`iff`/`implies`) | `pure.BooleanConnective`, `impliesHandler` |
 | `convert Boolean` (and the `{truthy: true}` fallback) | `native_type.go` |
 | `make Boolean` | `core/go/core_make.go` |
 | `ArrayUtil.where` (truthy elements → indices) | `native_array.go` |

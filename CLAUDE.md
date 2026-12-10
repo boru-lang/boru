@@ -50,6 +50,7 @@ that module:
 - Parser (the standalone front end: source text → `[]core.Value`; a leaf over core, gated at 100%): [parser/go/CLAUDE.md](parser/go/CLAUDE.md)
 - Type checker (the check module: analysis pass, carriers, diagnostics; kernel conventions apply): [check/go/CLAUDE.md](check/go/CLAUDE.md)
 - Base language layer (fundamental words, predefined content types): [basic/go/CLAUDE.md](basic/go/CLAUDE.md)
+- Pure words (the words that compute and change nothing; the purity gate): [pure/go/CLAUDE.md](pure/go/CLAUDE.md)
 - Language layer (native words, modules, registry): [lang/go/CLAUDE.md](lang/go/CLAUDE.md)
 - Knowledge-graph pipeline (schema, ids, resolution, validation): [kg/README.md](kg/README.md)
 
@@ -66,10 +67,12 @@ the no-copy ratchet on them (`make vet-copies`: every module's copies of a
 `tools/vetcopies/ceilings.tsv`, zero everywhere and only going down; see
 `core/go/CLAUDE.md` "Values are not copied"), the touched modules' unit
 tests (the changed packages of `lang/go` and `cmd/go`), the langspec gates
-over a smoke corpus plus every spec file the change touched, and the
-knowledge graph when docs or tooling changed (`scripts/commit-gate.sh` is
-the definition). Before a push, `make ci-local` runs exactly the steps CI
-runs (`scripts/ci-steps.sh` is the one definition both share); CI runs the
+over a smoke corpus plus every spec file the change touched, the purity
+gate (`make purity-gate`) when a pure module, its gate or the kernel
+changed, and the knowledge graph when docs or tooling changed
+(`scripts/commit-gate.sh` is the definition). Before a push, `make
+ci-local` runs exactly the steps CI runs (`scripts/ci-steps.sh` is the
+one definition both share); CI runs the
 same steps as parallel jobs, each under the same three-minute ceiling. Two
 switches make iteration fast: `BORU_SPEC_FILES=callbacks.tsv,fold-*.tsv`
 restricts every corpus walk in `test/go/langspec` to the named spec files

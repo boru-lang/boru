@@ -12,6 +12,10 @@
 #                       on them (scripts/vet-copies.sh; every module when
 #                       the ratchet itself changed)
 #   lang/go touched     the assertion lint
+#   pure/, the gate,    the purity gate (make purity-gate)
+#   core/go, go.work or
+#   the tier gate
+#   touched
 #   a Go module touched its unit tests — every package of a small module;
 #                       for lang/go and cmd/go the changed packages only
 #                       (their full suites are CI's, and lang/go's root
@@ -38,7 +42,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 
 ceiling=${COMMIT_GATE_CEILING:-180}
-engine_modules="core/go check/go parser/go basic/go lang/go"
+engine_modules="core/go check/go parser/go basic/go pure/go lang/go"
 # The smoke corpus: about a tenth of the rows, one file per family that
 # has bitten — callbacks and fn values, code bodies, each/fold, modules,
 # user types, dispatch, generics, control, and the core corpus.
@@ -119,6 +123,11 @@ if echo "$changed" | grep -q '^tools/vetcopies/\|^scripts/vet-copies\.sh$\|^go\.
   lane "vet-copies (every module)" scripts/vet-copies.sh
 elif [ -n "$touched_modules" ]; then
   lane "vet-copies ($touched_modules )" scripts/vet-copies.sh -m "$(echo $touched_modules)"
+fi
+# The purity gate, when a pure module, the gate, the kernel whose names it
+# refuses, the workspace or the tier programs changed.
+if echo "$changed" | grep -q '^pure/\|^tools/puritygate/\|^core/go/\|^go\.work$\|^test/go/tiergate/'; then
+  lane "purity gate" make -s purity-gate
 fi
 
 # ---- unit tests of what changed, and the smoke corpus, side by side ----------

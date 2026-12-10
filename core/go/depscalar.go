@@ -512,7 +512,7 @@ func MakeDepScalarSig(opName string, kind DepKind) Signature {
 		BarrierPos:
 
 		// The `between` word registration is defined in
-		// lang/go/engine/native_compare.go alongside the other DepScalar
+		// pure/go/compare.go alongside the other DepScalar
 		// constructors (lt / gt / lte / gte). BetweenHandler below is the
 		// exported algorithm primitive.
 		-1,

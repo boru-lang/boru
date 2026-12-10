@@ -1055,8 +1055,8 @@ func isDeqComparableHandle(v Value) bool {
 }
 
 // The comparison-word registrations (lt / gt / lte / gte / eq /
-// neq / deq / between) live in lang/go/engine/native_compare.go. The
-// handlers and MakeDepScalarSig helper are exported eng primitives.
+// neq / deq / between) live in pure/go/compare.go. The
+// handlers and MakeDepScalarSig helper are exported kernel primitives.
 
 // The ordering words lt / gt / lte / gte / cmp are family-restricted:
 // they compare only same-type values, or values a shared same-family

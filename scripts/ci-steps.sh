@@ -15,6 +15,8 @@
 #   vet | lint-assertions | lint
 #   vet-copies           the no-copy ratchet: every module's copies of a
 #                        core.Value against tools/vetcopies/ceilings.tsv
+#   purity-gate          the purity gate (make purity-gate): every module
+#                        under pure/ computes and changes nothing
 #   test-module D [ONLY] one module's tests (ONLY=root: its root package
 #                        alone; ONLY=rest: every other package); test/go
 #                        never includes the langspec corpus
@@ -79,13 +81,14 @@ case "$step" in
   lint-assertions)  run make -C lang/go lint-assertions ;;
   lint)             run make lint ;;
   vet-copies)       run make vet-copies ;;
+  purity-gate)      run make purity-gate ;;
   test-module)      run make test-module M="${1:?module dir}" ONLY="${2:-}" ;;
   test-modules-core)
-    for m in core/go check/go parser/go basic/go calc/go wpg test/specfix test/solardemo; do
+    for m in core/go check/go parser/go basic/go pure/go calc/go wpg test/specfix test/solardemo; do
       run make test-module M="$m"
     done ;;
   test-modules)     run make test-modules ;;
-  test-modcache-core) run scripts/test-modcache.sh -m "core/go parser/go check/go basic/go" ;;
+  test-modcache-core) run scripts/test-modcache.sh -m "core/go parser/go check/go basic/go pure/go" ;;
   test-modcache)    run scripts/test-modcache.sh ;;
   test-langspec)    run make test-langspec SHARD="${1:?shard number}" ;;
   test-langspec-all)
@@ -154,7 +157,7 @@ case "$step" in
     done
     exit $rc ;;
   all)
-    for s in build-cli kg-verify vet vet-copies lint-assertions lint test-modules test-modcache-core test-langspec-all parser-parity cover-gate-core race-gates test-32bit wasm vuln spec; do
+    for s in build-cli kg-verify vet vet-copies purity-gate lint-assertions lint test-modules test-modcache-core test-langspec-all parser-parity cover-gate-core race-gates test-32bit wasm vuln spec; do
       "$0" "$s"
     done
     echo "==> [ci] every CI step ran" ;;

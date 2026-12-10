@@ -373,7 +373,7 @@ func RegisterSpecWords(r *core.Registry) {
 	})
 
 	// not / and / or — production registrations live in
-	// lang/go/engine/native_boolean.go. The eng kernel exposes only the
+	// pure/go/boolean.go. The eng kernel exposes only the
 	// CoerceBoolean primitive; engspec wires it into bare not/and/or
 	// names so the existing eng/spec tsvs (forth.tsv, inspect.tsv,
 	// types.tsv, …) keep exercising the dispatch path.
@@ -1305,7 +1305,7 @@ func registerEngSpecFnSig(r *core.Registry) {
 
 // registerEngSpecBoolean installs not/and/or as spec-runner fixtures
 // using core.CoerceBoolean. The production words with the same names
-// live in lang/go/engine/native_boolean.go.
+// live in pure/go/boolean.go.
 func registerEngSpecBoolean(r *core.Registry) {
 	notH := func(args []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
 		return []core.Value{core.NewBoolean(!core.CoerceBoolean(args[0]))}, nil

@@ -13,7 +13,9 @@ use (
 	./core/go
 	./lang/go
 	./parser/go
+	./pure/go
 	./test/go
+	./tools/puritygate
 	./tools/vetcopies
 	./test/solardemo
 	./test/specfix

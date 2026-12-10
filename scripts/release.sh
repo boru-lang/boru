@@ -2,7 +2,7 @@
 #
 # release.sh — publish the boru modules so `go install …@latest` works.
 #
-# Releases core/go, parser/go, check/go, basic/go, lang/go and cmd/go in
+# Releases core/go, parser/go, check/go, basic/go, pure/go, lang/go and cmd/go in
 # DEPENDENCY ORDER (the kernel pieces first — design/legacy/ENG-FOUR-PIECE.0.ignore;
 # the compiler lane's modules left with design/COMPILER-LANE-REMOVAL.0.md).
 # For each module it:
@@ -79,9 +79,10 @@ echo "==> Releasing from ${BASE:0:9} ($(git log -1 --format=%s "$BASE"))"
 
 COREV=$(next_patch core/go); PARSERV=$(next_patch parser/go)
 CHECKV=$(next_patch check/go)
-BASICV=$(next_patch basic/go); LANGV=$(next_patch lang/go); CMDV=$(next_patch cmd/go)
+BASICV=$(next_patch basic/go); PUREV=$(next_patch pure/go)
+LANGV=$(next_patch lang/go); CMDV=$(next_patch cmd/go)
 echo "==> Releasing  core/go v$COREV  ·  parser/go v$PARSERV  ·  check/go v$CHECKV"
-echo "==>            basic/go v$BASICV  ·  lang/go v$LANGV  ·  cmd/go v$CMDV"
+echo "==>            basic/go v$BASICV  ·  pure/go v$PUREV  ·  lang/go v$LANGV  ·  cmd/go v$CMDV"
 
 # sibling_version maps a module path to the version just computed for it.
 # Every pin below goes through this, so adding a module means adding ONE
@@ -92,6 +93,7 @@ sibling_version() {
     parser/go)   echo "$PARSERV" ;;
     check/go)    echo "$CHECKV" ;;
     basic/go)    echo "$BASICV" ;;
+    pure/go)     echo "$PUREV" ;;
     lang/go)     echo "$LANGV" ;;
     cmd/go)      echo "$CMDV" ;;
     *) echo "ERROR: no release version for sibling $1" >&2; return 1 ;;
@@ -155,10 +157,11 @@ fi
 # NOTE: `go mod tidy` runs with GOWORK=off, where a DEPENDENCY module's own
 # replace directives are ignored — so every sibling a module requires must
 # already be pinned to a published version, which is why the kernel pieces
-# release before basic and lang.
+# release before basic, pure and lang.
 check_pin()    { pin_siblings check/go; }
 parser_pin()   { pin_siblings parser/go; }
 basic_pin()    { pin_siblings basic/go; }
+pure_pin()     { pin_siblings pure/go; }
 lang_pin()     { pin_siblings lang/go; }
 cmd_pin()      { ( pin_siblings cmd/go
   # Version lives in cmd/go/main.go (boru/main.go is a thin entrypoint).
@@ -199,12 +202,21 @@ run "git commit -m 'basic/go: v$BASICV (core/go v$COREV, parser/go v$PARSERV)'"
 run "git tag basic/go/v$BASICV"
 run "git push origin basic/go/v$BASICV"
 
-# ---- lang/go (requires basic/go + the kernel pieces) ----
+# ---- pure/go (requires core/go + check/go, and parser/go for its tests) ----
+echo "==> pure/go v$PUREV"
+edit_module "cd pure/go: drop core+check+parser replaces, pin core@v$COREV check@v$CHECKV parser@v$PARSERV, go mod tidy" pure_pin
+[ "$DRY_RUN" = 1 ] || assert_publishable pure/go
+run "git add pure/go/go.mod pure/go/go.sum"
+run "git commit -m 'pure/go: v$PUREV (core/go v$COREV, check/go v$CHECKV, parser/go v$PARSERV)'"
+run "git tag pure/go/v$PUREV"
+run "git push origin pure/go/v$PUREV"
+
+# ---- lang/go (requires basic/go, pure/go and the kernel pieces) ----
 echo "==> lang/go v$LANGV"
-edit_module "cd lang/go: drop sibling replaces, pin core/check/parser/basic, go mod tidy" lang_pin
+edit_module "cd lang/go: drop sibling replaces, pin core/check/parser/basic/pure, go mod tidy" lang_pin
 [ "$DRY_RUN" = 1 ] || assert_publishable lang/go
 run "git add lang/go/go.mod lang/go/go.sum"
-run "git commit -m 'lang/go: v$LANGV (core/go v$COREV, check/go v$CHECKV, parser/go v$PARSERV, basic/go v$BASICV)'"
+run "git commit -m 'lang/go: v$LANGV (core/go v$COREV, check/go v$CHECKV, parser/go v$PARSERV, basic/go v$BASICV, pure/go v$PUREV)'"
 run "git tag lang/go/v$LANGV"
 run "git push origin lang/go/v$LANGV"
 

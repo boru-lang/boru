@@ -1,0 +1,174 @@
+package pure_test
+
+import (
+	"errors"
+	"maps"
+	"slices"
+	"strings"
+	"testing"
+
+	core "github.com/boru-lang/boru/core/go"
+	pure "github.com/boru-lang/boru/pure/go"
+)
+
+// sets is every set the package holds, with the name it installs under and
+// the words it brings, sorted.
+var sets = []struct {
+	name    string
+	install func(*core.Registry) error
+	words   []string
+}{
+	{"pure/boolean", pure.InstallBoolean,
+		[]string{"all", "and", "any", "not", "or", "otherwise", "xor"}},
+	{"pure/comparison", pure.InstallComparison,
+		[]string{"between", "cmp", "deq", "eq", "gt", "gte", "lt", "lte", "neq", "tcmp"}},
+}
+
+// newRegistry is a kernel registry with its root context and nothing else.
+func newRegistry(t *testing.T) *core.Registry {
+	t.Helper()
+	r, err := core.NewRegistry()
+	if err != nil {
+		t.Fatalf("NewRegistry: %v", err)
+	}
+	r.InitRootContext()
+	return r
+}
+
+// added is the words r has that a kernel registry does not, sorted.
+func added(t *testing.T, r *core.Registry) []string {
+	t.Helper()
+	kernel := newRegistry(t).RegisteredWordNames()
+	var out []string
+	for _, name := range r.RegisteredWordNames() {
+		if !slices.Contains(kernel, name) {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// table is r's signature count per word.
+func table(r *core.Registry) map[string]int {
+	out := map[string]int{}
+	for _, name := range r.RegisteredWordNames() {
+		if def := r.Lookup(name); def != nil {
+			out[name] = len(def.Signatures)
+		}
+	}
+	return out
+}
+
+// Each set installs alone: its own words and nothing else, on a registry
+// that has no other set.
+func TestSetsInstallAlone(t *testing.T) {
+	for _, set := range sets {
+		r := newRegistry(t)
+		if err := set.install(r); err != nil {
+			t.Fatalf("%s: %v", set.name, err)
+		}
+		r.MarkReady()
+		if err := r.Err(); err != nil {
+			t.Fatalf("%s: %v", set.name, err)
+		}
+		if !r.Installed(set.name) {
+			t.Errorf("%s is recorded as installed", set.name)
+		}
+		if got := added(t, r); !slices.Equal(got, set.words) {
+			t.Errorf("%s installs %v, want %v", set.name, got, set.words)
+		}
+		for _, other := range sets {
+			if other.name != set.name && r.Installed(other.name) {
+				t.Errorf("%s installs %s too", set.name, other.name)
+			}
+		}
+	}
+}
+
+// Register installs every set, and the words are theirs and no others.
+func TestRegisterInstallsEverySet(t *testing.T) {
+	r := newRegistry(t)
+	if err := pure.Register(r); err != nil {
+		t.Fatal(err)
+	}
+	r.MarkReady()
+	var want []string
+	for _, set := range sets {
+		if !r.Installed(set.name) {
+			t.Errorf("Register installs %s", set.name)
+		}
+		want = append(want, set.words...)
+	}
+	slices.Sort(want)
+	if got := added(t, r); !slices.Equal(got, want) {
+		t.Errorf("Register installs %v, want %v", got, want)
+	}
+}
+
+// A set is installed once per registry: installing it again, alone or
+// through Register, before the registry is ready or after, adds no
+// signature. And the order the sets come in makes the same table.
+func TestSetsInstallOnce(t *testing.T) {
+	r := newRegistry(t)
+	if err := pure.Register(r); err != nil {
+		t.Fatal(err)
+	}
+	once := table(r)
+	for _, set := range sets {
+		if err := set.install(r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.MarkReady()
+	if err := pure.Register(r); err != nil {
+		t.Fatal(err)
+	}
+	if again := table(r); !maps.Equal(once, again) {
+		t.Errorf("a second install changes the table:\n once  %v\n again %v", once, again)
+	}
+
+	reversed := newRegistry(t)
+	for i := len(sets) - 1; i >= 0; i-- {
+		if err := sets[i].install(reversed); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if other := table(reversed); !maps.Equal(once, other) {
+		t.Errorf("the sets in the other order make another table:\n in order %v\n reversed %v", once, other)
+	}
+}
+
+// A set installed on a ready registry is followed by the registry's
+// finishing steps, and Register returns the first failure: a step that
+// fails makes the install fail.
+func TestRegisterReturnsAFinishingStepsFailure(t *testing.T) {
+	r := newRegistry(t)
+	r.MarkReady()
+	boom := errors.New("boom")
+	r.AddFinisher("test/fails", func(*core.Registry, map[string]bool) error { return boom })
+	if err := pure.Register(r); !errors.Is(err, boom) {
+		t.Fatalf("Register returns the finishing step's failure, got %v", err)
+	}
+	if err := r.Err(); err == nil || !strings.Contains(err.Error(), "finish test/fails") {
+		t.Fatalf("the failure is recorded with the step's name, got %v", err)
+	}
+}
+
+// Register folds in the registry's own error list: a failure recorded
+// before it ran, by a set of the host's, is what it returns, though its
+// own sets installed.
+func TestRegisterReturnsAnEarlierFailure(t *testing.T) {
+	r := newRegistry(t)
+	boom := errors.New("boom")
+	if err := r.Install("test/fails", func(*core.Registry) error { return boom }); !errors.Is(err, boom) {
+		t.Fatalf("the host's set fails, got %v", err)
+	}
+	if err := pure.Register(r); !errors.Is(err, boom) {
+		t.Fatalf("Register returns the earlier failure, got %v", err)
+	}
+	for _, set := range sets {
+		if !r.Installed(set.name) {
+			t.Errorf("Register installs %s all the same", set.name)
+		}
+	}
+}
