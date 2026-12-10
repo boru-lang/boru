@@ -987,7 +987,7 @@ func registerEngSpecObjectRecord(r *core.Registry) {
 					key, parentInfo.Name, childConstraint.String(), parentConstraint.String())
 			}
 		}
-		id := core.GenerateObjectTypeID()
+		id := r.GenerateObjectTypeID()
 		info := core.ClassTypeInfo{Fields: fields, Parent: &parentInfo, ID: id, Name: ""}
 		parentDef := parentInfo.Type
 		if parentDef == nil {

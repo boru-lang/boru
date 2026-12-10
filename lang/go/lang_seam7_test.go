@@ -10,26 +10,49 @@ import (
 	"github.com/boru-lang/boru/lang/go/policy"
 )
 
-// TestS7Lang_NewSeed drives New's Seed arm (boru.go:144-146): a non-zero
-// Options.Seed calls native.SetIDSeed so ID minting is deterministic.
+// TestS7Lang_NewSeed drives New's Seed arm: a non-zero Options.Seed gives
+// the instance's registry an ID stream of its own (core.Registry.SeedIDs),
+// so two instances with one seed show a program the same pids, and making
+// and running the second moves none of the first's stream. An instance
+// with no seed mints from the stream every unseeded registry shares.
 func TestS7Lang_NewSeed(t *testing.T) {
-	a, err := New(Options{Seed: 42})
-	if err != nil {
-		t.Fatalf("New(Seed:42): %v", err)
+	pid := func(a *Boru, src string) string {
+		t.Helper()
+		out, err := a.RunInterpValues(src)
+		if err != nil || len(out) != 1 || !strings.HasPrefix(out[0].String(), "Pid<P_") {
+			t.Fatalf("run %q: want one pid, got %v and %v", src, out, err)
+		}
+		return out[0].String()
 	}
-	if a == nil {
-		t.Fatal("New returned nil instance")
+	seeded := func() *Boru {
+		t.Helper()
+		a, err := New(Options{Seed: 42})
+		if err != nil || a == nil {
+			t.Fatalf("New(Seed:42): %v", err)
+		}
+		return a
 	}
-	// A second seeded instance run reproduces the first (determinism holds).
-	b, err := New(Options{Seed: 42})
+	a := seeded()
+	first := pid(a, "self")
+	b := seeded()
+	if got := pid(b, "self"); got != first {
+		t.Fatalf("one seed, one pid: %q and %q", first, got)
+	}
+	// b's runs moved none of a's stream: a's next pid is a new one, and b
+	// mints the same.
+	next := pid(a, "spawn [1]")
+	if next == first {
+		t.Fatalf("a seeded stream goes on: the spawned process has the pid %q again", next)
+	}
+	if got := pid(b, "spawn [1]"); got != next {
+		t.Fatalf("one seed, one pid: %q and %q", next, got)
+	}
+	c, err := New()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.RunInterp("1 add 2"); err != nil {
-		t.Fatalf("seeded instance run: %v", err)
-	}
-	if _, err := b.RunInterp("1 add 2"); err != nil {
-		t.Fatalf("seeded instance run: %v", err)
+	if got := pid(c, "self"); got == first {
+		t.Fatalf("an unseeded instance mints from the shared stream, not the seed's: %q", got)
 	}
 }
 

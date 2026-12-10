@@ -415,7 +415,7 @@ func TestListenTLSPolicyDenied(t *testing.T) {
 func TestPeerCertNonTLS(t *testing.T) {
 	r := nscReg(t)
 	cli, _ := nscTCPPair(t)
-	sock := newSocketValue(cli)
+	sock := newSocketValue(nil, cli)
 	out, err := peerCertHandler([]native.Value{sock}, nil, nil, r)
 	if err != nil {
 		t.Fatalf("peer-cert on a plain socket: %v", err)

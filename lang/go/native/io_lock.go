@@ -82,7 +82,7 @@ func doLockWord(args []Value, r *Registry, lockType *Type) ([]Value, error) {
 		}
 		return nil, r.BoruError("lock_error", fmt.Sprintf("lock: %v", err), "lock")
 	}
-	info := &LockInfo{ID: GenerateID("L_"), Path: path, Shared: shared, closer: closer}
+	info := &LockInfo{ID: r.GenerateID("L_"), Path: path, Shared: shared, closer: closer}
 	return []Value{core.NewValueRaw(lockType, ExtensionPayload{Body: info})}, nil
 }
 

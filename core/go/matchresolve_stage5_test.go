@@ -205,7 +205,9 @@ func TestWt5MintTestTypeExpansion(t *testing.T) {
 
 func TestWt5BuiltinRegisterRefreshesTypeNames(t *testing.T) {
 	// Registering into the package-level Builtin table refreshes the
-	// parser's bare-name snapshot (refreshTypeNames).
+	// parser's bare-name snapshot (refreshTypeNames). The table takes
+	// registrations only before any program has run, as at process start.
+	unsealBuiltin(t)
 	def, err := Builtin.RegisterType("Ideal/Wt5RefreshProbe", 977501, "wt5:test", nil)
 	if err != nil {
 		t.Fatalf("RegisterType on Builtin: %v", err)

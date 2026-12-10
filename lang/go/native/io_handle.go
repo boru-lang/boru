@@ -171,7 +171,7 @@ func doOpenWord(args []Value, r *Registry, fileType *Type) ([]Value, error) {
 	if err != nil {
 		return nil, r.BoruError("open_error", fmt.Sprintf("open: %v", err), "open")
 	}
-	info := &FileHandleInfo{ID: GenerateID("F_"), Path: path, h: h}
+	info := &FileHandleInfo{ID: r.GenerateID("F_"), Path: path, h: h}
 	return []Value{core.NewValueRaw(fileType, ExtensionPayload{Body: info})}, nil
 }
 

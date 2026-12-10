@@ -31,6 +31,10 @@
 // Input, which discard what is written and read nothing until the host
 // passes its own; and the kernel's warnings — a run's tape nearing its
 // ceiling — go to the hook a host sets in [Registry].Warn, or nowhere.
+// [Registry.Err] reports every registration that failed, and
+// [Registry.InitRootContext] may be called again without harm. The IDs a
+// program can see come from its registry: [Registry.SeedIDs] makes them the
+// same from run to run, and seeding one registry moves no other's.
 //
 // # Sets of words
 //
@@ -90,6 +94,12 @@
 // holds the kernel to that under the race detector. The words that run work
 // on goroutines of their own inside a program give each one a registry of
 // its own with [Registry.ForkConcurrent].
+//
+// One table is the process's: the global type table, [Builtin], which
+// every registry reads without a lock. A host or a library registers its
+// own types there ([TypeTable.RegisterType]) while the process starts — in
+// a package-level variable or an init function — and once any program has
+// run, a registration there is refused.
 //
 // # Stability
 //

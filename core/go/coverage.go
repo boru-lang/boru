@@ -142,13 +142,16 @@ func (r *Registry) noteCoverage(pos SrcPos) {
 	(*fp)(r.coverID, pos.Row)
 }
 
-// InheritObserveHooks shares the parent's observers into r — a module or
-// sandbox sub-registry. The line-coverage hook and cover-source table go, so
-// a coverage run armed on the parent records the module's rows; so does the
-// warning hook ([Registry].Warn), so a warning from the module's run reaches
-// the host that set it.
+// InheritObserveHooks shares into r — a module or sandbox sub-registry —
+// what the parent's whole run shares. The line-coverage hook and
+// cover-source table go, so a coverage run armed on the parent records the
+// module's rows; so does the warning hook ([Registry].Warn), so a warning
+// from the module's run reaches the host that set it; and so does the ID
+// stream ([Registry].SeedIDs), so a seeded program's module bodies mint
+// from its stream.
 func (r *Registry) InheritObserveHooks(parent *Registry) {
 	r.coverHook = parent.coverHook
 	r.coverSources = parent.coverSources
 	r.Warn = parent.Warn
+	r.ids = parent.ids
 }

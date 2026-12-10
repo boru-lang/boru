@@ -1060,7 +1060,9 @@ func (si *StoreInstanceInfo) Set(key string, val Value) {
 	}
 }
 
-// "T_" followed by 12 lowercase hex characters (6 random bytes).
+// GenerateObjectTypeID mints a class's type ID from the shared stream:
+// "T_" followed by 12 lowercase hex characters. A class a program defines
+// takes its ID from the program's registry (Registry.GenerateObjectTypeID).
 func GenerateObjectTypeID() string {
 	return GenerateID("T_")
 }
@@ -1897,19 +1899,28 @@ func (v *Value) Out() int {
 	return 0
 }
 
-// idState is the package-level ID source: a monotone atomic counter
-// whose successive values are run through a splitmix64 finalizer to
-// spread them across the 48-bit ID space. This is LOCK-FREE — GenerateID
-// is called from concurrently-running engine forks (await branches,
-// timer callbacks) on the interpreter's hot path, and the previous
-// mutex-guarded *rand.Rand serialized every value mint. An atomic
-// increment is contention-free; the splitmix64 mix keeps IDs
-// well-distributed (not visibly sequential) and collision-free within a
-// process. SetIDSeed(s) sets the counter to s, so a given seed
-// reproduces the same ID stream (the determinism Options.Seed relies on).
-var idState atomic.Uint64
+// idStream is a source of IDs: a monotone atomic counter whose
+// successive values are run through a splitmix64 finalizer to spread them
+// across the 48-bit ID space. This is LOCK-FREE — IDs are minted from
+// concurrently-running engine forks (await branches, timer callbacks) on
+// the interpreter's hot path, and the previous mutex-guarded *rand.Rand
+// serialized every value mint. An atomic increment is contention-free;
+// the splitmix64 mix keeps IDs well-distributed (not visibly sequential).
+// A stream started at a given count mints the same IDs, in the same order.
+type idStream struct{ n atomic.Uint64 }
 
-func init() { idState.Store(uint64(time.Now().UnixNano())) }
+// newIDStream starts a stream at the count start.
+func newIDStream(start uint64) *idStream {
+	s := &idStream{}
+	s.n.Store(start)
+	return s
+}
+
+// sharedIDs is the shared stream: GenerateID mints from it, and so does
+// every registry without a stream of its own (Registry.SeedIDs). It starts
+// from the clock and nothing reseeds it, so no registry's seed can make it
+// mint an ID it has minted before.
+var sharedIDs = newIDStream(uint64(time.Now().UnixNano()))
 
 // idMin is the minimum value for generated IDs (0x100000000000): its top
 // hex nibble is non-zero so every ID is a full 12 hex characters.
@@ -1917,11 +1928,6 @@ const idMin uint64 = 0x100000000000
 
 // idMax is the exclusive span above idMin so values fit in 12 hex chars.
 const idMax uint64 = 0x1000000000000 - 0x100000000000
-
-// SetIDSeed reseeds the ID counter so the mint stream is reproducible.
-func SetIDSeed(seed int64) {
-	idState.Store(uint64(seed))
-}
 
 // splitmix64 finalizer — a well-distributed bijective mix, so a monotone
 // counter yields non-sequential, collision-free outputs.
@@ -1936,12 +1942,19 @@ func mixID(x uint64) uint64 {
 
 const idHexDigits = "0123456789abcdef"
 
-// GenerateID creates a unique ID with the given prefix followed by 12
-// lowercase hex characters (value >= 0x100000000000). Lock-free, and
-// assembles prefix+hex in a single heap allocation (strings.Builder's
-// Grow'd buffer) instead of the previous hex-encode-then-concat pair.
-func GenerateID(prefix string) string {
-	n := idMin + mixID(idState.Add(1))%idMax
+// GenerateID mints an ID from the shared stream: the prefix followed
+// by 12 lowercase hex characters (a value >= 0x100000000000). The kernel
+// mints its own identities here — a container instance's, a check pass's
+// — where no registry is at hand; an ID a program can see comes from its
+// registry (Registry.GenerateID).
+func GenerateID(prefix string) string { return sharedIDs.next(prefix) }
+
+// next mints the stream's next ID: the prefix followed by 12 lowercase hex
+// characters. Lock-free, and it assembles prefix+hex in a single heap
+// allocation (strings.Builder's Grow'd buffer) instead of the previous
+// hex-encode-then-concat pair.
+func (s *idStream) next(prefix string) string {
+	n := idMin + mixID(s.n.Add(1))%idMax
 	var hb [12]byte
 	for i := 11; i >= 0; i-- {
 		hb[i] = idHexDigits[n&0xf]

@@ -136,23 +136,6 @@ func TestResourceInstanceGetField(t *testing.T) {
 	}
 }
 
-func TestSetIDSeedDeterminism(t *testing.T) {
-	SetIDSeed(12345)
-	a := GenerateID("t_")
-	SetIDSeed(12345)
-	b := GenerateID("t_")
-	if a != b {
-		t.Errorf("same seed produced %q and %q", a, b)
-	}
-	if !strings.HasPrefix(a, "t_") || len(a) != 2+12 {
-		t.Errorf("ID shape wrong: %q", a)
-	}
-	SetIDSeed(54321)
-	if c := GenerateID("t_"); c == a {
-		t.Errorf("different seed reproduced %q", c)
-	}
-}
-
 func TestXmlInterpAccessors(t *testing.T) {
 	tmpl := XmlTmpl{Tag: "div"}
 	v := NewXmlInterp(tmpl)

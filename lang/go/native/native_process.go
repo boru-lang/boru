@@ -167,7 +167,7 @@ func ensureSelfProc(r *Registry) (*core.Process, error) {
 		return r.Proc, nil
 	}
 	rt := procRuntime(r)
-	p := core.NewProcess(rt, core.DefaultMailboxBound, core.OverflowBlock)
+	p := core.NewProcessWithID(rt, r.GenerateID("P_"), core.DefaultMailboxBound, core.OverflowBlock)
 	if err := rt.Insert(p); err != nil {
 		return nil, r.BoruError("process_error", "process runtime is shut down", "self")
 	}
@@ -215,7 +215,7 @@ func spawnHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]V
 	fork := r.ForkConcurrent()
 	fork.Output = rt.SyncOutput(r.Output)
 	fork.ErrOutput = rt.SyncOutput(r.ErrOutput)
-	p := core.NewProcess(rt, bound, overflow)
+	p := core.NewProcessWithID(rt, r.GenerateID("P_"), bound, overflow)
 	fork.Proc = p
 	if err := rt.Insert(p); err != nil {
 		return nil, r.BoruError("spawn_error", "spawn: process runtime is shut down", "spawn")

@@ -402,7 +402,7 @@ func tuiServeHandler(args []native.Value, _ map[string]native.Value, _ []native.
 		return nil, r.BoruError("closed", "serve: listener closed before a viewer attached", "serve")
 	}
 
-	proc := core.NewProcess(rt, core.DefaultMailboxBound, core.OverflowBlock)
+	proc := core.NewProcessWithID(rt, r.GenerateID("P_"), core.DefaultMailboxBound, core.OverflowBlock)
 	if err := rt.Insert(proc); err != nil {
 		teardown()
 		return nil, mapTuiErr(r, "serve", err)

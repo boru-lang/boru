@@ -1,6 +1,7 @@
 package core
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"sort"
@@ -82,6 +83,10 @@ type Registry struct {
 	// sub-registry given InheritObserveHooks. A fork may run on a goroutine
 	// of its own, so the hook must be safe to call from several at once.
 	Warn func(r *Registry, msg string)
+	// ids is the registry's own ID stream (SeedIDs): nil, the default, has
+	// it mint from the process's. A fork shares it, and so does a
+	// sub-registry given InheritObserveHooks.
+	ids *idStream
 	// coverHook is the arm-able boru-source line-coverage seam (coverage.go),
 	// powering boru:test's coverage feature. Pointer-shared into forks and
 	// inherited by module sub-registries via InheritObserveHooks; inert (one
@@ -1311,10 +1316,15 @@ func (r *Registry) MatchStrict(name string, resolved []Value, modifiers WordInfo
 	return m, nil
 }
 
-// InitRootContext initializes the root context Store with the __sys key.
-// The __sys value is a Store/System instance containing system configuration.
-// All containers at every depth are Stores.
+// InitRootContext gives the registry its root context: a Store holding
+// __sys, a Store/System instance with the system configuration. All
+// containers at every depth are Stores. It does so once: on a registry
+// that already has a context it does nothing, so a second call cannot
+// put a fresh root over the one the program's context lives in.
 func (r *Registry) InitRootContext() {
+	if r.Contexts.Depth() > 0 {
+		return
+	}
 	root := &StoreInstanceInfo{
 		TypeName: "Ideal/Store",
 		Data:     make(map[string]Value),
@@ -1346,13 +1356,49 @@ func (r *Registry) InitRootContext() {
 	r.Contexts.PushExisting(root)
 }
 
-// Err returns the first registration error, or nil if none occurred.
+// Err reports the registration errors: nil when there were none, the
+// error itself when there was one, and every one of them, in the order
+// they occurred, joined (errors.Join) when there were more — errors.Is
+// and errors.As reach each.
 func (r *Registry) Err() error {
-	if len(r.errs) == 0 {
+	switch len(r.errs) {
+	case 0:
 		return nil
+	case 1:
+		return r.errs[0]
 	}
-	return r.errs[0]
+	return errors.Join(r.errs...)
 }
+
+// SeedIDs gives r an ID stream of its own, started at seed. The IDs a
+// program on r mints for what it can see (Registry.GenerateID: a pid, a
+// timer, a handle, a class) are then the same, in the same order, for the
+// same program and seed, whatever else runs in the process — and seeding
+// r moves no other registry's stream. The seed is mixed before it starts
+// the count, so two seeds, however near, mint unrelated IDs rather than
+// one stream shifted. A host seeds a registry before its first run. Its
+// forks share the stream, and so do the sub-registries given
+// InheritObserveHooks. A registry with no seed mints from the shared
+// stream (GenerateID), which starts from the clock.
+func (r *Registry) SeedIDs(seed int64) {
+	r.ids = newIDStream(mixID(uint64(seed)))
+}
+
+// GenerateID mints an ID for something a program on r can see: the prefix
+// followed by 12 lowercase hex characters, from r's own stream when SeedIDs
+// gave it one and from the shared stream (the package's GenerateID)
+// otherwise. A nil r mints from the shared stream.
+func (r *Registry) GenerateID(prefix string) string {
+	if r != nil && r.ids != nil {
+		return r.ids.next(prefix)
+	}
+	return GenerateID(prefix)
+}
+
+// GenerateObjectTypeID mints the type ID of a class a program on r
+// defines: "T_" followed by 12 lowercase hex characters, from the stream
+// Registry.GenerateID mints from.
+func (r *Registry) GenerateObjectTypeID() string { return r.GenerateID("T_") }
 
 // --- Shared helpers used by multiple builtin files ---
 

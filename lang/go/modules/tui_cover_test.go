@@ -49,7 +49,7 @@ func tcTerm(t *testing.T, cols, rows int) (native.Value, *tuikit.VirtualBackend)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return newTerminalValue(vb, info), vb
+	return newTerminalValue(nil, vb, info), vb
 }
 
 // --- type registration ---

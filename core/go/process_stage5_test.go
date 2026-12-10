@@ -11,7 +11,7 @@ package core
 // The three tests that park a goroutine and wait out waitWithWake's 100ms
 // self-wake are t.Parallel: their cost is WALL CLOCK, not CPU, and each
 // owns its own ProcessRuntime and Process, so they overlap safely (the
-// package's shared counters — markCounter, idState, regIDCounter — are all
+// package's shared counters — markCounter, sharedIDs, regIDCounter — are all
 // atomic). They were 0.31s of a 0.71s package run; overlapping them costs
 // nothing and hides the wait. Verified under `go test -race ./...`.
 

@@ -213,13 +213,25 @@ type Process struct {
 }
 
 // NewProcess allocates a process handle (no goroutine). bound <= 0 means
-// an explicitly unbounded mailbox; overflow defaults to OverflowBlock.
+// an explicitly unbounded mailbox; overflow defaults to OverflowBlock. Its
+// ID is minted by GenerateID, which no registry's seed reaches; a process
+// made for a program takes its ID from the program's registry, with
+// NewProcessWithID.
 func NewProcess(rt *ProcessRuntime, bound int, overflow string) *Process {
+	return NewProcessWithID(rt, GenerateID("P_"), bound, overflow)
+}
+
+// NewProcessWithID allocates a process handle as NewProcess does, under
+// the ID id. A program sees its processes' IDs (a pid prints as
+// Pid<P_…>), so a process made for a program takes its ID from the
+// program's registry — NewProcessWithID(rt, r.GenerateID("P_"), …) — and
+// a seeded run (Registry.SeedIDs) shows the same pids each time.
+func NewProcessWithID(rt *ProcessRuntime, id string, bound int, overflow string) *Process {
 	if overflow == "" {
 		overflow = OverflowBlock
 	}
 	p := &Process{
-		ID:       GenerateID("P_"),
+		ID:       id,
 		rt:       rt,
 		bound:    bound,
 		overflow: overflow,

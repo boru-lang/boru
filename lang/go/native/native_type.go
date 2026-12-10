@@ -562,7 +562,7 @@ func installIdeals(r *Registry) {
 			}
 			info := ClassTypeInfo{
 				Fields:       binaryFieldSchema(segs),
-				ID:           GenerateObjectTypeID(),
+				ID:           r.GenerateObjectTypeID(),
 				BinaryLayout: arg,
 			}
 			def := r.Types.MintType(info.ID, TClass)
@@ -1105,7 +1105,7 @@ func tpartialHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) (
 		if err != nil {
 			return nil, err
 		}
-		id := GenerateObjectTypeID()
+		id := r.GenerateObjectTypeID()
 		newInfo := ClassTypeInfo{
 			Fields: newFields,
 			Parent: nil,
