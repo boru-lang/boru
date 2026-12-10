@@ -45,6 +45,9 @@ forward-args sub 10 3	-7	forward-args = /f
 10 3 stack-args sub	7	stack-args = /s (args from the stack)
 force-arity 2 add 1 2	3	force-arity N = /N (by-name, like usurp)
 force-arity 2 (add/v) 1 2	3	force-arity N also takes a function value
+typeof (force-arity 32 add)	Function	force-arity takes as many arguments as a signature may declare…
+force-arity 33 add	ERROR:more than the 32 arguments	…and refuses more, before it builds the wrapper
+force-arity 9223372036854775807 add	ERROR:more than the 32 arguments	…however many more
 typeof (stack-args sub)	Function	the companions return a new function
 #
 # §8  the function-form companions COMPOSE (each returns a function, so they

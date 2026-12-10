@@ -96,7 +96,10 @@ them.
   range of them, and `unpack Header b` decodes a binary frame. A program
   defines a frame type with the type set's `refine`
   (`def Header (refine BinarySpec [layout])`) and makes a frame with
-  `make`.
+  `make`. A frame's sizes are counts: a size field holding a negative
+  Integer is refused, a `bits` field reads as a non-negative Integer
+  however wide it is, and `convert Bytes` packs no frame past
+  `MaxStringResultBytes` (256 MiB).
 - **Types.** The type set builds types — `refine`, `class`, `enum`,
   `surface` — and asks of them: `is`, `as`, `typeof`, `teq`, `tis` and
   the type algebra. A program names a type with basic's `def`, and
@@ -168,6 +171,13 @@ them.
   significant digits half-even, unless `with-decimal` sets the precision
   and rounding for a body: `with-decimal {precision: 5} [0d1.0 div 0d3.0]`
   is `0d0.33333`.
+- **The same answers on 32 bits.** An index, a count or a size a
+  program gives is tested as the Integer it is before it becomes a Go
+  `int`, so a program answers the same where an `int` has 32 bits —
+  `[10 20 30] has 4294967296` is false there too — and `force-arity`
+  takes no more arguments than a signature may declare (`core.MaxArgs`)
+  or the function's own longest signature. The module's tests run as
+  linux/386 binaries in CI (`make test-32bit`).
 - **One registry per goroutine**, as with core: a registry is not safe
   for concurrent use, and two registries share nothing a run writes.
 

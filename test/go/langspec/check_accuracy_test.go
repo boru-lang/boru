@@ -119,11 +119,14 @@ var unflaggedPins = map[string]int{
 	// bytes.tsv: the bytes words' refusals of a value — a byte out of range
 	// or not an Integer, bytes that are not UTF-8 — and the frames' refusals
 	// at run time: a class with no layout given to convert Bytes or unpack,
-	// too few bytes, a field its segment cannot hold. Each turns on a value
-	// the check pass does not compute, or on a class it does not tell from
-	// a frame type (the frame words take a Class and decline one with no
-	// layout).
-	"bytes.tsv": 8,
+	// too few bytes, a field its segment cannot hold, a size field holding a
+	// negative Integer (given or decoded), a bits field decoded past the
+	// Integer range, a frame past the cap on what one word builds. Each
+	// turns on a value the check pass does not compute, or on a class it
+	// does not tell from a frame type (the frame words take a Class and
+	// decline one with no layout). 8 -> 12 on 2026-12-10, with the frame
+	// sizes tested as Integers: the four refusals are new rows.
+	"bytes.tsv": 12,
 	// fnpred.tsv: ONE unflagged class, and every unflagged row is in it — a
 	// CONCRETE value failing a predicate (`def q:Even 5`, and the typed-param
 	// twin `f 5`). Running a user predicate over a literal is decidable in

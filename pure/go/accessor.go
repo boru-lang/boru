@@ -151,6 +151,17 @@ func accessorGetrSignatures() []core.Signature {
 
 // ---- has handlers (the get lookups, returning presence as Boolean) ----
 
+// listIndex answers i as an index into a list of length n when it is one.
+// The test is made on the Integer the program gave, before it is narrowed
+// to an int: on a 32-bit platform `int(i)` would wrap 4294967296 to 0 and
+// read an element that index does not name.
+func listIndex(i int64, n int) (int, bool) {
+	if i < 0 || i >= int64(n) {
+		return 0, false
+	}
+	return int(i), true
+}
+
 func hasNodeHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
 	key := args[0]
 	container := args[1]
@@ -160,8 +171,8 @@ func hasNodeHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, 
 	if key.Parent().ConformsTo(core.TInteger) {
 		idx, _ := core.AsInteger(key)
 		if list, _ := core.AsList(container); !list.IsNil() && container.Parent().ConformsTo(core.TList) {
-			i := int(idx)
-			return []core.Value{core.NewBoolean(i >= 0 && i < list.Len())}, nil
+			_, in := listIndex(idx, list.Len())
+			return []core.Value{core.NewBoolean(in)}, nil
 		}
 		// Fall through to map lookup with stringified key (get parity).
 	}
@@ -410,15 +421,15 @@ func getrMapHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, 
 	if key.Parent().ConformsTo(core.TInteger) {
 		if list, _ := core.AsList(container); !list.IsNil() && container.Parent().ConformsTo(core.TList) {
 			_as3, _ := core.AsInteger(key)
-			idx := int(_as3)
 			// index_out_of_range is the code this very condition's
 			// CHECK-MODE mirror emits (eng/go/indexcheck.go emitIndexOOB).
 			// It was a bare fmt.Errorf, so `[1,2] dotr 9` produced an error
 			// with NO code — nothing for `do […] error [dot code case …]` to
 			// dispatch on, for the most ordinary indexing mistake there is.
-			if idx < 0 || idx >= list.Len() {
+			idx, in := listIndex(_as3, list.Len())
+			if !in {
 				return nil, r.BoruError("index_out_of_range",
-					fmt.Sprintf("getr: index %d out of bounds (length %d)", idx, list.Len()), "getr")
+					fmt.Sprintf("getr: index %d out of bounds (length %d)", _as3, list.Len()), "getr")
 			}
 			return []core.Value{list.Get(idx)}, nil
 		}
