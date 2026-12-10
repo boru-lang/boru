@@ -458,6 +458,31 @@ trivial program it starts in 3.7–3.9 ms, as slice 2's tier-2 binary
 does (3.8–4.0 ms in the same interleaved runs), 0.2–0.3 ms after tier 1
 (3.5–3.7 ms; an empty Go program 1.3–1.4 ms).
 
+Done for `pure`, slice 4. Four sets came over whole: `InstallError`
+(`pure/error`: `raise`, and `get` and `dot` over an Error value),
+`InstallSort` (`pure/sort`: `sort`), `InstallUnify` (`pure/unify`:
+`unify`) and `InstallValof` (`pure/valof`: `valof`, `apply`, `rebind`,
+and `usurp`, `stack-args`, `force-arity` and `forward-args`), from
+`native_error_raise.go`, `native_sort.go`, `native_unify.go` and
+`native_valof.go`. `get` and `dot` are shared words now, as `convert`
+and `slice` are: the error set holds their Error signatures and the
+language the other receivers. sort's order is exported
+(`pure.SortOrder`, with `RetainElem`), since the language's `grade`,
+`sortby` and ArrayUtil's sorts order by it, and `lang` aliases both.
+The sets pass the rows of their corpus files (`error.tsv`, `valof.tsv`,
+`apply.tsv`, `usurp.tsv`, `reach.tsv` and five more) that use only the
+kernel's words and pure's; a row that names a word by name (`usurp if`)
+or uses a sugar no pure set binds reaches elsewhere. The type words,
+`make`, `behave` and the structural `unpack` wait for a slice of their
+own: they call basic's definition and generic-type helpers (`DefName`,
+`InstallAndRecordDef`, `GenWrapSchema`, `GenUnsupported`) and the content
+package's Micron check, and `pure` may not import `basic` (ADR-013's
+amendment), so those helpers move below `pure` first. The tier-2 program
+now sorts and applies as well: static, 10.8 MB (7.4 stripped) against
+tier 1's 9.9 (6.7), and on the same trivial program it starts in
+3.7–4.0 ms, as slice 3's tier-2 binary does in the same interleaved runs
+(tier 1 3.5–3.7 ms; an empty Go program 1.3–1.4 ms).
+
 Three things stand in the way, all inside `lang/go/native`:
 
 - **It is one package** — 115 of its 125 files depend on its alias
@@ -1082,7 +1107,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | | Change | Done when |
 |---|---|---|
 | `basic-sets` | `basic` as sets; content types in their own package (done: four sets of words, and the content types the package `basic/go/content` with a set of their own; `test/go/tiergate` holds tiers 0 and 1 static) | a tier-1 binary is static with cgo on |
-| `pure` | `pure/go`, cut by slices behind `native` aliases; the five list words on values. The first slice carries the purity gate, the ADR-013 amendment and the purity ADR (ruling 12). In slices: the Boolean and comparison sets, with the gate, the tier-2 program, ADR-017 and the amendment (done); the arithmetic words, their scalar defaults and the Bytes type (done); the Bytes words and the binary frames (done) | §3.8 |
+| `pure` | `pure/go`, cut by slices behind `native` aliases; the five list words on values. The first slice carries the purity gate, the ADR-013 amendment and the purity ADR (ruling 12). In slices: the Boolean and comparison sets, with the gate, the tier-2 program, ADR-017 and the amendment (done); the arithmetic words, their scalar defaults and the Bytes type (done); the Bytes words and the binary frames (done); `raise` with the Error fields, `sort`, `unify` and the function-value words (done) | §3.8 |
 | `pure-format`, `pure-query`, `pure-struct` | The three effect-free families as modules | each passes the gate; `lang.New()` unchanged |
 | `praxis` | `praxis/go`, cut by slices; the capability implementations and `policy` move with it | `lang.New()` unchanged by the signature comparison and the corpus |
 | `praxis-sqlite`, `praxis-sdk` | The two heavy families as modules; the SQLite store opened on first use | a host without them links neither; `lang.New()` unchanged |

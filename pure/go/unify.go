@@ -1,4 +1,4 @@
-package native
+package pure
 
 import (
 	core "github.com/boru-lang/boru/core/go"
@@ -14,14 +14,14 @@ import (
 // file owns the word name, dispatch wiring, and the Go-level adapter
 // (unifyHandler) that converts an core.Unify result into the boru
 // stack shape.
-var unifyNatives = []NativeFunc{
+var unifyNatives = []core.NativeFunc{
 	{
 		Name: "unify",
 
-		Signatures: []Signature{{
-			Args:      []*Type{TAny, TAny},
-			Impl:      Go(unifyHandler),
-			Returns:   []*Type{TAny, TBoolean},
+		Signatures: []core.Signature{{
+			Args:      []*core.Type{core.TAny, core.TAny},
+			Impl:      core.Go(unifyHandler),
+			Returns:   []*core.Type{core.TAny, core.TBoolean},
 			ReturnsFn: unifyFoldReturns, BarrierPos: -1,
 		}},
 	},
@@ -35,8 +35,8 @@ var unifyNatives = []NativeFunc{
 // `unify 2 3` types as (String, Boolean) — the "~unify-fail" arm — and
 // `Node unify {a:1}` as (Map, Boolean). Identity-bearing operands (flex
 // stores, class instances) and carriers fall back to the declared shape.
-func unifyFoldReturns(args []Value, r *Registry) []Value {
-	fallback := []Value{NewDynamicCarrier(TAny), NewCarrier(TBoolean)}
+func unifyFoldReturns(args []core.Value, r *core.Registry) []core.Value {
+	fallback := []core.Value{core.NewDynamicCarrier(core.TAny), core.NewCarrier(core.TBoolean)}
 	if len(args) != 2 || !unifyFoldable(args[0]) || !unifyFoldable(args[1]) {
 		return fallback
 	}
@@ -47,8 +47,8 @@ func unifyFoldReturns(args []Value, r *Registry) []Value {
 	// A Disjunct result is a type-as-VALUE — ride it dynamic so carrier-side
 	// consumers don't misread it as a union carrier (same rule as the
 	// tany/tall fold).
-	if IsDisjunct(&out[0]) { //covergate:allow native handler defensive error-propagation / same-assertion guard (§native)
-		out[0] = NewDynamicCarrierValue(out[0])
+	if core.IsDisjunct(&out[0]) { //covergate:allow native handler defensive error-propagation / same-assertion guard (§native)
+		out[0] = core.NewDynamicCarrierValue(out[0])
 	}
 	return out
 }
@@ -59,14 +59,14 @@ func unifyFoldReturns(args []Value, r *Registry) []Value {
 // way for one nested past the bound — a flex map that holds itself reads
 // as a map here, and has no end: not foldable. The fold is the
 // unification, which would refuse it.
-func unifyFoldable(v Value) bool {
+func unifyFoldable(v core.Value) bool {
 	var w valueWalk
 	return w.foldable(v)
 }
 
 // foldableIn is foldable a level down: false — the walk over — past the
 // bound.
-func (w *valueWalk) foldableIn(v Value) bool {
+func (w *valueWalk) foldableIn(v core.Value) bool {
 	if !w.Enter() {
 		return false
 	}
@@ -76,16 +76,16 @@ func (w *valueWalk) foldableIn(v Value) bool {
 }
 
 // foldable is unifyFoldable at one level of its walk.
-func (w *valueWalk) foldable(v Value) bool {
-	if IsBareTypeNode(&v) {
+func (w *valueWalk) foldable(v core.Value) bool {
+	if core.IsBareTypeNode(&v) {
 		return true
 	}
-	if v.Carrier() || IsDynamic(&v) || IsUndefined(&v) || !IsConcrete(&v) {
+	if v.Carrier() || core.IsDynamic(&v) || core.IsUndefined(&v) || !core.IsConcrete(&v) {
 		return false
 	}
 	switch {
-	case v.Parent().ConformsTo(TList):
-		l, err := AsList(v)
+	case v.Parent().ConformsTo(core.TList):
+		l, err := core.AsList(v)
 		if err != nil || l.IsNil() {
 			return false
 		}
@@ -95,8 +95,8 @@ func (w *valueWalk) foldable(v Value) bool {
 			}
 		}
 		return true
-	case v.Parent().ConformsTo(TMap):
-		m, err := AsMap(v)
+	case v.Parent().ConformsTo(core.TMap):
+		m, err := core.AsMap(v)
 		if err != nil || m == nil {
 			return false
 		}
@@ -108,7 +108,7 @@ func (w *valueWalk) foldable(v Value) bool {
 		}
 		return true
 	default:
-		return v.Parent().ConformsTo(TScalar) || v.Parent().Equal(TNone)
+		return v.Parent().ConformsTo(core.TScalar) || v.Parent().Equal(core.TNone)
 	}
 }
 
@@ -116,13 +116,13 @@ func (w *valueWalk) foldable(v Value) bool {
 // marker. A pair nested past MaxValueDepth has neither — the unification
 // was refused, not failed — so it raises evaluation_limit (the walk's
 // answer is the word's, value_depth.go).
-func unifyHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func unifyHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	unified, uerr := core.UnifyExplainR(args[0], args[1], r)
 	if uerr == nil {
-		return []Value{unified, NewBoolean(true)}, nil
+		return []core.Value{unified, core.NewBoolean(true)}, nil
 	}
 	if core.IsValueTooDeep(uerr) {
 		return nil, core.ValueTooDeep("")
 	}
-	return []Value{NewString("~unify-fail"), NewBoolean(false)}, nil
+	return []core.Value{core.NewString("~unify-fail"), core.NewBoolean(false)}, nil
 }

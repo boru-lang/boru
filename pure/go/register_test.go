@@ -26,6 +26,14 @@ var sets = []struct {
 		[]string{"Binary", "BinarySpec", "add", "convert", "slice", "unpack", "unpack-prefix"}},
 	{"pure/comparison", pure.InstallComparison,
 		[]string{"between", "cmp", "deq", "eq", "gt", "gte", "lt", "lte", "neq", "tcmp"}},
+	{"pure/error", pure.InstallError,
+		[]string{"dot", "get", "raise"}},
+	{"pure/sort", pure.InstallSort,
+		[]string{"sort"}},
+	{"pure/unify", pure.InstallUnify,
+		[]string{"unify"}},
+	{"pure/valof", pure.InstallValof,
+		[]string{"apply", "force-arity", "forward-args", "rebind", "stack-args", "usurp", "valof"}},
 }
 
 // newRegistry is a kernel registry with its root context and nothing else.

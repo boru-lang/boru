@@ -23,9 +23,8 @@ alongside as `<component>/ts/`. The Go modules are:
   registered against core. Depends on core and parser ONLY — the layering
   `core ← basic ← lang ← cmd` is a hard rule (ADR-013).
 - `pure/go/` — the pure words (`github.com/boru-lang/boru/pure/go`):
-  the arithmetic, Boolean, bytes and comparison sets, and the Bytes
-  type. A
-  second component below lang,
+  the arithmetic, Boolean, bytes, comparison, error, sort, unify and
+  valof sets, and the Bytes type. A second component below lang,
   beside basic, on the kernel alone (`core ← pure ← lang`; ADR-013's
   amendment). Its words compute from their arguments and change
   nothing (ADR-017), and `make purity-gate` holds it to that.
@@ -41,9 +40,10 @@ alongside as `<component>/ts/`. The Go modules are:
   `basic/go/content`); `native/basic_shim.go` re-exports them so the
   files here keep their historical spellings. `Register` installs the
   language as named sets of words (`langSets`; basic's four, its
-  content set and pure's four among them, `basic.InstallStack` …
+  content set and pure's eight among them, `basic.InstallStack` …
   `content.Install`, `pure.InstallArithmetic`, `pure.InstallBoolean`,
-  `pure.InstallBytes`, `pure.InstallComparison`),
+  `pure.InstallBytes`, `pure.InstallComparison`, `pure.InstallError`,
+  `pure.InstallSort`, `pure.InstallUnify`, `pure.InstallValof`),
   each once per registry (core's `Install`).
   The order no longer matters: the kernel places each signature where
   it sorts, and the two registrations that need every set first —
@@ -94,11 +94,13 @@ Language-agnostic content stays at the top of each component:
     fundamental slices (stack, definition, control, type-generics,
     const) live in `basic/go` and arrive through the shim; the
     arithmetic, Boolean, comparison and bytes words (the binary frames
-    among them) live in `pure/go` and arrive as its sets
-    (`logic_module.go` builds nand/nor/iff/xnor with
-    `pure.BooleanConnective`; `pure_shim.go` re-exports the Bytes type
-    and the math builders under their historical spellings; the calendar
-    arithmetic boru:time-util exports is `native_temporal_arith.go`).
+    among them), `raise` with the Error fields, `sort`, `unify` and the
+    function-value words (`valof`, `apply` and their kin) live in
+    `pure/go` and arrive as its sets (`logic_module.go` builds
+    nand/nor/iff/xnor with `pure.BooleanConnective`; `pure_shim.go`
+    re-exports the Bytes type, the math builders and the sort order
+    under their historical spellings; the calendar arithmetic
+    boru:time-util exports is `native_temporal_arith.go`).
   - `natives.go` and the per-feature files (`clone.go`, `fetch.go`,
     `filter.go`, …) — data-manipulation words historically owned
     by the `native` sub-package and merged into this consolidated
@@ -752,7 +754,7 @@ lambdas. Don't expect to capture caller args; pass them explicitly.
 > not hold at arity 0.
 >
 > **Mark, do not call — the seam is the lesson.** The first fix called
-> from `applyHandler` via the since-retired `CallBoruFn`, which made apply a SECOND dispatch
+> from `applyHandler` (now `pure/go/valof.go`) via the since-retired `CallBoruFn`, which made apply a SECOND dispatch
 > path, and it diverged from the re-step three ways: a native 0-arg fn lost
 > its Go handler to an empty boru body, a body's `context` mutations landed
 > in a sub-engine instead of the caller's frame, and the check pass could
@@ -1304,13 +1306,13 @@ Key patterns to follow:
   A new wrap that a recursion can nest goes through it too. `ValueToAny` and
   `AnyToValue`, with no error to return, give one marker for the whole
   value and count it; a test for a yes or a no answers the careful way
-  (`unifyFoldable`: not foldable). Nothing acts on that marker: where
+  (`unifyFoldable`, `pure/go/unify.go`: not foldable). Nothing acts on that marker: where
   the Go data is what the code acts on — a policy, a body it sends, a
   widget tree, a grammar's token — take the strict form. `Vm.run-with`
   once read a policy holding a value past the bound as the marker, a
   string, so as no policy, which allows every word (NUR535). A word whose
   answer is an order or an equality reads it the strict way too: the sorts
-  order on `sortOrder` (`native/native_sort.go`), which refuses a pair past
+  order on pure's `SortOrder` (`pure/go/sort.go`), which refuses a pair past
   the bound where ordering by print would order by the marker, and `teq`
   and the Assert and TypeUtil equalities compare with `ValuesEqualStrict`.
   A word whose answer is a union (`tany`, `tpartial`) builds it with

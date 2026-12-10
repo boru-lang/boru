@@ -5541,7 +5541,7 @@ func (e *Engine) execFnDefLiteral(valIdx int) error {
 	// to its name, not auto-expand (it expands only via the named stepWord
 	// branch). See design/legacy/MACROS-PHASE1.10.ignore §5.
 	// EXCEPT when an application was explicitly ASKED for: `f/v apply`
-	// marks the value applied (MarkApplied, native_valof.go) for a
+	// marks the value applied (MarkApplied; pure/go: valof.go) for a
 	// 0-arg-only fn, and that is the one case where the value is not data. Without this the
 	// gate let ORIGIN decide — a named 0-arg fn dispatched, an anonymous
 	// one stayed inert — which ADR-016 forbids (NUR077 §5 Hole 1). Macros

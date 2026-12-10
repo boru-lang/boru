@@ -1,4 +1,4 @@
-package native
+package pure
 
 import (
 	"fmt"
@@ -29,70 +29,70 @@ import (
 // the existing `ArrayUtil.sort` semantics — sort stays total even when
 // the lattice walk doesn't find a Comparer for the pair. A pair nested
 // past MaxValueDepth has neither an order nor a print to order by, and
-// the sort is refused (sortOrder).
-var sortNative = NativeFunc{
+// the sort is refused (SortOrder).
+var sortNative = core.NativeFunc{
 	Name: "sort",
 
-	Signatures: []Signature{
+	Signatures: []core.Signature{
 		{
-			Args:    []*Type{TList},
-			Impl:    Go(sortListHandler),
-			Returns: []*Type{TList}, BarrierPos: -1,
+			Args:    []*core.Type{core.TList},
+			Impl:    core.Go(sortListHandler),
+			Returns: []*core.Type{core.TList}, BarrierPos: -1,
 		},
 		{
-			Args:    []*Type{TMap},
-			Impl:    Go(sortMapHandler),
-			Returns: []*Type{TMap}, BarrierPos: -1,
+			Args:    []*core.Type{core.TMap},
+			Impl:    core.Go(sortMapHandler),
+			Returns: []*core.Type{core.TMap}, BarrierPos: -1,
 		},
 	},
 }
 
-func sortListHandler(args []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
+func sortListHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
 	lst, err := core.AsList(args[0])
 	if err != nil {
 		return nil, fmt.Errorf("sort: %w", err)
 	}
 	n := lst.Len()
-	out := make([]Value, n)
+	out := make([]core.Value, n)
 	for i := 0; i < n; i++ {
 		out[i] = lst.Get(i)
 	}
-	var order sortOrder
+	var order SortOrder
 	sort.SliceStable(out, func(i, j int) bool {
-		return order.less(out[i], out[j])
+		return order.Less(out[i], out[j])
 	})
-	if order.refused != nil {
-		return nil, order.refused
+	if refused := order.Err(); refused != nil {
+		return nil, refused
 	}
 	// #4 (round 3): sort reorders the list in place of a copy — retain the
 	// source [:T] tag so downstream reads/writes stay typed.
-	return []Value{d2RetainElem(core.NewList(out), args[0])}, nil
+	return []core.Value{RetainElem(core.NewList(out), args[0])}, nil
 }
 
-func sortMapHandler(args []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
+func sortMapHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
 	m, err := core.AsMap(args[0])
 	if err != nil {
 		return nil, fmt.Errorf("sort: %w", err)
 	}
 	if m == nil { //covergate:allow native handler defensive error-propagation / same-assertion guard (§native)
-		return []Value{args[0]}, nil
+		return []core.Value{args[0]}, nil
 	}
 	keys := m.Keys()
 	type kv struct {
 		k string
-		v Value
+		v core.Value
 	}
 	pairs := make([]kv, len(keys))
 	for i, k := range keys {
 		v, _ := m.Get(k)
 		pairs[i] = kv{k: k, v: v}
 	}
-	var order sortOrder
+	var order SortOrder
 	sort.SliceStable(pairs, func(i, j int) bool {
-		return order.less(pairs[i].v, pairs[j].v)
+		return order.Less(pairs[i].v, pairs[j].v)
 	})
-	if order.refused != nil {
-		return nil, order.refused
+	if refused := order.Err(); refused != nil {
+		return nil, refused
 	}
 	out := core.NewOrderedMap()
 	for _, p := range pairs {
@@ -101,21 +101,24 @@ func sortMapHandler(args []Value, _ map[string]Value, _ []Value, _ *Registry) ([
 	// #4 (round 3): sorting a {:T} map by value reorders its entries without
 	// changing them — the result is still {:T}, so retain the tag (a map DOES
 	// carry an element tag, symmetric with the list reorders above).
-	return []Value{d2RetainElem(core.NewMap(out), args[0])}, nil
+	return []core.Value{RetainElem(core.NewMap(out), args[0])}, nil
 }
 
-// sortOrder is the order of one sort's elements — `sort`, `grade` and
-// `sortby`: the kernel's order (core.CompareValues), and their print where
+// SortOrder is the order of one sort's elements — this set's `sort`, and
+// the language's `grade` and `sortby`: the kernel's order (core.CompareValues), and their print where
 // the kernel has none for a pair, so the sort stays total. A pair nested
 // past MaxValueDepth has neither: the order refuses it, and every value
 // past the bound prints as the one marker, so ordering by print would make
 // up an order the program never had (NUR535). The sort is refused instead:
 // the first refusal is kept, every comparison after it answers at once,
 // and the word answers the refusal, `evaluation_limit`.
-type sortOrder struct{ refused error }
+//
+// The zero value is one sort's order: Less is its comparison (for
+// sort.SliceStable), and Err the refusal it met, once the sort is over.
+type SortOrder struct{ refused error }
 
-// less reports whether a sorts before b; false once the sort is refused.
-func (o *sortOrder) less(a, b Value) bool {
+// Less reports whether a sorts before b; false once the sort is refused.
+func (o *SortOrder) Less(a, b core.Value) bool {
 	if o.refused != nil {
 		return false
 	}
@@ -138,4 +141,20 @@ func (o *sortOrder) less(a, b Value) bool {
 		return false
 	}
 	return as < bs
+}
+
+// Err is the refusal the order met, or nil: the sort's answer when it is
+// not nil.
+func (o *SortOrder) Err() error { return o.refused }
+
+// RetainElem copies src's element tag, if it has one, onto res and returns
+// res. A list or a map rebuilt from src — sort's answer here; the
+// language's immutable list mutators and its set/setpath check-mode
+// residuals — must carry the [:T]/{:T} tag, so later reads narrow and later
+// writes stay enforced (the checker mirrors the runtime).
+func RetainElem(res, src core.Value) core.Value {
+	if elem, ok := src.ElemConstraint(); ok {
+		res.SetElemConstraint(elem)
+	}
+	return res
 }

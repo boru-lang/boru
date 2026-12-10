@@ -495,14 +495,10 @@ func TestMicronFieldOpDepth(t *testing.T) {
 	if out, err := micronBinaryOp(r, "add", at, at); err != nil || !out.Parent().Equal(baron) {
 		t.Errorf("add of a pair at the bound = %v, %v", out, err)
 	}
-	self := core.NewOrderedMap()
-	self.Set("a", core.NewInteger(1))
-	selfMap := core.NewFlexMap(self)
-	self.Set("self", selfMap)
 	for name, v := range map[string]core.Value{
 		"a map field past the bound":         micronOf(baron, "foo", depthMaps(core.MaxValueDepth)),
 		"a list field past the bound":        micronOf(listron, "xs", depthList(core.MaxValueDepth)),
-		"a flex map field that holds itself": micronOf(baron, "foo", selfMap),
+		"a flex map field that holds itself": micronOf(baron, "foo", selfMap()),
 	} {
 		before := core.ValueDepthRefusals()
 		_, err := micronBinaryOp(r, "add", v, v)

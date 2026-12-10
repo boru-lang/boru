@@ -7,7 +7,9 @@ package native
 // each sorted as if the values were equal. `teq` compared two type bodies
 // by the form that answers false. Each now raises the refusal,
 // `evaluation_limit`, counted once, where its answer would have to read
-// past the bound — and answers as before where it need not.
+// past the bound — and answers as before where it need not. `sort` and the
+// order are pure's, and are tested there (pure/go/sort_test.go); grade and
+// sortby sort by the same order.
 
 import (
 	"testing"
@@ -36,20 +38,6 @@ func leafOf(v Value) Value {
 	}
 }
 
-// leavesOf is the leaf of each element of the list v, as integers.
-func leavesOf(t *testing.T, v Value) []int64 {
-	t.Helper()
-	l, err := core.AsList(v)
-	if err != nil {
-		t.Fatalf("leavesOf: %v", err)
-	}
-	out := make([]int64, l.Len())
-	for i := range out {
-		out[i] = mustI(leafOf(l.Get(i)))
-	}
-	return out
-}
-
 // mapOf is the map of the given keys and values, in order.
 func mapOf(kv ...any) Value {
 	om := NewOrderedMap()
@@ -75,20 +63,6 @@ func TestSortWordsDepth(t *testing.T) {
 		// order is the leaves of the result for the pair (two, one).
 		order func(t *testing.T, out Value) []int64
 	}{
-		{"sort of a list",
-			func(a, b Value) ([]Value, error) { return sortListHandler([]Value{w9List(a, b)}, nil, nil, r) },
-			leavesOf},
-		{"sort of a map",
-			func(a, b Value) ([]Value, error) { return sortMapHandler([]Value{mapOf("a", a, "b", b)}, nil, nil, r) },
-			func(t *testing.T, out Value) []int64 {
-				m, _ := core.AsMap(out)
-				if keys := m.Keys(); len(keys) != 2 || keys[0] != "b" {
-					t.Errorf("sort of a map: keys %v, want b first", keys)
-				}
-				a, _ := m.Get("a")
-				b, _ := m.Get("b")
-				return []int64{mustI(leafOf(b)), mustI(leafOf(a))}
-			}},
 		{"grade",
 			func(a, b Value) ([]Value, error) { return gradeHandler([]Value{w9List(a, b)}, nil, nil, r) },
 			func(t *testing.T, out Value) []int64 {
@@ -147,54 +121,6 @@ func TestSortWordsDepth(t *testing.T) {
 	}
 }
 
-// After the first refusal every comparison answers at once, and the sort
-// is refused however many elements it holds.
-func TestSortOrderStopsAtTheRefusal(t *testing.T) {
-	past := leafList(core.MaxValueDepth+1, NewInteger(1))
-	var o sortOrder
-	if o.less(past, past) || o.refused == nil || !core.IsValueTooDeep(o.refused) {
-		t.Fatalf("less over a pair past the bound: refused %v", o.refused)
-	}
-	first := o.refused
-	before := core.ValueDepthRefusals()
-	if o.less(NewInteger(1), NewInteger(2)) || o.less(past, past) {
-		t.Error("after the refusal, less answers false")
-	}
-	if o.refused != first || core.ValueDepthRefusals() != before {
-		t.Error("after the refusal nothing is compared again")
-	}
-	r := w9Reg(t)
-	many := []Value{NewInteger(3)}
-	for i := 0; i < 20; i++ {
-		many = append(many, past)
-	}
-	if !refusedWith(func() error { _, err := sortListHandler([]Value{NewList(many)}, nil, nil, r); return err }) {
-		t.Error("sort of twenty deep lists: want the refusal, counted once")
-	}
-}
-
-// The fallback by print is the strict print: a pair the kernel cannot
-// order whose print is past the bound is refused, whichever side it is.
-func TestSortOrderPrintFallbackDepth(t *testing.T) {
-	// A nil Parent makes CompareValues fail with no refusal, so the order
-	// falls to the print.
-	deep := leafList(core.MaxValueDepth+1, NewInteger(1))
-	nilParent := func(v Value) Value {
-		v.SetParent(nil)
-		return v
-	}
-	shallow := nilParent(NewString("a"))
-	for name, pair := range map[string][2]Value{
-		"the first":  {nilParent(NewList([]Value{deep})), shallow},
-		"the second": {shallow, nilParent(NewList([]Value{deep}))},
-	} {
-		var o sortOrder
-		if !refusedWith(func() error { o.less(pair[0], pair[1]); return o.refused }) {
-			t.Errorf("a print past the bound as %s of the pair: want the refusal, counted once", name)
-		}
-	}
-}
-
 func TestTeqDepth(t *testing.T) {
 	r := w9Reg(t)
 	union := func(v Value) Value { return core.NewDisjunct([]Value{v, NewTypeLiteral(TString)}) }
@@ -222,4 +148,9 @@ func TestTeqDepth(t *testing.T) {
 func mustB(v Value) bool {
 	b, _ := AsBoolean(v)
 	return b
+}
+
+func mustI(v Value) int64 {
+	n, _ := AsInteger(v)
+	return n
 }

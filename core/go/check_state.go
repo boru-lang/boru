@@ -560,7 +560,7 @@ var checkCodeSeverity = map[string]CheckSeverity{
 	"unpack_error": SeverityError,
 	// A `raise` on the top-level straight line — outside every fn body,
 	// branch, loop, and catching `do` — unconditionally errors the
-	// program (native_error_raise.go raiseReturns).
+	// program (pure/go: raise.go raiseReturns).
 	"unconditional_raise": SeverityError,
 	// Concrete-operand arithmetic that provably faults at runtime, on the
 	// same top-level straight line: an int64 overflow (integer_overflow,

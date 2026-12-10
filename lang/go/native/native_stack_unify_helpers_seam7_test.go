@@ -9,9 +9,10 @@ import (
 )
 
 // Seam-7 coverage for the check-mode narrowers and helpers in
-// native_stack.go, native_unify.go and native_definition_helpers.go, and
-// for pure's ApdUnaryNative as lang builds its math words with it
-// (design/TEST-SEAMS.10.md).
+// native_stack.go and native_definition_helpers.go, and for pure's
+// ApdUnaryNative as lang builds its math words with it
+// (design/TEST-SEAMS.10.md). unify's fold is pure's, and is tested there
+// (pure/go/unify_test.go).
 
 func TestSeam7StackCheckNarrowers(t *testing.T) {
 	r := seam5Reg(t)
@@ -75,85 +76,6 @@ func TestSeam7ListEdgeElemReturns(t *testing.T) {
 	// Concrete edge element narrows to its type.
 	if got := popNarrow([]Value{NewList([]Value{NewInteger(9)})}, r); !got[1].Parent().ConformsTo(TInteger) {
 		t.Fatalf("pop narrow concrete element: %v", got[1].Parent())
-	}
-}
-
-func TestSeam7UnifyFoldable(t *testing.T) {
-	// A bare type node folds.
-	if !unifyFoldable(NewTypeLiteral(TInteger)) {
-		t.Fatal("type literal must fold")
-	}
-	// A carrier does not.
-	if unifyFoldable(NewCarrier(TInteger)) {
-		t.Fatal("carrier must not fold")
-	}
-	// A concrete scalar folds.
-	if !unifyFoldable(NewInteger(1)) {
-		t.Fatal("scalar must fold")
-	}
-	// A concrete list of foldables folds; a list holding a carrier does not.
-	if !unifyFoldable(NewList([]Value{NewInteger(1)})) {
-		t.Fatal("list of scalars must fold")
-	}
-	if unifyFoldable(NewList([]Value{NewCarrier(TInteger)})) {
-		t.Fatal("list holding a carrier must not fold")
-	}
-	// A broken list (Parent=List but non-list payload) does not fold.
-	badList := NewInteger(1)
-	badList.SetParent(TList)
-	if unifyFoldable(badList) {
-		t.Fatal("broken list must not fold")
-	}
-	// A concrete map of foldables folds; a map with a carrier value does not.
-	om := NewOrderedMap()
-	om.Set("a", NewInteger(1))
-	if !unifyFoldable(NewMap(om)) {
-		t.Fatal("map of scalars must fold")
-	}
-	bm := NewOrderedMap()
-	bm.Set("a", NewCarrier(TInteger))
-	if unifyFoldable(NewMap(bm)) {
-		t.Fatal("map holding a carrier must not fold")
-	}
-	// A broken map does not fold.
-	badMap := NewInteger(1)
-	badMap.SetParent(TMap)
-	if unifyFoldable(badMap) {
-		t.Fatal("broken map must not fold")
-	}
-}
-
-func TestSeam7UnifyFoldReturns(t *testing.T) {
-	r := seam5Reg(t)
-
-	// Non-foldable operand → fallback.
-	fb := unifyFoldReturns([]Value{NewCarrier(TInteger), NewInteger(1)}, r)
-	if len(fb) != 2 || !fb[1].Parent().ConformsTo(TBoolean) {
-		t.Fatalf("unifyFoldReturns fallback: %v", fb)
-	}
-
-	// Foldable scalars fold to the real (String, Boolean) fail shape.
-	out := unifyFoldReturns([]Value{NewInteger(2), NewInteger(3)}, r)
-	if len(out) != 2 {
-		t.Fatalf("unifyFoldReturns scalars: %v", out)
-	}
-
-	// A Disjunct unify result rides dynamic.
-	disj, err := seam5Run(r, `tany [Integer String]`)
-	if err != nil || len(disj) == 0 {
-		t.Fatalf("build disjunct: %v / %v", disj, err)
-	}
-	dv := disj[len(disj)-1]
-	if !IsDisjunct(&dv) {
-		t.Skip("tany did not yield a disjunct value")
-	}
-	dout := unifyFoldReturns([]Value{dv, dv}, r)
-	if len(dout) != 2 {
-		t.Fatalf("unifyFoldReturns disjunct: %v", dout)
-	}
-	// The folded result is a dynamic carrier (type-as-value ridden dynamic).
-	if !IsDynamic(&dout[0]) {
-		t.Fatalf("expected disjunct result ridden dynamic, got %v dyn=%v", dout[0].Parent(), IsDynamic(&dout[0]))
 	}
 }
 

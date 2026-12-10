@@ -2,7 +2,9 @@
 
 The pure words of [boru](https://github.com/boru-lang/boru): the words
 that compute an answer from their arguments and change nothing outside the
-run. So far, the arithmetic, Boolean, comparison and bytes words.
+run. So far, the arithmetic, Boolean, comparison and bytes words,
+`raise` and the Error fields, `sort`, `unify`, and the words over
+function values (`valof`, `apply` and their kin).
 
 ```
 go get github.com/boru-lang/boru/pure/go
@@ -52,10 +54,13 @@ The words come in sets — `InstallArithmetic` (`add`, `sub`, `mul`,
 `div`, `mod`, `pow`, `with-decimal`), `InstallBoolean` (`not`, `and`,
 `or`, `otherwise`, `xor`, `any`, `all`), `InstallBytes` (`convert`,
 `slice` and `add` over Bytes, and the binary frames: `Binary`,
-`BinarySpec`, `unpack`, `unpack-prefix`) and `InstallComparison` (`lt`,
-`gt`, `lte`, `gte`, `cmp`, `tcmp`, `eq`, `neq`, `deq`, `between`) — which
-a host may install alone, together or in any order; `Register` installs
-them all. The arithmetic set computes over the numeric tower (Integer,
+`BinarySpec`, `unpack`, `unpack-prefix`), `InstallComparison` (`lt`,
+`gt`, `lte`, `gte`, `cmp`, `tcmp`, `eq`, `neq`, `deq`, `between`),
+`InstallError` (`raise`, and `get` and `dot` over an Error value),
+`InstallSort` (`sort`), `InstallUnify` (`unify`) and `InstallValof`
+(`valof`, `apply`, `rebind`, `usurp`, `stack-args`, `force-arity`,
+`forward-args`) — which a host may install alone, together or in any
+order; `Register` installs them all. The arithmetic set computes over the numeric tower (Integer,
 BigInteger, BigDecimal, Float), and `add` concatenates when one side is a
 String; when the registry is marked ready, a finishing step gives the six
 words their arithmetic within a type: String and Atom, Bytes, two
@@ -81,6 +86,12 @@ them.
   `make`, which are in
   [lang](https://pkg.go.dev/github.com/boru-lang/boru/lang/go) until the
   type words' slice moves them here.
+- **Errors.** `raise "boom"` stops the run: `Run` returns a
+  `*core.BoruError` with the code `user_error`, or the code the program
+  names (`raise bad_input "expected a list"`, or a spec map whose other
+  keys ride on the error's data). A program catches it with basic's `do`
+  (`do [raise "boom"] error [dot message]` is `'boom'`), and the error
+  set's `get` and `dot` read the caught value's fields.
 - **Decimals.** BigDecimal arithmetic rounds to IEEE 754 decimal128, 34
   significant digits half-even, unless `with-decimal` sets the precision
   and rounding for a body: `with-decimal {precision: 5} [0d1.0 div 0d3.0]`
@@ -92,9 +103,11 @@ them.
 
 The module is filled by slices: the Boolean and comparison words came
 first, the arithmetic words second, the bytes words and the binary
-frames third. The language's other computation
-words — strings, lists, maps, access, types and conversion, sorting —
-are in [lang](https://pkg.go.dev/github.com/boru-lang/boru/lang/go) until
+frames third, and `raise` with the Error fields, `sort`, `unify` and the
+function-value words fourth. The language's other computation
+words — strings, lists, maps, access, types and conversion, the other
+sorts — are in
+[lang](https://pkg.go.dev/github.com/boru-lang/boru/lang/go) until
 their slices move them here. The module is at major version zero, and a
 release may change its API. It needs Go 1.27 or newer.
 

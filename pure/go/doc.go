@@ -28,7 +28,19 @@
 //     the language's refine (`def Header (refine BinarySpec [layout])`)
 //     and makes a frame with its make, which are not in this package yet;
 //   - [InstallComparison]: lt, gt, lte, gte, cmp, tcmp, eq, neq, deq and
-//     between.
+//     between;
+//   - [InstallError]: raise, which stops the run with a boru error that
+//     the language's `do [body] error [handler]` catches, and get and dot
+//     over an Error value's fields (its code, its message, and the keys a
+//     raise's spec map carried);
+//   - [InstallSort]: sort, which orders a List, or a Map by its values, in
+//     the values' natural order;
+//   - [InstallUnify]: unify, the kernel's structural unification as a
+//     word;
+//   - [InstallValof]: the words over function values — valof, apply,
+//     rebind, and usurp, stack-args, force-arity and forward-args, which
+//     wrap a function so it dispatches as the /u, /s, /N and /f modifiers
+//     say.
 //
 // The package holds the Bytes type too ([TBytes], [NewBytes], [AsBytes]),
 // which the bytes words make, slice and join, and on which the arithmetic
@@ -36,12 +48,18 @@
 // teaches the kernel's Go bridge the type: core.FromNative makes a []byte
 // a Bytes value, and core.ToNative a Bytes value a []byte, each a copy.
 //
+// [SortOrder] is the order sort sorts by, and the whole language's grade
+// and sortby order by it too; [RetainElem] keeps a list's or a map's
+// element type on a container built from it.
+//
 // The package is filled by slices: so far the Boolean, comparison,
-// arithmetic and bytes words. The other words that compute — strings,
-// lists, maps, access, types and conversion, sorting — are in the whole
-// language, github.com/boru-lang/boru/lang/go, until their slices move
-// them here. The whole language installs these sets among its own, and
-// its boru:time-util module adds calendar arithmetic to add, sub, div and
+// arithmetic and bytes words, raise and the Error fields, sort, unify and
+// the function-value words. The other words that compute — strings,
+// lists, maps, access, types and conversion, and the other sorts — are in
+// the whole language, github.com/boru-lang/boru/lang/go, until their
+// slices move them here. The whole language installs these sets among
+// its own; it adds get's and dot's other receivers, and its
+// boru:time-util module adds calendar arithmetic to add, sub, div and
 // mod.
 //
 // # Use

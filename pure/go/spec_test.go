@@ -15,28 +15,40 @@ import (
 
 // specFiles are the language corpus's files for the words these sets hold.
 var specFiles = []string{
+	"lang/spec/apply.tsv",
 	"lang/spec/arithmetic.tsv",
 	"lang/spec/bignum.tsv",
 	"lang/spec/boolean.tsv",
 	"lang/spec/bytes.tsv",
+	"lang/spec/collection.tsv",
 	"lang/spec/compare.tsv",
 	"lang/spec/compare-restrict.tsv",
+	"lang/spec/edge-dispatch-2.tsv",
+	"lang/spec/edge-errors-1.tsv",
 	"lang/spec/edge-scalars-1.tsv",
 	"lang/spec/edge-scalars-2.tsv",
 	"lang/spec/edge-scalars-3.tsv",
+	"lang/spec/error.tsv",
 	"lang/spec/float-special.tsv",
+	"lang/spec/fold-map-filter.tsv",
 	"lang/spec/numeric-cross-product.tsv",
+	"lang/spec/path-modifier.tsv",
+	"lang/spec/reach.tsv",
 	"lang/spec/scalar-micron-ops.tsv",
+	"lang/spec/usurp.tsv",
+	"lang/spec/valof.tsv",
 }
 
 // sharedWords are the words these sets give some of their signatures, and
-// the language's other sets the rest: convert and slice over the types
-// other than Bytes.
-var sharedWords = []string{"convert", "slice"}
-
-// ownFile is the corpus file of the shared words' signatures these sets
-// hold: the bytes words'.
-const ownFile = "lang/spec/bytes.tsv"
+// the language's other sets the rest, each with the corpus file of the
+// signatures these sets hold: convert and slice over Bytes (the bytes
+// words'), and get and dot over an Error value (the error words').
+var sharedWords = map[string]string{
+	"convert": "lang/spec/bytes.tsv",
+	"slice":   "lang/spec/bytes.tsv",
+	"get":     "lang/spec/error.tsv",
+	"dot":     "lang/spec/error.tsv",
+}
 
 // The sets pass their own spec rows: each row of the corpus files above
 // runs on a registry with these sets and nothing else, and is read as
@@ -48,9 +60,9 @@ const ownFile = "lang/spec/bytes.tsv"
 // another set's as well as these, and the whole language runs it
 // (test/go/langspec); here it is counted and passed over. So is a row
 // refused because a shared word has no signature here for its arguments:
-// the signature is another set's. But not in ownFile, where every row runs
-// here or reaches a word from elsewhere. A row refused for a word of these
-// sets fails: the set has lost the word.
+// the signature is another set's. But not in that word's own file, where
+// every row runs here or reaches a word from elsewhere. A row refused for
+// a word of these sets fails: the set has lost the word.
 func TestSpecRows(t *testing.T) {
 	own := map[string]bool{}
 	for _, set := range sets {
@@ -67,7 +79,7 @@ func TestSpecRows(t *testing.T) {
 				switch {
 				case rowPasses(out, err, expected):
 					ran++
-				case outside(err, own), file != ownFile && sharedElsewhere(err):
+				case outside(err, own), sharedElsewhere(err, file):
 					elsewhere++
 				default:
 					t.Errorf("%s:%d: %s\n  want %s\n  got  %s", file, line, input, expected, outcome(out, err))
@@ -134,26 +146,40 @@ func rowPasses(out []core.Value, err error, expected string) bool {
 	return err == nil && core.Canon(out) == expected
 }
 
-// outside reports whether err refuses a word that is not one of own.
+// outside reports whether err refuses a word that is not one of own: a
+// word written bare, a name a by-name form (`valof if`, `usurp context`)
+// finds unbound, or a surface form whose word another set binds (the
+// lambda's `[] => […]`: these sets bind no sugar).
 func outside(err error, own map[string]bool) bool {
 	var be *core.BoruError
-	if !errors.As(err, &be) || be.Code != "undefined_word" {
+	if !errors.As(err, &be) {
 		return false
 	}
-	word, ok := strings.CutPrefix(be.Detail, core.UndefinedWordDetail(""))
-	return ok && !own[word]
+	switch be.Code {
+	case "sugar_unbound":
+		return true
+	case "undefined_word":
+		if word, ok := strings.CutPrefix(be.Detail, core.UndefinedWordDetail("")); ok {
+			return !own[word]
+		}
+		_, rest, named := strings.Cut(be.Detail, ": name ")
+		name, unbound := strings.CutSuffix(rest, " is not bound")
+		return named && unbound && !own[name]
+	}
+	return false
 }
 
 // sharedElsewhere reports whether err refuses a call of a shared word for
-// want of a signature for its arguments.
-func sharedElsewhere(err error) bool {
+// want of a signature for its arguments, in a file that is not the word's
+// own.
+func sharedElsewhere(err error, file string) bool {
 	var be *core.BoruError
 	if !errors.As(err, &be) || be.Code != "signature_error" {
 		return false
 	}
-	for _, w := range sharedWords {
+	for w, ownFile := range sharedWords {
 		if be.Detail == core.NoMatchDetail(w) {
-			return true
+			return file != ownFile
 		}
 	}
 	return false
