@@ -6,7 +6,6 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"os"
 	"strings"
 	"testing"
 )
@@ -236,19 +235,7 @@ func TestKernelRaisesNoPanic(t *testing.T) {
 	if got := panicCalls(fset, sample); len(got) != 1 {
 		t.Fatalf("the scan found %d calls of panic in the sample, want 1", len(got))
 	}
-	entries, err := os.ReadDir(".")
-	if err != nil {
-		t.Fatalf("read the package directory: %v", err)
-	}
-	for _, e := range entries {
-		name := e.Name()
-		if e.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
-			continue
-		}
-		file, err := parser.ParseFile(fset, name, nil, parser.SkipObjectResolution)
-		if err != nil {
-			t.Fatalf("parse %s: %v", name, err)
-		}
+	for _, file := range kernelSources(t, fset) {
 		for _, at := range panicCalls(fset, file) {
 			t.Errorf("%s: a call of panic; return an error instead (ADR-005)", at)
 		}

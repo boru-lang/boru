@@ -1,10 +1,11 @@
 # Strict Forward Barrier
 
-Status: **shipped as the default.** A bare function word beginning its own
+Status: **the language's rule.** A bare function word beginning its own
 dispatch is a forward-collection barrier, uniformly, regardless of arity.
-`BORU_NO_STRICT_BARRIER=1` restores the legacy wait-through behaviour as a
-transitional escape hatch (slated for removal). This note records the
-motivation, the final rule, and the migration.
+The transitional escape hatch, `BORU_NO_STRICT_BARRIER=1`, which restored
+the legacy wait-through behaviour, is gone: the kernel reads nothing from
+the environment (library manners, `CLI-BASE-LAYER.0.md` §6.5). This note
+records the motivation, the final rule, and the migration.
 
 ## The shipped rule (uniform)
 
@@ -47,8 +48,8 @@ forms the lang layer synthesizes.
 
 The rule first shipped behind `BORU_STRICT_BARRIER=1` (default off). The
 sections below record that prototype's motivation and fallout measurement;
-the rule is now the default and the gate variable inverted
-(`BORU_NO_STRICT_BARRIER`).
+the rule then became the default with the gate variable inverted
+(`BORU_NO_STRICT_BARRIER`), and the gate was later removed.
 
 ## The question
 

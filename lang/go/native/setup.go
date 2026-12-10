@@ -2,6 +2,7 @@ package native
 
 import (
 	"fmt"
+	"os"
 
 	"github.com/boru-lang/boru/lang/go/capabilities"
 	"github.com/boru-lang/boru/lang/go/policy"
@@ -43,6 +44,14 @@ func DefaultRegistryWithPolicy(p policy.Policy, providers ...func(*Registry)) (*
 	if err != nil {
 		return nil, err
 	}
+	// The kernel leaves a registry quiet (core.NewRegistry): output
+	// discarded, no input, and its warnings dropped. The language is the
+	// process's own: it reads and writes the process's streams, and prints
+	// the kernel's warnings on its error stream, as it always has
+	// (design/CLI-BASE-LAYER.0.md §3.7). A host that wants it quiet passes
+	// streams of its own.
+	r.Output, r.ErrOutput, r.Input = os.Stdout, os.Stderr, os.Stdin
+	r.Warn = writeWarning
 
 	// Install the policy first so subsequent SetHostX hooks can
 	// consult it (e.g. skip-install when install:false, wrap with
@@ -98,4 +107,15 @@ func DefaultRegistryWithPolicy(p policy.Policy, providers ...func(*Registry)) (*
 	}
 	r.InitRootContext()
 	return r, nil
+}
+
+// writeWarning is the language's warning hook (core's Registry.Warn): a
+// kernel warning is a line on the error stream of the registry that warned,
+// "boru: warning: <msg>". The registry is the warning one, not the one the
+// hook was set on, because a fork may write to a stream of its own (a
+// process's, made safe for its goroutine).
+func writeWarning(r *Registry, msg string) {
+	if r.ErrOutput != nil {
+		fmt.Fprintf(r.ErrOutput, "boru: warning: %s\n", msg)
+	}
 }

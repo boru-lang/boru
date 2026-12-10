@@ -1,24 +1,17 @@
 package core
 
-// PROTOTYPE coverage for the strict-barrier rule (strictForwardBarrier /
+// Coverage for the strict-barrier rule (wordBarrier /
 // strandedForwardError): a function word beginning its own dispatch is
 // always a forward-collection barrier, and a parked forward that cannot
 // commit is reported stranded instead of waiting for the fn word's
-// result. Tests are white-box and in-package, mirroring the
-// commitBarrierForward seams in engine_seam7_barrier_test.go.
+// result. The rule is the language's, with no switch to turn it off. Tests
+// are white-box and in-package, mirroring the commitBarrierForward seams in
+// engine_seam7_barrier_test.go.
 
 import (
 	"strings"
 	"testing"
 )
-
-// setStrict flips the prototype gate for one test and restores it.
-func setStrict(t *testing.T, on bool) {
-	t.Helper()
-	prev := strictForwardBarrier
-	strictForwardBarrier = on
-	t.Cleanup(func() { strictForwardBarrier = prev })
-}
 
 // --- strandedForwardError direct seams ------------------------------------
 
@@ -82,20 +75,11 @@ func strictTape() []Value {
 	}
 }
 
-func TestStrictBarrierStepWordOff(t *testing.T) {
-	setStrict(t, false)
-	e := engWithTape(t, strictTape(), 3)
-	if err := e.stepWord(e.Tape.Ref(3)); err != nil {
-		t.Errorf("gate off keeps shipped behaviour, got %v", err)
-	}
-}
-
-func TestStrictBarrierStepWordOn(t *testing.T) {
-	setStrict(t, true)
+func TestStrictBarrierStepWord(t *testing.T) {
 	e := engWithTape(t, strictTape(), 3)
 	err := e.stepWord(e.Tape.Ref(3))
 	if err == nil {
-		t.Fatal("gate on: expected stranded-forward error from stepWord")
+		t.Fatal("expected stranded-forward error from stepWord")
 	}
 	if !strings.Contains(err.Error(), "strict rule") {
 		t.Errorf("error %q missing strict-rule detail", err.Error())
@@ -104,8 +88,7 @@ func TestStrictBarrierStepWordOn(t *testing.T) {
 
 // --- the stepWordUsurp seam -------------------------------------------------
 
-func TestStrictBarrierStepWordUsurpOn(t *testing.T) {
-	setStrict(t, true)
+func TestStrictBarrierStepWordUsurp(t *testing.T) {
 	vals := []Value{
 		NewInteger(1), NewWord("waiting"), fwdMarker("waiting", 1, 1, 0),
 		NewWordUsurp("cadd", false), NewInteger(2), NewInteger(3),
@@ -114,7 +97,7 @@ func TestStrictBarrierStepWordUsurpOn(t *testing.T) {
 	w, _ := AsWord(e.Tape.Ref(3))
 	err := e.stepWordUsurp(e.Tape.At(3), w)
 	if err == nil {
-		t.Fatal("gate on: expected stranded-forward error from stepWordUsurp")
+		t.Fatal("expected stranded-forward error from stepWordUsurp")
 	}
 	if !strings.Contains(err.Error(), "strict rule") {
 		t.Errorf("error %q missing strict-rule detail", err.Error())
@@ -149,27 +132,24 @@ func registerCollector(r *Registry) {
 
 func TestStrictForwardScanReachExpands(t *testing.T) {
 	// A dot-access chain is implicitly-parenthesized navigation, NOT a
-	// Barrier: under strict the forward scan expands it into the collecting
-	// word's slot exactly like a paren group (identical to gate-off).
-	for _, on := range []bool{true, false} {
-		setStrict(t, on)
-		r := covRegistry(t, registerCollector)
-		r.Defs.Push("x", NewInteger(0)) // receiver binding (dot ignores it)
-		e := NewTop(r)
-		reach := NewReach(ReachInfo{
-			Receiver: []Value{NewWord("x")},
-			Segments: []ReachSeg{{KeyLit: NewAtom("k")}},
-			Eval:     true,
-		})
-		e.Tape = NewTape([]Value{NewWord("collector"), reach}, StackHeadroom)
-		e.Pointer = 0
-		fn := r.Lookup("collector")
-		if err := e.resolveForwardArgs(fn, WordInfo{Name: "collector", ArgCount: -1}); err != nil {
-			t.Fatalf("strict=%v resolveForwardArgs: %v", on, err)
-		}
-		if IsReach(e.Tape.Ref(1)) {
-			t.Errorf("strict=%v: the Reach must expand during forward collection (dot-access is exempt)", on)
-		}
+	// Barrier: the forward scan expands it into the collecting word's slot
+	// exactly like a paren group.
+	r := covRegistry(t, registerCollector)
+	r.Defs.Push("x", NewInteger(0)) // receiver binding (dot ignores it)
+	e := NewTop(r)
+	reach := NewReach(ReachInfo{
+		Receiver: []Value{NewWord("x")},
+		Segments: []ReachSeg{{KeyLit: NewAtom("k")}},
+		Eval:     true,
+	})
+	e.Tape = NewTape([]Value{NewWord("collector"), reach}, StackHeadroom)
+	e.Pointer = 0
+	fn := r.Lookup("collector")
+	if err := e.resolveForwardArgs(fn, WordInfo{Name: "collector", ArgCount: -1}); err != nil {
+		t.Fatalf("resolveForwardArgs: %v", err)
+	}
+	if IsReach(e.Tape.Ref(1)) {
+		t.Error("the Reach must expand during forward collection (dot-access is exempt)")
 	}
 }
 
@@ -198,7 +178,6 @@ func registerGgBnd(r *Registry) {
 }
 
 func TestStrictCommitAtFunctionWordBoundary(t *testing.T) {
-	setStrict(t, true)
 	r := covRegistry(t, registerGgBnd)
 	e := NewTop(r)
 	// `gg 1 bnd` — gg collects 1, then the function word bnd is a barrier;
@@ -219,7 +198,6 @@ func TestStrictCommitAtFunctionWordBoundary(t *testing.T) {
 }
 
 func TestStrictStrandAtFunctionWordBoundary(t *testing.T) {
-	setStrict(t, true)
 	r := covRegistry(t, func(r *Registry) { registerGgBnd(r); registerCollector(r) })
 	e := NewTop(r)
 	// `collector bnd` — collector parks with 0 args, the function word bnd is
@@ -235,9 +213,8 @@ func TestStrictStrandAtFunctionWordBoundary(t *testing.T) {
 
 func TestStrictDotAccessDoesNotStrand(t *testing.T) {
 	// `collector x.k` — the dot-access is navigation, not a barrier, so its
-	// value feeds the parked collector and the statement succeeds even under
-	// strict (mirrors `size m.a`).
-	setStrict(t, true)
+	// value feeds the parked collector and the statement succeeds under the
+	// strict rule (mirrors `size m.a`).
 	r := covRegistry(t, registerCollector)
 	r.Defs.Push("x", NewInteger(0)) // receiver binding (dot ignores it)
 	e := NewTop(r)
@@ -248,7 +225,7 @@ func TestStrictDotAccessDoesNotStrand(t *testing.T) {
 	})
 	out, err := e.Run([]Value{NewWord("collector"), reach})
 	if err != nil {
-		t.Fatalf("a dot-access feeding a parked forward must NOT strand under strict, got %v", err)
+		t.Fatalf("a dot-access feeding a parked forward must NOT strand, got %v", err)
 	}
 	var saw42 bool
 	for _, v := range out {

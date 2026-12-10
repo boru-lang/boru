@@ -20,7 +20,6 @@ import "testing"
 
 // A parked forward strands at a barrier word — the first of the two texts.
 func TestRegionParkedForwardStrandsBeforeEnd(t *testing.T) {
-	setStrict(t, true)
 	e := engWithTape(t, []Value{fwdMarker("g", 0, 1, 0)}, 1)
 	if err := e.strandedForwardError("def"); err == nil {
 		t.Fatal("a parked forward must strand when a function word begins its dispatch")
@@ -31,7 +30,6 @@ func TestRegionParkedForwardStrandsBeforeEnd(t *testing.T) {
 // nothing and the ordinary no-match raise fires instead. This is the whole
 // reason an `end`-bounded descriptor is sufficient.
 func TestRegionEndDrainsForwardSoNextRegionFindsNone(t *testing.T) {
-	setStrict(t, true)
 	// [ forward(g) , end ] with the pointer on the end.
 	e := engWithTape(t, []Value{fwdMarker("g", 0, 0, 0), NewWord("end")}, 1)
 	if err := e.stepEnd(); err != nil {
@@ -52,7 +50,6 @@ func TestRegionEndDrainsForwardSoNextRegionFindsNone(t *testing.T) {
 // paren scope is already invisible — the property the region bound leans on
 // for the paren case, as `end` does for the statement case.
 func TestRegionParenScopeHidesOuterForward(t *testing.T) {
-	setStrict(t, true)
 	e := engWithTape(t, []Value{fwdMarker("g", 0, 1, 0), NewOpenParen()}, 2)
 	if err := e.strandedForwardError("def"); err != nil {
 		t.Fatalf("a forward below an OpenParen is out of scope, got %v", err)

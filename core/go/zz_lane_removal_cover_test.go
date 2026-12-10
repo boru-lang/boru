@@ -146,7 +146,6 @@ func TestLaneRemovalCheckFnCarrierBoundName(t *testing.T) {
 }
 
 func TestLaneRemovalStepWordCarrierFnIsABarrier(t *testing.T) {
-	setStrict(t, true)
 	// Stranded: the uncommittable parked forward below the read.
 	r := covRegistry(t, nil)
 	defer r.Check.Begin()()
