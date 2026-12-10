@@ -600,7 +600,7 @@ matching, plugin types) supply a custom Behavior:
 
 - `basic/go/content/native_temporal.go` — Time family Behaviors.
 - `basic/go/content/types_timer.go` — Timeout/Interval Behaviors.
-- `basic/go/content/types_bytes.go` — Bytes Behavior (render/order/size/bake).
+- `pure/go/bytes.go` — Bytes Behavior (render/order/size/bake).
 - `basic/go/content/types_handles.go` — Patrun/Pid/Service Behavior shells
   (the matcher/service state stays in lang and implements the
   delegation interfaces there).

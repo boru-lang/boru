@@ -998,12 +998,6 @@ func repeatOptsHandler(args []Value, _ map[string]Value, _ []Value, r *Registry)
 	return doRepeat(input, count, opts)
 }
 
-// maxStringResultBytes caps the size of a string a single builder word
-// (repeat / pad) will allocate from a user-supplied count or length.
-// Without it, strings.Repeat overflows (panic) or the allocation OOMs
-// the process. 256 MiB is far beyond any legitimate use. See ADR-005.
-const maxStringResultBytes = 1 << 28
-
 func doRepeat(input string, count int64, o strOpts) ([]Value, error) {
 	if count < 0 {
 		return nil, fmt.Errorf("repeat: count must be non-negative, got %d", count)

@@ -14,10 +14,10 @@ CREATE TABLE schema_proposals (id TEXT PRIMARY KEY, term_kind TEXT NOT NULL, ter
 INSERT INTO bundle_meta VALUES ('schema_version', 'boru-kg/1');
 INSERT INTO bundle_meta VALUES ('generated_at', '2026-08-07T00:00:00Z');
 INSERT INTO bundle_meta VALUES ('input_digest_algorithm', 'fnv64');
-INSERT INTO bundle_meta VALUES ('input_digest_combined', '8210714737319883610');
-INSERT INTO input_files VALUES ('../AGENTS.md', '8516136268635804262', 19108);
+INSERT INTO bundle_meta VALUES ('input_digest_combined', '4504407864066120061');
+INSERT INTO input_files VALUES ('../AGENTS.md', '4237693786552324390', 19120);
 INSERT INTO input_files VALUES ('../CLI.md', '7080779202659757852', 82789);
-INSERT INTO input_files VALUES ('../README.md', '2763851489573701443', 14848);
+INSERT INTO input_files VALUES ('../README.md', '6250739206044863958', 14853);
 INSERT INTO input_files VALUES ('../STYLE-GUIDE.md', '8760304484427580303', 16194);
 INSERT INTO input_files VALUES ('../basic/go/go.mod', '3539251681839917968', 461);
 INSERT INTO input_files VALUES ('../calc/go/go.mod', '7685713435073953192', 546);
@@ -29,7 +29,7 @@ INSERT INTO input_files VALUES ('../design/BORU-INFOVIEW.0.md', '209086989370126
 INSERT INTO input_files VALUES ('../design/BORU-SCRY.0.md', '4612352570887578018', 17475);
 INSERT INTO input_files VALUES ('../design/BORU-VIZ.0.md', '1948552775752251328', 25772);
 INSERT INTO input_files VALUES ('../design/CANON-ROUNDTRIP.0.md', '1353161920241380593', 7262);
-INSERT INTO input_files VALUES ('../design/CLI-BASE-LAYER.0.md', '2961378409133126741', 74709);
+INSERT INTO input_files VALUES ('../design/CLI-BASE-LAYER.0.md', '6077119356859969737', 76162);
 INSERT INTO input_files VALUES ('../design/COMPILER-LANE-REMOVAL.0.md', '4421532214787615649', 16131);
 INSERT INTO input_files VALUES ('../design/CONTENT-ADDRESSING.0.md', '2665783012493844259', 19058);
 INSERT INTO input_files VALUES ('../design/CORE-TS-DIVERGENCES.1.md', '6728885229572724599', 22881);
@@ -75,7 +75,7 @@ INSERT INTO input_files VALUES ('../editors/tree-sitter/bindings/go/go.mod', '83
 INSERT INTO input_files VALUES ('../go.work', '1751824739223828850', 552);
 INSERT INTO input_files VALUES ('../lang/go/go.mod', '5088140930514192444', 2358);
 INSERT INTO input_files VALUES ('../parser/go/go.mod', '8981407798068607887', 354);
-INSERT INTO input_files VALUES ('../pure/go/go.mod', '3737348152253281525', 589);
+INSERT INTO input_files VALUES ('../pure/go/go.mod', '8704299636025410879', 577);
 INSERT INTO input_files VALUES ('../test/go/go.mod', '3981544784778613573', 2898);
 INSERT INTO input_files VALUES ('../test/solardemo/go.mod', '7529715114957357042', 59);
 INSERT INTO input_files VALUES ('../test/specfix/go.mod', '180033939602417708', 1132);

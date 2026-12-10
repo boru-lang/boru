@@ -1,4 +1,4 @@
-package native
+package pure
 
 // Within-type core operations for scalars and Microns.
 //
@@ -6,7 +6,7 @@ package native
 // under the binary arithmetic words add / sub / mul / div / mod / pow —
 // applied WITHIN a type, never across it (a cross-type pair stays a
 // type error). The definitions here complete the coverage the numeric
-// tower (native_math.go) and Bytes/String concat leave open:
+// tower (arithmetic.go) and Bytes/String concat leave open:
 //
 //   - String / Atom: the OCCURRENCE PACKAGE — sub removes every
 //     occurrence, div counts them, mod takes the tail after the last,
@@ -52,6 +52,14 @@ var arithOps = []string{"add", "sub", "mul", "div", "mod", "pow"}
 
 // ---- the recursion engine (used by the Micron field-wise default) ----
 
+// valueWalk is one walk's count (core.ValueWalk): the walkers of a pair are
+// its methods, so each continues the count of the walk that reached it.
+type valueWalk struct{ core.ValueWalk }
+
+// refused is the walk's refusal for word as an error: nil while it has not
+// stopped (core.ValueWalk.Refused).
+func (w *valueWalk) refused(word string) error { return w.Refused(word) }
+
 // applyScalarBinaryOp computes `left OP right` in natural order for two
 // same-type operands, dispatching on their (identical) family. It is the
 // engine the Micron field-wise default drives per field; a cross-type
@@ -61,19 +69,19 @@ var arithOps = []string{"add", "sub", "mul", "div", "mod", "pow"}
 //
 // A Micron field typed Map holds any map — one nested as deep as a program
 // built it, or a flex map that holds itself — so the recursion is a walk
-// of the pair and counts its depth (value_depth.go): each field and each
-// element is a level, and a pair nested past the bound is refused with
+// of the pair and counts its depth (core/go/value_depth.go): each field and
+// each element is a level, and a pair nested past the bound is refused with
 // op's evaluation_limit, as it is.
-func applyScalarBinaryOp(r *Registry, op string, left, right Value) (Value, error) {
+func applyScalarBinaryOp(r *core.Registry, op string, left, right core.Value) (core.Value, error) {
 	var w valueWalk
 	return w.scalarOp(r, op, left, right)
 }
 
 // scalarOpIn is scalarOp a level down — a field or an element of the pair
 // — as the walk's next step: refused past the bound.
-func (w *valueWalk) scalarOpIn(r *Registry, op string, left, right Value) (Value, error) {
+func (w *valueWalk) scalarOpIn(r *core.Registry, op string, left, right core.Value) (core.Value, error) {
 	if !w.Enter() {
-		return Value{}, w.refused(op)
+		return core.Value{}, w.refused(op)
 	}
 	v, err := w.scalarOp(r, op, left, right)
 	w.Leave()
@@ -81,56 +89,56 @@ func (w *valueWalk) scalarOpIn(r *Registry, op string, left, right Value) (Value
 }
 
 // scalarOp is applyScalarBinaryOp at one level of its walk.
-func (w *valueWalk) scalarOp(r *Registry, op string, left, right Value) (Value, error) {
-	if !IsConcrete(&left) || !IsConcrete(&right) {
-		return Value{}, opCrossTypeError(r, op, left, right)
+func (w *valueWalk) scalarOp(r *core.Registry, op string, left, right core.Value) (core.Value, error) {
+	if !core.IsConcrete(&left) || !core.IsConcrete(&right) {
+		return core.Value{}, opCrossTypeError(r, op, left, right)
 	}
 	lp, rp := left.Parent(), right.Parent()
 	switch {
-	case lp.ConformsTo(TNumber) && rp.ConformsTo(TNumber):
+	case lp.ConformsTo(core.TNumber) && rp.ConformsTo(core.TNumber):
 		ops, _ := towerOpsFor(op)
 		// towerApply computes args[1] OP args[0]; pass (right, left) so
 		// the result is the natural left OP right.
 		out, err := towerApply(ops, &right, &left, r)
 		if err != nil {
-			return Value{}, err
+			return core.Value{}, err
 		}
 		return out[0], nil
-	case lp.ConformsTo(TString) && rp.ConformsTo(TString):
+	case lp.ConformsTo(core.TString) && rp.ConformsTo(core.TString):
 		// The recursion only ever reaches here with concrete leaf field
 		// values, so the projections cannot fail; the top-level handlers
 		// keep the error guard for their own (sig-matched) callers.
 		a, _ := left.AsConcreteString()
 		b, _ := right.AsConcreteString()
-		return seqOp(r, op, a, b, NewString)
-	case lp.ConformsTo(TAtom) && rp.ConformsTo(TAtom):
-		a, _ := AsAtom(left)
-		b, _ := AsAtom(right)
-		return seqOp(r, op, a, b, NewAtom)
-	case lp.ConformsTo(TBoolean) && rp.ConformsTo(TBoolean):
-		return Value{}, booleanArithError(r, op)
+		return seqOp(r, op, a, b, core.NewString)
+	case lp.ConformsTo(core.TAtom) && rp.ConformsTo(core.TAtom):
+		a, _ := core.AsAtom(left)
+		b, _ := core.AsAtom(right)
+		return seqOp(r, op, a, b, core.NewAtom)
+	case lp.ConformsTo(core.TBoolean) && rp.ConformsTo(core.TBoolean):
+		return core.Value{}, booleanArithError(r, op)
 	case lp.ConformsTo(TBytes) && rp.ConformsTo(TBytes):
-		a, _ := asBytes(left)
-		b, _ := asBytes(right)
+		a, _ := AsBytes(left)
+		b, _ := AsBytes(right)
 		return bytesSeqOp(r, op, a, b)
-	case lp.ConformsTo(TMicron) && rp.ConformsTo(TMicron):
+	case lp.ConformsTo(core.TMicron) && rp.ConformsTo(core.TMicron):
 		return w.micronOp(r, op, left, right)
-	case lp.ConformsTo(TMap) && rp.ConformsTo(TMap):
+	case lp.ConformsTo(core.TMap) && rp.ConformsTo(core.TMap):
 		return w.mapFieldwiseOp(r, op, left, right)
-	case lp.ConformsTo(TList) && rp.ConformsTo(TList):
+	case lp.ConformsTo(core.TList) && rp.ConformsTo(core.TList):
 		return w.listElementwiseOp(r, op, left, right)
 	default:
-		return Value{}, opCrossTypeError(r, op, left, right)
+		return core.Value{}, opCrossTypeError(r, op, left, right)
 	}
 }
 
-func opCrossTypeError(r *Registry, op string, left, right Value) error {
+func opCrossTypeError(r *core.Registry, op string, left, right core.Value) error {
 	return r.BoruError("type_error",
 		fmt.Sprintf("%s: no operation defined between %s and %s — core operations apply within a type, not across",
 			op, typeLeaf(left), typeLeaf(right)), op)
 }
 
-func typeLeaf(v Value) string {
+func typeLeaf(v core.Value) string {
 	if v.Parent() == nil {
 		return "?"
 	}
@@ -142,7 +150,7 @@ func typeLeaf(v Value) string {
 // seqOp computes the occurrence-package op on two strings, natural
 // a OP b, wrapping a string result with mk (NewString for String,
 // NewAtom for Atom). div always yields an Integer count.
-func seqOp(r *Registry, op, a, b string, mk func(string) Value) (Value, error) {
+func seqOp(r *core.Registry, op, a, b string, mk func(string) core.Value) (core.Value, error) {
 	switch op {
 	case "add":
 		return mk(a + b), nil
@@ -155,12 +163,12 @@ func seqOp(r *Registry, op, a, b string, mk func(string) Value) (Value, error) {
 		return seqMul(r, op, a, b, mk)
 	case "div":
 		if b == "" {
-			return Value{}, seqEmptyError(r, op, "division")
+			return core.Value{}, seqEmptyError(r, op, "division")
 		}
-		return NewInteger(int64(strings.Count(a, b))), nil
+		return core.NewInteger(int64(strings.Count(a, b))), nil
 	case "mod":
 		if b == "" {
-			return Value{}, seqEmptyError(r, op, "modulo")
+			return core.Value{}, seqEmptyError(r, op, "modulo")
 		}
 		if idx := strings.LastIndex(a, b); idx >= 0 {
 			return mk(a[idx+len(b):]), nil
@@ -174,14 +182,14 @@ func seqOp(r *Registry, op, a, b string, mk func(string) Value) (Value, error) {
 // seqMul builds the operand-major Cartesian character product: for each
 // rune of a, for each rune of b, emit the a-rune then the b-rune
 // ("ab" mul "xy" → "axaybxby").
-func seqMul(r *Registry, op, a, b string, mk func(string) Value) (Value, error) {
+func seqMul(r *core.Registry, op, a, b string, mk func(string) core.Value) (core.Value, error) {
 	ra, rb := []rune(a), []rune(b)
 	// The exact output size in BYTES: every byte of a is emitted once per
 	// rune of b, and every byte of b once per rune of a. Counting runes as
 	// one byte each would let two multi-byte-rune inputs pass the guard
 	// yet build a result up to 4x the cap (PR #292 review).
 	if err := seqSizeGuard(r, op, int64(len(a))*int64(len(rb))+int64(len(b))*int64(len(ra))); err != nil {
-		return Value{}, err
+		return core.Value{}, err
 	}
 	var sb strings.Builder
 	for _, ca := range ra {
@@ -195,22 +203,29 @@ func seqMul(r *Registry, op, a, b string, mk func(string) Value) (Value, error) 
 
 // seqPow repeats a once per character of b (a "power" whose exponent is
 // the right operand's length): "ab" pow "xyz" → "ababab".
-func seqPow(r *Registry, op, a, b string, mk func(string) Value) (Value, error) {
+func seqPow(r *core.Registry, op, a, b string, mk func(string) core.Value) (core.Value, error) {
 	n := utf8.RuneCountInString(b)
 	if err := seqSizeGuard(r, op, int64(len(a))*int64(n)); err != nil {
-		return Value{}, err
+		return core.Value{}, err
 	}
 	return mk(strings.Repeat(a, n)), nil
 }
 
-func seqEmptyError(r *Registry, op, verb string) error {
+func seqEmptyError(r *core.Registry, op, verb string) error {
 	return r.BoruError("arith_error", op+": "+verb+" by an empty string", op)
 }
 
-func seqSizeGuard(r *Registry, op string, estBytes int64) error {
-	if estBytes > int64(maxStringResultBytes) {
+// MaxStringResultBytes caps the size of a string a single word builds from
+// what a program hands it: a count, a length or a product of two operands
+// (mul, pow; lang's repeat and pad). Without it, strings.Repeat overflows
+// (a panic) or the allocation exhausts the process's memory. 256 MiB is far
+// beyond any legitimate use. See ADR-005.
+const MaxStringResultBytes = 1 << 28
+
+func seqSizeGuard(r *core.Registry, op string, estBytes int64) error {
+	if estBytes > int64(MaxStringResultBytes) {
 		return r.BoruError("value_error",
-			fmt.Sprintf("%s: result would exceed %d bytes", op, maxStringResultBytes), op)
+			fmt.Sprintf("%s: result would exceed %d bytes", op, MaxStringResultBytes), op)
 	}
 	return nil
 }
@@ -218,41 +233,41 @@ func seqSizeGuard(r *Registry, op string, estBytes int64) error {
 // ---- Bytes occurrence package ----
 
 // bytesSeqOp mirrors seqOp over byte subsequences.
-func bytesSeqOp(r *Registry, op string, a, b []byte) (Value, error) {
+func bytesSeqOp(r *core.Registry, op string, a, b []byte) (core.Value, error) {
 	switch op {
 	case "add":
-		return newBytes(concatBytes(a, b)), nil
+		return NewBytes(concatBytes(a, b)), nil
 	case "sub":
 		if len(b) == 0 {
-			return newBytes(cloneBytes(a)), nil
+			return NewBytes(cloneBytes(a)), nil
 		}
-		return newBytes(bytes.ReplaceAll(a, b, nil)), nil
+		return NewBytes(bytes.ReplaceAll(a, b, nil)), nil
 	case "mul":
 		return bytesMul(r, op, a, b)
 	case "div":
 		if len(b) == 0 {
-			return Value{}, seqEmptyError(r, op, "division")
+			return core.Value{}, seqEmptyError(r, op, "division")
 		}
-		return NewInteger(int64(bytes.Count(a, b))), nil
+		return core.NewInteger(int64(bytes.Count(a, b))), nil
 	case "mod":
 		if len(b) == 0 {
-			return Value{}, seqEmptyError(r, op, "modulo")
+			return core.Value{}, seqEmptyError(r, op, "modulo")
 		}
 		if idx := bytes.LastIndex(a, b); idx >= 0 {
-			return newBytes(cloneBytes(a[idx+len(b):])), nil
+			return NewBytes(cloneBytes(a[idx+len(b):])), nil
 		}
-		return newBytes(cloneBytes(a)), nil
+		return NewBytes(cloneBytes(a)), nil
 	default: // pow
 		if err := seqSizeGuard(r, op, int64(len(a))*int64(len(b))); err != nil {
-			return Value{}, err
+			return core.Value{}, err
 		}
-		return newBytes(bytes.Repeat(a, len(b))), nil
+		return NewBytes(bytes.Repeat(a, len(b))), nil
 	}
 }
 
-func bytesMul(r *Registry, op string, a, b []byte) (Value, error) {
+func bytesMul(r *core.Registry, op string, a, b []byte) (core.Value, error) {
 	if err := seqSizeGuard(r, op, int64(len(a))*int64(len(b))*2); err != nil {
-		return Value{}, err
+		return core.Value{}, err
 	}
 	out := make([]byte, 0, len(a)*len(b)*2)
 	for _, ca := range a {
@@ -260,7 +275,7 @@ func bytesMul(r *Registry, op string, a, b []byte) (Value, error) {
 			out = append(out, ca, cb)
 		}
 	}
-	return newBytes(out), nil
+	return NewBytes(out), nil
 }
 
 func concatBytes(a, b []byte) []byte {
@@ -278,13 +293,13 @@ func booleanArithDetail(op string) string {
 	return op + ": arithmetic is not defined on Boolean"
 }
 
-func booleanArithError(r *Registry, op string) error {
+func booleanArithError(r *core.Registry, op string) error {
 	return r.BoruErrorHint("type_error", booleanArithDetail(op), op,
 		"Boolean carries the logical words (and / or / xor / not), not arithmetic")
 }
 
-func booleanArithHandler(op string) Handler {
-	return func(_ []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func booleanArithHandler(op string) core.Handler {
+	return func(_ []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 		return nil, booleanArithError(r, op)
 	}
 }
@@ -299,12 +314,12 @@ func booleanArithHandler(op string) Handler {
 // strict-subtype tag (`refine Boolean`) that a more-specific user
 // overload claims at run time (the refinement escape), so the
 // CoreDefault match over a carrier proves nothing.
-func booleanArithReturns(op string) ReturnsFunc {
-	return func(args []Value, r *Registry) []Value {
-		if atUncaughtTopLevel(r) && len(args) == 2 && IsConcrete(&args[0]) && IsConcrete(&args[1]) {
+func booleanArithReturns(op string) core.ReturnsFunc {
+	return func(args []core.Value, r *core.Registry) []core.Value {
+		if atUncaughtTopLevel(r) && len(args) == 2 && core.IsConcrete(&args[0]) && core.IsConcrete(&args[1]) {
 			core.CheckAddUniqueDiagnostic(r, "type_error", booleanArithDetail(op), op, args[0].Pos())
 		}
-		return []Value{}
+		return []core.Value{}
 	}
 }
 
@@ -313,24 +328,24 @@ func booleanArithReturns(op string) ReturnsFunc {
 // micronBinaryOp computes `left OP right` for two Microns. Requires the
 // same kind (core operations apply within a kind, not across); Qion and
 // Pathon are hand-written, every other kind uses the field-wise default.
-func micronBinaryOp(r *Registry, op string, left, right Value) (Value, error) {
+func micronBinaryOp(r *core.Registry, op string, left, right core.Value) (core.Value, error) {
 	var w valueWalk
 	return w.micronOp(r, op, left, right)
 }
 
 // micronOp is micronBinaryOp as a step of the walk of a pair
 // (applyScalarBinaryOp): a Micron field may hold a Micron.
-func (w *valueWalk) micronOp(r *Registry, op string, left, right Value) (Value, error) {
+func (w *valueWalk) micronOp(r *core.Registry, op string, left, right core.Value) (core.Value, error) {
 	lk, rk := left.Parent(), right.Parent()
 	if lk == nil || rk == nil || !lk.Equal(rk) {
-		return Value{}, r.BoruError("type_error",
+		return core.Value{}, r.BoruError("type_error",
 			fmt.Sprintf("%s: %s and %s are different Micron kinds — core operations apply within a kind, not across",
 				op, typeLeaf(left), typeLeaf(right)), op)
 	}
 	switch {
-	case lk.ConformsTo(TQion):
+	case lk.ConformsTo(core.TQion):
 		return qionOp(r, op, left, right)
-	case lk.ConformsTo(TPathon):
+	case lk.ConformsTo(core.TPathon):
 		return pathonOp(r, op, left, right)
 	default:
 		return w.micronFieldwiseOp(r, op, left, right)
@@ -339,19 +354,19 @@ func (w *valueWalk) micronOp(r *Registry, op string, left, right Value) (Value, 
 
 // micronFieldwiseOp applies op field by field over the two primary field
 // maps and rebuilds the result through the kind's single make validator.
-func (w *valueWalk) micronFieldwiseOp(r *Registry, op string, left, right Value) (Value, error) {
+func (w *valueWalk) micronFieldwiseOp(r *core.Registry, op string, left, right core.Value) (core.Value, error) {
 	lf, lerr := core.AsMicronFields(left)
 	rf, rerr := core.AsMicronFields(right)
 	if lerr != nil || rerr != nil { //covergate:allow only non-Pathon Microns reach here (Pathon is special-cased), and every one carries a MicronPayload, so the projection cannot fail
-		return Value{}, opCrossTypeError(r, op, left, right)
+		return core.Value{}, opCrossTypeError(r, op, left, right)
 	}
-	result := NewOrderedMap()
+	result := core.NewOrderedMap()
 	for _, k := range lf.Keys() {
 		lv, _ := lf.Get(k)
 		if rv, ok := rf.Get(k); ok {
 			ov, oerr := w.scalarOpIn(r, op, lv, rv)
 			if oerr != nil {
-				return Value{}, micronFieldError(r, op, left.Parent(), k, oerr)
+				return core.Value{}, micronFieldError(r, op, left.Parent(), k, oerr)
 			}
 			result.Set(k, ov)
 		} else {
@@ -370,17 +385,17 @@ func (w *valueWalk) micronFieldwiseOp(r *Registry, op string, left, right Value)
 // remakeMicron reconstructs a Micron of the given kind from a primary
 // field map, routing through the kind's single `make` validator (so an
 // invalid combination surfaces as a loud make error).
-func remakeMicron(r *Registry, kind *Type, fields *OrderedMap) (Value, error) {
-	out, err := core.MakeScalarHandler([]Value{NewTypeLiteral(kind), NewMap(fields)}, nil, nil, r)
+func remakeMicron(r *core.Registry, kind *core.Type, fields *core.OrderedMap) (core.Value, error) {
+	out, err := core.MakeScalarHandler([]core.Value{core.NewTypeLiteral(kind), core.NewMap(fields)}, nil, nil, r)
 	if err != nil {
-		return Value{}, err
+		return core.Value{}, err
 	}
 	return out[0], nil
 }
 
 // micronFieldError names the field an op failed in. The refusal of a pair
 // nested past the bound goes up as it is (value_depth.go).
-func micronFieldError(r *Registry, op string, kind *Type, field string, inner error) error {
+func micronFieldError(r *core.Registry, op string, kind *core.Type, field string, inner error) error {
 	if core.IsValueTooDeep(inner) {
 		return inner
 	}
@@ -395,7 +410,7 @@ func micronFieldError(r *Registry, op string, kind *Type, field string, inner er
 // boruErrorDetail unwraps a BoruError's detail for nesting into a field
 // message, falling back to the raw error text.
 func boruErrorDetail(err error) string {
-	if ae, ok := err.(*BoruError); ok {
+	if ae, ok := err.(*core.BoruError); ok {
 		return ae.Detail
 	}
 	return err.Error()
@@ -405,7 +420,7 @@ func boruErrorDetail(err error) string {
 // of the SAME currency exactly (through the numeric tower); a different
 // currency, or any of mul / div / mod / pow (money × money is
 // dimensionless), is a defined error.
-func qionOp(r *Registry, op string, left, right Value) (Value, error) {
+func qionOp(r *core.Registry, op string, left, right core.Value) (core.Value, error) {
 	switch op {
 	case "add", "sub":
 		lf, _ := core.AsMicronFields(left)
@@ -415,7 +430,7 @@ func qionOp(r *Registry, op string, left, right Value) (Value, error) {
 		lcs, _ := lc.AsConcreteString()
 		rcs, _ := rc.AsConcreteString()
 		if lcs != rcs {
-			return Value{}, r.BoruError("arith_error",
+			return core.Value{}, r.BoruError("arith_error",
 				fmt.Sprintf("%s: cannot combine Qion amounts in different currencies (%s and %s)", op, lcs, rcs), op)
 		}
 		la, _ := lf.Get("amount")
@@ -426,15 +441,15 @@ func qionOp(r *Registry, op string, left, right Value) (Value, error) {
 		ops, _ := towerOpsFor(op)
 		out, err := towerApply(ops, &ra, &la, r)
 		if err != nil { //covergate:allow both amounts are concrete BigDecimals of the same currency, so the tower add/sub cannot fault
-			return Value{}, err
+			return core.Value{}, err
 		}
 		sum := out[0]
-		m := NewOrderedMap()
+		m := core.NewOrderedMap()
 		m.Set("code", lc)
 		m.Set("amount", sum)
 		return remakeMicron(r, left.Parent(), m)
 	default:
-		return Value{}, r.BoruErrorHint("type_error",
+		return core.Value{}, r.BoruErrorHint("type_error",
 			op+": is not defined between two Qion values — only add and sub (same currency) are", op,
 			"scale money with a plain Number (e.g. `q mul 2`), not with another Qion")
 	}
@@ -444,16 +459,16 @@ func qionOp(r *Registry, op string, left, right Value) (Value, error) {
 // operand's segments appended; it must be relative), sub strips a
 // matching trailing run of segments; div / mod / mul / pow are defined
 // errors.
-func pathonOp(r *Registry, op string, left, right Value) (Value, error) {
-	li, lerr := AsPathon(left)
-	ri, rerr := AsPathon(right)
+func pathonOp(r *core.Registry, op string, left, right core.Value) (core.Value, error) {
+	li, lerr := core.AsPathon(left)
+	ri, rerr := core.AsPathon(right)
 	if lerr != nil || rerr != nil { //covergate:allow micronBinaryOp routes here only for Pathon-conforming operands, so both projections succeed
-		return Value{}, opCrossTypeError(r, op, left, right)
+		return core.Value{}, opCrossTypeError(r, op, left, right)
 	}
 	switch op {
 	case "add":
 		if ri.Abs {
-			return Value{}, r.BoruErrorHint("type_error",
+			return core.Value{}, r.BoruErrorHint("type_error",
 				"add: cannot join an absolute path onto another — the right operand must be relative", "add",
 				"drop the leading separator from the right operand")
 		}
@@ -461,14 +476,14 @@ func pathonOp(r *Registry, op string, left, right Value) (Value, error) {
 		return core.NewPathonVol(li.Volume, parts, li.Abs), nil
 	case "sub":
 		if ri.Abs {
-			return Value{}, r.BoruErrorHint("type_error",
+			return core.Value{}, r.BoruErrorHint("type_error",
 				"sub: the right operand of a Pathon subtraction must be relative", "sub",
 				"drop the leading separator from the right operand")
 		}
 		parts := stripSegSuffix(li.Parts, ri.Parts)
 		return core.NewPathonVol(li.Volume, parts, li.Abs), nil
 	default:
-		return Value{}, r.BoruErrorHint("type_error",
+		return core.Value{}, r.BoruErrorHint("type_error",
 			op+": is not defined between two Pathon values — only add (join) and sub (strip trailing segments) are", op,
 			"")
 	}
@@ -493,19 +508,19 @@ func stripSegSuffix(a, b []string) []string {
 
 // mapFieldwiseOp applies op key by key over two maps: a shared key
 // recurses, a key on one side only passes through.
-func (w *valueWalk) mapFieldwiseOp(r *Registry, op string, left, right Value) (Value, error) {
-	lm, lerr := RequireConcreteMap(left, op)
-	rm, rerr := RequireConcreteMap(right, op)
+func (w *valueWalk) mapFieldwiseOp(r *core.Registry, op string, left, right core.Value) (core.Value, error) {
+	lm, lerr := core.RequireConcreteMap(left, op)
+	rm, rerr := core.RequireConcreteMap(right, op)
 	if lerr != nil || rerr != nil {
-		return Value{}, opCrossTypeError(r, op, left, right)
+		return core.Value{}, opCrossTypeError(r, op, left, right)
 	}
-	result := NewOrderedMap()
+	result := core.NewOrderedMap()
 	for _, k := range lm.Keys() {
 		lv, _ := lm.Get(k)
 		if rv, ok := rm.Get(k); ok {
 			ov, oerr := w.scalarOpIn(r, op, lv, rv)
 			if oerr != nil {
-				return Value{}, oerr
+				return core.Value{}, oerr
 			}
 			result.Set(k, ov)
 		} else {
@@ -518,26 +533,26 @@ func (w *valueWalk) mapFieldwiseOp(r *Registry, op string, left, right Value) (V
 			result.Set(k, rv)
 		}
 	}
-	return NewMap(result), nil
+	return core.NewMap(result), nil
 }
 
 // listElementwiseOp applies op position by position over two lists; the
 // longer list's tail passes through unchanged.
-func (w *valueWalk) listElementwiseOp(r *Registry, op string, left, right Value) (Value, error) {
-	ll, lerr := RequireConcreteList(left, op)
-	rl, rerr := RequireConcreteList(right, op)
+func (w *valueWalk) listElementwiseOp(r *core.Registry, op string, left, right core.Value) (core.Value, error) {
+	ll, lerr := core.RequireConcreteList(left, op)
+	rl, rerr := core.RequireConcreteList(right, op)
 	if lerr != nil || rerr != nil {
-		return Value{}, opCrossTypeError(r, op, left, right)
+		return core.Value{}, opCrossTypeError(r, op, left, right)
 	}
 	n := ll.Len()
 	if rl.Len() < n {
 		n = rl.Len()
 	}
-	out := make([]Value, 0, ll.Len())
+	out := make([]core.Value, 0, ll.Len())
 	for i := 0; i < n; i++ {
 		ov, oerr := w.scalarOpIn(r, op, ll.Get(i), rl.Get(i))
 		if oerr != nil {
-			return Value{}, oerr
+			return core.Value{}, oerr
 		}
 		out = append(out, ov)
 	}
@@ -547,67 +562,67 @@ func (w *valueWalk) listElementwiseOp(r *Registry, op string, left, right Value)
 	for i := n; i < rl.Len(); i++ {
 		out = append(out, rl.Get(i))
 	}
-	return NewList(out), nil
+	return core.NewList(out), nil
 }
 
 // ---- signature handlers ----
 
 // binaryValueOp builds a sig handler that computes the natural
 // `args[1] OP args[0]` (infix-form reading) from a Value-level op fn.
-func binaryValueOp(fn func(r *Registry, left, right Value) (Value, error)) Handler {
-	return func(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func binaryValueOp(fn func(r *core.Registry, left, right core.Value) (core.Value, error)) core.Handler {
+	return func(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 		v, err := fn(r, args[1], args[0])
 		if err != nil {
 			return nil, err
 		}
-		return []Value{v}, nil
+		return []core.Value{v}, nil
 	}
 }
 
-func stringOpHandler(op string) Handler {
-	return binaryValueOp(func(r *Registry, left, right Value) (Value, error) {
+func stringOpHandler(op string) core.Handler {
+	return binaryValueOp(func(r *core.Registry, left, right core.Value) (core.Value, error) {
 		a, aerr := left.AsConcreteString()
 		b, berr := right.AsConcreteString()
 		if aerr != nil || berr != nil {
-			return Value{}, opCrossTypeError(r, op, left, right)
+			return core.Value{}, opCrossTypeError(r, op, left, right)
 		}
-		return seqOp(r, op, a, b, NewString)
+		return seqOp(r, op, a, b, core.NewString)
 	})
 }
 
-func atomOpHandler(op string) Handler {
-	return binaryValueOp(func(r *Registry, left, right Value) (Value, error) {
-		a, aerr := AsAtom(left)
-		b, berr := AsAtom(right)
+func atomOpHandler(op string) core.Handler {
+	return binaryValueOp(func(r *core.Registry, left, right core.Value) (core.Value, error) {
+		a, aerr := core.AsAtom(left)
+		b, berr := core.AsAtom(right)
 		if aerr != nil || berr != nil {
-			return Value{}, opCrossTypeError(r, op, left, right)
+			return core.Value{}, opCrossTypeError(r, op, left, right)
 		}
-		return seqOp(r, op, a, b, NewAtom)
+		return seqOp(r, op, a, b, core.NewAtom)
 	})
 }
 
-func bytesOpHandler(op string) Handler {
-	return binaryValueOp(func(r *Registry, left, right Value) (Value, error) {
-		a, aok := asBytes(left)
-		b, bok := asBytes(right)
+func bytesOpHandler(op string) core.Handler {
+	return binaryValueOp(func(r *core.Registry, left, right core.Value) (core.Value, error) {
+		a, aok := AsBytes(left)
+		b, bok := AsBytes(right)
 		if !aok || !bok {
-			return Value{}, opCrossTypeError(r, op, left, right)
+			return core.Value{}, opCrossTypeError(r, op, left, right)
 		}
 		return bytesSeqOp(r, op, a, b)
 	})
 }
 
-func micronOpHandler(op string) Handler {
-	return binaryValueOp(func(r *Registry, left, right Value) (Value, error) {
+func micronOpHandler(op string) core.Handler {
+	return binaryValueOp(func(r *core.Registry, left, right core.Value) (core.Value, error) {
 		return micronBinaryOp(r, op, left, right)
 	})
 }
 
 // seqReturnType is the result type of an occurrence-package signature:
 // div yields an Integer count, every other op yields the operand type.
-func seqReturnType(op string, elem *Type) *Type {
+func seqReturnType(op string, elem *core.Type) *core.Type {
 	if op == "div" {
-		return TInteger
+		return core.TInteger
 	}
 	return elem
 }
@@ -615,9 +630,9 @@ func seqReturnType(op string, elem *Type) *Type {
 // mirrorOpError emits err as a check-mode guaranteed-error diagnostic
 // with the byte-identical runtime code and detail (the
 // CheckAddUniqueDiagnostic discipline).
-func mirrorOpError(r *Registry, op string, err error, pos core.SrcPos) {
+func mirrorOpError(r *core.Registry, op string, err error, pos core.SrcPos) {
 	code, detail := "type_error", err.Error()
-	var ae *BoruError
+	var ae *core.BoruError
 	if errors.As(err, &ae) {
 		code, detail = ae.Code, ae.Detail
 	}
@@ -630,14 +645,14 @@ func mirrorOpError(r *Registry, op string, err error, pos core.SrcPos) {
 // time (the CheckMicronConstruction precedent) and a guaranteed error
 // (an empty-string divisor) is flagged with the byte-identical runtime
 // detail. The residual is the declared result type either way.
-func seqOpReturns(op string, elem *Type, h Handler) ReturnsFunc {
-	return func(args []Value, r *Registry) []Value {
-		if atUncaughtTopLevel(r) && len(args) == 2 && IsConcrete(&args[0]) && IsConcrete(&args[1]) {
+func seqOpReturns(op string, elem *core.Type, h core.Handler) core.ReturnsFunc {
+	return func(args []core.Value, r *core.Registry) []core.Value {
+		if atUncaughtTopLevel(r) && len(args) == 2 && core.IsConcrete(&args[0]) && core.IsConcrete(&args[1]) {
 			if _, err := h(args, nil, nil, r); err != nil {
 				mirrorOpError(r, op, err, args[0].Pos())
 			}
 		}
-		return []Value{NewCarrier(seqReturnType(op, elem))}
+		return []core.Value{core.NewCarrier(seqReturnType(op, elem))}
 	}
 }
 
@@ -658,20 +673,20 @@ func seqOpReturns(op string, elem *Type, h Handler) ReturnsFunc {
 // the compile-side coreDefaultCarrier poly routing). Value-dependent
 // failures (currency mismatch, validator compile failures, an absolute
 // right-hand path) stay with the runtime handler either way.
-func micronOpReturns(op string) ReturnsFunc {
-	return func(args []Value, r *Registry) []Value {
+func micronOpReturns(op string) core.ReturnsFunc {
+	return func(args []core.Value, r *core.Registry) []core.Value {
 		if len(args) != 2 || args[0].Parent() == nil || args[1].Parent() == nil {
-			return []Value{NewCarrier(TMicron)}
+			return []core.Value{core.NewCarrier(core.TMicron)}
 		}
-		if atUncaughtTopLevel(r) && IsConcrete(&args[0]) && IsConcrete(&args[1]) {
+		if atUncaughtTopLevel(r) && core.IsConcrete(&args[0]) && core.IsConcrete(&args[1]) {
 			if _, err := micronBinaryOp(r, op, args[1], args[0]); err != nil {
 				mirrorOpError(r, op, err, args[0].Pos())
 			}
 		}
 		if args[0].Parent().Equal(args[1].Parent()) {
-			return []Value{NewCarrier(args[0].Parent())}
+			return []core.Value{core.NewCarrier(args[0].Parent())}
 		}
-		return []Value{NewCarrier(TMicron)}
+		return []core.Value{core.NewCarrier(core.TMicron)}
 	}
 }
 
@@ -683,11 +698,11 @@ func micronOpReturns(op string) ReturnsFunc {
 // refine-type extension — e.g. a module extending `add` for a `refine
 // Boolean` — wins by specificity instead of being pre-empted by the base
 // [Boolean Boolean] sig (the locked-first ordering theorem).
-var scalarOpsNatives = func() []NativeFunc {
-	var out []NativeFunc
-	add := func(name string, args []*Type, h Handler, rf ReturnsFunc) {
-		out = append(out, NativeFunc{Name: name, Signatures: []Signature{
-			{Args: args, Impl: Go(h), ReturnsFn: rf, BarrierPos: -1},
+var scalarOpsNatives = func() []core.NativeFunc {
+	var out []core.NativeFunc
+	add := func(name string, args []*core.Type, h core.Handler, rf core.ReturnsFunc) {
+		out = append(out, core.NativeFunc{Name: name, Signatures: []core.Signature{
+			{Args: args, Impl: core.Go(h), ReturnsFn: rf, BarrierPos: -1},
 		}})
 	}
 	for _, op := range arithOps {
@@ -695,17 +710,17 @@ var scalarOpsNatives = func() []NativeFunc {
 		// String: sub/mul/div/mod/pow (add is concat via [String Scalar]).
 		if op != "add" {
 			h := stringOpHandler(op)
-			add(op, []*Type{TString, TString}, h, seqOpReturns(op, TString, h))
+			add(op, []*core.Type{core.TString, core.TString}, h, seqOpReturns(op, core.TString, h))
 		}
 		// Atom: all six.
 		ah := atomOpHandler(op)
-		add(op, []*Type{TAtom, TAtom}, ah, seqOpReturns(op, TAtom, ah))
+		add(op, []*core.Type{core.TAtom, core.TAtom}, ah, seqOpReturns(op, core.TAtom, ah))
 		// Boolean: defined error, all six.
-		add(op, []*Type{TBoolean, TBoolean}, booleanArithHandler(op), booleanArithReturns(op))
+		add(op, []*core.Type{core.TBoolean, core.TBoolean}, booleanArithHandler(op), booleanArithReturns(op))
 		// Bytes: sub/mul/div/mod/pow (add is concat via bytesNatives).
 		if op != "add" {
 			bh := bytesOpHandler(op)
-			add(op, []*Type{TBytes, TBytes}, bh, seqOpReturns(op, TBytes, bh))
+			add(op, []*core.Type{TBytes, TBytes}, bh, seqOpReturns(op, TBytes, bh))
 		}
 	}
 	return out
@@ -732,10 +747,10 @@ var scalarOpsNatives = func() []NativeFunc {
 // for each type family), and marks the word in done, its record on the
 // registry, so a run after a later set does only what that set made
 // possible.
-func finishScalarOpDefaults(r *Registry, done map[string]bool) error {
+func finishScalarOpDefaults(r *core.Registry, done map[string]bool) error {
 	var words []string
-	batch := map[string][]Signature{}
-	take := func(word string, sigs ...Signature) {
+	batch := map[string][]core.Signature{}
+	take := func(word string, sigs ...core.Signature) {
 		if b, open := batch[word]; open {
 			batch[word] = append(b, sigs...)
 			return
@@ -745,14 +760,14 @@ func finishScalarOpDefaults(r *Registry, done map[string]bool) error {
 		}
 		done[word] = true
 		words = append(words, word)
-		batch[word] = append([]Signature(nil), sigs...)
+		batch[word] = append([]core.Signature(nil), sigs...)
 	}
 	for _, nf := range scalarOpsNatives {
 		take(nf.Name, nf.Signatures...)
 	}
 	for _, op := range arithOps {
-		take(op, Signature{
-			Args: []*Type{TMicron, TMicron}, Impl: Go(micronOpHandler(op)), ReturnsFn: micronOpReturns(op), BarrierPos: -1,
+		take(op, core.Signature{
+			Args: []*core.Type{core.TMicron, core.TMicron}, Impl: core.Go(micronOpHandler(op)), ReturnsFn: micronOpReturns(op), BarrierPos: -1,
 		})
 	}
 	for _, word := range words {

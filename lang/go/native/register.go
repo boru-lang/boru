@@ -22,10 +22,10 @@ import (
 // a set may be installed in any order: the kernel keeps each word's list
 // in the one order its signatures sort in. The two registrations that need
 // every set in place first are finishing steps, run when the registry is
-// marked ready: the scalar defaults on the arithmetic words (installMath)
-// and def's keyword forms (basic.InstallDefinitions). So the language is
-// whole once the registry is marked ready (MarkReady), as DefaultRegistry
-// does.
+// marked ready: the scalar defaults on the arithmetic words
+// (pure.InstallArithmetic) and def's keyword forms
+// (basic.InstallDefinitions). So the language is whole once the registry
+// is marked ready (MarkReady), as DefaultRegistry does.
 func Register(r *Registry) {
 	installLanguage(r)
 	r.Modules.InitFunc = initModuleRegistry
@@ -62,7 +62,7 @@ func langSets() []func(*Registry) error {
 		nativeSet("lang/make", makeNatives),
 		nativeSet("lang/inspect", inspectNatives),
 		basic.InstallStack,
-		installMath,
+		pure.InstallArithmetic,
 		pure.InstallBoolean,
 		// Bitwise operators (band, bor, …) moved to the boru:bin-util module.
 		pure.InstallComparison,
@@ -116,16 +116,6 @@ func langSets() []func(*Registry) error {
 		// In-process services (service / add / call / send / state / wrap).
 		nativeSet("lang/service", serviceNatives),
 	}
-}
-
-// installMath installs the arithmetic words and the finishing step that
-// gives them their scalar defaults (finishScalarOpDefaults).
-func installMath(r *Registry) error {
-	return r.Install("lang/math", func(r *Registry) error {
-		registerNatives(r, mathNatives)
-		r.AddFinisher("lang/scalar-op-defaults", finishScalarOpDefaults)
-		return nil
-	})
 }
 
 // nativeSet returns the set called name made of the given groups of native

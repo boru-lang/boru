@@ -565,8 +565,8 @@ var checkCodeSeverity = map[string]CheckSeverity{
 	// Concrete-operand arithmetic that provably faults at runtime, on the
 	// same top-level straight line: an int64 overflow (integer_overflow,
 	// the runtime's own code) or an arith_error raise — div/mod by a
-	// static zero, pow's negative exponent (native_math.go
-	// returnsIntArithChecked / returnsDivMod; all coded since the NUR010
+	// static zero, pow's negative exponent (pure/go: arithmetic.go
+	// returnsIntArithChecked, numeric.go returnsDivMod; all coded since the NUR010
 	// fix, so the static code is the runtime's own).
 	"integer_overflow": SeverityError,
 	"arith_error":      SeverityError,

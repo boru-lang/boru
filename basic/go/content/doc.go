@@ -3,25 +3,24 @@
 // Scalar/Time, with the TimeOfDay, duration, Timezone and timer types that
 // boru:time-util mints per import), the structured scalars (e-mail
 // addresses, URLs, IP addresses, hosts, versions, colours and the rest of
-// the Micron family, with the currency table), Bytes, the Patrun, Pid and
-// Service handles, and Resource and Entity.
+// the Micron family, with the currency table), the Patrun, Pid and
+// Service handles, and Resource and Entity. (Bytes is the pure words'
+// type, github.com/boru-lang/boru/pure/go.)
 //
 // The global types join the process's type table when a binary links this
 // package, as the kernel's builtins do: the time family's root and its
-// three leaves, Bytes, and the three handles. The Micron family's
-// identities are the kernel's, and linking this package gives them their
-// Behaviors (how a value prints, compares and orders) and lets the Go
-// bridge (core's FromNative and ToNative) carry a []byte as Bytes. What a
-// registry holds of the types, the Resource and Entity definitions and the
-// Micron family's Ideal, is a set, installed by [Install] once per
-// registry.
+// three leaves, and the three handles. The Micron family's identities are
+// the kernel's, and linking this package gives them their Behaviors (how
+// a value prints, compares and orders). What a registry holds of the
+// types, the Resource and Entity definitions and the Micron family's
+// Ideal, is a set, installed by [Install] once per registry.
 //
 // The words over the types are not here. basic's words
 // (github.com/boru-lang/boru/basic/go) type a function's parameters with
 // them; the whole language (github.com/boru-lang/boru/lang/go) adds make,
 // convert and each family's words, and installs this set among its own. A
 // host word makes a value from Go with the constructors here:
-// [MicronFromString], [NewDate], [NewBytes] and the rest.
+// [MicronFromString], [NewDate] and the rest.
 //
 // # Use
 //

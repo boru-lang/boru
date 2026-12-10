@@ -138,10 +138,9 @@ itself (a slot). It is not a reason to add a dependency edge.
     (`core.WalkFormatter`, `core.WalkComparer`; the bridge takes the
     walk too), and its equality is the kernel's own
     (`core.EqualDelegating`) — never a count of their own (NUR535).
-  - `content/types_bytes.go` — `Scalar/Bytes` (1009): registration,
-    Behavior (render/equality/ordering/size/const-bake), the Go
-    bridge wiring, and the constructor/unwrapper pair. The bytes
-    WORDS and the binary-frame machinery stay in lang.
+  - `Scalar/Bytes` (1009) is not here: it moved to `pure/go`
+    (`bytes.go`) with the arithmetic words, whose within-type defaults
+    concatenate and compare it.
   - `content/types_handles.go` — `Ideal/Patrun` (5004), `Ideal/Pid`
     (5007), `Ideal/Service` (5008): identity + Behavior shells.
     The patrun matcher and service state stay in lang with their

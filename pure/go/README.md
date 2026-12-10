@@ -2,7 +2,7 @@
 
 The pure words of [boru](https://github.com/boru-lang/boru): the words
 that compute an answer from their arguments and change nothing outside the
-run. So far, the Boolean words and the comparison words.
+run. So far, the arithmetic, Boolean and comparison words.
 
 ```
 go get github.com/boru-lang/boru/pure/go
@@ -10,9 +10,11 @@ go get github.com/boru-lang/boru/pure/go
 
 The import path ends in `/go`, like the repository's other modules; the
 package is `pure`. It depends on
-[core](https://pkg.go.dev/github.com/boru-lang/boru/core/go) and
-[check](https://pkg.go.dev/github.com/boru-lang/boru/check/go), and a
-host parses source with
+[core](https://pkg.go.dev/github.com/boru-lang/boru/core/go),
+[check](https://pkg.go.dev/github.com/boru-lang/boru/check/go) and the
+kernel's decimal library,
+[apd](https://pkg.go.dev/github.com/cockroachdb/apd/v3), and a host
+parses source with
 [parser](https://pkg.go.dev/github.com/boru-lang/boru/parser/go).
 
 ## The rule
@@ -46,29 +48,45 @@ out, err := core.NewTop(r).Run(program)
 
 The package's `Example` is this program, and `go test` runs it.
 
-The words come in sets, `InstallBoolean` (`not`, `and`, `or`,
-`otherwise`, `xor`, `any`, `all`) and `InstallComparison` (`lt`, `gt`,
-`lte`, `gte`, `cmp`, `tcmp`, `eq`, `neq`, `deq`, `between`), which a host
-may install alone, together or in any order; `Register` installs them
-all. A host that wants definitions, functions and control as well
-installs [basic](https://pkg.go.dev/github.com/boru-lang/boru/basic/go)
-beside them.
+The words come in sets — `InstallArithmetic` (`add`, `sub`, `mul`,
+`div`, `mod`, `pow`, `with-decimal`), `InstallBoolean` (`not`, `and`,
+`or`, `otherwise`, `xor`, `any`, `all`) and `InstallComparison` (`lt`,
+`gt`, `lte`, `gte`, `cmp`, `tcmp`, `eq`, `neq`, `deq`, `between`) — which
+a host may install alone, together or in any order; `Register` installs
+them all. The arithmetic set computes over the numeric tower (Integer,
+BigInteger, BigDecimal, Float), and `add` concatenates when one side is a
+String; when the registry is marked ready, a finishing step gives the six
+words their arithmetic within a type: String and Atom, Bytes, two
+Microns of one kind field by field, and Boolean's, a defined error. A
+host that wants definitions, functions and control as well installs
+[basic](https://pkg.go.dev/github.com/boru-lang/boru/basic/go) beside
+them.
 
 ## What a host should know
 
 - **Linking.** The module requires no third-party module the kernel does
-  not and links no network code, so a binary built on core, the parser
-  and `pure` is statically linked even when cgo is on.
+  not — apd is the kernel's own — and links no network code, so a binary
+  built on core, the parser and `pure` is statically linked even when
+  cgo is on.
+- **Bytes.** The module holds the Bytes type (`TBytes`, `NewBytes`,
+  `AsBytes`), and importing it teaches the kernel's Go bridge the type:
+  `core.FromNative` makes a `[]byte` a Bytes value and `core.ToNative` a
+  Bytes value a `[]byte`, each a copy. The words that make and slice
+  Bytes are in [lang](https://pkg.go.dev/github.com/boru-lang/boru/lang/go).
+- **Decimals.** BigDecimal arithmetic rounds to IEEE 754 decimal128, 34
+  significant digits half-even, unless `with-decimal` sets the precision
+  and rounding for a body: `with-decimal {precision: 5} [0d1.0 div 0d3.0]`
+  is `0d0.33333`.
 - **One registry per goroutine**, as with core: a registry is not safe
   for concurrent use, and two registries share nothing a run writes.
 
 ## Status
 
-The module is filled by slices, and the Boolean and comparison words are
-the first. The language's other computation words — arithmetic,
-strings, lists, maps, access, types and conversion, sorting — are in
-[lang](https://pkg.go.dev/github.com/boru-lang/boru/lang/go) until their
-slices move them here. The module is at major version zero, and a release
-may change its API. It needs Go 1.27 or newer.
+The module is filled by slices: the Boolean and comparison words came
+first, the arithmetic words second. The language's other computation
+words — strings, lists, maps, access, types and conversion, sorting —
+are in [lang](https://pkg.go.dev/github.com/boru-lang/boru/lang/go) until
+their slices move them here. The module is at major version zero, and a
+release may change its API. It needs Go 1.27 or newer.
 
 MIT licensed; see [LICENSE](https://github.com/boru-lang/boru/blob/main/LICENSE).

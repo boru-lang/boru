@@ -27,8 +27,10 @@ an effectful set and goes to `praxis` (design/CLI-BASE-LAYER.0.md §3.3).
    does not already require; a family module adds the ones its row in
    `tools/puritygate/families.tsv` names.
 2. **Imports** — each non-test Go file imports only the kernel's
-   packages, pure packages, its family's, and the standard-library
-   packages on the gate's list of those that cannot act (`allowedStd` in
+   packages, pure packages, the third-party packages its module's row
+   in `families.tsv` names (a family's own; for `pure/go`, the kernel's
+   decimal library, `apd`), and the standard-library packages on the
+   gate's list of those that cannot act (`allowedStd` in
    `tools/puritygate/imports.go`: no `os`, `time`, `math/rand`, `unsafe`,
    `runtime`, `log`, `path/filepath`, `net/…`). The import closure, read
    for this machine, linux/amd64, darwin/arm64 and windows/amd64 with cgo
@@ -67,8 +69,27 @@ belongs in `praxis`, not in an exemption.
 
 ## What lives here
 
-- `register.go` — `Register` and the sets: `InstallBoolean`
-  (`pure/boolean`) and `InstallComparison` (`pure/comparison`).
+- `register.go` — `Register` and the sets: `InstallArithmetic`
+  (`pure/arithmetic`, with the finishing step
+  `pure/scalar-op-defaults`), `InstallBoolean` (`pure/boolean`) and
+  `InstallComparison` (`pure/comparison`).
+- `arithmetic.go` — `add`, `sub`, `mul`, `div`, `mod`, `pow` and
+  `with-decimal`: the per-word numeric towers (`towerOps`), add's String
+  concatenation, the check-mode mirrors of a fault, and `CheckedAddInt`
+  / `CheckedSubInt`, which lang's calendar arithmetic uses.
+- `numeric.go` — the tower's machinery: `numericBinaryHandler` and
+  `towerApply`, the operand projections, the decimal contexts
+  (`decimal128`, `decimalContext`), and the builders lang's math words
+  are made with (`ApdUnaryNative`, `FloatUnaryBigNative`,
+  `RoundToIntegralNative`).
+- `scalar_ops.go` — the finishing step: each scalar type's arithmetic
+  within its type (the String and Atom occurrence package, Bytes,
+  Boolean's defined error, a Micron field by field, Qion and Pathon),
+  and `MaxStringResultBytes`, the cap on a string one word builds.
+- `bytes.go` — the `Scalar/Bytes` type (`TBytes`, `NewBytes`,
+  `AsBytes`, `BytesBehavior`) and the Go bridge's `[]byte` conversion,
+  installed at package init. The Bytes words and the binary frames stay
+  in lang.
 - `boolean.go` — `not`, `and`, `or`, `otherwise`, `xor`, `any`, `all`,
   and `BooleanConnective`, which lang's `boru:logic-util` uses to build
   `nand`, `nor`, `iff` and `xnor`.
@@ -87,6 +108,12 @@ tests, and `lang`'s `langSets` lists the new set where the old one was.
   bindings, helper API discipline, panic prevention, negative-test
   pairing) applies here unchanged. Word files name the kernel's
   identifiers qualified (`core.TBoolean`); there is no alias file.
+- A decimal context is a value of the package's own, never apd's
+  package variable through a pointer method: `decimalWith` copies
+  `apd.BaseContext` and sets the precision and rounding. The gate
+  refuses a pointer method on a package-level variable, which could
+  write it; an apd operation reads its context and never writes it, so
+  the one `decimal128` serves every registry.
 - A set is installed once per registry, under its name
   (`core.Registry.Install`), and needs no other set to register. A set
   that needs another installs it through `Install` itself.

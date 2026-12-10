@@ -3,7 +3,7 @@
 # word.		
 # concatq is non-commutative; handler convention is `result = b + a`		
 # where a = args[0], b = args[1] (matches the production engine's		
-# addConcatHandler in lang/internal/engine/native_math.go and the		
+# addConcatHandler in pure/go/arithmetic.go and the		
 # numericBinary convention used by subq/addq/mulq). The natural infix		
 # reading therefore works:  `'hello' concatq ' world' → 'hello world'`.		
 #		

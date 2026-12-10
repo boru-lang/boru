@@ -1,4 +1,4 @@
-package native
+package pure
 
 import (
 	"errors"
@@ -24,24 +24,24 @@ const (
 // numLeaf classifies a numeric value's leaf. Tested most-specific first
 // because BigInteger/BigDecimal both ConformsTo TNumber but neither
 // conforms to TInteger/TFloat.
-func numLeaf(v *Value) int {
+func numLeaf(v *core.Value) int {
 	// The canonical leaves by identity first — an Integer operand is the
 	// common case, and the four leaves are siblings under Number, so a
 	// value tagged exactly Integer or Float is that leaf. A refinement
 	// (`def Pos (refine Integer)`) or any other tag keeps its own Parent
 	// and takes the conformance chain below.
 	switch v.Parent() {
-	case TInteger:
+	case core.TInteger:
 		return leafInteger
-	case TFloat:
+	case core.TFloat:
 		return leafFloat
 	}
 	switch {
-	case v.Parent().ConformsTo(TBigDecimal):
+	case v.Parent().ConformsTo(core.TBigDecimal):
 		return leafBigDecimal
-	case v.Parent().ConformsTo(TBigInteger):
+	case v.Parent().ConformsTo(core.TBigInteger):
 		return leafBigInteger
-	case v.Parent().ConformsTo(TFloat):
+	case v.Parent().ConformsTo(core.TFloat):
 		return leafFloat
 	default:
 		return leafInteger
@@ -50,12 +50,20 @@ func numLeaf(v *Value) int {
 
 // decimal128 is the default rounding context for BigDecimal ops: IEEE-754
 // decimal128 — 34 significant digits, round-half-even. Threaded to every
-// apd op; a future `with-decimal` block word (Phase C) overrides it.
-var decimal128 = func() *apd.Context {
-	c := apd.BaseContext.WithPrecision(34)
-	c.Rounding = apd.RoundHalfEven
-	return c
-}()
+// apd op; a `with-decimal` block overrides it (decimalContext). An apd op
+// reads its context and never writes it, so the one value serves every
+// registry.
+var decimal128 = decimalWith(34, apd.RoundHalfEven)
+
+// decimalWith is apd's base context with the precision and rounding given:
+// a copy of apd.BaseContext, as its WithPrecision makes, taken without the
+// pointer method, which would take the address of apd's package variable.
+func decimalWith(prec uint32, rounding apd.Rounder) *apd.Context {
+	c := apd.BaseContext
+	c.Precision = prec
+	c.Rounding = rounding
+	return &c
+}
 
 // Context-store keys under which a `with-decimal` block records its
 // scoped precision / rounding override. They live on the normal CoW
@@ -79,12 +87,12 @@ var decimalRounders = map[string]apd.Rounder{
 // decimalContext returns the active BigDecimal rounding context: the
 // package default decimal128 unless a surrounding `with-decimal` block
 // has pushed a precision/rounding override onto the context store.
-func decimalContext(r *Registry) *apd.Context {
+func decimalContext(r *core.Registry) *apd.Context {
 	if r == nil || r.Contexts == nil {
 		return decimal128
 	}
-	pv, pok := ContextStoreLookup(r, decimalPrecKey)
-	rv, rok := ContextStoreLookup(r, decimalRoundKey)
+	pv, pok := core.ContextStoreLookup(r, decimalPrecKey)
+	rv, rok := core.ContextStoreLookup(r, decimalRoundKey)
 	if !pok && !rok {
 		return decimal128
 	}
@@ -102,17 +110,15 @@ func decimalContext(r *Registry) *apd.Context {
 			}
 		}
 	}
-	c := apd.BaseContext.WithPrecision(prec)
-	c.Rounding = rounding
-	return c
+	return decimalWith(prec, rounding)
 }
 
 // asBigOperand projects an exact integer value (Integer or BigInteger) to
 // *big.Int. Only called when the widest leaf is BigInteger, so the value
 // is one of those two.
-func asBigOperand(v *Value) *big.Int {
-	if v.Parent().ConformsTo(TBigInteger) {
-		n, _ := AsBigInteger(*v)
+func asBigOperand(v *core.Value) *big.Int {
+	if v.Parent().ConformsTo(core.TBigInteger) {
+		n, _ := core.AsBigInteger(*v)
 		return n
 	}
 	n, _ := v.AsConcreteInteger()
@@ -122,13 +128,13 @@ func asBigOperand(v *Value) *big.Int {
 // asApdOperand projects any exact numeric value (Integer/BigInteger/
 // BigDecimal) to *apd.Decimal. Only called when the widest leaf is
 // BigDecimal.
-func asApdOperand(v *Value) *apd.Decimal {
+func asApdOperand(v *core.Value) *apd.Decimal {
 	switch {
-	case v.Parent().ConformsTo(TBigDecimal):
-		d, _ := AsBigDecimal(*v)
+	case v.Parent().ConformsTo(core.TBigDecimal):
+		d, _ := core.AsBigDecimal(*v)
 		return d
-	case v.Parent().ConformsTo(TBigInteger):
-		n, _ := AsBigInteger(*v)
+	case v.Parent().ConformsTo(core.TBigInteger):
+		n, _ := core.AsBigInteger(*v)
 		d, _, _ := apd.NewFromString(n.String())
 		return d
 	default:
@@ -142,10 +148,10 @@ func asApdOperand(v *Value) *apd.Decimal {
 // (args[0], args[1]) and computes `b OP a`. A nil closure means the leaf
 // is unsupported (matchSignature/typing keeps that case out).
 type towerOps struct {
-	intFn func(a, b int64) (Value, error)
-	bigFn func(a, b *big.Int) (Value, error)
-	decFn func(ctx *apd.Context, a, b *apd.Decimal) (Value, error)
-	fltFn func(a, b float64) (Value, error)
+	intFn func(a, b int64) (core.Value, error)
+	bigFn func(a, b *big.Int) (core.Value, error)
+	decFn func(ctx *apd.Context, a, b *apd.Decimal) (core.Value, error)
+	fltFn func(a, b float64) (core.Value, error)
 }
 
 // numericBinaryHandler builds the [TNumber, TNumber] handler for a binary
@@ -158,8 +164,8 @@ type towerOps struct {
 //     still works because neither side is Big).
 //   - Both exact → the widest leaf wins (Integer<BigInteger<BigDecimal):
 //     int64 (unchanged), *big.Int, or *apd.Decimal at the decimal context.
-func numericBinaryHandler(ops towerOps) Handler {
-	return func(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func numericBinaryHandler(ops towerOps) core.Handler {
+	return func(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 		return towerApply(ops, &args[0], &args[1], r)
 	}
 }
@@ -168,9 +174,9 @@ func numericBinaryHandler(ops towerOps) Handler {
 // in sig order (args[0], args[1]); like numericBinaryHandler each ops
 // closure computes `args[1] OP args[0]`. Split out from
 // numericBinaryHandler so the Micron field-wise default
-// (native_scalar_ops.go) can drive the exact same numeric semantics
+// (scalar_ops.go) can drive the exact same numeric semantics
 // per field without threading a Handler through.
-func towerApply(ops towerOps, a0, a1 *Value, r *Registry) ([]Value, error) {
+func towerApply(ops towerOps, a0, a1 *core.Value, r *core.Registry) ([]core.Value, error) {
 	la, lb := numLeaf(a0), numLeaf(a1)
 	if la == leafFloat || lb == leafFloat {
 		other := la
@@ -180,8 +186,8 @@ func towerApply(ops towerOps, a0, a1 *Value, r *Registry) ([]Value, error) {
 		if other == leafBigInteger || other == leafBigDecimal {
 			return nil, bigFloatMixError(r, *a0, *a1)
 		}
-		a, _ := AsNumber(*a0)
-		b, _ := AsNumber(*a1)
+		a, _ := core.AsNumber(*a0)
+		b, _ := core.AsNumber(*a1)
 		return singleResult(ops.fltFn(a, b))
 	}
 	w := la
@@ -212,12 +218,12 @@ func towerApply(ops towerOps, a0, a1 *Value, r *Registry) ([]Value, error) {
 // result. On the top-level straight line the guaranteed raise is ALSO a
 // check diagnostic (the unconditional-raise discipline; detail names the
 // word — "division by zero" / "modulo by zero" — matching the runtime).
-func returnsDivMod(detail string) ReturnsFunc {
-	base := ReturnsNumericBinary()
-	return func(args []Value, r *Registry) []Value {
+func returnsDivMod(detail string) core.ReturnsFunc {
+	base := check.ReturnsNumericBinary()
+	return func(args []core.Value, r *core.Registry) []core.Value {
 		checkBigFloatMix(r, args)
 		if len(args) == 2 && isStaticZeroIntDivisor(args[0]) &&
-			!args[0].Parent().ConformsTo(TFloat) && !args[1].Parent().ConformsTo(TFloat) {
+			!args[0].Parent().ConformsTo(core.TFloat) && !args[1].Parent().ConformsTo(core.TFloat) {
 			if atUncaughtTopLevel(r) {
 				core.CheckAddUniqueDiagnostic(r, "arith_error", detail, "", args[0].Pos())
 			}
@@ -237,50 +243,49 @@ func returnsDivMod(detail string) ReturnsFunc {
 // STRICT static types, so no value can save the call. Emits the
 // byte-identical runtime detail; dynamic operands prove nothing and stay
 // silent.
-func checkBigFloatMix(r *Registry, args []Value) {
+func checkBigFloatMix(r *core.Registry, args []core.Value) {
 	if !atUncaughtTopLevel(r) || len(args) != 2 ||
-		IsDynamic(&args[0]) || IsDynamic(&args[1]) ||
+		core.IsDynamic(&args[0]) || core.IsDynamic(&args[1]) ||
 		args[0].Parent() == nil || args[1].Parent() == nil ||
-		IsBareTypeNode(&args[0]) || IsBareTypeNode(&args[1]) {
+		core.IsBareTypeNode(&args[0]) || core.IsBareTypeNode(&args[1]) {
 		return
 	}
 	la, lb := numLeaf(&args[0]), numLeaf(&args[1])
 	if (la == leafFloat && (lb == leafBigInteger || lb == leafBigDecimal)) ||
 		(lb == leafFloat && (la == leafBigInteger || la == leafBigDecimal)) {
-		var ae *BoruError
+		var ae *core.BoruError
 		if errors.As(bigFloatMixError(r, args[0], args[1]), &ae) {
 			core.CheckAddUniqueDiagnostic(r, ae.Code, ae.Detail, "", args[0].Pos())
 		}
 	}
 }
 
-// atUncaughtTopLevel is the local alias of the kernel's
-// CheckAtUncaughtTopLevel (eng/go/drypass.go) — see there for the
-// reachability contract.
-func atUncaughtTopLevel(r *Registry) bool {
+// atUncaughtTopLevel is the local alias of the check module's
+// CheckAtUncaughtTopLevel — see there for the reachability contract.
+func atUncaughtTopLevel(r *core.Registry) bool {
 	return check.CheckAtUncaughtTopLevel(r)
 }
 
 // isStaticZeroIntDivisor reports whether v is a concrete exact-family value
 // equal to zero — the divisor shape that makes div / mod raise at runtime
 // (the Float leaves are IEEE and never raise).
-func isStaticZeroIntDivisor(v Value) bool {
-	if !IsConcrete(&v) {
+func isStaticZeroIntDivisor(v core.Value) bool {
+	if !core.IsConcrete(&v) {
 		return false
 	}
-	if v.Parent().ConformsTo(TBigInteger) {
-		if b, err := AsBigInteger(v); err == nil && b != nil {
+	if v.Parent().ConformsTo(core.TBigInteger) {
+		if b, err := core.AsBigInteger(v); err == nil && b != nil {
 			return b.Sign() == 0
 		}
 		return false
 	}
-	if v.Parent().ConformsTo(TBigDecimal) {
-		if d, err := AsBigDecimal(v); err == nil && d != nil {
+	if v.Parent().ConformsTo(core.TBigDecimal) {
+		if d, err := core.AsBigDecimal(v); err == nil && d != nil {
 			return d.Sign() == 0
 		}
 		return false
 	}
-	if v.Parent().ConformsTo(TInteger) {
+	if v.Parent().ConformsTo(core.TInteger) {
 		if n, err := v.AsConcreteInteger(); err == nil {
 			return n == 0
 		}
@@ -292,20 +297,20 @@ func isStaticZeroIntDivisor(v Value) bool {
 // result as a BigDecimal, mapping any apd error (division by zero,
 // exponent overflow, …) to the caller. Informational Conditions
 // (Rounded/Inexact) are expected for div/pow and ignored.
-func apdBin(fn func(d, x, y *apd.Decimal) (apd.Condition, error), x, y *apd.Decimal) (Value, error) {
+func apdBin(fn func(d, x, y *apd.Decimal) (apd.Condition, error), x, y *apd.Decimal) (core.Value, error) {
 	out := new(apd.Decimal)
 	if _, err := fn(out, x, y); err != nil {
 		// Normalise the library error into the arith_error taxonomy the
 		// check pass already uses for the same failures (phase 5).
-		return Value{}, core.MakeBoruError("arith_error", err.Error(), "", "", "")
+		return core.Value{}, core.MakeBoruError("arith_error", err.Error(), "", "", "")
 	}
-	return NewBigDecimal(out), nil
+	return core.NewBigDecimal(out), nil
 }
 
 // bigFloatMixError reports an arithmetic mix of an arbitrary-precision Big
 // type with a binary Float — disallowed so exactness is never silently
 // lost. The user must convert one operand explicitly.
-func bigFloatMixError(r *Registry, a, b Value) error {
+func bigFloatMixError(r *core.Registry, a, b core.Value) error {
 	return r.BoruError("type_error",
 		"cannot mix "+a.Parent().Leaf()+" and "+b.Parent().Leaf()+
 			" in arithmetic — convert one explicitly (a Big type never silently becomes a binary Float)",
@@ -313,11 +318,11 @@ func bigFloatMixError(r *Registry, a, b Value) error {
 }
 
 // singleResult wraps a (Value, error) pair into ([]Value, error) for handlers.
-func singleResult(v Value, err error) ([]Value, error) {
+func singleResult(v core.Value, err error) ([]core.Value, error) {
 	if err != nil {
 		return nil, err
 	}
-	return []Value{v}, nil
+	return []core.Value{v}, nil
 }
 
 // ApdUnaryNative builds a unary transcendental word that stays on the
@@ -330,25 +335,25 @@ func singleResult(v Value, err error) ([]Value, error) {
 //	floatFn — the float64 implementation (Integer/Float args).
 //	apdFn   — the apd.Context method (e.g. (*apd.Context).Sqrt), applied
 //	          to a Big arg projected to *apd.Decimal.
-func ApdUnaryNative(name string, floatFn func(float64) float64, apdFn func(c *apd.Context, d, x *apd.Decimal) (apd.Condition, error)) NativeFunc {
-	floatHandler := func(args []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
-		v, _ := AsNumber(args[0])
-		return []Value{NewFloat(floatFn(v))}, nil
+func ApdUnaryNative(name string, floatFn func(float64) float64, apdFn func(c *apd.Context, d, x *apd.Decimal) (apd.Condition, error)) core.NativeFunc {
+	floatHandler := func(args []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
+		v, _ := core.AsNumber(args[0])
+		return []core.Value{core.NewFloat(floatFn(v))}, nil
 	}
-	bigHandler := func(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+	bigHandler := func(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 		out := new(apd.Decimal)
 		if _, err := apdFn(decimalContext(r), out, asApdOperand(&args[0])); err != nil {
 			return nil, r.BoruError("math_error", name+": "+err.Error(), name)
 		}
-		return []Value{NewBigDecimal(out)}, nil
+		return []core.Value{core.NewBigDecimal(out)}, nil
 	}
-	return NativeFunc{
+	return core.NativeFunc{
 		Name: name,
-		Signatures: []Signature{
-			{Args: []*Type{TInteger}, Impl: Go(floatHandler), Returns: []*Type{TFloat}, BarrierPos: -1},
-			{Args: []*Type{TFloat}, Impl: Go(floatHandler), Returns: []*Type{TFloat}, BarrierPos: -1},
-			{Args: []*Type{TBigInteger}, Impl: Go(bigHandler), Returns: []*Type{TBigDecimal}, BarrierPos: -1},
-			{Args: []*Type{TBigDecimal}, Impl: Go(bigHandler), Returns: []*Type{TBigDecimal}, BarrierPos: -1},
+		Signatures: []core.Signature{
+			{Args: []*core.Type{core.TInteger}, Impl: core.Go(floatHandler), Returns: []*core.Type{core.TFloat}, BarrierPos: -1},
+			{Args: []*core.Type{core.TFloat}, Impl: core.Go(floatHandler), Returns: []*core.Type{core.TFloat}, BarrierPos: -1},
+			{Args: []*core.Type{core.TBigInteger}, Impl: core.Go(bigHandler), Returns: []*core.Type{core.TBigDecimal}, BarrierPos: -1},
+			{Args: []*core.Type{core.TBigDecimal}, Impl: core.Go(bigHandler), Returns: []*core.Type{core.TBigDecimal}, BarrierPos: -1},
 		},
 	}
 }
@@ -363,33 +368,33 @@ func ApdUnaryNative(name string, floatFn func(float64) float64, apdFn func(c *ap
 //   - Float — floatFn, returning Integer (the historical form).
 //   - BigDecimal — rounded to an integral BigDecimal under the word's
 //     apd rounding mode, exactly, via the active decimal context.
-func RoundToIntegralNative(name string, floatFn func(float64) float64, mode apd.Rounder) NativeFunc {
-	identityHandler := func(args []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
-		return []Value{args[0]}, nil
+func RoundToIntegralNative(name string, floatFn func(float64) float64, mode apd.Rounder) core.NativeFunc {
+	identityHandler := func(args []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
+		return []core.Value{args[0]}, nil
 	}
-	floatHandler := func(args []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
+	floatHandler := func(args []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
 		d, err := args[0].AsConcreteFloat()
 		if err != nil {
 			return nil, err
 		}
-		return []Value{NewInteger(int64(floatFn(d)))}, nil
+		return []core.Value{core.NewInteger(int64(floatFn(d)))}, nil
 	}
-	bigDecHandler := func(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+	bigDecHandler := func(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 		ctx := *decimalContext(r) // clone: Rounding is per-word, the context is shared
 		ctx.Rounding = mode
 		out := new(apd.Decimal)
 		if _, err := ctx.RoundToIntegralValue(out, asApdOperand(&args[0])); err != nil { //covergate:allow boru BigDecimals are always finite (non-finite literals reject at parse; producing ops trap first) and round-to-integral of a finite decimal cannot overflow the context — defensive error-propagation only (§native)
 			return nil, r.BoruError("math_error", name+": "+err.Error(), name)
 		}
-		return []Value{NewBigDecimal(out)}, nil
+		return []core.Value{core.NewBigDecimal(out)}, nil
 	}
-	return NativeFunc{
+	return core.NativeFunc{
 		Name: name,
-		Signatures: []Signature{
-			{Args: []*Type{TInteger}, Impl: Go(identityHandler), Returns: []*Type{TInteger}, BarrierPos: -1},
-			{Args: []*Type{TFloat}, Impl: Go(floatHandler), Returns: []*Type{TInteger}, BarrierPos: -1},
-			{Args: []*Type{TBigInteger}, Impl: Go(identityHandler), Returns: []*Type{TBigInteger}, BarrierPos: -1},
-			{Args: []*Type{TBigDecimal}, Impl: Go(bigDecHandler), Returns: []*Type{TBigDecimal}, BarrierPos: -1},
+		Signatures: []core.Signature{
+			{Args: []*core.Type{core.TInteger}, Impl: core.Go(identityHandler), Returns: []*core.Type{core.TInteger}, BarrierPos: -1},
+			{Args: []*core.Type{core.TFloat}, Impl: core.Go(floatHandler), Returns: []*core.Type{core.TInteger}, BarrierPos: -1},
+			{Args: []*core.Type{core.TBigInteger}, Impl: core.Go(identityHandler), Returns: []*core.Type{core.TBigInteger}, BarrierPos: -1},
+			{Args: []*core.Type{core.TBigDecimal}, Impl: core.Go(bigDecHandler), Returns: []*core.Type{core.TBigDecimal}, BarrierPos: -1},
 		},
 	}
 }
@@ -399,20 +404,18 @@ func RoundToIntegralNative(name string, floatFn func(float64) float64, mode apd.
 // projection. Used for the transcendentals apd cannot compute exactly
 // (trig, cbrt, log2, logb): a Big argument is accepted for convenience
 // but the result is necessarily an approximate binary Float.
-func FloatUnaryBigNative(name string, floatFn func(float64) float64) NativeFunc {
-	handler := func(args []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
-		v, _ := AsFloatApprox(args[0])
-		return []Value{NewFloat(floatFn(v))}, nil
+func FloatUnaryBigNative(name string, floatFn func(float64) float64) core.NativeFunc {
+	handler := func(args []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
+		v, _ := core.AsFloatApprox(args[0])
+		return []core.Value{core.NewFloat(floatFn(v))}, nil
 	}
-	return NativeFunc{
+	return core.NativeFunc{
 		Name: name,
-		Signatures: []Signature{
-			{Args: []*Type{TInteger}, Impl: Go(handler), Returns: []*Type{TFloat}, BarrierPos: -1},
-			{Args: []*Type{TFloat}, Impl: Go(handler), Returns: []*Type{TFloat}, BarrierPos: -1},
-			{Args: []*Type{TBigInteger}, Impl: Go(handler), Returns: []*Type{TFloat}, BarrierPos: -1},
-			{Args: []*Type{TBigDecimal}, Impl: Go(handler), Returns: []*Type{TFloat}, BarrierPos: -1},
+		Signatures: []core.Signature{
+			{Args: []*core.Type{core.TInteger}, Impl: core.Go(handler), Returns: []*core.Type{core.TFloat}, BarrierPos: -1},
+			{Args: []*core.Type{core.TFloat}, Impl: core.Go(handler), Returns: []*core.Type{core.TFloat}, BarrierPos: -1},
+			{Args: []*core.Type{core.TBigInteger}, Impl: core.Go(handler), Returns: []*core.Type{core.TFloat}, BarrierPos: -1},
+			{Args: []*core.Type{core.TBigDecimal}, Impl: core.Go(handler), Returns: []*core.Type{core.TFloat}, BarrierPos: -1},
 		},
 	}
 }
-
-// CoerceBoolean is re-exported by aliases.go (defined in borueng).

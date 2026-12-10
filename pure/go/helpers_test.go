@@ -1,0 +1,85 @@
+package pure
+
+import (
+	"testing"
+
+	core "github.com/boru-lang/boru/core/go"
+	parser "github.com/boru-lang/boru/parser/go"
+)
+
+// opsReg is a registry with this package's sets and nothing else, ready to
+// run: what the internal tests of the arithmetic words run on.
+//
+// A Micron of a content kind cannot be made here: its kinds' constructor is
+// the content layer's (content.InstallMicronIdeals). The tests below build
+// the kernel's own kinds, Pathon and Qion, from Go, and a kind they need
+// otherwise is minted on the registry (mintMicron). What needs a kind made
+// or rebuilt through `make` is tested on the whole language, in
+// lang/go/native/scalar_micron_ops_test.go.
+func opsReg(t *testing.T) *core.Registry {
+	t.Helper()
+	r, err := core.NewRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.InitRootContext()
+	if err := Register(r); err != nil {
+		t.Fatal(err)
+	}
+	r.SetParseFunc(parser.Parse)
+	r.MarkReady()
+	if err := r.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+// mirrorReg is opsReg in check mode, for the check-mode mirrors; the mode
+// ends with the test.
+func mirrorReg(t *testing.T) *core.Registry {
+	t.Helper()
+	r := opsReg(t)
+	t.Cleanup(r.Check.Begin())
+	return r
+}
+
+// mintMicron is a Micron kind named name, minted on r.
+func mintMicron(r *core.Registry, name string) *core.Type {
+	return r.Types.MintType(name, core.TMicron)
+}
+
+// micronOf is a Micron of kind with the fields given as name, value pairs.
+func micronOf(kind *core.Type, fields ...any) core.Value {
+	m := core.NewOrderedMap()
+	for i := 0; i+1 < len(fields); i += 2 {
+		m.Set(fields[i].(string), fields[i+1].(core.Value))
+	}
+	return core.NewValueRaw(kind, core.MicronPayload{Fields: m})
+}
+
+// qion is the Qion amount code amount, built as content's constructor
+// builds one: a Micron of the kernel's kind with its two fields.
+func qion(code string, amount int64) core.Value {
+	return micronOf(core.TQion, "code", core.NewString(code), "amount", core.NewInteger(amount))
+}
+
+// depthMaps is the integer 1 inside n maps, each holding the next under
+// "k".
+func depthMaps(n int) core.Value {
+	v := core.NewInteger(1)
+	for i := 0; i < n; i++ {
+		m := core.NewOrderedMap()
+		m.Set("k", v)
+		v = core.NewMap(m)
+	}
+	return v
+}
+
+// depthList is the integer 1 inside n lists.
+func depthList(n int) core.Value {
+	v := core.NewInteger(1)
+	for i := 0; i < n; i++ {
+		v = core.NewList([]core.Value{v})
+	}
+	return v
+}

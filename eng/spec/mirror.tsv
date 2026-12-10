@@ -28,7 +28,7 @@
 #		
 # The handler convention is `result = b op a` where `a = args[0]`		
 # and `b = args[1]` (mirrors the production engine's		
-# numericBinaryHandler in `lang/internal/engine/native_math.go`, where		
+# numericBinaryHandler in `pure/go/numeric.go`, where		
 # every non-commutative binary handler computes `b - a`, `b + a`, etc).		
 #		
 # So subq with sig=[3, 10] returns 10 - 3 = 7, and with sig=[10, 3]		

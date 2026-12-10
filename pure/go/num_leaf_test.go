@@ -1,4 +1,4 @@
-package native
+package pure
 
 import (
 	"math/big"
@@ -15,24 +15,24 @@ import (
 // Parent is a handle copy of a leaf node rather than the node itself.
 func TestNumLeafClassifiesEveryLeaf(t *testing.T) {
 	r := mirrorReg(t)
-	integer, float := NewInteger(3), NewFloat(1.5)
-	bigInt, bigDec := NewBigInteger(big.NewInt(7)), NewBigDecimal(apd.New(15, -1))
-	intCopy, floatCopy := *TInteger, *TFloat
+	integer, float := core.NewInteger(3), core.NewFloat(1.5)
+	bigInt, bigDec := core.NewBigInteger(big.NewInt(7)), core.NewBigDecimal(apd.New(15, -1))
+	intCopy, floatCopy := *core.TInteger, *core.TFloat
 	cases := []struct {
 		name string
-		v    Value
+		v    core.Value
 		want int
 	}{
 		{"Integer", integer, leafInteger},
 		{"Float", float, leafFloat},
 		{"BigInteger", bigInt, leafBigInteger},
 		{"BigDecimal", bigDec, leafBigDecimal},
-		{"refined Integer", core.MintRetagged(&integer, r.Types.MintType("LeafInt", TInteger)), leafInteger},
-		{"refined Float", core.MintRetagged(&float, r.Types.MintType("LeafFloat", TFloat)), leafFloat},
-		{"refined BigInteger", core.MintRetagged(&bigInt, r.Types.MintType("LeafBigInt", TBigInteger)), leafBigInteger},
-		{"refined BigDecimal", core.MintRetagged(&bigDec, r.Types.MintType("LeafBigDec", TBigDecimal)), leafBigDecimal},
-		{"Integer handle copy", NewValueRaw(&intCopy, IntPayload{N: 3}), leafInteger},
-		{"Float handle copy", NewValueRaw(&floatCopy, FloatPayload{F: 1.5}), leafFloat},
+		{"refined Integer", core.MintRetagged(&integer, r.Types.MintType("LeafInt", core.TInteger)), leafInteger},
+		{"refined Float", core.MintRetagged(&float, r.Types.MintType("LeafFloat", core.TFloat)), leafFloat},
+		{"refined BigInteger", core.MintRetagged(&bigInt, r.Types.MintType("LeafBigInt", core.TBigInteger)), leafBigInteger},
+		{"refined BigDecimal", core.MintRetagged(&bigDec, r.Types.MintType("LeafBigDec", core.TBigDecimal)), leafBigDecimal},
+		{"Integer handle copy", core.NewValueRaw(&intCopy, core.IntPayload{N: 3}), leafInteger},
+		{"Float handle copy", core.NewValueRaw(&floatCopy, core.FloatPayload{F: 1.5}), leafFloat},
 	}
 	for _, c := range cases {
 		if got := numLeaf(&c.v); got != c.want {

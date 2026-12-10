@@ -23,7 +23,8 @@ alongside as `<component>/ts/`. The Go modules are:
   registered against core. Depends on core and parser ONLY — the layering
   `core ← basic ← lang ← cmd` is a hard rule (ADR-013).
 - `pure/go/` — the pure words (`github.com/boru-lang/boru/pure/go`):
-  the Boolean and comparison sets. A second component below lang,
+  the arithmetic, Boolean and comparison sets, and the Bytes type. A
+  second component below lang,
   beside basic, on the kernel alone (`core ← pure ← lang`; ADR-013's
   amendment). Its words compute from their arguments and change
   nothing (ADR-017), and `make purity-gate` holds it to that.
@@ -39,8 +40,9 @@ alongside as `<component>/ts/`. The Go modules are:
   `basic/go/content`); `native/basic_shim.go` re-exports them so the
   files here keep their historical spellings. `Register` installs the
   language as named sets of words (`langSets`; basic's four, its
-  content set and pure's two among them, `basic.InstallStack` …
-  `content.Install`, `pure.InstallBoolean`, `pure.InstallComparison`),
+  content set and pure's three among them, `basic.InstallStack` …
+  `content.Install`, `pure.InstallArithmetic`, `pure.InstallBoolean`,
+  `pure.InstallComparison`),
   each once per registry (core's `Install`).
   The order no longer matters: the kernel places each signature where
   it sorts, and the two registrations that need every set first —
@@ -90,9 +92,11 @@ Language-agnostic content stays at the top of each component:
     `xxxNatives []NativeFunc` slice that `Register` iterates. The
     fundamental slices (stack, definition, control, type-generics,
     const) live in `basic/go` and arrive through the shim; the
-    Boolean and comparison words live in `pure/go` and arrive as its
-    sets (`logic_module.go` builds nand/nor/iff/xnor with
-    `pure.BooleanConnective`).
+    arithmetic, Boolean and comparison words live in `pure/go` and
+    arrive as its sets (`logic_module.go` builds nand/nor/iff/xnor with
+    `pure.BooleanConnective`; `pure_shim.go` re-exports the Bytes type
+    and the math builders under their historical spellings; the calendar
+    arithmetic boru:time-util exports is `native_temporal_arith.go`).
   - `natives.go` and the per-feature files (`clone.go`, `fetch.go`,
     `filter.go`, …) — data-manipulation words historically owned
     by the `native` sub-package and merged into this consolidated
@@ -1239,8 +1243,11 @@ construction instead of panicking:
 - `core`: `BuiltinInitError()` is checked by `NewRegistry()` (covers
   `mustType` / `builtinDecls`, now including `Ideal/Module` and
   `Node/Map/KeyVal`).
+- `pure`: the Bytes type's registration error is returned by
+  `pure.InstallArithmetic`, so the registry that installs it records it
+  (`Registry.Err`).
 - `basic`: `TypeInitError()` is checked by `DefaultRegistryWithPolicy`
-  (covers `RegisterTemporalType`, `registerBytesType`, and the
+  (covers `RegisterTemporalType` and the
   `RegisterPatrunType`/`RegisterPidType`/`RegisterServiceType` handle
   registrations — the accumulator lives in `basic/go/typeinit.go` and
   `native` re-exports it).

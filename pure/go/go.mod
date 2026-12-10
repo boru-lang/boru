@@ -6,10 +6,10 @@ require (
 	github.com/boru-lang/boru/check/go v0.0.0
 	github.com/boru-lang/boru/core/go v0.0.0
 	github.com/boru-lang/boru/parser/go v0.0.0
+	github.com/cockroachdb/apd/v3 v3.2.3
 )
 
 require (
-	github.com/cockroachdb/apd/v3 v3.2.3 // indirect
 	github.com/tabnas/json/go v0.5.21 // indirect
 	github.com/tabnas/jsonic/go v0.7.12 // indirect
 	github.com/tabnas/parser/go v0.12.22 // indirect

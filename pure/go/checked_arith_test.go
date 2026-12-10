@@ -1,4 +1,4 @@
-package native
+package pure
 
 import (
 	"math"
@@ -25,9 +25,9 @@ func TestCheckedAddInt(t *testing.T) {
 		{math.MinInt64, 0, math.MinInt64, true, "min + 0"},
 	}
 	for _, c := range cases {
-		got, ok := checkedAddInt(c.a, c.b)
+		got, ok := CheckedAddInt(c.a, c.b)
 		if ok != c.wantOk || (ok && got != c.want) {
-			t.Errorf("checkedAddInt(%d,%d)=%d,%v want %d,%v (%s)",
+			t.Errorf("CheckedAddInt(%d,%d)=%d,%v want %d,%v (%s)",
 				c.a, c.b, got, ok, c.want, c.wantOk, c.comment)
 		}
 	}
@@ -48,9 +48,9 @@ func TestCheckedSubInt(t *testing.T) {
 		{-1, math.MinInt64, math.MaxInt64, true}, // -1 - minint = maxint, in range
 	}
 	for _, c := range cases {
-		got, ok := checkedSubInt(c.a, c.b)
+		got, ok := CheckedSubInt(c.a, c.b)
 		if ok != c.wantOk || (ok && got != c.want) {
-			t.Errorf("checkedSubInt(%d,%d)=%d,%v want %d,%v",
+			t.Errorf("CheckedSubInt(%d,%d)=%d,%v want %d,%v",
 				c.a, c.b, got, ok, c.want, c.wantOk)
 		}
 	}

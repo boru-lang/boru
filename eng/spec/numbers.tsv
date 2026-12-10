@@ -40,7 +40,7 @@
 #     - any arg Float    →  float64 op,  result is Float  (contagion)		
 #		
 # Mirrors the production engine's `numericBinaryHandler` in		
-# `lang/internal/engine/native_math.go`.		
+# `pure/go/numeric.go`.		
 #		
 # Handler convention (from the production engine)		
 # -----------------------------------------------		

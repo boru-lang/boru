@@ -18,6 +18,8 @@ var sets = []struct {
 	install func(*core.Registry) error
 	words   []string
 }{
+	{"pure/arithmetic", pure.InstallArithmetic,
+		[]string{"add", "div", "mod", "mul", "pow", "sub", "with-decimal"}},
 	{"pure/boolean", pure.InstallBoolean,
 		[]string{"all", "and", "any", "not", "or", "otherwise", "xor"}},
 	{"pure/comparison", pure.InstallComparison,
@@ -107,13 +109,21 @@ func TestRegisterInstallsEverySet(t *testing.T) {
 
 // A set is installed once per registry: installing it again, alone or
 // through Register, before the registry is ready or after, adds no
-// signature. And the order the sets come in makes the same table.
+// signature. And the order the sets come in makes the same table. The
+// tables are of ready registries: the scalar defaults are a finishing step
+// (pure/scalar-op-defaults), which runs when a registry is marked ready.
 func TestSetsInstallOnce(t *testing.T) {
+	single := newRegistry(t)
+	if err := pure.Register(single); err != nil {
+		t.Fatal(err)
+	}
+	single.MarkReady()
+	once := table(single)
+
 	r := newRegistry(t)
 	if err := pure.Register(r); err != nil {
 		t.Fatal(err)
 	}
-	once := table(r)
 	for _, set := range sets {
 		if err := set.install(r); err != nil {
 			t.Fatal(err)
@@ -133,6 +143,7 @@ func TestSetsInstallOnce(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	reversed.MarkReady()
 	if other := table(reversed); !maps.Equal(once, other) {
 		t.Errorf("the sets in the other order make another table:\n in order %v\n reversed %v", once, other)
 	}
