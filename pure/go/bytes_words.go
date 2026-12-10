@@ -258,35 +258,29 @@ func convertBytesToBytes(args []core.Value, _ map[string]core.Value, _ []core.Va
 // ---- slice overloads -------------------------------------------------------
 
 // clampRange normalises a [start,end) window to byte bounds (slice never
-// errors on out-of-range; it clamps, matching the String/List slice).
-func clampRange(start, end, n int) (int, int) {
-	if start < 0 {
-		start = 0
-	}
-	if end > n {
-		end = n
-	}
-	if start > n {
-		start = n
-	}
-	if end < start {
-		end = start
-	}
-	return start, end
+// errors on out-of-range; it clamps, matching the String/List slice). The
+// window is clamped as the Integers the program gave, before they are
+// narrowed to an int: on a 32-bit platform `int(4294967296)` is 0, which
+// would turn a start past the end into the first byte.
+func clampRange(start, end int64, n int) (int, int) {
+	size := int64(n)
+	start = min(max(start, 0), size)
+	end = min(max(end, start), size)
+	return int(start), int(end)
 }
 
 func bytesSliceStartEnd(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	b, _ := AsBytes(args[2])
 	s64, _ := args[0].AsConcreteInteger()
 	e64, _ := args[1].AsConcreteInteger()
-	s, e := clampRange(int(s64), int(e64), len(b))
+	s, e := clampRange(s64, e64, len(b))
 	return []core.Value{NewBytes(b[s:e:e])}, nil
 }
 
 func bytesSliceStart(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	b, _ := AsBytes(args[1])
 	s64, _ := args[0].AsConcreteInteger()
-	s, e := clampRange(int(s64), len(b), len(b))
+	s, e := clampRange(s64, int64(len(b)), len(b))
 	return []core.Value{NewBytes(b[s:e:e])}, nil
 }
 
@@ -321,7 +315,7 @@ type bitSeg struct {
 	little bool // endianness (default big = network order)
 	// size for bytes/utf8/bits/pad
 	hasSize  bool
-	sizeLit  int
+	sizeLit  int64
 	sizeName string // size given as a previously-bound name
 }
 
@@ -503,7 +497,7 @@ func readOneSeg(el core.Value, i int, r *core.Registry, word string) (bitSeg, er
 			if n < 0 {
 				return seg, segErr("`size` must not be negative")
 			}
-			seg.sizeLit = int(n)
+			seg.sizeLit = n
 		} else if s, e := szV.AsConcreteString(); e == nil {
 			seg.sizeName = s
 		} else {
@@ -514,8 +508,11 @@ func readOneSeg(el core.Value, i int, r *core.Registry, word string) (bitSeg, er
 }
 
 // segSize resolves a bits/pad/bytes/utf8 size for PACKING: a literal, a field
-// named in the fields map, or -1 ("the rest", unused on pack).
-func segSize(seg bitSeg, fields core.ReadMap, r *core.Registry, word string) (int, error) {
+// named in the fields map, or -1 ("the rest", unused on pack). A size is the
+// Integer the program gave, never narrowed; a size field holding a negative
+// one is refused — no segment is -5 bits long, and a -1 taken for "the rest"
+// would let checkSegLen pass a payload of any length.
+func segSize(seg bitSeg, fields core.ReadMap, r *core.Registry, word string) (int64, error) {
 	if !seg.hasSize {
 		return -1, nil
 	}
@@ -530,26 +527,41 @@ func segSize(seg bitSeg, fields core.ReadMap, r *core.Registry, word string) (in
 	if err != nil {
 		return 0, r.BoruError("bytes_error", fmt.Sprintf("%s: size field %q is not an Integer", word, seg.sizeName), word)
 	}
-	return int(n), nil
+	if n < 0 {
+		return 0, r.BoruError("bytes_error", fmt.Sprintf("%s: size field %q is negative (%d)", word, seg.sizeName, n), word)
+	}
+	return n, nil
 }
 
 // resolveSize resolves a decode-time size: a literal, "rest" (-1), or a name
 // referring to one of THIS frame's already-decoded integer fields (`seen`) —
-// the `size:'len'` case, e.g. a body sized by an earlier `len` field.
-func resolveSize(seg bitSeg, seen map[string]int64, r *core.Registry, word string) (int, error) {
+// the `size:'len'` case, e.g. a body sized by an earlier `len` field. A
+// decoded size is wire data: a negative one is a malformed frame, refused
+// as one, not read as "the rest" of the buffer.
+func resolveSize(seg bitSeg, seen map[string]int64, r *core.Registry, word string) (int64, error) {
 	if !seg.hasSize {
 		return -1, nil
 	}
 	if seg.sizeName == "" {
 		return seg.sizeLit, nil
 	}
-	if n, ok := seen[seg.sizeName]; ok {
-		return int(n), nil
+	n, ok := seen[seg.sizeName]
+	if !ok {
+		return 0, r.BoruError("bytes_error", fmt.Sprintf("%s: size field %q is not an earlier field", word, seg.sizeName), word)
 	}
-	return 0, r.BoruError("bytes_error", fmt.Sprintf("%s: size field %q is not an earlier field", word, seg.sizeName), word)
+	if n < 0 {
+		return 0, r.BoruError("no_match", fmt.Sprintf("%s: size field %q is negative (%d)", word, seg.sizeName, n), word)
+	}
+	return n, nil
 }
 
 // ---- bit writer / reader (MSB-first) --------------------------------------
+
+// maxFrameBits bounds the frame one `convert Bytes` packs, in bits: the
+// MaxStringResultBytes a single word's built string may reach. A pad or bits
+// size is an Integer the program gives, so without it one segment could ask
+// for 2^62 zero bits.
+const maxFrameBits = int64(MaxStringResultBytes) * 8
 
 type bitWriter struct {
 	out    []byte
@@ -559,14 +571,42 @@ type bitWriter struct {
 
 func (w *bitWriter) aligned() bool { return w.accCnt == 0 }
 
-func (w *bitWriter) writeBits(val uint64, n int) {
-	for i := n - 1; i >= 0; i-- {
-		w.acc = (w.acc << 1) | ((val >> uint(i)) & 1)
-		w.accCnt++
-		if w.accCnt == 8 {
-			w.out = append(w.out, byte(w.acc))
-			w.acc, w.accCnt = 0, 0
+// room refuses n more bits when they would take the frame past maxFrameBits.
+func (w *bitWriter) room(n int64, r *core.Registry, word string) error {
+	if n > maxFrameBits-(int64(len(w.out))*8+int64(w.accCnt)) {
+		return r.BoruError("bytes_error", fmt.Sprintf("%s: the frame would exceed %d bytes", word, MaxStringResultBytes), word)
+	}
+	return nil
+}
+
+// writeBits writes the low n bits of val, MSB-first; a count past 64 writes
+// zeros above the value. Those zeros go out as whole bytes once the writer
+// is aligned, so a wide pad costs its bytes rather than a step per bit.
+// The caller has made room for n (room), which keeps the zero run inside
+// an int on every platform.
+func (w *bitWriter) writeBits(val uint64, n int64) {
+	if n > 64 {
+		zeros := n - 64
+		for ; zeros > 0 && !w.aligned(); zeros-- {
+			w.pushBit(0)
 		}
+		w.out = append(w.out, make([]byte, zeros/8)...)
+		for i := zeros % 8; i > 0; i-- {
+			w.pushBit(0)
+		}
+		n = 64
+	}
+	for i := n - 1; i >= 0; i-- {
+		w.pushBit((val >> uint(i)) & 1)
+	}
+}
+
+func (w *bitWriter) pushBit(bit uint64) {
+	w.acc = (w.acc << 1) | bit
+	w.accCnt++
+	if w.accCnt == 8 {
+		w.out = append(w.out, byte(w.acc))
+		w.acc, w.accCnt = 0, 0
 	}
 }
 
@@ -587,13 +627,18 @@ func (rd *bitReader) remaining() int {
 	return len(rd.b) - rd.pos
 }
 
-func (rd *bitReader) readBits(n int) (uint64, bool) {
-	var v uint64
-	for i := 0; i < n; i++ {
-		if rd.pos >= len(rd.b) {
-			return 0, false
-		}
+// readBits reads n bits MSB-first and answers the low 64 of them; high
+// reports whether a set bit went above those 64 (a pad that is not zero, a
+// bits field past any Integer). ok is false when the input holds fewer
+// than n bits — a count past the input is short however large it is, and
+// is found so before any bit is read.
+func (rd *bitReader) readBits(n int64) (v uint64, high, ok bool) {
+	if n > int64(rd.remaining())*8-int64(rd.bitPos) {
+		return 0, false, false
+	}
+	for i := int64(0); i < n; i++ {
 		bit := (uint64(rd.b[rd.pos]) >> uint(7-rd.bitPos)) & 1
+		high = high || v>>63 != 0
 		v = (v << 1) | bit
 		rd.bitPos++
 		if rd.bitPos == 8 {
@@ -601,7 +646,7 @@ func (rd *bitReader) readBits(n int) (uint64, bool) {
 			rd.pos++
 		}
 	}
-	return v, true
+	return v, high, true
 }
 
 func putUint(val uint64, width int, little bool) []byte {
@@ -663,7 +708,7 @@ func fitsInt(n int64, width int, signed bool) bool {
 
 // fitsBits reports whether v fits an unsigned size-bit field (0 <= v < 1<<size),
 // so a 4-bit field rejects 31 / -1 instead of writing only the low bits.
-func fitsBits(v int64, size int) bool {
+func fitsBits(v int64, size int64) bool {
 	if v < 0 {
 		return false
 	}
@@ -686,7 +731,7 @@ func checkSegLen(seg bitSeg, fields core.ReadMap, have int, r *core.Registry, wo
 	if err != nil {
 		return err
 	}
-	if n >= 0 && have != n {
+	if int64(have) != n {
 		return r.BoruError("bytes_error", fmt.Sprintf("%s: field %q is %d bytes but its declared size is %d", word, seg.name, have, n), word)
 	}
 	return nil
@@ -740,6 +785,9 @@ func packSeg(w *bitWriter, seg bitSeg, fields core.ReadMap, r *core.Registry, wo
 		if err != nil {
 			return err
 		}
+		if err := w.room(n, r, word); err != nil {
+			return err
+		}
 		w.writeBits(0, n)
 		return nil
 	case seg.typ == "bits":
@@ -754,6 +802,9 @@ func packSeg(w *bitWriter, seg bitSeg, fields core.ReadMap, r *core.Registry, wo
 		iv, _ := v.AsConcreteInteger()
 		if !fitsBits(iv, n) {
 			return r.BoruError("bytes_error", fmt.Sprintf("%s: value %d does not fit a %d-bit field", word, iv, n), word)
+		}
+		if err := w.room(n, r, word); err != nil {
+			return err
 		}
 		w.writeBits(uint64(iv), n)
 		return nil
@@ -774,6 +825,9 @@ func packSeg(w *bitWriter, seg bitSeg, fields core.ReadMap, r *core.Registry, wo
 		if err := checkSegLen(seg, fields, len(b), r, word); err != nil {
 			return err
 		}
+		if err := w.room(int64(len(b))*8, r, word); err != nil {
+			return err
+		}
 		w.writeBytes(b)
 	case "utf8":
 		v, ok := packValue(seg, fields)
@@ -785,6 +839,9 @@ func packSeg(w *bitWriter, seg bitSeg, fields core.ReadMap, r *core.Registry, wo
 			return r.BoruError("bytes_error", fmt.Sprintf("%s: field %q is not a String", word, seg.name), word)
 		}
 		if err := checkSegLen(seg, fields, len(s), r, word); err != nil {
+			return err
+		}
+		if err := w.room(int64(len(s))*8, r, word); err != nil {
 			return err
 		}
 		w.writeBytes([]byte(s))
@@ -871,7 +928,7 @@ func unpackPrefixFrameHandler(args []core.Value, _ map[string]core.Value, _ []co
 	if err != nil {
 		if ne, ok := err.(needMore); ok {
 			out := core.NewOrderedMap()
-			out.Set("need", core.NewInteger(int64(ne.n)))
+			out.Set("need", core.NewInteger(ne.n))
 			return []core.Value{core.NewMap(out)}, nil
 		}
 		return nil, err
@@ -892,7 +949,9 @@ func frameTypeErr(r *core.Registry, t core.Value, word string) error {
 }
 
 // needMore signals a short buffer to unpack-prefix (turned into {need:n}).
-type needMore struct{ n int }
+// n is an Integer: a decoded length can ask for more bytes than an int
+// holds on a 32-bit platform.
+type needMore struct{ n int64 }
 
 func (needMore) Error() string { return "unpack-prefix: need more bytes" }
 
@@ -921,13 +980,14 @@ func decodeSegs(b []byte, segs []bitSeg, r *core.Registry, word string, bind boo
 			if err != nil {
 				return nil, nil, err
 			}
-			bits, ok := rd.readBits(n)
+			bits, high, ok := rd.readBits(n)
 			if !ok {
 				return nil, nil, shortErr(word, bind)
 			}
 			// pad is alignment filler the encoder always writes as zero;
-			// nonzero padding is a malformed frame, not a value to discard.
-			if bits != 0 {
+			// nonzero padding is a malformed frame, not a value to discard —
+			// wherever in a pad wider than 64 bits the set bit falls.
+			if bits != 0 || high {
 				return nil, nil, r.BoruError("no_match", fmt.Sprintf("%s: nonzero padding bits", word), word)
 			}
 			continue
@@ -936,15 +996,23 @@ func decodeSegs(b []byte, segs []bitSeg, r *core.Registry, word string, bind boo
 			if err != nil {
 				return nil, nil, err
 			}
-			v, ok := rd.readBits(n)
+			v, high, ok := rd.readBits(n)
 			if !ok {
 				return nil, nil, shortErr(word, bind)
 			}
+			// An unsigned field past the Integer range has no faithful
+			// Integer, as a u64 with its high bit set has none (the fixed
+			// ints below): a guard cannot match it, and a field refuses it
+			// rather than answer a value it does not hold.
+			inRange := !high && v <= math.MaxInt64
 			if seg.isLit {
-				if int64(v) != seg.litVal {
+				if !inRange || int64(v) != seg.litVal {
 					return nil, nil, r.BoruError("no_match", fmt.Sprintf("%s: guard bits != %d", word, seg.litVal), word)
 				}
 				continue
+			}
+			if !inRange {
+				return nil, nil, r.BoruError("bytes_error", fmt.Sprintf("%s: bits field %q exceeds Integer range", word, seg.name), word)
 			}
 			seen[seg.name] = int64(v)
 			emit(seg.name, core.NewInteger(int64(v)))
@@ -959,14 +1027,16 @@ func decodeSegs(b []byte, segs []bitSeg, r *core.Registry, word string, bind boo
 			if err != nil {
 				return nil, nil, err
 			}
+			avail := int64(rd.remaining())
 			if n < 0 {
-				n = rd.remaining() // trailing "rest"
+				n = avail // trailing "rest"
 			}
-			if rd.remaining() < n {
-				return nil, nil, shortErr2(word, bind, n-rd.remaining())
+			if avail < n {
+				return nil, nil, shortErr2(word, bind, n-avail)
 			}
-			chunk := rd.b[rd.pos : rd.pos+n : rd.pos+n]
-			rd.pos += n
+			end := rd.pos + int(n) // n <= avail: an int on every platform
+			chunk := rd.b[rd.pos:end:end]
+			rd.pos = end
 			if seg.typ == "utf8" {
 				if !utf8.Valid(chunk) {
 					return nil, nil, r.BoruError("bad-encoding", word+": utf8 segment is not valid UTF-8", word)
@@ -977,7 +1047,7 @@ func decodeSegs(b []byte, segs []bitSeg, r *core.Registry, word string, bind boo
 			}
 		case "f32", "f64":
 			if rd.remaining() < seg.width {
-				return nil, nil, shortErr2(word, bind, seg.width-rd.remaining())
+				return nil, nil, shortErr2(word, bind, int64(seg.width-rd.remaining()))
 			}
 			raw := rd.b[rd.pos : rd.pos+seg.width]
 			rd.pos += seg.width
@@ -990,7 +1060,7 @@ func decodeSegs(b []byte, segs []bitSeg, r *core.Registry, word string, bind boo
 			emit(seg.name, core.NewFloat(f))
 		default: // fixed ints
 			if rd.remaining() < seg.width {
-				return nil, nil, shortErr2(word, bind, seg.width-rd.remaining())
+				return nil, nil, shortErr2(word, bind, int64(seg.width-rd.remaining()))
 			}
 			raw := rd.b[rd.pos : rd.pos+seg.width]
 			rd.pos += seg.width
@@ -1030,7 +1100,7 @@ func shortErr(word string, bind bool) error {
 	return needMore{n: 1}
 }
 
-func shortErr2(word string, bind bool, need int) error {
+func shortErr2(word string, bind bool, need int64) error {
 	if bind {
 		return fmt.Errorf("[boru/no_match] %s: buffer too short", word)
 	}

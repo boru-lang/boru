@@ -1013,10 +1013,11 @@ func setWeakFlexListHandler(args []core.Value, _ map[string]core.Value, _ []core
 	if ierr != nil {
 		return nil, r.BoruError("set_error", "set: WeakFlexList index must be a concrete integer", "set")
 	}
-	idx := int(asInt)
-	if n := wd.Len(); idx < 0 || idx >= n {
+	n := wd.Len()
+	idx, in := listIndex(asInt, n)
+	if !in {
 		return nil, r.BoruErrorHint("set_error",
-			fmt.Sprintf("set: index %d out of bounds for WeakFlexList (length %d)", idx, n),
+			fmt.Sprintf("set: index %d out of bounds for WeakFlexList (length %d)", asInt, n),
 			"set", "use append to grow; note entries may have been collected — length reflects surviving elements")
 	}
 	// Typed weak list ([:T]) enforcement, mirroring the flex column.
@@ -1053,10 +1054,10 @@ func setFlexListHandler(args []core.Value, _ map[string]core.Value, _ []core.Val
 	if ierr != nil {
 		return nil, r.BoruError("set_error", "set: FlexList index must be a concrete integer", "set")
 	}
-	idx := int(asInt)
-	if idx < 0 || idx >= len(fd.Elems) {
+	idx, in := listIndex(asInt, len(fd.Elems))
+	if !in {
 		return nil, r.BoruErrorHint("set_error",
-			fmt.Sprintf("set: index %d out of bounds for FlexList (length %d)", idx, len(fd.Elems)),
+			fmt.Sprintf("set: index %d out of bounds for FlexList (length %d)", asInt, len(fd.Elems)),
 			"set", "use append to grow a FlexList; sparse FlexLists are an error")
 	}
 	// A typed flex list ([:T]) enforces + recursively re-tags on an in-place write.
@@ -1441,8 +1442,8 @@ func getIntKeyReturns(args []core.Value, r *core.Registry) []core.Value {
 	if lerr != nil || list.IsNil() {
 		return dyn
 	}
-	i := int(idx)
-	if i < 0 || i >= list.Len() {
+	i, in := listIndex(idx, list.Len())
+	if !in {
 		return []core.Value{core.NewCarrier(core.TNone)} // out-of-range index reads as None
 	}
 	el := list.Get(i)
@@ -1484,8 +1485,8 @@ func getNodeHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, 
 	if key.Parent().ConformsTo(core.TInteger) {
 		idx, _ := core.AsInteger(key)
 		if list, _ := core.AsList(container); !list.IsNil() && container.Parent().ConformsTo(core.TList) {
-			i := int(idx)
-			if i < 0 || i >= list.Len() {
+			i, in := listIndex(idx, list.Len())
+			if !in {
 				return []core.Value{core.NewTypeLiteral(core.TNone)}, nil
 			}
 			return []core.Value{list.Get(i)}, nil
@@ -1810,11 +1811,11 @@ func setListHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, 
 	if err2 != nil {
 		return nil, err2
 	}
-	idx := int(_idx)
 	n := lst.Len()
-	if idx < 0 || idx >= n {
+	idx, in := listIndex(_idx, n)
+	if !in {
 		return nil, r.BoruError("index_out_of_range",
-			fmt.Sprintf("set: index %d out of range for list of length %d", idx, n), "set")
+			fmt.Sprintf("set: index %d out of range for list of length %d", _idx, n), "set")
 	}
 	// R2: a typed list ([:T]) enforces + recursively re-tags on write (see
 	// setMapHandler) and keeps the tag on the returned copy.

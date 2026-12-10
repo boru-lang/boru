@@ -84,3 +84,10 @@ def C class {a:1} convert Bytes (make C {})	ERROR:not a Binary instance	convert 
 def C class {a:1} unpack C (convert Bytes "x")	ERROR:is not a BinarySpec	unpack decodes to a frame type, not another class
 def P (refine BinarySpec [{name:'x' type:'u8'}]) unpack P (convert Bytes [])	ERROR:buffer too short	unpack refuses too few bytes
 def P (refine BinarySpec [{name:'x' type:'u8'}]) convert Bytes (make P {x:300})	ERROR:does not fit u8	convert Bytes refuses a field its segment cannot hold
+def P (refine BinarySpec [{name:'len' type:'i8'} {name:'body' type:'bytes' size:'len'}]) unpack P (convert Bytes [2 104 105])	Class/P{len:2 body:Bytes<68 69>}	a signed size field counts the bytes after it
+def P (refine BinarySpec [{name:'len' type:'i8'} {name:'body' type:'bytes' size:'len'}]) unpack P (convert Bytes [255 104 105])	ERROR:is negative (-1)	…and a negative size is refused, not read as the rest
+def P (refine BinarySpec [{name:'len' type:'i8'} {name:'body' type:'bytes' size:'len'}]) convert Bytes (make P {len:-1 body:(convert Bytes "hi")})	ERROR:is negative (-1)	convert Bytes refuses a negative size too
+def P (refine BinarySpec [{name:'x' type:'bits' size:64}]) def m (unpack P (convert Bytes [127 255 255 255 255 255 255 255])) m.x	9223372036854775807	a bits field reads as an Integer, up to the greatest
+def P (refine BinarySpec [{name:'x' type:'bits' size:64}]) unpack P (convert Bytes [255 255 255 255 255 255 255 255])	ERROR:exceeds Integer range	…and refuses bits past it, where its top bit read as a sign
+def P (refine BinarySpec [{name:'n' type:'u64'} {name:'p' type:'pad' size:'n'}]) convert Bytes (make P {n:16})	Bytes<00 00 00 00 00 00 00 10 00 00>	a pad sized by a field
+def P (refine BinarySpec [{name:'n' type:'u64'} {name:'p' type:'pad' size:'n'}]) convert Bytes (make P {n:2147483656})	ERROR:the frame would exceed 268435456 bytes	…packs no frame past the cap on what one word builds

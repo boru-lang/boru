@@ -269,8 +269,8 @@ func init() {
 	register(&Entry{
 		Word:        "force-arity",
 		Summary:     "Wrap a function to collect exactly n forward arguments (the /N suffix).",
-		Description: "`force-arity n fn` fixes how many arguments the fn forward-collects, overriding its declared arity.",
-		Examples:    []string{`3 (force-arity 1 add) 4 ; # => 7`},
+		Description: "`force-arity n fn` fixes how many arguments the fn forward-collects, overriding its declared arity. n is at most 32, the arguments a signature may declare, or the fn's own longest signature when that is longer: a larger n is refused (`illegal_ref`) before the wrapper is built.",
+		Examples:    []string{`force-arity 2 add 3 4 ; # => 7`},
 	})
 	register(&Entry{
 		Word:        "usurp",

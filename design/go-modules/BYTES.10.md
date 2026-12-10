@@ -327,7 +327,7 @@ every value a String / Integer / Boolean:
 | `type` | String | `u8 u16 u32 u64`, `i8 i16 i32 i64`, `f32 f64` (IEEE-754, ref `IEEE-754-COMPLIANCE.8.md`), `bits` (sub-byte uint), `bytes` (raw `Bytes`), `utf8` (length-known text → `String`), `pad` (zero bits, no field). |
 | `endian` | String | `"be"` (default, network order) or `"le"`. |
 | `signed` | Boolean | overrides the `u`/`i`-prefix default (ints only). |
-| `size` | Integer \| String | a literal count, or a **String naming an earlier field** (`size:'len'`, Erlang's `Body:Len/binary` — the killer feature). Required for `bits`/`pad`; for `bytes`/`utf8` omitting it means "the rest". |
+| `size` | Integer \| String | a literal count, or a **String naming an earlier field** (`size:'len'`, Erlang's `Body:Len/binary` — the killer feature). Required for `bits`/`pad`; for `bytes`/`utf8` omitting it means "the rest". A size is a count: a negative one in a field is refused — `bytes_error` on pack, `no_match` on unpack — not read as the rest. A `bits` field is a non-negative Integer however wide it is: unpack refuses one whose bits reach past the Integer range. |
 
 ### 7.2 `def Header (refine BinarySpec [layout])` — define a spec type
 
@@ -478,9 +478,9 @@ convert String (+hb/ff/)                      # ERROR:bad-encoding (0xff is not 
 | `mini_parse_error` | a `+hb/…/` source has an odd hex-digit count or a non-hex digit, or a `+bb/…/` source has a non-binary digit or a non-multiple-of-8 bit count (raised when the kind runs). |
 | `expected-byte` | a `List` element passed to `convert Bytes` is not an Integer in 0–255. |
 | `bad-encoding` | `convert String` (or a `utf8` segment) is given bytes that are not valid UTF-8. |
-| `no_match` | an `unpack` guard fails (a `value` segment mismatches, or a `pad` segment carries nonzero bits), or the buffer is too short for the layout. |
+| `no_match` | an `unpack` guard fails (a `value` segment mismatches, or a `pad` segment carries nonzero bits), the buffer is too short for the layout, or a size field decodes as a negative Integer. |
 | `unaligned` | a `bits`/`pad` run in a layout does not sum to a whole byte. |
-| `bytes_error` | a layout segment is malformed (unknown `type`, missing/negative `size`, bad `name`/`value`, a `value` literal on a float/bytes/utf8/pad segment) — at `refine` time; a field that does not fit its declared segment width (`300`/`-1` for `u8`, `31` for a 4-bit field) or a sized `bytes`/`utf8` field whose length disagrees with its declared `size` — at `convert Bytes` time; a `size:'name'` referencing a field not decoded earlier, or a `u64` whose value exceeds the `Integer` range — at `unpack` time. |
+| `bytes_error` | a layout segment is malformed (unknown `type`, missing/negative `size`, bad `name`/`value`, a `value` literal on a float/bytes/utf8/pad segment) — at `refine` time; a field that does not fit its declared segment width (`300`/`-1` for `u8`, `31` for a 4-bit field), a sized `bytes`/`utf8` field whose length disagrees with its declared `size`, a size field holding a negative Integer, or a frame that would pass `MaxStringResultBytes` (256 MiB) — at `convert Bytes` time; a `size:'name'` referencing a field not decoded earlier, or a `u64` or `bits` field whose value exceeds the `Integer` range — at `unpack` time. |
 | `type_error` | `convert Bytes`/`unpack`/`unpack-prefix` is given a target that is not a binary frame (e.g. an ordinary class instance, with no layout). |
 
 Guard with `RequireConcreteList` / a `Bytes` unwrap helper and range-check

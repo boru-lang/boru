@@ -643,9 +643,19 @@ dimension an `int` before testing it: where an `int` has 32 bits,
 [10 20 30]` answered `[]`. They test the Integer as it is now, and
 `take` and `shed`, which negated a negative count, no longer end the run
 with `internal_error` given the least Integer, on any platform. Code
-earlier slices moved narrows the same way — `getr`, `has` and `set` on a
-list, the Bytes `slice`, the bit frames' sizes — and is fixed next, on
-its own. The tier-2 program asks `fold`, `each`, `iota`, `range`,
+earlier slices moved narrowed the same way, and a follow-up fixed it on
+its own: `get`, `getr`, `has` and `set` test a list's index — a List's,
+a FlexList's, a WeakFlexList's — and the Bytes `slice` its bounds as the
+Integers they are; `force-arity` takes no more arguments than a
+signature may declare (`core.MaxArgs`) or the function's own longest
+signature, where it built a wrapper of whatever arity it was given — the
+greatest Integer ended the run with `internal_error` on a 64-bit
+platform, and a large one short of it would take the process's memory;
+and a binary frame's sizes are Integers too: a negative size field is
+refused where it read as the rest of the buffer, a frame packs to no
+more than `MaxStringResultBytes` where a pad sized 2^31 bits built
+268 MB a bit at a time, and a `bits` field past the Integer range is
+refused where a 64-bit one with its top bit set read as -1. The tier-2 program asks `fold`, `each`, `iota`, `range`,
 `reverse` and `keys` as well: static, 12.1 MB (8.3 stripped), 222 KB more stripped than slice
 9's. It is now 2.1 MB larger than tier 1, of the 3 MB §3.8 allows, so
 the slices still to come need watching against that bound. On the same
@@ -1271,7 +1281,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | `escape` | `canon`, print and JSON escaping; capped, escaped diagnostics (NUR531). In slices: a string's control characters in `canon`, the value print and the JSON print (done); the diagnostics, escaped, each text held to 2,000 characters and a source line to a window of 160 columns (done); an atom's, a path's and an Error value's text in `canon` and the value print, and a `canon` spelling that reads back for every atom (done; NUR559 records the values whose `canon` does not read back: a micron, an Error value, a union); the XML and mini literals' (NUR557) | every string reads back from `canon`; no output byte below U+0020 but newline and tab |
 | `unfinished` | The parser refuses unclosed structures and marks unfinished input; one error type from `Parse` (NUR530). In slices: the refusals and the mark, with the REPL's continuation prompt (done); one error type from `Parse` (done) | the five rows of the record are refusals carrying the mark |
 | `manners` | Library manners (§6.5). In slices: the panic path unwinds as the error path does, and `Parse` contains its own (done; that the facade never exposes the uncontained constructor is `host`'s); the environment switch goes, warnings go to a hook, and a registry's streams are quiet until the host passes its own (done; `lang` keeps the process's streams and prints the warnings, §3.7); `Err` reports every registration error, `InitRootContext` makes the root context once, a seed gives a registry an ID stream of its own for the IDs a program sees (a value's identity stays on the shared stream, which nothing reseeds), and the global type table refuses a registration once a program has run (done) | no environment read, no write to a stream the host did not pass; a session survives a panicking host word; one seed shows a program the same pids, and seeding one registry moves no other's stream |
-| `32-bit` | 32-bit build. For the kernel's modules (done): a type's rank, a word's argument count (`x/N`) and a value's size are `int64`, so a program answers the same where an `int` has 32 bits; `pick` and `roll` test their index as the Integer it is; a Number's size is exact for an Integer and saturates for a Float past the Integer range; and CI runs their tests as linux/386 binaries and builds them for linux/arm (`make test-32bit`). `lang` waits on a dependency that does not build for 32 bits (`voxgig/struct`'s clamp); the tier examples join the job with `tiers` | the tier examples cross-compile for linux/386 and linux/arm |
+| `32-bit` | 32-bit build. For the kernel's modules (done): a type's rank, a word's argument count (`x/N`) and a value's size are `int64`, so a program answers the same where an `int` has 32 bits; `pick` and `roll` test their index as the Integer it is, and pure's words an index, a count or a size; a Number's size is exact for an Integer and saturates for a Float past the Integer range; and CI runs their tests as linux/386 binaries and builds them for linux/arm (`make test-32bit`). `lang` waits on a dependency that does not build for 32 bits (`voxgig/struct`'s clamp); the tier examples join the job with `tiers` | the tier examples cross-compile for linux/386 and linux/arm |
 | `startup` | The start-up floor: core's own initialisation and the parser's first build (done: core's initialisation 0.14 ms from 0.41, the grammar a Go literal, and a gate on both packages' initialisation); lazy tables in `apd` (proposed upstream) | a tier-0 process starts within 1.5 ms of an empty Go program (2.2 with the done part; 1.2 with `apd`'s change too) |
 
 **The split**

@@ -205,20 +205,55 @@ func forwardArgsAtomHandler(args []core.Value, _ map[string]core.Value, _ []core
 	return rebarrierAtom(core.ForceForwardFunction, args, "forward-args", reg)
 }
 
+// forceArityHandler wraps a function value so it dispatches with exactly N
+// arguments. The wrapper's signature holds one parameter per argument, so
+// the arity is tested as the Integer it is before anything is built: past
+// the arguments a signature may declare (core.MaxArgs), or past the
+// function's own longest signature when that is longer, it is refused —
+// a wrapper of a billion parameters is never one a call could fill, and
+// a 32-bit int would wrap the count into a small one first.
 func forceArityHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, reg *core.Registry) ([]core.Value, error) {
-	n, _ := args[0].AsConcreteInteger()
-	wrapped, ok := core.ForceArityFunction(args[1], int(n))
+	arity, _ := args[0].AsConcreteInteger()
+	detail := "force-arity requires a non-negative arity and a function value"
+	n := -1 // what ForceArityFunction refuses: no arity in range
+	limit, isFn := forceArityLimit(args[1])
+	switch {
+	case isFn && arity > int64(limit):
+		detail = fmt.Sprintf("force-arity: arity %d is more than the %d arguments a signature may take", arity, limit)
+	case arity >= 0 && arity <= int64(limit):
+		n = int(arity)
+	}
+	wrapped, ok := core.ForceArityFunction(args[1], n)
 	if !ok {
 		if out, gradual := checkModeGradualFn(reg, args[1]); gradual {
 			return out, nil
 		}
-		detail := "force-arity requires a non-negative arity and a function value"
 		if reg != nil {
 			return nil, reg.BoruError("illegal_ref", detail, "force-arity")
 		}
 		return nil, fmt.Errorf("%s", detail)
 	}
 	return []core.Value{wrapped}, nil
+}
+
+// forceArityLimit is the largest arity force-arity takes for v: the
+// arguments a signature may declare (core.MaxArgs), or the length of v's
+// own longest signature when a boru definition declared a longer one.
+// isFn reports whether v is a function value ForceArityFunction can wrap;
+// for anything else the wrap is refused whatever the arity.
+func forceArityLimit(v core.Value) (limit int, isFn bool) {
+	limit = core.MaxArgs
+	if !v.Parent().Equal(core.TFunction) {
+		return limit, false
+	}
+	fnDef, isFn := v.Data().(*core.FnDefInfo)
+	if !isFn {
+		return limit, false
+	}
+	for _, sig := range fnDef.OwnSigs() {
+		limit = max(limit, sig.TotalArgs())
+	}
+	return limit, true
 }
 
 // forceArityAtomHandler is the by-name form `force-arity N foo`: it
