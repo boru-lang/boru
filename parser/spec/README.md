@@ -242,9 +242,10 @@ classes; each is fixed in BOTH ports and its row moved to `parse.tsv`
 - **a `]` on a list no `[` opened** (`1 2 ] 3`) — both now refuse it on the
   `]`, as `0 ]` already was.
 - **error precedence** (`. (`, `/s (`) — TS threw for an empty unclosed
-  group before its converter ran; both now report the first fault in
-  source order.
-- **a type-name leak** (`a.(`) — both report the unmatched paren.
+  group before its converter ran; both now refuse the group the source
+  never closes (`unfinished_input`, NUR530), and the closed twins
+  (`. ()`, `/s ()`) pin the converter's own fault.
+- **a type-name leak** (`a.(`) — both refuse the unclosed group.
 - **a bare `/` modifier** — a syntax_error in both, no longer a plain
   `empty word`.
 - **an empty `${}`** — the empty hole consumed its `}` so the template

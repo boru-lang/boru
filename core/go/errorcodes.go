@@ -183,7 +183,7 @@ var kernelErrorCodes = []string{
 	"store_cycle", "stranded_type_call",
 	"syntax_error", "tape_exhausted", "type_error", "unbound_param",
 	"sugar_unbound",
-	"uncalled_function", "undefined_word", "unsupported", "unused_def",
+	"uncalled_function", "undefined_word", "unfinished_input", "unsupported", "unused_def",
 	"weak_value_error", "while_error",
 }
 

@@ -21,10 +21,6 @@ func boolPtr(b bool) *bool { return &b }
 // (map values), they become ParenExpr values for inline evaluation.
 type parenGroup []any
 
-// unclosedParen wraps a parenGroup that was auto-closed at EOF (no matching `)`).
-// The converter produces an error for these.
-type unclosedParen struct{ items []any }
-
 // angleGroup represents a generics angle-bracket sugar group
 // (design/legacy/GENERICS.10.ignore Phase 6): `Box<Integer>` folds the receiver
 // name and the collected items into one node. The conversion emits ONE
@@ -37,10 +33,6 @@ type angleGroup struct {
 	Name  string
 	Items []any
 }
-
-// unclosedAngle marks an angle group auto-closed at EOF (no matching
-// `>`). The converter produces an error for these.
-type unclosedAngle struct{ Name string }
 
 // interpGroup represents the parts collected between backticks by the interp
 // grammar rule. Each element is either a jsonic.Text{Quote:"tl"} (literal
@@ -203,16 +195,39 @@ func parseAt(src string, depth int) ([]core.Value, int, error) {
 
 	// Stage 3: Parse and convert to engine values, on a configured parser
 	// this call has to itself (parserPool).
-	j, _ := parserPool.Get().(*jsonic.Jsonic)
-	if j == nil {
-		j = newBoruParser()
+	bp, _ := parserPool.Get().(*boruParser)
+	if bp == nil {
+		bp = newBoruParser()
 	}
+	vals, deep, err := bp.parse(src, depth)
+	parserPool.Put(bp)
+	return vals, deep, err
+}
+
+// boruParser is a configured boru parser and the record its XML literal
+// matcher keeps of the parse it runs (xmlFaults).
+type boruParser struct {
+	j   *jsonic.Jsonic
+	xml *xmlFaults
+}
+
+// parse parses src as parseAt does, on this parser.
+func (bp *boruParser) parse(src string, depth int) ([]core.Value, int, error) {
 	var meta map[string]any
 	if depth > 0 {
 		meta = map[string]any{xmlDepthKey: depth}
 	}
-	result, err := j.ParseMeta(src, meta)
-	parserPool.Put(j)
+	bp.xml.err = nil
+	result, err := bp.j.ParseMeta(src, meta)
+	fault := bp.xml.err
+	bp.xml.err = nil
+	if err != nil && fault != nil {
+		// A refused XML literal took the rest of the source into its
+		// token, so the grammar's refusal is the literal's doing — the
+		// list around it never closed, as the grammar sees it. The
+		// literal's own refusal is the one to report.
+		return nil, depth, fault
+	}
 	d := &parseDepth{cur: depth, deep: depth, src: src}
 	vals, err := convertParsed(result, err, d)
 	return vals, d.deep, err
@@ -236,7 +251,7 @@ var parserPool sync.Pool
 
 // newBoruParser builds a configured boru parser: the jsonic instance with
 // boru's options, then the lex and grammar setup.
-func newBoruParser() *jsonic.Jsonic {
+func newBoruParser() *boruParser {
 	j := SafeMake(jsonic.Options{
 		// tabnas groups the output-shaping flags under Info: Text wraps
 		// scalars in Text{Str,Quote} (quoted/unquoted distinction), List/Map
@@ -266,7 +281,7 @@ func newBoruParser() *jsonic.Jsonic {
 	setupBigNumberMatcher(j, t)
 	setupDecimalUnderscoreMatcher(j, t)
 	setupMiniLitMatcher(j, t)
-	setupXmlMatcher(j, t)
+	xml := setupXmlMatcher(j, t)
 
 	// Stage 2: Grammar setup — the declarative edits first (they were
 	// the head of the val amendments), then the remaining imperative
@@ -278,8 +293,9 @@ func newBoruParser() *jsonic.Jsonic {
 	setupAngleGrammar(j, t)
 	setupInterpGrammar(j, t)
 	setupXmlGrammar(j, t)
+	setupUnfinishedGrammar(j)
 	setupNumberSub(j)
-	return j
+	return &boruParser{j: j, xml: xml}
 }
 
 // convertParsed converts a jsonic parse result to engine values (or
@@ -347,9 +363,6 @@ func convertParsed(result any, err error, d *parseDepth) ([]core.Value, error) {
 			core.SetEval(&mv, true)
 		}
 		return []core.Value{withPos(mv, rootPos)}, nil
-	case unclosedParen:
-		return nil, core.MakeBoruError("syntax_error", "unmatched opening parenthesis", "(", d.src, "")
-
 	case parenGroup:
 		// Single paren group at top level: expand to paren markers, sited
 		// as any paren in a longer program is.
@@ -545,12 +558,6 @@ func convertTopLevelItems(items []any, d *parseDepth) ([]core.Value, error) {
 			return nil, danglingDotError(poss[i])
 		}
 
-		// Unclosed paren: error at parse time.
-		if up, ok := items[i].(unclosedParen); ok {
-			_ = up
-			return nil, core.MakeBoruError("syntax_error", "unmatched opening parenthesis", "(", "", "")
-		}
-
 		// A standalone `/mod` token right after a primary (e.g. `(expr)/s`)
 		// applies the modifier to that primary's result. Word modifiers are
 		// emitted BEFORE the primary (so they forward-collect the result
@@ -611,12 +618,9 @@ func isDollarReceiver(recv []core.Value) bool {
 }
 
 // isChainReceiver reports whether an item can be the receiver of a dot
-// chain — anything except the "." / "!" operator markers and an unclosed
-// paren (i.e. a real value, word, or paren group).
+// chain — anything except the "." / "!" operator markers (i.e. a real
+// value, word, or paren group).
 func isChainReceiver(item any) bool {
-	if _, ok := item.(unclosedParen); ok {
-		return false
-	}
 	return !isToken(item, ".") && !isToken(item, "!")
 }
 
@@ -797,15 +801,6 @@ func convertTopLevelValueInner(v any, d *parseDepth) (core.Value, error) {
 		// `( Box of [Integer] )` (a ParenExpr, exactly what the
 		// canonical source produces in word context).
 		return angleUseSite(val, d)
-
-	case unclosedAngle:
-		return core.Value{}, unclosedAngleError(val)
-
-	case unclosedParen:
-		// An unclosed group in a member or operand position (`a.(`,
-		// `quote . ( =`): the item loop's refusal, never the internal
-		// marker's type name (NUR060).
-		return core.Value{}, core.MakeBoruError("syntax_error", "unmatched opening parenthesis", "(", "", "")
 
 	case bool:
 		return core.NewBoolean(val), nil
@@ -1121,9 +1116,6 @@ func convertDataValueInner(v any, d *parseDepth) (core.Value, error) {
 		}
 		return convertDataList(val.Val, d)
 
-	case unclosedParen:
-		return core.Value{}, core.MakeBoruError("syntax_error", "unmatched opening parenthesis", "(", "", "")
-
 	case parenGroup:
 		// Paren group in data context: convert items in word context
 		// and wrap as a ParenExpr for inline evaluation by autoEvalMap.
@@ -1139,9 +1131,6 @@ func convertDataValueInner(v any, d *parseDepth) (core.Value, error) {
 		// annotations — becomes the same ParenExpr the canonical
 		// `(Box of [Integer])` produces here.
 		return angleUseSite(val, d)
-
-	case unclosedAngle:
-		return core.Value{}, unclosedAngleError(val)
 
 	case bool:
 		return core.NewBoolean(val), nil
@@ -1345,14 +1334,6 @@ func angleGenList(items []any, pos core.SrcPos, d *parseDepth) (core.Value, erro
 		i++
 	}
 	return withPos(core.NewEvalList(entries), pos), nil
-}
-
-// unclosedAngleError is raised for an angle group auto-closed at EOF.
-func unclosedAngleError(ua unclosedAngle) error {
-	return &core.BoruError{
-		Code:   "syntax_error",
-		Detail: "unclosed angle bracket: " + ua.Name + "<… has no matching `>`",
-	}
 }
 
 // convertDataList converts a list in data context (inside maps).

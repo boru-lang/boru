@@ -15,6 +15,7 @@ import (
 // appear in the actual error message.
 var errorPatterns = map[string]string{
 	"syntax_error":     "syntax_error",
+	"unfinished_input": "unfinished_input",
 	"signature_error":  "signature_error",
 	"division_by_zero": "division by zero",
 	"modulo_by_zero":   "modulo by zero",

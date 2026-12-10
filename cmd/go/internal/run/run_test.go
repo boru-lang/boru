@@ -23,11 +23,12 @@ func TestEvalParseError(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error")
 	}
-	// Parse failures surface as boru-voice syntax_errors
-	// (design/DIAGNOSTICS.0.md phase 2).
-	if !strings.Contains(err.Error(), "[boru/syntax_error]") ||
+	// Parse failures surface as boru-voice refusals (design/DIAGNOSTICS.0.md
+	// phase 2); a source that ends inside a string is unfinished input
+	// (NUR530).
+	if !strings.Contains(err.Error(), "[boru/unfinished_input]") ||
 		!strings.Contains(err.Error(), "this string is never closed") {
-		t.Errorf("expected a boru-voice syntax_error, got %q", err.Error())
+		t.Errorf("expected a boru-voice unfinished_input refusal, got %q", err.Error())
 	}
 }
 

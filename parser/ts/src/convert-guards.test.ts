@@ -61,8 +61,6 @@ import {
   ParenGroup,
   ParseDepth,
   Sited,
-  UnclosedAngle,
-  UnclosedParen,
   codePointColumnAt,
   normalizeReportedPos,
   normalizeSrcPos,
@@ -121,23 +119,6 @@ describe('value-converter arms the grammar never produces', () => {
       assert.throws(() => convert(Symbol('x'), d()), /unsupported value type/)
     })
   }
-
-  it('the DATA converter refuses an unclosed group', () => {
-    // Only the data converter has these arms — the top-level one leaves
-    // an unclosed group to parse(), which handles the root itself, so
-    // asserting both would have been asserting a shape that does not
-    // exist. The step-cap guard now fires before conversion for the
-    // sources that produced these nodes, which is why no row reaches
-    // them.
-    assert.throws(
-      () => convertDataValueInner(new UnclosedParen([]), d()),
-      (e: any) => 'syntax_error' === e.code,
-    )
-    assert.throws(
-      () => convertDataValueInner(new UnclosedAngle('Map'), d()),
-      (e: any) => 'syntax_error' === e.code,
-    )
-  })
 
   it('the DATA converter preserves its direct ParenGroup seam', () => {
     // parse() trampolines nested parens before DATA conversion, but this

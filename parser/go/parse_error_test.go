@@ -9,9 +9,10 @@ import (
 	jsonic "github.com/tabnas/jsonic/go"
 )
 
-// Parse failures must surface as boru-voice [boru/syntax_error]s — same
-// renderer, same position discipline, zero ANSI — never as raw library
-// output (which used to leak an always-on color palette, an
+// Parse failures must surface as boru-voice [boru/syntax_error]s — or, for
+// a source that ends inside an open structure, [boru/unfinished_input]s
+// (NUR530) — same renderer, same position discipline, zero ANSI — never as
+// raw library output (which used to leak an always-on color palette, an
 // `--internal:` block, and the library docs link into the REPL and the
 // wasm DOM).
 
@@ -32,19 +33,20 @@ func parseErrOf(t *testing.T, src string) *core.BoruError {
 func TestParseErrorTranslation(t *testing.T) {
 	cases := []struct {
 		src        string
+		wantCode   string
 		wantDetail string // substring of the boru-voice detail
 		wantExtra  string // substring of a note/help line ("" = none asserted)
 	}{
-		{"(fn x]", "unexpected `]` — nothing valid can appear here", "check for a missing bracket, quote, or value"},
-		{"def s 'abc", "this string is never closed", "add the closing quote"},
-		{`def s "a\u{zzzz}b"`, "invalid unicode escape", "does not encode a valid unicode code point"},
-		{`def s "a\x{zz}b"`, "invalid ascii escape", "does not encode a valid ASCII character"},
+		{"(fn x]", "syntax_error", "unexpected `]` — nothing valid can appear here", "check for a missing bracket, quote, or value"},
+		{"def s 'abc", "unfinished_input", "this string is never closed", "add the closing quote"},
+		{`def s "a\u{zzzz}b"`, "syntax_error", "invalid unicode escape", "does not encode a valid unicode code point"},
+		{`def s "a\x{zz}b"`, "syntax_error", "invalid ascii escape", "does not encode a valid ASCII character"},
 	}
 	for _, c := range cases {
 		t.Run(c.src, func(t *testing.T) {
 			ae := parseErrOf(t, c.src)
-			if ae.Code != "syntax_error" {
-				t.Fatalf("code = %q, want syntax_error", ae.Code)
+			if ae.Code != c.wantCode {
+				t.Fatalf("code = %q, want %s", ae.Code, c.wantCode)
 			}
 			if ae.Row <= 0 {
 				t.Fatalf("translated parse error must keep the source position: %v", ae)
@@ -72,14 +74,15 @@ func TestParseErrorSyntheticCodes(t *testing.T) {
 		return &jsonic.JsonicError{Code: code, Detail: detail, Row: 1, Col: 1, Src: src}
 	}
 	cases := []struct {
-		te   *jsonic.JsonicError
-		want string
+		te       *jsonic.JsonicError
+		wantCode string
+		want     string
 	}{
-		{mk("unterminated_comment", "unterminated comment: /*", "/*"), "this comment is never closed"},
-		{mk("end_of_source", "unexpected end of source", ""), "the source ends in the middle of an expression"},
-		{mk("unprintable", "unprintable character: \x01", "\x01"), "unprintable character inside a string"},
-		{mk("internal", "internal error: boom", "boom"), "parser-internal failure"},
-		{mk("some_future_code", "novel detail", "x"), "novel detail"},
+		{mk("unterminated_comment", "unterminated comment: /*", "/*"), "unfinished_input", "this comment is never closed"},
+		{mk("end_of_source", "unexpected end of source", ""), "unfinished_input", "the source ends in the middle of an expression"},
+		{mk("unprintable", "unprintable character: \x01", "\x01"), "syntax_error", "unprintable character inside a string"},
+		{mk("internal", "internal error: boom", "boom"), "syntax_error", "parser-internal failure"},
+		{mk("some_future_code", "novel detail", "x"), "syntax_error", "novel detail"},
 	}
 	for _, c := range cases {
 		t.Run(c.te.Code, func(t *testing.T) {
@@ -88,8 +91,8 @@ func TestParseErrorSyntheticCodes(t *testing.T) {
 			if !errors.As(err, &ae) {
 				t.Fatalf("want *BoruError, got %T", err)
 			}
-			if ae.Code != "syntax_error" {
-				t.Fatalf("code = %q, want syntax_error", ae.Code)
+			if ae.Code != c.wantCode {
+				t.Fatalf("code = %q, want %s", ae.Code, c.wantCode)
 			}
 			if !strings.Contains(ae.Error(), c.want) {
 				t.Fatalf("missing %q in:\n%s", c.want, ae.Error())

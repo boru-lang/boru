@@ -75,11 +75,12 @@ func TestExecuteParseError(t *testing.T) {
 	if code != 1 {
 		t.Fatalf("exit code = %d, want 1", code)
 	}
-	// Parse failures surface as boru-voice syntax_errors with the
-	// closing-quote help (design/DIAGNOSTICS.0.md phase 2).
-	if !strings.Contains(stderr.String(), "[boru/syntax_error]") ||
+	// Parse failures surface as boru-voice refusals (design/DIAGNOSTICS.0.md
+	// phase 2); a source that ends inside a string is unfinished input
+	// (NUR530), with the closing-quote help.
+	if !strings.Contains(stderr.String(), "[boru/unfinished_input]") ||
 		!strings.Contains(stderr.String(), "this string is never closed") {
-		t.Errorf("expected a boru-voice syntax_error in stderr, got %q", stderr.String())
+		t.Errorf("expected a boru-voice unfinished_input refusal in stderr, got %q", stderr.String())
 	}
 }
 

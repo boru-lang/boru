@@ -35,11 +35,9 @@ func renderParse(src string) string {
 // renderFresh parses on a parser built for this call alone, bypassing the
 // pool: the reference a reused parser must match.
 func renderFresh(src string) string {
-	j := newBoruParser()
-	result, err := j.Parse(src)
-	vals, cerr := convertParsed(result, err, &parseDepth{src: src})
-	if cerr != nil {
-		return "ERR " + cerr.Error()
+	vals, _, err := newBoruParser().parse(src, 0)
+	if err != nil {
+		return "ERR " + err.Error()
 	}
 	return fmt.Sprint(vals)
 }

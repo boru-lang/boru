@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	core "github.com/boru-lang/boru/core/go"
 	lang "github.com/boru-lang/boru/lang/go"
 	"github.com/boru-lang/boru/lang/go/native"
 	parser "github.com/boru-lang/boru/parser/go"
@@ -388,10 +389,26 @@ func TestErrorFormatReturnTypePointsAtCallSite(t *testing.T) {
 }
 
 func TestErrorFormatUnknownPositionSaysSo(t *testing.T) {
-	// An unmatched opening paren is a parser-side syntax error with no
-	// source token to attribute it to. Rather than guess a location by
-	// text-searching, the error explicitly states the position is unknown.
-	err := runWithSource(t, "x add (1 2")
+	// An open paren the run leaves unmatched has no source token to
+	// attribute it to. The parser refuses an unclosed `(` in source text
+	// (unfinished_input, at the `(`: NUR530), so the open paren is put in
+	// the values by hand here, as a host that hands the engine values
+	// directly can. Rather than guess a location by text-searching, the
+	// error explicitly states the position is unknown.
+	const src = "1 2"
+	values, err := parser.Parse(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	values = []core.Value{values[0], core.NewOpenParen(), values[1]}
+	reg, err := native.DefaultRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg.Source = src
+	eng := native.NewTop(reg)
+	eng.SetSource(src)
+	_, err = eng.Run(values)
 	ae := assertBoruError(t, err, "syntax_error")
 	if ae.Row != 0 {
 		t.Errorf("expected no position (Row 0), got %d", ae.Row)
@@ -414,19 +431,20 @@ func TestErrorFormatSyntaxUnmatchedClose(t *testing.T) {
 }
 
 func TestErrorFormatSyntaxUnmatchedOpen(t *testing.T) {
-	// Unmatched opening paren — comes from parser
+	// An opening paren never closed — the parser refuses the source as
+	// unfinished: it ends inside the group (NUR530).
 	err := runWithSource(t, `(1`)
 	assertErrorContains(t, err,
-		"syntax_error",
-		"unmatched opening parenthesis",
+		"unfinished_input",
+		"this `(` is never closed",
 	)
 }
 
 func TestErrorFormatSyntaxUnmatchedOpenNested(t *testing.T) {
 	err := runWithSource(t, `((1)`)
 	assertErrorContains(t, err,
-		"syntax_error",
-		"unmatched opening parenthesis",
+		"unfinished_input",
+		"this `(` is never closed",
 	)
 }
 

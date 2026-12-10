@@ -15,6 +15,7 @@ import './grammar.ts'
 import './index.ts'
 import './nodes.ts'
 import './public.ts'
+import './unfinished.ts'
 import './xml.ts'
 
 const COVERED_SOURCES = [
@@ -25,6 +26,7 @@ const COVERED_SOURCES = [
   'index.ts',
   'nodes.ts',
   'public.ts',
+  'unfinished.ts',
   'xml.ts',
 ]
 

@@ -54,13 +54,6 @@ func setBC(rs *jsonic.RuleSpec, actions []jsonic.StateAction) {
 	}
 }
 
-func setAC(rs *jsonic.RuleSpec, actions []jsonic.StateAction) {
-	rs.ClearActions("ac")
-	for _, a := range actions {
-		rs.AddAC(a)
-	}
-}
-
 // addMatcher re-creates jsonicjs's AddMatcher(name, priority, fn): it appends a
 // priority-ordered custom lex matcher. The tabnas lexer interleaves
 // Config.CustomMatchers by priority against the built-in matchers using the
@@ -1441,15 +1434,6 @@ func setupParenGrammar(j *jsonic.Jsonic, t parserTokens) {
 				}
 			},
 		})
-		setAC(rs, []jsonic.StateAction{
-			func(r *jsonic.Rule, ctx *jsonic.Context) {
-				if r.U["closed"] != true {
-					if pg, ok := r.Node.(parenGroup); ok {
-						r.Node = unclosedParen{items: []any(pg)}
-					}
-				}
-			},
-		})
 		setOpen(rs, []*jsonic.AltSpec{
 			// Empty parens: (). Match the ")" but BACKTRACK (B:1) so the
 			// Close phase consumes it exactly once — like a non-empty paren,
@@ -1462,9 +1446,9 @@ func setupParenGrammar(j *jsonic.Jsonic, t parserTokens) {
 			{P: "pelem"},
 		})
 		setClose(rs, []*jsonic.AltSpec{
-			{S: [][]jsonic.Tin{{t.CP}}, U: map[string]any{"closed": true}},
-			// End of source: auto-close (unclosed paren)
-			{S: [][]jsonic.Tin{{jsonic.TinZZ}}},
+			{S: [][]jsonic.Tin{{t.CP}}},
+			// End of source: the group is never closed (NUR530).
+			{S: [][]jsonic.Tin{{jsonic.TinZZ}}, E: endsInside(endInGroup, pusherOpen)},
 		})
 	})
 
@@ -1489,8 +1473,13 @@ func setupParenGrammar(j *jsonic.Jsonic, t parserTokens) {
 		setClose(rs, []*jsonic.AltSpec{
 			// ) ends the paren group (backtrack so paren.Close consumes it)
 			{S: [][]jsonic.Tin{{t.CP}}, B: 1},
-			// End of source inside paren: auto-close (unclosed paren)
+			// End of source inside the group: paren.Close refuses it.
 			{S: [][]jsonic.Tin{{jsonic.TinZZ}}},
+			// A trailing comma: the `)` after it closes the group, as a
+			// list's `]` closes the list after one. Read as the next
+			// element, the `)` was a value and the group never closed
+			// (NUR530: a structure's close pairs with its own open).
+			{S: [][]jsonic.Tin{{jsonic.TinCA}, {t.CP}}, B: 1},
 			// Comma: next element
 			{S: [][]jsonic.Tin{{jsonic.TinCA}}, R: "pelem"},
 			// Space-separated: next element (backtrack to re-read token)
@@ -1515,16 +1504,22 @@ func setupInterpGrammar(j *jsonic.Jsonic, t parserTokens) {
 			},
 		})
 		setOpen(rs, []*jsonic.AltSpec{
-			// Empty template: `` (immediate closing backtick)
-			{S: [][]jsonic.Tin{{t.BT}}},
+			// Empty template: `` (immediate closing backtick). Backtrack so
+			// Close takes the backtick, as iexpr does for `${}` (NUR060):
+			// consumed here, it left Close facing whatever followed, and
+			// Close refuses the end of the source as a template never
+			// closed (NUR530).
+			{S: [][]jsonic.Tin{{t.BT}}, B: 1},
+			// A lone backtick at the end of the source: Close refuses it.
+			{S: [][]jsonic.Tin{{jsonic.TinZZ}}, B: 1},
 			// First element: push to ielem.
 			{P: "ielem"},
 		})
 		setClose(rs, []*jsonic.AltSpec{
 			// Closing backtick ends the template.
 			{S: [][]jsonic.Tin{{t.BT}}},
-			// End of source: unterminated template string (auto-close).
-			{S: [][]jsonic.Tin{{jsonic.TinZZ}}},
+			// End of source: the template string is never closed (NUR530).
+			{S: [][]jsonic.Tin{{jsonic.TinZZ}}, E: endsInside(endInTemplate, pusherOpen)},
 		})
 	})
 
@@ -1565,7 +1560,7 @@ func setupInterpGrammar(j *jsonic.Jsonic, t parserTokens) {
 		setClose(rs, []*jsonic.AltSpec{
 			// Closing backtick: backtrack so interp.Close can consume it.
 			{S: [][]jsonic.Tin{{t.BT}}, B: 1},
-			// End of source.
+			// End of source: interp.Close refuses it.
 			{S: [][]jsonic.Tin{{jsonic.TinZZ}}},
 			// Next element (another literal or interpolation).
 			{R: "ielem", B: 1},
@@ -1617,8 +1612,8 @@ func setupInterpGrammar(j *jsonic.Jsonic, t parserTokens) {
 		setClose(rs, []*jsonic.AltSpec{
 			// Closing brace } ends the expression.
 			{S: [][]jsonic.Tin{{jsonic.TinCB}}},
-			// End of source inside expression.
-			{S: [][]jsonic.Tin{{jsonic.TinZZ}}},
+			// End of source: the hole is never closed (NUR530).
+			{S: [][]jsonic.Tin{{jsonic.TinZZ}}, E: endsInside(endInHole, pusherOpen)},
 		})
 	})
 
@@ -1643,7 +1638,7 @@ func setupInterpGrammar(j *jsonic.Jsonic, t parserTokens) {
 		setClose(rs, []*jsonic.AltSpec{
 			// } ends the expression (backtrack so iexpr.Close consumes it).
 			{S: [][]jsonic.Tin{{jsonic.TinCB}}, B: 1},
-			// End of source.
+			// End of source: iexpr.Close refuses it.
 			{S: [][]jsonic.Tin{{jsonic.TinZZ}}},
 			// Comma: next expression value.
 			{S: [][]jsonic.Tin{{jsonic.TinCA}}, R: "ieval"},
@@ -1733,29 +1728,6 @@ func setupAngleGrammar(j *jsonic.Jsonic, t parserTokens) {
 				r.Node = grp
 			},
 		})
-		// The "closed" flag is set by the Close alternate, which runs
-		// AFTER BC — so the unclosed-at-EOF rewrite happens in AC (the
-		// unclosed-paren technique).
-		setAC(rs, []jsonic.StateAction{
-			func(r *jsonic.Rule, ctx *jsonic.Context) {
-				if r.U["closed"] == true {
-					return
-				}
-				if r.Parent == nil || r.Parent == jsonic.NoRule {
-					return
-				}
-				name := ""
-				if s, ok := r.Node.(sited); ok {
-					if ag, isAg := s.Node.(angleGroup); isAg {
-						name = ag.Name
-					}
-				}
-				// Set our own Node (the val coalesces from r.Child.Node); also
-				// keep the parent in sync for any direct readers.
-				r.Node = unclosedAngle{Name: name}
-				r.Parent.Node = unclosedAngle{Name: name}
-			},
-		})
 		setOpen(rs, []*jsonic.AltSpec{
 			// Empty group `Name<>`: backtrack so Close consumes the `>`
 			// exactly once (the empty-paren technique).
@@ -1763,9 +1735,9 @@ func setupAngleGrammar(j *jsonic.Jsonic, t parserTokens) {
 			{P: "aelem"},
 		})
 		setClose(rs, []*jsonic.AltSpec{
-			{S: [][]jsonic.Tin{{t.RA}}, U: map[string]any{"closed": true}},
-			// End of source: unclosed — flagged by the BC fold above.
-			{S: [][]jsonic.Tin{{jsonic.TinZZ}}},
+			{S: [][]jsonic.Tin{{t.RA}}},
+			// End of source: the type arguments are never closed (NUR530).
+			{S: [][]jsonic.Tin{{jsonic.TinZZ}}, E: endsInside(endInAngle, angleOpen)},
 		})
 	})
 
@@ -1793,7 +1765,7 @@ func setupAngleGrammar(j *jsonic.Jsonic, t parserTokens) {
 		setClose(rs, []*jsonic.AltSpec{
 			// > ends the group (backtrack so angle.Close consumes it).
 			{S: [][]jsonic.Tin{{t.RA}}, B: 1},
-			// End of source inside the group: unclosed.
+			// End of source inside the group: angle.Close refuses it.
 			{S: [][]jsonic.Tin{{jsonic.TinZZ}}},
 			// Comma: next item.
 			{S: [][]jsonic.Tin{{jsonic.TinCA}}, R: "aelem"},

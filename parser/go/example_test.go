@@ -60,11 +60,33 @@ func Example() {
 // Source the parser refuses comes back as a *core.BoruError with a code and
 // the place it refused.
 func ExampleParse_syntaxError() {
-	_, err := parser.Parse("greet 'world")
+	_, err := parser.Parse("greet 'world' ]")
 
 	var be *core.BoruError
 	if errors.As(err, &be) {
 		fmt.Println(be.Code, be.Row, be.Col)
 	}
-	// Output: syntax_error 1 7
+	// Output: syntax_error 1 15
+}
+
+// A source that ends inside a list, map or group, a string, a template
+// string or its hole, a comment, a type argument list or an XML literal is
+// the beginning of a program, not a wrong one. The parser refuses it with
+// the code unfinished_input, which IsUnfinished reports, so a prompt reads
+// another line and parses the lines together.
+func ExampleIsUnfinished() {
+	var src string
+	for _, line := range []string{"greet [", "  'world'", "]"} {
+		src += line + "\n"
+		program, err := parser.Parse(src)
+		if parser.IsUnfinished(err) {
+			fmt.Println("... (unfinished: read another line)")
+			continue
+		}
+		fmt.Println(len(program), err)
+	}
+	// Output:
+	// ... (unfinished: read another line)
+	// ... (unfinished: read another line)
+	// 2 <nil>
 }

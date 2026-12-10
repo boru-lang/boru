@@ -245,7 +245,6 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR524](#nur524) | A typed-container parameter whose child is a newtype tags a plain list's members and leaves a flexible list's alone: with `def Pos (refine Integer)` and `def h fn [[m:[:Pos]] [Any] [typeof (m get 0)]]`, `h [1]` is `Pos` and `h (flex [1])` is `Integer` — so a slot of `Pos` in the body refuses the member the parameter admitted (`{:Pos}` and a flexible map the same) | the Lean specification's model of the flexible containers, against core/go and the shipped words (2026-11-29) |
 | [NUR525](#nur525) | `make` with an options map converts nothing: `make List (flex [1])` is a plain `List` and `make List (flex [1]) {}` the flexible list itself; `make FlexList [1]` makes one and `make FlexList [1] {}` is `unsupported target type FlexList`; `(make FlexList f) eq f` is `false` and `(make FlexList f {}) eq f` is `true` | the Lean specification's model of the flexible containers, against core/go and the shipped words (2026-11-29) |
 | [NUR526](#nur526) | A store's `set` is copy-on-write, though the shipped corpus says it mutates in place: with `def c (context)`, after `c set a 1` the handle `c` does not see the write (`c dot a` is `unknown key: a`) while `(context) dot a` is `1`; and through a NESTED store's handle a second write is lost — `def v (context dot __sys dot __val) v set x 1 end v set y 2 end convert Map (context dot __sys dot __val)` is `{x:1}` — where two writes through a handle on the context itself are both kept | the Lean specification's model of the stores and the scoped context, against core/go and the shipped words (2026-11-30) |
-| [NUR530](#nur530) | A list, a map or a backtick string that is never closed is closed for the writer, and a group or a quoted string is refused: `[1 [2 {a:3` is `[1 [2 {a:3}]]` and `` `ab `` is `ab`, where `(1 2` and `'abc` are `syntax_error` — so no reader can tell unfinished input from finished | the review of core/go as a base for command-line tools, against parser/go and the shipped words (2026-12-02) |
 | [NUR533](#nur533) | `convert BigDecimal` reads `NaN`, `sNaN` and `Infinity` from a String, where the `0d` literal and the conversion from a Float refuse a decimal that is not finite: the result is a BigDecimal whose canon (`0dNaN`) no parser reads, and that is not `eq` to itself | giving the host bridge its `*apd.Decimal` lift (2026-12-03), against the CLI |
 | [NUR534](#nur534) | A big number crosses the host bridge one way only: `core.FromNative` lifts a `uint64` above the Integer range, a `*big.Int` and a `*apd.Decimal` to a BigInteger and a BigDecimal, and `core.ToNative` hands each back as the String that spells the boru literal (`"0d18446744073709551615"`) | the fix of NUR532 (2026-12-03), against core/go |
 | [NUR538](#nur538) | Concurrent branches that call a function of the same module run on that module's ONE registry: a fork isolates a branch from its parent and its siblings, but a function runs where it was defined — three `TimeUtil.await` branches calling one module's function are 299 data-race reports under the race detector (the module registry's engine pool, tape, args stack, def table and context stack, written from three goroutines); a predicate type's body likewise runs on the registry that defined it, from a serve-raw connection's goroutine (2026-12-05) | the nesting count that closed NUR528: checking whose goroutine a count shared between registries belongs to (2026-12-04), against lang/go under `-race` |
@@ -7657,43 +7656,6 @@ container (the write lands on the layer the handle names, and every
 handle sees it), as the corpus states; or the write is copy-on-write and
 the corpus is restated, with the nested case fixed so that a second write
 through a stale handle is not shadowed.
-
----
-
-## NUR530 — an unclosed list, map or backtick string is closed for the writer; an unclosed group or quoted string is refused {#nur530}
-
-**Status:** Pending · **Recorded:** 2026-12-02 · measured on parser/go and through the shipped words · silent (a truncated program is run as if it were whole)
-
-**Rule:** one construct, one verdict — a structure's close pairs with
-its own open (NUR387), and a structure that is opened and never closed
-is malformed wherever it stands (NUR392 holds the group to that).
-
-**Divergence:** the parser refuses two of the five and completes the
-other three:
-
-```
-(1 2            → syntax_error      unmatched opening parenthesis
-'abc            → syntax_error      this string is never closed: 'abc
-"abc            → syntax_error      this string is never closed: "abc
-[1 2            → [1 2]
-{a:1            → {a:1}
-[1 [2 {a:3      → [1 [2 {a:3}]]
-`ab             → ab
-```
-
-The completing is pinned as behaviour (`parser/spec/parse.tsv`, the
-rows `[1`, `{a:1` and `[1 2`; `parser/go/grammar.go`, the template's
-end-of-source alternate, "unterminated template string (auto-close)"). A file cut short inside a list — a truncated
-download, a half-written script — is run as a whole program. And no
-reader can ask whether input is unfinished: an interactive prompt cannot
-tell `[1 2` from a list the writer means to continue on the next line,
-and the refusals carry no mark that sets "unfinished" apart from
-"wrong" (`parser/go/parse_error.go` reduces every refusal to
-`syntax_error`).
-
-**Proposed verdict:** resolve by fix — refuse all five alike, with a
-refusal that says the input ended inside an open structure (which one,
-and where it opened), so that a prompt can ask for the rest.
 
 ---
 

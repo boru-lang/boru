@@ -81,20 +81,20 @@ Box<>	Box<>	-
 <a b='&amp;'/>	<a b="&amp;"/>	-
 <a>&#65;</a>	<a>&amp;#65;</a>	-
 <a>&quot;</a>	<a>"</a>	-
-<a	ERR xml: unterminated opening tag <a>	-
-<a></b>	ERR xml: mismatched closing tag </b> for <a>	-
+<a	ERR [boru/unfinished_input]: xml: unterminated opening tag <a>	-
+<a></b>	ERR [boru/syntax_error]: xml: mismatched closing tag </b> for <a>	-
 <	ERR [boru/syntax_error]: unexpected `` — nothing valid can appear here	-
 <a>\nx</a>	<a>\nx</a>	-
-<a x='1' x='2'/>	ERR xml: duplicate attribute "x" in <a>	-
-<a x='1/>	ERR xml: unterminated value for attribute "x" in <a>	-
+<a x='1' x='2'/>	ERR [boru/syntax_error]: xml: duplicate attribute "x" in <a>	-
+<a x='1/>	ERR [boru/unfinished_input]: xml: unterminated value for attribute "x" in <a>	-
 <a x=''/>	<a x=""/>	-
 <a>x</ a >	<a>x</a>	-
-<a>x</	ERR xml: malformed closing tag for <a>	-
-<a>x</a!	ERR xml: malformed closing tag for <a>	-
-<a><b y='1></b></a>	ERR xml: unterminated value for attribute "y" in <b>	-
+<a>x</	ERR [boru/unfinished_input]: xml: malformed closing tag for <a>	-
+<a>x</a!	ERR [boru/syntax_error]: xml: malformed closing tag for <a>	-
+<a><b y='1></b></a>	ERR [boru/unfinished_input]: xml: unterminated value for attribute "y" in <b>	-
 <a>${'s'}</a>	<a>${'s'}</a>	-
 <a>${{k:1}}</a>	<a>${{k:1}}</a>	-
-<a>${(}</a>	ERR xml: in ${...}: [boru/syntax_error]: unmatched opening parenthesis	-
+<a>${(}</a>	ERR [boru/syntax_error]: xml: in ${...}: this `(` is never closed	-
 `a\\nb`	'a\\nb'	-
 `t\\ta\\r\\\\q\\`e\\$s\\zx`	't\\ta\\r\\\\q`e$szx'	NUR026: the template escape set is now the quoted-string set — the unknown `\\z` yields a bare `z` (was `\\z`)
 # NUR026 — a template takes the QUOTED-STRING escape vocabulary. The rows
@@ -129,7 +129,7 @@ Box<>	Box<>	-
 [1,,2]	ERR [boru/syntax_error]: empty list element: remove the leading/repeated comma (write `none` for an explicit empty value)	-
 [,1]	ERR [boru/syntax_error]: empty list element: remove the leading/repeated comma (write `none` for an explicit empty value)	-
 {a:<b/>}	{a:<b/>}	-
-{a:<b x=1/>}	ERR xml: attribute "x" in <b> must have a quoted value	-
+{a:<b x=1/>}	ERR [boru/syntax_error]: xml: attribute "x" in <b> must have a quoted value	-
 \t		-
 # only a comment		-
 . x	ERR [boru/syntax_error]: `.` member access has no receiver	-
@@ -138,12 +138,12 @@ Box<>	Box<>	-
 +m'src'	+m'src'	-
 (1,,2)	ERR [boru/syntax_error]: empty list element: remove the leading/repeated comma (write `none` for an explicit empty value)	-
 (,1)	ERR [boru/syntax_error]: empty list element: remove the leading/repeated comma (write `none` for an explicit empty value)	-
-(1,)	ERR [boru/syntax_error]: unmatched opening parenthesis	-
-(,)	ERR [boru/syntax_error]: unmatched opening parenthesis	-
+(1,)	(1)	-
+(,)	ERR [boru/syntax_error]: empty list element: remove the leading/repeated comma (write `none` for an explicit empty value)	-
 (1, 2)	(1 2)	-
 [1,]	[1]	-
 {a:,}	ERR [boru/syntax_error]: empty list element: remove the leading/repeated comma (write `none` for an explicit empty value)	-
-Box<Integer	ERR [boru/syntax_error]: unclosed angle bracket: Box<… has no matching `>`	-
+Box<Integer	ERR [boru/unfinished_input]: this `Box<` is never closed	-
 +.5	ERR [boru/syntax_error]: numeric literal has no digit before `.`: +.5	-
 0dx	ERR [boru/syntax_error]: invalid 0d numeric literal: 0dx	-
 -0x10	-16	-
@@ -167,13 +167,13 @@ a.b => [1]	a.(b => [1])	-
 {1.5:2}	{'1.5':2}	-
 {'sk':1}	{sk:1}	-
 {a?:1 b:2}	{a:(None tor Absent tor 1) b:(None tor Absent tor 2)}	-
-<a href=>x</a>	ERR xml: attribute "href" in <a> must have a quoted value	-
-<a 'x'/>	ERR xml: invalid attribute name in <a>	-
+<a href=>x</a>	ERR [boru/syntax_error]: xml: attribute "href" in <a> must have a quoted value	-
+<a 'x'/>	ERR [boru/syntax_error]: xml: invalid attribute name in <a>	-
 <a>${1}</a>	<a>${1}</a>	-
 <a b='${2}'/>	<a b="${2}"/>	-
 <a><b>${3}</b></a>	<a><b>${3}</b></a>	-
 <a><!-- c --></a>	<a/>	-
-<a><!-- unclosed	ERR xml: unterminated comment in <a>	-
+<a><!-- unclosed	ERR [boru/unfinished_input]: xml: unterminated comment in <a>	-
 <a  b = '1' />	<a b="1"/>	-
 <a b='x&lt;y'/>	<a b="x&lt;y"/>	-
 <a b='x&gt;y&amp;z'/>	<a b="x&gt;y&amp;z"/>	-
@@ -184,9 +184,9 @@ a.b => [1]	a.(b => [1])	-
 <a-b c-d='1'/>	<a-b c-d="1"/>	-
 <a_b/>	<a_b/>	-
 <A/>	<A/>	-
-</a>	ERR xml: expected a tag name after '<'	-
-<a/ >	ERR xml: expected '/>' to close <a>	-
-< a/>	ERR xml: expected a tag name after '<'	-
+</a>	ERR [boru/syntax_error]: xml: expected a tag name after '<'	-
+<a/ >	ERR [boru/syntax_error]: xml: expected '/>' to close <a>	-
+< a/>	ERR [boru/syntax_error]: xml: expected a tag name after '<'	-
 w/t	w/t	-
 w/u	w/u	-
 f/s	f/s	-
@@ -203,11 +203,11 @@ Box<Integer> of [1]	Box<Integer> of [1]	-
 ` plain `	' plain '	-
 `${1}${2}`	`${1}${2}`	-
 `a${'s'}b`	`a${'s'}b`	-
-(1	ERR [boru/syntax_error]: unmatched opening parenthesis	-
-1 (2 3	ERR [boru/syntax_error]: unmatched opening parenthesis	-
-[1	[1]	-
-{a:1	{a:1}	-
-'unterm	ERR [boru/syntax_error]: this string is never closed: 'unterm	-
+(1	ERR [boru/unfinished_input]: this `(` is never closed	-
+1 (2 3	ERR [boru/unfinished_input]: this `(` is never closed	-
+[1	ERR [boru/unfinished_input]: this `[` is never closed	-
+{a:1	ERR [boru/unfinished_input]: this `{` is never closed	-
+'unterm	ERR [boru/unfinished_input]: this string is never closed: 'unterm	-
 9223372036854775808	ERR [boru/integer_overflow]: integer literal out of range: 9223372036854775808 exceeds the Integer range (-9223372036854775808..9223372036854775807)	-
 -9223372036854775809	ERR [boru/integer_overflow]: integer literal out of range: -9223372036854775809 exceeds the Integer range (-9223372036854775808..9223372036854775807)	-
 0.1_2	0.12	-
@@ -267,11 +267,11 @@ a/su	a/u	-
 <a n=${1}/>	<a n="${1}"/>	-
 <a n=${x}/>	<a n="${x}"/>	-
 <a>t${1}u</a>	<a>t${1}u</a>	-
-<a n='a\\'b'/>	ERR xml: invalid attribute name in <a>	-
-<a n="a\\"b"/>	ERR xml: invalid attribute name in <a>	-
-<a>	ERR xml: unterminated element <a>	-
+<a n='a\\'b'/>	ERR [boru/syntax_error]: xml: invalid attribute name in <a>	-
+<a n="a\\"b"/>	ERR [boru/syntax_error]: xml: invalid attribute name in <a>	-
+<a>	ERR [boru/unfinished_input]: xml: unterminated element <a>	-
 <a n/>	<a n=""/>	-
-<>	ERR xml: expected a tag name after '<'	-
+<>	ERR [boru/syntax_error]: xml: expected a tag name after '<'	-
 a.b	a.b	-
 # NUR066 — a dot segment spelled as a BARE NAME is a field name, even when
 # that name is one of the parser's reserved VALUE literals. Dot access IS a
@@ -300,7 +300,7 @@ a.0	a.0	-
 `a\\`b`	'a`b'	-
 `a\\$b`	'a$b'	-
 ( 1 )	(1)	-
-(	ERR [boru/syntax_error]: unmatched opening parenthesis	-
+(	ERR [boru/unfinished_input]: this `(` is never closed	-
 1 tor 2	1 tor 2	-
 Integer tor String	Integer tor String	-
 
@@ -491,9 +491,9 @@ _1	_1	not digit-led, so an ordinary word — the separator rule is numeric-only
 # The `<` decline (lexer reports the unexpected char rather than the XML
 # matcher swallowing it), both unterminated-interpolation paths (attribute
 # and text), and the attribute-quoting forms.
-<a x="a\\"b">t</a>	ERR xml: invalid attribute name in <a>	-
-<a>${</a>	ERR xml: unterminated ${...} interpolation	-
-<a x="${">t</a>	ERR xml: unterminated ${...} interpolation	-
+<a x="a\\"b">t</a>	ERR [boru/syntax_error]: xml: invalid attribute name in <a>	-
+<a>${</a>	ERR [boru/unfinished_input]: xml: unterminated ${...} interpolation	-
+<a x="${">t</a>	ERR [boru/unfinished_input]: xml: unterminated ${...} interpolation	-
 <a x='v'>t</a>	<a x="v">t</a>	single-quoted attributes normalise to double
 <a></a>	<a/>	an empty element normalises to the self-closing form
 <a b="1" c="2"/>	<a b="1" c="2"/>	multiple attributes keep source order
@@ -595,10 +595,10 @@ a.	ERR [boru/syntax_error]: `.` member access has no receiver	-
 'a\\\\b'	'a\\\\b'	-
 `a${1}b`	`a${1}b`	-
 `plain`	'plain'	-
-"unterminated	ERR [boru/syntax_error]: this string is never closed: "unterminated	-
-'unterminated	ERR [boru/syntax_error]: this string is never closed: 'unterminated	-
-[1 2	[1 2]	-
-(1 2	ERR [boru/syntax_error]: unmatched opening parenthesis	-
+"unterminated	ERR [boru/unfinished_input]: this string is never closed: "unterminated	-
+'unterminated	ERR [boru/unfinished_input]: this string is never closed: 'unterminated	-
+[1 2	ERR [boru/unfinished_input]: this `[` is never closed	-
+(1 2	ERR [boru/unfinished_input]: this `(` is never closed	-
 1 ]	ERR [boru/syntax_error]: unexpected `]` — nothing valid can appear here	-
 1 }	ERR [boru/syntax_error]: unexpected `}` — nothing valid can appear here	-
 def x 1 ;	def x 1 end	-
@@ -657,7 +657,7 @@ a..b	a.. b	-
 # because the parent is already a ParenGroup.
 `a\nb`	'a\\nb'	-
 `a${1}b\nc`	`a${1}b\\nc`	-
-`	ERR [boru/syntax_error]: unexpected `` — nothing valid can appear here	-
+`	ERR [boru/unfinished_input]: this template string is never closed	-
 (1).fst	(1).fst	-
 ({a:1}).a	({a:1}).a	-
 (`x`).len	('x').len	-
@@ -758,11 +758,11 @@ a/2f	a/2f	-
 # one. That the two never compete for `<` is the whole design.
 Map<Integer>	Map<Integer>	-
 Map<Integer String>	Map<Integer String>	-
-Map<	ERR [boru/syntax_error]: unclosed angle bracket: Map<… has no matching `>`	-
+Map<	ERR [boru/unfinished_input]: this `Map<` is never closed	-
 Map<>	Map<>	-
-map<Integer>	ERR xml: unterminated element <Integer>	-
-Map<Integer	ERR [boru/syntax_error]: unclosed angle bracket: Map<… has no matching `>`	-
-'Map'<Integer>	ERR xml: unterminated element <Integer>	-
+map<Integer>	ERR [boru/unfinished_input]: xml: unterminated element <Integer>	-
+Map<Integer	ERR [boru/unfinished_input]: this `Map<` is never closed	-
+'Map'<Integer>	ERR [boru/unfinished_input]: xml: unterminated element <Integer>	-
 
 # --- `${…}` brace scanning: quotes, nesting, and unterminated forms -------
 # The hole's closing `}` is found by depth counting that skips quoted
@@ -771,8 +771,8 @@ Map<Integer	ERR [boru/syntax_error]: unclosed angle bracket: Map<… has no matc
 <a b=${"x\"y"}/>	<a b="${'x"y'}"/>	-
 <a b=${'x\'y'}/>	<a b="${"x'y"}"/>	-
 <a b=${`x\`y`}/>	<a b="${'x`y'}"/>	-
-<a b=${x	ERR xml: unterminated ${...} interpolation	-
-<a b="${x"/>	ERR xml: unterminated ${...} interpolation	-
+<a b=${x	ERR [boru/unfinished_input]: xml: unterminated ${...} interpolation	-
+<a b="${x"/>	ERR [boru/unfinished_input]: xml: unterminated ${...} interpolation	-
 <a b=${ { } }/>	<a b="${{}}"/>	-
 `${}`	''	an empty hole contributes nothing (NUR060)
 `${1}`	`${1}`	-
@@ -834,10 +834,10 @@ m.k => [1]	m.(k => [1])	-
 [a: b => [b] c: 2]	[{a:b} => [b] {c:2}]	-
 `${}${1}`	`${1}`	an empty hole contributes nothing (NUR060)
 `x${1}${2}y`	`x${1}${2}y`	-
-(Map)<Integer>	ERR xml: unterminated element <Integer>	-
+(Map)<Integer>	ERR [boru/unfinished_input]: xml: unterminated element <Integer>	-
 [Map<Integer>]	[Map<Integer>]	-
 {a: Map<Integer>}	{a:Map<Integer>}	-
-Map<Integer><String>	ERR xml: unterminated element <String>	-
+Map<Integer><String>	ERR [boru/unfinished_input]: xml: unterminated element <String>	-
 
 # --- DATA context: the same value kinds one level in ---------------------
 # A value inside a list or a map value runs a SEPARATE converter from the
@@ -889,7 +889,7 @@ a/2f2	ERR [boru/syntax_error]: invalid word modifier /2f2 on "a"	-
 ``	''	-
 `${1 ]}`	ERR [boru/syntax_error]: unexpected `]` — nothing valid can appear here	-
 `${(}`	ERR [boru/syntax_error]: unexpected `}` — nothing valid can appear here	-
-`${'x}`	ERR [boru/syntax_error]: this string is never closed: 'x}`	-
+`${'x}`	ERR [boru/unfinished_input]: this string is never closed: 'x}`	-
 
 # --- errors raised while CONVERTING an interpolation, and key dedup -------
 # Go wraps a conversion failure inside `${…}` with `fmt.Errorf("…: %w")`,
@@ -937,7 +937,7 @@ a"s"	a 's'	-
 2,]	ERR [boru/syntax_error]: unexpected `]` — nothing valid can appear here	a `]` never closes a list no `[` opened (NUR060)
 [1]	[1]	bracket-recovery (probe-agreed)
 => -	=> -	arrow-with-body (probe-agreed)
-=> {	=> {}	arrow-with-body (probe-agreed)
+=> {	ERR [boru/unfinished_input]: this `{` is never closed	arrow-with-body (probe-agreed)
 => 42	=> 42	arrow-with-body (probe-agreed)
 => b]	ERR [boru/syntax_error]: unexpected `]` — nothing valid can appear here	a `]` never closes a list no `[` opened (NUR060)
 => Map	=> Map	arrow-with-body (probe-agreed)
@@ -947,10 +947,10 @@ a"s"	a 's'	-
 : -	ERR [boru/syntax_error]: unexpected `:` — nothing valid can appear here	trailing-colon-ish (probe-agreed)
 : .	ERR [boru/syntax_error]: unexpected `:` — nothing valid can appear here	trailing-colon-ish (probe-agreed)
 )	)	paren (probe-agreed)
-(m	ERR [boru/syntax_error]: unmatched opening parenthesis	paren (probe-agreed)
+(m	ERR [boru/unfinished_input]: this `(` is never closed	paren (probe-agreed)
 2)	2 )	paren (probe-agreed)
 A)	A )	paren (probe-agreed)
-( !	ERR [boru/syntax_error]: unmatched opening parenthesis	paren (probe-agreed)
+( !	ERR [boru/unfinished_input]: this `(` is never closed	paren (probe-agreed)
 . 2	ERR [boru/syntax_error]: `.` member access has no receiver	dot (probe-agreed)
 . >	ERR [boru/syntax_error]: unexpected `>` — nothing valid can appear here	dot (probe-agreed)
 0 .	ERR [boru/syntax_error]: a number has no members to access with `.`	dot (probe-agreed)
@@ -958,18 +958,18 @@ A)	A )	paren (probe-agreed)
 } .	ERR [boru/syntax_error]: unexpected `}` — nothing valid can appear here	dot (probe-agreed)
 +re/y/	+re'y'	mini (probe-agreed)
 +re/x/}	ERR [boru/syntax_error]: unexpected `}` — nothing valid can appear here	mini (probe-agreed)
-( +re/x/	ERR [boru/syntax_error]: unmatched opening parenthesis	mini (probe-agreed)
+( +re/x/	ERR [boru/unfinished_input]: this `(` is never closed	mini (probe-agreed)
 +re/x/ ,	+re'x'	mini (probe-agreed)
 +re/x/ >	ERR [boru/syntax_error]: unexpected `>` — nothing valid can appear here	mini (probe-agreed)
 $ <y/>	$ <y/>	xml (probe-agreed)
 , <y/>	ERR [boru/syntax_error]: empty list element: remove the leading/repeated comma (write `none` for an explicit empty value)	xml (probe-agreed)
 . <y/>	ERR [boru/syntax_error]: `.` member access has no receiver	xml (probe-agreed)
 0 <y/>	0 <y/>	xml (probe-agreed)
-<x/> [	<x/> []	xml (probe-agreed)
+<x/> [	ERR [boru/unfinished_input]: this `[` is never closed	xml (probe-agreed)
 b=${x	ERR [boru/syntax_error]: unexpected `${` — nothing valid can appear here	interp (probe-agreed)
-<a b=${	ERR xml: unterminated ${...} interpolation	interp (probe-agreed)
-`${a =>	`${a =>}`	interp (probe-agreed)
-`v ${1}	`v ${1}`	interp (probe-agreed)
+<a b=${	ERR [boru/unfinished_input]: xml: unterminated ${...} interpolation	interp (probe-agreed)
+`${a =>	ERR [boru/unfinished_input]: this `${` is never closed	interp (probe-agreed)
+`v ${1}	ERR [boru/unfinished_input]: this template string is never closed	interp (probe-agreed)
 - `${x}`	- `${x}`	interp (probe-agreed)
 /s	ERR [boru/syntax_error]: `/s` modifies nothing: a `/` modifier follows the word or group it modifies	a bare modifier is a syntax_error, not a plain error (NUR060)
 ) /s	) /s	mods (probe-agreed)
@@ -1021,10 +1021,10 @@ if . `${x}` =>	ERR [boru/syntax_error]: `=>` has no body	formerly divergent.tsv 
 ? ? :	ERR [boru/syntax_error]: empty list element: remove the leading/repeated comma (write `none` for an explicit empty value)	formerly divergent.tsv (NUR060)
 def x 2 => ,	ERR [boru/syntax_error]: `=>` has no body	formerly divergent.tsv (NUR060)
 y 0 ] Map	ERR [boru/syntax_error]: unexpected `]` — nothing valid can appear here	formerly divergent.tsv (NUR060)
-.. (	ERR [boru/syntax_error]: `.` member access has no receiver	formerly divergent.tsv (NUR060)
-/s 1e400 ( #c	ERR [boru/syntax_error]: `/s` modifies nothing: a `/` modifier follows the word or group it modifies	formerly divergent.tsv (NUR060)
-quote . ( =	ERR [boru/syntax_error]: unmatched opening parenthesis	formerly divergent.tsv (NUR060)
-`${}	''	formerly divergent.tsv (NUR060)
+.. (	ERR [boru/unfinished_input]: this `(` is never closed	formerly divergent.tsv (NUR060)
+/s 1e400 ( #c	ERR [boru/unfinished_input]: this `(` is never closed	formerly divergent.tsv (NUR060)
+quote . ( =	ERR [boru/unfinished_input]: this `(` is never closed	formerly divergent.tsv (NUR060)
+`${}	ERR [boru/unfinished_input]: this template string is never closed	formerly divergent.tsv (NUR060)
 [1 =>]	ERR [boru/syntax_error]: `=>` has no body	NUR060
 def x 2 =>	ERR [boru/syntax_error]: `=>` has no body	NUR060
 (1 =>)	ERR [boru/syntax_error]: `=>` has no body	NUR060
@@ -1035,10 +1035,10 @@ a.b =>	ERR [boru/syntax_error]: `=>` has no body	NUR060
 ? :	ERR [boru/syntax_error]: empty list element: remove the leading/repeated comma (write `none` for an explicit empty value)	NUR060
 1 2 ] 3	ERR [boru/syntax_error]: unexpected `]` — nothing valid can appear here	NUR060
 1 2 ]	ERR [boru/syntax_error]: unexpected `]` — nothing valid can appear here	NUR060
-. (1,	ERR [boru/syntax_error]: `.` member access has no receiver	NUR060
-/s (	ERR [boru/syntax_error]: `/s` modifies nothing: a `/` modifier follows the word or group it modifies	NUR060
-a.(	ERR [boru/syntax_error]: unmatched opening parenthesis	NUR060
-`a${}b	'ab'	NUR060
+. (1,	ERR [boru/unfinished_input]: this `(` is never closed	NUR060
+/s (	ERR [boru/unfinished_input]: this `(` is never closed	NUR060
+a.(	ERR [boru/unfinished_input]: this `(` is never closed	NUR060
+`a${}b	ERR [boru/unfinished_input]: this template string is never closed	NUR060
 `x${ }y`	'xy'	NUR060
 
 # --- NUR026: one escape vocabulary, one malformed-escape report ------------
@@ -1082,3 +1082,38 @@ a.(	ERR [boru/syntax_error]: unmatched opening parenthesis	NUR060
 `\\u{12`	ERR [boru/syntax_error]: invalid unicode escape: \\u{12	NUR026
 `\\ud83d\\ude00`	'😀'	NUR026
 `a\\zb`	'azb'	NUR026
+f (a, b,)	f (a b)	a group takes a trailing comma, as a list and a map do (NUR530)
+(1,) 2	(1) 2	a group's trailing comma (NUR530)
+(1, 2,)	(1 2)	a group's trailing comma (NUR530)
+(1,,)	ERR [boru/syntax_error]: empty list element: remove the leading/repeated comma (write `none` for an explicit empty value)	a repeated comma is an empty element, in a group as in a list
+`` x	'' x	an empty template string ends at its closing backtick and the source goes on
+[1 2]\n[3	ERR [boru/unfinished_input]: this `[` is never closed	NUR530: the second list is never closed
+[1 [2 {a:3	ERR [boru/unfinished_input]: this `{` is never closed	NUR530: the refusal names the innermost open structure
+{a:	ERR [boru/unfinished_input]: this `{` is never closed	NUR530: a map the source ends inside, after a key
+[1,	ERR [boru/unfinished_input]: this `[` is never closed	NUR530: a list the source ends inside, after a comma
+{a:1,	ERR [boru/unfinished_input]: this `{` is never closed	NUR530: a map the source ends inside, after a comma
+`a${1	ERR [boru/unfinished_input]: this `${` is never closed	NUR530: the hole is the innermost open structure
+1 /* c	ERR [boru/unfinished_input]: this comment is never closed	NUR530: a block comment the source ends inside
+Box<Integer,	ERR [boru/unfinished_input]: this `Box<` is never closed	NUR530: type arguments the source ends inside, after a comma
+x.(1	ERR [boru/unfinished_input]: this `(` is never closed	NUR530: a computed member group the source ends inside
+[1)	ERR [boru/unfinished_input]: this `[` is never closed	NUR530: a `)` inside a list does not close it
+[1 0d	ERR [boru/unfinished_input]: this `[` is never closed	NUR530: the grammar refuses the unclosed list before the conversion meets `0d`
+.. ()	ERR [boru/syntax_error]: `.` member access has no receiver	the closed twin of `.. (`: the member access error
+/s ()	ERR [boru/syntax_error]: `/s` modifies nothing: a `/` modifier follows the word or group it modifies	the closed twin of `/s (`: the modifier error
+. (1,)	ERR [boru/syntax_error]: `.` member access has no receiver	the closed twin of `. (1,`: the member access error
+/s 1e400 () #c	ERR [boru/syntax_error]: `/s` modifies nothing: a `/` modifier follows the word or group it modifies	the closed twin of `/s 1e400 ( #c`: the modifier error
+quote . () =	quote.() =	the closed twin of `quote . ( =`
+`a${}b`	'ab'	the closed twin of `` `a${}b ``
+=> {}	=> {}	the closed twin of `=> {`
+<x/> []	<x/> []	the closed twin of `<x/> [`
+`${a =>}`	`${a =>}`	the closed twin of `` `${a => ``
+[<a></b>]	ERR [boru/syntax_error]: xml: mismatched closing tag </b> for <a>	a refused XML literal reports its own fault, not the list it absorbed
+[1 <a>	ERR [boru/unfinished_input]: xml: unterminated element <a>	NUR530: an XML element the source ends inside
+<a>${[1}</a>	ERR [boru/syntax_error]: xml: in ${...}: this `[` is never closed	a hole's program is whole: an unclosed list inside it is malformed, not unfinished
+<a><!-	ERR [boru/unfinished_input]: xml: unterminated comment in <a>	NUR530: the source ends inside an XML comment's opener
+<a></b	ERR [boru/unfinished_input]: xml: malformed closing tag for <a>	NUR530: the source ends inside an XML closing tag
+<a /	ERR [boru/unfinished_input]: xml: expected '/>' to close <a>	NUR530: the source ends inside an XML self-closing tag
+x `ab	ERR [boru/unfinished_input]: this template string is never closed	NUR530: a template string the source ends inside
+k:<a x=1/>	ERR [boru/syntax_error]: xml: attribute "x" in <a> must have a quoted value	an implicit map closes at the end of the source, so its refused literal reaches the conversion
+x 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	ERR [boru/unfinished_input]: this string is never closed: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…	a refusal quotes at most 40 characters of the string it names
+<a>${`${1__0}`}</a>	ERR [boru/syntax_error]: xml: in ${...}: misplaced `_` in numeric literal: 1__0	a hole's refusal quotes the refusal its program's wrapper carries

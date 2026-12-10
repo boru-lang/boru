@@ -1566,6 +1566,21 @@ boru repl
 boru repl -r ./registry
 ```
 
+A line that ends inside a structure it opens — a list, a map, a group, a
+backtick template, a block comment — is not refused: the prompt changes
+to `..` and the next line goes on with it, until the structure closes and
+the lines run as one program. At the `..` prompt every line is program
+text (`exit` included); Ctrl-C drops the open program and keeps the
+session, and Ctrl-D reports which structure was left open. A quoted
+string cannot hold a line break, so a line that ends inside one is
+refused as it stands.
+
+```
+>> [1 2
+.. 3]
+[1 2 3]
+```
+
 ### `boru registry`
 
 Serve a directory of module zips over HTTP — the simplest possible
@@ -1652,7 +1667,8 @@ Keys: ↑/↓ move, `p` pause, `r` resume, `x` stop, `q` quit.
 ## REPL meta-commands
 
 Inside the REPL, lines that begin with `/` are *meta-commands*
-(handled by the REPL, not the language):
+(handled by the REPL, not the language) — except a line that begins with
+a comment (`//`, `/*`), which is program text:
 
 | Meta-command | Effect |
 |--------------|--------|

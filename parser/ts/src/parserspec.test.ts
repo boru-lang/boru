@@ -54,10 +54,10 @@ import { parse } from './index.ts'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const SPEC_DIR = path.resolve(__dirname, '..', '..', 'spec')
-const PARSE_SPEC_ROW_COUNT = 791
+const PARSE_SPEC_ROW_COUNT = 826
 const DIVERGENT_SPEC_ROW_COUNT = 0
 const NESTING_SPEC_ROW_COUNT = 18
-const SHAPE_SPEC_ROW_COUNT = 30
+const SHAPE_SPEC_ROW_COUNT = 43
 // canon-fixpoint.tsv: ADR-015's shrink-only ledger of parse.tsv rows that do
 // not yet reach their canon fixpoint (NUR072). The Go runner pins the same.
 const CANON_FIXPOINT_ROW_COUNT = 0

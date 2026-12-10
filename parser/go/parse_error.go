@@ -13,8 +13,10 @@ import (
 // own rendering is disabled at the source (parseErrMsgOptions /
 // parseColorOff below kill the always-on ANSI palette, the
 // `--internal:` suffix block, and the library docs link), and every
-// *JsonicError is rebuilt as an [boru/syntax_error] carrying the same
-// position, a boru-phrased detail line, and a plain-language note — so
+// *JsonicError is rebuilt as an [boru/syntax_error] — or, where the source
+// ends inside a structure, an [boru/unfinished_input] (unfinished.go) —
+// carrying the same position, a boru-phrased detail line, and a
+// plain-language note — so
 // parse failures render through the shared diagnostic renderer exactly
 // like every other boru error, on every surface (CLI, REPL, LSP, wasm).
 
@@ -29,17 +31,28 @@ var parseErrMsgOptions = jsonic.ErrMsgOptions{
 	Suffix: false,
 }
 
-// translateParseError rebuilds a jsonic parse failure as a boru
-// syntax_error at the same source position. Errors of any other type
-// keep the historical `parse error: %w` wrap.
+// translateParseError rebuilds a jsonic parse failure as a boru error at
+// the same source position: an unfinished_input refusal where the source
+// ends inside a structure (NUR530), positioned at the structure's opener,
+// and a syntax_error otherwise. Errors of any other type keep the
+// historical `parse error: %w` wrap.
 func translateParseError(err error, src string) error {
 	var te *jsonic.JsonicError
 	if !errors.As(err, &te) {
 		return fmt.Errorf("parse error: %w", err)
 	}
+	at := refusedAt(te.Code, te.Src)
+	pos := core.SrcPos{Row: te.Row, Col: te.Col, Src: at}
+	if detail, note, help, ok := unfinishedText(te.Code, te.Src); ok {
+		return withNoteHelp(core.MakeBoruErrorAt("unfinished_input", detail, at, src, "", pos), note, help)
+	}
 	detail, note, help := parseErrText(te)
-	ae := core.MakeBoruErrorAt("syntax_error", detail, te.Src, src, "",
-		core.SrcPos{Row: te.Row, Col: te.Col, Src: te.Src})
+	return withNoteHelp(core.MakeBoruErrorAt("syntax_error", detail, at, src, "", pos), note, help)
+}
+
+// withNoteHelp adds a refusal's explanatory note and its actionable help,
+// each where it is not empty.
+func withNoteHelp(ae *core.BoruError, note, help string) *core.BoruError {
 	if note != "" {
 		ae.Notes = append(ae.Notes, note)
 	}
@@ -51,7 +64,8 @@ func translateParseError(err error, src string) error {
 
 // parseErrText maps a tabnas error code to the boru-voice detail line,
 // an explanatory note, and an actionable help suggestion (either may be
-// empty). The code set is the library's errorMessages table; unknown
+// empty). The code set is the library's errorMessages table, less the
+// codes of a source that ends inside a structure (unfinishedText); unknown
 // codes keep the library detail with an honest parser-internal note.
 func parseErrText(te *jsonic.JsonicError) (detail, note, help string) {
 	src := srcSnippet(te.Src)
@@ -69,18 +83,6 @@ func parseErrText(te *jsonic.JsonicError) (detail, note, help string) {
 		return "`=>` has no body",
 			"a lambda's body follows the arrow: nothing does here",
 			"write the body after the arrow, e.g. `x => [ x mul 2 ]`"
-	case "unterminated_string":
-		return "this string is never closed: " + src,
-			"",
-			"add the closing quote"
-	case "unterminated_comment":
-		return "this comment is never closed",
-			"",
-			"close the comment before the end of the source"
-	case "end_of_source":
-		return "the source ends in the middle of an expression",
-			"an unclosed `[` list, `{` map, `(` group, or string earlier is the usual cause",
-			""
 	case "invalid_unicode":
 		return "invalid unicode escape: " + src,
 			"the escape sequence " + q(src) + " does not encode a valid unicode code point",

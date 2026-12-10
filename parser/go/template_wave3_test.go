@@ -120,23 +120,26 @@ func TestTemplateWave3Boundaries(t *testing.T) {
 	if s, _ := core.AsString(vals[0]); s != "" {
 		t.Errorf("``: got %q, want empty string", s)
 	}
-	// Unterminated with text: auto-closes at EOF with the literal.
-	vals = mustParseWave3(t, "`abc")
-	if len(vals) != 1 {
-		t.Fatalf("`abc: got %d values, want 1", len(vals))
+	// An empty template followed by more source: the closing backtick
+	// ends the template and the source goes on.
+	vals = mustParseWave3(t, "`` x")
+	if len(vals) != 2 {
+		t.Fatalf("`` x: got %d values, want 2", len(vals))
 	}
-	if s, _ := core.AsString(vals[0]); s != "abc" {
-		t.Errorf("`abc: got %q, want abc", s)
+	if s, _ := core.AsString(vals[0]); s != "" {
+		t.Errorf("`` x: got %q first, want the empty string", s)
 	}
-	// A lone backtick is rejected by the grammar (no panic).
-	wantParseErrWave3(t, "`", "")
-	// Unterminated WITH a hole: auto-closes to an InterpString.
-	for _, src := range []string{"`${x}", "`${x"} {
-		vals := mustParseWave3(t, src)
-		if len(vals) != 1 || !core.IsInterpString(&vals[0]) {
-			t.Errorf("%q: expected one InterpString, got %v", src, vals)
+	// Unterminated, with text or a hole or neither: the source ends inside
+	// the template string, which is refused where it opened (NUR530) —
+	// never closed for the writer.
+	for _, src := range []string{"`abc", "`", "`${x}"} {
+		wantParseErrWave3(t, src, "this template string is never closed")
+		if _, err := Parse(src); !IsUnfinished(err) {
+			t.Errorf("%q: %v, want an unfinished_input refusal", src, err)
 		}
 	}
+	// Unterminated inside a hole: the hole is the innermost open structure.
+	wantParseErrWave3(t, "`${x", "this `${` is never closed")
 }
 
 // TestTemplateWave3InterpNested pins interpolated templates inside paren

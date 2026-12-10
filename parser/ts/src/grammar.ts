@@ -39,12 +39,20 @@ import {
   NumberVal,
   ParenGroup,
   Sited,
-  UnclosedAngle,
-  UnclosedParen,
   normalizeSrcPos,
   type SrcPos,
 } from './nodes.ts'
-import { setupXmlMatcher, setupXmlGrammar } from './xml.ts'
+import { setupXmlMatcher, setupXmlGrammar, type XmlFaults } from './xml.ts'
+import {
+  angleOpen,
+  endInAngle,
+  endInGroup,
+  endInHole,
+  endInTemplate,
+  endsInside,
+  pusherOpen,
+  setupUnfinishedGrammar,
+} from './unfinished.ts'
 // The escape processor and the word-modifier scan live in convert.ts (the
 // parse.go twin), exported for this file — the Go originals sit in
 // parse.go beside the other converters but are called from grammar.go's
@@ -144,13 +152,6 @@ function setBC(rs: any, actions: any[]): void {
   }
 }
 
-function setAC(rs: any, actions: any[]): void {
-  rs.clearActions('ac')
-  for (const a of actions) {
-    rs.ac(a)
-  }
-}
-
 // addMatcher re-creates jsonicjs's AddMatcher(name, priority, fn): it
 // registers a priority-ordered custom lex matcher. The tabnas lexer
 // interleaves lex.match entries by order against the built-in matchers
@@ -173,8 +174,10 @@ function addMatcher(
 // disabled at the source: parse failures are translated into boru
 // syntax_errors, so the always-on ANSI palette, the `--internal:` suffix,
 // and the library docs link must never reach a user), then the stage-1 lex
-// setup and stage-2 grammar setup in the same order as Go Parse.
-export function makeBoruJsonic(): { j: any; t: ParserTokens } {
+// setup and stage-2 grammar setup in the same order as Go Parse. xml is
+// where the XML literal matcher records the literal it refuses in a parse
+// (xml.ts XmlFaults).
+export function makeBoruJsonic(): { j: any; t: ParserTokens; xml: XmlFaults } {
   const j = Jsonic.make({
     // tabnas groups the output-shaping flags under info: text wraps
     // scalars in boxed Strings (quoted/unquoted distinction), list/map
@@ -209,7 +212,7 @@ export function makeBoruJsonic(): { j: any; t: ParserTokens } {
   setupBigNumberMatcher(j, t)
   setupDecimalUnderscoreMatcher(j, t)
   setupMiniLitMatcher(j, t)
-  setupXmlMatcher(j, t)
+  const xml = setupXmlMatcher(j, t)
 
   // Stage 2: Grammar setup — the declarative edits first (they were
   // the head of the val amendments), then the remaining imperative
@@ -227,9 +230,10 @@ export function makeBoruJsonic(): { j: any; t: ParserTokens } {
   setupAngleGrammar(j, t)
   setupInterpGrammar(j, t)
   setupXmlGrammar(j, t)
+  setupUnfinishedGrammar(j)
   setupNumberSub(j)
 
-  return { j, t }
+  return { j, t, xml }
 }
 
 // setupBaseTokens registers the fixed boru tokens and removes backtick from
@@ -1533,27 +1537,7 @@ export function setupParenGrammar(j: any, t: ParserTokens): void {
     setBC(rs, [
       (r: any) => {
         if (Array.isArray(r.node)) {
-          if (r.node.length > 0 && r.node[r.node.length - 1] === null) {
-            // A trailing hole — a comma hole (`(1,)`, `(,)`), or the empty
-            // element the TS port leaves where the source ends inside a
-            // group (`(`, `(1,`). Go's grammar derails the paren close here
-            // and hands the converter an UNCLOSED group, which reports the
-            // first fault in source order — `. (` is the receiverless `.`
-            // (NUR060). Mark this one unclosed the same way instead of
-            // throwing ahead of the converter.
-            r.node.length = r.node.length - 1
-            r.u['hole'] = true
-          }
           r.node = new ParenGroup(r.node)
-        }
-      },
-    ])
-    setAC(rs, [
-      (r: any) => {
-        if (true !== r.u['closed'] || true === r.u['hole']) {
-          if (r.node instanceof ParenGroup) {
-            r.node = new UnclosedParen(r.node.items)
-          }
         }
       },
     ])
@@ -1569,9 +1553,9 @@ export function setupParenGrammar(j: any, t: ParserTokens): void {
       { p: 'pelem' },
     ])
     setClose(rs, [
-      { s: [t.CP], u: { closed: true } },
-      // End of source: auto-close (unclosed paren)
-      { s: [ZZ] },
+      { s: [t.CP] },
+      // End of source: the group is never closed (NUR530).
+      { s: [ZZ], e: endsInside(endInGroup, pusherOpen) },
     ])
   })
 
@@ -1581,11 +1565,9 @@ export function setupParenGrammar(j: any, t: ParserTokens): void {
     setBC(rs, [
       (r: any, ctx: any) => {
         if (Array.isArray(r.node)) {
-          // A comma with no value between (`(1,,2)`, `(,1)`, `(1,)`)
-          // leaves the child empty: record a NULL HOLE so the paren
-          // close and the converter raise the same taxonomy Go does —
-          // interior/leading holes are empty list elements; a trailing
-          // hole derails the paren close (Go parity).
+          // A comma with no value between (`(1,,2)`, `(,1)`, `(,)`)
+          // leaves the child empty: record a NULL HOLE so the converter
+          // raises the same taxonomy Go does — an empty list element.
           r.node.push(undefined !== r.child.node ? r.child.node : null)
           if (r.parent && r.parent !== ctx.NORULE) {
             r.parent.node = r.node
@@ -1597,8 +1579,13 @@ export function setupParenGrammar(j: any, t: ParserTokens): void {
     setClose(rs, [
       // ) ends the paren group (backtrack so paren.Close consumes it)
       { s: [t.CP], b: 1 },
-      // End of source inside paren: auto-close (unclosed paren)
+      // End of source inside the group: paren.Close refuses it.
       { s: [ZZ] },
+      // A trailing comma: the `)` after it closes the group, as a
+      // list's `]` closes the list after one. Read as the next
+      // element, the `)` was a value and the group never closed
+      // (NUR530: a structure's close pairs with its own open).
+      { s: [CA, t.CP], b: 1 },
       // Comma: next element
       { s: [CA], r: 'pelem' },
       // Space-separated: next element (backtrack to re-read token)
@@ -1627,16 +1614,22 @@ export function setupInterpGrammar(j: any, t: ParserTokens): void {
       },
     ])
     setOpen(rs, [
-      // Empty template: `` (immediate closing backtick)
-      { s: [t.BT] },
+      // Empty template: `` (immediate closing backtick). Backtrack so
+      // Close takes the backtick, as iexpr does for `${}` (NUR060):
+      // consumed here, it left Close facing whatever followed, and
+      // Close refuses the end of the source as a template never
+      // closed (NUR530).
+      { s: [t.BT], b: 1 },
+      // A lone backtick at the end of the source: Close refuses it.
+      { s: [ZZ], b: 1 },
       // First element: push to ielem.
       { p: 'ielem' },
     ])
     setClose(rs, [
       // Closing backtick ends the template.
       { s: [t.BT] },
-      // End of source: unterminated template string (auto-close).
-      { s: [ZZ] },
+      // End of source: the template string is never closed (NUR530).
+      { s: [ZZ], e: endsInside(endInTemplate, pusherOpen) },
     ])
   })
 
@@ -1679,7 +1672,7 @@ export function setupInterpGrammar(j: any, t: ParserTokens): void {
     setClose(rs, [
       // Closing backtick: backtrack so interp.Close can consume it.
       { s: [t.BT], b: 1 },
-      // End of source.
+      // End of source: interp.Close refuses it.
       { s: [ZZ] },
       // Next element (another literal or interpolation).
       { r: 'ielem', b: 1 },
@@ -1723,8 +1716,8 @@ export function setupInterpGrammar(j: any, t: ParserTokens): void {
     setClose(rs, [
       // Closing brace } ends the expression.
       { s: [CB] },
-      // End of source inside expression.
-      { s: [ZZ] },
+      // End of source: the hole is never closed (NUR530).
+      { s: [ZZ], e: endsInside(endInHole, pusherOpen) },
     ])
   })
 
@@ -1747,7 +1740,7 @@ export function setupInterpGrammar(j: any, t: ParserTokens): void {
     setClose(rs, [
       // } ends the expression (backtrack so iexpr.Close consumes it).
       { s: [CB], b: 1 },
-      // End of source.
+      // End of source: iexpr.Close refuses it.
       { s: [ZZ] },
       // Comma: next expression value.
       { s: [CA], r: 'ieval' },
@@ -1832,27 +1825,6 @@ export function setupAngleGrammar(j: any, t: ParserTokens): void {
         r.node = grp
       },
     ])
-    // The "closed" flag is set by the Close alternate, which runs
-    // AFTER BC — so the unclosed-at-EOF rewrite happens in AC (the
-    // unclosed-paren technique).
-    setAC(rs, [
-      (r: any, ctx: any) => {
-        if (true === r.u['closed']) {
-          return
-        }
-        if (!r.parent || r.parent === ctx.NORULE) {
-          return
-        }
-        let name = ''
-        if (r.node instanceof Sited && r.node.node instanceof AngleGroup) {
-          name = r.node.node.name
-        }
-        // Set our own node (the val coalesces from r.child.node); also
-        // keep the parent in sync for any direct readers.
-        r.node = new UnclosedAngle(name)
-        r.parent.node = new UnclosedAngle(name)
-      },
-    ])
     setOpen(rs, [
       // Empty group `Name<>`: backtrack so Close consumes the `>`
       // exactly once (the empty-paren technique).
@@ -1860,9 +1832,9 @@ export function setupAngleGrammar(j: any, t: ParserTokens): void {
       { p: 'aelem' },
     ])
     setClose(rs, [
-      { s: [t.RA], u: { closed: true } },
-      // End of source: unclosed — flagged by the BC fold above.
-      { s: [ZZ] },
+      { s: [t.RA] },
+      // End of source: the type arguments are never closed (NUR530).
+      { s: [ZZ], e: endsInside(endInAngle, angleOpen) },
     ])
   })
 
@@ -1888,7 +1860,7 @@ export function setupAngleGrammar(j: any, t: ParserTokens): void {
     setClose(rs, [
       // > ends the group (backtrack so angle.Close consumes it).
       { s: [t.RA], b: 1 },
-      // End of source inside the group: unclosed.
+      // End of source inside the group: angle.Close refuses it.
       { s: [ZZ] },
       // Comma: next item.
       { s: [CA], r: 'aelem' },

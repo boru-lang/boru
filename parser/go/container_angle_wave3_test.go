@@ -237,9 +237,10 @@ func TestAngleWave3UseSites(t *testing.T) {
 }
 
 func TestAngleWave3Unclosed(t *testing.T) {
-	// Unclosed at EOF, in word and data context, names the receiver.
-	wantParseErrWave3(t, "Box<Integer", "unclosed angle bracket: Box<")
-	wantParseErrWave3(t, "{x: Box<Integer", "unclosed angle bracket: Box<")
+	// Unclosed at EOF, in word and data context, names the receiver: the
+	// source ends inside the type arguments (NUR530).
+	wantParseErrWave3(t, "Box<Integer", "this `Box<` is never closed")
+	wantParseErrWave3(t, "{x: Box<Integer", "this `Box<` is never closed")
 }
 
 // TestAngleWave3GateRejections pins the contextual gate: `<` after a

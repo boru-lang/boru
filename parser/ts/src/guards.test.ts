@@ -22,7 +22,7 @@ import { strict as assert } from 'node:assert'
 
 import { makeLex } from '@tabnas/jsonic'
 import { makeBoruJsonic } from './grammar.ts'
-import { AngleGroup, ParenGroup, Sited, UnclosedAngle, InterpGroup, ArrowTag } from './nodes.ts'
+import { AngleGroup, ParenGroup, Sited, InterpGroup, ArrowTag } from './nodes.ts'
 
 /**
  * The NORULE sentinel. tabnas mints a real one per parse
@@ -371,11 +371,10 @@ describe('map-node and propagation guards', () => {
     assert.equal((parent.node as InterpGroup).parts.length, 0, 'an empty ielem is not a part')
   })
 
-  it('the angle BC and AC are inert with no parent', () => {
+  it('the angle BC is inert with no parent', () => {
     const { j, cfg } = grammar()
     const ctx = makeCtx(cfg)
     const [bc] = actions(j, 'angle', 'bc')
-    const [ac] = actions(j, 'angle', 'ac')
 
     bc({}, ctx)
     bc({ parent: NORULE }, ctx)
@@ -384,21 +383,6 @@ describe('map-node and propagation guards', () => {
     bc(bcRule, ctx)
     assert.ok(bcRule.node instanceof Sited)
     assert.deepEqual((bcRule.node.node as AngleGroup).items, [])
-    ac({ u: {} }, ctx)
-    ac({ u: {}, parent: NORULE }, ctx)
-
-    // A CLOSED group returns before touching the node — the AC rewrite is
-    // for the unclosed-at-EOF case only.
-    const closed: any = { u: { closed: true }, node: 'keep' }
-    ac(closed, ctx)
-    assert.equal(closed.node, 'keep')
-
-    // Unclosed with a parent: both levels become an UnclosedAngle.
-    const parent: any = {}
-    const r: any = { u: {}, parent, node: 'x' }
-    ac(r, ctx)
-    assert.ok(r.node instanceof UnclosedAngle)
-    assert.ok(parent.node instanceof UnclosedAngle)
   })
 })
 

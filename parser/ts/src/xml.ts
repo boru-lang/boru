@@ -9,10 +9,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 import type { Value, XmlTmpl, XmlElement, InterpSegment, XmlChildTmpl } from '@boru-lang/core'
-import { newXml, newXmlInterp } from '@boru-lang/core'
+import { BoruError, newXml, newXmlInterp } from '@boru-lang/core'
 import { XmlElemVal } from './nodes.ts'
 import type { ParserTokens } from './grammar.ts'
 import { errMessage, parse } from './convert.ts'
+import { asBoruError, srcPosAt } from './unfinished.ts'
 
 // --- local grammar helpers -------------------------------------------
 //
@@ -83,12 +84,25 @@ export function setupXmlGrammar(j: any, t: ParserTokens): void {
   })
 }
 
+// XmlFaults is where an XML literal's matcher records its refusal in the
+// parse it runs in. A refused literal takes the rest of the source into its
+// token (setupXmlMatcher), so a parse refuses one literal at most, and a
+// grammar that then refuses the source — a list around the literal never
+// closed, as the grammar sees it — refuses it for the literal's doing; the
+// parse reports the literal's own refusal instead (convert.ts parse).
+// (Go: xmlFaults.)
+export interface XmlFaults {
+  err: BoruError | undefined
+}
+
 // setupXmlMatcher registers the lex matcher that, when armed by the xml
 // rule's BO (rule.k["boru_xml"]), scans the whole balanced element that
 // follows the already-consumed `<` and emits one #XML token carrying the
 // built Node/Xml value. It runs ONLY when armed, so it never touches the
-// generics `<` (which is lexed outside the xml rule) or any other `<`.
-export function setupXmlMatcher(j: any, _t: ParserTokens): void {
+// generics `<` (which is lexed outside the xml rule) or any other `<`. It
+// answers where the matcher records the literal it refuses.
+export function setupXmlMatcher(j: any, _t: ParserTokens): XmlFaults {
+  const faults: XmlFaults = { err: undefined }
   addMatcher(j, 'xml_literal', 1000003, (lex: any, rule: any) => {
     if (!rule) {
       return undefined
@@ -102,8 +116,8 @@ export function setupXmlMatcher(j: any, _t: ParserTokens): void {
     const built = buildXmlTmpl(s, afterLA)
     const tmpl = built[0]
     let end = built[1]
-    const err = built[2]
-    if (undefined !== err) {
+    const fault = built[2]
+    if (undefined !== fault) {
       // Absorb the rest of the source so leftover tokens don't
       // trigger a confusing jsonic error before conversion surfaces
       // this (more specific) one.
@@ -113,6 +127,11 @@ export function setupXmlMatcher(j: any, _t: ParserTokens): void {
       // No progress (`<` at end of source): decline and let normal
       // lexing report the unexpected character.
       return undefined
+    }
+    let err: BoruError | undefined
+    if (undefined !== fault) {
+      err = xmlRefusal(s, fault)
+      faults.err = err
     }
     // No interpolation anywhere → freeze to a constant Node/Xml (the
     // Increment-1 path). Otherwise emit the skeleton; the engine
@@ -145,6 +164,58 @@ export function setupXmlMatcher(j: any, _t: ParserTokens): void {
     cursor.sI = end
     return tkn
   })
+  return faults
+}
+
+// XmlFault is a refusal of an XML literal's scan: msg at offset at of the
+// source the scan walks, where the text src stands. unfinished marks a
+// scan that ran out of source inside the literal — an element, a tag, an
+// attribute's value, a comment or a `${…}` hole never closed — which is
+// unfinished input, not a syntax error (NUR530). The matcher turns it into
+// a BoruError at that offset (xmlRefusal). (Go: xmlFault.)
+export class XmlFault {
+  at: number
+  src: string
+  msg: string
+  unfinished: boolean
+  constructor(at: number, src: string, msg: string, unfinished = false) {
+    this.at = at
+    this.src = src
+    this.msg = msg
+    this.unfinished = unfinished
+  }
+}
+
+// xmlRefusal is the BoruError an XML literal's scan refuses s with: an
+// XmlFault at its row and column — an unfinished_input refusal where the
+// scan ran out of source, a syntax_error otherwise. A BoruError (a hole
+// program's) stays as it is.
+export function xmlRefusal(s: string, err: XmlFault | BoruError): BoruError {
+  if (err instanceof BoruError) {
+    return err
+  }
+  const [row, col] = srcPosAt(s, err.at)
+  const pos = { row, col, src: err.src, fullSource: s }
+  if (err.unfinished) {
+    return new BoruError('unfinished_input', err.msg, err.src, {
+      ...pos,
+      notes: ['the source ends inside the XML literal'],
+    })
+  }
+  return new BoruError('syntax_error', err.msg, err.src, pos)
+}
+
+// holeRefusal is the refusal of the program in an XML literal's `${…}` hole
+// that opens at offset at of s: the program's own refusal — its code, its
+// detail after where it stands — at the hole. The hole closes, and the
+// source goes on after it, so a program the source would end inside is
+// malformed here, not unfinished: its `unfinished_input` is a syntax_error
+// at the hole.
+export function holeRefusal(s: string, at: number, err: unknown): BoruError {
+  const be = asBoruError(err) ?? new BoruError('syntax_error', errMessage(err))
+  const code = 'unfinished_input' === be.code ? 'syntax_error' : be.code
+  const [row, col] = srcPosAt(s, at)
+  return new BoruError(code, 'xml: in ${...}: ' + be.detail, '${', { row, col, src: '${', fullSource: s })
 }
 
 function isXmlNameStart(c: string): boolean {
@@ -169,16 +240,18 @@ function isXmlSpace(c: string): boolean {
 // so the matcher can still advance the cursor and surface the error through
 // conversion. When the very first character is not a tag name, it returns
 // end == i so the matcher declines.
-function buildXmlTmpl(s: string, i: number): [XmlTmpl | undefined, number, string | undefined] {
+function buildXmlTmpl(s: string, i: number): [XmlTmpl | undefined, number, XmlFault | BoruError | undefined] {
   const n = s.length
+  const open = Math.max(i - 1, 0) // the element's `<` (a matcher driven at the source's start has none)
   if (i >= n || !isXmlNameStart(s[i]!)) {
-    return [undefined, i, "xml: expected a tag name after '<'"]
+    return [undefined, i, new XmlFault(open, '<', "xml: expected a tag name after '<'", i >= n)]
   }
   const nameStart = i
   while (i < n && isXmlNameChar(s[i]!)) {
     i++
   }
   const t: XmlTmpl = { tag: s.slice(nameStart, i), attrs: [], children: [] }
+  const opener = s.slice(open, i)
   const seenAttr: Record<string, boolean> = {}
 
   // Opening-tag attributes, up to `>` or `/>`.
@@ -187,20 +260,21 @@ function buildXmlTmpl(s: string, i: number): [XmlTmpl | undefined, number, strin
       i++
     }
     if (i >= n) {
-      return [undefined, n, `xml: unterminated opening tag <${t.tag}>`]
+      return [undefined, n, new XmlFault(open, opener, `xml: unterminated opening tag <${t.tag}>`, true)]
     }
     if ('/' === s[i]) {
       if (i + 1 < n && '>' === s[i + 1]) {
         return [t, i + 2, undefined]
       }
-      return [undefined, i + 1, `xml: expected '/>' to close <${t.tag}>`]
+      return [undefined, i + 1, new XmlFault(i, '/', `xml: expected '/>' to close <${t.tag}>`, i + 1 >= n)]
     }
     if ('>' === s[i]) {
       i++
       break
     }
     if (!isXmlNameStart(s[i]!)) {
-      return [undefined, i + 1, `xml: invalid attribute name in <${t.tag}>`]
+      const ch = String.fromCodePoint(s.codePointAt(i)!) // the whole character, not half of a pair
+      return [undefined, i + 1, new XmlFault(i, ch, `xml: invalid attribute name in <${t.tag}>`)]
     }
     const anStart = i
     while (i < n && isXmlNameChar(s[i]!)) {
@@ -208,7 +282,7 @@ function buildXmlTmpl(s: string, i: number): [XmlTmpl | undefined, number, strin
     }
     const aname = s.slice(anStart, i)
     if (true === seenAttr[aname]) {
-      return [undefined, i, `xml: duplicate attribute "${aname}" in <${t.tag}>`]
+      return [undefined, i, new XmlFault(anStart, aname, `xml: duplicate attribute "${aname}" in <${t.tag}>`)]
     }
     seenAttr[aname] = true
     while (i < n && isXmlSpace(s[i]!)) {
@@ -237,7 +311,11 @@ function buildXmlTmpl(s: string, i: number): [XmlTmpl | undefined, number, strin
         parts = vparts!
         i = end
       } else {
-        return [undefined, i, `xml: attribute "${aname}" in <${t.tag}> must have a quoted value`]
+        return [
+          undefined,
+          i,
+          new XmlFault(anStart, aname, `xml: attribute "${aname}" in <${t.tag}> must have a quoted value`, i >= n),
+        ]
       }
     }
     t.attrs.push({ name: aname, segs: parts })
@@ -253,7 +331,7 @@ function buildXmlTmpl(s: string, i: number): [XmlTmpl | undefined, number, strin
   }
   for (;;) {
     if (i >= n) {
-      return [undefined, n, `xml: unterminated element <${t.tag}>`]
+      return [undefined, n, new XmlFault(open, opener, `xml: unterminated element <${t.tag}>`, true)]
     }
     // ${expr} interpolation hole in content (child position).
     if ('$' === s[i] && i + 1 < n && '{' === s[i + 1]) {
@@ -291,21 +369,26 @@ function buildXmlTmpl(s: string, i: number): [XmlTmpl | undefined, number, strin
         if (stop > n) {
           stop = n
         }
-        return [undefined, stop, `xml: malformed closing tag for <${t.tag}>`]
+        return [undefined, stop, new XmlFault(i, '</', `xml: malformed closing tag for <${t.tag}>`, jj >= n)]
       }
       if (cname !== t.tag) {
-        return [undefined, jj + 1, `xml: mismatched closing tag </${cname}> for <${t.tag}>`]
+        return [
+          undefined,
+          jj + 1,
+          new XmlFault(i, s.slice(i, jj + 1), `xml: mismatched closing tag </${cname}> for <${t.tag}>`),
+        ]
       }
       return [t, jj + 1, undefined]
     }
-    if (i + 3 < n && '!' === s[i + 1] && '-' === s[i + 2] && '-' === s[i + 3]) {
+    if (s.startsWith('<!--', i) || (n - i > 1 && '<!--'.startsWith(s.slice(i)))) {
+      // A comment — or the source ends partway through its `<!--`.
       flush()
       let k = i + 4
       while (k + 2 < n && !('-' === s[k] && '-' === s[k + 1] && '>' === s[k + 2])) {
         k++
       }
       if (k + 2 >= n) {
-        return [undefined, n, `xml: unterminated comment in <${t.tag}>`]
+        return [undefined, n, new XmlFault(i, '<!--', `xml: unterminated comment in <${t.tag}>`, true)]
       }
       i = k + 3
       continue
@@ -330,8 +413,9 @@ function scanAttrValue(
   q: string,
   aname: string,
   tag: string,
-): [InterpSegment[] | undefined, number, string | undefined] {
+): [InterpSegment[] | undefined, number, XmlFault | BoruError | undefined] {
   const n = s.length
+  const open = i - 1 // the value's opening quote
   let parts: InterpSegment[] = []
   let lit = ''
   const flush = (): void => {
@@ -361,7 +445,11 @@ function scanAttrValue(
     lit += s[i]
     i++
   }
-  return [undefined, n, `xml: unterminated value for attribute "${aname}" in <${tag}>`]
+  return [
+    undefined,
+    n,
+    new XmlFault(open, q, `xml: unterminated value for attribute "${aname}" in <${tag}>`, true),
+  ]
 }
 
 // scanInterp consumes a `${ … }` interpolation beginning at i (where
@@ -369,7 +457,7 @@ function scanAttrValue(
 // just past the closing `}`, and any error. The matching brace is found by
 // depth counting that skips over quoted strings (', ", `), so a `}` inside
 // a string does not close the hole early.
-function scanInterp(s: string, i: number): [Value[] | undefined, number, string | undefined] {
+function scanInterp(s: string, i: number): [Value[] | undefined, number, BoruError | XmlFault | undefined] {
   const n = s.length
   let j = i + 2
   let depth = 1
@@ -405,11 +493,7 @@ function scanInterp(s: string, i: number): [Value[] | undefined, number, string 
           try {
             toks = parse(inner)
           } catch (e) {
-            return [
-              undefined,
-              j + 1,
-              'xml: in ${...}: ' + errMessage(e),
-            ]
+            return [undefined, j + 1, holeRefusal(s, i, e)]
           }
           return [toks, j + 1, undefined]
         }
@@ -419,7 +503,7 @@ function scanInterp(s: string, i: number): [Value[] | undefined, number, string 
         j++
     }
   }
-  return [undefined, n, 'xml: unterminated ${...} interpolation']
+  return [undefined, n, new XmlFault(i, '${', 'xml: unterminated ${...} interpolation', true)]
 }
 
 // freezeXmlTmpl returns a constant XmlElement for a skeleton with no

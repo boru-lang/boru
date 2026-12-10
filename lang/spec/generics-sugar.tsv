@@ -48,5 +48,5 @@ import "boru:vm" def Box<T> class {value:T} end Vm.parse "Box<Integer>"	(quote [
 5 < 3	ERROR:tag name	`<` in value position now opens an XML literal (design/XML-LITERAL.0.md); ` 3` is not a tag name. Comparisons are lt/gt, never `<`.
 box<Integer>	ERROR:unterminated	lowercase name is NOT generics (the gate requires a CAPITALISED name); the value-position `<Integer>` is then read as an unterminated XML literal
 def Box<t> class {value:t}	ERROR:capitalised	parameters follow the type-name convention
-def Box<T class {value:T}	ERROR:unclosed angle	a missing `>` is a parse error, not a silent re-lex
+def Box<T class {value:T}	ERROR:this `Box<` is never closed	a missing `>` is refused, not a silent re-lex: the source ends inside the type arguments (unfinished_input, NUR530)
 def Sorted<T extends> refine Record [x:T]	ERROR:needs a value	a dangling `extends` is rejected at parse time
