@@ -6,8 +6,8 @@ import pure "github.com/boru-lang/boru/pure/go"
 // bytes, sort, error, valof, unify and type words are pure's sets
 // (pure.InstallArithmetic, pure.InstallBytes, … among langSets); what stays
 // here reaches the Bytes type, the numeric builders boru:math-util's words
-// are made with, the cap on a built string, the sorting words' order and
-// the element tag's rule through these names.
+// are made with, the cap on a built string and the element tag's rule
+// through these names.
 
 // TBytes is Scalar/Bytes, which is pure's (type, Behavior and bridge), as
 // are the bytes words and the binary frames.
@@ -33,10 +33,6 @@ var (
 // maxStringResultBytes caps the size of a string repeat or pad builds, as
 // it caps the arithmetic words' (pure.MaxStringResultBytes).
 const maxStringResultBytes = pure.MaxStringResultBytes
-
-// sortOrder is the order grade and sortby sort their elements by, as sort
-// does (pure.SortOrder).
-type sortOrder = pure.SortOrder
 
 // What stays here of the type words: help on a surface renders each
 // required operation's shape as the type set's surface_unsatisfied listing
@@ -91,4 +87,19 @@ var (
 	d2TypedMapResidual  = pure.TypedMapResidual
 	moduleExportGet     = pure.ModuleExportGet
 	moduleNSFields      = pure.ModuleNSFields
+)
+
+// The array and map words are pure's sets (pure.InstallArray,
+// pure.InstallMap). What lang keeps of them: boru:array-util registers the
+// specialised array words into its own registry (pure.ArrayModuleNatives);
+// boru:rand's check pass analyses a body each runs as each's own does
+// (pure.AnalyseMultiRunBody); walk runs a hook's quotation body as the map
+// forms run theirs (pure.RunQuotationBody); and the words that run a body
+// name the entry it failed on as the map forms do, with a value past the
+// depth bound's refusal passed up as it is (pure.WordErr).
+var (
+	ArrayModuleNatives  = pure.ArrayModuleNatives
+	AnalyseMultiRunBody = pure.AnalyseMultiRunBody
+	runQuotationBody    = pure.RunQuotationBody
+	wordErr             = pure.WordErr
 )

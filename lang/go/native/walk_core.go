@@ -132,9 +132,9 @@ func walkModeValue(v Value) (string, bool) {
 }
 
 // walkClassifyHook classifies a hook arg once, before the traversal loop —
-// mirroring newMapBody (native_map_iter.go): a lambda Function is called via
-// CallBoru, and anything else must be a concrete quotation list run as a
-// sub-program.
+// mirroring the map forms' body (pure/go/map_iter.go): a lambda Function is
+// called via CallBoru, and anything else must be a concrete quotation list
+// run as a sub-program.
 func walkClassifyHook(r *Registry, body Value) (walkHook, error) {
 	h := walkHook{present: true}
 	if body.Parent().ConformsTo(TFunction) {

@@ -1,94 +1,14 @@
 package native
 
 // Contract tests for the unified helpers introduced by the
-// dedup/refactor pass: the array-word concrete-list guards
-// (native_array.go), the shared scalar-leaf renderer (emit.go), and
-// the delegating sortedMapKeys alias (fileio.go → transform.go). The
-// error codes/details and emit outputs asserted here are pinned by the
-// langspec suites; these tests guard the helper-level contract
-// directly, negative cases included (see CLAUDE.md "Test discipline").
+// dedup/refactor pass: the shared scalar-leaf renderer (emit.go) and the
+// delegating sortedMapKeys alias (fileio.go → transform.go). (The array
+// words' concrete-list guards are pure's: pure/go/array_guards_test.go.)
+// The emit outputs asserted here are pinned by the langspec suites; these
+// tests guard the helper-level contract directly, negative cases included
+// (see CLAUDE.md "Test discipline").
 
-import (
-	"strings"
-	"testing"
-)
-
-func TestArrayWordErrCode(t *testing.T) {
-	cases := map[string]string{
-		"shape":     "shape_error",
-		"insert-at": "insert_at_error",
-		"remove-at": "remove_at_error",
-		"for-each":  "for_each_error",
-	}
-	for word, want := range cases {
-		if got := arrayWordErrCode(word); got != want {
-			t.Errorf("arrayWordErrCode(%q) = %q, want %q", word, got, want)
-		}
-	}
-}
-
-func TestRequireListArg(t *testing.T) {
-	r, err := DefaultRegistry()
-	if err != nil {
-		t.Fatalf("DefaultRegistry: %v", err)
-	}
-
-	// Negative: a type literal must be rejected with the word's pinned
-	// per-word code and detail (NOT eng's RequireConcreteList format).
-	_, err = requireListArg(r, NewTypeLiteral(TList), "insert-at", "a concrete data list")
-	if err == nil {
-		t.Fatal("expected an error for a type literal arg")
-	}
-	ae, ok := err.(*BoruError)
-	if !ok {
-		t.Fatalf("expected *BoruError, got %T (%v)", err, err)
-	}
-	if ae.Code != "insert_at_error" {
-		t.Errorf("code = %q, want %q", ae.Code, "insert_at_error")
-	}
-	if !strings.Contains(ae.Detail, "insert-at: expected a concrete data list") {
-		t.Errorf("detail = %q, want it to contain the pinned message", ae.Detail)
-	}
-
-	// Positive: a concrete list unwraps.
-	lst, err := requireListArg(r, NewList([]Value{NewInteger(1), NewInteger(2)}), "take", "concrete list")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if lst.Len() != 2 {
-		t.Errorf("Len = %d, want 2", lst.Len())
-	}
-}
-
-func TestRequireConcreteArgs(t *testing.T) {
-	r, err := DefaultRegistry()
-	if err != nil {
-		t.Fatalf("DefaultRegistry: %v", err)
-	}
-
-	// Positive: all-concrete passes.
-	if err := requireConcreteArgs(r, "each", "concrete lists",
-		NewList(nil), NewList(nil)); err != nil {
-		t.Errorf("unexpected error for concrete args: %v", err)
-	}
-
-	// Negative: any non-concrete value raises the combined pinned error.
-	err = requireConcreteArgs(r, "for-each", "concrete lists",
-		NewList(nil), NewTypeLiteral(TList))
-	if err == nil {
-		t.Fatal("expected an error for a type-literal arg")
-	}
-	ae, ok := err.(*BoruError)
-	if !ok {
-		t.Fatalf("expected *BoruError, got %T (%v)", err, err)
-	}
-	if ae.Code != "for_each_error" {
-		t.Errorf("code = %q, want %q", ae.Code, "for_each_error")
-	}
-	if !strings.Contains(ae.Detail, "for-each: expected concrete lists") {
-		t.Errorf("detail = %q, want it to contain the pinned message", ae.Detail)
-	}
-}
+import "testing"
 
 // TestScalarLeafSharedArms pins the format-independent arms (Float /
 // Integer / Boolean render identically through every leaf renderer) and

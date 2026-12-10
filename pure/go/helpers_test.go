@@ -93,6 +93,14 @@ func selfMap() core.Value {
 	return m
 }
 
+// selfList is a flex list whose first element is itself.
+func selfList() core.Value {
+	l := core.NewFlexList([]core.Value{core.NewInteger(1)})
+	fd, _ := core.AsFlexList(l)
+	fd.Elems[0] = l
+	return l
+}
+
 // selfXml is a flex element that holds itself as its last child.
 func selfXml() core.Value {
 	x := core.NewFlexXml("a", nil, []core.Value{core.NewXmlElement("b", nil, nil)})
@@ -123,6 +131,41 @@ func refusedOnce(f func()) bool {
 func refusedWith(f func() error) bool {
 	var err error
 	return refusedOnce(func() { err = f() }) && core.IsValueTooDeep(err)
+}
+
+// shortWindow is a ReturnsFn under test: its signature's operand count,
+// and how many results it answers over a shorter window.
+type shortWindow struct {
+	name string
+	fn   func([]core.Value, *core.Registry) []core.Value
+	full int
+	want int
+}
+
+// guardsShortWindow calls each ReturnsFn over every window shorter than its
+// signature (NUR332): none may panic, and each answers its want of results,
+// the dynamic Any where that is one.
+func guardsShortWindow(t *testing.T, r *core.Registry, cases []shortWindow) {
+	t.Helper()
+	for _, c := range cases {
+		for n := 0; n < c.full; n++ {
+			args := make([]core.Value, n)
+			for i := range args {
+				args[i] = core.NewInteger(1)
+			}
+			func() {
+				defer func() {
+					if rec := recover(); rec != nil {
+						t.Errorf("%s over %d operand(s) panicked: %v", c.name, n, rec)
+					}
+				}()
+				out := c.fn(args, r)
+				if len(out) != c.want || (c.want == 1 && (!core.IsDynamic(&out[0]) || !out[0].Parent().Equal(core.TAny))) {
+					t.Errorf("%s over %d operand(s) = %#v, want %d dynamic Any", c.name, n, out, c.want)
+				}
+			}()
+		}
+	}
 }
 
 // listOf is a List of elems.

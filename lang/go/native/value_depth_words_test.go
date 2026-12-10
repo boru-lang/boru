@@ -17,23 +17,12 @@ func depthList(n int) Value {
 
 // A word whose answer is a walk of its argument answers for a value at the
 // bound, and raises the walk's refusal for one nested past it: an answer
-// made up at the limit is not the program's (NUR535). `ArrayUtil.unique`,
-// `member` and `indices` compare their elements by deq; `istype` searches
-// its argument for a type; `const` keys a singleton by its canon.
+// made up at the limit is not the program's (NUR535). `istype` searches its
+// argument for a type; `const` keys a singleton by its canon. (The array
+// words that compare their elements by deq, `ArrayUtil.unique`, `member`
+// and `indices`, are pure's: pure/go/array_depth_test.go.)
 func TestWordsThatWalkTheirArgument(t *testing.T) {
 	r := w9Reg(t)
-	one := func(v Value) Value { return NewList([]Value{v}) }
-	// n is the length of the list a word answered, or -1.
-	n := func(out []Value) int {
-		if len(out) != 1 {
-			return -1
-		}
-		l, err := RequireConcreteList(out[0], "test")
-		if err != nil {
-			return -1
-		}
-		return l.Len()
-	}
 	words := []struct {
 		name string
 		run  func(v Value) ([]Value, error)
@@ -47,29 +36,6 @@ func TestWordsThatWalkTheirArgument(t *testing.T) {
 			}
 			b, err := AsBoolean(out[0])
 			return err == nil && !b
-		}},
-		{"unique", func(v Value) ([]Value, error) {
-			return uniqueHandler([]Value{NewList([]Value{v, v})}, nil, nil, r)
-		}, func(out []Value) bool { return n(out) == 1 }},
-		{"member", func(v Value) ([]Value, error) {
-			return memberHandler([]Value{one(v), one(v)}, nil, nil, r)
-		}, func(out []Value) bool {
-			if n(out) != 1 {
-				return false
-			}
-			l, _ := RequireConcreteList(out[0], "test")
-			b, err := AsBoolean(l.Get(0))
-			return err == nil && b
-		}},
-		{"indices", func(v Value) ([]Value, error) {
-			return indicesHandler([]Value{one(v), one(v)}, nil, nil, r)
-		}, func(out []Value) bool {
-			if n(out) != 1 {
-				return false
-			}
-			l, _ := RequireConcreteList(out[0], "test")
-			i, err := AsInteger(l.Get(0))
-			return err == nil && i == 0
 		}},
 		{"const", func(v Value) ([]Value, error) {
 			return constHandler([]Value{v}, nil, nil, r)

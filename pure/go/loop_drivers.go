@@ -1,10 +1,15 @@
-package native
+package pure
 
-import "fmt"
+import (
+	"fmt"
+
+	core "github.com/boru-lang/boru/core/go"
+)
 
 // The LoopDriver implementations of the collection words — each, for-each,
-// fold, scan, outer, inner, eachrank, foldaxis and filter's quotation form,
-// and the map forms of each / for-each / fold / scan over a quotation body.
+// fold, scan, outer, inner, eachrank and foldaxis, and the map forms of
+// each / for-each / fold / scan over a quotation body. (filter's quotation
+// form has its driver beside filter, in lang: filter_driver.go.)
 // A handler builds the driver that holds the construct's Go state (the
 // data, the accumulator, the results assembled so far) and exits through
 // StartLoop, which splices the first iteration as a sealed region on the
@@ -21,34 +26,34 @@ import "fmt"
 // ---- each / for-each over a list ----
 
 type eachListDriver struct {
-	reg     *Registry
+	reg     *core.Registry
 	word    string // "each" or "for-each"
-	body    Value
-	data    ReadList
+	body    core.Value
+	data    core.ReadList
 	keep    bool // each keeps the body's top per element; for-each discards
-	results []Value
-	in      [1]Value
+	results []core.Value
+	in      [1]core.Value
 	cur     int
 }
 
-func newEachListDriver(reg *Registry, word string, body Value, data ReadList, keep bool) *eachListDriver {
+func newEachListDriver(reg *core.Registry, word string, body core.Value, data core.ReadList, keep bool) *eachListDriver {
 	d := &eachListDriver{reg: reg, word: word, body: body, data: data, keep: keep}
 	if keep {
-		d.results = make([]Value, data.Len())
+		d.results = make([]core.Value, data.Len())
 	}
 	return d
 }
 
-func (d *eachListDriver) Next(it int) ([]Value, Value, bool, error) {
+func (d *eachListDriver) Next(it int) ([]core.Value, core.Value, bool, error) {
 	if it >= d.data.Len() {
-		return nil, Value{}, false, nil
+		return nil, core.Value{}, false, nil
 	}
 	d.cur = it
 	d.in[0] = d.data.Get(it)
 	return d.in[:], d.body, true, nil
 }
 
-func (d *eachListDriver) Collect(it int, res []Value) error {
+func (d *eachListDriver) Collect(it int, res []core.Value) error {
 	if !d.keep {
 		return nil
 	}
@@ -59,11 +64,11 @@ func (d *eachListDriver) Collect(it int, res []Value) error {
 	return nil
 }
 
-func (d *eachListDriver) Finish() ([]Value, error) {
+func (d *eachListDriver) Finish() ([]core.Value, error) {
 	if !d.keep {
 		return nil, nil
 	}
-	return []Value{NewList(d.results)}, nil
+	return []core.Value{core.NewList(d.results)}, nil
 }
 
 func (d *eachListDriver) Describe() string {
@@ -71,7 +76,7 @@ func (d *eachListDriver) Describe() string {
 }
 
 func (d *eachListDriver) WrapError(it int, err error) error {
-	return Attribute(err, fmt.Sprintf("%s: element %d", d.word, it))
+	return core.Attribute(err, fmt.Sprintf("%s: element %d", d.word, it))
 }
 
 // ---- fold over a list ----
@@ -80,24 +85,24 @@ func (d *eachListDriver) WrapError(it int, err error) error {
 // (accumulator, element) and its top is the next accumulator. foldaxis
 // composes one per lane (foldaxisDriver), with its own attribution.
 type foldDriver struct {
-	reg  *Registry
-	body Value
-	data ReadList
-	acc  Value
-	in   [2]Value
+	reg  *core.Registry
+	body core.Value
+	data core.ReadList
+	acc  core.Value
+	in   [2]core.Value
 	cur  int
 }
 
-func (d *foldDriver) Next(it int) ([]Value, Value, bool, error) {
+func (d *foldDriver) Next(it int) ([]core.Value, core.Value, bool, error) {
 	if it >= d.data.Len() {
-		return nil, Value{}, false, nil
+		return nil, core.Value{}, false, nil
 	}
 	d.cur = it
 	d.in[0], d.in[1] = d.acc, d.data.Get(it)
 	return d.in[:], d.body, true, nil
 }
 
-func (d *foldDriver) Collect(it int, res []Value) error {
+func (d *foldDriver) Collect(it int, res []core.Value) error {
 	if len(res) == 0 {
 		return d.reg.BoruError("fold_error", fmt.Sprintf("fold: step %d: body produced no result", it), "fold")
 	}
@@ -105,14 +110,14 @@ func (d *foldDriver) Collect(it int, res []Value) error {
 	return nil
 }
 
-func (d *foldDriver) Finish() ([]Value, error) { return []Value{d.acc}, nil }
+func (d *foldDriver) Finish() ([]core.Value, error) { return []core.Value{d.acc}, nil }
 
 func (d *foldDriver) Describe() string {
 	return fmt.Sprintf("fold %d/%d", d.cur+1, d.data.Len())
 }
 
 func (d *foldDriver) WrapError(it int, err error) error {
-	return Attribute(err, fmt.Sprintf("fold: step %d", it))
+	return core.Attribute(err, fmt.Sprintf("fold: step %d", it))
 }
 
 // ---- scan over a list ----
@@ -120,26 +125,26 @@ func (d *foldDriver) WrapError(it int, err error) error {
 // scanDriver is fold keeping every accumulator state: the first element
 // seeds (and is output 0); iteration it runs the body over element it+1.
 type scanDriver struct {
-	reg     *Registry
-	body    Value
-	data    ReadList
-	acc     Value
-	results []Value
-	in      [2]Value
+	reg     *core.Registry
+	body    core.Value
+	data    core.ReadList
+	acc     core.Value
+	results []core.Value
+	in      [2]core.Value
 	cur     int
 }
 
-func (d *scanDriver) Next(it int) ([]Value, Value, bool, error) {
+func (d *scanDriver) Next(it int) ([]core.Value, core.Value, bool, error) {
 	i := it + 1
 	if i >= d.data.Len() {
-		return nil, Value{}, false, nil
+		return nil, core.Value{}, false, nil
 	}
 	d.cur = i
 	d.in[0], d.in[1] = d.acc, d.data.Get(i)
 	return d.in[:], d.body, true, nil
 }
 
-func (d *scanDriver) Collect(it int, res []Value) error {
+func (d *scanDriver) Collect(it int, res []core.Value) error {
 	i := it + 1
 	if len(res) == 0 {
 		return d.reg.BoruError("scan_error", fmt.Sprintf("scan: step %d: body produced no result", i), "scan")
@@ -149,14 +154,16 @@ func (d *scanDriver) Collect(it int, res []Value) error {
 	return nil
 }
 
-func (d *scanDriver) Finish() ([]Value, error) { return []Value{NewList(d.results)}, nil }
+func (d *scanDriver) Finish() ([]core.Value, error) {
+	return []core.Value{core.NewList(d.results)}, nil
+}
 
 func (d *scanDriver) Describe() string {
 	return fmt.Sprintf("scan %d/%d", d.cur+1, d.data.Len())
 }
 
 func (d *scanDriver) WrapError(it int, err error) error {
-	return Attribute(err, fmt.Sprintf("scan: step %d", it+1))
+	return core.Attribute(err, fmt.Sprintf("scan: step %d", it+1))
 }
 
 // ---- outer ----
@@ -164,27 +171,27 @@ func (d *scanDriver) WrapError(it int, err error) error {
 // outerDriver runs the body over every (left[i], right[j]) pair, row-major,
 // producing the 2D list of the body's tops.
 type outerDriver struct {
-	reg         *Registry
-	body        Value
-	left, right ReadList
-	rows        [][]Value
-	in          [2]Value
+	reg         *core.Registry
+	body        core.Value
+	left, right core.ReadList
+	rows        [][]core.Value
+	in          [2]core.Value
 	cur         int
 }
 
-func newOuterDriver(reg *Registry, body Value, left, right ReadList) *outerDriver {
-	d := &outerDriver{reg: reg, body: body, left: left, right: right, rows: make([][]Value, left.Len())}
+func newOuterDriver(reg *core.Registry, body core.Value, left, right core.ReadList) *outerDriver {
+	d := &outerDriver{reg: reg, body: body, left: left, right: right, rows: make([][]core.Value, left.Len())}
 	for i := range d.rows {
-		d.rows[i] = make([]Value, right.Len())
+		d.rows[i] = make([]core.Value, right.Len())
 	}
 	return d
 }
 
 func (d *outerDriver) cell(it int) (int, int) { return it / d.right.Len(), it % d.right.Len() }
 
-func (d *outerDriver) Next(it int) ([]Value, Value, bool, error) {
+func (d *outerDriver) Next(it int) ([]core.Value, core.Value, bool, error) {
 	if d.right.Len() == 0 || it >= d.left.Len()*d.right.Len() {
-		return nil, Value{}, false, nil
+		return nil, core.Value{}, false, nil
 	}
 	d.cur = it
 	i, j := d.cell(it)
@@ -192,7 +199,7 @@ func (d *outerDriver) Next(it int) ([]Value, Value, bool, error) {
 	return d.in[:], d.body, true, nil
 }
 
-func (d *outerDriver) Collect(it int, res []Value) error {
+func (d *outerDriver) Collect(it int, res []core.Value) error {
 	i, j := d.cell(it)
 	if len(res) == 0 {
 		return d.reg.BoruError("outer_error", fmt.Sprintf("outer: (%d,%d): body produced no result", i, j), "outer")
@@ -201,12 +208,12 @@ func (d *outerDriver) Collect(it int, res []Value) error {
 	return nil
 }
 
-func (d *outerDriver) Finish() ([]Value, error) {
-	rows := make([]Value, len(d.rows))
+func (d *outerDriver) Finish() ([]core.Value, error) {
+	rows := make([]core.Value, len(d.rows))
 	for i, row := range d.rows {
-		rows[i] = NewList(row)
+		rows[i] = core.NewList(row)
 	}
-	return []Value{NewList(rows)}, nil
+	return []core.Value{core.NewList(rows)}, nil
 }
 
 func (d *outerDriver) Describe() string {
@@ -219,7 +226,7 @@ func (d *outerDriver) Describe() string {
 
 func (d *outerDriver) WrapError(it int, err error) error {
 	i, j := d.cell(it)
-	return Attribute(err, fmt.Sprintf("outer: (%d,%d)", i, j))
+	return core.Attribute(err, fmt.Sprintf("outer: (%d,%d)", i, j))
 }
 
 // ---- inner ----
@@ -230,39 +237,39 @@ func (d *outerDriver) WrapError(it int, err error) error {
 // form runs them per cell (i, j) of the matrix product, the right operand
 // transposed to columns, checking each cell's dimensions as it reaches it.
 type innerDriver struct {
-	reg         *Registry
-	pairOp      Value
-	aggOp       Value
-	left, right ReadList
+	reg         *core.Registry
+	pairOp      core.Value
+	aggOp       core.Value
+	left, right core.ReadList
 	twoD        bool
-	rightCols   [][]Value
-	rows        [][]Value
+	rightCols   [][]core.Value
+	rows        [][]core.Value
 	i, j        int // the live cell (2D)
 	k           int // the live pair / fold index within the cell
 	folding     bool
-	paired      []Value
-	acc         Value
+	paired      []core.Value
+	acc         core.Value
 	started     bool
-	in          [2]Value
-	cellLeft    ReadList
-	cellRight   []Value
+	in          [2]core.Value
+	cellLeft    core.ReadList
+	cellRight   []core.Value
 }
 
 // 1D: the vectors are the one cell.
-func newInnerDriver1D(reg *Registry, pairOp, aggOp Value, left, right ReadList) *innerDriver {
+func newInnerDriver1D(reg *core.Registry, pairOp, aggOp core.Value, left, right core.ReadList) *innerDriver {
 	d := &innerDriver{reg: reg, pairOp: pairOp, aggOp: aggOp, left: left, right: right}
 	d.cellLeft, d.cellRight = left, right.Slice()
-	d.paired = make([]Value, left.Len())
+	d.paired = make([]core.Value, left.Len())
 	return d
 }
 
 // 2D: rows of left against the columns of right.
-func newInnerDriver2D(reg *Registry, pairOp, aggOp Value, left, right ReadList) *innerDriver {
+func newInnerDriver2D(reg *core.Registry, pairOp, aggOp core.Value, left, right core.ReadList) *innerDriver {
 	d := &innerDriver{reg: reg, pairOp: pairOp, aggOp: aggOp, left: left, right: right, twoD: true}
 	d.rightCols = transposeListOfLists(right)
-	d.rows = make([][]Value, left.Len())
+	d.rows = make([][]core.Value, left.Len())
 	for i := range d.rows {
-		d.rows[i] = make([]Value, len(d.rightCols))
+		d.rows[i] = make([]core.Value, len(d.rightCols))
 	}
 	return d
 }
@@ -270,13 +277,13 @@ func newInnerDriver2D(reg *Registry, pairOp, aggOp Value, left, right ReadList) 
 // enterCell prepares cell (i, j) of the 2D product: its pair vectors, the
 // dimension check the handler made on reaching the cell.
 func (d *innerDriver) enterCell() error {
-	leftRow, _ := AsList(d.left.Get(d.i))
+	leftRow, _ := core.AsList(d.left.Get(d.i))
 	rightCol := d.rightCols[d.j]
 	if leftRow.Len() != len(rightCol) {
 		return d.reg.BoruError("inner_error", "inner: dimension mismatch", "inner")
 	}
 	d.cellLeft, d.cellRight = leftRow, rightCol
-	d.paired = make([]Value, leftRow.Len())
+	d.paired = make([]core.Value, leftRow.Len())
 	d.k, d.folding = 0, false
 	return nil
 }
@@ -322,10 +329,10 @@ func (d *innerDriver) advance() (bool, error) {
 	return true, d.enterCell()
 }
 
-func (d *innerDriver) Next(it int) ([]Value, Value, bool, error) {
+func (d *innerDriver) Next(it int) ([]core.Value, core.Value, bool, error) {
 	ok, err := d.advance()
 	if err != nil || !ok {
-		return nil, Value{}, false, err
+		return nil, core.Value{}, false, err
 	}
 	if d.folding {
 		d.in[0], d.in[1] = d.acc, d.paired[d.k]
@@ -335,7 +342,7 @@ func (d *innerDriver) Next(it int) ([]Value, Value, bool, error) {
 	return d.in[:], d.pairOp, true, nil
 }
 
-func (d *innerDriver) Collect(_ int, res []Value) error {
+func (d *innerDriver) Collect(_ int, res []core.Value) error {
 	if len(res) == 0 {
 		switch {
 		case d.twoD && d.folding:
@@ -356,15 +363,15 @@ func (d *innerDriver) Collect(_ int, res []Value) error {
 	return nil
 }
 
-func (d *innerDriver) Finish() ([]Value, error) {
+func (d *innerDriver) Finish() ([]core.Value, error) {
 	if !d.twoD {
-		return []Value{d.acc}, nil
+		return []core.Value{d.acc}, nil
 	}
-	rows := make([]Value, len(d.rows))
+	rows := make([]core.Value, len(d.rows))
 	for i, row := range d.rows {
-		rows[i] = NewList(row)
+		rows[i] = core.NewList(row)
 	}
-	return []Value{NewList(rows)}, nil
+	return []core.Value{core.NewList(rows)}, nil
 }
 
 func (d *innerDriver) Describe() string {
@@ -383,9 +390,9 @@ func (d *innerDriver) WrapError(_ int, err error) error {
 		return err // the 2D form reports a body error as it stands
 	}
 	if d.folding {
-		return Attribute(err, fmt.Sprintf("inner: fold %d", d.k))
+		return core.Attribute(err, fmt.Sprintf("inner: fold %d", d.k))
 	}
-	return Attribute(err, fmt.Sprintf("inner: pair %d", d.k))
+	return core.Attribute(err, fmt.Sprintf("inner: pair %d", d.k))
 }
 
 // ---- eachrank ----
@@ -396,28 +403,28 @@ func (d *innerDriver) WrapError(_ int, err error) error {
 // that is not a list where a list is expected is reported when the walk
 // reaches it, after the cells before it ran.
 type eachrankDriver struct {
-	reg     *Registry
-	body    Value
-	root    Value
+	reg     *core.Registry
+	body    core.Value
+	root    core.Value
 	depth   int // levels to descend from the root to a cell
 	stack   []eachrankFrame
 	started bool
-	result  Value
-	in      [1]Value
+	result  core.Value
+	in      [1]core.Value
 	cells   int
 }
 
 type eachrankFrame struct {
-	list  ReadList
+	list  core.ReadList
 	idx   int
-	out   []Value
+	out   []core.Value
 	depth int // this frame's depth above the cells
 }
 
-func (d *eachrankDriver) Next(it int) ([]Value, Value, bool, error) {
+func (d *eachrankDriver) Next(it int) ([]core.Value, core.Value, bool, error) {
 	cell, ok, err := d.nextCell()
 	if err != nil || !ok {
-		return nil, Value{}, false, err
+		return nil, core.Value{}, false, err
 	}
 	d.cells++
 	d.in[0] = cell
@@ -426,8 +433,8 @@ func (d *eachrankDriver) Next(it int) ([]Value, Value, bool, error) {
 
 // nextCell advances the walk to the next cell at the target depth,
 // completing the frames it climbs out of on the way.
-func (d *eachrankDriver) nextCell() (Value, bool, error) {
-	var cell Value
+func (d *eachrankDriver) nextCell() (core.Value, bool, error) {
+	var cell core.Value
 	var depth int
 	if !d.started {
 		d.started = true
@@ -435,17 +442,17 @@ func (d *eachrankDriver) nextCell() (Value, bool, error) {
 	} else {
 		c, dp, ok := d.climb()
 		if !ok {
-			return Value{}, false, nil
+			return core.Value{}, false, nil
 		}
 		cell, depth = c, dp
 	}
 	for {
 		for depth > 0 {
-			if !cell.Parent().ConformsTo(TList) || !IsConcrete(&cell) {
-				return Value{}, false, d.reg.BoruError("eachrank_error", fmt.Sprintf("eachrank: rank exceeds nesting depth at %v", cell), "eachrank")
+			if !cell.Parent().ConformsTo(core.TList) || !core.IsConcrete(&cell) {
+				return core.Value{}, false, d.reg.BoruError("eachrank_error", fmt.Sprintf("eachrank: rank exceeds nesting depth at %v", cell), "eachrank")
 			}
-			list, _ := AsList(cell)
-			d.stack = append(d.stack, eachrankFrame{list: list, out: make([]Value, list.Len()), depth: depth})
+			list, _ := core.AsList(cell)
+			d.stack = append(d.stack, eachrankFrame{list: list, out: make([]core.Value, list.Len()), depth: depth})
 			if list.Len() == 0 {
 				break
 			}
@@ -457,7 +464,7 @@ func (d *eachrankDriver) nextCell() (Value, bool, error) {
 		// An empty list where cells were expected: it completes at once.
 		c, dp, ok := d.climb()
 		if !ok {
-			return Value{}, false, nil
+			return core.Value{}, false, nil
 		}
 		cell, depth = c, dp
 	}
@@ -466,23 +473,23 @@ func (d *eachrankDriver) nextCell() (Value, bool, error) {
 // climb completes every finished frame, delivering its list upward, and
 // returns the next sibling to descend into; ok is false when the root is
 // complete.
-func (d *eachrankDriver) climb() (Value, int, bool) {
+func (d *eachrankDriver) climb() (core.Value, int, bool) {
 	for len(d.stack) > 0 {
 		top := &d.stack[len(d.stack)-1]
 		if top.idx+1 < top.list.Len() {
 			top.idx++
 			return top.list.Get(top.idx), top.depth - 1, true
 		}
-		val := NewList(top.out)
+		val := core.NewList(top.out)
 		d.stack = d.stack[:len(d.stack)-1]
 		d.deliver(val)
 	}
-	return Value{}, 0, false
+	return core.Value{}, 0, false
 }
 
 // deliver places a finished cell or frame value into its parent frame, or
 // as the result when it is the root.
-func (d *eachrankDriver) deliver(v Value) {
+func (d *eachrankDriver) deliver(v core.Value) {
 	if len(d.stack) == 0 {
 		d.result = v
 		return
@@ -491,7 +498,7 @@ func (d *eachrankDriver) deliver(v Value) {
 	top.out[top.idx] = v
 }
 
-func (d *eachrankDriver) Collect(_ int, res []Value) error {
+func (d *eachrankDriver) Collect(_ int, res []core.Value) error {
 	if len(res) == 0 {
 		return d.reg.BoruError("eachrank_error", "eachrank: body produced no result", "eachrank")
 	}
@@ -501,11 +508,11 @@ func (d *eachrankDriver) Collect(_ int, res []Value) error {
 
 // Finish hands back the rebuilt nesting: the walk closed every frame on
 // its last climb (an empty data list closes its one frame on the first).
-func (d *eachrankDriver) Finish() ([]Value, error) { return []Value{d.result}, nil }
+func (d *eachrankDriver) Finish() ([]core.Value, error) { return []core.Value{d.result}, nil }
 
 func (d *eachrankDriver) Describe() string { return fmt.Sprintf("eachrank cell %d", d.cells) }
 
-func (d *eachrankDriver) WrapError(_ int, err error) error { return Attribute(err, "eachrank") }
+func (d *eachrankDriver) WrapError(_ int, err error) error { return core.Attribute(err, "eachrank") }
 
 // ---- foldaxis ----
 
@@ -514,14 +521,14 @@ func (d *eachrankDriver) WrapError(_ int, err error) error { return Attribute(er
 // body threads it over the rest. Errors carry fold's attribution inside
 // the lane's, as the handler wrapped doFold's.
 type foldaxisDriver struct {
-	reg    *Registry
-	body   Value
-	lanes  [][]Value
+	reg    *core.Registry
+	body   core.Value
+	lanes  [][]core.Value
 	lane   int
 	k      int // the live element index within the lane (1-based: 0 seeds)
-	acc    Value
-	result []Value
-	in     [2]Value
+	acc    core.Value
+	result []core.Value
+	in     [2]core.Value
 }
 
 // advance moves to the next (lane, element) step, seeding each lane as it
@@ -552,19 +559,19 @@ func (d *foldaxisDriver) advance() (bool, error) {
 	}
 }
 
-func (d *foldaxisDriver) Next(it int) ([]Value, Value, bool, error) {
+func (d *foldaxisDriver) Next(it int) ([]core.Value, core.Value, bool, error) {
 	if it > 0 {
 		d.k++
 	}
 	ok, err := d.advance()
 	if err != nil || !ok {
-		return nil, Value{}, false, err
+		return nil, core.Value{}, false, err
 	}
 	d.in[0], d.in[1] = d.acc, d.lanes[d.lane][d.k]
 	return d.in[:], d.body, true, nil
 }
 
-func (d *foldaxisDriver) Collect(_ int, res []Value) error {
+func (d *foldaxisDriver) Collect(_ int, res []core.Value) error {
 	if len(res) == 0 {
 		return fmt.Errorf("foldaxis: lane %d: %w", d.lane,
 			d.reg.BoruError("fold_error", fmt.Sprintf("fold: step %d: body produced no result", d.k-1), "fold"))
@@ -575,100 +582,16 @@ func (d *foldaxisDriver) Collect(_ int, res []Value) error {
 
 // Finish hands back one value per lane: advance closed the last lane when
 // it found no step left.
-func (d *foldaxisDriver) Finish() ([]Value, error) { return []Value{NewList(d.result)}, nil }
+func (d *foldaxisDriver) Finish() ([]core.Value, error) {
+	return []core.Value{core.NewList(d.result)}, nil
+}
 
 func (d *foldaxisDriver) Describe() string {
 	return fmt.Sprintf("foldaxis lane %d/%d step %d", d.lane+1, len(d.lanes), d.k)
 }
 
 func (d *foldaxisDriver) WrapError(_ int, err error) error {
-	return Attribute(Attribute(err, fmt.Sprintf("fold: step %d", d.k-1)), fmt.Sprintf("foldaxis: lane %d", d.lane))
-}
-
-// ---- filter (quotation form) ----
-
-// filterDriver keeps the elements of a list (the entries of a map) whose
-// body result is Boolean true; any other result is a loud error.
-type filterDriver struct {
-	reg    *Registry
-	body   Value
-	src    Value
-	list   ReadList
-	data   ReadMap
-	keys   []string
-	out    []Value
-	outMap *OrderedMap
-	in     [1]Value
-	cur    int
-}
-
-func (d *filterDriver) isMap() bool { return d.outMap != nil }
-
-func (d *filterDriver) size() int {
-	if d.isMap() {
-		return len(d.keys)
-	}
-	return d.list.Len()
-}
-
-func (d *filterDriver) label(it int) string {
-	if d.isMap() {
-		return fmt.Sprintf("key %q", d.keys[it])
-	}
-	return fmt.Sprintf("element %d", it)
-}
-
-func (d *filterDriver) elem(it int) Value {
-	if d.isMap() {
-		v, _ := d.data.Get(d.keys[it])
-		return v
-	}
-	return d.list.Get(it)
-}
-
-func (d *filterDriver) Next(it int) ([]Value, Value, bool, error) {
-	if it >= d.size() {
-		return nil, Value{}, false, nil
-	}
-	d.cur = it
-	d.in[0] = d.elem(it)
-	return d.in[:], d.body, true, nil
-}
-
-func (d *filterDriver) Collect(it int, res []Value) error {
-	label := d.label(it)
-	if len(res) == 0 {
-		return d.reg.BoruError("filter_error", fmt.Sprintf("filter: %s: body produced no result", label), "filter")
-	}
-	top := res[len(res)-1]
-	if !top.Parent().ConformsTo(TBoolean) || !IsConcrete(&top) {
-		return d.reg.BoruError("filter_error", fmt.Sprintf("filter: %s: body must produce a Boolean, got %s", label, top.Parent().Name()), "filter")
-	}
-	if b, _ := AsBoolean(top); b {
-		if d.isMap() {
-			d.outMap.Set(d.keys[it], d.elem(it))
-		} else {
-			d.out = append(d.out, d.elem(it))
-		}
-	}
-	return nil
-}
-
-func (d *filterDriver) Finish() ([]Value, error) {
-	// #4 (round 3): filter keeps a subset of unchanged elements — retain
-	// the source's [:T] / {:T} tag.
-	if d.isMap() {
-		return []Value{d2RetainElem(NewMap(d.outMap), d.src)}, nil
-	}
-	return []Value{d2RetainElem(NewList(d.out), d.src)}, nil
-}
-
-func (d *filterDriver) Describe() string {
-	return fmt.Sprintf("filter %d/%d", d.cur+1, d.size())
-}
-
-func (d *filterDriver) WrapError(it int, err error) error {
-	return Attribute(err, "filter: "+d.label(it))
+	return core.Attribute(core.Attribute(err, fmt.Sprintf("fold: step %d", d.k-1)), fmt.Sprintf("foldaxis: lane %d", d.lane))
 }
 
 // ---- the map forms over a quotation body ----
@@ -690,23 +613,23 @@ const (
 // accumulator from `start` (0 seeded, 1 seeded by the first value); scan
 // is fold keeping every state under its key.
 type mapQuotDriver struct {
-	reg   *Registry
+	reg   *core.Registry
 	kind  mapQuotKind
 	word  string
-	body  Value
-	data  ReadMap
+	body  core.Value
+	data  core.ReadMap
 	keys  []string
 	start int
-	acc   Value
-	out   *OrderedMap
-	in    [2]Value
+	acc   core.Value
+	out   *core.OrderedMap
+	in    [2]core.Value
 	cur   int
 }
 
-func (d *mapQuotDriver) Next(it int) ([]Value, Value, bool, error) {
+func (d *mapQuotDriver) Next(it int) ([]core.Value, core.Value, bool, error) {
 	idx := d.start + it
 	if idx >= len(d.keys) {
-		return nil, Value{}, false, nil
+		return nil, core.Value{}, false, nil
 	}
 	d.cur = idx
 	v, _ := d.data.Get(d.keys[idx])
@@ -718,7 +641,7 @@ func (d *mapQuotDriver) Next(it int) ([]Value, Value, bool, error) {
 	return d.in[:1], d.body, true, nil
 }
 
-func (d *mapQuotDriver) Collect(it int, res []Value) error {
+func (d *mapQuotDriver) Collect(it int, res []core.Value) error {
 	if d.kind == mapQuotForEach {
 		return nil
 	}
@@ -739,14 +662,14 @@ func (d *mapQuotDriver) Collect(it int, res []Value) error {
 	return nil
 }
 
-func (d *mapQuotDriver) Finish() ([]Value, error) {
+func (d *mapQuotDriver) Finish() ([]core.Value, error) {
 	switch d.kind {
 	case mapQuotForEach:
 		return nil, nil
 	case mapQuotFold:
-		return []Value{d.acc}, nil
+		return []core.Value{d.acc}, nil
 	}
-	return []Value{NewMap(d.out)}, nil
+	return []core.Value{core.NewMap(d.out)}, nil
 }
 
 func (d *mapQuotDriver) Describe() string {
@@ -754,5 +677,5 @@ func (d *mapQuotDriver) Describe() string {
 }
 
 func (d *mapQuotDriver) WrapError(it int, err error) error {
-	return Attribute(err, fmt.Sprintf("%s: key %q", d.word, d.keys[d.start+it]))
+	return core.Attribute(err, fmt.Sprintf("%s: key %q", d.word, d.keys[d.start+it]))
 }

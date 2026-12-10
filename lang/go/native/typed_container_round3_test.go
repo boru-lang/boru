@@ -106,8 +106,8 @@ func TestUntypedCopyNoTag(t *testing.T) {
 	}
 }
 
-// --- #2 + #4 module-scoped ops (unique / sortby / inject): direct handler
-// calls, since the test registry has no module resolver ---
+// --- #2 module-scoped op (inject): a direct handler call, since the test
+// registry has no module resolver ---
 
 func TestModuleCopyRetainsTagDirect(t *testing.T) {
 	xs, r := tcValue(t, `def xs:[:Integer] [1 2 3] xs`)
@@ -122,16 +122,9 @@ func TestModuleCopyRetainsTagDirect(t *testing.T) {
 		}
 	}
 
-	// #4 unique — args[0] is the source list.
-	out, err := uniqueHandler([]Value{xs}, nil, nil, r)
-	assertTagged("unique", out, err)
-
-	// #4 sortby — args[0]=keys, args[1]=data (the tagged source).
-	out, err = sortbyHandler([]Value{xs, xs}, nil, nil, r)
-	assertTagged("sortby", out, err)
-
-	// #2 inject — args[0]=val (the tagged data), args[1]=store.
-	out, err = injectHandler([]Value{xs, store}, nil, nil, r)
+	// #2 inject — args[0]=val (the tagged data), args[1]=store. (#4, unique
+	// and sortby, are pure's: pure/go/array_typed_test.go.)
+	out, err := injectHandler([]Value{xs, store}, nil, nil, r)
 	assertTagged("inject", out, err)
 }
 

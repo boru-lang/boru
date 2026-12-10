@@ -241,38 +241,15 @@ func TestMerge519BehaveReturnsSeesOnlyConcreteCheckCalls(t *testing.T) {
 }
 
 // TestTypeReturnsFnsGuardShortWindow pins NUR332's guard on the type
-// words' ReturnsFns, as lang/go/native's TestNativeReturnsFnsGuardShortWindow
-// does for the language layer's: `as` and `behave` stranded with too few
+// words' ReturnsFns, as TestArrayReturnsFnsGuardShortWindow does for the
+// array words' and lang/go/native's TestNativeReturnsFnsGuardShortWindow
+// for the language layer's: `as` and `behave` stranded with too few
 // operands panicked the check pass. The check pass no longer hands a short
 // window to a ReturnsFn; each also refuses to index one: as answers the
 // dynamic Any, behave nothing.
 func TestTypeReturnsFnsGuardShortWindow(t *testing.T) {
-	r := opsReg(t)
-	for _, c := range []struct {
-		name string
-		fn   func([]core.Value, *core.Registry) []core.Value
-		full int
-		want int
-	}{
+	guardsShortWindow(t, opsReg(t), []shortWindow{
 		{"as", asReturns, 2, 1},
 		{"behave", behaveReturns, 2, 0},
-	} {
-		for n := 0; n < c.full; n++ {
-			args := make([]core.Value, n)
-			for i := range args {
-				args[i] = core.NewInteger(1)
-			}
-			func() {
-				defer func() {
-					if rec := recover(); rec != nil {
-						t.Errorf("%s over %d operand(s) panicked: %v", c.name, n, rec)
-					}
-				}()
-				out := c.fn(args, r)
-				if len(out) != c.want || (c.want == 1 && (!core.IsDynamic(&out[0]) || !out[0].Parent().Equal(core.TAny))) {
-					t.Errorf("%s over %d operand(s) = %#v, want %d dynamic Any", c.name, n, out, c.want)
-				}
-			}()
-		}
-	}
+	})
 }

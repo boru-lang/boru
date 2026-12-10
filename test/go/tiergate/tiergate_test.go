@@ -75,7 +75,7 @@ type tier struct {
 var tiers = []tier{
 	{"tier0", true, `greet "world"`},
 	{"tier1", true, `if true [greet "world"] ["no"]`},
-	{"tier2", true, `unpack [w] {w: "ld"}  if (all [((2 add 3) lt 6) ("b" gt "a") ((sort [3 1 2]) deq [1 2 3]) (false not/v apply) ((make Integer "5") eq 5) (5 is Integer) ((canon [1 2]) eq "[1 2]") ((node (append 3 (flex [1 2]))) deq [1 2 3]) ((xml-text <p>ld</p>) eq w) ((({a:1} set "b" 2) get "b") eq 2) ({a:1} has "a") (({a:1} getr "a") eq 1) (({a:1 b:2} del "a") deq {b:2})]) [greet (convert String (convert Bytes ("wor" add w)))] ["no"]`},
+	{"tier2", true, `unpack [w] {w: "ld"}  if (all [((2 add 3) lt 6) ("b" gt "a") ((sort [3 1 2]) deq [1 2 3]) (false not/v apply) ((make Integer "5") eq 5) (5 is Integer) ((canon [1 2]) eq "[1 2]") ((node (append 3 (flex [1 2]))) deq [1 2 3]) ((xml-text <p>ld</p>) eq w) ((({a:1} set "b" 2) get "b") eq 2) ({a:1} has "a") (({a:1} getr "a") eq 1) (({a:1 b:2} del "a") deq {b:2}) ((fold [add] [1 2 3] 0) eq 6) ((each [mul 2] (iota 3)) deq [0 2 4]) ((reverse (range 1 4)) deq [3 2 1]) ((keys {a:1 b:2}) deq ["a" "b"])]) [greet (convert String (convert Bytes ("wor" add w)))] ["no"]`},
 	{"withcontent", false, `if true [greet "world"] ["no"]`},
 }
 

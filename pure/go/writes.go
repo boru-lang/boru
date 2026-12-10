@@ -5,9 +5,9 @@ package pure
 // conform, and a nested container written into it is tagged in its turn
 // (AdoptTyped). Check mode reports the type_error a write the runtime will
 // refuse raises (CheckTypedWrite), and the weak_value_error a weak
-// container declines (WeakValueMirror). The flex and storage words here
-// share them with lang's setpath, push, unshift and insert-at, which reach
-// them by name.
+// container declines (WeakValueMirror). The flex and storage words and the
+// array module's insert-at here share them with lang's setpath, push and
+// unshift, which reach them by name.
 
 import (
 	"fmt"

@@ -24,6 +24,14 @@
 //     registry is marked ready, gives the six words their arithmetic
 //     within a type: String and Atom, Bytes, two Microns of one kind
 //     field by field, and Boolean's, which is a defined error;
+//   - [InstallArray]: iota and range, lists of integers; take, shed and
+//     reverse; and the words that run a code body over a list — each,
+//     which maps it over the elements, for-each, which runs it on each
+//     for its effects, fold and scan, which reduce the elements with an
+//     accumulator and answer the last or every one, outer, which applies
+//     it to every pair drawn from two lists, and inner, the generalised
+//     inner product. each, for-each, fold and scan take a Map too, and
+//     keep its shape;
 //   - [InstallBoolean]: not, and, or, otherwise, xor, any and all;
 //   - [InstallBytes]: convert between Bytes and a String (its UTF-8) or a
 //     List of byte values, slice and add over Bytes, and the binary
@@ -56,6 +64,8 @@
 //     A Micron is built by its kind's constructor, which basic's content
 //     package installs: on a registry without it, make refuses a Micron
 //     kind as a target it cannot build;
+//   - [InstallMap]: keys and vals, a Map's keys and its values as lists,
+//     in insertion order;
 //   - [InstallSort]: sort, which orders a List, or a Map by its values, in
 //     the values' natural order;
 //   - [InstallStorage]: get, which reads a key, an index or a field and
@@ -97,13 +107,14 @@
 // teaches the kernel's Go bridge the type: core.FromNative makes a []byte
 // a Bytes value, and core.ToNative a Bytes value a []byte, each a copy.
 //
-// [SortOrder] is the order sort sorts by, and the whole language's grade
+// [SortOrder] is the order sort sorts by, and the array module's grade
 // and sortby order by it too; [RetainElem] keeps a list's or a map's
 // element type on a container built from it. [AdoptTyped],
 // [CheckTypedWrite], [WeakValueMirror], [FlexListShapeWrite] and
 // [FlexGrowReturns] are the write rules of a typed or weak container, at
-// run time and in the check pass, which the flex and storage words share
-// with the whole language's setpath, push, unshift and insert-at.
+// run time and in the check pass, which the flex and storage words and
+// the array module's insert-at share with the whole language's setpath,
+// push and unshift.
 // [ReTagContainer] and [TypedMergeOperand] give a container rebuilt from
 // a typed operand that operand's element type, [TypedListResidual] and
 // [TypedMapResidual] keep it on a copy's check-mode result, and
@@ -112,13 +123,22 @@
 // [CopyRefusal] refuses a value that flex, node, append, set, push or
 // unshift cannot copy: one nested past the depth bound with
 // evaluation_limit, as every word that walks one refuses it.
+// [ArrayModuleNatives] are the specialised array words — shape, reshape,
+// where, grade and the rest — which no set installs: a host registers
+// them into a module's own registry, as the whole language's
+// boru:array-util does. [AnalyseMultiRunBody] is the check pass's model
+// of a body a word runs any number of times, as each's is;
+// [RunQuotationBody] runs a quotation body over the values it is given,
+// as the map forms run theirs; and [WordErr] names the word a body failed
+// in, and passes a value past the depth bound's refusal up as it is.
 //
 // The package is filled by slices: so far the Boolean, comparison,
 // arithmetic and bytes words, raise and the Error fields, sort, unify, the
 // function-value words, make, the structural unpack, the type words,
-// inspect and canon, the flex and XML words, and the storage and
-// accessor words. The other words that compute — strings, lists, maps
-// and the other sorts — are in the whole language,
+// inspect and canon, the flex and XML words, the storage and accessor
+// words, and the array and map words. The other words that compute —
+// strings, the other list and map words, and the other sorts — are in
+// the whole language,
 // github.com/boru-lang/boru/lang/go, until their slices move them here.
 // The whole language installs these sets among its own; it adds the
 // storage and accessor words' rows for a Micron, whose properties are its

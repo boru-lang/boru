@@ -13,10 +13,10 @@ import core "github.com/boru-lang/boru/core/go"
 // language.
 func Register(r *core.Registry) error {
 	for _, install := range []func(*core.Registry) error{
-		InstallAccessor, InstallArithmetic, InstallBoolean, InstallBytes,
-		InstallComparison, InstallError, InstallFlex, InstallInspect,
-		InstallMake, InstallSort, InstallStorage, InstallTypes, InstallUnify,
-		InstallUnpack, InstallValof, InstallXml,
+		InstallAccessor, InstallArithmetic, InstallArray, InstallBoolean,
+		InstallBytes, InstallComparison, InstallError, InstallFlex,
+		InstallInspect, InstallMake, InstallMap, InstallSort, InstallStorage,
+		InstallTypes, InstallUnify, InstallUnpack, InstallValof, InstallXml,
 	} {
 		if err := install(r); err != nil {
 			return err
@@ -58,6 +58,21 @@ func InstallArithmetic(r *core.Registry) error {
 		r.AddFinisher("pure/scalar-op-defaults", finishScalarOpDefaults)
 		return nil
 	})
+}
+
+// InstallArray installs the array words: iota and range (lists of
+// integers); take, shed and reverse (a list's first n elements, the rest,
+// and its elements in reverse order); and the words that run a code body
+// over a list — each (a body mapped over its elements), for-each (a body
+// run on each for its effects), fold and scan (the elements reduced with an
+// accumulator, and every accumulator along the way), outer (a body applied
+// to every pair drawn from two lists) and inner (the generalised inner
+// product). each, for-each, fold and scan take a Map too, and keep its
+// shape (map_iter.go). The specialised array words — shape, reshape,
+// where, grade and the rest — are not here: ArrayModuleNatives holds them,
+// for a host to register into a module's own registry.
+func InstallArray(r *core.Registry) error {
+	return installNatives(r, "pure/array", arrayNatives)
 }
 
 // InstallBytes installs the bytes words: convert between Bytes and String
@@ -127,6 +142,13 @@ func InstallInspect(r *core.Registry) error {
 // back — with an options map where the target takes one.
 func InstallMake(r *core.Registry) error {
 	return installNatives(r, "pure/make", makeNatives)
+}
+
+// InstallMap installs the map projections: keys and vals, a Map's keys
+// and its values as lists, in insertion order. The map forms of each,
+// for-each, fold and scan are the array set's.
+func InstallMap(r *core.Registry) error {
+	return installNatives(r, "pure/map", mapNatives)
 }
 
 // InstallSort installs sort: a List or a Map put in ascending order (a Map

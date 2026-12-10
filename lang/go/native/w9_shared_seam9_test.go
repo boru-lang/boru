@@ -1,6 +1,7 @@
 package native
 
 import (
+	"strings"
 	"testing"
 
 	parser "github.com/boru-lang/boru/parser/go"
@@ -37,32 +38,8 @@ func w9Run(t *testing.T, r *Registry, src string) ([]Value, error) {
 	return e.Run(toks)
 }
 
-// w9Map builds a concrete Map value from alternating string keys and
-// Value payloads.
-func w9Map(pairs ...any) Value {
-	om := NewOrderedMap()
-	for i := 0; i+1 < len(pairs); i += 2 {
-		om.Set(pairs[i].(string), pairs[i+1].(Value))
-	}
-	return NewMap(om)
-}
-
 // w9List wraps elements into a concrete list value.
 func w9List(elems ...Value) Value { return NewList(elems) }
-
-// w9Driven returns a runner for a DIRECT handler call's result: a looping
-// word's handler now exits with its loop's first region (core loop.go), so a
-// test that calls the handler itself steps that region to the loop's results
-// on an engine over r, exactly as the dispatching run would; plain results
-// and errors pass through. Use as `drive(eachMapHandler(args, nil, nil, r))`.
-func w9Driven(r *Registry) func([]Value, error) ([]Value, error) {
-	return func(out []Value, err error) ([]Value, error) {
-		if err != nil || !IsLoopRegion(out) {
-			return out, err
-		}
-		return NewTop(r).Run(out)
-	}
-}
 
 // w9Top runs src and returns the top-of-stack value.
 func w9Top(t *testing.T, src string) Value {
@@ -75,4 +52,16 @@ func w9Top(t *testing.T, src string) Value {
 		t.Fatalf("run %q: empty stack", src)
 	}
 	return out[len(out)-1]
+}
+
+// w9wantErr fails the test unless err is an error whose text contains sub
+// (any error, when sub is empty).
+func w9wantErr(t *testing.T, err error, sub string) {
+	t.Helper()
+	if err == nil {
+		t.Fatalf("expected error containing %q, got nil", sub)
+	}
+	if sub != "" && !strings.Contains(err.Error(), sub) {
+		t.Fatalf("error %q does not contain %q", err.Error(), sub)
+	}
 }

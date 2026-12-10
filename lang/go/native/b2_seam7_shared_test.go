@@ -37,3 +37,26 @@ func b2Run(r *Registry, src string) ([]Value, error) {
 	e.SetSource(src)
 	return e.Run(toks)
 }
+
+// b2Lambda runs src, which must answer one lambda, and returns it.
+func b2Lambda(t *testing.T, r *Registry, src string) Value {
+	t.Helper()
+	out, err := b2Run(r, src)
+	if err != nil || len(out) != 1 || !out[0].Parent().ConformsTo(TFunction) {
+		t.Fatalf("expected a lambda from %q, got %v / %v", src, out, err)
+	}
+	return out[0]
+}
+
+// mapVal is the map of one key and its value.
+func mapVal(k string, v Value) Value {
+	om := NewOrderedMap()
+	om.Set(k, v)
+	return NewMap(om)
+}
+
+// mustI is v's integer, or 0 when v is not one.
+func mustI(v Value) int64 {
+	n, _ := AsInteger(v)
+	return n
+}

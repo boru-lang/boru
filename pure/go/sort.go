@@ -105,13 +105,14 @@ func sortMapHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, 
 }
 
 // SortOrder is the order of one sort's elements — this set's `sort`, and
-// the language's `grade` and `sortby`: the kernel's order (core.CompareValues), and their print where
-// the kernel has none for a pair, so the sort stays total. A pair nested
-// past MaxValueDepth has neither: the order refuses it, and every value
-// past the bound prints as the one marker, so ordering by print would make
-// up an order the program never had (NUR535). The sort is refused instead:
-// the first refusal is kept, every comparison after it answers at once,
-// and the word answers the refusal, `evaluation_limit`.
+// the array module's `grade` and `sortby`: the kernel's order
+// (core.CompareValues), and their print where the kernel has none for a
+// pair, so the sort stays total. A pair nested past MaxValueDepth has
+// neither: the order refuses it, and every value past the bound prints as
+// the one marker, so ordering by print would make up an order the program
+// never had (NUR535). The sort is refused instead: the first refusal is
+// kept, every comparison after it answers at once, and the word answers
+// the refusal, `evaluation_limit`.
 //
 // The zero value is one sort's order: Less is its comparison (for
 // sort.SliceStable), and Err the refusal it met, once the sort is over.
