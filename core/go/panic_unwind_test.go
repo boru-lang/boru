@@ -3,6 +3,10 @@ package core
 import (
 	"errors"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
 	"strings"
 	"testing"
 )
@@ -10,8 +14,8 @@ import (
 // The panic path unwinds as the error path does (library manners,
 // design/CLI-BASE-LAYER.0.md §6.5): a panic in a word's handler leaves the
 // fn frames and loops it interrupted open on the tape, and every engine the
-// panic passes through tears its own down before passing it on; the top
-// engine contains it as an internal_error. Before, a session that survived
+// panic passes through tears its own down and lets it go on, raising none
+// of its own; the top engine contains it as an internal_error. Before, a session that survived
 // the panic kept the function's parameter bound, and a context layer for
 // each driven loop and literal the panic struck in. These are the panic
 // twins of the error path's pins (TestRunErrorUnwindsLiveFrame,
@@ -178,10 +182,89 @@ func TestPanicPopsTheContextLayersItLeftOpen(t *testing.T) {
 
 // TestUnwindAfterPanicLetsAFaultGo: the teardown runs on a tape the panic
 // may have left mid-edit; a fault in the teardown itself is let go, so the
-// panic being carried on is the one reported.
+// panic in flight is the one reported.
 func TestUnwindAfterPanicLetsAFaultGo(t *testing.T) {
 	r := covRegistry(t, nil)
 	e := New(r)
 	e.Tape = nil // a teardown that cannot read the tape faults
 	e.unwindAfterPanic()
+}
+
+// TestTeardownFaultLetsThePanicGoOn: the same in a run, with the panic in
+// flight. The engine's teardown faults on the tape the panic left it, lets
+// that go, and does not stop the panic: it reaches the caller as it was
+// raised.
+func TestTeardownFaultLetsThePanicGoOn(t *testing.T) {
+	r := covRegistry(t, func(r *Registry) {
+		r.RegisterNativeFunc(NativeFunc{
+			Name: "cbreak",
+			Signatures: []Signature{{
+				Impl: Go(func(_ []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
+					// The engine running the word is left without its tape,
+					// as a panic in the middle of a tape edit may leave it.
+					reg.debugEngines[len(reg.debugEngines)-1].Tape = nil
+					panic("cbreak boom")
+				}),
+				Returns: []*Type{}, BarrierPos: -1,
+			}},
+		})
+	})
+	rec := func() (rec any) {
+		defer func() { rec = recover() }()
+		_, _ = New(r).Run([]Value{NewWord("cbreak")})
+		return nil
+	}()
+	if rec != "cbreak boom" {
+		t.Fatalf("want the panic in flight to go on as it was raised, got %v", rec)
+	}
+}
+
+// TestKernelRaisesNoPanic: the kernel never panics deliberately (ADR-005).
+// No non-test source in the package calls the builtin panic, not even to
+// pass on one it recovered: a panic that reaches an engine is a host word's
+// bug, and each engine tears down and lets it go on (run). The scan is
+// shown to find such a call first, so a clean answer means the sources
+// hold none.
+func TestKernelRaisesNoPanic(t *testing.T) {
+	fset := token.NewFileSet()
+	sample, err := parser.ParseFile(fset, "sample.go",
+		"package p\nfunc f() { defer func() { if rec := recover(); rec != nil { panic(rec) } }() }\n",
+		parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatalf("parse the sample: %v", err)
+	}
+	if got := panicCalls(fset, sample); len(got) != 1 {
+		t.Fatalf("the scan found %d calls of panic in the sample, want 1", len(got))
+	}
+	entries, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatalf("read the package directory: %v", err)
+	}
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(fset, name, nil, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatalf("parse %s: %v", name, err)
+		}
+		for _, at := range panicCalls(fset, file) {
+			t.Errorf("%s: a call of panic; return an error instead (ADR-005)", at)
+		}
+	}
+}
+
+// panicCalls answers where file calls the builtin panic.
+func panicCalls(fset *token.FileSet, file *ast.File) []string {
+	var at []string
+	ast.Inspect(file, func(n ast.Node) bool {
+		if call, ok := n.(*ast.CallExpr); ok {
+			if id, ok := call.Fun.(*ast.Ident); ok && id.Name == "panic" {
+				at = append(at, fset.Position(call.Pos()).String())
+			}
+		}
+		return true
+	})
+	return at
 }

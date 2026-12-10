@@ -433,10 +433,13 @@ func (e *Engine) faultReturn(err error) error {
 }
 
 // unwindAfterPanic is faultReturn's teardown for a panic: the loops and
-// fn frames the panic left open on this tape. The panic may have struck
-// in the middle of a tape edit, so a fault in the teardown itself is let
-// go — the panic being carried on is the one to report — and the teardown
-// does as much as the tape allows.
+// fn frames the panic left open on this tape. It runs while the panic is
+// in flight. The panic may have struck in the middle of a tape edit, so a
+// fault in the teardown itself is let go — the panic in flight is the one
+// to report — and the teardown does as much as the tape allows. The
+// recover below stops only that fault: a recover answers only a panic
+// that called its deferred function itself, and the panic in flight
+// called the run's teardown, not this one.
 func (e *Engine) unwindAfterPanic() {
 	defer func() { _ = recover() }()
 	e.unwindLiveLoops(e.Pointer, e.Tape.Len())
@@ -1359,10 +1362,12 @@ func (e *Engine) run(ctx context.Context, prefix, input []Value) (result []Value
 	// Last-resort panic guard at the top-level engine boundary. A bug in
 	// any handler or in the step loop should surface to the user as a
 	// clean boru error, never as a goroutine stack trace. Only the
-	// outermost (NewTop) engine recovers; a sub-engine tears down what the
-	// panic left open on its own tape and passes the panic on (the guard
-	// before the step loop), so it reaches here with every engine between
-	// unwound. Errors returned normally are untouched.
+	// outermost (NewTop) engine recovers. Every engine the panic passed
+	// through, this one among them, tore down what the panic left open on
+	// its own tape and let it go on (the teardown before the step loop,
+	// which does not recover), so it reaches here with every engine between
+	// unwound.
+	// Errors returned normally are untouched.
 	if e.IsTop {
 		defer func() {
 			if rec := recover(); rec != nil {
@@ -1463,12 +1468,6 @@ func (e *Engine) run(ctx context.Context, prefix, input []Value) (result []Value
 	}
 	e.InertPrefix = 0
 
-	// stepLimit is always set by the constructors (New / NewTop); the
-	// defensive check that used to substitute a default if the field
-	// was zero was load-bearing for callers that built Engine{}
-	// directly, but no longer — the constructors are the only entry.
-	limit := e.stepLimit
-	completed := false
 	// This run's budget scope: the loop meters stepsTaken against the
 	// scope's base, which a driven loop's iteration moves (loop.go).
 	prevBase := e.budgetBase
@@ -1483,12 +1482,35 @@ func (e *Engine) run(ctx context.Context, prefix, input []Value) (result []Value
 	// Left open, a session that survived the panic kept the function's
 	// parameter bound, and the dead iteration's context layer under every
 	// later run.
+	//
+	// The teardown runs from a deferred call that does not recover, so
+	// nothing here stops the panic or raises one: the panic goes on as it
+	// was raised, and only the top engine's guard (above) answers it. The
+	// steps are a call of their own so that a flag can tell a return from
+	// a panic: it is set when they return, with a result or with an error
+	// (the error path tears down for itself), and is still clear while a
+	// panic passes.
+	returned := false
 	defer func() {
-		if rec := recover(); rec != nil {
+		if !returned {
 			e.unwindAfterPanic()
-			panic(rec)
 		}
 	}()
+	result, runErr = e.runSteps()
+	returned = true
+	return result, runErr
+}
+
+// runSteps is a run's step loop over the program run loaded on the tape,
+// then the drain of what it leaves: the residual, or the error the program
+// ended with.
+func (e *Engine) runSteps() ([]Value, error) {
+	// stepLimit is always set by the constructors (New / NewTop); the
+	// defensive check that used to substitute a default if the field
+	// was zero was load-bearing for callers that built Engine{}
+	// directly, but no longer — the constructors are the only entry.
+	limit := e.stepLimit
+	completed := false
 	for step := 0; e.scopeLeft(limit); step++ {
 		if !e.tick() {
 			break
