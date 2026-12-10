@@ -85,14 +85,16 @@ func TestCallbackSignatureRefusesPastBound(t *testing.T) {
 	k1 := val(`fn [[p:Deep] [Any] [false] [p:Any] [Any] [true]]`)
 	k2 := val(`fn [[a:Deep b:Any] [Any] [false] [a:Any b:Any] [Any] [true]]`)
 	m, l := val(`{a:1 b:2}`), val(`[1]`)
-	// The map forms are pure's (pure/go/map_iter.go): each is called through
-	// the handler its signature holds, as the engine calls it.
+	// filter and the map forms are pure's (pure/go/filter.go, map_iter.go):
+	// each is called through the handler its signature holds, as the engine
+	// calls it.
+	filter := goHandler(t, r, "filter", TFunction, TAny)
 	each := goHandler(t, r, "each", TFunction, TMap)
 	forEach := goHandler(t, r, "for-each", TFunction, TMap)
 	fold := goHandler(t, r, "fold", TFunction, TMap, TAny)
 	scan := goHandler(t, r, "scan", TFunction, TMap)
 	for word, call := range map[string]func() ([]Value, error){
-		"filter":   func() ([]Value, error) { return filterHandler([]Value{k1, l}, nil, nil, r) },
+		"filter":   func() ([]Value, error) { return filter([]Value{k1, l}, nil, nil, r) },
 		"each":     func() ([]Value, error) { return each([]Value{k1, m}, nil, nil, r) },
 		"for-each": func() ([]Value, error) { return forEach([]Value{k1, m}, nil, nil, r) },
 		"fold":     func() ([]Value, error) { return fold([]Value{k2, m, NewInteger(0)}, nil, nil, r) },

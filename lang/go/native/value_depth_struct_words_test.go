@@ -16,7 +16,10 @@ import (
 )
 
 // Each StructUtil word answers for an argument at the bound and refuses
-// one a level past it, in each position it converts.
+// one a level past it, in each position it converts. flatten, filter and
+// join are no longer among them: they are pure's, words over values whose
+// own walks refuse such an argument (pure/go/list_test.go,
+// filter_test.go).
 func TestStructWordsConvertDepth(t *testing.T) {
 	r := seam5Reg(t)
 	at, past := depthList(core.MaxValueDepth), depthList(core.MaxValueDepth+1)
@@ -33,9 +36,6 @@ func TestStructWordsConvertDepth(t *testing.T) {
 	}{
 		{"pad", func(d Value) ([]Value, error) { return padDefaultHandler([]Value{d}, nil, nil, r) }},
 		{"pad width", func(d Value) ([]Value, error) { return padWidthHandler([]Value{NewInteger(2), d}, nil, nil, r) }},
-		{"flatten", func(d Value) ([]Value, error) { return flattenDefaultHandler([]Value{d}, nil, nil, r) }},
-		{"flatten depth", func(d Value) ([]Value, error) { return flattenDepthHandler([]Value{NewInteger(1), d}, nil, nil, r) }},
-		{"filter", func(d Value) ([]Value, error) { return filterHandler([]Value{cb, NewList([]Value{d})}, nil, nil, r) }},
 		{"merge first", func(d Value) ([]Value, error) { return mergeHandler([]Value{d, small}, nil, nil, r) }},
 		{"merge second", func(d Value) ([]Value, error) { return mergeHandler([]Value{small, d}, nil, nil, r) }},
 		{"validate spec", func(d Value) ([]Value, error) { return validateHandler([]Value{d, d}, nil, nil, r) }},
@@ -46,8 +46,6 @@ func TestStructWordsConvertDepth(t *testing.T) {
 		{"selector query", func(d Value) ([]Value, error) { return selectorHandler([]Value{d, small}, nil, nil, r) }},
 		{"selector children", func(d Value) ([]Value, error) { return selectorHandler([]Value{small, d}, nil, nil, r) }},
 		{"items", func(d Value) ([]Value, error) { return itemsHandler([]Value{d}, nil, nil, r) }},
-		{"join", func(d Value) ([]Value, error) { return joinDefaultHandler([]Value{d}, nil, nil, r) }},
-		{"join sep", func(d Value) ([]Value, error) { return joinSepHandler([]Value{NewString(","), d}, nil, nil, r) }},
 		{"walk", func(d Value) ([]Value, error) { return walkHandler([]Value{d}, nil, nil, r) }},
 		{"walk before", func(d Value) ([]Value, error) { return walkBeforeHandler([]Value{cb, d}, nil, nil, r) }},
 		{"walk before after", func(d Value) ([]Value, error) {
@@ -69,7 +67,7 @@ func TestStructWordsConvertDepth(t *testing.T) {
 		}
 	}
 	// A few answer at the bound (the rest run the same conversion).
-	for _, name := range []string{"pad", "flatten", "items", "jsonify", "walk"} {
+	for _, name := range []string{"pad", "items", "jsonify", "walk"} {
 		for _, w := range words {
 			if w.name != name {
 				continue

@@ -83,29 +83,6 @@ func w9SetFileOps(t *testing.T, r *Registry, ops capabilities.FileOps) {
 	}
 }
 
-func TestW9CaptureAtomReferentAlreadyBound(t *testing.T) {
-	r := seam5Reg(t)
-	// An atom that already carries a referent short-circuits: a binding of
-	// its name made since does not replace it.
-	atom := NewAtom("x")
-	five := NewInteger(5)
-	SetAtomReferent(&atom, &five)
-	r.Defs.Push("x", NewInteger(9))
-	captureAtomReferent(&atom, r)
-	if ref, has := AtomReferent(atom); !has || ref.String() != "5" {
-		t.Fatalf("captureAtomReferent must preserve existing referent, got %v (%v)", ref, has)
-	}
-}
-
-func TestW9ReachHandlerBadKeyList(t *testing.T) {
-	r := seam5Reg(t)
-	// args[1] a type literal (not a concrete list) → RequireConcreteList
-	// error propagates (477.16,479.3).
-	if _, err := reachHandler([]Value{NewInteger(1), NewTypeLiteral(TList)}, nil, nil, r); err == nil {
-		t.Fatalf("reachHandler: expected key-list error")
-	}
-}
-
 func TestW9FolderHandlersWrongPathType(t *testing.T) {
 	r := seam5Reg(t)
 	// folderHandler: non-Pathon path (554.24,556.3).

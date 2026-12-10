@@ -9,7 +9,7 @@ import (
 // The LoopDriver implementations of the collection words — each, for-each,
 // fold, scan, outer, inner, eachrank and foldaxis, and the map forms of
 // each / for-each / fold / scan over a quotation body. (filter's quotation
-// form has its driver beside filter, in lang: filter_driver.go.)
+// form has its driver beside filter, in filter.go.)
 // A handler builds the driver that holds the construct's Go state (the
 // data, the accumulator, the results assembled so far) and exits through
 // StartLoop, which splices the first iteration as a sealed region on the

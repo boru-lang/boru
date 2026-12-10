@@ -229,6 +229,7 @@ var unflaggedPins = map[string]int{
 	"generics-fn.tsv":     1,
 	"generics.tsv":        3,
 	"higher-order.tsv":    4,
+	"list-words.tsv":      1, // 0 -> 1 (2026-12-10, slice 11 of pure): `stack` refuses a count deeper than the stack it is given, read as the whole Integer (4294967297, not the 1 a 32-bit int would wrap it to), at run time — a fact of the count's value and the stack's depth
 	"macro.tsv":           1,
 	"micron.tsv":          0,
 	// module-array.tsv: 0 → 6, all six from NUR030's fix. `group`'s keys

@@ -625,8 +625,8 @@ drivers that run a body one element at a time on the engine's tape
 (`pure/go/loop_drivers.go`). The specialised array words — `shape`,
 `reshape`, `where`, `grade` and the rest — came as a table, not a set:
 `boru:array-util` registers them into its own registry, as before
-(`ArrayModuleNatives`). `filter`'s driver stays `lang`'s until `filter`
-moves with the list words (`lang/go/native/filter_driver.go`). `lang`
+(`ArrayModuleNatives`). `filter`'s driver stayed `lang`'s until `filter`
+moved with the list words, in slice 11. `lang`
 aliases the four names its other words share with the moved ones —
 `boru:array-util`'s table, the check model of a body `boru:rand` runs
 many times, the quotation body `walk` runs at each node, and `wordErr`,
@@ -664,6 +664,62 @@ starts in 4.7–5.4 ms in the same interleaved runs (tier 1 4.0–4.8 ms; an
 empty Go program 1.5–1.7 ms — the machine ran slower than for slice 9's
 numbers); the median of 16 paired rounds puts slice 10 0.08 ms behind
 slice 9. The tier stays inside §3.8's 8 ms.
+
+Done for `pure`, slice 11. The list half of `Natives` is pure's
+nineteenth, twentieth and twenty-first sets: `InstallList` (`pure/list`:
+`slice`, `stack`, `size`, `flatten`, `filter`, `join`, and `push`,
+`pop`, `unshift` and `shift`; `pure/go/list.go`, `listops.go` and
+`filter.go`, from the `Natives` table and its files, `filter`'s driver
+among them), `InstallQuote` (`pure/quote`: `quote`, `codequote`, `reach`
+and `word`; `pure/go/quote.go`) and `InstallWalk` (`pure/walk`: `walk`;
+`pure/go/walk.go`, from `walk_core.go`); `istype` joined the type set.
+`lang`'s `Natives` now holds only the SDK entity words (`list`,
+`create`, `load`, `update`, `remove`), which go to `praxis/sdk`. Four of
+the five words that reached `voxgig/struct` through a round trip to Go
+data are rewritten on values — `slice` over a list, `flatten`, `join`
+and `filter`'s Function form; `pad` goes with the string words — and the
+round trip had changed what they answer. `flatten` and `filter` gave an
+atom, an XML value, a reach and an Emailon back as strings, a class
+instance as a plain map, a Float `1.0` as the Integer `1`, an Integer
+past 2^53 rounded, `none` as the type literal `None`, and a map with its
+keys sorted; they keep each element as it is now. `join` merged a
+one-byte separator's runs with a regular expression that skipped every
+other run (`join "x" ["axxbxxc"]` answered `'axbxxc'`) and wrote `${2}`
+into the text for `$`; it merges every run.
+`slice 0 9223372036854775807 [1 2 3]` overflowed a float and answered
+`[]`, and on a 32-bit platform `stack` narrowed its count before testing
+it, so `1 4294967297 stack` collected one value; each tests the Integer
+as it is. `flatten`'s refusals carry a code (`flatten_error`) where they
+were plain Go errors. `lang/spec/list-words.tsv` pins each answer that
+changed, and the row of `fold-map-filter.tsv` that pinned a filtered
+class instance as a plain map now pins the instance. The open defect the
+file noted beside it is gone with the round trip: `each` with an `Item`
+lambda over `filter`'s answer took none of the plain maps, so `fold`
+failed, and a row now pins the composition's total. One real program
+depended on them: the knowledge graph's records keep the field order the
+program builds them in, where `flatten` sorted it (`kg/out/graph.json`),
+and a rule's confidence is `1.0` in `kg/out/graph.sql`, where it was
+`1`; and since a bundle now holds the `none` its source wrote, which
+JSON reads back as `None`, the round-trip test compares the bundle it
+reads from its file with `deq`, as it compares the in-memory one. `lang`
+aliases the two names its encoders share with `walk` — `emit` and
+`write` run on walk's view of a value (`ChildrenOf`, `WalkEntry`) — and
+drops the seven the move left without a caller, four of them core
+names it re-exported. pure's spec test now runs `list-words.tsv`,
+`codequote.tsv`, `edge-quote-2.tsv`, `corpus-core.tsv`,
+`corpus-structures.tsv`, `bytecode-combinations.tsv`,
+`edge-dispatch-3.tsv`, `edge-errors-2.tsv` and `edge-forward-2.tsv` too:
+2,544 rows on pure alone, against 2,077. The tier-2 program asks `size`,
+`flatten`, `join`, `filter`, `push`, `walk`, `quote` and `istype` as
+well: static, 12,299,003 bytes (8,462,496 stripped), 114,688 more
+stripped than slice 10's. It is 2,409,474 bytes larger than tier 1 — 2.3
+MB of the 3 MB (3 × 2^20 bytes) §3.8 allows — which leaves 0.7 MB for
+the macros, help and describe, the module mechanism and the util
+modules. On the same trivial program it starts in 4.0–4.6 ms, where
+slice 10's tier-2 binary starts in 4.0–4.4 ms in the same interleaved
+runs (tier 1 3.3–3.8 ms; an empty Go program 1.2–1.4 ms); the median of
+16 paired rounds puts slice 11 0.08 ms behind slice 10. The tier stays
+inside §3.8's 8 ms.
 
 Three things stand in the way, all inside `lang/go/native`:
 

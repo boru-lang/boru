@@ -8,9 +8,9 @@ import (
 	core "github.com/boru-lang/boru/core/go"
 )
 
-// A word that deep-copies a value — flex, node, append, set, and lang's push
-// and unshift — refuses a value nested past the depth bound as every word
-// that walks one does: evaluation_limit, naming the word
+// A word that deep-copies a value — flex, node, append, set, push and
+// unshift (listops_test.go) — refuses a value nested past the depth bound as
+// every word that walks one does: evaluation_limit, naming the word
 // (lang/spec/edge-containers-2.tsv). Any other failure of the copy keeps the
 // word's own code.
 

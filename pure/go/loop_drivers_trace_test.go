@@ -15,8 +15,10 @@ import (
 // pinned; the empty-operand walks (inner's 2D form over an empty operand,
 // eachrank over an empty sub-list at either end, foldaxis's empty body
 // result) run beside them, each paired with the passing form it diverges
-// from. filter's driver is lang's, and so is its trace test, beside the
-// map forms' lambda arms: a lambda is lang's sugar.
+// from. filter's quotation form is a driven loop too, and a body that fails
+// names the element it failed on. The map forms' lambda arms are tested in
+// lang (lang/go/native/loop_drivers_trace_test.go): a lambda is lang's
+// sugar.
 
 // traceLoop runs src under RunTrace on arrayReg, returning the canonical
 // result, the trace text and the run error.
@@ -49,6 +51,7 @@ func TestLoopDriverTraceNotes(t *testing.T) {
 		{`eachrank 0 [mul 2] [[1 2] [3 4]]`, `[[2 4] [6 8]]`, []string{"loop eachrank cell 1", "eachrank cell 4"}},
 		{`foldaxis 0 [add] [[1 2] [3 4]]`, `[4 6]`, []string{"loop foldaxis lane 1/2 step 1", "foldaxis lane 2/2 step 1"}},
 		{`each [mul 2] {a:1 b:2}`, `{a:2 b:4}`, []string{"loop each 1/2", "each 2/2"}},
+		{`filter [0 gt] [1 -2 3]`, `[1 3]`, []string{"loop filter 1/3", "filter 3/3"}},
 	}
 	for _, c := range cases {
 		got, out, err := traceLoop(t, c.src)
@@ -63,6 +66,14 @@ func TestLoopDriverTraceNotes(t *testing.T) {
 				t.Errorf("%q: trace lacks %q:\n%s", c.src, n, out)
 			}
 		}
+	}
+}
+
+// filter's body that fails is refused under the word's name, beside the
+// passing form (TestLoopDriverTraceNotes).
+func TestFilterTraceBodyFails(t *testing.T) {
+	if _, _, err := traceLoop(t, `filter [zzz_undef_word_xyz] [1 2]`); err == nil || !strings.Contains(err.Error(), "filter") {
+		t.Errorf("filter over a failing body: want an error naming filter, got %v", err)
 	}
 }
 

@@ -16,7 +16,7 @@ import (
 
 // typeNatives covers the type-system words: refine, pathof, enum,
 // typeof, is, teq, tpartial, guard, base, tor, tand, tany, tall,
-// convert. New type ops follow the `t`-prefix convention — see
+// convert and istype. New type ops follow the `t`-prefix convention — see
 // design/legacy/TYPE-OPERATIONS.8.ignore.
 //
 // `Resource` and `Entity` (the builtin object types) are NOT installed
@@ -356,6 +356,25 @@ var typeNatives = []core.NativeFunc{
 			},
 		},
 	},
+	{
+		Name: "istype",
+
+		Signatures: []core.Signature{
+			{Args: []*core.Type{core.TAny}, Impl: core.Go(istypeHandler), Returns: []*core.Type{core.TBoolean}, BarrierPos: -1},
+		},
+	},
+}
+
+// ---- istype ----
+
+// istypeHandler reports whether the input is a type literal, or an Options
+// or Node value holding a type leaf.
+func istypeHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
+	isType, err := core.IsTypeValueStrict(args[0])
+	if err != nil {
+		return nil, err
+	}
+	return []core.Value{core.NewBoolean(isType)}, nil
 }
 
 // ---- table ----

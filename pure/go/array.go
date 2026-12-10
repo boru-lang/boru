@@ -25,7 +25,7 @@ import (
 //
 // Per ADR-001 (no module export shadows a core word — see ADR.md in
 // the repo root), deep flatten is NOT an array-module word: it is
-// `flatten -1` (a depth on the core flatten word, lang's flatten.go). The
+// `flatten -1` (a depth on the core flatten word, the list set's: list.go). The
 // list-membership lookup IS an array-module word, `indices` (for each
 // needle, its index in the haystack, -1 when absent) — a distinct name,
 // not a shadow of the string word indexof (string-only, lang's
@@ -97,8 +97,8 @@ var allArrayNatives = []core.NativeFunc{
 		// transpose has no core-word counterpart, so it keeps its plain
 		// name (no "arr-" prefix needed). Deep flatten and list indexof,
 		// by contrast, are now overloads of the core flatten/indexof
-		// words rather than separate array words — see lang's flatten.go
-		// and native_string.go.
+		// words rather than separate array words — see flatten in list.go
+		// and lang's native_string.go.
 		Name: "transpose",
 
 		Signatures: []core.Signature{{

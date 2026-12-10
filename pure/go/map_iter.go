@@ -7,7 +7,7 @@ import (
 )
 
 // Map overloads for the higher-order words each / for-each / fold (and the
-// Function form of filter, in lang's filter.go), plus the keys / vals
+// Function form of filter, in filter.go), plus the keys / vals
 // projections.
 //
 // A Map is iterated entry by entry in insertion order. Two body forms, mirrored
@@ -118,7 +118,7 @@ func (mb mapBody) callLambda(reg *core.Registry, args []core.Value) (core.Value,
 
 // RunQuotationBody places `pushed` (deepest first) as resolved inputs, then
 // runs the body tokens on a pooled sub-engine, and returns the residual top
-// of stack. lang's walk runs a hook's quotation body with it too.
+// of stack. walk runs a hook's quotation body with it too (walk.go).
 func RunQuotationBody(reg *core.Registry, tokens []core.Value, pushed []core.Value) (core.Value, bool, error) {
 	// An EMPTY quotation is the IDENTITY on its inputs — the engine would place
 	// them and hand them straight back — so its residual IS `pushed` and there
@@ -144,8 +144,8 @@ func RunQuotationBody(reg *core.Registry, tokens []core.Value, pushed []core.Val
 // refusal of a value past the bound, which goes up as it is: the engine
 // reads a native's error as a boru error only when it is one unwrapped, and
 // the refusal is evaluation_limit, not the word's own failure. The map forms
-// here name the entry a body failed on with it, as lang's filter, walk and
-// query words do.
+// here name the entry a body failed on with it, as filter and walk do, and
+// lang's query words.
 func WordErr(word string, err error) error {
 	if core.IsValueTooDeep(err) {
 		return err
@@ -371,7 +371,7 @@ func valsReturns(args []core.Value, _ *core.Registry) []core.Value {
 
 // mapNatives are the standalone map-projection words. The each / for-each /
 // fold Map overloads live on those words' own signatures (array.go); the
-// filter Function-over-map path lives in lang's filter.go.
+// filter Function-over-map path lives in filter.go.
 var mapNatives = []core.NativeFunc{
 	{
 		Name: "keys",

@@ -1,17 +1,17 @@
 package native
 
 // The language layer's other walkers count their depth (NUR535): the emit
-// encoders and `write`, `xml-text`, the reach write, the generic `walk`,
-// `send`'s and `await`'s tests of a value, and the query builder's clause
-// lists and set operations. (The scalar ops over a Micron's fields,
-// `unify`'s fold test and the array words are pure's, and so are their
-// tests: pure/go/scalar_ops_test.go, unify_test.go, array_depth_test.go.)
-// Before the count each recursed as deep as its input went, and a flex
-// container written into itself has no end: one deep enough ran the Go
-// stack out, which ends the process (`walk` never returned). A walk whose
-// answer is the walk raises the refusal, `evaluation_limit`, counted once,
-// and answers nothing it made from part of the value; a test that answers a
-// yes or a no answers the careful way.
+// encoders and `write`, `xml-text`, the reach write, `send`'s and
+// `await`'s tests of a value, and the query builder's clause lists and set
+// operations. (The scalar ops over a Micron's fields, `unify`'s fold test,
+// the array words and the generic `walk` are pure's, and so are their
+// tests: pure/go/scalar_ops_test.go, unify_test.go, array_depth_test.go,
+// walk_test.go.) Before the count each recursed as deep as its input went,
+// and a flex container written into itself has no end: one deep enough ran
+// the Go stack out, which ends the process. A walk whose answer is the walk
+// raises the refusal, `evaluation_limit`, counted once, and answers nothing
+// it made from part of the value; a test that answers a yes or a no answers
+// the careful way.
 
 import (
 	"os"
@@ -317,7 +317,7 @@ func TestWriteAnyDepth(t *testing.T) {
 	}
 }
 
-// ---- the array words ----
+// ---- the reach write ----
 
 // The reach write goes down its path a level at a key: a path whose last
 // key writes a level past the bound is refused, and one at the bound
@@ -353,79 +353,6 @@ func TestSetpathDepth(t *testing.T) {
 		return err
 	}) {
 		t.Error("a list write past the bound: want the refusal, counted once")
-	}
-}
-
-// ---- walk ----
-
-// walk reads the value to its end before a hook runs: a value nested past
-// the bound, or a flex map that holds itself, is refused and no hook has
-// run (before, the walk never returned; breadth-first, a map that holds
-// itself twice doubles the queue at every level).
-func TestWalkDepth(t *testing.T) {
-	r := seam5Reg(t)
-	seen := NewFlexList(nil)
-	r.Defs.Push("seen", seen)
-	res, err := seam5Run(r, `[x:Any] => [seen append 1]`)
-	if err != nil || len(res) == 0 {
-		t.Fatalf("hook: %v / %v", res, err)
-	}
-	hook := res[len(res)-1]
-	count := func() int { fd, _ := core.AsFlexList(seen); n := len(fd.Elems); fd.Elems = nil; return n }
-
-	twice := func() Value {
-		om := NewOrderedMap()
-		m := NewFlexMap(om)
-		om.Set("a", m)
-		om.Set("b", m)
-		return m
-	}()
-	for _, mode := range []string{"depth", "breadth"} {
-		opts := NewOrderedMap()
-		opts.Set("mode", NewString(mode))
-		run := func(v Value) error {
-			_, err := walkCoreHandler([]Value{NewMap(opts), v, hook}, nil, nil, r)
-			return err
-		}
-		if err := run(depthList(core.MaxValueDepth)); err != nil || count() != core.MaxValueDepth+1 {
-			t.Errorf("%s walk at the bound: %v", mode, err)
-		}
-		for name, v := range map[string]Value{
-			"one past the bound":         depthList(core.MaxValueDepth + 1),
-			"a flex map holding itself":  selfMap(),
-			"a map holding itself twice": twice,
-		} {
-			if !refusedWith(func() error { return run(v) }) {
-				t.Errorf("%s walk of %s: want the refusal, counted once", mode, name)
-			}
-			if n := count(); n != 0 {
-				t.Errorf("%s walk of %s ran its hook %d times before the refusal, want none", mode, name, n)
-			}
-		}
-	}
-}
-
-// A hook that makes the value deeper while it is walked: the traversal
-// counts the levels it reaches and refuses the first one past the bound.
-func TestWalkHookDeepens(t *testing.T) {
-	for _, mode := range []string{"depth", "breadth"} {
-		r := seam5Reg(t)
-		om := NewOrderedMap()
-		om.Set("a", NewInteger(1))
-		m := NewFlexMap(om)
-		r.Defs.Push("m", m)
-		res, err := seam5Run(r, `[x:Any] => [m set 'z' m]`)
-		if err != nil || len(res) == 0 {
-			t.Fatalf("hook: %v / %v", res, err)
-		}
-		opts := NewOrderedMap()
-		opts.Set("mode", NewString(mode))
-		if !refusedWith(func() error {
-			_, err := walkCoreHandler([]Value{NewMap(opts), m, res[len(res)-1]}, nil, nil, r)
-			return err
-		}) {
-			t.Errorf("%s walk whose hook makes the map hold itself: want the refusal, counted once", mode)
-		}
 	}
 }
 

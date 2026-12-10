@@ -22,22 +22,30 @@ var specFiles = []string{
 	"lang/spec/as.tsv",
 	"lang/spec/bignum.tsv",
 	"lang/spec/boolean.tsv",
+	"lang/spec/bytecode-combinations.tsv",
 	"lang/spec/bytes.tsv",
 	"lang/spec/canon.tsv",
 	"lang/spec/class.tsv",
 	"lang/spec/code-bodies.tsv",
+	"lang/spec/codequote.tsv",
 	"lang/spec/collection.tsv",
 	"lang/spec/compare-restrict.tsv",
 	"lang/spec/compare.tsv",
+	"lang/spec/corpus-core.tsv",
+	"lang/spec/corpus-structures.tsv",
 	"lang/spec/each-variants.tsv",
 	"lang/spec/edge-containers-1.tsv",
 	edgeWrites,
 	edgeReads,
 	"lang/spec/edge-containers-4.tsv",
 	"lang/spec/edge-dispatch-2.tsv",
+	"lang/spec/edge-dispatch-3.tsv",
 	"lang/spec/edge-errors-1.tsv",
+	"lang/spec/edge-errors-2.tsv",
 	"lang/spec/edge-forward-1.tsv",
+	"lang/spec/edge-forward-2.tsv",
 	"lang/spec/edge-quote-1.tsv",
+	"lang/spec/edge-quote-2.tsv",
 	"lang/spec/edge-quote-4.tsv",
 	"lang/spec/edge-scalars-1.tsv",
 	"lang/spec/edge-scalars-2.tsv",
@@ -49,6 +57,7 @@ var specFiles = []string{
 	"lang/spec/float-special.tsv",
 	"lang/spec/fold-map-filter.tsv",
 	"lang/spec/higher-order.tsv",
+	"lang/spec/list-words.tsv",
 	"lang/spec/list.tsv",
 	"lang/spec/map.tsv",
 	"lang/spec/numeric-cross-product.tsv",
@@ -69,21 +78,20 @@ var specFiles = []string{
 
 // sharedWords are the words these sets give some of their signatures, and
 // the language's other sets the rest, each with the corpus files of the
-// signatures these sets hold: slice over Bytes (the bytes words'); the
-// storage and accessor words over every receiver but a Micron, whose rows
-// are lang's (get and dot over an Error value are the error words'), in
-// their own files and in the containers' edge cases that use them. convert
-// is no longer one: the bytes set holds its Bytes signatures and the type
-// set the rest.
+// signatures these sets hold: the storage and accessor words over every
+// receiver but a Micron, whose rows are lang's (get and dot over an Error
+// value are the error words'), in their own files and in the containers'
+// edge cases that use them. convert and slice are no longer among them:
+// the bytes set holds their Bytes signatures, the type set convert's
+// others and the list set slice's.
 var sharedWords = map[string][]string{
-	"slice": {"lang/spec/bytes.tsv"},
-	"get":   {"lang/spec/error.tsv", "lang/spec/storage.tsv", edgeWrites, edgeReads},
-	"dot":   {"lang/spec/error.tsv", "lang/spec/storage.tsv", edgeWrites, edgeReads},
-	"set":   {"lang/spec/storage.tsv", edgeWrites, edgeReads},
-	"del":   {"lang/spec/storage.tsv", edgeWrites},
-	"getr":  {"lang/spec/accessor.tsv", edgeReads},
-	"dotr":  {"lang/spec/accessor.tsv", edgeReads},
-	"has":   {"lang/spec/accessor.tsv", edgeWrites},
+	"get":  {"lang/spec/error.tsv", "lang/spec/storage.tsv", edgeWrites, edgeReads},
+	"dot":  {"lang/spec/error.tsv", "lang/spec/storage.tsv", edgeWrites, edgeReads},
+	"set":  {"lang/spec/storage.tsv", edgeWrites, edgeReads},
+	"del":  {"lang/spec/storage.tsv", edgeWrites},
+	"getr": {"lang/spec/accessor.tsv", edgeReads},
+	"dotr": {"lang/spec/accessor.tsv", edgeReads},
+	"has":  {"lang/spec/accessor.tsv", edgeWrites},
 }
 
 // edgeWrites and edgeReads are the corpus's edge cases of writing to

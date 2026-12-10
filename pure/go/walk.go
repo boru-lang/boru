@@ -1,6 +1,10 @@
-package native
+package pure
 
-import "strconv"
+import (
+	"strconv"
+
+	core "github.com/boru-lang/boru/core/go"
+)
 
 // The core `walk` word — a generic, iterative, visit-only traversal of ANY
 // boru data structure.
@@ -32,20 +36,45 @@ import "strconv"
 // bound. The traversal counts the levels it reaches as well, for a hook that
 // makes the value deeper while it is walked.
 //
-// This is distinct from `StructUtil.walk` (walk.go), the recursive,
+// This is distinct from `StructUtil.walk` (lang's walk.go), the recursive,
 // transform-shaped voxgig-struct word reached only as the qualified module
-// export.
+// export. walk is the set pure/walk (InstallWalk). The hook slots are Any,
+// so a quotation `[...]` (passed raw, NoEvalArgs) and a lambda `(m => …)`
+// both match; the handler classifies them.
+
+var walkNatives = []core.NativeFunc{
+	{
+		Name: "walk",
+
+		Signatures: []core.Signature{
+			{
+				Args:       []*core.Type{core.TMap, core.TAny, core.TAny, core.TAny},
+				NoEvalArgs: map[int]bool{2: true, 3: true},
+				Impl:       core.Go(walkCoreHandler),
+				// Visit-only: walk returns its input data (arg 1) unchanged,
+				// so the result carries the data's exact provenance/type.
+				ReturnsFn: core.ReturnsIdentity(1), BarrierPos: -1,
+			},
+			{
+				Args:       []*core.Type{core.TMap, core.TAny, core.TAny},
+				NoEvalArgs: map[int]bool{2: true},
+				Impl:       core.Go(walkCoreHandler),
+				ReturnsFn:  core.ReturnsIdentity(1), BarrierPos: -1,
+			},
+		},
+	},
+}
 
 // walkFrame is one traversal node plus its hook-payload metadata. The `exit`
 // flag drives the two-state depth-first stack (enter = pre-order descend, exit
 // = post-order ascend). The key is a string + presence flag (pointer-free, so
 // frames copy cleanly and never alias a loop variable).
 type walkFrame struct {
-	node      Value
+	node      core.Value
 	keyStr    string
 	hasKey    bool
 	path      string
-	parent    Value
+	parent    core.Value
 	hasParent bool
 	depth     int64
 	exit      bool
@@ -57,25 +86,26 @@ type walkFrame struct {
 type walkHook struct {
 	present bool
 	lambda  bool
-	fn      Value      // when lambda: the Function value
-	fnDef   *FnDefInfo // when lambda: its definition (captures + defining registry)
-	tokens  []Value    // when quotation: the body tokens
+	fn      core.Value      // when lambda: the Function value
+	fnDef   *core.FnDefInfo // when lambda: its definition (captures + defining registry)
+	tokens  []core.Value    // when quotation: the body tokens
 }
 
-// walkEntry is one child of a node: its key (map key, or stringified index for
-// lists/arrays) and value.
-type walkEntry struct {
-	key string
-	val Value
+// WalkEntry is one child of a node: its key (map key, or stringified index
+// for lists/arrays) and value. walk visits them; lang's emit words write
+// them out.
+type WalkEntry struct {
+	Key string
+	Val core.Value
 }
 
 // walkCoreHandler backs both `walk` signatures (3-arg descend-only and 4-arg
 // descend+ascend). It reads the mode from the options map, classifies the
 // hooks, runs the chosen engine, and returns the input data unchanged.
-func walkCoreHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func walkCoreHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	mode := "depth"
-	if IsConcrete(&args[0]) {
-		if om, _ := AsMap(args[0]); om != nil {
+	if core.IsConcrete(&args[0]) {
+		if om, _ := core.AsMap(args[0]); om != nil {
 			if mv, ok := om.Get("mode"); ok {
 				ms, ok2 := walkModeValue(mv)
 				if !ok2 {
@@ -114,19 +144,16 @@ func walkCoreHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) (
 	if err != nil {
 		return nil, err
 	}
-	return []Value{args[1]}, nil
+	return []core.Value{args[1]}, nil
 }
 
 // walkModeValue extracts a mode string from the options-map value. Unquoted
 // words in a data-context map evaluate (and would error), so the mode is given
 // as a string ({mode: "breadth"}) or an atom ({mode: breadth/q}); both are
-// accepted here.
-func walkModeValue(v Value) (string, bool) {
+// accepted here, as AsConcreteString reads an atom's name.
+func walkModeValue(v core.Value) (string, bool) {
 	if s, err := v.AsConcreteString(); err == nil {
 		return s, true
-	}
-	if a, err := v.AsConcreteAtom(); err == nil { //covergate:allow native handler defensive error-propagation / same-assertion guard (§native)
-		return a, true
 	}
 	return "", false
 }
@@ -135,18 +162,18 @@ func walkModeValue(v Value) (string, bool) {
 // mirroring the map forms' body (pure/go/map_iter.go): a lambda Function is
 // called via CallBoru, and anything else must be a concrete quotation list
 // run as a sub-program.
-func walkClassifyHook(r *Registry, body Value) (walkHook, error) {
+func walkClassifyHook(r *core.Registry, body core.Value) (walkHook, error) {
 	h := walkHook{present: true}
-	if body.Parent().ConformsTo(TFunction) {
+	if body.Parent().ConformsTo(core.TFunction) {
 		h.lambda = true
 		h.fn = body
-		h.fnDef, _ = body.Data().(*FnDefInfo) // read, never written: the payload itself
+		h.fnDef, _ = body.Data().(*core.FnDefInfo) // read, never written: the payload itself
 		return h, nil
 	}
-	if !IsConcrete(&body) {
+	if !core.IsConcrete(&body) {
 		return walkHook{}, r.BoruError("walk_error", "walk: hook must be a quotation list or a lambda", "walk")
 	}
-	bl, err := AsList(body)
+	bl, err := core.AsList(body)
 	if err != nil {
 		return walkHook{}, r.BoruError("walk_error", "walk: hook must be a quotation list or a lambda", "walk")
 	}
@@ -157,12 +184,12 @@ func walkClassifyHook(r *Registry, body Value) (walkHook, error) {
 // callWalkHook runs one hook for a single node, discarding its result
 // (visit-only). A quotation receives the payload map on the stack; a lambda
 // receives it as its named parameter.
-func callWalkHook(r *Registry, h walkHook, arg Value) error {
+func callWalkHook(r *core.Registry, h walkHook, arg core.Value) error {
 	if !h.present {
 		return nil
 	}
 	if h.lambda {
-		sig, err := MatchFnSigStrict(h.fn, []Value{arg}, "walk")
+		sig, err := core.MatchFnSigStrict(h.fn, []core.Value{arg}, "walk")
 		if err != nil {
 			return err
 		}
@@ -171,32 +198,32 @@ func callWalkHook(r *Registry, h walkHook, arg Value) error {
 		}
 		// InvokeCallbackFn, not r.CallBoru: a hook lambda written in another module
 		// resolves its free words THERE (design/FUNCTION-VALUE-SCOPE.0.md).
-		_, err = InvokeCallbackFn(r, h.fnDef, sig, []Value{arg})
+		_, err = core.InvokeCallbackFn(r, h.fnDef, sig, []core.Value{arg})
 		return err
 	}
-	_, _, err := runQuotationBody(r, h.tokens, []Value{arg})
+	_, _, err := RunQuotationBody(r, h.tokens, []core.Value{arg})
 	return err
 }
 
 // walkBuildHookArg builds the `{key value path parent depth}` payload map for a
 // frame. The root has key=None, path="", parent=None (presence is tracked by
 // hasKey/hasParent, never by probing Data==nil).
-func walkBuildHookArg(f walkFrame) Value {
-	om := NewOrderedMap()
+func walkBuildHookArg(f walkFrame) core.Value {
+	om := core.NewOrderedMap()
 	if f.hasKey {
-		om.Set("key", NewString(f.keyStr))
+		om.Set("key", core.NewString(f.keyStr))
 	} else {
-		om.Set("key", NewNone())
+		om.Set("key", core.NewNone())
 	}
 	om.Set("value", f.node)
-	om.Set("path", NewString(f.path))
+	om.Set("path", core.NewString(f.path))
 	if f.hasParent {
 		om.Set("parent", f.parent)
 	} else {
-		om.Set("parent", NewNone())
+		om.Set("parent", core.NewNone())
 	}
-	om.Set("depth", NewInteger(f.depth))
-	return NewMap(om)
+	om.Set("depth", core.NewInteger(f.depth))
+	return core.NewMap(om)
 }
 
 // walkJoinPath builds a child's dot-joined path from its parent's path and key.
@@ -210,13 +237,13 @@ func walkJoinPath(parent, key string) string {
 // walkFits reads the containers in v to their end, a level of the walk's
 // count for each child — the levels the traversal will reach — and stops
 // whole at the bound.
-func (w *valueWalk) walkFits(v Value) {
-	entries, _ := childrenOf(v)
+func (w *valueWalk) walkFits(v core.Value) {
+	entries, _ := ChildrenOf(v)
 	for _, e := range entries {
 		if !w.Enter() {
 			return
 		}
-		w.walkFits(e.val)
+		w.walkFits(e.Val)
 		w.Leave()
 	}
 }
@@ -237,7 +264,7 @@ func (w *valueWalk) reach(d int64, high *int64) bool {
 // frame fires descend then pushes an EXIT frame (when ascend is present)
 // followed by its children in reverse (so the leftmost child is visited
 // first); an EXIT frame fires ascend after all descendants. No recursion.
-func walkDFS(r *Registry, root Value, descend, ascend walkHook) error {
+func walkDFS(r *core.Registry, root core.Value, descend, ascend walkHook) error {
 	var w valueWalk
 	var high int64
 	stack := []walkFrame{{node: root}}
@@ -259,7 +286,7 @@ func walkDFS(r *Registry, root Value, descend, ascend walkHook) error {
 			return err
 		}
 
-		entries, _ := childrenOf(f.node)
+		entries, _ := ChildrenOf(f.node)
 
 		if ascend.present {
 			ef := f
@@ -276,7 +303,7 @@ func walkDFS(r *Registry, root Value, descend, ascend walkHook) error {
 // walkBFS traverses breadth-first: a FIFO queue drives level-order descent;
 // when ascend is present, every visited frame is recorded and ascent replays
 // in reverse visitation order. No recursion.
-func walkBFS(r *Registry, root Value, descend, ascend walkHook) error {
+func walkBFS(r *core.Registry, root core.Value, descend, ascend walkHook) error {
 	var w valueWalk
 	var high int64
 	queue := []walkFrame{{node: root}}
@@ -294,7 +321,7 @@ func walkBFS(r *Registry, root Value, descend, ascend walkHook) error {
 			visited = append(visited, f)
 		}
 
-		entries, _ := childrenOf(f.node)
+		entries, _ := ChildrenOf(f.node)
 		for _, e := range entries {
 			queue = append(queue, walkChildFrame(f, e))
 		}
@@ -309,47 +336,48 @@ func walkBFS(r *Registry, root Value, descend, ascend walkHook) error {
 }
 
 // walkChildFrame builds a child frame from its parent frame and entry.
-func walkChildFrame(parent walkFrame, e walkEntry) walkFrame {
+func walkChildFrame(parent walkFrame, e WalkEntry) walkFrame {
 	return walkFrame{
-		node:      e.val,
-		keyStr:    e.key,
+		node:      e.Val,
+		keyStr:    e.Key,
 		hasKey:    true,
-		path:      walkJoinPath(parent.path, e.key),
+		path:      walkJoinPath(parent.path, e.Key),
 		parent:    parent.node,
 		hasParent: true,
 		depth:     parent.depth + 1,
 	}
 }
 
-// childrenOf returns a node's ordered child entries and whether it is a
-// container. Lists/maps/XML dispatch directly; every other Ideal value (object,
-// array, store, table, error, user-defined) projects through the IdealConverter
+// ChildrenOf returns a node's ordered child entries and whether it is a
+// container — the children walk visits, and lang's emit words write.
+// Lists/maps/XML dispatch directly; every other Ideal value (object, array,
+// store, table, error, user-defined) projects through the IdealConverter
 // walk. Scalars, carriers/type literals, and empty containers are leaves —
 // every concrete access is guarded (panic-prevention).
-func childrenOf(v Value) ([]walkEntry, bool) {
-	if !IsConcrete(&v) {
+func ChildrenOf(v core.Value) ([]WalkEntry, bool) {
+	if !core.IsConcrete(&v) {
 		return nil, false
 	}
-	if v.Parent().ConformsTo(TList) {
+	if v.Parent().ConformsTo(core.TList) {
 		return listChildren(v)
 	}
-	if v.Parent().ConformsTo(TMap) {
+	if v.Parent().ConformsTo(core.TMap) {
 		// Record/Options/ChildType carriers share Parent=TMap but AsMap
 		// returns nil for them — those are leaves.
 		return mapChildren(v)
 	}
-	if IsXmlValue(v) {
-		_, _, cren, ok := XmlParts(v)
+	if core.IsXmlValue(v) {
+		_, _, cren, ok := core.XmlParts(v)
 		if !ok || len(cren) == 0 {
 			return nil, false
 		}
-		out := make([]walkEntry, 0, len(cren))
+		out := make([]WalkEntry, 0, len(cren))
 		for i, c := range cren {
-			out = append(out, walkEntry{key: strconv.Itoa(i), val: c})
+			out = append(out, WalkEntry{Key: strconv.Itoa(i), Val: c})
 		}
 		return out, true
 	}
-	if v.Parent().ConformsTo(TIdeal) {
+	if v.Parent().ConformsTo(core.TIdeal) {
 		return idealChildren(v)
 	}
 	return nil, false
@@ -358,15 +386,15 @@ func childrenOf(v Value) ([]walkEntry, bool) {
 // idealChildren enumerates an Ideal value's children via the IdealConverter
 // projection: tables project to a List (integer-index keys, so paths
 // read list-style); every other Ideal projects to a Map (named keys).
-func idealChildren(v Value) ([]walkEntry, bool) {
-	if v.Parent().ConformsTo(TTable) {
-		lv, err := ConvertIdealToList(v)
+func idealChildren(v core.Value) ([]WalkEntry, bool) {
+	if v.Parent().ConformsTo(core.TTable) {
+		lv, err := core.ConvertIdealToList(v)
 		if err != nil { //covergate:allow native handler defensive error-propagation / same-assertion guard (§native)
 			return nil, false
 		}
 		return listChildren(lv)
 	}
-	mv, err := ConvertIdealToMap(v)
+	mv, err := core.ConvertIdealToMap(v)
 	if err != nil { //covergate:allow native handler defensive error-propagation / same-assertion guard (§native)
 		return nil, false
 	}
@@ -375,8 +403,8 @@ func idealChildren(v Value) ([]walkEntry, bool) {
 
 // listChildren enumerates a concrete List's elements with stringified-index
 // keys.
-func listChildren(v Value) ([]walkEntry, bool) {
-	rl, err := AsList(v)
+func listChildren(v core.Value) ([]WalkEntry, bool) {
+	rl, err := core.AsList(v)
 	if err != nil {
 		return nil, false
 	}
@@ -384,16 +412,16 @@ func listChildren(v Value) ([]walkEntry, bool) {
 	if n == 0 {
 		return nil, false
 	}
-	out := make([]walkEntry, 0, n)
+	out := make([]WalkEntry, 0, n)
 	for i := 0; i < n; i++ {
-		out = append(out, walkEntry{key: strconv.Itoa(i), val: rl.Get(i)})
+		out = append(out, WalkEntry{Key: strconv.Itoa(i), Val: rl.Get(i)})
 	}
 	return out, true
 }
 
 // mapChildren enumerates a concrete Map's entries in insertion order.
-func mapChildren(v Value) ([]walkEntry, bool) {
-	rm, err := AsMap(v)
+func mapChildren(v core.Value) ([]WalkEntry, bool) {
+	rm, err := core.AsMap(v)
 	if err != nil || rm == nil {
 		return nil, false
 	}
@@ -401,10 +429,10 @@ func mapChildren(v Value) ([]walkEntry, bool) {
 	if len(keys) == 0 {
 		return nil, false
 	}
-	out := make([]walkEntry, 0, len(keys))
+	out := make([]WalkEntry, 0, len(keys))
 	for _, k := range keys {
 		cv, _ := rm.Get(k)
-		out = append(out, walkEntry{key: k, val: cv})
+		out = append(out, WalkEntry{Key: k, Val: cv})
 	}
 	return out, true
 }

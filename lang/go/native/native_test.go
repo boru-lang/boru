@@ -66,40 +66,6 @@ func TestCloneHandlerList(t *testing.T) {
 	}
 }
 
-// --- flatten ---
-
-func TestFlattenDefaultHandler(t *testing.T) {
-	inner := newList(NewInteger(3), NewInteger(4))
-	data := newList(NewInteger(1), NewInteger(2), inner)
-	result, err := flattenDefaultHandler([]Value{data}, nil, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_lst, _ := AsList(result[0])
-	list := _lst.Slice()
-	if len(list) != 4 {
-		t.Errorf("expected 4 elements, got %d", len(list))
-	}
-}
-
-func TestFlattenDepthHandler(t *testing.T) {
-	deep := newList(NewInteger(4))
-	mid := newList(NewInteger(3), deep)
-	data := newList(NewInteger(1), mid)
-
-	// depth=1 should only flatten one level
-	result, err := flattenDepthHandler([]Value{NewInteger(1), data}, nil, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_lst, _ := AsList(result[0])
-	list := _lst.Slice()
-	// [1, 3, [4]] -> 3 elements
-	if len(list) != 3 {
-		t.Errorf("expected 3 elements, got %d", len(list))
-	}
-}
-
 // --- getpath ---
 
 func TestGetpathHandler(t *testing.T) {
@@ -198,32 +164,6 @@ func TestItemsHandler(t *testing.T) {
 	pair := _lst2.Slice()
 	if len(pair) != 2 {
 		t.Fatalf("expected pair of 2, got %d", len(pair))
-	}
-}
-
-// --- join ---
-
-func TestJoinDefaultHandler(t *testing.T) {
-	data := newList(NewString("a"), NewString("b"), NewString("c"))
-	result, err := joinDefaultHandler([]Value{data}, nil, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s, _ := AsString(result[0])
-	if s != "a,b,c" {
-		t.Errorf("expected a,b,c got %s", s)
-	}
-}
-
-func TestJoinSepHandler(t *testing.T) {
-	data := newList(NewString("a"), NewString("b"))
-	result, err := joinSepHandler([]Value{NewString("-"), data}, nil, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s, _ := AsString(result[0])
-	if s != "a-b" {
-		t.Errorf("expected a-b got %s", s)
 	}
 }
 
@@ -329,154 +269,6 @@ func TestSelectorHandler(t *testing.T) {
 	}
 	if len(result) != 1 {
 		t.Fatalf("expected 1 result, got %d", len(result))
-	}
-}
-
-// --- size ---
-
-func TestSizeHandlerList(t *testing.T) {
-	data := newList(NewInteger(1), NewInteger(2), NewInteger(3))
-	result, err := sizeHandler([]Value{data}, nil, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ri, _ := AsInteger(result[0])
-	if ri != 3 {
-		t.Errorf("expected 3, got %d", ri)
-	}
-}
-
-func TestSizeHandlerMap(t *testing.T) {
-	data := newMap("a", NewInteger(1), "b", NewInteger(2))
-	result, err := sizeHandler([]Value{data}, nil, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ri, _ := AsInteger(result[0])
-	if ri != 2 {
-		t.Errorf("expected 2, got %d", ri)
-	}
-}
-
-func TestSizeHandlerString(t *testing.T) {
-	result, err := sizeHandler([]Value{NewString("hello")}, nil, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ri, _ := AsInteger(result[0])
-	if ri != 5 {
-		t.Errorf("expected 5, got %d", ri)
-	}
-}
-
-func TestSizeHandlerBehaviour(t *testing.T) {
-	tests := []struct {
-		name string
-		val  Value
-		want int64
-	}{
-		{"decimal_floors", NewFloat(7.9), 7},
-		{"integer_magnitude", NewInteger(42), 42},
-		{"boolean_true", NewBoolean(true), 1},
-		{"boolean_false", NewBoolean(false), 0},
-		{"atom_name_length", NewAtom("hello"), 5},
-		{"path_segment_count", NewPathon([]string{"a", "b", "c"}, false), 3},
-		{"none_is_zero", NewTypeLiteral(TNone), 0},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result, err := sizeHandler([]Value{tt.val}, nil, nil, nil)
-			if err != nil {
-				t.Fatal(err)
-			}
-			got, _ := AsInteger(result[0])
-			if got != tt.want {
-				t.Errorf("size(%s) = %d, want %d", tt.val, got, tt.want)
-			}
-		})
-	}
-}
-
-// --- slice ---
-
-func TestSliceAllHandler(t *testing.T) {
-	data := newList(NewInteger(1), NewInteger(2), NewInteger(3))
-	result, err := sliceAllHandler([]Value{data}, nil, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_lst, _ := AsList(result[0])
-	list := _lst.Slice()
-	if len(list) != 3 {
-		t.Errorf("expected 3, got %d", len(list))
-	}
-}
-
-func TestSliceStartHandler(t *testing.T) {
-	data := newList(NewInteger(1), NewInteger(2), NewInteger(3))
-	result, err := sliceStartHandler([]Value{NewInteger(1), data}, nil, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_lst, _ := AsList(result[0])
-	list := _lst.Slice()
-	if len(list) != 2 {
-		t.Errorf("expected 2, got %d", len(list))
-	}
-}
-
-func TestSliceStartEndHandler(t *testing.T) {
-	data := newList(NewInteger(1), NewInteger(2), NewInteger(3), NewInteger(4))
-	result, err := sliceStartEndHandler([]Value{NewInteger(1), NewInteger(3), data}, nil, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_lst, _ := AsList(result[0])
-	list := _lst.Slice()
-	if len(list) != 2 {
-		t.Errorf("expected 2, got %d", len(list))
-	}
-}
-
-// TestSlicePreservesElementTypes guards against the stringification
-// regression: slicing a value list must return elements of their
-// original type, not their String() form. The length-only tests above
-// never exercised this, which is exactly how the defect hid.
-func TestSlicePreservesElementTypes(t *testing.T) {
-	data := newList(NewInteger(3), NewInteger(1), NewInteger(2))
-	result, err := sliceStartEndHandler([]Value{NewInteger(0), NewInteger(2), data}, nil, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_lst, _ := AsList(result[0])
-	got := _lst.Slice()
-	if len(got) != 2 {
-		t.Fatalf("expected 2 elements, got %d", len(got))
-	}
-	for i, elem := range got {
-		if !elem.Parent().ConformsTo(TInteger) {
-			t.Errorf("element %d: expected Integer, got %s (%q)", i, elem.Parent().String(), elem.String())
-		}
-	}
-	// Mixed scalar types round-trip unchanged.
-	mixed := newList(NewBoolean(true), NewString("x"), NewFloat(1.5))
-	mres, err := sliceAllHandler([]Value{mixed}, nil, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ml, _ := AsList(mres[0])
-	ml := _ml.Slice()
-	if len(ml) != 3 || !ml[0].Parent().ConformsTo(TBoolean) ||
-		!ml[1].Parent().ConformsTo(TString) || !ml[2].Parent().ConformsTo(TFloat) {
-		t.Errorf("mixed slice did not preserve types: %v", ml)
-	}
-	// Negative/contrast: a string slice still yields a string (not a list).
-	sres, err := sliceStartEndHandler([]Value{NewInteger(1), NewInteger(3), NewString("hello")}, nil, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !sres[0].Parent().ConformsTo(TString) {
-		t.Errorf("string slice should stay a string, got %s", sres[0].Parent().String())
 	}
 }
 
@@ -666,20 +458,6 @@ func TestRemoveRecordHandler(t *testing.T) {
 
 // --- helpers for callback-based tests ---
 
-// makeTrueFilterFn creates a boru function that takes one map arg and returns true.
-func makeTrueFilterFn() Value {
-	return NewFunction(FnDefInfo{
-		Signatures: []FnSig{
-			{
-				Params: []FnParam{
-					{Name: "item", Type: TMap},
-				},
-				Impl: Boru([]Value{NewBoolean(true)}), BarrierPos: -1,
-			},
-		},
-	})
-}
-
 func defaultRegistry(t *testing.T) *Registry {
 	t.Helper()
 	r, err := DefaultRegistry()
@@ -688,35 +466,6 @@ func defaultRegistry(t *testing.T) *Registry {
 	}
 	registerIOWords(r)
 	return r
-}
-
-// --- filter (callback) ---
-
-func TestFilterHandler(t *testing.T) {
-	r := defaultRegistry(t)
-	data := newMap("a", NewInteger(1), "b", NewInteger(2))
-	fn := makeTrueFilterFn()
-	result, err := filterHandler([]Value{fn, data}, nil, nil, r)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(result) != 1 {
-		t.Fatalf("expected 1 result, got %d", len(result))
-	}
-	// All items should pass the filter (fn always returns true).
-	// voxgigstruct.Filter on a map may return a map or list; just check non-nil.
-	if result[0].Parent().Equal(TList) {
-		_lst, _ := AsList(result[0])
-		list := _lst.Slice()
-		if len(list) != 2 {
-			t.Errorf("expected 2 entries, got %d", len(list))
-		}
-	} else {
-		m, _ := AsMap(result[0])
-		if m.Len() != 2 {
-			t.Errorf("expected 2 keys, got %d", m.Len())
-		}
-	}
 }
 
 // --- walk with before callback ---

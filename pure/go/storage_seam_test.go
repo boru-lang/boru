@@ -312,8 +312,8 @@ func TestStorageReturnsWithoutARegistry(t *testing.T) {
 // copied out (core.AdoptIntoNode). A value nested past the depth bound is
 // refused there as every walk refuses it — evaluation_limit, naming set
 // (CopyRefusal; lang/spec/edge-containers-2.tsv) — and one at the bound is
-// stored. push and unshift, which copy the same way, are lang's
-// (lang/go/native/write_depth_test.go).
+// stored. push and unshift, which copy the same way, are the list set's
+// (TestTheListWritesRefuseAValuePastTheBound, in listops_test.go).
 func TestSetRefusesAValuePastTheBound(t *testing.T) {
 	r := opsReg(t)
 	key, zero := core.NewString("k"), core.NewInteger(0)

@@ -1,0 +1,38 @@
+# boru Language Specification: the list words keep what they are given
+# Format: input<TAB>expected<TAB>description
+#
+# flatten, filter, join, slice and stack are the pure module's
+# (pure/go/list.go, filter.go), words over values. flatten and filter's
+# Function form keep each element as the value it is: before, both went
+# through Go data and back, and an atom came back a String, a class
+# instance a plain Map, a map with its keys sorted, an Integer past 2^53
+# rounded, a Float that is whole an Integer, none the None type and a
+# reach its text.
+#
+# ─────────────────────────────────────────────────────────────────────
+# §1  flatten keeps each element as it is
+flatten [[a/q] [b/q]]	[a/q b/q]	an atom stays an atom
+flatten [[{b:1 a:2}]]	[{b:1 a:2}]	a map keeps its key order
+flatten [[9007199254740993]]	[9007199254740993]	an Integer past 2^53 is not rounded
+flatten [[1.0] [2.5]]	[1.0 2.5]	a whole Float stays a Float
+flatten [[none] [true]]	[none true]	none stays none
+flatten [$.a [$.b]]	[$.a $.b]	a reach stays a reach
+def P class {a:Integer} end flatten [[(make P {a:1})]]	[Class/P{a:1}]	a class instance stays an instance
+flatten -1 [[1 [2 [3]]]]	[1 2 3]	a negative depth splices to the bottom
+flatten 0 [[1] [2]]	[[1] [2]]	depth 0 splices nothing
+#
+# §2  filter's Function form keeps each element as it is
+filter ([p:Any] => [true]) [a/q 9007199254740993 {b:1 a:2}]	[a/q 9007199254740993 {b:1 a:2}]	the elements kept are the values given
+#
+# §3  join merges a run of the separator at each joint, whatever the character
+join 'x' ['axxbxxc']	'axbxc'	every run inside an element merges (before, a run right after another was kept)
+join '$' ['a$$b' 'c']	'a$b$c'	"$" is a character like any other (before, the merge's template text leaked in)
+join [:String]	''	the typed empty list joins to the empty string
+join '-' [:String]	''	with a separator too
+#
+# §4  slice reads its bounds as the Integers they are
+slice 0 9223372036854775807 [1 2 3]	[1 2 3]	an end past the list is its end, at any size (before, the largest Integer answered [])
+#
+# §5  stack reads its count as the Integer it is
+1 2 3 2 stack	1 2 3 [2 3]	the stack as it is, with a list of copies of its top two on top
+1 4294967297 stack	ERROR:stack: count 4294967297 out of range	a count past a 32-bit int is out of range on every platform

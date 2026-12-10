@@ -5,12 +5,12 @@ import (
 	"testing"
 )
 
-// Wave-4 coverage for the wide tail: filter.go (all three forms), raise
-// and the Error value's fields as programs of the whole language (the
-// words are pure's, pure/go/raise.go), the boru:struct
+// Wave-4 coverage for the wide tail: filter in its three forms, raise and
+// the Error value's fields as programs of the whole language (the words
+// are pure's, pure/go/filter.go and raise.go), the boru:struct
 // words merge/items/jsonify/parse (struct_module.go + merge.go +
 // jsonify.go + parse_text.go), native_fileinfo.go (__folder/__file),
-// and the small check-mode ReturnsFns (size, clone, io_stream,
+// and the small check-mode ReturnsFns (clone, io_stream,
 // transform.valueToMap).
 
 // w4StructReg returns a registry with the boru:struct natives registered
@@ -60,27 +60,6 @@ func TestW4FilterFunctionForm(t *testing.T) {
 	w3MiscErr(t, `{a:1} filter ([kv:KeyVal] => [kv.v drop])`, "produced no result")
 	w3MiscErr(t, `filter ([a:Integer b:Integer] => [true]) [1]`, "no matching callback signature")
 	w3MiscErr(t, `filter ([p:Any] => [w4-no-such-word]) [1]`, "callback error")
-}
-
-func TestW4FilterReturnsFn(t *testing.T) {
-	r := w3TypeReg()
-	fn := NewList(nil)
-	if out := filterReturnsFn([]Value{fn}, r); len(out) != 1 {
-		t.Fatalf("short args = %v", out)
-	}
-	out := filterReturnsFn([]Value{fn, NewList([]Value{NewInteger(1)})}, r)
-	if len(out) != 1 || !out[0].Parent().ConformsTo(TList) {
-		t.Errorf("list input should narrow to List, got %v", out)
-	}
-	m := NewOrderedMap()
-	out = filterReturnsFn([]Value{fn, NewMap(m)}, r)
-	if len(out) != 1 || !out[0].Parent().ConformsTo(TMap) {
-		t.Errorf("map input should narrow to Map, got %v", out)
-	}
-	out = filterReturnsFn([]Value{fn, NewInteger(5)}, r)
-	if len(out) != 1 {
-		t.Errorf("scalar input = %v", out)
-	}
 }
 
 // ---- raise + Error field access ----------------------------------------------
@@ -304,27 +283,9 @@ func TestW4FileInfoWords(t *testing.T) {
 
 // ---- small ReturnsFns and helpers -------------------------------------------------
 
-func TestW4SizeAndCloneReturns(t *testing.T) {
+// size's ReturnsFn is pure's (pure/go/list_test.go).
+func TestW4CloneReturns(t *testing.T) {
 	r := w3TypeReg()
-	lst := NewList([]Value{NewInteger(1), NewInteger(2), NewInteger(3)})
-	if out := sizeReturns([]Value{lst}, r); Canon(out) != `3` {
-		t.Errorf("sizeReturns list = %q", Canon(out))
-	}
-	m := NewOrderedMap()
-	m.Set("a", NewInteger(1))
-	if out := sizeReturns([]Value{NewMap(m)}, r); Canon(out) != `1` {
-		t.Errorf("sizeReturns map = %q", Canon(out))
-	}
-	if out := sizeReturns([]Value{NewString("abc")}, r); len(out) != 1 || IsConcrete(&out[0]) {
-		t.Errorf("sizeReturns string should stay a carrier: %v", out)
-	}
-	if out := sizeReturns([]Value{NewTypeLiteral(TList)}, r); len(out) != 1 || IsConcrete(&out[0]) {
-		t.Errorf("sizeReturns literal should stay a carrier: %v", out)
-	}
-	if out := sizeReturns(nil, r); len(out) != 1 {
-		t.Errorf("sizeReturns argc = %v", out)
-	}
-
 	if out := cloneReturnsFn(nil, r); len(out) != 1 {
 		t.Errorf("cloneReturnsFn argc = %v", out)
 	}
