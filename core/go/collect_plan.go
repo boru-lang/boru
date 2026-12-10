@@ -143,7 +143,7 @@ func PlanMatch(h CollectHost, win *Tape, reg *Registry, fn *FnDefInfo, w WordInf
 		if sig.Fallback {
 			continue
 		}
-		if w.ArgCount >= 0 && sig.TotalArgs() != w.ArgCount {
+		if w.ArgCount >= 0 && int64(sig.TotalArgs()) != w.ArgCount {
 			continue
 		}
 
@@ -331,7 +331,7 @@ func PlanMatch(h CollectHost, win *Tape, reg *Registry, fn *FnDefInfo, w WordInf
 	// Try fallback (0-arg or Fallback handler).
 	for si := range fn.Signatures {
 		sig := &fn.Signatures[si]
-		if w.ArgCount >= 0 && sig.TotalArgs() != w.ArgCount {
+		if w.ArgCount >= 0 && int64(sig.TotalArgs()) != w.ArgCount {
 			continue
 		}
 		if sig.TotalArgs() == 0 || sig.Fallback {

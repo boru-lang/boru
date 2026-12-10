@@ -684,7 +684,7 @@ func groupModifier(item any) (base string, prefix, suffix []core.Value, ok bool)
 	case ff:
 		return b, []core.Value{core.NewSugar(core.SugarInfo{Kind: core.SugarForwardArgs})}, nil, true
 	case argCount >= 0:
-		return b, []core.Value{core.NewSugar(core.SugarInfo{Kind: core.SugarForceArity, N: int64(argCount)})}, nil, true
+		return b, []core.Value{core.NewSugar(core.SugarInfo{Kind: core.SugarForceArity, N: argCount})}, nil, true
 	case v || q:
 		return b, nil, []core.Value{core.NewDispatchMod(core.DispatchModInfo{Val: v, Quote: q})}, true
 	}
@@ -1450,7 +1450,7 @@ func orderedKeys(union map[string]any, ko []string) []string {
 // the argCount digits form a single number. When the token has no `/` or a
 // malformed modifier suffix, valid is false, base is the whole text, and
 // every flag is at its zero value (argCount -1).
-func scanWordModifier(text string) (base string, argCount int, forceStack, forceForward, quoteFlag, valFlag, usurpFlag, typeFlag, valid bool) {
+func scanWordModifier(text string) (base string, argCount int64, forceStack, forceForward, quoteFlag, valFlag, usurpFlag, typeFlag, valid bool) {
 	argCount = -1
 
 	idx := strings.LastIndex(text, "/")
@@ -1480,7 +1480,9 @@ func scanWordModifier(text string) (base string, argCount int, forceStack, force
 				for j < len(mod) && mod[j] >= '0' && mod[j] <= '9' {
 					j++
 				}
-				n, err := strconv.Atoi(mod[i:j])
+				// The count is an Integer on every platform: a
+				// 32-bit int would refuse what a 64-bit one reads.
+				n, err := strconv.ParseInt(mod[i:j], 10, 64)
 				if err != nil || n < 0 {
 					valid = false
 				} else {

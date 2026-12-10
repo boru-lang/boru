@@ -1273,11 +1273,11 @@ type ModuleDesc struct {
 // WordInfo carries the name and optional modifiers for a function reference.
 type WordInfo struct {
 	Name         string
-	ArgCount     int  // -1 = unspecified
-	ForceStack   bool // lower/s
-	ForceForward bool // lower/f
-	ForceVal     bool // lower/v — resolve to the bound value without invoking
-	ForceUsurp   bool // lower/u — wrap the bound fn so its sig arg order is reversed
+	ArgCount     int64 // -1 = unspecified; `x/N`'s count, an Integer on every platform
+	ForceStack   bool  // lower/s
+	ForceForward bool  // lower/f
+	ForceVal     bool  // lower/v — resolve to the bound value without invoking
+	ForceUsurp   bool  // lower/u — wrap the bound fn so its sig arg order is reversed
 }
 
 // ForwardInfo tracks forward argument collection for a deferred function call.
@@ -1553,8 +1553,9 @@ type typeMeta struct {
 	// serialised Value ID (formatFixedID).
 	FixedID int
 	// Rank is the unified lattice rank — the total order CompareValues /
-	// compareTypes use for every cross-type ordering.
-	Rank int
+	// compareTypes use for every cross-type ordering. Its bands reach
+	// 6e10 (builtinDecls), past a 32-bit int, so it is an int64.
+	Rank int64
 	// Owner is the registration/mint provenance of the type node — the
 	// authority the ownership-anchored signature rules check against
 	// (design/OPEN-WORDS.1.md §4): OwnerKernel for kernel builtins and
@@ -1871,7 +1872,7 @@ func (v *Value) FixedID() int {
 	return 0
 }
 
-func (v *Value) Rank() int {
+func (v *Value) Rank() int64 {
 	if d := v.d; d != nil && d.tmeta != nil {
 		return d.tmeta.Rank
 	}
@@ -2527,7 +2528,7 @@ func NewWord(name string) Value {
 }
 
 // NewWordModified creates a word value with explicit modifiers.
-func NewWordModified(name string, argCount int, forceStack, forceForward bool) Value {
+func NewWordModified(name string, argCount int64, forceStack, forceForward bool) Value {
 	return NewValueRaw(TWord, WordInfo{
 		Name:         name,
 		ArgCount:     argCount,

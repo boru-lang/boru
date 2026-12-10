@@ -31,6 +31,9 @@
 #   gate-table F…        render the gate table from the rows the shards
 #                        appended (BORU_GATE_SUMMARY files)
 #   parser-parity | cover-gate-core | race-gates | wasm
+#   test-32bit           the kernel's modules on 32-bit platforms: their
+#                        tests built for linux/386 and linux/arm, and run
+#                        as linux/386 binaries (make test-32bit)
 #   cover-check-ci       the merged ADR-008 gate over the profiles the test
 #                        jobs wrote under COVER=1 (coverage/ci/*.xout)
 #   vuln                 the vulnerability gate (scripts/vuln.sh): fails when
@@ -60,7 +63,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 step=${1:-}
-[ -n "$step" ] || { sed -n '2,45p' "$0"; exit 2; }
+[ -n "$step" ] || { sed -n '/^set -euo pipefail$/q;2,$p' "$0"; exit 2; }
 shift || true
 
 run() { echo "==> [ci] $*"; "$@"; }
@@ -117,6 +120,7 @@ case "$step" in
     # package comment), and TestOneRegistryPerGoroutine holds it to that.
     ( cd core/go && run go test . -run 'TestUnifyRegistryArmedConcurrentNoRace|TestOneRegistryPerGoroutine' -race ) ;;
   wasm)             run make -C wpg wasm ;;
+  test-32bit)       run make test-32bit ;;
   spec)
     if command -v "${LAKE:-lake}" >/dev/null 2>&1; then
       run make -C spec check
@@ -150,7 +154,7 @@ case "$step" in
     done
     exit $rc ;;
   all)
-    for s in build-cli kg-verify vet vet-copies lint-assertions lint test-modules test-modcache-core test-langspec-all parser-parity cover-gate-core race-gates wasm vuln spec; do
+    for s in build-cli kg-verify vet vet-copies lint-assertions lint test-modules test-modcache-core test-langspec-all parser-parity cover-gate-core race-gates test-32bit wasm vuln spec; do
       "$0" "$s"
     done
     echo "==> [ci] every CI step ran" ;;

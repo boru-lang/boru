@@ -224,7 +224,7 @@ func TestDispatchPlanRecordBounds(t *testing.T) {
 	}
 	for i := 0; i < planSetMax+2; i++ {
 		cur := planSetFor(fn)
-		recordPlan(fn, cur, planKey{argCount: 100 + i}, nil, nil, -1, e.Tape, 1)
+		recordPlan(fn, cur, planKey{argCount: int64(100 + i)}, nil, nil, -1, e.Tape, 1)
 	}
 	if s := planSetFor(fn); len(s.plans) != planSetMax {
 		t.Errorf("set holds %d plans, want the first %d", len(s.plans), planSetMax)

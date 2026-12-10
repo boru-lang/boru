@@ -1,6 +1,7 @@
 package formatter
 
 import (
+	"math"
 	"runtime"
 	"runtime/debug"
 	"strings"
@@ -49,7 +50,7 @@ func laidOut(src string, ru Rules) (string, *renderer) {
 	tree := DefaultParse(src)
 	canonicaliseTree(tree)
 	r := newRenderer(ru)
-	r.budget = 1 << 40
+	r.budget = math.MaxInt
 	return r.emitRoot(tree, 0), r
 }
 

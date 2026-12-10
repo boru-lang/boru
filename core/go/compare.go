@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"math"
@@ -142,7 +143,7 @@ func (w *cmpWalk) classified(a, b Value) (n int, viaFamily bool, err error) {
 	// Identical type — order by value: size, then element-wise
 	// structure, so distinct values never collapse to 0.
 	if sa, sb := SizeOf(a), SizeOf(b); sa != sb {
-		return cmpInt(sa, sb), sameType, nil
+		return cmp.Compare(sa, sb), sameType, nil
 	}
 	res, e := w.compareStructural(a, b)
 	return res, sameType, e

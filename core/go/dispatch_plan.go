@@ -111,7 +111,7 @@ type planDesc struct {
 
 // planKey is everything PlanMatch reads for one dispatch of a plannable word.
 type planKey struct {
-	argCount int
+	argCount int64
 	mods     uint8
 	nStack   uint8
 	nWin     uint8

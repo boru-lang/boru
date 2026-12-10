@@ -962,13 +962,13 @@ func (u *userBehavior) runEqualityBody(body []Value, slot string, a, b Value) (b
 // arm is load-bearing: this wrapper satisfies core.Sizer structurally
 // whether or not a size body was ever installed, so without it a
 // `behave canon` on an Integer refine would silently change `size x`
-// from the magnitude rule to 0 — the walk would stop here with nothing
+// from the Number's rule to 0 — the walk would stop here with nothing
 // to say. Sizer has no decline channel (unlike Truther/DeepEqualer),
 // so "not mine" is expressed by re-entering the walk via SizeOfAbove.
 // A body that errors or returns a non-Integer also falls through to
 // the walk, for the same reason erroring Truther bodies do.
-func (u *userBehavior) Size(v Value) int {
-	sizeAbove := func() int {
+func (u *userBehavior) Size(v Value) int64 {
+	sizeAbove := func() int64 {
 		if sz, ok := u.prev.(core.Sizer); ok {
 			return sz.Size(v)
 		}
@@ -987,8 +987,13 @@ func (u *userBehavior) Size(v Value) int {
 	if err != nil {
 		return sizeAbove()
 	}
-	return int(n)
+	return n
 }
+
+// A Size that drifted from core.Sizer's signature would leave a behave
+// type sizing by its parent's rule, whatever its size body; this makes
+// it a build error.
+var _ core.Sizer = (*userBehavior)(nil)
 
 // runUnaryBody runs a one-argument capability body with the value bound
 // to `a` and returns the top of the resulting stack. Shared by the

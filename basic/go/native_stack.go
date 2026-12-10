@@ -189,13 +189,15 @@ func depthCheckFullStack(_ []Value, stack []Value, _ *Registry) []Value {
 	return append(append([]Value(nil), stack...), NewCarrier(TInteger))
 }
 
+// pickHandler and rollHandler test the index as the Integer it is: made an
+// int first, an index past 2^31 would wrap where an int has 32 bits, and
+// `pick 4294967296` would answer the top of the stack.
 func pickHandler(args []Value, _ map[string]Value, stack []Value, _ *Registry) ([]Value, error) {
-	_as0, _ := args[0].AsConcreteInteger()
-	n := int(_as0)
-	if n < 0 || n >= len(stack) {
+	n, _ := args[0].AsConcreteInteger()
+	if n < 0 || n >= int64(len(stack)) {
 		return nil, fmt.Errorf("pick: index %d out of range (stack depth %d)", n, len(stack))
 	}
-	return append(stack, stack[len(stack)-1-n]), nil
+	return append(stack, stack[len(stack)-1-int(n)]), nil
 }
 
 func PickCheckFullStack(_ []Value, stack []Value, _ *Registry) []Value {
@@ -213,12 +215,11 @@ func PickCheckFullStack(_ []Value, stack []Value, _ *Registry) []Value {
 }
 
 func rollHandler(args []Value, _ map[string]Value, stack []Value, _ *Registry) ([]Value, error) {
-	_as0, _ := args[0].AsConcreteInteger()
-	n := int(_as0)
-	if n < 0 || n >= len(stack) {
+	n, _ := args[0].AsConcreteInteger()
+	if n < 0 || n >= int64(len(stack)) {
 		return nil, fmt.Errorf("roll: index %d out of range (stack depth %d)", n, len(stack))
 	}
-	idx := len(stack) - 1 - n
+	idx := len(stack) - 1 - int(n)
 	result := make([]Value, 0, len(stack))
 	result = append(result, stack[:idx]...)
 	result = append(result, stack[idx+1:]...)

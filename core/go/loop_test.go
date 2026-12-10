@@ -715,9 +715,11 @@ func runWithin(t *testing.T, r *Registry, prog []Value, limit time.Duration, wha
 }
 
 // flowDepth is how many argument groups TestFlowOutOfDeepArgumentGroupsIsLinear
-// nests one inside the last: well inside the 131,072 the nesting count lets
-// a program hold open (DefaultEvalStackLimit over groupStackCost).
-const flowDepth = 40000
+// nests one inside the last: 40,000, or nine tenths of what the nesting
+// count lets a program hold open (DefaultEvalStackLimit over
+// groupStackCost) where that is fewer — it is 131,072 where an int is 64
+// bits and 32,768 where it is 32.
+var flowDepth = min(40000, DefaultEvalStackLimit/groupStackCost*9/10)
 
 // flowPad is how many values each level of the dive writes after its
 // argument group; the signal leaves them unstepped.
@@ -774,7 +776,7 @@ func diveReg(t *testing.T, signal string) *Registry {
 // is unwound by the resolver over the region of the loop that takes the
 // signal, or by the run's exit when no loop does.
 func TestFlowOutOfDeepArgumentGroupsIsLinear(t *testing.T) {
-	dive := []Value{NewWord("gwait"), NewOpenParen(), NewWord("gdive"), NewOpenParen(), NewInteger(flowDepth), NewCloseParen(), NewCloseParen()}
+	dive := []Value{NewWord("gwait"), NewOpenParen(), NewWord("gdive"), NewOpenParen(), NewInteger(int64(flowDepth)), NewCloseParen(), NewCloseParen()}
 	for _, signal := range []string{"nbrk", "ncont"} {
 		r := diveReg(t, signal)
 		loop, err := coreSpecFor(r, "for", 0, 1, 1, NewList(dive))

@@ -225,7 +225,7 @@ func coreSpecModifiers(name, mods string) (WordInfo, bool) {
 		digits++
 	}
 	if digits > 0 {
-		n, err := strconv.Atoi(mods[:digits])
+		n, err := strconv.ParseInt(mods[:digits], 10, 64)
 		if err != nil {
 			return WordInfo{}, false
 		}

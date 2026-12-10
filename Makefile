@@ -1,4 +1,4 @@
-.PHONY: all brand-audit build install test test-race test-module test-modcache commit-gate test-ts test-ts-core test-ts-parser test-ts-parser-package vet fmt fmt-docs lint vuln bench clean cover cover-gate cover-profile cover-check cover-html cover-html-open \
+.PHONY: all brand-audit build install test test-race test-32bit test-module test-modcache commit-gate test-ts test-ts-core test-ts-parser test-ts-parser-package vet fmt fmt-docs lint vuln bench clean cover cover-gate cover-profile cover-check cover-html cover-html-open \
         spec-gen spec-test crossdiff parser-crossdiff parser-parity cover-gate-core cover-gate-check cover-gate-parser \
         fuzz \
         publish publish-basic publish-lang publish-cmd release tags \
@@ -211,6 +211,23 @@ test-race:
 	@set -e; for m in $(RACE_MODULES); do \
 	  echo "==> test-race $$m"; \
 	  ( cd $$m && go test -race -short -timeout 25m ./... ); \
+	done
+
+# The kernel's modules on 32-bit platforms (design/CLI-BASE-LAYER.0.md §8):
+# each one's tests compile for linux/386 and linux/arm (go vet compiles
+# them), and run as linux/386 binaries, which an amd64 Linux host runs as
+# they are. A program answers the same on every platform, and an int of 32
+# bits is where it would not: a count, an index or a size past 2^31. The
+# two architectures vet side by side, then the tests run. lang/go joins
+# once its dependencies build for 32 bits (voxgig/struct's clamp does not).
+KERNEL_32_MODULES := core/go parser/go check/go basic/go calc/go
+test-32bit:
+	@set -e; for m in $(KERNEL_32_MODULES); do \
+	  echo "==> test-32bit $$m"; \
+	  ( cd $$m && GOOS=linux GOARCH=386 go vet -copylocks=false ./... ) & p386=$$!; \
+	  ( cd $$m && GOOS=linux GOARCH=arm go vet -copylocks=false ./... ) & parm=$$!; \
+	  wait $$p386; wait $$parm; \
+	  ( cd $$m && GOOS=linux GOARCH=386 go test -timeout 10m ./... ); \
 	done
 
 # vet and lint run in every module in parallel (scripts/each-module.sh;

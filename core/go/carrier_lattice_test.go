@@ -10,7 +10,6 @@ package core
 // they are proved here against core's own vocabulary.
 
 import (
-	"math"
 	"testing"
 )
 
@@ -593,9 +592,6 @@ func TestCheckAddUniqueDedupe(t *testing.T) {
 		t.Errorf("caught entry blocked a real emission (%d diagnostics, want 2)", n)
 	}
 }
-
-// guard against an unused-import trip if the math cases above are edited.
-var _ = math.MaxInt64
 
 // TestJoinCarriersInnerOverCap drives the width-cap arm: past
 // CarrierDisjunctCap the union is widened to the common ancestor of all

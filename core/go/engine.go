@@ -3918,12 +3918,12 @@ var forcedStackWords sync.Map
 
 type forcedWordKey struct {
 	name     string
-	argCount int
+	argCount int64
 }
 
 // forcedStackWordDatum is the shared datum of name forced to the stack with
 // argCount args, minted the first time it is asked for.
-func forcedStackWordDatum(name string, argCount int) *Datum {
+func forcedStackWordDatum(name string, argCount int64) *Datum {
 	k := forcedWordKey{name, argCount}
 	if d, ok := forcedStackWords.Load(k); ok {
 		return d.(*Datum)

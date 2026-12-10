@@ -102,7 +102,9 @@ is a small calculator, REPL included, built on core and the parser alone.
 
 The module is at major version zero: its exported surface is the
 kernel's own, large, and may change in any release. It needs Go 1.27 or
-newer and builds for 64-bit platforms.
+newer. It answers a program the same way on 32-bit platforms as on
+64-bit ones: CI runs its tests as linux/386 binaries as well, and builds
+them for linux/arm.
 
 The language itself is documented in the repository:
 [tutorial](https://github.com/boru-lang/boru/blob/main/TUTORIAL.md),

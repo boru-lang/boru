@@ -21,7 +21,11 @@ type bsPrev struct{ core.TypeBehavior }
 func (bsPrev) Truthy(core.Value) (bool, error)                { return true, nil }
 func (bsPrev) DeepEqualValues(a, b core.Value) (bool, error)  { return true, nil }
 func (bsPrev) ExactEqualValues(a, b core.Value) (bool, error) { return true, nil }
-func (bsPrev) Size(core.Value) int                            { return 7 }
+func (bsPrev) Size(core.Value) int64                          { return 7 }
+
+// The delegate arms reach bsPrev through the capability interfaces, so
+// a stub that drifted from one would leave its arm unexercised.
+var _ core.Sizer = bsPrev{}
 
 // bsBare is a previous-Behavior stub implementing NONE of them.
 type bsBare struct{ core.TypeBehavior }
