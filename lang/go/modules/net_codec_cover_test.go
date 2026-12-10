@@ -32,6 +32,17 @@ func newCodecTestRegistry(t *testing.T) *native.Registry {
 	return reg
 }
 
+// emptyService is an in-process Service with an empty state, which cannot
+// fail.
+func emptyService(t *testing.T) native.Value {
+	t.Helper()
+	svc, err := native.NewServiceValue(nil)
+	if err != nil {
+		t.Fatalf("NewServiceValue(nil): %v", err)
+	}
+	return svc
+}
+
 // runNetStepsReg is runNetSteps returning the registry too, so a test can
 // keep driving package-level functions against values the steps produced.
 func runNetStepsReg(t *testing.T, steps []string) (*native.Registry, []native.Value, error) {
@@ -214,7 +225,7 @@ func TestReadDecodeStepShapes(t *testing.T) {
 
 func TestListenSvcHandlerArgErrors(t *testing.T) {
 	reg := newCodecTestRegistry(t)
-	svc := native.NewServiceValue(nil)
+	svc := emptyService(t)
 
 	// Second argument must be a Service.
 	if _, err := listenSvcHandler([]native.Value{codecTestMap(), native.NewInteger(1)}, nil, nil, reg); err == nil ||

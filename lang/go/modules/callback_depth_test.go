@@ -144,7 +144,7 @@ func TestCodecDirectionRefusesPastBound(t *testing.T) {
 		var log bytes.Buffer
 		r.ErrOutput = &log
 		runConnSession(r, &scriptConn{reads: [][]byte{[]byte("x")}},
-			codecFuncs{decode: cbdFn(t, r, dir)}, native.NewServiceValue(nil))
+			codecFuncs{decode: cbdFn(t, r, dir)}, emptyService(t))
 		want := "[boru/net] decode must return a {msg rest} or {need} map"
 		if past {
 			want = "[boru/net] codec decode error: [boru/evaluation_limit]"

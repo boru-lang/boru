@@ -71,8 +71,12 @@ type serviceState struct {
 }
 
 // NewServiceValue builds a fresh in-process Service with the given
-// initial state fields (may be nil).
-func NewServiceValue(initial *OrderedMap) Value {
+// initial state fields (may be nil). The state is a flex copy of them, so
+// a handler's writes stick (see above). A field nested past the depth
+// bound is refused, as every walk of it refuses it (core.ValueTooDeep):
+// the copy cannot take it, and a state left a plain map would drop every
+// write. An empty state cannot fail.
+func NewServiceValue(initial *OrderedMap) (Value, error) {
 	om := NewOrderedMap()
 	if initial != nil {
 		for _, k := range initial.Keys() {
@@ -81,9 +85,13 @@ func NewServiceValue(initial *OrderedMap) Value {
 		}
 	}
 	st, err := core.FlexDeepCopy(NewMap(om))
+	if core.IsValueTooDeep(err) {
+		return Value{}, err
+	}
 	if err != nil {
-		// A plain map of already-constructed values always flexes; fall
-		// back to the map itself rather than failing construction.
+		// A field the copy cannot read — a structural type's body, whose
+		// parent is Map but which holds no entries — keeps the fields as
+		// they are, in a plain map.
 		st = NewMap(om)
 	}
 	s := &serviceState{
@@ -92,13 +100,13 @@ func NewServiceValue(initial *OrderedMap) Value {
 		slots:  map[string][][]recvBind{},
 		state:  st,
 	}
-	return core.NewExtension(TService, s)
+	return core.NewExtension(TService, s), nil
 }
 
 // NewRemoteServiceValue builds an Endpoint: a Service whose call/send
 // forward through the given transport dispatch. Used by boru:net connect.
 func NewRemoteServiceValue(dispatch RemoteDispatch, closer func() error) Value {
-	v := NewServiceValue(nil)
+	v, _ := NewServiceValue(nil) // an empty state cannot fail
 	s, _ := asService(v)
 	s.remote = dispatch
 	s.closer = closer
@@ -225,7 +233,13 @@ func serviceNewHandler(args []Value, _ map[string]Value, _ []Value, r *Registry)
 		v, _ := mp.Get(k)
 		om.Set(k, v)
 	}
-	return []Value{NewServiceValue(om)}, nil
+	svc, err := NewServiceValue(om)
+	if err != nil {
+		// NewServiceValue refuses only a field nested past the depth
+		// bound: refused as every word that walks one refuses it.
+		return nil, core.ValueTooDeep("service")
+	}
+	return []Value{svc}, nil
 }
 
 // requireHandlerFn validates a handler argument is a function value.
