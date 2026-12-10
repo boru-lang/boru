@@ -6,7 +6,8 @@ Cut out of `eng/go/parser` (design/legacy/ENG-FOUR-PIECE.0.ignore's split, exten
 below the kernel rather than across it).
 
 Stage 3 of parsing lives here in full — the tabnas/jsonic lexer setup, the
-declarative grammar artifact (`grammar.json`, `go:embed`ed), the imperative
+declarative grammar artifact (`grammar.json`, compiled into the Go literal
+in `grammar_gen.go`), the imperative
 rule extensions, and the conversion walk that turns jsonic nodes into kernel
 values.
 
@@ -54,7 +55,7 @@ by a grammar rule the bare `Next` loop never runs.
 ## Coverage
 
 `make cover-gate-parser` gates this module by its own suite at **100%**, on
-top of the repo-wide merged ADR-008 gate. The three `//covergate:allow`
-exclusions are the embedded artifact's decode/schema guards (compile-time
-constant JSON, proven valid by `TestDeclGrammarLoads`) and one converter arm
-whose sole caller pre-converts every item.
+top of the repo-wide merged ADR-008 gate. The one `//covergate:allow`
+exclusion is a converter arm whose sole caller pre-converts every item. The
+grammar artifact needs none: it is a Go literal, nothing decodes it at run
+time, and `TestDeclGrammarLiteral` holds it to `grammar.json`.

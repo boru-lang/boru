@@ -217,7 +217,7 @@ Suggested reading orders:
 | `basic/go/` | The base language layer: fundamental words and predefined content types, on core+parser only (ADR-013). |
 | `check/go/` | The type-checker module: the analysis pass, carriers, and check-mode diagnostics. Builds on core alone. |
 | `core/go/` | The interpreter kernel: values, types, matching, the step loop — the one execution path. Standalone (apd only); every other module builds on it. |
-| `parser/go/` | The parser module: boru source text to kernel values (tabnas/jsonic lexer plus the embedded declarative grammar). Depends on core alone. |
+| `parser/go/` | The parser module: boru source text to kernel values (tabnas/jsonic lexer plus the declarative grammar, compiled in). Depends on core alone. |
 | `calc/go/` | A small calculator built directly on `core` + `parser` (learning example). |
 | `wpg/` | The wasm web playground (`wpg/wasm` + `wpg/serve`). |
 | `test/` | Shared TSV spec-runner scaffolding and HTTP test fixtures. |

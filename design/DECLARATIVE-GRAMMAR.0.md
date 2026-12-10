@@ -9,13 +9,16 @@ should use").
 `parser/go/grammar.json` is the single source of the boru
 grammar's STRUCTURE, loaded by both parsers:
 
-- **Go** embeds it (`go:embed`, `parser/go/declgrammar.go`) and
-  applies it in `Parse`'s stage-2 setup. It moved with the parser when
-  that became a top-level module — it was `parser/go/grammar.json`
-  while the parser was a package inside the kernel.
-- **TS** reads the same file relatively
-  (`eng/ts/src/parser/declgrammar.ts`, the `SPEC_DIR` precedent) and
-  applies it in `makeBoruJsonic`.
+- **Go** compiles it into a Go literal (`parser/go/grammar_gen.go`)
+  and applies it in `Parse`'s stage-2 setup
+  (`parser/go/declgrammar.go`). `TestDeclGrammarLiteral` holds the
+  literal to the file and, under `BORU_UPDATE_GOLDEN=1`, rewrites it
+  after a change to the file; decoding the file instead was a quarter
+  of a process's first parser build (design/CLI-BASE-LAYER.0.md §7).
+- **TS** reads a byte-identical copy that ships beside its loader
+  (`parser/ts/src/grammar.json`, `parser/ts/src/declgrammar.ts`;
+  `declgrammar.test.ts` holds the bytes equal) and applies it in
+  `makeBoruJsonic`.
 
 The artifact expresses, in registration order (order is load-bearing):
 

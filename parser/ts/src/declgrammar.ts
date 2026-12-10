@@ -1,7 +1,7 @@
 // The declarative grammar loader — the TS twin of parser/go/
 // declgrammar.go. Both engines load the SAME committed artifact
-// (parser/go/grammar.json; the Go side embeds it and a byte-identical copy
-// ships beside this loader) so the grammar's structure —
+// (parser/go/grammar.json; the Go side compiles it into a literal and a
+// byte-identical copy ships beside this loader) so the grammar's structure —
 // the token table and the rule-spec amendments — has one source of
 // truth. Behavior that data cannot express binds by NAME from the
 // host hook tables; an unknown name throws at parser construction.

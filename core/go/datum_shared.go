@@ -4,9 +4,11 @@ package core
 // written once a handle on it has been copied, so a value whose datum
 // carries nothing per instance — a boolean, none, the empty string, a small
 // integer, a payload-less structural marker — needs no datum of its own:
-// every handle on it shares one, built at init, and minting it allocates
-// nothing. A handle's occurrence state (position, identity, flags) is its
-// own as ever, so sharing the datum changes nothing a holder can see.
+// every handle on it shares one, and minting it allocates nothing. A
+// handle's occurrence state (position, identity, flags) is its own as
+// ever, so sharing the datum changes nothing a holder can see.
+
+import "sync/atomic"
 
 // smallIntMin and smallIntMax bound the integers NewInteger shares: loop
 // counters, indices, sizes and the arithmetic over them.
@@ -38,14 +40,28 @@ var (
 	dotWordDatum  = Datum{Parent: TWord, Data: WordInfo{Name: "dot", ArgCount: -1}}
 	dotrWordDatum = Datum{Parent: TWord, Data: WordInfo{Name: "dotr", ArgCount: -1}}
 
-	smallIntDatums [smallIntMax - smallIntMin + 1]Datum
+	// smallIntDatums holds each small integer's shared datum, built the
+	// first time the integer is asked for (NewInteger) rather than at
+	// init: building all 5,120 at init was half the kernel's own start-up
+	// (design/CLI-BASE-LAYER.0.md §7, start-up), and a run pays only for
+	// the ones it uses.
+	smallIntDatums [smallIntMax - smallIntMin + 1]atomic.Pointer[Datum]
 )
 
-func init() {
-	for i := range smallIntDatums {
-		smallIntDatums[i].Parent = TInteger
-		smallIntDatums[i].Data = IntPayload{N: int64(i) + smallIntMin}
+// mintSmallInt builds the shared datum of n, smallIntMin <= n <= smallIntMax,
+// the first time n is asked for (NewInteger), and publishes it in n's slot.
+func mintSmallInt(n int64) *Datum {
+	return publishShared(&smallIntDatums[n-smallIntMin], &Datum{Parent: TInteger, Data: IntPayload{N: n}})
+}
+
+// publishShared publishes the shared datum d in slot, unless another
+// goroutine published one there first, and answers the datum the slot
+// holds: every handle on the value shares that one, whoever built it.
+func publishShared(slot *atomic.Pointer[Datum], d *Datum) *Datum {
+	if slot.CompareAndSwap(nil, d) {
+		return d
 	}
+	return slot.Load()
 }
 
 // sharedScalar is a handle on the shared datum d, given an identity as
