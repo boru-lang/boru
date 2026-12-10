@@ -57,19 +57,14 @@ var (
 // and the iteration words, at run time and in their check-mode residuals.
 var d2RetainElem = pure.RetainElem
 
-// The write rules of a typed or weak container, which pure's flex and
-// storage words (pure.InstallFlex, pure.InstallStorage) share with lang's
-// setpath, push, unshift and insert-at: a write adopts the element tag
-// (pure.AdoptTyped), check mode reports a write that cannot conform
-// (pure.CheckTypedWrite), and a FlexList's grow words record the element
-// shape (pure.FlexGrowReturns). A write whose copy of a value fails is
-// refused (pure.CopyRefusal): a value nested past the depth bound with
-// evaluation_limit, as every word that walks it.
+// The write rules of a typed or weak container, which pure's flex, storage
+// and list words (pure.InstallFlex, pure.InstallStorage, pure.InstallList)
+// share with lang's setpath: a write adopts the element tag
+// (pure.AdoptTyped), and check mode reports a write that cannot conform
+// (pure.CheckTypedWrite).
 var (
-	copyRefusal     = pure.CopyRefusal
-	d2AdoptTyped    = pure.AdoptTyped
-	d2CheckWrite    = pure.CheckTypedWrite
-	flexGrowReturns = pure.FlexGrowReturns
+	d2AdoptTyped = pure.AdoptTyped
+	d2CheckWrite = pure.CheckTypedWrite
 )
 
 // The storage and accessor words are pure's sets (pure.InstallStorage,
@@ -93,13 +88,19 @@ var (
 // pure.InstallMap). What lang keeps of them: boru:array-util registers the
 // specialised array words into its own registry (pure.ArrayModuleNatives);
 // boru:rand's check pass analyses a body each runs as each's own does
-// (pure.AnalyseMultiRunBody); walk runs a hook's quotation body as the map
-// forms run theirs (pure.RunQuotationBody); and the words that run a body
-// name the entry it failed on as the map forms do, with a value past the
-// depth bound's refusal passed up as it is (pure.WordErr).
+// (pure.AnalyseMultiRunBody); and the words that run a body name the entry
+// it failed on as the map forms do, with a value past the depth bound's
+// refusal passed up as it is (pure.WordErr).
 var (
 	ArrayModuleNatives  = pure.ArrayModuleNatives
 	AnalyseMultiRunBody = pure.AnalyseMultiRunBody
-	runQuotationBody    = pure.RunQuotationBody
 	wordErr             = pure.WordErr
 )
+
+// The list, quote and walk words are pure's sets (pure.InstallList,
+// pure.InstallQuote, pure.InstallWalk). The encoders emit and write run on
+// walk's view of a value: the children it visits (pure.ChildrenOf), each a
+// key and a value (pure.WalkEntry).
+var childrenOf = pure.ChildrenOf
+
+type walkEntry = pure.WalkEntry

@@ -45,7 +45,7 @@ type fnScopeCase struct {
 func fnScopeCases() []fnScopeCase {
 	return []fnScopeCase{
 		{
-			// filter's Function form — native/filter.go's runFilterCallback.
+			// filter's Function form — pure/go/filter.go's runFilterCallback.
 			// The compiled path ALSO had to change: the compiler lowers a
 			// higher-order word's fn operand to a closure unit compiled against
 			// the CALLING module, so the seam fix alone would have left the two
@@ -90,7 +90,7 @@ func fnScopeCases() []fnScopeCase {
 			wrong: "[CALLER]",
 		},
 		{
-			// core walk's descend hook — native/walk_core.go's callWalkHook.
+			// core walk's descend hook — pure/go/walk.go's callWalkHook.
 			// The hook is visit-only, so it records into a module-level flex
 			// the module also exports a reader for. Here the caller binds NO
 			// `acc` at all, which is the loud half of the defect: pre-fix this

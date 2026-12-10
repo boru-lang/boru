@@ -38,9 +38,6 @@ func w9Run(t *testing.T, r *Registry, src string) ([]Value, error) {
 	return e.Run(toks)
 }
 
-// w9List wraps elements into a concrete list value.
-func w9List(elems ...Value) Value { return NewList(elems) }
-
 // w9Top runs src and returns the top-of-stack value.
 func w9Top(t *testing.T, src string) Value {
 	t.Helper()

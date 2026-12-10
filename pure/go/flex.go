@@ -28,7 +28,7 @@ import (
 // The algorithms (FlexDeepCopy, NodeDeepCopy, MakeNodeHandler) live
 // in core/go/core_flex.go; this file owns the word names and dispatch
 // wiring. The in-place `set` sigs are the storage set's (storage.go);
-// the flex push/pop/unshift/shift sigs are lang's, with its list words.
+// the flex push/pop/unshift/shift sigs are the list set's (listops.go).
 var flexNatives = []core.NativeFunc{
 	{
 		Name: "flex",
@@ -64,8 +64,8 @@ var flexNatives = []core.NativeFunc{
 				ReturnsFn: appendListReturns, BarrierPos: -1,
 			},
 			// Any other value: append as a single element. CompileStoresFn:
-			// the element is STORED, never stepped — the rule at lang's
-			// `set`.
+			// the element is STORED, never stepped — the rule at the
+			// storage set's `set`.
 			{
 				Args:      []*core.Type{core.TAny, core.TFlexList},
 				Impl:      core.Go(appendElemHandler),

@@ -23,10 +23,11 @@ alongside as `<component>/ts/`. The Go modules are:
   registered against core. Depends on core and parser ONLY — the layering
   `core ← basic ← lang ← cmd` is a hard rule (ADR-013).
 - `pure/go/` — the pure words (`github.com/boru-lang/boru/pure/go`):
-  the arithmetic, Boolean, bytes, comparison, error, make, sort, types,
-  unify, unpack and valof sets, and the Bytes type. A second component below lang,
-  beside basic, on the kernel alone (`core ← pure ← lang`; ADR-013's
-  amendment). Its words compute from their arguments and change
+  the accessor, arithmetic, array, Boolean, bytes, comparison, error,
+  flex, inspect, list, make, map, quote, sort, storage, types, unify,
+  unpack, valof, walk and xml sets, and the Bytes type. A second
+  component below lang, beside basic, on the kernel alone
+  (`core ← pure ← lang`; ADR-013's amendment). Its words compute from their arguments and change
   nothing (ADR-017), and `make purity-gate` holds it to that.
 - `lang/go/` — the language layer: `lang.New()` API and the consolidated
   `native` package (the kernel shim + every built-in word) plus the
@@ -100,9 +101,11 @@ Language-agnostic content stays at the top of each component:
     arithmetic, Boolean, comparison and bytes words (the binary frames
     among them), `raise` with the Error fields, `sort`, `unify`, the
     function-value words (`valof`, `apply` and their kin), `make`, the
-    structural `unpack` and the type words (`refine`, `class`, `is`,
-    `as`, `convert`, `behave` and their kin) live in `pure/go` and
-    arrive as its sets
+    structural `unpack`, the type words (`refine`, `class`, `is`,
+    `as`, `convert`, `behave` and their kin), `inspect` and `canon`,
+    the flex and XML words, the storage and accessor words, the array
+    and map words, and the list, quote and walk words live in
+    `pure/go` and arrive as its sets
     (`logic_module.go` builds
     nand/nor/iff/xnor with `pure.BooleanConnective`; `pure_shim.go`
     re-exports the Bytes type, the math builders, the sort order and
@@ -111,7 +114,7 @@ Language-agnostic content stays at the top of each component:
     their historical spellings; the calendar arithmetic
     boru:time-util exports is `native_temporal_arith.go`).
   - `natives.go` and the per-feature files (`clone.go`, `fetch.go`,
-    `filter.go`, …) — data-manipulation words historically owned
+    `merge.go`, …) — data-manipulation words historically owned
     by the `native` sub-package and merged into this consolidated
     package in May 2026.
   - `format.go`, `query.go`, `sqlite.go`, `fileio.go` —

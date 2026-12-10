@@ -7,9 +7,12 @@ import (
 )
 
 // Seam-7 coverage for the voxgig-struct convert-back arms and the
-// filter/flatten/items/selector/validate/transform handlers
-// (design/TEST-SEAMS.10.md). The convert-back failure arms are driven by
-// swapping the shared structConvert seam to a function that always errors.
+// items/selector/validate/transform handlers (design/TEST-SEAMS.10.md),
+// and for filter's callback and lens forms as programs of the whole
+// language. The convert-back failure arms are driven by swapping the shared
+// structConvert seam to a function that always errors. filter and flatten
+// are pure's, words over values with nothing to convert back
+// (pure/go/filter_test.go, list_test.go).
 
 // b3FailConvert swaps structConvert to always error, restoring on cleanup.
 func b3FailConvert(t *testing.T) {
@@ -17,39 +20,6 @@ func b3FailConvert(t *testing.T) {
 	saved := structConvert
 	t.Cleanup(func() { structConvert = saved })
 	structConvert = func(any) (Value, error) { return Value{}, fmt.Errorf("boom-convert") }
-}
-
-func TestB3FlattenConvertBackFails(t *testing.T) {
-	r := seam5Reg(t)
-	b3FailConvert(t)
-	// flattenDefaultHandler: convert-back error arm.
-	if _, err := flattenDefaultHandler([]Value{NewList([]Value{NewInteger(1)})}, nil, nil, r); err == nil ||
-		!strings.Contains(err.Error(), "flatten:") {
-		t.Fatalf("flattenDefault: expected convert-back error, got %v", err)
-	}
-	// flattenDepthHandler: convert-back error arm (valid depth first).
-	if _, err := flattenDepthHandler([]Value{NewInteger(1), NewList([]Value{NewInteger(1)})}, nil, nil, r); err == nil ||
-		!strings.Contains(err.Error(), "flatten:") {
-		t.Fatalf("flattenDepth: expected convert-back error, got %v", err)
-	}
-}
-
-func TestB3FlattenDepthBadDepth(t *testing.T) {
-	r := seam5Reg(t)
-	// AsConcreteInteger error arm: a bare Integer type literal has nil data.
-	if _, err := flattenDepthHandler([]Value{NewTypeLiteral(TInteger), NewList([]Value{NewInteger(1)})}, nil, nil, r); err == nil ||
-		!strings.Contains(err.Error(), "flatten: depth") {
-		t.Fatalf("flattenDepth: expected depth error, got %v", err)
-	}
-}
-
-func TestB3FlattenDepthNegativeFull(t *testing.T) {
-	r := seam5Reg(t)
-	// Positive pair: -1 fully flattens without error.
-	out, err := flattenDepthHandler([]Value{NewInteger(-1), NewList([]Value{NewList([]Value{NewInteger(1)})})}, nil, nil, r)
-	if err != nil || len(out) != 1 {
-		t.Fatalf("flattenDepth(-1): unexpected %v / %v", out, err)
-	}
 }
 
 func TestB3ItemsConvertBackFails(t *testing.T) {
@@ -108,17 +78,6 @@ func TestB3AnyToValueNestedError(t *testing.T) {
 	}
 }
 
-func TestB3FilterConvertBackFails(t *testing.T) {
-	r := seam5Reg(t)
-	b3FailConvert(t)
-	// filterHandler over a LIST: per-element key/value convert-back fallbacks
-	// (both fail -> string fallbacks) and the final convert-back error.
-	_, err := seam5Run(r, `filter ([p:Any] => [true]) [1 2 3]`)
-	if err == nil || !strings.Contains(err.Error(), "filter:") {
-		t.Fatalf("filter: expected final convert-back error, got %v", err)
-	}
-}
-
 func TestB3FilterCallbackNonBoolean(t *testing.T) {
 	r := seam5Reg(t)
 	// filterHandler: callback returns a non-boolean -> keep=false path.
@@ -132,15 +91,6 @@ func TestB3FilterCallbackNonBoolean(t *testing.T) {
 	lst, aerr := AsList(out[0])
 	if aerr != nil || lst.Len() != 0 {
 		t.Fatalf("expected empty list (all dropped), got %v", out[0])
-	}
-}
-
-func TestB3FilterBodyNonConcrete(t *testing.T) {
-	r := seam5Reg(t)
-	// filterBodyHandler: non-concrete body list -> error.
-	if _, err := filterBodyHandler([]Value{NewTypeLiteral(TList), NewList([]Value{NewInteger(1)})}, nil, nil, r); err == nil ||
-		!strings.Contains(err.Error(), "concrete body") {
-		t.Fatalf("filterBody: expected concrete-body error, got %v", err)
 	}
 }
 
@@ -179,15 +129,6 @@ func TestB3ValidateRejects(t *testing.T) {
 	ok.Set("a", NewInteger(1))
 	if _, err := validateHandler([]Value{NewMap(ok), NewMap(ok)}, nil, nil, r); err != nil {
 		t.Fatalf("validate: expected success, got %v", err)
-	}
-}
-
-func TestB3FilterReachNotReach(t *testing.T) {
-	r := seam5Reg(t)
-	// filterReachHandler: args[0] is not a Reach -> AsReach error.
-	if _, err := filterReachHandler([]Value{NewInteger(1), NewList([]Value{NewInteger(1)})}, nil, nil, r); err == nil ||
-		!strings.Contains(err.Error(), "filter:") {
-		t.Fatalf("filterReach: expected AsReach error, got %v", err)
 	}
 }
 

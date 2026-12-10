@@ -122,9 +122,10 @@ func TestTeqDepth(t *testing.T) {
 	}
 }
 
-// `is Type` and a child-typed `enum` answer with a type test of their
-// argument, so they answer for one at the bound and raise the walk's
-// refusal for one nested past it, not a plain no (NUR535).
+// `is Type`, a child-typed `enum` and `istype` answer with a type test of
+// their argument (istype searches it for a type), so they answer for one
+// at the bound and raise the walk's refusal for one nested past it, not a
+// plain no (NUR535).
 func TestTypeWordsThatWalkTheirArgument(t *testing.T) {
 	r := opsReg(t)
 	// shape is a record shape levels maps deep whose deepest field is a
@@ -160,6 +161,14 @@ func TestTypeWordsThatWalkTheirArgument(t *testing.T) {
 	}
 	if out, err := enumOf(core.MaxValueDepth + 1); !core.IsValueTooDeep(err) {
 		t.Errorf("enum one past the bound: %v; want the refusal", short(out, err))
+	}
+
+	istype := func(v core.Value) ([]core.Value, error) { return istypeHandler([]core.Value{v}, nil, nil, r) }
+	if out, err := istype(depthList(core.MaxValueDepth)); err != nil || len(out) != 1 || mustB(out[0]) {
+		t.Errorf("istype at the bound: %v, %v; want false", out, err)
+	}
+	if out, err := istype(depthList(core.MaxValueDepth + 1)); !core.IsValueTooDeep(err) {
+		t.Errorf("istype one past the bound: %v, %v; want the refusal", out, err)
 	}
 }
 

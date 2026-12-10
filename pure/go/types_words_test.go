@@ -514,3 +514,14 @@ func TestConvertAClassInstance(t *testing.T) {
 		t.Errorf("convert List over a conversion refused at the bound = %v, %v; want the depth refusal", out, err)
 	}
 }
+
+// istype reports whether a value is a type, or holds one.
+func TestIstypeAnswers(t *testing.T) {
+	wantAnswers(t, opsReg(t), [][2]string{
+		{`istype Integer`, `true`},
+		{`istype 5`, `false`},
+		{`istype [Integer]`, `true`},
+		{`istype [1 [String]]`, `true`},
+		{`istype [1 [2]]`, `false`},
+	})
+}

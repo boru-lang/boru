@@ -327,54 +327,6 @@ size x`)
 	}
 }
 
-// TestBehaveSizeCheckerDoesNotFold pins the checker half (PR #325
-// review, Codex P1): sizeReturns folds a concrete container to its
-// physical element count, which is only faithful when the kernel Sizer
-// owns the dispatch. A `behave size` on a List refinement answers with
-// its own body at runtime, so the static fold must yield to a carrier.
-func TestBehaveSizeCheckerDoesNotFold(t *testing.T) {
-	r := w9Reg(t)
-	if _, err := w9Run(t, r, `
-def Bag (refine List)
-behave size/q (fn [[Bag] [Integer] [99]])`); err != nil {
-		t.Fatalf("install: %v", err)
-	}
-	ty := r.LookupTypeName("Bag")
-	if ty == nil {
-		t.Fatal("Bag was not installed")
-	}
-	bag := w9List(NewInteger(1), NewInteger(2), NewInteger(3))
-	bag.SetParent(ty)
-
-	out := sizeReturns([]Value{bag}, r)
-	if len(out) != 1 {
-		t.Fatalf("sizeReturns = %v, want one value", out)
-	}
-	if IsConcrete(&out[0]) {
-		t.Errorf("the fold fired despite the size body: %s — runtime answers 99, "+
-			"a folded 3 makes the checker model a size the runtime never reports",
-			out[0].String())
-	}
-
-	// Both negatives: a plain list still folds (the fold is the point),
-	// and a refinement WITHOUT a size body folds too — its Sizer owner
-	// is still the kernel List node.
-	plain := w9List(NewInteger(1), NewInteger(2))
-	out = sizeReturns([]Value{plain}, r)
-	if n, err := core.AsInteger(out[0]); err != nil || n != 2 {
-		t.Errorf("plain-list fold regressed: %v (%v)", out[0].String(), err)
-	}
-	if _, err := w9Run(t, r, `def Sack (refine List)`); err != nil {
-		t.Fatalf("Sack: %v", err)
-	}
-	sack := w9List(NewInteger(1), NewInteger(2))
-	sack.SetParent(r.LookupTypeName("Sack"))
-	out = sizeReturns([]Value{sack}, r)
-	if n, err := core.AsInteger(out[0]); err != nil || n != 2 {
-		t.Errorf("a body-less refinement must keep the fold: %v (%v)", out[0].String(), err)
-	}
-}
-
 // ─── the make slot (NUR056) ───────────────────────────────────────────
 //
 // Construction was the eighth kernel operation and the only one with no

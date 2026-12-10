@@ -637,7 +637,7 @@ reason; moving it would split one polymorphic word. The misleading
 filings (REFERENCE's string table, the describe category text) were
 fixed with the verdict; `list` stands as the sequence home.
 
-**Evidence:** `lang/go/native/natives.go:372-385` and
+**Evidence:** `pure/go/list.go:122-138` and
 `pure/go/bytes_words.go` (one polymorphic word); `boru describe
 slice`. REFERENCE.md:1160 (the string-table row names it a core
 sequence word, see NUR019). `lang/go/native/help/help_categories.go`

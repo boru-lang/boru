@@ -11,8 +11,9 @@ import (
 // Seam-7 coverage for the check-mode narrowers and helpers in
 // native_stack.go and native_definition_helpers.go, and for pure's
 // ApdUnaryNative as lang builds its math words with it
-// (design/TEST-SEAMS.10.md). unify's fold is pure's, and is tested there
-// (pure/go/unify_test.go).
+// (design/TEST-SEAMS.10.md). unify's fold and pop's and shift's narrower
+// are pure's, and are tested there (pure/go/unify_test.go,
+// listops_test.go).
 
 func TestSeam7StackCheckNarrowers(t *testing.T) {
 	r := seam5Reg(t)
@@ -38,44 +39,6 @@ func TestSeam7StackCheckNarrowers(t *testing.T) {
 	}
 	if got := rollCheckFullStack(nil, hom, r); len(got) != 2 {
 		t.Fatalf("rollCheckFullStack: %v", got)
-	}
-}
-
-func TestSeam7ListEdgeElemReturns(t *testing.T) {
-	r := seam5Reg(t)
-	popNarrow := listEdgeElemReturns(true)
-	shiftNarrow := listEdgeElemReturns(false)
-
-	// Wrong arity → fallback.
-	if got := popNarrow(nil, r); len(got) != 2 || !got[1].Parent().ConformsTo(TAny) {
-		t.Fatalf("pop narrow arity fallback: %v", got)
-	}
-	// Non-concrete arg → fallback.
-	if got := popNarrow([]Value{NewTypeLiteral(TList)}, r); !got[1].Parent().ConformsTo(TAny) {
-		t.Fatalf("pop narrow non-concrete fallback: %v", got)
-	}
-	// Empty list → fallback.
-	if got := popNarrow([]Value{NewList(nil)}, r); !got[1].Parent().ConformsTo(TAny) {
-		t.Fatalf("pop narrow empty fallback: %v", got)
-	}
-	// Undefined edge element → fallback.
-	u := NewInteger(1)
-	SetUndefined(&u, true)
-	if got := popNarrow([]Value{NewList([]Value{u})}, r); !got[1].Parent().ConformsTo(TAny) {
-		t.Fatalf("pop narrow undefined fallback: %v", got)
-	}
-	// Any-typed edge element → fallback.
-	if got := shiftNarrow([]Value{NewList([]Value{NewDynamicCarrier(TAny)})}, r); !got[1].Parent().ConformsTo(TAny) {
-		t.Fatalf("shift narrow Any fallback: %v", got)
-	}
-	// Dynamic (but typed) edge element propagates its gradual claim.
-	got := popNarrow([]Value{NewList([]Value{NewDynamicCarrier(TInteger)})}, r)
-	if !got[1].Parent().ConformsTo(TInteger) || !IsDynamic(&got[1]) {
-		t.Fatalf("pop narrow dynamic element: %v dyn=%v", got[1].Parent(), IsDynamic(&got[1]))
-	}
-	// Concrete edge element narrows to its type.
-	if got := popNarrow([]Value{NewList([]Value{NewInteger(9)})}, r); !got[1].Parent().ConformsTo(TInteger) {
-		t.Fatalf("pop narrow concrete element: %v", got[1].Parent())
 	}
 }
 

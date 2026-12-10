@@ -75,12 +75,14 @@ belongs in `praxis`, not in an exemption.
   (`pure/array`), `InstallBoolean`
   (`pure/boolean`), `InstallBytes` (`pure/bytes`), `InstallComparison`
   (`pure/comparison`), `InstallError` (`pure/error`), `InstallFlex`
-  (`pure/flex`), `InstallInspect` (`pure/inspect`), `InstallMake`
-  (`pure/make`), `InstallMap` (`pure/map`), `InstallSort`
+  (`pure/flex`), `InstallInspect` (`pure/inspect`), `InstallList`
+  (`pure/list`), `InstallMake` (`pure/make`), `InstallMap`
+  (`pure/map`), `InstallQuote` (`pure/quote`), `InstallSort`
   (`pure/sort`), `InstallStorage`
   (`pure/storage`), `InstallTypes` (`pure/types`), `InstallUnify`
   (`pure/unify`), `InstallUnpack` (`pure/unpack`), `InstallValof`
-  (`pure/valof`) and `InstallXml` (`pure/xml`).
+  (`pure/valof`), `InstallWalk` (`pure/walk`) and `InstallXml`
+  (`pure/xml`).
 - `arithmetic.go` — `add`, `sub`, `mul`, `div`, `mod`, `pow` and
   `with-decimal`: the per-word numeric towers (`towerOps`), add's String
   concatenation, the check-mode mirrors of a fault, and `CheckedAddInt`
@@ -158,19 +160,20 @@ belongs in `praxis`, not in an exemption.
   (`check.MintFlexShapeCarrier`, `check.MintFlexListShapeCarrier`), and
   `flex` of a shaped FlexMap clones it. The in-place `set` is the
   storage set's (`storage.go`); the flex `push`, `pop`, `unshift` and
-  `shift` are lang's, with its list words.
-- `writes.go` — the write rules of a typed or weak container, which
-  the flex and storage words and the array module's `insert-at` share
-  with lang's `setpath`, `push` and `unshift`: `AdoptTyped` (a write into a `[:T]`/`{:T}` container must
-  conform, and a container written into one is tagged in its turn; a
-  flex child keeps its identity), `CheckTypedWrite` and
+  `shift` are the list set's (`listops.go`).
+- `writes.go` — the write rules of a typed or weak container, which the
+  flex, storage and list words and the array module's `insert-at` share
+  with lang's `setpath`: `AdoptTyped` (a write into a `[:T]`/`{:T}`
+  container must conform, and a container written into one is tagged in
+  its turn; a flex child keeps its identity), `CheckTypedWrite` and
   `WeakValueMirror` (the check-mode twins of the runtime's type_error
-  and weak_value_error), `FlexListShapeWrite` and `FlexGrowReturns`
-  (a FlexList's grow words record what they add in its shape), and
+  and weak_value_error), `FlexListShapeWrite` and `FlexGrowReturns` (a
+  FlexList's grow words record what they add in its shape), and
   `CopyRefusal` (a word whose deep copy of a value fails — `flex`,
-  `node`, `append`, `set`, and lang's `push` and `unshift` — refuses a
-  value nested past the depth bound with `evaluation_limit`, as every
-  walk does, and any other failure with its own code).
+  `node`, `append`, `set`, `push` and `unshift`, and `flatten` and
+  `filter`, which snapshot the flex values they keep — refuses a value
+  nested past the depth bound with `evaluation_limit`, as every walk
+  does, and any other failure with its own code).
 - `xml.go` — `xml-elem` (an element's child elements, its text nodes
   left out), `xml-text` (the text of the whole subtree, in document
   order) and `xml-attr` (an attribute's value, by a String or an Atom
@@ -183,8 +186,9 @@ belongs in `praxis`, not in an exemption.
   `gen`'s schema wrap); `class`, `enum`, `typeof`, `is`, `as`,
   `convert` (between the scalar types, the Big leaves with Float's
   opt-in accuracy, an Ideal to a Map or a List), the type algebra
-  (`tor`, `tand`, `tnot`, `tany`, `tall`), `teq`, `tis`, `guard`, `base`
-  and `pathof`; and `installIdeals`, which gives the kernel's Object,
+  (`tor`, `tand`, `tnot`, `tany`, `tall`), `teq`, `tis`, `guard`, `base`,
+  `pathof` and `istype` (whether a value is, or holds, a type literal);
+  and `installIdeals`, which gives the kernel's Object,
   Record and Table Ideals the constructors `refine` reaches. Its
   check-mode results (`asReturns`, `typeofReturns`, the fold of the
   list algebra) are the checker's carriers.
@@ -272,7 +276,7 @@ belongs in `praxis`, not in an exemption.
   `scan` (a quotation body sees an entry's value, a lambda its KeyVal;
   the result keeps the map's keys), and the map set (`mapNatives`):
   `keys` and `vals`. `RunQuotationBody` runs a quotation body over
-  given inputs (lang's `walk` runs a hook with it), and `WordErr`
+  given inputs (`walk` runs a hook with it), and `WordErr`
   wraps a body's error with the word's name, but passes a value past
   the depth bound's refusal up as it is.
 - `loop_drivers.go` — the LoopDrivers of the collection words: a
@@ -280,8 +284,26 @@ belongs in `praxis`, not in an exemption.
   engine runs one iteration at a time on the tape (or `DriveLoop`
   drives the same driver from Go). One driver defines a word's
   iteration order, result assembly and error texts (`each: element 0:
-  …`) for both. `filter`'s driver is lang's, beside `filter`, until the
-  list words move (`lang/go/native/filter_driver.go`).
+  …`) for both. `filter`'s driver is beside `filter`, in `filter.go`.
+- `list.go` — the list set (`listNatives`): `slice` (a substring by
+  character, or a sublist), `stack` (the stack's top values collected
+  into a list), `size`, `flatten`, `filter` and `join`, with `push`,
+  `pop`, `unshift` and `shift` in `listops.go` (a new List from a List,
+  a FlexList changed in place). They work on the values they are given:
+  nothing they answer has been through Go data and back, so `flatten`
+  and `filter` keep an atom, a big Integer, a Float's `1.0`, `none`
+  and a map's key order as they are.
+- `filter.go` — `filter`'s three forms: a Function value called on
+  each element or entry, a lens applied to each, and a quotation body
+  run on each (its LoopDriver, `filterDriver`, is here too).
+- `quote.go` — the quote set (`quoteNatives`): `quote` and `codequote`
+  (a value held back from evaluation; a quoted word records what its
+  name was bound to), `reach` (a lens over a receiver from a key list)
+  and `word` (a value that splices where it is referenced).
+- `walk.go` — the walk set (`walkNatives`): `walk`, an iterative,
+  visit-only traversal of any value, its hooks run on every node.
+  `ChildrenOf` and `WalkEntry` are the node enumeration lang's emit
+  words write a value through.
 
 The module is filled by slices (design/CLI-BASE-LAYER.0.md §3.6). Each
 slice moves a group of words out of `lang/go/native` whole, with its

@@ -17,10 +17,11 @@ func depthList(n int) Value {
 
 // A word whose answer is a walk of its argument answers for a value at the
 // bound, and raises the walk's refusal for one nested past it: an answer
-// made up at the limit is not the program's (NUR535). `istype` searches its
-// argument for a type; `const` keys a singleton by its canon. (The array
-// words that compare their elements by deq, `ArrayUtil.unique`, `member`
-// and `indices`, are pure's: pure/go/array_depth_test.go.)
+// made up at the limit is not the program's (NUR535). `const` keys a
+// singleton by its canon. (`istype`, which searches its argument for a
+// type, and the array words that compare their elements by deq,
+// `ArrayUtil.unique`, `member` and `indices`, are pure's:
+// pure/go/types_depth_test.go and array_depth_test.go.)
 func TestWordsThatWalkTheirArgument(t *testing.T) {
 	r := w9Reg(t)
 	words := []struct {
@@ -28,15 +29,6 @@ func TestWordsThatWalkTheirArgument(t *testing.T) {
 		run  func(v Value) ([]Value, error)
 		ok   func(out []Value) bool // the answer for a value at the bound
 	}{
-		{"istype", func(v Value) ([]Value, error) {
-			return istypeHandler([]Value{v}, nil, nil, r)
-		}, func(out []Value) bool {
-			if len(out) != 1 {
-				return false
-			}
-			b, err := AsBoolean(out[0])
-			return err == nil && !b
-		}},
 		{"const", func(v Value) ([]Value, error) {
 			return constHandler([]Value{v}, nil, nil, r)
 		}, func(out []Value) bool { return len(out) == 1 }},

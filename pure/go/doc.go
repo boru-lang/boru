@@ -57,6 +57,15 @@
 //     kind, its fields, alternatives, child, bounds or function shape),
 //     and canon, which writes a value as the boru source that reads back
 //     as it;
+//   - [InstallList]: slice, a substring by character or a sublist; stack,
+//     the stack's top values collected into a list; size, a value's
+//     natural size; flatten, the lists inside a list spliced into it;
+//     filter, the elements of a list or the entries of a map a predicate
+//     keeps; join, the texts in a list joined into a string; and push,
+//     pop, unshift and shift, a list grown or shrunk at either end (a new
+//     List from a List, a FlexList in place). They work on the values they
+//     are given, so what flatten and filter keep is kept as it is: an
+//     atom, a big Integer, a Float's 1.0, none, a map's key order;
 //   - [InstallMake]: make, which builds a value of a type from data — a
 //     scalar from its text, an instance of a class or a Resource, a record
 //     or a table from a map, a FlexMap or FlexList copied from a node and a
@@ -66,6 +75,10 @@
 //     kind as a target it cannot build;
 //   - [InstallMap]: keys and vals, a Map's keys and its values as lists,
 //     in insertion order;
+//   - [InstallQuote]: quote and codequote, which hold a value back from
+//     evaluation (a quoted word records what its name was bound to);
+//     reach, a lens over a receiver from a key list; and word, a value
+//     that splices where it is referenced;
 //   - [InstallSort]: sort, which orders a List, or a Map by its values, in
 //     the values' natural order;
 //   - [InstallStorage]: get, which reads a key, an index or a field and
@@ -78,7 +91,8 @@
 //   - [InstallTypes]: the type words — refine, class, enum and surface,
 //     which build types; typeof, is and as; exposes; the type algebra
 //     (tor, tand, tnot, tany, tall), teq and tis; guard, base and pathof;
-//     convert, between the scalar types; and behave, which gives a type
+//     istype, whether a value is or holds a type literal; convert, between
+//     the scalar types; and behave, which gives a type
 //     the program defines a capability of its own (an order, a canonical
 //     text, an equality, a size, a constructor) from a function. It gives
 //     the kernel's Object, Record and Table Ideals the constructors refine
@@ -97,6 +111,9 @@
 //     rebind, and usurp, stack-args, force-arity and forward-args, which
 //     wrap a function so it dispatches as the /u, /s, /N and /f modifiers
 //     say;
+//   - [InstallWalk]: walk, a visit-only traversal of any value, which
+//     runs a hook on every node, depth- or breadth-first, and answers the
+//     value it was given;
 //   - [InstallXml]: xml-elem, xml-text and xml-attr, which read an Xml or
 //     a FlexXml: its child elements, the text of its subtree, and an
 //     attribute's value.
@@ -113,31 +130,35 @@
 // [CheckTypedWrite], [WeakValueMirror], [FlexListShapeWrite] and
 // [FlexGrowReturns] are the write rules of a typed or weak container, at
 // run time and in the check pass, which the flex and storage words and
-// the array module's insert-at share with the whole language's setpath,
-// push and unshift.
+// the array module's insert-at share with the list set's push and unshift
+// and the whole language's setpath.
 // [ReTagContainer] and [TypedMergeOperand] give a container rebuilt from
 // a typed operand that operand's element type, [TypedListResidual] and
 // [TypedMapResidual] keep it on a copy's check-mode result, and
 // [ModuleNSFields] and [ModuleExportGet] read a module namespace's
 // fields.
-// [CopyRefusal] refuses a value that flex, node, append, set, push or
-// unshift cannot copy: one nested past the depth bound with
-// evaluation_limit, as every word that walks one refuses it.
+// [CopyRefusal] refuses a value that flex, node, append, set, push,
+// unshift, flatten or filter cannot copy: one nested past the depth
+// bound with evaluation_limit, as every word that walks one refuses it.
 // [ArrayModuleNatives] are the specialised array words — shape, reshape,
 // where, grade and the rest — which no set installs: a host registers
 // them into a module's own registry, as the whole language's
 // boru:array-util does. [AnalyseMultiRunBody] is the check pass's model
 // of a body a word runs any number of times, as each's is;
 // [RunQuotationBody] runs a quotation body over the values it is given,
-// as the map forms run theirs; and [WordErr] names the word a body failed
-// in, and passes a value past the depth bound's refusal up as it is.
+// as the map forms and walk's hooks run theirs; and [WordErr] names the
+// word a body failed in, and passes a value past the depth bound's refusal
+// up as it is. [ChildrenOf] and [WalkEntry] are a value's ordered children
+// as walk visits them, through which the whole language's emit words
+// write a value.
 //
 // The package is filled by slices: so far the Boolean, comparison,
 // arithmetic and bytes words, raise and the Error fields, sort, unify, the
 // function-value words, make, the structural unpack, the type words,
 // inspect and canon, the flex and XML words, the storage and accessor
-// words, and the array and map words. The other words that compute —
-// strings, the other list and map words, and the other sorts — are in
+// words, the array and map words, the list words, the quote words and
+// walk. The other words that compute — strings, the other map words, and
+// the other sorts — are in
 // the whole language,
 // github.com/boru-lang/boru/lang/go, until their slices move them here.
 // The whole language installs these sets among its own; it adds the

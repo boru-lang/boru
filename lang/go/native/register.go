@@ -110,7 +110,12 @@ func langSets() []func(*Registry) error {
 		pure.InstallXml,
 		// The macro system (gensym; macro / unquote / splice / macroexpand).
 		nativeSet("lang/macro", macroNatives),
-		// The data-manipulation words (the former native.Register body).
+		// The list words (slice / stack / size / flatten / filter / join and
+		// the list mutators), quote and its siblings, and walk.
+		pure.InstallList,
+		pure.InstallQuote,
+		pure.InstallWalk,
+		// The SDK entity words (list / create / load / update / remove).
 		nativeSet("lang/natives", Natives),
 		// The Patrun pattern-matching dispatch table (patrun / find /
 		// patterns, and add / remove over a Patrun).

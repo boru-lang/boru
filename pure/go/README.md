@@ -64,16 +64,20 @@ Bytes, and the binary frames: `Binary`, `BinarySpec`, `unpack`,
 `unpack-prefix`), `InstallComparison` (`lt`, `gt`, `lte`, `gte`, `cmp`,
 `tcmp`, `eq`, `neq`, `deq`, `between`), `InstallError` (`raise`, and
 `get` and `dot` over an Error value), `InstallFlex` (`flex`, `node`,
-`append`), `InstallInspect` (`inspect`, `canon`), `InstallMake`
-(`make`), `InstallMap` (`keys`, `vals`), `InstallSort` (`sort`), `InstallStorage` (`get`, `dot`, `set`,
-`del`, `context`), `InstallTypes` (`refine`, `class`, `enum`,
-`surface`, `exposes`, `typeof`, `is`, `as`, `convert`, `tor`, `tand`,
-`tnot`, `tany`, `tall`, `teq`, `tis`, `guard`, `base`, `pathof`,
+`append`), `InstallInspect` (`inspect`, `canon`), `InstallList`
+(`slice`, `stack`, `size`, `flatten`, `filter`, `join`, `push`, `pop`,
+`unshift`, `shift`), `InstallMake` (`make`), `InstallMap` (`keys`,
+`vals`), `InstallQuote` (`quote`, `codequote`, `reach`, `word`),
+`InstallSort` (`sort`), `InstallStorage` (`get`, `dot`, `set`, `del`,
+`context`), `InstallTypes` (`refine`, `class`, `enum`, `surface`,
+`exposes`, `typeof`, `is`, `as`, `convert`, `tor`, `tand`, `tnot`,
+`tany`, `tall`, `teq`, `tis`, `guard`, `base`, `pathof`, `istype`,
 `behave`), `InstallUnify` (`unify`), `InstallUnpack` (`unpack` over a
 Map, a record or a module), `InstallValof` (`valof`, `apply`, `rebind`,
-`usurp`, `stack-args`, `force-arity`, `forward-args`) and `InstallXml`
-(`xml-elem`, `xml-text`, `xml-attr`) — which a host may install alone,
-together or in any order; `Register` installs them all. The arithmetic set computes over the numeric tower (Integer,
+`usurp`, `stack-args`, `force-arity`, `forward-args`), `InstallWalk`
+(`walk`) and `InstallXml` (`xml-elem`, `xml-text`, `xml-attr`) — which
+a host may install alone, together or in any order; `Register` installs
+them all. The arithmetic set computes over the numeric tower (Integer,
 BigInteger, BigDecimal, Float), and `add` concatenates when one side is a
 String; when the registry is marked ready, a finishing step gives the six
 words their arithmetic within a type: String and Atom, Bytes, two

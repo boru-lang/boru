@@ -8,12 +8,13 @@ import (
 )
 
 // Wave-3 coverage for native_control.go (case / for / do / error / clause-
-// list if), conditional.go, forloop.go, listops.go, getpath.go and istype,
-// and, as programs of the whole language, the strict reads (has / getr /
-// dotr) and the function-value words (valof / apply / rebind / usurp /
-// stack-args / forward-args / force-arity): those words are pure's, and
-// their handlers are tested there (pure/go/accessor_seam_test.go,
-// pure/go/valof_test.go).
+// list if), conditional.go, forloop.go and getpath.go, and, as programs of
+// the whole language, the strict reads (has / getr / dotr), the
+// function-value words (valof / apply / rebind / usurp / stack-args /
+// forward-args / force-arity), the list mutators (push / pop / unshift /
+// shift) and istype: those words are pure's, and their handlers are tested
+// there (pure/go/accessor_seam_test.go, pure/go/valof_test.go,
+// pure/go/listops_test.go, pure/go/types_words_test.go).
 
 func w3Misc(t *testing.T, src string) (string, error) {
 	t.Helper()

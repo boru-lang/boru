@@ -29,7 +29,12 @@ def tmp-path "out/test-roundtrip.json"
 IO.folder (make Pathon "out") drop
 KgStore.write-bundle bundle tmp-path drop
 def back (KgStore.read-bundle tmp-path)
-[back bundle Assert.equal]
+# Lossless up to what JSON carries, so compared with deq, as roundtrip-ok
+# is: JSON has one null and one number, so the bundle's source-written
+# `none` reads back as the engine's `None` (REFERENCE.md, "Absence — none
+# and None") and a Float 1.0 as the Integer 1, which deq identifies and
+# Assert.equal tells apart.
+[(back deq bundle) true Assert.equal]
 "write-bundle then read-bundle is lossless" Test.test end
 remove (make Pathon tmp-path) drop
 

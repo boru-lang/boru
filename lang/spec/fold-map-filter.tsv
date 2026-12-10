@@ -183,12 +183,9 @@ def classify fn [[n:Integer][String][if (n gt 2) ['big'] ['small']]]  import "bo
 def fib fn [[n:Integer][Integer][if (n lte 1) [n] [(fib (n sub 1)) add (fib (n sub 2))]]]  0 fold [add] (filter ([p:Map] => [p.value mod 2 eq 0]) (each [fib] (iota 10)))	44	a RECURSIVE word mapped, filtered and folded in one statement
 def sum fn [[xs:List][Integer][0 fold [add] xs]]  def go fn [[n:Integer][Integer][if (n lte 0) [0] [(sum (iota n)) add (go (n sub 1))]]]  go 4	10	a fold called from inside a recursive word
 def Item class {name:String qty:Integer} end def items [(make Item {name:'a' qty:2}) (make Item {name:'b' qty:5})] end 0 fold [add] (each ([i:Item] => [i.qty]) items)	7	project a field off CLASS INSTANCES and total it
-def Item class {name:String qty:Integer} end def items [(make Item {name:'a' qty:2}) (make Item {name:'b' qty:5})] end filter ([p:Map] => [p.value.qty gt 3]) items	[{name:'b' qty:5}]	filter class instances on a field reached two levels down
+def Item class {name:String qty:Integer} end def items [(make Item {name:'a' qty:2}) (make Item {name:'b' qty:5})] end filter ([p:Map] => [p.value.qty gt 3]) items	[Class/Item{name:'b' qty:5}]	filter class instances on a field reached two levels down: the instances kept are the instances given
 def Item class {name:String qty:Integer} end def items [(make Item {name:'a' qty:2}) (make Item {name:'b' qty:5})] end sort (each ([i:Item] => [i.qty]) items)	[2 5]	project a field off class instances, then sort the projection
-# NOTE: composing those two stages — `each (…) (filter (…) items)` over class
-# instances — raises `fold: step 0: signature_error: cannot call add` on the
-# interpreter: the lambda is not applied to the filtered instances. Pinned
-# as an open defect rather than as a row with a wrong value.
+def Item class {name:String qty:Integer} end def items [(make Item {name:'a' qty:2}) (make Item {name:'b' qty:5})] end 0 fold [add] (each ([i:Item] => [i.qty]) (filter ([p:Map] => [p.value.qty gt 3]) items))	5	compose filter, each and fold over class instances: filter keeps the instances, so each's Item lambda takes them (before, filter answered plain maps, the lambda took none, and fold failed)
 def m {a:1 b:2 c:3} end each [mul 2] (filter [gt 1] m)	{b:4 c:6}	filter then map over a MAP — the shape survives both stages
 def m {a:1 b:2 c:3} end sort (each [mul 2] m)	{a:2 b:4 c:6}	map a map, then sort it by key
 def xs (flex [3 1 2]) end 0 fold [add] xs	6	fold over a FLEX list

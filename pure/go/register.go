@@ -15,8 +15,9 @@ func Register(r *core.Registry) error {
 	for _, install := range []func(*core.Registry) error{
 		InstallAccessor, InstallArithmetic, InstallArray, InstallBoolean,
 		InstallBytes, InstallComparison, InstallError, InstallFlex,
-		InstallInspect, InstallMake, InstallMap, InstallSort, InstallStorage,
-		InstallTypes, InstallUnify, InstallUnpack, InstallValof, InstallXml,
+		InstallInspect, InstallList, InstallMake, InstallMap, InstallQuote,
+		InstallSort, InstallStorage, InstallTypes, InstallUnify,
+		InstallUnpack, InstallValof, InstallWalk, InstallXml,
 	} {
 		if err := install(r); err != nil {
 			return err
@@ -135,6 +136,18 @@ func InstallInspect(r *core.Registry) error {
 	return installNatives(r, "pure/inspect", inspectNatives)
 }
 
+// InstallList installs the list words: slice (a run of a List's elements
+// or a String's characters), stack (the top values of the stack, as a
+// List), size (a value's natural size: a container's count, a String's
+// characters), flatten (the Lists in a List spliced into it, to a depth),
+// filter (the elements a type, a Function or a quotation body keeps), join
+// (the texts of a List's elements, with a separator between), and push,
+// pop, unshift and shift (a List or a FlexList grown or cut at its end or
+// its start).
+func InstallList(r *core.Registry) error {
+	return installNatives(r, "pure/list", listNatives)
+}
+
 // InstallMake installs make: a typed value built from data — a scalar of
 // a type, through the kind that claims the type (a Micron kind's, which the
 // content layer brings); an instance of a class or a Resource; a record or
@@ -149,6 +162,15 @@ func InstallMake(r *core.Registry) error {
 // for-each, fold and scan are the array set's.
 func InstallMap(r *core.Registry) error {
 	return installNatives(r, "pure/map", mapNatives)
+}
+
+// InstallQuote installs the quote words: quote and codequote, which hold a
+// value back from evaluation (a word as an Atom, a list as data, and for
+// codequote a paren as code); reach, which builds a lens over a receiver
+// from a list of keys; and word, which binds a value that splices where it
+// is referenced.
+func InstallQuote(r *core.Registry) error {
+	return installNatives(r, "pure/quote", quoteNatives)
 }
 
 // InstallSort installs sort: a List or a Map put in ascending order (a Map
@@ -179,7 +201,8 @@ func InstallStorage(r *core.Registry) error {
 // build types; typeof, is and as (a value's type, a membership test, an
 // ascription); exposes (a type's declared conformance to a surface); tor,
 // tand, tnot, tany and tall (the type algebra), teq and tis; guard, base and
-// pathof; convert (a scalar to another scalar type); and behave, which
+// pathof; convert (a scalar to another scalar type); istype (whether a value
+// is a type, or holds one); and behave, which
 // gives a type the program defines a capability of its own (compare, canon,
 // nodify, unify, truthy, deq, eq, size or make). It also gives the kernel's
 // Object, Record and Table Ideals the type-level constructors refine
@@ -219,6 +242,14 @@ func InstallUnpack(r *core.Registry) error {
 // given count of them).
 func InstallValof(r *core.Registry) error {
 	return installNatives(r, "pure/valof", valofNatives)
+}
+
+// InstallWalk installs walk: a visit of every node of a value — the
+// containers and the leaves, the fields of every Ideal value among them —
+// depth first or breadth first, with a hook run on the way down and,
+// optionally, one on the way back up. It answers its input unchanged.
+func InstallWalk(r *core.Registry) error {
+	return installNatives(r, "pure/walk", walkNatives)
 }
 
 // InstallXml installs the XML accessor words: xml-elem (an element's

@@ -13,7 +13,8 @@ import (
 // and `write`.
 //
 // HARD REQUIREMENT: every encoder traverses values through the walk engine
-// (childrenOf / walkEntry from walk_core.go) via the shared node classifier
+// (childrenOf / walkEntry: pure's ChildrenOf and WalkEntry, the children
+// walk visits) via the shared node classifier
 // (classifyNode) — there is NO bespoke parallel traversal. json, jsonic,
 // yaml, csv, tsv, toml, ini and xml all flow through this one classifier, so
 // `write`, `emit`, and any future encoder share exactly one code path.
@@ -443,7 +444,7 @@ func (w *valueWalk) jsonContainer(sb *strings.Builder, entries []walkEntry, inde
 			sb.WriteString(strings.Repeat(" ", indent*childDepth))
 		}
 		if isMap {
-			jsonKey(sb, e.key, bare)
+			jsonKey(sb, e.Key, bare)
 			if pretty {
 				sb.WriteString(": ")
 			} else {
@@ -453,7 +454,7 @@ func (w *valueWalk) jsonContainer(sb *strings.Builder, entries []walkEntry, inde
 		if !w.Enter() {
 			return
 		}
-		w.jsonNode(sb, e.val, indent, pretty, childDepth, bare)
+		w.jsonNode(sb, e.Val, indent, pretty, childDepth, bare)
 		w.Leave()
 	}
 	if pretty {
@@ -504,17 +505,17 @@ func (w *valueWalk) yamlNode(sb *strings.Builder, v Value, indent, depth int, at
 			if !w.Enter() {
 				return
 			}
-			ck, _ := classifyNode(e.val)
+			ck, _ := classifyNode(e.Val)
 			sb.WriteString(pad)
-			sb.WriteString(yamlScalar(NewString(e.key)))
+			sb.WriteString(yamlScalar(NewString(e.Key)))
 			sb.WriteByte(':')
 			if ck == emitScalar || ck == emitXml {
 				sb.WriteByte(' ')
-				sb.WriteString(w.yamlLeaf(e.val))
+				sb.WriteString(w.yamlLeaf(e.Val))
 				sb.WriteByte('\n')
 			} else {
 				// nested block on following lines
-				_, nentries := classifyNode(e.val)
+				_, nentries := classifyNode(e.Val)
 				if len(nentries) == 0 {
 					sb.WriteByte(' ')
 					if ck == emitList {
@@ -525,7 +526,7 @@ func (w *valueWalk) yamlNode(sb *strings.Builder, v Value, indent, depth int, at
 					sb.WriteByte('\n')
 				} else {
 					sb.WriteByte('\n')
-					w.yamlNode(sb, e.val, indent, depth+1, false)
+					w.yamlNode(sb, e.Val, indent, depth+1, false)
 				}
 			}
 			w.Leave()
@@ -539,14 +540,14 @@ func (w *valueWalk) yamlNode(sb *strings.Builder, v Value, indent, depth int, at
 			if !w.Enter() {
 				return
 			}
-			ck, _ := classifyNode(e.val)
+			ck, _ := classifyNode(e.Val)
 			sb.WriteString(pad)
 			sb.WriteString("- ")
 			if ck == emitScalar || ck == emitXml {
-				sb.WriteString(w.yamlLeaf(e.val))
+				sb.WriteString(w.yamlLeaf(e.Val))
 				sb.WriteByte('\n')
 			} else {
-				_, nentries := classifyNode(e.val)
+				_, nentries := classifyNode(e.Val)
 				if len(nentries) == 0 {
 					if ck == emitList {
 						sb.WriteString("[]")
@@ -558,7 +559,7 @@ func (w *valueWalk) yamlNode(sb *strings.Builder, v Value, indent, depth int, at
 					// inline the nested block one indent deeper, first line on
 					// the same `- ` line.
 					sb.WriteByte('\n')
-					w.yamlNode(sb, e.val, indent, depth+1, false)
+					w.yamlNode(sb, e.Val, indent, depth+1, false)
 				}
 			}
 			w.Leave()
@@ -676,7 +677,7 @@ func (w *valueWalk) tabular(v Value, sep, name string) (string, error) {
 		}
 		rows = make([]Value, 0, len(entries))
 		for _, e := range entries {
-			rows = append(rows, e.val)
+			rows = append(rows, e.Val)
 		}
 		if len(rows) > 0 {
 			if m, err := AsMutableMap(rows[0]); err == nil {
@@ -738,7 +739,7 @@ func (w *valueWalk) tabularListOfLists(rows []Value, sep string) (string, error)
 		parts := make([]string, 0, len(entries))
 		if w.Enter() {
 			for _, e := range entries {
-				parts = append(parts, w.csvCell(e.val, sep))
+				parts = append(parts, w.csvCell(e.Val, sep))
 			}
 			w.Leave()
 		}
@@ -799,25 +800,25 @@ func (w *valueWalk) tomlTable(sb *strings.Builder, entries []walkEntry, prefix [
 	// First pass: scalar and array-of-scalar keys.
 	var nested []walkEntry
 	for _, e := range entries {
-		ck, _ := classifyNode(e.val)
+		ck, _ := classifyNode(e.Val)
 		switch ck {
 		case emitMap:
 			nested = append(nested, e)
 		case emitList:
-			arr, err := w.tomlArray(e.val)
+			arr, err := w.tomlArray(e.Val)
 			if err != nil {
 				return err
 			}
-			sb.WriteString(tomlKey(e.key))
+			sb.WriteString(tomlKey(e.Key))
 			sb.WriteString(" = ")
 			sb.WriteString(arr)
 			sb.WriteByte('\n')
 		default:
-			sc, err := w.tomlScalar(e.val)
+			sc, err := w.tomlScalar(e.Val)
 			if err != nil {
 				return err
 			}
-			sb.WriteString(tomlKey(e.key))
+			sb.WriteString(tomlKey(e.Key))
 			sb.WriteString(" = ")
 			sb.WriteString(sc)
 			sb.WriteByte('\n')
@@ -825,8 +826,8 @@ func (w *valueWalk) tomlTable(sb *strings.Builder, entries []walkEntry, prefix [
 	}
 	// Second pass: nested tables.
 	for _, e := range nested {
-		_, nentries := classifyNode(e.val)
-		path := append(append([]string{}, prefix...), e.key)
+		_, nentries := classifyNode(e.Val)
+		path := append(append([]string{}, prefix...), e.Key)
 		header := make([]string, len(path))
 		for i, p := range path {
 			header[i] = tomlKey(p)
@@ -876,11 +877,11 @@ func (w *valueWalk) tomlArray(v Value) (string, error) {
 	_, entries := classifyNode(v)
 	parts := make([]string, 0, len(entries))
 	for _, e := range entries {
-		ck, _ := classifyNode(e.val)
+		ck, _ := classifyNode(e.Val)
 		if ck != emitScalar {
 			return "", emitUnsupported("toml", "arrays of tables are not supported")
 		}
-		sc, err := w.tomlScalar(e.val)
+		sc, err := w.tomlScalar(e.Val)
 		if err != nil {
 			return "", err
 		}
@@ -913,7 +914,7 @@ func encodeINI(v Value, _ map[string]any) (string, error) {
 	var flat []walkEntry
 	var sections []walkEntry
 	for _, e := range entries {
-		ck, _ := classifyNode(e.val)
+		ck, _ := classifyNode(e.Val)
 		switch ck {
 		case emitMap:
 			sections = append(sections, e)
@@ -926,28 +927,28 @@ func encodeINI(v Value, _ map[string]any) (string, error) {
 	var sb strings.Builder
 	var w valueWalk
 	for _, e := range flat {
-		sb.WriteString(e.key)
+		sb.WriteString(e.Key)
 		sb.WriteByte('=')
-		sb.WriteString(w.iniScalar(e.val))
+		sb.WriteString(w.iniScalar(e.Val))
 		sb.WriteByte('\n')
 	}
 	for _, e := range sections {
-		_, sentries := classifyNode(e.val)
+		_, sentries := classifyNode(e.Val)
 		if len(flat) > 0 || sb.Len() > 0 {
 			sb.WriteByte('\n')
 		}
 		sb.WriteByte('[')
-		sb.WriteString(e.key)
+		sb.WriteString(e.Key)
 		sb.WriteString("]\n")
 		for _, kv := range sentries {
-			ck, _ := classifyNode(kv.val)
+			ck, _ := classifyNode(kv.Val)
 			if ck != emitScalar {
 				return "", emitUnsupported("ini", "section values must be scalars")
 			}
-			sb.WriteString(kv.key)
+			sb.WriteString(kv.Key)
 			sb.WriteByte('=')
 			if w.Enter() {
-				sb.WriteString(w.iniScalar(kv.val))
+				sb.WriteString(w.iniScalar(kv.Val))
 				w.Leave()
 			}
 			sb.WriteByte('\n')
