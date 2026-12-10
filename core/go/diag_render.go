@@ -36,14 +36,19 @@ func (o RenderOpts) paint(style, s string) string {
 // Render produces the full diagnostic report for e. With the zero
 // RenderOpts and no structured payload it reproduces the historical
 // Error() output byte-for-byte (the 872 spec ERROR rows substring-match
-// it); spans, notes, and suggestions extend the report additively.
+// it), but for what the report quotes, which is escaped and held to
+// diagTextCap characters (diagQuote), and a source excerpt, which is cut
+// to a window around the caret (renderSite); spans, notes, and
+// suggestions extend the report additively.
 func (e *BoruError) Render(o RenderOpts) string {
 	var b strings.Builder
 
-	// Line 1: [boru/<code>]: <detail>
-	b.WriteString(o.paint(cBold+cRed, "[boru/"+e.Code+"]:"))
+	// Line 1: [boru/<code>]: <detail>. Every text the report quotes goes
+	// through diagQuote: a code or a message can come from a program's
+	// data (`raise`), and a terminal must not act on it.
+	b.WriteString(o.paint(cBold+cRed, "[boru/"+diagQuote(e.Code)+"]:"))
 	b.WriteString(" ")
-	b.WriteString(e.Detail)
+	b.WriteString(diagQuote(e.Detail))
 
 	// Line 2: --> <row>:<col>, or an explicit unknown marker. The parser
 	// stamps real positions on values; an error with no position is one the
@@ -100,7 +105,7 @@ func (e *BoruError) Render(o RenderOpts) string {
 		b.WriteString("\n  ")
 		b.WriteString(o.paint(cBold, "="))
 		b.WriteString(" ")
-		b.WriteString(e.Hint)
+		b.WriteString(diagQuote(e.Hint))
 	}
 
 	for _, n := range e.Notes {
@@ -110,7 +115,7 @@ func (e *BoruError) Render(o RenderOpts) string {
 		writeMarker(&b, o, cBold+cCyan, "help", s.Message)
 		if s.Replacement != nil {
 			b.WriteString("\n          ")
-			b.WriteString(o.paint(cGreen, *s.Replacement))
+			b.WriteString(o.paint(cGreen, diagQuote(*s.Replacement)))
 		}
 	}
 
@@ -118,11 +123,12 @@ func (e *BoruError) Render(o RenderOpts) string {
 }
 
 // posLabel formats a `file:row:col` position label; the col falls back
-// to 1 when unknown so the label is always clickable.
+// to 1 when unknown so the label is always clickable. A file's name is
+// quoted as every text is: a name can hold any character but `/`.
 func posLabel(file string, row, col int) string {
 	var b strings.Builder
 	if file != "" {
-		b.WriteString(file)
+		b.WriteString(diagQuote(file))
 		b.WriteString(":")
 	}
 	b.WriteString(strconv.Itoa(row))
@@ -144,12 +150,12 @@ func (e *BoruError) posLabel() string {
 }
 
 // writeMarker appends one `  = <kind>: <text>` line, painting the
-// marker in the given style.
+// marker in the given style; the text is quoted (diagQuote).
 func writeMarker(b *strings.Builder, o RenderOpts, style, kind, text string) {
 	b.WriteString("\n  ")
 	b.WriteString(o.paint(style, "= "+kind+":"))
 	b.WriteString(" ")
-	b.WriteString(text)
+	b.WriteString(diagQuote(text))
 }
 
 // siteStyle parameterizes renderSite per span role: the primary span
@@ -167,9 +173,14 @@ type siteStyle struct {
 var primarySiteStyle = siteStyle{underline: "^", caretStyle: cBold + cRed, context: 2}
 
 // renderSite generates a source code extract showing one location — a
-// gutter-numbered excerpt with an underline captioned by msg. With the
-// primary style and plain opts it reproduces the historical boruErrSite
-// output byte-for-byte.
+// gutter-numbered excerpt with an underline captioned by msg. The lines
+// are escaped and cut to diagLineCap columns around the caret, the caret
+// is measured in the columns the line is written in, and the caption is
+// msg's first line held to the same width (diag_text.go). For a source
+// with no control character, no line past diagLineCap columns and a
+// one-line msg, the primary style with plain opts reproduces the
+// historical boruErrSite output byte-for-byte; the caret's width, which
+// counted the token's bytes, now counts its characters.
 func renderSite(src, sub, msg string, row, col int, o RenderOpts, st siteStyle) string {
 	if row < 1 {
 		row = 1
@@ -178,13 +189,9 @@ func renderSite(src, sub, msg string, row, col int, o RenderOpts, st siteStyle) 
 		col = 1
 	}
 
-	lines := strings.Split(src, "\n")
-
-	// row is 1-based, convert to 0-based index
-	lineIdx := row - 1
-	if lineIdx >= len(lines) {
-		lineIdx = len(lines) - 1
-	}
+	lines, at := siteLines(src, row, st.context)
+	start, width, total := siteSpan(lines[at], col, sub)
+	lo := siteWindow(start, width, total)
 
 	// Determine padding width based on largest line number shown
 	maxLineNum := row + st.context
@@ -195,37 +202,31 @@ func renderSite(src, sub, msg string, row, col int, o RenderOpts, st siteStyle) 
 	ln := func(num int, text string) string {
 		numStr := strconv.Itoa(num)
 		gutter := strings.Repeat(" ", pad-len(numStr)) + numStr + " |"
-		return o.paint(cBlue, gutter) + " " + text
+		return o.paint(cBlue, gutter) + " " + siteText(text, lo)
 	}
 
 	// Context lines before
 	for d := st.context; d >= 1; d-- {
-		if lineIdx-d >= 0 {
-			result = append(result, ln(row-d, lines[lineIdx-d]))
+		if at-d >= 0 {
+			result = append(result, ln(row-d, lines[at-d]))
 		}
 	}
 
 	// The located line
-	if lineIdx >= 0 && lineIdx < len(lines) {
-		result = append(result, ln(row, lines[lineIdx]))
-	}
+	result = append(result, ln(row, lines[at]))
 
-	// Underline line
-	caretCount := len(sub)
-	if caretCount < 1 {
-		caretCount = 1
-	}
-	indent := strings.Repeat(" ", pad) + "   " + strings.Repeat(" ", col-1)
-	caption := strings.Repeat(st.underline, caretCount)
+	// Underline line: the caret runs no further than the window.
+	indent := strings.Repeat(" ", pad) + "   " + siteIndent(lines[at], lo, start)
+	caption := strings.Repeat(st.underline, min(width, lo+diagLineCap-start))
 	if msg != "" {
-		caption += " " + msg
+		caption += " " + siteCaption(msg)
 	}
 	result = append(result, indent+o.paint(st.caretStyle, caption))
 
 	// Context lines after
 	for d := 1; d <= st.context; d++ {
-		if lineIdx+d < len(lines) {
-			result = append(result, ln(row+d, lines[lineIdx+d]))
+		if at+d < len(lines) {
+			result = append(result, ln(row+d, lines[at+d]))
 		}
 	}
 
@@ -259,7 +260,7 @@ func RenderCheckDiagnostic(d CheckDiagnostic, source, file string, o RenderOpts)
 		b.WriteString("  ")
 		b.WriteString(o.paint(cBold+cBlue, "= note:"))
 		b.WriteString(" ")
-		b.WriteString(n)
+		b.WriteString(diagQuote(n))
 	}
 	for _, s := range d.Suggestions {
 		if b.Len() > 0 {
@@ -268,10 +269,10 @@ func RenderCheckDiagnostic(d CheckDiagnostic, source, file string, o RenderOpts)
 		b.WriteString("  ")
 		b.WriteString(o.paint(cBold+cCyan, "= help:"))
 		b.WriteString(" ")
-		b.WriteString(s.Message)
+		b.WriteString(diagQuote(s.Message))
 		if s.Replacement != nil {
 			b.WriteString("\n          ")
-			b.WriteString(o.paint(cGreen, *s.Replacement))
+			b.WriteString(o.paint(cGreen, diagQuote(*s.Replacement)))
 		}
 	}
 

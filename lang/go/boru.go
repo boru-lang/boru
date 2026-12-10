@@ -861,3 +861,11 @@ var ResolveColor = native.ResolveColor
 // RenderCheckDiagnostic renders the rich block (source excerpt, notes,
 // suggestions) that sits under a check diagnostic's stable one-liner.
 var RenderCheckDiagnostic = native.RenderCheckDiagnostic
+
+// DiagText returns s as a diagnostic writes it: every control character
+// but newline and tab escaped (`\r`, `\u00XX`) and a byte that is not
+// UTF-8 as U+FFFD, so a terminal acts on none of it. BoruError's Render
+// escapes all it quotes; a host that writes an error's text itself — the
+// message an Error value carries, a diagnostic's detail — passes it
+// through here.
+var DiagText = native.DiagText

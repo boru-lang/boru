@@ -54,11 +54,12 @@ func translateParseError(err error, src string) error {
 // empty). The code set is the library's errorMessages table; unknown
 // codes keep the library detail with an honest parser-internal note.
 func parseErrText(te *jsonic.JsonicError) (detail, note, help string) {
+	src := srcSnippet(te.Src)
 	q := func(s string) string { return "`" + s + "`" }
 	switch te.Code {
 	case "unexpected":
-		return "unexpected " + q(te.Src) + " — nothing valid can appear here",
-			"boru's grammar allows no continuation with " + q(te.Src) + " at this position",
+		return "unexpected " + q(src) + " — nothing valid can appear here",
+			"boru's grammar allows no continuation with " + q(src) + " at this position",
 			"check for a missing bracket, quote, or value just before it"
 	case "empty_child":
 		return emptyElementDetail,
@@ -69,7 +70,7 @@ func parseErrText(te *jsonic.JsonicError) (detail, note, help string) {
 			"a lambda's body follows the arrow: nothing does here",
 			"write the body after the arrow, e.g. `x => [ x mul 2 ]`"
 	case "unterminated_string":
-		return "this string is never closed: " + te.Src,
+		return "this string is never closed: " + src,
 			"",
 			"add the closing quote"
 	case "unterminated_comment":
@@ -81,12 +82,12 @@ func parseErrText(te *jsonic.JsonicError) (detail, note, help string) {
 			"an unclosed `[` list, `{` map, `(` group, or string earlier is the usual cause",
 			""
 	case "invalid_unicode":
-		return "invalid unicode escape: " + te.Src,
-			"the escape sequence " + q(te.Src) + " does not encode a valid unicode code point",
+		return "invalid unicode escape: " + src,
+			"the escape sequence " + q(src) + " does not encode a valid unicode code point",
 			""
 	case "invalid_ascii":
-		return "invalid ascii escape: " + te.Src,
-			"the escape sequence " + q(te.Src) + " does not encode a valid ASCII character",
+		return "invalid ascii escape: " + src,
+			"the escape sequence " + q(src) + " does not encode a valid ASCII character",
 			""
 	case "unprintable":
 		return "unprintable character inside a string",
@@ -98,4 +99,23 @@ func parseErrText(te *jsonic.JsonicError) (detail, note, help string) {
 	return te.Detail,
 		"this is a parser-internal failure — likely a bug in boru's grammar, not in your program",
 		""
+}
+
+// srcSnippetCap is the most characters of the source a syntax error's
+// detail quotes. An unclosed string's text runs to the end of the
+// source, so its detail names the string by how it starts; the
+// excerpt under the detail shows where.
+const srcSnippetCap = 40
+
+// srcSnippet returns s cut to srcSnippetCap characters, the cut marked
+// with `…` as the renderer marks its own.
+func srcSnippet(s string) string {
+	n := 0
+	for i := range s {
+		if n == srcSnippetCap {
+			return s[:i] + "…"
+		}
+		n++
+	}
+	return s
 }

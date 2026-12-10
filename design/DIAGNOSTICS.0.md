@@ -49,6 +49,19 @@ Check diagnostics
 render their rich block via `RenderCheckDiagnostic` UNDER the stable
 `check: r:c: [sev] code: detail` one-liner (a parsing contract).
 
+What a report quotes is escaped and bounded (core/go/diag_text.go;
+NUR531, design/CLI-BASE-LAYER.0.md §6.3–6.4). Every text — the detail,
+a note, a label, a hint, a suggestion, a code, a file's name — and every
+source line has its control characters written as canon spells them (a
+newline and a tab stay) and a byte that is not UTF-8 as U+FFFD. A text is
+held to 2,000 characters; a source line to a window of 160 columns
+around the caret, the same columns on every line of the site, each cut
+marked `…`. The caret is measured in the columns the line is written in
+(an escape is six wide, a character of several bytes one), its indent
+copies the line's tabs, and the caption after it is the detail's first
+line. `DiagText` is the escape alone, for a host that writes an error's
+text itself.
+
 ## Message builders — the one-text-source rule (core/go/diag_msg.go)
 
 Generalizes the return_check_msg.go precedent: every family's text is

@@ -397,6 +397,7 @@ var (
 	ExitCode                 = core.ExitCode
 	NewExitError             = core.NewExitError
 	RenderCheckDiagnostic    = core.RenderCheckDiagnostic
+	DiagText                 = core.DiagText
 	MapFieldBoolean          = core.MapFieldBoolean
 	MapFieldFloat            = core.MapFieldFloat
 	MapFieldInteger          = core.MapFieldInteger

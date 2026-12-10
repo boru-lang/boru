@@ -110,3 +110,36 @@ func TestParseErrorNonJsonicFallback(t *testing.T) {
 		t.Fatal("non-jsonic errors must not be reshaped into BoruError")
 	}
 }
+
+// TestParseErrorQuotesASnippet: a syntax error's detail quotes at most
+// srcSnippetCap characters of the source — an unclosed string's text runs
+// to the end of the source — and its report holds no control character
+// the source did (NUR531).
+func TestParseErrorQuotesASnippet(t *testing.T) {
+	for _, c := range []struct{ in, want string }{
+		{"", ""},
+		{"`abc`", "`abc`"},
+		{strings.Repeat("x", srcSnippetCap), strings.Repeat("x", srcSnippetCap)},
+		{strings.Repeat("x", srcSnippetCap+1), strings.Repeat("x", srcSnippetCap) + "…"},
+		{strings.Repeat("é", srcSnippetCap+5), strings.Repeat("é", srcSnippetCap) + "…"},
+	} {
+		if got := srcSnippet(c.in); got != c.want {
+			t.Errorf("srcSnippet(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+
+	src := `print "` + strings.Repeat("x", 3000)
+	ae := parseErrOf(t, src)
+	want := `this string is never closed: "` + strings.Repeat("x", srcSnippetCap-1) + "…"
+	if ae.Detail != want {
+		t.Fatalf("detail = %q, want %q", ae.Detail, want)
+	}
+	if out := ae.Error(); len(out) > 1000 {
+		t.Fatalf("the report of an unclosed string is %d bytes:\n%s", len(out), out)
+	}
+
+	ae = parseErrOf(t, "print 1 ] `a\x1bb")
+	if out := ae.Error(); strings.ContainsRune(out, 0x1b) {
+		t.Fatalf("a control character reached the report:\n%q", out)
+	}
+}
