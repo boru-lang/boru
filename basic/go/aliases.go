@@ -595,9 +595,6 @@ func IsTypedMap(v *core.Value) bool                            { return core.IsT
 func IsWord(v *core.Value) bool                                { return core.IsWord(v) }
 func AsWord(v *core.Value) (core.WordInfo, error)              { return core.AsWord(v) }
 func CommonAncestorType(a *core.Type, b *core.Type) *core.Type { return core.CommonAncestorType(a, b) }
-func NewTypeSchema(t *core.Type, info *core.TypeSchemaInfo) core.Value {
-	return core.NewTypeSchema(t, info)
-}
 func AttachGenBound(r *core.Registry, node *core.Type, p core.GenParam) error {
 	return core.AttachGenBound(r, node, p)
 }
