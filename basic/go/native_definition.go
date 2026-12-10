@@ -331,55 +331,11 @@ var DefinitionNatives = []NativeFunc{
 
 // ---- def ----
 
-// InstallAndRecordDef binds name→value and records the def for check-mode
-// unused-def analysis at pos (the def-name token's position). Every
-// successful def / typed-def branch ends with this exact pair followed by a
-// `return nil, nil`, so it is consolidated here. The optional stackOnly flag
-// is forwarded to InstallDef (only the plain `def` path sets it).
-func InstallAndRecordDef(r *Registry, name string, value Value, pos SrcPos, stackOnly ...bool) ([]Value, error) {
-	// Stage the def SITE for the bind ledger: this is the only frame that knows
-	// it (§6.5). SAVE/RESTORE rather than set — a fn's construction body
-	// analysis installs its own body-locals inside this call, and each must see
-	// its own site without disturbing this one.
-	if r != nil && r.Check != nil {
-		prevBindPos := r.Check.PendingBindPos
-		r.Check.PendingBindPos = pos
-		defer func() { r.Check.PendingBindPos = prevBindPos }()
-	}
-	// A def's own INSTALL must not count as a USE of the name. Installing a
-	// fn runs its construction-time body pass, which resolves the fn's own
-	// name (recursion support) and records a spurious self-use; an uncalled
-	// fn would then never be flagged unused now that RecordDef no longer
-	// resets uses on rebind. Snapshot this name's use flag across
-	// install+record and restore it, so only EXTERNAL references count. A
-	// prior legitimate use (e.g. a loop-carried read before a rebind) is
-	// preserved (prevUsed stays true); a fresh def's self-use is undone.
-	checking := r.Check.IsActive()
-	prevUsed := checking && r.Check.DefsUsed != nil && r.Check.DefsUsed[name]
-	InstallDef(r, name, value, stackOnly...)
-	r.Check.RecordDef(name, pos)
-	if checking {
-		if r.Check.DefsUsed == nil {
-			r.Check.DefsUsed = map[string]bool{}
-		}
-		if prevUsed {
-			r.Check.DefsUsed[name] = true
-		} else {
-			delete(r.Check.DefsUsed, name)
-		}
-	}
-	// A Function-FAMILY value with no FnDefInfo payload — a computed parser
-	// / transducer / emitter under analysis (`def op (Parse.parser g)`) —
-	// installs NO Defs binding (installDef's fn arm declines). The parse /
-	// mini / emit value-form macros still need the NAME to resolve as
-	// "a function is bound here", so record the carrier in the per-pass
-	// fn-carrier side table they consult.
-	if checking && !IsConcrete(&value) &&
-		value.Parent().ConformsTo(TFunction) {
-		NoteCheckFnCarrierBind(r, name, value)
-	}
-	return nil, nil
-}
+// InstallAndRecordDef — bind name→value and record the def for check-mode
+// unused-def analysis, the pair every successful def branch ends with —
+// moved down to the kernel (core/go/core_helpers.go) with DefName, for the
+// binding words of the libraries above the kernel; aliases.go keeps the
+// spelling here.
 
 // The per-check-pass fn-carrier side table (NoteCheckFnCarrierBind /
 // CheckFnCarrierBind / ResetCheckFnCarrierBinds) moved DOWN to

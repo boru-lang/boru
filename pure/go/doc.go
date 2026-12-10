@@ -25,18 +25,33 @@
 //     List of byte values, slice and add over Bytes, and the binary
 //     frames — the types Binary and BinarySpec, convert Bytes over a
 //     frame, unpack and unpack-prefix. A program defines a frame type with
-//     the language's refine (`def Header (refine BinarySpec [layout])`)
-//     and makes a frame with its make, which are not in this package yet;
+//     the language's refine (`def Header (refine BinarySpec [layout])`),
+//     which is not in this package yet, and makes a frame with make;
 //   - [InstallComparison]: lt, gt, lte, gte, cmp, tcmp, eq, neq, deq and
 //     between;
 //   - [InstallError]: raise, which stops the run with a boru error that
 //     the language's `do [body] error [handler]` catches, and get and dot
 //     over an Error value's fields (its code, its message, and the keys a
 //     raise's spec map carried);
+//   - [InstallMake]: make, which builds a value of a type from data — a
+//     scalar from its text, an instance of a class or a Resource, a record
+//     or a table from a map, a FlexMap or FlexList copied from a node and a
+//     Map or List back — with an options map where the target takes one.
+//     A Micron is built by its kind's constructor, which basic's content
+//     package installs: on a registry without it, make refuses a Micron
+//     kind as a target it cannot build;
 //   - [InstallSort]: sort, which orders a List, or a Map by its values, in
 //     the values' natural order;
 //   - [InstallUnify]: unify, the kernel's structural unification as a
 //     word;
+//   - [InstallUnpack]: the structural unpack, which binds entries of a Map
+//     or a record as words in the current scope — the ones named
+//     (`unpack [a b] m`), every one (`unpack all m`), or each under a name
+//     of its own (`unpack {a: x} m`) — and a module's exported words
+//     without their namespace (`unpack 'boru:math-util'`), through the
+//     module resolver the host installs on the registry
+//     (core.Registry.Modules); the binary frames' unpack is the bytes
+//     set's;
 //   - [InstallValof]: the words over function values — valof, apply,
 //     rebind, and usurp, stack-args, force-arity and forward-args, which
 //     wrap a function so it dispatches as the /u, /s, /N and /f modifiers
@@ -53,8 +68,9 @@
 // element type on a container built from it.
 //
 // The package is filled by slices: so far the Boolean, comparison,
-// arithmetic and bytes words, raise and the Error fields, sort, unify and
-// the function-value words. The other words that compute — strings,
+// arithmetic and bytes words, raise and the Error fields, sort, unify, the
+// function-value words, make and the structural unpack. The other words
+// that compute — strings,
 // lists, maps, access, types and conversion, and the other sorts — are in
 // the whole language, github.com/boru-lang/boru/lang/go, until their
 // slices move them here. The whole language installs these sets among

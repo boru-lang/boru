@@ -42,6 +42,30 @@ type Ideal struct {
 	// host constructor that may touch services or carry state — is
 	// never run during checking, only at run time.
 	PureInstantiate bool
+	// CheckInstantiate is Instantiate's check-mode mirror: given the make
+	// word's target, its source data and the target's position, it adds
+	// the diagnostic for a construction the kind can decide at analysis
+	// time and that fails, with the run's code and message (the Micron
+	// kinds': content.CheckMicronConstruction). nil for a kind with no
+	// such mirror. The make word reaches it through
+	// CheckIdealInstantiate, so a word library above the kernel validates
+	// a construction without importing the layer that defines the kind.
+	CheckInstantiate func(r *Registry, typ, data Value, pos SrcPos)
+}
+
+// CheckIdealInstantiate is the make word's check-mode validation of a
+// construction: the CheckInstantiate of the kind that claims target — the
+// first Ideal whose Accepts claims it once a def-bound type literal is
+// resolved (Match: enabled or not) — runs over target, src and pos. It
+// does nothing outside check mode, nor where the kind that claims the
+// target has no CheckInstantiate.
+func CheckIdealInstantiate(r *Registry, target, src Value, pos SrcPos) {
+	if r == nil || !r.Check.IsActive() {
+		return
+	}
+	if id := r.Ideals.Match(ResolveTypeLiteralDef(target, r)); id != nil && id.CheckInstantiate != nil {
+		id.CheckInstantiate(r, target, src, pos)
+	}
 }
 
 // IdealRegistry holds the type-kind descriptors for one Registry.

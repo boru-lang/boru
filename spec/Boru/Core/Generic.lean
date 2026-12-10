@@ -645,7 +645,7 @@ def make (o : Oracle) (d : Defs) (a b : Value) : Except BoruError (Value × Defs
 /-! ## `make`, as the word has it
 
 The shipped `make` is SIX handlers of the kernel under one name
-(lang/go `native_make.go`), and the kernel's dispatch picks one by what
+(pure/go `make.go`), and the kernel's dispatch picks one by what
 the operands are: a scalar type with an options map and a source; an
 Ideal type and a map; a Node type and anything; a scalar type and
 anything; any two operands and an options map; any two operands. The

@@ -355,6 +355,9 @@ func InstallMicronIdeals(r *Registry) {
 		// `make` model may execute it over concrete data.
 		Instantiate:     micronInstantiate,
 		PureInstantiate: true,
+		// The check-mode mirror of micronInstantiate, which the make word
+		// reaches through core.CheckIdealInstantiate.
+		CheckInstantiate: CheckMicronConstruction,
 	})
 }
 
@@ -2288,7 +2291,10 @@ func makeMicronUser(info MicronTypeInfo, data Value, r *Registry) ([]Value, erro
 // surfaces as a type_error diagnostic with the byte-identical runtime
 // message. A carrier source, or a map source carrying any carrier
 // field, is value-dependent and stays with the runtime constructor.
-// Deduped by detail+position. No-op outside check mode.
+// Deduped by detail+position. No-op outside check mode. It is the Micron
+// Ideal's CheckInstantiate (InstallMicronIdeals): the make word, which
+// does not import this package, reaches it through
+// core.CheckIdealInstantiate.
 func CheckMicronConstruction(r *Registry, target, src Value, pos SrcPos) {
 	if r == nil || !r.Check.IsActive() {
 		return

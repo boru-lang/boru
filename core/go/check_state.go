@@ -556,7 +556,7 @@ var checkCodeSeverity = map[string]CheckSeverity{
 	// concrete list read with a non-integer key ("getr: expected a map").
 	"getr_error": SeverityError,
 	// `unpack` against a CONCRETE source map that provably lacks a
-	// requested key (native_unpack.go's check-mode mirror).
+	// requested key (pure/go: unpack.go's check-mode mirror).
 	"unpack_error": SeverityError,
 	// A `raise` on the top-level straight line — outside every fn body,
 	// branch, loop, and catching `do` — unconditionally errors the

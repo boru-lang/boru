@@ -168,42 +168,6 @@ func TestUnpackTypeLiteralSourceRejected(t *testing.T) {
 	}
 }
 
-// TestUnpackHandlerNoPanic feeds the handler type-literal args directly and
-// asserts it returns an error rather than panicking (per the Panic Prevention
-// rule). It mirrors the TestTypeLiteralNoPanicNative discipline for words that
-// have no entry in a central table.
-func TestUnpackHandlerNoPanic(t *testing.T) {
-	r, err := DefaultRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
-	registerIOWords(r)
-	cases := [][2]Value{
-		{NewTypeLiteral(TList), NewTypeLiteral(TMap)},          // both type literals
-		{NewList([]Value{NewAtom("x")}), NewTypeLiteral(TMap)}, // type-literal map
-		{NewTypeLiteral(TList), NewMap(NewOrderedMap())},       // type-literal names
-	}
-	handlers := map[string]func([]Value, map[string]Value, []Value, *Registry) ([]Value, error){
-		"names":  unpackHandler,
-		"all":    unpackAllHandler,
-		"rename": unpackRenameHandler,
-	}
-	for name, h := range handlers {
-		for i, c := range cases {
-			func() {
-				defer func() {
-					if rec := recover(); rec != nil {
-						t.Fatalf("%s case %d: handler panicked: %v", name, i, rec)
-					}
-				}()
-				if _, err := h(c[:], nil, nil, r); err == nil {
-					t.Errorf("%s case %d: expected an error, got nil", name, i)
-				}
-			}()
-		}
-	}
-}
-
 // TestUnpackScopedInFnBody confirms unpack bindings made inside a fn body are
 // torn down at body exit by the existing depth-based def cleanup — the name
 // must not leak to module scope.

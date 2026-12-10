@@ -1,4 +1,4 @@
-package native
+package pure
 
 import (
 	"fmt"
@@ -47,36 +47,36 @@ import (
 //	unpack [a] m          # binds a → 1
 //	unpack all m          # binds a → 1 and b → 2
 //	unpack {a: x b: y} m  # binds x → 1 and y → 2
-var unpackNatives = []NativeFunc{
+var unpackNatives = []core.NativeFunc{
 	{
 		Name: "unpack",
-		Signatures: []Signature{
+		Signatures: []core.Signature{
 			// `unpack [names] map`: explicit names list. NoEvalArgs[0]
 			// keeps the bare words un-evaluated so they survive as names.
 			{
-				Args:       []*Type{TList, TMap},
+				Args:       []*core.Type{core.TList, core.TMap},
 				NoEvalArgs: map[int]bool{0: true},
-				Impl:       Go(unpackHandler, RunInCheck()),
-				Returns:    []*Type{},
+				Impl:       core.Go(unpackHandler, core.RunInCheck()),
+				Returns:    []*core.Type{},
 				BarrierPos: -1,
 			},
 			// `unpack {renames} map`: the first map's entries drive the
 			// bindings (srcKey → localName). NoEvalMapArgs[0] keeps the
 			// target names un-evaluated so they survive as bare words.
 			{
-				Args:          []*Type{TMap, TMap},
+				Args:          []*core.Type{core.TMap, core.TMap},
 				NoEvalMapArgs: map[int]bool{0: true},
-				Impl:          Go(unpackRenameHandler, RunInCheck()),
-				Returns:       []*Type{},
+				Impl:          core.Go(unpackRenameHandler, core.RunInCheck()),
+				Returns:       []*core.Type{},
 				BarrierPos:    -1,
 			},
 			// `unpack all map`: the `all` keyword (captured as an atom via
 			// /q even though it is a registered word) binds every key.
 			{
-				Args:       []*Type{TAtom, TMap},
+				Args:       []*core.Type{core.TAtom, core.TMap},
 				QuoteArgs:  map[int]bool{0: true},
-				Impl:       Go(unpackAllHandler, RunInCheck()),
-				Returns:    []*Type{},
+				Impl:       core.Go(unpackAllHandler, core.RunInCheck()),
+				Returns:    []*core.Type{},
 				BarrierPos: -1,
 			},
 			// `unpack 'boru:time-util'`: import a module and bind every word
@@ -90,19 +90,19 @@ var unpackNatives = []NativeFunc{
 			// effect; only the module-NAME string must survive carrier-stripping,
 			// see checkModeLiteralWords).
 			{
-				Args:       []*Type{TString},
-				Impl:       Go(unpackModuleHandler, RunInCheck()),
-				Returns:    []*Type{},
+				Args:       []*core.Type{core.TString},
+				Impl:       core.Go(unpackModuleHandler, core.RunInCheck()),
+				Returns:    []*core.Type{},
 				BarrierPos: -1,
 			},
 			// `unpack ExportName 'boru:mod'`: import the module and unpack only
 			// the named export namespace (for multi-export modules). The name
 			// is captured as an atom via /q.
 			{
-				Args:       []*Type{TAtom, TString},
+				Args:       []*core.Type{core.TAtom, core.TString},
 				QuoteArgs:  map[int]bool{0: true},
-				Impl:       Go(unpackModuleExportHandler, RunInCheck()),
-				Returns:    []*Type{},
+				Impl:       core.Go(unpackModuleExportHandler, core.RunInCheck()),
+				Returns:    []*core.Type{},
 				BarrierPos: -1,
 			},
 		},
@@ -110,48 +110,50 @@ var unpackNatives = []NativeFunc{
 }
 
 // resolveModuleDescForUnpack resolves a module name (with or without the
-// "boru:" prefix) to its ModuleDesc via the registry's native-module resolver.
-func resolveModuleDescForUnpack(r *Registry, modName string) (ModuleDesc, error) {
+// "boru:" prefix) to its ModuleDesc via the registry's native-module
+// resolver (r.Modules.Resolver), which the host installs — the whole
+// language installs its loader; a registry without one refuses the module.
+func resolveModuleDescForUnpack(r *core.Registry, modName string) (core.ModuleDesc, error) {
 	name := strings.TrimPrefix(modName, "boru:")
 	if name == "" {
-		return ModuleDesc{}, r.BoruError("unpack_error", "unpack: empty module name", "unpack")
+		return core.ModuleDesc{}, r.BoruError("unpack_error", "unpack: empty module name", "unpack")
 	}
 	if r.Modules.Resolver == nil {
-		return ModuleDesc{}, r.BoruError("unpack_error", "unpack: module resolver not configured (cannot unpack "+modName+")", "unpack")
+		return core.ModuleDesc{}, r.BoruError("unpack_error", "unpack: module resolver not configured (cannot unpack "+modName+")", "unpack")
 	}
 	desc, err := r.Modules.Resolver(name, r)
 	if err != nil {
-		return ModuleDesc{}, r.BoruError("unpack_error", "unpack: "+err.Error(), "unpack")
+		return core.ModuleDesc{}, r.BoruError("unpack_error", "unpack: "+err.Error(), "unpack")
 	}
 	desc.Ref = "boru:" + name
 	desc.Kind = "native"
 	// NUR045: the export's policy identity is stamped onto its
 	// dispatchable signatures once, here, where the resolved id is
 	// first known — every dispatch gate downstream is a pointer test.
-	StampModuleCallGates(desc.Exports, desc.Ref)
+	core.StampModuleCallGates(desc.Exports, desc.Ref)
 	return desc, nil
 }
 
 // unpackExportMap binds each word in an export namespace's map as a bare def
 // in the current scope. Capitalised (type) names are skipped — unpack binds
 // values only.
-func unpackExportMap(r *Registry, exportMap *OrderedMap) {
+func unpackExportMap(r *core.Registry, exportMap *core.OrderedMap) {
 	if exportMap == nil {
 		return
 	}
 	for _, k := range exportMap.Keys() {
-		if IsCapitalisedName(k) || strings.HasPrefix(k, "$") {
+		if core.IsCapitalisedName(k) || strings.HasPrefix(k, "$") {
 			continue
 		}
 		if v, ok := exportMap.Get(k); ok {
-			InstallDef(r, k, v)
+			core.InstallDef(r, k, v)
 		}
 	}
 }
 
 // unpackModuleHandler implements `unpack 'boru:mod'` — resolve the module and
 // bind every word of every export namespace as a bare local.
-func unpackModuleHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func unpackModuleHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	modName, err := args[0].AsConcreteString()
 	if err != nil {
 		return nil, r.BoruError("unpack_error", "unpack: module name must be a string", "unpack")
@@ -168,8 +170,8 @@ func unpackModuleHandler(args []Value, _ map[string]Value, _ []Value, r *Registr
 
 // unpackModuleExportHandler implements `unpack ExportName 'boru:mod'` — resolve
 // the module and unpack only the named export namespace.
-func unpackModuleExportHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	exportName, err := AsAtom(args[0])
+func unpackModuleExportHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
+	exportName, err := core.AsAtom(args[0])
 	if err != nil {
 		return nil, r.BoruError("unpack_error", "unpack: export name must be a word/atom", "unpack")
 	}
@@ -198,14 +200,14 @@ func unpackModuleExportHandler(args []Value, _ map[string]Value, _ []Value, r *R
 // a miss through a proven getter is a guaranteed runtime unpack_error the
 // checker may flag, where the check-mode stub's misses (an abstract source)
 // prove nothing.
-func unpackSource(src Value, r *Registry) (get func(string) (Value, bool), keys []string, proven bool, err error) {
+func unpackSource(src core.Value, r *core.Registry) (get func(string) (core.Value, bool), keys []string, proven bool, err error) {
 	switch {
-	case IsConcrete(&src):
-		if m, mErr := AsMap(src); mErr == nil && m != nil {
+	case core.IsConcrete(&src):
+		if m, mErr := core.AsMap(src); mErr == nil && m != nil {
 			return m.Get, m.Keys(), true, nil
 		}
-		if IsRecordType(src) {
-			rec, rErr := AsRecordType(src)
+		if core.IsRecordType(src) {
+			rec, rErr := core.AsRecordType(src)
 			if rErr != nil { //covergate:allow native handler defensive error-propagation / same-assertion guard (§native)
 				return nil, nil, false, r.BoruError("unpack_error", "unpack: source record is malformed", "unpack")
 			}
@@ -213,7 +215,7 @@ func unpackSource(src Value, r *Registry) (get func(string) (Value, bool), keys 
 		}
 		return nil, nil, false, r.BoruError("unpack_error", "unpack: source must be a map or record", "unpack")
 	case r.Check.IsActive():
-		return func(string) (Value, bool) { return Value{}, false }, nil, false, nil
+		return func(string) (core.Value, bool) { return core.Value{}, false }, nil, false, nil
 	default:
 		return nil, nil, false, r.BoruError("unpack_error", "unpack: source is not a concrete map", "unpack")
 	}
@@ -224,14 +226,14 @@ func unpackSource(src Value, r *Registry) (get func(string) (Value, bool), keys 
 // and is strict on missing keys except in check mode (where it binds an
 // Any carrier so later references still resolve). pos locates the name
 // token for unused-def analysis.
-func bindUnpackEntry(r *Registry, localName, srcKey string, get func(string) (Value, bool), proven bool, pos SrcPos) error {
+func bindUnpackEntry(r *core.Registry, localName, srcKey string, get func(string) (core.Value, bool), proven bool, pos core.SrcPos) error {
 	if localName == "" {
 		return r.BoruError("unpack_error", "unpack: names must be words, atoms, or strings", "unpack")
 	}
-	if IsCapitalisedName(localName) {
+	if core.IsCapitalisedName(localName) {
 		return r.BoruError("unpack_error", "unpack: cannot bind capitalised (type) name "+localName+" — unpack binds values only", "unpack")
 	}
-	if err := ValidateWordName(localName); err != nil {
+	if err := core.ValidateWordName(localName); err != nil {
 		return err
 	}
 	if r.Defs.IsType(localName) {
@@ -241,13 +243,13 @@ func bindUnpackEntry(r *Registry, localName, srcKey string, get func(string) (Va
 	val, ok := get(srcKey)
 	if !ok {
 		if r.Check.IsActive() {
-			val = NewCarrier(TAny)
+			val = core.NewCarrier(core.TAny)
 			// An UNPROVEN source binds a value the pass knows nothing
 			// about: a GRADUAL Any, so a downstream dispatch over it
 			// poly re-matches at run time (as a `x:Any` param's does)
 			// instead of recovering to a strict no-match (2026-09-25).
 			if !proven {
-				SetDynamic(&val, true)
+				core.SetDynamic(&val, true)
 			}
 			// A miss against a PROVEN (concrete) source is a guaranteed
 			// runtime unpack_error — flag it (a RuntimeMirror: the trap
@@ -268,14 +270,14 @@ func bindUnpackEntry(r *Registry, localName, srcKey string, get func(string) (Va
 			return r.BoruError("unpack_error", "unpack: key "+srcKey+" not found in source", "unpack")
 		}
 	}
-	_, err := installAndRecordDef(r, localName, val, pos)
+	_, err := core.InstallAndRecordDef(r, localName, val, pos)
 	return err
 }
 
 // unpackHandler binds each name in args[0] to the matching entry of the
 // map/record args[1] — `unpack [names] map`.
-func unpackHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	names, err := RequireConcreteList(args[0], "unpack")
+func unpackHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
+	names, err := core.RequireConcreteList(args[0], "unpack")
 	if err != nil {
 		return nil, err
 	}
@@ -284,7 +286,7 @@ func unpackHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]
 		return nil, err
 	}
 	for _, el := range names.Elems() {
-		name := defName(el)
+		name := core.DefName(el)
 		if err := bindUnpackEntry(r, name, name, get, proven, el.Pos()); err != nil {
 			return nil, err
 		}
@@ -295,7 +297,7 @@ func unpackHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]
 // unpackAllHandler binds every key of the source — `unpack all map`.
 // args[0] is the `all` keyword atom (only the literal `all` is accepted);
 // args[1] is the source map/record.
-func unpackAllHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func unpackAllHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	kw, err := args[0].AsConcreteAtom()
 	if err != nil {
 		return nil, fmt.Errorf("unpack: %w", err)
@@ -319,8 +321,8 @@ func unpackAllHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) 
 // `unpack {srcKey: localName …} map`. args[0] is the rename map (values
 // kept un-evaluated via NoEvalMapArgs so the target names survive as
 // bare words); args[1] is the source map/record.
-func unpackRenameHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	renames, err := RequireConcreteMap(args[0], "unpack")
+func unpackRenameHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
+	renames, err := core.RequireConcreteMap(args[0], "unpack")
 	if err != nil {
 		return nil, err
 	}
@@ -330,7 +332,7 @@ func unpackRenameHandler(args []Value, _ map[string]Value, _ []Value, r *Registr
 	}
 	for _, srcKey := range renames.Keys() {
 		target, _ := renames.Get(srcKey)
-		localName := defName(target)
+		localName := core.DefName(target)
 		if err := bindUnpackEntry(r, localName, srcKey, get, proven, target.Pos()); err != nil {
 			return nil, err
 		}

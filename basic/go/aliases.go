@@ -595,9 +595,6 @@ func IsTypedMap(v *core.Value) bool                            { return core.IsT
 func IsWord(v *core.Value) bool                                { return core.IsWord(v) }
 func AsWord(v *core.Value) (core.WordInfo, error)              { return core.AsWord(v) }
 func CommonAncestorType(a *core.Type, b *core.Type) *core.Type { return core.CommonAncestorType(a, b) }
-func NewTypeSchema(t *core.Type, info *core.TypeSchemaInfo) core.Value {
-	return core.NewTypeSchema(t, info)
-}
 func AttachGenBound(r *core.Registry, node *core.Type, p core.GenParam) error {
 	return core.AttachGenBound(r, node, p)
 }
@@ -623,3 +620,14 @@ func IDOf(v *core.Value) string           { return core.IDOf(v) }
 func IsQuoted(v *core.Value) bool         { return core.IsQuoted(v) }
 func IsFailedDispatch(v *core.Value) bool { return core.IsFailedDispatch(v) }
 func IsDynamic(v *core.Value) bool        { return core.IsDynamic(v) }
+
+// Moved down to core, so that a word library over the kernel alone binds
+// a name as def does and consumes a gen spec as fnsig does: def's name
+// reader and its install-and-record pair (core_helpers.go), and the
+// generic constructors' finishing helpers (generics_instantiate.go).
+var (
+	DefName             = core.DefName
+	InstallAndRecordDef = core.InstallAndRecordDef
+	GenWrapSchema       = core.GenWrapSchema
+	GenUnsupported      = core.GenUnsupported
+)
