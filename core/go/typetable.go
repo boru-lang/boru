@@ -2,7 +2,7 @@ package core
 
 import (
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 	"sync/atomic"
 )
@@ -194,7 +194,7 @@ func (tt *TypeTable) labelIntervals() {
 		}
 		children[IDOf(t.Parent())] = append(children[IDOf(t.Parent())], t)
 	}
-	sort.Slice(roots, func(i, j int) bool { return IDOf(roots[i]) < IDOf(roots[j]) })
+	slices.SortFunc(roots, compareTypeIDs)
 
 	counter := 0
 	var visit func(t *Type)
@@ -203,7 +203,7 @@ func (tt *TypeTable) labelIntervals() {
 		t.ensureTMeta()
 		t.d.in = int32(counter)
 		kids := children[IDOf(t)]
-		sort.Slice(kids, func(i, j int) bool { return IDOf(kids[i]) < IDOf(kids[j]) })
+		slices.SortFunc(kids, compareTypeIDs)
 		for _, c := range kids {
 			visit(c)
 		}
@@ -213,6 +213,10 @@ func (tt *TypeTable) labelIntervals() {
 		visit(r)
 	}
 }
+
+// compareTypeIDs orders two types by their IDs, the order labelIntervals
+// visits siblings in.
+func compareTypeIDs(a, b *Type) int { return strings.Compare(IDOf(a), IDOf(b)) }
 
 // TypeTable is the canonical catalogue of types. Builtin is the
 // package-level table; per-Registry dynamic tables extend it via
@@ -945,13 +949,17 @@ func BuiltinInitError() error {
 }
 
 func newBuiltinTypeTable() *TypeTable {
+	// A declaration adds one entry at most to each index — its leaf is
+	// the one part it adds — and two to the leaf index when it has an
+	// alias: the maps are made at the size they end at, so none grows.
+	n := len(builtinDecls)
 	tt := &TypeTable{
-		byID:      make(map[string]*Type, len(builtinDecls)),
-		byName:    make(map[string]*Type),
-		parts:     make(map[string]bool),
-		bypath:    make(map[string]*Type, len(builtinDecls)),
+		byID:      make(map[string]*Type, n),
+		byName:    make(map[string]*Type, n),
+		parts:     make(map[string]bool, n),
+		bypath:    make(map[string]*Type, n),
 		rootSet:   make(map[string]bool),
-		leafIndex: make(map[string]string),
+		leafIndex: make(map[string]string, 2*n),
 	}
 	for _, d := range builtinDecls {
 		tt.registerBuiltin(d)
@@ -971,8 +979,17 @@ func newBuiltinTypeTable() *TypeTable {
 	return tt
 }
 
+// builtinNode is a builtin type's handle, datum and metadata, allocated
+// as one object: the table builds one per declaration as the process
+// starts (design/CLI-BASE-LAYER.0.md §7, start-up).
+type builtinNode struct {
+	t Type
+	d Datum
+	m typeMeta
+}
+
 func (tt *TypeTable) registerBuiltin(d builtinDecl) {
-	parts := strings.Split(d.Path, "/")
+	cut := strings.LastIndexByte(d.Path, '/')
 	var parent *Type
 	switch {
 	case d.ParentPath != "":
@@ -981,8 +998,8 @@ func (tt *TypeTable) registerBuiltin(d builtinDecl) {
 			recordBuiltinInitErr(fmt.Errorf("typetable: ParentPath %q not registered before %q (declare parents first in builtinDecls)", d.ParentPath, d.Path))
 			return
 		}
-	case len(parts) > 1:
-		parentPath := strings.Join(parts[:len(parts)-1], "/")
+	case cut >= 0:
+		parentPath := d.Path[:cut]
 		parent = tt.bypath[parentPath]
 		if parent == nil {
 			recordBuiltinInitErr(fmt.Errorf("typetable: parent %q not registered before %q (declare parents first in builtinDecls)", parentPath, d.Path))
@@ -994,14 +1011,19 @@ func (tt *TypeTable) registerBuiltin(d builtinDecl) {
 		recordBuiltinInitErr(fmt.Errorf("typetable: duplicate FixedID %d for %q (already used by %q)", d.FixedID, d.Path, existing.Path()))
 		return
 	}
-	def := &Type{d: &Datum{
+	node := &builtinNode{
+		m: typeMeta{Name: d.Path[cut+1:], FixedID: d.FixedID, Rank: d.Rank, Behavior: DefaultBehavior, Owner: OwnerKernel, id: id},
+	}
+	node.d = Datum{
 		Parent:     parent,
-		tmeta:      &typeMeta{Name: parts[len(parts)-1], FixedID: d.FixedID, Rank: d.Rank, Behavior: DefaultBehavior, Owner: OwnerKernel, id: id},
+		tmeta:      &node.m,
 		IsInternal: d.IsInternal,
 		Origin:     OriginBuiltin,
 		depth:      int32(depthOf(parent)),
-	}}
-	def.body().tmeta.node = def
+	}
+	node.t = Type{d: &node.d}
+	def := &node.t
+	node.m.node = def
 	tt.byID[id] = def
 	tt.bypath[d.Path] = def
 	if parent == nil {
@@ -1010,7 +1032,7 @@ func (tt *TypeTable) registerBuiltin(d builtinDecl) {
 	if !d.IsInternal {
 		tt.byName[def.Name()] = def
 	}
-	for _, p := range parts {
+	for p := range strings.SplitSeq(d.Path, "/") {
 		tt.parts[p] = true
 	}
 	if existing, dup := tt.leafIndex[def.Name()]; dup {
@@ -1041,7 +1063,9 @@ func (tt *TypeTable) ExpandShortName(short string) (string, bool) {
 }
 
 // formatFixedID formats a fixed numeric ID with the prefix derived
-// from the path's root part. Output is 14 chars: "<prefix>_<12 hex>".
+// from the path's root part. Output is 14 chars: "<prefix>_<12 hex>",
+// as "%s%012x" writes it; an ID the twelve digits do not hold is written
+// by fmt itself, which holds every int.
 func formatFixedID(path string, num int) string {
 	root := path
 	if i := strings.IndexByte(path, '/'); i >= 0 {
@@ -1056,7 +1080,16 @@ func formatFixedID(path string, num int) string {
 	case "Word":
 		prefix = "W_"
 	}
-	return fmt.Sprintf("%s%012x", prefix, num)
+	if num < 0 || uint64(num) >= 1<<48 {
+		return fmt.Sprintf("%s%012x", prefix, num)
+	}
+	const hexDigits = "0123456789abcdef"
+	var b [14]byte
+	copy(b[:], prefix)
+	for i, u := len(b)-1, uint64(num); i >= len(prefix); i, u = i-1, u>>4 {
+		b[i] = hexDigits[u&15]
+	}
+	return string(b[:])
 }
 
 // MintTestType is a test-only helper that mints a *Type from a

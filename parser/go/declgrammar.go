@@ -2,12 +2,14 @@ package parser
 
 // The declarative grammar loader. grammar.json is the single source of
 // the boru grammar's STRUCTURE — the token table and the rule-spec
-// amendments — shared verbatim with the TS twin (eng/ts reads the same
-// file; this side embeds it). Behavior that data cannot express stays
-// in the host language as NAMED hooks: `a` (action) and `c` (condition)
-// names bind against the tables the caller passes to applyDeclEdits,
-// and an unknown name is a panic at parser construction — the grammar
-// file and the hook tables must agree exactly, on both engines.
+// amendments — shared verbatim with the TS twin (parser/ts ships a
+// byte-identical copy beside its loader). This side compiles it into a
+// Go literal, grammar_gen.go, which TestDeclGrammarLiteral holds to the
+// file. Behavior that data cannot express stays in the host language as
+// NAMED hooks: `a` (action) and `c` (condition) names bind against the
+// tables the caller passes to applyDeclEdits, and an unknown name is a
+// panic at parser construction — the grammar file and the hook tables
+// must agree exactly, on both engines.
 //
 // Migration is rule-by-rule: edits move from the setup* functions in
 // grammar.go into grammar.json batch by batch, with the full parser
@@ -15,15 +17,10 @@ package parser
 // after every batch. See design/legacy/ENG-COVERAGE-PARITY.0.ignore.
 
 import (
-	_ "embed"
-	"encoding/json"
 	"fmt"
 
 	jsonic "github.com/tabnas/jsonic/go"
 )
-
-//go:embed grammar.json
-var declGrammarJSON []byte
 
 type declGrammar struct {
 	Schema int         `json:"schema"`
@@ -59,17 +56,14 @@ type declHooks struct {
 	Conds   map[string]func(*jsonic.Rule, *jsonic.Context) bool
 }
 
-// loadDeclGrammar decodes the embedded artifact once per parser build
-// (newBoruParser).
+// loadDeclGrammar is the artifact a parser build applies (newBoruParser):
+// grammar.json, compiled (declGrammarData), so a build decodes nothing.
+// Decoding the file was a quarter of the first parser build of a process,
+// encoding/json's reflection over these types paid at start-up
+// (design/CLI-BASE-LAYER.0.md §7). Builds share the literal and only
+// read it.
 func loadDeclGrammar() declGrammar {
-	var g declGrammar
-	if err := json.Unmarshal(declGrammarJSON, &g); err != nil { //covergate:allow the embedded artifact is compile-time-constant JSON that TestDeclGrammarLoads proves valid
-		panic(fmt.Sprintf("parser: grammar.json: %v", err))
-	}
-	if g.Schema != 1 { //covergate:allow the embedded artifact pins schema 1 and TestDeclGrammarLoads asserts it
-		panic(fmt.Sprintf("parser: grammar.json: unsupported schema %d", g.Schema))
-	}
-	return g
+	return declGrammarData
 }
 
 // registerDeclTokens registers the artifact's token table in order —

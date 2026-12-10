@@ -814,7 +814,16 @@ moving data across the bridge.
   the kernel). *The kernel's own floor* — 1.0 ms of every boru process
   is `apd` building tables it may never use; propose lazy tables
   upstream, and look at core's own 0.5 ms. Target: a tier-0 process
-  starts within 1.5 ms of an empty Go program (2.7 today).
+  starts within 1.5 ms of an empty Go program (2.7 today). In part
+  (`startup`): core's initialisation takes 0.14 ms (from 0.41) and 321
+  allocations (from 5,599), its small integers built on first use and
+  each builtin type one allocation; the parser's grammar is a Go
+  literal compiled from `grammar.json`, so a process's first parse
+  takes 0.38–0.43 ms (from 0.52–0.60); and a tier-0 process starts
+  2.2–2.3 ms after an empty Go program — 1.2 with `apd`'s tables built
+  on first use, the change proposed upstream, which is what meets the
+  target. `test/go/startupgate` holds core's and the parser's
+  initialisation to a ceiling of allocations.
 - **The bridge.** §4.3. Target: JSON to values within 1.3× of
   `json.Unmarshal` alone; values to JSON within 1.5× of `json.Marshal`.
 - **Parsing** runs at 2 MB/s and allocates some 340 bytes per source
@@ -996,7 +1005,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | `unfinished` | The parser refuses unclosed structures and marks unfinished input; one error type from `Parse` (NUR530). In slices: the refusals and the mark, with the REPL's continuation prompt (done); one error type from `Parse` (done) | the five rows of the record are refusals carrying the mark |
 | `manners` | Library manners (§6.5). In slices: the panic path unwinds as the error path does, and `Parse` contains its own (done; that the facade never exposes the uncontained constructor is `host`'s); the environment switch goes, warnings go to a hook, and a registry's streams are quiet until the host passes its own (done; `lang` keeps the process's streams and prints the warnings, §3.7); `Err` reports every registration error, `InitRootContext` makes the root context once, a seed gives a registry an ID stream of its own for the IDs a program sees (a value's identity stays on the shared stream, which nothing reseeds), and the global type table refuses a registration once a program has run (done) | no environment read, no write to a stream the host did not pass; a session survives a panicking host word; one seed shows a program the same pids, and seeding one registry moves no other's stream |
 | `32-bit` | 32-bit build. For the kernel's modules (done): a type's rank, a word's argument count (`x/N`) and a value's size are `int64`, so a program answers the same where an `int` has 32 bits; `pick` and `roll` test their index as the Integer it is; a Number's size is exact for an Integer and saturates for a Float past the Integer range; and CI runs their tests as linux/386 binaries and builds them for linux/arm (`make test-32bit`). `lang` waits on a dependency that does not build for 32 bits (`voxgig/struct`'s clamp); the tier examples join the job with `tiers` | the tier examples cross-compile for linux/386 and linux/arm |
-| `startup` | The start-up floor: lazy tables in `apd` (proposed upstream), core's own initialisation | a tier-0 process starts within 1.5 ms of an empty Go program |
+| `startup` | The start-up floor: core's own initialisation and the parser's first build (done: core's initialisation 0.14 ms from 0.41, the grammar a Go literal, and a gate on both packages' initialisation); lazy tables in `apd` (proposed upstream) | a tier-0 process starts within 1.5 ms of an empty Go program (2.2 with the done part; 1.2 with `apd`'s change too) |
 
 **The split**
 

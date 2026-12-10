@@ -2077,7 +2077,11 @@ func NewString(s string) Value {
 // the NewString comment for the rationale.
 func NewInteger(n int64) Value {
 	if n >= smallIntMin && n <= smallIntMax {
-		return sharedValue(&smallIntDatums[n-smallIntMin])
+		d := smallIntDatums[n-smallIntMin].Load()
+		if d == nil {
+			d = mintSmallInt(n)
+		}
+		return sharedValue(d)
 	}
 	return NewValueRaw(TInteger, IntPayload{N: n})
 }
