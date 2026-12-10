@@ -186,22 +186,41 @@ func TestNetConnectEndsWithTheRun(t *testing.T) {
 // its listener closes, so no one connects again, and a connection it
 // serves is closed. A handler the end cut short is not reported as failed.
 // Under the live context the server serves.
+//
+// Each case first has the server answer on the connection, so the end
+// closes a connection the server has accepted and serves. A connection
+// still waiting to be accepted when the listener closes is reset by the
+// system instead (a read sees "connection reset", not its end): a dial
+// alone does not wait for the accept, and the test then raced the
+// server's accept loop.
 func TestNetServersEndWithTheRun(t *testing.T) {
-	for name, src := range map[string]string{
-		"serve-raw": `import "boru:net"
-			def ln (Net.serve-raw {tcp: 0  host: "127.0.0.1"} ([c:Any] => [ Net.recv c 10 ]))
+	for name, tc := range map[string]struct {
+		src string
+		// ask is what the client writes once connected (nothing where the
+		// server speaks first), and answer what it then reads back.
+		ask, answer string
+	}{
+		"serve-raw": {
+			src: `import "boru:net"
+			def ln (Net.serve-raw {tcp: 0  host: "127.0.0.1"} ([c:Any] => [ Net.send-bytes (convert Bytes "up") c  Net.recv c 10 ]))
 			(Net.addr ln).port`,
-		"listen with a codec": `import "boru:net"
+			answer: "up",
+		},
+		"listen with a codec": {
+			src: `import "boru:net"
 			def svc (service {})
 			add {} ([req:Map state:Any] => [ "ok" ]) svc
 			def ln (Net.listen {tcp: 0  host: "127.0.0.1"  codec: Net.lines} svc)
 			(Net.addr ln).port`,
+			ask:    "ping\n",
+			answer: "ok\n",
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			reg := netReg(t)
 			var errOut bytes.Buffer
 			reg.ErrOutput = &errOut
-			prog, err := parser.Parse(src)
+			prog, err := parser.Parse(tc.src)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -218,6 +237,16 @@ func TestNetServersEndWithTheRun(t *testing.T) {
 				t.Fatalf("the server does not serve under its live context: %v", err)
 			}
 			defer served.Close()
+			_ = served.SetDeadline(time.Now().Add(5 * time.Second))
+			if tc.ask != "" {
+				if _, err := io.WriteString(served, tc.ask); err != nil {
+					t.Fatalf("writing to the server: %v", err)
+				}
+			}
+			got := make([]byte, len(tc.answer))
+			if _, err := io.ReadFull(served, got); err != nil || string(got) != tc.answer {
+				t.Fatalf("the server does not serve under its live context: read %q, %v", got, err)
+			}
 
 			cancel()
 			// The connection it served is closed: a read sees its end.
