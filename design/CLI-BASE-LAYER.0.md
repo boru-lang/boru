@@ -424,9 +424,9 @@ Done for `pure`, slice 2. The arithmetic words are pure's third set
 and the finishing step that gives the six words their arithmetic within
 a type (`pure/scalar-op-defaults`). The Bytes type came with them from
 `basic/go/content`, since those defaults concatenate and compare it, and
-the Go bridge's `[]byte` conversion with it; the Bytes words stay in
-`lang`, which re-exports the type and the math builders under their old
-names (`pure_shim.go`). The calendar arithmetic stays with
+the Go bridge's `[]byte` conversion with it; the Bytes words stayed in
+`lang` until slice 3, and `lang` re-exports the type and the math
+builders under their old names (`pure_shim.go`). The calendar arithmetic stays with
 `boru:time-util` in `lang` (`native_temporal_arith.go`), beside the
 types it computes on. `pure/go` imports the kernel's decimal library
 directly: its row in `tools/puritygate/families.tsv` names it, and the
@@ -437,6 +437,26 @@ files that use only the kernel's words and pure's, and the tier-2
 program computes with it: static, 10.6 MB (7.2 stripped) against tier
 1's 9.9 (6.7), starting in 3.7–3.9 ms as tier 1 does (an empty Go
 program 1.3–1.5 ms).
+
+Done for `pure`, slice 3. The bytes words are pure's fourth set
+(`InstallBytes`, `pure/bytes`): `convert` between Bytes and a String or
+a List of byte values, `slice` and `add` over Bytes, and the binary
+frames — the membership types `Binary` and `BinarySpec`, the
+constructor `refine BinarySpec [layout]` reaches, `convert Bytes` over a
+frame, `unpack` and `unpack-prefix` (`pure/go/bytes_words.go`, from
+`lang/go/native/native_bytes.go` and `installIdeals`). A program still
+defines a frame type with `lang`'s `refine` and makes a frame with its
+`make`, which move with the type words; pure's tests build frame types
+in Go. `lang/spec/bytes.tsv` is the set's corpus file: pure runs its
+rows but the frames' and the five that use the language's `size` and
+`is`, and the whole language runs them all. `convert` and `slice` are shared words — the
+set holds their Bytes signatures, the language the rest — so the other
+sets' files pass over a row refused for want of a signature only the
+language holds. The tier-2 program converts through Bytes: static,
+10.7 MB (7.3 stripped) against tier 1's 9.9 (6.7), and on the same
+trivial program it starts in 3.7–3.9 ms, as slice 2's tier-2 binary
+does (3.8–4.0 ms in the same interleaved runs), 0.2–0.3 ms after tier 1
+(3.5–3.7 ms; an empty Go program 1.3–1.4 ms).
 
 Three things stand in the way, all inside `lang/go/native`:
 
@@ -1062,7 +1082,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | | Change | Done when |
 |---|---|---|
 | `basic-sets` | `basic` as sets; content types in their own package (done: four sets of words, and the content types the package `basic/go/content` with a set of their own; `test/go/tiergate` holds tiers 0 and 1 static) | a tier-1 binary is static with cgo on |
-| `pure` | `pure/go`, cut by slices behind `native` aliases; the five list words on values. The first slice carries the purity gate, the ADR-013 amendment and the purity ADR (ruling 12). In slices: the Boolean and comparison sets, with the gate, the tier-2 program, ADR-017 and the amendment (done); the arithmetic words, their scalar defaults and the Bytes type (done) | §3.8 |
+| `pure` | `pure/go`, cut by slices behind `native` aliases; the five list words on values. The first slice carries the purity gate, the ADR-013 amendment and the purity ADR (ruling 12). In slices: the Boolean and comparison sets, with the gate, the tier-2 program, ADR-017 and the amendment (done); the arithmetic words, their scalar defaults and the Bytes type (done); the Bytes words and the binary frames (done) | §3.8 |
 | `pure-format`, `pure-query`, `pure-struct` | The three effect-free families as modules | each passes the gate; `lang.New()` unchanged |
 | `praxis` | `praxis/go`, cut by slices; the capability implementations and `policy` move with it | `lang.New()` unchanged by the signature comparison and the corpus |
 | `praxis-sqlite`, `praxis-sdk` | The two heavy families as modules; the SQLite store opened on first use | a host without them links neither; `lang.New()` unchanged |

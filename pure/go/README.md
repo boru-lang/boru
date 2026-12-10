@@ -2,7 +2,7 @@
 
 The pure words of [boru](https://github.com/boru-lang/boru): the words
 that compute an answer from their arguments and change nothing outside the
-run. So far, the arithmetic, Boolean and comparison words.
+run. So far, the arithmetic, Boolean, comparison and bytes words.
 
 ```
 go get github.com/boru-lang/boru/pure/go
@@ -50,7 +50,9 @@ The package's `Example` is this program, and `go test` runs it.
 
 The words come in sets — `InstallArithmetic` (`add`, `sub`, `mul`,
 `div`, `mod`, `pow`, `with-decimal`), `InstallBoolean` (`not`, `and`,
-`or`, `otherwise`, `xor`, `any`, `all`) and `InstallComparison` (`lt`,
+`or`, `otherwise`, `xor`, `any`, `all`), `InstallBytes` (`convert`,
+`slice` and `add` over Bytes, and the binary frames: `Binary`,
+`BinarySpec`, `unpack`, `unpack-prefix`) and `InstallComparison` (`lt`,
 `gt`, `lte`, `gte`, `cmp`, `tcmp`, `eq`, `neq`, `deq`, `between`) — which
 a host may install alone, together or in any order; `Register` installs
 them all. The arithmetic set computes over the numeric tower (Integer,
@@ -71,8 +73,14 @@ them.
 - **Bytes.** The module holds the Bytes type (`TBytes`, `NewBytes`,
   `AsBytes`), and importing it teaches the kernel's Go bridge the type:
   `core.FromNative` makes a `[]byte` a Bytes value and `core.ToNative` a
-  Bytes value a `[]byte`, each a copy. The words that make and slice
-  Bytes are in [lang](https://pkg.go.dev/github.com/boru-lang/boru/lang/go).
+  Bytes value a `[]byte`, each a copy. `InstallBytes` brings the words
+  over it: `convert Bytes "hi"` is a String's bytes, `slice 1 3 b` a
+  range of them, and `unpack Header b` decodes a binary frame. A program
+  defines a frame type with the language's `refine`
+  (`def Header (refine BinarySpec [layout])`) and makes a frame with its
+  `make`, which are in
+  [lang](https://pkg.go.dev/github.com/boru-lang/boru/lang/go) until the
+  type words' slice moves them here.
 - **Decimals.** BigDecimal arithmetic rounds to IEEE 754 decimal128, 34
   significant digits half-even, unless `with-decimal` sets the precision
   and rounding for a body: `with-decimal {precision: 5} [0d1.0 div 0d3.0]`
@@ -83,7 +91,8 @@ them.
 ## Status
 
 The module is filled by slices: the Boolean and comparison words came
-first, the arithmetic words second. The language's other computation
+first, the arithmetic words second, the bytes words and the binary
+frames third. The language's other computation
 words — strings, lists, maps, access, types and conversion, sorting —
 are in [lang](https://pkg.go.dev/github.com/boru-lang/boru/lang/go) until
 their slices move them here. The module is at major version zero, and a

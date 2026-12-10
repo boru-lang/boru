@@ -30,7 +30,6 @@ var (
 	basicCheckMicronConstruction = content.CheckMicronConstruction
 	basicMicronProperty          = content.MicronProperty
 	genUnsupported               = basic.GenUnsupported
-	recordTypeInitErr            = basic.RecordTypeInitError
 )
 
 // Exported passthroughs used by sibling packages (lang/go/modules, the

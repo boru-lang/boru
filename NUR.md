@@ -430,7 +430,7 @@ layout). `core/go/depscalar.go` (`DeclareRefinementBase`, read by
 `canonicalBaseType`). `lang/spec/case.tsv:75` (true+false cover
 Boolean); `lang/spec/edge-types-1.tsv:82-85` /
 `lang/spec/open-words.tsv:26-29` (`refine Boolean` dispatches).
-`lang/go/native/native_bytes.go:23` (the `Scalar/Bytes` registration).
+`pure/go/bytes.go:33-43` (the `Scalar/Bytes` registration).
 
 ---
 
@@ -463,7 +463,7 @@ name and Bytes are raw octets, so stringifying would manufacture bugs.
 exception at the rule ("The **sole language-level exception** is
 `String` `add` …"). `pure/go/arithmetic.go`
 — the `[TString TScalar]` / `[TScalar TString]` overloads and the
-"string-or-bust" comment; `pure/go/scalar_ops.go` / `lang/go/native/native_bytes.go` —
+"string-or-bust" comment; `pure/go/scalar_ops.go` / `pure/go/bytes_words.go` —
 the within-type Atom and Bytes signatures. `lang/spec/arithmetic.tsv`
 §3 — the concat battery with the `add true 1` / `add true false`
 negatives.
@@ -638,7 +638,7 @@ filings (REFERENCE's string table, the describe category text) were
 fixed with the verdict; `list` stands as the sequence home.
 
 **Evidence:** `lang/go/native/natives.go:372-385` and
-`lang/go/native/native_bytes.go` (one polymorphic word); `boru describe
+`pure/go/bytes_words.go` (one polymorphic word); `boru describe
 slice`. REFERENCE.md:1160 (the string-table row names it a core
 sequence word, see NUR019). `lang/go/native/help/help_categories.go`
 (the string category points at core `slice`).

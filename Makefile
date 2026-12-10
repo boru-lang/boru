@@ -17,8 +17,8 @@
 #   basic/go       — the base language layer (fundamental words +
 #                    predefined content types; depends on core and parser only)
 #   pure/go        — the pure words, which compute and change nothing
-#                    (arithmetic, Boolean and comparison so far; depends on
-#                    the kernel only)
+#                    (arithmetic, Boolean, comparison and bytes so far;
+#                    depends on the kernel only)
 #   lang/go        — the language layer (native_* words, modules, the Boru API)
 #   cmd/go         — the boru CLI command
 #   calc/go        — small calculator built directly on core (learning example)

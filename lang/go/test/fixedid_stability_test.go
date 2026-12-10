@@ -154,7 +154,7 @@ func TestFixedIDStability(t *testing.T) {
 		"Scalar/Time/Instant":  1003,
 		// 4000 (Timeout) / 4001 (Interval) retired — per-import
 		// boru:time-util mints now (MintTemporalModuleTypes).
-		"Scalar/Bytes": 1009, // byte-string leaf — lang/go/native/native_bytes.go
+		"Scalar/Bytes": 1009, // byte-string leaf — pure/go/bytes.go
 	}
 
 	for path, want := range expected {

@@ -525,50 +525,8 @@ func installIdeals(r *Registry) {
 			return tableHandler([]Value{arg}, nil, nil, r)
 		}
 	}
-	// Binary / BinarySpec — the binary-frame instance / spec membership types
-	// (BinarySpec : Binary :: Class : Object). A binary frame is realised on the
-	// class machinery: `def Header (refine BinarySpec [layout])` builds a sealed
-	// CLASS whose fields are the layout's decoded types and which carries the raw
-	// wire layout (ClassTypeInfo.BinaryLayout); `make Header {fields}` reuses the
-	// class make path to produce a field-accessible INSTANCE; `convert Bytes`/
-	// `unpack` are the Binary⇄Bytes codec (native_bytes.go). The two membership
-	// types name the roles and answer `is`:
-	//   - BinarySpec — a class TYPE carrying a layout (also the `refine` base).
-	//   - Binary     — a class INSTANCE whose type carries a layout.
-	// (Because instances reuse classes they are also `is Class` — a deliberate
-	// simplification; see design/go-modules/BYTES.10.md §7.)
-	if _, err := r.DefineMemberType("Binary", TClass, func(v Value) bool {
-		_, ok := binaryInstanceLayout(v)
-		return ok
-	}); err != nil {
-		recordTypeInitErr(fmt.Errorf("native_type: define Binary: %w", err))
-	}
-	bspec, err := r.DefineMemberType("BinarySpec", TClass, func(v Value) bool {
-		_, ok := binarySpecLayout(v)
-		return ok
-	})
-	if err != nil {
-		recordTypeInitErr(fmt.Errorf("native_type: define BinarySpec: %w", err))
-		return
-	}
-	r.Ideals.Register(&core.Ideal{
-		Name:    "BinarySpec",
-		Enabled: true,
-		Accepts: func(v Value) bool { return IsBareTypeNode(&v) && v.Equal(bspec) },
-		Construct: func(base, arg Value, r *Registry) ([]Value, error) {
-			segs, err := readBitSegments(arg, r, "refine")
-			if err != nil {
-				return nil, err
-			}
-			info := ClassTypeInfo{
-				Fields:       binaryFieldSchema(segs),
-				ID:           r.GenerateObjectTypeID(),
-				BinaryLayout: arg,
-			}
-			def := r.Types.MintType(info.ID, TClass)
-			return []Value{NewClassType(def, info)}, nil
-		},
-	})
+	// Binary and BinarySpec, the binary frames' types, and the BinarySpec
+	// constructor are pure's bytes set's (pure.InstallBytes).
 }
 
 // ---- enum ----

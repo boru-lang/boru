@@ -745,7 +745,8 @@ Documented per-module ranges (see
 ```
    1-99       core kernel builtins
    100-999    reserved for future kernel-internal builtins
-   1000-1999  basic/go — Scalar/Time family (1000-1003), Scalar/Bytes (1009)
+   1000-1999  Scalar band — Scalar/Time family (1000-1003, basic/go),
+              Scalar/Bytes (1009, pure/go)
    2000-2999  boru:matrix (module-owned; delivered by BuildMatrixModule)
    3000-3999  Fetch family (retired to boru:net module mints)
    4000-4999  Timeout, Interval (retired to boru:time-util module mints)

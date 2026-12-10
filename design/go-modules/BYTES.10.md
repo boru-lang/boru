@@ -64,10 +64,10 @@ intermediate copy (`SERVICES.0.md` §7.1).
 
 ## 2. Registration
 
-`Bytes` is a **global external builtin**, registered in a new
-`lang/go/native/native_bytes.go`, mirroring the established external-type
-pattern used for `Time`, the fetch result, `Timeout`, and `Interval`
-(`RegisterExternalBuiltin` with a stable `FixedID`):
+`Bytes` is a **global external builtin**, registered in `pure/go/bytes.go`
+(first in `lang/go/native/native_bytes.go`), mirroring the established
+external-type pattern used for `Time`, the fetch result, `Timeout`, and
+`Interval` (`RegisterExternalBuiltin` with a stable `FixedID`):
 
 - **FixedID** — allocate the next free value in the `lang/go/native` scalar
   band **1000–1999** (`core/go/CLAUDE.md` "FixedID Allocation"; document the
@@ -217,9 +217,9 @@ on a String/List. There is deliberately **no `make Bytes [spec]`** (that
 overloaded `make Bytes` to mean two different things — construct-from-data vs
 interpret-a-spec) and **no `bytes` word**. Only `unpack-prefix` is a genuinely new
 word (streaming, no generic equivalent). (Implementation: the value overloads are
-appended from `native_bytes.go` via `RegisterNativeFunc`; a frame type reuses the
+appended from `pure/go/bytes_words.go` via `RegisterNativeFunc`; a frame type reuses the
 object/class machinery wholesale — `BinarySpec`'s `Ideal.Construct` mints a
-sealed class carrying the layout (`ObjectTypeInfo.BinaryLayout`), and `make`
+sealed class carrying the layout (`ClassTypeInfo.BinaryLayout`), and `make`
 reuses the class instance path — see §7 / §14.)
 
 ## 6. Hex / binary constants — the `+hb/…/` and `+bb/…/` minilang kinds
@@ -270,7 +270,7 @@ wholesale, by the analogy **`BinarySpec : Binary :: Class : Object`**:
 - **`BinarySpec`** is the spec **kind** — the type-of-a-frame-type, exactly as
   `Class` is the type-of-a-class. A concrete frame layout **refines** it:
   `def Header (refine BinarySpec [layout])` mints a sealed **class** that carries
-  the wire layout (on `ObjectTypeInfo.BinaryLayout`). `Header` is thereafter a
+  the wire layout (on `ClassTypeInfo.BinaryLayout`). `Header` is thereafter a
   first-class type — usable in signatures, `typeof`, `is Header`, etc.
 - **`Binary`** is the **instance** kind — what `make Header {fields}` produces: a
   field-accessible **object instance** of the `Header` class (`p.ver`,
@@ -300,18 +300,20 @@ unpack Header wire                                           # → a Binary inst
 > and JSON-serialisable. It is also **not** a `boru:minilang` (`MINILANG.5.md`)
 > kind — those take an opaque String `src`; this is structured data.
 
-> **Caveat — `is Class` leaks; `is BinarySpec`/`is Binary` not yet wired.**
+> **Caveat — `is Class` leaks; a named frame type is not `is BinarySpec`.**
 > Because a frame type reuses the class machinery, a `Header` value is *also*
-> `is Class` and an instance is *also* `is Object` (they ARE sealed classes /
-> object instances under the hood) — a deliberate simplification that keeps
-> field access, `make`, `convert Map`, and `typeof` free of new wiring.
-> Separately, `BinarySpec` and `Binary` are installed as **membership types**
-> (a Go predicate over the class layer), which the `Value.Is` *method* answers,
-> but the **`is` word** and signature dispatch consult lattice `ConformsTo`, not
-> membership, for object/type operands — so `Header is BinarySpec` and
-> `p is Binary` currently return **false**. Use `typeof`/`is Header` (which do
-> work) to test frames; rooting instances under a dedicated lattice node so the
-> two predicates resolve through `is` is the clean follow-up.
+> `is Class`, and so is an instance (they ARE sealed classes / object
+> instances under the hood) — a deliberate simplification that keeps field
+> access, `make`, `convert Map`, and `typeof` free of new wiring.
+> `BinarySpec` and `Binary` are **membership types** (a Go predicate over the
+> class layer). An instance answers through its predicate (`p is Binary` is
+> **true**), and so does a frame type that is not bound to a name
+> (`(refine BinarySpec [layout]) is BinarySpec` is **true**). A frame type
+> bound to a name is a type node, which membership leaves to the lattice
+> walk, where `Header` is a class: `Header is BinarySpec` answers **false**.
+> Use `typeof`/`is Header` to test a named frame type; rooting frame types
+> under a dedicated lattice node so `is BinarySpec` resolves for them is the
+> clean follow-up. (`lang/spec/bytes.tsv` holds the rows.)
 
 ### 7.1 Segment schema
 
@@ -331,7 +333,7 @@ every value a String / Integer / Boolean:
 
 `refine BinarySpec [layout]` mints a **sealed class** carrying the layout: the
 layout is validated (unknown `type`, missing `size`, etc. raise `bytes_error`
-here, at definition time) and stored on `ObjectTypeInfo.BinaryLayout`, and the
+here, at definition time) and stored on `ClassTypeInfo.BinaryLayout`, and the
 class's field schema (name → type) is derived from the layout's named segments.
 `def Header` names it; `Header` is thereafter a first-class type — usable in
 signatures, `typeof`, `is Header`, etc.
@@ -398,11 +400,11 @@ Q2 in favour of safety: ragged frames are an error, not a silent surprise.)
 
 `def Header (refine BinarySpec [layout])` runs `BinarySpec`'s `Ideal.Construct`
 (`installIdeals`): it validates the layout via `readBitSegments`, derives the
-field schema (`binaryFieldSchema`), and mints an `ObjectTypeInfo` with
+field schema (`binaryFieldSchema`), and mints an `ClassTypeInfo` with
 `Class:true` and `BinaryLayout` set to the raw layout. So the layout lives on the
 *type* (no kernel type-kind, no value-level spec, no side table), the instance is
 a plain object instance, and the codec recovers the layout from
-`ObjectTypeInfo.BinaryLayout` (`binarySpecLayout` on a spec type;
+`ClassTypeInfo.BinaryLayout` (`binarySpecLayout` on a spec type;
 `binaryInstanceLayout` via an instance's `TypeRef`). `size:'len'` resolves
 against the frame's already-decoded fields, so the non-binding `unpack-prefix`
 resolves `len` with no scope dependency.
@@ -550,18 +552,21 @@ Aligned with `NETWORK-SERVERS.0.md` §11 Phase A (the binary prerequisite):
 - **`core/go/gobridge.go`** — add the `[]byte` ↔ `Bytes` cases (via the
   `RegisterBytesBridge` hook), with the copy-on-ingest copy in `FromNative`
   (§4.2). (No kernel type-kind for frames — they reuse the existing
-  `ObjectTypeInfo`/`ObjectInstanceInfo` machinery, per the kernel/domain
+  `ClassTypeInfo`/`ClassInstanceInfo` machinery, per the kernel/domain
   boundary in `core/go/CLAUDE.md`.)
-- **`core/go/value.go`** — `ObjectTypeInfo` gains a `BinaryLayout Value` field:
+- **`core/go/value.go`** — `ClassTypeInfo` gains a `BinaryLayout Value` field:
   the raw layout `List<Map>` a binary-frame class carries (zero Value on an
   ordinary class). This is the single hook that turns the class machinery into a
   frame carrier.
-- **`lang/go/native/native_bytes.go`** — `registerBytesType()` via
-  `RegisterExternalBuiltin("Scalar/Bytes", 1009, bytesBehavior{})`; behavior
-  implements `Format`/`Comparer`/`Equal`/`Sizer` (§3) and **omits**
-  `DeepCloner` (§4.1); the `convert`/`slice`/`add` value overloads (§5) appended
-  via `RegisterNativeFunc`; funnel init errors through `TypeInitError`.
-- **`lang/go/native/native_bytes.go`** — the frame codec: `binarySpecLayout`
+- **`pure/go/bytes.go`** — `registerBytesType()` registers `Scalar/Bytes`
+  (FixedID 1009) with `BytesBehavior{}`; the behavior implements
+  `Format`/`Comparer`/`Equal`/`Sizer` (§3) and **omits** `DeepCloner` (§4.1);
+  init errors funnel through `TypeInitError`. The `convert`/`slice`/`add` value
+  overloads (§5) are in **`pure/go/bytes_words.go`**, appended via
+  `RegisterNativeFunc` when `pure.InstallBytes` installs the set `pure/bytes`.
+  (All of it was `lang/go/native/native_bytes.go` before the `pure` module took
+  it; `design/CLI-BASE-LAYER.0.md`.)
+- **`pure/go/bytes_words.go`** — the frame codec: `binarySpecLayout`
   (layout off a spec class) / `binaryInstanceLayout` (off an instance's
   `TypeRef`); `binaryFieldSchema` derives the class's field schema from the
   layout; `convert Bytes <Binary>` (`[TBytes,TClass]`, serialise), `unpack`
@@ -572,16 +577,16 @@ Aligned with `NETWORK-SERVERS.0.md` §11 Phase A (the binary prerequisite):
   `endian`, `signed`, `size` keys (ADR-007); an MSB-first bit writer/reader;
   `frameInstance` builds the instance via `core.MakeObject`. No `make` overload —
   `make Header {fields}` reuses the object/class instance path unchanged.
-- **`lang/go/native/native_type.go` (`installIdeals`)** — `Binary` and
+- **`pure/go/bytes_words.go` (`defineBinaryTypes`)** — `Binary` and
   `BinarySpec` installed as **membership types** (`DefineMemberType` over
   `TClass`): `Binary` matches an instance whose type carries a `BinaryLayout`,
   `BinarySpec` matches such a class type (and is the `refine` base). The
   `BinarySpec` `Ideal.Construct` validates the layout, derives the field schema,
-  and mints an `ObjectTypeInfo{Class:true, BinaryLayout:arg}` — so
-  `refine BinarySpec [layout]` builds the sealed-class spec type. **(Caveat: the
-  `is` word / dispatch don't consult membership for object/type operands, so
-  `is Binary`/`is BinarySpec` return false — see §7. The members have no FixedID;
-  they are per-registry.)**
+  and mints a `ClassTypeInfo{BinaryLayout: layout}` (`constructBinarySpec`) —
+  so `refine BinarySpec [layout]` builds the sealed-class spec type. **(Caveat:
+  a frame type bound to a name is a type node, which membership leaves to the
+  lattice, so `Header is BinarySpec` answers false — see §7. The members have
+  no FixedID; they are per-registry.)**
 - **`lang/go/modules/minilang.go`** — the `hb`/`bb` generator kinds
   (`[src:String opts:Map] → [Bytes]`) + handlers, building `Bytes` via
   `core.FromNative`; `docs_minilang.go` — the `lang_hb`/`lang_bb` doc entries.

@@ -21,22 +21,28 @@
 //     within a type: String and Atom, Bytes, two Microns of one kind
 //     field by field, and Boolean's, which is a defined error;
 //   - [InstallBoolean]: not, and, or, otherwise, xor, any and all;
+//   - [InstallBytes]: convert between Bytes and a String (its UTF-8) or a
+//     List of byte values, slice and add over Bytes, and the binary
+//     frames — the types Binary and BinarySpec, convert Bytes over a
+//     frame, unpack and unpack-prefix. A program defines a frame type with
+//     the language's refine (`def Header (refine BinarySpec [layout])`)
+//     and makes a frame with its make, which are not in this package yet;
 //   - [InstallComparison]: lt, gt, lte, gte, cmp, tcmp, eq, neq, deq and
 //     between.
 //
 // The package holds the Bytes type too ([TBytes], [NewBytes], [AsBytes]),
-// which the arithmetic words concatenate and compare. Importing the
-// package teaches the kernel's Go bridge the type: core.FromNative makes
-// a []byte a Bytes value, and core.ToNative a Bytes value a []byte, each
-// a copy.
+// which the bytes words make, slice and join, and on which the arithmetic
+// words' finishing step computes within the type. Importing the package
+// teaches the kernel's Go bridge the type: core.FromNative makes a []byte
+// a Bytes value, and core.ToNative a Bytes value a []byte, each a copy.
 //
-// The package is filled by slices: so far the Boolean, comparison and
-// arithmetic words. The other words that compute — strings, lists, maps,
-// access, types and conversion, sorting, and the Bytes words — are in the
-// whole language, github.com/boru-lang/boru/lang/go, until their slices
-// move them here. The whole language installs these sets among its own,
-// and its boru:time-util module adds calendar arithmetic to add, sub,
-// div and mod.
+// The package is filled by slices: so far the Boolean, comparison,
+// arithmetic and bytes words. The other words that compute — strings,
+// lists, maps, access, types and conversion, sorting — are in the whole
+// language, github.com/boru-lang/boru/lang/go, until their slices move
+// them here. The whole language installs these sets among its own, and
+// its boru:time-util module adds calendar arithmetic to add, sub, div and
+// mod.
 //
 // # Use
 //

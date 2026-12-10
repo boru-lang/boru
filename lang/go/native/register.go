@@ -85,8 +85,9 @@ func langSets() []func(*Registry) error {
 		// raise, and the Error value's fields.
 		nativeSet("lang/error", errorNatives),
 		nativeSet("lang/accessor", accessorNatives),
-		// The Bytes type: construction, conversion and slicing.
-		nativeSet("lang/bytes", bytesNatives),
+		// The bytes words: conversion, slicing, concatenation and the
+		// binary frames.
+		pure.InstallBytes,
 		// I/O, help, module, temporal. printstr / read / write / stdin /
 		// stdout / stderr / trace moved to the boru:io module (see
 		// io_module.go); only `print` stays here.

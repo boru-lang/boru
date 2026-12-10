@@ -12,8 +12,8 @@ import (
 // Behavior (render, equality, ordering, size, const-bakeability), the Go
 // bridge's []byte conversion and the constructor and unwrapper pair live
 // here, beside the arithmetic's within-type Bytes overloads
-// (scalar_ops.go). The bytes words and the binary-frame (BinarySpec /
-// Binary) machinery stay in lang, with the class codec they build on.
+// (scalar_ops.go). The bytes words and the binary frames are
+// bytes_words.go's (InstallBytes).
 
 // TBytes is the Scalar/Bytes type — an immutable byte string and the
 // foundation for all binary-adjacent functionality (design/go-modules/
@@ -26,8 +26,8 @@ import (
 // bytesTypeErr is the error that registration met, or nil. It can only be
 // another registration of the same path or FixedID linked into the same
 // program — a programmer's error, never a program's — and InstallArithmetic
-// reports it rather than registering words over a type that is not there
-// (ADR-005: no deliberate panics).
+// and InstallBytes report it rather than registering words over a type
+// that is not there (ADR-005: no deliberate panics).
 var TBytes, bytesTypeErr = registerBytesType()
 
 func registerBytesType() (*core.Type, error) {

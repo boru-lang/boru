@@ -18,6 +18,7 @@ var specFiles = []string{
 	"lang/spec/arithmetic.tsv",
 	"lang/spec/bignum.tsv",
 	"lang/spec/boolean.tsv",
+	"lang/spec/bytes.tsv",
 	"lang/spec/compare.tsv",
 	"lang/spec/compare-restrict.tsv",
 	"lang/spec/edge-scalars-1.tsv",
@@ -28,6 +29,15 @@ var specFiles = []string{
 	"lang/spec/scalar-micron-ops.tsv",
 }
 
+// sharedWords are the words these sets give some of their signatures, and
+// the language's other sets the rest: convert and slice over the types
+// other than Bytes.
+var sharedWords = []string{"convert", "slice"}
+
+// ownFile is the corpus file of the shared words' signatures these sets
+// hold: the bytes words'.
+const ownFile = "lang/spec/bytes.tsv"
+
 // The sets pass their own spec rows: each row of the corpus files above
 // runs on a registry with these sets and nothing else, and is read as
 // test/specfix reads it — the result stack in canonical form, or an
@@ -36,8 +46,11 @@ var specFiles = []string{
 // A row that uses a word from outside the sets — def, make, import — is
 // refused when it reaches that word, as an undefined word. That row is
 // another set's as well as these, and the whole language runs it
-// (test/go/langspec); here it is counted and passed over. A row refused
-// for a word of these sets fails: the set has lost the word.
+// (test/go/langspec); here it is counted and passed over. So is a row
+// refused because a shared word has no signature here for its arguments:
+// the signature is another set's. But not in ownFile, where every row runs
+// here or reaches a word from elsewhere. A row refused for a word of these
+// sets fails: the set has lost the word.
 func TestSpecRows(t *testing.T) {
 	own := map[string]bool{}
 	for _, set := range sets {
@@ -54,7 +67,7 @@ func TestSpecRows(t *testing.T) {
 				switch {
 				case rowPasses(out, err, expected):
 					ran++
-				case outside(err, own):
+				case outside(err, own), file != ownFile && sharedElsewhere(err):
 					elsewhere++
 				default:
 					t.Errorf("%s:%d: %s\n  want %s\n  got  %s", file, line, input, expected, outcome(out, err))
@@ -129,6 +142,21 @@ func outside(err error, own map[string]bool) bool {
 	}
 	word, ok := strings.CutPrefix(be.Detail, core.UndefinedWordDetail(""))
 	return ok && !own[word]
+}
+
+// sharedElsewhere reports whether err refuses a call of a shared word for
+// want of a signature for its arguments.
+func sharedElsewhere(err error) bool {
+	var be *core.BoruError
+	if !errors.As(err, &be) || be.Code != "signature_error" {
+		return false
+	}
+	for _, w := range sharedWords {
+		if be.Detail == core.NoMatchDetail(w) {
+			return true
+		}
+	}
+	return false
 }
 
 // outcome is a row's result as its expected column would state it.

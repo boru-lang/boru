@@ -23,7 +23,8 @@ alongside as `<component>/ts/`. The Go modules are:
   registered against core. Depends on core and parser ONLY — the layering
   `core ← basic ← lang ← cmd` is a hard rule (ADR-013).
 - `pure/go/` — the pure words (`github.com/boru-lang/boru/pure/go`):
-  the arithmetic, Boolean and comparison sets, and the Bytes type. A
+  the arithmetic, Boolean, bytes and comparison sets, and the Bytes
+  type. A
   second component below lang,
   beside basic, on the kernel alone (`core ← pure ← lang`; ADR-013's
   amendment). Its words compute from their arguments and change
@@ -40,9 +41,9 @@ alongside as `<component>/ts/`. The Go modules are:
   `basic/go/content`); `native/basic_shim.go` re-exports them so the
   files here keep their historical spellings. `Register` installs the
   language as named sets of words (`langSets`; basic's four, its
-  content set and pure's three among them, `basic.InstallStack` …
+  content set and pure's four among them, `basic.InstallStack` …
   `content.Install`, `pure.InstallArithmetic`, `pure.InstallBoolean`,
-  `pure.InstallComparison`),
+  `pure.InstallBytes`, `pure.InstallComparison`),
   each once per registry (core's `Install`).
   The order no longer matters: the kernel places each signature where
   it sorts, and the two registrations that need every set first —
@@ -92,8 +93,9 @@ Language-agnostic content stays at the top of each component:
     `xxxNatives []NativeFunc` slice that `Register` iterates. The
     fundamental slices (stack, definition, control, type-generics,
     const) live in `basic/go` and arrive through the shim; the
-    arithmetic, Boolean and comparison words live in `pure/go` and
-    arrive as its sets (`logic_module.go` builds nand/nor/iff/xnor with
+    arithmetic, Boolean, comparison and bytes words (the binary frames
+    among them) live in `pure/go` and arrive as its sets
+    (`logic_module.go` builds nand/nor/iff/xnor with
     `pure.BooleanConnective`; `pure_shim.go` re-exports the Bytes type
     and the math builders under their historical spellings; the calendar
     arithmetic boru:time-util exports is `native_temporal_arith.go`).

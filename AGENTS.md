@@ -317,7 +317,7 @@ A few rules from those guides that bite hardest when missed:
 | `cmd/go/` | The `boru` CLI / REPL (and the `help`/`describe` plumbing). |
 | `lang/go/` | The language layer: public `lang` API + the `native` word library + loadable `modules`. |
 | `basic/go/` | The base language layer: fundamental words (stack, definition, control, type-generics) + predefined content types. Depends on core+parser only — not check, which it reaches through core-owned seams (ADR-013). |
-| `pure/go/` | The pure words: the words that compute an answer and change nothing outside the run (arithmetic, Boolean and comparison so far). Depends on the kernel only; `make purity-gate` holds it to the rule (ADR-017). |
+| `pure/go/` | The pure words: the words that compute an answer and change nothing outside the run (arithmetic, Boolean, comparison and bytes so far). Depends on the kernel only; `make purity-gate` holds it to the rule (ADR-017). |
 | `check/go/` | The type-checker module: the analysis pass, carriers, and check-mode diagnostics. Builds on core alone. |
 | `core/go/` | The interpreter kernel: values, types, matching, the step loop — the one execution path. Standalone (apd only); every other module builds on it. |
 | `parser/go/` | The parser module: boru source text → `[]core.Value` (tabnas/jsonic lexer + the embedded declarative grammar). Depends on core alone. |
