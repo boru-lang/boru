@@ -31,7 +31,8 @@ func TestTraceColorizeArms(t *testing.T) {
 			cMagenta + "→g(0/3 spec@1)" + cReset},
 		{"open-paren", NewOpenParen(), cDim + "(" + cReset},
 		{"type-literal", NewTypeLiteral(TInteger), cCyan + TInteger.String() + cReset},
-		{"string", NewString("hi"), cGreen + `"hi"` + cReset},
+		{"string", NewString("hi"), cGreen + `'hi'` + cReset},
+		{"string-escaped", NewString("a\x1bb"), cGreen + `'a\u001bb'` + cReset},
 		{"integer", NewInteger(42), cBlue + "42" + cReset},
 		{"bool-true", NewBoolean(true), cCyan + "true" + cReset},
 		{"bool-false", NewBoolean(false), cCyan + "false" + cReset},
@@ -60,7 +61,7 @@ func TestTraceColorizeArms(t *testing.T) {
 	// List: elements colorized recursively inside dim brackets.
 	lst := NewList([]Value{NewInteger(1), NewString("a")})
 	gotList := TraceColorize(lst)
-	if !strings.Contains(gotList, cBlue+"1"+cReset) || !strings.Contains(gotList, cGreen+`"a"`+cReset) {
+	if !strings.Contains(gotList, cBlue+"1"+cReset) || !strings.Contains(gotList, cGreen+`'a'`+cReset) {
 		t.Errorf("list renders %q, want colorized elements", gotList)
 	}
 

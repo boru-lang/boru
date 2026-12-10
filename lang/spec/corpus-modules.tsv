@@ -25,7 +25,7 @@ import "boru:bin-util" end BinUtil.bsl 2 3	12	bin-util:bsl
 import "boru:bin-util" end BinUtil.bsr 2 3	0	bin-util:bsr
 import "boru:bin-util" end BinUtil.busr 2 3	0	bin-util:busr
 import "boru:bin-util" end BinUtil.bxor 2 3	1	bin-util:bxor
-import "boru:bin-util" end BinUtil.chr 2	''	bin-util:chr
+import "boru:bin-util" end BinUtil.chr 2	'\u0002'	bin-util:chr (canon spells the control character as its escape, NUR531)
 import "boru:bin-util" end BinUtil.clear 2 3	3	bin-util:clear
 import "boru:bin-util" end BinUtil.clz 2	62	bin-util:clz
 import "boru:bin-util" end BinUtil.ctz 2	1	bin-util:ctz

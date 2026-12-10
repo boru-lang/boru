@@ -39,6 +39,47 @@ type coreSpecRow struct {
 	note     string
 }
 
+// coreSpecUnescape decodes a `strx` row's argument — `\\`, `\n`, `\t`,
+// `\r` and `\uXXXX` — so a row can hold a character a TSV line cannot
+// carry raw. Any other escape is a broken row.
+func coreSpecUnescape(t *testing.T, s string) string {
+	t.Helper()
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] != '\\' {
+			b.WriteByte(s[i])
+			continue
+		}
+		if i+1 == len(s) {
+			t.Fatalf("strx %q: a backslash ends the row", s)
+		}
+		i++
+		switch s[i] {
+		case '\\':
+			b.WriteByte('\\')
+		case 'n':
+			b.WriteByte('\n')
+		case 't':
+			b.WriteByte('\t')
+		case 'r':
+			b.WriteByte('\r')
+		case 'u':
+			if i+5 > len(s) {
+				t.Fatalf("strx %q: \\u needs four hex digits", s)
+			}
+			n, err := strconv.ParseUint(s[i+1:i+5], 16, 32)
+			if err != nil {
+				t.Fatalf("strx %q: \\u needs four hex digits: %v", s, err)
+			}
+			b.WriteRune(rune(n))
+			i += 4
+		default:
+			t.Fatalf("strx %q: unknown escape \\%c", s, s[i])
+		}
+	}
+	return b.String()
+}
+
 // parseCoreSpec reads one TSV, skipping comments and blank lines.
 func parseCoreSpec(t *testing.T, path string) []coreSpecRow {
 	t.Helper()
@@ -2774,6 +2815,8 @@ func evalCoreSpec(t *testing.T, r *Registry, expr string) string {
 		return CanonValue(NewFloat(f))
 	case "str":
 		return CanonValue(NewString(arg))
+	case "strx":
+		return CanonValue(NewString(coreSpecUnescape(t, arg)))
 	case "bool":
 		return CanonValue(NewBoolean(arg == "true"))
 	case "none":

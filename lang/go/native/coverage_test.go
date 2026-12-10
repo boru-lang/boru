@@ -1164,7 +1164,7 @@ func TestTraceColorize(t *testing.T) {
 		{NewWord("add"), "add"},
 		{NewWordModified("x", -1, true, false), "x/s"},
 		{NewWordModified("x", -1, false, true), "x/f"},
-		{NewString("hi"), `"hi"`},
+		{NewString("hi"), `'hi'`},
 		{NewInteger(42), "42"},
 		{NewBoolean(true), "true"},
 		{NewBoolean(false), "false"},

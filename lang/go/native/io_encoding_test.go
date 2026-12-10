@@ -88,7 +88,7 @@ func TestEncRoundTripThroughWords(t *testing.T) {
 		NewWord("read"), pathV("crlf16.txt"),
 		wrapMap(func(om *OrderedMap) { om.Set("enc", NewString("utf16le")) }),
 	})
-	if res[0].String() != "'a\nb'" {
+	if res[0].String() != `'a\nb'` { // the display escapes the newline (NUR531)
 		t.Errorf("utf16 CRLF read = %v, want 'a\\nb' (decode must precede applyNL)", res[0])
 	}
 

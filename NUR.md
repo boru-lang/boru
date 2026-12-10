@@ -232,7 +232,7 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR511](#nur511) | Two XML literals with a hole, written the same, are one value — unless one holds a nested element, when each is equal only to itself: `(quote [<p>${x}</p>]) unify (quote [<p>${x}</p>])` holds and `(quote [<p><b/>${x}</p>]) unify (quote [<p><b/>${x}</p>])` fails, where `def l (quote [<p><b/>${x}</p>]) ; l unify l` holds | the review of the Lean specification's model of XML (PR #609), against core/go and the shipped words (2026-11-29) |
 | [NUR512](#nur512) | A bounded scalar's membership is asked of the total order, not of the comparison it is written with: `nan gt 1.5` is `false`, yet with `def Hi (Float gt 1.5)`, `nan is Hi` is `true`, `def x:Hi nan` binds and a slot `n:(Float gt 1.5)` takes `nan`; and `-0.0 gte 0.0` is `true`, yet `-0.0 is (Float gte 0.0)` is `false` and `def x:NonNeg -0.0` is refused, while `-0.0 is (Float lt 0.0)` is `true` where `-0.0 lt 0.0` is `false` | the Lean specification's model of Floats, against core/go and the shipped words (2026-11-29) |
 | [NUR513](#nur513) | `make Number` of a text is always an Integer: `make Number "1.5"` is `1` — an Integer — where `make Number 1.5` is `1.5` and `make Float "1.5"` is `1.5`; with `def M (refine Number)`, `make M "7.5"` is `M({7})` and `make M 7.5` is `M({7.5})` | the Lean specification's model of Floats, against core/go and the shipped words (2026-11-29) |
-| [NUR514](#nur514) | A value of a predicate type prints, in `canon`, as the engine's debug print: with `def Pa fnpred a:Atom [a] ; def x:Pa foo/q`, `canon [x foo/q]` is `[foo foo/q]` — the first reads back as a word — where a newtype of Atom prints `foo/q`; and with `def Ps fnpred a:String [a] ; def x:Ps "it's"`, `canon x` is `'it's'`, which does not parse, where `canon "it's"` is `"it's"` | the Lean specification's model of Floats, against core/go and the shipped words (2026-11-29) |
+| [NUR514](#nur514) | A value of a predicate type prints, in `canon`, as the engine's debug print: with `def Pa fnpred a:Atom [a] ; def x:Pa foo/q`, `canon [x foo/q]` is `[foo foo/q]` — the first reads back as a word — where a newtype of Atom prints `foo/q` | the Lean specification's model of Floats, against core/go and the shipped words (2026-11-29) |
 | [NUR515](#nur515) | A Resource instance unifies with `Entity`, the type under its own, and a typed container of `Entity` turns it into one: with `def r (make Resource {kind:"k"})`, `r is Entity` is `false` and a parameter `e:Entity` refuses `r`, yet `r unify Entity` is `Entity` (the type), `def e:Entity r` binds the TYPE, `r unify (tnot Entity)` fails, and after `def x:[:Entity] [r]`, `x.0 is Entity` is `true` and `e:Entity` takes `x.0` — which prints `Resource{kind:'k'}`, has no `spec` or `entity`, and is `eq` but not `deq` to `r` | the Lean specification's model of resources, against core/go and the shipped words (2026-11-29) |
 | [NUR516](#nur516) | The typed bind under a newtype takes a TYPE and retags it: with `def Pos (refine Integer)`, `def x:Pos Any ; x` prints `Any`, `typeof x` is `Pos`, `x is Pos` is `true` and `"s" is x` is `true`; `def x:Pos Number` the same with `1.5 is x` true; and `def F (refine Float) ; def x:F (Float gt 1.5)` binds `(F gt 1.5)` | the Lean specification's model of Floats and resources, against core/go and the shipped words (2026-11-29) |
 | [NUR517](#nur517) | `make` with an options map exchanges the target and a source that is a type: `make Integer String` is a `type_error` (the name `String` is no number) and `make Integer String {}` is the String `Integer`; `make String Integer` is `Integer` and `make String Integer {}` is a `type_error` | the Lean specification's model of `make` as the shipped word has it, against core/go and the shipped words (2026-11-29) |
@@ -246,7 +246,6 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR525](#nur525) | `make` with an options map converts nothing: `make List (flex [1])` is a plain `List` and `make List (flex [1]) {}` the flexible list itself; `make FlexList [1]` makes one and `make FlexList [1] {}` is `unsupported target type FlexList`; `(make FlexList f) eq f` is `false` and `(make FlexList f {}) eq f` is `true` | the Lean specification's model of the flexible containers, against core/go and the shipped words (2026-11-29) |
 | [NUR526](#nur526) | A store's `set` is copy-on-write, though the shipped corpus says it mutates in place: with `def c (context)`, after `c set a 1` the handle `c` does not see the write (`c dot a` is `unknown key: a`) while `(context) dot a` is `1`; and through a NESTED store's handle a second write is lost — `def v (context dot __sys dot __val) v set x 1 end v set y 2 end convert Map (context dot __sys dot __val)` is `{x:1}` — where two writes through a handle on the context itself are both kept | the Lean specification's model of the stores and the scoped context, against core/go and the shipped words (2026-11-30) |
 | [NUR530](#nur530) | A list, a map or a backtick string that is never closed is closed for the writer, and a group or a quoted string is refused: `[1 [2 {a:3` is `[1 [2 {a:3}]]` and `` `ab `` is `ab`, where `(1 2` and `'abc` are `syntax_error` — so no reader can tell unfinished input from finished | the review of core/go as a base for command-line tools, against parser/go and the shipped words (2026-12-02) |
-| [NUR531](#nur531) | `canon` of a string holding a control character is text the parser refuses: `canon 'a\x1bb'` writes the escape byte itself, and that reads back as `unprintable character inside a string` — tab, newline, return, the quote and the backslash are escaped, the other twenty-nine control characters below U+0020 are not (ADR-015) | the review of core/go as a base for command-line tools, against core/go and the shipped words (2026-12-02) |
 | [NUR533](#nur533) | `convert BigDecimal` reads `NaN`, `sNaN` and `Infinity` from a String, where the `0d` literal and the conversion from a Float refuse a decimal that is not finite: the result is a BigDecimal whose canon (`0dNaN`) no parser reads, and that is not `eq` to itself | giving the host bridge its `*apd.Decimal` lift (2026-12-03), against the CLI |
 | [NUR534](#nur534) | A big number crosses the host bridge one way only: `core.FromNative` lifts a `uint64` above the Integer range, a `*big.Int` and a `*apd.Decimal` to a BigInteger and a BigDecimal, and `core.ToNative` hands each back as the String that spells the boru literal (`"0d18446744073709551615"`) | the fix of NUR532 (2026-12-03), against core/go |
 | [NUR538](#nur538) | Concurrent branches that call a function of the same module run on that module's ONE registry: a fork isolates a branch from its parent and its siblings, but a function runs where it was defined — three `TimeUtil.await` branches calling one module's function are 299 data-race reports under the race detector (the module registry's engine pool, tape, args stack, def table and context stack, written from three goroutines); a predicate type's body likewise runs on the registry that defined it, from a serve-raw connection's goroutine (2026-12-05) | the nesting count that closed NUR528: checking whose goroutine a count shared between registries belongs to (2026-12-04), against lang/go under `-race` |
@@ -265,6 +264,8 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR553](#nur553) | Whether a test is refused at the depth bound turns on how much it reads and in what order, not on what its answer needs: `{a:1 b:d} is Type` answers `false` and `{a:d b:1} is Type` raises `evaluation_limit`, `d` nested past the bound; `f x 1` raises though `1` is no String and the signature whose parameter it cannot read needs one; `x is [:Any]` raises though every list is one | closing NUR535, whose What remains listed them (2026-12-05), against the CLI |
 | [NUR555](#nur555) | A body a Behavior runs that the nesting count refuses answers as if it had run, where a canon body's refusal goes up: ten thousand calls deep, `5 is Pos` over a `fnpred` answers `false`, `size` of a refined list whose `behave size` body answers 42 answers the list's own size, a `behave unify` body's unification fails, and `if` over a value whose `behave truthy` body answers `false` takes the cascade's reading | fixing NUR551: asking which other bodies the count's refusal reaches (2026-12-05), against the CLI |
 | [NUR556](#nur556) | Two yaml parses at once race on the one parser instance `tabnas/yaml` shares, where every other format kind parses concurrently: its plugin keeps a parse's working state where every parse on the instance reads it, so `parse yaml` on two `lang` instances on two goroutines read and write each other's anchors, pending tokens and source position (349 race reports against the bare v0.5.34; 4 wrong values in 400 parses against v0.5.2) | the tabnas upgrade: each format kind parsed on eight goroutines at once under the race detector (2026-12-09), against the CLI and the bare dependency |
+| [NUR557](#nur557) | An XML literal's text and attribute values, and a mini literal's source, have no spelling for a control character: the literal and the lexer take the raw byte, where a quoted string refuses it, and `canon` and the value print write it back raw — `canon (parse xml "<a>t&#x1b;u</a>")` puts the escape byte on the terminal; and the XML literal keeps a numeric reference as text (`<a>t&#65;u</a>` holds `t&#65;u`) where `parse xml` reads it (`tAu`) | the escape item, against core/go, parser/go and the shipped words (2026-12-10) |
+| [NUR558](#nur558) | A template's `\xHH` above `\x7f` is one byte, where a quoted string's is the character U+00HH and parser/ts's template reads the character too: `` `\xe9` `` holds the byte E9, which is not UTF-8, and is not `eq` to `"\xe9"` (`é`) | the escape item, against parser/go, parser/ts and the shipped words (2026-12-10) |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -2548,8 +2549,8 @@ The two ports do not print the same dump: core/ts answers
 `word(undefined)` for each of these. `core/spec/divergent.tsv` pins two
 rows of the kind; the Lean specification states the Go spelling for a
 payload of lists, maps, words, paren expressions and scalars
-(`Canon.lean` `debugValue` — a string between single quotes with nothing
-escaped, a paren expression as `paren([…])`), not for one that holds a
+(`Canon.lean` `debugValue` — a string quoted and escaped as canon writes
+it, a paren expression as `paren([…])`), not for one that holds a
 function, and its differential fuzzer compares only what stands before a
 marker's dump.
 
@@ -7096,25 +7097,22 @@ A member type built in Go says it delegates (`MemberUnifier
 .FormatDelegate`, "which would drop family-specific source forms such
 as an Atom subtype's `/q` suffix"); a declared predicate's type does
 not. So a value bound under a predicate type prints as the debug print
-has its payload, which for an atom and for a string that needs an
-escape is not source:
+has its payload, which for an atom is not source:
 
 ```
 def Pa fnpred a:Atom [a] ; def x:Pa foo/q ; canon [x foo/q]   → [foo foo/q]     (the first reads back as a word)
-def Ps fnpred a:String [a] ; def x:Ps "it's" ; canon x        → 'it's'          (does not parse)
-canon "it's"                                                  → "it's"
-def Ps fnpred a:String [a] ; def x:Ps "a\nb" ; canon [x]      → ['a⏎b']         (a raw line break)
-canon ["a\nb"]                                                → ['a\nb']
-def Pi fnpred a:Integer [a] ; def x:Pi 5 ; canon [x]          → [5]             (a number's two prints agree)
+def Ps fnpred a:String [a] ; def x:Ps "it's" ; canon x        → "it's"          (the two prints agree)
+def Pi fnpred a:Integer [a] ; def x:Pi 5 ; canon [x]          → [5]
 ```
 
-A number, a Boolean and a string with nothing to escape print the same
-both ways, which is why it went unseen.
+A number, a Boolean and a string print the same both ways — a string
+since the value print quotes as canon does (NUR531's fix; before it, a
+string that needed an escape printed raw between single quotes) — which
+is why it went unseen.
 
-The Lean specification does not state the two prints that differ: its
-fixture's typed bind answers `unmodelled` for an atom, and for a String
-that needs an escape, tagged with a predicate type
-(`spec/Boru/Corespec/Fixture.lean` `tagq`).
+The Lean specification does not state the print that differs: its
+fixture's typed bind answers `unmodelled` for an atom tagged with a
+predicate type (`spec/Boru/Corespec/Fixture.lean` `tagq`).
 
 **Proposed verdict:** resolve by fix — the predicate type's Behavior
 declares that it delegates its format, as a member type's does, so a
@@ -7696,41 +7694,6 @@ and the refusals carry no mark that sets "unfinished" apart from
 **Proposed verdict:** resolve by fix — refuse all five alike, with a
 refusal that says the input ended inside an open structure (which one,
 and where it opened), so that a prompt can ask for the rest.
-
----
-
-## NUR531 — `canon` of a string holding a control character is text the parser refuses {#nur531}
-
-**Status:** Pending · **Recorded:** 2026-12-02 · measured on core/go and through the shipped words · loud on reading back (`syntax_error`), silent on writing (the raw byte goes to the terminal)
-
-**Rule:** ADR-015 — canon always round-trips: the canonical form of a
-value is boru the parser reads back to that value.
-
-**Divergence:** `canonString` (`core/go/canon.go`) escapes the
-backslash, the single quote, newline, tab and carriage return, and
-writes every other character as it is. The parser refuses the other
-twenty-nine characters below U+0020 inside a string ("unprintable
-character inside a string") and has a spelling for each (`\x1b`,
-`\u001b`), which canon does not use:
-
-```
-canon 'tab\there nl\nx q\'q'   → 'tab\there nl\nx q\'q'        reads back
-canon 'a\x1bb'                 → 'a␛b'  (the escape byte itself)  → syntax_error on reading back
-canon 'a\x00b'                 → 'a␀b'  (the NUL byte itself)     → syntax_error on reading back
-canon 'a\x7fb\u0085c'          → the bytes themselves             reads back (U+007F to U+009F: the parser takes these)
-```
-
-The other renderers write the byte too — the value print (`'a␛b'`, and
-`'it's'` for a string holding a quote, which reads back as a string
-that is never closed), `print` (the raw text), and the JSON-like print
-of a list or map (`FormatValueJSON` writes Go's `"\x1b"` and `"\a"`,
-which no JSON reader takes). A value that came from outside the program
-— a file, a service's answer — therefore reaches the terminal with its
-escape sequences live.
-
-**Proposed verdict:** resolve by fix — canon writes every character the
-parser refuses as the escape the parser reads; the value print quotes as
-canon does; the JSON print writes JSON.
 
 ---
 
@@ -8503,6 +8466,8 @@ refusal in `UnifyError.Err`; the size and truthy bodies' through a strict
 path that `size` and `if` lack today (a `Sizer` has no error, and
 `CoerceBoolean` is total).
 
+---
+
 ## NUR556 — two yaml parses at once race on one parser instance {#nur556}
 
 **Status:** Pending · **Recorded:** 2026-12-09 · measured on the CLI (lang/go) and on `tabnas/yaml/go` alone · silent (a data race: a parse reads another's state)
@@ -8547,3 +8512,92 @@ state held on the parse's context, not in the plugin. A parser instance
 per parse is no workaround: one costs about 3.3 ms to build against about
 28 µs to parse a short document. Resolved by consuming the fixed release,
 when the yaml kind joins the two concurrency tests.
+
+---
+
+## NUR557 — an XML literal and a mini literal have no spelling for a control character {#nur557}
+
+**Status:** Pending · **Recorded:** 2026-12-10 · measured on core/go, parser/go and through the shipped words · silent (the byte reaches the terminal; nothing is refused)
+
+**Rule:** the output rule of the CLI base layer (design/CLI-BASE-LAYER.0.md
+§6.4, NUR531 in full; the `escape` item's bar: "no output byte below
+U+0020 but newline and tab"): data from outside, carried in a value and
+printed, does not reach the terminal as control sequences. A string meets
+it: a quoted string refuses a raw control character, a quoted string and
+a template read `\u001b` as one, and `canon` and the value print write
+that escape (`` canon `a␛b` `` is `'a\u001bb'`, where `␛` stands for the
+byte 1B).
+
+**Divergence:** two literals take a control character raw and have no
+escape for one, so `canon` and the value print write it back raw.
+
+An XML literal's text and attribute values. The literal reads the five
+named references (`unescapeXml`, parser/go/xml_literal.go) and keeps a
+numeric one as text, so no reference spells a control character; and
+`escapeXmlText` and `escapeXmlAttr` (core/go/core_xml.go) escape `&`, `<`,
+`>` and `"` and write every other character as it is, the return
+included. `parse xml` does read a numeric reference, so a document from
+outside carries one into an XML value:
+
+```
+canon <a k="p␛q">t␛u</a>                                    → <a k="p␛q">t␛u</a>     (the byte itself, twice)
+import "boru:parselang" canon (parse xml "<a>t&#x1b;u</a>")  → <a>t␛u</a>
+canon <a>t&#65;u</a>                                        → <a>t&amp;#65;u</a>     (the literal keeps the reference as text)
+import "boru:parselang" canon (parse xml "<a>t&#65;u</a>")   → <a>tAu</a>
+```
+
+A mini literal's source (`+name'…'`). The lexer's escapes are `\'`, `\ `,
+`` \<tab> `` and `\\`; it takes any other character but a line break raw,
+and `canonMiniSrc` (core/go/canon.go) writes it back raw: a marker whose
+source is `a␛b` canons as `+m'a␛b'`, which parses back to that marker. (A
+source holding a line break has no spelling either, and `canon` falls
+back to the value print for it, `sugar(mini m 'a\nb')`.)
+
+Each reads back — the literal and the lexer take the raw byte — so
+ADR-015's round trip holds; the output rule does not. A document that
+spells `&#x1b;[2J` clears the terminal when its value is printed, as a
+string from outside did before NUR531 was resolved.
+
+**Proposed verdict:** resolve by fix:
+
+- the XML literal reads a numeric reference (`&#NN;`, `&#xHH;`) as XML
+  and `parse xml` do — a change to what the literal means: `<a>&#65;</a>`
+  holds `A`, not `&#65;` — and `canon` writes each control character in
+  XML text or an attribute as a reference (`&#x1b;`): every one below
+  U+0020 but newline and tab, DEL, and U+0080–U+009F, as a string's
+  escape covers them;
+- the lexer refuses a control character in a mini source as it refuses a
+  line break, and `canon` falls back for a marker that holds one, as it
+  does for a line break (the value print escapes it).
+
+---
+
+## NUR558 — a template's `\xHH` above `7f` is a byte, a quoted string's is a character {#nur558}
+
+**Status:** Pending · **Recorded:** 2026-12-10 · measured on parser/go, parser/ts and through the shipped words · silent (a different string, and text that is not UTF-8)
+
+**Rule:** one escape vocabulary for every string form — REFERENCE.md,
+"String escapes": "One escape vocabulary for every string form — `"…"`,
+`'…'` and a backtick template: … `\xHH` (two hex digits)"; and the
+decoder's own statement of it (`writeStringEscape`, parser/go/parse.go):
+"A reader should not have to know which quoting form they are in to know
+what `\x41` means."
+
+**Divergence:** `writeStringEscape` decodes a template's `\xHH` as the
+byte HH (`buf.WriteByte(byte(r))`; its comment says "one byte, two hex
+digits"). jsonic decodes a quoted string's as the character U+00HH, and
+parser/ts's template decoder (`String.fromCharCode`,
+parser/ts/src/convert.ts) does too. Below `\x80` the byte is the
+character and the forms agree; from `\x80` up the Go template holds one
+byte that is not UTF-8:
+
+```
+canon '\xe9'        → 'é'           (C3 A9: the character U+00E9)
+canon "\xe9"        → 'é'
+canon `\xe9`        → the byte E9 between single quotes
+eq `\xe9` "\xe9"    → false
+```
+
+**Proposed verdict:** resolve by fix — a template reads `\xHH` as the
+character U+00HH, as a quoted string and parser/ts do, and the decoder's
+comment says so.

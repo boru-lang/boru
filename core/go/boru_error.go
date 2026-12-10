@@ -270,7 +270,7 @@ func diagValueDepth(v Value, depth int) string {
 	keys := m.Keys()
 	parts, _ := diagHead(len(keys), func(i int) string {
 		val, _ := m.Get(keys[i])
-		return keys[i] + ":" + diagValueDepth(val, depth+1)
+		return canonKey(keys[i]) + ":" + diagValueDepth(val, depth+1)
 	})
 	return "{" + strings.Join(parts, " ") + "}"
 }
@@ -351,11 +351,17 @@ func describeStackTypes(tape *Tape, pointer int) string {
 			// silently produce an empty label.
 			label = s
 		} else if v.Parent().ConformsTo(TString) {
+			// Cut on a rune boundary and quote as canon does, so the label
+			// holds neither half a character nor a raw control (NUR531).
 			s, _ := AsString(v)
 			if len(s) > 20 {
-				s = s[:20] + "..."
+				cut := 20
+				for cut > 0 && !utf8.RuneStart(s[cut]) {
+					cut--
+				}
+				s = s[:cut] + "..."
 			}
-			label = "'" + s + "'"
+			label = canonString(s)
 		} else if v.Parent().ConformsTo(TInteger) {
 			n, _ := AsInteger(v)
 			label = strconv.FormatInt(n, 10)

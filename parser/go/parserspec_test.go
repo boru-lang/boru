@@ -52,7 +52,7 @@ import (
 )
 
 const (
-	parseSpecRowCount     = 783
+	parseSpecRowCount     = 787
 	divergentSpecRowCount = 0
 	nestingSpecRowCount   = 18
 	shapeSpecRowCount     = 30

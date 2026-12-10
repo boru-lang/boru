@@ -178,6 +178,30 @@ function token(tok: string): Value {
   return newWord(tok);
 }
 
+/** A `strx` row's argument, its escapes decoded — `\\`, `\n`, `\t`,
+ * `\r` and `\uXXXX` — so a row can hold a character a TSV line cannot
+ * carry raw. Any other escape is a broken row. */
+function unescapeRow(s: string): string {
+  let out = "";
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i]!;
+    if (c !== "\\") {
+      out += c;
+      continue;
+    }
+    const e = s[++i];
+    if (e === "\\") out += "\\";
+    else if (e === "n") out += "\n";
+    else if (e === "t") out += "\t";
+    else if (e === "r") out += "\r";
+    else if (e === "u" && /^[0-9a-fA-F]{4}$/.test(s.slice(i + 1, i + 5))) {
+      out += String.fromCharCode(parseInt(s.slice(i + 1, i + 5), 16));
+      i += 4;
+    } else throw new Error(`strx ${JSON.stringify(s)}: bad escape at ${i - 1}`);
+  }
+  return out;
+}
+
 function fields(s: string): string[] {
   return s.split(" ").filter((f) => f !== "");
 }
@@ -1060,6 +1084,8 @@ function evalExpr(expr: string): string {
       return canon([newFloat(Number(arg))]);
     case "str":
       return canon([newString(arg)]);
+    case "strx":
+      return canon([newString(unescapeRow(arg))]);
     case "bool":
       return canon([newBoolean(arg === "true")]);
     case "none":

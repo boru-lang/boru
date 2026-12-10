@@ -237,10 +237,11 @@ func TestMiniLitOpenFormNewlineStops(t *testing.T) {
 // TestMiniLitOpenFormEmpty: an empty open source (`+name:` before whitespace /
 // end of source) is NOT a literal — it falls to normal lexing rather than
 // expanding to `mini name ”`. Concretely, `+re: 'x'` is jsonic's implicit
-// pair (a map with key `+re`), and a bare `+re:` is a plain syntax error.
+// pair (a map with key `+re`, which its display quotes: a `+` is not a bare
+// key's character), and a bare `+re:` is a plain syntax error.
 func TestMiniLitOpenFormEmpty(t *testing.T) {
-	if got := litRun(t, `+re: 'x'`); got != "{+re:'x'}" {
-		t.Errorf("+re: 'x' = %v, want the implicit-pair map {+re:'x'} (not a mini literal)", got)
+	if got := litRun(t, `+re: 'x'`); got != "{'+re':'x'}" {
+		t.Errorf("+re: 'x' = %v, want the implicit-pair map {'+re':'x'} (not a mini literal)", got)
 	}
 	a, _ := lang.New()
 	if _, err := a.Run(miniImp + `+re:`); err == nil {

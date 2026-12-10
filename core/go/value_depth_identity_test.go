@@ -98,7 +98,7 @@ func TestLiteralHolesRaiseAtTheLimit(t *testing.T) {
 	if !IsValueTooDeep(err) || !strings.Contains(err.Error(), "computed key [deep]") {
 		t.Errorf("computed key from a value that does not end = %v, %v, want the refusal at the key", out, err)
 	}
-	if out, err := run(keyed("ok")); err != nil || len(out) != 1 || out[0].String() != "{[1 2]:1}" {
+	if out, err := run(keyed("ok")); err != nil || len(out) != 1 || out[0].String() != "{'[1 2]':1}" {
 		t.Errorf("computed key from a list = %v, %v", out, err)
 	}
 }

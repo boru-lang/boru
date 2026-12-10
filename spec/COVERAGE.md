@@ -184,8 +184,8 @@ extending the notation and its fixture in all three runners first.
   model before the body; the output of a predicate tagged where it is no
   number, String or Boolean, and the PRINT of a value of a predicate
   type where the engine's debug print and the source form differ — an
-  atom, a String that needs an escape (NUR514; the fixture answers
-  `unmodelled` for both); the constructors' and the run's own
+  atom (NUR514; the fixture answers `unmodelled` for it); the
+  constructors' and the run's own
   messages, which are no taxonomy code; the complement of a FUNCTION, which prints the function as the
   engine's debug print does; of a bounded scalar: one over a big
   number or Bytes, whose bound a program of the corpus cannot

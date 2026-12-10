@@ -2665,12 +2665,16 @@ values — scalars, atoms (`foo/q`), `none`, type literals, paths, and
 plain or flex Node trees — evaluating it reproduces an equivalent
 value. Flexness is marked at every level (`canon (flex {a:[1]})`
 returns `'(flex {a:(flex [1])})'`), strings pick a quoting that
-re-parses exactly (`canon "it's"` returns `"it's"` double-quoted, and
-content with both quote kinds or backslashes is escaped), and a plain
-list renders bare. Identity-bearing values — `Store`, class
-instances, functions, timers — still render, but rebuilding them from
-the source produces a *fresh* container: data round-trips, identity
-does not.
+re-parses exactly (`canon "it's"` returns `"it's"` double-quoted;
+content with both quote kinds, a backslash or a control character is
+escaped — a control character as `\u00HH` (ESC is `\u001b`), a line
+break, tab or return as `\n`, `\t`, `\r` — so the result holds no
+control character), and a plain list renders bare. The value print, which the REPL shows, quotes a
+string as `canon` does, and `print` of a list or map writes JSON
+(`print ["a\u001bb"]` writes `["a\u001bb"]`). Identity-bearing values
+— `Store`, class instances, functions, timers — still render, but
+rebuilding them from the source produces a *fresh* container: data
+round-trips, identity does not.
 
 ### I/O
 

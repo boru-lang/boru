@@ -65,16 +65,29 @@ export function canonXml(e: XmlElement): string {
   return `<${e.tag}${attrs}>${body}</${e.tag}>`;
 }
 
+// A control character: C0, DEL or C1 (U+0080–U+009F). The parser refuses
+// the C0 ones but newline, tab and return raw inside a string; DEL and C1 it
+// reads, but a terminal may act on them (NUR531).
+const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
+
+// controlEscape spells a control character as \u00XX — the one escape that
+// means the same character in a quoted string and a template alike.
+function controlEscape(c: string): string {
+  return "\\u00" + c.charCodeAt(0).toString(16).padStart(2, "0");
+}
+
 /**
  * canonString renders a string payload as parseable boru source. Plain
  * content uses single quotes; content with a single quote switches to
- * double quotes; content with both quote kinds, backslashes, or control
- * characters falls back to single quotes with backslash escapes.
- * Mirrors eng/go/canon.go::canonString.
+ * double quotes; content with both quote kinds, a backslash or a control
+ * character falls back to single quotes with backslash escapes — newline,
+ * tab and return as \n \t \r, every other control character as \u00XX,
+ * so the form reads back and writes nothing a terminal acts on (NUR531).
+ * Mirrors core/go/canon.go::canonString.
  */
 export function canonString(s: string): string {
   const hasSingle = s.includes("'");
-  const hasEscape = /[\\\n\t\r]/.test(s);
+  const hasEscape = s.includes("\\") || CONTROL.test(s);
   if (!hasSingle && !hasEscape) return `'${s}'`;
   if (!s.includes('"') && !hasEscape) return `"${s}"`;
   let b = "'";
@@ -96,7 +109,7 @@ export function canonString(s: string): string {
         b += "\\r";
         break;
       default:
-        b += r;
+        b += CONTROL.test(r) ? controlEscape(r) : r;
     }
   }
   return b + "'";
@@ -394,7 +407,7 @@ function canonTemplate(segments: InterpSegment[]): string {
 }
 
 // templateLit escapes template literal text: `\\`, `\``, `\$` before `{`,
-// and the control characters canonString escapes.
+// and the control characters as canonString escapes them (NUR531).
 function templateLit(s: string): string {
   let out = "";
   for (let i = 0; i < s.length; i++) {
@@ -405,6 +418,7 @@ function templateLit(s: string): string {
     else if (c === "\n") out += "\\n";
     else if (c === "\t") out += "\\t";
     else if (c === "\r") out += "\\r";
+    else if (CONTROL.test(c)) out += controlEscape(c);
     else out += c;
   }
   return out;
@@ -435,7 +449,7 @@ function canonXmlTmpl(t: XmlTmpl): string {
 // canonKey spells a map key bare when it lexes back as the same key —
 // letters, decimal digits, `_`, `$`, `-`, `@` — and quoted otherwise (NUR303).
 // The Go twin's rule (unicode.IsLetter / unicode.IsDigit).
-function canonKey(k: string): string {
+export function canonKey(k: string): string {
   return /^[\p{L}\p{Nd}_$@-]+$/u.test(k) ? k : canonString(k);
 }
 

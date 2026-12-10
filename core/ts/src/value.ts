@@ -49,6 +49,8 @@ import {
 } from "./type.ts";
 import { Decimal } from "./decimal.ts";
 import {
+  canonKey,
+  canonString,
   canonValue,
   canonXml,
   formatBigDecimal,
@@ -524,7 +526,7 @@ export class Value {
       const parts = [
         `:${ct.child.toString()}`,
         ...ct.elements.map((e) => e.toString()),
-        ...ct.entries.map((e) => `${e.key}:${e.value.toString()}`),
+        ...ct.entries.map((e) => `${canonKey(e.key)}:${e.value.toString()}`),
       ];
       return `${open}${parts.join(" ")}${close}`;
     }
@@ -535,7 +537,9 @@ export class Value {
       return `word(${(this.data as WordInfo).name})`;
     }
     if (this.vType.matches(TString)) {
-      return `'${this.data}'`;
+      // Quoted as canon quotes it (NUR531): the display reads back and
+      // writes nothing a terminal acts on.
+      return canonString(this.data as string);
     }
     if (this.vType.matches(TInteger)) {
       return String(this.data);
@@ -571,7 +575,7 @@ export class Value {
       // D1: render in INSERTION order (design/FLEX-ATTRS.1.md §3), matching
       // Go's joinEntries (Keys()). sortedKeys() is retained only for
       // order-insensitive map equality (coretype.ts valuesEqual).
-      const parts = m.keys().map((k) => `${k}:${m.get(k)!.toString()}`);
+      const parts = m.keys().map((k) => `${canonKey(k)}:${m.get(k)!.toString()}`);
       return `{${parts.join(" ")}}`;
     }
     // A function renders as a one-line summary of its overloads' parameter
@@ -1379,7 +1383,7 @@ export function renderInterpSegments(segments: InterpSegment[]): string {
     if ("expr" in s) {
       parts.push("${" + s.expr.map((t) => t.toString()).join(" ") + "}");
     } else {
-      parts.push("'" + s.lit + "'");
+      parts.push(canonString(s.lit));
     }
   }
   return "interp(" + parts.join(" ") + ")";
@@ -1419,7 +1423,7 @@ export function renderSugar(info: SugarInfo): string {
     case "force-arity":
       return `sugar(${info.kind} ${info.n})`;
     case "mini":
-      return `sugar(${info.kind} ${info.name} '${info.src}')`;
+      return `sugar(${info.kind} ${info.name} ${canonString(info.src ?? "")})`;
     case "angle":
       return `sugar(${info.kind} ${info.name} [${(info.items ?? []).map(String).join(" ")}])`;
     case "type-bound":

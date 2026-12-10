@@ -16,13 +16,27 @@ import Boru.Core.Pathon
 
 namespace Boru.Core
 
+/-- A control character: C0, DEL or C1 (U+0080–U+009F). The parser
+    refuses the C0 ones but newline, tab and return raw inside a string;
+    DEL and C1 it reads, but a terminal may act on them (NUR531). -/
+def isControl (c : Char) : Bool :=
+  c.toNat < 0x20 || (0x7f ≤ c.toNat && c.toNat ≤ 0x9f)
+
+/-- A control character's escape, `\u00XX` — the one that means the same
+    character in a quoted string and a template alike. -/
+def controlEscape (c : Char) : String :=
+  let hex := "0123456789abcdef".toList
+  "\\u00" ++ String.ofList [hex.getD (c.toNat / 16) '0', hex.getD (c.toNat % 16) '0']
+
 /-- A string's source form. Single quotes by default; double quotes when
     the text holds a single quote and nothing else needing an escape;
-    backslash escapes otherwise. -/
+    backslash escapes otherwise — newline, tab and return as `\n \t \r`,
+    every other control character as `\u00XX`, so the form reads back and
+    writes nothing a terminal acts on (NUR531). -/
 def canonString (s : String) : String :=
   let cs := s.toList
   let hasSingle := cs.contains '\''
-  let hasEscape := cs.any (fun c => c == '\\' || c == '\n' || c == '\t' || c == '\r')
+  let hasEscape := cs.any (fun c => c == '\\' || isControl c)
   if !hasSingle && !hasEscape then "'" ++ s ++ "'"
   else if !cs.contains '"' && !hasEscape then "\"" ++ s ++ "\""
   else
@@ -32,6 +46,7 @@ def canonString (s : String) : String :=
       else if c == '\n' then "\\n"
       else if c == '\t' then "\\t"
       else if c == '\r' then "\\r"
+      else if isControl c then controlEscape c
       else String.ofList [c]
     "'" ++ String.join (cs.map esc) ++ "'"
 
@@ -139,15 +154,15 @@ def canonMiniSrc : List Char → String
     its kind carries — a generic's receiver before them. -/
 def sugarDebug (kind : String) (n : Int) (name src : String) (items : List String) : String :=
   if kind == "force-arity" then "sugar(force-arity " ++ toString n ++ ")"
-  else if kind == "mini" then "sugar(mini " ++ name ++ " '" ++ src ++ "')"
+  else if kind == "mini" then "sugar(mini " ++ name ++ " " ++ canonString src ++ ")"
   else if kind == "angle" then "sugar(angle " ++ name ++ " [" ++ " ".intercalate items ++ "])"
   else if kind == "type-bound" then "sugar(type-bound [" ++ " ".intercalate items ++ "])"
   else "sugar(" ++ kind ++ ")"
 
 /-- A template's literal text between its backticks (core/go
     `writeTemplateLit`): a backslash, a backtick and a `$` before `{`
-    are escaped, and a newline, a tab and a return are written as their
-    escapes. -/
+    are escaped, a newline, a tab and a return are written as their
+    escapes, and every other control character as `\u00XX`. -/
 def templateLit : List Char → String
   | [] => ""
   | '\\' :: rest => "\\\\" ++ templateLit rest
@@ -156,7 +171,7 @@ def templateLit : List Char → String
   | '\n' :: rest => "\\n" ++ templateLit rest
   | '\t' :: rest => "\\t" ++ templateLit rest
   | '\r' :: rest => "\\r" ++ templateLit rest
-  | c :: rest => String.singleton c ++ templateLit rest
+  | c :: rest => (if isControl c then controlEscape c else String.singleton c) ++ templateLit rest
 
 /-- XML text, escaped (core/go `escapeXmlText`). -/
 def xmlText (s : String) : String :=
@@ -366,16 +381,17 @@ def canonTag : Value → String
 /-- The engine's own value print (core/go `Value.String`,
     `kernelFormatDefault`), for the one place canon falls back to it. It
     is not canon: a word prints as `word(name)`, without its modifiers; a
-    string is put between single quotes as it is, nothing escaped; a
-    paren expression is `paren([…])`; an atom is its bare name; a list,
-    a map and a typed container print their members the same way; and a
+    string is quoted as canon quotes it (NUR531), and a map's key spelled
+    as canon spells it; a paren expression is `paren([…])`; an atom is
+    its bare name; a list, a map and a typed container print their
+    members the same way; and a
     union is its alternatives with no parentheses around them, wherever
     it stands. What it prints for a
     function is not stated — that falls to canon here, and is wrong. -/
 def debugValue : Value → String
   | .word w => "word(" ++ w.name ++ ")"
   | .table fields => "table{" ++ " ".intercalate (debugEntries fields) ++ "}"
-  | .str s => "'" ++ s ++ "'"
+  | .str s => canonString s
   | .atom name => name
   | .pathon v a ps => Pathon.render v a ps
   | .store _ => "Store(…)"
@@ -508,13 +524,13 @@ def canonParts : List Value → List String
   | _ :: ps => canonParts ps
 
 /-- A template as the engine's own value print has it (core/go
-    `renderInterpParts`): literal text between single quotes, a hole
+    `renderInterpParts`): literal text quoted as a string is, a hole
     `${…}` over its tokens printed the same way. -/
 def debugParts : List Value → List String
   | [] => []
   | .parenExpr [] :: ps => "''" :: debugParts ps
   | .parenExpr items :: ps => ("${" ++ " ".intercalate (debugList items) ++ "}") :: debugParts ps
-  | .str lit :: ps => ("'" ++ lit ++ "'") :: debugParts ps
+  | .str lit :: ps => canonString lit :: debugParts ps
   | _ :: ps => debugParts ps
 
 /-- A reach's segments: the step, then the key. -/

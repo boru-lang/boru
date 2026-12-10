@@ -7,16 +7,18 @@ import (
 )
 
 // canonString renders a String payload as parseable boru source — the
-// round-trip half of the canon contract. The plain single-quoted form
-// is kept verbatim for ordinary content (the form every spec row and
-// doc example pins); content containing a single quote switches to
-// double quotes; content with both quote kinds, backslashes, or
-// control characters falls back to single quotes with backslash
-// escapes. Whatever is emitted re-parses to the same string —
-// previously `it's` rendered as 'it's', which re-parsed wrongly.
+// round-trip half of the canon contract (ADR-015). The plain
+// single-quoted form is kept verbatim for ordinary content (the form
+// every spec row and doc example pins); content containing a single
+// quote switches to double quotes; content with both quote kinds, a
+// backslash or a control character falls back to single quotes with
+// backslash escapes (writeStringBody). Whatever is emitted re-parses to
+// the same string — previously `it's` rendered as 'it's', which
+// re-parsed wrongly — and holds no control character for a terminal to
+// act on (NUR531).
 func canonString(s string) string {
 	hasSingle := strings.ContainsRune(s, '\'')
-	hasEscape := strings.ContainsAny(s, "\\\n\t\r")
+	hasEscape := needsStringEscape(s)
 	switch {
 	case !hasSingle && !hasEscape:
 		return "'" + s + "'"
@@ -24,26 +26,73 @@ func canonString(s string) string {
 		return `"` + s + `"`
 	default:
 		var b strings.Builder
+		b.Grow(len(s) + 8)
 		b.WriteByte('\'')
-		for _, r := range s {
-			switch r {
-			case '\\':
-				b.WriteString(`\\`)
-			case '\'':
-				b.WriteString(`\'`)
-			case '\n':
-				b.WriteString(`\n`)
-			case '\t':
-				b.WriteString(`\t`)
-			case '\r':
-				b.WriteString(`\r`)
-			default:
-				b.WriteRune(r)
-			}
-		}
+		writeStringBody(&b, s)
 		b.WriteByte('\'')
 		return b.String()
 	}
+}
+
+// needsStringEscape reports whether s holds a character a quoted string
+// spells with an escape: a backslash, or a control character — C0, DEL
+// or C1 (isC1At).
+func needsStringEscape(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if c := s[i]; c == '\\' || c < 0x20 || c == 0x7f || isC1At(s, i) {
+			return true
+		}
+	}
+	return false
+}
+
+// writeStringBody writes s as the body of a single-quoted string: the
+// backslash and the quote escaped, newline, tab and carriage return as
+// \n \t \r, and every other control character as \u00XX. The parser
+// refuses the other C0 characters raw inside a string; DEL and the C1
+// controls (U+0080–U+009F) it reads raw, but a terminal may act on them,
+// so they are escaped too (NUR531). A byte that is not UTF-8 is written
+// as it is: the parser reads it back as itself, and no escape spells it
+// (`\xNN` is the rune U+00NN in a quoted string).
+func writeStringBody(b *strings.Builder, s string) {
+	for i := 0; i < len(s); i++ {
+		switch c := s[i]; {
+		case c == '\\' || c == '\'':
+			b.WriteByte('\\')
+			b.WriteByte(c)
+		case c == '\n':
+			b.WriteString(`\n`)
+		case c == '\t':
+			b.WriteString(`\t`)
+		case c == '\r':
+			b.WriteString(`\r`)
+		case c < 0x20 || c == 0x7f:
+			writeControlEscape(b, c)
+		case isC1At(s, i):
+			i++
+			writeControlEscape(b, s[i])
+		default:
+			b.WriteByte(c)
+		}
+	}
+}
+
+// isC1At reports whether s holds a C1 control (U+0080–U+009F) at byte i:
+// in UTF-8 each is 0xC2 then 0x80–0x9F, and that pair is never part of
+// another character.
+func isC1At(s string, i int) bool {
+	return s[i] == 0xc2 && i+1 < len(s) && s[i+1] >= 0x80 && s[i+1] <= 0x9f
+}
+
+// writeControlEscape spells the control character c (C0, DEL or the
+// last byte of a C1) as \u00XX — the one escape that means the same
+// rune in a quoted string, a template and both parsers (`\xNN` above
+// 0x7F does not: a template reads it as a byte).
+func writeControlEscape(b *strings.Builder, c byte) {
+	const hex = "0123456789abcdef"
+	b.WriteString(`\u00`)
+	b.WriteByte(hex[c>>4])
+	b.WriteByte(hex[c&0xf])
 }
 
 // Canon renders a stack of values as canonical boru source — a string
@@ -244,7 +293,7 @@ func (w *render) canonBody(v Value) string {
 		if err != nil || m == nil { //covergate:allow shared-assertion / gate-guaranteed kernel guard (§kernel)
 			return w.strBody(v)
 		}
-		return "(make WeakFlexMap {" + joinCanonEntries(m, w.canonChild) + "})"
+		return "(make WeakFlexMap {" + joinEntries(m, w.canonChild) + "})"
 	case IsWeakFlexList(v):
 		lst, _ := AsList(v)
 		parts := make([]string, lst.Len())
@@ -268,7 +317,7 @@ func (w *render) canonBody(v Value) string {
 		if err != nil || m == nil { //covergate:allow shared-assertion / gate-guaranteed kernel guard (§kernel)
 			return w.strBody(v)
 		}
-		return "(flex {" + joinCanonEntries(m, w.canonChild) + "})"
+		return "(flex {" + joinEntries(m, w.canonChild) + "})"
 	case v.Parent().ConformsTo(TList) && v.Data() != nil:
 		lst, _ := AsList(v)
 		parts := make([]string, 0, lst.Len()+1)
@@ -306,7 +355,7 @@ func (w *render) canonBody(v Value) string {
 		if err != nil || m == nil {
 			return w.strBody(v)
 		}
-		return "{" + joinCanonEntries(m, w.canonChild) + "}"
+		return "{" + joinEntries(m, w.canonChild) + "}"
 	case IsReach(&v):
 		return w.canonReach(v)
 	case IsWord(&v):
@@ -588,17 +637,6 @@ func canonKey(k string) string {
 	return k
 }
 
-// joinCanonEntries renders a map's entries as canon `key:value` pairs
-// (canonKey), space-joined.
-func joinCanonEntries(m ReadMap, render func(Value) string) string {
-	parts := make([]string, 0, m.Len())
-	for _, k := range m.Keys() {
-		val, _ := m.Get(k)
-		parts = append(parts, canonKey(k)+":"+render(val))
-	}
-	return strings.Join(parts, " ")
-}
-
 // canonTemplate renders a template string as the backtick source it came
 // from (NUR302) — it used to fall to the debug `interp('a ' ${word(x)})`,
 // which re-parses as a syntax error. Literal text takes the template's own
@@ -620,7 +658,9 @@ func (w *render) canonTemplate(parts []InterpPart) string {
 
 // writeTemplateLit spells template literal text: a backslash, a backtick and
 // a `$` before `{` are escaped (the template lexer reads `\X` as X), and the
-// control characters take the escapes canonString gives them.
+// control characters take the escapes writeStringBody gives them — the
+// template lexer reads a raw one, but a terminal acts on it (NUR531). A
+// byte that is not UTF-8 is written as it is, as writeStringBody writes it.
 func writeTemplateLit(b *strings.Builder, s string) {
 	for i := 0; i < len(s); i++ {
 		switch c := s[i]; {
@@ -636,6 +676,11 @@ func writeTemplateLit(b *strings.Builder, s string) {
 			b.WriteString(`\t`)
 		case c == '\r':
 			b.WriteString(`\r`)
+		case c < 0x20 || c == 0x7f:
+			writeControlEscape(b, c)
+		case isC1At(s, i):
+			i++
+			writeControlEscape(b, s[i])
 		default:
 			b.WriteByte(c)
 		}

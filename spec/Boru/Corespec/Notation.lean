@@ -46,6 +46,30 @@ def int? (s : String) : Option Int :=
     -- a signed 64-bit integer, or the token is a word
     if v < -(2 ^ 63 : Int) || v ≥ (2 ^ 63 : Int) then none else some v
 
+/-- A hex digit's value. -/
+def hexDigit? (c : Char) : Option Nat :=
+  if c.isDigit then some (c.toNat - '0'.toNat)
+  else if 'a' ≤ c && c ≤ 'f' then some (c.toNat - 'a'.toNat + 10)
+  else if 'A' ≤ c && c ≤ 'F' then some (c.toNat - 'A'.toNat + 10)
+  else none
+
+/-- A `strx` row's argument, its escapes decoded — `\\`, `\n`, `\t`,
+    `\r` and `\uXXXX` — so a row can hold a character a TSV line cannot
+    carry raw. Any other escape is a broken row. -/
+def unescapeRow : List Char → Except String (List Char)
+  | [] => pure []
+  | '\\' :: '\\' :: rest => ('\\' :: ·) <$> unescapeRow rest
+  | '\\' :: 'n' :: rest => ('\n' :: ·) <$> unescapeRow rest
+  | '\\' :: 't' :: rest => ('\t' :: ·) <$> unescapeRow rest
+  | '\\' :: 'r' :: rest => ('\r' :: ·) <$> unescapeRow rest
+  | '\\' :: 'u' :: a :: b :: c :: d :: rest =>
+    match hexDigit? a, hexDigit? b, hexDigit? c, hexDigit? d with
+    | some w, some x, some y, some z =>
+      (Char.ofNat (((w * 16 + x) * 16 + y) * 16 + z) :: ·) <$> unescapeRow rest
+    | _, _, _, _ => throw "strx: \\u needs four hex digits"
+  | '\\' :: _ => throw "strx: unknown escape"
+  | c :: rest => (c :: ·) <$> unescapeRow rest
+
 /-- A word with call-site modifiers, in their one written order: `name/`
     then an optional forced arity N, at most one of `s` (stack only) or
     `f` (forward only), `u` (the bound function with its argument order
@@ -434,6 +458,9 @@ def eval (expr : String) (fuel : Nat := defaultFuel) : Except String String :=
   | "bigdec" => (Decimal.ofString? arg).elim (throw s!"bigdec {arg}") (fun d => pure (canon (.bigDec d)))
   | "float" => (F64.ofString? arg).elim (throw s!"float {arg}") (fun f => pure (canon (.float f)))
   | "str" => pure (canon (.str arg))
+  | "strx" => do
+    let cs ← unescapeRow arg.toList
+    pure (canon (.str (String.ofList cs)))
   | "bool" => pure (canon (.bool (arg == "true")))
   | "none" => pure (canon .none)
   | "end" => pure (canon .endMark)
