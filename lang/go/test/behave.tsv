@@ -24,7 +24,7 @@
 #
 #   3. USER-DEFINED — `behave compare/q`, `behave canon/q`, and
 #      `behave nodify/q` install boru bodies via
-#      lang/engine/native_behave.go's userBehavior wrapper. All three
+#      pure/go/behave.go's userBehavior wrapper. All three
 #      capability slots coexist on one wrapper.
 # =====================================================================
 

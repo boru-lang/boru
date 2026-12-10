@@ -17,9 +17,11 @@ import (
 var specFiles = []string{
 	"lang/spec/apply.tsv",
 	"lang/spec/arithmetic.tsv",
+	"lang/spec/as.tsv",
 	"lang/spec/bignum.tsv",
 	"lang/spec/boolean.tsv",
 	"lang/spec/bytes.tsv",
+	"lang/spec/class.tsv",
 	"lang/spec/collection.tsv",
 	"lang/spec/compare.tsv",
 	"lang/spec/compare-restrict.tsv",
@@ -28,27 +30,32 @@ var specFiles = []string{
 	"lang/spec/edge-scalars-1.tsv",
 	"lang/spec/edge-scalars-2.tsv",
 	"lang/spec/edge-scalars-3.tsv",
+	"lang/spec/edge-types-1.tsv",
+	"lang/spec/edge-types-2.tsv",
 	"lang/spec/error.tsv",
 	"lang/spec/float-special.tsv",
 	"lang/spec/fold-map-filter.tsv",
 	"lang/spec/numeric-cross-product.tsv",
 	"lang/spec/path-modifier.tsv",
 	"lang/spec/reach.tsv",
+	"lang/spec/record.tsv",
 	"lang/spec/scalar-micron-ops.tsv",
+	"lang/spec/surface.tsv",
 	"lang/spec/unpack.tsv",
+	"lang/spec/user-types.tsv",
 	"lang/spec/usurp.tsv",
 	"lang/spec/valof.tsv",
 }
 
 // sharedWords are the words these sets give some of their signatures, and
 // the language's other sets the rest, each with the corpus file of the
-// signatures these sets hold: convert and slice over Bytes (the bytes
-// words'), and get and dot over an Error value (the error words').
+// signatures these sets hold: slice over Bytes (the bytes words'), and get
+// and dot over an Error value (the error words'). convert is no longer
+// one: the bytes set holds its Bytes signatures and the type set the rest.
 var sharedWords = map[string]string{
-	"convert": "lang/spec/bytes.tsv",
-	"slice":   "lang/spec/bytes.tsv",
-	"get":     "lang/spec/error.tsv",
-	"dot":     "lang/spec/error.tsv",
+	"slice": "lang/spec/bytes.tsv",
+	"get":   "lang/spec/error.tsv",
+	"dot":   "lang/spec/error.tsv",
 }
 
 // The sets pass their own spec rows: each row of the corpus files above

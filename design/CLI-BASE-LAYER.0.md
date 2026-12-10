@@ -508,6 +508,33 @@ binary does in the same interleaved runs (4.0–5.1 ms; tier 1
 and `installIdeals` are the next slice; what they took from `basic`
 (`DefName`, `GenWrapSchema`, `GenUnsupported`) is the kernel's now.
 
+Done for `pure`, slice 6. The type words are pure's eleventh set
+(`InstallTypes`, `pure/types`): `refine`, `class`, `enum` and `surface`,
+which build types; `typeof`, `is` and `as`; `exposes`; the type algebra
+(`tor`, `tand`, `tnot`, `tany`, `tall`), `teq` and `tis`; `guard`,
+`base` and `pathof`; `convert`; and `behave` (`pure/go/types.go`,
+`object_record.go`, `surface.go` and `behave.go`, from `native_type.go`,
+`native_object_record.go`, `native_surface.go` and `native_behave.go`).
+The set gives the kernel's Object, Record and Table Ideals the
+constructors `refine` reaches, which `lang` installed as a set of its
+own (`lang/ideals`). `convert` is wholly pure's now — the bytes set
+holds its Bytes signatures and the type set the rest — so it is no
+longer a shared word. `tpartial` stays out of the set: `lang`'s
+`boru:type-util` exports it from `pure.TPartialNatives`. `lang` aliases
+the three things it still calls by their old names (`renderSpec`,
+`nodifyHandler`, `TPartialModuleNatives`). The unit tests split along
+the move: pure's build their types and functions in Go, since a program
+there has no `def` or `fn`, and a test whose program defines a type with
+them stays in `lang`, reaching the moved Behaviors through the kernel's
+interfaces (`core.StrictFormatter`, `core.TypeBehavior`) instead of
+pure's unexported types. pure's spec test now runs `as.tsv`,
+`class.tsv`, `record.tsv`, `surface.tsv`, `user-types.tsv` and the
+first two edge-type files too. The tier-2 program asks `is` as well:
+static, 11.4 MB (7.8 stripped) against tier 1's 9.9 (6.7), and on the
+same trivial program it starts in 4.1–4.4 ms, as slice 5's tier-2
+binary does in the same interleaved runs (4.0–5.0 ms; tier 1
+3.9–4.1 ms; an empty Go program 1.4–1.6 ms).
+
 Three things stand in the way, all inside `lang/go/native`:
 
 - **It is one package** — 115 of its 125 files depend on its alias
@@ -1132,7 +1159,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | | Change | Done when |
 |---|---|---|
 | `basic-sets` | `basic` as sets; content types in their own package (done: four sets of words, and the content types the package `basic/go/content` with a set of their own; `test/go/tiergate` holds tiers 0 and 1 static) | a tier-1 binary is static with cgo on |
-| `pure` | `pure/go`, cut by slices behind `native` aliases; the five list words on values. The first slice carries the purity gate, the ADR-013 amendment and the purity ADR (ruling 12). In slices: the Boolean and comparison sets, with the gate, the tier-2 program, ADR-017 and the amendment (done); the arithmetic words, their scalar defaults and the Bytes type (done); the Bytes words and the binary frames (done); `raise` with the Error fields, `sort`, `unify` and the function-value words (done); `make` and the structural `unpack`, with the helpers they needed moved into the kernel (done) | §3.8 |
+| `pure` | `pure/go`, cut by slices behind `native` aliases; the five list words on values. The first slice carries the purity gate, the ADR-013 amendment and the purity ADR (ruling 12). In slices: the Boolean and comparison sets, with the gate, the tier-2 program, ADR-017 and the amendment (done); the arithmetic words, their scalar defaults and the Bytes type (done); the Bytes words and the binary frames (done); `raise` with the Error fields, `sort`, `unify` and the function-value words (done); `make` and the structural `unpack`, with the helpers they needed moved into the kernel (done); the type words, `behave` and the Ideals' constructors (done) | §3.8 |
 | `pure-format`, `pure-query`, `pure-struct` | The three effect-free families as modules | each passes the gate; `lang.New()` unchanged |
 | `praxis` | `praxis/go`, cut by slices; the capability implementations and `policy` move with it | `lang.New()` unchanged by the signature comparison and the corpus |
 | `praxis-sqlite`, `praxis-sdk` | The two heavy families as modules; the SQLite store opened on first use | a host without them links neither; `lang.New()` unchanged |

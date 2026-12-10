@@ -4,8 +4,9 @@ The pure words of [boru](https://github.com/boru-lang/boru): the words
 that compute an answer from their arguments and change nothing outside the
 run. So far, the arithmetic, Boolean, comparison and bytes words,
 `raise` and the Error fields, `sort`, `unify`, the words over function
-values (`valof`, `apply` and their kin), `make`, and the structural
-`unpack`.
+values (`valof`, `apply` and their kin), `make`, the structural
+`unpack`, and the type words (`refine`, `class`, `is`, `as`, `convert`,
+`behave` and their kin).
 
 ```
 go get github.com/boru-lang/boru/pure/go
@@ -58,8 +59,11 @@ The words come in sets — `InstallArithmetic` (`add`, `sub`, `mul`,
 `BinarySpec`, `unpack`, `unpack-prefix`), `InstallComparison` (`lt`,
 `gt`, `lte`, `gte`, `cmp`, `tcmp`, `eq`, `neq`, `deq`, `between`),
 `InstallError` (`raise`, and `get` and `dot` over an Error value),
-`InstallMake` (`make`), `InstallSort` (`sort`), `InstallUnify`
-(`unify`), `InstallUnpack` (`unpack` over a Map, a record or a module)
+`InstallMake` (`make`), `InstallSort` (`sort`), `InstallTypes`
+(`refine`, `class`, `enum`, `surface`, `exposes`, `typeof`, `is`, `as`,
+`convert`, `tor`, `tand`, `tnot`, `tany`, `tall`, `teq`, `tis`, `guard`,
+`base`, `pathof`, `behave`), `InstallUnify` (`unify`), `InstallUnpack`
+(`unpack` over a Map, a record or a module)
 and `InstallValof` (`valof`, `apply`, `rebind`, `usurp`, `stack-args`,
 `force-arity`, `forward-args`) — which a host may install alone,
 together or in any order; `Register` installs them all. The arithmetic set computes over the numeric tower (Integer,
@@ -83,10 +87,16 @@ them.
   Bytes value a `[]byte`, each a copy. `InstallBytes` brings the words
   over it: `convert Bytes "hi"` is a String's bytes, `slice 1 3 b` a
   range of them, and `unpack Header b` decodes a binary frame. A program
-  defines a frame type with the language's `refine`
-  (`def Header (refine BinarySpec [layout])`), which is in
-  [lang](https://pkg.go.dev/github.com/boru-lang/boru/lang/go) until the
-  type words' slice moves it here, and makes a frame with `make`.
+  defines a frame type with the type set's `refine`
+  (`def Header (refine BinarySpec [layout])`) and makes a frame with
+  `make`.
+- **Types.** The type set builds types — `refine`, `class`, `enum`,
+  `surface` — and asks of them: `is`, `as`, `typeof`, `teq`, `tis` and
+  the type algebra. A program names a type with basic's `def`, and
+  `behave` gives a named type a capability of its own — an order, a
+  canonical text, an equality, a size, a constructor — from a function
+  the program writes with basic's `fn`; `convert` turns one scalar into
+  another, and a Float into a BigDecimal at the accuracy it asks for.
 - **make and the content types.** `make` builds a scalar from its text, a
   class or Resource instance, a record or a table, and the flexible
   containers. A Micron (`Pathon`, `Emailon`, a kind a program refines)
@@ -118,10 +128,10 @@ them.
 The module is filled by slices: the Boolean and comparison words came
 first, the arithmetic words second, the bytes words and the binary
 frames third, `raise` with the Error fields, `sort`, `unify` and the
-function-value words fourth, and `make` and the structural `unpack`
-fifth. The language's other computation
-words — strings, lists, maps, access, types and conversion, the other
-sorts — are in
+function-value words fourth, `make` and the structural `unpack` fifth,
+and the type words with `behave` sixth. The language's other
+computation words — strings, lists, maps, access, the other sorts —
+are in
 [lang](https://pkg.go.dev/github.com/boru-lang/boru/lang/go) until
 their slices move them here. The module is at major version zero, and a
 release may change its API. It needs Go 1.27 or newer.

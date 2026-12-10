@@ -724,7 +724,7 @@ func registerEngSpecStack(r *core.Registry) {
 // `pathof` / `is` / `enum` as spec-runner fixtures using the eng-
 // exported algorithm primitives (InstallType, TypeOf, PathOf,
 // IsValueOfType, NewEnum). Production registrations live in
-// lang/go/engine/native_type.go.
+// pure/go/types.go.
 func registerEngSpecTypeWords(r *core.Registry) {
 	r.RegisterNativeFunc(core.NativeFunc{
 		Name: "typeof",
@@ -920,7 +920,7 @@ func registerEngSpecStorage(r *core.Registry) {
 // registerEngSpecObjectRecord installs `record` and `object` as
 // spec-runner fixtures so the eng/spec/inspect.tsv rows around
 // record / object inspection can run against the kernel. Production
-// registrations live in lang/go/engine/native_object_record.go.
+// registrations live in pure/go/object_record.go.
 func registerEngSpecObjectRecord(r *core.Registry) {
 	recordH := func(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 		list := args[0]
@@ -997,7 +997,7 @@ func registerEngSpecObjectRecord(r *core.Registry) {
 		return []core.Value{core.NewClassType(def, info)}, nil
 	}
 	// refine — the uniform type constructor.
-	// Mirrors lang/go/native/native_type.go::refineHandler; dispatches
+	// Mirrors pure/go/types.go::refineHandler; dispatches
 	// to the record/object handler functions above. eng/spec exercises
 	// only the Object and Record bases.
 	refineCtorH := func(args []core.Value, _ map[string]core.Value, _ []core.Value, reg *core.Registry) ([]core.Value, error) {
@@ -1425,7 +1425,7 @@ func doEvalMapValue(r *core.Registry, v core.Value) (core.Value, error) {
 
 // registerEngSpecTypeOps installs tor/tand as spec-runner fixtures
 // using the eng-exported algorithm handlers. Production registrations
-// live in lang/go/engine/native_type.go.
+// live in pure/go/types.go.
 func registerEngSpecTypeOps(r *core.Registry) {
 	r.RegisterNativeFunc(core.NativeFunc{
 		Name: "tor",

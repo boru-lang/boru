@@ -785,7 +785,7 @@ func typeCovered(checked, actual core.Value) bool {
 }
 
 // actualIsTypeValue mirrors the runtime `is Type` membership rule
-// (native_type.go isHandler): a value is itself a type when it is a
+// (pure/go types.go isHandler): a value is itself a type when it is a
 // bare type node, a structural type body, an (explicit-map) record
 // shape, or a Type/-rooted value (Function / Disjunct / Enum). Used by
 // typeCovered so a `typeof`/type-algebra result is judged by its

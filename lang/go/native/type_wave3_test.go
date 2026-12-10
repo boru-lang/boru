@@ -7,10 +7,12 @@ import (
 	parser "github.com/boru-lang/boru/parser/go"
 )
 
-// Wave-3 coverage for native_type.go: refine (plain / bare / gen-schema),
-// table, enum, teq/tis, guard, tany/tall, tpartial, and the convert
-// scalar family (BigInteger / BigDecimal edges). Rejections are paired
-// with each acceptance per the test discipline.
+// Wave-3 coverage for the type words (pure/go types.go) as programs run
+// on the whole language: refine (plain / bare / gen-schema), table, enum,
+// teq/tis, guard, tany/tall, tpartial, and the convert scalar family
+// (BigInteger / BigDecimal edges). Rejections are paired with each
+// acceptance per the test discipline. The direct calls of the words'
+// handlers and ReturnsFns are pure's (pure/go/types_handlers_test.go).
 
 // w3TypeReg returns a default registry with the moved module words
 // (tpartial, …) registered bare.
@@ -62,10 +64,6 @@ func TestW3RefineRecordAndTable(t *testing.T) {
 	// Rejections: a record takes a LIST of pairs; a non-record table arg;
 	// no subtyping for records and tables.
 	w3TypeErr(t, `refine Record {a:1}`, "takes a list of field pairs")
-	if _, terr := tableHandler([]Value{NewInteger(5)}, nil, nil, nil); terr == nil ||
-		!strings.Contains(terr.Error(), "must be a record type") {
-		t.Errorf("table over non-record: got %v", terr)
-	}
 	w3TypeErr(t, `def R refine Record [a:Integer]  refine R [b:String]`,
 		"no subtyping")
 	w3TypeErr(t, `def R refine Record [a:Integer]  def T refine Table R  refine T R`,
@@ -118,21 +116,6 @@ func TestW3Enum(t *testing.T) {
 	// Child-typed enum validates each element.
 	w3TypeWant(t, `def Small enum [:Integer 1 2 3]  2 is Small`, `true`)
 	w3TypeErr(t, `enum [:Integer 1 'x']`, "does not satisfy child type")
-	// Non-concrete arg (direct call — dispatch gates the literal away).
-	if _, err := enumHandler([]Value{NewTypeLiteral(TList)}, nil, nil, nil); err == nil ||
-		!strings.Contains(err.Error(), "concrete list") {
-		t.Errorf("enum over List literal: got %v", err)
-	}
-	// enumReturns: concrete args fold to the real enum; a carrier falls
-	// back to the bare TEnum carrier.
-	out := enumReturns([]Value{NewList([]Value{NewAtom("a")})}, nil)
-	if len(out) != 1 || !IsDisjunct(&out[0]) {
-		t.Errorf("enumReturns concrete = %v, want an enum value", out)
-	}
-	out = enumReturns([]Value{NewCarrier(TList)}, nil)
-	if len(out) != 1 || !out[0].Parent().Equal(TEnum) {
-		t.Errorf("enumReturns carrier = %v, want TEnum carrier", out)
-	}
 }
 
 // ---- typeof (check-mode refinement) ----
@@ -146,11 +129,6 @@ func TestW3TypeofReturns(t *testing.T) {
 	}
 	if _, runErr := NewTop(r).Run(toks); runErr != nil {
 		t.Fatalf("check typeof: %v", runErr)
-	}
-	// Direct: a carrier arg keeps the bare Type carrier.
-	out := typeofReturns([]Value{NewCarrier(TInteger)}, r)
-	if len(out) != 1 || !out[0].Parent().Equal(TType) {
-		t.Errorf("typeofReturns carrier = %v, want Type carrier", out)
 	}
 }
 
@@ -179,20 +157,6 @@ func TestW3Tis(t *testing.T) {
 func TestW3Guard(t *testing.T) {
 	w3TypeWant(t, `true guard 42`, `42`)
 	w3TypeWant(t, `false guard 42`, `None`)
-	// Non-concrete condition (direct call).
-	if _, err := guardHandler([]Value{NewInteger(1), NewTypeLiteral(TBoolean)}, nil, nil, nil); err == nil ||
-		!strings.Contains(err.Error(), "condition must be Boolean") {
-		t.Errorf("guard with Boolean literal: got %v", err)
-	}
-	// guardReturns: the join of value|None, and the empty-args arm.
-	out := guardReturns([]Value{NewCarrier(TInteger), NewCarrier(TBoolean)}, nil)
-	if len(out) != 1 {
-		t.Fatalf("guardReturns = %v", out)
-	}
-	out = guardReturns(nil, nil)
-	if len(out) != 1 || !out[0].Parent().Equal(TAny) {
-		t.Errorf("guardReturns() = %v, want Any carrier", out)
-	}
 }
 
 // ---- tany / tall ----
@@ -206,16 +170,6 @@ func TestW3TanyTall(t *testing.T) {
 	w3TypeWant(t, `tall ['a' 'b']`, `Never`)
 	// Duplicate alternatives simplify to one.
 	w3TypeWant(t, `tany [Integer Integer]`, `Integer`)
-	// Type-literal rejection (direct calls).
-	r := w3TypeReg()
-	if _, err := tanyHandler([]Value{NewTypeLiteral(TList)}, nil, nil, r); err == nil ||
-		!strings.Contains(err.Error(), "concrete list") {
-		t.Errorf("tany over List literal: got %v", err)
-	}
-	if _, err := tallHandler([]Value{NewTypeLiteral(TList)}, nil, nil, r); err == nil ||
-		!strings.Contains(err.Error(), "concrete list") {
-		t.Errorf("tall over List literal: got %v", err)
-	}
 }
 
 func TestW3TypeAlgebraListFoldCheck(t *testing.T) {
@@ -240,12 +194,6 @@ func TestW3TypeAlgebraListFoldCheck(t *testing.T) {
 			t.Errorf("check %q: expected a result", src)
 		}
 	}
-	// Direct: a non-concrete arg keeps the declared dynamic(Any).
-	fold := typeAlgebraListFold(tanyHandler)
-	out := fold([]Value{NewCarrier(TList)}, r)
-	if len(out) != 1 || !IsDynamic(&out[0]) {
-		t.Errorf("typeAlgebraListFold carrier = %v, want dynamic Any", out)
-	}
 }
 
 // ---- tpartial ----
@@ -259,14 +207,6 @@ func TestW3Tpartial(t *testing.T) {
 	w3TypeWant(t, `def P class {x:Integer}  (tpartial P) istype`, `true`)
 	// Rejection.
 	w3TypeErr(t, `tpartial 5`, "must be a Record or Object type")
-}
-
-func TestW3MakeOptionalTypeNone(t *testing.T) {
-	// A None field is left unchanged (the IsNoneShape arm).
-	got, _ := makeOptionalType(NewTypeLiteral(TNone))
-	if !IsNoneShape(got) {
-		t.Errorf("makeOptionalType(None) = %v, want None", got)
-	}
 }
 
 // ---- convert: big numbers and scalar edges ----
@@ -289,11 +229,6 @@ func TestW3ConvertBigDecimal(t *testing.T) {
 	w3TypeWant(t, `convert BigDecimal "1.25"`, `0d1.25`)
 	w3TypeErr(t, `convert BigDecimal 1.5`, "Float")
 	w3TypeErr(t, `convert BigDecimal "zz"`, "cannot convert")
-	// A base option is not supported for BigDecimal.
-	if _, err := convertToBigDecimal(NewString("1"), "hex"); err == nil ||
-		!strings.Contains(err.Error(), "not supported for BigDecimal") {
-		t.Errorf("convertToBigDecimal base: got %v", err)
-	}
 }
 
 func TestW3ConvertBigToInteger(t *testing.T) {
@@ -338,13 +273,6 @@ func TestW3ConvertIdeal(t *testing.T) {
 	if !strings.Contains(got, "{") {
 		t.Errorf("convert Map module = %q, want a map", got)
 	}
-	// A populated first arg is rejected (direct call: dispatch requires a
-	// type literal in the TypeArgs slot).
-	r := w3TypeReg()
-	if _, err := convertIdealHandler([]Value{NewList(nil), NewInteger(1)}, nil, nil, r); err == nil ||
-		!strings.Contains(err.Error(), "must be a type literal") {
-		t.Errorf("convertIdealHandler populated target: got %v", err)
-	}
 }
 
 // ---- is: class-tag and surface arms ----
@@ -355,26 +283,9 @@ func TestW3IsBranches(t *testing.T) {
 	w3TypeWant(t, `def P class {x:Integer}  def Q class {y:Integer}  (make Q {y:1}) is P`, `false`)
 	// Table RHS.
 	w3TypeWant(t, `def R refine Record [a:Integer]  def T refine Table R  5 is T`, `false`)
-	// Predicate RHS runs the function (direct call: forward collection
-	// treats a Function token as a boundary, so the arm is pinned here).
-	r := w3TypeReg()
-	toks, perr := parser.Parse(`def positive fn [[n:Integer] [Boolean] [n gt 0]]  positive/v`)
-	if perr != nil {
-		t.Fatal(perr)
-	}
-	out, rerr := NewTop(r).Run(toks)
-	if rerr != nil || len(out) != 1 {
-		t.Fatalf("building predicate fn: %v %v", out, rerr)
-	}
-	fnVal := out[0]
-	got, err := isHandler([]Value{fnVal, NewInteger(4)}, nil, nil, r)
-	if err != nil || Canon(got) != `true` {
-		t.Errorf("4 is positive = %v (%v), want true", Canon(got), err)
-	}
-	got, err = isHandler([]Value{fnVal, NewInteger(-4)}, nil, nil, r)
-	if err != nil || Canon(got) != `false` {
-		t.Errorf("-4 is positive = %v (%v), want false", Canon(got), err)
-	}
+	// A predicate RHS runs the function: pure/go/types_handlers_test.go
+	// calls the handler directly, as forward collection treats a Function
+	// token as a boundary.
 }
 
 // ---- base ----

@@ -328,7 +328,7 @@ tokens (`y`/`yes`/`true`/`on`, `n`/`no`/`false`/`off`,
 case-insensitive), falls back to presence for anything else, and is
 inert for non-Boolean targets.
 
-**Evidence:** `lang/go/native/native_type.go` — `coerceBooleanTruthy`
+**Evidence:** `pure/go/types.go` — `coerceBooleanTruthy`
 and the `truthy` option plumbing. REFERENCE.md ("**`convert Boolean` is
 presence coercion; `{truthy: true}` opts into YAML parsing**", and §`if`:
 "the exact same rule as `convert Boolean` and `make Boolean`").
@@ -4688,7 +4688,7 @@ parameter, a return, the typed bind and `is` alike.
 **Status:** Pending · **Recorded:** 2026-11-28 · measured through the shipped words · silent (a union that loses an alternative)
 
 **Rule:** field order is part of a record type. `refine Record` takes a
-LIST of field pairs for that reason (`lang/go/native/native_type.go`:
+LIST of field pairs for that reason (`pure/go/types.go`:
 "A record takes a LIST of field pairs — field order is part of a record
 type's identity"), the unifier holds to it (`unifyRecordTypes`: the same
 fields, in the same order), and `make` reads a list of values in the
@@ -7671,7 +7671,7 @@ the conversion from a Float refuses a Float that is not ("cannot convert
 non-finite Float (nan) to BigDecimal").
 
 **Divergence:** the conversion from a String takes whatever the decimal
-library's reader takes (`lang/go/native/native_type.go`,
+library's reader takes (`pure/go/types.go`,
 `apd.NewFromString`):
 
 ```
@@ -8140,7 +8140,7 @@ def F (refine FlexList) behave size/q (fn [[xs:F] [Integer] [42]]) def f:F (flex
 the type's parents for the first Behavior of a type's own, and a
 refinement has none, so `t` prints as the list it is (`core/go/value.go`
 `strBody`). The slot installs one — a wrapper over the Behavior the type
-had (`lang/go/native/native_behave.go` `userBehavior`) — and with no
+had (`pure/go/behave.go` `userBehavior`) — and with no
 canon body it renders by the Behavior it wraps, which for a refinement
 is the kernel's default: that renders a type it has no arm for as the
 type's name and `fmt`'s rendering of the payload (`strDefault`'s last

@@ -58,7 +58,7 @@ var pinnedKindRoutingSites = map[string]int{
 	// The `is` word's strict-disjunct routing: dispatch through a union
 	// param stays loose on the newtype-alternative swap while `is` stays
 	// strict — the DIVERGENCE PIN of design/legacy/TYPE-REPRESENTATION.1.ignore §6.
-	"lang/go/native/native_type.go": 2,
+	"pure/go/types.go": 2,
 	// (compiler/go/emit.go was pinned at 1 — the recorder declining a
 	// predicate-type node at a fn-invoking word "exactly as the fn value it
 	// replaced". RETIRED 2026-08-28: a predicate node is not a fn value in

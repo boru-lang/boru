@@ -14,8 +14,8 @@ import core "github.com/boru-lang/boru/core/go"
 func Register(r *core.Registry) error {
 	for _, install := range []func(*core.Registry) error{
 		InstallArithmetic, InstallBoolean, InstallBytes, InstallComparison,
-		InstallError, InstallMake, InstallSort, InstallUnify, InstallUnpack,
-		InstallValof,
+		InstallError, InstallMake, InstallSort, InstallTypes, InstallUnify,
+		InstallUnpack, InstallValof,
 	} {
 		if err := install(r); err != nil {
 			return err
@@ -104,6 +104,28 @@ func InstallMake(r *core.Registry) error {
 // none for a pair.
 func InstallSort(r *core.Registry) error {
 	return installNatives(r, "pure/sort", []core.NativeFunc{sortNative})
+}
+
+// InstallTypes installs the type words: refine (a subtype of a type, or a
+// type an Ideal builds: a record from a list of field pairs, a table from a
+// record type, a subclass from a class), class, enum and surface, which
+// build types; typeof, is and as (a value's type, a membership test, an
+// ascription); exposes (a type's declared conformance to a surface); tor,
+// tand, tnot, tany and tall (the type algebra), teq and tis; guard, base and
+// pathof; convert (a scalar to another scalar type); and behave, which
+// gives a type the program defines a capability of its own (compare, canon,
+// nodify, unify, truthy, deq, eq, size or make). It also gives the kernel's
+// Object, Record and Table Ideals the type-level constructors refine
+// reaches.
+func InstallTypes(r *core.Registry) error {
+	return r.Install("pure/types", func(r *core.Registry) error {
+		for _, n := range typeNatives {
+			r.RegisterNativeFunc(n)
+		}
+		r.RegisterNativeFunc(behaveNative)
+		installIdeals(r)
+		return nil
+	})
 }
 
 // InstallUnify installs unify: the kernel's structural unification of two

@@ -115,7 +115,7 @@ func TestEngineTable(t *testing.T) {
 	e := NewTop(r)
 	// Build the record type first; `refine Table` then takes it from
 	// the stack as its body (a nested `refine` must not be inlined
-	// bare — see native_type.go).
+	// bare — see refine's signatures, pure/go types.go).
 	m1 := NewOrderedMap()
 	m1.Set("x", NewTypeLiteral(TNumber))
 	list := NewList([]Value{NewMap(m1)})

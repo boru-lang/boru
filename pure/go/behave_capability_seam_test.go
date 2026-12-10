@@ -1,4 +1,4 @@
-package native
+package pure
 
 import (
 	"strings"
@@ -32,53 +32,53 @@ type bsBare struct{ core.TypeBehavior }
 
 func bsWrapper(t *testing.T, prev core.TypeBehavior) *userBehavior {
 	t.Helper()
-	return &userBehavior{prev: prev, registry: w9Reg(t), typeName: "Seam"}
+	return &userBehavior{prev: prev, registry: opsReg(t), typeName: "Seam"}
 }
 
 func TestBehaveTruthySeam(t *testing.T) {
 	// No body, prev has the capability → delegate.
 	u := bsWrapper(t, bsPrev{core.DefaultBehavior})
-	got, err := u.Truthy(NewInteger(0))
+	got, err := u.Truthy(core.NewInteger(0))
 	if err != nil || !got {
 		t.Errorf("delegate arm: got %v, %v; want true, nil", got, err)
 	}
 
 	// No body, prev has not → decline so the cascade answers.
 	u = bsWrapper(t, bsBare{core.DefaultBehavior})
-	if _, err := u.Truthy(NewInteger(0)); err != core.ErrNoTruther {
+	if _, err := u.Truthy(core.NewInteger(0)); err != core.ErrNoTruther {
 		t.Errorf("decline arm: err = %v, want ErrNoTruther", err)
 	}
 
 	// Re-entrancy: a body that puts the value back in a boolean position
 	// must not loop — the guard declines on the inner call.
-	u.truthyBody = []Value{NewBoolean(true)}
+	u.truthyBody = []core.Value{core.NewBoolean(true)}
 	u.inTruthy = true
-	if _, err := u.Truthy(NewInteger(0)); err != core.ErrNoTruther {
+	if _, err := u.Truthy(core.NewInteger(0)); err != core.ErrNoTruther {
 		t.Errorf("re-entrancy arm: err = %v, want ErrNoTruther", err)
 	}
 	u.inTruthy = false
 
 	// Success.
-	if got, err := u.Truthy(NewInteger(0)); err != nil || !got {
+	if got, err := u.Truthy(core.NewInteger(0)); err != nil || !got {
 		t.Errorf("body arm: got %v, %v; want true, nil", got, err)
 	}
 
 	// A body whose result is not a Boolean is refused at run time too.
-	u.truthyBody = []Value{NewInteger(1)}
-	if _, err := u.Truthy(NewInteger(0)); err == nil ||
+	u.truthyBody = []core.Value{core.NewInteger(1)}
+	if _, err := u.Truthy(core.NewInteger(0)); err == nil ||
 		!strings.Contains(err.Error(), "must return Boolean") {
 		t.Errorf("wrong-result arm: err = %v", err)
 	}
 
 	// A body that fails to run propagates its error.
-	u.truthyBody = []Value{NewWord("no-such-word-here")}
-	if _, err := u.Truthy(NewInteger(0)); err == nil {
+	u.truthyBody = []core.Value{core.NewWord("no-such-word-here")}
+	if _, err := u.Truthy(core.NewInteger(0)); err == nil {
 		t.Error("a failing body must propagate its error")
 	}
 }
 
 func TestBehaveDeqSeam(t *testing.T) {
-	a, b := NewInteger(1), NewInteger(2)
+	a, b := core.NewInteger(1), core.NewInteger(2)
 
 	u := bsWrapper(t, bsPrev{core.DefaultBehavior})
 	if got, err := u.DeepEqualValues(a, b); err != nil || !got {
@@ -90,7 +90,7 @@ func TestBehaveDeqSeam(t *testing.T) {
 		t.Errorf("decline arm: err = %v, want ErrNoDeepEqualer", err)
 	}
 
-	u.deqBody = []Value{NewBoolean(true)}
+	u.deqBody = []core.Value{core.NewBoolean(true)}
 	u.inDeq = true
 	if _, err := u.DeepEqualValues(a, b); err != core.ErrNoDeepEqualer {
 		t.Errorf("re-entrancy arm: err = %v, want ErrNoDeepEqualer", err)
@@ -101,20 +101,20 @@ func TestBehaveDeqSeam(t *testing.T) {
 		t.Errorf("body arm: got %v, %v; want true, nil", got, err)
 	}
 
-	u.deqBody = []Value{NewInteger(1)}
+	u.deqBody = []core.Value{core.NewInteger(1)}
 	if _, err := u.DeepEqualValues(a, b); err == nil ||
 		!strings.Contains(err.Error(), "must return Boolean") {
 		t.Errorf("wrong-result arm: err = %v", err)
 	}
 
-	u.deqBody = []Value{NewWord("no-such-word-here")}
+	u.deqBody = []core.Value{core.NewWord("no-such-word-here")}
 	if _, err := u.DeepEqualValues(a, b); err == nil {
 		t.Error("a failing body must propagate its error")
 	}
 
 	// An empty result stack is its own arm.
-	u.deqBody = []Value{}
-	u.deqBody = append(u.deqBody, NewBoolean(true))
+	u.deqBody = []core.Value{}
+	u.deqBody = append(u.deqBody, core.NewBoolean(true))
 	u.deqBody = u.deqBody[:0]
 	if _, err := u.DeepEqualValues(a, b); err != core.ErrNoDeepEqualer {
 		t.Errorf("an emptied body falls back to the decline arm, got %v", err)
@@ -122,7 +122,7 @@ func TestBehaveDeqSeam(t *testing.T) {
 
 	// No registry: the body cannot run at all.
 	u = &userBehavior{prev: bsBare{core.DefaultBehavior}, typeName: "Seam",
-		deqBody: []Value{NewBoolean(true)}}
+		deqBody: []core.Value{core.NewBoolean(true)}}
 	if _, err := u.DeepEqualValues(a, b); err == nil ||
 		!strings.Contains(err.Error(), "no registry") {
 		t.Errorf("nil-registry arm: err = %v", err)
@@ -133,7 +133,7 @@ func TestBehaveDeqSeam(t *testing.T) {
 // eq slot delegates, declines, guards re-entry and reads its verdict exactly
 // as the deq slot does.
 func TestBehaveEqSeam(t *testing.T) {
-	a, b := NewInteger(1), NewInteger(2)
+	a, b := core.NewInteger(1), core.NewInteger(2)
 
 	u := bsWrapper(t, bsPrev{core.DefaultBehavior})
 	if got, err := u.ExactEqualValues(a, b); err != nil || !got {
@@ -145,7 +145,7 @@ func TestBehaveEqSeam(t *testing.T) {
 		t.Errorf("decline arm: err = %v, want ErrNoExactEqualer", err)
 	}
 
-	u.eqBody = []Value{NewBoolean(true)}
+	u.eqBody = []core.Value{core.NewBoolean(true)}
 	u.inEq = true
 	if _, err := u.ExactEqualValues(a, b); err != core.ErrNoExactEqualer {
 		t.Errorf("re-entrancy arm: err = %v, want ErrNoExactEqualer", err)
@@ -156,7 +156,7 @@ func TestBehaveEqSeam(t *testing.T) {
 		t.Errorf("body arm: got %v, %v; want true, nil", got, err)
 	}
 
-	u.eqBody = []Value{NewInteger(1)}
+	u.eqBody = []core.Value{core.NewInteger(1)}
 	if _, err := u.ExactEqualValues(a, b); err == nil ||
 		!strings.Contains(err.Error(), "behave eq") || !strings.Contains(err.Error(), "must return Boolean") {
 		t.Errorf("wrong-result arm: err = %v", err)
@@ -164,7 +164,7 @@ func TestBehaveEqSeam(t *testing.T) {
 }
 
 func TestBehaveSizeSeam(t *testing.T) {
-	v := NewInteger(3)
+	v := core.NewInteger(3)
 
 	// No body, prev has a Sizer → delegate.
 	u := bsWrapper(t, bsPrev{core.DefaultBehavior})
@@ -179,7 +179,7 @@ func TestBehaveSizeSeam(t *testing.T) {
 	}
 
 	// Re-entrancy.
-	u.sizeBody = []Value{NewInteger(5)}
+	u.sizeBody = []core.Value{core.NewInteger(5)}
 	u.inSize = true
 	if got := u.Size(v); got != 0 {
 		t.Errorf("re-entrancy arm: got %d, want 0", got)
@@ -191,13 +191,13 @@ func TestBehaveSizeSeam(t *testing.T) {
 	}
 
 	// A non-Integer result is 0 — Size is total and has no error channel.
-	u.sizeBody = []Value{NewString("nope")}
+	u.sizeBody = []core.Value{core.NewString("nope")}
 	if got := u.Size(v); got != 0 {
 		t.Errorf("wrong-result arm: got %d, want 0", got)
 	}
 
 	// A failing body is 0 for the same reason.
-	u.sizeBody = []Value{NewWord("no-such-word-here")}
+	u.sizeBody = []core.Value{core.NewWord("no-such-word-here")}
 	if got := u.Size(v); got != 0 {
 		t.Errorf("failing-body arm: got %d, want 0", got)
 	}
@@ -207,19 +207,19 @@ func TestBehaveSizeSeam(t *testing.T) {
 // runner behind the truthy and size slots.
 func TestBehaveUnaryBodySeam(t *testing.T) {
 	u := &userBehavior{prev: bsBare{core.DefaultBehavior}, typeName: "Seam"}
-	if _, err := u.runUnaryBody([]Value{NewInteger(1)}, NewInteger(0), "truthy"); err == nil ||
+	if _, err := u.runUnaryBody([]core.Value{core.NewInteger(1)}, core.NewInteger(0), "truthy"); err == nil ||
 		!strings.Contains(err.Error(), "no registry") {
 		t.Errorf("nil-registry arm: err = %v", err)
 	}
 
-	u.registry = w9Reg(t)
+	u.registry = opsReg(t)
 	// A body that leaves nothing on the stack.
-	if _, err := u.runUnaryBody(nil, NewInteger(0), "size"); err == nil ||
+	if _, err := u.runUnaryBody(nil, core.NewInteger(0), "size"); err == nil ||
 		!strings.Contains(err.Error(), "produced no result") {
 		t.Errorf("empty-result arm: err = %v", err)
 	}
 	// The slot name reaches the message, so a failure says which capability.
-	_, err := u.runUnaryBody([]Value{NewWord("no-such-word-here")}, NewInteger(0), "size")
+	_, err := u.runUnaryBody([]core.Value{core.NewWord("no-such-word-here")}, core.NewInteger(0), "size")
 	if err == nil || !strings.Contains(err.Error(), "size") {
 		t.Errorf("the slot name must appear in the error: %v", err)
 	}
@@ -230,19 +230,19 @@ func TestBehaveUnaryBodySeam(t *testing.T) {
 // degrades an untyped param to Any, not nil), so the guard is reachable
 // only from Go callers handing in a hand-built FnSig.
 func TestBehaveValidatorNilTypeArms(t *testing.T) {
-	unary := core.FnSig{Params: []core.FnParam{{}}, Returns: []*core.Type{TBoolean}}
+	unary := core.FnSig{Params: []core.FnParam{{}}, Returns: []*core.Type{core.TBoolean}}
 	if _, err := validateTruthySig(unary); err == nil ||
 		!strings.Contains(err.Error(), "must declare a type") {
 		t.Errorf("truthy nil-type arm: err = %v", err)
 	}
-	unary.Returns = []*core.Type{TInteger}
+	unary.Returns = []*core.Type{core.TInteger}
 	if _, err := validateSizeSig(unary); err == nil ||
 		!strings.Contains(err.Error(), "must declare a type") {
 		t.Errorf("size nil-type arm: err = %v", err)
 	}
 	binary := core.FnSig{
-		Params:  []core.FnParam{{Type: TInteger}, {}},
-		Returns: []*core.Type{TBoolean},
+		Params:  []core.FnParam{{Type: core.TInteger}, {}},
+		Returns: []*core.Type{core.TBoolean},
 	}
 	if _, err := validateDeqSig(binary); err == nil ||
 		!strings.Contains(err.Error(), "must declare a type") {
@@ -256,25 +256,26 @@ func TestBehaveValidatorNilTypeArms(t *testing.T) {
 // literal) so the accessor's own failure path reports 0.
 func TestBehaveBodyResultEdgeArms(t *testing.T) {
 	u := bsWrapper(t, bsBare{core.DefaultBehavior})
+	u.registry = dropReg(t)
 
 	// `1 drop` runs fine and produces nothing.
-	u.deqBody = []Value{NewInteger(1), NewWord("drop")}
-	if _, err := u.DeepEqualValues(NewInteger(1), NewInteger(2)); err == nil ||
+	u.deqBody = []core.Value{core.NewInteger(1), core.NewWord("drop")}
+	if _, err := u.DeepEqualValues(core.NewInteger(1), core.NewInteger(2)); err == nil ||
 		!strings.Contains(err.Error(), "produced no result") {
 		t.Errorf("deq empty-result arm: err = %v", err)
 	}
 
 	// A bare `Integer` literal: Parent conforms, AsInteger refuses.
-	u.sizeBody = []Value{NewTypeLiteral(TInteger)}
-	if got := u.Size(NewInteger(3)); got != 0 {
+	u.sizeBody = []core.Value{core.NewTypeLiteral(core.TInteger)}
+	if got := u.Size(core.NewInteger(3)); got != 0 {
 		t.Errorf("size literal-top arm: got %d, want 0", got)
 	}
 
 	// A DepScalar over Integer (`Integer gt 5`) CONFORMS to Integer but
 	// carries DepScalarInfo, so it passes the ConformsTo gate and fails
 	// in AsInteger itself — the arm the literal above cannot reach.
-	u.sizeBody = []Value{core.NewDepScalar(core.DepGT, NewInteger(5))}
-	if got := u.Size(NewInteger(3)); got != 0 {
+	u.sizeBody = []core.Value{core.NewDepScalar(core.DepGT, core.NewInteger(5))}
+	if got := u.Size(core.NewInteger(3)); got != 0 {
 		t.Errorf("size depscalar-top arm: got %d, want 0", got)
 	}
 }

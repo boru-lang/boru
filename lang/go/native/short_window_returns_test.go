@@ -4,12 +4,13 @@ import "testing"
 
 // TestNativeReturnsFnsGuardShortWindow pins NUR332's guard on the language
 // layer's ReturnsFns the failed-dispatch recovery reached over a window
-// shorter than their signature (`fold`, `outer`, `inner`, `as` and `behave`
-// stranded with too few operands panicked the check pass). The check pass no
-// longer hands a short window to a ReturnsFn; each also refuses to index one:
-// the dynamic Any (behave and the Service `add` check half: nothing — the
-// latter's guard predates NUR332 and was reached only through the recovery's
-// short window, which declaredReturnCarriers now refuses at the source).
+// shorter than their signature (`fold`, `outer` and `inner` stranded with
+// too few operands panicked the check pass; `as` and `behave` did too, and
+// are pure's: pure/go/behave_test.go). The check pass no longer hands a
+// short window to a ReturnsFn; each also refuses to index one: the dynamic
+// Any (the Service `add` check half: nothing — its guard predates NUR332
+// and was reached only through the recovery's short window, which
+// declaredReturnCarriers now refuses at the source).
 func TestNativeReturnsFnsGuardShortWindow(t *testing.T) {
 	r, err := DefaultRegistry()
 	if err != nil {
@@ -25,8 +26,6 @@ func TestNativeReturnsFnsGuardShortWindow(t *testing.T) {
 		{"fold", foldNoInitReturnsFn, 2, 1},
 		{"outer", outerReturnsFn, 3, 1},
 		{"inner", innerReturnsFn, 4, 1},
-		{"as", asReturns, 2, 1},
-		{"behave", behaveReturns, 2, 0},
 		{"service add", serviceAddCheck, 2, 0},
 	} {
 		for n := 0; n < c.full; n++ {

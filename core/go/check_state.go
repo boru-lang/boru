@@ -571,7 +571,7 @@ var checkCodeSeverity = map[string]CheckSeverity{
 	"integer_overflow": SeverityError,
 	"arith_error":      SeverityError,
 	// `convert` of a PROVEN-Float source into a Big target — the one
-	// type-decidable convert compile failure (native_type.go convertScalarReturns).
+	// type-decidable convert compile failure (pure/go types.go convertScalarReturns).
 	"convert_error": SeverityError,
 	// A boru:net address / TLS-option compile failure decided from the call's OWN
 	// literal options — a missing tcp:, a port outside 0–65535, a

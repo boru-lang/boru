@@ -1,4 +1,4 @@
-package native
+package pure
 
 import (
 	"math"
@@ -136,13 +136,13 @@ func TestFloatToBigDecimalSignedZero(t *testing.T) {
 	}
 }
 
-func mustDec(t *testing.T, v Value) string {
+func mustDec(t *testing.T, v core.Value) string {
 	t.Helper()
-	d, err := AsBigDecimal(v)
+	d, err := core.AsBigDecimal(v)
 	if err != nil {
 		t.Fatalf("value is not a BigDecimal: %v", err)
 	}
-	return FormatBigDecimal(d)
+	return core.FormatBigDecimal(d)
 }
 
 // --- convert3Handler wiring (through the engine) ---
@@ -151,15 +151,12 @@ func mustDec(t *testing.T, v Value) string {
 // result or the error text (prefixed "ERR:").
 func runConvertAccuracy(t *testing.T, src string) string {
 	t.Helper()
-	r, err := DefaultRegistry()
-	if err != nil {
-		t.Fatalf("DefaultRegistry: %v", err)
-	}
+	r := opsReg(t)
 	toks, err := parser.Parse(src)
 	if err != nil {
 		t.Fatalf("parse %q: %v", src, err)
 	}
-	out, err := NewTop(r).Run(toks)
+	out, err := core.NewTop(r).Run(toks)
 	if err != nil {
 		return "ERR:" + err.Error()
 	}

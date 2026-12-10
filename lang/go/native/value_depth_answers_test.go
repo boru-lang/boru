@@ -121,35 +121,6 @@ func TestSortWordsDepth(t *testing.T) {
 	}
 }
 
-func TestTeqDepth(t *testing.T) {
-	r := w9Reg(t)
-	union := func(v Value) Value { return core.NewDisjunct([]Value{v, NewTypeLiteral(TString)}) }
-	teq := func(a, b Value) ([]Value, error) { return teqHandler([]Value{a, b}, nil, nil, r) }
-	deepOne, deepTwo := leafList(9000, NewInteger(1)), leafList(9000, NewInteger(2))
-	if out, err := teq(union(deepOne), union(leafList(9000, NewInteger(1)))); err != nil || len(out) != 1 || !mustB(out[0]) {
-		t.Errorf("teq of two equal unions 9,000 deep = %v, %v, want true", out, err)
-	}
-	if out, err := teq(union(deepOne), union(deepTwo)); err != nil || len(out) != 1 || mustB(out[0]) {
-		t.Errorf("teq of two unions that differ at the bottom = %v, %v, want false", out, err)
-	}
-	past := leafList(core.MaxValueDepth+1, NewInteger(1))
-	if !refusedWith(func() error { _, err := teq(union(past), union(past)); return err }) {
-		t.Error("teq of two unions past the bound: want the refusal, counted once")
-	}
-	if !refusedWith(func() error { _, err := teq(union(selfMap()), union(selfMap())); return err }) {
-		t.Error("teq of two unions holding a map that holds itself: want the refusal, counted once")
-	}
-	// A value that is not a type is not teq to anything, at any depth.
-	if out, err := teq(past, past); err != nil || len(out) != 1 || mustB(out[0]) {
-		t.Errorf("teq of two lists = %v, %v, want false", out, err)
-	}
-}
-
-func mustB(v Value) bool {
-	b, _ := AsBoolean(v)
-	return b
-}
-
 func mustI(v Value) int64 {
 	n, _ := AsInteger(v)
 	return n
