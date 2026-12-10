@@ -93,6 +93,15 @@ func TestBytesBehavior(t *testing.T) {
 	if _, ok := AsBytes(core.NewCarrier(TBytes)); ok {
 		t.Error("a Bytes with no value holds no bytes")
 	}
+	if _, ok := AsBytes(core.NewValueRaw(TBytes, &core.TimeoutInfo{})); ok {
+		t.Error("a Bytes whose payload is no extension holds no bytes")
+	}
+	if _, ok := AsBytes(core.NewExtension(TBytes, "not-bytes")); ok {
+		t.Error("a Bytes extension whose body is no []byte holds no bytes")
+	}
+	if b.Equal(core.NewInteger(1), ab) {
+		t.Error("an Integer is not equal to a Bytes")
+	}
 }
 
 // The Go bridge carries []byte as Bytes both ways, copying at each

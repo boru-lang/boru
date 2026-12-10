@@ -5,8 +5,8 @@ import (
 )
 
 // W9_nativeB — coverage for native_type.go type-construction / algebra /
-// membership arms (refine, is, base, tany/tall folds, makeOptionalType,
-// installIdeals init guards). See design/TEST-SEAMS.10.md.
+// membership arms (refine, is, base, tany/tall folds, makeOptionalType).
+// See design/TEST-SEAMS.10.md.
 
 // --- refinePlain: an Ideal with no Construct ---
 
@@ -20,58 +20,6 @@ func TestW9RefinePlainKindNotConstructable(t *testing.T) {
 	}
 	if _, err := refinePlain(res, NewMap(NewOrderedMap()), r); err == nil {
 		t.Fatal("refine Resource must reject (kind not constructable)")
-	}
-}
-
-// --- Binary / BinarySpec member predicates run via `is` ---
-
-func TestW9BinaryMembershipPredicatesRun(t *testing.T) {
-	r := seam5Reg(t)
-	bin := r.LookupTypeName("Binary")
-	bspec := r.LookupTypeName("BinarySpec")
-	if bin == nil || bspec == nil {
-		t.Fatalf("Binary/BinarySpec not minted: bin=%v bspec=%v", bin, bspec)
-	}
-	// A class instance (parent conforms to Class) runs each member type's
-	// predicate (binaryInstanceLayout / binarySpecLayout) via the member
-	// Behavior's Match — the closures installed in installIdeals. A plain
-	// class instance has no binary layout, so both return false, but the
-	// closure bodies execute.
-	if _, err := seam5Run(r, `def C class {a:Integer}  def c:C {a:1}`); err != nil {
-		t.Fatalf("setup: %v", err)
-	}
-	cv, ok := r.Defs.Top("c")
-	if !ok {
-		t.Fatal("c not bound")
-	}
-	if cv.Is(bin) {
-		t.Fatal("a plain class instance is not Binary")
-	}
-	if cv.Is(bspec) {
-		t.Fatal("a plain class instance is not BinarySpec")
-	}
-}
-
-// --- installIdeals init-error guards (Binary / BinarySpec already bound) ---
-
-func TestW9InstallIdealsDuplicateMemberTypes(t *testing.T) {
-	r := seam5Reg(t)
-	// Shadow Binary/BinarySpec with plain VALUE bindings so DefineMemberType's
-	// validateTypeName raises "name clash — already a def'd value" for both,
-	// exercising installIdeals' two init-error record arms.
-	r.Defs.Push("Binary", NewInteger(1))
-	r.Defs.Push("BinarySpec", NewInteger(1))
-
-	// Snapshot the package-global init-error accumulator; installIdeals
-	// records init errors we must not leak into other tests.
-	saved := SwapTypeInitErrs(nil)
-	t.Cleanup(func() { SwapTypeInitErrs(saved) })
-
-	before := len(TypeInitErrs())
-	installIdeals(r)
-	if len(TypeInitErrs()) < before+2 {
-		t.Fatalf("re-installIdeals should record both Binary and BinarySpec clash errors; before=%d after=%d",
-			before, len(TypeInitErrs()))
 	}
 }
 

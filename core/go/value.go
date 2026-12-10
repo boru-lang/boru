@@ -798,7 +798,7 @@ type ClassTypeInfo struct {
 	ID              string         // unique internal ID: "T_" + 12 hex chars
 	Name            string         // full type path (e.g. "Class/Foo/Bar")
 	Type            *Type          // canonical *Type identity; populated by MintType during installation
-	BinaryLayout    Value          // for a binary-frame spec (a class carrying a Scalar/Bytes wire layout): the raw layout List<Map>; zero Value otherwise. Read by the Bytes codec (make/unpack/convert) and the Binary/BinarySpec membership predicates. See lang/go/native/native_bytes.go and design/go-modules/BYTES.10.md.
+	BinaryLayout    Value          // for a binary-frame spec (a class carrying a Scalar/Bytes wire layout): the raw layout List<Map>; zero Value otherwise. Read by the Bytes codec (make/unpack/convert) and the Binary/BinarySpec membership predicates. See pure/go/bytes_words.go and design/go-modules/BYTES.10.md.
 	cachedAllFields *OrderedMap    // lazily computed merged field map (immutable after first call)
 }
 

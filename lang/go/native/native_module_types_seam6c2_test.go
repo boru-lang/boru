@@ -16,7 +16,7 @@ func TestSeam6C2TypeInitErrRecordedAndSurfaced(t *testing.T) {
 	t.Cleanup(func() { SwapTypeInitErrs(saved) })
 
 	// The nil arm: recording no error records nothing.
-	recordTypeInitErr(nil)
+	RecordTypeInitError(nil)
 	if TypeInitError() != nil {
 		t.Fatal("nil record must not create an init error")
 	}
@@ -25,7 +25,7 @@ func TestSeam6C2TypeInitErrRecordedAndSurfaced(t *testing.T) {
 	// style init code records; the Module/KeyVal registrations moved to
 	// the kernel and record there — ADR-012 stage 2) surfaces from
 	// DefaultRegistry at construction.
-	recordTypeInitErr(errors.New("test: type already registered"))
+	RecordTypeInitError(errors.New("test: type already registered"))
 	if _, err := DefaultRegistry(); err == nil || !strings.Contains(err.Error(), "already registered") {
 		t.Fatalf("DefaultRegistry must surface the init error, got %v", err)
 	}

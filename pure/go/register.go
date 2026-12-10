@@ -13,7 +13,7 @@ import core "github.com/boru-lang/boru/core/go"
 // language.
 func Register(r *core.Registry) error {
 	for _, install := range []func(*core.Registry) error{
-		InstallArithmetic, InstallBoolean, InstallComparison,
+		InstallArithmetic, InstallBoolean, InstallBytes, InstallComparison,
 	} {
 		if err := install(r); err != nil {
 			return err
@@ -43,6 +43,28 @@ func InstallArithmetic(r *core.Registry) error {
 			r.RegisterNativeFunc(n)
 		}
 		r.AddFinisher("pure/scalar-op-defaults", finishScalarOpDefaults)
+		return nil
+	})
+}
+
+// InstallBytes installs the bytes words: convert between Bytes and String
+// (UTF-8), between Bytes and a List of byte values, and from Bytes to a
+// compact copy; slice and add over Bytes; and the binary frames — the
+// types Binary and BinarySpec, the constructor `refine BinarySpec [layout]`
+// reaches, convert Bytes over a frame, unpack and unpack-prefix. A frame
+// type is built with the language's `refine` and its instances with
+// `make`, which this set does not bring (bytes_words.go).
+func InstallBytes(r *core.Registry) error {
+	return r.Install("pure/bytes", func(r *core.Registry) error {
+		if bytesTypeErr != nil {
+			return bytesTypeErr
+		}
+		if err := defineBinaryTypes(r); err != nil {
+			return err
+		}
+		for _, n := range bytesNatives {
+			r.RegisterNativeFunc(n)
+		}
 		return nil
 	})
 }

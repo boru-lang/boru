@@ -717,7 +717,8 @@ var scalarOpsNatives = func() []core.NativeFunc {
 		add(op, []*core.Type{core.TAtom, core.TAtom}, ah, seqOpReturns(op, core.TAtom, ah))
 		// Boolean: defined error, all six.
 		add(op, []*core.Type{core.TBoolean, core.TBoolean}, booleanArithHandler(op), booleanArithReturns(op))
-		// Bytes: sub/mul/div/mod/pow (add is concat via bytesNatives).
+		// Bytes: sub/mul/div/mod/pow (add is concat, the bytes set's:
+		// bytesNatives).
 		if op != "add" {
 			bh := bytesOpHandler(op)
 			add(op, []*core.Type{TBytes, TBytes}, bh, seqOpReturns(op, TBytes, bh))

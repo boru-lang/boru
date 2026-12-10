@@ -71,8 +71,9 @@ belongs in `praxis`, not in an exemption.
 
 - `register.go` — `Register` and the sets: `InstallArithmetic`
   (`pure/arithmetic`, with the finishing step
-  `pure/scalar-op-defaults`), `InstallBoolean` (`pure/boolean`) and
-  `InstallComparison` (`pure/comparison`).
+  `pure/scalar-op-defaults`), `InstallBoolean` (`pure/boolean`),
+  `InstallBytes` (`pure/bytes`) and `InstallComparison`
+  (`pure/comparison`).
 - `arithmetic.go` — `add`, `sub`, `mul`, `div`, `mod`, `pow` and
   `with-decimal`: the per-word numeric towers (`towerOps`), add's String
   concatenation, the check-mode mirrors of a fault, and `CheckedAddInt`
@@ -88,8 +89,17 @@ belongs in `praxis`, not in an exemption.
   and `MaxStringResultBytes`, the cap on a string one word builds.
 - `bytes.go` — the `Scalar/Bytes` type (`TBytes`, `NewBytes`,
   `AsBytes`, `BytesBehavior`) and the Go bridge's `[]byte` conversion,
-  installed at package init. The Bytes words and the binary frames stay
-  in lang.
+  installed at package init.
+- `bytes_words.go` — the bytes words (`convert`, `slice` and `add` over
+  Bytes) and the binary frames: `defineBinaryTypes` (the membership
+  types `Binary` and `BinarySpec`, and the constructor
+  `refine BinarySpec [layout]` reaches), the layout reader
+  (`readBitSegments`, which reads the layout's data and parses nothing;
+  ADR-007), the bit codec, `convert Bytes` over a frame, `unpack` and
+  `unpack-prefix`. A frame type is a sealed class carrying its layout
+  (`core.ClassTypeInfo.BinaryLayout`); `refine` and `make`, which define
+  and fill one, are lang's (design/go-modules/BYTES.10.md §7). The tests
+  build frame types in Go (`frames_test.go`).
 - `boolean.go` — `not`, `and`, `or`, `otherwise`, `xor`, `any`, `all`,
   and `BooleanConnective`, which lang's `boru:logic-util` uses to build
   `nand`, `nor`, `iff` and `xnor`.
@@ -125,6 +135,10 @@ tests, and `lang`'s `langSets` lists the new set where the old one was.
   (`spec_test.go`): the rows of its corpus files that use only the
   kernel's words and these sets'. A row that reaches a word from
   elsewhere is passed over; one refused for a word of these sets fails.
+  `convert` and `slice` are shared: the bytes set holds their Bytes
+  signatures and the language the rest, so outside `bytes.tsv` a row
+  refused because one of them has no signature here for its arguments
+  is passed over too.
 - Tests that read outside the module ask for the path through
   `fromRepo` (`fromrepo_test.go`), so they skip in a module cache.
 - The coverage gate (ADR-008) measures this module through the merged

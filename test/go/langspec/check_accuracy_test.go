@@ -116,6 +116,14 @@ var unflaggedPins = map[string]int{
 	// negative twin is NOT among these: the plain check flags its no-match
 	// at the call over the concrete rule map.)
 	"bytecode-migrated.tsv": 1,
+	// bytes.tsv: the bytes words' refusals of a value — a byte out of range
+	// or not an Integer, bytes that are not UTF-8 — and the frames' refusals
+	// at run time: a class with no layout given to convert Bytes or unpack,
+	// too few bytes, a field its segment cannot hold. Each turns on a value
+	// the check pass does not compute, or on a class it does not tell from
+	// a frame type (the frame words take a Class and decline one with no
+	// layout).
+	"bytes.tsv": 8,
 	// fnpred.tsv: ONE unflagged class, and every unflagged row is in it — a
 	// CONCRETE value failing a predicate (`def q:Even 5`, and the typed-param
 	// twin `f 5`). Running a user predicate over a literal is decidable in

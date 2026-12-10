@@ -41,13 +41,6 @@ func SwapTypeInitErrs(errs []error) []error {
 // channel.
 func RecordTypeInitError(err error) { recordTypeInitErr(err) }
 
-// TypeInitErrs returns a copy of the recorded init-error list. Like
-// SwapTypeInitErrs it exists for sibling packages' coverage tests,
-// which assert on how many errors a registration arm recorded.
-func TypeInitErrs() []error {
-	return append([]error(nil), typeInitErrs...)
-}
-
 // TypeInitError returns the first init-time type-registration error, or
 // nil. Surfaced by DefaultRegistryWithPolicy so a bad registration is
 // reported at construction rather than crashing at import.

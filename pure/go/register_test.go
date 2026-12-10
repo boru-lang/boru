@@ -22,6 +22,8 @@ var sets = []struct {
 		[]string{"add", "div", "mod", "mul", "pow", "sub", "with-decimal"}},
 	{"pure/boolean", pure.InstallBoolean,
 		[]string{"all", "and", "any", "not", "or", "otherwise", "xor"}},
+	{"pure/bytes", pure.InstallBytes,
+		[]string{"Binary", "BinarySpec", "add", "convert", "slice", "unpack", "unpack-prefix"}},
 	{"pure/comparison", pure.InstallComparison,
 		[]string{"between", "cmp", "deq", "eq", "gt", "gte", "lt", "lte", "neq", "tcmp"}},
 }
@@ -102,6 +104,7 @@ func TestRegisterInstallsEverySet(t *testing.T) {
 		want = append(want, set.words...)
 	}
 	slices.Sort(want)
+	want = slices.Compact(want)
 	if got := added(t, r); !slices.Equal(got, want) {
 		t.Errorf("Register installs %v, want %v", got, want)
 	}

@@ -1,13 +1,19 @@
-package native
+package pure
 
 import (
 	"fmt"
 	"math"
 	"unicode/utf8"
 
+	check "github.com/boru-lang/boru/check/go"
 	core "github.com/boru-lang/boru/core/go"
 )
 
+// The bytes words (InstallBytes, the set pure/bytes): conversions between
+// Bytes and String, List and Bytes, slicing, concatenation, and the binary
+// frames — a frame type's wire layout, and the codec between a frame and
+// its bytes.
+//
 // A binary frame layout is modelled as a sealed CLASS that carries a wire
 // layout (ClassTypeInfo.BinaryLayout): `def Header (refine BinarySpec
 // [layout])` builds it, `make Header {fields}` produces a field-accessible
@@ -15,50 +21,99 @@ import (
 // serialises to `Bytes` via `convert Bytes`. Two membership types name the two
 // roles, mirroring `BinarySpec : Binary :: Class : Object`:
 //
-//   - TBinarySpec — matches a spec TYPE: a class value carrying a BinaryLayout.
-//     It is the `refine` base (`refine BinarySpec [layout]`) and the answer to
-//     `Header is BinarySpec`.
-//   - TBinary — matches an INSTANCE: an object instance whose type carries a
+//   - BinarySpec — matches a spec TYPE: a class value carrying a BinaryLayout.
+//     It is the `refine` base (`refine BinarySpec [layout]`), and
+//     `(refine BinarySpec [layout]) is BinarySpec` answers true. A frame
+//     type bound to a name does not: `Header is BinarySpec` answers false,
+//     as membership leaves a type node to the lattice, where Header is a
+//     class (design/go-modules/BYTES.10.md §7).
+//   - Binary — matches an INSTANCE: an object instance whose type carries a
 //     BinaryLayout. The answer to `p is Binary`.
 //
 // Because instances reuse the class machinery they are ALSO `is Class` (they
 // are sealed records under the hood) — a deliberate simplification that keeps
 // field access / make / convert Map / typeof entirely free of new wiring.
-// Binary and BinarySpec are defined per-registry as MEMBERSHIP types in
-// installIdeals (via DefineMemberType) — the parity-proven path that answers
-// `is`/dispatch through a Go predicate. They are not global builtins (no
-// FixedID): a binary frame is realised on the class machinery, so the types
-// are membership predicates over class instances / class spec-types.
+// Binary and BinarySpec are defined per registry as MEMBERSHIP types when
+// the set is installed (defineBinaryTypes, via DefineMemberType) — the
+// parity-proven path that answers `is`/dispatch through a Go predicate. They
+// are not global builtins (no FixedID): a binary frame is realised on the
+// class machinery, so the types are membership predicates over class
+// instances / class spec-types.
 //
-// binaryMembers builds the two predicates (instance / spec) for installIdeals.
+// `refine` and `make` are the language's type words, not this set's: on a
+// registry with this set and without them, the frame words have no frame
+// type to work on, while the Bytes words work alone.
+
+// defineBinaryTypes defines Binary and BinarySpec on r, and the BinarySpec
+// constructor `refine BinarySpec [layout]` reaches (r.Ideals). It returns
+// the first definition r refuses: a type or a word of that name already
+// there.
+func defineBinaryTypes(r *core.Registry) error {
+	if _, err := r.DefineMemberType("Binary", core.TClass, func(v core.Value) bool {
+		_, ok := binaryInstanceLayout(v)
+		return ok
+	}); err != nil {
+		return fmt.Errorf("define Binary: %w", err)
+	}
+	bspec, err := r.DefineMemberType("BinarySpec", core.TClass, func(v core.Value) bool {
+		_, ok := binarySpecLayout(v)
+		return ok
+	})
+	if err != nil {
+		return fmt.Errorf("define BinarySpec: %w", err)
+	}
+	r.Ideals.Register(&core.Ideal{
+		Name:      "BinarySpec",
+		Enabled:   true,
+		Accepts:   func(v core.Value) bool { return core.IsBareTypeNode(&v) && v.Equal(bspec) },
+		Construct: constructBinarySpec,
+	})
+	return nil
+}
+
+// constructBinarySpec is `refine BinarySpec [layout]`: a sealed class whose
+// fields are the layout's decoded types and which carries the raw layout.
+func constructBinarySpec(_, layout core.Value, r *core.Registry) ([]core.Value, error) {
+	segs, err := readBitSegments(layout, r, "refine")
+	if err != nil {
+		return nil, err
+	}
+	info := core.ClassTypeInfo{
+		Fields:       binaryFieldSchema(segs),
+		ID:           r.GenerateObjectTypeID(),
+		BinaryLayout: layout,
+	}
+	def := r.Types.MintType(info.ID, core.TClass)
+	return []core.Value{core.NewClassType(def, info)}, nil
+}
 
 // binarySpecLayout returns the wire layout carried by a binary-frame SPEC type
 // (a class value with BinaryLayout set), and whether v is such a type.
-func binarySpecLayout(v Value) (Value, bool) {
+func binarySpecLayout(v core.Value) (core.Value, bool) {
 	// Both callers deliver CONTENT, never a node: frameInstance resolves
 	// a named spec's node before probing, and the BinarySpec member
 	// predicate only ever sees concrete candidates (matchMembership
 	// defers bare nodes to the lattice walk) — so no node-resolution
 	// prelude is needed here.
-	if !IsClassType(&v) {
-		return Value{}, false
+	if !core.IsClassType(&v) {
+		return core.Value{}, false
 	}
-	ot, err := AsClassType(v)
-	if err != nil || !IsConcrete(&ot.BinaryLayout) {
-		return Value{}, false
+	ot, err := core.AsClassType(v)
+	if err != nil || !core.IsConcrete(&ot.BinaryLayout) {
+		return core.Value{}, false
 	}
 	return ot.BinaryLayout, true
 }
 
 // binaryInstanceLayout returns the wire layout of a binary INSTANCE (an object
 // instance whose type carries a BinaryLayout), and whether v is such a value.
-func binaryInstanceLayout(v Value) (Value, bool) {
-	if !IsClassInstance(v) {
-		return Value{}, false
+func binaryInstanceLayout(v core.Value) (core.Value, bool) {
+	if !core.IsClassInstance(v) {
+		return core.Value{}, false
 	}
-	oi, err := AsClassInstance(v)
-	if err != nil || oi.TypeRef == nil || !IsConcrete(&oi.TypeRef.BinaryLayout) {
-		return Value{}, false
+	oi, err := core.AsClassInstance(v)
+	if err != nil || oi.TypeRef == nil || !core.IsConcrete(&oi.TypeRef.BinaryLayout) {
+		return core.Value{}, false
 	}
 	return oi.TypeRef.BinaryLayout, true
 }
@@ -66,15 +121,15 @@ func binaryInstanceLayout(v Value) (Value, bool) {
 // bytesNatives registers the Bytes operations as SIGNATURE OVERLOADS of
 // existing words (no new core words except unpack-prefix). Conversions go
 // through `convert`, sub-ranges through `slice`, concatenation through
-// `add`; the bit-syntax builds with `make Bytes`, decodes with `unpack`,
+// `add`; a frame serialises with `convert Bytes`, decodes with `unpack`,
 // and streams with `unpack-prefix`. RegisterNativeFunc APPENDS these sigs
 // to the existing words (core/go/registry.go upsertFnDef); a more-specific
 // sig wins dispatch, so the Bytes overloads take precedence over the
 // generic `[Scalar Scalar]` / `[Scalar Any]` forms.
-var bytesNatives = []NativeFunc{
+var bytesNatives = []core.NativeFunc{
 	{
 		Name: "convert",
-		Signatures: []Signature{
+		Signatures: []core.Signature{
 			// String <-> Bytes (UTF-8), List <-> Bytes (0-255 ints), and
 			// Bytes -> Bytes (compact copy). Target type is the literal arg0.
 			// There is no Bytes literal, so `convert Bytes "m"` is how a
@@ -82,84 +137,84 @@ var bytesNatives = []NativeFunc{
 			// pass folds it (ConstFold), so a refinement bounded by one
 			// (`def Hi (Bytes gte (convert Bytes "m"))`) has a KNOWN bound
 			// (NUR009, NUR308).
-			{Args: []*Type{TBytes, TString}, TypeArgs: map[int]bool{0: true}, Impl: Go(convertStringToBytes), ReturnsFn: ReturnsFreshInstance(0), BarrierPos: -1, ConstFold: true},
-			{Args: []*Type{TString, TBytes}, TypeArgs: map[int]bool{0: true}, Impl: Go(convertBytesToString), ReturnsFn: ReturnsFreshInstance(0), BarrierPos: -1},
-			{Args: []*Type{TBytes, TList}, TypeArgs: map[int]bool{0: true}, Impl: Go(convertListToBytes), ReturnsFn: ReturnsFreshInstance(0), BarrierPos: -1},
-			{Args: []*Type{TList, TBytes}, TypeArgs: map[int]bool{0: true}, Impl: Go(convertBytesToList), ReturnsFn: ReturnsFreshInstance(0), BarrierPos: -1},
-			{Args: []*Type{TBytes, TBytes}, TypeArgs: map[int]bool{0: true}, Impl: Go(convertBytesToBytes), ReturnsFn: ReturnsFreshInstance(0), BarrierPos: -1},
+			{Args: []*core.Type{TBytes, core.TString}, TypeArgs: map[int]bool{0: true}, Impl: core.Go(convertStringToBytes), ReturnsFn: check.ReturnsFreshInstance(0), BarrierPos: -1, ConstFold: true},
+			{Args: []*core.Type{core.TString, TBytes}, TypeArgs: map[int]bool{0: true}, Impl: core.Go(convertBytesToString), ReturnsFn: check.ReturnsFreshInstance(0), BarrierPos: -1},
+			{Args: []*core.Type{TBytes, core.TList}, TypeArgs: map[int]bool{0: true}, Impl: core.Go(convertListToBytes), ReturnsFn: check.ReturnsFreshInstance(0), BarrierPos: -1},
+			{Args: []*core.Type{core.TList, TBytes}, TypeArgs: map[int]bool{0: true}, Impl: core.Go(convertBytesToList), ReturnsFn: check.ReturnsFreshInstance(0), BarrierPos: -1},
+			{Args: []*core.Type{TBytes, TBytes}, TypeArgs: map[int]bool{0: true}, Impl: core.Go(convertBytesToBytes), ReturnsFn: check.ReturnsFreshInstance(0), BarrierPos: -1},
 		},
 	},
 	{
 		Name: "slice",
-		Signatures: []Signature{
+		Signatures: []core.Signature{
 			// `slice start end b` (end-exclusive, zero-copy view); data last.
-			{Args: []*Type{TInteger, TInteger, TBytes}, Impl: Go(bytesSliceStartEnd), Returns: []*Type{TBytes}, BarrierPos: -1},
-			{Args: []*Type{TInteger, TBytes}, Impl: Go(bytesSliceStart), Returns: []*Type{TBytes}, BarrierPos: -1},
-			{Args: []*Type{TBytes}, Impl: Go(bytesSliceAll), Returns: []*Type{TBytes}, BarrierPos: -1},
+			{Args: []*core.Type{core.TInteger, core.TInteger, TBytes}, Impl: core.Go(bytesSliceStartEnd), Returns: []*core.Type{TBytes}, BarrierPos: -1},
+			{Args: []*core.Type{core.TInteger, TBytes}, Impl: core.Go(bytesSliceStart), Returns: []*core.Type{TBytes}, BarrierPos: -1},
+			{Args: []*core.Type{TBytes}, Impl: core.Go(bytesSliceAll), Returns: []*core.Type{TBytes}, BarrierPos: -1},
 		},
 	},
 	{
 		Name: "add",
-		Signatures: []Signature{
+		Signatures: []core.Signature{
 			// `a add b` concatenates two byte strings (mirrors String add).
-			{Args: []*Type{TBytes, TBytes}, Impl: Go(addBytesHandler), Returns: []*Type{TBytes}, BarrierPos: -1},
+			{Args: []*core.Type{TBytes, TBytes}, Impl: core.Go(addBytesHandler), Returns: []*core.Type{TBytes}, BarrierPos: -1},
 		},
 	},
 	{
 		// `make Header {fields}` reuses the object/class make path (Header is a
 		// sealed class), so no Bytes-specific `make` overload is needed here —
-		// see installIdeals' BinarySpec constructor. The result is a Binary
-		// INSTANCE, field-accessible like any object instance.
+		// see constructBinarySpec. The result is a Binary INSTANCE,
+		// field-accessible like any object instance.
 		Name: "convert",
-		Signatures: []Signature{
+		Signatures: []core.Signature{
 			// `convert Bytes <Binary>` serialises a Binary instance to wire
 			// bytes via its spec's layout (the Binary→Bytes direction). Binary
 			// instances are sealed class instances, so dispatch is on TClass;
 			// the handler verifies it is a binary instance (declines otherwise).
-			{Args: []*Type{TBytes, TClass}, TypeArgs: map[int]bool{0: true}, Impl: Go(convertBinaryToBytes), ReturnsFn: ReturnsFreshInstance(0), BarrierPos: -1},
+			{Args: []*core.Type{TBytes, core.TClass}, TypeArgs: map[int]bool{0: true}, Impl: core.Go(convertBinaryToBytes), ReturnsFn: check.ReturnsFreshInstance(0), BarrierPos: -1},
 		},
 	},
 	{
 		Name: "unpack",
-		Signatures: []Signature{
+		Signatures: []core.Signature{
 			// `unpack <BinarySpec> b` decodes Bytes `b` into a Binary instance.
 			// A spec is a sealed class, so dispatch is on TClass; the handler
 			// verifies the class carries a layout (errors otherwise).
-			{Args: []*Type{TClass, TBytes}, TypeArgs: map[int]bool{0: true}, Impl: Go(unpackFrameHandler), Returns: []*Type{TClass}, BarrierPos: -1},
+			{Args: []*core.Type{core.TClass, TBytes}, TypeArgs: map[int]bool{0: true}, Impl: core.Go(unpackFrameHandler), Returns: []*core.Type{core.TClass}, BarrierPos: -1},
 		},
 	},
 	{
 		Name: "unpack-prefix",
-		Signatures: []Signature{
+		Signatures: []core.Signature{
 			// `unpack-prefix <BinarySpec> b` -> {ok: <Binary> rest: <Bytes>} | {need n}.
-			{Args: []*Type{TClass, TBytes}, TypeArgs: map[int]bool{0: true}, Impl: Go(unpackPrefixFrameHandler), Returns: []*Type{TMap}, BarrierPos: -1},
+			{Args: []*core.Type{core.TClass, TBytes}, TypeArgs: map[int]bool{0: true}, Impl: core.Go(unpackPrefixFrameHandler), Returns: []*core.Type{core.TMap}, BarrierPos: -1},
 		},
 	},
 }
 
 // ---- convert overloads -----------------------------------------------------
 
-func convertStringToBytes(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func convertStringToBytes(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	s, err := args[1].AsConcreteString()
 	if err != nil {
 		return nil, r.BoruError("bytes_error", "convert Bytes: expected a String", "convert")
 	}
-	return []Value{newBytes([]byte(s))}, nil
+	return []core.Value{NewBytes([]byte(s))}, nil
 }
 
-func convertBytesToString(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	b, ok := asBytes(args[1])
+func convertBytesToString(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
+	b, ok := AsBytes(args[1])
 	if !ok {
 		return nil, r.BoruError("bytes_error", "convert String: expected Bytes", "convert")
 	}
 	if !utf8.Valid(b) {
 		return nil, r.BoruError("bad-encoding", "convert String: bytes are not valid UTF-8", "convert")
 	}
-	return []Value{NewString(string(b))}, nil
+	return []core.Value{core.NewString(string(b))}, nil
 }
 
-func convertListToBytes(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	lst, err := RequireConcreteList(args[1], "convert")
+func convertListToBytes(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
+	lst, err := core.RequireConcreteList(args[1], "convert")
 	if err != nil {
 		return nil, err
 	}
@@ -175,29 +230,29 @@ func convertListToBytes(args []Value, _ map[string]Value, _ []Value, r *Registry
 		}
 		out[i] = byte(n)
 	}
-	return []Value{newBytes(out)}, nil
+	return []core.Value{NewBytes(out)}, nil
 }
 
-func convertBytesToList(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	b, ok := asBytes(args[1])
+func convertBytesToList(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
+	b, ok := AsBytes(args[1])
 	if !ok {
 		return nil, r.BoruError("bytes_error", "convert List: expected Bytes", "convert")
 	}
-	out := make([]Value, len(b))
+	out := make([]core.Value, len(b))
 	for i, c := range b {
-		out[i] = NewInteger(int64(c))
+		out[i] = core.NewInteger(int64(c))
 	}
-	return []Value{NewList(out)}, nil
+	return []core.Value{core.NewList(out)}, nil
 }
 
 // convertBytesToBytes is `convert Bytes <bytes>` — a compacting copy that
 // drops any large backing array a zero-copy slice view was pinning.
-func convertBytesToBytes(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	b, ok := asBytes(args[1])
+func convertBytesToBytes(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
+	b, ok := AsBytes(args[1])
 	if !ok {
 		return nil, r.BoruError("bytes_error", "convert Bytes: expected Bytes", "convert")
 	}
-	return []Value{newBytes(append([]byte(nil), b...))}, nil
+	return []core.Value{NewBytes(append([]byte(nil), b...))}, nil
 }
 
 // ---- slice overloads -------------------------------------------------------
@@ -220,37 +275,37 @@ func clampRange(start, end, n int) (int, int) {
 	return start, end
 }
 
-func bytesSliceStartEnd(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	b, _ := asBytes(args[2])
+func bytesSliceStartEnd(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
+	b, _ := AsBytes(args[2])
 	s64, _ := args[0].AsConcreteInteger()
 	e64, _ := args[1].AsConcreteInteger()
 	s, e := clampRange(int(s64), int(e64), len(b))
-	return []Value{newBytes(b[s:e:e])}, nil
+	return []core.Value{NewBytes(b[s:e:e])}, nil
 }
 
-func bytesSliceStart(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	b, _ := asBytes(args[1])
+func bytesSliceStart(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
+	b, _ := AsBytes(args[1])
 	s64, _ := args[0].AsConcreteInteger()
 	s, e := clampRange(int(s64), len(b), len(b))
-	return []Value{newBytes(b[s:e:e])}, nil
+	return []core.Value{NewBytes(b[s:e:e])}, nil
 }
 
-func bytesSliceAll(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	b, _ := asBytes(args[0])
-	return []Value{newBytes(b[0:len(b):len(b)])}, nil
+func bytesSliceAll(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
+	b, _ := AsBytes(args[0])
+	return []core.Value{NewBytes(b[0:len(b):len(b)])}, nil
 }
 
 // ---- add overload ----------------------------------------------------------
 
 // addBytesHandler concatenates two byte strings. Like addConcatHandler it
 // joins args[1] ++ args[0], so the infix form `a add b` yields a ++ b.
-func addBytesHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	b0, _ := asBytes(args[0])
-	b1, _ := asBytes(args[1])
+func addBytesHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
+	b0, _ := AsBytes(args[0])
+	b1, _ := AsBytes(args[1])
 	out := make([]byte, 0, len(b1)+len(b0))
 	out = append(out, b1...)
 	out = append(out, b0...)
-	return []Value{newBytes(out)}, nil
+	return []core.Value{NewBytes(out)}, nil
 }
 
 // ---- bit-syntax: segment spec ---------------------------------------------
@@ -281,29 +336,29 @@ var intWidths = map[string]struct {
 // binaryFieldType maps a segment's wire type to the boru value type a decoded
 // field carries — used to build the spec class's field schema so a Binary
 // instance validates and type-narrows like any object instance.
-func binaryFieldType(seg bitSeg) *Type {
+func binaryFieldType(seg bitSeg) *core.Type {
 	switch seg.typ {
 	case "f32", "f64":
-		return TFloat
+		return core.TFloat
 	case "bytes":
 		return TBytes
 	case "utf8":
-		return TString
+		return core.TString
 	default: // u8..u64, i8..i64, bits
-		return TInteger
+		return core.TInteger
 	}
 }
 
 // binaryFieldSchema builds the spec class's field schema (name → type literal)
 // from the NAMED segments of a layout (literal-guard and pad segments carry no
 // field).
-func binaryFieldSchema(segs []bitSeg) *OrderedMap {
-	fields := NewOrderedMap()
+func binaryFieldSchema(segs []bitSeg) *core.OrderedMap {
+	fields := core.NewOrderedMap()
 	for _, seg := range segs {
 		if seg.isLit || seg.typ == "pad" {
 			continue
 		}
-		fields.Set(seg.name, NewTypeLiteral(binaryFieldType(seg)))
+		fields.Set(seg.name, core.NewTypeLiteral(binaryFieldType(seg)))
 	}
 	return fields
 }
@@ -322,8 +377,8 @@ func binaryFieldSchema(segs []bitSeg) *OrderedMap {
 //   - size (Integer | String, optional) — a literal bit/byte count, or a
 //     String naming a previously-bound field; required for bits/pad, optional
 //     for bytes/utf8 (omitted = "the rest").
-func readBitSegments(spec Value, r *Registry, word string) ([]bitSeg, error) {
-	lst, err := RequireConcreteList(spec, word)
+func readBitSegments(spec core.Value, r *core.Registry, word string) ([]bitSeg, error) {
+	lst, err := core.RequireConcreteList(spec, word)
 	if err != nil {
 		return nil, err
 	}
@@ -343,12 +398,12 @@ func readBitSegments(spec Value, r *Registry, word string) ([]bitSeg, error) {
 	return segs, nil
 }
 
-func readOneSeg(el Value, i int, r *Registry, word string) (bitSeg, error) {
+func readOneSeg(el core.Value, i int, r *core.Registry, word string) (bitSeg, error) {
 	var seg bitSeg
 	segErr := func(detail string) error {
 		return r.BoruError("bytes_error", fmt.Sprintf("%s: segment %d %s", word, i, detail), word)
 	}
-	m, merr := RequireConcreteMap(el, word)
+	m, merr := core.RequireConcreteMap(el, word)
 	if merr != nil {
 		return seg, segErr("is not a Map")
 	}
@@ -460,7 +515,7 @@ func readOneSeg(el Value, i int, r *Registry, word string) (bitSeg, error) {
 
 // segSize resolves a bits/pad/bytes/utf8 size for PACKING: a literal, a field
 // named in the fields map, or -1 ("the rest", unused on pack).
-func segSize(seg bitSeg, fields ReadMap, r *Registry, word string) (int, error) {
+func segSize(seg bitSeg, fields core.ReadMap, r *core.Registry, word string) (int, error) {
 	if !seg.hasSize {
 		return -1, nil
 	}
@@ -481,7 +536,7 @@ func segSize(seg bitSeg, fields ReadMap, r *Registry, word string) (int, error) 
 // resolveSize resolves a decode-time size: a literal, "rest" (-1), or a name
 // referring to one of THIS frame's already-decoded integer fields (`seen`) —
 // the `size:'len'` case, e.g. a body sized by an earlier `len` field.
-func resolveSize(seg bitSeg, seen map[string]int64, r *Registry, word string) (int, error) {
+func resolveSize(seg bitSeg, seen map[string]int64, r *core.Registry, word string) (int, error) {
 	if !seg.hasSize {
 		return -1, nil
 	}
@@ -623,7 +678,7 @@ func fitsBits(v int64, size int) bool {
 // field's byte length MUST equal it, so `convert Bytes` cannot emit a frame
 // whose length field disagrees with its payload. No size = "the rest", so the
 // length is unconstrained.
-func checkSegLen(seg bitSeg, fields ReadMap, have int, r *Registry, word string) error {
+func checkSegLen(seg bitSeg, fields core.ReadMap, have int, r *core.Registry, word string) error {
 	if !seg.hasSize {
 		return nil
 	}
@@ -643,7 +698,7 @@ func checkSegLen(seg bitSeg, fields ReadMap, have int, r *Registry, word string)
 // layout off the instance's spec type and packs each segment from the
 // instance's fields (a `value` segment packs its constant). The result is plain
 // `Bytes` (data).
-func convertBinaryToBytes(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func convertBinaryToBytes(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	rawLayout, ok := binaryInstanceLayout(args[1])
 	if !ok {
 		return nil, r.BoruError("type_error", "convert Bytes: value is not a Binary instance", "convert")
@@ -652,7 +707,7 @@ func convertBinaryToBytes(args []Value, _ map[string]Value, _ []Value, r *Regist
 	if err != nil { //covergate:allow native handler defensive error-propagation / same-assertion guard (§native)
 		return nil, err
 	}
-	oi, _ := AsClassInstance(args[1])
+	oi, _ := core.AsClassInstance(args[1])
 	fields := oi.AllFields() // field name → value (prototype chain flattened)
 	w := &bitWriter{}
 	for _, seg := range segs {
@@ -663,19 +718,19 @@ func convertBinaryToBytes(args []Value, _ map[string]Value, _ []Value, r *Regist
 	if !w.aligned() {
 		return nil, r.BoruError("unaligned", "convert Bytes: bit segments do not sum to whole bytes", "convert")
 	}
-	return []Value{newBytes(w.out)}, nil
+	return []core.Value{NewBytes(w.out)}, nil
 }
 
 // packValue fetches a segment's source value for packing: a literal constant
 // (the `value` key) or the named field from the supplied fields map.
-func packValue(seg bitSeg, fields ReadMap) (Value, bool) {
+func packValue(seg bitSeg, fields core.ReadMap) (core.Value, bool) {
 	if seg.isLit {
-		return NewInteger(seg.litVal), true
+		return core.NewInteger(seg.litVal), true
 	}
 	return fields.Get(seg.name)
 }
 
-func packSeg(w *bitWriter, seg bitSeg, fields ReadMap, r *Registry, word string) error {
+func packSeg(w *bitWriter, seg bitSeg, fields core.ReadMap, r *core.Registry, word string) error {
 	missing := func() error {
 		return r.BoruError("bytes_error", fmt.Sprintf("%s: field %q is not provided", word, seg.name), word)
 	}
@@ -712,7 +767,7 @@ func packSeg(w *bitWriter, seg bitSeg, fields ReadMap, r *Registry, word string)
 		if !ok {
 			return missing()
 		}
-		b, bok := asBytes(v)
+		b, bok := AsBytes(v)
 		if !bok {
 			return r.BoruError("bytes_error", fmt.Sprintf("%s: field %q is not Bytes", word, seg.name), word)
 		}
@@ -738,14 +793,14 @@ func packSeg(w *bitWriter, seg bitSeg, fields ReadMap, r *Registry, word string)
 		if !ok {
 			return missing()
 		}
-		f, _ := AsFloat(v)
+		f, _ := core.AsFloat(v)
 		w.writeBytes(putUint(uint64(math.Float32bits(float32(f))), 4, seg.little))
 	case "f64":
 		v, ok := packValue(seg, fields)
 		if !ok {
 			return missing()
 		}
-		f, _ := AsFloat(v)
+		f, _ := core.AsFloat(v)
 		w.writeBytes(putUint(math.Float64bits(f), 8, seg.little))
 	default: // fixed ints
 		v, ok := packValue(seg, fields)
@@ -771,35 +826,35 @@ func packSeg(w *bitWriter, seg bitSeg, fields ReadMap, r *Registry, word string)
 // a Binary instance (an object instance of the spec class) from the decoded
 // fields. Returns the instance, the leftover bytes, and any error (a needMore
 // for a short buffer when streaming).
-func frameInstance(specVal Value, b []byte, r *Registry, word string) (Value, []byte, error) {
+func frameInstance(specVal core.Value, b []byte, r *core.Registry, word string) (core.Value, []byte, error) {
 	// A NAMED spec evaluates to its node (the Stage 2 flip); both the
 	// layout probe and the AsClassType read below need the recorded
 	// class content.
-	if body, ok := TypeContentOf(specVal); ok && IsBareTypeNode(&specVal) {
+	if body, ok := core.TypeContentOf(specVal); ok && core.IsBareTypeNode(&specVal) {
 		specVal = body
 	}
 	rawLayout, ok := binarySpecLayout(specVal)
 	if !ok {
-		return Value{}, nil, frameTypeErr(r, specVal, word)
+		return core.Value{}, nil, frameTypeErr(r, specVal, word)
 	}
 	segs, err := readBitSegments(rawLayout, r, word)
 	if err != nil { //covergate:allow native handler defensive error-propagation / same-assertion guard (§native)
-		return Value{}, nil, err
+		return core.Value{}, nil, err
 	}
 	m, rest, derr := decodeSegs(b, segs, r, word, false)
 	if derr != nil {
-		return Value{}, nil, derr
+		return core.Value{}, nil, derr
 	}
-	ot, _ := AsClassType(specVal)
-	inst, ierr := core.MakeObject(ot, NewMap(m), r)
+	ot, _ := core.AsClassType(specVal)
+	inst, ierr := core.MakeObject(ot, core.NewMap(m), r)
 	if ierr != nil { //covergate:allow native handler defensive error-propagation / same-assertion guard (§native)
-		return Value{}, nil, ierr
+		return core.Value{}, nil, ierr
 	}
 	return inst[0], rest, nil
 }
 
 // unpackFrameHandler decodes `unpack <PacketSpec> b` into a Binary instance.
-func unpackFrameHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func unpackFrameHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	inst, _, err := frameInstance(args[0], firstBytes(args[1]), r, "unpack")
 	if err != nil {
 		if _, short := err.(needMore); short {
@@ -807,29 +862,29 @@ func unpackFrameHandler(args []Value, _ map[string]Value, _ []Value, r *Registry
 		}
 		return nil, err
 	}
-	return []Value{inst}, nil
+	return []core.Value{inst}, nil
 }
 
 // unpackPrefixFrameHandler decodes a leading frame: {ok: <Binary> rest: <Bytes>} | {need n}.
-func unpackPrefixFrameHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func unpackPrefixFrameHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	inst, rest, err := frameInstance(args[0], firstBytes(args[1]), r, "unpack-prefix")
 	if err != nil {
 		if ne, ok := err.(needMore); ok {
-			out := NewOrderedMap()
-			out.Set("need", NewInteger(int64(ne.n)))
-			return []Value{NewMap(out)}, nil
+			out := core.NewOrderedMap()
+			out.Set("need", core.NewInteger(int64(ne.n)))
+			return []core.Value{core.NewMap(out)}, nil
 		}
 		return nil, err
 	}
-	out := NewOrderedMap()
+	out := core.NewOrderedMap()
 	out.Set("ok", inst)
-	out.Set("rest", newBytes(rest))
-	return []Value{NewMap(out)}, nil
+	out.Set("rest", NewBytes(rest))
+	return []core.Value{core.NewMap(out)}, nil
 }
 
-func firstBytes(v Value) []byte { b, _ := asBytes(v); return b }
+func firstBytes(v core.Value) []byte { b, _ := AsBytes(v); return b }
 
-func frameTypeErr(r *Registry, t Value, word string) error {
+func frameTypeErr(r *core.Registry, t core.Value, word string) error {
 	return r.BoruErrorHint("type_error",
 		fmt.Sprintf("%s: %s is not a BinarySpec (frame) type", word, t.String()),
 		word,
@@ -845,16 +900,16 @@ func (needMore) Error() string { return "unpack-prefix: need more bytes" }
 // name into scope (unpack); otherwise it collects an ordered map (the
 // unpack-prefix {ok} payload) and returns the leftover bytes. A short
 // buffer returns a needMore error.
-func decodeSegs(b []byte, segs []bitSeg, r *Registry, word string, bind bool) (*OrderedMap, []byte, error) {
+func decodeSegs(b []byte, segs []bitSeg, r *core.Registry, word string, bind bool) (*core.OrderedMap, []byte, error) {
 	rd := &bitReader{b: b}
-	out := NewOrderedMap()
+	out := core.NewOrderedMap()
 	// seen records integer fields decoded so far so a size like `bytes(len)`
 	// resolves against this frame's own earlier segments — needed for the
 	// non-binding unpack-prefix where names are not installed into scope.
 	seen := map[string]int64{}
-	emit := func(name string, v Value) {
+	emit := func(name string, v core.Value) {
 		if bind {
-			InstallDef(r, name, v)
+			core.InstallDef(r, name, v)
 		} else {
 			out.Set(name, v)
 		}
@@ -892,7 +947,7 @@ func decodeSegs(b []byte, segs []bitSeg, r *Registry, word string, bind bool) (*
 				continue
 			}
 			seen[seg.name] = int64(v)
-			emit(seg.name, NewInteger(int64(v)))
+			emit(seg.name, core.NewInteger(int64(v)))
 			continue
 		}
 		if !rd.aligned() {
@@ -916,9 +971,9 @@ func decodeSegs(b []byte, segs []bitSeg, r *Registry, word string, bind bool) (*
 				if !utf8.Valid(chunk) {
 					return nil, nil, r.BoruError("bad-encoding", word+": utf8 segment is not valid UTF-8", word)
 				}
-				emit(seg.name, NewString(string(chunk)))
+				emit(seg.name, core.NewString(string(chunk)))
 			} else {
-				emit(seg.name, newBytes(chunk))
+				emit(seg.name, NewBytes(chunk))
 			}
 		case "f32", "f64":
 			if rd.remaining() < seg.width {
@@ -932,7 +987,7 @@ func decodeSegs(b []byte, segs []bitSeg, r *Registry, word string, bind bool) (*
 			} else {
 				f = math.Float64frombits(getUint(raw, seg.little))
 			}
-			emit(seg.name, NewFloat(f))
+			emit(seg.name, core.NewFloat(f))
 		default: // fixed ints
 			if rd.remaining() < seg.width {
 				return nil, nil, shortErr2(word, bind, seg.width-rd.remaining())
@@ -959,7 +1014,7 @@ func decodeSegs(b []byte, segs []bitSeg, r *Registry, word string, bind bool) (*
 				continue
 			}
 			seen[seg.name] = n
-			emit(seg.name, NewInteger(n))
+			emit(seg.name, core.NewInteger(n))
 		}
 	}
 	if !rd.aligned() {

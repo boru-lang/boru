@@ -2,18 +2,15 @@ package native
 
 import pure "github.com/boru-lang/boru/pure/go"
 
-// The pure words' names this package uses (pure/go). The arithmetic words
-// are pure's set (pure.InstallArithmetic, among langSets); what stays here
-// reaches the Bytes type, the numeric builders boru:math-util's words are
-// made with, and the cap on a built string through these names.
+// The pure words' names this package uses (pure/go). The arithmetic and
+// bytes words are pure's sets (pure.InstallArithmetic, pure.InstallBytes,
+// among langSets); what stays here reaches the Bytes type, the numeric
+// builders boru:math-util's words are made with, and the cap on a built
+// string through these names.
 
-// Scalar/Bytes is pure's (type, Behavior and bridge); the bytes words and
-// the binary-frame machinery stay here.
-var (
-	TBytes   = pure.TBytes
-	newBytes = pure.NewBytes
-	asBytes  = pure.AsBytes
-)
+// TBytes is Scalar/Bytes, which is pure's (type, Behavior and bridge), as
+// are the bytes words and the binary frames.
+var TBytes = pure.TBytes
 
 // NewBytesValue wraps an OWNED []byte as a Bytes value without copying
 // (pure.NewBytes: the caller must never retain or mutate the slice).
@@ -24,8 +21,6 @@ func NewBytesValue(b []byte) Value { return pure.NewBytes(b) }
 // AsBytesValue unwraps a Bytes value's backing slice (shared, not copied):
 // ok=false when v is not a concrete Bytes. Exported for boru:net.
 func AsBytesValue(v Value) ([]byte, bool) { return pure.AsBytes(v) }
-
-type bytesBehavior = pure.BytesBehavior
 
 // The builders of boru:math-util's unary numeric words (lang/go/modules).
 var (
