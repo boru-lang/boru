@@ -76,6 +76,11 @@ is a small calculator, REPL included, built on core and the parser alone.
   ends the run with `Registry.RunCancelled`; one whose wait cannot be
   given a context, a read on a socket, has it interrupted with
   `Registry.OnRunEnd`.
+- **Quiet unless told.** The kernel reads nothing from the environment
+  and writes nothing to the process's streams. A registry's `Output` and
+  `ErrOutput` discard what a program writes, and its `Input` is empty,
+  until the host passes streams of its own; the kernel's warnings (a
+  run's tape nearing its ceiling) go to the `Warn` hook, or nowhere.
 - **Go data in and out.** `FromNative` and `ToNative` carry Go data into a
   program and its results back; a Go map's keys come in sorted order, so
   the same data gives the same value every time.

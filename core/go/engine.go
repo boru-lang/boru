@@ -3,28 +3,10 @@ package core
 import (
 	"context"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 	"sync"
 )
-
-// strictForwardBarrier is the forward-collection rule and the language
-// DEFAULT: every bare function word beginning its own dispatch is a
-// forward-collection barrier — uniformly, regardless of arity. It is a
-// fundamental design property, not a mode. When the nearest parked forward
-// cannot commit with the args it already holds (commitBarrierForward's
-// exact-arity probe fails), the stranded word raises a signature error
-// rather than letting the fn word's result arrive into the open slot — so
-// `print add 1 2` is an error and `print (add 1 2)` is the spelling.
-// `context eq context` strands the same way (a nullary is still a function
-// dispatch): group it as `(context) eq (context)`. The SOLE exemption is
-// structural, not arity-based: a dot-access chain (`m.a`, `MathUtil.now`)
-// is implicitly-parenthesized navigation, so its `dot` dispatch is grouped
-// and the outer word sees one value. BORU_NO_STRICT_BARRIER=1 restores the
-// legacy wait-through behaviour (transitional; slated for removal). See
-// design/STRICT-FORWARD-BARRIER.0.md.
-var strictForwardBarrier = os.Getenv("BORU_NO_STRICT_BARRIER") == ""
 
 // StackHeadroom is the extra capacity allocated beyond current need,
 // so that most insert/splice operations avoid heap allocation.
@@ -1164,12 +1146,12 @@ func (e *Engine) tapeExhaustedError() *BoruError {
 		"raise the tape size via options (initial size / grow count / growth factor) for a legitimately large program; otherwise check for a loop or recursion that never terminates")
 }
 
-// tapeWarn forwards a tape capacity warning to the registry's error
-// writer. Wired as the Tape's warn sink so 90/95/99% crossings surface
-// without the tape importing io.
+// tapeWarn passes a tape capacity warning to the registry's Warn hook, and
+// drops it when the registry has none. Wired as the Tape's warn sink so the
+// 90/95/99% crossings surface without the tape knowing the registry.
 func (e *Engine) tapeWarn(msg string) {
-	if e.Registry != nil && e.Registry.ErrOutput != nil {
-		fmt.Fprintf(e.Registry.ErrOutput, "boru: warning: %s\n", msg)
+	if e.Registry != nil && e.Registry.Warn != nil {
+		e.Registry.Warn(e.Registry, msg)
 	}
 }
 
@@ -2617,10 +2599,8 @@ func (e *Engine) stepWordUsurp(val Value, w WordInfo) error {
 	if committed, err := e.commitBarrierForward(); err != nil || committed {
 		return err
 	}
-	if strictForwardBarrier {
-		if serr := e.strandedForwardError(w.Name); serr != nil {
-			return serr
-		}
+	if serr := e.strandedForwardError(w.Name); serr != nil {
+		return serr
 	}
 	e.Tape.Set(e.Pointer, v)
 	// Dispatch the unquoted wrapper now: stepLiteral routes it through
@@ -7421,14 +7401,25 @@ func (e *Engine) commitBarrierForward() (bool, error) {
 // its own dispatch raises: commit the nearest parked forward that can
 // already fire (committed — the caller returns, and the loop re-steps the
 // word), or, under the strict rule, strand one that cannot.
+//
+// The strict rule is the language's, not a mode: every bare function word
+// beginning its own dispatch is a forward-collection barrier — uniformly,
+// regardless of arity. When the nearest parked forward cannot commit with
+// the args it already holds (commitBarrierForward's exact-arity probe
+// fails), the stranded word raises a signature error rather than letting
+// the fn word's result arrive into the open slot — so `print add 1 2` is an
+// error and `print (add 1 2)` is the spelling. `context eq context` strands
+// the same way (a nullary is still a function dispatch): group it as
+// `(context) eq (context)`. The SOLE exemption is structural, not
+// arity-based: a dot-access chain (`m.a`, `MathUtil.now`) is
+// implicitly-parenthesized navigation, so its `dot` dispatch is grouped and
+// the outer word sees one value. See design/STRICT-FORWARD-BARRIER.0.md.
 func (e *Engine) wordBarrier(name string) (committed bool, err error) {
 	if committed, err = e.commitBarrierForward(); err != nil || committed {
 		return committed, err
 	}
-	if strictForwardBarrier {
-		if serr := e.strandedForwardError(name); serr != nil {
-			return false, serr
-		}
+	if serr := e.strandedForwardError(name); serr != nil {
+		return false, serr
 	}
 	return false, nil
 }
@@ -7448,7 +7439,7 @@ func (e *Engine) fnCarrierBarrier(cv Value, name string) (stop bool, err error) 
 }
 
 // strandedForwardError implements the strict-barrier rule's failure
-// case (PROTOTYPE, see strictForwardBarrier): called from stepWord
+// case (see wordBarrier): called from stepWord
 // after commitBarrierForward has declined, it reports the nearest
 // pending forward in the current paren scope as STRANDED — the
 // boundary word will never feed it under the strict rule, and no

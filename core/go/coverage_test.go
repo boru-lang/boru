@@ -2,6 +2,7 @@ package core
 
 import (
 	"sort"
+	"strings"
 	"testing"
 )
 
@@ -142,6 +143,42 @@ func TestCoverageHookInherited(t *testing.T) {
 	child.RegisterCoverSource("child-mod", "def x 1")
 	if src, ok := parent.CoverSource("child-mod"); !ok || src != "def x 1" {
 		t.Fatalf("inherited source registry: got (%q,%v), want (\"def x 1\",true)", src, ok)
+	}
+}
+
+// The warning hook rides along: a warning from a run on the child reaches the
+// hook the host set on the parent, told which registry the run was on; a
+// parent with no hook leaves the child with none, so its warnings drop.
+func TestWarnHookInherited(t *testing.T) {
+	parent, child := covReg(t), covReg(t)
+	var got []string
+	parent.Warn = func(r *Registry, msg string) {
+		if r != child {
+			t.Errorf("the hook was told another registry than the child's: %p", r)
+		}
+		got = append(got, msg)
+	}
+
+	child.InheritObserveHooks(parent)
+	registerFive(child)
+	child.TapeConfig = TapeConfig{InitialSize: 8, MaxGrows: 1, GrowthFactor: 2}
+	if _, err := New(child).Run([]Value{NewWord("cfive"), NewWord("cfive")}); err != nil {
+		t.Fatalf("run on the child: %v", err)
+	}
+	if len(got) != 3 {
+		t.Fatalf("the parent's hook heard %d warnings, want 3: %q", len(got), got)
+	}
+	for _, msg := range got {
+		if !strings.HasPrefix(msg, "tape at ") {
+			t.Fatalf("warning %q: want a tape warning", msg)
+		}
+	}
+
+	quiet := covReg(t)
+	quiet.Warn = func(*Registry, string) { t.Fatalf("a stale hook survived the inheritance") }
+	quiet.InheritObserveHooks(covReg(t))
+	if quiet.Warn != nil {
+		t.Fatalf("a parent with no warning hook left the child with one")
 	}
 }
 

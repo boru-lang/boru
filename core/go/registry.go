@@ -3,7 +3,6 @@ package core
 import (
 	"fmt"
 	"io"
-	"os"
 	"sort"
 	"strconv"
 	"sync"
@@ -63,10 +62,26 @@ type Registry struct {
 	// Ideals holds the type-kind descriptors — the registered,
 	// dynamically controllable constructors `type` dispatches through.
 	// See ideal.go and design/IDEAL.10.md.
-	Ideals    *IdealRegistry
-	Output    io.Writer // output writer for print/printstr and stdout
-	ErrOutput io.Writer // error output writer for stderr
-	Input     io.Reader // input reader for stdin
+	Ideals *IdealRegistry
+	// The program's streams: Output is what print and the other output
+	// words write, ErrOutput where diagnostics go, and Input what the input
+	// words read. NewRegistry leaves all three quiet — both writers
+	// io.Discard, and an Input already at its end — so a registry a host
+	// builds writes nothing to the process's streams, and reads nothing
+	// from them, unless the host passes them in. The language layer passes
+	// os.Stdout, os.Stderr and os.Stdin.
+	Output    io.Writer
+	ErrOutput io.Writer
+	Input     io.Reader
+	// Warn receives the kernel's warnings — a run's tape nearing its
+	// ceiling, at 90, 95 and 99 percent of it — with the registry of the
+	// run that warned. It is called in the middle of the run, so it must
+	// not run a program on that registry. Nil, the default, drops them;
+	// the language layer writes each to r.ErrOutput as
+	// "boru: warning: <msg>". A fork shares its parent's, and so does a
+	// sub-registry given InheritObserveHooks. A fork may run on a goroutine
+	// of its own, so the hook must be safe to call from several at once.
+	Warn func(r *Registry, msg string)
 	// coverHook is the arm-able boru-source line-coverage seam (coverage.go),
 	// powering boru:test's coverage feature. Pointer-shared into forks and
 	// inherited by module sub-registries via InheritObserveHooks; inert (one
@@ -694,9 +709,9 @@ func NewRegistry() (*Registry, error) {
 		Capabilities: NewCapabilityRegistry(),
 		Ideals:       NewIdealRegistry(),
 		Modules:      NewModuleRegistry(),
-		Output:       os.Stdout,
-		ErrOutput:    os.Stderr,
-		Input:        os.Stdin,
+		Output:       io.Discard,
+		ErrOutput:    io.Discard,
+		Input:        noInput{},
 		coverHook:    &coverHook{},
 		coverSources: &coverSources{},
 		SDKCache:     make(map[string]any),
@@ -725,6 +740,13 @@ func NewRegistry() (*Registry, error) {
 	registerKernelIdeals(r)
 	return r, nil
 }
+
+// noInput is the Input a registry starts with: a reader already at its
+// end, so the input words read nothing (io.EOF) until the host passes a
+// reader in. It holds no state, so every registry may share it.
+type noInput struct{}
+
+func (noInput) Read([]byte) (int, error) { return 0, io.EOF }
 
 // regIDCounter mints the monotonic per-registry scope ids assigned in
 // NewRegistry. Process-global and atomic so id minting is race-free even

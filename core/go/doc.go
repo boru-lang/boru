@@ -26,6 +26,12 @@
 // github.com/boru-lang/boru/lang/go, everything else. The package example
 // is the whole path.
 //
+// A registry from [NewRegistry] is quiet. The kernel reads nothing from the
+// environment; a program's streams are the registry's Output, ErrOutput and
+// Input, which discard what is written and read nothing until the host
+// passes its own; and the kernel's warnings — a run's tape nearing its
+// ceiling — go to the hook a host sets in [Registry].Warn, or nowhere.
+//
 // # Sets of words
 //
 // A library of words installs itself as named sets ([Registry.Install]),

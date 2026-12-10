@@ -208,8 +208,8 @@ closed by it. **Do not** build a generalized non-terminal re-dispatch.
   word may raise at a *different word* than the interpreter's strand error → a
   **divergent error row** (census is byte-identical). Holds for the concrete-`List`
   slot (both blame the List mismatch); verify per shape.
-- **`strictForwardBarrier`** interaction: widening changes whether the "function word
-  barrier" (`engine.go` ~6071, see `FORWARD-COLLECTION-TRAPS.0.md`) fires. Audit
+- **Strict forward barrier** interaction: widening changes whether the "function word
+  barrier" (`engine.go` `wordBarrier`, see `FORWARD-COLLECTION-TRAPS.0.md`) fires. Audit
   barrier test rows with `Any` receivers.
 
 ## Validation surface (every phase must pass)
