@@ -1296,8 +1296,8 @@ the def: a module body answers the same wherever it is imported.
 
 **Divergence:** ownership is a string compare of owner tokens
 (`sigHasOwnedAnchor`), and a source module's token is `"module#"` plus
-`parent.Modules.NextID()` (`runModuleBodyCover`,
-lang/go/native/native_module_module.go): a counter of the IMPORTING
+`parent.Modules.NextID()` (`RunModuleBodyCover`,
+pure/go/module.go): a counter of the IMPORTING
 registry (`ModuleRegistry.seq`, core/go/modules.go), which starts at zero
 in every module body's own sub-registry. The Nth module a registry imports
 and the Nth module that module's body imports both carry `module#mod_N`,

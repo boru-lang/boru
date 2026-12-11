@@ -10,10 +10,12 @@ import (
 	parser "github.com/boru-lang/boru/parser/go"
 )
 
-// Coverage tests for native_misc.go: help/describe, referent, the inline
-// module import forms, file/data/bare imports, the export no-op, await
+// Coverage tests for native_misc.go: help/describe, referent, imports
+// through lang's file loader (file, data and bare-module imports, in a run
+// and in check mode, and native imports through the resolver), await
 // options parsing, the stack-first read form, and the Timeout/Interval
 // format behaviors. Positive and negative shapes are paired throughout.
+// The module words' own tests are pure's (pure/go/module_test.go).
 
 // runMiscCovWith parses and runs src on a pre-configured registry, returning
 // the canonical stack render, whatever was printed to r.Output, and any error.
@@ -159,144 +161,6 @@ func TestMiscCovReferentTypeLiteral(t *testing.T) {
 	}
 }
 
-// ---- module / inline import forms --------------------------------------------
-
-func TestMiscCovModuleValue(t *testing.T) {
-	got, _, err := runMiscCov(t, `def m (module [export "A" {x:1}]) typeof m`)
-	if err != nil {
-		t.Fatalf("module: %v", err)
-	}
-	if got != "Module" {
-		t.Errorf("typeof module = %q, want Module", got)
-	}
-}
-
-func TestMiscCovImportInline(t *testing.T) {
-	got, _, err := runMiscCov(t, `import module [export "Foo" {a:1}] Foo.a`)
-	if err != nil || got != "1" {
-		t.Fatalf("inline import = %q, %v; want 1", got, err)
-	}
-
-	// Renamed inline import (list + module + body): binds the new name only.
-	got, _, err = runMiscCov(t, `import [Foo Bar] module [export "Foo" {a:1}] Bar.a`)
-	if err != nil || got != "1" {
-		t.Fatalf("inline rename import = %q, %v; want 1", got, err)
-	}
-	_, _, err = runMiscCov(t, `import [Foo Bar] module [export "Foo" {a:1}] Foo.a`)
-	if err == nil || !strings.Contains(err.Error(), "undefined_word") {
-		t.Errorf("renamed import must unbind the original: %v", err)
-	}
-
-	// Pair-list form renames several exports at once.
-	got, _, err = runMiscCov(t,
-		`import [[A X] [B Y]] module [export "A" {a:1} export "B" {b:2}] X.a add Y.b`)
-	if err != nil || got != "3" {
-		t.Fatalf("pair-list rename = %q, %v; want 3", got, err)
-	}
-
-	// Single-rename form: atom + module + body.
-	got, _, err = runMiscCov(t, `import Bar/q module [export "Foo" {a:1}] Bar.a`)
-	if err != nil || got != "1" {
-		t.Fatalf("single-rename inline import = %q, %v; want 1", got, err)
-	}
-}
-
-func TestMiscCovImportInlineErrors(t *testing.T) {
-	cases := []struct{ src, frag string }{
-		// The inline form only accepts the literal word `module`.
-		{`import bogus [export "A" {x:1}]`, "unknown inline form"},
-		{`import [A B] bogus [export "A" {x:1}]`, "unknown inline form"},
-		{`import Bar/q bogus [export "A" {x:1}]`, "unknown inline form"},
-		// A rename must name an actual export.
-		{`import [Nope Bar] module [export "Foo" {a:1}]`, "not found in module"},
-		// Single rename needs exactly one export.
-		{`import Bar/q module [export "A" {x:1} export "B" {y:2}]`, "exactly one export"},
-		{`import Bar/q module [def x 1]`, "no exports"},
-	}
-	for _, tc := range cases {
-		_, _, err := runMiscCov(t, tc.src)
-		if err == nil || !strings.Contains(err.Error(), tc.frag) {
-			t.Errorf("%s: err = %v, want fragment %q", tc.src, err, tc.frag)
-		}
-	}
-}
-
-// Type literals in the module/import slots must error, never panic.
-func TestMiscCovModuleImportTypeLiteralNoPanic(t *testing.T) {
-	srcs := []string{
-		`module List`,
-		`import List module [export "A" {x:1}]`,
-		`import module List`,
-		`import [A B] module List`,
-		`import Bar/q module List`,
-	}
-	for _, src := range srcs {
-		t.Run(src, func(t *testing.T) {
-			defer func() {
-				if rec := recover(); rec != nil {
-					t.Fatalf("panic on %q: %v", src, rec)
-				}
-			}()
-			r, err := DefaultRegistry()
-			if err != nil {
-				t.Fatal(err)
-			}
-			toks, err := parser.Parse(src)
-			if err != nil {
-				t.Fatalf("parse: %v", err)
-			}
-			_, _ = NewTop(r).Run(toks)
-		})
-	}
-}
-
-// ---- export (top-level no-op) -------------------------------------------------
-
-func TestMiscCovExportNoopTopLevel(t *testing.T) {
-	got, _, err := runMiscCov(t, `export "X" {a:1}`)
-	if err != nil {
-		t.Fatalf("top-level export must be a no-op, got %v", err)
-	}
-	if got != "" {
-		t.Errorf("top-level export must produce no value, got %q", got)
-	}
-}
-
-// In check mode the no-op records exported names as uses.
-func TestMiscCovExportNoopCheckModeRecordsUses(t *testing.T) {
-	r, err := DefaultRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
-	// A real fn value (FnDefInfo payload) for the reference-export branch.
-	toks, err := parser.Parse(`def fcov fn [[x:Integer] [Integer] [x]] fcov/v`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	out, err := NewTop(r).Run(toks)
-	if err != nil || len(out) != 1 {
-		t.Fatalf("fn setup failed: %v %v", out, err)
-	}
-	fnVal := out[0]
-
-	done := r.Check.Begin()
-	defer done()
-
-	om := NewOrderedMap()
-	om.Set("f", fnVal)
-	om.Set("w", NewWord("some-word"))
-	om.Set("a", NewAtom("some-atom"))
-	om.Set("s", NewString("some-name"))
-	if _, herr := exportNoopHandler([]Value{NewString("M"), NewMap(om)}, nil, nil, r); herr != nil {
-		t.Fatalf("exportNoopHandler: %v", herr)
-	}
-
-	// A non-concrete export map is quietly ignored.
-	if _, herr := exportNoopHandler([]Value{NewString("M"), NewTypeLiteral(TMap)}, nil, nil, r); herr != nil {
-		t.Fatalf("exportNoopHandler(type literal): %v", herr)
-	}
-}
-
 // ---- file / data / bare / native imports ---------------------------------------
 
 // miscCovImportReg builds a registry with an in-memory FS holding a module
@@ -384,53 +248,40 @@ func TestMiscCovImportBareModule(t *testing.T) {
 	}
 }
 
-// Check mode degrades imports to opaque carriers instead of hard errors.
+// Check mode degrades an import lang's loader cannot load to an opaque
+// carrier instead of a hard error, binds a loadable file's exports, and
+// skips a data file.
 func TestMiscCovImportCheckMode(t *testing.T) {
 	r, _ := miscCovImportReg(t)
-	done := r.Check.Begin()
-	defer done()
-
-	// A stripped (empty) path yields a Module carrier.
-	out, err := importFileHandler([]Value{NewString("")}, nil, nil, r)
-	if err != nil || len(out) != 1 || !out[0].Parent().Equal(TModuleInst) {
-		t.Fatalf("check import of stripped path = %v, %v; want one Module carrier", out, err)
-	}
-	if _, err := importFileRenameHandler([]Value{NewList(nil), NewString("")}, nil, nil, r); err != nil {
-		t.Fatalf("check rename import of stripped path: %v", err)
-	}
 
 	// A loadable file binds its exports for cross-module resolution.
-	out, err = importFileHandler([]Value{NewString("./mod.boru")}, nil, nil, r)
-	if err != nil || out != nil {
-		t.Fatalf("check import of real file = %v, %v; want nil, nil", out, err)
+	out, err := seam5Check(r, `import "./mod.boru"`)
+	if err != nil || len(out) != 0 {
+		t.Fatalf("check import of real file = %v, %v; want nothing", out, err)
 	}
 	if !r.Defs.Has("FM") {
 		t.Error("check-mode import must bind the export namespace")
 	}
 
 	// A data file is skipped (no exports to bind).
-	if out, err = importFileHandler([]Value{NewString("./d.json")}, nil, nil, r); err != nil || out != nil {
-		t.Fatalf("check import of data file = %v, %v; want nil, nil", out, err)
+	if out, err = seam5Check(r, `import "./d.json"`); err != nil || len(out) != 0 {
+		t.Fatalf("check import of data file = %v, %v; want nothing", out, err)
 	}
 
+	carrier := func(src string) {
+		t.Helper()
+		out, err := seam5Check(r, src)
+		if err != nil || len(out) != 1 || !out[0].Parent().Equal(TModuleInst) {
+			t.Fatalf("check %s = %v, %v; want one Module carrier", src, out, err)
+		}
+	}
 	// A missing file degrades to a carrier rather than erroring.
-	out, err = importFileHandler([]Value{NewString("./no-such.boru")}, nil, nil, r)
-	if err != nil || len(out) != 1 || !out[0].Parent().Equal(TModuleInst) {
-		t.Fatalf("check import of missing file = %v, %v; want carrier", out, err)
-	}
-
+	carrier(`import "./no-such.boru"`)
 	// So does an unresolvable bare module.
-	out, err = importFileHandler([]Value{NewString("zz-no-such-module-zz")}, nil, nil, r)
-	if err != nil || len(out) != 1 || !out[0].Parent().Equal(TModuleInst) {
-		t.Fatalf("check import of missing bare module = %v, %v; want carrier", out, err)
-	}
-
-	// A native module reference with no resolver installed (the bare native
-	// package has none — lang wires it) degrades to a carrier too.
-	out, err = importFileHandler([]Value{NewString("boru:math-util")}, nil, nil, r)
-	if err != nil || len(out) != 1 || !out[0].Parent().Equal(TModuleInst) {
-		t.Fatalf("check import of native module = %v, %v; want carrier", out, err)
-	}
+	carrier(`import "zz-no-such-module-zz"`)
+	// And a native module reference with no resolver installed (the bare
+	// native package has none — lang wires it).
+	carrier(`import "boru:math-util"`)
 }
 
 // A native "boru:" import routes through the registry's module resolver; the
@@ -474,9 +325,9 @@ func TestMiscCovImportNativeModule(t *testing.T) {
 		t.Errorf("resolver-less native import err = %v, want 'resolver not configured'", rerr)
 	}
 	// An empty native module name is rejected before resolution.
-	if _, herr := importFileHandler([]Value{NewString("boru:")}, nil, nil, r2); herr == nil ||
-		!strings.Contains(herr.Error(), "empty native module name") {
-		t.Errorf("empty native name err = %v, want 'empty native module name'", herr)
+	_, _, rerr = runMiscCovWith(t, r2, `import "boru:"`)
+	if rerr == nil || !strings.Contains(rerr.Error(), "empty native module name") {
+		t.Errorf("empty native name err = %v, want 'empty native module name'", rerr)
 	}
 }
 
@@ -722,69 +573,6 @@ func TestMiscCovReferentQuoteSnapshot(t *testing.T) {
 	}
 	if got != "5" {
 		t.Errorf("referent (quote xv) = %q, want 5", got)
-	}
-}
-
-// A module body that fails to run surfaces the body error.
-func TestMiscCovModuleBodyError(t *testing.T) {
-	_, _, err := runMiscCov(t, `module [zz-undefined-word-xyz]`)
-	if err == nil || !strings.Contains(err.Error(), "module:") {
-		t.Errorf("module body error = %v, want 'module:' prefix", err)
-	}
-	_, _, err = runMiscCov(t, `import module [zz-undefined-word-xyz]`)
-	if err == nil || !strings.Contains(err.Error(), "import module:") {
-		t.Errorf("inline import body error = %v, want 'import module:' prefix", err)
-	}
-	_, _, err = runMiscCov(t, `import [A B] module [zz-undefined-word-xyz]`)
-	if err == nil || !strings.Contains(err.Error(), "import module:") {
-		t.Errorf("inline rename body error = %v, want 'import module:' prefix", err)
-	}
-	_, _, err = runMiscCov(t, `import N/q module [zz-undefined-word-xyz]`)
-	if err == nil || !strings.Contains(err.Error(), "import module:") {
-		t.Errorf("inline single-rename body error = %v, want 'import module:' prefix", err)
-	}
-}
-
-// Type-literal argument guards, called directly (the dispatcher would not
-// route a bare List literal into these sigs).
-func TestMiscCovHandlerTypeLiteralGuards(t *testing.T) {
-	r, err := DefaultRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
-	litL := NewTypeLiteral(TList)
-	modAtom := NewAtom("module")
-	emptyList := NewList([]Value{})
-
-	if _, herr := moduleHandler([]Value{litL}, nil, nil, r); herr == nil ||
-		!strings.Contains(herr.Error(), "concrete list") {
-		t.Errorf("moduleHandler(literal) err = %v", herr)
-	}
-
-	om := NewOrderedMap()
-	om.Set("x", NewInteger(1))
-	desc := ModuleDesc{ID: "m1", Kind: "inline", Exports: map[string]*OrderedMap{"A": om}}
-	mod := NewModuleInstance(desc)
-	if _, herr := importRenameHandler([]Value{litL, mod}, nil, nil, r); herr == nil ||
-		!strings.Contains(herr.Error(), "concrete list") {
-		t.Errorf("importRenameHandler(literal list) err = %v", herr)
-	}
-
-	if _, herr := importInlineHandler([]Value{modAtom, litL}, nil, nil, r); herr == nil ||
-		!strings.Contains(herr.Error(), "concrete list") {
-		t.Errorf("importInlineHandler(literal body) err = %v", herr)
-	}
-	if _, herr := importInlineRenameHandler([]Value{litL, modAtom, emptyList}, nil, nil, r); herr == nil ||
-		!strings.Contains(herr.Error(), "concrete list") {
-		t.Errorf("importInlineRenameHandler(literal rename) err = %v", herr)
-	}
-	if _, herr := importInlineRenameHandler([]Value{emptyList, modAtom, litL}, nil, nil, r); herr == nil ||
-		!strings.Contains(herr.Error(), "concrete list") {
-		t.Errorf("importInlineRenameHandler(literal body) err = %v", herr)
-	}
-	if _, herr := importInlineSingleRenameHandler([]Value{NewAtom("N"), modAtom, litL}, nil, nil, r); herr == nil ||
-		!strings.Contains(herr.Error(), "concrete list") {
-		t.Errorf("importInlineSingleRenameHandler(literal body) err = %v", herr)
 	}
 }
 

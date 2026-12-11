@@ -21,8 +21,13 @@ var jsonMarshal = json.Marshal
 // newSubRegistry seams DefaultRegistry for the init-error arms of the
 // internal sub-registry constructions (buildLoggerInstance in
 // log_logger.go, buildMeterInstance in log_metrics.go, span state in
-// log_span.go, RunModuleBody in native_module_module.go).
-var newSubRegistry = DefaultRegistry
+// log_span.go, newModuleBody in native_module_module.go). It is assigned
+// in init, not by its declaration: Register gives every registry
+// newModuleBody, which calls it, so a declaration naming DefaultRegistry
+// would make an initialisation cycle.
+var newSubRegistry func(providers ...func(*Registry)) (*Registry, error)
+
+func init() { newSubRegistry = DefaultRegistry }
 
 // structConvert seams anyToValue for the convert-back failure arms of the
 // voxgig-struct word handlers (filter / flatten / getpath / inject / merge /

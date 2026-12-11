@@ -3244,7 +3244,7 @@ func TestModuleBasic(t *testing.T) {
 	if !result[0].Parent().Equal(TModuleInst) {
 		t.Fatalf("module: result is not a module, got %s", result[0].Parent())
 	}
-	desc, _ := asModuleDesc(result[0])
+	desc, _ := AsModuleDesc(result[0])
 	fooExport, ok := desc.Exports["Foo"]
 	if !ok {
 		t.Fatal("module: export 'Foo' not found")
@@ -3443,7 +3443,7 @@ func TestModuleFreshRegistry(t *testing.T) {
 	if len(result) != 1 || !result[0].Parent().Equal(TModuleInst) {
 		t.Fatal("expected module")
 	}
-	desc, _ := asModuleDesc(result[0])
+	desc, _ := AsModuleDesc(result[0])
 	mExport, ok := desc.Exports["M"]
 	if !ok {
 		t.Fatal("module: export 'M' not found")

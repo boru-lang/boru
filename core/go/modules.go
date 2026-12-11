@@ -13,6 +13,8 @@ import (
 //     created for a fresh module),
 //   - the native-module resolver (the bridge from `boru:<name>` to a
 //     ModuleDesc),
+//   - the host's constructor of the registry a module body runs on, and its
+//     loader of the modules a file holds,
 //   - the compile hooks a module's import gives its mini-language kinds
 //     (Registry.SetMiniCompileHook, mini.go).
 //
@@ -41,6 +43,20 @@ type ModuleRegistry struct {
 	// it just calls this and uses the result.
 	Resolver func(name string, r *Registry) (ModuleDesc, error)
 
+	// NewBody makes the registry a module body runs on — `module […]`,
+	// `import module […]` and a file's module: a registry of its own, with
+	// the words a program has, which the host builds as it builds the
+	// program's. The module words give it the importer's streams, type
+	// counter and module configuration before the body runs. Without it, a
+	// module body is refused.
+	NewBody func(parent *Registry) (*Registry, error)
+
+	// Loader is how `import` reaches a module that a reference other than
+	// `boru:<name>` names: a file, a data file, or a bare name the host
+	// resolves to a file. Finding and reading a file is an effect, so it is
+	// the host's; without a loader, such an import is refused.
+	Loader ModuleLoader
+
 	// miniHooks are the mini-language kinds' compile hooks, by kind, under
 	// miniMu: a fork shares this ModuleRegistry, so a hook an import sets
 	// on one goroutine may be read on another.
@@ -53,21 +69,44 @@ func NewModuleRegistry() *ModuleRegistry {
 	return &ModuleRegistry{Loaded: make(map[string]ModuleDesc)}
 }
 
+// ModuleLoader is the host's half of `import "<reference>"` for a
+// reference that does not name a native module (`boru:<name>`). The module
+// words decide what the import does; the loader answers what a reference
+// names, and reads it.
+type ModuleLoader interface {
+	// IsPath reports whether ref is written as a path ("./lib.boru",
+	// "/abs/lib.boru"), which import loads as it is, rather than as a bare
+	// module name ("lib"), which Resolve finds.
+	IsPath(ref string) bool
+	// IsData reports whether the file ref names holds data (JSON, CSV, …),
+	// which import reads as a value, rather than a module, which it runs.
+	IsData(r *Registry, ref string) bool
+	// Resolve answers the path of the file the bare module name names.
+	Resolve(r *Registry, name string) (string, error)
+	// Load runs the module in the file at path, on a registry of its own,
+	// and answers its exports.
+	Load(r *Registry, path string) (ModuleDesc, error)
+	// Read answers the values the data file at path holds.
+	Read(r *Registry, path string) ([]Value, error)
+}
+
 // InheritConfig copies the module CONFIG — the host-installed callbacks
-// (InitFunc and Resolver) — from parent into m as a single unit, leaving
-// m's own per-registry runtime state (the loaded set and the ID sequence)
-// untouched. Module-body spin-up sites MUST call this instead of copying
-// the callback fields one at a time: the field-by-field copying is exactly
-// how the Resolver came to be silently dropped, which broke
-// `import "boru:math-util"` from file-imported modules (native-module imports
-// only worked from the top-level script). A new config field added here is
-// then inherited at every spin-up site by default.
+// (InitFunc, Resolver, NewBody and Loader) — from parent into m as a single
+// unit, leaving m's own per-registry runtime state (the loaded set and the
+// ID sequence) untouched. Module-body spin-up sites MUST call this instead
+// of copying the callback fields one at a time: the field-by-field copying
+// is exactly how the Resolver came to be silently dropped, which broke
+// `import "boru:math-util"` from file-imported modules (native-module
+// imports only worked from the top-level script). A new config field added
+// here is then inherited at every spin-up site by default.
 func (m *ModuleRegistry) InheritConfig(parent *ModuleRegistry) {
 	if m == nil || parent == nil {
 		return
 	}
 	m.InitFunc = parent.InitFunc
 	m.Resolver = parent.Resolver
+	m.NewBody = parent.NewBody
+	m.Loader = parent.Loader
 }
 
 // IsLoaded reports whether the named native module has already been

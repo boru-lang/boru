@@ -79,7 +79,7 @@ type CheckState struct {
 	// its export names and map keys are concrete string literals that
 	// carrier-stripping destroys — which is why `Mode` is deliberately not
 	// propagated into a module sub-registry (see the note in
-	// native_module_module.go::runModuleBodyCover). The consequence was
+	// pure/go/module.go::RunModuleBodyCover). The consequence was
 	// that `boru check`, documented as "type-check without running", ran
 	// every imported module body's effects with full ambient authority.
 	//

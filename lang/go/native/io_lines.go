@@ -49,7 +49,7 @@ import (
 // The slot is named in ModuleInheritedCaps (modules/io.go) so a module body
 // shares the importer's reader rather than opening a second one. That only
 // works because the holder is installed EAGERLY at registry construction
-// (setup.go): RunModuleBody snapshots the inherited slots at IMPORT time, so
+// (setup.go): newModuleBody snapshots the inherited slots at IMPORT time, so
 // a lazily-created holder would not be there to copy and the module would
 // open its own buffer over the importer's reader.
 //

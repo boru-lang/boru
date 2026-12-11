@@ -948,8 +948,9 @@ identity, and process-wide-only scope.
 ## Known gap: child module registries do not inherit the policy
 
 **Status update (2026-09-26): CLOSED by NUR079.** A module body now runs
-under the importer's policy (`runModuleBodyCover` installs
-`HostPolicy(parent)` on the child — half (i), 2026-08-18), and a FILE
+under the importer's policy (lang's `newModuleBody`, which builds the
+registry the body runs on, installs `HostPolicy(parent)` on the child —
+half (i), 2026-08-18), and a FILE
 module import passes the same three checks a native one does, keyed on
 the import's ref with `kind: "file"` (half (ii)): the restrictive built-ins
 admit file modules as a class, a profile can refuse one or all of them,

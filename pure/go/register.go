@@ -16,9 +16,9 @@ func Register(r *core.Registry) error {
 	for _, install := range []func(*core.Registry) error{
 		InstallAccessor, InstallArithmetic, InstallArray, InstallBoolean,
 		InstallBytes, InstallComparison, InstallError, InstallFlex,
-		InstallInspect, InstallList, InstallMake, InstallMap, InstallQuote,
-		InstallSort, InstallStorage, InstallTypes, InstallUnify,
-		InstallUnpack, InstallValof, InstallWalk, InstallXml,
+		InstallInspect, InstallList, InstallMake, InstallMap, InstallModule,
+		InstallQuote, InstallSort, InstallStorage, InstallTypes,
+		InstallUnify, InstallUnpack, InstallValof, InstallWalk, InstallXml,
 	} {
 		if err := install(r); err != nil {
 			return err
@@ -180,6 +180,23 @@ func InstallMake(r *core.Registry) error {
 // for-each, fold and scan are the array set's.
 func InstallMap(r *core.Registry) error {
 	return installNatives(r, "pure/map", mapNatives)
+}
+
+// InstallModule installs the module words: module, which runs a body of
+// code as a module, on a registry of its own, and answers the module;
+// export, which in a module body publishes a namespace of the body's names,
+// and outside one does nothing, so a file runs alone too; and import,
+// which binds a module's namespaces in the importer — a module value's, an
+// inline body's, a native module's (`import "boru:…"`, through the
+// resolver the host installs, core.ModuleRegistry.Resolver) or a file's.
+// Finding and reading a file is an effect, so the host brings it: the
+// loader core.ModuleRegistry.Loader. A module body runs on the registry
+// core.ModuleRegistry.NewBody builds, which the host gives the words a body
+// may use; on a registry without one, module refuses a body
+// (module_error), and import refuses a file without a loader
+// (import_error).
+func InstallModule(r *core.Registry) error {
+	return installNatives(r, "pure/module", moduleNatives())
 }
 
 // InstallQuote installs the quote words: quote and codequote, which hold a

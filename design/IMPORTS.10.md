@@ -1,8 +1,10 @@
 # The `import` Word
 
 The `import` word brings external definitions into the current boru engine.
-It is registered in `internal/engine/native_module_module.go` alongside the
-related `module` and `export` words.
+It is `pure`'s (`pure/go/module_import.go`), registered with the related
+`module` and `export` words (`pure/go/module.go`). Finding and reading a
+file is the host's: the whole language's loader is in
+`lang/go/native/native_module_module.go`.
 
 ## Signatures
 
@@ -127,16 +129,21 @@ stored in SQLite when available.
 
 ## Implementation
 
-The implementation lives in `native_module_module.go`:
+The words are `pure`'s (`pure/go/module.go`, `pure/go/module_import.go`);
+what reaches outside the run is the host's, on the registry's module
+registry (`core.ModuleRegistry`: `NewBody`, `Resolver`, `Loader`), and
+the whole language's is in `lang/go/native/native_module_module.go`:
 
-| Function | Role |
-|---|---|
-| `registerModule()` | Registers `module`, `export`, and `import` words |
-| `runModuleBody()` | Creates isolated engine, runs module body, collects exports |
-| `isFilePath()` | Validates file path starts with `/`, `./`, or `../` |
-| `isDataFile()` | Checks extension for data files (json, jsonic, csv, tsv) |
-| `installExports()` | Installs exports as defs (with optional name filter) |
-| `installRenamedExports()` | Handles rename lists (single pair or list of pairs) |
-| `loadFileModule()` | Reads file, parses as boru, runs as module |
-| `loadDataFile()` | Reads data file via `doRead` (same path as `read` word) |
-| `resolveModuleExport()` | Resolves export values through module def stacks |
+| Function | Where | Role |
+|---|---|---|
+| `InstallModule()` | `pure/go/register.go` | Registers `module`, `export`, and `import` words |
+| `RunModuleBody()` | `pure/go/module.go` | Runs a module body on the registry `Modules.NewBody` builds, collects exports |
+| `newModuleBody()` | `native_module_module.go` | lang's `Modules.NewBody`: the body's registry, with the importer's capabilities and policy |
+| `fileLoader` | `native_module_module.go` | lang's `Modules.Loader` (a `core.ModuleLoader`) |
+| `isFilePath()` | `native_module_module.go` | Validates file path starts with `/`, `./`, or `../` |
+| `isDataFile()` | `native_module_module.go` | Checks extension for data files (json, jsonic, csv, tsv) |
+| `installExports()` | `pure/go/module_import.go` | Installs exports as defs (with optional name filter) |
+| `installRenamedExports()` | `pure/go/module_import.go` | Handles rename lists (single pair or list of pairs) |
+| `loadFileModule()` | `native_module_module.go` | Reads file, parses as boru, runs as module |
+| `loadDataFile()` | `native_module_module.go` | Reads data file via `doRead` (same path as `read` word) |
+| `resolveModuleExport()` | `pure/go/module.go` | Resolves export values through module def stacks |

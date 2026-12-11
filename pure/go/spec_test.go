@@ -44,6 +44,8 @@ var specFiles = []string{
 	"lang/spec/edge-errors-2.tsv",
 	"lang/spec/edge-forward-1.tsv",
 	"lang/spec/edge-forward-2.tsv",
+	"lang/spec/edge-modules-1.tsv",
+	"lang/spec/edge-modules-2.tsv",
 	"lang/spec/edge-quote-1.tsv",
 	"lang/spec/edge-quote-2.tsv",
 	"lang/spec/edge-quote-4.tsv",
@@ -61,6 +63,8 @@ var specFiles = []string{
 	"lang/spec/list.tsv",
 	"lang/spec/macro.tsv",
 	"lang/spec/map.tsv",
+	"lang/spec/module-composition.tsv",
+	"lang/spec/module-instance.tsv",
 	"lang/spec/numeric-cross-product.tsv",
 	"lang/spec/path-modifier.tsv",
 	"lang/spec/reach.tsv",
@@ -108,7 +112,7 @@ const (
 // test/specfix reads it — the result stack in canonical form, or an
 // `ERROR:<text>` the error contains.
 //
-// A row that uses a word from outside the sets — def, import — is refused
+// A row that uses a word from outside the sets — def, print — is refused
 // when it reaches that word, as an undefined word. That row is another
 // set's as well as these, and the whole language runs it
 // (test/go/langspec); here it is counted and passed over. It is passed
@@ -117,8 +121,9 @@ const (
 // def's is the one raised. A row that makes a Micron is passed over the
 // same way: make is these sets' word, but a Micron kind's constructor is
 // the content layer's (content.InstallMicronIdeals), and here make refuses
-// the kind as a target it cannot build. So is a row that unpacks a module,
-// which needs the module resolver a host installs (lang's loader), and a
+// the kind as a target it cannot build. So is a row that unpacks or
+// imports a native module or imports a file, which needs the resolver or
+// the loader a host installs (lang's), and a
 // row refused because a shared word has no signature here for its
 // arguments: the signature is another set's.
 // But not in that word's own file, where every row runs here or reaches a
@@ -188,22 +193,40 @@ func eachRow(t *testing.T, path string, row func(line int, input, expected strin
 // runRow runs input on a registry of its own, with these sets alone.
 func runRow(t *testing.T, input string) ([]core.Value, error) {
 	t.Helper()
-	r := newRegistry(t)
-	if err := pure.Register(r); err != nil {
+	r, err := setsAlone()
+	if err != nil {
 		t.Fatal(err)
 	}
-	for _, set := range optInSets {
-		if err := set.install(r); err != nil {
-			t.Fatal(err)
-		}
-	}
-	r.SetParseFunc(parser.Parse)
-	r.MarkReady()
 	program, err := parser.Parse(input)
 	if err != nil {
 		return nil, err
 	}
 	return core.NewTop(r).Run(program)
+}
+
+// setsAlone is a registry with these sets alone, ready to run, whose
+// module bodies run on another such registry (core.ModuleRegistry.NewBody):
+// the host's half of the module words, as a host gives it. It installs no
+// loader and no resolver, so a row that imports a file or a native module
+// reaches the host (resolvedElsewhere).
+func setsAlone() (*core.Registry, error) {
+	r, err := core.NewRegistry()
+	if err != nil {
+		return nil, err
+	}
+	r.InitRootContext()
+	if err := pure.Register(r); err != nil {
+		return nil, err
+	}
+	for _, set := range optInSets {
+		if err := set.install(r); err != nil {
+			return nil, err
+		}
+	}
+	r.SetParseFunc(parser.Parse)
+	r.Modules.NewBody = func(*core.Registry) (*core.Registry, error) { return setsAlone() }
+	r.MarkReady()
+	return r, nil
 }
 
 // rowPasses reports whether a row's outcome is the one its expected
@@ -289,24 +312,41 @@ func TestMadeElsewhere(t *testing.T) {
 	}
 }
 
-// resolvedElsewhere reports whether err is unpack's refusal of a module
-// for want of a module resolver: the resolver is the host's, so the row
-// reached the host.
+// resolvedElsewhere reports whether err is unpack's or import's refusal of
+// a module for want of a module resolver, or import's of a file for want of
+// a loader: the resolver and the loader are the host's, so the row reached
+// the host.
 func resolvedElsewhere(err error) bool {
 	var be *core.BoruError
-	return errors.As(err, &be) && be.Code == "unpack_error" &&
-		strings.HasPrefix(be.Detail, "unpack: module resolver not configured")
+	if !errors.As(err, &be) {
+		return false
+	}
+	switch be.Code {
+	case "unpack_error":
+		return strings.HasPrefix(be.Detail, "unpack: module resolver not configured")
+	case "import_error":
+		return strings.HasPrefix(be.Detail, "import: native module resolver not configured") ||
+			strings.HasPrefix(be.Detail, "import: no module loader configured")
+	}
+	return false
 }
 
-// unpack's refusal of a module for want of a resolver is the host's row;
-// its other refusals are the row's own answer.
+// unpack's and import's refusals of a module for want of a resolver, and
+// import's of a file for want of a loader, are the host's rows; their other
+// refusals are the row's own answer.
 func TestResolvedElsewhere(t *testing.T) {
 	for input, want := range map[string]bool{
-		`unpack 'boru:math-util'`:          true,  // a module
-		`unpack MathUtil 'boru:math-util'`: true,  // one export of it
-		`unpack 'boru:'`:                   false, // no module named
-		`unpack [z] {a:1}`:                 false, // unpack_error, not a module's
-		`raise "boom"`:                     false, // refused, but not by unpack
+		`unpack 'boru:math-util'`:               true,  // a module
+		`unpack MathUtil 'boru:math-util'`:      true,  // one export of it
+		`unpack 'boru:'`:                        false, // no module named
+		`unpack [z] {a:1}`:                      false, // unpack_error, not a module's
+		`import "boru:math-util"`:               true,  // a native module
+		`import [floor] "boru:math-util"`:       true,  // renamed
+		`import "lib.boru"`:                     true,  // a file
+		`import [f] "lib.boru"`:                 true,  // renamed
+		`import "boru:"`:                        false, // no module named
+		`import module [export "M" {a: 1}] M.a`: false, // runs here: 1
+		`raise "boom"`:                          false, // refused, but not by unpack
 	} {
 		_, err := runRow(t, input)
 		if got := resolvedElsewhere(err); got != want {

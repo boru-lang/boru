@@ -101,8 +101,8 @@ Hot swap usually dies at the compiler; here it already survived it:
 ### 2.3 `import` is already a code loader you can run twice
 
 - **File modules are never cached** ("file modules are never cached, so
-  the count IS the finding", `native_module_module.go`,
-  `runModuleBodyCover`). Every `import "./mod.boru"` re-reads the file,
+  the count IS the finding", `pure/go/module.go`,
+  `RunModuleBodyCover`). Every `import "./mod.boru"` re-reads the file,
   re-parses, runs the body in a **fresh sub-registry**
   (`RunModuleBody`), collects exports, and installs each as a namespace
   binding via `InstallDef` (`installExports`) — which *shadows* any

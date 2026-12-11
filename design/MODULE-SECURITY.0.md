@@ -300,7 +300,8 @@ the rest of this note builds on.
 ### 3.4 Isolation and marshalling (two more corrections)
 
 - **Imported boru modules do NOT start blank.** `RunModuleBody`
-  (`native_module_module.go`) runs a file module in a fresh sub-registry but
+  (`pure/go/module.go`) runs a file module in a fresh sub-registry — lang's
+  `newModuleBody` (`native_module_module.go`) builds it — but
   **inherits the parent's host capabilities into it**:
   `SetHostFileOps(modReg, HostFileOps(parent))` (already the policy-wrapped
   `permissionedFileOps`), plus formats, extensions, streams, and

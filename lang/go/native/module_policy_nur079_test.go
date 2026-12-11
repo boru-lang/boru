@@ -3,6 +3,8 @@ package native
 import (
 	"errors"
 	"testing"
+
+	pure "github.com/boru-lang/boru/pure/go"
 )
 
 // NUR079 regression: a module body must be governed by the same policy as
@@ -21,8 +23,9 @@ import (
 // SLOT and on a policy-resolving gate, not on fileops.
 //
 // captureSubRegistry installs a newSubRegistry seam that records the
-// sub-registry handed to the module body, so a test can inspect what the
-// body actually ran under.
+// sub-registry newModuleBody builds for the module body (pure's
+// RunModuleBody asks for it through Modules.NewBody), so a test can inspect
+// what the body actually ran under.
 func captureSubRegistry(t *testing.T) func() *Registry {
 	t.Helper()
 	var captured *Registry
@@ -43,7 +46,7 @@ func TestNUR079ModuleBodyInheritsPolicy(t *testing.T) {
 	}
 	get := captureSubRegistry(t)
 
-	if _, err := RunModuleBody(parent, nil); err != nil {
+	if _, err := pure.RunModuleBody(parent, nil); err != nil {
 		t.Fatalf("RunModuleBody: %v", err)
 	}
 
@@ -80,7 +83,7 @@ func TestNUR079ModuleBodyWithoutPolicyStaysUnrestricted(t *testing.T) {
 	}
 	get := captureSubRegistry(t)
 
-	if _, err := RunModuleBody(parent, nil); err != nil {
+	if _, err := pure.RunModuleBody(parent, nil); err != nil {
 		t.Fatalf("RunModuleBody: %v", err)
 	}
 

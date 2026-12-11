@@ -2,22 +2,21 @@ package native
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
 	"path/filepath"
-	"sort"
 	"strings"
 
 	"github.com/boru-lang/boru/lang/go/capabilities"
 	"github.com/boru-lang/boru/lang/go/policy"
+	pure "github.com/boru-lang/boru/pure/go"
 )
 
-// The "module", "import", and "export" words. The "module" and
-// "import" words live in miscNatives (native_misc.go); "export" is
-// registered dynamically inside RunModuleBody on the per-module
-// sub-registry. The big bag of helpers (loadFileModule,
-// installExports, resolveBareModule, etc.) lives below.
+// The language's half of the module words, which are pure's
+// (pure.InstallModule): the registry a module body runs on (newModuleBody,
+// the kernel's Modules.NewBody), and the loader of the modules a file holds
+// (fileLoader, Modules.Loader) — finding a bare module name, reading and
+// running a file, and reading a data file, all effects. pure runs a body
+// and binds its exports; Register gives every registry both hooks.
 
 // ModuleInheritedCaps lists host-capability slots that module
 // sub-registries inherit by POINTER from their importing parent. A
@@ -45,79 +44,18 @@ import (
 // put there, so inheritance never widens what a profile allows.
 var ModuleInheritedCaps = []string{CapStdinLines, CapEnv, CapScriptArgs, CapStreamProbe}
 
-// RunModuleBody creates an isolated module engine, runs the given values,
-// and returns a ModuleDesc with the collected exports.
-func RunModuleBody(parent *Registry, elems []Value) (ModuleDesc, error) {
-	return runModuleBodyCover(parent, elems, "", "")
-}
-
-// runModuleBodyCover is RunModuleBody with optional coverage tagging: when
-// coverID is non-empty AND a coverage run is armed, the module's sub-registry
-// is tagged so its module-load rows AND its later fn-body rows attribute to
-// coverID, and coverSrc is registered as the denominator source. A file import
-// under `Test.cover` passes the import string + file text; every other caller
-// passes "" (no tagging, no cost).
-func runModuleBodyCover(parent *Registry, elems []Value, coverID, coverSrc string) (ModuleDesc, error) {
-	// `boru check` runs this for real (see the CheckMode note below and eng's
-	// "module_body_executed_in_check" severity entry), so say so. The command
-	// is documented as "type-check without running", and the body's non-effect
-	// work — every def, every computation — happens here. Emitted per
-	// execution and not deduped: file modules are never cached, so the count
-	// IS the finding, and the residual effect classes multiply with it.
-	//
-	// Scoped to a PURE check pass. A compile pass also runs the body, but
-	// there that execution is the program's own (the VM does not re-import),
-	// so it is not a finding and its effects stay real — the same split
-	// modelEffects turns on below.
-	//
-	// KNOWN UNDERCOUNT, deliberate: a module imported from inside a module
-	// body draws no entry. The advisory lands on parent.Check, and a module
-	// sub-registry owns its own CheckState by design
-	// (design/legacy/module-fn-checkstate-ownership.1.ignore §3.2), so a nested body's
-	// entry would be recorded where nothing reads it. The nested body IS
-	// modelled — only its report is missing.
-	inPureCheck := parent != nil && parent.Check.IsActive()
-	if inPureCheck {
-		ref := coverID
-		if ref == "" {
-			ref = "an inline module body"
-		}
-		parent.Check.AddDiagnostic(CheckDiagnostic{
-			Code: "module_body_executed_in_check",
-			Detail: "check executed " + ref + " for real: `import` runs during " +
-				"check so the module's exports can be typed, and check mode is " +
-				"not propagated into a module body (carrier-stripping would " +
-				"destroy the concrete export names). Its filesystem writes and " +
-				"its output were MODELLED — a mem-over-host overlay and a " +
-				"discarded writer — so neither escaped; a network send and a " +
-				"stdin read are not modelled and still do",
-			Word: "import",
-		})
-	}
+// newModuleBody is the registry a module body runs on (the kernel's
+// Modules.NewBody, which pure's module words call): a default registry of
+// its own, with the host capabilities of the registry that runs the body —
+// its file operations and the memory overlay over them, the slots
+// ModuleInheritedCaps lists, its formats and extensions, and its policy.
+// The module words give it the rest of what a body takes from its
+// importer: the streams, the type counter, the parser, the base directory
+// and the module configuration.
+func newModuleBody(parent *Registry) (*Registry, error) {
 	modReg, err := newSubRegistry()
 	if err != nil {
-		return ModuleDesc{}, fmt.Errorf("module init: %w", err)
-	}
-	// The module's minted types (refine newtypes, classes) escape to the
-	// importer through its exports, so they must draw IDs from the
-	// importing tree's counter — a fresh counter would let the module's
-	// Nth mint collide with the parent's Nth mint, making one module's
-	// newtype teq-identical to another's. See eng TypeTable.mintID and
-	// lang/spec/module-instance.tsv §7.
-	modReg.Types.AdoptSeqFrom(parent.Types)
-	modReg.Output = parent.Output
-	modReg.ErrOutput = parent.ErrOutput
-	modReg.Input = parent.Input
-	// The coverage hook rides with the writers: a module body's rows report
-	// to the parent's coverage run.
-	modReg.InheritObserveHooks(parent)
-	// Coverage (coverage.go): tag the module sub-registry BEFORE its body runs,
-	// so the module-load rows (def / export lines) attribute too — not just the
-	// fn-body rows exercised later. Gated on an armed coverage run (CoverageArmed
-	// via the just-inherited hook), so an ordinary import tags nothing.
-	if coverID != "" && parent.CoverageArmed() {
-		modReg.SetCoverID(coverID)
-		parent.RegisterCoverSource(coverID, coverSrc)
+		return nil, fmt.Errorf("module init: %w", err)
 	}
 	// Inherit host-installed capabilities so the module body can read
 	// files, encode/decode formats, and query the SQLite store using
@@ -127,11 +65,11 @@ func runModuleBodyCover(parent *Registry, elems []Value, coverID, coverSrc strin
 	}
 	mem, ok, err := parent.Capabilities.Get(CapMemFileOps)
 	if err != nil {
-		return ModuleDesc{}, err
+		return nil, err
 	}
 	if ok {
 		if err := modReg.Capabilities.Set(CapMemFileOps, mem); err != nil {
-			return ModuleDesc{}, err
+			return nil, err
 		}
 	}
 	// Host seams that opted in (ModuleInheritedCaps) ride into the module
@@ -191,204 +129,29 @@ func runModuleBodyCover(parent *Registry, elems []Value, coverID, coverSrc strin
 	// policy first would wrap the parent's already-permissioned backend a
 	// second time. One wrap, one decision, one compile failure message.
 	SetHostPolicy(modReg, HostPolicy(parent))
-	modReg.ParseFunc = parent.ParseFunc
-	modReg.BaseDir = parent.BaseDir
-	modReg.BaseFile = parent.BaseFile
-	// The TCO kill switch must follow module code: intra-module tail
-	// recursion runs on THIS registry (module fns are InstallFnDef'd
-	// here and dispatch via execMatch inside CallBoru's sub-engine), so
-	// a host that disables elision on the parent expects module frames
-	// to nest too. Counters stay per-registry.
-	modReg.TCO.Disable = parent.TCO.Disable
-	// The module's own source text, for error excerpts from fns that
-	// run later via CallBoru on this sub-registry (file imports set it
-	// to the module file; inline modules inherit the entry source).
-	modReg.Source = parent.Source
-	// CheckMode is deliberately NOT propagated to the module sub-
-	// registry. Module bodies need concrete string literals (used as
-	// export names / map keys) which carrier-stripping under CheckMode
-	// destroys. A typo inside an inline module body therefore raises
-	// a hard `undefined_word` error from stepWord and aborts the
-	// import; the user sees a clear single-error diagnostic and can
-	// fix the body before re-running. Top-level / if / do / for / fn
-	// bodies all stay in CheckMode and collect every typo as usual.
-	//
-	// What IS propagated is the other half of what check mode does. Check
-	// mode strips values to carriers AND substitutes handlers; only the
-	// first breaks module bodies, so ModelEffects carries the second across
-	// on its own: values stay concrete, effect BACKENDS are substituted.
-	// That is what makes `boru check` honest about "type-check without
-	// running" — the body still runs, and still produces the exports the
-	// checker needs to type `Mod.v`, but its writes go nowhere.
-	//
-	// Propagated transitively (a module body's own imports inherit it) and
-	// derived from the PARENT's state rather than set by the caller, so
-	// there is no import path that can forget it.
-	//
-	// The two substitutions:
-	//
-	//   - filesystem — a mem-over-host overlay, installed lazily by
-	//     EffectiveFileOps/hostOrModelled once ModelEffects is on. Every fs
-	//     mutation in the tree already routes through EffectiveFileOps
-	//     (write, folder, remove, open, lock, mmap, temp, positioned
-	//     writes), so one substitution covers the whole class, and reads
-	//     still resolve — a write-then-read-back body sees its own bytes.
-	//   - output — io.Discard in place of the writers copied above, so a
-	//     body that prints at load draws nothing during check. Discarding
-	//     rather than counting is also what keeps the effect ledger
-	//     (core effects.go) honest: nothing escaped during check, so nothing
-	//     is counted.
-	//
-	// Input is NOT substituted, and that is the rule not an omission: the
-	// mode models WRITES. Reads stay real so no body that loads today can
-	// start failing under check — an EOF stdin would make a body that reads
-	// input at load report a check error for a program that runs fine.
-	// Network sends stay real too, and note WHY, because a substitutable
-	// transport does exist (capabilities.HTTPOps, which fetch resolves its
-	// http.Client transport from) — so the reason is not "no seam". It is
-	// that no synthetic response is safe to invent: a fabricated status
-	// takes a wrong branch and a fabricated body fails a real parse, so
-	// modelling a fetch would break bodies that work, which is the one test
-	// the write classes pass and this one does not. Both residuals are
-	// recorded in design/verse-report-defects-investigation.0.md §D.
-	//
-	// A pure check pass (Check.Begin — the `check` subcommand, the CLI's
-	// quiet pre-flight, lang.Boru.Check) is nobody's execution and is
-	// modelled; a run is the execution and stays real.
-	if inPureCheck || parent.Check.ModelsEffects() {
-		modReg.Check.ModelEffects = true
-		modReg.Output, modReg.ErrOutput = io.Discard, io.Discard
-	}
+	return modReg, nil
+}
 
-	// Inherit the module CONFIG (InitFunc + Resolver) as a unit, then
-	// run InitFunc to seed the child sub-registry with native words.
-	// Using ModuleRegistry.InheritConfig rather than copying fields one
-	// at a time is what keeps a future config field from being silently
-	// dropped here — the Resolver omission that broke `import "boru:math-util"`
-	// from file-imported modules (native imports only worked at the top
-	// level) was exactly that field-by-field bug.
-	modReg.Modules.InheritConfig(parent.Modules)
-	if modReg.Modules.InitFunc != nil {
-		modReg.Modules.InitFunc(modReg)
-	}
+// fileLoader is the language's loader of the modules `import` reaches by a
+// reference other than `boru:<name>` (the kernel's Modules.Loader): a path
+// (isFilePath), a data file (isDataFile), and a bare module name, found
+// under .boru/ from the importing file's directory up (resolveBareModule).
+type fileLoader struct{}
 
-	// Inherit parent context so module can read parent values.
-	// The module's Run will push its own copy-on-write layer on top.
-	if parentCtx := parent.Contexts.Top(); parentCtx != nil {
-		modReg.Contexts.PushExisting(parentCtx)
-	}
+func (fileLoader) IsPath(ref string) bool { return isFilePath(ref) }
 
-	// The body runs inside the import that asked for it, on the importer's
-	// goroutine and further down its stack: its nesting is counted where
-	// the importer's is, so an import reached from inside an import is one
-	// descent (core's evalstack.go).
-	modReg.NestUnder(parent)
+func (fileLoader) IsData(r *Registry, ref string) bool { return isDataFile(r, ref) }
 
-	exports := make(map[string]*OrderedMap)
+func (fileLoader) Resolve(r *Registry, name string) (string, error) {
+	return resolveBareModule(r, name)
+}
 
-	exportHandler := func(name string, rawMap ReadMap) {
-		resolved := NewOrderedMap()
-		for _, key := range rawMap.Keys() {
-			val, _ := rawMap.Get(key)
-			ev := resolveModuleExport(modReg, val)
-			resolved.Set(key, ev)
-			// An exported fn's body gets the declaration-shaped analysis a
-			// top-level fn gets at construction, on the IMPORTING pass, in
-			// the module registry it was written in (NUR128: a module
-			// body's own check is inactive, so a dead branch in an exported
-			// fn was reported only when someone called it).
-			if fd, isFn := ev.Data().(*FnDefInfo); isFn {
-				NoteFnBodyPendingIn(parent, modReg, *fd)
-			}
-		}
-		exports[name] = resolved
-	}
+func (fileLoader) Load(r *Registry, path string) (ModuleDesc, error) {
+	return loadFileModule(r, path)
+}
 
-	// Drop the inherited top-level no-op `export` (registered in the
-	// default registry so files run standalone — see §8.3) before
-	// installing the real collecting handler. RegisterNativeFunc APPENDS
-	// signatures to an existing word, so without this delete the no-op's
-	// (Atom|String, Map) sigs would shadow the collecting sigs and module
-	// exports would be silently discarded.
-	modReg.Defs.Delete("export")
-	modReg.RegisterNativeFunc(NativeFunc{
-		Name: "export",
-
-		Signatures: []Signature{
-			{
-				Args: []*Type{TAtom, TMap},
-				Impl: Go(func(eargs []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
-					if !IsConcrete(&eargs[1]) {
-						return nil, parent.BoruError("export_error", "export: value must be a concrete map, got type literal", "export")
-					}
-					_as1, _ := eargs[0].AsConcreteAtom()
-					_m, _ := AsMap(eargs[1])
-					exportHandler(_as1, _m)
-					return nil, nil
-				}),
-				Returns: []*Type{}, BarrierPos: -1,
-			},
-			{
-				Args: []*Type{TString, TMap},
-				Impl: Go(func(eargs []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
-					if !IsConcrete(&eargs[1]) {
-						return nil, parent.BoruError("export_error", "export: value must be a concrete map, got type literal", "export")
-					}
-					_as2, _ := eargs[0].AsConcreteString()
-					_m, _ := AsMap(eargs[1])
-					exportHandler(_as2, _m)
-					return nil, nil
-				}),
-				Returns: []*Type{}, BarrierPos: -1,
-			},
-		},
-	})
-
-	// A module body is code: unquoted words (as the parser yields them)
-	// run; quoted strings and atoms are DATA and are left untouched. A
-	// string is never silently promoted to a word and dispatched — a
-	// quoted value whose text happens to name a word (`"def"`, `"print"`)
-	// stays a string, the same contract `do` and every other evaluator
-	// honour.
-	// The module's identity is drawn BEFORE the body runs so every type
-	// the body mints (refine / class) is owner-stamped with this
-	// module's token — the provenance the ownership-anchored signature
-	// rules verify at def-merge and transplant time
-	// (design/OPEN-WORDS.1.md §4).
-	//
-	// That stamp is what holds a module body to the core-word extension
-	// rule: `def <core word> fn […]` here reaches InstallWordExtension,
-	// which hands this registry's MintOwner to requireOwnedAnchor
-	// (core/go/word_extend.go) — every added signature that takes
-	// arguments needs a nominal type carrying this owner, or the def
-	// raises [boru/extend_owner]. A top-level program meets the same
-	// check under OwnerProgram, so the registry carries no "module scope"
-	// mark of its own. Pinned by lang/spec/open-words.tsv §6 and
-	// TestModuleExtendFileUserTypeRule (lang/go/test).
-	//
-	// NUR389: NextID counts the modules THIS parent has imported, and a
-	// module body's own imports count from zero again, so the token is
-	// not unique across an import tree — the Nth module here and the Nth
-	// module it imports itself both read "module#mod_N".
-	modID := parent.Modules.NextID()
-	modReg.Types.MintOwner = "module#" + modID
-	sub := New(modReg)
-	_, err = sub.Run(elems)
-	if err != nil {
-		return ModuleDesc{}, err
-	}
-
-	desc := ModuleDesc{
-		ID:      modID,
-		Exports: exports,
-		Kind:    "inline", // overridden by loadFileModule / Resolve
-		// The body registry — import transports escaped type machinery
-		// (adopted type nodes, constructing ideals) from here, which is
-		// what lets a FACADE module re-export another module's type
-		// literal and keep it constructible (adoptEscapedTypes).
-		Src: modReg,
-	}
-	return desc, nil
+func (fileLoader) Read(r *Registry, path string) ([]Value, error) {
+	return loadDataFile(r, path)
 }
 
 // isFilePath returns true if the string looks like a file path
@@ -606,7 +369,7 @@ func loadFileModule(parent *Registry, path string) (ModuleDesc, error) {
 
 	// Temporarily set parent BaseDir / BaseFile / Source so the child
 	// module inherits the loaded file's directory, path, and SOURCE
-	// TEXT (RunModuleBody copies all three; the source is what lets an
+	// TEXT (the module words copy all three; the source is what lets an
 	// error raised later inside the module's fns render the module
 	// file's excerpt — decision DX report finding 4).
 	modDir := filepath.Dir(resolved)
@@ -618,7 +381,7 @@ func loadFileModule(parent *Registry, path string) (ModuleDesc, error) {
 	// `Test.cover [ import "./mod.boru" … ]` body can report `Test.coverage
 	// "./mod.boru"` (the tagging happens BEFORE the body runs, inside the cover
 	// variant, and is a no-op unless a coverage run is armed).
-	desc, err := runModuleBodyCover(parent, parsed, path, string(data))
+	desc, err := pure.RunModuleBodyCover(parent, parsed, path, string(data))
 	parent.BaseDir, parent.BaseFile, parent.Source = savedDir, savedFile, savedSrc
 	if err != nil {
 		return ModuleDesc{}, fmt.Errorf("import: %s: %w", resolved, err)
@@ -647,7 +410,7 @@ func loadFileModule(parent *Registry, path string) (ModuleDesc, error) {
 // under — the same one its per-export gates carry (StampModuleCallGates), so
 // `modules.scopes."./lib.boru"` names one module for both. The check also
 // carries `kind: "file"`, so a profile can admit source modules as a class
-// (a module body runs under the importer's policy — runModuleBodyCover — so
+// (a module body runs under the importer's policy — newModuleBody — so
 // admitting the import widens nothing the body could do). No policy is no
 // gate, as everywhere.
 //
@@ -718,335 +481,6 @@ func loadModuleResources(r *Registry, modDir string, desc *ModuleDesc) error {
 	return nil
 }
 
-// installExports installs all exports from a module descriptor as defs.
-// If names is nil, all exports are installed using their original names.
-// Each export is bound as a plain namespace Map whose module-namespace
-// facet points at the shared Module instance (NewModuleNamespace).
-// Word-extension clones found in the export maps are
-// additionally transplanted into r (see transplantWordExtensions) —
-// the only error path.
-// linkModuleDebugParent links each export-captured module sub-registry
-// to the IMPORTING registry (eng SetDebugParent), so engines running
-// module fn bodies resolve the importer's LIVE debug hook — the
-// `boru debug` session's stepping descends into module fns, and its
-// suppression/detach stay authoritative (a copied hook could fire after
-// the session disarmed itself). Shared by every import form; a no-op
-// for exports that captured no registry.
-func linkModuleDebugParent(r *Registry, desc ModuleDesc) {
-	for _, exportMap := range desc.Exports {
-		if exportMap != nil {
-			for _, key := range exportMap.Keys() {
-				if v, ok := exportMap.Get(key); ok {
-					if fn, isFn := FnDefFromValue(v); isFn && fn.HasHome() {
-						fn.Registry.SetDebugParent(r)
-					}
-				}
-			}
-		}
-	}
-}
-
-func installExports(r *Registry, desc ModuleDesc, names []string) error {
-	linkModuleDebugParent(r, desc)
-	mod := NewModuleInstance(desc)
-	if names == nil {
-		// SORTED, not a map range. The bind ledger's twins are appended in
-		// this order, and the arm-residency bridge pairs twins to def-site
-		// events by occurrence — so an order that differs run to run makes
-		// the compiled stream non-reproducible for a module exporting two or
-		// more namespaces. One namespace is trivially stable, which is why no
-		// ledgered row exposes it; that is a reason to fix it rather than a
-		// reason it does not matter.
-		for _, name := range sortedExportNames(desc) {
-			InstallDef(r, name, NewModuleNamespace(name, desc.Exports[name], mod))
-		}
-		return transplantWordExtensions(r, desc)
-	}
-	for _, name := range names {
-		if exportMap, ok := desc.Exports[name]; ok {
-			InstallDef(r, name, NewModuleNamespace(name, exportMap, mod))
-		}
-	}
-	return transplantWordExtensions(r, desc)
-}
-
-// sortedExportNames gives installExports a deterministic order over the
-// export map. See its caller for why the order is load-bearing.
-func sortedExportNames(desc ModuleDesc) []string {
-	names := make([]string, 0, len(desc.Exports))
-	for name := range desc.Exports {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	return names
-}
-
-// transplantWordExtensions scans a module's exports for word-extension
-// clones (`def <locked word> fn […]` in the module body, exported like
-// any other fn) and merges each one's unlocked signatures into the
-// importing registry's same-named word — the implicit top-level def
-// the importer consented to by importing (design/OPEN-WORDS.0.md
-// §2.4). One level only: the transplant lands in r and stops; only a
-// re-export propagates further (the re-exporting module's clone then
-// carries the signatures under ITS origin — it takes ownership).
-// Provenance is the module ref, so a diamond re-import is idempotent
-// and quiet, while two different modules extending the same unlocked
-// tuple raise [boru/extend_conflict]. When the base word does not
-// resolve in r, nothing transplants and the export stays a plain
-// namespaced binding (§4.9 — M.word still works). The transplanted
-// handlers remain closed over the module's sub-registry, so module-
-// private helpers keep resolving.
-func transplantWordExtensions(r *Registry, desc ModuleDesc) error {
-	adoptEscapedTypes(r, desc)
-	origin := desc.Ref
-	if origin == "" {
-		// An inline module has no ref; its per-import instance ID is its
-		// provenance (each inline `import module […]` is a distinct module).
-		origin = "inline#" + desc.ID
-	}
-	// The exporting module's own mint owner — the AUTHOR the transplant
-	// admission verifies source-clone anchors against (host clones carry
-	// ExtOwner instead). Src is the module's body/sub-registry.
-	owner := ""
-	if desc.Src != nil && desc.Src.Types != nil {
-		owner = desc.Src.Types.MintOwner
-	}
-	for _, exportMap := range desc.Exports {
-		for _, key := range exportMap.Keys() {
-			v, _ := exportMap.Get(key)
-			ext, ok := IsWordExtension(v)
-			if !ok {
-				continue
-			}
-			if err := TransplantExtension(r, ext, origin, owner); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-// adoptEscapedTypes walks a module's exports for BARE TYPE LITERALS —
-// module-minted types the importer can now reference (`make
-// MatrixUtil.Matrix …`, `x is TimeUtil.Timezone`) — and transports each
-// one's escaped machinery into the importing registry:
-//
-//   - the canonical *Type node is ADOPTED into r's TypeTable (same
-//     pointer, no re-mint), so the compiled OpPushType path
-//     (r.Types.LookupByID) resolves it — without this every
-//     force-compiled program using an exported module type aborts with
-//     "unresolvable type operand";
-//   - the type's constructing IDEAL, when the module's own registry
-//     has one and the importer has neither a matching nor a same-named
-//     ideal, is registered in r — so `make` keeps working when the
-//     literal arrives through a FACADE module that re-exports it (the
-//     facade's body registry acquired the ideal when IT imported the
-//     defining module, so the transport chains one level per import).
-//
-// Both steps are idempotent per type: re-adoption of a known ID is a
-// no-op and an already-satisfied ideal is left alone. desc.Src is nil
-// for descriptors that predate the field (host tests) — nothing to
-// transport then.
-func adoptEscapedTypes(r *Registry, desc ModuleDesc) {
-	if desc.Src == nil {
-		return
-	}
-	for _, exportMap := range desc.Exports {
-		for _, key := range exportMap.Keys() {
-			v, _ := exportMap.Get(key)
-			if !IsBareTypeNode(&v) {
-				continue
-			}
-			canonical := desc.Src.Types.LookupByID(IDOf(&v))
-			if canonical == nil {
-				continue // a builtin literal — the VM's Builtin fallback covers it
-			}
-			r.Types.Adopt(canonical)
-			lit := NewTypeLiteral(canonical)
-			if r.Ideals.Match(lit) != nil {
-				continue // the importer can already construct it
-			}
-			ideal := desc.Src.Ideals.Match(lit)
-			if ideal == nil || r.Ideals.Get(ideal.Name) != nil {
-				continue // nothing to transport / a same-named ideal owns the slot
-			}
-			r.Ideals.Register(ideal)
-		}
-	}
-}
-
-// installRenamedExports applies a rename list to module exports and installs them.
-func installRenamedExports(r *Registry, desc ModuleDesc, renameList []Value) error {
-	if len(renameList) == 0 {
-		return fmt.Errorf("import: empty rename list")
-	}
-	linkModuleDebugParent(r, desc)
-	mod := NewModuleInstance(desc)
-
-	if renameList[0].Parent().Equal(TList) {
-		// Multiple rename pairs: [[from1 to1] [from2 to2] ...]
-		for _, pair := range renameList {
-			pairElems, _ := AsList(pair)
-			if pairElems.Len() != 2 {
-				return fmt.Errorf("import: rename pair must have exactly 2 elements")
-			}
-			fromName := valToAtomOrString(pairElems.Get(0))
-			toName := valToAtomOrString(pairElems.Get(1))
-			exportMap, ok := desc.Exports[fromName]
-			if !ok {
-				return fmt.Errorf("import: export %q not found in module", fromName)
-			}
-			InstallDef(r, toName, NewModuleNamespace(fromName, exportMap, mod))
-		}
-	} else {
-		// Single rename pair: [from to]
-		if len(renameList) != 2 {
-			return fmt.Errorf("import: rename list must have exactly 2 elements (from to)")
-		}
-		fromName := valToAtomOrString(renameList[0])
-		toName := valToAtomOrString(renameList[1])
-		exportMap, ok := desc.Exports[fromName]
-		if !ok {
-			return fmt.Errorf("import: export %q not found in module", fromName)
-		}
-		InstallDef(r, toName, NewModuleNamespace(fromName, exportMap, mod))
-	}
-	// Renaming the namespace does not opt out of the module's word
-	// extensions — the extension targets the base word, not the
-	// namespace name. The firewall idiom is the opt-out.
-	return transplantWordExtensions(r, desc)
-}
-
-// installSingleRename renames the single export in a module to newName.
-// If the module has zero or more than one export, an error is returned.
-func installSingleRename(r *Registry, desc ModuleDesc, newName string) error {
-	linkModuleDebugParent(r, desc)
-	mod := NewModuleInstance(desc)
-	if len(desc.Exports) == 0 {
-		return fmt.Errorf("import: module has no exports to rename")
-	}
-	if len(desc.Exports) != 1 {
-		return fmt.Errorf("import: rename requires module with exactly one export, got %d", len(desc.Exports))
-	}
-	for name, exportMap := range desc.Exports {
-		InstallDef(r, newName, NewModuleNamespace(name, exportMap, mod))
-	}
-	return transplantWordExtensions(r, desc)
-}
-
-// resolveModuleExport resolves an export map value through the module's
-// def stacks. If the value is a string, atom, or word that names a def'd word,
-// the def body is returned. Otherwise the value is returned as-is.
-func resolveModuleExport(modReg *Registry, v Value) Value {
-	// A function value — typically produced by `name/v` in the export
-	// map, which auto-evaluates to the bound fn as data — must carry the
-	// module registry so it executes in module scope (resolving module-
-	// private words) when called after import.
-	if fnDef, ok := v.Data().(*FnDefInfo); ok {
-		// An exported word (the public API) IS used — record it so check mode
-		// does not falsely flag every exported impl as unused_def. The `name/v`
-		// reference form auto-evaluates to the bound fn HERE (as data), so the
-		// name was never stepped through the normal dispatch/ResolveRef use path.
-		modReg.Check.RecordUse(fnDef.Name)
-		// THIS module's own fn is minted afresh, a Go-built one is adopted,
-		// and one homed ELSEWHERE (imported and re-exported) passes through —
-		// HomeExportedFn holds the rule.
-		homed, _ := HomeExportedFn(v, modReg)
-		return homed
-	}
-	// A bare name (word/string/atom) resolves by lookup in the module
-	// registry. After auto-eval this path is reached mainly in check
-	// mode and for type/value names that resolved to themselves.
-	var name string
-	if IsWord(&v) {
-		_as3, _ := AsWord(&v)
-		name = _as3.Name
-	} else if v.Parent().ConformsTo(TString) {
-		name, _ = AsString(v)
-	} else if IsAtom(v) {
-		name, _ = AsAtom(v)
-	} else {
-		return v
-	}
-	// A bare-name export value (`{ f: impl }`, `{ Color: Color }`) is a use of
-	// that def/type — record it so unused_def does not flag the public API.
-	modReg.Check.RecordUse(name)
-	// Resolution order: r.Types (canonical home for user-defined
-	// types post-§5.2) wins, then DefStacks (value defs and the
-	// fn-def stash). Without the r.Types check, exports of named
-	// types (`export "color" {Color:Color}`) would leave the value
-	// side as an unresolved Word.
-	if tv, ok := modReg.TopTypeBody(name); ok {
-		homed, _ := HomeExportedFn(tv, modReg)
-		return homed
-	}
-	if val, ok := modReg.Defs.Top(name); ok {
-		// A fn value carries the module's registry so it executes in the
-		// correct context (closure semantics) — stamped at construction for a
-		// boru-bodied fn, adopted here for a Go-built one; a non-fn value is
-		// returned as-is.
-		homed, _ := HomeExportedFn(val, modReg)
-		return homed
-	}
-	return v
-}
-
-// isNativeModImport returns true if the path looks like a native module
-// import (starts with "boru:").
-func isNativeModImport(path string) bool {
-	return strings.HasPrefix(path, "boru:")
-}
-
-// resolveNativeMod resolves a native module import (e.g. "boru:math-util").
-// The module name is extracted from the "boru:" prefix and resolved via the
-// registry's NativeModResolver callback. The resolver returns a ModuleDesc
-// whose exports are installed as defs, just like file-based modules.
-// Each native module is loaded at most once per registry.
-func resolveNativeMod(r *Registry, path string) error {
-	name := strings.TrimPrefix(path, "boru:")
-	if name == "" {
-		return fmt.Errorf("import: empty native module name in %q", path)
-	}
-	if desc, ok := r.Modules.LoadedDesc(name); ok {
-		// Already resolved once in this registry. Re-bind any namespace
-		// defs that are no longer present — a fn-body / property-body
-		// import installs the namespace via InstallDef, which CallBoru's
-		// def-cleanup then strips, leaving the module marked loaded but
-		// `pkg` unbound for the next call. Rebinding only the absent names
-		// keeps repeated top-level imports from stacking shadow bindings.
-		// See §11b.1 in the DX report.
-		ensureExportsBound(r, desc)
-		// Re-run the word-extension transplant too: an `undef add` may
-		// have popped the module's extension, and a re-import is the
-		// natural way to restore it. Idempotent by origin, so a plain
-		// repeated import installs nothing.
-		return transplantWordExtensions(r, desc)
-	}
-	if r.Modules.Resolver == nil {
-		return fmt.Errorf("import: native module resolver not configured (cannot import %q)", path)
-	}
-	desc, err := r.Modules.Resolver(name, r)
-	if err != nil {
-		// A policy refusal arrives CODED (modules.Resolve, PolicyRefusal) and
-		// is surfaced as it is, so its code reaches the program; any other
-		// failure keeps the import prefix.
-		var be *BoruError
-		if errors.As(err, &be) {
-			return err
-		}
-		return fmt.Errorf("import: %w", err)
-	}
-	// NUR045: stamp the per-export policy identity before the exports
-	// are installed, so every binding that flows out of installExports
-	// (and every sig copied from one) carries the gate.
-	StampModuleCallGates(desc.Exports, "boru:"+name)
-	if err := installExports(r, desc, nil); err != nil {
-		return err
-	}
-	r.Modules.MarkLoaded(name, desc)
-	return nil
-}
-
 // ResolveAnyModule resolves a module reference to its descriptor WITHOUT
 // installing its exports, mirroring import's native / bare / file dispatch. It
 // lets tooling — notably `boru describe` — load and introspect a module that is
@@ -1055,7 +489,7 @@ func resolveNativeMod(r *Registry, path string) error {
 // installed (modules.InstallResolver). Data-file references are rejected: they
 // have no exports to describe.
 func ResolveAnyModule(r *Registry, ref string) (ModuleDesc, error) {
-	if isNativeModImport(ref) {
+	if strings.HasPrefix(ref, "boru:") {
 		name := strings.TrimPrefix(ref, "boru:")
 		if name == "" {
 			return ModuleDesc{}, fmt.Errorf("empty native module name in %q", ref)
@@ -1076,43 +510,4 @@ func ResolveAnyModule(r *Registry, ref string) (ModuleDesc, error) {
 		return loadFileModule(r, resolved)
 	}
 	return loadFileModule(r, ref)
-}
-
-// ensureExportsBound re-installs any module-namespace defs that are not
-// currently bound. Used when re-importing an already-resolved native
-// module whose namespace binding was torn down (e.g. by CallBoru's
-// fn-body def-cleanup). Only absent names are installed, so a plain
-// repeated top-level import stays a no-op rather than stacking bindings.
-// The re-bind MUST be a real facet-carrying namespace, exactly like the
-// first-load installExports — a facet-LESS Map here would make the
-// re-bound namespace a different value kind (pure.ModuleNSFields
-// answers nil), so mini/parse kind lookups and `$module`/`$name` reads
-// would break after any teardown+re-import.
-func ensureExportsBound(r *Registry, desc ModuleDesc) {
-	mod := NewModuleInstance(desc)
-	// SORTED, for installExports' reason: these installs note bind-ledger
-	// transitions, and anything pairing against them by occurrence order
-	// must not be reading from a map.
-	for _, name := range sortedExportNames(desc) {
-		if !r.Defs.Has(name) {
-			InstallDef(r, name, NewModuleNamespace(name, desc.Exports[name], mod))
-		}
-	}
-}
-
-// valToAtomOrString extracts a string from a Value that is an atom, string, or word.
-func valToAtomOrString(v Value) string {
-	if IsWord(&v) {
-		_as4, _ := AsWord(&v)
-		return _as4.Name
-	}
-	if IsAtom(v) {
-		_as5, _ := AsAtom(v)
-		return _as5
-	}
-	if v.Parent().ConformsTo(TString) {
-		_as6, _ := AsString(v)
-		return _as6
-	}
-	return v.String()
 }

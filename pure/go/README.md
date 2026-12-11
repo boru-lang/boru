@@ -73,7 +73,8 @@ Bytes, and the binary frames: `Binary`, `BinarySpec`, `unpack`,
 `append`), `InstallInspect` (`inspect`, `canon`), `InstallList`
 (`slice`, `stack`, `size`, `flatten`, `filter`, `join`, `push`, `pop`,
 `unshift`, `shift`), `InstallMake` (`make`), `InstallMap` (`keys`,
-`vals`), `InstallQuote` (`quote`, `codequote`, `reach`, `word`),
+`vals`), `InstallModule` (`module`, `import`, `export`), `InstallQuote`
+(`quote`, `codequote`, `reach`, `word`),
 `InstallSort` (`sort`), `InstallStorage` (`get`, `dot`, `set`, `del`,
 `context`), `InstallTypes` (`refine`, `class`, `enum`, `surface`,
 `exposes`, `typeof`, `is`, `as`, `convert`, `tor`, `tand`, `tnot`,
@@ -167,6 +168,21 @@ them.
   and the rest — are in `ArrayModuleNatives`, which no set installs: a
   host registers them into a module's own registry, as the whole
   language's `boru:array-util` does.
+- **Modules.** `import module [export "M" {x: 1}]` binds `M.x`:
+  `module` runs its body on a registry of its own and answers a
+  module, `export` in a body publishes a namespace of the body's
+  names, and `import` binds a module's namespaces — all of them, a
+  renamed subset (`import [M N] mod`), or a module's one namespace
+  under a new name (`import N/q module […]`). At the top level
+  `export` is a no-op, so a file can run alone as well as be
+  imported. What reaches outside the run is the host's, on the
+  registry (`r.Modules`): `NewBody` makes the registry a module body
+  runs on, `Resolver` answers a `boru:` module, and `Loader` (a
+  `core.ModuleLoader`) finds and reads a module or a data file that
+  a path or a bare name names — the whole language installs all
+  three. On a registry without `NewBody`, `module` is refused with
+  `module_error`; an import that needs a resolver or a loader the
+  registry lacks is refused with `import_error`.
 - **unpack and modules.** `unpack [a b] m`, `unpack all m` and
   `unpack {a: x} m` bind a Map's or a record's entries as words.
   `unpack 'boru:math-util'` binds a module's words without their
@@ -219,10 +235,10 @@ function-value words fourth, `make` and the structural `unpack` fifth,
 the type words with `behave` sixth, `inspect` and `canon` seventh, the
 flex and XML words eighth, the storage and accessor words ninth, the
 array and map words tenth, the list, quote and walk words eleventh, and
-the macro words, which a host opts in to, twelfth, and the
-documentation library `help` thirteenth. The language's other
-computation words — the string words, the module mechanism and the
-utility modules — are in
+the macro words, which a host opts in to, twelfth, the
+documentation library `help` thirteenth, and the module mechanism
+fourteenth. The language's other computation words — the string
+words and the utility modules — are in
 [lang](https://pkg.go.dev/github.com/boru-lang/boru/lang/go) until
 their slices move them here; the words `help` and `describe`, which
 print, are lang's. The module is at major version zero, and a

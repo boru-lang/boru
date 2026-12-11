@@ -5,7 +5,8 @@ import (
 )
 
 // Seam-9 coverage (W9_nativeC) for tabnas.go (OptsToMap / jsonRoundTrip)
-// and native_misc.go (write / import handler error propagation).
+// and native_misc.go (write handler error propagation), and the file
+// loader's error on a missing file.
 
 func TestW9OptsToMapReject(t *testing.T) {
 	// A non-map value yields nil (161.9,163.3).
@@ -46,10 +47,10 @@ func TestW9WriteHandlersFileOpsError(t *testing.T) {
 	}
 }
 
-func TestW9ImportFileHandlerMissingFile(t *testing.T) {
+func TestW9ImportMissingFile(t *testing.T) {
 	r := seam5Reg(t)
-	// A nonexistent file path fails loadFileModule (599.17,601.4).
-	if _, err := importFileHandler([]Value{NewString("/nonexistent/w9-xyz-999.boru")}, nil, nil, r); err == nil {
-		t.Fatalf("importFileHandler(missing file) must error")
+	// A nonexistent file path fails the file loader's Load (loadFileModule).
+	if _, err := seam5Run(r, `import "/nonexistent/w9-xyz-999.boru"`); err == nil {
+		t.Fatalf("import of a missing file must error")
 	}
 }

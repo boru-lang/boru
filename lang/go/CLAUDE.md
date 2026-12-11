@@ -42,13 +42,14 @@ alongside as `<component>/ts/`. The Go modules are:
   `basic/go/content`); `native/basic_shim.go` re-exports them so the
   files here keep their historical spellings. `Register` installs the
   language as named sets of words (`langSets`; basic's four, its
-  content set and pure's twenty-two among them — the macro set, which
+  content set and pure's twenty-three among them — the macro set, which
   `pure.Register` leaves out, too — `basic.InstallStack` …
   `content.Install`, `pure.InstallAccessor`, `pure.InstallArithmetic`,
   `pure.InstallArray`, `pure.InstallBoolean`, `pure.InstallBytes`,
   `pure.InstallComparison`, `pure.InstallError`, `pure.InstallFlex`,
   `pure.InstallInspect`, `pure.InstallList`, `pure.InstallMacro`,
-  `pure.InstallMake`, `pure.InstallMap`, `pure.InstallQuote`,
+  `pure.InstallMake`, `pure.InstallMap`, `pure.InstallModule`,
+  `pure.InstallQuote`,
   `pure.InstallSort`, `pure.InstallStorage`, `pure.InstallTypes`,
   `pure.InstallUnify`, `pure.InstallUnpack`, `pure.InstallValof`,
   `pure.InstallWalk`, `pure.InstallXml`),
@@ -894,7 +895,7 @@ words (`keys`, `size`, `each`) work directly on a namespace. All of a
 module's namespaces share one **`Ideal/Module`** descriptor
 (`native.TModuleInst`), reachable via the synthetic `$module`.
 
-- `NewModuleNamespace(name, fields, module)` —
+- `pure.NewModuleNamespace(name, fields, module)` —
   `core.WithModuleNS(NewMap(fields), name, module)`: `name` (→ `.$name`),
   the module's own export `*OrderedMap` (shared, not copied — runtime
   export growth and the kernel growth ledger key on the pointer), and
@@ -913,11 +914,23 @@ module's namespaces share one **`Ideal/Module`** descriptor
   IDENTITY, per-import-instance, NUR031); `name`/`kind`/`file`/
   `folder`/`exports` are read via `get`. `ModuleDesc.{Ref,Kind,File,
   Folder}` are populated by `Resolve` (native), `loadFileModule`
-  (file), and `RunModuleBody` (inline). FixedID: Module 5000.
+  (file), and pure's `RunModuleBody` (inline). FixedID: Module 5000.
 
 `module […]` itself produces an `Ideal/Module` and `import` consumes it —
 so `typeof (module […]) → Module`. `AsModuleDesc` unwraps the
 `ModuleDesc` for hosts.
+
+The words are pure's (`pure/go/module.go`, `module_import.go`); what
+reaches outside the run is lang's, and `Register` installs it on the
+registry's module registry. `newModuleBody`
+(`native/native_module_module.go`) is `Modules.NewBody`: the registry
+a module body runs on — the whole language — with the importer's file
+operations, in-memory overlay, inherited capabilities, formats,
+extensions and policy. `fileLoader` is `Modules.Loader`: it finds a
+file or a bare module name (`isFilePath`, `resolveBareModule`), runs
+a `.boru` file as a module (`loadFileModule`, which refuses an import
+cycle and nesting past the bound) and reads a data file
+(`isDataFile`, `loadDataFile`).
 
 See `lang/spec/module-instance.tsv` + `test/module_instance_test.go`.
 

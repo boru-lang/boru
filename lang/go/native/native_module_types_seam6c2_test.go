@@ -9,8 +9,8 @@ import (
 	pure "github.com/boru-lang/boru/pure/go"
 )
 
-// Seam-6 coverage for native_module_types.go, typeinit.go, and setup.go
-// (design/TEST-SEAMS.10.md).
+// Seam-6 coverage for typeinit.go and setup.go, and for the module
+// namespace reads lang aliases from pure (design/TEST-SEAMS.10.md).
 
 func TestSeam6C2TypeInitErrRecordedAndSurfaced(t *testing.T) {
 	saved := SwapTypeInitErrs(nil)
@@ -67,19 +67,6 @@ func TestSeam6C2DefaultRegistryProviderAndErr(t *testing.T) {
 	r, err := DefaultRegistry(func(r *Registry) {})
 	if err != nil || r == nil {
 		t.Fatalf("expected clean registry, got %v", err)
-	}
-}
-
-func TestSeam6C2NewModuleNamespaceNilFields(t *testing.T) {
-	v := NewModuleNamespace("E", nil, Value{})
-	if ModuleNSOf(v) == nil {
-		t.Fatal("namespace must carry the module-namespace facet")
-	}
-	if fields := pure.ModuleNSFields(v); fields == nil || len(fields.Keys()) != 0 {
-		t.Fatal("nil fields must be defaulted to an empty map")
-	}
-	if !v.Parent().Equal(TMap) {
-		t.Fatalf("namespace must be a plain Map, got %v", v.Parent())
 	}
 }
 
@@ -149,7 +136,7 @@ func TestSeam6C2ModuleExportGetArms(t *testing.T) {
 	mod := NewModuleInstance(ModuleDesc{Ref: "m"})
 	fields := NewOrderedMap()
 	fields.Set("a", NewInteger(1))
-	ns := NewModuleNamespace("E", fields, mod)
+	ns := pure.NewModuleNamespace("E", fields, mod)
 	if got, ok := moduleExportGet(ns, "$module"); !ok || !got.Parent().Equal(TModuleInst) {
 		t.Fatalf("$module must resolve to the Module descriptor, got %v", got)
 	}

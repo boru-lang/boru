@@ -77,7 +77,8 @@ belongs in `praxis`, not in an exemption.
   (`pure/comparison`), `InstallError` (`pure/error`), `InstallFlex`
   (`pure/flex`), `InstallInspect` (`pure/inspect`), `InstallList`
   (`pure/list`), `InstallMake` (`pure/make`), `InstallMap`
-  (`pure/map`), `InstallQuote` (`pure/quote`), `InstallSort`
+  (`pure/map`), `InstallModule` (`pure/module`), `InstallQuote`
+  (`pure/quote`), `InstallSort`
   (`pure/sort`), `InstallStorage`
   (`pure/storage`), `InstallTypes` (`pure/types`), `InstallUnify`
   (`pure/unify`), `InstallUnpack` (`pure/unpack`), `InstallValof`
@@ -335,6 +336,29 @@ belongs in `praxis`, not in an exemption.
   (`core.Registry.HelpExamples`), handing them to `FormatDynamic` in
   `FuncInfo.Results`. The words `help` and `describe` are lang's: they
   print.
+- `module.go` — the module set (`moduleNatives`): `module`, `import`'s
+  signatures and the top-level `export`. `RunModuleBody` runs a body as
+  a module, on the registry the host's `Modules.NewBody` builds (a
+  body is refused with `module_error` without one), with the
+  collecting `export` registered there, and answers the module's
+  descriptor; `RunModuleBodyCover` also tags the body for a coverage
+  run. The top-level `export` is a no-op that, in a check pass,
+  records the names it would publish as used. `NewModuleNamespace`
+  is the value an import binds for one export: a plain Map over the
+  module's own export map, with the kernel's module-namespace facet.
+- `module_import.go` — `import`'s forms: a module value, an inline
+  body, all of a module's namespaces, a renamed subset or its one
+  namespace under a new name. A `boru:` module comes through the
+  registry's resolver (`Modules.Resolver`); a file, a data file or a
+  bare module name through its loader (`Modules.Loader`, a
+  `core.ModuleLoader`), since finding and reading a file is an
+  effect; without the one an import needs, it is refused with
+  `import_error`. Binding the exports (`installExports`) carries the
+  module's word extensions into the importer, links the debug parent
+  and adopts the types the module minted that its exports reach. In a
+  check pass an import loads the module for its export names, and a
+  refusal the run would raise at a top-level import (a policy denial,
+  an import cycle) is a diagnostic there.
 
 The module is filled by slices (design/CLI-BASE-LAYER.0.md §3.6). Each
 slice moves a group of words out of `lang/go/native` whole, with its
