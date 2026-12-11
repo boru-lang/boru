@@ -66,6 +66,12 @@ type FuncInfo struct {
 	// well-formed nonsense. Empty for exports nobody has written
 	// examples for, which keep the generated lines.
 	Examples []string
+
+	// Results are example results the describing engine computed for
+	// this word (DynamicExamples), by expression. They are read before
+	// the build-time table, which a word defined after startup is not
+	// in. Empty for a word the table answers.
+	Results map[string]string
 }
 
 // registry holds all help entries keyed by word name.
@@ -74,11 +80,6 @@ var registry = map[string]*Entry{}
 // exampleResults holds pre-computed example results keyed by expression.
 // Populated by go:generate via cmd/go/genhelp.
 var exampleResults = map[string]string{}
-
-// dynamicExampleResults holds example results generated at runtime for
-// words registered after initial startup (e.g. native functions added
-// via the API). Checked after the static map.
-var dynamicExampleResults = map[string]string{}
 
 // producesLiveHandle reports whether a word returns a handle to something
 // still RUNNING after the call — a timer, a ticker, a process.
@@ -114,16 +115,19 @@ func producesLiveHandle(name string) bool {
 	return false
 }
 
-// GenerateDynamicExamples computes and stores example results for a word
-// using the provided eval function. Called when new functions are
-// registered after initial startup.
-func GenerateDynamicExamples(info FuncInfo, eval func(string) (string, error)) {
+// DynamicExamples evaluates, through eval, the examples of a word that
+// the build-time table cannot answer, and answers their results by
+// expression. It keeps nothing: the caller holds the results for the
+// engine that computed them (FuncInfo.Results), since another engine's
+// definition of the same word answers its own.
+func DynamicExamples(info FuncInfo, eval func(string) (string, error)) map[string]string {
 	if eval == nil {
-		return
+		return nil
 	}
 	if producesLiveHandle(info.Name) {
-		return
+		return nil
 	}
+	results := map[string]string{}
 	for _, expr := range ExampleExprs(info) {
 		// A static entry normally wins — it was computed by the same
 		// engine at build time. The exception is a RECORDED REFUSAL:
@@ -134,15 +138,13 @@ func GenerateDynamicExamples(info FuncInfo, eval func(string) (string, error)) {
 		if prior, ok := exampleResults[expr]; ok && !IsRefusalRender(prior) {
 			continue
 		}
-		if _, ok := dynamicExampleResults[expr]; ok {
-			continue
-		}
 		encoded, ok := EncodeExampleResult(eval(expr))
 		if !ok {
 			continue
 		}
-		dynamicExampleResults[expr] = encoded
+		results[expr] = encoded
 	}
+	return results
 }
 
 // register adds an entry to the global help registry.
@@ -649,7 +651,7 @@ func writeExamples(b *strings.Builder, info FuncInfo) {
 				continue
 			}
 			seen[expr] = true
-			result := evalExample(expr, info.Name, sig, vals)
+			result := evalExample(info.Results, expr, info.Name, sig, vals)
 			if len(expr) > maxExprLen {
 				maxExprLen = len(expr)
 			}
@@ -730,13 +732,13 @@ func buildExampleExpr(name string, vals []string, prefix, nArgs int) string {
 }
 
 // evalExample looks up a pre-computed result for an expression,
-// checking the dynamic (live-engine) map first, then the static
+// checking the describing engine's results first, then the static
 // build-time map, then falling back to static computation.
-func evalExample(expr, name string, sig SigInfo, vals []string) string {
-	// Dynamic first: it is computed by the LIVE engine, so where the two
-	// disagree the static map is a stale build-time snapshot — the case
-	// GenerateDynamicExamples re-evaluates a recorded refusal for.
-	if result, ok := dynamicExampleResults[expr]; ok {
+func evalExample(results map[string]string, expr, name string, sig SigInfo, vals []string) string {
+	// The engine's first: they are computed by the LIVE engine, so where
+	// the two disagree the static map is a stale build-time snapshot — the
+	// case DynamicExamples re-evaluates a recorded refusal for.
+	if result, ok := results[expr]; ok {
 		return result
 	}
 	if result, ok := exampleResults[expr]; ok {

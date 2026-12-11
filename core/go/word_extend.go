@@ -425,9 +425,7 @@ func InstallWordExtension(r *Registry, name string, ext FnDefInfo) error {
 	// under its name argument, never a renamed copy.
 	ext.Signatures = compiled
 	r.analysisFnConstructionPass(name, ext)
-	if r.ready && r.OnRegisterHook != nil {
-		r.OnRegisterHook(name)
-	}
+	r.registeredLate(name)
 	return nil
 }
 
@@ -520,8 +518,6 @@ func TransplantExtension(r *Registry, ext FnDefInfo, origin, owner string) error
 	SortSignatures(clone.Signatures)
 	clone.MaxForwardArgs = calcMaxForwardArgs(clone.Signatures)
 	r.Defs.Push(name, NewFunction(clone))
-	if r.ready && r.OnRegisterHook != nil {
-		r.OnRegisterHook(name)
-	}
+	r.registeredLate(name)
 	return nil
 }

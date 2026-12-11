@@ -29,7 +29,7 @@ var identityRender = regexp.MustCompile(`\b[TP]_[0-9a-f]{12}\b`)
 // documentable.
 //
 // It is the SINGLE encoding for both paths that compute example results —
-// cmd/go/genhelp at build time and GenerateDynamicExamples at run time —
+// cmd/go/genhelp at build time and DynamicExamples at run time —
 // so a word registered after MarkReady renders the same forms as a
 // built-in one.
 //
