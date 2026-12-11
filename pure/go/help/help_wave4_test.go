@@ -322,11 +322,11 @@ func TestW4DynamicExamples(t *testing.T) {
 		Sigs:        []SigInfo{w4Sig([]string{"Integer", "Integer"}, []string{"Integer"})},
 	}
 	// nil eval answers nothing.
-	if got := DynamicExamples(info, nil); got != nil {
+	if got := DynamicExamples(info, nil, nil); got != nil {
 		t.Fatalf("nil eval must answer no results, got %v", got)
 	}
 	// A failing eval answers nothing for its expression.
-	got := DynamicExamples(info, func(string) (string, error) {
+	got := DynamicExamples(info, nil, func(string) (string, error) {
 		return "", errors.New("boom")
 	})
 	if _, ok := got["w4-dyn 2 3"]; ok {
@@ -335,7 +335,7 @@ func TestW4DynamicExamples(t *testing.T) {
 	// A successful eval answers the result; FormatDynamic shows it
 	// once the caller hands it back on the word's FuncInfo.
 	calls := 0
-	got = DynamicExamples(info, func(expr string) (string, error) {
+	got = DynamicExamples(info, nil, func(expr string) (string, error) {
 		calls++
 		return "42", nil
 	})
@@ -354,12 +354,29 @@ func TestW4DynamicExamples(t *testing.T) {
 	// The caller holds the results for its engine (core's
 	// NoteHelpExamples), so two engines never share them.
 	again := 0
-	DynamicExamples(info, func(expr string) (string, error) {
+	DynamicExamples(info, nil, func(expr string) (string, error) {
 		again++
 		return "7", nil
 	})
 	if again != calls {
 		t.Errorf("second call evaluated %d expressions, want %d: DynamicExamples keeps nothing", again, calls)
+	}
+	// An example the caller holds a result for is not evaluated again,
+	// and is not answered again: the caller has it.
+	held := DynamicExamples(info, got, func(expr string) (string, error) {
+		t.Errorf("eval invoked for %q, whose result the caller holds", expr)
+		return "7", nil
+	})
+	if len(held) != 0 {
+		t.Errorf("DynamicExamples answered %v for examples the caller holds", held)
+	}
+	// One the caller holds no result for is: here the failing eval above
+	// left "w4-dyn 2 3" out, so the caller asks again and gets it.
+	retried := DynamicExamples(info, map[string]string{"w4-dyn 9 9": "18"}, func(expr string) (string, error) {
+		return "5", nil
+	})
+	if retried["w4-dyn 2 3"] != "5" {
+		t.Errorf("an example left out must be evaluated again: got %v", retried)
 	}
 	// An expr already in the STATIC map is skipped too ("add 2 3" is
 	// pre-computed by the generator).
@@ -369,7 +386,7 @@ func TestW4DynamicExamples(t *testing.T) {
 			ForwardArgs: true,
 			Sigs:        []SigInfo{w4Sig([]string{"Integer", "Integer"}, []string{"Integer"})},
 		}
-		DynamicExamples(addInfo, func(expr string) (string, error) {
+		DynamicExamples(addInfo, nil, func(expr string) (string, error) {
 			if expr == "add 2 3" {
 				t.Errorf("eval invoked for statically pre-computed expr")
 			}

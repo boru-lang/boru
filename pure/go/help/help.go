@@ -146,11 +146,15 @@ func producesLiveHandle(name string) bool {
 }
 
 // DynamicExamples evaluates, through eval, the examples of a word that
-// the build-time table cannot answer, and answers their results by
-// expression. It keeps nothing: the caller holds the results for the
-// engine that computed them (FuncInfo.Results), since another engine's
-// definition of the same word answers its own.
-func DynamicExamples(info FuncInfo, eval func(string) (string, error)) map[string]string {
+// neither the build-time table nor known (the results the caller holds
+// for the word already) answers, and answers the results it finds, by
+// expression. An example whose result EncodeExampleResult leaves out is
+// left out here too, so a caller that asks again evaluates it again: a
+// word defined since may have removed the cause, an undefined_word say.
+// It keeps nothing: the caller holds the results for the engine that
+// computed them (FuncInfo.Results), since another engine's definition of
+// the same word answers its own.
+func DynamicExamples(info FuncInfo, known map[string]string, eval func(string) (string, error)) map[string]string {
 	if eval == nil {
 		return nil
 	}
@@ -166,6 +170,9 @@ func DynamicExamples(info FuncInfo, eval func(string) (string, error)) map[strin
 		// `add true false ;# error [boru/type_error]` into a lie. Those
 		// are re-evaluated so the live engine can correct the snapshot.
 		if prior, ok := exampleResults[expr]; ok && !IsRefusalRender(prior) {
+			continue
+		}
+		if _, ok := known[expr]; ok {
 			continue
 		}
 		encoded, ok := EncodeExampleResult(eval(expr))
