@@ -2,6 +2,7 @@ package native
 
 import (
 	"io"
+	"maps"
 	"strings"
 
 	"github.com/boru-lang/boru/lang/go/capabilities"
@@ -28,7 +29,10 @@ func EnableDynamicHelp(r *Registry) {
 // snapshot exists for it) — the on-demand half of EnableDynamicHelp. The
 // results are the registry's (NoteHelpExamples): a later describe of the
 // word here reads them, another engine's definition of the same name
-// answers its own, and a new definition of it here drops them.
+// answers its own, and a new definition of it here drops them. An example
+// whose result documents nothing, such as an undefined_word from a word
+// not yet defined, is not kept, so each describe evaluates it again and
+// shows its result once that word is defined.
 //
 // Every `describe` / hover render site goes through here rather than calling
 // help.FormatDynamic directly, so there is one place where the synthetic
@@ -39,11 +43,12 @@ func EnableDynamicHelp(r *Registry) {
 // program that called `describe`.
 func FormatWordHelp(r *Registry, info help.FuncInfo) string {
 	if r.IsHelpWord(info.Name) {
-		results, done := r.HelpExamples(info.Name)
-		if !done {
-			if eval := makeDynamicEval(r); eval != nil {
-				results = help.DynamicExamples(info, eval)
-				r.NoteHelpExamples(info.Name, results)
+		results, _ := r.HelpExamples(info.Name)
+		if eval := makeDynamicEval(r); eval != nil {
+			if found := help.DynamicExamples(info, results, eval); len(found) > 0 {
+				maps.Copy(found, results)
+				r.NoteHelpExamples(info.Name, found)
+				results = found
 			}
 		}
 		info.Results = results
