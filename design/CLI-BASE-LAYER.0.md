@@ -805,6 +805,39 @@ as main's tier-2 binary does in the same interleaved runs (tier 1
 rounds put it 0.06 ms either side of main's. The tier stays inside
 §3.8's 8 ms.
 
+Done for `pure`, slice 14. The module mechanism is pure's twenty-third
+set: `InstallModule` (`pure/module`: `module`, `import` and `export`;
+`pure/go/module.go` and `module_import.go`, from
+`native_module_module.go` and `native_misc.go`). What it needs from
+outside the run the host gives it on the kernel's module registry:
+beside the resolver that answers a `boru:` module, `NewBody` builds the
+registry a module body runs on, and `Loader` (a `core.ModuleLoader`)
+finds and reads a module or a data file that a path or a bare name
+names, since finding and reading a file is an effect. `lang` gives both
+to every registry it builds: `newModuleBody` hands a body the
+importer's file operations, formats, capabilities and policy, as
+before, and `fileLoader` keeps the lookup of a file or a bare name, the
+refusals of an import cycle (NUR537) and of nesting past the bound, and
+the data files. On a registry without them, `module` is refused with
+`module_error`, and an import that needs one with `import_error`; a
+`boru:` import without a resolver, which answered a Go error with no
+code, carries `import_error` too. `lang`'s copies of
+`NewModuleNamespace` and `asModuleDesc` go, since pure and the kernel
+hold them, and a word table that had to be filled at init to break a
+cycle through the module handlers is a plain literal again. pure's own
+tests cover the two files whole, on a fake loader and resolver, and its
+spec test runs the four module files too: 2,609 rows on pure alone,
+against 2,552 — 46 in the four files, and 11 in `accessor.tsv` and
+`compare-restrict.tsv` that import a module. The tier-2 program gives a
+module body a registry of the words it has and imports an inline
+module: static, 12,497,977 bytes (8,614,504 stripped), 69,632 more
+stripped than slice 13's, and 2,612,967 bytes larger than tier 1, which
+leaves 0.5 MB of §3.8's 3 MB for the util modules. It starts in
+4.0–4.5 ms, as main's tier-2 binary does in the same interleaved runs
+(3.9–4.6 ms; tier 1 3.2–3.7 ms; an empty Go program 1.1–1.3 ms), and
+two runs of 16 paired rounds put it within 0.01 ms of main's. The tier
+stays inside §3.8's 8 ms.
+
 Three things stand in the way, all inside `lang/go/native`:
 
 - **It is one package** — 115 of its 125 files depend on its alias
