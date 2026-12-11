@@ -4,8 +4,8 @@ package help
 // and the in-process service model (design/SERVICES.0.md). The category
 // listing lives in help_categories.go ("concurrent").
 
-func init() {
-	register(&Entry{
+var processEntries = []*Entry{
+	{
 		Word:    "spawn",
 		Summary: "Start a lightweight process running a body; returns its Pid.",
 		Description: "`spawn [body]` runs the quoted body on its own isolated process (a goroutine with a " +
@@ -16,9 +16,9 @@ func init() {
 		Examples: []string{
 			`def pid (spawn [ receive [ {ping: 1 reply: Pid} [ send {pong: 1} reply ] after 5000 [ 0 ] ] ])`,
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "self",
 		Summary: "The current process's Pid.",
 		Description: "`self` returns the Pid of the process the current code runs as. At the top level it " +
@@ -28,9 +28,9 @@ func init() {
 		Examples: []string{
 			`(typeof self) eq Pid ; # => true`,
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "send",
 		Summary: "Asynchronously deliver a message to a process or service.",
 		Description: "`send <msg> <target>` enqueues msg into the target's mailbox and returns nothing. The " +
@@ -42,9 +42,9 @@ func init() {
 		Examples: []string{
 			`send {cmd:"inc"} "counter"`,
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "receive",
 		Summary: "Take the front mailbox message and dispatch it by pattern clause.",
 		Description: "`receive [ {pat} [body] … (after <ms> [body]) ]` blocks for the oldest mailbox message " +
@@ -56,9 +56,9 @@ func init() {
 		Examples: []string{
 			`receive [{tag:"count" count:Integer} [count] after 1000 [-1]]`,
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "register",
 		Summary: "Bind a name to a Pid in the shared process registry.",
 		Description: "`register <name> <pid>` makes the process addressable by name: `send {…} \"name\"`. " +
@@ -67,9 +67,9 @@ func init() {
 		Examples: []string{
 			`def pid (spawn [ receive [ {stop: 1} [ 0 ] after 5000 [ 0 ] ] ])  register "worker" pid`,
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "whereis",
 		Summary: "Look up a registered process name.",
 		Description: "`whereis <name>` returns the Pid registered under name, or None when the name is " +
@@ -77,9 +77,9 @@ func init() {
 		Examples: []string{
 			`(whereis "ghost") eq None ; # => true`,
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "unregister",
 		Summary: "Remove a process name binding.",
 		Description: "`unregister <name>` removes the name from the process registry (the process keeps " +
@@ -87,9 +87,9 @@ func init() {
 		Examples: []string{
 			`unregister "worker"`,
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "service",
 		Summary: "Create a Service — private state plus pattern-matched request handlers.",
 		Description: "`service {state}` returns a Service that owns a private mutable state (a flex map " +
@@ -100,9 +100,9 @@ func init() {
 		Examples: []string{
 			`def svc (service {count:0})`,
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "call",
 		Summary: "Synchronous request → reply against a Service.",
 		Description: "`call {request} svc` routes the request through the service's patrun (most-specific " +
@@ -113,9 +113,9 @@ func init() {
 		Examples: []string{
 			`call {op:"inc"} svc`,
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "state-of",
 		Summary: "A Service's private state.",
 		Description: "`state-of svc` returns the service's state (a flex map). State is normally touched " +
@@ -125,9 +125,9 @@ func init() {
 		Examples: []string{
 			`(state-of svc).count`,
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "wrap",
 		Summary: "Ambient middleware around every request into a Service.",
 		Description: "`wrap [handler] svc` layers a `[req state prior]` handler around the whole dispatch — " +
@@ -139,5 +139,5 @@ func init() {
 		Examples: []string{
 			`wrap ([req:Map state:Any prior:Any] => [prior req]) svc`,
 		},
-	})
+	},
 }

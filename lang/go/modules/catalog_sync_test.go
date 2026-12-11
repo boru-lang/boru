@@ -3,7 +3,7 @@ package modules
 import (
 	"testing"
 
-	"github.com/boru-lang/boru/lang/go/native/help"
+	"github.com/boru-lang/boru/pure/go/help"
 )
 
 // TestModuleCatalogMatchesModules pins the help package's static module

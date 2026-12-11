@@ -640,7 +640,7 @@ fixed with the verdict; `list` stands as the sequence home.
 **Evidence:** `pure/go/list.go:122-138` and
 `pure/go/bytes_words.go` (one polymorphic word); `boru describe
 slice`. REFERENCE.md:1160 (the string-table row names it a core
-sequence word, see NUR019). `lang/go/native/help/help_categories.go`
+sequence word, see NUR019). `pure/go/help/help_categories.go`
 (the string category points at core `slice`).
 `lang/spec/edge-scalars-3.tsv:45-53`, `corpus-core.tsv:119`,
 `corpus-structures.tsv:14` (string and list behaviour; the two-argument
@@ -7970,7 +7970,7 @@ binding holds it) there is nothing left to release.
 **Rule:** a word does what `boru describe` says it does. `tany`: "A
 single-element list returns that element unchanged. Errors on an empty
 list." `tall`: "Errors on an empty list or unifiable failure."
-(`lang/go/native/help/help_type.go`).
+(`pure/go/help/help_type.go`).
 
 **Divergence:** neither is an error. Each answers its fold's identity:
 

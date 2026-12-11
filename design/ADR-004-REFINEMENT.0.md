@@ -312,7 +312,7 @@ equivalence chain — including a spelling it refuses.** `apply` advertised
 `apply x y <=> y apply x <=> y x apply` while `apply f/r 5` raised;
 `or` advertised a chain while `or false true` raised `insufficient_args`.
 The fix (`precedenceShape` / `writePrecedenceMixed` in
-`lang/go/native/help/help.go`) classifies a word by whether its
+`pure/go/help/help.go`) classifies a word by whether its
 signatures *agree* about sourcing, and renders the disagreeing case as a
 per-group split plus the one spelling that satisfies every row — full
 stack form, which always dispatches because a forward-eligible position
@@ -391,8 +391,8 @@ init-time-panic justification weight.
   examples and the `/s` `/f` levers.
 - `REFERENCE.md` §"Stack manipulation" — the pinned closed list, both
   tiers, with `apply` and `__casematch`'s rationales.
-- `lang/go/native/help/help.go` — `precedenceShape`,
-  `writePrecedenceMixed`; `lang/go/native/help/precedence_test.go` pins
+- `pure/go/help/help.go` — `precedenceShape`,
+  `writePrecedenceMixed`; `pure/go/help/precedence_test.go` pins
   all three shapes in both directions.
 - `design/FORWARD-COLLECTION-PHASES.10.md` — the two-phase collection
   model (plan-time token walk, run-time arrival loop) that a refined ADR

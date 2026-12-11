@@ -46,7 +46,7 @@ import (
 	"time"
 
 	"github.com/boru-lang/boru/lang/go/native"
-	"github.com/boru-lang/boru/lang/go/native/help"
+	"github.com/boru-lang/boru/pure/go/help"
 )
 
 // Server exposes a registry's debug introspection over HTTP.

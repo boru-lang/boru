@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/boru-lang/boru/lang/go/native/help"
+	"github.com/boru-lang/boru/pure/go/help"
 )
 
 // This file holds the shared implementation of the `describe` language word so

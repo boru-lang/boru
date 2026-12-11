@@ -1,7 +1,7 @@
 package help
 
-func init() {
-	register(&Entry{
+var patrunEntries = []*Entry{
+	{
 		Word:    "patrun",
 		Summary: "Create an empty typed Patrun — a pattern→value dispatch table.",
 		Description: "`patrun T` returns a fresh, mutable Patrun whose every stored/matched value is declared to " +
@@ -13,9 +13,9 @@ func init() {
 		Examples: []string{
 			`def r (patrun String) add {a:1} "A" r find {a:1 z:9} r ; # => 'A'`,
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "find",
 		Summary: "Look up the most specific matching rule in a Patrun.",
 		Description: "`find {subject} pm` returns the value of the most specific pattern that subset-matches the " +
@@ -26,9 +26,9 @@ func init() {
 			`def r (patrun String) add {a:1} "A" r add {a:1 b:1} "B" r find {a:1 b:1} r ; # => 'B'`,
 			`find {x:9} r ; # => None`,
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "patterns",
 		Summary: "List a Patrun's registered rules.",
 		Description: "`patterns pm` returns the registered rules as a list of `{pattern value}` maps, in " +
@@ -36,5 +36,5 @@ func init() {
 		Examples: []string{
 			`def r (patrun String) add {a:1} "A" r patterns r ; # => [{pattern:{a:1} value:'A'}]`,
 		},
-	})
+	},
 }

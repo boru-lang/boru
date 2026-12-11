@@ -1,7 +1,7 @@
 package help
 
-func init() {
-	register(&Entry{
+var typeEntries = []*Entry{
+	{
 		Word:    "convert",
 		Summary: "Convert a value to a different type.",
 		Description: "Converts the first argument to the target type. Supports integer, float, " +
@@ -27,15 +27,15 @@ func init() {
 			`convert BigDecimal {accuracy:'shortest'} 3.14 ; # 0d3.14`,
 			`convert BigDecimal {accuracy:'round' places:2} 3.14159 ; # 0d3.14`,
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:        "typeof",
 		Summary:     "Return the type name of a value.",
 		Description: "Consumes the top value and pushes its type name as an atom.",
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "inspect",
 		Summary: "Return a detailed map describing a word, value, or type.",
 		Description: "For a word: a map with name, type, kind, and signatures — each " +
@@ -46,9 +46,9 @@ func init() {
 			"type: a map with type ('Type' for a type value, otherwise the value's " +
 			"type leaf), struct (the underlying-structure leaf, for types), kind, and " +
 			"kind-specific fields (fields / alternatives / child / signatures / …).",
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "make",
 		Summary: "Create a value conforming to a type.",
 		Description: "Constructs a value of the given type from the provided data. " +
@@ -73,9 +73,9 @@ func init() {
 			`make Emailon 'alice@example.com' ; # validated structured scalar (Micron)`,
 			`(make Urlon 'https://x.com/a').host ; # 'x.com' — Microns have properties`,
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "refine",
 		Summary: "Construct a (sub)type from a base type.",
 		Description: "Builds a (sub)type: `refine ParentClass {fields}` a subclass " +
@@ -88,9 +88,9 @@ func init() {
 			"Urlon, Pathon, Ipon, Hoston, Semveron, Cidron, Macon, Coloron, Mimon, " +
 			"Qion, Phonon) only refines nominally " +
 			"(`def Workon refine Emailon`) — its field set is its validation contract.",
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "class",
 		Summary: "Define a class: a sealed nominal record type.",
 		Description: "`def Foo class {schema}` mints a class type under Ideal/Class. " +
@@ -106,9 +106,9 @@ func init() {
 			`def Point3 refine Point {z:3} ; # subclass, inherits x,y`,
 			`p set w 5 ; # ERROR sealed_field`,
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "surface",
 		Summary: "Declare a surface: a pure operation contract types can expose.",
 		Description: "`def Shape surface {schema}` mints a surface type under " +
@@ -125,9 +125,9 @@ func init() {
 			`Circle exposes Shape ; # loud completeness check`,
 			`def total fn s:Shape Float [area s]`,
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "exposes",
 		Summary: "Declare (and loudly check) that a type provides a surface.",
 		Description: "`<Type> exposes <Surface>` checks the overload table for every " +
@@ -145,9 +145,9 @@ func init() {
 			`Circle exposes Shape`,
 			`(make Circle {}) is Shape ; # true`,
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "gen",
 		Summary: "Declare type parameters for a generic schema.",
 		Description: "`def Box gen [T] refine Record [value:T]` declares a generic " +
@@ -165,9 +165,9 @@ func init() {
 			`def Result gen [T (E default Error)] refine Record [ok:T err:E]`,
 			`Box of [Integer] ; # record{value:Integer}`,
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "of",
 		Summary: "Instantiate a generic schema with type arguments.",
 		Description: "`Box of [Integer]` substitutes the schema's parameters: arity " +
@@ -183,9 +183,9 @@ func init() {
 			`(Box of [Integer]) teq (Box of [Integer]) ; # true`,
 			`Box of [] ; # ERROR arity_mismatch`,
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "extends",
 		Summary: "Bound a gen type parameter (inside gen [...]).",
 		Description: "`gen [(T extends Comparable)]` constrains the parameter: every " +
@@ -207,9 +207,9 @@ func init() {
 			`def Nest gen [(T extends [:T])] refine Record [a:T] ; # ok — a bound that holds T`,
 			`def Loop gen [(T extends (T tor Integer))] refine Record [a:T] ; # ERROR bound_cycle`,
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "default",
 		Summary: "Default a gen type parameter (inside gen [...]).",
 		Description: "`gen [T (E default Error)]` lets `of` omit trailing arguments: " +
@@ -221,9 +221,9 @@ func init() {
 			`Result of [Integer] ; # record{ok:Integer err:Error}`,
 			`Result of [Integer String] ; # the default is overridable`,
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "const",
 		Summary: "Make a singleton type: a value whose TYPE has one inhabitant.",
 		Description: "`const v` mints an interned singleton type under v's own type and " +
@@ -239,78 +239,75 @@ func init() {
 			`make S {} ; # kind='point' — forced default`,
 			`make S {kind:'other'} ; # ERROR — only 'point' inhabits the type`,
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "base",
 		Summary: "Return the zero/default value for the type of a value.",
 		Description: "Consumes a value and returns the zero value for its type: 0 for integers, " +
 			"0.0 for floats, empty string for strings, false for booleans, empty list for lists.",
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "tor",
 		Summary: "Construct a disjunct (union) type from two values.",
 		Description: "Returns a disjunct that matches either alternative. " +
 			"Flattens nested disjuncts and applies carrier widening. " +
 			"Use to build optional fields and union type literals " +
 			"(e.g. `string tor none`).",
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "tand",
 		Summary: "Combine two values by conjunction.",
 		Description: "For two concrete maps, merges keys (unifying values for " +
 			"keys present in both). For other shapes, returns the unification " +
 			"of the two arguments. Errors if the values cannot be combined " +
 			"(e.g. conflicting concrete values for the same key).",
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "tany",
 		Summary: "Apply `tor` across a list, building a flattened disjunct.",
 		Description: "Folds the list with `tor` semantics: every element becomes " +
 			"an alternative of the resulting disjunct. Existing disjunct elements " +
 			"are flattened. A single-element list returns that element unchanged. " +
 			"Errors on an empty list.",
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "tall",
 		Summary: "Apply `tand` across a list, folding via map-merge / unify.",
 		Description: "Folds the list with `tand` semantics: concrete maps are " +
 			"merged key-by-key (overlapping keys are unified); other shapes are " +
 			"unified pairwise. A single-element list returns that element " +
 			"unchanged. Errors on an empty list or unifiable failure.",
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "teq",
 		Summary: "Strict type equality (lattice node identity, not subtype).",
 		Description: "Returns true iff both args are types AND refer to the same " +
 			"lattice node. Distinct from `is`, which is subtype membership: " +
 			"`Integer is Number` is true, `Integer teq Number` is false. " +
 			"Non-type arguments return false on either side.",
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "tpartial",
 		Summary: "Wrap every field of a Record or class type in `T | None`.",
 		Description: "Returns a new type where each field's value type is " +
 			"replaced with the disjunct of itself and None. Idempotent — a " +
 			"field already including None is unchanged. For class types, " +
 			"inherited fields are flattened into the result.",
-	})
-}
-
-func init() {
-	register(&Entry{
+	},
+	{
 		Word:        "is",
 		Summary:     "Test whether a value is of a given type: `value is Type`.",
 		Description: "True when the value conforms to (is an inhabitant of) the type — 5 is Integer, 'x' is String. Routes through the type's matching behaviour, so refine and predicate types are honoured.",
 		Examples:    []string{`5 is Integer ; # => true`, `'x' is Integer ; # => false`},
-	})
-	register(&Entry{
+	},
+	{
 		Word:    "as",
 		Summary: "Dispatch a value as an ancestor type for ONE call: `value as Type`.",
 		Description: "Returns the value UNCHANGED, carrying a match-time ascription: the next " +
@@ -322,8 +319,8 @@ func init() {
 			"overload — the override's own signature cannot match the widened view — with no " +
 			"renamed shadow words and no retagging.",
 		Examples: []string{`typeof (5 as Number) ; # => Integer`, `(5 as Number) add 1 ; # => 6`},
-	})
-	register(&Entry{
+	},
+	{
 		Word:    "tis",
 		Summary: "Nominal subtype test — `is` but walking only the lattice (Value.Parent).",
 		Description: "Like `is`, but consults ONLY the type lattice: it reduces each " +
@@ -333,14 +330,14 @@ func init() {
 			"`100 tis (Integer gt 10)` and `5 tis (Integer gt 10)` are both true " +
 			"(base tag Integer), where `is` honours the predicate (true / false).",
 		Examples: []string{`5 tis Integer ; # => true`, `5 tis Number ; # => true`, `Integer tis Number ; # => true`},
-	})
-	register(&Entry{
+	},
+	{
 		Word:        "istype",
 		Summary:     "Test whether a value is a type literal rather than a concrete value.",
 		Description: "True for a bare type node like Integer or a user-defined type; false for concrete values like 5.",
 		Examples:    []string{`istype Integer ; # => true`, `istype 5 ; # => false`},
-	})
-	register(&Entry{
+	},
+	{
 		Word:    "behave",
 		Summary: "Install a capability on a type: compare, canon, nodify, unify, truthy, deq, eq, size, make.",
 		Description: "`behave NAME fn` attaches a body the kernel runs whenever it dispatches that capability for the type in the fn's first param — how a user or external type opts into kernel operations instead of inheriting a default. " +
@@ -360,8 +357,8 @@ func init() {
 			"`make` runs ahead of every kernel construction path, so it also overrides the Ideal-kind default for object/record/table types — and `boru check` sees the slot from the `behave make` call on, so a construction after it is not validated against the declared schema the constructor replaces (NUR076). A construction before the call is, as the run's order has it.",
 			"A `make` body that returns the wrong type is refused; one that returns the target's base type is reparented, as the kernel's own newtype construction does.",
 		},
-	})
-	register(&Entry{
+	},
+	{
 		Word:    "fnsig",
 		Summary: "A function TYPE — a function minus its body.",
 		Description: "Two forms, mirroring fn one slot shorter: the 2-arg pair form `fnsig Integer String`, " +
@@ -376,8 +373,8 @@ func init() {
 			`def T fnsig Integer String def f fn x:Integer String [convert String x] f/v is T ; # => true`,
 			`def T fnsig Integer String def f fn x:String Integer [size x] f/v is T ; # => false — shape decides`,
 		},
-	})
-	register(&Entry{
+	},
+	{
 		Word:    "fnpred",
 		Summary: "A predicate TYPE — a function minus its output.",
 		Description: "The mirror of fnsig: a function TYPE is a function minus its BODY, a predicate type " +
@@ -395,17 +392,17 @@ func init() {
 			`def Even fnpred n:Integer [eq 0 (mod 2 n)] 5 is Even ; # => false`,
 			`def Positive fnpred n:Integer [if (n gt 0) [n] [None]] 0 is Positive ; # => false — none means non-member`,
 		},
-	})
-	register(&Entry{
+	},
+	{
 		Word:        "tnot",
 		Summary:     "The negation of a type: the type of every value that is NOT of it.",
 		Description: "`tnot Integer` is a Type/Negation matching anything that is not an Integer. Combine with type unions and intersections for precise constraints.",
 		Examples:    []string{`typeof (tnot Integer) ; # => Negation`},
-	})
-	register(&Entry{
+	},
+	{
 		Word:        "pathof",
 		Summary:     "The lattice path of a value's type, as a list of names.",
 		Description: "`pathof Integer` is [Scalar Number Integer] — the chain from the branch root down to the type. The structural complement of typeof.",
 		Examples:    []string{`pathof Integer ; # => [Scalar Number Integer]`},
-	})
+	},
 }

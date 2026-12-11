@@ -11,7 +11,10 @@ the storage and accessor words (`get`, `set`, `has` and their kin), the
 array and map words (`each`, `fold`, `keys` and their kin), the list
 words (`size`, `filter`, `join` and their kin), `quote`, `word` and
 `walk`, and, for a host that opts in to them, the macro words (`macro`,
-`gensym`, `mini`, `parse`, `emit` and their kin).
+`gensym`, `mini`, `parse`, `emit` and their kin). Its package
+[help](https://pkg.go.dev/github.com/boru-lang/boru/pure/go/help) is
+the documentation the words carry: each word's entry, the categories,
+the module catalog and the renderers behind the language's `describe`.
 
 ```
 go get github.com/boru-lang/boru/pure/go
@@ -216,11 +219,13 @@ function-value words fourth, `make` and the structural `unpack` fifth,
 the type words with `behave` sixth, `inspect` and `canon` seventh, the
 flex and XML words eighth, the storage and accessor words ninth, the
 array and map words tenth, the list, quote and walk words eleventh, and
-the macro words, which a host opts in to, twelfth. The language's other
-computation words — the string words, help and describe, the module
-mechanism and the utility modules — are in
+the macro words, which a host opts in to, twelfth, and the
+documentation library `help` thirteenth. The language's other
+computation words — the string words, the module mechanism and the
+utility modules — are in
 [lang](https://pkg.go.dev/github.com/boru-lang/boru/lang/go) until
-their slices move them here. The module is at major version zero, and a
+their slices move them here; the words `help` and `describe`, which
+print, are lang's. The module is at major version zero, and a
 release may change its API. It needs Go 1.27 or newer.
 
 MIT licensed; see [LICENSE](https://github.com/boru-lang/boru/blob/main/LICENSE).

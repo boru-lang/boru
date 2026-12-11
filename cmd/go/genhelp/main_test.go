@@ -25,7 +25,7 @@ func TestOutputPath(t *testing.T) {
 	if !filepath.IsAbs(got) {
 		t.Errorf("outputPath should be absolute; got %q", got)
 	}
-	want := filepath.Join("lang", "go", "native", "help", "examples_gen.go")
+	want := filepath.Join("pure", "go", "help", "examples_gen.go")
 	if !strings.HasSuffix(got, want) {
 		t.Errorf("outputPath = %q, want suffix %q", got, want)
 	}

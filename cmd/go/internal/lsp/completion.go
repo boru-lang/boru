@@ -3,7 +3,7 @@
 package lsp
 
 import (
-	helppkg "github.com/boru-lang/boru/lang/go/native/help"
+	helppkg "github.com/boru-lang/boru/pure/go/help"
 )
 
 // buildCompletionItems returns one CompletionItem per registered

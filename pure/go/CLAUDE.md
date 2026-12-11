@@ -323,6 +323,18 @@ belongs in `praxis`, not in an exemption.
   that numbers a partial mini-language (`Registry.NextMiniPartial`), and
   the compile hook the module that exports a mini-language kind gives
   `mini` for it (`Registry.SetMiniCompileHook`).
+- `help/` — the documentation library (package `help`): each word's
+  entry, one list per `help_*.go` file (`entrySets`, indexed into
+  `registry` as the package initialises), the categories, the module
+  catalog, the overview, and `Format` and `FormatDynamic`, the renderers
+  lang's `describe`, the CLI and the language server use.
+  `examples_gen.go` is `cmd/go/genhelp`'s output: each generated
+  example's result, computed on the default registry at build time. A
+  word defined after startup has no row there; lang computes its
+  examples on the describing engine and the registry keeps them
+  (`core.Registry.HelpExamples`), handing them to `FormatDynamic` in
+  `FuncInfo.Results`. The words `help` and `describe` are lang's: they
+  print.
 
 The module is filled by slices (design/CLI-BASE-LAYER.0.md §3.6). Each
 slice moves a group of words out of `lang/go/native` whole, with its
@@ -340,6 +352,12 @@ tests, and `lang`'s `langSets` lists the new set where the old one was.
   refuses a pointer method on a package-level variable, which could
   write it; an apd operation reads its context and never writes it, so
   the one `decimal128` serves every registry.
+- Nothing in `help` writes a package variable after initialisation,
+  which the gate refuses: a word's entry is an element of its file's
+  list, never registered by a call, and a new file's list joins
+  `entrySets`. A word entered twice fails `TestEachWordHasOneEntry`; a
+  registered word with no entry fails lang's
+  `TestEveryWordHasDescribeDocs`.
 - A set is installed once per registry, under its name
   (`core.Registry.Install`), and needs no other set to register. A set
   that needs another installs it through `Install` itself.

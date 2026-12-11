@@ -55,7 +55,7 @@ possible (the `boru:debug` design principle, `DEBUG-MODULE.0.md` §2.4).
 | Word bodies; per-body reference edges | `Debug.body`; `Debug.deps` over `native.WalkBodyWords` (`debug.go:198-222`) | per-body only — no whole-system word graph |
 | Word/type schema data | `inspect` (`pure/go/inspect.go`) | shapes are ad-hoc; scry pins stable ones |
 | Type lattice navigation | `boru:type-util` (`parent`, `root`, `lca`, `alts`, `paramsof`, `returnsof`) | navigation, not enumeration; no catalog of what exists |
-| Word docs / categories / module catalog | `lang/go/native/help` (categories table, `moduleCatalog`, `FuncInfo`) | **text-only** — the taxonomy is not exposed as data to boru at all |
+| Word docs / categories / module catalog | `pure/go/help` (categories table, `moduleCatalog`, `FuncInfo`) | **text-only** — the taxonomy is not exposed as data to boru at all |
 | Execution steps | the cross-registry hook `Registry.SetDebugTraceFrom` + `RunningEngineChain` (`core/go/debug_trace_hook_test.go`); `Debug.trace`/`IO.trace` **print** | no data-returning trace |
 | Value structure census | `Debug.shape`, `StructUtil.walk` | — (adopted) |
 | Static diagnostics | `Vm.check` (already data) | none — stays in `boru:vm` (§3) |
@@ -240,7 +240,7 @@ wrappers, docs/catalog/spec lattice — as itemised in
 - A row-collecting trace callback (a `TraceCallback` that appends
   rows, bounded by `max-steps`) — new code over an existing seam.
 - The `help` taxonomy data export for `Scry.info` — the one new
-  export surface in `lang/go/native/help` (phase 3, and the part most
+  export surface in `pure/go/help` (phase 3, and the part most
   worth maintainer eyes before building).
 
 File layout: `lang/go/modules/scry.go`, `docs_scry.go`,

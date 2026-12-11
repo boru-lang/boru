@@ -422,7 +422,7 @@ registers the temporal module after `MarkReady()` leaks a goroutine per
 registration.** Finding it needed the full goroutine-creation stack; the
 summary line names only the test that lost the race.
 
-**Fix** (`lang/go/native/help/help.go`): `GenerateDynamicExamples`
+**Fix** (`pure/go/help/help.go`): `GenerateDynamicExamples`
 returns early for a word whose result is a handle to something still
 *running* — `interval`, `timeout`, `spawn`, `service`, `watch`. Their
 `describe` entries keep the example text and lose only the executed
@@ -436,7 +436,7 @@ written that way first and it silently never fired — `SigInfo.Returns` is
 both report `returns=[]` from `BuildFuncInfo`). A rule that cannot fire
 is worse than an explicit list, because it reads as covering the case.
 
-Pinned at the seam by `lang/go/native/help/live_handle_example_test.go`
+Pinned at the seam by `pure/go/help/live_handle_example_test.go`
 rather than by counting goroutines, which would be timing-dependent: eval
 must never run for a live-handle word, and must still run for ordinary
 ones (`add`, `sub`, `size`, `upper`) — a skip list that quietly grew to
@@ -2078,7 +2078,7 @@ Only the analysis and the diagnostics degrade.
 ### The documentation is wrong, and the test that would catch it opts out
 
 `case`'s own hand-authored examples ship two false claims
-(`lang/go/native/help/help_control.go:113-114`):
+(`pure/go/help/help_control.go:113-114`):
 
 ```
 def IS (Integer tor String) def f fn x:IS String [case x [Integer "i" String "s"]]

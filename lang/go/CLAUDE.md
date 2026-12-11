@@ -124,7 +124,10 @@ Language-agnostic content stays at the top of each component:
     feature-specific helpers (`conditional.go` / `forloop.go` /
     `case_exhaustive.go` moved to `basic/go` with the control
     words).
-  - `help/` — dynamic help-system implementation (sub-package).
+  - `native_help.go`, `describe.go` — the `help` and `describe`
+    words, and the examples computed on the describing engine for a
+    word defined after startup; the documentation they render is the
+    package `pure/go/help`.
 - `formatter/` — code pretty-printer (no engine deps).
 - `capabilities/` — file I/O abstraction (`FileOps` interface
   + OS-backed and in-memory implementations).

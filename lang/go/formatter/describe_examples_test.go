@@ -1,10 +1,11 @@
-package help
+package formatter
 
 import (
+	"sort"
 	"strings"
 	"testing"
 
-	"github.com/boru-lang/boru/lang/go/formatter"
+	"github.com/boru-lang/boru/pure/go/help"
 )
 
 // exampleSkeleton reduces a snippet to its structural content: whitespace,
@@ -29,9 +30,11 @@ func exampleSkeleton(s string) string {
 // This also stands as a regression guard for the seven fmt-corruption fixes.
 func TestDescribeExamplesFmtClean(t *testing.T) {
 	clean, wrapped := 0, 0
-	for word, e := range registry {
-		for _, ex := range e.Examples {
-			got := strings.TrimRight(formatter.Format(ex), "\n")
+	words := help.Words()
+	sort.Strings(words)
+	for _, word := range words {
+		for _, ex := range help.Lookup(word).Examples {
+			got := strings.TrimRight(Format(ex), "\n")
 			if strings.Contains(got, "\n") {
 				// Too long for one line: exempt from exact-clean, but must not
 				// be corrupted.

@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/boru-lang/boru/lang/go/capabilities"
-	"github.com/boru-lang/boru/lang/go/native/help"
+	"github.com/boru-lang/boru/pure/go/help"
 )
 
 // EnableDynamicHelp asks the kernel to note each function registered after

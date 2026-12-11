@@ -1,7 +1,7 @@
 package help
 
-func init() {
-	register(&Entry{
+var stringEntries = []*Entry{
+	{
 		Word:    "upper",
 		Summary: "Convert a string to uppercase.",
 		Description: "Converts every character in the input string to its uppercase equivalent " +
@@ -9,9 +9,9 @@ func init() {
 		Notes: []string{
 			"Also accepts atoms: the word foo upper produces 'FOO'.",
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "lower",
 		Summary: "Convert a string to lowercase.",
 		Description: "Converts every character in the input string to its lowercase equivalent " +
@@ -19,9 +19,9 @@ func init() {
 		Notes: []string{
 			"Also accepts atoms: the word FOO lower produces 'foo'.",
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "concat",
 		Summary: "Concatenate list elements into a single string.",
 		Description: "Joins all elements of a list into a single string. Each element is " +
@@ -31,9 +31,9 @@ func init() {
 			"None values are converted to empty strings unless skipNullish is true.",
 			"Options: sep (string), skipEmpty (bool), skipNullish (bool).",
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "split",
 		Summary: "Split a string into a list of parts.",
 		Description: "Splits the input string by the separator. By default uses literal matching " +
@@ -43,9 +43,9 @@ func init() {
 			"Empty parts are dropped by default; set keepEmpty: true to keep them.",
 			"Options: cs, mode, lim, keepEmpty, trimParts, norm.",
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "trim",
 		Summary: "Trim whitespace or specific characters from a string.",
 		Description: "Removes leading and trailing whitespace from the input string. Use the " +
@@ -55,9 +55,9 @@ func init() {
 			"Default side is \"both\". When chars is set with cs: \"insensitive\", both cases are trimmed.",
 			"Options: side (left/right/both), chars, fill, cs, norm.",
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "contains",
 		Summary: "Test whether a string contains a search term.",
 		Description: "Returns true if the input string contains the search string. Supports " +
@@ -68,9 +68,9 @@ func init() {
 			"wholeWord requires matches to be at word boundaries.",
 			"Options: cs, mode, anchored, wholeWord, norm.",
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "indexof",
 		Summary: "Find the index of a search term in a string.",
 		Description: "Returns the character (rune) index of the first (or last) occurrence of the search " +
@@ -79,9 +79,9 @@ func init() {
 			"Indices count characters (runes), the one unit every string word uses; {from} is a character index too.",
 			"Options: cs, mode, from, occ (\"first\"/\"last\"), norm.",
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "replace",
 		Summary: "Replace occurrences of a search term in a string.",
 		Description: "Replaces occurrences of the search string with the replacement string. " +
@@ -91,9 +91,9 @@ func init() {
 			"count limits the maximum number of replacements when scope is \"all\".",
 			"Options: cs, mode, scope, from, count, norm.",
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "changecase",
 		Summary: "Apply a casing transformation to a string.",
 		Description: "Transforms the case of a string according to the selected style. " +
@@ -103,9 +103,9 @@ func init() {
 			"fold is an approximation using toLower; for true Unicode case folding, use a locale-aware library.",
 			"Options: style, norm.",
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "normalize",
 		Summary: "Normalize Unicode and optionally clean whitespace and line endings.",
 		Description: "Applies Unicode normalization (default NFC) and optionally trims " +
@@ -115,9 +115,9 @@ func init() {
 			"Whitespace collapsing preserves newlines; only spaces and tabs are collapsed.",
 			"Options: form (NFC/NFD/NFKC/NFKD), trim, collapseWs, eol (preserve/lf/crlf).",
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "repeat",
 		Summary: "Repeat a string a fixed number of times.",
 		Description: "Returns the input string repeated count times. Optionally insert a " +
@@ -126,9 +126,9 @@ func init() {
 			"Count must be non-negative; negative values produce an error.",
 			"Options: sep.",
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "pad",
 		Summary: "Pad a string to a desired length.",
 		Description: "Pads the input string to reach the target length. By default pads on " +
@@ -138,9 +138,9 @@ func init() {
 			"If the input already meets or exceeds the target length, it is returned unchanged unless trunc is true.",
 			"Options: side (left/right/both), fill, chars, trunc.",
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "match",
 		Summary: "Match a pattern and return a structured result.",
 		Description: "Searches for the pattern in the input and returns a map with fields: " +
@@ -151,9 +151,9 @@ func init() {
 			"In shell mode, uses glob matching (* ? [...]).",
 			"Options: cs, mode, scope (first/all), norm.",
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "escape",
 		Summary: "Escape a string for safe use in shells and text tools.",
 		Description: "Escapes special characters in the input for the target environment. " +
@@ -163,5 +163,5 @@ func init() {
 			"Default target is sh (POSIX shell).",
 			"Options: tgt (sh/bash/sed/awk/grep), quote (none/single/double).",
 		},
-	})
+	},
 }

@@ -694,7 +694,7 @@ Origin.region [
   `lang/go/modules/wrapper_dispatch_test.go`).
 - `registerDocs("boru:origin", …)` in `lang/go/modules/docs_origin.go` (gated by
   `TestModuleExportDocs`) and a `moduleCatalog` row in
-  `lang/go/native/help/help_render.go` (gated by
+  `pure/go/help/help_render.go` (gated by
   `TestModuleCatalogMatchesModules`).
 
 ---
@@ -786,7 +786,7 @@ Modified: `core/go/engine.go` (one hook in `execMatch`), `eng/go/vm.go` (three
 hooks), `core/go/registry.go` (the holder field), `eng/go/interp_entry.go`
 (`InheritObserveHooks`), `core/go/fork.go` if the shallow copy needs help,
 `lang/go/modules/modules.go` (the map entry),
-`lang/go/native/help/help_render.go` (the catalog row), `REFERENCE.md`.
+`pure/go/help/help_render.go` (the catalog row), `REFERENCE.md`.
 Words: `mark`, `marked?`, `id`, `region`, `why`, `root`, `uses`, `stats`,
 `clear`.
 Ships element-level taint only (§5.3), documented as such.

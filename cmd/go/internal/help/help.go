@@ -10,7 +10,7 @@ import (
 	"io"
 
 	"github.com/boru-lang/boru/cmd/go/internal/command"
-	helppkg "github.com/boru-lang/boru/lang/go/native/help"
+	helppkg "github.com/boru-lang/boru/pure/go/help"
 )
 
 // Provider yields the live command registry and the set of service
