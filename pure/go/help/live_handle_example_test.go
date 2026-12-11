@@ -26,7 +26,7 @@ func TestDynamicExamplesSkipsLiveHandleWords(t *testing.T) {
 				Name: word,
 				Sigs: []SigInfo{{Args: []string{"Integer", "Atom"}, BarrierPos: -1}},
 			}
-			DynamicExamples(info, func(string) (string, error) {
+			DynamicExamples(info, nil, func(string) (string, error) {
 				called++
 				return "x", nil
 			})
@@ -50,7 +50,7 @@ func TestDynamicExamplesStillRunsPureWords(t *testing.T) {
 				Name: word,
 				Sigs: []SigInfo{{Args: []string{"Integer", "Integer"}, BarrierPos: -1}},
 			}
-			DynamicExamples(info, func(string) (string, error) {
+			DynamicExamples(info, nil, func(string) (string, error) {
 				called++
 				return "", nil // empty result: not answered, but eval DID run
 			})

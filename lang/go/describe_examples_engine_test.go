@@ -73,6 +73,27 @@ func TestDescribeExamplesAreTheEnginesOwn(t *testing.T) {
 	}
 }
 
+// An example whose result documented nothing is evaluated again at the
+// next describe. demo calls later, which is not yet defined: demo's example
+// ends in undefined_word, which documents nothing, so describe shows the
+// placeholder. Once later is defined, describing demo again shows the
+// result, as it did before the results were the registry's.
+func TestDescribeRetriesAnExampleLeftOut(t *testing.T) {
+	b := engineForDescribe(t)
+	got := describeOn(t, b, "def demo fn [[x:Integer] [Integer] [later x]]  describe demo", "demo")
+	if want := []string{"demo 2 ;# ..."}; !slices.Equal(got, want) {
+		t.Errorf("with later undefined, describe demo shows %q, want %q", got, want)
+	}
+	got = describeOn(t, b, "def later fn [[x:Integer] [Integer] [x add 1]]  describe demo", "demo")
+	if want := []string{"demo 2 ;# 3"}; !slices.Equal(got, want) {
+		t.Errorf("once later is defined, describe demo shows %q, want %q", got, want)
+	}
+	// Kept once found: described again, it shows the same.
+	if again := describeOn(t, b, "describe demo", "demo"); !slices.Equal(again, got) {
+		t.Errorf("described again, demo shows %q, want %q", again, got)
+	}
+}
+
 func TestDescribeAtOnceInEightEngines(t *testing.T) {
 	engines := make([]*lang.Boru, 8)
 	for i := range engines {

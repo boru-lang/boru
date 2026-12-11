@@ -783,23 +783,26 @@ package variable, keyed by expression and shared by every engine in the
 process: one engine showed another's result for a word of the same
 name, a redefinition kept the old result, and two engines describing at
 once raced. They are now the registry's (`Registry.HelpExamples` and
-`NoteHelpExamples`), and a new definition drops them. And `lang` noted
-such words through a hook bound to the registry that set it, which a
-fork inherits, so `await` branches that define functions wrote their
-parent's notes from their own goroutines; the kernel now takes the note
-in the registry that registers the word (`Registry.EnableHelpNotes`),
-and a fork takes a copy. The test that keeps every hand-written example
-in `fmt`'s form moved to the formatter's tests, which pure does not
-import. The package's own tests cover all of it, and a guard the
-coverage allowlist held unreachable, an example two signatures share,
-is a tested path. A tier-2 program does not link the package: static,
-12,403,785 bytes (8,544,872 stripped), 4,096 more stripped than slice
-12's for the kernel's new methods, and 2,519,279 bytes larger than tier
-1, which leaves 0.6 MB of §3.8's 3 MB for the module mechanism and the
-util modules. It starts in 3.8–4.1 ms, as main's tier-2 binary does in
-the same interleaved runs (tier 1 3.0–3.5 ms; an empty Go program
-1.1–1.2 ms), and two runs of 16 paired rounds put it 0.06 ms either side
-of main's. The tier stays inside §3.8's 8 ms.
+`NoteHelpExamples`), and a new definition drops them; an example whose
+result documents nothing, such as an `undefined_word` from a word not
+yet defined, is not kept, so the next describe evaluates it again. And
+`lang` noted such words through a hook bound to the registry that set
+it, which a fork inherits, so `await` branches that define functions
+wrote their parent's notes from their own goroutines; the kernel now
+takes the note in the registry that registers the word
+(`Registry.EnableHelpNotes`), and a fork takes a copy. The test that
+keeps every hand-written example in `fmt`'s form moved to the
+formatter's tests, which pure does not import. The package's own tests
+cover all of it, and a guard the coverage allowlist held unreachable, an
+example two signatures share, is a tested path. A tier-2 program does
+not link the package: static, 12,403,785 bytes (8,544,872 stripped),
+4,096 more stripped than slice 12's for the kernel's new methods, and
+2,519,279 bytes larger than tier 1, which leaves 0.6 MB of §3.8's 3 MB
+for the module mechanism and the util modules. It starts in 3.8–4.1 ms,
+as main's tier-2 binary does in the same interleaved runs (tier 1
+3.0–3.5 ms; an empty Go program 1.1–1.2 ms), and two runs of 16 paired
+rounds put it 0.06 ms either side of main's. The tier stays inside
+§3.8's 8 ms.
 
 Three things stand in the way, all inside `lang/go/native`:
 

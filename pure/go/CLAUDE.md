@@ -333,8 +333,9 @@ belongs in `praxis`, not in an exemption.
   word defined after startup has no row there; lang computes its
   examples on the describing engine and the registry keeps them
   (`core.Registry.HelpExamples`), handing them to `FormatDynamic` in
-  `FuncInfo.Results`. The words `help` and `describe` are lang's: they
-  print.
+  `FuncInfo.Results`. An example whose result documents nothing (an
+  `undefined_word`, say) is not kept, so the next describe evaluates it
+  again. The words `help` and `describe` are lang's: they print.
 
 The module is filled by slices (design/CLI-BASE-LAYER.0.md §3.6). Each
 slice moves a group of words out of `lang/go/native` whole, with its

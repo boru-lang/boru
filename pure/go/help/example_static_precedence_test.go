@@ -42,7 +42,7 @@ func TestStaticExampleResultWinsUnlessRefused(t *testing.T) {
 
 	// A good build-time result: nothing is re-evaluated, nothing is recorded.
 	exampleResults = map[string]string{expr: "true"}
-	results := DynamicExamples(info, func(e string) (string, error) {
+	results := DynamicExamples(info, nil, func(e string) (string, error) {
 		t.Errorf("the live engine was asked to re-evaluate %q, whose build-time result stands", e)
 		return "false", nil
 	})
@@ -59,7 +59,7 @@ func TestStaticExampleResultWinsUnlessRefused(t *testing.T) {
 	// would also pass with the refusal exception deleted.
 	exampleResults = map[string]string{expr: "error [boru/type_error]"}
 	calls := 0
-	results = DynamicExamples(info, func(string) (string, error) {
+	results = DynamicExamples(info, nil, func(string) (string, error) {
 		calls++
 		return "true", nil
 	})

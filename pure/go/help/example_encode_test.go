@@ -80,7 +80,7 @@ func TestDynamicExamplesCorrectsStaleRefusal(t *testing.T) {
 
 	info := FuncInfo{Name: "widget", Sigs: []SigInfo{{Args: []string{"Boolean", "Boolean"}}}}
 	// The live engine now accepts it.
-	results := DynamicExamples(info, func(string) (string, error) { return "true", nil })
+	results := DynamicExamples(info, nil, func(string) (string, error) { return "true", nil })
 
 	if got := results[expr]; got != "true" {
 		// Only assert when the expression is one ExampleExprs produces;
