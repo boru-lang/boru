@@ -1,6 +1,6 @@
 // Command genhelp pre-computes help example results by running each
 // expression through the boru native. Output is written to
-// lang/go/engine/help/examples_gen.go as a static map.
+// pure/go/help/examples_gen.go as a static map.
 //
 //go:generate go run .
 package main
@@ -17,17 +17,17 @@ import (
 
 	"github.com/boru-lang/boru/lang/go/capabilities"
 	"github.com/boru-lang/boru/lang/go/native"
-	"github.com/boru-lang/boru/lang/go/native/help"
 	"github.com/boru-lang/boru/parser/go"
+	"github.com/boru-lang/boru/pure/go/help"
 )
 
 // outputPath returns the absolute path of the generated file, derived from
 // this source file's location so it works regardless of the working
-// directory: <repo>/cmd/go/genhelp/main.go -> <repo>/lang/go/native/help/examples_gen.go
+// directory: <repo>/cmd/go/genhelp/main.go -> <repo>/pure/go/help/examples_gen.go
 func outputPath() string {
 	_, thisFile, _, _ := runtime.Caller(0)
 	repoRoot := filepath.Join(filepath.Dir(thisFile), "..", "..", "..")
-	return filepath.Join(repoRoot, "lang", "go", "native", "help", "examples_gen.go")
+	return filepath.Join(repoRoot, "pure", "go", "help", "examples_gen.go")
 }
 
 // osExit is a test seam (design/TEST-SEAMS.10.md); tests swap it to

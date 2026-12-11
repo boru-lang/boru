@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"sort"
 	"strconv"
 	"sync"
@@ -151,13 +152,15 @@ type Registry struct {
 	// defining module for that goroutine, with the live state the fork was
 	// made for (a service's per-connection fork, an acceptor's).
 	home           *Registry
-	errs           []error           // registration errors accumulated during setup
-	ready          bool              // true after initial setup; triggers dynamic help generation
-	installed      map[string]bool   // the sets of words Install has installed (install.go)
-	finishers      []finisher        // the finishing steps, run at MarkReady and after each later Install
-	OnRegisterHook func(name string) // called when a function is registered after startup
-	helpWords      map[string]bool   // names noted by OnRegisterHook as eligible for ON-DEMAND help example generation
-	builtinWords   map[string]bool   // names registered via Register (natives + host words); user def/undef must not shadow these
+	errs           []error                      // registration errors accumulated during setup
+	ready          bool                         // true after initial setup; triggers dynamic help generation
+	installed      map[string]bool              // the sets of words Install has installed (install.go)
+	finishers      []finisher                   // the finishing steps, run at MarkReady and after each later Install
+	OnRegisterHook func(name string)            // called when a function is registered after startup
+	helpNotes      bool                         // EnableHelpNotes: a word registered after startup is noted (NoteHelpWord)
+	helpWords      map[string]bool              // the words noted as eligible for ON-DEMAND help example generation; a fork takes a copy
+	helpExamples   map[string]map[string]string // a noted word's example results computed here, by expression (NoteHelpExamples); a fork takes a copy
+	builtinWords   map[string]bool              // names registered via Register (natives + host words); user def/undef must not shadow these
 
 	// Check holds all static type-checking state, bundled together
 	// so the predicate-sandbox / compile-sandbox work can
@@ -817,11 +820,63 @@ func (r *Registry) MarkReady() {
 // up to 2x on `boru check` for byte-identical output. Recording the name and
 // generating when someone actually asks removes all three at once, because
 // nothing synthetic runs during a check at all.
+//
+// Noting a word again — a new definition of it — drops the example results
+// computed for the old one (NoteHelpExamples), so its next describe
+// evaluates the new definition's.
 func (r *Registry) NoteHelpWord(name string) {
 	if r.helpWords == nil {
 		r.helpWords = map[string]bool{}
 	}
 	r.helpWords[name] = true
+	delete(r.helpExamples, name)
+}
+
+// EnableHelpNotes asks that each word registered after MarkReady be noted
+// for on-demand help examples (NoteHelpWord) in the registry that registers
+// it, so a fork notes in its own copy. Binding NoteHelpWord as the
+// OnRegisterHook, as the language layer did, bound it to the registry that
+// set the hook: a fork inherits the hook, and its registrations wrote its
+// parent's notes from the fork's goroutine.
+func (r *Registry) EnableHelpNotes() {
+	r.helpNotes = true
+}
+
+// HelpExamples answers the example results NoteHelpExamples recorded for
+// name in this registry, by expression, and whether it recorded any. The
+// map is the registry's: the caller reads it and does not write it.
+func (r *Registry) HelpExamples(name string) (map[string]string, bool) {
+	results, ok := r.helpExamples[name]
+	return results, ok
+}
+
+// NoteHelpExamples records the example results computed for name, by
+// expression, so a later describe of it in this registry reads them rather
+// than evaluate them again. They are this registry's: another engine's
+// definition of the same word answers its own, and noting the word again
+// (a new definition) drops them. The registry keeps a copy of results and
+// replaces a word's results whole, never writing them in place, so a fork
+// may share them.
+func (r *Registry) NoteHelpExamples(name string, results map[string]string) {
+	if r.helpExamples == nil {
+		r.helpExamples = map[string]map[string]string{}
+	}
+	r.helpExamples[name] = maps.Clone(results)
+}
+
+// registeredLate runs what a word registered after MarkReady sets off: the
+// note EnableHelpNotes asked for, in this registry, then the host's
+// OnRegisterHook.
+func (r *Registry) registeredLate(name string) {
+	if !r.ready {
+		return
+	}
+	if r.helpNotes {
+		r.NoteHelpWord(name)
+	}
+	if r.OnRegisterHook != nil {
+		r.OnRegisterHook(name)
+	}
 }
 
 // IsHelpWord reports whether name was noted by NoteHelpWord — i.e. whether it
@@ -900,9 +955,7 @@ func (r *Registry) register(name string, sigs []Signature, owned bool) {
 		sigs[i].Locked = true
 	}
 	r.upsert(name, sigs, owned)
-	if r.ready && r.OnRegisterHook != nil {
-		r.OnRegisterHook(name)
-	}
+	r.registeredLate(name)
 }
 
 // overArgLimit reports whether sig takes more arguments than a signature

@@ -68,27 +68,25 @@ func TestIsRefusalRender(t *testing.T) {
 	}
 }
 
-// TestGenerateDynamicExamplesCorrectsStaleRefusal is the reviewer's
+// TestDynamicExamplesCorrectsStaleRefusal is the reviewer's
 // scenario: a static map recording `add true false` as a refusal must not
 // outlive an overload that makes the call succeed.
-func TestGenerateDynamicExamplesCorrectsStaleRefusal(t *testing.T) {
+func TestDynamicExamplesCorrectsStaleRefusal(t *testing.T) {
 	const expr = "widget true false"
 	origStatic := exampleResults
-	origDyn := dynamicExampleResults
-	t.Cleanup(func() { exampleResults, dynamicExampleResults = origStatic, origDyn })
+	t.Cleanup(func() { exampleResults = origStatic })
 
 	exampleResults = map[string]string{expr: "error [boru/type_error]"}
-	dynamicExampleResults = map[string]string{}
 
 	info := FuncInfo{Name: "widget", Sigs: []SigInfo{{Args: []string{"Boolean", "Boolean"}}}}
 	// The live engine now accepts it.
-	GenerateDynamicExamples(info, func(string) (string, error) { return "true", nil })
+	results := DynamicExamples(info, func(string) (string, error) { return "true", nil })
 
-	if got := dynamicExampleResults[expr]; got != "true" {
+	if got := results[expr]; got != "true" {
 		// Only assert when the expression is one ExampleExprs produces;
 		// otherwise this scenario cannot arise and the test is vacuous.
 		if _, generated := indexOf(ExampleExprs(info), expr); generated {
-			t.Fatalf("stale refusal not corrected: dynamic[%q] = %q, want %q", expr, got, "true")
+			t.Fatalf("stale refusal not corrected: results[%q] = %q, want %q", expr, got, "true")
 		}
 		t.Skipf("ExampleExprs does not produce %q for this shape; scenario covered by TestEvalExamplePrefersDynamic", expr)
 	}
@@ -100,19 +98,17 @@ func TestGenerateDynamicExamplesCorrectsStaleRefusal(t *testing.T) {
 func TestEvalExamplePrefersDynamic(t *testing.T) {
 	const expr = "widget true false"
 	origStatic := exampleResults
-	origDyn := dynamicExampleResults
-	t.Cleanup(func() { exampleResults, dynamicExampleResults = origStatic, origDyn })
+	t.Cleanup(func() { exampleResults = origStatic })
 
 	exampleResults = map[string]string{expr: "error [boru/type_error]"}
-	dynamicExampleResults = map[string]string{expr: "true"}
+	results := map[string]string{expr: "true"}
 
-	if got := evalExample(expr, "widget", SigInfo{}, nil); got != "true" {
+	if got := evalExample(results, expr, "widget", SigInfo{}, nil); got != "true" {
 		t.Fatalf("evalExample = %q, want the live-engine result %q", got, "true")
 	}
 
-	// Negative half: with no dynamic entry, the static one is still used.
-	dynamicExampleResults = map[string]string{}
-	if got := evalExample(expr, "widget", SigInfo{}, nil); got != "error [boru/type_error]" {
+	// Negative half: with no engine result, the static one is still used.
+	if got := evalExample(nil, expr, "widget", SigInfo{}, nil); got != "error [boru/type_error]" {
 		t.Fatalf("evalExample = %q, want the static result", got)
 	}
 }

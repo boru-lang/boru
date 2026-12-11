@@ -744,7 +744,7 @@ exact-equality one-liners:
 
 `lang/go/modules/tui.go` (`BuildTuiModule`, sub-registry +
 trivial-delegation wrappers, **inner sigs `BarrierPos:-1`**) · row in the
-`modules.go` map · catalog row in `native/help/help_render.go`
+`modules.go` map · catalog row in `pure/go/help/help_render.go`
 (`tui  Terminal UIs: full-screen apps, declarative widget trees, remote attach.`)
 · `docs_tui.go` via `registerDocs` (every export documented —
 `docs_test.go` enforces) · FixedID 5011 row in

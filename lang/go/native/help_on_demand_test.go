@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/boru-lang/boru/lang/go/native/help"
+	"github.com/boru-lang/boru/pure/go/help"
 )
 
 // help_on_demand_test.go pins the two halves of on-demand help example

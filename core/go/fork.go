@@ -2,6 +2,7 @@ package core
 
 import (
 	"io"
+	"maps"
 	"sync"
 )
 
@@ -112,6 +113,13 @@ func (r *Registry) ForkConcurrent() *Registry {
 	fork.TakeFlow()
 	fork.pendingGen = nil
 	fork.macroCache = nil
+	// The help notes, and the example results computed for them, are the
+	// registering registry's (EnableHelpNotes): the fork takes a copy, so a
+	// word it defines is noted in its own, never in its parent's from the
+	// fork's goroutine. A word's results are replaced whole, never written
+	// in place, so the copy may share them.
+	fork.helpWords = maps.Clone(r.helpWords)
+	fork.helpExamples = maps.Clone(r.helpExamples)
 	fork.errs = nil
 	fork.SDKCache = make(map[string]any)
 	// Check is a POINTER the shallow copy would alias, and a fork is a

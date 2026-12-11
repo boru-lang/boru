@@ -5,26 +5,30 @@ import (
 	"strings"
 
 	"github.com/boru-lang/boru/lang/go/capabilities"
-	"github.com/boru-lang/boru/lang/go/native/help"
+	"github.com/boru-lang/boru/pure/go/help"
 )
 
-// EnableDynamicHelp sets up the OnRegisterHook so that functions registered
-// after MarkReady() can get their help examples computed from the live
-// engine. Call this after initial setup and ParseFunc are ready.
+// EnableDynamicHelp asks the kernel to note each function registered after
+// MarkReady() (EnableHelpNotes), so that its help examples are computed
+// from the live engine. Call this after initial setup and ParseFunc are
+// ready.
 //
-// The hook only RECORDS the name (core's NoteHelpWord, whose comment carries
-// the measurements). Generation happens in FormatWordHelp, when someone
-// actually describes the word — because this hook fires from installFnDef on
-// every fn installation, including the user's own `def f fn […]` mid-check,
-// and evaluating a synthesised example there put a documentation feature
-// inside a user's analysis pass.
+// The note only RECORDS the name (core's NoteHelpWord, whose comment carries
+// the measurements), in the registry that registers it — a fork notes in its
+// own. Generation happens in FormatWordHelp, when someone actually describes
+// the word — because a note is taken on every fn installation, including the
+// user's own `def f fn […]` mid-check, and evaluating a synthesised example
+// there put a documentation feature inside a user's analysis pass.
 func EnableDynamicHelp(r *Registry) {
-	r.OnRegisterHook = r.NoteHelpWord
+	r.EnableHelpNotes()
 }
 
 // FormatWordHelp renders one word's help, synthesising and evaluating its
 // examples FIRST if the word was registered after startup (so no build-time
-// snapshot exists for it) — the on-demand half of EnableDynamicHelp.
+// snapshot exists for it) — the on-demand half of EnableDynamicHelp. The
+// results are the registry's (NoteHelpExamples): a later describe of the
+// word here reads them, another engine's definition of the same name
+// answers its own, and a new definition of it here drops them.
 //
 // Every `describe` / hover render site goes through here rather than calling
 // help.FormatDynamic directly, so there is one place where the synthetic
@@ -35,9 +39,14 @@ func EnableDynamicHelp(r *Registry) {
 // program that called `describe`.
 func FormatWordHelp(r *Registry, info help.FuncInfo) string {
 	if r.IsHelpWord(info.Name) {
-		if eval := makeDynamicEval(r); eval != nil {
-			help.GenerateDynamicExamples(info, eval)
+		results, done := r.HelpExamples(info.Name)
+		if !done {
+			if eval := makeDynamicEval(r); eval != nil {
+				results = help.DynamicExamples(info, eval)
+				r.NoteHelpExamples(info.Name, results)
+			}
 		}
+		info.Results = results
 	}
 	return help.FormatDynamic(info)
 }
@@ -58,9 +67,9 @@ func makeDynamicEval(r *Registry) func(string) (string, error) {
 		r.Output = io.Discard
 		defer func() { r.Output = savedOut }()
 		// The synthetic example evaluation is DOCUMENTATION, not the user's
-		// program, and MUST be fully hermetic — it fires from OnRegisterHook on
-		// EVERY fn registration, INCLUDING the program's own `def f fn […]` DURING
-		// the check pass, so any trace it leaves contaminates that very
+		// program, and MUST be fully hermetic — it once fired from the register
+		// hook on EVERY fn registration, INCLUDING the program's own `def f fn […]`
+		// DURING the check pass, so any trace it leaves contaminates that very
 		// program's analysis. Six leak channels are closed:
 		//   1. Check diagnostics — snapshot + truncate (the decision.boru false
 		//      positives from synthetic stand-in args).
@@ -92,8 +101,8 @@ func makeDynamicEval(r *Registry) func(string) (string, error) {
 		//      channel 1 ate the evidence: `def app fn [[nd:Any m:Map] [Any]
 		//      [nd (m get "inc") apply]]  def rules {inc: 42}  app 5 rules`
 		//      reported NOTHING on the FIRST check in a process (the example
-		//      is evaluated once per process — help's own result memo is
-		//      package-level) and its two real errors on every later one.
+		//      was evaluated once per process — help's result memo was
+		//      package-level then) and its two real errors on every later one.
 		// Real construction-time body checking is a first-class pass
 		// (checkFnBodyAtConstruction), so suppressing the eval's diagnostics is sound.
 		defer r.Check.IsolateBudget()()

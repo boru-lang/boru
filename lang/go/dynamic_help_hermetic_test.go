@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/boru-lang/boru/lang/go/native"
-	"github.com/boru-lang/boru/lang/go/native/help"
+	"github.com/boru-lang/boru/pure/go/help"
 )
 
 // dynamic_help_hermetic_test.go pins the invariant that a check's verdict may

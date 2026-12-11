@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/boru-lang/boru/lang/go/native/help"
+	"github.com/boru-lang/boru/pure/go/help"
 )
 
 // TestEveryWordHasDescribeDocs is the documentation-completeness gate for the
@@ -19,7 +19,7 @@ import (
 // complete across words, modules, and module words.
 //
 // When this fails, the named word was registered without docs: add an Entry
-// (Summary + Description, ideally Examples) in lang/go/native/help/help_*.go
+// (Summary + Description, ideally Examples) to a list in pure/go/help/help_*.go
 // and slot it into a category in help_categories.go.
 func TestEveryWordHasDescribeDocs(t *testing.T) {
 	reg, err := DefaultRegistry()

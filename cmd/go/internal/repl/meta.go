@@ -9,8 +9,8 @@ import (
 	jsonic "github.com/tabnas/jsonic/go"
 
 	"github.com/boru-lang/boru/lang/go/native"
-	"github.com/boru-lang/boru/lang/go/native/help"
 	"github.com/boru-lang/boru/parser/go"
+	"github.com/boru-lang/boru/pure/go/help"
 )
 
 // MetaContext provides context to meta command handlers.

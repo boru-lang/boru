@@ -590,7 +590,7 @@ Aligned with `NETWORK-SERVERS.0.md` §11 Phase A (the binary prerequisite):
 - **`lang/go/modules/minilang.go`** — the `hb`/`bb` generator kinds
   (`[src:String opts:Map] → [Bytes]`) + handlers, building `Bytes` via
   `core.FromNative`; `docs_minilang.go` — the `lang_hb`/`lang_bb` doc entries.
-- **`lang/go/native/help/`** — `help_bytes.go` describes `unpack-prefix`;
+- **`pure/go/help/`** — `help_bytes.go` describes `unpack-prefix`;
   `help_control.go`'s `unpack` entry notes the `unpack <BinarySpec> b` form;
   there is no `bytes` word. (`make`/`unpack` keep their existing entries.)
 - **`lang/go/test/fixedid_stability_test.go`** — pin `Scalar/Bytes` = 1009 (no

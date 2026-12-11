@@ -179,8 +179,8 @@ func installDef(r *Registry, name string, body Value, shadow bool, stackOnly ...
 		// new name so bare-word dispatch behaves exactly like pkg.word.
 		if rebound, ok := WrapperUnderName(r, name, *fnDef); ok {
 			r.Defs.Push(name, rebound)
-			if !shadow && r.ready && r.OnRegisterHook != nil {
-				r.OnRegisterHook(name)
+			if !shadow {
+				r.registeredLate(name)
 			}
 			return
 		}
@@ -753,8 +753,8 @@ func installFnDef(r *Registry, name string, fnDef FnDefInfo, hook bool, stackOnl
 	// (design/FUNCTION-VALUE-SCOPE.0.md §7.3 item 3).
 	home, _ := FnHome(r, &fnDef)
 	home.analysisFnConstructionPass(name, entry)
-	if hook && r.ready && r.OnRegisterHook != nil {
-		r.OnRegisterHook(name)
+	if hook {
+		r.registeredLate(name)
 	}
 }
 

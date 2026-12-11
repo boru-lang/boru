@@ -382,11 +382,11 @@ the native modules in `lang/go/modules`:
 | goes to | groups (today's slice and module names) |
 |---|---|
 | `basic` (already there; split into sets) | stack, definition + const + keyword forms, generics, control. **Content types move to their own package and set**, so that `basic`'s root stops importing `net`, `net/mail` and `net/url`: tier 1 becomes static, and the parsers that carry the standard library's advisories are linked only by a host that asks for them. |
-| `pure/go` — nearly closed at file level already† | math and scalar defaults; boolean; comparison; storage (`set del get dot context`); accessor; unpack; valof/apply; type words, `make`, `inspect`, `canon`, `unify`, `behave`; arrays; maps; sort; the list half of `Natives` (`size push pop flatten filter join walk quote word`); bytes; flex and xml nodes; `raise`; macros as an opt-in set (they include run-time `parse`); help and describe (the `help` sub-package imports only core); the module mechanism; and the modules `string-util` (less `normalize`), `logic-util`, `bin-util`, `array-util`, `math-util`, `matrix-util`, `type-util`, `fn-util` and `fmt` |
+| `pure/go` — nearly closed at file level already† | math and scalar defaults; boolean; comparison; storage (`set del get dot context`); accessor; unpack; valof/apply; type words, `make`, `inspect`, `canon`, `unify`, `behave`; arrays; maps; sort; the list half of `Natives` (`size push pop flatten filter join walk quote word`); bytes; flex and xml nodes; `raise`; macros as an opt-in set (they include run-time `parse`); the documentation the words carry (the `help` sub-package, which imports only core; the words `help` and `describe`, which print it, go with `print`); the module mechanism; and the modules `string-util` (less `normalize`), `logic-util`, `bin-util`, `array-util`, `math-util`, `matrix-util`, `type-util`, `fn-util` and `fmt` |
 | `pure/format/go` | the format words and their registry, the tabnas readers and writers, `aontu`, `boru:parse`, `parselang` and `emitlang`, `normalize` |
 | `pure/query/go` | `boru:query` and `boru:minilang` |
 | `pure/struct/go` | `boru:struct-util` and the struct-backed words |
-| `praxis/go` | `print`; `boru:io`, file I/O, file info and the capability implementations; environment; `boru:time-util`; `boru:rand`; processes and services; fetch, `boru:net` and TLS; `boru:log`; `boru:tui` and `vault-tui`; `boru:vault`; `boru:debug`, `vm`, `repl`, `test`; the file loader of modules; `policy` |
+| `praxis/go` | `print`, with `help` and `describe`; `boru:io`, file I/O, file info and the capability implementations; environment; `boru:time-util`; `boru:rand`; processes and services; fetch, `boru:net` and TLS; `boru:log`; `boru:tui` and `vault-tui`; `boru:vault`; `boru:debug`, `vm`, `repl`, `test`; the file loader of modules; `policy` |
 | `praxis/sqlite/go` | the SQLite store and its query words |
 | `praxis/sdk/go` | the SDK entity words, which today sit in the default registry beside the list words, and `boru:model` |
 | decided at the slice | patrun, `boru:cli`, `report`, `scry`, `sift`: `pure` if they pass the gate |
@@ -763,6 +763,43 @@ ms, as slice 11's tier-2 binary does in the same interleaved runs (tier
 1 3.6–3.8 ms; an empty Go program 1.2–1.4 ms); the median of 16 paired
 rounds puts slice 12 0.05 ms behind slice 11. The tier stays inside
 §3.8's 8 ms.
+
+Done for `pure`, slice 13. The documentation the words carry is pure's:
+the package `pure/go/help` (from `lang/go/native/help`) holds each
+word's entry, the categories, the module catalog, the overview and the
+renderers `describe`, the CLI and the language server use, and imports
+only the kernel. The words that print it stay in `lang`: `help` and
+`describe` write to the run's output, and `describe` loads a module to
+describe it and runs a word's examples on the live engine, so they go to
+`praxis` with `print` (§3.6's table says so now). The package filled its
+map of entries from `init` functions through a helper, a write the gate
+refuses, since it judges a function by its body wherever it is called
+from; each file now holds a list of its entries, and one initialiser
+indexes them. The 251 entries are the same: a dump of every entry, the
+example table, the categories and the catalog is byte-identical before
+and after. Two defects were fixed first. The results of the examples
+`describe` runs for a word defined after startup were memoised in a
+package variable, keyed by expression and shared by every engine in the
+process: one engine showed another's result for a word of the same
+name, a redefinition kept the old result, and two engines describing at
+once raced. They are now the registry's (`Registry.HelpExamples` and
+`NoteHelpExamples`), and a new definition drops them. And `lang` noted
+such words through a hook bound to the registry that set it, which a
+fork inherits, so `await` branches that define functions wrote their
+parent's notes from their own goroutines; the kernel now takes the note
+in the registry that registers the word (`Registry.EnableHelpNotes`),
+and a fork takes a copy. The test that keeps every hand-written example
+in `fmt`'s form moved to the formatter's tests, which pure does not
+import. The package's own tests cover all of it, and a guard the
+coverage allowlist held unreachable, an example two signatures share,
+is a tested path. A tier-2 program does not link the package: static,
+12,403,785 bytes (8,544,872 stripped), 4,096 more stripped than slice
+12's for the kernel's new methods, and 2,519,279 bytes larger than tier
+1, which leaves 0.6 MB of §3.8's 3 MB for the module mechanism and the
+util modules. It starts in 3.8–4.1 ms, as main's tier-2 binary does in
+the same interleaved runs (tier 1 3.0–3.5 ms; an empty Go program
+1.1–1.2 ms), and two runs of 16 paired rounds put it 0.06 ms either side
+of main's. The tier stays inside §3.8's 8 ms.
 
 Three things stand in the way, all inside `lang/go/native`:
 
@@ -1388,7 +1425,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | | Change | Done when |
 |---|---|---|
 | `basic-sets` | `basic` as sets; content types in their own package (done: four sets of words, and the content types the package `basic/go/content` with a set of their own; `test/go/tiergate` holds tiers 0 and 1 static) | a tier-1 binary is static with cgo on |
-| `pure` | `pure/go`, cut by slices behind `native` aliases; the five list words on values. The first slice carries the purity gate, the ADR-013 amendment and the purity ADR (ruling 12). In slices: the Boolean and comparison sets, with the gate, the tier-2 program, ADR-017 and the amendment (done); the arithmetic words, their scalar defaults and the Bytes type (done); the Bytes words and the binary frames (done); `raise` with the Error fields, `sort`, `unify` and the function-value words (done); `make` and the structural `unpack`, with the helpers they needed moved into the kernel (done); the type words, `behave` and the Ideals' constructors (done); `inspect` and `canon`, with the return-type inference `describe` shares (done); the flex and XML words, with the write rules of a typed or weak container that the storage words share (done); the storage and accessor words, with what they read over a module namespace (done); the array and map words, with the loop drivers and the array module's table (done); the list, quote and walk words, with four of the five words that reached `voxgig/struct` rewritten on values (done); the macro words, the first set a host opts in to, with the state they keep between calls moved into the kernel (done) | §3.8 |
+| `pure` | `pure/go`, cut by slices behind `native` aliases; the five list words on values. The first slice carries the purity gate, the ADR-013 amendment and the purity ADR (ruling 12). In slices: the Boolean and comparison sets, with the gate, the tier-2 program, ADR-017 and the amendment (done); the arithmetic words, their scalar defaults and the Bytes type (done); the Bytes words and the binary frames (done); `raise` with the Error fields, `sort`, `unify` and the function-value words (done); `make` and the structural `unpack`, with the helpers they needed moved into the kernel (done); the type words, `behave` and the Ideals' constructors (done); `inspect` and `canon`, with the return-type inference `describe` shares (done); the flex and XML words, with the write rules of a typed or weak container that the storage words share (done); the storage and accessor words, with what they read over a module namespace (done); the array and map words, with the loop drivers and the array module's table (done); the list, quote and walk words, with four of the five words that reached `voxgig/struct` rewritten on values (done); the macro words, the first set a host opts in to, with the state they keep between calls moved into the kernel (done); the documentation library `help`, with the example results `describe` computes held per registry (done) | §3.8 |
 | `pure-format`, `pure-query`, `pure-struct` | The three effect-free families as modules | each passes the gate; `lang.New()` unchanged |
 | `praxis` | `praxis/go`, cut by slices; the capability implementations and `policy` move with it | `lang.New()` unchanged by the signature comparison and the corpus |
 | `praxis-sqlite`, `praxis-sdk` | The two heavy families as modules; the SQLite store opened on first use | a host without them links neither; `lang.New()` unchanged |

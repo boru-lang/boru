@@ -308,7 +308,7 @@ shapes, the types stay separate.
 - `core/go/canon.go` — round-trip rendering.
 - `lang/go/native/` — `reach` constructor word; `apply`-on-reach; teach
   `getpath`/`setpath`/`inject` to accept a `Reach`.
-- `lang/go/native/help/` + `describe` — document `reach` and the node.
+- `pure/go/help/` + `describe` — document `reach` and the node.
 - snapshots: `fixedid_stability_test.go`, fnmodel golden (new `reach` word).
 
 ---

@@ -263,8 +263,10 @@ var pinnedAritySites = map[string]int{
 	// for help and inspect from its declared shape (two operands of an
 	// arithmetic word, one of a unary math word) — presentation, never
 	// behaviour. It moved here from native_help.go with inspect.
-	"pure/go/sigreturns.go":       1,
-	"lang/go/native/help/help.go": 8,
+	"pure/go/sigreturns.go": 1,
+	// The help library moved here from lang/go/native/help; no site
+	// changed meaning.
+	"pure/go/help/help.go": 8,
 	// 5 -> 4 (2026-09-25): the runtime `parse <fn>` dispatch's overload-list
 	// presence test now reads the value's own signature list through a
 	// local (`len(own) == 0`, the list a fn-shaped value resolves to) — the

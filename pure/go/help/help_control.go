@@ -1,7 +1,7 @@
 package help
 
-func init() {
-	register(&Entry{
+var controlEntries = []*Entry{
+	{
 		Word:    "unpack",
 		Summary: "Destructure entries of a map into local word bindings.",
 		Description: "Extracts entries from a map (or record) and binds each to a bare word " +
@@ -21,9 +21,9 @@ func init() {
 			"Bindings obey scope: torn down at fn-body exit, persist at top level (like def).",
 			"`unpack <BinarySpec> b` — decode a binary frame to a Binary instance (a `value:` segment is a match guard, raising no_match on mismatch).",
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "codequote",
 		Summary: "Quote a paren as code (structural quotability).",
 		Description: "Like `quote`, but a forward parenthesised group is captured RAW — as " +
@@ -36,9 +36,9 @@ func init() {
 			"`codequote foo` → Atom; `codequote [1 add 2]` → the list, unevaluated.",
 			"For metaprogramming: capture a source expression as data to inspect or splice.",
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "do",
 		Summary: "Evaluate a list or map as code.",
 		Description: "Evaluates the elements of a list as boru code. For maps, recursively " +
@@ -46,9 +46,9 @@ func init() {
 		Notes: []string{
 			"Typed lists, typed maps, and record types are not evaluated.",
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "raise",
 		Summary: "Raise an error: construct an Ideal/Error and abort unless caught.",
 		Description: "Raises the same Ideal/Error the runtime produces, so one " +
@@ -63,9 +63,9 @@ func init() {
 			`raise bad_input "expected a list" ; # [boru/bad_input]: …`,
 			`do [raise {code: nope/q, message: "m", got: 42}] error [var [[e] e.got print]]`,
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "if",
 		Summary: "Conditional execution.",
 		Description: "If the condition is true, evaluates the then branch; with a third " +
@@ -77,9 +77,9 @@ func init() {
 			"A condition or branch that is a list is evaluated as code; a plain value is used as-is.",
 			"In the clause-list form, conditions after the first match are not evaluated.",
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "case",
 		Summary: "Dispatch on a value: match/block pairs with an optional default.",
 		Description: "`case <value> [m1 b1 m2 b2 \u2026 default]` evaluates the value (a " +
@@ -117,9 +117,9 @@ func init() {
 			`def Pos refine Integer def f fn x:Pos String [case x [Pos "p"]] ; # a newtype needs its OWN clause — Integer would not cover it`,
 			`def f fn x:Any String [case x [1 "one" "other"]] ; # a dynamic scrutinee REQUIRES the default (or an Any clause)`,
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "while",
 		Summary: "Loop while a condition holds.",
 		Description: "The traditional condition loop: `while [cond] [body]` " +
@@ -141,9 +141,9 @@ func init() {
 			"Compilation is refused today — the loop runs on the interpreter " +
 				"(lang/spec/frontier/frontier-while.tsv pins the ledger).",
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "for",
 		Summary: "Iterate over a numeric range.",
 		Description: "Iterates over a range and evaluates the body list for each step. " +
@@ -154,21 +154,21 @@ func init() {
 			"The loop variable is named i by default.",
 			"Use break to exit early; use continue to skip to the next iteration.",
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:        "break",
 		Summary:     "Exit the current for loop early.",
 		Description: "Immediately terminates the innermost for loop. Stack-only.",
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:        "continue",
 		Summary:     "Skip to the next iteration of the current for loop.",
 		Description: "Skips the rest of the current loop body and continues with the next iteration. Stack-only.",
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "def",
 		Summary: "Define a new word.",
 		Description: "Defines a new word with the given name and body. When the word is later " +
@@ -189,16 +189,16 @@ func init() {
 			`def xs [1 add 2] xs ; # [3]`,
 			`def double fn n:Integer Integer [n mul 2] double 4 ; # 8`,
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "undef",
 		Summary: "Remove the most recent definition of a word.",
 		Description: "Pops the most recent definition of the named word, restoring any previous " +
 			"definition if one exists.",
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "var",
 		Summary: "Define scoped variables with automatic cleanup.",
 		Description: "Takes a list whose first element is a list of variable declarations " +
@@ -209,9 +209,9 @@ func init() {
 			"Variables are scoped: they are undefined when the body finishes.",
 			"Bare word declarations consume values from the stack.",
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "fn",
 		Summary: "Create a function value with typed parameters.",
 		Description: "Parses signature triples [input-types output-types body] " +
@@ -239,53 +239,50 @@ func init() {
 			`def add10 fn Integer Integer [10 add] add10 5 ; # => 15 (unnamed param)`,
 			`def si1 fn [s:String i:Integer [convert Integer s]] si1 '1' ; # => 1 (named return)`,
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "args",
 		Summary: "Push the current function's argument list.",
 		Description: "Returns the list of arguments passed to the current fn-defined function. " +
 			"Stack-only.",
-	})
-}
-
-func init() {
-	register(&Entry{
+	},
+	{
 		Word:        "afn",
 		Summary:     "Build an anonymous function (lambda). `=>` is sugar for afn.",
 		Description: "`input afn body` — written input => body — makes a one-signature anonymous fn. Params follow fn's abbreviations: ([x:Integer] => [mul x 2]). Used wherever a fn value is expected.",
-	})
-	register(&Entry{
+	},
+	{
 		Word:        "guard",
 		Summary:     "Pass a value through only when a condition holds: `cond guard value`.",
 		Description: "Returns the value when the condition is true, and none when it is false — a concise conditional gate.",
 		Examples:    []string{`true guard 42 ; # => 42`, `false guard 42 ; # => None`},
-	})
-	register(&Entry{
+	},
+	{
 		Word:        "error",
 		Summary:     "Recover from an error: `value error [handler]`.",
 		Description: "If the value is an Error, the handler list runs (with the error on the stack) to produce a fallback; otherwise the value passes through unchanged. boru's try/catch combinator.",
-	})
-	register(&Entry{
+	},
+	{
 		Word:        "force-arity",
 		Summary:     "Wrap a function to collect exactly n forward arguments (the /N suffix).",
 		Description: "`force-arity n fn` fixes how many arguments the fn forward-collects, overriding its declared arity. n is at most 32, the arguments a signature may declare, or the fn's own longest signature when that is longer: a larger n is refused (`illegal_ref`) before the wrapper is built.",
 		Examples:    []string{`force-arity 2 add 3 4 ; # => 7`},
-	})
-	register(&Entry{
+	},
+	{
 		Word:        "usurp",
 		Summary:     "Wrap a function so it forward-collects its arguments (the /u suffix).",
 		Description: "`usurp fn` returns a new fn that reads its args from the tokens ahead — handy for invoking a referenced fn in forward form.",
 		Examples:    []string{`def f fn x:Integer Integer [mul x 2] 3 (usurp f) ; # => 6`},
-	})
-	register(&Entry{
+	},
+	{
 		Word:        "forward-args",
 		Summary:     "Wrap a function to force forward argument collection (the /f suffix).",
 		Description: "Forces the fn to take its arguments from the following tokens regardless of its declared barrier.",
-	})
-	register(&Entry{
+	},
+	{
 		Word:        "stack-args",
 		Summary:     "Wrap a function to force stack argument collection (the /s suffix).",
 		Description: "Forces the fn to take its arguments from the stack only, never from forward tokens.",
-	})
+	},
 }

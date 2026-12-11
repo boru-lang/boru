@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/boru-lang/boru/lang/go/native"
-	helppkg "github.com/boru-lang/boru/lang/go/native/help"
+	helppkg "github.com/boru-lang/boru/pure/go/help"
 )
 
 // buildHover returns the Hover response for the word under pos in

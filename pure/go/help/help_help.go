@@ -1,7 +1,7 @@
 package help
 
-func init() {
-	register(&Entry{
+var helpWordEntries = []*Entry{
+	{
 		Word:    "help",
 		Summary: "Show an overview of boru and how to get help.",
 		Description: "Prints a short orientation to the language: how words and " +
@@ -12,9 +12,9 @@ func init() {
 			"Use `describe <word>` (e.g. describe add) for docs on a specific word.",
 			"In the REPL, `/help` prints this overview and `/describe <word>` looks one up.",
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "describe",
 		Summary: "Describe a boru word: signatures, examples, and notes.",
 		Description: "Given a word name (as a word, atom, or string), prints detailed " +
@@ -26,5 +26,5 @@ func init() {
 			"Use string form (\"name\" describe) as an alternative.",
 			"Run `help` for a language overview.",
 		},
-	})
+	},
 }

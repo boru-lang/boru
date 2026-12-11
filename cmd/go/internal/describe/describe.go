@@ -24,8 +24,8 @@ import (
 	"github.com/boru-lang/boru/cmd/go/internal/permsflags"
 	"github.com/boru-lang/boru/lang/go/modules"
 	"github.com/boru-lang/boru/lang/go/native"
-	helppkg "github.com/boru-lang/boru/lang/go/native/help"
 	parse "github.com/boru-lang/boru/parser/go"
+	helppkg "github.com/boru-lang/boru/pure/go/help"
 )
 
 // The built-in module catalog (names + one-line summaries) lives in the help

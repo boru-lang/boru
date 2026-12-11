@@ -18,7 +18,7 @@ package help
 
 import "testing"
 
-func TestGenerateDynamicExamplesSkipsLiveHandleWords(t *testing.T) {
+func TestDynamicExamplesSkipsLiveHandleWords(t *testing.T) {
 	for _, word := range []string{"interval", "timeout", "spawn", "service", "watch"} {
 		t.Run(word, func(t *testing.T) {
 			called := 0
@@ -26,7 +26,7 @@ func TestGenerateDynamicExamplesSkipsLiveHandleWords(t *testing.T) {
 				Name: word,
 				Sigs: []SigInfo{{Args: []string{"Integer", "Atom"}, BarrierPos: -1}},
 			}
-			GenerateDynamicExamples(info, func(string) (string, error) {
+			DynamicExamples(info, func(string) (string, error) {
 				called++
 				return "x", nil
 			})
@@ -42,7 +42,7 @@ func TestGenerateDynamicExamplesSkipsLiveHandleWords(t *testing.T) {
 // The negative half, and the one that keeps the rule honest: a skip list
 // that grew to cover ordinary words would silently stop `describe` showing
 // real results, which is the whole point of dynamic examples.
-func TestGenerateDynamicExamplesStillRunsPureWords(t *testing.T) {
+func TestDynamicExamplesStillRunsPureWords(t *testing.T) {
 	for _, word := range []string{"add", "sub", "size", "upper"} {
 		t.Run(word, func(t *testing.T) {
 			called := 0
@@ -50,9 +50,9 @@ func TestGenerateDynamicExamplesStillRunsPureWords(t *testing.T) {
 				Name: word,
 				Sigs: []SigInfo{{Args: []string{"Integer", "Integer"}, BarrierPos: -1}},
 			}
-			GenerateDynamicExamples(info, func(string) (string, error) {
+			DynamicExamples(info, func(string) (string, error) {
 				called++
-				return "", nil // empty result: not stored, but eval DID run
+				return "", nil // empty result: not answered, but eval DID run
 			})
 			if called == 0 {
 				t.Errorf("%s: eval never ran — a pure word must still get its "+

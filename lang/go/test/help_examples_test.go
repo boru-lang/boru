@@ -9,8 +9,8 @@ import (
 	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/lang/go/capabilities"
 	"github.com/boru-lang/boru/lang/go/native"
-	"github.com/boru-lang/boru/lang/go/native/help"
 	parser "github.com/boru-lang/boru/parser/go"
+	"github.com/boru-lang/boru/pure/go/help"
 )
 
 // TestHandAuthoredExamplesWin verifies §5.2/§9.5: when a word's help
@@ -333,7 +333,7 @@ func extractExamples(helpText string) []helpExample {
 }
 
 // examplePlaceholder is what the Go-side fallback in
-// lang/go/native/help renders when the generated map has no entry for an
+// pure/go/help renders when the generated map has no entry for an
 // expression. It is the one example form this file cannot verify, which
 // is why its remaining sites are tracked rather than tolerated.
 const examplePlaceholder = "..."

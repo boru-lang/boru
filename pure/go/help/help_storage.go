@@ -1,7 +1,7 @@
 package help
 
-func init() {
-	register(&Entry{
+var storageEntries = []*Entry{
+	{
 		Word:    "set",
 		Summary: "Set a key in a container (Store, class instance, FlexMap/FlexList, or Map).",
 		Description: "Stores a value under a key. On a Store (copy-on-write context layer) or " +
@@ -18,9 +18,9 @@ func init() {
 			`c 1 "count" set ; # class instance: set field count (c.count := 1)`,
 			`{a:1} set b 2 ; # => {a:1 b:2} — new map; {a:1} is unchanged`,
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "del",
 		Summary: "Delete a key from a map (in place on FlexMap; copy-returning on Map).",
 		Description: "Removes a key. On a FlexMap del deletes IN PLACE and RETURNS THE NODE, " +
@@ -36,9 +36,9 @@ func init() {
 			`(flex {a:1 b:2}) del a ; # => (flex {b:2}) — in place, returns the node`,
 			`{a:1} del missing ; # => {a:1} — absent key: no-op`,
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "get",
 		Summary: "Retrieve a value by an EVALUATED key from a Store, Map, List, class instance, or flex node.",
 		Description: "Retrieves a value by key from a Store (with prototype chain resolution), " +
@@ -53,9 +53,9 @@ func init() {
 			`[10 20 30] 0 get ; # => 10  — List element by index`,
 			`def i 1 [10 20] get i ; # => 20  — key is the VALUE of i`,
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "dot",
 		Summary: "Retrieve a value by a LITERAL bare-word key — the . (dot) operator.",
 		Description: "Like get, but QUOTES a bare-word key as a literal field name, so `m dot a` " +
@@ -66,24 +66,24 @@ func init() {
 			`{k:9} dot k ; # => 9   — literal field k (≡ {k:9}.k)`,
 			`c dot count ; # class field count (same as c.count)`,
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "getr",
 		Summary: "Strict value retrieval by an EVALUATED key — errors on missing keys.",
 		Description: "Like get, but returns an error when the key or index is missing, " +
 			"or the parent is None, instead of silently returning None. " +
 			"getr evaluates its key; the bare-word-literal form is dotr (the !. operator).",
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "dotr",
 		Summary: "Strict value retrieval by a LITERAL bare-word key — the !. operator.",
 		Description: "Like dot, but raises an error when the key or index is missing, or the parent " +
 			"is None, instead of returning None. The !. operator is sugar for dotr: `m!.a` is `m dotr a`.",
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "has",
 		Summary: "Key/index presence as a Boolean.",
 		Description: "True when the key or index is BOUND — even to none — so a " +
@@ -103,17 +103,17 @@ func init() {
 			`[10 20] has 1 ; # => true  — index in range`,
 			`none has a/q ; # => false — total on a None parent`,
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "context",
 		Summary: "Push the current context Store onto the stack.",
 		Description: "Returns the current context Store. The context is a Store (Ideal/Store) " +
 			"that supports prototype chain resolution for nested scopes. " +
 			"Use 'context set key value' to store and 'context get key' to retrieve.",
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "keys",
 		Summary: "The keys of a map, as a list (insertion order).",
 		Description: "Projects a map to the list of its keys, in insertion order. The " +
@@ -121,9 +121,9 @@ func init() {
 		Examples: []string{
 			`{a:1 b:2 c:3} keys ; # => ['a' 'b' 'c']`,
 		},
-	})
+	},
 
-	register(&Entry{
+	{
 		Word:    "vals",
 		Summary: "The values of a map, as a list (insertion order).",
 		Description: "Projects a map to the list of its values, in insertion order. The " +
@@ -131,27 +131,24 @@ func init() {
 		Examples: []string{
 			`{a:1 b:2 c:3} vals ; # => [1 2 3]`,
 		},
-	})
-}
-
-func init() {
-	register(&Entry{
+	},
+	{
 		Word:        "reach",
 		Summary:     "Build a reusable Reach lens from a path: `reach [keys…]`.",
 		Description: "A reach is a first-class accessor over nested data. Build one from a path list, then apply it with apply, read with get, or write through it with rebind. The $.a.b syntax is sugar for a reach.",
-	})
-	register(&Entry{
+	},
+	{
 		Word:        "apply",
 		Summary:     "Apply a referenced function or a reach lens to stack arguments.",
 		Description: "x inc/v apply calls the referenced fn inc on x; xs $.1 apply reads index 1 via a reach lens. The general invoke-this-fn-or-lens word — stack-only in both forms.",
 		Examples:    []string{`def inc fn n:Integer Integer [n add 1] 5 inc/v apply ; # => 6`},
-	})
-	register(&Entry{
+	},
+	{
 		Word:        "rebind",
 		Summary:     "Bind a reach lens to a receiver, returning the bound lens.",
 		Description: "`rebind $.name p` returns a Reach anchored at p — the writeable counterpart of apply/get. typeof of the result is Reach.",
-	})
-	register(&Entry{
+	},
+	{
 		Word:        "valof",
 		Summary:     "Take a name's bound value, disabling any call it would induce.",
 		Description: "`valof add` yields add's fn value as data (like the /v suffix), so it can be passed around and later applied. Total over every binding kind: for a fn it suppresses the call, for anything else it is the identity — `valof n` where n is 5 is 5. That is what lets one spelling read a slot whose kind is not known statically. Only an UNBOUND name refuses.",
@@ -160,10 +157,10 @@ func init() {
 			`def inc fn x:Integer Integer [add 1 x] 5 inc/v apply ; # => 6`,
 			`def i t:Any => [t/v] i 5 ; # => 5 — and i inc/v is inc, uncalled`,
 		},
-	})
-	register(&Entry{
+	},
+	{
 		Word:        "referent",
 		Summary:     "Resolve what a quoted atom refers to in the current scope.",
 		Description: "`referent add/q` returns the value currently bound to the name add — the def, fn, or word it denotes.",
-	})
+	},
 }

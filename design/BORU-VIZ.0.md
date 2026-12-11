@@ -346,7 +346,7 @@ asserts about is byte-for-byte the graph the documentation draws.
   annotations.
 - The docs/catalog/spec enforcement lattice: `registerDocs` /
   `registerExamples` (`docs_<name>.go`, test-enforced),
-  `moduleCatalog` row (`lang/go/native/help/help_render.go`, pinned by
+  `moduleCatalog` row (`pure/go/help/help_render.go`, pinned by
   `TestModuleCatalogMatchesModules`), `lang/spec/module-*.tsv` rows
   (ADR-003).
 

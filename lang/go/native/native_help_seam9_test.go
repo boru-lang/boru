@@ -6,25 +6,48 @@ import (
 	parser "github.com/boru-lang/boru/parser/go"
 )
 
-// Seam-9 coverage (W9_nativeC) for native_help.go: the dynamic-help hook
-// arms, the makeDynamicEval ParseFunc/parse-error arms, and the
+// Seam-9 coverage (W9_nativeC) for native_help.go: the dynamic-help
+// notes, the makeDynamicEval ParseFunc/parse-error arms, and the
 // FnDefFuncInfo edge arms — driven directly (FS-hermetic). The inferReturns
 // helpers' own arms are pure's (pure/go/sigreturns_test.go).
 
-func TestW9EnableDynamicHelpHookArms(t *testing.T) {
-	// info == nil arm (17.18,19.4): an unregistered, non-def name.
-	r := seam5Reg(t)
-	EnableDynamicHelp(r)
-	r.OnRegisterHook("this-name-is-not-registered-anywhere")
-
-	// eval == nil arm (21.18,23.4): a registered word but no ParseFunc, so
-	// makeDynamicEval returns nil.
-	r2, err := DefaultRegistry()
+// EnableDynamicHelp notes, in the registry itself, each word registered
+// after MarkReady, and leaves the host's OnRegisterHook to the host.
+// Describing a noted word without a ParseFunc evaluates nothing and
+// records nothing, so a later describe with one still evaluates.
+func TestW9EnableDynamicHelpNotes(t *testing.T) {
+	r, err := DefaultRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
-	EnableDynamicHelp(r2)
-	r2.OnRegisterHook("add") // add resolves (info != nil) but eval is nil
+	EnableDynamicHelp(r)
+	if r.OnRegisterHook != nil {
+		t.Fatal("EnableDynamicHelp must leave OnRegisterHook to the host")
+	}
+	late := Signature{
+		Args:       []*Type{TInteger},
+		Impl:       Go(func(args []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) { return args, nil }),
+		Returns:    []*Type{TInteger},
+		BarrierPos: -1,
+	}
+	r.Register("w9-late", late)
+	if !r.IsHelpWord("w9-late") {
+		t.Fatal("a word registered after MarkReady must be noted")
+	}
+	if r.IsHelpWord("add") {
+		t.Fatal("a word registered before MarkReady must not be noted")
+	}
+
+	// No ParseFunc: makeDynamicEval answers nil, so nothing is evaluated
+	// and nothing recorded.
+	info := BuildFuncInfo(r, "w9-late")
+	if info == nil {
+		t.Fatal("premise: w9-late resolves")
+	}
+	_ = FormatWordHelp(r, *info)
+	if _, done := r.HelpExamples("w9-late"); done {
+		t.Fatal("a describe that evaluated nothing must record nothing")
+	}
 }
 
 func TestW9MakeDynamicEval(t *testing.T) {

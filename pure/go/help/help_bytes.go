@@ -13,8 +13,8 @@ package help
 // type, not a parsed spec). See design/go-modules/BYTES.10.md. Heavier binary
 // ops (hashes, HMAC, hex/base encodings, secure random, UUID) live in
 // boru:bin-util.
-func init() {
-	register(&Entry{
+var bytesEntries = []*Entry{
+	{
 		Word:    "unpack-prefix",
 		Summary: "Decode a leading frame from Bytes against a frame type, returning the rest.",
 		Description: "`unpack-prefix <BinarySpec> b` matches as much of the Bytes `b` as " +
@@ -31,5 +31,5 @@ func init() {
 			`def Msg (refine BinarySpec [{name:'op' type:'u8'} {name:'len' type:'u16'} {name:'body' type:'bytes' size:'len'}])  unpack-prefix Msg (convert Bytes [1 0 2 104 105])   # {ok:Class/Msg{op:1 len:2 body:Bytes<68 69>} rest:Bytes<>}`,
 			`def Hdr (refine BinarySpec [{name:'op' type:'u8'} {name:'len' type:'u16'}]) unpack-prefix Hdr (convert Bytes [0]) # {need: 2}`,
 		},
-	})
+	},
 }
