@@ -1,6 +1,7 @@
 // Command tier2 is the tier-2 process (design/CLI-BASE-LAYER.0.md §3.4):
-// tier 1 and the pure words, and a word of the host's own. It runs the
-// program in its first argument and prints what the program leaves.
+// tier 1 and the pure words, the macro words a host opts in to among them,
+// and a word of the host's own. It runs the program in its first argument
+// and prints what the program leaves.
 package main
 
 import (
@@ -22,6 +23,9 @@ func main() {
 		fail(err)
 	}
 	if err := pure.Register(r); err != nil {
+		fail(err)
+	}
+	if err := pure.InstallMacro(r); err != nil {
 		fail(err)
 	}
 	r.RegisterNativeFunc(greet)

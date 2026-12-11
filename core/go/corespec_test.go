@@ -246,7 +246,7 @@ func coreSpecModifiers(name, mods string) (WordInfo, bool) {
 	return w, rest == ""
 }
 
-// coreSpecMacro is macq's handler: the macro function lang's macroHandler
+// coreSpecMacro is macq's handler: the macro function pure's macroHandler
 // builds, from `[[params] [body]]`.
 func coreSpecMacro(specV Value, reg *Registry) ([]Value, error) {
 	bad := func(detail string) ([]Value, error) {
@@ -2113,7 +2113,7 @@ func coreSpecRegistry(t *testing.T) *Registry {
 	})
 	// macq is the door onto MACROS: `macq [q [q params… ] [q body… ] ]`
 	// builds the function the language layer's `macro` definer builds
-	// (lang's macroHandler) — one signature of named `Any` parameters, every
+	// (pure's macroHandler) — one signature of named `Any` parameters, every
 	// one of them a raw FORM capture, flagged Macro — over mechanisms core
 	// owns: the step loop applies a macro word to the operand forms written
 	// after it (execMacro), runs the body for its template, resolves the

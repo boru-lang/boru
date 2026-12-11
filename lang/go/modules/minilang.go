@@ -160,7 +160,7 @@ func BuildMiniLangModule(parent *native.Registry) (native.ModuleDesc, error) {
 	exports.Set("run-re", wrapMiniFnDef("minilang-run-re", [][]native.FnParam{
 		{{Type: tMini}, {Type: native.TMap}, {Type: native.TString}},
 	}, []*native.Type{native.TMap}, nil, subReg))
-	native.RegisterMiniCompileGoHook(parent, "re", miniReCompileFor(tMini))
+	parent.SetMiniCompileHook("re", miniReCompileFor(tMini))
 	mintMiniFnType("re")
 
 	// ---- kind: bf — brainfuck ------------------------------------------
@@ -373,7 +373,7 @@ func BuildMiniLangModule(parent *native.Registry) (native.ModuleDesc, error) {
 	// comes back as its source boru value; a text/scalar result as a
 	// String/Number/Boolean. See minilang_sp.go.
 	// Two overloads — a Map subject and a List subject — rather than one
-	// TAny: the `mini` filter partial (native_macro.go::miniPartialFn) takes
+	// TAny: the `mini` filter partial (pure/go/macro.go::miniPartialFn) takes
 	// its subject param type from the wrapper sig, and a lone TAny param does
 	// not auto-apply to a preceding stack value (TAny cannot distinguish "a
 	// subject is present" from "none"). Concrete TMap / TList params make the

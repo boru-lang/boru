@@ -1,7 +1,7 @@
 # boru Mini-Languages — the `mini` macro and the MiniLang module
 
 **Status:** Phase 1 **LANDED** (2026-06-12) with two kinds: the core
-`mini` word (`lang/go/native/native_macro.go`), the `boru:minilang`
+`mini` word (`pure/go/macro.go`), the `boru:minilang`
 module with `re` (Go regexp) and `bf` (brainfuck) plus
 `MiniLang.register` / `MiniLang.kinds` (`lang/go/modules/minilang.go`),
 static checking through the expansion, and the
@@ -744,8 +744,10 @@ hooks are layered on top.
 
 **One registration path, one discovery point** (`miniHandler`):
 
-- **Go** — a built-in's `native.RegisterMiniCompileGoHook`. The hook is a Go
-  func `(src, opts, r) → []Value`. Stored in a per-registry table.
+- **Go** — a built-in's `Registry.SetMiniCompileHook`, which the kind's module
+  calls on the importing registry. The hook is a Go func
+  `(src, opts, r) → []Value`. Stored in a per-registry table that the
+  registry's forks share (core/go/mini.go).
 
 > **Retired (2026-07):** the boru path — `MiniLang.register-compiled <name>
 > (macro …)` stored as `compile_<name>` — died with the frozen kind
@@ -829,7 +831,7 @@ the `Rand.with-seed` style). Rev 1's kind catalogue is retained as
 ## Appendix B — the validated pure-boru prototype
 
 The §10 prototype, verbatim as last run (green). This is *model*
-code: the real `mini` is native (`lang/go/native/native_macro.go`,
+code: the real `mini` is native (`pure/go/macro.go`,
 beside the macro words — **landed**) and the standard kinds are Go
 (`lang/go/modules/minilang.go` — **landed**); the executable spec is
 now `lang/spec/module-minilang.tsv`. The appendix remains as the

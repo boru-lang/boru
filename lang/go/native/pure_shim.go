@@ -72,16 +72,14 @@ var (
 // What lang's other words share with them: merge and inject re-tag a
 // rebuilt container with its operand's element tag (pure.ReTagContainer,
 // pure.TypedMergeOperand), a copy's check residual keeps a list's or map's
-// tag (pure.TypedListResidual, pure.TypedMapResidual), and help and the
-// macro words read a module namespace's fields (pure.ModuleExportGet,
-// pure.ModuleNSFields).
+// tag (pure.TypedListResidual, pure.TypedMapResidual), and help reads a
+// module namespace's exports (pure.ModuleExportGet).
 var (
 	d2ReTagContainer    = pure.ReTagContainer
 	d2typedMergeOperand = pure.TypedMergeOperand
 	d2TypedListResidual = pure.TypedListResidual
 	d2TypedMapResidual  = pure.TypedMapResidual
 	moduleExportGet     = pure.ModuleExportGet
-	moduleNSFields      = pure.ModuleNSFields
 )
 
 // The array and map words are pure's sets (pure.InstallArray,

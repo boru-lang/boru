@@ -1,6 +1,9 @@
 package core
 
-import "fmt"
+import (
+	"fmt"
+	"sync"
+)
 
 // ModuleRegistry tracks module-loading state for a Registry. It owns:
 //   - the load set for native modules (so `import boru:foo` is idempotent),
@@ -9,7 +12,9 @@ import "fmt"
 //   - the host's module-init callback (run when a sub-registry is
 //     created for a fresh module),
 //   - the native-module resolver (the bridge from `boru:<name>` to a
-//     ModuleDesc).
+//     ModuleDesc),
+//   - the compile hooks a module's import gives its mini-language kinds
+//     (Registry.SetMiniCompileHook, mini.go).
 //
 // Extracted from Registry so module-loading state lives in one place
 // instead of as four loose fields. The public method surface stays
@@ -35,6 +40,12 @@ type ModuleRegistry struct {
 	// ModuleDesc. The kernel doesn't know how the host finds modules;
 	// it just calls this and uses the result.
 	Resolver func(name string, r *Registry) (ModuleDesc, error)
+
+	// miniHooks are the mini-language kinds' compile hooks, by kind, under
+	// miniMu: a fork shares this ModuleRegistry, so a hook an import sets
+	// on one goroutine may be read on another.
+	miniMu    sync.Mutex
+	miniHooks map[string]MiniCompileHook
 }
 
 // NewModuleRegistry returns an empty module registry.

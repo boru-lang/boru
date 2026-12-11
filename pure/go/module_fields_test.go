@@ -107,3 +107,40 @@ func TestSeam6C2ModuleInstHandlers(t *testing.T) {
 		t.Fatalf("expected not_found, got %v", err)
 	}
 }
+
+// The macro words find a kind through the module namespace bound in
+// scope: an unbound name and a binding that is no namespace answer
+// nothing, a namespace answers its exports and no others.
+func TestSeam6C2ModuleNamespaceBoundAndExport(t *testing.T) {
+	r := opsReg(t)
+	// Unbound name.
+	if moduleNamespaceBound(r, "Nope") {
+		t.Fatal("unbound name must not report a namespace")
+	}
+	if _, ok := moduleNamespaceExport(r, "Nope", "x"); ok {
+		t.Fatal("unbound name must answer no exports")
+	}
+	// Bound, but not a namespace.
+	r.Defs.Push("NotNS", core.NewInteger(5))
+	if moduleNamespaceBound(r, "NotNS") {
+		t.Fatal("a non-namespace binding must not report a namespace")
+	}
+	if _, ok := moduleNamespaceExport(r, "NotNS", "x"); ok {
+		t.Fatal("a non-namespace binding must answer no exports")
+	}
+	// Bound namespace: present and missing exports.
+	fields := core.NewOrderedMap()
+	fields.Set("x", core.NewInteger(7))
+	r.Defs.Push("NS", testModuleNamespace("NS", fields, core.Value{}))
+	if !moduleNamespaceBound(r, "NS") {
+		t.Fatal("a bound namespace must report true")
+	}
+	if v, ok := moduleNamespaceExport(r, "NS", "x"); !ok {
+		t.Fatal("export x must resolve")
+	} else if n, _ := core.AsInteger(v); n != 7 {
+		t.Fatalf("expected 7, got %v", v)
+	}
+	if _, ok := moduleNamespaceExport(r, "NS", "y"); ok {
+		t.Fatal("a missing export must not resolve")
+	}
+}

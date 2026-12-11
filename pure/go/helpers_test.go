@@ -63,6 +63,13 @@ func qion(code string, amount int64) core.Value {
 	return micronOf(core.TQion, "code", core.NewString(code), "amount", core.NewInteger(amount))
 }
 
+// testModuleNamespace is the value `import` binds for one export, as
+// lang's NewModuleNamespace builds it: a plain Map over fields carrying the
+// module-namespace facet.
+func testModuleNamespace(name string, fields *core.OrderedMap, module core.Value) core.Value {
+	return core.WithModuleNS(core.NewMap(fields), name, module)
+}
+
 // depthMaps is the integer 1 inside n maps, each holding the next under
 // "k".
 func depthMaps(n int) core.Value {

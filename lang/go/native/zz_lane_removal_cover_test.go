@@ -1,61 +1,13 @@
 package native
 
 import (
-	"strings"
 	"testing"
 )
 
 // Direct coverage for the defensive arms the compiler lane's suites used to
 // reach and nothing in the interpreter delivers (design/COMPILER-LANE-
-// REMOVAL.0.md §4): handler guards for operands the matcher never hands
-// over, ReturnsFns asked without a registry, and the mini-compile state of
-// a registry that never registered a hook. Every negative row has its
-// positive twin beside it, per lang/go/CLAUDE.md.
-
-// parse over a Function-family value with no FnDefInfo payload: under
-// analysis a carrier degrades to dynamic(Any); a concrete one — only a
-// crafted value — is refused.
-func TestParseFnExpandRefusesACraftedFunction(t *testing.T) {
-	r := w9Reg(t)
-	crafted := NewValueRaw(TFunction, IntPayload{N: 1})
-	src := NewString("x")
-	if _, err := parseFnExpand(crafted, []Value{crafted, src}, r); err == nil ||
-		!strings.Contains(err.Error(), "not a usable function value") {
-		t.Fatalf("a crafted fn value: %v, want the parse_error refusal", err)
-	}
-	defer r.Check.Begin()()
-	out, err := parseFnExpand(NewCarrier(TFunction), []Value{NewCarrier(TFunction), src}, r)
-	if err != nil || len(out) != 1 || !IsDynamic(&out[0]) {
-		t.Fatalf("a fn carrier under analysis: %v / %v, want dynamic(Any)", out, err)
-	}
-}
-
-// A registry no hook was registered on has no mini-compile state, so
-// nothing is discoverable; registering creates the state and the hook.
-func TestMiniCompileNoStateArms(t *testing.T) {
-	r := b2Reg(t)
-	if s := miniCompileStateFor(r, false); s != nil {
-		t.Fatal("miniCompileStateFor(create=false) with no state should be nil")
-	}
-	if h, ok := miniGoHook(r, "re"); ok || h != nil {
-		t.Fatalf("miniGoHook with no state = %v/%v, want nil/false", h, ok)
-	}
-	called := false
-	RegisterMiniCompileGoHook(r, "re", func(string, Value, *Registry) ([]Value, error) {
-		called = true
-		return nil, nil
-	})
-	h, ok := miniGoHook(r, "re")
-	if !ok || h == nil {
-		t.Fatal("registered hook should be discoverable")
-	}
-	if _, err := h("x", NewTypeLiteral(TNone), r); err != nil || !called {
-		t.Fatalf("hook call = %v, called=%v", err, called)
-	}
-	if _, ok := miniGoHook(r, "bf"); ok {
-		t.Fatal("a kind with no registered hook has none")
-	}
-}
+// REMOVAL.0.md §4): ReturnsFns asked without a registry. Every negative
+// row has its positive twin beside it, per lang/go/CLAUDE.md.
 
 // ReturnsFns asked without a registry answer the word's declared carrier;
 // with one they model the receiver.

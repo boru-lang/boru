@@ -2,12 +2,12 @@ package native
 
 // The language layer's callers of the kernel walks that count their depth
 // (NUR535): the deep copy at `StructUtil.clone`, at a message `send` and at
-// the check pass's read of a flex member, and the captures of a macro built
-// inside a fn. Each takes the kernel's refusal of a value nested past
-// core.MaxValueDepth as its own error, or — where it only models a read —
-// falls back to the member's carrier. Before the count each of these
-// recursed as deep as the value went, and one deep enough ran the Go stack
-// out, which ends the process.
+// the check pass's read of a flex member. Each takes the kernel's refusal
+// of a value nested past core.MaxValueDepth as its own error, or — where
+// it only models a read — falls back to the member's carrier. Before the
+// count each of these recursed as deep as the value went, and one deep
+// enough ran the Go stack out, which ends the process. (The captures of a
+// macro built inside a fn are pure's: pure/go/macro_guards_test.go.)
 
 import (
 	"testing"
@@ -62,26 +62,6 @@ func TestSendDepth(t *testing.T) {
 		return err
 	}) {
 		t.Error("send of an error carrying a list past the bound: want the copy's refusal, counted once")
-	}
-}
-
-// A macro built inside a fn captures what its body names; a body a program
-// computed that nests past the bound has no captures the walk could finish.
-func TestMacroCapturesDepth(t *testing.T) {
-	r := seam5Reg(t)
-	r.PushFnBaseline(map[string]int{})
-	defer r.PopFnBaseline()
-	spec := func(levels int) Value {
-		return NewList([]Value{
-			NewList([]Value{NewWord("p")}),
-			NewList([]Value{depthCallersList(levels)}),
-		})
-	}
-	if _, err := macroHandler([]Value{spec(core.MaxValueDepth + 1)}, nil, nil, r); !core.IsValueTooDeep(err) {
-		t.Errorf("a macro whose body nests past the bound: error %v, want the refusal", err)
-	}
-	if out, err := macroHandler([]Value{spec(core.MaxValueDepth)}, nil, nil, r); err != nil || len(out) != 1 {
-		t.Errorf("a macro whose body is at the bound = %v, %v", out, err)
 	}
 }
 

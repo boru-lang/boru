@@ -1,33 +1,30 @@
 package core
 
-// capCheckFnCarrierBinds is the per-check-pass side table of names def-bound
-// to a Function-family CARRIER (a computed fn the analysis cannot see).
-// installDef deliberately installs no Defs binding for those (the compiled
-// closure machinery owns the name — see the fn arm in core_helpers.go), so
-// readers resolve the name here instead: the parse/mini/emit value-form
-// macros (lang), and the engine's compile-pass undefined-word branches
-// (stepWord / stepWordVal), which substitute the carrier where a plain pass
-// would report undefined_word. Reset at the start of every check pass
-// (ResetCheckFnCarrierBinds) — like the module-export growth ledger.
-const capCheckFnCarrierBinds = "engine.check.fn-carrier-binds"
+// The check pass's side table of names def-bound to a Function-family
+// CARRIER (a computed fn the analysis cannot see) is the registry's own
+// (Registry.checkFnCarriers), kept for one pass. installDef deliberately
+// installs no Defs binding for those (the compiled closure machinery owns
+// the name — see the fn arm in core_helpers.go), so readers resolve the
+// name here instead: the parse/mini/emit value-form macros, and the
+// engine's compile-pass undefined-word branches (stepWord / stepWordVal),
+// which substitute the carrier where a plain pass would report
+// undefined_word. Reset at the start of every check pass
+// (ResetCheckFnCarrierBinds) — like the module-export growth ledger. It is
+// not in the capability store, which holds what the host installs: the
+// macro words read it, and they reach nothing of the host's.
 
 // NoteCheckFnCarrierBind records name → carrier in the per-pass table.
 func NoteCheckFnCarrierBind(r *Registry, name string, v Value) {
-	if m, ok, _ := Cap[map[string]Value](r, capCheckFnCarrierBinds); ok && m != nil {
-		m[name] = v
-		return
+	if r.checkFnCarriers == nil {
+		r.checkFnCarriers = map[string]Value{}
 	}
-	_ = r.Capabilities.Set(capCheckFnCarrierBinds, map[string]Value{name: v})
+	r.checkFnCarriers[name] = v
 }
 
 // CheckFnCarrierBind returns the fn carrier def-bound to name during this
 // check pass, if any.
 func CheckFnCarrierBind(r *Registry, name string) (Value, bool) {
-	m, ok, _ := Cap[map[string]Value](r, capCheckFnCarrierBinds)
-	if !ok || m == nil {
-		return Value{}, false
-	}
-	v, hit := m[name]
+	v, hit := r.checkFnCarriers[name]
 	return v, hit
 }
 
@@ -46,11 +43,7 @@ func CheckFnCarrierBoundName(r *Registry, id string) (string, bool) {
 	if id == "" {
 		return "", false
 	}
-	m, ok, _ := Cap[map[string]Value](r, capCheckFnCarrierBinds)
-	if !ok || m == nil {
-		return "", false
-	}
-	for name, v := range m {
+	for name, v := range r.checkFnCarriers {
 		if IDOf(&v) == id {
 			return name, true
 		}
@@ -76,17 +69,15 @@ func CheckFnCarrierBoundName(r *Registry, id string) (string, bool) {
 // business. Correct in both spellings, and correct whichever way that
 // separate question is eventually settled.
 func DropCheckFnCarrierBind(r *Registry, name string) {
-	if m, ok, _ := Cap[map[string]Value](r, capCheckFnCarrierBinds); ok && m != nil {
-		delete(m, name)
-	}
+	delete(r.checkFnCarriers, name)
 }
 
 // ResetCheckFnCarrierBinds clears the fn-carrier side table so it is scoped
 // to a single check pass (a reused instance must not resolve a stale name).
 // Called at the start of every check pass.
 func ResetCheckFnCarrierBinds(r *Registry) {
-	if r == nil || r.Capabilities == nil {
+	if r == nil {
 		return
 	}
-	_, _ = r.Capabilities.Delete(capCheckFnCarrierBinds)
+	r.checkFnCarriers = nil
 }

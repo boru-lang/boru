@@ -721,6 +721,49 @@ runs (tier 1 3.3–3.8 ms; an empty Go program 1.2–1.4 ms); the median of
 16 paired rounds puts slice 11 0.08 ms behind slice 10. The tier stays
 inside §3.8's 8 ms.
 
+Done for `pure`, slice 12. The macro words are pure's twenty-second set,
+and the first of its sets a host opts in to: `InstallMacro`
+(`pure/macro`: `macro`, `unquote`, `splice`, `macroexpand`, `gensym`,
+`mini`, `parse` and `emit`; `pure/go/macro.go`, from `native_macro.go`),
+which `pure.Register` leaves out and `lang` lists among its sets. A
+language in which a program writes code is a host's to offer, and a host
+that does not call `InstallMacro` links none of the set's code: the
+set's table is built by a function when the set is installed, where a
+package variable, built at init, kept every handler linked. Three things
+the words keep between calls moved into the kernel first. The check
+pass's table of the names bound to a computed fn's carrier, and the
+compile hook the module that exports a mini-language kind gives `mini`
+for it, lived in the host's capability store, which a pure word may not
+read; the first is now the registry's own (`core.CheckFnCarrierBind`),
+the second its module registry's (`Registry.SetMiniCompileHook`). The
+count that names each partial function a `mini` expansion builds was a
+package variable written at run time, a data race between engines; it is
+now the registry's (`Registry.NextMiniPartial`), as `gensym`'s count is.
+So a partial's name counts the registry's partials — a program's first
+is `mini-re#1` however many the process built before it, where the CLI
+printed `mini-re#3` for one whose check pass had built two — and nothing
+compares partials by name. `mini`, `parse` and `emit` find a kind in the
+`MiniLang`, `ParseLang` or `EmitLang` namespace a program imports, which
+`lang`'s `boru:minilang`, `boru:parselang` and `boru:emitlang` bind and
+pure only reads (`pure/go/module_fields.go`), or take a fn value of the
+kind's shape, whose contracts pure now holds (`ParseLangFnSigWhy` and
+its kin). Since a host may now give `mini` a hook that fails, through the
+kernel's public method, the guard over a failing hook is a tested path
+and leaves the coverage allowlist. `lang` drops the alias the move left
+without a caller. pure's spec test runs `macro.tsv` too, with the opt-in
+set installed beside `Register`'s: 2,552 rows on pure alone, against
+2,544 — the file's other rows mostly `def` a macro, and `def` is
+`basic`'s. The tier-2 program opts in to the set and runs a macro and
+`gensym`: static, 12,399,908 bytes (8,540,320 stripped), 77,824 more
+stripped than slice 11's; a tier-2 program that does not opt in is the
+size of slice 11's. It is 2,515,759 bytes larger than tier 1, which
+leaves 0.6 MB of §3.8's 3 MB for help and describe, the module mechanism
+and the util modules. On the same trivial program it starts in 4.3–4.6
+ms, as slice 11's tier-2 binary does in the same interleaved runs (tier
+1 3.6–3.8 ms; an empty Go program 1.2–1.4 ms); the median of 16 paired
+rounds puts slice 12 0.05 ms behind slice 11. The tier stays inside
+§3.8's 8 ms.
+
 Three things stand in the way, all inside `lang/go/native`:
 
 - **It is one package** — 115 of its 125 files depend on its alias
@@ -1345,7 +1388,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | | Change | Done when |
 |---|---|---|
 | `basic-sets` | `basic` as sets; content types in their own package (done: four sets of words, and the content types the package `basic/go/content` with a set of their own; `test/go/tiergate` holds tiers 0 and 1 static) | a tier-1 binary is static with cgo on |
-| `pure` | `pure/go`, cut by slices behind `native` aliases; the five list words on values. The first slice carries the purity gate, the ADR-013 amendment and the purity ADR (ruling 12). In slices: the Boolean and comparison sets, with the gate, the tier-2 program, ADR-017 and the amendment (done); the arithmetic words, their scalar defaults and the Bytes type (done); the Bytes words and the binary frames (done); `raise` with the Error fields, `sort`, `unify` and the function-value words (done); `make` and the structural `unpack`, with the helpers they needed moved into the kernel (done); the type words, `behave` and the Ideals' constructors (done); `inspect` and `canon`, with the return-type inference `describe` shares (done); the flex and XML words, with the write rules of a typed or weak container that the storage words share (done); the storage and accessor words, with what they read over a module namespace (done); the array and map words, with the loop drivers and the array module's table (done) | §3.8 |
+| `pure` | `pure/go`, cut by slices behind `native` aliases; the five list words on values. The first slice carries the purity gate, the ADR-013 amendment and the purity ADR (ruling 12). In slices: the Boolean and comparison sets, with the gate, the tier-2 program, ADR-017 and the amendment (done); the arithmetic words, their scalar defaults and the Bytes type (done); the Bytes words and the binary frames (done); `raise` with the Error fields, `sort`, `unify` and the function-value words (done); `make` and the structural `unpack`, with the helpers they needed moved into the kernel (done); the type words, `behave` and the Ideals' constructors (done); `inspect` and `canon`, with the return-type inference `describe` shares (done); the flex and XML words, with the write rules of a typed or weak container that the storage words share (done); the storage and accessor words, with what they read over a module namespace (done); the array and map words, with the loop drivers and the array module's table (done); the list, quote and walk words, with four of the five words that reached `voxgig/struct` rewritten on values (done); the macro words, the first set a host opts in to, with the state they keep between calls moved into the kernel (done) | §3.8 |
 | `pure-format`, `pure-query`, `pure-struct` | The three effect-free families as modules | each passes the gate; `lang.New()` unchanged |
 | `praxis` | `praxis/go`, cut by slices; the capability implementations and `policy` move with it | `lang.New()` unchanged by the signature comparison and the corpus |
 | `praxis-sqlite`, `praxis-sdk` | The two heavy families as modules; the SQLite store opened on first use | a host without them links neither; `lang.New()` unchanged |

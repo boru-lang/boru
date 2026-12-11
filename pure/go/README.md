@@ -7,8 +7,11 @@ run. So far, the arithmetic, Boolean, comparison and bytes words,
 values (`valof`, `apply` and their kin), `make`, the structural
 `unpack`, the type words (`refine`, `class`, `is`, `as`, `convert`,
 `behave` and their kin), `inspect` and `canon`, the flex and XML words,
-the storage and accessor words (`get`, `set`, `has` and their kin), and
-the array and map words (`each`, `fold`, `keys` and their kin).
+the storage and accessor words (`get`, `set`, `has` and their kin), the
+array and map words (`each`, `fold`, `keys` and their kin), the list
+words (`size`, `filter`, `join` and their kin), `quote`, `word` and
+`walk`, and, for a host that opts in to them, the macro words (`macro`,
+`gensym`, `mini`, `parse`, `emit` and their kin).
 
 ```
 go get github.com/boru-lang/boru/pure/go
@@ -77,12 +80,15 @@ Map, a record or a module), `InstallValof` (`valof`, `apply`, `rebind`,
 `usurp`, `stack-args`, `force-arity`, `forward-args`), `InstallWalk`
 (`walk`) and `InstallXml` (`xml-elem`, `xml-text`, `xml-attr`) — which
 a host may install alone, together or in any order; `Register` installs
-them all. The arithmetic set computes over the numeric tower (Integer,
-BigInteger, BigDecimal, Float), and `add` concatenates when one side is a
-String; when the registry is marked ready, a finishing step gives the six
-words their arithmetic within a type: String and Atom, Bytes, two
-Microns of one kind field by field, and Boolean's, a defined error. A
-host that wants definitions, functions and control as well installs
+them all. One more, `InstallMacro` (`macro`, `unquote`, `splice`,
+`macroexpand`, `gensym`, `mini`, `parse`, `emit`), is a host's to opt in
+to, and `Register` leaves it out. The arithmetic set computes over the
+numeric tower (Integer, BigInteger, BigDecimal, Float), and `add`
+concatenates when one side is a String; when the registry is marked
+ready, a finishing step gives the six words their arithmetic within a
+type: String and Atom, Bytes, two Microns of one kind field by field,
+and Boolean's, a defined error. A host that wants definitions, functions
+and control as well installs
 [basic](https://pkg.go.dev/github.com/boru-lang/boru/basic/go) beside
 them.
 
@@ -165,6 +171,22 @@ them.
   resolver (`r.Modules.Resolver`), which the host installs — the whole
   language installs its loader. On a registry without one, `unpack`
   refuses the module.
+- **Macros, an opt-in set.** With `InstallMacro` a program writes code.
+  `macro` builds a macro, a function whose operands arrive as the code
+  written and whose answer is spliced where it was called:
+  `def twice (macro [[e] [quote [unquote e add unquote e]]])  twice 5`
+  is `10`. `unquote` and `splice` are its template's escapes, refused
+  outside one; `macroexpand (twice 5)` is the expansion, `[5 add 5]`,
+  not run; and `gensym` mints a name no program's collides with. `mini`,
+  `parse` and `emit` expand to a call of a mini-language, a parser or an
+  emitter: a kind a module exports into the namespace a program imports
+  (`MiniLang`, `ParseLang`, `EmitLang` — the whole language's
+  `boru:minilang`, `boru:parselang` and `boru:emitlang` bind them), or a
+  fn value the program passes (`ParseLangFnSigWhy` and its kin are the
+  shapes each word takes). A module that exports a mini-language kind
+  may give `mini` a compile hook for it, on the importing registry
+  (`core.Registry.SetMiniCompileHook`). A host that leaves the set out
+  links none of its code.
 - **Errors.** `raise "boom"` stops the run: `Run` returns a
   `*core.BoruError` with the code `user_error`, or the code the program
   names (`raise bad_input "expected a list"`, or a spec map whose other
@@ -192,9 +214,11 @@ first, the arithmetic words second, the bytes words and the binary
 frames third, `raise` with the Error fields, `sort`, `unify` and the
 function-value words fourth, `make` and the structural `unpack` fifth,
 the type words with `behave` sixth, `inspect` and `canon` seventh, the
-flex and XML words eighth, the storage and accessor words ninth, and the
-array and map words tenth. The language's other computation words —
-strings, the other list and map words, the other sorts — are in
+flex and XML words eighth, the storage and accessor words ninth, the
+array and map words tenth, the list, quote and walk words eleventh, and
+the macro words, which a host opts in to, twelfth. The language's other
+computation words — the string words, help and describe, the module
+mechanism and the utility modules — are in
 [lang](https://pkg.go.dev/github.com/boru-lang/boru/lang/go) until
 their slices move them here. The module is at major version zero, and a
 release may change its API. It needs Go 1.27 or newer.

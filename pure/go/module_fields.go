@@ -71,6 +71,29 @@ func ModuleExportGet(v core.Value, key string) (core.Value, bool) {
 	return fields.Get(key)
 }
 
+// moduleNamespaceBound reports whether name is bound to a module
+// namespace (a facet-carrying Map) in the current scope: how mini, parse
+// and emit find the kinds MiniLang, ParseLang and EmitLang export.
+func moduleNamespaceBound(r *core.Registry, name string) bool {
+	top, ok := r.Defs.Top(name)
+	return ok && ModuleNSFields(top) != nil
+}
+
+// moduleNamespaceExport returns the target export from the module
+// namespace bound as name. ok=false when the name is unbound, not a
+// namespace, or lacks the export.
+func moduleNamespaceExport(r *core.Registry, name, target string) (core.Value, bool) {
+	top, ok := r.Defs.Top(name)
+	if !ok {
+		return core.Value{}, false
+	}
+	fields := ModuleNSFields(top)
+	if fields == nil {
+		return core.Value{}, false
+	}
+	return fields.Get(target)
+}
+
 // moduleGet resolves a key against a Module descriptor's normal fields.
 func moduleGet(v core.Value, key string) (core.Value, bool) {
 	desc, ok := core.AsModuleDesc(v)

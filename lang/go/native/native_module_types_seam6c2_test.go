@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	core "github.com/boru-lang/boru/core/go"
+	pure "github.com/boru-lang/boru/pure/go"
 )
 
 // Seam-6 coverage for native_module_types.go, typeinit.go, and setup.go
@@ -74,7 +75,7 @@ func TestSeam6C2NewModuleNamespaceNilFields(t *testing.T) {
 	if ModuleNSOf(v) == nil {
 		t.Fatal("namespace must carry the module-namespace facet")
 	}
-	if fields := moduleNSFields(v); fields == nil || len(fields.Keys()) != 0 {
+	if fields := pure.ModuleNSFields(v); fields == nil || len(fields.Keys()) != 0 {
 		t.Fatal("nil fields must be defaulted to an empty map")
 	}
 	if !v.Parent().Equal(TMap) {
@@ -84,14 +85,14 @@ func TestSeam6C2NewModuleNamespaceNilFields(t *testing.T) {
 
 func TestSeam6C2ModuleNSFieldsNonNamespace(t *testing.T) {
 	// A facet-less value answers nil fields.
-	if moduleNSFields(NewInteger(1)) != nil {
+	if pure.ModuleNSFields(NewInteger(1)) != nil {
 		t.Fatal("integer must not answer namespace fields")
 	}
 	// A facet-carrying value whose payload is not a map answers nil too
 	// (defensive: the facet is only ever stamped on maps by
 	// NewModuleNamespace, but the reader must not assume).
 	odd := core.WithModuleNS(NewInteger(1), "E", Value{})
-	if moduleNSFields(odd) != nil {
+	if pure.ModuleNSFields(odd) != nil {
 		t.Fatal("non-map payload must answer nil fields")
 	}
 }
@@ -159,39 +160,5 @@ func TestSeam6C2ModuleExportGetArms(t *testing.T) {
 	}
 	if _, ok := moduleExportGet(ns, "missing"); ok {
 		t.Fatal("missing field must not resolve")
-	}
-}
-
-func TestSeam6C2ModuleNamespaceBoundAndExport(t *testing.T) {
-	r := seam5Reg(t)
-	// Unbound name.
-	if moduleNamespaceBound(r, "Nope") {
-		t.Fatal("unbound name must not report a namespace")
-	}
-	if _, ok := moduleNamespaceExport(r, "Nope", "x"); ok {
-		t.Fatal("unbound name must answer no exports")
-	}
-	// Bound, but not a namespace.
-	r.Defs.Push("NotNS", NewInteger(5))
-	if moduleNamespaceBound(r, "NotNS") {
-		t.Fatal("a non-namespace binding must not report a namespace")
-	}
-	if _, ok := moduleNamespaceExport(r, "NotNS", "x"); ok {
-		t.Fatal("a non-namespace binding must answer no exports")
-	}
-	// Bound namespace: present and missing exports.
-	fields := NewOrderedMap()
-	fields.Set("x", NewInteger(7))
-	r.Defs.Push("NS", NewModuleNamespace("NS", fields, Value{}))
-	if !moduleNamespaceBound(r, "NS") {
-		t.Fatal("a bound namespace must report true")
-	}
-	if v, ok := moduleNamespaceExport(r, "NS", "x"); !ok {
-		t.Fatal("export x must resolve")
-	} else if n, _ := AsInteger(v); n != 7 {
-		t.Fatalf("expected 7, got %v", v)
-	}
-	if _, ok := moduleNamespaceExport(r, "NS", "y"); ok {
-		t.Fatal("a missing export must not resolve")
 	}
 }

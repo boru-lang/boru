@@ -1,8 +1,9 @@
-package native
+package pure
 
 import (
 	"fmt"
 
+	check "github.com/boru-lang/boru/check/go"
 	core "github.com/boru-lang/boru/core/go"
 )
 
@@ -15,282 +16,287 @@ import (
 //   (core/go/macro_expand.go); they error if stepped outside an expansion.
 // - macroexpand (1e): introspection — return the expansion without splicing.
 
-var macroNatives = []NativeFunc{
-	{
-		Name: "gensym",
-		// `gensym` mints a fresh, never-colliding atom (`tmp$G<n>`) — the
-		// Common-Lisp temporary generator. Capture-free temporaries for
-		// hand-written `word`/`__SP` macros today, and the manual-hygiene
-		// tool before automatic hygiene (Phase 4) lands. Zero args.
-		Signatures: []Signature{{
-			Args: []*Type{},
-			Impl: Go(gensymHandler, RunInCheck()),
-			// Pure mint (a per-registry counter → a fresh `tmp$G<n>` atom), so
-			// it runs in check mode too: a hand-hygiene macro that binds
-			// `def g (gensym)` and splices `def unquote g …` needs a REAL name
-			// during the check pass, or the expansion produces `def <empty>`
-			// (invalid_word_name). Running it also keeps the check-time and
-			// runtime gensym counters in lockstep, so the compiled expansion is
-			// byte-identical to the interpreted one.
-			Returns: []*Type{TAtom}, BarrierPos: 0,
-		}},
-	},
-	{
-		Name: "macro",
-		// `macro [[params] [body]]` builds a macro: an fn whose every param is
-		// raw-capture (FormArgs + NoEvalArgs + NoEvalMapArgs) and whose body
-		// runs at expansion time, the returned template spliced into the call
-		// site. NoEvalArgs{0}: the [[params][body]] list must not be evaluated
-		// (the template body must not run at definition time).
-		Signatures: []Signature{{
-			Args:       []*Type{TList},
-			NoEvalArgs: map[int]bool{0: true},
-			Impl:       Go(macroHandler, RunInCheck()),
-			// Pure construction, like fn/fnsig — runs in check mode so
-			// the macro INSTALLS during the check pass: its uses then
-			// expand on the tape (execMacro) and the checker sees the
-			// expanded stream, never the raw-form operand span (plan
-			// R6 #29).
-			Returns: []*Type{TFunction}, BarrierPos: -1,
-		}},
-	},
-	{
-		Name: "unquote",
-		// Template escape — recognized by the expander. Stepped outside an
-		// expansion it is a misuse and errors UNCONDITIONALLY, so the
-		// DryPassWrap mirror flags a top-level stepped use at check time
-		// (inside a template the expander consumes the word — it is never
-		// dispatched, so the mirror cannot misfire there).
-		Signatures: []Signature{{
-			Args:      []*Type{TAny},
-			Impl:      Go(unquoteOutsideMacroHandler),
-			ReturnsFn: DryPassWrap(unquoteOutsideMacroHandler, ReturnsStatic(TAny)),
-			Returns:   []*Type{TAny}, BarrierPos: -1,
-		}},
-	},
-	{
-		Name: "splice",
-		// See unquote: an unconditional misuse error, mirrored statically.
-		Signatures: []Signature{{
-			Args:      []*Type{TAny},
-			Impl:      Go(spliceOutsideMacroHandler),
-			ReturnsFn: DryPassWrap(spliceOutsideMacroHandler, ReturnsStatic(TAny)),
-			Returns:   []*Type{TAny}, BarrierPos: -1,
-		}},
-	},
-	{
-		Name: "macroexpand",
-		// `macroexpand (mac args…)` — return the expanded token list as data
-		// (a List) WITHOUT splicing/running it. Introspection for testing and
-		// debugging. The macro call is captured raw (FormArgs{0}); see
-		// macroexpandHandler.
-		Signatures: []Signature{{
-			Args:     []*Type{TAny},
-			FormArgs: map[int]bool{0: true},
-			Impl:     Go(macroexpandHandler),
-			Returns:  []*Type{TList}, BarrierPos: -1,
-		}},
-	},
-	{
-		Name: "mini",
-		// `mini <kind> <src> <opts?>` — embedded mini-languages
-		// (design/MINILANG.5.md). A macro in effect: the call expands to the
-		// STANDARD minilang call
-		//
-		//	MiniLang.lang_<kind> <src> <opts> end
-		//
-		// spliced at the call site (the trailing `end` stops the generated
-		// word's forward collection, so kind-declared inputs always come
-		// from the STACK and the tokens after the mini call are never
-		// stolen). The kind names the expansion target and must be a
-		// literal; it is resolved against the imported `MiniLang` namespace
-		// at expansion time — unknown kinds fail loudly here, not
-		// downstream. A missing opts is normalized to {}.
-		//
-		// RunInCheckMode: the handler is check-safe (the splice is built
-		// from the collected values whether or not they are concrete), so
-		// the checker steps the expansion and validates the call against
-		// the kind's standard signature.
-		//
-		// The handler-contract declaration (design/HANDLER-MIGRATION-LINE.0.md,
-		// S2a) on every overload — the quoted kind AND the fn value form — is
-		// CompileResteps: the handler returns a SPLICE the tape runs, so
-		// neither the kind atom nor the transducer fn is data a CALL_NATIVE
-		// could bake (CompileQuoteInert / CompileReadsFn would promise
-		// exactly that). The check engine steps the expansion and the
-		// recorder follows it, unchanged; the flag names the refusal the
-		// zero value used to make silently. Same for `emit` and `parse`.
-		Signatures: []Signature{
-			{
-				Args:       []*Type{TAtom, TString, TMap},
-				QuoteArgs:  map[int]bool{0: true},
-				Impl:       Go(miniHandler, RunInCheck()),
-				Returns:    []*Type{TAny},
-				BarrierPos: -1,
-			},
-			{
-				Args:       []*Type{TAtom, TString},
-				QuoteArgs:  map[int]bool{0: true},
-				Impl:       Go(miniHandler, RunInCheck()),
-				Returns:    []*Type{TAny},
-				BarrierPos: -1,
-			},
-			// The mini-language VALUE form — `mini <fn> <src> <opts?>`:
-			// the first operand IS the transducer, a fn (or a word bound to
-			// one, handled in miniHandler) whose every signature opens with
-			// the standard [src opts] prefix. Every fn value — anonymous
-			// literal, def'd fn, module export — is TFunction (ADR-011).
-			{
-				Args:       []*Type{TFunction, TString, TMap},
-				Impl:       Go(miniHandler, RunInCheck()),
-				Returns:    []*Type{TAny},
-				BarrierPos: -1,
-			},
-			{
-				Args:       []*Type{TFunction, TString},
-				Impl:       Go(miniHandler, RunInCheck()),
-				Returns:    []*Type{TAny},
-				BarrierPos: -1,
+// macroNatives is the set's table. A function, not a variable: the table
+// is built when a host installs the set, so a host that leaves it out
+// links none of its code.
+func macroNatives() []core.NativeFunc {
+	return []core.NativeFunc{
+		{
+			Name: "gensym",
+			// `gensym` mints a fresh, never-colliding atom (`tmp$G<n>`) — the
+			// Common-Lisp temporary generator. Capture-free temporaries for
+			// hand-written `word`/`__SP` macros today, and the manual-hygiene
+			// tool before automatic hygiene (Phase 4) lands. Zero args.
+			Signatures: []core.Signature{{
+				Args: []*core.Type{},
+				Impl: core.Go(gensymHandler, core.RunInCheck()),
+				// Pure mint (a per-registry counter → a fresh `tmp$G<n>` atom), so
+				// it runs in check mode too: a hand-hygiene macro that binds
+				// `def g (gensym)` and splices `def unquote g …` needs a REAL name
+				// during the check pass, or the expansion produces `def <empty>`
+				// (invalid_word_name). Running it also keeps the check-time and
+				// runtime gensym counters in lockstep, so the compiled expansion is
+				// byte-identical to the interpreted one.
+				Returns: []*core.Type{core.TAtom}, BarrierPos: 0,
+			}},
+		},
+		{
+			Name: "macro",
+			// `macro [[params] [body]]` builds a macro: an fn whose every param is
+			// raw-capture (FormArgs + NoEvalArgs + NoEvalMapArgs) and whose body
+			// runs at expansion time, the returned template spliced into the call
+			// site. NoEvalArgs{0}: the [[params][body]] list must not be evaluated
+			// (the template body must not run at definition time).
+			Signatures: []core.Signature{{
+				Args:       []*core.Type{core.TList},
+				NoEvalArgs: map[int]bool{0: true},
+				Impl:       core.Go(macroHandler, core.RunInCheck()),
+				// Pure construction, like fn/fnsig — runs in check mode so
+				// the macro INSTALLS during the check pass: its uses then
+				// expand on the tape (execMacro) and the checker sees the
+				// expanded stream, never the raw-form operand span (plan
+				// R6 #29).
+				Returns: []*core.Type{core.TFunction}, BarrierPos: -1,
+			}},
+		},
+		{
+			Name: "unquote",
+			// Template escape — recognized by the expander. Stepped outside an
+			// expansion it is a misuse and errors UNCONDITIONALLY, so the
+			// DryPassWrap mirror flags a top-level stepped use at check time
+			// (inside a template the expander consumes the word — it is never
+			// dispatched, so the mirror cannot misfire there).
+			Signatures: []core.Signature{{
+				Args:      []*core.Type{core.TAny},
+				Impl:      core.Go(unquoteOutsideMacroHandler),
+				ReturnsFn: check.DryPassWrap(unquoteOutsideMacroHandler, check.ReturnsStatic(core.TAny)),
+				Returns:   []*core.Type{core.TAny}, BarrierPos: -1,
+			}},
+		},
+		{
+			Name: "splice",
+			// See unquote: an unconditional misuse error, mirrored statically.
+			Signatures: []core.Signature{{
+				Args:      []*core.Type{core.TAny},
+				Impl:      core.Go(spliceOutsideMacroHandler),
+				ReturnsFn: check.DryPassWrap(spliceOutsideMacroHandler, check.ReturnsStatic(core.TAny)),
+				Returns:   []*core.Type{core.TAny}, BarrierPos: -1,
+			}},
+		},
+		{
+			Name: "macroexpand",
+			// `macroexpand (mac args…)` — return the expanded token list as data
+			// (a List) WITHOUT splicing/running it. Introspection for testing and
+			// debugging. The macro call is captured raw (FormArgs{0}); see
+			// macroexpandHandler.
+			Signatures: []core.Signature{{
+				Args:     []*core.Type{core.TAny},
+				FormArgs: map[int]bool{0: true},
+				Impl:     core.Go(macroexpandHandler),
+				Returns:  []*core.Type{core.TList}, BarrierPos: -1,
+			}},
+		},
+		{
+			Name: "mini",
+			// `mini <kind> <src> <opts?>` — embedded mini-languages
+			// (design/MINILANG.5.md). A macro in effect: the call expands to the
+			// STANDARD minilang call
+			//
+			//	MiniLang.lang_<kind> <src> <opts> end
+			//
+			// spliced at the call site (the trailing `end` stops the generated
+			// word's forward collection, so kind-declared inputs always come
+			// from the STACK and the tokens after the mini call are never
+			// stolen). The kind names the expansion target and must be a
+			// literal; it is resolved against the imported `MiniLang` namespace
+			// at expansion time — unknown kinds fail loudly here, not
+			// downstream. A missing opts is normalized to {}.
+			//
+			// RunInCheckMode: the handler is check-safe (the splice is built
+			// from the collected values whether or not they are concrete), so
+			// the checker steps the expansion and validates the call against
+			// the kind's standard signature.
+			//
+			// The handler-contract declaration (design/HANDLER-MIGRATION-LINE.0.md,
+			// S2a) on every overload — the quoted kind AND the fn value form — is
+			// CompileResteps: the handler returns a SPLICE the tape runs, so
+			// neither the kind atom nor the transducer fn is data a CALL_NATIVE
+			// could bake (CompileQuoteInert / CompileReadsFn would promise
+			// exactly that). The check engine steps the expansion and the
+			// recorder follows it, unchanged; the flag names the refusal the
+			// zero value used to make silently. Same for `emit` and `parse`.
+			Signatures: []core.Signature{
+				{
+					Args:       []*core.Type{core.TAtom, core.TString, core.TMap},
+					QuoteArgs:  map[int]bool{0: true},
+					Impl:       core.Go(miniHandler, core.RunInCheck()),
+					Returns:    []*core.Type{core.TAny},
+					BarrierPos: -1,
+				},
+				{
+					Args:       []*core.Type{core.TAtom, core.TString},
+					QuoteArgs:  map[int]bool{0: true},
+					Impl:       core.Go(miniHandler, core.RunInCheck()),
+					Returns:    []*core.Type{core.TAny},
+					BarrierPos: -1,
+				},
+				// The mini-language VALUE form — `mini <fn> <src> <opts?>`:
+				// the first operand IS the transducer, a fn (or a word bound to
+				// one, handled in miniHandler) whose every signature opens with
+				// the standard [src opts] prefix. Every fn value — anonymous
+				// literal, def'd fn, module export — is TFunction (ADR-011).
+				{
+					Args:       []*core.Type{core.TFunction, core.TString, core.TMap},
+					Impl:       core.Go(miniHandler, core.RunInCheck()),
+					Returns:    []*core.Type{core.TAny},
+					BarrierPos: -1,
+				},
+				{
+					Args:       []*core.Type{core.TFunction, core.TString},
+					Impl:       core.Go(miniHandler, core.RunInCheck()),
+					Returns:    []*core.Type{core.TAny},
+					BarrierPos: -1,
+				},
 			},
 		},
-	},
-	{
-		Name: "emit",
-		// `emit <kind> <opts?> <data>` (explicit) and `emit <opts?> <data>`
-		// (auto) — the symmetric inverse of `parse`. The call expands to the
-		// STANDARD emitter call
-		//
-		//	EmitLang get emit_<kind|auto> <data> <opts> end
-		//
-		// spliced at the call site. `data` is the required LAST surface
-		// argument; `opts` is the optional middle one (disambiguated by
-		// arity). Unlike `parse`, the kind is OPTIONAL: when the leading
-		// operand is not a bare word naming a registered emit kind, the call
-		// routes to emit_auto (the value's natural format). The data is often
-		// a bare variable word, so position 0 is /q-captured (word→atom) and
-		// reconstructed as a Word for the splice when it is data, not a kind —
-		// so a variable evaluates normally at the call site.
-		// Two sig families. The EXPLICIT-kind family declares slot 0 as TAtom
-		// with QuoteArgs{0}: when the next surface token is a bare word (the
-		// kind, or a bare-variable data word), the matcher's preferWordSig path
-		// selects these and the /q forward-quote intercept captures the word as
-		// an Atom (instead of dispatching it — exactly how `parse`'s TAtom slot
-		// works). The AUTO family declares slot 0 as TAny (no quote): it matches
-		// when the leading operand is a literal map/list/scalar (data-first,
-		// no kind). The handler then classifies an Atom slot 0 as kind-or-data.
-		Signatures: []Signature{
-			// CompileResteps on the kind and fn forms: the splice (see mini).
-			{
-				Args:       []*Type{TAtom, TAny, TAny},
-				QuoteArgs:  map[int]bool{0: true},
-				Impl:       Go(emitHandler, RunInCheck()),
-				Returns:    []*Type{TString},
-				BarrierPos: -1,
-			},
-			{
-				Args:       []*Type{TAtom, TAny},
-				QuoteArgs:  map[int]bool{0: true},
-				Impl:       Go(emitHandler, RunInCheck()),
-				Returns:    []*Type{TString},
-				BarrierPos: -1,
-			},
-			{
-				Args:       []*Type{TAtom},
-				QuoteArgs:  map[int]bool{0: true},
-				Impl:       Go(emitHandler, RunInCheck()),
-				Returns:    []*Type{TString},
-				BarrierPos: -1,
-			},
-			// The emitter VALUE form — `emit <fn> <opts?> <data>`: the first
-			// operand IS the emitter, a fn whose every signature is
-			// [value:Any opts:Map …] → [String …]. These sit BEFORE the auto
-			// family: a Function conforms to TAny, so without them a fn
-			// operand would silently route to emit_auto and JSON-emit the fn
-			// value itself.
-			{
-				Args:       []*Type{TFunction, TAny, TAny},
-				Impl:       Go(emitHandler, RunInCheck()),
-				Returns:    []*Type{TString},
-				BarrierPos: -1,
-			},
-			{
-				Args:       []*Type{TFunction, TAny},
-				Impl:       Go(emitHandler, RunInCheck()),
-				Returns:    []*Type{TString},
-				BarrierPos: -1,
-			},
-			{
-				Args:    []*Type{TAny, TAny},
-				Impl:    Go(emitHandler, RunInCheck()),
-				Returns: []*Type{TString}, BarrierPos: -1,
-			},
-			{
-				Args:    []*Type{TAny},
-				Impl:    Go(emitHandler, RunInCheck()),
-				Returns: []*Type{TString}, BarrierPos: -1,
-			},
-		},
-	},
-	{
-		Name: "parse",
-		// `parse <kind> <opts?> <source>` — named parsers (the sibling of
-		// `mini`; design/MINILANG.5.md + the ParseLang module). A macro in
-		// effect: the call expands to the STANDARD parser call
-		//
-		//	ParseLang.parse_<kind> <source> <opts> end
-		//
-		// spliced at the call site. Unlike `mini`, the `source` is the
-		// REQUIRED LAST surface argument (a String or a `{src:…}` Source
-		// map) and `opts` is the optional MIDDLE one — disambiguated by
-		// arity, so a Map source never collides with a Map opts. The kind
-		// names the expansion target and must be a literal; it is resolved
-		// against the imported `ParseLang` namespace at expansion time —
-		// unknown kinds fail loudly here. A parser returns Any (an AST, a
-		// transduction, …, per the language).
-		//
-		// The first operand may instead BE the parser — a ParseLang value,
-		// i.e. a Function carrying the standard [source opts] signature
-		// prefix (sigs 3-4, and the bare-name fallback in parseHandler for a
-		// word bound to one): `parse <fn> <opts?> <source>` expands to the
-		// direct call `<fn> <source> <opts> end` with no kind lookup, so a
-		// parser can be used without registering it under a kind name.
-		//
-		// CompileResteps on every overload: the splice (see mini).
-		Signatures: []Signature{
-			{
-				Args:       []*Type{TAtom, TMap, TAny},
-				QuoteArgs:  map[int]bool{0: true},
-				Impl:       Go(parseHandler, RunInCheck()),
-				Returns:    []*Type{TAny},
-				BarrierPos: -1,
-			},
-			{
-				Args:       []*Type{TAtom, TAny},
-				QuoteArgs:  map[int]bool{0: true},
-				Impl:       Go(parseHandler, RunInCheck()),
-				Returns:    []*Type{TAny},
-				BarrierPos: -1,
-			},
-			{
-				Args:       []*Type{TFunction, TMap, TAny},
-				Impl:       Go(parseHandler, RunInCheck()),
-				Returns:    []*Type{TAny},
-				BarrierPos: -1,
-			},
-			{
-				Args:       []*Type{TFunction, TAny},
-				Impl:       Go(parseHandler, RunInCheck()),
-				Returns:    []*Type{TAny},
-				BarrierPos: -1,
+		{
+			Name: "emit",
+			// `emit <kind> <opts?> <data>` (explicit) and `emit <opts?> <data>`
+			// (auto) — the symmetric inverse of `parse`. The call expands to the
+			// STANDARD emitter call
+			//
+			//	EmitLang get emit_<kind|auto> <data> <opts> end
+			//
+			// spliced at the call site. `data` is the required LAST surface
+			// argument; `opts` is the optional middle one (disambiguated by
+			// arity). Unlike `parse`, the kind is OPTIONAL: when the leading
+			// operand is not a bare word naming a registered emit kind, the call
+			// routes to emit_auto (the value's natural format). The data is often
+			// a bare variable word, so position 0 is /q-captured (word→atom) and
+			// reconstructed as a Word for the splice when it is data, not a kind —
+			// so a variable evaluates normally at the call site.
+			// Two sig families. The EXPLICIT-kind family declares slot 0 as TAtom
+			// with QuoteArgs{0}: when the next surface token is a bare word (the
+			// kind, or a bare-variable data word), the matcher's preferWordSig path
+			// selects these and the /q forward-quote intercept captures the word as
+			// an Atom (instead of dispatching it — exactly how `parse`'s TAtom slot
+			// works). The AUTO family declares slot 0 as TAny (no quote): it matches
+			// when the leading operand is a literal map/list/scalar (data-first,
+			// no kind). The handler then classifies an Atom slot 0 as kind-or-data.
+			Signatures: []core.Signature{
+				// CompileResteps on the kind and fn forms: the splice (see mini).
+				{
+					Args:       []*core.Type{core.TAtom, core.TAny, core.TAny},
+					QuoteArgs:  map[int]bool{0: true},
+					Impl:       core.Go(emitHandler, core.RunInCheck()),
+					Returns:    []*core.Type{core.TString},
+					BarrierPos: -1,
+				},
+				{
+					Args:       []*core.Type{core.TAtom, core.TAny},
+					QuoteArgs:  map[int]bool{0: true},
+					Impl:       core.Go(emitHandler, core.RunInCheck()),
+					Returns:    []*core.Type{core.TString},
+					BarrierPos: -1,
+				},
+				{
+					Args:       []*core.Type{core.TAtom},
+					QuoteArgs:  map[int]bool{0: true},
+					Impl:       core.Go(emitHandler, core.RunInCheck()),
+					Returns:    []*core.Type{core.TString},
+					BarrierPos: -1,
+				},
+				// The emitter VALUE form — `emit <fn> <opts?> <data>`: the first
+				// operand IS the emitter, a fn whose every signature is
+				// [value:Any opts:Map …] → [String …]. These sit BEFORE the auto
+				// family: a Function conforms to TAny, so without them a fn
+				// operand would silently route to emit_auto and JSON-emit the fn
+				// value itself.
+				{
+					Args:       []*core.Type{core.TFunction, core.TAny, core.TAny},
+					Impl:       core.Go(emitHandler, core.RunInCheck()),
+					Returns:    []*core.Type{core.TString},
+					BarrierPos: -1,
+				},
+				{
+					Args:       []*core.Type{core.TFunction, core.TAny},
+					Impl:       core.Go(emitHandler, core.RunInCheck()),
+					Returns:    []*core.Type{core.TString},
+					BarrierPos: -1,
+				},
+				{
+					Args:    []*core.Type{core.TAny, core.TAny},
+					Impl:    core.Go(emitHandler, core.RunInCheck()),
+					Returns: []*core.Type{core.TString}, BarrierPos: -1,
+				},
+				{
+					Args:    []*core.Type{core.TAny},
+					Impl:    core.Go(emitHandler, core.RunInCheck()),
+					Returns: []*core.Type{core.TString}, BarrierPos: -1,
+				},
 			},
 		},
-	},
+		{
+			Name: "parse",
+			// `parse <kind> <opts?> <source>` — named parsers (the sibling of
+			// `mini`; design/MINILANG.5.md + the ParseLang module). A macro in
+			// effect: the call expands to the STANDARD parser call
+			//
+			//	ParseLang.parse_<kind> <source> <opts> end
+			//
+			// spliced at the call site. Unlike `mini`, the `source` is the
+			// REQUIRED LAST surface argument (a String or a `{src:…}` Source
+			// map) and `opts` is the optional MIDDLE one — disambiguated by
+			// arity, so a Map source never collides with a Map opts. The kind
+			// names the expansion target and must be a literal; it is resolved
+			// against the imported `ParseLang` namespace at expansion time —
+			// unknown kinds fail loudly here. A parser returns Any (an AST, a
+			// transduction, …, per the language).
+			//
+			// The first operand may instead BE the parser — a ParseLang value,
+			// i.e. a Function carrying the standard [source opts] signature
+			// prefix (sigs 3-4, and the bare-name fallback in parseHandler for a
+			// word bound to one): `parse <fn> <opts?> <source>` expands to the
+			// direct call `<fn> <source> <opts> end` with no kind lookup, so a
+			// parser can be used without registering it under a kind name.
+			//
+			// CompileResteps on every overload: the splice (see mini).
+			Signatures: []core.Signature{
+				{
+					Args:       []*core.Type{core.TAtom, core.TMap, core.TAny},
+					QuoteArgs:  map[int]bool{0: true},
+					Impl:       core.Go(parseHandler, core.RunInCheck()),
+					Returns:    []*core.Type{core.TAny},
+					BarrierPos: -1,
+				},
+				{
+					Args:       []*core.Type{core.TAtom, core.TAny},
+					QuoteArgs:  map[int]bool{0: true},
+					Impl:       core.Go(parseHandler, core.RunInCheck()),
+					Returns:    []*core.Type{core.TAny},
+					BarrierPos: -1,
+				},
+				{
+					Args:       []*core.Type{core.TFunction, core.TMap, core.TAny},
+					Impl:       core.Go(parseHandler, core.RunInCheck()),
+					Returns:    []*core.Type{core.TAny},
+					BarrierPos: -1,
+				},
+				{
+					Args:       []*core.Type{core.TFunction, core.TAny},
+					Impl:       core.Go(parseHandler, core.RunInCheck()),
+					Returns:    []*core.Type{core.TAny},
+					BarrierPos: -1,
+				},
+			},
+		},
+	}
 }
 
 // gensymHandler returns a fresh atom whose name is guaranteed not to collide
 // with any prior gensym in this registry (`tmp$G1`, `tmp$G2`, …).
-func gensymHandler(_ []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	return []Value{NewAtom(r.NextGensym())}, nil
+func gensymHandler(_ []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
+	return []core.Value{core.NewAtom(r.NextGensym())}, nil
 }
 
 // macroDegradedAdvisory records the A8 "macro not statically expandable
@@ -298,8 +304,8 @@ func gensymHandler(_ []Value, _ map[string]Value, _ []Value, r *Registry) ([]Val
 // degrades to a dynamic value the checker cannot see through, and the
 // silence should at least be loud. Non-gating — the degradation is the
 // correct behavior; the advisory makes the precision loss visible.
-func macroDegradedAdvisory(r *Registry, word, why string, pos SrcPos) {
-	r.Check.AddDiagnostic(CheckDiagnostic{
+func macroDegradedAdvisory(r *core.Registry, word, why string, pos core.SrcPos) {
+	r.Check.AddDiagnostic(core.CheckDiagnostic{
 		Code:   "macro_not_expandable",
 		Detail: word + ": not statically expandable here — " + why + "; the result is dynamic and unchecked",
 		Word:   word,
@@ -311,8 +317,8 @@ func macroDegradedAdvisory(r *Registry, word, why string, pos SrcPos) {
 // macroHandler builds a macro FnDef from `[[params] [body]]`. Mirrors the afn
 // definer, but flags Macro=true and sets FormArgs/NoEvalArgs/NoEvalMapArgs on
 // every param so operands arrive as raw code.
-func macroHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	spec, err := RequireConcreteList(args[0], "macro")
+func macroHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
+	spec, err := core.RequireConcreteList(args[0], "macro")
 	if err != nil {
 		return nil, err
 	}
@@ -326,19 +332,19 @@ func macroHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]V
 	// params. (parseFnParams treats bare words as type names, which is wrong
 	// here; typed macro params are a later extension.)
 	paramsSpec := elems[0]
-	if !paramsSpec.Parent().Equal(TList) || !IsConcrete(&paramsSpec) {
+	if !paramsSpec.Parent().Equal(core.TList) || !core.IsConcrete(&paramsSpec) {
 		return nil, r.BoruError("macro_error", "macro: params must be a list of names", "macro")
 	}
-	pl, _ := AsList(paramsSpec)
-	params := make([]FnParam, 0, pl.Len())
+	pl, _ := core.AsList(paramsSpec)
+	params := make([]core.FnParam, 0, pl.Len())
 	for i := 0; i < pl.Len(); i++ {
 		el := pl.Get(i)
-		if !IsWord(&el) {
+		if !core.IsWord(&el) {
 			return nil, r.BoruError("macro_error",
 				"macro: each param must be a bare name (typed params are a later extension)", "macro")
 		}
-		w, _ := AsWord(&el)
-		params = append(params, FnParam{Name: w.Name, Type: TAny})
+		w, _ := core.AsWord(&el)
+		params = append(params, core.FnParam{Name: w.Name, Type: core.TAny})
 	}
 	if len(params) == 0 {
 		return nil, r.BoruError("macro_error", "macro: needs at least one parameter", "macro")
@@ -347,12 +353,12 @@ func macroHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]V
 
 	// Body: a list runs as the template-producing program; a bare value is
 	// wrapped (mirrors afn).
-	var bodyElems []Value
-	if elems[1].Parent().Equal(TList) && IsConcrete(&elems[1]) {
-		bl, _ := AsList(elems[1])
+	var bodyElems []core.Value
+	if elems[1].Parent().Equal(core.TList) && core.IsConcrete(&elems[1]) {
+		bl, _ := core.AsList(elems[1])
 		bodyElems = bl.Slice()
 	} else {
-		bodyElems = []Value{elems[1]}
+		bodyElems = []core.Value{elems[1]}
 	}
 
 	// Every param is raw-capture: FormArgs (word/paren/literal raw), NoEvalArgs
@@ -362,10 +368,10 @@ func macroHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]V
 	for i := range params {
 		form[i] = true
 	}
-	sig := FnSig{
+	sig := core.FnSig{
 		Params:        params,
-		Returns:       []*Type{TAny},
-		Impl:          Boru(bodyElems),
+		Returns:       []*core.Type{core.TAny},
+		Impl:          core.Boru(bodyElems),
 		BarrierPos:    barrierPos,
 		FormArgs:      form,
 		NoEvalArgs:    form,
@@ -375,8 +381,8 @@ func macroHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]V
 	if err != nil {
 		return nil, err
 	}
-	fnDef := FnDefInfo{
-		Signatures: []FnSig{sig},
+	fnDef := core.FnDefInfo{
+		Signatures: []core.FnSig{sig},
 		Macro:      true,
 		Captured:   captured,
 		// Home registry, as FnConstruct stamps it for `fn` and `=>`.
@@ -385,29 +391,29 @@ func macroHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]V
 	// (Re)constructing a macro invalidates any memoized expansions: a
 	// redefined macro must re-expand at its call sites.
 	r.MacroCacheClear()
-	return []Value{NewFunction(fnDef)}, nil
+	return []core.Value{core.NewFunction(fnDef)}, nil
 }
 
 // unquoteOutsideMacroHandler / spliceOutsideMacroHandler fire only when the
 // word is stepped outside a macro template (the expander consumes them by name
 // during expansion and they never reach dispatch there).
-func unquoteOutsideMacroHandler(_ []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func unquoteOutsideMacroHandler(_ []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	return nil, r.BoruError("unquote_error", "unquote: only valid inside a macro template", "unquote")
 }
 
-func spliceOutsideMacroHandler(_ []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func spliceOutsideMacroHandler(_ []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	return nil, r.BoruError("splice_error", "splice: only valid inside a macro template", "splice")
 }
 
 // macroexpandHandler returns the expansion of a macro call as a List, without
 // splicing or running it. args[0] is the raw `(mac operand…)` form (FormArgs);
 // it delegates to the kernel expander via core.ExpandMacroForm.
-func macroexpandHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func macroexpandHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	toks, err := core.ExpandMacroForm(r, args[0])
 	if err != nil {
 		return nil, err
 	}
-	return []Value{NewList(toks)}, nil
+	return []core.Value{core.NewList(toks)}, nil
 }
 
 // miniHandler expands `mini <kind> <src> <opts?>` into the standard minilang
@@ -416,8 +422,8 @@ func macroexpandHandler(args []Value, _ map[string]Value, _ []Value, r *Registry
 // args[0]=kind (Atom via /q — must be literal), args[1]=src, args[2]=opts
 // (2-arg form normalizes to {}). src/opts are spliced as collected — they may
 // be carriers in check mode; only the kind must be concrete.
-func miniHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	if args[0].Parent().ConformsTo(TFunction) {
+func miniHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
+	if args[0].Parent().ConformsTo(core.TFunction) {
 		return miniFnExpand(args[0], args, r)
 	}
 	if gradualMacroOperand(r, args[0]) {
@@ -427,7 +433,7 @@ func miniHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Va
 		// literal name" over the carrier (the sweep's `mini` × container
 		// cell, a false check error until 2026-09-26). It degrades.
 		macroDegradedAdvisory(r, "mini", "the leading operand is not a concrete value under analysis", args[0].Pos())
-		return []Value{NewDynamicCarrier(TAny)}, nil
+		return []core.Value{core.NewDynamicCarrier(core.TAny)}, nil
 	}
 	kind, err := args[0].AsConcreteAtom()
 	if err != nil {
@@ -449,8 +455,8 @@ func miniHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Va
 		// resolves through the per-pass fn-carrier side table
 		// (checkFnCarrierBind) instead, like parse.
 		top, bound := r.Defs.Top(kind)
-		if !bound || !top.Parent().ConformsTo(TFunction) {
-			if v, hit := checkFnCarrierBind(r, kind); hit {
+		if !bound || !top.Parent().ConformsTo(core.TFunction) {
+			if v, hit := core.CheckFnCarrierBind(r, kind); hit {
 				top, bound = v, true
 			} else {
 				bound = false
@@ -459,12 +465,12 @@ func miniHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Va
 		if bound {
 			// The /q-captured word bypassed stepWord's use tracking.
 			r.Check.RecordUse(kind)
-			if _, isFn := top.Data().(*FnDefInfo); isFn {
+			if _, isFn := top.Data().(*core.FnDefInfo); isFn {
 				return miniFnExpand(top, args, r)
 			}
-			if r.Check.IsActive() && !IsConcrete(&top) {
+			if r.Check.IsActive() && !core.IsConcrete(&top) {
 				macroDegradedAdvisory(r, "mini", "the mini fn bound to "+kind+" is not a concrete value under analysis", args[0].Pos())
-				return []Value{NewDynamicCarrier(TAny)}, nil
+				return []core.Value{core.NewDynamicCarrier(core.TAny)}, nil
 			}
 		}
 		if r.Check.IsActive() && !miniNamespaceBound(r) {
@@ -475,14 +481,14 @@ func miniHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Va
 			// modality — not strict Any, which would poison every typed
 			// consumer downstream (checker-accuracy-review.10.md A8).
 			macroDegradedAdvisory(r, "mini", "the boru:minilang import is outside the checked fragment", args[0].Pos())
-			return []Value{NewDynamicCarrier(TAny)}, nil
+			return []core.Value{core.NewDynamicCarrier(core.TAny)}, nil
 		}
 		return nil, r.BoruErrorHint("mini_unknown_lang",
 			fmt.Sprintf("mini: no mini-language %q is registered", kind), "mini",
 			`import "boru:minilang" first; the kinds are fixed (MiniLang.kinds lists them) — pass a custom mini-language as a fn value: mini <fn> '…'`)
 	}
 
-	opts := NewMap(NewOrderedMap())
+	opts := core.NewMap(core.NewOrderedMap())
 	if len(args) == 3 {
 		opts = args[2]
 	}
@@ -498,11 +504,11 @@ func miniHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Va
 	// their work (as `re` does). A non-concrete runtime src falls back to the
 	// standard transducer call.
 	if !r.Check.IsActive() {
-		goHook, hasGo := miniGoHook(r, kind)
+		goHook, hasGo := r.MiniCompileHookFor(kind)
 		if hasGo {
 			if src, serr := args[1].AsConcreteString(); serr == nil {
 				hookToks, herr := goHook(src, opts, r)
-				if herr != nil { //covergate:allow native handler defensive error-propagation / same-assertion guard (§native)
+				if herr != nil {
 					return nil, herr
 				}
 				if hookToks == nil {
@@ -513,9 +519,9 @@ func miniHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Va
 					// (BarrierPos 0), so it cannot steal following tokens —
 					// and a spliced End LEAKS out of a paren group, ending
 					// the OUTER word's statement (see miniPartialFn).
-					return []Value{NewSplice(NewList([]Value{partial}))}, nil
+					return []core.Value{core.NewSplice(core.NewList([]core.Value{partial}))}, nil
 				}
-				return []Value{NewSplice(NewList(hookToks))}, nil
+				return []core.Value{core.NewSplice(core.NewList(hookToks))}, nil
 			}
 		}
 	}
@@ -533,15 +539,15 @@ standardCall:
 	// mixed kinds (bf, whose generator form must run bare) keep the
 	// immediate call splice: conceptually every mini expansion is a
 	// function in place; theirs is called on the spot.
-	callTail := []Value{
-		NewWord("MiniLang"), NewWord("dot"), NewWord(target),
-		args[1], opts, NewEnd(),
+	callTail := []core.Value{
+		core.NewWord("MiniLang"), core.NewWord("dot"), core.NewWord(target),
+		args[1], opts, core.NewEnd(),
 	}
 	if partial, pok := miniPartialFn(r, kind, target, callTail); pok {
 		// No trailing End — see the hook-path comment above.
-		return []Value{NewSplice(NewList([]Value{partial}))}, nil
+		return []core.Value{core.NewSplice(core.NewList([]core.Value{partial}))}, nil
 	}
-	return []Value{NewSplice(NewList(callTail))}, nil
+	return []core.Value{core.NewSplice(core.NewList(callTail))}, nil
 }
 
 // miniFnExpand expands the mini-language VALUE form `mini <fn> <src>
@@ -556,12 +562,12 @@ standardCall:
 // no MiniKind tag (member types are name-keyed to registered kinds). A
 // Function-typed carrier under analysis degrades to a dynamic value like
 // the other not-statically-expandable macro paths.
-func miniFnExpand(fn Value, args []Value, r *Registry) ([]Value, error) {
-	fnDef, ok := fn.Data().(*FnDefInfo)
+func miniFnExpand(fn core.Value, args []core.Value, r *core.Registry) ([]core.Value, error) {
+	fnDef, ok := fn.Data().(*core.FnDefInfo)
 	if !ok {
-		if r.Check.IsActive() && !IsConcrete(&fn) {
+		if r.Check.IsActive() && !core.IsConcrete(&fn) {
 			macroDegradedAdvisory(r, "mini", "the mini fn is not a concrete value under analysis", args[0].Pos())
-			return []Value{NewDynamicCarrier(TAny)}, nil
+			return []core.Value{core.NewDynamicCarrier(core.TAny)}, nil
 		}
 		// A fn-family value whose payload is not an FnDefInfo — defensive:
 		// the sig matcher never delivers one from surface syntax.
@@ -574,17 +580,17 @@ func miniFnExpand(fn Value, args []Value, r *Registry) ([]Value, error) {
 			"mini: "+why, "mini",
 			"declare the fn as fn [[src:String opts:Map …inputs] [outputs] [body]]")
 	}
-	opts := NewMap(NewOrderedMap())
+	opts := core.NewMap(core.NewOrderedMap())
 	if len(args) == 3 {
 		opts = args[2]
 	}
-	tail := []Value{appliedTransducer(fn), args[1], opts, NewEnd()}
+	tail := []core.Value{appliedTransducer(fn), args[1], opts, core.NewEnd()}
 	if MiniLangFnFilterShaped(*fnDef) {
 		// No trailing End on the partial splice — see miniPartialFn.
-		partial := miniPartialFromSigs("fn", "", fnDef.OwnSigs(), tail)
-		return []Value{NewSplice(NewList([]Value{partial}))}, nil
+		partial := miniPartialFromSigs(r, "fn", "", fnDef.OwnSigs(), tail)
+		return []core.Value{core.NewSplice(core.NewList([]core.Value{partial}))}, nil
 	}
-	return []Value{NewSplice(NewList(tail))}, nil
+	return []core.Value{core.NewSplice(core.NewList(tail))}, nil
 }
 
 // appliedTransducer is the fn a mini / parse / emit VALUE-form splice runs.
@@ -593,8 +599,8 @@ func miniFnExpand(fn Value, args []Value, r *Registry) ([]Value, error) {
 // read as a reference (NUR078: `mini M.dbl/v 'ab'`) — was the caller's data
 // intent for the argument slot, spent there; left on, the spliced fn would
 // sit inert as data.
-func appliedTransducer(fn Value) Value {
-	SetQuoted(&fn, false)
+func appliedTransducer(fn core.Value) core.Value {
+	core.SetQuoted(&fn, false)
 	return fn
 }
 
@@ -606,7 +612,7 @@ const miniSubjParam = "__mini_subject"
 
 // miniKindExport returns the kind's wrapper FnDef from the bound
 // MiniLang namespace.
-func miniKindExport(r *Registry, target string) (Value, bool) {
+func miniKindExport(r *core.Registry, target string) (core.Value, bool) {
 	return moduleNamespaceExport(r, "MiniLang", target)
 }
 
@@ -617,16 +623,16 @@ func miniKindExport(r *Registry, target string) (Value, bool) {
 // compile hook's tokens). ok=false when the kind is not filter-shaped
 // (any sig without exactly one post-prefix input), in which case the
 // caller splices the plain call — today's behaviour.
-func miniPartialFn(r *Registry, kind, target string, tail []Value) (Value, bool) {
+func miniPartialFn(r *core.Registry, kind, target string, tail []core.Value) (core.Value, bool) {
 	wrapper, ok := miniKindExport(r, target)
 	if !ok {
-		return Value{}, false
+		return core.Value{}, false
 	}
-	info, ok := wrapper.Data().(*FnDefInfo)
+	info, ok := wrapper.Data().(*core.FnDefInfo)
 	if !ok || !MiniLangFnFilterShaped(*info) {
-		return Value{}, false
+		return core.Value{}, false
 	}
-	return miniPartialFromSigs(kind, kind, info.OwnSigs(), tail), true
+	return miniPartialFromSigs(r, kind, kind, info.OwnSigs(), tail), true
 }
 
 // miniPartialFromSigs builds the partially-applied filter Function from the
@@ -635,22 +641,22 @@ func miniPartialFn(r *Registry, kind, target string, tail []Value) (Value, bool)
 // the per-kind member types match) and the fn-VALUE form (miniFnExpand,
 // kindTag = "" — an anonymous transducer has no name-keyed member type).
 // label names the partial for downstream identity.
-func miniPartialFromSigs(label, kindTag string, sigs []FnSig, tail []Value) Value {
+func miniPartialFromSigs(r *core.Registry, label, kindTag string, sigs []core.FnSig, tail []core.Value) core.Value {
 	// The tail's trailing End is the bare-splice statement terminator;
 	// inside a SIG BODY it instead ends the CALLER's statement when the
 	// partial dispatches within an enclosing fn body (dropping pending
 	// tokens like a trailing dot-chain), and the body list is already
 	// self-delimiting — so strip it.
-	for len(tail) > 0 && IsEnd(&tail[len(tail)-1]) {
+	for len(tail) > 0 && core.IsEnd(&tail[len(tail)-1]) {
 		tail = tail[:len(tail)-1]
 	}
-	body := append([]Value{NewWord(miniSubjParam)}, tail...)
-	outSigs := make([]FnSig, 0, len(sigs))
+	body := append([]core.Value{core.NewWord(miniSubjParam)}, tail...)
+	outSigs := make([]core.FnSig, 0, len(sigs))
 	for _, ws := range sigs {
-		outSigs = append(outSigs, FnSig{
-			Params:  []FnParam{{Name: miniSubjParam, Type: ws.Params[2].Type}},
+		outSigs = append(outSigs, core.FnSig{
+			Params:  []core.FnParam{{Name: miniSubjParam, Type: ws.Params[2].Type}},
 			Returns: ws.Returns,
-			Impl:    Boru(body),
+			Impl:    core.Boru(body),
 			// STACK-ONLY: a filter's subject comes from the stack (the
 			// documented semantics), and a stack-only partial never
 			// forward-collects the tokens after it — which is what lets
@@ -662,10 +668,10 @@ func miniPartialFromSigs(label, kindTag string, sigs []FnSig, tail []Value) Valu
 		})
 	}
 	// Uniquely named per expansion: two partials of the same kind carry
-	// different bound sources, and downstream identity keys on the name.
-	miniPartialSeq++
-	return NewFunction(FnDefInfo{
-		Name:       fmt.Sprintf("mini-%s#%d", label, miniPartialSeq),
+	// different bound sources, and the check pass keys its per-function
+	// tables on the name. The count is the registry's (NextMiniPartial).
+	return core.NewFunction(core.FnDefInfo{
+		Name:       fmt.Sprintf("mini-%s#%d", label, r.NextMiniPartial()),
 		Signatures: outSigs,
 		Anonymous:  true,
 		// The kind tag the per-kind member types (MiniLang.Re, …)
@@ -675,22 +681,20 @@ func miniPartialFromSigs(label, kindTag string, sigs []FnSig, tail []Value) Valu
 	})
 }
 
-// miniPartialSeq disambiguates partial names process-wide.
-var miniPartialSeq int
-
 // (miniCompileExport / miniInvokeBoruCompile — the boru compile-hook plumbing —
 // died with the frozen kind namespace: hooks are Go-only builtin machinery
-// now, discovered via miniGoHook.)
+// now, which the kind's module sets on the importing registry
+// (Registry.SetMiniCompileHook).)
 
 // miniNamespaceBound reports whether the `MiniLang` namespace is bound to a
 // module namespace in the current scope.
-func miniNamespaceBound(r *Registry) bool {
+func miniNamespaceBound(r *core.Registry) bool {
 	return moduleNamespaceBound(r, "MiniLang")
 }
 
 // miniKindRegistered reports whether `lang_<kind>` is an export of the bound
 // MiniLang namespace.
-func miniKindRegistered(r *Registry, target string) bool {
+func miniKindRegistered(r *core.Registry, target string) bool {
 	_, ok := moduleNamespaceExport(r, "MiniLang", target)
 	return ok
 }
@@ -706,8 +710,8 @@ func miniKindRegistered(r *Registry, target string) bool {
 // A Function first operand is the ParseLang-VALUE form instead: the operand
 // IS the parser (no kind lookup), and the call expands to the direct fn call
 // — see parseFnExpand.
-func parseHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	if args[0].Parent().ConformsTo(TFunction) {
+func parseHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
+	if args[0].Parent().ConformsTo(core.TFunction) {
 		return parseFnExpand(args[0], args, r)
 	}
 	if gradualMacroOperand(r, args[0]) {
@@ -720,7 +724,7 @@ func parseHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]V
 		// container cell, 2026-09-26). It degrades like the other
 		// not-statically-expandable forms.
 		macroDegradedAdvisory(r, "parse", "the leading operand is not a concrete value under analysis", args[0].Pos())
-		return []Value{NewDynamicCarrier(TAny)}, nil
+		return []core.Value{core.NewDynamicCarrier(core.TAny)}, nil
 	}
 	kind, err := args[0].AsConcreteAtom()
 	if err != nil {
@@ -744,8 +748,8 @@ func parseHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]V
 		// name — and resolves through the per-pass fn-carrier side table
 		// (checkFnCarrierBind) instead.
 		top, bound := r.Defs.Top(kind)
-		if !bound || !top.Parent().ConformsTo(TFunction) {
-			if v, hit := checkFnCarrierBind(r, kind); hit {
+		if !bound || !top.Parent().ConformsTo(core.TFunction) {
+			if v, hit := core.CheckFnCarrierBind(r, kind); hit {
 				top, bound = v, true
 			} else {
 				bound = false
@@ -755,15 +759,15 @@ func parseHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]V
 			// The /q-captured word bypassed stepWord's use tracking, so an
 			// only-used-as-a-parser fn would be falsely flagged unused_def.
 			r.Check.RecordUse(kind)
-			if _, isFn := top.Data().(*FnDefInfo); isFn {
+			if _, isFn := top.Data().(*core.FnDefInfo); isFn {
 				return parseFnExpand(top, args, r)
 			}
-			if r.Check.IsActive() && !IsConcrete(&top) {
+			if r.Check.IsActive() && !core.IsConcrete(&top) {
 				// A Function-typed carrier binding (a fn param, a computed
 				// parser) under analysis: the parser is real at run time but
 				// not expandable here — degrade like the other macro paths.
 				macroDegradedAdvisory(r, "parse", "the parser fn bound to "+kind+" is not a concrete value under analysis", args[0].Pos())
-				return []Value{NewDynamicCarrier(TAny)}, nil
+				return []core.Value{core.NewDynamicCarrier(core.TAny)}, nil
 			}
 			// A non-concrete non-carrier Function binding (the bare Function
 			// type literal): not a parser — fall through to unknown-kind.
@@ -773,7 +777,7 @@ func parseHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]V
 			// dynamic value rather than a false-positive diagnostic (mirror
 			// of miniHandler).
 			macroDegradedAdvisory(r, "parse", "the boru:parselang import is outside the checked fragment", args[0].Pos())
-			return []Value{NewDynamicCarrier(TAny)}, nil
+			return []core.Value{core.NewDynamicCarrier(core.TAny)}, nil
 		}
 		return nil, r.BoruErrorHint("parse_unknown_lang",
 			fmt.Sprintf("parse: no parser %q is registered", kind), "parse",
@@ -781,11 +785,11 @@ func parseHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]V
 	}
 
 	source, opts := parseSurfaceOperands(args)
-	toks := []Value{
-		NewWord("ParseLang"), NewWord("dot"), NewWord(target),
-		source, opts, NewEnd(),
+	toks := []core.Value{
+		core.NewWord("ParseLang"), core.NewWord("dot"), core.NewWord(target),
+		source, opts, core.NewEnd(),
 	}
-	return []Value{NewSplice(NewList(toks))}, nil
+	return []core.Value{core.NewSplice(core.NewList(toks))}, nil
 }
 
 // gradualMacroOperand reports whether a macro word's leading operand is a
@@ -793,23 +797,23 @@ func parseHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]V
 // admits both a function and a kind name — whose runtime value the pass cannot
 // classify. A strict non-fn type (an Integer binding) is not gradual: it
 // raises the literal-name error exactly as the interpreter will.
-func gradualMacroOperand(r *Registry, v Value) bool {
-	if r == nil || !r.Check.IsActive() || IsConcrete(&v) || v.Parent() == nil {
+func gradualMacroOperand(r *core.Registry, v core.Value) bool {
+	if r == nil || !r.Check.IsActive() || core.IsConcrete(&v) || v.Parent() == nil {
 		return false
 	}
 	// A dynamic(Any) read, or an Atom-typed carrier (`{p: ini/q}.p` — a kind
 	// name the pass cannot read concretely).
-	return (IsDynamic(&v) && v.Parent().Equal(TAny)) || v.Parent().ConformsTo(TAtom)
+	return (core.IsDynamic(&v) && v.Parent().Equal(core.TAny)) || v.Parent().ConformsTo(core.TAtom)
 }
 
 // parseSurfaceOperands maps the parse surface [kind|fn, opts?, source] to the
 // standard parser call shape: source is the required LAST operand, opts the
 // optional MIDDLE one (2-arg form normalizes to {}).
-func parseSurfaceOperands(args []Value) (source, opts Value) {
+func parseSurfaceOperands(args []core.Value) (source, opts core.Value) {
 	if len(args) == 3 {
 		return args[2], args[1]
 	}
-	return args[1], NewMap(NewOrderedMap())
+	return args[1], core.NewMap(core.NewOrderedMap())
 }
 
 // parseFnExpand expands the ParseLang-VALUE form `parse <fn> <opts?>
@@ -823,12 +827,12 @@ func parseSurfaceOperands(args []Value) (source, opts Value) {
 // rather than silently mis-collecting its operands. A Function-typed carrier
 // under analysis (a computed parser) degrades to a dynamic value, exactly
 // like the other not-statically-expandable macro paths.
-func parseFnExpand(fn Value, args []Value, r *Registry) ([]Value, error) {
-	fnDef, ok := fn.Data().(*FnDefInfo)
+func parseFnExpand(fn core.Value, args []core.Value, r *core.Registry) ([]core.Value, error) {
+	fnDef, ok := fn.Data().(*core.FnDefInfo)
 	if !ok {
-		if r.Check.IsActive() && !IsConcrete(&fn) {
+		if r.Check.IsActive() && !core.IsConcrete(&fn) {
 			macroDegradedAdvisory(r, "parse", "the parser fn is not a concrete value under analysis", args[0].Pos())
-			return []Value{NewDynamicCarrier(TAny)}, nil
+			return []core.Value{core.NewDynamicCarrier(core.TAny)}, nil
 		}
 		// A fn-family value whose payload is not an FnDefInfo — defensive: the
 		// sig matcher never delivers one from surface syntax (a bare `Function`
@@ -844,8 +848,8 @@ func parseFnExpand(fn Value, args []Value, r *Registry) ([]Value, error) {
 			"declare the fn as fn [[source:String opts:Map] [outputs] [body]]")
 	}
 	source, opts := parseSurfaceOperands(args)
-	toks := []Value{appliedTransducer(fn), source, opts, NewEnd()}
-	return []Value{NewSplice(NewList(toks))}, nil
+	toks := []core.Value{appliedTransducer(fn), source, opts, core.NewEnd()}
+	return []core.Value{core.NewSplice(core.NewList(toks))}, nil
 }
 
 // The three contracts below read a fn value's OWN signatures (OwnSigs): a
@@ -857,22 +861,20 @@ func parseFnExpand(fn Value, args []Value, r *Registry) ([]Value, error) {
 // empty param list) where the def-bound spelling of the same fn (`def g
 // M.dbl/v`, whose install stores the own signatures) passed: NUR163. The
 // fn is the same fn however it is reached.
-// ParseLangFnSigWhy reports why fnDef cannot serve as a parser (a ParseLang)
-// — every signature must open with the STANDARD parser prefix
-// [source:(String|Any) opts:Map …] and declare exactly ONE return (a parser
-// yields one result — the contract parselang-fn-dispatch enforces at run
-// time, so the statically-expanded and computed forms agree) — or "" when
-// it conforms. It is the ONE contract every parser surface enforces: the
-// `parse` macro's fn-operand form (parseFnExpand), the compiled
-// parselang-fn-dispatch, and the NewParseLangFn value constructor's callers.
-func ParseLangFnSigWhy(fnDef FnDefInfo) string {
+// ParseLangFnSigWhy reports why fnDef cannot serve as a parser — every
+// signature must open with the standard parser prefix
+// [source:(String|Any) opts:Map …] and declare exactly one return (a parser
+// yields one result) — or "" when it conforms. parse holds a fn value to it
+// (parseFnExpand), and a host's parser constructor builds values that meet
+// it (the whole language's NewParseLangFn).
+func ParseLangFnSigWhy(fnDef core.FnDefInfo) string {
 	for _, sig := range fnDef.OwnSigs() {
 		if len(sig.Params) < 2 {
 			return "every signature must start [source:String opts:Map …]"
 		}
 		p0 := sig.Params[0].Type
-		if p0 == nil || !(p0.ConformsTo(TString) || p0.Equal(TAny)) ||
-			sig.Params[1].Type == nil || !sig.Params[1].Type.ConformsTo(TMap) {
+		if p0 == nil || !(p0.ConformsTo(core.TString) || p0.Equal(core.TAny)) ||
+			sig.Params[1].Type == nil || !sig.Params[1].Type.ConformsTo(core.TMap) {
 			return "every signature must start [source:String opts:Map …]"
 		}
 		if len(sig.Returns) != 1 {
@@ -884,15 +886,14 @@ func ParseLangFnSigWhy(fnDef FnDefInfo) string {
 
 // MiniLangFnSigWhy reports why fnDef cannot serve as a mini-language
 // transducer — every signature must open with the standard prefix
-// [src:String opts:Map …] — or "" when it conforms. It is the single
-// contract shared by the `mini` macro's fn-operand form (miniFnExpand) and
-// boru:minilang's MiniLang.register validation (modules/minilang.go), so
-// both surfaces enforce byte-identical requirements.
-func MiniLangFnSigWhy(fnDef FnDefInfo) string {
+// [src:String opts:Map …] — or "" when it conforms. mini holds a fn value
+// to it (miniFnExpand), and a host's mini-language constructor builds
+// values that meet it (the whole language's NewMiniLangFn).
+func MiniLangFnSigWhy(fnDef core.FnDefInfo) string {
 	for _, sig := range fnDef.OwnSigs() {
 		if len(sig.Params) < 2 ||
-			sig.Params[0].Type == nil || !sig.Params[0].Type.ConformsTo(TString) ||
-			sig.Params[1].Type == nil || !sig.Params[1].Type.ConformsTo(TMap) {
+			sig.Params[0].Type == nil || !sig.Params[0].Type.ConformsTo(core.TString) ||
+			sig.Params[1].Type == nil || !sig.Params[1].Type.ConformsTo(core.TMap) {
 			return "every signature must start with the standard prefix [src:String opts:Map …]"
 		}
 	}
@@ -902,9 +903,9 @@ func MiniLangFnSigWhy(fnDef FnDefInfo) string {
 // MiniLangFnFilterShaped reports whether every signature is exactly the
 // FILTER shape [src opts subject] — the shape whose `mini` expansion is a
 // partially-applied Function (subject pending) rather than an immediate
-// call. Shared by MiniLang.register's member-type mint decision and the
-// fn-operand form's partial construction.
-func MiniLangFnFilterShaped(fnDef FnDefInfo) bool {
+// call, for a kind a namespace exports (miniPartialFn) and for a fn value
+// (miniFnExpand) alike. A fn with no signatures is not of the shape.
+func MiniLangFnFilterShaped(fnDef core.FnDefInfo) bool {
 	own := fnDef.OwnSigs()
 	if len(own) == 0 {
 		return false
@@ -920,23 +921,23 @@ func MiniLangFnFilterShaped(fnDef FnDefInfo) bool {
 // EmitLangFnSigWhy reports why fnDef cannot serve as an emitter — every
 // signature must be [value:Any opts:Map …] → [String …] (the first
 // parameter exactly Any so the emitter accepts every value) — or "" when it
-// conforms. It is the single contract shared by the `emit` macro's
-// fn-operand form (emitFnExpand) and the NewEmitLangFn value constructor
-// (modules/langvalue.go builds conforming values by construction).
-func EmitLangFnSigWhy(fnDef FnDefInfo) string {
+// conforms. emit holds a fn value to it (emitFnExpand), and a host's
+// emitter constructor builds values that meet it (the whole language's
+// NewEmitLangFn).
+func EmitLangFnSigWhy(fnDef core.FnDefInfo) string {
 	for _, sig := range fnDef.OwnSigs() {
 		if len(sig.Params) < 2 {
 			return "every signature must start [value:Any opts:Map …] and return a value"
 		}
 		p0 := sig.Params[0].Type
-		if p0 == nil || !p0.Equal(TAny) {
+		if p0 == nil || !p0.Equal(core.TAny) {
 			return "the first parameter must be value:Any so the emitter accepts every value"
 		}
 		p1 := sig.Params[1].Type
-		if p1 == nil || !p1.ConformsTo(TMap) {
+		if p1 == nil || !p1.ConformsTo(core.TMap) {
 			return "every signature must start [value:Any opts:Map …] and return a String"
 		}
-		if len(sig.Returns) == 0 || sig.Returns[0] == nil || !sig.Returns[0].ConformsTo(TString) {
+		if len(sig.Returns) == 0 || sig.Returns[0] == nil || !sig.Returns[0].ConformsTo(core.TString) {
 			return "every signature must return a String (emit is value→string)"
 		}
 	}
@@ -945,13 +946,13 @@ func EmitLangFnSigWhy(fnDef FnDefInfo) string {
 
 // parseNamespaceBound reports whether the `ParseLang` namespace is bound to a
 // module namespace in the current scope.
-func parseNamespaceBound(r *Registry) bool {
+func parseNamespaceBound(r *core.Registry) bool {
 	return moduleNamespaceBound(r, "ParseLang")
 }
 
 // parseKindRegistered reports whether `parse_<kind>` is an export of the
 // bound ParseLang namespace.
-func parseKindRegistered(r *Registry, target string) bool {
+func parseKindRegistered(r *core.Registry, target string) bool {
 	_, ok := moduleNamespaceExport(r, "ParseLang", target)
 	return ok
 }
@@ -971,11 +972,11 @@ func parseKindRegistered(r *Registry, target string) bool {
 //
 // data is always the LAST operand; opts the optional middle one. data/opts are
 // spliced as collected — they may be carriers in check mode.
-func emitHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func emitHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	// The emitter VALUE form — `emit <fn> <opts?> <data>` (sigs 4-7): the
 	// first operand IS the emitter, so no kind classification happens.
 	if len(args) >= 2 &&
-		args[0].Parent().ConformsTo(TFunction) {
+		args[0].Parent().ConformsTo(core.TFunction) {
 		return emitFnExpand(args[0], args, r)
 	}
 	if len(args) >= 2 && gradualMacroOperand(r, args[0]) {
@@ -985,7 +986,7 @@ func emitHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Va
 		// runtime fn value then reaches transposed (NUR170); the interpreter
 		// dispatches on what the value IS. It degrades (2026-09-26).
 		macroDegradedAdvisory(r, "emit", "the leading operand is not a concrete value under analysis", args[0].Pos())
-		return []Value{NewDynamicCarrier(TString)}, nil
+		return []core.Value{core.NewDynamicCarrier(core.TString)}, nil
 	}
 	// Try to read the leading operand as a kind name (a /q'd bare word).
 	kind, isWord := "", false
@@ -1007,8 +1008,8 @@ func emitHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Va
 	// fn-carrier side table (checkFnCarrierBind), like parse.
 	if leadingKind && !explicit {
 		top, bound := r.Defs.Top(kind)
-		if !bound || !top.Parent().ConformsTo(TFunction) {
-			if v, hit := checkFnCarrierBind(r, kind); hit {
+		if !bound || !top.Parent().ConformsTo(core.TFunction) {
+			if v, hit := core.CheckFnCarrierBind(r, kind); hit {
 				top, bound = v, true
 			} else {
 				bound = false
@@ -1017,12 +1018,12 @@ func emitHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Va
 		if bound {
 			// The /q-captured word bypassed stepWord's use tracking.
 			r.Check.RecordUse(kind)
-			if _, isFn := top.Data().(*FnDefInfo); isFn {
+			if _, isFn := top.Data().(*core.FnDefInfo); isFn {
 				return emitFnExpand(top, args, r)
 			}
-			if r.Check.IsActive() && !IsConcrete(&top) {
+			if r.Check.IsActive() && !core.IsConcrete(&top) {
 				macroDegradedAdvisory(r, "emit", "the emitter fn bound to "+kind+" is not a concrete value under analysis", args[0].Pos())
-				return []Value{NewDynamicCarrier(TString)}, nil
+				return []core.Value{core.NewDynamicCarrier(core.TString)}, nil
 			}
 		}
 	}
@@ -1034,7 +1035,7 @@ func emitHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Va
 	// {a:1}`) is DATA/OPTS, not a kind, and falls through to the auto form.
 	if leadingKind && !explicit && !r.Defs.Has(kind) {
 		if r.Check.IsActive() && !emitNamespaceBound(r) {
-			return []Value{NewDynamicCarrier(TString)}, nil
+			return []core.Value{core.NewDynamicCarrier(core.TString)}, nil
 		}
 		return nil, r.BoruErrorHint("emit_unknown_lang",
 			fmt.Sprintf("emit: no emitter %q is registered", kind), "emit",
@@ -1046,18 +1047,18 @@ func emitHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Va
 	// evaluates at the call site rather than being spliced as a literal atom.
 	lead := args[0]
 	if isWord {
-		lead = NewWord(kind)
+		lead = core.NewWord(kind)
 	}
 
 	target := "emit_auto"
-	var data, opts Value
+	var data, opts core.Value
 	if explicit {
 		target = "emit_" + kind
 		if len(args) == 3 {
 			opts = args[1]
 			data = args[2]
 		} else { // len == 2
-			opts = NewMap(NewOrderedMap())
+			opts = core.NewMap(core.NewOrderedMap())
 			data = args[1]
 		}
 	} else {
@@ -1067,16 +1068,16 @@ func emitHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Va
 			opts = lead
 			data = args[len(args)-1]
 		} else { // len == 1: the data
-			opts = NewMap(NewOrderedMap())
+			opts = core.NewMap(core.NewOrderedMap())
 			data = lead
 		}
 	}
 
-	toks := []Value{
-		NewWord("EmitLang"), NewWord("dot"), NewWord(target),
-		data, opts, NewEnd(),
+	toks := []core.Value{
+		core.NewWord("EmitLang"), core.NewWord("dot"), core.NewWord(target),
+		data, opts, core.NewEnd(),
 	}
-	return []Value{NewSplice(NewList(toks))}, nil
+	return []core.Value{core.NewSplice(core.NewList(toks))}, nil
 }
 
 // emitFnExpand expands the emitter VALUE form `emit <fn> <opts?> <data>`
@@ -1086,12 +1087,12 @@ func emitHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Va
 // [String …] — the shared EmitLangFnSigWhy contract. A
 // Function-typed carrier under analysis degrades to a
 // dynamic String like the other not-statically-expandable macro paths.
-func emitFnExpand(fn Value, args []Value, r *Registry) ([]Value, error) {
-	fnDef, ok := fn.Data().(*FnDefInfo)
+func emitFnExpand(fn core.Value, args []core.Value, r *core.Registry) ([]core.Value, error) {
+	fnDef, ok := fn.Data().(*core.FnDefInfo)
 	if !ok {
-		if r.Check.IsActive() && !IsConcrete(&fn) {
+		if r.Check.IsActive() && !core.IsConcrete(&fn) {
 			macroDegradedAdvisory(r, "emit", "the emitter fn is not a concrete value under analysis", args[0].Pos())
-			return []Value{NewDynamicCarrier(TString)}, nil
+			return []core.Value{core.NewDynamicCarrier(core.TString)}, nil
 		}
 		// A fn-family value whose payload is not an FnDefInfo — defensive:
 		// the sig matcher never delivers one from surface syntax.
@@ -1104,27 +1105,27 @@ func emitFnExpand(fn Value, args []Value, r *Registry) ([]Value, error) {
 			"emit: "+why, "emit",
 			"declare the fn as fn [[value:Any opts:Map] [String] [body]]")
 	}
-	var data, opts Value
+	var data, opts core.Value
 	if len(args) == 3 {
 		opts = args[1]
 		data = args[2]
 	} else {
-		opts = NewMap(NewOrderedMap())
+		opts = core.NewMap(core.NewOrderedMap())
 		data = args[1]
 	}
-	toks := []Value{appliedTransducer(fn), data, opts, NewEnd()}
-	return []Value{NewSplice(NewList(toks))}, nil
+	toks := []core.Value{appliedTransducer(fn), data, opts, core.NewEnd()}
+	return []core.Value{core.NewSplice(core.NewList(toks))}, nil
 }
 
 // emitNamespaceBound reports whether the `EmitLang` namespace is bound to a
 // module namespace in the current scope.
-func emitNamespaceBound(r *Registry) bool {
+func emitNamespaceBound(r *core.Registry) bool {
 	return moduleNamespaceBound(r, "EmitLang")
 }
 
 // emitKindRegistered reports whether `emit_<kind>` is an export of the bound
 // EmitLang namespace.
-func emitKindRegistered(r *Registry, target string) bool {
+func emitKindRegistered(r *core.Registry, target string) bool {
 	_, ok := moduleNamespaceExport(r, "EmitLang", target)
 	return ok
 }

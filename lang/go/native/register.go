@@ -108,8 +108,9 @@ func langSets() []func(*Registry) error {
 		pure.InstallFlex,
 		// XML accessor and query words (xml-elem / xml-text / xml-attr).
 		pure.InstallXml,
-		// The macro system (gensym; macro / unquote / splice / macroexpand).
-		nativeSet("lang/macro", macroNatives),
+		// The macro system (gensym; macro / unquote / splice / macroexpand;
+		// mini / parse / emit), which pure.Register leaves out.
+		pure.InstallMacro,
 		// The list words (slice / stack / size / flatten / filter / join and
 		// the list mutators), quote and its siblings, and walk.
 		pure.InstallList,

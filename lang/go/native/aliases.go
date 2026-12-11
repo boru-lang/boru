@@ -34,7 +34,6 @@ type (
 	ChildEntry      = core.ChildEntry
 	// Sealed Payload variants (post Step 5).
 	Payload              = core.Payload
-	IntPayload           = core.IntPayload
 	FloatPayload         = core.FloatPayload
 	StrPayload           = core.StrPayload
 	BoolPayload          = core.BoolPayload

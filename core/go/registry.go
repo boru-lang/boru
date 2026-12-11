@@ -232,6 +232,18 @@ type Registry struct {
 	// reserved) — gensyms are used as binders (`def <gensym> …`).
 	gensymN uint64
 
+	// miniPartialN counts the partial functions mini expansions have built
+	// on the registry (NextMiniPartial, mini.go), so each is named apart
+	// from the others. It is the registry's, as gensymN is: a fork
+	// continues from its parent's count.
+	miniPartialN uint64
+
+	// checkFnCarriers is the check pass's table of the names def-bound to
+	// a computed fn's carrier (check_fncarrier.go): nil until a pass notes
+	// one, and cleared at the start of every pass. A fork starts without
+	// it, as it starts with a fresh CheckState.
+	checkFnCarriers map[string]Value
+
 	// regID is a process-stable identity minted once at construction
 	// (NewRegistry). It discriminates fn-analysis memo keys across
 	// registries: a native module builds its own sub-registry, and a

@@ -8,8 +8,8 @@ import core "github.com/boru-lang/boru/core/go"
 // that masks the value). What get, dot, getr, dotr and has read over a
 // namespace — its exports and the synthetic `$name` and `$module` — and
 // over the Ideal/Module descriptor `$module` names is pure's
-// (pure/go/module_fields.go); this file builds a namespace and finds one
-// bound in scope.
+// (pure/go/module_fields.go), as is how the macro words find one bound in
+// scope; this file builds a namespace.
 //
 // (The former Ideal/ModuleExport wrapper type — FixedID 5001 — is
 // RETIRED: the FixedID is never recycled. See the fixedid stability
@@ -32,26 +32,4 @@ func NewModuleNamespace(name string, fields *OrderedMap, module Value) Value {
 		fields = NewOrderedMap()
 	}
 	return core.WithModuleNS(NewMap(fields), name, module)
-}
-
-// moduleNamespaceBound reports whether name is bound to a module
-// namespace (a facet-carrying Map) in the current scope.
-func moduleNamespaceBound(r *Registry, name string) bool {
-	top, ok := r.Defs.Top(name)
-	return ok && moduleNSFields(top) != nil
-}
-
-// moduleNamespaceExport returns the target export from the module
-// namespace bound as name. ok=false when the name is unbound, not a
-// namespace, or lacks the export.
-func moduleNamespaceExport(r *Registry, name, target string) (Value, bool) {
-	top, ok := r.Defs.Top(name)
-	if !ok {
-		return Value{}, false
-	}
-	fields := moduleNSFields(top)
-	if fields == nil {
-		return Value{}, false
-	}
-	return fields.Get(target)
 }
