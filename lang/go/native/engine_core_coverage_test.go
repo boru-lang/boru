@@ -631,7 +631,7 @@ func TestEngineCoreModuleSimple(t *testing.T) {
 	if len(result) != 1 || !result[0].Parent().Equal(TModuleInst) {
 		t.Fatalf("module should return a Module, got %v", result)
 	}
-	desc, _ := asModuleDesc(result[0])
+	desc, _ := AsModuleDesc(result[0])
 	if _, ok := desc.Exports["myexp"]; !ok {
 		t.Error("missing 'myexp' export")
 	}
@@ -774,7 +774,7 @@ func TestEngineCoreModuleExportWithAtomString(t *testing.T) {
 	if len(result) != 1 {
 		t.Fatalf("module should return 1 value, got %d", len(result))
 	}
-	desc, _ := asModuleDesc(result[0])
+	desc, _ := AsModuleDesc(result[0])
 	if _, ok := desc.Exports["atexp"]; !ok {
 		t.Error("missing 'atexp' export")
 	}
@@ -1346,27 +1346,6 @@ func TestEngineCoreFnExplicitMapNotNamedParam(t *testing.T) {
 	err := runBoruError(t, r, []Value{NewInteger(5), NewWord("bar")})
 	if err == nil {
 		t.Error("expected error: explicit map should not create named param")
-	}
-}
-
-// =============================================================================
-// TestEngineCoreValToAtomOrString — covers all branches
-// =============================================================================
-
-func TestEngineCoreValToAtomOrStringCoverage(t *testing.T) {
-	if v := valToAtomOrString(NewWord("hello")); v != "hello" {
-		t.Errorf("word: got %q, want 'hello'", v)
-	}
-	if v := valToAtomOrString(NewAtom("foo")); v != "foo" {
-		t.Errorf("atom: got %q, want 'foo'", v)
-	}
-	if v := valToAtomOrString(NewString("bar")); v != "bar" {
-		t.Errorf("string: got %q, want 'bar'", v)
-	}
-	// Fallback: integer uses .String()
-	s := valToAtomOrString(NewInteger(42))
-	if s != "42" {
-		t.Errorf("integer fallback: got %q, want '42'", s)
 	}
 }
 

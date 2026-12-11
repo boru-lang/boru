@@ -88,6 +88,15 @@
 //     kind as a target it cannot build;
 //   - [InstallMap]: keys and vals, a Map's keys and its values as lists,
 //     in insertion order;
+//   - [InstallModule]: module, which runs a body as a module, on a
+//     registry of its own, and answers it; export, which publishes a
+//     namespace of a module body's names; and import, which binds a
+//     module's namespaces — a module value's, an inline body's, a native
+//     module's through the host's resolver, or a file's through the
+//     host's loader. The registry a body runs on is the host's too
+//     (core.ModuleRegistry's NewBody, Resolver and Loader): reading a file
+//     is an effect, and the words a module body may use, and what of the
+//     importer's it may reach (its output, say), are the host's to choose;
 //   - [InstallQuote]: quote and codequote, which hold a value back from
 //     evaluation (a quoted word records what its name was bound to);
 //     reach, a lens over a receiver from a key list; and word, a value
@@ -156,6 +165,9 @@
 // [CopyRefusal] refuses a value that flex, node, append, set, push,
 // unshift, flatten or filter cannot copy: one nested past the depth
 // bound with evaluation_limit, as every word that walks one refuses it.
+// [RunModuleBody] and [RunModuleBodyCover] run a module body as module
+// does, and answer its descriptor, which a host's loader answers for a
+// file; [NewModuleNamespace] is the value import binds for one export.
 // [ArrayModuleNatives] are the specialised array words — shape, reshape,
 // where, grade and the rest — which no set installs: a host registers
 // them into a module's own registry, as the whole language's
@@ -173,10 +185,11 @@
 // function-value words, make, the structural unpack, the type words,
 // inspect and canon, the flex and XML words, the storage and accessor
 // words, the array and map words, the list words, the quote words and
-// walk, and the macro words. The other words that compute — the string
-// words, help and describe, the module mechanism and the utility modules —
-// are in the whole language, github.com/boru-lang/boru/lang/go, until
-// their slices move them here.
+// walk, the macro words, the help library (package help) and the module
+// words. The other words that compute — the string words and the utility
+// modules — are in the whole language, github.com/boru-lang/boru/lang/go,
+// until their slices move them here; so are help and describe, which
+// print, and the loading of a module from a file.
 // The whole language installs these sets among its own; it adds the
 // storage and accessor words' rows for a Micron, whose properties are its
 // content kind's, and its boru:time-util module adds calendar arithmetic

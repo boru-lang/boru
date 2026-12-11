@@ -1,191 +1,65 @@
 package native
 
 import (
-	"errors"
 	"fmt"
 	"strings"
 	"time"
 
-	check "github.com/boru-lang/boru/check/go"
-	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/pure/go/help"
 )
 
-// miscNatives covers the smaller engine word groupings: file I/O
-// (read, write, stdin, stdout, stderr), help, module/import,
-// temporal (timeout, await).
+// miscNatives covers the smaller engine word groupings: help, describe
+// and referent. The file I/O, stream and temporal words moved to modules
+// (boru:io, boru:time-util), and the module words to pure; the handlers
+// those modules share stay below.
 //
 // The supporting helpers (formatFromExt, parseFileOpts, valueToJsonic,
-// doRead, doWrite, RunModuleBody, install*Exports, runParallelBranch,
-// awaitAll/Full/First/Any, makeDynamicEval, etc.) live in their
-// original feature files (fileio.go, native_help.go,
-// native_module_module.go, native_temporal_await.go,
-// native_temporal_timeout.go).
-//
-// Initialised in init() rather than as a direct var literal because
-// the module/import handlers transitively call DefaultRegistry ->
-// Register -> miscNatives, and Go's package-init cycle detector
-// flags that as a forbidden cycle when the slice literal is at file
-// scope. init-time assignment defers the function-value capture
-// past the cycle check.
-var miscNatives []NativeFunc
+// doRead, doWrite, runParallelBranch, awaitAll/Full/First/Any,
+// makeDynamicEval, etc.) live in their original feature files (fileio.go,
+// native_help.go, native_temporal_await.go, native_temporal_timeout.go).
+var miscNatives = []NativeFunc{
+	// file I/O (read/write) and stream words (stdin/stdout/stderr)
+	// moved to the boru:io module — see io_module.go.
 
-func init() {
-	miscNatives = []NativeFunc{
-		// file I/O (read/write) and stream words (stdin/stdout/stderr)
-		// moved to the boru:io module — see io_module.go.
+	// ---- help (language overview) ----
+	{
+		Name: "help",
 
-		// ---- help (language overview) ----
-		{
-			Name: "help",
+		Signatures: []Signature{
+			// Prints the overview to r.Output; produces no value.
+			{Args: []*Type{}, Impl: Go(helpOverviewHandler), Returns: []*Type{}, BarrierPos: -1},
+		},
+	},
 
-			Signatures: []Signature{
-				// Prints the overview to r.Output; produces no value.
-				{Args: []*Type{}, Impl: Go(helpOverviewHandler), Returns: []*Type{}, BarrierPos: -1},
+	// ---- describe (per-word documentation) ----
+	{
+		Name: "describe",
+
+		Signatures: []Signature{
+			// Prints the documentation to r.Output; produces no value.
+			{Args: []*Type{TString}, Impl: Go(describeWordHandler), Returns: []*Type{}, BarrierPos: -1},
+			{Args: []*Type{TAtom}, Impl: Go(describeWordHandler), Returns: []*Type{}, BarrierPos: -1},
+			{
+				Args:      []*Type{TAtom},
+				QuoteArgs: map[int]bool{0: true},
+				Impl:      Go(describeWordHandler),
+				Returns:   []*Type{}, BarrierPos: -1,
 			},
+			{Args: []*Type{}, Impl: Go(describeSelfHandler), Returns: []*Type{}, BarrierPos: -1},
 		},
+	},
 
-		// ---- describe (per-word documentation) ----
-		{
-			Name: "describe",
+	// ---- referent (what a quoted atom refers to) ----
+	{
+		Name: "referent",
 
-			Signatures: []Signature{
-				// Prints the documentation to r.Output; produces no value.
-				{Args: []*Type{TString}, Impl: Go(describeWordHandler), Returns: []*Type{}, BarrierPos: -1},
-				{Args: []*Type{TAtom}, Impl: Go(describeWordHandler), Returns: []*Type{}, BarrierPos: -1},
-				{
-					Args:      []*Type{TAtom},
-					QuoteArgs: map[int]bool{0: true},
-					Impl:      Go(describeWordHandler),
-					Returns:   []*Type{}, BarrierPos: -1,
-				},
-				{Args: []*Type{}, Impl: Go(describeSelfHandler), Returns: []*Type{}, BarrierPos: -1},
-			},
+		Signatures: []Signature{
+			{Args: []*Type{TAtom}, Impl: Go(referentHandler), Returns: []*Type{TAny}, BarrierPos: -1},
 		},
+	},
 
-		// ---- referent (what a quoted atom refers to) ----
-		{
-			Name: "referent",
-
-			Signatures: []Signature{
-				{Args: []*Type{TAtom}, Impl: Go(referentHandler), Returns: []*Type{TAny}, BarrierPos: -1},
-			},
-		},
-
-		// ---- module / import ----
-		{
-			Name: "module",
-
-			Signatures: []Signature{{
-				Args:       []*Type{TList},
-				NoEvalArgs: map[int]bool{0: true},
-				Impl:       Go(moduleHandler, RunInCheck()),
-				Returns:    []*Type{TModuleInst},
-				BarrierPos: -1,
-			}},
-		},
-		{
-			Name: "import",
-
-			Signatures: []Signature{
-				{
-					Args:       []*Type{TModuleInst},
-					Impl:       Go(importAllHandler, RunInCheck()),
-					Returns:    []*Type{},
-					BarrierPos: -1,
-				},
-				{
-					// The leading list holds export *names* to rename
-					// (`import [Orig Renamed] mod`) — import name syntax,
-					// not evaluable expressions. NoEvalArgs keeps them raw
-					// (bare words never degrade to data, so without this
-					// the unbound names would raise undefined_word).
-					Args:       []*Type{TList, TModuleInst},
-					NoEvalArgs: map[int]bool{0: true},
-					Impl:       Go(importRenameHandler, RunInCheck()),
-					Returns:    []*Type{},
-					BarrierPos: -1,
-				},
-				{
-					Args:       []*Type{TAtom, TModuleInst},
-					Impl:       Go(importSingleRenameHandler, RunInCheck()),
-					Returns:    []*Type{},
-					BarrierPos: -1,
-				},
-				{
-					Args:       []*Type{TString},
-					Impl:       Go(importFileHandler, RunInCheck()),
-					Returns:    []*Type{TModuleInst},
-					BarrierPos: -1,
-				},
-				{
-					Args:       []*Type{TList, TString},
-					NoEvalArgs: map[int]bool{0: true},
-					Impl:       Go(importFileRenameHandler, RunInCheck()),
-					Returns:    []*Type{},
-					BarrierPos: -1,
-				},
-				// Inline module forms: use /q to capture "module" as a quoted word
-				// instead of executing it as a function.
-				{
-					Args:       []*Type{TAtom, TList},
-					QuoteArgs:  map[int]bool{0: true},
-					NoEvalArgs: map[int]bool{1: true},
-					Impl:       Go(importInlineHandler, RunInCheck()),
-					Returns:    []*Type{},
-					BarrierPos: -1,
-				},
-				{
-					Args:       []*Type{TList, TAtom, TList},
-					QuoteArgs:  map[int]bool{1: true},
-					NoEvalArgs: map[int]bool{0: true, 2: true},
-					Impl:       Go(importInlineRenameHandler, RunInCheck()),
-					Returns:    []*Type{},
-					BarrierPos: -1,
-				},
-				{
-					Args:       []*Type{TAtom, TAtom, TList},
-					QuoteArgs:  map[int]bool{1: true},
-					NoEvalArgs: map[int]bool{2: true},
-					Impl:       Go(importInlineSingleRenameHandler, RunInCheck()),
-					Returns:    []*Type{},
-					BarrierPos: -1,
-				},
-			},
-		},
-		// ---- export (top-level no-op) ----
-		//
-		// `export` does its real work only inside an import context, where
-		// RunModuleBody registers a collecting handler on the module
-		// sub-registry that shadows this one. At the top level — running a
-		// file directly (`boru foo.boru`) or in the REPL — there is nowhere
-		// to export to, so `export` is a no-op that simply consumes its
-		// (name, map) arguments. This lets a single file both run
-		// standalone and export a namespace when imported. See §8.3 in the
-		// DX report. The branch arity/types mirror the real handler in
-		// native_module_module.go so dispatch behaves identically.
-		{
-			Name: "export",
-
-			Signatures: []Signature{
-				{
-					Args:       []*Type{TAtom, TMap},
-					Impl:       Go(exportNoopHandler, RunInCheck()),
-					Returns:    []*Type{},
-					BarrierPos: -1,
-				},
-				{
-					Args:       []*Type{TString, TMap},
-					Impl:       Go(exportNoopHandler, RunInCheck()),
-					Returns:    []*Type{},
-					BarrierPos: -1,
-				},
-			},
-		},
-
-		// timeout / await moved to the boru:time-util module — see
-		// native/time_async_module.go.
-	}
+	// timeout / await moved to the boru:time-util module — see
+	// native/time_async_module.go.
 }
 
 // ---- file I/O handlers ----
@@ -618,295 +492,6 @@ func referentHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) (
 	}
 	return nil, r.BoruError("referent_error",
 		fmt.Sprintf("referent: atom %q has no referent (name is unbound)", name), "referent")
-}
-
-// ---- module / import handlers ----
-
-// exportNoopHandler is the top-level `export` handler: it discards the
-// export name and map, producing no value. The real collecting handler
-// is registered per-module in RunModuleBody and shadows this one. See
-// the "export (top-level no-op)" entry above and §8.3 in the DX report.
-//
-// In CHECK mode it does one thing before discarding: it records every export
-// value as a use of its def. A standalone module file (`boru check trie.boru`)
-// reaches this no-op, not the collecting handler — so without this, every
-// reference-exported public word (`export "X" { make: impl/v }`) is falsely
-// flagged unused_def precisely because it is public. The map arrives already
-// auto-evaluated, so `name/v` values are fn data whose name is read off the
-// FnDefInfo; a bare name resolves through ResolveRef (which also records it).
-func exportNoopHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	if r == nil || !r.Check.IsActive() || len(args) < 2 || !IsConcrete(&args[1]) {
-		return nil, nil
-	}
-	m, err := RequireConcreteMap(args[1], "export")
-	if err != nil {
-		return nil, nil
-	}
-	for _, key := range m.Keys() {
-		v, _ := m.Get(key)
-		if fnDef, ok := v.Data().(*FnDefInfo); ok && fnDef.Name != "" {
-			r.Check.RecordUse(fnDef.Name)
-			continue
-		}
-		switch {
-		case IsWord(&v):
-			w, _ := AsWord(&v)
-			r.Check.RecordUse(w.Name)
-		case IsAtom(v):
-			a, _ := AsAtom(v)
-			r.Check.RecordUse(a)
-		case v.Parent().ConformsTo(TString):
-			// A bare name in an export map can survive as a String after
-			// auto-eval; treat its text as the referenced name.
-			if s, sok := AsString(v); sok == nil {
-				r.Check.RecordUse(s)
-			}
-		}
-	}
-	return nil, nil
-}
-
-func moduleHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	if !IsConcrete(&args[0]) {
-		return nil, r.BoruError("module_error", "module: argument must be a concrete list, got type literal", "module")
-	}
-	_lst, _ := AsList(args[0])
-	desc, err := RunModuleBody(r, _lst.Elems())
-	if err != nil {
-		return nil, fmt.Errorf("module: %w", err)
-	}
-	return []Value{NewModuleInstance(desc)}, nil
-}
-
-func importAllHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	desc, _ := asModuleDesc(args[0])
-	return nil, installExports(r, desc, nil)
-}
-
-func importRenameHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	desc, _ := asModuleDesc(args[1])
-	if !IsConcrete(&args[0]) {
-		return nil, r.BoruError("import_error", "import: rename list must be a concrete list, got type literal", "import")
-	}
-	_lst, _ := AsList(args[0])
-	return nil, installRenamedExports(r, desc, _lst.Elems())
-}
-
-func importSingleRenameHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	desc, _ := asModuleDesc(args[1])
-	newName, _ := args[0].AsConcreteAtom()
-	return nil, installSingleRename(r, desc, newName)
-}
-
-func importFileHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	path, _ := args[0].AsConcreteString()
-	// In check mode the path string literal has been stripped to a
-	// carrier (StripToCarriers), so `path` is empty. We can't read,
-	// parse, or analyse the target file without it — but the importing
-	// file itself is valid, so a hard error here would block `boru check`
-	// on every file that imports a sibling. Treat the import as opaque:
-	// return a Module carrier and let analysis continue (imported names
-	// resolve to Any, which is the conservative check-mode default).
-	if path == "" && r.Check.IsActive() {
-		return []Value{NewCarrier(TModuleInst)}, nil
-	}
-	// In check mode the path literal is preserved (see StripToCarriers /
-	// §4.3) so the importing file's cross-module references can be
-	// resolved. Loading the target binds its export namespaces, so
-	// `Pkg.word` no longer flags undefined_word. But the target may be
-	// missing, unparseable, or itself fail to load — none of which should
-	// block `boru check` on the importing file. On any such error, fall
-	// back to an opaque Module carrier and let analysis continue.
-	if r.Check.IsActive() {
-		if err := loadImportForCheck(r, path); err != nil {
-			mirrorImportRefusal(r, err, importWordPos(r, args[0]))
-			return []Value{NewCarrier(TModuleInst)}, nil
-		}
-		return nil, nil
-	}
-	if isNativeModImport(path) {
-		return nil, resolveNativeMod(r, path)
-	}
-	if !isFilePath(path) {
-		resolved, err := resolveBareModule(r, path)
-		if err != nil {
-			return nil, err
-		}
-		desc, err := loadFileModule(r, resolved)
-		if err != nil { //covergate:allow native handler defensive error-propagation / same-assertion guard (§native)
-			return nil, err
-		}
-		return nil, installExports(r, desc, nil)
-	}
-	if isDataFile(r, path) {
-		return loadDataFile(r, path)
-	}
-	desc, err := loadFileModule(r, path)
-	if err != nil {
-		return nil, err
-	}
-	return nil, installExports(r, desc, nil)
-}
-
-// mirrorImportRefusal is the check pass's half of a REFUSED import: one a
-// policy denies (NUR079), and one that closes a cycle of imports (NUR537).
-// The run raises the coded refusal right here, so where the import
-// is reached unconditionally it is a guaranteed error, not an opaque module
-// to analyse past: the compile pass records it as the top-level trap (the
-// compiled program raises the byte-identical coded error at this import —
-// what follows is unreachable), and the check reports it as the mirror it
-// is. Any other load failure keeps the opaque-module degradation, and so
-// does a refusal under a branch, loop or fn body, whose reach the model
-// cannot promise.
-//
-// A cycle is the importing file's own defect, not the target's: the check
-// loads the target as the run does, the target's body imports its way back
-// round, and the import that closes the cycle is refused wherever on the
-// round it stands. The refusal comes back here inside the load errors of
-// the files between, and the check reports it at the import that started
-// the round.
-func mirrorImportRefusal(r *Registry, err error, pos SrcPos) {
-	var be *BoruError
-	if !errors.As(err, &be) || !mirroredImportRefusals[be.Code] {
-		return
-	}
-	if !check.CheckAtUncaughtTopLevel(r) {
-		return
-	}
-	core.CheckAddUniqueDiagnostic(r, be.Code, be.Detail, "import", pos)
-}
-
-// mirroredImportRefusals are the codes of an import the run refuses for a
-// reason the check pass can state as surely as the run does.
-var mirroredImportRefusals = map[string]bool{
-	"permission_denied":        true,
-	"capability_not_installed": true,
-	"import_cycle":             true,
-}
-
-// importWordPos is where the run's refusal points: the `import` word
-// itself (CheckState.CurWordPos, which the engine publishes for the handler
-// it is running — the position stampErrPos gives the run's error), else —
-// with none recorded — the path operand's.
-func importWordPos(r *Registry, path Value) SrcPos {
-	if p := r.Check.CurWordPos; p.Row != 0 {
-		return p
-	}
-	return path.Pos()
-}
-
-// loadImportForCheck resolves an import in check mode for its export
-// symbols only. It mirrors the runtime import paths (native module,
-// bare module, file module) but is the single guarded entry the
-// check-mode branch of importFileHandler uses so a failure to load the
-// target degrades to an opaque module rather than a hard check error.
-// Data-file imports are skipped (no exports to bind). See §4.3.
-func loadImportForCheck(r *Registry, path string) error {
-	if isNativeModImport(path) {
-		return resolveNativeMod(r, path)
-	}
-	if isDataFile(r, path) {
-		return nil
-	}
-	resolved := path
-	if !isFilePath(path) {
-		var err error
-		resolved, err = resolveBareModule(r, path)
-		if err != nil {
-			return err
-		}
-	}
-	desc, err := loadFileModule(r, resolved)
-	if err != nil {
-		return err
-	}
-	return installExports(r, desc, nil)
-}
-
-func importFileRenameHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	path, _ := args[1].AsConcreteString()
-	// Check mode: the path literal was stripped to a carrier. Skip the
-	// import gracefully so `boru check` doesn't hard-fail (see
-	// importFileHandler for the full rationale).
-	if path == "" && r.Check.IsActive() {
-		return nil, nil
-	}
-	if !isFilePath(path) {
-		resolved, err := resolveBareModule(r, path)
-		if err != nil {
-			return nil, err
-		}
-		desc, err := loadFileModule(r, resolved)
-		if err != nil { //covergate:allow native handler defensive error-propagation / same-assertion guard (§native)
-			return nil, err
-		}
-		_lst, _ := AsList(args[0])
-		return nil, installRenamedExports(r, desc, _lst.Elems())
-	}
-	if isDataFile(r, path) {
-		return nil, r.BoruError("import_error", fmt.Sprintf("import: rename not supported for data files (%s)", path), "import")
-	}
-	desc, err := loadFileModule(r, path)
-	if err != nil {
-		return nil, err
-	}
-	_lst, _ := AsList(args[0])
-	return nil, installRenamedExports(r, desc, _lst.Elems())
-}
-
-// import: [atom/q list] -> [] — inline module: import module [body]
-// The /q captures "module" as a quoted word; the handler runs the body
-// to produce a module descriptor, then imports all exports.
-func importInlineHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	name := defName(args[0])
-	if name != "module" {
-		return nil, r.BoruError("import_error", fmt.Sprintf("import: unknown inline form %q (expected 'module')", name), "import")
-	}
-	if !IsConcrete(&args[1]) {
-		return nil, r.BoruError("import_error", "import: module body must be a concrete list, got type literal", "import")
-	}
-	_lst, _ := AsList(args[1])
-	desc, err := RunModuleBody(r, _lst.Elems())
-	if err != nil {
-		return nil, fmt.Errorf("import module: %w", err)
-	}
-	return nil, installExports(r, desc, nil)
-}
-
-func importInlineRenameHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	name := defName(args[1])
-	if name != "module" {
-		return nil, r.BoruError("import_error", fmt.Sprintf("import: unknown inline form %q (expected 'module')", name), "import")
-	}
-	if !IsConcrete(&args[0]) {
-		return nil, r.BoruError("import_error", "import: rename list must be a concrete list, got type literal", "import")
-	}
-	if !IsConcrete(&args[2]) {
-		return nil, r.BoruError("import_error", "import: module body must be a concrete list, got type literal", "import")
-	}
-	_lst2, _ := AsList(args[2])
-	desc, err := RunModuleBody(r, _lst2.Elems())
-	if err != nil {
-		return nil, fmt.Errorf("import module: %w", err)
-	}
-	_lst, _ := AsList(args[0])
-	return nil, installRenamedExports(r, desc, _lst.Elems())
-}
-
-func importInlineSingleRenameHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	modName := defName(args[1])
-	if modName != "module" {
-		return nil, r.BoruError("import_error", fmt.Sprintf("import: unknown inline form %q (expected 'module')", modName), "import")
-	}
-	if !IsConcrete(&args[2]) {
-		return nil, r.BoruError("import_error", "import: module body must be a concrete list, got type literal", "import")
-	}
-	_lst, _ := AsList(args[2])
-	desc, err := RunModuleBody(r, _lst.Elems())
-	if err != nil {
-		return nil, fmt.Errorf("import module: %w", err)
-	}
-	return nil, installSingleRename(r, desc, defName(args[0]))
 }
 
 // ---- temporal handlers ----

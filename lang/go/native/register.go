@@ -29,6 +29,8 @@ import (
 func Register(r *Registry) {
 	installLanguage(r)
 	r.Modules.InitFunc = initModuleRegistry
+	r.Modules.NewBody = newModuleBody
+	r.Modules.Loader = fileLoader{}
 }
 
 // installLanguage installs each of the language's sets on r.
@@ -93,10 +95,13 @@ func langSets() []func(*Registry) error {
 		// The bytes words: conversion, slicing, concatenation and the
 		// binary frames.
 		pure.InstallBytes,
-		// I/O, help, module, temporal. printstr / read / write / stdin /
+		// help, describe and referent. printstr / read / write / stdin /
 		// stdout / stderr / trace moved to the boru:io module (see
 		// io_module.go); only `print` stays here.
 		nativeSet("lang/misc", miscNatives),
+		// The module words (module / import / export). A module body runs
+		// on newModuleBody's registry, and a file's module is fileLoader's.
+		pure.InstallModule,
 		nativeSet("lang/print", printNatives),
 		pure.InstallUnify,
 		// Arrays, core and higher-order.

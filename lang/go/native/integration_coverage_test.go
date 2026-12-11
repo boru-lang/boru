@@ -342,7 +342,7 @@ func TestIntegModuleWithExport(t *testing.T) {
 		t.Fatalf("expected a Module, got %s", result[0].Parent())
 	}
 
-	desc, _ := asModuleDesc(result[0])
+	desc, _ := AsModuleDesc(result[0])
 	if _, ok := desc.Exports["myExport"]; !ok {
 		t.Error("expected 'myExport' in module exports")
 	}
@@ -445,7 +445,7 @@ func TestIntegModuleExportWithAtomName(t *testing.T) {
 	if len(result) != 1 {
 		t.Fatalf("expected 1 result, got %d", len(result))
 	}
-	desc, _ := asModuleDesc(result[0])
+	desc, _ := AsModuleDesc(result[0])
 	if _, ok := desc.Exports["wrdexp"]; !ok {
 		t.Error("expected 'wrdexp' in module exports")
 	}

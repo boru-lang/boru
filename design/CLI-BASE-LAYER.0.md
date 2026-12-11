@@ -264,7 +264,8 @@ What follows from it, and is not obvious:
   `multisource`) is pure only with includes refused or resolved through
   a function the host passes; the file-backed resolver is `praxis`'s.
 - **The module mechanism is pure** (`module`, `import`, `export` over a
-  resolver the host passes); loading a module from a file is `praxis`.
+  resolver, a loader and a body registry the host passes); loading a
+  module from a file is `praxis`.
 - **Stores are engine state.** `set` and `del` change a value inside
   the engine and nothing outside it; they are pure in this sense.
 - **A third-party library may act on its own** — a jq implementation
@@ -803,6 +804,44 @@ as main's tier-2 binary does in the same interleaved runs (tier 1
 3.0–3.5 ms; an empty Go program 1.1–1.2 ms), and two runs of 16 paired
 rounds put it 0.06 ms either side of main's. The tier stays inside
 §3.8's 8 ms.
+
+Done for `pure`, slice 14. The module mechanism is pure's twenty-third
+set: `InstallModule` (`pure/module`: `module`, `import` and `export`;
+`pure/go/module.go` and `module_import.go`, from
+`native_module_module.go` and `native_misc.go`). What it needs from
+outside the run the host gives it on the kernel's module registry:
+beside the resolver that answers a `boru:` module, `NewBody` builds the
+registry a module body runs on, and `Loader` (a `core.ModuleLoader`)
+finds and reads a module or a data file that a path or a bare name
+names, since finding and reading a file is an effect. `lang` gives both
+to every registry it builds: `newModuleBody` hands a body the
+importer's file operations, formats, capabilities and policy, as
+before, and its streams and the hooks that observe its run (the
+coverage hook, the warnings, the ID stream), discarding its output
+when the importer models its effects. Those were the module words' to
+copy until the purity gate refused them in pure: a pure word reaches
+neither the host's streams nor its services. `fileLoader` keeps the
+lookup of a file or a bare name, the refusals of an import cycle
+(NUR537) and of nesting past the bound, and the data files. On a
+registry without them, `module` is refused with
+`module_error`, and an import that needs one with `import_error`; a
+`boru:` import without a resolver, which answered a Go error with no
+code, carries `import_error` too. `lang`'s copies of
+`NewModuleNamespace` and `asModuleDesc` go, since pure and the kernel
+hold them, and a word table that had to be filled at init to break a
+cycle through the module handlers is a plain literal again. pure's own
+tests cover the two files whole, on a fake loader and resolver, and its
+spec test runs the four module files too: 2,609 rows on pure alone,
+against 2,552 — 46 in the four files, and 11 in `accessor.tsv` and
+`compare-restrict.tsv` that import a module. The tier-2 program gives a
+module body a registry of the words it has and imports an inline
+module: static, 12,499,929 bytes (8,614,504 stripped), 69,632 more
+stripped than slice 13's, and 2,614,911 bytes larger than tier 1, which
+leaves 0.5 MB of §3.8's 3 MB for the util modules. It starts in
+4.1–4.9 ms, as main's tier-2 binary does in the same interleaved runs
+(4.1–5.5 ms; tier 1 3.4–4.2 ms; an empty Go program 1.1–1.5 ms), and
+in six runs of 16 paired rounds its median was 0.02–0.07 ms above
+main's. The tier stays inside §3.8's 8 ms.
 
 Three things stand in the way, all inside `lang/go/native`:
 
@@ -1428,7 +1467,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | | Change | Done when |
 |---|---|---|
 | `basic-sets` | `basic` as sets; content types in their own package (done: four sets of words, and the content types the package `basic/go/content` with a set of their own; `test/go/tiergate` holds tiers 0 and 1 static) | a tier-1 binary is static with cgo on |
-| `pure` | `pure/go`, cut by slices behind `native` aliases; the five list words on values. The first slice carries the purity gate, the ADR-013 amendment and the purity ADR (ruling 12). In slices: the Boolean and comparison sets, with the gate, the tier-2 program, ADR-017 and the amendment (done); the arithmetic words, their scalar defaults and the Bytes type (done); the Bytes words and the binary frames (done); `raise` with the Error fields, `sort`, `unify` and the function-value words (done); `make` and the structural `unpack`, with the helpers they needed moved into the kernel (done); the type words, `behave` and the Ideals' constructors (done); `inspect` and `canon`, with the return-type inference `describe` shares (done); the flex and XML words, with the write rules of a typed or weak container that the storage words share (done); the storage and accessor words, with what they read over a module namespace (done); the array and map words, with the loop drivers and the array module's table (done); the list, quote and walk words, with four of the five words that reached `voxgig/struct` rewritten on values (done); the macro words, the first set a host opts in to, with the state they keep between calls moved into the kernel (done); the documentation library `help`, with the example results `describe` computes held per registry (done) | §3.8 |
+| `pure` | `pure/go`, cut by slices behind `native` aliases; the five list words on values. The first slice carries the purity gate, the ADR-013 amendment and the purity ADR (ruling 12). In slices: the Boolean and comparison sets, with the gate, the tier-2 program, ADR-017 and the amendment (done); the arithmetic words, their scalar defaults and the Bytes type (done); the Bytes words and the binary frames (done); `raise` with the Error fields, `sort`, `unify` and the function-value words (done); `make` and the structural `unpack`, with the helpers they needed moved into the kernel (done); the type words, `behave` and the Ideals' constructors (done); `inspect` and `canon`, with the return-type inference `describe` shares (done); the flex and XML words, with the write rules of a typed or weak container that the storage words share (done); the storage and accessor words, with what they read over a module namespace (done); the array and map words, with the loop drivers and the array module's table (done); the list, quote and walk words, with four of the five words that reached `voxgig/struct` rewritten on values (done); the macro words, the first set a host opts in to, with the state they keep between calls moved into the kernel (done); the documentation library `help`, with the example results `describe` computes held per registry (done); the module mechanism, with what reaches outside the run — the registry a module body runs on, the loader of the modules a file holds — the host's to give (done) | §3.8 |
 | `pure-format`, `pure-query`, `pure-struct` | The three effect-free families as modules | each passes the gate; `lang.New()` unchanged |
 | `praxis` | `praxis/go`, cut by slices; the capability implementations and `policy` move with it | `lang.New()` unchanged by the signature comparison and the corpus |
 | `praxis-sqlite`, `praxis-sdk` | The two heavy families as modules; the SQLite store opened on first use | a host without them links neither; `lang.New()` unchanged |

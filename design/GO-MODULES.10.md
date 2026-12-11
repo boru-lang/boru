@@ -178,13 +178,14 @@ failure, matching how native words signal errors.
 ## Resolution path (reuse existing module machinery)
 
 The `import` word already dispatches on the reference shape in
-`lang/go/native/native_module_module.go`: `isNativeModImport` (`boru:`),
-`isDataFile`, `isFilePath`, bare module. The `go:` form adds one parallel
-branch.
+`pure/go/module_import.go`: `isNativeModImport` (`boru:`), then the
+host's loader (`Modules.Loader`; lang's `fileLoader` in
+`lang/go/native/native_module_module.go`) for `isDataFile`, `isFilePath`
+and a bare module. The `go:` form adds one parallel branch.
 
 | Concern            | Native modules (`boru:`)                          | Go modules (`go:`) — proposed |
 |--------------------|--------------------------------------------------|-------------------------------|
-| Prefix test        | `isNativeModImport` (`native_module_module.go`)  | `isGoModImport`               |
+| Prefix test        | `isNativeModImport` (`pure/go/module_import.go`) | `isGoModImport`               |
 | Resolve            | `resolveNativeMod` → `r.Modules.Resolver`        | `resolveGoMod` → a Go-package resolver |
 | Builder            | `BuildXxxModule` (static `Natives` slice)        | reflection-generated exports  |
 | Descriptor         | `ModuleDesc` with `Exports` (`core/go/value.go`)  | same `ModuleDesc` shape       |
@@ -300,8 +301,9 @@ registered; behaviour is deterministic across runs.
 4. `lang/go/modules/` — a `go:` resolver that builds a `ModuleDesc` from a
    host-registered symbol map (mirror `BuildMathModule`; inner sigs
    `BarrierPos: -1`).
-5. `lang/go/native/native_module_module.go` — `isGoModImport` / `resolveGoMod`
-   branches in `import` and `ResolveAnyModule`.
+5. `pure/go/module_import.go` and `lang/go/native/native_module_module.go` —
+   `isGoModImport` / `resolveGoMod` branches in `import` and
+   `ResolveAnyModule`.
 6. `lang/go/boru.go` — `(*Boru).RegisterGoPackage` (or an `Options` field) and
    wiring of the new resolver, parallel to `modules.InstallResolver`.
 7. `lang/go/policy/` — a `go`/`go-modules` scope gating the import op.

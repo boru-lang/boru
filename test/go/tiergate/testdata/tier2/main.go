@@ -1,7 +1,8 @@
 // Command tier2 is the tier-2 process (design/CLI-BASE-LAYER.0.md §3.4):
 // tier 1 and the pure words, the macro words a host opts in to among them,
-// and a word of the host's own. It runs the program in its first argument
-// and prints what the program leaves.
+// and a word of the host's own; a module body runs on a registry of the
+// same words. It runs the program in its first argument and prints what the
+// program leaves.
 package main
 
 import (
@@ -15,26 +16,38 @@ import (
 )
 
 func main() {
-	r, err := core.NewRegistry()
+	r, err := newRegistry()
 	if err != nil {
 		fail(err)
 	}
+	run(r)
+}
+
+// newRegistry is the registry tier 2 runs a program on, and each module
+// body the program runs on (Modules.NewBody): a host gives a module body
+// the words its programs have.
+func newRegistry() (*core.Registry, error) {
+	r, err := core.NewRegistry()
+	if err != nil {
+		return nil, err
+	}
 	if err := basic.Register(r); err != nil {
-		fail(err)
+		return nil, err
 	}
 	if err := pure.Register(r); err != nil {
-		fail(err)
+		return nil, err
 	}
 	if err := pure.InstallMacro(r); err != nil {
-		fail(err)
+		return nil, err
 	}
 	r.RegisterNativeFunc(greet)
 	if err := r.Err(); err != nil {
-		fail(err)
+		return nil, err
 	}
+	r.Modules.NewBody = func(*core.Registry) (*core.Registry, error) { return newRegistry() }
 	r.InitRootContext()
 	r.MarkReady()
-	run(r)
+	return r, nil
 }
 
 // run parses the first argument, runs it on r, and prints each value it

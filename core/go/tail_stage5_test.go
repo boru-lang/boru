@@ -104,6 +104,16 @@ func TestX5TapeInsertAtCeiling(t *testing.T) {
 
 // --- modules.go -----------------------------------------------------------
 
+// x5Loader is a ModuleLoader that loads nothing: InheritConfig's test needs
+// only one to copy.
+type x5Loader struct{}
+
+func (x5Loader) IsPath(string) bool                         { return false }
+func (x5Loader) IsData(*Registry, string) bool              { return false }
+func (x5Loader) Resolve(*Registry, string) (string, error)  { return "", nil }
+func (x5Loader) Load(*Registry, string) (ModuleDesc, error) { return ModuleDesc{}, nil }
+func (x5Loader) Read(*Registry, string) ([]Value, error)    { return nil, nil }
+
 func TestX5ModuleRegistryStates(t *testing.T) {
 	var nilMR *ModuleRegistry
 	nilMR.InheritConfig(NewModuleRegistry()) // nil-safe
@@ -121,10 +131,12 @@ func TestX5ModuleRegistryStates(t *testing.T) {
 	parent := NewModuleRegistry()
 	parent.InitFunc = func(*Registry) {}
 	parent.Resolver = func(string, *Registry) (ModuleDesc, error) { return ModuleDesc{}, nil }
+	parent.NewBody = func(*Registry) (*Registry, error) { return nil, nil }
+	parent.Loader = x5Loader{}
 	m := NewModuleRegistry()
 	m.InheritConfig(parent)
-	if m.InitFunc == nil || m.Resolver == nil {
-		t.Fatal("InheritConfig copies both callbacks")
+	if m.InitFunc == nil || m.Resolver == nil || m.NewBody == nil || m.Loader == nil {
+		t.Fatal("InheritConfig copies the host's four callbacks")
 	}
 
 	// A zero-struct registry lazily allocates its loaded map.

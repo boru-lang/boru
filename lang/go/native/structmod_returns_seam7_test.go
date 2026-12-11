@@ -48,15 +48,3 @@ func TestB3ReifyReturnsAnyTarget(t *testing.T) {
 		t.Fatalf("reifyReturns(1 arg) must yield one carrier, got %v", got)
 	}
 }
-
-func TestB3ExportNoopNonMap(t *testing.T) {
-	r := seam5Reg(t)
-	done := r.Check.Begin()
-	defer done()
-	// In check mode with a concrete non-map arg, RequireConcreteMap fails and
-	// the handler silently returns.
-	out, err := exportNoopHandler([]Value{NewString("x"), NewInteger(1)}, nil, nil, r)
-	if err != nil || out != nil {
-		t.Fatalf("exportNoop(non-map): expected silent nil, got %v / %v", out, err)
-	}
-}

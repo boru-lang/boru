@@ -80,7 +80,7 @@ func DefaultRegistryWithPolicy(p policy.Policy, providers ...func(*Registry)) (*
 	// ForkConcurrent shares across goroutines, so a lazy Set would race a
 	// concurrent Get — a fatal "concurrent map writes", not a recoverable one.
 	//
-	// And it must exist before any `import`: RunModuleBody snapshots the
+	// And it must exist before any `import`: newModuleBody snapshots the
 	// ModuleInheritedCaps slots at IMPORT time (native_module_module.go), so a
 	// holder created later is not inherited, and a module body that read stdin
 	// first would open a SECOND buffer over the importer's reader and eat its

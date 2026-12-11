@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	pure "github.com/boru-lang/boru/pure/go"
 	"github.com/boru-lang/boru/pure/go/help"
 )
 
@@ -62,7 +63,7 @@ func TestBuildQualifiedFuncInfo(t *testing.T) {
 	}
 	fields := NewOrderedMap()
 	fields.Set("indices", fnDefWithProvenance())
-	r.Defs.Push("ArrayUtil", NewModuleNamespace("ArrayUtil", fields, Value{}))
+	r.Defs.Push("ArrayUtil", pure.NewModuleNamespace("ArrayUtil", fields, Value{}))
 
 	info := BuildQualifiedFuncInfo(r, "ArrayUtil.indices")
 	if info == nil {

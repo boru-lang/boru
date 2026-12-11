@@ -8,6 +8,7 @@ import (
 
 	"github.com/boru-lang/boru/lang/go/capabilities"
 	parser "github.com/boru-lang/boru/parser/go"
+	pure "github.com/boru-lang/boru/pure/go"
 )
 
 // Wave-4 coverage for native_query.go (the boru:query DSL handlers),
@@ -382,7 +383,7 @@ export "TypeUtil" {tpartial: tp/v}`
 		if err != nil {
 			return ModuleDesc{}, err
 		}
-		desc, err := RunModuleBody(reg, toks)
+		desc, err := pure.RunModuleBody(reg, toks)
 		if err != nil {
 			return ModuleDesc{}, err
 		}

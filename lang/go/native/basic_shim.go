@@ -21,7 +21,6 @@ var registerDefKeywordForms = basic.RegisterDefKeywordForms
 
 // Helpers still referenced by the word files that stay in this package.
 var (
-	defName             = basic.DefName
 	doEvalList          = basic.DoEvalList
 	basicMicronProperty = content.MicronProperty
 )

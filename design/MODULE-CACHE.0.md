@@ -20,7 +20,7 @@ changes observable semantics (see §3).
 There are two import dedup behaviours, and they diverge:
 
 - **Native modules** (`boru:math`, …) are loaded **at most once per
-  registry**. `resolveNativeMod` (`lang/go/native/native_module_module.go`)
+  registry**. `resolveNativeMod` (`pure/go/module_import.go`)
   checks `r.Modules.IsLoaded(name)` and short-circuits; the load set
   lives on `ModuleRegistry.loaded` (`core/go/modules.go`).
 - **File modules** (`./lib.boru`, bare names, …) are **never cached**.
@@ -107,7 +107,7 @@ export "Counter" {bump: bump}
 Today each importer gets a fresh `m`. With a cache, all importers share
 one `m`. This is mechanically guaranteed: export maps are `*OrderedMap`
 pointers, and exported `FnDef` values carry `Registry: modReg`
-(`resolveModuleExport`, `native_module_module.go:397`) — on a cache hit
+(`resolveModuleExport`, `pure/go/module.go`) — on a cache hit
 every importer reuses the one `modReg` and its export maps. This is
 *exactly* Node's `require.cache` behaviour and is usually what people
 want, but it is a behaviour change that existing boru programs can
@@ -116,7 +116,7 @@ observe.
 ### 3.2 Load-time parent context freezes
 
 `RunModuleBody` pushes the **parent's** context at load
-(`PushExisting(parentCtx)`, `native_module_module.go:67`). On a cache
+(`PushExisting(parentCtx)`, `pure/go/module.go`). On a cache
 hit the body does not re-run, so the module retains the **first**
 importer's context view. Minor and documentable (module bodies rarely
 read parent context at load time), but real.
