@@ -46,9 +46,14 @@ type ModuleRegistry struct {
 	// NewBody makes the registry a module body runs on — `module […]`,
 	// `import module […]` and a file's module: a registry of its own, with
 	// the words a program has, which the host builds as it builds the
-	// program's. The module words give it the importer's streams, type
-	// counter and module configuration before the body runs. Without it, a
-	// module body is refused.
+	// program's, and with what of the importer's a body may reach outside
+	// the run — the importer's streams and observe hooks
+	// (Registry.InheritObserveHooks), say — which only the host gives.
+	// When the importer models its effects (Check.IsActive or
+	// Check.ModelsEffects), a host that gives a body the importer's output
+	// gives it io.Discard instead. The module words give it the importer's
+	// type counter, parser, base directory and module configuration before
+	// the body runs. Without NewBody, a module body is refused.
 	NewBody func(parent *Registry) (*Registry, error)
 
 	// Loader is how `import` reaches a module that a reference other than

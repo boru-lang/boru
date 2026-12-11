@@ -343,8 +343,12 @@ belongs in `praxis`, not in an exemption.
   body is refused with `module_error` without one), with the
   collecting `export` registered there, and answers the module's
   descriptor; `RunModuleBodyCover` also tags the body for a coverage
-  run. The top-level `export` is a no-op that, in a check pass,
-  records the names it would publish as used. `NewModuleNamespace`
+  run. The importer's streams and observe hooks are not the module
+  words' to pass on — a pure word reaches neither, and the purity gate
+  refuses one that does — so the host's `NewBody` gives them, and a
+  check pass's discarded output with them. The top-level `export` is
+  a no-op that, in a check pass, records the names it would publish
+  as used. `NewModuleNamespace`
   is the value an import binds for one export: a plain Map over the
   module's own export map, with the kernel's module-namespace facet.
 - `module_import.go` — `import`'s forms: a module value, an inline

@@ -3,6 +3,7 @@ package native
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"path/filepath"
 	"strings"
 
@@ -48,10 +49,10 @@ var ModuleInheritedCaps = []string{CapStdinLines, CapEnv, CapScriptArgs, CapStre
 // Modules.NewBody, which pure's module words call): a default registry of
 // its own, with the host capabilities of the registry that runs the body —
 // its file operations and the memory overlay over them, the slots
-// ModuleInheritedCaps lists, its formats and extensions, and its policy.
-// The module words give it the rest of what a body takes from its
-// importer: the streams, the type counter, the parser, the base directory
-// and the module configuration.
+// ModuleInheritedCaps lists, its formats and extensions, its policy, its
+// streams and the hooks that observe its run. The module words give it
+// the rest of what a body takes from its importer: the type counter, the
+// parser, the base directory and the module configuration.
 func newModuleBody(parent *Registry) (*Registry, error) {
 	modReg, err := newSubRegistry()
 	if err != nil {
@@ -129,6 +130,21 @@ func newModuleBody(parent *Registry) (*Registry, error) {
 	// policy first would wrap the parent's already-permissioned backend a
 	// second time. One wrap, one decision, one compile failure message.
 	SetHostPolicy(modReg, HostPolicy(parent))
+	// The body writes and reads where its importer does, and the hooks that
+	// observe the run ride with the streams: its rows report to the
+	// importer's coverage run, its warnings to the importer's hook, and its
+	// IDs come from the importer's stream. When the importer models its
+	// effects — a check pass, or a body a check pass runs — the body's
+	// output goes nowhere (pure's RunModuleBodyCover models the rest), so a
+	// body that prints at load draws nothing during check. Input stays
+	// real: the modelling covers writes.
+	modReg.Output = parent.Output
+	modReg.ErrOutput = parent.ErrOutput
+	modReg.Input = parent.Input
+	modReg.InheritObserveHooks(parent)
+	if parent.Check.IsActive() || parent.Check.ModelsEffects() {
+		modReg.Output, modReg.ErrOutput = io.Discard, io.Discard
+	}
 	return modReg, nil
 }
 

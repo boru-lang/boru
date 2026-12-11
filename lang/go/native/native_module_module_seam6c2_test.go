@@ -1,7 +1,9 @@
 package native
 
 import (
+	"bytes"
 	"errors"
+	"io"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -104,6 +106,53 @@ func TestSeam6C2RunModuleBodyChildMissingFormatsAndExtensions(t *testing.T) {
 	}
 	if exts["json"] != "json" {
 		t.Fatalf("expected default json extension mapping, got %q", exts["json"])
+	}
+}
+
+// newModuleBody gives a body its importer's streams and the hooks that
+// observe its run (pure's module words give it neither: ADR-017). When the
+// importer models its effects — a check pass, or a body a check pass runs
+// — the body's output goes nowhere and its input stays the importer's.
+func TestSeam6C2NewModuleBodyStreamsAndHooks(t *testing.T) {
+	var out, errOut bytes.Buffer
+	in := strings.NewReader("in")
+	importer := func() *Registry {
+		r := seam5Reg(t)
+		r.Output, r.ErrOutput, r.Input = &out, &errOut, in
+		return r
+	}
+
+	// A run: the importer's streams, and its coverage run.
+	parent := importer()
+	t.Cleanup(parent.ArmCoverageHook(func(string, int) {}))
+	body, err := newModuleBody(parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if body.Output != io.Writer(&out) || body.ErrOutput != io.Writer(&errOut) || body.Input != io.Reader(in) {
+		t.Error("a body run outside a check pass must write and read where its importer does")
+	}
+	if !body.CoverageArmed() {
+		t.Error("a body must report to its importer's coverage run")
+	}
+
+	// A check pass, and an importer that models its effects: output
+	// discarded, input real.
+	checked := importer()
+	t.Cleanup(checked.Check.Begin())
+	modelled := importer()
+	modelled.Check.ModelEffects = true
+	for name, parent := range map[string]*Registry{"a check pass": checked, "a modelled importer": modelled} {
+		body, err := newModuleBody(parent)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if body.Output != io.Discard || body.ErrOutput != io.Discard {
+			t.Errorf("%s: the body's output must go nowhere", name)
+		}
+		if body.Input != io.Reader(in) {
+			t.Errorf("%s: the body's input must stay its importer's", name)
+		}
 	}
 }
 

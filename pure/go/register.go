@@ -192,7 +192,8 @@ func InstallMap(r *core.Registry) error {
 // Finding and reading a file is an effect, so the host brings it: the
 // loader core.ModuleRegistry.Loader. A module body runs on the registry
 // core.ModuleRegistry.NewBody builds, which the host gives the words a body
-// may use; on a registry without one, module refuses a body
+// may use and what of the importer's it may reach, such as its output; on
+// a registry without one, module refuses a body
 // (module_error), and import refuses a file without a loader
 // (import_error).
 func InstallModule(r *core.Registry) error {

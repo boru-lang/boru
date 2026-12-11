@@ -161,8 +161,6 @@ func TestModuleBodyNeedsTheHostsRegistry(t *testing.T) {
 // What every body takes from its importer, whoever built its registry.
 func TestModuleBodyInheritsFromItsImporter(t *testing.T) {
 	parent := modReg(t)
-	var out, errOut bytes.Buffer
-	parent.Output, parent.ErrOutput = &out, &errOut
 	parent.BaseDir, parent.BaseFile, parent.Source = "/proj", "/proj/main.boru", "the source"
 	parent.TCO.Disable = true
 	inits := 0
@@ -177,9 +175,6 @@ func TestModuleBodyInheritsFromItsImporter(t *testing.T) {
 	body := desc.Src
 	if body == nil || body == parent {
 		t.Fatalf("the body ran on %p, want a registry of its own (parent %p)", body, parent)
-	}
-	if body.Output != parent.Output || body.ErrOutput != parent.ErrOutput || body.Input != parent.Input {
-		t.Error("the body must write to its importer's streams")
 	}
 	if body.BaseDir != "/proj" || body.BaseFile != "/proj/main.boru" || body.Source != "the source" {
 		t.Errorf("the body's base = %q %q %q, want its importer's", body.BaseDir, body.BaseFile, body.Source)
@@ -196,8 +191,59 @@ func TestModuleBodyInheritsFromItsImporter(t *testing.T) {
 	if body.Types.MintOwner != "module#"+desc.ID {
 		t.Errorf("the body's mint owner = %q, want module#%s", body.Types.MintOwner, desc.ID)
 	}
-	if body.Check.ModelEffects || body.Output == io.Discard {
+	if body.Check.ModelEffects {
 		t.Error("a body run outside a check pass must not be modelled")
+	}
+}
+
+// The streams and the hooks that observe a run are the host's to give a
+// body (ADR-017: a pure word reaches neither). The body keeps what its
+// host's NewBody gave it, in a run and in a check pass, and the module
+// words give it none of the importer's.
+func TestModuleBodyStreamsAreTheHosts(t *testing.T) {
+	var out, errOut bytes.Buffer
+	in := strings.NewReader("")
+	hostBody := func(parent *core.Registry) (*core.Registry, error) {
+		r, err := newPureBody(parent)
+		if err != nil {
+			return nil, err
+		}
+		r.Output, r.ErrOutput, r.Input = &out, &errOut, in
+		return r, nil
+	}
+	for _, check := range []bool{false, true} {
+		parent := opsReg(t)
+		parent.Modules.NewBody = hostBody
+		if check {
+			t.Cleanup(parent.Check.Begin())
+		}
+		desc, err := RunModuleBody(parent, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body := desc.Src
+		if body.Output != io.Writer(&out) || body.ErrOutput != io.Writer(&errOut) || body.Input != io.Reader(in) {
+			t.Errorf("check pass %v: the body's streams are not the ones its host gave it", check)
+		}
+		if body.Check.ModelEffects != check {
+			t.Errorf("check pass %v: the body's ModelEffects = %v", check, body.Check.ModelEffects)
+		}
+	}
+
+	// The negative pair: a host that gives a body nothing of the
+	// importer's gets nothing from the module words either.
+	parent := modReg(t)
+	parent.Output, parent.ErrOutput = &out, &errOut
+	t.Cleanup(parent.ArmCoverageHook(func(string, int) {}))
+	desc, err := RunModuleBody(parent, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if desc.Src.Output == parent.Output || desc.Src.ErrOutput == parent.ErrOutput {
+		t.Error("the module words must not give a body its importer's streams")
+	}
+	if desc.Src.CoverageArmed() {
+		t.Error("the module words must not give a body its importer's observe hooks")
 	}
 }
 
@@ -220,7 +266,7 @@ func TestModuleBodyInACheckPass(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !desc.Src.Check.ModelEffects || desc.Src.Output != io.Discard || desc.Src.ErrOutput != io.Discard {
+	if !desc.Src.Check.ModelEffects {
 		t.Error("a body run by a check pass must have its effects modelled")
 	}
 	ds := executed(parent)
@@ -243,7 +289,7 @@ func TestModuleBodyInACheckPass(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !desc.Src.Check.ModelEffects || desc.Src.Output != io.Discard {
+	if !desc.Src.Check.ModelEffects {
 		t.Error("a modelled importer's body must be modelled")
 	}
 	if len(executed(modelled)) != 0 {

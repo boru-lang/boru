@@ -816,9 +816,14 @@ finds and reads a module or a data file that a path or a bare name
 names, since finding and reading a file is an effect. `lang` gives both
 to every registry it builds: `newModuleBody` hands a body the
 importer's file operations, formats, capabilities and policy, as
-before, and `fileLoader` keeps the lookup of a file or a bare name, the
-refusals of an import cycle (NUR537) and of nesting past the bound, and
-the data files. On a registry without them, `module` is refused with
+before, and its streams and the hooks that observe its run (the
+coverage hook, the warnings, the ID stream), discarding its output
+when the importer models its effects. Those were the module words' to
+copy until the purity gate refused them in pure: a pure word reaches
+neither the host's streams nor its services. `fileLoader` keeps the
+lookup of a file or a bare name, the refusals of an import cycle
+(NUR537) and of nesting past the bound, and the data files. On a
+registry without them, `module` is refused with
 `module_error`, and an import that needs one with `import_error`; a
 `boru:` import without a resolver, which answered a Go error with no
 code, carries `import_error` too. `lang`'s copies of
@@ -830,13 +835,13 @@ spec test runs the four module files too: 2,609 rows on pure alone,
 against 2,552 — 46 in the four files, and 11 in `accessor.tsv` and
 `compare-restrict.tsv` that import a module. The tier-2 program gives a
 module body a registry of the words it has and imports an inline
-module: static, 12,497,977 bytes (8,614,504 stripped), 69,632 more
-stripped than slice 13's, and 2,612,967 bytes larger than tier 1, which
+module: static, 12,499,929 bytes (8,614,504 stripped), 69,632 more
+stripped than slice 13's, and 2,614,911 bytes larger than tier 1, which
 leaves 0.5 MB of §3.8's 3 MB for the util modules. It starts in
-4.0–4.5 ms, as main's tier-2 binary does in the same interleaved runs
-(3.9–4.6 ms; tier 1 3.2–3.7 ms; an empty Go program 1.1–1.3 ms), and
-two runs of 16 paired rounds put it within 0.01 ms of main's. The tier
-stays inside §3.8's 8 ms.
+4.1–4.9 ms, as main's tier-2 binary does in the same interleaved runs
+(4.1–5.5 ms; tier 1 3.4–4.2 ms; an empty Go program 1.1–1.5 ms), and
+in six runs of 16 paired rounds its median was 0.02–0.07 ms above
+main's. The tier stays inside §3.8's 8 ms.
 
 Three things stand in the way, all inside `lang/go/native`:
 

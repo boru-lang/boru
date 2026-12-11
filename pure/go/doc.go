@@ -95,8 +95,8 @@
 //     module's through the host's resolver, or a file's through the
 //     host's loader. The registry a body runs on is the host's too
 //     (core.ModuleRegistry's NewBody, Resolver and Loader): reading a file
-//     is an effect, and the words a module body may use are the host's to
-//     choose;
+//     is an effect, and the words a module body may use, and what of the
+//     importer's it may reach (its output, say), are the host's to choose;
 //   - [InstallQuote]: quote and codequote, which hold a value back from
 //     evaluation (a quoted word records what its name was bound to);
 //     reach, a lens over a receiver from a key list; and word, a value

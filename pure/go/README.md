@@ -177,7 +177,8 @@ them.
   `export` is a no-op, so a file can run alone as well as be
   imported. What reaches outside the run is the host's, on the
   registry (`r.Modules`): `NewBody` makes the registry a module body
-  runs on, `Resolver` answers a `boru:` module, and `Loader` (a
+  runs on (and gives it what of the importer's it may reach, such as
+  its output), `Resolver` answers a `boru:` module, and `Loader` (a
   `core.ModuleLoader`) finds and reads a module or a data file that
   a path or a bare name names — the whole language installs all
   three. On a registry without `NewBody`, `module` is refused with

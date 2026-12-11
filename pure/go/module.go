@@ -2,7 +2,6 @@ package pure
 
 import (
 	"fmt"
-	"io"
 
 	core "github.com/boru-lang/boru/core/go"
 )
@@ -191,9 +190,12 @@ func RunModuleBodyCover(parent *core.Registry, elems []core.Value, coverID, cove
 	}
 	// The host builds the body's registry (core.ModuleRegistry.NewBody): the
 	// words a program has, and what else of the importer's the host gives a
-	// module body — lang's gives it the importer's file system, formats,
-	// host capabilities and policy. What follows is what every body takes
-	// from its importer, whoever built its registry.
+	// module body — lang's gives it the importer's streams and observe hooks
+	// (the coverage hook, the warnings, the ID stream), its file system,
+	// formats, host capabilities and policy. The streams and the hooks are
+	// the host's to give: a pure word reaches neither (ADR-017). What
+	// follows is what every body takes from its importer, whoever built its
+	// registry.
 	modReg, err := parent.Modules.NewBody(parent)
 	if err != nil {
 		return core.ModuleDesc{}, err
@@ -205,16 +207,11 @@ func RunModuleBodyCover(parent *core.Registry, elems []core.Value, coverID, cove
 	// newtype teq-identical to another's. See eng TypeTable.mintID and
 	// lang/spec/module-instance.tsv §7.
 	modReg.Types.AdoptSeqFrom(parent.Types)
-	modReg.Output = parent.Output
-	modReg.ErrOutput = parent.ErrOutput
-	modReg.Input = parent.Input
-	// The coverage hook rides with the writers: a module body's rows report
-	// to the parent's coverage run.
-	modReg.InheritObserveHooks(parent)
 	// Coverage (coverage.go): tag the module sub-registry BEFORE its body runs,
 	// so the module-load rows (def / export lines) attribute too — not just the
-	// fn-body rows exercised later. Gated on an armed coverage run (CoverageArmed
-	// via the just-inherited hook), so an ordinary import tags nothing.
+	// fn-body rows exercised later. Gated on an armed coverage run (the
+	// importer's CoverageArmed), so an ordinary import tags nothing; the body
+	// reports through the observe hooks its host's NewBody gave it.
 	if coverID != "" && parent.CoverageArmed() {
 		modReg.SetCoverID(coverID)
 		parent.RegisterCoverSource(coverID, coverSrc)
@@ -261,7 +258,9 @@ func RunModuleBodyCover(parent *core.Registry, elems []core.Value, coverID, cove
 	//     (write, folder, remove, open, lock, mmap, temp, positioned
 	//     writes), so one substitution covers the whole class, and reads
 	//     still resolve — a write-then-read-back body sees its own bytes.
-	//   - output — io.Discard in place of the writers copied above, so a
+	//   - output — io.Discard in place of the importer's writers, which the
+	//     host's NewBody gives a body whose importer models its effects
+	//     (lang's newModuleBody does; a pure word touches no stream), so a
 	//     body that prints at load draws nothing during check. Discarding
 	//     rather than counting is also what keeps the effect ledger
 	//     (core effects.go) honest: nothing escaped during check, so nothing
@@ -285,7 +284,6 @@ func RunModuleBodyCover(parent *core.Registry, elems []core.Value, coverID, cove
 	// modelled; a run is the execution and stays real.
 	if inPureCheck || parent.Check.ModelsEffects() {
 		modReg.Check.ModelEffects = true
-		modReg.Output, modReg.ErrOutput = io.Discard, io.Discard
 	}
 
 	// Inherit the module CONFIG (InitFunc + Resolver) as a unit, then

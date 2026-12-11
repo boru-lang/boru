@@ -926,7 +926,12 @@ registry's module registry. `newModuleBody`
 (`native/native_module_module.go`) is `Modules.NewBody`: the registry
 a module body runs on — the whole language — with the importer's file
 operations, in-memory overlay, inherited capabilities, formats,
-extensions and policy. `fileLoader` is `Modules.Loader`: it finds a
+extensions, policy, streams and observe hooks (`InheritObserveHooks`:
+the coverage hook, the warnings, the ID stream); when the importer
+models its effects (a check pass), the body's output goes to
+`io.Discard`. The streams and the hooks are lang's to give, not
+pure's: a pure word reaches neither (ADR-017), and the purity gate
+refuses one that does. `fileLoader` is `Modules.Loader`: it finds a
 file or a bare module name (`isFilePath`, `resolveBareModule`), runs
 a `.boru` file as a module (`loadFileModule`, which refuses an import
 cycle and nesting past the bound) and reads a data file
