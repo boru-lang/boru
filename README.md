@@ -158,7 +158,7 @@ as it needs. Each module's README says how to start:
 | [`parser`](parser/go/README.md) | source text to values |
 | [`basic`](basic/go/README.md) | definitions, functions, generics, the control and stack words; and, in its `content` package, the predefined types (times, e-mail addresses, URLs) |
 | [`pure`](pure/go/README.md) | the pure words, which compute and change nothing: so far the arithmetic, Boolean, comparison and bytes words, raise and the Error fields, sort, unify, the function-value words, make, unpack, the type words, inspect, canon, the flex and XML words, the storage and accessor words, and the array and map words |
-| [`format`](pure/format/go/README.md) | the formats a value is read from and written as: json, jsonic, csv, tsv, yaml, toml, xml and the other tabnas readers, and the writers |
+| [`format`](pure/format/go/README.md) | the formats a value is read from and written as: json, jsonic, csv, tsv, yaml, toml, xml and the other tabnas readers, and the writers; `boru:emitlang`, and the Unicode normaliser a host gives `boru:string-util` |
 | [`check`](check/go/README.md) | the static check |
 | [`lang`](lang/go/README.md) | the whole language and its modules |
 

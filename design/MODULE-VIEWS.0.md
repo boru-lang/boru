@@ -58,7 +58,7 @@ already has (each claim verified in-tree at design time):
   `pure/go/modules/matrix.go:891`).
 - **The anti-registry verdict.** The `emit` kind namespace is frozen and
   `EmitLang.register` is a tombstone raising `emit_registry_frozen`
-  (`lang/go/modules/emitlang.go:25-35`): custom emitters are Function
+  (`pure/format/go/modules/emitlang.go:28-37`): custom emitters are Function
   *values*, lexically scoped, not entries in a flat name registry. Any
   design here that reached for `RegisterWidget("state-machine", …)` would
   contradict that maintainer precedent.

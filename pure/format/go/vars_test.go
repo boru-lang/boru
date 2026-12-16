@@ -12,20 +12,24 @@ import (
 	"testing"
 )
 
-// The package keeps no package variables, and has no init function. Its
-// registries (DefaultFormats, DefaultExtensions, TabnasKinds, EmitKinds)
-// and their tables are built by the functions that answer them, on each
-// call: a host that never reads a format builds nothing for it at init,
-// and no host can change what another is handed, as a pure module keeps
-// no state (ADR-017). Where a test once swapped a package variable, the
-// function takes what it calls as a parameter (decodeDelimitedWith).
+// The module's packages keep no package variables, and have no init
+// function. The format registries (DefaultFormats, DefaultExtensions,
+// TabnasKinds, EmitKinds) and their tables, and each native module's
+// exports and docs, are built by the functions that answer them, on each
+// call: a host that never reads a format or imports a module builds
+// nothing for it at init, and no host can change what another is handed,
+// as a pure module keeps no state (ADR-017). Where a test once swapped a
+// package variable, the function takes what it calls as a parameter
+// (decodeDelimitedWith).
 func TestNoPackageVariables(t *testing.T) {
-	vars, err := packageVariables(".")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, v := range vars {
-		t.Errorf("%s: package state; build it in the function that answers it", v)
+	for _, dir := range []string{".", "modules", "normalize"} {
+		vars, err := packageVariables(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, v := range vars {
+			t.Errorf("%s/%s: package state; build it in the function that answers it", dir, v)
+		}
 	}
 }
 

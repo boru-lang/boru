@@ -14,6 +14,7 @@ import (
 	"github.com/boru-lang/boru/lang/go/modules"
 	"github.com/boru-lang/boru/lang/go/native"
 	"github.com/boru-lang/boru/lang/go/policy"
+	fmtmods "github.com/boru-lang/boru/pure/format/go/modules"
 
 	udk "github.com/voxgig/udk/go"
 )
@@ -636,7 +637,7 @@ func NewFormatParserFn(name string, f native.Format) (Value, error) {
 // EmitLangSpec describes a Go-implemented emitter for NewEmitLangFn. The
 // standard [value:Any opts:Map] prefix is supplied automatically; declare
 // only the Returns (nil → [String]) and the Handler.
-type EmitLangSpec = modules.EmitLangSpec
+type EmitLangSpec = fmtmods.EmitLangSpec
 
 // NewEmitLangFn builds an emitter Function VALUE from spec — the emit kind
 // namespace is fixed (built-in kinds only), so a Go-implemented emitter is
@@ -653,7 +654,7 @@ type EmitLangSpec = modules.EmitLangSpec
 //	a.DefineValue("up", e)
 //	a.Run(`emit up {a:1}`) // the value form needs no import
 func NewEmitLangFn(spec EmitLangSpec) (Value, error) {
-	return modules.NewEmitLangFn(spec)
+	return fmtmods.NewEmitLangFn(spec)
 }
 
 // DefineValue binds name to v in the instance's definition table — the host

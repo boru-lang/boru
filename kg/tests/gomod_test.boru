@@ -231,8 +231,8 @@ Test.test end
 [(deps-of "pure-go") ["check-go" "core-go" "parser-go"] Assert.equal]
 "pure/go depends on the kernel alone — core, parser and check (ADR-017)"
 Test.test end
-[(deps-of "pure-format-go") ["core-go" "parser-go" "pure-go"] Assert.equal]
-"pure/format/go depends on core, parser and pure alone — check is an indirect require (ADR-017)"
+[(deps-of "pure-format-go") ["check-go" "core-go" "parser-go" "pure-go"] Assert.equal]
+"pure/format/go depends on the kernel and pure alone — core, parser, check and pure (ADR-017)"
 Test.test end
 
 # The question that started this: a package is not a module. eng/go/parser

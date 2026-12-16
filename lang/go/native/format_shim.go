@@ -42,15 +42,3 @@ var TabnasKinds = format.TabnasKinds
 // OptsToMap is a `parse` or `emit` options map as the Go data a decoder or
 // an encoder reads, refused past the depth bound for the word named.
 var OptsToMap = format.OptsToMap
-
-// The emitter: boru:emitlang's built-in kinds, the options each declares,
-// the kind a bare `emit` picks for a value, and the code of an encoder's
-// refusal.
-var (
-	EmitKinds          = format.EmitKinds
-	EmitOptsSchema     = format.EmitOptsSchema
-	EmitAutoOptsSchema = format.EmitAutoOptsSchema
-	NaturalEmitKind    = format.NaturalEmitKind
-	EmitErrorCode      = format.EmitErrorCode
-	EmitKindNames      = format.EmitKindNames
-)

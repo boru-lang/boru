@@ -49,9 +49,9 @@ Boundaries against the neighbouring modules:
   result, a kg bundle. Nothing in viz knows it is drawing "the system".
 - **`boru:emitlang`** owns the `emit` word and its frozen kind
   namespace (json/yaml/csv/…, `emit_registry_frozen` — see
-  `lang/go/modules/emitlang.go`). Viz does not add `emit` kinds; it is
+  `pure/format/go/modules/emitlang.go`). Viz does not add `emit` kinds; it is
   its own module surface following the same emitter signature
-  convention `[value opts] ~> String` (`emitlang.go:16-23`). Whether
+  convention `[value opts] ~> String` (`emitlang.go:18-26`). Whether
   viz words are *also* reachable through `emit <fn> <data>` as
   Function values is an open question (§12 Q1).
 - **`boru:report`** renders values as aligned *text* for humans at a
@@ -184,7 +184,7 @@ One record/class-like shape per Map:
 
 All emitters share the opts convention and are typo-proofed with an
 Options-schema `Pattern` on the signature, exactly as `boru:emitlang`
-does (the G6 fix, `emitlang.go:133-143`) — `{max-node: 10}` is a hard
+does (the G6 fix, `emitlang.go:137-145`) — `{max-node: 10}` is a hard
 dispatch error, not a silent no-op.
 
 Common opts (emitters): `to` (`'mermaid'` default, `'dot'`),
@@ -340,7 +340,7 @@ asserts about is byte-for-byte the graph the documentation draws.
   `//go:embed`, parse-once, fresh sub-registry, collect
   `export "Viz" {…}` (`lang/go/modules/cli.go:44-70`).
 - The emitter signature + Options-schema conventions
-  (`lang/go/modules/emitlang.go`).
+  (`pure/format/go/modules/emitlang.go`).
 - String/List/Map machinery in core plus `boru:string-util` /
   `boru:array-util` for join/sort needs; `typeof` for `Viz.shape`
   annotations.

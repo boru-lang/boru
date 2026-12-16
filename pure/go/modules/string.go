@@ -128,8 +128,8 @@ func foldLastIndex(s, substr string) int {
 // "NFD", "NFKC" or "NFKD", the only names the string words pass it. It is
 // how boru:string-util normalises (its `normalize` word, and the `norm`
 // option of split, trim, contains, indexof, replace, changecase and match):
-// pure links no Unicode normalisation tables of its own. The whole
-// language's (lang/go/native.NormalizeUnicode) is
+// pure links no Unicode normalisation tables of its own. The format
+// family's (pure/format/go/normalize.Unicode), which lang gives it, is
 // golang.org/x/text/unicode/norm's.
 type Normalizer func(form, s string) string
 

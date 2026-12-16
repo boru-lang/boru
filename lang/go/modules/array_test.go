@@ -6,6 +6,7 @@ import (
 
 	"github.com/boru-lang/boru/lang/go/native"
 	parser "github.com/boru-lang/boru/parser/go"
+	"github.com/boru-lang/boru/pure/format/go/normalize"
 	puremods "github.com/boru-lang/boru/pure/go/modules"
 )
 
@@ -202,7 +203,7 @@ func TestFlattenIsCoreIndexofIsString(t *testing.T) {
 	}
 	r.SetParseFunc(parser.Parse)
 	// indexof moved to boru:string-util (string-only now); seed it bare.
-	for _, n := range puremods.StringModuleNatives(native.NormalizeUnicode) {
+	for _, n := range puremods.StringModuleNatives(normalize.Unicode) {
 		r.RegisterNativeFunc(n)
 	}
 	assertArrayResult(t, r, `flatten -1 [1,[2,[3,[4]]]]`, "[1 2 3 4]") // deep flatten

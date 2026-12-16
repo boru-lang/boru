@@ -1,10 +1,13 @@
 // Command tier3 is the tier-3 process (design/CLI-BASE-LAYER.0.md §3.4),
-// so far as its modules exist: tier 2 and the formats (pure/format/go).
-// The words over the formats are the whole language's, so a host offers
-// them through words of its own: decode reads a document's text in the
-// format it names, and encode writes a value as the writer it names. A
-// module body runs on a registry of the same words. It runs the program in
-// its first argument and prints what the program leaves.
+// so far as its modules exist: tier 2 and the format family
+// (pure/format/go). The read and parse words over the formats are the
+// whole language's, so a host offers them through words of its own: decode
+// reads a document's text in the format it names, and encode writes a
+// value as the writer it names. The family's boru:emitlang, which gives
+// emit its kinds, is offered as a module, and boru:string-util with the
+// family's Unicode normaliser. A module body runs on a registry of the
+// same words. It runs the program in its first argument and prints what
+// the program leaves.
 package main
 
 import (
@@ -15,6 +18,8 @@ import (
 	core "github.com/boru-lang/boru/core/go"
 	parser "github.com/boru-lang/boru/parser/go"
 	format "github.com/boru-lang/boru/pure/format/go"
+	fmtmods "github.com/boru-lang/boru/pure/format/go/modules"
+	"github.com/boru-lang/boru/pure/format/go/normalize"
 	pure "github.com/boru-lang/boru/pure/go"
 	puremods "github.com/boru-lang/boru/pure/go/modules"
 )
@@ -49,7 +54,8 @@ func newRegistry() (*core.Registry, error) {
 	if err := r.Err(); err != nil {
 		return nil, err
 	}
-	r.Modules.Resolver = pure.NativeResolver(puremods.MathUtil(), puremods.LogicUtil())
+	r.Modules.Resolver = pure.NativeResolver(puremods.MathUtil(), puremods.LogicUtil(),
+		puremods.StringUtilWith(normalize.Unicode), fmtmods.EmitLang())
 	r.Modules.NewBody = func(*core.Registry) (*core.Registry, error) { return newRegistry() }
 	r.InitRootContext()
 	r.MarkReady()
