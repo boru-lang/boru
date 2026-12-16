@@ -1430,12 +1430,20 @@ registry, and the HOWTO is corrected.
   (`Registry.OnRunEnd`); a codec `call` closes its Endpoint, whose
   exchange the end left half done; and a server the run started —
   `serve-raw`, a codec service, `Tui.serve` waiting for its first
-  viewer — closes when the context ends, its connections with it. A
-  read of the program's input (`IO.read-line`) is not woken: it waits
-  for its line, or for the input to end. The input is the kernel's
-  `Registry.Input`, so a host that must end that wait gives a reader it
-  can end (§4.2: no stream the host did not pass); `lang`, which reads
-  the process's standard input, gains the setting with the `host` item.
+  viewer — closes when the context ends, its connections with it. Done
+  in the two mini-languages a program can loop in for ever
+  (`pure-query`, part 1), whose work is one step of the run: `mini jq`
+  runs its filter under the context — gojq looks at it before each
+  instruction, and at nothing under a context that cannot end — and
+  `mini bf` looks at it every 65,536 steps, whatever step budget the
+  program gave it. The looks make a filter's own work about a third
+  slower under a context that can end, and a bf program's about a
+  twentieth. A read of the program's input (`IO.read-line`) is not
+  woken: it waits for its line, or for the input to end. The input is
+  the kernel's `Registry.Input`, so a host that must end that wait
+  gives a reader it can end (§4.2: no stream the host did not pass);
+  `lang`, which reads the process's standard input, gains the setting
+  with the `host` item.
 - **Source size** and **nesting**: a byte limit before parsing, and the
   nesting limit applied while lexing rather than after 5 s of work.
 - **Diagnostics**: a source excerpt is capped per line and in total, and

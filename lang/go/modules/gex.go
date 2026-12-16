@@ -1,8 +1,10 @@
 package modules
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
+	"regexp/syntax"
 	"strings"
 	"sync"
 
@@ -91,6 +93,19 @@ func gexSpecToRegexp(spec string) string {
 	return b.String()
 }
 
+// gexReason is why a glob's translation did not compile: regexp's error
+// code (`expression too large` — the only one a translation meets, past
+// regexp's size limit), not the expression, which is the translation rather
+// than what the program wrote, and six times the glob's size for a `?`. An
+// error that is not regexp's is given as it is.
+func gexReason(err error) string {
+	var se *syntax.Error
+	if errors.As(err, &se) {
+		return string(se.Code)
+	}
+	return err.Error()
+}
+
 // miniGexHandler implements the `gex` kind — args[0]=src (glob), args[1]=opts
 // (reserved), args[2]=subject (Any). Polymorphic select (gex's .on): a List
 // is filtered to its matching elements, a Map to the entries whose KEY
@@ -103,7 +118,7 @@ func miniGexHandler(args []native.Value, _ map[string]native.Value, _ []native.V
 	re, cerr := gexCompile(src)
 	if cerr != nil {
 		return nil, r.BoruErrorHint("mini_parse_error",
-			fmt.Sprintf("gex: %v", cerr), "lang_gex",
+			"gex: "+gexReason(cerr), "lang_gex",
 			"use ** for a literal * and *? for a literal ?")
 	}
 	subject := args[2]
