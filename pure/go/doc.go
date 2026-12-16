@@ -179,6 +179,16 @@
 // up as it is. [ChildrenOf] and [WalkEntry] are a value's ordered children
 // as walk visits them, through which the whole language's emit words
 // write a value.
+// [ValueToAny] converts a value to the Go data a serialiser or a Go library
+// takes, [AnyToValue] converts a decoder's generic output back, and
+// [JsonicToValue] converts what the kernel's jsonic parser gives, keeping a
+// number's spelling; [FirstCleanLine] is the headline of a decoder's
+// diagnostic. The format readers and writers, the struct words, the query
+// words and a host's own words share them. A value or data nested past the
+// depth bound converts to one marker for the whole of it, counted;
+// [ValueToAnyStrict] and [AnyToValueStrict] refuse it with
+// evaluation_limit, and [ValueToAnyOn] and [AnyToValueOn] continue a walk
+// their caller is making.
 //
 // The package is filled by slices: so far the Boolean, comparison,
 // arithmetic and bytes words, raise and the Error fields, sort, unify, the
@@ -188,7 +198,8 @@
 // walk, the macro words, the help library (package help), the module
 // words, and the native-module kit ([NativeModule], [NativeResolver]) with
 // nine of the language's modules (package modules), boru:string-util and
-// boru:fmt among them, and the source formatter (package formatter). The
+// boru:fmt among them, the source formatter (package formatter), and the
+// conversions between a value and Go data. The
 // whole language, github.com/boru-lang/boru/lang/go, gives
 // boru:string-util its Unicode normaliser, over golang.org/x/text, which
 // this module does not import; it holds help and describe, which print,
@@ -220,12 +231,15 @@
 //
 // The package depends on the kernel (github.com/boru-lang/boru/core/go),
 // on the static checker (github.com/boru-lang/boru/check/go), which gives
-// the words their checked result types, and on the kernel's decimal
-// library (github.com/cockroachdb/apd/v3), which BigDecimal arithmetic
-// computes with; its tests use the parser. It requires no third-party
-// module the kernel does not, and links no network code: a binary built
-// on the kernel, the parser and these words is statically linked even
-// when cgo is on.
+// the words their checked result types, on the parser
+// (github.com/boru-lang/boru/parser/go), whose number spellings
+// [JsonicToValue] keeps, and on two libraries the kernel links already:
+// its decimal library (github.com/cockroachdb/apd/v3), which BigDecimal
+// arithmetic computes with, and the data types of the jsonic parser its
+// parser is built on (github.com/tabnas/jsonic/go). It requires no
+// third-party module the kernel does not, and links no network code: a
+// binary built on the kernel, the parser and these words is statically
+// linked even when cgo is on.
 //
 // # Concurrency
 //

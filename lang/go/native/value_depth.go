@@ -2,6 +2,7 @@ package native
 
 import (
 	core "github.com/boru-lang/boru/core/go"
+	pure "github.com/boru-lang/boru/pure/go"
 )
 
 // The language layer's walks of a value count their depth.
@@ -19,12 +20,14 @@ import (
 // of refusals (core.ValueDepthRefusals), and stops whole at the bound.
 //
 // The conversions between a value and Go data are such walks: a value to
-// the Go data voxgig struct and the serialisers take (valueToAny,
+// the Go data voxgig struct and the serialisers take (pure.ValueToAny,
 // valueToAnySer), and decoded data back to a value (anyToValue,
-// jsonicToValue, tabnasAnyToValue, the reify hydration). A word whose
-// answer is the conversion raises the refusal, `evaluation_limit`: every
-// StructUtil word, jsonify, read and parse. The form with no error to
-// return (ValueToAny) gives one marker for the whole value
+// pure.JsonicToValue, pure.AnyToValue, the reify hydration). The ones a
+// host's words share are pure's (pure/go/godata.go); this package's walks
+// take them as steps (toAny, fromDecoded). A word whose answer is the
+// conversion raises the refusal, `evaluation_limit`: every StructUtil word,
+// jsonify, read and parse. The form with no error to return
+// (pure.ValueToAny) gives one marker for the whole value
 // (core.ValueTooDeepText) and counts it, as the kernel's renderers do.
 
 // valueWalk is one walk's count in this package: the recursive walkers of a
@@ -48,3 +51,23 @@ func (w *valueWalk) textIn(v Value) string {
 	w.Leave()
 	return s
 }
+
+// toAny is v's conversion to Go data (pure.ValueToAnyOn) as a step of the
+// walk: v converts from the depth the walk has reached, and a conversion
+// that met the bound stops the walk and gives nil.
+func (w *valueWalk) toAny(v Value) any { return pure.ValueToAnyOn(&w.ValueWalk, v) }
+
+// toAnyIn is toAny over a value a level down.
+func (w *valueWalk) toAnyIn(v Value) any {
+	if !w.Enter() {
+		return nil
+	}
+	defer w.Leave()
+	return w.toAny(v)
+}
+
+// fromDecoded is decoded Go data's conversion to a value
+// (pure.AnyToValueOn) as a step of the walk: the data converts from the
+// depth the walk has reached, and a conversion that met the bound stops the
+// walk and gives the zero Value.
+func (w *valueWalk) fromDecoded(v any) Value { return pure.AnyToValueOn(&w.ValueWalk, v) }

@@ -969,6 +969,36 @@ initialisations as main's, and the formatter's, which does nothing. With
 all nine modules, it starts in 3.7–4.1 ms. The tier stays inside §3.8's
 8 ms.
 
+Begun for `pure-format`, part 1a. The conversions between a value and
+Go data are pure's (`pure/go/godata.go`, from `lang/go/native`):
+`ValueToAny`, through which the struct words, jsonify's projection, the
+query words and the SDK words hand a value to Go code; `AnyToValue`,
+through which the tabnas readers' output and the query words' results
+come back; `JsonicToValue`, which keeps a parsed number's spelling for
+`read` and `StructUtil.parse`; each with a strict form and a form that
+continues a walk its caller is making (`ValueToAnyOn`, and
+`AnyToValueOn`, which is new: the XML reader's fallback continues its
+walk with it); and `FirstCleanLine`, the headline of a decoder's
+diagnostic. The format module, the struct words and the query words to
+come each need them, and pure is the one module below all three.
+`FirstCleanLine` takes the colour escapes out with a scan, where `lang`
+compiled a regular expression when it loaded, so pure compiles nothing
+at start. pure reads the jsonic parser's data types, so its row in the
+purity gate's family list (`tools/puritygate/families.tsv`) names
+`github.com/tabnas/jsonic/go`, which the kernel's parser requires
+already: the tier-2 program links the packages it linked and is the size
+it was, stripped (8,597,064 bytes, built with `-trimpath` beside main's),
+and tier 1, built without Go's version-control stamp (`-buildvcs=false`),
+is main's byte for byte. `lang` keeps each name its struct
+words and modules call as an alias (`native/pure_shim.go`), and its own
+walks take pure's conversions as steps, so the default registry is
+unchanged; the names nothing called — `ValueToAny`, `valueToAny`,
+`tabnasAnyToValue` and `sortedMapKeys` in `lang` — are gone. pure's own
+coverage is 100% (11,925 statements; 37 allowlisted). The `pure/format`
+module itself — the readers, the writers and the format registry's
+defaults — is part 1b, and `boru:parse`, `boru:parselang`,
+`boru:emitlang` and `normalize` are part 2.
+
 Three things stand in the way, all inside `lang/go/native`:
 
 - **It is one package** — 115 of its 125 files depend on its alias

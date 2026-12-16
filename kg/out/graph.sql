@@ -14,7 +14,7 @@ CREATE TABLE schema_proposals (id TEXT PRIMARY KEY, term_kind TEXT NOT NULL, ter
 INSERT INTO bundle_meta VALUES ('schema_version', 'boru-kg/1');
 INSERT INTO bundle_meta VALUES ('generated_at', '2026-08-07T00:00:00Z');
 INSERT INTO bundle_meta VALUES ('input_digest_algorithm', 'fnv64');
-INSERT INTO bundle_meta VALUES ('input_digest_combined', '5825478950893471712');
+INSERT INTO bundle_meta VALUES ('input_digest_combined', '1806403290541565898');
 INSERT INTO input_files VALUES ('../AGENTS.md', '4154998076819756194', 19293);
 INSERT INTO input_files VALUES ('../CLI.md', '7080779202659757852', 82789);
 INSERT INTO input_files VALUES ('../README.md', '8528949419784534453', 15058);
@@ -29,7 +29,7 @@ INSERT INTO input_files VALUES ('../design/BORU-INFOVIEW.0.md', '209086989370126
 INSERT INTO input_files VALUES ('../design/BORU-SCRY.0.md', '5392043475114805096', 17433);
 INSERT INTO input_files VALUES ('../design/BORU-VIZ.0.md', '5635042576367686792', 25765);
 INSERT INTO input_files VALUES ('../design/CANON-ROUNDTRIP.0.md', '1353161920241380593', 7262);
-INSERT INTO input_files VALUES ('../design/CLI-BASE-LAYER.0.md', '2195810579233412381', 112991);
+INSERT INTO input_files VALUES ('../design/CLI-BASE-LAYER.0.md', '9040685321514324286', 114955);
 INSERT INTO input_files VALUES ('../design/COMPILER-LANE-REMOVAL.0.md', '4421532214787615649', 16131);
 INSERT INTO input_files VALUES ('../design/CONTENT-ADDRESSING.0.md', '164439942193108923', 19058);
 INSERT INTO input_files VALUES ('../design/CORE-TS-DIVERGENCES.1.md', '6728885229572724599', 22881);
@@ -75,7 +75,7 @@ INSERT INTO input_files VALUES ('../editors/tree-sitter/bindings/go/go.mod', '83
 INSERT INTO input_files VALUES ('../go.work', '1751824739223828850', 552);
 INSERT INTO input_files VALUES ('../lang/go/go.mod', '8285761790199877142', 2370);
 INSERT INTO input_files VALUES ('../parser/go/go.mod', '8981407798068607887', 354);
-INSERT INTO input_files VALUES ('../pure/go/go.mod', '8704299636025410879', 577);
+INSERT INTO input_files VALUES ('../pure/go/go.mod', '3329213193564948557', 565);
 INSERT INTO input_files VALUES ('../test/go/go.mod', '3981544784778613573', 2898);
 INSERT INTO input_files VALUES ('../test/solardemo/go.mod', '7529715114957357042', 59);
 INSERT INTO input_files VALUES ('../test/specfix/go.mod', '180033939602417708', 1132);

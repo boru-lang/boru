@@ -2,8 +2,8 @@ package native
 
 // Contract tests for the unified helpers introduced by the
 // dedup/refactor pass: the shared scalar-leaf renderer (emit.go) and the
-// delegating sortedMapKeys alias (fileio.go → transform.go). (The array
-// words' concrete-list guards are pure's: pure/go/array_guards_test.go.)
+// shared key sort (transform.go). (The array words' concrete-list guards
+// are pure's: pure/go/array_guards_test.go.)
 // The emit outputs asserted here are pinned by the langspec suites; these
 // tests guard the helper-level contract directly, negative cases included
 // (see CLAUDE.md "Test discipline").
@@ -70,9 +70,7 @@ func TestScalarLeafSharedArms(t *testing.T) {
 	}
 }
 
-// TestSortedAnyMapKeys pins the shared key-sorting helper (the fileio
-// sortedMapKeys alias delegates to it; see also TestSortedMapKeys in
-// fileio_test.go).
+// TestSortedAnyMapKeys pins the shared key-sorting helper.
 func TestSortedAnyMapKeys(t *testing.T) {
 	m := map[string]any{"zz": 1, "a": 2, "m": 3, "": 4}
 	keys := sortedAnyMapKeys(m)

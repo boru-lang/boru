@@ -1332,16 +1332,22 @@ Key patterns to follow:
   `Parent.Equal(TMap)` matches all of them. Use `IsRecordType(v)`,
   `IsOptionsType(v)`, `IsTypedMap(v)` to discriminate, and guard
   `AsMap(v)` calls — it returns nil for non-OrderedMap data.
-- **Guard conversion functions.** `valueToAny()` and `valueToMap()` in
-  `native/transform.go` have nil-Data guards. If you add new
-  conversion helpers, include the same guard.
+- **Guard conversion functions.** pure's `ValueToAny`
+  (`pure/go/godata.go`) and `valueToMap()` in `native/transform.go` have
+  nil-Data guards. If you add new conversion helpers, include the same
+  guard. The conversions between a value and Go data that the struct
+  words, the readers and the modules share are pure's — `ValueToAny`,
+  `AnyToValue`, `JsonicToValue` and their forms — and `native` names them
+  in `pure_shim.go`; its own walks take them as steps (`toAny`,
+  `fromDecoded` in `native/value_depth.go`).
 - **Count a walk's depth.** A Go stack overflow is not a panic `recover()`
   can catch: it ends the process. A recursive walk of a value, or of Go
   data on its way to becoming one, counts on the kernel's bound as a
   method of `valueWalk` (`native/value_depth.go`; core/go/CLAUDE.md
   "Walking a value") — a module's own walk counts on `core.ValueWalk`
   itself (`modules/debug.go`), and hands its count on to a conversion it
-  calls with `native.ValueToAnyOn` (`modules/minilang_query.go`) — and a
+  calls with `pure.ValueToAnyOn` (`modules/minilang_query.go`, through
+  `native.ValueToAnyOn`) — and a
   word whose answer is the walk takes the strict form —
   `ValueToAnyStrict`, `valueToMap(v, word)`, `AnyToValueStrict`,
   `OptsToMap(v, word)`, the encoders, `computeShape`, `setReachNative` —
@@ -1355,7 +1361,7 @@ Key patterns to follow:
   recursion keeps its outermost 63 levels, where errors wrapping errors
   copied the text of every level into each level outside it and cost memory
   the square of the depth (`TestFaultAttributionKeepsTheOutermostLevels`).
-  A new wrap that a recursion can nest goes through it too. `ValueToAny` and
+  A new wrap that a recursion can nest goes through it too. pure's `ValueToAny` and
   `AnyToValue`, with no error to return, give one marker for the whole
   value and count it; a test for a yes or a no answers the careful way
   (`unifyFoldable`, `pure/go/unify.go`: not foldable). Nothing acts on that marker: where

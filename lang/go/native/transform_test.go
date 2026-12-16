@@ -2,6 +2,8 @@ package native
 
 import (
 	"testing"
+
+	pure "github.com/boru-lang/boru/pure/go"
 )
 
 func TestTransformHandlerPassthrough(t *testing.T) {
@@ -91,14 +93,14 @@ func TestTransformHandlerNestedPath(t *testing.T) {
 }
 
 func TestValueToAnyRoundtrip(t *testing.T) {
-	// Test that valueToAny -> anyToValue preserves structure.
+	// Test that pure.ValueToAny -> anyToValue preserves structure.
 	om := NewOrderedMap()
 	om.Set("name", NewString("Bob"))
 	om.Set("age", NewInteger(25))
 	om.Set("active", NewBoolean(true))
 
 	orig := NewMap(om)
-	native := valueToAny(orig)
+	native := pure.ValueToAny(orig)
 	back, err := anyToValue(native)
 	if err != nil {
 		t.Fatal(err)
@@ -118,52 +120,6 @@ func TestValueToAnyRoundtrip(t *testing.T) {
 	ab, _ := AsBoolean(active)
 	if !ab {
 		t.Error("expected true")
-	}
-}
-
-func TestValueToAnyAtom(t *testing.T) {
-	v := NewAtom("hello")
-	result := valueToAny(v)
-	s, ok := result.(string)
-	if !ok || s != "hello" {
-		t.Errorf("expected string hello, got %v", result)
-	}
-}
-
-func TestValueToAnyNone(t *testing.T) {
-	v := NewTypeLiteral(TNone)
-	result := valueToAny(v)
-	if result != nil {
-		t.Errorf("expected nil, got %v", result)
-	}
-}
-
-func TestValueToAnyFloat(t *testing.T) {
-	// A Float maps to a JSON number — this test previously PINNED the
-	// bug that floats fell through to the default branch and were
-	// stringified ({"x": "1.5"} from jsonify).
-	v := NewFloat(3.14)
-	result := valueToAny(v)
-	f, ok := result.(float64)
-	if !ok {
-		t.Fatalf("expected float64, got %T", result)
-	}
-	if f != 3.14 {
-		t.Errorf("expected 3.14, got %v", f)
-	}
-}
-
-func TestValueToAnyDefault(t *testing.T) {
-	// A value with no JSON projection (an unevaluated word) falls
-	// through to the default branch and renders via String().
-	v := NewWord("mystery")
-	result := valueToAny(v)
-	s, ok := result.(string)
-	if !ok {
-		t.Errorf("expected string from default, got %T", result)
-	}
-	if s == "" {
-		t.Error("expected non-empty string")
 	}
 }
 
@@ -240,7 +196,7 @@ func TestValueToAnyList(t *testing.T) {
 		NewBoolean(false),
 	}
 	orig := NewList(elems)
-	native := valueToAny(orig)
+	native := pure.ValueToAny(orig)
 	back, err := anyToValue(native)
 	if err != nil {
 		t.Fatal(err)

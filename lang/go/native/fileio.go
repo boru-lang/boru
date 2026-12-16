@@ -4,14 +4,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
 	"path/filepath"
 	"strings"
 
 	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/lang/go/capabilities"
-	parser "github.com/boru-lang/boru/parser/go"
-	jsonic "github.com/tabnas/jsonic/go"
 )
 
 // Special path constants for stdio streams.
@@ -209,104 +206,6 @@ func fileParserOpts(opts Value) (map[string]any, error) {
 		return nil, nil
 	}
 	return raw, nil
-}
-
-// jsonicToValue converts a jsonic parse result to a boru Value.
-// This uses data context: all text becomes strings, not words. A document
-// nested past core.MaxValueDepth is refused with `evaluation_limit`
-// (value_depth.go): the parser takes in a JSON text six megabytes long that
-// nests three million deep, and a walk with a Go frame for each level would
-// end the process (NUR535).
-func jsonicToValue(v any) (Value, error) {
-	w := &valueWalk{}
-	return w.fromJsonic(v)
-}
-
-// fromJsonicIn is fromJsonic over data a level down. Past
-// core.MaxValueDepth the walk is over and the refusal goes up.
-func (w *valueWalk) fromJsonicIn(v any) (Value, error) {
-	if !w.Enter() {
-		return Value{}, core.ValueTooDeep("read")
-	}
-	defer w.Leave()
-	return w.fromJsonic(v)
-}
-
-// fromJsonic is jsonicToValue on the walk w: what a list or a map holds is
-// a level below it.
-func (w *valueWalk) fromJsonic(v any) (Value, error) {
-	// A number-Sub-wrapped token (from parser.SafeParseData) carries its
-	// exact source text, so "42.0" stays a Float and "42" an Integer (and
-	// large integers keep full precision / raise integer_overflow). The
-	// bare float64 case below is the fallback for parsers built without
-	// the Sub (SafeParse / direct float64 callers), where the source text
-	// is already gone and a whole-valued float collapses to Integer.
-	if ev, ok, err := parser.ConvertParsedNumber(v); ok {
-		return ev, err
-	}
-	switch val := v.(type) {
-	case nil:
-		return NewTypeLiteral(TNone), nil
-	case bool:
-		return NewBoolean(val), nil
-	case float64:
-		if val == float64(int64(val)) && !math.IsInf(val, 0) && !math.IsNaN(val) {
-			return NewInteger(int64(val)), nil
-		}
-		return NewFloat(val), nil
-	case string:
-		return NewString(val), nil
-	case []any:
-		elems := make([]Value, len(val))
-		for i, item := range val {
-			e, err := w.fromJsonicIn(item)
-			if err != nil {
-				return Value{}, err
-			}
-			elems[i] = e
-		}
-		return NewList(elems), nil
-	case *jsonic.OrderedMap:
-		// The parser's insertion-ordered node: preserve source key order
-		// (the whole point) instead of sorting like the plain-map fallback.
-		om := NewOrderedMap()
-		for _, key := range val.Keys {
-			child, err := w.fromJsonicIn(val.Vals[key])
-			if err != nil {
-				return Value{}, err
-			}
-			om.Set(key, child)
-		}
-		return NewMap(om), nil
-	case map[string]any:
-		om := NewOrderedMap()
-		for _, key := range sortedMapKeys(val) {
-			child, err := w.fromJsonicIn(val[key])
-			if err != nil {
-				return Value{}, err
-			}
-			om.Set(key, child)
-		}
-		return NewMap(om), nil
-	case jsonic.Text:
-		return NewString(val.Str), nil
-	case jsonic.ListRef:
-		// The parser's metadata around a list, not a level of the value:
-		// its Val is the []any itself, so this is one step, never a chain.
-		return w.fromJsonic(val.Val)
-	case jsonic.MapRef:
-		// The same around a map: its Val is the map[string]any.
-		return w.fromJsonic(val.Val)
-	default:
-		return Value{}, fmt.Errorf("unsupported jsonic type: %T", v)
-	}
-}
-
-// sortedMapKeys returns map keys in sorted order for deterministic output.
-// Thin alias for the shared sortedAnyMapKeys (transform.go), kept for the
-// file-local callers.
-func sortedMapKeys(m map[string]any) []string {
-	return sortedAnyMapKeys(m)
 }
 
 // valueToJsonic converts a boru Value to a compact json/jsonic-compatible

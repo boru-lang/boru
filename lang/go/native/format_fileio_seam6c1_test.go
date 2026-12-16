@@ -138,48 +138,6 @@ func TestRegisterFormatGuardArms(t *testing.T) {
 	}
 }
 
-func TestJsonicToValueWrapperAndErrorArms(t *testing.T) {
-	// Nested unsupported type inside a list.
-	if _, err := jsonicToValue([]any{make(chan int)}); err == nil ||
-		!strings.Contains(err.Error(), "unsupported jsonic type") {
-		t.Fatalf("expected nested list conversion error, got %v", err)
-	}
-	// Nested unsupported type inside a map.
-	if _, err := jsonicToValue(map[string]any{"x": make(chan int)}); err == nil ||
-		!strings.Contains(err.Error(), "unsupported jsonic type") {
-		t.Fatalf("expected nested map conversion error, got %v", err)
-	}
-	// Nested unsupported type inside an OrderedMap (the insertion-order path).
-	if _, err := jsonicToValue(&jsonic.OrderedMap{Keys: []string{"x"}, Vals: map[string]any{"x": make(chan int)}}); err == nil ||
-		!strings.Contains(err.Error(), "unsupported jsonic type") {
-		t.Fatalf("expected nested ordered-map conversion error, got %v", err)
-	}
-	// jsonic.Text wrapper.
-	v, err := jsonicToValue(jsonic.Text{Str: "hi", Quote: `"`})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if s, _ := AsString(v); s != "hi" {
-		t.Fatalf("Text wrapper should convert to its string, got %v", v)
-	}
-	// jsonic.ListRef wrapper.
-	v, err = jsonicToValue(jsonic.ListRef{Val: []any{"a"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if lst, _ := AsList(v); lst.Len() != 1 {
-		t.Fatalf("ListRef wrapper should convert its Val, got %v", v)
-	}
-	// jsonic.MapRef wrapper.
-	v, err = jsonicToValue(jsonic.MapRef{Val: map[string]any{"k": "v"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if m, _ := AsMap(v); m == nil || m.Len() != 1 {
-		t.Fatalf("MapRef wrapper should convert its Val, got %v", v)
-	}
-}
-
 // failingReader always errors.
 type failingReader struct{}
 

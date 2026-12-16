@@ -86,3 +86,19 @@ var (
 var childrenOf = pure.ChildrenOf
 
 type walkEntry = pure.WalkEntry
+
+// The conversions between a value and Go data are pure's (pure/go/godata.go):
+// a value to Go data (pure.ValueToAnyStrict, pure.ValueToAnyOn), decoded
+// data to a value (pure.AnyToValue, pure.AnyToValueStrict,
+// pure.JsonicToValue), and a decoder diagnostic's headline
+// (pure.FirstCleanLine). The struct words, the readers and the modules call
+// them through these names.
+var (
+	ValueToAnyStrict = pure.ValueToAnyStrict
+	ValueToAnyOn     = pure.ValueToAnyOn
+	AnyToValue       = pure.AnyToValue
+	AnyToValueStrict = pure.AnyToValueStrict
+	FirstCleanLine   = pure.FirstCleanLine
+	valueToAnyStrict = pure.ValueToAnyStrict
+	jsonicToValue    = pure.JsonicToValue
+)
