@@ -8,6 +8,7 @@ require (
 	github.com/boru-lang/boru/check/go v0.0.0
 	github.com/boru-lang/boru/core/go v0.0.0
 	github.com/boru-lang/boru/parser/go v0.0.0
+	github.com/boru-lang/boru/pure/format/go v0.0.0
 	github.com/boru-lang/boru/pure/go v0.0.0
 	github.com/creack/pty v1.1.24
 	github.com/fsnotify/fsnotify v1.10.1
@@ -15,21 +16,10 @@ require (
 	github.com/ohler55/ojg v1.28.10
 	github.com/rjrodger/aontu/go v0.1.6
 	github.com/tabnas/abnf/go v0.5.1
-	github.com/tabnas/csv/go v0.6.11
 	github.com/tabnas/expr/go v0.6.4
-	github.com/tabnas/feed/go v0.6.21
-	github.com/tabnas/ini/go v0.5.24
-	github.com/tabnas/json/go v0.5.21
-	github.com/tabnas/json5/go v0.5.20
-	github.com/tabnas/jsonc/go v0.5.18
 	github.com/tabnas/jsonic/go v0.7.12
-	github.com/tabnas/markdown/go v0.7.15
 	github.com/tabnas/multisource/go v0.7.0
 	github.com/tabnas/parser/go v0.12.22
-	github.com/tabnas/toml/go v0.5.23
-	github.com/tabnas/xml/go v0.7.20
-	github.com/tabnas/yaml/go v0.5.34
-	github.com/tabnas/zon/go v0.5.20
 	github.com/voxgig/model/go v0.1.3-0.20260622172642-ee04212555c1
 	github.com/voxgig/struct/go v0.1.2
 	github.com/voxgig/udk/go v0.1.2
@@ -48,9 +38,20 @@ require (
 	github.com/ncruces/go-strftime v1.0.0 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
 	github.com/tabnas/bnf/go v0.1.33 // indirect
+	github.com/tabnas/csv/go v0.6.11 // indirect
 	github.com/tabnas/directive/go v0.5.13 // indirect
+	github.com/tabnas/feed/go v0.6.21 // indirect
 	github.com/tabnas/hoover/go v0.3.15 // indirect
+	github.com/tabnas/ini/go v0.5.24 // indirect
+	github.com/tabnas/json/go v0.5.21 // indirect
+	github.com/tabnas/json5/go v0.5.20 // indirect
+	github.com/tabnas/jsonc/go v0.5.18 // indirect
+	github.com/tabnas/markdown/go v0.7.15 // indirect
 	github.com/tabnas/path/go v0.3.13 // indirect
+	github.com/tabnas/toml/go v0.5.23 // indirect
+	github.com/tabnas/xml/go v0.7.20 // indirect
+	github.com/tabnas/yaml/go v0.5.34 // indirect
+	github.com/tabnas/zon/go v0.5.20 // indirect
 	golang.org/x/exp v0.0.0-20251023183803-a4bb9ffd2546 // indirect
 	modernc.org/libc v1.67.6 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
@@ -66,3 +67,5 @@ replace github.com/boru-lang/boru/check/go => ../../check/go
 replace github.com/boru-lang/boru/parser/go => ../../parser/go
 
 replace github.com/boru-lang/boru/pure/go => ../../pure/go
+
+replace github.com/boru-lang/boru/pure/format/go => ../../pure/format/go

@@ -1,8 +1,6 @@
 package native
 
 import (
-	"encoding/json"
-
 	udk "github.com/voxgig/udk/go"
 )
 
@@ -13,10 +11,6 @@ import (
 // other tests reading the same seam. Single-consumer seams live next
 // to their consumer; this file holds only the seams shared by several
 // files of the package.
-
-// jsonMarshal seams encoding/json.Marshal for the marshal-failure arms
-// (renderJSON in log_module.go, jsonRoundTrip in tabnas.go).
-var jsonMarshal = json.Marshal
 
 // newSubRegistry seams DefaultRegistry for the init-error arms of the
 // internal sub-registry constructions (buildLoggerInstance in

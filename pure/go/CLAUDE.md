@@ -57,7 +57,8 @@ an effectful set and goes to `praxis` (design/CLI-BASE-LAYER.0.md §3.3).
 4. **The binaries** — the tier-2 program in `test/go/tiergate` (kernel,
    parser, basic and pure, with two of pure's native modules) is built
    with cgo on, must come out static, and must be within 3 MB of
-   tier 1.
+   tier 1. The tier-3 program (tier 2 and the formats,
+   `pure/format/go`) must come out static too.
 
 What the analyser cannot see — a write through a copy of a variable's
 value held in a local, through a pointer passed on (to a function, or

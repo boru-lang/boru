@@ -1,9 +1,12 @@
-package native
+package format
 
 import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	core "github.com/boru-lang/boru/core/go"
+	pure "github.com/boru-lang/boru/pure/go"
 )
 
 // The canonical walk-based emitter — the single source of truth for turning
@@ -13,13 +16,13 @@ import (
 // and `write`.
 //
 // HARD REQUIREMENT: every encoder traverses values through the walk engine
-// (childrenOf / walkEntry: pure's ChildrenOf and WalkEntry, the children
-// walk visits) via the shared node classifier
+// (pure.ChildrenOf and pure.WalkEntry, the children `walk` visits) via the
+// shared node classifier
 // (classifyNode) — there is NO bespoke parallel traversal. json, jsonic,
 // yaml, csv, tsv, toml, ini and xml all flow through this one classifier, so
 // `write`, `emit`, and any future encoder share exactly one code path.
 //
-// Every encoder is a walk of the value on a count (value_depth.go): what a
+// Every encoder is a walk of the value on a count (walk.go): what a
 // container holds is a level below it, and a value nested past
 // core.MaxValueDepth — a flex container written into itself among them,
 // which has no end — stops the walk whole. The encoder then answers the
@@ -31,7 +34,7 @@ import (
 // own (NUR535).
 
 // emitWord names the walk in an encoder's refusal: the word whose answer it
-// is. A file write names its own (writeContent).
+// is. A file write names its own (EncodeJSON).
 const emitWord = "emit"
 
 // emitNodeKind is the structural classification of a value, decided by TYPE
@@ -52,27 +55,27 @@ const (
 // Every concrete access is guarded — a type literal or a non-concrete map
 // carrier (Record/Options/ChildType, whose AsMap is nil) classifies as a
 // scalar leaf and never panics.
-func classifyNode(v Value) (emitNodeKind, []walkEntry) {
-	entries, _ := childrenOf(v)
+func classifyNode(v core.Value) (emitNodeKind, []pure.WalkEntry) {
+	entries, _ := pure.ChildrenOf(v)
 
 	// XML first: an Xml element is neither list nor map.
-	if IsXmlValue(v) {
+	if core.IsXmlValue(v) {
 		return emitXml, entries
 	}
 
 	// List-like: a concrete List, or an Ideal Table (which childrenOf
 	// projects to a List).
-	if IsConcrete(&v) {
-		if v.Parent().ConformsTo(TList) {
+	if core.IsConcrete(&v) {
+		if v.Parent().ConformsTo(core.TList) {
 			return emitList, entries
 		}
-		if v.Parent().ConformsTo(TTable) {
+		if v.Parent().ConformsTo(core.TTable) {
 			return emitList, entries
 		}
-		if v.Parent().ConformsTo(TMap) {
+		if v.Parent().ConformsTo(core.TMap) {
 			return emitMap, entries
 		}
-		if v.Parent().ConformsTo(TIdeal) {
+		if v.Parent().ConformsTo(core.TIdeal) {
 			// Object / Store / Error / Module / … project to a Map.
 			return emitMap, entries
 		}
@@ -81,10 +84,10 @@ func classifyNode(v Value) (emitNodeKind, []walkEntry) {
 	// A non-concrete map/list CARRIER (a typed-map ChildTypeInfo, a list
 	// carrier) has no readable children but is structurally a container — it
 	// emits as the empty form `{}` / `[]`, matching the legacy valueToJsonic.
-	if v.Parent().ConformsTo(TList) {
+	if v.Parent().ConformsTo(core.TList) {
 		return emitList, nil
 	}
-	if v.Parent().ConformsTo(TMap) {
+	if v.Parent().ConformsTo(core.TMap) {
 		return emitMap, nil
 	}
 
@@ -98,10 +101,10 @@ type EmitKind struct {
 	Name string
 	// Natural are the types this kind is the natural emit target for. Used by
 	// NaturalEmitKind to resolve a bare `emit <data>` to a kind.
-	Natural []*Type
+	Natural []*core.Type
 	// Encode renders v to a string with the given opts, or an error for a
 	// shape it cannot represent (never a panic).
-	Encode func(v Value, opts map[string]any) (string, error)
+	Encode func(v core.Value, opts map[string]any) (string, error)
 }
 
 // EmitKinds returns the built-in emit kinds in a fixed order. The order is
@@ -109,18 +112,18 @@ type EmitKind struct {
 // so new kinds append at the end rather than insert mid-list.
 func EmitKinds() []EmitKind {
 	return []EmitKind{
-		{Name: "json", Natural: []*Type{TMap, TList, TScalar, TError}, Encode: encodeJSON},
+		{Name: "json", Natural: []*core.Type{core.TMap, core.TList, core.TScalar, core.TError}, Encode: encodeJSON},
 		{Name: "jsonic", Natural: nil, Encode: encodeJsonic},
 		{Name: "yaml", Natural: nil, Encode: encodeYAML},
-		{Name: "csv", Natural: []*Type{TTable}, Encode: func(v Value, opts map[string]any) (string, error) {
+		{Name: "csv", Natural: []*core.Type{core.TTable}, Encode: func(v core.Value, opts map[string]any) (string, error) {
 			return encodeTabular(v, optSeparator(opts, ","), "csv")
 		}},
-		{Name: "tsv", Natural: nil, Encode: func(v Value, opts map[string]any) (string, error) {
+		{Name: "tsv", Natural: nil, Encode: func(v core.Value, opts map[string]any) (string, error) {
 			return encodeTabular(v, "\t", "tsv")
 		}},
 		{Name: "toml", Natural: nil, Encode: encodeTOML},
 		{Name: "ini", Natural: nil, Encode: encodeINI},
-		{Name: "xml", Natural: []*Type{TXml}, Encode: encodeXML},
+		{Name: "xml", Natural: []*core.Type{core.TXml}, Encode: encodeXML},
 	}
 }
 
@@ -137,7 +140,7 @@ func EmitKinds() []EmitKind {
 // schema). ok is false for a kind that is not built in (host- and
 // boru-registered emitters own their key sets, so their opts stay a plain
 // Map). The schema for emit_auto is EmitAutoOptsSchema.
-func EmitOptsSchema(kind string) (Value, bool) {
+func EmitOptsSchema(kind string) (core.Value, bool) {
 	switch kind {
 	case "json", "jsonic", "yaml":
 		return emitOptsSchema("pretty", "indent"), true
@@ -148,80 +151,85 @@ func EmitOptsSchema(kind string) (Value, bool) {
 	case "xml":
 		return emitOptsSchema("pretty"), true
 	}
-	return Value{}, false
+	return core.Value{}, false
 }
 
 // EmitAutoOptsSchema is the opts schema for emit_auto: the UNION of the keys
 // of the natural-target kinds auto can delegate to (json / csv / xml — see
 // NaturalEmitKind), since the concrete kind is unknown until the value's type
 // is inspected.
-func EmitAutoOptsSchema() Value {
+func EmitAutoOptsSchema() core.Value {
 	return emitOptsSchema("pretty", "indent", "separation")
 }
 
 // emitOptsSchema assembles an Options type literal whose fields are the given
-// keys, each typed per emitOptFieldTypes and optional (Disjunct with None —
+// keys, each typed per emitOptFieldType and optional (Disjunct with None —
 // the missing-key default rule in unifyOptionsFamily).
-func emitOptsSchema(keys ...string) Value {
-	fields := NewOrderedMap()
+func emitOptsSchema(keys ...string) core.Value {
+	fields := core.NewOrderedMap()
 	for _, k := range keys {
-		fields.Set(k, NewDisjunct([]Value{
-			NewTypeLiteral(emitOptFieldTypes[k]), NewTypeLiteral(TNone),
+		fields.Set(k, core.NewDisjunct([]core.Value{
+			core.NewTypeLiteral(emitOptFieldType(k)), core.NewTypeLiteral(core.TNone),
 		}))
 	}
-	return NewOptionsType(fields)
+	return core.NewOptionsType(fields)
 }
 
-// emitOptFieldTypes maps each built-in emit opt key to its value type: the
-// type the opts helpers (optBool / optIndent / optSeparator) actually read.
-// indent is Number, not Integer — optIndent accepts int64 AND float64, so the
-// schema mirrors the handler's real tolerance.
-var emitOptFieldTypes = map[string]*Type{
-	"pretty":     TBoolean,
-	"indent":     TNumber,
-	"separation": TString,
+// emitOptFieldType is a built-in emit opt key's value type: the type the
+// opts helpers (optBool / optIndent / optSeparator) actually read. indent is
+// Number, not Integer — optIndent accepts int64 AND float64, so the schema
+// mirrors the handler's real tolerance. The keys are the three
+// EmitOptsSchema names; separation is the third.
+func emitOptFieldType(key string) *core.Type {
+	switch key {
+	case "pretty":
+		return core.TBoolean
+	case "indent":
+		return core.TNumber
+	}
+	return core.TString
 }
 
 // NaturalEmitKind maps a value's type to the name of its natural emit kind.
 // Map/Record/Options/Object/Store/Error/Scalars → json; List/Array → json;
 // Table → csv; Xml → xml. (json is the broad default.) Returns false for a
 // type with no natural target (e.g. a Function).
-func NaturalEmitKind(v Value) (string, bool) {
-	if IsXmlValue(v) {
+func NaturalEmitKind(v core.Value) (string, bool) {
+	if core.IsXmlValue(v) {
 		return "xml", true
 	}
-	if IsConcrete(&v) {
+	if core.IsConcrete(&v) {
 		// A concrete table from read / CSVFormat.Decode is a TList whose payload
 		// is TableData (its Parent does NOT conform to TTable), so detect the
 		// payload directly — otherwise the TList branch below would pick json and
 		// `read "x.csv" emit` would emit JSON instead of the natural CSV.
-		if _, ok := v.Data().(TableData); ok {
+		if _, ok := v.Data().(core.TableData); ok {
 			return "csv", true
 		}
-		if v.Parent().ConformsTo(TTable) {
+		if v.Parent().ConformsTo(core.TTable) {
 			return "csv", true
 		}
-		if v.Parent().ConformsTo(TList) {
+		if v.Parent().ConformsTo(core.TList) {
 			return "json", true
 		}
-		if v.Parent().ConformsTo(TMap) {
+		if v.Parent().ConformsTo(core.TMap) {
 			return "json", true // includes Record/Options leaves — json renders them
 		}
-		if v.Parent().ConformsTo(TIdeal) {
+		if v.Parent().ConformsTo(core.TIdeal) {
 			return "json", true // Object / Store / Error / …
 		}
 	}
 	// Scalars (String / Number / Boolean / Atom / None) and Error → json.
 	switch {
-	case v.Parent().ConformsTo(TScalar),
-		v.Parent().ConformsTo(TString),
-		v.Parent().ConformsTo(TNumber),
-		v.Parent().ConformsTo(TInteger),
-		v.Parent().ConformsTo(TFloat),
-		v.Parent().ConformsTo(TBoolean),
-		v.Parent().ConformsTo(TAtom),
-		IsNoneShape(v),
-		v.Parent().ConformsTo(TError):
+	case v.Parent().ConformsTo(core.TScalar),
+		v.Parent().ConformsTo(core.TString),
+		v.Parent().ConformsTo(core.TNumber),
+		v.Parent().ConformsTo(core.TInteger),
+		v.Parent().ConformsTo(core.TFloat),
+		v.Parent().ConformsTo(core.TBoolean),
+		v.Parent().ConformsTo(core.TAtom),
+		core.IsNoneShape(v),
+		v.Parent().ConformsTo(core.TError):
 		return "json", true
 	}
 	return "", false
@@ -235,25 +243,25 @@ func NaturalEmitKind(v Value) (string, bool) {
 // error arm. (None and Atom are disjoint lattice families — None sits at the
 // top-level "None" path, Atom under Scalar — so checking Atom here before
 // each caller's None arm cannot change which arm a value hits.)
-func scalarLeaf(v Value, quote func(string) string) (string, bool) {
+func scalarLeaf(v core.Value, quote func(string) string) (string, bool) {
 	switch {
-	case v.Parent().ConformsTo(TString):
-		s, _ := AsString(v)
+	case v.Parent().ConformsTo(core.TString):
+		s, _ := core.AsString(v)
 		return quote(s), true
-	case v.Parent().ConformsTo(TFloat):
-		f, _ := AsFloat(v)
+	case v.Parent().ConformsTo(core.TFloat):
+		f, _ := core.AsFloat(v)
 		return strconv.FormatFloat(f, 'f', -1, 64), true
-	case v.Parent().ConformsTo(TInteger):
-		i, _ := AsInteger(v)
+	case v.Parent().ConformsTo(core.TInteger):
+		i, _ := core.AsInteger(v)
 		return fmt.Sprintf("%d", i), true
-	case v.Parent().ConformsTo(TBoolean):
-		b, _ := AsBoolean(v)
+	case v.Parent().ConformsTo(core.TBoolean):
+		b, _ := core.AsBoolean(v)
 		if b {
 			return "true", true
 		}
 		return "false", true
-	case v.Parent().ConformsTo(TAtom):
-		a, _ := AsAtom(v)
+	case v.Parent().ConformsTo(core.TAtom):
+		a, _ := core.AsAtom(v)
 		return quote(a), true
 	}
 	return "", false
@@ -265,11 +273,11 @@ func scalarLeaf(v Value, quote func(string) string) (string, bool) {
 // jsonQuote (not %q) so control bytes escape as \u00XX and the output is always
 // valid, parseable JSON. Shared by json and jsonic. The print of anything
 // else is a step of the walk w.
-func (w *valueWalk) emitScalarText(v Value) string {
+func (w *valueWalk) emitScalarText(v core.Value) string {
 	if s, ok := scalarLeaf(v, jsonQuote); ok {
 		return s
 	}
-	if IsNoneShape(v) {
+	if core.IsNoneShape(v) {
 		return "null"
 	}
 	return jsonQuote(w.Text(v))
@@ -367,37 +375,44 @@ func optSeparator(opts map[string]any, def string) string {
 
 // ---- json / jsonic -------------------------------------------------------
 
-var bareIdent = func() func(string) bool {
-	// ^[A-Za-z_][A-Za-z0-9_]*$ without a regexp dependency.
-	return func(s string) bool {
-		if s == "" {
+// bareIdent reports whether s is an identifier jsonic reads as a bare map
+// key: ^[A-Za-z_][A-Za-z0-9_]*$, without a regexp dependency.
+func bareIdent(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		ok := c == '_' ||
+			(c >= 'A' && c <= 'Z') ||
+			(c >= 'a' && c <= 'z') ||
+			(i > 0 && c >= '0' && c <= '9')
+		if !ok {
 			return false
 		}
-		for i := 0; i < len(s); i++ {
-			c := s[i]
-			ok := c == '_' ||
-				(c >= 'A' && c <= 'Z') ||
-				(c >= 'a' && c <= 'z') ||
-				(i > 0 && c >= '0' && c <= '9')
-			if !ok {
-				return false
-			}
-		}
-		return true
 	}
-}()
+	return true
+}
 
-func encodeJSON(v Value, opts map[string]any) (string, error) {
+func encodeJSON(v core.Value, opts map[string]any) (string, error) {
 	return encodeJSONText(v, opts, false, emitWord)
 }
 
-func encodeJsonic(v Value, opts map[string]any) (string, error) {
+// EncodeJSON is v's JSON text with opts (pretty, indent), as the json emit
+// kind writes it, where word names the refusal of a value nested past the
+// bound: the word whose answer the text is (lang's file write names
+// `write`).
+func EncodeJSON(v core.Value, opts map[string]any, word string) (string, error) {
+	return encodeJSONText(v, opts, false, word)
+}
+
+func encodeJsonic(v core.Value, opts map[string]any) (string, error) {
 	return encodeJSONText(v, opts, true, emitWord)
 }
 
 // encodeJSONText is the json and jsonic encoders' walk; word names it in the
 // refusal of a value nested past the bound.
-func encodeJSONText(v Value, opts map[string]any, bare bool, word string) (string, error) {
+func encodeJSONText(v core.Value, opts map[string]any, bare bool, word string) (string, error) {
 	indent, pretty := optIndent(opts, 2)
 	var sb strings.Builder
 	var w valueWalk
@@ -411,7 +426,7 @@ func encodeJSONText(v Value, opts map[string]any, bare bool, word string) (strin
 // jsonNode renders a node into sb. bare=true renders identifier map keys
 // without quotes (the jsonic profile). The traversal is via classifyNode (=
 // the walk engine).
-func (w *valueWalk) jsonNode(sb *strings.Builder, v Value, indent int, pretty bool, depth int, bare bool) {
+func (w *valueWalk) jsonNode(sb *strings.Builder, v core.Value, indent int, pretty bool, depth int, bare bool) {
 	kind, entries := classifyNode(v)
 	switch kind {
 	case emitMap:
@@ -428,7 +443,7 @@ func (w *valueWalk) jsonNode(sb *strings.Builder, v Value, indent int, pretty bo
 }
 
 // jsonContainer renders a container's entries, each a level below it.
-func (w *valueWalk) jsonContainer(sb *strings.Builder, entries []walkEntry, indent int, pretty bool, depth int, bare bool, open, close byte, isMap bool) {
+func (w *valueWalk) jsonContainer(sb *strings.Builder, entries []pure.WalkEntry, indent int, pretty bool, depth int, bare bool, open, close byte, isMap bool) {
 	sb.WriteByte(open)
 	if len(entries) == 0 {
 		sb.WriteByte(close)
@@ -474,7 +489,7 @@ func jsonKey(sb *strings.Builder, key string, bare bool) {
 
 // ---- yaml ----------------------------------------------------------------
 
-func encodeYAML(v Value, opts map[string]any) (string, error) {
+func encodeYAML(v core.Value, opts map[string]any) (string, error) {
 	indent, _ := optIndent(opts, 2)
 	if indent <= 0 {
 		indent = 2
@@ -492,7 +507,7 @@ func encodeYAML(v Value, opts map[string]any) (string, error) {
 // yamlNode renders v in block style. atTop suppresses the leading newline for
 // the root container. The traversal is via classifyNode; each entry is a
 // level below v.
-func (w *valueWalk) yamlNode(sb *strings.Builder, v Value, indent, depth int, atTop bool) {
+func (w *valueWalk) yamlNode(sb *strings.Builder, v core.Value, indent, depth int, atTop bool) {
 	kind, entries := classifyNode(v)
 	pad := strings.Repeat(" ", indent*depth)
 	switch kind {
@@ -507,7 +522,7 @@ func (w *valueWalk) yamlNode(sb *strings.Builder, v Value, indent, depth int, at
 			}
 			ck, _ := classifyNode(e.Val)
 			sb.WriteString(pad)
-			sb.WriteString(yamlScalar(NewString(e.Key)))
+			sb.WriteString(yamlScalar(core.NewString(e.Key)))
 			sb.WriteByte(':')
 			if ck == emitScalar || ck == emitXml {
 				sb.WriteByte(' ')
@@ -573,27 +588,27 @@ func (w *valueWalk) yamlNode(sb *strings.Builder, v Value, indent, depth int, at
 
 // yamlLeaf renders a scalar (or an Xml element as its string) for yaml. A
 // print is a step of the walk w.
-func (w *valueWalk) yamlLeaf(v Value) string {
-	if IsXmlValue(v) {
+func (w *valueWalk) yamlLeaf(v core.Value) string {
+	if core.IsXmlValue(v) {
 		return yamlQuote(w.Text(v))
 	}
 	if s, ok := scalarLeaf(v, yamlQuote); ok {
 		return s
 	}
-	if IsNoneShape(v) {
+	if core.IsNoneShape(v) {
 		return "null"
 	}
 	return yamlQuote(w.Text(v))
 }
 
 // yamlQuote routes a raw string through yaml's minimal-quoting scalar rule.
-func yamlQuote(s string) string { return yamlScalar(NewString(s)) }
+func yamlQuote(s string) string { return yamlScalar(core.NewString(s)) }
 
 // yamlScalar renders a string scalar with minimal quoting: quote when empty,
 // when it could be mis-parsed as another type, or when it contains special
 // characters.
-func yamlScalar(v Value) string {
-	s, err := AsString(v)
+func yamlScalar(v core.Value) string {
+	s, err := core.AsString(v)
 	if err != nil {
 		return v.String()
 	}
@@ -631,12 +646,12 @@ func yamlNeedsQuote(s string) bool {
 // ---- csv / tsv -----------------------------------------------------------
 
 // encodeTabular renders a table-shaped value to CSV/TSV. It accepts a Table
-// value, a Materializer / QueryBuilder (materialized first), a list of records
-// (list of maps), or a list of lists. The header comes from the Table record
+// value, a lazy table (core.Materializer, such as lang's query builder;
+// materialized first), a list of records (list of maps), or a list of lists. The header comes from the Table record
 // schema or the first row's keys. The traversal walks the rows and cells via
 // classifyNode, a row a level below the table and a cell a level below its
 // row. Output reproduces the legacy encodeDelimited.
-func encodeTabular(v Value, sep, name string) (string, error) {
+func encodeTabular(v core.Value, sep, name string) (string, error) {
 	var w valueWalk
 	s, err := w.tabular(v, sep, name)
 	if rerr := w.refused(emitWord); rerr != nil {
@@ -646,22 +661,22 @@ func encodeTabular(v Value, sep, name string) (string, error) {
 }
 
 // tabular is encodeTabular's walk.
-func (w *valueWalk) tabular(v Value, sep, name string) (string, error) {
-	var rows []Value
+func (w *valueWalk) tabular(v core.Value, sep, name string) (string, error) {
+	var rows []core.Value
 	var columns []string
 	tabular := false // a Table / Materializer carries an explicit schema
 
 	switch data := v.Data().(type) {
-	case TableData:
+	case core.TableData:
 		columns = data.Record.Fields.Keys()
 		rows = data.Rows
 		tabular = true
-	case MaterializerPayload, ExtensionPayload:
-		qb, ok := unwrapQB(v)
+	case core.MaterializerPayload, core.ExtensionPayload:
+		lazy, ok := materializer(data)
 		if !ok {
 			return "", emitUnsupported(name, "value is not a materializable table")
 		}
-		td, err := qb.Materialize()
+		td, err := lazy.Materialize()
 		if err != nil {
 			return "", fmt.Errorf("encode: %w", err)
 		}
@@ -675,12 +690,12 @@ func (w *valueWalk) tabular(v Value, sep, name string) (string, error) {
 		if kind != emitList {
 			return "", emitUnsupported(name, "value must be a table or a list of rows")
 		}
-		rows = make([]Value, 0, len(entries))
+		rows = make([]core.Value, 0, len(entries))
 		for _, e := range entries {
 			rows = append(rows, e.Val)
 		}
 		if len(rows) > 0 {
-			if m, err := AsMutableMap(rows[0]); err == nil {
+			if m, err := core.AsMutableMap(rows[0]); err == nil {
 				columns = m.Keys()
 			}
 		}
@@ -699,7 +714,7 @@ func (w *valueWalk) tabular(v Value, sep, name string) (string, error) {
 	sb.WriteString(joinFields(columns, sep))
 	sb.WriteByte('\n')
 	for _, row := range rows {
-		m, err := AsMutableMap(row)
+		m, err := core.AsMutableMap(row)
 		if err != nil {
 			continue
 		}
@@ -721,9 +736,22 @@ func (w *valueWalk) tabular(v Value, sep, name string) (string, error) {
 	return sb.String(), nil
 }
 
+// materializer is the lazy table a payload holds (core.Materializer): a
+// MaterializerPayload's, or the body of an ExtensionPayload, the form a
+// query builder was held in before the kernel had MaterializerPayload.
+// tabular passes it no payload of another kind.
+func materializer(p core.Payload) (core.Materializer, bool) {
+	if mp, ok := p.(core.MaterializerPayload); ok {
+		return mp.M, mp.M != nil
+	}
+	ep, _ := p.(core.ExtensionPayload)
+	m, ok := ep.Body.(core.Materializer)
+	return m, ok
+}
+
 // tabularListOfLists handles a list of lists (no named columns): each inner
 // list is a row, cells walked one level.
-func (w *valueWalk) tabularListOfLists(rows []Value, sep string) (string, error) {
+func (w *valueWalk) tabularListOfLists(rows []core.Value, sep string) (string, error) {
 	if len(rows) == 0 {
 		return "", nil
 	}
@@ -758,10 +786,10 @@ func joinFields(fields []string, sep string) string {
 // the separator, a quote, newline or carriage return is wrapped in quotes
 // with internal quotes doubled). A non-string cell, a level below the walk's
 // place, renders as its print.
-func (w *valueWalk) csvCell(v Value, sep string) string {
+func (w *valueWalk) csvCell(v core.Value, sep string) string {
 	var s string
-	if v.Parent().ConformsTo(TString) && IsConcrete(&v) {
-		s, _ = AsString(v)
+	if v.Parent().ConformsTo(core.TString) && core.IsConcrete(&v) {
+		s, _ = core.AsString(v)
 	} else {
 		s = w.textIn(v)
 	}
@@ -776,7 +804,7 @@ func (w *valueWalk) csvCell(v Value, sep string) string {
 // encodeTOML renders a Map of scalars/arrays to top-level `key = value` lines,
 // and nested Maps to `[table]` headers (arrays of tables to `[[array]]`).
 // An unsupported top shape (bare scalar, top-level list) → emit_unsupported.
-func encodeTOML(v Value, _ map[string]any) (string, error) {
+func encodeTOML(v core.Value, _ map[string]any) (string, error) {
 	kind, entries := classifyNode(v)
 	if kind != emitMap {
 		return "", emitUnsupported("toml", "top-level value must be a Map")
@@ -796,9 +824,9 @@ func encodeTOML(v Value, _ map[string]any) (string, error) {
 // tomlTable emits the scalar/array keys of a table, then recurses into nested
 // tables under a [path] header, each a level below this one. prefix is the
 // dotted table path (raw keys).
-func (w *valueWalk) tomlTable(sb *strings.Builder, entries []walkEntry, prefix []string) error {
+func (w *valueWalk) tomlTable(sb *strings.Builder, entries []pure.WalkEntry, prefix []string) error {
 	// First pass: scalar and array-of-scalar keys.
-	var nested []walkEntry
+	var nested []pure.WalkEntry
 	for _, e := range entries {
 		ck, _ := classifyNode(e.Val)
 		switch ck {
@@ -869,7 +897,7 @@ func tomlKey(s string) string {
 // tomlArray renders a list, a level below the table that holds it. A list
 // of maps is unsupported here (would need [[array of tables]] which the flat
 // encoder does not emit inline).
-func (w *valueWalk) tomlArray(v Value) (string, error) {
+func (w *valueWalk) tomlArray(v core.Value) (string, error) {
 	if !w.Enter() {
 		return "", nil
 	}
@@ -894,7 +922,7 @@ func (w *valueWalk) tomlArray(v Value) (string, error) {
 // value TOML cannot represent (e.g. None — TOML has no null) so the type is
 // never silently corrupted to a string on round-trip. The message quotes the
 // value's print, a level below the walk's place.
-func (w *valueWalk) tomlScalar(v Value) (string, error) {
+func (w *valueWalk) tomlScalar(v core.Value) (string, error) {
 	if s, ok := scalarLeaf(v, jsonQuote); ok {
 		return s, nil
 	}
@@ -906,13 +934,13 @@ func (w *valueWalk) tomlScalar(v Value) (string, error) {
 // encodeINI renders `{section:{k:v}}` to `[section]` blocks with key=value
 // lines; a flat `{k:scalar}` to bare key=value lines; anything deeper →
 // emit_unsupported.
-func encodeINI(v Value, _ map[string]any) (string, error) {
+func encodeINI(v core.Value, _ map[string]any) (string, error) {
 	kind, entries := classifyNode(v)
 	if kind != emitMap {
 		return "", emitUnsupported("ini", "top-level value must be a Map")
 	}
-	var flat []walkEntry
-	var sections []walkEntry
+	var flat []pure.WalkEntry
+	var sections []pure.WalkEntry
 	for _, e := range entries {
 		ck, _ := classifyNode(e.Val)
 		switch ck {
@@ -963,7 +991,7 @@ func encodeINI(v Value, _ map[string]any) (string, error) {
 // iniScalar renders a scalar for ini: strings and atoms stay raw (no
 // quoting), everything else (incl. None) falls back to its print, a level
 // below the walk's place.
-func (w *valueWalk) iniScalar(v Value) string {
+func (w *valueWalk) iniScalar(v core.Value) string {
 	if s, ok := scalarLeaf(v, func(s string) string { return s }); ok {
 		return s
 	}
@@ -974,8 +1002,8 @@ func (w *valueWalk) iniScalar(v Value) string {
 
 // encodeXML walks an Xml value into `<tag attr="...">children</tag>`. With
 // {pretty:true} it indents. A non-Xml top → emit_unsupported.
-func encodeXML(v Value, opts map[string]any) (string, error) {
-	if !IsXmlValue(v) {
+func encodeXML(v core.Value, opts map[string]any) (string, error) {
+	if !core.IsXmlValue(v) {
 		return "", emitUnsupported("xml", "top-level value must be an Xml element")
 	}
 	var w valueWalk
@@ -996,8 +1024,8 @@ func encodeXML(v Value, opts map[string]any) (string, error) {
 // xmlPretty renders an XML element with indentation. Text-only children stay
 // inline; element children break onto their own lines. A child is a level
 // below its element.
-func (w *valueWalk) xmlPretty(sb *strings.Builder, v Value, indent, depth int) {
-	tag, attr, cren, ok := XmlParts(v)
+func (w *valueWalk) xmlPretty(sb *strings.Builder, v core.Value, indent, depth int) {
+	tag, attr, cren, ok := core.XmlParts(v)
 	if !ok {
 		sb.WriteString(strings.Repeat(" ", indent*depth))
 		sb.WriteString(xmlText(w.Text(v)))
@@ -1011,7 +1039,7 @@ func (w *valueWalk) xmlPretty(sb *strings.Builder, v Value, indent, depth int) {
 	if attr != nil {
 		for _, k := range attr.Keys() {
 			av, _ := attr.Get(k)
-			as, _ := AsString(av)
+			as, _ := core.AsString(av)
 			sb.WriteByte(' ')
 			sb.WriteString(k)
 			sb.WriteString(`="`)
@@ -1026,7 +1054,7 @@ func (w *valueWalk) xmlPretty(sb *strings.Builder, v Value, indent, depth int) {
 	// All-text content stays inline.
 	allText := true
 	for _, c := range cren {
-		if IsXmlValue(c) {
+		if core.IsXmlValue(c) {
 			allText = false
 			break
 		}
@@ -1034,7 +1062,7 @@ func (w *valueWalk) xmlPretty(sb *strings.Builder, v Value, indent, depth int) {
 	if allText {
 		sb.WriteByte('>')
 		for _, c := range cren {
-			if s, e := AsString(c); e == nil {
+			if s, e := core.AsString(c); e == nil {
 				sb.WriteString(xmlText(s))
 			} else {
 				sb.WriteString(xmlText(w.textIn(c)))
@@ -1047,14 +1075,14 @@ func (w *valueWalk) xmlPretty(sb *strings.Builder, v Value, indent, depth int) {
 	}
 	sb.WriteString(">\n")
 	for _, c := range cren {
-		if IsXmlValue(c) {
+		if core.IsXmlValue(c) {
 			if !w.Enter() {
 				return
 			}
 			w.xmlPretty(sb, c, indent, depth+1)
 			w.Leave()
 		} else {
-			s, e := AsString(c)
+			s, e := core.AsString(c)
 			if e != nil {
 				s = w.textIn(c)
 			}

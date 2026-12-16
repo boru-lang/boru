@@ -37,7 +37,7 @@ parse : string → value        emit : value → string
 ## One canonical walk-based emitter — no exceptions
 
 Every format is a thin profile over a single traversal: `classifyNode`
-(`lang/go/native/emit.go`) enumerates a value's ordered children through the
+(`pure/format/go/emit.go`) enumerates a value's ordered children through the
 **walk engine** (`ChildrenOf` / `WalkEntry` in `pure/go/walk.go`) — the same
 machinery the `walk` word uses. json, jsonic, yaml, csv, tsv, toml, ini and xml
 all flow through it; there is no bespoke parallel traversal. The older

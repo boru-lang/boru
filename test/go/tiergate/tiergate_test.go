@@ -1,14 +1,16 @@
 // tiergate_test.go holds the lower tiers' linking
 // (design/CLI-BASE-LAYER.0.md §3.4, §3.6): a host built on the kernel, the
-// parser, basic's words and the pure words links no network code, so its
-// binary is statically linked even with cgo on. A tool built on them is
-// one file to copy, with no C library to match on the machine it is
-// copied to. It is part 4 of the purity gate (§3.3; `make purity-gate`).
+// parser, basic's words, the pure words and the formats links no network
+// code, so its binary is statically linked even with cgo on. A tool built
+// on them is one file to copy, with no C library to match on the machine
+// it is copied to. It is part 4 of the purity gate (§3.3; `make
+// purity-gate`).
 //
 // Each tier is a small program under testdata (a directory the go tool's
 // `./...` leaves alone): tier0 is the kernel and the parser, tier1 adds
 // basic's words, tier2 adds the pure words and two of pure's native
-// modules, and withcontent adds basic's content types to tier1, whose
+// modules, tier3 adds the formats (pure/format/go) through two words of
+// the host's own, and withcontent adds basic's content types to tier1, whose
 // structured scalars validate what they hold with net, net/mail and
 // net/url. withcontent is the gate's negative half: it shows the gate sees
 // the network code it is there to keep out.
@@ -49,6 +51,7 @@ import (
 	content "github.com/boru-lang/boru/basic/go/content"
 	core "github.com/boru-lang/boru/core/go"
 	parser "github.com/boru-lang/boru/parser/go"
+	format "github.com/boru-lang/boru/pure/format/go"
 	pure "github.com/boru-lang/boru/pure/go"
 	puremods "github.com/boru-lang/boru/pure/go/modules"
 )
@@ -66,6 +69,7 @@ var (
 	_ = content.Install
 	_ = pure.Register
 	_ = puremods.All
+	_ = format.DefaultFormats
 )
 
 // tier is one program the gate builds.
@@ -79,6 +83,7 @@ var tiers = []tier{
 	{"tier0", true, `greet "world"`},
 	{"tier1", true, `if true [greet "world"] ["no"]`},
 	{"tier2", true, `import "boru:math-util"  import "boru:logic-util"  def twice (macro [[e] [quote [unquote e add unquote e]]])  unpack [w] {w: "ld"}  import module [export "M" {x: 1}]  if (all [((2 add 3) lt 6) ("b" gt "a") ((sort [3 1 2]) deq [1 2 3]) (false not/v apply) ((make Integer "5") eq 5) (5 is Integer) ((canon [1 2]) eq "[1 2]") ((node (append 3 (flex [1 2]))) deq [1 2 3]) ((xml-text <p>ld</p>) eq w) ((({a:1} set "b" 2) get "b") eq 2) ({a:1} has "a") (({a:1} getr "a") eq 1) (({a:1 b:2} del "a") deq {b:2}) ((fold [add] [1 2 3] 0) eq 6) ((each [mul 2] (iota 3)) deq [0 2 4]) ((reverse (range 1 4)) deq [3 2 1]) ((keys {a:1 b:2}) deq ["a" "b"]) ((size [1 2 3]) eq 3) ((flatten [[1] [2 3]]) deq [1 2 3]) ((join "-" ["a" "b"]) eq "a-b") ((filter [0 gt] [1 -2 3]) deq [1 3]) ((push 3 [1 2]) deq [1 2 3]) ((walk {} [1 2] [drop]) deq [1 2]) ((quote x) eq x/q) (istype Integer) ((twice 3) eq 6) ((gensym) is Atom) (M.x eq 1) ((MathUtil.sqrt 16.0) eq 4.0) (LogicUtil.nand true false)]) [greet (convert String (convert Bytes ("wor" add w)))] ["no"]`},
+	{"tier3", true, `if (all [(((decode "toml" "x = 1") get "x") eq 1) (((decode "yaml" "b: c") get "b") eq "c") ((encode "json" {a: [1 2]}) eq '{"a":[1,2]}')]) [greet "world"] ["no"]`},
 	{"withcontent", false, `if true [greet "world"] ["no"]`},
 }
 

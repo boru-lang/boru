@@ -1,17 +1,18 @@
 package native
 
-// The language layer's other walkers count their depth (NUR535): the emit
-// encoders and `write`, `xml-text`, the reach write, `send`'s and
-// `await`'s tests of a value, and the query builder's clause lists and set
-// operations. (The scalar ops over a Micron's fields, `unify`'s fold test,
-// the array words and the generic `walk` are pure's, and so are their
-// tests: pure/go/scalar_ops_test.go, unify_test.go, array_depth_test.go,
-// walk_test.go.) Before the count each recursed as deep as its input went,
-// and a flex container written into itself has no end: one deep enough ran
-// the Go stack out, which ends the process. A walk whose answer is the walk
-// raises the refusal, `evaluation_limit`, counted once, and answers nothing
-// it made from part of the value; a test that answers a yes or a no answers
-// the careful way.
+// The language layer's other walkers count their depth (NUR535): `write`,
+// `xml-text`, the reach write, `send`'s and `await`'s tests of a value, and
+// the query builder's clause lists and set operations. (The scalar ops over
+// a Micron's fields, `unify`'s fold test, the array words and the generic
+// `walk` are pure's, and so are their tests: pure/go/scalar_ops_test.go,
+// unify_test.go, array_depth_test.go, walk_test.go; the emit encoders are
+// the format module's, tested in pure/format/go/depth_test.go.) Before the
+// count each recursed as deep as its input went, and a flex container
+// written into itself has no end: one deep enough ran the Go stack out,
+// which ends the process. A walk whose answer is the walk raises the
+// refusal, `evaluation_limit`, counted once, and answers nothing it made
+// from part of the value; a test that answers a yes or a no answers the
+// careful way.
 
 import (
 	"os"
@@ -40,40 +41,6 @@ func selfMap() Value {
 	return m
 }
 
-// selfList is a flex list whose first element is itself.
-func selfList() Value {
-	l := NewFlexList([]Value{NewInteger(1)})
-	fd, _ := core.AsFlexList(l)
-	fd.Elems[0] = l
-	return l
-}
-
-// selfXml is a flex element that holds itself as its last child.
-func selfXml() Value {
-	x := core.NewFlexXml("a", nil, []Value{NewXmlElement("b", nil, nil)})
-	fd, _ := core.AsFlexXml(x)
-	fd.Cren = append(fd.Cren, x)
-	return x
-}
-
-// depthMaps is 1 inside n maps, each holding the next under "k".
-func depthMaps(n int) Value {
-	v := NewInteger(1)
-	for i := 0; i < n; i++ {
-		v = depthMapOf(v)
-	}
-	return v
-}
-
-// xmlAround is child inside n elements.
-func xmlAround(n int, child Value) Value {
-	v := NewXmlElement("e", nil, []Value{child})
-	for i := 1; i < n; i++ {
-		v = NewXmlElement("e", nil, []Value{v})
-	}
-	return v
-}
-
 // refusedWith runs f and reports whether it raised the refusal, counted
 // once.
 func refusedWith(f func() error) bool {
@@ -81,215 +48,7 @@ func refusedWith(f func() error) bool {
 	return refusedOnce(func() { err = f() }) && core.IsValueTooDeep(err)
 }
 
-// ---- emit and write ----
-
-// deepWalk is a walk already n levels down, as an encoder's walk is at a
-// value nested n deep. The encoders whose text grows with the square of the
-// depth — YAML's and pretty XML's indentation, TOML's table paths — are
-// held to the bound on a walk that starts near it, with a value a few
-// levels deep: at full depth their text alone runs to hundreds of
-// megabytes.
-func deepWalk(n int) *valueWalk {
-	w := new(valueWalk)
-	for i := 0; i < n; i++ {
-		w.Enter()
-	}
-	return w
-}
-
-// printDeep is a value every encoder writes as a scalar — a union of two
-// values — whose print reaches levels levels below it: one alternative is
-// 1 inside levels-1 lists.
-func printDeep(levels int) Value {
-	return core.NewDisjunct([]Value{depthList(levels - 1), NewInteger(1)})
-}
-
-// emitKind is the encoder of the emit kind named name.
-func emitKind(t *testing.T, name string) func(Value, map[string]any) (string, error) {
-	t.Helper()
-	for _, k := range EmitKinds() {
-		if k.Name == name {
-			return k.Encode
-		}
-	}
-	t.Fatalf("no emit kind %q", name)
-	return nil
-}
-
-// An encoder whose text is linear in the depth answers for a value at the
-// bound and refuses one a level past it, with none of the text it wrote; a
-// flex container that holds itself is refused, not walked for ever.
-func TestEmitEncodersDepth(t *testing.T) {
-	cases := []struct {
-		name      string
-		kind      string
-		at, past  Value
-		atContain string
-	}{
-		// A container's entries are a level below it, its scalar entries
-		// among them.
-		{"json lists", "json", depthList(core.MaxValueDepth), depthList(core.MaxValueDepth + 1), "[[1]]"},
-		{"json maps", "json", depthMaps(core.MaxValueDepth), depthMaps(core.MaxValueDepth + 1), `{"k":1}`},
-		{"jsonic lists", "jsonic", depthList(core.MaxValueDepth), depthList(core.MaxValueDepth + 1), "[[1]]"},
-		// An element child is a level below its element.
-		{"xml print", "xml", depthXMLElement(core.MaxValueDepth), depthXMLElement(core.MaxValueDepth + 1), "<e/>"},
-		// A row is a level below the table and a cell below its row, and a
-		// cell with no scalar form is written as its print from there.
-		{"csv cell", "csv",
-			NewList([]Value{NewList([]Value{depthList(core.MaxValueDepth - 2)})}),
-			NewList([]Value{NewList([]Value{depthList(core.MaxValueDepth - 1)})}), "[[1]]"},
-		{"tsv record cell", "tsv",
-			NewList([]Value{depthMapOf(depthList(core.MaxValueDepth - 2))}),
-			NewList([]Value{depthMapOf(depthList(core.MaxValueDepth - 1))}), "[[1]]"},
-		// A scalar entry is written as its print, from the entry's level.
-		{"json scalar", "json", depthMapOf(printDeep(core.MaxValueDepth - 1)), depthMapOf(printDeep(core.MaxValueDepth)), "tor 1"},
-		{"yaml scalar", "yaml", depthMapOf(printDeep(core.MaxValueDepth - 1)), depthMapOf(printDeep(core.MaxValueDepth)), "tor 1"},
-		{"yaml top scalar", "yaml", printDeep(core.MaxValueDepth), printDeep(core.MaxValueDepth + 1), "tor 1"},
-		// An element's text that is not a string is a level below it.
-		{"xml pretty text", "xml",
-			NewXmlElement("e", nil, []Value{printDeep(core.MaxValueDepth - 1)}),
-			NewXmlElement("e", nil, []Value{printDeep(core.MaxValueDepth)}), "tor 1</e>"},
-	}
-	pretty := map[string]any{"pretty": true}
-	for _, c := range cases {
-		enc := emitKind(t, c.kind)
-		opts := map[string]any(nil)
-		if c.name == "xml pretty text" {
-			opts = pretty
-		}
-		out, err := enc(c.at, opts)
-		if err != nil || !strings.Contains(out, c.atContain) {
-			t.Errorf("%s at the bound = %.40q…, %v; want the text", c.name, out, err)
-		}
-		if !refusedWith(func() error { out, err = enc(c.past, opts); return err }) || out != "" {
-			t.Errorf("%s one past the bound = %.40q, %v; want the refusal, counted once, and no text", c.name, out, err)
-		}
-	}
-
-	self := []struct {
-		name string
-		kind string
-		v    Value
-	}{
-		{"json", "json", selfMap()},
-		{"jsonic", "jsonic", NewList([]Value{selfList()})},
-		{"csv", "csv", NewList([]Value{selfMap()})},
-		{"xml print", "xml", selfXml()},
-	}
-	for _, c := range self {
-		if !refusedWith(func() error { _, err := emitKind(t, c.kind)(c.v, nil); return err }) {
-			t.Errorf("%s of a flex value that holds itself: want the refusal, counted once", c.name)
-		}
-	}
-}
-
-// The indented encoders count a level for each container entry, nested
-// table and element child, as the linear ones do: on a walk three levels
-// short of the bound, a value three levels deep answers and one four deep
-// is refused, and so is a flex container that holds itself.
-func TestEmitIndentedDepth(t *testing.T) {
-	const near = core.MaxValueDepth - 3
-	var sb strings.Builder
-	entries := func(v Value) []walkEntry { _, e := classifyNode(v); return e }
-	cases := []struct {
-		name     string
-		at, past Value
-		self     func() Value // nil: no flex form
-		run      func(w *valueWalk, v Value)
-	}{
-		{"yaml maps", depthMaps(3), depthMaps(4), selfMap,
-			func(w *valueWalk, v Value) { w.yamlNode(&sb, v, 2, 0, true) }},
-		{"yaml lists", depthList(3), depthList(4), selfList,
-			func(w *valueWalk, v Value) { w.yamlNode(&sb, v, 2, 0, true) }},
-		// A nested table is a level below the one that holds it; a scalar
-		// entry is written in its table.
-		{"toml tables", depthMaps(4), depthMaps(5), selfMap,
-			func(w *valueWalk, v Value) { _ = w.tomlTable(&sb, entries(v), nil) }},
-		{"xml pretty", depthXMLElement(3), depthXMLElement(4), selfXml,
-			func(w *valueWalk, v Value) { w.xmlPretty(&sb, v, 2, 0) }},
-		// An element's text that is not a string is a level below it.
-		{"xml pretty text", xmlAround(3, NewInteger(5)), xmlAround(4, NewInteger(5)), nil,
-			func(w *valueWalk, v Value) { w.xmlPretty(&sb, v, 2, 0) }},
-	}
-	for _, c := range cases {
-		sb.Reset()
-		w := deepWalk(near)
-		c.run(w, c.at)
-		if w.Over() || sb.Len() == 0 {
-			t.Errorf("%s at the bound: over %v, text %.60q", c.name, w.Over(), sb.String())
-		}
-		w = deepWalk(near)
-		if !refusedOnce(func() { c.run(w, c.past) }) || !w.Over() {
-			t.Errorf("%s one past the bound: want the walk over, counted once", c.name)
-		}
-		if c.self == nil {
-			continue
-		}
-		w = deepWalk(near)
-		if !refusedOnce(func() { c.run(w, c.self()) }) || !w.Over() {
-			t.Errorf("%s of a flex value that holds itself: want the walk over, counted once", c.name)
-		}
-	}
-
-	// A TOML array is a level below its table.
-	arr := NewList([]Value{NewInteger(1)})
-	if s, err := deepWalk(core.MaxValueDepth - 1).tomlArray(arr); err != nil || s != "[1]" {
-		t.Errorf("a TOML array at the bound = %q, %v", s, err)
-	}
-	w := deepWalk(core.MaxValueDepth)
-	if !refusedOnce(func() { _, _ = w.tomlArray(arr) }) || !w.Over() {
-		t.Error("a TOML array past the bound: want the walk over, counted once")
-	}
-
-	// From the top, the wrapper raises its walk's refusal: TOML has no
-	// spelling for a union, and its error quotes the value's print — at the
-	// bound that is the error, past it the refusal.
-	toml := emitKind(t, "toml")
-	if _, err := toml(depthMapOf(printDeep(core.MaxValueDepth-1)), nil); err == nil || core.IsValueTooDeep(err) ||
-		!strings.Contains(err.Error(), "cannot represent value") {
-		t.Errorf("toml of a union at the bound: %v; want the encoder's own error", err)
-	}
-	if !refusedWith(func() error { _, err := toml(depthMapOf(printDeep(core.MaxValueDepth)), nil); return err }) {
-		t.Error("toml of a union past the bound: want the refusal, counted once")
-	}
-
-	// Leaves well inside the bound are written.
-	if out, err := toml(depthMapOf(arr), nil); err != nil || !strings.Contains(out, "k = [1]") {
-		t.Errorf("a TOML array = %q, %v", out, err)
-	}
-	pretty := map[string]any{"pretty": true}
-	mixed := NewXmlElement("a", nil, []Value{NewXmlElement("b", nil, nil), NewInteger(5)})
-	if out, err := encodeXML(mixed, pretty); err != nil || !strings.Contains(out, "5") || !strings.Contains(out, "<b/>") {
-		t.Errorf("an element with an element and an integer child = %q, %v", out, err)
-	}
-	if out, err := encodeXML(xmlAround(3, NewInteger(5)), pretty); err != nil || !strings.Contains(out, ">5<") {
-		t.Errorf("an element's integer text = %q, %v", out, err)
-	}
-}
-
-// ini writes a scalar or one level of sections, so what nests is a
-// scalar's print, a level below its key.
-func TestEmitINIDepth(t *testing.T) {
-	cases := []struct {
-		name     string
-		wrap     func(Value) Value
-		at, past int
-		prefix   string
-	}{
-		{"a key", depthMapOf, core.MaxValueDepth - 1, core.MaxValueDepth, "k="},
-		// A section's keys are a level below it.
-		{"a section's key", func(v Value) Value { return depthMapOf(depthMapOf(v)) },
-			core.MaxValueDepth - 2, core.MaxValueDepth - 1, "[k]\nk="},
-	}
-	for _, c := range cases {
-		if out, err := encodeINI(c.wrap(printDeep(c.at)), nil); err != nil || !strings.HasPrefix(out, c.prefix) {
-			t.Errorf("ini of %s at the bound = %.40q, %v", c.name, out, err)
-		}
-		if !refusedWith(func() error { _, err := encodeINI(c.wrap(printDeep(c.past)), nil); return err }) {
-			t.Errorf("ini of %s past the bound: want the refusal, counted once", c.name)
-		}
-	}
-}
+// ---- write ----
 
 // `write` of any value writes its jsonic text: a value nested past the
 // bound is refused, and no file is written.

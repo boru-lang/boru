@@ -79,14 +79,6 @@ var (
 	wordErr             = pure.WordErr
 )
 
-// The list, quote and walk words are pure's sets (pure.InstallList,
-// pure.InstallQuote, pure.InstallWalk). The encoders emit and write run on
-// walk's view of a value: the children it visits (pure.ChildrenOf), each a
-// key and a value (pure.WalkEntry).
-var childrenOf = pure.ChildrenOf
-
-type walkEntry = pure.WalkEntry
-
 // The conversions between a value and Go data are pure's (pure/go/godata.go):
 // a value to Go data (pure.ValueToAnyStrict, pure.ValueToAnyOn), decoded
 // data to a value (pure.AnyToValue, pure.AnyToValueStrict,
