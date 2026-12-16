@@ -913,6 +913,62 @@ all seven modules, 3.6–4.0 ms, 0.14 ms below. The tier stays inside
 §3.8's 8 ms. A module's words installed flat into a registry (§3.5) are
 still to come.
 
+Done for `pure`, slice 16. `boru:string-util` and `boru:fmt` are
+pure's, with the source formatter (`pure/go/formatter`, from
+`lang/go/formatter`) that `boru:fmt`, `boru fmt`, the language server
+and the web playground share; it needs the parser's token stream and
+nothing else. `boru:fmt` moved whole (`modules.Fmt`). `boru:string-util`
+moved without what pure may not hold: its Unicode normalisation reaches
+`golang.org/x/text`, which is no kernel dependency (ruling 10). A host
+gives the module a normaliser — `modules.StringUtilWith(norm)`, where
+`norm` puts text in the form a program names — and `lang` gives it
+`native.NormalizeUnicode`, over `x/text`, so the default registry is
+unchanged: `normalize` and every `norm` option answer as before, and
+`describe` shows the same pages. Built without one
+(`modules.StringUtil()`, which `All` holds), the module has no
+`normalize` word, and a `norm` option that asks for normalisation is
+refused with `string_option_error` and a hint that names the host, where
+`{norm:false}` runs; `normalize` itself goes to `pure/format` with
+`x/text` (§3.6). The last of the five words that reached
+`voxgig/struct`, `pad`, is rewritten on values: a value that is not a
+string pads as boru spells it — the text `concat` joins it by — where
+the round trip padded its JSON. So a list pads as `[1 2]`, not `[1,2]`;
+a map keeps its order and quotes its strings (`{a:'x' b:1}`, not
+`{a:x,b:1}`); an Integer past 2^53 keeps every digit; a type literal
+pads as its name, not as the empty text; `none` in a list is `none`, not
+`null`; and markup is not escaped (`['<a>']`, not `[\u003ca\u003e]`).
+A negative width is refused for a value as it was for a string, where
+the round trip padded on the left; a width past the cap on one string is
+refused before anything is built, where `pad 1000000000 42` did not end;
+and a list that holds itself is refused. `lang/spec/string.tsv` pins
+each. The formatter built one thing at init, the 64 KiB run of spaces
+every pad slices, and under the modules package it would have been built
+in every host that imports the package for any module; it is built on
+the first pad now, and a test holds the package to calling no function
+at init. What it still builds there, two small maps, the linker drops
+from a binary that never reads them; a host that offers `boru:fmt`
+builds them at start, 840 bytes in six allocations. pure's spec test
+runs `string.tsv`, `module-string.tsv` and `module-fmt.tsv` too, and
+passes over a row that asks for normalisation as the host's: 3,288 rows
+on pure alone, against 3,081. pure's own coverage is 100% (11,756
+statements; 37 allowlisted). The tier-2 program offers what it did and
+is the size it was, stripped (8,642,216 bytes); unstripped it is
+2,653,188 bytes larger than tier 1, which leaves 492,540 bytes of §3.8's
+3 MB. `boru:string-util` costs a host that offers it 217,703 bytes and
+`boru:fmt` 296,450 (159,776 and 213,024 stripped); all nine modules
+1,252,085 (938,496 stripped). So a tier-2 host that offers all nine is
+3,724,196 bytes larger than tier 1, 578,468 past §3.8's 3 MB, and
+2,713,200 stripped, inside it; whether the bound holds such a host is
+still open. The tier-2 program starts in 3.8–4.7 ms, the median of 16
+rounds in each of eight runs, as main's does in the same runs (3.6–4.3
+ms; tier 1 3.3–3.7 ms; an empty Go program 1.1–1.4 ms). Paired rounds
+put it 0.00–0.20 ms above main's, where a byte-identical copy of main's
+binary measures −0.01 to +0.13 ms from it, so the difference is inside
+what the measure can tell apart. It runs the same package
+initialisations as main's, and the formatter's, which does nothing. With
+all nine modules, it starts in 3.7–4.1 ms. The tier stays inside §3.8's
+8 ms.
+
 Three things stand in the way, all inside `lang/go/native`:
 
 - **It is one package** — 115 of its 125 files depend on its alias
@@ -1537,7 +1593,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | | Change | Done when |
 |---|---|---|
 | `basic-sets` | `basic` as sets; content types in their own package (done: four sets of words, and the content types the package `basic/go/content` with a set of their own; `test/go/tiergate` holds tiers 0 and 1 static) | a tier-1 binary is static with cgo on |
-| `pure` | `pure/go`, cut by slices behind `native` aliases; the five list words on values. The first slice carries the purity gate, the ADR-013 amendment and the purity ADR (ruling 12). In slices: the Boolean and comparison sets, with the gate, the tier-2 program, ADR-017 and the amendment (done); the arithmetic words, their scalar defaults and the Bytes type (done); the Bytes words and the binary frames (done); `raise` with the Error fields, `sort`, `unify` and the function-value words (done); `make` and the structural `unpack`, with the helpers they needed moved into the kernel (done); the type words, `behave` and the Ideals' constructors (done); `inspect` and `canon`, with the return-type inference `describe` shares (done); the flex and XML words, with the write rules of a typed or weak container that the storage words share (done); the storage and accessor words, with what they read over a module namespace (done); the array and map words, with the loop drivers and the array module's table (done); the list, quote and walk words, with four of the five words that reached `voxgig/struct` rewritten on values (done); the macro words, the first set a host opts in to, with the state they keep between calls moved into the kernel (done); the documentation library `help`, with the example results `describe` computes held per registry (done); the module mechanism, with what reaches outside the run — the registry a module body runs on, the loader of the modules a file holds — the host's to give (done) | §3.8 |
+| `pure` | `pure/go`, cut by slices behind `native` aliases; the five list words on values. The first slice carries the purity gate, the ADR-013 amendment and the purity ADR (ruling 12). In slices: the Boolean and comparison sets, with the gate, the tier-2 program, ADR-017 and the amendment (done); the arithmetic words, their scalar defaults and the Bytes type (done); the Bytes words and the binary frames (done); `raise` with the Error fields, `sort`, `unify` and the function-value words (done); `make` and the structural `unpack`, with the helpers they needed moved into the kernel (done); the type words, `behave` and the Ideals' constructors (done); `inspect` and `canon`, with the return-type inference `describe` shares (done); the flex and XML words, with the write rules of a typed or weak container that the storage words share (done); the storage and accessor words, with what they read over a module namespace (done); the array and map words, with the loop drivers and the array module's table (done); the list, quote and walk words, with four of the five words that reached `voxgig/struct` rewritten on values (done); the macro words, the first set a host opts in to, with the state they keep between calls moved into the kernel (done); the documentation library `help`, with the example results `describe` computes held per registry (done); the module mechanism, with what reaches outside the run — the registry a module body runs on, the loader of the modules a file holds — the host's to give (done); the native-module kit, with seven of the utility modules, each linked only when a host offers it (done); `boru:string-util` and `boru:fmt`, with the source formatter and the last of the five words on values, `pad`, the Unicode normaliser the host's to give (done) | §3.8 |
 | `pure-format`, `pure-query`, `pure-struct` | The three effect-free families as modules | each passes the gate; `lang.New()` unchanged |
 | `praxis` | `praxis/go`, cut by slices; the capability implementations and `policy` move with it | `lang.New()` unchanged by the signature comparison and the corpus |
 | `praxis-sqlite`, `praxis-sdk` | The two heavy families as modules; the SQLite store opened on first use | a host without them links neither; `lang.New()` unchanged |

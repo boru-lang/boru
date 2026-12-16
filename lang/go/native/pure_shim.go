@@ -22,10 +22,6 @@ func NewBytesValue(b []byte) Value { return pure.NewBytes(b) }
 // ok=false when v is not a concrete Bytes. Exported for boru:net.
 func AsBytesValue(v Value) ([]byte, bool) { return pure.AsBytes(v) }
 
-// maxStringResultBytes caps the size of a string repeat or pad builds, as
-// it caps the arithmetic words' (pure.MaxStringResultBytes).
-const maxStringResultBytes = pure.MaxStringResultBytes
-
 // What stays here of the type words: help on a surface renders each
 // required operation's shape as the type set's surface_unsatisfied listing
 // does (pure.RenderSpec); and boru:struct-util's nodify is the projection

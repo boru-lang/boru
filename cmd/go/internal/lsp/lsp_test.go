@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/boru-lang/boru/lang/go/formatter"
+	"github.com/boru-lang/boru/pure/go/formatter"
 )
 
 // client drives the LSP server in tests via in-memory pipes. A

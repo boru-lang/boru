@@ -9,7 +9,6 @@ require (
 	github.com/boru-lang/boru/core/go v0.0.0
 	github.com/boru-lang/boru/parser/go v0.0.0
 	github.com/boru-lang/boru/pure/go v0.0.0
-	github.com/cockroachdb/apd/v3 v3.2.3
 	github.com/creack/pty v1.1.24
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/itchyny/gojq v0.12.20
@@ -41,6 +40,7 @@ require (
 )
 
 require (
+	github.com/cockroachdb/apd/v3 v3.2.3 // indirect
 	github.com/dustin/go-humanize v1.0.1 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/itchyny/timefmt-go v0.1.9 // indirect

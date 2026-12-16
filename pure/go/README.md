@@ -17,10 +17,13 @@ the documentation the words carry: each word's entry, the categories,
 the module catalog and the renderers behind the language's `describe`;
 its package
 [modules](https://pkg.go.dev/github.com/boru-lang/boru/pure/go/modules)
-holds seven of the language's utility modules — `boru:array-util`,
-`boru:bin-util`, `boru:fn-util`, `boru:logic-util`, `boru:math-util`,
-`boru:matrix-util` and `boru:type-util` — which a host offers to a
-program's `import`.
+holds nine of the language's modules — `boru:array-util`,
+`boru:bin-util`, `boru:fmt`, `boru:fn-util`, `boru:logic-util`,
+`boru:math-util`, `boru:matrix-util`, `boru:string-util` and
+`boru:type-util` — which a host offers to a program's `import`; and its
+package
+[formatter](https://pkg.go.dev/github.com/boru-lang/boru/pure/go/formatter)
+is the source formatter behind `boru fmt` and `boru:fmt`.
 
 ```
 go get github.com/boru-lang/boru/pure/go
@@ -202,7 +205,7 @@ them.
   with its documentation and examples. `NativeResolver` makes the
   resolver a host installs to offer some: as `r.Modules.Resolver`,
   `pure.NativeResolver(modules.MathUtil(), modules.LogicUtil())`
-  offers two of the package `modules`' seven, and
+  offers two of the package `modules`' nine, and
   `pure.NativeResolver(modules.All()...)` every one. Then
   `import "boru:math-util"  MathUtil.sqrt 16.0` is `4.0`, and a module
   the resolver does not hold is refused
@@ -261,13 +264,15 @@ flex and XML words eighth, the storage and accessor words ninth, the
 array and map words tenth, the list, quote and walk words eleventh, and
 the macro words, which a host opts in to, twelfth, the
 documentation library `help` thirteenth, the module mechanism
-fourteenth, and the native-module kit with seven of the utility
-modules (package `modules`) fifteenth. The language's other
-computation words — the string words, `boru:string-util` and
-`boru:fmt` — are in
-[lang](https://pkg.go.dev/github.com/boru-lang/boru/lang/go) until
-their slices move them here; the words `help` and `describe`, which
-print, are lang's. The module is at major version zero, and a
+fourteenth, the native-module kit with seven of the utility modules
+(package `modules`) fifteenth, and `boru:string-util` and `boru:fmt`,
+with the source formatter (package `formatter`), sixteenth. Unicode
+normalisation needs `golang.org/x/text`, which this module does not
+import: here `boru:string-util` has no `normalize` word and refuses a
+`norm` option that asks for it, and a host that has a normaliser gives
+it one (`modules.StringUtilWith`), as
+[lang](https://pkg.go.dev/github.com/boru-lang/boru/lang/go) does. The
+words `help` and `describe`, which print, are lang's. The module is at major version zero, and a
 release may change its API. It needs Go 1.27 or newer.
 
 MIT licensed; see [LICENSE](https://github.com/boru-lang/boru/blob/main/LICENSE).

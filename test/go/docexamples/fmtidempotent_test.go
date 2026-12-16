@@ -31,7 +31,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/boru-lang/boru/lang/go/formatter"
+	"github.com/boru-lang/boru/pure/go/formatter"
 )
 
 // fmtNonIdempotent are the tracked .boru files for which pass 2 differs

@@ -205,3 +205,7 @@ func w4MismatchSweep(t *testing.T, r *core.Registry, natives []core.NativeFunc, 
 		}
 	}
 }
+
+// addrOf is a pointer to a copy of v, for a method with a pointer receiver
+// on a value a call answers.
+func addrOf[T any](v T) *T { return &v }

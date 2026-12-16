@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/boru-lang/boru/lang/go/formatter"
+	"github.com/boru-lang/boru/pure/go/formatter"
 )
 
 // TestDocFencedBlocksFmtClean enforces that every ```boru fenced code block

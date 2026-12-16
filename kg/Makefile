@@ -37,7 +37,7 @@ check:
 # `boru fmt` corrupted template interpolations (`hi ${name}` re-parsed the
 # `${expr}` hole as a map literal) and because formatting these sources took
 # ~10 minutes. Both are fixed: the formatter scans backtick literals
-# verbatim (lang/go/formatter/format.go scanBacktick / scanInterpHole), and
+# verbatim (pure/go/formatter/format.go scanBacktick / scanInterpHole), and
 # emitNode is memoised, which took kg/validate.boru from 53s to 40ms — the
 # whole kg tree now formats in well under a second.
 fmt:

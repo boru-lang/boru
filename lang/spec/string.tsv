@@ -44,6 +44,17 @@ import "boru:string-util" StringUtil.lower 'HI'	'hi'	lowercase shortcut
 # §7  repeat / pad / escape — repeat is subject-last: `repeat count input`
 import "boru:string-util" StringUtil.repeat 3 'ab'	'ababab'	repeat n times
 import "boru:string-util" StringUtil.pad 5 'x'	'x    '	pad string to a width (right-padded)
+import "boru:string-util" StringUtil.pad 10 [1 2]	'[1 2]     '	a value that is not a string pads as boru spells it: a list in boru's spelling
+import "boru:string-util" StringUtil.pad 14 {a:'x' b:1}	"{a:'x' b:1}   "	…a map with its strings quoted
+import "boru:string-util" StringUtil.pad 6 {b:1 a:2}	'{b:1 a:2}'	…and its keys in the order they were written (wider than the width, so it is not padded)
+import "boru:string-util" StringUtil.pad 4 9007199254740993	'9007199254740993'	…an Integer past 2^53 with every digit
+import "boru:string-util" StringUtil.pad 9 Integer	'Integer  '	…a type literal by its name
+import "boru:string-util" StringUtil.pad 6 [1 'a b' none]	"[1 'a b' none]"	…none inside a list as none
+import "boru:string-util" StringUtil.pad 8 none	'        '	…and none itself as the empty text, as concat joins it
+import "boru:string-util" StringUtil.pad -6 42	ERROR:target length must be non-negative	a negative width is refused for a value…
+import "boru:string-util" StringUtil.pad -6 'x'	ERROR:target length must be non-negative	…as for a string
+import "boru:string-util" StringUtil.pad 1000000000 42	ERROR:exceeds	a width past the cap on one string is refused before anything is built
+import "boru:string-util" def l (flex []) push l l drop StringUtil.pad 4 l	ERROR:evaluation_limit	a list that holds itself has no text to pad, and is refused
 import "boru:string-util" StringUtil.escape 'a<b'	'a\\<b'	escape special characters (canon renders the literal backslash escaped, so the output re-parses to the same 4-char string)
 #
 # §8  match — literal substring search; subject (input) LAST: `match pattern input`

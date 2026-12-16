@@ -202,7 +202,7 @@ func TestFlattenIsCoreIndexofIsString(t *testing.T) {
 	}
 	r.SetParseFunc(parser.Parse)
 	// indexof moved to boru:string-util (string-only now); seed it bare.
-	for _, n := range native.StringModuleNatives {
+	for _, n := range puremods.StringModuleNatives(native.NormalizeUnicode) {
 		r.RegisterNativeFunc(n)
 	}
 	assertArrayResult(t, r, `flatten -1 [1,[2,[3,[4]]]]`, "[1 2 3 4]") // deep flatten

@@ -4,16 +4,14 @@ import (
 	"testing"
 
 	core "github.com/boru-lang/boru/core/go"
-	"github.com/boru-lang/boru/lang/go/native"
 	parser "github.com/boru-lang/boru/parser/go"
 )
 
 // fmtFormatHandler returns the raw Go handler behind the boru:fmt "format"
-// native so a test can drive both arms directly — the same seam the rand
-// module uses (rand_seam7_test.go).
-func fmtFormatHandler(t *testing.T) native.Handler {
+// native so a test can drive both arms directly.
+func fmtFormatHandler(t *testing.T) core.Handler {
 	t.Helper()
-	for _, nf := range FmtNatives {
+	for _, nf := range fmtNatives() {
 		if nf.Name == "format" {
 			gi, ok := nf.Signatures[0].Impl.(*core.GoImpl)
 			if !ok {
@@ -34,7 +32,7 @@ func TestFmtFormatHandler(t *testing.T) {
 	h := fmtFormatHandler(t)
 
 	// Positive: messy source collapses to canonical layout.
-	out, err := h([]native.Value{native.NewString("{ a:1   b:2 }")}, nil, nil, nil)
+	out, err := h([]core.Value{core.NewString("{ a:1   b:2 }")}, nil, nil, nil)
 	if err != nil {
 		t.Fatalf("format: unexpected error: %v", err)
 	}
@@ -50,27 +48,22 @@ func TestFmtFormatHandler(t *testing.T) {
 	}
 
 	// Negative: a non-concrete source (bare String type literal) errors.
-	if _, err := h([]native.Value{native.NewTypeLiteral(native.TString)}, nil, nil, nil); err == nil {
+	if _, err := h([]core.Value{core.NewTypeLiteral(core.TString)}, nil, nil, nil); err == nil {
 		t.Error("format: non-concrete source should error, got nil")
 	}
 }
 
 // TestFmtModuleDispatch proves the runtime API end to end: `import "boru:fmt"`
 // followed by `Fmt.format <src>` returns the formatted string through the
-// engine, exercising BuildFmtModule and the delegating-wrapper dispatch.
+// engine, exercising buildFmt and the delegating-wrapper dispatch.
 func TestFmtModuleDispatch(t *testing.T) {
-	reg, err := native.DefaultRegistry()
-	if err != nil {
-		t.Fatalf("DefaultRegistry: %v", err)
-	}
-	reg.SetParseFunc(parser.Parse)
-	InstallResolver(reg)
+	reg := testRegistry(t)
 
 	values, perr := parser.Parse(`import "boru:fmt"` + "\n" + `Fmt.format "[ a  b  c ]"`)
 	if perr != nil {
 		t.Fatalf("parse: %v", perr)
 	}
-	stack, rerr := native.NewTop(reg).Run(values)
+	stack, rerr := core.NewTop(reg).Run(values)
 	if rerr != nil {
 		t.Fatalf("run: %v", rerr)
 	}

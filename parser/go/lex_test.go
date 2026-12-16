@@ -6,7 +6,7 @@ import (
 )
 
 // LexTokens is the formatter-facing seam: the ONLY trivia-preserving view of
-// the boru lexer. Its consumer (lang/go/formatter) lives in another module, so
+// the boru lexer. Its consumer (pure/go/formatter) lives in another module, so
 // before the parser was cut out this function was covered incidentally from
 // there and had no test of its own. Under the standalone gate that is exactly
 // the coverage a module cannot claim — these tests pin it here, where the code

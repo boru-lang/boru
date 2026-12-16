@@ -17,7 +17,6 @@ import (
 	"testing"
 
 	core "github.com/boru-lang/boru/core/go"
-	"github.com/boru-lang/boru/lang/go/formatter"
 	"github.com/boru-lang/boru/lang/go/native"
 )
 
@@ -151,94 +150,13 @@ func TestTuiFocusableDepth(t *testing.T) {
 	depthRefused(t, `import "boru:tui" def w (flex {}) w set 'child' w drop Tui.focusable w`)
 }
 
-// depthDocChain is the doc leaf inside levels group docs, each the body of
-// the one above it.
-func depthDocChain(levels int, leaf native.Value) native.Value {
-	v := leaf
-	for i := 0; i < levels; i++ {
-		m := native.NewOrderedMap()
-		m.Set("fmt", native.NewString("group"))
-		m.Set("body", v)
-		v = native.NewMap(m)
-	}
-	return v
-}
-
-// Fmt.render reads a doc a body or a part at a time: a doc that ends at the
-// bound renders; one a level deeper, a concat whose parts list is past it,
-// a body that is a list that holds itself, and a doc that holds itself are
-// refused.
-func TestFmtRenderDepth(t *testing.T) {
-	render := func(doc native.Value) ([]native.Value, error) {
-		return renderDocHandler([]native.Value{native.NewInteger(80), doc}, nil, nil, nil)
-	}
-	out, err := render(depthDocChain(core.MaxValueDepth, native.NewString("x")))
-	if err != nil || len(out) != 1 || out[0].String() != "'x'" {
-		t.Fatalf("a doc that ends at the bound: %v, %v", out, err)
-	}
-	concat := native.NewOrderedMap()
-	concat.Set("fmt", native.NewString("concat"))
-	concat.Set("parts", native.NewList([]native.Value{native.NewString("x")}))
-	selfDoc := native.NewOrderedMap()
-	selfDoc.Set("fmt", native.NewString("group"))
-	self := native.NewFlexMap(selfDoc)
-	selfDoc.Set("body", self)
-	for name, doc := range map[string]native.Value{
-		"a doc a level past the bound":            depthDocChain(core.MaxValueDepth+1, native.NewString("x")),
-		"a concat whose parts are past it":        depthDocChain(core.MaxValueDepth, native.NewMap(concat)),
-		"a body that is a list that holds itself": depthDocChain(1, depthSelfList()),
-		"a doc that holds itself":                 self,
-	} {
-		before := core.ValueDepthRefusals()
-		_, err := render(doc)
-		refusedOnce(t, name, err, before)
-	}
-	// A body that is no doc is an error that names it.
-	if _, err := render(depthDocChain(1, native.NewInteger(5))); err == nil || !strings.Contains(err.Error(), "got 5") {
-		t.Fatalf("a body that is no doc: %v", err)
-	}
-}
-
-// depthNodeChain is a chain of n format-tree nodes, each the one child of
-// the one above it.
-func depthNodeChain(n int) *formatter.Node {
-	node := &formatter.Node{Text: "leaf"}
-	for i := 1; i < n; i++ {
-		node = &formatter.Node{Children: []*formatter.Node{node}}
-	}
-	return node
-}
-
-// Fmt.tree builds its value a node at a time, and a node's children list is
-// a level below its map: a chain of 5000 nodes ends, with the last node's
-// children list, 9999 levels down and is built; 5001 would end past the
-// bound and is refused, at the children list of the last node or, from a
-// walk a level down already, at its map. Source nested that deep is
-// refused by the word.
-func TestFmtTreeDepth(t *testing.T) {
-	var w core.ValueWalk
-	if v := nodeToValue(&w, depthNodeChain(5000)); w.Over() || !native.IsConcrete(&v) {
-		t.Fatal("a chain of 5000 nodes is built")
-	}
-	for _, levels := range []int{0, 1} {
-		var w core.ValueWalk
-		for i := 0; i < levels; i++ {
-			w.Enter()
-		}
-		before := core.ValueDepthRefusals()
-		nodeToValue(&w, depthNodeChain(5001))
-		if !w.Over() || core.ValueDepthRefusals()-before != 1 {
-			t.Fatalf("a chain of 5001 nodes from %d levels down: over %v", levels, w.Over())
-		}
-	}
-	src := native.NewString(strings.Repeat("[", 6000) + strings.Repeat("]", 6000))
-	before := core.ValueDepthRefusals()
-	_, err := fmtTreeHandler([]native.Value{src}, nil, nil, nil)
-	refusedOnce(t, "Fmt.tree of source nested 6000 deep", err, before)
-	out, err := fmtTreeHandler([]native.Value{native.NewString("[[1]]")}, nil, nil, nil)
-	if err != nil || len(out) != 1 {
-		t.Fatalf("Fmt.tree of shallow source: %v, %v", out, err)
-	}
+// Fmt.render refuses a doc that holds itself, and Fmt.tree source nested
+// past the bound, through the whole language. The walks themselves are
+// tested where the module lives (pure/go/modules, TestFmtRenderDepth and
+// TestFmtTreeDepth).
+func TestFmtDepth(t *testing.T) {
+	depthRefused(t, `import "boru:fmt" def d (flex {fmt:'group'}) d set 'body' d drop Fmt.render 80 d`)
+	depthRefused(t, `import "boru:fmt" Fmt.tree "`+strings.Repeat("[", 6000)+strings.Repeat("]", 6000)+`"`)
 }
 
 // The query subjects of jp and jq are converted a member at a time: a

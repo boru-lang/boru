@@ -1,6 +1,9 @@
 package formatter
 
-import "strings"
+import (
+	"strings"
+	"sync"
+)
 
 // Rules is the declarative layout rule table the formatter interprets — the
 // stylesheet of the XSLT-style split the design settled on
@@ -210,15 +213,29 @@ const (
 // allocation. The boru boundary additionally range-validates width/indent.
 const maxPad = 1 << 16
 
-// blanks is the longest padding run; every pad is a prefix of it.
-var blanks = strings.Repeat(" ", maxPad)
+// blanksRun holds the longest padding run, built on the first pad.
+//
+//puritygate:cache the run is maxPad spaces whenever it is built
+var blanksRun struct {
+	once sync.Once
+	run  string
+}
+
+// blanks is the longest padding run; every pad is a prefix of it. It is
+// built on the first pad, not at init: a host that imports the package and
+// never formats — one that offers other modules of pure/go/modules —
+// builds nothing for it.
+func blanks() string {
+	blanksRun.once.Do(func() { blanksRun.run = strings.Repeat(" ", maxPad) })
+	return blanksRun.run
+}
 
 // pad returns n spaces, clamping a negative n to zero and an absurd n to
 // maxPad, so no rule table — hostile, zero-value, or buggy — can panic
 // the processor or force an unbounded allocation. It slices one shared run
 // of spaces (blanks), so a pad costs no allocation of its own.
 func pad(n int) string {
-	return blanks[:padLen(n)]
+	return blanks()[:padLen(n)]
 }
 
 // padLen is the length of pad(n).

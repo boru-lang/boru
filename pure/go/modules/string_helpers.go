@@ -1,29 +1,30 @@
-package native
+package modules
 
 import (
-	"path/filepath"
+	"path"
 	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
-	"golang.org/x/text/unicode/norm"
+	core "github.com/boru-lang/boru/core/go"
 )
 
 // strOpts holds common option fields parsed from a boru options map.
 type strOpts struct {
-	normForm string // "", "NFC", "NFD", "NFKC", "NFKD"
-	cs       string // "sensitive" or "insensitive"
-	mode     string // "literal" or "shell"
-	side     string // "left", "right", "both"
-	sep      string // separator
-	hasSep   bool   // whether sep was explicitly set
-	fill     string // fill character for pad
-	style    string // case style
-	tgt      string // escape target
-	quote    string // escape quote style
-	scope    string // "first" or "all"
-	from     int64  // start index
+	norm     Normalizer // the module's normaliser; nil when it has none
+	normForm string     // "", "NFC", "NFD", "NFKC", "NFKD"
+	cs       string     // "sensitive" or "insensitive"
+	mode     string     // "literal" or "shell"
+	side     string     // "left", "right", "both"
+	sep      string     // separator
+	hasSep   bool       // whether sep was explicitly set
+	fill     string     // fill character for pad
+	style    string     // case style
+	tgt      string     // escape target
+	quote    string     // escape quote style
+	scope    string     // "first" or "all"
+	from     int64      // start index
 	hasFrom  bool
 	count    int64 // max replacements
 	hasCount bool
@@ -49,7 +50,7 @@ type strOpts struct {
 	form string
 }
 
-// strOptKeys lists the option keys each string word honours.
+// strOptKeys returns the option keys each string word honours.
 //
 // One parser serves twelve words, each reading only its own subset, and it
 // was written as a flat sequence of probes with no else — so any key
@@ -61,55 +62,60 @@ type strOpts struct {
 // Keys are per WORD, not global, because the union is not a contract: only
 // `replace` honours `count`, only `pad` honours `trunc`. Accepting the
 // union would still silently ignore `{trunc:true}` on `replace`.
-var strOptKeys = map[string]map[string]bool{
-	"concat":     keySet("sep", "skipEmpty", "skipNullish"),
-	"split":      keySet("cs", "keepEmpty", "lim", "mode", "norm", "trimParts"),
-	"trim":       keySet("cs", "fill", "chars", "norm", "side"),
-	"contains":   keySet("anchored", "cs", "mode", "norm", "wholeWord"),
-	"indexof":    keySet("cs", "from", "mode", "norm", "occ"),
-	"replace":    keySet("count", "cs", "from", "mode", "norm", "scope"),
-	"changecase": keySet("norm", "style"),
-	"normalize":  keySet("collapseWs", "eol", "form", "trim"),
-	"repeat":     keySet("sep"),
-	"pad":        keySet("fill", "chars", "side", "trunc"),
-	"match":      keySet("cs", "mode", "norm", "scope"),
-	"escape":     keySet("quote", "tgt"),
+func strOptKeys() map[string]map[string]bool {
+	return map[string]map[string]bool{
+		"concat":     keySet("sep", "skipEmpty", "skipNullish"),
+		"split":      keySet("cs", "keepEmpty", "lim", "mode", "norm", "trimParts"),
+		"trim":       keySet("cs", "fill", "chars", "norm", "side"),
+		"contains":   keySet("anchored", "cs", "mode", "norm", "wholeWord"),
+		"indexof":    keySet("cs", "from", "mode", "norm", "occ"),
+		"replace":    keySet("count", "cs", "from", "mode", "norm", "scope"),
+		"changecase": keySet("norm", "style"),
+		"normalize":  keySet("collapseWs", "eol", "form", "trim"),
+		"repeat":     keySet("sep"),
+		"pad":        keySet("fill", "chars", "side", "trunc"),
+		"match":      keySet("cs", "mode", "norm", "scope"),
+		"escape":     keySet("quote", "tgt"),
+	}
 }
 
-// strOptEnums lists the legal values for the enumerated option keys. An
+// strOptEnums returns the legal values for the enumerated option keys. An
 // out-of-domain value was as silent as an unknown key: `scope:"bogus"`
 // simply was not "all", so it behaved as "first".
-var strOptEnums = map[string][]string{
-	"cs":    {"sensitive", "insensitive"},
-	"mode":  {"literal", "shell"},
-	"side":  {"left", "right", "both"},
-	"scope": {"first", "all"},
-	"occ":   {"first", "last"},
-	"eol":   {"preserve", "lf", "crlf"},
-	// The five below were MISSING, and the silence they left is exactly the
-	// one this table was introduced to end (NUR127). Each is consumed by a
-	// switch with a quiet default, so an out-of-domain value did not fail —
-	// it picked an arm the caller did not ask for:
-	//   changecase {style:'typo'} -> 'hello'  (the `default: // "lower"` arm)
-	//   escape     {tgt:'typo'}   -> 'a\ b'   (the `default: // "sh"` arm)
-	//   escape     {quote:'typo'} -> unquoted (the switch has no default)
-	//   normalize  {form:'typo'}  -> unchanged (applyNorm's `default: return s`)
-	//   split      {norm:'typo'}  -> unnormalised (same applyNorm default)
-	// `quote` carries "none" because the corpus spells the no-quoting request
-	// that way (corpus-modules.tsv:121), so it is a member of the domain and
-	// not merely the absence of one.
-	"style": {"lower", "upper", "capitalize", "title", "sentence", "fold"},
-	"tgt":   {"sh", "bash", "sed", "awk", "grep"},
-	"quote": {"none", "single", "double"},
-	"form":  {"NFC", "NFD", "NFKC", "NFKD"},
-	"norm":  {"NFC", "NFD", "NFKC", "NFKD"},
+func strOptEnums() map[string][]string {
+	return map[string][]string{
+		"cs":    {"sensitive", "insensitive"},
+		"mode":  {"literal", "shell"},
+		"side":  {"left", "right", "both"},
+		"scope": {"first", "all"},
+		"occ":   {"first", "last"},
+		"eol":   {"preserve", "lf", "crlf"},
+		// The five below were MISSING, and the silence they left is exactly the
+		// one this table was introduced to end (NUR127). Each is consumed by a
+		// switch with a quiet default, so an out-of-domain value did not fail —
+		// it picked an arm the caller did not ask for:
+		//   changecase {style:'typo'} -> 'hello'  (the `default: // "lower"` arm)
+		//   escape     {tgt:'typo'}   -> 'a\ b'   (the `default: // "sh"` arm)
+		//   escape     {quote:'typo'} -> unquoted (the switch has no default)
+		//   normalize  {form:'typo'}  -> unchanged (applyNorm's `default: return s`)
+		//   split      {norm:'typo'}  -> unnormalised (same applyNorm default)
+		// `quote` carries "none" because the corpus spells the no-quoting request
+		// that way (corpus-modules.tsv:121), so it is a member of the domain and
+		// not merely the absence of one.
+		"style": {"lower", "upper", "capitalize", "title", "sentence", "fold"},
+		"tgt":   {"sh", "bash", "sed", "awk", "grep"},
+		"quote": {"none", "single", "double"},
+		"form":  {"NFC", "NFD", "NFKC", "NFKD"},
+		"norm":  {"NFC", "NFD", "NFKC", "NFKD"},
+	}
 }
 
-// strOptEnumsFold names the enumerated keys whose value is upper-cased before
-// it is used, so their domain is checked case-INSENSITIVELY: `form:'nfc'` and
-// `form:'NFC'` are the same request and both must pass. Checking these
-// case-sensitively would reject a spelling that has always worked.
-var strOptEnumsFold = map[string]bool{"form": true, "norm": true}
+// foldsCase reports whether key is an enumerated key whose value is
+// upper-cased before it is used, so its domain is checked
+// case-INSENSITIVELY: `form:'nfc'` and `form:'NFC'` are the same request and
+// both must pass. Checking these case-sensitively would reject a spelling
+// that has always worked.
+func foldsCase(key string) bool { return key == "form" || key == "norm" }
 
 func keySet(names ...string) map[string]bool {
 	s := make(map[string]bool, len(names))
@@ -119,40 +125,46 @@ func keySet(names ...string) map[string]bool {
 	return s
 }
 
-// validateStrOpts rejects keys the word does not honour and values outside
-// an enumerated key's domain. Returns nil when v is not a concrete map
-// (the no-options call); an unknown WORD is a programming error in the
-// caller, not user input, so it is reported as such.
-func validateStrOpts(r *Registry, v Value, word string) error {
-	if !v.Parent().Equal(TMap) || !IsConcrete(&v) {
+// validate rejects keys the word does not honour, values outside an
+// enumerated key's domain, and a `norm` that asks for normalisation from a
+// build with no normaliser. Returns nil when v is not a concrete map (the
+// no-options call); an unknown WORD is a programming error in the caller,
+// not user input, so it is reported as such.
+func (w *stringWords) validate(r *core.Registry, v core.Value, word string) error {
+	if !v.Parent().Equal(core.TMap) || !core.IsConcrete(&v) {
 		return nil
 	}
-	allowed, ok := strOptKeys[word]
+	allowed, ok := w.keys[word]
 	if !ok {
 		return r.BoruErrorAt("string_option_error",
 			word+": no option key set is registered for this word", word, v.Pos())
 	}
-	m, _ := AsMap(v)
+	m, _ := core.AsMap(v)
 	for _, k := range m.Keys() {
 		if !allowed[k] {
 			return r.BoruErrorHintAt("string_option_error",
 				word+": unknown option "+quoteKey(k), word,
 				"known options: "+strings.Join(sortedKeys(allowed), ", "), v.Pos())
 		}
-		legal, enum := strOptEnums[k]
+		val, _ := m.Get(k)
+		if k == "norm" && w.norm == nil && !isFalse(val) {
+			return r.BoruErrorHintAt("string_option_error",
+				word+": option "+quoteKey(k)+" asks for Unicode normalisation, which this boru:string-util does not offer", word,
+				"its host built it with no Unicode normaliser; drop the option, or ask the host for one", v.Pos())
+		}
+		legal, enum := w.enums[k]
 		if !enum {
 			continue
 		}
-		val, _ := m.Get(k)
 		// `norm` doubles as a BOOLEAN switch — `norm:true` means NFC — so a
 		// boolean here is the other spelling of the option, not a member of
 		// the string domain. It is legal and there is nothing to check.
-		if k == "norm" && val.Parent().ConformsTo(TBoolean) {
+		if k == "norm" && val.Parent().ConformsTo(core.TBoolean) {
 			continue
 		}
-		got := ValToString(val)
+		got := core.ValToString(val)
 		probe := got
-		if strOptEnumsFold[k] {
+		if foldsCase(k) {
 			probe = strings.ToUpper(got)
 		}
 		if !contains(legal, probe) {
@@ -165,6 +177,13 @@ func validateStrOpts(r *Registry, v Value, word string) error {
 }
 
 func quoteKey(s string) string { return "\"" + s + "\"" }
+
+// isFalse reports whether v is the Boolean false: a `norm` of false asks
+// for no normalisation, so a build with no normaliser accepts it.
+func isFalse(v core.Value) bool {
+	b, err := core.AsBoolean(v)
+	return err == nil && !b
+}
 
 func sortedKeys(m map[string]bool) []string {
 	out := make([]string, 0, len(m))
@@ -184,9 +203,11 @@ func contains(list []string, s string) bool {
 	return false
 }
 
-// parseStrOpts extracts common string options from a boru map value.
-func parseStrOpts(v Value) strOpts {
-	var o strOpts
+// parse extracts common string options from a boru map value. The
+// options carry the build's normaliser; `norm` is read only when there is
+// one (validate refuses one that asks for normalisation otherwise).
+func (w *stringWords) parse(v core.Value) strOpts {
+	o := strOpts{norm: w.norm}
 	o.cs = "sensitive"
 	o.mode = "literal"
 	o.side = "both"
@@ -196,141 +217,135 @@ func parseStrOpts(v Value) strOpts {
 	o.form = "NFC"
 	o.quote = "none"
 
-	if !v.Parent().Equal(TMap) || !IsConcrete(&v) {
+	if !v.Parent().Equal(core.TMap) || !core.IsConcrete(&v) {
 		return o
 	}
-	m, _ := AsMap(v)
+	m, _ := core.AsMap(v)
 
-	if val, ok := m.Get("norm"); ok {
-		if val.Parent().ConformsTo(TBoolean) {
-			_as1, _ := AsBoolean(val)
+	if val, ok := m.Get("norm"); ok && w.norm != nil {
+		if val.Parent().ConformsTo(core.TBoolean) {
+			_as1, _ := core.AsBoolean(val)
 			if _as1 {
 				o.normForm = "NFC"
 			}
-		} else if val.Parent().ConformsTo(TString) || IsAtom(val) {
-			o.normForm = strings.ToUpper(ValToString(val))
+		} else if val.Parent().ConformsTo(core.TString) || core.IsAtom(val) {
+			o.normForm = strings.ToUpper(core.ValToString(val))
 		}
 	}
 	if val, ok := m.Get("cs"); ok {
-		o.cs = ValToString(val)
+		o.cs = core.ValToString(val)
 	}
 	if val, ok := m.Get("mode"); ok {
-		o.mode = ValToString(val)
+		o.mode = core.ValToString(val)
 	}
 	if val, ok := m.Get("side"); ok {
-		o.side = ValToString(val)
+		o.side = core.ValToString(val)
 	}
 	if val, ok := m.Get("sep"); ok {
-		o.sep = ValToString(val)
+		o.sep = core.ValToString(val)
 		o.hasSep = true
 	}
 	if val, ok := m.Get("fill"); ok {
-		o.fill = ValToString(val)
+		o.fill = core.ValToString(val)
 	}
 	if val, ok := m.Get("style"); ok {
-		o.style = ValToString(val)
+		o.style = core.ValToString(val)
 	}
 	if val, ok := m.Get("tgt"); ok {
-		o.tgt = ValToString(val)
+		o.tgt = core.ValToString(val)
 	}
 	if val, ok := m.Get("quote"); ok {
-		o.quote = ValToString(val)
+		o.quote = core.ValToString(val)
 	}
 	if val, ok := m.Get("scope"); ok {
-		o.scope = ValToString(val)
+		o.scope = core.ValToString(val)
 	}
 	if val, ok := m.Get("occ"); ok {
-		o.occ = ValToString(val)
+		o.occ = core.ValToString(val)
 	}
-	if n, ok := MapFieldInteger(m, "from"); ok {
+	if n, ok := core.MapFieldInteger(m, "from"); ok {
 		o.from = n
 		o.hasFrom = true
 	}
-	if n, ok := MapFieldInteger(m, "count"); ok {
+	if n, ok := core.MapFieldInteger(m, "count"); ok {
 		o.count = n
 		o.hasCount = true
 	}
-	if n, ok := MapFieldInteger(m, "lim"); ok {
+	if n, ok := core.MapFieldInteger(m, "lim"); ok {
 		o.lim = n
 		o.hasLim = true
 	}
 
 	// boolean flags
-	if b, ok := MapFieldBoolean(m, "skipEmpty"); ok {
+	if b, ok := core.MapFieldBoolean(m, "skipEmpty"); ok {
 		o.skipEmpty = b
 	}
-	if b, ok := MapFieldBoolean(m, "skipNullish"); ok {
+	if b, ok := core.MapFieldBoolean(m, "skipNullish"); ok {
 		o.skipNullish = b
 	}
-	if b, ok := MapFieldBoolean(m, "keepEmpty"); ok {
+	if b, ok := core.MapFieldBoolean(m, "keepEmpty"); ok {
 		o.keepEmpty = b
 	}
-	if b, ok := MapFieldBoolean(m, "trimParts"); ok {
+	if b, ok := core.MapFieldBoolean(m, "trimParts"); ok {
 		o.trimParts = b
 	}
-	if b, ok := MapFieldBoolean(m, "wholeWord"); ok {
+	if b, ok := core.MapFieldBoolean(m, "wholeWord"); ok {
 		o.wholeWord = b
 	}
 	if val, ok := m.Get("anchored"); ok {
-		if val.Parent().ConformsTo(TBoolean) {
-			_as10, _ := AsBoolean(val)
+		if val.Parent().ConformsTo(core.TBoolean) {
+			_as10, _ := core.AsBoolean(val)
 			if _as10 {
 				o.anchored = "both"
 			}
 		} else {
-			o.anchored = ValToString(val)
+			o.anchored = core.ValToString(val)
 		}
 	}
-	if b, ok := MapFieldBoolean(m, "trunc"); ok {
+	if b, ok := core.MapFieldBoolean(m, "trunc"); ok {
 		o.trunc = b
 	}
 
 	// normalize-specific
-	if b, ok := MapFieldBoolean(m, "trim"); ok {
+	if b, ok := core.MapFieldBoolean(m, "trim"); ok {
 		o.trim = b
 	}
-	if b, ok := MapFieldBoolean(m, "collapseWs"); ok {
+	if b, ok := core.MapFieldBoolean(m, "collapseWs"); ok {
 		o.collapseWs = b
 	}
 	if val, ok := m.Get("eol"); ok {
-		o.eol = ValToString(val)
+		o.eol = core.ValToString(val)
 	}
 	if val, ok := m.Get("form"); ok {
-		o.form = strings.ToUpper(ValToString(val))
+		o.form = strings.ToUpper(core.ValToString(val))
 	}
 
 	// chars for trim
 	if val, ok := m.Get("chars"); ok {
-		o.fill = ValToString(val) // reuse fill field for trim chars
+		o.fill = core.ValToString(val) // reuse fill field for trim chars
 	}
 
 	return o
 }
 
-// applyNorm normalizes input string if normForm is set.
-func applyNorm(s string, normForm string) string {
-	switch normForm {
-	case "NFC":
-		return norm.NFC.String(s)
-	case "NFD":
-		return norm.NFD.String(s)
-	case "NFKC":
-		return norm.NFKC.String(s)
-	case "NFKD":
-		return norm.NFKD.String(s)
-	default:
+// normalized is s in the Unicode form the options' `norm` names, and s
+// itself when they name none.
+func (o strOpts) normalized(s string) string {
+	if o.normForm == "" {
 		return s
 	}
+	return o.norm(o.normForm, s)
 }
 
-// shellMatch performs shell-style glob matching using filepath.Match.
+// shellMatch performs shell-style glob matching using path.Match, which
+// reads a pattern the same on every platform.
 // The pattern uses *, ?, and [...] wildcards.
 func shellMatch(pattern, s string, caseInsensitive bool) bool {
 	if caseInsensitive {
 		pattern = strings.ToLower(pattern)
 		s = strings.ToLower(s)
 	}
-	matched, _ := filepath.Match(pattern, s)
+	matched, _ := path.Match(pattern, s)
 	return matched
 }
 
@@ -372,7 +387,7 @@ func shellFind(s, pattern string, caseInsensitive bool) (int, int) {
 			if caseInsensitive {
 				sub = foldShell(sub)
 			}
-			if matched, _ := filepath.Match(pat, sub); matched {
+			if matched, _ := path.Match(pat, sub); matched {
 				return bounds[bi], bounds[bj] - bounds[bi]
 			}
 		}
@@ -398,7 +413,7 @@ func shellFindAll(s, pattern string, caseInsensitive bool) [][2]int {
 				if caseInsensitive {
 					sub = foldShell(sub)
 				}
-				if matched, _ := filepath.Match(pat, sub); matched {
+				if matched, _ := path.Match(pat, sub); matched {
 					results = append(results, [2]int{bounds[i], bounds[j]})
 					pos = j
 					found = true

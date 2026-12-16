@@ -1,4 +1,4 @@
-package native
+package modules
 
 import (
 	"regexp"
@@ -74,7 +74,7 @@ func optionsNote(t *testing.T, word string) ([]string, bool) {
 }
 
 func TestStringHelpOptionsMatchAcceptedKeys(t *testing.T) {
-	for word, allowed := range strOptKeys {
+	for word, allowed := range strOptKeys() {
 		documented, ok := optionsNote(t, word)
 		if !ok {
 			// A word with no "Options:" note documents nothing, which is a
@@ -112,7 +112,7 @@ func TestStringHelpOptionsMatchAcceptedKeys(t *testing.T) {
 // half of the same drift — renaming a legal value without touching the note.
 func TestStringHelpEnumGlossesAreLegalValues(t *testing.T) {
 	gloss := regexp.MustCompile(`([A-Za-z][A-Za-z0-9]*)\s*\(([^)]*)\)`)
-	for word := range strOptKeys {
+	for word := range strOptKeys() {
 		e := help.Lookup(word)
 		if e == nil {
 			continue
@@ -124,7 +124,7 @@ func TestStringHelpEnumGlossesAreLegalValues(t *testing.T) {
 			}
 			for _, m := range gloss.FindAllStringSubmatch(rest, -1) {
 				key, inner := m[1], m[2]
-				legal, isEnum := strOptEnums[key]
+				legal, isEnum := strOptEnums()[key]
 				if !isEnum {
 					continue // a type hint like "sep (string)", not a value list
 				}

@@ -1028,7 +1028,8 @@ layer's Patrun render what a value holds the same way, as steps of the
 walk a kernel walk hands them (`WalkFormatter`, `WalkComparer`, above).
 The modules' own walkers count on `ValueWalk` too — a census, a doc, a
 widget tree, a query's subject, a tensor's lists, a grammar's maps
-(`lang/go/modules/value_depth_walkers_test.go`). The formatter walks its
+(`lang/go/modules/value_depth_walkers_test.go`; the doc's,
+`pure/go/modules/fmt_depth_test.go`). The formatter walks its
 tree on stacks of its own, and lays out no source nested past the
 parser's limit (`formatter.MaxNesting`), under a budget on the text a
 layout builds. The engine's re-run of a group at its close is no walk of

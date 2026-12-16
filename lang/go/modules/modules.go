@@ -20,8 +20,9 @@ import (
 // modules maps the names of lang's own native modules to their builders.
 // Each builder creates a sub-registry with the module's words and returns
 // a ModuleDesc whose exports contain FnDef wrappers for those words. The
-// pure ones — array-util, bin-util, fn-util, logic-util, math-util,
-// matrix-util and type-util — are pure/go/modules'; find answers both.
+// pure ones — array-util, bin-util, fmt, fn-util, logic-util, math-util,
+// matrix-util, string-util and type-util — are pure/go/modules'; find
+// answers both.
 var modules = map[string]func(parent *native.Registry) (native.ModuleDesc, error){
 	"time-util":   BuildTimeModule,
 	"tui":         BuildTuiModule,
@@ -33,7 +34,6 @@ var modules = map[string]func(parent *native.Registry) (native.ModuleDesc, error
 	"struct-util": BuildStructModule,
 	"io":          BuildIOModule,
 	"net":         BuildNetModule,
-	"string-util": BuildStringModule,
 	"minilang":    BuildMiniLangModule,
 	"parselang":   BuildParseLangModule,
 	"sift":        BuildSiftModule,
@@ -45,7 +45,6 @@ var modules = map[string]func(parent *native.Registry) (native.ModuleDesc, error
 	"repl":        BuildReplModule,
 	"debug":       BuildDebugModule,
 	"scry":        BuildScryModule,
-	"fmt":         BuildFmtModule,
 	"vault":       BuildVaultModule,
 	"vault-tui":   BuildVaultTuiModule,
 }
@@ -104,12 +103,16 @@ func find(name string) (pure.NativeModule, bool) {
 }
 
 // pureModules are pure's native modules (pure/go/modules), by name. The
-// language offers them all, so it makes them once.
+// language offers them all, so it makes them once. Its boru:string-util
+// normalises Unicode, with x/text's normaliser (native.NormalizeUnicode),
+// which pure does not link.
 var pureModules = func() map[string]pure.NativeModule {
 	byName := map[string]pure.NativeModule{}
 	for _, m := range puremods.All() {
 		byName[m.Name] = m
 	}
+	str := puremods.StringUtilWith(native.NormalizeUnicode)
+	byName[str.Name] = str
 	return byName
 }()
 

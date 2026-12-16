@@ -2,8 +2,7 @@ package modules
 
 import (
 	core "github.com/boru-lang/boru/core/go"
-	"github.com/boru-lang/boru/lang/go/formatter"
-	"github.com/boru-lang/boru/lang/go/native"
+	"github.com/boru-lang/boru/pure/go/formatter"
 )
 
 // fmtTreeNative implements Fmt.tree: parse a boru SOURCE string into its
@@ -20,13 +19,13 @@ import (
 // semantics-preserving transforms (type capitalisation, fn-bracket elision),
 // so a rule set only decides layout — emitting this tree the built-in way
 // reproduces `Fmt.format` exactly.
-func fmtTreeNative() native.NativeFunc {
-	return native.NativeFunc{
+func fmtTreeNative() core.NativeFunc {
+	return core.NativeFunc{
 		Name: "tree",
-		Signatures: []native.Signature{{
-			Args:       []*native.Type{native.TString},
-			Impl:       native.Go(fmtTreeHandler),
-			Returns:    []*native.Type{native.TMap},
+		Signatures: []core.Signature{{
+			Args:       []*core.Type{core.TString},
+			Impl:       core.Go(fmtTreeHandler),
+			Returns:    []*core.Type{core.TMap},
 			BarrierPos: -1,
 		}},
 	}
@@ -35,7 +34,7 @@ func fmtTreeNative() native.NativeFunc {
 // fmtTreeHandler parses the source string argument and returns its layout CST
 // as a boru value tree, rejecting a non-concrete argument (a type literal /
 // dependent-type constraint) rather than panicking.
-func fmtTreeHandler(args []native.Value, _ map[string]native.Value, _ []native.Value, _ *native.Registry) ([]native.Value, error) {
+func fmtTreeHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
 	src, err := args[0].AsConcreteString()
 	if err != nil {
 		return nil, err
@@ -45,7 +44,7 @@ func fmtTreeHandler(args []native.Value, _ map[string]native.Value, _ []native.V
 	if w.Over() {
 		return nil, core.ValueTooDeep("Fmt.tree")
 	}
-	return []native.Value{v}, nil
+	return []core.Value{v}, nil
 }
 
 // nodeToValue converts one formatter layout node (and its subtree) into the
@@ -58,11 +57,11 @@ func fmtTreeHandler(args []native.Value, _ map[string]native.Value, _ []native.V
 // children list is a level below the node's map, and each child a level
 // below the list. A tree whose value would nest past core.MaxValueDepth
 // stops the walk, and Fmt.tree refuses it (NUR535): no walk could read it.
-func nodeToValue(w *core.ValueWalk, n *formatter.Node) native.Value {
-	m := native.NewOrderedMap()
-	m.Set("$kind", native.NewAtom(formatter.NodeKindName(n.Kind)))
-	m.Set("text", native.NewString(n.Text))
-	kids := make([]native.Value, 0, len(n.Children))
+func nodeToValue(w *core.ValueWalk, n *formatter.Node) core.Value {
+	m := core.NewOrderedMap()
+	m.Set("$kind", core.NewAtom(formatter.NodeKindName(n.Kind)))
+	m.Set("text", core.NewString(n.Text))
+	kids := make([]core.Value, 0, len(n.Children))
 	if w.Enter() {
 		for _, c := range n.Children {
 			if !w.Enter() {
@@ -73,6 +72,6 @@ func nodeToValue(w *core.ValueWalk, n *formatter.Node) native.Value {
 		}
 		w.Leave()
 	}
-	m.Set("children", native.NewList(kids))
-	return native.NewMap(m)
+	m.Set("children", core.NewList(kids))
+	return core.NewMap(m)
 }

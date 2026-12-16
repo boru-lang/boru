@@ -1,8 +1,8 @@
 package modules
 
 import (
-	"github.com/boru-lang/boru/lang/go/formatter"
-	"github.com/boru-lang/boru/lang/go/native"
+	core "github.com/boru-lang/boru/core/go"
+	"github.com/boru-lang/boru/pure/go/formatter"
 )
 
 // The declarative rule-table surface of boru:fmt — the completion of the
@@ -38,37 +38,37 @@ import (
 
 // fmtRulesNative implements Fmt.rules: the canonical layout rule table as
 // a boru Map — the stylesheet the default formatter interprets.
-func fmtRulesNative() native.NativeFunc {
-	return native.NativeFunc{
+func fmtRulesNative() core.NativeFunc {
+	return core.NativeFunc{
 		Name: "rules",
-		Signatures: []native.Signature{{
-			Args:       []*native.Type{},
-			Impl:       native.Go(fmtRulesHandler),
-			Returns:    []*native.Type{native.TMap},
+		Signatures: []core.Signature{{
+			Args:       []*core.Type{},
+			Impl:       core.Go(fmtRulesHandler),
+			Returns:    []*core.Type{core.TMap},
 			BarrierPos: -1,
 		}},
 	}
 }
 
-func fmtRulesHandler(_ []native.Value, _ map[string]native.Value, _ []native.Value, _ *native.Registry) ([]native.Value, error) {
-	return []native.Value{rulesToValue(formatter.DefaultRules())}, nil
+func fmtRulesHandler(_ []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
+	return []core.Value{rulesToValue(formatter.DefaultRules())}, nil
 }
 
 // fmtFormatWithNative implements Fmt.format-with: format boru source under
 // a caller-supplied (partial) rule table.
-func fmtFormatWithNative() native.NativeFunc {
-	return native.NativeFunc{
+func fmtFormatWithNative() core.NativeFunc {
+	return core.NativeFunc{
 		Name: "format-with",
-		Signatures: []native.Signature{{
-			Args:       []*native.Type{native.TMap, native.TString},
-			Impl:       native.Go(fmtFormatWithHandler),
-			Returns:    []*native.Type{native.TString},
+		Signatures: []core.Signature{{
+			Args:       []*core.Type{core.TMap, core.TString},
+			Impl:       core.Go(fmtFormatWithHandler),
+			Returns:    []*core.Type{core.TString},
 			BarrierPos: -1,
 		}},
 	}
 }
 
-func fmtFormatWithHandler(args []native.Value, _ map[string]native.Value, _ []native.Value, _ *native.Registry) ([]native.Value, error) {
+func fmtFormatWithHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
 	ru, err := valueToRules(args[0])
 	if err != nil {
 		return nil, err
@@ -77,7 +77,7 @@ func fmtFormatWithHandler(args []native.Value, _ map[string]native.Value, _ []na
 	if serr != nil {
 		return nil, serr
 	}
-	return []native.Value{native.NewString(formatter.FormatRules(src, ru))}, nil
+	return []core.Value{core.NewString(formatter.FormatRules(src, ru))}, nil
 }
 
 // rulesToValue renders a formatter.Rules table as the boru Map shape
@@ -86,17 +86,17 @@ func fmtFormatWithHandler(args []native.Value, _ map[string]native.Value, _ []na
 // any r whose attach lists are duplicate-free (duplicate kinds in a
 // Go-built list carry no extra meaning — the sets are what the processor
 // reads — and the canonical table has none).
-func rulesToValue(ru formatter.Rules) native.Value {
-	m := native.NewOrderedMap()
-	m.Set("width", native.NewInteger(int64(ru.Width)))
-	m.Set("indent", native.NewInteger(int64(ru.Indent)))
-	m.Set("fn-word", native.NewString(ru.FnWord))
+func rulesToValue(ru formatter.Rules) core.Value {
+	m := core.NewOrderedMap()
+	m.Set("width", core.NewInteger(int64(ru.Width)))
+	m.Set("indent", core.NewInteger(int64(ru.Indent)))
+	m.Set("fn-word", core.NewString(ru.FnWord))
 
-	starts := make([]native.Value, len(ru.StmtStartWords))
+	starts := make([]core.Value, len(ru.StmtStartWords))
 	for i, w := range ru.StmtStartWords {
-		starts[i] = native.NewString(w)
+		starts[i] = core.NewString(w)
 	}
-	m.Set("statement-starts", native.NewList(starts))
+	m.Set("statement-starts", core.NewList(starts))
 
 	// attach classes: prev-only → 'prev', next-only → 'next', both → 'both'.
 	// The class is derived from SET membership (the processor reads the
@@ -110,50 +110,50 @@ func rulesToValue(ru formatter.Rules) native.Value {
 	for _, k := range ru.AttachNext {
 		next[k] = true
 	}
-	attach := native.NewOrderedMap()
+	attach := core.NewOrderedMap()
 	for _, k := range ru.AttachPrev {
 		cls := "prev"
 		if next[k] {
 			cls = "both"
 		}
-		attach.Set(formatter.NodeKindName(k), native.NewString(cls))
+		attach.Set(formatter.NodeKindName(k), core.NewString(cls))
 	}
 	for _, k := range ru.AttachNext {
 		if !prev[k] {
-			attach.Set(formatter.NodeKindName(k), native.NewString("next"))
+			attach.Set(formatter.NodeKindName(k), core.NewString("next"))
 		}
 	}
-	m.Set("attach", native.NewMap(attach))
-	m.Set("attach-dot-suffix", native.NewBoolean(ru.AttachDotSuffix))
+	m.Set("attach", core.NewMap(attach))
+	m.Set("attach-dot-suffix", core.NewBoolean(ru.AttachDotSuffix))
 
 	m.Set("templates", templatesToValue(ru))
 
-	strategies := make([]native.Value, len(ru.Strategies))
+	strategies := make([]core.Value, len(ru.Strategies))
 	for i, s := range ru.Strategies {
-		strategies[i] = native.NewString(s)
+		strategies[i] = core.NewString(s)
 	}
-	m.Set("strategies", native.NewList(strategies))
-	return native.NewMap(m)
+	m.Set("strategies", core.NewList(strategies))
+	return core.NewMap(m)
 }
 
 // templatesToValue renders the per-kind template bodies — the compiled
 // glyph/op state back in the stylesheet's `templates` shape (literals as
 // Strings, recursion ops as Atoms), so the round-trip through
 // valueToRules reproduces the table exactly.
-func templatesToValue(ru formatter.Rules) native.Value {
-	t := native.NewOrderedMap()
-	body := func(parts ...native.Value) native.Value {
+func templatesToValue(ru formatter.Rules) core.Value {
+	t := core.NewOrderedMap()
+	body := func(parts ...core.Value) core.Value {
 		if parts == nil {
 			// An empty template body (newline) must still be a CONCRETE
 			// list — NewList(nil) reads back as non-concrete.
-			parts = []native.Value{}
+			parts = []core.Value{}
 		}
-		return native.NewList(parts)
+		return core.NewList(parts)
 	}
-	op := func(name string) native.Value { return native.NewAtom(name) }
-	lit := func(s string) native.Value { return native.NewString(s) }
-	container := func(open, opName, close string) native.Value {
-		var parts []native.Value
+	op := func(name string) core.Value { return core.NewAtom(name) }
+	lit := func(s string) core.Value { return core.NewString(s) }
+	container := func(open, opName, close string) core.Value {
+		var parts []core.Value
 		if open != "" {
 			parts = append(parts, lit(open))
 		}
@@ -161,7 +161,7 @@ func templatesToValue(ru formatter.Rules) native.Value {
 		if close != "" {
 			parts = append(parts, lit(close))
 		}
-		return native.NewList(parts)
+		return core.NewList(parts)
 	}
 
 	t.Set("root", body(op("statements")))
@@ -183,7 +183,7 @@ func templatesToValue(ru formatter.Rules) native.Value {
 	t.Set("list", container(ru.ListOpen, "apply", ru.ListClose))
 	t.Set("map", container(ru.MapOpen, "entries", ru.MapClose))
 	t.Set("paren", container(ru.ParenOpen, "apply", ru.ParenClose))
-	return native.NewMap(t)
+	return core.NewMap(t)
 }
 
 // valueToRules reads a (partial) boru rule table into a formatter.Rules,
@@ -191,6 +191,6 @@ func templatesToValue(ru formatter.Rules) native.Value {
 // keep their standard values. The reading and validation live beside the
 // stylesheet loader in the formatter package (formatter.MergeRulesValue) —
 // one reader for both the embedded fmt-rules.boru and this runtime path.
-func valueToRules(v native.Value) (formatter.Rules, error) {
+func valueToRules(v core.Value) (formatter.Rules, error) {
 	return formatter.MergeRulesValue(formatter.DefaultRules(), v)
 }

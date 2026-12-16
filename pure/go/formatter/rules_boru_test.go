@@ -166,28 +166,3 @@ func TestBoolRuleFieldWords(t *testing.T) {
 		t.Errorf("non-boolean attach-dot-suffix: err=%v, want must-be-Boolean", err)
 	}
 }
-
-// TestSwapDefaultRulesErr pins the test seam: swapping an error in makes
-// DefaultRulesInitError report it, and restoring brings back nil (the
-// shipped stylesheet parses).
-func TestSwapDefaultRulesErr(t *testing.T) {
-	if err := DefaultRulesInitError(); err != nil {
-		t.Fatalf("shipped stylesheet: %v", err)
-	}
-	sentinel := &stylesheetErrSentinel{}
-	prev := SwapDefaultRulesErr(sentinel)
-	if prev != nil {
-		t.Errorf("previous init error non-nil: %v", prev)
-	}
-	if DefaultRulesInitError() != sentinel {
-		t.Error("swapped error not reported")
-	}
-	SwapDefaultRulesErr(prev)
-	if err := DefaultRulesInitError(); err != nil {
-		t.Errorf("restore failed: %v", err)
-	}
-}
-
-type stylesheetErrSentinel struct{}
-
-func (*stylesheetErrSentinel) Error() string { return "stylesheet sentinel" }

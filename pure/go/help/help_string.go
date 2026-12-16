@@ -133,8 +133,11 @@ var stringEntries = []*Entry{
 		Summary: "Pad a string to a desired length.",
 		Description: "Pads the input string to reach the target length. By default pads on " +
 			"the right with spaces. Use options to pad left, both sides, or with a " +
-			"custom fill string.",
+			"custom fill string. A value that is not a string pads as boru spells it " +
+			"(a list or a map in boru's spelling, an Integer with every digit, none " +
+			"as the empty text), and a value given no width pads to 44 characters.",
 		Notes: []string{
+			"The width counts characters; a negative width, or one past the cap on one string, is refused.",
 			"If the input already meets or exceeds the target length, it is returned unchanged unless trunc is true.",
 			"Options: side (left/right/both), fill, chars, trunc.",
 		},

@@ -18,17 +18,19 @@ import (
 	pure "github.com/boru-lang/boru/pure/go"
 )
 
-// All holds the seven pure native modules in name order, each documented
+// All holds the nine pure native modules in name order, each documented
 // and binding the one namespace its import names; the slice is the
 // caller's to keep.
 func TestAll(t *testing.T) {
 	want := []struct{ name, namespace string }{
 		{"array-util", "ArrayUtil"},
 		{"bin-util", "BinUtil"},
+		{"fmt", "Fmt"},
 		{"fn-util", "FnUtil"},
 		{"logic-util", "LogicUtil"},
 		{"math-util", "MathUtil"},
 		{"matrix-util", "MatrixUtil"},
+		{"string-util", "StringUtil"},
 		{"type-util", "TypeUtil"},
 	}
 	all := All()
@@ -58,7 +60,7 @@ func TestAll(t *testing.T) {
 	if All()[0].Name != "array-util" {
 		t.Error("a write to the slice All returned reached the next call's")
 	}
-	for i, mk := range []func() pure.NativeModule{ArrayUtil, BinUtil, FnUtil, LogicUtil, MathUtil, MatrixUtil, TypeUtil} {
+	for i, mk := range []func() pure.NativeModule{ArrayUtil, BinUtil, Fmt, FnUtil, LogicUtil, MathUtil, MatrixUtil, StringUtil, TypeUtil} {
 		m := mk()
 		if m.Name != want[i].name {
 			t.Errorf("function %d makes %s, want %s", i, m.Name, want[i].name)
@@ -76,7 +78,7 @@ func TestAll(t *testing.T) {
 func TestAllHoldsNoOtherModule(t *testing.T) {
 	r := testRegistry(t)
 	resolve := pure.NativeResolver(All()...)
-	for _, name := range []string{"string-util", "io", "struct-util", "math"} {
+	for _, name := range []string{"io", "struct-util", "math", "net"} {
 		if _, err := resolve(name, r); err == nil || !strings.Contains(err.Error(), "unknown native module: boru:"+name) {
 			t.Errorf("%s: %v, want the resolver's refusal", name, err)
 		}

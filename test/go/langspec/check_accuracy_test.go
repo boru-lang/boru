@@ -342,8 +342,13 @@ var unflaggedPins = map[string]int{
 	"record.tsv":            2,
 	"scalar-micron-ops.tsv": 1,
 	"storage.tsv":           1,
-	"usurp.tsv":             1,
-	"user-types.tsv":        5,
+	// string.tsv: pad's refusals of a negative width (for a value and
+	// for a string), of a width past the cap on one string, and of a
+	// list that holds itself — each read off the value pad is given,
+	// the runtime's job; added with pad on values (pure slice 16).
+	"string.tsv":     4,
+	"usurp.tsv":      1,
+	"user-types.tsv": 5,
 	// valof.tsv (was ref.tsv, pinned at 1): 1 → 2 with the /v totality
 	// rows, then 2 → 0 with NUR073's BROAD park (2026-08-24). §2's
 	// paren rows were rewritten from "the paren re-steps and fires" to
