@@ -39,9 +39,9 @@ func binDocs() map[string]string {
 
 // Most of this module reads fine as generated permutations
 // (`BinUtil.band 12 10`), so only the words with a non-obvious
-// convention are authored: the bit-index family (which reads in swap
-// form), the field ops, and the codecs. Results from verified
-// lang/spec/module-bin.tsv rows.
+// convention are authored: the bit-index family (written infix, the
+// value first and the bit second), the field ops, and the codecs.
+// Results from verified lang/spec/module-bin.tsv rows.
 //
 // binExamples returns BinUtil's `describe` examples, keyed by export name.
 func binExamples() map[string][]string {

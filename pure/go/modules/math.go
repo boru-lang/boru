@@ -285,15 +285,15 @@ func MathNatives() []core.NativeFunc {
 		classifierNative("signbit", math.Signbit),
 	)
 
-	// IEEE-754 binary float ops. Both compute fn(args[1], args[0]) so the
-	// infix form reads naturally (`a remainder b` = remainder of a by b,
-	// `a copysign b` = |a| with the sign of b), matching the b-op-a
-	// convention of the core arithmetic words. `remainder` is the IEEE
-	// round-to-nearest remainder — distinct from `mod` (truncated fmod).
+	// IEEE-754 binary float ops. Each computes fn(args[1], args[0]), as
+	// `sub` computes args[1] - args[0], so the infix form reads naturally
+	// (`a remainder b` = remainder of a by b, `a copysign b` = |a| with the
+	// sign of b). `remainder` is the IEEE round-to-nearest remainder —
+	// distinct from `mod` (truncated fmod).
 	out = append(out,
-		swapBinaryFloatNative("remainder", math.Remainder),
-		swapBinaryFloatNative("copysign", math.Copysign),
-		swapBinaryFloatNative("nextafter", math.Nextafter),
+		binaryFloatNative("remainder", math.Remainder),
+		binaryFloatNative("copysign", math.Copysign),
+		binaryFloatNative("nextafter", math.Nextafter),
 	)
 
 	// scalb: `x scalb n` = x * 2^n (math.Ldexp). n is the forward operand
@@ -480,11 +480,12 @@ func classifierNative(name string, pred func(float64) bool) core.NativeFunc {
 	}
 }
 
-// swapBinaryFloatNative builds a [Number, Number] -> Float word whose
-// handler computes fn(args[1], args[0]) — the b-op-a convention — so the
-// swap surface form `a word b` evaluates fn(a, b). Accepts any Number on
-// either side (the result is always a Float).
-func swapBinaryFloatNative(name string, fn func(a, b float64) float64) core.NativeFunc {
+// binaryFloatNative builds a [Number, Number] -> Float word whose
+// handler computes fn(args[1], args[0]), as `sub` computes
+// args[1] - args[0]: infix `a word b` and Forth order `a b word` both
+// evaluate fn(a, b). Accepts any Number on either side (the result is
+// always a Float).
+func binaryFloatNative(name string, fn func(a, b float64) float64) core.NativeFunc {
 	handler := func(args []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
 		a, _ := core.AsNumber(args[0])
 		b, _ := core.AsNumber(args[1])
@@ -499,9 +500,11 @@ func swapBinaryFloatNative(name string, fn func(a, b float64) float64) core.Nati
 	}
 }
 
-// atan2Native builds the atan2 NativeFunc. Note the atan2 number
-// overload swaps argument order historically (atan2(b, a)), so we use a
-// custom binary-num builder rather than core.BinaryNumOpNative.
+// atan2Native builds the atan2 NativeFunc. Each overload computes
+// math.Atan2(args[1], args[0]), as `sub` computes args[1] - args[0], so
+// `y atan2 x` is atan2(y, x). core.BinaryNumOpNative computes
+// op(args[0], args[1]), which would read it backwards, so atan2 builds
+// its own.
 func atan2Native() core.NativeFunc {
 	numHandler := func(args []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
 		a, _ := core.AsNumber(args[0])

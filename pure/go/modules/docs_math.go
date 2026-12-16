@@ -45,7 +45,7 @@ func mathDocs() map[string]string {
 // Almost all of this module reads correctly as generated permutations
 // (`MathUtil.sqrt 16.0`), so only the words with a real trap are
 // authored: the two rounding modes, the ones that need Floats, and the
-// swap-order binaries. Results are from verified
+// binaries whose operands do not commute. Results are from verified
 // lang/spec/module-math.tsv rows.
 //
 // mathExamples returns MathUtil's `describe` examples, keyed by export name.

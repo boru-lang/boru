@@ -18,8 +18,8 @@ import (
 //
 // Arg-order convention for module words:
 //
-//   - Surface form `a op b` (binary, swap) — `a` is on the stack
-//     before the call, `b` is the forward arg. Each FnDef wrapper
+//   - Infix form `a op b`: `a` is on the value stack before the
+//     call, `b` is the forward arg. Each FnDef wrapper
 //     uses a sig that requires the forward arg to come first
 //     (BarrierPos=1 with the forward-typed param at sig[0]).
 //   - In the FnDef body, execFnDefSig pushes wrapper args[0..N-1]

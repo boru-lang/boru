@@ -297,8 +297,8 @@ type MiniLangDef struct {
 
 // AddMiniLang registers def into the module's sub-registry and
 // exports the wrapper as lang_<name>. Mirrors wrapRandFnDef:
-// trivial-delegation body, BarrierPos -1 (CRITICAL for the swap
-// form — see lang/go/CLAUDE.md "Module FnDef Wrappers").
+// trivial-delegation body, BarrierPos -1 (CRITICAL for the infix
+// split — see lang/go/CLAUDE.md "Module FnDef Wrappers").
 func AddMiniLang(exports *native.OrderedMap, subReg *native.Registry, def MiniLangDef) error {
     if err := validateKindName(def.Name); err != nil { // lowercase atom, no lang_ prefix
         return err
