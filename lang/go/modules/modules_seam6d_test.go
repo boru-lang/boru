@@ -213,8 +213,10 @@ func TestSeam6DResolvePerModuleInstallFalse(t *testing.T) {
 // shared idempotency machinery was deleted with the frozen namespaces.)
 
 // TestSeam6DGexCompileSeamFailure drives gexCompile's regexp-compile error
-// arm and its propagation (with hint) through miniGexHandler. The glob
-// translation QuoteMetas every literal rune, so only the seam can fail.
+// arm and its propagation (with hint) through miniGexHandler, with an error
+// that is not regexp's. The glob translation QuoteMetas every literal rune,
+// so regexp refuses it only past its size limit
+// (TestGexRefusalNamesTheCode).
 func TestSeam6DGexCompileSeamFailure(t *testing.T) {
 	orig := regexpCompile
 	regexpCompile = func(expr string) (*regexp.Regexp, error) {

@@ -1,7 +1,9 @@
 package modules
 
 import (
+	"context"
 	"math/big"
+	"sync/atomic"
 
 	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/lang/go/native"
@@ -159,8 +161,33 @@ func miniJsonPathHandler(args []native.Value, _ map[string]native.Value, _ []nat
 	return []native.Value{native.NewList(out)}, nil
 }
 
+// jqRunCtx is the run's context as a jq filter is given it. gojq looks at
+// its context's Done channel before each instruction it runs, a select
+// that does not wait. Here Done answers no channel until the run's context
+// has ended (Registry.OnRunEnd sets ended), so a look is a select on a nil
+// channel, which costs about half what one on the context's own channel
+// does: a filter's instructions take about a third longer under a context
+// that can end, where they took three fifths longer. Once ended is set,
+// Done answers the context's channel, which is closed, and gojq stops with
+// the context's error.
+type jqRunCtx struct {
+	context.Context
+	ended atomic.Bool
+}
+
+func (c *jqRunCtx) Done() <-chan struct{} {
+	if c.ended.Load() {
+		return c.Context.Done()
+	}
+	return nil
+}
+
 // miniJqHandler implements `jq`: run a jq filter (args[0]) over the stack
-// subject (args[2]) and return its output stream as a List.
+// subject (args[2]) and return its output stream as a List. The filter runs
+// under the run's context (jqRunCtx), so a host's cancel or deadline ends a
+// filter that does not end of itself, and the run is then `cancelled`.
+// Under a context that cannot end, gojq is given context.Background(), and
+// looks at nothing.
 func miniJqHandler(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
 	src, err := args[0].AsConcreteString()
 	if err != nil {
@@ -176,13 +203,26 @@ func miniJqHandler(args []native.Value, _ map[string]native.Value, _ []native.Va
 	if err != nil {
 		return nil, err
 	}
-	iter := query.Run(doc)
+	ctx := r.RunContext()
+	if ctx.Done() != nil {
+		jc := &jqRunCtx{Context: ctx}
+		over := r.OnRunEnd(func() { jc.ended.Store(true) })
+		defer over()
+		ctx = jc
+	}
+	iter := query.RunWithContext(ctx, doc)
 	for {
 		v, ok := iter.Next()
 		if !ok {
 			break
 		}
 		if e, ok := v.(error); ok {
+			// gojq answers the context's error once the run's context
+			// ends: the run's `cancelled` error, as a word that waits
+			// returns it.
+			if cerr := r.RunCancelled(); cerr != nil {
+				return nil, cerr
+			}
 			return nil, r.BoruErrorHint("mini_eval_error", "jq: "+e.Error(), "lang_jq",
 				"check the filter and that it matches the document shape")
 		}

@@ -169,7 +169,8 @@ func BuildMiniLangModule(parent *native.Registry) (native.ModuleDesc, error) {
 	// the `,` input stream. Generator form [src opts] → [String]: input
 	// comes from opts.in (default ""). opts: {in:S, steps:I} — steps is
 	// the execution budget (default 1e6; exceeding it raises rather than
-	// hanging).
+	// hanging). The run's context ends a program however large the budget
+	// it was given (runBrainfuck looks at it every bfPollEvery steps).
 	subReg.RegisterNativeFunc(native.NativeFunc{
 		Name: "minilang-bf",
 		Signatures: []native.Signature{
@@ -836,6 +837,12 @@ func miniReCompileFor(tMini *native.Type) func(string, native.Value, *native.Reg
 // failure instead of a hang on a runaway program.
 const miniBfDefaultSteps = 1_000_000
 
+// bfPollEvery is how many steps of a brainfuck program pass between two
+// looks at the run's context: the longest stretch runBrainfuck runs
+// without one. A look is a select that does not wait, and a cancel ends
+// the program well within a millisecond.
+const bfPollEvery = 1 << 16
+
 // miniBfHandler — args[0]=src, args[1]=opts, optional args[2]=input.
 // Input precedence: stack input (3-arg form) > opts.in > "".
 func miniBfHandler(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
@@ -860,8 +867,13 @@ func miniBfHandler(args []native.Value, _ map[string]native.Value, _ []native.Va
 		return nil, r.BoruError("mini_error", fmt.Sprintf("bf: %v", err), "lang_bf")
 	}
 
-	out, bferr := runBrainfuck(src, input, steps)
+	out, bferr := runBrainfuck(r.RunContext().Done(), src, input, steps)
 	if bferr != nil {
+		// The run's context ended the program: the run's `cancelled`
+		// error, as a word that waits returns it.
+		if bferr.cancelled {
+			return nil, r.RunCancelled()
+		}
 		code := "mini_eval_error"
 		hint := "the program exceeded its limits — raise opts {steps:N} or fix the loop"
 		if bferr.parse {
@@ -874,15 +886,19 @@ func miniBfHandler(args []native.Value, _ map[string]native.Value, _ []native.Va
 }
 
 type bfError struct {
-	msg   string
-	parse bool
+	msg       string
+	parse     bool
+	cancelled bool // the run's context ended before the program did
 }
 
 // runBrainfuck interprets the eight-command language over a 30000-cell
 // byte tape (cells wrap mod 256; the pointer does NOT wrap — leaving the
 // tape is an error). `,` reads from input, yielding 0 at EOF. maxSteps
-// bounds executed instructions.
-func runBrainfuck(prog, input string, maxSteps int64) (string, *bfError) {
+// bounds executed instructions, and done — the run's context's Done
+// channel, nil for none — ends the program early: it is looked at every
+// bfPollEvery steps, and once it is closed the answer is a cancelled
+// bfError.
+func runBrainfuck(done <-chan struct{}, prog, input string, maxSteps int64) (string, *bfError) {
 	// Precompute the bracket jump table.
 	jump := make(map[int]int)
 	var stack []int
@@ -907,47 +923,63 @@ func runBrainfuck(prog, input string, maxSteps int64) (string, *bfError) {
 	cells := make([]byte, 30000)
 	ptr, in := 0, 0
 	var out strings.Builder
+	// The program runs in stretches of up to bfPollEvery steps, as far as
+	// the budget allows, and the run's context is looked at between two.
+	// The look stays out of a stretch's loop: inside it, even when made
+	// once in 65,536 steps, it slowed every step by a tenth. As it is, a
+	// program takes about a twentieth longer than with no look at all.
 	var steps int64
-	for pc := 0; pc < len(prog); pc++ {
-		steps++
-		if steps > maxSteps {
+	pc := 0
+	for {
+		stop := min(maxSteps, steps+bfPollEvery)
+		for ; pc < len(prog) && steps < stop; pc++ {
+			steps++
+			switch prog[pc] {
+			case '+':
+				cells[ptr]++
+			case '-':
+				cells[ptr]--
+			case '>':
+				ptr++
+				if ptr >= len(cells) {
+					return "", &bfError{msg: fmt.Sprintf("pointer out of range at offset %d", pc)}
+				}
+			case '<':
+				ptr--
+				if ptr < 0 {
+					return "", &bfError{msg: fmt.Sprintf("pointer out of range at offset %d", pc)}
+				}
+			case '.':
+				out.WriteByte(cells[ptr])
+			case ',':
+				if in < len(input) {
+					cells[ptr] = input[in]
+					in++
+				} else {
+					cells[ptr] = 0
+				}
+			case '[':
+				if cells[ptr] == 0 {
+					pc = jump[pc]
+				}
+			case ']':
+				if cells[ptr] != 0 {
+					pc = jump[pc]
+				}
+			}
+		}
+		if pc >= len(prog) {
+			return out.String(), nil
+		}
+		if steps >= maxSteps {
 			return "", &bfError{msg: fmt.Sprintf("step budget %d exceeded", maxSteps)}
 		}
-		switch prog[pc] {
-		case '+':
-			cells[ptr]++
-		case '-':
-			cells[ptr]--
-		case '>':
-			ptr++
-			if ptr >= len(cells) {
-				return "", &bfError{msg: fmt.Sprintf("pointer out of range at offset %d", pc)}
-			}
-		case '<':
-			ptr--
-			if ptr < 0 {
-				return "", &bfError{msg: fmt.Sprintf("pointer out of range at offset %d", pc)}
-			}
-		case '.':
-			out.WriteByte(cells[ptr])
-		case ',':
-			if in < len(input) {
-				cells[ptr] = input[in]
-				in++
-			} else {
-				cells[ptr] = 0
-			}
-		case '[':
-			if cells[ptr] == 0 {
-				pc = jump[pc]
-			}
-		case ']':
-			if cells[ptr] != 0 {
-				pc = jump[pc]
-			}
+		select {
+		case <-done:
+			return "", &bfError{msg: "the run's context ended", cancelled: true}
+		default:
 		}
 	}
-	return out.String(), nil
 }
 
 // miniRegisterFrozenHandler is MiniLang.register's TOMBSTONE: the mini kind

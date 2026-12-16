@@ -63,11 +63,11 @@ func TestS7B_MiniBfHandlerErrors(t *testing.T) {
 // TestS7B_RunBrainfuckPointerAndSkip drives runBrainfuck's `>` overrun
 // (pointer past the tape end) and the `[`-skip-when-zero arm.
 func TestS7B_RunBrainfuckPointerAndSkip(t *testing.T) {
-	if _, bferr := runBrainfuck(strings.Repeat(">", 30000), "", 1_000_000); bferr == nil {
+	if _, bferr := runBrainfuck(nil, strings.Repeat(">", 30000), "", 1_000_000); bferr == nil {
 		t.Error("runBrainfuck: 30000 rights should overrun the tape")
 	}
 	// `[]` at cell 0 skips the loop body via the forward jump.
-	out, bferr := runBrainfuck("[]", "", 100)
+	out, bferr := runBrainfuck(nil, "[]", "", 100)
 	if bferr != nil || out != "" {
 		t.Errorf("runBrainfuck(`[]`) = %q, %v; want empty, nil", out, bferr)
 	}
