@@ -79,7 +79,7 @@ error.
 | Widest-leaf return inference | `eng/go/carrier.go` |
 | Arithmetic tower dispatch (`towerOps`, Big⊕Float error) | `lang/go/native/native_helpers.go`, `native_math.go` |
 | `convert` to/from the Big leaves | `lang/go/native/native_type.go` |
-| Transcendental builders + `with-decimal` | `lang/go/native/native_helpers.go`, `native_math.go`, `lang/go/modules/math.go` |
+| Transcendental builders + `with-decimal` | `lang/go/native/native_helpers.go`, `native_math.go`, `pure/go/modules/math.go` |
 
 ### The lexer `.`-split problem
 

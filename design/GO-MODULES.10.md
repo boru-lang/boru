@@ -192,7 +192,7 @@ and a bare module. The `go:` form adds one parallel branch.
 | Install            | `installExports` / `MarkLoaded`                  | identical                     |
 | Introspect-only    | `ResolveAnyModule` (for `describe`)              | extend with the `go:` branch  |
 
-The reflected builder mirrors `BuildMathModule` (`lang/go/modules/math.go`):
+The reflected builder mirrors boru:math-util's (`buildMath`, `pure/go/modules/math.go`):
 create an isolated sub-registry, register one generated word per Go symbol,
 wrap each as an `FnDef` carrying the sub-registry, and package them into a
 `ModuleDesc`. The only difference from a native module is that the words are
@@ -299,7 +299,7 @@ registered; behaviour is deterministic across runs.
 3. Reflection word generator: `reflect.Value` → kernel `Handler`
    (variadic, error-unwrap, multi-return per the resolved open questions).
 4. `lang/go/modules/` — a `go:` resolver that builds a `ModuleDesc` from a
-   host-registered symbol map (mirror `BuildMathModule`; inner sigs
+   host-registered symbol map (mirror `buildMath`; inner sigs
    `BarrierPos: -1`).
 5. `pure/go/module_import.go` and `lang/go/native/native_module_module.go` —
    `isGoModImport` / `resolveGoMod` branches in `import` and

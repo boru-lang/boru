@@ -55,8 +55,9 @@ an effectful set and goes to `praxis` (design/CLI-BASE-LAYER.0.md §3.3).
    kernel's refused names complete: a new kernel function that reaches
    the host for its caller is refused, or named as the engine's own.
 4. **The binaries** — the tier-2 program in `test/go/tiergate` (kernel,
-   parser, basic and pure) is built with cgo on, must come out static,
-   and must be within 3 MB of tier 1.
+   parser, basic and pure, with two of pure's native modules) is built
+   with cgo on, must come out static, and must be within 3 MB of
+   tier 1.
 
 What the analyser cannot see — a write through a copy of a variable's
 value held in a local, through a pointer passed on (to a function, or
@@ -91,9 +92,9 @@ belongs in `praxis`, not in an exemption.
   / `CheckedSubInt`, which lang's calendar arithmetic uses.
 - `numeric.go` — the tower's machinery: `numericBinaryHandler` and
   `towerApply`, the operand projections, the decimal contexts
-  (`decimal128`, `decimalContext`), and the builders lang's math words
-  are made with (`ApdUnaryNative`, `FloatUnaryBigNative`,
-  `RoundToIntegralNative`).
+  (`decimal128`, `decimalContext`), and the builders `boru:math-util`'s
+  words are made with (`ApdUnaryNative`, `FloatUnaryBigNative`,
+  `RoundToIntegralNative`; `modules/math.go`).
 - `scalar_ops.go` — the finishing step: each scalar type's arithmetic
   within its type (the String and Atom occurrence package, Bytes,
   Boolean's defined error, a Micron field by field, Qion and Pathon),
@@ -112,8 +113,9 @@ belongs in `praxis`, not in an exemption.
   the type set's, and `make` fills one (design/go-modules/BYTES.10.md
   §7). The tests build frame types in Go (`frames_test.go`).
 - `boolean.go` — `not`, `and`, `or`, `otherwise`, `xor`, `any`, `all`,
-  and `BooleanConnective`, which lang's `boru:logic-util` uses to build
-  `nand`, `nor`, `iff` and `xnor`.
+  and `BooleanConnective`, which `boru:logic-util`
+  (`modules/logic_natives.go`) uses to build `nand`, `nor`, `iff` and
+  `xnor`.
 - `compare.go` — `lt`, `gt`, `lte`, `gte`, `cmp`, `tcmp`, `eq`, `neq`,
   `deq` and `between`. The algorithms are the kernel's (`core.LtHandler`
   and the rest); the checker gives the ordering words their checked
@@ -193,7 +195,8 @@ belongs in `praxis`, not in an exemption.
   and `installIdeals`, which gives the kernel's Object,
   Record and Table Ideals the constructors `refine` reaches. Its
   check-mode results (`asReturns`, `typeofReturns`, the fold of the
-  list algebra) are the checker's carriers.
+  list algebra) are the checker's carriers. `TPartialNatives` makes
+  `tpartial`, which `boru:type-util` exports.
 - `object_record.go` — the class and record handlers the `class` word
   and the Ideals' constructors call (`classHandler`,
   `objectWithParentHandler`, `recordHandler`, `parseObjectFields`).
@@ -223,7 +226,7 @@ belongs in `praxis`, not in an exemption.
   `core.InstallAndRecordDef` (strict on a missing key; a check-mode
   carrier, flagged when the source is proven), and the module forms
   (`unpack 'boru:mod'`, `unpack Export 'boru:mod'`), which resolve
-  through `r.Modules.Resolver` — the host's; lang installs its loader.
+  through `r.Modules.Resolver` — the host's (`NativeResolver`).
   The binary frames' `unpack` is the bytes set's (`bytes_words.go`).
 - `valof.go` — `valof`, `apply` (a Function on its stack args, or a
   Reach on a receiver), `rebind`, and `usurp`, `stack-args`,
@@ -264,16 +267,18 @@ belongs in `praxis`, not in an exemption.
   `moduleNamespaceExport` how the macro words find the kinds the
   `MiniLang`, `ParseLang` or `EmitLang` namespace a program imports
   exports.
-- `array.go` — the array words, from one table (`allArrayNatives`)
-  split by `arrayCoreNames`: the array set (`arrayNatives`) — `iota`,
+- `array.go` — the array words, in two tables, each built by its
+  function when called: the array set (`arrayNatives`) — `iota`,
   `range`, `take`, `shed`, `reverse`, and the words that run a body
   over a list, `each`, `for-each`, `fold`, `scan`, `outer` and `inner`
   — and `ArrayModuleNatives`, the specialised words (`shape`,
   `reshape`, `transpose`, `where`, `unique`, `grade`, `at`,
   `insert-at`, `remove-at`, `sortby`, `member`, `group`, `replicate`,
   `expand`, `compress`, `window`, `pairs`, `eachrank`, `foldaxis` and
-  the rest), which no set installs: lang's `boru:array-util` registers
-  them into its own registry. The check-mode models of a body
+  the rest), which no set installs: `boru:array-util`
+  (`modules/array.go`) registers them into its own registry, and a
+  host that offers no `boru:array-util` links none of them. The
+  check-mode models of a body
   (`analyseHigherOrderBodyVals`; `AnalyseMultiRunBody`, which lang's
   `boru:rand` uses for a generator body it runs many times) and the
   ReturnsFns that keep a list's element type and length are here too.
@@ -354,20 +359,43 @@ belongs in `praxis`, not in an exemption.
 - `module_import.go` — `import`'s forms: a module value, an inline
   body, all of a module's namespaces, a renamed subset or its one
   namespace under a new name. A `boru:` module comes through the
-  registry's resolver (`Modules.Resolver`); a file, a data file or a
-  bare module name through its loader (`Modules.Loader`, a
-  `core.ModuleLoader`), since finding and reading a file is an
-  effect; without the one an import needs, it is refused with
-  `import_error`. Binding the exports (`installExports`) carries the
-  module's word extensions into the importer, links the debug parent
-  and adopts the types the module minted that its exports reach. In a
-  check pass an import loads the module for its export names, and a
-  refusal the run would raise at a top-level import (a policy denial,
-  an import cycle) is a diagnostic there.
+  registry's resolver (`Modules.Resolver`, which `NativeResolver`
+  makes); a file, a data file or a bare module name through its
+  loader (`Modules.Loader`, a `core.ModuleLoader`), since finding and
+  reading a file is an effect; without the one an import needs, it is
+  refused with `import_error`. Binding the exports (`installExports`)
+  carries the module's word extensions into the importer, links the
+  debug parent and adopts the types the module minted that its
+  exports reach. In a check pass an import loads the module for its
+  export names, and a refusal the run would raise at a top-level
+  import (a policy denial, an import cycle) is a diagnostic there.
+- `native_module.go` — the native-module kit. `NativeModule` is a
+  module written in Go that a program imports by name: its builder,
+  and its words' documentation and examples. `Resolve` builds one for
+  an importer and stamps each export with its provenance, docs and
+  examples; `NativeResolver` is the resolver a host installs to offer
+  some (`UnknownNativeModule` is its refusal). The scaffold a builder
+  is made of: `ModuleHome` (a registry of the module's words and
+  nothing else), `WrapNative`, `WrapNatives`, `Wrap` and `WrapTyped`
+  (the exports, whose invariants are stated beside them),
+  `NativeDesc`, `BuildNative` and `DelegatingModule`.
+- `modules/` — seven native modules (package `modules`, from
+  `lang/go/modules`): `boru:array-util`, `boru:bin-util`,
+  `boru:fn-util`, `boru:logic-util`, `boru:math-util`,
+  `boru:matrix-util` and `boru:type-util`. Each is made by the
+  function of its namespace's name (`MathUtil` in `modules.go`), its
+  builder and words are in files of its own (`math.go`), and its docs
+  and examples in `docs_*.go`; `All` lists the seven, and lang's
+  resolver answers from it. `boru:matrix-util` mints its Tensor types
+  on each import's home and adopts them into the importer;
+  `FnUtil.memoize`'s cache is its wrapper's, behind a mutex.
 
 The module is filled by slices (design/CLI-BASE-LAYER.0.md §3.6). Each
 slice moves a group of words out of `lang/go/native` whole, with its
 tests, and `lang`'s `langSets` lists the new set where the old one was.
+A slice that moves a native module moves it from `lang/go/modules` into
+`modules/`, as a function, and adds it to `All`, which lang's resolver
+answers from.
 
 ## Conventions
 
@@ -421,8 +449,20 @@ tests, and `lang`'s `langSets` lists the new set where the old one was.
   `undefined_word`; here def's is raised). Two more rows reach another
   layer: one that makes a Micron (the kind's constructor is content's,
   so `make` refuses the kind here as unsupported; `madeElsewhere`) and
-  one that unpacks a module (the resolver is the host's;
-  `resolvedElsewhere`).
+  one that unpacks or imports a native module package `modules` does
+  not hold, or imports a file (the language's other modules and the
+  loader are the host's; `resolvedElsewhere`). The rows run with
+  `modules.All()` behind the resolver, so the seven modules' own spec
+  files run here too.
+- A native module builds every table it has — its words, its exports,
+  its docs and examples — in a function, never in a package variable:
+  a variable built by calls is built at init, which would link every
+  module into every host that imports the package, where a host links
+  only the modules it names. `TestNoPackageVariables` (`modules/`)
+  refuses one. The modules' tests run on pure's sets with the seven
+  behind import (`testRegistry`, `moduleRegistry`), bind a name from
+  Go where a program would `def` it (`bindSrc`), and
+  `TestDocsAndExamples` holds every export to an entry and examples.
 - Tests that read outside the module ask for the path through
   `fromRepo` (`fromrepo_test.go`), so they skip in a module cache.
 - The macro words' tests bind stand-ins of their own (`macroReg`,

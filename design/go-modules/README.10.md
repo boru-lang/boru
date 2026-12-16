@@ -138,15 +138,24 @@ implementing.
 
 ### Module construction
 
-A module is a `BuildXxxModule(parent *native.Registry) (native.ModuleDesc, error)`
-that (1) creates an isolated sub-registry (`native.DefaultRegistry()`),
-(2) registers its inner `[]native.NativeFunc` there, (3) wraps each as an
-`FnDef` export into an `*OrderedMap` keyed by word name, (4) returns a
-`ModuleDesc{ID: parent.Modules.NextID(), Exports: {"<Namespace>": …}}`.
-`lang/go/modules/math.go` (`BuildMathModule`) and `io.go`
-(`BuildIOModule`, the capability-backed variant) are the canonical
-references. Register the builder in the `modules` map in
-`lang/go/modules/modules.go`.
+A module is a builder, `func(parent *core.Registry) (core.ModuleDesc, error)`,
+that (1) creates an isolated home registry, (2) registers its inner
+`[]core.NativeFunc` there, (3) wraps each as an `FnDef` export into an
+`*OrderedMap` keyed by word name, (4) returns a `ModuleDesc` whose
+`Exports` are `{"<Namespace>": …}`, its ID drawn from
+`parent.Modules.NextID()`. pure's native-module kit
+(`pure/go/native_module.go`) holds each step: `ModuleHome`,
+`WrapNative` / `Wrap` / `WrapTyped`, `NativeDesc`, and `BuildNative`
+for the whole scaffold. A module with no side effects is a
+`pure.NativeModule` in `pure/go/modules` — `math.go` (`buildMath`)
+is the canonical reference — made by a function of its namespace's
+name in `modules.go` (`MathUtil`) and added to `All` there; its
+`Resolve` stamps each export with its provenance, docs and examples.
+It builds its tables in functions, never in package variables, so a
+host links only the modules it offers (`TestNoPackageVariables`). A
+module with effects stays lang's: `io.go`
+(`BuildIOModule`, the capability-backed variant) is the reference, and
+its builder goes in the `modules` map in `lang/go/modules/modules.go`.
 
 ### Argument order & dispatch (CRITICAL)
 
@@ -222,8 +231,8 @@ references. Register the builder in the `modules` map in
   Per **Test discipline** (`lang/go/CLAUDE.md`) every positive row needs
   a negative sibling (`ERROR:<substring>`).
 - Exported names must be capitalized. Words are kebab-case.
-- `describe` surfaces the module live via provenance stamped in
-  `stampExportProvenance` (`modules.go`) — no static help wiring needed.
+- `describe` surfaces the module live via the provenance
+  `pure.NativeModule.Resolve` stamps — no static help wiring needed.
 
 ## Per-package note template
 

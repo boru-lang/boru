@@ -14,7 +14,13 @@ words (`size`, `filter`, `join` and their kin), `quote`, `word` and
 `gensym`, `mini`, `parse`, `emit` and their kin). Its package
 [help](https://pkg.go.dev/github.com/boru-lang/boru/pure/go/help) is
 the documentation the words carry: each word's entry, the categories,
-the module catalog and the renderers behind the language's `describe`.
+the module catalog and the renderers behind the language's `describe`;
+its package
+[modules](https://pkg.go.dev/github.com/boru-lang/boru/pure/go/modules)
+holds seven of the language's utility modules — `boru:array-util`,
+`boru:bin-util`, `boru:fn-util`, `boru:logic-util`, `boru:math-util`,
+`boru:matrix-util` and `boru:type-util` — which a host offers to a
+program's `import`.
 
 ```
 go get github.com/boru-lang/boru/pure/go
@@ -165,9 +171,8 @@ them.
   `for-each`, `fold` and `scan` take a Map too and keep its keys, and
   `keys` and `vals` read a Map's keys and values in insertion order.
   The specialised array words — `shape`, `reshape`, `where`, `grade`
-  and the rest — are in `ArrayModuleNatives`, which no set installs: a
-  host registers them into a module's own registry, as the whole
-  language's `boru:array-util` does.
+  and the rest — are `boru:array-util`'s, which no set installs: a
+  program imports them from the module (see **Native modules**).
 - **Modules.** `import module [export "M" {x: 1}]` binds `M.x`:
   `module` runs its body on a registry of its own and answers a
   module, `export` in a body publishes a namespace of the body's
@@ -178,19 +183,37 @@ them.
   imported. What reaches outside the run is the host's, on the
   registry (`r.Modules`): `NewBody` makes the registry a module body
   runs on (and gives it what of the importer's it may reach, such as
-  its output), `Resolver` answers a `boru:` module, and `Loader` (a
-  `core.ModuleLoader`) finds and reads a module or a data file that
-  a path or a bare name names — the whole language installs all
-  three. On a registry without `NewBody`, `module` is refused with
-  `module_error`; an import that needs a resolver or a loader the
-  registry lacks is refused with `import_error`.
+  its output), `Resolver` answers a `boru:` module (`NativeResolver`
+  makes one), and `Loader` (a `core.ModuleLoader`) finds and reads a
+  module or a data file that a path or a bare name names — the whole
+  language installs all three. On a registry without `NewBody`,
+  `module` is refused with `module_error`; an import that needs a
+  resolver or a loader the registry lacks is refused with
+  `import_error`.
 - **unpack and modules.** `unpack [a b] m`, `unpack all m` and
   `unpack {a: x} m` bind a Map's or a record's entries as words.
   `unpack 'boru:math-util'` binds a module's words without their
   namespace, and resolves the module through the registry's module
-  resolver (`r.Modules.Resolver`), which the host installs — the whole
-  language installs its loader. On a registry without one, `unpack`
-  refuses the module.
+  resolver (`r.Modules.Resolver`), which the host installs. On a
+  registry without one, `unpack` refuses the module.
+- **Native modules.** A `NativeModule` is a module written in Go that
+  a program imports by name: its builder registers its words on a
+  registry of their own and exports them under one namespace, each
+  with its documentation and examples. `NativeResolver` makes the
+  resolver a host installs to offer some: as `r.Modules.Resolver`,
+  `pure.NativeResolver(modules.MathUtil(), modules.LogicUtil())`
+  offers two of the package `modules`' seven, and
+  `pure.NativeResolver(modules.All()...)` every one. Then
+  `import "boru:math-util"  MathUtil.sqrt 16.0` is `4.0`, and a module
+  the resolver does not hold is refused
+  (`import: unknown native module: boru:io`); the package `modules`'
+  `Example` is such a host. A host links the modules it names and no
+  others. Each import builds its module afresh, and a module word that
+  runs the program's code (`ArrayUtil.eachrank`'s body,
+  `FnUtil.compose`'s functions) runs it on the importer's registry.
+  The rest of the kit — `ModuleHome`, `WrapNative`, `Wrap`,
+  `WrapTyped`, `BuildNative` — is a host's to build a module of its
+  own with.
 - **Macros, an opt-in set.** With `InstallMacro` a program writes code.
   `macro` builds a macro, a function whose operands arrive as the code
   written and whose answer is spliced where it was called:
@@ -237,9 +260,11 @@ the type words with `behave` sixth, `inspect` and `canon` seventh, the
 flex and XML words eighth, the storage and accessor words ninth, the
 array and map words tenth, the list, quote and walk words eleventh, and
 the macro words, which a host opts in to, twelfth, the
-documentation library `help` thirteenth, and the module mechanism
-fourteenth. The language's other computation words — the string
-words and the utility modules — are in
+documentation library `help` thirteenth, the module mechanism
+fourteenth, and the native-module kit with seven of the utility
+modules (package `modules`) fifteenth. The language's other
+computation words — the string words, `boru:string-util` and
+`boru:fmt` — are in
 [lang](https://pkg.go.dev/github.com/boru-lang/boru/lang/go) until
 their slices move them here; the words `help` and `describe`, which
 print, are lang's. The module is at major version zero, and a

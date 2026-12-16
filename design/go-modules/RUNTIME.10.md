@@ -224,4 +224,5 @@ between `math.go` (pure) and `io.go` (capability-backed):
    `import "boru:runtime"`; use a **fixed `system-info` provider** so
    `goos`/`num-cpu`/`version` are reproducible, and pair every positive
    row with an `ERROR:<substring>` sibling (deny-policy row + wrong-arity
-   row). `describe` surfaces the module live via `stampExportProvenance`.
+   row). `describe` surfaces the module live via the export stamp
+   (`pure.NativeModule.Resolve`).

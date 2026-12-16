@@ -109,14 +109,11 @@ Language-agnostic content stays at the top of each component:
     `as`, `convert`, `behave` and their kin), `inspect` and `canon`,
     the flex and XML words, the storage and accessor words, the array
     and map words, the list, quote and walk words, and the macro words
-    live in `pure/go` and arrive as its sets
-    (`logic_module.go` builds
-    nand/nor/iff/xnor with `pure.BooleanConnective`; `pure_shim.go`
-    re-exports the Bytes type, the math builders, the sort order and
-    the type words' helpers help and the struct module use
-    (`renderSpec`, `nodifyHandler`, `TPartialModuleNatives`) under
-    their historical spellings; the calendar arithmetic
-    boru:time-util exports is `native_temporal_arith.go`).
+    live in `pure/go` and arrive as its sets (`pure_shim.go`
+    re-exports the Bytes type and the type words' helpers help and
+    the struct module use (`renderSpec`, `nodifyHandler`) under their
+    historical spellings; the calendar arithmetic boru:time-util
+    exports is `native_temporal_arith.go`).
   - `natives.go` and the per-feature files (`clone.go`, `fetch.go`,
     `merge.go`, …) — data-manipulation words historically owned
     by the `native` sub-package and merged into this consolidated
@@ -133,7 +130,13 @@ Language-agnostic content stays at the top of each component:
 - `capabilities/` — file I/O abstraction (`FileOps` interface
   + OS-backed and in-memory implementations).
 - `modules/` — loadable modules. Import binds a CamelCase namespace
-  (`import "boru:math-util"` → `MathUtil.sqrt`).
+  (`import "boru:math-util"` → `MathUtil.sqrt`). The seven pure
+  ones — `boru:array-util`, `boru:bin-util`, `boru:fn-util`,
+  `boru:logic-util`, `boru:math-util`, `boru:matrix-util` and
+  `boru:type-util` — are package `pure/go/modules`' (each a
+  `pure.NativeModule` carrying its own docs and examples); `Resolve`
+  answers them beside lang's own, whose builders are the `modules`
+  map and whose docs are `docs.go`'s tables.
   **Naming rule:** a `-util` id + `*Util` namespace marks a **utility
   library** (a collection of pure/domain helper functions):
   `boru:math-util` (`MathUtil`), `boru:array-util` (`ArrayUtil`),
@@ -913,8 +916,9 @@ module's namespaces share one **`Ideal/Module`** descriptor
   boxing a `*ModuleDesc` — the pointer is the descriptor's eq/deq
   IDENTITY, per-import-instance, NUR031); `name`/`kind`/`file`/
   `folder`/`exports` are read via `get`. `ModuleDesc.{Ref,Kind,File,
-  Folder}` are populated by `Resolve` (native), `loadFileModule`
-  (file), and pure's `RunModuleBody` (inline). FixedID: Module 5000.
+  Folder}` are populated by `pure.NativeModule.Resolve` (native),
+  `loadFileModule` (file), and pure's `RunModuleBody` (inline).
+  FixedID: Module 5000.
 
 `module […]` itself produces an `Ideal/Module` and `import` consumes it —
 so `typeof (module […]) → Module`. `AsModuleDesc` unwraps the
@@ -941,14 +945,20 @@ See `lang/spec/module-instance.tsv` + `test/module_instance_test.go`.
 
 ## Module FnDef Wrappers — inner sig BarrierPos (CRITICAL)
 
-Native modules under `lang/go/modules/` follow a sub-registry
-pattern: `BuildXxxModule` creates a fresh `subReg`, registers the
-inner natives there, and exports FnDef wrappers (carrying
-`Registry: subReg`) into the module's export map. When the
-wrapper is invoked via `pkg.word` dot-access, dispatch flows
-through `core/go/engine.go::execFnDefLiteral`, which calls
-`reg.Lookup(fnDef.Name)` and uses the **looked-up native's
-`Signatures`** for `matchSignature` — NOT the wrapper's own
+Native modules — pure's in `pure/go/modules`, lang's own under
+`lang/go/modules/` — follow a sub-registry pattern: the builder
+creates a fresh home registry (pure's `ModuleHome`, which holds the
+natives and nothing else; a whole default registry for lang's own,
+some of which run boru code on it), registers the inner natives
+there, and exports FnDef wrappers (carrying `Registry: home`) into
+the module's export map. pure's native-module kit
+(`pure/go/native_module.go`: `WrapNative`, `Wrap`, `WrapTyped`)
+makes the wrappers for both and states the invariants below beside
+the code that keeps them. When a wrapper is invoked via `pkg.word`
+dot-access, dispatch flows through
+`core/go/engine.go::execFnDefLiteral`, which calls
+`reg.Lookup(fnDef.Name)` on the home and uses the **looked-up
+native's `Signatures`** for `matchSignature` — NOT the wrapper's own
 `Signatures`.
 
 **Consequence:** the inner native's `BarrierPos` controls whether
@@ -1292,7 +1302,9 @@ construction instead of panicking:
   `RegisterPatrunType`/`RegisterPidType`/`RegisterServiceType` handle
   registrations — the accumulator lives in `basic/go/typeinit.go` and
   `native` re-exports it).
-- `modules/matrix`: `tensorTypeInitErr` is checked by `BuildMatrixModule`.
+- `boru:matrix-util` (`pure/go/modules`): nothing to record — its
+  tensor types are minted on each import (`MintTensorTypes`), not at
+  init.
 
 The only `panic`/`recover` left in the tree are Go standard-library
 `Must*` calls on compile-time-constant inputs (e.g. `regexp.MustCompile`

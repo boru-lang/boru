@@ -134,8 +134,9 @@ import "boru:strconv"
 
 ## 11. Implementation sketch
 
-Wiring checklist — no Go code here. Reference: `lang/go/modules/math.go`
-(`BuildMathModule`, the pure-module canonical builder).
+Wiring checklist — no Go code here. Reference: `pure/go/modules/math.go`
+(`buildMath`, the pure-module canonical builder; `MathUtil` in
+`modules.go` makes the module).
 
 - `lang/go/modules/strconv.go` — `BuildStrconvModule(parent *native.Registry)
   (native.ModuleDesc, error)`: make an isolated `native.DefaultRegistry()`
