@@ -60,6 +60,7 @@
 //
 // The sub-packages are for hosts that go further: native holds the words
 // and the registry they are installed on, policy the permission profiles,
-// capabilities the host interfaces (FileOps, Clock, HTTPOps), modules the
-// loadable modules, and formatter the source formatter.
+// capabilities the host interfaces (FileOps, Clock, HTTPOps), and modules
+// the loadable modules. The source formatter is
+// github.com/boru-lang/boru/pure/go/formatter.
 package lang

@@ -14,7 +14,7 @@ import (
 	"testing"
 
 	lang "github.com/boru-lang/boru/lang/go"
-	"github.com/boru-lang/boru/lang/go/formatter"
+	"github.com/boru-lang/boru/pure/go/formatter"
 )
 
 // failWriter fails every Write, for driving the transport error paths.

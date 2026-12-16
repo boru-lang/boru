@@ -1,7 +1,8 @@
 package modules
 
-func init() {
-	registerDocs("boru:fmt", map[string]string{
+// fmtDocs returns Fmt's one-line export docs, keyed by export name.
+func fmtDocs() map[string]string {
+	return map[string]string{
 		"format":          "Pretty-print boru source text into canonical layout.",
 		"format-markdown": "Reformat boru in ```boru fences and <!-- borufmt --> regions of Markdown.",
 		"format-html":     "Reformat boru in <!-- borufmt --> regions of an HTML document.",
@@ -11,13 +12,17 @@ func init() {
 		"tree":            "Parse boru source into its layout CST as a $kind-tagged value tree, so a formatter can be written as declarative boru rules.",
 		"rules":           "The canonical layout rule table (width/indent/attach/templates/strategies) — defined in boru (formatter/fmt-rules.boru), the stylesheet Fmt.format interprets.",
 		"format-with":     "Format boru source under a (partial) rule table: override width, indent, attach classes, per-kind templates, statement strategies.",
-	})
+	}
+}
 
-	// Fmt is the pretty-printer behind `boru fmt`. Its two halves look
-	// alike in the signatures and are not: format* REFORMATS boru source,
-	// while render/tree/children work on a document tree of layout nodes.
-	// Results are from verified lang/spec/module-fmt.tsv rows.
-	registerExamples("boru:fmt", map[string][]string{
+// Fmt is the pretty-printer behind `boru fmt`. Its two halves look alike in
+// the signatures and are not: format* REFORMATS boru source, while
+// render/tree/children work on a document tree of layout nodes. Results
+// are from verified lang/spec/module-fmt.tsv rows.
+//
+// fmtExamples returns Fmt's `describe` examples, keyed by export name.
+func fmtExamples() map[string][]string {
+	return map[string][]string{
 		"format": {
 			`Fmt.format "[ a  b  c ]"                         ;# '[a b c]\n'`,
 			`Fmt.format "def double fn [[x:Integer] [Integer] [x mul 2]]"`,
@@ -41,5 +46,5 @@ func init() {
 		"tree":     {`Fmt.tree "def x 1"                               ;# the layout document, as data`},
 		"children": {`Fmt.children (Fmt.tree "def x 1")                ;# walk a layout node's children`},
 		"rules":    {`Fmt.rules                                        ;# the active layout rules`},
-	})
+	}
 }

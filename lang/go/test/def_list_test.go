@@ -32,7 +32,7 @@ func registerIOWords(reg *native.Registry) {
 		pure.TPartialNatives(),
 		native.TimeAsyncModuleNatives(native.MintTemporalModuleTypes(reg)),
 		puremods.LogicModuleNatives(),
-		native.StringModuleNatives,
+		puremods.StringModuleNatives(native.NormalizeUnicode),
 	}
 	for _, slice := range moved {
 		for _, n := range slice {

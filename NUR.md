@@ -8252,7 +8252,7 @@ conversion walk meets it (`parseDepth.xml`) — with the rows of
 
 **Rule:** a word that builds a string from a program's values bounds
 what it builds: the string words refuse a result past 256 MiB
-(`maxStringResultBytes`, `lang/go/native/native_string.go`), and the
+(`MaxStringResultBytes`, `pure/go/scalar_ops.go`), and the
 formatter abandons a layout that would build more text than its budget
 (NUR535).
 

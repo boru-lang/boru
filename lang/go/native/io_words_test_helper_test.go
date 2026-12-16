@@ -28,7 +28,7 @@ func registerIOWords(r *Registry) {
 		pure.TPartialNatives(),
 		TimeAsyncModuleNatives(MintTemporalModuleTypes(r)),
 		puremods.LogicModuleNatives(),
-		StringModuleNatives,
+		puremods.StringModuleNatives(NormalizeUnicode),
 	}
 	for _, slice := range moved {
 		for _, n := range slice {

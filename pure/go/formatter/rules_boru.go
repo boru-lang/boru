@@ -18,44 +18,37 @@ import (
 //go:embed fmt-rules.boru
 var rulesSource string
 
-var (
-	defaultRulesOnce sync.Once
-	defaultRules     Rules
-	defaultRulesErr  error
-)
+// defaultRules is the compiled form of the embedded stylesheet, parsed on
+// the first call of DefaultRules or DefaultRulesInitError.
+//
+//puritygate:cache the stylesheet is embedded, so every parse of it answers the same
+var defaultRules struct {
+	once  sync.Once
+	rules Rules
+	err   error
+}
 
 func loadDefaultRules() {
-	defaultRules, defaultRulesErr = parseRulesSource(rulesSource)
+	defaultRules.rules, defaultRules.err = parseRulesSource(rulesSource)
 }
 
 // DefaultRules is the canonical boru layout: the compiled form of the
 // fmt-rules.boru stylesheet (parsed once, at first use). If the embedded
 // stylesheet failed to parse — a build defect, pinned against by
 // TestDefaultRulesFromBoru — this returns the zero Rules and
-// DefaultRulesInitError reports the failure; BuildFmtModule surfaces it at
+// DefaultRulesInitError reports the failure; boru:fmt's build surfaces it at
 // module construction (the ADR-005 no-panic pattern).
 func DefaultRules() Rules {
-	defaultRulesOnce.Do(loadDefaultRules)
-	return defaultRules
+	defaultRules.once.Do(loadDefaultRules)
+	return defaultRules.rules
 }
 
 // DefaultRulesInitError returns the error from parsing the embedded
 // fmt-rules.boru stylesheet, or nil. The boru:fmt module surfaces it at
 // build time rather than formatting with a zero table.
 func DefaultRulesInitError() error {
-	defaultRulesOnce.Do(loadDefaultRules)
-	return defaultRulesErr
-}
-
-// SwapDefaultRulesErr swaps the recorded stylesheet init error and returns
-// the previous value — a TEST SEAM (mirroring native.SwapTypeInitErrs) so
-// the surfaced-at-construction path is coverable; never call it outside a
-// test.
-func SwapDefaultRulesErr(err error) error {
-	defaultRulesOnce.Do(loadDefaultRules)
-	prev := defaultRulesErr
-	defaultRulesErr = err
-	return prev
+	defaultRules.once.Do(loadDefaultRules)
+	return defaultRules.err
 }
 
 // parseRulesSource parses a boru stylesheet — comments, then one map

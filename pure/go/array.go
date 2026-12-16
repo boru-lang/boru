@@ -28,8 +28,8 @@ import (
 // `flatten -1` (a depth on the core flatten word, the list set's: list.go). The
 // list-membership lookup IS an array-module word, `indices` (for each
 // needle, its index in the haystack, -1 when absent) — a distinct name,
-// not a shadow of the string word indexof (string-only, lang's
-// native_string.go). transpose has no core counterpart, so it keeps its
+// not a shadow of the string word indexof (string-only, boru:string-util's:
+// modules/string.go). transpose has no core counterpart, so it keeps its
 // plain name.
 //
 // The helpers (computeShape, flattenList, buildNested,
@@ -295,7 +295,7 @@ func ArrayModuleNatives() []core.NativeFunc {
 			// name (no "arr-" prefix needed). Deep flatten and list indexof,
 			// by contrast, are now overloads of the core flatten/indexof
 			// words rather than separate array words — see flatten in list.go
-			// and lang's native_string.go.
+			// and modules/string.go.
 			Name: "transpose",
 
 			Signatures: []core.Signature{{

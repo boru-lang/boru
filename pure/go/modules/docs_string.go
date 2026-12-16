@@ -1,7 +1,9 @@
 package modules
 
-func init() {
-	registerDocs("boru:string-util", map[string]string{
+// stringDocs returns StringUtil's one-line export docs, keyed by export
+// name; normalize says whether the module has its `normalize` word.
+func stringDocs(normalize bool) map[string]string {
+	docs := map[string]string{
 		"upper":      "Uppercase a string.",
 		"lower":      "Lowercase a string.",
 		"concat":     "Join a list of values into one string.",
@@ -11,26 +13,26 @@ func init() {
 		"indexof":    "Index of a needle in a haystack (haystack last), -1 if absent.",
 		"replace":    "Replace occurrences of a substring (subject last).",
 		"changecase": "Recase a string (lower/upper/camel/snake/...).",
-		"normalize":  "Unicode-normalise (NFC) and tidy whitespace.",
 		"repeat":     "Repeat a string a given number of times (count then string).",
-		"pad":        "Pad a string to a width with a fill character.",
+		"pad":        "Pad a string, or any value's text, to a width with a fill character.",
 		"match":      "Find a pattern in a string, returning the matches (subject last).",
 		"escape":     "Escape a string for a target syntax (shell/sed/...).",
-	})
+	}
+	if normalize {
+		docs["normalize"] = "Unicode-normalise (NFC) and tidy whitespace."
+	}
+	return docs
+}
 
-	// The words whose behaviour is governed by an OPTIONS MAP, whose keys no
-	// signature can show. The plain ones (upper/lower/trim/repeat) keep the
-	// generated permutations, which already read correctly.
-	// Every line below was run to get its result. The words worth
-	// authoring are the ones with an OPTIONS MAP (whose keys no signature
-	// can show) or a non-obvious argument order; upper/lower/trim/repeat
-	// keep the generated permutations, which already read correctly.
-	registerExamples("boru:string-util", map[string][]string{
-		"normalize": {
-			`StringUtil.normalize 'hello'                     ;# 'hello' — no options, no change`,
-			`StringUtil.normalize '  a   b  ' {collapseWs: true trim: true}   ;# 'a b'`,
-			`;# Options: form (NFC/NFD/NFKC/NFKD), trim, collapseWs, eol.`,
-		},
+// Every line below was run to get its result. The words worth authoring
+// are the ones with an OPTIONS MAP (whose keys no signature can show) or a
+// non-obvious argument order; upper/lower/trim/repeat keep the generated
+// permutations, which already read correctly.
+//
+// stringExamples returns StringUtil's `describe` examples, keyed by export
+// name; normalize says whether the module has its `normalize` word.
+func stringExamples(normalize bool) map[string][]string {
+	examples := map[string][]string{
 		"split": {
 			`StringUtil.split ',' 'a,b,c'                     ;# ['a' 'b' 'c'] — SEPARATOR first, subject last`,
 		},
@@ -57,6 +59,7 @@ func init() {
 		"pad": {
 			`StringUtil.pad 5 'ab'                            ;# 'ab   ' — pad right to a width`,
 			`StringUtil.pad 5 {side:'left' fill:'0'} '42'     ;# '00042'`,
+			`StringUtil.pad 6 [1 2]                           ;# '[1 2] ' — any other value pads as boru spells it`,
 		},
 		"escape": {
 			`StringUtil.escape 'a"b'                          ;# 'a\"b' — for a POSIX shell, by default`,
@@ -69,5 +72,13 @@ func init() {
 		"contains": {
 			`StringUtil.contains 'ell' 'hello'                ;# true — needle first`,
 		},
-	})
+	}
+	if normalize {
+		examples["normalize"] = []string{
+			`StringUtil.normalize 'hello'                     ;# 'hello' — no options, no change`,
+			`StringUtil.normalize '  a   b  ' {collapseWs: true trim: true}   ;# 'a b'`,
+			`;# Options: form (NFC/NFD/NFKC/NFKD), trim, collapseWs, eol.`,
+		}
+	}
+	return examples
 }

@@ -70,11 +70,13 @@ var specFiles = []string{
 	"lang/spec/module-array.tsv",
 	"lang/spec/module-bin.tsv",
 	"lang/spec/module-composition.tsv",
+	"lang/spec/module-fmt.tsv",
 	"lang/spec/module-fn.tsv",
 	"lang/spec/module-instance.tsv",
 	"lang/spec/module-logic-util.tsv",
 	"lang/spec/module-math.tsv",
 	"lang/spec/module-matrix.tsv",
+	"lang/spec/module-string.tsv",
 	"lang/spec/module-type.tsv",
 	"lang/spec/numeric-cross-product.tsv",
 	"lang/spec/path-modifier.tsv",
@@ -82,6 +84,7 @@ var specFiles = []string{
 	"lang/spec/record.tsv",
 	"lang/spec/scalar-micron-ops.tsv",
 	"lang/spec/storage.tsv",
+	"lang/spec/string.tsv",
 	"lang/spec/surface.tsv",
 	"lang/spec/unpack.tsv",
 	"lang/spec/user-types.tsv",
@@ -140,8 +143,10 @@ const (
 // row refused because a shared word has no signature here for its
 // arguments: the signature is another set's.
 // But not in that word's own file, where every row runs here or reaches a
-// word from elsewhere. A row refused for a word of these sets fails: the
-// set has lost the word.
+// word from elsewhere. And so is a row that asks boru:string-util for
+// Unicode normalisation — StringUtil.normalize, or a norm option: the
+// normaliser is the host's. A row refused for a word of these sets fails:
+// the set has lost the word.
 func TestSpecRows(t *testing.T) {
 	own := map[string]bool{}
 	for _, set := range everySet() {
@@ -157,11 +162,11 @@ func TestSpecRows(t *testing.T) {
 			eachRow(t, path, func(line int, input, expected string) {
 				out, err := runRow(t, input)
 				switch {
-				case boundElsewhere(err, own, language), madeElsewhere(err), resolvedElsewhere(err):
+				case boundElsewhere(err, own, language), madeElsewhere(err), resolvedElsewhere(err), normalisedElsewhere(err):
 					elsewhere++
 				case rowPasses(out, err, expected):
 					ran++
-				case outside(err, own), sharedElsewhere(err, file):
+				case outside(err, own), sharedElsewhere(err, file), namesNormalize(input):
 					elsewhere++
 				default:
 					t.Errorf("%s:%d: %s\n  want %s\n  got  %s", file, line, input, expected, outcome(out, err))
@@ -370,6 +375,57 @@ func TestResolvedElsewhere(t *testing.T) {
 		if got := resolvedElsewhere(err); got != want {
 			t.Errorf("%s: resolvedElsewhere = %v, want %v (err %v)", input, got, want, err)
 		}
+	}
+}
+
+// normalisedElsewhere reports whether err is boru:string-util's refusal of
+// a norm option for want of a Unicode normaliser. Package modules' string
+// module has none (modules.StringUtil): the host offers one
+// (modules.StringUtilWith), so the row reached the host.
+func normalisedElsewhere(err error) bool {
+	var be *core.BoruError
+	return errors.As(err, &be) && be.Code == "string_option_error" &&
+		strings.Contains(be.Detail, "asks for Unicode normalisation, which this boru:string-util does not offer")
+}
+
+// namesNormalize reports whether input names StringUtil.normalize, the
+// word a host that offers a Unicode normaliser adds to boru:string-util:
+// here the namespace has no such member, so a row that uses it and does
+// not pass is the host's.
+func namesNormalize(input string) bool {
+	return strings.Contains(input, "StringUtil.normalize")
+}
+
+// A norm option that asks for normalisation, and normalize itself, are the
+// host's rows; a norm option that asks for none, and string-util's other
+// refusals, are the row's own answer.
+func TestNormalisedElsewhere(t *testing.T) {
+	for input, want := range map[string]bool{
+		`import "boru:string-util" StringUtil.split ',' 'a,b' {norm:true}`:  true,  // NFC
+		`import "boru:string-util" StringUtil.trim ' a ' {norm:'nfd'}`:      true,  // a named form
+		`import "boru:string-util" StringUtil.split ',' 'a,b' {norm:'nfx'}`: true,  // no form at all: still the host's
+		`import "boru:string-util" StringUtil.split ',' 'a,b' {norm:false}`: false, // asks for none: runs here
+		`import "boru:string-util" StringUtil.split ',' 'a,b' {nrm:true}`:   false, // refused, as an option split does not take
+		`import "boru:string-util" StringUtil.changecase 'a' {style:'x'}`:   false, // refused, for another option
+		`raise "boom"`: false, // refused, but not by string-util
+	} {
+		_, err := runRow(t, input)
+		if got := normalisedElsewhere(err); got != want {
+			t.Errorf("%s: normalisedElsewhere = %v, want %v (err %v)", input, got, want, err)
+		}
+	}
+	for input, want := range map[string]bool{
+		`import "boru:string-util" StringUtil.normalize 'a'`: true,
+		`StringUtil.normalize 'a'`:                           true, // named, though the row answers for itself
+		`import "boru:string-util" StringUtil.upper 'a'`:     false,
+	} {
+		if got := namesNormalize(input); got != want {
+			t.Errorf("%s: namesNormalize = %v, want %v", input, got, want)
+		}
+	}
+	out, err := runRow(t, `import "boru:string-util" StringUtil.normalize 'a'`)
+	if err != nil || core.Canon(out) != "None 'a'" {
+		t.Errorf("StringUtil.normalize here: got %s, want None 'a' (no such member)", outcome(out, err))
 	}
 }
 

@@ -126,17 +126,20 @@ Language-agnostic content stays at the top of each component:
     words, and the examples computed on the describing engine for a
     word defined after startup; the documentation they render is the
     package `pure/go/help`.
-- `formatter/` — code pretty-printer (no engine deps).
 - `capabilities/` — file I/O abstraction (`FileOps` interface
   + OS-backed and in-memory implementations).
 - `modules/` — loadable modules. Import binds a CamelCase namespace
-  (`import "boru:math-util"` → `MathUtil.sqrt`). The seven pure
-  ones — `boru:array-util`, `boru:bin-util`, `boru:fn-util`,
-  `boru:logic-util`, `boru:math-util`, `boru:matrix-util` and
-  `boru:type-util` — are package `pure/go/modules`' (each a
-  `pure.NativeModule` carrying its own docs and examples); `Resolve`
-  answers them beside lang's own, whose builders are the `modules`
-  map and whose docs are `docs.go`'s tables.
+  (`import "boru:math-util"` → `MathUtil.sqrt`). The nine pure
+  ones — `boru:array-util`, `boru:bin-util`, `boru:fmt`,
+  `boru:fn-util`, `boru:logic-util`, `boru:math-util`,
+  `boru:matrix-util`, `boru:string-util` and `boru:type-util` — are
+  package `pure/go/modules`' (each a `pure.NativeModule` carrying its
+  own docs and examples); `Resolve` answers them beside lang's own,
+  whose builders are the `modules` map and whose docs are `docs.go`'s
+  tables. lang's `boru:string-util` is
+  `StringUtilWith(native.NormalizeUnicode)`: its `normalize` word and
+  the `norm` options normalise Unicode with `golang.org/x/text`
+  (`native/unicode_norm.go`), which pure does not import.
   **Naming rule:** a `-util` id + `*Util` namespace marks a **utility
   library** (a collection of pure/domain helper functions):
   `boru:math-util` (`MathUtil`), `boru:array-util` (`ArrayUtil`),
@@ -1392,7 +1395,7 @@ Key patterns to follow:
   `behave` slot's order over a Micron kind — reads it on the `ValueWalk`
   a kernel walk hands it (`core.WalkFormatter`, `core.WalkComparer`),
   never by calling `String` or `CompareValues` on a value inside. The
-  formatter's tree (`formatter/`) is no value: its passes walk on a stack
+  formatter's tree (`pure/go/formatter`) is no value: its passes walk on a stack
   of their own, and its emitter, which recurses, lays out no tree nested
   past `formatter.MaxNesting` and abandons a layout over its budget
   (`layoutPerByte`), leaving the source as written.

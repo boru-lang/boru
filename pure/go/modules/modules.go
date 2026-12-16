@@ -1,8 +1,9 @@
-// Package modules holds boru's pure native modules: the util modules a
-// program imports by name, written in Go, that need nothing but the
-// kernel — `boru:array-util`, `boru:bin-util`, `boru:fn-util`,
-// `boru:logic-util`, `boru:math-util`, `boru:matrix-util` and
-// `boru:type-util`.
+// Package modules holds boru's pure native modules: the modules a program
+// imports by name, written in Go, that need nothing but the kernel —
+// `boru:array-util`, `boru:bin-util`, `boru:fmt`, `boru:fn-util`,
+// `boru:logic-util`, `boru:math-util`, `boru:matrix-util`,
+// `boru:string-util` and `boru:type-util`. boru:string-util normalises
+// Unicode only with a normaliser its host gives it ([StringUtilWith]).
 //
 // Each is a [pure.NativeModule], which the function of its namespace's
 // name makes. A host offers them by installing a resolver over the ones it
@@ -35,6 +36,13 @@ func BinUtil() pure.NativeModule {
 	return pure.NativeModule{Name: "bin-util", Build: buildBinary, Docs: binDocs(), Examples: binExamples()}
 }
 
+// Fmt returns boru:fmt, the formatter behind `boru fmt` as words: format,
+// format-markdown, format-html, rules, format-with, tree, render, kind and
+// children.
+func Fmt() pure.NativeModule {
+	return pure.NativeModule{Name: "fmt", Build: buildFmt, Docs: fmtDocs(), Examples: fmtExamples()}
+}
+
 // FnUtil returns boru:fn-util, the point-free function vocabulary:
 // compose, pipe, curry, partial, const, identity, flip, on, memoize.
 func FnUtil() pure.NativeModule {
@@ -59,6 +67,21 @@ func MatrixUtil() pure.NativeModule {
 	return pure.NativeModule{Name: "matrix-util", Build: buildMatrix, Docs: matrixDocs(), Examples: matrixExamples()}
 }
 
+// StringUtil returns boru:string-util, the string words: upper, lower,
+// concat, split, trim, contains, indexof, replace, changecase, repeat, pad,
+// match and escape. It normalises no Unicode: it has no `normalize` word,
+// and refuses a `norm` option that asks for normalisation (StringUtilWith
+// gives it a normaliser).
+func StringUtil() pure.NativeModule { return StringUtilWith(nil) }
+
+// StringUtilWith returns boru:string-util with the Unicode normaliser
+// norm: its `normalize` word, and the `norm` option of split, trim,
+// contains, indexof, replace, changecase and match, put text in the form
+// they name with it. StringUtilWith(nil) is StringUtil.
+func StringUtilWith(norm Normalizer) pure.NativeModule {
+	return pure.NativeModule{Name: "string-util", Build: stringBuild(norm), Docs: stringDocs(norm != nil), Examples: stringExamples(norm != nil)}
+}
+
 // TypeUtil returns boru:type-util, the second-tier type operations:
 // pick, omit, exclude, extract, merge, lca, brand and the rest.
 func TypeUtil() pure.NativeModule {
@@ -66,7 +89,9 @@ func TypeUtil() pure.NativeModule {
 }
 
 // All returns the pure native modules, in name order: a host that calls it
-// links all seven.
+// links all nine. Its boru:string-util is StringUtil(), which normalises no
+// Unicode; a host that has a normaliser offers StringUtilWith's in its
+// place.
 func All() []pure.NativeModule {
-	return []pure.NativeModule{ArrayUtil(), BinUtil(), FnUtil(), LogicUtil(), MathUtil(), MatrixUtil(), TypeUtil()}
+	return []pure.NativeModule{ArrayUtil(), BinUtil(), Fmt(), FnUtil(), LogicUtil(), MathUtil(), MatrixUtil(), StringUtil(), TypeUtil()}
 }

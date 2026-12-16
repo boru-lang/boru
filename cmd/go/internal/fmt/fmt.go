@@ -1,5 +1,5 @@
 // Package fmt implements `boru fmt [file.boru ...]` — format boru
-// source files in place via lang/go/formatter.Format.
+// source files in place via pure/go/formatter.Format.
 //
 // With no arguments, formats every .boru file in the current
 // directory tree (skipping anything inside .boru/).
@@ -14,7 +14,7 @@ import (
 
 	"github.com/boru-lang/boru/cmd/go/internal/command"
 	"github.com/boru-lang/boru/cmd/go/internal/pathutil"
-	"github.com/boru-lang/boru/lang/go/formatter"
+	"github.com/boru-lang/boru/pure/go/formatter"
 )
 
 // osWriteFile is a test seam (design/TEST-SEAMS.10.md); tests swap it to

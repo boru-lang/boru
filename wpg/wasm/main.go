@@ -12,9 +12,9 @@ import (
 	"syscall/js"
 
 	"github.com/boru-lang/boru/lang/go"
-	"github.com/boru-lang/boru/lang/go/formatter"
 	"github.com/boru-lang/boru/lang/go/modules"
 	"github.com/boru-lang/boru/lang/go/tuikit"
+	"github.com/boru-lang/boru/pure/go/formatter"
 )
 
 func main() {

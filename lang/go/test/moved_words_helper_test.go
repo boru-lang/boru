@@ -20,7 +20,7 @@ func seedBoru(a *lang.Boru) {
 		pure.TPartialNatives(),
 		native.TimeAsyncModuleNatives(native.MintTemporalModuleTypes(a.NativeRegistry())),
 		puremods.LogicModuleNatives(),
-		native.StringModuleNatives,
+		puremods.StringModuleNatives(native.NormalizeUnicode),
 	}
 	for _, slice := range moved {
 		for _, n := range slice {

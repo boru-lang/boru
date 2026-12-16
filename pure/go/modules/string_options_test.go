@@ -1,27 +1,28 @@
-package native
+package modules
 
 import (
 	"slices"
 	"strings"
 	"testing"
 
+	core "github.com/boru-lang/boru/core/go"
 	parser "github.com/boru-lang/boru/parser/go"
 )
 
 // The string words' options map is a CONTRACT, and this file exercises it
-// through the words themselves rather than through validateStrOpts.
+// through the words themselves rather than through validate.
 //
-// That distinction is the whole point. `native_string_cov_test.go` already
-// calls validateStrOpts directly, which proves the validator's own logic —
+// That distinction is the whole point. `string_cov_test.go` already
+// calls validate directly, which proves the validator's own logic —
 // but it says nothing about whether a word ever CONSULTS it. Every opts
-// handler carries its own `if err := validateStrOpts(…); err != nil` arm,
+// handler carries its own `if err := w.validate(…); err != nil` arm,
 // and a word that dropped that arm would silently go back to the failure
 // mode the validator was written to end: an unknown key parsed fine and was
 // then thrown away, so `replace … {all:true}` returned the first-occurrence
 // result and a typo was indistinguishable from the default.
 //
 // So the tests below run real source. If any one of the ten words stops
-// calling validateStrOpts, its row in TestStringOptionUnknownKeyIsRefused
+// calling validate, its row in TestStringOptionUnknownKeyIsRefused
 // turns from "refused" into "returned the default answer" and fails.
 //
 // (`replace` and `changecase` are deliberately absent: they carry a
@@ -30,25 +31,31 @@ import (
 // have no dry pass — refusal is a runtime property, which is exactly what
 // these rows assert.)
 
-// soptRun parses and runs source against a registry with the
-// boru:string-util words seeded under their bare names, returning the
-// canonical render of the final stack.
+// soptRun parses and runs source against pure's registry with the
+// boru:string-util words of the build over testNorm seeded under their bare
+// names, returning the canonical render of the final stack.
 func soptRun(t *testing.T, src string) (string, error) {
 	t.Helper()
-	r, err := DefaultRegistry()
-	if err != nil {
-		t.Fatal(err)
+	return soptRunWith(t, testNorm, src)
+}
+
+// soptRunWith is soptRun over the build of the words with the normaliser
+// norm (nil: none).
+func soptRunWith(t *testing.T, norm Normalizer, src string) (string, error) {
+	t.Helper()
+	r := testRegistry(t)
+	for _, n := range StringModuleNatives(norm) {
+		r.RegisterNativeFunc(n)
 	}
-	registerIOWords(r)
 	toks, perr := parser.Parse(src)
 	if perr != nil {
 		t.Fatalf("parse %q: %v", src, perr)
 	}
-	out, rerr := NewTop(r).Run(toks)
+	out, rerr := core.NewTop(r).Run(toks)
 	if rerr != nil {
 		return "", rerr
 	}
-	return Canon(out), nil
+	return core.Canon(out), nil
 }
 
 // soptHintOptions splits a string_option_error's "known options: a, b, c"
@@ -65,13 +72,13 @@ func soptHintOptions(hint string) []string {
 
 // soptBoruError narrows an error to a *BoruError with the expected code,
 // failing the test (rather than panicking on a bad assertion) otherwise.
-func soptBoruError(t *testing.T, label string, err error, code string) *BoruError {
+func soptBoruError(t *testing.T, label string, err error, code string) *core.BoruError {
 	t.Helper()
 	if err == nil {
 		t.Errorf("%s: accepted, want %s", label, code)
 		return nil
 	}
-	be, ok := err.(*BoruError)
+	be, ok := err.(*core.BoruError)
 	if !ok {
 		t.Errorf("%s: got %T (%v), want *BoruError", label, err, err)
 		return nil
@@ -220,7 +227,7 @@ func TestStringOptionUnknownKeyIsRefused(t *testing.T) {
 			t.Errorf("%s: hint %q carries no known-options list", c.word, be.Hint)
 			continue
 		}
-		want := sortedKeys(strOptKeys[c.word])
+		want := sortedKeys(strOptKeys()[c.word])
 		if !slices.Equal(opts, want) {
 			t.Errorf("%s: hint lists %v, want exactly this word's key set %v",
 				c.word, opts, want)
@@ -301,7 +308,7 @@ func TestStringOptionValueOutsideDomainIsRefused(t *testing.T) {
 		}
 		// The hint must spell the domain out; "must be one of:" with
 		// nothing after it is no better than the silent default was.
-		want := `"` + c.key + `" must be one of: ` + strings.Join(strOptEnums[c.key], ", ")
+		want := `"` + c.key + `" must be one of: ` + strings.Join(strOptEnums()[c.key], ", ")
 		if be.Hint != want {
 			t.Errorf("%s/%s: hint = %q, want %q", c.word, c.key, be.Hint, want)
 		}
@@ -325,18 +332,18 @@ func TestStringOptionValueOutsideDomainIsRefused(t *testing.T) {
 	// above the moment they were. A key absent from strOptEnums is a claim
 	// that the switch consuming it has no wrong answer — check that claim
 	// against the switch before trusting it.
-	for word, allowed := range strOptKeys {
+	for word, allowed := range strOptKeys() {
 		if word == "replace" || word == "changecase" {
 			continue // validated at check time; pinned in edge-dispatch-3.tsv
 		}
 		for key := range allowed {
-			if _, isEnum := strOptEnums[key]; !isEnum {
+			if _, isEnum := strOptEnums()[key]; !isEnum {
 				continue
 			}
 			if !covered[word+"."+key] {
 				t.Errorf("%s: option %q has an enumerated domain %v but no row here "+
 					"pins that an out-of-domain value is refused",
-					word, key, strOptEnums[key])
+					word, key, strOptEnums()[key])
 			}
 		}
 	}
@@ -344,7 +351,7 @@ func TestStringOptionValueOutsideDomainIsRefused(t *testing.T) {
 
 // The third negative: nothing SNIFFS an options map out of the argument
 // list. The options slot is an ordinary typed position, so a non-map
-// standing in it is not options at all — it never reaches validateStrOpts,
+// standing in it is not options at all — it never reaches validate,
 // and no string_option_error can come of it.
 //
 // This is what keeps the two halves above honest. If the words started
@@ -388,7 +395,7 @@ func TestStringOptionSlotIsPositional(t *testing.T) {
 		if err != nil {
 			// The specific failure this guards against: a non-map treated
 			// as an options map with unreadable keys.
-			if be, ok := err.(*BoruError); ok && be.Code == "string_option_error" {
+			if be, ok := err.(*core.BoruError); ok && be.Code == "string_option_error" {
 				t.Errorf("%s: %q raised string_option_error (%v) — a non-map in the "+
 					"options slot is not options", c.word, c.src, err)
 				continue

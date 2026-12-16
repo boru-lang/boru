@@ -231,30 +231,6 @@ func TestMergeHandlerOverwrite(t *testing.T) {
 	}
 }
 
-// --- pad ---
-
-func TestPadDefaultHandler(t *testing.T) {
-	result, err := padDefaultHandler([]Value{NewString("hi")}, nil, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s, _ := AsString(result[0])
-	if len(s) == 0 {
-		t.Error("expected non-empty padded string")
-	}
-}
-
-func TestPadWidthHandler(t *testing.T) {
-	result, err := padWidthHandler([]Value{NewInteger(10), NewString("hi")}, nil, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s, _ := AsString(result[0])
-	if len(s) < 10 {
-		t.Errorf("expected at least 10 chars, got %d", len(s))
-	}
-}
-
 // --- selector ---
 
 func TestSelectorHandler(t *testing.T) {

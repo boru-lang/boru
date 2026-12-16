@@ -1,28 +1,29 @@
 package modules
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
-	"github.com/boru-lang/boru/lang/go/formatter"
-	"github.com/boru-lang/boru/lang/go/native"
+	core "github.com/boru-lang/boru/core/go"
+	"github.com/boru-lang/boru/pure/go/formatter"
 )
 
 // ruleMap builds a boru map value from alternating key/value pairs.
-func ruleMap(pairs ...any) native.Value {
-	m := native.NewOrderedMap()
+func ruleMap(pairs ...any) core.Value {
+	m := core.NewOrderedMap()
 	for i := 0; i < len(pairs); i += 2 {
-		m.Set(pairs[i].(string), pairs[i+1].(native.Value))
+		m.Set(pairs[i].(string), pairs[i+1].(core.Value))
 	}
-	return native.NewMap(m)
+	return core.NewMap(m)
 }
 
-func strList(ss ...string) native.Value {
-	out := make([]native.Value, len(ss))
+func strList(ss ...string) core.Value {
+	out := make([]core.Value, len(ss))
 	for i, s := range ss {
-		out[i] = native.NewString(s)
+		out[i] = core.NewString(s)
 	}
-	return native.NewList(out)
+	return core.NewList(out)
 }
 
 // TestFmtRulesAuthorityRoundTrip is the authority pin: the boru rendering of
@@ -58,7 +59,7 @@ func TestFmtRulesAuthorityRoundTrip(t *testing.T) {
 // the next-only branch.
 func TestFmtRulesValueShape(t *testing.T) {
 	v := rulesToValue(formatter.DefaultRules())
-	m, err := native.AsMap(v)
+	m, err := core.AsMap(v)
 	if err != nil {
 		t.Fatalf("rules not a map: %v", err)
 	}
@@ -76,7 +77,7 @@ func TestFmtRulesValueShape(t *testing.T) {
 		t.Error("width != 72")
 	}
 	av, _ := m.Get("attach")
-	am, _ := native.AsMap(av)
+	am, _ := core.AsMap(av)
 	if cv, _ := am.Get("comma"); func() bool { s, _ := cv.AsConcreteString(); return s != "prev" }() {
 		t.Error("attach.comma != prev")
 	}
@@ -90,9 +91,9 @@ func TestFmtRulesValueShape(t *testing.T) {
 	custom.AttachPrev = nil
 	custom.AttachNext = []formatter.NodeKind{formatter.NdColon}
 	cv := rulesToValue(custom)
-	cm, _ := native.AsMap(cv)
-	cam, _ := native.AsMap(func() native.Value { x, _ := cm.Get("attach"); return x }())
-	if s, _ := addrOf(func() native.Value { x, _ := cam.Get("colon"); return x }()).AsConcreteString(); s != "next" {
+	cm, _ := core.AsMap(cv)
+	cam, _ := core.AsMap(func() core.Value { x, _ := cm.Get("attach"); return x }())
+	if s, _ := addrOf(func() core.Value { x, _ := cam.Get("colon"); return x }()).AsConcreteString(); s != "next" {
 		t.Errorf("next-only colon rendered as %q, want next", s)
 	}
 
@@ -102,9 +103,9 @@ func TestFmtRulesValueShape(t *testing.T) {
 	// for duplicate-bearing tables too.
 	dup := formatter.DefaultRules()
 	dup.AttachPrev = append(dup.AttachPrev, formatter.NdColon)
-	dm, _ := native.AsMap(rulesToValue(dup))
-	dam, _ := native.AsMap(func() native.Value { x, _ := dm.Get("attach"); return x }())
-	if s, _ := addrOf(func() native.Value { x, _ := dam.Get("colon"); return x }()).AsConcreteString(); s != "both" {
+	dm, _ := core.AsMap(rulesToValue(dup))
+	dam, _ := core.AsMap(func() core.Value { x, _ := dm.Get("attach"); return x }())
+	if s, _ := addrOf(func() core.Value { x, _ := dam.Get("colon"); return x }()).AsConcreteString(); s != "both" {
 		t.Errorf("duplicated colon rendered as %q, want both", s)
 	}
 }
@@ -113,9 +114,9 @@ func TestFmtRulesValueShape(t *testing.T) {
 // each table dimension and checks it matches the equivalent Go-built Rules
 // — the boru surface controls the same processor.
 func TestFormatWithOverrides(t *testing.T) {
-	run := func(rules native.Value, src string) string {
+	run := func(rules core.Value, src string) string {
 		t.Helper()
-		out, err := fmtFormatWithHandler([]native.Value{rules, native.NewString(src)}, nil, nil, nil)
+		out, err := fmtFormatWithHandler([]core.Value{rules, core.NewString(src)}, nil, nil, nil)
 		if err != nil {
 			t.Fatalf("format-with: %v", err)
 		}
@@ -131,21 +132,21 @@ func TestFormatWithOverrides(t *testing.T) {
 	longFn := "def handler fn [[request:Map response:Map] [Map] [request merge response merge {status:200}]]"
 	cases := []struct {
 		name  string
-		rules native.Value
+		rules core.Value
 		src   string
 		want  func() string
 	}{
-		{"width", ruleMap("width", native.NewInteger(20)), "[alpha bravo charlie delta]", func() string {
+		{"width", ruleMap("width", core.NewInteger(20)), "[alpha bravo charlie delta]", func() string {
 			ru := formatter.DefaultRules()
 			ru.Width = 20
 			return formatter.FormatRules("[alpha bravo charlie delta]", ru)
 		}},
-		{"indent", ruleMap("indent", native.NewInteger(4)), "{a:1 # note\nb:2}", func() string {
+		{"indent", ruleMap("indent", core.NewInteger(4)), "{a:1 # note\nb:2}", func() string {
 			ru := formatter.DefaultRules()
 			ru.Indent = 4
 			return formatter.FormatRules("{a:1 # note\nb:2}", ru)
 		}},
-		{"fn-word", ruleMap("fn-word", native.NewString("lambda")), longFn, func() string {
+		{"fn-word", ruleMap("fn-word", core.NewString("lambda")), longFn, func() string {
 			ru := formatter.DefaultRules()
 			ru.FnWord = "lambda"
 			return formatter.FormatRules(longFn, ru)
@@ -159,7 +160,7 @@ func TestFormatWithOverrides(t *testing.T) {
 		// under the documented REPLACE semantics it detaches (`x ? y`), which
 		// a merge-with-defaults implementation would render `x? y` — the
 		// replace contract is observable, not decorative.
-		{"attach", ruleMap("attach", ruleMap("colon", native.NewString("both"), "dot", native.NewString("both"), "semicolon", native.NewString("prev"), "comma", native.NewString("none"))), "a, b; c x ? y", func() string {
+		{"attach", ruleMap("attach", ruleMap("colon", core.NewString("both"), "dot", core.NewString("both"), "semicolon", core.NewString("prev"), "comma", core.NewString("none"))), "a, b; c x ? y", func() string {
 			ru := formatter.DefaultRules()
 			ru.AttachPrev = []formatter.NodeKind{formatter.NdColon, formatter.NdDot, formatter.NdSemicolon}
 			ru.AttachNext = []formatter.NodeKind{formatter.NdColon, formatter.NdDot}
@@ -167,13 +168,13 @@ func TestFormatWithOverrides(t *testing.T) {
 		}},
 		// The 'next' class alone: the following token glues, the kind itself
 		// does not (`m : k` → `m :k`).
-		{"attach next-only", ruleMap("attach", ruleMap("colon", native.NewString("next"))), "m : k", func() string {
+		{"attach next-only", ruleMap("attach", ruleMap("colon", core.NewString("next"))), "m : k", func() string {
 			ru := formatter.DefaultRules()
 			ru.AttachPrev = nil
 			ru.AttachNext = []formatter.NodeKind{formatter.NdColon}
 			return formatter.FormatRules("m : k", ru)
 		}},
-		{"attach-dot-suffix", ruleMap("attach-dot-suffix", native.NewBoolean(false)), "input.(foo)", func() string {
+		{"attach-dot-suffix", ruleMap("attach-dot-suffix", core.NewBoolean(false)), "input.(foo)", func() string {
 			ru := formatter.DefaultRules()
 			ru.AttachDotSuffix = false
 			return formatter.FormatRules("input.(foo)", ru)
@@ -181,8 +182,8 @@ func TestFormatWithOverrides(t *testing.T) {
 		// A template override: the list template's literals become the
 		// brackets; the semicolon template's literal becomes its glyph.
 		{"templates", ruleMap("templates", ruleMap(
-			"list", native.NewList([]native.Value{native.NewString("<"), native.NewAtom("apply"), native.NewString(">")}),
-			"semicolon", native.NewList([]native.Value{native.NewString("!!")}),
+			"list", core.NewList([]core.Value{core.NewString("<"), core.NewAtom("apply"), core.NewString(">")}),
+			"semicolon", core.NewList([]core.Value{core.NewString("!!")}),
 		)), "[1 2] ; x", func() string {
 			ru := formatter.DefaultRules()
 			ru.ListOpen, ru.ListClose = "<", ">"
@@ -213,33 +214,33 @@ func TestFormatWithOverrides(t *testing.T) {
 func TestValueToRulesRejects(t *testing.T) {
 	bad := []struct {
 		name string
-		v    native.Value
+		v    core.Value
 		want string
 	}{
-		{"non-map", native.NewInteger(5), "fmt format-with"},
-		{"type-literal map", native.NewTypeLiteral(native.TMap), "fmt format-with"},
-		{"width not integer", ruleMap("width", native.NewString("x")), "width must be an Integer"},
-		{"indent not integer", ruleMap("indent", native.NewString("x")), "indent must be an Integer"},
-		{"width out of range", ruleMap("width", native.NewInteger(1<<40)), "width 1099511627776 out of range"},
-		{"indent out of range", ruleMap("indent", native.NewInteger(-99999)), "indent -99999 out of range"},
-		{"fn-word not string", ruleMap("fn-word", native.NewInteger(1)), "fn-word must be a String"},
-		{"statement-starts not list", ruleMap("statement-starts", native.NewInteger(1)), "statement-starts must be a List"},
-		{"statement-starts elem", ruleMap("statement-starts", native.NewList([]native.Value{native.NewInteger(1)})), "statement-starts[0] must be a String"},
-		{"attach not map", ruleMap("attach", native.NewInteger(1)), "attach must be a Map"},
-		{"attach unknown kind", ruleMap("attach", ruleMap("zzz", native.NewString("prev"))), "unknown node kind"},
-		{"attach class not string", ruleMap("attach", ruleMap("comma", native.NewInteger(1))), "attach.comma must be a String"},
-		{"attach unknown class", ruleMap("attach", ruleMap("comma", native.NewString("glue"))), "unknown class"},
-		{"attach-dot-suffix not bool", ruleMap("attach-dot-suffix", native.NewInteger(1)), "attach-dot-suffix must be a Boolean"},
-		{"templates not map", ruleMap("templates", native.NewInteger(1)), "templates must be a Map"},
-		{"templates unknown kind", ruleMap("templates", ruleMap("tuple", native.NewList([]native.Value{}))), "unknown node kind"},
-		{"template body not list", ruleMap("templates", ruleMap("list", native.NewInteger(1))), "templates.list must be a List"},
-		{"template wrong op", ruleMap("templates", ruleMap("list", native.NewList([]native.Value{native.NewAtom("entries")}))), "templates.list needs the apply/q op"},
-		{"template part not literal", ruleMap("templates", ruleMap("comma", native.NewList([]native.Value{native.NewInteger(1)}))), "must be a String literal or an op atom"},
-		{"template part atom literal", ruleMap("templates", ruleMap("list", native.NewList([]native.Value{native.NewTypeLiteral(native.TAtom)}))), "templates.list[0]"},
-		{"strategies not list", ruleMap("strategies", native.NewInteger(1)), "strategies must be a List"},
-		{"strategies elem", ruleMap("strategies", native.NewList([]native.Value{native.NewInteger(1)})), "strategies[0] must be a String"},
+		{"non-map", core.NewInteger(5), "fmt format-with"},
+		{"type-literal map", core.NewTypeLiteral(core.TMap), "fmt format-with"},
+		{"width not integer", ruleMap("width", core.NewString("x")), "width must be an Integer"},
+		{"indent not integer", ruleMap("indent", core.NewString("x")), "indent must be an Integer"},
+		{"width out of range", ruleMap("width", core.NewInteger(1<<40)), "width 1099511627776 out of range"},
+		{"indent out of range", ruleMap("indent", core.NewInteger(-99999)), "indent -99999 out of range"},
+		{"fn-word not string", ruleMap("fn-word", core.NewInteger(1)), "fn-word must be a String"},
+		{"statement-starts not list", ruleMap("statement-starts", core.NewInteger(1)), "statement-starts must be a List"},
+		{"statement-starts elem", ruleMap("statement-starts", core.NewList([]core.Value{core.NewInteger(1)})), "statement-starts[0] must be a String"},
+		{"attach not map", ruleMap("attach", core.NewInteger(1)), "attach must be a Map"},
+		{"attach unknown kind", ruleMap("attach", ruleMap("zzz", core.NewString("prev"))), "unknown node kind"},
+		{"attach class not string", ruleMap("attach", ruleMap("comma", core.NewInteger(1))), "attach.comma must be a String"},
+		{"attach unknown class", ruleMap("attach", ruleMap("comma", core.NewString("glue"))), "unknown class"},
+		{"attach-dot-suffix not bool", ruleMap("attach-dot-suffix", core.NewInteger(1)), "attach-dot-suffix must be a Boolean"},
+		{"templates not map", ruleMap("templates", core.NewInteger(1)), "templates must be a Map"},
+		{"templates unknown kind", ruleMap("templates", ruleMap("tuple", core.NewList([]core.Value{}))), "unknown node kind"},
+		{"template body not list", ruleMap("templates", ruleMap("list", core.NewInteger(1))), "templates.list must be a List"},
+		{"template wrong op", ruleMap("templates", ruleMap("list", core.NewList([]core.Value{core.NewAtom("entries")}))), "templates.list needs the apply/q op"},
+		{"template part not literal", ruleMap("templates", ruleMap("comma", core.NewList([]core.Value{core.NewInteger(1)}))), "must be a String literal or an op atom"},
+		{"template part atom literal", ruleMap("templates", ruleMap("list", core.NewList([]core.Value{core.NewTypeLiteral(core.TAtom)}))), "templates.list[0]"},
+		{"strategies not list", ruleMap("strategies", core.NewInteger(1)), "strategies must be a List"},
+		{"strategies elem", ruleMap("strategies", core.NewList([]core.Value{core.NewInteger(1)})), "strategies[0] must be a String"},
 		{"unknown strategy", ruleMap("strategies", strList("bogus")), "unknown strategy"},
-		{"unknown key", ruleMap("widht", native.NewInteger(72)), "unknown rule key"},
+		{"unknown key", ruleMap("widht", core.NewInteger(72)), "unknown rule key"},
 	}
 	for _, c := range bad {
 		_, err := valueToRules(c.v)
@@ -253,20 +254,19 @@ func TestValueToRulesRejects(t *testing.T) {
 	}
 }
 
-// TestBuildFmtModuleStylesheetError pins the surfaced-at-construction
-// path: a recorded stylesheet init error (the embedded fmt-rules.boru
-// failing to parse — a build defect) makes BuildFmtModule decline loudly
-// instead of formatting with a zero table. Uses the formatter's test seam
-// (SwapDefaultRulesErr), mirroring the native.TypeInitError pattern.
-func TestBuildFmtModuleStylesheetError(t *testing.T) {
-	reg, err := native.DefaultRegistry()
-	if err != nil {
-		t.Fatalf("DefaultRegistry: %v", err)
+// TestBuildFmtStylesheetError pins the surfaced-at-construction path: a
+// stylesheet init error (the embedded fmt-rules.boru failing to parse — a
+// build defect) makes the build decline with it instead of formatting with
+// a zero table, and the shipped stylesheet builds. The build is given the
+// failing check (buildFmtOver): the formatter keeps no error a test could
+// swap in.
+func TestBuildFmtStylesheetError(t *testing.T) {
+	reg := testRegistry(t)
+	if _, err := buildFmtOver(func() error { return errStylesheet }, reg); !errors.Is(err, errStylesheet) {
+		t.Fatalf("a broken stylesheet: %v, want its error", err)
 	}
-	prev := formatter.SwapDefaultRulesErr(errStylesheet)
-	defer formatter.SwapDefaultRulesErr(prev)
-	if _, berr := BuildFmtModule(reg); berr == nil {
-		t.Fatal("BuildFmtModule accepted a broken stylesheet; want error")
+	if _, err := buildFmt(reg); err != nil {
+		t.Fatalf("the shipped stylesheet: %v", err)
 	}
 }
 
@@ -279,10 +279,10 @@ func (*stylesheetErr) Error() string { return "stylesheet parse failed" }
 // TestFormatWithHandlerErrors pins the handler-level rejections: a bad rule
 // table and a non-concrete source string both error rather than panic.
 func TestFormatWithHandlerErrors(t *testing.T) {
-	if _, err := fmtFormatWithHandler([]native.Value{ruleMap("widht", native.NewInteger(1)), native.NewString("a")}, nil, nil, nil); err == nil {
+	if _, err := fmtFormatWithHandler([]core.Value{ruleMap("widht", core.NewInteger(1)), core.NewString("a")}, nil, nil, nil); err == nil {
 		t.Error("bad rule table accepted")
 	}
-	if _, err := fmtFormatWithHandler([]native.Value{ruleMap(), native.NewTypeLiteral(native.TString)}, nil, nil, nil); err == nil {
+	if _, err := fmtFormatWithHandler([]core.Value{ruleMap(), core.NewTypeLiteral(core.TString)}, nil, nil, nil); err == nil {
 		t.Error("non-concrete source accepted")
 	}
 }

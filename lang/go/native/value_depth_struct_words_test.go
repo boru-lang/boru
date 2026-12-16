@@ -16,10 +16,10 @@ import (
 )
 
 // Each StructUtil word answers for an argument at the bound and refuses
-// one a level past it, in each position it converts. flatten, filter and
-// join are no longer among them: they are pure's, words over values whose
-// own walks refuse such an argument (pure/go/list_test.go,
-// filter_test.go).
+// one a level past it, in each position it converts. flatten, filter,
+// join and pad are no longer among them: they are pure's, words over
+// values whose own walks refuse such an argument (pure/go/list_test.go,
+// filter_test.go, pure/go/modules/string_pad_test.go).
 func TestStructWordsConvertDepth(t *testing.T) {
 	r := seam5Reg(t)
 	at, past := depthList(core.MaxValueDepth), depthList(core.MaxValueDepth+1)
@@ -34,8 +34,6 @@ func TestStructWordsConvertDepth(t *testing.T) {
 		name string
 		run  func(deep Value) ([]Value, error)
 	}{
-		{"pad", func(d Value) ([]Value, error) { return padDefaultHandler([]Value{d}, nil, nil, r) }},
-		{"pad width", func(d Value) ([]Value, error) { return padWidthHandler([]Value{NewInteger(2), d}, nil, nil, r) }},
 		{"merge first", func(d Value) ([]Value, error) { return mergeHandler([]Value{d, small}, nil, nil, r) }},
 		{"merge second", func(d Value) ([]Value, error) { return mergeHandler([]Value{small, d}, nil, nil, r) }},
 		{"validate spec", func(d Value) ([]Value, error) { return validateHandler([]Value{d, d}, nil, nil, r) }},
@@ -67,7 +65,7 @@ func TestStructWordsConvertDepth(t *testing.T) {
 		}
 	}
 	// A few answer at the bound (the rest run the same conversion).
-	for _, name := range []string{"pad", "items", "jsonify", "walk"} {
+	for _, name := range []string{"items", "jsonify", "walk"} {
 		for _, w := range words {
 			if w.name != name {
 				continue

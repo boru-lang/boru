@@ -187,11 +187,12 @@
 // words, the array and map words, the list words, the quote words and
 // walk, the macro words, the help library (package help), the module
 // words, and the native-module kit ([NativeModule], [NativeResolver]) with
-// seven of the utility modules (package modules). The other words that
-// compute — the string words, boru:string-util and boru:fmt — are in the
-// whole language, github.com/boru-lang/boru/lang/go, until their slices
-// move them here; so are help and describe, which print, and the loading
-// of a module from a file.
+// nine of the language's modules (package modules), boru:string-util and
+// boru:fmt among them, and the source formatter (package formatter). The
+// whole language, github.com/boru-lang/boru/lang/go, gives
+// boru:string-util its Unicode normaliser, over golang.org/x/text, which
+// this module does not import; it holds help and describe, which print,
+// and the loading of a module from a file.
 // The whole language installs these sets among its own; it adds the
 // storage and accessor words' rows for a Micron, whose properties are its
 // content kind's, and its boru:time-util module adds calendar arithmetic

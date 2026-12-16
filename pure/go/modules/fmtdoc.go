@@ -4,8 +4,7 @@ import (
 	stdfmt "fmt"
 
 	core "github.com/boru-lang/boru/core/go"
-	"github.com/boru-lang/boru/lang/go/formatter"
-	"github.com/boru-lang/boru/lang/go/native"
+	"github.com/boru-lang/boru/pure/go/formatter"
 )
 
 // renderDocNative implements Fmt.render: lay out a declarative document
@@ -13,19 +12,19 @@ import (
 // the Wadler/Prettier document algebra an XSLT-style rule set emits into
 // (design/legacy/fmt-module-and-xslt.0.ignore). The doc-tree vocabulary is
 // documented on buildDoc. Call form: `Fmt.render <width> <doc>`.
-func renderDocNative() native.NativeFunc {
-	return native.NativeFunc{
+func renderDocNative() core.NativeFunc {
+	return core.NativeFunc{
 		Name: "render",
-		Signatures: []native.Signature{{
-			Args:       []*native.Type{native.TInteger, native.TAny},
-			Impl:       native.Go(renderDocHandler),
-			Returns:    []*native.Type{native.TString},
+		Signatures: []core.Signature{{
+			Args:       []*core.Type{core.TInteger, core.TAny},
+			Impl:       core.Go(renderDocHandler),
+			Returns:    []*core.Type{core.TString},
 			BarrierPos: -1,
 		}},
 	}
 }
 
-func renderDocHandler(args []native.Value, _ map[string]native.Value, _ []native.Value, _ *native.Registry) ([]native.Value, error) {
+func renderDocHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
 	width, err := args[0].AsConcreteInteger()
 	if err != nil {
 		return nil, err
@@ -35,7 +34,7 @@ func renderDocHandler(args []native.Value, _ map[string]native.Value, _ []native
 	if err != nil {
 		return nil, err
 	}
-	return []native.Value{native.NewString(formatter.RenderDoc(int(width), doc))}, nil
+	return []core.Value{core.NewString(formatter.RenderDoc(int(width), doc))}, nil
 }
 
 // buildDoc converts a boru document value into a formatter.Doc. A concrete
@@ -53,12 +52,12 @@ func renderDocHandler(args []native.Value, _ map[string]native.Value, _ []native
 // its parts list, each part a level below that. A doc nested past
 // core.MaxValueDepth, or one that holds itself, is refused
 // (`evaluation_limit`, NUR535).
-func buildDoc(w *core.ValueWalk, v native.Value) (formatter.Doc, error) {
-	if native.IsConcrete(&v) && v.Is(native.TString) {
+func buildDoc(w *core.ValueWalk, v core.Value) (formatter.Doc, error) {
+	if core.IsConcrete(&v) && v.Is(core.TString) {
 		s, _ := v.AsConcreteString()
 		return formatter.DocText{S: s}, nil
 	}
-	m, merr := native.AsMap(v)
+	m, merr := core.AsMap(v)
 	if merr != nil {
 		got := w.Text(v)
 		if w.Over() {
@@ -122,7 +121,7 @@ func buildDoc(w *core.ValueWalk, v native.Value) (formatter.Doc, error) {
 
 // docStr reads a concrete-string value at key, false when absent or not a
 // string.
-func docStr(m native.ReadMap, key string) (string, bool) {
+func docStr(m core.ReadMap, key string) (string, bool) {
 	v, ok := m.Get(key)
 	if !ok {
 		return "", false
@@ -136,7 +135,7 @@ func docStr(m native.ReadMap, key string) (string, bool) {
 
 // docInt reads a concrete-integer value at key, false when absent or not
 // an integer.
-func docInt(m native.ReadMap, key string) (int64, bool) {
+func docInt(m core.ReadMap, key string) (int64, bool) {
 	v, ok := m.Get(key)
 	if !ok {
 		return 0, false
@@ -149,21 +148,21 @@ func docInt(m native.ReadMap, key string) (int64, bool) {
 }
 
 // docList reads a list value at key, false when absent or not a list.
-func docList(m native.ReadMap, key string) (native.ReadList, bool) {
+func docList(m core.ReadMap, key string) (core.ReadList, bool) {
 	v, ok := m.Get(key)
 	if !ok {
-		return native.ReadList{}, false
+		return core.ReadList{}, false
 	}
-	lst, err := native.AsList(v)
+	lst, err := core.AsList(v)
 	if err != nil {
-		return native.ReadList{}, false
+		return core.ReadList{}, false
 	}
 	return lst, true
 }
 
 // docChild parses the child doc at key, a level below the doc on the walk
 // w, erroring when the key is absent.
-func docChild(w *core.ValueWalk, m native.ReadMap, key string) (formatter.Doc, error) {
+func docChild(w *core.ValueWalk, m core.ReadMap, key string) (formatter.Doc, error) {
 	v, ok := m.Get(key)
 	if !ok {
 		return nil, stdfmt.Errorf("fmt render: %s needs a 'body'", key)
@@ -172,7 +171,7 @@ func docChild(w *core.ValueWalk, m native.ReadMap, key string) (formatter.Doc, e
 }
 
 // buildDocIn is buildDoc over a doc a level down.
-func buildDocIn(w *core.ValueWalk, v native.Value) (formatter.Doc, error) {
+func buildDocIn(w *core.ValueWalk, v core.Value) (formatter.Doc, error) {
 	if !w.Enter() {
 		return nil, core.ValueTooDeep("Fmt.render")
 	}

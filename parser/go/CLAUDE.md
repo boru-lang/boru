@@ -43,7 +43,7 @@ precisely so that cannot happen quietly.
 ## LexTokens is a seam, not an internal
 
 `LexTokens` is the trivia-preserving token stream a formatter front end
-consumes (`lang/go/formatter`). Its consumer is in another module, so it must
+consumes (`pure/go/formatter`). Its consumer is in another module, so it must
 be tested HERE — before the cut it was covered incidentally from lang and had
 no test of its own, which the standalone gate immediately exposed.
 

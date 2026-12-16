@@ -4,22 +4,21 @@ import (
 	"testing"
 
 	core "github.com/boru-lang/boru/core/go"
-	"github.com/boru-lang/boru/lang/go/formatter"
-	"github.com/boru-lang/boru/lang/go/native"
+	"github.com/boru-lang/boru/pure/go/formatter"
 )
 
-func dstr(s string) native.Value { return native.NewString(s) }
-func dint(n int64) native.Value  { return native.NewInteger(n) }
+func dstr(s string) core.Value { return core.NewString(s) }
+func dint(n int64) core.Value  { return core.NewInteger(n) }
 
-func dlist(vs ...native.Value) native.Value { return native.NewList(vs) }
+func dlist(vs ...core.Value) core.Value { return core.NewList(vs) }
 
-func dmap(kv ...native.Value) native.Value {
-	m := native.NewOrderedMap()
+func dmap(kv ...core.Value) core.Value {
+	m := core.NewOrderedMap()
 	for i := 0; i+1 < len(kv); i += 2 {
 		k, _ := kv[i].AsConcreteString()
 		m.Set(k, kv[i+1])
 	}
-	return native.NewMap(m)
+	return core.NewMap(m)
 }
 
 // TestBuildDocPositive covers every doc node kind (text/line/hardline/
@@ -68,7 +67,7 @@ func TestBuildDocPositive(t *testing.T) {
 func TestBuildDocErrors(t *testing.T) {
 	cases := []struct {
 		name string
-		v    native.Value
+		v    core.Value
 	}{
 		{"non string non map", dint(5)},
 		{"missing fmt", dmap(dstr("x"), dstr("y"))},
@@ -100,7 +99,7 @@ func TestRenderDocHandler(t *testing.T) {
 		dmap(dstr("fmt"), dstr("concat"), dstr("parts"),
 			dlist(dstr("a"), dmap(dstr("fmt"), dstr("line")), dstr("b"))))
 
-	out, err := renderDocHandler([]native.Value{dint(40), doc}, nil, nil, nil)
+	out, err := renderDocHandler([]core.Value{dint(40), doc}, nil, nil, nil)
 	if err != nil {
 		t.Fatalf("render: %v", err)
 	}
@@ -108,10 +107,10 @@ func TestRenderDocHandler(t *testing.T) {
 		t.Errorf("render flat: got %q", s)
 	}
 
-	if _, err := renderDocHandler([]native.Value{native.NewTypeLiteral(native.TInteger), doc}, nil, nil, nil); err == nil {
+	if _, err := renderDocHandler([]core.Value{core.NewTypeLiteral(core.TInteger), doc}, nil, nil, nil); err == nil {
 		t.Error("non-concrete width should error")
 	}
-	if _, err := renderDocHandler([]native.Value{dint(40), dint(5)}, nil, nil, nil); err == nil {
+	if _, err := renderDocHandler([]core.Value{dint(40), dint(5)}, nil, nil, nil); err == nil {
 		t.Error("invalid doc should error")
 	}
 }

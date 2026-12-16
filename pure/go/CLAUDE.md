@@ -379,16 +379,33 @@ belongs in `praxis`, not in an exemption.
   nothing else), `WrapNative`, `WrapNatives`, `Wrap` and `WrapTyped`
   (the exports, whose invariants are stated beside them),
   `NativeDesc`, `BuildNative` and `DelegatingModule`.
-- `modules/` — seven native modules (package `modules`, from
-  `lang/go/modules`): `boru:array-util`, `boru:bin-util`,
-  `boru:fn-util`, `boru:logic-util`, `boru:math-util`,
-  `boru:matrix-util` and `boru:type-util`. Each is made by the
-  function of its namespace's name (`MathUtil` in `modules.go`), its
-  builder and words are in files of its own (`math.go`), and its docs
-  and examples in `docs_*.go`; `All` lists the seven, and lang's
-  resolver answers from it. `boru:matrix-util` mints its Tensor types
+- `modules/` — nine native modules (package `modules`, from
+  `lang/go/modules` and `lang/go/native`): `boru:array-util`,
+  `boru:bin-util`, `boru:fmt`, `boru:fn-util`, `boru:logic-util`,
+  `boru:math-util`, `boru:matrix-util`, `boru:string-util` and
+  `boru:type-util`. Each is made by the function of its namespace's
+  name (`MathUtil` in `modules.go`), its builder and words are in files
+  of its own (`math.go`), and its docs and examples in `docs_*.go`;
+  `All` lists the nine, and lang's resolver answers from it.
+  `boru:string-util` normalises no Unicode by itself — that needs
+  `golang.org/x/text`, which pure may not import (ruling 10):
+  `StringUtil()` has no `normalize` word and refuses a `norm` option
+  that asks for normalisation (`string_option_error`), and a host with
+  a normaliser offers `StringUtilWith(norm)`, as lang does. `pad` pads
+  a value that is not a string by the text `concat` joins it by
+  (`padText`). `boru:matrix-util` mints its Tensor types
   on each import's home and adopts them into the importer;
   `FnUtil.memoize`'s cache is its wrapper's, behind a mutex.
+- `formatter/` — the source formatter behind `boru fmt` and
+  `boru:fmt` (package `formatter`, from `lang/go/formatter`): the
+  layout rules, written in boru (`fmt-rules.boru`), and the processor
+  that applies them to the parser's token stream. It builds nothing at
+  init (`TestNothingBuiltAtInit`): a host that imports package
+  `modules` for other modules pays nothing for it. Its two caches, the
+  padding run and the compiled stylesheet, carry the purity gate's
+  cache mark; a test of boru:fmt's failing build gives the build a
+  failing stylesheet check (`buildFmtOver`), not the formatter a
+  failure.
 
 The module is filled by slices (design/CLI-BASE-LAYER.0.md §3.6). Each
 slice moves a group of words out of `lang/go/native` whole, with its
@@ -452,14 +469,16 @@ answers from.
   one that unpacks or imports a native module package `modules` does
   not hold, or imports a file (the language's other modules and the
   loader are the host's; `resolvedElsewhere`). The rows run with
-  `modules.All()` behind the resolver, so the seven modules' own spec
-  files run here too.
+  `modules.All()` behind the resolver, so the nine modules' own spec
+  files run here too; a row that asks `boru:string-util` for Unicode
+  normalisation — `StringUtil.normalize`, or a `norm` option — is the
+  host's (`normalisedElsewhere`, `namesNormalize`).
 - A native module builds every table it has — its words, its exports,
   its docs and examples — in a function, never in a package variable:
   a variable built by calls is built at init, which would link every
   module into every host that imports the package, where a host links
   only the modules it names. `TestNoPackageVariables` (`modules/`)
-  refuses one. The modules' tests run on pure's sets with the seven
+  refuses one. The modules' tests run on pure's sets with the nine
   behind import (`testRegistry`, `moduleRegistry`), bind a name from
   Go where a program would `def` it (`bindSrc`), and
   `TestDocsAndExamples` holds every export to an entry and examples.

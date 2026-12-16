@@ -4,83 +4,60 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/boru-lang/boru/lang/go/formatter"
 	"github.com/boru-lang/boru/lang/go/native"
 	parser "github.com/boru-lang/boru/parser/go"
+	"github.com/boru-lang/boru/pure/go/formatter"
 )
 
-// TestFmtTreeStructure drives Fmt.tree over source exercising every node kind
-// and checks the bridge shape: each node is a `$kind`-tagged Map carrying
-// `text` and `children`, and every NodeKind maps to its stable dispatch name.
-// The rich source hits all 16 NodeKindName arms.
-func TestFmtTreeStructure(t *testing.T) {
-	src := "def x \"hi\"  # c\n[1, 2]\n{a:1}\n(f a)\nm . k\nx?\n!y\na|b\na; b\n"
-	out, err := fmtTreeHandler([]native.Value{native.NewString(src)}, nil, nil, nil)
+// boru:fmt is pure's, and its words are tested where it lives
+// (pure/go/modules). These are formatters written in the whole language
+// over its words — they bind names with def and render with canon — so
+// they run on the whole language's registry.
+
+// TestFmtDeclarativeFormatter proves the whole point of the rule vocabulary:
+// a complete formatter written as a declarative boru rule table + a one-line
+// apply driver, dispatching by Fmt.kind, recursing through Fmt.children, and
+// laying the result out with the Fmt.render document algebra. The program
+// formats a nested value {a:1 b:{c:2}}; the `b` entry's Map value recurses,
+// so the nested `c` appears — end-to-end dispatch + recursion + layout.
+//
+// It runs via NewTop(reg).Run (no static pre-flight): the driver applies a
+// fn fetched from the rule table, a dynamic dispatch.
+func TestFmtDeclarativeFormatter(t *testing.T) {
+	reg, err := native.DefaultRegistry()
 	if err != nil {
-		t.Fatalf("Fmt.tree: %v", err)
+		t.Fatalf("DefaultRegistry: %v", err)
 	}
-	root, merr := native.AsMap(out[0])
-	if merr != nil {
-		t.Fatalf("Fmt.tree result not a map: %v", merr)
-	}
-	// The root node reports kind `root` and carries the three uniform keys.
-	if k, _ := root.Get("$kind"); func() bool { a, _ := k.AsConcreteAtom(); return a != "root" }() {
-		t.Errorf("root $kind is not 'root'")
-	}
-	for _, key := range []string{"$kind", "text", "children"} {
-		if _, ok := root.Get(key); !ok {
-			t.Errorf("node missing uniform key %q", key)
-		}
-	}
+	reg.SetParseFunc(parser.Parse)
+	InstallResolver(reg)
 
-	// Collect every $kind reachable in the bridged tree.
-	seen := map[string]bool{}
-	var walk func(native.Value)
-	walk = func(v native.Value) {
-		m, e := native.AsMap(v)
-		if e != nil {
-			return
-		}
-		if kv, ok := m.Get("$kind"); ok {
-			if a, ae := kv.AsConcreteAtom(); ae == nil {
-				seen[a] = true
-			}
-		}
-		if cv, ok := m.Get("children"); ok {
-			if lst, le := native.AsList(cv); le == nil {
-				for i := 0; i < lst.Len(); i++ {
-					walk(lst.Get(i))
-				}
-			}
-		}
-	}
-	walk(out[0])
-
-	want := []string{
-		"root", "word", "string", "number", "comment", "list", "map",
-		"paren", "comma", "colon", "semicolon", "dot", "question", "bang",
-		"pipe", "newline",
-	}
-	for _, k := range want {
-		if !seen[k] {
-			t.Errorf("bridged tree missing node kind %q", k)
-		}
-	}
+	const prog = `import "boru:fmt"
+def fmtapply fn [nd:Any Any [nd (rules get (Fmt.kind nd)) apply]]
+def rules {
+  scalar: (nd:Any => (canon nd))
+  entry:  (nd:Any => ({fmt:'concat' parts:[nd.key ':' (fmtapply nd.value)]}))
+  map:    (nd:Any => ({fmt:'group' body:{fmt:'concat' parts:((Fmt.children nd) each [fmtapply])}}))
 }
+Fmt.render 72 (fmtapply {a:1 b:{c:2}})`
 
-// TestFmtTreeRejectsNonConcrete pins the panic-prevention guard: a type
-// literal in the source slot is declined with an error, never dereferenced.
-func TestFmtTreeRejectsNonConcrete(t *testing.T) {
-	if _, err := fmtTreeHandler([]native.Value{native.NewTypeLiteral(native.TString)}, nil, nil, nil); err == nil {
-		t.Fatal("Fmt.tree accepted a non-concrete (type-literal) argument; want error")
+	values, perr := parser.Parse(prog)
+	if perr != nil {
+		t.Fatalf("parse: %v", perr)
 	}
-}
-
-// TestNodeKindNameUnknown covers the closed-enum fallthrough: an out-of-range
-// NodeKind (never built by the tokeniser) names as "unknown".
-func TestNodeKindNameUnknown(t *testing.T) {
-	if got := formatter.NodeKindName(formatter.NodeKind(9999)); got != "unknown" {
-		t.Errorf("NodeKindName(out-of-range) = %q, want unknown", got)
+	stack, rerr := native.NewTop(reg).Run(values)
+	if rerr != nil {
+		t.Fatalf("run: %v", rerr)
+	}
+	if len(stack) != 1 {
+		t.Fatalf("run: stack depth %d, want 1", len(stack))
+	}
+	got, cerr := stack[0].AsConcreteString()
+	if cerr != nil {
+		t.Fatalf("result not a concrete string: %v", cerr)
+	}
+	// Flat layout (fits 72): entries joined, the nested map recursed into.
+	if want := "a:1b:c:2"; got != want {
+		t.Errorf("declarative format = %q, want %q", got, want)
 	}
 }
 
@@ -110,9 +87,6 @@ func TestFmtTreeDeclarativeFormatter(t *testing.T) {
 	// This is the emitter's inline layer expressed as boru data + a fold — it
 	// reproduces Fmt.format byte-for-byte for every statement that fits on one
 	// line (the wrapping strategies are the remaining, fork-gated piece).
-	// The whole program also COMPILES (Stage-3 fn-value dispatch); the
-	// compiled twin is TestFmtTreeDeclarativeFormatterCompiledParity
-	// (fmt_compiled_parity_test.go).
 	const rules = `import "boru:fmt"
 def fmtapply fn [nd:Any Any [nd (rules get (Fmt.kind nd)) apply]]
 def ends-dot fn [nd:Any Any [

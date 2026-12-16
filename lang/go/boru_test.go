@@ -8,6 +8,7 @@ import (
 	"github.com/boru-lang/boru/lang/go"
 	"github.com/boru-lang/boru/lang/go/native"
 	"github.com/boru-lang/boru/lang/go/policy"
+	puremods "github.com/boru-lang/boru/pure/go/modules"
 )
 
 func TestNew(t *testing.T) {
@@ -761,7 +762,7 @@ func TestRegisterAddsAlongsideBuiltin(t *testing.T) {
 	}
 	// `upper` moved to boru:string-util; register the string words so this test
 	// can demonstrate extending an existing (module) word with a new overload.
-	for _, n := range native.StringModuleNatives {
+	for _, n := range puremods.StringModuleNatives(native.NormalizeUnicode) {
 		a.RegisterNativeFunc(n)
 	}
 	// Add a new integer signature to the built-in "upper" word.
