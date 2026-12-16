@@ -145,13 +145,13 @@ func parseTensorShapeSpec(kind string, arg core.Value) ([]int, error) {
 		if err != nil {
 			return nil, err
 		}
-		return []int{rows, cols}, nil
+		return shapeWithinCap(kind, []int64{rows, cols})
 	case "Vector":
 		n, err := shapeDim(m, "len", kind)
 		if err != nil {
 			return nil, err
 		}
-		return []int{n}, nil
+		return shapeWithinCap(kind, []int64{n})
 	default: // Tensor
 		dimsV, ok := m.Get("shape")
 		if !ok {
@@ -172,8 +172,10 @@ func shapeSpecHint(kind string) string {
 	}
 }
 
-// shapeDim reads one positive-integer dimension from a shape map.
-func shapeDim(m core.ReadMap, key, kind string) (int, error) {
+// shapeDim reads one positive-integer dimension from a shape map, as the
+// Integer it is: shapeWithinCap tests the shape against the cap before its
+// dimensions become ints.
+func shapeDim(m core.ReadMap, key, kind string) (int64, error) {
 	v, ok := m.Get(key)
 	if !ok {
 		return 0, fmt.Errorf("type %s: missing %q in the shape spec %s", kind, key, shapeSpecHint(kind))
@@ -185,10 +187,12 @@ func shapeDim(m core.ReadMap, key, kind string) (int, error) {
 	if n <= 0 {
 		return 0, fmt.Errorf("type %s: %q must be a positive integer, got %d", kind, key, n)
 	}
-	return int(n), nil
+	return n, nil
 }
 
-// readDimList reads a list of positive integers as a tensor shape.
+// readDimList reads a list of positive integers as a tensor shape — a
+// shaped type's, or the shape of `make`'s {shape data} map — and tests it
+// against the cap as the Integers it holds (shapeWithinCap).
 func readDimList(v core.Value) ([]int, error) {
 	lst, _ := core.AsList(v)
 	if lst.IsNil() {
@@ -197,7 +201,7 @@ func readDimList(v core.Value) ([]int, error) {
 	if lst.Len() == 0 {
 		return nil, fmt.Errorf("type Tensor: shape must have at least one dimension")
 	}
-	dims := make([]int, lst.Len())
+	dims := make([]int64, lst.Len())
 	for i := 0; i < lst.Len(); i++ {
 		n, err := core.AsInteger(lst.Get(i))
 		if err != nil {
@@ -206,9 +210,19 @@ func readDimList(v core.Value) ([]int, error) {
 		if n <= 0 {
 			return nil, fmt.Errorf("type Tensor: shape dimension %d must be positive, got %d", i, n)
 		}
-		dims[i] = int(n)
+		dims[i] = n
 	}
-	return dims, nil
+	return shapeWithinCap("Tensor", dims)
+}
+
+// shapeWithinCap is a shape a program gave, as ints, or its refusal when
+// the shape is past the element cap (capShape).
+func shapeWithinCap(kind string, dims []int64) ([]int, error) {
+	shape, ok := capShape(dims)
+	if !ok {
+		return nil, fmt.Errorf("type %s: shape %s exceeds the cap of %d elements", kind, shapeString(dims), maxMatrixElems)
+	}
+	return shape, nil
 }
 
 // --- tensor construction from data (for `make`) ---
@@ -290,58 +304,92 @@ func readFloatList(v core.Value, ctx string) ([]float64, error) {
 	return nums, nil
 }
 
-// flattenNested infers a tensor shape from nested lists and flattens
-// the data into row-major order. Sub-tensors must all share a shape —
-// ragged data is an error. A sub-tensor is a level below its list, on the
-// kernel's bound: data nested past core.MaxValueDepth, or a flex list that
-// holds itself, is refused with `evaluation_limit` (NUR535).
+// flattenNested infers a tensor shape from nested lists and flattens the
+// data into row-major order. The shape is read down the first sub-tensor
+// of each level and tested against the element cap before any number is
+// read: lists that hold one sub-list many times over are cheap to build
+// but flatten to the product of their lengths, and the cap holds them as
+// it holds a shape a program gives as Integers. Every sub-tensor must then
+// have the shape its level gives — ragged data is an error, met where a
+// list's length differs, before what it holds is read. A sub-tensor is a
+// level below its list, on the kernel's bound: data nested past
+// core.MaxValueDepth, or a flex list that holds itself, is refused with
+// `evaluation_limit` (NUR535).
 func flattenNested(v core.Value) ([]int, []float64, error) {
 	var w core.ValueWalk
-	return flattenNestedOn(&w, v)
+	var dims []int64
+	if err := nestedShapeOn(&w, v, &dims); err != nil {
+		return nil, nil, err
+	}
+	shape, ok := capShape(dims)
+	if !ok {
+		return nil, nil, fmt.Errorf("make Tensor: shape %s exceeds the cap of %d elements",
+			shapeString(dims), maxMatrixElems)
+	}
+	elems := 1
+	for _, d := range shape {
+		elems *= d
+	}
+	flat := make([]float64, 0, elems)
+	if err := flattenShaped(v, shape, &flat); err != nil {
+		return nil, nil, err
+	}
+	return shape, flat, nil
 }
 
-// flattenNestedOn is flattenNested on the walk w.
-func flattenNestedOn(w *core.ValueWalk, v core.Value) ([]int, []float64, error) {
+// nestedShapeOn appends to *dims the shape of the nested lists v, read
+// down each level's first element on the walk w. A list whose first
+// element is a number is a rank-1 leaf; a list's elements are a level
+// below it.
+func nestedShapeOn(w *core.ValueWalk, v core.Value, dims *[]int64) error {
 	lst, _ := core.AsList(v)
 	if lst.IsNil() {
-		return nil, nil, fmt.Errorf("make Tensor: expected nested lists or a {shape data} map")
+		return fmt.Errorf("make Tensor: expected nested lists or a {shape data} map")
 	}
 	if lst.Len() == 0 {
-		return nil, nil, fmt.Errorf("make Tensor: empty tensor")
+		return fmt.Errorf("make Tensor: empty tensor")
 	}
-	// A list of numbers is a rank-1 leaf; its numbers are a level below it.
+	*dims = append(*dims, int64(lst.Len()))
+	if !w.Enter() {
+		return core.ValueTooDeep("make Tensor")
+	}
+	defer w.Leave()
 	if _, err := core.AsNumber(lst.Get(0)); err == nil {
-		if !w.Enter() {
-			return nil, nil, core.ValueTooDeep("make Tensor")
-		}
+		return nil
+	}
+	return nestedShapeOn(w, lst.Get(0), dims)
+}
+
+// flattenShaped appends the numbers of v to *flat in row-major order, where
+// v must be a sub-tensor of the given shape: shape[0] numbers at rank 1,
+// and otherwise shape[0] sub-tensors of shape shape[1:]. It goes no deeper
+// than the shape, which nestedShapeOn read on the kernel's bound: a list
+// that holds itself past its first element is read no deeper than the
+// shape its first element gave.
+func flattenShaped(v core.Value, shape []int, flat *[]float64) error {
+	lst, _ := core.AsList(v)
+	if lst.IsNil() {
+		return fmt.Errorf("make Tensor: expected nested lists or a {shape data} map")
+	}
+	if len(shape) == 1 {
 		nums, err := readFloatList(v, "make Tensor")
-		w.Leave()
 		if err != nil {
-			return nil, nil, err
+			return err
 		}
-		return []int{len(nums)}, nums, nil
+		*flat = append(*flat, nums...)
+		return nil
 	}
-	// Otherwise a list of sub-tensors — recurse; shapes must agree.
-	var subShape []int
-	var flat []float64
 	for i := 0; i < lst.Len(); i++ {
-		if !w.Enter() {
-			return nil, nil, core.ValueTooDeep("make Tensor")
+		sub := lst.Get(i)
+		if s, _ := core.AsList(sub); !s.IsNil() && s.Len() != shape[1] {
+			return fmt.Errorf("make Tensor: ragged data — sub-tensor %d has length %d, want %d",
+				i, s.Len(), shape[1])
 		}
-		s, d, err := flattenNestedOn(w, lst.Get(i))
-		w.Leave()
-		if err != nil {
-			return nil, nil, err
+		if err := flattenShaped(sub, shape[1:], flat); err != nil {
+			return err
 		}
-		if i == 0 {
-			subShape = s
-		} else if !shapeEqual(s, subShape) {
-			return nil, nil, fmt.Errorf("make Tensor: ragged data — sub-tensor %d has shape %s, want %s",
-				i, shapeString(s), shapeString(subShape))
-		}
-		flat = append(flat, d...)
 	}
-	return append([]int{lst.Len()}, subShape...), flat, nil
+	return nil
 }
 
 // shapeEqual reports whether two shapes are element-wise equal.

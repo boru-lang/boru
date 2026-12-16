@@ -2,6 +2,7 @@ package modules
 
 import (
 	"math"
+	"strings"
 	"testing"
 
 	core "github.com/boru-lang/boru/core/go"
@@ -474,25 +475,30 @@ func TestMatrixMulIdentity(t *testing.T) {
 
 // TestValidDims pins the matrix-constructor dimension guard: negative,
 // overflowing, and oversized dimensions return errors instead of
-// panicking in make([]float64, …) or allocating gigabytes. See ADR-005.
+// panicking in make([]float64, …) or allocating gigabytes (see ADR-005),
+// and the sizes are tested as the Integers they are, so one past 2^31 is
+// refused where an int has 32 bits as it is everywhere else.
 func TestValidDims(t *testing.T) {
-	if err := validDims(3, 4); err != nil {
-		t.Errorf("validDims(3,4) = %v, want nil", err)
+	if rows, cols, err := validDims(3, 4); err != nil || rows != 3 || cols != 4 {
+		t.Errorf("validDims(3,4) = %d, %d, %v, want 3, 4, nil", rows, cols, err)
 	}
-	if err := validDims(0, 0); err != nil {
-		t.Errorf("validDims(0,0) = %v, want nil", err)
+	if rows, cols, err := validDims(0, 0); err != nil || rows != 0 || cols != 0 {
+		t.Errorf("validDims(0,0) = %d, %d, %v, want 0, 0, nil", rows, cols, err)
 	}
-	for _, d := range [][2]int{{-1, 5}, {5, -1}, {-3, -3}} {
-		if err := validDims(d[0], d[1]); err == nil {
-			t.Errorf("validDims(%d,%d) = nil, want non-negative error", d[0], d[1])
+	if rows, cols, err := validDims(0, maxMatrixElems); err != nil || rows != 0 || cols != maxMatrixElems {
+		t.Errorf("validDims(0,cap) = %d, %d, %v, want 0, cap, nil", rows, cols, err)
+	}
+	for _, d := range [][2]int64{{-1, 5}, {5, -1}, {-3, -3}, {-1 << 32, 1}, {math.MinInt64, 0}} {
+		if _, _, err := validDims(d[0], d[1]); err == nil || !strings.Contains(err.Error(), "non-negative") {
+			t.Errorf("validDims(%d,%d) = %v, want the non-negative refusal", d[0], d[1], err)
 		}
 	}
-	if err := validDims(100000, 100000); err == nil {
-		t.Error("validDims(100000,100000) = nil, want element-cap error")
-	}
-	// Overflow guard: rows*cols would wrap to a small/negative int.
-	if err := validDims(1<<40, 1<<40); err == nil {
-		t.Error("validDims(2^40,2^40) = nil, want overflow rejection")
+	// Past the cap: the product, and a size past it beside a 0 — no
+	// elements, but a size no int of 32 bits holds.
+	for _, d := range [][2]int64{{100000, 100000}, {1 << 40, 1 << 40}, {1 << 32, 0}, {0, maxMatrixElems + 1}, {math.MaxInt64, math.MaxInt64}} {
+		if _, _, err := validDims(d[0], d[1]); err == nil || !strings.Contains(err.Error(), "exceeds the cap") {
+			t.Errorf("validDims(%d,%d) = %v, want the cap refusal", d[0], d[1], err)
+		}
 	}
 }
 

@@ -165,7 +165,7 @@ func TestMatrixRankEdgesWave3(t *testing.T) {
 	if rank1.Rows() != 3 || rank1.Cols() != 0 {
 		t.Errorf("rank-1 rows/cols = %d/%d, want 3/0", rank1.Rows(), rank1.Cols())
 	}
-	if got := shapeString(nil); got != "scalar" {
+	if got := shapeString[int](nil); got != "scalar" {
 		t.Errorf("shapeString(nil) = %q, want scalar", got)
 	}
 	if got := tensorKindName(core.TInteger); got != "Tensor" {

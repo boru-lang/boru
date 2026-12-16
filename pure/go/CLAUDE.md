@@ -484,10 +484,11 @@ answers from.
   (`listIndex`, `clampRange`) — never the other way round, which wraps
   2^32 to 0 where an `int` has 32 bits. A count that sizes an allocation
   or a loop is bounded before it is used (`maxArrayElems`,
-  `MaxStringResultBytes`, `maxFrameBits`, `core.MaxArgs`). The tests run
-  as linux/386 binaries (`make test-32bit`), and each word that takes
-  such an Integer has a case past 2^31 beside one in range
-  (`array_integers_test.go`, `integers_test.go`).
+  `MaxStringResultBytes`, `maxFrameBits`, `core.MaxArgs`, the matrix
+  module's `maxMatrixElems`). The tests run as linux/386 binaries (`make
+  test-32bit`), and each word that takes such an Integer has a case past
+  2^31 beside one in range (`array_integers_test.go`, `integers_test.go`,
+  `modules/integers_test.go`).
 - The coverage gate (ADR-008) measures this module through the merged
   cross-suite profile, so lang's suites cover statements here as they
   cover core's.

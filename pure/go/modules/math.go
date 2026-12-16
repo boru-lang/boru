@@ -296,9 +296,9 @@ func MathNatives() []core.NativeFunc {
 		swapBinaryFloatNative("nextafter", math.Nextafter),
 	)
 
-	// scalb: `x scalb n` = x * 2^n (math.Ldexp). The exponent is the
-	// forward operand; truncated to int. b-op-a convention so the swap
-	// form reads naturally.
+	// scalb: `x scalb n` = x * 2^n (math.Ldexp). n is the forward operand
+	// (args[0]) and x the one below it (args[1]); n is truncated toward
+	// zero and held to ±scalbLimit (scalbExponent).
 	out = append(out, core.NativeFunc{
 		Name: "scalb",
 
@@ -307,7 +307,11 @@ func MathNatives() []core.NativeFunc {
 			Impl: core.Go(func(args []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
 				n, _ := core.AsNumber(args[0])
 				x, _ := core.AsNumber(args[1])
-				return []core.Value{core.NewFloat(math.Ldexp(x, int(n)))}, nil
+				exp, ok := scalbExponent(n)
+				if !ok {
+					return []core.Value{core.NewFloat(math.NaN())}, nil
+				}
+				return []core.Value{core.NewFloat(math.Ldexp(x, exp))}, nil
 			}),
 			Returns: []*core.Type{core.TFloat}, BarrierPos: -1,
 		}},
@@ -528,6 +532,31 @@ func atan2Native() core.NativeFunc {
 			},
 		},
 	}
+}
+
+// scalbLimit holds scalb's exponent: past ±4096 every finite x has
+// already overflowed to ±Inf or underflowed to ±0 — the least subnormal,
+// 2^-1074, overflows by 2^2098, and the greatest finite number, under
+// 2^1024, underflows by 2^-2099 — so the bound changes no answer, and the
+// exponent it leaves fits an int on every platform.
+const scalbLimit = 4096
+
+// scalbExponent is scalb's exponent as the int math.Ldexp takes: truncated
+// toward zero, and held to ±scalbLimit. Converted to an int as it came, an
+// exponent past an int's range answered as the platform pleased — Go
+// leaves that conversion to it — and `1.0 scalb 1e300` was 0.0 on amd64;
+// where an int has 32 bits, so was `1.0 scalb 4294967297`. ok is false for
+// a NaN, which has no exponent to scale by: scalb answers NaN.
+func scalbExponent(n float64) (exp int, ok bool) {
+	switch {
+	case math.IsNaN(n):
+		return 0, false
+	case n > scalbLimit:
+		return scalbLimit, true
+	case n < -scalbLimit:
+		return -scalbLimit, true
+	}
+	return int(n), true
 }
 
 // hypotNative builds the hypot NativeFunc with the standard binary-num

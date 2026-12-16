@@ -109,6 +109,64 @@ func TestMake_Tensor(t *testing.T) {
 	}
 }
 
+// make Tensor's nested form reads its shape down the first sub-tensor of
+// each level and holds it to the element cap before it reads a number.
+// Lists that hold one sub-list many times over cost a handle a place:
+// 2048 of 2048 of one list of 64 numbers is 2^28 elements, which were read
+// until the process ran out of memory. They are refused, and a shared
+// sub-list within the cap is read for each place it holds.
+func TestMake_TensorNestedHeldToTheCap(t *testing.T) {
+	nums := make([]core.Value, 64)
+	for i := range nums {
+		nums[i] = core.NewInteger(int64(i))
+	}
+	leaf := core.NewList(nums)
+	times := func(v core.Value, n int) core.Value {
+		vs := make([]core.Value, n)
+		for i := range vs {
+			vs[i] = v
+		}
+		return core.NewList(vs)
+	}
+	if _, _, err := flattenNested(times(times(leaf, 2048), 2048)); err == nil ||
+		!strings.Contains(err.Error(), "make Tensor: shape 2048x2048x64 exceeds the cap of 134217728 elements") {
+		t.Fatalf("2048 of 2048 of one list of 64: %v, want the cap refusal", err)
+	}
+	shape, flat, err := flattenNested(times(times(leaf, 3), 2))
+	if err != nil || !shapeEqual(shape, []int{2, 3, 64}) || len(flat) != 2*3*64 {
+		t.Fatalf("2 of 3 of one list of 64: %v, %d numbers / %v, want a 2x3x64 tensor", shape, len(flat), err)
+	}
+	for i, x := range flat {
+		if x != float64(i%64) {
+			t.Fatalf("number %d is %v, want %d: the shared list, in row-major order, in each place", i, x, i%64)
+		}
+	}
+}
+
+// Every sub-tensor must have the shape its level gives. A list whose
+// length differs is refused before what it holds is read, at the level it
+// is met; a sub-tensor deeper than its level is a list where a number
+// belongs. A flex list that holds itself past its first element is read
+// no deeper than the shape its first element gave.
+func TestMake_TensorNestedRagged(t *testing.T) {
+	r := tensorRegistry(t)
+	self := core.NewFlexList(nil)
+	fd, _ := core.AsFlexList(self)
+	fd.Elems = append(fd.Elems, core.NewList([]core.Value{core.NewInteger(1), core.NewInteger(2)}), self)
+	core.InstallDef(r, "l", self)
+	for _, c := range []struct{ src, want string }{
+		{"make MatrixUtil.Tensor [[1 2] [3 4 5]]", "make Tensor: ragged data — sub-tensor 1 has length 3, want 2"},
+		{"make MatrixUtil.Tensor [[1 2] []]", "sub-tensor 1 has length 0, want 2"},
+		{"make MatrixUtil.Tensor [[[1 2] [3 4]] [[5 6] [7]]]", "sub-tensor 1 has length 1, want 2"},
+		{"make MatrixUtil.Tensor [[1 2] [[1 2] [3 4]]]", "make Tensor: element 0 is not a number"},
+		{"make MatrixUtil.Tensor [[1 2] [3 [4]]]", "make Tensor: element 1 is not a number"},
+		{"make MatrixUtil.Tensor [[1 2] 3]", "make Tensor: expected nested lists or a {shape data} map"},
+		{"make MatrixUtil.Tensor l", "make Tensor: element 0 is not a number"},
+	} {
+		runTensorSrcErr(t, r, c.src, c.want)
+	}
+}
+
 // `refine Matrix {rows cols}` constructs a shaped type that `make` checks
 // data against.
 func TestType_ShapedMatrix(t *testing.T) {

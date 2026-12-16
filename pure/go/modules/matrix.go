@@ -179,8 +179,9 @@ func tensorKindName(vt *core.Type) string {
 	return "Tensor"
 }
 
-// shapeString renders a shape as "d0xd1x…".
-func shapeString(shape []int) string {
+// shapeString renders a shape as "d0xd1x…": a tensor's, or the Integers a
+// program gave for one.
+func shapeString[D int | int64](shape []D) string {
 	if len(shape) == 0 {
 		return "scalar"
 	}
@@ -214,17 +215,20 @@ func AsTensor(v core.Value) TensorData {
 // order-free cores behind the DUAL-signature accessors: each word carries
 // its natural matrix-first forward sig AND the legacy data-last sig, and
 // both handlers destructure into the same core (the matched sig disambiguates
-// which slot holds what — Matrix and Integer/Number are disjoint).
+// which slot holds what — Matrix and Integer/Number are disjoint). A core
+// tests its index as the Integer it is, then makes it an int: made an int
+// first, one past 2^31 would wrap where an int has 32 bits, and
+// `MatrixUtil.row m 4294967296` would answer row 0.
 func matrixRowCore(idx, mat core.Value) ([]core.Value, error) {
 	r64, err := idx.AsConcreteInteger()
 	if err != nil {
 		return nil, err
 	}
 	m := AsTensor(mat)
-	row := int(r64)
-	if row < 0 || row >= m.Rows() {
-		return nil, fmt.Errorf("row: index %d out of bounds for %d rows", row, m.Rows())
+	if r64 < 0 || r64 >= int64(m.Rows()) {
+		return nil, fmt.Errorf("row: index %d out of bounds for %d rows", r64, m.Rows())
 	}
+	row := int(r64)
 	elems := make([]core.Value, m.Cols())
 	for j := 0; j < m.Cols(); j++ {
 		elems[j] = core.NewFloat(m.Data[row*m.Cols()+j])
@@ -238,10 +242,10 @@ func matrixColCore(idx, mat core.Value) ([]core.Value, error) {
 		return nil, err
 	}
 	m := AsTensor(mat)
-	col := int(c64)
-	if col < 0 || col >= m.Cols() {
-		return nil, fmt.Errorf("col: index %d out of bounds for %d cols", col, m.Cols())
+	if c64 < 0 || c64 >= int64(m.Cols()) {
+		return nil, fmt.Errorf("col: index %d out of bounds for %d cols", c64, m.Cols())
 	}
+	col := int(c64)
 	elems := make([]core.Value, m.Rows())
 	for i := 0; i < m.Rows(); i++ {
 		elems[i] = core.NewFloat(m.Data[i*m.Cols()+col])
@@ -259,10 +263,10 @@ func matrixAtCore(rowV, colV, mat core.Value) ([]core.Value, error) {
 		return nil, err
 	}
 	m := AsTensor(mat)
-	row, col := int(r64), int(c64)
-	if row < 0 || row >= m.Rows() || col < 0 || col >= m.Cols() {
-		return nil, fmt.Errorf("at: index (%d,%d) out of bounds for %dx%d matrix", row, col, m.Rows(), m.Cols())
+	if r64 < 0 || r64 >= int64(m.Rows()) || c64 < 0 || c64 >= int64(m.Cols()) {
+		return nil, fmt.Errorf("at: index (%d,%d) out of bounds for %dx%d matrix", r64, c64, m.Rows(), m.Cols())
 	}
+	row, col := int(r64), int(c64)
 	return []core.Value{core.NewFloat(m.Data[row*m.Cols()+col])}, nil
 }
 
@@ -289,25 +293,52 @@ func (tt TensorModuleTypes) newMatrix(rows, cols int, data []float64) core.Value
 	return tensorValue(tt.Matrix, TensorData{Shape: []int{rows, cols}, Data: data})
 }
 
-// maxMatrixElems caps the number of entries a constructor will allocate
-// from user-supplied dimensions (~134M float64 ≈ 1 GiB). It bounds the
-// memory a single `zeros`/`ones`/`fill`/`eye` call can demand.
+// maxMatrixElems caps the number of entries in a tensor whose shape a
+// program gives (~134M float64 ≈ 1 GiB): the sizes `zeros`, `ones`,
+// `fill` and `eye` take, a shaped type's dimensions and the shape of
+// `make`'s {shape data} map — and the shapes the module works out from
+// two others, `mat-mul`'s product and `create`'s rows by columns. It
+// bounds the memory a single call can demand, and it fits an int on every
+// platform.
 const maxMatrixElems = 1 << 27
 
-// validDims rejects dimensions that would make matrix allocation unsafe:
-// a negative size (make([]float64, neg) panics), an int overflow in
-// rows*cols, or a product beyond the element cap (OOM). Returning an
-// error here keeps these user-reachable conditions out of the panicking
-// allocation path — see ADR-005.
-func validDims(rows, cols int) error {
+// capShape tests a shape as the Integers it holds against the element cap
+// — each dimension, and their product — and answers it as ints. Made ints
+// first, a dimension past 2^31 would wrap where an int has 32 bits (2^32
+// to 0), and a product past 2^63 wraps everywhere: `make MatrixUtil.Tensor
+// {shape: [4294967296 4294967296] data: []}` counted no elements, made a
+// tensor with none, and `convert List` then sized its lists from that
+// shape, asking for more memory than the machine had. Within the cap
+// every dimension is the program's number on every platform. No dimension
+// is negative: the callers refuse one first.
+func capShape(dims []int64) ([]int, bool) {
+	out := make([]int, len(dims))
+	elems := int64(1)
+	for i, d := range dims {
+		if d > maxMatrixElems || (d > 0 && elems > maxMatrixElems/d) {
+			return nil, false
+		}
+		elems *= d
+		out[i] = int(d)
+	}
+	return out, true
+}
+
+// validDims tests the sizes a constructor is given, as the Integers they
+// are, before they become ints: a negative size (make([]float64, neg)
+// panics), or a matrix past the element cap (OOM), is refused — each size
+// as well as their product, so a matrix with no columns cannot have 2^32
+// rows. Returning an error here keeps these user-reachable conditions out
+// of the panicking allocation path — see ADR-005.
+func validDims(rows, cols int64) (int, int, error) {
 	if rows < 0 || cols < 0 {
-		return fmt.Errorf("matrix: dimensions must be non-negative, got %dx%d", rows, cols)
+		return 0, 0, fmt.Errorf("matrix: dimensions must be non-negative, got %dx%d", rows, cols)
 	}
-	// Check the product without overflowing: rows*cols > cap ⇔ cols > cap/rows.
-	if rows != 0 && cols > maxMatrixElems/rows {
-		return fmt.Errorf("matrix: %dx%d (%d elements) exceeds the cap of %d", rows, cols, rows*cols, maxMatrixElems)
+	dims, ok := capShape([]int64{rows, cols})
+	if !ok {
+		return 0, 0, fmt.Errorf("matrix: %dx%d exceeds the cap of %d elements", rows, cols, maxMatrixElems)
 	}
-	return nil
+	return dims[0], dims[1], nil
 }
 
 // buildMatrix builds the "boru:matrix-util" native module. It registers
@@ -460,8 +491,8 @@ func matrixNatives(tt TensorModuleTypes) []core.NativeFunc {
 					if err != nil {
 						return nil, err
 					}
-					rows, cols := int(r64), int(c64)
-					if err := validDims(rows, cols); err != nil {
+					rows, cols, err := validDims(r64, c64)
+					if err != nil {
 						return nil, err
 					}
 					data := make([]float64, rows*cols)
@@ -485,8 +516,8 @@ func matrixNatives(tt TensorModuleTypes) []core.NativeFunc {
 					if err != nil {
 						return nil, err
 					}
-					rows, cols := int(r64), int(c64)
-					if err := validDims(rows, cols); err != nil {
+					rows, cols, err := validDims(r64, c64)
+					if err != nil {
 						return nil, err
 					}
 					data := make([]float64, rows*cols)
@@ -508,8 +539,8 @@ func matrixNatives(tt TensorModuleTypes) []core.NativeFunc {
 					if err != nil {
 						return nil, err
 					}
-					n := int(n64)
-					if err := validDims(n, n); err != nil {
+					n, _, err := validDims(n64, n64)
+					if err != nil {
 						return nil, err
 					}
 					data := make([]float64, n*n)
@@ -539,8 +570,8 @@ func matrixNatives(tt TensorModuleTypes) []core.NativeFunc {
 					if err != nil {
 						return nil, err
 					}
-					rows, cols := int(r64), int(c64)
-					if err := validDims(rows, cols); err != nil {
+					rows, cols, err := validDims(r64, c64)
+					if err != nil {
 						return nil, err
 					}
 					data := make([]float64, rows*cols)
@@ -925,6 +956,12 @@ func matrixFromRows(v core.Value) (TensorData, error) {
 	if cols == 0 {
 		return TensorData{}, fmt.Errorf("make: first row is empty")
 	}
+	// The rows can be one list many times over, so rows by columns is
+	// tested against the cap, as Integers, before the data is allocated:
+	// as an int of 32 bits the product could wrap.
+	if _, ok := capShape([]int64{int64(rows), int64(cols)}); !ok {
+		return TensorData{}, fmt.Errorf("make: %dx%d exceeds the cap of %d elements", rows, cols, maxMatrixElems)
+	}
 	data := make([]float64, 0, rows*cols)
 	for i := 0; i < rows; i++ {
 		row, _ := core.AsList(rl.Get(i))
@@ -950,6 +987,13 @@ func matMul(a, b TensorData) (TensorData, error) {
 		return TensorData{}, fmt.Errorf("mat-mul: dimension mismatch %dx%d * %dx%d", a.Rows(), a.Cols(), b.Rows(), b.Cols())
 	}
 	rows, cols, inner := a.Rows(), b.Cols(), a.Cols()
+	// Two matrices within the cap can make a product past it — 16384 rows
+	// by none, times none by 16384 columns, is 2^28 elements — and as an
+	// int of 32 bits rows*cols can wrap: the product's shape is tested
+	// against the cap, as Integers, before it is allocated.
+	if _, ok := capShape([]int64{int64(rows), int64(cols)}); !ok {
+		return TensorData{}, fmt.Errorf("mat-mul: a %dx%d product exceeds the cap of %d elements", rows, cols, maxMatrixElems)
+	}
 	result := make([]float64, rows*cols)
 	for i := 0; i < rows; i++ {
 		for j := 0; j < cols; j++ {

@@ -92,3 +92,19 @@ import "boru:matrix-util"  def l (flex [])  push l l drop  make MatrixUtil.Tenso
 import "boru:matrix-util"  convert List (make MatrixUtil.Tensor {shape: [1 1 2] data: [5 6]})	[[[5.0 6.0]]]	the list view of a rank-3 tensor holds its numbers three lists deep
 import "boru:matrix-util"  def ones (each [drop 1] (range 0 10000))  size (convert List (make MatrixUtil.Tensor {shape: ones data: [5]}))	1	…a rank at the bound converts
 import "boru:matrix-util"  def ones (each [drop 1] (range 0 10001))  convert List (make MatrixUtil.Tensor {shape: ones data: [5]})	ERROR:evaluation_limit	…a rank past it is refused, and convert raises the refusal as it is
+#
+# §10  sizes, indexes and shapes are Integers: each is tested as the
+#      Integer it is, against its bounds or the element cap (2^27), before
+#      it becomes an int — where an int has 32 bits, one past 2^31 would
+#      wrap
+import "boru:matrix-util"  MatrixUtil.zeros 0 3	Matrix(3x0)	a size of 0 beside one within the cap makes an empty matrix
+import "boru:matrix-util"  MatrixUtil.zeros 0 4294967296	ERROR:exceeds the cap	…a size past the cap is refused beside a 0 too
+import "boru:matrix-util"  MatrixUtil.eye 4294967297	ERROR:exceeds the cap	a size past 2^32 is refused, not wrapped to 1
+import "boru:matrix-util"  def m (MatrixUtil.create [[1 2 3] [4 5 6]]) MatrixUtil.row m 4294967297	ERROR:out of bounds	an index past 2^32 is out of bounds, not wrapped to row 1
+import "boru:matrix-util"  MatrixUtil.mat-mul (MatrixUtil.zeros 3 0) (MatrixUtil.zeros 0 2)	Matrix(2x3)	the product of two empty matrices is a zero matrix
+import "boru:matrix-util"  MatrixUtil.mat-mul (MatrixUtil.zeros 16384 0) (MatrixUtil.zeros 0 16384)	ERROR:exceeds the cap	…and a product past the cap is refused before it is allocated
+import "boru:matrix-util"  refine MatrixUtil.Vector {len: 4294967297}	ERROR:exceeds the cap	a shaped type past the cap is refused
+import "boru:matrix-util"  make MatrixUtil.Tensor {shape: [4294967296 4294967296] data: []}	ERROR:exceeds the cap	a shape whose element count wraps is refused, not made a tensor with no data
+import "boru:array-util" import "boru:matrix-util"  convert List (make MatrixUtil.Tensor (ArrayUtil.replicate [2] [(ArrayUtil.replicate [3] [1.5])]))	[[1.5 1.5 1.5] [1.5 1.5 1.5]]	nested lists that hold one sub-list many times over make a tensor, the sub-list read in each place it holds
+import "boru:array-util" import "boru:matrix-util"  make MatrixUtil.Tensor (ArrayUtil.replicate [2048] [(ArrayUtil.replicate [2048] [(ArrayUtil.replicate [64] [1.5])])])	ERROR:exceeds the cap	…and their shape is held to the cap before a number is read, not flattened until the process runs out of memory
+import "boru:matrix-util"  make MatrixUtil.Tensor [[1 2] [3 4 5]]	ERROR:sub-tensor 1 has length 3, want 2	a sub-tensor whose length differs from its level's is refused before what it holds is read
