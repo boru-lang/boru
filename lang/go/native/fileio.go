@@ -9,6 +9,7 @@ import (
 
 	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/lang/go/capabilities"
+	format "github.com/boru-lang/boru/pure/format/go"
 )
 
 // Special path constants for stdio streams.
@@ -68,36 +69,6 @@ func fileOpError(r *Registry, def, word, detail string, err error, pos SrcPos) e
 		return coded
 	}
 	return r.BoruErrorAt(def, detail, word, pos)
-}
-
-// DefaultExtensions returns the built-in file-extension→format-name map
-// (lowercase keys, no leading dot). The mapping is many-to-one — several
-// extensions may share one format (cfg/conf/ini→ini, yml/yaml→yaml) — and
-// host-overridable via SetHostExtensions / RegisterFormat. An extension
-// absent from the map decodes as plain text.
-func DefaultExtensions() map[string]string {
-	return map[string]string{
-		"csv":      "csv",
-		"tsv":      "tsv",
-		"json":     "json",
-		"jsonic":   "jsonic",
-		"txt":      "text",
-		"ini":      "ini",
-		"cfg":      "ini",
-		"conf":     "ini",
-		"cnf":      "ini",
-		"yml":      "yaml",
-		"yaml":     "yaml",
-		"toml":     "toml",
-		"xml":      "xml",
-		"json5":    "json5",
-		"jsonc":    "jsonc",
-		"zon":      "zon",
-		"md":       "markdown",
-		"markdown": "markdown",
-		"rss":      "feed",
-		"atom":     "feed",
-	}
 }
 
 // formatFromExt returns the format name for path's extension, consulting
@@ -210,12 +181,13 @@ func fileParserOpts(opts Value) (map[string]any, error) {
 
 // valueToJsonic converts a boru Value to a compact json/jsonic-compatible
 // string for a file write. It is a thin wrapper over the canonical
-// walk-based json encoder (emit.go) — the single emit code path. Compact,
-// double-quoted keys (the json profile), byte-for-byte identical to the
-// previous hand-rolled implementation. A value nested past
-// core.MaxValueDepth is refused, `evaluation_limit`, and nothing is written.
+// walk-based json encoder (format.EncodeJSON, in pure/format/go) — the
+// single emit code path. Compact, double-quoted keys (the json profile),
+// byte-for-byte identical to the previous hand-rolled implementation. A
+// value nested past core.MaxValueDepth is refused, `evaluation_limit`, and
+// nothing is written.
 func valueToJsonic(v Value) (string, error) {
-	return encodeJSONText(v, nil, false, "write")
+	return format.EncodeJSON(v, nil, "write")
 }
 
 func doRead(r *Registry, path, enc, format, nl string, opts map[string]any, pos SrcPos) ([]Value, error) {

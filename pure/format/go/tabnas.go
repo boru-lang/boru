@@ -1,10 +1,9 @@
-package native
+package format
 
 import (
 	"encoding/json"
 	"fmt"
 
-	parser "github.com/boru-lang/boru/parser/go"
 	tabnascsv "github.com/tabnas/csv/go"
 	tabnasfeed "github.com/tabnas/feed/go"
 	tabnasini "github.com/tabnas/ini/go"
@@ -17,15 +16,17 @@ import (
 	tabnasxml "github.com/tabnas/xml/go"
 	tabnasyaml "github.com/tabnas/yaml/go"
 	tabnaszon "github.com/tabnas/zon/go"
+
+	core "github.com/boru-lang/boru/core/go"
+	parser "github.com/boru-lang/boru/parser/go"
+	pure "github.com/boru-lang/boru/pure/go"
 )
 
 // The tabnas decoder core — the single source of truth for the tabnas
 // parser family (github.com/tabnas/*). It is consumed by BOTH the `read`
 // word (via DefaultFormats / TabnasFormat in format.go) and the `parse`
 // word (the boru:parselang module builds its built-in kinds from
-// TabnasKinds). It lives in native — below modules — because the import
-// direction is eng < native < modules, so a modules-level definition
-// could never be shared down into native's read pipeline.
+// TabnasKinds), so it lives here, below both.
 
 // TabnasParser is the shape of a tabnas decoder: source text + the
 // caller's `parse`/`read` opts → generic Go data (map[string]any / []any
@@ -40,15 +41,15 @@ type TabnasKind struct {
 	// Name is the format / parser-kind atom ("ini", "xml", …).
 	Name string
 	// Returns is the declared output type (TMap/TList/TXml/TAny).
-	Returns *Type
+	Returns *core.Type
 	// Parse runs the decoder over the source string with the given opts.
 	Parse TabnasParser
-	// Convert maps the decoder's generic output to a boru Value —
-	// pure.AnyToValueStrict for most kinds, tabnasXmlToValue for xml. Data
-	// nested past core.MaxValueDepth is refused with `evaluation_limit`
-	// (value_depth.go): a document is as deep as its text, and a parser
-	// takes in more than the Go stack holds.
-	Convert func(any) (Value, error)
+	// Convert maps the decoder's generic output to a boru Value — the
+	// generic conversion (pure.AnyToValueOn) for most kinds, a Node/Xml
+	// element tree for xml. Data nested past core.MaxValueDepth is refused
+	// with `evaluation_limit` (walk.go): a document is as deep as its
+	// text, and a parser takes in more than the Go stack holds.
+	Convert func(any) (core.Value, error)
 }
 
 // TabnasKinds returns the parser kinds backed by the tabnas parser family.
@@ -85,31 +86,31 @@ func TabnasKinds() []TabnasKind {
 	}
 	defs := []struct {
 		name    string
-		returns *Type
+		returns *core.Type
 		parse   TabnasParser
 	}{
 		// INI: [section] headers nest a Map; booleans decode to Booleans.
-		{"ini", TMap, ignoreOpts(func(s string) (any, error) { return tabnasini.Parse(s) })},
+		{"ini", core.TMap, ignoreOpts(func(s string) (any, error) { return tabnasini.Parse(s) })},
 		// JSON family — top level may be an object, array or scalar.
-		{"json", TAny, ignoreOpts(func(s string) (any, error) { return tabnasjson.Parse(s) })},
-		{"jsonic", TAny, ignoreOpts(func(s string) (any, error) { return parser.SafeParse(s) })},
-		{"json5", TAny, jsonicPlugin(tabnasjson5.Defaults(), tabnasjson5.Json5)},
-		{"jsonc", TAny, jsonicPlugin(nil, tabnasjsonc.Jsonc)},
+		{"json", core.TAny, ignoreOpts(func(s string) (any, error) { return tabnasjson.Parse(s) })},
+		{"jsonic", core.TAny, ignoreOpts(func(s string) (any, error) { return parser.SafeParse(s) })},
+		{"json5", core.TAny, jsonicPlugin(tabnasjson5.Defaults(), tabnasjson5.Json5)},
+		{"jsonc", core.TAny, jsonicPlugin(nil, tabnasjsonc.Jsonc)},
 		// CSV: a List of rows, each row a List of field strings.
-		{"csv", TList, jsonicPlugin(nil, tabnascsv.Csv)},
-		{"toml", TMap, ignoreOpts(func(s string) (any, error) { return tabnastoml.Parse(s) })},
-		{"yaml", TAny, ignoreOpts(func(s string) (any, error) { return tabnasyaml.Parse(s) })},
+		{"csv", core.TList, jsonicPlugin(nil, tabnascsv.Csv)},
+		{"toml", core.TMap, ignoreOpts(func(s string) (any, error) { return tabnastoml.Parse(s) })},
+		{"yaml", core.TAny, ignoreOpts(func(s string) (any, error) { return tabnasyaml.Parse(s) })},
 		// XML: a Node/Xml element tree — the SAME value an embedded
 		// `<tag>…</tag>` literal produces, so a parsed document and a
 		// source literal are interchangeable. See design/XML-LITERAL.0.md §5.6.
-		{"xml", TXml, jsonicPlugin(nil, tabnasxml.Xml)},
-		{"zon", TAny, ignoreOpts(func(s string) (any, error) { return tabnaszon.Parse(s) })},
+		{"xml", core.TXml, jsonicPlugin(nil, tabnasxml.Xml)},
+		{"zon", core.TAny, ignoreOpts(func(s string) (any, error) { return tabnaszon.Parse(s) })},
 		// Markdown: the mdast-adjacent AST the plugin documents — a
 		// `{type:'document' children:[…]}` Map whose nodes carry `type` plus
 		// their own fields (`depth` on a heading, `value` on text, GFM
 		// `table`/`tableRow`/`tableCell` with an `align` list). Walk it by
 		// key, not by row index.
-		{"markdown", TMap, func(s string, opts map[string]any) (any, error) {
+		{"markdown", core.TMap, func(s string, opts map[string]any) (any, error) {
 			j := parser.SafeMake()
 			if err := j.UseDefaults(tabnasmarkdown.Markdown, tabnasmarkdown.Defaults,
 				mergeOpts(nil, opts)); err != nil { //covergate:allow native handler defensive error-propagation / same-assertion guard (§native)
@@ -119,7 +120,7 @@ func TabnasKinds() []TabnasKind {
 		}},
 		// Feed (RSS/Atom): normalised to a Map. The plugin returns a typed
 		// AtomFeed struct, so a JSON round-trip flattens it to generic data.
-		{"feed", TMap, func(s string, opts map[string]any) (any, error) {
+		{"feed", core.TMap, func(s string, opts map[string]any) (any, error) {
 			j := parser.SafeMake()
 			if err := tabnasfeed.Feed(j, mergeOpts(tabnasfeed.Defaults, opts)); err != nil { //covergate:allow native handler defensive error-propagation / same-assertion guard (§native)
 				return nil, err
@@ -147,20 +148,21 @@ func TabnasKinds() []TabnasKind {
 	return kinds
 }
 
-// tabnasConverter is kind name's Convert: XML to a Node/Xml element tree,
-// every other kind the generic conversion. A document nested past
-// core.MaxValueDepth is refused with `evaluation_limit`, the kind named.
-func tabnasConverter(name string) func(any) (Value, error) {
-	return func(v any) (Value, error) {
+// tabnasConverter is kind name's Convert: XML to a Node/Xml element tree
+// (fromXml), every other kind the generic conversion. A document nested
+// past core.MaxValueDepth is refused with `evaluation_limit`, the kind
+// named.
+func tabnasConverter(name string) func(any) (core.Value, error) {
+	return func(v any) (core.Value, error) {
 		w := &valueWalk{}
-		var out Value
+		var out core.Value
 		if name == "xml" {
 			out = w.fromXml(v)
 		} else {
 			out = w.fromDecoded(v)
 		}
 		if err := w.refused(name); err != nil {
-			return Value{}, err
+			return core.Value{}, err
 		}
 		return out, nil
 	}
@@ -173,11 +175,11 @@ func tabnasConverter(name string) func(any) (Value, error) {
 // mergeOpts untouched. The word's answer depends on the options, so options
 // nested past core.MaxValueDepth are refused with `evaluation_limit` for
 // word, not dropped.
-func OptsToMap(v Value, word string) (map[string]any, error) {
-	if !v.Parent().ConformsTo(TMap) || !IsConcrete(&v) {
+func OptsToMap(v core.Value, word string) (map[string]any, error) {
+	if !v.Parent().ConformsTo(core.TMap) || !core.IsConcrete(&v) {
 		return nil, nil
 	}
-	conv, err := valueToAnyStrict(v, word)
+	conv, err := pure.ValueToAnyStrict(v, word)
 	if err != nil {
 		return nil, err
 	}
@@ -207,67 +209,56 @@ func mergeOpts(base, over map[string]any) map[string]any {
 
 // jsonRoundTrip flattens an arbitrary Go value (e.g. a typed feed struct) to
 // generic data — map[string]any / []any / scalars — via encoding/json, so the
-// shared converter can handle it uniformly.
+// shared converter can handle it uniformly. Unmarshal reads back what Marshal
+// wrote, valid JSON, so its error is answered as it comes and needs no arm of
+// its own.
 func jsonRoundTrip(v any) (any, error) {
-	b, err := jsonMarshal(v)
+	b, err := json.Marshal(v)
 	if err != nil {
 		return nil, err
 	}
 	var out any
-	if err := json.Unmarshal(b, &out); err != nil {
-		return nil, err
-	}
-	return out, nil
+	err = json.Unmarshal(b, &out)
+	return out, err
 }
 
-// tabnasXmlToValue maps the tabnas XML decoder's output to a Node/Xml
-// element value, the same shape an embedded `<tag>…</tag>` literal
-// produces. The decoder yields `{name, localName, attributes, children}`
-// where children interleaves text strings and nested element maps; this
-// walks that tree into NewXmlElement(tag, attr, cren). A non-element top
-// level (defensive) falls back to the generic conversion. A document
-// nested past core.MaxValueDepth is refused.
-func tabnasXmlToValue(v any) (Value, error) {
-	w := &valueWalk{}
-	out := w.fromXml(v)
-	if err := w.refused("xml"); err != nil {
-		return Value{}, err
-	}
-	return out, nil
-}
-
-// fromXml is tabnasXmlToValue on the walk w: a child element is a level
-// below its parent.
-func (w *valueWalk) fromXml(v any) Value {
+// fromXml maps the tabnas XML decoder's output to a Node/Xml element
+// value, the same shape an embedded `<tag>…</tag>` literal produces, as a
+// step of the walk w: a child element is a level below its parent. The
+// decoder yields `{name, localName, attributes, children}` where children
+// interleaves text strings and nested element maps; this walks that tree
+// into NewXmlElement(tag, attr, cren). A non-element top level (defensive)
+// falls back to the generic conversion.
+func (w *valueWalk) fromXml(v any) core.Value {
 	m, ok := v.(map[string]any)
 	if !ok {
 		return w.fromDecoded(v)
 	}
 	tag, _ := m["name"].(string)
-	attr := NewOrderedMap()
+	attr := core.NewOrderedMap()
 	if am, ok := m["attributes"].(*tabnasjsonic.OrderedMap); ok {
 		// In document order, as tabnas/xml hands them back: the order an
 		// embedded `<tag …>` literal keeps (parser/go/xml_literal.go).
 		for _, k := range am.Keys {
-			attr.Set(k, NewString(fmt.Sprintf("%v", am.Vals[k])))
+			attr.Set(k, core.NewString(fmt.Sprintf("%v", am.Vals[k])))
 		}
 	}
-	var cren []Value
+	var cren []core.Value
 	if ch, ok := m["children"].([]any); ok {
 		for _, c := range ch {
 			switch cc := c.(type) {
 			case string:
-				cren = append(cren, NewString(cc))
+				cren = append(cren, core.NewString(cc))
 			case map[string]any:
 				if !w.Enter() {
-					return Value{}
+					return core.Value{}
 				}
 				cren = append(cren, w.fromXml(cc))
 				w.Leave()
 			default:
-				cren = append(cren, NewString(fmt.Sprintf("%v", cc)))
+				cren = append(cren, core.NewString(fmt.Sprintf("%v", cc)))
 			}
 		}
 	}
-	return NewXmlElement(tag, attr, cren)
+	return core.NewXmlElement(tag, attr, cren)
 }

@@ -999,6 +999,40 @@ module itself — the readers, the writers and the format registry's
 defaults — is part 1b, and `boru:parse`, `boru:parselang`,
 `boru:emitlang` and `normalize` are part 2.
 
+Done for `pure-format`, part 1b. The formats are a module,
+`pure/format/go` (package `format`), moved from `lang/go/native`: the
+six formats that read and write — text, lines, json, jsonic, csv and
+tsv — and the twelve readers of the tabnas family (`TabnasKinds`), the
+nine the six leave out joining the table as read-only formats; the eight
+writers (`EmitKinds`) and the one walk-based emitter they are profiles
+of; and the format registry's defaults (`DefaultFormats`,
+`DefaultExtensions`). It requires core, parser and pure, and passes the
+purity gate: its row in the family list names the tabnas readers'
+modules, the two they bring in (`directive` and `hoover`), and
+`multisource`, through which a jsonic document reaches the other sources
+the host's resolver gives it; nothing it links reaches the network. It
+keeps no state: each table is built by the function that answers it, on
+each call, so a host that never reads a format builds nothing for it,
+and a test refuses a package variable or an `init` function. `lang`
+keeps the host's side — the formats capability, `RegisterFormat`, the
+jsonic reader's resolver through the file capability — and an alias for
+each name its files and modules call (`native/format_shim.go`); the
+names nothing outside the native package called (`TextFormat`,
+`JSONFormat`, `LinesFormat`, `CSVFormat`, `TSVFormat`, `TabnasFormat`,
+`TabnasKind`, `EmitKind`, `IsReadOnlyFormatErr`) are the format
+package's alone. The signature comparison is main's (709 lines). The
+module's own coverage is 100% (732 statements; 5 allowlisted), and its
+tests run as linux/386 binaries in the 32-bit job. The release script
+publishes it after pure: its patterns for a module's path took one
+element before `/go`, and take any number now. The tier gate holds a
+tier-3 program — tier 2 and the formats, which a host offers through
+words of its own — static with cgo on, as §3.3 asks, and tiers 1 and 2
+are main's byte for byte. The formats add 2,559,977 bytes to tier 2
+(1,784,992 stripped), and 0.74 ms to its start, the median of 16 paired
+rounds (tier 3 starts in 3.8–4.4 ms, tier 2 in 3.1–3.7): most of it is
+the markdown reader's package initialisation (0.47 ms, 348,176 bytes),
+and the format package initialises nothing.
+
 Three things stand in the way, all inside `lang/go/native`:
 
 - **It is one package** — 115 of its 125 files depend on its alias

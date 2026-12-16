@@ -24,7 +24,8 @@ import (
 // valueToAnySer), and decoded data back to a value (anyToValue,
 // pure.JsonicToValue, pure.AnyToValue, the reify hydration). The ones a
 // host's words share are pure's (pure/go/godata.go); this package's walks
-// take them as steps (toAny, fromDecoded). A word whose answer is the
+// take them as steps (toAny). The readers and the writers are the format
+// module's walks (pure/format/go/walk.go). A word whose answer is the
 // conversion raises the refusal, `evaluation_limit`: every StructUtil word,
 // jsonify, read and parse. The form with no error to return
 // (pure.ValueToAny) gives one marker for the whole value
@@ -40,18 +41,6 @@ type valueWalk struct{ core.ValueWalk }
 // — a canon body the nesting count refused (core.ValueWalk.Refused, NUR551).
 func (w *valueWalk) refused(word string) error { return w.Refused(word) }
 
-// textIn is the print of v, a value a level below the one the walk is at,
-// as a step of the walk (core.ValueWalk.Text): "" — the walk over — past
-// the bound.
-func (w *valueWalk) textIn(v Value) string {
-	if !w.Enter() {
-		return ""
-	}
-	s := w.Text(v)
-	w.Leave()
-	return s
-}
-
 // toAny is v's conversion to Go data (pure.ValueToAnyOn) as a step of the
 // walk: v converts from the depth the walk has reached, and a conversion
 // that met the bound stops the walk and gives nil.
@@ -65,9 +54,3 @@ func (w *valueWalk) toAnyIn(v Value) any {
 	defer w.Leave()
 	return w.toAny(v)
 }
-
-// fromDecoded is decoded Go data's conversion to a value
-// (pure.AnyToValueOn) as a step of the walk: the data converts from the
-// depth the walk has reached, and a conversion that met the bound stops the
-// walk and gives the zero Value.
-func (w *valueWalk) fromDecoded(v any) Value { return pure.AnyToValueOn(&w.ValueWalk, v) }

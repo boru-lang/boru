@@ -30,6 +30,15 @@ alongside as `<component>/ts/`. The Go modules are:
   component below lang, beside basic, on the kernel alone
   (`core ← pure ← lang`; ADR-013's amendment). Its words compute from their arguments and change
   nothing (ADR-017), and `make purity-gate` holds it to that.
+- `pure/format/go/` — the formats
+  (`github.com/boru-lang/boru/pure/format/go`, package `format`): the
+  readers a value is read from (text, lines, json, jsonic, csv, tsv, and
+  the tabnas family's ini, json5, jsonc, toml, yaml, xml, zon, markdown
+  and feed), the writers it is written as (the emit kinds), and the
+  format registry's defaults. Pure like `pure/go`, over the kernel,
+  `pure/go` and the tabnas readers; this module keeps the host's side
+  of them (`native/format.go`), and `native/format_shim.go` aliases
+  their names under lang's spellings.
 - `lang/go/` — the language layer: `lang.New()` API and the consolidated
   `native` package (the kernel shim + every built-in word) plus the
   production spec suite (this module,
@@ -121,7 +130,11 @@ Language-agnostic content stays at the top of each component:
   - `format.go`, `query.go`, `sqlite.go`, `fileio.go` —
     feature-specific helpers (`conditional.go` / `forloop.go` /
     `case_exhaustive.go` moved to `basic/go` with the control
-    words).
+    words). The formats themselves — the readers, the writers and
+    the format registry's defaults — are `pure/format/go`'s:
+    `format.go` is the host's side of them (the formats capability,
+    `RegisterFormat`, the jsonic reader's resolver through the file
+    capability), and `format_shim.go` aliases their names.
   - `native_help.go`, `describe.go` — the `help` and `describe`
     words, and the examples computed on the describing engine for a
     word defined after startup; the documentation they render is the

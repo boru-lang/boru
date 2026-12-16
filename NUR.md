@@ -8438,11 +8438,11 @@ path that `size` and `if` lack today (a `Sizer` has no error, and
 paragraph of `lang`'s package documentation, held by
 `TestOneInstancePerGoroutine`. Each format kind but one keeps it:
 `TestTabnasKindsParseConcurrently` and `TestTabnasKindsRefuseConcurrently`
-(`lang/go/native/tabnas_concurrency_test.go`) parse each on eight
+(`pure/format/go/tabnas_concurrency_test.go`) parse each on eight
 goroutines at once, and hold every parse to the answer a parse alone
 gives.
 
-**Divergence:** yaml. The `yaml` kind (`lang/go/native/tabnas.go`) calls
+**Divergence:** yaml. The `yaml` kind (`pure/format/go/tabnas.go`) calls
 `tabnasyaml.Parse`, which reuses one parser instance for the whole
 process, and the `Yaml` plugin keeps a parse's working state in variables
 its closures share: the anchors, the pending tokens, the tag handles, the

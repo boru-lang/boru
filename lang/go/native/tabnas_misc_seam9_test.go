@@ -4,26 +4,9 @@ import (
 	"testing"
 )
 
-// Seam-9 coverage (W9_nativeC) for tabnas.go (OptsToMap / jsonRoundTrip)
-// and native_misc.go (write handler error propagation), and the file
-// loader's error on a missing file.
-
-func TestW9OptsToMapReject(t *testing.T) {
-	// A non-map value yields nil (161.9,163.3).
-	if m, _ := OptsToMap(NewInteger(1), "parse"); m != nil {
-		t.Fatalf("OptsToMap(Integer) = %v, want nil", m)
-	}
-}
-
-func TestW9JsonRoundTripUnmarshalError(t *testing.T) {
-	saved := jsonMarshal
-	t.Cleanup(func() { jsonMarshal = saved })
-	// Return bytes that marshal "cleanly" but do not parse back (193.48,195.3).
-	jsonMarshal = func(any) ([]byte, error) { return []byte("{not-json"), nil }
-	if _, err := jsonRoundTrip(map[string]any{"a": 1}); err == nil {
-		t.Fatalf("jsonRoundTrip must surface the Unmarshal error")
-	}
-}
+// Seam-9 coverage (W9_nativeC) for native_misc.go (write handler error
+// propagation) and the file loader's error on a missing file. The format
+// module's tests hold the rest of this wave (OptsToMap).
 
 func TestW9WriteHandlersFileOpsError(t *testing.T) {
 	newR := func() *Registry {

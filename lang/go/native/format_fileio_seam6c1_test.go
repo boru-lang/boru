@@ -5,112 +5,18 @@ import (
 	"strings"
 	"testing"
 
-	jsonic "github.com/tabnas/jsonic/go"
-
 	"github.com/boru-lang/boru/lang/go/capabilities"
+	format "github.com/boru-lang/boru/pure/format/go"
 )
 
-// Wave-6 coverage for format.go (decoder error arms via the csvConfigure /
-// jsonicDecodeValue seams, the extracted convertDelimitedRecords /
-// delimitedCellValue helpers, RegisterFormat guards) and fileio.go
-// (jsonicToValue wrapper cases, doRead / doWrite error arms).
-
-func swapJsonicDecode(t *testing.T, fn func(any) (Value, error)) {
-	t.Helper()
-	old := jsonicDecodeValue
-	jsonicDecodeValue = fn
-	t.Cleanup(func() { jsonicDecodeValue = old })
-}
-
-func TestJSONFormatDecodeConversionError(t *testing.T) {
-	swapJsonicDecode(t, func(any) (Value, error) {
-		return Value{}, errors.New("conversion exploded")
-	})
-	if _, err := (&JSONFormat{}).Decode("1"); err == nil ||
-		!strings.Contains(err.Error(), "conversion exploded") {
-		t.Fatalf("expected conversion error, got %v", err)
-	}
-}
-
-func TestJsonicFormatDecodeConversionError(t *testing.T) {
-	swapJsonicDecode(t, func(any) (Value, error) {
-		return Value{}, errors.New("conversion exploded")
-	})
-	if _, err := (&JsonicFormat{}).Decode("1"); err == nil ||
-		!strings.Contains(err.Error(), "conversion exploded") {
-		t.Fatalf("expected conversion error, got %v", err)
-	}
-}
-
-func TestDecodeDelimitedConfigureError(t *testing.T) {
-	old := csvConfigure
-	csvConfigure = func(*jsonic.Jsonic, map[string]any) error {
-		return errors.New("plugin declined")
-	}
-	t.Cleanup(func() { csvConfigure = old })
-	if _, err := decodeDelimited("a,b\n1,2", ","); err == nil ||
-		!strings.Contains(err.Error(), "plugin declined") {
-		t.Fatalf("expected configure error, got %v", err)
-	}
-}
-
-func TestDecodeDelimitedParseError(t *testing.T) {
-	if _, err := decodeDelimited("\"unclosed", ","); err == nil ||
-		!strings.Contains(err.Error(), "csv:") {
-		t.Fatalf("expected parse error, got %v", err)
-	}
-}
-
-func TestConvertDelimitedRecordsShapeGuards(t *testing.T) {
-	// Non-slice header row → empty list.
-	v := convertDelimitedRecords([]any{"not-a-row"})
-	if lst, _ := AsList(v); lst.Len() != 0 {
-		t.Fatalf("non-slice header should yield empty list, got %v", v)
-	}
-	// Empty header row → empty list.
-	v = convertDelimitedRecords([]any{[]any{}})
-	if lst, _ := AsList(v); lst.Len() != 0 {
-		t.Fatalf("empty header should yield empty list, got %v", v)
-	}
-	// A non-slice data row is skipped; a short row pads with "".
-	v = convertDelimitedRecords([]any{
-		[]any{"a", "b"},
-		"stray",
-		[]any{"only-a"},
-	})
-	lst, _ := AsList(v)
-	if lst.Len() != 1 {
-		t.Fatalf("expected one surviving row, got %d", lst.Len())
-	}
-	row, _ := AsMap(lst.Slice()[0])
-	bVal, _ := row.Get("b")
-	if s, _ := AsString(bVal); s != "" {
-		t.Fatalf("short row must pad b with empty string, got %v", bVal)
-	}
-}
-
-func TestDelimitedCellValueArms(t *testing.T) {
-	cases := []struct {
-		in   any
-		want string
-	}{
-		{"x", "'x'"},
-		{2.0, "2"},
-		{1.5, "1.5"},
-		{true, "true"},
-		{map[string]any{"k": "v"}, "'map[k:v]'"},
-	}
-	for _, tc := range cases {
-		if got := delimitedCellValue(tc.in).String(); got != tc.want {
-			t.Errorf("delimitedCellValue(%v) = %s, want %s", tc.in, got, tc.want)
-		}
-	}
-}
+// Wave-6 coverage for format.go (RegisterFormat's guards) and fileio.go
+// (doRead / doWrite error arms). The format module's tests hold the
+// decoders' error arms and the delimited helpers.
 
 func TestRegisterFormatGuardArms(t *testing.T) {
 	// Empty name declined.
 	r := seam5Reg(t)
-	if err := RegisterFormat(r, "", &TextFormat{}); err == nil ||
+	if err := RegisterFormat(r, "", &format.TextFormat{}); err == nil ||
 		!strings.Contains(err.Error(), "name must not be empty") {
 		t.Fatalf("expected empty-name error, got %v", err)
 	}
@@ -120,7 +26,7 @@ func TestRegisterFormatGuardArms(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := RegisterFormat(bare, "foo", &TextFormat{}); err == nil ||
+	if err := RegisterFormat(bare, "foo", &format.TextFormat{}); err == nil ||
 		!strings.Contains(err.Error(), "formats capability not installed") {
 		t.Fatalf("expected capability error, got %v", err)
 	}
@@ -129,7 +35,7 @@ func TestRegisterFormatGuardArms(t *testing.T) {
 	if _, err := r.Capabilities.Delete(CapExtensions); err != nil {
 		t.Fatal(err)
 	}
-	if err := RegisterFormat(r, "foo", &TextFormat{}, ".Foo"); err != nil {
+	if err := RegisterFormat(r, "foo", &format.TextFormat{}, ".Foo"); err != nil {
 		t.Fatal(err)
 	}
 	em := HostExtensions(r)

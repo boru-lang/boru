@@ -1,6 +1,7 @@
 package native
 
 import (
+	"encoding/json"
 	golog "log"
 	"sync"
 	"time"
@@ -470,6 +471,10 @@ func renderText(rec LogRecord) string {
 	}
 	return out
 }
+
+// jsonMarshal seams encoding/json.Marshal for renderJSON's marshal-failure
+// arm (design/TEST-SEAMS.10.md).
+var jsonMarshal = json.Marshal
 
 // renderJSON produces a one-line JSON object for log shippers. Falls
 // back to the text form if marshalling ever fails.

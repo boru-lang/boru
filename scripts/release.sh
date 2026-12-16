@@ -2,7 +2,8 @@
 #
 # release.sh — publish the boru modules so `go install …@latest` works.
 #
-# Releases core/go, parser/go, check/go, basic/go, pure/go, lang/go and cmd/go in
+# Releases core/go, parser/go, check/go, basic/go, pure/go, pure/format/go,
+# lang/go and cmd/go in
 # DEPENDENCY ORDER (the kernel pieces first — design/legacy/ENG-FOUR-PIECE.0.ignore;
 # the compiler lane's modules left with design/COMPILER-LANE-REMOVAL.0.md).
 # For each module it:
@@ -80,9 +81,11 @@ echo "==> Releasing from ${BASE:0:9} ($(git log -1 --format=%s "$BASE"))"
 COREV=$(next_patch core/go); PARSERV=$(next_patch parser/go)
 CHECKV=$(next_patch check/go)
 BASICV=$(next_patch basic/go); PUREV=$(next_patch pure/go)
+FORMATV=$(next_patch pure/format/go)
 LANGV=$(next_patch lang/go); CMDV=$(next_patch cmd/go)
 echo "==> Releasing  core/go v$COREV  ·  parser/go v$PARSERV  ·  check/go v$CHECKV"
-echo "==>            basic/go v$BASICV  ·  pure/go v$PUREV  ·  lang/go v$LANGV  ·  cmd/go v$CMDV"
+echo "==>            basic/go v$BASICV  ·  pure/go v$PUREV  ·  pure/format/go v$FORMATV"
+echo "==>            lang/go v$LANGV  ·  cmd/go v$CMDV"
 
 # sibling_version maps a module path to the version just computed for it.
 # Every pin below goes through this, so adding a module means adding ONE
@@ -94,6 +97,7 @@ sibling_version() {
     check/go)    echo "$CHECKV" ;;
     basic/go)    echo "$BASICV" ;;
     pure/go)     echo "$PUREV" ;;
+    pure/format/go) echo "$FORMATV" ;;
     lang/go)     echo "$LANGV" ;;
     cmd/go)      echo "$CMDV" ;;
     *) echo "ERROR: no release version for sibling $1" >&2; return 1 ;;
@@ -109,14 +113,19 @@ sibling_version() {
 # while the pin functions still named eng for modules that had stopped
 # requiring it and no module at all for parser. A published go.mod that
 # keeps a replace, or carries a v0.0.0 sibling, cannot be `go install`ed.
+#
+# A module's directory may be more than one level deep (pure/format/go),
+# so every pattern below takes one or more path elements before the
+# final /go: written for one element, the deeper module's replace
+# would have stayed and its pin would have been skipped.
 pin_siblings() {
   local dir=$1 sib ver
   ( cd "$dir"
-    for sib in $(grep -oE 'github\.com/boru-lang/boru/[a-z]+/go' go.mod | sort -u); do
+    for sib in $(grep -oE 'github\.com/boru-lang/boru/[a-z]+(/[a-z]+)*/go' go.mod | sort -u); do
       go mod edit -dropreplace="$sib"
     done
-    for sib in $(go mod edit -json | grep -oE '"Path": "github\.com/boru-lang/boru/[a-z]+/go"' \
-                   | grep -oE 'boru/[a-z]+/go' | sed 's|^boru/||' | sort -u); do
+    for sib in $(go mod edit -json | grep -oE '"Path": "github\.com/boru-lang/boru/[a-z]+(/[a-z]+)*/go"' \
+                   | grep -oE 'boru/[a-z]+(/[a-z]+)*/go' | sed 's|^boru/||' | sort -u); do
       # `go mod edit -json` reports the module's OWN path alongside its
       # requires; pinning that would emit a self-require.
       [ "$sib" = "$dir" ] && continue
@@ -137,9 +146,9 @@ assert_publishable() {
     grep -nE '^\s*replace\s+github\.com/boru-lang/boru' "$dir/go.mod" >&2
     exit 1
   fi
-  if grep -qE 'github\.com/boru-lang/boru/[a-z]+/go v0\.0\.0' "$dir/go.mod"; then
+  if grep -qE 'github\.com/boru-lang/boru/[a-z]+(/[a-z]+)*/go v0\.0\.0' "$dir/go.mod"; then
     echo "ERROR: $dir/go.mod requires an unpublished v0.0.0 sibling" >&2
-    grep -nE 'github\.com/boru-lang/boru/[a-z]+/go v0\.0\.0' "$dir/go.mod" >&2
+    grep -nE 'github\.com/boru-lang/boru/[a-z]+(/[a-z]+)*/go v0\.0\.0' "$dir/go.mod" >&2
     exit 1
   fi
 }
@@ -157,11 +166,12 @@ fi
 # NOTE: `go mod tidy` runs with GOWORK=off, where a DEPENDENCY module's own
 # replace directives are ignored — so every sibling a module requires must
 # already be pinned to a published version, which is why the kernel pieces
-# release before basic, pure and lang.
+# release before basic, pure, pure/format and lang.
 check_pin()    { pin_siblings check/go; }
 parser_pin()   { pin_siblings parser/go; }
 basic_pin()    { pin_siblings basic/go; }
 pure_pin()     { pin_siblings pure/go; }
+format_pin()   { pin_siblings pure/format/go; }
 lang_pin()     { pin_siblings lang/go; }
 cmd_pin()      { ( pin_siblings cmd/go
   # Version lives in cmd/go/main.go (boru/main.go is a thin entrypoint).
@@ -211,12 +221,22 @@ run "git commit -m 'pure/go: v$PUREV (core/go v$COREV, check/go v$CHECKV, parser
 run "git tag pure/go/v$PUREV"
 run "git push origin pure/go/v$PUREV"
 
-# ---- lang/go (requires basic/go, pure/go and the kernel pieces) ----
+# ---- pure/format/go (requires core/go, parser/go and pure/go; check/go
+# comes with pure/go) ----
+echo "==> pure/format/go v$FORMATV"
+edit_module "cd pure/format/go: drop core+check+parser+pure replaces, pin core@v$COREV check@v$CHECKV parser@v$PARSERV pure@v$PUREV, go mod tidy" format_pin
+[ "$DRY_RUN" = 1 ] || assert_publishable pure/format/go
+run "git add pure/format/go/go.mod pure/format/go/go.sum"
+run "git commit -m 'pure/format/go: v$FORMATV (core/go v$COREV, check/go v$CHECKV, parser/go v$PARSERV, pure/go v$PUREV)'"
+run "git tag pure/format/go/v$FORMATV"
+run "git push origin pure/format/go/v$FORMATV"
+
+# ---- lang/go (requires basic/go, pure/go, pure/format/go and the kernel pieces) ----
 echo "==> lang/go v$LANGV"
-edit_module "cd lang/go: drop sibling replaces, pin core/check/parser/basic/pure, go mod tidy" lang_pin
+edit_module "cd lang/go: drop sibling replaces, pin core/check/parser/basic/pure/pure-format, go mod tidy" lang_pin
 [ "$DRY_RUN" = 1 ] || assert_publishable lang/go
 run "git add lang/go/go.mod lang/go/go.sum"
-run "git commit -m 'lang/go: v$LANGV (core/go v$COREV, check/go v$CHECKV, parser/go v$PARSERV, basic/go v$BASICV, pure/go v$PUREV)'"
+run "git commit -m 'lang/go: v$LANGV (core/go v$COREV, check/go v$CHECKV, parser/go v$PARSERV, basic/go v$BASICV, pure/go v$PUREV, pure/format/go v$FORMATV)'"
 run "git tag lang/go/v$LANGV"
 run "git push origin lang/go/v$LANGV"
 

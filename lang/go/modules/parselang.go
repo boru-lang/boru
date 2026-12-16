@@ -436,7 +436,7 @@ func predefinedParsers() (map[string]ParseLangSpec, []string) {
 
 // tabnasParserSpecs returns the parser kinds backed by the tabnas parser
 // family, built from the shared native.TabnasKinds() core (which read also
-// consumes — see lang/go/native/tabnas.go). Every kind ships built-in —
+// consumes — see pure/format/go/tabnas.go). Every kind ships built-in —
 // importing boru:parselang is enough to use `parse <kind> '<text>'`, no host
 // registration needed.
 //

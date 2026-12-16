@@ -1,0 +1,104 @@
+# boru format
+
+The formats [boru](https://github.com/boru-lang/boru) reads a value from
+and writes a value as: the readers, which turn a document's text into
+values; the writers, which turn a value into text; and the table of
+formats by name that a host offers its words. Text, lines, json, jsonic,
+csv and tsv read and write. The readers of the tabnas parser family add
+ini, json5, jsonc, toml, yaml, xml, zon, markdown and feed, which only
+read. The writers are json, jsonic, yaml, csv, tsv, toml, ini and xml.
+
+```
+go get github.com/boru-lang/boru/pure/format/go
+```
+
+The import path ends in `/go`, like the repository's other modules; the
+package is `format`. It depends on
+[core](https://pkg.go.dev/github.com/boru-lang/boru/core/go),
+[parser](https://pkg.go.dev/github.com/boru-lang/boru/parser/go) and
+[pure](https://pkg.go.dev/github.com/boru-lang/boru/pure/go), and on the
+tabnas readers, a module for each kind, with
+[multisource](https://pkg.go.dev/github.com/tabnas/multisource/go), through
+which a jsonic document reaches the other sources its host gives it.
+
+## The rule
+
+The module is pure, as [pure](https://pkg.go.dev/github.com/boru-lang/boru/pure/go)
+is: what it does, it computes from its arguments. It opens no file and
+reads no stream, and touches no environment variable, clock, socket,
+process or terminal. A host reads a document's text, hands it in, and
+writes out the text it gets back. `make purity-gate` holds the module to
+that — what it requires, what its packages import and link, and what they
+call — on every pull request.
+
+## Use
+
+```go
+formats := format.DefaultFormats()
+vals, err := formats["toml"].Decode("[server]\nhost = \"example.org\"\nports = [80, 443]\n")
+// core.Canon(vals) is "{server:{host:'example.org' ports:[80 443]}}"
+
+for _, k := range format.EmitKinds() {
+	if k.Name == "json" {
+		out, err := k.Encode(vals[0], map[string]any{"pretty": true})
+		// out is the document as indented JSON
+	}
+}
+```
+
+The package's `Example` is this program, and `go test` runs it.
+
+## What a host should know
+
+- **Read-only formats.** The tabnas readers only read. Each says so
+  (`ReadOnlyFormat`), so a writer can refuse one without running it, as
+  lang's `write` refuses an explicit read-only format, and its `Encode`
+  answers an error `IsReadOnlyFormatErr` recognises. A value is written
+  through one of `EmitKinds`: `NaturalEmitKind` names the one a value's
+  type calls for (a table is csv, an Xml is xml, a map, a list or a
+  scalar is json), and `EmitOptsSchema` the options each reads —
+  `{pretty indent}` for json, jsonic and yaml, `{separation}` for csv,
+  `{pretty}` for xml, and none for tsv, toml and ini.
+- **Options.** A format that takes options implements `DecodeOpter`, and
+  `OptsToMap` turns a program's options value into the map it reads. The
+  kinds built on the jsonic plugins — json5, jsonc, csv, xml, markdown and
+  feed — read them (`{field: {separation: ';'}}` for csv); json, jsonic,
+  yaml, toml, zon and ini ignore them for now.
+- **What reaches outside is the host's.** A jsonic document's `@"path"`
+  references are resolved by the `JsonicFormat` Resolver the host gives
+  it. `DefaultFormats`' jsonic has none, so it resolves no reference and
+  reads nothing but the text it is given;
+  [lang](https://pkg.go.dev/github.com/boru-lang/boru/lang/go)'s resolver
+  reads through its file capability.
+- **The table is the host's.** `DefaultFormats` and `DefaultExtensions`
+  build a new map on each call, which a host may change. lang keeps one
+  per registry, adds a host's own formats to it (`RegisterFormat`), and
+  reads a file whose extension it does not map as text.
+- **Depth.** A document is as deep as its text, so the readers and the
+  writers walk nested data on the kernel's count: data nested past
+  `core.MaxValueDepth` is refused with `evaluation_limit`, never left to
+  overflow the Go stack. `EncodeJSON` names, in that refusal, the word
+  whose answer the text is.
+- **Goroutines.** The package keeps no state: it has no package variable
+  and builds nothing at init. Its readers and writers may run on several
+  goroutines at once, but for the yaml reader. The tabnas yaml module
+  shares one parser across the process, so two yaml reads at once race
+  ([NUR556](https://github.com/boru-lang/boru/blob/main/NUR.md#nur556)),
+  and a host that reads yaml on several goroutines serialises those reads
+  until boru consumes the fixed release.
+- **Linking.** Nothing the module links reaches the network or cgo, so a
+  binary built on it is statically linked even when cgo is on. Added to
+  a host of the kernel, basic and pure (linux/amd64), the module adds
+  about 1.8 MB to a stripped binary and about 0.7 ms to its start, most
+  of it the markdown reader's package initialisation.
+
+## Status
+
+The module holds the readers, the writers and the format registry's
+defaults, which came from lang's native package. The words and modules
+over them are, for now, lang's: `read` and `write`, and `boru:parselang`
+and `boru:emitlang`, which give `parse` and `emit` their kinds. The
+module is at major version zero, and a release may change its API. It
+needs Go 1.27 or newer.
+
+MIT licensed; see [LICENSE](https://github.com/boru-lang/boru/blob/main/LICENSE).

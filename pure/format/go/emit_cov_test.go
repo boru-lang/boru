@@ -1,9 +1,11 @@
-package native
+package format
 
 import (
 	"errors"
 	"strings"
 	"testing"
+
+	core "github.com/boru-lang/boru/core/go"
 )
 
 // Coverage tests for emit.go: the format emitters (json/jsonic/yaml/
@@ -11,15 +13,13 @@ import (
 // emit error plumbing. Unsupported shapes are pinned as rejections.
 
 // covEmitMap builds a concrete map value preserving insertion order.
-func covEmitMap(pairs ...any) Value {
-	om := NewOrderedMap()
+func covEmitMap(pairs ...any) core.Value {
+	om := core.NewOrderedMap()
 	for i := 0; i+1 < len(pairs); i += 2 {
-		om.Set(pairs[i].(string), pairs[i+1].(Value))
+		om.Set(pairs[i].(string), pairs[i+1].(core.Value))
 	}
-	return NewMap(om)
+	return core.NewMap(om)
 }
-
-// ---- opts helpers ----
 
 func TestOptBoolBranches(t *testing.T) {
 	if optBool(nil, "pretty") {
@@ -71,8 +71,6 @@ func TestOptSeparatorBranches(t *testing.T) {
 	}
 }
 
-// ---- kind registry / schema surface ----
-
 func TestEmitKindsOrderAndNames(t *testing.T) {
 	kinds := EmitKinds()
 	wantOrder := []string{"json", "jsonic", "yaml", "csv", "tsv", "toml", "ini", "xml"}
@@ -97,7 +95,7 @@ func TestEmitOptsSchemaKinds(t *testing.T) {
 			t.Errorf("EmitOptsSchema(%s) ok = false", kind)
 			continue
 		}
-		if !v.Parent().ConformsTo(TMap) {
+		if !v.Parent().ConformsTo(core.TMap) {
 			t.Errorf("EmitOptsSchema(%s) is not map-family: %s", kind, v.Parent())
 		}
 	}
@@ -105,33 +103,33 @@ func TestEmitOptsSchemaKinds(t *testing.T) {
 		t.Error("EmitOptsSchema(bogus) ok = true, want false")
 	}
 	auto := EmitAutoOptsSchema()
-	if !auto.Parent().ConformsTo(TMap) {
+	if !auto.Parent().ConformsTo(core.TMap) {
 		t.Errorf("EmitAutoOptsSchema not map-family: %s", auto.Parent())
 	}
 }
 
 func TestNaturalEmitKind(t *testing.T) {
-	xml := NewXmlElement("t", nil, nil)
-	tdVal := ValueOf(&Datum{Parent: TList, Data: covTableNameAge().td})
+	xml := core.NewXmlElement("t", nil, nil)
+	tdVal := core.ValueOf(&core.Datum{Parent: core.TList, Data: covTableNameAge().td})
 
 	cases := []struct {
 		name string
-		v    Value
+		v    core.Value
 		want string
 		ok   bool
 	}{
 		{"xml", xml, "xml", true},
 		{"table payload", tdVal, "csv", true},
-		{"list", NewList([]Value{NewInteger(1)}), "json", true},
-		{"map", covEmitMap("a", NewInteger(1)), "json", true},
-		{"error ideal", NewError(errors.New("boom")), "json", true},
-		{"string", NewString("s"), "json", true},
-		{"integer", NewInteger(1), "json", true},
-		{"float", NewFloat(1.5), "json", true},
-		{"boolean", NewBoolean(true), "json", true},
-		{"atom", NewAtom("a"), "json", true},
-		{"none", ValueOf(&Datum{Parent: TNone}), "json", true},
-		{"word has no natural kind", NewWord("w"), "", false},
+		{"list", core.NewList([]core.Value{core.NewInteger(1)}), "json", true},
+		{"map", covEmitMap("a", core.NewInteger(1)), "json", true},
+		{"error ideal", core.NewError(errors.New("boom")), "json", true},
+		{"string", core.NewString("s"), "json", true},
+		{"integer", core.NewInteger(1), "json", true},
+		{"float", core.NewFloat(1.5), "json", true},
+		{"boolean", core.NewBoolean(true), "json", true},
+		{"atom", core.NewAtom("a"), "json", true},
+		{"none", core.ValueOf(&core.Datum{Parent: core.TNone}), "json", true},
+		{"word has no natural kind", core.NewWord("w"), "", false},
 	}
 	for _, c := range cases {
 		got, ok := NaturalEmitKind(c.v)
@@ -141,20 +139,18 @@ func TestNaturalEmitKind(t *testing.T) {
 	}
 }
 
-// ---- json / jsonic ----
-
 func TestEncodeJSONShapes(t *testing.T) {
 	v := covEmitMap(
-		"s", NewString("x"),
-		"n", NewInteger(1),
-		"f", NewFloat(2.5),
-		"b", NewBoolean(true),
-		"b2", NewBoolean(false),
-		"none", ValueOf(&Datum{Parent: TNone}),
-		"at", NewAtom("tom"),
-		"lst", NewList([]Value{NewInteger(1), NewInteger(2)}),
+		"s", core.NewString("x"),
+		"n", core.NewInteger(1),
+		"f", core.NewFloat(2.5),
+		"b", core.NewBoolean(true),
+		"b2", core.NewBoolean(false),
+		"none", core.ValueOf(&core.Datum{Parent: core.TNone}),
+		"at", core.NewAtom("tom"),
+		"lst", core.NewList([]core.Value{core.NewInteger(1), core.NewInteger(2)}),
 		"em", covEmitMap(),
-		"el", NewList([]Value{}),
+		"el", core.NewList([]core.Value{}),
 	)
 	got, err := encodeJSON(v, nil)
 	if err != nil {
@@ -175,7 +171,7 @@ func TestEncodeJSONShapes(t *testing.T) {
 }
 
 func TestEncodeJSONQuoting(t *testing.T) {
-	got, err := encodeJSON(NewString("a\"b\\c\nd\re\tf\bg\fh\x01i"), nil)
+	got, err := encodeJSON(core.NewString("a\"b\\c\nd\re\tf\bg\fh\x01i"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +182,7 @@ func TestEncodeJSONQuoting(t *testing.T) {
 }
 
 func TestEncodeJsonicBareKeys(t *testing.T) {
-	v := covEmitMap("abc", NewInteger(1), "a b", NewInteger(2), "", NewInteger(3))
+	v := covEmitMap("abc", core.NewInteger(1), "a b", core.NewInteger(2), "", core.NewInteger(3))
 	got, err := encodeJsonic(v, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -198,7 +194,7 @@ func TestEncodeJsonicBareKeys(t *testing.T) {
 }
 
 func TestEncodeJSONXmlLeaf(t *testing.T) {
-	xml := NewXmlElement("tag", nil, nil)
+	xml := core.NewXmlElement("tag", nil, nil)
 	got, err := encodeJSON(xml, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -209,28 +205,26 @@ func TestEncodeJSONXmlLeaf(t *testing.T) {
 }
 
 func TestClassifyNodeCarriers(t *testing.T) {
-	kind, entries := classifyNode(NewTypedList(NewTypeLiteral(TInteger)))
+	kind, entries := classifyNode(core.NewTypedList(core.NewTypeLiteral(core.TInteger)))
 	if kind != emitList || len(entries) != 0 {
 		t.Errorf("typed list carrier = (%v,%d entries), want (emitList,0)", kind, len(entries))
 	}
-	kind, entries = classifyNode(NewCarrier(TMap))
+	kind, entries = classifyNode(core.NewCarrier(core.TMap))
 	if kind != emitMap || len(entries) != 0 {
 		t.Errorf("map carrier = (%v,%d entries), want (emitMap,0)", kind, len(entries))
 	}
-	kind, _ = classifyNode(NewError(errors.New("x")))
+	kind, _ = classifyNode(core.NewError(errors.New("x")))
 	if kind != emitMap {
 		t.Errorf("error ideal = %v, want emitMap", kind)
 	}
-	kind, _ = classifyNode(NewInteger(1))
+	kind, _ = classifyNode(core.NewInteger(1))
 	if kind != emitScalar {
 		t.Errorf("integer = %v, want emitScalar", kind)
 	}
 }
 
-// ---- yaml ----
-
 func TestEncodeYAMLScalarTop(t *testing.T) {
-	got, err := encodeYAML(NewInteger(5), nil)
+	got, err := encodeYAML(core.NewInteger(5), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -241,13 +235,13 @@ func TestEncodeYAMLScalarTop(t *testing.T) {
 
 func TestEncodeYAMLMapAndList(t *testing.T) {
 	v := covEmitMap(
-		"s", NewString("x"),
-		"n", NewInteger(5),
-		"none", ValueOf(&Datum{Parent: TNone}),
+		"s", core.NewString("x"),
+		"n", core.NewInteger(5),
+		"none", core.ValueOf(&core.Datum{Parent: core.TNone}),
 		"em", covEmitMap(),
-		"el", NewList([]Value{}),
-		"sub", covEmitMap("k", NewString("v")),
-		"lst", NewList([]Value{NewInteger(1), NewString("two")}),
+		"el", core.NewList([]core.Value{}),
+		"sub", covEmitMap("k", core.NewString("v")),
+		"lst", core.NewList([]core.Value{core.NewInteger(1), core.NewString("two")}),
 	)
 	got, err := encodeYAML(v, nil)
 	if err != nil {
@@ -262,12 +256,12 @@ func TestEncodeYAMLMapAndList(t *testing.T) {
 		}
 	}
 
-	lst := NewList([]Value{
-		NewInteger(1),
-		covEmitMap("a", NewInteger(1)),
-		NewList([]Value{}),
+	lst := core.NewList([]core.Value{
+		core.NewInteger(1),
+		covEmitMap("a", core.NewInteger(1)),
+		core.NewList([]core.Value{}),
 		covEmitMap(),
-		NewList([]Value{NewInteger(9)}),
+		core.NewList([]core.Value{core.NewInteger(9)}),
 	})
 	got, err = encodeYAML(lst, map[string]any{"indent": 2})
 	if err != nil {
@@ -283,13 +277,13 @@ func TestEncodeYAMLMapAndList(t *testing.T) {
 	if got, err := encodeYAML(covEmitMap(), nil); err != nil || got != "{}" {
 		t.Errorf("yaml empty map = (%q,%v), want ({},nil)", got, err)
 	}
-	if got, err := encodeYAML(NewList([]Value{}), nil); err != nil || got != "[]" {
+	if got, err := encodeYAML(core.NewList([]core.Value{}), nil); err != nil || got != "[]" {
 		t.Errorf("yaml empty list = (%q,%v), want ([],nil)", got, err)
 	}
 }
 
 func TestEncodeYAMLXmlLeaf(t *testing.T) {
-	v := covEmitMap("x", NewXmlElement("tag", nil, nil))
+	v := covEmitMap("x", core.NewXmlElement("tag", nil, nil))
 	got, err := encodeYAML(v, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -298,7 +292,7 @@ func TestEncodeYAMLXmlLeaf(t *testing.T) {
 		t.Errorf("yaml xml leaf = %q", got)
 	}
 	// An Xml element inside a list is also a leaf.
-	got, err = encodeYAML(NewList([]Value{NewXmlElement("tag", nil, nil)}), nil)
+	got, err = encodeYAML(core.NewList([]core.Value{core.NewXmlElement("tag", nil, nil)}), nil)
 	if err != nil || !strings.Contains(got, "tag") {
 		t.Errorf("yaml xml list leaf = (%q,%v)", got, err)
 	}
@@ -323,7 +317,7 @@ func TestYamlScalarQuoting(t *testing.T) {
 		{"plain", false},
 	}
 	for _, c := range cases {
-		got := yamlScalar(NewString(c.in))
+		got := yamlScalar(core.NewString(c.in))
 		if c.quoted && !strings.HasPrefix(got, `"`) {
 			t.Errorf("yamlScalar(%q) = %q, want quoted", c.in, got)
 		}
@@ -332,20 +326,18 @@ func TestYamlScalarQuoting(t *testing.T) {
 		}
 	}
 	// Non-string values fall back to String().
-	if got := yamlScalar(NewInteger(5)); got != "5" {
+	if got := yamlScalar(core.NewInteger(5)); got != "5" {
 		t.Errorf("yamlScalar(5) = %q, want 5", got)
 	}
 	// yamlLeaf falls back to a quoted String() for non-scalars.
-	if got := new(valueWalk).yamlLeaf(NewWord("w")); got == "" {
+	if got := new(valueWalk).yamlLeaf(core.NewWord("w")); got == "" {
 		t.Error("yamlLeaf(word) must render something")
 	}
 }
 
-// ---- csv / tsv ----
-
 func TestEncodeTabularTableAndOpts(t *testing.T) {
 	tbl := covTableNameAge()
-	tdVal := ValueOf(&Datum{Parent: TList, Data: tbl.td})
+	tdVal := core.ValueOf(&core.Datum{Parent: core.TList, Data: tbl.td})
 
 	kinds := EmitKinds()
 	csv, err := kinds[3].Encode(tdVal, map[string]any{"separation": ";"})
@@ -364,8 +356,8 @@ func TestEncodeTabularTableAndOpts(t *testing.T) {
 	}
 
 	// A Table with an empty schema renders empty.
-	empty := TableData{Record: RecordTypeInfo{Fields: NewOrderedMap()}}
-	got, err := encodeTabular(ValueOf(&Datum{Parent: TList, Data: empty}), ",", "csv")
+	empty := core.TableData{Record: core.RecordTypeInfo{Fields: core.NewOrderedMap()}}
+	got, err := encodeTabular(core.ValueOf(&core.Datum{Parent: core.TList, Data: empty}), ",", "csv")
 	if err != nil || got != "" {
 		t.Errorf("empty-schema table = (%q,%v), want empty", got, err)
 	}
@@ -374,9 +366,9 @@ func TestEncodeTabularTableAndOpts(t *testing.T) {
 func TestEncodeTabularListShapes(t *testing.T) {
 	// List of records: header from the first row, missing keys empty,
 	// non-map rows skipped, cells quoted per RFC 4180.
-	row1 := covEmitMap("a", NewString("x,y"), "b", NewString(`q"z`))
-	row2 := covEmitMap("a", NewString("plain"))
-	rows := NewList([]Value{row1, row2, NewInteger(7)})
+	row1 := covEmitMap("a", core.NewString("x,y"), "b", core.NewString(`q"z`))
+	row2 := covEmitMap("a", core.NewString("plain"))
+	rows := core.NewList([]core.Value{row1, row2, core.NewInteger(7)})
 	got, err := encodeTabular(rows, ",", "csv")
 	if err != nil {
 		t.Fatal(err)
@@ -387,9 +379,9 @@ func TestEncodeTabularListShapes(t *testing.T) {
 	}
 
 	// List of lists: no header, non-list rows degrade to one cell.
-	lol := NewList([]Value{
-		NewList([]Value{NewInteger(1), NewString("a\nb")}),
-		NewString("solo"),
+	lol := core.NewList([]core.Value{
+		core.NewList([]core.Value{core.NewInteger(1), core.NewString("a\nb")}),
+		core.NewString("solo"),
 	})
 	got, err = encodeTabular(lol, ",", "csv")
 	if err != nil {
@@ -400,60 +392,29 @@ func TestEncodeTabularListShapes(t *testing.T) {
 	}
 
 	// Empty list renders empty.
-	got, err = encodeTabular(NewList([]Value{}), ",", "csv")
+	got, err = encodeTabular(core.NewList([]core.Value{}), ",", "csv")
 	if err != nil || got != "" {
 		t.Errorf("empty list = (%q,%v)", got, err)
 	}
 
 	// Non-list shapes are rejected.
-	_, err = encodeTabular(covEmitMap("a", NewInteger(1)), ",", "csv")
+	_, err = encodeTabular(covEmitMap("a", core.NewInteger(1)), ",", "csv")
 	if err == nil || EmitErrorCode(err) != "emit_unsupported" {
 		t.Errorf("map: expected emit_unsupported, got %v", err)
 	}
 }
 
-func TestEncodeTabularMaterializer(t *testing.T) {
-	r, err := DefaultRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
-	tbl := covTableNameAge()
-	qb := NewQueryBuilder(r, tbl.td)
-	got, err := encodeTabular(wrapQB(qb), ",", "csv")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.HasPrefix(got, "name,age\n") || !strings.Contains(got, "bob") {
-		t.Errorf("materializer csv = %q", got)
-	}
-
-	// A query with no FROM errors through the encode wrapper.
-	_, err = encodeTabular(wrapQB(newSelectBuilder(r, nil)), ",", "csv")
-	if err == nil || !strings.Contains(err.Error(), "encode:") {
-		t.Errorf("no-source query: expected encode error, got %v", err)
-	}
-
-	// A non-query extension payload is not materializable.
-	bad := ValueOf(&Datum{Parent: TList, Data: ExtensionPayload{Body: 42}})
-	_, err = encodeTabular(bad, ",", "csv")
-	if err == nil || EmitErrorCode(err) != "emit_unsupported" {
-		t.Errorf("non-query payload: expected emit_unsupported, got %v", err)
-	}
-}
-
-// ---- toml ----
-
 func TestEncodeTOMLShapes(t *testing.T) {
 	v := covEmitMap(
-		"i", NewInteger(1),
-		"f", NewFloat(1.5),
-		"b", NewBoolean(true),
-		"s", NewString("x"),
-		"arr", NewList([]Value{NewInteger(1), NewInteger(2)}),
-		"k y", NewString("q"),
+		"i", core.NewInteger(1),
+		"f", core.NewFloat(1.5),
+		"b", core.NewBoolean(true),
+		"s", core.NewString("x"),
+		"arr", core.NewList([]core.Value{core.NewInteger(1), core.NewInteger(2)}),
+		"k y", core.NewString("q"),
 		"tbl", covEmitMap(
-			"a", NewInteger(1),
-			"sub", covEmitMap("b2", NewInteger(2)),
+			"a", core.NewInteger(1),
+			"sub", covEmitMap("b2", core.NewInteger(2)),
 		),
 	)
 	got, err := encodeTOML(v, nil)
@@ -472,27 +433,27 @@ func TestEncodeTOMLShapes(t *testing.T) {
 
 func TestEncodeTOMLRejections(t *testing.T) {
 	// Top-level non-map.
-	_, err := encodeTOML(NewList([]Value{NewInteger(1)}), nil)
+	_, err := encodeTOML(core.NewList([]core.Value{core.NewInteger(1)}), nil)
 	if err == nil || EmitErrorCode(err) != "emit_unsupported" {
 		t.Errorf("list top: expected emit_unsupported, got %v", err)
 	}
 	// None has no TOML representation.
-	_, err = encodeTOML(covEmitMap("n", ValueOf(&Datum{Parent: TNone})), nil)
+	_, err = encodeTOML(covEmitMap("n", core.ValueOf(&core.Datum{Parent: core.TNone})), nil)
 	if err == nil {
 		t.Error("None value: expected error, got nil")
 	}
 	// Arrays of tables are unsupported.
-	_, err = encodeTOML(covEmitMap("arr", NewList([]Value{covEmitMap("a", NewInteger(1))})), nil)
+	_, err = encodeTOML(covEmitMap("arr", core.NewList([]core.Value{covEmitMap("a", core.NewInteger(1))})), nil)
 	if err == nil {
 		t.Error("array of tables: expected error, got nil")
 	}
 	// Nested lists inside arrays are also non-scalar.
-	_, err = encodeTOML(covEmitMap("arr", NewList([]Value{NewList([]Value{NewInteger(1)})})), nil)
+	_, err = encodeTOML(covEmitMap("arr", core.NewList([]core.Value{core.NewList([]core.Value{core.NewInteger(1)})})), nil)
 	if err == nil {
 		t.Error("array of arrays: expected error, got nil")
 	}
 	// Errors propagate out of nested tables.
-	_, err = encodeTOML(covEmitMap("t", covEmitMap("bad", ValueOf(&Datum{Parent: TNone}))), nil)
+	_, err = encodeTOML(covEmitMap("t", covEmitMap("bad", core.ValueOf(&core.Datum{Parent: core.TNone}))), nil)
 	if err == nil {
 		t.Error("nested table with None: expected error, got nil")
 	}
@@ -510,14 +471,12 @@ func TestTomlKeyForms(t *testing.T) {
 	}
 }
 
-// ---- ini ----
-
 func TestEncodeINIShapes(t *testing.T) {
 	v := covEmitMap(
-		"x", NewInteger(1),
-		"s", NewString("v"),
-		"sec", covEmitMap("k", NewString("v2"), "n", NewInteger(2)),
-		"sec2", covEmitMap("q", NewBoolean(true)),
+		"x", core.NewInteger(1),
+		"s", core.NewString("v"),
+		"sec", covEmitMap("k", core.NewString("v2"), "n", core.NewInteger(2)),
+		"sec2", covEmitMap("q", core.NewBoolean(true)),
 	)
 	got, err := encodeINI(v, nil)
 	if err != nil {
@@ -530,35 +489,33 @@ func TestEncodeINIShapes(t *testing.T) {
 }
 
 func TestEncodeINIRejections(t *testing.T) {
-	_, err := encodeINI(NewInteger(1), nil)
+	_, err := encodeINI(core.NewInteger(1), nil)
 	if err == nil || EmitErrorCode(err) != "emit_unsupported" {
 		t.Errorf("scalar top: expected emit_unsupported, got %v", err)
 	}
-	_, err = encodeINI(covEmitMap("l", NewList([]Value{NewInteger(1)})), nil)
+	_, err = encodeINI(covEmitMap("l", core.NewList([]core.Value{core.NewInteger(1)})), nil)
 	if err == nil {
 		t.Error("list value: expected error, got nil")
 	}
-	_, err = encodeINI(covEmitMap("sec", covEmitMap("deep", covEmitMap("x", NewInteger(1)))), nil)
+	_, err = encodeINI(covEmitMap("sec", covEmitMap("deep", covEmitMap("x", core.NewInteger(1)))), nil)
 	if err == nil {
 		t.Error("nested section: expected error, got nil")
 	}
 	// iniScalar falls back to String() for non-scalar-leaf shapes.
-	none := ValueOf(&Datum{Parent: TNone})
+	none := core.ValueOf(&core.Datum{Parent: core.TNone})
 	if got := new(valueWalk).iniScalar(none); got != none.String() {
 		t.Errorf("iniScalar(None) = %q, want String() fallback %q", got, none.String())
 	}
 }
 
-// ---- xml ----
-
 func TestEncodeXMLPrettyAndPlain(t *testing.T) {
-	attrs := NewOrderedMap()
-	attrs.Set("id", NewString(`a&b<c>"d`))
-	xml := NewXmlElement("root", attrs, []Value{
-		NewXmlElement("kid", nil, []Value{NewString("hi & <there>")}),
-		NewString("   "),
-		NewString("tail"),
-		NewXmlElement("empty", nil, nil),
+	attrs := core.NewOrderedMap()
+	attrs.Set("id", core.NewString(`a&b<c>"d`))
+	xml := core.NewXmlElement("root", attrs, []core.Value{
+		core.NewXmlElement("kid", nil, []core.Value{core.NewString("hi & <there>")}),
+		core.NewString("   "),
+		core.NewString("tail"),
+		core.NewXmlElement("empty", nil, nil),
 	})
 
 	plain, err := encodeXML(xml, nil)
@@ -589,14 +546,14 @@ func TestEncodeXMLPrettyAndPlain(t *testing.T) {
 	}
 
 	// All-text element stays inline.
-	textOnly := NewXmlElement("p", nil, []Value{NewString("hello")})
+	textOnly := core.NewXmlElement("p", nil, []core.Value{core.NewString("hello")})
 	pretty, err = encodeXML(textOnly, map[string]any{"pretty": true})
 	if err != nil || !strings.Contains(pretty, "<p>hello</p>") {
 		t.Errorf("all-text pretty = (%q,%v)", pretty, err)
 	}
 
 	// A non-Xml top is rejected.
-	_, err = encodeXML(NewInteger(1), nil)
+	_, err = encodeXML(core.NewInteger(1), nil)
 	if err == nil || EmitErrorCode(err) != "emit_unsupported" {
 		t.Errorf("non-xml: expected emit_unsupported, got %v", err)
 	}
@@ -605,15 +562,13 @@ func TestEncodeXMLPrettyAndPlain(t *testing.T) {
 func TestXmlPrettyNonXmlFallback(t *testing.T) {
 	// A non-Xml node renders as its escaped String() form on its own line.
 	var sb strings.Builder
-	v := NewString("x<y")
+	v := core.NewString("x<y")
 	new(valueWalk).xmlPretty(&sb, v, 2, 0)
 	want := xmlText(v.String()) + "\n"
 	if sb.String() != want {
 		t.Errorf("fallback = %q, want %q", sb.String(), want)
 	}
 }
-
-// ---- error plumbing ----
 
 func TestEmitErrorCodePaths(t *testing.T) {
 	err := emitUnsupported("toml", "detail")
@@ -628,12 +583,10 @@ func TestEmitErrorCodePaths(t *testing.T) {
 	}
 }
 
-// ---- residual edge branches ----
-
 func TestEmitEdgeBranches(t *testing.T) {
 	// A Table-typed value (non-TableData payload) is list-like and its
 	// natural kind is csv.
-	tv := NewValueRaw(TTable, StrPayload{S: "x"})
+	tv := core.NewValueRaw(core.TTable, core.StrPayload{S: "x"})
 	if kind, _ := classifyNode(tv); kind != emitList {
 		t.Errorf("Table value classify = %v, want emitList", kind)
 	}
@@ -642,27 +595,101 @@ func TestEmitEdgeBranches(t *testing.T) {
 	}
 
 	// A non-concrete list carrier still classifies as a list.
-	if kind, entries := classifyNode(NewCarrier(TList)); kind != emitList || len(entries) != 0 {
+	if kind, entries := classifyNode(core.NewCarrier(core.TList)); kind != emitList || len(entries) != 0 {
 		t.Errorf("list carrier classify = (%v,%d), want (emitList,0)", kind, len(entries))
 	}
 
 	// A Word leaf falls through to the quoted-String() arm of json.
-	got, err := encodeJSON(NewWord("w"), nil)
+	got, err := encodeJSON(core.NewWord("w"), nil)
 	if err != nil || !strings.HasPrefix(got, `"`) {
 		t.Errorf("json word leaf = (%q,%v), want quoted string", got, err)
 	}
 
 	// None inside a TOML array is a scalar with no TOML form.
-	if _, err := encodeTOML(covEmitMap("arr", NewList([]Value{ValueOf(&Datum{Parent: TNone})})), nil); err == nil {
+	if _, err := encodeTOML(covEmitMap("arr", core.NewList([]core.Value{core.ValueOf(&core.Datum{Parent: core.TNone})})), nil); err == nil {
 		t.Error("None in toml array: expected error, got nil")
 	}
 
 	// A non-string text child of an all-text XML element renders via
 	// its String() form.
 	pretty, err := encodeXML(
-		NewXmlElement("p", nil, []Value{NewInteger(5)}),
+		core.NewXmlElement("p", nil, []core.Value{core.NewInteger(5)}),
 		map[string]any{"pretty": true})
 	if err != nil || !strings.Contains(pretty, "<p>5</p>") {
 		t.Errorf("non-string text child = (%q,%v)", pretty, err)
+	}
+}
+
+// covTable bundles a TableData fixture.
+type covTable struct{ td core.TableData }
+
+// covTableNameAge is a small people table: (name String, age Integer).
+func covTableNameAge() covTable {
+	fields := core.NewOrderedMap()
+	fields.Set("name", core.NewTypeLiteral(core.TString))
+	fields.Set("age", core.NewTypeLiteral(core.TInteger))
+	rows := []core.Value{
+		covEmitMap("name", core.NewString("alice"), "age", core.NewInteger(30)),
+		covEmitMap("name", core.NewString("bob"), "age", core.NewInteger(20)),
+		covEmitMap("name", core.NewString("carol"), "age", core.NewInteger(25)),
+		covEmitMap("name", core.NewString("dave"), "age", core.NewInteger(20)),
+	}
+	return covTable{td: core.TableData{Record: core.RecordTypeInfo{Fields: fields}, Rows: rows}}
+}
+
+// TestEncodeJSONNamesItsWord: EncodeJSON writes what the json emit kind
+// writes, and its refusal of a value nested past the bound names the word
+// it was given.
+func TestEncodeJSONNamesItsWord(t *testing.T) {
+	v := covEmitMap("a", core.NewInteger(1))
+	pretty := map[string]any{"pretty": true}
+	got, err := EncodeJSON(v, pretty, "write")
+	want, _ := encodeJSON(v, pretty)
+	if err != nil || got != want {
+		t.Errorf("EncodeJSON = %q, %v; want %q", got, err, want)
+	}
+	_, err = EncodeJSON(depthList(core.MaxValueDepth+1), nil, "write")
+	var be *core.BoruError
+	if !core.IsValueTooDeep(err) || !errors.As(err, &be) || be.Src != "write" {
+		t.Errorf("EncodeJSON past the bound: %v; want the refusal naming write", err)
+	}
+}
+
+// covFakeMat is a lazy table: it materializes to td, or fails with err.
+type covFakeMat struct {
+	td  core.TableData
+	err error
+}
+
+func (m covFakeMat) Materialize() (core.TableData, error) { return m.td, m.err }
+func (m covFakeMat) SourceRecord() core.RecordTypeInfo    { return m.td.Record }
+
+// TestEncodeTabularMaterializer: a lazy table (core.Materializer) is
+// materialized and written, whether a MaterializerPayload holds it or, the
+// older form, an ExtensionPayload's body does; its failure is the
+// encoder's, and a payload that holds no lazy table is unsupported.
+func TestEncodeTabularMaterializer(t *testing.T) {
+	td := covTableNameAge().td
+	lazy := func(p core.Payload) core.Value { return core.NewValueRaw(core.TList, p) }
+	for name, v := range map[string]core.Value{
+		"a materializer payload": lazy(core.MaterializerPayload{M: covFakeMat{td: td}}),
+		"an extension body":      lazy(core.ExtensionPayload{Body: covFakeMat{td: td}}),
+	} {
+		got, err := encodeTabular(v, ",", "csv")
+		if err != nil || !strings.HasPrefix(got, "name,age\n") || !strings.Contains(got, "bob,20") {
+			t.Errorf("%s: csv = %q, %v", name, got, err)
+		}
+	}
+	failing := lazy(core.MaterializerPayload{M: covFakeMat{err: errors.New("no source")}})
+	if _, err := encodeTabular(failing, ",", "csv"); err == nil || err.Error() != "encode: no source" {
+		t.Errorf("a failing lazy table: %v; want the encode error", err)
+	}
+	for name, v := range map[string]core.Value{
+		"no materializer":        lazy(core.MaterializerPayload{}),
+		"an extension non-table": lazy(core.ExtensionPayload{Body: 42}),
+	} {
+		if _, err := encodeTabular(v, ",", "csv"); EmitErrorCode(err) != "emit_unsupported" {
+			t.Errorf("%s: %v; want emit_unsupported", name, err)
+		}
 	}
 }

@@ -3,12 +3,23 @@ package native
 import (
 	"strings"
 	"testing"
+
+	format "github.com/boru-lang/boru/pure/format/go"
 )
 
 // Coverage tests for query.go: the QueryBuilder SQL assembly, its
 // materialization paths (source / join / set-op loading into SQLite),
 // the lazy-value wrapping, and the clause builders. Malformed clauses
 // are pinned as rejections alongside every accepted form.
+
+// covEmitMap builds a concrete map value preserving insertion order.
+func covEmitMap(pairs ...any) Value {
+	om := NewOrderedMap()
+	for i := 0; i+1 < len(pairs); i += 2 {
+		om.Set(pairs[i].(string), pairs[i+1].(Value))
+	}
+	return NewMap(om)
+}
 
 // covTable bundles a TableData fixture.
 type covTable struct{ td TableData }
@@ -1129,5 +1140,41 @@ func TestMaterializeWithColumnsNilCols(t *testing.T) {
 	if len(out.Rows) != 4 || out.Record.Fields.Len() != 2 {
 		t.Errorf("nil-cols materialize = %d rows / %d cols, want 4/2",
 			len(out.Rows), out.Record.Fields.Len())
+	}
+}
+
+// emitCSV encodes v with the format module's csv emit kind, the encoder
+// emit runs for a query builder held in a value.
+func emitCSV(t *testing.T, v Value) (string, error) {
+	t.Helper()
+	for _, k := range format.EmitKinds() {
+		if k.Name == "csv" {
+			return k.Encode(v, nil)
+		}
+	}
+	t.Fatal("the format module has no csv emit kind")
+	return "", nil
+}
+
+// TestEncodeTabularMaterializer: a query builder is a lazy table the csv
+// encoder materializes; a query with no source fails inside the encoder.
+func TestEncodeTabularMaterializer(t *testing.T) {
+	r, err := DefaultRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tbl := covTableNameAge()
+	got, err := emitCSV(t, wrapQB(NewQueryBuilder(r, tbl.td)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(got, "name,age\n") || !strings.Contains(got, "bob") {
+		t.Errorf("materializer csv = %q", got)
+	}
+
+	// A query with no FROM errors through the encode wrapper.
+	_, err = emitCSV(t, wrapQB(newSelectBuilder(r, nil)))
+	if err == nil || !strings.Contains(err.Error(), "encode:") {
+		t.Errorf("no-source query: expected encode error, got %v", err)
 	}
 }

@@ -9,8 +9,9 @@ package native
 // refuses the next level: the strict forms with the `evaluation_limit`
 // error, the lenient ones with one marker for the whole value, counted. The
 // conversions a host's words share are pure's, and are tested there
-// (pure/go/godata_test.go); these are this package's walks, which take them
-// as steps.
+// (pure/go/godata_test.go), and the format module's walks are tested in
+// that module (pure/format/go/depth_test.go); these are this package's
+// walks, which take them as steps.
 
 import (
 	"strings"
@@ -38,15 +39,6 @@ func depthMapOf(v Value) Value {
 // depthJSONText is the JSON text of 1 inside levels arrays.
 func depthJSONText(levels int) string {
 	return strings.Repeat("[", levels) + "1" + strings.Repeat("]", levels)
-}
-
-// depthXMLElement is an empty element inside levels elements.
-func depthXMLElement(levels int) Value {
-	v := NewXmlElement("e", NewOrderedMap(), nil)
-	for i := 0; i < levels; i++ {
-		v = NewXmlElement("e", NewOrderedMap(), []Value{v})
-	}
-	return v
 }
 
 // refusedOnce runs f and reports whether the process counted exactly one
@@ -89,8 +81,8 @@ func TestValueToGoDepth(t *testing.T) {
 	}
 }
 
-// Decoded data to a value: voxgig struct's data back to a value, and each
-// tabnas kind's Convert, answer at the bound and refuse one level past it.
+// Decoded data to a value: voxgig struct's data back to a value answers at
+// the bound and refuses one level past it.
 func TestGoToValueDepth(t *testing.T) {
 	at, past := depthAny(core.MaxValueDepth), depthAny(core.MaxValueDepth+1)
 
@@ -100,52 +92,13 @@ func TestGoToValueDepth(t *testing.T) {
 	if _, err := anyToValue(past); !core.IsValueTooDeep(err) {
 		t.Errorf("anyToValue one past the bound: %v; want the refusal", err)
 	}
-
-	// Each tabnas kind's Convert refuses for its kind.
-	for _, name := range []string{"json", "xml"} {
-		convert := tabnasConverter(name)
-		if _, err := convert(at); err != nil {
-			t.Errorf("%s Convert at the bound: %v", name, err)
-		}
-		if _, err := convert(past); !core.IsValueTooDeep(err) {
-			t.Errorf("%s Convert one past the bound: %v; want the refusal", name, err)
-		}
-	}
 }
 
-// The XML decoder's element tree: a child element is a level below its
-// parent.
-func TestXMLDecodeDepth(t *testing.T) {
-	element := func(levels int) any {
-		var v any = map[string]any{"name": "e"}
-		for i := 0; i < levels; i++ {
-			v = map[string]any{"name": "e", "children": []any{"text", v}}
-		}
-		return v
-	}
-	if v, err := tabnasXmlToValue(element(core.MaxValueDepth)); err != nil || !v.Parent().ConformsTo(TXml) {
-		t.Errorf("an element tree at the bound = %v; want the element", err)
-	}
-	var err error
-	if !refusedOnce(func() { _, err = tabnasXmlToValue(element(core.MaxValueDepth + 1)) }) || !core.IsValueTooDeep(err) {
-		t.Errorf("an element tree one past the bound: %v; want the refusal, counted once", err)
-	}
-	if _, err := tabnasConverter("xml")(element(core.MaxValueDepth + 1)); !core.IsValueTooDeep(err) {
-		t.Errorf("the xml kind's Convert one past the bound: %v; want the refusal", err)
-	}
-}
-
-// Options to the decoders: the kind's answer depends on them, so options
+// Options to read's decoder: the kind's answer depends on them, so options
 // nested past the bound are refused, not dropped.
 func TestDecoderOptionsDepth(t *testing.T) {
 	at := depthMapOf(depthList(core.MaxValueDepth - 1))
 	past := depthMapOf(depthList(core.MaxValueDepth))
-	if m, err := OptsToMap(at, "parse"); err != nil || len(m) != 1 {
-		t.Errorf("OptsToMap at the bound = %v, %v", m, err)
-	}
-	if _, err := OptsToMap(past, "parse"); !core.IsValueTooDeep(err) {
-		t.Errorf("OptsToMap one past the bound: %v; want the refusal", err)
-	}
 	if m, err := fileParserOpts(at); err != nil || len(m) != 1 {
 		t.Errorf("read's parser options at the bound = %v, %v", m, err)
 	}
@@ -157,23 +110,4 @@ func TestDecoderOptionsDepth(t *testing.T) {
 	if m, err := fileParserOpts(NewTypeLiteral(TMap)); m != nil || err != nil {
 		t.Errorf("read's parser options from the Map type = %v, %v; want none", m, err)
 	}
-}
-
-// The tabnas formats behind read: a document nested past the bound is
-// refused by the kind's Convert, and DecodeOpts hands the refusal up.
-func TestTabnasFormatDepth(t *testing.T) {
-	for _, k := range TabnasKinds() {
-		if k.Name != "json" {
-			continue
-		}
-		f := &TabnasFormat{Kind: k}
-		if _, err := f.DecodeOpts(depthJSONText(core.MaxValueDepth), nil); err != nil {
-			t.Errorf("json at the bound: %v", err)
-		}
-		if _, err := f.DecodeOpts(depthJSONText(core.MaxValueDepth+1), nil); !core.IsValueTooDeep(err) {
-			t.Errorf("json one past the bound: %v; want the refusal", err)
-		}
-		return
-	}
-	t.Fatal("no json kind")
 }

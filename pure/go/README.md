@@ -25,7 +25,8 @@ package
 [formatter](https://pkg.go.dev/github.com/boru-lang/boru/pure/go/formatter)
 is the source formatter behind `boru fmt` and `boru:fmt`. It also holds
 the conversions between a value and Go data that the format readers and
-writers, the struct words and a host's own words share.
+writers ([format](https://pkg.go.dev/github.com/boru-lang/boru/pure/format/go)),
+the struct words and a host's own words share.
 
 ```
 go get github.com/boru-lang/boru/pure/go

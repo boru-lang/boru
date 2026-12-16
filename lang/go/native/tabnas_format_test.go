@@ -6,112 +6,8 @@ import (
 	"testing"
 
 	"github.com/boru-lang/boru/lang/go/capabilities"
+	format "github.com/boru-lang/boru/pure/format/go"
 )
-
-// TestTabnasKindsOrder pins the tabnas decoder family order. boru:parselang's
-// ParseLang.kinds is derived from this slice and pinned by
-// lang/spec/module-parselang.tsv §3, so a reorder is a breaking change.
-func TestTabnasKindsOrder(t *testing.T) {
-	want := []string{"ini", "json", "jsonic", "json5", "jsonc", "csv",
-		"toml", "yaml", "xml", "zon", "markdown", "feed"}
-	kinds := TabnasKinds()
-	if len(kinds) != len(want) {
-		t.Fatalf("TabnasKinds count = %d, want %d", len(kinds), len(want))
-	}
-	for i, w := range want {
-		if kinds[i].Name != w {
-			t.Errorf("TabnasKinds[%d] = %q, want %q", i, kinds[i].Name, w)
-		}
-		if kinds[i].Returns == nil {
-			t.Errorf("TabnasKinds[%d] (%s) has nil Returns", i, w)
-		}
-		if kinds[i].Parse == nil || kinds[i].Convert == nil {
-			t.Errorf("TabnasKinds[%d] (%s) has nil Parse/Convert", i, w)
-		}
-	}
-}
-
-// TestDefaultFormatsTabnasFamily asserts the parser family is folded into the
-// read registry WITHOUT overriding read's own encodable decoders.
-func TestDefaultFormatsTabnasFamily(t *testing.T) {
-	m := DefaultFormats()
-	// Parser-backed additions read otherwise lacked.
-	for _, name := range []string{"ini", "json5", "jsonc", "toml", "yaml", "xml", "zon", "markdown", "feed"} {
-		f, ok := m[name]
-		if !ok {
-			t.Errorf("DefaultFormats missing %q", name)
-			continue
-		}
-		if _, isTab := f.(*TabnasFormat); !isTab {
-			t.Errorf("%q = %T, want *TabnasFormat", name, f)
-		}
-	}
-	// read keeps its own csv/json/jsonic — they must NOT be replaced.
-	if _, ok := m["csv"].(*CSVFormat); !ok {
-		t.Errorf("csv = %T, want *CSVFormat (read's table decoder must win)", m["csv"])
-	}
-	if _, ok := m["json"].(*JSONFormat); !ok {
-		t.Errorf("json = %T, want *JSONFormat", m["json"])
-	}
-	if _, ok := m["jsonic"].(*JsonicFormat); !ok {
-		t.Errorf("jsonic = %T, want *JsonicFormat", m["jsonic"])
-	}
-}
-
-// TestTabnasFormatReadOnly: a parser-backed format decodes but its Encode
-// raises the read-only sentinel.
-func TestTabnasFormatReadOnly(t *testing.T) {
-	var ini *TabnasFormat
-	for _, k := range TabnasKinds() {
-		if k.Name == "ini" {
-			ini = &TabnasFormat{Kind: k}
-		}
-	}
-	if ini == nil {
-		t.Fatal("no ini kind")
-	}
-	vals, err := ini.Decode("a = 1")
-	if err != nil {
-		t.Fatalf("Decode: %v", err)
-	}
-	if len(vals) != 1 || !vals[0].Parent().Equal(TMap) {
-		t.Fatalf("Decode = %v, want one Map", vals)
-	}
-	_, err = ini.Encode(NewString("x"))
-	if !IsReadOnlyFormatErr(err) {
-		t.Errorf("Encode err = %v, want read-only sentinel", err)
-	}
-}
-
-// TestTabnasFormatDecodeOpts: the opts-aware path forwards options to the
-// decoder (csv field separation), and Decode == DecodeOpts(nil).
-func TestTabnasFormatDecodeOpts(t *testing.T) {
-	var csv *TabnasFormat
-	for _, k := range TabnasKinds() {
-		if k.Name == "csv" {
-			csv = &TabnasFormat{Kind: k}
-		}
-	}
-	if csv == nil {
-		t.Fatal("no csv kind")
-	}
-	vals, err := csv.DecodeOpts("a;b\n1;2", map[string]any{"field": map[string]any{"separation": ";"}})
-	if err != nil {
-		t.Fatalf("DecodeOpts: %v", err)
-	}
-	// csv → a List of rows; with ';' separation, row 0 has two fields.
-	if len(vals) != 1 || !vals[0].Parent().ConformsTo(TList) {
-		t.Fatalf("DecodeOpts csv = %v, want a List", vals)
-	}
-	rows, err := AsMutableList(vals[0])
-	if err != nil || len(rows) == 0 {
-		t.Fatalf("csv rows = %v (err %v)", rows, err)
-	}
-	r0, err := AsMutableList(rows[0])
-	if err != nil || len(r0) != 2 {
-		t.Fatalf("row 0 = %v (err %v), want 2 fields from ';' separation", r0, err)
-	}
-}
 
 // readMem runs `read path [opts]` against an in-memory FS seeded with one file.
 func readMem(t *testing.T, path string, content string, opts ...Value) []Value {
@@ -299,7 +195,7 @@ func TestRegisterFormatBothRegistries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &TextFormat{}
+	f := &format.TextFormat{}
 	if err := RegisterFormat(r, "myfmt", f, ".mine", "MY2"); err != nil {
 		t.Fatalf("RegisterFormat: %v", err)
 	}
@@ -311,29 +207,5 @@ func TestRegisterFormatBothRegistries(t *testing.T) {
 	}
 	if got := formatFromExt(r, "x.my2"); got != "myfmt" {
 		t.Errorf("ext .MY2 (lowercased) = %q, want myfmt", got)
-	}
-}
-
-// TestTabnasFormatNoPanic feeds type literals / nil opts through the decode
-// and encode paths and asserts no panic occurs (Panic-Prevention discipline).
-func TestTabnasFormatNoPanic(t *testing.T) {
-	defer func() {
-		if rec := recover(); rec != nil {
-			t.Fatalf("panic: %v", rec)
-		}
-	}()
-	for _, k := range TabnasKinds() {
-		f := &TabnasFormat{Kind: k}
-		_, _ = f.Decode("")                   // empty source
-		_, _ = f.DecodeOpts("", nil)          // nil opts
-		_, _ = f.Encode(NewTypeLiteral(TMap)) // type literal to read-only encode
-		_, _ = f.Encode(NewTypeLiteral(TList))
-	}
-	// OptsToMap must tolerate type-literal / non-map values.
-	if m, _ := OptsToMap(NewTypeLiteral(TMap), "parse"); m != nil {
-		t.Error("OptsToMap(type literal) should be nil")
-	}
-	if m, _ := OptsToMap(NewInteger(0), "parse"); m != nil {
-		t.Error("OptsToMap(non-map) should be nil")
 	}
 }

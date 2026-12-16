@@ -20,6 +20,10 @@
 #                    (arithmetic, Boolean, comparison, bytes, errors,
 #                    sort, unify, function values, make and unpack so
 #                    far; depends on the kernel only)
+#   pure/format/go — the formats a value is read from and written as
+#                    (json, csv, yaml, xml and the other tabnas kinds,
+#                    and the emitter); pure, over the kernel, pure/go
+#                    and the tabnas readers
 #   lang/go        — the language layer (native_* words, modules, the Boru API)
 #   cmd/go         — the boru CLI command
 #   calc/go        — small calculator built directly on core (learning example)
@@ -34,12 +38,12 @@
 
 # Order matters for `make test`: core must build before basic, basic
 # before lang, etc.
-MODULES := core/go check/go parser/go basic/go pure/go lang/go cmd/go calc/go wpg test/go test/specfix test/solardemo
+MODULES := core/go check/go parser/go basic/go pure/go pure/format/go lang/go cmd/go calc/go wpg test/go test/specfix test/solardemo
 
 # The modules a release tags, each after the ones it requires. Their tests
 # must pass where a consumer has the module — from a module cache, with
 # nothing of the repository around it (`make test-modcache`).
-PUBLISHED_MODULES := core/go parser/go check/go basic/go pure/go lang/go cmd/go
+PUBLISHED_MODULES := core/go parser/go check/go basic/go pure/go pure/format/go lang/go cmd/go
 
 all: test
 
@@ -210,7 +214,7 @@ commit-gate:
 # let the ForkConcurrent cf.Reg race reach CI). test/go/langspec is left out:
 # its corpus walks are single-threaded per row (race adds no value) and time
 # out under the detector.
-RACE_MODULES := core/go check/go parser/go basic/go pure/go lang/go
+RACE_MODULES := core/go check/go parser/go basic/go pure/go pure/format/go lang/go
 test-race:
 	@set -e; for m in $(RACE_MODULES); do \
 	  echo "==> test-race $$m"; \
@@ -224,7 +228,7 @@ test-race:
 # bits is where it would not: a count, an index or a size past 2^31. The
 # two architectures vet side by side, then the tests run. lang/go joins
 # once its dependencies build for 32 bits (voxgig/struct's clamp does not).
-KERNEL_32_MODULES := core/go parser/go check/go basic/go pure/go calc/go
+KERNEL_32_MODULES := core/go parser/go check/go basic/go pure/go pure/format/go calc/go
 test-32bit:
 	@set -e; for m in $(KERNEL_32_MODULES); do \
 	  echo "==> test-32bit $$m"; \
@@ -617,15 +621,16 @@ clean:
 #
 # The coordinated release is `make release` (scripts/release.sh, RELEASING.md):
 # it runs the full test suite, auto-bumps the PATCH of core/go, parser/go,
-# check/go, basic/go, pure/go, lang/go and cmd/go, strips the local sibling `replace`
+# check/go, basic/go, pure/go, pure/format/go, lang/go and cmd/go, strips the local sibling `replace`
 # directives, pins real versions, and tags/pushes each in dependency order
 # so `go install …@latest` works. `DRY_RUN=1 make release` previews it.
 #
 # Per-module publish (independent versions, via each module's own
-# Makefile; the kernel pieces core/go, parser/go and check/go, and pure/go,
-# are tagged by the release script and have no per-module form):
+# Makefile; the kernel pieces core/go, parser/go and check/go, and pure/go
+# and pure/format/go, are tagged by the release script and have no
+# per-module form):
 #   make publish-basic V=0.2.0 CORE=0.1.0 PARSER=0.1.0
-#   make publish-lang  V=0.2.0 CORE=0.1.0 CHECK=0.1.0 PARSER=0.1.0 BASIC=0.2.0 PURE=0.1.0
+#   make publish-lang  V=0.2.0 CORE=0.1.0 CHECK=0.1.0 PARSER=0.1.0 BASIC=0.2.0 PURE=0.1.0 FORMAT=0.1.0
 #   make publish-cmd   V=0.2.0 LANG=0.2.0 PARSER=0.1.0
 #
 # After publishing, consumers install with:
@@ -633,6 +638,7 @@ clean:
 #   go get     github.com/boru-lang/boru/lang/go@v0.2.0  # lang library
 #   go get     github.com/boru-lang/boru/basic/go@v0.2.0 # basic layer
 #   go get     github.com/boru-lang/boru/pure/go@v0.2.0  # pure words
+#   go get     github.com/boru-lang/boru/pure/format/go@v0.2.0  # formats
 #   go get     github.com/boru-lang/boru/core/go@v0.2.0  # interpreter kernel
 
 publish:
@@ -645,14 +651,14 @@ publish-basic:
 	$(MAKE) -C basic/go publish V=$(V) CORE=$(CORE) PARSER=$(PARSER)
 
 publish-lang:
-	$(MAKE) -C lang/go publish V=$(V) CORE=$(CORE) CHECK=$(CHECK) PARSER=$(PARSER) BASIC=$(BASIC) PURE=$(PURE)
+	$(MAKE) -C lang/go publish V=$(V) CORE=$(CORE) CHECK=$(CHECK) PARSER=$(PARSER) BASIC=$(BASIC) PURE=$(PURE) FORMAT=$(FORMAT)
 
 publish-cmd:
 	$(MAKE) -C cmd/go publish V=$(V) LANG=$(LANG) PARSER=$(PARSER)
 
 # Show recent tags for every published module (newest first).
 tags:
-	@for m in core/go parser/go check/go basic/go pure/go lang/go cmd/go; do \
+	@for m in core/go parser/go check/go basic/go pure/go pure/format/go lang/go cmd/go; do \
 	  echo "==> $$m"; git tag -l "$$m/v*" --sort=-version:refname | head; \
 	done
 
