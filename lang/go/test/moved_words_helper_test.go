@@ -3,6 +3,8 @@ package test
 import (
 	lang "github.com/boru-lang/boru/lang/go"
 	"github.com/boru-lang/boru/lang/go/native"
+	pure "github.com/boru-lang/boru/pure/go"
+	puremods "github.com/boru-lang/boru/pure/go/modules"
 )
 
 // seedBoru installs the words that moved out of core into loadable modules
@@ -14,10 +16,10 @@ func seedBoru(a *lang.Boru) {
 		native.IOModuleNativeFuncs(native.IOModuleTypes{StreamKind: native.NewStreamKind(), FileType: native.NewFileType(), Watcher: native.NewWatcherType(), File: native.NewFileHandleType(), Lock: native.NewLockType(), Mmap: native.NewMmapType()}),
 		native.StructModuleNatives,
 		native.NetModuleNatives(native.MintFetchTypes(a.NativeRegistry())),
-		native.BitwiseModuleNatives,
-		native.TPartialModuleNatives,
+		puremods.BitwiseModuleNatives(),
+		pure.TPartialNatives(),
 		native.TimeAsyncModuleNatives(native.MintTemporalModuleTypes(a.NativeRegistry())),
-		native.LogicModuleNatives,
+		puremods.LogicModuleNatives(),
 		native.StringModuleNatives,
 	}
 	for _, slice := range moved {

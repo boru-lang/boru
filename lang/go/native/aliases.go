@@ -145,7 +145,6 @@ var (
 	TModuleInst = core.TModule
 	// TInstant moved to lang/go/engine/native_temporal.go (Step 8).
 	TInteger      = core.TInteger
-	TBigInteger   = core.TBigInteger
 	TBigDecimal   = core.TBigDecimal
 	TInterpString = core.TInterpString
 	// TInterval moved to lang/go/engine/native_misc.go (Step 8).
@@ -303,8 +302,6 @@ var (
 	AsInteger                 = core.AsInteger
 	AsNumber                  = core.AsNumber
 	AsFloatApprox             = core.AsFloatApprox
-	AsBigInteger              = core.AsBigInteger
-	AsBigDecimal              = core.AsBigDecimal
 	AsPathon                  = core.AsPathon
 	AsString                  = core.AsString
 	BaseValueForConstraint    = core.BaseValueForConstraint
@@ -473,8 +470,6 @@ var (
 	NewKeyVal         = core.NewKeyVal
 	NewModuleInstance = core.NewModuleInstance
 	AsModuleDesc      = core.AsModuleDesc
-	NewBigInteger     = core.NewBigInteger
-	NewBigDecimal     = core.NewBigDecimal
 	FormatBigInteger  = core.FormatBigInteger
 	FormatBigDecimal  = core.FormatBigDecimal
 	NewInterpString   = core.NewInterpString
@@ -524,8 +519,6 @@ var (
 	OpenUnifyMap           = core.OpenUnifyMap
 	RankSignatures         = core.RankSignatures
 	UnaryNumOpNative       = core.UnaryNumOpNative
-	BinaryNumOpNative      = core.BinaryNumOpNative
-	BinaryIntOpNative      = core.BinaryIntOpNative
 	RequireConcreteList    = core.RequireConcreteList
 	RequireConcreteMap     = core.RequireConcreteMap
 	ResolveTypeLiteralDef  = core.ResolveTypeLiteralDef
@@ -637,9 +630,6 @@ func NewCarrierTypedList(elem *core.Type) core.Value         { return core.NewCa
 func NewDynamicCarrier(t *core.Type) core.Value              { return core.NewDynamicCarrier(t) }
 func NewClassInstance(t *core.Type, info core.ClassInstanceInfo) core.Value {
 	return core.NewClassInstance(t, info)
-}
-func NewClassType(t *core.Type, info core.ClassTypeInfo) core.Value {
-	return core.NewClassType(t, info)
 }
 func NewResourceInstance(t *core.Type, info core.ResourceInstanceInfo) core.Value {
 	return core.NewResourceInstance(t, info)

@@ -146,8 +146,9 @@ import "boru:fmt"
 
 ## 11. Implementation sketch
 
-Wiring checklist — no Go code. Reference: `lang/go/modules/math.go`
-(`BuildMathModule`, the pure-module canonical builder).
+Wiring checklist — no Go code. Reference: `pure/go/modules/math.go`
+(`buildMath`, the pure-module canonical builder; `MathUtil` in
+`modules.go` makes the module).
 
 - `lang/go/modules/fmt.go` — `BuildFmtModule(parent *native.Registry)
   (native.ModuleDesc, error)`: isolated `native.DefaultRegistry()`

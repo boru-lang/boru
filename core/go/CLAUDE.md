@@ -604,7 +604,7 @@ matching, plugin types) supply a custom Behavior:
 - `basic/go/content/types_handles.go` — Patrun/Pid/Service Behavior shells
   (the matcher/service state stays in lang and implements the
   delegation interfaces there).
-- `lang/go/modules/matrix.go` — Tensor/Matrix/Vector Behavior.
+- `pure/go/modules/matrix.go` — Tensor/Matrix/Vector Behavior.
 
 The dispatch in `Value.String` walks the Parent chain so
 descendants of a type with a custom Behavior inherit it — e.g.
@@ -747,7 +747,7 @@ Documented per-module ranges (see
    100-999    reserved for future kernel-internal builtins
    1000-1999  Scalar band — Scalar/Time family (1000-1003, basic/go),
               Scalar/Bytes (1009, pure/go)
-   2000-2999  boru:matrix (module-owned; delivered by BuildMatrixModule)
+   2000-2999  Tensor family (retired to boru:matrix-util module mints)
    3000-3999  Fetch family (retired to boru:net module mints)
    4000-4999  Timeout, Interval (retired to boru:time-util module mints)
    5000-9999  kernel/language band: Module 5000 + KeyVal 5002 (core

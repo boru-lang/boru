@@ -2,6 +2,7 @@ package modules
 
 import (
 	"github.com/boru-lang/boru/lang/go/native"
+	pure "github.com/boru-lang/boru/pure/go"
 )
 
 // BuildNetModule creates the "boru:net" native module. It registers the
@@ -42,7 +43,7 @@ func BuildNetModule(parent *native.Registry) (native.ModuleDesc, error) {
 		subReg.RegisterNativeFunc(n)
 	}
 
-	exports := delegatingExports(netNatives, subReg)
+	exports := pure.WrapNatives(netNatives, subReg)
 	// The module-owned Fetch types, exported as type literals —
 	// `resp is Net.Response` — mirroring IO.StreamKind.
 	exports.Set("Fetch", native.NewTypeLiteral(ft.Fetch))
@@ -64,5 +65,5 @@ func BuildNetModule(parent *native.Registry) (native.ModuleDesc, error) {
 	exports.Set("json-lines", makeJSONLinesCodec())
 	exports.Set("http", makeHTTPCodec())
 
-	return moduleDesc(parent, "Net", subReg, exports), nil
+	return pure.NativeDesc(parent, "Net", subReg, exports), nil
 }

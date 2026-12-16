@@ -566,7 +566,7 @@ containers belong under `Node`.
 **A host kind is import-gated.** A type *identity* is global —
 `Matrix` registers into `eng.Builtin` at package init, so the literal
 always parses. A *kind* is per-`Registry`: `r.Ideals` is populated
-when the module is imported (`BuildMatrixModule` calls
+when the module is imported (`buildMatrix` calls
 `registerTensorIdeals`). There is no global Ideal table. Before
 `import "boru:matrix"`, `Matrix` names a type but `refine Matrix` /
 `make Matrix` raise "the Matrix type-kind is not available" — the

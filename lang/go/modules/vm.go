@@ -6,6 +6,7 @@ import (
 	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/lang/go/native"
 	"github.com/boru-lang/boru/lang/go/policy"
+	pure "github.com/boru-lang/boru/pure/go"
 )
 
 // resolveFn is the module resolver used by sub-engines. It's
@@ -58,18 +59,18 @@ func BuildVMModule(parent *native.Registry) (native.ModuleDesc, error) {
 	// own signature, and we want the dotted form to dispatch against
 	// any-typed args (the native validates types itself). It is the one
 	// stack-only wrapper (BarrierPos 0).
-	runWithSig := typeSig([]*native.Type{native.TAny, native.TAny}, native.TAny)
-	runWithSig.stackOnly = true
+	runWithSig := pure.TypeSig([]*native.Type{native.TAny, native.TAny}, native.TAny)
+	runWithSig.StackOnly = true
 
 	exports := native.NewOrderedMap()
-	exports.Set("run", makeTypedFnDef("vm-run", subReg, native.TAny, native.TString))
-	exports.Set("run-with", makeWrapFnDef("vm-run-with", subReg, runWithSig))
-	exports.Set("run-sandbox", makeTypedFnDef("vm-run-sandbox", subReg, native.TAny, native.TString))
-	exports.Set("run-compute", makeTypedFnDef("vm-run-compute", subReg, native.TAny, native.TString))
-	exports.Set("parse", makeTypedFnDef("vm-parse", subReg, native.TAny, native.TString))
-	exports.Set("check", makeTypedFnDef("vm-check", subReg, native.TAny, native.TString))
+	exports.Set("run", pure.WrapTyped("vm-run", subReg, native.TAny, native.TString))
+	exports.Set("run-with", pure.Wrap("vm-run-with", subReg, runWithSig))
+	exports.Set("run-sandbox", pure.WrapTyped("vm-run-sandbox", subReg, native.TAny, native.TString))
+	exports.Set("run-compute", pure.WrapTyped("vm-run-compute", subReg, native.TAny, native.TString))
+	exports.Set("parse", pure.WrapTyped("vm-parse", subReg, native.TAny, native.TString))
+	exports.Set("check", pure.WrapTyped("vm-check", subReg, native.TAny, native.TString))
 
-	return moduleDesc(parent, "Vm", subReg, exports), nil
+	return pure.NativeDesc(parent, "Vm", subReg, exports), nil
 }
 
 // vmNatives builds the NativeFunc slice for the vm module. Defined

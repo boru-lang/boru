@@ -34,7 +34,7 @@ var dupWord = core.NativeFunc{
 func arrayReg(t *testing.T) *core.Registry {
 	t.Helper()
 	r := opsReg(t)
-	for _, n := range ArrayModuleNatives {
+	for _, n := range ArrayModuleNatives() {
 		r.RegisterNativeFunc(n)
 	}
 	r.RegisterNativeFunc(dropWord)

@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/boru-lang/boru/lang/go/native"
+	pure "github.com/boru-lang/boru/pure/go"
 )
 
 // randState holds a PRNG instance. Each instance is independent —
@@ -271,11 +272,11 @@ func wrapRandFnDefNoEval(
 	noEvalMap map[int]bool,
 	subReg *native.Registry,
 ) native.Value {
-	return makeWrapFnDef(wordName, subReg, wrapSig{
-		params:    params,
-		returns:   returns,
-		noEval:    noEval,
-		noEvalMap: noEvalMap,
+	return pure.Wrap(wordName, subReg, pure.WrapSig{
+		Params:    params,
+		Returns:   returns,
+		NoEval:    noEval,
+		NoEvalMap: noEvalMap,
 	})
 }
 

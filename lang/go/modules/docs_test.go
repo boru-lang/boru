@@ -10,11 +10,12 @@ import (
 )
 
 // TestModuleExportDocs asserts that every native-module FUNCTION export has a
-// one-line Doc (sourced from the moduleDocs table in docs.go and applied by
-// stampExportProvenance). It also pins the provenance: each function export
-// gets its Module (import id) and Export (namespace) stamped. This keeps the
-// doc table from falling behind the export set — a new export without a doc
-// fails here, the describe-DX analogue of the ADR-003 spec-coverage guard.
+// one-line Doc (sourced from the moduleDocs table in docs.go, or a pure
+// module's own Docs, and stamped by pure.NativeModule.Resolve). It also pins
+// the provenance: each function export gets its Module (import id) and
+// Export (namespace) stamped. This keeps the doc table from falling behind
+// the export set — a new export without a doc fails here, the describe-DX
+// analogue of the ADR-003 spec-coverage guard.
 //
 // Type exports (capitalised names) are not functions and are
 // intentionally not required to carry a Doc.
@@ -64,7 +65,8 @@ func TestModuleExportDocs(t *testing.T) {
 	if len(missing) > 0 {
 		sort.Strings(missing)
 		t.Fatalf("%d native-module function export(s) have no Doc summary. "+
-			"Add an entry per word to moduleDocs in lang/go/modules/docs.go:\n  %s",
+			"Add an entry per word to moduleDocs in lang/go/modules/docs.go "+
+			"(a pure module's: to its Docs, in pure/go/modules):\n  %s",
 			len(missing), join(missing))
 	}
 }
@@ -76,7 +78,9 @@ func TestModuleExportDocs(t *testing.T) {
 // so a renamed or removed word cannot leave a stale example behind
 // describing a word that no longer exists. It also pins that whatever is
 // registered actually reaches the FnDefInfo `describe` renders from —
-// a table nothing reads would rot silently.
+// a table nothing reads would rot silently. The pure modules' own
+// Examples have the same ratchet with them (pure/go/modules,
+// TestDocsAndExamples).
 func TestModuleExamples(t *testing.T) {
 	reg, err := native.DefaultRegistry()
 	if err != nil {
@@ -142,7 +146,7 @@ func TestModuleExamples(t *testing.T) {
 			// The point of the table: the lines must reach the value
 			// `describe` renders from.
 			if len(fn.Examples) != len(lines) {
-				t.Errorf("%s.%s: %d examples stamped, %d registered — stampExportProvenance did not apply them",
+				t.Errorf("%s.%s: %d examples stamped, %d registered — the export stamp did not apply them",
 					ref, word, len(fn.Examples), len(lines))
 			}
 			// An example is a promise that this is what you type. The

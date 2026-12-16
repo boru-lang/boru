@@ -271,7 +271,7 @@ var unflaggedPins = map[string]int{
 	// exactly the line between the two: shape is static, value is not.
 	"module-io.tsv":        30,
 	"module-log.tsv":       6,
-	"module-matrix.tsv":    2,  // 0 -> 2 (2026-12-04, NUR535): make refuses a list that holds itself, and convert a list view past the bound, as each walks the value at run time
+	"module-matrix.tsv":    9,  // 0 -> 2 (2026-12-04, NUR535): make refuses a list that holds itself, and convert a list view past the bound, as each walks the value at run time. 2 -> 9 (2026-12-16): a size, index or shape is tested as the Integer it is against its bounds or the element cap, a nested list's shape against the cap and each sub-tensor's length against its level's — all values the run has, not the checker
 	"module-minilang.tsv":  25, // 20 -> 25 (2026-12-04, NUR535): jq, jp, sp and xp refuse a subject that holds itself, and jq data built past the bound, as they convert it at run time
 	"module-net.tsv":       2,
 	"module-parse.tsv":     8, // 4 -> 5 (2026-12-04, NUR535): a custom matcher's token value that holds itself is refused when the parser RUNS; the check pass runs no parser, and writes no container. 5 -> 8 (2026-12-04, NUR535): an option, and an alt's custom and propagated props, holding a map that holds itself are refused as the grammar is built, at run time

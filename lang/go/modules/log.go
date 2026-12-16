@@ -2,6 +2,7 @@ package modules
 
 import (
 	"github.com/boru-lang/boru/lang/go/native"
+	pure "github.com/boru-lang/boru/pure/go"
 )
 
 // BuildLogModule creates the "boru:log" native module (namespace `Log`).
@@ -82,8 +83,8 @@ func BuildLogModule(parent *native.Registry) (native.ModuleDesc, error) {
 		"log-measurements": "measurements",
 	}
 	for _, n := range logNatives {
-		exports.Set(exportName[n.Name], makeModuleFnDef(n, subReg))
+		exports.Set(exportName[n.Name], pure.WrapNative(n, subReg))
 	}
 
-	return moduleDesc(parent, "Log", subReg, exports), nil
+	return pure.NativeDesc(parent, "Log", subReg, exports), nil
 }

@@ -59,10 +59,10 @@ def Foo (class {x:Integer})  def k fn [[Any] [String] ['a']  [Foo] [String] ['f'
 def Foo refine List  def Bar refine List  def k fn [[Foo] [String] ['f']  [Bar] [String] ['b']]  inspect k 'signatures' get	[{args:['Foo'] returns:['String']} {args:['Bar'] returns:['String']} {args:[] returns:[]}]	siblings tiebreak by name (reversed)
 
 # ---------------------------------------------------------------------
-# 4. Go-defined Ideals (Tensor / Matrix / Vector from boru:matrix)
+# 4. Go-defined Ideals (Tensor / Matrix / Vector from boru:matrix-util)
 # ---------------------------------------------------------------------
-# Matrix and Vector are registered via RegisterExternalBuiltin as
-# lattice children of Tensor (modules/matrix.go::MintTensorTypes —
+# Matrix and Vector are minted as lattice children of Tensor
+# (pure/go/modules/matrix.go::MintTensorTypes —
 # per-import module mints, referenced via the MatrixUtil exports).
 # They share the external Ideal band Rank with their parent; same
 # Rank, deeper depth → child sorts before parent in the reversed

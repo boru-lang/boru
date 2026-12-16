@@ -543,8 +543,8 @@ dashboard content with no change to `boru:debug`. Discovery is two-tier:
 2. **Registry (zero-config):** a module advertises widgets by exporting a
    conventionally-named provider, `debug-widgets -> [DebugWidget]`.
    `Debug.discover-widgets` scans the imported modules' exports for that
-   provider (the same export-walk `stampExportProvenance` already does in
-   `modules.go`) and returns every contributed widget, so
+   provider (the same export walk `pure.NativeModule.Resolve` already
+   does to stamp them) and returns every contributed widget, so
    `Debug.dashboard Debug.discover-widgets` shows everything the loaded
    modules offer.
 

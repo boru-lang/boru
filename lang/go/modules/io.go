@@ -2,6 +2,7 @@ package modules
 
 import (
 	"github.com/boru-lang/boru/lang/go/native"
+	pure "github.com/boru-lang/boru/pure/go"
 )
 
 // BuildIOModule creates the "boru:io" native module. It registers the I/O
@@ -67,7 +68,7 @@ func BuildIOModule(parent *native.Registry) (native.ModuleDesc, error) {
 		subReg.RegisterNativeFunc(n)
 	}
 
-	exports := delegatingExports(ioNatives, subReg)
+	exports := pure.WrapNatives(ioNatives, subReg)
 	// The script-argument word is exported as IO.args, but its inner
 	// native is "script-args": the core fn-arguments word `args` lives in
 	// the sub-registry too, and sharing its name would merge signature
@@ -91,5 +92,5 @@ func BuildIOModule(parent *native.Registry) (native.ModuleDesc, error) {
 		exports.Set(ext.Extends, native.NewFunction(ext))
 	}
 
-	return moduleDesc(parent, "IO", subReg, exports), nil
+	return pure.NativeDesc(parent, "IO", subReg, exports), nil
 }

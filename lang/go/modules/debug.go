@@ -10,6 +10,7 @@ import (
 	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/lang/go/native"
 	"github.com/boru-lang/boru/lang/go/stackform"
+	pure "github.com/boru-lang/boru/pure/go"
 )
 
 // moduleNamesFn indirects the package-level Names() so the `debug-modules`
@@ -49,10 +50,10 @@ func BuildDebugModule(parent *native.Registry) (native.ModuleDesc, error) {
 
 	exports := native.NewOrderedMap()
 	for _, n := range natives {
-		exports.Set(debugExportName(n.Name), makeModuleFnDef(n, subReg))
+		exports.Set(debugExportName(n.Name), pure.WrapNative(n, subReg))
 	}
 
-	return moduleDesc(parent, "Debug", subReg, exports), nil
+	return pure.NativeDesc(parent, "Debug", subReg, exports), nil
 }
 
 // debugSelf builds boru:debug's copies of the seven self-knowledge words

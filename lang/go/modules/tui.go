@@ -10,6 +10,7 @@ import (
 	"github.com/boru-lang/boru/lang/go/native"
 	"github.com/boru-lang/boru/lang/go/policy"
 	"github.com/boru-lang/boru/lang/go/tuikit"
+	pure "github.com/boru-lang/boru/pure/go"
 )
 
 // Tier-1 raw-terminal words for boru:tui — the executable slice of
@@ -660,7 +661,7 @@ func BuildTuiModule(parent *native.Registry) (native.ModuleDesc, error) {
 	for _, n := range natives {
 		subReg.RegisterNativeFunc(n)
 	}
-	exports := delegatingExports(natives, subReg)
+	exports := pure.WrapNatives(natives, subReg)
 	exports.Set("Terminal", native.NewTypeLiteral(TTerminal))
-	return moduleDesc(parent, "Tui", subReg, exports), nil
+	return pure.NativeDesc(parent, "Tui", subReg, exports), nil
 }

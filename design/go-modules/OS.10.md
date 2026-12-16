@@ -295,7 +295,8 @@ Follow `io.go` (the **capability-backed** reference), not `math.go`
    sibling (esp. `os-denied` rows exercised under a deny policy, and a
    `Mem`-backed deterministic clock/env so `getenv`/`hostname` specs
    are reproducible). `describe` surfaces the module live via
-   `stampExportProvenance` — no static help wiring.
+   the export stamp (`pure.NativeModule.Resolve`) — no static help
+   wiring.
 
 ## 12. Vault-migration additions (VAULT-TUI-PORT §7.4)
 

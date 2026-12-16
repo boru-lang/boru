@@ -44,7 +44,7 @@ var externalModules = map[string]string{
 
 func TestProfileModuleIDsExist(t *testing.T) {
 	known := map[string]bool{}
-	for name := range modules {
+	for _, name := range Names() {
 		known["boru:"+name] = true
 	}
 	if len(known) == 0 {

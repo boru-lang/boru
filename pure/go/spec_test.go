@@ -12,15 +12,18 @@ import (
 	core "github.com/boru-lang/boru/core/go"
 	parser "github.com/boru-lang/boru/parser/go"
 	pure "github.com/boru-lang/boru/pure/go"
+	"github.com/boru-lang/boru/pure/go/modules"
 )
 
-// specFiles are the language corpus's files for the words these sets hold.
+// specFiles are the language corpus's files for the words these sets hold
+// and for the native modules package modules holds.
 var specFiles = []string{
 	"lang/spec/accessor.tsv",
 	"lang/spec/apply.tsv",
 	"lang/spec/arithmetic.tsv",
 	"lang/spec/as.tsv",
 	"lang/spec/bignum.tsv",
+	"lang/spec/bitwise.tsv",
 	"lang/spec/boolean.tsv",
 	"lang/spec/bytecode-combinations.tsv",
 	"lang/spec/bytes.tsv",
@@ -32,6 +35,7 @@ var specFiles = []string{
 	"lang/spec/compare-restrict.tsv",
 	"lang/spec/compare.tsv",
 	"lang/spec/corpus-core.tsv",
+	"lang/spec/corpus-modules.tsv",
 	"lang/spec/corpus-structures.tsv",
 	"lang/spec/each-variants.tsv",
 	"lang/spec/edge-containers-1.tsv",
@@ -63,8 +67,15 @@ var specFiles = []string{
 	"lang/spec/list.tsv",
 	"lang/spec/macro.tsv",
 	"lang/spec/map.tsv",
+	"lang/spec/module-array.tsv",
+	"lang/spec/module-bin.tsv",
 	"lang/spec/module-composition.tsv",
+	"lang/spec/module-fn.tsv",
 	"lang/spec/module-instance.tsv",
+	"lang/spec/module-logic-util.tsv",
+	"lang/spec/module-math.tsv",
+	"lang/spec/module-matrix.tsv",
+	"lang/spec/module-type.tsv",
 	"lang/spec/numeric-cross-product.tsv",
 	"lang/spec/path-modifier.tsv",
 	"lang/spec/reach.tsv",
@@ -108,7 +119,8 @@ const (
 
 // The sets pass their own spec rows: each row of the corpus files above
 // runs on a registry with these sets — Register's and the opt-in ones —
-// and nothing else, and is read as
+// and the native modules of package modules, which import and unpack
+// resolve, and nothing else, and is read as
 // test/specfix reads it — the result stack in canonical form, or an
 // `ERROR:<text>` the error contains.
 //
@@ -122,8 +134,9 @@ const (
 // same way: make is these sets' word, but a Micron kind's constructor is
 // the content layer's (content.InstallMicronIdeals), and here make refuses
 // the kind as a target it cannot build. So is a row that unpacks or
-// imports a native module or imports a file, which needs the resolver or
-// the loader a host installs (lang's), and a
+// imports a native module package modules does not hold, or imports a
+// file: the language's other modules and the loader are the host's
+// (lang's). And so is a
 // row refused because a shared word has no signature here for its
 // arguments: the signature is another set's.
 // But not in that word's own file, where every row runs here or reaches a
@@ -206,9 +219,10 @@ func runRow(t *testing.T, input string) ([]core.Value, error) {
 
 // setsAlone is a registry with these sets alone, ready to run, whose
 // module bodies run on another such registry (core.ModuleRegistry.NewBody):
-// the host's half of the module words, as a host gives it. It installs no
-// loader and no resolver, so a row that imports a file or a native module
-// reaches the host (resolvedElsewhere).
+// the host's half of the module words, as a host gives it. Its resolver
+// holds the native modules of package modules (modules.All); it installs
+// no loader, so a row that imports a file, or a native module the
+// resolver does not hold, reaches the host (resolvedElsewhere).
 func setsAlone() (*core.Registry, error) {
 	r, err := core.NewRegistry()
 	if err != nil {
@@ -224,6 +238,7 @@ func setsAlone() (*core.Registry, error) {
 		}
 	}
 	r.SetParseFunc(parser.Parse)
+	r.Modules.Resolver = pure.NativeResolver(modules.All()...)
 	r.Modules.NewBody = func(*core.Registry) (*core.Registry, error) { return setsAlone() }
 	r.MarkReady()
 	return r, nil
@@ -313,35 +328,38 @@ func TestMadeElsewhere(t *testing.T) {
 }
 
 // resolvedElsewhere reports whether err is unpack's or import's refusal of
-// a module for want of a module resolver, or import's of a file for want of
-// a loader: the resolver and the loader are the host's, so the row reached
-// the host.
+// a native module the resolver does not hold, or import's of a file for
+// want of a loader: the language's other modules and the loader are the
+// host's, so the row reached the host. import passes the resolver's
+// refusal on with its own prefix and no code; unpack's carries its code.
 func resolvedElsewhere(err error) bool {
-	var be *core.BoruError
-	if !errors.As(err, &be) {
+	if err == nil {
 		return false
 	}
-	switch be.Code {
-	case "unpack_error":
-		return strings.HasPrefix(be.Detail, "unpack: module resolver not configured")
-	case "import_error":
-		return strings.HasPrefix(be.Detail, "import: native module resolver not configured") ||
-			strings.HasPrefix(be.Detail, "import: no module loader configured")
+	if strings.Contains(err.Error(), pure.UnknownNativeModule("").Error()) {
+		return true
 	}
-	return false
+	var be *core.BoruError
+	return errors.As(err, &be) && be.Code == "import_error" &&
+		strings.HasPrefix(be.Detail, "import: no module loader configured")
 }
 
-// unpack's and import's refusals of a module for want of a resolver, and
-// import's of a file for want of a loader, are the host's rows; their other
-// refusals are the row's own answer.
+// unpack's and import's refusals of a module the resolver does not hold,
+// and import's of a file for want of a loader, are the host's rows; a
+// module of package modules runs here, and their other refusals are the
+// row's own answer.
 func TestResolvedElsewhere(t *testing.T) {
 	for input, want := range map[string]bool{
-		`unpack 'boru:math-util'`:               true,  // a module
-		`unpack MathUtil 'boru:math-util'`:      true,  // one export of it
+		`unpack 'boru:io'`:                      true,  // a module the resolver does not hold
+		`unpack IO 'boru:io'`:                   true,  // one export of it
+		`unpack 'boru:math-util'`:               false, // one it holds: runs here
+		`unpack MathUtil 'boru:math-util'`:      false,
 		`unpack 'boru:'`:                        false, // no module named
 		`unpack [z] {a:1}`:                      false, // unpack_error, not a module's
-		`import "boru:math-util"`:               true,  // a native module
-		`import [floor] "boru:math-util"`:       true,  // renamed
+		`import "boru:io"`:                      true,  // a native module the resolver does not hold
+		`import [IO Files] "boru:io"`:           true,  // renamed
+		`import "boru:math-util"`:               false, // one it holds: runs here
+		`import [MathUtil M] "boru:math-util"`:  true,  // renamed: the rename form loads through the loader
 		`import "lib.boru"`:                     true,  // a file
 		`import [f] "lib.boru"`:                 true,  // renamed
 		`import "boru:"`:                        false, // no module named

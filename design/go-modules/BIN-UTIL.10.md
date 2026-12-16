@@ -2,7 +2,7 @@
 
 > **Status: design proposal, not implemented.** This note specifies a
 > large expansion of the existing `boru:bin-util` module
-> (`lang/go/modules/binary.go`, namespace `BinUtil`) to **concentrate all
+> (`pure/go/modules/binary.go`, namespace `BinUtil`) to **concentrate all
 > binary-adjacent functionality in one place**: cryptographic hashes,
 > HMAC, secure random, CRC checksums, hex / base32 / base64 / base128 /
 > ascii85 encoding, and GUIDs. It supersedes the standalone CRYPTO-*,
@@ -254,19 +254,22 @@ BinUtil.uuid-v7                                     # "0190a1b2-..." (sortable)
 
 ## 11. Implementation wiring
 
-Reference builders: `lang/go/modules/binary.go` (`BuildBinaryModule`, the
-sub-registry + `makeBin*FnDef` wrappers) and `io.go` (capability-backed
-variant, for the `EntropySource` seam).
+Reference builders: `pure/go/modules/binary.go` (`buildBinary`, the
+home registry + `pure.WrapTyped` wrappers) and lang's `io.go`
+(capability-backed variant, for the `EntropySource` seam). boru:bin-util
+is now a pure module (ADR-017): the purity gate refuses the
+entropy-backed words' imports (`crypto/rand`, `github.com/google/uuid`)
+in `pure/go/modules`.
 
 - **`core/go/gobridge.go`** — `[]byte` ↔ `Bytes` (see BYTES.10.md §4).
 - **`lang/go/native/native_bytes.go`** — register the `Bytes` type
   (BYTES.10.md §11); **`lang/go/test/fixedid_stability_test.go`** — pin
   its FixedID.
-- **`lang/go/modules/binary.go`** — add the new natives, grouped
+- **`pure/go/modules/binary.go`** — add the new natives, grouped
   (`cryptoNatives`, `encodingNatives`, `crcNatives`, `uuidNatives`,
   `randomNatives`, `bytesInteropNatives`) and registered into the existing
-  sub-registry; export `FnDef` wrappers via the existing `makeBin*FnDef`
-  helpers (all inner sigs `BarrierPos: -1`; zero-arg `uuid*` constants use
+  home registry; export `FnDef` wrappers with pure's wrapper kit
+  (`pure.WrapTyped`; all inner sigs `BarrierPos: -1`; zero-arg `uuid*` constants use
   `BarrierPos: 0`). Imports: `crypto/{sha256,sha512,sha1,md5,hmac,rand}`,
   `hash/{crc32,crc64}`, `encoding/{hex,base32,base64,ascii85}`, the custom
   base128 codec, and `github.com/google/uuid`.
@@ -274,8 +277,8 @@ variant, for the `EntropySource` seam).
   OS-backed/in-memory impls; thread it like `FileOps`. **`lang/go/policy/
   policy.go`** — add the `random` scope + global cap and the `GlobalsFor`
   binding.
-- **`lang/go/modules/docs_bin.go`** — a one-line `registerDocs` entry per
-  new export (`TestModuleExportDocs` enforces completeness).
+- **`pure/go/modules/docs_bin.go`** — a one-line `binDocs` entry per
+  new export (`TestDocsAndExamples` enforces completeness).
 - **`lang/spec/module-bin.tsv`** — positive rows leading with `import
   "boru:bin-util"` plus an `ERROR:<substring>` negative sibling per word
   (Test discipline, `lang/go/CLAUDE.md`); include known-answer vectors

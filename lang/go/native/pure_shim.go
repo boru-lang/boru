@@ -5,9 +5,8 @@ import pure "github.com/boru-lang/boru/pure/go"
 // The pure words' names this package uses (pure/go). The arithmetic,
 // bytes, sort, error, valof, unify and type words are pure's sets
 // (pure.InstallArithmetic, pure.InstallBytes, … among langSets); what stays
-// here reaches the Bytes type, the numeric builders boru:math-util's words
-// are made with, the cap on a built string and the element tag's rule
-// through these names.
+// here reaches the Bytes type, the cap on a built string and the element
+// tag's rule through these names.
 
 // TBytes is Scalar/Bytes, which is pure's (type, Behavior and bridge), as
 // are the bytes words and the binary frames.
@@ -23,26 +22,17 @@ func NewBytesValue(b []byte) Value { return pure.NewBytes(b) }
 // ok=false when v is not a concrete Bytes. Exported for boru:net.
 func AsBytesValue(v Value) ([]byte, bool) { return pure.AsBytes(v) }
 
-// The builders of boru:math-util's unary numeric words (lang/go/modules).
-var (
-	ApdUnaryNative        = pure.ApdUnaryNative
-	FloatUnaryBigNative   = pure.FloatUnaryBigNative
-	RoundToIntegralNative = pure.RoundToIntegralNative
-)
-
 // maxStringResultBytes caps the size of a string repeat or pad builds, as
 // it caps the arithmetic words' (pure.MaxStringResultBytes).
 const maxStringResultBytes = pure.MaxStringResultBytes
 
 // What stays here of the type words: help on a surface renders each
 // required operation's shape as the type set's surface_unsatisfied listing
-// does (pure.RenderSpec); boru:struct-util's nodify is the projection behave's
-// nodify slot feeds (pure.NodifyHandler); and boru:type-util exports
-// tpartial (pure.TPartialNatives).
+// does (pure.RenderSpec); and boru:struct-util's nodify is the projection
+// behave's nodify slot feeds (pure.NodifyHandler).
 var (
-	renderSpec            = pure.RenderSpec
-	nodifyHandler         = pure.NodifyHandler
-	TPartialModuleNatives = pure.TPartialNatives
+	renderSpec    = pure.RenderSpec
+	nodifyHandler = pure.NodifyHandler
 )
 
 // help names a signature's return types as inspect does
@@ -83,14 +73,12 @@ var (
 )
 
 // The array and map words are pure's sets (pure.InstallArray,
-// pure.InstallMap). What lang keeps of them: boru:array-util registers the
-// specialised array words into its own registry (pure.ArrayModuleNatives);
-// boru:rand's check pass analyses a body each runs as each's own does
-// (pure.AnalyseMultiRunBody); and the words that run a body name the entry
-// it failed on as the map forms do, with a value past the depth bound's
-// refusal passed up as it is (pure.WordErr).
+// pure.InstallMap). What lang keeps of them: boru:rand's check pass
+// analyses a body each runs as each's own does (pure.AnalyseMultiRunBody);
+// and the words that run a body name the entry it failed on as the map
+// forms do, with a value past the depth bound's refusal passed up as it is
+// (pure.WordErr).
 var (
-	ArrayModuleNatives  = pure.ArrayModuleNatives
 	AnalyseMultiRunBody = pure.AnalyseMultiRunBody
 	wordErr             = pure.WordErr
 )

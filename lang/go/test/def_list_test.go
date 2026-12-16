@@ -9,6 +9,8 @@ import (
 	"github.com/boru-lang/boru/lang/go/modules"
 	"github.com/boru-lang/boru/lang/go/native"
 	parser "github.com/boru-lang/boru/parser/go"
+	pure "github.com/boru-lang/boru/pure/go"
+	puremods "github.com/boru-lang/boru/pure/go/modules"
 )
 
 // registerIOWords installs the words moved OUT of core into loadable modules
@@ -26,10 +28,10 @@ func registerIOWords(reg *native.Registry) {
 		native.IOModuleNativeFuncs(native.IOModuleTypes{StreamKind: native.MintStreamKind(reg), FileType: native.MintFileType(reg), Watcher: native.MintWatcherType(reg), File: native.MintFileHandleType(reg), Lock: native.MintLockType(reg), Mmap: native.MintMmapType(reg)}),
 		native.StructModuleNatives,
 		native.NetModuleNatives(native.MintFetchTypes(reg)),
-		native.BitwiseModuleNatives,
-		native.TPartialModuleNatives,
+		puremods.BitwiseModuleNatives(),
+		pure.TPartialNatives(),
 		native.TimeAsyncModuleNatives(native.MintTemporalModuleTypes(reg)),
-		native.LogicModuleNatives,
+		puremods.LogicModuleNatives(),
 		native.StringModuleNatives,
 	}
 	for _, slice := range moved {

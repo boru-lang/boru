@@ -64,7 +64,7 @@ hashing:
   serialisation boundary."
 - **Structural equality.** `deq`, with the recorded fn/host reflexivity
   gap (NUR031).
-- **A digest, already.** `BinUtil.fnv64` (`lang/go/modules/binary.go:501-521`),
+- **A digest, already.** `BinUtil.fnv64` (`pure/go/modules/binary.go:502-539`),
   explicitly non-cryptographic; `boru:crypto` is designed but unbuilt.
 - **Version coexistence, accidentally.** Nested `.boru/<dep>/.boru/<dep>`
   install trees already isolate two versions of a dependency.
@@ -287,7 +287,7 @@ programme and should not be entered by accident.
    sufficient"; PR #376's review corrected that, and it is worth stating
    sharply: **a collision in a compiled-unit key serves code compiled for
    a different definition** — a miscompile, not a stale read.
-   `BinUtil.fnv64` clears the sign bit (`lang/go/modules/binary.go`
+   `BinUtil.fnv64` clears the sign bit (`pure/go/modules/binary.go`
    `sign63Mask`), so it supplies **63 bits**, and FNV is not collision
    resistant at any width. A fast digest is therefore admissible only as
    an **index**, with the lookup verifying the full key — the normalised

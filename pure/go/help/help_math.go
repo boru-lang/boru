@@ -187,7 +187,7 @@ var mathEntries = []*Entry{
 	{
 		Word:        "scalb",
 		Summary:     "Scale by a power of two: x scalb n = x * 2^n.",
-		Description: "`x scalb n` returns x * 2^n efficiently (math.Ldexp); n is truncated to an integer.",
+		Description: "`x scalb n` returns x * 2^n efficiently (math.Ldexp); n is truncated to an integer. An n past ±4096, where every finite x has overflowed or underflowed, answers as ±4096 does, and a NaN n answers NaN.",
 		Notes:       []string{"Requires: import \"boru:math-util\""},
 	},
 

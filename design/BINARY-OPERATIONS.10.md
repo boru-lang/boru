@@ -135,12 +135,13 @@ replaced by the low `(hi - lo)` bits of `bits`.
 
 ## Implementation notes
 
-- Core ops live in `lang/go/native/native_binary.go` as
-  `binaryNatives []NativeFunc`, registered in
-  `lang/go/native/register.go`.
-- Module ops live in `lang/go/modules/binary.go` as
-  `BuildBinaryModule(parent) (ModuleDesc, error)`, registered in
-  the module map in `lang/go/modules/modules.go`.
+- The bitwise ops (`band` … `busr`, moved out of core into the
+  module) live in `pure/go/modules/bitwise.go`, whose
+  `BitwiseModuleNatives()` makes their `[]core.NativeFunc`.
+- The module's other ops live in `pure/go/modules/binary.go`, whose
+  builder (`buildBinary`) `BinUtil()` names in the `pure.NativeModule`
+  it makes, listed in
+  `All` (`pure/go/modules/modules.go`).
 - Go primitives: `bits.OnesCount64`, `bits.LeadingZeros64`,
   `bits.TrailingZeros64`, `bits.RotateLeft64`,
   `bits.ReverseBytes64`, `bits.Reverse64` from `math/bits`.

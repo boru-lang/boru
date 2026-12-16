@@ -1,12 +1,13 @@
 package modules
 
-// A module word that applies a function value — FnUtil's combinators, a
-// grammar's action, a codec's directions, a serve-raw handler, a model
-// action, a TUI app's update and view — chooses the signature it runs as a
-// call would, and a test of a signature tried before the first that admits
-// the arguments, refused past core.MaxValueDepth, is the word's error
-// (NUR535). Before, the refusal read as no, and a catch-all after the
-// refused signature took the value.
+// A module word that applies a function value — a grammar's action, a
+// codec's directions, a serve-raw handler, a model action, a TUI app's
+// update and view — chooses the signature it runs as a call would, and a
+// test of a signature tried before the first that admits the arguments,
+// refused past core.MaxValueDepth, is the word's error (NUR535). Before,
+// the refusal read as no, and a catch-all after the refused signature took
+// the value. FnUtil's combinators do the same; their test lives with the
+// module, in pure/go/modules (fn_words_test.go).
 //
 // Each test declares a predicate type, Deep, whose body canonicalizes x, a
 // list nested to the depth the registry was built with: at the bound a
@@ -81,14 +82,6 @@ func cbdRun(t *testing.T, name, src, atBound string) {
 	if out, err := cbdExec(t, cbdReg(t, core.MaxValueDepth+1), src); !core.IsValueTooDeep(err) {
 		t.Errorf("%s past the bound: %v, %v; want the refusal", name, out, err)
 	}
-}
-
-// FnUtil applies its operands as a call would (invokeFnUtil): here
-// compose's outer function.
-func TestFnUtilOperandRefusesPastBound(t *testing.T) {
-	cbdRun(t, "FnUtil.compose", `import "boru:fn-util" `+
-		`def k fn [[p:Deep] [Any] [false] [p:Any] [Any] [true]] `+
-		`def i fn [[v:Any] [Any] [v]] def h (FnUtil.compose k/v i/v) end (h 1)`, "false")
 }
 
 // A grammar's action and matcher are applied as a call would apply them

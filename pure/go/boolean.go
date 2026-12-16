@@ -47,7 +47,7 @@ var booleanNatives = []core.NativeFunc{
 	},
 	BooleanConnective("xor", func(a, b bool) bool { return a != b }),
 	// nand / nor / iff / xnor (and `implies`) moved to the boru:logic-util
-	// module — see lang/go/native/logic_module.go.
+	// module — see pure/go/modules/logic_natives.go.
 	{
 		Name: "any",
 

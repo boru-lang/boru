@@ -11,6 +11,7 @@ import (
 	"github.com/boru-lang/boru/basic/go/content"
 	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/lang/go/native"
+	pure "github.com/boru-lang/boru/pure/go"
 )
 
 // The boru:minilang module — the MiniLang namespace of embedded
@@ -494,15 +495,15 @@ type MiniLangSpec struct {
 }
 
 // wrapMiniFnDef builds the module FnDef wrapper for an inner native —
-// the shared makeWrapFnDef trivial-delegation shape, spelled for the
+// pure.Wrap's trivial-delegation shape, spelled for the
 // mini-language builders' multi-overload tables (every overload shares
 // one returns tuple and one QuoteArgs map).
 func wrapMiniFnDef(wordName string, overloads [][]native.FnParam, returns []*native.Type, quoteArgs map[int]bool, subReg *native.Registry) native.Value {
-	sigs := make([]wrapSig, len(overloads))
+	sigs := make([]pure.WrapSig, len(overloads))
 	for i, params := range overloads {
-		sigs[i] = wrapSig{params: params, returns: returns, quoteArgs: quoteArgs}
+		sigs[i] = pure.WrapSig{Params: params, Returns: returns, Quote: quoteArgs}
 	}
-	return makeWrapFnDef(wordName, subReg, sigs...)
+	return pure.Wrap(wordName, subReg, sigs...)
 }
 
 // miniOptInt reads an Integer option from an opts map, returning def

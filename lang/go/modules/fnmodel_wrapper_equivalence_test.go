@@ -5,7 +5,7 @@ package modules
 //
 // The native-package harness cannot reach module wrappers because
 // DefaultRegistry has no native-module resolver. Here we reuse the
-// proven mathRegistry helper (BuildMathModule + exports installed as
+// proven mathRegistry helper (MathUtil.Build + exports installed as
 // defs, exactly what the import handler does) and dispatch the
 // paren-wrapped `arg ( math get NAME )` form — the same form the
 // TestMathDot* tests use — which flows through execFnDefLiteral's

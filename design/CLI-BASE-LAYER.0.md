@@ -843,6 +843,76 @@ leaves 0.5 MB of §3.8's 3 MB for the util modules. It starts in
 in six runs of 16 paired rounds its median was 0.02–0.07 ms above
 main's. The tier stays inside §3.8's 8 ms.
 
+Done for `pure`, slice 15. The native-module kit and seven of the
+utility modules are pure's. The kit (`pure/go/native_module.go`, from
+the helpers `lang/go/modules` built its modules with) is how a module
+written in Go is made: `NativeModule` names a module, its builder and
+its words' documentation and examples; `Resolve` builds it for an
+importer and stamps each export with where it came from, its docs and
+its examples; and `NativeResolver` is the resolver a host installs on
+`r.Modules` to offer the modules it names (§3.5), refusing any other
+with the text lang gave (`import: unknown native module: boru:io`). The
+scaffold a builder is made of — a home registry of the module's words
+and nothing else, the export wrappers, the descriptor — is the kit's
+too. The seven modules that need nothing but the kernel moved whole into
+the package `pure/go/modules`, with the tests that need no more than
+pure: `boru:array-util`, `boru:bin-util`, `boru:fn-util`,
+`boru:logic-util`, `boru:math-util`, `boru:matrix-util` and
+`boru:type-util`. `lang`'s resolver answers them from `modules.All()`
+beside its own, so the default registry is unchanged and every import
+and `describe` answers as before. Each module is a function, not a
+package variable, and so is every table it builds — its words, its
+exports, its docs and examples — and pure's own `ArrayModuleNatives` and
+`TPartialNatives`: a variable built by calls is built at init and keeps
+linked every handler it reaches, so a host that offered one module
+linked all seven. Now a host links the modules it names and no others,
+and `TestNoPackageVariables` keeps it so. The docs-and-examples ratchet
+lang held for these modules is pure's (`TestDocsAndExamples`), and
+lang's aliases for the moved code that nothing called are gone. The
+seven came under pure's rule for an Integer a program gives — it is
+tested as the `int64` it is before it becomes an `int` — and `make
+test-32bit` showed the matrix words breaking it: a test of their size
+check could not pass 2^40 where an `int` has 32 bits, because they made
+a size, an index or a shape an `int` first, so there 2^32 wrapped to 0
+and `MatrixUtil.row m 4294967296` answered row 0. They test each as the
+Integer it is now, against its bounds or the element cap — each
+dimension, and their product — which also refuses what slipped past on
+every platform: a size past the cap beside a 0, a product past it
+(`mat-mul`'s, and `create`'s rows by columns) and a shape whose element
+count wrapped, through which a program could end the run with
+`internal_error` or the process out of memory. `make MatrixUtil.Tensor`
+reads the shape of nested lists down their first sub-lists and holds it
+to the cap before it reads a number: lists that hold one sub-list many
+times over cost a handle a place, and were flattened until the process
+ran out of memory. `scalb` holds its exponent to ±4096, past which no
+answer changes, before it makes it an `int`, and answers NaN for a NaN
+one: Go leaves a float past an `int`'s range to the platform, and `1.0
+MathUtil.scalb 1e300` was 0.0 on amd64. pure's spec test runs the
+modules' own files and `corpus-modules.tsv` with `modules.All()` behind
+the resolver: 3,081 rows on pure alone, against 2,609 — 251 in the seven
+modules' own files, 87 in `corpus-modules.tsv`, and 134 in 18 files
+whose rows import one of the seven. pure's own coverage is 100% (9,324
+statements; 34 allowlisted). The tier-2 program offers two of the
+modules, `boru:math-util` and `boru:logic-util`, and imports both:
+static, 12,533,663 bytes (8,642,216 stripped), 27,712 more stripped than
+slice 14's, and 2,648,645 bytes larger than tier 1, which leaves 497,083
+bytes of §3.8's 3 MB. Without them it would be 142,800 bytes smaller
+than slice 14's, which linked the array module's words and `tpartial`
+whether a host offered their modules or not. A module costs what it
+links: `boru:logic-util` 34,422 bytes, `boru:fn-util` 83,544,
+`boru:bin-util` 112,752, `boru:type-util` 115,473, `boru:math-util`
+162,240, `boru:array-util` 205,397 and `boru:matrix-util` 214,171; all
+seven 796,458 (610,752 stripped). So a tier-2 host that offers all seven
+is 3,268,569 bytes larger than tier 1, 122,841 past §3.8's 3 MB, though
+inside it stripped (2,385,456): whether the bound holds such a host, and
+the string modules to come, is open. The tier-2 program starts in
+3.3–4.1 ms, as main's tier-2 binary does in the same interleaved runs
+(3.4–4.3 ms; tier 1 2.7–3.6 ms; an empty Go program 1.0–1.4 ms), and two
+runs of 16 paired rounds put it 0.10 ms and 0.14 ms below main's; with
+all seven modules, 3.6–4.0 ms, 0.14 ms below. The tier stays inside
+§3.8's 8 ms. A module's words installed flat into a registry (§3.5) are
+still to come.
+
 Three things stand in the way, all inside `lang/go/native`:
 
 - **It is one package** — 115 of its 125 files depend on its alias

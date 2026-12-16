@@ -1,16 +1,20 @@
 package native
 
-import "testing"
+import (
+	"testing"
 
-// arrayTestReg returns a registry with the boru:array module words
-// registered as bare words, so these handler unit tests can exercise
-// them directly even though shape/reshape/where/etc. are no longer part
-// of the global default registry (they now live in the boru:array module).
+	pure "github.com/boru-lang/boru/pure/go"
+)
+
+// arrayTestReg returns a registry with boru:array-util's words registered
+// as bare words (pure.ArrayModuleNatives), so these handler unit tests can
+// exercise them directly even though shape/reshape/where/etc. are not
+// part of the default registry (they live in the boru:array-util module).
 // The core array words (iota, range, each, …) are present regardless.
 func arrayTestReg() *Registry {
 	r, _ := DefaultRegistry()
 	registerIOWords(r)
-	for _, n := range ArrayModuleNatives {
+	for _, n := range pure.ArrayModuleNatives() {
 		r.RegisterNativeFunc(n)
 	}
 	return r

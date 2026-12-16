@@ -61,6 +61,11 @@ import "boru:math-util"  3.5 MathUtil.round-even	4	ties-to-even: 3.5 -> 4
 # logb / scalb (powers of two)
 import "boru:math-util"  8.0 MathUtil.logb	3.0	radix-2 exponent of 8
 import "boru:math-util"  3.0 MathUtil.scalb 4	48.0	3 * 2^4
+import "boru:math-util"  1.0 MathUtil.scalb -2	0.25	a negative exponent divides
+import "boru:math-util"  1.0 MathUtil.scalb 4294967297	inf	an exponent past 2^32 overflows, not wrapped where an int has 32 bits
+import "boru:math-util"  1.0 MathUtil.scalb 1e300	inf	…nor converted as the platform pleases past an int's range
+import "boru:math-util"  1.0 MathUtil.scalb inf	inf	an infinite exponent overflows too
+import "boru:math-util"  1.0 MathUtil.scalb nan	nan	a NaN exponent answers NaN
 # fma: a*b + c with a single rounding (forward form)
 import "boru:math-util"  MathUtil.fma 2.0 3.0 4.0	10.0	2*3 + 4
 # min / max ignore NaN and are order-independent (IEEE-2008 minNum/maxNum).
