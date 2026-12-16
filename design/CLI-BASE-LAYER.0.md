@@ -944,23 +944,30 @@ and a list that holds itself is refused. `lang/spec/string.tsv` pins
 each. The formatter built one thing at init, the 64 KiB run of spaces
 every pad slices, and under the modules package it would have been built
 in every host that imports the package for any module; it is built on
-the first pad now, and a test holds the package to building nothing at
-init. pure's spec test runs `string.tsv`, `module-string.tsv` and
-`module-fmt.tsv` too, and passes over a row that asks for normalisation
-as the host's: 3,288 rows on pure alone, against 3,081. pure's own
-coverage is 100% (11,756 statements; 37 allowlisted). The tier-2
-program offers what it did and is the size it was, stripped (8,642,216
-bytes); unstripped it is 2,653,316 bytes larger than tier 1, which
-leaves 492,412 bytes of §3.8's 3 MB. `boru:string-util` costs a host
-that offers it 217,703 bytes and `boru:fmt` 296,929 (159,776 and
-213,024 stripped); all nine modules 1,251,348 (938,496 stripped). So a
-tier-2 host that offers all nine is 3,723,459 bytes larger than tier 1,
-577,731 past §3.8's 3 MB, and 2,713,200 stripped, inside it; whether
-the bound holds such a host is still open. The tier-2 program starts in
-3.3–3.9 ms, as main's does in the same interleaved runs (3.2–4.0 ms;
-tier 1 2.7–3.2 ms; an empty Go program 1.0–1.3 ms), and two runs of 16
-paired rounds put it 0.01 ms and 0.02 ms above main's; with all nine
-modules, 3.4–4.0 ms, 0.01 ms above. The tier stays inside §3.8's 8 ms.
+the first pad now, and a test holds the package to calling no function
+at init. What it still builds there, two small maps, the linker drops
+from a binary that never reads them; a host that offers `boru:fmt`
+builds them at start, 840 bytes in six allocations. pure's spec test
+runs `string.tsv`, `module-string.tsv` and `module-fmt.tsv` too, and
+passes over a row that asks for normalisation as the host's: 3,288 rows
+on pure alone, against 3,081. pure's own coverage is 100% (11,756
+statements; 37 allowlisted). The tier-2 program offers what it did and
+is the size it was, stripped (8,642,216 bytes); unstripped it is
+2,653,188 bytes larger than tier 1, which leaves 492,540 bytes of §3.8's
+3 MB. `boru:string-util` costs a host that offers it 217,703 bytes and
+`boru:fmt` 296,450 (159,776 and 213,024 stripped); all nine modules
+1,252,085 (938,496 stripped). So a tier-2 host that offers all nine is
+3,724,196 bytes larger than tier 1, 578,468 past §3.8's 3 MB, and
+2,713,200 stripped, inside it; whether the bound holds such a host is
+still open. The tier-2 program starts in 3.8–4.7 ms, the median of 16
+rounds in each of eight runs, as main's does in the same runs (3.6–4.3
+ms; tier 1 3.3–3.7 ms; an empty Go program 1.1–1.4 ms). Paired rounds
+put it 0.00–0.20 ms above main's, where a byte-identical copy of main's
+binary measures −0.01 to +0.13 ms from it, so the difference is inside
+what the measure can tell apart. It runs the same package
+initialisations as main's, and the formatter's, which does nothing. With
+all nine modules, it starts in 3.7–4.1 ms. The tier stays inside §3.8's
+8 ms.
 
 Three things stand in the way, all inside `lang/go/native`:
 
