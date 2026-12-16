@@ -94,24 +94,6 @@ func TestB3FilterCallbackNonBoolean(t *testing.T) {
 	}
 }
 
-// TestB3ValueToAnyDepScalarFloat covers valueToAny's Float fallback arm: a
-// dependent-type constraint value (Float gt 1.0) conforms to Float but declines
-// the concrete accessor, so it renders via String().
-func TestB3ValueToAnyDepScalarFloat(t *testing.T) {
-	r := seam5Reg(t)
-	out, err := seam5Run(r, `(Float gt 1.0)`)
-	if err != nil || len(out) == 0 {
-		t.Fatalf("could not build DepScalar float: %v / %v", out, err)
-	}
-	if _, ok := valueToAny(out[0]).(string); !ok {
-		t.Fatalf("expected string fallback for DepScalar float, got %T", valueToAny(out[0]))
-	}
-	// Positive pair: a concrete float projects to float64.
-	if _, ok := valueToAny(NewFloat(1.5)).(float64); !ok {
-		t.Fatalf("expected float64 for concrete float")
-	}
-}
-
 // TestB3ValidateRejects covers validateHandler's Validate-error arm: a spec
 // that rejects the data surfaces as a validate error.
 func TestB3ValidateRejects(t *testing.T) {

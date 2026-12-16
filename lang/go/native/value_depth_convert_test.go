@@ -7,14 +7,16 @@ package native
 // — and a walk with a Go frame for each level ran the Go stack out, which
 // ends the process. Each conversion goes down to core.MaxValueDepth and
 // refuses the next level: the strict forms with the `evaluation_limit`
-// error, the lenient ones with one marker for the whole value, counted.
+// error, the lenient ones with one marker for the whole value, counted. The
+// conversions a host's words share are pure's, and are tested there
+// (pure/go/godata_test.go); these are this package's walks, which take them
+// as steps.
 
 import (
 	"strings"
 	"testing"
 
 	core "github.com/boru-lang/boru/core/go"
-	jsonic "github.com/tabnas/jsonic/go"
 )
 
 // depthAny is float64(1) inside levels Go slices: decoded data levels deep.
@@ -55,26 +57,10 @@ func refusedOnce(f func()) bool {
 	return core.ValueDepthRefusals()-before == 1
 }
 
-// A value to Go data: the strict forms answer for a value at the bound and
-// refuse one a level past it; the lenient form gives the marker for the
-// whole value, the refusal counted once.
+// A value to Go data: jsonify's projection and an SDK call's map answer
+// for a value at the bound and refuse one a level past it.
 func TestValueToGoDepth(t *testing.T) {
 	at, past := depthList(core.MaxValueDepth), depthList(core.MaxValueDepth+1)
-
-	if _, ok := ValueToAny(at).([]any); !ok {
-		t.Error("ValueToAny at the bound: want the nested slices")
-	}
-	var got any
-	if !refusedOnce(func() { got = ValueToAny(past) }) || got != core.ValueTooDeepText() {
-		t.Errorf("ValueToAny one past the bound = %v; want the marker, counted once", got)
-	}
-
-	if _, err := ValueToAnyStrict(at, "test"); err != nil {
-		t.Errorf("ValueToAnyStrict at the bound: %v", err)
-	}
-	if _, err := ValueToAnyStrict(past, "test"); !core.IsValueTooDeep(err) {
-		t.Errorf("ValueToAnyStrict one past the bound: %v; want the refusal", err)
-	}
 
 	if _, err := valueToAnySer(at); err != nil {
 		t.Errorf("valueToAnySer at the bound: %v", err)
@@ -90,56 +76,21 @@ func TestValueToGoDepth(t *testing.T) {
 	if _, err := valueToMap(depthMapOf(depthList(core.MaxValueDepth)), "test"); !core.IsValueTooDeep(err) {
 		t.Errorf("valueToMap one past the bound: %v; want the refusal", err)
 	}
-}
 
-// ValueToAnyOn converts a value as a step of a walk above this package: from
-// a walk k levels down, a value that ends at the bound converts as it does
-// alone, and one a level deeper stops the walk — counted once — with nil.
-// From then on the walk converts nothing, and counts nothing again.
-func TestValueToAnyOnContinuesTheWalk(t *testing.T) {
-	const k = 100
-	var w core.ValueWalk
-	for i := 0; i < k; i++ {
-		w.Enter()
-	}
-	at := depthList(core.MaxValueDepth - k)
-	if got, ok := ValueToAnyOn(&w, at).([]any); !ok || len(got) != 1 || w.Over() {
-		t.Fatalf("a value that ends at the bound: %T, over %v; want the nested slices", got, w.Over())
-	}
-	var got any
-	if !refusedOnce(func() { got = ValueToAnyOn(&w, depthList(core.MaxValueDepth-k+1)) }) || got != nil || !w.Over() {
-		t.Fatalf("a value a level past: %v, over %v; want nil and the walk over, counted once", got, w.Over())
-	}
-	before := core.ValueDepthRefusals()
-	if got := ValueToAnyOn(&w, NewString("x")); got != nil || core.ValueDepthRefusals() != before {
-		t.Fatalf("a walk that is over converts nothing, and counts nothing again: %v", got)
-	}
-	var fresh core.ValueWalk
-	if got := ValueToAnyOn(&fresh, NewString("x")); got != "x" || fresh.Over() {
-		t.Fatalf("a scalar converts as it does alone: %v, over %v", got, fresh.Over())
+	// The walk stops at the first member past the bound: a member after it
+	// is not converted (its level is refused at once), and the refusal is
+	// counted once.
+	two := NewOrderedMap()
+	two.Set("a", depthList(core.MaxValueDepth))
+	two.Set("b", NewInteger(1))
+	var err error
+	if !refusedOnce(func() { _, err = valueToMap(NewMap(two), "test") }) || !core.IsValueTooDeep(err) {
+		t.Errorf("valueToMap past the bound, then a member: %v; want one refusal", err)
 	}
 }
 
-// A value with no Go shape of its own converts to its print, and the print
-// continues the conversion's count (core.ValueWalk.Text): an XML element in
-// a list prints from depth 1, so one whose innermost element sits at the
-// bound converts, and one a level deeper is refused, counted once.
-func TestValueToGoPrintsOnTheCount(t *testing.T) {
-	in := func(levels int) Value { return NewList([]Value{depthXMLElement(levels)}) }
-	out, err := ValueToAnyStrict(in(core.MaxValueDepth-1), "test")
-	if err != nil {
-		t.Fatalf("an element that ends at the bound: %v", err)
-	}
-	if l, ok := out.([]any); !ok || len(l) != 1 || !strings.HasPrefix(l[0].(string), "<e>") {
-		t.Errorf("an element that ends at the bound converts to its print, got %T", out)
-	}
-	if !refusedOnce(func() { _, err = ValueToAnyStrict(in(core.MaxValueDepth), "test") }) || !core.IsValueTooDeep(err) {
-		t.Errorf("an element a level past: %v; want the refusal, counted once", err)
-	}
-}
-
-// Decoded data to a value: the strict converters answer at the bound and
-// refuse one level past it; AnyToValue gives the marker, counted once.
+// Decoded data to a value: voxgig struct's data back to a value, and each
+// tabnas kind's Convert, answer at the bound and refuse one level past it.
 func TestGoToValueDepth(t *testing.T) {
 	at, past := depthAny(core.MaxValueDepth), depthAny(core.MaxValueDepth+1)
 
@@ -148,38 +99,6 @@ func TestGoToValueDepth(t *testing.T) {
 	}
 	if _, err := anyToValue(past); !core.IsValueTooDeep(err) {
 		t.Errorf("anyToValue one past the bound: %v; want the refusal", err)
-	}
-
-	if v := AnyToValue(at); !v.Parent().ConformsTo(TList) {
-		t.Errorf("AnyToValue at the bound = %s; want the list", v.Parent())
-	}
-	var v Value
-	if !refusedOnce(func() { v = AnyToValue(past) }) {
-		t.Error("AnyToValue one past the bound: the refusal is counted once")
-	}
-	if s, _ := AsString(v); s != core.ValueTooDeepText() {
-		t.Errorf("AnyToValue one past the bound = %q; want the marker", s)
-	}
-
-	if _, err := AnyToValueStrict(at, "test"); err != nil {
-		t.Errorf("AnyToValueStrict at the bound: %v", err)
-	}
-	if _, err := AnyToValueStrict(past, "test"); !core.IsValueTooDeep(err) {
-		t.Errorf("AnyToValueStrict one past the bound: %v; want the refusal", err)
-	}
-	if _, err := tabnasAnyToValue(past); !core.IsValueTooDeep(err) {
-		t.Errorf("tabnasAnyToValue one past the bound: %v; want the refusal", err)
-	}
-
-	// A map's members, in either of the decoders' map shapes, are a level
-	// below it.
-	plain := map[string]any{"k": depthAny(core.MaxValueDepth)}
-	if _, err := AnyToValueStrict(plain, "test"); !core.IsValueTooDeep(err) {
-		t.Errorf("a map whose member is past the bound: %v; want the refusal", err)
-	}
-	ordered := &jsonic.OrderedMap{Keys: []string{"k"}, Vals: map[string]any{"k": depthAny(core.MaxValueDepth)}}
-	if _, err := AnyToValueStrict(ordered, "test"); !core.IsValueTooDeep(err) {
-		t.Errorf("an ordered map whose member is past the bound: %v; want the refusal", err)
 	}
 
 	// Each tabnas kind's Convert refuses for its kind.
@@ -213,33 +132,6 @@ func TestXMLDecodeDepth(t *testing.T) {
 	}
 	if _, err := tabnasConverter("xml")(element(core.MaxValueDepth + 1)); !core.IsValueTooDeep(err) {
 		t.Errorf("the xml kind's Convert one past the bound: %v; want the refusal", err)
-	}
-}
-
-// The jsonic decoder behind read's json and jsonic formats and
-// StructUtil.parse: what a list or a map holds is a level below it, and the
-// parser's ListRef / MapRef wrappers around one are not a level.
-func TestJsonicDecodeDepth(t *testing.T) {
-	at, past := depthAny(core.MaxValueDepth), depthAny(core.MaxValueDepth+1)
-	if _, err := jsonicToValue(at); err != nil {
-		t.Errorf("jsonicToValue at the bound: %v", err)
-	}
-	if _, err := jsonicToValue(past); !core.IsValueTooDeep(err) {
-		t.Errorf("jsonicToValue one past the bound: %v; want the refusal", err)
-	}
-	ordered := &jsonic.OrderedMap{Keys: []string{"k"}, Vals: map[string]any{"k": depthAny(core.MaxValueDepth)}}
-	if _, err := jsonicToValue(ordered); !core.IsValueTooDeep(err) {
-		t.Errorf("an ordered map whose member is past the bound: %v; want the refusal", err)
-	}
-	if _, err := jsonicToValue(map[string]any{"k": depthAny(core.MaxValueDepth)}); !core.IsValueTooDeep(err) {
-		t.Errorf("a map whose member is past the bound: %v; want the refusal", err)
-	}
-	// The wrappers around a list and a map at the bound.
-	if _, err := jsonicToValue(jsonic.ListRef{Val: []any{depthAny(core.MaxValueDepth - 1)}}); err != nil {
-		t.Errorf("a wrapped list at the bound: %v", err)
-	}
-	if _, err := jsonicToValue(jsonic.MapRef{Val: map[string]any{"k": depthAny(core.MaxValueDepth)}}); !core.IsValueTooDeep(err) {
-		t.Errorf("a wrapped map whose member is past the bound: %v; want the refusal", err)
 	}
 }
 

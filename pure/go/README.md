@@ -23,7 +23,9 @@ holds nine of the language's modules — `boru:array-util`,
 `boru:type-util` — which a host offers to a program's `import`; and its
 package
 [formatter](https://pkg.go.dev/github.com/boru-lang/boru/pure/go/formatter)
-is the source formatter behind `boru fmt` and `boru:fmt`.
+is the source formatter behind `boru fmt` and `boru:fmt`. It also holds
+the conversions between a value and Go data that the format readers and
+writers, the struct words and a host's own words share.
 
 ```
 go get github.com/boru-lang/boru/pure/go
@@ -32,11 +34,13 @@ go get github.com/boru-lang/boru/pure/go
 The import path ends in `/go`, like the repository's other modules; the
 package is `pure`. It depends on
 [core](https://pkg.go.dev/github.com/boru-lang/boru/core/go),
-[check](https://pkg.go.dev/github.com/boru-lang/boru/check/go) and the
-kernel's decimal library,
-[apd](https://pkg.go.dev/github.com/cockroachdb/apd/v3), and a host
-parses source with
-[parser](https://pkg.go.dev/github.com/boru-lang/boru/parser/go).
+[check](https://pkg.go.dev/github.com/boru-lang/boru/check/go) and
+[parser](https://pkg.go.dev/github.com/boru-lang/boru/parser/go), with
+which a host parses source, and on two libraries the kernel links
+already: its decimal library,
+[apd](https://pkg.go.dev/github.com/cockroachdb/apd/v3), and the data
+types of the jsonic parser its parser is built on,
+[jsonic](https://pkg.go.dev/github.com/tabnas/jsonic/go).
 
 ## The rule
 
@@ -108,7 +112,7 @@ them.
 ## What a host should know
 
 - **Linking.** The module requires no third-party module the kernel does
-  not — apd is the kernel's own — and links no network code, so a binary
+  not — apd and jsonic are the kernel's own — and links no network code, so a binary
   built on core, the parser and `pure` is statically linked even when
   cgo is on.
 - **Bytes.** The module holds the Bytes type (`TBytes`, `NewBytes`,
@@ -250,6 +254,17 @@ them.
   takes no more arguments than a signature may declare (`core.MaxArgs`)
   or the function's own longest signature. The module's tests run as
   linux/386 binaries in CI (`make test-32bit`).
+- **Go data.** `ValueToAny` converts a value to the Go data a serialiser
+  or a Go library takes — a number to a `float64`, a map to a
+  `map[string]any`, a list to a `[]any`, an instance to its fields —
+  `AnyToValue` converts a decoder's generic output back, and
+  `JsonicToValue` converts what the kernel's jsonic parser gives, keeping
+  a number's spelling: `42.0` stays a Float. A value or data nested past
+  the depth bound converts to one marker for the whole of it, the refusal
+  counted; the Strict forms refuse it with `evaluation_limit` instead,
+  and a word whose answer is the conversion takes them. The On forms
+  continue a walk the caller is making. `FirstCleanLine` is the headline
+  of a decoder's diagnostic, its colour escapes taken out.
 - **One registry per goroutine**, as with core: a registry is not safe
   for concurrent use, and two registries share nothing a run writes.
 
@@ -266,7 +281,9 @@ the macro words, which a host opts in to, twelfth, the
 documentation library `help` thirteenth, the module mechanism
 fourteenth, the native-module kit with seven of the utility modules
 (package `modules`) fifteenth, and `boru:string-util` and `boru:fmt`,
-with the source formatter (package `formatter`), sixteenth. Unicode
+with the source formatter (package `formatter`), sixteenth, and the
+conversions between a value and Go data, which the format, query and
+struct words share, seventeenth. Unicode
 normalisation needs `golang.org/x/text`, which this module does not
 import: here `boru:string-util` has no `normalize` word and refuses a
 `norm` option that asks for it, and a host that has a normaliser gives

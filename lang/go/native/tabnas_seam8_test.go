@@ -1,25 +1,8 @@
 package native
 
 import (
-	"strings"
 	"testing"
 )
-
-// --- tabnasAnyToValue scalar + fallback branches ---
-
-func TestW8TabnasAnyToValueIntAndDefault(t *testing.T) {
-	// `int` case -> Integer.
-	v, _ := tabnasAnyToValue(int(5))
-	if n, _ := AsInteger(v); n != 5 {
-		t.Errorf("int(5) -> %v, want Integer 5", v)
-	}
-	// unrecognised shape -> string form (a float32 is not one of the
-	// recognised cases).
-	v, _ = tabnasAnyToValue(float32(1.5))
-	if s, _ := AsString(v); !strings.Contains(s, "1.5") {
-		t.Errorf("float32 fallback -> %q, want a string containing 1.5", s)
-	}
-}
 
 // --- tabnasXmlToValue non-string/non-map child (default arm) ---
 
