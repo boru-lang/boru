@@ -258,8 +258,8 @@ import "boru:minilang"
 - **The `+hb/…/` result feeds the words directly**, but note the auto-`end` the
   literal sugar emits stops forward collection, so a kind result that is itself
   a forward arg must be parenthesised: `unpack (+hb/0100026869/) [ {name:'op' type:'u8'} … ]`.
-  Implementation: `lang/go/modules/minilang.go` (`hb`/`bb` kinds + handlers),
-  `lang/go/modules/docs_minilang.go` (docs).
+  Implementation: `pure/query/go/modules/minilang.go` (`hb`/`bb` kinds + handlers),
+  `pure/query/go/modules/docs.go` (docs).
 
 ## 7. Frame types — `BinarySpec : Binary :: Class : Object`
 
@@ -587,9 +587,9 @@ Aligned with `NETWORK-SERVERS.0.md` §11 Phase A (the binary prerequisite):
   a frame type bound to a name is a type node, which membership leaves to the
   lattice, so `Header is BinarySpec` answers false — see §7. The members have
   no FixedID; they are per-registry.)**
-- **`lang/go/modules/minilang.go`** — the `hb`/`bb` generator kinds
+- **`pure/query/go/modules/minilang.go`** — the `hb`/`bb` generator kinds
   (`[src:String opts:Map] → [Bytes]`) + handlers, building `Bytes` via
-  `core.FromNative`; `docs_minilang.go` — the `lang_hb`/`lang_bb` doc entries.
+  `core.FromNative`; `docs.go` — the `lang_hb`/`lang_bb` doc entries.
 - **`pure/go/help/`** — `help_bytes.go` describes `unpack-prefix`;
   `help_control.go`'s `unpack` entry notes the `unpack <BinarySpec> b` form;
   there is no `bytes` word. (`make`/`unpack` keep their existing entries.)

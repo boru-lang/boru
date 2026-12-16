@@ -5,7 +5,8 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/boru-lang/boru/lang/go/native"
+	core "github.com/boru-lang/boru/core/go"
+	pure "github.com/boru-lang/boru/pure/go"
 	tabnasexpr "github.com/tabnas/expr/go"
 	jsonic "github.com/tabnas/jsonic/go"
 )
@@ -52,7 +53,7 @@ func (m mval) asFloat() float64 {
 
 // miniMathHandler evaluates the `m` formula in args[0] with the variable
 // bindings from the opts map in args[1].
-func miniMathHandler(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
+func miniMathHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	src, err := args[0].AsConcreteString()
 	if err != nil {
 		return nil, r.BoruError("mini_error", "math: src: "+err.Error(), "lang_math")
@@ -60,8 +61,8 @@ func miniMathHandler(args []native.Value, _ map[string]native.Value, _ []native.
 
 	// Variable bindings come from the named params (opts). Each must be numeric.
 	vars := map[string]mval{}
-	if native.IsConcrete(&args[1]) {
-		if m, merr := native.AsMap(args[1]); merr == nil && m != nil {
+	if core.IsConcrete(&args[1]) {
+		if m, merr := core.AsMap(args[1]); merr == nil && m != nil {
 			for _, k := range m.Keys() {
 				v, _ := m.Get(k)
 				mv, ok := boruToMval(v)
@@ -85,26 +86,32 @@ func miniMathHandler(args []native.Value, _ map[string]native.Value, _ []native.
 		},
 	})
 	if perr != nil {
-		return nil, r.BoruErrorHint("mini_syntax_error", "math: "+native.FirstCleanLine(perr.Error()),
+		return nil, r.BoruErrorHint("mini_syntax_error", "math: "+pure.FirstCleanLine(perr.Error()),
 			"lang_math", "write a maths formula like x*y-z^2 with variables bound via opts")
 	}
 
 	out, eerr := evalFormula(ast, vars, 0)
 	if eerr != nil {
-		if errors.Is(eerr, errMalformedFormula) {
-			return nil, r.BoruErrorHint("mini_syntax_error", "math: malformed formula", "lang_math",
+		if errors.Is(eerr, errMalformedFormula{}) {
+			return nil, r.BoruErrorHint("mini_syntax_error", "math: "+eerr.Error(), "lang_math",
 				"write a maths formula like x*y-z^2 with variables bound via opts")
 		}
 		return nil, r.BoruErrorHint("mini_eval_error", "math: "+eerr.Error(), "lang_math",
 			"check the operators and that every variable is bound in opts")
 	}
 	if out.isInt {
-		return []native.Value{native.NewInteger(out.i)}, nil
+		return []core.Value{core.NewInteger(out.i)}, nil
 	}
-	return []native.Value{native.NewFloat(out.f)}, nil
+	return []core.Value{core.NewFloat(out.f)}, nil
 }
 
-var errMalformedFormula = errors.New("malformed formula")
+// errMalformedFormula is what the walk answers for a tree it cannot fold:
+// one too deep, or a node that is no operator, number or name. It is a
+// type, not a package variable (a pure module keeps none), and errors.Is
+// matches it by value.
+type errMalformedFormula struct{}
+
+func (errMalformedFormula) Error() string { return "malformed formula" }
 
 // evalFormula folds the expr AST to a single mval. A node is an operator
 // application (`*jsonic.ListRef`/`jsonic.ListRef` whose first element is an
@@ -112,7 +119,7 @@ var errMalformedFormula = errors.New("malformed formula")
 // depth bounds the recursion against degenerate (cyclic) trees.
 func evalFormula(node any, vars map[string]mval, depth int) (mval, error) {
 	if depth > maxFormulaDepth {
-		return mval{}, errMalformedFormula
+		return mval{}, errMalformedFormula{}
 	}
 	switch n := node.(type) {
 	case *jsonic.ListRef:
@@ -131,7 +138,7 @@ func evalFormula(node any, vars map[string]mval, depth int) (mval, error) {
 		}
 		return mv, nil
 	default:
-		return mval{}, errMalformedFormula
+		return mval{}, errMalformedFormula{}
 	}
 }
 
@@ -139,23 +146,23 @@ func evalFormula(node any, vars map[string]mval, depth int) (mval, error) {
 // a level down on evalFormula's depth (maxFormulaDepth bounds the two).
 func evalApply(val []any, vars map[string]mval, depth int) (mval, error) {
 	if len(val) == 0 {
-		return mval{}, errMalformedFormula
+		return mval{}, errMalformedFormula{}
 	}
 	op, ok := val[0].(*tabnasexpr.Op)
 	if !ok {
-		return mval{}, errMalformedFormula
+		return mval{}, errMalformedFormula{}
 	}
 	operands := val[1:]
 
 	switch op.Name {
 	case "plain-paren", "positive-prefix":
 		if len(operands) != 1 {
-			return mval{}, errMalformedFormula
+			return mval{}, errMalformedFormula{}
 		}
 		return evalFormula(operands[0], vars, depth+1)
 	case "negative-prefix":
 		if len(operands) != 1 {
-			return mval{}, errMalformedFormula
+			return mval{}, errMalformedFormula{}
 		}
 		a, err := evalFormula(operands[0], vars, depth+1)
 		if err != nil {
@@ -168,7 +175,7 @@ func evalApply(val []any, vars map[string]mval, depth int) (mval, error) {
 	}
 
 	if len(operands) != 2 {
-		return mval{}, errMalformedFormula
+		return mval{}, errMalformedFormula{}
 	}
 	a, err := evalFormula(operands[0], vars, depth+1)
 	if err != nil {
@@ -229,19 +236,19 @@ func evalApply(val []any, vars map[string]mval, depth int) (mval, error) {
 
 // boruToMval coerces a bound param value to an mval, preserving its boru numeric
 // domain (Integer → integer-domain, Float → float-domain).
-func boruToMval(v native.Value) (mval, bool) {
-	if !native.IsConcrete(&v) {
+func boruToMval(v core.Value) (mval, bool) {
+	if !core.IsConcrete(&v) {
 		return mval{}, false
 	}
 	switch {
-	case v.Parent().ConformsTo(native.TInteger):
-		n, err := native.AsInteger(v)
+	case v.Parent().ConformsTo(core.TInteger):
+		n, err := core.AsInteger(v)
 		if err != nil {
 			return mval{}, false
 		}
 		return mval{i: n, isInt: true}, true
-	case v.Parent().ConformsTo(native.TFloat):
-		f, err := native.AsFloat(v)
+	case v.Parent().ConformsTo(core.TFloat):
+		f, err := core.AsFloat(v)
 		if err != nil {
 			return mval{}, false
 		}

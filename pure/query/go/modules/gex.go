@@ -6,9 +6,8 @@ import (
 	"regexp"
 	"regexp/syntax"
 	"strings"
-	"sync"
 
-	"github.com/boru-lang/boru/lang/go/native"
+	core "github.com/boru-lang/boru/core/go"
 )
 
 // gex — glob-expression matching, vendored from github.com/rjrodger/gex
@@ -40,26 +39,10 @@ import (
 // claimed as opts and never reaches the subject slot. Scalars and lists
 // have no such clash and need no opts.
 
-// gexCache memoizes compiled glob patterns by source — a +gex/…/ in a loop
-// compiles once per process, mirroring miniCompiledPattern for `re`.
-var (
-	gexCacheMu sync.Mutex
-	gexCache   = map[string]*regexp.Regexp{}
-)
-
-// gexCompile turns one glob spec into an anchored regexp, memoized by source.
+// gexCompile turns one glob spec into an anchored regexp. The build's gex
+// cache memoizes it by source, so a +gex/…/ in a loop compiles once.
 func gexCompile(spec string) (*regexp.Regexp, error) {
-	gexCacheMu.Lock()
-	defer gexCacheMu.Unlock()
-	if re, ok := gexCache[spec]; ok {
-		return re, nil
-	}
-	re, err := regexpCompile(gexSpecToRegexp(spec))
-	if err != nil {
-		return nil, err
-	}
-	gexCache[spec] = re
-	return re, nil
+	return regexp.Compile(gexSpecToRegexp(spec))
 }
 
 // gexSpecToRegexp performs the glob→regexp translation in one left-to-right
@@ -106,16 +89,16 @@ func gexReason(err error) string {
 	return err.Error()
 }
 
-// miniGexHandler implements the `gex` kind — args[0]=src (glob), args[1]=opts
+// gexHandler implements the `gex` kind — args[0]=src (glob), args[1]=opts
 // (reserved), args[2]=subject (Any). Polymorphic select (gex's .on): a List
 // is filtered to its matching elements, a Map to the entries whose KEY
 // matches, and a scalar returns itself when it matches or None otherwise.
-func miniGexHandler(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
+func (ml *miniLang) gexHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	src, err := args[0].AsConcreteString()
 	if err != nil {
 		return nil, r.BoruError("mini_error", fmt.Sprintf("gex: src: %v", err), "lang_gex")
 	}
-	re, cerr := gexCompile(src)
+	re, cerr := ml.gex.get(src)
 	if cerr != nil {
 		return nil, r.BoruErrorHint("mini_parse_error",
 			"gex: "+gexReason(cerr), "lang_gex",
@@ -124,31 +107,31 @@ func miniGexHandler(args []native.Value, _ map[string]native.Value, _ []native.V
 	subject := args[2]
 
 	switch {
-	case native.IsConcrete(&subject) && subject.Parent().ConformsTo(native.TList):
-		elems, _ := native.AsList(subject)
-		var out []native.Value
+	case core.IsConcrete(&subject) && subject.Parent().ConformsTo(core.TList):
+		elems, _ := core.AsList(subject)
+		var out []core.Value
 		for _, e := range elems.Elems() {
-			if re.MatchString(native.ValToString(e)) {
+			if re.MatchString(core.ValToString(e)) {
 				out = append(out, e)
 			}
 		}
-		return []native.Value{native.NewList(out)}, nil
+		return []core.Value{core.NewList(out)}, nil
 
-	case native.IsConcrete(&subject) && subject.Parent().ConformsTo(native.TMap):
-		m, _ := native.AsMap(subject)
-		out := native.NewOrderedMap()
+	case core.IsConcrete(&subject) && subject.Parent().ConformsTo(core.TMap):
+		m, _ := core.AsMap(subject)
+		out := core.NewOrderedMap()
 		for _, k := range m.Keys() {
 			if re.MatchString(k) {
 				v, _ := m.Get(k)
 				out.Set(k, v)
 			}
 		}
-		return []native.Value{native.NewMap(out)}, nil
+		return []core.Value{core.NewMap(out)}, nil
 
 	default: // scalar → the subject if it matches, else None ("no value")
-		if re.MatchString(native.ValToString(subject)) {
-			return []native.Value{subject}, nil
+		if re.MatchString(core.ValToString(subject)) {
+			return []core.Value{subject}, nil
 		}
-		return []native.Value{native.NewTypeLiteral(native.TNone)}, nil
+		return []core.Value{core.NewTypeLiteral(core.TNone)}, nil
 	}
 }

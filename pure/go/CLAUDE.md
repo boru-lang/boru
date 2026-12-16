@@ -57,8 +57,8 @@ an effectful set and goes to `praxis` (design/CLI-BASE-LAYER.0.md §3.3).
 4. **The binaries** — the tier-2 program in `test/go/tiergate` (kernel,
    parser, basic and pure, with two of pure's native modules) is built
    with cgo on, must come out static, and must be within 3 MB of
-   tier 1. The tier-3 program (tier 2 and the formats,
-   `pure/format/go`) must come out static too.
+   tier 1. The tier-3 program (tier 2, the formats, `pure/format/go`,
+   and the query languages, `pure/query/go`) must come out static too.
 
 What the analyser cannot see — a write through a copy of a variable's
 value held in a local, through a pointer passed on (to a function, or
@@ -491,9 +491,10 @@ answers from.
   bound as the fields of a `MiniLang`, `ParseLang` and `EmitLang`
   namespace (`testModuleNamespace`) and as plain names, so `mini`,
   `parse` and `emit` meet both a kind and a fn value. The modules that
-  hold the kinds are elsewhere — `boru:minilang` and `boru:parselang`
-  are lang's, `boru:emitlang` the format family's
-  (`pure/format/go/modules`) — and the tests of their kinds are theirs.
+  hold the kinds are elsewhere — `boru:parselang` is lang's,
+  `boru:emitlang` the format family's (`pure/format/go/modules`) and
+  `boru:minilang` the query family's (`pure/query/go/modules`) — and
+  the tests of their kinds are theirs.
 - The type words' tests have no `def` or `fn`: they name a type and
   build a function value in Go, as those words would — `defType`,
   `fnOf`, `fnParams` and `behaveOn` (`types_helpers_test.go`); a body

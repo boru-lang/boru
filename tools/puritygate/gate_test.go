@@ -218,7 +218,7 @@ func TestReadFamilies(t *testing.T) {
 		{"a row", "# the formats\n\npure/format/go\texample.com/yaml, example.com/toml\n", map[string][]string{"pure/format/go": {"example.com/yaml", "example.com/toml"}}, ""},
 		{"no tab", "pure/format/go example.com/yaml\n", nil, "families.tsv:1: a row is"},
 		{"no module", "pure/format/go\t \n", nil, "families.tsv:1: a row is"},
-		{"no such family", "pure/query/go\texample.com/jq\n", nil, "families.tsv:1: pure/query/go is no module under pure/"},
+		{"no such family", "pure/nosuch/go\texample.com/jq\n", nil, "families.tsv:1: pure/nosuch/go is no module under pure/"},
 		{"two rows", "pure/format/go\texample.com/yaml\npure/format/go\texample.com/toml\n", nil, "families.tsv:2: pure/format/go has a row already"},
 	} {
 		root := t.TempDir()

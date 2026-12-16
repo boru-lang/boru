@@ -2,7 +2,6 @@ package modules
 
 import (
 	"errors"
-	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -83,7 +82,7 @@ func TestSeam6DBuilderRegistryInitError(t *testing.T) {
 	}
 	// Resolve's builder-error propagation arm (the same failure surfaced
 	// through the import resolver).
-	if _, rerr := Resolve("minilang", parent); rerr == nil ||
+	if _, rerr := Resolve("test", parent); rerr == nil ||
 		!strings.Contains(rerr.Error(), "seam6d") {
 		t.Errorf("Resolve with failing registry seam: got %v, want the injected cause", rerr)
 	}
@@ -211,36 +210,6 @@ func TestSeam6DResolvePerModuleInstallFalse(t *testing.T) {
 // (The registerCollisionInstall / surfaceRegisterCheckError seams died with
 // register_common.go — the last register word became a tombstone and the
 // shared idempotency machinery was deleted with the frozen namespaces.)
-
-// TestSeam6DGexCompileSeamFailure drives gexCompile's regexp-compile error
-// arm and its propagation (with hint) through miniGexHandler, with an error
-// that is not regexp's. The glob translation QuoteMetas every literal rune,
-// so regexp refuses it only past its size limit
-// (TestGexRefusalNamesTheCode).
-func TestSeam6DGexCompileSeamFailure(t *testing.T) {
-	orig := regexpCompile
-	regexpCompile = func(expr string) (*regexp.Regexp, error) {
-		return nil, errors.New("seam6d: compile declined")
-	}
-	t.Cleanup(func() { regexpCompile = orig })
-
-	if _, err := gexCompile("seam6d-unique-a*"); err == nil ||
-		!strings.Contains(err.Error(), "seam6d: compile declined") {
-		t.Errorf("gexCompile under failing seam: got %v", err)
-	}
-	r, rerr := native.DefaultRegistry()
-	if rerr != nil {
-		t.Fatal(rerr)
-	}
-	_, herr := miniGexHandler([]native.Value{
-		native.NewString("seam6d-unique-b*"),
-		native.NewMap(native.NewOrderedMap()),
-		native.NewString("subject"),
-	}, nil, nil, r)
-	if herr == nil || !strings.Contains(herr.Error(), "mini_parse_error") {
-		t.Errorf("gex handler under failing compile: got %v, want mini_parse_error", herr)
-	}
-}
 
 // TestSeam6DMapStrListAtomElements pins mapStrList's atom-element arm:
 // atoms contribute their name, unrecognised elements are skipped.

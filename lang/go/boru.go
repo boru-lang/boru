@@ -15,6 +15,7 @@ import (
 	"github.com/boru-lang/boru/lang/go/native"
 	"github.com/boru-lang/boru/lang/go/policy"
 	fmtmods "github.com/boru-lang/boru/pure/format/go/modules"
+	querymods "github.com/boru-lang/boru/pure/query/go/modules"
 
 	udk "github.com/voxgig/udk/go"
 )
@@ -570,7 +571,7 @@ type Handler = native.Handler
 // MiniLangSpec describes a Go-implemented mini-language for NewMiniLangFn.
 // The standard [src:String opts:Map] prefix is supplied automatically;
 // declare only the extra stack Inputs, the Returns, and the Handler.
-type MiniLangSpec = modules.MiniLangSpec
+type MiniLangSpec = querymods.MiniLangSpec
 
 // NewMiniLangFn builds a mini-language Function VALUE from spec — the
 // successor of the removed RegisterMiniLang: the mini kind namespace is
@@ -590,7 +591,7 @@ type MiniLangSpec = modules.MiniLangSpec
 //	a.DefineValue("iop", m)
 //	a.Run(`mini iop 'x + y' {x:10, y:2}`) // → 12 (the value form needs no import)
 func NewMiniLangFn(spec MiniLangSpec) (Value, error) {
-	return modules.NewMiniLangFn(spec)
+	return querymods.NewMiniLangFn(spec)
 }
 
 // ParseLang is the type of a parse_<lang> parser function — the handler

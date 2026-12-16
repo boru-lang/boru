@@ -1,7 +1,14 @@
 package modules
 
-func init() {
-	registerDocs("boru:minilang", map[string]string{
+import "strings"
+
+// miniDocs returns MiniLang's one-line export docs, keyed by export name,
+// for a build whose host gives what host does: a kind or a jq function it
+// withholds is refused, and its doc says so. A type export (Re, Gex, Jp,
+// Jq, Xp, Sp) is no function and carries no entry; MiniLangWith's comment
+// says what the types are for.
+func miniDocs(host MiniLangHost) map[string]string {
+	docs := map[string]string{
 		"lang_re": "Go regular-expression match: `mini re <pattern>` — subject from the stack, " +
 			"match structure {ok ms fst lst n} out; each match is {m i e g}, where i/e are RUNE " +
 			"indices into the subject (the unit slice/size count — compose with slice directly). " +
@@ -59,34 +66,54 @@ func init() {
 			"(built-in kinds only); pass a custom mini-language as a Function value instead: " +
 			"def myl (fn [[src:String opts:Map] [Any] [...]])  mini myl '...' — Go hosts build " +
 			"one with NewMiniLangFn.",
-		"Re": "The named type of a `re` partial — the Function a parked `+re/…/` (or " +
-			"`def f (+re/…/)`) produces. `typeof` still reports Function (a member type is a " +
-			"constraint, like a DepScalar); use `is` (`f/v is (MiniLang.Re)`) or a typed fn param " +
-			"(`fn [[m:(MiniLang.Re) s:String] …]`) to require specifically a regexp matcher. " +
-			"Every built-in filter kind has one: Re, Gex, Jp, Jq, Xp, Sp.",
-		"Gex": "The named type of a `gex` partial (a stored glob-expression matcher) — " +
-			"see MiniLang.Re for the convention.",
-		"Jp": "The named type of a `jp` partial (a stored JSONPath query) — " +
-			"see MiniLang.Re for the convention.",
-		"Jq": "The named type of a `jq` partial (a stored jq filter) — " +
-			"see MiniLang.Re for the convention.",
-		"Xp": "The named type of an `xp` partial (a stored XPath query) — " +
-			"see MiniLang.Re for the convention.",
-		"Sp": "The named type of an `sp` partial (a stored structure-path query) — " +
-			"see MiniLang.Re for the convention.",
 		"kinds": "List the (fixed) mini-language kind atoms.",
 		"register-compiled": "TOMBSTONE — raises mini_registry_frozen. The boru compile-hook " +
 			"surface died with the frozen kind namespace; pass a custom mini-language as a " +
 			"Function value (mini <fn> '...') and memoize any expensive compile inside the fn.",
 		"run-re": "Internal: the compiled-`re` consumer — matches a precompiled-pattern carrier " +
 			"(from the re compile hook) against the stack subject.",
-	})
+	}
+	if host.Micron == nil {
+		none := " This host gives no Micron reader: the kind is refused (capability_not_installed)."
+		docs["lang_micron"] += none
+		docs["lang_m"] += none
+	}
+	if withheld := jqWithheldNames(host.Jq); len(withheld) > 0 {
+		docs["lang_jq"] += " This host withholds jq's " + strings.Join(withheld, ", ") +
+			": a filter that calls one raises an error, which the kind answers as capability_not_installed " +
+			"unless the filter catches it."
+	}
+	return docs
+}
 
-	// A mini-language is reached through `mini <kind> <src>`, not through
-	// the lang_* export the signature names — and the RESULT is a match
-	// map, not the matched text. Results are from verified
-	// lang/spec/module-minilang.tsv rows.
-	registerExamples("boru:minilang", map[string][]string{
+// jqWithheldNames names the jq functions host withholds, in the order the
+// docs give them.
+func jqWithheldNames(host JqHost) []string {
+	var names []string
+	if host.Now == nil {
+		names = append(names, "now")
+	}
+	if host.Localtime == nil {
+		names = append(names, "localtime")
+	}
+	if host.Strflocaltime == nil {
+		names = append(names, "strflocaltime")
+	}
+	if host.Strptime == nil {
+		names = append(names, "strptime with a format that names a time zone (%Z or %+)")
+	}
+	return names
+}
+
+// A mini-language is reached through `mini <kind> <src>`, not through
+// the lang_* export the signature names — and the RESULT is a match
+// map, not the matched text. Results are from verified
+// lang/spec/module-minilang.tsv rows.
+//
+// miniExamples returns MiniLang's `describe` examples, keyed by export
+// name.
+func miniExamples() map[string][]string {
+	return map[string][]string{
 		"kinds": {`MiniLang.kinds                                   ;# [re/q bf/q gex/q math/q hb/q bb/q micron/q m/q jp/q jq/q xp/q sp/q]`},
 		"lang_re": {
 			`def r ("AbcD" mini re '[a-z]+')`,
@@ -131,5 +158,5 @@ func init() {
 		"register-compiled": {
 			`MiniLang.register-compiled mykind compile-fn     ;# compile once per source, then run per subject`,
 		},
-	})
+	}
 }

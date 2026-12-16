@@ -1,7 +1,7 @@
 // Vendored from github.com/rjrodger/patrun (go/, commit 9aa8183), MIT (see LICENSE).
 // MODIFIED for boru: the optional gex-glob MatchValue is removed — boru has its own
-// gex (lang/go/modules/gex.go) and importing it here would form a cycle. The core
-// trie and the stdlib interval matcher are unchanged. Scalar-equality matching is
+// gex (pure/query/go/modules/gex.go, unexported there), which this package does not
+// import. The core trie and the stdlib interval matcher are unchanged. Scalar-equality matching is
 // applied by the caller (lang/go/native/native_patrun.go) coercing Scalar values
 // to strings before Add/Find.
 

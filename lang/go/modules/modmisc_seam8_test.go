@@ -7,34 +7,6 @@ import (
 	"github.com/boru-lang/boru/lang/go/native"
 )
 
-// w8Store builds a concrete Store Ideal value with the given fields.
-func w8Store(fields map[string]native.Value) native.Value {
-	return native.NewStoreValue(native.TStore, &native.StoreInstanceInfo{
-		TypeName: "Object/Store",
-		Data:     fields,
-	})
-}
-
-// TestW8QueryDocToAnyIdealMap drives docToAny's default-branch Ideal→map
-// projection (minilang_query.go:58/60/64): a concrete Store projects to a
-// non-empty map.
-func TestW8QueryDocToAnyIdealMap(t *testing.T) {
-	out := docToAny(&core.ValueWalk{}, w8Store(map[string]native.Value{"x": native.NewInteger(1)}))
-	m, ok := out.(map[string]any)
-	if !ok {
-		t.Fatalf("docToAny(Store) = %#v, want map[string]any", out)
-	}
-	if _, has := m["x"]; !has {
-		t.Errorf("docToAny(Store) = %#v, want an x field", m)
-	}
-}
-
-// TestW8QueryIdealListToAnyError drives idealListToAny's ConvertIdealToList
-// error fallback (minilang_query.go:75): a scalar is not list-convertible.
-func TestW8QueryIdealListToAnyError(t *testing.T) {
-	_ = idealListToAny(&core.ValueWalk{}, native.NewInteger(5)) // must not panic; falls back to ValueToAny
-}
-
 // TestW8FormatValueFallbacks drives the AsList / AsMap fallback arms of
 // formatTableValue (report.go:130 AsList-error, 143 row AsMap-nil) and
 // formatListValue (report.go:213 AsList-error) via extension-backed values

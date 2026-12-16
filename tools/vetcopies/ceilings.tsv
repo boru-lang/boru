@@ -13,6 +13,7 @@ lang/go	0	0
 parser/go	0	0
 pure/go	0	0
 pure/format/go	0	0
+pure/query/go	0	0
 test/go	0	0
 tools/puritygate	0	0
 tools/vetcopies	0	0

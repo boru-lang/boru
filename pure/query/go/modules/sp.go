@@ -3,7 +3,6 @@ package modules
 import (
 	"github.com/antchfx/xpath"
 	core "github.com/boru-lang/boru/core/go"
-	"github.com/boru-lang/boru/lang/go/native"
 )
 
 // The `sp` (structure-path) mini-language: query boru native structure (Maps
@@ -30,7 +29,7 @@ import (
 // A matched element comes back as its SOURCE boru value (a nested map/list or
 // a scalar), so results compose with the rest of boru; a text() or scalar
 // XPath result comes back as a String / Number / Boolean, exactly like `xp`.
-// The compiled-expression memo (miniCompiledXPath) is shared with `xp`.
+// The compiled-expression memo (the build's xpath cache) is shared with `xp`.
 
 // buildSpTree mirrors a boru Map/List/scalar subject into the navigable
 // xpNode tree the antchfx cursor walks. The subject's own entries become
@@ -42,7 +41,7 @@ import (
 // the walk (xpText). A subject nested past core.MaxValueDepth, or one that
 // holds itself, stops the walk (w.Over), the tree built so far is partial,
 // and the handler refuses the subject (NUR535).
-func buildSpTree(w *core.ValueWalk, v native.Value) *xpNode {
+func buildSpTree(w *core.ValueWalk, v core.Value) *xpNode {
 	root := &xpNode{typ: xpath.RootNode}
 	container := buildSpElement(w, "", v)
 	root.children = container.children
@@ -58,9 +57,9 @@ func buildSpTree(w *core.ValueWalk, v native.Value) *xpNode {
 // rendering). Each element keeps a back-reference to its source boru value so
 // a match converts straight back. A child is a level below v on the walk w,
 // and a walk that is over adds no more children.
-func buildSpElement(w *core.ValueWalk, name string, v native.Value) *xpNode {
+func buildSpElement(w *core.ValueWalk, name string, v core.Value) *xpNode {
 	n := &xpNode{typ: xpath.ElementNode, name: name, boru: v}
-	if m, err := native.AsMap(v); err == nil {
+	if m, err := core.AsMap(v); err == nil {
 		for _, k := range m.Keys() {
 			if !w.Enter() {
 				return n
@@ -71,7 +70,7 @@ func buildSpElement(w *core.ValueWalk, name string, v native.Value) *xpNode {
 		}
 		return n
 	}
-	if lst, err := native.AsList(v); err == nil {
+	if lst, err := core.AsList(v); err == nil {
 		for i := 0; i < lst.Len(); i++ {
 			if !w.Enter() {
 				return n
@@ -99,20 +98,20 @@ func spAppend(parent, child *xpNode) {
 
 // miniSpHandler implements `sp`: compile the XPath src (args[0]), evaluate it
 // over the stack Map/List subject (args[2]), and return the result as a List.
-func miniSpHandler(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
+func (ml *miniLang) spHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	src, err := args[0].AsConcreteString()
 	if err != nil {
 		return nil, r.BoruError("mini_error", "sp: src: "+err.Error(), "lang_sp")
 	}
 	doc := args[2]
-	_, mapErr := native.AsMap(doc)
-	_, listErr := native.AsList(doc)
+	_, mapErr := core.AsMap(doc)
+	_, listErr := core.AsList(doc)
 	if mapErr != nil && listErr != nil {
 		return nil, r.BoruErrorHint("mini_error",
 			"sp: expected a Map or List, got "+doc.Parent().String(), "lang_sp",
 			"the sp document is a boru structure — a Map or a List")
 	}
-	expr, perr := miniCompiledXPath(src)
+	expr, perr := ml.xpath.get(src)
 	if perr != nil {
 		return nil, r.BoruErrorHint("mini_parse_error", "sp: "+perr.Error(), "lang_sp",
 			"write an XPath like /name, //title or count(//item)")
@@ -123,27 +122,27 @@ func miniSpHandler(args []native.Value, _ map[string]native.Value, _ []native.Va
 		return nil, core.ValueTooDeep("lang_sp")
 	}
 	result := expr.Evaluate(newXpNav(tree))
-	return []native.Value{native.NewList(spResultToList(result))}, nil
+	return []core.Value{core.NewList(spResultToList(result))}, nil
 }
 
 // spResultToList projects an antchfx XPath result into boru values: a node-set
 // yields one value per matched node (an element as its source boru value, a
 // text node as its String), a scalar (boolean/number/string) a single-element
 // list.
-func spResultToList(result any) []native.Value {
+func spResultToList(result any) []core.Value {
 	switch v := result.(type) {
 	case *xpath.NodeIterator:
-		var out []native.Value
+		var out []core.Value
 		for v.MoveNext() {
 			out = append(out, spNodeToValue(v.Current()))
 		}
 		return out
 	case bool:
-		return []native.Value{native.NewBoolean(v)}
+		return []core.Value{core.NewBoolean(v)}
 	case float64:
-		return []native.Value{xpNumberToValue(v)}
+		return []core.Value{xpNumberToValue(v)}
 	case string:
-		return []native.Value{native.NewString(v)}
+		return []core.Value{core.NewString(v)}
 	default: //covergate:allow module provably-invariant / grammar-defensive guard (§modules)
 		return nil
 	}
@@ -151,9 +150,9 @@ func spResultToList(result any) []native.Value {
 
 // spNodeToValue converts one matched node back to a boru value: an element to
 // its source value (map/list/scalar), a text node to its String value.
-func spNodeToValue(nav xpath.NodeNavigator) native.Value {
+func spNodeToValue(nav xpath.NodeNavigator) core.Value {
 	if n, ok := nav.(*xpNav); ok && n.attr == -1 && n.cur.typ == xpath.ElementNode {
 		return n.cur.boru
 	}
-	return native.NewString(nav.Value())
+	return core.NewString(nav.Value())
 }

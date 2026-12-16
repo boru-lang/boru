@@ -3,11 +3,9 @@ package modules
 import (
 	"math"
 	"strings"
-	"sync"
 
 	"github.com/antchfx/xpath"
 	core "github.com/boru-lang/boru/core/go"
-	"github.com/boru-lang/boru/lang/go/native"
 )
 
 // The `xp` mini-language: query a Node/Xml document with XPath
@@ -42,33 +40,13 @@ import (
 // XmlElementPayload is the wrong direction: Node/Xml is an immutable by-value
 // tree with structural sharing, and a child→parent back-pointer would break its
 // equality / clone / render contract for one consumer's benefit. What IS worth
-// caching is the compiled expression, not the tree — see miniXPathExprs.
-
-// miniXPathExprs memoizes compiled XPath expressions keyed by source, so an
-// `xp` call in a loop compiles its expression once per process — the same
-// per-src compile memo the `re` kind keeps (miniCompiledPattern). A compiled
-// *xpath.Expr is safe to reuse across calls: Evaluate/Select fork their mutable
-// iterator state via q.Clone() and never mutate the expression. (The per-call
-// xpNode mirror is NOT memoized — the document varies per call, unlike the
-// expression.)
-var (
-	miniXPathMu    sync.Mutex
-	miniXPathExprs = map[string]*xpath.Expr{}
-)
-
-func miniCompiledXPath(src string) (*xpath.Expr, error) {
-	miniXPathMu.Lock()
-	defer miniXPathMu.Unlock()
-	if e, ok := miniXPathExprs[src]; ok {
-		return e, nil
-	}
-	e, err := xpath.Compile(src)
-	if err != nil {
-		return nil, err
-	}
-	miniXPathExprs[src] = e
-	return e, nil
-}
+// caching is the compiled expression, not the tree: the build's xpath cache
+// (miniLang.xpath) memoizes it by source, so an `xp` or `sp` call in a loop
+// compiles its expression once per import — the same per-src compile memo
+// the `re` kind keeps. A compiled *xpath.Expr is safe to reuse across calls:
+// Evaluate/Select fork their mutable iterator state via q.Clone() and never
+// mutate the expression. (The per-call xpNode mirror is NOT memoized — the
+// document varies per call, unlike the expression.)
 
 // xpNode is a navigable mirror of one boru Node/Xml node. Only element and text
 // nodes are tree nodes; attributes hang off their element as xpAttr (the
@@ -80,9 +58,9 @@ type xpNode struct {
 	attrs    []xpAttr       // element attributes, in document order
 	children []*xpNode      // element + text children, in document order
 	parent   *xpNode
-	prev     *xpNode      // previous sibling, nil for the first
-	next     *xpNode      // next sibling, nil for the last
-	boru     native.Value // the source boru Xml value (ElementNode only)
+	prev     *xpNode    // previous sibling, nil for the first
+	next     *xpNode    // next sibling, nil for the last
+	boru     core.Value // the source boru Xml value (ElementNode only)
 }
 
 type xpAttr struct {
@@ -98,7 +76,7 @@ type xpAttr struct {
 // document nested past core.MaxValueDepth, or a flex element that holds
 // itself, stops the walk (w.Over), the tree built so far is partial, and the
 // handler refuses the document (NUR535).
-func buildXpTree(w *core.ValueWalk, doc native.Value) *xpNode {
+func buildXpTree(w *core.ValueWalk, doc core.Value) *xpNode {
 	root := &xpNode{typ: xpath.RootNode}
 	el := buildXpElement(w, doc)
 	el.parent = root
@@ -109,8 +87,8 @@ func buildXpTree(w *core.ValueWalk, doc native.Value) *xpNode {
 // buildXpElement mirrors one boru Xml element (and its subtree) into an
 // xpNode, on the walk w. A walk that is over adds no more attributes or
 // children.
-func buildXpElement(w *core.ValueWalk, v native.Value) *xpNode {
-	tag, attr, cren, _ := native.XmlParts(v)
+func buildXpElement(w *core.ValueWalk, v core.Value) *xpNode {
+	tag, attr, cren, _ := core.XmlParts(v)
 	n := &xpNode{typ: xpath.ElementNode, name: tag, boru: v}
 	if attr != nil {
 		for _, k := range attr.Keys() {
@@ -128,7 +106,7 @@ func buildXpElement(w *core.ValueWalk, v native.Value) *xpNode {
 			return n
 		}
 		var child *xpNode
-		if native.IsXmlValue(c) {
+		if core.IsXmlValue(c) {
 			child = buildXpElement(w, c)
 		} else {
 			child = &xpNode{typ: xpath.TextNode, text: xpText(w, c)}
@@ -149,8 +127,8 @@ func buildXpElement(w *core.ValueWalk, v native.Value) *xpNode {
 // unquoted content, any other value its print (mirroring the kernel's
 // xmlChildText), rendered as a step of the walk w (core.ValueWalk.Text) — a
 // walk that is over, or one the render stops, gives "".
-func xpText(w *core.ValueWalk, v native.Value) string {
-	if s, err := native.AsString(v); err == nil {
+func xpText(w *core.ValueWalk, v core.Value) string {
+	if s, err := core.AsString(v); err == nil {
 		return s
 	}
 	return w.Text(v)
@@ -284,20 +262,20 @@ func (x *xpNav) MoveTo(other xpath.NodeNavigator) bool {
 	return true
 }
 
-// miniXPathHandler implements `xp`: compile the XPath src (args[0]), evaluate it
+// xpathHandler implements `xp`: compile the XPath src (args[0]), evaluate it
 // over the stack Xml subject (args[2]), and return the result as a List.
-func miniXPathHandler(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
+func (ml *miniLang) xpathHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	src, err := args[0].AsConcreteString()
 	if err != nil {
 		return nil, r.BoruError("mini_error", "xp: src: "+err.Error(), "lang_xp")
 	}
 	doc := args[2]
-	if !native.IsXmlValue(doc) {
+	if !core.IsXmlValue(doc) {
 		return nil, r.BoruErrorHint("mini_error",
 			"xp: expected an Xml element, got "+doc.Parent().String(), "lang_xp",
 			"the xp document must be a Node/Xml value (an <tag>…</tag> literal)")
 	}
-	expr, perr := miniCompiledXPath(src)
+	expr, perr := ml.xpath.get(src)
 	if perr != nil {
 		return nil, r.BoruErrorHint("mini_parse_error", "xp: "+perr.Error(), "lang_xp",
 			"write an XPath like //book/title, //@id or count(//item)")
@@ -308,26 +286,26 @@ func miniXPathHandler(args []native.Value, _ map[string]native.Value, _ []native
 		return nil, w.Refused("lang_xp")
 	}
 	result := expr.Evaluate(newXpNav(tree))
-	return []native.Value{native.NewList(xpResultToList(result))}, nil
+	return []core.Value{core.NewList(xpResultToList(result))}, nil
 }
 
 // xpResultToList projects an antchfx XPath result into boru values. A node-set
 // yields one value per matched node; a scalar (boolean/number/string) yields a
 // single-element list.
-func xpResultToList(result any) []native.Value {
+func xpResultToList(result any) []core.Value {
 	switch v := result.(type) {
 	case *xpath.NodeIterator:
-		var out []native.Value
+		var out []core.Value
 		for v.MoveNext() {
 			out = append(out, xpNodeToValue(v.Current()))
 		}
 		return out
 	case bool:
-		return []native.Value{native.NewBoolean(v)}
+		return []core.Value{core.NewBoolean(v)}
 	case float64:
-		return []native.Value{xpNumberToValue(v)}
+		return []core.Value{xpNumberToValue(v)}
 	case string:
-		return []native.Value{native.NewString(v)}
+		return []core.Value{core.NewString(v)}
 	default:
 		return nil
 	}
@@ -336,18 +314,18 @@ func xpResultToList(result any) []native.Value {
 // xpNodeToValue converts one matched node back to a boru value: an element node
 // to its source Node/Xml value (so it composes with the xml-* words), an
 // attribute or text node to its String value.
-func xpNodeToValue(nav xpath.NodeNavigator) native.Value {
-	if n, ok := nav.(*xpNav); ok && n.attr == -1 && native.IsXmlValue(n.cur.boru) {
+func xpNodeToValue(nav xpath.NodeNavigator) core.Value {
+	if n, ok := nav.(*xpNav); ok && n.attr == -1 && core.IsXmlValue(n.cur.boru) {
 		return n.cur.boru
 	}
-	return native.NewString(nav.Value())
+	return core.NewString(nav.Value())
 }
 
 // xpNumberToValue coerces an integral XPath number to Integer (count/position),
 // leaving genuine fractions as Float (sum/div).
-func xpNumberToValue(f float64) native.Value {
+func xpNumberToValue(f float64) core.Value {
 	if !math.IsInf(f, 0) && !math.IsNaN(f) && f == math.Trunc(f) {
-		return native.NewInteger(int64(f))
+		return core.NewInteger(int64(f))
 	}
-	return native.NewFloat(f)
+	return core.NewFloat(f)
 }

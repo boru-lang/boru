@@ -8,18 +8,16 @@ import (
 
 	"github.com/antchfx/xpath"
 	core "github.com/boru-lang/boru/core/go"
-	"github.com/boru-lang/boru/lang/go/native"
 	tabnasexpr "github.com/tabnas/expr/go"
 )
 
 // Wave-4 coverage for the query / formula / xpath / glob mini-languages:
-// modules/minilang_math.go (the `math` kind), minilang_query.go (`jp` and
-// `jq`), minilang_xpath.go (`xp` and its xpNode/xpNav mirror), and gex.go
-// (the `gex` selector kind) — positive rows lifted from
+// math.go (the `math` kind), query.go (`jp` and `jq`), xpath.go (`xp` and
+// its xpNode/xpNav mirror), and gex.go (the `gex` selector kind) — positive rows lifted from
 // lang/spec/module-minilang.tsv, each paired with the loud rejection.
 
 // mlw4Int / mlw4Float / mlw4Str read the last stack value as a scalar.
-func mlw4Int(t *testing.T, out []native.Value) int64 {
+func mlw4Int(t *testing.T, out []core.Value) int64 {
 	t.Helper()
 	n, err := out[len(out)-1].AsConcreteInteger()
 	if err != nil {
@@ -28,7 +26,7 @@ func mlw4Int(t *testing.T, out []native.Value) int64 {
 	return n
 }
 
-func mlw4Float(t *testing.T, out []native.Value) float64 {
+func mlw4Float(t *testing.T, out []core.Value) float64 {
 	t.Helper()
 	f, err := out[len(out)-1].AsConcreteFloat()
 	if err != nil {
@@ -56,7 +54,7 @@ func TestMiniWave4MathFormulas(t *testing.T) {
 		{`'2^0'`, `{}`, 1},          // ipow zero exponent
 	}
 	for _, c := range intCases {
-		r := mcovReg(t)
+		r := testRegistry(t)
 		out := mcovRun(t, r, mcovImp+`mini math `+c.src+` `+c.opts)
 		if got := mlw4Int(t, out); got != c.want {
 			t.Errorf("math %s %s = %d, want %d", c.src, c.opts, got, c.want)
@@ -77,7 +75,7 @@ func TestMiniWave4MathFormulas(t *testing.T) {
 		{`'-x'`, `{x:2.5}`, -2.5}, // unary minus, float arm
 	}
 	for _, c := range floatCases {
-		r := mcovReg(t)
+		r := testRegistry(t)
 		out := mcovRun(t, r, mcovImp+`mini math `+c.src+` `+c.opts)
 		if got := mlw4Float(t, out); math.Abs(got-c.want) > 1e-12 {
 			t.Errorf("math %s %s = %v, want %v", c.src, c.opts, got, c.want)
@@ -86,11 +84,13 @@ func TestMiniWave4MathFormulas(t *testing.T) {
 }
 
 // TestMiniWave4MathRejections pins the loud math-kind failures: malformed
-// formulas, unbound variables, zero division in both domains, and
-// non-numeric variable bindings.
+// formulas (one the walk cannot fold, one the parser refuses), unbound
+// variables, zero division in both domains, and non-numeric variable
+// bindings.
 func TestMiniWave4MathRejections(t *testing.T) {
 	cases := []struct{ name, src, want string }{
-		{"trailing operator", `mini math 'x +' {x:1}`, "mini_syntax_error"},
+		{"trailing operator", `mini math 'x +' {x:1}`, "mini_syntax_error]: math: malformed formula"},
+		{"unbalanced paren", `mini math '(x+y' {x:1 y:2}`, "mini_syntax_error]: math: "},
 		{"unbound variable", `mini math 'x+q' {x:1}`, "mini_eval_error"},
 		{"integer division by zero", `mini math 'x/y' {x:1 y:0}`, "mini_eval_error"},
 		{"float division by zero", `mini math 'x/y' {x:1.0 y:0}`, "mini_eval_error"},
@@ -100,7 +100,7 @@ func TestMiniWave4MathRejections(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			err := mcovErr(t, mcovReg(t), mcovImp+c.src)
+			err := mcovErr(t, testRegistry(t), mcovImp+c.src)
 			if err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Fatalf("%s: error %v does not contain %q", c.src, err, c.want)
 			}
@@ -147,16 +147,16 @@ func TestMiniWave4MathInternals(t *testing.T) {
 		t.Errorf("unknown operator: %v, want unsupported operator", err)
 	}
 
-	if mv, ok := boruToMval(native.NewInteger(4)); !ok || !mv.isInt || mv.i != 4 {
+	if mv, ok := boruToMval(core.NewInteger(4)); !ok || !mv.isInt || mv.i != 4 {
 		t.Errorf("boruToMval(4) = %+v %v", mv, ok)
 	}
-	if mv, ok := boruToMval(native.NewFloat(2.5)); !ok || mv.isInt || mv.f != 2.5 {
+	if mv, ok := boruToMval(core.NewFloat(2.5)); !ok || mv.isInt || mv.f != 2.5 {
 		t.Errorf("boruToMval(2.5) = %+v %v", mv, ok)
 	}
-	if _, ok := boruToMval(native.NewString("x")); ok {
+	if _, ok := boruToMval(core.NewString("x")); ok {
 		t.Error("boruToMval(String) must decline")
 	}
-	if _, ok := boruToMval(native.NewTypeLiteral(native.TInteger)); ok {
+	if _, ok := boruToMval(core.NewTypeLiteral(core.TInteger)); ok {
 		t.Error("boruToMval(type literal) must decline")
 	}
 	if got := (mval{i: 3, isInt: true}).asFloat(); got != 3.0 {
@@ -170,15 +170,15 @@ func TestMiniWave4MathInternals(t *testing.T) {
 // TestMiniWave4MathHandlerArgGuards pins miniMathHandler's direct arg arms:
 // a non-String src and a non-concrete opts Map.
 func TestMiniWave4MathHandlerArgGuards(t *testing.T) {
-	r := mcovReg(t)
-	if _, err := miniMathHandler([]native.Value{
-		native.NewInteger(1), native.NewMap(native.NewOrderedMap()),
+	r := testRegistry(t)
+	if _, err := miniMathHandler([]core.Value{
+		core.NewInteger(1), core.NewMap(core.NewOrderedMap()),
 	}, nil, nil, r); err == nil || !strings.Contains(err.Error(), "mini_error") {
 		t.Errorf("integer src: %v, want mini_error", err)
 	}
 	// A Map type literal in the opts slot: no vars bound, formula still runs.
-	out, err := miniMathHandler([]native.Value{
-		native.NewString("1+2"), native.NewTypeLiteral(native.TMap),
+	out, err := miniMathHandler([]core.Value{
+		core.NewString("1+2"), core.NewTypeLiteral(core.TMap),
 	}, nil, nil, r)
 	if err != nil {
 		t.Fatalf("literal opts: %v", err)
@@ -192,37 +192,41 @@ func TestMiniWave4MathHandlerArgGuards(t *testing.T) {
 // bare List, a class instance, a Record and a Table — plus the loud
 // malformed-path rejection.
 func TestMiniWave4JsonPath(t *testing.T) {
-	r := mcovReg(t)
+	r := testRegistry(t)
 	out := mcovRun(t, r, mcovImp+
 		`{store:{book:[{title:'A'} {title:'B'}]}} mini jp '$.store.book[*].title' {}`)
 	if got := out[len(out)-1].String(); got != "['A' 'B']" {
 		t.Errorf("jp titles = %q", got)
 	}
 
-	out = mcovRun(t, mcovReg(t), mcovImp+`[{n:1} {n:2} {n:3}] mini jp '$[*].n'`)
+	out = mcovRun(t, testRegistry(t), mcovImp+`[{n:1} {n:2} {n:3}] mini jp '$[*].n'`)
 	if got := out[len(out)-1].String(); got != "[1 2 3]" {
 		t.Errorf("jp list subject = %q", got)
 	}
 
-	out = mcovRun(t, mcovReg(t), mcovImp+
-		`def Pt class {x:Integer y:Integer} end  (make Pt {x:7 y:9}) mini jp '$.x'`)
+	r = testRegistry(t)
+	bindValue(t, r, "Pt", `class {x:Integer y:Integer} end`)
+	out = mcovRun(t, r, mcovImp+`(make Pt {x:7 y:9}) mini jp '$.x'`)
 	if got := out[len(out)-1].String(); got != "[7]" {
 		t.Errorf("jp class instance = %q", got)
 	}
 
-	out = mcovRun(t, mcovReg(t), mcovImp+
-		`def R (refine Record [{a:Integer b:String}])  (make R {a:5 b:'hi'}) mini jp '$.b' {}`)
+	r = testRegistry(t)
+	bindValue(t, r, "R", `refine Record [{a:Integer b:String}]`)
+	out = mcovRun(t, r, mcovImp+`(make R {a:5 b:'hi'}) mini jp '$.b' {}`)
 	if got := out[len(out)-1].String(); got != "['hi']" {
 		t.Errorf("jp record = %q", got)
 	}
 
-	out = mcovRun(t, mcovReg(t), mcovImp+
-		`def Row (refine Record [{a:Integer b:String}])  def T (refine Table Row)  (make T [[1 'x'] [2 'y']]) mini jp '$[*].a'`)
+	r = testRegistry(t)
+	bindValue(t, r, "Row", `refine Record [{a:Integer b:String}]`)
+	bindValue(t, r, "T", `refine Table Row`)
+	out = mcovRun(t, r, mcovImp+`(make T [[1 'x'] [2 'y']]) mini jp '$[*].a'`)
 	if got := out[len(out)-1].String(); got != "[1 2]" {
 		t.Errorf("jp table = %q", got)
 	}
 
-	if err := mcovErr(t, mcovReg(t), mcovImp+`{a:1} mini jp '$.[' {}`); err == nil ||
+	if err := mcovErr(t, testRegistry(t), mcovImp+`{a:1} mini jp '$.[' {}`); err == nil ||
 		!strings.Contains(err.Error(), "mini_parse_error") {
 		t.Errorf("malformed jsonpath: %v, want mini_parse_error", err)
 	}
@@ -231,33 +235,35 @@ func TestMiniWave4JsonPath(t *testing.T) {
 // TestMiniWave4Jq drives `jq` over map / list / table subjects, a scalar
 // subject through docToAny's fall-through, and the loud parse / eval errors.
 func TestMiniWave4Jq(t *testing.T) {
-	out := mcovRun(t, mcovReg(t), mcovImp+`{a:1 b:2} mini jq '.a + .b' {}`)
+	out := mcovRun(t, testRegistry(t), mcovImp+`{a:1 b:2} mini jq '.a + .b' {}`)
 	if got := out[len(out)-1].String(); got != "[3]" {
 		t.Errorf("jq add = %q", got)
 	}
 
-	out = mcovRun(t, mcovReg(t), mcovImp+`[1 2 3 4] mini jq '.[] | select(. > 2)'`)
+	out = mcovRun(t, testRegistry(t), mcovImp+`[1 2 3 4] mini jq '.[] | select(. > 2)'`)
 	if got := out[len(out)-1].String(); got != "[3 4]" {
 		t.Errorf("jq select = %q", got)
 	}
 
-	out = mcovRun(t, mcovReg(t), mcovImp+
-		`def Row (refine Record [{a:Integer}])  def T (refine Table Row)  (make T [[1] [2] [3]]) mini jq 'map(.a) | add'`)
+	r := testRegistry(t)
+	bindValue(t, r, "Row", `refine Record [{a:Integer}]`)
+	bindValue(t, r, "T", `refine Table Row`)
+	out = mcovRun(t, r, mcovImp+`(make T [[1] [2] [3]]) mini jq 'map(.a) | add'`)
 	if got := out[len(out)-1].String(); got != "[6]" {
 		t.Errorf("jq table sum = %q", got)
 	}
 
 	// Scalar subject: docToAny falls through to the standard conversion.
-	out = mcovRun(t, mcovReg(t), mcovImp+`42 mini jq '. + 1'`)
+	out = mcovRun(t, testRegistry(t), mcovImp+`42 mini jq '. + 1'`)
 	if got := out[len(out)-1].String(); got != "[43]" {
 		t.Errorf("jq scalar subject = %q", got)
 	}
 
-	if err := mcovErr(t, mcovReg(t), mcovImp+`{a:1} mini jq '.[' {}`); err == nil ||
+	if err := mcovErr(t, testRegistry(t), mcovImp+`{a:1} mini jq '.[' {}`); err == nil ||
 		!strings.Contains(err.Error(), "mini_parse_error") {
 		t.Errorf("malformed jq: %v, want mini_parse_error", err)
 	}
-	if err := mcovErr(t, mcovReg(t), mcovImp+`{a:1} mini jq '.a / 0' {}`); err == nil ||
+	if err := mcovErr(t, testRegistry(t), mcovImp+`{a:1} mini jq '.a / 0' {}`); err == nil ||
 		!strings.Contains(err.Error(), "mini_eval_error") {
 		t.Errorf("jq division by zero: %v, want mini_eval_error", err)
 	}
@@ -276,22 +282,22 @@ func TestMiniWave4QueryInternals(t *testing.T) {
 		t.Errorf("oversized big.Int should project to Float, got %v (%v)", v, err)
 	}
 
-	if got := docToAny(&core.ValueWalk{}, native.NewTypeLiteral(native.TMap)); got != nil {
+	if got := docToAny(&core.ValueWalk{}, core.NewTypeLiteral(core.TMap)); got != nil {
 		t.Errorf("docToAny(type literal) = %v, want nil", got)
 	}
 	// Non-Ideal input to idealListToAny falls back to the standard conversion.
-	if got := idealListToAny(&core.ValueWalk{}, native.NewInteger(7)); got != int64(7) && got != any(7) {
+	if got := idealListToAny(&core.ValueWalk{}, core.NewInteger(7)); got != int64(7) && got != any(7) {
 		t.Logf("idealListToAny(7) = %#v", got) // fallback shape is conversion-defined
 	}
 
-	r := mcovReg(t)
-	if _, err := miniJqHandler([]native.Value{
-		native.NewInteger(1), native.NewMap(native.NewOrderedMap()), native.NewInteger(1),
+	r := testRegistry(t)
+	if _, err := testMiniLang(t, MiniLangHost{}).jqHandler([]core.Value{
+		core.NewInteger(1), core.NewMap(core.NewOrderedMap()), core.NewInteger(1),
 	}, nil, nil, r); err == nil || !strings.Contains(err.Error(), "mini_error") {
 		t.Errorf("jq integer src: %v, want mini_error", err)
 	}
-	if _, err := miniJsonPathHandler([]native.Value{
-		native.NewInteger(1), native.NewMap(native.NewOrderedMap()), native.NewInteger(1),
+	if _, err := miniJsonPathHandler([]core.Value{
+		core.NewInteger(1), core.NewMap(core.NewOrderedMap()), core.NewInteger(1),
 	}, nil, nil, r); err == nil || !strings.Contains(err.Error(), "mini_error") {
 		t.Errorf("jp integer src: %v, want mini_error", err)
 	}
@@ -315,14 +321,14 @@ func TestMiniWave4XPath(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			out := mcovRun(t, mcovReg(t), mcovImp+c.src)
+			out := mcovRun(t, testRegistry(t), mcovImp+c.src)
 			if got := out[len(out)-1].String(); got != c.want {
 				t.Errorf("%s = %q, want %q", c.src, got, c.want)
 			}
 		})
 	}
 
-	if err := mcovErr(t, mcovReg(t), mcovImp+`<r><a/></r> mini xp '//['`); err == nil ||
+	if err := mcovErr(t, testRegistry(t), mcovImp+`<r><a/></r> mini xp '//['`); err == nil ||
 		!strings.Contains(err.Error(), "mini_parse_error") {
 		t.Errorf("malformed xpath: %v, want mini_parse_error", err)
 	}
@@ -331,16 +337,16 @@ func TestMiniWave4XPath(t *testing.T) {
 // TestMiniWave4XPathHandlerGuards pins miniXPathHandler's direct arg arms:
 // a non-String src and a non-Xml document.
 func TestMiniWave4XPathHandlerGuards(t *testing.T) {
-	r := mcovReg(t)
+	r := testRegistry(t)
 	xml := mcovRun(t, r, `<r><a/></r>`)
 	doc := xml[len(xml)-1]
-	if _, err := miniXPathHandler([]native.Value{
-		native.NewInteger(1), native.NewMap(native.NewOrderedMap()), doc,
+	if _, err := testMiniLang(t, MiniLangHost{}).xpathHandler([]core.Value{
+		core.NewInteger(1), core.NewMap(core.NewOrderedMap()), doc,
 	}, nil, nil, r); err == nil || !strings.Contains(err.Error(), "mini_error") {
 		t.Errorf("xp integer src: %v, want mini_error", err)
 	}
-	if _, err := miniXPathHandler([]native.Value{
-		native.NewString("//a"), native.NewMap(native.NewOrderedMap()), native.NewInteger(3),
+	if _, err := testMiniLang(t, MiniLangHost{}).xpathHandler([]core.Value{
+		core.NewString("//a"), core.NewMap(core.NewOrderedMap()), core.NewInteger(3),
 	}, nil, nil, r); err == nil || !strings.Contains(err.Error(), "expected an Xml element") {
 		t.Errorf("xp non-Xml doc: %v, want expected-an-Xml-element", err)
 	}
@@ -350,10 +356,10 @@ func TestMiniWave4XPathHandlerGuards(t *testing.T) {
 // every Move* arm (success and compile failure), the attribute cursor, innerText,
 // and the scalar projections xpText / xpNumberToValue / xpResultToList.
 func TestMiniWave4XpNav(t *testing.T) {
-	r := mcovReg(t)
+	r := testRegistry(t)
 	out := mcovRun(t, r, `<r id="7" k="v"><a>1</a><b/>tail</r>`)
 	doc := out[len(out)-1]
-	if !native.IsXmlValue(doc) {
+	if !core.IsXmlValue(doc) {
 		t.Fatalf("expected an Xml literal, got %v", doc)
 	}
 	root := buildXpTree(&core.ValueWalk{}, doc)
@@ -462,7 +468,7 @@ func TestMiniWave4XpNav(t *testing.T) {
 	}
 
 	// Scalar projections.
-	if xpText(&core.ValueWalk{}, native.NewInteger(5)) != "5" {
+	if xpText(&core.ValueWalk{}, core.NewInteger(5)) != "5" {
 		t.Error("xpText should render a non-String scalar as its print")
 	}
 	if v := xpNumberToValue(2.0); v.String() != "2" {
@@ -504,16 +510,16 @@ func TestMiniWave4Gex(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			out := mcovRun(t, mcovReg(t), mcovImp+c.src)
+			out := mcovRun(t, testRegistry(t), mcovImp+c.src)
 			if got := out[len(out)-1].String(); got != c.want {
 				t.Errorf("%s = %q, want %q", c.src, got, c.want)
 			}
 		})
 	}
 
-	r := mcovReg(t)
-	if _, err := miniGexHandler([]native.Value{
-		native.NewInteger(1), native.NewMap(native.NewOrderedMap()), native.NewString("x"),
+	r := testRegistry(t)
+	if _, err := testMiniLang(t, MiniLangHost{}).gexHandler([]core.Value{
+		core.NewInteger(1), core.NewMap(core.NewOrderedMap()), core.NewString("x"),
 	}, nil, nil, r); err == nil || !strings.Contains(err.Error(), "mini_error") {
 		t.Errorf("gex integer src: %v, want mini_error", err)
 	}

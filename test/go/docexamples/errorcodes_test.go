@@ -82,13 +82,15 @@ import (
 // pure words (design/CLI-BASE-LAYER.0.md §3.6), whose refusals are the
 // kernel's today and whose later slices bring sites of their own;
 // `pure/format/go` carries the writers' `emit_unsupported`, which
-// boru:emitlang raises.
+// boru:emitlang raises; `pure/query/go` carries the mini-languages'
+// codes (`mini_parse_error`, `mini_eval_error` and the rest), which
+// boru:minilang raises.
 //
 // This list is COUPLED TO THE MODULE LAYOUT. Extracting a module without
 // adding it here does not fail at the extraction — it fails later as
 // "registered but attached by no site", which is how the parser cut was
 // caught (float_overflow, minted in parse.go, fell out of every root).
-var codeSourceRoots = []string{"core/go", "check/go", "parser/go", "basic/go", "pure/go", "pure/format/go", "lang/go"}
+var codeSourceRoots = []string{"core/go", "check/go", "parser/go", "basic/go", "pure/go", "pure/format/go", "pure/query/go", "lang/go"}
 
 // codeMintPatterns match every shape that ATTACHES an error code to an
 // error or a diagnostic. Capture group 1 is the code.

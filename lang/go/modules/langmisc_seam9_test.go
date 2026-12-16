@@ -1,10 +1,8 @@
 package modules
 
 import (
-	"errors"
 	"testing"
 
-	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/lang/go/native"
 )
 
@@ -19,45 +17,6 @@ func w9TestHandler(t *testing.T, parent *native.Registry, word string) native.Ha
 	}
 	t.Fatalf("test native %q not found", word)
 	return nil
-}
-
-// --- minilang_query.go -----------------------------------------------------
-
-// w9ListConv is a custom Ideal Behavior whose ToList is test-controlled, to
-// drive idealListToAny's two error arms.
-type w9ListConv struct {
-	list native.Value
-	err  error
-}
-
-func (w9ListConv) Match(v native.Value, t *native.Type) bool {
-	return native.DefaultBehavior.Match(v, t)
-}
-func (w9ListConv) Format(v native.Value) string { return native.DefaultBehavior.Format(v) }
-func (w9ListConv) Equal(a, b native.Value) bool { return native.DefaultBehavior.Equal(a, b) }
-func (w9ListConv) ToMap(native.Value) (native.Value, error) {
-	return native.NewMap(native.NewOrderedMap()), nil
-}
-func (c w9ListConv) ToList(native.Value) (native.Value, error) { return c.list, c.err }
-
-// TestW9IdealListToAnyErrorArms drives idealListToAny's ConvertIdealToList
-// error (minilang_query.go:75) and its AsList-error (79) fallbacks.
-func TestW9IdealListToAnyErrorArms(t *testing.T) {
-	r := mcovReg(t)
-
-	// 75: a converter whose ToList returns a real error.
-	tErr := r.Types.MintTypeWithBehavior("W9ListErr", native.TIdeal,
-		w9ListConv{err: errors.New("boom")})
-	if out := idealListToAny(&core.ValueWalk{}, core.NewExtension(tErr, "x")); out == nil {
-		t.Error("idealListToAny(convert-error) should fall back to ValueToAny")
-	}
-
-	// 79: a converter whose ToList succeeds but returns a non-list value.
-	tNL := r.Types.MintTypeWithBehavior("W9ListNL", native.TIdeal,
-		w9ListConv{list: native.NewInteger(7)})
-	if out := idealListToAny(&core.ValueWalk{}, core.NewExtension(tNL, "x")); out == nil {
-		t.Error("idealListToAny(non-list result) should fall back to ValueToAny")
-	}
 }
 
 // --- test.go interpreter-path body compile failures --------------------------------

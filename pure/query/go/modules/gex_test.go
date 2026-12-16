@@ -1,6 +1,13 @@
 package modules
 
-import "testing"
+import (
+	"errors"
+	"regexp"
+	"strings"
+	"testing"
+
+	core "github.com/boru-lang/boru/core/go"
+)
 
 // TestGexSpecToRegexp pins the glob→regexp translation: the wildcards, the
 // literal-escape digraphs, and the ^…$ anchoring.
@@ -63,17 +70,45 @@ func TestGexMatch(t *testing.T) {
 	}
 }
 
-// TestGexCompileMemoized: the same source returns the same cached *Regexp.
-func TestGexCompileMemoized(t *testing.T) {
-	a, err := gexCompile("x*y")
+// TestGexCompiledOncePerBuild: a build's gex cache answers the same
+// *Regexp for the same source, and another build (another import of the
+// module) compiles its own.
+func TestGexCompiledOncePerBuild(t *testing.T) {
+	ml := testMiniLang(t, MiniLangHost{})
+	a, err := ml.gex.get("x*y")
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := gexCompile("x*y")
+	b, err := ml.gex.get("x*y")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if a != b {
-		t.Error("gexCompile did not memoize: distinct *Regexp for the same source")
+		t.Error("the gex cache did not memoize: distinct *Regexp for the same source")
+	}
+	c, err := testMiniLang(t, MiniLangHost{}).gex.get("x*y")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c == a {
+		t.Error("another build answered this one's *Regexp: the builds share a cache")
+	}
+}
+
+// TestGexRefusalGivesAnotherErrorAsItIs: a glob whose compile fails with
+// an error that is not regexp's is refused with that error as it is
+// (gexReason), under mini_parse_error and the glob's hint.
+func TestGexRefusalGivesAnotherErrorAsItIs(t *testing.T) {
+	ml := testMiniLang(t, MiniLangHost{})
+	ml.gex = newCompiledCache(func(string) (*regexp.Regexp, error) {
+		return nil, errors.New("compile declined")
+	})
+	_, err := ml.gexHandler([]core.Value{
+		core.NewString("b*"), core.NewMap(core.NewOrderedMap()), core.NewString("subject"),
+	}, nil, nil, testRegistry(t))
+	var be *core.BoruError
+	if !errors.As(err, &be) || be.Code != "mini_parse_error" || be.Detail != "gex: compile declined" ||
+		!strings.Contains(be.Hint, "**") {
+		t.Fatalf("gex = %v, want mini_parse_error \"gex: compile declined\" with the glob's hint", err)
 	}
 }

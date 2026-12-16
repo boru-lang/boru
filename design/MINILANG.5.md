@@ -3,7 +3,7 @@
 **Status:** Phase 1 **LANDED** (2026-06-12) with two kinds: the core
 `mini` word (`pure/go/macro.go`), the `boru:minilang`
 module with `re` (Go regexp) and `bf` (brainfuck) plus
-`MiniLang.register` / `MiniLang.kinds` (`lang/go/modules/minilang.go`),
+`MiniLang.register` / `MiniLang.kinds` (`pure/query/go/modules/minilang.go`),
 static checking through the expansion, and the
 `lang/spec/module-minilang.tsv` battery. The rest of the kind
 catalogue (§5), compile hooks, and the optional lexer sugar remain
@@ -441,9 +441,9 @@ registering the same kind name collide loudly at import time.
 
 ### Memoising a boru-registered kind
 
-A built-in kind caches its compiled artifact in a private,
-process-global Go map (`re`'s `miniCompiledPattern`, `xp`'s
-`miniXPathExprs`) — a table a boru kind author cannot reach, and there
+A built-in kind caches its compiled artifact in a private Go table,
+one per import of the module and capped at 512 sources (`re`'s, `gex`'s
+and `xp`'s `compiledCache`) — a table a boru kind author cannot reach, and there
 is **no automatic per-kind cache**: the registered `fn` body runs on
 every `mini` call. So a boru kind memoises the same way conceptually —
 it holds **its own cross-call cache** and short-circuits on a hit. The
@@ -780,7 +780,7 @@ literal-only / strict mode):
 2. `mini` has **no expansion cache** (Phase 1: "the `re` compile memo covers
    the hot cost"), so even a literal recompiles every time the call is stepped.
    Literal-gating buys no "compile once" win; hooks **memoize** instead (as
-   `re` does via `miniCompiledPattern`).
+   `re` does, through its import's cache).
 
 So the contract is simply: *the hook runs whenever `src` is concrete; check
 mode and a non-concrete src use the transducer.* A hook author guarantees the
@@ -833,7 +833,7 @@ the `Rand.with-seed` style). Rev 1's kind catalogue is retained as
 The §10 prototype, verbatim as last run (green). This is *model*
 code: the real `mini` is native (`pure/go/macro.go`,
 beside the macro words — **landed**) and the standard kinds are Go
-(`lang/go/modules/minilang.go` — **landed**); the executable spec is
+(`pure/query/go/modules/minilang.go` — **landed**); the executable spec is
 now `lang/spec/module-minilang.tsv`. The appendix remains as the
 record of the design-validation prototype.
 

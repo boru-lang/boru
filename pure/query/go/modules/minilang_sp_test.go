@@ -1,9 +1,8 @@
 package modules
 
 import (
+	core "github.com/boru-lang/boru/core/go"
 	"testing"
-
-	"github.com/boru-lang/boru/lang/go/native"
 )
 
 // TestMiniSpHandler drives the sp handler over crafted subjects, covering
@@ -11,27 +10,25 @@ import (
 // number scalar), the Map and List subject builders, and the three error
 // arms (non-string src, non-container subject, malformed XPath).
 func TestMiniSpHandler(t *testing.T) {
-	r, err := native.DefaultRegistry()
-	if err != nil {
-		t.Fatalf("DefaultRegistry: %v", err)
-	}
-	opts := native.NewMap(native.NewOrderedMap())
+	r := testRegistry(t)
+	ml := testMiniLang(t, MiniLangHost{})
+	opts := core.NewMap(core.NewOrderedMap())
 
 	// Subject {a:1 b:{c:2}}: a scalar entry and a nested-map entry.
-	inner := native.NewOrderedMap()
-	inner.Set("c", native.NewInteger(2))
-	om := native.NewOrderedMap()
-	om.Set("a", native.NewInteger(1))
-	om.Set("b", native.NewMap(inner))
-	doc := native.NewMap(om)
+	inner := core.NewOrderedMap()
+	inner.Set("c", core.NewInteger(2))
+	om := core.NewOrderedMap()
+	om.Set("a", core.NewInteger(1))
+	om.Set("b", core.NewMap(inner))
+	doc := core.NewMap(om)
 
-	first := func(src string) native.Value {
+	first := func(src string) core.Value {
 		t.Helper()
-		out, herr := miniSpHandler([]native.Value{native.NewString(src), opts, doc}, nil, nil, r)
+		out, herr := ml.spHandler([]core.Value{core.NewString(src), opts, doc}, nil, nil, r)
 		if herr != nil {
 			t.Fatalf("sp %q: %v", src, herr)
 		}
-		lst, lerr := native.AsList(out[0])
+		lst, lerr := core.AsList(out[0])
 		if lerr != nil || lst.Len() == 0 {
 			t.Fatalf("sp %q: no result (%v)", src, out)
 		}
@@ -63,23 +60,23 @@ func TestMiniSpHandler(t *testing.T) {
 	}
 
 	// A List subject builds `item` elements.
-	lst := native.NewList([]native.Value{native.NewInteger(10), native.NewInteger(20)})
-	out, herr := miniSpHandler([]native.Value{native.NewString("//item"), opts, lst}, nil, nil, r)
+	lst := core.NewList([]core.Value{core.NewInteger(10), core.NewInteger(20)})
+	out, herr := ml.spHandler([]core.Value{core.NewString("//item"), opts, lst}, nil, nil, r)
 	if herr != nil {
 		t.Fatalf("list subject: %v", herr)
 	}
-	if rl, _ := native.AsList(out[0]); rl.Len() != 2 {
+	if rl, _ := core.AsList(out[0]); rl.Len() != 2 {
 		t.Errorf("//item over a 2-element list = %v", out)
 	}
 
 	// Error arms.
-	if _, e := miniSpHandler([]native.Value{native.NewTypeLiteral(native.TString), opts, doc}, nil, nil, r); e == nil {
+	if _, e := ml.spHandler([]core.Value{core.NewTypeLiteral(core.TString), opts, doc}, nil, nil, r); e == nil {
 		t.Error("non-string src should error")
 	}
-	if _, e := miniSpHandler([]native.Value{native.NewString("/a"), opts, native.NewTypeLiteral(native.TMap)}, nil, nil, r); e == nil {
+	if _, e := ml.spHandler([]core.Value{core.NewString("/a"), opts, core.NewTypeLiteral(core.TMap)}, nil, nil, r); e == nil {
 		t.Error("non-container subject should error")
 	}
-	if _, e := miniSpHandler([]native.Value{native.NewString("//["), opts, doc}, nil, nil, r); e == nil {
+	if _, e := ml.spHandler([]core.Value{core.NewString("//["), opts, doc}, nil, nil, r); e == nil {
 		t.Error("malformed XPath should error")
 	}
 }

@@ -270,6 +270,7 @@ Read the relevant one before changing that module:
 | Base language layer — fundamental words, predefined content types | [basic/go/CLAUDE.md](basic/go/CLAUDE.md) |
 | Pure words — the words that compute and change nothing, and the purity gate | [pure/go/CLAUDE.md](pure/go/CLAUDE.md) |
 | Formats — the readers, the writers, the format registry's defaults, `boru:emitlang` and the Unicode normaliser | [pure/format/go/CLAUDE.md](pure/format/go/CLAUDE.md) |
+| Query languages — `boru:minilang`, the kinds `mini` runs (regexp, glob, jq, JSONPath, XPath and the others), and what a host gives them | [pure/query/go/CLAUDE.md](pure/query/go/CLAUDE.md) |
 | The parser — source text to kernel values, and the never-invent-names rule | [parser/go/CLAUDE.md](parser/go/CLAUDE.md) |
 | Language layer — native words, modules, registry, help/describe, capabilities | [lang/go/CLAUDE.md](lang/go/CLAUDE.md) |
 
@@ -320,6 +321,7 @@ A few rules from those guides that bite hardest when missed:
 | `basic/go/` | The base language layer: fundamental words (stack, definition, control, type-generics) + predefined content types. Depends on core+parser only — not check, which it reaches through core-owned seams (ADR-013). |
 | `pure/go/` | The pure words: the words that compute an answer and change nothing outside the run (arithmetic, Boolean, comparison, bytes, errors, sort, unify, function values, make, unpack, the type words, inspect, canon, the flex and XML words, the storage and accessor words, and the array and map words so far). Depends on the kernel only; `make purity-gate` holds it to the rule (ADR-017). |
 | `pure/format/go/` | The formats: the readers a value is read from (text, lines, json, jsonic, csv, tsv, and the tabnas family's ini, json5, jsonc, toml, yaml, xml, zon, markdown and feed), the writers it is written as, and the format registry's defaults; `boru:emitlang` (package `modules`) and the Unicode normaliser a host gives `boru:string-util` (package `normalize`, over `x/text`). Pure, over the kernel, `pure/go` and the tabnas readers; lang keeps the host's side. |
+| `pure/query/go/` | The query languages: `boru:minilang` (package `modules`), the kinds `mini` runs — regular expressions, globs, jq, JSONPath, XPath over an Xml value and over a structure, formulas, the hex and binary Bytes literals, the Micron literals and brainfuck. Pure, over the kernel, `pure/go` and the query libraries (gojq, ojg, xpath, tabnas/expr); what it withholds — the Micron reader and jq's clock and time zone — a host gives it, as lang does. |
 | `check/go/` | The type-checker module: the analysis pass, carriers, and check-mode diagnostics. Builds on core alone. |
 | `core/go/` | The interpreter kernel: values, types, matching, the step loop — the one execution path. Standalone (apd only); every other module builds on it. |
 | `parser/go/` | The parser module: boru source text → `[]core.Value` (tabnas/jsonic lexer + the embedded declarative grammar). Depends on core alone. |
