@@ -9,12 +9,14 @@ package native
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"strings"
 	"testing"
 	"time"
 
 	core "github.com/boru-lang/boru/core/go"
+	parser "github.com/boru-lang/boru/parser/go"
 )
 
 func wantProcErr(t *testing.T, err error, sub string) {
@@ -273,6 +275,87 @@ func TestProcessCoverSendOverloadAndShutdown(t *testing.T) {
 	rt.Shutdown()
 	_, err = sendHandler([]Value{NewInteger(2), NewPid(blocked)}, nil, nil, r)
 	wantProcErr(t, err, "shut down")
+}
+
+// A send waiting for room in a full mailbox, whose run's context ends
+// meanwhile, ends the run there: it delivers nothing, and it answers the
+// cancelled error rather than an error the program could trap and go on
+// from. The target is a process made here, which nothing ends when the
+// context does, so the send's own wake is what ends it. The "send" program
+// of lang/go's TestRunContextEndsWaits waits on a process it spawned, which
+// the same cancel ends: when the cancel lands before that send waits, the
+// target closes first and the send is dropped, so that program reaches this
+// arm only when it is quick enough.
+func TestProcessCoverSendEndsWithTheRun(t *testing.T) {
+	r := seam5Reg(t)
+	rt := core.NewProcessRuntime()
+	defer rt.Shutdown()
+	full := core.NewProcess(rt, 1, core.OverflowBlock)
+	if err := full.Send(NewInteger(1)); err != nil {
+		t.Fatal(err)
+	}
+	r.Defs.Push("target", NewPid(full))
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	trapped := 0
+	r.Register("testcancel", Signature{
+		Args: []*Type{},
+		Impl: Go(func(_ []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
+			cancel()
+			return nil, nil
+		}), BarrierPos: 0,
+	})
+	r.Register("testtrapped", Signature{
+		Args: []*Type{},
+		Impl: Go(func(_ []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
+			trapped++
+			return nil, nil
+		}), BarrierPos: 0,
+	})
+	run := func(ctx context.Context, src string) ([]Value, error) {
+		t.Helper()
+		toks, err := parser.Parse(src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return NewTop(r).RunContext(ctx, toks)
+	}
+
+	// The run looks at its context every 1024 steps, and the few between
+	// the cancel and the send pass no look: the send meets the ended
+	// context in its wait. A send that answered an ordinary error there
+	// would have the handler run.
+	out, err := run(ctx, `testcancel  do [ send 2 target  1 ] error [ testtrapped ]`)
+	var be *core.BoruError
+	if !errors.As(err, &be) || be.Code != "cancelled" || !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v, want cancelled", err)
+	}
+	if out != nil || trapped != 0 {
+		t.Fatalf("the run went on past the cancelled send: answered %v, trapped %d", out, trapped)
+	}
+	if n := full.MailboxDepth(); n != 1 {
+		t.Fatalf("the cancelled send delivered: the mailbox holds %d", n)
+	}
+
+	// Positive twin: under a context that lives, the same send waits for
+	// room and delivers once the target takes a message.
+	live, stop := context.WithCancel(context.Background())
+	defer stop()
+	taken := make(chan error, 1)
+	go func() {
+		time.Sleep(20 * time.Millisecond)
+		_, _, err := full.PopFront(0, true)
+		taken <- err
+	}()
+	if out, err := run(live, `do [ send 3 target  1 ] error [ testtrapped ]`); err != nil || len(out) != 1 {
+		t.Fatalf("a send under a live context: %v / %v", out, err)
+	}
+	if err := <-taken; err != nil {
+		t.Fatal(err)
+	}
+	if n := full.MailboxDepth(); n != 1 || trapped != 0 {
+		t.Fatalf("the live send left %d messages (want 1), trapped %d", n, trapped)
+	}
 }
 
 // ---- register / whereis ----
