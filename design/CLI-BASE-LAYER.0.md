@@ -922,7 +922,8 @@ moved without what pure may not hold: its Unicode normalisation reaches
 `golang.org/x/text`, which is no kernel dependency (ruling 10). A host
 gives the module a normaliser — `modules.StringUtilWith(norm)`, where
 `norm` puts text in the form a program names — and `lang` gives it
-`native.NormalizeUnicode`, over `x/text`, so the default registry is
+`native.NormalizeUnicode` (since `pure-format` part 2a,
+`normalize.Unicode`), over `x/text`, so the default registry is
 unchanged: `normalize` and every `norm` option answer as before, and
 `describe` shows the same pages. Built without one
 (`modules.StringUtil()`, which `All` holds), the module has no
@@ -1032,6 +1033,42 @@ are main's byte for byte. The formats add 2,559,977 bytes to tier 2
 rounds (tier 3 starts in 3.8–4.4 ms, tier 2 in 3.1–3.7): most of it is
 the markdown reader's package initialisation (0.47 ms, 348,176 bytes),
 and the format package initialises nothing.
+
+Done for `pure-format`, part 2a. `boru:emitlang` and the Unicode
+normaliser are the format module's, each in a package of its own under
+it, so a host links either only when it imports it. Package `modules`
+holds `boru:emitlang` as a native module (`modules.EmitLang`; `All`
+lists the family's modules), moved from `lang/go/modules`, with
+`NewEmitLangFn`, which makes a host's writer an emitter a program can
+name; `lang` offers the module beside pure's nine (`pureModules`) and
+keeps `NewEmitLangFn` and `EmitLangSpec` as aliases in its root
+package. The names `lang/go/native` aliased for the emitter alone
+(`EmitKinds`, `EmitOptsSchema`, `EmitAutoOptsSchema`,
+`NaturalEmitKind`, `EmitErrorCode`, `EmitKindNames`, and core's
+`IsOptionsType`) had no caller left once it moved, and are gone: the
+module calls the format package and core by their own names. Package
+`normalize` holds `Unicode`, the normaliser over
+`golang.org/x/text/unicode/norm`, moved from `lang/go/native`
+(`NormalizeUnicode`), which `lang` gives `boru:string-util`
+(`StringUtilWith(normalize.Unicode)`). The module now requires check,
+whose dry-pass wrap the module's `register` keeps, and `x/text`, which
+the family's row in the purity gate's list names and only `normalize`
+imports. The module's tests moved with it and run on pure's sets, where
+`def` and `fn` are not words, so a test binds a name from Go; the docs
+ratchet holds the module's exports as it holds pure's modules, and
+`lang/spec/module-emitlang.tsv` runs on the family: 43 of its 53 rows
+pass there, and the other 10 use a word the whole language holds. The
+default registry is unchanged — the signature comparison is main's (709
+lines), and `describe` shows the same pages — and the module's own
+coverage is 100% (873 statements; 9 allowlisted). The tier-3 program
+now offers `boru:emitlang` and `boru:string-util` with the normaliser,
+and is static with cgo on; tiers 0–2 are main's byte for byte. Offering
+both adds 286,720 bytes to tier 3, stripped (386,070 unstripped):
+36,864 for `boru:emitlang`, 135,168 for `boru:string-util` itself, and
+114,688 more for the normaliser's tables. The start does not move: the
+median of 8 paired rounds is 0.08 ms faster than main's tier 3, within
+the rounds' spread (−0.15 to +0.26 ms). `boru:parse` and
+`boru:parselang` are part 2b.
 
 Three things stand in the way, all inside `lang/go/native`:
 

@@ -29,7 +29,7 @@ parse : string → value        emit : value → string
   the required LAST surface arg, `opts` the optional middle one (arity
   disambiguates). The kind is OPTIONAL: a bare `emit <data>` routes to
   `emit_auto`, which picks the value's **natural format**.
-- Module **`boru:emitlang`** (`lang/go/modules/emitlang.go`), `EmitLang`
+- Module **`boru:emitlang`** (`pure/format/go/modules/emitlang.go`), `EmitLang`
   namespace: per-kind `emit_<name>` exports (sig `[value:Any opts:Map] →
   String`), `emit_auto`, and out-of-band `register` / `kinds`. Host API
   `RegisterHostEmitter` + `RegisterFormatEmitter`.

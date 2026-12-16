@@ -281,7 +281,6 @@ var (
 	IsResourceInstance        = core.IsResourceInstance
 	IsResourceType            = core.IsResourceType
 	IsFlatInstance            = core.IsFlatInstance
-	IsOptionsType             = core.IsOptionsType
 	NewReach                  = core.NewReach
 	NewReachFromKeys          = core.NewReachFromKeys
 	ApplyReach                = core.ApplyReach

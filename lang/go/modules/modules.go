@@ -13,6 +13,8 @@ package modules
 import (
 	"github.com/boru-lang/boru/lang/go/native"
 	"github.com/boru-lang/boru/lang/go/policy"
+	fmtmods "github.com/boru-lang/boru/pure/format/go/modules"
+	"github.com/boru-lang/boru/pure/format/go/normalize"
 	pure "github.com/boru-lang/boru/pure/go"
 	puremods "github.com/boru-lang/boru/pure/go/modules"
 )
@@ -21,8 +23,9 @@ import (
 // Each builder creates a sub-registry with the module's words and returns
 // a ModuleDesc whose exports contain FnDef wrappers for those words. The
 // pure ones — array-util, bin-util, fmt, fn-util, logic-util, math-util,
-// matrix-util, string-util and type-util — are pure/go/modules'; find
-// answers both.
+// matrix-util, string-util and type-util — are pure/go/modules', and
+// emitlang is the format family's (pure/format/go/modules); find answers
+// all of them.
 var modules = map[string]func(parent *native.Registry) (native.ModuleDesc, error){
 	"time-util":   BuildTimeModule,
 	"tui":         BuildTuiModule,
@@ -38,7 +41,6 @@ var modules = map[string]func(parent *native.Registry) (native.ModuleDesc, error
 	"parselang":   BuildParseLangModule,
 	"sift":        BuildSiftModule,
 	"cli":         BuildCliModule,
-	"emitlang":    BuildEmitLangModule,
 	"parse":       BuildParseModule,
 	"model":       BuildModelModule,
 	"log":         BuildLogModule,
@@ -91,7 +93,8 @@ func Resolve(name string, parent *native.Registry) (native.ModuleDesc, error) {
 
 // find answers the native module name names: one of lang's own, carrying
 // the docs and examples docs.go registers for it, or one of pure's
-// (pure/go/modules), which carry their own. Resolving it stamps each
+// (pure/go/modules) or the format family's (pure/format/go/modules), which
+// carry their own. Resolving it stamps each
 // exported function with its provenance and docs (pure.NativeModule).
 func find(name string) (pure.NativeModule, bool) {
 	if build, ok := modules[name]; ok {
@@ -102,16 +105,16 @@ func find(name string) (pure.NativeModule, bool) {
 	return m, ok
 }
 
-// pureModules are pure's native modules (pure/go/modules), by name. The
-// language offers them all, so it makes them once. Its boru:string-util
-// normalises Unicode, with x/text's normaliser (native.NormalizeUnicode),
-// which pure does not link.
+// pureModules are pure's native modules (pure/go/modules) and the format
+// family's (pure/format/go/modules), by name. The language offers them
+// all, so it makes them once. Its boru:string-util normalises Unicode,
+// with x/text's normaliser (normalize.Unicode), which pure does not link.
 var pureModules = func() map[string]pure.NativeModule {
 	byName := map[string]pure.NativeModule{}
-	for _, m := range puremods.All() {
+	for _, m := range append(puremods.All(), fmtmods.All()...) {
 		byName[m.Name] = m
 	}
-	str := puremods.StringUtilWith(native.NormalizeUnicode)
+	str := puremods.StringUtilWith(normalize.Unicode)
 	byName[str.Name] = str
 	return byName
 }()

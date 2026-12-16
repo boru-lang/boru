@@ -3,6 +3,7 @@ package test
 import (
 	lang "github.com/boru-lang/boru/lang/go"
 	"github.com/boru-lang/boru/lang/go/native"
+	"github.com/boru-lang/boru/pure/format/go/normalize"
 	pure "github.com/boru-lang/boru/pure/go"
 	puremods "github.com/boru-lang/boru/pure/go/modules"
 )
@@ -20,7 +21,7 @@ func seedBoru(a *lang.Boru) {
 		pure.TPartialNatives(),
 		native.TimeAsyncModuleNatives(native.MintTemporalModuleTypes(a.NativeRegistry())),
 		puremods.LogicModuleNatives(),
-		puremods.StringModuleNatives(native.NormalizeUnicode),
+		puremods.StringModuleNatives(normalize.Unicode),
 	}
 	for _, slice := range moved {
 		for _, n := range slice {

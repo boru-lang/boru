@@ -147,12 +147,14 @@ Language-agnostic content stays at the top of each component:
   `boru:fn-util`, `boru:logic-util`, `boru:math-util`,
   `boru:matrix-util`, `boru:string-util` and `boru:type-util` — are
   package `pure/go/modules`' (each a `pure.NativeModule` carrying its
-  own docs and examples); `Resolve` answers them beside lang's own,
+  own docs and examples), and `boru:emitlang` is the format family's
+  (`pure/format/go/modules`); `Resolve` answers them beside lang's own,
   whose builders are the `modules` map and whose docs are `docs.go`'s
-  tables. lang's `boru:string-util` is
-  `StringUtilWith(native.NormalizeUnicode)`: its `normalize` word and
-  the `norm` options normalise Unicode with `golang.org/x/text`
-  (`native/unicode_norm.go`), which pure does not import.
+  tables (`pureModules` lists the offered ones). lang's
+  `boru:string-util` is `StringUtilWith(normalize.Unicode)`: its
+  `normalize` word and the `norm` options normalise Unicode with
+  `golang.org/x/text`, through the format family's `normalize` package
+  (`pure/format/go/normalize`), which pure does not import.
   **Naming rule:** a `-util` id + `*Util` namespace marks a **utility
   library** (a collection of pure/domain helper functions):
   `boru:math-util` (`MathUtil`), `boru:array-util` (`ArrayUtil`),

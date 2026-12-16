@@ -392,7 +392,8 @@ belongs in `praxis`, not in an exemption.
   `golang.org/x/text`, which pure may not import (ruling 10):
   `StringUtil()` has no `normalize` word and refuses a `norm` option
   that asks for normalisation (`string_option_error`), and a host with
-  a normaliser offers `StringUtilWith(norm)`, as lang does. `pad` pads
+  a normaliser offers `StringUtilWith(norm)`, as lang does with the
+  format family's (`pure/format/go/normalize`). `pad` pads
   a value that is not a string by the text `concat` joins it by
   (`padText`). `boru:matrix-util` mints its Tensor types
   on each import's home and adopts them into the importer;
@@ -489,9 +490,10 @@ answers from.
   `macro_test.go`): a mini-language, a parser and an emitter are fns
   bound as the fields of a `MiniLang`, `ParseLang` and `EmitLang`
   namespace (`testModuleNamespace`) and as plain names, so `mini`,
-  `parse` and `emit` meet both a kind and a fn value. The whole
-  language's minilang, parselang and emitlang modules are lang's, and
-  the tests of their kinds stay there.
+  `parse` and `emit` meet both a kind and a fn value. The modules that
+  hold the kinds are elsewhere — `boru:minilang` and `boru:parselang`
+  are lang's, `boru:emitlang` the format family's
+  (`pure/format/go/modules`) — and the tests of their kinds are theirs.
 - The type words' tests have no `def` or `fn`: they name a type and
   build a function value in Go, as those words would — `defType`,
   `fnOf`, `fnParams` and `behaveOn` (`types_helpers_test.go`); a body

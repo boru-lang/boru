@@ -1,6 +1,7 @@
 package native
 
 import (
+	"github.com/boru-lang/boru/pure/format/go/normalize"
 	pure "github.com/boru-lang/boru/pure/go"
 	puremods "github.com/boru-lang/boru/pure/go/modules"
 )
@@ -28,7 +29,7 @@ func registerIOWords(r *Registry) {
 		pure.TPartialNatives(),
 		TimeAsyncModuleNatives(MintTemporalModuleTypes(r)),
 		puremods.LogicModuleNatives(),
-		puremods.StringModuleNatives(NormalizeUnicode),
+		puremods.StringModuleNatives(normalize.Unicode),
 	}
 	for _, slice := range moved {
 		for _, n := range slice {

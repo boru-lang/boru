@@ -1,11 +1,12 @@
 package modules
 
-// `parse <kind>` and `emit <kind>` convert their options between a value
-// and Go data, and parse its document from decoded data to a value. Options
-// or a document nested past core.MaxValueDepth are refused with the
-// conversion's `evaluation_limit`, and the refusal goes up as it is: it is
-// not a syntax error in the document (NUR535). Before the count a document
-// nested deep enough ran the Go stack out, which ends the process.
+// `parse <kind>` converts its options between a value and Go data, and its
+// document from decoded data to a value. Options or a document nested past
+// core.MaxValueDepth are refused with the conversion's `evaluation_limit`,
+// and the refusal goes up as it is: it is not a syntax error in the
+// document (NUR535). Before the count a document nested deep enough ran
+// the Go stack out, which ends the process. (`emit <kind>`'s twins are
+// boru:emitlang's, in pure/format/go/modules.)
 
 import (
 	"strings"
@@ -81,50 +82,5 @@ func TestParseOptionsAndDocumentDepth(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("no json parse kind")
-	}
-}
-
-func TestEmitOptionsDepth(t *testing.T) {
-	r := mcovReg(t)
-	past := depthOptsPast()
-	h := emitKindHandler("fake", func(native.Value, map[string]any) (string, error) { return "ok", nil })
-	if _, err := h([]native.Value{native.NewInteger(1), past}, nil, nil, r); !core.IsValueTooDeep(err) {
-		t.Errorf("an emit kind's options past the bound: %v; want the refusal", err)
-	}
-	data := native.NewList([]native.Value{native.NewInteger(1)}) // natural kind: json
-	if _, err := emitAutoHandler([]native.Value{data, past}, nil, nil, r); !core.IsValueTooDeep(err) {
-		t.Errorf("emit_auto's options past the bound: %v; want the refusal", err)
-	}
-}
-
-// emit <kind> and the natural emit of a value nested past the bound raise
-// the encoder's refusal as it is, not as an emit_error: the value is not
-// one the format cannot write. A flex map that holds itself is such a
-// value; before the count, its encoder never returned.
-func TestEmitDataDepth(t *testing.T) {
-	r := mcovReg(t)
-	om := native.NewOrderedMap()
-	self := native.NewFlexMap(om)
-	om.Set("self", self)
-	empty := native.NewMap(native.NewOrderedMap())
-	enc := map[string]func(native.Value, map[string]any) (string, error){}
-	for _, k := range native.EmitKinds() {
-		enc[k.Name] = k.Encode
-	}
-	h := emitKindHandler("json", enc["json"])
-	for name, run := range map[string]func() ([]native.Value, error){
-		"emit json":    func() ([]native.Value, error) { return h([]native.Value{self, empty}, nil, nil, r) },
-		"natural emit": func() ([]native.Value, error) { return emitAutoHandler([]native.Value{self, empty}, nil, nil, r) },
-	} {
-		_, err := run()
-		if be, ok := err.(*native.BoruError); !ok || !core.IsValueTooDeep(be) {
-			t.Errorf("%s of a flex map that holds itself: %v; want the refusal, unwrapped", name, err)
-		}
-	}
-	// A value the format cannot write keeps the encoder's own error.
-	ini := emitKindHandler("ini", enc["ini"])
-	if _, err := ini([]native.Value{native.NewInteger(1), empty}, nil, nil, r); err == nil || core.IsValueTooDeep(err) ||
-		!strings.Contains(err.Error(), "emit_unsupported") {
-		t.Errorf("emit ini 1: %v; want emit_unsupported", err)
 	}
 }

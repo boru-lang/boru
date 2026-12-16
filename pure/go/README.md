@@ -232,7 +232,8 @@ them.
   `parse` and `emit` expand to a call of a mini-language, a parser or an
   emitter: a kind a module exports into the namespace a program imports
   (`MiniLang`, `ParseLang`, `EmitLang` — the whole language's
-  `boru:minilang`, `boru:parselang` and `boru:emitlang` bind them), or a
+  `boru:minilang` and `boru:parselang`, and the format module's
+  `boru:emitlang`, bind them), or a
   fn value the program passes (`ParseLangFnSigWhy` and its kin are the
   shapes each word takes). A module that exports a mini-language kind
   may give `mini` a compile hook for it, on the importing registry
@@ -289,7 +290,8 @@ normalisation needs `golang.org/x/text`, which this module does not
 import: here `boru:string-util` has no `normalize` word and refuses a
 `norm` option that asks for it, and a host that has a normaliser gives
 it one (`modules.StringUtilWith`), as
-[lang](https://pkg.go.dev/github.com/boru-lang/boru/lang/go) does. The
+[lang](https://pkg.go.dev/github.com/boru-lang/boru/lang/go) does with
+the [format module](https://pkg.go.dev/github.com/boru-lang/boru/pure/format/go/normalize)'s. The
 words `help` and `describe`, which print, are lang's. The module is at major version zero, and a
 release may change its API. It needs Go 1.27 or newer.
 

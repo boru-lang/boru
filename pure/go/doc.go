@@ -201,9 +201,10 @@
 // boru:fmt among them, the source formatter (package formatter), and the
 // conversions between a value and Go data. The
 // whole language, github.com/boru-lang/boru/lang/go, gives
-// boru:string-util its Unicode normaliser, over golang.org/x/text, which
-// this module does not import; it holds help and describe, which print,
-// and the loading of a module from a file.
+// boru:string-util a Unicode normaliser — the format module's
+// (github.com/boru-lang/boru/pure/format/go/normalize), over
+// golang.org/x/text, which this module does not import; it holds help
+// and describe, which print, and the loading of a module from a file.
 // The whole language installs these sets among its own; it adds the
 // storage and accessor words' rows for a Micron, whose properties are its
 // content kind's, and its boru:time-util module adds calendar arithmetic

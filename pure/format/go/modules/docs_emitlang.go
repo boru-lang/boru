@@ -1,7 +1,8 @@
 package modules
 
-func init() {
-	registerDocs("boru:emitlang", map[string]string{
+// emitDocs returns EmitLang's one-line export docs, keyed by export name.
+func emitDocs() map[string]string {
+	return map[string]string{
 		"emit_json": "Built-in JSON emitter: `emit json <value>` → compact JSON (opts {pretty:true} " +
 			"or {indent:N} indent). The natural target for Maps, Lists, scalars and Errors.",
 		"emit_jsonic": "Built-in jsonic emitter: `emit jsonic <value>` → relaxed JSON with bare " +
@@ -25,13 +26,18 @@ func init() {
 			"def mye (fn [[value:Any opts:Map] [String] [...]])  emit mye <data> — Go hosts " +
 			"build one with NewEmitLangFn.",
 		"kinds": "List the (fixed) emitter-kind atoms (emit_ stripped; emit_auto excluded).",
-	})
+	}
+}
 
-	// The exported words are the per-kind entry points, but almost nobody
-	// calls them directly: `emit` dispatches on the kind atom, and that
-	// spelling is what the signatures cannot show. Results are from
-	// verified lang/spec/module-emitlang.tsv rows.
-	registerExamples("boru:emitlang", map[string][]string{
+// The exported words are the per-kind entry points, but almost nobody
+// calls them directly: `emit` dispatches on the kind atom, and that
+// spelling is what the signatures cannot show. Results are from verified
+// lang/spec/module-emitlang.tsv rows.
+//
+// emitExamples returns EmitLang's `describe` examples, keyed by export
+// name.
+func emitExamples() map[string][]string {
+	return map[string][]string{
 		"kinds": {`EmitLang.kinds                                   ;# the kinds emit accepts`},
 		"emit_json": {
 			`emit {a:1 b:[2 3]}                               ;# '{"a":1,"b":[2,3]}' — json is the default`,
@@ -54,5 +60,5 @@ func init() {
 			`EmitLang.register mykind ([v:Any opts:Map] => [ … ])`,
 			`;# then "emit mykind value" reaches it`,
 		},
-	})
+	}
 }

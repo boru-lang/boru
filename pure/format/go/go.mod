@@ -3,6 +3,7 @@ module github.com/boru-lang/boru/pure/format/go
 go 1.27.0
 
 require (
+	github.com/boru-lang/boru/check/go v0.0.0
 	github.com/boru-lang/boru/core/go v0.0.0
 	github.com/boru-lang/boru/parser/go v0.0.0
 	github.com/boru-lang/boru/pure/go v0.0.0
@@ -19,10 +20,10 @@ require (
 	github.com/tabnas/xml/go v0.7.20
 	github.com/tabnas/yaml/go v0.5.34
 	github.com/tabnas/zon/go v0.5.20
+	golang.org/x/text v0.44.0
 )
 
 require (
-	github.com/boru-lang/boru/check/go v0.0.0 // indirect
 	github.com/cockroachdb/apd/v3 v3.2.3 // indirect
 	github.com/tabnas/directive/go v0.5.13 // indirect
 	github.com/tabnas/hoover/go v0.3.15 // indirect

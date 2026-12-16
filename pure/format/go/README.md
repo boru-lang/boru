@@ -7,6 +7,10 @@ formats by name that a host offers its words. Text, lines, json, jsonic,
 csv and tsv read and write. The readers of the tabnas parser family add
 ini, json5, jsonc, toml, yaml, xml, zon, markdown and feed, which only
 read. The writers are json, jsonic, yaml, csv, tsv, toml, ini and xml.
+Two packages under it give a program what a host offers over them:
+`modules`, which holds `boru:emitlang`, the native module that gives the
+`emit` word its kinds, and `normalize`, the Unicode normaliser a host
+gives `boru:string-util`.
 
 ```
 go get github.com/boru-lang/boru/pure/format/go
@@ -15,11 +19,15 @@ go get github.com/boru-lang/boru/pure/format/go
 The import path ends in `/go`, like the repository's other modules; the
 package is `format`. It depends on
 [core](https://pkg.go.dev/github.com/boru-lang/boru/core/go),
-[parser](https://pkg.go.dev/github.com/boru-lang/boru/parser/go) and
+[parser](https://pkg.go.dev/github.com/boru-lang/boru/parser/go),
+[check](https://pkg.go.dev/github.com/boru-lang/boru/check/go) and
 [pure](https://pkg.go.dev/github.com/boru-lang/boru/pure/go), and on the
 tabnas readers, a module for each kind, with
 [multisource](https://pkg.go.dev/github.com/tabnas/multisource/go), through
-which a jsonic document reaches the other sources its host gives it.
+which a jsonic document reaches the other sources its host gives it. The
+`normalize` package adds
+[golang.org/x/text](https://pkg.go.dev/golang.org/x/text/unicode/norm)'s
+normalisation tables, which only a host that imports it links.
 
 ## The rule
 
@@ -47,6 +55,36 @@ for _, k := range format.EmitKinds() {
 ```
 
 The package's `Example` is this program, and `go test` runs it.
+
+### The emit module
+
+`modules.EmitLang()` is `boru:emitlang` as a native module, and
+`modules.All()` lists the family's modules. A host built on pure offers
+it through its resolver, beside pure's macro words, which hold `emit`:
+
+```go
+r.Modules.Resolver = pure.NativeResolver(modules.EmitLang())
+// import "boru:emitlang"  emit json {a:1 b:[2 3]}   answers '{"a":1,"b":[2,3]}'
+// import "boru:emitlang"  emit [1 2 3]              answers '[1,2,3]', its natural kind
+```
+
+`EmitLang.kinds` lists the kinds, and a kind the module does not hold is
+refused (`emit_unknown_lang`). A host's own writer is a function value:
+`modules.NewEmitLangFn` makes one over a Go handler, and `emit` takes it
+in a kind's place once a name holds it. The package's `Example` and
+`ExampleNewEmitLangFn` show both.
+
+### The normaliser
+
+`normalize.Unicode(form, s)` puts `s` in the Unicode normalisation form
+`form` names — `"NFC"`, `"NFD"`, `"NFKC"` or `"NFKD"` — and answers `s`
+unchanged for any other name. It is the normaliser
+`pure/go/modules.StringUtilWith` takes, and a host that offers it gives
+`boru:string-util` its `normalize` word and the `norm` options:
+
+```go
+r.Modules.Resolver = pure.NativeResolver(puremods.StringUtilWith(normalize.Unicode))
+```
 
 ## What a host should know
 
@@ -90,15 +128,20 @@ The package's `Example` is this program, and `go test` runs it.
   binary built on it is statically linked even when cgo is on. Added to
   a host of the kernel, basic and pure (linux/amd64), the module adds
   about 1.8 MB to a stripped binary and about 0.7 ms to its start, most
-  of it the markdown reader's package initialisation.
+  of it the markdown reader's package initialisation. A host links
+  `modules` and `normalize` only when it imports them. Offering
+  `boru:emitlang` adds about 36 KB to a stripped binary, and the
+  normaliser about 112 KB on top of `boru:string-util`'s own 132 KB;
+  neither changes the start by a measurable amount.
 
 ## Status
 
 The module holds the readers, the writers and the format registry's
-defaults, which came from lang's native package. The words and modules
-over them are, for now, lang's: `read` and `write`, and `boru:parselang`
-and `boru:emitlang`, which give `parse` and `emit` their kinds. The
-module is at major version zero, and a release may change its API. It
-needs Go 1.27 or newer.
+defaults, which came from lang's native package, and `boru:emitlang` and
+the normaliser, which came from lang's modules and native packages. The
+words and the module over the readers are, for now, lang's: `read` and
+`write`, and `boru:parselang`, which gives `parse` its kinds. The module
+is at major version zero, and a release may change its API. It needs Go
+1.27 or newer.
 
 MIT licensed; see [LICENSE](https://github.com/boru-lang/boru/blob/main/LICENSE).

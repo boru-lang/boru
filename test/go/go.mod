@@ -7,6 +7,7 @@ require (
 	github.com/boru-lang/boru/core/go v0.0.0
 	github.com/boru-lang/boru/lang/go v0.0.0
 	github.com/boru-lang/boru/parser/go v0.0.0
+	github.com/boru-lang/boru/pure/format/go v0.0.0
 	github.com/boru-lang/boru/pure/go v0.0.0
 	github.com/boru-lang/boru/test/specfix v0.0.0
 )
@@ -14,7 +15,6 @@ require (
 require (
 	github.com/antchfx/xpath v1.3.9 // indirect
 	github.com/boru-lang/boru/check/go v0.0.0 // indirect
-	github.com/boru-lang/boru/pure/format/go v0.0.0 // indirect
 	github.com/cockroachdb/apd/v3 v3.2.3 // indirect
 	github.com/dustin/go-humanize v1.0.1 // indirect
 	github.com/fsnotify/fsnotify v1.10.1 // indirect
