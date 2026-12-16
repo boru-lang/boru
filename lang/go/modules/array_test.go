@@ -6,6 +6,7 @@ import (
 
 	"github.com/boru-lang/boru/lang/go/native"
 	parser "github.com/boru-lang/boru/parser/go"
+	puremods "github.com/boru-lang/boru/pure/go/modules"
 )
 
 // arrayRegistry returns a registry with the boru:array module loaded and a
@@ -53,7 +54,7 @@ func TestArrayModuleExports(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	desc, err := BuildArrayModule(r)
+	desc, err := puremods.ArrayUtil().Build(r)
 	if err != nil {
 		t.Fatal(err)
 	}

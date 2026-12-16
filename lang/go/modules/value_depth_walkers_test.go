@@ -327,46 +327,14 @@ func TestStructurePathDepth(t *testing.T) {
 	depthRefused(t, `import "boru:minilang" def x (flex <a/>) x append x drop x mini xp 'count(//a)'`)
 }
 
-// make Tensor reads nested lists a sub-tensor at a time, and a leaf's
-// numbers a level below it: lists that end at the bound make a tensor of
-// that rank; lists a level or two deeper, and a list that holds itself,
-// are refused. The list view of a tensor holds its numbers as deep as its
-// rank: a rank at the bound converts; a rank past it is refused, and
-// convert raises the refusal as it is.
+// make Tensor refuses a list that holds itself, and convert raises the
+// refusal of a tensor ranked past the bound as it is, through the whole
+// language. The walks themselves are tested where the module lives
+// (pure/go/modules, TestTensorDepth).
 func TestTensorDepth(t *testing.T) {
-	shape, _, err := flattenNested(depthNestList(core.MaxValueDepth))
-	if err != nil || len(shape) != core.MaxValueDepth {
-		t.Fatalf("lists that end at the bound: rank %d, %v", len(shape), err)
-	}
-	for name, v := range map[string]native.Value{
-		"numbers a level past the bound": depthNestList(core.MaxValueDepth + 1),
-		"lists past the bound":           depthNestList(core.MaxValueDepth + 2),
-		"a list that holds itself":       depthSelfList(),
-	} {
-		before := core.ValueDepthRefusals()
-		_, _, err := flattenNested(v)
-		refusedOnce(t, name, err, before)
-	}
 	r := pcovReg(t)
-	tt := MintTensorTypes(r)
-	ones := func(n int) []int {
-		s := make([]int, n)
-		for i := range s {
-			s[i] = 1
-		}
-		return s
-	}
-	view, err := (tensorFormatBehavior{}).ToList(tensorValue(tt.Tensor, TensorData{Shape: ones(core.MaxValueDepth), Data: []float64{5}}))
-	if err != nil || !native.IsConcrete(&view) {
-		t.Fatalf("the view of a tensor ranked at the bound: %v", err)
-	}
-	for _, rank := range []int{core.MaxValueDepth + 1, core.MaxValueDepth + 2} {
-		before := core.ValueDepthRefusals()
-		_, err := (tensorFormatBehavior{}).ToList(tensorValue(tt.Tensor, TensorData{Shape: ones(rank), Data: []float64{5}}))
-		refusedOnce(t, "the view of a tensor ranked past the bound", err, before)
-	}
 	depthRefused(t, `import "boru:matrix-util" def l (flex []) push l l drop make MatrixUtil.Tensor l`)
-	err = pcovErr(t, r, `import "boru:matrix-util" def ones (each [drop 1] (range 0 10001))
+	err := pcovErr(t, r, `import "boru:matrix-util" def ones (each [drop 1] (range 0 10001))
 convert List (make MatrixUtil.Tensor {shape: ones data: [5]})`)
 	if !isRefusal(err) || strings.Contains(err.Error(), "convert_error") {
 		t.Fatalf("convert List of a tensor ranked past the bound: %v, want the refusal as it is", err)

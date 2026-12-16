@@ -168,10 +168,10 @@
 // [RunModuleBody] and [RunModuleBodyCover] run a module body as module
 // does, and answer its descriptor, which a host's loader answers for a
 // file; [NewModuleNamespace] is the value import binds for one export.
-// [ArrayModuleNatives] are the specialised array words — shape, reshape,
-// where, grade and the rest — which no set installs: a host registers
-// them into a module's own registry, as the whole language's
-// boru:array-util does. [AnalyseMultiRunBody] is the check pass's model
+// [ArrayModuleNatives] makes the specialised array words — shape,
+// reshape, where, grade and the rest — which no set installs: they are
+// boru:array-util's (package modules), on the module's own registry.
+// [AnalyseMultiRunBody] is the check pass's model
 // of a body a word runs any number of times, as each's is;
 // [RunQuotationBody] runs a quotation body over the values it is given,
 // as the map forms and walk's hooks run theirs; and [WordErr] names the
@@ -185,11 +185,13 @@
 // function-value words, make, the structural unpack, the type words,
 // inspect and canon, the flex and XML words, the storage and accessor
 // words, the array and map words, the list words, the quote words and
-// walk, the macro words, the help library (package help) and the module
-// words. The other words that compute — the string words and the utility
-// modules — are in the whole language, github.com/boru-lang/boru/lang/go,
-// until their slices move them here; so are help and describe, which
-// print, and the loading of a module from a file.
+// walk, the macro words, the help library (package help), the module
+// words, and the native-module kit ([NativeModule], [NativeResolver]) with
+// seven of the utility modules (package modules). The other words that
+// compute — the string words, boru:string-util and boru:fmt — are in the
+// whole language, github.com/boru-lang/boru/lang/go, until their slices
+// move them here; so are help and describe, which print, and the loading
+// of a module from a file.
 // The whole language installs these sets among its own; it adds the
 // storage and accessor words' rows for a Micron, whose properties are its
 // content kind's, and its boru:time-util module adds calendar arithmetic

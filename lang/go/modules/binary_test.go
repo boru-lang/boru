@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/boru-lang/boru/lang/go/native"
+	puremods "github.com/boru-lang/boru/pure/go/modules"
 )
 
 // binRegistry returns a registry with the boru:bin module installed.
@@ -13,7 +14,7 @@ func binRegistry(t *testing.T) *native.Registry {
 	if err != nil {
 		t.Fatal(err)
 	}
-	desc, err := BuildBinaryModule(r)
+	desc, err := puremods.BinUtil().Build(r)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,5 +1,10 @@
 package native
 
+import (
+	pure "github.com/boru-lang/boru/pure/go"
+	puremods "github.com/boru-lang/boru/pure/go/modules"
+)
+
 // registerIOWords installs the words that were moved OUT of core into loadable
 // modules (boru:io, boru:struct, boru:net, boru:bin bitwise, boru:type-util's
 // tpartial, …) under their bare names into a test registry. The handlers are
@@ -19,10 +24,10 @@ func registerIOWords(r *Registry) {
 		IOModuleNativeFuncs(IOModuleTypes{StreamKind: MintStreamKind(r), FileType: fileType, Watcher: MintWatcherType(r), File: MintFileHandleType(r), Lock: MintLockType(r), Mmap: MintMmapType(r)}),
 		StructModuleNatives,
 		NetModuleNatives(MintFetchTypes(r)),
-		BitwiseModuleNatives,
-		TPartialModuleNatives,
+		puremods.BitwiseModuleNatives(),
+		pure.TPartialNatives(),
 		TimeAsyncModuleNatives(MintTemporalModuleTypes(r)),
-		LogicModuleNatives,
+		puremods.LogicModuleNatives(),
 		StringModuleNatives,
 	}
 	for _, slice := range moved {

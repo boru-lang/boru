@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/boru-lang/boru/lang/go/native"
+	pure "github.com/boru-lang/boru/pure/go"
 )
 
 // BuildReportModule creates the "boru:report" native module. It exposes
@@ -25,12 +26,12 @@ func BuildReportModule(parent *native.Registry) (native.ModuleDesc, error) {
 
 	// Every report word renders Any -> String.
 	exports := native.NewOrderedMap()
-	exports.Set("value", makeTypedFnDef("report-value", subReg, native.TString, native.TAny))
-	exports.Set("record", makeTypedFnDef("report-record", subReg, native.TString, native.TAny))
-	exports.Set("table", makeTypedFnDef("report-table", subReg, native.TString, native.TAny))
-	exports.Set("list", makeTypedFnDef("report-list", subReg, native.TString, native.TAny))
+	exports.Set("value", pure.WrapTyped("report-value", subReg, native.TString, native.TAny))
+	exports.Set("record", pure.WrapTyped("report-record", subReg, native.TString, native.TAny))
+	exports.Set("table", pure.WrapTyped("report-table", subReg, native.TString, native.TAny))
+	exports.Set("list", pure.WrapTyped("report-list", subReg, native.TString, native.TAny))
 
-	return moduleDesc(parent, "Report", subReg, exports), nil
+	return pure.NativeDesc(parent, "Report", subReg, exports), nil
 }
 
 func reportNatives() []native.NativeFunc {

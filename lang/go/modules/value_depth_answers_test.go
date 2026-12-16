@@ -6,10 +6,10 @@ package modules
 // it never told apart, and `Assert.equal` failed quoting the one marker on
 // both sides; `TypeUtil.exclude` and `TypeUtil.extract` found no
 // alternative equal, so `extract` answered `Never`. Each now raises the
-// refusal, `evaluation_limit`, unwrapped and counted once.
+// refusal, `evaluation_limit`, unwrapped and counted once. TypeUtil's
+// tests live with the module, in pure/go/modules (type_depth_test.go).
 
 import (
-	"strings"
 	"testing"
 
 	core "github.com/boru-lang/boru/core/go"
@@ -26,7 +26,7 @@ func depthLeafList(levels int, leaf native.Value) native.Value {
 }
 
 func TestAssertEqualityDepth(t *testing.T) {
-	r := typeRegistry(t)
+	r := mcovReg(t)
 	one := depthNestList(core.MaxValueDepth)
 	two := depthLeafList(core.MaxValueDepth, native.NewInteger(2))
 	past := depthNestList(core.MaxValueDepth + 1)
@@ -64,61 +64,5 @@ func TestAssertEqualityDepth(t *testing.T) {
 		before = core.ValueDepthRefusals()
 		_, err = w.run([]native.Value{depthSelfList(), depthSelfList()})
 		refusedOnce(t, w.name+" of two flex lists that hold themselves", err, before)
-	}
-}
-
-func TestTypeSetAlgebraDepth(t *testing.T) {
-	// d is a list nested n deep: the alternative both unions hold.
-	deep := func(n int) string {
-		return `def d 1 for [0 ` + itoa(n) + `] [ def d [d] ] `
-	}
-	got := runType(t, deep(core.MaxValueDepth)+`(d tor String) TypeUtil.exclude (d tor Boolean)`)
-	if len(got) != 1 || got[0].String() != "String" {
-		t.Errorf("exclude at the bound = %v, want String", formatResults(got))
-	}
-	got = runType(t, deep(core.MaxValueDepth)+`size ((d tor String) TypeUtil.extract (d tor Boolean))`)
-	if len(got) != 1 || got[0].String() != "1" {
-		t.Errorf("extract at the bound = %v, want d, a list of one", formatResults(got))
-	}
-	for _, word := range []string{"exclude", "extract"} {
-		src := deep(core.MaxValueDepth+1) + `(d tor String) TypeUtil.` + word + ` (d tor Boolean)`
-		r := typeRegistry(t)
-		if err := pcovErr(t, r, src); !core.IsValueTooDeep(err) {
-			t.Errorf("TypeUtil.%s one past the bound: %v, want the refusal", word, err)
-		}
-	}
-	// A pair the algebra settles by the lattice is untouched by depth: a
-	// bare type is not a list.
-	got = runType(t, deep(core.MaxValueDepth+1)+`size ((d tor String) TypeUtil.exclude String)`)
-	if len(got) != 1 || got[0].String() != "1" {
-		t.Errorf("exclude String past the bound = %v, want d, a list of one", formatResults(got))
-	}
-}
-
-// TypeUtil.merge unifies the fields two records both have. Two equal field
-// types built apart, past the bound, have no meet it can read: refused,
-// where it raised "cannot unify" quoting the marker on both sides.
-func TestTypeMergeDepth(t *testing.T) {
-	// d and e are lists nested n deep, built apart. A record field's type
-	// written as a list is run, and is the list's one element, so a record
-	// over d holds a type n-1 deep.
-	deep := func(n int) string {
-		return `def d 1 for [0 ` + itoa(n) + `] [ def d [d] ] def e 1 for [0 ` + itoa(n) + `] [ def e [e] ] `
-	}
-	merge := `(refine Record [a:d]) TypeUtil.merge (refine Record [a:e])`
-	if got := runType(t, deep(core.MaxValueDepth+1)+merge); len(got) != 1 {
-		t.Errorf("merge of two fields at the bound = %v, want the record", formatResults(got))
-	}
-	before := core.ValueDepthRefusals()
-	if err := pcovErr(t, typeRegistry(t), deep(core.MaxValueDepth+2)+merge); !core.IsValueTooDeep(err) {
-		t.Errorf("merge of two fields past the bound: %v, want the refusal", err)
-	}
-	if n := core.ValueDepthRefusals() - before; n != 1 {
-		t.Errorf("merge of two fields past the bound: %d refusals counted, want 1", n)
-	}
-	// Two fields that do not unify are the type error they were.
-	err := pcovErr(t, typeRegistry(t), `(refine Record [a:Integer]) TypeUtil.merge (refine Record [a:String])`)
-	if err == nil || core.IsValueTooDeep(err) || !strings.Contains(err.Error(), `field "a" cannot unify`) {
-		t.Errorf("merge of two fields that do not unify: %v, want the type error", err)
 	}
 }

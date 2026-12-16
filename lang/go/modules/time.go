@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/boru-lang/boru/lang/go/native"
+	pure "github.com/boru-lang/boru/pure/go"
 )
 
 // BuildTimeModule creates the "boru:time-util" native module.
@@ -32,7 +33,7 @@ func BuildTimeModule(parent *native.Registry) (native.ModuleDesc, error) {
 		subReg.RegisterNativeFunc(n)
 	}
 
-	exports := delegatingExports(asyncNatives, subReg)
+	exports := pure.WrapNatives(asyncNatives, subReg)
 
 	// Construction — numeric and IANA-zone only. ISO 8601 date /
 	// datetime / instant / time-of-day / duration string parsing
@@ -40,93 +41,93 @@ func BuildTimeModule(parent *native.Registry) (native.ModuleDesc, error) {
 	// `today`, `today-utc`, `unix`, `unix-ms`, `unix-ns`, the
 	// numeric duration constructors (`years`, `months`, `days`,
 	// `hours`, `minutes`, `seconds`, …), or `cal-dur` directly.
-	exports.Set("tz", makeTypedFnDef("time-tz", subReg, tt.Timezone, native.TString))
-	exports.Set("unix", makeTypedFnDef("time-unix", subReg, native.TInstant, native.TInteger))
-	exports.Set("unix-ms", makeTypedFnDef("time-unix-ms", subReg, native.TInstant, native.TInteger))
-	exports.Set("unix-ns", makeTypedFnDef("time-unix-ns", subReg, native.TInstant, native.TInteger))
+	exports.Set("tz", pure.WrapTyped("time-tz", subReg, tt.Timezone, native.TString))
+	exports.Set("unix", pure.WrapTyped("time-unix", subReg, native.TInstant, native.TInteger))
+	exports.Set("unix-ms", pure.WrapTyped("time-unix-ms", subReg, native.TInstant, native.TInteger))
+	exports.Set("unix-ns", pure.WrapTyped("time-unix-ns", subReg, native.TInstant, native.TInteger))
 
 	// Current time
-	exports.Set("now-local", makeTypedFnDef("time-now-local", subReg, native.TDateTime))
-	exports.Set("today", makeTypedFnDef("time-today", subReg, native.TDate))
-	exports.Set("today-utc", makeTypedFnDef("time-today-utc", subReg, native.TDate))
+	exports.Set("now-local", pure.WrapTyped("time-now-local", subReg, native.TDateTime))
+	exports.Set("today", pure.WrapTyped("time-today", subReg, native.TDate))
+	exports.Set("today-utc", pure.WrapTyped("time-today-utc", subReg, native.TDate))
 
 	// Extraction (Date -> Integer)
 	for _, name := range []string{"year", "month", "day", "weekday", "year-day", "iso-week", "quarter", "days-in-month", "days-in-year"} {
-		exports.Set(name, makeTypedFnDef(name, subReg, native.TInteger, native.TDate))
+		exports.Set(name, pure.WrapTyped(name, subReg, native.TInteger, native.TDate))
 	}
 	for _, name := range []string{"weekday-name", "month-name"} {
-		exports.Set(name, makeTypedFnDef(name, subReg, native.TString, native.TDate))
+		exports.Set(name, pure.WrapTyped(name, subReg, native.TString, native.TDate))
 	}
-	exports.Set("is-leap-year", makeTypedFnDef("is-leap-year", subReg, native.TBoolean, native.TDate))
+	exports.Set("is-leap-year", pure.WrapTyped("is-leap-year", subReg, native.TBoolean, native.TDate))
 
 	// Extraction from Instant
-	exports.Set("to-unix", makeTypedFnDef("to-unix", subReg, native.TInteger, native.TInstant))
-	exports.Set("to-unix-ms", makeTypedFnDef("to-unix-ms", subReg, native.TInteger, native.TInstant))
+	exports.Set("to-unix", pure.WrapTyped("to-unix", subReg, native.TInteger, native.TInstant))
+	exports.Set("to-unix-ms", pure.WrapTyped("to-unix-ms", subReg, native.TInteger, native.TInstant))
 
 	// Comparison (Date Date -> Boolean)
 	for _, name := range []string{"is-before", "is-after", "is-equal"} {
-		exports.Set(name, makeTypedFnDef(name, subReg, native.TBoolean, native.TDate, native.TDate))
+		exports.Set(name, pure.WrapTyped(name, subReg, native.TBoolean, native.TDate, native.TDate))
 	}
 
 	// Formatting
-	exports.Set("to-string", makeTypedFnDef("to-string", subReg, native.TString, native.TDate))
+	exports.Set("to-string", pure.WrapTyped("to-string", subReg, native.TString, native.TDate))
 	// Params match the inner native's Args (sig order: top-first).
 	// stack `date layout`: Params[0]=layout (top, String), Params[1]=date (deeper, Date).
-	exports.Set("format", makeTypedFnDef("format", subReg, native.TString, native.TString, native.TDate))
-	exports.Set("to-iso", makeTypedFnDef("to-iso", subReg, native.TString, native.TDate))
+	exports.Set("format", pure.WrapTyped("format", subReg, native.TString, native.TString, native.TDate))
+	exports.Set("to-iso", pure.WrapTyped("to-iso", subReg, native.TString, native.TDate))
 
 	// Duration construction
 	for _, name := range []string{"years", "months", "weeks", "days"} {
-		exports.Set(name, makeTypedFnDef(name, subReg, tt.CalendarDuration, native.TInteger))
+		exports.Set(name, pure.WrapTyped(name, subReg, tt.CalendarDuration, native.TInteger))
 	}
 	for _, name := range []string{"hours", "minutes", "seconds", "ms", "us", "ns"} {
-		exports.Set(name, makeTypedFnDef(name, subReg, tt.ClockDuration, native.TNumber))
+		exports.Set(name, pure.WrapTyped(name, subReg, tt.ClockDuration, native.TNumber))
 	}
-	exports.Set("cal-dur", makeTypedFnDef("cal-dur", subReg, tt.CalendarDuration, native.TInteger, native.TInteger, native.TInteger))
+	exports.Set("cal-dur", pure.WrapTyped("cal-dur", subReg, tt.CalendarDuration, native.TInteger, native.TInteger, native.TInteger))
 	// ISO 8601 duration string parsing (`"P1Y2M3D" duration`)
 	// removed as a feature. Use cal-dur or the years/months/days
 	// constructors directly.
 
 	// Duration extraction
 	for _, name := range []string{"total-hours", "total-minutes", "total-seconds", "total-ms"} {
-		exports.Set(name, makeTypedFnDef(name, subReg, native.TFloat, tt.ClockDuration))
+		exports.Set(name, pure.WrapTyped(name, subReg, native.TFloat, tt.ClockDuration))
 	}
 	for _, name := range []string{"dur-years", "dur-months", "dur-days"} {
-		exports.Set(name, makeTypedFnDef(name, subReg, native.TInteger, tt.CalendarDuration))
+		exports.Set(name, pure.WrapTyped(name, subReg, native.TInteger, tt.CalendarDuration))
 	}
-	exports.Set("dur-sign", makeTypedFnDef("dur-sign", subReg, native.TInteger, tt.CalendarDuration))
+	exports.Set("dur-sign", pure.WrapTyped("dur-sign", subReg, native.TInteger, tt.CalendarDuration))
 
 	// Arithmetic
-	exports.Set("until", makeTypedFnDef("until", subReg, tt.CalendarDuration, native.TDate, native.TDate))
-	exports.Set("since", makeTypedFnDef("since", subReg, tt.CalendarDuration, native.TDate, native.TDate))
-	exports.Set("diff", makeTypedFnDef("diff", subReg, tt.ClockDuration, native.TInstant, native.TInstant))
-	exports.Set("elapsed", makeTypedFnDef("elapsed", subReg, tt.ClockDuration, native.TInstant))
+	exports.Set("until", pure.WrapTyped("until", subReg, tt.CalendarDuration, native.TDate, native.TDate))
+	exports.Set("since", pure.WrapTyped("since", subReg, tt.CalendarDuration, native.TDate, native.TDate))
+	exports.Set("diff", pure.WrapTyped("diff", subReg, tt.ClockDuration, native.TInstant, native.TInstant))
+	exports.Set("elapsed", pure.WrapTyped("elapsed", subReg, tt.ClockDuration, native.TInstant))
 
 	// Comparison extended
-	exports.Set("compare", makeTypedFnDef("time-compare", subReg, native.TInteger, native.TDate, native.TDate))
-	exports.Set("is-between", makeTypedFnDef("is-between", subReg, native.TBoolean, native.TDate, native.TDate, native.TDate))
-	exports.Set("earliest", makeTypedFnDef("earliest", subReg, native.TDate, native.TDate, native.TDate))
-	exports.Set("latest", makeTypedFnDef("latest", subReg, native.TDate, native.TDate, native.TDate))
+	exports.Set("compare", pure.WrapTyped("time-compare", subReg, native.TInteger, native.TDate, native.TDate))
+	exports.Set("is-between", pure.WrapTyped("is-between", subReg, native.TBoolean, native.TDate, native.TDate, native.TDate))
+	exports.Set("earliest", pure.WrapTyped("earliest", subReg, native.TDate, native.TDate, native.TDate))
+	exports.Set("latest", pure.WrapTyped("latest", subReg, native.TDate, native.TDate, native.TDate))
 
 	// Conversion
-	exports.Set("to-date", makeTypedFnDef("to-date", subReg, native.TDate, native.TDateTime))
-	exports.Set("to-time-of-day", makeTypedFnDef("to-time-of-day", subReg, tt.TimeOfDay, native.TDateTime))
-	exports.Set("to-datetime", makeTypedFnDef("to-datetime", subReg, native.TDateTime, native.TDate))
+	exports.Set("to-date", pure.WrapTyped("to-date", subReg, native.TDate, native.TDateTime))
+	exports.Set("to-time-of-day", pure.WrapTyped("to-time-of-day", subReg, tt.TimeOfDay, native.TDateTime))
+	exports.Set("to-datetime", pure.WrapTyped("to-datetime", subReg, native.TDateTime, native.TDate))
 	// Wrapper Params match the inner native Args (sig order, top-first).
-	exports.Set("to-instant", makeTypedFnDef("to-instant", subReg, native.TInstant, tt.Timezone, native.TDateTime))
-	exports.Set("to-local", makeTypedFnDef("to-local", subReg, native.TDateTime, tt.Timezone, native.TInstant))
-	exports.Set("to-utc", makeTypedFnDef("to-utc", subReg, native.TDateTime, native.TInstant))
+	exports.Set("to-instant", pure.WrapTyped("to-instant", subReg, native.TInstant, tt.Timezone, native.TDateTime))
+	exports.Set("to-local", pure.WrapTyped("to-local", subReg, native.TDateTime, tt.Timezone, native.TInstant))
+	exports.Set("to-utc", pure.WrapTyped("to-utc", subReg, native.TDateTime, native.TInstant))
 
 	// Rounding
-	exports.Set("start-of", makeTypedFnDef("start-of", subReg, native.TDate, native.TString, native.TDate))
-	exports.Set("end-of", makeTypedFnDef("end-of", subReg, native.TDate, native.TString, native.TDate))
+	exports.Set("start-of", pure.WrapTyped("start-of", subReg, native.TDate, native.TString, native.TDate))
+	exports.Set("end-of", pure.WrapTyped("end-of", subReg, native.TDate, native.TString, native.TDate))
 
 	// Timezone
-	exports.Set("tz-utc", makeTypedFnDef("tz-utc", subReg, tt.Timezone))
-	exports.Set("tz-local", makeTypedFnDef("tz-local", subReg, tt.Timezone))
-	exports.Set("tz-name", makeTypedFnDef("tz-name", subReg, native.TString, tt.Timezone))
-	exports.Set("tz-offset", makeTypedFnDef("tz-offset", subReg, native.TString, tt.Timezone, native.TInstant))
-	exports.Set("is-dst", makeTypedFnDef("is-dst", subReg, native.TBoolean, tt.Timezone, native.TInstant))
+	exports.Set("tz-utc", pure.WrapTyped("tz-utc", subReg, tt.Timezone))
+	exports.Set("tz-local", pure.WrapTyped("tz-local", subReg, tt.Timezone))
+	exports.Set("tz-name", pure.WrapTyped("tz-name", subReg, native.TString, tt.Timezone))
+	exports.Set("tz-offset", pure.WrapTyped("tz-offset", subReg, native.TString, tt.Timezone, native.TInstant))
+	exports.Set("is-dst", pure.WrapTyped("is-dst", subReg, native.TBoolean, tt.Timezone, native.TInstant))
 
 	// Parsing — removed as a feature. parse-date / parse-datetime
 	// (layout-based) and auto-date (auto-format-detecting) are gone.
@@ -134,7 +135,7 @@ func BuildTimeModule(parent *native.Registry) (native.ModuleDesc, error) {
 	// Wrapper Params match inner native Args (sig order, top-first):
 	// stack `date n add-days` → top=n (Integer)=sig[0], deeper=date (Date)=sig[1].
 	for _, name := range []string{"add-days", "add-months", "add-years"} {
-		exports.Set(name, makeTypedFnDef(name, subReg, native.TDate, native.TInteger, native.TDate))
+		exports.Set(name, pure.WrapTyped(name, subReg, native.TDate, native.TInteger, native.TDate))
 	}
 
 	// The module-owned temporal types, exported as type literals so the
@@ -158,7 +159,7 @@ func BuildTimeModule(parent *native.Registry) (native.ModuleDesc, error) {
 		exports.Set(ext.Extends, native.NewFunction(ext))
 	}
 
-	return moduleDesc(parent, "TimeUtil", subReg, exports), nil
+	return pure.NativeDesc(parent, "TimeUtil", subReg, exports), nil
 }
 
 // --- helpers ---

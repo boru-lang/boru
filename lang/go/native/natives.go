@@ -105,14 +105,6 @@ func apiPatternValue() Value {
 
 // ---- handlers extracted from per-word RegisterFoo closures ----
 
-// impliesHandler implements the "implies" boolean operator. Args[1] is
-// the antecedent (left), args[0] is the consequent (right): !left||right.
-func impliesHandler(args []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
-	left := CoerceBoolean(args[1])
-	right := CoerceBoolean(args[0])
-	return []Value{NewBoolean(!left || right)}, nil
-}
-
 // folderOptsHandler implements `folder` with a leading {parents:bool} options map.
 func folderOptsHandler(args []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
 	optsVal := args[0]

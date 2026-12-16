@@ -2,6 +2,7 @@ package modules
 
 import (
 	"github.com/boru-lang/boru/lang/go/native"
+	pure "github.com/boru-lang/boru/pure/go"
 )
 
 // BuildQueryModule creates the "boru:query" native module. It registers
@@ -39,23 +40,23 @@ func BuildQueryModule(parent *native.Registry) (native.ModuleDesc, error) {
 	// lists during the wrapper's own forward collection.
 	exports := native.NewOrderedMap()
 	for _, w := range queryExports {
-		sig := wrapSig{
-			params:  make([]native.FnParam, len(w.params)),
-			returns: []*native.Type{native.TList},
+		sig := pure.WrapSig{
+			Params:  make([]native.FnParam, len(w.params)),
+			Returns: []*native.Type{native.TList},
 		}
 		for i, p := range w.params {
-			sig.params[i] = native.FnParam{Type: p.typ}
+			sig.Params[i] = native.FnParam{Type: p.typ}
 			if p.noEval {
-				if sig.noEval == nil {
-					sig.noEval = make(map[int]bool)
+				if sig.NoEval == nil {
+					sig.NoEval = make(map[int]bool)
 				}
-				sig.noEval[i] = true
+				sig.NoEval[i] = true
 			}
 		}
-		exports.Set(w.export, makeWrapFnDef(w.internal, subReg, sig))
+		exports.Set(w.export, pure.Wrap(w.internal, subReg, sig))
 	}
 
-	return moduleDesc(parent, "Query", subReg, exports), nil
+	return pure.NativeDesc(parent, "Query", subReg, exports), nil
 }
 
 // qParam describes one parameter of a query word in sig order

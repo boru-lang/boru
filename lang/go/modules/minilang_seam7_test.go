@@ -73,6 +73,11 @@ func TestS7B_RunBrainfuckPointerAndSkip(t *testing.T) {
 	}
 }
 
+// s7bFn builds a Function value from raw signatures.
+func s7bFn(sigs ...native.FnSig) native.Value {
+	return native.NewFunction(native.FnDefInfo{Name: "s7bfn", Signatures: sigs})
+}
+
 // TestS7B_MiniGexShapeDefault drives miniGexShapeReturns' default arm: a
 // subject whose type is neither List, Map nor Scalar (a Function) yields the
 // dynamic(Any) shape.

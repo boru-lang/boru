@@ -71,10 +71,10 @@ func InstallArithmetic(r *core.Registry) error {
 // to every pair drawn from two lists) and inner (the generalised inner
 // product). each, for-each, fold and scan take a Map too, and keep its
 // shape (map_iter.go). The specialised array words — shape, reshape,
-// where, grade and the rest — are not here: ArrayModuleNatives holds them,
-// for a host to register into a module's own registry.
+// where, grade and the rest — are not here: ArrayModuleNatives makes them,
+// for boru:array-util's own registry (package modules).
 func InstallArray(r *core.Registry) error {
-	return installNatives(r, "pure/array", arrayNatives)
+	return installNatives(r, "pure/array", arrayNatives())
 }
 
 // InstallBytes installs the bytes words: convert between Bytes and String

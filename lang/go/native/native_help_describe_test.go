@@ -10,7 +10,8 @@ import (
 
 // fnDefWithProvenance builds a module-export-style FnDef value carrying
 // Module/Export/Doc provenance and a single 2-arg forward-eligible sig,
-// mirroring what a module maker + stampExportProvenance produce.
+// mirroring what a module's builder and pure.NativeModule's export stamp
+// produce.
 func fnDefWithProvenance() Value {
 	return NewFunction(FnDefInfo{
 		Name:   "indices",

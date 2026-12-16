@@ -1041,18 +1041,20 @@ func tisNode(v core.Value) *core.Type {
 
 // ---- tpartial ----
 
-// TPartialNatives holds `tpartial`, which the boru:type-util module
-// exports (TypeUtil.tpartial; lang/go/modules/type.go). It is not among
+// TPartialNatives returns `tpartial`, which the boru:type-util module
+// exports (TypeUtil.tpartial; pure/go/modules/type.go). It is not among
 // the type set's words.
-var TPartialNatives = []core.NativeFunc{
-	{
-		Name: "tpartial",
-		Signatures: []core.Signature{{
-			Args:    []*core.Type{core.TAny},
-			Impl:    core.Go(tpartialHandler),
-			Returns: []*core.Type{core.TType}, BarrierPos: -1,
-		}},
-	},
+func TPartialNatives() []core.NativeFunc {
+	return []core.NativeFunc{
+		{
+			Name: "tpartial",
+			Signatures: []core.Signature{{
+				Args:    []*core.Type{core.TAny},
+				Impl:    core.Go(tpartialHandler),
+				Returns: []*core.Type{core.TType}, BarrierPos: -1,
+			}},
+		},
+	}
 }
 
 // tpartialHandler wraps every field of a Record or Object type in

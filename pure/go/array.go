@@ -9,9 +9,9 @@ import (
 	core "github.com/boru-lang/boru/core/go"
 )
 
-// arrayNatives (core) and ArrayModuleNatives (the boru:array module)
-// are both derived from allArrayNatives below. The split follows one
-// rule: words that take a quoted code body, the basic constructors,
+// arrayNatives (the array set) and ArrayModuleNatives (the words of
+// boru:array-util, pure/go/modules) are two tables, split by one rule:
+// words that take a quoted code body, the basic constructors,
 // and everyday slicing stay in core; the specialised APL-style data
 // vocabulary (shape/structure, selection/ordering, membership/
 // grouping, neighborhoods) lives in the module and is reached via
@@ -35,482 +35,471 @@ import (
 // The helpers (computeShape, flattenList, buildNested,
 // transposeListOfLists, doFold, analyseHigherOrderBody) live alongside
 // their handlers below.
-var allArrayNatives = []core.NativeFunc{
-	// ---- core ----
-	{
-		Name: "iota",
+//
+// Each table is built by its function when called, never at package
+// initialisation, so a host that offers no boru:array-util links none
+// of the module's words.
 
-		Signatures: []core.Signature{{
-			Args:      []*core.Type{core.TInteger},
-			Impl:      core.Go(iotaHandler),
-			ReturnsFn: returnsIotaLen, BarrierPos: -1,
-		}},
-	},
-	{
-		// range is iota's start/stop/step cousin: an arithmetic
-		// sequence generator. The 3-arg sig is listed first so
-		// `range start stop step` forward-collects all three; the
-		// 2-arg sig (step defaults to 1) handles `range start stop`.
-		Name: "range",
+// arrayNatives returns the array words InstallArray installs on a registry.
+func arrayNatives() []core.NativeFunc {
+	return []core.NativeFunc{
+		// ---- core ----
+		{
+			Name: "iota",
 
-		Signatures: []core.Signature{
-			{
-				Args:      []*core.Type{core.TInteger, core.TInteger, core.TInteger},
-				Impl:      core.Go(rangeThreeHandler),
-				ReturnsFn: returnsCarrierTypedListInteger, BarrierPos: -1,
-			},
-			{
-				Args:      []*core.Type{core.TInteger, core.TInteger},
-				Impl:      core.Go(rangeTwoHandler),
-				ReturnsFn: returnsCarrierTypedListInteger, BarrierPos: -1,
+			Signatures: []core.Signature{{
+				Args:      []*core.Type{core.TInteger},
+				Impl:      core.Go(iotaHandler),
+				ReturnsFn: returnsIotaLen, BarrierPos: -1,
+			}},
+		},
+		{
+			// range is iota's start/stop/step cousin: an arithmetic
+			// sequence generator. The 3-arg sig is listed first so
+			// `range start stop step` forward-collects all three; the
+			// 2-arg sig (step defaults to 1) handles `range start stop`.
+			Name: "range",
+
+			Signatures: []core.Signature{
+				{
+					Args:      []*core.Type{core.TInteger, core.TInteger, core.TInteger},
+					Impl:      core.Go(rangeThreeHandler),
+					ReturnsFn: returnsCarrierTypedListInteger, BarrierPos: -1,
+				},
+				{
+					Args:      []*core.Type{core.TInteger, core.TInteger},
+					Impl:      core.Go(rangeTwoHandler),
+					ReturnsFn: returnsCarrierTypedListInteger, BarrierPos: -1,
+				},
 			},
 		},
-	},
-	{
-		Name: "shape",
+		{
+			Name: "reverse",
 
-		Signatures: []core.Signature{{
-			Args:      []*core.Type{core.TList},
-			Impl:      core.Go(shapeHandler),
-			ReturnsFn: returnsCarrierTypedListInteger, BarrierPos: -1,
-		}},
-	},
-	{
-		Name: "rank",
+			Signatures: []core.Signature{{
+				Args:      []*core.Type{core.TList},
+				Impl:      core.Go(reverseHandler),
+				ReturnsFn: check.ReturnsPreserveListAt(0), BarrierPos: -1,
+			}},
+		},
+		{
+			Name: "take",
 
-		Signatures: []core.Signature{{
-			Args:    []*core.Type{core.TList},
-			Impl:    core.Go(rankHandler),
-			Returns: []*core.Type{core.TInteger}, BarrierPos: -1,
-		}},
-	},
-	{
-		Name: "reshape",
-
-		Signatures: []core.Signature{{
-			Args:      []*core.Type{core.TList, core.TList},
-			Impl:      core.Go(reshapeHandler),
-			ReturnsFn: check.ReturnsPreserveListAt(1), BarrierPos: -1,
-		}},
-	},
-	{
-		// transpose has no core-word counterpart, so it keeps its plain
-		// name (no "arr-" prefix needed). Deep flatten and list indexof,
-		// by contrast, are now overloads of the core flatten/indexof
-		// words rather than separate array words — see flatten in list.go
-		// and lang's native_string.go.
-		Name: "transpose",
-
-		Signatures: []core.Signature{{
-			Args:      []*core.Type{core.TList},
-			Impl:      core.Go(arrTransposeHandler),
-			ReturnsFn: check.ReturnsPreserveListAt(0), BarrierPos: -1,
-		}},
-	},
-	{
-		Name: "reverse",
-
-		Signatures: []core.Signature{{
-			Args:      []*core.Type{core.TList},
-			Impl:      core.Go(reverseHandler),
-			ReturnsFn: check.ReturnsPreserveListAt(0), BarrierPos: -1,
-		}},
-	},
-	{
-		Name: "take",
-
-		Signatures: []core.Signature{{
-			Args:      []*core.Type{core.TInteger, core.TList},
-			Impl:      core.Go(takeHandler),
-			ReturnsFn: check.ReturnsPreserveListAt(1), BarrierPos: -1,
-		}},
-	},
-	{
-		Name: "shed",
-
-		Signatures: []core.Signature{{
-			Args:      []*core.Type{core.TInteger, core.TList},
-			Impl:      core.Go(shedHandler),
-			ReturnsFn: check.ReturnsPreserveListAt(1), BarrierPos: -1,
-		}},
-	},
-	{
-		Name: "where",
-
-		Signatures: []core.Signature{{
-			Args:      []*core.Type{core.TList},
-			Impl:      core.Go(whereHandler),
-			ReturnsFn: returnsCarrierTypedListInteger, BarrierPos: -1,
-		}},
-	},
-	{
-		Name: "unique",
-
-		Signatures: []core.Signature{{
-			Args:      []*core.Type{core.TList},
-			Impl:      core.Go(uniqueHandler),
-			ReturnsFn: check.ReturnsPreserveListAt(0), BarrierPos: -1,
-		}},
-	},
-	{
-		Name: "indices",
-
-		Signatures: []core.Signature{{
-			Args:      []*core.Type{core.TList, core.TList},
-			Impl:      core.Go(indicesHandler),
-			ReturnsFn: returnsCarrierTypedListInteger, BarrierPos: -1,
-		}},
-	},
-	{
-		Name: "grade",
-
-		Signatures: []core.Signature{{
-			Args:      []*core.Type{core.TList},
-			Impl:      core.Go(gradeHandler),
-			ReturnsFn: returnsCarrierTypedListInteger, BarrierPos: -1,
-		}},
-	},
-	{
-		Name: "at",
-
-		Signatures: []core.Signature{{
-			Args:      []*core.Type{core.TList, core.TList},
-			Impl:      core.Go(atHandler),
-			ReturnsFn: returnsAtChecked, BarrierPos: -1,
-		}},
-	},
-	{
-		// insert-at: copy-returning single-element insertion. Sig order is
-		// [index, element, list] — subject last, like set — so the forward
-		// form reads `insert-at 1 99 [1 2 3]` and the pipeline form
-		// `[1 2 3] insert-at 1 99`. The HAMT feasibility study (voxgig DX
-		// report, Theme H) asked for this as a cleaner primitive than the
-		// take/concat/shed composition.
-		Name: "insert-at",
-
-		Signatures: []core.Signature{{
-			Args: []*core.Type{core.TInteger, core.TAny, core.TList},
-			Impl: core.Go(insertAtHandler),
-			// Pure copy-returning edit: a top-level call over concrete
-			// literals with a provably out-of-range index flags at check
-			// time with the runtime's own index_out_of_range text.
-			ReturnsFn: check.DryPassReturns(insertAtHandler, core.TList),
-			Returns:   []*core.Type{core.TList}, BarrierPos: -1,
-		}},
-	},
-	{
-		// remove-at: copy-returning single-element removal. Sig order is
-		// [index, list]: forward `remove-at 1 [1 2 3]`, pipeline
-		// `[1 2 3] remove-at 1`.
-		Name: "remove-at",
-
-		Signatures: []core.Signature{{
-			Args: []*core.Type{core.TInteger, core.TList},
-			Impl: core.Go(removeAtHandler),
-			// Pure copy-returning edit (see insert-at): the dry pass flags
-			// a provably out-of-range concrete index; the base ReturnsFn
-			// keeps its element-preserving residual model.
-			ReturnsFn: check.DryPassWrap(removeAtHandler, check.ReturnsPreserveListAt(1)), BarrierPos: -1,
-		}},
-	},
-	{
-		Name: "sortby",
-
-		Signatures: []core.Signature{
-			{
-				Args:      []*core.Type{core.TList, core.TList},
-				Impl:      core.Go(sortbyHandler),
+			Signatures: []core.Signature{{
+				Args:      []*core.Type{core.TInteger, core.TList},
+				Impl:      core.Go(takeHandler),
 				ReturnsFn: check.ReturnsPreserveListAt(1), BarrierPos: -1,
-			},
-			// Lens form: `sortby $.age people` derives the sort key from each
-			// element via the reach, then sorts the data by those keys.
-			{
-				Args:      []*core.Type{core.TReach, core.TList},
-				Impl:      core.Go(sortbyReachHandler),
+			}},
+		},
+		{
+			Name: "shed",
+
+			Signatures: []core.Signature{{
+				Args:      []*core.Type{core.TInteger, core.TList},
+				Impl:      core.Go(shedHandler),
 				ReturnsFn: check.ReturnsPreserveListAt(1), BarrierPos: -1,
+			}},
+		},
+
+		// ---- higher-order ----
+		{
+			Name: "each",
+
+			Signatures: []core.Signature{
+				{
+					Args:       []*core.Type{core.TList, core.TList},
+					NoEvalArgs: map[int]bool{0: true},
+					Impl:       core.Go(eachHandler),
+					ReturnsFn:  eachReturnsFn, BarrierPos: -1,
+				},
+				// Lens form: `each $.name people` plucks the reach from every
+				// element (the receiverless Reach acts as an arity-1 accessor fn).
+				{
+					Args:    []*core.Type{core.TReach, core.TList},
+					Impl:    core.Go(eachReachHandler),
+					Returns: []*core.Type{core.TList}, BarrierPos: -1,
+				},
+				// LIST Function form (NUR086's fix, 2026-08-24): the same
+				// handler, the same element — a Function value reaches the
+				// callback exactly where a quotation body would, so
+				// `each dbl/v [1 2 3]` is `each [dbl] [1 2 3]` without the
+				// wrapper. The callback receives the ELEMENT: a per-container
+				// form hands the container's natural unit (element for a list,
+				// KeyVal for a map). `filter`'s single cross-container form is
+				// the documented exception — it hands a position descriptor.
+				{Args: []*core.Type{core.TFunction, core.TList}, Impl: core.Go(eachHandler), ReturnsFn: eachReturnsFn, BarrierPos: -1},
+				// Map forms — iterate entries in key order, keeping the map shape
+				// (mapValues). Quotation pushes the value; a lambda receives a
+				// KeyVal {k v i n}. See map_iter.go.
+				{Args: []*core.Type{core.TList, core.TMap}, NoEvalArgs: map[int]bool{0: true}, Impl: core.Go(eachMapHandler), Returns: []*core.Type{core.TMap}, BarrierPos: -1},
+				{Args: []*core.Type{core.TFunction, core.TMap}, Impl: core.Go(eachMapHandler), Returns: []*core.Type{core.TMap}, BarrierPos: -1},
 			},
 		},
-	},
-	{
-		Name: "member",
+		{
+			// `data for-each [body]` — like `each` but discards every body
+			// result and produces nothing. The body may push a value or leave
+			// the stack empty (a None-producing / purely-mutating body is
+			// fine), so index-less mutating loops no longer need to push a
+			// throwaway sentinel just to satisfy each's "body produced a
+			// result" rule. See §7.4 in the DX report.
+			Name: "for-each",
 
-		Signatures: []core.Signature{{
-			Args:      []*core.Type{core.TList, core.TList},
-			Impl:      core.Go(memberHandler),
-			ReturnsFn: returnsCarrierTypedListBoolean, BarrierPos: -1,
-		}},
-	},
-	{
-		Name: "group",
-
-		Signatures: []core.Signature{
-			{
-				Args:    []*core.Type{core.TList, core.TList},
-				Impl:    core.Go(groupTwoHandler),
-				Returns: []*core.Type{core.TMap}, BarrierPos: -1,
-			},
-			{
-				Args:    []*core.Type{core.TList},
-				Impl:    core.Go(groupOneHandler),
-				Returns: []*core.Type{core.TMap}, BarrierPos: -1,
+			Signatures: []core.Signature{
+				{
+					Args:       []*core.Type{core.TList, core.TList},
+					NoEvalArgs: map[int]bool{0: true},
+					Impl:       core.Go(forEachHandler),
+					ReturnsFn:  forEachReturnsFn, BarrierPos: -1,
+				},
+				// LIST Function form (NUR086's fix, 2026-08-24): the same
+				// handler, the same element — a Function value reaches the
+				// callback exactly where a quotation body would, so
+				// `each dbl/v [1 2 3]` is `each [dbl] [1 2 3]` without the
+				// wrapper. The callback receives the ELEMENT: a per-container
+				// form hands the container's natural unit (element for a list,
+				// KeyVal for a map). `filter`'s single cross-container form is
+				// the documented exception — it hands a position descriptor.
+				{Args: []*core.Type{core.TFunction, core.TList}, Impl: core.Go(forEachHandler), ReturnsFn: forEachReturnsFn, BarrierPos: -1},
+				// Map forms — iterate entries for side effects, produce nothing.
+				{Args: []*core.Type{core.TList, core.TMap}, NoEvalArgs: map[int]bool{0: true}, Impl: core.Go(forEachMapHandler), Returns: []*core.Type{}, BarrierPos: -1},
+				{Args: []*core.Type{core.TFunction, core.TMap}, Impl: core.Go(forEachMapHandler), Returns: []*core.Type{}, BarrierPos: -1},
 			},
 		},
-	},
-	{
-		Name: "replicate",
+		{
+			Name: "fold",
 
-		Signatures: []core.Signature{{
-			Args:      []*core.Type{core.TList, core.TList},
-			Impl:      core.Go(replicateHandler),
-			ReturnsFn: check.ReturnsPreserveListAt(1), BarrierPos: -1,
-		}},
-	},
-	{
-		Name: "expand",
+			Signatures: []core.Signature{
+				{
+					// With initial value: init fold body data → result.
+					// Sig is body-first (matching each/scan) so the infix form
+					// `init fold body data` collects body+data forward and
+					// init from the stack.
+					Args:       []*core.Type{core.TList, core.TList, core.TAny},
+					NoEvalArgs: map[int]bool{0: true},
+					Impl:       core.Go(foldWithInitHandler),
+					ReturnsFn:  foldWithInitReturnsFn, BarrierPos: -1,
+				},
+				{
+					// Without initial: body data → result (uses first element as init)
+					Args:       []*core.Type{core.TList, core.TList},
+					NoEvalArgs: map[int]bool{0: true},
+					Impl:       core.Go(foldNoInitHandler),
+					ReturnsFn:  foldNoInitReturnsFn, BarrierPos: -1,
+				},
+				// LIST Function form (NUR086's fix, 2026-08-24): the same
+				// handler, the same element — a Function value reaches the
+				// callback exactly where a quotation body would, so
+				// `each dbl/v [1 2 3]` is `each [dbl] [1 2 3]` without the
+				// wrapper. The callback receives the ELEMENT: a per-container
+				// form hands the container's natural unit (element for a list,
+				// KeyVal for a map). `filter`'s single cross-container form is
+				// the documented exception — it hands a position descriptor.
+				{Args: []*core.Type{core.TFunction, core.TList, core.TAny}, Impl: core.Go(foldWithInitHandler), ReturnsFn: foldWithInitReturnsFn, BarrierPos: -1},
+				{Args: []*core.Type{core.TFunction, core.TList}, Impl: core.Go(foldNoInitHandler), ReturnsFn: foldNoInitReturnsFn, BarrierPos: -1},
+				// Map forms — reduce entries (quotation: acc beneath, value on top;
+				// lambda: (acc, KeyVal)). Seeded explicitly, or by the first value.
+				// The accumulator-type inference is collection-agnostic
+				// (DataListElemTypeFromValue reads a map's common value type), so the
+				// list ReturnsFns narrow the map forms too — `fold [add] {map} 0`
+				// checks as Integer, not Any.
+				{Args: []*core.Type{core.TList, core.TMap, core.TAny}, NoEvalArgs: map[int]bool{0: true}, Impl: core.Go(foldMapInitHandler), ReturnsFn: foldWithInitReturnsFn, BarrierPos: -1},
+				{Args: []*core.Type{core.TList, core.TMap}, NoEvalArgs: map[int]bool{0: true}, Impl: core.Go(foldMapNoInitHandler), ReturnsFn: foldNoInitReturnsFn, BarrierPos: -1},
+				{Args: []*core.Type{core.TFunction, core.TMap, core.TAny}, Impl: core.Go(foldMapInitHandler), ReturnsFn: foldWithInitReturnsFn, BarrierPos: -1},
+				{Args: []*core.Type{core.TFunction, core.TMap}, Impl: core.Go(foldMapNoInitHandler), ReturnsFn: foldNoInitReturnsFn, BarrierPos: -1},
+			},
+		},
+		{
+			Name: "scan",
 
-		Signatures: []core.Signature{{
-			Args:      []*core.Type{core.TList, core.TList},
-			Impl:      core.Go(expandHandler),
-			ReturnsFn: check.ReturnsPreserveListAt(1), BarrierPos: -1,
-		}},
-	},
-	{
-		Name: "window",
+			Signatures: []core.Signature{
+				{
+					Args:       []*core.Type{core.TList, core.TList},
+					NoEvalArgs: map[int]bool{0: true},
+					Impl:       core.Go(scanHandler),
+					ReturnsFn:  scanReturnsFn, BarrierPos: -1,
+				},
+				// LIST Function form (NUR086's fix, 2026-08-24): the same
+				// handler, the same element — a Function value reaches the
+				// callback exactly where a quotation body would, so
+				// `each dbl/v [1 2 3]` is `each [dbl] [1 2 3]` without the
+				// wrapper. The callback receives the ELEMENT: a per-container
+				// form hands the container's natural unit (element for a list,
+				// KeyVal for a map). `filter`'s single cross-container form is
+				// the documented exception — it hands a position descriptor.
+				{Args: []*core.Type{core.TFunction, core.TList}, Impl: core.Go(scanHandler), ReturnsFn: scanReturnsFn, BarrierPos: -1},
+				// Map forms — running fold over a map's values (the first value
+				// seeds), keeping the map shape. Quotation: acc beneath, value on
+				// top; lambda: (acc, KeyVal).
+				{Args: []*core.Type{core.TList, core.TMap}, NoEvalArgs: map[int]bool{0: true}, Impl: core.Go(scanMapHandler), Returns: []*core.Type{core.TMap}, BarrierPos: -1},
+				{Args: []*core.Type{core.TFunction, core.TMap}, Impl: core.Go(scanMapHandler), Returns: []*core.Type{core.TMap}, BarrierPos: -1},
+			},
+		},
+		{
+			Name: "outer",
 
-		Signatures: []core.Signature{{
-			Args:      []*core.Type{core.TInteger, core.TList},
-			Impl:      core.Go(windowHandler),
-			ReturnsFn: windowReturnsFn, BarrierPos: -1,
-		}},
-	},
-	{
-		Name: "pairs",
-
-		Signatures: []core.Signature{{
-			Args:      []*core.Type{core.TList},
-			Impl:      core.Go(pairsHandler),
-			ReturnsFn: pairsReturnsFn, BarrierPos: -1,
-		}},
-	},
-
-	// ---- higher-order ----
-	{
-		Name: "each",
-
-		Signatures: []core.Signature{
-			{
-				Args:       []*core.Type{core.TList, core.TList},
+			Signatures: []core.Signature{{
+				Args:       []*core.Type{core.TList, core.TList, core.TList},
 				NoEvalArgs: map[int]bool{0: true},
-				Impl:       core.Go(eachHandler),
-				ReturnsFn:  eachReturnsFn, BarrierPos: -1,
-			},
-			// Lens form: `each $.name people` plucks the reach from every
-			// element (the receiverless Reach acts as an arity-1 accessor fn).
-			{
-				Args:    []*core.Type{core.TReach, core.TList},
-				Impl:    core.Go(eachReachHandler),
-				Returns: []*core.Type{core.TList}, BarrierPos: -1,
-			},
-			// LIST Function form (NUR086's fix, 2026-08-24): the same
-			// handler, the same element — a Function value reaches the
-			// callback exactly where a quotation body would, so
-			// `each dbl/v [1 2 3]` is `each [dbl] [1 2 3]` without the
-			// wrapper. The callback receives the ELEMENT: a per-container
-			// form hands the container's natural unit (element for a list,
-			// KeyVal for a map). `filter`'s single cross-container form is
-			// the documented exception — it hands a position descriptor.
-			{Args: []*core.Type{core.TFunction, core.TList}, Impl: core.Go(eachHandler), ReturnsFn: eachReturnsFn, BarrierPos: -1},
-			// Map forms — iterate entries in key order, keeping the map shape
-			// (mapValues). Quotation pushes the value; a lambda receives a
-			// KeyVal {k v i n}. See map_iter.go.
-			{Args: []*core.Type{core.TList, core.TMap}, NoEvalArgs: map[int]bool{0: true}, Impl: core.Go(eachMapHandler), Returns: []*core.Type{core.TMap}, BarrierPos: -1},
-			{Args: []*core.Type{core.TFunction, core.TMap}, Impl: core.Go(eachMapHandler), Returns: []*core.Type{core.TMap}, BarrierPos: -1},
+				Impl:       core.Go(outerHandler),
+				ReturnsFn:  outerReturnsFn, BarrierPos: -1,
+			}},
 		},
-	},
-	{
-		// `data for-each [body]` — like `each` but discards every body
-		// result and produces nothing. The body may push a value or leave
-		// the stack empty (a None-producing / purely-mutating body is
-		// fine), so index-less mutating loops no longer need to push a
-		// throwaway sentinel just to satisfy each's "body produced a
-		// result" rule. See §7.4 in the DX report.
-		Name: "for-each",
+		{
+			Name: "inner",
 
-		Signatures: []core.Signature{
-			{
-				Args:       []*core.Type{core.TList, core.TList},
-				NoEvalArgs: map[int]bool{0: true},
-				Impl:       core.Go(forEachHandler),
-				ReturnsFn:  forEachReturnsFn, BarrierPos: -1,
-			},
-			// LIST Function form (NUR086's fix, 2026-08-24): the same
-			// handler, the same element — a Function value reaches the
-			// callback exactly where a quotation body would, so
-			// `each dbl/v [1 2 3]` is `each [dbl] [1 2 3]` without the
-			// wrapper. The callback receives the ELEMENT: a per-container
-			// form hands the container's natural unit (element for a list,
-			// KeyVal for a map). `filter`'s single cross-container form is
-			// the documented exception — it hands a position descriptor.
-			{Args: []*core.Type{core.TFunction, core.TList}, Impl: core.Go(forEachHandler), ReturnsFn: forEachReturnsFn, BarrierPos: -1},
-			// Map forms — iterate entries for side effects, produce nothing.
-			{Args: []*core.Type{core.TList, core.TMap}, NoEvalArgs: map[int]bool{0: true}, Impl: core.Go(forEachMapHandler), Returns: []*core.Type{}, BarrierPos: -1},
-			{Args: []*core.Type{core.TFunction, core.TMap}, Impl: core.Go(forEachMapHandler), Returns: []*core.Type{}, BarrierPos: -1},
+			Signatures: []core.Signature{{
+				Args:       []*core.Type{core.TList, core.TList, core.TList, core.TList},
+				NoEvalArgs: map[int]bool{0: true, 1: true},
+				Impl:       core.Go(innerHandler),
+				ReturnsFn:  innerReturnsFn, BarrierPos: -1,
+			}},
 		},
-	},
-	{
-		Name: "fold",
-
-		Signatures: []core.Signature{
-			{
-				// With initial value: init fold body data → result.
-				// Sig is body-first (matching each/scan) so the infix form
-				// `init fold body data` collects body+data forward and
-				// init from the stack.
-				Args:       []*core.Type{core.TList, core.TList, core.TAny},
-				NoEvalArgs: map[int]bool{0: true},
-				Impl:       core.Go(foldWithInitHandler),
-				ReturnsFn:  foldWithInitReturnsFn, BarrierPos: -1,
-			},
-			{
-				// Without initial: body data → result (uses first element as init)
-				Args:       []*core.Type{core.TList, core.TList},
-				NoEvalArgs: map[int]bool{0: true},
-				Impl:       core.Go(foldNoInitHandler),
-				ReturnsFn:  foldNoInitReturnsFn, BarrierPos: -1,
-			},
-			// LIST Function form (NUR086's fix, 2026-08-24): the same
-			// handler, the same element — a Function value reaches the
-			// callback exactly where a quotation body would, so
-			// `each dbl/v [1 2 3]` is `each [dbl] [1 2 3]` without the
-			// wrapper. The callback receives the ELEMENT: a per-container
-			// form hands the container's natural unit (element for a list,
-			// KeyVal for a map). `filter`'s single cross-container form is
-			// the documented exception — it hands a position descriptor.
-			{Args: []*core.Type{core.TFunction, core.TList, core.TAny}, Impl: core.Go(foldWithInitHandler), ReturnsFn: foldWithInitReturnsFn, BarrierPos: -1},
-			{Args: []*core.Type{core.TFunction, core.TList}, Impl: core.Go(foldNoInitHandler), ReturnsFn: foldNoInitReturnsFn, BarrierPos: -1},
-			// Map forms — reduce entries (quotation: acc beneath, value on top;
-			// lambda: (acc, KeyVal)). Seeded explicitly, or by the first value.
-			// The accumulator-type inference is collection-agnostic
-			// (DataListElemTypeFromValue reads a map's common value type), so the
-			// list ReturnsFns narrow the map forms too — `fold [add] {map} 0`
-			// checks as Integer, not Any.
-			{Args: []*core.Type{core.TList, core.TMap, core.TAny}, NoEvalArgs: map[int]bool{0: true}, Impl: core.Go(foldMapInitHandler), ReturnsFn: foldWithInitReturnsFn, BarrierPos: -1},
-			{Args: []*core.Type{core.TList, core.TMap}, NoEvalArgs: map[int]bool{0: true}, Impl: core.Go(foldMapNoInitHandler), ReturnsFn: foldNoInitReturnsFn, BarrierPos: -1},
-			{Args: []*core.Type{core.TFunction, core.TMap, core.TAny}, Impl: core.Go(foldMapInitHandler), ReturnsFn: foldWithInitReturnsFn, BarrierPos: -1},
-			{Args: []*core.Type{core.TFunction, core.TMap}, Impl: core.Go(foldMapNoInitHandler), ReturnsFn: foldNoInitReturnsFn, BarrierPos: -1},
-		},
-	},
-	{
-		Name: "scan",
-
-		Signatures: []core.Signature{
-			{
-				Args:       []*core.Type{core.TList, core.TList},
-				NoEvalArgs: map[int]bool{0: true},
-				Impl:       core.Go(scanHandler),
-				ReturnsFn:  scanReturnsFn, BarrierPos: -1,
-			},
-			// LIST Function form (NUR086's fix, 2026-08-24): the same
-			// handler, the same element — a Function value reaches the
-			// callback exactly where a quotation body would, so
-			// `each dbl/v [1 2 3]` is `each [dbl] [1 2 3]` without the
-			// wrapper. The callback receives the ELEMENT: a per-container
-			// form hands the container's natural unit (element for a list,
-			// KeyVal for a map). `filter`'s single cross-container form is
-			// the documented exception — it hands a position descriptor.
-			{Args: []*core.Type{core.TFunction, core.TList}, Impl: core.Go(scanHandler), ReturnsFn: scanReturnsFn, BarrierPos: -1},
-			// Map forms — running fold over a map's values (the first value
-			// seeds), keeping the map shape. Quotation: acc beneath, value on
-			// top; lambda: (acc, KeyVal).
-			{Args: []*core.Type{core.TList, core.TMap}, NoEvalArgs: map[int]bool{0: true}, Impl: core.Go(scanMapHandler), Returns: []*core.Type{core.TMap}, BarrierPos: -1},
-			{Args: []*core.Type{core.TFunction, core.TMap}, Impl: core.Go(scanMapHandler), Returns: []*core.Type{core.TMap}, BarrierPos: -1},
-		},
-	},
-	{
-		Name: "outer",
-
-		Signatures: []core.Signature{{
-			Args:       []*core.Type{core.TList, core.TList, core.TList},
-			NoEvalArgs: map[int]bool{0: true},
-			Impl:       core.Go(outerHandler),
-			ReturnsFn:  outerReturnsFn, BarrierPos: -1,
-		}},
-	},
-	{
-		Name: "inner",
-
-		Signatures: []core.Signature{{
-			Args:       []*core.Type{core.TList, core.TList, core.TList, core.TList},
-			NoEvalArgs: map[int]bool{0: true, 1: true},
-			Impl:       core.Go(innerHandler),
-			ReturnsFn:  innerReturnsFn, BarrierPos: -1,
-		}},
-	},
-	{
-		// compress: mask-based selection. No code body, so it is a
-		// boru:array module word like where/replicate.
-		Name: "compress",
-
-		Signatures: []core.Signature{{
-			Args:      []*core.Type{core.TList, core.TList},
-			Impl:      core.Go(compressHandler),
-			ReturnsFn: check.ReturnsPreserveListAt(1), BarrierPos: -1,
-		}},
-	},
-	{
-		// eachrank: depth-targeted map — specialised APL/J vocabulary, so
-		// it lives in the boru:array module. The quoted body is captured
-		// via NoEvalArgs.
-		Name: "eachrank",
-
-		Signatures: []core.Signature{{
-			Args:       []*core.Type{core.TInteger, core.TList, core.TList},
-			NoEvalArgs: map[int]bool{1: true},
-			Impl:       core.Go(eachrankHandler),
-			ReturnsFn:  check.ReturnsPreserveListAt(2), BarrierPos: -1,
-		}},
-	},
-	{
-		// foldaxis: axis reduction — specialised APL/J vocabulary, so it
-		// lives in the boru:array module. The quoted body is captured via
-		// NoEvalArgs.
-		Name: "foldaxis",
-
-		Signatures: []core.Signature{{
-			Args:       []*core.Type{core.TInteger, core.TList, core.TList},
-			NoEvalArgs: map[int]bool{1: true},
-			Impl:       core.Go(foldaxisHandler),
-			ReturnsFn:  foldaxisReturnsFn, BarrierPos: -1,
-		}},
-	},
-}
-
-// arrayCoreNames is the set of array words that remain built-in. The
-// rest of allArrayNatives moves to the boru:array module. See the
-// allArrayNatives comment for the rationale behind the split.
-var arrayCoreNames = map[string]bool{
-	"iota": true, "range": true,
-	"each": true, "for-each": true, "fold": true, "scan": true, "outer": true, "inner": true,
-	"take": true, "shed": true, "reverse": true,
-}
-
-// arrayNatives are the array words InstallArray installs on a registry.
-// ArrayModuleNatives are the specialised words a host registers into a
-// module's own registry instead — lang's boru:array module does — so they
-// are not on the global registry, as boru:math keeps sin and cos off it.
-var arrayNatives, ArrayModuleNatives = splitArrayNatives()
-
-// splitArrayNatives parts allArrayNatives by arrayCoreNames: the global
-// words, then the module's, each in table order.
-func splitArrayNatives() (global, module []core.NativeFunc) {
-	for _, n := range allArrayNatives {
-		if arrayCoreNames[n.Name] {
-			global = append(global, n)
-		} else {
-			module = append(module, n)
-		}
 	}
-	return global, module
+}
+
+// ArrayModuleNatives returns the specialised words a host registers into
+// a module's own registry instead — boru:array-util does
+// (pure/go/modules) — so they are not on the global registry, as
+// boru:math-util keeps sin and cos off it.
+func ArrayModuleNatives() []core.NativeFunc {
+	return []core.NativeFunc{
+		{
+			Name: "shape",
+
+			Signatures: []core.Signature{{
+				Args:      []*core.Type{core.TList},
+				Impl:      core.Go(shapeHandler),
+				ReturnsFn: returnsCarrierTypedListInteger, BarrierPos: -1,
+			}},
+		},
+		{
+			Name: "rank",
+
+			Signatures: []core.Signature{{
+				Args:    []*core.Type{core.TList},
+				Impl:    core.Go(rankHandler),
+				Returns: []*core.Type{core.TInteger}, BarrierPos: -1,
+			}},
+		},
+		{
+			Name: "reshape",
+
+			Signatures: []core.Signature{{
+				Args:      []*core.Type{core.TList, core.TList},
+				Impl:      core.Go(reshapeHandler),
+				ReturnsFn: check.ReturnsPreserveListAt(1), BarrierPos: -1,
+			}},
+		},
+		{
+			// transpose has no core-word counterpart, so it keeps its plain
+			// name (no "arr-" prefix needed). Deep flatten and list indexof,
+			// by contrast, are now overloads of the core flatten/indexof
+			// words rather than separate array words — see flatten in list.go
+			// and lang's native_string.go.
+			Name: "transpose",
+
+			Signatures: []core.Signature{{
+				Args:      []*core.Type{core.TList},
+				Impl:      core.Go(arrTransposeHandler),
+				ReturnsFn: check.ReturnsPreserveListAt(0), BarrierPos: -1,
+			}},
+		},
+		{
+			Name: "where",
+
+			Signatures: []core.Signature{{
+				Args:      []*core.Type{core.TList},
+				Impl:      core.Go(whereHandler),
+				ReturnsFn: returnsCarrierTypedListInteger, BarrierPos: -1,
+			}},
+		},
+		{
+			Name: "unique",
+
+			Signatures: []core.Signature{{
+				Args:      []*core.Type{core.TList},
+				Impl:      core.Go(uniqueHandler),
+				ReturnsFn: check.ReturnsPreserveListAt(0), BarrierPos: -1,
+			}},
+		},
+		{
+			Name: "indices",
+
+			Signatures: []core.Signature{{
+				Args:      []*core.Type{core.TList, core.TList},
+				Impl:      core.Go(indicesHandler),
+				ReturnsFn: returnsCarrierTypedListInteger, BarrierPos: -1,
+			}},
+		},
+		{
+			Name: "grade",
+
+			Signatures: []core.Signature{{
+				Args:      []*core.Type{core.TList},
+				Impl:      core.Go(gradeHandler),
+				ReturnsFn: returnsCarrierTypedListInteger, BarrierPos: -1,
+			}},
+		},
+		{
+			Name: "at",
+
+			Signatures: []core.Signature{{
+				Args:      []*core.Type{core.TList, core.TList},
+				Impl:      core.Go(atHandler),
+				ReturnsFn: returnsAtChecked, BarrierPos: -1,
+			}},
+		},
+		{
+			// insert-at: copy-returning single-element insertion. Sig order is
+			// [index, element, list] — subject last, like set — so the forward
+			// form reads `insert-at 1 99 [1 2 3]` and the pipeline form
+			// `[1 2 3] insert-at 1 99`. The HAMT feasibility study (voxgig DX
+			// report, Theme H) asked for this as a cleaner primitive than the
+			// take/concat/shed composition.
+			Name: "insert-at",
+
+			Signatures: []core.Signature{{
+				Args: []*core.Type{core.TInteger, core.TAny, core.TList},
+				Impl: core.Go(insertAtHandler),
+				// Pure copy-returning edit: a top-level call over concrete
+				// literals with a provably out-of-range index flags at check
+				// time with the runtime's own index_out_of_range text.
+				ReturnsFn: check.DryPassReturns(insertAtHandler, core.TList),
+				Returns:   []*core.Type{core.TList}, BarrierPos: -1,
+			}},
+		},
+		{
+			// remove-at: copy-returning single-element removal. Sig order is
+			// [index, list]: forward `remove-at 1 [1 2 3]`, pipeline
+			// `[1 2 3] remove-at 1`.
+			Name: "remove-at",
+
+			Signatures: []core.Signature{{
+				Args: []*core.Type{core.TInteger, core.TList},
+				Impl: core.Go(removeAtHandler),
+				// Pure copy-returning edit (see insert-at): the dry pass flags
+				// a provably out-of-range concrete index; the base ReturnsFn
+				// keeps its element-preserving residual model.
+				ReturnsFn: check.DryPassWrap(removeAtHandler, check.ReturnsPreserveListAt(1)), BarrierPos: -1,
+			}},
+		},
+		{
+			Name: "sortby",
+
+			Signatures: []core.Signature{
+				{
+					Args:      []*core.Type{core.TList, core.TList},
+					Impl:      core.Go(sortbyHandler),
+					ReturnsFn: check.ReturnsPreserveListAt(1), BarrierPos: -1,
+				},
+				// Lens form: `sortby $.age people` derives the sort key from each
+				// element via the reach, then sorts the data by those keys.
+				{
+					Args:      []*core.Type{core.TReach, core.TList},
+					Impl:      core.Go(sortbyReachHandler),
+					ReturnsFn: check.ReturnsPreserveListAt(1), BarrierPos: -1,
+				},
+			},
+		},
+		{
+			Name: "member",
+
+			Signatures: []core.Signature{{
+				Args:      []*core.Type{core.TList, core.TList},
+				Impl:      core.Go(memberHandler),
+				ReturnsFn: returnsCarrierTypedListBoolean, BarrierPos: -1,
+			}},
+		},
+		{
+			Name: "group",
+
+			Signatures: []core.Signature{
+				{
+					Args:    []*core.Type{core.TList, core.TList},
+					Impl:    core.Go(groupTwoHandler),
+					Returns: []*core.Type{core.TMap}, BarrierPos: -1,
+				},
+				{
+					Args:    []*core.Type{core.TList},
+					Impl:    core.Go(groupOneHandler),
+					Returns: []*core.Type{core.TMap}, BarrierPos: -1,
+				},
+			},
+		},
+		{
+			Name: "replicate",
+
+			Signatures: []core.Signature{{
+				Args:      []*core.Type{core.TList, core.TList},
+				Impl:      core.Go(replicateHandler),
+				ReturnsFn: check.ReturnsPreserveListAt(1), BarrierPos: -1,
+			}},
+		},
+		{
+			Name: "expand",
+
+			Signatures: []core.Signature{{
+				Args:      []*core.Type{core.TList, core.TList},
+				Impl:      core.Go(expandHandler),
+				ReturnsFn: check.ReturnsPreserveListAt(1), BarrierPos: -1,
+			}},
+		},
+		{
+			Name: "window",
+
+			Signatures: []core.Signature{{
+				Args:      []*core.Type{core.TInteger, core.TList},
+				Impl:      core.Go(windowHandler),
+				ReturnsFn: windowReturnsFn, BarrierPos: -1,
+			}},
+		},
+		{
+			Name: "pairs",
+
+			Signatures: []core.Signature{{
+				Args:      []*core.Type{core.TList},
+				Impl:      core.Go(pairsHandler),
+				ReturnsFn: pairsReturnsFn, BarrierPos: -1,
+			}},
+		},
+		{
+			// compress: mask-based selection. No code body, so it is a
+			// boru:array module word like where/replicate.
+			Name: "compress",
+
+			Signatures: []core.Signature{{
+				Args:      []*core.Type{core.TList, core.TList},
+				Impl:      core.Go(compressHandler),
+				ReturnsFn: check.ReturnsPreserveListAt(1), BarrierPos: -1,
+			}},
+		},
+		{
+			// eachrank: depth-targeted map — specialised APL/J vocabulary, so
+			// it lives in the boru:array module. The quoted body is captured
+			// via NoEvalArgs.
+			Name: "eachrank",
+
+			Signatures: []core.Signature{{
+				Args:       []*core.Type{core.TInteger, core.TList, core.TList},
+				NoEvalArgs: map[int]bool{1: true},
+				Impl:       core.Go(eachrankHandler),
+				ReturnsFn:  check.ReturnsPreserveListAt(2), BarrierPos: -1,
+			}},
+		},
+		{
+			// foldaxis: axis reduction — specialised APL/J vocabulary, so it
+			// lives in the boru:array module. The quoted body is captured via
+			// NoEvalArgs.
+			Name: "foldaxis",
+
+			Signatures: []core.Signature{{
+				Args:       []*core.Type{core.TInteger, core.TList, core.TList},
+				NoEvalArgs: map[int]bool{1: true},
+				Impl:       core.Go(foldaxisHandler),
+				ReturnsFn:  foldaxisReturnsFn, BarrierPos: -1,
+			}},
+		},
+	}
 }
 
 // ---- shared arg guards ----

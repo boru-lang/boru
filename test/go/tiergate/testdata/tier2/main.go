@@ -1,8 +1,9 @@
 // Command tier2 is the tier-2 process (design/CLI-BASE-LAYER.0.md §3.4):
 // tier 1 and the pure words, the macro words a host opts in to among them,
-// and a word of the host's own; a module body runs on a registry of the
-// same words. It runs the program in its first argument and prints what the
-// program leaves.
+// two of pure's native modules (boru:math-util and boru:logic-util, which a
+// program imports), and a word of the host's own; a module body runs on a
+// registry of the same words. It runs the program in its first argument and
+// prints what the program leaves.
 package main
 
 import (
@@ -13,6 +14,7 @@ import (
 	core "github.com/boru-lang/boru/core/go"
 	parser "github.com/boru-lang/boru/parser/go"
 	pure "github.com/boru-lang/boru/pure/go"
+	puremods "github.com/boru-lang/boru/pure/go/modules"
 )
 
 func main() {
@@ -44,6 +46,7 @@ func newRegistry() (*core.Registry, error) {
 	if err := r.Err(); err != nil {
 		return nil, err
 	}
+	r.Modules.Resolver = pure.NativeResolver(puremods.MathUtil(), puremods.LogicUtil())
 	r.Modules.NewBody = func(*core.Registry) (*core.Registry, error) { return newRegistry() }
 	r.InitRootContext()
 	r.MarkReady()

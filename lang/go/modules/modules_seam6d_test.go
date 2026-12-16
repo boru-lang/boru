@@ -17,9 +17,10 @@ import (
 // Install*Exports helper (driven through the newDefaultRegistry /
 // newDefaultRegistryWithPolicy seams, design/TEST-SEAMS.10.md), the
 // transplant-failure arms, the per-module install=false policy compile failure,
-// stampExportProvenance's skip arms, registerCollisionInstall's check-mode
-// re-analysis arm, and assorted small uncovered guards (gex compile seam,
-// matrix-size, matrixFromRows row guard, mapStrList atoms, Sunday weekday).
+// registerCollisionInstall's check-mode re-analysis arm, and assorted small
+// uncovered guards (gex compile seam, mapStrList atoms, Sunday weekday).
+// The util modules that moved to pure/go/modules (math, array, matrix, …)
+// build their homes there, with no seam; their guards are tested there.
 
 // errSeam6D is the sentinel injected through the construction seams.
 var errSeam6D = errors.New("seam6d: registry construction declined")
@@ -97,10 +98,7 @@ func TestSeam6DInstallExportsRegistryInitError(t *testing.T) {
 	}
 	seam6dFailRegistryAfter(t, 0)
 	installers := map[string]func(*native.Registry) error{
-		"math":   InstallMathExports,
-		"array":  InstallArrayExports,
 		"time":   InstallTimeExports,
-		"matrix": InstallMatrixExports,
 		"rand":   InstallRandExports,
 		"test":   InstallTestExports,
 		"struct": InstallStructExports,
@@ -210,35 +208,6 @@ func TestSeam6DResolvePerModuleInstallFalse(t *testing.T) {
 	}
 }
 
-// TestSeam6DStampExportProvenanceSkips pins the two skip arms: a nil export
-// map, and an export whose provenance is already fully populated.
-func TestSeam6DStampExportProvenanceSkips(t *testing.T) {
-	om := native.NewOrderedMap()
-	pre := native.NewFunction(native.FnDefInfo{
-		Name:   "w",
-		Module: "boru:already",
-		Export: "Already",
-		Doc:    "already documented",
-	})
-	om.Set("w", pre)
-	desc := native.ModuleDesc{
-		Ref: "boru:seam6d",
-		Exports: map[string]*native.OrderedMap{
-			"Nil":     nil,
-			"Already": om,
-		},
-	}
-	stampExportProvenance(desc) // must not panic on the nil map
-	got, _ := om.Get("w")
-	fn, ok := native.FnDefFromValue(got)
-	if !ok {
-		t.Fatal("export is no longer a FnDef")
-	}
-	if fn.Module != "boru:already" || fn.Export != "Already" || fn.Doc != "already documented" {
-		t.Errorf("pre-populated provenance must be left untouched, got %+v", fn)
-	}
-}
-
 // (The registerCollisionInstall / surfaceRegisterCheckError seams died with
 // register_common.go — the last register word became a tombstone and the
 // shared idempotency machinery was deleted with the frozen namespaces.)
@@ -268,40 +237,6 @@ func TestSeam6DGexCompileSeamFailure(t *testing.T) {
 	}, nil, nil, r)
 	if herr == nil || !strings.Contains(herr.Error(), "mini_parse_error") {
 		t.Errorf("gex handler under failing compile: got %v, want mini_parse_error", herr)
-	}
-}
-
-// TestSeam6DMatrixSizeHandler drives the (unexported) matrix-size inner
-// native, which reports rows*cols — registered in the sub-registry but not
-// exported (core `size` shadows it, ADR-001), so only a direct call reaches
-// its handler.
-func TestSeam6DMatrixSizeHandler(t *testing.T) {
-	r, err := native.DefaultRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
-	tt := MintTensorTypes(r)
-	n := findNativeWave3(t, matrixNatives(tt), "matrix-size")
-	mat := tensorValue(tt.Matrix, TensorData{Shape: []int{2, 3}, Data: make([]float64, 6)})
-	out, herr := w4Handler(t, n, 0, r, mat)
-	if herr != nil {
-		t.Fatalf("matrix-size: %v", herr)
-	}
-	if got, gerr := out[0].AsConcreteInteger(); gerr != nil || got != 6 {
-		t.Errorf("matrix-size of 2x3 = %v (err %v), want 6", out[0], gerr)
-	}
-}
-
-// TestSeam6DMatrixFromRowsRowNotList pins the per-row list guard for a
-// non-first row (row 0 is a list, row 1 is a scalar).
-func TestSeam6DMatrixFromRowsRowNotList(t *testing.T) {
-	rows := native.NewList([]native.Value{
-		native.NewList([]native.Value{native.NewInteger(1), native.NewInteger(2)}),
-		native.NewInteger(3),
-	})
-	if _, err := matrixFromRows(rows); err == nil ||
-		!strings.Contains(err.Error(), "row 1 is not a list") {
-		t.Errorf("matrixFromRows with scalar row: got %v, want 'row 1 is not a list'", err)
 	}
 }
 

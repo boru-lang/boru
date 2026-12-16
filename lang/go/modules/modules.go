@@ -11,24 +11,20 @@
 package modules
 
 import (
-	"fmt"
-
 	"github.com/boru-lang/boru/lang/go/native"
 	"github.com/boru-lang/boru/lang/go/policy"
+	pure "github.com/boru-lang/boru/pure/go"
+	puremods "github.com/boru-lang/boru/pure/go/modules"
 )
 
-// modules maps native module names to their builder functions.
+// modules maps the names of lang's own native modules to their builders.
 // Each builder creates a sub-registry with the module's words and returns
-// a ModuleDesc whose exports contain FnDef wrappers for those words.
+// a ModuleDesc whose exports contain FnDef wrappers for those words. The
+// pure ones — array-util, bin-util, fn-util, logic-util, math-util,
+// matrix-util and type-util — are pure/go/modules'; find answers both.
 var modules = map[string]func(parent *native.Registry) (native.ModuleDesc, error){
-	"math-util":   BuildMathModule,
-	"array-util":  BuildArrayModule,
 	"time-util":   BuildTimeModule,
-	"matrix-util": BuildMatrixModule,
-	"bin-util":    BuildBinaryModule,
 	"tui":         BuildTuiModule,
-	"type-util":   BuildTypeModule,
-	"fn-util":     BuildFnUtilModule,
 	"vm":          BuildVMModule,
 	"report":      BuildReportModule,
 	"test":        BuildTestModule,
@@ -37,7 +33,6 @@ var modules = map[string]func(parent *native.Registry) (native.ModuleDesc, error
 	"struct-util": BuildStructModule,
 	"io":          BuildIOModule,
 	"net":         BuildNetModule,
-	"logic-util":  BuildLogicModule,
 	"string-util": BuildStringModule,
 	"minilang":    BuildMiniLangModule,
 	"parselang":   BuildParseLangModule,
@@ -88,63 +83,35 @@ func Resolve(name string, parent *native.Registry) (native.ModuleDesc, error) {
 			})
 		}
 	}
-	fn, ok := modules[name]
+	m, ok := find(name)
 	if !ok {
-		return native.ModuleDesc{}, fmt.Errorf("unknown native module: %s", moduleID)
+		return native.ModuleDesc{}, pure.UnknownNativeModule(name)
 	}
-	desc, err := fn(parent)
-	if err != nil {
-		return desc, err
-	}
-	desc.Ref = moduleID
-	desc.Kind = "native"
-	stampExportProvenance(desc)
-	return desc, nil
+	return m.Resolve(parent)
 }
 
-// stampExportProvenance records, for each exported function, its origin and
-// one-line doc so `describe Namespace.word` can show where the word comes
-// from and what it does: Module (the import id, e.g. "boru:array-util"),
-// Export (the namespace, e.g. "ArrayUtil"), and Doc (from the central
-// moduleDocs table, see docs.go). Done once here rather than in every
-// per-module maker — the makers stay free of provenance/doc plumbing and the
-// docs live as data in one place. Values a builder already populated are left
-// untouched. Type exports and other non-function values are skipped.
-func stampExportProvenance(desc native.ModuleDesc) {
-	for ns, om := range desc.Exports {
-		if om == nil {
-			continue
-		}
-		for _, key := range om.Keys() {
-			v, _ := om.Get(key)
-			fn, ok := native.FnDefFromValue(v)
-			if !ok {
-				continue
-			}
-			changed := false
-			if fn.Module == "" {
-				fn.Module, changed = desc.Ref, true
-			}
-			if fn.Export == "" {
-				fn.Export, changed = ns, true
-			}
-			if fn.Doc == "" {
-				if d := moduleDocs[desc.Ref][key]; d != "" {
-					fn.Doc, changed = d, true
-				}
-			}
-			if len(fn.Examples) == 0 {
-				if ex := moduleExamples[desc.Ref][key]; len(ex) > 0 {
-					fn.Examples, changed = ex, true
-				}
-			}
-			if !changed {
-				continue
-			}
-			om.Set(key, native.NewFunction(*fn))
-		}
+// find answers the native module name names: one of lang's own, carrying
+// the docs and examples docs.go registers for it, or one of pure's
+// (pure/go/modules), which carry their own. Resolving it stamps each
+// exported function with its provenance and docs (pure.NativeModule).
+func find(name string) (pure.NativeModule, bool) {
+	if build, ok := modules[name]; ok {
+		ref := "boru:" + name
+		return pure.NativeModule{Name: name, Build: build, Docs: moduleDocs[ref], Examples: moduleExamples[ref]}, true
 	}
+	m, ok := pureModules[name]
+	return m, ok
 }
+
+// pureModules are pure's native modules (pure/go/modules), by name. The
+// language offers them all, so it makes them once.
+var pureModules = func() map[string]pure.NativeModule {
+	byName := map[string]pure.NativeModule{}
+	for _, m := range puremods.All() {
+		byName[m.Name] = m
+	}
+	return byName
+}()
 
 // InstallResolver wires the native-module resolver onto reg — the single
 // production point where `import "boru:<name>"` is enabled. lang.New calls
@@ -162,28 +129,14 @@ func InstallResolver(reg *native.Registry) {
 // in the given registry. This is a convenience for test setup — equivalent to
 // what happens when boru code runs import "boru:math-util".
 func InstallMathExports(r *native.Registry) error {
-	desc, err := BuildMathModule(r)
-	if err != nil {
-		return err
-	}
-	for name, exportMap := range desc.Exports {
-		r.Defs.Push(name, native.NewMap(exportMap))
-	}
-	return nil
+	return installPureExports(r, puremods.MathUtil())
 }
 
 // InstallArrayExports builds the array module and installs its exports as defs
 // in the given registry. This is a convenience for test setup — equivalent to
 // what happens when boru code runs import "boru:array-util".
 func InstallArrayExports(r *native.Registry) error {
-	desc, err := BuildArrayModule(r)
-	if err != nil {
-		return err
-	}
-	for name, exportMap := range desc.Exports {
-		r.Defs.Push(name, native.NewMap(exportMap))
-	}
-	return nil
+	return installPureExports(r, puremods.ArrayUtil())
 }
 
 // InstallTimeExports builds the time module and installs its exports as defs.
@@ -212,22 +165,30 @@ func InstallTimeExports(r *native.Registry) error {
 	return nil
 }
 
-// InstallMatrixExports builds the matrix module and installs its exports as defs.
+// InstallMatrixExports builds the matrix module and installs its exports as
+// defs, with its word extensions (the matrix add / sub / mul overloads).
 func InstallMatrixExports(r *native.Registry) error {
-	desc, err := BuildMatrixModule(r)
-	if err != nil {
+	return installPureExports(r, puremods.MatrixUtil())
+}
+
+// installPureExports builds the pure native module m for r and installs its
+// exports as defs, then transplants its word extensions onto r's bare words
+// as the real import path does — the test and host shim for `import
+// "boru:<m.Name>"`.
+func installPureExports(r *native.Registry, m pure.NativeModule) error {
+	desc, err := m.Build(r)
+	if err != nil { //covergate:allow called only with MathUtil, ArrayUtil and MatrixUtil, whose builds fail only on a native name core.ValidateWordName refuses, and their natives' names are fixed literals it accepts
 		return err
 	}
 	for name, exportMap := range desc.Exports {
 		r.Defs.Push(name, native.NewMap(exportMap))
 	}
-	// Transplant the module's word extensions (the matrix add / sub /
-	// mul overloads) like the real import path does.
+	ref := "boru:" + m.Name
 	for _, exportMap := range desc.Exports {
 		for _, key := range exportMap.Keys() {
 			v, _ := exportMap.Get(key)
 			if ext, ok := native.IsWordExtension(v); ok {
-				if err := transplantExtension(r, ext, "boru:matrix-util", "boru:matrix-util"); err != nil {
+				if err := transplantExtension(r, ext, ref, ref); err != nil {
 					return err
 				}
 			}
@@ -344,10 +305,14 @@ func InstallDebugExports(r *native.Registry) error {
 	return nil
 }
 
-// Names returns the list of available native module names.
+// Names returns the list of available native module names: lang's own and
+// pure's.
 func Names() []string {
-	names := make([]string, 0, len(modules))
+	names := make([]string, 0, len(modules)+len(pureModules))
 	for name := range modules {
+		names = append(names, name)
+	}
+	for name := range pureModules {
 		names = append(names, name)
 	}
 	return names

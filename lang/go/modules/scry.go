@@ -6,6 +6,7 @@ import (
 
 	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/lang/go/native"
+	pure "github.com/boru-lang/boru/pure/go"
 )
 
 // BuildScryModule creates the "boru:scry" native module — a boru system's
@@ -29,9 +30,9 @@ func BuildScryModule(parent *native.Registry) (native.ModuleDesc, error) {
 	}
 	exports := native.NewOrderedMap()
 	for _, n := range natives {
-		exports.Set(sk.exportName(n.Name), makeModuleFnDef(n, subReg))
+		exports.Set(sk.exportName(n.Name), pure.WrapNative(n, subReg))
 	}
-	return moduleDesc(parent, "Scry", subReg, exports), nil
+	return pure.NativeDesc(parent, "Scry", subReg, exports), nil
 }
 
 // selfKnowledge builds the seven self-knowledge natives for one module

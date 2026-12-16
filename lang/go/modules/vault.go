@@ -9,6 +9,7 @@ import (
 	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/lang/go/native"
 	"github.com/boru-lang/boru/lang/go/policy"
+	pure "github.com/boru-lang/boru/pure/go"
 )
 
 // The boru:vault module — the `Vault` namespace, the language-level bridge
@@ -561,7 +562,7 @@ func BuildVaultModule(parent *native.Registry) (native.ModuleDesc, error) {
 	}
 	exports := native.NewOrderedMap()
 	for _, n := range natives {
-		exports.Set(strings.TrimPrefix(n.Name, "vault-"), makeModuleFnDef(n, subReg))
+		exports.Set(strings.TrimPrefix(n.Name, "vault-"), pure.WrapNative(n, subReg))
 	}
-	return moduleDesc(parent, "Vault", subReg, exports), nil
+	return pure.NativeDesc(parent, "Vault", subReg, exports), nil
 }

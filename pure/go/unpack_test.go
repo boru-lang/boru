@@ -305,3 +305,12 @@ func TestUnpackModuleForms(t *testing.T) {
 		t.Fatalf("resolved %+v, %v; want the boru:demo reference, native", desc, err)
 	}
 }
+
+// A registry whose host installed no resolver has no module to unpack: the
+// refusal names the module it could not reach.
+func TestUnpackModuleNoResolver(t *testing.T) {
+	got := evalOn(t, opsReg(t), "unpack 'boru:demo'")
+	if want := "unpack: module resolver not configured (cannot unpack boru:demo)"; !strings.HasPrefix(got, "ERROR: ") || !strings.Contains(got, want) {
+		t.Errorf("unpack 'boru:demo' = %s, want an error containing %q", got, want)
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/boru-lang/boru/lang/go/native"
+	puremods "github.com/boru-lang/boru/pure/go/modules"
 )
 
 // runBoru is a test helper that creates an engine and runs the given values.
@@ -28,7 +29,7 @@ func mathRegistry(t *testing.T) *native.Registry {
 		t.Fatal(err)
 	}
 	// Build the module descriptor.
-	desc, err := BuildMathModule(r)
+	desc, err := puremods.MathUtil().Build(r)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +91,7 @@ func TestMathExportContainsAllWords(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	desc, err := BuildMathModule(r)
+	desc, err := puremods.MathUtil().Build(r)
 	if err != nil {
 		t.Fatal(err)
 	}
