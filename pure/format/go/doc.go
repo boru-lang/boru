@@ -28,14 +28,20 @@
 //     value's type calls for, [EmitOptsSchema] the options a writer reads,
 //     and [EncodeJSON] writes JSON for a word that names itself in a
 //     refusal.
-//   - Two packages under it. Package modules holds boru:emitlang, the
-//     native module that gives the emit word its kinds (modules.EmitLang,
-//     and modules.All, the family's modules), and modules.NewEmitLangFn,
-//     which makes a host's own writer an emitter a program can name.
-//     Package normalize holds normalize.Unicode, the Unicode normaliser
-//     over golang.org/x/text/unicode/norm that a host gives
-//     boru:string-util (pure/go/modules.StringUtilWith). A host links
-//     either only when it imports it.
+//   - Three packages under it. Package modules holds the native modules
+//     over the readers and the writers: boru:emitlang, which gives the
+//     emit word its kinds (modules.EmitLang), and boru:parselang, which
+//     gives the parse word its kinds, the tabnas readers' and then a
+//     host's own (modules.ParseLang, modules.ParseLangWith); modules.All
+//     answers both. modules.NewEmitLangFn and modules.NewParseLangFn make
+//     a host's own writer and parser values a program can name in a
+//     kind's place. Package grammar holds boru:parse, which builds a
+//     parser from a grammar a program gives (grammar.Parse), apart so
+//     that only a host that offers it links the ABNF reader. Package
+//     normalize holds normalize.Unicode, the Unicode normaliser over
+//     golang.org/x/text/unicode/norm that a host gives boru:string-util
+//     (pure/go/modules.StringUtilWith). A host links each only when it
+//     imports it.
 //
 // A value is bounded by nothing where it is built, and a document is as
 // deep as its text, so the readers and the writers walk nested data on the
@@ -47,8 +53,10 @@
 // references are resolved by the [JsonicFormat] Resolver the host gives it,
 // and with none, nothing is resolved. The language keeps the host's side:
 // its registry of formats, the resolver that reads through its file
-// capability, the read and write words, and boru:parselang, the module
-// that gives the parse word its kinds.
+// capability, the read and write words, and the parse kind it adds to
+// boru:parselang, aontu, whose reader reads an include from the disk
+// itself, so the language refuses one unless the run's file access is
+// unrestricted.
 //
 // The package keeps no state: it has no package variable, and builds
 // nothing at init. Its readers and writers may run on several goroutines

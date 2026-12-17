@@ -1,7 +1,8 @@
-package modules
+package grammar
 
-func init() {
-	registerDocs("boru:parse", map[string]string{
+// parseDocs returns Parse's one-line export docs, keyed by export name.
+func parseDocs() map[string]string {
+	return map[string]string{
 		"grammar": "Mint a fresh parser-grammar builder: `Parse.grammar` → a Grammar value. " +
 			"Chain Parse.abnf / Parse.rule / Parse.token / Parse.matcher / Parse.action onto it, " +
 			"then finalize with Parse.parser.",
@@ -32,14 +33,18 @@ func init() {
 		"parser": "Finalize a builder into a ParseLang Function VALUE: `Parse.parser <grammar>`. " +
 			"Bind it (`def calc (Parse.parser g)`) or pass it directly, then run it via the " +
 			"`parse` value form: `parse calc '<source>'` / `parse (Parse.parser g) '<source>'`.",
-	})
+	}
+}
 
-	// Building a parser is a SEQUENCE — make a grammar, attach actions and
-	// rules, then realise it — and no single word's signature can show
-	// that order. Results are from verified lang/spec/module-parse.tsv
-	// rows. (This is the grammar builder; to parse a KNOWN format reach
-	// for boru:parselang instead.)
-	registerExamples("boru:parse", map[string][]string{
+// parseExamples returns Parse's describe examples, keyed by export name.
+//
+// Building a parser is a SEQUENCE — make a grammar, attach actions and
+// rules, then realise it — and no single word's signature can show
+// that order. Results are from verified lang/spec/module-parse.tsv
+// rows. (This is the grammar builder; to parse a KNOWN format reach
+// for boru:parselang instead.)
+func parseExamples() map[string][]string {
+	return map[string][]string{
 		"grammar": {
 			`import "boru:parselang"`,
 			`def g Parse.grammar                              ;# a fresh grammar to build up`,
@@ -65,5 +70,5 @@ func init() {
 			`;# One DATA map instead of the call sequence above — the whole`,
 			`;# grammar becomes something you can store and ship.`,
 		},
-	})
+	}
 }

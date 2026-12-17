@@ -3,15 +3,16 @@ package modules
 // The modules' own recursive walkers of a value count its depth on the
 // kernel's bound (core.ValueWalk): Debug.sizeof and the shape census, the
 // TUI's focus order, the formatter's doc and tree, a tensor's nested lists
-// and its list view, a grammar's declarative maps, the check pass's fold
-// test for a pure parser, and a vault backend's result (the subjects of
-// the jp / jq / sp / xp queries are tested where boru:minilang lives,
-// pure/query/go/modules). Each meets a value nested past
-// core.MaxValueDepth, or one that holds itself, and stops: a word whose
-// answer is the walk refuses it (`evaluation_limit`), and a test that
-// answers a yes or a no answers the careful way. Before the count a value
-// that holds itself ran each walk until the Go stack ran out, which ends
-// the process (NUR535).
+// and its list view, and a vault backend's result (the subjects of the jp
+// / jq / sp / xp queries are tested where boru:minilang lives,
+// pure/query/go/modules; a grammar's declarative maps where boru:parse
+// lives, pure/format/go/grammar; and the check pass's fold test for a pure
+// parser where boru:parselang lives, pure/format/go/modules). Each meets a
+// value nested past core.MaxValueDepth, or one that holds itself, and
+// stops: a word whose answer is the walk refuses it (`evaluation_limit`),
+// and a test that answers a yes or a no answers the careful way. Before
+// the count a value that holds itself ran each walk until the Go stack ran
+// out, which ends the process (NUR535).
 
 import (
 	"strings"
@@ -157,58 +158,6 @@ func TestTensorDepth(t *testing.T) {
 convert List (make MatrixUtil.Tensor {shape: ones data: [5]})`)
 	if !isRefusal(err) || strings.Contains(err.Error(), "convert_error") {
 		t.Fatalf("convert List of a tensor ranked past the bound: %v, want the refusal as it is", err)
-	}
-}
-
-// A grammar's declarative maps (Parse.spec's options, a rule alt's c, u
-// and k) are converted a member at a time: a map that ends at the bound is
-// converted; one a level deeper, and one that holds itself, are refused.
-func TestGrammarSpecDepth(t *testing.T) {
-	at := native.NewOrderedMap()
-	at.Set("k", depthNestList(core.MaxValueDepth-1))
-	if _, err := specAnyMap(at, "Parse.spec"); err != nil {
-		t.Fatalf("a map that ends at the bound: %v", err)
-	}
-	for name, v := range map[string]native.Value{
-		"a list a level past the bound": depthNestList(core.MaxValueDepth),
-		"a map that holds itself":       depthSelfMap(),
-	} {
-		m := native.NewOrderedMap()
-		m.Set("k", v)
-		before := core.ValueDepthRefusals()
-		_, err := specAnyMap(m, "Parse.spec")
-		refusedOnce(t, name, err, before)
-		out, ok, err := specDataMap(native.NewMap(m), "Parse.rule")
-		if out != nil || !ok || !core.IsValueTooDeep(err) {
-			t.Fatalf("specDataMap: %s: %v %v %v", name, out, ok, err)
-		}
-	}
-	depthRefused(t, `import "boru:parse" def p (flex {}) p set 'self' p drop def g Parse.grammar
-Parse.spec g {options:{rule:{start:'top'} x:p} rule:{top:{open:[{s:'#TX' a:([nd:Any] => ['got'])}]}}}`)
-	for _, field := range []string{"c", "u", "k"} {
-		depthRefused(t, `import "boru:parse" def p (flex {}) p set 'self' p drop def g Parse.grammar
-Parse.spec g {options:{rule:{start:'top'}} rule:{top:{open:[{s:'#TX' `+field+`:{q:p} a:([nd:Any] => ['got'])}]}}}`)
-	}
-}
-
-// The fold test for a pure parser reads its operands a member at a time: a
-// value that ends at the bound is foldable; one a level deeper, and one
-// that holds itself, are not — the test could not read them to their end.
-func TestParseFoldableDepth(t *testing.T) {
-	if !parseFoldableValue(depthNestList(core.MaxValueDepth)) {
-		t.Fatal("a list that ends at the bound is foldable")
-	}
-	for name, v := range map[string]native.Value{
-		"a list a level past the bound": depthNestList(core.MaxValueDepth + 1),
-		"a map that holds itself":       depthSelfMap(),
-	} {
-		before := core.ValueDepthRefusals()
-		if parseFoldableValue(v) {
-			t.Fatalf("%s is not foldable", name)
-		}
-		if n := core.ValueDepthRefusals() - before; n != 1 {
-			t.Fatalf("%s: the refusal is counted once, counted %d", name, n)
-		}
 	}
 }
 

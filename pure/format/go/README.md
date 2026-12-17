@@ -7,9 +7,11 @@ formats by name that a host offers its words. Text, lines, json, jsonic,
 csv and tsv read and write. The readers of the tabnas parser family add
 ini, json5, jsonc, toml, yaml, xml, zon, markdown and feed, which only
 read. The writers are json, jsonic, yaml, csv, tsv, toml, ini and xml.
-Two packages under it give a program what a host offers over them:
-`modules`, which holds `boru:emitlang`, the native module that gives the
-`emit` word its kinds, and `normalize`, the Unicode normaliser a host
+Three packages under it give a program what a host offers over them:
+`modules`, which holds `boru:emitlang` and `boru:parselang`, the native
+modules that give the `emit` and `parse` words their kinds; `grammar`,
+which holds `boru:parse`, the native module that builds a parser from a
+grammar a program gives; and `normalize`, the Unicode normaliser a host
 gives `boru:string-util`.
 
 ```
@@ -25,9 +27,12 @@ package is `format`. It depends on
 tabnas readers, a module for each kind, with
 [multisource](https://pkg.go.dev/github.com/tabnas/multisource/go), through
 which a jsonic document reaches the other sources its host gives it. The
-`normalize` package adds
+`grammar` package adds the tabnas
+[ABNF reader](https://pkg.go.dev/github.com/tabnas/abnf/go), with the
+[BNF](https://pkg.go.dev/github.com/tabnas/bnf/go) module it requires, and
+the `normalize` package
 [golang.org/x/text](https://pkg.go.dev/golang.org/x/text/unicode/norm)'s
-normalisation tables, which only a host that imports it links.
+normalisation tables; only a host that imports each links what it adds.
 
 ## The rule
 
@@ -59,8 +64,9 @@ The package's `Example` is this program, and `go test` runs it.
 ### The emit module
 
 `modules.EmitLang()` is `boru:emitlang` as a native module, and
-`modules.All()` lists the family's modules. A host built on pure offers
-it through its resolver, beside pure's macro words, which hold `emit`:
+`modules.All()` lists the package's modules, `boru:emitlang` and
+`boru:parselang`. A host built on pure offers one through its resolver,
+beside pure's macro words, which hold `emit`:
 
 ```go
 r.Modules.Resolver = pure.NativeResolver(modules.EmitLang())
@@ -73,6 +79,44 @@ refused (`emit_unknown_lang`). A host's own writer is a function value:
 `modules.NewEmitLangFn` makes one over a Go handler, and `emit` takes it
 in a kind's place once a name holds it. The package's `Example` and
 `ExampleNewEmitLangFn` show both.
+
+### The parse modules
+
+`modules.ParseLang()` is `boru:parselang`: a parser for each tabnas
+reader, which pure's `parse` word, also a macro word, reaches by kind.
+
+```go
+r.Modules.Resolver = pure.NativeResolver(modules.ParseLang())
+// import "boru:parselang"  parse json '{"a":[1,2]}'   answers {a:[1 2]}
+// import "boru:parselang"  parse toml 'x = 1'         answers {x:1}
+```
+
+`ParseLang.kinds` lists the kinds, and a kind the module does not hold is
+refused (`parse_unknown_lang`). A source is a String or a `{src:…}` map.
+`modules.ParseLangWith(kinds...)` is the module with a host's own kinds
+after the readers', each a `modules.ParseKind` with the summary and
+examples `describe` shows: the language adds aontu this way. A host's own
+parser can also be a function value, which `parse` takes in a kind's
+place once a name holds it and which needs no import:
+`modules.NewParseLangFn` makes one over a Go handler, and
+`modules.NewFormatParserFn` over a `Format`. `ExampleParseLang` and
+`ExampleNewParseLangFn` show both.
+
+`grammar.Parse()` is `boru:parse`, which builds a parser from a grammar a
+program gives: ABNF text, declarative rules, fixed tokens, lexer matchers,
+and the actions that say what a match answers. `Parse.parser` makes the
+grammar a parser value, which `parse` takes in a kind's place:
+
+```go
+r.Modules.Resolver = pure.NativeResolver(grammar.Parse(), modules.ParseLang())
+// import "boru:parse"  Parse.grammar               mints a grammar; bind it to g
+// Parse.abnf g 'op = "inc" / "dec"' {start:'op'}   gives it its syntax
+// parse (Parse.parser g) 'dec'                     answers {kids:[] rule:'op' src:'dec'}
+```
+
+It is a package of its own so that only a host that offers it links the
+ABNF reader, which builds its tables when the program starts. Package
+grammar's `ExampleParse` is this program.
 
 ### The normaliser
 
@@ -129,19 +173,24 @@ r.Modules.Resolver = pure.NativeResolver(puremods.StringUtilWith(normalize.Unico
   a host of the kernel, basic and pure (linux/amd64), the module adds
   about 1.8 MB to a stripped binary and about 0.7 ms to its start, most
   of it the markdown reader's package initialisation. A host links
-  `modules` and `normalize` only when it imports them. Offering
-  `boru:emitlang` adds about 36 KB to a stripped binary, and the
-  normaliser about 112 KB on top of `boru:string-util`'s own 132 KB;
-  neither changes the start by a measurable amount.
+  `modules`, `grammar` and `normalize` only when it imports them.
+  Offering `boru:emitlang` adds about 36 KB to a stripped binary,
+  `boru:parselang` about 36 KB more, and the normaliser about 112 KB on
+  top of `boru:string-util`'s own 132 KB; none changes the start by a
+  measurable amount. `boru:parse` adds about 830 KB, the ABNF reader and
+  the grammar builder, and about 0.1 ms to the start, the ABNF and BNF
+  readers' tables; a host that offers only the other modules links none
+  of it.
 
 ## Status
 
 The module holds the readers, the writers and the format registry's
-defaults, which came from lang's native package, and `boru:emitlang` and
-the normaliser, which came from lang's modules and native packages. The
-words and the module over the readers are, for now, lang's: `read` and
-`write`, and `boru:parselang`, which gives `parse` its kinds. The module
-is at major version zero, and a release may change its API. It needs Go
-1.27 or newer.
+defaults, which came from lang's native package, and `boru:emitlang`,
+`boru:parselang`, `boru:parse` and the normaliser, which came from lang's
+modules and native packages. The words that read and write a file
+through a format are lang's, `read` and `write`, as is the aontu parse
+kind, whose reader reads an include from the disk. The module is at
+major version zero, and a release may change its API. It needs Go 1.27
+or newer.
 
 MIT licensed; see [LICENSE](https://github.com/boru-lang/boru/blob/main/LICENSE).

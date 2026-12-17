@@ -49,16 +49,3 @@ func mcovErr(t *testing.T, r *native.Registry, src string) error {
 
 // s7bMap returns an empty concrete opts map.
 func s7bMap() native.Value { return native.NewMap(native.NewOrderedMap()) }
-
-// mcovFilterFn builds a Function value with the standard 3-param filter
-// signature (src, opts, subject).
-func mcovFilterFn() native.Value {
-	return native.NewFunction(native.FnDefInfo{
-		Name: "covfn",
-		Signatures: []native.FnSig{{
-			Params: []native.FnParam{
-				{Type: native.TString}, {Type: native.TMap}, {Type: native.TString},
-			},
-		}},
-	})
-}

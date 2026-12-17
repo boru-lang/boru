@@ -1,16 +1,19 @@
 // Command tier3 is the tier-3 process (design/CLI-BASE-LAYER.0.md §3.4),
 // so far as its modules exist: tier 2, the format family
-// (pure/format/go) and the query family (pure/query/go). The read and
-// parse words over the formats are the
-// whole language's, so a host offers them through words of its own: decode
-// reads a document's text in the format it names, and encode writes a
-// value as the writer it names. The family's boru:emitlang, which gives
-// emit its kinds, is offered as a module, and boru:string-util with the
-// family's Unicode normaliser. The query family's boru:minilang, which
-// gives mini its kinds, is offered with nothing from its host, and the
-// mini sugar is bound, so `+gex/*.txt/` is a mini call. A module body
-// runs on a registry of the same words. It runs the program in its first
-// argument and prints what the program leaves.
+// (pure/format/go) and the query family (pure/query/go). The read word
+// over the formats is the whole language's, so a host offers reading
+// through a word of its own: decode reads a document's text in the format
+// it names, and encode writes a value as the writer it names. The family's
+// boru:emitlang, which gives emit its kinds, boru:parselang, which gives
+// parse its kinds (the tabnas readers'; the whole language adds aontu),
+// and boru:parse, which builds a parser from a grammar (its own package,
+// grammar), are offered as modules, and boru:string-util with the
+// family's Unicode normaliser. The
+// query family's boru:minilang, which gives mini its kinds, is offered
+// with nothing from its host, and the mini sugar is bound, so
+// `+gex/*.txt/` is a mini call. A module body runs on a registry of the
+// same words. It runs the program in its first argument and prints what
+// the program leaves.
 package main
 
 import (
@@ -21,6 +24,7 @@ import (
 	core "github.com/boru-lang/boru/core/go"
 	parser "github.com/boru-lang/boru/parser/go"
 	format "github.com/boru-lang/boru/pure/format/go"
+	"github.com/boru-lang/boru/pure/format/go/grammar"
 	fmtmods "github.com/boru-lang/boru/pure/format/go/modules"
 	"github.com/boru-lang/boru/pure/format/go/normalize"
 	pure "github.com/boru-lang/boru/pure/go"
@@ -60,7 +64,8 @@ func newRegistry() (*core.Registry, error) {
 	}
 	r.BindSugarWord(core.SugarMini, "mini")
 	r.Modules.Resolver = pure.NativeResolver(puremods.MathUtil(), puremods.LogicUtil(),
-		puremods.StringUtilWith(normalize.Unicode), fmtmods.EmitLang(), querymods.MiniLang())
+		puremods.StringUtilWith(normalize.Unicode), fmtmods.EmitLang(), grammar.Parse(),
+		fmtmods.ParseLang(), querymods.MiniLang())
 	r.Modules.NewBody = func(*core.Registry) (*core.Registry, error) { return newRegistry() }
 	r.InitRootContext()
 	r.MarkReady()

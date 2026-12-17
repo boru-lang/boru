@@ -155,8 +155,11 @@ Language-agnostic content stays at the top of each component:
   `boru:fn-util`, `boru:logic-util`, `boru:math-util`,
   `boru:matrix-util`, `boru:string-util` and `boru:type-util` — are
   package `pure/go/modules`' (each a `pure.NativeModule` carrying its
-  own docs and examples), `boru:emitlang` is the format family's
-  (`pure/format/go/modules`) and `boru:minilang` the query family's
+  own docs and examples), `boru:emitlang` and `boru:parselang` are the
+  format family's (`pure/format/go/modules`; lang builds its
+  `boru:parselang` with its own aontu kind, `modules/parselang_aontu.go`),
+  as is `boru:parse` (`pure/format/go/grammar`), and `boru:minilang` the
+  query family's
   (`pure/query/go/modules`, offered with what `modules/minilang_host.go`
   gives it); `Resolve` answers them beside lang's own,
   whose builders are the `modules` map and whose docs are `docs.go`'s
