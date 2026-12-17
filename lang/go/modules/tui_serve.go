@@ -12,7 +12,7 @@ import (
 
 	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/lang/go/native"
-	"github.com/boru-lang/boru/lang/go/tuikit"
+	"github.com/boru-lang/boru/praxis/go/tuikit"
 )
 
 // The remote tier of design/TUI.0.md §6 (implementation plan P4, v2

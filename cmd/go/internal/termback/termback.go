@@ -21,7 +21,7 @@ import (
 	"golang.org/x/term"
 
 	"github.com/boru-lang/boru/lang/go/modules"
-	"github.com/boru-lang/boru/lang/go/tuikit"
+	"github.com/boru-lang/boru/praxis/go/tuikit"
 )
 
 // Test seams — each defaults to the real implementation.

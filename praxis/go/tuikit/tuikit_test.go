@@ -172,6 +172,36 @@ func TestVirtualSizeTitleBell(t *testing.T) {
 	}
 }
 
+// TestVirtualCursorAndKnob: Cursor reports the last placement SetCursor
+// recorded, shown or hidden, and a refused SetCursor (the CursorErr
+// knob) answers the knob's error and leaves that placement as it was.
+func TestVirtualCursorAndKnob(t *testing.T) {
+	vb := NewVirtualBackend(7, 3)
+	if x, y, on := vb.Cursor(); x != 0 || y != 0 || on {
+		t.Fatalf("fresh Cursor = %d,%d,%v; want 0,0,false", x, y, on)
+	}
+	if err := vb.SetCursor(4, 2, true); err != nil {
+		t.Fatalf("SetCursor: %v", err)
+	}
+	if x, y, on := vb.Cursor(); x != 4 || y != 2 || !on {
+		t.Fatalf("Cursor = %d,%d,%v; want 4,2,true", x, y, on)
+	}
+	if err := vb.SetCursor(1, 1, false); err != nil {
+		t.Fatalf("SetCursor (hide): %v", err)
+	}
+	if x, y, on := vb.Cursor(); x != 1 || y != 1 || on {
+		t.Fatalf("Cursor = %d,%d,%v; want 1,1,false", x, y, on)
+	}
+	knob := errors.New("nope")
+	vb.CursorErr = knob
+	if err := vb.SetCursor(5, 0, true); err != knob {
+		t.Fatalf("SetCursor with CursorErr = %v; want the knob's error", err)
+	}
+	if x, y, on := vb.Cursor(); x != 1 || y != 1 || on {
+		t.Fatalf("Cursor after a refused SetCursor = %d,%d,%v; want 1,1,false", x, y, on)
+	}
+}
+
 // --- present + history ---
 
 func TestVirtualPresentHistoryAndScreens(t *testing.T) {

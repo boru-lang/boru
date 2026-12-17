@@ -1243,6 +1243,28 @@ binaries (`make test-32bit`) and under the race detector, and the
 platform workflow runs the lock and memory-map tests at their new path.
 The words follow it in the slices after this one.
 
+Done for `praxis`, slice 2. Four more packages moved from `lang/go`
+whole: the machinery of three modules that are to follow them here. They
+are the core of the terminal toolkit that `boru:tui` draws with
+(`praxis/go/tuikit`, on the standard library alone), a program in strict
+stack order with `boru:test`'s shrinker over it (`praxis/go/stackform`
+and `praxis/go/modules/test/shrink`, over the kernel), and the server
+and client that `boru debug` attaches through (`praxis/go/debugserve`).
+The debug server named its registry through `lang/go/native`'s aliases;
+it names the kernel's now (`*core.Registry`) and lists the words from
+`pure/go/help`'s index as before, so the module requires the kernel and
+`pure`. The 33 files in `lang`, `cmd` and `wpg` that imported one of the
+four import it from `praxis/go`, and no forwarding package is left
+behind. No word moved: the signature comparison is main's (709 lines),
+and `describe` shows the same pages. The tests moved with the packages.
+Those that ran a program on `lang`'s registry run on one of the kernel,
+`basic` and `pure` — the stack form's equivalence suite among them, with
+the `=>` sugar bound to `basic`'s `afn` as `lang` binds it. The debug
+client's stepping verbs, the server's gate on routes mounted from
+outside, a refused transport and the virtual terminal's cursor, which
+only `cmd`'s tests reached, have tests here now. The module's own
+coverage is 100% (3,570 statements; 2 allowlisted).
+
 Three things stand in the way, all inside `lang/go/native`:
 
 - **It is one package** — 115 of its 125 files depend on its alias
@@ -1880,7 +1902,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | `pure-format`, `pure-query` | The two effect-free families as modules (done: the formats, `boru:emitlang`, the normaliser, `boru:parselang` and `boru:parse`, whose ABNF reader only a host that offers it links; `boru:minilang`); `aontu`'s include refused unless the run's file access is unrestricted (ruling 17; done, with what remains in NUR560), its kind the language's until aontu takes an include's resolver from its caller | each passes the gate; `lang.New()` unchanged |
 | `struct-removal` | `boru:struct-util` removed from boru (ruling 16; done) | no word, error code or test of the module is left; the graph's ids are unchanged |
 | `flat-install` | A module's words installed only through `import` (ruling 18; done: the flat install was never built, and the plan no longer describes it) | no host can install a module's table flat into the registry |
-| `praxis` | `praxis/go`, cut by slices; the capability implementations and `policy` move with it. In slices: the module, with `policy` and the capability implementations moved whole (done) | `lang.New()` unchanged by the signature comparison and the corpus |
+| `praxis` | `praxis/go`, cut by slices; the capability implementations and `policy` move with it. In slices: the module, with `policy` and the capability implementations moved whole (done); the machinery of the terminal, the shrinker and the debug server — `tuikit`, `stackform`, `modules/test/shrink` and `debugserve` — moved whole (done) | `lang.New()` unchanged by the signature comparison and the corpus |
 | `praxis-sqlite`, `praxis-sdk` | The two heavy families as modules; the SQLite store opened on first use | a host without them links neither; `lang.New()` unchanged |
 | `umbrella` | `lang` as the umbrella over the sets; the module resolver from a list | `lang/go/native` holds no word of its own |
 | `tiers` | Tier examples and a builder's guide ("Building a CLI on boru") | built by CI for every supported platform |

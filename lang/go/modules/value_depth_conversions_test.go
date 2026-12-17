@@ -16,7 +16,7 @@ import (
 
 	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/lang/go/native"
-	"github.com/boru-lang/boru/lang/go/tuikit"
+	"github.com/boru-lang/boru/praxis/go/tuikit"
 )
 
 // depthSelfMap is a flex map that holds itself under "self".

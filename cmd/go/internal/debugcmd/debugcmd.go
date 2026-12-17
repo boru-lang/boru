@@ -46,9 +46,9 @@ import (
 	"github.com/boru-lang/boru/cmd/go/internal/debugger"
 	"github.com/boru-lang/boru/cmd/go/internal/pathutil"
 	lang "github.com/boru-lang/boru/lang/go"
-	"github.com/boru-lang/boru/lang/go/debugserve"
 	"github.com/boru-lang/boru/lang/go/native"
 	"github.com/boru-lang/boru/parser/go"
+	"github.com/boru-lang/boru/praxis/go/debugserve"
 )
 
 // langNew is a test seam (design/TEST-SEAMS.10.md); tests swap it to

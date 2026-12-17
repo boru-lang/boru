@@ -26,8 +26,8 @@ step controller), and an executable spec (`lang/spec/module-debug.tsv`).
 The **§7 cross-process features** now have a **working host-level
 implementation** that does not wait for the boru `Service` model: attaching
 to a running runtime and the serverless debug channel are realized on Go's
-`net/http` (`lang/go/debugserve`) with the `boru debug serve` / `boru debug
-attach` CLI — a debug server wraps a live `*native.Registry` behind
+`net/http` (`praxis/go/debugserve`) with the `boru debug serve` / `boru debug
+attach` CLI — a debug server wraps a live `*core.Registry` behind
 authenticated HTTP introspection (`words`/`defs`/`heap`/`eval`) and an
 invocation-keyed event relay, with a Bearer token (static or a vault
 capability id) and a loopback-default bind. What remains is the *elegant

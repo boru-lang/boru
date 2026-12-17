@@ -499,7 +499,7 @@ exactly as broken. The event has to fire in **`execFnDefLiteral`**
 > Excluding dispatchers subsumes the parked case — a park is by construction
 > such a value — so the separate `-park` subtraction is gone. Pinned by
 > `TestStackFormLiteralAccountingExact`
-> (`lang/go/test/stackform_equivalence_test.go`): 5 of its 6 cases fail
+> (`praxis/go/stackform/equivalence_test.go`): 5 of its 6 cases fail
 > without the fix, and the non-function control passes either way. The
 > account below is the diagnosis, kept as the record of what was wrong.
 

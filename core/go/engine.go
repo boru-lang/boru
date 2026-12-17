@@ -249,7 +249,7 @@ type RecorderSkipper interface {
 }
 
 // Recorder receives events as the Engine executes a program. Used by
-// the lang/go/stackform package to build a canonical strict-stack
+// the praxis/go/stackform package to build a canonical strict-stack
 // representation of a program (see design/legacy/PBT-PLAN.10.ignore and
 // design/legacy/boru-bytecode-report.0.ignore). Nil by default; install via
 // Engine.SetRecorder.

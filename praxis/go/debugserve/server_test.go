@@ -6,19 +6,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/boru-lang/boru/lang/go/native"
+	core "github.com/boru-lang/boru/core/go"
 	parser "github.com/boru-lang/boru/parser/go"
 )
 
 // attachHarness stands up a debugserve.Server over a fresh registry on an
 // httptest.Server (real HTTP, no real socket bind) and returns a Client
 // attached to it — a genuine cross-process round trip in-test.
-func attachHarness(t *testing.T, token string) (*native.Registry, *Client, func()) {
+func attachHarness(t *testing.T, token string) (*core.Registry, *Client, func()) {
 	t.Helper()
-	reg, err := native.DefaultRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
+	reg := testRegistry(t)
 	reg.SetParseFunc(parser.Parse)
 	ts := httptest.NewServer(NewServer(reg, token).Handler())
 	return reg, NewClient(ts.URL, token), ts.Close
@@ -29,7 +26,7 @@ func TestAttachWordsAndEval(t *testing.T) {
 	defer closeFn()
 
 	// A def made on the server is observable through the attached client.
-	if _, err := native.NewTop(reg).Run(mustParse(t, "def remote-secret 1234")); err != nil {
+	if _, err := core.NewTop(reg).Run(mustParse(t, "def remote-secret 1234")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -138,7 +135,7 @@ func TestServerlessChannelEmitAndInterrogate(t *testing.T) {
 }
 
 func TestListenAndServeRefusesPublicByDefault(t *testing.T) {
-	reg, _ := native.DefaultRegistry()
+	reg := testRegistry(t)
 	s := NewServer(reg, "")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -150,10 +147,7 @@ func TestListenAndServeRefusesPublicByDefault(t *testing.T) {
 }
 
 func TestListenAndServeLoopbackRoundTrip(t *testing.T) {
-	reg, err := native.DefaultRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
+	reg := testRegistry(t)
 	reg.SetParseFunc(parser.Parse)
 	s := NewServer(reg, "")
 	ctx, cancel := context.WithCancel(context.Background())
@@ -174,7 +168,7 @@ func TestListenAndServeLoopbackRoundTrip(t *testing.T) {
 	}
 }
 
-func mustParse(t *testing.T, src string) []native.Value {
+func mustParse(t *testing.T, src string) []core.Value {
 	t.Helper()
 	toks, err := parser.Parse(src)
 	if err != nil {

@@ -8,8 +8,8 @@ import (
 
 	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/lang/go/native"
-	"github.com/boru-lang/boru/lang/go/tuikit"
 	"github.com/boru-lang/boru/praxis/go/policy"
+	"github.com/boru-lang/boru/praxis/go/tuikit"
 	pure "github.com/boru-lang/boru/pure/go"
 )
 

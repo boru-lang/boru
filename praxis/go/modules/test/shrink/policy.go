@@ -1,5 +1,5 @@
-// Package shrink layers PBT-specific policy on top of the kernel
-// eng/go/stackform package. The shrinker (Stage 5 of
+// Package shrink layers PBT-specific policy on top of the stackform
+// package (praxis/go/stackform). The shrinker (Stage 5 of
 // design/legacy/PBT-PLAN.10.ignore) uses the Policy here to decide which Ops in
 // a failing StackForm are safe to delete, replace, or simplify, and
 // the cost adjustments to drive failure-preserving minimisation.
