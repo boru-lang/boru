@@ -14,6 +14,7 @@ require (
 	github.com/boru-lang/boru/core/go v0.0.0 // indirect
 	github.com/boru-lang/boru/parser/go v0.0.0 // indirect
 	github.com/boru-lang/boru/pure/format/go v0.0.0 // indirect
+	github.com/boru-lang/boru/pure/query/go v0.0.0 // indirect
 	github.com/cockroachdb/apd/v3 v3.2.3 // indirect
 	github.com/dustin/go-humanize v1.0.1 // indirect
 	github.com/fsnotify/fsnotify v1.10.1 // indirect
@@ -71,3 +72,5 @@ replace github.com/boru-lang/boru/parser/go => ../parser/go
 replace github.com/boru-lang/boru/pure/go => ../pure/go
 
 replace github.com/boru-lang/boru/pure/format/go => ../pure/format/go
+
+replace github.com/boru-lang/boru/pure/query/go => ../pure/query/go

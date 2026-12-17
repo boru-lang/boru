@@ -2,10 +2,11 @@ package modules
 
 // The modules' own recursive walkers of a value count its depth on the
 // kernel's bound (core.ValueWalk): Debug.sizeof and the shape census, the
-// TUI's focus order, the formatter's doc and tree, the subjects of the jp /
-// jq / sp / xp queries, a tensor's nested lists and its list view, a
-// grammar's declarative maps, the check pass's fold test for a pure parser,
-// and a vault backend's result. Each meets a value nested past
+// TUI's focus order, the formatter's doc and tree, a tensor's nested lists
+// and its list view, a grammar's declarative maps, the check pass's fold
+// test for a pure parser, and a vault backend's result (the subjects of
+// the jp / jq / sp / xp queries are tested where boru:minilang lives,
+// pure/query/go/modules). Each meets a value nested past
 // core.MaxValueDepth, or one that holds itself, and stops: a word whose
 // answer is the walk refuses it (`evaluation_limit`), and a test that
 // answers a yes or a no answers the careful way. Before the count a value
@@ -35,20 +36,6 @@ func depthSelfList() native.Value {
 	self := native.NewFlexList(nil)
 	fd, _ := native.AsFlexList(self)
 	fd.Elems = append(fd.Elems, self)
-	return self
-}
-
-// depthSelfXml is a flex element <a/> that holds itself as its one child;
-// with attr, it carries the attribute k="v" as well.
-func depthSelfXml(attr bool) native.Value {
-	var am *native.OrderedMap
-	if attr {
-		am = native.NewOrderedMap()
-		am.Set("k", native.NewString("v"))
-	}
-	self := core.NewFlexXml("a", am, nil)
-	fd, _ := native.AsFlexXml(self)
-	fd.Cren = append(fd.Cren, self)
 	return self
 }
 
@@ -157,92 +144,6 @@ func TestTuiFocusableDepth(t *testing.T) {
 func TestFmtDepth(t *testing.T) {
 	depthRefused(t, `import "boru:fmt" def d (flex {fmt:'group'}) d set 'body' d drop Fmt.render 80 d`)
 	depthRefused(t, `import "boru:fmt" Fmt.tree "`+strings.Repeat("[", 6000)+strings.Repeat("]", 6000)+`"`)
-}
-
-// The query subjects of jp and jq are converted a member at a time: a
-// subject that ends at the bound is queried; one a level deeper, and one
-// that holds itself, are refused. A jq filter that builds data past the
-// bound has its result refused.
-func TestQuerySubjectDepth(t *testing.T) {
-	if _, err := queryDoc(depthNestList(core.MaxValueDepth), "lang_jq"); err != nil {
-		t.Fatalf("a subject that ends at the bound: %v", err)
-	}
-	for name, v := range map[string]native.Value{
-		"a list a level past the bound": depthNestList(core.MaxValueDepth + 1),
-		"a map that holds itself":       depthSelfMap(),
-		"a list that holds itself":      depthSelfList(),
-	} {
-		before := core.ValueDepthRefusals()
-		_, err := queryDoc(v, "lang_jq")
-		refusedOnce(t, name, err, before)
-	}
-	r := pcovReg(t)
-	for _, q := range []string{`m mini jq '.' {}`, `m mini jp '$.self' {}`} {
-		depthRefused(t, `import "boru:minilang" def m (flex {}) m set 'self' m drop `+q)
-	}
-	out := pcovRun(t, r, `import "boru:minilang" [] mini jq 'reduce range(0; 10000) as $i (1; [.])'`)
-	res, err := native.AsList(out[len(out)-1])
-	if err != nil || res.Len() != 1 {
-		t.Fatalf("jq data that ends at the bound: %v", err)
-	}
-	// The data itself, not the marker a lenient conversion gives for data
-	// past the bound.
-	if got := res.Get(0); !got.Is(native.TList) {
-		t.Fatalf("jq data that ends at the bound came back as %s", got.Parent().String())
-	}
-	depthRefused(t, `import "boru:minilang" [] mini jq 'reduce range(0; 10001) as $i (1; [.])'`)
-}
-
-// depthXmlChain is the element <a/> inside levels elements <a>…</a>.
-func depthXmlChain(levels int) native.Value {
-	v := core.NewXmlElement("a", nil, nil)
-	for i := 0; i < levels; i++ {
-		v = core.NewXmlElement("a", nil, []native.Value{v})
-	}
-	return v
-}
-
-// sp and xp mirror their subject into a tree a member, an element, an
-// attribute or a child at a time: a subject that ends at the bound is
-// queried; one a level deeper, and one that holds itself — through a map,
-// a list, an element's children or its attributes, or a scalar's text — is
-// refused.
-func TestStructurePathDepth(t *testing.T) {
-	var w core.ValueWalk
-	if buildSpTree(&w, depthNestList(core.MaxValueDepth)); w.Over() {
-		t.Fatal("sp: a subject that ends at the bound is mirrored")
-	}
-	w = core.ValueWalk{}
-	if buildXpTree(&w, depthXmlChain(core.MaxValueDepth)); w.Over() {
-		t.Fatal("xp: a document that ends at the bound is mirrored")
-	}
-	for name, v := range map[string]native.Value{
-		"a list a level past the bound": depthNestList(core.MaxValueDepth + 1),
-		"a map that holds itself":       depthSelfMap(),
-		"a list that holds itself":      depthSelfList(),
-		"an element that holds itself":  depthMapOf("x", depthSelfXml(false)),
-	} {
-		var w core.ValueWalk
-		before := core.ValueDepthRefusals()
-		buildSpTree(&w, v)
-		if !w.Over() || core.ValueDepthRefusals()-before != 1 {
-			t.Fatalf("sp: %s: over %v", name, w.Over())
-		}
-	}
-	for name, v := range map[string]native.Value{
-		"a document a level past the bound":            depthXmlChain(core.MaxValueDepth + 1),
-		"an element that holds itself":                 depthSelfXml(false),
-		"an element with attributes that holds itself": depthSelfXml(true),
-	} {
-		var w core.ValueWalk
-		before := core.ValueDepthRefusals()
-		buildXpTree(&w, v)
-		if !w.Over() || core.ValueDepthRefusals()-before != 1 {
-			t.Fatalf("xp: %s: over %v", name, w.Over())
-		}
-	}
-	depthRefused(t, `import "boru:minilang" def m (flex {}) m set 'self' m drop m mini sp 'count(//self)' {}`)
-	depthRefused(t, `import "boru:minilang" def x (flex <a/>) x append x drop x mini xp 'count(//a)'`)
 }
 
 // make Tensor refuses a list that holds itself, and convert raises the

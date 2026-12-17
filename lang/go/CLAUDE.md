@@ -39,6 +39,15 @@ alongside as `<component>/ts/`. The Go modules are:
   `pure/go` and the tabnas readers; this module keeps the host's side
   of them (`native/format.go`), and `native/format_shim.go` aliases
   their names under lang's spellings.
+- `pure/query/go/` — the query languages
+  (`github.com/boru-lang/boru/pure/query/go`, package `modules`):
+  `boru:minilang`, the kinds `mini` runs — regular expressions, globs,
+  jq, JSONPath, XPath, structure paths, formulas, the Bytes and Micron
+  literals and brainfuck. Pure like `pure/go`, over the kernel, `pure/go`
+  and the query libraries; what it withholds — the Micron reader and
+  jq's clock and time zone — this module gives it
+  (`modules/minilang_host.go`), so the language's MiniLang answers as
+  it did when it was lang's.
 - `lang/go/` — the language layer: `lang.New()` API and the consolidated
   `native` package (the kernel shim + every built-in word) plus the
   production spec suite (this module,
@@ -147,8 +156,10 @@ Language-agnostic content stays at the top of each component:
   `boru:fn-util`, `boru:logic-util`, `boru:math-util`,
   `boru:matrix-util`, `boru:string-util` and `boru:type-util` — are
   package `pure/go/modules`' (each a `pure.NativeModule` carrying its
-  own docs and examples), and `boru:emitlang` is the format family's
-  (`pure/format/go/modules`); `Resolve` answers them beside lang's own,
+  own docs and examples), `boru:emitlang` is the format family's
+  (`pure/format/go/modules`) and `boru:minilang` the query family's
+  (`pure/query/go/modules`, offered with what `modules/minilang_host.go`
+  gives it); `Resolve` answers them beside lang's own,
   whose builders are the `modules` map and whose docs are `docs.go`'s
   tables (`pureModules` lists the offered ones). lang's
   `boru:string-util` is `StringUtilWith(normalize.Unicode)`: its
@@ -1361,8 +1372,8 @@ Key patterns to follow:
   method of `valueWalk` (`native/value_depth.go`; core/go/CLAUDE.md
   "Walking a value") — a module's own walk counts on `core.ValueWalk`
   itself (`modules/debug.go`), and hands its count on to a conversion it
-  calls with `pure.ValueToAnyOn` (`modules/minilang_query.go`, through
-  `native.ValueToAnyOn`) — and a
+  calls with `pure.ValueToAnyOn` (the query family's
+  `pure/query/go/modules/query.go`) — and a
   word whose answer is the walk takes the strict form —
   `ValueToAnyStrict`, `valueToMap(v, word)`, `AnyToValueStrict`,
   `OptsToMap(v, word)`, the encoders, `computeShape`, `setReachNative` —

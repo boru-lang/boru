@@ -8,7 +8,6 @@ import (
 	"time"
 
 	core "github.com/boru-lang/boru/core/go"
-	"github.com/boru-lang/boru/lang/go/native"
 	parser "github.com/boru-lang/boru/parser/go"
 )
 
@@ -23,12 +22,7 @@ import (
 // without waiting for its end.
 func runMiniCancelled(t *testing.T, src string) {
 	t.Helper()
-	reg, err := native.DefaultRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
-	reg.ParseFunc = parser.Parse
-	InstallResolver(reg)
+	reg := testRegistry(t)
 	prog, err := parser.Parse(src)
 	if err != nil {
 		t.Fatal(err)
@@ -42,7 +36,7 @@ func runMiniCancelled(t *testing.T, src string) {
 	ended := make(chan result, 1)
 	start := time.Now()
 	go func() {
-		_, err := native.NewTop(reg).RunContext(ctx, prog)
+		_, err := core.NewTop(reg).RunContext(ctx, prog)
 		ended <- result{err, time.Now()}
 	}()
 	time.Sleep(50 * time.Millisecond)
@@ -70,21 +64,16 @@ func runMiniCancelled(t *testing.T, src string) {
 
 // runMiniLive runs src, which imports boru:minilang, under a context that
 // can end and does not, and answers the run's one value.
-func runMiniLive(t *testing.T, src string) native.Value {
+func runMiniLive(t *testing.T, src string) core.Value {
 	t.Helper()
-	reg, err := native.DefaultRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
-	reg.ParseFunc = parser.Parse
-	InstallResolver(reg)
+	reg := testRegistry(t)
 	prog, err := parser.Parse(src)
 	if err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	out, err := native.NewTop(reg).RunContext(ctx, prog)
+	out, err := core.NewTop(reg).RunContext(ctx, prog)
 	if err != nil || len(out) != 1 {
 		t.Fatalf("run = %v, %v; want one value", out, err)
 	}
@@ -153,12 +142,9 @@ func TestMiniBfClosedContext(t *testing.T) {
 // TestMiniBfCancelledWithoutARun: the handler called with no run around it
 // has no context that can end, and answers.
 func TestMiniBfCancelledWithoutARun(t *testing.T) {
-	r, err := native.DefaultRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
-	out, err := miniBfHandler([]native.Value{
-		native.NewString("+++."), native.NewMap(native.NewOrderedMap()),
+	r := testRegistry(t)
+	out, err := miniBfHandler([]core.Value{
+		core.NewString("+++."), core.NewMap(core.NewOrderedMap()),
 	}, nil, nil, r)
 	if err != nil || len(out) != 1 {
 		t.Fatalf("bf = %v, %v", out, err)
@@ -173,14 +159,11 @@ func TestMiniBfCancelledWithoutARun(t *testing.T) {
 // regexp's reason. The translated expression, which the error held whole
 // (six times the size of the source), is not what the program wrote.
 func TestGexRefusalNamesTheCode(t *testing.T) {
-	r, err := native.DefaultRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, herr := miniGexHandler([]native.Value{
-		native.NewString(strings.Repeat("?", 3_400_000)),
-		native.NewMap(native.NewOrderedMap()),
-		native.NewString("subject"),
+	r := testRegistry(t)
+	_, herr := testMiniLang(t, MiniLangHost{}).gexHandler([]core.Value{
+		core.NewString(strings.Repeat("?", 3_400_000)),
+		core.NewMap(core.NewOrderedMap()),
+		core.NewString("subject"),
 	}, nil, nil, r)
 	var be *core.BoruError
 	if !errors.As(herr, &be) || be.Code != "mini_parse_error" {

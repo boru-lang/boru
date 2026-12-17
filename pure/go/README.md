@@ -26,6 +26,8 @@ package
 is the source formatter behind `boru fmt` and `boru:fmt`. It also holds
 the conversions between a value and Go data that the format readers and
 writers ([format](https://pkg.go.dev/github.com/boru-lang/boru/pure/format/go)),
+the query languages
+([query](https://pkg.go.dev/github.com/boru-lang/boru/pure/query/go/modules)),
 the struct words and a host's own words share.
 
 ```
@@ -231,9 +233,9 @@ them.
   not run; and `gensym` mints a name no program's collides with. `mini`,
   `parse` and `emit` expand to a call of a mini-language, a parser or an
   emitter: a kind a module exports into the namespace a program imports
-  (`MiniLang`, `ParseLang`, `EmitLang` — the whole language's
-  `boru:minilang` and `boru:parselang`, and the format module's
-  `boru:emitlang`, bind them), or a
+  (`MiniLang`, `ParseLang`, `EmitLang` — the query module's
+  `boru:minilang`, the whole language's `boru:parselang`, and the format
+  module's `boru:emitlang`, bind them), or a
   fn value the program passes (`ParseLangFnSigWhy` and its kin are the
   shapes each word takes). A module that exports a mini-language kind
   may give `mini` a compile hook for it, on the importing registry

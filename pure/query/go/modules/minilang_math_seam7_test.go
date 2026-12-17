@@ -1,9 +1,9 @@
 package modules
 
 import (
+	core "github.com/boru-lang/boru/core/go"
 	"testing"
 
-	"github.com/boru-lang/boru/lang/go/native"
 	tabnasexpr "github.com/tabnas/expr/go"
 	jsonic "github.com/tabnas/jsonic/go"
 )
@@ -11,7 +11,7 @@ import (
 // TestS7B_MathFloatMultiply drives evalApply's float multiplication arm:
 // two Float operands promote the whole expression to Float.
 func TestS7B_MathFloatMultiply(t *testing.T) {
-	r := mcovReg(t)
+	r := testRegistry(t)
 	out := mcovRun(t, r, mcovImp+`mini math 'x*y' {x:1.5 y:2.0}`)
 	f, err := out[0].AsConcreteFloat()
 	if err != nil || f != 3.0 {
@@ -37,11 +37,11 @@ func TestS7B_MathValueListRef(t *testing.T) {
 // error arms: a value whose Parent conforms to Integer/Float but whose
 // payload is not the matching numeric payload is declined (not coerced).
 func TestS7B_MathBoruToMvalBadPayloads(t *testing.T) {
-	badInt := native.NewValueRaw(native.TInteger, native.StrPayload{S: "x"})
+	badInt := core.NewValueRaw(core.TInteger, core.StrPayload{S: "x"})
 	if _, ok := boruToMval(badInt); ok {
 		t.Error("boruToMval: Integer-typed value with non-int payload should be declined")
 	}
-	badFloat := native.NewValueRaw(native.TFloat, native.StrPayload{S: "x"})
+	badFloat := core.NewValueRaw(core.TFloat, core.StrPayload{S: "x"})
 	if _, ok := boruToMval(badFloat); ok {
 		t.Error("boruToMval: Float-typed value with non-float payload should be declined")
 	}

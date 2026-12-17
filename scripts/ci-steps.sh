@@ -84,11 +84,11 @@ case "$step" in
   purity-gate)      run make purity-gate ;;
   test-module)      run make test-module M="${1:?module dir}" ONLY="${2:-}" ;;
   test-modules-core)
-    for m in core/go check/go parser/go basic/go pure/go pure/format/go calc/go wpg test/specfix test/solardemo; do
+    for m in core/go check/go parser/go basic/go pure/go pure/format/go pure/query/go calc/go wpg test/specfix test/solardemo; do
       run make test-module M="$m"
     done ;;
   test-modules)     run make test-modules ;;
-  test-modcache-core) run scripts/test-modcache.sh -m "core/go parser/go check/go basic/go pure/go pure/format/go" ;;
+  test-modcache-core) run scripts/test-modcache.sh -m "core/go parser/go check/go basic/go pure/go pure/format/go pure/query/go" ;;
   test-modcache)    run scripts/test-modcache.sh ;;
   test-langspec)    run make test-langspec SHARD="${1:?shard number}" ;;
   test-langspec-all)

@@ -6,30 +6,29 @@ import (
 	"testing"
 
 	core "github.com/boru-lang/boru/core/go"
-	"github.com/boru-lang/boru/lang/go/native"
 )
 
 // s7bMap returns an empty concrete opts map.
-func s7bMap() native.Value { return native.NewMap(native.NewOrderedMap()) }
+func s7bMap() core.Value { return core.NewMap(core.NewOrderedMap()) }
 
 // TestS7B_MiniByteLiteralSrcErrors drives the src / subject AsConcreteString
 // decline arms of the hb, bb and re handlers (a non-concrete String passes
 // the sig but is declined by the handler).
 func TestS7B_MiniByteLiteralSrcErrors(t *testing.T) {
-	r := mcovReg(t)
-	litS := native.NewTypeLiteral(native.TString)
+	r := testRegistry(t)
+	litS := core.NewTypeLiteral(core.TString)
 
-	if _, err := miniHexBytesHandler([]native.Value{litS, s7bMap()}, nil, nil, r); err == nil {
+	if _, err := miniHexBytesHandler([]core.Value{litS, s7bMap()}, nil, nil, r); err == nil {
 		t.Error("hb: non-concrete src should error")
 	}
-	if _, err := miniBinBytesHandler([]native.Value{litS, s7bMap()}, nil, nil, r); err == nil {
+	if _, err := miniBinBytesHandler([]core.Value{litS, s7bMap()}, nil, nil, r); err == nil {
 		t.Error("bb: non-concrete src should error")
 	}
-	if _, err := miniReHandler([]native.Value{litS, s7bMap(), native.NewString("x")}, nil, nil, r); err == nil {
+	if _, err := testMiniLang(t, MiniLangHost{}).reHandler([]core.Value{litS, s7bMap(), core.NewString("x")}, nil, nil, r); err == nil {
 		t.Error("re: non-concrete src should error")
 	}
 	// re subject arm: valid src, non-concrete subject.
-	if _, err := miniReHandler([]native.Value{native.NewString("a"), s7bMap(), litS}, nil, nil, r); err == nil {
+	if _, err := testMiniLang(t, MiniLangHost{}).reHandler([]core.Value{core.NewString("a"), s7bMap(), litS}, nil, nil, r); err == nil {
 		t.Error("re: non-concrete subject should error")
 	}
 }
@@ -37,10 +36,10 @@ func TestS7B_MiniByteLiteralSrcErrors(t *testing.T) {
 // TestS7B_MiniRunReSubjectError drives run-re's subject-error arm: a valid
 // precompiled regexp carrier with a non-concrete subject.
 func TestS7B_MiniRunReSubjectError(t *testing.T) {
-	r := mcovReg(t)
-	tMini := r.Types.MintType("S7bCompiled", native.TIdeal)
+	r := testRegistry(t)
+	tMini := r.Types.MintType("S7bCompiled", core.TIdeal)
 	ext := core.NewExtension(tMini, regexp.MustCompile("a"))
-	args := []native.Value{ext, s7bMap(), native.NewTypeLiteral(native.TString)}
+	args := []core.Value{ext, s7bMap(), core.NewTypeLiteral(core.TString)}
 	if _, err := miniRunReHandler(args, nil, nil, r); err == nil {
 		t.Error("run-re: non-concrete subject should error")
 	}
@@ -49,13 +48,13 @@ func TestS7B_MiniRunReSubjectError(t *testing.T) {
 // TestS7B_MiniBfHandlerErrors drives miniBfHandler's src and input error
 // arms.
 func TestS7B_MiniBfHandlerErrors(t *testing.T) {
-	r := mcovReg(t)
-	litS := native.NewTypeLiteral(native.TString)
-	if _, err := miniBfHandler([]native.Value{litS, s7bMap()}, nil, nil, r); err == nil {
+	r := testRegistry(t)
+	litS := core.NewTypeLiteral(core.TString)
+	if _, err := miniBfHandler([]core.Value{litS, s7bMap()}, nil, nil, r); err == nil {
 		t.Error("bf: non-concrete src should error")
 	}
 	// 3-arg form with a non-concrete stack input.
-	if _, err := miniBfHandler([]native.Value{native.NewString("+."), s7bMap(), litS}, nil, nil, r); err == nil {
+	if _, err := miniBfHandler([]core.Value{core.NewString("+."), s7bMap(), litS}, nil, nil, r); err == nil {
 		t.Error("bf: non-concrete input should error")
 	}
 }
@@ -74,16 +73,16 @@ func TestS7B_RunBrainfuckPointerAndSkip(t *testing.T) {
 }
 
 // s7bFn builds a Function value from raw signatures.
-func s7bFn(sigs ...native.FnSig) native.Value {
-	return native.NewFunction(native.FnDefInfo{Name: "s7bfn", Signatures: sigs})
+func s7bFn(sigs ...core.FnSig) core.Value {
+	return core.NewFunction(core.FnDefInfo{Name: "s7bfn", Signatures: sigs})
 }
 
 // TestS7B_MiniGexShapeDefault drives miniGexShapeReturns' default arm: a
 // subject whose type is neither List, Map nor Scalar (a Function) yields the
 // dynamic(Any) shape.
 func TestS7B_MiniGexShapeDefault(t *testing.T) {
-	dummy := native.NewInteger(0)
-	out := miniGexShapeReturns([]native.Value{dummy, dummy, s7bFn()}, nil)
+	dummy := core.NewInteger(0)
+	out := miniGexShapeReturns([]core.Value{dummy, dummy, s7bFn()}, nil)
 	if len(out) != 1 {
 		t.Fatalf("miniGexShapeReturns default: got %d values, want 1", len(out))
 	}

@@ -1,8 +1,6 @@
 package modules
 
 import (
-	"regexp"
-
 	"github.com/boru-lang/boru/lang/go/native"
 )
 
@@ -19,10 +17,6 @@ var (
 	// newDefaultRegistryWithPolicy seams native.DefaultRegistryWithPolicy
 	// for the vm sub-engine's init-error arm.
 	newDefaultRegistryWithPolicy = native.DefaultRegistryWithPolicy
-	// regexpCompile seams regexp.Compile for gexCompile's failure arm —
-	// gexSpecToRegexp QuoteMetas every literal rune, so the translated
-	// pattern is always valid and only a seam can observe the propagation.
-	regexpCompile = regexp.Compile
 	// transplantExtension seams native.TransplantExtension for the
 	// Install*Exports transplant-failure arms — the extensions the time /
 	// matrix builders export always transplant cleanly onto a fresh

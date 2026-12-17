@@ -11,8 +11,10 @@
 // basic's words, tier2 adds the pure words and two of pure's native
 // modules, tier3 adds the format family (pure/format/go) — the formats
 // through two words of the host's own, the boru:emitlang module, and
-// boru:string-util with the family's Unicode normaliser — and withcontent
-// adds basic's content types to tier1, whose structured scalars validate
+// boru:string-util with the family's Unicode normaliser — and the query
+// family (pure/query/go), boru:minilang with nothing from its host, and
+// withcontent adds basic's content types to tier1, whose structured
+// scalars validate
 // what they hold with net, net/mail and net/url. withcontent is the gate's
 // negative half: it shows the gate sees the network code it is there to
 // keep out.
@@ -58,6 +60,7 @@ import (
 	"github.com/boru-lang/boru/pure/format/go/normalize"
 	pure "github.com/boru-lang/boru/pure/go"
 	puremods "github.com/boru-lang/boru/pure/go/modules"
+	querymods "github.com/boru-lang/boru/pure/query/go/modules"
 )
 
 // The packages the tier programs import, linked into this test binary
@@ -76,6 +79,7 @@ var (
 	_ = format.DefaultFormats
 	_ = fmtmods.All
 	_ = normalize.Unicode
+	_ = querymods.All
 )
 
 // tier is one program the gate builds.
@@ -89,7 +93,7 @@ var tiers = []tier{
 	{"tier0", true, `greet "world"`},
 	{"tier1", true, `if true [greet "world"] ["no"]`},
 	{"tier2", true, `import "boru:math-util"  import "boru:logic-util"  def twice (macro [[e] [quote [unquote e add unquote e]]])  unpack [w] {w: "ld"}  import module [export "M" {x: 1}]  if (all [((2 add 3) lt 6) ("b" gt "a") ((sort [3 1 2]) deq [1 2 3]) (false not/v apply) ((make Integer "5") eq 5) (5 is Integer) ((canon [1 2]) eq "[1 2]") ((node (append 3 (flex [1 2]))) deq [1 2 3]) ((xml-text <p>ld</p>) eq w) ((({a:1} set "b" 2) get "b") eq 2) ({a:1} has "a") (({a:1} getr "a") eq 1) (({a:1 b:2} del "a") deq {b:2}) ((fold [add] [1 2 3] 0) eq 6) ((each [mul 2] (iota 3)) deq [0 2 4]) ((reverse (range 1 4)) deq [3 2 1]) ((keys {a:1 b:2}) deq ["a" "b"]) ((size [1 2 3]) eq 3) ((flatten [[1] [2 3]]) deq [1 2 3]) ((join "-" ["a" "b"]) eq "a-b") ((filter [0 gt] [1 -2 3]) deq [1 3]) ((push 3 [1 2]) deq [1 2 3]) ((walk {} [1 2] [drop]) deq [1 2]) ((quote x) eq x/q) (istype Integer) ((twice 3) eq 6) ((gensym) is Atom) (M.x eq 1) ((MathUtil.sqrt 16.0) eq 4.0) (LogicUtil.nand true false)]) [greet (convert String (convert Bytes ("wor" add w)))] ["no"]`},
-	{"tier3", true, `import "boru:emitlang"  import "boru:string-util"  if (all [(((decode "toml" "x = 1") get "x") eq 1) (((decode "yaml" "b: c") get "b") eq "c") ((encode "json" {a: [1 2]}) eq '{"a":[1,2]}') ((emit json [1 2]) eq "[1,2]") ((StringUtil.normalize "e\u0301") eq "\u00e9")]) [greet "world"] ["no"]`},
+	{"tier3", true, `import "boru:emitlang"  import "boru:string-util"  import "boru:minilang"  if (all [(((decode "toml" "x = 1") get "x") eq 1) (((decode "yaml" "b: c") get "b") eq "c") ((encode "json" {a: [1 2]}) eq '{"a":[1,2]}') ((emit json [1 2]) eq "[1,2]") ((StringUtil.normalize "e\u0301") eq "\u00e9") (('a1b22c333' mini re '[0-9]+').lst.m eq '333') (('report.txt' +gex/*.txt/) eq 'report.txt') ((mini math 'x * 2 + 1' {x:20}) eq 41) (([1 2 3] mini jq 'map(. * 10)') deq [[10 20 30]])]) [greet "world"] ["no"]`},
 	{"withcontent", false, `if true [greet "world"] ["no"]`},
 }
 

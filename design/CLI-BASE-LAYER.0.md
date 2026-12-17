@@ -385,10 +385,10 @@ the native modules in `lang/go/modules`:
 | `basic` (already there; split into sets) | stack, definition + const + keyword forms, generics, control. **Content types move to their own package and set**, so that `basic`'s root stops importing `net`, `net/mail` and `net/url`: tier 1 becomes static, and the parsers that carry the standard library's advisories are linked only by a host that asks for them. |
 | `pure/go` — nearly closed at file level already† | math and scalar defaults; boolean; comparison; storage (`set del get dot context`); accessor; unpack; valof/apply; type words, `make`, `inspect`, `canon`, `unify`, `behave`; arrays; maps; sort; the list half of `Natives` (`size push pop flatten filter join walk quote word`); bytes; flex and xml nodes; `raise`; macros as an opt-in set (they include run-time `parse`); the documentation the words carry (the `help` sub-package, which imports only core; the words `help` and `describe`, which print it, go with `print`); the module mechanism; and the modules `string-util` (less `normalize`), `logic-util`, `bin-util`, `array-util`, `math-util`, `matrix-util`, `type-util`, `fn-util` and `fmt` |
 | `pure/format/go` | the format words and their registry, the tabnas readers and writers, `aontu`, `boru:parse`, `parselang` and `emitlang`, `normalize` |
-| `pure/query/go` | `boru:query` and `boru:minilang` |
+| `pure/query/go` | `boru:minilang` |
 | `pure/struct/go` | `boru:struct-util` and the struct-backed words |
 | `praxis/go` | `print`, with `help` and `describe`; `boru:io`, file I/O, file info and the capability implementations; environment; `boru:time-util`; `boru:rand`; processes and services; fetch, `boru:net` and TLS; `boru:log`; `boru:tui` and `vault-tui`; `boru:vault`; `boru:debug`, `vm`, `repl`, `test`; the file loader of modules; `policy` |
-| `praxis/sqlite/go` | the SQLite store and its query words |
+| `praxis/sqlite/go` | the SQLite store and its query words, `boru:query` |
 | `praxis/sdk/go` | the SDK entity words, which today sit in the default registry beside the list words, and `boru:model` |
 | decided at the slice | patrun, `boru:cli`, `report`, `scry`, `sift`: `pure` if they pass the gate |
 
@@ -1069,6 +1069,44 @@ both adds 286,720 bytes to tier 3, stripped (386,070 unstripped):
 median of 8 paired rounds is 0.08 ms faster than main's tier 3, within
 the rounds' spread (−0.15 to +0.26 ms). `boru:parse` and
 `boru:parselang` are part 2b.
+
+Done for `pure-query`, part 2. The query languages are a module,
+`pure/query/go`, whose package `modules` holds `boru:minilang`
+(`modules.MiniLang`; `All` lists the family's modules), moved from
+`lang/go/modules` with `NewMiniLangFn` and `MiniLangSpec`, which `lang`
+keeps as aliases in its root package. `boru:query` is not here: its
+words read a SQLite store, and it goes with the store to
+`praxis/sqlite/go`. What a pure module cannot know it asks its host for
+(`MiniLangWith`, `MiniLangHost`): the grammar of the Micron literals,
+which links `net/mail`, and the jq functions that read the machine —
+`now`, `localtime`, `strflocaltime`, and a `strptime` whose format names
+a time zone. A host that gives none has them refused, with
+`capability_not_installed` and a hint that names the field to set;
+`lang` gives basic's Micron reader and gojq's own functions
+(`modules/minilang_host.go`), so the whole language answers as it did.
+A jq filter's `env` and `$ENV` stay empty, and `input`, `inputs`,
+`import` and `include` stay refused. The compiled patterns of `re`,
+`gex`, `xp` and `sp` were held in maps the whole process shared, without
+bound; each import now builds the module afresh, with caches of its own
+that hold at most 512 sources each, and its home registry is
+`pure.ModuleHome`, where it was a whole default registry. The type
+exports' docs (`Re`, `Gex`, `Jp`, `Jq`, `Xp`, `Sp`), which `describe`
+never showed — a native module's docs reach its function exports only —
+are `MiniLangWith`'s Go doc now. The module's tests moved with it and
+run on pure's sets, with the mini sugar bound as a host binds it:
+`lang/spec/module-minilang.tsv` runs on the family, where 129 of its 195
+rows pass, 54 use a word, a module or a sugar the whole language holds,
+and 12 read what a host that gives nothing withholds. The default
+registry is unchanged — the signature comparison is main's (709 lines),
+and `describe` shows the same pages — and the module's own coverage is
+100% (1,346 statements; 5 allowlisted). The tier-3 program now offers
+`boru:minilang`, with nothing from its host, and binds the mini sugar;
+it is static with cgo on, and tiers 0–2 are main's byte for byte. The
+module adds 2,011,136 bytes to tier 3, stripped (2,715,256 unstripped):
+gojq, ojg, xpath and tabnas/expr, and gojq's `net/url`, which only
+parses. It adds about 0.26 ms to the start — the median of three
+interleaved rounds of 300 runs, against a tier 2 that moved by none —
+most of it gojq's package initialisation.
 
 Three things stand in the way, all inside `lang/go/native`:
 

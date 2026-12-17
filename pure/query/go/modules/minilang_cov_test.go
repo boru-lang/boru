@@ -1,46 +1,34 @@
 package modules
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
 	core "github.com/boru-lang/boru/core/go"
-	"github.com/boru-lang/boru/lang/go/native"
 	parser "github.com/boru-lang/boru/parser/go"
 )
 
-// mcovReg builds a registry with the module resolver wired.
-func mcovReg(t *testing.T) *native.Registry {
-	t.Helper()
-	r, err := native.DefaultRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
-	r.SetParseFunc(parser.Parse)
-	InstallResolver(r)
-	return r
-}
-
-func mcovRun(t *testing.T, r *native.Registry, src string) []native.Value {
+func mcovRun(t *testing.T, r *core.Registry, src string) []core.Value {
 	t.Helper()
 	vals, err := parser.Parse(src)
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
-	out, err := native.NewTop(r).Run(vals)
+	out, err := core.NewTop(r).Run(vals)
 	if err != nil {
 		t.Fatalf("run: %v\n--- src ---\n%s", err, src)
 	}
 	return out
 }
 
-func mcovErr(t *testing.T, r *native.Registry, src string) error {
+func mcovErr(t *testing.T, r *core.Registry, src string) error {
 	t.Helper()
 	vals, err := parser.Parse(src)
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
-	_, rerr := native.NewTop(r).Run(vals)
+	_, rerr := core.NewTop(r).Run(vals)
 	return rerr
 }
 
@@ -49,16 +37,16 @@ const mcovImp = `import "boru:minilang"  `
 // TestMiniCovHexBytes drives the hb kind: grouping, size, and the loud
 // odd-length / non-hex rejections.
 func TestMiniCovHexBytes(t *testing.T) {
-	r := mcovReg(t)
+	r := testRegistry(t)
 	out := mcovRun(t, r, mcovImp+`mini hb 'de_ad be_ef' size`)
 	if n, err := out[0].AsConcreteInteger(); err != nil || n != 4 {
 		t.Errorf("hb size = %v, want 4 (err %v)", out[0], err)
 	}
-	if err := mcovErr(t, mcovReg(t), mcovImp+`mini hb 'xyz'`); err == nil ||
+	if err := mcovErr(t, testRegistry(t), mcovImp+`mini hb 'xyz'`); err == nil ||
 		!strings.Contains(err.Error(), "mini_parse_error") {
 		t.Errorf("non-hex source should be mini_parse_error, got %v", err)
 	}
-	if err := mcovErr(t, mcovReg(t), mcovImp+`mini hb 'abc'`); err == nil ||
+	if err := mcovErr(t, testRegistry(t), mcovImp+`mini hb 'abc'`); err == nil ||
 		!strings.Contains(err.Error(), "mini_parse_error") {
 		t.Errorf("odd-length source should be mini_parse_error, got %v", err)
 	}
@@ -67,16 +55,16 @@ func TestMiniCovHexBytes(t *testing.T) {
 // TestMiniCovBinBytes drives the bb kind: value equivalence with hb plus
 // the bit-count and bad-digit rejections.
 func TestMiniCovBinBytes(t *testing.T) {
-	r := mcovReg(t)
+	r := testRegistry(t)
 	out := mcovRun(t, r, mcovImp+`(mini bb '01001100') (mini hb '4c') eq`)
 	if b, err := out[0].AsConcreteBoolean(); err != nil || !b {
 		t.Errorf("bb '01001100' should equal hb '4c', got %v (err %v)", out[0], err)
 	}
-	if err := mcovErr(t, mcovReg(t), mcovImp+`mini bb '0100110'`); err == nil ||
+	if err := mcovErr(t, testRegistry(t), mcovImp+`mini bb '0100110'`); err == nil ||
 		!strings.Contains(err.Error(), "not a multiple of 8") {
 		t.Errorf("7 bits should be rejected, got %v", err)
 	}
-	if err := mcovErr(t, mcovReg(t), mcovImp+`mini bb '01001102'`); err == nil ||
+	if err := mcovErr(t, testRegistry(t), mcovImp+`mini bb '01001102'`); err == nil ||
 		!strings.Contains(err.Error(), "not a binary digit") {
 		t.Errorf("'2' should be rejected, got %v", err)
 	}
@@ -86,7 +74,7 @@ func TestMiniCovBinBytes(t *testing.T) {
 // (mini re → run-re) and the plain transducer (MiniLang.lang_re) — plus
 // opts, capture groups, and the no-match shape.
 func TestMiniCovRe(t *testing.T) {
-	r := mcovReg(t)
+	r := testRegistry(t)
 
 	// Hook path (mini re) and transducer path (lang_re) agree.
 	hook := mcovRun(t, r, mcovImp+`('AbcD' mini re '[a-z]+').fst.m`)
@@ -106,8 +94,8 @@ func TestMiniCovRe(t *testing.T) {
 
 	// Unmatched capture groups render as none.
 	grp := mcovRun(t, r, mcovImp+`('ab' mini re '(a)(x)?(b)').fst.g`)
-	gl, glErr := native.AsList(grp[0])
-	if glErr != nil || gl.Len() != 3 || !native.IsNone(gl.Ref(1)) {
+	gl, glErr := core.AsList(grp[0])
+	if glErr != nil || gl.Len() != 3 || !core.IsNone(gl.Ref(1)) {
 		t.Errorf("groups = %v, want ['a' none 'b'] (err %v)", grp[0], glErr)
 	}
 
@@ -125,7 +113,7 @@ func TestMiniCovRe(t *testing.T) {
 // multi-byte runes, a multi-byte match, an astral rune, and the
 // zero-width case (i == e, one match per rune boundary).
 func TestMiniCovReRuneOffsets(t *testing.T) {
-	r := mcovReg(t)
+	r := testRegistry(t)
 
 	// Transducer path (lang_re): a match after three 3-byte runes.
 	li := mcovRun(t, r, mcovImp+`('日本語c' MiniLang.lang_re 'c' {} end).fst.i`)
@@ -140,7 +128,8 @@ func TestMiniCovReRuneOffsets(t *testing.T) {
 	// Compiled path (mini re → run-re) agrees, and the offsets compose
 	// with the rune-counting slice — the composition NUR047 recorded as
 	// broken (it returned '' under byte offsets).
-	comp := mcovRun(t, r, mcovImp+`def r ('日本語c' mini re 'c') end  slice (r.fst.i) (r.fst.e) '日本語c'`)
+	bindValue(t, r, "m", `'日本語c' mini re 'c'`)
+	comp := mcovRun(t, r, `slice (m.fst.i) (m.fst.e) '日本語c'`)
 	if s, _ := comp[0].AsConcreteString(); s != "c" {
 		t.Errorf("slice by rune offsets = %v, want 'c'", comp[0])
 	}
@@ -193,21 +182,21 @@ func TestMiniCovRuneOffsetScanner(t *testing.T) {
 // malformed pattern (hook defers to the transducer's error) and a
 // non-Integer limit.
 func TestMiniCovReNegatives(t *testing.T) {
-	if err := mcovErr(t, mcovReg(t), mcovImp+`'x' mini re '('`); err == nil ||
+	if err := mcovErr(t, testRegistry(t), mcovImp+`'x' mini re '('`); err == nil ||
 		!strings.Contains(err.Error(), "mini_parse_error") {
 		t.Errorf("bad pattern via mini re should be mini_parse_error, got %v", err)
 	}
-	if err := mcovErr(t, mcovReg(t), mcovImp+`'x' MiniLang.lang_re '(' {} end`); err == nil ||
+	if err := mcovErr(t, testRegistry(t), mcovImp+`'x' MiniLang.lang_re '(' {} end`); err == nil ||
 		!strings.Contains(err.Error(), "mini_parse_error") {
 		t.Errorf("bad pattern via lang_re should be mini_parse_error, got %v", err)
 	}
 	// run-re path with a bad opts.limit.
-	if err := mcovErr(t, mcovReg(t), mcovImp+`'x' mini re 'x' {limit:'z'}`); err == nil ||
+	if err := mcovErr(t, testRegistry(t), mcovImp+`'x' mini re 'x' {limit:'z'}`); err == nil ||
 		!strings.Contains(err.Error(), "opts.limit") {
 		t.Errorf("bad limit (run-re) should name opts.limit, got %v", err)
 	}
 	// lang_re path with a bad opts.limit.
-	if err := mcovErr(t, mcovReg(t), mcovImp+`'x' MiniLang.lang_re 'x' {limit:'z'} end`); err == nil ||
+	if err := mcovErr(t, testRegistry(t), mcovImp+`'x' MiniLang.lang_re 'x' {limit:'z'} end`); err == nil ||
 		!strings.Contains(err.Error(), "opts.limit") {
 		t.Errorf("bad limit (lang_re) should name opts.limit, got %v", err)
 	}
@@ -216,7 +205,7 @@ func TestMiniCovReNegatives(t *testing.T) {
 // TestMiniCovBf drives the brainfuck kind: filter form (stack input),
 // generator form (opts.in), the `,`-at-EOF zero, and a loop program.
 func TestMiniCovBf(t *testing.T) {
-	r := mcovReg(t)
+	r := testRegistry(t)
 	gen := mcovRun(t, r, mcovImp+`mini bf ',+.' {in:'A'}`)
 	if s, _ := gen[0].AsConcreteString(); s != "B" {
 		t.Errorf("generator form = %v, want B", gen[0])
@@ -249,7 +238,7 @@ func TestMiniCovBfNegatives(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			err := mcovErr(t, mcovReg(t), mcovImp+c.src)
+			err := mcovErr(t, testRegistry(t), mcovImp+c.src)
 			if err == nil {
 				t.Fatalf("expected error for %s", c.name)
 			}
@@ -260,48 +249,59 @@ func TestMiniCovBfNegatives(t *testing.T) {
 	}
 }
 
-// TestMiniCovMicronBuiltin drives the no-registrations micron fast path
-// (Emailon / Pathon dispatch) and its parse failure.
+// mcovMicron is a host's Micron reader for these tests: it reads a source
+// as the String "micron:<source>", and refuses one that holds a space.
+func mcovMicron(src string) (core.Value, error) {
+	if strings.Contains(src, " ") {
+		return core.Value{}, errors.New("a Micron literal holds no space")
+	}
+	return core.NewString("micron:" + src), nil
+}
+
+// TestMiniCovMicronBuiltin drives the micron and m kinds over the host's
+// Micron reader: what it reads is the kind's answer, and what it refuses
+// is a mini_parse_error with its reason. A host that gives no reader has
+// both kinds refused, capability_not_installed, with the remedy. (The
+// whole language's reader, the builtin Micron leaves' grammar, is tested
+// where lang gives it: lang/go/modules, TestMiniLangHostMicron.)
 func TestMiniCovMicronBuiltin(t *testing.T) {
-	r := mcovReg(t)
-	em := mcovRun(t, r, mcovImp+`mini m 'alice@example.com' typeof`)
-	if em[0].String() != "Emailon" {
-		t.Errorf("email literal typeof = %s, want Emailon", em[0].String())
+	r := testRegistry(t, MiniLangWith(MiniLangHost{Micron: mcovMicron}))
+	em := mcovRun(t, r, mcovImp+`mini m 'alice@example.com'`)
+	if s, _ := em[0].AsConcreteString(); s != "micron:alice@example.com" {
+		t.Errorf("mini m = %v, want the host's reading", em[0])
 	}
-	pa := mcovRun(t, r, mcovImp+`mini micron 'a/b' typeof`)
-	if pa[0].String() != "Pathon" {
-		t.Errorf("path literal typeof = %s, want Pathon", pa[0].String())
+	pa := mcovRun(t, r, `mini micron 'a/b'`)
+	if s, _ := pa[0].AsConcreteString(); s != "micron:a/b" {
+		t.Errorf("mini micron = %v, want the host's reading", pa[0])
 	}
-	if err := mcovErr(t, mcovReg(t), mcovImp+`mini m 'a b'`); err == nil ||
-		!strings.Contains(err.Error(), "mini_parse_error") {
-		t.Errorf("whitespace source should be mini_parse_error, got %v", err)
+	if err := mcovErr(t, r, `mini m 'a b'`); err == nil ||
+		!strings.Contains(err.Error(), "mini_parse_error") || !strings.Contains(err.Error(), "holds no space") {
+		t.Errorf("a source the host refuses should be mini_parse_error with its reason, got %v", err)
+	}
+	for _, src := range []string{`mini m 'alice@example.com'`, `mini micron 'a/b'`} {
+		err := mcovErr(t, testRegistry(t), mcovImp+src)
+		var be *core.BoruError
+		if !errors.As(err, &be) || be.Code != "capability_not_installed" ||
+			!strings.Contains(be.Hint, "MiniLangHost.Micron") {
+			t.Errorf("%s with no Micron reader: %v, want capability_not_installed naming MiniLangHost.Micron", src, err)
+		}
 	}
 }
 
 // TestMiniCovMicronTombstone pins the frozen +m literal grammar: the
 // former MiniLang.micron user-shape hook raises mini_registry_frozen
-// unconditionally — with and without legacy args — and a user Micron
-// TYPE still works through make (only the literal sugar is builtin-only).
+// unconditionally — with and without legacy args. (That a user Micron
+// TYPE still works through make, and +m never claims its spans, is the
+// whole language's: lang/go/modules, TestMiniLangHostMicron.)
 func TestMiniCovMicronTombstone(t *testing.T) {
-	if err := mcovErr(t, mcovReg(t), mcovImp+`MiniLang.micron`); err == nil ||
+	if err := mcovErr(t, testRegistry(t), mcovImp+`MiniLang.micron`); err == nil ||
 		!strings.Contains(err.Error(), "mini_registry_frozen") {
 		t.Errorf("micron tombstone must raise mini_registry_frozen, got %v", err)
 	}
-	if err := mcovErr(t, mcovReg(t), mcovImp+`def Ticketon refine Micron {id:String}  `+
-		`MiniLang.micron Ticketon {options:{match:{token:{'#TK':'@/T-[0-9]+/'}}}} ([s:String] => [make Ticketon {id:s}])`); err == nil ||
+	if err := mcovErr(t, testRegistry(t), mcovImp+
+		`MiniLang.micron Pathon {options:{match:{token:{'#TK':'@/T-[0-9]+/'}}}} 'T-1'`); err == nil ||
 		!strings.Contains(err.Error(), "mini_registry_frozen") {
 		t.Errorf("a legacy micron registration must raise mini_registry_frozen, got %v", err)
-	}
-	// The user TYPE itself is untouched; +m never claims its spans (Pathon
-	// catch-all), and make still constructs instances.
-	r := mcovReg(t)
-	out := mcovRun(t, r, mcovImp+`def Ticketon refine Micron {id:String}  (make Ticketon {id:'T-1'}) typeof`)
-	if out[0].String() != "Ticketon" {
-		t.Errorf("make Ticketon typeof = %s, want Ticketon", out[0].String())
-	}
-	out2 := mcovRun(t, r, `mini m 'T-123' typeof`)
-	if out2[0].String() != "Pathon" {
-		t.Errorf("an unclaimed span stays a Pathon, got %s", out2[0].String())
 	}
 }
 
@@ -310,18 +310,17 @@ func TestMiniCovMicronTombstone(t *testing.T) {
 // (stack subject), both dispatched through `mini <name>`; kinds stays the
 // fixed built-in list.
 func TestMiniCovValueForms(t *testing.T) {
-	r := mcovReg(t)
-	out := mcovRun(t, r, mcovImp+
-		`def poly (fn [[src:String opts:Map] [Integer] [((opts.x pow 2) add (3 mul opts.y))]])  `+
-		`mini poly 'x^2 + 3*y' {x:10, y:2}`)
+	r := testRegistry(t)
+	bindFn(t, r, "poly", `[[src:String opts:Map] [Integer] [((opts.x pow 2) add (3 mul opts.y))]]`)
+	out := mcovRun(t, r, mcovImp+`mini poly 'x^2 + 3*y' {x:10, y:2}`)
 	if n, _ := out[0].AsConcreteInteger(); n != 106 {
 		t.Errorf("generator value = %v, want 106", out[0])
 	}
 
-	r2 := mcovReg(t)
-	out2 := mcovRun(t, r2, mcovImp+
-		`def count (fn [[src:String opts:Map subject:String] [Integer] [def m (subject mini re src)  m.n]])  `+
-		`"banana" mini count 'an'`)
+	r2 := testRegistry(t)
+	mcovRun(t, r2, mcovImp)
+	bindFn(t, r2, "count", `[[src:String opts:Map subject:String] [Integer] [(subject mini re src).n]]`)
+	out2 := mcovRun(t, r2, `"banana" mini count 'an'`)
 	if n, _ := out2[0].AsConcreteInteger(); n != 2 {
 		t.Errorf("filter value = %v, want 2", out2[0])
 	}
@@ -341,12 +340,10 @@ func TestMiniCovRegisterTombstones(t *testing.T) {
 		{"register with legacy args", mcovImp +
 			`MiniLang.register re (fn [[s:String o:Map] [Integer] [1]])`, "mini_registry_frozen"},
 		{"register-compiled tombstone", mcovImp + `MiniLang.register-compiled`, "mini_registry_frozen"},
-		{"value form bad signature", mcovImp +
-			`def bad (fn [[a:Integer] [Integer] [a]])  mini bad 'x'`, "mini_bad_signature"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			err := mcovErr(t, mcovReg(t), c.src)
+			err := mcovErr(t, testRegistry(t), c.src)
 			if err == nil {
 				t.Fatalf("expected error for %s", c.name)
 			}
@@ -355,6 +352,12 @@ func TestMiniCovRegisterTombstones(t *testing.T) {
 			}
 		})
 	}
+	r := testRegistry(t)
+	bindFn(t, r, "bad", `[[a:Integer] [Integer] [a]]`)
+	if err := mcovErr(t, r, mcovImp+`mini bad 'x'`); err == nil ||
+		!strings.Contains(err.Error(), "mini_bad_signature") {
+		t.Errorf("value form bad signature: %v, want mini_bad_signature", err)
+	}
 }
 
 // mcovHostSpec builds a Go mini-language spec with one stack input: it
@@ -362,9 +365,9 @@ func TestMiniCovRegisterTombstones(t *testing.T) {
 func mcovHostSpec(name string) MiniLangSpec {
 	return MiniLangSpec{
 		Name:    name,
-		Inputs:  []native.FnParam{{Type: native.TString}},
-		Returns: []*native.Type{native.TInteger},
-		Handler: func(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
+		Inputs:  []core.FnParam{{Type: core.TString}},
+		Returns: []*core.Type{core.TInteger},
+		Handler: func(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 			src, err := args[0].AsConcreteString()
 			if err != nil {
 				return nil, err
@@ -373,7 +376,7 @@ func mcovHostSpec(name string) MiniLangSpec {
 			if err != nil {
 				return nil, err
 			}
-			return []native.Value{native.NewInteger(int64(len(src) + len(subj)))}, nil
+			return []core.Value{core.NewInteger(int64(len(src) + len(subj)))}, nil
 		},
 	}
 }
@@ -383,12 +386,12 @@ func mcovHostSpec(name string) MiniLangSpec {
 // constructor's compile failures are loud, and a binding never shadows a built-in
 // kind.
 func TestMiniCovNewMiniLangFn(t *testing.T) {
-	r := mcovReg(t)
+	r := testRegistry(t)
 	v, err := NewMiniLangFn(mcovHostSpec("hlen"))
 	if err != nil {
 		t.Fatalf("NewMiniLangFn: %v", err)
 	}
-	native.InstallDef(r, "hlen", v)
+	core.InstallDef(r, "hlen", v)
 	out := mcovRun(t, r, `'hello' mini hlen 'xy'`)
 	if n, _ := out[0].AsConcreteInteger(); n != 7 {
 		t.Errorf("bound value = %v, want 7 (2+5)", out[0])
@@ -407,13 +410,13 @@ func TestMiniCovNewMiniLangFn(t *testing.T) {
 
 	// A built-in kind wins over a same-named binding: `re` still
 	// regex-matches (the bound value would return an Integer length).
-	r2 := mcovReg(t)
+	r2 := testRegistry(t)
 	v2, err := NewMiniLangFn(mcovHostSpec("re"))
 	if err != nil {
 		t.Fatalf("NewMiniLangFn(re): %v", err)
 	}
-	native.InstallDef(r2, "re", v2)
-	out2 := mcovRun(t, r2, mcovImp+`def m ("AbcD" mini re '[a-z]+')  m.fst.m`)
+	core.InstallDef(r2, "re", v2)
+	out2 := mcovRun(t, r2, mcovImp+`("AbcD" mini re '[a-z]+').fst.m`)
 	if s, _ := out2[0].AsConcreteString(); s != "bc" {
 		t.Errorf("built-in re should win over the binding: got %v, want bc", out2[0])
 	}
@@ -424,23 +427,23 @@ func TestMiniCovNewMiniLangFn(t *testing.T) {
 // native, so the trivial-delegation dispatch /q-captures a bare word into
 // the quoted slot instead of evaluating it (which would be undefined_word).
 func TestMiniCovNewMiniLangFnQuotedInput(t *testing.T) {
-	r := mcovReg(t)
+	r := testRegistry(t)
 	v, err := NewMiniLangFn(MiniLangSpec{
 		Name:    "ql",
-		Inputs:  []native.FnParam{{Type: native.TAtom, Quote: true}},
-		Returns: []*native.Type{native.TString},
-		Handler: func(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
+		Inputs:  []core.FnParam{{Type: core.TAtom, Quote: true}},
+		Returns: []*core.Type{core.TString},
+		Handler: func(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 			a, err := args[2].AsConcreteAtom()
 			if err != nil {
 				return nil, r.BoruError("mini_error", "ql: input: "+err.Error(), "ql")
 			}
-			return []native.Value{native.NewString("q:" + a)}, nil
+			return []core.Value{core.NewString("q:" + a)}, nil
 		},
 	})
 	if err != nil {
 		t.Fatalf("NewMiniLangFn: %v", err)
 	}
-	native.InstallDef(r, "ql", v)
+	core.InstallDef(r, "ql", v)
 	// The direct call forward-collects the bare word into the quoted slot.
 	out := mcovRun(t, r, `ql 'src' {} someword end`)
 	if s, _ := out[0].AsConcreteString(); s != "q:someword" {
@@ -449,20 +452,20 @@ func TestMiniCovNewMiniLangFnQuotedInput(t *testing.T) {
 }
 
 // TestMiniCovOptHelpersDirect pins miniOptInt / miniOptString /
-// miniDropGrouping / miniCompiledPattern directly.
+// miniDropGrouping / a build's re cache directly.
 func TestMiniCovOptHelpersDirect(t *testing.T) {
 	// Non-map opts fall back to the default.
-	if n, err := miniOptInt(native.NewInteger(3), "k", 42); err != nil || n != 42 {
+	if n, err := miniOptInt(core.NewInteger(3), "k", 42); err != nil || n != 42 {
 		t.Errorf("miniOptInt(non-map) = %d,%v want 42,nil", n, err)
 	}
-	if s, err := miniOptString(native.NewInteger(3), "k"); err != nil || s != "" {
+	if s, err := miniOptString(core.NewInteger(3), "k"); err != nil || s != "" {
 		t.Errorf("miniOptString(non-map) = %q,%v want \"\",nil", s, err)
 	}
-	m := native.NewOrderedMap()
-	m.Set("i", native.NewInteger(7))
-	m.Set("s", native.NewString("v"))
-	m.Set("bad", native.NewBoolean(true))
-	opts := native.NewMap(m)
+	m := core.NewOrderedMap()
+	m.Set("i", core.NewInteger(7))
+	m.Set("s", core.NewString("v"))
+	m.Set("bad", core.NewBoolean(true))
+	opts := core.NewMap(m)
 	if n, err := miniOptInt(opts, "i", 0); err != nil || n != 7 {
 		t.Errorf("miniOptInt present = %d,%v want 7,nil", n, err)
 	}
@@ -486,16 +489,17 @@ func TestMiniCovOptHelpersDirect(t *testing.T) {
 		t.Errorf("miniDropGrouping = %q, want deadbeef", got)
 	}
 
-	re1, err := miniCompiledPattern("cov-[a-z]+")
+	ml := testMiniLang(t, MiniLangHost{})
+	re1, err := ml.re.get("cov-[a-z]+")
 	if err != nil {
-		t.Fatalf("miniCompiledPattern: %v", err)
+		t.Fatalf("re cache: %v", err)
 	}
-	re2, _ := miniCompiledPattern("cov-[a-z]+")
+	re2, _ := ml.re.get("cov-[a-z]+")
 	if re1 != re2 {
-		t.Error("miniCompiledPattern should memoize by source")
+		t.Error("a build's re cache should memoize by source")
 	}
-	if _, err := miniCompiledPattern("("); err == nil {
-		t.Error("miniCompiledPattern should surface a compile error")
+	if _, err := ml.re.get("("); err == nil {
+		t.Error("a build's re cache should surface a compile error")
 	}
 }
 
@@ -505,46 +509,33 @@ func TestMiniCovShapeReturnsDirect(t *testing.T) {
 	if out := miniReShapeReturns(nil, nil); len(out) != 1 {
 		t.Errorf("miniReShapeReturns returned %d values, want 1", len(out))
 	}
-	dummy := native.NewInteger(0)
+	dummy := core.NewInteger(0)
 	cases := []struct {
 		name    string
-		subject native.Value
+		subject core.Value
 	}{
-		{"list subject", native.NewList([]native.Value{native.NewInteger(1)})},
-		{"map subject", native.NewMap(native.NewOrderedMap())},
-		{"scalar subject", native.NewString("x")},
-		{"any literal subject", native.NewTypeLiteral(native.TAny)},
+		{"list subject", core.NewList([]core.Value{core.NewInteger(1)})},
+		{"map subject", core.NewMap(core.NewOrderedMap())},
+		{"scalar subject", core.NewString("x")},
+		{"any literal subject", core.NewTypeLiteral(core.TAny)},
 	}
 	for _, c := range cases {
-		out := miniGexShapeReturns([]native.Value{dummy, dummy, c.subject}, nil)
+		out := miniGexShapeReturns([]core.Value{dummy, dummy, c.subject}, nil)
 		if len(out) != 1 {
 			t.Errorf("%s: returned %d values, want 1", c.name, len(out))
 		}
 	}
 	// Arity guard.
-	if out := miniGexShapeReturns([]native.Value{dummy}, nil); len(out) != 1 {
+	if out := miniGexShapeReturns([]core.Value{dummy}, nil); len(out) != 1 {
 		t.Errorf("short args: returned %d values, want 1", len(out))
 	}
-}
-
-// mcovFilterFn builds a Function value with the standard 3-param filter
-// signature (src, opts, subject) for the check-mode register hooks.
-func mcovFilterFn() native.Value {
-	return native.NewFunction(native.FnDefInfo{
-		Name: "covfn",
-		Signatures: []native.FnSig{{
-			Params: []native.FnParam{
-				{Type: native.TString}, {Type: native.TMap}, {Type: native.TString},
-			},
-		}},
-	})
 }
 
 // TestMiniCovRegisterTombstonesDirect drives the two frozen-registry
 // tombstone handlers directly: unconditional mini_registry_frozen raises
 // with the migration hints.
 func TestMiniCovRegisterTombstonesDirect(t *testing.T) {
-	r := mcovReg(t)
+	r := testRegistry(t)
 	if _, err := miniRegisterFrozenHandler(nil, nil, nil, r); err == nil ||
 		!strings.Contains(err.Error(), "mini_registry_frozen") {
 		t.Errorf("register tombstone must raise mini_registry_frozen, got %v", err)
@@ -558,9 +549,9 @@ func TestMiniCovRegisterTombstonesDirect(t *testing.T) {
 // TestMiniCovRunReDirect pins run-re's carrier guards: a non-extension
 // value and an extension wrapping the wrong body are both declined.
 func TestMiniCovRunReDirect(t *testing.T) {
-	r := mcovReg(t)
-	tMini := r.Types.MintType("CovCompiled", native.TIdeal)
-	args := []native.Value{native.NewInteger(5), native.NewMap(native.NewOrderedMap()), native.NewString("x")}
+	r := testRegistry(t)
+	tMini := r.Types.MintType("CovCompiled", core.TIdeal)
+	args := []core.Value{core.NewInteger(5), core.NewMap(core.NewOrderedMap()), core.NewString("x")}
 	if _, err := miniRunReHandler(args, nil, nil, r); err == nil ||
 		!strings.Contains(err.Error(), "not a compiled pattern") {
 		t.Errorf("a non-extension carrier should be declined, got %v", err)

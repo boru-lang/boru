@@ -15,6 +15,7 @@ use (
 	./parser/go
 	./pure/go
 	./pure/format/go
+	./pure/query/go
 	./test/go
 	./tools/puritygate
 	./tools/vetcopies

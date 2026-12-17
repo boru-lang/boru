@@ -155,7 +155,6 @@ var (
 	TMap          = core.TMap
 	TFlexMap      = core.TFlexMap
 	TWeakFlexMap  = core.TWeakFlexMap
-	TXml          = core.TXml
 	TFlexXml      = core.TFlexXml
 	TWeakFlexXml  = core.TWeakFlexXml
 	TMark         = core.TMark
@@ -259,8 +258,6 @@ var (
 	AsWeakFlexXml             = core.AsWeakFlexXml
 	IsWeakFlexNode            = core.IsWeakFlexNode
 	WeakRefusalError          = core.WeakRefusalError
-	IsXmlValue                = core.IsXmlValue
-	XmlParts                  = core.XmlParts
 	AsClassInstance           = core.AsClassInstance
 	AsClassType               = core.AsClassType
 	AsResourceInstance        = core.AsResourceInstance
