@@ -7,7 +7,7 @@ import (
 	"sync"
 
 	core "github.com/boru-lang/boru/core/go"
-	"github.com/boru-lang/boru/lang/go/capabilities"
+	"github.com/boru-lang/boru/praxis/go/capabilities"
 )
 
 // io_lock.go — advisory file locks. IO.lock acquires a Lock resource (an

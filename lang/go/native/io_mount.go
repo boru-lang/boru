@@ -12,7 +12,7 @@ import (
 	"unicode/utf8"
 
 	core "github.com/boru-lang/boru/core/go"
-	"github.com/boru-lang/boru/lang/go/capabilities"
+	"github.com/boru-lang/boru/praxis/go/capabilities"
 )
 
 // io_mount.go — the boru→FileOps bridge: `IO.mount {read: fn, write: fn,

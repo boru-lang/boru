@@ -564,6 +564,7 @@
     { key: "pure-go", type: "SoftwareModule", label: "pure/go module" }
     { key: "pure-format-go", type: "SoftwareModule", label: "pure/format/go module" }
     { key: "pure-query-go", type: "SoftwareModule", label: "pure/query/go module" }
+    { key: "praxis-go", type: "SoftwareModule", label: "praxis/go module" }
     { key: "core-go", type: "SoftwareModule", label: "core/go module" }
     { key: "check-go", type: "SoftwareModule", label: "check/go module" }
     { key: "calc-go", type: "SoftwareModule", label: "calc/go module" }
@@ -601,6 +602,7 @@
     { key: "pure-readme", type: "Document", label: "pure/go/README.md" }
     { key: "pure-format-readme", type: "Document", label: "pure/format/go/README.md" }
     { key: "pure-query-readme", type: "Document", label: "pure/query/go/README.md" }
+    { key: "praxis-readme", type: "Document", label: "praxis/go/README.md" }
     { key: "check-readme", type: "Document", label: "check/go/README.md" }
     { key: "lang-readme", type: "Document", label: "lang/go/README.md" }
     { key: "cmd-readme", type: "Document", label: "cmd/go/README.md" }
@@ -851,7 +853,7 @@
     { subject: "lang-guide", predicate: "supports"
       object: { kind: "entity", entity: "lang-go" }
       evidence: [{ source: "src:agents", locator: "Working in the code",
-        quote: "Language layer — native words, modules, registry, help/describe, capabilities | lang/go/CLAUDE.md" }]
+        quote: "Language layer — native words, modules, registry, help/describe, and the host's side of the capabilities | lang/go/CLAUDE.md" }]
       confidence: 0.95 }
     { subject: "core-readme", predicate: "supports"
       object: { kind: "entity", entity: "core-go" }
@@ -882,6 +884,11 @@
       object: { kind: "entity", entity: "pure-query-go" }
       evidence: [{ source: "src:readme", locator: "Use boru from Go",
         quote: "[`query`](pure/query/go/README.md) | the query languages behind `mini`" }]
+      confidence: 0.95 }
+    { subject: "praxis-readme", predicate: "supports"
+      object: { kind: "entity", entity: "praxis-go" }
+      evidence: [{ source: "src:readme", locator: "Use boru from Go",
+        quote: "[`praxis`](praxis/go/README.md) | effects: so far the permissions model a host confines a program with" }]
       confidence: 0.95 }
     { subject: "check-readme", predicate: "supports"
       object: { kind: "entity", entity: "check-go" }
@@ -1213,6 +1220,11 @@
       object: { kind: "entity", entity: "pure-query-go" }
       evidence: [{ source: "src:cli-base-layer", locator: "3.6 What moves where",
         quote: "Done for `pure-query`, part 2. The query languages are a module," }]
+      confidence: 0.95 }
+    { subject: "cli-base-layer", predicate: "supports"
+      object: { kind: "entity", entity: "praxis-go" }
+      evidence: [{ source: "src:cli-base-layer", locator: "3.6 What moves where",
+        quote: "Done for `praxis`, slice 1. The module `praxis/go` exists" }]
       confidence: 0.95 }
     { subject: "cli-base-layer", predicate: "supports"
       object: { kind: "entity", entity: "cmd-go" }

@@ -5,7 +5,7 @@ import (
 	"net/http"
 
 	core "github.com/boru-lang/boru/core/go"
-	"github.com/boru-lang/boru/lang/go/capabilities"
+	"github.com/boru-lang/boru/praxis/go/capabilities"
 )
 
 // HostClientIdents returns the registry's client-identity registry, or

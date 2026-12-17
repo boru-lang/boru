@@ -2,6 +2,14 @@
 
 ## Status: Implemented (Phases 1–8 landed; PR-by-PR on `claude/sleepy-hamilton-7OYSz`)
 
+> **Status (2026-12-17):** the package this document describes as
+> `lang/go/policy` is `praxis/go/policy` now, in the module `praxis/go`
+> (design/CLI-BASE-LAYER.0.md §3.6, `praxis` slice 1), and the capability
+> implementations it wraps moved from `lang/go/capabilities` to
+> `praxis/go/capabilities`. Both moved whole; the paths below are the
+> ones the design was written against, and a host imports
+> `github.com/boru-lang/boru/praxis/go/policy`.
+
 This document records the design of boru's permissions model: the JSON
 profile shape, the uniform scope structure with hard caps and
 subscopes, the wrapped-capability enforcement layer, the CLI surface,

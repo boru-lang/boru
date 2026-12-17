@@ -8,9 +8,9 @@ import (
 	"testing"
 
 	lang "github.com/boru-lang/boru/lang/go"
-	"github.com/boru-lang/boru/lang/go/capabilities"
 	"github.com/boru-lang/boru/lang/go/native"
-	"github.com/boru-lang/boru/lang/go/policy"
+	"github.com/boru-lang/boru/praxis/go/capabilities"
+	"github.com/boru-lang/boru/praxis/go/policy"
 )
 
 // io_lines_test.go — the HOST-DEPENDENT surface of IO.read-line and IO.is-tty.

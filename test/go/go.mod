@@ -7,6 +7,7 @@ require (
 	github.com/boru-lang/boru/core/go v0.0.0
 	github.com/boru-lang/boru/lang/go v0.0.0
 	github.com/boru-lang/boru/parser/go v0.0.0
+	github.com/boru-lang/boru/praxis/go v0.0.0
 	github.com/boru-lang/boru/pure/format/go v0.0.0
 	github.com/boru-lang/boru/pure/go v0.0.0
 	github.com/boru-lang/boru/pure/query/go v0.0.0
@@ -77,3 +78,5 @@ replace github.com/boru-lang/boru/core/go => ../../core/go
 replace github.com/boru-lang/boru/check/go => ../../check/go
 
 replace github.com/boru-lang/boru/pure/query/go => ../../pure/query/go
+
+replace github.com/boru-lang/boru/praxis/go => ../../praxis/go

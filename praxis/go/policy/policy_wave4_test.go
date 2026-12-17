@@ -217,6 +217,15 @@ func TestWave4LoadEntryPoints(t *testing.T) {
 	if _, err := LoadFile(filepath.Join(t.TempDir(), "missing.jsonic")); err == nil {
 		t.Error("LoadFile of a missing path must error")
 	}
+	// A file that reads but does not decode as a profile is refused, and
+	// the refusal names the file.
+	badPath := filepath.Join(t.TempDir(), "bad.jsonic")
+	if err := os.WriteFile(badPath, []byte(`{zzz-not-a-field: 1}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadFile(badPath); err == nil || !strings.Contains(err.Error(), badPath) {
+		t.Errorf("LoadFile of an undecodable profile = %v, want an error naming %s", err, badPath)
+	}
 
 	// LoadInline "@-" reads the profile from stdin.
 	feedStdin := func(t *testing.T, data string) func() {
@@ -349,6 +358,12 @@ func TestWave4GlobalsFor(t *testing.T) {
 		{"process", "spawn", []string{"process"}},
 		{"env", "get", []string{"env"}},
 		{"clock", "now", []string{"clock"}},
+		{"vault", "read", []string{"disk.read"}},
+		{"vault", "reveal", []string{"disk.read"}},
+		{"vault", "mutate", []string{"disk.write"}},
+		{"vault", "admin", []string{"disk.write"}},
+		{"vault", "clipboard", []string{"process"}},
+		{"vault", "unknown", nil},
 		{"unknown", "x", nil},
 	}
 	for _, c := range cases {

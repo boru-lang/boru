@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"github.com/boru-lang/boru/lang/go/native"
-	"github.com/boru-lang/boru/lang/go/policy"
 	parser "github.com/boru-lang/boru/parser/go"
+	"github.com/boru-lang/boru/praxis/go/policy"
 )
 
 // End-to-end coverage for the boru:vault bridge words (vault.go) over a
@@ -389,27 +389,6 @@ func TestVaultPolicyArms(t *testing.T) {
 	_, tErr := h(nil, nil, nil, treg)
 	if tErr == nil || !strings.Contains(tErr.Error(), "no vault backend registered") {
 		t.Fatalf("trusted status = %v", tErr)
-	}
-}
-
-// The vault scope's global-cap bindings.
-func TestVaultPolicyGlobals(t *testing.T) {
-	cases := []struct {
-		op   string
-		want string
-	}{
-		{"read", "disk.read"}, {"reveal", "disk.read"},
-		{"mutate", "disk.write"}, {"admin", "disk.write"},
-		{"clipboard", "process"},
-	}
-	for _, c := range cases {
-		got := policy.GlobalsFor("vault", c.op)
-		if len(got) != 1 || got[0] != c.want {
-			t.Errorf("GlobalsFor(vault, %s) = %v", c.op, got)
-		}
-	}
-	if got := policy.GlobalsFor("vault", "unknown"); got != nil {
-		t.Errorf("GlobalsFor(vault, unknown) = %v", got)
 	}
 }
 

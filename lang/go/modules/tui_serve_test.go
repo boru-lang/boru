@@ -11,7 +11,7 @@ import (
 
 	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/lang/go/native"
-	"github.com/boru-lang/boru/lang/go/policy"
+	"github.com/boru-lang/boru/praxis/go/policy"
 )
 
 // Loopback coverage for the remote tier (tui_serve.go): a real

@@ -147,8 +147,13 @@ Language-agnostic content stays at the top of each component:
     words, and the examples computed on the describing engine for a
     word defined after startup; the documentation they render is the
     package `pure/go/help`.
-- `capabilities/` — file I/O abstraction (`FileOps` interface
-  + OS-backed and in-memory implementations).
+- The capability implementations (`FileOps` and its OS-backed,
+  in-memory, overlay and ZIP forms; `EnvOps`, `StreamProbe`, `Clock`,
+  `HTTPOps`) and the permissions model are `praxis/go`'s
+  (`praxis/go/capabilities`, `praxis/go/policy`; see
+  [praxis/go/CLAUDE.md](../../praxis/go/CLAUDE.md)). lang installs them
+  on a registry — the `SetHost…` functions of `native/` — and re-exports
+  the types a host names in its root package.
 - `modules/` — loadable modules. Import binds a CamelCase namespace
   (`import "boru:math-util"` → `MathUtil.sqrt`). The nine pure
   ones — `boru:array-util`, `boru:bin-util`, `boru:fmt`,

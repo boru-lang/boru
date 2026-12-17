@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/boru-lang/boru/lang/go/native"
-	"github.com/boru-lang/boru/lang/go/policy"
 	parser "github.com/boru-lang/boru/parser/go"
+	"github.com/boru-lang/boru/praxis/go/policy"
 )
 
 // Wave-6 agent-D coverage for the modules package infrastructure: the

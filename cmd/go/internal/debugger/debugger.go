@@ -22,8 +22,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/boru-lang/boru/lang/go/capabilities"
 	"github.com/boru-lang/boru/lang/go/native"
+	"github.com/boru-lang/boru/praxis/go/capabilities"
 )
 
 // stepMode is the session's stepping state.

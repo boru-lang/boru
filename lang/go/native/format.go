@@ -7,7 +7,7 @@ import (
 	jsonic "github.com/tabnas/jsonic/go"
 	multisource "github.com/tabnas/multisource/go"
 
-	"github.com/boru-lang/boru/lang/go/capabilities"
+	"github.com/boru-lang/boru/praxis/go/capabilities"
 )
 
 // The formats themselves — the readers, the writers and the format

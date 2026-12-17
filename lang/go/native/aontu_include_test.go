@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/boru-lang/boru/lang/go/capabilities"
+	"github.com/boru-lang/boru/praxis/go/capabilities"
 )
 
 // NUR560: aontu reads an include itself, past the run's file operations, so

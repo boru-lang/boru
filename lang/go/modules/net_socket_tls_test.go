@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/boru-lang/boru/lang/go/capabilities"
 	"github.com/boru-lang/boru/lang/go/native"
-	"github.com/boru-lang/boru/lang/go/policy"
+	"github.com/boru-lang/boru/praxis/go/capabilities"
+	"github.com/boru-lang/boru/praxis/go/policy"
 )
 
 // tlsEchoServer starts a local TLS listener that echoes one line, and

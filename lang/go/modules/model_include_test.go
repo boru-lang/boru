@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/boru-lang/boru/lang/go/capabilities"
 	"github.com/boru-lang/boru/lang/go/native"
+	"github.com/boru-lang/boru/praxis/go/capabilities"
 )
 
 // boru:model unifies a model's source with aontu through modelResolver,

@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	core "github.com/boru-lang/boru/core/go"
-	"github.com/boru-lang/boru/lang/go/policy"
+	"github.com/boru-lang/boru/praxis/go/policy"
 )
 
 // TestNUR079FileModuleImportPolicy pins NUR079's second half. A FILE module

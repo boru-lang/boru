@@ -9,7 +9,7 @@ import (
 	core "github.com/boru-lang/boru/core/go"
 
 	"github.com/boru-lang/boru/lang/go/native/internal/patrun"
-	"github.com/boru-lang/boru/lang/go/policy"
+	"github.com/boru-lang/boru/praxis/go/policy"
 )
 
 // BEAM-style process words — the language surface of design/PROCESSES.0.md

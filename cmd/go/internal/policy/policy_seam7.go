@@ -8,6 +8,6 @@
 
 package policy
 
-import pol "github.com/boru-lang/boru/lang/go/policy"
+import pol "github.com/boru-lang/boru/praxis/go/policy"
 
 var policyLoadAuto = pol.LoadAuto

@@ -3,7 +3,7 @@ package native
 import (
 	"fmt"
 
-	"github.com/boru-lang/boru/lang/go/policy"
+	"github.com/boru-lang/boru/praxis/go/policy"
 )
 
 // log_span.go — phase 4 of boru:log: the OpenTelemetry *traces* signal.

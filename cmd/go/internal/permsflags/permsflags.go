@@ -30,7 +30,7 @@ import (
 	"strings"
 
 	"github.com/boru-lang/boru/cmd/go/internal/pathutil"
-	"github.com/boru-lang/boru/lang/go/policy"
+	"github.com/boru-lang/boru/praxis/go/policy"
 )
 
 // Flags holds the parsed permission flag values. A zero-value

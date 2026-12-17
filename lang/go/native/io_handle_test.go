@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/boru-lang/boru/lang/go/capabilities"
-	"github.com/boru-lang/boru/lang/go/policy"
+	"github.com/boru-lang/boru/praxis/go/capabilities"
+	"github.com/boru-lang/boru/praxis/go/policy"
 )
 
 // io_handle_test.go — P4 word layer: IO.open / seek / flush / close, the

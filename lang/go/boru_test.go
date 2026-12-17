@@ -7,7 +7,7 @@ import (
 
 	"github.com/boru-lang/boru/lang/go"
 	"github.com/boru-lang/boru/lang/go/native"
-	"github.com/boru-lang/boru/lang/go/policy"
+	"github.com/boru-lang/boru/praxis/go/policy"
 	"github.com/boru-lang/boru/pure/format/go/normalize"
 	puremods "github.com/boru-lang/boru/pure/go/modules"
 )

@@ -257,7 +257,7 @@ import "boru:io"  IO.unmount	ERROR:unmount	unmount with nothing mounted is decli
 #       mutation on a bare archive declines read-only. A ZIP archive is binary
 #       (with per-entry CRCs) and cannot be spelled as a TSV literal, so the
 #       positive read/list/stat/open path and the read-only compile failure are pinned
-#       with real archives in lang/go/capabilities/zipfs_test.go and
+#       with real archives in praxis/go/capabilities/zipfs_test.go and
 #       lang/go/native/io_mount_zip_test.go; the deterministic spec surface is
 #       the intent-required compile failure below.
 import "boru:io"  IO.mount (make Pathon "plain.txt")	ERROR:mount	a Pathon mount needs a .zip path or {zip:true} — a bare non-archive path is declined

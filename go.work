@@ -13,6 +13,7 @@ use (
 	./core/go
 	./lang/go
 	./parser/go
+	./praxis/go
 	./pure/go
 	./pure/format/go
 	./pure/query/go

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/boru-lang/boru/lang/go/capabilities"
+	"github.com/boru-lang/boru/praxis/go/capabilities"
 )
 
 // watchReg builds a registry with the io words, a mem FS, and a `snoop`

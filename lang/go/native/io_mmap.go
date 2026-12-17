@@ -6,7 +6,7 @@ import (
 	"sync"
 
 	core "github.com/boru-lang/boru/core/go"
-	"github.com/boru-lang/boru/lang/go/capabilities"
+	"github.com/boru-lang/boru/praxis/go/capabilities"
 )
 
 // io_mmap.go — memory-mapped files. IO.mmap maps a file's bytes into a

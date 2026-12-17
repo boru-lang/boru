@@ -3,7 +3,7 @@ package run
 import (
 	"testing"
 
-	"github.com/boru-lang/boru/lang/go/capabilities"
+	"github.com/boru-lang/boru/praxis/go/capabilities"
 )
 
 // Every CLI driver must install the terminal probe, or IO.is-tty answers

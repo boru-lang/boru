@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/boru-lang/boru/lang/go/capabilities"
 	parser "github.com/boru-lang/boru/parser/go"
+	"github.com/boru-lang/boru/praxis/go/capabilities"
 )
 
 // =====================================================================

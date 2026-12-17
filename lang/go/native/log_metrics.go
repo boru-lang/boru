@@ -3,7 +3,7 @@ package native
 import (
 	"time"
 
-	"github.com/boru-lang/boru/lang/go/policy"
+	"github.com/boru-lang/boru/praxis/go/policy"
 )
 
 // log_metrics.go — phase 5 of boru:log: the OpenTelemetry *metrics*

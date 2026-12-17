@@ -3,10 +3,10 @@ package native
 import (
 	"errors"
 
-	"github.com/boru-lang/boru/lang/go/policy"
+	"github.com/boru-lang/boru/praxis/go/policy"
 )
 
-// This file is the engine adapter `lang/go/policy/error.go` has promised
+// This file is the engine adapter `praxis/go/policy/error.go` has promised
 // since it was written: "the engine adapter copies these onto the produced
 // BoruError when a *Denied bubbles up." For a long time no such adapter
 // existed, so EVERY policy refusal reached the user code-less —

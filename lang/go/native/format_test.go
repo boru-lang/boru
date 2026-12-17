@@ -5,7 +5,7 @@ import (
 
 	multisource "github.com/tabnas/multisource/go"
 
-	"github.com/boru-lang/boru/lang/go/capabilities"
+	"github.com/boru-lang/boru/praxis/go/capabilities"
 	format "github.com/boru-lang/boru/pure/format/go"
 )
 

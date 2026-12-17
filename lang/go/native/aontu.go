@@ -5,7 +5,7 @@ import (
 
 	aontu "github.com/rjrodger/aontu/go"
 
-	"github.com/boru-lang/boru/lang/go/capabilities"
+	"github.com/boru-lang/boru/praxis/go/capabilities"
 )
 
 // The aontu parser is the upstream Go port of rjrodger's aontu

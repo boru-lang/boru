@@ -8,7 +8,7 @@ import (
 	"sync"
 
 	core "github.com/boru-lang/boru/core/go"
-	"github.com/boru-lang/boru/lang/go/capabilities"
+	"github.com/boru-lang/boru/praxis/go/capabilities"
 )
 
 // io_handle.go — stateful file handles. IO.open acquires a File resource

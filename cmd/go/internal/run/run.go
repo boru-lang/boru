@@ -20,7 +20,7 @@ import (
 	"github.com/boru-lang/boru/cmd/go/internal/permsflags"
 	"github.com/boru-lang/boru/cmd/go/internal/repl"
 	lang "github.com/boru-lang/boru/lang/go"
-	"github.com/boru-lang/boru/lang/go/capabilities"
+	"github.com/boru-lang/boru/praxis/go/capabilities"
 )
 
 // Version is the boru CLI version string, populated by the top-level

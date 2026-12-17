@@ -132,17 +132,18 @@ var KnownScopes = []string{
 	"vault",
 }
 
-// WordChecker is the engine-side shim. Importing this interface
-// (rather than the full Policy) lets eng/ stay independent of
-// policy/ — the engine only needs to ask "is this word allowed?".
+// WordChecker is the question the engine asks before it dispatches a
+// word: "is this word allowed?". The kernel declares its own twin,
+// core.WordChecker (core/go/policy_hook.go), so it imports nothing of
+// this package.
 type WordChecker interface {
 	CheckWord(name string) error
 }
 
-// ModuleCallChecker is the engine-side per-export shim, mirroring
-// WordChecker: the engine's module-export dispatch gates ask "may
-// this (module, export) be called?" without importing policy/.
-// The eng twin is core.ModuleCallChecker (policy_hook.go).
+// ModuleCallChecker is the per-export twin of WordChecker: the
+// engine's module-export dispatch gates ask "may this (module,
+// export) be called?". The kernel's twin is core.ModuleCallChecker
+// (core/go/policy_hook.go).
 type ModuleCallChecker interface {
 	CheckModuleCall(module, export string) error
 }

@@ -49,18 +49,18 @@ clean:
 
 # Publish a new tagged release.
 #   make publish V=0.1.0                                                # every sibling pinned to v0.1.0 too
-#   make publish V=0.1.0 CORE=0.1.0 CHECK=0.1.0 PARSER=0.1.0 BASIC=0.1.0 PURE=0.1.0 FORMAT=0.1.0 QUERY=0.1.0  # explicit sibling versions
+#   make publish V=0.1.0 CORE=0.1.0 CHECK=0.1.0 PARSER=0.1.0 BASIC=0.1.0 PURE=0.1.0 FORMAT=0.1.0 QUERY=0.1.0 PRAXIS=0.1.0  # explicit sibling versions
 #
 # Updates the `require github.com/boru-lang/boru/core/go`, `…/check/go`,
-# `…/parser/go`, `…/basic/go`, `…/pure/go`, `…/pure/format/go` and
-# `…/pure/query/go` lines to the pinned sibling versions (so consumers
-# resolve real tags), commits,
+# `…/parser/go`, `…/basic/go`, `…/pure/go`, `…/pure/format/go`,
+# `…/pure/query/go` and `…/praxis/go` lines to the pinned sibling versions
+# (so consumers resolve real tags), commits,
 # tags `lang/go/v$(V)`, pushes. The `replace` directives keep local
 # development resolving to the in-tree siblings regardless of the require
 # versions.
 publish: test
-	@test -n "$(V)" || (echo "Usage: make publish V=x.y.z [CORE=x.y.z] [CHECK=x.y.z] [PARSER=x.y.z] [BASIC=x.y.z] [PURE=x.y.z] [FORMAT=x.y.z] [QUERY=x.y.z]" && exit 1)
-	@CORE_VER=$${CORE:-$(V)}; CHECK_VER=$${CHECK:-$(V)}; PARSER_VER=$${PARSER:-$(V)}; BASIC_VER=$${BASIC:-$(V)}; PURE_VER=$${PURE:-$(V)}; FORMAT_VER=$${FORMAT:-$(V)}; QUERY_VER=$${QUERY:-$(V)}; \
+	@test -n "$(V)" || (echo "Usage: make publish V=x.y.z [CORE=x.y.z] [CHECK=x.y.z] [PARSER=x.y.z] [BASIC=x.y.z] [PURE=x.y.z] [FORMAT=x.y.z] [QUERY=x.y.z] [PRAXIS=x.y.z]" && exit 1)
+	@CORE_VER=$${CORE:-$(V)}; CHECK_VER=$${CHECK:-$(V)}; PARSER_VER=$${PARSER:-$(V)}; BASIC_VER=$${BASIC:-$(V)}; PURE_VER=$${PURE:-$(V)}; FORMAT_VER=$${FORMAT:-$(V)}; QUERY_VER=$${QUERY:-$(V)}; PRAXIS_VER=$${PRAXIS:-$(V)}; \
 	  perl -i -pe 's{(github\.com/boru-lang/boru/core/go) v\S+}{$$1 v'$$CORE_VER'}' go.mod; \
 	  perl -i -pe 's{(github\.com/boru-lang/boru/check/go) v\S+}{$$1 v'$$CHECK_VER'}' go.mod; \
 	  perl -i -pe 's{(github\.com/boru-lang/boru/parser/go) v\S+}{$$1 v'$$PARSER_VER'}' go.mod; \
@@ -68,8 +68,9 @@ publish: test
 	  perl -i -pe 's{(github\.com/boru-lang/boru/pure/go) v\S+}{$$1 v'$$PURE_VER'}' go.mod; \
 	  perl -i -pe 's{(github\.com/boru-lang/boru/pure/format/go) v\S+}{$$1 v'$$FORMAT_VER'}' go.mod; \
 	  perl -i -pe 's{(github\.com/boru-lang/boru/pure/query/go) v\S+}{$$1 v'$$QUERY_VER'}' go.mod; \
+	  perl -i -pe 's{(github\.com/boru-lang/boru/praxis/go) v\S+}{$$1 v'$$PRAXIS_VER'}' go.mod; \
 	  cd ../.. && git add lang/go/go.mod && \
-	  (git diff --cached --quiet || git commit -m "lang/go: v$(V) (core/go v'$$CORE_VER', check/go v'$$CHECK_VER', parser/go v'$$PARSER_VER', basic/go v'$$BASIC_VER', pure/go v'$$PURE_VER', pure/format/go v'$$FORMAT_VER', pure/query/go v'$$QUERY_VER')") && \
+	  (git diff --cached --quiet || git commit -m "lang/go: v$(V) (core/go v'$$CORE_VER', check/go v'$$CHECK_VER', parser/go v'$$PARSER_VER', basic/go v'$$BASIC_VER', pure/go v'$$PURE_VER', pure/format/go v'$$FORMAT_VER', pure/query/go v'$$QUERY_VER', praxis/go v'$$PRAXIS_VER')") && \
 	  git tag lang/go/v$(V) && \
 	  git push origin main lang/go/v$(V)
 	@if command -v gh >/dev/null 2>&1; then \

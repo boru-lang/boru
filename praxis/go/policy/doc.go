@@ -12,10 +12,11 @@
 //   - each permissioned capability wrapper, before delegating to
 //     the underlying I/O (FileOps, FormatRegistry, SQLiteStore, …).
 //
-// The package has no dependencies on eng or native — those packages
-// depend on policy, never the reverse. A small WordChecker interface
-// is exported for the engine's dispatch hook so that eng/ doesn't
-// need to import the full Policy interface.
+// The package depends on the parser alone, which reads a profile. The
+// language depends on it, never the reverse, and the kernel not at
+// all: the engine's dispatch asks the installed policy through
+// one-method interfaces of its own (core.WordChecker and
+// core.ModuleCallChecker), which Compiled satisfies.
 //
 // Defaults are allow-everything: a *lang.Boru with no policy runs
 // without any check, and any absent scope in a policy is treated as

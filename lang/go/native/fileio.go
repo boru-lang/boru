@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	core "github.com/boru-lang/boru/core/go"
-	"github.com/boru-lang/boru/lang/go/capabilities"
+	"github.com/boru-lang/boru/praxis/go/capabilities"
 	format "github.com/boru-lang/boru/pure/format/go"
 )
 
@@ -26,7 +26,7 @@ const (
 // policy, not the path, and the code is the only part of an Error a
 // `case` arm can dispatch on. policy.Denied has carried that code
 // (`permission_denied`, `capability_not_installed`, …) all along, and
-// `lang/go/policy/error.go` says an engine adapter copies it onto the
+// `praxis/go/policy/error.go` says an engine adapter copies it onto the
 // produced BoruError — this was the fileops half of that adapter, written
 // first because REFERENCE.md's codes table is mostly about fileops. The
 // general form now lives in policy_error.go and covers network, process,

@@ -5,6 +5,6 @@
 
 package permsflags
 
-import "github.com/boru-lang/boru/lang/go/policy"
+import "github.com/boru-lang/boru/praxis/go/policy"
 
 var policyLoadFull = func() (policy.Policy, error) { return policy.Load("full") }

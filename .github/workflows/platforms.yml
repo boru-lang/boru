@@ -51,7 +51,7 @@ jobs:
           go build -o "$RUNNER_TEMP/boru.exe" ./cmd/go/boru
           "$RUNNER_TEMP/boru.exe" help
       - name: Filesystem portability
-        run: go test ./lang/go/capabilities -count=1 -timeout=3m -v -run 'TestPortable|TestOSLock|TestOSMmap|TestMemLock|TestMemMmap|TestDifferentialLockMmap'
+        run: go test ./praxis/go/capabilities -count=1 -timeout=3m -v -run 'TestPortable|TestOSLock|TestOSMmap|TestMemLock|TestMemMmap|TestDifferentialLockMmap'
       - name: Real terminal and colour detection
         run: go test ./lang/go/native -count=1 -timeout=3m -v -run 'TestOSStreamProbeAgainstRealFiles|TestResolveColor|TestPortableXattrNamespaces'
       - name: Import anchor resolution and failure

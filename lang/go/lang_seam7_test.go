@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/boru-lang/boru/lang/go/native"
-	"github.com/boru-lang/boru/lang/go/policy"
+	"github.com/boru-lang/boru/praxis/go/policy"
 )
 
 // TestS7Lang_NewSeed drives New's Seed arm: a non-zero Options.Seed gives

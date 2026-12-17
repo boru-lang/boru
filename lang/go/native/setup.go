@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/boru-lang/boru/lang/go/capabilities"
-	"github.com/boru-lang/boru/lang/go/policy"
+	"github.com/boru-lang/boru/praxis/go/capabilities"
+	"github.com/boru-lang/boru/praxis/go/policy"
 )
 
 // DefaultRegistry returns a registry populated with every built-in

@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	lang "github.com/boru-lang/boru/lang/go"
-	"github.com/boru-lang/boru/lang/go/policy"
+	"github.com/boru-lang/boru/praxis/go/policy"
 )
 
 func newBoru(t *testing.T, pol policy.Policy) *lang.Boru {
