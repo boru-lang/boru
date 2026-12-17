@@ -1,13 +1,14 @@
 package modules
 
-// A module word that applies a function value — a grammar's action, a
-// codec's directions, a serve-raw handler, a model action, a TUI app's
-// update and view — chooses the signature it runs as a call would, and a
-// test of a signature tried before the first that admits the arguments,
-// refused past core.MaxValueDepth, is the word's error (NUR535). Before,
-// the refusal read as no, and a catch-all after the refused signature took
-// the value. FnUtil's combinators do the same; their test lives with the
-// module, in pure/go/modules (fn_words_test.go).
+// A module word that applies a function value — a codec's directions, a
+// serve-raw handler, a model action, a TUI app's update and view — chooses
+// the signature it runs as a call would, and a test of a signature tried
+// before the first that admits the arguments, refused past
+// core.MaxValueDepth, is the word's error (NUR535). Before, the refusal
+// read as no, and a catch-all after the refused signature took the value.
+// FnUtil's combinators and a grammar's actions and matchers do the same;
+// their tests live with their modules, in pure/go/modules
+// (fn_words_test.go) and pure/format/go/grammar (parse_depth_test.go).
 //
 // Each test declares a predicate type, Deep, whose body canonicalizes x, a
 // list nested to the depth the registry was built with: at the bound a
@@ -82,18 +83,6 @@ func cbdRun(t *testing.T, name, src, atBound string) {
 	if out, err := cbdExec(t, cbdReg(t, core.MaxValueDepth+1), src); !core.IsValueTooDeep(err) {
 		t.Errorf("%s past the bound: %v, %v; want the refusal", name, out, err)
 	}
-}
-
-// A grammar's action and matcher are applied as a call would apply them
-// (callParseFn), and a refused test is the parse's error.
-func TestParseActionRefusesPastBound(t *testing.T) {
-	cbdRun(t, "Parse.action", pcovImports+`def g Parse.grammar `+
-		`Parse.action g '@op:o:INC' (fn [[nd:Deep] [Any] [7] [nd:Any] [Any] [8]]) `+
-		`Parse.abnf g 'op = "inc" / "dec"' {start:'op'} def op (Parse.parser g) end parse op 'inc'`, "7")
-	// The matcher over Deep claims the source; the catch-all claims none.
-	cbdRun(t, "Parse.matcher", pcovImports+`def g Parse.grammar `+
-		`Parse.matcher g zed 1000000 (fn [[rest:Deep] [Any] [{src:'zz' tin:'#ZED' val:9}] [rest:Any] [Any] [None]]) `+
-		`Parse.rule g val {open:[{s:'#ZED' a:([nd:Any] => [42])}]} def zk (Parse.parser g) end parse zk 'zz'`, "42")
 }
 
 // A mounted file system's handler is chosen as a call would choose it, and

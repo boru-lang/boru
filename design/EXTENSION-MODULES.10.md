@@ -13,7 +13,11 @@
 > (validate / store under a capability / gate on policy) is still the
 > template for capabilities with their OWN namespaces (log sinks, TUI
 > backends, and this note's proposals) — just no longer a description of
-> the parse/emit code.
+> the parse/emit code. (2026-12: that code has since moved to the format
+> family, `pure/format/go/modules` — `parselang.go`, `emitlang.go` — and
+> `boru:parse` to `pure/format/go/grammar`; the `lang/go/modules` file and
+> line citations below are to the code as it stood when this note was
+> written.)
 
 > **Status: design proposal, not implemented.** This note specifies three
 > new extensible capabilities — `boru:coding` (escaping / encoding),

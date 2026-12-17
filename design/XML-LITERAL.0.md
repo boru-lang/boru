@@ -73,8 +73,9 @@ Implementation landed in Increment 4 (`parse xml` alignment):
   children recurse, attributes keep the document's order, as a literal's
   do (they were sorted while tabnas/xml handed them back unordered;
   v0.7 hands them back in order)
-  (`lang/go/modules/parselang.go`; `Returns` is now `TXml`; doc updated in
-  `docs_parselang.go`). `NewXmlElement` re-exported in `native/aliases.go`.
+  (then `lang/go/modules/parselang.go`, now the format family's
+  `pure/format/go/modules/parselang.go`; `Returns` is now `TXml`; doc
+  updated in `docs_parselang.go`). `NewXmlElement` re-exported in `native/aliases.go`.
 - `DeepEqual` gained an XML branch routing to `xmlElementsEqual`
   (`core/go/compare.go`), so `deq` is true for a parsed element and the
   equivalent literal (and for a flex copy and its source); attribute
@@ -129,7 +130,7 @@ data; runtime parsing exists (`parse json '…'`,
 programmer types.
 
 XML has only the runtime-parse half today: `parse xml '<r><a>1</a></r>'`
-(`lang/go/modules/parselang.go:414`, the tabnas `Xml` plugin) takes a
+(then `lang/go/modules/parselang.go:414`, the tabnas `Xml` plugin) takes a
 **string** and returns a plain `Node/Map`. There is no way to write the
 tree *literally*. This document closes that gap, making literal XML the
 first **tagged-tree** literal in boru — beyond the untagged map/list

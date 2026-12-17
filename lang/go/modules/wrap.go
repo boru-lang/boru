@@ -2,6 +2,7 @@ package modules
 
 import (
 	"github.com/boru-lang/boru/lang/go/native"
+	pure "github.com/boru-lang/boru/pure/go"
 )
 
 // wrap.go — the home registry behind lang's own native modules.
@@ -41,4 +42,16 @@ func newModuleRegistry(owner string, natives []native.NativeFunc) (*native.Regis
 		subReg.RegisterNativeFunc(n)
 	}
 	return subReg, nil
+}
+
+// wrapMiniFnDef builds the module FnDef wrapper for an inner native —
+// pure.Wrap's trivial-delegation shape, spelled for the language
+// builders' multi-overload tables (every overload shares one returns tuple
+// and one QuoteArgs map).
+func wrapMiniFnDef(wordName string, overloads [][]native.FnParam, returns []*native.Type, quoteArgs map[int]bool, subReg *native.Registry) native.Value {
+	sigs := make([]pure.WrapSig, len(overloads))
+	for i, params := range overloads {
+		sigs[i] = pure.WrapSig{Params: params, Returns: returns, Quote: quoteArgs}
+	}
+	return pure.Wrap(wordName, subReg, sigs...)
 }

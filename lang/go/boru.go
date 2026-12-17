@@ -599,13 +599,13 @@ func NewMiniLangFn(spec MiniLangSpec) (Value, error) {
 // before the function runs, so it receives args[0]=source (a String) and
 // args[1]=opts; it returns the parse result. Handlers passed to
 // NewParseLangFn (ParseLangSpec.Handler) carry this type.
-type ParseLang = modules.ParseLang
+type ParseLang = fmtmods.ParseHandler
 
 // ParseLangSpec describes a Go-implemented parser for NewParseLangFn. The
 // standard [source:String opts:Map] prefix is supplied automatically and the
 // source is resolved to a String before the handler runs; declare only the
 // Returns and the Handler (a ParseLang).
-type ParseLangSpec = modules.ParseLangSpec
+type ParseLangSpec = fmtmods.ParseLangSpec
 
 // NewParseLangFn builds a ParseLang Function VALUE from spec — the
 // successor of the removed RegisterParser: the parse kind namespace is
@@ -624,7 +624,7 @@ type ParseLangSpec = modules.ParseLangSpec
 //	a.DefineValue("calc", p)
 //	a.Run(`import "boru:parselang"  parse calc 'x + y'`) // → {op:'+' …}
 func NewParseLangFn(spec ParseLangSpec) (Value, error) {
-	return modules.NewParseLangFn(spec)
+	return fmtmods.NewParseLangFn(spec)
 }
 
 // NewFormatParserFn wraps a read Format's decoder as a ParseLang Function
@@ -632,7 +632,7 @@ func NewParseLangFn(spec ParseLangSpec) (Value, error) {
 // parse side. Register the format with the read registry separately when it
 // should also be reachable from `read`.
 func NewFormatParserFn(name string, f native.Format) (Value, error) {
-	return modules.NewFormatParserFn(name, f)
+	return fmtmods.NewFormatParserFn(name, f)
 }
 
 // EmitLangSpec describes a Go-implemented emitter for NewEmitLangFn. The

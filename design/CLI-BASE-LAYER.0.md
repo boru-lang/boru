@@ -229,7 +229,7 @@ Fourteen published modules, in dependency order. Bold is new.
 | `core/go`, `parser/go`, `check/go` | the kernel: values, matching and the step loop; source text to values; the static checker | `apd`; tabnas `jsonic`, `parser`, `json` |
 | `basic/go` | definitions, functions, generics, control flow, stack words; the content types, in a package of their own | the same |
 | **`pure/go`** | arithmetic, comparison, logic, strings, lists, maps, access (`get` `dot` `set`), types and conversion, sorting, bytes, nodes, the module mechanism | the same — the guarantee of the module |
-| **`pure/format/go`** | the format readers and writers (JSON, YAML, TOML, CSV, XML, INI, Markdown, …), grammar-driven parsing, text normalisation | the tabnas format family, `aontu`, `x/text` |
+| **`pure/format/go`** | the format readers and writers (JSON, YAML, TOML, CSV, XML, INI, Markdown, …), grammar-driven parsing, text normalisation | the tabnas format family, `x/text`; `aontu` once it takes an include's resolver from its caller (until then its kind is the language's) |
 | **`pure/query/go`** | query and expression languages over values: jq, JSONPath, XPath, the mini-languages | `gojq`, `ojg`, `xpath`, tabnas `expr` |
 | **`praxis/go`** | output (`print`), files, environment, clock, randomness, processes and services, network and TLS, logging, terminal UI, vault, debugging; the capability implementations and `policy` | `fsnotify`, `x/sys`, `x/term`, `x/text` |
 | **`praxis/sqlite/go`** | the SQLite store and its words | `modernc.org/sqlite` and its eight |
@@ -393,7 +393,7 @@ the native modules in `lang/go/modules`:
 |---|---|
 | `basic` (already there; split into sets) | stack, definition + const + keyword forms, generics, control. **Content types move to their own package and set**, so that `basic`'s root stops importing `net`, `net/mail` and `net/url`: tier 1 becomes static, and the parsers that carry the standard library's advisories are linked only by a host that asks for them. |
 | `pure/go` — nearly closed at file level already† | math and scalar defaults; boolean; comparison; storage (`set del get dot context`); accessor; unpack; valof/apply; type words, `make`, `inspect`, `canon`, `unify`, `behave`; arrays; maps; sort; the list half of `Natives` (`size push pop flatten filter join walk quote word`); bytes; flex and xml nodes; `raise`; macros as an opt-in set (they include run-time `parse`); the documentation the words carry (the `help` sub-package, which imports only core; the words `help` and `describe`, which print it, go with `print`); the module mechanism; and the modules `string-util` (less `normalize`), `logic-util`, `bin-util`, `array-util`, `math-util`, `matrix-util`, `type-util`, `fn-util` and `fmt` |
-| `pure/format/go` | the format words and their registry, the tabnas readers and writers, `aontu`, `boru:parse`, `parselang` and `emitlang`, `normalize` |
+| `pure/format/go` | the format words and their registry, the tabnas readers and writers, `boru:parse` (in a package of its own), `parselang` and `emitlang`, `normalize`; `aontu`'s kind once aontu takes an include's resolver from its caller (until then it stays the language's, ruling 17) |
 | `pure/query/go` | `boru:minilang` |
 | removed (ruling 16) | `boru:struct-util` and the struct-backed words |
 | `praxis/go` | `print`, with `help` and `describe`; `boru:io`, file I/O, file info and the capability implementations; environment; `boru:time-util`; `boru:rand`; processes and services; fetch, `boru:net` and TLS; `boru:log`; `boru:tui` and `vault-tui`; `boru:vault`; `boru:debug`, `vm`, `repl`, `test`; the file loader of modules; `policy` |
@@ -1105,6 +1105,51 @@ to any `@` and to any policy, `trusted` too. Both go when aontu takes
 the resolver for an include from its caller, and the include reads
 through the run's file operations.
 
+Done for `pure-format`, part 2b. `boru:parselang` and `boru:parse` are
+the format module's. Package `modules` holds `boru:parselang`
+(`modules.ParseLang`, which `All` now lists beside `boru:emitlang`),
+moved from `lang/go/modules`, with `NewParseLangFn` and
+`NewFormatParserFn`, which make a host's parser, or a format's reader, a
+parser a program can name. Its kinds are the tabnas readers'; a host
+adds its own after them with `ParseLangWith`, each a `ParseKind` that
+brings its own `describe` page. aontu is such a kind: it reads an
+include from the disk itself, past anything a host could pass it (ruling
+17, NUR560), so it stays the language's
+(`lang/go/modules/parselang_aontu.go`) until aontu takes the resolver
+for an include from its caller. `lang` offers `ParseLangWith` its aontu
+kind, so the default registry's kinds, and their order, are main's.
+`boru:parse`, which builds a parser from an ABNF grammar, has a package
+of its own, `grammar` (`grammar.Parse`), because the abnf and bnf
+packages it imports build their tables when the program starts: a host
+that does not offer the module does not link them. The two modules read
+a parser's source (a String, or a `{src:…}` map) through one internal
+package, `parsesrc`. `lang` keeps its names as aliases (`ParseLang`, now
+the family's `ParseHandler`, `ParseLangSpec`, `NewParseLangFn` and
+`NewFormatParserFn`), and its `go.mod` no longer requires tabnas's
+`abnf` and `parser` directly. Two things a program can see differ from
+main, both because the module is built on a home of its own:
+`ParseGrammar` is the module's type, so `extend_owner` refuses extending
+a built-in word such as `size` on it, where main allowed it as it allows
+any type the program mints; and the count that names a parser's inner
+word, `parse-parser-N`, is the home's, so it starts at 1 on each
+registry, where main's was one count across the process, written without
+a lock. The modules' tests moved with them and run on pure's sets;
+`lang/spec/module-parse.tsv` runs on the family (2 of its 34 rows pass
+there, and the other 32 reach a word the whole language holds), and so
+does `module-parselang.tsv` (32 of 74; 24 reach such a word, import
+another of the language's modules or write the lambda's `=>`, and 18
+name the aontu kind, which only the language offers). The default
+registry is unchanged — the signature comparison is main's (709 lines),
+and `describe` shows the same pages — and the family's own coverage is
+100% (1,882 statements; 11 allowlisted). The tier-3 program offers both
+modules, which add 884,736 bytes to it, stripped (1,162,500 unstripped):
+36,864 for `boru:parselang` and 847,872 for `boru:parse`. A host that
+offers neither links neither: main's tier-3 program, built on this tree,
+links the same symbols at the same size. abnf and bnf initialise in 0.08
+to 0.12 ms (48,024 bytes in 576 allocations), and the start moves by
+0.16 ms, the median of 32 paired rounds, within the rounds' spread (−1.4
+to +0.8 ms).
+
 Done for `pure-query`, part 2. The query languages are a module,
 `pure/query/go`, whose package `modules` holds `boru:minilang`
 (`modules.MiniLang`; `All` lists the family's modules), moved from
@@ -1804,7 +1849,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 |---|---|---|
 | `basic-sets` | `basic` as sets; content types in their own package (done: four sets of words, and the content types the package `basic/go/content` with a set of their own; `test/go/tiergate` holds tiers 0 and 1 static) | a tier-1 binary is static with cgo on |
 | `pure` | `pure/go`, cut by slices behind `native` aliases; the five list words on values. The first slice carries the purity gate, the ADR-013 amendment and the purity ADR (ruling 12). In slices: the Boolean and comparison sets, with the gate, the tier-2 program, ADR-017 and the amendment (done); the arithmetic words, their scalar defaults and the Bytes type (done); the Bytes words and the binary frames (done); `raise` with the Error fields, `sort`, `unify` and the function-value words (done); `make` and the structural `unpack`, with the helpers they needed moved into the kernel (done); the type words, `behave` and the Ideals' constructors (done); `inspect` and `canon`, with the return-type inference `describe` shares (done); the flex and XML words, with the write rules of a typed or weak container that the storage words share (done); the storage and accessor words, with what they read over a module namespace (done); the array and map words, with the loop drivers and the array module's table (done); the list, quote and walk words, with four of the five words that reached `voxgig/struct` rewritten on values (done); the macro words, the first set a host opts in to, with the state they keep between calls moved into the kernel (done); the documentation library `help`, with the example results `describe` computes held per registry (done); the module mechanism, with what reaches outside the run — the registry a module body runs on, the loader of the modules a file holds — the host's to give (done); the native-module kit, with seven of the utility modules, each linked only when a host offers it (done); `boru:string-util` and `boru:fmt`, with the source formatter and the last of the five words on values, `pad`, the Unicode normaliser the host's to give (done) | §3.8 |
-| `pure-format`, `pure-query` | The two effect-free families as modules; `aontu`'s include refused unless the run's file access is unrestricted (ruling 17; done, with what remains in NUR560) | each passes the gate; `lang.New()` unchanged |
+| `pure-format`, `pure-query` | The two effect-free families as modules (done: the formats, `boru:emitlang`, the normaliser, `boru:parselang` and `boru:parse`, whose ABNF reader only a host that offers it links; `boru:minilang`); `aontu`'s include refused unless the run's file access is unrestricted (ruling 17; done, with what remains in NUR560), its kind the language's until aontu takes an include's resolver from its caller | each passes the gate; `lang.New()` unchanged |
 | `struct-removal` | `boru:struct-util` removed from boru (ruling 16; done) | no word, error code or test of the module is left; the graph's ids are unchanged |
 | `flat-install` | A module's words installed only through `import` (ruling 18; done: the flat install was never built, and the plan no longer describes it) | no host can install a module's table flat into the registry |
 | `praxis` | `praxis/go`, cut by slices; the capability implementations and `policy` move with it | `lang.New()` unchanged by the signature comparison and the corpus |

@@ -13,6 +13,7 @@ package modules
 import (
 	"github.com/boru-lang/boru/lang/go/native"
 	"github.com/boru-lang/boru/lang/go/policy"
+	"github.com/boru-lang/boru/pure/format/go/grammar"
 	fmtmods "github.com/boru-lang/boru/pure/format/go/modules"
 	"github.com/boru-lang/boru/pure/format/go/normalize"
 	pure "github.com/boru-lang/boru/pure/go"
@@ -24,9 +25,11 @@ import (
 // Each builder creates a sub-registry with the module's words and returns
 // a ModuleDesc whose exports contain FnDef wrappers for those words. The
 // pure ones — array-util, bin-util, fmt, fn-util, logic-util, math-util,
-// matrix-util, string-util and type-util — are pure/go/modules', emitlang
-// is the format family's (pure/format/go/modules), and minilang the query
-// family's (pure/query/go/modules); find answers all of them.
+// matrix-util, string-util and type-util — are pure/go/modules'; emitlang
+// and parselang are the format family's (pure/format/go/modules), and
+// parse is its too, in a package of its own (pure/format/go/grammar);
+// minilang is the query family's (pure/query/go/modules); find answers all
+// of them.
 var modules = map[string]func(parent *native.Registry) (native.ModuleDesc, error){
 	"time-util": BuildTimeModule,
 	"tui":       BuildTuiModule,
@@ -37,10 +40,8 @@ var modules = map[string]func(parent *native.Registry) (native.ModuleDesc, error
 	"query":     BuildQueryModule,
 	"io":        BuildIOModule,
 	"net":       BuildNetModule,
-	"parselang": BuildParseLangModule,
 	"sift":      BuildSiftModule,
 	"cli":       BuildCliModule,
-	"parse":     BuildParseModule,
 	"model":     BuildModelModule,
 	"log":       BuildLogModule,
 	"repl":      BuildReplModule,
@@ -105,21 +106,25 @@ func find(name string) (pure.NativeModule, bool) {
 }
 
 // pureModules are pure's native modules (pure/go/modules), the format
-// family's (pure/format/go/modules) and the query family's
-// (pure/query/go/modules), by name. The language offers them all, so it
+// family's (pure/format/go/modules, and boru:parse from
+// pure/format/go/grammar) and the query family's (pure/query/go/modules),
+// by name. The language offers them all, so it
 // makes them once. Its boru:string-util normalises Unicode, with x/text's
 // normaliser (normalize.Unicode), which pure does not link; its
 // boru:minilang reads Micron literals and answers jq's clock and time-zone
-// functions with what the language gives it (miniLangHost).
+// functions with what the language gives it (miniLangHost); its
+// boru:parselang parses aontu too, after the tabnas kinds (aontuKind).
 var pureModules = func() map[string]pure.NativeModule {
 	byName := map[string]pure.NativeModule{}
-	for _, m := range append(puremods.All(), fmtmods.All()...) {
+	for _, m := range append(append(puremods.All(), fmtmods.All()...), grammar.Parse()) {
 		byName[m.Name] = m
 	}
 	str := puremods.StringUtilWith(normalize.Unicode)
 	byName[str.Name] = str
 	mini := querymods.MiniLangWith(miniLangHost())
 	byName[mini.Name] = mini
+	pl := fmtmods.ParseLangWith(aontuKind())
+	byName[pl.Name] = pl
 	return byName
 }()
 

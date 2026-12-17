@@ -22,7 +22,7 @@ import (
 // package variable, the function takes what it calls as a parameter
 // (decodeDelimitedWith).
 func TestNoPackageVariables(t *testing.T) {
-	for _, dir := range []string{".", "modules", "normalize"} {
+	for _, dir := range []string{".", "grammar", "internal/parsesrc", "modules", "normalize"} {
 		vars, err := packageVariables(dir)
 		if err != nil {
 			t.Fatal(err)

@@ -24,11 +24,15 @@ pure/go	github.com/cockroachdb/apd/v3,github.com/tabnas/jsonic/go
 # through which a jsonic document reaches the other sources its host's
 # resolver gives it. directive and hoover come in with the readers; the
 # module requires them and imports neither. json and jsonic are the
-# kernel's own, named because the format package imports them. x/text is
-# the normalize package's: Unicode normalisation (unicode/norm), the
-# normaliser a host gives boru:string-util; only a host that imports
-# normalize links it.
-pure/format/go	github.com/tabnas/csv/go,github.com/tabnas/directive/go,github.com/tabnas/feed/go,github.com/tabnas/hoover/go,github.com/tabnas/ini/go,github.com/tabnas/json/go,github.com/tabnas/json5/go,github.com/tabnas/jsonc/go,github.com/tabnas/jsonic/go,github.com/tabnas/markdown/go,github.com/tabnas/multisource/go,github.com/tabnas/toml/go,github.com/tabnas/xml/go,github.com/tabnas/yaml/go,github.com/tabnas/zon/go,golang.org/x/text
+# kernel's own, named because the format package imports them. boru:parse
+# builds a parser from a grammar a program gives it, on tabnas/parser (the
+# kernel's own, named because the grammar package imports it); abnf reads
+# a grammar's ABNF text, and bnf comes in with abnf: the module requires
+# it, and no package imports it. Only a host that imports grammar links
+# them. x/text is the normalize package's: Unicode normalisation
+# (unicode/norm), the normaliser a host gives boru:string-util; only a
+# host that imports normalize links it.
+pure/format/go	github.com/tabnas/abnf/go,github.com/tabnas/bnf/go,github.com/tabnas/csv/go,github.com/tabnas/directive/go,github.com/tabnas/feed/go,github.com/tabnas/hoover/go,github.com/tabnas/ini/go,github.com/tabnas/json/go,github.com/tabnas/json5/go,github.com/tabnas/jsonc/go,github.com/tabnas/jsonic/go,github.com/tabnas/markdown/go,github.com/tabnas/multisource/go,github.com/tabnas/parser/go,github.com/tabnas/toml/go,github.com/tabnas/xml/go,github.com/tabnas/yaml/go,github.com/tabnas/zon/go,golang.org/x/text
 
 # pure/query/go runs the query languages behind `mini` (boru:minilang):
 # gojq for jq, with timefmt-go, which gojq's time functions require;

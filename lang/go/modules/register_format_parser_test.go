@@ -7,6 +7,7 @@ import (
 	"github.com/boru-lang/boru/lang/go/capabilities"
 	"github.com/boru-lang/boru/lang/go/native"
 	parser "github.com/boru-lang/boru/parser/go"
+	fmtmods "github.com/boru-lang/boru/pure/format/go/modules"
 )
 
 // upFormat is a trivial host Format that uppercases its content. It
@@ -44,7 +45,7 @@ func TestFormatParserFnBothSurfaces(t *testing.T) {
 	}
 
 	// parse side: the format's decoder as a bound ParseLang value.
-	fnv, err := NewFormatParserFn("up", upFormat{})
+	fnv, err := fmtmods.NewFormatParserFn("up", upFormat{})
 	if err != nil {
 		t.Fatalf("NewFormatParserFn: %v", err)
 	}

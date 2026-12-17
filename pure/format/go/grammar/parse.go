@@ -1,15 +1,16 @@
-package modules
+package grammar
 
 import (
 	"errors"
 	"fmt"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"unicode/utf8"
 
 	core "github.com/boru-lang/boru/core/go"
-
-	"github.com/boru-lang/boru/lang/go/native"
+	"github.com/boru-lang/boru/pure/format/go/internal/parsesrc"
+	pure "github.com/boru-lang/boru/pure/go"
 	tabnasabnf "github.com/tabnas/abnf/go"
 	tabnas "github.com/tabnas/parser/go"
 )
@@ -74,13 +75,13 @@ type parseGrammar struct {
 	// r is the active registry for the current parse, set by the parser
 	// handler for the duration of one j.Parse call so callbacks can dispatch
 	// boru fns re-entrantly. Single-threaded parse → safe; nil-guarded.
-	r *native.Registry
+	r *core.Registry
 }
 
 type pendingMatcher struct {
 	name string
 	prio int
-	fn   native.Value
+	fn   core.Value
 }
 
 // setErr records the first callback error (first wins).
@@ -91,7 +92,7 @@ func (g *parseGrammar) setErr(err error) {
 }
 
 // ensureOpen errors when the builder has already been registered (single-use).
-func (g *parseGrammar) ensureOpen(word string, r *native.Registry) error {
+func (g *parseGrammar) ensureOpen(word string, r *core.Registry) error {
 	if g.registered {
 		return r.BoruErrorHint("parse_grammar_done",
 			word+": this grammar was already finalized into a parser", word,
@@ -136,12 +137,12 @@ func composeAltActions(acts []tabnasabnf.ActionFn) tabnas.AltAction {
 // The ParseGrammar carrier type — wrapping the *tabnas.Tabnas engine +
 // callbacks in an ExtensionPayload the kernel never inspects — is a
 // per-import module mint (former global FixedID 5005, retired):
-// BuildParseModule mints it into the sub-registry and threads it to
-// the grammar constructor. See MintTemporalModuleTypes /
+// buildParse mints it on the module's home and threads it to the grammar
+// constructor. See MintTemporalModuleTypes /
 // MintTensorTypes for the pattern.
 
 // asParseGrammar unwraps a Grammar carrier, or errors with a clear message.
-func asParseGrammar(v native.Value, word string, r *native.Registry) (*parseGrammar, error) {
+func asParseGrammar(v core.Value, word string, r *core.Registry) (*parseGrammar, error) {
 	ep, ok := v.Data().(core.ExtensionPayload)
 	if ok {
 		if g, ok := ep.Body.(*parseGrammar); ok {
@@ -153,131 +154,139 @@ func asParseGrammar(v native.Value, word string, r *native.Registry) (*parseGram
 		"build one with `Parse.grammar` first, then chain Parse.abnf / Parse.rule / …")
 }
 
-// BuildParseModule creates the "boru:parse" native module.
-func BuildParseModule(parent *native.Registry) (native.ModuleDesc, error) {
-	subReg, err := newDefaultRegistry()
-	if err != nil {
-		return native.ModuleDesc{}, err
+// Parse returns boru:parse, the Parse namespace of the grammar builder:
+// grammar, abnf, rule, spec, token, matcher, action and parser, and the
+// RuleSpec and AltSpec types.
+func Parse() pure.NativeModule {
+	return pure.NativeModule{Name: "parse", Build: buildParse, Docs: parseDocs(), Examples: parseExamples()}
+}
+
+// buildParse makes boru:parse for parent: the builder words on the
+// module's home, with the ParseGrammar type minted there.
+func buildParse(parent *core.Registry) (core.ModuleDesc, error) {
+	subReg, err := pure.ModuleHome("boru:parse")
+	if err != nil { //covergate:allow ModuleHome with no natives fails only when core.NewRegistry does, on the process's init-time tables, which the importing registry's own construction proved sound (§modules)
+		return core.ModuleDesc{}, err
 	}
-	exports := native.NewOrderedMap()
+	exports := core.NewOrderedMap()
 
 	// Grammar values escape to the importer, so the mint draws its ID
 	// from the importing tree's counter.
 	subReg.Types.AdoptSeqFrom(parent.Types)
-	gT := subReg.Types.MintType("ParseGrammar", native.TIdeal)
+	gT := subReg.Types.MintType("ParseGrammar", core.TIdeal)
 
 	// ---- grammar — mint a fresh builder --------------------------------
-	subReg.RegisterNativeFunc(native.NativeFunc{
+	subReg.RegisterNativeFunc(core.NativeFunc{
 		Name: "parse-grammar",
-		Signatures: []native.Signature{{
-			Args:       []*native.Type{},
-			Returns:    []*native.Type{gT},
+		Signatures: []core.Signature{{
+			Args:       []*core.Type{},
+			Returns:    []*core.Type{gT},
 			BarrierPos: -1,
-			Impl:       native.Go(parseGrammarHandlerFor(gT)),
+			Impl:       core.Go(parseGrammarHandlerFor(gT)),
 		}},
 	})
-	exports.Set("grammar", wrapMiniFnDef("parse-grammar", [][]native.FnParam{{}},
-		[]*native.Type{gT}, nil, subReg))
+	exports.Set("grammar", wrapMiniFnDef("parse-grammar", [][]core.FnParam{{}},
+		[]*core.Type{gT}, nil, subReg))
 
 	// ---- abnf — install an ABNF grammar (deferred to the finalizer) ----
-	subReg.RegisterNativeFunc(native.NativeFunc{
+	subReg.RegisterNativeFunc(core.NativeFunc{
 		Name: "parse-abnf",
-		Signatures: []native.Signature{
+		Signatures: []core.Signature{
 			{
-				Args:       []*native.Type{gT, native.TString, native.TMap},
-				Returns:    []*native.Type{},
+				Args:       []*core.Type{gT, core.TString, core.TMap},
+				Returns:    []*core.Type{},
 				BarrierPos: -1,
-				Impl:       native.Go(parseAbnfHandler),
+				Impl:       core.Go(parseAbnfHandler),
 			},
 			{
-				Args:       []*native.Type{gT, native.TString},
-				Returns:    []*native.Type{},
+				Args:       []*core.Type{gT, core.TString},
+				Returns:    []*core.Type{},
 				BarrierPos: -1,
-				Impl:       native.Go(parseAbnfHandler),
+				Impl:       core.Go(parseAbnfHandler),
 			},
 		},
 	})
-	exports.Set("abnf", wrapMiniFnDef("parse-abnf", [][]native.FnParam{
-		{{Type: gT}, {Type: native.TString}, {Type: native.TMap}},
-		{{Type: gT}, {Type: native.TString}},
-	}, []*native.Type{}, nil, subReg))
+	exports.Set("abnf", wrapMiniFnDef("parse-abnf", [][]core.FnParam{
+		{{Type: gT}, {Type: core.TString}, {Type: core.TMap}},
+		{{Type: gT}, {Type: core.TString}},
+	}, []*core.Type{}, nil, subReg))
 
 	// ---- rule — declarative grammar rule (the Map-subtype form) --------
-	subReg.RegisterNativeFunc(native.NativeFunc{
+	subReg.RegisterNativeFunc(core.NativeFunc{
 		Name: "parse-rule",
-		Signatures: []native.Signature{{
-			Args:       []*native.Type{gT, native.TAtom, native.TMap},
+		Signatures: []core.Signature{{
+			Args:       []*core.Type{gT, core.TAtom, core.TMap},
 			QuoteArgs:  map[int]bool{1: true},
-			Returns:    []*native.Type{},
+			Returns:    []*core.Type{},
 			BarrierPos: -1,
-			Impl:       native.Go(parseRuleHandler),
+			Impl:       core.Go(parseRuleHandler),
 		}},
 	})
-	exports.Set("rule", wrapMiniFnDef("parse-rule", [][]native.FnParam{
-		{{Type: gT}, {Type: native.TAtom, Quote: true}, {Type: native.TMap}},
-	}, []*native.Type{}, map[int]bool{1: true}, subReg))
+	exports.Set("rule", wrapMiniFnDef("parse-rule", [][]core.FnParam{
+		{{Type: gT}, {Type: core.TAtom, Quote: true}, {Type: core.TMap}},
+	}, []*core.Type{}, map[int]bool{1: true}, subReg))
 
 	// ---- spec — the WHOLE grammar as one declarative map ----------------
-	subReg.RegisterNativeFunc(native.NativeFunc{
+	subReg.RegisterNativeFunc(core.NativeFunc{
 		Name: "parse-spec",
-		Signatures: []native.Signature{{
-			Args:       []*native.Type{gT, native.TMap},
-			Returns:    []*native.Type{},
+		Signatures: []core.Signature{{
+			Args:       []*core.Type{gT, core.TMap},
+			Returns:    []*core.Type{},
 			BarrierPos: -1,
-			Impl:       native.Go(parseSpecHandler),
+			Impl:       core.Go(parseSpecHandler),
 			// Check-mode hook: the map's section/shape rules are
 			// map-decidable, so a dry pass validates a concrete spec map
 			// during analysis (parseSpecReturns).
 			ReturnsFn: parseSpecReturns,
 		}},
 	})
-	exports.Set("spec", wrapMiniFnDef("parse-spec", [][]native.FnParam{
-		{{Type: gT}, {Type: native.TMap}},
-	}, []*native.Type{}, nil, subReg))
+	exports.Set("spec", wrapMiniFnDef("parse-spec", [][]core.FnParam{
+		{{Type: gT}, {Type: core.TMap}},
+	}, []*core.Type{}, nil, subReg))
 
 	// ---- token — register a fixed lexer token --------------------------
-	subReg.RegisterNativeFunc(native.NativeFunc{
+	subReg.RegisterNativeFunc(core.NativeFunc{
 		Name: "parse-token",
-		Signatures: []native.Signature{{
+		Signatures: []core.Signature{{
 			// name is a token identifier like "#PL" (special chars) → a String.
-			Args:       []*native.Type{gT, native.TString, native.TString},
-			Returns:    []*native.Type{},
+			Args:       []*core.Type{gT, core.TString, core.TString},
+			Returns:    []*core.Type{},
 			BarrierPos: -1,
-			Impl:       native.Go(parseTokenHandler),
+			Impl:       core.Go(parseTokenHandler),
 		}},
 	})
-	exports.Set("token", wrapMiniFnDef("parse-token", [][]native.FnParam{
-		{{Type: gT}, {Type: native.TString}, {Type: native.TString}},
-	}, []*native.Type{}, nil, subReg))
+	exports.Set("token", wrapMiniFnDef("parse-token", [][]core.FnParam{
+		{{Type: gT}, {Type: core.TString}, {Type: core.TString}},
+	}, []*core.Type{}, nil, subReg))
 
 	// ---- matcher — register a boru-fn-backed custom lex matcher --------
-	subReg.RegisterNativeFunc(native.NativeFunc{
+	subReg.RegisterNativeFunc(core.NativeFunc{
 		Name: "parse-matcher",
-		Signatures: []native.Signature{{
-			Args:       []*native.Type{gT, native.TAtom, native.TInteger, native.TFunction},
+		Signatures: []core.Signature{{
+			Args:       []*core.Type{gT, core.TAtom, core.TInteger, core.TFunction},
 			QuoteArgs:  map[int]bool{1: true},
-			Returns:    []*native.Type{},
+			Returns:    []*core.Type{},
 			BarrierPos: -1,
-			Impl:       native.Go(parseMatcherHandler),
+			Impl:       core.Go(parseMatcherHandler),
 		}},
 	})
-	exports.Set("matcher", wrapMiniFnDef("parse-matcher", [][]native.FnParam{
-		{{Type: gT}, {Type: native.TAtom, Quote: true}, {Type: native.TInteger}, {Type: native.TFunction}},
-	}, []*native.Type{}, map[int]bool{1: true}, subReg))
+	exports.Set("matcher", wrapMiniFnDef("parse-matcher", [][]core.FnParam{
+		{{Type: gT}, {Type: core.TAtom, Quote: true}, {Type: core.TInteger}, {Type: core.TFunction}},
+	}, []*core.Type{}, map[int]bool{1: true}, subReg))
 
 	// ---- action — attach a boru-fn-backed semantic action (mark) -------
-	subReg.RegisterNativeFunc(native.NativeFunc{
+	subReg.RegisterNativeFunc(core.NativeFunc{
 		Name: "parse-action",
-		Signatures: []native.Signature{{
-			Args:       []*native.Type{gT, native.TString, native.TFunction},
-			Returns:    []*native.Type{},
+		Signatures: []core.Signature{{
+			Args:       []*core.Type{gT, core.TString, core.TFunction},
+			Returns:    []*core.Type{},
 			BarrierPos: -1,
-			Impl:       native.Go(parseActionHandler),
+			Impl:       core.Go(parseActionHandler),
 		}},
 	})
-	exports.Set("action", wrapMiniFnDef("parse-action", [][]native.FnParam{
-		{{Type: gT}, {Type: native.TString}, {Type: native.TFunction}},
-	}, []*native.Type{}, nil, subReg))
+	exports.Set("action", wrapMiniFnDef("parse-action", [][]core.FnParam{
+		{{Type: gT}, {Type: core.TString}, {Type: core.TFunction}},
+	}, []*core.Type{}, nil, subReg))
 
 	// ---- parser — finalize into a ParseLang Function VALUE --------------
 	// Parse.parser <grammar> → Function. The fn-returning finalizer: it
@@ -289,22 +298,22 @@ func BuildParseModule(parent *native.Registry) (native.ModuleDesc, error) {
 	// kind name; the value form is its whole surface, and the compiled path
 	// dispatches it through the recorded parselang-fn-dispatch — the fn
 	// operand's producing event (this call) is the provenance.
-	subReg.RegisterNativeFunc(native.NativeFunc{
+	subReg.RegisterNativeFunc(core.NativeFunc{
 		Name: "parse-parser",
-		Signatures: []native.Signature{{
-			Args:       []*native.Type{gT},
-			Returns:    []*native.Type{native.TFunction},
+		Signatures: []core.Signature{{
+			Args:       []*core.Type{gT},
+			Returns:    []*core.Type{core.TFunction},
 			BarrierPos: -1,
-			Impl:       native.Go(parseParserHandlerFor(subReg)),
+			Impl:       core.Go(parseParserHandlerFor(subReg)),
 			// Check-mode: the grammar carrier is never concrete under
 			// analysis, so the parser is always a dynamic Function — the
 			// `parse` macro's carrier branch handles the dispatch.
 			ReturnsFn: parseParserReturns,
 		}},
 	})
-	exports.Set("parser", wrapMiniFnDef("parse-parser", [][]native.FnParam{
+	exports.Set("parser", wrapMiniFnDef("parse-parser", [][]core.FnParam{
 		{{Type: gT}},
-	}, []*native.Type{native.TFunction}, nil, subReg))
+	}, []*core.Type{core.TFunction}, nil, subReg))
 
 	// ---- type exports: the grammar-as-Map-subtypes --------------------
 	// Parse.RuleSpec / Parse.AltSpec are Map-subtype (Options) type literals
@@ -316,10 +325,10 @@ func BuildParseModule(parent *native.Registry) (native.ModuleDesc, error) {
 	exports.Set("AltSpec", parseAltSpecType())
 	exports.Set("RuleSpec", parseRuleSpecType())
 
-	return native.ModuleDesc{
+	return core.ModuleDesc{
 		Src:     subReg,
 		ID:      parent.Modules.NextID(),
-		Exports: map[string]*native.OrderedMap{"Parse": exports},
+		Exports: map[string]*core.OrderedMap{"Parse": exports},
 	}, nil
 }
 
@@ -327,44 +336,44 @@ func BuildParseModule(parent *native.Registry) (native.ModuleDesc, error) {
 // alternate — the declarative GrammarAltSpec fields a user may set. Returned
 // as a structural type-literal Value (a Map subtype), exported as
 // Parse.AltSpec.
-func parseAltSpecType() native.Value {
-	f := native.NewOrderedMap()
-	f.Set("s", native.NewTypeLiteral(native.TString)) // token spec, e.g. "#NR #CL"
-	f.Set("p", native.NewTypeLiteral(native.TString)) // push rule
-	f.Set("r", native.NewTypeLiteral(native.TString)) // replace rule
-	f.Set("b", native.NewTypeLiteral(native.TAny))    // backtrack (Integer or rule ref)
-	f.Set("a", native.NewTypeLiteral(native.TAny))    // action: a Function, a "@ref" String, or a list of either
-	f.Set("g", native.NewTypeLiteral(native.TString)) // group tags
-	f.Set("n", native.NewTypeLiteral(native.TMap))    // counter increments
-	f.Set("c", native.NewTypeLiteral(native.TMap))    // declarative condition ({'n.counter':n} → $eq)
-	f.Set("u", native.NewTypeLiteral(native.TMap))    // custom props
-	f.Set("k", native.NewTypeLiteral(native.TMap))    // propagated custom props
-	return native.NewOptionsType(f)
+func parseAltSpecType() core.Value {
+	f := core.NewOrderedMap()
+	f.Set("s", core.NewTypeLiteral(core.TString)) // token spec, e.g. "#NR #CL"
+	f.Set("p", core.NewTypeLiteral(core.TString)) // push rule
+	f.Set("r", core.NewTypeLiteral(core.TString)) // replace rule
+	f.Set("b", core.NewTypeLiteral(core.TAny))    // backtrack (Integer or rule ref)
+	f.Set("a", core.NewTypeLiteral(core.TAny))    // action: a Function, a "@ref" String, or a list of either
+	f.Set("g", core.NewTypeLiteral(core.TString)) // group tags
+	f.Set("n", core.NewTypeLiteral(core.TMap))    // counter increments
+	f.Set("c", core.NewTypeLiteral(core.TMap))    // declarative condition ({'n.counter':n} → $eq)
+	f.Set("u", core.NewTypeLiteral(core.TMap))    // custom props
+	f.Set("k", core.NewTypeLiteral(core.TMap))    // propagated custom props
+	return core.NewOptionsType(f)
 }
 
 // parseRuleSpecType is the Options type literal for a rule — its open / close
 // alternate lists (each element an AltSpec map). Exported as Parse.RuleSpec.
-func parseRuleSpecType() native.Value {
-	f := native.NewOrderedMap()
-	f.Set("open", native.NewTypeLiteral(native.TList))
-	f.Set("close", native.NewTypeLiteral(native.TList))
-	return native.NewOptionsType(f)
+func parseRuleSpecType() core.Value {
+	f := core.NewOrderedMap()
+	f.Set("open", core.NewTypeLiteral(core.TList))
+	f.Set("close", core.NewTypeLiteral(core.TList))
+	return core.NewOptionsType(f)
 }
 
 // ---- handlers --------------------------------------------------------
 
-func parseGrammarHandlerFor(gT *native.Type) native.Handler {
-	return func(_ []native.Value, _ map[string]native.Value, _ []native.Value, _ *native.Registry) ([]native.Value, error) {
+func parseGrammarHandlerFor(gT *core.Type) core.Handler {
+	return func(_ []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
 		g := &parseGrammar{
 			j:           tabnas.Make(), // bare engine — the user's grammar is the whole grammar
 			markActions: tabnasabnf.ActionsMap{},
 		}
-		return []native.Value{core.NewExtension(gT, g)}, nil
+		return []core.Value{core.NewExtension(gT, g)}, nil
 	}
 }
 
 // parseAbnfHandler — args[0]=grammar, args[1]=src, args[2]=opts (optional).
-func parseAbnfHandler(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
+func parseAbnfHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	g, err := asParseGrammar(args[0], "Parse.abnf", r)
 	if err != nil {
 		return nil, err
@@ -376,7 +385,7 @@ func parseAbnfHandler(args []native.Value, _ map[string]native.Value, _ []native
 	if err != nil {
 		return nil, r.BoruError("parse_bad_abnf", fmt.Sprintf("Parse.abnf: src: %v", err), "Parse.abnf")
 	}
-	var opts native.Value
+	var opts core.Value
 	if len(args) > 2 {
 		opts = args[2]
 	}
@@ -394,7 +403,7 @@ func (g *parseGrammar) addAbnfStep(src string, o *tabnasabnf.AbnfConvertOptions)
 			acts = g.markActions
 		}
 		if _, ierr := tabnasabnf.Install(g.j, src, o, acts); ierr != nil {
-			return fmt.Errorf("abnf: %s", native.FirstCleanLine(ierr.Error()))
+			return fmt.Errorf("abnf: %s", pure.FirstCleanLine(ierr.Error()))
 		}
 		return nil
 	})
@@ -424,7 +433,7 @@ func (g *parseGrammar) addAbnfStep(src string, o *tabnasabnf.AbnfConvertOptions)
 // '@rule:o|c:MARK') and rule-alt `a:'@name'` references. Fixed tokens
 // have no section of their own — they are tabnas options
 // (options.fixed.token), exactly as in a serialized tabnas grammar.
-func parseSpecHandler(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
+func parseSpecHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	g, err := asParseGrammar(args[0], "Parse.spec", r)
 	if err != nil {
 		return nil, err
@@ -442,8 +451,8 @@ func parseSpecHandler(args []native.Value, _ map[string]native.Value, _ []native
 // diagnostic with the byte-identical runtime message. The pass is
 // LENIENT: a non-concrete section or field value (a carrier riding in
 // the map) is skipped, never flagged.
-func parseSpecReturns(args []native.Value, r *native.Registry) []native.Value {
-	if r != nil && r.Check.IsActive() && len(args) == 2 && native.IsConcrete(&args[1]) {
+func parseSpecReturns(args []core.Value, r *core.Registry) []core.Value {
+	if r != nil && r.Check.IsActive() && len(args) == 2 && core.IsConcrete(&args[1]) {
 		scratch := &parseGrammar{j: tabnas.Make(), markActions: tabnasabnf.ActionsMap{}}
 		if err := applySpecMap(scratch, args[1], r, true); err != nil {
 			code, detail := "parse_bad_spec", err.Error()
@@ -454,14 +463,14 @@ func parseSpecReturns(args []native.Value, r *native.Registry) []native.Value {
 			core.CheckAddUniqueDiagnostic(r, code, detail, "Parse.spec", args[1].Pos())
 		}
 	}
-	return []native.Value{}
+	return []core.Value{}
 }
 
 // applySpecMap decomposes a whole-grammar map onto a builder. In
 // lenient mode (the check-mode dry pass) a non-concrete value is
 // skipped where the strict (runtime) mode requires a concrete shape.
-func applySpecMap(g *parseGrammar, specV native.Value, r *native.Registry, lenient bool) error {
-	m, merr := native.RequireConcreteMap(specV, "Parse.spec")
+func applySpecMap(g *parseGrammar, specV core.Value, r *core.Registry, lenient bool) error {
+	m, merr := core.RequireConcreteMap(specV, "Parse.spec")
 	if merr != nil {
 		return r.BoruError("parse_bad_spec", fmt.Sprintf("Parse.spec: %v", merr), "Parse.spec")
 	}
@@ -476,15 +485,15 @@ func applySpecMap(g *parseGrammar, specV native.Value, r *native.Registry, lenie
 	}
 	// A section whose value is not a concrete map is a shape error at
 	// runtime and a skip under the lenient dry pass.
-	section := func(key, want string) (native.ReadMap, error) {
+	section := func(key, want string) (core.ReadMap, error) {
 		v, ok := m.Get(key)
 		if !ok {
 			return nil, nil
 		}
-		if lenient && !native.IsConcrete(&v) {
+		if lenient && !core.IsConcrete(&v) {
 			return nil, nil
 		}
-		sm, _ := native.AsMap(v)
+		sm, _ := core.AsMap(v)
 		if sm == nil {
 			return nil, r.BoruError("parse_bad_spec",
 				fmt.Sprintf("Parse.spec: the %s section must be a map of %s", key, want), "Parse.spec")
@@ -503,7 +512,7 @@ func applySpecMap(g *parseGrammar, specV native.Value, r *native.Registry, lenie
 		return err
 	}
 	schemaV := 0
-	if vv, ok := m.Get("v"); ok && !(lenient && !native.IsConcrete(&vv)) {
+	if vv, ok := m.Get("v"); ok && !(lenient && !core.IsConcrete(&vv)) {
 		n, verr := vv.AsConcreteInteger()
 		if verr != nil {
 			return r.BoruError("parse_bad_spec",
@@ -548,13 +557,13 @@ func applySpecMap(g *parseGrammar, specV native.Value, r *native.Registry, lenie
 				"use @name (rule-alt a: reference), @rule:phase (bo/ao/bc/ac) or @rule:o|c:MARK")
 		}
 		fv, _ := am.Get(ref)
-		fns := []native.Value{fv}
-		if fv.Parent().ConformsTo(native.TList) && native.IsConcrete(&fv) {
-			lst, _ := native.AsList(fv)
+		fns := []core.Value{fv}
+		if fv.Parent().ConformsTo(core.TList) && core.IsConcrete(&fv) {
+			lst, _ := core.AsList(fv)
 			fns = lst.Elems()
 		}
 		for _, fn := range fns {
-			if lenient && !native.IsConcrete(&fn) {
+			if lenient && !core.IsConcrete(&fn) {
 				continue
 			}
 			if !isCallableValue(fn) {
@@ -572,7 +581,7 @@ func applySpecMap(g *parseGrammar, specV native.Value, r *native.Registry, lenie
 	}
 	for _, name := range tmKeys(rm) {
 		specEntry, _ := rm.Get(name)
-		if lenient && !native.IsConcrete(&specEntry) {
+		if lenient && !core.IsConcrete(&specEntry) {
 			continue
 		}
 		gs, rerr := ruleMapToSpec(g, name, specEntry, r)
@@ -589,24 +598,24 @@ func applySpecMap(g *parseGrammar, specV native.Value, r *native.Registry, lenie
 	}
 
 	// abnf: String | {src:… start:… tag:… builtins:… marks:…} | [entry …]
-	if v, ok := m.Get("abnf"); ok && !(lenient && !native.IsConcrete(&v)) {
-		entries := []native.Value{v}
-		if v.Parent().ConformsTo(native.TList) && native.IsConcrete(&v) {
-			lst, _ := native.AsList(v)
+	if v, ok := m.Get("abnf"); ok && !(lenient && !core.IsConcrete(&v)) {
+		entries := []core.Value{v}
+		if v.Parent().ConformsTo(core.TList) && core.IsConcrete(&v) {
+			lst, _ := core.AsList(v)
 			entries = lst.Elems()
 		}
 		for _, e := range entries {
-			if lenient && !native.IsConcrete(&e) {
+			if lenient && !core.IsConcrete(&e) {
 				continue
 			}
 			var src string
-			var opts native.Value
+			var opts core.Value
 			switch {
-			case e.Parent().ConformsTo(native.TString) && native.IsConcrete(&e):
+			case e.Parent().ConformsTo(core.TString) && core.IsConcrete(&e):
 				src, _ = e.AsConcreteString()
-			case e.Parent().ConformsTo(native.TMap) && native.IsConcrete(&e):
-				em, _ := native.AsMap(e)
-				s, ok := native.MapFieldString(em, "src")
+			case e.Parent().ConformsTo(core.TMap) && core.IsConcrete(&e):
+				em, _ := core.AsMap(e)
+				s, ok := core.MapFieldString(em, "src")
 				if em == nil || !ok {
 					return r.BoruError("parse_bad_abnf",
 						"Parse.spec: an abnf entry map must carry a src:String field (plus optional start/tag/builtins/marks)", "Parse.spec")
@@ -629,21 +638,21 @@ func applySpecMap(g *parseGrammar, specV native.Value, r *native.Registry, lenie
 	}
 	for _, name := range tmKeys(mm) {
 		ev, _ := mm.Get(name)
-		if lenient && !native.IsConcrete(&ev) {
+		if lenient && !core.IsConcrete(&ev) {
 			continue
 		}
-		em, _ := native.AsMap(ev)
+		em, _ := core.AsMap(ev)
 		if em == nil {
 			return r.BoruError("parse_bad_matcher",
 				fmt.Sprintf("Parse.spec: matcher %s: the entry must be a {priority fn} map", name), "Parse.spec")
 		}
-		prio, ok := native.MapFieldInteger(em, "priority")
+		prio, ok := core.MapFieldInteger(em, "priority")
 		if !ok {
 			return r.BoruError("parse_bad_matcher",
 				fmt.Sprintf("Parse.spec: matcher %s: priority must be an Integer", name), "Parse.spec")
 		}
 		fn, ok := em.Get("fn")
-		if !ok || (!isCallableValue(fn) && !(lenient && !native.IsConcrete(&fn))) {
+		if !ok || (!isCallableValue(fn) && !(lenient && !core.IsConcrete(&fn))) {
 			return r.BoruError("parse_bad_matcher",
 				fmt.Sprintf("Parse.spec: matcher %s: fn must be a Function", name), "Parse.spec")
 		}
@@ -653,7 +662,7 @@ func applySpecMap(g *parseGrammar, specV native.Value, r *native.Registry, lenie
 }
 
 // tmKeys is the nil-tolerant key walk for the optional sections.
-func tmKeys(m native.ReadMap) []string {
+func tmKeys(m core.ReadMap) []string {
 	if m == nil {
 		return nil
 	}
@@ -661,7 +670,7 @@ func tmKeys(m native.ReadMap) []string {
 }
 
 // parseRuleHandler — args[0]=grammar, args[1]=name (atom), args[2]=spec map.
-func parseRuleHandler(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
+func parseRuleHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	g, err := asParseGrammar(args[0], "Parse.rule", r)
 	if err != nil {
 		return nil, err
@@ -687,7 +696,7 @@ func parseRuleHandler(args []native.Value, _ map[string]native.Value, _ []native
 }
 
 // parseTokenHandler — args[0]=grammar, args[1]=name (atom), args[2]=literal.
-func parseTokenHandler(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
+func parseTokenHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	g, err := asParseGrammar(args[0], "Parse.token", r)
 	if err != nil {
 		return nil, err
@@ -711,7 +720,7 @@ func parseTokenHandler(args []native.Value, _ map[string]native.Value, _ []nativ
 }
 
 // parseMatcherHandler — args[0]=grammar, args[1]=name, args[2]=priority, args[3]=fn.
-func parseMatcherHandler(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
+func parseMatcherHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	g, err := asParseGrammar(args[0], "Parse.matcher", r)
 	if err != nil {
 		return nil, err
@@ -732,7 +741,7 @@ func parseMatcherHandler(args []native.Value, _ map[string]native.Value, _ []nat
 }
 
 // parseActionHandler — args[0]=grammar, args[1]=ref, args[2]=fn.
-func parseActionHandler(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
+func parseActionHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	g, err := asParseGrammar(args[0], "Parse.action", r)
 	if err != nil {
 		return nil, err
@@ -758,12 +767,17 @@ func parseActionHandler(args []native.Value, _ map[string]native.Value, _ []nati
 // installs) now that every mark action is known, then applying custom
 // matchers LAST (priority-sorted) so a grammar install cannot drop or
 // reorder them — and returns the parser as a ParseLang Function VALUE: the
-// source-resolving framework shell (parseSourceShell) over the grammar's
-// parse handler, wrapped as a trivial-delegation FnDef in the boru:parse
-// sub-registry so it dispatches exactly like a ParseLang.parse_<kind>
-// export does (and satisfies ParseLangFnSigWhy for the `parse` value form).
-func parseParserHandlerFor(subReg *native.Registry) native.Handler {
-	return func(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
+// source-resolving framework shell (parsesrc.Shell) over the grammar's
+// parse handler, wrapped as a trivial-delegation FnDef on the boru:parse
+// home so it dispatches exactly like a ParseLang.parse_<kind> export does
+// (and satisfies ParseLangFnSigWhy for the `parse` value form).
+func parseParserHandlerFor(subReg *core.Registry) core.Handler {
+	// seq names each parser this home finalizes. It is the home's own:
+	// each import of boru:parse builds a home, so two registries share no
+	// count, and a fork that finalizes on the home while its parent does
+	// takes a number of its own.
+	var seq atomic.Uint64
+	return func(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 		g, err := asParseGrammar(args[0], "Parse.parser", r)
 		if err != nil {
 			return nil, err
@@ -783,29 +797,25 @@ func parseParserHandlerFor(subReg *native.Registry) native.Handler {
 		// words or a second finalize must not mutate it.
 		g.registered = true
 
-		// Uniquely named per finalize: two parsers carry different grammars,
-		// and downstream identity keys on the name. (Hyphen-digits, not the
-		// mini-partial `#N` convention — this name IS a registered word and
-		// must pass ValidateWordName.)
-		parseParserSeq++
-		inner := fmt.Sprintf("parse-parser-%d", parseParserSeq)
-		subReg.RegisterNativeFunc(native.NativeFunc{
+		// Uniquely named per finalize on this home: two parsers carry
+		// different grammars, and each is a word the home registers. (Hyphen-
+		// digits, not the mini-partial `#N` convention — this name IS a
+		// registered word and must pass ValidateWordName.)
+		inner := fmt.Sprintf("parse-parser-%d", seq.Add(1))
+		subReg.RegisterNativeFunc(core.NativeFunc{
 			Name: inner,
-			Signatures: []native.Signature{{
-				Args:       []*native.Type{native.TAny, native.TMap},
-				Returns:    []*native.Type{native.TAny},
+			Signatures: []core.Signature{{
+				Args:       []*core.Type{core.TAny, core.TMap},
+				Returns:    []*core.Type{core.TAny},
 				BarrierPos: -1,
-				Impl:       native.Go(parseSourceShell(g.parseHandler("parser"))),
+				Impl:       core.Go(parsesrc.Shell(g.parseHandler("parser"))),
 			}},
 		})
-		return []native.Value{wrapMiniFnDef(inner, [][]native.FnParam{
-			{{Type: native.TAny}, {Type: native.TMap}},
-		}, []*native.Type{native.TAny}, nil, subReg)}, nil
+		return []core.Value{wrapMiniFnDef(inner, [][]core.FnParam{
+			{{Type: core.TAny}, {Type: core.TMap}},
+		}, []*core.Type{core.TAny}, nil, subReg)}, nil
 	}
 }
-
-// parseParserSeq disambiguates finalized-parser names process-wide.
-var parseParserSeq int
 
 // parseParserReturns is parse-parser's check-mode value: the grammar
 // carrier is never concrete under analysis, so the parser is an abstract
@@ -814,20 +824,21 @@ var parseParserSeq int
 // carrier is what lets the compile pass record both this call and the
 // downstream parselang-fn-dispatch without tripping the dynamic-operand
 // compile failures. The `parse` macro's carrier branch handles the dispatch.
-func parseParserReturns(_ []native.Value, _ *native.Registry) []native.Value {
-	return []native.Value{native.NewCarrier(native.TFunction)}
+func parseParserReturns(_ []core.Value, _ *core.Registry) []core.Value {
+	return []core.Value{core.NewCarrier(core.TFunction)}
 }
 
-// parseHandler builds the ParseLang (the ParseLangSpec handler) that runs
-// the constructed parser over a source string and converts the result. It
+// parseHandler builds the handler that runs the constructed parser over a
+// source string and converts the result — a boru:parselang parser
+// handler's shape, which parsesrc.Shell wraps. It
 // binds g.r for the duration of the parse (so callbacks dispatch boru fns)
 // and surfaces the first callback error as a parse error. A result — or a
 // node handed to an action, or a matcher's token value — nested past
 // core.MaxValueDepth is refused (`evaluation_limit`), and the refusal goes
 // up as it is.
-func (g *parseGrammar) parseHandler(kind string) ParseLang {
+func (g *parseGrammar) parseHandler(kind string) core.Handler {
 	target := "parse_" + kind
-	return func(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
+	return func(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 		src, err := args[0].AsConcreteString() // resolved by the framework
 		if err != nil {
 			return nil, r.BoruError("parse_error", kind+": src: "+err.Error(), target)
@@ -841,12 +852,12 @@ func (g *parseGrammar) parseHandler(kind string) ParseLang {
 				return nil, g.firstErr
 			}
 			return nil, r.BoruErrorHint("parse_syntax_error",
-				kind+": "+native.FirstCleanLine(g.firstErr.Error()), target,
+				kind+": "+pure.FirstCleanLine(g.firstErr.Error()), target,
 				"a grammar action/matcher raised this error")
 		}
 		if perr != nil {
 			return nil, r.BoruErrorHint("parse_syntax_error",
-				kind+": "+native.FirstCleanLine(perr.Error()), target,
+				kind+": "+pure.FirstCleanLine(perr.Error()), target,
 				"check that the source is well-formed "+kind)
 		}
 		return parseResult(out)
@@ -855,30 +866,30 @@ func (g *parseGrammar) parseHandler(kind string) ParseLang {
 
 // parseResult is a parse's output as its result: data nested past
 // core.MaxValueDepth is refused (`evaluation_limit`), never the marker.
-func parseResult(out any) ([]native.Value, error) {
-	v, err := native.AnyToValueStrict(out, "parse")
+func parseResult(out any) ([]core.Value, error) {
+	v, err := pure.AnyToValueStrict(out, "parse")
 	if err != nil {
 		return nil, err
 	}
-	return []native.Value{v}, nil
+	return []core.Value{v}, nil
 }
 
 // wrapAction wraps a boru fn as a tabnas semantic action (an AltAction): it
 // hands the fn the rule's current node (as a boru Value), and stores the fn's
 // returned Value back on the node — which, because nodes may now BE boru
-// Values (see the native.AnyToValue pass-through), is how an action emits a
+// Values (see the pure.AnyToValue pass-through), is how an action emits a
 // custom-typed value into the parse result.
-func (g *parseGrammar) wrapAction(fn native.Value) tabnas.AltAction {
+func (g *parseGrammar) wrapAction(fn core.Value) tabnas.AltAction {
 	return func(rule *tabnas.Rule, _ *tabnas.Context) {
 		if g.firstErr != nil || g.r == nil {
 			return
 		}
-		node, nErr := native.AnyToValueStrict(rule.Node, "parse")
+		node, nErr := pure.AnyToValueStrict(rule.Node, "parse")
 		if nErr != nil {
 			g.setErr(nErr)
 			return
 		}
-		res, err := callParseFn(g.r, fn, []native.Value{node})
+		res, err := callParseFn(g.r, fn, []core.Value{node})
 		if err != nil {
 			g.setErr(err)
 			return
@@ -894,7 +905,7 @@ func (g *parseGrammar) wrapAction(fn native.Value) tabnas.AltAction {
 // Map {src:String tin:String? val:Any?}: src is the matched prefix, tin the
 // emitted token name (default "#TX" — a text token that flows to the value
 // rule), val an optional token value. A malformed return records firstErr.
-func (g *parseGrammar) wrapMatcher(fn native.Value) tabnas.LexMatcher {
+func (g *parseGrammar) wrapMatcher(fn core.Value) tabnas.LexMatcher {
 	return func(lex *tabnas.Lex, _ *tabnas.Rule) *tabnas.Token {
 		if g.firstErr != nil || g.r == nil {
 			return nil
@@ -904,7 +915,7 @@ func (g *parseGrammar) wrapMatcher(fn native.Value) tabnas.LexMatcher {
 			return nil
 		}
 		rest := lex.Src[cur.SI:]
-		res, err := callParseFn(g.r, fn, []native.Value{native.NewString(rest)})
+		res, err := callParseFn(g.r, fn, []core.Value{core.NewString(rest)})
 		if err != nil {
 			g.setErr(err)
 			return nil
@@ -913,15 +924,15 @@ func (g *parseGrammar) wrapMatcher(fn native.Value) tabnas.LexMatcher {
 			return nil
 		}
 		top := res[len(res)-1]
-		if !native.IsConcrete(&top) || top.Parent().ConformsTo(native.TNone) {
+		if !core.IsConcrete(&top) || top.Parent().ConformsTo(core.TNone) {
 			return nil // no match
 		}
-		m, _ := native.AsMap(top)
+		m, _ := core.AsMap(top)
 		if m == nil {
 			g.setErr(fmt.Errorf("matcher must return None or a {src:String …} map"))
 			return nil
 		}
-		matched, hasSrc := native.MapFieldString(m, "src")
+		matched, hasSrc := core.MapFieldString(m, "src")
 		if !hasSrc || matched == "" {
 			g.setErr(fmt.Errorf("matcher result must have a non-empty 'src' String"))
 			return nil
@@ -931,7 +942,7 @@ func (g *parseGrammar) wrapMatcher(fn native.Value) tabnas.LexMatcher {
 			return nil
 		}
 		tinName := "#TX"
-		if s, ok := native.MapFieldString(m, "tin"); ok && s != "" {
+		if s, ok := core.MapFieldString(m, "tin"); ok && s != "" {
 			tinName = s
 		}
 		tin := tabnas.TinTX
@@ -940,7 +951,7 @@ func (g *parseGrammar) wrapMatcher(fn native.Value) tabnas.LexMatcher {
 		}
 		var val any = matched
 		if vv, ok := m.Get("val"); ok {
-			a, aErr := native.ValueToAnyStrict(vv, "parse")
+			a, aErr := pure.ValueToAnyStrict(vv, "parse")
 			if aErr != nil {
 				g.setErr(aErr)
 				return nil
@@ -956,15 +967,15 @@ func (g *parseGrammar) wrapMatcher(fn native.Value) tabnas.LexMatcher {
 
 // callParseFn invokes a boru function value (a matcher or action callback)
 // against args — the same seam filter's callback uses (pure/go/filter.go).
-func callParseFn(r *native.Registry, fn native.Value, args []native.Value) ([]native.Value, error) {
-	sig, err := native.MatchFnSigStrict(fn, args, "parse")
+func callParseFn(r *core.Registry, fn core.Value, args []core.Value) ([]core.Value, error) {
+	sig, err := core.MatchFnSigStrict(fn, args, "parse")
 	if err != nil {
 		return nil, err
 	}
 	if sig == nil {
 		return nil, fmt.Errorf("no matching callback signature")
 	}
-	fnDef, _ := fn.Data().(*native.FnDefInfo) // read, never written: the payload itself
+	fnDef, _ := fn.Data().(*core.FnDefInfo) // read, never written: the payload itself
 	// InvokeCallbackFn, not r.CallBoru: a matcher/action written in the grammar's
 	// own module resolves its free words there
 	// (design/FUNCTION-VALUE-SCOPE.0.md).
@@ -974,22 +985,22 @@ func callParseFn(r *native.Registry, fn native.Value, args []native.Value) ([]na
 // abnfOptsFrom reads the {start tag builtins marks} option map into the
 // AbnfConvertOptions. Builtins defaults true (most ABNF grammars reference
 // the core rules ALPHA/DIGIT/…); a nil/empty map keeps the defaults.
-func abnfOptsFrom(opts native.Value) *tabnasabnf.AbnfConvertOptions {
+func abnfOptsFrom(opts core.Value) *tabnasabnf.AbnfConvertOptions {
 	o := &tabnasabnf.AbnfConvertOptions{Builtins: true}
-	m, _ := native.AsMap(opts)
+	m, _ := core.AsMap(opts)
 	if m == nil {
 		return o
 	}
-	if s, ok := native.MapFieldString(m, "start"); ok {
+	if s, ok := core.MapFieldString(m, "start"); ok {
 		o.Start = s
 	}
-	if s, ok := native.MapFieldString(m, "tag"); ok {
+	if s, ok := core.MapFieldString(m, "tag"); ok {
 		o.Tag = s
 	}
-	if b, ok := native.MapFieldBoolean(m, "builtins"); ok {
+	if b, ok := core.MapFieldBoolean(m, "builtins"); ok {
 		o.Builtins = b
 	}
-	if b, ok := native.MapFieldBoolean(m, "marks"); ok {
+	if b, ok := core.MapFieldBoolean(m, "marks"); ok {
 		o.Marks = b
 	}
 	return o
@@ -999,8 +1010,8 @@ func abnfOptsFrom(opts native.Value) *tabnasabnf.AbnfConvertOptions {
 // The rule map mirrors tabnas GrammarRuleSpec: {open:[alt…] close:[alt…]},
 // each alt an AltSpec map {s p r b a g n}. An inline Function in `a` is wrapped
 // as an action and referenced from the spec's Ref table.
-func ruleMapToSpec(g *parseGrammar, name string, specV native.Value, r *native.Registry) (*tabnas.GrammarSpec, error) {
-	m, _ := native.AsMap(specV)
+func ruleMapToSpec(g *parseGrammar, name string, specV core.Value, r *core.Registry) (*tabnas.GrammarSpec, error) {
+	m, _ := core.AsMap(specV)
 	if m == nil {
 		return nil, r.BoruError("parse_bad_rule",
 			fmt.Sprintf("Parse.rule %q: spec must be a {open:[…] close:[…]} map", name), "Parse.rule")
@@ -1013,7 +1024,7 @@ func ruleMapToSpec(g *parseGrammar, name string, specV native.Value, r *native.R
 		if !ok {
 			return nil, nil
 		}
-		lst, lerr := native.AsList(v)
+		lst, lerr := core.AsList(v)
 		if lerr != nil {
 			return nil, r.BoruError("parse_bad_rule",
 				fmt.Sprintf("Parse.rule %q: %s must be a list of alternates", name, key), "Parse.rule")
@@ -1045,42 +1056,42 @@ func ruleMapToSpec(g *parseGrammar, name string, specV native.Value, r *native.R
 }
 
 // altMapToSpec converts a single alternate map to a GrammarAltSpec.
-func altMapToSpec(g *parseGrammar, gs *tabnas.GrammarSpec, altV native.Value, rule string, r *native.Registry) (*tabnas.GrammarAltSpec, error) {
-	m, _ := native.AsMap(altV)
+func altMapToSpec(g *parseGrammar, gs *tabnas.GrammarSpec, altV core.Value, rule string, r *core.Registry) (*tabnas.GrammarAltSpec, error) {
+	m, _ := core.AsMap(altV)
 	if m == nil {
 		return nil, r.BoruError("parse_bad_rule",
 			fmt.Sprintf("Parse.rule %q: each alternate must be a map", rule), "Parse.rule")
 	}
 	alt := &tabnas.GrammarAltSpec{}
-	if s, ok := native.MapFieldString(m, "s"); ok {
+	if s, ok := core.MapFieldString(m, "s"); ok {
 		alt.S = s
 	}
-	if s, ok := native.MapFieldString(m, "p"); ok {
+	if s, ok := core.MapFieldString(m, "p"); ok {
 		alt.P = s
 	}
-	if s, ok := native.MapFieldString(m, "r"); ok {
+	if s, ok := core.MapFieldString(m, "r"); ok {
 		alt.R = s
 	}
-	if s, ok := native.MapFieldString(m, "g"); ok {
+	if s, ok := core.MapFieldString(m, "g"); ok {
 		alt.G = s
 	}
 	if bv, ok := m.Get("b"); ok {
 		switch {
-		case bv.Parent().ConformsTo(native.TInteger) && native.IsConcrete(&bv):
+		case bv.Parent().ConformsTo(core.TInteger) && core.IsConcrete(&bv):
 			n, _ := bv.AsConcreteInteger()
 			alt.B = int(n)
-		case bv.Parent().ConformsTo(native.TString) && native.IsConcrete(&bv):
+		case bv.Parent().ConformsTo(core.TString) && core.IsConcrete(&bv):
 			s, _ := bv.AsConcreteString()
 			alt.B = s
 		}
 	}
 	if nv, ok := m.Get("n"); ok {
-		nm, _ := native.AsMap(nv)
+		nm, _ := core.AsMap(nv)
 		if nm != nil {
 			counters := map[string]int{}
 			for _, k := range nm.Keys() {
 				cv, _ := nm.Get(k)
-				if cv.Parent().ConformsTo(native.TInteger) && native.IsConcrete(&cv) {
+				if cv.Parent().ConformsTo(core.TInteger) && core.IsConcrete(&cv) {
 					ci, _ := cv.AsConcreteInteger()
 					counters[k] = int(ci)
 				}
@@ -1095,7 +1106,7 @@ func altMapToSpec(g *parseGrammar, gs *tabnas.GrammarSpec, altV native.Value, ru
 			g.inlineSeq++
 			gs.Ref[ref] = g.wrapAction(av)
 			alt.A = ref
-		case av.Parent().ConformsTo(native.TString) && native.IsConcrete(&av):
+		case av.Parent().ConformsTo(core.TString) && core.IsConcrete(&av):
 			s, _ := av.AsConcreteString()
 			alt.A = s
 			// A string ref (e.g. '@hit') names an action registered via
@@ -1105,10 +1116,10 @@ func altMapToSpec(g *parseGrammar, gs *tabnas.GrammarSpec, altV native.Value, ru
 			if acts, ok := g.markActions[s]; ok && len(acts) > 0 {
 				gs.Ref[s] = composeAltActions(acts)
 			}
-		case av.Parent().ConformsTo(native.TList) && native.IsConcrete(&av):
+		case av.Parent().ConformsTo(core.TList) && core.IsConcrete(&av):
 			// The tabnas list-of-actions form: refs and inline fns run
 			// in order, each seeing the previous action's node.
-			lst, _ := native.AsList(av)
+			lst, _ := core.AsList(av)
 			refs := make([]any, 0, lst.Len())
 			for i := 0; i < lst.Len(); i++ {
 				el := lst.Get(i)
@@ -1118,7 +1129,7 @@ func altMapToSpec(g *parseGrammar, gs *tabnas.GrammarSpec, altV native.Value, ru
 					g.inlineSeq++
 					gs.Ref[ref] = g.wrapAction(el)
 					refs = append(refs, ref)
-				case el.Parent().ConformsTo(native.TString) && native.IsConcrete(&el):
+				case el.Parent().ConformsTo(core.TString) && core.IsConcrete(&el):
 					s, _ := el.AsConcreteString()
 					if acts, ok := g.markActions[s]; ok && len(acts) > 0 {
 						gs.Ref[s] = composeAltActions(acts)
@@ -1185,8 +1196,8 @@ func altMapToSpec(g *parseGrammar, gs *tabnas.GrammarSpec, altV native.Value, ru
 // every depth — the width tabnas' declarative normalizers (conditions,
 // MapToOptions) match on. ok is false for a value that is no map; a map
 // the conversion refuses (specAnyMap) is the error.
-func specDataMap(v native.Value, word string) (out map[string]any, ok bool, err error) {
-	m, _ := native.AsMap(v)
+func specDataMap(v core.Value, word string) (out map[string]any, ok bool, err error) {
+	m, _ := core.AsMap(v)
 	if m == nil {
 		return nil, false, nil
 	}
@@ -1199,7 +1210,7 @@ func specDataMap(v native.Value, word string) (out map[string]any, ok bool, err 
 // what it gives, so a map nested past core.MaxValueDepth, or one that holds
 // itself, is refused with `evaluation_limit`, word naming the caller
 // (NUR535).
-func specAnyMap(m native.ReadMap, word string) (map[string]any, error) {
+func specAnyMap(m core.ReadMap, word string) (map[string]any, error) {
 	var w core.ValueWalk
 	out := specAnyMapOn(&w, m)
 	if w.Over() {
@@ -1210,7 +1221,7 @@ func specAnyMap(m native.ReadMap, word string) (map[string]any, error) {
 
 // specAnyMapOn converts m on the walk w: each member is a level below it. A
 // walk that is over converts no more members.
-func specAnyMapOn(w *core.ValueWalk, m native.ReadMap) map[string]any {
+func specAnyMapOn(w *core.ValueWalk, m core.ReadMap) map[string]any {
 	out := make(map[string]any, m.Len())
 	for _, k := range m.Keys() {
 		if !w.Enter() {
@@ -1226,17 +1237,17 @@ func specAnyMapOn(w *core.ValueWalk, m native.ReadMap) map[string]any {
 // specAnyValue converts v on the walk w: an Integer to an int, a map's
 // members and a list's elements each a level below it, and any other value
 // as the bridge converts it (core.ToNative), as a step of the walk.
-func specAnyValue(w *core.ValueWalk, v native.Value) any {
+func specAnyValue(w *core.ValueWalk, v core.Value) any {
 	switch {
-	case v.Parent().ConformsTo(native.TInteger) && native.IsConcrete(&v):
+	case v.Parent().ConformsTo(core.TInteger) && core.IsConcrete(&v):
 		n, _ := v.AsConcreteInteger()
 		return int(n)
-	case v.Parent().ConformsTo(native.TMap) && native.IsConcrete(&v):
-		if m, _ := native.AsMap(v); m != nil {
+	case v.Parent().ConformsTo(core.TMap) && core.IsConcrete(&v):
+		if m, _ := core.AsMap(v); m != nil {
 			return specAnyMapOn(w, m)
 		}
-	case v.Parent().ConformsTo(native.TList) && native.IsConcrete(&v):
-		if l, err := native.AsList(v); err == nil {
+	case v.Parent().ConformsTo(core.TList) && core.IsConcrete(&v):
+		if l, err := core.AsList(v); err == nil {
 			out := make([]any, l.Len())
 			for i := 0; i < l.Len(); i++ {
 				if !w.Enter() {
@@ -1253,10 +1264,22 @@ func specAnyValue(w *core.ValueWalk, v native.Value) any {
 
 // isCallableValue reports whether v is a function-like value (a Function or an
 // FnDef) usable as an inline grammar action.
-func isCallableValue(v native.Value) bool {
-	if v.Parent() == native.TFunction {
+func isCallableValue(v core.Value) bool {
+	if v.Parent() == core.TFunction {
 		return true
 	}
-	_, ok := v.Data().(*native.FnDefInfo)
+	_, ok := v.Data().(*core.FnDefInfo)
 	return ok
+}
+
+// wrapMiniFnDef builds the module FnDef wrapper for an inner native —
+// pure.Wrap's trivial-delegation shape, spelled for the builder's
+// multi-overload tables (every overload shares one returns tuple and one
+// QuoteArgs map).
+func wrapMiniFnDef(wordName string, overloads [][]core.FnParam, returns []*core.Type, quoteArgs map[int]bool, home *core.Registry) core.Value {
+	sigs := make([]pure.WrapSig, len(overloads))
+	for i, params := range overloads {
+		sigs[i] = pure.WrapSig{Params: params, Returns: returns, Quote: quoteArgs}
+	}
+	return pure.Wrap(wordName, home, sigs...)
 }

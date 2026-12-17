@@ -10,15 +10,17 @@ import (
 
 	core "github.com/boru-lang/boru/core/go"
 	parser "github.com/boru-lang/boru/parser/go"
+	"github.com/boru-lang/boru/pure/format/go/grammar"
 	pure "github.com/boru-lang/boru/pure/go"
 )
 
-// All holds the format family's native modules in name order, each
-// documented and binding the one namespace its import names; the slice is
-// the caller's to keep.
+// All holds this package's native modules in name order, each documented
+// and binding the one namespace its import names; the slice is the
+// caller's to keep.
 func TestAll(t *testing.T) {
 	want := []struct{ name, namespace string }{
 		{"emitlang", "EmitLang"},
+		{"parselang", "ParseLang"},
 	}
 	all := All()
 	if len(all) != len(want) {
@@ -47,7 +49,7 @@ func TestAll(t *testing.T) {
 	if All()[0].Name != "emitlang" {
 		t.Error("a write to the slice All returned reached the next call's")
 	}
-	for i, mk := range []func() pure.NativeModule{EmitLang} {
+	for i, mk := range []func() pure.NativeModule{EmitLang, ParseLang} {
 		m := mk()
 		if m.Name != want[i].name {
 			t.Errorf("function %d makes %s, want %s", i, m.Name, want[i].name)
@@ -60,12 +62,13 @@ func TestAll(t *testing.T) {
 	}
 }
 
-// A module the language holds elsewhere is none of these: lang's resolver,
-// or pure's, answers it; this one refuses it.
+// A module held elsewhere is none of these: boru:parse is package
+// grammar's, and lang's resolver, or pure's, answers the rest; this one
+// refuses each.
 func TestAllHoldsNoOtherModule(t *testing.T) {
 	r := testRegistry(t)
 	resolve := pure.NativeResolver(All()...)
-	for _, name := range []string{"parselang", "minilang", "math-util", "io"} {
+	for _, name := range []string{"parse", "minilang", "math-util", "io", "model"} {
 		if _, err := resolve(name, r); err == nil || !strings.Contains(err.Error(), "unknown native module: boru:"+name) {
 			t.Errorf("%s: %v, want the resolver's refusal", name, err)
 		}
@@ -76,9 +79,11 @@ func TestAllHoldsNoOtherModule(t *testing.T) {
 // for `describe`, and its docs and examples hold nothing stale or broken
 // (docProblems): the ratchet pure's modules keep (pure/go/modules), and
 // lang's TestModuleExportDocs and TestModuleExamples keep for its own.
+// Package grammar's boru:parse is checked here too, since the check is
+// this file's.
 func TestDocsAndExamples(t *testing.T) {
 	r := testRegistry(t)
-	for _, m := range All() {
+	for _, m := range append(All(), grammar.Parse()) {
 		problems, err := docProblems(m, r)
 		if err != nil {
 			t.Errorf("%s: %v", m.Name, err)

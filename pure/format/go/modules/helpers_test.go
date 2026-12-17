@@ -98,6 +98,13 @@ func bindValue(t *testing.T, r *core.Registry, name, src string) {
 // language, as `def name (fn spec)` does there.
 func bindFn(t *testing.T, r *core.Registry, name, spec string) {
 	t.Helper()
+	core.InstallDef(r, name, fnValue(t, r, spec))
+}
+
+// fnValue is the function `fn spec` builds on the whole language: spec is
+// `[[params] [returns] [body]]`.
+func fnValue(t *testing.T, r *core.Registry, spec string) core.Value {
+	t.Helper()
 	toks, err := parser.Parse(spec)
 	if err != nil || len(toks) != 1 {
 		t.Fatalf("parse %q: %v", spec, err)
@@ -110,5 +117,5 @@ func bindFn(t *testing.T, r *core.Registry, name, spec string) {
 	if err != nil {
 		t.Fatalf("fn %s: %v", spec, err)
 	}
-	core.InstallDef(r, name, core.NewFunction(info))
+	return core.NewFunction(info)
 }

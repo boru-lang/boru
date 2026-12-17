@@ -2,12 +2,13 @@ package modules
 
 // A module that hands a value to Go code as Go data, where that data is
 // what the module acts on — a sandbox's policy, a model's args, a reply on
-// the wire, a vault option, a TUI frame, a custom grammar's token, node
-// and result — converts it with the form that refuses a value nested past
-// core.MaxValueDepth, or one that holds itself (`evaluation_limit`). The
-// lenient form gives one marker in the value's place, and a module that
-// used it acted on the marker: Vm.run-with read a policy that held such a
-// value as an empty policy, which allows every word (NUR535).
+// the wire, a vault option, a TUI frame — converts it with the form that
+// refuses a value nested past core.MaxValueDepth, or one that holds itself
+// (`evaluation_limit`). The lenient form gives one marker in the value's
+// place, and a module that used it acted on the marker: Vm.run-with read a
+// policy that held such a value as an empty policy, which allows every
+// word (NUR535). (A custom grammar's token, node and result are tested
+// where boru:parse lives, pure/format/go/grammar.)
 
 import (
 	"strings"
@@ -16,7 +17,6 @@ import (
 	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/lang/go/native"
 	"github.com/boru-lang/boru/lang/go/tuikit"
-	tabnas "github.com/tabnas/parser/go"
 )
 
 // depthSelfMap is a flex map that holds itself under "self".
@@ -137,38 +137,5 @@ func TestTuiPaintsRefuseATreePastTheBound(t *testing.T) {
 	}
 	if err := tuiWirePaint(r, nil)(depthSelfMap(), 20, 4); !core.IsValueTooDeep(err) {
 		t.Errorf("the wire's paint of a tree that holds itself: %v, want the refusal", err)
-	}
-}
-
-// A custom grammar's token value that holds itself is refused, and the
-// refusal goes up as it is, not as a syntax error. A node handed to an
-// action, and the parse's result, are refused one level past the bound.
-func TestCustomGrammarRefusesDataPastTheBound(t *testing.T) {
-	r := pcovReg(t)
-	err := pcovErr(t, r, pcovImports+`
-def p (flex {}) p set 'self' p drop
-def g Parse.grammar
-Parse.matcher g zed 1000000 ([rest:String] => [if (rest eq 'zz') [{src:'zz' val:p}] [None]])
-Parse.rule g val {open:[{s:'#TX' a:([nd:Any] => ['TX-HIT'])}]}
-def zt (Parse.parser g)
-end
-parse zt 'zz'`)
-	if !isRefusal(err) || strings.Contains(err.Error(), "parse_syntax_error") {
-		t.Fatalf("a token value that holds itself: %v, want the refusal, not a syntax error", err)
-	}
-
-	_, g := w8ParseGrammar()
-	g.r = r
-	act := g.wrapAction(mcovFilterFn())
-	act(&tabnas.Rule{Node: depthAnyNest(core.MaxValueDepth + 1)}, nil)
-	if !core.IsValueTooDeep(g.firstErr) {
-		t.Fatalf("a node a level past the bound: %v, want the refusal", g.firstErr)
-	}
-
-	if out, err := parseResult(depthAnyNest(core.MaxValueDepth)); err != nil || len(out) != 1 {
-		t.Fatalf("a result at the bound: %v, %v", out, err)
-	}
-	if _, err := parseResult(depthAnyNest(core.MaxValueDepth + 1)); !core.IsValueTooDeep(err) {
-		t.Fatalf("a result a level past the bound: %v, want the refusal", err)
 	}
 }
