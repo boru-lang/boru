@@ -265,6 +265,7 @@ list only by becoming **Resolved** (the record is then deleted) or
 | [NUR556](#nur556) | Two yaml parses at once race on the one parser instance `tabnas/yaml` shares, where every other format kind parses concurrently: its plugin keeps a parse's working state where every parse on the instance reads it, so `parse yaml` on two `lang` instances on two goroutines read and write each other's anchors, pending tokens and source position (349 race reports against the bare v0.5.34; 4 wrong values in 400 parses against v0.5.2) | the tabnas upgrade: each format kind parsed on eight goroutines at once under the race detector (2026-12-09), against the CLI and the bare dependency |
 | [NUR557](#nur557) | An XML literal's text and attribute values, and a mini literal's source, have no spelling for a control character: the literal and the lexer take the raw byte, where a quoted string refuses it, and `canon` and the value print write it back raw — `canon (parse xml "<a>t&#x1b;u</a>")` puts the escape byte on the terminal; and the XML literal keeps a numeric reference as text (`<a>t&#65;u</a>` holds `t&#65;u`) where `parse xml` reads it (`tAu`) | the escape item, against core/go, parser/go and the shipped words (2026-12-10) |
 | [NUR559](#nur559) | A micron, an Error value and a union have no `canon` spelling that reads back, where ADR-015 has every value read back: a micron canons as its text (`/a/b`, `a@b.co`, `1.2.3.4`), which reads back as an undefined word, a number or a comment; an Error value as `error(boom)`, which drops its code; a union as `green tor red`, whose alternatives read back as words; and no gate reads back a computed value's canon | the escape item: giving every atom a spelling that reads back (2026-12-10), against the CLI |
+| [NUR560](#nur560) | An aontu include, `@"path"`, is read by aontu itself, past the run's file operations. Refused since 2026-12-17 unless file access is unrestricted (ruling 17), but a module body `boru check` runs reads it from the disk, not through the overlay that holds the body's writes — a body that writes a file and includes it loads in the run and not in the check — and the refusal reaches past an include: any `@`, one inside an aontu string too, and any policy, `trusted` too | the `pure-format` inventory: what a format reads on its own, against the CLI; recorded with its fix (2026-12-17) |
 
 Pending records normally use a compact form (rule / divergence /
 evidence / documentation status, plus a proposed verdict where one is
@@ -8586,3 +8587,64 @@ error [])` is `deq` to `(do [raise 'boom'] error [])`.
 - a gate reads back the canon of each value the lang corpus computes and
   holds it `deq` to the value, with a shrink-only ledger for what does
   not yet.
+
+---
+
+## NUR560 — an aontu include reads the disk itself, past the run's file operations {#nur560}
+
+**Status:** Pending · **Recorded:** 2026-12-17 · measured on the CLI (lang/go) · the read past a restriction is refused (ruling 17); what remains is a check false positive and a refusal wider than an include
+
+**Rule:** every file a program reads goes through the run's file
+operations — the host's file capability, the policy wrapped round it, a
+mount (`IO.mount`), and an in-memory file system the program puts over
+them (`__sys.fs` `mem` or `overlay`) — so what restricts the run's reads
+restricts every read (REFERENCE.md, Capabilities;
+design/MODULE-SECURITY.0.md §3.2). During `boru check`, a module body's
+reads go through an overlay over the host's file operations that holds
+the body's writes (`TestCheckModelledWriteIsReadableInSameBody`).
+
+**Divergence:** aontu (`rjrodger/aontu/go` v0.1.6) reads an include,
+`@"path"`, itself, with `os.ReadFile`, and offers no hook through which
+the run's file operations could answer. Until 2026-12-17 the read
+escaped every restriction: under `--deny fileops.read`, a mount, an
+in-memory file system or no file capability, `parse aontu 'x:
+@"/etc/passwd"'` answered the file, as a `boru:model` source did, and
+`boru check` read the file to fold a literal `parse aontu`. Since then a
+source with an `@` in it is refused unless the run's file access is
+unrestricted (`native.AontuIncludeRefusal`), and the check pass folds
+none. What remains:
+
+- **The check's overlay.** A module body that `boru check` runs reads an
+  include from the disk, not through the overlay, so a body that writes
+  a file and includes it loads in the run and not in the check:
+
+  ```
+  # /tmp/d/m.boru
+  import "boru:io" end
+  import "boru:parselang" end
+  IO.write (make Pathon '/tmp/d/inc.aontu') 'b: 2' drop
+  def back ((parse aontu 'x: @"/tmp/d/inc.aontu"') get 'x')
+  export "M" {v: back}
+
+  # the program: import '/tmp/d/m.boru' end M.v
+  boru run    → {b:2}
+  boru check  → undefined_word: M    (the include found no file, so the module did not load)
+  ```
+
+  Refusing the include there would reach further: a body whose include
+  names a file already on the disk loads in the run, and would not load
+  in the check.
+
+- **The refusal's reach.** The test for an include is the byte `@`, so
+  an `@` inside an aontu string or a comment is refused where file
+  access is restricted — under an in-memory file system,
+  `parse aontu 'e: "a@b.c"'` is `permission_denied`, though it reads no
+  file — and any policy restricts, `trusted` too, which allows every
+  read. An `@` inside a string can be written `\u0040`.
+
+**Proposed verdict:** resolve by fix, upstream (ADR-014): aontu takes
+the resolver for an include from its caller — multisource has the seam
+(`MultiSourceOptions.Resolver`), and aontu's own file resolver is
+unexported — and boru passes one that reads through the run's file
+operations, the check's overlay among them. The refusal then goes; until
+then it is the floor ruling 17 set.

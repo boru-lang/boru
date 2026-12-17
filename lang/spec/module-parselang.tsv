@@ -102,6 +102,18 @@ import "boru:parselang"  parse aontu 'b:$.nope'	ERROR:parse_syntax_error	an unre
 import "boru:parselang"  parse aontu 'a:number'	ERROR:parse_syntax_error	a kind with no concrete value cannot be generated
 import "boru:parselang"  parse aontu 'a:{x:1 y:.z}'	ERROR:parse_syntax_error	a relative reference to a missing sibling is a loud error
 #
+# §9  aontu includes — aontu reads an @"path" include itself, from the disk,
+#     past the run's file operations and its policy (NUR560), so `parse aontu`
+#     refuses a source with an @ anywhere in it unless the run's file access is
+#     unrestricted (ruling 17). Here the program restricts its own file access
+#     with an in-memory file system; the refusal comes before any read, so the
+#     included file need not exist. lang/go/test/parselang_aontu_include_test.go
+#     pins the read of an unrestricted run and the host's restrictions.
+import "boru:parselang"  context.__sys.fs set mem true end  parse aontu 'a: 1 x: @"secret.aontu"'	ERROR:permission_denied	under an in-memory file system an include is refused, not read from the disk
+import "boru:parselang"  context.__sys.fs set mem true end  parse aontu 'e: "a@b.c"'	ERROR:permission_denied	any @ counts as an include's mark, one inside an aontu string too
+import "boru:parselang"  context.__sys.fs set mem true end  (parse aontu 'e: "a\\u0040b.c"') get 'e'	'a@b.c'	written \u0040 (the boru literal doubles the backslash), an @ inside an aontu string passes
+import "boru:parselang"  context.__sys.fs set mem true end  (parse aontu 'a: 1') get 'a'	1	a source with no @ parses whatever the file access
+#
 # §10  a ParseLang VALUE as the parser — `parse <fn> <opts?> <source>`. The
 #      first operand may BE the parser: a Function (or a word bound to one)
 #      whose every signature starts with the standard [source opts] prefix —

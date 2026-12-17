@@ -1079,6 +1079,32 @@ median of 8 paired rounds is 0.08 ms faster than main's tier 3, within
 the rounds' spread (−0.15 to +0.26 ms). `boru:parse` and
 `boru:parselang` are part 2b.
 
+Done for `pure-format`, aontu's include (ruling 17). aontu reads an
+include, `@"path"`, itself, with `os.ReadFile`, past the run's file
+operations, and offers no hook through which they could answer: an
+include read the disk under a policy that denied reads, a mount, an
+in-memory file system or no file capability, and `boru check` read one
+to fold a literal `parse aontu` (NUR560). `parse aontu` and `boru:model`
+now refuse a source with an `@` in it unless the run's file access is
+unrestricted — the operating system's file operations, with no policy,
+no mount and no `__sys.fs` `mem` or `overlay`
+(`native.AontuIncludeRefusal`) — with `permission_denied`, or
+`capability_not_installed` when no file capability is installed. Any
+`@` counts, since a test that read the grammar could read it wrong; one
+inside an aontu string can be written `\u0040`. The check pass refuses
+every include, so its fold falls back to the dynamic type and reads no
+file. `boru:model` decides when the model is made, as it takes its file
+operations, because a watched model rebuilds on a goroutine that must
+not read the registry; it reports the refusal among the build's errors,
+and reads a relative include against the model's base without changing
+the process's working directory, where voxgig's resolver changed it for
+every goroutine. What remains is NUR560's: a module body that `boru
+check` runs reads an include from the disk, not through the overlay
+that holds the body's writes, and the refusal reaches past an include,
+to any `@` and to any policy, `trusted` too. Both go when aontu takes
+the resolver for an include from its caller, and the include reads
+through the run's file operations.
+
 Done for `pure-query`, part 2. The query languages are a module,
 `pure/query/go`, whose package `modules` holds `boru:minilang`
 (`modules.MiniLang`; `All` lists the family's modules), moved from
@@ -1778,7 +1804,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 |---|---|---|
 | `basic-sets` | `basic` as sets; content types in their own package (done: four sets of words, and the content types the package `basic/go/content` with a set of their own; `test/go/tiergate` holds tiers 0 and 1 static) | a tier-1 binary is static with cgo on |
 | `pure` | `pure/go`, cut by slices behind `native` aliases; the five list words on values. The first slice carries the purity gate, the ADR-013 amendment and the purity ADR (ruling 12). In slices: the Boolean and comparison sets, with the gate, the tier-2 program, ADR-017 and the amendment (done); the arithmetic words, their scalar defaults and the Bytes type (done); the Bytes words and the binary frames (done); `raise` with the Error fields, `sort`, `unify` and the function-value words (done); `make` and the structural `unpack`, with the helpers they needed moved into the kernel (done); the type words, `behave` and the Ideals' constructors (done); `inspect` and `canon`, with the return-type inference `describe` shares (done); the flex and XML words, with the write rules of a typed or weak container that the storage words share (done); the storage and accessor words, with what they read over a module namespace (done); the array and map words, with the loop drivers and the array module's table (done); the list, quote and walk words, with four of the five words that reached `voxgig/struct` rewritten on values (done); the macro words, the first set a host opts in to, with the state they keep between calls moved into the kernel (done); the documentation library `help`, with the example results `describe` computes held per registry (done); the module mechanism, with what reaches outside the run — the registry a module body runs on, the loader of the modules a file holds — the host's to give (done); the native-module kit, with seven of the utility modules, each linked only when a host offers it (done); `boru:string-util` and `boru:fmt`, with the source formatter and the last of the five words on values, `pad`, the Unicode normaliser the host's to give (done) | §3.8 |
-| `pure-format`, `pure-query` | The two effect-free families as modules; `aontu`'s include refused unless the run's file access is unrestricted (ruling 17) | each passes the gate; `lang.New()` unchanged |
+| `pure-format`, `pure-query` | The two effect-free families as modules; `aontu`'s include refused unless the run's file access is unrestricted (ruling 17; done, with what remains in NUR560) | each passes the gate; `lang.New()` unchanged |
 | `struct-removal` | `boru:struct-util` removed from boru (ruling 16; done) | no word, error code or test of the module is left; the graph's ids are unchanged |
 | `flat-install` | A module's words installed only through `import` (ruling 18; done: the flat install was never built, and the plan no longer describes it) | no host can install a module's table flat into the registry |
 | `praxis` | `praxis/go`, cut by slices; the capability implementations and `policy` move with it | `lang.New()` unchanged by the signature comparison and the corpus |

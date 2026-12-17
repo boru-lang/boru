@@ -8,7 +8,10 @@ func init() {
 			"and `actions` (a Map of name → Function, or name → {run:Function, step:'pre'|'post'|'all'}). " +
 			"Returns a Model value. Wraps github.com/voxgig/model (Go); the model is resolved via " +
 			"aontu unification. All file I/O goes through the boru:io FileOps capability, so an " +
-			"in-memory FileOps (tests) runs the whole model with no disk access.",
+			"in-memory FileOps (tests) runs the whole model with no disk access — but for an " +
+			"aontu include (`@\"path\"`), which aontu reads from the disk itself: a source with one " +
+			"fails to build (errs) unless the run's file access is unrestricted. A relative include " +
+			"is read against the model's base.",
 		"run": "Build the model once: `Model.run <Model>` resolves the .jsonic source into one " +
 			"unified model (via aontu), runs the registered actions, and returns a result Map " +
 			"{ok:Boolean, errs:[String], runlog:[String], model:Map}. Each action Function receives " +

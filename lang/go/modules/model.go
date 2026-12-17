@@ -1,6 +1,7 @@
 package modules
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -210,16 +211,17 @@ func modelNewHandlerFor(tModel *native.Type) native.Handler {
 		}
 
 		build := model.NewBuild(model.BuildSpec{
-			Name:    "model",
-			Path:    path,
-			Base:    base,
-			Args:    ps.args,
-			Dryrun:  ps.dryrun,
-			Actions: ps.actions,
-			Order:   ps.order,
-			Idle:    model.DefaultIdle,
-			Watch:   ps.watch,
-			FS:      fs,
+			Name:     "model",
+			Path:     path,
+			Base:     base,
+			Args:     ps.args,
+			Dryrun:   ps.dryrun,
+			Actions:  ps.actions,
+			Order:    ps.order,
+			Idle:     model.DefaultIdle,
+			Watch:    ps.watch,
+			FS:       fs,
+			Resolver: newModelResolver(base, native.AontuIncludesRefused(r, "new")),
 			Res: []model.ProducerDef{
 				{Path: "/", Build: model.ModelProducer},
 				{Path: "/", Build: model.LocalProducer},
@@ -230,6 +232,57 @@ func modelNewHandlerFor(tModel *native.Type) native.Handler {
 
 		return []native.Value{core.NewExtension(tModel, h)}, nil
 	}
+}
+
+// modelResolver unifies a model's source with aontu, as voxgig/model's own
+// resolver (AontuResolver) does, with two differences.
+//
+// It reads a relative include against the model's base directory by
+// telling aontu the base (native.AontuGenerate), where voxgig's resolver
+// changes the whole process's working directory for the duration — every
+// goroutine of a host's, its other runs included, then resolves a relative
+// path against the model's directory. A base that is not a directory on the
+// disk leaves voxgig's on the process's own directory; here it is the base
+// still, so an include is looked for where the model's own files are.
+//
+// And it refuses a source that may include a file (@"path") where the run's
+// file access is restricted (NUR560): aontu reads an include itself, past
+// the file operations every other read of the model goes through. Whether
+// it may is decided when the model is made, as the file operations are,
+// because a watched model rebuilds on a goroutine of its own, which must
+// not read the registry: refused is that decision, nil when includes are
+// read. The refusal is one of the build's errors (`errs`), as voxgig's
+// resolver reports any failure to unify, in a line that starts with its
+// code.
+type modelResolver struct {
+	base    string
+	refused error
+}
+
+func newModelResolver(base string, refused error) modelResolver {
+	if refused != nil {
+		refused = errors.New(native.FirstCleanLine(refused.Error()))
+	}
+	return modelResolver{base: base, refused: refused}
+}
+
+// Resolve implements model.Resolver.
+func (m modelResolver) Resolve(src string) (map[string]any, []error) {
+	if m.refused != nil && native.AontuIncludes(src) {
+		return nil, []error{m.refused}
+	}
+	out, err := native.AontuGenerate(m.base, src)
+	if err != nil {
+		return nil, []error{err}
+	}
+	if out == nil {
+		return map[string]any{}, nil
+	}
+	resolved, ok := out.(map[string]any)
+	if !ok {
+		return nil, []error{fmt.Errorf("model did not resolve to an object (got %T)", out)}
+	}
+	return resolved, nil
 }
 
 // parseSpec decodes the spec Map, wiring boru-function actions through

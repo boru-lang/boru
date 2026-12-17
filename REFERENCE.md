@@ -3155,8 +3155,8 @@ reads `e.code`, `e.message`, and any payload keys (`e.got`), and
 | `touch_error` | `IO.touch` failed. |
 | `exit` | **Not a failure.** The reserved control error `IO.exit` raises, carrying `{code}`. A driver that recognises it exits with that status printing nothing; a sub-engine converts it so a sandbox cannot exit its host. Hosts read it with `lang.ExitCode(err)`. |
 | `exit_error` | `IO.exit` was given a non-Integer code, or one outside `0..125` (126/127 and 128+n are the shell's own). |
-| `permission_denied` | The policy refused the operation by RULE — widen the rule. Carried by every gated capability: fileops, network, process, vault, terminal. |
-| `capability_not_installed` | The operation ran with its capability uninstalled (`install: false`) — install it; no rule change will help. Carried by every gated capability. |
+| `permission_denied` | The policy refused the operation by RULE — widen the rule. Carried by every gated capability: fileops, network, process, vault, terminal. Also an aontu include (`@"path"`) where the run's file access is restricted, which no rule widens (see Capabilities). |
+| `capability_not_installed` | The operation ran with its capability uninstalled (`install: false`) — install it; no rule change will help. Carried by every gated capability, and by an aontu include with no file capability. |
 
 `unify` is deliberately absent: it does **not** raise when two values
 cannot unify, it returns the value `~unify-fail false`, so test its
@@ -3229,6 +3229,17 @@ error [ dot code case [
   capability_not_installed/q "network capability is off"
 ] ]
 ```
+
+**An aontu include is refused unless file access is unrestricted.**
+aontu (`parse aontu`, and the source `boru:model` unifies) reads an
+include, `@"path"`, itself, from the disk, past the run's file
+operations, so no policy rule, mount or in-memory file system would see
+the read. A source with one is therefore refused unless the run's file
+access is unrestricted: the default file operations, with no policy, no
+mount and no `__sys.fs` `mem` or `overlay` — `permission_denied`, or
+`capability_not_installed` with no file capability. Any `@` counts, one
+inside an aontu string or comment too; inside a string, write it as
+`\u0040`. `boru check` folds no `parse aontu` source with one.
 
 
 ## CLI reference
