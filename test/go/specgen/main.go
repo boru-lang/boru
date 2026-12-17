@@ -71,10 +71,10 @@ import (
 
 	core "github.com/boru-lang/boru/core/go"
 	lang "github.com/boru-lang/boru/lang/go"
-	"github.com/boru-lang/boru/lang/go/capabilities"
 	"github.com/boru-lang/boru/lang/go/modules"
 	"github.com/boru-lang/boru/lang/go/native"
 	parser "github.com/boru-lang/boru/parser/go"
+	"github.com/boru-lang/boru/praxis/go/capabilities"
 	"github.com/boru-lang/boru/test/specfix"
 )
 

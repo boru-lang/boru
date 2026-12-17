@@ -2,7 +2,7 @@ package native
 
 import (
 	core "github.com/boru-lang/boru/core/go"
-	"github.com/boru-lang/boru/lang/go/capabilities"
+	"github.com/boru-lang/boru/praxis/go/capabilities"
 )
 
 // fileTypeNames is the closed set of FileType atom names — the kind field of

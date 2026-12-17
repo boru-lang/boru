@@ -9,7 +9,7 @@ surface.
 
 ## The precedent: virtual FileOps
 
-`lang/go/capabilities` defines a narrow `FileOps` interface with an
+`praxis/go/capabilities` defines a narrow `FileOps` interface with an
 OS-backed implementation and an in-memory one (`NewMem`). Word handlers
 resolve it through the capability registry, so every filesystem touch
 in the language layer is swappable in tests without patching globals.

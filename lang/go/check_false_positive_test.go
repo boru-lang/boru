@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/boru-lang/boru/lang/go/capabilities"
+	"github.com/boru-lang/boru/praxis/go/capabilities"
 )
 
 // design/legacy/CHECK-FALSE-POSITIVES.0.ignore — corpus of programs that RUN CORRECTLY yet

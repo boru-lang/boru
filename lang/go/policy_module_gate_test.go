@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/boru-lang/boru/lang/go/policy"
+	"github.com/boru-lang/boru/praxis/go/policy"
 )
 
 // Per-export module gating (NUR045). A profile's per-module subscope

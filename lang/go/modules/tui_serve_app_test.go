@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/boru-lang/boru/lang/go/capabilities"
 	"github.com/boru-lang/boru/lang/go/native"
+	"github.com/boru-lang/boru/praxis/go/capabilities"
 )
 
 // The graduated acceptance app (design/examples/apps/todo-tui.boru)

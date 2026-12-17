@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/boru-lang/boru/lang/go/capabilities"
 	"github.com/boru-lang/boru/lang/go/modules"
 	"github.com/boru-lang/boru/lang/go/native"
 	parser "github.com/boru-lang/boru/parser/go"
+	"github.com/boru-lang/boru/praxis/go/capabilities"
 )
 
 // testdataDir returns the absolute path to the testdata directory.

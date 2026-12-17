@@ -13,6 +13,10 @@
 #   build-cli            build cmd/go/bin/boru
 #   kg-verify            the committed knowledge graph matches the tree
 #   vet | lint-assertions | lint
+#   lint-hosts           the host-specific filesystem and terminal code
+#                        (lang/go/native, praxis/go/capabilities) linted
+#                        for darwin and windows, which no ubuntu job
+#                        compiles otherwise
 #   vet-copies           the no-copy ratchet: every module's copies of a
 #                        core.Value against tools/vetcopies/ceilings.tsv
 #   purity-gate          the purity gate (make purity-gate): every module
@@ -80,15 +84,35 @@ case "$step" in
   vet)              run make vet ;;
   lint-assertions)  run make -C lang/go lint-assertions ;;
   lint)             run make lint ;;
+  lint-hosts)
+    # Each package is <module dir>:<package>, linted from its own module.
+    # The four runs go side by side, as the module lint does; each one's
+    # output prints once all are done.
+    logdir=$(mktemp -d); pids=""; logs=""
+    for target_os in darwin windows; do
+      for pkg in lang/go:./native praxis/go:./capabilities; do
+        mod=${pkg%%:*} pkgpath=${pkg#*:}
+        log="$logdir/$target_os-${mod%%/*}.log"; logs="$logs $log"
+        ( echo "==> [ci] GOOS=$target_os golangci-lint run $pkgpath ($mod)"
+          cd "$mod" && GOOS=$target_os golangci-lint run --allow-parallel-runners "$pkgpath"
+        ) > "$log" 2>&1 &
+        pids="$pids $!"
+      done
+    done
+    rc=0
+    for p in $pids; do wait "$p" || rc=1; done
+    for log in $logs; do cat "$log"; done
+    rm -rf "$logdir"
+    exit $rc ;;
   vet-copies)       run make vet-copies ;;
   purity-gate)      run make purity-gate ;;
   test-module)      run make test-module M="${1:?module dir}" ONLY="${2:-}" ;;
   test-modules-core)
-    for m in core/go check/go parser/go basic/go pure/go pure/format/go pure/query/go calc/go wpg test/specfix test/solardemo; do
+    for m in core/go check/go parser/go basic/go pure/go pure/format/go pure/query/go praxis/go calc/go wpg test/specfix test/solardemo; do
       run make test-module M="$m"
     done ;;
   test-modules)     run make test-modules ;;
-  test-modcache-core) run scripts/test-modcache.sh -m "core/go parser/go check/go basic/go pure/go pure/format/go pure/query/go" ;;
+  test-modcache-core) run scripts/test-modcache.sh -m "core/go parser/go check/go basic/go pure/go pure/format/go pure/query/go praxis/go" ;;
   test-modcache)    run scripts/test-modcache.sh ;;
   test-langspec)    run make test-langspec SHARD="${1:?shard number}" ;;
   test-langspec-all)
@@ -157,7 +181,7 @@ case "$step" in
     done
     exit $rc ;;
   all)
-    for s in build-cli kg-verify vet vet-copies purity-gate lint-assertions lint test-modules test-modcache-core test-langspec-all parser-parity cover-gate-core race-gates test-32bit wasm vuln spec; do
+    for s in build-cli kg-verify vet vet-copies purity-gate lint-assertions lint lint-hosts test-modules test-modcache-core test-langspec-all parser-parity cover-gate-core race-gates test-32bit wasm vuln spec; do
       "$0" "$s"
     done
     echo "==> [ci] every CI step ran" ;;

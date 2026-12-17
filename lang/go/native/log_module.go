@@ -7,7 +7,7 @@ import (
 	"time"
 
 	core "github.com/boru-lang/boru/core/go"
-	"github.com/boru-lang/boru/lang/go/policy"
+	"github.com/boru-lang/boru/praxis/go/policy"
 )
 
 // log_module.go implements the Go-side machinery for the `boru:log`

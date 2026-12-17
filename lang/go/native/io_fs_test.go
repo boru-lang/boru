@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/boru-lang/boru/lang/go/capabilities"
+	"github.com/boru-lang/boru/praxis/go/capabilities"
 )
 
 // ioFSReg builds a registry with the io words under bare names and an

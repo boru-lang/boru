@@ -239,7 +239,7 @@ This section is deliberately precise about built vs. inert, because the design
 in §4–§8 leans on it and because [PERMISSIONS.10](PERMISSIONS.10.md) has drifted
 from the code in three material ways.
 
-### 3.1 The policy model (`lang/go/policy`, implemented)
+### 3.1 The policy model (`praxis/go/policy`, implemented)
 
 - **`Policy` interface** (`policy.go`) — seven methods (the design doc lists
   four): `Check(scope,op,args)`, `CheckGlobal(name)`, `CheckWord(name)`,

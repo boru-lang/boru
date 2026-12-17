@@ -3,7 +3,7 @@
 # release.sh — publish the boru modules so `go install …@latest` works.
 #
 # Releases core/go, parser/go, check/go, basic/go, pure/go, pure/format/go,
-# pure/query/go, lang/go and cmd/go in
+# pure/query/go, praxis/go, lang/go and cmd/go in
 # DEPENDENCY ORDER (the kernel pieces first — design/legacy/ENG-FOUR-PIECE.0.ignore;
 # the compiler lane's modules left with design/COMPILER-LANE-REMOVAL.0.md).
 # For each module it:
@@ -82,10 +82,12 @@ COREV=$(next_patch core/go); PARSERV=$(next_patch parser/go)
 CHECKV=$(next_patch check/go)
 BASICV=$(next_patch basic/go); PUREV=$(next_patch pure/go)
 FORMATV=$(next_patch pure/format/go); QUERYV=$(next_patch pure/query/go)
+PRAXISV=$(next_patch praxis/go)
 LANGV=$(next_patch lang/go); CMDV=$(next_patch cmd/go)
 echo "==> Releasing  core/go v$COREV  ·  parser/go v$PARSERV  ·  check/go v$CHECKV"
 echo "==>            basic/go v$BASICV  ·  pure/go v$PUREV  ·  pure/format/go v$FORMATV"
-echo "==>            pure/query/go v$QUERYV  ·  lang/go v$LANGV  ·  cmd/go v$CMDV"
+echo "==>            pure/query/go v$QUERYV  ·  praxis/go v$PRAXISV"
+echo "==>            lang/go v$LANGV  ·  cmd/go v$CMDV"
 
 # sibling_version maps a module path to the version just computed for it.
 # Every pin below goes through this, so adding a module means adding ONE
@@ -99,6 +101,7 @@ sibling_version() {
     pure/go)     echo "$PUREV" ;;
     pure/format/go) echo "$FORMATV" ;;
     pure/query/go) echo "$QUERYV" ;;
+    praxis/go)   echo "$PRAXISV" ;;
     lang/go)     echo "$LANGV" ;;
     cmd/go)      echo "$CMDV" ;;
     *) echo "ERROR: no release version for sibling $1" >&2; return 1 ;;
@@ -167,13 +170,14 @@ fi
 # NOTE: `go mod tidy` runs with GOWORK=off, where a DEPENDENCY module's own
 # replace directives are ignored — so every sibling a module requires must
 # already be pinned to a published version, which is why the kernel pieces
-# release before basic, pure, pure/format, pure/query and lang.
+# release before basic, pure, pure/format, pure/query, praxis and lang.
 check_pin()    { pin_siblings check/go; }
 parser_pin()   { pin_siblings parser/go; }
 basic_pin()    { pin_siblings basic/go; }
 pure_pin()     { pin_siblings pure/go; }
 format_pin()   { pin_siblings pure/format/go; }
 query_pin()    { pin_siblings pure/query/go; }
+praxis_pin()   { pin_siblings praxis/go; }
 lang_pin()     { pin_siblings lang/go; }
 cmd_pin()      { ( pin_siblings cmd/go
   # Version lives in cmd/go/main.go (boru/main.go is a thin entrypoint).
@@ -243,13 +247,22 @@ run "git commit -m 'pure/query/go: v$QUERYV (core/go v$COREV, check/go v$CHECKV,
 run "git tag pure/query/go/v$QUERYV"
 run "git push origin pure/query/go/v$QUERYV"
 
-# ---- lang/go (requires basic/go, pure/go, pure/format/go, pure/query/go
-# and the kernel pieces) ----
+# ---- praxis/go (requires core/go and parser/go) ----
+echo "==> praxis/go v$PRAXISV"
+edit_module "cd praxis/go: drop core+parser replaces, pin core@v$COREV parser@v$PARSERV, go mod tidy" praxis_pin
+[ "$DRY_RUN" = 1 ] || assert_publishable praxis/go
+run "git add praxis/go/go.mod praxis/go/go.sum"
+run "git commit -m 'praxis/go: v$PRAXISV (core/go v$COREV, parser/go v$PARSERV)'"
+run "git tag praxis/go/v$PRAXISV"
+run "git push origin praxis/go/v$PRAXISV"
+
+# ---- lang/go (requires basic/go, pure/go, pure/format/go, pure/query/go,
+# praxis/go and the kernel pieces) ----
 echo "==> lang/go v$LANGV"
-edit_module "cd lang/go: drop sibling replaces, pin core/check/parser/basic/pure/pure-format/pure-query, go mod tidy" lang_pin
+edit_module "cd lang/go: drop sibling replaces, pin core/check/parser/basic/pure/pure-format/pure-query/praxis, go mod tidy" lang_pin
 [ "$DRY_RUN" = 1 ] || assert_publishable lang/go
 run "git add lang/go/go.mod lang/go/go.sum"
-run "git commit -m 'lang/go: v$LANGV (core/go v$COREV, check/go v$CHECKV, parser/go v$PARSERV, basic/go v$BASICV, pure/go v$PUREV, pure/format/go v$FORMATV, pure/query/go v$QUERYV)'"
+run "git commit -m 'lang/go: v$LANGV (core/go v$COREV, check/go v$CHECKV, parser/go v$PARSERV, basic/go v$BASICV, pure/go v$PUREV, pure/format/go v$FORMATV, pure/query/go v$QUERYV, praxis/go v$PRAXISV)'"
 run "git tag lang/go/v$LANGV"
 run "git push origin lang/go/v$LANGV"
 

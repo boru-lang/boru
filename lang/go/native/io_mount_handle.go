@@ -5,7 +5,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/boru-lang/boru/lang/go/capabilities"
+	"github.com/boru-lang/boru/praxis/go/capabilities"
 )
 
 // io_mount_handle.go — Open over a mount is EMULATED, not native: a mount

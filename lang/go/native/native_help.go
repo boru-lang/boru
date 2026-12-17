@@ -5,7 +5,7 @@ import (
 	"maps"
 	"strings"
 
-	"github.com/boru-lang/boru/lang/go/capabilities"
+	"github.com/boru-lang/boru/praxis/go/capabilities"
 	"github.com/boru-lang/boru/pure/go/help"
 )
 

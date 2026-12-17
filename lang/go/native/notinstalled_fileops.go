@@ -6,7 +6,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/boru-lang/boru/lang/go/capabilities"
+	"github.com/boru-lang/boru/praxis/go/capabilities"
 )
 
 // notInstalledFileOps is the sentinel FileOps returned by the

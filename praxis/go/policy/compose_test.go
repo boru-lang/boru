@@ -193,3 +193,23 @@ func TestModuleCallCouldDenySkipsNilSubscope(t *testing.T) {
 		t.Error("a nil subscope contributes no denial")
 	}
 }
+
+// An uninstalled modules scope denies every call, so the precompute must
+// say a call could be denied before it looks at any subscope.
+func TestModuleCallCouldDenyUninstalledScope(t *testing.T) {
+	off := false
+	if !moduleCallCouldDeny(&Scope{Install: &off}) {
+		t.Error("an uninstalled modules scope can deny a call")
+	}
+	if moduleCallCouldDeny(nil) {
+		t.Error("no modules scope denies nothing")
+	}
+}
+
+// A words block with no default allows what no rule matches, and reports
+// that no rule matched.
+func TestEvalWordsEmptyDefaultAllows(t *testing.T) {
+	if got, idx := evalWords(WordsBlock{}, "anything", nil); got != EffectAllow || idx != -1 {
+		t.Errorf("evalWords on an empty block = (%v, %d), want (allow, -1)", got, idx)
+	}
+}

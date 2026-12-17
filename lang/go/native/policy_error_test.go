@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/boru-lang/boru/lang/go/policy"
+	"github.com/boru-lang/boru/praxis/go/policy"
 )
 
 // TestPolicyRefusalClassification pins the adapter's three answers,

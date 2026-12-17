@@ -18,7 +18,7 @@ import (
 	"strings"
 
 	"github.com/boru-lang/boru/cmd/go/internal/command"
-	pol "github.com/boru-lang/boru/lang/go/policy"
+	pol "github.com/boru-lang/boru/praxis/go/policy"
 )
 
 type cmd struct{}

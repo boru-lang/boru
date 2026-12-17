@@ -34,7 +34,7 @@ import (
 	"github.com/boru-lang/boru/cmd/go/internal/pathutil"
 	"github.com/boru-lang/boru/cmd/go/internal/permsflags"
 	lang "github.com/boru-lang/boru/lang/go"
-	"github.com/boru-lang/boru/lang/go/policy"
+	"github.com/boru-lang/boru/praxis/go/policy"
 )
 
 type cmd struct{}

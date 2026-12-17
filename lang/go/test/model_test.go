@@ -9,7 +9,7 @@ import (
 	"time"
 
 	lang "github.com/boru-lang/boru/lang/go"
-	"github.com/boru-lang/boru/lang/go/capabilities"
+	"github.com/boru-lang/boru/praxis/go/capabilities"
 )
 
 // The boru:model module is a thin boru surface over the upstream Go

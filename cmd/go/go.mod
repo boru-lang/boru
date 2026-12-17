@@ -6,6 +6,7 @@ require (
 	github.com/boru-lang/boru/core/go v0.0.0
 	github.com/boru-lang/boru/lang/go v0.0.0
 	github.com/boru-lang/boru/parser/go v0.0.0
+	github.com/boru-lang/boru/praxis/go v0.0.0
 	github.com/boru-lang/boru/pure/go v0.0.0
 	github.com/charmbracelet/bubbles v0.21.0
 	github.com/charmbracelet/bubbletea v1.3.10
@@ -102,3 +103,5 @@ replace github.com/boru-lang/boru/pure/go => ../../pure/go
 replace github.com/boru-lang/boru/pure/format/go => ../../pure/format/go
 
 replace github.com/boru-lang/boru/pure/query/go => ../../pure/query/go
+
+replace github.com/boru-lang/boru/praxis/go => ../../praxis/go

@@ -9,8 +9,8 @@ import (
 	"unicode/utf8"
 
 	core "github.com/boru-lang/boru/core/go"
-	"github.com/boru-lang/boru/lang/go/capabilities"
-	"github.com/boru-lang/boru/lang/go/policy"
+	"github.com/boru-lang/boru/praxis/go/capabilities"
+	"github.com/boru-lang/boru/praxis/go/policy"
 )
 
 // io_fs.go holds the boru:io filesystem-structure words — stat, list, remove,

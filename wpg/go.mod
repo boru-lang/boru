@@ -13,6 +13,7 @@ require (
 	github.com/boru-lang/boru/check/go v0.0.0 // indirect
 	github.com/boru-lang/boru/core/go v0.0.0 // indirect
 	github.com/boru-lang/boru/parser/go v0.0.0 // indirect
+	github.com/boru-lang/boru/praxis/go v0.0.0 // indirect
 	github.com/boru-lang/boru/pure/format/go v0.0.0 // indirect
 	github.com/boru-lang/boru/pure/query/go v0.0.0 // indirect
 	github.com/cockroachdb/apd/v3 v3.2.3 // indirect
@@ -74,3 +75,5 @@ replace github.com/boru-lang/boru/pure/go => ../pure/go
 replace github.com/boru-lang/boru/pure/format/go => ../pure/format/go
 
 replace github.com/boru-lang/boru/pure/query/go => ../pure/query/go
+
+replace github.com/boru-lang/boru/praxis/go => ../praxis/go

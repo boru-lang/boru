@@ -15,7 +15,7 @@ import (
 
 	"github.com/boru-lang/boru/cmd/go/internal/service"
 	lang "github.com/boru-lang/boru/lang/go"
-	"github.com/boru-lang/boru/lang/go/policy"
+	"github.com/boru-lang/boru/praxis/go/policy"
 )
 
 func TestRunNewServerError(t *testing.T) {

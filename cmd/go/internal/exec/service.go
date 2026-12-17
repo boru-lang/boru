@@ -17,7 +17,7 @@ import (
 	"time"
 
 	"github.com/boru-lang/boru/cmd/go/internal/service"
-	"github.com/boru-lang/boru/lang/go/policy"
+	"github.com/boru-lang/boru/praxis/go/policy"
 )
 
 // Server is the lifecycle-managed exec HTTP server. Construct with

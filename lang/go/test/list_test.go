@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/boru-lang/boru/lang/go/capabilities"
 	"github.com/boru-lang/boru/lang/go/native"
 	parser "github.com/boru-lang/boru/parser/go"
+	"github.com/boru-lang/boru/praxis/go/capabilities"
 )
 
 // runNativeWithFiles creates a registry with native functions and in-memory files.

@@ -12,7 +12,7 @@ package modules
 
 import (
 	"github.com/boru-lang/boru/lang/go/native"
-	"github.com/boru-lang/boru/lang/go/policy"
+	"github.com/boru-lang/boru/praxis/go/policy"
 	"github.com/boru-lang/boru/pure/format/go/grammar"
 	fmtmods "github.com/boru-lang/boru/pure/format/go/modules"
 	"github.com/boru-lang/boru/pure/format/go/normalize"

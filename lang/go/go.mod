@@ -7,11 +7,11 @@ require (
 	github.com/boru-lang/boru/check/go v0.0.0
 	github.com/boru-lang/boru/core/go v0.0.0
 	github.com/boru-lang/boru/parser/go v0.0.0
+	github.com/boru-lang/boru/praxis/go v0.0.0
 	github.com/boru-lang/boru/pure/format/go v0.0.0
 	github.com/boru-lang/boru/pure/go v0.0.0
 	github.com/boru-lang/boru/pure/query/go v0.0.0
 	github.com/creack/pty v1.1.24
-	github.com/fsnotify/fsnotify v1.10.1
 	github.com/itchyny/gojq v0.12.20
 	github.com/rjrodger/aontu/go v0.1.6
 	github.com/tabnas/jsonic/go v0.7.12
@@ -28,6 +28,7 @@ require (
 	github.com/antchfx/xpath v1.3.9 // indirect
 	github.com/cockroachdb/apd/v3 v3.2.3 // indirect
 	github.com/dustin/go-humanize v1.0.1 // indirect
+	github.com/fsnotify/fsnotify v1.10.1 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/itchyny/timefmt-go v0.1.9 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
@@ -72,3 +73,5 @@ replace github.com/boru-lang/boru/pure/go => ../../pure/go
 replace github.com/boru-lang/boru/pure/format/go => ../../pure/format/go
 
 replace github.com/boru-lang/boru/pure/query/go => ../../pure/query/go
+
+replace github.com/boru-lang/boru/praxis/go => ../../praxis/go

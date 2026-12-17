@@ -1215,6 +1215,34 @@ helpers in pure that only `merge` called. `voxgig/struct` stays in the
 build as an indirect requirement: `voxgig/udk`, behind the SDK words,
 requires it, so `lang` still does not build for 32-bit targets.
 
+Done for `praxis`, slice 1. The module `praxis/go` exists, and holds
+what the effectful words stand on: the permissions model a host confines
+a program with (`praxis/go/policy`, with its seven built-in profiles)
+and the capabilities a host hands a run (`praxis/go/capabilities`): the
+file systems — the real one, the in-memory one, the overlay and the zip
+— the environment, the terminal probe, the clock, the HTTP transport
+with its TLS configuration and identities, and the debugger's step
+control. Both packages moved from `lang/go` whole, and no forwarding
+package is left behind: the 149 files in `lang`, `cmd` and `test` that
+imported either one import it from `praxis/go` now, and `lang` keeps the
+names a host uses from its root package (`lang.Policy`, `lang.FileOps`,
+`lang.Clock`, `lang.HTTPOps` and the rest), aliases as they were. No
+word moved, so the default registry is unchanged — the signature
+comparison is main's (709 lines), and `describe` shows the same pages.
+The module requires the parser, which reads a profile, and `fsnotify`,
+`x/sys` and `x/term`; `lang` reaches `fsnotify` only through it now. The
+kernel asks the installed policy through interfaces of its own, so
+`core` does not require the module, and the purity gate refuses a pure
+module that does. The packages' tests moved with them, and the TLS and
+HTTP configuration, the environment and the terminal probe, which only
+`lang`'s tests reached, have tests here now, among them a mutual-TLS
+handshake between the client's half and the server's; the module's own
+coverage is 100% (2,137 statements; 1 allowlisted). It builds for linux,
+darwin, windows, freebsd, js/wasm and wasip1; its tests run as linux/386
+binaries (`make test-32bit`) and under the race detector, and the
+platform workflow runs the lock and memory-map tests at their new path.
+The words follow it in the slices after this one.
+
 Three things stand in the way, all inside `lang/go/native`:
 
 - **It is one package** — 115 of its 125 files depend on its alias
@@ -1852,7 +1880,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | `pure-format`, `pure-query` | The two effect-free families as modules (done: the formats, `boru:emitlang`, the normaliser, `boru:parselang` and `boru:parse`, whose ABNF reader only a host that offers it links; `boru:minilang`); `aontu`'s include refused unless the run's file access is unrestricted (ruling 17; done, with what remains in NUR560), its kind the language's until aontu takes an include's resolver from its caller | each passes the gate; `lang.New()` unchanged |
 | `struct-removal` | `boru:struct-util` removed from boru (ruling 16; done) | no word, error code or test of the module is left; the graph's ids are unchanged |
 | `flat-install` | A module's words installed only through `import` (ruling 18; done: the flat install was never built, and the plan no longer describes it) | no host can install a module's table flat into the registry |
-| `praxis` | `praxis/go`, cut by slices; the capability implementations and `policy` move with it | `lang.New()` unchanged by the signature comparison and the corpus |
+| `praxis` | `praxis/go`, cut by slices; the capability implementations and `policy` move with it. In slices: the module, with `policy` and the capability implementations moved whole (done) | `lang.New()` unchanged by the signature comparison and the corpus |
 | `praxis-sqlite`, `praxis-sdk` | The two heavy families as modules; the SQLite store opened on first use | a host without them links neither; `lang.New()` unchanged |
 | `umbrella` | `lang` as the umbrella over the sets; the module resolver from a list | `lang/go/native` holds no word of its own |
 | `tiers` | Tier examples and a builder's guide ("Building a CLI on boru") | built by CI for every supported platform |

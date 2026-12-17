@@ -3,8 +3,8 @@ package native
 import (
 	"crypto/tls"
 
-	"github.com/boru-lang/boru/lang/go/capabilities"
-	"github.com/boru-lang/boru/lang/go/policy"
+	"github.com/boru-lang/boru/praxis/go/capabilities"
+	"github.com/boru-lang/boru/praxis/go/policy"
 )
 
 // ParseTLSOpts reads a guest `tls: {…}` option map into a resolved

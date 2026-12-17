@@ -3,8 +3,8 @@ package main
 import (
 	"testing"
 
-	"github.com/boru-lang/boru/lang/go/capabilities"
 	"github.com/boru-lang/boru/lang/go/native"
+	"github.com/boru-lang/boru/praxis/go/capabilities"
 )
 
 // TestSeedMemFS verifies seedMemFS installs the in-memory filesystem

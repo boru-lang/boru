@@ -39,7 +39,9 @@ The package's examples show each of these, and `go test` runs them.
   runs with the access the process has: the file words, `fetch` and the
   SQLite words among them. `lang.New(lang.Options{Policy: p})`, with `p`
   from `policy.Load("sandbox")` (or `"compute"`, `"read-only"`, or a
-  profile of your own), confines them. The environment and the terminal
+  profile of your own; the package is
+  [`praxis/go/policy`](https://pkg.go.dev/github.com/boru-lang/boru/praxis/go/policy)),
+  confines them. The environment and the terminal
   are the other way round: a program reads no environment variable
   unless `Options.Env` hands it a view, and learns nothing of the
   terminal unless `Options.Streams` installs a probe.

@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/boru-lang/boru/lang/go/policy"
+	"github.com/boru-lang/boru/praxis/go/policy"
 )
 
 // TestS7n_ResolveModsWithoutBaseLoadFullFailure drives Resolve's
