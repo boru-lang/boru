@@ -374,8 +374,15 @@ also removes the doubled signatures in file-imported modules.
 The 32 native modules (`boru:math-util`, `boru:io`, …) are a static map
 that `lang.New` always installs whole, so every builder is linked. The
 resolver becomes a list a host passes; `lang.New` passes all of them. A
-module's words can be installed either way from the same table: flat
-into the registry (`upper` as a bare word at tier 2) or behind `import`.
+module's words are reached only through `import`.
+
+Done (`flat-install`). This section planned a second way in, from the
+same table: a module's words installed flat into the registry (`upper`
+as a bare word at tier 2). Ruling 18 removed it before it was built. No
+host API installs a module's words flat: `import` binds the module's
+namespaces, and merges into a word the importing registry already has
+the signatures the module adds to it (a word extension,
+design/OPEN-WORDS.0.md §2.4).
 
 ### 3.6 What moves where
 
@@ -912,8 +919,8 @@ the string modules to come, is open. The tier-2 program starts in
 (3.4–4.3 ms; tier 1 2.7–3.6 ms; an empty Go program 1.0–1.4 ms), and two
 runs of 16 paired rounds put it 0.10 ms and 0.14 ms below main's; with
 all seven modules, 3.6–4.0 ms, 0.14 ms below. The tier stays inside
-§3.8's 8 ms. A module's words installed flat into a registry (§3.5) are
-still to come.
+§3.8's 8 ms. A module's words are not installed flat into a registry:
+ruling 18 removed that (§3.5).
 
 Done for `pure`, slice 16. `boru:string-util` and `boru:fmt` are
 pure's, with the source formatter (`pure/go/formatter`, from
@@ -1773,7 +1780,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | `pure` | `pure/go`, cut by slices behind `native` aliases; the five list words on values. The first slice carries the purity gate, the ADR-013 amendment and the purity ADR (ruling 12). In slices: the Boolean and comparison sets, with the gate, the tier-2 program, ADR-017 and the amendment (done); the arithmetic words, their scalar defaults and the Bytes type (done); the Bytes words and the binary frames (done); `raise` with the Error fields, `sort`, `unify` and the function-value words (done); `make` and the structural `unpack`, with the helpers they needed moved into the kernel (done); the type words, `behave` and the Ideals' constructors (done); `inspect` and `canon`, with the return-type inference `describe` shares (done); the flex and XML words, with the write rules of a typed or weak container that the storage words share (done); the storage and accessor words, with what they read over a module namespace (done); the array and map words, with the loop drivers and the array module's table (done); the list, quote and walk words, with four of the five words that reached `voxgig/struct` rewritten on values (done); the macro words, the first set a host opts in to, with the state they keep between calls moved into the kernel (done); the documentation library `help`, with the example results `describe` computes held per registry (done); the module mechanism, with what reaches outside the run — the registry a module body runs on, the loader of the modules a file holds — the host's to give (done); the native-module kit, with seven of the utility modules, each linked only when a host offers it (done); `boru:string-util` and `boru:fmt`, with the source formatter and the last of the five words on values, `pad`, the Unicode normaliser the host's to give (done) | §3.8 |
 | `pure-format`, `pure-query` | The two effect-free families as modules; `aontu`'s include refused unless the run's file access is unrestricted (ruling 17) | each passes the gate; `lang.New()` unchanged |
 | `struct-removal` | `boru:struct-util` removed from boru (ruling 16; done) | no word, error code or test of the module is left; the graph's ids are unchanged |
-| `flat-install` | A module's words installed only through `import` (ruling 18) | no host can install a module's table flat into the registry |
+| `flat-install` | A module's words installed only through `import` (ruling 18; done: the flat install was never built, and the plan no longer describes it) | no host can install a module's table flat into the registry |
 | `praxis` | `praxis/go`, cut by slices; the capability implementations and `policy` move with it | `lang.New()` unchanged by the signature comparison and the corpus |
 | `praxis-sqlite`, `praxis-sdk` | The two heavy families as modules; the SQLite store opened on first use | a host without them links neither; `lang.New()` unchanged |
 | `umbrella` | `lang` as the umbrella over the sets; the module resolver from a list | `lang/go/native` holds no word of its own |
