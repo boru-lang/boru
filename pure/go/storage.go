@@ -60,7 +60,7 @@ var storageNatives = []core.NativeFunc{
 			// Map (immutable — copy-returning). Unlike the three
 			// mutable containers above, a Map is a value: set returns
 			// a NEW map with the key bound and leaves the receiver
-			// untouched — the same contract as push / StructUtil.setpath.
+			// untouched — the same contract as push.
 			{
 				Args:      []*core.Type{core.TString, core.TAny, core.TMap},
 				Impl:      core.Go(setMapHandler),
@@ -468,49 +468,6 @@ func setFlexListReturns(args []core.Value, r *core.Registry) []core.Value {
 		res = RetainElem(res, args[2])
 	}
 	return []core.Value{res}
-}
-
-// ReTagContainer checks a rebuilt container against the element tag of the
-// operand it was built from, and tags it again: a merge rebuilds its result
-// (through valueToAny and structConvert), which loses the tag of a `{:T}` or
-// `[:T]` operand, so every entry must conform to T and the result carries
-// the tag. An operand with no tag, or a result that is neither a map nor a
-// list, gives the result back unchanged. The refusal names word: type_error
-// for an entry that does not conform, evaluation_limit for one nested past
-// the depth bound.
-func ReTagContainer(r *core.Registry, typedSrc, result core.Value, word string) (core.Value, error) {
-	elem, ok := typedSrc.ElemConstraint()
-	if !ok {
-		return result, nil
-	}
-	var constraint core.Value
-	switch {
-	case result.Parent().ConformsTo(core.TMap):
-		constraint = core.NewTypedMap(elem)
-	case result.Parent().ConformsTo(core.TList):
-		constraint = core.NewCarrierTypedListValue(elem)
-	default:
-		return result, nil
-	}
-	unified, uerr := core.UnifyExplain(constraint, result)
-	if uerr != nil {
-		if core.IsValueTooDeep(uerr) {
-			return core.Value{}, core.ValueTooDeep(word)
-		}
-		return core.Value{}, r.BoruError("type_error",
-			fmt.Sprintf("%s: a merged value does not conform to element type %s", word, elem.String()), word)
-	}
-	return unified, nil
-}
-
-// TypedMergeOperand is the operand of a merge whose element tag
-// ReTagContainer applies: a when it carries one, and b otherwise (with no
-// tag on b either, ReTagContainer changes nothing).
-func TypedMergeOperand(a, b core.Value) core.Value {
-	if _, ok := a.ElemConstraint(); ok {
-		return a
-	}
-	return b
 }
 
 // TypedListResidual is what a write that copies the list src answers in

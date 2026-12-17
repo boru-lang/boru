@@ -231,7 +231,8 @@ test-race:
 # they are. A program answers the same on every platform, and an int of 32
 # bits is where it would not: a count, an index or a size past 2^31. The
 # two architectures vet side by side, then the tests run. lang/go joins
-# once its dependencies build for 32 bits (voxgig/struct's clamp does not).
+# once its dependencies build for 32 bits (voxgig/struct's clamp does not,
+# and voxgig/udk, behind the sdk words, still reaches it).
 KERNEL_32_MODULES := core/go parser/go check/go basic/go pure/go pure/format/go pure/query/go calc/go
 test-32bit:
 	@set -e; for m in $(KERNEL_32_MODULES); do \

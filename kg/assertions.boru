@@ -13,7 +13,6 @@
 #     same value (then there is no conflict at all: the assertions are
 #     duplicates and share one id) — everything else goes to review
 
-import "boru:struct-util"
 import "./util.boru"
 import "./schema.boru"
 import "./identifiers.boru"
@@ -142,7 +141,7 @@ def mark-conflicts fn assertions:List Map [
                 ((hit and (not (a.status eq "superseded"))) and
                     (not (a.status eq "unresolved"))
                 )
-                [StructUtil.setpath "status" "disputed" a] [a]
+                [a set status "disputed"] [a]
             ]
         ]
         assertions

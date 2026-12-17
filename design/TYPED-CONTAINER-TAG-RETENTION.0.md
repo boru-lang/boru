@@ -6,6 +6,14 @@ non-conforming write at BOTH check and runtime), which is impossible under the
 current value model. This document specifies the value-model change that makes it
 possible.
 
+> **Status (2026-12-17):** `boru:struct-util` was removed from boru, and
+> with it `setpath`, `merge`, `inject` and `clone`. What this document gave
+> them went too: Phase R3's deep-write enforcement (`setReachNative`), the
+> re-tag of a rebuilt result (`d2ReTagContainer`, Rounds 2 and 3), and the
+> `merge` and `clone` check residuals of Rounds 7 and 8; so did
+> `lang/go/native/setpath.go`, `merge.go` and `inject.go`. A nested write
+> is `set` at each level, and `set`'s write check (Phase R2) holds at each.
+
 Companion reading: `legacy/TYPED-CONTAINER-ELEMENT-PRECISION.0.ignore` (D2 — reads/writes,
 the doc this one unblocks), `REFINE-NEWTYPE-VS-SUBSET.10.md` (the reparent
 machinery a subtype representation would reuse), `legacy/INTERPRETER-SPEED-PLAN.10.ignore`

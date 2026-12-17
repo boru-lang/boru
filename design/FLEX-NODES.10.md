@@ -247,8 +247,7 @@ machinery for now.
 ## Known limitations (v1, by design unless noted)
 
 - Non-mutating words (`sort`, `filter`, `reverse`, `each`, unify
-  outputs, struct-module words, `clone`, `jsonify`) return **plain**
-  List/Map from flex input.
+  outputs) return **plain** List/Map from flex input.
 - A flex map does not satisfy a concrete-map *value pattern* in fn
   dispatch (engine map-pattern params use exact `TMap`); candidate
   follow-up if it bites.

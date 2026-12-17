@@ -16,6 +16,14 @@ residual" finding) and `legacy/LISP-ANALYSIS.5.ignore` §2/§8 #5 (uniform code-
 > (clashes with the unrelated `Scalar/Path` filesystem type) and *not* "Access"
 > (evokes permissions/security, the wrong concept).
 
+> **Status (2026-12-17):** `boru:struct-util` was removed from boru, and
+> with it `getpath`, `setpath` and `inject`. Phase I's Reach forms of
+> `getpath` and `setpath`, with their native setter `setReachNative`, and
+> the read and set rows of §7 describe words that no longer exist (so does
+> §11's question 7). A Reach is read with `apply` (`m $.a.b apply`) or as
+> an accessor in a higher-order position (Phase J: `each $.name people`); a
+> nested write is `set` at each level (`m set a (m.a set b 2)`).
+
 > **Implementation status (landed, green):**
 > - **A** `Ideal/Reach` type (FixedID 29) + `ReachInfo`/`ReachSeg` payload +
 >   `NewReach`/`IsReach`/`AsReach`.

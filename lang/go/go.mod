@@ -19,7 +19,6 @@ require (
 	github.com/tabnas/multisource/go v0.7.0
 	github.com/tabnas/parser/go v0.12.22
 	github.com/voxgig/model/go v0.1.3-0.20260622172642-ee04212555c1
-	github.com/voxgig/struct/go v0.1.2
 	github.com/voxgig/udk/go v0.1.2
 	golang.org/x/sys v0.50.0
 	golang.org/x/term v0.48.0
@@ -53,6 +52,7 @@ require (
 	github.com/tabnas/xml/go v0.7.20 // indirect
 	github.com/tabnas/yaml/go v0.5.34 // indirect
 	github.com/tabnas/zon/go v0.5.20 // indirect
+	github.com/voxgig/struct/go v0.1.2 // indirect
 	golang.org/x/exp v0.0.0-20251023183803-a4bb9ffd2546 // indirect
 	modernc.org/libc v1.67.6 // indirect
 	modernc.org/mathutil v1.7.1 // indirect

@@ -14,10 +14,10 @@ CREATE TABLE schema_proposals (id TEXT PRIMARY KEY, term_kind TEXT NOT NULL, ter
 INSERT INTO bundle_meta VALUES ('schema_version', 'boru-kg/1');
 INSERT INTO bundle_meta VALUES ('generated_at', '2026-08-07T00:00:00Z');
 INSERT INTO bundle_meta VALUES ('input_digest_algorithm', 'fnv64');
-INSERT INTO bundle_meta VALUES ('input_digest_combined', '4968417887882557692');
+INSERT INTO bundle_meta VALUES ('input_digest_combined', '7172489442755130231');
 INSERT INTO input_files VALUES ('../AGENTS.md', '5824307032352736468', 20596);
 INSERT INTO input_files VALUES ('../CLI.md', '7080779202659757852', 82789);
-INSERT INTO input_files VALUES ('../README.md', '9108929355358031113', 15507);
+INSERT INTO input_files VALUES ('../README.md', '5577352228764363929', 15801);
 INSERT INTO input_files VALUES ('../STYLE-GUIDE.md', '8760304484427580303', 16194);
 INSERT INTO input_files VALUES ('../basic/go/go.mod', '3539251681839917968', 461);
 INSERT INTO input_files VALUES ('../calc/go/go.mod', '7685713435073953192', 546);
@@ -26,10 +26,10 @@ INSERT INTO input_files VALUES ('../cmd/go/go.mod', '8281731992738362455', 4466)
 INSERT INTO input_files VALUES ('../core/go/go.mod', '3229211794694967174', 98);
 INSERT INTO input_files VALUES ('../design/ADR-004-REFINEMENT.0.md', '400739462606610008', 20687);
 INSERT INTO input_files VALUES ('../design/BORU-INFOVIEW.0.md', '2090869893701264049', 24408);
-INSERT INTO input_files VALUES ('../design/BORU-SCRY.0.md', '5392043475114805096', 17433);
+INSERT INTO input_files VALUES ('../design/BORU-SCRY.0.md', '1008421750714157651', 17431);
 INSERT INTO input_files VALUES ('../design/BORU-VIZ.0.md', '5263645459376735237', 25779);
 INSERT INTO input_files VALUES ('../design/CANON-ROUNDTRIP.0.md', '1353161920241380593', 7262);
-INSERT INTO input_files VALUES ('../design/CLI-BASE-LAYER.0.md', '8186312792858266164', 123239);
+INSERT INTO input_files VALUES ('../design/CLI-BASE-LAYER.0.md', '5719522205376836479', 125057);
 INSERT INTO input_files VALUES ('../design/COMPILER-LANE-REMOVAL.0.md', '4421532214787615649', 16131);
 INSERT INTO input_files VALUES ('../design/CONTENT-ADDRESSING.0.md', '164439942193108923', 19058);
 INSERT INTO input_files VALUES ('../design/CORE-TS-DIVERGENCES.1.md', '6728885229572724599', 22881);
@@ -46,7 +46,7 @@ INSERT INTO input_files VALUES ('../design/PAREN-RESTEP-RULE.0.md', '63624638729
 INSERT INTO input_files VALUES ('../design/RELOAD-INVALIDATION.0.md', '7166314409603904128', 25023);
 INSERT INTO input_files VALUES ('../design/SESSION-HANDOVER.0.md', '7183302569240128348', 3436);
 INSERT INTO input_files VALUES ('../design/STATE-MACHINES.0.md', '6337319704888676490', 90477);
-INSERT INTO input_files VALUES ('../design/VALUE-NO-COPY.0.md', '4923243313778157816', 61324);
+INSERT INTO input_files VALUES ('../design/VALUE-NO-COPY.0.md', '7301909439401638682', 61682);
 INSERT INTO input_files VALUES ('../design/WIRE-IDENTITY.0.md', '3855025497964210495', 3585);
 INSERT INTO input_files VALUES ('../design/legacy/BASIC-CHECK-CUT.0.ignore', '2999343245563700976', 8203);
 INSERT INTO input_files VALUES ('../design/legacy/COMPILE-DECLARATION-MODEL.0.ignore', '5471579664599608073', 28469);
@@ -73,7 +73,7 @@ INSERT INTO input_files VALUES ('../design/legacy/VOXGIG-BORU-HANDOVER.0.ignore'
 INSERT INTO input_files VALUES ('../design/legacy/checker-compiler-completeness-review.0.ignore', '5006798924669363812', 44251);
 INSERT INTO input_files VALUES ('../editors/tree-sitter/bindings/go/go.mod', '8359550297204300245', 134);
 INSERT INTO input_files VALUES ('../go.work', '6231664643584138695', 587);
-INSERT INTO input_files VALUES ('../lang/go/go.mod', '5594421436042946569', 2781);
+INSERT INTO input_files VALUES ('../lang/go/go.mod', '1379388581948325721', 2793);
 INSERT INTO input_files VALUES ('../parser/go/go.mod', '8981407798068607887', 354);
 INSERT INTO input_files VALUES ('../pure/format/go/go.mod', '8821872244219209524', 1207);
 INSERT INTO input_files VALUES ('../pure/go/go.mod', '3329213193564948557', 565);
@@ -85,7 +85,7 @@ INSERT INTO input_files VALUES ('../tools/puritygate/go.mod', '30145866149536306
 INSERT INTO input_files VALUES ('../tools/vetcopies/go.mod', '6958412590283204166', 498);
 INSERT INTO input_files VALUES ('../wpg/go.mod', '6082836262687250908', 3064);
 INSERT INTO input_files VALUES ('<go tree: modules + packages>', '1199296851682305472', 751);
-INSERT INTO input_files VALUES ('project/boru-project.jsonic', '7387446209832546260', 110567);
+INSERT INTO input_files VALUES ('project/boru-project.jsonic', '6467812697798021535', 110734);
 INSERT INTO sources VALUES ('src:adr-004-refinement', 'text', 'design/ADR-004-REFINEMENT.0.md', 'ADR-004 refinement — argument-handling categories', NULL, 'adr-004-refinement-2026-08-15', 'primary', '{
   "repository": "boru-lang/boru"
 }');
@@ -358,7 +358,7 @@ INSERT INTO entities VALUES ('ent:Document:3080274854606714513', 'Document', 'AD
 INSERT INTO entities VALUES ('ent:Document:3112195439682013779', 'Document', 'design/legacy/FULL-COMPILATION-REVIEW.0.ignore', 'design/legacy/full-compilation-review.0.ignore', 'accepted');
 INSERT INTO entity_attributes VALUES ('ent:Document:3112195439682013779', 'role', 'the dated (2026-09-17) review of the full-compilation plan against the ruled definition of done, measured on PR #471''s head 658fc85 three days after the assessment: the architecture is right and the plan as staged is not yet realistic. Three measurements say so — the corpus expansion (about 710 rows of ordinary idioms) took the daily instruments from 0 refusals / 0 islands / 28 interpreter-entering rows to 113 / 12 / 54 and exposed five silent miscompiles, so the ratchets over the hand-written corpus measure the corpus and not the language; the generic lane''s first slices (increments 60-66, 676 routed dispatches, an oracle reproducing 94.5% of 473,151 descriptor executions) moved none of the static inventory (92 refusal sites, 114 undeclared handlers, the terminal arm still MarkUncompilable) because the lane grew from the typed end and its VM host declines every evaluation, while its own runtime added ten named vmDefer arms; and the debt is fn values and code bodies (59 of 113 refusals, all 12 islands, 23 of 54 census rows and all five miscompiles are fn-value lowerings; 23 refusals and 22 census rows are code bodies) for which the plan has per-shape increments and an unstarted handler worklist. It re-estimates the remainder at about 105-175 session-days (the assessment said 83-148) and T1 + T2 by year end at 15% (was 25%), reviews the algorithm (the descriptor + live-kernel model reproduces the interpreter''s claim; the three unbuilt cores are the evaluating host for group and active slots at 29% of tokens, the lane''s runtime totality which needs Stage 5''s count-generic downstream inside Stage 4, and the non-word leads on Apply; the split-identity invariant is a typed-lane property and not the reason the terminal arm cannot flip), and re-stages the work as S0-S7 (the generated word-inventory sweep first, fn values as one convention with handler migration in parallel, runtime compilation on the spine, the lane completed as a baseline, then regions, the checker sentinel and the valves) with a gate per step and a recommendation for each ruling the steps wait on (NUR153, O2, O4, O5, the attributed set, NUR110, NUR078). FULL-COMPILATION.0.md section 10.1 carries the re-staging as the design''s own dated amendment');
 INSERT INTO entities VALUES ('ent:Document:344775029881685624', 'Document', 'design/CLI-BASE-LAYER.0.md', 'design/cli-base-layer.0.md', 'accepted');
-INSERT INTO entity_attributes VALUES ('ent:Document:344775029881685624', 'role', 'the plan, ruled by the maintainer on 2026-12-03, for making boru a base layer that a Go program builds its own command line on: the fifteen rulings; lang''s words divided by effect into the pure modules (no side effects, on the kernel''s dependencies alone, with the format, query and struct families) and the praxis modules (the words that act on the outside world, with the SQLite and SDK families), lang staying as the umbrella; the purity rule and the CI gate that enforces it; the host embedding API and REPL library; the kernel''s run budget, cancellation and escaped output; the one release of fifteen modules; and the work list, one pull request per item');
+INSERT INTO entity_attributes VALUES ('ent:Document:344775029881685624', 'role', 'the plan, ruled by the maintainer on 2026-12-03, for making boru a base layer that a Go program builds its own command line on: the rulings (fifteen of 2026-12-03, and three of 2026-12-17 that removed boru:struct-util and the flat install of a module''s words and refuse aontu''s include unless file access is unrestricted); lang''s words divided by effect into the pure modules (no side effects, on the kernel''s dependencies alone, with the format and query families) and the praxis modules (the words that act on the outside world, with the SQLite and SDK families), lang staying as the umbrella; the purity rule and the CI gate that enforces it; the host embedding API and REPL library; the kernel''s run budget, cancellation and escaped output; the one release of fourteen modules; and the work list, one pull request per item');
 INSERT INTO entities VALUES ('ent:Document:3534903004749141856', 'Document', 'design/CONTENT-ADDRESSING.0.md', 'design/content-addressing.0.md', 'accepted');
 INSERT INTO entity_attributes VALUES ('ent:Document:3534903004749141856', 'role', 'the design note for deriving a definition''s identity from its content rather than its name: the three costs that share that root cause (the per-invoke DepsFresh walk, the AOT codec''s symbolic-reference refusals, the pre-1.0 rename tax), the split between an ARTIFACT digest over file bytes — unblocked, already specified by boru-vendor §5 — and a DEFINITION digest over meaning, which needs canonicity, alpha normalisation, macro expansion, referent substitution and cycle components; three options for referent substitution under call-time binding, recommending a (text digest, world digest) compound key; a five-phase sequence; and the rejections — codebase-as-database, hash-based type identity, immutable definitions as a language rule. Measured by design/legacy/unison-hash-identity-probe.0.ignore and scripts/hash-identity-probe.sh');
 INSERT INTO entities VALUES ('ent:Document:3705708237177253615', 'Document', 'design/legacy/FULL-COMPILATION.0.ignore', 'design/legacy/full-compilation.0.ignore', 'accepted');

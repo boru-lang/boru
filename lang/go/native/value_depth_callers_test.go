@@ -1,13 +1,13 @@
 package native
 
 // The language layer's callers of the kernel walks that count their depth
-// (NUR535): the deep copy at `StructUtil.clone`, at a message `send` and at
-// the check pass's read of a flex member. Each takes the kernel's refusal
-// of a value nested past core.MaxValueDepth as its own error, or — where
-// it only models a read — falls back to the member's carrier. Before the
-// count each of these recursed as deep as the value went, and one deep
-// enough ran the Go stack out, which ends the process. (The captures of a
-// macro built inside a fn are pure's: pure/go/macro_guards_test.go.)
+// (NUR535): the deep copy at a message `send` and the check pass's read of
+// a flex member. Each takes the kernel's refusal of a value nested past
+// core.MaxValueDepth as its own error, or — where it only models a read —
+// falls back to the member's carrier. Before the count each of these
+// recursed as deep as the value went, and one deep enough ran the Go stack
+// out, which ends the process. (The captures of a macro built inside a fn
+// are pure's: pure/go/macro_guards_test.go.)
 
 import (
 	"testing"
@@ -22,17 +22,6 @@ func depthCallersList(levels int) Value {
 		v = NewList([]Value{v})
 	}
 	return v
-}
-
-func TestCloneWordDepth(t *testing.T) {
-	r := seam5Reg(t)
-	if _, err := cloneHandler([]Value{depthCallersList(core.MaxValueDepth + 1)}, nil, nil, r); !core.IsValueTooDeep(err) {
-		t.Errorf("clone of a list past the bound: error %v, want the refusal", err)
-	}
-	out, err := cloneHandler([]Value{depthCallersList(core.MaxValueDepth)}, nil, nil, r)
-	if err != nil || len(out) != 1 {
-		t.Fatalf("clone of a list at the bound = %v, %v", out, err)
-	}
 }
 
 func TestSendDepth(t *testing.T) {

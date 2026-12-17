@@ -90,7 +90,10 @@ for m in $modules; do
   if echo "$changed" | grep -q "^$m/"; then touched_modules="$touched_modules $m"; fi
 done
 go_files=$(echo "$changed" | grep '\.go$' || true)
-spec_touched=$(echo "$changed" | sed -n 's#^lang/spec/\([^/]*\.tsv\)$#\1#p' | paste -sd, - || true)
+# A spec file the change deleted is not walked: BORU_SPEC_FILES refuses a
+# name that selects no file.
+spec_touched=$(echo "$changed" | sed -n 's#^lang/spec/\([^/]*\.tsv\)$#\1#p' \
+  | while read -r f; do if [ -f "lang/spec/$f" ]; then echo "$f"; fi; done | paste -sd, - || true)
 smoke=0
 for m in $engine_modules test/specfix; do
   case " $touched_modules " in *" $m "*) smoke=1 ;; esac

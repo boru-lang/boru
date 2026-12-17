@@ -2,7 +2,7 @@
 #
 # src <TAB> expected <TAB> note. Same comment/escape rules as parse.tsv.
 # The seam is SafeParseData/safeParseData + ConvertParsedNumber (the
-# parsers behind StructUtil.parse): jsonic's lenient data superset, with
+# parser's data decoder): jsonic's lenient data superset, with
 # every numeric token's exact spelling retained so the converter preserves
 # int/float kind, precision, and the loud refusals.
 #
@@ -13,7 +13,7 @@
 #
 # § numeric kind and precision
 42	42	an integer stays Integer
-42.0	42.0	a dot keeps Float (the collapse StructUtil.parse regressed on once)
+42.0	42.0	a dot keeps Float (a collapse this seam regressed on once)
 1.e2	100.0	trailing-dot exponent is ONE Float token
 1e2	100	exponent without a dot stays Integer
 -3	-3	signed integer

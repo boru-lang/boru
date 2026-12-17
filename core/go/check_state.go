@@ -624,12 +624,11 @@ var checkCodeSeverity = map[string]CheckSeverity{
 	// Dry-pass mirrors of PURE words over concrete literals
 	// (check's DryPassReturns): each code is the runtime's own —
 	// a failing Assert comparison, a malformed codec/parse literal, an
-	// out-of-range module list edit, a reify shape violation, and the
-	// outside-a-template macro words.
+	// out-of-range module list edit, and the outside-a-template macro
+	// words.
 	"assertion_failure": SeverityError,
 	"decode_error":      SeverityError,
 	"parse_error":       SeverityError,
-	"reify_error":       SeverityError,
 	"unquote_error":     SeverityError,
 	"splice_error":      SeverityError,
 	// Parse.spec's check-mode dry pass (boru:parse): a concrete

@@ -117,7 +117,7 @@ var storageEntries = []*Entry{
 		Word:    "keys",
 		Summary: "The keys of a map, as a list (insertion order).",
 		Description: "Projects a map to the list of its keys, in insertion order. The " +
-			"complement to vals; for [key value] pairs use StructUtil.items.",
+			"complement to vals.",
 		Examples: []string{
 			`{a:1 b:2 c:3} keys ; # => ['a' 'b' 'c']`,
 		},
@@ -127,7 +127,7 @@ var storageEntries = []*Entry{
 		Word:    "vals",
 		Summary: "The values of a map, as a list (insertion order).",
 		Description: "Projects a map to the list of its values, in insertion order. The " +
-			"complement to keys; for [key value] pairs use StructUtil.items.",
+			"complement to keys.",
 		Examples: []string{
 			`{a:1 b:2 c:3} vals ; # => [1 2 3]`,
 		},

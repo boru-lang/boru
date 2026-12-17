@@ -210,7 +210,7 @@ kernel table and modules alike.
   is ordinary virtual-dispatch fragility (B can break A's invariant
   for B's values), not a stability violation. Allowed; documented.
 - **Bypass funnels.** Words that write through the mutable payload
-  in Go (the setpath/struct family, adoption, compiled fast paths)
+  in Go (adoption, compiled fast paths)
   never dispatch `set` and are untouched by any sig-level mechanism.
   FLEX-ATTRS.1 §5.2's write-mediation capability remains the answer
   underneath an invariant-bearing type.

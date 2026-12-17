@@ -32,7 +32,6 @@
 # (the output contract) re-ingests via bundle-to-candidates.
 
 import "boru:string-util"
-import "boru:struct-util"
 import "./util.boru"
 import "./schema.boru"
 import "./identifiers.boru"
@@ -354,7 +353,7 @@ def rows-to-candidates fn [[rows:List spec:Map] [Map] [
                               )
                           ]
                       ]
-                      (StructUtil.items
+                      (KgUtil.items
                           (get-or espec "external_id_cols" {})
                       )
                       {}

@@ -1,5 +1,13 @@
 # FLEX-ATTRS.1 — insertion order universal; WeakFlexMap; sorted types
 
+> **Status (2026-12-17):** `boru:struct-util` was removed from boru, and
+> with it `StructUtil.jsonify` and `StructUtil.parse`. The JSON writer
+> left, `emit json`, keeps insertion order. The sorted canonical text the
+> kg pipeline hashes (§2.4, §3.4) is now written by kg itself (`canon-of`
+> in `kg/identifiers.boru`), byte for byte as jsonify wrote it, so no
+> assertion id changed. The `$class`-leads contract went with jsonify:
+> `emit json` writes an instance's fields alone.
+
 > **Implementation note (2026-07-24):** D1 is IMPLEMENTED on this
 > branch. Mechanism: the **grammar-BC channel** (§3.2 route 1), not the
 > upstream jsonic bump — tabnas/jsonic v0.2.0 is pinned and reached

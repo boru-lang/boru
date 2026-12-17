@@ -98,7 +98,7 @@ func DescribeName(r *Registry, w io.Writer, name string) {
 		return
 	}
 
-	// A bare built-in module name (math-util, struct-util, …).
+	// A bare built-in module name (math-util, string-util, …).
 	if help.ModuleSummary(name) != "" {
 		if desc, err := ResolveAnyModule(r, "boru:"+name); err == nil {
 			writeModuleDesc(w, "boru:"+name, desc)

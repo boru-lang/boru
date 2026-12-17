@@ -22,9 +22,6 @@ size [1 2 3]	3	list length
 size {a:1 b:2}	2	map entry count
 size 'hello'	5	string length
 #
-# (items — map entries as [key value] pairs — moved to the boru:struct
-#  module; see module-struct.tsv.)
-#
 # §6  take count list — leading elements
 take 2 [1 2 3 4 5]	[1 2]	first two elements
 #

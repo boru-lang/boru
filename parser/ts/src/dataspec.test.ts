@@ -1,6 +1,6 @@
 // The TypeScript half of parser/spec/data.tsv — the safe DATA-decode seam
-// contract (safeParseData + convertParsedNumber, the parsers behind
-// StructUtil.parse). Its strict reader and renderer intentionally share no
+// contract (safeParseData + convertParsedNumber, the parser's data
+// decoder). Its strict reader and renderer intentionally share no
 // implementation with parser/go/dataspec_test.go.
 //
 // Two expected forms:

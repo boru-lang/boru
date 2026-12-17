@@ -700,7 +700,7 @@ func (w *depthWalk) isInertQuotedParen(v Value) bool {
 // Eval=false, no Receiver tokens, and every segment a LITERAL key (no computed
 // paren to evaluate at run time). Such a lens is immutable data, not code: it
 // renders as itself, `typeof` reads Reach, and `apply`/`each`/`filter`/`sortby`
-// /`getpath` walk its segments against a FRESH receiver — none of which the
+// walk its segments against a FRESH receiver — none of which the
 // engine expands or re-steps. That is the opposite of a dot-access Eval reach
 // (`m.a.b`), which `isEvalReach`/`expandReach` lower to a get-chain IN PLACE;
 // isInertConst rightly keeps THAT one out (it is a structural token, not data).

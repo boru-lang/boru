@@ -328,7 +328,7 @@ underlying native implementation, these modules touch **no** accessor and import
 no `os`/`net`/`time`/`math-rand`:
 
 > `boru:math-util`, `boru:array-util` (**including `sort`**), `boru:string-util`,
-> `boru:type-util`, `boru:struct-util`, `boru:logic-util`, `boru:bin-util`,
+> `boru:type-util`, `boru:logic-util`, `boru:bin-util`,
 > `boru:matrix-util`, and `boru:report`.
 
 These are exactly the `-util` convention modules plus `report`. This is the

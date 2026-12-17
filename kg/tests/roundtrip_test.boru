@@ -5,7 +5,6 @@
 import "boru:io"
 import "boru:test"
 import "boru:string-util"
-import "boru:struct-util"
 import "./report.boru"
 import "./ingest.boru"
 import "./storage.boru"
@@ -21,7 +20,7 @@ def bundle (KgReport.build-graph candidates {recorded_at:stamp})
 # -- in-memory JSON round trip -------------------------------------------
 
 [(KgStore.roundtrip-ok bundle) true Assert.equal]
-"jsonify -> parse preserves the bundle" Test.test end
+"canonical text -> parse preserves the bundle" Test.test end
 
 # -- file write / read-back ----------------------------------------------
 

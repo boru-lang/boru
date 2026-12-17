@@ -816,7 +816,7 @@ func applyGradualContagion(r *core.Registry, word string, args []core.Value, out
 		// A CONCRETE, fully-determined declared CONTAINER return type does not
 		// become statically-unknown just because an input was dynamic: the
 		// word's contract fixes the RESULT TYPE regardless of which runtime
-		// value flowed in (`StructUtil.items` always returns a `List`). The
+		// value flowed in (`keys` always returns a `List`). The
 		// dynamic input only decides whether the call SUCCEEDS or RAISES — and
 		// the call itself is baked as a runtime-faithful guarded dispatch
 		// (CALL_NATIVE / poly) that raises exactly as the interpreter on a bad

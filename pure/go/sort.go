@@ -150,8 +150,8 @@ func (o *SortOrder) Err() error { return o.refused }
 
 // RetainElem copies src's element tag, if it has one, onto res and returns
 // res. A list or a map rebuilt from src — sort's answer here; the
-// language's immutable list mutators and its set/setpath check-mode
-// residuals — must carry the [:T]/{:T} tag, so later reads narrow and later
+// language's immutable list mutators and its set check-mode residuals —
+// must carry the [:T]/{:T} tag, so later reads narrow and later
 // writes stay enforced (the checker mirrors the runtime).
 func RetainElem(res, src core.Value) core.Value {
 	if elem, ok := src.ElemConstraint(); ok {

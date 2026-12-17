@@ -20,16 +20,16 @@ import (
 // of refusals (core.ValueDepthRefusals), and stops whole at the bound.
 //
 // The conversions between a value and Go data are such walks: a value to
-// the Go data voxgig struct and the serialisers take (pure.ValueToAny,
-// valueToAnySer), and decoded data back to a value (pure.AnyToValueExact,
-// pure.JsonicToValue, pure.AnyToValue, the reify hydration). The ones a
-// host's words share are pure's (pure/go/godata.go); this package's walks
-// take them as steps (toAny). The readers and the writers are the format
-// module's walks (pure/format/go/walk.go). A word whose answer is the
-// conversion raises the refusal, `evaluation_limit`: every StructUtil word,
-// jsonify, read and parse. The form with no error to return
-// (pure.ValueToAny) gives one marker for the whole value
-// (core.ValueTooDeepText) and counts it, as the kernel's renderers do.
+// the Go data the serialisers and the SDK words take (pure.ValueToAny), and
+// decoded data back to a value (pure.AnyToValueExact, pure.JsonicToValue,
+// pure.AnyToValue). The ones a host's words share are pure's
+// (pure/go/godata.go); this package's walks take them as steps (toAny). The
+// readers and the writers are the format module's walks
+// (pure/format/go/walk.go). A word whose answer is the conversion raises
+// the refusal, `evaluation_limit`: read, parse and the SDK words. The form
+// with no error to return (pure.ValueToAny) gives one marker for the whole
+// value (core.ValueTooDeepText) and counts it, as the kernel's renderers
+// do.
 
 // valueWalk is one walk's count in this package: the recursive walkers of a
 // value are its methods, so each continues the count of the walk that

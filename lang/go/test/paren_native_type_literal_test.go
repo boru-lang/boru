@@ -25,8 +25,8 @@ func TestNativeFnInFnBody(t *testing.T) {
 		check func(t *testing.T, result []native.Value)
 	}{
 		{
-			name: "merge",
-			def:  `def f fn [[m:Map] [Map] [m StructUtil.merge {x:1}]]`,
+			name: "set",
+			def:  `def f fn [[m:Map] [Map] [m set x 1]]`,
 			call: `{a:1} f`,
 			check: func(t *testing.T, result []native.Value) {
 				t.Helper()
@@ -47,8 +47,8 @@ func TestNativeFnInFnBody(t *testing.T) {
 			},
 		},
 		{
-			name: "clone",
-			def:  `def f fn [[m:Map] [Map] [m StructUtil.clone]]`,
+			name: "sort",
+			def:  `def f fn [[m:Map] [Map] [m sort]]`,
 			call: `{a:1} f`,
 			check: func(t *testing.T, result []native.Value) {
 				t.Helper()
@@ -65,8 +65,8 @@ func TestNativeFnInFnBody(t *testing.T) {
 			},
 		},
 		{
-			name: "jsonify",
-			def:  `def f fn [[m:Map] [String] [m StructUtil.jsonify]]`,
+			name: "join-keys",
+			def:  `def f fn [[m:Map] [String] [join "," (m keys)]]`,
 			call: `{a:1} f`,
 			check: func(t *testing.T, result []native.Value) {
 				t.Helper()
@@ -75,13 +75,13 @@ func TestNativeFnInFnBody(t *testing.T) {
 				}
 				s, _ := native.AsString(result[0])
 				if !strings.Contains(s, "a") {
-					t.Errorf("expected JSON containing 'a', got %q", s)
+					t.Errorf("expected text containing 'a', got %q", s)
 				}
 			},
 		},
 		{
-			name: "items",
-			def:  `def f fn [[m:Map] [List] [m StructUtil.items]]`,
+			name: "keys",
+			def:  `def f fn [[m:Map] [List] [m keys]]`,
 			call: `{a:1} f`,
 			check: func(t *testing.T, result []native.Value) {
 				t.Helper()
@@ -91,13 +91,13 @@ func TestNativeFnInFnBody(t *testing.T) {
 				_lst, _ := native.AsList(result[0])
 				items := _lst.Slice()
 				if len(items) != 1 {
-					t.Errorf("expected 1 item pair, got %d", len(items))
+					t.Errorf("expected 1 key, got %d", len(items))
 				}
 			},
 		},
 		{
-			name: "getpath",
-			def:  `def f fn [[m:Map] [Any] [StructUtil.getpath "a" m]]`,
+			name: "get",
+			def:  `def f fn [[m:Map] [Any] [m get "a"]]`,
 			call: `{a:42} f`,
 			check: func(t *testing.T, result []native.Value) {
 				t.Helper()
@@ -130,8 +130,8 @@ func TestNativeInExplicitParens(t *testing.T) {
 		check func(t *testing.T, result []native.Value)
 	}{
 		{
-			name: "merge",
-			expr: `({a:1} StructUtil.merge {b:2})`,
+			name: "set",
+			expr: `({a:1} set b 2)`,
 			check: func(t *testing.T, result []native.Value) {
 				t.Helper()
 				if len(result) != 1 {
@@ -151,8 +151,8 @@ func TestNativeInExplicitParens(t *testing.T) {
 			},
 		},
 		{
-			name: "clone",
-			expr: `({a:1} StructUtil.clone)`,
+			name: "sort",
+			expr: `({a:1} sort)`,
 			check: func(t *testing.T, result []native.Value) {
 				t.Helper()
 				assertResult(t, result, "{a:1}")
@@ -167,8 +167,8 @@ func TestNativeInExplicitParens(t *testing.T) {
 			},
 		},
 		{
-			name: "jsonify",
-			expr: `({a:1} StructUtil.jsonify)`,
+			name: "join-keys",
+			expr: `(join "," ({a:1} keys))`,
 			check: func(t *testing.T, result []native.Value) {
 				t.Helper()
 				if len(result) != 1 {
@@ -176,7 +176,7 @@ func TestNativeInExplicitParens(t *testing.T) {
 				}
 				s, _ := native.AsString(result[0])
 				if !strings.Contains(s, "a") {
-					t.Errorf("expected JSON containing 'a', got %q", s)
+					t.Errorf("expected text containing 'a', got %q", s)
 				}
 			},
 		},
@@ -386,9 +386,6 @@ func TestTypeLiteralNoPanicNative(t *testing.T) {
 		name string
 		expr string
 	}{
-		// clone/getpath/setpath/inject/merge/walk/items/transform/validate/
-		// selector moved to the boru:struct module; their type-literal
-		// no-panic coverage lives in the module tests (struct_module_test.go).
 		{"size-map", `size Map`},
 		{"size-list", `size List`},
 		{"flatten-list", `flatten List`},
@@ -437,8 +434,8 @@ func TestNativeFnInNestedParens(t *testing.T) {
 		expected string
 	}{
 		{
-			name:     "merge-nested-parens",
-			expr:     `(({a:1} StructUtil.merge {b:2}) StructUtil.merge {c:3})`,
+			name:     "set-nested-parens",
+			expr:     `(({a:1} set b 2) set c 3)`,
 			expected: "",
 		},
 		{
@@ -447,8 +444,8 @@ func TestNativeFnInNestedParens(t *testing.T) {
 			expected: "3",
 		},
 		{
-			name:     "clone-in-nested",
-			expr:     `(({a:1} StructUtil.clone) StructUtil.merge {b:2})`,
+			name:     "sort-in-nested",
+			expr:     `(({a:1} sort) set b 2)`,
 			expected: "",
 		},
 	}
@@ -481,10 +478,10 @@ func TestNativeFnInFnBodyChained(t *testing.T) {
 		check func(t *testing.T, result []native.Value)
 	}{
 		{
-			name: "clone-then-merge",
-			// StructUtil.clone is forward-eligible, so group it to take m from the
-			// stack rather than collecting the following StructUtil.merge token.
-			def:  `def f fn [[m:Map] [Map] [(m StructUtil.clone) StructUtil.merge {extra:1}]]`,
+			name: "sort-then-set",
+			// sort is forward-eligible, so group it to take m from the stack
+			// rather than collecting the following set token.
+			def:  `def f fn [[m:Map] [Map] [(m sort) set extra 1]]`,
 			call: `{a:1} f`,
 			check: func(t *testing.T, result []native.Value) {
 				t.Helper()
@@ -505,8 +502,8 @@ func TestNativeFnInFnBodyChained(t *testing.T) {
 			},
 		},
 		{
-			name: "merge-then-size",
-			def:  `def f fn [[m:Map] [Integer] [(m StructUtil.merge {x:1}) size]]`,
+			name: "set-then-size",
+			def:  `def f fn [[m:Map] [Integer] [(m set x 1) size]]`,
 			call: `{a:1} f`,
 			check: func(t *testing.T, result []native.Value) {
 				t.Helper()
@@ -514,8 +511,8 @@ func TestNativeFnInFnBodyChained(t *testing.T) {
 			},
 		},
 		{
-			name: "merge-then-jsonify",
-			def:  `def f fn [[m:Map] [String] [(m StructUtil.merge {b:2}) StructUtil.jsonify]]`,
+			name: "set-then-join-keys",
+			def:  `def f fn [[m:Map] [String] [join "," ((m set b 2) keys)]]`,
 			call: `{a:1} f`,
 			check: func(t *testing.T, result []native.Value) {
 				t.Helper()
@@ -524,7 +521,7 @@ func TestNativeFnInFnBodyChained(t *testing.T) {
 				}
 				s, _ := native.AsString(result[0])
 				if !strings.Contains(s, "a") || !strings.Contains(s, "b") {
-					t.Errorf("expected JSON with 'a' and 'b', got %q", s)
+					t.Errorf("expected text with 'a' and 'b', got %q", s)
 				}
 			},
 		},
@@ -576,7 +573,7 @@ func TestNativeFnInFnBodyCalledMultipleTimes(t *testing.T) {
 // native function body can be invoked multiple times in sequence.
 func TestNativeFnInFnBodyRepeatedCalls(t *testing.T) {
 	steps := []string{
-		`def f fn [[m:Map] [Map] [m StructUtil.merge {added:true}]]`,
+		`def f fn [[m:Map] [Map] [m set added true]]`,
 		`{a:1} f`,
 	}
 	result, err := runNativeSteps(t, nil, steps)

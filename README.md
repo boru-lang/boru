@@ -264,12 +264,11 @@ mid-2026 snapshots most commonly need these renames:
 - **Utility modules took a `-util` suffix** (avoiding builtin type-name
   clashes): `boru:array` → `boru:array-util` (binds `ArrayUtil`), and
   likewise `boru:math-util`, `boru:time-util`, `boru:type-util`,
-  `boru:matrix-util`, `boru:bin-util`, `boru:struct-util`,
-  `boru:logic-util`, `boru:string-util`.
+  `boru:matrix-util`, `boru:bin-util`, `boru:logic-util`,
+  `boru:string-util`.
 - **Words moved out of core into modules:** string words →
   `boru:string-util` (with `indexof` now **haystack-last**, and the list
-  form split out as `ArrayUtil.indices`); voxgig-struct words
-  (`merge`, `setpath`, `jsonify`, …) → `boru:struct-util`; bitwise →
+  form split out as `ArrayUtil.indices`); bitwise →
   `boru:bin-util`; I/O except `print` → `boru:io`; HTTP → `boru:net`;
   clock/async → `boru:time-util`; derived boolean connectives →
   `boru:logic-util`. Moved words are no longer available unqualified.
@@ -281,15 +280,20 @@ mid-2026 snapshots most commonly need these renames:
   {…}`. Class instances are flat (no prototype chain), **sealed**
   (undeclared field writes raise `sealed_field`), strictly typed at
   `make` and `set` (no silent conversion; predicate field types run),
-  root under `Ideal/Class` (so `p is Object` is now false), and
-  serialize as pure JSON with a `$class` key (`StructUtil.jsonify` /
-  `StructUtil.reify`).
+  and root under `Ideal/Class` (so `p is Object` is now false).
 - **`set` mutates a Store or class instance in place and returns
   nothing** — `def r (b set k v)` binds nothing; read the container
   back instead. A **FlexMap**/**FlexList** `set` also mutates in place
   but *returns the node* (so writes chain). On an immutable **Map**,
   `set` is copy-returning: `{a:1} set b 2` yields a new map and the
   receiver is unchanged.
+- **`boru:struct-util` is removed.** Its `StructUtil` words (voxgig/struct's
+  `merge`, `getpath`, `setpath`, `clone`, `walk`, `transform`, `inject`,
+  `validate`, `jsonify`, `reify`, …) have no replacement module: a path
+  is `get`, `set` and dotted reach (`m.a.b`; a nested write rebuilds each
+  level, `m set a (m.a set b 2)`), JSON text is `emit json`
+  (`boru:emitlang`) and `parse json` (`boru:parselang`), an instance from
+  a map is `make`, and a tree walk is the core `walk`.
 
 
 ## Contributing

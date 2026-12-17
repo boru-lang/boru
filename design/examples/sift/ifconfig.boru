@@ -23,7 +23,6 @@
 import "boru:sift"            # Sift.parse / define / check / spec      (PROPOSED)
 import "boru:parselang"       # the `parse <kind>` word + ParseLang.source
 import "boru:string-util"     # StringUtil.split / trim
-import "boru:struct-util"     # StructUtil.merge — the rx/tx pair fold
 
 # ---------------------------------------------------------------------------
 # Sample capture (Linux net-tools 2.10). Multi-line string literals are not a
@@ -102,6 +101,19 @@ def ifc-entry fn [[line:String] [Any] [
   ((ifc-line-specs get (k2)) otherwise (ifc-line-specs get (ws get 0)))
 ]]
 
+# b merged over a: where both hold a map they merge key by key, otherwise
+# b's value wins — so an RX/TX counter-line pair fills one nested map.
+def ifc-merge fn [[a:Any b:Any] [Any] [
+  if (b is Map)
+    [if (a is Map)
+        [fold [var [[k acc] acc set (k) (ifc-merge (acc get k) (b get k))]]
+            (keys b) a
+        ]
+        [b]
+    ]
+    [b]
+]]
+
 # Fold step. NB quotation-fold stack order: the ELEMENT rides on top, so the
 # params read [line acc] (top → sig[0]) — verified against `[] fold [push] […]`.
 def ifc-line fn [[line:String acc:Map] [Map] [
@@ -113,10 +125,10 @@ def ifc-line fn [[line:String acc:Map] [Map] [
                             opts:{re: entry.re  per:'source'
                                   types: (entry.types otherwise {})}} line)
     def into entry.into             # dotted miss → None → merge at top level
-    if (into is None) [ StructUtil.merge acc parsed ] [
+    if (into is None) [ ifc-merge acc parsed ] [
       if entry.many
         [ acc set (into) (push parsed (acc get (into))) ]   # inet/inet6 accumulate
-        [ StructUtil.merge acc ({} set (into) parsed) ]     # rx/tx pairs deep-merge
+        [ ifc-merge acc ({} set (into) parsed) ]            # rx/tx pairs deep-merge
     ]
   ]
 ]]

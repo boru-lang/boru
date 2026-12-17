@@ -74,7 +74,8 @@ The package's examples show each of these, and `go test` runs them.
 The module is at major version zero, and a release may change its API.
 It needs Go 1.27 or newer and builds for 64-bit platforms. The kernel's
 modules (core, parser, check, basic) build for 32-bit ones too; this one
-waits on a dependency, `github.com/voxgig/struct/go`, that does not yet.
+waits on a dependency that does not yet: `github.com/voxgig/struct/go`,
+which `github.com/voxgig/udk/go` (behind the SDK words) requires.
 
 The language itself is documented in the repository:
 [tutorial](https://github.com/boru-lang/boru/blob/main/TUTORIAL.md),

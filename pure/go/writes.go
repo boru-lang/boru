@@ -6,8 +6,7 @@ package pure
 // (AdoptTyped). Check mode reports the type_error a write the runtime will
 // refuse raises (CheckTypedWrite), and the weak_value_error a weak
 // container declines (WeakValueMirror). The flex, storage and list words and
-// the array module's insert-at here share them with lang's setpath, which
-// reaches them by name.
+// the array module's insert-at share them.
 
 import (
 	"fmt"

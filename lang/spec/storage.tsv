@@ -126,7 +126,7 @@ context set 'msg' 'hi' end def s ( context get 'msg' ) s	'hi'
 # 7. Map set — copy-returning (Map stays immutable)		
 # ====================================================================		
 # `set` on a Map returns a NEW map with the key bound and leaves the		
-# receiver untouched — the copy-returning contract of push/setpath,		
+# receiver untouched — the copy-returning contract of push,		
 # in contrast to the in-place Store / class-instance forms above (which
 # return nothing). Keys are strings or atoms; computed keys via
 # parens. Calls chain, so maps build incrementally in a pipeline.		

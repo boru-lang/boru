@@ -152,13 +152,11 @@
 // [CheckTypedWrite], [WeakValueMirror], [FlexListShapeWrite] and
 // [FlexGrowReturns] are the write rules of a typed or weak container, at
 // run time and in the check pass, which the flex and storage words and
-// the array module's insert-at share with the list set's push and unshift
-// and the whole language's setpath.
-// [ReTagContainer] and [TypedMergeOperand] give a container rebuilt from
-// a typed operand that operand's element type, [TypedListResidual] and
-// [TypedMapResidual] keep it on a copy's check-mode result, and
-// [ModuleNSFields] and [ModuleExportGet] read a module namespace's
-// fields. [ParseLangFnSigWhy], [MiniLangFnSigWhy] and [EmitLangFnSigWhy]
+// the array module's insert-at share with the list set's push and unshift.
+// [TypedListResidual] and [TypedMapResidual] keep a typed container's
+// element type on a copy's check-mode result, and [ModuleNSFields] and
+// [ModuleExportGet] read a module namespace's fields.
+// [ParseLangFnSigWhy], [MiniLangFnSigWhy] and [EmitLangFnSigWhy]
 // are the contracts a fn value meets to serve parse, mini and emit, and
 // [MiniLangFnFilterShaped] says whether a mini-language is a filter, whose
 // expansion waits for its subject.

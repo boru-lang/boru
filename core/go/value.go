@@ -1402,7 +1402,7 @@ type Datum struct {
 	// Construction (unifyTyped*WithConcrete) is the sole origin; it lets a
 	// concrete {:T} value stay CONCRETE (Data is still the
 	// MapPayload/ListPayload, AsMap/AsList/IsConcrete unchanged) while
-	// carrying the element type that write-enforcement (set/setpath/merge)
+	// carrying the element type that write-enforcement (set/push/append)
 	// and strict reads consult. The constraint is the child Value verbatim —
 	// a bare type literal, a disjunct ({:(A tor B)}), or a nested
 	// typed-container literal ({:[:Integer]}). Read via ElemConstraint()

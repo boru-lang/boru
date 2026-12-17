@@ -885,14 +885,11 @@ subclass instance never equals a parent instance); `eq` is identity
 `undef <Class>` removes the *name* (construction errors), but live
 instances keep their identity, reads, and typed writes.
 
-Serialization: `StructUtil.jsonify` emits a `$class` marker on
-instances (user keys starting with `$` are escaped to `$$`), and
-`StructUtil.reify Target json-or-node` hydrates back through `make`
-— defaults fill, required fields and predicates enforce, unknown
-keys error. The target is an explicit class or a `tor` union the
-`$class` selects within. `StructUtil.clone` copies an instance
-type-preservingly; `StructUtil.setpath` returns a *new* instance
-with the edit applied, schema-checked.
+Serialization: `emit json` (`boru:emitlang`) writes an instance as
+its fields alone — `{"x":1,"y":"a"}`, with no key that names the
+class — and `make Target (parse json text)` (`boru:parselang`)
+builds one back through `make`: defaults fill, required fields and
+predicates enforce, unknown keys error.
 
 Classes sit in a 2×2 container table:
 
@@ -967,8 +964,7 @@ instantiation, a bare `Box` in any type position means "any
 instantiation of Box", and sibling instantiations are distinct
 types — v1 generics are **invariant**, so `Box<Integer>` is not a
 `Box<Number>`. Class instantiations keep the full class contract
-(strict field typing, sealing, `deq` per-instantiation,
-jsonify/reify serialization).
+(strict field typing, sealing, `deq` per-instantiation).
 
 The angle form is pure sugar over four ordinary words, desugared at
 parse time — `def Name<…>` is `def Name gen [...]`, and a use-site
@@ -1817,13 +1813,12 @@ source, and the one past that is refused as `[boru/evaluation_limit]`,
 "the value nests deeper than 10000 levels". Nothing of the value is
 written or answered: the refusal is of the whole value. Data read in
 is bounded the same way: a document nested past ten thousand levels —
-to `IO.read`, `StructUtil.parse`, `parse json` — is refused with that
+to `IO.read`, `parse json` — is refused with that
 error, not reported malformed, and so is data nested that deep handed to
-a word that converts it whole (every `StructUtil` word, `flatten`,
-`pad`, `join`, `filter`, the SDK words), writes it out (`emit <kind>`,
-`IO.write`), or goes down through it for its shape or its paths
-(`ArrayUtil.shape`, `rank`, `reshape` and `eachrank`, `walk`, `setpath`,
-`xml-text`), and a message `send`, which reads a value whole to know it
+a word that converts it whole (`flatten`, `pad`, `join`, `filter`, the
+SDK words), writes it out (`emit <kind>`, `IO.write`), or goes down
+through it for its shape or its paths (`ArrayUtil.shape`, `rank`,
+`reshape` and `eachrank`, `walk`, `xml-text`), and a message `send`, which reads a value whole to know it
 may be sent. A recursive `IO.list` or `IO.copy` stops at a directory
 tree nested ten thousand levels deep.
 Where a value is only SHOWN — the result a run prints, a value
@@ -2461,8 +2456,9 @@ word — `size` subsumes it.
 > {} set a 1 set b 2            # returns {a:1 b:2} — incremental build chains
 > ```
 >
-> For deep-path updates on plain data, `StructUtil.setpath` remains
-> the tool (`{a:{b:1}} StructUtil.setpath "a/b" 2`).
+> A deep-path update rebuilds each level it passes through:
+> `m set a (m.a set b 2)` over `{a:{b:1} c:2}` returns
+> `{a:{b:2} c:2}`.
 >
 > A Store holds a store written into it **by reference**, so it cannot
 > be written into itself, nor into a store it holds: that write is
@@ -2881,7 +2877,6 @@ modules keep plain names.
 | `boru:math-util` | `MathUtil` | Extended numerics: trig, statistics, special functions, IEEE-754 classifiers. |
 | `boru:array-util` | `ArrayUtil` | Specialised APL-style array vocabulary (see above). |
 | `boru:string-util` | `StringUtil` | String words — `upper`, `split`, `indexof` (haystack-last), `replace`, … all subject-last. |
-| `boru:struct-util` | `StructUtil` | voxgig-struct data words — `clone`, `getpath`, `setpath`, `merge`, `walk`, `transform`, `jsonify`, … |
 | `boru:bin-util` | `BinUtil` | Bitwise ops plus `popcount`, `clz`, `ctz`, `bitlen`, `fnv32`/`fnv64`, and `base64`/`hex` `-encode`/`-decode`. |
 | `boru:logic-util` | `LogicUtil` | Derived boolean connectives — `nand`, `nor`, `xnor`, `iff`, `implies`. |
 | `boru:type-util` | `TypeUtil` | Type utilities — `tpartial`, … |
@@ -2894,13 +2889,6 @@ modules keep plain names.
 | `boru:query` | `Query` | SQL-flavoured query pipeline. |
 | `boru:report` | `Report` | Tabular result reporting. |
 | `boru:vm` | `Vm` | Run boru source in-memory — `run`, `run-with`, `run-sandbox`, `run-compute`. Sandboxes nest as deep as the policy's `limits.maxSubEngineDepth` allows (8 where it sets none). |
-
-> **`StructUtil.merge` is a deep, index-wise merge** — lists merge
-> element-by-element (`{kids:[99]} {kids:[10,20]} StructUtil.merge`
-> returns `{kids:[99,20]}`), so using it as a one-field update can fuse
-> sibling structures. For a single-field edit, use the copy-returning
-> `StructUtil.setpath`: `{a:1,b:2} StructUtil.setpath "b" 3` returns
-> `{a:1, b:3}` (deep paths work too: `setpath "a/b/c" v`).
 
 > **`boru:io` filesystem surface.** File I/O is **Pathon-only**: every
 > target is a `Scalar/Micron/Pathon` built with `make Pathon "…"` — a bare

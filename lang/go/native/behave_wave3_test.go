@@ -6,10 +6,9 @@ import (
 )
 
 // Wave-3 coverage for native_behave.go (the behave word, the sig
-// validators, and the userBehavior capability wrapper) and reify.go
-// (class hydration from Nodes and JSON text). The program shapes mirror
-// lang/go/test/behave.tsv and lang/spec/module-struct.tsv, run here in
-// the native package so the handlers count toward its self-coverage.
+// validators, and the userBehavior capability wrapper). The program
+// shapes mirror lang/go/test/behave.tsv, run here in the native package
+// so the handlers count toward its self-coverage.
 
 func w3Behave(t *testing.T, src string) (string, error) {
 	t.Helper()
@@ -128,24 +127,11 @@ make P2 {x:1}`)
 // ---- behave nodify ----
 
 func TestW3BehaveNodify(t *testing.T) {
-	// Default: values with no nodify behavior pass through.
-	w3BehaveWant(t, `5 nodify`, `5`)
-	w3BehaveWant(t, `nodify {a:1}`, `{a:1}`)
-	// A custom projection renames and drops fields.
-	w3BehaveWant(t, `def Person class {name:String age:Integer secret:String}
-behave nodify/q (fn [[Person] [Any] [{n: (a 'name' get), age: (a 'age' get)}]])
-make Person {name:'Alice' age:30 secret:'hush'} nodify`, `{n:'Alice' age:30}`)
-	// Scalar collapse.
-	w3BehaveWant(t, `def Money class {cents:Integer}
-behave nodify/q (fn [[Money] [Any] [(a 'cents' get)]])
-make Money {cents:1234} nodify`, `1234`)
-	// Sig rejections.
+	// The slot takes a function of one parameter. (No word of the
+	// language reads the slot: its readers were boru:struct-util's
+	// jsonify and nodify, which are gone.)
 	w3BehaveErr(t, `def F class {x:Integer} behave nodify/q (fn [[F F] [Any] [42]])`,
 		"1 arg")
-	// A body error propagates.
-	w3BehaveErr(t, `def E class {x:Integer}
-behave nodify/q (fn [[E] [Any] [quux]])
-make E {x:1} nodify`, "quux")
 }
 
 // ---- behave unify ----
@@ -195,50 +181,4 @@ func TestW3BehaveUnifyRejections(t *testing.T) {
 		"same type")
 	w3BehaveErr(t, `def Item refine Integer behave unify/q (fn [[a:Item b:Item] [String] [a]])`,
 		"return type must match")
-}
-
-// ---- reify: Node and JSON-text hydration ----
-
-func TestW3ReifyNode(t *testing.T) {
-	w3BehaveWant(t, `def Point class {x:1, y:2} def p (reify Point {x:9}) p typeof`, `Point`)
-	w3BehaveWant(t, `def Point class {x:1, y:2} (reify Point {x:9}) dot y`, `2`)
-	w3BehaveErr(t, `def Point class {x:1} reify Point {z:5}`, "unknown field")
-	w3BehaveErr(t, `reify Integer {x:1}`, "must be a class")
-}
-
-func TestW3ReifyJSONText(t *testing.T) {
-	w3BehaveWant(t, `def Point class {x:1} (reify Point '{"x": 9}') dot x`, `9`)
-	w3BehaveErr(t, `def Point class {x:1} reify Point '{bad'`, "invalid JSON")
-	w3BehaveErr(t, `def Point class {x:1} reify Point '[1, 2]'`, "expected a JSON object")
-	w3BehaveErr(t, `def Point class {x:1} reify Point '{"$bogus": 1}'`, "unknown metadata key")
-	w3BehaveErr(t, `def Point class {x:1} reify Point '{"$class": 5}'`, "$class must be a string")
-	w3BehaveErr(t, `def Point class {x:1} reify Point '{"$class": "Other"}'`, "does not match target class")
-}
-
-func TestW3ReifyUnion(t *testing.T) {
-	base := `def Circle class {r:1.0} def Square class {side:1.0} def Shape (Circle tor Square) `
-	w3BehaveWant(t, base+`(reify Shape (jsonify (make Square {side:4.0}))) typeof`, `Square`)
-	w3BehaveErr(t, base+`reify Shape {r:2.0}`, "needs a $class")
-	w3BehaveErr(t, base+`reify Shape '{"$class": "Blob"}'`, "not a member of the union")
-}
-
-func TestW3ReifySchemaRecovery(t *testing.T) {
-	// A JSON integer lands as the Float the predicate field declares.
-	w3BehaveWant(t, `def Radius (Float gte 0.0) def Circle class {r:Radius} (reify Circle '{"r": 5}') dot r`, `5.0`)
-	// The predicate still runs strictly after recovery.
-	w3BehaveErr(t, `def Radius (Float gte 0.0) def Circle class {r:Radius} reify Circle '{"r": -1.5}'`, "does not satisfy")
-	// A string field declared Atom recovers to an Atom.
-	w3BehaveWant(t, `def Tagged class {kind:Atom} ((reify Tagged '{"kind": "circle"}') dot kind) typeof`, `Atom`)
-}
-
-func TestW3ReifyNestedAndLeaves(t *testing.T) {
-	// Nested class hydrates recursively — from a Node and from JSON text.
-	w3BehaveWant(t, `def Inner class {v:1} def Outer class {i:Inner} ((reify Outer {i:{v:9}}) dot i) dot v`, `9`)
-	w3BehaveWant(t, `def Inner class {v:1} def Outer class {i:Inner} ((reify Outer '{"i": {"v": 9}}') dot i) dot v`, `9`)
-	// JSON leaves: bool, list, float, null.
-	w3BehaveWant(t, `def P class {on:Boolean} (reify P '{"on": true}') dot on`, `true`)
-	w3BehaveWant(t, `def P class {xs:List} (reify P '{"xs": [1, 2]}') dot xs`, `[1 2]`)
-	w3BehaveWant(t, `def P class {f:1.5} (reify P '{"f": 2.5}') dot f`, `2.5`)
-	// The jsonify→reify round trip is structurally exact.
-	w3BehaveWant(t, `def P class {x:1} def p (make P {x:5}) (reify P (jsonify p)) deq p`, `true`)
 }

@@ -322,7 +322,6 @@ def x 1 for [0 10001] [ def x [x] ] def Deep fnpred v:Any [canon x drop v] def k
 def x 1 for [0 10001] [ def x [x] ] def Deep fnpred v:Any [canon x drop v] def k fn [[a:Deep b:Any] [Any] [false] [a:Any b:Any] [Any] [true]] fold k/v {a:1} 0	ERROR:the value nests deeper than 10000 levels	…at `fold`'s
 def x 1 for [0 10001] [ def x [x] ] def Deep fnpred v:Any [canon x drop v] def k fn [[p:Deep] [Any] [false] [p:Any] [Any] [true]] walk {mode: "depth"} {a:1} k/v	ERROR:the value nests deeper than 10000 levels	…at `walk`'s hook
 def x 1 for [0 10001] [ def x [x] ] def Deep fnpred v:Any [canon x drop v] import "boru:fn-util" def k fn [[p:Deep] [Any] [false] [p:Any] [Any] [true]] def i fn [[v:Any] [Any] [v]] def h (FnUtil.compose k/v i/v) end (h 1)	ERROR:the value nests deeper than 10000 levels	…at a combinator's operand
-def x 1 for [0 10001] [ def x [x] ] def Deep fnpred v:Any [canon x drop v] import "boru:struct-util" def k fn [[p:Deep] [Any] [false] [p:Any] [Any] [true]] StructUtil.walk k/v {a:1}	ERROR:the value nests deeper than 10000 levels	…at `StructUtil.walk`'s callback
 def x 1 for [0 10001] [ def x [x] ] def Deep fnpred v:Any [canon x drop v] import "boru:io" def k fn [[p:Deep] [String] ['deny'] [p:Any] [String] ['allow']] IO.mount {read: k/v} do [IO.read (make Pathon "x")] error [dot code]	evaluation_limit/q	…and at a mounted filesystem's handler, whose refusal is no failure of the read's
 def x 1 for [0 9999] [ def x [x] ] def Deep fnpred v:Any [canon x drop v] def svc (service {}) add {op:"x"} (fn [[req:Deep state:Any] [Any] [false] [req:Any state:Any] [Any] [true]]) svc call {op:"x"} svc	false	a service's handler is chosen the same way: a request at the bound takes the typed overload
 def x 1 for [0 10001] [ def x [x] ] def Deep fnpred v:Any [canon x drop v] def svc (service {}) add {op:"x"} (fn [[req:Deep state:Any] [Any] [false] [req:Any state:Any] [Any] [true]]) svc call {op:"x"} svc	ERROR:the value nests deeper than 10000 levels	…and one past it is refused, not handed to the catch-all
@@ -330,12 +329,10 @@ def x 1 for [0 9999] [ def x [x] ] def Deep fnpred v:Any [canon x drop v] def De
 def x 1 for [0 10001] [ def x [x] ] def Deep fnpred v:Any [canon x drop v] def Deep2 fnpred [[v:Deep] [v] [v:Any] [None]] 1 is Deep2	ERROR:the value nests deeper than 10000 levels	…and past it the signature's refused test is `is`'s refusal, not a false
 def x 1 for [0 10001] [ def x [x] ] def Deep fnpred v:Any [canon x drop v] 1 is Deep	ERROR:the value nests deeper than 10000 levels	…as a predicate type's body that cannot be read to its end is
 def bad fnpred v:Any [raise "boom"] 1 is bad/v	false	…while any other failure of a predicate is no member, as before
-import "boru:struct-util" def y 1 for [0 9999] [ def y [y] ] size (StructUtil.walk (fn [[p:Any] [Any] [if (p.key eq "k") [y] [p.value]]]) (fn [[p:Any] [Any] [p.value]]) {k:1})	1	a callback's answer replaces its node, so a walk's tree can nest deeper than any answer: at the bound it is answered
-import "boru:struct-util" def y 1 for [0 10000] [ def y [y] ] StructUtil.walk (fn [[p:Any] [Any] [if (p.key eq "k") [y] [p.value]]]) (fn [[p:Any] [Any] [p.value]]) {k:1}	ERROR:the value nests deeper than 10000 levels	…and past it the node has no value to hand the next callback, which was handed its print and kept it as the answer
 
 # The kernel's other walks of a value count on the same bound: the display
-# of a step's stack, a fn's record pattern, the captures of a fn's body, the
-# deep copy, and a class's default. A pattern and a body are data a program
+# of a step's stack, a fn's record pattern, the captures of a fn's body, and
+# the deep copy of a class's default. A pattern and a body are data a program
 # can compute — the 3-argument `fn` takes both — so they can hold what has
 # no end. (Until 2026-12-04 a map that holds itself ended the process at the
 # trace, the pattern and the default; a body or a value past the bound was
@@ -347,11 +344,6 @@ def h {k:Integer} def f (fn h [Integer] [7]) f {k:5}	7	a computed pattern that e
 def x 1 for [0 10001] [ def x [x] ] def b [x] def mk fn [[] [Any] [fn {} [Any] b]] mk	ERROR:the value nests deeper than 10000 levels	a fn made inside a fn captures what its body names, and a computed body past the bound has no end to read
 def x 1 for [0 10001] [ def x [x] ] def b [x] def mk fn [[] [Any] [[] b afn]] mk	ERROR:the value nests deeper than 10000 levels	…nor has a lambda's
 def x 1 for [0 10000] [ def x [x] ] def b [x] def mk fn [[] [Any] [fn {} [Any] b]] typeof (mk)	Function	…and a body at the bound is read whole
-import "boru:struct-util" def x 1 for [0 10001] [ def x [x] ] StructUtil.clone x	ERROR:the value nests deeper than 10000 levels	the deep copy has no copy to finish past the bound
-import "boru:struct-util" def x 1 for [0 10000] [ def x [x] ] size (StructUtil.clone x)	1	…and copies a value at the bound
-import "boru:struct-util" for [0 10001] [ context set 'k' 1 end ] def c (StructUtil.clone (context)) c get 'k'	1	a store's layers, one a write, are a sequence and not a nesting: a context written past the bound is copied whole
-import "boru:struct-util" for [0 10001] [ context set 'k' 1 end ] context del 'k' end def c (StructUtil.clone (context)) c has 'k'	false	…its tombstones with it
-import "boru:struct-util" def m (flex {a:1}) m set 'self' m drop def c (StructUtil.clone m) [(c.self eq c) (c eq m) c.self.self.a]	[true false 1]	a map that holds itself is a cycle the copy follows once: the copy holds itself, not the map
 def m (flex {a:1}) m set 'self' m drop def C class {f: m} make C {}	ERROR:the value nests deeper than 10000 levels	a class's mutable default is copied for each instance, and one that holds itself has no end to copy
 def m (flex {a:1}) m set 'self' m drop def C class {f: m} do [make C {}] error [dot code]	evaluation_limit/q	…which `do` traps
 def m (flex [1]) def C class {f: m} def a (make C {}) def b (make C {}) a.f push 2 drop b.f size	1	a default that ends is each instance's own, as before

@@ -125,7 +125,7 @@ and the parser turns it into `Node/Map` / `Node/List` values
 (`parser/go/parse.go::convertMapData` / `convertDataList`). There
 is no separate "parse a JSON string at runtime" step for source-level
 data; runtime parsing exists (`parse json '…'`,
-`StructUtil.parse`) but it is for *external* text, not for literals a
+`parse jsonic '…'`) but it is for *external* text, not for literals a
 programmer types.
 
 XML has only the runtime-parse half today: `parse xml '<r><a>1</a></r>'`

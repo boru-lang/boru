@@ -28,27 +28,26 @@ import (
 // is the format family's (pure/format/go/modules), and minilang the query
 // family's (pure/query/go/modules); find answers all of them.
 var modules = map[string]func(parent *native.Registry) (native.ModuleDesc, error){
-	"time-util":   BuildTimeModule,
-	"tui":         BuildTuiModule,
-	"vm":          BuildVMModule,
-	"report":      BuildReportModule,
-	"test":        BuildTestModule,
-	"rand":        BuildRandModule,
-	"query":       BuildQueryModule,
-	"struct-util": BuildStructModule,
-	"io":          BuildIOModule,
-	"net":         BuildNetModule,
-	"parselang":   BuildParseLangModule,
-	"sift":        BuildSiftModule,
-	"cli":         BuildCliModule,
-	"parse":       BuildParseModule,
-	"model":       BuildModelModule,
-	"log":         BuildLogModule,
-	"repl":        BuildReplModule,
-	"debug":       BuildDebugModule,
-	"scry":        BuildScryModule,
-	"vault":       BuildVaultModule,
-	"vault-tui":   BuildVaultTuiModule,
+	"time-util": BuildTimeModule,
+	"tui":       BuildTuiModule,
+	"vm":        BuildVMModule,
+	"report":    BuildReportModule,
+	"test":      BuildTestModule,
+	"rand":      BuildRandModule,
+	"query":     BuildQueryModule,
+	"io":        BuildIOModule,
+	"net":       BuildNetModule,
+	"parselang": BuildParseLangModule,
+	"sift":      BuildSiftModule,
+	"cli":       BuildCliModule,
+	"parse":     BuildParseModule,
+	"model":     BuildModelModule,
+	"log":       BuildLogModule,
+	"repl":      BuildReplModule,
+	"debug":     BuildDebugModule,
+	"scry":      BuildScryModule,
+	"vault":     BuildVaultModule,
+	"vault-tui": BuildVaultTuiModule,
 }
 
 // Resolve resolves a native module name and returns a ModuleDesc.
@@ -223,20 +222,6 @@ func InstallRandExports(r *native.Registry) error {
 // InstallTestExports builds the test module and installs its exports as defs.
 func InstallTestExports(r *native.Registry) error {
 	desc, err := BuildTestModule(r)
-	if err != nil {
-		return err
-	}
-	for name, exportMap := range desc.Exports {
-		r.Defs.Push(name, native.NewMap(exportMap))
-	}
-	return nil
-}
-
-// InstallStructExports builds the struct module and installs its exports as
-// defs — the convenience equivalent of running `import "boru:struct-util"` in test
-// setup, so `StructUtil.merge` etc. resolve without wiring the full resolver.
-func InstallStructExports(r *native.Registry) error {
-	desc, err := BuildStructModule(r)
 	if err != nil {
 		return err
 	}

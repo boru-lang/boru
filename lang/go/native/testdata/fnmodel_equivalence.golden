@@ -85,8 +85,6 @@ WORD changecase
   [Scalar/Atom] barrier=1 returns=[Scalar/String]
 WORD class
   [Node/Map] barrier=1 runcheck returns=[Type]
-WORD clone
-  [Any] barrier=1 +returnsfn
 WORD close
   [Ideal/Watcher] barrier=1
   [Ideal/Mmap] barrier=1
@@ -384,9 +382,6 @@ WORD get
   [Scalar/Atom Scalar/Micron] barrier=1 +returnsfn
   [Scalar/Atom None] barrier=1 returns=[None]
   [Any None] barrier=1 returns=[None]
-WORD getpath
-  [Ideal/Reach Any] barrier=2 returns=[Any]
-  [Scalar/String Any] barrier=2 returns=[Any]
 WORD getr
   [Scalar/String Ideal/Module] barrier=1 +returnsfn
   [Scalar/String Ideal/Class] barrier=1 +returnsfn
@@ -455,8 +450,6 @@ WORD import
 WORD indexof
   [Scalar/String Scalar/String Node/Map] barrier=3 returns=[Scalar/Number/Integer]
   [Scalar/String Scalar/String] barrier=2 returns=[Scalar/Number/Integer]
-WORD inject
-  [Any Any] barrier=2 returns=[Any] +returnsfn
 WORD inner
   [Node/List Node/List Node/List Node/List] barrier=4 noeval={0,1} +returnsfn
 WORD inspect
@@ -473,14 +466,9 @@ WORD is-tty
   [Scalar/Atom/StreamKind] barrier=1 returns=[Scalar/Boolean]
 WORD istype
   [Any] barrier=1 returns=[Scalar/Boolean]
-WORD items
-  [Any] barrier=1 returns=[Node/List]
 WORD join
   [Scalar/String Node/List] barrier=2 returns=[Scalar/String]
   [Node/List] barrier=1 returns=[Scalar/String]
-WORD jsonify
-  [Node/Map Any] barrier=2 returns=[Scalar/String]
-  [Any] barrier=1 returns=[Scalar/String]
 WORD keys
   [Node/Map] barrier=1 returns=[Node/List]
 WORD link
@@ -530,10 +518,6 @@ WORD make
 WORD match
   [Scalar/String Scalar/String Node/Map] barrier=3 returns=[Node/Map]
   [Scalar/String Scalar/String] barrier=2 returns=[Node/Map]
-WORD merge
-  [Node/Map Node/List] barrier=2 returns=[Node/List] +returnsfn
-  [Node/List Node/Map] barrier=2 returns=[Node/List] +returnsfn
-  [Any Any] barrier=2 returns=[Any] +returnsfn
 WORD mini
   [Type/Function Scalar/String Node/Map] barrier=3 runcheck returns=[Any]
   [Scalar/Atom Scalar/String Node/Map] barrier=3 runcheck quote={0} returns=[Any]
@@ -574,8 +558,6 @@ WORD nip
   [Any Any] barrier=0 +returnsfn
 WORD node
   [Node] barrier=1 returns=[Node] +returnsfn
-WORD nodify
-  [Any] barrier=1 returns=[Any] +returnsfn
 WORD nor
   [Scalar/Boolean Scalar/Boolean] barrier=2 returns=[Scalar/Boolean]
   [Any Any] barrier=2 returns=[Scalar/Boolean]
@@ -613,7 +595,6 @@ WORD parse
   [Scalar/Atom Node/Map Any] barrier=3 runcheck quote={0} returns=[Any]
   [Type/Function Any] barrier=2 runcheck returns=[Any]
   [Scalar/Atom Any] barrier=2 runcheck quote={0} returns=[Any]
-  [Scalar/String] barrier=1 returns=[Any] +returnsfn
 WORD pathof
   [Any] barrier=1 typearg={0} returns=[Node/List]
 WORD patrun
@@ -679,9 +660,6 @@ WORD refine
 WORD register
   [Scalar/String Ideal/Pid] barrier=2
   [Scalar/Atom Ideal/Pid] barrier=2
-WORD reify
-  [Any Node/Map] barrier=2 returns=[Any] +returnsfn
-  [Any Scalar/String] barrier=2 returns=[Any] +returnsfn
 WORD remove
   [Node/Map Ideal/Patrun] barrier=2
   [Node/Map Ideal/Resource/Entity] barrier=2 returns=[Any]
@@ -714,8 +692,6 @@ WORD script-args
 WORD seek
   [Ideal/File Scalar/Number/Integer Node/Map] barrier=3 returns=[Scalar/Number/Integer]
   [Ideal/File Scalar/Number/Integer] barrier=2 returns=[Scalar/Number/Integer]
-WORD selector
-  [Node/Map Any] barrier=2 returns=[Node/List]
 WORD self
   [] barrier=0 returns=[Ideal/Pid]
 WORD send
@@ -745,11 +721,6 @@ WORD set
   [Scalar/Atom Any Node/Map/FlexMap] barrier=3 quote={0} returns=[Node/Map/FlexMap] +returnsfn
   [Scalar/Atom Any Node/Map] barrier=3 quote={0} returns=[Node/Map] +returnsfn
   [Scalar/Atom Any Scalar/Micron] barrier=3 quote={0} +returnsfn
-WORD setpath
-  [Ideal/Reach Any Any] barrier=3 returns=[Any] +returnsfn
-  [Scalar/String Any Any] barrier=3 returns=[Any] +returnsfn
-  [Any Ideal/Reach Any] barrier=3 returns=[Any] +returnsfn
-  [Any Scalar/String Any] barrier=3 returns=[Any] +returnsfn
 WORD shed
   [Scalar/Number/Integer Node/List] barrier=2 +returnsfn
 WORD shift
@@ -841,8 +812,6 @@ WORD tpartial
   [Any] barrier=1 returns=[Type]
 WORD trace
   [Node/List] barrier=1 returns=[Any]
-WORD transform
-  [Node/Map Any] barrier=2 returns=[Any]
 WORD trim
   [Scalar/String Node/Map] barrier=2 returns=[Scalar/String]
   [Scalar/Atom Node/Map] barrier=2 returns=[Scalar/String]
@@ -895,8 +864,6 @@ WORD upper
 WORD usurp
   [Type/Function] barrier=1 runcheck returns=[Type/Function]
   [Scalar/Atom] barrier=1 runcheck quote={0} returns=[Type/Function]
-WORD validate
-  [Node/Map Any] barrier=2 returns=[Any] +returnsfn
 WORD valof
   [Scalar/Atom] barrier=1 runcheck quote={0} returns=[Any]
 WORD vals
@@ -905,10 +872,7 @@ WORD var
   [Node/List] barrier=1 runcheck noeval={0} returns=[Any]
 WORD walk
   [Node/Map Any Any Any] barrier=4 noeval={2,3} +returnsfn
-  [Type/Function Type/Function Any] barrier=3 returns=[Any]
   [Node/Map Any Any] barrier=3 noeval={2} +returnsfn
-  [Type/Function Any] barrier=2 returns=[Any]
-  [Any] barrier=1 returns=[Node/List]
 WORD watch
   [Scalar/Micron/Pathon Node/List Node/Map] barrier=3 noeval={1} returns=[Ideal/Watcher]
   [Scalar/Micron/Pathon Node/List] barrier=2 noeval={1} returns=[Ideal/Watcher]

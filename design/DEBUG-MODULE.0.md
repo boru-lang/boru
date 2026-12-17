@@ -264,8 +264,8 @@ like `boru:io`'s `StreamKind`). Reach them as `Debug.TypeName`.
 | `StepRecord` | `refine Record [step:Integer pointer:Integer word:String stack-depth:Integer]` | stepping / profiling hook payloads |
 
 Returning structured records (rather than ad-hoc maps) lets callers pipe
-straight into `report.table`, assert with `boru:test`, or `getpath` into
-fields with type safety.
+straight into `report.table`, assert with `boru:test`, or read their
+fields with `get` or a dotted reach, with type safety.
 
 
 ## 6. Architecture & engine seams

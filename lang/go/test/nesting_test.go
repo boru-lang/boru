@@ -88,7 +88,7 @@ func TestBodyRecursionIsRefusedAsOneError(t *testing.T) {
 			`def f fn [[n:Integer][Any][ if (n gt 0) [ each ([kv:Any] => [ f (n sub 1) ]) {a:1} ] [ 0 ] ]] f %d`,
 			`{a:{a:{a:{a:{a:0}}}}}`},
 		{"a walk callback",
-			`import "boru:struct-util" def f fn [[n:Integer][Any][ if (n gt 0) [ StructUtil.walk {mode: "depth"} {} (m:Any => [ (f (n sub 1)) drop ]) ] [ 0 ] ]] f %d`,
+			`def f fn [[n:Integer][Any][ if (n gt 0) [ walk {mode: "depth"} {} (m:Any => [ (f (n sub 1)) drop ]) ] [ 0 ] ]] f %d`,
 			`{}`},
 		{"an error handler",
 			`def f fn [[n:Integer][Any][ if (n gt 0) [ do [ raise 'x' ] error [ drop f (n sub 1) ] ] [ 0 ] ]] f %d`,

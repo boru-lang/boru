@@ -12,13 +12,11 @@
 #                       iteration, and value-eval order — reflects that		
 #                       source order (design/FLEX-ATTRS.1.md §3). The		
 #                       order-destroying CANONICAL boundaries stay		
-#                       sorted: StructUtil.jsonify (kg ids hash its sort;		
-#                       the $class-leads contract rides it) and every		
-#                       decode / Ideal→Node projection whose upstream is		
-#                       an unordered Go map. Two named orders —		
-#                       representation (insertion) vs canonical (sorted)		
-#                       — not one inconsistency. `IO.write` is		
-#                       representation-faithful; `jsonify` canonicalizes.		
+#                       sorted: every decode / Ideal→Node projection		
+#                       whose upstream is an unordered Go map. Two named		
+#                       orders — representation (insertion) vs canonical		
+#                       (sorted) — not one inconsistency. `IO.write` is		
+#                       representation-faithful.		
 #		
 # Both are subtypes of the abstract `Node` (and, like everything, of		
 # `Any`). `typeof` on a bare `List`/`Map` type literal reports the		

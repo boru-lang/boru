@@ -27,7 +27,7 @@
 { a:1 b:2 }	{a:1 b:2}	two entries — insertion order preserved
 { a:1 b:2 c:3 }	{a:1 b:2 c:3}	three entries
 # Note: map keys are emitted in INSERTION (source) order (D1); the		
-# order-destroying serialization boundaries (jsonify, decode) stay		
+# order-destroying serialization boundaries (the decoders) stay		
 # sorted. See design/FLEX-ATTRS.1.md §3.		
 { age:30 name:'Alice' }	{age:30 name:'Alice'}	heterogeneous values
 { a:[ 1 2 ] b:{ x:9 } }	{a:[1 2] b:{x:9}}	nested list and map values
@@ -188,7 +188,7 @@ def foo 1 ({foo/q}).foo is Atom	true	/q shorthand stores a bare word as atom dat
 keys [1 2]	ERROR:signature	keys requires a map, not a list
 # === D1 — insertion-order normative pins (design/FLEX-ATTRS.1.md §3.5) ===		
 # Map literals preserve SOURCE key order; the order-destroying serialization		
-# boundaries (jsonify, decode) stay sorted — see the header doctrine.		
+# boundaries (the decoders) stay sorted — see the header doctrine.		
 {b:2 a:1 c:3}	{b:2 a:1 c:3}	literal renders in written order, not sorted
 {zz:1 aa:2 zz:3}	{zz:3 aa:2}	duplicate key keeps its first slot, takes the last value
 {b:(raise 'B-first') a:(raise 'A-second')}	ERROR:B-first	values eval in source order — first raise wins (b before a), not sorted (a)

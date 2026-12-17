@@ -222,8 +222,8 @@ func AdoptShapeValue(v core.Value, depth int) core.Value {
 // ShapeFieldRead surfaces a shape-recorded value at a READ site
 // (`get`/`dot` over a shaped flex container). Always GRADUAL, never a
 // strict or concrete commitment — a flex tree has runtime writers the
-// shape cannot see (StructUtil.setpath, walk mutation), so the claim is
-// a bound a guard discharges, exactly the record-schema field rule
+// shape cannot see (walk mutation, for one), so the claim is a bound a
+// guard discharges, exactly the record-schema field rule
 // (recordSchemaFieldReturns). A nested shape / disjunct join keeps its
 // payload so chained reads narrow too; a dispatch-bearing or
 // unrepresentable value keeps dynamic(Any).

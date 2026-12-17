@@ -24,12 +24,8 @@ func AsBytesValue(v Value) ([]byte, bool) { return pure.AsBytes(v) }
 
 // What stays here of the type words: help on a surface renders each
 // required operation's shape as the type set's surface_unsatisfied listing
-// does (pure.RenderSpec); and boru:struct-util's nodify is the projection
-// behave's nodify slot feeds (pure.NodifyHandler).
-var (
-	renderSpec    = pure.RenderSpec
-	nodifyHandler = pure.NodifyHandler
-)
+// does (pure.RenderSpec).
+var renderSpec = pure.RenderSpec
 
 // help names a signature's return types as inspect does
 // (pure.SigReturnNames, pure.InferReturns), so the two cannot disagree.
@@ -38,35 +34,11 @@ var (
 	inferReturns   = pure.InferReturns
 )
 
-// d2RetainElem gives a list or map a word rebuilds from another the
-// other's element tag (pure.RetainElem): clone, filter, the list mutators
-// and the iteration words, at run time and in their check-mode residuals.
-var d2RetainElem = pure.RetainElem
-
-// The write rules of a typed or weak container, which pure's flex, storage
-// and list words (pure.InstallFlex, pure.InstallStorage, pure.InstallList)
-// share with lang's setpath: a write adopts the element tag
-// (pure.AdoptTyped), and check mode reports a write that cannot conform
-// (pure.CheckTypedWrite).
-var (
-	d2AdoptTyped = pure.AdoptTyped
-	d2CheckWrite = pure.CheckTypedWrite
-)
-
 // The storage and accessor words are pure's sets (pure.InstallStorage,
 // pure.InstallAccessor); lang adds their rows for a Micron (micronNatives).
-// What lang's other words share with them: merge and inject re-tag a
-// rebuilt container with its operand's element tag (pure.ReTagContainer,
-// pure.TypedMergeOperand), a copy's check residual keeps a list's or map's
-// tag (pure.TypedListResidual, pure.TypedMapResidual), and help reads a
-// module namespace's exports (pure.ModuleExportGet).
-var (
-	d2ReTagContainer    = pure.ReTagContainer
-	d2typedMergeOperand = pure.TypedMergeOperand
-	d2TypedListResidual = pure.TypedListResidual
-	d2TypedMapResidual  = pure.TypedMapResidual
-	moduleExportGet     = pure.ModuleExportGet
-)
+// What lang shares with them: help reads a module namespace's exports
+// (pure.ModuleExportGet).
+var moduleExportGet = pure.ModuleExportGet
 
 // The array and map words are pure's sets (pure.InstallArray,
 // pure.InstallMap). What lang keeps of them: boru:rand's check pass
@@ -81,11 +53,10 @@ var (
 
 // The conversions between a value and Go data are pure's (pure/go/godata.go):
 // a value to Go data (pure.ValueToAnyStrict), decoded data to a value
-// (pure.AnyToValue, pure.AnyToValueStrict, pure.JsonicToValue), a Go
-// library's result to a value (pure.AnyToValueExact: voxgig struct's and
-// the SDK's), and a decoder diagnostic's headline (pure.FirstCleanLine).
-// The struct words, the SDK words, the readers and the modules call them
-// through these names.
+// (pure.AnyToValue, pure.AnyToValueStrict), a Go library's result to a
+// value (pure.AnyToValueExact: the SDK's), and a decoder diagnostic's
+// headline (pure.FirstCleanLine). The SDK words, the readers and the
+// modules call them through these names.
 var (
 	ValueToAnyStrict = pure.ValueToAnyStrict
 	AnyToValue       = pure.AnyToValue
@@ -93,5 +64,4 @@ var (
 	FirstCleanLine   = pure.FirstCleanLine
 	valueToAnyStrict = pure.ValueToAnyStrict
 	anyToValue       = pure.AnyToValueExact
-	jsonicToValue    = pure.JsonicToValue
 )

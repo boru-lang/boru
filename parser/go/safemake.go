@@ -38,8 +38,8 @@ func SafeParse(src string) (any, error) {
 // out-of-range integer raises [boru/integer_overflow] — instead of the bare
 // float64 collapse a default parser produces (where "42.0" silently becomes
 // Integer 42). Use this for data-decode paths that must round-trip numeric
-// types faithfully, notably StructUtil.parse. Callers convert the wrapped
-// numbers via ConvertParsedNumber.
+// types faithfully. Callers convert the wrapped numbers via
+// ConvertParsedNumber.
 func SafeParseData(src string) (any, error) {
 	j := jsonic.Make()
 	// Keep every COMPLETE numeric spelling that Boru classifies itself on

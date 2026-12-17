@@ -183,19 +183,14 @@ func TestBehaveUnifyBodyAnswers(t *testing.T) {
 	}
 }
 
-// TestNodifyRunsTheSlot pins the `nodify` word over the slot: a value of a
-// type with a nodify body is the body's projection, one with none is
-// itself, and a body that fails is the word's failure.
+// TestNodifyRunsTheSlot pins the kernel's reader of the slot
+// (core.NodifyValue): a value of a type with a nodify body is the body's
+// projection, one with none is itself, and a body that fails is the
+// reader's failure.
 func TestNodifyRunsTheSlot(t *testing.T) {
 	r := opsReg(t)
 	tT, _ := slotTypes(t, r)
-	nodify := func(v core.Value) (core.Value, error) {
-		out, err := NodifyHandler([]core.Value{v}, nil, nil, r)
-		if err != nil {
-			return core.Value{}, err
-		}
-		return out[0], nil
-	}
+	nodify := core.NodifyValue
 
 	if out, err := nodify(core.NewInteger(4)); err != nil || out.String() != "4" {
 		t.Errorf("nodify 4 = %v, %v; want 4", out, err)

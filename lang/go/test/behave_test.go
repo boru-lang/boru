@@ -14,10 +14,10 @@ import (
 )
 
 // TestBehave runs the behavior-dispatch spec at behave.tsv. Each row
-// exercises one of the kernel capabilities wired through `reg`:
-// kernel scalar Comparers / Formatters / Jsonifiers, lang-layer
-// native variants (Date, Instant, ClockDuration), and user-defined
-// behaviors installed via `reg compare/q | canon/q | jsonify/q`.
+// exercises one of the kernel capabilities wired through `behave`:
+// kernel scalar Comparers / Formatters, lang-layer native variants
+// (Date, Instant, ClockDuration), and user-defined behaviors
+// installed via `behave compare/q | canon/q | nodify/q`.
 //
 // The native rows use the `boru:time` module, so the runner wires
 // `modules.Resolve` and pre-installs the time exports
@@ -63,13 +63,6 @@ func TestBehave(t *testing.T) {
 			// `import "boru:time-util"` boilerplate on every native row.
 			if err := modules.InstallTimeExports(reg); err != nil {
 				t.Fatalf("install time exports: %v", err)
-			}
-			// nodify moved to boru:struct; pre-install Struct so spec rows can
-			// use `StructUtil.nodify` (the projection word) without import
-			// boilerplate. The `nodify` *behavior* name (`behave nodify/q …`)
-			// is unaffected — it is a quoted atom, not the word.
-			if err := modules.InstallStructExports(reg); err != nil {
-				t.Fatalf("install struct exports: %v", err)
 			}
 
 			values, err := parser.Parse(expr)

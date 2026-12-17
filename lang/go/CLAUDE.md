@@ -128,12 +128,11 @@ Language-agnostic content stays at the top of each component:
     the flex and XML words, the storage and accessor words, the array
     and map words, the list, quote and walk words, and the macro words
     live in `pure/go` and arrive as its sets (`pure_shim.go`
-    re-exports the Bytes type and the type words' helpers help and
-    the struct module use (`renderSpec`, `nodifyHandler`) under their
-    historical spellings; the calendar arithmetic boru:time-util
+    re-exports the Bytes type and the type words' helper help uses
+    (`renderSpec`) under its historical spelling; the calendar arithmetic boru:time-util
     exports is `native_temporal_arith.go`).
-  - `natives.go` and the per-feature files (`clone.go`, `fetch.go`,
-    `merge.go`, …) — data-manipulation words historically owned
+  - `natives.go` and the per-feature files (`fetch.go`, …) —
+    data-manipulation words historically owned
     by the `native` sub-package and merged into this consolidated
     package in May 2026.
   - `format.go`, `query.go`, `sqlite.go`, `fileio.go` —
@@ -171,17 +170,16 @@ Language-agnostic content stays at the top of each component:
   `boru:math-util` (`MathUtil`), `boru:array-util` (`ArrayUtil`),
   `boru:time-util` (`TimeUtil`), `boru:type-util` (`TypeUtil`),
   `boru:matrix-util` (`MatrixUtil`), `boru:string-util` (`StringUtil`),
-  `boru:bin-util` (`BinUtil`), `boru:struct-util` (`StructUtil`),
-  `boru:logic-util` (`LogicUtil`). Capability / framework / DSL modules
-  stay plain: `boru:io` (`IO`), `boru:net` (`Net`),
+  `boru:bin-util` (`BinUtil`), `boru:logic-util` (`LogicUtil`).
+  Capability / framework / DSL modules stay plain: `boru:io` (`IO`), `boru:net` (`Net`),
   `boru:vm`, `boru:report`, `boru:test`, `boru:rand`, `boru:query`.
   (The `-util` suffix also conveniently avoids the type-name clashes for
   `Array`/`Time`/`Type`/`Matrix`/`String`, which are builtin types.)
   Exported names must be capitalised (`export "Foo"`; lowercase rejected).
-  `boru:struct-util` (`StructUtil.` namespace) holds the voxgig-struct
-  data-manipulation words — `clone`, `getpath`, `setpath`, `inject`,
-  `merge`, `walk`, `items`, `transform`, `validate`, `selector`,
-  `jsonify`, `nodify` — moved OUT of core (see `native/struct_module.go`).
+  `boru:struct-util` (`StructUtil`), the voxgig-struct data words, was
+  removed from boru on 2026-12-17; the language's own words cover its
+  uses (`get`/`set` and reach for paths, `emit json` and `parse json`
+  for JSON text, `make` for an instance from a map, the core `walk`).
   `boru:io` (`IO.` namespace) holds the I/O words — `printstr`, `read`,
   `write`, `stdin`, `stdout`, `stderr`, `trace` — also moved out of core
   (see `native/io_module.go`); only `print` stays in core.
@@ -298,12 +296,10 @@ crashes: assert the bad input is handled, not just the good one.
 
 ## Dependencies
 
-The `github.com/voxgig/struct` module is published as a Go submodule at
-`github.com/voxgig/struct/go`. The `go.mod` replace directive handles this:
-
-```
-replace github.com/voxgig/struct v0.1.0 => github.com/voxgig/struct/go v0.1.0
-```
+lang requires `github.com/voxgig/udk/go` (the SDK words), which requires
+`github.com/voxgig/struct/go`: voxgig/struct is an indirect dependency, and
+the reason lang does not build for 32-bit targets (its clamp overflows an
+`int` there). Both are required by their canonical paths, with no replace.
 
 If `go build` or `go test` fails downloading `modernc.org/sqlite` (or
 other large modules) with a timeout from `storage.googleapis.com`, run:
@@ -1359,7 +1355,7 @@ Key patterns to follow:
   `IsOptionsType(v)`, `IsTypedMap(v)` to discriminate, and guard
   `AsMap(v)` calls — it returns nil for non-OrderedMap data.
 - **Guard conversion functions.** pure's `ValueToAny`
-  (`pure/go/godata.go`) and `valueToMap()` in `native/transform.go` have
+  (`pure/go/godata.go`) and `valueToMap()` in `native/value_map.go` have
   nil-Data guards. If you add new conversion helpers, include the same
   guard. The conversions between a value and Go data that the struct
   words, the readers and the modules share are pure's — `ValueToAny`,
@@ -1376,9 +1372,9 @@ Key patterns to follow:
   `pure/query/go/modules/query.go`) — and a
   word whose answer is the walk takes the strict form —
   `ValueToAnyStrict`, `valueToMap(v, word)`, `AnyToValueStrict`,
-  `OptsToMap(v, word)`, the encoders, `computeShape`, `setReachNative` —
+  `OptsToMap(v, word)`, the encoders, `computeShape` —
   whose error, `evaluation_limit`, goes up as it is (never rewrapped as a
-  `parse_error` or a `reify_error`: test it with `core.IsValueTooDeep`).
+  `parse_error`: test it with `core.IsValueTooDeep`).
   The engine reads a native's error as a boru error only when it is one,
   unwrapped, so a word that names itself in its errors wraps with
   `wordErr(word, err)`, which passes the refusal through and names the word
@@ -1404,7 +1400,7 @@ Key patterns to follow:
   bound that it would otherwise keep both of, in the order given.
   A unification that is one test among others is read the strict way
   where its answer is still the program's: a write into a typed
-  container (`d2AdoptTyped`, `d2ReTagContainer`), a child class's field
+  container (`pure.AdoptTyped`), a child class's field
   against its parent's, `TypeUtil.merge`'s fields — `core.UnifyExplain`,
   with `core.IsValueTooDeep` on its error — and `is`, which compares
   what its unification handed back with `core.UnifiedAsIsStrict`.

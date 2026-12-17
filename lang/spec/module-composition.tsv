@@ -116,12 +116,12 @@ unpack "boru:string-util" end def f fn s:String Integer [size (upper s)] end fol
 unpack "boru:logic-util" end def f fn a:Boolean Boolean [nand a true] end each [f] [true false]	[false true]	the same unpack shape over the boolean connectives
 #
 # §10  SERIALISATION pipelines — the end of most real programs: compute, then
-#      emit. module + fn + each + emit/jsonify.
+#      emit. module + fn + each + emit.
 import "boru:emitlang" end import module [def f fn n:Integer Map [{v: (n mul 2)}] export "M" {f: f/v}] end emit json (each [M.f] [1 2])	'[{"v":2},{"v":4}]'	an inline module builds the records, boru:emitlang serialises the each result
 import "boru:emitlang" end import module [def rows [{a:1} {a:2}] def total fn [[][Integer][fold [add] (each [dot a] rows) 0]] export "M" {total: total/v rows: rows}] end emit jsonic {n: (M.total)}	'{n:3}'	module-private data + a 0-arity fn folding it + emit jsonic of a map literal
-import module [import "boru:struct-util" end def tag fn m:Map Map [StructUtil.merge m {tag: 'x'}] export "M" {tag: tag/v}] end each [M.tag] [{a:1} {b:2}]	[{a:1 tag:'x'} {b:2 tag:'x'}]	a module wrapping StructUtil.merge, mapped over records
+import module [import "boru:string-util" end def tag fn m:Map Map [m set tag (StringUtil.upper 'x')] export "M" {tag: tag/v}] end each [M.tag] [{a:1} {b:2}]	[{a:1 tag:'X'} {b:2 tag:'X'}]	a module wrapping a native module's word, mapped over records
 import module [import "boru:string-util" end def slug fn s:String String [StringUtil.lower (StringUtil.trim s)] export "S" {slug: slug/v}] end import "boru:emitlang" end emit json (each [S.slug] [' A ' ' B '])	'["a","b"]'	module-body import + importer import + each + emit — four import/each constructs
-import "boru:string-util" end import "boru:struct-util" end def row fn s:String Map [{k: (StringUtil.upper s)}] end StructUtil.jsonify (each [row] ['a'])	'[\n  {\n    "k": "A"\n  }\n]'	two native modules, a record-building fn, each, then jsonify
+import "boru:string-util" end import "boru:emitlang" end def row fn s:String Map [{k: (StringUtil.upper s)}] end emit json (each [row] ['a'])	'[{"k":"A"}]'	two native modules, a record-building fn, each, then emit json
 import module [def dbl fn n:Integer Integer [n mul 2] export "M" {dbl: dbl/v}] end scan [add] (each [M.dbl] [1 2 3])	[2 6 12]	scan (the prefix fold) over an each driven by a module export
 import module [def dbl fn n:Integer Integer [n mul 2] export "M" {dbl: dbl/v}] end def out (each [M.dbl] [1 2 3]) end def f fn xs:List Map [{n: (size xs) s: (fold [add] xs 0)}] end f out	{n:3 s:12}	each bound to a local, then a summarising fn that folds it into a map literal
 import module [def run fn [[f:Function][Integer][(f 5)]] export "M" {run: run/v}] end def secret 1 end def pub fn [[x:Integer][Integer][x add secret]] end M.run pub/v	6	NUR152: a MAIN-program fn handed INTO a module resolves its free words at HOME (main) — the module has no `secret`, and main's is the one that binds

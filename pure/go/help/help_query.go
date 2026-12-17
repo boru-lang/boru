@@ -231,8 +231,7 @@ var queryEntries = []*Entry{
 			"indices stringified). walk is VISIT-ONLY: hooks run for side effects, their results are " +
 			"ignored, and walk returns its input unchanged — accumulate by mutating a captured " +
 			"FlexList. A hook is a lambda `(m:Any => …)` (reads `m.value`/`m.path`) or a quotation " +
-			"`[…]` (the payload map arrives on the stack). Distinct from StructUtil.walk. Assumes " +
-			"acyclic data.",
+			"`[…]` (the payload map arrives on the stack). Assumes acyclic data.",
 		Examples: []string{
 			`def acc (flex [])  walk {mode: "depth"} {a:1 b:[2 3]} (m:Any => [acc (m.path) append])  acc`,
 			`walk {mode:"breadth"} {a:1 b:{c:2}} (m:Any => [m.path print]) ; # print paths, level order`,

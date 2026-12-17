@@ -16,15 +16,15 @@ import (
 // express as .tsv spec rows (the rest live in lang/spec/resource.tsv §9).
 // Regression guard for PR #210 review.
 
-// TestResourceInstanceJsonify: StructUtil.jsonify must serialize a
+// TestResourceInstanceEmitJSON: emit json must serialize a
 // Resource/Entity instance as its resolved field map — not a Go pointer
 // dump (Entity({0xc…})) and not the bare render string.
-func TestResourceInstanceJsonify(t *testing.T) {
+func TestResourceInstanceEmitJSON(t *testing.T) {
 	a, err := lang.New()
 	if err != nil {
 		t.Fatalf("new: %v", err)
 	}
-	res, err := runReference(t, a, `import "boru:struct-util"  StructUtil.jsonify (make Entity {kind:'api' spec:'s' entity:'x'})`)
+	res, err := runReference(t, a, `import "boru:emitlang"  emit json (make Entity {kind:'api' spec:'s' entity:'x'})`)
 	if err != nil {
 		t.Fatalf("run: %v", err)
 	}
@@ -34,16 +34,11 @@ func TestResourceInstanceJsonify(t *testing.T) {
 	got := fmt.Sprintf("%v", res[0])
 	for _, want := range []string{`"kind"`, `"api"`, `"spec"`, `"s"`, `"entity"`, `"x"`} {
 		if !strings.Contains(got, want) {
-			t.Errorf("jsonify missing %s; got %q", want, got)
+			t.Errorf("emit json missing %s; got %q", want, got)
 		}
 	}
 	if strings.Contains(got, "0xc") || strings.Contains(got, "Entity{") {
-		t.Errorf("jsonify leaked a pointer / render string: %q", got)
-	}
-	// Resource/Entity are not part of the class reify contract, so no
-	// $class metadata key is emitted (unlike class jsonify).
-	if strings.Contains(got, "$class") {
-		t.Errorf("jsonify emitted $class for a Resource instance: %q", got)
+		t.Errorf("emit json leaked a pointer / render string: %q", got)
 	}
 }
 

@@ -81,7 +81,6 @@ func langSets() []func(*Registry) error {
 		// The type words and behave, with the type-level constructors of the
 		// kernel's Object, Record and Table Ideals that refine reaches.
 		pure.InstallTypes,
-		// nodify moved to the boru:struct-util module (see struct_module.go).
 		pure.InstallSort,
 		content.Install,
 		installSet("lang/sugar", bindSugarWords),

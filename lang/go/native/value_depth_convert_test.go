@@ -1,7 +1,7 @@
 package native
 
 // The conversions between a value and Go data count their depth (NUR535):
-// a value to the Go data voxgig struct and the serialisers take, and decoded
+// a value to the Go data the serialisers and the SDK words take, and decoded
 // data back to a value. Data read in is as deep as its text — the parser
 // takes in a JSON document six megabytes long that nests three million deep
 // — and a walk with a Go frame for each level ran the Go stack out, which
@@ -19,15 +19,6 @@ import (
 
 	core "github.com/boru-lang/boru/core/go"
 )
-
-// depthAny is float64(1) inside levels Go slices: decoded data levels deep.
-func depthAny(levels int) any {
-	var v any = float64(1)
-	for i := 0; i < levels; i++ {
-		v = []any{v}
-	}
-	return v
-}
 
 // depthMapOf is the map {k: v}.
 func depthMapOf(v Value) Value {
@@ -49,18 +40,9 @@ func refusedOnce(f func()) bool {
 	return core.ValueDepthRefusals()-before == 1
 }
 
-// A value to Go data: jsonify's projection and an SDK call's map answer
-// for a value at the bound and refuse one a level past it.
+// A value to Go data: an SDK call's map answers for a value at the bound
+// and refuses one a level past it.
 func TestValueToGoDepth(t *testing.T) {
-	at, past := depthList(core.MaxValueDepth), depthList(core.MaxValueDepth+1)
-
-	if _, err := valueToAnySer(at); err != nil {
-		t.Errorf("valueToAnySer at the bound: %v", err)
-	}
-	if _, err := valueToAnySer(past); !core.IsValueTooDeep(err) {
-		t.Errorf("valueToAnySer one past the bound: %v; want the refusal", err)
-	}
-
 	// A map's members are a level below it.
 	if m, err := valueToMap(depthMapOf(depthList(core.MaxValueDepth-1)), "test"); err != nil || len(m) != 1 {
 		t.Errorf("valueToMap at the bound = %v, %v", m, err)

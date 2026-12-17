@@ -78,7 +78,7 @@ func TestAll(t *testing.T) {
 func TestAllHoldsNoOtherModule(t *testing.T) {
 	r := testRegistry(t)
 	resolve := pure.NativeResolver(All()...)
-	for _, name := range []string{"io", "struct-util", "math", "net"} {
+	for _, name := range []string{"io", "time-util", "math", "net"} {
 		if _, err := resolve(name, r); err == nil || !strings.Contains(err.Error(), "unknown native module: boru:"+name) {
 			t.Errorf("%s: %v, want the resolver's refusal", name, err)
 		}

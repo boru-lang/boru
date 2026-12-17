@@ -32,7 +32,6 @@ var moduleCatalog = []ModuleInfo{
 	{"test", "Assertions and helpers for in-language tests."},
 	{"rand", "Pseudo-random number generation."},
 	{"query", "SQL-style query pipelines: from, where, join, group, order."},
-	{"struct-util", "Structured-data utilities: merge, walk, transform, jsonify, …."},
 	{"io", "I/O: read/write (text/binary/positioned), stat, list, remove, move, copy, link, touch, folder, watch/unwatch, mount/unmount, stdin/stdout/stderr, printstr, trace."},
 	{"net", "Networking: HTTP requests, raw TCP sockets, codecs, and service endpoints."},
 	{"logic-util", "Derived boolean connectives: nand, nor, xnor, iff, implies."},

@@ -107,7 +107,7 @@ core modules cannot do today?* Each gap carries a disposition.
 
 Everything else the app needs is **already well-covered**: file I/O with
 atomic writes and permissions (`boru:io`), JSON/jsonic
-(`StructUtil.jsonify/parse`), error handling (`raise`, `do…error`), async
+(`emit json`, `parse json`, `parse jsonic`), error handling (`raise`, `do…error`), async
 (`TimeUtil`, `spawn`/`send`/`receive`), sorting/filtering, typed `fn` +
 closures, and testing (`boru:test`, TSV specs, the VirtualBackend e2e
 harness).

@@ -53,9 +53,10 @@ type TensorData struct {
 	Data  []float64
 }
 
-// DeepClone satisfies core.DeepCloner so the universal `clone` word
-// produces an independent tensor: the Shape and Data slices are copied
-// rather than shared, so mutating the clone cannot touch the original.
+// DeepClone satisfies core.DeepCloner so a deep copy of a value (`send`'s,
+// at the process boundary) holds an independent tensor: the Shape and
+// Data slices are copied rather than shared, so mutating the clone cannot
+// touch the original.
 func (t TensorData) DeepClone() any {
 	shape := make([]int, len(t.Shape))
 	copy(shape, t.Shape)

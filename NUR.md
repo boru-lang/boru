@@ -889,7 +889,7 @@ lowercase: 0XFF`), while hex digits and the exponent marker take either
 case (`0xff == 0xFF`, `1e3 == 1E3`). The rule governs literals only: in
 a name position (`0XFF/q`, `0XFF/r`, `0XFF/t`, a bare map key
 `{0XFF: 1}`) either case is a name, and `0d12` / `0D12` both decode as
-lenient text through `StructUtil.parse`, since `0d` is not a DATA
+lenient text through `parse jsonic`, since `0d` is not a DATA
 numeric.
 
 **Why allowed:** a marker spells syntax; digits and exponents are
