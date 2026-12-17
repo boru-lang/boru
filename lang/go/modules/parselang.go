@@ -469,13 +469,18 @@ var aontuConvert = native.AnyToValueStrict
 // aontuParserSpec is the built-in aontu parse kind. Its handler decodes the
 // resolved source via native.AontuParse and converts the generic result
 // (map[string]any / []any / scalars) to a boru Node of Maps and Lists; a
-// decode or unification failure raises [boru/parse_syntax_error].
+// decode or unification failure raises [boru/parse_syntax_error]. A source
+// that may include a file (@"path") is refused unless the run's file access
+// is unrestricted, because aontu reads an include itself, past the run's
+// file operations (native.AontuIncludeRefusal; NUR560).
 func aontuParserSpec() ParseLangSpec {
 	return ParseLangSpec{
 		Name:    "aontu",
 		Returns: []*native.Type{native.TAny},
 		// AontuParse is a pure decode + unification over the source text —
-		// same fold contract as the tabnas family.
+		// same fold contract as the tabnas family — for a source with no
+		// include. One with an include is refused at check time, so its
+		// fold falls back to the dynamic type and reads no file.
 		Pure: true,
 		Handler: func(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
 			src, err := args[0].AsConcreteString() // resolved by the framework
@@ -485,6 +490,9 @@ func aontuParserSpec() ParseLangSpec {
 			opts, oerr := native.OptsToMap(args[1], "parse_aontu")
 			if oerr != nil {
 				return nil, oerr
+			}
+			if ierr := native.AontuIncludeRefusal(r, src, "parse_aontu"); ierr != nil {
+				return nil, ierr
 			}
 			v, perr := native.AontuParse(src, opts)
 			if perr != nil {

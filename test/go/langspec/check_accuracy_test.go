@@ -274,8 +274,8 @@ var unflaggedPins = map[string]int{
 	"module-matrix.tsv":    9,  // 0 -> 2 (2026-12-04, NUR535): make refuses a list that holds itself, and convert a list view past the bound, as each walks the value at run time. 2 -> 9 (2026-12-16): a size, index or shape is tested as the Integer it is against its bounds or the element cap, a nested list's shape against the cap and each sub-tensor's length against its level's — all values the run has, not the checker
 	"module-minilang.tsv":  25, // 20 -> 25 (2026-12-04, NUR535): jq, jp, sp and xp refuse a subject that holds itself, and jq data built past the bound, as they convert it at run time
 	"module-net.tsv":       2,
-	"module-parse.tsv":     8, // 4 -> 5 (2026-12-04, NUR535): a custom matcher's token value that holds itself is refused when the parser RUNS; the check pass runs no parser, and writes no container. 5 -> 8 (2026-12-04, NUR535): an option, and an alt's custom and propagated props, holding a map that holds itself are refused as the grammar is built, at run time
-	"module-parselang.tsv": 13,
+	"module-parse.tsv":     8,  // 4 -> 5 (2026-12-04, NUR535): a custom matcher's token value that holds itself is refused when the parser RUNS; the check pass runs no parser, and writes no container. 5 -> 8 (2026-12-04, NUR535): an option, and an alt's custom and propagated props, holding a map that holds itself are refused as the grammar is built, at run time
+	"module-parselang.tsv": 15, // 13 -> 15 (2026-12-17, NUR560): an aontu include is refused where the program put an in-memory file system over its file access, which it does at run time; the check pass refuses the include too, and folds to the dynamic type
 	"module-query.tsv":     1,
 	// module-rand.tsv: 0 -> 1. `Rand.list-of [] 2` — an EMPTY generator
 	// body with a positive count. The emptiness is visible statically, but

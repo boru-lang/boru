@@ -23,7 +23,11 @@ func init() {
 			"Lists, duplicate keys and `&` deep-merge, bare kind words (string/number/integer/boolean/top) " +
 			"constrain scalars, an absolute `$.a` reference resolves from the root and a relative `.k` " +
 			"reference resolves a sibling key. A conflict, unresolvable reference or a value that does " +
-			"not fully resolve to concrete data raises parse_syntax_error.",
+			"not fully resolve to concrete data raises parse_syntax_error. An include, `@\"path\"`, " +
+			"is read by aontu itself, from the disk, so it is refused (permission_denied, or " +
+			"capability_not_installed with no file capability) unless the run's file access is " +
+			"unrestricted: no policy, mount or in-memory file system. Any @ counts; inside an aontu " +
+			"string write it as \\u0040.",
 		"register": "TOMBSTONE — raises parse_registry_frozen: the parse kind namespace is fixed " +
 			"and registration was removed. Pass a custom parser as a Function value instead " +
 			"(def myp (fn [[source:String opts:Map] [Any] [...]])  parse myp '...').",
