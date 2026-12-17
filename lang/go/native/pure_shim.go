@@ -81,14 +81,17 @@ var (
 
 // The conversions between a value and Go data are pure's (pure/go/godata.go):
 // a value to Go data (pure.ValueToAnyStrict), decoded data to a value
-// (pure.AnyToValue, pure.AnyToValueStrict, pure.JsonicToValue), and a
-// decoder diagnostic's headline (pure.FirstCleanLine). The struct words,
-// the readers and the modules call them through these names.
+// (pure.AnyToValue, pure.AnyToValueStrict, pure.JsonicToValue), a Go
+// library's result to a value (pure.AnyToValueExact: voxgig struct's and
+// the SDK's), and a decoder diagnostic's headline (pure.FirstCleanLine).
+// The struct words, the SDK words, the readers and the modules call them
+// through these names.
 var (
 	ValueToAnyStrict = pure.ValueToAnyStrict
 	AnyToValue       = pure.AnyToValue
 	AnyToValueStrict = pure.AnyToValueStrict
 	FirstCleanLine   = pure.FirstCleanLine
 	valueToAnyStrict = pure.ValueToAnyStrict
+	anyToValue       = pure.AnyToValueExact
 	jsonicToValue    = pure.JsonicToValue
 )

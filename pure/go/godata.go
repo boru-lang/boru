@@ -13,10 +13,11 @@ import (
 
 // The conversions between a value and Go data: a value to the Go data a
 // serialiser or a Go library takes (ValueToAny), decoded data back to a
-// value (AnyToValue for a decoder's generic output, JsonicToValue for the
-// kernel's jsonic parser's), and the headline of a decoder's diagnostic
-// (FirstCleanLine). The format readers and writers, the struct words, the
-// query words and a host's own words share them.
+// value (AnyToValue for a decoder's generic output, AnyToValueExact for a
+// Go library's result, JsonicToValue for the kernel's jsonic parser's), and
+// the headline of a decoder's diagnostic (FirstCleanLine). The format
+// readers and writers, the struct words, the query words and a host's own
+// words share them.
 //
 // Each is a walk of the value or of the data, and counts its depth
 // (core/go/value_depth.go, core/go/CLAUDE.md "Walking a value"): data read
@@ -26,7 +27,8 @@ import (
 // core.MaxValueDepth (core.ValueTooDeepText), the refusal counted; a Strict
 // form refuses with `evaluation_limit`, word naming its caller; an On form
 // is a step of a walk its caller is making, and continues that walk's
-// count.
+// count. AnyToValueExact is a Strict form that also refuses a Go type it
+// does not know.
 
 // ValueToAny converts v to Go data: an Integer or a Float to a float64, a
 // String or an Atom to a string, a Boolean to a bool, None to nil, a Map to
@@ -195,6 +197,24 @@ func AnyToValueStrict(v any, word string) (core.Value, error) {
 	return out, nil
 }
 
+// AnyToValueExact is AnyToValueStrict for a Go library's result, such as
+// voxgig struct's or an SDK's, where every shape is one the conversion
+// knows: a Go type it does not know, wherever it sits, is an error rather
+// than its string form, and the error names the first one met. Neither that
+// error nor the refusal of data nested past core.MaxValueDepth names a
+// word; the caller attributes both.
+func AnyToValueExact(v any) (core.Value, error) {
+	w := &valueWalk{exact: true}
+	out := w.fromDecoded(v)
+	if w.unknown != nil {
+		return core.Value{}, w.unknown
+	}
+	if err := w.refused(""); err != nil {
+		return core.Value{}, err
+	}
+	return out, nil
+}
+
 // AnyToValueOn is AnyToValue as a step of w, a walk that code above this
 // package is making of data that holds v: v converts from the depth w has
 // reached, so the conversion continues w's count instead of starting one of
@@ -224,7 +244,8 @@ func (w *valueWalk) fromDecodedIn(v any) core.Value {
 }
 
 // fromDecoded is AnyToValue on the walk w: what a slice or a map holds is
-// a level below it.
+// a level below it. On an exact walk (AnyToValueExact), a Go type it does
+// not know is recorded as the walk's error and converts to the zero Value.
 func (w *valueWalk) fromDecoded(v any) core.Value {
 	switch val := v.(type) {
 	case core.Value:
@@ -261,6 +282,12 @@ func (w *valueWalk) fromDecoded(v any) core.Value {
 	case map[string]any:
 		return w.fromDecodedMap(val)
 	default:
+		if w.exact {
+			if w.unknown == nil {
+				w.unknown = fmt.Errorf("unsupported Go type %T", val)
+			}
+			return core.Value{}
+		}
 		return core.NewString(fmt.Sprintf("%v", val))
 	}
 }

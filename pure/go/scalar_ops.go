@@ -55,7 +55,14 @@ var arithOps = []string{"add", "sub", "mul", "div", "mod", "pow"}
 // valueWalk is one walk's count (core.ValueWalk): the walkers of a value —
 // of a pair here, of a list's spine and leaves in array.go — are its
 // methods, so each continues the count of the walk that reached it.
-type valueWalk struct{ core.ValueWalk }
+type valueWalk struct {
+	core.ValueWalk
+	// exact is set for AnyToValueExact's walk: fromDecoded records a Go
+	// type it does not know in unknown (the first one it meets) instead of
+	// giving its string form.
+	exact   bool
+	unknown error
+}
 
 // refused is the walk's refusal for word as an error: nil while it has not
 // stopped (core.ValueWalk.Refused).
