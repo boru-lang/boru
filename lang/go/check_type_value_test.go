@@ -136,7 +136,7 @@ func TestStoredFnRefModifierCheck(t *testing.T) {
 // them UNQUALIFIED too. `unpack 'boru:mod'` / `unpack Export 'boru:mod'` gained
 // RunInCheckMode + a kept-concrete module-name string, so a later bare word
 // (`sqrt`) resolves instead of flagging undefined_word. NOT a runtime-only
-// effect — the same declared exports `import` reads. (module-struct / unpack.tsv)
+// effect — the same declared exports `import` reads. (unpack.tsv)
 func TestUnpackModuleCheck(t *testing.T) {
 	clean := []string{
 		`unpack 'boru:math-util' sqrt 16.0`,

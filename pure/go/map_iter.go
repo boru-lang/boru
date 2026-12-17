@@ -21,7 +21,7 @@ import (
 //
 // each → Map (values transformed, keys kept); for-each → nothing;
 // fold → the accumulator; filter → Map (entries kept by a Boolean predicate).
-// To leave the map shape and get a List, use keys / vals (or StructUtil.items).
+// To leave the map shape and get a List, use keys / vals.
 
 // mapBody is a prepared iteration body — either a quotation (token list) or a
 // lambda (Function value) — ready to run once per map entry.

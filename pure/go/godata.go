@@ -102,7 +102,7 @@ func (w *valueWalk) toAny(v core.Value) any {
 		return float64(i)
 	case v.Parent().ConformsTo(core.TFloat):
 		// A Float is a JSON number, not a string (a missing case here
-		// made jsonify emit "x": "1.5"). DepScalar payloads decline the
+		// once had a JSON writer emit "x": "1.5"). DepScalar payloads decline the
 		// concrete accessor and keep the rendering fallback.
 		if f, err := v.AsConcreteFloat(); err == nil {
 			return f
@@ -144,10 +144,9 @@ func (w *valueWalk) toAny(v core.Value) any {
 		return out
 	case core.IsFlatInstance(v):
 		// Class and Resource/Entity instances project to their flattened
-		// field map, so items / walk / transform / jsonify see real data
-		// rather than the debug rendering. (The $class metadata key is
-		// added by the serialization layer, not here — enumeration
-		// reports fields only.)
+		// field map, so the words that convert a value to Go data see
+		// real data rather than the debug rendering. The map holds the
+		// fields only: no key names the class.
 		//
 		// FlatInstanceFields always returns ok==true here: IsFlatInstance
 		// matches exactly ClassInstanceInfo / ResourceInstanceInfo, and
@@ -198,8 +197,7 @@ func AnyToValueStrict(v any, word string) (core.Value, error) {
 }
 
 // AnyToValueExact is AnyToValueStrict for a Go library's result, such as
-// voxgig struct's or an SDK's, where every shape is one the conversion
-// knows: a Go type it does not know, wherever it sits, is an error rather
+// an SDK's, where every shape is one the conversion knows: a Go type it does not know, wherever it sits, is an error rather
 // than its string form, and the error names the first one met. Neither that
 // error nor the refusal of data nested past core.MaxValueDepth names a
 // word; the caller attributes both.

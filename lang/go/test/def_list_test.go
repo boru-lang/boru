@@ -15,7 +15,7 @@ import (
 )
 
 // registerIOWords installs the words moved OUT of core into loadable modules
-// (boru:io, boru:struct, boru:net, boru:bin bitwise, boru:type-util's tpartial, …)
+// (boru:io, boru:net, boru:bin bitwise, boru:type-util's tpartial, …)
 // under their bare names into a test registry. The handlers are unchanged by
 // the move; this harness helper lets the behaviour suites keep exercising them
 // without an explicit import. Production code must `import "boru:<mod>"` and use
@@ -27,7 +27,6 @@ func registerIOWords(reg *native.Registry) {
 	}
 	moved := [][]native.NativeFunc{
 		native.IOModuleNativeFuncs(native.IOModuleTypes{StreamKind: native.MintStreamKind(reg), FileType: native.MintFileType(reg), Watcher: native.MintWatcherType(reg), File: native.MintFileHandleType(reg), Lock: native.MintLockType(reg), Mmap: native.MintMmapType(reg)}),
-		native.StructModuleNatives,
 		native.NetModuleNatives(native.MintFetchTypes(reg)),
 		puremods.BitwiseModuleNatives(),
 		pure.TPartialNatives(),
@@ -57,12 +56,6 @@ func runNativeSteps(t *testing.T, files map[string]string, steps []string) ([]na
 	native.SetHostFileOps(reg, mem)
 	native.Register(reg)
 	modules.InstallMathExports(reg)
-	// Struct words (merge/walk/clone/…) moved to boru:struct; install the
-	// Struct namespace so tests can call StructUtil.merge etc. without wiring
-	// the full module resolver.
-	if err := modules.InstallStructExports(reg); err != nil {
-		t.Fatal(err)
-	}
 	// I/O words (read/write/stdin/stdout/stderr/printstr/trace) moved out of
 	// core into boru:io. The internal behaviour suite exercises the unchanged
 	// handlers under their bare names via this harness helper; production

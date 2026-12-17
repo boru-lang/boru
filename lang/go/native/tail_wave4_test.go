@@ -7,28 +7,9 @@ import (
 
 // Wave-4 coverage for the wide tail: filter in its three forms, raise and
 // the Error value's fields as programs of the whole language (the words
-// are pure's, pure/go/filter.go and raise.go), the boru:struct
-// words merge/items/jsonify/parse (struct_module.go + merge.go +
-// jsonify.go + parse_text.go), native_fileinfo.go (__folder/__file),
-// and the small check-mode ReturnsFns (clone, io_stream,
-// transform.valueToMap).
-
-// w4StructReg returns a registry with the boru:struct natives registered
-// bare (merge, items, jsonify, getpath, …) — the same set
-// modules.BuildStructModule wraps.
-func w4StructReg(t *testing.T) *Registry {
-	t.Helper()
-	r, err := DefaultRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, n := range StructModuleNatives {
-		r.RegisterNativeFunc(n)
-	}
-	return r
-}
-
-// ---- filter: quotation / lens / Function forms ------------------------------
+// are pure's, pure/go/filter.go and raise.go), native_fileinfo.go
+// (__folder/__file), and the small helpers (the StreamKind type,
+// valueToMap).
 
 func TestW4FilterBodyForm(t *testing.T) {
 	w3MiscWant(t, `filter [2 gt] [1 2 3 4]`, `[3 4]`)
@@ -84,159 +65,7 @@ func TestW4ErrorFieldAccess(t *testing.T) {
 	w3MiscWant(t, `def e (do [raise "x"]) e "code" get`, `user_error/q`)
 }
 
-// ---- struct words: merge / items / jsonify / parse -----------------------------
-
-func TestW4StructMerge(t *testing.T) {
-	r := w4StructReg(t)
-	// Deep merge (later wins).
-	w4LogWant(t, r, `merge {a:1 b:2} {b:3 c:4}`, `{a:1 b:3 c:4}`)
-	w4LogWant(t, r, `merge {a:{x:1 y:2}} {a:{y:3 z:4}}`, `{a:{x:1 y:3 z:4}}`)
-	// Index-merge: list ⊕ map of integer keys.
-	w4LogWant(t, r, `merge ["a" "b" "c"] {"1":"d"}`, `['a' 'd' 'c']`)
-	w4LogWant(t, r, `merge ["a"] {"1":"z"}`, `['a' 'z']`) // append at end
-	w4LogWant(t, r, `merge ["a"] {"5":"z"}`, `['a']`)     // gap ignored
-	w4LogWant(t, r, `merge ["a"] {"-1":"z"}`, `['a']`)    // negative ignored
-	w4LogWant(t, r, `merge ["a"] {x:"z"}`, `['a']`)       // non-integer ignored
-	// Index-merge: map ⊕ list.
-	w4LogWant(t, r, `merge {"3":"d" x:"X"} ["a" "b" "c"]`, `['a' 'b' 'c' 'd']`)
-	w4LogWant(t, r, `merge {"0":"z" "9":"q" "-2":"n"} ["a" "b"]`, `['z' 'b']`)
-	// Guards: a type-literal Map is not a concrete container.
-	if _, err := mergeListMapHandler([]Value{NewList(nil), NewTypeLiteral(TMap)}, nil, nil, r); err == nil {
-		t.Error("mergeListMapHandler should reject a type-literal map")
-	}
-	if _, err := mergeMapListHandler([]Value{NewTypeLiteral(TMap), NewList(nil)}, nil, nil, r); err == nil {
-		t.Error("mergeMapListHandler should reject a type-literal map")
-	}
-}
-
-func TestW4StructReturnsFns(t *testing.T) {
-	r := w4StructReg(t)
-	mapV := NewMap(NewOrderedMap())
-	listV := NewList([]Value{NewInteger(1)})
-
-	// mergeReturns
-	if out := mergeReturns([]Value{mapV, mapV}, r); !out[0].Parent().ConformsTo(TMap) {
-		t.Errorf("merge map/map = %v", out)
-	}
-	if out := mergeReturns([]Value{listV, listV}, r); !out[0].Parent().ConformsTo(TList) {
-		t.Errorf("merge list/list = %v", out)
-	}
-	if out := mergeReturns([]Value{mapV, listV}, r); len(out) != 1 {
-		t.Errorf("merge mixed = %v", out)
-	}
-	if out := mergeReturns([]Value{mapV}, r); len(out) != 1 {
-		t.Errorf("merge argc = %v", out)
-	}
-
-	// structDataShapeReturns
-	if out := structDataShapeReturns(0)([]Value{mapV}, r); !out[0].Parent().ConformsTo(TMap) {
-		t.Errorf("shape map = %v", out)
-	}
-	if out := structDataShapeReturns(0)([]Value{listV}, r); !out[0].Parent().ConformsTo(TList) {
-		t.Errorf("shape list = %v", out)
-	}
-	if out := structDataShapeReturns(0)([]Value{NewInteger(1)}, r); len(out) != 1 {
-		t.Errorf("shape scalar = %v", out)
-	}
-	if out := structDataShapeReturns(3)([]Value{mapV}, r); len(out) != 1 {
-		t.Errorf("shape out-of-range = %v", out)
-	}
-
-	// setpathReturns
-	if out := setpathReturns([]Value{NewString("a"), mapV, NewInteger(1)}, r); !out[0].Parent().ConformsTo(TMap) {
-		t.Errorf("setpath path-first = %v", out)
-	}
-	if out := setpathReturns([]Value{NewInteger(9), NewString("a"), mapV}, r); !out[0].Parent().ConformsTo(TMap) {
-		t.Errorf("setpath data-last = %v", out)
-	}
-	if out := setpathReturns([]Value{NewInteger(1), NewInteger(2), NewInteger(3)}, r); len(out) != 1 {
-		t.Errorf("setpath no path = %v", out)
-	}
-	if out := setpathReturns([]Value{NewString("a"), mapV}, r); len(out) != 1 {
-		t.Errorf("setpath argc = %v", out)
-	}
-
-	// reifyReturns
-	if out := reifyReturns([]Value{NewTypeLiteral(TInteger), mapV}, r); len(out) != 1 ||
-		!out[0].Parent().ConformsTo(TInteger) {
-		t.Errorf("reify bare type = %v", out)
-	}
-	if out := reifyReturns([]Value{NewCarrier(TAny), mapV}, r); len(out) != 1 {
-		t.Errorf("reify carrier = %v", out)
-	}
-	if out := reifyReturns([]Value{NewInteger(1), mapV}, r); len(out) != 1 {
-		t.Errorf("reify non-type = %v", out)
-	}
-	if out := reifyReturns([]Value{mapV}, r); len(out) != 1 {
-		t.Errorf("reify argc = %v", out)
-	}
-}
-
-func TestW4StructItemsAndJsonify(t *testing.T) {
-	r := w4StructReg(t)
-	w4LogWant(t, r, `items {a:1 b:2}`, `[['a' 1] ['b' 2]]`)
-	// jsonify: default form serialises; the "$" escape doubles the prefix.
-	got, err := w3Run(t, r, `jsonify {a:1}`)
-	if err != nil || !strings.Contains(got, "a") {
-		t.Errorf("jsonify {a:1} = %q (%v)", got, err)
-	}
-	got, err = w3Run(t, r, `jsonify {"$class":"spoof"}`)
-	if err != nil || !strings.Contains(got, "$$class") {
-		t.Errorf("jsonify $-escape = %q (%v)", got, err)
-	}
-	got, err = w3Run(t, r, `jsonify [1 {b:2} "s"]`)
-	if err != nil || !strings.Contains(got, "b") {
-		t.Errorf("jsonify list = %q (%v)", got, err)
-	}
-	// Flags form via its handler (an empty flags map keeps defaults).
-	out, err := jsonifyFlagsHandler([]Value{NewMap(NewOrderedMap()), covEmitMap("a", NewInteger(1))}, nil, nil, r)
-	if err != nil || len(out) != 1 {
-		t.Fatalf("jsonifyFlagsHandler: %v", err)
-	}
-	if _, err := jsonifyFlagsHandler([]Value{NewInteger(1), covEmitMap("a", NewInteger(1))}, nil, nil, r); err == nil {
-		t.Error("non-map flags should error")
-	}
-	// escapeSerKey / valueToAnySer edges.
-	if escapeSerKey("$x") != "$$x" || escapeSerKey("x") != "x" || escapeSerKey("") != "" {
-		t.Error("escapeSerKey wrong")
-	}
-	if got, _ := valueToAnySer(NewTypeLiteral(TMap)); got != nil {
-		t.Error("non-concrete value should serialise to nil")
-	}
-}
-
-func TestW4ParseTextWord(t *testing.T) {
-	r := w4StructReg(t)
-	out, err := parseTextHandler([]Value{NewString(`{a:1 b:"x"}`)}, nil, nil, r)
-	if err != nil || len(out) != 1 {
-		t.Fatalf("parseTextHandler: %v", err)
-	}
-	if got := Canon(out); got != `{a:1 b:'x'}` {
-		t.Errorf("parse result = %q", got)
-	}
-	if _, err := parseTextHandler([]Value{NewString(`{{{`)}, nil, nil, r); err == nil {
-		t.Error("malformed text should raise parse_error")
-	}
-	// parseTextReturns folds a concrete parse and falls back otherwise.
-	if out := parseTextReturns([]Value{NewString(`[1 2]`)}, r); len(out) != 1 ||
-		!out[0].Parent().ConformsTo(TList) {
-		t.Errorf("parseTextReturns concrete = %v", out)
-	}
-	if out := parseTextReturns([]Value{NewString(`{{{`)}, r); len(out) != 1 {
-		t.Errorf("parseTextReturns malformed = %v", out)
-	}
-	if out := parseTextReturns([]Value{NewTypeLiteral(TString)}, r); len(out) != 1 {
-		t.Errorf("parseTextReturns non-concrete = %v", out)
-	}
-}
-
-func TestW4StructGetpath(t *testing.T) {
-	r := w4StructReg(t)
-	w4LogWant(t, r, `getpath "a.b" {a:{b:5}}`, `5`)
-	w4LogWant(t, r, `getpath "nope.x" {a:1}`, `None`)
-}
-
-// ---- __folder / __file -----------------------------------------------------------
+// ---- file info: __folder / __file ---------------------------------------------
 
 func TestW4FileInfoWords(t *testing.T) {
 	r := w3TypeReg()
@@ -282,18 +111,6 @@ func TestW4FileInfoWords(t *testing.T) {
 }
 
 // ---- small ReturnsFns and helpers -------------------------------------------------
-
-// size's ReturnsFn is pure's (pure/go/list_test.go).
-func TestW4CloneReturns(t *testing.T) {
-	r := w3TypeReg()
-	if out := cloneReturnsFn(nil, r); len(out) != 1 {
-		t.Errorf("cloneReturnsFn argc = %v", out)
-	}
-	if out := cloneReturnsFn([]Value{NewInteger(1)}, r); len(out) != 1 ||
-		!out[0].Parent().ConformsTo(TInteger) {
-		t.Errorf("cloneReturnsFn should preserve the input type: %v", out)
-	}
-}
 
 func TestW4StreamKindMint(t *testing.T) {
 	sk := NewStreamKind()

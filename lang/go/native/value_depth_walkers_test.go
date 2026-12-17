@@ -78,45 +78,6 @@ func TestWriteAnyDepth(t *testing.T) {
 
 // ---- the reach write ----
 
-// The reach write goes down its path a level at a key: a path whose last
-// key writes a level past the bound is refused, and one at the bound
-// answers.
-func TestSetpathDepth(t *testing.T) {
-	r := w9Reg(t)
-	path := func(keys int) Value { return NewString(strings.Repeat("a.", keys-1) + "a") }
-	empty := NewMap(NewOrderedMap())
-	out, err := setpathHandler([]Value{empty, path(core.MaxValueDepth + 1), NewInteger(1)}, nil, nil, r)
-	if err != nil || len(out) != 1 {
-		t.Fatalf("setpath of a path at the bound = %v, %v", out, err)
-	}
-	if !refusedWith(func() error {
-		_, err := setpathHandler([]Value{empty, path(core.MaxValueDepth + 2), NewInteger(1)}, nil, nil, r)
-		return err
-	}) {
-		t.Error("setpath of a path past the bound: want the refusal, counted once")
-	}
-	// Through lists, the write reads the element it replaces: a level.
-	zeros := func(keys int) []Value {
-		ks := make([]Value, keys)
-		for i := range ks {
-			ks[i] = NewInteger(0)
-		}
-		return ks
-	}
-	data := depthList(core.MaxValueDepth + 1)
-	if _, err := setReachNative(data, zeros(core.MaxValueDepth), NewInteger(2), r); err != nil {
-		t.Errorf("a list write at the bound: %v", err)
-	}
-	if !refusedWith(func() error {
-		_, err := setReachNative(data, zeros(core.MaxValueDepth+1), NewInteger(2), r)
-		return err
-	}) {
-		t.Error("a list write past the bound: want the refusal, counted once")
-	}
-}
-
-// ---- send, await, unify ----
-
 // send's test of a message reads a flex map as a plain map (the copy at the
 // boundary makes it safe), so a flex map that holds itself had no end: it
 // is refused.

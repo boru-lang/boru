@@ -25,19 +25,74 @@
 #   issue:<fp>                    fingerprint of rule|target|message
 
 import "boru:bin-util"
+import "boru:emitlang"
 import "boru:string-util"
-import "boru:struct-util"
 
 # 64-bit FNV-1a of a string, rendered as a decimal string.
 def fingerprint fn s:String String [convert String (BinUtil.fnv64 s)]
 
-# Canonical text of an arbitrary value: JSON with sorted keys (boru maps
-# render key-sorted), so structurally equal values canonicalize equally.
-def canon-of fn v:Any String [StructUtil.jsonify v]
+# ---- canonical text ----------------------------------------------------
+# The canonical text of a value is JSON with every map's keys in sorted
+# order, indented two spaces a level, so structurally equal values
+# canonicalize equally. It is, byte for byte, the text boru:struct-util's
+# jsonify wrote while kg used that module (boru no longer carries it), so
+# every id and the committed bundle stay as they were: "<", ">", "&",
+# U+2028 and U+2029 are written as the escapes \u003c, \u003e, \u0026,
+# \u2028 and \u2029, and a key that starts with "$" gains a second "$".
+# Numbers are written exactly, where jsonify rounded an integer past 2^53
+# and gave a number outside [1e-6, 1e21) an exponent; no kg input holds
+# such a number.
+
+# A scalar's JSON text. (EmitLang.emit_json is called directly: the check
+# pass mistypes the `emit json` expansion inside a function.)
+def scalar-json fn v:Any String [
+  def s1
+    (StringUtil.replace "<" "\\u003c" (EmitLang.emit_json v {})
+        {scope:"all"}
+    )
+  def s2 (StringUtil.replace ">" "\\u003e" s1 {scope:"all"})
+  def s3 (StringUtil.replace "&" "\\u0026" s2 {scope:"all"})
+  def s4 (StringUtil.replace "\u2028" "\\u2028" s3 {scope:"all"})
+    StringUtil.replace "\u2029" "\\u2029" s4 {scope:"all"}
+]
+
+def canon-key fn k:String String [
+  scalar-json (if ((slice 0 1 k) eq "$") [`$${k}`] [k])
+]
+
+# The canonical text of v, for a value nested at indent ind.
+def canon-at fn [[v:Any ind:String] [String] [
+  def in2 `${ind}  `
+  if (v is Map)
+    [if ((size (keys v)) eq 0) ["{}"]
+        [def parts
+            (each
+                [var
+                    [[k]
+                        `${in2}${canon-key k}: ${canon-at (v get k) in2}`
+                    ]
+                ]
+                (sort (keys v))
+            )
+            `{\n${StringUtil.concat parts {sep:",\n"}}\n${ind}}`
+        ]
+    ]
+    [if (v is List)
+        [if ((size v) eq 0) ["[]"]
+            [def parts (each [var [[x] `${in2}${canon-at x in2}`]] v)
+                `[\n${StringUtil.concat parts {sep:",\n"}}\n${ind}]`
+            ]
+        ]
+        [scalar-json v]
+    ]
+]]
+
+# Canonical text of an arbitrary value.
+def canon-of fn v:Any String [canon-at v ""]
 
 # `none` and strings need one unambiguous spelling inside fingerprints;
-# jsonify is total (none renders "null", strings render quoted).
-def canon-opt fn v:Any String [StructUtil.jsonify v]
+# the canonical text is total (none renders "null", strings render quoted).
+def canon-opt fn v:Any String [canon-at v ""]
 
 def source-id fn [[locator:String content_hash:String] [String] [
   `src:${fingerprint `${locator}|${content_hash}`}`

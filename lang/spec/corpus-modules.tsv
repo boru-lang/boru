@@ -144,22 +144,6 @@ import "boru:string-util" end StringUtil.trim a/q {side:'both'}	'a'	string-util:
 import "boru:string-util" end StringUtil.trim b/q	'b'	string-util:trim
 import "boru:string-util" end StringUtil.upper 'a'	'A'	string-util:upper
 import "boru:string-util" end StringUtil.upper a/q	'A'	string-util:upper
-import "boru:struct-util" end StructUtil.clone 2	2	struct-util:clone
-import "boru:struct-util" end StructUtil.getpath 'a' 2	None	struct-util:getpath
-import "boru:struct-util" end StructUtil.inject 2 3	2	struct-util:inject
-import "boru:struct-util" end StructUtil.items 2	[]	struct-util:items
-import "boru:struct-util" end StructUtil.jsonify 3	'3'	struct-util:jsonify
-import "boru:struct-util" end StructUtil.jsonify {a:1,b:2} 2	'2'	struct-util:jsonify
-import "boru:struct-util" end StructUtil.merge 2 3	3	struct-util:merge
-import "boru:struct-util" end StructUtil.merge ['a','b'] {a:1,b:2}	['a' 'b']	struct-util:merge
-import "boru:struct-util" end StructUtil.merge {c:3,d:4} ['c','d']	['c' 'd']	struct-util:merge
-import "boru:struct-util" end StructUtil.nodify 2	2	struct-util:nodify
-import "boru:struct-util" end StructUtil.parse 'a'	'a'	struct-util:parse
-import "boru:struct-util" end StructUtil.selector {a:1,b:2} 2	[]	struct-util:selector
-import "boru:struct-util" end StructUtil.setpath 'a' 2 3	{a:3}	struct-util:setpath
-import "boru:struct-util" end StructUtil.setpath 4 'b' 5	{b:5}	struct-util:setpath
-import "boru:struct-util" end StructUtil.transform {a:1,b:2} 2	{a:1 b:2}	struct-util:transform
-import "boru:struct-util" end StructUtil.walk 2	[{path:'' value:2}]	struct-util:walk
 import "boru:test" end Test.case 2 ['a','b'] 'a'	{name:'a' in:(quote ['a' 'b']) out:2}	test:case
 import "boru:test" end Test.check-prop 'a' ['a','b'] ['c','d'] 2 3 4	{name:'a' ok:false runs:1 failing-input:'b' shrunk-input:'b' shrunk-source:'"b"' shrunk-cost:2 error:error(property returned non-Boolean (ProperString))}	test:check-prop
 import "boru:test" end Test.invoke 'a' ['a','b']	error(undefined word: a)	test:invoke

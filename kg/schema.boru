@@ -12,7 +12,7 @@
 # are never added silently — propose them with mk-proposal and ship the
 # proposal in the bundle's schema_proposals list (status requires_approval).
 
-import "boru:struct-util"
+import "./util.boru"
 
 # ---- approved vocabularies ---------------------------------------------
 
@@ -148,7 +148,7 @@ def mk-entity-ref fn entity_id:String Map [
 
 def mk-literal fn spec:Map Map [
   make KgLiteral
-    (StructUtil.merge {kind:"literal" unit:none language:none} spec)
+    (KgUtil.merge {kind:"literal" unit:none language:none} spec)
 ]
 
 # Object-shape predicates used across resolve/validate/queries.

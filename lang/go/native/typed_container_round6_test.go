@@ -71,7 +71,7 @@ func TestFlexNodeResidualRetainsTag(t *testing.T) {
 	// The flex / node check-mode residuals carry the elem tag directly.
 	flexReturns := pureSig(t, "flex", TNode).ReturnsFn
 	nodeReturns := pureSig(t, "node", TNode).ReturnsFn
-	xs, _ := tcValue(t, `def xs:[:Integer] [1 2 3] xs`)
+	xs := tcValue(t, `def xs:[:Integer] [1 2 3] xs`)
 	fres := flexReturns([]Value{xs}, nil)
 	if e, ok := fres[0].ElemConstraint(); !ok || !e.Equal(TInteger) {
 		t.Errorf("flexReturns residual lost the [:Integer] tag")
@@ -81,7 +81,7 @@ func TestFlexNodeResidualRetainsTag(t *testing.T) {
 		t.Errorf("nodeReturns residual lost the [:Integer] tag")
 	}
 	// The negative: an untyped source yields an untagged residual.
-	u, _ := tcValue(t, `def u [1 2 3] u`)
+	u := tcValue(t, `def u [1 2 3] u`)
 	if _, ok := flexReturns([]Value{u}, nil)[0].ElemConstraint(); ok {
 		t.Errorf("flexReturns of an untyped list should carry no tag")
 	}

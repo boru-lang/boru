@@ -3,8 +3,8 @@
 # Primary output: the boru-kg/1 JSON graph bundle (out/graph.json),
 # written as data through IO.write (the .json extension serializes) and
 # read back with IO.read, which parses it — so write/read round-trips
-# structurally. roundtrip-ok additionally proves the in-memory
-# jsonify/parse cycle preserves the bundle.
+# structurally. roundtrip-ok additionally proves that the bundle's
+# canonical JSON text (KgId.canon-of), parsed back, is the bundle.
 #
 # SQLite: the REFERENCE documents sqlite-open/exec/query words behind a
 # `sqlite` capability, but the current engine build does not register
@@ -20,7 +20,7 @@
 
 import "boru:io"
 import "boru:string-util"
-import "boru:struct-util"
+import "boru:parselang"
 import "boru:array-util"
 import "./util.boru"
 import "./identifiers.boru"
@@ -36,9 +36,11 @@ def write-bundle fn [[bundle:Map path:String] [Any] [
 
 def read-bundle fn path:String Map [IO.read (make Pathon path)]
 
-# jsonify -> parse -> deep-equal: no semantic loss in serialization.
+# canonical text -> parse -> deep-equal: no semantic loss in
+# serialization. (ParseLang.parse_json is called directly, as
+# identifiers.boru calls EmitLang.emit_json.)
 def roundtrip-ok fn bundle:Map Boolean [
-  (StructUtil.parse (StructUtil.jsonify bundle)) deq bundle
+  (ParseLang.parse_json (KgId.canon-of bundle) {}) deq bundle
 ]
 
 # ---- SQL emission -------------------------------------------------------
@@ -147,7 +149,7 @@ def entity-rows fn entities:List List [
                             [e.id (kv get 0) (kv get 1)]
                         ]
                     ]
-                    (StructUtil.items e.external_ids)
+                    (KgUtil.items e.external_ids)
                 )
               def attrs
                 (each
@@ -156,7 +158,7 @@ def entity-rows fn entities:List List [
                             [e.id (kv get 0) (kv get 1)]
                         ]
                     ]
-                    (StructUtil.items e.attributes)
+                    (KgUtil.items e.attributes)
                 )
                 flatten [head-row aliases eids attrs]
             ]

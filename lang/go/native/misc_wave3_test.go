@@ -8,7 +8,7 @@ import (
 )
 
 // Wave-3 coverage for native_control.go (case / for / do / error / clause-
-// list if), conditional.go, forloop.go and getpath.go, and, as programs of
+// list if), conditional.go and forloop.go, and, as programs of
 // the whole language, the strict reads (has / getr / dotr), the
 // function-value words (valof / apply / rebind / usurp / stack-args /
 // forward-args / force-arity), the list mutators (push / pop / unshift /
@@ -326,14 +326,7 @@ func TestW3ApplyRebindReach(t *testing.T) {
 	// the forward spellings are pinned as compile failures in lang/spec/apply.tsv §5.
 	w3MiscWant(t, `def p {name:'ada'}  p $.name apply`, `'ada'`)
 	w3MiscWant(t, `def p {name:'ada'}  typeof (rebind $.name p)`, `Reach`)
-	w3MiscWant(t, `getpath $.a.b {a:{b:7}}`, `7`)
-	w3MiscWant(t, `getpath 'a.b' {a:{b:7}}`, `7`)
-	// Rejections: a non-Reach where a lens is expected (a direct call; apply's
-	// and rebind's are pure's, pure/go/valof_test.go).
-	r := w3TypeReg()
-	if _, err := getpathReachHandler([]Value{NewInteger(1), NewInteger(2)}, nil, nil, r); err == nil {
-		t.Error("getpath with non-Reach should error")
-	}
+	// Rejections: apply's and rebind's are pure's (pure/go/valof_test.go).
 }
 
 func TestW3Usurp(t *testing.T) {

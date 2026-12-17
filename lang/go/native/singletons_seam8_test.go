@@ -5,20 +5,6 @@ import (
 	"testing"
 )
 
-// --- setpath.go: non-reach path arg that fails AsString ---
-
-func TestW8SetpathPathNotConcreteString(t *testing.T) {
-	r := w8Reg(t)
-	dm := NewOrderedMap()
-	dm.Set("a", NewInteger(1))
-	// A value that conforms to TString (so it is selected as the path arg)
-	// but has nil Data, so AsString fails.
-	pathArg := ValueOf(&Datum{Parent: TString})
-	if _, err := setpathHandler([]Value{NewMap(dm), pathArg, NewInteger(9)}, nil, nil, r); err == nil {
-		t.Fatal("setpath with a non-concrete String path must error")
-	}
-}
-
 // --- native_temporal_await.go: parallel branch result is a single Error ---
 
 func TestW8RunParallelBranchSingleError(t *testing.T) {
@@ -29,33 +15,6 @@ func TestW8RunParallelBranchSingleError(t *testing.T) {
 	res := runParallelBranch(r, elem)
 	if !res.err {
 		t.Error("a branch returning a single error value should be marked errored")
-	}
-}
-
-// --- parse_text.go: jsonicToValue error after a successful parse ---
-
-func TestW8ParseTextConversionError(t *testing.T) {
-	r := w8Reg(t)
-	// The source parses as a valid number token, but the integer is out of
-	// int64 range, so jsonicToValue's number conversion errors.
-	huge := "999999999999999999999999999999999999999"
-	if _, err := parseTextHandler([]Value{NewString(huge)}, nil, nil, r); err == nil {
-		t.Fatal("parse of an out-of-range integer must error at conversion")
-	}
-}
-
-// --- setpath.go: a Reach-typed path arg whose Data is not a ReachInfo ---
-
-func TestW8SetpathReachBadData(t *testing.T) {
-	r := w8Reg(t)
-	dm := NewOrderedMap()
-	dm.Set("a", NewInteger(1))
-	// IsReach gates on Parent==TReach; AsReach gates on the ReachInfo
-	// payload. A TReach-typed value with no ReachInfo passes the first and
-	// fails the second.
-	badReach := ValueOf(&Datum{Parent: TReach})
-	if _, err := setpathHandler([]Value{NewMap(dm), badReach, NewInteger(9)}, nil, nil, r); err == nil {
-		t.Fatal("setpath with a malformed reach path must error")
 	}
 }
 

@@ -108,9 +108,9 @@ func stampSigsModuleCall(sigs []Signature, id *ModuleCallID) {
 // under name in the module sub-registry. A target name that shadows a
 // core word registered in the sub-registry stamps those core sigs TOO —
 // correct, because the sub-registry's sigs are reachable only through
-// this module's dispatch (`StructUtil.clone` resolving to a core
-// overload IS a module call); the importer's own core words live in the
-// importer's registry and are never touched.
+// this module's dispatch (a module word resolving to a core overload IS
+// a module call); the importer's own core words live in the importer's
+// registry and are never touched.
 func stampStoredModuleCall(r *Registry, name string, id *ModuleCallID) {
 	for _, entry := range r.Defs.Stack(name) {
 		if fd, ok := entry.Data().(*FnDefInfo); ok {

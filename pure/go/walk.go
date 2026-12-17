@@ -36,11 +36,9 @@ import (
 // bound. The traversal counts the levels it reaches as well, for a hook that
 // makes the value deeper while it is walked.
 //
-// This is distinct from `StructUtil.walk` (lang's walk.go), the recursive,
-// transform-shaped voxgig-struct word reached only as the qualified module
-// export. walk is the set pure/walk (InstallWalk). The hook slots are Any,
-// so a quotation `[...]` (passed raw, NoEvalArgs) and a lambda `(m => …)`
-// both match; the handler classifies them.
+// walk is the set pure/walk (InstallWalk). The hook slots are Any, so a
+// quotation `[...]` (passed raw, NoEvalArgs) and a lambda `(m => …)` both
+// match; the handler classifies them.
 
 var walkNatives = []core.NativeFunc{
 	{

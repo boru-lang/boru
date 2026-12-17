@@ -76,20 +76,6 @@ func fnScopeCases() []fnScopeCase {
 			wrong: "CALLER1/CALLER2",
 		},
 		{
-			// StructUtil.walk's before callback — native/walk.go.
-			name: "StructUtil.walk callback",
-			word: "StructUtil.walk",
-			mod: "def mark fn [[n:Integer] [String] [ \"P\" ]]\n" +
-				"def hook fn [[m:Map] [Any] [ mark 0 ]]\n" +
-				"export \"W\" { hook: hook/v }\n",
-			caller: "import \"boru:struct-util\"\n" +
-				"import \"%s\" end\n" +
-				"def mark fn [[n:Integer] [String] [ \"CALLER\" ]]\n" +
-				"StructUtil.walk W.hook/v {a:1}\n",
-			want:  "[P]",
-			wrong: "[CALLER]",
-		},
-		{
 			// core walk's descend hook — pure/go/walk.go's callWalkHook.
 			// The hook is visit-only, so it records into a module-level flex
 			// the module also exports a reader for. Here the caller binds NO

@@ -3,6 +3,12 @@
 **Status: approved as written on 2026-10-12** (decision 4 of
 [VALUE-NO-COPY.0.md](VALUE-NO-COPY.0.md) §7).
 
+> **Status (2026-12-17):** A1's word, `StructUtil.clone`, went with
+> `boru:struct-util`, removed from boru, so A1 and R5's mention of it have
+> no site left; `core.CloneValue` and `DeepCloner` stay, for `send` (A2)
+> and the check pass's reads. B2's `merge` and `setpath` went with the
+> module.
+
 Companion to [VALUE-NO-COPY.0.md](VALUE-NO-COPY.0.md). Every copy of a
 Value that is allowed to exist once the policy holds is named here, with
 the site, the reason the copy is right, the invariant that keeps it safe,

@@ -1,8 +1,8 @@
 # boru as a base layer for command-line tools — plan
 
-**Status:** ruled on 2026-12-03 (§1) and in progress as delivery
-`cli-base-0`. Written 2026-12-02 against main at `e5b86f7`. Nothing is
-tagged or released without a separate go-ahead.
+**Status:** ruled on 2026-12-03 and 2026-12-17 (§1) and in progress as
+delivery `cli-base-0`. Written 2026-12-02 against main at `e5b86f7`.
+Nothing is tagged or released without a separate go-ahead.
 
 **Scope.** A Go program that builds *its own* command line on boru: it
 links the engine as a library, registers its commands as words, and lets
@@ -70,9 +70,9 @@ item.
 
 ## 1. The rulings
 
-Ruled by the maintainer on 2026-12-03. The first draft of this note
-recommended otherwise on 1, 2, 3, 5, 8 and 13; the text below follows
-the rulings.
+Ruled by the maintainer on 2026-12-03 (1–15) and 2026-12-17 (16–18).
+The first draft of this note recommended otherwise on 1, 2, 3, 5, 8 and
+13; the text below follows the rulings.
 
 | # | Question | Ruling |
 |---|---|---|
@@ -86,11 +86,14 @@ the rulings.
 | 8 | Names | **`pure`** — "this component must always be pure and have no side effects" — and **`praxis`** — "having the ability to execute side effects and change the external world". The embedding API is **`host`**. |
 | 9 | What `praxis` is | **The effectful words.** `pure` and `praxis` divide the language's words by effect; the embedding API and the REPL are a third piece. |
 | 10 | What `pure` may depend on | **The kernel's dependencies only.** An effect-free family that needs third-party code is a module of its own, held to the same no-side-effects rule. |
-| 11 | Where the family modules live | **By effect:** `pure/go`, `pure/format/go`, `pure/query/go`, `pure/struct/go`; `praxis/go`, `praxis/sqlite/go`, `praxis/sdk/go`. |
+| 11 | Where the family modules live | **By effect:** `pure/go`, `pure/format/go`, `pure/query/go`; `praxis/go`, `praxis/sqlite/go`, `praxis/sdk/go`. (`pure/struct/go` was dropped by ruling 16.) |
 | 12 | Architecture decision records | **Amend ADR-013 and add a purity ADR** when the modules land. |
 | 13 | The REPL's line editor | **`chzyer/readline`.** |
 | 14 | sdkgen | Built locally against the working tree as each stage's acceptance test, with nothing pushed; **one pull request after the release**. |
 | 15 | Delivery | **One pull request per work item, merged when CI is green.** Work stops only for a ruling. Tags and the release wait for an explicit go-ahead. |
+| 16 | `boru:struct-util` | **Removed from boru**, with no module to replace it: the language's own words cover its uses. |
+| 17 | `aontu`'s `@"path"` include, which reads a file past the file capability and the policy | **Refused, unless the run's file access is unrestricted.** |
+| 18 | A module's words installed flat into the registry (§3.5) | **The ability is removed:** a module's words are reached through `import`. |
 
 ---
 
@@ -219,7 +222,7 @@ cases above; one registry per goroutine is race-free† (0 reports under
 
 ### 3.2 The module map
 
-Fifteen published modules, in dependency order. Bold is new.
+Fourteen published modules, in dependency order. Bold is new.
 
 | module | holds | third-party code |
 |---|---|---|
@@ -228,7 +231,6 @@ Fifteen published modules, in dependency order. Bold is new.
 | **`pure/go`** | arithmetic, comparison, logic, strings, lists, maps, access (`get` `dot` `set`), types and conversion, sorting, bytes, nodes, the module mechanism | the same — the guarantee of the module |
 | **`pure/format/go`** | the format readers and writers (JSON, YAML, TOML, CSV, XML, INI, Markdown, …), grammar-driven parsing, text normalisation | the tabnas format family, `aontu`, `x/text` |
 | **`pure/query/go`** | query and expression languages over values: jq, JSONPath, XPath, the mini-languages | `gojq`, `ojg`, `xpath`, tabnas `expr` |
-| **`pure/struct/go`** | the struct utilities (`merge`, `walk`, `transform`, `validate`, `inject`, …) | `voxgig/struct` |
 | **`praxis/go`** | output (`print`), files, environment, clock, randomness, processes and services, network and TLS, logging, terminal UI, vault, debugging; the capability implementations and `policy` | `fsnotify`, `x/sys`, `x/term`, `x/text` |
 | **`praxis/sqlite/go`** | the SQLite store and its words | `modernc.org/sqlite` and its eight |
 | **`praxis/sdk/go`** | the SDK entity words (`list` `create` `load` `update` `remove`) and `boru:model` | `voxgig/udk`, `voxgig/model` |
@@ -314,7 +316,7 @@ tier 0 plus the `math` and `compare` sets and nothing else.
 | 0 commands | literals, lists, maps, groups, its own words | `core`, `parser` (+ `host`) | `apd`, tabnas parser ×3 |
 | 1 scripting | definitions, functions, generics, `if` `case` `for` `while` `do`, stack words | `basic` | the same |
 | 2 computation | arithmetic, comparison, logic, strings, lists, maps, access, types and conversion, sorting | `pure` | the same |
-| 3 data | formats, struct utilities, query languages | `pure/format`, `pure/query`, `pure/struct` | the family each one names |
+| 3 data | formats, query languages | `pure/format`, `pure/query` | the family each one names |
 | 4 system | output, files, environment, clock, processes, network, logging; SQLite; SDK entities | `praxis`, `praxis/sqlite`, `praxis/sdk` | the same again |
 | 5 everything | today's `lang.New()` | `lang` | all |
 
@@ -386,7 +388,7 @@ the native modules in `lang/go/modules`:
 | `pure/go` — nearly closed at file level already† | math and scalar defaults; boolean; comparison; storage (`set del get dot context`); accessor; unpack; valof/apply; type words, `make`, `inspect`, `canon`, `unify`, `behave`; arrays; maps; sort; the list half of `Natives` (`size push pop flatten filter join walk quote word`); bytes; flex and xml nodes; `raise`; macros as an opt-in set (they include run-time `parse`); the documentation the words carry (the `help` sub-package, which imports only core; the words `help` and `describe`, which print it, go with `print`); the module mechanism; and the modules `string-util` (less `normalize`), `logic-util`, `bin-util`, `array-util`, `math-util`, `matrix-util`, `type-util`, `fn-util` and `fmt` |
 | `pure/format/go` | the format words and their registry, the tabnas readers and writers, `aontu`, `boru:parse`, `parselang` and `emitlang`, `normalize` |
 | `pure/query/go` | `boru:minilang` |
-| `pure/struct/go` | `boru:struct-util` and the struct-backed words |
+| removed (ruling 16) | `boru:struct-util` and the struct-backed words |
 | `praxis/go` | `print`, with `help` and `describe`; `boru:io`, file I/O, file info and the capability implementations; environment; `boru:time-util`; `boru:rand`; processes and services; fetch, `boru:net` and TLS; `boru:log`; `boru:tui` and `vault-tui`; `boru:vault`; `boru:debug`, `vm`, `repl`, `test`; the file loader of modules; `policy` |
 | `praxis/sqlite/go` | the SQLite store and its query words, `boru:query` |
 | `praxis/sdk/go` | the SDK entity words, which today sit in the default registry beside the list words, and `boru:model` |
@@ -1119,6 +1121,22 @@ name the walk had (`anyToValue`), so every word answers as it did, and
 only the unknown type's message, which nothing pins, reads differently.
 The move of `boru:struct-util` itself is part 1.
 
+Ruling 16 replaced part 1: `boru:struct-util` is removed from boru, not
+moved (item `struct-removal`). Its words — voxgig/struct's `merge`,
+`getpath`, `setpath`, `clone`, `walk`, `transform`, `inject`,
+`validate`, `jsonify`, `reify`, `parse` and the rest — have no module
+to replace them: a path is `get`, `set` and a dotted reach (a nested
+write is a `set` at each level), JSON text is `emit json` and
+`parse json`, an instance from a map is `make`, and a tree walk is the
+core `walk`. The kg pipeline, which called the module, uses those words
+now, and every id in the graph is the same: kg
+writes the canonical text it hashes itself (`kg/identifiers.boru`),
+byte for byte as jsonify wrote it. Three error codes go with the words
+(`merge_error`, `reify_error`, `setpath_error`), and so do the two
+helpers in pure that only `merge` called. `voxgig/struct` stays in the
+build as an indirect requirement: `voxgig/udk`, behind the SDK words,
+requires it, so `lang` still does not build for 32-bit targets.
+
 Three things stand in the way, all inside `lang/go/native`:
 
 - **It is one package** — 115 of its 125 files depend on its alias
@@ -1648,8 +1666,9 @@ versions. In the order the plan takes them:
    One defect stays upstream: two yaml parses at once race (NUR556).
 3. **With their modules:** `modernc.org/sqlite` v1.46.1 → v1.64.0 as
    `praxis/sqlite` is cut; the voxgig family (`aontu` v0.1.6 → v0.76.3,
-   `struct` v0.1.2 → v0.3.1, `model`, `udk`), whose version distance
-   says API change, as their modules are cut.
+   `model`, `udk`, and `struct` v0.1.2 → v0.3.1 with `udk`, which alone
+   requires it now), whose version distance says API change, as their
+   modules are cut.
 4. **After the release, `cmd` only:** the charmbracelet libraries are
    deprecated in favour of `charm.land/*/v2` — a migration, not a bump.
 
@@ -1669,7 +1688,7 @@ is empty, and one that stays says the line has gone out of support.
 
 ## 10. The release
 
-One release (ruling 1), of all fifteen modules, when §11 is done.
+One release (ruling 1), of all fourteen modules, when §11 is done.
 
 1. Dry run of the release workflow (its default).
 2. The gate needs the commit to have passed CI on main **and** the
@@ -1743,7 +1762,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | `escape` | `canon`, print and JSON escaping; capped, escaped diagnostics (NUR531). In slices: a string's control characters in `canon`, the value print and the JSON print (done); the diagnostics, escaped, each text held to 2,000 characters and a source line to a window of 160 columns (done); an atom's, a path's and an Error value's text in `canon` and the value print, and a `canon` spelling that reads back for every atom (done; NUR559 records the values whose `canon` does not read back: a micron, an Error value, a union); the XML and mini literals' (NUR557) | every string reads back from `canon`; no output byte below U+0020 but newline and tab |
 | `unfinished` | The parser refuses unclosed structures and marks unfinished input; one error type from `Parse` (NUR530). In slices: the refusals and the mark, with the REPL's continuation prompt (done); one error type from `Parse` (done) | the five rows of the record are refusals carrying the mark |
 | `manners` | Library manners (§6.5). In slices: the panic path unwinds as the error path does, and `Parse` contains its own (done; that the facade never exposes the uncontained constructor is `host`'s); the environment switch goes, warnings go to a hook, and a registry's streams are quiet until the host passes its own (done; `lang` keeps the process's streams and prints the warnings, §3.7); `Err` reports every registration error, `InitRootContext` makes the root context once, a seed gives a registry an ID stream of its own for the IDs a program sees (a value's identity stays on the shared stream, which nothing reseeds), and the global type table refuses a registration once a program has run (done) | no environment read, no write to a stream the host did not pass; a session survives a panicking host word; one seed shows a program the same pids, and seeding one registry moves no other's stream |
-| `32-bit` | 32-bit build. For the kernel's modules (done): a type's rank, a word's argument count (`x/N`) and a value's size are `int64`, so a program answers the same where an `int` has 32 bits; `pick` and `roll` test their index as the Integer it is, and pure's words an index, a count or a size; a Number's size is exact for an Integer and saturates for a Float past the Integer range; and CI runs their tests as linux/386 binaries and builds them for linux/arm (`make test-32bit`). `lang` waits on a dependency that does not build for 32 bits (`voxgig/struct`'s clamp); the tier examples join the job with `tiers` | the tier examples cross-compile for linux/386 and linux/arm |
+| `32-bit` | 32-bit build. For the kernel's modules (done): a type's rank, a word's argument count (`x/N`) and a value's size are `int64`, so a program answers the same where an `int` has 32 bits; `pick` and `roll` test their index as the Integer it is, and pure's words an index, a count or a size; a Number's size is exact for an Integer and saturates for a Float past the Integer range; and CI runs their tests as linux/386 binaries and builds them for linux/arm (`make test-32bit`). `lang` waits on a dependency that does not build for 32 bits (`voxgig/struct`'s clamp, which `voxgig/udk` requires for the SDK words); the tier examples join the job with `tiers` | the tier examples cross-compile for linux/386 and linux/arm |
 | `startup` | The start-up floor: core's own initialisation and the parser's first build (done: core's initialisation 0.14 ms from 0.41, the grammar a Go literal, and a gate on both packages' initialisation); lazy tables in `apd` (proposed upstream) | a tier-0 process starts within 1.5 ms of an empty Go program (2.2 with the done part; 1.2 with `apd`'s change too) |
 
 **The split**
@@ -1752,7 +1771,9 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 |---|---|---|
 | `basic-sets` | `basic` as sets; content types in their own package (done: four sets of words, and the content types the package `basic/go/content` with a set of their own; `test/go/tiergate` holds tiers 0 and 1 static) | a tier-1 binary is static with cgo on |
 | `pure` | `pure/go`, cut by slices behind `native` aliases; the five list words on values. The first slice carries the purity gate, the ADR-013 amendment and the purity ADR (ruling 12). In slices: the Boolean and comparison sets, with the gate, the tier-2 program, ADR-017 and the amendment (done); the arithmetic words, their scalar defaults and the Bytes type (done); the Bytes words and the binary frames (done); `raise` with the Error fields, `sort`, `unify` and the function-value words (done); `make` and the structural `unpack`, with the helpers they needed moved into the kernel (done); the type words, `behave` and the Ideals' constructors (done); `inspect` and `canon`, with the return-type inference `describe` shares (done); the flex and XML words, with the write rules of a typed or weak container that the storage words share (done); the storage and accessor words, with what they read over a module namespace (done); the array and map words, with the loop drivers and the array module's table (done); the list, quote and walk words, with four of the five words that reached `voxgig/struct` rewritten on values (done); the macro words, the first set a host opts in to, with the state they keep between calls moved into the kernel (done); the documentation library `help`, with the example results `describe` computes held per registry (done); the module mechanism, with what reaches outside the run — the registry a module body runs on, the loader of the modules a file holds — the host's to give (done); the native-module kit, with seven of the utility modules, each linked only when a host offers it (done); `boru:string-util` and `boru:fmt`, with the source formatter and the last of the five words on values, `pad`, the Unicode normaliser the host's to give (done) | §3.8 |
-| `pure-format`, `pure-query`, `pure-struct` | The three effect-free families as modules | each passes the gate; `lang.New()` unchanged |
+| `pure-format`, `pure-query` | The two effect-free families as modules; `aontu`'s include refused unless the run's file access is unrestricted (ruling 17) | each passes the gate; `lang.New()` unchanged |
+| `struct-removal` | `boru:struct-util` removed from boru (ruling 16; done) | no word, error code or test of the module is left; the graph's ids are unchanged |
+| `flat-install` | A module's words installed only through `import` (ruling 18) | no host can install a module's table flat into the registry |
 | `praxis` | `praxis/go`, cut by slices; the capability implementations and `policy` move with it | `lang.New()` unchanged by the signature comparison and the corpus |
 | `praxis-sqlite`, `praxis-sdk` | The two heavy families as modules; the SQLite store opened on first use | a host without them links neither; `lang.New()` unchanged |
 | `umbrella` | `lang` as the umbrella over the sets; the module resolver from a list | `lang/go/native` holds no word of its own |
@@ -1774,7 +1795,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 |---|---|---|
 | `tabnas` | tabnas upgrade under the parser, and the format kinds with it (done) | corpus and coverage gate green; throughput not worse |
 | `updates` | Update automation; scheduled vulnerability run | first grouped PR opened by the bot |
-| `release-tools` | Release machinery (§10) | a dry run prints fifteen modules; the library lane passes against a local proxy |
+| `release-tools` | Release machinery (§10) | a dry run prints fourteen modules; the library lane passes against a local proxy |
 | `release` | Cut the release | on a go-ahead |
 | `sdkgen` | sdkgen onto the tags and `host` | its generated CLI builds with no pseudo-version |
 
@@ -1785,10 +1806,10 @@ Later: the charm v2 migration in `cmd`.
 ## 12. Risks, and what this leaves out
 
 - **The size of the split.** `native` is 42,000 lines in one package,
-  and its words are spread over seven new modules. The slices, the
+  and its words are spread over six new modules. The slices, the
   aliases and the signature comparison are there so that it can stop
   after any slice with the tree releasable.
-- **Fifteen modules.** Each has a tag, a CI lane, a coverage floor and
+- **Fourteen modules.** Each has a tag, a CI lane, a coverage floor and
   a place in the knowledge graph. The release list as data and the
   library lane are what keep that cost flat.
 - **One release means a long wait.** Nothing is published until the

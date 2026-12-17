@@ -116,7 +116,7 @@ func describeName(w io.Writer, name string) int {
 		return 0
 	}
 
-	// A bare built-in module name (math-util, struct-util, …).
+	// A bare built-in module name (math-util, string-util, …).
 	if isModule(name) {
 		desc, derr := modulesResolve(name, reg)
 		if derr != nil {

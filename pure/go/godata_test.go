@@ -431,10 +431,9 @@ func TestJsonicToValueShapes(t *testing.T) {
 	}
 }
 
-// The jsonic decoder behind read's json and jsonic formats and
-// StructUtil.parse: what a list or a map holds is a level below it, and the
-// parser's ListRef / MapRef wrappers around one are not a level. The
-// refusal names read.
+// The jsonic decoder behind read's json and jsonic formats: what a list or
+// a map holds is a level below it, and the parser's ListRef / MapRef
+// wrappers around one are not a level. The refusal names read.
 func TestJsonicDecodeDepth(t *testing.T) {
 	at, past := goNest(core.MaxValueDepth), goNest(core.MaxValueDepth+1)
 	if _, err := JsonicToValue(at); err != nil {

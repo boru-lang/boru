@@ -56,9 +56,8 @@ func callHandlerWave3(t *testing.T, n core.NativeFunc, r *core.Registry, args ..
 }
 
 // TestMatrixCloneDeepWave3 pins TensorData.DeepClone through the kernel's
-// universal clone (core.CloneValue, what StructUtil.clone answers with): the
-// clone is an independent tensor — same shape and data, distinct backing
-// arrays.
+// universal clone (core.CloneValue): the clone is an independent tensor —
+// same shape and data, distinct backing arrays.
 func TestMatrixCloneDeepWave3(t *testing.T) {
 	r := tensorRegistry(t)
 	res, err := runTensorSrc(t, r, "make MatrixUtil.Matrix [[1 2][3 4]]")

@@ -70,31 +70,6 @@ var behaveNative = core.NativeFunc{
 	},
 }
 
-// nodify VALUE
-//
-// Project VALUE into a Node or Scalar via its type's Nodifier
-// capability — direct access to the data-shape produced by a
-// `behave nodify/q` body without the JSON-string serialisation step.
-// Useful when the caller wants the structural result for further boru
-// processing rather than for wire output. With no nodify behavior
-// registered for the type, the value passes through unchanged.
-//
-// The existing `jsonify` word composes this projection with
-// voxgig/struct's JSON encoder; `nodify` exposes just the projection
-// so tests and downstream pipelines can observe the Node/Scalar
-// directly.
-// NodifyHandler is `nodify`'s handler: voxgig/struct's Node/Scalar
-// projection. The word is the boru:struct-util module's, which lang
-// registers (lang/go/native/struct_module.go); the handler is here next to
-// its sibling `behave`, whose nodify slot it reads.
-func NodifyHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
-	out, err := core.NodifyValue(args[0])
-	if err != nil {
-		return nil, err
-	}
-	return []core.Value{out}, nil
-}
-
 type behaviorEntry struct {
 	// validate inspects the fn's first sig and returns the target
 	// *Type the body should be attached to, or an error if the shape

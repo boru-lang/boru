@@ -290,9 +290,9 @@ func makeClassInstance(objType ClassTypeInfo, provided *OrderedMap, r *Registry)
 // payload keeps it off the class-instance representation.
 // MakeResource is the exported entry to construct a Resource/Entity
 // instance from a resolved ResourceType and a provided field map,
-// mirroring MakeObject for the class path. Used by the lang layer's
-// typed-def and setpath rebuild paths so a Resource instance is built
-// the same way `make Entity {…}` builds it.
+// mirroring MakeObject for the class path. Used by the basic layer's
+// typed def so a Resource instance is built the same way
+// `make Entity {…}` builds it.
 func MakeResource(resType ResourceTypeInfo, provided *OrderedMap, r *Registry) ([]Value, error) {
 	return makeResource(resType, provided, r)
 }
@@ -336,9 +336,9 @@ func makeResource(resType ResourceTypeInfo, provided *OrderedMap, r *Registry) (
 }
 
 // MakeClassInstance constructs a class instance from a field map,
-// running the same strict validation as `make` — exported for the
-// struct-utility writers (StructUtil.setpath, clone) whose instance
-// edits round-trip through construction so schema checks run.
+// running the same strict validation as `make` — exported for a host's
+// writers whose instance edits round-trip through construction so schema
+// checks run.
 func MakeClassInstance(objType ClassTypeInfo, provided *OrderedMap, r *Registry) (Value, error) {
 	vals, err := makeClassInstance(objType, provided, r)
 	if err != nil {

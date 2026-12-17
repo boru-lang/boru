@@ -476,12 +476,6 @@ func TestAliasGet(t *testing.T) {
 	})
 }
 
-// (clone / merge / walk / transform / getpath / setpath / validate / inject
-// alias tests were removed when those voxgig-struct words moved out of core
-// into the boru:struct module — they are no longer unqualified words, so the
-// `def myX word [X]` core-alias idiom no longer applies. Struct-module
-// behaviour is covered by struct_functions_test.go and the module tests.)
-
 // ==========================================================================
 // Native: list
 // ==========================================================================

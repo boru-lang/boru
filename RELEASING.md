@@ -45,10 +45,11 @@ files can pin **real released versions** of their siblings without local
 pin **resolvable** versions of everything it requires. That is exactly what the
 release flow produces.
 
-The external `voxgig/struct` and `voxgig/udk` dependencies used to force
-replaces too (their published modules declared mismatched/bare module paths).
-Both are now consumed by their canonical paths —
-`github.com/voxgig/struct/go` and `github.com/voxgig/udk/go` — with no replace.
+The external `voxgig/udk` dependency, and the `voxgig/struct` it requires,
+used to force replaces too (their published modules declared mismatched/bare
+module paths). Both are now consumed by their canonical paths —
+`github.com/voxgig/udk/go`, and `github.com/voxgig/struct/go` as udk's own
+requirement — with no replace.
 
 ## Cutting a release
 

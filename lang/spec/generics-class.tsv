@@ -8,9 +8,8 @@
 # instantiation by ancestry, `deq` requires the same exact
 # instantiation, and v1 `is` between sibling instantiations is FALSE
 # (invariant — deviates from the doc's §5.6 covariance example; see
-# GENERICS.10.md §15a). Strict field typing, sealing, and the
-# $class/jsonify/reify serialization contract all carry over from
-# plain classes. See design/legacy/GENERICS.10.ignore + design/legacy/CLASS-OBJECT.10.ignore.
+# GENERICS.10.md §15a). Strict field typing and sealing carry over
+# from plain classes. See design/legacy/GENERICS.10.ignore + design/legacy/CLASS-OBJECT.10.ignore.
 #
 # §1  declare + make + identity
 def Box gen [T] class {value:T} end Box	Box	a schema NAME denotes its minted node and renders as the name (§6)
@@ -40,7 +39,3 @@ def Pos (Float gte 0.0) def G gen [(T extends Number)] class {v:T r:Pos} end mak
 def Box gen [T] class {value:T} def P refine (Box of [Integer]) {tag:'x'} end (make P {value:1}) is (Box of [Integer])	true	an instantiation subclasses like any class
 def Box gen [T] class {value:T} def P refine (Box of [Integer]) {tag:'x'} end (make P {value:1}) is Box	true	…and reaches the schema by ancestry
 def Box gen [T] class {value:T} def Sub refine Box {extra:1}	ERROR:type_error	subclassing the SCHEMA itself is rejected (instantiate first)
-#
-# §5  serialization — $class carries the canonical instantiation name
-import "boru:struct-util"  def Box gen [T] class {value:T} def a (make (Box of [Integer]) {value:42}) (StructUtil.reify (Box of [Integer]) (StructUtil.jsonify a)) deq a	true	jsonify→reify round-trips an instantiated class
-import "boru:struct-util"  def Box gen [T] class {value:T} def a (make (Box of [Integer]) {value:1}) StructUtil.reify (Box of [String]) (StructUtil.jsonify a)	ERROR:does not match	a $class/target mismatch is loud

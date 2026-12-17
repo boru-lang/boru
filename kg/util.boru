@@ -25,9 +25,68 @@ def starts-with fn [[prefix:String s:String] [Boolean] [
 # {…}` throughout the kg modules to keep binding resolution uniform.
 def as-map fn m:Map Map [m]
 
+# Identity on a List, for the same reason as as-map.
+def as-list fn l:List List [l]
+
+# v with the keys of every map in it in sorted order, at every depth.
+def key-sorted fn v:Any Any [
+  if (v is Map)
+    [fold [var [[k acc] acc set (k) (key-sorted (v get k))]]
+        (sort (keys v)) {}
+    ]
+    [if (v is List) [each [key-sorted] v] [v]]
+]
+
+# b merged over a: where both hold a map they merge key by key, where
+# both hold a list they merge index by index, and otherwise b's value
+# wins (none included).
+def merge-over fn [[a:Any b:Any] [Any] [
+  if (b is Map)
+    [if (a is Map)
+        [fold
+            [var
+                [[k acc] acc set (k) (merge-over (acc get k) (b get k))]
+            ]
+            (keys b) a
+        ]
+        [b]
+    ]
+    [if (b is List)
+        [if (a is List)
+            [each
+                [var
+                    [[i]
+                      if (i lt (size b))
+                        [if (i lt (size a))
+                            [merge-over (a get i) (b get i)] [b get i]
+                        ]
+                        [a get i]
+                    ]
+                ]
+                (range 0 (if ((size a) gt (size b)) [size a] [size b]))
+            ]
+            [b]
+        ]
+        [b]
+    ]
+]]
+
+# Deep merge with b taking precedence, every map key-sorted — the merge
+# the entity and literal builders use.
+def merge fn [[a:Any b:Any] [Any] [key-sorted (merge-over a b)]]
+
+# A map's [key value] pairs, in sorted key order.
+def items fn m:Map List [
+  each [var [[k] as-list [k (m get k)]]] (sort (keys m))
+]
+
 export "KgUtil" {
   get-or:get-or/v
   list-at:list-at/v
   starts-with:starts-with/v
   as-map:as-map/v
+  as-list:as-list/v
+  key-sorted:key-sorted/v
+  merge:merge/v
+  items:items/v
 }

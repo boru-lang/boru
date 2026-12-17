@@ -127,13 +127,12 @@ func InvokeCallbackFnAs(r *Registry, fnDef *FnDefInfo, name string, sig *Signatu
 // (CallBoruFn stood here — InvokeCallbackFn's sibling with the same
 // defining-registry routing, kept apart while the compiled lane existed so
 // that fixing WHERE free words resolve did not also change WHICH engine
-// resolved them. The seven words it served (`filter`'s Function form, the
-// map-lambda each/fold bodies, core walk / StructUtil.walk, IO.mount's
-// fileops handlers, boru:parse's matcher and action callbacks, and the
-// fn-util words) call InvokeCallbackFn. A SECOND dispatch path is a source of
-// divergence in its own right — design/FN-VALUE-OPEN-WORK.0.md §Origin
-// records two it caused — so with its last caller gone it was deleted rather
-// than left as a hatch.)
+// resolved them. The words it served (`filter`'s Function form, the
+// map-lambda each/fold bodies, core walk, IO.mount's fileops handlers,
+// boru:parse's matcher and action callbacks, and the fn-util words) call
+// InvokeCallbackFn. A SECOND dispatch path is a source of divergence in its
+// own right — design/FN-VALUE-OPEN-WORK.0.md §Origin records two it caused —
+// so with its last caller gone it was deleted rather than left as a hatch.)
 
 // FnHome answers the two questions every native callback seam has to ask about
 // a fn VALUE before running it: which registry resolves its free words, and

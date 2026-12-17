@@ -43,15 +43,6 @@ func TestReturnsAnnotationNarrowing(t *testing.T) {
 		{"parse-aontu-field-narrows", `import "boru:parselang"  (parse aontu 'a:1 b:2') get 'b'`, false, false},
 		{"parse-json-field-into-keys-flags", `import "boru:parselang"  ((parse json '{"a":1}') get 'a') keys`, true, false},
 
-		// ---- StructUtil: shaped/annotated returns ----
-		{"struct-parse-folds", `import "boru:struct-util" (StructUtil.parse "{a:1, b:[2,3]}") get 'a'`, false, false},
-		{"struct-merge-maps-narrows", `import "boru:struct-util" StructUtil.merge {a:1 b:2} {b:3 c:4}`, false, false},
-		{"struct-reify-class-field-narrows", `import "boru:struct-util"  def Point class {x:1, y:2} (StructUtil.reify Point {x:9}) dot y`, false, false},
-		{"struct-setpath-keeps-map", `import "boru:struct-util" StructUtil.setpath {a:1} "b" 99`, false, false},
-		// getpath is genuinely unknowable — the declared Any must STAY
-		// gradual (no false precision).
-		{"struct-getpath-stays-gradual", `import "boru:struct-util" StructUtil.getpath "a.b" {a:{b:42}}`, false, true},
-
 		// ---- make over a record type: schema rides the instance carrier ----
 		{"make-record-field-narrows", `import "boru:test"  (make Test.TestCase {name: "a" in: [1] out: 2}) get "name"`, false, false},
 		// The `out` field is DECLARED Any in the TestCase schema — the
@@ -114,15 +105,6 @@ func TestReturnsAnnotationNarrowing(t *testing.T) {
 		// raise-spec value the checker cannot type, so it STAYS on the
 		// frontier — the narrowing is confined to code/message.
 		{"err-payload-key-stays-frontier", `def e (do [raise {code: bad_input/q, message: "m", got: 42}])  e dot got`, false, true},
-
-		// ---- selector: the CONTAINER is knowable even when the elements
-		// are not. voxgigstruct.Select's Go return type is []any.
-		{"selector-container-narrows", `import "boru:struct-util" StructUtil.selector {color:'red'} {a:{color:'red'}}`, false, false},
-		// NEGATIVE: a plain List is not a FlexList, so the narrowed return
-		// makes append DECLINE where the Any residual matched optimistically.
-		{"selector-into-append-flags", `import "boru:struct-util" append 1 (StructUtil.selector {color:'red'} {a:{color:'red'}})`, true, false},
-		// …and the ELEMENTS stay honest: a selected child is any shape.
-		{"selector-element-stays-frontier", `import "boru:struct-util" (StructUtil.selector {color:'red'} {a:{color:'red'}}) get 0`, false, true},
 
 		// ---- await: modelled per mode, from doAwait's own order ----
 		{"await-all-narrows", `import "boru:time-util" TimeUtil.await [[1 add 2] [3 add 4]]`, false, false},

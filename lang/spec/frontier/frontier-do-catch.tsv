@@ -2,7 +2,8 @@
 # nets N values on no-raise but 1 Error on raise; needs the variable-arity
 # residual model (OpStackMark/OpDropToMark across the catch merge).
 # GRADUATED 2026-07-14 (the mark-window island, L-DO part 2b): the
-# error-over-the-region rows and the StructUtil.parse raising twin moved to
+# error-over-the-region rows and the raising twin of the native function
+# value row below moved to
 # lang/spec/bytecode-migrated.tsv — the residual islands verbatim from an
 # OpStackMark via OpCallDynMixedFromMark. The def-msg rows and the bare
 # module-export row below keep their compile failures (a promoted def read /
@@ -16,12 +17,13 @@
 # GRADUATED 2026-09-25 (NUR134): the two def-msg rows compile — the do-body
 # unit raises the definite no-match in place (a unit-scoped trap) and the do's
 # model is the caught Error — and moved to lang/spec/bytecode-migrated.tsv.
-# DISCOVERY (2026-07-13): the next row COMPILES natively today — parse has a
-# pure ReturnsFn dry-pass, so with a CONSTANT argument the checker proves the
-# call cannot raise at this input and soundly seats the exact arity. It stays
-# here unledgered as a green pin (the must-COMPILE arm guards it); the Go
-# test's fallback-list comment (bytecode_do_catch_test.go) predates this.
-import "boru:struct-util"  def g StructUtil.parse/v  do [(g "x") 2] error [dot code]	'x' 2
+# DISCOVERY (2026-07-13): the next row compiled natively — the word it
+# called then (StructUtil.parse) had a pure ReturnsFn dry-pass, so with a
+# CONSTANT argument the checker proved the call could not raise at that
+# input and soundly seated the exact arity. It stays here unledgered as a
+# green pin. (2026-12-17: boru:struct-util was removed from boru; the row
+# calls make's function value, which does not raise at its input.)
+def g make/v  do [(g String "x") 2] error [dot code]	'x' 2
 import module [ def dec fn [[bad:Boolean x:Any] [Any] [ if bad [raise bad_input "boom"] [x] ]] def boom fn [[x:Any] [Any] [ raise bad_input "always" ]] export "M" {dec: dec/v, boom: boom/v} ] end do [M 3] error [dot code]	{dec:fn [[bad:Boolean x:Any][Any][if bad [raise bad_input 'boom'] [x]]] boom:fn [[x:Any][Any][raise bad_input 'always']]} 3
 # PR #280 review (2026-07-20): a BRANCH-VARIANT multi-out region — the body
 # nets 0 or 2 values by arm, no raise involved — is variadic for the same

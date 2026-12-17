@@ -119,10 +119,10 @@ src	expected	note
 
 Exactly three columns are required. The seam is `SafeParseData` /
 `safeParseData` plus `ConvertParsedNumber` / `convertParsedNumber` — the
-parsers behind `StructUtil.parse` — which the language-level corpus can
-only reach through Go's lang layer, so a twin regression here is invisible
-to every other table. (Exactly that happened once: both ports briefly lost
-the lenient jsonic superset together, and no gate noticed.)
+parser's data decoder, which no language-level table exercises — so a twin
+regression here is invisible to every other table. (Exactly that happened
+once: both ports briefly lost the lenient jsonic superset together, and no
+gate noticed.)
 
 `expected` is either a canonical decode render or an error form. The
 render: insertion-ordered `{k:v ...}` maps, `[v ...]` lists, `'...'`

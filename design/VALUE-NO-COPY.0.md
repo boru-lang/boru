@@ -15,6 +15,12 @@ supersedes the plan in issue #531 ("borrow for reads, shrink the header,
 then split Value from Type"), whose first two steps survive here as phases
 1 to 3; its third, the split, is not part of the plan (decision 5).
 
+> **Status (2026-12-17):** `boru:struct-util` was removed from boru, and
+> with it the `StructUtil.clone` word and the `merge` and `setpath` words
+> this review cites. `core.CloneValue` stays, for `send` (exception A2 of
+> [VALUE-NO-COPY-EXCEPTIONS.0.md](VALUE-NO-COPY-EXCEPTIONS.0.md)) and the
+> check pass's reads; A1, the `clone` word, has no site left.
+
 Companion documents:
 
 - [VALUE-NO-COPY-MEASUREMENTS.0.md](VALUE-NO-COPY-MEASUREMENTS.0.md) — the

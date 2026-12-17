@@ -6,7 +6,6 @@
 # at the canonical id, so every merge stays reversible and every source
 # alias survives.
 
-import "boru:struct-util"
 import "./util.boru"
 import "./schema.boru"
 
@@ -73,8 +72,8 @@ def merge-pair fn [[winner:Map loser:Map] [Map] [
           label:winner.label
           normalized_label:winner.normalized_label
           aliases:aliases
-          external_ids:(StructUtil.merge loser.external_ids winner.external_ids)
-          attributes:(StructUtil.merge loser.attributes winner.attributes)
+          external_ids:(KgUtil.merge loser.external_ids winner.external_ids)
+          attributes:(KgUtil.merge loser.attributes winner.attributes)
           status:winner.status
         }
     )

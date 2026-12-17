@@ -65,7 +65,7 @@ are listed in §D.
 | `runtime` (GOOS/GOARCH/NumCPU/…) | `boru:runtime` | designed — [RUNTIME](go-modules/RUNTIME.10.md) |
 | `path`, `path/filepath` | `boru:path-util`, `boru:filepath` | designed |
 | `text/template` | `boru:template` | designed — [TEXT-TEMPLATE](go-modules/TEXT-TEMPLATE.10.md) |
-| `slices`, `maps` | `boru:array-util`, `boru:struct-util` | shipped |
+| `slices`, `maps` | `boru:array-util`, the core list and map words | shipped |
 | `testing` | `boru:test` | shipped |
 | `context` (cancellation/deadlines) | `boru:time-util` async (timeout/await/cancel) | shipped (capability, not the package) |
 
@@ -81,7 +81,7 @@ remains the escape hatch if a host ever truly needs one ad hoc.
 | Dynamic loading | `plugin` | Breaks the sealed, deterministic model (rejected in GO-MODULES). |
 | Concurrency primitives | `sync`, `sync/atomic`, `syscall`, `golang.org/x/sys` | boru concurrency is the `time-util` async model; raw goroutines/mutexes/syscalls are not a query-language concern (one engine per registry). |
 | Go-specific serialization / errors | `encoding/gob`, `errors` | `gob` is a Go-only wire format; boru has its own `Error` type and value model. |
-| Native collections (already built in) | `container/{heap,list,ring}` | boru has `List`/`Map`/`Table`/`Record` + `array-util`/`struct-util`. |
+| Native collections (already built in) | `container/{heap,list,ring}` | boru has `List`/`Map`/`Table`/`Record` + `array-util` and the core list and map words. |
 | Host / runtime internals | `runtime/{pprof,trace,debug}`, `expvar`, `os/signal`, `flag` | Profiling, signals, metrics export, CLI-flag parsing belong to the *host* (`cmd/go`), not the language. |
 | Graphics | `image/*` | boru is a data/query language, not a rendering toolkit. |
 | Low-level interface plumbing | exposed `io.Reader`/`Writer`, `bufio` | Streaming stays behind the `io`/capability seam; not a user-facing surface. |

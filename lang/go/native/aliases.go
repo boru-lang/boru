@@ -29,8 +29,6 @@ type (
 	CheckState      = core.CheckState
 	ChildTypeInfo   = core.ChildTypeInfo
 	CodeEffectInfo  = core.CodeEffectInfo
-	ReachInfo       = core.ReachInfo
-	ReachSeg        = core.ReachSeg
 	ChildEntry      = core.ChildEntry
 	// Sealed Payload variants (post Step 5).
 	Payload              = core.Payload
@@ -171,7 +169,6 @@ var (
 	TOpenParen      = core.TOpenParen
 	TOptions        = core.TOptions
 	TParenExpr      = core.TParenExpr
-	TReach          = core.TReach
 	TPathon         = core.TPathon
 	TMicron         = core.TMicron
 	TEmailon        = core.TEmailon
@@ -278,7 +275,6 @@ var (
 	IsResourceInstance        = core.IsResourceInstance
 	IsResourceType            = core.IsResourceType
 	IsFlatInstance            = core.IsFlatInstance
-	NewReach                  = core.NewReach
 	NewReachFromKeys          = core.NewReachFromKeys
 	ApplyReach                = core.ApplyReach
 	IsSteplessWindow          = core.IsSteplessWindow
@@ -357,11 +353,6 @@ var (
 	GenerateID                = core.GenerateID
 	GenerateObjectTypeID      = core.GenerateObjectTypeID
 	BeginIDMintScope          = core.BeginIDMintScope
-	MakeClassFieldValue       = core.MakeClassFieldValue
-	MakeClassInstance         = core.MakeClassInstance
-	MakeResource              = core.MakeResource
-	ClassFields               = core.ClassFields
-	FlatInstanceFields        = core.FlatInstanceFields
 	InstallDef                = core.InstallDef
 	InstallFnDef              = core.InstallFnDef
 	InstallWordExtension      = core.InstallWordExtension
@@ -444,7 +435,6 @@ var (
 	ElementCarrierOf         = check.ElementCarrierOf
 	NewCarrierTypedListValue = core.NewCarrierTypedListValue
 	CarrierTypedListOf       = core.CarrierTypedListOf
-	ValueCarrier             = core.ValueCarrier
 	NewDynamicCarrierValue   = core.NewDynamicCarrierValue
 	// NewClockDuration moved to lang/go/engine/native_temporal.go (Step 8).
 	// NewDate / NewDateTime moved to lang/go/engine/native_temporal.go (Step 8).
@@ -521,11 +511,9 @@ var (
 	ResolveTypePath        = core.ResolveTypePath
 	ResolveWordValue       = core.ResolveWordValue
 	ResolveWordsDeep       = core.ResolveWordsDeep
-	ReturnsFreshInstance   = check.ReturnsFreshInstance
 	ReturnsIdentity        = core.ReturnsIdentity
 	ReturnsListElemAt      = check.ReturnsListElemAt
 	ReturnsNumericBinary   = check.ReturnsNumericBinary
-	atUncaughtTopLevel     = check.CheckAtUncaughtTopLevel
 	ReturnsAddConcat       = check.ReturnsAddConcat
 	ReturnsPreserveListAt  = check.ReturnsPreserveListAt
 	ReturnsStatic          = check.ReturnsStatic
@@ -607,8 +595,6 @@ func IsNone(v *core.Value) bool                              { return core.IsNon
 func IsClassType(v *core.Value) bool                         { return core.IsClassType(v) }
 func IsOpenParen(v *core.Value) bool                         { return core.IsOpenParen(v) }
 func IsParenExpr(v *core.Value) bool                         { return core.IsParenExpr(v) }
-func IsReach(v *core.Value) bool                             { return core.IsReach(v) }
-func AsReach(v *core.Value) (core.ReachInfo, error)          { return core.AsReach(v) }
 func IsReturnCheck(v *core.Value) bool                       { return core.IsReturnCheck(v) }
 func IsTypedList(v *core.Value) bool                         { return core.IsTypedList(v) }
 func IsTypedMap(v *core.Value) bool                          { return core.IsTypedMap(v) }

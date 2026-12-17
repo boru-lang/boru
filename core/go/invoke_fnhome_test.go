@@ -61,8 +61,8 @@ func TestFnHome(t *testing.T) {
 
 // InvokeCallbackFn is FnHome wired to the callback call, and it is the arm
 // with no in-module caller: every consumer (`filter`'s Function form, the
-// map-lambda `each`/`fold` bodies, core `walk`, `StructUtil.walk`, `IO.mount`,
-// `boru:parse`, the fn-util words) lives in lang/go. core/go is gated by its
+// map-lambda `each`/`fold` bodies, core `walk`, `IO.mount`, `boru:parse`,
+// the fn-util words) lives in lang/go. core/go is gated by its
 // own suite at a 100% floor (`make cover-gate-core`), so "covered from above"
 // leaves it reading as dead code here. Driving it directly closes that, and
 // pins the two things the wrapper must not get wrong. The fns here carry no

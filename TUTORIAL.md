@@ -800,11 +800,11 @@ framework modules keep plain names:
 | `boru:math-util` | `MathUtil` | | `boru:io` | `IO` |
 | `boru:array-util` | `ArrayUtil` | | `boru:net` | `Net` |
 | `boru:string-util` | `StringUtil` | | `boru:test` | `Test`, `Assert` |
-| `boru:struct-util` | `StructUtil` | | `boru:rand` | `Rand` |
-| `boru:time-util` | `TimeUtil` | | `boru:query` | `Query` |
-| `boru:type-util` | `TypeUtil` | | `boru:report` | `Report` |
-| `boru:matrix-util` | `MatrixUtil` | | `boru:vm` | `Vm` |
-| `boru:bin-util` | `BinUtil` | | `boru:logic-util` | `LogicUtil` |
+| `boru:time-util` | `TimeUtil` | | `boru:rand` | `Rand` |
+| `boru:type-util` | `TypeUtil` | | `boru:query` | `Query` |
+| `boru:matrix-util` | `MatrixUtil` | | `boru:report` | `Report` |
+| `boru:bin-util` | `BinUtil` | | `boru:vm` | `Vm` |
+| `boru:logic-util` | `LogicUtil` | | | |
 
 (The full per-module word lists are in
 **[Reference: Built-in modules](REFERENCE.md#built-in-modules)**.)

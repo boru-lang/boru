@@ -1,9 +1,9 @@
 package modules
 
 // moduleDocs maps one of lang's native modules' import id (its desc.Ref,
-// e.g. "boru:struct-util") to a per-export one-line summary keyed by the
-// EXPORT name — the dotted suffix a user types, e.g. "merge" for
-// StructUtil.merge. pure's modules (pure/go/modules) carry their own.
+// e.g. "boru:io") to a per-export one-line summary keyed by the EXPORT
+// name — the dotted suffix a user types, e.g. "read" for IO.read. pure's
+// modules (pure/go/modules) carry their own.
 //
 // Resolve (modules.go) applies these as FnDefInfo.Doc, through
 // pure.NativeModule, so `describe Namespace.word` shows a real summary
@@ -22,7 +22,7 @@ package modules
 var moduleDocs = map[string]map[string]string{}
 
 // registerDocs records the per-export doc summaries for one module, keyed by
-// its import id (e.g. "boru:struct-util"). Called from per-module docs_*.go
+// its import id (e.g. "boru:io"). Called from per-module docs_*.go
 // init() functions. Entries merge into any existing map for the id so the
 // docs for one module may be split across files if ever convenient.
 func registerDocs(ref string, docs map[string]string) {

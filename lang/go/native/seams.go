@@ -23,13 +23,6 @@ var newSubRegistry func(providers ...func(*Registry)) (*Registry, error)
 
 func init() { newSubRegistry = DefaultRegistry }
 
-// structConvert seams anyToValue for the convert-back failure arms of the
-// voxgig-struct word handlers (filter / flatten / getpath / inject / merge /
-// items). Their inputs come from valueToAny, which only produces JSON-shaped
-// Go values that anyToValue always accepts — but the voxgig-struct library
-// owns that round-trip guarantee, not this package.
-var structConvert = anyToValue
-
 // newEngRegistry seams core.NewRegistry for the kernel-init error arm of
 // DefaultRegistryWithPolicy (setup.go) — core.NewRegistry fails only on
 // an init-time builtin-table error, which is unreachable from here.

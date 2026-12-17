@@ -15,7 +15,6 @@ import (
 func seedBoru(a *lang.Boru) {
 	moved := [][]native.NativeFunc{
 		native.IOModuleNativeFuncs(native.IOModuleTypes{StreamKind: native.NewStreamKind(), FileType: native.NewFileType(), Watcher: native.NewWatcherType(), File: native.NewFileHandleType(), Lock: native.NewLockType(), Mmap: native.NewMmapType()}),
-		native.StructModuleNatives,
 		native.NetModuleNatives(native.MintFetchTypes(a.NativeRegistry())),
 		puremods.BitwiseModuleNatives(),
 		pure.TPartialNatives(),

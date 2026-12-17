@@ -2,7 +2,6 @@ package modules
 
 import (
 	"github.com/boru-lang/boru/lang/go/native"
-	pure "github.com/boru-lang/boru/pure/go"
 )
 
 // wrap.go — the home registry behind lang's own native modules.
@@ -42,16 +41,4 @@ func newModuleRegistry(owner string, natives []native.NativeFunc) (*native.Regis
 		subReg.RegisterNativeFunc(n)
 	}
 	return subReg, nil
-}
-
-// buildDelegatingModule is the whole scaffold for a fully-delegating
-// native module: an isolated sub-registry holding the given natives,
-// and one derived FnDef wrapper per native exported under the
-// module's namespace, keyed by the native's own name.
-func buildDelegatingModule(parent *native.Registry, owner, namespace string, natives []native.NativeFunc) (native.ModuleDesc, error) {
-	subReg, err := newModuleRegistry(owner, natives)
-	if err != nil {
-		return native.ModuleDesc{}, err
-	}
-	return pure.NativeDesc(parent, namespace, subReg, pure.WrapNatives(natives, subReg)), nil
 }

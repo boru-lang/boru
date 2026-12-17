@@ -7,11 +7,11 @@ import (
 )
 
 // registerIOWords installs the words that were moved OUT of core into loadable
-// modules (boru:io, boru:struct, boru:net, boru:bin bitwise, boru:type-util's
+// modules (boru:io, boru:net, boru:bin bitwise, boru:type-util's
 // tpartial, …) under their bare names into a test registry. The handlers are
 // unchanged by the move; this helper lets the native-package behaviour tests
 // keep exercising them without an explicit import. Production code must
-// `import "boru:<mod>"` and use the namespace (IO.read, StructUtil.merge, BinUtil.band,
+// `import "boru:<mod>"` and use the namespace (IO.read, BinUtil.band,
 // …) — proved by the module-*.tsv specs.
 //
 // Idempotent: a no-op if the words are already present, so it is safe to call
@@ -23,7 +23,6 @@ func registerIOWords(r *Registry) {
 	fileType := MintFileType(r)
 	moved := [][]NativeFunc{
 		IOModuleNativeFuncs(IOModuleTypes{StreamKind: MintStreamKind(r), FileType: fileType, Watcher: MintWatcherType(r), File: MintFileHandleType(r), Lock: MintLockType(r), Mmap: MintMmapType(r)}),
-		StructModuleNatives,
 		NetModuleNatives(MintFetchTypes(r)),
 		puremods.BitwiseModuleNatives(),
 		pure.TPartialNatives(),

@@ -133,8 +133,8 @@ size [ Resource Entity ]	2	both are first-class type-literal values
 # Resource/Entity have their OWN instance struct (ResourceInstanceInfo),
 # distinct from class instances, but share the flat field-map shape, so
 # every container-style operation treats them like class instances:
-# size, deq (structural), eq (alias identity), convert, struct-util
-# projection, typed-def construction, and const rejection.
+# size, deq (structural), eq (alias identity), convert, typed-def
+# construction, and const rejection.
 
 size ( make Entity { kind:'api' spec:'s' entity:'x' } )	3	an Entity instance sizes to its field count
 size ( make Resource { kind:'k' } )	1	a Resource instance counts its one field
@@ -144,10 +144,6 @@ def e ( make Entity { kind:'api' spec:'s' entity:'x' } ) def f e e f eq	true	two
 eq ( make Entity { kind:'api' spec:'s' entity:'x' } ) ( make Entity { kind:'api' spec:'s' entity:'x' } )	false	distinct instances are NOT eq even with equal fields
 convert Map ( make Entity { kind:'api' spec:'s' entity:'x' } )	{kind:'api' spec:'s' entity:'x'}	Entity projects to its field map
 convert List ( make Entity { kind:'api' spec:'s' entity:'x' } )	['api' 's' 'x']	Entity projects to its field values
-
-# struct-util projection sees the resolved fields (not a debug string).
-import "boru:struct-util" StructUtil.items ( make Entity { kind:'api' spec:'s' entity:'x' } )	[['entity' 'x'] ['kind' 'api'] ['spec' 's']]	items enumerates Entity fields
-import "boru:struct-util" StructUtil.setpath ( make Entity { kind:'api' spec:'s' entity:'x' } ) "entity" "y"	Entity{kind:'api' spec:'s' entity:'y'}	setpath preserves the Entity type and other fields
 
 # Typed-def parity: `def e:Entity {map}` constructs like `make Entity {map}`.
 def e:Entity { kind:'api' spec:'s' entity:'x' } e .spec	's'	def e:Entity {…} constructs a real Entity instance

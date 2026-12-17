@@ -87,7 +87,7 @@ var valofNatives = []core.NativeFunc{
 		Name: "rebind",
 		// Compose, don't evaluate: `rebind $.name person` returns a NEW
 		// Reach with `person` as the receiver (inert data — a bound lens).
-		// Apply it / read it later with `apply` or `getpath`. For an
+		// Apply it / read it later with `apply`. For an
 		// already-bound reach it swaps the receiver. Forward-eligible.
 		Signatures: []core.Signature{{
 			Args:    []*core.Type{core.TReach, core.TAny},
@@ -501,7 +501,7 @@ func applyReachHandler(args []core.Value, _ map[string]core.Value, _ []core.Valu
 
 // rebindHandler returns a new inert Reach with its receiver swapped to
 // args[1] — composition, not evaluation. The result is a bound lens (data);
-// `apply` / `getpath` read through it.
+// `apply` reads through it.
 func rebindHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
 	info, err := core.AsReach(&args[0])
 	if err != nil {

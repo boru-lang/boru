@@ -8,7 +8,6 @@
 # query function named in its query_function field, and coverage is
 # downgraded when the graph lacks the data the question needs.
 
-import "boru:struct-util"
 import "./util.boru"
 import "./schema.boru"
 import "./identifiers.boru"

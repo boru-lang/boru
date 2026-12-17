@@ -167,8 +167,8 @@ belongs in `praxis`, not in an exemption.
   storage set's (`storage.go`); the flex `push`, `pop`, `unshift` and
   `shift` are the list set's (`listops.go`).
 - `writes.go` — the write rules of a typed or weak container, which the
-  flex, storage and list words and the array module's `insert-at` share
-  with lang's `setpath`: `AdoptTyped` (a write into a `[:T]`/`{:T}`
+  flex, storage and list words and the array module's `insert-at`
+  share: `AdoptTyped` (a write into a `[:T]`/`{:T}`
   container must conform, and a container written into one is tagged in
   its turn; a flex child keeps its identity), `CheckTypedWrite` and
   `WeakValueMirror` (the check-mode twins of the runtime's type_error
@@ -208,8 +208,7 @@ belongs in `praxis`, not in an exemption.
   defines can fill with a function (`behaviors`: compare, canon, nodify,
   unify, truthy, deq, eq, size and make), the `userBehavior` wrapper
   that runs them over the Behavior the type had, and `behaveReturns`,
-  which notes a make slot for the check pass. `NodifyHandler` is lang's
-  struct module's way in.
+  which notes a make slot for the check pass.
 - `sort.go` — `sort` over a List, and over a Map by value; `SortOrder`,
   the order it sorts by — the kernel's Comparer where the pair has one,
   the print order where it has none, and a refusal (`Err`) for a pair
@@ -248,9 +247,8 @@ belongs in `praxis`, not in an exemption.
   thread the store shape (`contextReturns`, `setStoreReturnsFn`,
   `getStoreReturnsFn`, `delStoreReturnsFn`, `setFlexMapReturns`) and
   mirror the runtime's refusals (`setClassInstanceReturns`'s
-  `sealed_field`). `ReTagContainer` and `TypedMergeOperand` (lang's
-  `merge` and `inject`) and `TypedListResidual` and `TypedMapResidual`
-  keep an element tag on a container rebuilt from a tagged one. A
+  `sealed_field`). `TypedListResidual` and `TypedMapResidual` keep a
+  tagged container's element tag on a copy's check-mode result. A
   Micron's property rows are not here: they are its content kind's,
   and lang adds them.
 - `accessor.go` — the accessor set (`accessorNatives`): `getr` and

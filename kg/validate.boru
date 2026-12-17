@@ -7,7 +7,6 @@
 # uniqueness, dangling references, vocabulary membership, provenance,
 # merge legality, and fingerprint collisions.
 
-import "boru:struct-util"
 import "./util.boru"
 import "./schema.boru"
 import "./identifiers.boru"

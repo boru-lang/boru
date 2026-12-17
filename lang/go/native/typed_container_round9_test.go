@@ -7,7 +7,7 @@ import (
 
 // Codex round-9 fixes (design/TYPED-CONTAINER-TAG-RETENTION.0.md):
 //
-//	P1 d2AdoptTyped rebuilt an already-flex child on the WRITE path (Unify's flex
+//	P1 pure.AdoptTyped rebuilt an already-flex child on the WRITE path (Unify's flex
 //	   branch allocates a fresh store), detaching it — a later mutation through
 //	   the child was invisible through the container. Now retags the flex child
 //	   IN PLACE (core.RetagFlexElem) after validating.

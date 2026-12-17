@@ -7,6 +7,13 @@
 > dispatch mechanism described is unchanged — read `refine Object {…}`
 > as `class {…}` and "Object types" as "class types".
 
+> **Status (2026-12-17):** `jsonify` went with `boru:struct-util`, removed
+> from boru. The `nodify` capability stays (`behave nodify/q`,
+> `core.NodifyValue`), but no word of the language reads it: a host that
+> needs JSON text composes it with an encoder of its own, and `emit json`
+> writes a value's own data. The projection/encoding split below is the
+> design as it stood with jsonify.
+
 ## What it is
 
 boru associates per-type capabilities — `compare`, `canon`, `nodify` —

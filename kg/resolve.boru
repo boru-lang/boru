@@ -21,7 +21,6 @@
 # candidate pairs with different types and no shared identifier are
 # skipped silently to keep the decision table meaningful.
 
-import "boru:struct-util"
 import "./util.boru"
 import "./schema.boru"
 import "./identifiers.boru"

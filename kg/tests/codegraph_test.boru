@@ -6,8 +6,8 @@
 import "boru:io"
 import "boru:test"
 import "boru:string-util"
-import "boru:struct-util"
 import "./util.boru"
+import "./identifiers.boru"
 import "./report.boru"
 import "./queries.boru"
 import "./storage.boru"
@@ -141,7 +141,7 @@ def eng-deps
 # -- the Markdown projection ---------------------------------------------
 
 def md (KgStore.emit-markdown graph)
-def json-size ((StructUtil.jsonify graph) size)
+def json-size ((KgId.canon-of graph) size)
 
 [((md size) lt json-size) true Assert.equal]
 "the Markdown projection is smaller than the JSON bundle" Test.test end

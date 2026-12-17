@@ -1,7 +1,7 @@
 package parser_test
 
 // The Go half of parser/spec/data.tsv — the safe DATA-decode seam contract
-// (SafeParseData + ConvertParsedNumber, the parsers behind StructUtil.parse).
+// (SafeParseData + ConvertParsedNumber, the parser's data decoder).
 // The TypeScript runner has its own reader and renderer: keeping both
 // implementations independent prevents a shared harness bug from making two
 // different decodes look equal.
