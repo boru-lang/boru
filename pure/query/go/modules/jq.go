@@ -26,15 +26,19 @@ import (
 //
 // A strptime whose format names no zone is gojq's own, so a host that
 // gives no Strptime still parses `"2015-03-05T23:51:47Z" |
-// strptime("%Y-%m-%dT%H:%M:%SZ")`: the init module defines
-// _boru_gojq_strptime before its shadow, so the name inside it is still
-// gojq's builtin.
+// strptime("%Y-%m-%dT%H:%M:%SZ")`. The shadow calls
+// _boru_strptime_checked, which the init module defines before it, so
+// the name inside it is still gojq's builtin. A filter can call any
+// function the init module or the build defines by its name, so none
+// reaches the machine unchecked: _boru_strptime_checked checks the
+// format itself, and each of the build's functions answers with the
+// host's or refuses (jqCompiler.functions).
 const jqInitSource = `
-def _boru_gojq_strptime($f): strptime($f);
+def _boru_strptime_checked($f): if _boru_strptime_reads_zone($f) then _boru_strptime($f) else strptime($f) end;
 def now: _boru_now;
 def localtime: _boru_localtime;
 def strflocaltime($f): _boru_strflocaltime($f);
-def strptime($f): if _boru_strptime_reads_zone($f) then _boru_strptime($f) else _boru_gojq_strptime($f) end;
+def strptime($f): _boru_strptime_checked($f);
 `
 
 // jqCompiler compiles a build's jq filters: with the init module that
@@ -50,15 +54,32 @@ type jqCompiler struct {
 // host does, over initModule, jqInitSource parsed.
 func newJqCompiler(host JqHost, initModule *gojq.Query) *jqCompiler {
 	c := &jqCompiler{host: host}
-	c.options = []gojq.CompilerOption{
-		gojq.WithModuleLoader(jqLoader{init: initModule}),
-		gojq.WithFunction("_boru_now", 0, 0, c.now),
-		gojq.WithFunction("_boru_localtime", 0, 0, c.localtime),
-		gojq.WithFunction("_boru_strflocaltime", 1, 1, c.strflocaltime),
-		gojq.WithFunction("_boru_strptime", 1, 1, c.strptime),
-		gojq.WithFunction("_boru_strptime_reads_zone", 1, 1, jqStrptimeReadsZone),
+	c.options = []gojq.CompilerOption{gojq.WithModuleLoader(jqLoader{init: initModule})}
+	for _, f := range c.functions() {
+		c.options = append(c.options, gojq.WithFunction(f.name, f.arity, f.arity, f.fn))
 	}
 	return c
+}
+
+// jqFunction is a function the build gives its filters: its name, the
+// number of arguments it takes, and what answers it.
+type jqFunction struct {
+	name  string
+	arity int
+	fn    func(any, []any) any
+}
+
+// functions lists the functions the build gives its filters. A filter can
+// call each by its name, so each answers with the host's or refuses, but
+// for _boru_strptime_reads_zone, which answers from its arguments alone.
+func (c *jqCompiler) functions() []jqFunction {
+	return []jqFunction{
+		{"_boru_now", 0, c.now},
+		{"_boru_localtime", 0, c.localtime},
+		{"_boru_strflocaltime", 1, c.strflocaltime},
+		{"_boru_strptime", 1, c.strptime},
+		{"_boru_strptime_reads_zone", 1, jqStrptimeReadsZone},
+	}
 }
 
 // run compiles query and runs it over doc under ctx: what gojq's

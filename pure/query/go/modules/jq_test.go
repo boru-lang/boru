@@ -94,6 +94,58 @@ func TestJqHostAnswers(t *testing.T) {
 	}
 }
 
+// A filter can call any function the init module or the build defines
+// by its name, not only through the shadows. So each one, called with
+// what would read the machine, is refused on a host that gives nothing,
+// but for _boru_strptime_reads_zone, which answers from its arguments
+// alone. On a host that gives a Strptime, the strptime the shadow calls
+// answers the host's for a format that names the zone, and gojq's own
+// for one that does not.
+func TestJqNoNameReadsTheMachine(t *testing.T) {
+	initModule, err := gojq.Parse(jqInitSource)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type fn struct {
+		name  string
+		arity int
+	}
+	var fns []fn
+	for _, d := range initModule.FuncDefs {
+		fns = append(fns, fn{d.Name, len(d.Args)})
+	}
+	given := newJqCompiler(JqHost{}, initModule).functions()
+	for _, f := range given {
+		fns = append(fns, fn{f.name, f.arity})
+	}
+	if len(initModule.FuncDefs) == 0 || len(given) == 0 {
+		t.Fatalf("the init module defines %d functions and the build gives %d: nothing to call", len(initModule.FuncDefs), len(given))
+	}
+	for _, f := range fns {
+		filter := `"10:00 UTC" | ` + f.name
+		if f.arity == 1 {
+			filter += `("%H:%M %Z")`
+		}
+		got, err := jqRun(t, filter)
+		if f.name == "_boru_strptime_reads_zone" {
+			if err != nil || got != "[true]" {
+				t.Errorf("%s = %s (%v), want [true]", filter, got, err)
+			}
+		} else if jqCode(err) != "capability_not_installed" {
+			t.Errorf("%s = %s (%v), want capability_not_installed", filter, got, err)
+		}
+	}
+	host := MiniLangHost{Jq: JqHost{Strptime: func(input, format any) any { return []any{"strp", input, format} }}}
+	for _, c := range []struct{ filter, want string }{
+		{`"x" | _boru_strptime_checked("%Z")`, "[['strp' 'x' '%Z']]"},
+		{`"10:00" | _boru_strptime_checked("%H:%M") | .[3]`, "[10]"},
+	} {
+		if got, err := jqRun(t, c.filter, host); err != nil || got != c.want {
+			t.Errorf("%s = %s (%v), want %s", c.filter, got, err, c.want)
+		}
+	}
+}
+
 // strptime with a format that names no time zone is gojq's own, so a
 // host that gives jq nothing still parses with it; `%%Z` is a literal
 // "%Z", no zone. The other time functions are pure, and answer as gojq's.
