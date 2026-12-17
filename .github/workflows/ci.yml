@@ -322,23 +322,8 @@ jobs:
           tools: lint
           go-version: stable
       - run: scripts/ci-steps.sh lint
-      # The two targets lint side by side, as the module lint above does;
-      # each one's output prints once both are done.
       - name: Lint the darwin and windows filesystem and terminal code
-        working-directory: lang/go
-        run: |
-          pids=""
-          for target_os in darwin windows; do
-            GOOS="$target_os" golangci-lint run --allow-parallel-runners ./capabilities ./native \
-              > "$RUNNER_TEMP/lint-$target_os.log" 2>&1 &
-            pids="$pids $!"
-          done
-          rc=0
-          for p in $pids; do wait "$p" || rc=1; done
-          for target_os in darwin windows; do
-            echo "==> GOOS=$target_os"; cat "$RUNNER_TEMP/lint-$target_os.log"
-          done
-          exit $rc
+        run: scripts/ci-steps.sh lint-hosts
 
   # The native platform regressions (platforms.yml says what they are), on
   # Linux only. macOS and Windows run the same job once a day in daily.yml;
