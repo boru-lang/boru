@@ -81,19 +81,6 @@ func TestValueToGoDepth(t *testing.T) {
 	}
 }
 
-// Decoded data to a value: voxgig struct's data back to a value answers at
-// the bound and refuses one level past it.
-func TestGoToValueDepth(t *testing.T) {
-	at, past := depthAny(core.MaxValueDepth), depthAny(core.MaxValueDepth+1)
-
-	if _, err := anyToValue(at); err != nil {
-		t.Errorf("anyToValue at the bound: %v", err)
-	}
-	if _, err := anyToValue(past); !core.IsValueTooDeep(err) {
-		t.Errorf("anyToValue one past the bound: %v; want the refusal", err)
-	}
-}
-
 // Options to read's decoder: the kind's answer depends on them, so options
 // nested past the bound are refused, not dropped.
 func TestDecoderOptionsDepth(t *testing.T) {

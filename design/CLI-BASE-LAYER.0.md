@@ -1108,6 +1108,17 @@ parses. It adds about 0.26 ms to the start — the median of three
 interleaved rounds of 300 runs, against a tier 2 that moved by none —
 most of it gojq's package initialisation.
 
+Done for `pure-struct`, part 0. The struct words, `walk`'s results and
+the SDK words converted a Go library's result back to a value with a walk
+of `lang`'s own, a second copy of pure's that refused a Go type it did
+not know where pure's gives the type's string form. That walk is pure's
+now: `pure.AnyToValueExact` is pure's walk in an exact mode, which
+refuses an unknown Go type, naming the first one met, and refuses data
+nested past the bound with `evaluation_limit`. `lang` calls it by the
+name the walk had (`anyToValue`), so every word answers as it did, and
+only the unknown type's message, which nothing pins, reads differently.
+The move of `boru:struct-util` itself is part 1.
+
 Three things stand in the way, all inside `lang/go/native`:
 
 - **It is one package** — 115 of its 125 files depend on its alias

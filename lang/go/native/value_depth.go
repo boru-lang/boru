@@ -21,7 +21,7 @@ import (
 //
 // The conversions between a value and Go data are such walks: a value to
 // the Go data voxgig struct and the serialisers take (pure.ValueToAny,
-// valueToAnySer), and decoded data back to a value (anyToValue,
+// valueToAnySer), and decoded data back to a value (pure.AnyToValueExact,
 // pure.JsonicToValue, pure.AnyToValue, the reify hydration). The ones a
 // host's words share are pure's (pure/go/godata.go); this package's walks
 // take them as steps (toAny). The readers and the writers are the format

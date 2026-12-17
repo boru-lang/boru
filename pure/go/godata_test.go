@@ -272,6 +272,48 @@ func TestGoToValueDepth(t *testing.T) {
 	}
 }
 
+// AnyToValueExact converts every shape AnyToValue knows the same way, and
+// refuses a Go type it does not know (alone, in a slice or in a map; the
+// error names the first one met) rather than give its string form. Data
+// past the bound is refused without naming a word, and a value converted
+// to Go data and back is the same value.
+func TestAnyToValueExact(t *testing.T) {
+	known := map[string]any{"b": []any{float64(1), 1.5, "s", true, nil}, "a": int64(2), "c": 3}
+	v, err := AnyToValueExact(known)
+	if err != nil {
+		t.Fatalf("the shapes AnyToValue knows: %v", err)
+	}
+	if got, want := v.String(), AnyToValue(known).String(); got != want {
+		t.Errorf("the shapes AnyToValue knows = %s; want %s", got, want)
+	}
+	for _, bad := range []any{float32(1.5), []any{"ok", int32(5)}, map[string]any{"k": struct{}{}}} {
+		if _, err := AnyToValueExact(bad); err == nil || !strings.Contains(err.Error(), "unsupported Go type") {
+			t.Errorf("%#v: %v; want the unknown type refused", bad, err)
+		}
+	}
+	_, err = AnyToValueExact([]any{int32(5), float32(1)})
+	if err == nil || !strings.Contains(err.Error(), "int32") || strings.Contains(err.Error(), "float32") {
+		t.Errorf("two unknown types: %v; want the first one named", err)
+	}
+	at, past := goNest(core.MaxValueDepth), goNest(core.MaxValueDepth+1)
+	if _, err := AnyToValueExact(at); err != nil {
+		t.Errorf("at the bound: %v", err)
+	}
+	if _, err := AnyToValueExact(past); !refusedFor(err, "") {
+		t.Errorf("one past the bound: %v; want the refusal, naming no word", err)
+	}
+	om := core.NewOrderedMap()
+	om.Set("active", core.NewBoolean(true))
+	om.Set("age", core.NewInteger(25))
+	om.Set("name", core.NewString("Bob"))
+	om.Set("tags", core.NewList([]core.Value{core.NewInteger(1), core.NewString("two"), core.NewFloat(1.5)}))
+	orig := core.NewMap(om)
+	back, err := AnyToValueExact(ValueToAny(orig))
+	if err != nil || back.String() != orig.String() {
+		t.Errorf("a value to Go data and back = %s, %v; want %s", back.String(), err, orig.String())
+	}
+}
+
 // AnyToValueOn converts data as a step of a walk above this package, as
 // ValueToAnyOn converts a value: data that ends at the bound converts, data
 // a level deeper stops the walk — counted once — with the zero Value, and a

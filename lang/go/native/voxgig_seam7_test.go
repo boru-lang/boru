@@ -66,18 +66,6 @@ func TestB3TransformConvertBackFails(t *testing.T) {
 	}
 }
 
-// TestB3AnyToValueNestedError covers the []any inner-conversion error arm of
-// anyToValue directly: an unsupported Go type nested in a slice.
-func TestB3AnyToValueNestedError(t *testing.T) {
-	if _, err := anyToValue([]any{int32(5)}); err == nil {
-		t.Fatal("expected nested unsupported-type error from []any")
-	}
-	// Positive pair.
-	if _, err := anyToValue([]any{int64(5)}); err != nil {
-		t.Fatalf("unexpected error on valid []any: %v", err)
-	}
-}
-
 func TestB3FilterCallbackNonBoolean(t *testing.T) {
 	r := seam5Reg(t)
 	// filterHandler: callback returns a non-boolean -> keep=false path.
