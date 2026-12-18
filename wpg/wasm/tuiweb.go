@@ -18,7 +18,7 @@ import (
 	"sync/atomic"
 	"syscall/js"
 
-	"github.com/boru-lang/boru/lang/go/tuikit"
+	"github.com/boru-lang/boru/praxis/go/tuikit"
 )
 
 // webBackend implements tuikit.Backend on the playground page. One

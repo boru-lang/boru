@@ -369,6 +369,11 @@ While a `Tui.run`/`Tui.serve` app owns the terminal, `Tui.open` raises
 
 ### 4.2 `tuikit` — the shared, dependency-free core
 
+> **2026-12-17:** the package is `praxis/go/tuikit` now, in the module
+> `praxis/go` (design/CLI-BASE-LAYER.0.md §3.6, `praxis` slice 2). It
+> moved whole and still links no terminal code; the paths below are the
+> ones the design was written against.
+
 A new leaf package **`lang/go/tuikit`** holds everything both `lang/go` and
 `cmd/go` need, with **zero terminal dependencies** (pure types + pure
 functions), preserving the layering rule that `lang/go`/`eng/go` never link

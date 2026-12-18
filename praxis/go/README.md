@@ -5,8 +5,11 @@ world outside a run: output, files, the environment, the clock,
 randomness, processes, the network, logging and the terminal, and what
 the words that do so act through. So far the module holds the latter:
 the capability implementations, which a host hands its runs, and the
-permissions model, which confines what a run may do with them. The words
-themselves come here from
+permissions model, which confines what a run may do with them; and the
+machinery of three modules that are to follow them here — the terminal
+toolkit `boru:tui` draws with, the strict stack form and the shrinker
+`boru:test` reduces a failing property with, and the server and client
+`boru debug` attaches through. The words themselves come here from
 [lang](https://pkg.go.dev/github.com/boru-lang/boru/lang/go) a family at
 a time.
 
@@ -15,7 +18,7 @@ go get github.com/boru-lang/boru/praxis/go
 ```
 
 The import path ends in `/go`, like the repository's other modules. It
-has two packages so far:
+has six packages so far:
 
 - **`policy`** (`github.com/boru-lang/boru/praxis/go/policy`), the
   permissions model. A profile holds scopes — `engine`, `modules`,
@@ -45,14 +48,47 @@ has two packages so far:
     `TLSServerConfigFor`, and the client identities `StaticIdentity` and
     `FileIdentity`;
   - the debugger's hooks, `DebugOps` and `StepController`.
+- **`tuikit`** (`github.com/boru-lang/boru/praxis/go/tuikit`), the core
+  of the terminal toolkit, and no terminal code: the `Backend` a
+  terminal implements; frames of styled cells (`Frame`, `Cell`, `Style`,
+  `Color`) and the least set of runs that turns one frame into the next
+  (`DiffFrames`); `Render`, which lays a widget tree out on a frame; the
+  display widths of text (`StringWidth`, `RuneWidth`); and
+  `VirtualBackend`, a terminal in memory for tests and for hosts without
+  one. The terminal itself is the host's; the CLI's is in
+  `cmd/go/internal/termback`.
+- **`stackform`** (`github.com/boru-lang/boru/praxis/go/stackform`), a
+  program as the kernel ran it, in strict stack order: `Compile` runs a
+  program on a registry and records each literal it pushed and each word
+  it called, at the arity the call matched; `Eval` replays the record,
+  `Pretty` writes it back as boru, and `Equal` and `Cost` compare and
+  weigh two.
+- **`modules/test/shrink`**
+  (`github.com/boru-lang/boru/praxis/go/modules/test/shrink`), the
+  shrinker of `boru:test`'s property tests: `Reduce` deletes, replaces
+  and simplifies the steps of a failing program's stack form for as long
+  as it still fails, under a `Policy` of which words may be dropped or
+  rewritten.
+- **`debugserve`** (`github.com/boru-lang/boru/praxis/go/debugserve`),
+  a running registry served over HTTP behind a bearer token on loopback
+  — its words, its definitions, its heap and evaluation, and the event
+  channel of a serverless function — with the `Client` that attaches to
+  it, including the wire shape (`StepState`) and the verbs of the remote
+  stepping surface, whose routes the debugger mounts behind the server's
+  `Auth`.
 
-It depends on
+It depends on the kernel
+([core](https://pkg.go.dev/github.com/boru-lang/boru/core/go)), whose
+programs `stackform`, the shrinker and the debug server work with;
 [parser](https://pkg.go.dev/github.com/boru-lang/boru/parser/go), which
-reads a profile, and through it on the kernel; and on
+reads a profile; the word index of
+[pure](https://pkg.go.dev/github.com/boru-lang/boru/pure/go)'s `help`,
+which the debug server lists the words from; and on
 [fsnotify](https://pkg.go.dev/github.com/fsnotify/fsnotify) for watches
 on the file system, [x/sys](https://pkg.go.dev/golang.org/x/sys) for
 locks, memory maps, extended attributes and file-system information, and
 [x/term](https://pkg.go.dev/golang.org/x/term) for the terminal probe.
+`tuikit` uses the standard library alone.
 
 ## Use
 
@@ -103,5 +139,7 @@ anywhere but linux and darwin. A file lock on wasm, where no other
 process shares the file, holds nothing.
 
 Its tests are the packages' own and need nothing of the repository
-around them; the language's tests over the capabilities and the policy
-stay with the words in `lang`.
+around them; those that run programs build their registry from the
+kernel, [basic](https://pkg.go.dev/github.com/boru-lang/boru/basic/go)
+and pure. The language's tests over the capabilities, the policy, the
+terminal and the debugger stay with the words in `lang`.

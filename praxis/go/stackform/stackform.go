@@ -17,13 +17,13 @@
 // programs produce equal StackForms (Equal); cost-driven shrinking
 // uses Cost.
 //
-// NOT THE BYTECODE PIPELINE. Despite the historical reference above,
-// this package shares no code with the production compiler/VM
-// (eng/go/emit.go, vm.go, bytecode.go — the Program / Instr / CALL_NATIVE
-// path that RunCompiled drives). StackForm is an independent strict-stack
-// IR used only by the property-based-testing reducer: its Quote / DoEval
-// ops are reserved and not emitted today. Reach for emit.go / vm.go for
-// the real bytecode path; reach here for PBT shrinking.
+// NOT A BYTECODE PIPELINE. Despite the historical reference above,
+// this package compiles nothing for a machine to run: the bytecode
+// compiler and VM were removed with eng/go, and boru runs on the
+// interpreter. StackForm is a strict-stack IR for reading and reducing
+// a run: the property-based-testing reducer shrinks it
+// (praxis/go/modules/test/shrink), and Debug.disasm prints it. Its
+// Quote / DoEval ops are reserved and not emitted today.
 package stackform
 
 import core "github.com/boru-lang/boru/core/go"

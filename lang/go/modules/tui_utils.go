@@ -2,7 +2,7 @@ package modules
 
 import (
 	"github.com/boru-lang/boru/lang/go/native"
-	"github.com/boru-lang/boru/lang/go/tuikit"
+	"github.com/boru-lang/boru/praxis/go/tuikit"
 )
 
 // The general terminal utilities of design/legacy/TUI-UTILITIES.0.ignore: pure

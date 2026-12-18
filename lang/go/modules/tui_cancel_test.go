@@ -11,8 +11,8 @@ import (
 
 	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/lang/go/native"
-	"github.com/boru-lang/boru/lang/go/tuikit"
 	parser "github.com/boru-lang/boru/parser/go"
+	"github.com/boru-lang/boru/praxis/go/tuikit"
 )
 
 // A terminal's waits end with the run's context: a read of the next event,

@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/boru-lang/boru/lang/go/debugserve"
 	"github.com/boru-lang/boru/lang/go/native"
 	"github.com/boru-lang/boru/parser/go"
+	"github.com/boru-lang/boru/praxis/go/debugserve"
 )
 
 // stepServer runs src under a Session fronted by a Remote mounted on an

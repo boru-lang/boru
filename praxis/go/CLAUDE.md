@@ -5,11 +5,14 @@ boru's effects live: the words that read or change anything outside the
 engine, and what they act through. So far it holds the latter, moved
 whole from `lang/go` (item `praxis`, slice 1): the permissions model
 (`policy`) and the capability interfaces with their implementations
-(`capabilities`). The words follow from `lang` by slices. It sits below
-`lang`:
+(`capabilities`); and, from slice 2, the machinery of three modules that
+are to follow — the terminal toolkit (`tuikit`), the strict stack form
+and the shrinker (`stackform`, `modules/test/shrink`), and the debug
+server (`debugserve`). The words follow from `lang` by slices. It sits
+below `lang`:
 
 ```
-core/go  ←  parser/go  ←  praxis/go  ←  lang/go  ←  cmd/go
+core/go  ←  parser/go  ←  pure/go  ←  praxis/go  ←  lang/go  ←  cmd/go
 ```
 
 ## Pure never reaches it
@@ -20,8 +23,11 @@ module under `pure/` that requires `praxis/go`, or a pure package that
 imports one of its packages, is refused (`requirements.go`,
 `imports.go`). A pure word that needs something praxis has asks its
 host for it, as `boru:minilang` asks for jq's clock. praxis may depend
-on the pure modules; slice 1's packages need only the parser, which
-`policy` reads a profile with (`parser.SafeParse`).
+on the pure modules, and does: `debugserve` lists the words from
+`pure/go/help`'s index. `policy` reads a profile with the parser
+(`parser.SafeParse`); `stackform`, the shrinker and `debugserve` work
+with the kernel's values and registry; `tuikit` needs only the standard
+library.
 
 ## What lives here
 
@@ -48,6 +54,36 @@ on the pure modules; slice 1's packages need only the parser, which
   probe (`StreamProbe`), the clock (`Clock`), HTTP and TLS (`httpops.go`,
   `tlsident.go`, `tlsserver.go`), and the debugger's hooks (`DebugOps`,
   `StepController`).
+- `tuikit/` — the core of the terminal toolkit (`design/TUI.0.md` §4.2):
+  the `Backend` a terminal implements (`backend.go`), frames of styled
+  cells (`frame.go`, `color.go`), the escape sequences that draw them
+  (`ansi.go`), the least set of runs from one frame to the next
+  (`diff.go`), the layout solver (`layout.go`), `Render`, which lays a
+  widget tree out — its set of widget kinds is closed (`render.go`) —
+  display widths (`width.go`), and `VirtualBackend` (`virtual.go`), whose
+  `*Err` fields are test knobs. A leaf on the standard library, so `lang`
+  links no terminal code: the TTY is `cmd/go/internal/termback`'s, and
+  `boru:tui` (`lang/go/modules`), the CLI's attach and vault and the
+  wasm playground draw through it.
+- `stackform/` — a program as the kernel ran it, in strict stack order:
+  `Op`s (`stackform.go`) recorded by `Compile` through the engine's
+  recorder hooks (`compile.go`; the kernel's side is `core.Recorder`),
+  replayed by `Eval` (`eval.go`), printed back as boru (`print.go`),
+  walked, compared and weighed (`walk.go`, `cost.go`).
+  `equivalence_test.go` holds the contract: `Eval(Compile(p))` answers
+  what a direct run of `p` does, on a registry of the kernel, `basic` and
+  `pure`. Its two `arity` sites are pinned by `test/go/aritygate`.
+- `modules/test/shrink/` — `boru:test`'s shrinker: `Reduce`
+  (`reduce.go`) tries the candidates (`candidates.go`) a `Policy`
+  allows (`policy.go`: per word, transparent, generator, frozen or
+  opaque) and keeps the cheapest form that still fails (`cost.go`).
+- `debugserve/` — `Server` (`server.go`) serves a registry's words,
+  definitions, heap and evaluation, and a serverless function's event
+  channel, over HTTP behind an optional bearer token, on loopback unless
+  the host allows otherwise; `Client` (`client.go`) attaches, with the
+  verbs of the remote stepping surface, whose routes the debugger
+  (`cmd/go/internal/debugger`) mounts behind the exported `Auth`. The
+  listener is a seam (`seams.go`).
 
 ## Rules that bite
 
@@ -73,10 +109,12 @@ on the pure modules; slice 1's packages need only the parser, which
   provably unreachable guard carries `//covergate:allow <reason>`. The
   `_other` files are not compiled on the gate's platform and carry no
   obligation there.
-- **No forwarding package.** `lang/go/policy` and `lang/go/capabilities`
-  are gone. `lang` re-exports in its root package the types a host
-  names (`lang.Policy`, `lang.FileOps`, `lang.Clock`, `lang.HTTPOps`, …);
-  every other importer names the praxis path.
+- **No forwarding package.** `lang/go/policy`, `lang/go/capabilities`,
+  `lang/go/tuikit`, `lang/go/stackform`, `lang/go/modules/test/shrink`
+  and `lang/go/debugserve` are gone. `lang` re-exports in its root
+  package the types a host names (`lang.Policy`, `lang.FileOps`,
+  `lang.Clock`, `lang.HTTPOps`, …); every other importer names the
+  praxis path.
 
 ## Build and test
 
@@ -87,9 +125,9 @@ make test-32bit                              # linux/386 and linux/arm
 make commit-gate                             # before every commit
 ```
 
-The language's tests of the capabilities and the policy — through the
-words that use them — stay in `lang` with the words, and move here with
-them.
+The language's tests of the capabilities, the policy, the terminal and
+the debugger — through the words that use them — stay in `lang` with the
+words, and move here with them.
 
 ## What comes next
 

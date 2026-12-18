@@ -6,8 +6,8 @@ import (
 
 	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/lang/go/native"
-	"github.com/boru-lang/boru/lang/go/tuikit"
 	parser "github.com/boru-lang/boru/parser/go"
+	"github.com/boru-lang/boru/praxis/go/tuikit"
 )
 
 // End-to-end coverage for the Tier-2 app runtime (tui_run.go) and the

@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/boru-lang/boru/lang/go/debugserve"
 	"github.com/boru-lang/boru/lang/go/native"
 	"github.com/boru-lang/boru/parser/go"
+	"github.com/boru-lang/boru/praxis/go/debugserve"
 )
 
 // runDebug invokes the subcommand the way main does.

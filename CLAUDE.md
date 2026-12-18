@@ -51,7 +51,7 @@ that module:
 - Type checker (the check module: analysis pass, carriers, diagnostics; kernel conventions apply): [check/go/CLAUDE.md](check/go/CLAUDE.md)
 - Base language layer (fundamental words, predefined content types): [basic/go/CLAUDE.md](basic/go/CLAUDE.md)
 - Pure words (the words that compute and change nothing; the purity gate): [pure/go/CLAUDE.md](pure/go/CLAUDE.md)
-- Effects (the permissions model and the capability implementations, so far; the words that act on the world follow): [praxis/go/CLAUDE.md](praxis/go/CLAUDE.md)
+- Effects (so far the permissions model, the capability implementations, the terminal toolkit's core, the strict stack form and its shrinker, and the debug server; the words that act on the world follow): [praxis/go/CLAUDE.md](praxis/go/CLAUDE.md)
 - Language layer (native words, modules, registry): [lang/go/CLAUDE.md](lang/go/CLAUDE.md)
 - Knowledge-graph pipeline (schema, ids, resolution, validation): [kg/README.md](kg/README.md)
 

@@ -291,9 +291,11 @@ var pinnedAritySites = map[string]int{
 	// Apply of a fn value; eval.go's Replayable declines an Apply over
 	// more than two recorded operands, which no stack shuffle (swap, rot)
 	// can lift the applied value above — how the replay DELIVERS the
-	// arguments, not what a fn may do by its count.
-	"lang/go/stackform/walk.go": 2,
-	"lang/go/stackform/eval.go": 1,
+	// arguments, not what a fn may do by its count. Both moved here from
+	// lang/go/stackform with the package (praxis, slice 2); no site changed
+	// meaning.
+	"praxis/go/stackform/walk.go": 2,
+	"praxis/go/stackform/eval.go": 1,
 	// 1 -> 2 (2026-09-27, NUR222's shuffle-only `do` body): shuffleOnlyBody
 	// admits a stack-shuffle word only while its registered native carries
 	// exactly its one signature (`len(fd.Signatures) != 1`) — a user overload

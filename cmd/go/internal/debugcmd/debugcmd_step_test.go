@@ -13,8 +13,8 @@ import (
 
 	"github.com/boru-lang/boru/cmd/go/internal/debugger"
 	lang "github.com/boru-lang/boru/lang/go"
-	"github.com/boru-lang/boru/lang/go/debugserve"
 	"github.com/boru-lang/boru/parser/go"
+	"github.com/boru-lang/boru/praxis/go/debugserve"
 )
 
 // stepTestServer mounts a real program under a Remote-fronted session on

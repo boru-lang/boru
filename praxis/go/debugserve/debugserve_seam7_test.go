@@ -11,19 +11,16 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/boru-lang/boru/lang/go/native"
+	core "github.com/boru-lang/boru/core/go"
 	parser "github.com/boru-lang/boru/parser/go"
 )
 
-// s7dbgReg builds a fresh DefaultRegistry. When parse is true the parser is
+// s7dbgReg builds a fresh testRegistry. When parse is true the parser is
 // wired via SetParseFunc; when false the ParseFunc stays nil so the
 // "parser not configured" eval arm is reachable.
-func s7dbgReg(t *testing.T, parse bool) *native.Registry {
+func s7dbgReg(t *testing.T, parse bool) *core.Registry {
 	t.Helper()
-	reg, err := native.DefaultRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
+	reg := testRegistry(t)
 	if parse {
 		reg.SetParseFunc(parser.Parse)
 	}

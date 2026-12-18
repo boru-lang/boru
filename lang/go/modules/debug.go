@@ -9,7 +9,7 @@ import (
 
 	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/lang/go/native"
-	"github.com/boru-lang/boru/lang/go/stackform"
+	"github.com/boru-lang/boru/praxis/go/stackform"
 	pure "github.com/boru-lang/boru/pure/go"
 )
 

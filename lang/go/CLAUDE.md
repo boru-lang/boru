@@ -153,7 +153,11 @@ Language-agnostic content stays at the top of each component:
   (`praxis/go/capabilities`, `praxis/go/policy`; see
   [praxis/go/CLAUDE.md](../../praxis/go/CLAUDE.md)). lang installs them
   on a registry — the `SetHost…` functions of `native/` — and re-exports
-  the types a host names in its root package.
+  the types a host names in its root package. So are the terminal
+  toolkit's core that `boru:tui` draws with (`praxis/go/tuikit`), the
+  strict stack form and the shrinker that `boru:test` reduces a failing
+  property with (`praxis/go/stackform`, `praxis/go/modules/test/shrink`),
+  and the debug server (`praxis/go/debugserve`).
 - `modules/` — loadable modules. Import binds a CamelCase namespace
   (`import "boru:math-util"` → `MathUtil.sqrt`). The nine pure
   ones — `boru:array-util`, `boru:bin-util`, `boru:fmt`,

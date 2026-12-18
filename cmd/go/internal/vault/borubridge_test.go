@@ -16,7 +16,7 @@ import (
 
 	lang "github.com/boru-lang/boru/lang/go"
 	"github.com/boru-lang/boru/lang/go/modules"
-	"github.com/boru-lang/boru/lang/go/tuikit"
+	"github.com/boru-lang/boru/praxis/go/tuikit"
 )
 
 // probeBackendsRegistered proves registerBoruTuiBackends ran before the

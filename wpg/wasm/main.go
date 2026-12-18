@@ -13,7 +13,7 @@ import (
 
 	"github.com/boru-lang/boru/lang/go"
 	"github.com/boru-lang/boru/lang/go/modules"
-	"github.com/boru-lang/boru/lang/go/tuikit"
+	"github.com/boru-lang/boru/praxis/go/tuikit"
 	"github.com/boru-lang/boru/pure/go/formatter"
 )
 

@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/boru-lang/boru/lang/go/native"
-	"github.com/boru-lang/boru/lang/go/tuikit"
 	parser "github.com/boru-lang/boru/parser/go"
+	"github.com/boru-lang/boru/praxis/go/tuikit"
 )
 
 // ADR-008 coverage for BuildVaultTuiModule's guard arms, mirroring
