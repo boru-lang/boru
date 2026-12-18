@@ -150,8 +150,10 @@ r.Modules.Resolver = pure.NativeResolver(puremods.StringUtilWith(normalize.Unico
   references are resolved by the `JsonicFormat` Resolver the host gives
   it. `DefaultFormats`' jsonic has none, so it resolves no reference and
   reads nothing but the text it is given;
-  [lang](https://pkg.go.dev/github.com/boru-lang/boru/lang/go)'s resolver
-  reads through its file capability.
+  [lang](https://pkg.go.dev/github.com/boru-lang/boru/lang/go) gives each
+  read one over the file access of the run that reads — its policy, a
+  mount, an in-memory file system — so an include is read as the document
+  that names it was.
 - **The table is the host's.** `DefaultFormats` and `DefaultExtensions`
   build a new map on each call, which a host may change. lang keeps one
   per registry, adds a host's own formats to it (`RegisterFormat`), and

@@ -21,8 +21,9 @@ type DecodeOpter = format.DecodeOpter
 // refuses an explicit `{fmt:…}` naming one.
 type ReadOnlyFormat = format.ReadOnlyFormat
 
-// JsonicFormat is the relaxed-JSON reader, whose multisource resolver the
-// host points at its file capability (MakeFileOpsResolver).
+// JsonicFormat is the relaxed-JSON reader. The registry's own holds no
+// resolver: a read gives it one over the reading registry's effective file
+// access (readingFormat, MakeFileOpsResolver).
 type JsonicFormat = format.JsonicFormat
 
 // The format registry's defaults: the table a registry starts with

@@ -147,18 +147,27 @@ func TestMakeFileOpsResolverImplicitExt(t *testing.T) {
 	}
 }
 
-func TestRegistryJsonicFormatHasResolver(t *testing.T) {
-	r, err := DefaultRegistry()
+// TestRegistryJsonicFormatHoldsNoResolver pins that a registry's jsonic
+// format holds no resolver, with a policy or without: a read gives it one
+// over the reading registry's file access, for that read (readingFormat,
+// NUR561), so nothing on the shared format table holds file access.
+func TestRegistryJsonicFormatHoldsNoResolver(t *testing.T) {
+	open, err := DefaultRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
-	registerIOWords(r)
-	jf, ok := HostFormats(r)["jsonic"].(*JsonicFormat)
-	if !ok {
-		t.Fatal("jsonic format should be *JsonicFormat")
+	guarded, err := DefaultRegistryWithPolicy(loadPolicy(t, "sandbox"))
+	if err != nil {
+		t.Fatal(err)
 	}
-	if jf.Resolver == nil {
-		t.Error("jsonic format in registry should have a resolver set")
+	for _, r := range []*Registry{open, guarded} {
+		jf, ok := HostFormats(r)["jsonic"].(*JsonicFormat)
+		if !ok {
+			t.Fatal("jsonic format should be *JsonicFormat")
+		}
+		if jf.Resolver != nil {
+			t.Error("the registry's jsonic format holds a resolver")
+		}
 	}
 }
 
@@ -175,27 +184,20 @@ func TestRegistryJSONFormatHasNoResolver(t *testing.T) {
 	}
 }
 
-func TestSetFileOpsUpdatesJsonicResolver(t *testing.T) {
+// TestJsonicIncludeReadsThroughSetHostFileOps pins that a read's include
+// is read through the file operations SetHostFileOps installed after the
+// registry was built: nothing is rewired, the read binds them.
+func TestJsonicIncludeReadsThroughSetHostFileOps(t *testing.T) {
 	r, err := DefaultRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
-	registerIOWords(r)
-
 	mem := capabilities.NewMem()
 	mem.Files["test.jsonic"] = []byte(`{val:42}`)
+	mem.Files["doc.jsonic"] = []byte(`{@"test.jsonic"}`)
 	SetHostFileOps(r, mem)
 
-	jf := HostFormats(r)["jsonic"].(*JsonicFormat)
-	if jf.Resolver == nil {
-		t.Fatal("expected resolver to be updated after SetFileOps")
-	}
-
-	// Verify the resolver uses the new FileOps.
-	result, err := jf.Decode(`{@"test.jsonic"}`)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
+	result := runBoru(t, r, []Value{NewWord("read"), pathV("doc.jsonic")})
 	m, _ := AsMap(result[0])
 	v, ok := m.Get("val")
 	if !ok {

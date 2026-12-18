@@ -55,6 +55,11 @@ import "boru:io"  IO.stdin	stdin/q	standard-input handle is the `stdin` atom
 #     `make Pathon "mem://b.txt"` collapses to the Pathon `mem:/b.txt`.
 import "boru:io"  context dot __sys dot fs set mem true  IO.write (make Pathon "mem://b.txt") "hi"	mem:/b.txt	write returns the Pathon it wrote
 import "boru:io"  context dot __sys dot fs set mem true  IO.read (IO.write (make Pathon "mem://a.txt") "hello")	'hello'	read back the bytes just written
+#     A jsonic document's @"path" include is read as the document was
+#     (NUR561): under the in-memory toggle it reads the in-memory file, and
+#     a name with no in-memory file is not found — the disk is not read.
+import "boru:io"  context dot __sys dot fs set mem true  IO.write (make Pathon "mem://inc.jsonic") "{v: 1}" drop  IO.write (make Pathon "mem://doc.jsonic") '{x: @"mem:/inc.jsonic"}' drop  IO.read (make Pathon "mem://doc.jsonic") get 'x' get 'v'	1	a jsonic include under the in-memory toggle reads the in-memory file
+import "boru:io"  context dot __sys dot fs set mem true  IO.write (make Pathon "mem://doc.jsonic") '{x: @"mem:/absent.jsonic"}' drop  IO.read (make Pathon "mem://doc.jsonic")	ERROR:read_error	an include with no in-memory file is not found
 #
 # §6  writing NON-STRING data needs no options map, reading a stream that is
 #     not stdin errors, and StreamKind-tagged write returns the handle — all
@@ -376,6 +381,7 @@ import "boru:io"  IO.exit "3"	ERROR:signature	the code is an Integer; a String i
 #      lang/go/native/io_overlay_test.go and capabilities/overlay_test.go.
 import "boru:io"  context dot __sys dot fs set overlay true  IO.write (make Pathon "mem://ov.txt") "shadowed" drop  IO.read (make Pathon "mem://ov.txt")	'shadowed'	an overlay write lands in the mem upper and reads back
 import "boru:io"  context dot __sys dot fs set overlay true  IO.write (make Pathon "mem://ow.txt") "x" drop  remove (make Pathon "mem://ow.txt")	mem:/ow.txt	remove of an upper-only file behaves as usual under the overlay
+import "boru:io"  context dot __sys dot fs set overlay true  IO.write (make Pathon "mem://ovi.jsonic") "{v: 2}" drop  IO.write (make Pathon "mem://ovd.jsonic") '{x: @"mem:/ovi.jsonic"}' drop  IO.read (make Pathon "mem://ovd.jsonic") get 'x' get 'v'	2	a jsonic include under the overlay reads the upper file (NUR561)
 #
 # §7  folder — create a directory, returning its Pathon. IO.folder mutates the
 #     HOST filesystem via EffectiveFileOps: the in-memory-FS toggle does not

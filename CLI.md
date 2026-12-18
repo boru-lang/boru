@@ -1519,7 +1519,10 @@ source or a `boru:model` source — is refused (`permission_denied`, or
 `capability_not_installed` with `--no-install fileops`): aontu reads the
 file itself, past the `fileops` scope, so no rule could see the read,
 and only a run with no profile reads it. The `boru model` command is not
-a run and reads its includes as before.
+a run and reads its includes as before. A jsonic include — `@"path"` in a
+document `IO.read` reads, from a file or from stdin — is read through the
+run's `fileops` scope, as the document was: an include the profile
+refuses reads as not found (`read_error`).
 
 Examples:
 

@@ -179,8 +179,10 @@ func HostFileOps(r *Registry) capabilities.FileOps {
 	return ops
 }
 
-// SetHostFileOps installs the active fileops capability and re-wires
-// any registered jsonic-format multisource resolver to use it.
+// SetHostFileOps installs the active fileops capability. A jsonic
+// document's @"path" include follows it with no rewiring: each read
+// resolves includes through the reading registry's effective file access
+// (readingFormat).
 //
 // When a policy is present on r and its fileops scope has
 // install=false, the capability slot is left empty so word handlers
@@ -197,20 +199,6 @@ func SetHostFileOps(r *Registry, ops capabilities.FileOps) {
 		ops = NewPermissionedFileOps(ops, pol)
 	}
 	_ = r.Capabilities.Set(CapFileOps, ops)
-	rewireFileOpsResolver(r, ops)
-}
-
-// rewireFileOpsResolver points the jsonic multisource resolver at ops so a
-// `.jsonic` include (`@"other.jsonic"`) resolves through the currently
-// effective filesystem. Shared by SetHostFileOps (install) and IO.unmount
-// (restore) so a restored backend never leaves the resolver on the
-// unmounted filesystem.
-func rewireFileOpsResolver(r *Registry, ops capabilities.FileOps) {
-	if formats := HostFormats(r); formats != nil {
-		if jf, ok := formats["jsonic"].(*JsonicFormat); ok {
-			jf.Resolver = MakeFileOpsResolver(ops)
-		}
-	}
 }
 
 // HostFormats returns the format registry installed on r, or nil if
