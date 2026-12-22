@@ -11,9 +11,9 @@ import (
 // of the core registry into the loadable `boru:io` module (namespace
 // `IO`). They are registered ONLY into that module's sub-registry by
 // modules.BuildIOModule — deliberately absent from the global registry.
-// Most handlers live in their feature files (native_print.go's
-// core.PrintstrHandler, native_trace.go's core.TraceHandler,
-// native_misc.go's read/write in this package).
+// Most handlers are not here: printstr and trace run the kernel's
+// (core.PrintstrHandler, core.TraceHandler), and read and write are
+// native_misc.go's.
 //
 // `streamKind` is the per-import StreamKind type (minted by
 // MintStreamKind into the module's sub-registry). It tags the

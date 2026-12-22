@@ -6,9 +6,9 @@ import (
 	"unicode/utf8"
 )
 
-// The `print` / `printstr` word registrations live in
-// lang/go/engine/native_print.go. The handlers and FormatForPrint
-// rendering algorithm stay here as exported eng primitives.
+// `print` is registered by praxis (praxis/go/output) and `printstr` by
+// boru:io (lang/go/native/io_module.go); the handlers and the
+// FormatForPrint rendering stay here, as kernel primitives.
 //
 // A print word's output is the program's: it writes the value's text or
 // raises. A value nested past MaxValueDepth has no text, and nothing is

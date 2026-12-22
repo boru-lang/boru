@@ -1,15 +1,14 @@
 package native
 
 import (
-	"strings"
 	"testing"
 )
 
 // Wave-4 coverage for the wide tail: filter in its three forms, raise and
 // the Error value's fields as programs of the whole language (the words
-// are pure's, pure/go/filter.go and raise.go), native_fileinfo.go
-// (__folder/__file), and the small helpers (the StreamKind type,
-// valueToMap).
+// are pure's, pure/go/filter.go and raise.go), and the small helpers (the
+// StreamKind type, valueToMap). __folder and __file are praxis's; their
+// tests are praxis/go/fileinfo's.
 
 func TestW4FilterBodyForm(t *testing.T) {
 	w3MiscWant(t, `filter [2 gt] [1 2 3 4]`, `[3 4]`)
@@ -63,51 +62,6 @@ func TestW4ErrorFieldAccess(t *testing.T) {
 	// String-key get on an Error value.
 	w3MiscWant(t, `def e (do [raise "x"]) e "message" get`, `'x'`)
 	w3MiscWant(t, `def e (do [raise "x"]) e "code" get`, `user_error/q`)
-}
-
-// ---- file info: __folder / __file ---------------------------------------------
-
-func TestW4FileInfoWords(t *testing.T) {
-	r := w3TypeReg()
-	r.BaseFile = "/tmp/mods/m.boru"
-	w3TypeWantReg := func(src, want string) {
-		t.Helper()
-		got, err := w3Run(t, r, src)
-		if err != nil {
-			t.Fatalf("%q: %v", src, err)
-		}
-		if got != want {
-			t.Errorf("%q = %q, want %q", src, got, want)
-		}
-	}
-	w3TypeWantReg(`__file`, `'m.boru'`)
-	got, err := w3Run(t, r, `__folder`)
-	if err != nil || !strings.Contains(got, "mods") {
-		t.Errorf("__folder = %q (%v)", got, err)
-	}
-
-	// BaseDir fallback (no BaseFile), relative directory.
-	r2 := w3TypeReg()
-	r2.BaseDir = "relmods/sub"
-	out, err := srcFolderHandler(nil, nil, nil, r2)
-	if err != nil || len(out) != 1 {
-		t.Fatalf("srcFolderHandler: %v", err)
-	}
-	if got := Canon(out); !strings.Contains(got, "relmods") {
-		t.Errorf("relative folder = %q", got)
-	}
-	// No source location at all: empty Path / empty String, never an error.
-	r3 := w3TypeReg()
-	if out, err := srcFolderHandler(nil, nil, nil, r3); err != nil || len(out) != 1 {
-		t.Errorf("empty folder: %v %v", out, err)
-	}
-	if out, err := srcFileHandler(nil, nil, nil, r3); err != nil || Canon(out) != `''` {
-		t.Errorf("empty file = %q (%v)", Canon(out), err)
-	}
-	// splitPathSegments drops empties and the leading separator.
-	if got := splitPathSegments("/a//b/c/"); len(got) != 3 || got[0] != "a" || got[2] != "c" {
-		t.Errorf("splitPathSegments = %v", got)
-	}
 }
 
 // ---- small ReturnsFns and helpers -------------------------------------------------

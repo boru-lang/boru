@@ -69,7 +69,7 @@ Where the shipped surface differs from the design sketch below:
 
 boru today has exactly one output path: `print` / `IO.printstr` write a
 value's formatted form to `Registry.Output`, and `IO.stderr` to
-`Registry.ErrOutput` (`native/native_print.go`, `native/io_module.go`).
+`Registry.ErrOutput` (`praxis/go/output/print.go`, `lang/go/native/io_module.go`).
 That is fine for REPL results; it is not logging. There is no severity, no
 structured fields, no logger names, no way to fan a record out to more than
 one destination, and no way for an embedding host to route boru diagnostics

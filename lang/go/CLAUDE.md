@@ -201,7 +201,8 @@ Language-agnostic content stays at the top of each component:
   for JSON text, `make` for an instance from a map, the core `walk`).
   `boru:io` (`IO.` namespace) holds the I/O words — `printstr`, `read`,
   `write`, `stdin`, `stdout`, `stderr`, `trace` — also moved out of core
-  (see `native/io_module.go`); only `print` stays in core.
+  (see `native/io_module.go`); only `print` stays unqualified — praxis's
+  set (`praxis/go/output`), which every default registry installs (NUR020).
   `boru:net` (`Net.` namespace) holds the HTTP / API words — `fetch`,
   `prepare`, `direct` (see `native/net_module.go`).
   Further moves out of core: bitwise `band`/`bor`/`bxor`/`bnot`/`bsl`/`bsr`/

@@ -3,7 +3,8 @@
 The part of [boru](https://github.com/boru-lang/boru) that acts on the
 world outside a run: output, files, the environment, the clock,
 randomness, processes, the network, logging and the terminal, and what
-the words that do so act through. So far the module holds the latter:
+the words that do so act through. So far the module holds its first
+words, `print` and the source-location words, and the latter:
 the capability implementations, which a host hands its runs, with the
 slots on a registry it hands them through, and the permissions model,
 which confines what a run may do with them; and the
@@ -19,7 +20,20 @@ go get github.com/boru-lang/boru/praxis/go
 ```
 
 The import path ends in `/go`, like the repository's other modules. It
-has seven packages so far:
+has nine packages so far:
+
+- **`output`** (`github.com/boru-lang/boru/praxis/go/output`), the
+  words that write to a run's output: `InstallPrint` installs `print`,
+  which writes a value's print form to the registry's `Output`. A set of
+  its own, in a package that imports only the kernel: a host that takes
+  the pure words and wants its scripts to print installs it and links
+  nothing else of praxis.
+- **`fileinfo`** (`github.com/boru-lang/boru/praxis/go/fileinfo`), the
+  source-location words: `Install` installs `__folder` and `__file`,
+  which answer the directory and the name of the file a script is
+  written in, from the registry's `BaseFile` (or its `BaseDir`), and an
+  empty Path and String where there is none. It too imports only the
+  kernel and the standard library's path handling.
 
 - **`praxis`** (`github.com/boru-lang/boru/praxis/go`), the slots on a
   registry that hold what a host hands a run, with the functions a host
@@ -106,9 +120,33 @@ which the debug server lists the words from; and on
 on the file system, [x/sys](https://pkg.go.dev/golang.org/x/sys) for
 locks, memory maps, extended attributes and file-system information, and
 [x/term](https://pkg.go.dev/golang.org/x/term) for the terminal probe.
-`tuikit` uses the standard library alone.
+`tuikit` uses the standard library alone; `output` and `fileinfo` the
+kernel alone. The root package links the capability implementations,
+and with them the network code, so a set a lower tier may take does not
+live there.
 
 ## Use
+
+A host built on the pure words leaves `print` out unless it asks for it
+(design/CLI-BASE-LAYER.0.md §3.3); without it, a script's results come
+back as values. To let scripts print, it installs the one set and says
+where `print` writes:
+
+```go
+r, err := core.NewRegistry()
+if err != nil {
+	return err
+}
+if err := pure.Register(r); err != nil {
+	return err
+}
+if err := output.InstallPrint(r); err != nil { // print, and nothing else of praxis
+	return err
+}
+r.Output = os.Stdout // a registry writes nowhere until its host gives it a stream
+r.InitRootContext()
+r.MarkReady()
+```
 
 A host that runs programs it did not write gives the run a policy. With
 none, every word may run with the access the process has:

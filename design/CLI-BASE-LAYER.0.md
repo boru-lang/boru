@@ -1346,6 +1346,40 @@ or is not unrestricted, the environment as the `read-only` profile
 filters it, and each capability uninstalled. The module's own coverage
 is 100% (3,872 statements; 2 allowlisted).
 
+Done for `praxis`, slice 4. The first words moved: `print`, to the
+package `output` (`output.InstallPrint`, the set `praxis/print`), and
+the source-location words `__folder` and `__file`, to the package
+`fileinfo` (`fileinfo.Install`, the set `praxis/file-info`). The
+inventory had put both sets in the root package. They are in leaf
+packages instead, because the root links the capability
+implementations, and through them `net`, `net/http`, `crypto/tls` and,
+with cgo on, the C library: 219 packages where `output` needs 110, the
+kernel's. A tier-2 host that wants its scripts to print installs that
+one set (§3.3), and must not link the network with it. Each leaf
+imports the kernel alone (`fileinfo` also `path/filepath`). The tier
+gate has a sixth program, `withprint`: tier 2 with the two sets and the
+process's standard output as the run's, statically linked with cgo on
+for this machine, linux/amd64, darwin/arm64 and windows/amd64, and
+printing its greeting through `print`. With the root package linked as
+well, the gate fails and names the path through `capabilities` to
+`net`. `lang` installs the two sets at the positions in `langSets` that
+`lang/print` and `lang/file-info` had. The set names changed; nothing
+reads them (`Installed` is asked only of `pure/arithmetic` and
+`basic/definitions`). No word changed: the signature comparison is
+main's (709 lines). The nine print tests and the file-info test moved
+with the words and run on the kernel's registry. New tests cover:
+- a second install, which adds no second signature;
+- a value past the depth bound, refused with nothing written;
+- a registry without the set, where `print` is an undefined word;
+- relative and absolute file paths, built with `filepath` so the test
+  holds on Windows;
+- the handlers with no registry;
+- an example for each package.
+
+The two packages' own coverage is 100%. The citations of the old files
+— NUR020's evidence, `lang`'s guide, the log module's design note and
+two comments — name the new ones.
+
 Three things stand in the way, all inside `lang/go/native`:
 
 - **It is one package** — 115 of its 125 files depend on its alias
@@ -1983,7 +2017,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | `pure-format`, `pure-query` | The two effect-free families as modules (done: the formats, `boru:emitlang`, the normaliser, `boru:parselang` and `boru:parse`, whose ABNF reader only a host that offers it links; `boru:minilang`); `aontu`'s include refused unless the run's file access is unrestricted (ruling 17; done, with what remains in NUR560), its kind the language's until aontu takes an include's resolver from its caller | each passes the gate; `lang.New()` unchanged |
 | `struct-removal` | `boru:struct-util` removed from boru (ruling 16; done) | no word, error code or test of the module is left; the graph's ids are unchanged |
 | `flat-install` | A module's words installed only through `import` (ruling 18; done: the flat install was never built, and the plan no longer describes it) | no host can install a module's table flat into the registry |
-| `praxis` | `praxis/go`, cut by slices; the capability implementations and `policy` move with it. In slices: the module, with `policy` and the capability implementations moved whole (done); the machinery of the terminal, the shrinker and the debug server — `tuikit`, `stackform`, `modules/test/shrink` and `debugserve` — moved whole (done); a jsonic include read through the reading run's own file access, a fix the third slice's inventory found (NUR561, done); a rule over paths matched against the clean path, and a file module named by its clean ref (NUR562, done); the capability slots and their accessors, the file system's policy wrapper and not-installed stub, and the refusal adapter, in the root package `praxis` (done) | `lang.New()` unchanged by the signature comparison and the corpus |
+| `praxis` | `praxis/go`, cut by slices; the capability implementations and `policy` move with it. In slices: the module, with `policy` and the capability implementations moved whole (done); the machinery of the terminal, the shrinker and the debug server — `tuikit`, `stackform`, `modules/test/shrink` and `debugserve` — moved whole (done); a jsonic include read through the reading run's own file access, a fix the third slice's inventory found (NUR561, done); a rule over paths matched against the clean path, and a file module named by its clean ref (NUR562, done); the capability slots and their accessors, the file system's policy wrapper and not-installed stub, and the refusal adapter, in the root package `praxis` (done); `print` and the source-location words, each a set in a leaf package that imports only the kernel — `output` and `fileinfo` — held static by the tier gate's `withprint` program (done) | `lang.New()` unchanged by the signature comparison and the corpus |
 | `praxis-sqlite`, `praxis-sdk` | The two heavy families as modules; the SQLite store opened on first use | a host without them links neither; `lang.New()` unchanged |
 | `umbrella` | `lang` as the umbrella over the sets; the module resolver from a list | `lang/go/native` holds no word of its own |
 | `tiers` | Tier examples and a builder's guide ("Building a CLI on boru") | built by CI for every supported platform |

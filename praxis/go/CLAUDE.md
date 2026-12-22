@@ -8,9 +8,12 @@ whole from `lang/go` (item `praxis`, slice 1): the permissions model
 (`capabilities`); from slice 2, the machinery of three modules that are
 to follow — the terminal toolkit (`tuikit`), the strict stack form and
 the shrinker (`stackform`, `modules/test/shrink`), and the debug server
-(`debugserve`); and, from slice 3, the slots a registry holds the
-capabilities in, with their accessors (the root package, `praxis`). The
-words follow from `lang` by slices. It sits below `lang`:
+(`debugserve`); from slice 3, the slots a registry holds the
+capabilities in, with their accessors (the root package, `praxis`); and,
+from slice 4, its first words, each set in a leaf package of its own:
+`print` (`output`) and the source-location words `__folder` and `__file`
+(`fileinfo`). The other words follow from `lang` by slices. It sits
+below `lang`:
 
 ```
 core/go  ←  parser/go  ←  pure/go  ←  praxis/go  ←  lang/go  ←  cmd/go
@@ -28,10 +31,23 @@ on the pure modules, and does: `debugserve` lists the words from
 `pure/go/help`'s index. `policy` reads a profile with the parser
 (`parser.SafeParse`); `stackform`, the shrinker and `debugserve` work
 with the kernel's values and registry; `tuikit` needs only the standard
-library.
+library, and `output` and `fileinfo` only the kernel.
 
 ## What lives here
 
+- `output/` — `print` (`print.go`): `InstallPrint` installs the set
+  `praxis/print`, whose one word writes a value's print form
+  (`core.FormatForPrintStrict`) and a newline to the registry's
+  `Output`, and refuses a value past the depth bound before it writes
+  anything. The handler is the kernel's (`core.PrintHandler`). A
+  registry a host builds writes nowhere (`io.Discard`) until the host
+  gives it a stream. `printstr` is `boru:io`'s, in `lang`.
+- `fileinfo/` — `__folder` and `__file` (`fileinfo.go`): `Install`
+  installs the set `praxis/file-info`. They read the registry's
+  `BaseFile`, which the module loader sets to the loaded file's path,
+  or else its `BaseDir`, and answer an empty Path and String where
+  neither is set; never an error. A Path is absolute when the file's
+  path is.
 - The root package, `praxis` — a registry's capability slots and their
   accessors (`capabilities.go`): the keys (`CapFileOps`, `CapPolicy`,
   `CapClock`, `CapEnv`, `CapStreamProbe`, `CapHTTPOps`, `CapDebugOps`,
@@ -111,6 +127,15 @@ library.
 
 ## Rules that bite
 
+- **A light set lives in a leaf.** The root package links
+  `capabilities`, and with it `net`, `net/http`, `crypto/tls` and, on a
+  cgo build, `runtime/cgo` and the C library. A set a host of tier 2 or
+  3 may take (design/CLI-BASE-LAYER.0.md §3.4), such as `print` and the
+  source-location words, goes in a package of its own that imports the
+  kernel and nothing of praxis's root; `test/go/tiergate`'s `withprint`
+  program holds it there, statically linked with cgo on. A set whose
+  words read a capability slot imports the root, and is not for those
+  tiers.
 - **A file per platform.** An OS call goes in files with build tags —
   `_unix`, `_windows`, `_darwin`, `_linux` — and an `_other` fallback
   that refuses with an error: never a panic, never an emulation. The one
@@ -160,9 +185,10 @@ words, and move here with them.
 ## What comes next
 
 The words come here from `lang` by slices (design/CLI-BASE-LAYER.0.md
-§3.6 and §11): `print` with `help` and `describe`; `boru:io`, file I/O
-and file info; the environment; `boru:time-util`; `boru:rand`; processes
-and services; fetch, `boru:net` and TLS; `boru:log`; `boru:tui`;
-`boru:vault`; `boru:debug`, `vm`, `repl` and `test`; and the file loader
-of modules. Each slice leaves `lang.New()` as it was — the signature
+§3.6 and §11). `print` and the source-location words are here; next are
+`boru:rand`; `boru:io` and the file words; the environment;
+`boru:time-util`; processes and services; fetch, `boru:net` and TLS;
+`boru:log`; `boru:tui`; `boru:vault`; `boru:debug`, `vm`, `repl` and
+`test`; and `help`, `describe` and `referent` with the file loader of
+modules. Each slice leaves `lang.New()` as it was — the signature
 comparison and the corpus are main's — and is recorded in the plan.
