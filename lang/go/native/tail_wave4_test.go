@@ -66,19 +66,6 @@ func TestW4ErrorFieldAccess(t *testing.T) {
 
 // ---- small ReturnsFns and helpers -------------------------------------------------
 
-func TestW4StreamKindMint(t *testing.T) {
-	sk := NewStreamKind()
-	if sk == nil || sk.Name() != "StreamKind" {
-		t.Fatalf("NewStreamKind = %v", sk)
-	}
-	if !addrOf(NewAtom("stdout")).Is(sk) || !addrOf(NewAtom("stdin")).Is(sk) || !addrOf(NewAtom("stderr")).Is(sk) {
-		t.Error("standard stream atoms should inhabit StreamKind")
-	}
-	if addrOf(NewAtom("other")).Is(sk) || addrOf(NewString("stdout")).Is(sk) {
-		t.Error("non-stream values must not inhabit StreamKind")
-	}
-}
-
 func TestW4ValueToMap(t *testing.T) {
 	m := NewOrderedMap()
 	m.Set("a", NewInteger(1))

@@ -86,10 +86,10 @@ so it has an **environmental dependency**. It should gate on the
 `boru:runtime` / `boru:os` process words use, per the README "Policy &
 capabilities"), or — preferably — route the cwd through a **host cwd
 capability seam** (the same way file reads route through `FileOps` rather
-than direct OS calls in `io.go`), so the module stays pure and the host
-controls the one impure call. Recommendation: keep the other twelve words
-pure and isolate the cwd dependency behind that seam, so `abs` is the only
-word a restrictive policy can disable.
+than direct OS calls in `praxis/go/modules/io`), so the module stays
+pure and the host controls the one impure call. Recommendation: keep
+the other twelve words pure and isolate the cwd dependency behind that
+seam, so `abs` is the only word a restrictive policy can disable.
 
 ## 8. Overlap
 
@@ -135,7 +135,8 @@ import "boru:filepath"
 ## 11. Implementation sketch
 
 Wiring checklist (no code). The pure words mirror `math.go`; `abs` (the
-gated word) mirrors the capability-backed pattern in `io.go`:
+gated word) mirrors the capability-backed pattern in
+`praxis/go/modules/io`:
 
 - `lang/go/modules/filepath.go` —
   `BuildFilePathModule(parent) (ModuleDesc, error)`: fresh `subReg`,

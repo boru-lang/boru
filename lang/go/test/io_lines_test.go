@@ -334,7 +334,7 @@ IO.close f
 }
 
 // A MODULE BODY gets the terminal probe too, alongside the environment and the
-// argument vector (modules/io.go, ModuleInheritedCaps). boru:cli is the library
+// argument vector (ModuleInheritedCaps, native_module_module.go). boru:cli is the library
 // that needs it: its help rendering colours only when stdout is a terminal, and
 // without the inheritance that decision read "never a terminal" one import deep
 // while the importing program read the truth.

@@ -193,7 +193,8 @@ Runtime.num-goroutine                 # → <policy denied> when system-info den
 
 These are pure-ish constant readers, but because of the `system-info`
 gate they still touch the capability/policy seam — so the wiring sits
-between `math.go` (pure) and `io.go` (capability-backed):
+between `math.go` (pure) and `praxis/go/modules/io`
+(capability-backed):
 
 1. **Seam (light).** Either add a tiny `HostSysInfo` provider to
    `lang/go/capabilities/capabilities.go` (a `FixedClock`-style fake for

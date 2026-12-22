@@ -7,7 +7,7 @@ import (
 )
 
 // `print` is registered by praxis (praxis/go/output) and `printstr` by
-// boru:io (lang/go/native/io_module.go); the handlers and the
+// boru:io (praxis/go/modules/io); the handlers and the
 // FormatForPrint rendering stay here, as kernel primitives.
 //
 // A print word's output is the program's: it writes the value's text or

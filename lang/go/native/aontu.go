@@ -20,7 +20,8 @@ import (
 
 // AontuParse parses, unifies, and generates aontu source into generic Go
 // data (map[string]any, []any, and scalars), or an error. opts is accepted
-// for interface uniformity with the tabnas parser family (TabnasParser);
+// for interface uniformity with the tabnas parser family
+// (pure/format/go's TabnasParser);
 // aontu's `parse`/`read` options are not yet surfaced, so it is ignored. It
 // is the decoder the boru:parselang `aontu` kind is built from.
 //

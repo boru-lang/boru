@@ -3,8 +3,10 @@ package test
 import (
 	"time"
 
+	core "github.com/boru-lang/boru/core/go"
 	lang "github.com/boru-lang/boru/lang/go"
 	"github.com/boru-lang/boru/lang/go/native"
+	iomod "github.com/boru-lang/boru/praxis/go/modules/io"
 	"github.com/boru-lang/boru/praxis/go/modules/timeutil"
 	"github.com/boru-lang/boru/pure/format/go/normalize"
 	pure "github.com/boru-lang/boru/pure/go"
@@ -17,7 +19,7 @@ import (
 // Production requires `import "boru:<mod>"` (proved by the module-*.tsv specs).
 func seedBoru(a *lang.Boru) {
 	moved := [][]native.NativeFunc{
-		native.IOModuleNativeFuncs(native.IOModuleTypes{StreamKind: native.NewStreamKind(), FileType: native.NewFileType(), Watcher: native.NewWatcherType(), File: native.NewFileHandleType(), Lock: native.NewLockType(), Mmap: native.NewMmapType()}),
+		iomod.Natives(core.NewDynamicTypeTable()),
 		native.NetModuleNatives(native.MintFetchTypes(a.NativeRegistry())),
 		puremods.BitwiseModuleNatives(),
 		pure.TPartialNatives(),

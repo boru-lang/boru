@@ -36,9 +36,9 @@ alongside as `<component>/ts/`. The Go modules are:
   the tabnas family's ini, json5, jsonc, toml, yaml, xml, zon, markdown
   and feed), the writers it is written as (the emit kinds), and the
   format registry's defaults. Pure like `pure/go`, over the kernel,
-  `pure/go` and the tabnas readers; this module keeps the host's side
-  of them (`native/format.go`), and `native/format_shim.go` aliases
-  their names under lang's spellings.
+  `pure/go` and the tabnas readers; the host's side of them is
+  boru:io's (`praxis/go/modules/io`), and `native/format_shim.go`
+  aliases their names under lang's spellings.
 - `pure/query/go/` — the query languages
   (`github.com/boru-lang/boru/pure/query/go`, package `modules`):
   `boru:minilang`, the kinds `mini` runs — regular expressions, globs,
@@ -134,20 +134,23 @@ Language-agnostic content stays at the top of each component:
     (`praxis/go/modules/timeutil`); `modules/time_host.go` offers it with
     the run's clock. So is boru:log, with its sinks and the slot that
     holds them (`praxis/go/modules/log`); `modules/log_host.go` offers it
-    with the run's clock.
+    with the run's clock. So is boru:io, with the file, stream and
+    environment words and the slots of the formats, their extensions and
+    the buffered standard input (`praxis/go/modules/io`); `modules/modules.go`
+    offers it, and `native/io_shim.go` names what this package uses of it.
   - `natives.go` and the per-feature files (`fetch.go`, …) —
     data-manipulation words historically owned
     by the `native` sub-package and merged into this consolidated
     package in May 2026.
-  - `format.go`, `query.go`, `sqlite.go`, `fileio.go` —
-    feature-specific helpers (`conditional.go` / `forloop.go` /
-    `case_exhaustive.go` moved to `basic/go` with the control
-    words). The formats themselves — the readers, the writers and
-    the format registry's defaults — are `pure/format/go`'s:
-    `format.go` is the host's side of them (the formats capability,
-    `RegisterFormat`, and the jsonic reader's resolver, which each
-    read binds over the reading run's file access: `readingFormat`),
-    and `format_shim.go` aliases their names.
+  - `query.go`, `sqlite.go` — feature-specific helpers
+    (`conditional.go` / `forloop.go` / `case_exhaustive.go` moved to
+    `basic/go` with the control words). The formats themselves — the
+    readers, the writers and the format registry's defaults — are
+    `pure/format/go`'s, and their host's side (the formats capability,
+    `RegisterFormat`, and the jsonic reader's resolver, which each read
+    binds over the reading run's file access: `readingFormat`) is
+    boru:io's (`praxis/go/modules/io`); `format_shim.go` aliases the
+    formats' names and `io_shim.go` boru:io's.
   - `native_help.go`, `describe.go` — the `help` and `describe`
     words, and the examples computed on the describing engine for a
     word defined after startup; the documentation they render is the
@@ -162,9 +165,8 @@ Language-agnostic content stays at the top of each component:
   `SetHostFileOps`, `EffectiveFileOps`, `SetHostPolicy`, `EffectiveClock`,
   `HostEnvOps`, …). `native/` names those in `praxis_shim.go` and keeps
   the slots of the families still here (`native/capabilities.go`: the
-  formats, SQLite, the TLS identities and transports, the buffered
-  standard input); lang re-exports the types a host names in its
-  root package. So are the terminal
+  SQLite store's accessors, the TLS identities and transports); lang
+  re-exports the types a host names in its root package. So are the terminal
   toolkit's core that `boru:tui` draws with (`praxis/go/tuikit`), the
   strict stack form and the shrinker that `boru:test` reduces a failing
   property with (`praxis/go/stackform`, `praxis/go/modules/test/shrink`),
@@ -205,7 +207,7 @@ Language-agnostic content stays at the top of each component:
   for JSON text, `make` for an instance from a map, the core `walk`).
   `boru:io` (`IO.` namespace) holds the I/O words — `printstr`, `read`,
   `write`, `stdin`, `stdout`, `stderr`, `trace` — also moved out of core
-  (see `native/io_module.go`); only `print` stays unqualified — praxis's
+  (see `praxis/go/modules/io`); only `print` stays unqualified — praxis's
   set (`praxis/go/output`), which every default registry installs (NUR020).
   `boru:net` (`Net.` namespace) holds the HTTP / API words — `fetch`,
   `prepare`, `direct` (see `native/net_module.go`).

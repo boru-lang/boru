@@ -14,7 +14,6 @@ package native
 // walks, which take them as steps.
 
 import (
-	"strings"
 	"testing"
 
 	core "github.com/boru-lang/boru/core/go"
@@ -25,11 +24,6 @@ func depthMapOf(v Value) Value {
 	m := NewOrderedMap()
 	m.Set("k", v)
 	return NewMap(m)
-}
-
-// depthJSONText is the JSON text of 1 inside levels arrays.
-func depthJSONText(levels int) string {
-	return strings.Repeat("[", levels) + "1" + strings.Repeat("]", levels)
 }
 
 // refusedOnce runs f and reports whether the process counted exactly one
@@ -60,23 +54,5 @@ func TestValueToGoDepth(t *testing.T) {
 	var err error
 	if !refusedOnce(func() { _, err = valueToMap(NewMap(two), "test") }) || !core.IsValueTooDeep(err) {
 		t.Errorf("valueToMap past the bound, then a member: %v; want one refusal", err)
-	}
-}
-
-// Options to read's decoder: the kind's answer depends on them, so options
-// nested past the bound are refused, not dropped.
-func TestDecoderOptionsDepth(t *testing.T) {
-	at := depthMapOf(depthList(core.MaxValueDepth - 1))
-	past := depthMapOf(depthList(core.MaxValueDepth))
-	if m, err := fileParserOpts(at); err != nil || len(m) != 1 {
-		t.Errorf("read's parser options at the bound = %v, %v", m, err)
-	}
-	if _, err := fileParserOpts(past); !core.IsValueTooDeep(err) {
-		t.Errorf("read's parser options one past the bound: %v; want the refusal", err)
-	}
-	// Options that are not a concrete map hold no parser options, and are
-	// not converted.
-	if m, err := fileParserOpts(NewTypeLiteral(TMap)); m != nil || err != nil {
-		t.Errorf("read's parser options from the Map type = %v, %v; want none", m, err)
 	}
 }

@@ -9,6 +9,8 @@
 // boru:time-util and boru:log modules (praxis/go/modules/rand,
 // praxis/go/modules/timeutil and praxis/go/modules/log). This package
 // links the capability implementations, and with them the network code.
+// boru:io (praxis/go/modules/io) reaches the file system, the environment
+// and the terminal through this package's slots, so it imports it.
 //
 // What this package holds is how a word reaches the effects its host
 // allows: the capability slots of a registry and the accessors over
@@ -47,9 +49,11 @@
 // error handler dispatches on: permission_denied when a rule said no,
 // capability_not_installed when the policy took the capability away.
 //
-// The keys of the slots are the Cap constants. A slot whose value or
-// accessors belong to a family still in the language layer — the formats,
-// SQLite, the log sinks, the TLS identities and transports, the buffered
-// standard input — keeps its key there, beside them, and comes here with
-// that family.
+// The keys of the slots are the Cap constants. [CapSQLite] holds the
+// host's table store: boru:io stores a table it reads there, and the
+// store's accessors are the language layer's. A slot whose value or
+// accessors belong to a family still in the language layer — the TLS
+// identities and transports — keeps its key there, beside them, and comes
+// here with that family, as boru:log's sinks and boru:io's formats went
+// to their modules.
 package praxis

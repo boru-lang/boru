@@ -133,7 +133,10 @@ func TestAontuIncludeRefusalMatrix(t *testing.T) {
 		}, "permission_denied"},
 		{"mount", func(t *testing.T) *Registry {
 			r := seam5Reg(t)
-			SetHostFileOps(r, &boruFileOps{r: r, handlers: NewOrderedMap()})
+			registerIOWords(r)
+			if _, err := seam5Run(r, `mount {read: (p:Pathon => [""])}`); err != nil {
+				t.Fatal(err)
+			}
 			return r
 		}, "permission_denied"},
 		{"__sys.fs mem", func(t *testing.T) *Registry {

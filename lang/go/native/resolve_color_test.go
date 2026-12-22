@@ -5,6 +5,7 @@ import (
 	"os"
 	"testing"
 
+	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/praxis/go/capabilities"
 )
 
@@ -121,5 +122,19 @@ func TestResolveColorUsesInstalledEnvOps(t *testing.T) {
 	SetHostEnvOps(hidden, capabilities.MapEnvOps{Vars: map[string]string{"NO_COLOR": ""}})
 	if !ResolveColor(hidden, dev, "auto") {
 		t.Fatal("an installed EnvOps hiding NO_COLOR must not inherit the process value")
+	}
+}
+
+// A concurrency fork rewraps the output writers in a core.SyncWriter. The
+// renderer peels it, so a terminal under the engine's wrappers still reads
+// as one, and a writer under them that is no file does not.
+func TestIsCharDeviceThroughTheEngineWrapper(t *testing.T) {
+	dev := openTestTerminal(t)
+	if !isCharDevice(core.NewSyncWriter(core.NewSyncWriter(dev))) {
+		t.Fatal("a terminal under the engine's wrappers must read as a terminal")
+	}
+	var sink bytes.Buffer
+	if isCharDevice(core.NewSyncWriter(&sink)) {
+		t.Fatal("a buffer under the engine's wrapper must not read as a terminal")
 	}
 }

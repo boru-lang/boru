@@ -124,7 +124,7 @@ func (e *NotInstalledError) Error() string {
 
 // capabilityNotInstalled builds the standard error returned by every
 // stub method. Consumers reach the code with errors.As — see
-// lang/go/native/fileio.go's fileOpError.
+// boru:io's fileOpError (modules/io/fileio.go).
 func capabilityNotInstalled(scope, op, path string) error {
 	return &NotInstalledError{scope: scope, op: op, path: path}
 }

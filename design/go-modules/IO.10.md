@@ -1,7 +1,7 @@
 # `boru:io` (filesystem surface) — all filesystem functionality
 
 > **Status: design proposal, not implemented (additions).** `boru:io`
-> already exists (`lang/go/native/io_module.go`, namespace `IO`); this
+> already exists (`praxis/go/modules/io`, namespace `IO`); this
 > note frames it as the **single home for all filesystem functionality**
 > — content I/O, tree mutation, directory listing, metadata (`stat`), and
 > the read-only existence/type **predicates** (`exists`, `is-file`,
@@ -37,8 +37,8 @@ Existing module, unchanged. Words dot-access flat: `IO.read`, `IO.write`,
 
 ## 3. Existing words (unchanged)
 
-From `lang/go/native/io_module.go` (see `lang/go/CLAUDE.md` "Package
-layout"): `read`, `write`, `printstr`, `stdin`, `stdout`, `stderr`,
+From `praxis/go/modules/io/words.go` (see `praxis/go/CLAUDE.md`):
+`read`, `write`, `printstr`, `stdin`, `stdout`, `stderr`,
 `trace`, `folder`. (`print` stays a core word.) These keep their current
 behaviour and `FileOps` backing.
 
@@ -98,7 +98,7 @@ do not read content — and pair with `boru:filepath` for manipulation.
 ## 6. Policy / capabilities
 
 All filesystem words use the host **`FileOps`** capability
-(`lang/go/capabilities/capabilities.go`, wired via
+(`praxis/go/capabilities/capabilities.go`, wired via praxis's
 `permissioned_fileops.go` / `notinstalled_fileops.go`), gated through the
 `fileops` scope. Ops/caps from `policy.GlobalsFor`:
 
@@ -170,24 +170,24 @@ IO.home-dir                                       # "/home/user"
 
 ## 11. Implementation sketch
 
-Reference: `lang/go/native/io_module.go` (existing) + `io.go`
-(`BuildIOModule`, the capability-backed builder).
+Reference: `praxis/go/modules/io` (existing) — `words.go` (the natives)
+and `io.go` (`Module` and its build).
 
-- `lang/go/native/io_module.go` — add the new natives (`exists`,
+- `praxis/go/modules/io/words.go` — add the new natives (`exists`,
   `is-file`, `is-dir`, `is-symlink`, `append`, `mkdir`, `remove`,
   `rename`, `copy`, `list`, `stat`; plus the §5.1 location getters `cwd`,
   `home-dir`, `temp-dir`), each calling `EffectiveFileOps(r)`; predicate
   handlers return `false` on any non-policy error; inner sigs
   `BarrierPos: -1` (arg words) / `BarrierPos: 0` (the zero-arg getters).
-- `lang/go/capabilities/capabilities.go` — extend the `FileOps`
+- `praxis/go/capabilities/capabilities.go` — extend the `FileOps`
   interface + OS-backed and in-memory impls with `Stat`/`Lstat`/`Mkdir`/
   `Remove`/`Rename`/`ReadDir` and `Getwd`/`UserHomeDir`/`TempDir` if
   absent (a `Mem` impl returns scripted values for reproducible specs).
-- `lang/go/policy` — the `fileops` op→cap bindings above already exist in
+- `praxis/go/policy` — the `fileops` op→cap bindings above already exist in
   `GlobalsFor` (`read`→`disk.read`, `write`/`mkdir`→`disk.write`); no new
   scope.
-- `lang/go/modules/docs_io.go` — one-line `registerDocs` entry per new
-  export (`TestModuleExportDocs` enforces).
+- `praxis/go/modules/io/docs.go` — a one-line doc per new export (the
+  module's `TestDocsAndExamples` enforces).
 - `lang/spec/module-io.tsv` — positive rows + `ERROR:` siblings
   (`io-read` on missing, denied-under-policy; predicates returning
   `false` on missing), using the in-memory `MemFileOps` for

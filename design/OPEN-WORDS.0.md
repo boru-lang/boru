@@ -331,7 +331,7 @@ after the import), with `is` accepting values across the boundary.
 **Fixed alongside this note:** the mint counter is shared **per
 registry tree** — module sub-registries adopt the importing tree's
 counter (`TypeTable.AdoptSeqFrom`, wired in `RunModuleBody` and
-`BuildIOModule` for its StreamKind mint), concurrent forks share it
+boru:io's build for its types' mint), concurrent forks share it
 (`CloneDynamic`), rollback sandboxes copy it (`Clone`) so discarded
 mints don't shift later IDs (which keeps a check-mode pass and a
 plain run minting identical IDs — the type-soundness ratchet

@@ -17,12 +17,10 @@ package native
 // careful way.
 
 import (
-	"os"
 	"strings"
 	"testing"
 
 	core "github.com/boru-lang/boru/core/go"
-	"github.com/boru-lang/boru/praxis/go/capabilities"
 )
 
 // leafList is leaf inside n lists.
@@ -51,32 +49,6 @@ func refusedWith(f func() error) bool {
 }
 
 // ---- write ----
-
-// `write` of any value writes its jsonic text: a value nested past the
-// bound is refused, and no file is written.
-func TestWriteAnyDepth(t *testing.T) {
-	if s, err := valueToJsonic(depthList(core.MaxValueDepth)); err != nil || !strings.HasSuffix(s, "[1]"+strings.Repeat("]", core.MaxValueDepth-1)) {
-		t.Errorf("jsonic text at the bound = %.20q…, %v", s, err)
-	}
-	r, mem := ioFSReg(t)
-	if !refusedWith(func() error {
-		_, err := writeAnyHandler([]Value{pathV("deep.j"), depthList(core.MaxValueDepth + 1)}, nil, nil, r)
-		return err
-	}) {
-		t.Error("write of a value past the bound: want the refusal")
-	}
-	if !refusedWith(func() error {
-		_, err := writeAnyOptsHandler([]Value{pathV("self.j"), selfMap(), NewMap(NewOrderedMap())}, nil, nil, r)
-		return err
-	}) {
-		t.Error("write of a flex map that holds itself: want the refusal")
-	}
-	for _, f := range []string{"deep.j", "self.j"} {
-		if _, ok := mem.Files[f]; ok {
-			t.Errorf("%s was written; want nothing written", f)
-		}
-	}
-}
 
 // ---- the reach write ----
 
@@ -186,30 +158,3 @@ func TestQuerySetOpDepth(t *testing.T) {
 }
 
 // ---- the directory walks ----
-
-// endlessDirOps is a file system with no bottom: every path is a directory
-// that holds one more, and making one costs nothing.
-type endlessDirOps struct{ *capabilities.MemFileOps }
-
-func (endlessDirOps) Stat(string, bool) (capabilities.FileInfo, error) {
-	return capabilities.FileInfo{Name: "d", IsDir: true, UID: -1, GID: -1}, nil
-}
-
-func (endlessDirOps) ReadDir(string) ([]capabilities.FileInfo, error) {
-	return []capabilities.FileInfo{{Name: "d", IsDir: true, UID: -1, GID: -1}}, nil
-}
-
-func (endlessDirOps) MkdirAll(string, os.FileMode) error { return nil }
-
-// A recursive list and a recursive copy hold a Go frame for every level of
-// the tree: one with no bottom is refused at the bound.
-func TestDirectoryWalksDepth(t *testing.T) {
-	r := seam5Reg(t)
-	SetHostFileOps(r, endlessDirOps{capabilities.NewMem()})
-	if _, err := collectEntries(r, "root", "", true, 0); err == nil || !strings.Contains(err.Error(), "nests deeper than") {
-		t.Errorf("a recursive list with no bottom: %v; want the depth refusal", err)
-	}
-	if err := doCopy(r, "root", "out", true, 0); err == nil || !strings.Contains(err.Error(), "nests deeper than") {
-		t.Errorf("a recursive copy with no bottom: %v; want the depth refusal", err)
-	}
-}

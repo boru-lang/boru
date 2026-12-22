@@ -255,7 +255,7 @@ BinUtil.uuid-v7                                     # "0190a1b2-..." (sortable)
 ## 11. Implementation wiring
 
 Reference builders: `pure/go/modules/binary.go` (`buildBinary`, the
-home registry + `pure.WrapTyped` wrappers) and lang's `io.go`
+home registry + `pure.WrapTyped` wrappers) and praxis's `modules/io`
 (capability-backed variant, for the `EntropySource` seam). boru:bin-util
 is now a pure module (ADR-017): the purity gate refuses the
 entropy-backed words' imports (`crypto/rand`, `github.com/google/uuid`)

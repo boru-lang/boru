@@ -321,7 +321,7 @@ func NewDynamicTypeTable() *TypeTable {
 //
 //   - CloneDynamic (concurrent forks — await results escape): SHARES.
 //   - Module sub-registries (exports escape): adopt the importing
-//     tree's counter via AdoptSeqFrom (RunModuleBody, BuildIOModule).
+//     tree's counter via AdoptSeqFrom (RunModuleBody, boru:io's build).
 //   - Clone (rollback sandboxes): COPIES. Sandbox mints are discarded
 //     on restore, so the parent's later mints must reproduce the same
 //     IDs as if the sandbox never minted — that copy is what keeps a

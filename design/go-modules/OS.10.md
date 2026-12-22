@@ -22,7 +22,7 @@ filesystem-location getters. `os.Open`, `os.ReadFile`, `os.Create`,
 location getters `os.Getwd` (cwd), `os.UserHomeDir` (home dir), and
 `os.TempDir` (temp dir)** all belong to `boru:io` (the `IO` namespace,
 backed by the `FileOps` capability — see [`IO.10.md`](IO.10.md),
-`lang/go/native/io_module.go`, and
+`praxis/go/modules/io`, and
 [`../FILE-ACCESS.10.md`](../FILE-ACCESS.10.md)). `boru:os` exposes only the
 **environment / process / identity** words below; anything that names or
 resolves a filesystem path is `boru:io`.
@@ -264,8 +264,8 @@ Os.args len                                     # → arg count incl. program
 
 ## 11. Implementation sketch (wiring checklist — no code)
 
-Follow `io.go` (the **capability-backed** reference), not `math.go`
-(pure):
+Follow `praxis/go/modules/io` (the **capability-backed** reference),
+not `math.go` (pure):
 
 1. **Seam.** Add `HostEnv`/`HostProc` interfaces + OS-backed and
    in-memory impls to `lang/go/capabilities/capabilities.go` (mirror

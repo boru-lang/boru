@@ -265,15 +265,15 @@ func resolveBareModule(r *Registry, name string) (string, error) {
 }
 
 // loadDataFile reads a data file (.json, .jsonic, .csv, .tsv) and returns
-// the result as a boru value on the stack. Uses doRead so CSV/TSV files
-// get the same table + SQLite handling as the read word.
+// the result as a boru value on the stack. Uses readFile (boru:io's read)
+// so CSV/TSV files get the same table + SQLite handling as the read word.
 func loadDataFile(parent *Registry, path string) ([]Value, error) {
 	format := formatFromExt(parent, path)
 	if format == "" {
 		return nil, parent.BoruError("import_error", fmt.Sprintf("import: unknown format for %s", path), "import")
 	}
 	resolved := resolveImportPath(parent, path)
-	result, err := doRead(parent, resolved, "utf8", format, "lf", nil, SrcPos{})
+	result, err := readFile(parent, resolved, format)
 	if err != nil {
 		return nil, fmt.Errorf("import: %w", err)
 	}
@@ -503,7 +503,7 @@ func loadModuleResources(r *Registry, modDir string, desc *ModuleDesc) error {
 			return fmt.Errorf("resource %q: unsupported file format %q", key, filename)
 		}
 		filePath := filepath.Join(modDir, filename)
-		vals, err := doRead(r, filePath, "utf8", format, "lf", nil, SrcPos{})
+		vals, err := readFile(r, filePath, format)
 		if err != nil {
 			return fmt.Errorf("resource %q: %w", key, err)
 		}

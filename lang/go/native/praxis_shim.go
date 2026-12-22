@@ -27,6 +27,7 @@ const (
 	CapHTTPOps         = praxis.CapHTTPOps
 	CapEnv             = praxis.CapEnv
 	CapStreamProbe     = praxis.CapStreamProbe
+	CapSQLite          = praxis.CapSQLite
 )
 
 // EffectiveHTTPOps is praxis.EffectiveHTTPOps: the installed HTTP
