@@ -1,10 +1,11 @@
-package native
+package log
 
 import (
 	"fmt"
 	"strings"
 
 	core "github.com/boru-lang/boru/core/go"
+	"github.com/boru-lang/boru/praxis/go/policy"
 )
 
 // Span is a host-facing, read-only view of a span, passed to a host
@@ -72,29 +73,29 @@ func newSpanView(sp *spanState) Span {
 }
 
 // omToNative converts an *OrderedMap to a Go map for the host view.
-func omToNative(m *OrderedMap) map[string]any {
+func omToNative(m *core.OrderedMap) map[string]any {
 	if m == nil {
 		return nil
 	}
-	return valToNativeMap(NewMap(m))
+	return valToNativeMap(core.NewMap(m))
 }
 
 // valToNativeMap converts a Map Value to a Go map, or nil.
-func valToNativeMap(v Value) map[string]any {
+func valToNativeMap(v core.Value) map[string]any {
 	if m, ok := core.ToNative(v).(map[string]any); ok {
 		return m
 	}
 	return nil
 }
 
-// log_sinks.go — phase 3 of boru:log: provider hooks. A sink is a named
+// sinks.go — phase 3 of boru:log: provider hooks. A sink is a named
 // consumer of records (and, in later phases, spans and measurements).
 // Beyond the three built-ins, sinks are pluggable two ways, modelled on
 // the parse/emit host-registration pattern:
 //
-//   - from Go, a host installs a sink with RegisterHostLogSink, passing
-//     a LogSinkSpec — e.g. an OpenTelemetry / Datadog bridge that
-//     translates the neutral LogRecord to its SDK. This is the seam
+//   - from Go, a host installs a sink with RegisterHostSink, passing
+//     a SinkSpec — e.g. an OpenTelemetry / Datadog bridge that
+//     translates the neutral Record to its SDK. This is the seam
 //     that keeps the OTel SDK a HOST dependency, never a runtime one.
 //   - from boru, `Log.register FN NAME MIN` installs a boru function as a
 //     sink: FN is invoked with the record Map for every admitted record.
@@ -103,15 +104,15 @@ func valToNativeMap(v Value) map[string]any {
 // registered it because you want it live); `Log.remove-sink` detaches
 // without unregistering, and `Log.add-sink` re-attaches.
 
-// LogSinkSpec is the host-registration envelope (the parse/emit Spec
+// SinkSpec is the host-registration envelope (the parse/emit Spec
 // shape applied to logging). OnRecord is required; OnSpanStart/OnSpanEnd
 // (phase 4) and OnMeasure (phase 5) are optional, so a logs-only sink
 // leaves them nil. Name is a lowercase, unprefixed kind atom; MinLevel
 // drops records below it before the handler runs.
-type LogSinkSpec struct {
+type SinkSpec struct {
 	Name     string
-	MinLevel LogLevel
-	OnRecord func(LogRecord) error
+	MinLevel Level
+	OnRecord func(Record) error
 	// OnSpanStart may return a SpanContext to take ownership of trace
 	// identity (host-owned tracing); a zero value keeps the module's
 	// local ids. Return the zero value if you only observe spans.
@@ -120,19 +121,58 @@ type LogSinkSpec struct {
 	OnMeasure   func(Measurement)
 }
 
-// RegisterHostLogSink installs a host sink on r, creating and installing
-// a default LogSinkRegistry first if the module has not been imported
-// yet (so a host can pre-attach an OTel sink before `import "boru:log"`).
-// The sink is registered AND attached. Validation errors (bad name,
-// nil OnRecord, name collision) are returned.
-func RegisterHostLogSink(r *Registry, spec LogSinkSpec) error {
-	lsr := HostLogSinks(r)
+// CapSinks is the capability slot that holds a registry's sinks: the
+// *SinkRegistry its boru:log words fan records out through.
+const CapSinks = "engine.logsinks"
+
+// HostSinks returns the sink registry installed on r, or nil if there is
+// none: the module installs one at its first import, and a host may
+// install its own before that with SetHostSinks.
+func HostSinks(r *core.Registry) *SinkRegistry {
+	lsr, _, _ := core.Cap[*SinkRegistry](r, CapSinks)
+	return lsr
+}
+
+// SetHostSinks installs lsr as r's sink registry, the one the module's
+// words use once a program imports it. A host calls it to attach its
+// sinks — an OpenTelemetry or Datadog bridge, say — before the program
+// runs `import "boru:log"`. Under a policy that does not install the log
+// scope the slot is emptied instead, so no host sink is reached; the
+// policy denies every emission there anyway, and logging must never stop
+// a program.
+func SetHostSinks(r *core.Registry, lsr *SinkRegistry) {
+	if r == nil {
+		return
+	}
+	if pol := hostPolicy(r); pol != nil && !pol.Installed("log") {
+		_, _ = r.Capabilities.Delete(CapSinks)
+		return
+	}
+	_ = r.Capabilities.Set(CapSinks, lsr)
+}
+
+// hostPolicy is the policy installed in r's kernel policy slot
+// (core.CapPolicy), or nil if there is none. The module reads the slot
+// itself rather than take a function from its host, so a host that
+// installs a policy cannot offer the module outside it.
+func hostPolicy(r *core.Registry) policy.Policy {
+	pol, _, _ := core.Cap[policy.Policy](r, core.CapPolicy)
+	return pol
+}
+
+// RegisterHostSink installs a host sink on r, creating and installing a
+// default SinkRegistry first if the module has not been imported yet (so
+// a host can attach an OpenTelemetry sink before `import "boru:log"`).
+// The sink is registered AND attached. Validation errors (bad name, nil
+// OnRecord, name collision) are returned.
+func RegisterHostSink(r *core.Registry, spec SinkSpec) error {
+	lsr := HostSinks(r)
 	if lsr == nil {
-		lsr = NewLogSinkRegistry()
-		SetHostLogSinks(r, lsr)
-		// SetHostLogSinks is a no-op under a policy that uninstalls the
-		// log scope; in that case there is nothing to register into.
-		if HostLogSinks(r) == nil {
+		lsr = NewSinkRegistry()
+		SetHostSinks(r, lsr)
+		// SetHostSinks empties the slot under a policy that does not
+		// install the log scope; then there is nothing to register into.
+		if HostSinks(r) == nil {
 			return fmt.Errorf("log: sink registry not installed (log scope disabled by policy)")
 		}
 	}
@@ -153,7 +193,7 @@ func validSinkName(name string) error {
 
 // installSink validates a sink's name against the existing set, then
 // registers and attaches it. Shared by every registration path.
-func (lsr *LogSinkRegistry) installSink(s *logSink) error {
+func (lsr *SinkRegistry) installSink(s *logSink) error {
 	if err := validSinkName(s.name); err != nil {
 		return err
 	}
@@ -167,24 +207,24 @@ func (lsr *LogSinkRegistry) installSink(s *logSink) error {
 	return nil
 }
 
-// RegisterSink installs a host LogSinkSpec. OnRecord must be non-nil.
-func (lsr *LogSinkRegistry) RegisterSink(spec LogSinkSpec) error {
+// RegisterSink installs a host SinkSpec. OnRecord must be non-nil.
+func (lsr *SinkRegistry) RegisterSink(spec SinkSpec) error {
 	if spec.OnRecord == nil {
 		return fmt.Errorf("log: sink %q has a nil OnRecord handler", spec.Name)
 	}
 	s := &logSink{
 		name: spec.Name,
 		min:  spec.MinLevel,
-		emit: func(_ *Registry, rec LogRecord) error { return spec.OnRecord(rec) },
+		emit: func(_ *core.Registry, rec Record) error { return spec.OnRecord(rec) },
 	}
 	if spec.OnSpanStart != nil {
-		s.spanStart = func(_ *Registry, sp *spanState) SpanContext { return spec.OnSpanStart(newSpanView(sp)) }
+		s.spanStart = func(_ *core.Registry, sp *spanState) SpanContext { return spec.OnSpanStart(newSpanView(sp)) }
 	}
 	if spec.OnSpanEnd != nil {
-		s.spanEnd = func(_ *Registry, sp *spanState) { spec.OnSpanEnd(newSpanView(sp)) }
+		s.spanEnd = func(_ *core.Registry, sp *spanState) { spec.OnSpanEnd(newSpanView(sp)) }
 	}
 	if spec.OnMeasure != nil {
-		s.measure = func(_ *Registry, m Measurement) { spec.OnMeasure(m) }
+		s.measure = func(_ *core.Registry, m Measurement) { spec.OnMeasure(m) }
 	}
 	return lsr.installSink(s)
 }
@@ -192,14 +232,14 @@ func (lsr *LogSinkRegistry) RegisterSink(spec LogSinkSpec) error {
 // registerFnSink installs a boru function as a sink. The function is
 // invoked (in a sub-engine over the live registry, so it resolves
 // module / global defs) with the record Map for every admitted record.
-func (lsr *LogSinkRegistry) registerFnSink(name string, min LogLevel, fn Value) error {
+func (lsr *SinkRegistry) registerFnSink(name string, min Level, fn core.Value) error {
 	s := &logSink{
 		name: name,
 		min:  min,
-		emit: func(r *Registry, rec LogRecord) error {
+		emit: func(r *core.Registry, rec Record) error {
 			// The record map is a resolved input; the fn value is the
 			// PROGRAM (stepped, so it dispatches over the record).
-			if _, err := RunResolved(r, []Value{rec.toMap()}, []Value{fn}); err != nil {
+			if _, err := core.RunResolved(r, []core.Value{rec.toMap()}, []core.Value{fn}); err != nil {
 				return fmt.Errorf("log sink %q: %w", name, err)
 			}
 			return nil
@@ -210,14 +250,14 @@ func (lsr *LogSinkRegistry) registerFnSink(name string, min LogLevel, fn Value) 
 
 // logRegisterNative is `Log.register FN NAME MIN` — install a boru
 // function as a sink at the given minimum level.
-func logRegisterNative(lsr *LogSinkRegistry) NativeFunc {
-	return NativeFunc{
+func logRegisterNative(lsr *state) core.NativeFunc {
+	return core.NativeFunc{
 		Name: "log-register",
-		Signatures: []Signature{{
-			Args:       []*Type{TFunction, TAtom, TAtom},
-			Returns:    []*Type{},
+		Signatures: []core.Signature{{
+			Args:       []*core.Type{core.TFunction, core.TAtom, core.TAtom},
+			Returns:    []*core.Type{},
 			BarrierPos: -1,
-			Impl: Go(func(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+			Impl: core.Go(func(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 				name, err := args[1].AsConcreteAtom()
 				if err != nil {
 					return nil, r.BoruError("log_error", "sink name must be an atom", "Log.register")

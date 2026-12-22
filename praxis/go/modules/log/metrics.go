@@ -1,12 +1,14 @@
-package native
+package log
 
 import (
 	"time"
 
+	content "github.com/boru-lang/boru/basic/go/content"
+	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/praxis/go/policy"
 )
 
-// log_metrics.go — phase 5 of boru:log: the OpenTelemetry *metrics*
+// metrics.go — phase 5 of boru:log: the OpenTelemetry *metrics*
 // signal. `Log.counter NAME`, `Log.gauge NAME`, and `Log.histogram NAME`
 // return instrument handles (the loggers/spans instance shape); a
 // counter's `add` and a gauge/histogram's `record` method produce a
@@ -21,14 +23,14 @@ import (
 type instrumentState struct {
 	name string
 	kind string // "counter" | "gauge" | "histogram"
-	lsr  *LogSinkRegistry
+	lsr  *state
 }
 
 // recordMeasurement fans a measurement out to every attached sink's
 // measure hook, gated on the log policy scope (dropped silently when
 // denied — telemetry must never abort the program).
-func (lsr *LogSinkRegistry) recordMeasurement(r *Registry, m Measurement) {
-	if pol := HostPolicy(r); pol != nil {
+func (lsr *SinkRegistry) recordMeasurement(r *core.Registry, m Measurement) {
+	if pol := hostPolicy(r); pol != nil {
 		if pol.Check("log", "emit", policy.Args{"metric": m.Instrument}) != nil {
 			return
 		}
@@ -44,30 +46,30 @@ func (lsr *LogSinkRegistry) recordMeasurement(r *Registry, m Measurement) {
 }
 
 // Measurements returns the measurements captured by the memory sink.
-func (lsr *LogSinkRegistry) Measurements() []Measurement {
+func (lsr *SinkRegistry) Measurements() []Measurement {
 	lsr.mu.Lock()
 	defer lsr.mu.Unlock()
 	return append([]Measurement(nil), lsr.measures...)
 }
 
 // attrsOrEmpty returns v if it is a concrete Map, else a fresh empty Map.
-func attrsOrEmpty(v Value) Value {
-	if IsConcrete(&v) && v.Parent() != nil && v.Parent().Equal(TMap) {
+func attrsOrEmpty(v core.Value) core.Value {
+	if core.IsConcrete(&v) && v.Parent() != nil && v.Parent().Equal(core.TMap) {
 		return v
 	}
-	return NewMap(NewOrderedMap())
+	return core.NewMap(core.NewOrderedMap())
 }
 
 // measurementToMap renders a Measurement as a Record-shaped Map for
 // Log.measurements.
-func measurementToMap(m Measurement) Value {
-	om := NewOrderedMap()
-	om.Set("instrument", NewString(m.Instrument))
-	om.Set("kind", NewString(m.Kind))
+func measurementToMap(m Measurement) core.Value {
+	om := core.NewOrderedMap()
+	om.Set("instrument", core.NewString(m.Instrument))
+	om.Set("kind", core.NewString(m.Kind))
 	om.Set("value", m.Value)
 	om.Set("attributes", attrsOrEmpty(m.Attributes))
-	om.Set("timestamp", NewDateTime(m.Timestamp))
-	return NewMap(om)
+	om.Set("timestamp", content.NewDateTime(m.Timestamp))
+	return core.NewMap(om)
 }
 
 // renderMeasurement formats a measurement for the console sink:
@@ -75,11 +77,11 @@ func measurementToMap(m Measurement) Value {
 //	2021-01-01T00:00:00Z METRIC counter requests=1 region=eu
 func renderMeasurement(m Measurement) string {
 	out := m.Timestamp.UTC().Format(time.RFC3339) + " METRIC " + m.Kind + " " +
-		m.Instrument + "=" + FormatForPrint(m.Value)
-	if am, err := AsMap(attrsOrEmpty(m.Attributes)); err == nil && am != nil {
+		m.Instrument + "=" + core.FormatForPrint(m.Value)
+	if am, err := core.AsMap(attrsOrEmpty(m.Attributes)); err == nil && am != nil {
 		for _, k := range am.Keys() {
 			v, _ := am.Get(k)
-			out += " " + k + "=" + FormatForPrint(v)
+			out += " " + k + "=" + core.FormatForPrint(v)
 		}
 	}
 	return out
@@ -88,18 +90,17 @@ func renderMeasurement(m Measurement) string {
 // buildInstrumentInstance constructs an instrument handle: an
 // OrderedMap with a "name" / "kind" field and a single method — `add`
 // for a counter, `record` for a gauge or histogram.
-func buildInstrumentInstance(st *instrumentState) (*OrderedMap, error) {
-	subReg, err := newSubRegistry()
+func buildInstrumentInstance(st *instrumentState) (*core.OrderedMap, error) {
+	method := instrumentMethodName(st.kind)
+	n := instrumentNative("instrument-"+method, st)
+	home, err := newHome(owner, n)
 	if err != nil {
 		return nil, err
 	}
-	method := instrumentMethodName(st.kind)
-	n := instrumentNative("instrument-"+method, st)
-	subReg.RegisterNativeFunc(n)
-	inst := NewOrderedMap()
-	inst.Set("name", NewString(st.name))
-	inst.Set("kind", NewString(st.kind))
-	inst.Set(method, wrapLoggerFnDef(n, subReg))
+	inst := core.NewOrderedMap()
+	inst.Set("name", core.NewString(st.name))
+	inst.Set("kind", core.NewString(st.kind))
+	inst.Set(method, wrapLoggerFnDef(n, home))
 	return inst, nil
 }
 
@@ -113,34 +114,34 @@ func instrumentMethodName(kind string) string {
 
 // instrumentNative builds the recording method (add / record) closing
 // over the instrument state.
-func instrumentNative(word string, st *instrumentState) NativeFunc {
-	record := func(r *Registry, value, attrs Value) {
+func instrumentNative(word string, st *instrumentState) core.NativeFunc {
+	record := func(r *core.Registry, value, attrs core.Value) {
 		st.lsr.recordMeasurement(r, Measurement{
 			Instrument: st.name,
 			Kind:       st.kind,
 			Value:      value,
 			Attributes: attrs,
-			Timestamp:  EffectiveClock(r).Now(),
+			Timestamp:  st.lsr.now(r),
 		})
 	}
-	return NativeFunc{
+	return core.NativeFunc{
 		Name: word,
-		Signatures: []Signature{
+		Signatures: []core.Signature{
 			{
-				Args:       []*Type{TAny, TMap},
-				Returns:    []*Type{},
+				Args:       []*core.Type{core.TAny, core.TMap},
+				Returns:    []*core.Type{},
 				BarrierPos: -1,
-				Impl: Go(func(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+				Impl: core.Go(func(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 					record(r, args[0], args[1])
 					return nil, nil
 				}),
 			},
 			{
-				Args:       []*Type{TAny},
-				Returns:    []*Type{},
+				Args:       []*core.Type{core.TAny},
+				Returns:    []*core.Type{},
 				BarrierPos: -1,
-				Impl: Go(func(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-					record(r, args[0], NewMap(NewOrderedMap()))
+				Impl: core.Go(func(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
+					record(r, args[0], core.NewMap(core.NewOrderedMap()))
 					return nil, nil
 				}),
 			},
@@ -150,22 +151,22 @@ func instrumentNative(word string, st *instrumentState) NativeFunc {
 
 // instrumentCtor builds a top-level instrument constructor (Log.counter
 // / Log.gauge / Log.histogram).
-func instrumentCtor(word, kind string, lsr *LogSinkRegistry) NativeFunc {
-	shape := func(_ []Value, _ *Registry) []Value {
+func instrumentCtor(word, kind string, lsr *state) core.NativeFunc {
+	shape := func(_ []core.Value, _ *core.Registry) []core.Value {
 		inst, err := buildInstrumentInstance(&instrumentState{kind: kind, lsr: lsr})
 		if err != nil {
-			return []Value{NewCarrier(TMap)}
+			return []core.Value{core.NewCarrier(core.TMap)}
 		}
-		return []Value{NewMap(inst)}
+		return []core.Value{core.NewMap(inst)}
 	}
-	return NativeFunc{
+	return core.NativeFunc{
 		Name: word,
-		Signatures: []Signature{{
-			Args:       []*Type{TString},
-			Returns:    []*Type{TMap},
+		Signatures: []core.Signature{{
+			Args:       []*core.Type{core.TString},
+			Returns:    []*core.Type{core.TMap},
 			BarrierPos: -1,
 			ReturnsFn:  shape,
-			Impl: Go(func(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+			Impl: core.Go(func(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 				name, err := args[0].AsConcreteString()
 				if err != nil {
 					return nil, r.BoruError("log_error", "instrument name must be a string", word)
@@ -174,40 +175,40 @@ func instrumentCtor(word, kind string, lsr *LogSinkRegistry) NativeFunc {
 				if err != nil {
 					return nil, r.BoruError("log_error", err.Error(), word)
 				}
-				return []Value{NewMap(inst)}, nil
+				return []core.Value{core.NewMap(inst)}, nil
 			}),
 		}},
 	}
 }
 
-func logCounterNative(lsr *LogSinkRegistry) NativeFunc {
+func logCounterNative(lsr *state) core.NativeFunc {
 	return instrumentCtor("log-counter", "counter", lsr)
 }
 
-func logGaugeNative(lsr *LogSinkRegistry) NativeFunc {
+func logGaugeNative(lsr *state) core.NativeFunc {
 	return instrumentCtor("log-gauge", "gauge", lsr)
 }
 
-func logHistogramNative(lsr *LogSinkRegistry) NativeFunc {
+func logHistogramNative(lsr *state) core.NativeFunc {
 	return instrumentCtor("log-histogram", "histogram", lsr)
 }
 
 // logMeasurementsNative is `Log.measurements` — the measurements
 // captured by the memory sink.
-func logMeasurementsNative(lsr *LogSinkRegistry) NativeFunc {
-	return NativeFunc{
+func logMeasurementsNative(lsr *state) core.NativeFunc {
+	return core.NativeFunc{
 		Name: "log-measurements",
-		Signatures: []Signature{{
-			Args:       []*Type{},
-			Returns:    []*Type{TList},
+		Signatures: []core.Signature{{
+			Args:       []*core.Type{},
+			Returns:    []*core.Type{core.TList},
 			BarrierPos: -1,
-			Impl: Go(func(_ []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
+			Impl: core.Go(func(_ []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
 				ms := lsr.Measurements()
-				out := make([]Value, len(ms))
+				out := make([]core.Value, len(ms))
 				for i, m := range ms {
 					out[i] = measurementToMap(m)
 				}
-				return []Value{NewList(out)}, nil
+				return []core.Value{core.NewList(out)}, nil
 			}),
 		}},
 	}

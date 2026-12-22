@@ -12,13 +12,11 @@ import (
 // to their consumer; this file holds only the seams shared by several
 // files of the package.
 
-// newSubRegistry seams DefaultRegistry for the init-error arms of the
-// internal sub-registry constructions (buildLoggerInstance in
-// log_logger.go, buildMeterInstance in log_metrics.go, span state in
-// log_span.go, newModuleBody in native_module_module.go). It is assigned
-// in init, not by its declaration: Register gives every registry
-// newModuleBody, which calls it, so a declaration naming DefaultRegistry
-// would make an initialisation cycle.
+// newSubRegistry seams DefaultRegistry for the init-error arm of
+// newModuleBody (native_module_module.go), the registry a native module's
+// boru body runs in. It is assigned in init, not by its declaration:
+// Register gives every registry newModuleBody, which calls it, so a
+// declaration naming DefaultRegistry would make an initialisation cycle.
 var newSubRegistry func(providers ...func(*Registry)) (*Registry, error)
 
 func init() { newSubRegistry = DefaultRegistry }

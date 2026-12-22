@@ -1,43 +1,40 @@
-package native
+package log
 
 import (
 	"bytes"
 	"strings"
 	"testing"
 
+	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/praxis/go/policy"
 )
 
-// Wave-4 coverage for the boru:log machinery: log_module.go (levels,
-// records, sinks, render), log_logger.go (contextual loggers),
-// log_span.go (traces), log_metrics.go (instruments), and log_sinks.go
-// (host / boru sink registration). The natives are registered BARE
-// (log-info, log-set-level, …) on a DefaultRegistry — the same
-// NativeFuncs the boru:log module wraps — so the handlers run in-package
-// and count toward native coverage.
+// The boru:log machinery word by word: levels, records, sinks and their
+// rendering (words.go), contextual loggers (logger.go), traces (span.go),
+// instruments (metrics.go), and host and boru sink registration
+// (sinks.go). The natives are registered BARE (log-info, log-set-level, …)
+// on a test registry — the same NativeFuncs the module wraps — so each
+// handler runs on its own.
 
-// w4LogEnv builds a registry with the log natives bound to a fresh
-// LogSinkRegistry (also installed as the host capability), routing the
+// w4LogEnv builds a registry with the log natives bound to a build's state
+// over a fresh sink registry (also installed as the host's), routing the
 // console sink into a buffer.
-func w4LogEnv(t *testing.T) (*Registry, *LogSinkRegistry, *bytes.Buffer) {
+func w4LogEnv(t *testing.T) (*core.Registry, *state, *bytes.Buffer) {
 	t.Helper()
-	r, err := DefaultRegistry()
-	if err != nil {
-		t.Fatalf("DefaultRegistry: %v", err)
-	}
+	r := testRegistry(t)
 	buf := &bytes.Buffer{}
 	r.ErrOutput = buf
-	lsr := NewLogSinkRegistry()
-	SetHostLogSinks(r, lsr)
-	for _, n := range LogModuleNativeFuncs(lsr) {
+	st := newState()
+	SetHostSinks(r, st.SinkRegistry)
+	for _, n := range natives(st) {
 		r.RegisterNativeFunc(n)
 	}
-	return r, lsr, buf
+	return r, st, buf
 }
 
-func w4LogWant(t *testing.T, r *Registry, src, want string) {
+func w4LogWant(t *testing.T, r *core.Registry, src, want string) {
 	t.Helper()
-	got, err := w3Run(t, r, src)
+	got, err := canonRun(t, r, src)
 	if err != nil {
 		t.Fatalf("%q: unexpected error: %v", src, err)
 	}
@@ -46,9 +43,9 @@ func w4LogWant(t *testing.T, r *Registry, src, want string) {
 	}
 }
 
-func w4LogErr(t *testing.T, r *Registry, src, substr string) {
+func w4LogErr(t *testing.T, r *core.Registry, src, substr string) {
 	t.Helper()
-	_, err := w3Run(t, r, src)
+	_, err := canonRun(t, r, src)
 	if err == nil {
 		t.Fatalf("%q: expected error containing %q, got none", src, substr)
 	}
@@ -60,7 +57,7 @@ func w4LogErr(t *testing.T, r *Registry, src, substr string) {
 // --- level names / config words ---------------------------------------------
 
 func TestW4LogLevelNames(t *testing.T) {
-	for lvl, name := range map[LogLevel]string{
+	for lvl, name := range map[Level]string{
 		LevelTrace: "trace", LevelDebug: "debug", LevelInfo: "info",
 		LevelWarn: "warn", LevelError: "error", LevelFatal: "fatal",
 	} {
@@ -75,7 +72,7 @@ func TestW4LogLevelNames(t *testing.T) {
 		}
 	}
 	// Out-of-band severities fall back to info.
-	if LogLevel(99).Name() != "info" || LogLevel(99).Text() != "INFO" {
+	if Level(99).Name() != "info" || Level(99).Text() != "INFO" {
 		t.Errorf("unknown level should default to info")
 	}
 	if _, ok := parseLevel("loud"); ok {
@@ -157,7 +154,7 @@ func TestW4LogSinkManagement(t *testing.T) {
 
 func TestW4LogConsoleTextRender(t *testing.T) {
 	r, _, buf := w4LogEnv(t)
-	if _, err := w3Run(t, r, `log-info "hello" {k:1}`); err != nil {
+	if _, err := canonRun(t, r, `log-info "hello" {k:1}`); err != nil {
 		t.Fatal(err)
 	}
 	out := buf.String()
@@ -170,7 +167,7 @@ func TestW4LogConsoleTextRender(t *testing.T) {
 	// logger= / trace-id= / span-id= on the text line.
 	buf.Reset()
 	src := `def s (log-span "op") ; def l (log-logger "api") ; l.warn "corr" {c:3} ; s.finish`
-	if _, err := w3Run(t, r, src); err != nil {
+	if _, err := canonRun(t, r, src); err != nil {
 		t.Fatal(err)
 	}
 	out = buf.String()
@@ -184,7 +181,7 @@ func TestW4LogConsoleTextRender(t *testing.T) {
 func TestW4LogConsoleJSONRender(t *testing.T) {
 	r, _, buf := w4LogEnv(t)
 	src := `log-set-format json/q ; def s (log-span "jop") ; def l (log-logger "japi") ; l.error "jmsg" {j:1} ; s.finish`
-	if _, err := w3Run(t, r, src); err != nil {
+	if _, err := canonRun(t, r, src); err != nil {
 		t.Fatal(err)
 	}
 	out := buf.String()
@@ -362,13 +359,13 @@ func TestW4RegisterFnSink(t *testing.T) {
 
 func TestW4HostSink(t *testing.T) {
 	r, _, _ := w4LogEnv(t)
-	var recs []LogRecord
+	var recs []Record
 	var ended []Span
 	var measures []Measurement
-	err := RegisterHostLogSink(r, LogSinkSpec{
+	err := RegisterHostSink(r, SinkSpec{
 		Name:     "hostsink",
 		MinLevel: LevelWarn,
-		OnRecord: func(rec LogRecord) error { recs = append(recs, rec); return nil },
+		OnRecord: func(rec Record) error { recs = append(recs, rec); return nil },
 		OnSpanStart: func(sp Span) SpanContext {
 			return SpanContext{TraceID: "cafe0000cafe0000cafe0000cafe0000", SpanID: "beef0000beef0000"}
 		},
@@ -376,7 +373,7 @@ func TestW4HostSink(t *testing.T) {
 		OnMeasure: func(m Measurement) { measures = append(measures, m) },
 	})
 	if err != nil {
-		t.Fatalf("RegisterHostLogSink: %v", err)
+		t.Fatalf("RegisterHostSink: %v", err)
 	}
 	src := `log-remove-sink console/q ;
 		log-info "below-min" ;
@@ -385,11 +382,11 @@ func TestW4HostSink(t *testing.T) {
 		log-error "inside" ;
 		s.finish ;
 		def c (log-counter "reqs") ; c.add 2 {r:"eu"}`
-	if _, err := w3Run(t, r, src); err != nil {
+	if _, err := canonRun(t, r, src); err != nil {
 		t.Fatal(err)
 	}
 	// MinLevel warn: the info record was skipped, the error captured.
-	if len(recs) != 1 || FormatForPrint(recs[0].Body) != "inside" {
+	if len(recs) != 1 || core.FormatForPrint(recs[0].Body) != "inside" {
 		t.Fatalf("host recs = %+v, want 1 record 'inside'", recs)
 	}
 	// The host OnSpanStart restamped the span, and records inside carry it.
@@ -421,21 +418,18 @@ func TestW4HostSink(t *testing.T) {
 }
 
 func TestW4HostSinkCreatesRegistryWhenAbsent(t *testing.T) {
-	r, err := DefaultRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if HostLogSinks(r) != nil {
+	r := testRegistry(t)
+	if HostSinks(r) != nil {
 		t.Fatal("fresh registry should have no sink registry")
 	}
-	err = RegisterHostLogSink(r, LogSinkSpec{
+	err := RegisterHostSink(r, SinkSpec{
 		Name:     "late",
-		OnRecord: func(LogRecord) error { return nil },
+		OnRecord: func(Record) error { return nil },
 	})
 	if err != nil {
-		t.Fatalf("RegisterHostLogSink on fresh registry: %v", err)
+		t.Fatalf("RegisterHostSink on fresh registry: %v", err)
 	}
-	lsr := HostLogSinks(r)
+	lsr := HostSinks(r)
 	if lsr == nil || !lsr.Available("late") {
 		t.Error("host sink was not installed on a lazily created registry")
 	}
@@ -445,28 +439,28 @@ func TestW4HostSinkCreatesRegistryWhenAbsent(t *testing.T) {
 }
 
 func TestW4SinkValidation(t *testing.T) {
-	lsr := newLogSinkRegistry()
-	ok := func(LogRecord) error { return nil }
-	if err := lsr.RegisterSink(LogSinkSpec{Name: "x"}); err == nil ||
+	lsr := newSinkRegistry()
+	ok := func(Record) error { return nil }
+	if err := lsr.RegisterSink(SinkSpec{Name: "x"}); err == nil ||
 		!strings.Contains(err.Error(), "nil OnRecord") {
 		t.Errorf("nil OnRecord: %v", err)
 	}
-	if err := lsr.RegisterSink(LogSinkSpec{Name: "", OnRecord: ok}); err == nil ||
+	if err := lsr.RegisterSink(SinkSpec{Name: "", OnRecord: ok}); err == nil ||
 		!strings.Contains(err.Error(), "must not be empty") {
 		t.Errorf("empty name: %v", err)
 	}
-	if err := lsr.RegisterSink(LogSinkSpec{Name: "Upper", OnRecord: ok}); err == nil ||
+	if err := lsr.RegisterSink(SinkSpec{Name: "Upper", OnRecord: ok}); err == nil ||
 		!strings.Contains(err.Error(), "lowercase") {
 		t.Errorf("uppercase name: %v", err)
 	}
-	if err := lsr.RegisterSink(LogSinkSpec{Name: "a b", OnRecord: ok}); err == nil {
+	if err := lsr.RegisterSink(SinkSpec{Name: "a b", OnRecord: ok}); err == nil {
 		t.Error("whitespace name should be rejected")
 	}
-	if err := lsr.RegisterSink(LogSinkSpec{Name: "memory", OnRecord: ok}); err == nil ||
+	if err := lsr.RegisterSink(SinkSpec{Name: "memory", OnRecord: ok}); err == nil ||
 		!strings.Contains(err.Error(), "already registered") {
 		t.Errorf("duplicate name: %v", err)
 	}
-	if err := lsr.RegisterSink(LogSinkSpec{Name: "fine", OnRecord: ok}); err != nil {
+	if err := lsr.RegisterSink(SinkSpec{Name: "fine", OnRecord: ok}); err != nil {
 		t.Errorf("valid sink rejected: %v", err)
 	}
 }
@@ -485,7 +479,7 @@ func TestW4LogPolicyDeniesEmit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	SetHostPolicy(r, pol)
+	setPolicy(r, pol)
 	buf.Reset()
 	// Records are dropped silently.
 	w4LogWant(t, r, `log-info "gone" ; log-dump size`, `0`)
@@ -505,10 +499,7 @@ func TestW4LogPolicyDeniesEmit(t *testing.T) {
 }
 
 func TestW4LogPolicyUninstallsScope(t *testing.T) {
-	r, err := DefaultRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := testRegistry(t)
 	pol, err := policy.LoadInline(`{
 		version: 1
 		name: "no-log"
@@ -517,19 +508,19 @@ func TestW4LogPolicyUninstallsScope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	SetHostPolicy(r, pol)
-	// SetHostLogSinks is a no-op under install:false…
-	SetHostLogSinks(r, NewLogSinkRegistry())
-	if HostLogSinks(r) != nil {
+	setPolicy(r, pol)
+	// SetHostSinks is a no-op under install:false…
+	SetHostSinks(r, NewSinkRegistry())
+	if HostSinks(r) != nil {
 		t.Fatal("sink registry must not install under install:false")
 	}
 	// …so host sink registration reports the disabled scope.
-	err = RegisterHostLogSink(r, LogSinkSpec{
+	err = RegisterHostSink(r, SinkSpec{
 		Name:     "otel",
-		OnRecord: func(LogRecord) error { return nil },
+		OnRecord: func(Record) error { return nil },
 	})
 	if err == nil || !strings.Contains(err.Error(), "not installed") {
-		t.Errorf("RegisterHostLogSink under install:false = %v", err)
+		t.Errorf("RegisterHostSink under install:false = %v", err)
 	}
 }
 
@@ -537,7 +528,7 @@ func TestW4LogPolicyUninstallsScope(t *testing.T) {
 
 // w4Handler finds a signature of n with the given arity and returns its
 // dispatch handler.
-func w4Handler(t *testing.T, n NativeFunc, arity int) Handler {
+func w4Handler(t *testing.T, n core.NativeFunc, arity int) core.Handler {
 	t.Helper()
 	for i := range n.Signatures {
 		if len(n.Signatures[i].Args) == arity {
@@ -550,35 +541,35 @@ func w4Handler(t *testing.T, n NativeFunc, arity int) Handler {
 
 func TestW4LogHandlerGuards(t *testing.T) {
 	r, lsr, _ := w4LogEnv(t)
-	atomLit := NewTypeLiteral(TAtom)
-	strLit := NewTypeLiteral(TString)
-	mapLit := NewTypeLiteral(TMap)
-	listLit := NewTypeLiteral(TList)
+	atomLit := core.NewTypeLiteral(core.TAtom)
+	strLit := core.NewTypeLiteral(core.TString)
+	mapLit := core.NewTypeLiteral(core.TMap)
+	listLit := core.NewTypeLiteral(core.TList)
 
 	guards := []struct {
 		name   string
-		fn     NativeFunc
-		args   []Value
+		fn     core.NativeFunc
+		args   []core.Value
 		substr string
 	}{
-		{"set-level", logSetLevelNative(lsr), []Value{atomLit}, "must be an atom"},
-		{"enabled", logEnabledNative(lsr), []Value{atomLit}, "must be an atom"},
-		{"set-format", logSetFormatNative(lsr), []Value{atomLit}, "must be an atom"},
-		{"add-sink", logAddSinkNative(lsr), []Value{atomLit}, "must be an atom"},
-		{"remove-sink", logRemoveSinkNative(lsr), []Value{atomLit}, "must be an atom"},
-		{"log 2", logGenericNative(lsr), []Value{atomLit, NewString("m")}, "must be an atom"},
-		{"log 3", logGenericNative(lsr), []Value{atomLit, NewString("m"), mapLit}, "must be an atom"},
-		{"logger", logLoggerNative(lsr), []Value{strLit}, "must be a string"},
-		{"with", logWithNative(lsr), []Value{strLit, mapLit}, "must be a string"},
-		{"span 1", logSpanNative(lsr), []Value{strLit}, "must be a string"},
-		{"span 2", logSpanNative(lsr), []Value{strLit, mapLit}, "must be a string"},
-		{"with-span", logWithSpanNative(lsr), []Value{strLit, NewList(nil)}, "must be a string"},
-		{"with-span body", logWithSpanNative(lsr), []Value{NewString("n"), listLit}, "with-span body"},
-		{"end", logEndNative(lsr), []Value{mapLit}, "Log.end"},
-		{"counter", logCounterNative(lsr), []Value{strLit}, "must be a string"},
-		{"gauge", logGaugeNative(lsr), []Value{strLit}, "must be a string"},
-		{"histogram", logHistogramNative(lsr), []Value{strLit}, "must be a string"},
-		{"register", logRegisterNative(lsr), []Value{NewList(nil), atomLit, NewAtom("info")}, "must be an atom"},
+		{"set-level", logSetLevelNative(lsr), []core.Value{atomLit}, "must be an atom"},
+		{"enabled", logEnabledNative(lsr), []core.Value{atomLit}, "must be an atom"},
+		{"set-format", logSetFormatNative(lsr), []core.Value{atomLit}, "must be an atom"},
+		{"add-sink", logAddSinkNative(lsr), []core.Value{atomLit}, "must be an atom"},
+		{"remove-sink", logRemoveSinkNative(lsr), []core.Value{atomLit}, "must be an atom"},
+		{"log 2", logGenericNative(lsr), []core.Value{atomLit, core.NewString("m")}, "must be an atom"},
+		{"log 3", logGenericNative(lsr), []core.Value{atomLit, core.NewString("m"), mapLit}, "must be an atom"},
+		{"logger", logLoggerNative(lsr), []core.Value{strLit}, "must be a string"},
+		{"with", logWithNative(lsr), []core.Value{strLit, mapLit}, "must be a string"},
+		{"span 1", logSpanNative(lsr), []core.Value{strLit}, "must be a string"},
+		{"span 2", logSpanNative(lsr), []core.Value{strLit, mapLit}, "must be a string"},
+		{"with-span", logWithSpanNative(lsr), []core.Value{strLit, core.NewList(nil)}, "must be a string"},
+		{"with-span body", logWithSpanNative(lsr), []core.Value{core.NewString("n"), listLit}, "with-span body"},
+		{"end", logEndNative(lsr), []core.Value{mapLit}, "Log.end"},
+		{"counter", logCounterNative(lsr), []core.Value{strLit}, "must be a string"},
+		{"gauge", logGaugeNative(lsr), []core.Value{strLit}, "must be a string"},
+		{"histogram", logHistogramNative(lsr), []core.Value{strLit}, "must be a string"},
+		{"register", logRegisterNative(lsr), []core.Value{core.NewList(nil), atomLit, core.NewAtom("info")}, "must be an atom"},
 	}
 	for _, g := range guards {
 		h := w4Handler(t, g.fn, len(g.args))
@@ -597,12 +588,12 @@ func TestW4LogHandlerGuards(t *testing.T) {
 	for _, n := range spanNatives(st, lsr) {
 		switch n.Name {
 		case "span-set-attr":
-			if _, err := w4Handler(t, n, 2)([]Value{atomLit, NewInteger(1)}, nil, nil, r); err == nil ||
+			if _, err := w4Handler(t, n, 2)([]core.Value{atomLit, core.NewInteger(1)}, nil, nil, r); err == nil ||
 				!strings.Contains(err.Error(), "must be an atom") {
 				t.Errorf("set-attr guard: %v", err)
 			}
 		case "span-add-event":
-			if _, err := w4Handler(t, n, 1)([]Value{strLit}, nil, nil, r); err == nil ||
+			if _, err := w4Handler(t, n, 1)([]core.Value{strLit}, nil, nil, r); err == nil ||
 				!strings.Contains(err.Error(), "must be a string") {
 				t.Errorf("add-event guard: %v", err)
 			}
@@ -617,15 +608,15 @@ func TestW4LogShapeFns(t *testing.T) {
 	r, lsr, _ := w4LogEnv(t)
 	// Logger / span / instrument shape functions return concrete instance
 	// maps so dot-access method reads resolve statically.
-	if out := loggerShapeReturns(lsr)(nil, r); len(out) != 1 || !IsConcrete(&out[0]) {
+	if out := loggerShapeReturns(lsr)(nil, r); len(out) != 1 || !core.IsConcrete(&out[0]) {
 		t.Errorf("loggerShapeReturns = %v", out)
 	}
-	if out := spanShapeReturns(lsr)(nil, r); len(out) != 1 || !IsConcrete(&out[0]) {
+	if out := spanShapeReturns(lsr)(nil, r); len(out) != 1 || !core.IsConcrete(&out[0]) {
 		t.Errorf("spanShapeReturns = %v", out)
 	}
 	// with-span's ReturnsFn walks a concrete body…
-	body := NewList([]Value{NewInteger(7)})
-	out := withSpanReturnsFn([]Value{NewString("n"), body}, r)
+	body := core.NewList([]core.Value{core.NewInteger(7)})
+	out := withSpanReturnsFn([]core.Value{core.NewString("n"), body}, r)
 	if len(out) != 1 {
 		t.Fatalf("withSpanReturnsFn = %v", out)
 	}
@@ -637,12 +628,12 @@ func TestW4LogShapeFns(t *testing.T) {
 	// following word consumes statically and starves on at run time
 	// (-force-compile faulted with CALL_NATIVE underflow). Asserting the
 	// arity, not merely `len(out) != 1`, is what makes this a real pin.
-	out = withSpanReturnsFn([]Value{NewString("n"), NewList(nil)}, r)
+	out = withSpanReturnsFn([]core.Value{core.NewString("n"), core.NewList(nil)}, r)
 	if len(out) != 0 {
 		t.Fatalf("withSpanReturnsFn empty = %v, want no values", out)
 	}
 	// …and a non-list body falls to the gradual dynamic hatch.
-	out = withSpanReturnsFn([]Value{NewString("n"), NewTypeLiteral(TList)}, r)
+	out = withSpanReturnsFn([]core.Value{core.NewString("n"), core.NewTypeLiteral(core.TList)}, r)
 	if len(out) != 1 {
 		t.Fatalf("withSpanReturnsFn dynamic = %v", out)
 	}
@@ -652,38 +643,38 @@ func TestW4LogShapeFns(t *testing.T) {
 
 func TestW4LogSmallHelpers(t *testing.T) {
 	// mergeAttrs layers defaults under call fields.
-	defaults := NewOrderedMap()
-	defaults.Set("a", NewInteger(1))
-	defaults.Set("b", NewInteger(2))
-	call := NewOrderedMap()
-	call.Set("b", NewInteger(3))
-	merged, err := AsMap(mergeAttrs(defaults, NewMap(call)))
+	defaults := core.NewOrderedMap()
+	defaults.Set("a", core.NewInteger(1))
+	defaults.Set("b", core.NewInteger(2))
+	call := core.NewOrderedMap()
+	call.Set("b", core.NewInteger(3))
+	merged, err := core.AsMap(mergeAttrs(defaults, core.NewMap(call)))
 	if err != nil || merged == nil {
 		t.Fatalf("mergeAttrs: %v", err)
 	}
-	if v, _ := merged.Get("b"); FormatForPrint(v) != "3" {
+	if v, _ := merged.Get("b"); core.FormatForPrint(v) != "3" {
 		t.Errorf("call field should win: %v", v)
 	}
-	if v, _ := merged.Get("a"); FormatForPrint(v) != "1" {
+	if v, _ := merged.Get("a"); core.FormatForPrint(v) != "1" {
 		t.Errorf("default should survive: %v", v)
 	}
 	// Nil defaults / non-map call are tolerated.
-	if m, err := AsMap(mergeAttrs(nil, Value{})); err != nil || m == nil || m.Len() != 0 {
+	if m, err := core.AsMap(mergeAttrs(nil, core.Value{})); err != nil || m == nil || m.Len() != 0 {
 		t.Errorf("mergeAttrs(nil, empty) = %v, %v", m, err)
 	}
 	// asConcreteOrderedMap rejects non-maps and copies maps.
-	if asConcreteOrderedMap(NewTypeLiteral(TMap)) != nil {
+	if asConcreteOrderedMap(core.NewTypeLiteral(core.TMap)) != nil {
 		t.Error("type literal is not a concrete map")
 	}
-	if asConcreteOrderedMap(NewInteger(1)) != nil {
+	if asConcreteOrderedMap(core.NewInteger(1)) != nil {
 		t.Error("integer is not a concrete map")
 	}
-	if om := asConcreteOrderedMap(NewMap(call)); om == nil || om.Len() != 1 {
+	if om := asConcreteOrderedMap(core.NewMap(call)); om == nil || om.Len() != 1 {
 		t.Errorf("asConcreteOrderedMap = %v", om)
 	}
 	// attributesOrEmpty falls back to a fresh empty map.
-	rec := LogRecord{}
-	if m, err := AsMap(rec.attributesOrEmpty()); err != nil || m == nil || m.Len() != 0 {
+	rec := Record{}
+	if m, err := core.AsMap(rec.attributesOrEmpty()); err != nil || m == nil || m.Len() != 0 {
 		t.Errorf("attributesOrEmpty zero = %v, %v", m, err)
 	}
 	// cloneOrderedMap of nil is a fresh empty map.
@@ -697,7 +688,7 @@ func TestW4LogSmallHelpers(t *testing.T) {
 	if m := omToNative(call); m == nil || m["b"] == nil {
 		t.Errorf("omToNative = %v", m)
 	}
-	if valToNativeMap(NewInteger(1)) != nil {
+	if valToNativeMap(core.NewInteger(1)) != nil {
 		t.Error("valToNativeMap(int) should be nil")
 	}
 }

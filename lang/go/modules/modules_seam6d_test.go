@@ -89,8 +89,9 @@ func TestSeam6DBuilderRegistryInitError(t *testing.T) {
 // TestSeam6DInstallExportsRegistryInitError drives the Build-failure
 // propagation arm of every Install*Exports test-setup helper whose module
 // builds on lang's registry seam. The modules from pure (math, array,
-// matrix) and praxis (rand) build on pure.ModuleHome, which the seam does
-// not reach.
+// matrix) and praxis (rand, time-util, log) build on pure.ModuleHome,
+// which the seam does not reach; rand's and log's own tests make their
+// homes fail.
 func TestSeam6DInstallExportsRegistryInitError(t *testing.T) {
 	r, err := native.DefaultRegistry()
 	if err != nil {
@@ -101,7 +102,6 @@ func TestSeam6DInstallExportsRegistryInitError(t *testing.T) {
 		"test":  InstallTestExports,
 		"io":    InstallIOExports,
 		"net":   InstallNetExports,
-		"log":   InstallLogExports,
 		"debug": InstallDebugExports,
 		"query": InstallQueryExports,
 	}

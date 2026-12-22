@@ -28,9 +28,10 @@ import (
 // matrix-util, string-util and type-util — are pure/go/modules'; emitlang
 // and parselang are the format family's (pure/format/go/modules), and
 // parse is its too, in a package of its own (pure/format/go/grammar);
-// minilang is the query family's (pure/query/go/modules); rand and
-// time-util are praxis's (praxis/go/modules/rand and
-// praxis/go/modules/timeutil); find answers all of them.
+// minilang is the query family's (pure/query/go/modules); rand,
+// time-util and log are praxis's (praxis/go/modules/rand,
+// praxis/go/modules/timeutil and praxis/go/modules/log); find answers all
+// of them.
 var modules = map[string]func(parent *native.Registry) (native.ModuleDesc, error){
 	"tui":       BuildTuiModule,
 	"vm":        BuildVMModule,
@@ -42,7 +43,6 @@ var modules = map[string]func(parent *native.Registry) (native.ModuleDesc, error
 	"sift":      BuildSiftModule,
 	"cli":       BuildCliModule,
 	"model":     BuildModelModule,
-	"log":       BuildLogModule,
 	"repl":      BuildReplModule,
 	"debug":     BuildDebugModule,
 	"scry":      BuildScryModule,
@@ -109,16 +109,17 @@ func find(name string) (pure.NativeModule, bool) {
 // layerModules are the native modules of the layers below lang, by name:
 // pure's (pure/go/modules), the format family's (pure/format/go/modules,
 // and boru:parse from pure/format/go/grammar), the query family's
-// (pure/query/go/modules) and praxis's (praxis/go/modules/rand and
-// praxis/go/modules/timeutil). The language offers them all, so it makes
-// them once. Its boru:string-util
+// (pure/query/go/modules) and praxis's (praxis/go/modules/rand,
+// praxis/go/modules/timeutil and praxis/go/modules/log). The language
+// offers them all, so it makes them once. Its boru:string-util
 // normalises Unicode, with x/text's normaliser (normalize.Unicode), which
 // pure does not link; its boru:minilang reads Micron literals and answers
 // jq's clock and time-zone functions with what the language gives it
 // (miniLangHost); its boru:parselang parses aontu too, after the tabnas
 // kinds (aontuKind); its boru:rand seeds each import's generator from the
-// run's clock (randModule), and its boru:time-util reads the time from
-// that clock (timeModule).
+// run's clock (randModule), its boru:time-util reads the time from that
+// clock (timeModule), and its boru:log stamps its records from it
+// (logModule).
 var layerModules = func() map[string]pure.NativeModule {
 	byName := map[string]pure.NativeModule{}
 	for _, m := range append(append(puremods.All(), fmtmods.All()...), grammar.Parse()) {
@@ -134,6 +135,8 @@ var layerModules = func() map[string]pure.NativeModule {
 	byName[rnd.Name] = rnd
 	tu := timeModule()
 	byName[tu.Name] = tu
+	lg := logModule()
+	byName[lg.Name] = lg
 	return byName
 }()
 
@@ -183,7 +186,7 @@ func InstallMatrixExports(r *native.Registry) error {
 // and host shim for `import "boru:<m.Name>"`.
 func installModuleExports(r *native.Registry, m pure.NativeModule) error {
 	desc, err := m.Build(r)
-	if err != nil { //covergate:allow called only with MathUtil, ArrayUtil, MatrixUtil, boru:rand and boru:time-util, whose builds fail only where pure.ModuleHome does — on a native name core.ValidateWordName refuses, and their natives' names are fixed literals it accepts, or where core.NewRegistry does, which ModuleHome's own guard proves unreachable
+	if err != nil { //covergate:allow called only with MathUtil, ArrayUtil, MatrixUtil, boru:rand, boru:time-util and boru:log, whose builds fail only where pure.ModuleHome does — on a native name core.ValidateWordName refuses, and their natives' names are fixed literals it accepts, or where core.NewRegistry does, which ModuleHome's own guard proves unreachable
 		return err
 	}
 	for name, exportMap := range desc.Exports {
@@ -263,18 +266,12 @@ func InstallNetExports(r *native.Registry) error {
 	return nil
 }
 
-// InstallLogExports builds the log module and installs its exports as defs —
-// the convenience equivalent of running `import "boru:log"` in test setup, so
-// `Log.info` etc. resolve without wiring the full resolver.
+// InstallLogExports builds the log module (logModule) and installs its
+// exports as defs — the convenience equivalent of running
+// `import "boru:log"` in test setup, so `Log.info` etc. resolve without
+// wiring the full resolver.
 func InstallLogExports(r *native.Registry) error {
-	desc, err := BuildLogModule(r)
-	if err != nil {
-		return err
-	}
-	for name, exportMap := range desc.Exports {
-		r.Defs.Push(name, native.NewMap(exportMap))
-	}
-	return nil
+	return installModuleExports(r, logModule())
 }
 
 // InstallDebugExports builds the debug module and installs its exports as

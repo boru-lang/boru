@@ -42,10 +42,11 @@
 //     praxis's root (praxis/go/CLAUDE.md, "A light set lives in a leaf")
 //     — must reach neither the root nor its capability slots, read for
 //     the same platforms. withpraxis holds the leaves it offers static as
-//     well. boru:time-util (praxis/go/modules/timeutil) is held by this
-//     check alone: its temporal types are basic's content package's, so a
-//     host that offers it links net, and it is not for the static tiers
-//     until those types leave content.
+//     well. boru:time-util (praxis/go/modules/timeutil) and boru:log
+//     (praxis/go/modules/log) are held by this check alone: their
+//     temporal types are basic's content package's, so a host that offers
+//     either links net, and neither is for the static tiers until those
+//     types leave content.
 //
 // If it fails on a package you changed: the static tiers must not import
 // net, or a package that does. A word that needs the network belongs in
@@ -69,6 +70,7 @@ import (
 	core "github.com/boru-lang/boru/core/go"
 	parser "github.com/boru-lang/boru/parser/go"
 	"github.com/boru-lang/boru/praxis/go/fileinfo"
+	logmod "github.com/boru-lang/boru/praxis/go/modules/log"
 	"github.com/boru-lang/boru/praxis/go/modules/rand"
 	"github.com/boru-lang/boru/praxis/go/modules/timeutil"
 	"github.com/boru-lang/boru/praxis/go/output"
@@ -103,6 +105,7 @@ var (
 	_ = fileinfo.Install
 	_ = rand.Module
 	_ = timeutil.Module
+	_ = logmod.Module
 )
 
 // tier is one program the gate builds.
@@ -260,7 +263,7 @@ const praxisRoot = "github.com/boru-lang/boru/praxis/go"
 
 // praxisLeaves are praxis's packages that a host takes without its root,
 // relative to it.
-var praxisLeaves = []string{"output", "fileinfo", "modules/rand", "modules/timeutil"}
+var praxisLeaves = []string{"output", "fileinfo", "modules/rand", "modules/timeutil", "modules/log"}
 
 func TestPraxisLeavesImportNoRoot(t *testing.T) {
 	for _, platform := range platforms {

@@ -1,7 +1,8 @@
-package modules
+package log
 
-func init() {
-	registerDocs("boru:log", map[string]string{
+// docs returns boru:log's one-line export docs, keyed by export name.
+func docs() map[string]string {
+	return map[string]string{
 		"trace":        "Emit a TRACE-level record (optional structured fields).",
 		"debug":        "Emit a DEBUG-level record (optional structured fields).",
 		"info":         "Emit an INFO-level record (optional structured fields).",
@@ -31,13 +32,19 @@ func init() {
 		"gauge":        "Create a gauge instrument: gauge NAME (then g.record V).",
 		"histogram":    "Create a histogram instrument: histogram NAME (then h.record V).",
 		"measurements": "Return the measurements captured by the memory sink.",
-	})
+	}
+}
 
+// examples returns boru:log's authored examples, keyed by export name:
+// the lines `describe` shows in place of the generated ones.
+func examples() map[string][]string {
 	// Levels and sinks are ATOMS (info/q, console/q), which the [Atom]
 	// signature names but does not enumerate — and the default sink set
-	// matters as much as the API. Results are from verified
-	// lang/spec/module-log.tsv rows.
-	registerExamples("boru:log", map[string][]string{
+	// matters as much as the API. The results shown are those of
+	// lang/spec/module-log.tsv's rows, and each example does what its
+	// commentary says: span, logger, with and the instruments answer a
+	// handle, whose methods do the work.
+	return map[string][]string{
 		"info":  {`Log.info "started"                               ;# levels: trace debug info warn error fatal`},
 		"warn":  {`Log.warn "retrying" {attempt: 2}                 ;# the second operand is structured context`},
 		"error": {`Log.error "failed" {err: e.message}`},
@@ -58,14 +65,27 @@ func init() {
 		},
 		"dump": {`Log.dump                                         ;# the memory sink's records, as data`},
 		"span": {
-			`Log.span "request" [                             ;# times the body and nests inside any open span`,
-			`  Log.info "handling"`,
-			`]`,
+			`def s (Log.span "request")                       ;# a record emitted while it is open carries its ids`,
+			`Log.info "handling"`,
+			`s.finish                                         ;# or Log.end-span s`,
 		},
-		"with":      {`Log.with {request-id: rid} [ Log.info "start" ]  ;# context added to every record in the body`},
-		"counter":   {`Log.counter "requests" 1                         ;# a metric, read back with Log.measurements`},
-		"gauge":     {`Log.gauge "queue-depth" 12`},
-		"histogram": {`Log.histogram "latency-ms" 37`},
-		"logger":    {`def l (Log.logger "billing")                     ;# a named logger; l.info "…" tags every record`},
-	})
+		"with-span": {`Log.with-span "request" [ Log.info "handling" ]  ;# the span ends when the body does`},
+		"with": {
+			`def l (Log.with "billing" {region: "eu"})`,
+			`l.info "charged"                                 ;# its record's attributes hold region`,
+		},
+		"counter": {
+			`def c (Log.counter "requests")`,
+			`c.add 1                                          ;# read back with Log.measurements`,
+		},
+		"gauge": {
+			`def g (Log.gauge "queue-depth")`,
+			`g.record 12`,
+		},
+		"histogram": {
+			`def h (Log.histogram "latency-ms")`,
+			`h.record 37 {route: "/x"}                        ;# a measurement with attributes`,
+		},
+		"logger": {`def l (Log.logger "billing")                     ;# a named logger; l.info "…" tags every record`},
+	}
 }

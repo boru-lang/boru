@@ -2,16 +2,19 @@
 
 > **Status: all phases (1–5) implemented.** Phase 1 (traditional logging
 > — levels, fields, threshold, console/memory/null sinks, the `log` policy
-> scope, the `LogSinkRegistry` host seam), phase 2 (contextual loggers —
+> scope, the `SinkRegistry` host seam), phase 2 (contextual loggers —
 > `Log.logger` / `Log.with` / `Logger.child`), phase 3 (provider hooks —
-> `RegisterHostLogSink` + `Log.register`), phase 4 (traces — `Log.span` /
+> `RegisterHostSink` + `Log.register`), phase 4 (traces — `Log.span` /
 > `Log.with-span` / `Log.end-span` / `Log.current-span` / `Log.traces`,
 > Span methods, trace-context propagation, host span hooks), and phase 5
 > (metrics — `Log.counter` / `Log.gauge` / `Log.histogram` /
 > `Log.measurements`, instrument `add`/`record`, host OnMeasure hook) have
-> all landed: `lang/go/native/log_module.go`, `log_logger.go`,
-> `log_sinks.go`, `log_span.go`, `log_metrics.go`, `lang/go/modules/log.go`,
-> `lang/spec/module-log.tsv`, `lang/go/modules/log_test.go`. Two naming
+> all landed. Since praxis slice 7 of
+> [CLI-BASE-LAYER.0.md](CLI-BASE-LAYER.0.md) the module lives in the leaf
+> package `praxis/go/modules/log` (`log.go`, `words.go`, `logger.go`,
+> `sinks.go`, `span.go`, `metrics.go`, `docs.go`), with
+> `lang/spec/module-log.tsv` and the package's tests; lang offers it with
+> the run's clock (`lang/go/modules/log_host.go`). Two naming
 > notes from the build: `Log.end` could not be named `end` (the
 > statement-separator token blocks a `.end` dot-access), so it ships as
 > `Log.end-span` with the Span method `finish`; and statements that share
@@ -58,12 +61,23 @@ Where the shipped surface differs from the design sketch below:
   `Log.clear` empties the record, span, AND measurement buffers.
   `Log.enabled` reflects all of Emit's gates (threshold + policy +
   attached-sink minimums), and a default registry created on import is
-  installed on the host registry so a late `RegisterHostLogSink` reaches
+  installed on the host registry so a late `RegisterHostSink` reaches
   it. The console renderer carries the logger/trace/span correlation
   fields. (These are the PR #191 review hardenings.)
 - Everything else (sinks, fan-out, the `log` policy scope, the host
-  `LogSinkSpec` seam with OnRecord/OnSpanStart/OnSpanEnd/OnMeasure,
-  determinism via `EffectiveClock`) is as described.
+  `SinkSpec` seam with OnRecord/OnSpanStart/OnSpanEnd/OnMeasure,
+  determinism via the host's clock) is as described.
+- **The Go names lost their `Log` prefix when the module moved to its own
+  package** (praxis slice 7): `LogSinkRegistry` → `SinkRegistry`,
+  `NewLogSinkRegistry` → `NewSinkRegistry`, `LogSinkSpec` → `SinkSpec`,
+  `LogRecord` → `Record`, `LogLevel` → `Level`, `RegisterHostLogSink` →
+  `RegisterHostSink`, `CapLogSinks` → `CapSinks` (the same key,
+  `engine.logsinks`), and `HostLogSinks` / `SetHostLogSinks` →
+  `HostSinks` / `SetHostSinks`. `BuildLogModule` and
+  `LogModuleNativeFuncs` gave way to `Module()` / `ModuleWith(now)`,
+  whose clock is a function the host supplies; lang supplies the run's,
+  so `EffectiveClock` still stamps a record. The sections below use the
+  new names; their sketches keep the shapes they were written with.
 
 ## 1. Motivation
 
@@ -90,7 +104,7 @@ Three needs, one module:
    `go.opentelemetry.io/*` graph.
 3. **Provider hooks** — the same *pluggable named-handler* shape boru already
    uses for parse/emit: a registry of **sinks**, extensible at runtime from
-   the host (`RegisterHostLogSink`) **and** from boru (`Log.register`),
+   the host (`RegisterHostSink`) **and** from boru (`Log.register`),
    gated by policy.
 
 The design reuses every existing seam — the native-module sub-registry
@@ -307,13 +321,15 @@ import (
     "go.opentelemetry.io/otel"
     otellog "go.opentelemetry.io/otel/log"
     "go.opentelemetry.io/otel/trace"
+
+    logmod "github.com/boru-lang/boru/praxis/go/modules/log"
 )
 
-modules.RegisterHostLogSink(reg, modules.LogSinkSpec{
+logmod.RegisterHostSink(reg, logmod.SinkSpec{
     Name:     "otel",
-    MinLevel: native.LevelTrace,
-    // Logs: neutral LogRecord -> OTel LogRecord.
-    OnRecord: func(rec modules.LogRecord) error {
+    MinLevel: logmod.LevelTrace,
+    // Logs: neutral Record -> OTel LogRecord.
+    OnRecord: func(rec logmod.Record) error {
         var r otellog.Record
         r.SetTimestamp(rec.Timestamp)
         r.SetSeverity(otellog.Severity(rec.Severity))
@@ -323,8 +339,8 @@ modules.RegisterHostLogSink(reg, modules.LogSinkSpec{
         return nil
     },
     // Traces: neutral Span -> OTel span (sampling/ids owned by OTel).
-    OnSpanStart: func(s *modules.Span) (modules.SpanToken, error) { … },
-    OnSpanEnd:   func(tok modules.SpanToken, s *modules.Span) error { … },
+    OnSpanStart: func(s *logmod.Span) (logmod.SpanToken, error) { … },
+    OnSpanEnd:   func(tok logmod.SpanToken, s *logmod.Span) error { … },
 })
 ```
 
@@ -353,15 +369,15 @@ This is the parse/emit *pluggable named handler* pattern
 ([EXTENSION-MODULES.10.md](EXTENSION-MODULES.10.md) §2) applied to a third
 domain.
 
-### 5.1 The `LogSinkSpec` (host registration envelope)
+### 5.1 The `SinkSpec` (host registration envelope)
 
 ```go
-// lang/go/modules/log.go
-type LogSinkSpec struct {
+// praxis/go/modules/log/sinks.go
+type SinkSpec struct {
     Name     string                 // lowercase kind atom: "console","otel","memory",…
-    MinLevel native.LogLevel        // per-sink threshold (record < MinLevel skipped)
-    Filter   func(LogRecord) bool   // optional extra predicate (nil = accept)
-    OnRecord func(LogRecord) error   // logs handler (required)
+    MinLevel Level                  // per-sink threshold (record < MinLevel skipped)
+    Filter   func(Record) bool      // optional extra predicate (nil = accept)
+    OnRecord func(Record) error     // logs handler (required)
     OnSpanStart func(*Span) (SpanToken, error) // optional traces
     OnSpanEnd   func(SpanToken, *Span) error
     OnMeasure   func(Measurement) error          // optional metrics (phase 5)
@@ -371,13 +387,13 @@ type LogSinkSpec struct {
 // recipe — the frozen kind namespaces retired those, but the
 // validate/store/gate shape lives on here:
 //  - validates (lowercase name, non-nil OnRecord, no duplicate)
-//  - stores under CapLogSinks, working before AND after `import "boru:log"`
+//  - stores under CapSinks, working before AND after `import "boru:log"`
 //  - gates on the "log" policy scope
-func RegisterHostLogSink(reg *native.Registry, spec LogSinkSpec) error
+func RegisterHostSink(r *core.Registry, spec SinkSpec) error
 ```
 
-State lives under a new capability key `CapLogSinks = "engine.logsinks"`
-holding a `*LogSinkRegistry` (the attached sinks, the global level, and the
+State lives under a new capability key `CapSinks = "engine.logsinks"`
+holding a `*SinkRegistry` (the attached sinks, the global level, and the
 console format) — the same "pending pre-import + live" storage parselang
 uses (`engine.parselang.host`), so a host can register a sink before the
 boru program runs `import "boru:log"`.
@@ -425,17 +441,18 @@ the moment `boru:log` is imported, no host code.
 
 ### 6.1 New capability key
 
-One addition to `native/capabilities.go`, following the existing pattern
-exactly:
+One capability key, which the module's own package holds
+(`praxis/go/modules/log/sinks.go`), following the pattern of the host
+capabilities (`praxis/go/capabilities.go`):
 
 ```go
-const CapLogSinks = "engine.logsinks" // *LogSinkRegistry
+const CapSinks = "engine.logsinks" // *SinkRegistry
 
-func HostLogSinks(r *Registry) *LogSinkRegistry { … eng.Cap[…] … }
-func SetHostLogSinks(r *Registry, reg *LogSinkRegistry) { … policy gate … }
+func HostSinks(r *core.Registry) *SinkRegistry { … core.Cap[…] … }
+func SetHostSinks(r *core.Registry, lsr *SinkRegistry) { … policy gate … }
 ```
 
-`SetHostLogSinks` mirrors `SetHostFileOps`: if the policy has
+`SetHostSinks` mirrors `SetHostFileOps`: if the policy has
 `log.install=false`, the slot is left empty and emission becomes a no-op
 (records dropped silently — logging must never crash a program). When a
 policy is present without `install=false`, each sink call is gated.
@@ -443,7 +460,7 @@ policy is present without `install=false`, each sink call is gated.
 ### 6.2 New policy scope `log`
 
 Add `"log"` to `policy.KnownScopes` and `IsCapabilityScope`
-(`policy/policy.go`). Ops:
+(`praxis/go/policy/policy.go`). Ops:
 
 - `log:emit` — emit a record / start a span (gate telemetry *egress*).
 - `log:install` — register/attach a sink.
@@ -456,12 +473,14 @@ it. Default (no policy) = allow-everything, the established opt-in posture.
 
 ### 6.3 Determinism
 
-- **Timestamps** via `EffectiveClock(r).Now()` — freeze with
+- **Timestamps** from the clock the host gives `ModuleWith`; lang gives
+  it the run's, `EffectiveClock(r).Now()` — freeze that with
   `SetHostClock(r, capabilities.FixedClock{...})` for golden tests.
+  `Module()` reads the wall clock.
 - **Span ids** from clock + per-registry counter — reproducible under a
   fixed clock; replaced by a host OTel sink when present (§4.3).
 - **No global logger.** All state (attached sinks, level, format) lives on
-  `CapLogSinks` per registry, so concurrent registries and table tests are
+  `CapSinks` per registry, so concurrent registries and table tests are
   isolated — the same discipline `boru:rand` follows for its PRNG.
 
 ## 7. Implementation shape (Go)
@@ -470,28 +489,34 @@ Standard native-module wiring (`NATIVE-MODULES.10.md` §"Adding a New
 Native Module"), structured like `praxis/go/modules/rand` (stateful instances)
 crossed with `modules/io.go` (host capability reach-through):
 
-1. `lang/go/modules/log.go` — `BuildLogModule(parent) (ModuleDesc, error)`:
-   builds a sub-registry, registers the level / span / config / sink
-   natives, mints the module-scoped `Log.Level` enum and `Log.LogRecord` /
-   `Span` / `Logger` types into it (per-import, no FixedID — the
-   `IO.StreamKind` precedent), and exports FnDef wrappers
-   (`makeModuleFnDef`, **`BarrierPos: -1`** on every inner sig per the
-   Module-FnDef-wrapper rule in lang/go/CLAUDE.md).
-2. `lang/go/native/log_module.go` — `LogModuleNativeFuncs(...)`: the Go
-   handlers. Emission walks `HostLogSinks(r)`; the `console` sink uses the
-   std `log` package against `r.ErrOutput`. All handlers guard with
+As built, and as it stands since it moved to praxis:
+
+1. `praxis/go/modules/log/log.go` — `Module()` / `ModuleWith(now)`: the
+   module as a `pure.NativeModule` (its builder, describe text and
+   examples). The builder registers the level / span / config / sink
+   natives on a home registry that holds them and nothing else
+   (`pure.ModuleHome`) and exports FnDef wrappers (**`BarrierPos: -1`**
+   on every inner sig per the Module-FnDef-wrapper rule in
+   lang/go/CLAUDE.md); each logger, span and instrument is a Map of
+   methods over a home of the same kind.
+2. `words.go`, `logger.go`, `span.go`, `metrics.go` and `sinks.go` — the
+   Go handlers. Emission walks `HostSinks(r)`; the `console` sink uses
+   the std `log` package against `r.ErrOutput`. All handlers guard with
    `AsConcrete*` and error via `r.BoruError("log_error", …, word)`.
-3. `lang/go/modules/modules.go` — add `"log": BuildLogModule` to the
-   `modules` map and an `InstallLogExports` test helper.
-4. `lang/go/modules/docs_log.go` — `registerDocs("boru:log", {...})` for
-   every export (asserted by `TestModuleExportDocs`).
-5. `native/capabilities.go` — `CapLogSinks` + `HostLogSinks` /
-   `SetHostLogSinks`; `policy/policy.go` — the `log` scope.
-6. `RegisterHostLogSink` in `modules/log.go` (the §5.1 envelope), plus the
+3. `lang/go/modules/log_host.go` — lang offers the module with the run's
+   clock (`ModuleWith(runClock)`) among its layer's modules;
+   `InstallLogExports` installs its exports for tests.
+4. `docs.go` — the describe text for every export, asserted by the
+   package's `TestDocsAndExamples`; `TestExamplesRun` runs every example.
+5. `sinks.go` — `CapSinks` + `HostSinks` / `SetHostSinks`;
+   `praxis/go/policy/policy.go` — the `log` scope.
+6. `RegisterHostSink` in `sinks.go` (the §5.1 envelope), plus the
    built-in `console`/`memory`/`null` sink registrations.
 
-The module imports **only** `native`, the std `log`, and `policy` — no
-`go.opentelemetry.io`. OTel enters solely through a host-registered sink.
+The package imports **only** the kernel, praxis's policy package, basic's
+content types, pure and the standard library (the std `log` among it) —
+no `go.opentelemetry.io`. OTel enters solely through a host-registered
+sink.
 
 ## 8. Errors
 
@@ -518,7 +543,7 @@ Per the test discipline (always pair positive with negative):
   policy `log:{install:false}` blocks `add-sink` but lets `emit` reach the
   console; `recover()`-based no-panic test passing type literals to every
   level/span/sink word (`TestTypeLiteralNoPanic` discipline).
-- A host-bridge test using a fake OTel sink (a `LogSinkSpec` that appends to
+- A host-bridge test using a fake OTel sink (a `SinkSpec` that appends to
   a slice) proves the neutral→adapter handoff without importing OTel.
 
 ## 10. Open questions
@@ -540,11 +565,11 @@ Per the test discipline (always pair positive with negative):
 ## 11. Implementation phases
 
 1. **Core logs** — module skeleton, six levels, `LogRecord`, global level,
-   `console` (Go `log`) + `memory` + `null` sinks, `CapLogSinks`, `log`
+   `console` (Go `log`) + `memory` + `null` sinks, `CapSinks`, `log`
    policy scope, docs + spec rows. Zero-config `Log.info` works.
 2. **Contextual loggers** — `Log.logger` / `Log.with` / `Logger.child`
    instances (the `Rand.with-seed` shape).
-3. **Provider hooks** — `RegisterHostLogSink` + `Log.register` /
+3. **Provider hooks** — `RegisterHostSink` + `Log.register` /
    `add-sink` / `remove-sink` / `sinks`; the host OTel-logs bridge example.
 4. **Traces** — `Span`, `Log.span` / `with-span` / `end`, context-stack
    propagation, `OnSpanStart`/`OnSpanEnd` sink hooks, OTel-traces bridge.

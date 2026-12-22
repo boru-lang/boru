@@ -5,7 +5,7 @@ world outside a run: output, files, the environment, the clock,
 randomness, processes, the network, logging and the terminal, and what
 the words that do so act through. So far the module holds its first
 words, `print` and the source-location words, its first native modules,
-`boru:rand` and `boru:time-util`, and the latter:
+`boru:rand`, `boru:time-util` and `boru:log`, and the latter:
 the capability implementations, which a host hands its runs, with the
 slots on a registry it hands them through, and the permissions model,
 which confines what a run may do with them; and the
@@ -21,7 +21,7 @@ go get github.com/boru-lang/boru/praxis/go
 ```
 
 The import path ends in `/go`, like the repository's other modules. It
-has eleven packages so far:
+has twelve packages so far:
 
 - **`output`** (`github.com/boru-lang/boru/praxis/go/output`), the
   words that write to a run's output: `InstallPrint` installs `print`,
@@ -62,6 +62,23 @@ has eleven packages so far:
   content types validate what they hold with `net`, so a host that
   offers the module links `net`, and with cgo on the C library, until
   they leave the content package.
+- **`modules/log`** (`github.com/boru-lang/boru/praxis/go/modules/log`),
+  `boru:log`, structured logging for a program: six levels over a global
+  threshold, records with fields fanned out to sinks — console (attached
+  by default, writing to the registry's error stream), memory, null, a
+  boru function, and the host's — loggers that stamp default fields on
+  every record, spans that tie records to a trace, and counter, gauge and
+  histogram instruments. `Module` stamps records from the wall clock;
+  `ModuleWith` takes a function the host gives it, which the language
+  answers with the run's clock. A host adds a sink of Go callbacks — an
+  OpenTelemetry or Datadog bridge, say — with `RegisterHostSink` before
+  the program imports the module, so that SDK is the host's dependency
+  and never the module's. Its gates ask the policy installed on the
+  registry: what the policy will not let it emit is dropped, a sink it
+  will not let the program install is refused. It imports the kernel,
+  praxis's `policy`, basic's content types and pure's kit, and nothing of
+  praxis's root; it links `net` as `modules/timeutil` does, for the same
+  reason.
 
 - **`praxis`** (`github.com/boru-lang/boru/praxis/go`), the slots on a
   registry that hold what a host hands a run, with the functions a host
@@ -149,8 +166,9 @@ on the file system, [x/sys](https://pkg.go.dev/golang.org/x/sys) for
 locks, memory maps, extended attributes and file-system information, and
 [x/term](https://pkg.go.dev/golang.org/x/term) for the terminal probe.
 `tuikit` uses the standard library alone; `output` and `fileinfo` the
-kernel alone, `modules/rand` the kernel and pure, and `modules/timeutil`
-the kernel, the checker, basic's content types and pure. The root package
+kernel alone, `modules/rand` the kernel and pure, `modules/timeutil` the
+kernel, the checker, basic's content types and pure, and `modules/log`
+the kernel, `policy`, basic's content types and pure. The root package
 links the capability implementations, and with them the network code, so
 a set or a module a lower tier may take does not live there.
 
@@ -177,14 +195,16 @@ r.InitRootContext()
 r.MarkReady()
 ```
 
-A host offers `boru:rand` and `boru:time-util` the way it offers pure's
-native modules, with a resolver; `import "boru:rand"` then binds `Rand`,
-and `import "boru:time-util"` binds `TimeUtil`:
+A host offers `boru:rand`, `boru:time-util` and `boru:log` the way it
+offers pure's native modules, with a resolver; `import "boru:rand"` then
+binds `Rand`, `import "boru:time-util"` binds `TimeUtil`, and
+`import "boru:log"` binds `Log`:
 
 ```go
 r.Modules.Resolver = pure.NativeResolver(
 	rand.Module(),     // or rand.ModuleWith(seed)
 	timeutil.Module(), // or timeutil.ModuleWith(now)
+	log.Module(),      // or log.ModuleWith(now)
 )
 ```
 

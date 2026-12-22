@@ -6,14 +6,10 @@ import (
 	"github.com/boru-lang/boru/praxis/go/policy"
 )
 
-// Wave-6 coverage for capabilities.go: the nil-registry guard of
-// SetHostLogSinks and the policy-uninstall arms of SetHostFormats /
-// SetHostExtensions. The accessors that moved to praxis are tested there
-// (praxis/go/capabilities_test.go).
-
-func TestSetHostLogSinksNilRegistry(t *testing.T) {
-	SetHostLogSinks(nil, nil) // must not panic
-}
+// Wave-6 coverage for capabilities.go: the policy-uninstall arms of
+// SetHostFormats / SetHostExtensions. The accessors that moved to praxis
+// are tested there (praxis/go/capabilities_test.go), and the log sinks'
+// with boru:log (praxis/go/modules/log).
 
 // formatsOffPolicy compiles a policy whose formats scope is
 // structurally uninstalled (install: false).

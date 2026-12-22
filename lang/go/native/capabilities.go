@@ -6,46 +6,20 @@ import core "github.com/boru-lang/boru/core/go"
 // the rest — the file system, the policy, the clock, the environment, the
 // terminal probe, the HTTP transport, the debugger's hooks and the script's
 // arguments — are praxis's (praxis/go/capabilities.go), re-exported in
-// praxis_shim.go. A slot whose value or accessors belong to a family that
-// has not moved keeps its key here, beside them, and goes to praxis with
-// that family: the formats and their extensions with file I/O, SQLite with
-// praxis/sqlite, the log sinks with boru:log, the TLS identities and
-// transports with the network, and the buffered standard input with
-// boru:io.
+// praxis_shim.go, and the log sinks' are boru:log's (praxis/go/modules/log),
+// which went with the module. A slot whose value or accessors belong to a
+// family that has not moved keeps its key here, beside them, and goes to
+// praxis with that family: the formats and their extensions with file I/O,
+// SQLite with praxis/sqlite, the TLS identities and transports with the
+// network, and the buffered standard input with boru:io.
 const (
 	CapFormats        = "engine.formats"        // map[string]Format read/write registry
 	CapExtensions     = "engine.extensions"     // map[string]string file-ext→format-name
 	CapSQLite         = "engine.sqlite"         // *SQLiteStore
-	CapLogSinks       = "engine.logsinks"       // *LogSinkRegistry (boru:log fan-out sinks)
 	CapClientIdents   = "engine.clientidents"   // map[string]capabilities.ClientIdentity (mTLS)
 	CapHTTPTransports = "engine.httptransports" // map[TLSProfile]http.RoundTripper (per-registry cache)
 	CapStdinLines     = "engine.stdinlines"     // *stdinLines (the ONE buffered reader over r.Input)
 )
-
-// HostLogSinks returns the LogSinkRegistry installed on r, or nil if
-// none has been created yet. Most callers want LogSinkRegistryFor,
-// which lazily creates and installs a default registry (console sink
-// attached) on first use — mirroring how `print` needs no host wiring.
-func HostLogSinks(r *Registry) *LogSinkRegistry {
-	lsr, _, _ := core.Cap[*LogSinkRegistry](r, CapLogSinks)
-	return lsr
-}
-
-// SetHostLogSinks installs a LogSinkRegistry as the active sink
-// registry. When a policy uninstalls the "log" scope (install:false)
-// the slot is left empty so emission is a silent no-op — logging must
-// never crash a program. Hosts call this to pre-attach an OTel/Datadog
-// sink before the boru program runs `import "boru:log"`.
-func SetHostLogSinks(r *Registry, lsr *LogSinkRegistry) {
-	if r == nil {
-		return
-	}
-	if pol := HostPolicy(r); pol != nil && !pol.Installed("log") {
-		_, _ = r.Capabilities.Delete(CapLogSinks)
-		return
-	}
-	_ = r.Capabilities.Set(CapLogSinks, lsr)
-}
 
 // HostFormats returns the format registry installed on r, or nil if
 // none. The map is owned by the host and may be mutated in place to
