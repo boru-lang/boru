@@ -19,8 +19,9 @@ func timeModule() pure.NativeModule {
 }
 
 // runClock is the time it is on r's clock (native.EffectiveClock): the
-// clock boru:time-util's words read, and the one the language's harnesses
-// give the bare temporal words (timeutil.AsyncNatives).
+// clock boru:time-util's words read, the one boru:log stamps its records
+// from (logModule), and the one the language's harnesses give the bare
+// temporal words (timeutil.AsyncNatives).
 func runClock(r *native.Registry) time.Time {
 	return native.EffectiveClock(r).Now()
 }

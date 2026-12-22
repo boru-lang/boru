@@ -13,8 +13,9 @@ capabilities in, with their accessors (the root package, `praxis`);
 from slice 4, its first words, each set in a leaf package of its own:
 `print` (`output`) and the source-location words `__folder` and `__file`
 (`fileinfo`); from slice 5, its first native module, `boru:rand`
-(`modules/rand`); and, from slice 6, `boru:time-util`
-(`modules/timeutil`). The other words follow from `lang` by slices. It sits
+(`modules/rand`); from slice 6, `boru:time-util` (`modules/timeutil`);
+and, from slice 7, `boru:log` (`modules/log`). The other words follow
+from `lang` by slices. It sits
 below `lang`:
 
 ```
@@ -34,9 +35,11 @@ on the pure modules, and does: `debugserve` lists the words from
 (`parser.SafeParse`); `stackform`, the shrinker and `debugserve` work
 with the kernel's values and registry; `tuikit` needs only the standard
 library, `output` and `fileinfo` only the kernel, `modules/rand` the
-kernel and pure's native-module kit, and `modules/timeutil` the kernel,
+kernel and pure's native-module kit, `modules/timeutil` the kernel,
 the checker (`await`'s check-mode model), basic's content types and
-pure's kit.
+pure's kit, and `modules/log` the kernel, basic's content types (a
+record's timestamp is a DateTime), the permissions model (its gates
+read the policy slot themselves) and pure's kit.
 
 ## What lives here
 
@@ -75,6 +78,24 @@ pure's kit.
   module: `lang`'s test harnesses register them bare. Its error codes
   are registered by `lang`. Every row of `lang/spec/module-time.tsv`
   runs in its own tests, on the kernel, `basic`, `pure` and the module.
+- `modules/log/` — `boru:log` (`log.go`, `words.go`, `logger.go`,
+  `sinks.go`, `span.go`, `metrics.go`, `docs.go`; `log.go`'s package
+  comment is the design in brief, design/LOG-MODULE.10.md the whole),
+  built on pure's kit as `modules/rand` is. `Module` stamps records from
+  the wall clock; `ModuleWith` takes the clock from the host, and `lang`
+  gives it the run's (`lang/go/modules/log_host.go`). The sinks are the
+  importing registry's, in a slot the package owns (`CapSinks`): a host
+  installs a `SinkRegistry` of its own (`SetHostSinks`) or adds a sink of
+  Go callbacks (`RegisterHostSink`, a `SinkSpec`) before the import, and
+  the import uses it. The gates read the kernel's policy slot
+  (`core.CapPolicy`, `hostPolicy`): what `log emit` denies is dropped,
+  what `log install` denies is refused, and under a policy that does not
+  install the scope `SetHostSinks` empties the slot. A logger, a span and
+  an instrument are Maps of methods over a home of their own; `newHome`
+  is the seam every home is made through. Its error codes are registered
+  by `lang`. Every row of `lang/spec/module-log.tsv` runs in its own
+  tests, on the kernel, `basic`, `pure` and the module, and so does every
+  example its describe pages give.
 - `output/` — `print` (`print.go`): `InstallPrint` installs the set
   `praxis/print`, whose one word writes a value's print form
   (`core.FormatForPrintStrict`) and a newline to the registry's
@@ -108,8 +129,8 @@ pure's kit.
   (`policy_error.go`) gives a gate's refusal its code; the codes are
   registered by `lang`, which owns them. A slot whose family is still in
   `lang` keeps its key there (`lang/go/native/capabilities.go`: formats,
-  SQLite, log sinks, TLS identities and transports, buffered standard
-  input) and comes here with the family.
+  SQLite, TLS identities and transports, buffered standard input) and
+  comes here with the family, as boru:log's sinks have.
 - `policy/` — the permissions model; `doc.go` is the design in brief and
   `design/PERMISSIONS.10.md` the whole of it. A profile (`profile.go`;
   read by `load.go`) compiles to a `*Compiled` (`resolve.go`), which
@@ -177,11 +198,13 @@ pure's kit.
   there, statically linked with cgo on. A set whose words read a
   capability slot imports the root, and is not for those tiers; nor is a
   module whose host hook needs one — boru:rand takes its seed and
-  boru:time-util its clock as a function, so the host that reads a clock
-  slot is `lang`, not the module. Every leaf, `modules/timeutil` among
-  them, is held from the root by the tier gate's leaf check
-  (`TestPraxisLeavesImportNoRoot`); `withpraxis` does not offer
-  boru:time-util, because the temporal types it is built on are basic's
+  boru:time-util and boru:log their clock as a function, so the host
+  that reads a clock slot is `lang`, not the module. (A module's gate
+  reads the kernel's policy slot itself, as boru:log's do: the slot and
+  the `policy` package are not the root.) Every leaf, `modules/timeutil`
+  and `modules/log` among them, is held from the root by the tier gate's
+  leaf check (`TestPraxisLeavesImportNoRoot`); `withpraxis` offers
+  neither, because the temporal types they are built on are basic's
   content package's, which links `net` — the gate's `withcontent` case.
 - **A file per platform.** An OS call goes in files with build tags —
   `_unix`, `_windows`, `_darwin`, `_linux` — and an `_other` fallback
@@ -232,10 +255,10 @@ words, and move here with them.
 ## What comes next
 
 The words come here from `lang` by slices (design/CLI-BASE-LAYER.0.md
-§3.6 and §11). `print`, the source-location words, `boru:rand` and
-`boru:time-util` are here; next are `boru:io` and the file words; the
-environment; processes and services; fetch, `boru:net` and TLS;
-`boru:log`; `boru:tui`; `boru:vault`; `boru:debug`, `vm`, `repl` and
+§3.6 and §11). `print`, the source-location words, `boru:rand`,
+`boru:time-util` and `boru:log` are here; next are `boru:io` and the
+file words; the environment; processes and services; fetch, `boru:net`
+and TLS; `boru:tui`; `boru:vault`; `boru:debug`, `vm`, `repl` and
 `test`; and `help`, `describe` and `referent` with the file loader of
 modules. Each slice leaves `lang.New()` as it was — the signature
 comparison and the corpus are main's — and is recorded in the plan.

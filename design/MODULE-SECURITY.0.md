@@ -167,8 +167,8 @@ wrapped slot**. The capability substrate is explicit about this
 on `Registry.Capabilities` under string keys and "the kernel itself never sees
 them"; every host touch goes through one of ~9 typed accessors
 (`HostFileOps` / `EffectiveFileOps`, `HostFormats`, `HostExtensions`,
-`HostSQLite`, `EffectiveClock`, `HostLogSinks`, `EffectiveDebugOps`,
-`HostPolicy`). A module that reaches none of these — and imports no
+`HostSQLite`, `EffectiveClock`, boru:log's `HostSinks`
+(`praxis/go/modules/log`), `EffectiveDebugOps`, `HostPolicy`). A module that reaches none of these — and imports no
 capability-bearing module — *has no way to affect the world*. There is no
 ambient authority to confine; it was never granted.
 
@@ -274,8 +274,8 @@ from the code in three material ways.
 | Module *import* | `modules.go::Resolve` → `Installed("modules")` + `Check("modules","import",{module})` + per-module `install` | **live** (keyed on module ID) |
 | File read/write/mkdir | `praxis/go/permissioned_fileops.go` → `Check("fileops",…,{path,bytes})` | **live** |
 | Network fetch | `fetch.go::checkFetchPolicy` → `Check("network","connect",{url,host,port})` | **live** |
-| Log emit / sink install | `log_module.go::logAllowed` → `Check("log",…)` | **live** |
-| `install:false` structural denial | `SetHostFileOps`/`Formats`/`SQLite`/`LogSinks` delete the slot; accessor returns a not-installed stub | **live** |
+| Log emit / sink install | `praxis/go/modules/log`: `words.go::policyAllowsEmit` and `metrics.go` → `Check("log","emit",…)`; `words.go::checkLogInstall` → `Check("log","install",{sink})` | **live** |
+| `install:false` structural denial | `SetHostFileOps`/`Formats`/`SQLite` and boru:log's `SetHostSinks` delete the slot; accessor returns a not-installed stub | **live** |
 | An aontu include, `@"path"` (`parse aontu`, `boru:model`) | `native/aontu.go::AontuIncludeRefusal` — aontu reads the file itself, past the file operations, so the include is refused unless the run's file access is unrestricted (the OS file operations with no policy, mount or `__sys.fs` `mem`/`overlay`); `boru check` folds no source with one | **live** (NUR560, 2026-12-17): refused, not gated — no rule allows it until aontu takes a resolver |
 | A jsonic include, `@"path"` (`read` of a jsonic document, from a file or a stream) | `native/format.go::readingFormat` — each read gives the jsonic format a resolver over the reading registry's `EffectiveFileOps`: its policy-wrapped file operations, a mount, `__sys.fs` `mem`/`overlay`, a check's model; a refused include reads as not found (`multisource_not_found`) | **live** (NUR561, 2026-12-18): the registry's jsonic format used to hold one resolver over the operating system's file operations, built before the policy wrapped them, so an include read past a path rule, the `sandbox` and `compute` profiles and `__sys.fs` |
 | A path a rule is matched against (`fileops` `path` and `to`; a file module's ref, for `modules.import`, its subscope and `modules.call`) | `policy.CleanPath` — the evaluator matches a `fileops` check's `path` and `to` in clean form (`.` and `..` resolved lexically, separators collapsed, `/`); `permissioned_fileops.go` checks that path and hands the operation the same one; a file module is named by its ref cleaned, keeping a leading `./` (`native_module_module.go::fileModuleKey`) | **live** (NUR562, 2026-12-22): a rule was matched against the path as written, where `**` matches `..`, so `allow read where path ["allowed/**"]` read `allowed/../secret` — directly, through an absolute path and through a jsonic include — and refused `./allowed/x`; past a symbolic link the operating system walked `..` from the link's target; `allow import where module ["./vetted/**"]` ran `./vetted/../evil.boru`. Lexical: a link under an allowed directory leads where it points |

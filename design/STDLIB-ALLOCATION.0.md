@@ -38,8 +38,8 @@ Derived from what the repo already does, not invented here.
 | **P1** | **Consolidate into hubs.** Prefer folding into an existing module over minting one module per Go package. | `boru:bin-util` absorbed the whole crypto-hash/CRC/base-N family; `boru:string-util` absorbed `unicode` ([go-modules/README](go-modules/README.10.md) "Consolidation") |
 | **P2** | **A module needs a *domain*, not a package.** A package with a two-or-three-function surface folds; it does not earn a namespace. | `net/smtp`, `hash/adler32` below |
 | **P3** | **Types before words.** If a builtin type already models the value, the package's parsing/validation belongs to that type, not to a new module. | the twelve Micron leaves — `Ipon`, `Cidron`, `Mimon`, `Hoston`, `Coloron` already wrap `net`, `net/netip`, `mime` |
-| **P4** | **Effects reuse the existing seams.** New *ops* inside a known `policy.KnownScopes` scope; a new scope only for a genuinely new kind of authority. | `fileops`/`network`/`process` in `lang/go/policy/policy.go` |
-| **P5** | **Provider/driver packages become host seams, not modules.** Where the Go package *is* an interface for plugging things in, the boru answer is host registration. | `LogSinkSpec` ([LOG-MODULE](LOG-MODULE.10.md) §5), `RegisterHostKeyring` ([OS-KEYRING](OS-KEYRING.0.md)), `RegisterGoPackage` ([GO-MODULES](GO-MODULES.10.md)) |
+| **P4** | **Effects reuse the existing seams.** New *ops* inside a known `policy.KnownScopes` scope; a new scope only for a genuinely new kind of authority. | `fileops`/`network`/`process` in `praxis/go/policy/policy.go` |
+| **P5** | **Provider/driver packages become host seams, not modules.** Where the Go package *is* an interface for plugging things in, the boru answer is host registration. | boru:log's `SinkSpec` ([LOG-MODULE](LOG-MODULE.10.md) §5), `RegisterHostKeyring` ([OS-KEYRING](OS-KEYRING.0.md)), `RegisterGoPackage` ([GO-MODULES](GO-MODULES.10.md)) |
 | **P6** | **Naming.** Bare capitalised package name as the namespace; the `-util` id + `*Util` namespace **only** on a clash with a builtin type or an existing namespace. | `go-modules/README.10.md` "The roster" |
 | **P7** | **Not everything becomes a word.** Some packages are build wiring or internal plumbing and correctly have no user surface at all. | `time/tzdata`, `net/textproto` below |
 
@@ -226,7 +226,7 @@ make it non-niche:
 ### 5.9 `boru:log` ← `log/syslog` (as a sink, not a word)
 
 P5. [LOG-MODULE](LOG-MODULE.10.md) §5 already defines a host sink registry
-(`LogSinkSpec`); syslog is a *provider* for it, wired host-side. No guest
+(boru:log's `SinkSpec`, `praxis/go/modules/log`); syslog is a *provider* for it, wired host-side. No guest
 word, no new policy scope — it inherits the `log` scope.
 
 ## 6. Non-module allocations

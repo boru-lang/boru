@@ -12,10 +12,11 @@
 # side-effecting call commits before the next reads the shared state.
 # These rows route emissions to the `memory` sink and remove `console`
 # so nothing is written to the test process's stderr. Captured-record
-# field assertions live in the Go test (modules/log_test.go), which can
-# freeze the clock and inspect typed values directly. Phase 1 surface
-# only — provider hooks and spans arrive in later phases. See
-# design/LOG-MODULE.10.md.
+# field assertions live in the module's Go tests
+# (praxis/go/modules/log/module_test.go), which can freeze the clock and
+# inspect typed values directly. The module runs every row here on its
+# own as well (praxis/go/modules/log/spec_test.go), on the clock the
+# language's spec runners fix (2021-01-01). See design/LOG-MODULE.10.md.
 
 # --- defaults -------------------------------------------------------------
 import "boru:log"  Log.get-level	info/q	default global level is info
@@ -57,8 +58,8 @@ import "boru:log" ; def l (Log.with "a" {x:1}) ; Log.add-sink memory/q ; Log.rem
 
 # --- provider hooks (phase 3) ---------------------------------------------
 # (boru function sinks firing per record + min-level filtering are verified in
-# modules/log_test.go::TestLogBoruFnSink, which observes the side effect without
-# a mutable-container word the compiler-coverage ratchet tracks.)
+# praxis/go/modules/log/module_test.go::TestLogBoruFnSink, which observes the
+# side effect directly.)
 import "boru:log" ; Log.register (fn [[rec:Any] [] []]) tap/q info/q ; Log.sinks	[console/q tap/q]	register installs and attaches a boru function sink
 
 # --- spans / traces (phase 4) ---------------------------------------------

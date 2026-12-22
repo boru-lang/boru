@@ -1,12 +1,14 @@
-package native
+package log
 
 import (
 	"fmt"
 
+	content "github.com/boru-lang/boru/basic/go/content"
+	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/praxis/go/policy"
 )
 
-// log_span.go — phase 4 of boru:log: the OpenTelemetry *traces* signal.
+// span.go — phase 4 of boru:log: the OpenTelemetry *traces* signal.
 //
 // `Log.span NAME [ATTRS]` starts a span and returns a Span instance (an
 // OrderedMap carrying the trace/span ids plus method closures). The span
@@ -25,9 +27,9 @@ import (
 // parent's trace-id and records the parent's span-id; a root mints a new
 // trace-id. Ids are derived from a per-registry counter so they are
 // deterministic under a frozen clock.
-func (lsr *LogSinkRegistry) startSpan(r *Registry, name string, attrs *OrderedMap) *spanState {
+func (lsr *state) startSpan(r *core.Registry, name string, attrs *core.OrderedMap) *spanState {
 	if attrs == nil {
-		attrs = NewOrderedMap()
+		attrs = core.NewOrderedMap()
 	}
 	lsr.mu.Lock()
 	lsr.spanSeq++
@@ -36,7 +38,7 @@ func (lsr *LogSinkRegistry) startSpan(r *Registry, name string, attrs *OrderedMa
 		spanID: fmt.Sprintf("%016x", seq),
 		name:   name,
 		attrs:  attrs,
-		start:  EffectiveClock(r).Now(),
+		start:  lsr.now(r),
 	}
 	if n := len(lsr.spanStack); n > 0 {
 		parent := lsr.spanStack[n-1]
@@ -88,14 +90,14 @@ func (lsr *LogSinkRegistry) startSpan(r *Registry, name string, attrs *OrderedMa
 // non-top span (an out-of-order `s.finish`) rather than only popping the
 // top prevents an already-ended span from resurfacing as
 // Log.current-span and stamping stale ids onto later records.
-func (lsr *LogSinkRegistry) endSpan(r *Registry, st *spanState) {
+func (lsr *state) endSpan(r *core.Registry, st *spanState) {
 	lsr.mu.Lock()
 	if st.ended {
 		lsr.mu.Unlock()
 		return
 	}
 	st.ended = true
-	st.end = EffectiveClock(r).Now()
+	st.end = lsr.now(r)
 	for i := len(lsr.spanStack) - 1; i >= 0; i-- {
 		if lsr.spanStack[i] == st {
 			lsr.spanStack = append(lsr.spanStack[:i], lsr.spanStack[i+1:]...)
@@ -116,7 +118,7 @@ func (lsr *LogSinkRegistry) endSpan(r *Registry, st *spanState) {
 
 // attachedSinksLocked returns the attached sinks in order. Caller holds
 // lsr.mu.
-func (lsr *LogSinkRegistry) attachedSinksLocked() []*logSink {
+func (lsr *SinkRegistry) attachedSinksLocked() []*logSink {
 	out := make([]*logSink, 0, len(lsr.attached))
 	for _, n := range lsr.attached {
 		if s := lsr.available[n]; s != nil {
@@ -127,43 +129,43 @@ func (lsr *LogSinkRegistry) attachedSinksLocked() []*logSink {
 }
 
 // Traces returns the ended spans captured by the memory sink (a copy).
-func (lsr *LogSinkRegistry) Traces() []*spanState {
+func (lsr *SinkRegistry) Traces() []*spanState {
 	lsr.mu.Lock()
 	defer lsr.mu.Unlock()
 	return append([]*spanState(nil), lsr.spans...)
 }
 
 // spanToMap renders a span as a Record-shaped Map for Log.traces.
-func spanToMap(st *spanState) Value {
-	m := NewOrderedMap()
-	m.Set("trace-id", NewString(st.traceID))
-	m.Set("span-id", NewString(st.spanID))
-	m.Set("parent-id", NewString(st.parentID))
-	m.Set("name", NewString(st.name))
-	m.Set("attributes", NewMap(cloneOrderedMap(st.attrs)))
+func spanToMap(st *spanState) core.Value {
+	m := core.NewOrderedMap()
+	m.Set("trace-id", core.NewString(st.traceID))
+	m.Set("span-id", core.NewString(st.spanID))
+	m.Set("parent-id", core.NewString(st.parentID))
+	m.Set("name", core.NewString(st.name))
+	m.Set("attributes", core.NewMap(cloneOrderedMap(st.attrs)))
 	status := st.status
 	if status == "" {
 		status = "ok"
 	}
-	m.Set("status", NewString(status))
-	m.Set("status-message", NewString(st.statusMsg))
-	events := make([]Value, len(st.events))
+	m.Set("status", core.NewString(status))
+	m.Set("status-message", core.NewString(st.statusMsg))
+	events := make([]core.Value, len(st.events))
 	for i, e := range st.events {
-		em := NewOrderedMap()
-		em.Set("name", NewString(e.Name))
-		em.Set("timestamp", NewDateTime(e.Timestamp))
+		em := core.NewOrderedMap()
+		em.Set("name", core.NewString(e.Name))
+		em.Set("timestamp", content.NewDateTime(e.Timestamp))
 		em.Set("attributes", e.Attributes)
-		events[i] = NewMap(em)
+		events[i] = core.NewMap(em)
 	}
-	m.Set("events", NewList(events))
-	m.Set("start", NewDateTime(st.start))
-	m.Set("end", NewDateTime(st.end))
-	return NewMap(m)
+	m.Set("events", core.NewList(events))
+	m.Set("start", content.NewDateTime(st.start))
+	m.Set("end", content.NewDateTime(st.end))
+	return core.NewMap(m)
 }
 
 // cloneOrderedMap returns a shallow copy, or a fresh empty map for nil.
-func cloneOrderedMap(m *OrderedMap) *OrderedMap {
-	out := NewOrderedMap()
+func cloneOrderedMap(m *core.OrderedMap) *core.OrderedMap {
+	out := core.NewOrderedMap()
 	if m != nil {
 		for _, k := range m.Keys() {
 			v, _ := m.Get(k)
@@ -176,21 +178,18 @@ func cloneOrderedMap(m *OrderedMap) *OrderedMap {
 // buildSpanInstance constructs the Span value: an OrderedMap carrying
 // the trace/span ids and name as fields, plus the method closures
 // (set-attr / add-event / record-error / end), all sharing st.
-func buildSpanInstance(st *spanState, lsr *LogSinkRegistry) (*OrderedMap, error) {
-	subReg, err := newSubRegistry()
+func buildSpanInstance(st *spanState, lsr *state) (*core.OrderedMap, error) {
+	methods := spanNatives(st, lsr)
+	home, err := newHome(owner, methods...)
 	if err != nil {
 		return nil, err
 	}
-	natives := spanNatives(st, lsr)
-	for _, n := range natives {
-		subReg.RegisterNativeFunc(n)
-	}
-	inst := NewOrderedMap()
-	inst.Set("trace-id", NewString(st.traceID))
-	inst.Set("span-id", NewString(st.spanID))
-	inst.Set("name", NewString(st.name))
-	for _, n := range natives {
-		inst.Set(spanExportName(n.Name), wrapLoggerFnDef(n, subReg))
+	inst := core.NewOrderedMap()
+	inst.Set("trace-id", core.NewString(st.traceID))
+	inst.Set("span-id", core.NewString(st.spanID))
+	inst.Set("name", core.NewString(st.name))
+	for _, n := range methods {
+		inst.Set(spanExportName(n.Name), wrapLoggerFnDef(n, home))
 	}
 	return inst, nil
 }
@@ -199,15 +198,15 @@ func spanExportName(inner string) string { return inner[len("span-"):] }
 
 // spanNatives builds the span instance methods closing over st (+lsr for
 // end).
-func spanNatives(st *spanState, lsr *LogSinkRegistry) []NativeFunc {
-	return []NativeFunc{
+func spanNatives(st *spanState, lsr *state) []core.NativeFunc {
+	return []core.NativeFunc{
 		{
 			Name: "span-set-attr",
-			Signatures: []Signature{{
-				Args:       []*Type{TAtom, TAny},
-				Returns:    []*Type{},
+			Signatures: []core.Signature{{
+				Args:       []*core.Type{core.TAtom, core.TAny},
+				Returns:    []*core.Type{},
 				BarrierPos: -1,
-				Impl: Go(func(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+				Impl: core.Go(func(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 					key, err := args[0].AsConcreteAtom()
 					if err != nil {
 						return nil, r.BoruError("log_error", "attribute key must be an atom", "Span.set-attr")
@@ -223,36 +222,36 @@ func spanNatives(st *spanState, lsr *LogSinkRegistry) []NativeFunc {
 		},
 		{
 			Name: "span-add-event",
-			Signatures: []Signature{
+			Signatures: []core.Signature{
 				{
-					Args:       []*Type{TString, TMap},
-					Returns:    []*Type{},
+					Args:       []*core.Type{core.TString, core.TMap},
+					Returns:    []*core.Type{},
 					BarrierPos: -1,
-					Impl: Go(func(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+					Impl: core.Go(func(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 						return spanAddEvent(lsr, r, st, args[0], args[1])
 					}),
 				},
 				{
-					Args:       []*Type{TString},
-					Returns:    []*Type{},
+					Args:       []*core.Type{core.TString},
+					Returns:    []*core.Type{},
 					BarrierPos: -1,
-					Impl: Go(func(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-						return spanAddEvent(lsr, r, st, args[0], NewMap(NewOrderedMap()))
+					Impl: core.Go(func(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
+						return spanAddEvent(lsr, r, st, args[0], core.NewMap(core.NewOrderedMap()))
 					}),
 				},
 			},
 		},
 		{
 			Name: "span-record-error",
-			Signatures: []Signature{{
-				Args:       []*Type{TAny},
-				Returns:    []*Type{},
+			Signatures: []core.Signature{{
+				Args:       []*core.Type{core.TAny},
+				Returns:    []*core.Type{},
 				BarrierPos: -1,
-				Impl: Go(func(args []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
+				Impl: core.Go(func(args []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
 					lsr.mu.Lock()
 					if !st.ended { // an ended span is frozen
 						st.status = "error"
-						st.statusMsg = FormatForPrint(args[0])
+						st.statusMsg = core.FormatForPrint(args[0])
 					}
 					lsr.mu.Unlock()
 					return nil, nil
@@ -264,11 +263,11 @@ func spanNatives(st *spanState, lsr *LogSinkRegistry) []NativeFunc {
 			// separator token, so a `.end` dot-access would terminate the
 			// statement instead of reading the method.
 			Name: "span-finish",
-			Signatures: []Signature{{
-				Args:       []*Type{},
-				Returns:    []*Type{},
+			Signatures: []core.Signature{{
+				Args:       []*core.Type{},
+				Returns:    []*core.Type{},
 				BarrierPos: -1,
-				Impl: Go(func(_ []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+				Impl: core.Go(func(_ []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 					lsr.endSpan(r, st)
 					return nil, nil
 				}),
@@ -277,14 +276,14 @@ func spanNatives(st *spanState, lsr *LogSinkRegistry) []NativeFunc {
 	}
 }
 
-func spanAddEvent(lsr *LogSinkRegistry, r *Registry, st *spanState, name, attrs Value) ([]Value, error) {
+func spanAddEvent(lsr *state, r *core.Registry, st *spanState, name, attrs core.Value) ([]core.Value, error) {
 	n, err := name.AsConcreteString()
 	if err != nil {
 		return nil, r.BoruError("log_error", "event name must be a string", "Span.add-event")
 	}
 	lsr.mu.Lock()
 	if !st.ended { // an ended span is frozen
-		st.events = append(st.events, spanEvent{Name: n, Timestamp: EffectiveClock(r).Now(), Attributes: attrs})
+		st.events = append(st.events, spanEvent{Name: n, Timestamp: lsr.now(r), Attributes: attrs})
 	}
 	lsr.mu.Unlock()
 	return nil, nil
@@ -292,24 +291,24 @@ func spanAddEvent(lsr *LogSinkRegistry, r *Registry, st *spanState, name, attrs 
 
 // --- top-level span words ---------------------------------------------------
 
-func logSpanNative(lsr *LogSinkRegistry) NativeFunc {
-	start := func(r *Registry, name string, attrs *OrderedMap) ([]Value, error) {
+func logSpanNative(lsr *state) core.NativeFunc {
+	start := func(r *core.Registry, name string, attrs *core.OrderedMap) ([]core.Value, error) {
 		st := lsr.startSpan(r, name, attrs)
 		inst, err := buildSpanInstance(st, lsr)
 		if err != nil {
 			return nil, r.BoruError("log_error", err.Error(), "Log.span")
 		}
-		return []Value{NewMap(inst)}, nil
+		return []core.Value{core.NewMap(inst)}, nil
 	}
-	return NativeFunc{
+	return core.NativeFunc{
 		Name: "log-span",
-		Signatures: []Signature{
+		Signatures: []core.Signature{
 			{
-				Args:       []*Type{TString, TMap},
-				Returns:    []*Type{TMap},
+				Args:       []*core.Type{core.TString, core.TMap},
+				Returns:    []*core.Type{core.TMap},
 				BarrierPos: -1,
 				ReturnsFn:  spanShapeReturns(lsr),
-				Impl: Go(func(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+				Impl: core.Go(func(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 					name, err := args[0].AsConcreteString()
 					if err != nil {
 						return nil, r.BoruError("log_error", "span name must be a string", "Log.span")
@@ -318,11 +317,11 @@ func logSpanNative(lsr *LogSinkRegistry) NativeFunc {
 				}),
 			},
 			{
-				Args:       []*Type{TString},
-				Returns:    []*Type{TMap},
+				Args:       []*core.Type{core.TString},
+				Returns:    []*core.Type{core.TMap},
 				BarrierPos: -1,
 				ReturnsFn:  spanShapeReturns(lsr),
-				Impl: Go(func(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+				Impl: core.Go(func(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 					name, err := args[0].AsConcreteString()
 					if err != nil {
 						return nil, r.BoruError("log_error", "span name must be a string", "Log.span")
@@ -340,14 +339,14 @@ func logSpanNative(lsr *LogSinkRegistry) NativeFunc {
 // instead of only failing at runtime. The result is the body's top
 // residual, matching the runtime (with-span returns the body's last
 // value). args[1] is the body (args[0] is the span name).
-func withSpanReturnsFn(args []Value, r *Registry) []Value {
+func withSpanReturnsFn(args []core.Value, r *core.Registry) []core.Value {
 	body := args[1]
 	// A computed body the checker can't run statically gets a bounded
 	// gradual dynamic(Any), same hatch `do` uses.
-	if !(IsConcrete(&body) && body.Parent().ConformsTo(TList)) {
-		return []Value{NewDynamicCarrier(TAny)}
+	if !(core.IsConcrete(&body) && body.Parent().ConformsTo(core.TList)) {
+		return []core.Value{core.NewDynamicCarrier(core.TAny)}
 	}
-	stk := RunCarrierBody(r, body)
+	stk := core.RunCarrierBody(r, body)
 	if len(stk) == 0 {
 		// NOTHING, matching the handler's `return nil, nil` for an empty
 		// body residual. Claiming one Any here was an ARITY over-claim,
@@ -367,33 +366,33 @@ func withSpanReturnsFn(args []Value, r *Registry) []Value {
 		// this needs revisiting with it.
 		return nil
 	}
-	return []Value{stk[len(stk)-1]}
+	return []core.Value{stk[len(stk)-1]}
 }
 
 // logWithSpanNative is `Log.with-span NAME BODY` — run BODY inside a
 // span, record a raised error, end the span, and re-raise on error.
-func logWithSpanNative(lsr *LogSinkRegistry) NativeFunc {
-	return NativeFunc{
+func logWithSpanNative(lsr *state) core.NativeFunc {
+	return core.NativeFunc{
 		Name: "log-with-span",
-		Signatures: []Signature{{
-			Args:       []*Type{TString, TList},
-			Returns:    []*Type{TAny},
+		Signatures: []core.Signature{{
+			Args:       []*core.Type{core.TString, core.TList},
+			Returns:    []*core.Type{core.TAny},
 			NoEvalArgs: map[int]bool{1: true},
 			BarrierPos: -1,
 			ReturnsFn:  withSpanReturnsFn,
-			Impl: Go(func(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+			Impl: core.Go(func(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 				name, err := args[0].AsConcreteString()
 				if err != nil {
 					return nil, r.BoruError("log_error", "span name must be a string", "Log.with-span")
 				}
 				// Validate BEFORE the span starts, so a malformed body raises
 				// without leaving a span open.
-				body, err := RequireConcreteList(args[1], "Log.with-span body")
+				body, err := core.RequireConcreteList(args[1], "Log.with-span body")
 				if err != nil {
 					return nil, err
 				}
 				st := lsr.startSpan(r, name, nil)
-				out, runErr := New(r).Run(body.Elems())
+				out, runErr := core.New(r).Run(body.Elems())
 				if runErr != nil {
 					lsr.mu.Lock()
 					st.status = "error"
@@ -404,7 +403,7 @@ func logWithSpanNative(lsr *LogSinkRegistry) NativeFunc {
 				}
 				lsr.endSpan(r, st)
 				if len(out) > 0 {
-					return []Value{out[len(out)-1]}, nil
+					return []core.Value{out[len(out)-1]}, nil
 				}
 				return nil, nil
 			}),
@@ -413,15 +412,15 @@ func logWithSpanNative(lsr *LogSinkRegistry) NativeFunc {
 }
 
 // logEndNative is `Log.end SPAN` — end a span given its instance.
-func logEndNative(lsr *LogSinkRegistry) NativeFunc {
-	return NativeFunc{
+func logEndNative(lsr *state) core.NativeFunc {
+	return core.NativeFunc{
 		Name: "log-end",
-		Signatures: []Signature{{
-			Args:       []*Type{TMap},
-			Returns:    []*Type{},
+		Signatures: []core.Signature{{
+			Args:       []*core.Type{core.TMap},
+			Returns:    []*core.Type{},
 			BarrierPos: -1,
-			Impl: Go(func(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-				m, err := RequireConcreteMap(args[0], "Log.end")
+			Impl: core.Go(func(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
+				m, err := core.RequireConcreteMap(args[0], "Log.end")
 				if err != nil {
 					return nil, err
 				}
@@ -448,14 +447,14 @@ func logEndNative(lsr *LogSinkRegistry) NativeFunc {
 
 // logCurrentSpanNative is `Log.current-span` — the active span instance,
 // or None.
-func logCurrentSpanNative(lsr *LogSinkRegistry) NativeFunc {
-	return NativeFunc{
+func logCurrentSpanNative(lsr *state) core.NativeFunc {
+	return core.NativeFunc{
 		Name: "log-current-span",
-		Signatures: []Signature{{
-			Args:       []*Type{},
-			Returns:    []*Type{TAny},
+		Signatures: []core.Signature{{
+			Args:       []*core.Type{},
+			Returns:    []*core.Type{core.TAny},
 			BarrierPos: -1,
-			Impl: Go(func(_ []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+			Impl: core.Go(func(_ []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 				lsr.mu.Lock()
 				var st *spanState
 				if n := len(lsr.spanStack); n > 0 {
@@ -463,13 +462,13 @@ func logCurrentSpanNative(lsr *LogSinkRegistry) NativeFunc {
 				}
 				lsr.mu.Unlock()
 				if st == nil {
-					return []Value{NewTypeLiteral(TNone)}, nil
+					return []core.Value{core.NewTypeLiteral(core.TNone)}, nil
 				}
 				inst, err := buildSpanInstance(st, lsr)
 				if err != nil {
 					return nil, r.BoruError("log_error", err.Error(), "Log.current-span")
 				}
-				return []Value{NewMap(inst)}, nil
+				return []core.Value{core.NewMap(inst)}, nil
 			}),
 		}},
 	}
@@ -477,20 +476,20 @@ func logCurrentSpanNative(lsr *LogSinkRegistry) NativeFunc {
 
 // logTracesNative is `Log.traces` — the ended spans captured by the
 // memory sink.
-func logTracesNative(lsr *LogSinkRegistry) NativeFunc {
-	return NativeFunc{
+func logTracesNative(lsr *state) core.NativeFunc {
+	return core.NativeFunc{
 		Name: "log-traces",
-		Signatures: []Signature{{
-			Args:       []*Type{},
-			Returns:    []*Type{TList},
+		Signatures: []core.Signature{{
+			Args:       []*core.Type{},
+			Returns:    []*core.Type{core.TList},
 			BarrierPos: -1,
-			Impl: Go(func(_ []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
+			Impl: core.Go(func(_ []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
 				spans := lsr.Traces()
-				out := make([]Value, len(spans))
+				out := make([]core.Value, len(spans))
 				for i, st := range spans {
 					out[i] = spanToMap(st)
 				}
-				return []Value{NewList(out)}, nil
+				return []core.Value{core.NewList(out)}, nil
 			}),
 		}},
 	}
@@ -499,13 +498,13 @@ func logTracesNative(lsr *LogSinkRegistry) NativeFunc {
 // spanShapeReturns is the check-mode shape for Log.span: a concrete Span
 // instance Map (shape-only) so a downstream `s.set-attr` / `s.end`
 // resolves the method wrapper statically. Mirrors loggerShapeReturns.
-func spanShapeReturns(lsr *LogSinkRegistry) func([]Value, *Registry) []Value {
-	return func(_ []Value, _ *Registry) []Value {
-		inst, err := buildSpanInstance(&spanState{attrs: NewOrderedMap()}, lsr)
+func spanShapeReturns(lsr *state) func([]core.Value, *core.Registry) []core.Value {
+	return func(_ []core.Value, _ *core.Registry) []core.Value {
+		inst, err := buildSpanInstance(&spanState{attrs: core.NewOrderedMap()}, lsr)
 		if err != nil {
-			return []Value{NewCarrier(TMap)}
+			return []core.Value{core.NewCarrier(core.TMap)}
 		}
-		MarkShapeModel(inst) // a model span, never the run's
-		return []Value{NewMap(inst)}
+		core.MarkShapeModel(inst) // a model span, never the run's
+		return []core.Value{core.NewMap(inst)}
 	}
 }

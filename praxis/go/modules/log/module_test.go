@@ -1,51 +1,15 @@
-package modules
+package log
 
 import (
 	"bytes"
 	"strings"
 	"testing"
-	"time"
 
 	core "github.com/boru-lang/boru/core/go"
-	"github.com/boru-lang/boru/lang/go/native"
 	parser "github.com/boru-lang/boru/parser/go"
-	"github.com/boru-lang/boru/praxis/go/capabilities"
+	"github.com/boru-lang/boru/praxis/go/output"
 	"github.com/boru-lang/boru/praxis/go/policy"
 )
-
-// fixedLogClock freezes time so emitted record timestamps are
-// deterministic.
-var fixedLogClock = capabilities.FixedClock{T: time.Date(2021, 1, 1, 0, 0, 0, 0, time.UTC)}
-
-// newLogReg builds a production registry with the module resolver and a
-// frozen clock, and returns it plus the buffer wired to ErrOutput (where
-// the console sink writes).
-func newLogReg(t *testing.T) (*native.Registry, *bytes.Buffer) {
-	t.Helper()
-	reg, err := native.DefaultRegistry()
-	if err != nil {
-		t.Fatalf("DefaultRegistry: %v", err)
-	}
-	reg.SetParseFunc(parser.Parse)
-	InstallResolver(reg)
-	native.SetHostClock(reg, fixedLogClock)
-	var buf bytes.Buffer
-	reg.ErrOutput = &buf
-	return reg, &buf
-}
-
-func runLog(t *testing.T, reg *native.Registry, src string) []core.Value {
-	t.Helper()
-	vals, err := parser.Parse(src)
-	if err != nil {
-		t.Fatalf("parse %q: %v", src, err)
-	}
-	out, err := native.NewTop(reg).Run(vals)
-	if err != nil {
-		t.Fatalf("run %q: %v", src, err)
-	}
-	return out
-}
 
 // TestLogConsoleDefault verifies the zero-config path: importing the
 // module attaches a console sink that writes one line per record to
@@ -93,7 +57,7 @@ func TestLogJSONFormat(t *testing.T) {
 }
 
 // TestLogMemoryRecordFields inspects a captured record's fields through
-// Log.dump — proving the neutral LogRecord shape (timestamp, severity
+// Log.dump — proving the neutral Record shape (timestamp, severity
 // number + text, body, attributes).
 func TestLogMemoryRecordFields(t *testing.T) {
 	reg, _ := newLogReg(t)
@@ -101,11 +65,11 @@ func TestLogMemoryRecordFields(t *testing.T) {
 	if len(out) != 1 {
 		t.Fatalf("want one result (the dump list), got %d", len(out))
 	}
-	list, err := native.RequireConcreteList(out[0], "dump")
+	list, err := core.RequireConcreteList(out[0], "dump")
 	if err != nil || list.Len() != 1 {
 		t.Fatalf("want a one-element list, got %v (err %v)", out[0], err)
 	}
-	rec, err := native.RequireConcreteMap(list.Get(0), "record")
+	rec, err := core.RequireConcreteMap(list.Get(0), "record")
 	if err != nil {
 		t.Fatalf("record not a map: %v", err)
 	}
@@ -115,7 +79,7 @@ func TestLogMemoryRecordFields(t *testing.T) {
 			t.Errorf("record missing %q", key)
 			return
 		}
-		if got := native.FormatForPrint(v); got != want {
+		if got := core.FormatForPrint(v); got != want {
 			t.Errorf("record[%q] = %q, want %q", key, got, want)
 		}
 	}
@@ -127,11 +91,11 @@ func TestLogMemoryRecordFields(t *testing.T) {
 	if !ok {
 		t.Fatal("record missing attributes")
 	}
-	am, err := native.RequireConcreteMap(attrs, "attrs")
+	am, err := core.RequireConcreteMap(attrs, "attrs")
 	if err != nil {
 		t.Fatalf("attributes not a map: %v", err)
 	}
-	if v, ok := am.Get("code"); !ok || native.FormatForPrint(v) != "42" {
+	if v, ok := am.Get("code"); !ok || core.FormatForPrint(v) != "42" {
 		t.Errorf("attributes.code = %v (ok=%v), want 42", v, ok)
 	}
 }
@@ -144,7 +108,7 @@ func TestLogFanOut(t *testing.T) {
 	if !strings.Contains(buf.String(), "twice") {
 		t.Errorf("console sink did not receive the record: %q", buf.String())
 	}
-	if len(out) != 1 || native.FormatForPrint(out[0]) != "1" {
+	if len(out) != 1 || core.FormatForPrint(out[0]) != "1" {
 		t.Errorf("memory sink should hold one record, got %v", out)
 	}
 }
@@ -158,17 +122,17 @@ func TestLogPolicyBlocksSinkInstall(t *testing.T) {
 	if err != nil {
 		t.Fatalf("policy: %v", err)
 	}
-	native.SetHostPolicy(reg, pol)
+	setPolicy(reg, pol)
 
 	// add-sink is denied as an error.
 	vals, _ := parser.Parse(`import "boru:log" ; Log.add-sink memory/q`)
-	if _, err := native.NewTop(reg).Run(vals); err == nil {
+	if _, err := core.NewTop(reg).Run(vals); err == nil {
 		t.Error("add-sink under log.install=false should error")
 	}
 
 	// emit is dropped silently (no error, nothing written).
 	vals2, _ := parser.Parse(`import "boru:log" ; Log.info "silent"`)
-	if _, err := native.NewTop(reg).Run(vals2); err != nil {
+	if _, err := core.NewTop(reg).Run(vals2); err != nil {
 		t.Errorf("emit under a restrictive policy must not error, got %v", err)
 	}
 	if buf.Len() != 0 {
@@ -184,23 +148,23 @@ func TestLogPolicyAllowsByDefault(t *testing.T) {
 	if err != nil {
 		t.Fatalf("policy: %v", err)
 	}
-	native.SetHostPolicy(reg, pol)
+	setPolicy(reg, pol)
 	runLog(t, reg, `import "boru:log" ; Log.info "ok"`)
 	if !strings.Contains(buf.String(), "ok") {
 		t.Errorf("permissive policy should allow emission, got %q", buf.String())
 	}
 }
 
-// TestLogHostPreattachedSink verifies the host seam: a LogSinkRegistry
+// TestLogHostPreattachedSink verifies the host seam: a SinkRegistry
 // installed before import (e.g. carrying a host OTel sink) is the one
 // the module uses, rather than a fresh default.
 func TestLogHostPreattachedSink(t *testing.T) {
 	reg, _ := newLogReg(t)
-	lsr := native.NewLogSinkRegistry()
-	lsr.SetLevel(native.LevelError) // host-chosen threshold
-	native.SetHostLogSinks(reg, lsr)
+	lsr := NewSinkRegistry()
+	lsr.SetLevel(LevelError) // host-chosen threshold
+	SetHostSinks(reg, lsr)
 	out := runLog(t, reg, `import "boru:log" ; Log.get-level`)
-	if len(out) != 1 || native.FormatForPrint(out[0]) != "error" {
+	if len(out) != 1 || core.FormatForPrint(out[0]) != "error" {
 		t.Errorf("module should use the host-installed registry (level error), got %v", out)
 	}
 }
@@ -230,7 +194,7 @@ func TestLogNoPanicTypeLiterals(t *testing.T) {
 			if err != nil {
 				return // a parse rejection is fine; we only guard against panics
 			}
-			_, _ = native.NewTop(reg).Run(vals) // error is acceptable; panic is not
+			_, _ = core.NewTop(reg).Run(vals) // error is acceptable; panic is not
 		}()
 	}
 }
@@ -253,24 +217,24 @@ func TestLogContextualLogger(t *testing.T) {
 func TestLogChildLoggerIndependent(t *testing.T) {
 	reg, _ := newLogReg(t)
 	out := runLog(t, reg, `import "boru:log" ; Log.add-sink memory/q ; Log.remove-sink console/q ; def p (Log.with "a" {region:"eu"}) ; def c (p.child {req:"1"}) ; c.info "child" ; p.info "parent" ; Log.dump`)
-	list, err := native.RequireConcreteList(out[0], "dump")
+	list, err := core.RequireConcreteList(out[0], "dump")
 	if err != nil || list.Len() != 2 {
 		t.Fatalf("want two records, got %v", out)
 	}
 	childAttrs := mustField(t, list.Get(0), "attributes")
-	if !strings.Contains(native.FormatForPrint(childAttrs), "req") || !strings.Contains(native.FormatForPrint(childAttrs), "region") {
-		t.Errorf("child should carry region+req, got %s", native.FormatForPrint(childAttrs))
+	if !strings.Contains(core.FormatForPrint(childAttrs), "req") || !strings.Contains(core.FormatForPrint(childAttrs), "region") {
+		t.Errorf("child should carry region+req, got %s", core.FormatForPrint(childAttrs))
 	}
 	parentAttrs := mustField(t, list.Get(1), "attributes")
-	if strings.Contains(native.FormatForPrint(parentAttrs), "req") {
-		t.Errorf("parent must not see the child's req field, got %s", native.FormatForPrint(parentAttrs))
+	if strings.Contains(core.FormatForPrint(parentAttrs), "req") {
+		t.Errorf("parent must not see the child's req field, got %s", core.FormatForPrint(parentAttrs))
 	}
 }
 
 // mustField returns record[key], failing the test if absent.
-func mustField(t *testing.T, rec native.Value, key string) native.Value {
+func mustField(t *testing.T, rec core.Value, key string) core.Value {
 	t.Helper()
-	m, err := native.RequireConcreteMap(rec, "record")
+	m, err := core.RequireConcreteMap(rec, "record")
 	if err != nil {
 		t.Fatalf("record not a map: %v", err)
 	}
@@ -287,6 +251,9 @@ func mustField(t *testing.T, rec native.Value, key string) native.Value {
 // the registry Output, which the test observes.
 func TestLogBoruFnSink(t *testing.T) {
 	reg, _ := newLogReg(t)
+	if err := output.InstallPrint(reg); err != nil {
+		t.Fatal(err)
+	}
 	var out bytes.Buffer
 	reg.Output = &out
 	runLog(t, reg, `import "boru:log" ; Log.remove-sink console/q ; Log.register (fn [[rec:Any] [] [rec "body" get print]]) tap/q warn/q ; Log.info "lo" ; Log.warn "hi"`)
@@ -300,45 +267,45 @@ func TestLogBoruFnSink(t *testing.T) {
 }
 
 // TestLogHostSink verifies the provider-hook seam: a host sink
-// installed via RegisterHostLogSink before import receives every
+// installed via RegisterHostSink before import receives every
 // admitted record — the path a real OTel/Datadog bridge takes, proved
 // here with a fake in-memory sink (no OTel dependency).
 func TestLogHostSink(t *testing.T) {
 	reg, _ := newLogReg(t)
-	var got []native.LogRecord
-	if err := native.RegisterHostLogSink(reg, native.LogSinkSpec{
+	var got []Record
+	if err := RegisterHostSink(reg, SinkSpec{
 		Name:     "capture",
-		MinLevel: native.LevelTrace,
-		OnRecord: func(rec native.LogRecord) error { got = append(got, rec); return nil },
+		MinLevel: LevelTrace,
+		OnRecord: func(rec Record) error { got = append(got, rec); return nil },
 	}); err != nil {
-		t.Fatalf("RegisterHostLogSink: %v", err)
+		t.Fatalf("RegisterHostSink: %v", err)
 	}
 	runLog(t, reg, `import "boru:log" ; Log.info "hello" {k:1}`)
 	if len(got) != 1 {
 		t.Fatalf("host sink received %d records, want 1", len(got))
 	}
-	if got[0].Severity != native.LevelInfo {
-		t.Errorf("severity = %d, want %d", got[0].Severity, native.LevelInfo)
+	if got[0].Severity != LevelInfo {
+		t.Errorf("severity = %d, want %d", got[0].Severity, LevelInfo)
 	}
-	if native.FormatForPrint(got[0].Body) != "hello" {
-		t.Errorf("body = %q, want hello", native.FormatForPrint(got[0].Body))
+	if core.FormatForPrint(got[0].Body) != "hello" {
+		t.Errorf("body = %q, want hello", core.FormatForPrint(got[0].Body))
 	}
 }
 
 // TestLogHostSinkValidation pins the registration guards.
 func TestLogHostSinkValidation(t *testing.T) {
 	reg, _ := newLogReg(t)
-	if err := native.RegisterHostLogSink(reg, native.LogSinkSpec{Name: "x"}); err == nil {
+	if err := RegisterHostSink(reg, SinkSpec{Name: "x"}); err == nil {
 		t.Error("a nil OnRecord must be rejected")
 	}
-	if err := native.RegisterHostLogSink(reg, native.LogSinkSpec{Name: "UPPER", OnRecord: func(native.LogRecord) error { return nil }}); err == nil {
+	if err := RegisterHostSink(reg, SinkSpec{Name: "UPPER", OnRecord: func(Record) error { return nil }}); err == nil {
 		t.Error("a non-lowercase sink name must be rejected")
 	}
-	ok := native.LogSinkSpec{Name: "good", OnRecord: func(native.LogRecord) error { return nil }}
-	if err := native.RegisterHostLogSink(reg, ok); err != nil {
+	ok := SinkSpec{Name: "good", OnRecord: func(Record) error { return nil }}
+	if err := RegisterHostSink(reg, ok); err != nil {
 		t.Fatalf("valid spec rejected: %v", err)
 	}
-	if err := native.RegisterHostLogSink(reg, ok); err == nil {
+	if err := RegisterHostSink(reg, ok); err == nil {
 		t.Error("a duplicate sink name must be rejected")
 	}
 }
@@ -348,12 +315,12 @@ func TestLogHostSinkValidation(t *testing.T) {
 func TestLogSpanPropagation(t *testing.T) {
 	reg, _ := newLogReg(t)
 	out := runLog(t, reg, `import "boru:log" ; Log.add-sink memory/q ; Log.remove-sink console/q ; Log.with-span "op" [Log.info "inside"] ; Log.dump`)
-	list, err := native.RequireConcreteList(out[0], "dump")
+	list, err := core.RequireConcreteList(out[0], "dump")
 	if err != nil || list.Len() != 1 {
 		t.Fatalf("want one record, got %v", out)
 	}
-	tid := native.FormatForPrint(mustField(t, list.Get(0), "trace-id"))
-	sid := native.FormatForPrint(mustField(t, list.Get(0), "span-id"))
+	tid := core.FormatForPrint(mustField(t, list.Get(0), "trace-id"))
+	sid := core.FormatForPrint(mustField(t, list.Get(0), "span-id"))
 	if tid == "" || sid == "" {
 		t.Errorf("record inside a span should carry trace/span ids, got trace=%q span=%q", tid, sid)
 	}
@@ -363,15 +330,15 @@ func TestLogSpanPropagation(t *testing.T) {
 // the path an OTel traces bridge takes.
 func TestLogHostSpanSink(t *testing.T) {
 	reg, _ := newLogReg(t)
-	var started, ended []native.Span
-	if err := native.RegisterHostLogSink(reg, native.LogSinkSpec{
+	var started, ended []Span
+	if err := RegisterHostSink(reg, SinkSpec{
 		Name:        "tracer",
-		MinLevel:    native.LevelTrace,
-		OnRecord:    func(native.LogRecord) error { return nil },
-		OnSpanStart: func(s native.Span) native.SpanContext { started = append(started, s); return native.SpanContext{} },
-		OnSpanEnd:   func(s native.Span) { ended = append(ended, s) },
+		MinLevel:    LevelTrace,
+		OnRecord:    func(Record) error { return nil },
+		OnSpanStart: func(s Span) SpanContext { started = append(started, s); return SpanContext{} },
+		OnSpanEnd:   func(s Span) { ended = append(ended, s) },
 	}); err != nil {
-		t.Fatalf("RegisterHostLogSink: %v", err)
+		t.Fatalf("RegisterHostSink: %v", err)
 	}
 	runLog(t, reg, `import "boru:log" ; Log.with-span "checkout" [Log.info "x"]`)
 	if len(started) != 1 || len(ended) != 1 {
@@ -389,17 +356,17 @@ func TestLogHostSpanSink(t *testing.T) {
 // the span status and still re-raises.
 func TestLogSpanErrorStatus(t *testing.T) {
 	reg, _ := newLogReg(t)
-	var ended []native.Span
-	if err := native.RegisterHostLogSink(reg, native.LogSinkSpec{
+	var ended []Span
+	if err := RegisterHostSink(reg, SinkSpec{
 		Name:      "tracer",
-		MinLevel:  native.LevelTrace,
-		OnRecord:  func(native.LogRecord) error { return nil },
-		OnSpanEnd: func(s native.Span) { ended = append(ended, s) },
+		MinLevel:  LevelTrace,
+		OnRecord:  func(Record) error { return nil },
+		OnSpanEnd: func(s Span) { ended = append(ended, s) },
 	}); err != nil {
-		t.Fatalf("RegisterHostLogSink: %v", err)
+		t.Fatalf("RegisterHostSink: %v", err)
 	}
 	vals, _ := parser.Parse(`import "boru:log" ; Log.with-span "op" [raise "boom"]`)
-	if _, err := native.NewTop(reg).Run(vals); err == nil {
+	if _, err := core.NewTop(reg).Run(vals); err == nil {
 		t.Error("with-span must re-raise the body error")
 	}
 	if len(ended) != 1 || ended[0].Status != "error" {
@@ -412,14 +379,14 @@ func TestLogSpanErrorStatus(t *testing.T) {
 // metrics-bridge analog) and a console METRIC line.
 func TestLogMetrics(t *testing.T) {
 	reg, buf := newLogReg(t)
-	var got []native.Measurement
-	if err := native.RegisterHostLogSink(reg, native.LogSinkSpec{
+	var got []Measurement
+	if err := RegisterHostSink(reg, SinkSpec{
 		Name:      "meter",
-		MinLevel:  native.LevelTrace,
-		OnRecord:  func(native.LogRecord) error { return nil },
-		OnMeasure: func(m native.Measurement) { got = append(got, m) },
+		MinLevel:  LevelTrace,
+		OnRecord:  func(Record) error { return nil },
+		OnMeasure: func(m Measurement) { got = append(got, m) },
 	}); err != nil {
-		t.Fatalf("RegisterHostLogSink: %v", err)
+		t.Fatalf("RegisterHostSink: %v", err)
 	}
 	runLog(t, reg, `import "boru:log" ; def c (Log.counter "requests") ; c.add 4 {region:"eu"}`)
 	if len(got) != 1 {
@@ -428,8 +395,8 @@ func TestLogMetrics(t *testing.T) {
 	if got[0].Instrument != "requests" || got[0].Kind != "counter" {
 		t.Errorf("measurement = %+v, want requests/counter", got[0])
 	}
-	if native.FormatForPrint(got[0].Value) != "4" {
-		t.Errorf("value = %q, want 4", native.FormatForPrint(got[0].Value))
+	if core.FormatForPrint(got[0].Value) != "4" {
+		t.Errorf("value = %q, want 4", core.FormatForPrint(got[0].Value))
 	}
 	if !strings.Contains(buf.String(), "METRIC counter requests=4") {
 		t.Errorf("console metric line missing, got %q", buf.String())
@@ -441,22 +408,22 @@ func TestLogMetrics(t *testing.T) {
 // records emitted inside it with those ids.
 func TestLogHostOwnsTraceIds(t *testing.T) {
 	reg, _ := newLogReg(t)
-	if err := native.RegisterHostLogSink(reg, native.LogSinkSpec{
+	if err := RegisterHostSink(reg, SinkSpec{
 		Name:     "otel",
-		MinLevel: native.LevelTrace,
-		OnRecord: func(native.LogRecord) error { return nil },
-		OnSpanStart: func(native.Span) native.SpanContext {
-			return native.SpanContext{TraceID: "HOSTTRACE", SpanID: "HOSTSPAN"}
+		MinLevel: LevelTrace,
+		OnRecord: func(Record) error { return nil },
+		OnSpanStart: func(Span) SpanContext {
+			return SpanContext{TraceID: "HOSTTRACE", SpanID: "HOSTSPAN"}
 		},
 	}); err != nil {
-		t.Fatalf("RegisterHostLogSink: %v", err)
+		t.Fatalf("RegisterHostSink: %v", err)
 	}
 	out := runLog(t, reg, `import "boru:log" ; Log.add-sink memory/q ; Log.with-span "op" [Log.info "x"] ; Log.dump`)
-	list, _ := native.RequireConcreteList(out[0], "dump")
+	list, _ := core.RequireConcreteList(out[0], "dump")
 	if list.Len() != 1 {
 		t.Fatalf("want one record, got %v", out)
 	}
-	if got := native.FormatForPrint(mustField(t, list.Get(0), "trace-id")); got != "HOSTTRACE" {
+	if got := core.FormatForPrint(mustField(t, list.Get(0), "trace-id")); got != "HOSTTRACE" {
 		t.Errorf("record trace-id = %q, want the host-owned HOSTTRACE", got)
 	}
 }
@@ -466,7 +433,7 @@ func TestLogHostOwnsTraceIds(t *testing.T) {
 func TestLogEndedSpanFrozen(t *testing.T) {
 	reg, _ := newLogReg(t)
 	out := runLog(t, reg, `import "boru:log" ; Log.add-sink memory/q ; Log.remove-sink console/q ; def s (Log.span "m") ; s.finish ; s.set-attr leaked/q "yes" ; Log.traces 0 get "attributes" get`)
-	if got := native.FormatForPrint(out[0]); got != "{}" {
+	if got := core.FormatForPrint(out[0]); got != "{}" {
 		t.Errorf("ended-span attributes = %q, want {} (post-finish mutation must be rejected)", got)
 	}
 }
@@ -476,7 +443,7 @@ func TestLogEndedSpanFrozen(t *testing.T) {
 func TestLogClearAllBuffers(t *testing.T) {
 	reg, _ := newLogReg(t)
 	out := runLog(t, reg, `import "boru:log" ; Log.add-sink memory/q ; Log.remove-sink console/q ; Log.info "r" ; Log.with-span "s" [Log.info "x"] ; def c (Log.counter "n") ; c.add 1 ; Log.clear ; [(Log.dump size) (Log.traces size) (Log.measurements size)]`)
-	if got := native.FormatForPrint(out[0]); got != "[0, 0, 0]" {
+	if got := core.FormatForPrint(out[0]); got != "[0, 0, 0]" {
 		t.Errorf("after clear, [records spans measurements] sizes = %q, want [0, 0, 0]", got)
 	}
 }
@@ -487,13 +454,13 @@ func TestLogEnabledReflectsGates(t *testing.T) {
 	reg, _ := newLogReg(t)
 	// At/above threshold with a sink attached → enabled.
 	out := runLog(t, reg, `import "boru:log" ; Log.enabled info/q`)
-	if native.FormatForPrint(out[0]) != "true" {
-		t.Errorf("info should be enabled by default, got %v", native.FormatForPrint(out[0]))
+	if core.FormatForPrint(out[0]) != "true" {
+		t.Errorf("info should be enabled by default, got %v", core.FormatForPrint(out[0]))
 	}
 	// All sinks detached → not enabled even at/above threshold.
 	out2 := runLog(t, reg, `import "boru:log" ; Log.remove-sink console/q ; Log.enabled info/q`)
-	if native.FormatForPrint(out2[0]) != "false" {
-		t.Errorf("with no attached sink, enabled should be false, got %v", native.FormatForPrint(out2[0]))
+	if core.FormatForPrint(out2[0]) != "false" {
+		t.Errorf("with no attached sink, enabled should be false, got %v", core.FormatForPrint(out2[0]))
 	}
 }
 
@@ -507,49 +474,5 @@ func TestLogConsoleCorrelation(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("json console line %q missing %q", got, want)
 		}
-	}
-}
-
-// TestLogCheckModeWalksSpanBody verifies boru check analyses a with-span
-// body — an undefined word inside it is flagged statically, not only at
-// runtime.
-func TestLogCheckModeWalksSpanBody(t *testing.T) {
-	reg, err := native.DefaultRegistry()
-	if err != nil {
-		t.Fatalf("DefaultRegistry: %v", err)
-	}
-	reg.SetParseFunc(parser.Parse)
-	InstallResolver(reg)
-	vals, err := parser.Parse(`import "boru:log" ; Log.with-span "op" [definitely-not-a-word]`)
-	if err != nil {
-		t.Fatalf("parse: %v", err)
-	}
-	done := reg.Check.Begin()
-	_, _ = native.NewTop(reg).Run(vals)
-	diags := reg.Check.Diagnostics
-	done()
-	found := false
-	for _, d := range diags {
-		if strings.Contains(d.Detail, "definitely-not-a-word") || d.Code == "undefined_word" || d.Word == "definitely-not-a-word" {
-			found = true
-		}
-	}
-	if !found {
-		t.Errorf("check mode should flag the undefined word inside the with-span body; diags=%v", diags)
-	}
-}
-
-// TestLogInstallExports checks the test-setup convenience helper binds
-// the Log namespace as a def.
-func TestLogInstallExports(t *testing.T) {
-	reg, err := native.DefaultRegistry()
-	if err != nil {
-		t.Fatalf("DefaultRegistry: %v", err)
-	}
-	if err := InstallLogExports(reg); err != nil {
-		t.Fatalf("InstallLogExports: %v", err)
-	}
-	if _, ok := reg.Defs.Top("Log"); !ok {
-		t.Error("InstallLogExports did not bind the Log namespace")
 	}
 }

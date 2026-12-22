@@ -132,7 +132,9 @@ Language-agnostic content stays at the top of each component:
     (`renderSpec`) under its historical spelling). boru:time-util, with
     the calendar arithmetic it exports, is praxis's
     (`praxis/go/modules/timeutil`); `modules/time_host.go` offers it with
-    the run's clock.
+    the run's clock. So is boru:log, with its sinks and the slot that
+    holds them (`praxis/go/modules/log`); `modules/log_host.go` offers it
+    with the run's clock.
   - `natives.go` and the per-feature files (`fetch.go`, …) —
     data-manipulation words historically owned
     by the `native` sub-package and merged into this consolidated
@@ -160,8 +162,8 @@ Language-agnostic content stays at the top of each component:
   `SetHostFileOps`, `EffectiveFileOps`, `SetHostPolicy`, `EffectiveClock`,
   `HostEnvOps`, …). `native/` names those in `praxis_shim.go` and keeps
   the slots of the families still here (`native/capabilities.go`: the
-  formats, SQLite, the log sinks, the TLS identities and transports, the
-  buffered standard input); lang re-exports the types a host names in its
+  formats, SQLite, the TLS identities and transports, the buffered
+  standard input); lang re-exports the types a host names in its
   root package. So are the terminal
   toolkit's core that `boru:tui` draws with (`praxis/go/tuikit`), the
   strict stack form and the shrinker that `boru:test` reduces a failing

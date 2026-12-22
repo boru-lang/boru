@@ -1509,6 +1509,93 @@ package's own coverage is 100% (767 statements; 2 allowlisted). The
 citations of the moved code in five design notes, NUR545, `lang`'s guide
 and five comments name the new package.
 
+Done for `praxis`, slice 7. `boru:log` moved to the leaf package
+`modules/log`, with the code it holds: the levels, records, emission
+and the words that set them (`words.go`); named loggers (`logger.go`);
+spans (`span.go`); the counter, gauge and histogram instruments
+(`metrics.go`); the sinks and the host's seam (`sinks.go`); the builder
+(`log.go`); and the describe text (`docs.go`). It is built on pure's
+kit, as `boru:rand` and `boru:time-util` are, and imports the kernel,
+praxis's policy package, basic's content types (a record's timestamp is
+a DateTime) and pure, and nothing of praxis's root. Its clock is the
+host's, as time-util's is:
+- `Module` reads the wall clock.
+- `ModuleWith` takes a function of the registry a word runs on. `lang`
+  passes the run's clock, which is the clock main's words read, so the
+  spec runner's fixed clock still stamps every record, span and
+  measurement.
+
+The slot that holds the sinks is the package's: `CapSinks`, under the
+same key (`engine.logsinks`), with `HostSinks`, `SetHostSinks` and
+`RegisterHostSink`. The Go names lost their `Log` prefix with the move
+(`SinkRegistry`, `SinkSpec`, `Record`, `Level`). `lang/go/native`'s
+names for them are gone, as slice 6's aliases went. Nothing outside
+`lang`'s `native` and `modules` packages used them, and `lang`'s root
+package never offered them. The module's gates read the kernel's policy
+slot (`core.CapPolicy`) themselves. What `log:emit` denies — a record,
+a span's start or end, a measurement — is dropped. A sink that
+`log:install` denies is refused with `log_error`. `SetHostSinks`
+empties the slot under a policy that does not install the `log` scope.
+All three are main's behaviour.
+
+The module's home is a natives-only registry (`pure.ModuleHome`), and so
+is each logger's, span's and instrument's. On main every one of them was
+a whole language registry. Medians of 25 runs on the CLI, main against
+the branch, in two rounds:
+- an empty program: 16.8 and 16.1 ms against 14.5 and 15.4;
+- a bare `import "boru:log"`: 19.0 and 21.1 ms against 15.8 and 17.4;
+- 100 loggers, each logging once: 140.6 and 149.9 ms against 27.5 and
+  31.2, so a logger cost about 1.2 ms on main;
+- 100 `Log.with-span` bodies: 25.7 and 28.9 ms against 22.3 and 23.6.
+
+The module is not for the static tiers yet, for time-util's reason: a
+record's timestamp is one of basic's content types, and that package
+links `net`. So `withpraxis` does not offer it. The tier gate's leaf
+check holds `modules/log` with the other four leaves. With the root
+imported into `modules/log`, it fails on all four platforms and names
+both chains, to the root package and to `capabilities`. Every tier
+program is main's byte for byte (`tier0` to `tier3`, `withpraxis`,
+`withcontent`). The CLI grows by 6,597 bytes, 12,288 stripped.
+
+In `lang`, log leaves the table of `lang`'s own modules for
+`layerModules`: `modules/log_host.go` offers `ModuleWith` with the run's
+clock. `InstallLogExports` goes through the shim pure's modules use. The
+codes the module raises are still registered by `lang`. No word changed:
+the signature comparison is main's (709 lines).
+
+Six of the module's describe examples were wrong. `Log.with` and
+`Log.span` were shown with a body, which neither runs; `Log.with-span`
+with a placeholder; and the three instruments with a value, which none
+records. `Log.with` answers a logger, `Log.span` a span that `finish` or
+`Log.end-span` ends, and each instrument a value whose `add` or `record`
+takes the measurement; the examples now show that. A new test runs every
+example of the module and fails if any is refused.
+`checkLogInstall`'s last statement carried a `//covergate:allow` that
+called it unreachable. A policy that allows the install reaches it, and
+a test now does.
+
+The 61 tests moved. 47 went into the package under their own names,
+and two stayed in `lang`, since they need its check pass and its
+install shim.
+The twelve seam tests became eight: the seven that made a home's
+registry fail are three, one per kind of home, and the install-policy
+test checks a denying policy as well as an allowing one. The test of
+the slot's nil registry moved with the slot. New tests cover:
+- every row of `module-log.tsv` (50), on a registry of the kernel,
+  `basic` and `pure` that offers the module, under the spec clock;
+- the wall clock under `Module` and a host's clock under `ModuleWith`;
+- the module's home refused;
+- the docs-and-examples ratchet, which `lang`'s no longer covers for
+  this module, and the examples run;
+- an example.
+
+`lang` keeps a test that the module it offers reads the run's clock. The
+package's own coverage is 100% (697 statements; 1 allowlisted). The
+citations of the moved code in the module's design note,
+`MODULE-SECURITY.0.md`, `STDLIB-ALLOCATION.0.md`, `module-log.tsv`,
+`lang`'s and praxis's guides, `AGENTS.md` and the READMEs name the new
+package.
+
 Three things stand in the way, all inside `lang/go/native`:
 
 - **It is one package** — 115 of its 125 files depend on its alias
@@ -2146,7 +2233,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | `pure-format`, `pure-query` | The two effect-free families as modules (done: the formats, `boru:emitlang`, the normaliser, `boru:parselang` and `boru:parse`, whose ABNF reader only a host that offers it links; `boru:minilang`); `aontu`'s include refused unless the run's file access is unrestricted (ruling 17; done, with what remains in NUR560), its kind the language's until aontu takes an include's resolver from its caller | each passes the gate; `lang.New()` unchanged |
 | `struct-removal` | `boru:struct-util` removed from boru (ruling 16; done) | no word, error code or test of the module is left; the graph's ids are unchanged |
 | `flat-install` | A module's words installed only through `import` (ruling 18; done: the flat install was never built, and the plan no longer describes it) | no host can install a module's table flat into the registry |
-| `praxis` | `praxis/go`, cut by slices; the capability implementations and `policy` move with it. In slices: the module, with `policy` and the capability implementations moved whole (done); the machinery of the terminal, the shrinker and the debug server — `tuikit`, `stackform`, `modules/test/shrink` and `debugserve` — moved whole (done); a jsonic include read through the reading run's own file access, a fix the third slice's inventory found (NUR561, done); a rule over paths matched against the clean path, and a file module named by its clean ref (NUR562, done); the capability slots and their accessors, the file system's policy wrapper and not-installed stub, and the refusal adapter, in the root package `praxis` (done); `print` and the source-location words, each a set in a leaf package that imports only the kernel — `output` and `fileinfo` — held static by the tier gate's `withpraxis` program (done); `boru:rand`, the first native module, in the leaf package `modules/rand` on pure's kit, its seed the host's, held static by the same program (done); `boru:time-util` and the elapsed fix, in the leaf package `modules/timeutil`, its clock the host's, held from the root by the tier gate's leaf check — static once its temporal types leave `basic/go/content`, which links `net` (done) | `lang.New()` unchanged by the signature comparison and the corpus |
+| `praxis` | `praxis/go`, cut by slices; the capability implementations and `policy` move with it. In slices: the module, with `policy` and the capability implementations moved whole (done); the machinery of the terminal, the shrinker and the debug server — `tuikit`, `stackform`, `modules/test/shrink` and `debugserve` — moved whole (done); a jsonic include read through the reading run's own file access, a fix the third slice's inventory found (NUR561, done); a rule over paths matched against the clean path, and a file module named by its clean ref (NUR562, done); the capability slots and their accessors, the file system's policy wrapper and not-installed stub, and the refusal adapter, in the root package `praxis` (done); `print` and the source-location words, each a set in a leaf package that imports only the kernel — `output` and `fileinfo` — held static by the tier gate's `withpraxis` program (done); `boru:rand`, the first native module, in the leaf package `modules/rand` on pure's kit, its seed the host's, held static by the same program (done); `boru:time-util` and the elapsed fix, in the leaf package `modules/timeutil`, its clock the host's, held from the root by the tier gate's leaf check — static once its temporal types leave `basic/go/content`, which links `net` (done); `boru:log`, in the leaf package `modules/log`, its clock and its sinks the host's, its homes natives-only, held from the root by the same check (done) | `lang.New()` unchanged by the signature comparison and the corpus |
 | `praxis-sqlite`, `praxis-sdk` | The two heavy families as modules; the SQLite store opened on first use | a host without them links neither; `lang.New()` unchanged |
 | `umbrella` | `lang` as the umbrella over the sets; the module resolver from a list | `lang/go/native` holds no word of its own |
 | `tiers` | Tier examples and a builder's guide ("Building a CLI on boru") | built by CI for every supported platform |
