@@ -146,8 +146,8 @@ def r (rand.with-seed 42)
 r.int 0 100        # dispatches r.int against the captured rng state
 ```
 
-Under the hood (`lang/go/modules/rand.go:buildRandExportsForState`),
-each method's handler closes over a private `*randState`. The "this"
+Under the hood (`praxis/go/modules/rand/rand.go:homeAndMethods`),
+each method's handler closes over a private `*generator`. The "this"
 equivalent is the captured state in the Go closure — invisible from
 boru but providing the same behavioural effect (per-instance state,
 shared across methods on the same instance).
@@ -311,5 +311,5 @@ actually picked up.
   dispatch).
 - `lang/go/CLAUDE.md` "Closures and Capture" — existing lexical
   capture semantics.
-- `lang/go/modules/rand.go::buildRandExportsForState` — current
+- `praxis/go/modules/rand/rand.go::homeAndMethods` — current
   Map-as-object pattern in production.

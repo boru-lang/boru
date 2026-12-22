@@ -21,8 +21,8 @@ type loggerState struct {
 }
 
 // buildLoggerInstance constructs the OrderedMap of method FnDefs for one
-// logger, each closing over st. Mirrors buildRandExportsForState: a
-// fresh sub-registry holds the natives, and the exported FnDef wrappers
+// logger, each closing over st. Mirrors boru:rand's homeAndMethods
+// (praxis/go/modules/rand): a fresh sub-registry holds the natives, and the exported FnDef wrappers
 // carry that sub-registry so dot-access dispatch finds them.
 func buildLoggerInstance(st *loggerState) (*OrderedMap, error) {
 	subReg, err := newSubRegistry()
@@ -197,7 +197,7 @@ func logWithNative(lsr *LogSinkRegistry) NativeFunc {
 // result is a shapeless Map carrier and `l.info` could not resolve the
 // method wrapper. This returns a CONCRETE instance Map (built from a
 // shape-only state) so the field read resolves the closure-bearing
-// wrapper — identical to randWithSeedReturns. The method SHAPE is
+// wrapper — identical to boru:rand's withSeedReturns. The method SHAPE is
 // state-independent, so no per-call behaviour is baked.
 func loggerShapeReturns(lsr *LogSinkRegistry) func([]Value, *Registry) []Value {
 	return func(_ []Value, _ *Registry) []Value {

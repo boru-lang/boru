@@ -194,7 +194,7 @@ pre-built `LogRecord` directly (the seam custom sinks and replay use).
 
 A logger carries a name and a set of default attributes merged into every
 record it emits — the structured/contextual pattern (slog/zap/logrus).
-Built exactly like a `Rand.with-seed` instance (`modules/rand.go`): a
+Built exactly like a `Rand.with-seed` instance (`praxis/go/modules/rand`): a
 fresh OrderedMap of the level methods closing over the logger's state.
 
 | word | signature | meaning |
@@ -467,7 +467,7 @@ it. Default (no policy) = allow-everything, the established opt-in posture.
 ## 7. Implementation shape (Go)
 
 Standard native-module wiring (`NATIVE-MODULES.10.md` §"Adding a New
-Native Module"), structured like `modules/rand.go` (stateful instances)
+Native Module"), structured like `praxis/go/modules/rand` (stateful instances)
 crossed with `modules/io.go` (host capability reach-through):
 
 1. `lang/go/modules/log.go` — `BuildLogModule(parent) (ModuleDesc, error)`:

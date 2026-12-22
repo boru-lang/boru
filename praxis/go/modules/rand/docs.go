@@ -1,7 +1,8 @@
-package modules
+package rand
 
-func init() {
-	registerDocs("boru:rand", map[string]string{
+// docs returns boru:rand's one-line export docs, keyed by export name.
+func docs() map[string]string {
+	return map[string]string{
 		"int":       "Random integer in the half-open range [lo, hi).",
 		"bool":      "Random boolean.",
 		"float":     "Random float in [0.0, 1.0).",
@@ -10,13 +11,17 @@ func init() {
 		"list-of":   "Build a list by running a generator body N times.",
 		"map-from":  "Build a map by running each value's generator body.",
 		"with-seed": "Make a fresh seeded, reproducible generator instance.",
-	})
+	}
+}
 
-	// The point of this module is the SEEDED generator, which the flat
-	// signatures hide entirely: the module words draw from a shared
-	// source, while `with-seed` hands back a reproducible one whose
-	// methods are reached with dot access.
-	registerExamples("boru:rand", map[string][]string{
+// The point of this module is the SEEDED generator, which the flat
+// signatures hide entirely: the module words draw from a shared
+// source, while `with-seed` hands back a reproducible one whose
+// methods are reached with dot access.
+//
+// examples returns boru:rand's `describe` examples, keyed by export name.
+func examples() map[string][]string {
+	return map[string][]string{
 		"with-seed": {
 			`def r (Rand.with-seed 42)`,
 			`r.int 0 100                                      ;# 75 — same seed, same sequence, every run`,
@@ -34,5 +39,5 @@ func init() {
 		"map-from": {
 			`Rand.map-from {a:[Rand.int 0 10]}                ;# {a:7} — each value is a body, run once`,
 		},
-	})
+	}
 }

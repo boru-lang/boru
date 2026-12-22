@@ -28,15 +28,14 @@ import (
 // matrix-util, string-util and type-util — are pure/go/modules'; emitlang
 // and parselang are the format family's (pure/format/go/modules), and
 // parse is its too, in a package of its own (pure/format/go/grammar);
-// minilang is the query family's (pure/query/go/modules); find answers all
-// of them.
+// minilang is the query family's (pure/query/go/modules); rand is praxis's
+// (praxis/go/modules/rand); find answers all of them.
 var modules = map[string]func(parent *native.Registry) (native.ModuleDesc, error){
 	"time-util": BuildTimeModule,
 	"tui":       BuildTuiModule,
 	"vm":        BuildVMModule,
 	"report":    BuildReportModule,
 	"test":      BuildTestModule,
-	"rand":      BuildRandModule,
 	"query":     BuildQueryModule,
 	"io":        BuildIOModule,
 	"net":       BuildNetModule,
@@ -92,29 +91,33 @@ func Resolve(name string, parent *native.Registry) (native.ModuleDesc, error) {
 }
 
 // find answers the native module name names: one of lang's own, carrying
-// the docs and examples docs.go registers for it, or one of pure's
-// (pure/go/modules), the format family's (pure/format/go/modules) or the
-// query family's (pure/query/go/modules), which carry their own. Resolving it stamps each
-// exported function with its provenance and docs (pure.NativeModule).
+// the docs and examples docs.go registers for it, or one of the layers'
+// below lang — pure's (pure/go/modules), the format family's
+// (pure/format/go/modules), the query family's (pure/query/go/modules) or
+// praxis's (praxis/go/modules/rand) — which carry their own. Resolving it
+// stamps each exported function with its provenance and docs
+// (pure.NativeModule).
 func find(name string) (pure.NativeModule, bool) {
 	if build, ok := modules[name]; ok {
 		ref := "boru:" + name
 		return pure.NativeModule{Name: name, Build: build, Docs: moduleDocs[ref], Examples: moduleExamples[ref]}, true
 	}
-	m, ok := pureModules[name]
+	m, ok := layerModules[name]
 	return m, ok
 }
 
-// pureModules are pure's native modules (pure/go/modules), the format
-// family's (pure/format/go/modules, and boru:parse from
-// pure/format/go/grammar) and the query family's (pure/query/go/modules),
-// by name. The language offers them all, so it
-// makes them once. Its boru:string-util normalises Unicode, with x/text's
-// normaliser (normalize.Unicode), which pure does not link; its
-// boru:minilang reads Micron literals and answers jq's clock and time-zone
-// functions with what the language gives it (miniLangHost); its
-// boru:parselang parses aontu too, after the tabnas kinds (aontuKind).
-var pureModules = func() map[string]pure.NativeModule {
+// layerModules are the native modules of the layers below lang, by name:
+// pure's (pure/go/modules), the format family's (pure/format/go/modules,
+// and boru:parse from pure/format/go/grammar), the query family's
+// (pure/query/go/modules) and praxis's (praxis/go/modules/rand). The
+// language offers them all, so it makes them once. Its boru:string-util
+// normalises Unicode, with x/text's normaliser (normalize.Unicode), which
+// pure does not link; its boru:minilang reads Micron literals and answers
+// jq's clock and time-zone functions with what the language gives it
+// (miniLangHost); its boru:parselang parses aontu too, after the tabnas
+// kinds (aontuKind); its boru:rand seeds each import's generator from the
+// run's clock (randModule).
+var layerModules = func() map[string]pure.NativeModule {
 	byName := map[string]pure.NativeModule{}
 	for _, m := range append(append(puremods.All(), fmtmods.All()...), grammar.Parse()) {
 		byName[m.Name] = m
@@ -125,6 +128,8 @@ var pureModules = func() map[string]pure.NativeModule {
 	byName[mini.Name] = mini
 	pl := fmtmods.ParseLangWith(aontuKind())
 	byName[pl.Name] = pl
+	rnd := randModule()
+	byName[rnd.Name] = rnd
 	return byName
 }()
 
@@ -144,14 +149,14 @@ func InstallResolver(reg *native.Registry) {
 // in the given registry. This is a convenience for test setup — equivalent to
 // what happens when boru code runs import "boru:math-util".
 func InstallMathExports(r *native.Registry) error {
-	return installPureExports(r, puremods.MathUtil())
+	return installModuleExports(r, puremods.MathUtil())
 }
 
 // InstallArrayExports builds the array module and installs its exports as defs
 // in the given registry. This is a convenience for test setup — equivalent to
 // what happens when boru code runs import "boru:array-util".
 func InstallArrayExports(r *native.Registry) error {
-	return installPureExports(r, puremods.ArrayUtil())
+	return installModuleExports(r, puremods.ArrayUtil())
 }
 
 // InstallTimeExports builds the time module and installs its exports as defs.
@@ -183,16 +188,16 @@ func InstallTimeExports(r *native.Registry) error {
 // InstallMatrixExports builds the matrix module and installs its exports as
 // defs, with its word extensions (the matrix add / sub / mul overloads).
 func InstallMatrixExports(r *native.Registry) error {
-	return installPureExports(r, puremods.MatrixUtil())
+	return installModuleExports(r, puremods.MatrixUtil())
 }
 
-// installPureExports builds the pure native module m for r and installs its
-// exports as defs, then transplants its word extensions onto r's bare words
-// as the real import path does — the test and host shim for `import
-// "boru:<m.Name>"`.
-func installPureExports(r *native.Registry, m pure.NativeModule) error {
+// installModuleExports builds the native module m of a layer below lang
+// for r and installs its exports as defs, then transplants its word
+// extensions onto r's bare words as the real import path does — the test
+// and host shim for `import "boru:<m.Name>"`.
+func installModuleExports(r *native.Registry, m pure.NativeModule) error {
 	desc, err := m.Build(r)
-	if err != nil { //covergate:allow called only with MathUtil, ArrayUtil and MatrixUtil, whose builds fail only on a native name core.ValidateWordName refuses, and their natives' names are fixed literals it accepts
+	if err != nil { //covergate:allow called only with MathUtil, ArrayUtil, MatrixUtil and boru:rand, whose builds fail only where pure.ModuleHome does — on a native name core.ValidateWordName refuses, and their natives' names are fixed literals it accepts, or where core.NewRegistry does, which ModuleHome's own guard proves unreachable
 		return err
 	}
 	for name, exportMap := range desc.Exports {
@@ -212,16 +217,10 @@ func installPureExports(r *native.Registry, m pure.NativeModule) error {
 	return nil
 }
 
-// InstallRandExports builds the rand module and installs its exports as defs.
+// InstallRandExports builds the rand module (randModule) and installs its
+// exports as defs.
 func InstallRandExports(r *native.Registry) error {
-	desc, err := BuildRandModule(r)
-	if err != nil {
-		return err
-	}
-	for name, exportMap := range desc.Exports {
-		r.Defs.Push(name, native.NewMap(exportMap))
-	}
-	return nil
+	return installModuleExports(r, randModule())
 }
 
 // InstallTestExports builds the test module and installs its exports as defs.
@@ -307,13 +306,13 @@ func InstallDebugExports(r *native.Registry) error {
 }
 
 // Names returns the list of available native module names: lang's own and
-// pure's.
+// the layers' below it.
 func Names() []string {
-	names := make([]string, 0, len(modules)+len(pureModules))
+	names := make([]string, 0, len(modules)+len(layerModules))
 	for name := range modules {
 		names = append(names, name)
 	}
-	for name := range pureModules {
+	for name := range layerModules {
 		names = append(names, name)
 	}
 	return names

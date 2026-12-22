@@ -1380,6 +1380,60 @@ The two packages' own coverage is 100%. The citations of the old files
 — NUR020's evidence, `lang`'s guide, the log module's design note and
 two comments — name the new ones.
 
+Done for `praxis`, slice 5. `boru:rand` moved to the leaf package
+`modules/rand`, the first of praxis's native modules. It is built on
+pure's kit (`pure.NativeModule`, `pure.ModuleHome`, `pure.Wrap`) and
+imports the kernel, pure and the standard library, and nothing of
+praxis's root. Its seed is the host's to say:
+- `Module` seeds the generator a registry's import builds from the wall
+  clock.
+- `ModuleWith` takes the seed from a function of the importing registry.
+  `lang` passes the run's clock, as before, so the spec rows that pin what
+  an unseeded program draws under the runner's fixed clock are unchanged.
+
+A module that read a clock slot itself would have to import the root.
+The homes the module's words run on are natives-only registries now, not
+whole language registries: one for an import and one for each
+`Rand.with-seed` instance. On the CLI, 2,000 `Rand.with-seed` calls
+took 1.96–2.08 s on main and take 0.13–0.14 s. A bare `import
+"boru:rand"` took 24–31 ms against the CLI's 19–21 ms start. It now
+takes 18–20 ms, inside the start's own spread. `Instance` and `Natives`
+serve `boru:test`:
+- check-prop binds `r` to an `Instance`;
+- the shrinker replays a generator's stack form on a language registry
+  with the `Natives` under their dispatch names.
+
+`BuildSeededRandRegistry`, which builds that registry, stays in `lang`
+until `test` moves. In `lang`, rand leaves the table of `lang`'s own
+modules for the table of the layers below it (`layerModules`, named
+`pureModules` until now). `InstallRandExports` goes through the shim
+pure's modules use. `rand_error` is still registered by `lang`, and the
+error-code gate finds its minting sites under `praxis/go`. No word
+changed: the signature comparison is main's. `rand-with-seed` is
+registered on the import's home, where it had a registry of its own, so
+`lang`'s seam test of that registry is gone with it.
+
+The 23 tests moved with the code. They run on a registry of the kernel,
+`basic` and `pure`, and a seam over the home (`newHome`) drives the
+failure arms. New tests cover:
+- a module whose home fails, refused at its import;
+- the seed asked once per importing registry, and a later import there
+  binding the same generator;
+- the dispatch names;
+- a stepless generator body;
+- a `break` that escapes `Rand.map-from`;
+- the check-mode models of NUR330;
+- the docs-and-examples ratchet;
+- an example.
+
+The package's own coverage is 100% (146 statements, none allowlisted).
+The tier gate's `withprint` program is renamed `withpraxis`. It offers
+`boru:rand` beside tier 2's modules and draws a seeded value, statically
+linked on the four platforms. If the module imports the root, the gate
+fails and names the path through `capabilities` to `net`. The citations
+of the old files in four design notes and five comments name the new
+package.
+
 Three things stand in the way, all inside `lang/go/native`:
 
 - **It is one package** — 115 of its 125 files depend on its alias
@@ -2017,7 +2071,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | `pure-format`, `pure-query` | The two effect-free families as modules (done: the formats, `boru:emitlang`, the normaliser, `boru:parselang` and `boru:parse`, whose ABNF reader only a host that offers it links; `boru:minilang`); `aontu`'s include refused unless the run's file access is unrestricted (ruling 17; done, with what remains in NUR560), its kind the language's until aontu takes an include's resolver from its caller | each passes the gate; `lang.New()` unchanged |
 | `struct-removal` | `boru:struct-util` removed from boru (ruling 16; done) | no word, error code or test of the module is left; the graph's ids are unchanged |
 | `flat-install` | A module's words installed only through `import` (ruling 18; done: the flat install was never built, and the plan no longer describes it) | no host can install a module's table flat into the registry |
-| `praxis` | `praxis/go`, cut by slices; the capability implementations and `policy` move with it. In slices: the module, with `policy` and the capability implementations moved whole (done); the machinery of the terminal, the shrinker and the debug server — `tuikit`, `stackform`, `modules/test/shrink` and `debugserve` — moved whole (done); a jsonic include read through the reading run's own file access, a fix the third slice's inventory found (NUR561, done); a rule over paths matched against the clean path, and a file module named by its clean ref (NUR562, done); the capability slots and their accessors, the file system's policy wrapper and not-installed stub, and the refusal adapter, in the root package `praxis` (done); `print` and the source-location words, each a set in a leaf package that imports only the kernel — `output` and `fileinfo` — held static by the tier gate's `withprint` program (done) | `lang.New()` unchanged by the signature comparison and the corpus |
+| `praxis` | `praxis/go`, cut by slices; the capability implementations and `policy` move with it. In slices: the module, with `policy` and the capability implementations moved whole (done); the machinery of the terminal, the shrinker and the debug server — `tuikit`, `stackform`, `modules/test/shrink` and `debugserve` — moved whole (done); a jsonic include read through the reading run's own file access, a fix the third slice's inventory found (NUR561, done); a rule over paths matched against the clean path, and a file module named by its clean ref (NUR562, done); the capability slots and their accessors, the file system's policy wrapper and not-installed stub, and the refusal adapter, in the root package `praxis` (done); `print` and the source-location words, each a set in a leaf package that imports only the kernel — `output` and `fileinfo` — held static by the tier gate's `withpraxis` program (done); `boru:rand`, the first native module, in the leaf package `modules/rand` on pure's kit, its seed the host's, held static by the same program (done) | `lang.New()` unchanged by the signature comparison and the corpus |
 | `praxis-sqlite`, `praxis-sdk` | The two heavy families as modules; the SQLite store opened on first use | a host without them links neither; `lang.New()` unchanged |
 | `umbrella` | `lang` as the umbrella over the sets; the module resolver from a list | `lang/go/native` holds no word of its own |
 | `tiers` | Tier examples and a builder's guide ("Building a CLI on boru") | built by CI for every supported platform |

@@ -4,7 +4,8 @@ The part of [boru](https://github.com/boru-lang/boru) that acts on the
 world outside a run: output, files, the environment, the clock,
 randomness, processes, the network, logging and the terminal, and what
 the words that do so act through. So far the module holds its first
-words, `print` and the source-location words, and the latter:
+words, `print` and the source-location words, its first native module,
+`boru:rand`, and the latter:
 the capability implementations, which a host hands its runs, with the
 slots on a registry it hands them through, and the permissions model,
 which confines what a run may do with them; and the
@@ -20,7 +21,7 @@ go get github.com/boru-lang/boru/praxis/go
 ```
 
 The import path ends in `/go`, like the repository's other modules. It
-has nine packages so far:
+has ten packages so far:
 
 - **`output`** (`github.com/boru-lang/boru/praxis/go/output`), the
   words that write to a run's output: `InstallPrint` installs `print`,
@@ -34,6 +35,17 @@ has nine packages so far:
   written in, from the registry's `BaseFile` (or its `BaseDir`), and an
   empty Path and String where there is none. It too imports only the
   kernel and the standard library's path handling.
+- **`modules/rand`** (`github.com/boru-lang/boru/praxis/go/modules/rand`),
+  `boru:rand`, random values for a program: `Rand.int`, `Rand.bool`,
+  `Rand.float`, `Rand.string` and `Rand.one-of`, the generator drivers
+  `Rand.list-of` and `Rand.map-from`, and `Rand.with-seed`, a generator
+  of the program's own whose seed fixes its sequence. A host offers it
+  with a resolver: `Module` seeds the generator a registry's import
+  builds from the wall clock, and `ModuleWith` takes the seed from a
+  function the host gives it — the language gives it the run's clock,
+  so a host that fixes the clock fixes what an unseeded program draws.
+  It imports the kernel and pure's native-module kit, and nothing of
+  praxis's root.
 
 - **`praxis`** (`github.com/boru-lang/boru/praxis/go`), the slots on a
   registry that hold what a host hands a run, with the functions a host
@@ -121,9 +133,9 @@ on the file system, [x/sys](https://pkg.go.dev/golang.org/x/sys) for
 locks, memory maps, extended attributes and file-system information, and
 [x/term](https://pkg.go.dev/golang.org/x/term) for the terminal probe.
 `tuikit` uses the standard library alone; `output` and `fileinfo` the
-kernel alone. The root package links the capability implementations,
-and with them the network code, so a set a lower tier may take does not
-live there.
+kernel alone, and `modules/rand` the kernel and pure. The root package
+links the capability implementations, and with them the network code, so
+a set or a module a lower tier may take does not live there.
 
 ## Use
 
@@ -146,6 +158,13 @@ if err := output.InstallPrint(r); err != nil { // print, and nothing else of pra
 r.Output = os.Stdout // a registry writes nowhere until its host gives it a stream
 r.InitRootContext()
 r.MarkReady()
+```
+
+A host offers `boru:rand` the way it offers pure's native modules, with
+a resolver; `import "boru:rand"` then binds `Rand`:
+
+```go
+r.Modules.Resolver = pure.NativeResolver(rand.Module()) // or rand.ModuleWith(seed)
 ```
 
 A host that runs programs it did not write gives the run a policy. With

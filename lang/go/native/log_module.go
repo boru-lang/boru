@@ -27,7 +27,7 @@ import (
 // Per-import state (the level, format, attached sinks, capture buffer)
 // lives in ONE *LogSinkRegistry captured by the word closures at
 // module-build time — the same pattern boru:rand uses for its PRNG
-// (modules/rand.go). The registry passed to a handler at dispatch is
+// (praxis/go/modules/rand). The registry passed to a handler at dispatch is
 // used only for the live ErrOutput / Clock / Policy seams, exactly as
 // `print` reaches them.
 

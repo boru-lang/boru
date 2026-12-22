@@ -33,7 +33,7 @@ func TestW9ShrinkFailingProgramArms(t *testing.T) {
 	genBody := w9ParseTokens(t, "73")
 	propBody := w9ParseTokens(t, "50 lt")
 
-	// The initial BuildSeededRandInstance fails: ok=false.
+	// The initial seeded instance (boru:rand's Instance) fails: ok=false.
 	origInst := w9BuildSeededRandInstance
 	w9BuildSeededRandInstance = func(int64) (*native.OrderedMap, error) {
 		return nil, errors.New("w9 inst boom")

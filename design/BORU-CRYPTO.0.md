@@ -47,7 +47,7 @@ same namespace as everything else. The curated module instead:
 - and keeps secure randomness **here**, never in `boru:rand`.
 
 **The `boru:rand` firewall (CRITICAL).** `boru:rand` (`Rand`) is backed by
-`math/rand` (`lang/go/modules/rand.go` imports `mathrand "math/rand"`) —
+`math/rand` (`praxis/go/modules/rand/rand.go` imports `mathrand "math/rand"`) —
 it is seedable and reproducible, which is exactly what makes it **unfit
 for key material**: salts, nonces, keys, and tokens must come from a
 CSPRNG. `Crypto.rand-bytes` (§9) is the only sanctioned source and sits

@@ -20,6 +20,9 @@ import (
 // uncovered guards (gex compile seam, mapStrList atoms, Sunday weekday).
 // The util modules that moved to pure/go/modules (math, array, matrix, …)
 // build their homes there, with no seam; their guards are tested there.
+// boru:rand moved to praxis/go/modules/rand, whose own seam drives its
+// arms; the registry lang builds for its words (BuildSeededRandRegistry)
+// stays here.
 
 // errSeam6D is the sentinel injected through the construction seams.
 var errSeam6D = errors.New("seam6d: registry construction declined")
@@ -76,10 +79,6 @@ func TestSeam6DBuilderRegistryInitError(t *testing.T) {
 	if _, rerr := BuildSeededRandRegistry(42); rerr == nil {
 		t.Error("BuildSeededRandRegistry with failing seam: expected error, got nil")
 	}
-	// buildRandExportsForState's own arm.
-	if _, xerr := buildRandExportsForState(newRandState(1)); xerr == nil {
-		t.Error("buildRandExportsForState with failing seam: expected error, got nil")
-	}
 	// Resolve's builder-error propagation arm (the same failure surfaced
 	// through the import resolver).
 	if _, rerr := Resolve("test", parent); rerr == nil ||
@@ -91,7 +90,8 @@ func TestSeam6DBuilderRegistryInitError(t *testing.T) {
 // TestSeam6DInstallExportsRegistryInitError drives the Build-failure
 // propagation arm of every Install*Exports test-setup helper whose module
 // builds on lang's registry seam. The modules from pure (math, array,
-// matrix, struct) build on pure.ModuleHome, which the seam does not reach.
+// matrix) and praxis (rand) build on pure.ModuleHome, which the seam does
+// not reach.
 func TestSeam6DInstallExportsRegistryInitError(t *testing.T) {
 	r, err := native.DefaultRegistry()
 	if err != nil {
@@ -100,7 +100,6 @@ func TestSeam6DInstallExportsRegistryInitError(t *testing.T) {
 	seam6dFailRegistryAfter(t, 0)
 	installers := map[string]func(*native.Registry) error{
 		"time":  InstallTimeExports,
-		"rand":  InstallRandExports,
 		"test":  InstallTestExports,
 		"io":    InstallIOExports,
 		"net":   InstallNetExports,
@@ -112,20 +111,6 @@ func TestSeam6DInstallExportsRegistryInitError(t *testing.T) {
 		if ierr := install(r); ierr == nil {
 			t.Errorf("Install%sExports with failing registry seam: expected error, got nil", name)
 		}
-	}
-}
-
-// TestSeam6DRandWithSeedRegistryInitError drives BuildRandModule's SECOND
-// construction site (the Rand.with-seed sub-registry): the default exports
-// build succeeds, then the with-seed registry construction fails.
-func TestSeam6DRandWithSeedRegistryInitError(t *testing.T) {
-	parent, err := native.DefaultRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
-	seam6dFailRegistryAfter(t, 1)
-	if _, berr := BuildRandModule(parent); berr == nil {
-		t.Error("BuildRandModule with the with-seed registry failing: expected error, got nil")
 	}
 }
 
@@ -141,6 +126,7 @@ func TestSeam6DInstallExportsHappyPaths(t *testing.T) {
 		"Test": InstallTestExports,
 		"IO":   InstallIOExports,
 		"Net":  InstallNetExports,
+		"Rand": InstallRandExports,
 	} {
 		if ierr := install(r); ierr != nil {
 			t.Fatalf("install %s: %v", ns, ierr)

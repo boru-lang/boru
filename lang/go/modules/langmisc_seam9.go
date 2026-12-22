@@ -2,6 +2,7 @@ package modules
 
 import (
 	"github.com/boru-lang/boru/lang/go/native"
+	randmod "github.com/boru-lang/boru/praxis/go/modules/rand"
 	"github.com/boru-lang/boru/praxis/go/stackform"
 )
 
@@ -14,14 +15,16 @@ import (
 // W9-prefixed to avoid collision with the shared seams.go and the other
 // coverage agents' identifiers.
 var (
-	// w9BuildSeededRandInstance seams BuildSeededRandInstance for the PBT
-	// per-iteration and gen-program-shrink rand-map builders (test.go:745 /
-	// 907). The builder only fails on an internal registry-construction error
-	// the built-in rand natives never produce.
-	w9BuildSeededRandInstance = BuildSeededRandInstance
+	// w9BuildSeededRandInstance seams boru:rand's seeded instance
+	// (randmod.Instance) for the PBT per-iteration and gen-program-shrink
+	// rand-map builders (runCheckProp, shrinkFailingProgram). The builder only
+	// fails on an internal registry-construction error the built-in rand
+	// natives never produce.
+	w9BuildSeededRandInstance = randmod.Instance
 
-	// w9BuildSeededRandRegistry seams BuildSeededRandRegistry for the
-	// gen-program shrinker's per-candidate eval registry (test.go:928 / 972).
+	// w9BuildSeededRandRegistry seams BuildSeededRandRegistry (rand_host.go)
+	// for the gen-program shrinker's per-candidate eval registry
+	// (shrinkFailingProgram).
 	w9BuildSeededRandRegistry = BuildSeededRandRegistry
 
 	// w9StackformEval seams stackform.Eval for the shrinker's candidate /

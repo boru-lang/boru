@@ -1,38 +1,10 @@
-package modules
+package rand
 
 import (
 	"testing"
 
-	"github.com/boru-lang/boru/lang/go/native"
-	parser "github.com/boru-lang/boru/parser/go"
+	core "github.com/boru-lang/boru/core/go"
 )
-
-func randRegistry(t *testing.T) *native.Registry {
-	t.Helper()
-	r, err := native.DefaultRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
-	r.SetParseFunc(parser.Parse)
-	if err := InstallRandExports(r); err != nil {
-		t.Fatal(err)
-	}
-	return r
-}
-
-func runRandBoru(t *testing.T, r *native.Registry, src string) []native.Value {
-	t.Helper()
-	values, err := parser.Parse(src)
-	if err != nil {
-		t.Fatalf("parse error: %v", err)
-	}
-	e := native.NewTop(r)
-	result, err := e.Run(values)
-	if err != nil {
-		t.Fatalf("run error: %v", err)
-	}
-	return result
-}
 
 // TestRandModuleExports asserts the public surface: top-level `rand`
 // has the data words (int, bool, float, string, one-of) plus the
@@ -41,12 +13,8 @@ func runRandBoru(t *testing.T, r *native.Registry, src string) []native.Value {
 // default; for determinism, call `Rand.with-seed N` and use the
 // returned instance.
 func TestRandModuleExports(t *testing.T) {
-	r, err := native.DefaultRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
-	r.SetParseFunc(parser.Parse)
-	desc, err := BuildRandModule(r)
+	r := testRegistry(t)
+	desc, err := Module().Build(r)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +46,7 @@ func TestRandIntHalfOpenRange(t *testing.T) {
 	for i := 0; i < 200; i++ {
 		src += `  (r.int 0 3)` // values must be 0, 1, or 2 — NEVER 3
 	}
-	res := runRandBoru(t, r, src)
+	res := mustRun(t, r, src)
 	if len(res) != 200 {
 		t.Fatalf("expected 200 draws, got %d", len(res))
 	}
@@ -104,9 +72,7 @@ func TestRandIntHalfOpenRange(t *testing.T) {
 func TestRandIntRejectsEmptyRange(t *testing.T) {
 	r := randRegistry(t)
 	// hi == lo means [lo, lo) — empty range; must error.
-	values, _ := parser.Parse(`def r (Rand.with-seed 1)  (r.int 5 5)`)
-	e := native.NewTop(r)
-	_, err := e.Run(values)
+	_, err := run(r, `def r (Rand.with-seed 1)  (r.int 5 5)`)
 	if err == nil {
 		t.Fatal("expected error for hi == lo (empty range)")
 	}
@@ -115,9 +81,7 @@ func TestRandIntRejectsEmptyRange(t *testing.T) {
 func TestRandIntRejectsInvertedBounds(t *testing.T) {
 	r := randRegistry(t)
 	// Stack form `lo hi Rand.int`: top=hi=0, deeper=lo=10 → hi <= lo.
-	values, _ := parser.Parse(`def r (Rand.with-seed 1)  (r.int 10 0)`)
-	e := native.NewTop(r)
-	_, err := e.Run(values)
+	_, err := run(r, `def r (Rand.with-seed 1)  (r.int 10 0)`)
 	if err == nil {
 		t.Fatal("expected error for hi <= lo")
 	}
@@ -139,7 +103,7 @@ func TestRandWithSeedIsolated(t *testing.T) {
 		(b.int 0 1000000) (b.int 0 1000000) (b.int 0 1000000)
 		(c.int 0 1000000) (c.int 0 1000000) (c.int 0 1000000)
 	`
-	res := runRandBoru(t, r, src)
+	res := mustRun(t, r, src)
 	if len(res) != 9 {
 		t.Fatalf("expected 9 draws, got %d", len(res))
 	}
@@ -167,7 +131,7 @@ func TestRandWithSeedIsolated(t *testing.T) {
 func TestRandTopLevelIsClockSeeded(t *testing.T) {
 	draw := func() int64 {
 		r := randRegistry(t)
-		res := runRandBoru(t, r, `Rand.int 0 1000000`)
+		res := mustRun(t, r, `Rand.int 0 1000000`)
 		n, _ := res[0].AsConcreteInteger()
 		return n
 	}
@@ -189,7 +153,7 @@ func TestRandBool(t *testing.T) {
 	for i := 0; i < 20; i++ {
 		src += `  (r.bool)`
 	}
-	res := runRandBoru(t, r, src)
+	res := mustRun(t, r, src)
 	if len(res) != 20 {
 		t.Fatalf("expected 20 bools, got %d", len(res))
 	}
@@ -212,7 +176,7 @@ func TestRandBool(t *testing.T) {
 
 func TestRandString(t *testing.T) {
 	r := randRegistry(t)
-	res := runRandBoru(t, r, `def r (Rand.with-seed 1)  (r.string "abc" 10)`)
+	res := mustRun(t, r, `def r (Rand.with-seed 1)  (r.string "abc" 10)`)
 	if len(res) != 1 {
 		t.Fatalf("expected one value, got %d", len(res))
 	}
@@ -232,7 +196,7 @@ func TestRandString(t *testing.T) {
 
 func TestRandStringEmptyCharsetZeroLen(t *testing.T) {
 	r := randRegistry(t)
-	res := runRandBoru(t, r, `def r (Rand.with-seed 1)  (r.string "" 0)`)
+	res := mustRun(t, r, `def r (Rand.with-seed 1)  (r.string "" 0)`)
 	if len(res) != 1 {
 		t.Fatalf("expected one value, got %d", len(res))
 	}
@@ -244,7 +208,7 @@ func TestRandStringEmptyCharsetZeroLen(t *testing.T) {
 
 func TestRandOneOfSingleCall(t *testing.T) {
 	r := randRegistry(t)
-	res := runRandBoru(t, r, `def r (Rand.with-seed 7)  ([10 20 30] r.one-of)`)
+	res := mustRun(t, r, `def r (Rand.with-seed 7)  ([10 20 30] r.one-of)`)
 	if len(res) != 1 {
 		t.Fatalf("expected one value, got %d", len(res))
 	}
@@ -262,11 +226,11 @@ func TestRandOneOfSingleCall(t *testing.T) {
 // the body survives the wrapper boundary as code (not as data).
 func TestRandListOf(t *testing.T) {
 	r := randRegistry(t)
-	res := runRandBoru(t, r, `def s (Rand.with-seed 42)  Rand.list-of [s.int 0 100] 5`)
+	res := mustRun(t, r, `def s (Rand.with-seed 42)  Rand.list-of [s.int 0 100] 5`)
 	if len(res) != 1 {
 		t.Fatalf("expected one list, got %d", len(res))
 	}
-	lst, err := native.RequireConcreteList(res[0], "test")
+	lst, err := core.RequireConcreteList(res[0], "test")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -275,11 +239,12 @@ func TestRandListOf(t *testing.T) {
 	}
 	// Determinism: same seed → identical sequence.
 	r2 := randRegistry(t)
-	res2 := runRandBoru(t, r2, `def s (Rand.with-seed 42)  Rand.list-of [s.int 0 100] 5`)
-	lst2, _ := native.RequireConcreteList(res2[0], "test")
+	res2 := mustRun(t, r2, `def s (Rand.with-seed 42)  Rand.list-of [s.int 0 100] 5`)
+	lst2, _ := core.RequireConcreteList(res2[0], "test")
 	for i := 0; i < lst.Len(); i++ {
-		a, _ := addrOf(lst.Get(i)).AsConcreteInteger()
-		b, _ := addrOf(lst2.Get(i)).AsConcreteInteger()
+		av, bv := lst.Get(i), lst2.Get(i)
+		a, _ := av.AsConcreteInteger()
+		b, _ := bv.AsConcreteInteger()
 		if a != b {
 			t.Errorf("element %d diverges: %d vs %d", i, a, b)
 		}
@@ -293,14 +258,14 @@ func TestRandListOf(t *testing.T) {
 // NoEvalMapArgs[0] keeps the schema map intact across the call boundary.
 func TestRandMapFrom(t *testing.T) {
 	r := randRegistry(t)
-	res := runRandBoru(t, r, `
+	res := mustRun(t, r, `
 		def s (Rand.with-seed 42)
 		Rand.map-from {age:[s.int 0 100] flag:[s.bool]}
 	`)
 	if len(res) != 1 {
 		t.Fatalf("expected one map, got %d", len(res))
 	}
-	m, _ := native.AsMap(res[0])
+	m, _ := core.AsMap(res[0])
 	if m == nil {
 		t.Fatal("not a map")
 	}
@@ -328,11 +293,12 @@ func TestRandMapFrom(t *testing.T) {
 // identical. The fix yields N distinct draws.
 func TestRandListOfBodyKeepsQuoted(t *testing.T) {
 	r := randRegistry(t)
-	res := runRandBoru(t, r, `def s (Rand.with-seed 1)  Rand.list-of [s.int 0 1000000] 4`)
-	lst, _ := native.RequireConcreteList(res[0], "test")
+	res := mustRun(t, r, `def s (Rand.with-seed 1)  Rand.list-of [s.int 0 1000000] 4`)
+	lst, _ := core.RequireConcreteList(res[0], "test")
 	distinct := map[int64]bool{}
 	for i := 0; i < lst.Len(); i++ {
-		n, _ := addrOf(lst.Get(i)).AsConcreteInteger()
+		v := lst.Get(i)
+		n, _ := v.AsConcreteInteger()
 		distinct[n] = true
 	}
 	// Four draws from [0, 1e6) should almost certainly all be distinct.
@@ -347,7 +313,7 @@ func TestRandFloatInUnitInterval(t *testing.T) {
 	for i := 0; i < 50; i++ {
 		src += `  (r.float)`
 	}
-	res := runRandBoru(t, r, src)
+	res := mustRun(t, r, src)
 	for _, v := range res {
 		f, err := v.AsConcreteFloat()
 		if err != nil {
