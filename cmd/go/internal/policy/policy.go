@@ -160,6 +160,12 @@ func testCheck(stdout, stderr io.Writer, args []string, verbose bool) int {
 		fmt.Fprintf(stdout, "scope:    %s\n", scope)
 		fmt.Fprintf(stdout, "op:       %s\n", op)
 		fmt.Fprintf(stdout, "args:     %v\n", checkArgs)
+		// A rule sees a file path in clean form (NUR562): show that form
+		// when it is not what was given, so a decision on
+		// `allowed/../secret` reads as the decision on `secret` it is.
+		if matched := pol.MatchedArgs(scope, checkArgs); fmt.Sprint(matched) != fmt.Sprint(checkArgs) {
+			fmt.Fprintf(stdout, "matched:  %v\n", matched)
+		}
 		if err == nil {
 			fmt.Fprintln(stdout, "decision: ALLOW")
 			return 0

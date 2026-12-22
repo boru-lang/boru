@@ -52,8 +52,12 @@ func (c *Compiled) scope(name string) *Scope {
 //  3. Run global hard caps bound to (scope, op).
 //  4. Evaluate the scope's words block (last-match-wins).
 //
+// A fileops check's path arguments, `path` and `to`, are matched in
+// their clean form (CleanPath), and a refusal carries that form.
+//
 // Returns nil on allow, *Denied on refusal.
 func (c *Compiled) Check(scopeName, op string, args Args) error {
+	args = MatchedArgs(scopeName, args)
 	scope := c.scope(scopeName)
 
 	// 1. Install check first. Capability_not_installed is more

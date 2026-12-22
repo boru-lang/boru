@@ -359,7 +359,8 @@ func loadFileModule(parent *Registry, path string) (ModuleDesc, error) {
 	if parent.ParseFunc == nil {
 		return ModuleDesc{}, fmt.Errorf("import: parser not configured for file import")
 	}
-	if err := checkFileModuleImport(parent, path); err != nil {
+	key := fileModuleKey(path)
+	if err := checkFileModuleImport(parent, key); err != nil {
 		return ModuleDesc{}, err
 	}
 
@@ -407,8 +408,10 @@ func loadFileModule(parent *Registry, path string) (ModuleDesc, error) {
 	desc.File = resolved
 	desc.Folder = modDir
 	// NUR045: stamp the per-export policy identity as soon as the
-	// module's addressable id is known (see StampModuleCallGates).
-	StampModuleCallGates(desc.Exports, desc.Ref)
+	// module's addressable id is known (see StampModuleCallGates) — the
+	// key its import was checked under, so one profile entry names the
+	// module for both.
+	StampModuleCallGates(desc.Exports, key)
 
 	// If the module's boru.json declares resources, load them as a
 	// "resource" export so they are available as Module.resource.key.
@@ -419,16 +422,32 @@ func loadFileModule(parent *Registry, path string) (ModuleDesc, error) {
 	return desc, nil
 }
 
+// fileModuleKey is the name a file module has for the policy: the ref it is
+// imported by, cleaned as a path (policy.CleanPath), keeping the `./` that a
+// ref relative to its importer starts with. A rule over refs is matched
+// against it, so `allow import where module ["./vetted/**"]` admits
+// `./vetted/lib.boru` and not `./vetted/../evil.boru`, which is
+// `./evil.boru` — the file the import reads (NUR562). A ref that is clean
+// already is its own key.
+func fileModuleKey(ref string) string {
+	key := policy.CleanPath(ref)
+	if strings.HasPrefix(filepath.ToSlash(ref), "./") && key != "." && key != ".." &&
+		!strings.HasPrefix(key, "../") && !strings.HasPrefix(key, "/") {
+		key = "./" + key
+	}
+	return key
+}
+
 // checkFileModuleImport applies to a FILE module the three policy checks
 // modules.Resolve applies to a native one (NUR079): the modules scope must be
 // installed, the `import` op allowed for this module, and the module's own
 // subscope not `install: false`. The key is the ref the module is loaded
-// under — the same one its per-export gates carry (StampModuleCallGates), so
-// `modules.scopes."./lib.boru"` names one module for both. The check also
-// carries `kind: "file"`, so a profile can admit source modules as a class
-// (a module body runs under the importer's policy — newModuleBody — so
-// admitting the import widens nothing the body could do). No policy is no
-// gate, as everywhere.
+// under, in clean form (fileModuleKey) — the same one its per-export gates
+// carry (StampModuleCallGates), so `modules.scopes."./lib.boru"` names one
+// module for both. The check also carries `kind: "file"`, so a profile can
+// admit source modules as a class (a module body runs under the importer's
+// policy — newModuleBody — so admitting the import widens nothing the body
+// could do). No policy is no gate, as everywhere.
 //
 // A refusal carries its policy code (PolicyRefusal): nothing has run, so the
 // coded error is the whole story, and `do [import …] error [dot code]` can

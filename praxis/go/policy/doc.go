@@ -18,6 +18,12 @@
 // one-method interfaces of its own (core.WordChecker and
 // core.ModuleCallChecker), which Compiled satisfies.
 //
+// A fileops check's path arguments, `path` and `to`, are matched in clean
+// form (CleanPath): `.` and `..` resolved lexically, so a rule over a tree
+// is not left by `..`. A wrapper that checks a path should operate on
+// CleanPath's form too, as the language's does, so the file the rule
+// admitted is the file the operation reaches.
+//
 // Defaults are allow-everything: a *lang.Boru with no policy runs
 // without any check, and any absent scope in a policy is treated as
 // allow-all. Permissions are opt-in; existing callers are

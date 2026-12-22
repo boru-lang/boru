@@ -3250,6 +3250,23 @@ not read reads as one that is not there: `read_error`, with jsonic's
 `multisource_not_found` in its message. A document cannot reach a file
 its run could not read itself.
 
+**A rule over paths is matched against the clean path.** A file
+operation's path — `path`, and `to` where the operation names a second
+one (`rename`'s new name, `link`'s target) — is cleaned before a
+`fileops` rule sees it: `.` and `..` resolved, repeated separators
+collapsed, written with `/`, on Windows too. The operation then uses that
+same path. So `allow read where path ["allowed/**"]` admits
+`./allowed/x` and refuses `allowed/../secret`, which is `secret`, and a
+refusal names the clean path. Write a rule with `/`: on Windows a rule
+written with `\` matches nothing. The cleaning is lexical: a symbolic
+link under an allowed directory still leads where it points, so a rule
+fences a tree only as far as the tree holds no link out of it. A
+symbolic link's `to` is the file it points at, read from the link's
+directory. A file module is named for the policy by its ref cleaned the
+same way, keeping its leading `./`: `./vetted/../evil.boru` is
+`./evil.boru`, for the import's check, the module's own subscope and its
+exports' gates.
+
 
 ## CLI reference
 

@@ -1288,6 +1288,24 @@ because module bodies and forks share the table. It also takes the
 formats out of `SetHostFileOps`, which the third slice moves to
 `praxis`.
 
+Found while proving that fix, and fixed on its own: a rule over paths was
+matched against the path as written (NUR562). `**` matches `..` as
+readily as a name, so under `allow read where path ["allowed/**"]` a run
+read `allowed/../secret` — the file beside `allowed/` — directly, by an
+absolute path and through a jsonic include, while `./allowed/x`, which is
+under `allowed/`, was refused; and past a symbolic link the operating
+system walked `..` from the link's target, so the file read was not even
+the one the path named. An import admitted by `module ["./vetted/**"]`
+ran `./vetted/../evil.boru`. Now the evaluator matches a `fileops`
+check's `path` and `to` in clean form (`policy.CleanPath`: `.` and `..`
+resolved lexically, separators collapsed, `/`), the file operations'
+wrapper checks that path and hands the operation the same one, a
+symbolic link's `to` is the file it points at from the link's directory,
+and a file module is named by its ref cleaned, keeping a leading `./`,
+for the import's check, its subscope and its exports' gates. The
+cleaning is lexical: a link under an allowed directory still leads where
+it points.
+
 Three things stand in the way, all inside `lang/go/native`:
 
 - **It is one package** — 115 of its 125 files depend on its alias
@@ -1925,7 +1943,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | `pure-format`, `pure-query` | The two effect-free families as modules (done: the formats, `boru:emitlang`, the normaliser, `boru:parselang` and `boru:parse`, whose ABNF reader only a host that offers it links; `boru:minilang`); `aontu`'s include refused unless the run's file access is unrestricted (ruling 17; done, with what remains in NUR560), its kind the language's until aontu takes an include's resolver from its caller | each passes the gate; `lang.New()` unchanged |
 | `struct-removal` | `boru:struct-util` removed from boru (ruling 16; done) | no word, error code or test of the module is left; the graph's ids are unchanged |
 | `flat-install` | A module's words installed only through `import` (ruling 18; done: the flat install was never built, and the plan no longer describes it) | no host can install a module's table flat into the registry |
-| `praxis` | `praxis/go`, cut by slices; the capability implementations and `policy` move with it. In slices: the module, with `policy` and the capability implementations moved whole (done); the machinery of the terminal, the shrinker and the debug server — `tuikit`, `stackform`, `modules/test/shrink` and `debugserve` — moved whole (done); a jsonic include read through the reading run's own file access, a fix the third slice's inventory found (NUR561, done) | `lang.New()` unchanged by the signature comparison and the corpus |
+| `praxis` | `praxis/go`, cut by slices; the capability implementations and `policy` move with it. In slices: the module, with `policy` and the capability implementations moved whole (done); the machinery of the terminal, the shrinker and the debug server — `tuikit`, `stackform`, `modules/test/shrink` and `debugserve` — moved whole (done); a jsonic include read through the reading run's own file access, a fix the third slice's inventory found (NUR561, done); a rule over paths matched against the clean path, and a file module named by its clean ref (NUR562, done) | `lang.New()` unchanged by the signature comparison and the corpus |
 | `praxis-sqlite`, `praxis-sdk` | The two heavy families as modules; the SQLite store opened on first use | a host without them links neither; `lang.New()` unchanged |
 | `umbrella` | `lang` as the umbrella over the sets; the module resolver from a list | `lang/go/native` holds no word of its own |
 | `tiers` | Tier examples and a builder's guide ("Building a CLI on boru") | built by CI for every supported platform |
