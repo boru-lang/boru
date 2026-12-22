@@ -1,4 +1,4 @@
-package native
+package praxis
 
 import (
 	"errors"
@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/praxis/go/policy"
 )
 
@@ -22,7 +23,7 @@ import (
 // true. This test reaches that exit directly, which is the only way it can be
 // reached, and records why.
 func TestPolicyRefusalClassification(t *testing.T) {
-	r, err := NewRegistry()
+	r, err := core.NewRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +39,7 @@ func TestPolicyRefusalClassification(t *testing.T) {
 			&policy.Denied{Code: policy.CodeCapabilityNotInstalled, Scope: "vault", Op: "read"},
 			"capability_not_installed"},
 		// Not a refusal at all — the caller keeps its own error. This is the
-		// arm that makes fileOpError's "read: no such file" stay a read_error
+		// arm that makes lang's fileOpError keep "read: no such file" a read_error
 		// rather than becoming a policy story.
 		{"an ordinary error", errors.New("no such file"), ""},
 		// A refusal a gate cannot produce: no code is invented for it.
@@ -49,7 +50,7 @@ func TestPolicyRefusalClassification(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			got := PolicyRefusal(r, "w", c.err)
-			var ae *BoruError
+			var ae *core.BoruError
 			coded := errors.As(got, &ae)
 			switch {
 			case c.wantCode == "" && coded:
@@ -71,7 +72,7 @@ func TestPolicyRefusalClassification(t *testing.T) {
 // wrapped ordinary errors, every gate would have to pre-filter and the
 // forgettable step would be back.
 func TestPolicyRefusalPassesNonRefusalsThrough(t *testing.T) {
-	r, err := NewRegistry()
+	r, err := core.NewRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +91,7 @@ func TestPolicyRefusalPassesNonRefusalsThrough(t *testing.T) {
 		Profile: "p", Blame: "network.words default=deny",
 	}
 	coded := PolicyRefusal(r, "fetch", denied)
-	var ae *BoruError
+	var ae *core.BoruError
 	if !errors.As(coded, &ae) {
 		t.Fatalf("a refusal must become a BoruError so `dot code` can read it, got %T", coded)
 	}

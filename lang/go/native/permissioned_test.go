@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	praxis "github.com/boru-lang/boru/praxis/go"
 	"github.com/boru-lang/boru/praxis/go/capabilities"
 	"github.com/boru-lang/boru/praxis/go/policy"
 )
@@ -28,10 +29,10 @@ func TestSetHostFileOpsWrapsWhenPolicySet(t *testing.T) {
 	if ops == nil {
 		t.Fatal("expected HostFileOps to be installed")
 	}
-	// Wrapped ops should still delegate transparently for trusted.
-	// Touch the underlying type to confirm it's the wrapper.
-	if _, ok := ops.(*permissionedFileOps); !ok {
-		t.Errorf("HostFileOps = %T, want *permissionedFileOps", ops)
+	// Even trusted, which allows everything, puts its checks between the
+	// words and the operating system's file system.
+	if _, ok := ops.(*capabilities.OSFileOps); ok {
+		t.Errorf("HostFileOps = %T, want the file system behind the policy", ops)
 	}
 }
 
@@ -45,8 +46,8 @@ func TestSetHostFileOpsDoesNotWrapWithNoPolicy(t *testing.T) {
 	if ops == nil {
 		t.Fatal("expected HostFileOps to be installed")
 	}
-	if _, ok := ops.(*permissionedFileOps); ok {
-		t.Error("no policy → should not be wrapped")
+	if _, ok := ops.(*capabilities.OSFileOps); !ok {
+		t.Errorf("no policy: HostFileOps = %T, want the operating system's file system", ops)
 	}
 }
 
@@ -96,8 +97,8 @@ func TestComputeUninstallsCapabilities(t *testing.T) {
 	// so consumer sites that don't nil-check don't crash. Calling
 	// the stub's methods produces a capability_not_installed error.
 	ops := HostFileOps(r)
-	if _, ok := ops.(notInstalledFileOps); !ok {
-		t.Errorf("compute should leave HostFileOps as notInstalledFileOps; got %T", ops)
+	if _, ok := ops.(praxis.NotInstalledFileOps); !ok {
+		t.Errorf("compute should leave HostFileOps as praxis.NotInstalledFileOps; got %T", ops)
 	}
 	if err := ops.WriteFile("/tmp/x", []byte("hi"), 0644); err == nil {
 		t.Error("stub WriteFile should return capability_not_installed")

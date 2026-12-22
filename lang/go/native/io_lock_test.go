@@ -121,16 +121,6 @@ func TestLockTypeFormat(t *testing.T) {
 	}
 }
 
-func TestNotInstalledLock(t *testing.T) {
-	var ops capabilities.FileOps = notInstalledFileOps{}
-	if _, err := ops.Lock("x", false, true); err == nil {
-		t.Error("not-installed Lock should error")
-	}
-	if _, err := ops.Mmap("x", 0, 0, false); err == nil {
-		t.Error("not-installed Mmap should error")
-	}
-}
-
 func TestPermissionedLockMmap(t *testing.T) {
 	r, err := DefaultRegistryWithPolicy(loadPolicy(t, "sandbox"))
 	if err != nil {

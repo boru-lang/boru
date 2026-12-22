@@ -130,8 +130,8 @@ func TestProcessCoverSpawnDeniedByPolicy(t *testing.T) {
 	if err == nil {
 		t.Fatal("sandbox policy must deny spawn")
 	}
-	// The gate codes the refusal (policy_error.go), so what escapes is a
-	// dispatchable BoruError rather than the internal *policy.Denied.
+	// The gate codes the refusal (praxis/go/policy_error.go), so what escapes
+	// is a dispatchable BoruError rather than the internal *policy.Denied.
 	var ae *BoruError
 	if !errors.As(err, &ae) {
 		t.Fatalf("expected a coded BoruError, got %T (%v)", err, err)

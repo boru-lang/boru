@@ -152,9 +152,15 @@ Language-agnostic content stays at the top of each component:
   in-memory, overlay and ZIP forms; `EnvOps`, `StreamProbe`, `Clock`,
   `HTTPOps`) and the permissions model are `praxis/go`'s
   (`praxis/go/capabilities`, `praxis/go/policy`; see
-  [praxis/go/CLAUDE.md](../../praxis/go/CLAUDE.md)). lang installs them
-  on a registry — the `SetHost…` functions of `native/` — and re-exports
-  the types a host names in its root package. So are the terminal
+  [praxis/go/CLAUDE.md](../../praxis/go/CLAUDE.md)), and so are the
+  slots a registry holds them in, with the functions a host installs them
+  by and a word reaches them through (the package `praxis`:
+  `SetHostFileOps`, `EffectiveFileOps`, `SetHostPolicy`, `EffectiveClock`,
+  `HostEnvOps`, …). `native/` names those in `praxis_shim.go` and keeps
+  the slots of the families still here (`native/capabilities.go`: the
+  formats, SQLite, the log sinks, the TLS identities and transports, the
+  buffered standard input); lang re-exports the types a host names in its
+  root package. So are the terminal
   toolkit's core that `boru:tui` draws with (`praxis/go/tuikit`), the
   strict stack form and the shrinker that `boru:test` reduces a failing
   property with (`praxis/go/stackform`, `praxis/go/modules/test/shrink`),

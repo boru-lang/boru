@@ -1306,6 +1306,46 @@ for the import's check, its subscope and its exports' gates. The
 cleaning is lexical: a link under an allowed directory still leads where
 it points.
 
+Done for `praxis`, slice 3. The slots a registry holds the capabilities
+in, with the functions a host installs them by and a word reaches them
+through, moved from `lang/go/native` to the package `praxis` at the
+module's root: the keys of the file system (with the three layers made
+on first use: in memory, an overlay, and the overlay in which
+`boru check` models a module body's writes), the policy, the clock, the
+environment, the terminal probe, the HTTP transport, the debugger's
+hooks and the script's arguments, and their accessors
+(`capabilities.go`); the policy's wrapper of the file system
+(`permissioned_fileops.go`) and the stub that answers when a policy
+uninstalls it (`notinstalled_fileops.go`); `FileAccessUnrestricted`, the
+condition aontu's include is allowed on; and the adapter that gives a
+gate's refusal its code (`policy_error.go`). Three names are exported
+that were not, because `native` reaches them from outside: the stub
+(`NotInstalledFileOps`), which the aontu guard recognises, and the
+stub's error (`*NotInstalledError`) and the adapter
+(`PolicyRefusalCoded`), from which the file words build their errors.
+`native` keeps the old names — eleven constants and twenty-one one-line
+functions in `praxis_shim.go`, as it keeps pure's — so no caller in
+`lang`, `cmd` or a host changed. The slots of the families still in
+`lang` keep their keys there (`native/capabilities.go`: the formats and
+their extensions, SQLite, the log sinks, the TLS identities and
+transports, and the buffered standard input) and move with their
+families. No word moved: the signature comparison is main's (709
+lines). The codes the adapter attaches are registered by `lang`, as
+before; the error-code gate finds the site that attaches them in
+`praxis/go`. The comments that moved had named two functions that no
+longer exist (a fall-back to the interpreter and a rewrap pass) and
+called a refusal a compile failure; they say what the code does now, and
+describe the `lang` functions they cite (the fetch check, the reader's
+resolver, the module loader's walk) rather than name them. The tests
+moved with the code and run on the kernel's registry alone. Every method
+of the stub fails with its error; every method of the wrapper is refused
+before the file system is reached and checks the operation it will do;
+and every arm of every accessor is taken: the program's `__sys.fs`
+switches, a check's modelled writes, each case in which file access is
+or is not unrestricted, the environment as the `read-only` profile
+filters it, and each capability uninstalled. The module's own coverage
+is 100% (3,872 statements; 2 allowlisted).
+
 Three things stand in the way, all inside `lang/go/native`:
 
 - **It is one package** — 115 of its 125 files depend on its alias
@@ -1943,7 +1983,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | `pure-format`, `pure-query` | The two effect-free families as modules (done: the formats, `boru:emitlang`, the normaliser, `boru:parselang` and `boru:parse`, whose ABNF reader only a host that offers it links; `boru:minilang`); `aontu`'s include refused unless the run's file access is unrestricted (ruling 17; done, with what remains in NUR560), its kind the language's until aontu takes an include's resolver from its caller | each passes the gate; `lang.New()` unchanged |
 | `struct-removal` | `boru:struct-util` removed from boru (ruling 16; done) | no word, error code or test of the module is left; the graph's ids are unchanged |
 | `flat-install` | A module's words installed only through `import` (ruling 18; done: the flat install was never built, and the plan no longer describes it) | no host can install a module's table flat into the registry |
-| `praxis` | `praxis/go`, cut by slices; the capability implementations and `policy` move with it. In slices: the module, with `policy` and the capability implementations moved whole (done); the machinery of the terminal, the shrinker and the debug server — `tuikit`, `stackform`, `modules/test/shrink` and `debugserve` — moved whole (done); a jsonic include read through the reading run's own file access, a fix the third slice's inventory found (NUR561, done); a rule over paths matched against the clean path, and a file module named by its clean ref (NUR562, done) | `lang.New()` unchanged by the signature comparison and the corpus |
+| `praxis` | `praxis/go`, cut by slices; the capability implementations and `policy` move with it. In slices: the module, with `policy` and the capability implementations moved whole (done); the machinery of the terminal, the shrinker and the debug server — `tuikit`, `stackform`, `modules/test/shrink` and `debugserve` — moved whole (done); a jsonic include read through the reading run's own file access, a fix the third slice's inventory found (NUR561, done); a rule over paths matched against the clean path, and a file module named by its clean ref (NUR562, done); the capability slots and their accessors, the file system's policy wrapper and not-installed stub, and the refusal adapter, in the root package `praxis` (done) | `lang.New()` unchanged by the signature comparison and the corpus |
 | `praxis-sqlite`, `praxis-sdk` | The two heavy families as modules; the SQLite store opened on first use | a host without them links neither; `lang.New()` unchanged |
 | `umbrella` | `lang` as the umbrella over the sets; the module resolver from a list | `lang/go/native` holds no word of its own |
 | `tiers` | Tier examples and a builder's guide ("Building a CLI on boru") | built by CI for every supported platform |

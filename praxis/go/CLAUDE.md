@@ -5,11 +5,12 @@ boru's effects live: the words that read or change anything outside the
 engine, and what they act through. So far it holds the latter, moved
 whole from `lang/go` (item `praxis`, slice 1): the permissions model
 (`policy`) and the capability interfaces with their implementations
-(`capabilities`); and, from slice 2, the machinery of three modules that
-are to follow — the terminal toolkit (`tuikit`), the strict stack form
-and the shrinker (`stackform`, `modules/test/shrink`), and the debug
-server (`debugserve`). The words follow from `lang` by slices. It sits
-below `lang`:
+(`capabilities`); from slice 2, the machinery of three modules that are
+to follow — the terminal toolkit (`tuikit`), the strict stack form and
+the shrinker (`stackform`, `modules/test/shrink`), and the debug server
+(`debugserve`); and, from slice 3, the slots a registry holds the
+capabilities in, with their accessors (the root package, `praxis`). The
+words follow from `lang` by slices. It sits below `lang`:
 
 ```
 core/go  ←  parser/go  ←  pure/go  ←  praxis/go  ←  lang/go  ←  cmd/go
@@ -31,6 +32,28 @@ library.
 
 ## What lives here
 
+- The root package, `praxis` — a registry's capability slots and their
+  accessors (`capabilities.go`): the keys (`CapFileOps`, `CapPolicy`,
+  `CapClock`, `CapEnv`, `CapStreamProbe`, `CapHTTPOps`, `CapDebugOps`,
+  `CapScriptArgs` and the file system's three lazily made layers), the
+  installers a host calls (`SetHostFileOps`, `SetHostPolicy`, …) and
+  what a word asks for (`EffectiveFileOps`, `EffectiveClock`,
+  `HostEnvOps`, …). Under a policy `SetHostFileOps` installs the file
+  system behind the policy's checks (`permissioned_fileops.go`: every
+  method checks the op it will do, on the clean path, and acts on the
+  path it checked), and when the policy uninstalls the scope installs
+  nothing, so `HostFileOps` answers the stub (`notinstalled_fileops.go`,
+  whose every method fails with a `*NotInstalledError`); the environment
+  and the terminal probe follow the same rule. `EffectiveFileOps` honours
+  a program's `__sys.fs` switches (in memory, an overlay) and a check's
+  modelled writes (`core.CheckState.ModelEffects`);
+  `FileAccessUnrestricted` is the condition an include that reads past
+  the file operations is allowed on. `PolicyRefusalCoded`
+  (`policy_error.go`) gives a gate's refusal its code; the codes are
+  registered by `lang`, which owns them. A slot whose family is still in
+  `lang` keeps its key there (`lang/go/native/capabilities.go`: formats,
+  SQLite, log sinks, TLS identities and transports, buffered standard
+  input) and comes here with the family.
 - `policy/` — the permissions model; `doc.go` is the design in brief and
   `design/PERMISSIONS.10.md` the whole of it. A profile (`profile.go`;
   read by `load.go`) compiles to a `*Compiled` (`resolve.go`), which
@@ -43,8 +66,9 @@ library.
   `Compose` (`compose.go`) is attenuation: every check passes through
   both layers, so a child narrows its parent and never widens it.
   `RequireSubset` is kept for its tests; new code uses `Compose`. A
-  refusal is a `*Denied` (`error.go`), whose code `lang` copies onto the
-  error a program sees (`lang/go/native/policy_error.go`).
+  refusal is a `*Denied` (`error.go`), whose code the root package's
+  `PolicyRefusalCoded` (`policy_error.go`) copies onto the error a
+  program sees.
 - `capabilities/` — the host's side of a run's effects. The file system,
   `FileOps`: the operating system's (`OSFileOps`, `NewDefault`), in
   memory (`MemFileOps`, `NewMem`), a writable layer over another
@@ -114,7 +138,11 @@ library.
   and `lang/go/debugserve` are gone. `lang` re-exports in its root
   package the types a host names (`lang.Policy`, `lang.FileOps`,
   `lang.Clock`, `lang.HTTPOps`, …); every other importer names the
-  praxis path.
+  praxis path. The one set of old names kept is the root package's in
+  `lang/go/native` (`praxis_shim.go`), as `native` keeps pure's
+  (`pure_shim.go`): the words there and the hosts built on `native` name
+  them. They are one-line functions and constants, not variables, so
+  nothing can reassign one. New code names the praxis path.
 
 ## Build and test
 

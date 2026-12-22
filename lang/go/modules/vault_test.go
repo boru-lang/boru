@@ -372,7 +372,7 @@ func TestVaultPolicyArms(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, dErr := h(nil, nil, nil, reg)
-	// Coded by the gate (native/policy_error.go) so `dot code` can read it.
+	// Coded by the gate (praxis/go/policy_error.go) so `dot code` can read it.
 	var dAe *native.BoruError
 	if !errors.As(dErr, &dAe) || dAe.Code != "capability_not_installed" {
 		t.Fatalf("sandbox status = %v", dErr)

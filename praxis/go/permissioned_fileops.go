@@ -1,4 +1,4 @@
-package native
+package praxis
 
 import (
 	"io"
@@ -27,7 +27,7 @@ import (
 // checking one spelling and opening another lets `allowed/link/..`
 // leave what `allowed/**` admits (NUR562).
 //
-// Returns the *policy.Denied error verbatim on compile failure so callers
+// Returns the *policy.Denied error verbatim on a refusal so callers
 // can pattern-match on Code.
 type permissionedFileOps struct {
 	inner  capabilities.FileOps
@@ -253,7 +253,6 @@ func (p *permissionedFileOps) ResolvePath(path string) (string, error) {
 	return p.inner.ResolvePath(path)
 }
 
-// compile-time interface check.
 // Watch gates on fileops.watch{path} (read-like: it observes, never
 // mutates), then delegates the live stream to the inner FileOps.
 func (p *permissionedFileOps) Watch(path string, opts capabilities.WatchOpts) (<-chan capabilities.WatchEvent, func() error, error) {
@@ -301,4 +300,5 @@ func (p *permissionedFileOps) Mmap(path string, offset int64, length int, writab
 	return p.inner.Mmap(path, offset, length, writable)
 }
 
+// compile-time interface check.
 var _ capabilities.FileOps = (*permissionedFileOps)(nil)

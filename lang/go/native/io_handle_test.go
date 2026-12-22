@@ -219,13 +219,6 @@ func TestExclusiveWriteWord(t *testing.T) {
 	}
 }
 
-func TestNotInstalledOpen(t *testing.T) {
-	var ops capabilities.FileOps = notInstalledFileOps{}
-	if _, err := ops.Open("x", capabilities.OpenOpts{Read: true}); err == nil {
-		t.Error("not-installed Open should error")
-	}
-}
-
 func TestPermissionedOpen(t *testing.T) {
 	r, err := DefaultRegistryWithPolicy(loadPolicy(t, "sandbox"))
 	if err != nil {

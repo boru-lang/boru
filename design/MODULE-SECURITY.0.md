@@ -33,7 +33,7 @@ together.
 - **Why boru is different.** boru code is not machine code in a shared address
   space. A boru word cannot read arbitrary memory or make a syscall; the *only*
   path to any effect is dispatching a word that reaches a **wrapped capability
-  slot** on the registry (`lang/go/native/capabilities.go`). There is no
+  slot** on the registry (`praxis/go/capabilities.go`). There is no
   ambient authority to strip away — it was never granted. Tratt's core premise
   ("every machine code instruction can read from, and write to, anywhere") is
   *false for the boru-written part of the graph*.
@@ -163,8 +163,8 @@ against a **tape** and a **registry**. boru has no pointer arithmetic, no `unsaf
 no FFI reachable from source, and — critically — **no way to name a host
 capability except by dispatching a word that the interpreter routes to a
 wrapped slot**. The capability substrate is explicit about this
-(`lang/go/native/capabilities.go` header): the capability implementations live
-on `Registry.Capabilities` under string keys and "borueng itself never sees
+(`praxis/go/capabilities.go` header): the capability implementations live
+on `Registry.Capabilities` under string keys and "the kernel itself never sees
 them"; every host touch goes through one of ~9 typed accessors
 (`HostFileOps` / `EffectiveFileOps`, `HostFormats`, `HostExtensions`,
 `HostSQLite`, `EffectiveClock`, `HostLogSinks`, `EffectiveDebugOps`,
@@ -272,7 +272,7 @@ from the code in three material ways.
 |---|---|---|
 | Kernel word dispatch | `engine.go::policyGateWord` → `CheckWord` = `Check("engine",name,nil)` | **live** (name-only, no args) |
 | Module *import* | `modules.go::Resolve` → `Installed("modules")` + `Check("modules","import",{module})` + per-module `install` | **live** (keyed on module ID) |
-| File read/write/mkdir | `permissioned_fileops.go` → `Check("fileops",…,{path,bytes})` | **live** |
+| File read/write/mkdir | `praxis/go/permissioned_fileops.go` → `Check("fileops",…,{path,bytes})` | **live** |
 | Network fetch | `fetch.go::checkFetchPolicy` → `Check("network","connect",{url,host,port})` | **live** |
 | Log emit / sink install | `log_module.go::logAllowed` → `Check("log",…)` | **live** |
 | `install:false` structural denial | `SetHostFileOps`/`Formats`/`SQLite`/`LogSinks` delete the slot; accessor returns a not-installed stub | **live** |

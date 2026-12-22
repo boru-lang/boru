@@ -275,12 +275,7 @@ mount {
 	}
 	// The arity-mismatch arm: no signature matches a 1-arg call on a
 	// handler declared with 2 params.
-	a := &boruFileOps{r: r, handlers: func() *OrderedMap {
-		om := NewOrderedMap()
-		v, _ := HostFileOps(r).(*permissionedFileOps)
-		_ = v
-		return om
-	}()}
+	a := &boruFileOps{r: r, handlers: NewOrderedMap()}
 	if _, err := a.call("read", nil); err == nil || !errors.Is(err, errMountUnsupported) {
 		t.Errorf("missing handler via call = %v", err)
 	}

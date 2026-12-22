@@ -9,6 +9,16 @@
 > `praxis/go/capabilities`. Both moved whole; the paths below are the
 > ones the design was written against, and a host imports
 > `github.com/boru-lang/boru/praxis/go/policy`.
+>
+> **Status (2026-12-22):** the enforcement layer this document places in
+> `lang/go/native` — the capability slots and their installers
+> (`capabilities.go`), the file system's wrapper (`permissioned_fileops.go`)
+> and the stub an uninstalled one answers (`notinstalled_fileops.go`), and
+> the adapter that codes a refusal (`policy_error.go`) — is the package
+> `praxis` at the root of `praxis/go` now (`praxis` slice 3). `native`
+> names its functions under their old names (`praxis_shim.go`); the slots
+> of the families still in `lang` (formats, SQLite, log sinks) keep their
+> keys there.
 
 This document records the design of boru's permissions model: the JSON
 profile shape, the uniform scope structure with hard caps and
