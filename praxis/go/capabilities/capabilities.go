@@ -21,10 +21,11 @@ import (
 )
 
 // Clock is the host capability that supplies "the current time" to boru's
-// temporal words (`now`, the boru:time `time-now*` family) and to the
-// default seed of boru:rand. The default implementation reads the wall
-// clock; a FixedClock can be installed for deterministic tests/specs so
-// `now` and time-dependent output are reproducible.
+// temporal words (boru:time-util's now, now-local, today, today-utc and
+// elapsed), to boru:debug's timings and to the default seed of boru:rand.
+// The default implementation reads the wall clock; a FixedClock can be
+// installed for deterministic tests/specs so `now` and time-dependent
+// output are reproducible.
 type Clock interface {
 	Now() time.Time
 }

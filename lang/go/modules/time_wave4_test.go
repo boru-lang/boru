@@ -9,6 +9,7 @@ import (
 	_ "time/tzdata"
 
 	"github.com/boru-lang/boru/lang/go/native"
+	"github.com/boru-lang/boru/praxis/go/capabilities"
 )
 
 // Wave-4 coverage for modules/time.go (dur-sign clock arms, calendar
@@ -194,6 +195,32 @@ func TestTimeWave4Elapsed(t *testing.T) {
 	total := runBoru(t, r, callTimeDot("total-hours", d[0]))
 	if f, err := total[0].AsConcreteFloat(); err != nil || f <= 0 {
 		t.Errorf("elapsed since epoch = %v (%v), want positive", total[0], err)
+	}
+}
+
+// TestTimeElapsedReadsTheHostClock pins elapsed to the clock TimeUtil.now
+// reads, the host's (native.EffectiveClock): on a fixed clock an Instant
+// taken from TimeUtil.now is zero ago and one an hour before it is an hour
+// ago, where the wall clock would answer the years between it and the
+// fixed instant.
+func TestTimeElapsedReadsTheHostClock(t *testing.T) {
+	at := time.Date(2021, 1, 1, 0, 0, 0, 0, time.UTC)
+	r := timeRegistry(t)
+	native.SetHostClock(r, capabilities.FixedClock{T: at})
+	now := runBoru(t, r, callTimeDot("now"))
+	for _, c := range []struct {
+		from native.Value
+		want time.Duration
+	}{
+		{now[0], 0},
+		{native.NewInstant(at.Add(-time.Hour)), time.Hour},
+		{native.NewInstant(at.Add(time.Minute)), -time.Minute},
+	} {
+		d := runBoru(t, r, callTimeDot("elapsed", c.from))
+		got, ok := d[0].Data().(native.DurationPayload)
+		if !ok || got.D != c.want {
+			t.Errorf("elapsed %v = %v, want %v", c.from, d[0], c.want)
+		}
 	}
 }
 

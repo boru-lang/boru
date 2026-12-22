@@ -68,7 +68,7 @@ func init() {
 		"until":   "Calendar span from one Date to another.",
 		"since":   "Calendar span between two Dates (later, earlier).",
 		"diff":    "Clock duration between two Instants.",
-		"elapsed": "Clock duration elapsed since a past Instant.",
+		"elapsed": "Clock duration from an Instant to now, on the clock TimeUtil.now reads.",
 
 		// comparison & ordering
 		"compare":    "Order two Dates as -1/0/1.",

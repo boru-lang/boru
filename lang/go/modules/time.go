@@ -730,9 +730,12 @@ func timeNatives(tt native.TemporalModuleTypes) []native.NativeFunc {
 
 			Signatures: []native.Signature{{
 				Args: []*native.Type{native.TInstant},
-				Impl: native.Go(func(args []native.Value, _ map[string]native.Value, _ []native.Value, _ *native.Registry) ([]native.Value, error) {
+				// Now is the host's clock (native.EffectiveClock), the one
+				// TimeUtil.now reads: on a fixed clock no time passes, and an
+				// Instant taken from TimeUtil.now is zero ago.
+				Impl: native.Go(func(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
 					start := extractTime(args[0])
-					return []native.Value{tt.NewClockDuration(time.Since(start))}, nil
+					return []native.Value{tt.NewClockDuration(native.EffectiveClock(r).Now().Sub(start))}, nil
 				}),
 				Returns: []*native.Type{tt.ClockDuration}, BarrierPos: -1,
 			}},

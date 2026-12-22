@@ -114,7 +114,10 @@ import "boru:time-util"  TimeUtil.dur-sign (TimeUtil.cal-dur 1 0 0)	1	sign of a 
 import "boru:time-util"  TimeUtil.until (TimeUtil.to-date (TimeUtil.unix 0)) (TimeUtil.to-date (TimeUtil.unix 1700000000))	P-54Y1M18D	calendar span from→to
 import "boru:time-util"  TimeUtil.since (TimeUtil.to-date (TimeUtil.unix 1700000000)) (TimeUtil.to-date (TimeUtil.unix 0))	P-54Y1M18D	calendar span (later, earlier)
 import "boru:time-util"  TimeUtil.diff (TimeUtil.unix 1700003600) (TimeUtil.unix 1700000000)	1h0m0s	clock duration between Instants
-import "boru:time-util"  TimeUtil.dur-sign (TimeUtil.elapsed (TimeUtil.unix 1700000000))	1	elapsed since a past Instant is positive
+import "boru:time-util"  TimeUtil.dur-sign (TimeUtil.elapsed (TimeUtil.unix 1600000000))	1	elapsed since a past Instant is positive (the spec clock is 2021-01-01)
+import "boru:time-util"  TimeUtil.elapsed TimeUtil.now	0s	elapsed reads the clock TimeUtil.now reads: none passes on a fixed one
+import "boru:time-util"  TimeUtil.elapsed (TimeUtil.unix 1609455600)	1h0m0s	elapsed runs to the host clock's now: an hour before the spec clock
+import "boru:time-util"  TimeUtil.dur-sign (TimeUtil.elapsed (TimeUtil.unix 1700000000))	-1	an Instant after the host clock's now is a negative span
 #
 # §16  comparison & ordering (Date Date)
 import "boru:time-util"  TimeUtil.compare (TimeUtil.to-date (TimeUtil.unix 0)) (TimeUtil.to-date (TimeUtil.unix 1700000000))	1	-1/0/1 ordering
