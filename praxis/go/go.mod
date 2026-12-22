@@ -4,6 +4,7 @@ go 1.27.0
 
 require (
 	github.com/boru-lang/boru/basic/go v0.0.0
+	github.com/boru-lang/boru/check/go v0.0.0
 	github.com/boru-lang/boru/core/go v0.0.0
 	github.com/boru-lang/boru/parser/go v0.0.0
 	github.com/boru-lang/boru/pure/go v0.0.0
@@ -13,7 +14,6 @@ require (
 )
 
 require (
-	github.com/boru-lang/boru/check/go v0.0.0 // indirect
 	github.com/cockroachdb/apd/v3 v3.2.3 // indirect
 	github.com/tabnas/json/go v0.5.21 // indirect
 	github.com/tabnas/jsonic/go v0.7.12 // indirect

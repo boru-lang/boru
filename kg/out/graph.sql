@@ -14,7 +14,7 @@ CREATE TABLE schema_proposals (id TEXT PRIMARY KEY, term_kind TEXT NOT NULL, ter
 INSERT INTO bundle_meta VALUES ('schema_version', 'boru-kg/1');
 INSERT INTO bundle_meta VALUES ('generated_at', '2026-08-07T00:00:00Z');
 INSERT INTO bundle_meta VALUES ('input_digest_algorithm', 'fnv64');
-INSERT INTO bundle_meta VALUES ('input_digest_combined', '4240784278479741874');
+INSERT INTO bundle_meta VALUES ('input_digest_combined', '4501136702000833998');
 INSERT INTO input_files VALUES ('../AGENTS.md', '7760663488302271843', 22978);
 INSERT INTO input_files VALUES ('../CLI.md', '3226875869477718332', 84031);
 INSERT INTO input_files VALUES ('../README.md', '1003357451336773595', 16623);
@@ -75,7 +75,7 @@ INSERT INTO input_files VALUES ('../editors/tree-sitter/bindings/go/go.mod', '83
 INSERT INTO input_files VALUES ('../go.work', '5520029497647297585', 600);
 INSERT INTO input_files VALUES ('../lang/go/go.mod', '7954702715894790837', 2937);
 INSERT INTO input_files VALUES ('../parser/go/go.mod', '8981407798068607887', 354);
-INSERT INTO input_files VALUES ('../praxis/go/go.mod', '4095651813285787870', 901);
+INSERT INTO input_files VALUES ('../praxis/go/go.mod', '9090493554415929086', 889);
 INSERT INTO input_files VALUES ('../pure/format/go/go.mod', '26529068108804278', 1275);
 INSERT INTO input_files VALUES ('../pure/go/go.mod', '3329213193564948557', 565);
 INSERT INTO input_files VALUES ('../pure/query/go/go.mod', '1243758434116708196', 881);
@@ -1215,6 +1215,8 @@ INSERT INTO assertions VALUES ('ast:8989313594377163134', 'ent:SoftwareModule:22
 INSERT INTO assertion_evidence VALUES ('ast:8989313594377163134', 'src:go-tree', 'lang/go/test', NULL, 'rule', 'kg-gomod');
 INSERT INTO assertions VALUES ('ast:9005985559159230451', 'ent:SoftwareModule:6209305093772670448', 'part_of', 'entity', 'ent:SoftwareModule:5973499514960272820', NULL, NULL, NULL, NULL, 1.0, 'asserted', NULL, NULL, '2026-08-07T00:00:00Z', NULL);
 INSERT INTO assertion_evidence VALUES ('ast:9005985559159230451', 'src:go-tree', 'pure/format/go/modules', NULL, 'rule', 'kg-gomod');
+INSERT INTO assertions VALUES ('ast:9058516104194385041', 'ent:SoftwareModule:4818611538248276434', 'depends_on', 'entity', 'ent:SoftwareModule:559301050642427014', NULL, NULL, NULL, NULL, 1.0, 'asserted', NULL, NULL, '2026-08-07T00:00:00Z', NULL);
+INSERT INTO assertion_evidence VALUES ('ast:9058516104194385041', 'src:gomod:praxis-go', 'require block', 'github.com/boru-lang/boru/check/go v0.0.0', 'rule', 'kg-gomod');
 INSERT INTO assertions VALUES ('ast:9059850742711593788', 'ent:SoftwareModule:6706536563979604982', 'has_attribute', 'literal', NULL, '"github.com/boru-lang/boru/parser/go"', 'String', 'go-module-path', NULL, 1.0, 'asserted', NULL, NULL, '2026-08-07T00:00:00Z', NULL);
 INSERT INTO assertion_evidence VALUES ('ast:9059850742711593788', 'src:gomod:parser-go', 'module directive', 'module github.com/boru-lang/boru/parser/go', 'rule', 'kg-gomod');
 INSERT INTO assertions VALUES ('ast:9094837459500650416', 'ent:Document:6399157315994008191', 'supports', 'entity', 'ent:Product:9122085017676103232', NULL, NULL, NULL, NULL, 0.95, 'asserted', NULL, NULL, '2026-08-07T00:00:00Z', NULL);
