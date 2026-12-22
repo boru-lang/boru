@@ -8082,7 +8082,7 @@ that waits for it (`Registry.ForkNested`).
 
 **Divergence:** that count is of DEPTH, on one stack. `await` starts
 every body it is given at once, each on a goroutine and a fork of the
-registry (`lang/go/native/native_temporal_await.go` `makeBranchForks`),
+registry (`praxis/go/modules/timeutil/await.go` `makeBranchForks`),
 and how many are alive is counted nowhere. A function that awaits two
 calls to itself is within the nesting limit in every branch, and has
 2^n of them alive n levels down:

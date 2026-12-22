@@ -361,8 +361,8 @@ var mathNatives = []core.NativeFunc{
 			{Args: []*core.Type{core.TScalar, core.TString}, Impl: core.Go(addConcatHandler), ReturnsFn: check.ReturnsAddConcat(), BarrierPos: -1},
 			// The temporal overloads (Date+CalendarDuration, Instant+ClockDuration, …)
 			// moved to boru:time-util — the module owns the duration types and
-			// exports add/sub word extensions built by
-			// TemporalArithmeticExtensions (below); import transplants them.
+			// exports add/sub word extensions (praxis/go/modules/timeutil,
+			// arith.go); import transplants them.
 		},
 	},
 	{
@@ -375,7 +375,7 @@ var mathNatives = []core.NativeFunc{
 				ReturnsFn: returnsIntArithChecked("sub", subIntFault), BarrierPos: -1,
 			},
 			// Temporal sub overloads: moved to boru:time-util — see the
-			// add note above and TemporalArithmeticExtensions.
+			// add note above.
 		},
 	},
 	{

@@ -28,10 +28,10 @@ import (
 // matrix-util, string-util and type-util — are pure/go/modules'; emitlang
 // and parselang are the format family's (pure/format/go/modules), and
 // parse is its too, in a package of its own (pure/format/go/grammar);
-// minilang is the query family's (pure/query/go/modules); rand is praxis's
-// (praxis/go/modules/rand); find answers all of them.
+// minilang is the query family's (pure/query/go/modules); rand and
+// time-util are praxis's (praxis/go/modules/rand and
+// praxis/go/modules/timeutil); find answers all of them.
 var modules = map[string]func(parent *native.Registry) (native.ModuleDesc, error){
-	"time-util": BuildTimeModule,
 	"tui":       BuildTuiModule,
 	"vm":        BuildVMModule,
 	"report":    BuildReportModule,
@@ -94,7 +94,7 @@ func Resolve(name string, parent *native.Registry) (native.ModuleDesc, error) {
 // the docs and examples docs.go registers for it, or one of the layers'
 // below lang — pure's (pure/go/modules), the format family's
 // (pure/format/go/modules), the query family's (pure/query/go/modules) or
-// praxis's (praxis/go/modules/rand) — which carry their own. Resolving it
+// praxis's (praxis/go/modules) — which carry their own. Resolving it
 // stamps each exported function with its provenance and docs
 // (pure.NativeModule).
 func find(name string) (pure.NativeModule, bool) {
@@ -109,14 +109,16 @@ func find(name string) (pure.NativeModule, bool) {
 // layerModules are the native modules of the layers below lang, by name:
 // pure's (pure/go/modules), the format family's (pure/format/go/modules,
 // and boru:parse from pure/format/go/grammar), the query family's
-// (pure/query/go/modules) and praxis's (praxis/go/modules/rand). The
-// language offers them all, so it makes them once. Its boru:string-util
+// (pure/query/go/modules) and praxis's (praxis/go/modules/rand and
+// praxis/go/modules/timeutil). The language offers them all, so it makes
+// them once. Its boru:string-util
 // normalises Unicode, with x/text's normaliser (normalize.Unicode), which
 // pure does not link; its boru:minilang reads Micron literals and answers
 // jq's clock and time-zone functions with what the language gives it
 // (miniLangHost); its boru:parselang parses aontu too, after the tabnas
 // kinds (aontuKind); its boru:rand seeds each import's generator from the
-// run's clock (randModule).
+// run's clock (randModule), and its boru:time-util reads the time from
+// that clock (timeModule).
 var layerModules = func() map[string]pure.NativeModule {
 	byName := map[string]pure.NativeModule{}
 	for _, m := range append(append(puremods.All(), fmtmods.All()...), grammar.Parse()) {
@@ -130,6 +132,8 @@ var layerModules = func() map[string]pure.NativeModule {
 	byName[pl.Name] = pl
 	rnd := randModule()
 	byName[rnd.Name] = rnd
+	tu := timeModule()
+	byName[tu.Name] = tu
 	return byName
 }()
 
@@ -159,30 +163,12 @@ func InstallArrayExports(r *native.Registry) error {
 	return installModuleExports(r, puremods.ArrayUtil())
 }
 
-// InstallTimeExports builds the time module and installs its exports as defs.
+// InstallTimeExports builds the time module (timeModule) and installs its
+// exports as defs, with its word extensions (the temporal add, sub, div
+// and mod overloads), so the bare words gain them as under the real
+// import.
 func InstallTimeExports(r *native.Registry) error {
-	desc, err := BuildTimeModule(r)
-	if err != nil {
-		return err
-	}
-	for name, exportMap := range desc.Exports {
-		r.Defs.Push(name, native.NewMap(exportMap))
-	}
-	// Transplant the module's word extensions (the temporal add / sub
-	// overloads) like the real import path does — this helper is the
-	// test/host shim for `import "boru:time-util"`, and bare add / sub
-	// must gain the overloads under it too.
-	for _, exportMap := range desc.Exports {
-		for _, key := range exportMap.Keys() {
-			v, _ := exportMap.Get(key)
-			if ext, ok := native.IsWordExtension(v); ok {
-				if err := transplantExtension(r, ext, "boru:time-util", "boru:time-util"); err != nil {
-					return err
-				}
-			}
-		}
-	}
-	return nil
+	return installModuleExports(r, timeModule())
 }
 
 // InstallMatrixExports builds the matrix module and installs its exports as
@@ -197,7 +183,7 @@ func InstallMatrixExports(r *native.Registry) error {
 // and host shim for `import "boru:<m.Name>"`.
 func installModuleExports(r *native.Registry, m pure.NativeModule) error {
 	desc, err := m.Build(r)
-	if err != nil { //covergate:allow called only with MathUtil, ArrayUtil, MatrixUtil and boru:rand, whose builds fail only where pure.ModuleHome does — on a native name core.ValidateWordName refuses, and their natives' names are fixed literals it accepts, or where core.NewRegistry does, which ModuleHome's own guard proves unreachable
+	if err != nil { //covergate:allow called only with MathUtil, ArrayUtil, MatrixUtil, boru:rand and boru:time-util, whose builds fail only where pure.ModuleHome does — on a native name core.ValidateWordName refuses, and their natives' names are fixed literals it accepts, or where core.NewRegistry does, which ModuleHome's own guard proves unreachable
 		return err
 	}
 	for name, exportMap := range desc.Exports {
@@ -263,7 +249,7 @@ func InstallNetExports(r *native.Registry) error {
 	// Transplant the module's word extensions (the Fetch accessor
 	// overloads) like the real import path does. Without this the shim
 	// and `import "boru:net"` would DISAGREE about whether a Response
-	// answers `.status` — the same reason InstallTimeExports transplants.
+	// answers `.status` — the same reason installModuleExports transplants.
 	for _, exportMap := range desc.Exports {
 		for _, key := range exportMap.Keys() {
 			v, _ := exportMap.Get(key)

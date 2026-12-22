@@ -7,7 +7,8 @@ package native
 // falls back to the member's carrier. Before the count each of these
 // recursed as deep as the value went, and one deep enough ran the Go stack
 // out, which ends the process. (The captures of a macro built inside a fn
-// are pure's: pure/go/macro_guards_test.go.)
+// are pure's: pure/go/macro_guards_test.go; `await`'s read of its branches
+// is boru:time-util's: praxis/go/modules/timeutil/await_depth_test.go.)
 
 import (
 	"testing"
@@ -51,26 +52,5 @@ func TestSendDepth(t *testing.T) {
 		return err
 	}) {
 		t.Error("send of an error carrying a list past the bound: want the copy's refusal, counted once")
-	}
-}
-
-// `await` reads each branch to its end or refuses it. Its walk stops at the
-// bound and a word past the bound still runs, so a branch whose write sits
-// beyond an over-deep list must not pass as reaching nothing: it would share
-// the container with the other branches. At the bound the write is found.
-func TestBranchSharingViolationDepth(t *testing.T) {
-	r := seam5Reg(t)
-	r.Defs.Push("m", NewFlexMap(NewOrderedMap()))
-	branch := func(levels int) Value {
-		return NewList([]Value{depthCallersList(levels), NewWord("m"), NewWord("set")})
-	}
-	if _, _, err := branchSharingViolation(r, []Value{branch(core.MaxValueDepth + 1)}); !core.IsValueTooDeep(err) {
-		t.Errorf("a branch past the bound: error %v, want the refusal", err)
-	}
-	if _, err := makeBranchForks(r, []Value{branch(core.MaxValueDepth + 1)}); !core.IsValueTooDeep(err) {
-		t.Errorf("forks over a branch past the bound: error %v, want the refusal", err)
-	}
-	if name, kind, err := branchSharingViolation(r, []Value{branch(core.MaxValueDepth)}); err != nil || name != "m" || kind != "FlexMap" {
-		t.Errorf("a branch at the bound = %q, %q, %v; want m, FlexMap", name, kind, err)
 	}
 }

@@ -6,7 +6,7 @@ Design for `boru:stream` — the streaming & concurrency module.
 
 boru today has eager `list` and one-shot async primitives (`await`,
 `await-any`, `await-first`, `await-full` in
-`lang/go/native/native_temporal_await.go`), but no first-class story for:
+`praxis/go/modules/timeutil/await.go`), but no first-class story for:
 
 - **lazy / unbounded data** (line-by-line file reading, paginated APIs,
   long-running event sources),
@@ -344,7 +344,8 @@ cat events.log \
 New files mirror the `boru:time` pattern in `lang/go/modules/`:
 
 - `lang/go/modules/stream.go` — `BuildStreamModule` plus the exports
-  table. Mirrors `BuildTimeModule` in `lang/go/modules/time.go`.
+  table. Mirrors boru:time-util's builder
+  (`praxis/go/modules/timeutil/timeutil.go`).
 - `lang/go/modules/stream_runtime.go` — concrete `Stream`, `Channel`,
   `Job` implementations: goroutines, bounded channels, cancellation
   tokens. Internal to the module.
@@ -367,7 +368,7 @@ var modules = map[string]func(parent *native.Registry) (native.ModuleDesc, error
 
 New type registrations in `lang/go/native/native_type.go` (`TStream`,
 `TChannel`, `TJob`). The existing await machinery in
-`lang/go/native/native_temporal_await.go` is reused for `Job`; the
+`praxis/go/modules/timeutil/await.go` is reused for `Job`; the
 stream module wraps but does not duplicate it.
 
 ## External processes (sketch only — NOT in v1)

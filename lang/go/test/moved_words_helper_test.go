@@ -1,8 +1,11 @@
 package test
 
 import (
+	"time"
+
 	lang "github.com/boru-lang/boru/lang/go"
 	"github.com/boru-lang/boru/lang/go/native"
+	"github.com/boru-lang/boru/praxis/go/modules/timeutil"
 	"github.com/boru-lang/boru/pure/format/go/normalize"
 	pure "github.com/boru-lang/boru/pure/go"
 	puremods "github.com/boru-lang/boru/pure/go/modules"
@@ -18,7 +21,7 @@ func seedBoru(a *lang.Boru) {
 		native.NetModuleNatives(native.MintFetchTypes(a.NativeRegistry())),
 		puremods.BitwiseModuleNatives(),
 		pure.TPartialNatives(),
-		native.TimeAsyncModuleNatives(native.MintTemporalModuleTypes(a.NativeRegistry())),
+		timeutil.AsyncNatives(native.MintTemporalModuleTypes(a.NativeRegistry()), runClock),
 		puremods.LogicModuleNatives(),
 		puremods.StringModuleNatives(normalize.Unicode),
 	}
@@ -28,3 +31,8 @@ func seedBoru(a *lang.Boru) {
 		}
 	}
 }
+
+// runClock is the time it is on r's clock (native.EffectiveClock), the one
+// the language's boru:time-util reads: the clock the harnesses give the
+// bare temporal words.
+func runClock(r *native.Registry) time.Time { return native.EffectiveClock(r).Now() }

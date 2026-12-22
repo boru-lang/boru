@@ -25,7 +25,7 @@
 // the gate sees the network code it is there to keep out.
 //
 // Two checks, the first on every platform and the second where the
-// binary is ELF:
+// binary is ELF, and a third over praxis's leaves:
 //
 //   - `go list -deps` with cgo on must not reach net or runtime/cgo from a
 //     static tier, read for this machine and for linux, darwin and windows
@@ -38,6 +38,14 @@
 //     program interpreter (PT_INTERP) and need no shared library
 //     (DT_NEEDED). It runs a program, too, to show the static binary
 //     works, and holds tier2 to within 3 MB of tier1 (§3.8).
+//   - Each of praxis's leaves — the packages a host takes without
+//     praxis's root (praxis/go/CLAUDE.md, "A light set lives in a leaf")
+//     — must reach neither the root nor its capability slots, read for
+//     the same platforms. withpraxis holds the leaves it offers static as
+//     well. boru:time-util (praxis/go/modules/timeutil) is held by this
+//     check alone: its temporal types are basic's content package's, so a
+//     host that offers it links net, and it is not for the static tiers
+//     until those types leave content.
 //
 // If it fails on a package you changed: the static tiers must not import
 // net, or a package that does. A word that needs the network belongs in
@@ -62,6 +70,7 @@ import (
 	parser "github.com/boru-lang/boru/parser/go"
 	"github.com/boru-lang/boru/praxis/go/fileinfo"
 	"github.com/boru-lang/boru/praxis/go/modules/rand"
+	"github.com/boru-lang/boru/praxis/go/modules/timeutil"
 	"github.com/boru-lang/boru/praxis/go/output"
 	format "github.com/boru-lang/boru/pure/format/go"
 	"github.com/boru-lang/boru/pure/format/go/grammar"
@@ -93,6 +102,7 @@ var (
 	_ = output.InstallPrint
 	_ = fileinfo.Install
 	_ = rand.Module
+	_ = timeutil.Module
 )
 
 // tier is one program the gate builds.
@@ -150,7 +160,14 @@ func goTool(t *testing.T, platform string, args ...string) []byte {
 // graph says so. It also returns the program's own import path.
 func importGraph(t *testing.T, dir, platform string) (map[string][]string, string) {
 	t.Helper()
-	out := goTool(t, platform, "list", "-deps", "-f", "{{.ImportPath}}:{{range .Imports}} {{.}}{{end}}", "./testdata/"+dir)
+	return packageGraph(t, "./testdata/"+dir, platform)
+}
+
+// packageGraph is importGraph for the package pkg, named as the go tool
+// takes it: an import path, or a directory.
+func packageGraph(t *testing.T, pkg, platform string) (map[string][]string, string) {
+	t.Helper()
+	out := goTool(t, platform, "list", "-deps", "-f", "{{.ImportPath}}:{{range .Imports}} {{.}}{{end}}", pkg)
 	graph := map[string][]string{}
 	var last string
 	sc := bufio.NewScanner(bytes.NewReader(out))
@@ -172,7 +189,7 @@ func importGraph(t *testing.T, dir, platform string) (map[string][]string, strin
 		t.Fatalf("go list: %v", err)
 	}
 	if last == "" {
-		t.Fatalf("go list: no packages for %s", dir)
+		t.Fatalf("go list: no packages for %s", pkg)
 	}
 	return graph, last
 }
@@ -230,6 +247,33 @@ func TestTierImportsNoNetwork(t *testing.T) {
 				for _, pkg := range netPackages {
 					if chain := importChain(graph, root, pkg); chain != nil {
 						t.Errorf("%s reaches %s for %s: %s", tr.dir, pkg, name, strings.Join(chain, " → "))
+					}
+				}
+			})
+		}
+	}
+}
+
+// praxisRoot is praxis's root package. It links its capability slots
+// (praxisRoot/capabilities), and with them net, net/http and crypto/tls.
+const praxisRoot = "github.com/boru-lang/boru/praxis/go"
+
+// praxisLeaves are praxis's packages that a host takes without its root,
+// relative to it.
+var praxisLeaves = []string{"output", "fileinfo", "modules/rand", "modules/timeutil"}
+
+func TestPraxisLeavesImportNoRoot(t *testing.T) {
+	for _, platform := range platforms {
+		name, tag := platform, strings.ReplaceAll(platform, "/", "_")
+		if platform == "" {
+			name, tag = "this machine", "host"
+		}
+		for _, leaf := range praxisLeaves {
+			t.Run(strings.ReplaceAll(leaf, "/", "_")+"_"+tag, func(t *testing.T) {
+				graph, root := packageGraph(t, praxisRoot+"/"+leaf, platform)
+				for _, pkg := range []string{praxisRoot, praxisRoot + "/capabilities"} {
+					if chain := importChain(graph, root, pkg); chain != nil {
+						t.Errorf("%s reaches %s for %s: %s", leaf, pkg, name, strings.Join(chain, " → "))
 					}
 				}
 			})

@@ -4,8 +4,8 @@ The part of [boru](https://github.com/boru-lang/boru) that acts on the
 world outside a run: output, files, the environment, the clock,
 randomness, processes, the network, logging and the terminal, and what
 the words that do so act through. So far the module holds its first
-words, `print` and the source-location words, its first native module,
-`boru:rand`, and the latter:
+words, `print` and the source-location words, its first native modules,
+`boru:rand` and `boru:time-util`, and the latter:
 the capability implementations, which a host hands its runs, with the
 slots on a registry it hands them through, and the permissions model,
 which confines what a run may do with them; and the
@@ -21,7 +21,7 @@ go get github.com/boru-lang/boru/praxis/go
 ```
 
 The import path ends in `/go`, like the repository's other modules. It
-has ten packages so far:
+has eleven packages so far:
 
 - **`output`** (`github.com/boru-lang/boru/praxis/go/output`), the
   words that write to a run's output: `InstallPrint` installs `print`,
@@ -46,6 +46,22 @@ has ten packages so far:
   so a host that fixes the clock fixes what an unseeded program draws.
   It imports the kernel and pure's native-module kit, and nothing of
   praxis's root.
+- **`modules/timeutil`**
+  (`github.com/boru-lang/boru/praxis/go/modules/timeutil`),
+  `boru:time-util`, time for a program: Instants, Dates and DateTimes
+  from the clock or from Unix time, the calendar and clock durations
+  between them and the `add`, `sub`, `div` and `mod` overloads an import
+  gives the bare words, time zones, formatting, and the words that wait —
+  `TimeUtil.sleep`, `TimeUtil.timeout`, `TimeUtil.interval`,
+  `TimeUtil.await` and `TimeUtil.cancel`. `Module` reads the wall clock;
+  `ModuleWith` takes a function the host gives it, which the language
+  answers with the run's clock, so under a fixed clock `TimeUtil.now`,
+  `today` and `elapsed` answer the same on every run. The waits are real
+  time on every host. It imports the kernel, the type checker, basic's
+  content types and pure's kit, and nothing of praxis's root; but those
+  content types validate what they hold with `net`, so a host that
+  offers the module links `net`, and with cgo on the C library, until
+  they leave the content package.
 
 - **`praxis`** (`github.com/boru-lang/boru/praxis/go`), the slots on a
   registry that hold what a host hands a run, with the functions a host
@@ -133,7 +149,8 @@ on the file system, [x/sys](https://pkg.go.dev/golang.org/x/sys) for
 locks, memory maps, extended attributes and file-system information, and
 [x/term](https://pkg.go.dev/golang.org/x/term) for the terminal probe.
 `tuikit` uses the standard library alone; `output` and `fileinfo` the
-kernel alone, and `modules/rand` the kernel and pure. The root package
+kernel alone, `modules/rand` the kernel and pure, and `modules/timeutil`
+the kernel, the checker, basic's content types and pure. The root package
 links the capability implementations, and with them the network code, so
 a set or a module a lower tier may take does not live there.
 
@@ -160,11 +177,15 @@ r.InitRootContext()
 r.MarkReady()
 ```
 
-A host offers `boru:rand` the way it offers pure's native modules, with
-a resolver; `import "boru:rand"` then binds `Rand`:
+A host offers `boru:rand` and `boru:time-util` the way it offers pure's
+native modules, with a resolver; `import "boru:rand"` then binds `Rand`,
+and `import "boru:time-util"` binds `TimeUtil`:
 
 ```go
-r.Modules.Resolver = pure.NativeResolver(rand.Module()) // or rand.ModuleWith(seed)
+r.Modules.Resolver = pure.NativeResolver(
+	rand.Module(),     // or rand.ModuleWith(seed)
+	timeutil.Module(), // or timeutil.ModuleWith(now)
+)
 ```
 
 A host that runs programs it did not write gives the run a policy. With

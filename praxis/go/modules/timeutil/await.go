@@ -1,10 +1,11 @@
-package native
+package timeutil
 
 import (
 	"fmt"
 	"sort"
 	"sync"
 
+	check "github.com/boru-lang/boru/check/go"
 	core "github.com/boru-lang/boru/core/go"
 )
 
@@ -14,7 +15,7 @@ import (
 // parallelResult holds the outcome of one parallel branch.
 type parallelResult struct {
 	index  int
-	values []Value
+	values []core.Value
 	err    bool // true if the branch produced an error value or runtime error
 }
 
@@ -70,45 +71,49 @@ type parallelResult struct {
 // TestAwaitOpaqueRefIsNotRefusedWithoutAMutable holding the other side so
 // the fallback cannot grow into declining map keys and branch-locals.
 //
-// A value is read to its end or not at all, on a count (value_depth.go): an
+// A value is read to its end or not at all, on a count (core.ValueWalk): an
 // immutable List or Map nested past the bound is refused with await's
 // evaluation_limit, since "nothing mutable" in the part read would let a
 // container below it be shared. A flex container answers at its own level,
 // so one that holds itself is declined before the walk goes into it.
-func sharedMutableKind(v Value) (string, error) {
+func sharedMutableKind(v core.Value) (string, error) {
 	var w valueWalk
 	kind := w.sharedMutable(v)
-	if err := w.refused("await"); err != nil {
+	if err := w.Refused("await"); err != nil {
 		return "", err
 	}
 	return kind, nil
 }
 
+// valueWalk is sharedMutableKind's walk of a value's levels, on the
+// kernel's count (core.ValueWalk).
+type valueWalk struct{ core.ValueWalk }
+
 // sharedMutable is sharedMutableKind at one level of its walk.
-func (w *valueWalk) sharedMutable(v Value) string {
+func (w *valueWalk) sharedMutable(v core.Value) string {
 	if v.Parent() == nil {
 		return ""
 	}
 	switch {
-	case v.Parent().ConformsTo(TFlexMap), v.Parent().ConformsTo(TWeakFlexMap):
+	case v.Parent().ConformsTo(core.TFlexMap), v.Parent().ConformsTo(core.TWeakFlexMap):
 		return "FlexMap"
-	case v.Parent().ConformsTo(TFlexList), v.Parent().ConformsTo(TWeakFlexList):
+	case v.Parent().ConformsTo(core.TFlexList), v.Parent().ConformsTo(core.TWeakFlexList):
 		return "FlexList"
-	case v.Parent().ConformsTo(TStore):
+	case v.Parent().ConformsTo(core.TStore):
 		return "Store"
-	case v.Parent().ConformsTo(TTable):
+	case v.Parent().ConformsTo(core.TTable):
 		return "Table"
 	}
 	switch d := v.Data().(type) {
-	case ClassInstanceInfo:
+	case core.ClassInstanceInfo:
 		return "Object"
-	case ListPayload:
+	case core.ListPayload:
 		for _, e := range d.Elems {
 			if k := w.sharedMutableIn(e); k != "" {
 				return k
 			}
 		}
-	case MapPayload:
+	case core.MapPayload:
 		if d.M != nil {
 			for _, key := range d.M.Keys() {
 				e, _ := d.M.Get(key)
@@ -123,7 +128,7 @@ func (w *valueWalk) sharedMutable(v Value) string {
 
 // sharedMutableIn is sharedMutable a level down: "" — the walk over — past
 // the bound.
-func (w *valueWalk) sharedMutableIn(v Value) string {
+func (w *valueWalk) sharedMutableIn(v core.Value) string {
 	if !w.Enter() {
 		return ""
 	}
@@ -134,7 +139,7 @@ func (w *valueWalk) sharedMutableIn(v Value) string {
 
 // branchTokens returns a branch element's body tokens for either shape:
 // the raw token list, or the BoruImpl body a fn value carries.
-func branchTokens(elem Value) []Value {
+func branchTokens(elem core.Value) []core.Value {
 	if fd, ok := elem.Data().(*core.FnDefInfo); ok {
 		for i := range fd.Signatures {
 			if a, isBoru := fd.Signatures[i].Impl.(*core.BoruImpl); isBoru {
@@ -143,7 +148,7 @@ func branchTokens(elem Value) []Value {
 		}
 		return nil
 	}
-	body, err := AsList(elem)
+	body, err := core.AsList(elem)
 	if err != nil || body.IsNil() {
 		return nil
 	}
@@ -185,7 +190,7 @@ func branchRefIsOpaque(name string) bool {
 // in-place-mutable container. It answers the only question that matters
 // once a branch reference has gone opaque: is there anything here for it
 // to reach? A binding it cannot read to its end is the refusal.
-func scopeSharedMutable(r *Registry) (string, string, error) {
+func scopeSharedMutable(r *core.Registry) (string, string, error) {
 	names := r.Defs.Names()
 	sort.Strings(names) // deterministic: the same program names the same binding
 	for _, n := range names {
@@ -202,7 +207,7 @@ func scopeSharedMutable(r *Registry) (string, string, error) {
 	return "", "", nil
 }
 
-func branchSharingViolation(r *Registry, elems []Value) (string, string, error) {
+func branchSharingViolation(r *core.Registry, elems []core.Value) (string, string, error) {
 	seen := map[string]bool{}
 	var offender, kind string
 	// refusal is a value the check could not read to its end.
@@ -211,7 +216,7 @@ func branchSharingViolation(r *Registry, elems []Value) (string, string, error) 
 	// not a violation by itself — a map key (`m set a 1` walks `a` as a bare
 	// Word) and a branch-local `def` are both opaque and both harmless.
 	var opaque string
-	inspect := func(name string, v Value) bool {
+	inspect := func(name string, v core.Value) bool {
 		bad, err := sharedMutableKind(v)
 		if err != nil {
 			refusal = err
@@ -230,7 +235,7 @@ func branchSharingViolation(r *Registry, elems []Value) (string, string, error) 
 	// CompileStoresBodyList spawn pattern runParallelBranch unwraps). Miss
 	// the second and the boundary is unguarded on the default path — the
 	// only path most programs take.
-	var work [][]Value
+	var work [][]core.Value
 	for _, elem := range elems {
 		if toks := branchTokens(elem); len(toks) > 0 {
 			work = append(work, toks)
@@ -254,7 +259,7 @@ func branchSharingViolation(r *Registry, elems []Value) (string, string, error) 
 	for len(work) > 0 && offender == "" && refusal == nil {
 		tokens := work[0]
 		work = work[1:]
-		err := WalkBodyWordsStrict(tokens, func(w WordInfo, _ Value) {
+		err := core.WalkBodyWordsStrict(tokens, func(w core.WordInfo, _ core.Value) {
 			if offender != "" || refusal != nil || seen[w.Name] {
 				return
 			}
@@ -269,7 +274,7 @@ func branchSharingViolation(r *Registry, elems []Value) (string, string, error) 
 			if inspect(w.Name, bound) {
 				return
 			}
-			if fd, isFn := bound.Data().(*FnDefInfo); isFn {
+			if fd, isFn := bound.Data().(*core.FnDefInfo); isFn {
 				for _, c := range fd.Captured {
 					if inspect(c.Name, c.Value) {
 						return
@@ -343,7 +348,7 @@ func branchSharingViolation(r *Registry, elems []Value) (string, string, error) 
 // would make the same programs work silently, but it hides the sharing
 // the author wrote and pays a per-branch copy for every container in
 // scope.
-func makeBranchForks(r *Registry, elems []Value) ([]*Registry, error) {
+func makeBranchForks(r *core.Registry, elems []core.Value) ([]*core.Registry, error) {
 	name, kind, err := branchSharingViolation(r, elems)
 	if err != nil {
 		return nil, err
@@ -357,9 +362,9 @@ func makeBranchForks(r *Registry, elems []Value) ([]*Registry, error) {
 				"shared container is a data race; pass an immutable List/Map, or "+
 				"build the container inside each branch and combine the results")
 	}
-	out := NewSyncWriter(r.Output)
-	errOut := NewSyncWriter(r.ErrOutput)
-	forks := make([]*Registry, len(elems))
+	out := core.NewSyncWriter(r.Output)
+	errOut := core.NewSyncWriter(r.ErrOutput)
+	forks := make([]*core.Registry, len(elems))
 	for i := range forks {
 		// await waits for its branches, so a branch is nested where await
 		// stands: its fork counts on from the runs, the imports and the
@@ -382,7 +387,7 @@ func makeBranchForks(r *Registry, elems []Value) ([]*Registry, error) {
 // that went on counting them was refused for work that is sound: a file it
 // imported, loaded and done with since, as a cycle (core's nestedUnder).
 // From now each counts from nothing, as a timer's body does.
-func releaseBranches(forks []*Registry) {
+func releaseBranches(forks []*core.Registry) {
 	for _, f := range forks {
 		f.ReleaseNested()
 	}
@@ -391,13 +396,13 @@ func releaseBranches(forks []*Registry) {
 // runParallelBranch executes one element with do semantics on its own
 // isolated registry fork: a raw list runs as an interpreter sub-program;
 // anything else is returned as a single value.
-func runParallelBranch(reg *Registry, elem Value) parallelResult {
-	if elem.Parent().ConformsTo(TList) && elem.Data() != nil && !IsTypedList(&elem) && !IsTableType(elem) {
-		_lst, _ := AsList(elem)
+func runParallelBranch(reg *core.Registry, elem core.Value) parallelResult {
+	if elem.Parent().ConformsTo(core.TList) && elem.Data() != nil && !core.IsTypedList(&elem) && !core.IsTableType(elem) {
+		_lst, _ := core.AsList(elem)
 		return interpretBranchBody(reg, _lst.Elems())
 	}
 	// Non-list element: just return it as-is.
-	return parallelResult{values: []Value{elem}}
+	return parallelResult{values: []core.Value{elem}}
 }
 
 // interpretBranchBody runs a branch's raw token list on a fresh interpreter
@@ -410,28 +415,28 @@ func runParallelBranch(reg *Registry, elem Value) parallelResult {
 // as debt (`await {mode:'first'} [[]]` is the row). The compile side cannot
 // remove it either — compileStoredBody declines an empty token list, so an
 // empty branch is the one shape that reaches here with nothing to do.
-func interpretBranchBody(reg *Registry, body []Value) parallelResult {
+func interpretBranchBody(reg *core.Registry, body []core.Value) parallelResult {
 	if len(body) == 0 {
 		return branchOutcome(nil, nil)
 	}
-	result, runErr := New(reg).Run(body)
+	result, runErr := core.New(reg).Run(body)
 	return branchOutcome(result, runErr)
 }
 
 // branchOutcome maps a branch run's (result, error) to a parallelResult —
 // one shared mapping so the compiled and interpreted paths agree exactly.
-func branchOutcome(result []Value, runErr error) parallelResult {
+func branchOutcome(result []core.Value, runErr error) parallelResult {
 	if runErr != nil {
-		return parallelResult{values: []Value{NewError(runErr)}, err: true}
+		return parallelResult{values: []core.Value{core.NewError(runErr)}, err: true}
 	}
-	if len(result) == 1 && IsError(result[0]) {
+	if len(result) == 1 && core.IsError(result[0]) {
 		return parallelResult{values: result, err: true}
 	}
 	return parallelResult{values: result}
 }
 
 // awaitAll waits for all branches to succeed. Returns the first error if any reject.
-func awaitAll(r *Registry, elems []Value) ([]Value, error) {
+func awaitAll(r *core.Registry, elems []core.Value) ([]core.Value, error) {
 	results := make([]parallelResult, len(elems))
 	forks, ferr := makeBranchForks(r, elems)
 	if ferr != nil {
@@ -441,7 +446,7 @@ func awaitAll(r *Registry, elems []Value) ([]Value, error) {
 	wg.Add(len(elems))
 
 	for i, elem := range elems {
-		go func(idx int, e Value, reg *Registry) {
+		go func(idx int, e core.Value, reg *core.Registry) {
 			defer wg.Done()
 			pr := runParallelBranch(reg, e)
 			pr.index = idx
@@ -459,20 +464,20 @@ func awaitAll(r *Registry, elems []Value) ([]Value, error) {
 
 	// Collect all results into a list. Each branch's result is unwrapped
 	// if it produced exactly one value.
-	out := make([]Value, len(results))
+	out := make([]core.Value, len(results))
 	for i, pr := range results {
 		if len(pr.values) == 1 {
 			out[i] = pr.values[0]
 		} else {
-			out[i] = NewList(pr.values)
+			out[i] = core.NewList(pr.values)
 		}
 	}
-	return []Value{NewList(out)}, nil
+	return []core.Value{core.NewList(out)}, nil
 }
 
 // awaitFull waits for all branches to complete and returns a list of
 // {status:'ok, value:...} or {status:'error, value:...} maps.
-func awaitFull(r *Registry, elems []Value) ([]Value, error) {
+func awaitFull(r *core.Registry, elems []core.Value) ([]core.Value, error) {
 	results := make([]parallelResult, len(elems))
 	forks, ferr := makeBranchForks(r, elems)
 	if ferr != nil {
@@ -482,7 +487,7 @@ func awaitFull(r *Registry, elems []Value) ([]Value, error) {
 	wg.Add(len(elems))
 
 	for i, elem := range elems {
-		go func(idx int, e Value, reg *Registry) {
+		go func(idx int, e core.Value, reg *core.Registry) {
 			defer wg.Done()
 			pr := runParallelBranch(reg, e)
 			pr.index = idx
@@ -491,33 +496,33 @@ func awaitFull(r *Registry, elems []Value) ([]Value, error) {
 	}
 	wg.Wait()
 
-	out := make([]Value, len(results))
+	out := make([]core.Value, len(results))
 	for i, pr := range results {
-		m := NewOrderedMap()
+		m := core.NewOrderedMap()
 		if pr.err {
-			m.Set("status", NewAtom("error"))
+			m.Set("status", core.NewAtom("error"))
 		} else {
-			m.Set("status", NewAtom("ok"))
+			m.Set("status", core.NewAtom("ok"))
 		}
 		if len(pr.values) == 1 {
 			m.Set("value", pr.values[0])
 		} else {
-			m.Set("value", NewList(pr.values))
+			m.Set("value", core.NewList(pr.values))
 		}
-		out[i] = NewMap(m)
+		out[i] = core.NewMap(m)
 	}
-	return []Value{NewList(out)}, nil
+	return []core.Value{core.NewList(out)}, nil
 }
 
 // awaitFirst returns the result of whichever branch finishes first.
-func awaitFirst(r *Registry, elems []Value) ([]Value, error) {
+func awaitFirst(r *core.Registry, elems []core.Value) ([]core.Value, error) {
 	forks, ferr := makeBranchForks(r, elems)
 	if ferr != nil {
 		return nil, ferr
 	}
 	ch := make(chan parallelResult, len(elems))
 	for i, elem := range elems {
-		go func(idx int, e Value, reg *Registry) {
+		go func(idx int, e core.Value, reg *core.Registry) {
 			pr := runParallelBranch(reg, e)
 			pr.index = idx
 			ch <- pr
@@ -530,7 +535,7 @@ func awaitFirst(r *Registry, elems []Value) ([]Value, error) {
 
 // awaitAny returns the first successful result. If all reject, returns
 // the last error.
-func awaitAny(r *Registry, elems []Value) ([]Value, error) {
+func awaitAny(r *core.Registry, elems []core.Value) ([]core.Value, error) {
 	type indexedResult struct {
 		pr parallelResult
 	}
@@ -541,7 +546,7 @@ func awaitAny(r *Registry, elems []Value) ([]Value, error) {
 	}
 	ch := make(chan indexedResult, len(elems))
 	for i, elem := range elems {
-		go func(idx int, e Value, reg *Registry) {
+		go func(idx int, e core.Value, reg *core.Registry) {
 			pr := runParallelBranch(reg, e)
 			pr.index = idx
 			ch <- indexedResult{pr: pr}
@@ -566,7 +571,7 @@ func awaitAny(r *Registry, elems []Value) ([]Value, error) {
 // awaitRunner selects doAwait's per-mode implementation, or nil when the
 // mode has no arm. The handler and the check-time mirror share this ONE
 // table, so a mode can never be known to one and unknown to the other.
-func awaitRunner(mode string) func(*Registry, []Value) ([]Value, error) {
+func awaitRunner(mode string) func(*core.Registry, []core.Value) ([]core.Value, error) {
 	switch mode {
 	case "all":
 		return awaitAll
@@ -583,7 +588,7 @@ func awaitRunner(mode string) func(*Registry, []Value) ([]Value, error) {
 // awaitUnknownMode is doAwait's unknown-mode raise. The mirror reports it
 // through this same constructor, so the check diagnostic and the runtime
 // error cannot drift in code or in detail.
-func awaitUnknownMode(r *Registry, mode string) error {
+func awaitUnknownMode(r *core.Registry, mode string) error {
 	return r.BoruError("await_error",
 		fmt.Sprintf("await: unknown mode %q, expected all, full, first, or any", mode), "await")
 }
@@ -599,8 +604,8 @@ func awaitUnknownMode(r *Registry, mode string) error {
 // P2). In the mirror the drift is worse than imprecision — a nil-backed
 // empty list with an unknown mode would be flagged error-severity while
 // doAwait returns the empty List and the program runs.
-func awaitParallelsEmpty(parallels Value) bool {
-	lst, err := AsList(parallels)
+func awaitParallelsEmpty(parallels core.Value) bool {
+	lst, err := core.AsList(parallels)
 	return err == nil && lst.Len() == 0
 }
 
@@ -610,8 +615,8 @@ func awaitParallelsEmpty(parallels Value) bool {
 // Position 1 is checked SHALLOW on purpose — the validator asks it for
 // Len() alone, and the elements are unevaluated code bodies that deep
 // concreteness would decline for no reason.
-func awaitModeGate(args []Value) bool {
-	return len(args) == 2 && DeepConcreteOptionsAt(0)(args) && IsConcrete(&args[1])
+func awaitModeGate(args []core.Value) bool {
+	return len(args) == 2 && check.DeepConcreteOptionsAt(0)(args) && core.IsConcrete(&args[1])
 }
 
 // awaitModeMirror flags an unknown {mode:} at check time.
@@ -621,9 +626,9 @@ func awaitModeGate(args []Value) bool {
 // runner, so `await {mode:'bogus'} []` runs clean. A mirror that validated
 // the mode first would flag that program — the handler-order rule on a word
 // where a short-circuit sits between the entry and the raise being mirrored.
-func awaitModeMirror() ReturnsFunc {
-	return MirrorReturns("await", awaitModeGate,
-		func(args []Value, r *Registry) error {
+func awaitModeMirror() core.ReturnsFunc {
+	return check.MirrorReturns("await", awaitModeGate,
+		func(args []core.Value, r *core.Registry) error {
 			// awaitModeGate has already required a concrete operand at 1.
 			if awaitParallelsEmpty(args[1]) {
 				return nil
@@ -640,15 +645,15 @@ func awaitModeMirror() ReturnsFunc {
 // awaitOptsMode reads the `mode` option out of await's options argument.
 // awaitWithOptsHandler and the check model share this ONE reader, so the
 // model can never resolve a different mode than the run does.
-func awaitOptsMode(opts Value) string {
+func awaitOptsMode(opts core.Value) string {
 	mode := "all"
-	if oi, err := AsOptionsType(opts); err == nil {
+	if oi, err := core.AsOptionsType(opts); err == nil {
 		if v, ok := oi.Fields.Get("mode"); ok {
 			mode = awaitModeName(v, mode)
 		}
 		return mode
 	}
-	if optsMap, _ := AsMap(opts); optsMap != nil {
+	if optsMap, _ := core.AsMap(opts); optsMap != nil {
 		if v, ok := optsMap.Get("mode"); ok {
 			mode = awaitModeName(v, mode)
 		}
@@ -661,11 +666,11 @@ func awaitOptsMode(opts Value) string {
 // `{mode:5}` runs the DEFAULT mode rather than reaching doAwait's
 // unknown-mode raise. Preserved verbatim from the handler: the check model
 // has to inherit that quirk, not correct it.
-func awaitModeName(v Value, def string) string {
-	if s, err := AsString(v); err == nil {
+func awaitModeName(v core.Value, def string) string {
+	if s, err := core.AsString(v); err == nil {
 		return s
 	}
-	if a, err := AsAtom(v); err == nil {
+	if a, err := core.AsAtom(v); err == nil {
 		return a
 	}
 	return def
@@ -676,8 +681,8 @@ func awaitModeName(v Value, def string) string {
 // resolves nothing knowable — and "nothing knowable" includes the ARITY:
 // a runtime `first`/`any` mode is reachable, so the model is the variadic
 // spread, not a one-seat Any (NUR067).
-func awaitOptsReturns(args []Value, r *Registry) []Value {
-	if len(args) < 2 || !IsConcrete(&args[0]) {
+func awaitOptsReturns(args []core.Value, r *core.Registry) []core.Value {
+	if len(args) < 2 || !core.IsConcrete(&args[0]) {
 		return awaitVariadicResult(r)
 	}
 	return awaitResidual(r, awaitOptsMode(args[0]), args[1])
@@ -685,9 +690,9 @@ func awaitOptsReturns(args []Value, r *Registry) []Value {
 
 // awaitDefaultReturns models the 1-arg form, which pins mode to "all" —
 // arity 1 on every path, so the variadic machinery is never armed here.
-func awaitDefaultReturns(args []Value, r *Registry) []Value {
+func awaitDefaultReturns(args []core.Value, r *core.Registry) []core.Value {
 	if len(args) < 1 {
-		return []Value{NewCarrier(TAny)}
+		return []core.Value{core.NewCarrier(core.TAny)}
 	}
 	return awaitResidual(r, "all", args[0])
 }
@@ -718,8 +723,8 @@ func awaitDefaultReturns(args []Value, r *Registry) []Value {
 // position that genuinely needs a static count: a call/list operand, a frame
 // promotion, the dead-result drop. There is nothing pass-specific left to
 // say here, which is why this function no longer takes a branch.
-func awaitVariadicResult(r *Registry) []Value {
-	return []Value{core.NewVariadicCarrier(NewTypeLiteral(TAny))}
+func awaitVariadicResult(r *core.Registry) []core.Value {
+	return []core.Value{core.NewVariadicCarrier(core.NewTypeLiteral(core.TAny))}
 }
 
 // awaitResidual walks doAwait's own statement order: a non-concrete
@@ -765,25 +770,25 @@ func awaitVariadicResult(r *Registry) []Value {
 // The two variadic arms fire for a NON-CONCRETE parallels list too: the
 // runtime list could be empty (one List) or not (the winner's residual), so
 // only the variadic claim covers both.
-func awaitResidual(r *Registry, mode string, parallels Value) []Value {
+func awaitResidual(r *core.Registry, mode string, parallels core.Value) []core.Value {
 	if mode == "first" || mode == "any" {
-		if IsConcrete(&parallels) && awaitParallelsEmpty(parallels) {
-			return []Value{NewCarrier(TList)}
+		if core.IsConcrete(&parallels) && awaitParallelsEmpty(parallels) {
+			return []core.Value{core.NewCarrier(core.TList)}
 		}
 		return awaitVariadicResult(r)
 	}
-	if !IsConcrete(&parallels) {
-		return []Value{NewCarrier(TAny)}
+	if !core.IsConcrete(&parallels) {
+		return []core.Value{core.NewCarrier(core.TAny)}
 	}
 	if awaitParallelsEmpty(parallels) {
-		return []Value{NewCarrier(TList)}
+		return []core.Value{core.NewCarrier(core.TList)}
 	}
 	switch mode {
 	case "full":
-		return []Value{NewCarrierTypedList(TMap)}
+		return []core.Value{core.NewCarrierTypedList(core.TMap)}
 	case "all":
-		return []Value{NewDynamicCarrierValue(
-			NewDisjunct([]Value{NewTypeLiteral(TList), NewTypeLiteral(TError)}))}
+		return []core.Value{core.NewDynamicCarrierValue(
+			core.NewDisjunct([]core.Value{core.NewTypeLiteral(core.TList), core.NewTypeLiteral(core.TError)}))}
 	}
-	return []Value{NewCarrier(TAny)}
+	return []core.Value{core.NewCarrier(core.TAny)}
 }

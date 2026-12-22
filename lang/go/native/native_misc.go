@@ -3,20 +3,18 @@ package native
 import (
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/boru-lang/boru/pure/go/help"
 )
 
 // miscNatives covers the smaller engine word groupings: help, describe
-// and referent. The file I/O, stream and temporal words moved to modules
-// (boru:io, boru:time-util), and the module words to pure; the handlers
-// those modules share stay below.
+// and referent. The file I/O and stream words moved to boru:io, the
+// temporal words to boru:time-util (praxis/go/modules/timeutil) and the
+// module words to pure; the file handlers boru:io shares stay below.
 //
 // The supporting helpers (formatFromExt, parseFileOpts, valueToJsonic,
-// doRead, doWrite, runParallelBranch, awaitAll/Full/First/Any,
-// makeDynamicEval, etc.) live in their original feature files (fileio.go,
-// native_help.go, native_temporal_await.go, native_temporal_timeout.go).
+// doRead, doWrite, etc.) live in their feature files (fileio.go,
+// native_help.go).
 var miscNatives = []NativeFunc{
 	// file I/O (read/write) and stream words (stdin/stdout/stderr)
 	// moved to the boru:io module — see io_module.go.
@@ -59,7 +57,7 @@ var miscNatives = []NativeFunc{
 	},
 
 	// timeout / await moved to the boru:time-util module — see
-	// native/time_async_module.go.
+	// praxis/go/modules/timeutil.
 }
 
 // ---- file I/O handlers ----
@@ -492,68 +490,4 @@ func referentHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) (
 	}
 	return nil, r.BoruError("referent_error",
 		fmt.Sprintf("referent: atom %q has no referent (name is unbound)", name), "referent")
-}
-
-// ---- temporal handlers ----
-
-func timeoutListHandler(tt TemporalModuleTypes) Handler {
-	return func(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-		return doTimeout(tt, r, args, true)
-	}
-}
-
-func timeoutWordHandler(tt TemporalModuleTypes) Handler {
-	return func(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-		return doTimeout(tt, r, args, false)
-	}
-}
-
-func doTimeout(tt TemporalModuleTypes, r *Registry, args []Value, isList bool) ([]Value, error) {
-	ms, _ := args[0].AsConcreteInteger()
-	if ms < 0 {
-		return nil, r.BoruError("timeout_error", fmt.Sprintf("timeout: milliseconds must be non-negative, got %d", ms), "timeout")
-	}
-	callback := args[1]
-
-	id := r.GenerateID("T_")
-	// Fork now, on the scheduling goroutine, so the callback runs on an
-	// isolated registry and cannot race the main interpreter when it
-	// fires later on the timer goroutine.
-	fork := r.ForkConcurrent()
-	timer := time.AfterFunc(time.Duration(ms)*time.Millisecond, func() {
-		RunTimerCallback(fork, callback, isList)
-	})
-
-	info := &TimeoutInfo{
-		ID:    id,
-		Ms:    ms,
-		Timer: timer,
-	}
-	return []Value{tt.NewTimeout(info)}, nil
-}
-
-func awaitWithOptsHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	// args[0] = Options, args[1] = List (parallels)
-	return doAwait(r, awaitOptsMode(args[0]), args[1])
-}
-
-func awaitDefaultHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	return doAwait(r, "all", args[0])
-}
-
-func doAwait(r *Registry, mode string, parallels Value) ([]Value, error) {
-	if !IsConcrete(&parallels) {
-		return nil, r.BoruError("await_error", "await: parallels must be a concrete list, got type literal", "await")
-	}
-	_lst, _ := AsList(parallels)
-	elems := _lst.Slice()
-	if len(elems) == 0 {
-		return []Value{NewList([]Value{})}, nil
-	}
-
-	run := awaitRunner(mode)
-	if run == nil {
-		return nil, awaitUnknownMode(r, mode)
-	}
-	return run(r, elems)
 }

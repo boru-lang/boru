@@ -437,7 +437,8 @@ a type (`pure/scalar-op-defaults`). The Bytes type came with them from
 the Go bridge's `[]byte` conversion with it; the Bytes words stayed in
 `lang` until slice 3, and `lang` re-exports the type and the math
 builders under their old names (`pure_shim.go`). The calendar arithmetic stays with
-`boru:time-util` in `lang` (`native_temporal_arith.go`), beside the
+`boru:time-util` in `lang` (`native_temporal_arith.go`; since `praxis`'
+slice 6, `praxis/go/modules/timeutil/arith.go`), beside the
 types it computes on. `pure/go` imports the kernel's decimal library
 directly: its row in `tools/puritygate/families.tsv` names it, and the
 module still requires nothing the kernel does not. Two reads of apd's
@@ -1434,6 +1435,80 @@ fails and names the path through `capabilities` to `net`. The citations
 of the old files in four design notes and five comments name the new
 package.
 
+Done for `praxis`, slice 6. `boru:time-util` moved to the leaf package
+`modules/timeutil`, with the words it holds: the constructors,
+accessors, comparisons, formatting and zones (`words.go`); the `add`,
+`sub`, `div` and `mod` overloads an import transplants onto the bare
+words (`arith.go`); and `now` and the words that wait — `sleep`,
+`timeout`, `interval`, `await` and `cancel` (`async.go`, `await.go`).
+It is built on pure's kit, as `boru:rand` is, and imports the kernel,
+the checker (for `await`'s check-mode model), basic's content types and
+pure, and nothing of praxis's root. Its clock is the host's:
+- `Module` reads the wall clock.
+- `ModuleWith` takes a function of the registry a word runs on. `lang`
+  passes the run's clock, as before, so the spec runner's fixed clock
+  still fixes what `TimeUtil.now`, `now-local`, `today` and `today-utc`
+  answer.
+
+The slice's first commit is a fix. `TimeUtil.elapsed` measured to the
+wall clock while `now` read the run's: under the spec runner's clock
+(2021-01-01), `TimeUtil.elapsed TimeUtil.now` answered 52,360 hours. It
+now measures to the run's clock. On the CLI that is the wall clock, so
+nothing changes there. Three rows of `lang/spec/module-time.tsv` pin it
+under the fixed clock, and the row that took 1700000000 as a past
+Instant takes 1600000000, which is before that clock.
+
+The module's home is a natives-only registry (`pure.ModuleHome`), not
+the whole language registry it was. On the CLI a bare `import
+"boru:time-util"` took 18.8 ms (median of 25) against an empty
+program's 15.0 ms. It now takes 14.9 ms against 14.9. The types the
+module owns — TimeOfDay, the durations, Timezone, Timeout and Interval —
+are still minted at each import from the importing registry's counter.
+A body that `await`, `timeout` or `interval` runs still goes on a fork
+of the importing program's registry.
+
+The module is not for the static tiers yet. Its temporal types are
+basic's content package's. That package validates its structured
+scalars (Email, URL, IP) with `net`, which brings in the C library when
+cgo is on: the tier gate's `withcontent` case. So `withpraxis` does not
+offer the module. The gate holds it another way. A third check keeps
+every leaf of praxis — `output`, `fileinfo`, `modules/rand` and
+`modules/timeutil` — from importing the root package or `capabilities`
+on the four platforms, and names the chain when one does. With the root
+imported into `modules/timeutil`, it fails on all four. Moving the
+temporal types out of content, into a package that links no network
+code, would let `withpraxis` offer the module. That is a follow-up.
+
+In `lang`, time-util leaves the table of `lang`'s own modules for
+`layerModules`. `InstallTimeExports` goes through the shim pure's
+modules use, which transplants the overloads as the import does.
+`lang`'s test harnesses register the waiting words bare, through
+`timeutil.AsyncNatives`. The codes the module raises are still
+registered by `lang`. Fourteen aliases in `lang/go/native` lost their
+last caller and are gone. No word changed: the signature comparison is
+main's (709 lines).
+
+The 145 tests moved with the code, six of them renamed. They run on a
+registry of the kernel, `basic` and `pure` that offers the module. New
+tests cover:
+- every row of `module-time.tsv` (139), on that registry under the
+  spec clock;
+- `elapsed` under a fixed clock;
+- `await` refusing a shared container in each of its four modes, and
+  finding one through a function's captures and through its body; its
+  literal words are not opaque;
+- `await`'s check-mode diagnostic for an unknown mode, and its return
+  models;
+- a `sleep` that ends with the run's context;
+- the docs-and-examples ratchet, which `lang`'s no longer covers for
+  this module;
+- an example.
+
+`lang` keeps a test that the module it offers reads the run's clock. The
+package's own coverage is 100% (767 statements; 2 allowlisted). The
+citations of the moved code in five design notes, NUR545, `lang`'s guide
+and five comments name the new package.
+
 Three things stand in the way, all inside `lang/go/native`:
 
 - **It is one package** — 115 of its 125 files depend on its alias
@@ -2071,7 +2146,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | `pure-format`, `pure-query` | The two effect-free families as modules (done: the formats, `boru:emitlang`, the normaliser, `boru:parselang` and `boru:parse`, whose ABNF reader only a host that offers it links; `boru:minilang`); `aontu`'s include refused unless the run's file access is unrestricted (ruling 17; done, with what remains in NUR560), its kind the language's until aontu takes an include's resolver from its caller | each passes the gate; `lang.New()` unchanged |
 | `struct-removal` | `boru:struct-util` removed from boru (ruling 16; done) | no word, error code or test of the module is left; the graph's ids are unchanged |
 | `flat-install` | A module's words installed only through `import` (ruling 18; done: the flat install was never built, and the plan no longer describes it) | no host can install a module's table flat into the registry |
-| `praxis` | `praxis/go`, cut by slices; the capability implementations and `policy` move with it. In slices: the module, with `policy` and the capability implementations moved whole (done); the machinery of the terminal, the shrinker and the debug server — `tuikit`, `stackform`, `modules/test/shrink` and `debugserve` — moved whole (done); a jsonic include read through the reading run's own file access, a fix the third slice's inventory found (NUR561, done); a rule over paths matched against the clean path, and a file module named by its clean ref (NUR562, done); the capability slots and their accessors, the file system's policy wrapper and not-installed stub, and the refusal adapter, in the root package `praxis` (done); `print` and the source-location words, each a set in a leaf package that imports only the kernel — `output` and `fileinfo` — held static by the tier gate's `withpraxis` program (done); `boru:rand`, the first native module, in the leaf package `modules/rand` on pure's kit, its seed the host's, held static by the same program (done) | `lang.New()` unchanged by the signature comparison and the corpus |
+| `praxis` | `praxis/go`, cut by slices; the capability implementations and `policy` move with it. In slices: the module, with `policy` and the capability implementations moved whole (done); the machinery of the terminal, the shrinker and the debug server — `tuikit`, `stackform`, `modules/test/shrink` and `debugserve` — moved whole (done); a jsonic include read through the reading run's own file access, a fix the third slice's inventory found (NUR561, done); a rule over paths matched against the clean path, and a file module named by its clean ref (NUR562, done); the capability slots and their accessors, the file system's policy wrapper and not-installed stub, and the refusal adapter, in the root package `praxis` (done); `print` and the source-location words, each a set in a leaf package that imports only the kernel — `output` and `fileinfo` — held static by the tier gate's `withpraxis` program (done); `boru:rand`, the first native module, in the leaf package `modules/rand` on pure's kit, its seed the host's, held static by the same program (done); `boru:time-util` and the elapsed fix, in the leaf package `modules/timeutil`, its clock the host's, held from the root by the tier gate's leaf check — static once its temporal types leave `basic/go/content`, which links `net` (done) | `lang.New()` unchanged by the signature comparison and the corpus |
 | `praxis-sqlite`, `praxis-sdk` | The two heavy families as modules; the SQLite store opened on first use | a host without them links neither; `lang.New()` unchanged |
 | `umbrella` | `lang` as the umbrella over the sets; the module resolver from a list | `lang/go/native` holds no word of its own |
 | `tiers` | Tier examples and a builder's guide ("Building a CLI on boru") | built by CI for every supported platform |
