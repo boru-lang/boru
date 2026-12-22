@@ -9,6 +9,7 @@ import (
 	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/lang/go/native"
 	parser "github.com/boru-lang/boru/parser/go"
+	"github.com/boru-lang/boru/praxis/go/process"
 )
 
 // Direct unit coverage for net_codec.go's package-level pieces: the
@@ -36,7 +37,7 @@ func newCodecTestRegistry(t *testing.T) *native.Registry {
 // fail.
 func emptyService(t *testing.T) native.Value {
 	t.Helper()
-	svc, err := native.NewServiceValue(nil)
+	svc, err := process.NewServiceValue(nil)
 	if err != nil {
 		t.Fatalf("NewServiceValue(nil): %v", err)
 	}

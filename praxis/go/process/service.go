@@ -1,10 +1,12 @@
-package native
+package process
 
 import (
 	"fmt"
 	"sort"
 	"sync"
 
+	basic "github.com/boru-lang/boru/basic/go"
+	content "github.com/boru-lang/boru/basic/go/content"
 	core "github.com/boru-lang/boru/core/go"
 )
 
@@ -45,7 +47,7 @@ import (
 // forwards an encoded request to the remote peer and returns the reply.
 // Installed by boru:net (design/NETWORK-CLIENTS.0.md §6); nil for ordinary
 // in-process services.
-type RemoteDispatch func(r *Registry, req Value, opts Value) ([]Value, error)
+type RemoteDispatch func(r *core.Registry, req core.Value, opts core.Value) ([]core.Value, error)
 
 // serviceState is the payload behind a Service value: the handler patrun,
 // per-pattern handler stacks, wrap middleware, and the private state
@@ -53,9 +55,9 @@ type RemoteDispatch func(r *Registry, req Value, opts Value) ([]Value, error)
 type serviceState struct {
 	mu     sync.Mutex
 	pm     *patrunMatcher
-	stacks map[string][]Value // pattern sig → handler stack (newest last)
-	wraps  []Value            // ambient middleware (newest last = outermost)
-	state  Value              // the private state: a flex map, mutated in place
+	stacks map[string][]core.Value // pattern sig → handler stack (newest last)
+	wraps  []core.Value            // ambient middleware (newest last = outermost)
+	state  core.Value              // the private state: a flex map, mutated in place
 
 	// slots are each stacked handler's binding slots (its pattern's
 	// `name:Type` fields), aligned with stacks: pattern sig → per-layer
@@ -76,36 +78,36 @@ type serviceState struct {
 // bound is refused, as every walk of it refuses it (core.ValueTooDeep):
 // the copy cannot take it, and a state left a plain map would drop every
 // write. An empty state cannot fail.
-func NewServiceValue(initial *OrderedMap) (Value, error) {
-	om := NewOrderedMap()
+func NewServiceValue(initial *core.OrderedMap) (core.Value, error) {
+	om := core.NewOrderedMap()
 	if initial != nil {
 		for _, k := range initial.Keys() {
 			v, _ := initial.Get(k)
 			om.Set(k, v)
 		}
 	}
-	st, err := core.FlexDeepCopy(NewMap(om))
+	st, err := core.FlexDeepCopy(core.NewMap(om))
 	if core.IsValueTooDeep(err) {
-		return Value{}, err
+		return core.Value{}, err
 	}
 	if err != nil {
 		// A field the copy cannot read — a structural type's body, whose
 		// parent is Map but which holds no entries — keeps the fields as
 		// they are, in a plain map.
-		st = NewMap(om)
+		st = core.NewMap(om)
 	}
 	s := &serviceState{
-		pm:     newPatrunMatcher(TAny),
-		stacks: map[string][]Value{},
+		pm:     newPatrunMatcher(core.TAny),
+		stacks: map[string][]core.Value{},
 		slots:  map[string][][]recvBind{},
 		state:  st,
 	}
-	return core.NewExtension(TService, s), nil
+	return core.NewExtension(content.TService, s), nil
 }
 
 // NewRemoteServiceValue builds an Endpoint: a Service whose call/send
 // forward through the given transport dispatch. Used by boru:net connect.
-func NewRemoteServiceValue(dispatch RemoteDispatch, closer func() error) Value {
+func NewRemoteServiceValue(dispatch RemoteDispatch, closer func() error) core.Value {
 	v, _ := NewServiceValue(nil) // an empty state cannot fail
 	s, _ := asService(v)
 	s.remote = dispatch
@@ -115,7 +117,7 @@ func NewRemoteServiceValue(dispatch RemoteDispatch, closer func() error) Value {
 
 // ServiceCloser returns the endpoint's transport closer (nil for plain
 // services). Used by boru:net's `close` overload.
-func ServiceCloser(v Value) func() error {
+func ServiceCloser(v core.Value) func() error {
 	if s, ok := asService(v); ok {
 		return s.closer
 	}
@@ -125,17 +127,17 @@ func ServiceCloser(v Value) func() error {
 // ServiceStateOf returns the service's state value (the same value the
 // `state-of` word yields) — the hook a Go driver uses to render from a
 // service-shaped app's state. The bool is false for non-Service values.
-func ServiceStateOf(v Value) (Value, bool) {
+func ServiceStateOf(v core.Value) (core.Value, bool) {
 	s, ok := asService(v)
 	if !ok {
-		return Value{}, false
+		return core.Value{}, false
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.state, true
 }
 
-func asService(v Value) (*serviceState, bool) {
+func asService(v core.Value) (*serviceState, bool) {
 	ep, ok := v.Data().(core.ExtensionPayload)
 	if !ok {
 		return nil, false
@@ -164,71 +166,83 @@ func (s *serviceState) FormatService() string {
 	return fmt.Sprintf("Service(%d handlers, %d wraps)", n, w)
 }
 
-// serviceNatives installs the service words. `add` and `send` carry
-// Service overloads folded onto the existing words (upsertFnDef appends).
-var serviceNatives = []NativeFunc{
+// InstallService installs the service words: service, add and send over a
+// Service, call, state-of and wrap. The set is installed once per registry
+// (core's Install), under "praxis/service".
+func InstallService(r *core.Registry) error {
+	return r.Install("praxis/service", func(r *core.Registry) error {
+		for _, n := range serviceNatives {
+			r.RegisterNativeFunc(n)
+		}
+		return nil
+	})
+}
+
+// serviceNatives is the service words. `add` and `send` carry Service
+// overloads folded onto the existing words (upsertFnDef appends).
+var serviceNatives = []core.NativeFunc{
 	{
 		Name: "service",
-		Signatures: []Signature{
+		Signatures: []core.Signature{
 			// service {state} — construct a service with initial private state.
-			{Args: []*Type{TMap}, Impl: Go(serviceNewHandler), Returns: []*Type{TService}, BarrierPos: -1},
+			{Args: []*core.Type{core.TMap}, Impl: core.Go(serviceNewHandler), Returns: []*core.Type{content.TService}, BarrierPos: -1},
 		},
 	},
 	{
 		Name: "add",
-		Signatures: []Signature{
+		Signatures: []core.Signature{
 			// add {pattern} [handler] svc — register a handler; adding to an
 			// already-registered pattern PUSHES a layering stack (prior).
 			// The pattern is a clause pattern, as a `receive` clause's is:
 			// scalar fields route, `name:Type` fields are binding slots the
 			// handler's run sees by name (NUR064). Returns nothing
 			// (statement form, like the Patrun overload).
-			{Args: []*Type{TMap, TAny, TService}, Impl: Go(serviceAddHandler), Returns: []*Type{},
+			{Args: []*core.Type{core.TMap, core.TAny, content.TService}, Impl: core.Go(serviceAddHandler), Returns: []*core.Type{},
 				ReturnsFn:  serviceAddCheck,
 				BarrierPos: -1},
 		},
 	},
 	{
 		Name: "call",
-		Signatures: []Signature{
+		Signatures: []core.Signature{
 			// call {request} svc {opts} — opts (timeout:, …) honoured by remote
 			// endpoints; advisory in-process.
-			{Args: []*Type{TMap, TService, TMap}, Impl: Go(serviceCallHandler), Returns: []*Type{TAny}, BarrierPos: -1},
+			{Args: []*core.Type{core.TMap, content.TService, core.TMap}, Impl: core.Go(serviceCallHandler), Returns: []*core.Type{core.TAny}, BarrierPos: -1},
 			// call {request} svc — synchronous request → reply.
-			{Args: []*Type{TMap, TService}, Impl: Go(serviceCallHandler), Returns: []*Type{TAny}, BarrierPos: -1},
+			{Args: []*core.Type{core.TMap, content.TService}, Impl: core.Go(serviceCallHandler), Returns: []*core.Type{core.TAny}, BarrierPos: -1},
 		},
 	},
 	{
 		Name: "send",
-		Signatures: []Signature{
+		Signatures: []core.Signature{
 			// send {request} svc — same dispatch as call, reply discarded.
-			{Args: []*Type{TAny, TService}, Impl: Go(serviceSendHandler), Returns: []*Type{}, BarrierPos: -1},
+			{Args: []*core.Type{core.TAny, content.TService}, Impl: core.Go(serviceSendHandler), Returns: []*core.Type{}, BarrierPos: -1},
 		},
 	},
 	{
 		Name: "state-of",
-		Signatures: []Signature{
+		Signatures: []core.Signature{
 			// state-of svc — the service's private state (rarely needed
 			// directly; handlers receive it as their second param).
-			{Args: []*Type{TService}, Impl: Go(serviceStateHandler), Returns: []*Type{TMap}, BarrierPos: -1},
+			{Args: []*core.Type{content.TService}, Impl: core.Go(serviceStateHandler), Returns: []*core.Type{core.TMap}, BarrierPos: -1},
 		},
 	},
 	{
 		Name: "wrap",
-		Signatures: []Signature{
+		Signatures: []core.Signature{
 			// wrap [handler] svc — ambient middleware around every dispatch.
-			{Args: []*Type{TAny, TService}, Impl: Go(serviceWrapHandler), Returns: []*Type{},
+			{Args: []*core.Type{core.TAny, content.TService}, Impl: core.Go(serviceWrapHandler), Returns: []*core.Type{},
 				BarrierPos: -1},
 		},
 	},
 }
 
-func serviceNewHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	mp, err := RequireConcreteMap(args[0], "service")
+func serviceNewHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
+	mp, err := core.RequireConcreteMap(args[0], "service")
 	if err != nil {
 		return nil, err
 	}
-	om := NewOrderedMap()
+	om := core.NewOrderedMap()
 	for _, k := range mp.Keys() {
 		v, _ := mp.Get(k)
 		om.Set(k, v)
@@ -239,12 +253,12 @@ func serviceNewHandler(args []Value, _ map[string]Value, _ []Value, r *Registry)
 		// bound: refused as every word that walks one refuses it.
 		return nil, core.ValueTooDeep("service")
 	}
-	return []Value{svc}, nil
+	return []core.Value{svc}, nil
 }
 
 // requireHandlerFn validates a handler argument is a function value.
-func requireHandlerFn(r *Registry, v Value, word string) error {
-	if _, ok := FnDefFromValue(v); !ok {
+func requireHandlerFn(r *core.Registry, v core.Value, word string) error {
+	if _, ok := core.FnDefOf(v.Data()); !ok {
 		return r.BoruErrorHint(word+"_error",
 			word+": handler must be a function, got "+v.Parent().String(),
 			word, "write `[ [req state] => [ … ] ]` (or `[req state prior]` for a layering handler)")
@@ -252,7 +266,7 @@ func requireHandlerFn(r *Registry, v Value, word string) error {
 	return nil
 }
 
-func serviceAddHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func serviceAddHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	s, ok := asService(args[2])
 	if !ok {
 		return nil, r.BoruError("service_error", "add: expected a Service, got "+args[2].Parent().String(), "add")
@@ -301,33 +315,33 @@ func serviceAddHandler(args []Value, _ map[string]Value, _ []Value, r *Registry)
 // reach keeps its diagnostic — a report too many, never one too few. A body
 // written in source never reaches the bound, since the parser bounds its
 // nesting first.
-func serviceAddCheck(args []Value, r *Registry) []Value {
+func serviceAddCheck(args []core.Value, r *core.Registry) []core.Value {
 	// The check pass's unmatched-dispatch recovery calls a candidate's
 	// check half over whatever operands the call had (`'x' add`).
 	if len(args) < 2 {
-		return []Value{}
+		return []core.Value{}
 	}
 	slots := map[string]bool{}
-	if mp, err := AsMap(args[0]); err == nil && mp != nil && IsConcrete(&args[0]) {
+	if mp, err := core.AsMap(args[0]); err == nil && mp != nil && core.IsConcrete(&args[0]) {
 		for _, k := range mp.Keys() {
-			if v, _ := mp.Get(k); IsTypeLiteral(&v) {
+			if v, _ := mp.Get(k); core.IsTypeLiteral(&v) {
 				slots[k] = true
 			}
 		}
 	}
-	if fd, ok := FnDefFromValue(args[1]); ok && len(slots) > 0 {
+	if fd, ok := core.FnDefOf(args[1].Data()); ok && len(slots) > 0 {
 		for i := range fd.Signatures {
-			core.WalkBodyWords(fd.Signatures[i].Body(), func(w core.WordInfo, tok Value) {
+			core.WalkBodyWords(fd.Signatures[i].Body(), func(w core.WordInfo, tok core.Value) {
 				if slots[w.Name] {
 					r.Check.NoteSlotBoundRead(w.Name, tok.Pos())
 				}
 			})
 		}
 	}
-	return []Value{}
+	return []core.Value{}
 }
 
-func serviceWrapHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func serviceWrapHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	s, ok := asService(args[1])
 	if !ok {
 		return nil, r.BoruError("service_error", "wrap: expected a Service, got "+args[1].Parent().String(), "wrap")
@@ -342,20 +356,20 @@ func serviceWrapHandler(args []Value, _ map[string]Value, _ []Value, r *Registry
 	return nil, nil
 }
 
-func serviceStateHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func serviceStateHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	s, ok := asService(args[0])
 	if !ok {
 		return nil, r.BoruError("service_error", "state-of: expected a Service, got "+args[0].Parent().String(), "state-of")
 	}
-	return []Value{s.state}, nil
+	return []core.Value{s.state}, nil
 }
 
-func serviceCallHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func serviceCallHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	s, ok := asService(args[1])
 	if !ok {
 		return nil, r.BoruError("service_error", "call: expected a Service, got "+args[1].Parent().String(), "call")
 	}
-	var opts Value
+	var opts core.Value
 	if len(args) >= 3 {
 		opts = args[2]
 	}
@@ -369,13 +383,13 @@ func serviceCallHandler(args []Value, _ map[string]Value, _ []Value, r *Registry
 	return res, nil
 }
 
-func serviceSendHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func serviceSendHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	s, ok := asService(args[1])
 	if !ok {
 		return nil, r.BoruError("service_error", "send: expected a Service, got "+args[1].Parent().String(), "send")
 	}
 	if s.remote != nil {
-		_, err := s.remote(r, args[0], Value{})
+		_, err := s.remote(r, args[0], core.Value{})
 		return nil, err
 	}
 	if _, err := dispatchService(r, s, args[0]); err != nil {
@@ -387,14 +401,14 @@ func serviceSendHandler(args []Value, _ map[string]Value, _ []Value, r *Registry
 // ServiceRoutePatterns returns the raw pattern maps registered on a
 // Service, in registration order. The boru:net HTTP router scans these
 // for `path` templates carrying `:param` / `*rest` segments.
-func ServiceRoutePatterns(svc Value) []Value {
+func ServiceRoutePatterns(svc core.Value) []core.Value {
 	s, ok := asService(svc)
 	if !ok {
 		return nil
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	out := make([]Value, 0, len(s.pm.order))
+	out := make([]core.Value, 0, len(s.pm.order))
 	for _, sig := range s.pm.order {
 		out = append(out, s.pm.side[sig].raw)
 	}
@@ -403,7 +417,7 @@ func ServiceRoutePatterns(svc Value) []Value {
 
 // DispatchServiceValue routes one request into a Service from Go — the
 // hook the boru:net transport loop uses to deliver decoded messages.
-func DispatchServiceValue(r *Registry, svc Value, req Value) ([]Value, error) {
+func DispatchServiceValue(r *core.Registry, svc core.Value, req core.Value) ([]core.Value, error) {
 	s, ok := asService(svc)
 	if !ok {
 		return nil, r.BoruError("service_error", "dispatch: expected a Service", "call")
@@ -413,7 +427,7 @@ func DispatchServiceValue(r *Registry, svc Value, req Value) ([]Value, error) {
 
 // dispatchService routes req through the wrap layers → patrun match →
 // per-pattern prior stack → base handler, under the service mutex.
-func dispatchService(r *Registry, s *serviceState, req Value) ([]Value, error) {
+func dispatchService(r *core.Registry, s *serviceState, req core.Value) ([]core.Value, error) {
 	s.mu.Lock()
 	// Route on the request's scalar fields.
 	subj, err := coerceSubject(req, "call")
@@ -452,12 +466,12 @@ func dispatchService(r *Registry, s *serviceState, req Value) ([]Value, error) {
 
 	if !found || h == nil {
 		return nil, r.BoruErrorHint("no_match",
-			"call: no handler matches request "+ValToString(req),
+			"call: no handler matches request "+core.ValToString(req),
 			"call", "register a handler with `add {pattern} [handler] svc` (a catch-all `add {} …` accepts anything)")
 	}
 	if slotsDecline {
 		return nil, r.BoruErrorHint("no_match",
-			"call: request routed to a handler but failed its typed binding slots: "+ValToString(req),
+			"call: request routed to a handler but failed its typed binding slots: "+core.ValToString(req),
 			"call", "binding slots ({reply: Pid}) require the field present and of the slot type")
 	}
 
@@ -481,7 +495,7 @@ func dispatchService(r *Registry, s *serviceState, req Value) ([]Value, error) {
 // chainLink is one handler a dispatch runs: a wrap (no slots) or a stacked
 // `add` handler with its pattern's binding slots.
 type chainLink struct {
-	handler Value
+	handler core.Value
 	slots   []recvBind
 }
 
@@ -498,25 +512,25 @@ func topSlots(layers [][]recvBind) []recvBind {
 // prior) by handler arity; `prior` continues at chain[1:]. A stacked
 // handler runs with its binding slots bound from the request it receives —
 // a request `prior` hands on without a slot's field reaches no handler.
-func runHandlerChain(r *Registry, state Value, req Value, chain []chainLink) ([]Value, error) {
+func runHandlerChain(r *core.Registry, state core.Value, req core.Value, chain []chainLink) ([]core.Value, error) {
 	if len(chain) == 0 {
 		// A layering handler called `prior` past the bottom of the stack.
-		return []Value{NewTypeLiteral(TNone)}, nil
+		return []core.Value{core.NewTypeLiteral(core.TNone)}, nil
 	}
 	binds, ok := bindSlots(chain[0].slots, req)
 	if !ok {
 		return nil, r.BoruErrorHint("no_match",
-			"call: request passed on by prior fails the handler's typed binding slots: "+ValToString(req),
+			"call: request passed on by prior fails the handler's typed binding slots: "+core.ValToString(req),
 			"call", "binding slots ({reply: Pid}) require the field present and of the slot type")
 	}
-	return withSlotBindings(r, binds, func() ([]Value, error) {
+	return withSlotBindings(r, binds, func() ([]core.Value, error) {
 		return invokeHandler(r, state, req, chain[0].handler, chain[1:])
 	})
 }
 
 // invokeHandler runs one handler over (req, state) or (req, state, prior).
-func invokeHandler(r *Registry, state Value, req Value, handler Value, rest []chainLink) ([]Value, error) {
-	fnInfo, ok := FnDefFromValue(handler)
+func invokeHandler(r *core.Registry, state core.Value, req core.Value, handler core.Value, rest []chainLink) ([]core.Value, error) {
+	fnInfo, ok := core.FnDefOf(handler.Data())
 	if !ok {
 		return nil, r.BoruError("service_error", "handler is not a function", "call")
 	}
@@ -530,16 +544,16 @@ func invokeHandler(r *Registry, state Value, req Value, handler Value, rest []ch
 	// (NUR535): a refused [req state prior] signature is no reason to try
 	// the [req state] ones, which may be the catch-all it was there to keep
 	// the request from.
-	args3 := []Value{req, state, priorFn}
-	sig, err := MatchFnSigStrict(handler, args3, "call")
+	args3 := []core.Value{req, state, priorFn}
+	sig, err := basic.MatchFnSigStrict(handler, args3, "call")
 	if err != nil {
 		return nil, err
 	}
 	if sig != nil {
 		return core.InvokeCallbackFn(r, fnInfo, sig, args3)
 	}
-	args2 := []Value{req, state}
-	if sig, err = MatchFnSigStrict(handler, args2, "call"); err != nil {
+	args2 := []core.Value{req, state}
+	if sig, err = basic.MatchFnSigStrict(handler, args2, "call"); err != nil {
 		return nil, err
 	}
 	if sig != nil {
@@ -553,18 +567,18 @@ func invokeHandler(r *Registry, state Value, req Value, handler Value, rest []ch
 // makePriorFn builds the `prior` continuation: a Function value whose Go
 // handler resumes the chain at rest. Passing a (possibly modified)
 // request re-dispatches the remaining layers with it.
-func makePriorFn(r *Registry, state Value, rest []chainLink) Value {
-	handler := func(args []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
+func makePriorFn(r *core.Registry, state core.Value, rest []chainLink) core.Value {
+	handler := func(args []core.Value, _ map[string]core.Value, _ []core.Value, reg *core.Registry) ([]core.Value, error) {
 		return runHandlerChain(reg, state, args[0], rest)
 	}
 	// Authored with Params (not the legacy Args field): a constructed
 	// Function value dispatches through compileFnDef, which derives the
 	// forward barrier from len(Params).
-	sig := Signature{
-		Params:     []core.FnParam{{Type: TAny}},
-		Impl:       Go(handler),
-		Returns:    []*Type{TAny},
+	sig := core.Signature{
+		Params:     []core.FnParam{{Type: core.TAny}},
+		Impl:       core.Go(handler),
+		Returns:    []*core.Type{core.TAny},
 		BarrierPos: 1,
 	}
-	return NewFunction(FnDefInfo{Name: "prior", Signatures: []Signature{sig}})
+	return core.NewFunction(core.FnDefInfo{Name: "prior", Signatures: []core.Signature{sig}})
 }

@@ -1,4 +1,4 @@
-package native
+package process
 
 import (
 	"testing"
@@ -17,10 +17,10 @@ import (
 // is the Patrun's text, and from one already at the bound the first value is
 // past it — the walk is over, and the text is not the Patrun's.
 func TestPatrunMatcherFormatsOnTheWalk(t *testing.T) {
-	m := newPatrunMatcher(TAny)
+	m := newPatrunMatcher(core.TAny)
 	m.order = []string{"a", "b"}
-	m.side["a"] = patrunRule{disp: "a=1", val: NewInteger(1)}
-	m.side["b"] = patrunRule{disp: "b=2", val: NewString("x")}
+	m.side["a"] = patrunRule{disp: "a=1", val: core.NewInteger(1)}
+	m.side["b"] = patrunRule{disp: "b=2", val: core.NewString("x")}
 
 	var w core.ValueWalk
 	if got := m.FormatPatrun(&w); got != "Patrun(a=1 -> 1; b=2 -> x)" || w.Over() {

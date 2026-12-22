@@ -1,8 +1,10 @@
-package native
+package process
 
 import (
 	"errors"
 	"testing"
+
+	core "github.com/boru-lang/boru/core/go"
 )
 
 // `spawn` is gated by the `process` capability scope (PROCESSES.0.md §7):
@@ -10,7 +12,7 @@ import (
 // and no policy at all keeps the historical allow-everything default.
 
 func TestSpawnPolicyAllowsWithFull(t *testing.T) {
-	r, err := DefaultRegistryWithPolicy(loadPolicy(t, "full"))
+	r, err := defaultRegistryWithPolicy(loadPolicy(t, "full"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -20,7 +22,7 @@ func TestSpawnPolicyAllowsWithFull(t *testing.T) {
 }
 
 func TestSpawnPolicyDeniedBySandbox(t *testing.T) {
-	r, err := DefaultRegistryWithPolicy(loadPolicy(t, "sandbox"))
+	r, err := defaultRegistryWithPolicy(loadPolicy(t, "sandbox"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,7 +32,7 @@ func TestSpawnPolicyDeniedBySandbox(t *testing.T) {
 	}
 	// Coded by the gate, so `do [spawn ...] error [dot code]` can dispatch —
 	// see praxis/go/policy_error.go. The raw *policy.Denied no longer escapes.
-	var ae *BoruError
+	var ae *core.BoruError
 	if !errors.As(err, &ae) {
 		t.Fatalf("expected a coded BoruError, got %T (%v)", err, err)
 	}
@@ -40,7 +42,7 @@ func TestSpawnPolicyDeniedBySandbox(t *testing.T) {
 }
 
 func TestSpawnPolicyNoPolicyAllows(t *testing.T) {
-	r, err := DefaultRegistry()
+	r, err := defaultRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}

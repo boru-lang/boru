@@ -1,4 +1,4 @@
-package native
+package process
 
 import (
 	"fmt"
@@ -6,17 +6,18 @@ import (
 	"strconv"
 	"time"
 
+	content "github.com/boru-lang/boru/basic/go/content"
 	core "github.com/boru-lang/boru/core/go"
-
-	"github.com/boru-lang/boru/lang/go/native/internal/patrun"
+	praxis "github.com/boru-lang/boru/praxis/go"
 	"github.com/boru-lang/boru/praxis/go/policy"
+	"github.com/boru-lang/boru/praxis/go/process/internal/patrun"
 )
 
 // BEAM-style process words — the language surface of design/PROCESSES.0.md
 // phase 1: `spawn` / `self` / `send` / `receive` / `register` / `whereis` /
 // `unregister`, plus the opaque `Pid` handle type. The runtime substrate
 // (ProcessRuntime, Process, the bounded mailbox) lives in core/go/process.go;
-// this file owns dispatch: patrun clause routing for `receive`, the
+// this file owns the words: patrun clause routing for `receive`, the
 // immutable-only `send` rule, and the `process`-scope capability gate on
 // `spawn`.
 //
@@ -32,42 +33,55 @@ import (
 //     "drop" overflow policy per spawn (SERVICES.0.md §8.1).
 //   - `receive` is consume-front + patrun dispatch (no selective receive).
 
-// processNatives installs the process words.
-var processNatives = []NativeFunc{
+// InstallProcess installs the process words: spawn, self, send (to a Pid
+// or to a registered name), receive, register, whereis and unregister.
+// The set is installed once per registry (core's Install), under
+// "praxis/process".
+func InstallProcess(r *core.Registry) error {
+	return r.Install("praxis/process", func(r *core.Registry) error {
+		for _, n := range processNatives {
+			r.RegisterNativeFunc(n)
+		}
+		return nil
+	})
+}
+
+// processNatives is the process words.
+var processNatives = []core.NativeFunc{
 	{
 		Name: "spawn",
-		Signatures: []Signature{
+		Signatures: []core.Signature{
 			// spawn [body] {opts} — opts: {mailbox: Integer, overflow: "block"|"fail"|"drop"}.
-			{Args: []*Type{TList, TMap}, Impl: Go(spawnHandler), Returns: []*Type{TPid},
+			{Args: []*core.Type{core.TList, core.TMap}, Impl: core.Go(spawnHandler), Returns: []*core.Type{content.TPid},
 				BarrierPos: -1, NoEvalArgs: map[int]bool{0: true}},
 			// spawn [body] — start a process running body; returns its Pid.
-			{Args: []*Type{TList}, Impl: Go(spawnHandler), Returns: []*Type{TPid},
+			{Args: []*core.Type{core.TList}, Impl: core.Go(spawnHandler), Returns: []*core.Type{content.TPid},
 				BarrierPos: -1, NoEvalArgs: map[int]bool{0: true}},
 		},
 	},
 	{
 		Name: "self",
-		Signatures: []Signature{
+		Signatures: []core.Signature{
 			// self — the current process's pid (the implicit main process at top level).
-			{Args: []*Type{}, Impl: Go(selfHandler), Returns: []*Type{TPid}, BarrierPos: -1},
+			{Args: []*core.Type{}, Impl: core.Go(selfHandler), Returns: []*core.Type{content.TPid}, BarrierPos: -1},
 		},
 	},
 	{
 		Name: "send",
-		Signatures: []Signature{
+		Signatures: []core.Signature{
 			// send <msg> <pid> — async enqueue. Statement form: returns
 			// nothing (divergence from the RFC's "returns the message" —
 			// sends overwhelmingly stand alone, and a returned message
 			// strands on the stack).
-			{Args: []*Type{TAny, TPid}, Impl: Go(sendHandler), Returns: []*Type{}, BarrierPos: -1},
+			{Args: []*core.Type{core.TAny, content.TPid}, Impl: core.Go(sendHandler), Returns: []*core.Type{}, BarrierPos: -1},
 			// send <msg> <name> — to a registered process name (String or Atom).
-			{Args: []*Type{TAny, TString}, Impl: Go(sendHandler), Returns: []*Type{}, BarrierPos: -1},
-			{Args: []*Type{TAny, TAtom}, Impl: Go(sendHandler), Returns: []*Type{}, BarrierPos: -1},
+			{Args: []*core.Type{core.TAny, core.TString}, Impl: core.Go(sendHandler), Returns: []*core.Type{}, BarrierPos: -1},
+			{Args: []*core.Type{core.TAny, core.TAtom}, Impl: core.Go(sendHandler), Returns: []*core.Type{}, BarrierPos: -1},
 		},
 	},
 	{
 		Name: "receive",
-		Signatures: []Signature{
+		Signatures: []core.Signature{
 			// receive [ {pat} [body] … (after <ms> [body]) ] — take the front
 			// mailbox message and dispatch it by clause.
 			//
@@ -94,34 +108,34 @@ var processNatives = []NativeFunc{
 			// registry) IS the interpreter's; its result is the body's own
 			// count, variadic. The two flags split on the operand: a literal
 			// list takes the registry-body rule, a computed one the backstop.
-			{Args: []*Type{TList}, Impl: Go(receiveHandler), Returns: []*Type{TAny},
+			{Args: []*core.Type{core.TList}, Impl: core.Go(receiveHandler), Returns: []*core.Type{core.TAny},
 				BarrierPos: -1, NoEvalArgs: map[int]bool{0: true}},
 		},
 	},
 	{
 		Name: "register",
-		Signatures: []Signature{
+		Signatures: []core.Signature{
 			// register <name> <pid> — bind a name in the shared process
 			// registry. Returns nothing (`spawn […] register "name"` leaves
 			// the stack clean).
-			{Args: []*Type{TString, TPid}, Impl: Go(registerHandler), Returns: []*Type{}, BarrierPos: -1},
-			{Args: []*Type{TAtom, TPid}, Impl: Go(registerHandler), Returns: []*Type{}, BarrierPos: -1},
+			{Args: []*core.Type{core.TString, content.TPid}, Impl: core.Go(registerHandler), Returns: []*core.Type{}, BarrierPos: -1},
+			{Args: []*core.Type{core.TAtom, content.TPid}, Impl: core.Go(registerHandler), Returns: []*core.Type{}, BarrierPos: -1},
 		},
 	},
 	{
 		Name: "whereis",
-		Signatures: []Signature{
+		Signatures: []core.Signature{
 			// whereis <name> — the registered Pid, or None.
-			{Args: []*Type{TString}, Impl: Go(whereisHandler), Returns: []*Type{TAny}, BarrierPos: -1},
-			{Args: []*Type{TAtom}, Impl: Go(whereisHandler), Returns: []*Type{TAny}, BarrierPos: -1},
+			{Args: []*core.Type{core.TString}, Impl: core.Go(whereisHandler), Returns: []*core.Type{core.TAny}, BarrierPos: -1},
+			{Args: []*core.Type{core.TAtom}, Impl: core.Go(whereisHandler), Returns: []*core.Type{core.TAny}, BarrierPos: -1},
 		},
 	},
 	{
 		Name: "unregister",
-		Signatures: []Signature{
+		Signatures: []core.Signature{
 			// unregister <name> — remove a name binding (missing names are a no-op).
-			{Args: []*Type{TString}, Impl: Go(unregisterHandler), Returns: []*Type{}, BarrierPos: -1},
-			{Args: []*Type{TAtom}, Impl: Go(unregisterHandler), Returns: []*Type{}, BarrierPos: -1},
+			{Args: []*core.Type{core.TString}, Impl: core.Go(unregisterHandler), Returns: []*core.Type{}, BarrierPos: -1},
+			{Args: []*core.Type{core.TAtom}, Impl: core.Go(unregisterHandler), Returns: []*core.Type{}, BarrierPos: -1},
 		},
 	},
 }
@@ -129,16 +143,16 @@ var processNatives = []NativeFunc{
 // checkProcessPolicy gates `spawn` behind the `process` capability scope
 // (PROCESSES.0.md §7), mirroring fetch.go::checkFetchPolicy. No policy
 // installed → allow (the historical default).
-func checkProcessPolicy(r *Registry) error {
+func checkProcessPolicy(r *core.Registry) error {
 	if r == nil {
 		return nil
 	}
-	pol := HostPolicy(r)
+	pol := praxis.HostPolicy(r)
 	if pol == nil {
 		return nil
 	}
 	if !pol.Installed("process") {
-		return PolicyRefusal(r, "spawn", &policy.Denied{
+		return praxis.PolicyRefusal(r, "spawn", &policy.Denied{
 			Code:    policy.CodeCapabilityNotInstalled,
 			Scope:   "process",
 			Op:      "spawn",
@@ -146,12 +160,12 @@ func checkProcessPolicy(r *Registry) error {
 			Blame:   "process.install=false",
 		})
 	}
-	return PolicyRefusal(r, "spawn", pol.Check("process", "spawn", policy.Args{}))
+	return praxis.PolicyRefusal(r, "spawn", pol.Check("process", "spawn", policy.Args{}))
 }
 
 // procRuntime returns the registry's shared process runtime, creating one
 // defensively for registries not built by core.NewRegistry (test fixtures).
-func procRuntime(r *Registry) *core.ProcessRuntime {
+func procRuntime(r *core.Registry) *core.ProcessRuntime {
 	if r.Procs == nil {
 		r.Procs = core.NewProcessRuntime()
 	}
@@ -162,7 +176,7 @@ func procRuntime(r *Registry) *core.ProcessRuntime {
 // lazily creating the implicit main process for a top-level registry (so a
 // top-level program can `self`/`receive` replies from actors it spawned —
 // the PROCESSES.0.md §10 shape).
-func ensureSelfProc(r *Registry) (*core.Process, error) {
+func ensureSelfProc(r *core.Registry) (*core.Process, error) {
 	if r.Proc != nil {
 		return r.Proc, nil
 	}
@@ -175,11 +189,11 @@ func ensureSelfProc(r *Registry) (*core.Process, error) {
 	return p, nil
 }
 
-func spawnHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func spawnHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	if err := checkProcessPolicy(r); err != nil {
 		return nil, err
 	}
-	bodyList, err := RequireConcreteList(args[0], "spawn")
+	bodyList, err := core.RequireConcreteList(args[0], "spawn")
 	if err != nil {
 		return nil, err
 	}
@@ -187,7 +201,7 @@ func spawnHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]V
 	bound := core.DefaultMailboxBound
 	overflow := core.OverflowBlock
 	if len(args) >= 2 {
-		if opts, _ := AsMap(args[1]); opts != nil {
+		if opts, _ := core.AsMap(args[1]); opts != nil {
 			if v, ok := opts.Get("mailbox"); ok {
 				n, cErr := v.AsConcreteInteger()
 				if cErr != nil || n < 0 {
@@ -196,7 +210,7 @@ func spawnHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]V
 				bound = int(n)
 			}
 			if v, ok := opts.Get("overflow"); ok {
-				s := ValToString(v)
+				s := core.ValToString(v)
 				switch s {
 				case core.OverflowBlock, core.OverflowFail, core.OverflowDrop:
 					overflow = s
@@ -231,30 +245,30 @@ func spawnHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]V
 			rt.Remove(p)
 			p.Close()
 		}()
-		_, runErr := New(fork).Run(tokens)
+		_, runErr := core.New(fork).Run(tokens)
 		if runErr != nil {
 			fmt.Fprintf(fork.ErrOutput, "[boru/process] %s exited with error: %v\n", p.ID, runErr)
 		}
 	}()
 
-	return []Value{NewPid(p)}, nil
+	return []core.Value{content.NewPid(p)}, nil
 }
 
-func selfHandler(_ []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func selfHandler(_ []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	p, err := ensureSelfProc(r)
 	if err != nil {
 		return nil, err
 	}
-	return []Value{NewPid(p)}, nil
+	return []core.Value{content.NewPid(p)}, nil
 }
 
 // resolveSendTarget resolves a Pid / registered-name target. A dead or
 // unknown target returns nil — `send` is fire-and-forget (BEAM semantics).
-func resolveSendTarget(r *Registry, v Value) *core.Process {
-	if p, ok := asPid(v); ok {
+func resolveSendTarget(r *core.Registry, v core.Value) *core.Process {
+	if p, ok := content.AsPid(v); ok {
 		return p
 	}
-	name := ValToString(v)
+	name := core.ValToString(v)
 	if p, ok := procRuntime(r).Whereis(name); ok {
 		return p
 	}
@@ -270,17 +284,22 @@ func resolveSendTarget(r *Registry, v Value) *core.Process {
 // map here (the copy at the boundary makes it safe), so one that holds
 // itself has no end: a message nested past the bound is refused with
 // send's evaluation_limit, as the copy would refuse it.
-func sendableViolation(v Value) (string, error) {
+func sendableViolation(v core.Value) (string, error) {
 	var w valueWalk
 	bad := w.sendable(v)
-	if err := w.refused("send"); err != nil {
+	if err := w.Refused("send"); err != nil {
 		return "", err
 	}
 	return bad, nil
 }
 
+// valueWalk is one walk's count: sendable's recursive steps are its
+// methods, so each continues the count of the walk that reached it (never
+// a count started inside a walk; core/go/CLAUDE.md "Walking a value").
+type valueWalk struct{ core.ValueWalk }
+
 // sendable is sendableViolation at one level of its walk.
-func (w *valueWalk) sendable(v Value) string {
+func (w *valueWalk) sendable(v core.Value) string {
 	switch d := v.Data().(type) {
 	case *core.StoreInstanceInfo:
 		return "Store"
@@ -310,7 +329,7 @@ func (w *valueWalk) sendable(v Value) string {
 }
 
 // sendableIn is sendable a level down: "" — the walk over — past the bound.
-func (w *valueWalk) sendableIn(v Value) string {
+func (w *valueWalk) sendableIn(v core.Value) string {
 	if !w.Enter() {
 		return ""
 	}
@@ -319,7 +338,7 @@ func (w *valueWalk) sendableIn(v Value) string {
 	return s
 }
 
-func sendHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func sendHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	msg := args[0]
 	bad, err := sendableViolation(msg)
 	if err != nil {
@@ -336,7 +355,7 @@ func sendHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Va
 	}
 	// Deep-copy at the boundary so the receiver can never observe the
 	// sender mutating a shared container (see the file comment).
-	copied, err := CloneValue(msg)
+	copied, err := core.CloneValue(msg)
 	if err != nil {
 		return nil, err
 	}
@@ -353,9 +372,9 @@ func sendHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Va
 	return nil, nil
 }
 
-func registerHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	name := ValToString(args[0])
-	p, ok := asPid(args[1])
+func registerHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
+	name := core.ValToString(args[0])
+	p, ok := content.AsPid(args[1])
 	if !ok {
 		return nil, r.BoruError("process_error", "register: expected a Pid, got "+args[1].Parent().String(), "register")
 	}
@@ -368,16 +387,16 @@ func registerHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) (
 	return nil, nil
 }
 
-func whereisHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	name := ValToString(args[0])
+func whereisHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
+	name := core.ValToString(args[0])
 	if p, ok := procRuntime(r).Whereis(name); ok {
-		return []Value{NewPid(p)}, nil
+		return []core.Value{content.NewPid(p)}, nil
 	}
-	return []Value{NewTypeLiteral(TNone)}, nil
+	return []core.Value{core.NewTypeLiteral(core.TNone)}, nil
 }
 
-func unregisterHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
-	procRuntime(r).UnregisterName(ValToString(args[0]))
+func unregisterHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
+	procRuntime(r).UnregisterName(core.ValToString(args[0]))
 	return nil, nil
 }
 
@@ -397,19 +416,19 @@ type recvBind struct {
 type recvClause struct {
 	route   map[string]string // scalar routing tags (patrun subject keys)
 	binds   []recvBind        // name:Type binding slots
-	body    []Value
+	body    []core.Value
 	isCatch bool // zero routing tags (matches any message)
 }
 
 type recvAfter struct {
 	ms   int64
-	body []Value
+	body []core.Value
 }
 
 // parseReceiveClauses walks the raw clause list: `{pat} [body]` pairs plus
 // an optional trailing `after <ms> [body]`.
-func parseReceiveClauses(r *Registry, list Value) ([]recvClause, *recvAfter, error) {
-	ll, err := RequireConcreteList(list, "receive")
+func parseReceiveClauses(r *core.Registry, list core.Value) ([]recvClause, *recvAfter, error) {
+	ll, err := core.RequireConcreteList(list, "receive")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -427,7 +446,7 @@ func parseReceiveClauses(r *Registry, list Value) ([]recvClause, *recvAfter, err
 			if cErr != nil || ms < 0 {
 				return nil, nil, r.BoruError("receive_error", "receive: `after` deadline must be a non-negative Integer literal", "receive")
 			}
-			bodyList, bErr := RequireConcreteList(elems[i+2], "receive")
+			bodyList, bErr := core.RequireConcreteList(elems[i+2], "receive")
 			if bErr != nil {
 				return nil, nil, r.BoruError("receive_error", "receive: `after` body must be a list", "receive")
 			}
@@ -436,14 +455,14 @@ func parseReceiveClauses(r *Registry, list Value) ([]recvClause, *recvAfter, err
 			continue
 		}
 		// `{pattern} [body]` pair.
-		if !IsConcrete(&e) || !e.Parent().ConformsTo(TMap) {
+		if !core.IsConcrete(&e) || !e.Parent().ConformsTo(core.TMap) {
 			return nil, nil, r.BoruError("receive_error",
 				"receive: expected a {pattern} map (or `after`), got "+e.Parent().String(), "receive")
 		}
 		if i+1 >= len(elems) {
 			return nil, nil, r.BoruError("receive_error", "receive: pattern has no [body]", "receive")
 		}
-		bodyList, bErr := RequireConcreteList(elems[i+1], "receive")
+		bodyList, bErr := core.RequireConcreteList(elems[i+1], "receive")
 		if bErr != nil {
 			return nil, nil, r.BoruError("receive_error", "receive: clause body must be a list", "receive")
 		}
@@ -469,8 +488,8 @@ func parseReceiveClauses(r *Registry, list Value) ([]recvClause, *recvAfter, err
 // both call it, so a pattern means the same thing to either (NUR064). A raw
 // map (receive's clause list is NoEvalArgs) spells a slot's type as a word;
 // an evaluated one (add's) as a type literal.
-func splitClausePattern(r *Registry, pat Value, op, code string) (recvClause, error) {
-	mp, err := RequireConcreteMap(pat, op)
+func splitClausePattern(r *core.Registry, pat core.Value, op, code string) (recvClause, error) {
+	mp, err := core.RequireConcreteMap(pat, op)
 	if err != nil {
 		return recvClause{}, err
 	}
@@ -486,7 +505,7 @@ func splitClausePattern(r *Registry, pat Value, op, code string) (recvClause, er
 				t = core.TypeNameTable()[w.Name] // builtin / external names (Pid, Integer, …)
 			}
 			if t != nil {
-				c.binds = append(c.binds, recvBind{name: k, t: NodeOf(t)})
+				c.binds = append(c.binds, recvBind{name: k, t: core.NodeOf(t)})
 				continue
 			}
 			return recvClause{}, r.BoruErrorHint(code,
@@ -494,14 +513,14 @@ func splitClausePattern(r *Registry, pat Value, op, code string) (recvClause, er
 				op, "route on top-level scalar tags ({cmd: \"inc\"}); bind typed fields ({reply: Pid})")
 		}
 		switch {
-		case IsConcrete(&v) && v.Parent().ConformsTo(TScalar):
-			c.route[k] = ValToString(v)
-		case IsTypeLiteral(&v):
+		case core.IsConcrete(&v) && v.Parent().ConformsTo(core.TScalar):
+			c.route[k] = core.ValToString(v)
+		case core.IsTypeLiteral(&v):
 			t := core.ValueType(v)
 			if t == nil { //covergate:allow IsTypeLiteral(v) implies a bare type node, so core.ValueType returns a non-nil pointer; the t==nil default cannot fire (§native)
-				t = TAny
+				t = core.TAny
 			}
-			c.binds = append(c.binds, recvBind{name: k, t: NodeOf(t)})
+			c.binds = append(c.binds, recvBind{name: k, t: core.NodeOf(t)})
 		default:
 			return recvClause{}, r.BoruErrorHint(code,
 				fmt.Sprintf("%s: pattern field %q must be a Scalar routing tag or a Type binding slot, got %s", op, k, v.Parent().String()),
@@ -514,7 +533,7 @@ func splitClausePattern(r *Registry, pat Value, op, code string) (recvClause, er
 
 // routeMessage picks the clause for msg: patrun most-specific-wins over
 // the scalar routing tags. Returns the clause index, or -1.
-func routeMessage(clauses []recvClause, msg Value) int {
+func routeMessage(clauses []recvClause, msg core.Value) int {
 	pm := patrun.New()
 	seen := map[string]bool{}
 	for idx, c := range clauses {
@@ -527,12 +546,12 @@ func routeMessage(clauses []recvClause, msg Value) int {
 		pm.Add(c.route, &h)
 	}
 	subj := map[string]string{}
-	if IsConcrete(&msg) && msg.Parent().ConformsTo(TMap) {
-		if mp, _ := AsMap(msg); mp != nil {
+	if core.IsConcrete(&msg) && msg.Parent().ConformsTo(core.TMap) {
+		if mp, _ := core.AsMap(msg); mp != nil {
 			for _, k := range mp.Keys() {
 				v, _ := mp.Get(k)
-				if IsConcrete(&v) && v.Parent().ConformsTo(TScalar) {
-					subj[k] = ValToString(v)
+				if core.IsConcrete(&v) && v.Parent().ConformsTo(core.TScalar) {
+					subj[k] = core.ValToString(v)
 				}
 			}
 		}
@@ -563,14 +582,14 @@ func routeSig(route map[string]string) string {
 
 // bindSlots type-checks and collects a clause's binding slots against the
 // message. ok=false means the message does not satisfy the slots.
-func bindSlots(slots []recvBind, msg Value) ([]recvBinding, bool) {
+func bindSlots(slots []recvBind, msg core.Value) ([]recvBinding, bool) {
 	if len(slots) == 0 {
 		return nil, true
 	}
-	if !IsConcrete(&msg) || !msg.Parent().ConformsTo(TMap) {
+	if !core.IsConcrete(&msg) || !msg.Parent().ConformsTo(core.TMap) {
 		return nil, false
 	}
-	mp, _ := AsMap(msg)
+	mp, _ := core.AsMap(msg)
 	if mp == nil {
 		return nil, false
 	}
@@ -580,7 +599,7 @@ func bindSlots(slots []recvBind, msg Value) ([]recvBinding, bool) {
 		if !ok {
 			return nil, false
 		}
-		if !b.t.Equal(TAny) && !v.Is(b.t) {
+		if !b.t.Equal(core.TAny) && !v.Is(b.t) {
 			return nil, false
 		}
 		out = append(out, recvBinding{name: b.name, val: v})
@@ -590,32 +609,32 @@ func bindSlots(slots []recvBind, msg Value) ([]recvBinding, bool) {
 
 type recvBinding struct {
 	name string
-	val  Value
+	val  core.Value
 }
 
 // runClauseBody runs a clause body with the bound fields installed as
 // frame bindings (shadowing, torn down afterwards).
-func runClauseBody(r *Registry, binds []recvBinding, body []Value) ([]Value, error) {
-	return withSlotBindings(r, binds, func() ([]Value, error) {
-		return New(r).Run(body)
+func runClauseBody(r *core.Registry, binds []recvBinding, body []core.Value) ([]core.Value, error) {
+	return withSlotBindings(r, binds, func() ([]core.Value, error) {
+		return core.New(r).Run(body)
 	})
 }
 
 // withSlotBindings runs code with a clause's bound fields installed as frame
 // bindings (shadowing, torn down afterwards) — a receive clause's body and a
 // service handler's run alike (NUR064).
-func withSlotBindings(r *Registry, binds []recvBinding, code func() ([]Value, error)) ([]Value, error) {
+func withSlotBindings(r *core.Registry, binds []recvBinding, code func() ([]core.Value, error)) ([]core.Value, error) {
 	for _, b := range binds {
 		core.InstallFrameBinding(r, b.name, b.val)
 	}
 	res, err := code()
 	for i := len(binds) - 1; i >= 0; i-- {
-		UninstallDef(r, binds[i].name)
+		core.UninstallDef(r, binds[i].name)
 	}
 	return res, err
 }
 
-func receiveHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func receiveHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	clauses, after, err := parseReceiveClauses(r, args[0])
 	if err != nil {
 		return nil, err
@@ -624,7 +643,7 @@ func receiveHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([
 	if err != nil {
 		return nil, err
 	}
-	var msg Value
+	var msg core.Value
 	var got bool
 	// The wait ends with the run's context: a receive takes no step, so the
 	// run's own looks at its context would never see the end.
@@ -648,7 +667,7 @@ func receiveHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([
 	idx := routeMessage(clauses, msg)
 	if idx < 0 {
 		return nil, r.BoruErrorHint("no_match",
-			"receive: message matches no clause: "+ValToString(msg),
+			"receive: message matches no clause: "+core.ValToString(msg),
 			"receive", "add a catch-all {} clause to accept unmatched messages")
 	}
 	binds, ok := bindSlots(clauses[idx].binds, msg)
@@ -664,7 +683,7 @@ func receiveHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([
 		}
 		if !fell {
 			return nil, r.BoruErrorHint("no_match",
-				"receive: message routed to a clause but failed its typed binding slots: "+ValToString(msg),
+				"receive: message routed to a clause but failed its typed binding slots: "+core.ValToString(msg),
 				"receive", "binding slots ({reply: Pid}) require the field present and of the slot type")
 		}
 	}

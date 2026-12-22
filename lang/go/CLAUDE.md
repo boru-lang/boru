@@ -138,6 +138,10 @@ Language-agnostic content stays at the top of each component:
     environment words and the slots of the formats, their extensions and
     the buffered standard input (`praxis/go/modules/io`); `modules/modules.go`
     offers it, and `native/io_shim.go` names what this package uses of it.
+    So are the process model's words — processes, services and the Patrun
+    table they route through (`praxis/go/process`); `native/register.go`
+    installs their sets, and boru:net and boru:tui reach a service through
+    the package's exported functions (`DispatchServiceValue` and its kin).
   - `natives.go` and the per-feature files (`fetch.go`, …) —
     data-manipulation words historically owned
     by the `native` sub-package and merged into this consolidated
@@ -1443,7 +1447,7 @@ Key patterns to follow:
   loop that does not. A walk whose output grows with the square of the
   depth (YAML's indentation, TOML's table paths) is tested near the bound
   on a walk already deep — `Enter` it n times, then hand it a value a few
-  levels deep (`native/value_depth_walkers_test.go`, `deepWalk`) — not at full
+  levels deep (`pure/format/go/depth_test.go`, `deepWalk`) — not at full
   depth, where its text alone runs to hundreds of megabytes. A Behavior
   whose text or order reads what a value holds — the Patrun's matcher, a
   `behave` slot's order over a Micron kind — reads it on the `ValueWalk`

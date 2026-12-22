@@ -396,10 +396,10 @@ the native modules in `lang/go/modules`:
 | `pure/format/go` | the format words and their registry, the tabnas readers and writers, `boru:parse` (in a package of its own), `parselang` and `emitlang`, `normalize`; `aontu`'s kind once aontu takes an include's resolver from its caller (until then it stays the language's, ruling 17) |
 | `pure/query/go` | `boru:minilang` |
 | removed (ruling 16) | `boru:struct-util` and the struct-backed words |
-| `praxis/go` | `print`, with `help` and `describe`; `boru:io`, file I/O, file info and the capability implementations; environment; `boru:time-util`; `boru:rand`; processes and services; fetch, `boru:net` and TLS; `boru:log`; `boru:tui` and `vault-tui`; `boru:vault`; `boru:debug`, `vm`, `repl`, `test`; the file loader of modules; `policy` |
+| `praxis/go` | `print`, with `help` and `describe`; `boru:io`, file I/O, file info and the capability implementations; environment; `boru:time-util`; `boru:rand`; processes, services and patrun; fetch, `boru:net` and TLS; `boru:log`; `boru:tui` and `vault-tui`; `boru:vault`; `boru:debug`, `vm`, `repl`, `test`; the file loader of modules; `policy` |
 | `praxis/sqlite/go` | the SQLite store and its query words, `boru:query` |
 | `praxis/sdk/go` | the SDK entity words, which today sit in the default registry beside the list words, and `boru:model` |
-| decided at the slice | patrun, `boru:cli`, `report`, `scry`, `sift`: `pure` if they pass the gate |
+| decided at the slice | `boru:cli`, `report`, `scry`, `sift`: `pure` if they pass the gate |
 
 Done for `basic` (`basic-sets`). The words are four sets
 (`InstallStack`, `InstallDefinitions`, `InstallGenerics`,
@@ -1731,6 +1731,100 @@ The citations of the moved code name the new package, in:
 `FMT.10.md` named a core `format` word, which does not exist; it now
 names `canon`.
 
+Done for `praxis`, slice 9. The words of the process model moved to the
+package `process`, as three sets:
+- `InstallProcess` (`process.go`), the set `praxis/process`: `spawn`,
+  `self`, `send`, `receive`, `register`, `whereis` and `unregister`;
+- `InstallService` (`service.go`), the set `praxis/service`: `service`,
+  `call`, `state-of`, `wrap`, and the `add` and `send` a service takes,
+  with `prior` bound in a layered handler;
+- `InstallPatrun` (`patrun.go`), the set `praxis/patrun`: `patrun`,
+  `find`, `patterns`, and the `add` and `remove` a Patrun takes.
+
+The trie under a Patrun, rjrodger/patrun vendored with its licence,
+moved with them to `process/internal/patrun`. This section left patrun
+to be decided at its slice. It could not go to `pure`: its type, like
+Pid's and Service's, is basic's content package's (`types_handles.go`),
+and pure does not import basic. If the handle types left the content
+package, as S7b proposes for the temporal types, patrun alone could
+pass the gate.
+
+The package imports the kernel, the checker (a typed Patrun's check
+models read a store's shape), basic and its content package, and the
+root package with `policy`, through which `spawn` asks the policy's
+`process` scope. It does not import pure. Like `modules/io` it is no
+leaf and not for the static tiers, which it could not join in any case
+while the content package links `net`. Every tier program is main's
+byte for byte (`tier0` to `tier3`, `withpraxis`, `withcontent`). The
+CLI is 8,492 bytes smaller, and the same size stripped.
+
+The kernel keeps the runtime (`core/go/process.go`), and a Pid is its
+`*core.Process`. The matcher and the service state still implement the
+content package's `PatrunFormatter` and `ServiceFormatter`. `boru:net`
+and `boru:tui`, still in `lang`, reach a service through five exported
+names:
+- `DispatchServiceValue`;
+- `ServiceStateOf`;
+- `ServiceRoutePatterns`;
+- `ServiceCloser`;
+- `NewRemoteServiceValue`, which wraps the dispatch a codec gives a
+  remote endpoint.
+
+`lang/go/native/register.go` installs the three sets where it did
+before, so no word changed: the signature comparison is main's (709
+lines).
+
+Seven aliases in `lang/go/native/basic_shim.go` lost their last caller
+and are gone, with `TPatrun`:
+- `asPid`;
+- `registerPatrunType`, `registerPidType` and `registerServiceType`;
+- the three Behavior types.
+
+Eight exported names leave `lang/go/native`, each under the same name
+in `process`: `DispatchServiceValue`, `NewPatrun`,
+`NewRemoteServiceValue`, `NewServiceValue`, `RemoteDispatch`,
+`ServiceCloser`, `ServiceRoutePatterns` and `ServiceStateOf`. Nothing
+outside `lang` used them, and its root package never offered them.
+
+The 72 tests and the benchmark of `find` moved under their own names.
+They run on a registry built from:
+- the kernel;
+- basic with content's kinds;
+- pure and praxis's `print`;
+- the three sets;
+- the surface sugars, bound as the language binds them.
+
+New tests cover:
+- every row of `patrun.tsv` (27), plainly and in check mode;
+- the process words through programs:
+  - a counter process;
+  - `receive` with and without a match;
+  - `send` with `register` and `whereis`;
+  - `spawn`'s options;
+  - a `receive` that ends with the run's context;
+- a service's handlers, its binding slots, a handler's test past the
+  depth bound, `state-of`, and a call to a remote service;
+- the check pass:
+  - a typed Patrun's `add` of a value it can prove is not its type;
+  - a `find` without a shape;
+  - a service's `add` noting the slots it reads;
+- three examples, one for each set.
+
+The package's own coverage is 100% (1,018 statements; 3 allowlisted).
+The citations of the moved code name the new package, in:
+- seven design notes;
+- the guides of `lang`, basic and praxis;
+- `AGENTS.md` and the READMEs;
+- comments in the kernel, basic and `lang`'s tests. Each kernel and
+  basic comment keeps its old line count, so the tier programs keep
+  main's line tables.
+
+Two citations were already stale on main:
+- `lang`'s guide cited `deepWalk` in a `lang` test that `pure/format`'s
+  first slice moved; it now names `pure/format/go/depth_test.go`.
+- `VALUE-NO-COPY-EXCEPTIONS.0.md`'s A2 row named a line four lines from
+  `send`'s clone; it now names the clone's line in the new file.
+
 Three things stand in the way, all inside `lang/go/native`:
 
 - **It is one package** — 115 of its 125 files depend on its alias
@@ -2368,7 +2462,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | `pure-format`, `pure-query` | The two effect-free families as modules (done: the formats, `boru:emitlang`, the normaliser, `boru:parselang` and `boru:parse`, whose ABNF reader only a host that offers it links; `boru:minilang`); `aontu`'s include refused unless the run's file access is unrestricted (ruling 17; done, with what remains in NUR560), its kind the language's until aontu takes an include's resolver from its caller | each passes the gate; `lang.New()` unchanged |
 | `struct-removal` | `boru:struct-util` removed from boru (ruling 16; done) | no word, error code or test of the module is left; the graph's ids are unchanged |
 | `flat-install` | A module's words installed only through `import` (ruling 18; done: the flat install was never built, and the plan no longer describes it) | no host can install a module's table flat into the registry |
-| `praxis` | `praxis/go`, cut by slices; the capability implementations and `policy` move with it. In slices: the module, with `policy` and the capability implementations moved whole (done); the machinery of the terminal, the shrinker and the debug server — `tuikit`, `stackform`, `modules/test/shrink` and `debugserve` — moved whole (done); a jsonic include read through the reading run's own file access, a fix the third slice's inventory found (NUR561, done); a rule over paths matched against the clean path, and a file module named by its clean ref (NUR562, done); the capability slots and their accessors, the file system's policy wrapper and not-installed stub, and the refusal adapter, in the root package `praxis` (done); `print` and the source-location words, each a set in a leaf package that imports only the kernel — `output` and `fileinfo` — held static by the tier gate's `withpraxis` program (done); `boru:rand`, the first native module, in the leaf package `modules/rand` on pure's kit, its seed the host's, held static by the same program (done); `boru:time-util` and the elapsed fix, in the leaf package `modules/timeutil`, its clock the host's, held from the root by the tier gate's leaf check — static once its temporal types leave `basic/go/content`, which links `net` (done); `boru:log`, in the leaf package `modules/log`, its clock and its sinks the host's, its homes natives-only, held from the root by the same check (done); `boru:io`, with the file, stream and environment words, in `modules/io`, which reaches the file system, the environment and the terminal through the root's slots and owns the slots of the formats, their extensions and the buffered standard input, its home natives-only (done) | `lang.New()` unchanged by the signature comparison and the corpus |
+| `praxis` | `praxis/go`, cut by slices; the capability implementations and `policy` move with it. In slices: the module, with `policy` and the capability implementations moved whole (done); the machinery of the terminal, the shrinker and the debug server — `tuikit`, `stackform`, `modules/test/shrink` and `debugserve` — moved whole (done); a jsonic include read through the reading run's own file access, a fix the third slice's inventory found (NUR561, done); a rule over paths matched against the clean path, and a file module named by its clean ref (NUR562, done); the capability slots and their accessors, the file system's policy wrapper and not-installed stub, and the refusal adapter, in the root package `praxis` (done); `print` and the source-location words, each a set in a leaf package that imports only the kernel — `output` and `fileinfo` — held static by the tier gate's `withpraxis` program (done); `boru:rand`, the first native module, in the leaf package `modules/rand` on pure's kit, its seed the host's, held static by the same program (done); `boru:time-util` and the elapsed fix, in the leaf package `modules/timeutil`, its clock the host's, held from the root by the tier gate's leaf check — static once its temporal types leave `basic/go/content`, which links `net` (done); `boru:log`, in the leaf package `modules/log`, its clock and its sinks the host's, its homes natives-only, held from the root by the same check (done); `boru:io`, with the file, stream and environment words, in `modules/io`, which reaches the file system, the environment and the terminal through the root's slots and owns the slots of the formats, their extensions and the buffered standard input, its home natives-only (done); the process model's words — processes, services and patrun, which went with them because its type is basic's content package's — in `process`, `spawn` asking the policy through the root (done) | `lang.New()` unchanged by the signature comparison and the corpus |
 | `praxis-sqlite`, `praxis-sdk` | The two heavy families as modules; the SQLite store opened on first use | a host without them links neither; `lang.New()` unchanged |
 | `umbrella` | `lang` as the umbrella over the sets; the module resolver from a list | `lang/go/native` holds no word of its own |
 | `tiers` | Tier examples and a builder's guide ("Building a CLI on boru") | built by CI for every supported platform |

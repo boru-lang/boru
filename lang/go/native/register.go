@@ -5,6 +5,7 @@ import (
 	"github.com/boru-lang/boru/basic/go/content"
 	"github.com/boru-lang/boru/praxis/go/fileinfo"
 	"github.com/boru-lang/boru/praxis/go/output"
+	"github.com/boru-lang/boru/praxis/go/process"
 	pure "github.com/boru-lang/boru/pure/go"
 )
 
@@ -126,13 +127,14 @@ func langSets() []func(*Registry) error {
 		nativeSet("lang/natives", Natives),
 		// The Patrun pattern-matching dispatch table (patrun / find /
 		// patterns, and add / remove over a Patrun).
-		nativeSet("lang/patrun", patrunNatives),
+		process.InstallPatrun,
 		// BEAM-style processes (spawn / self / send / receive / register /
 		// whereis / unregister); receive routes clauses through the
 		// Patrun trie.
-		nativeSet("lang/process", processNatives),
-		// In-process services (service / add / call / send / state / wrap).
-		nativeSet("lang/service", serviceNatives),
+		process.InstallProcess,
+		// In-process services (service / add / call / send / state-of /
+		// wrap).
+		process.InstallService,
 	}
 }
 

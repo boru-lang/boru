@@ -143,8 +143,9 @@ itself (a slot). It is not a reason to add a dependency edge.
     concatenate and compare it.
   - `content/types_handles.go` — `Ideal/Patrun` (5004), `Ideal/Pid`
     (5007), `Ideal/Service` (5008): identity + Behavior shells.
-    The patrun matcher and service state stay in lang with their
-    words and implement the `PatrunFormatter`/`ServiceFormatter`
+    The patrun matcher and service state stay with their words in
+    praxis (`praxis/go/process`) and implement the
+    `PatrunFormatter`/`ServiceFormatter`
     delegation interfaces — never an upward import. A Patrun's rule
     values are any value, so `FormatPatrun` renders them on the walk
     it is handed (`core.ValueWalk`).

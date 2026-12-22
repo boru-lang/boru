@@ -21,6 +21,7 @@ import (
 	"github.com/boru-lang/boru/lang/go/native"
 	"github.com/boru-lang/boru/praxis/go/capabilities"
 	"github.com/boru-lang/boru/praxis/go/policy"
+	"github.com/boru-lang/boru/praxis/go/process"
 )
 
 // Tier-1 low-level sockets for boru:net — the executable slice of
@@ -953,7 +954,7 @@ func closeHandler(args []native.Value, _ map[string]native.Value, _ []native.Val
 			return nil, nil
 		}
 	case args[0].Parent().ConformsTo(native.TService):
-		if closer := native.ServiceCloser(args[0]); closer != nil {
+		if closer := process.ServiceCloser(args[0]); closer != nil {
 			_ = closer()
 			return nil, nil
 		}

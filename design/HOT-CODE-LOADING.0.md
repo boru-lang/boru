@@ -162,7 +162,7 @@ table — single-threaded, race-free, no locks — and its loop state
 
 ### 2.6 Services: swap the handlers, keep the state
 
-The phase-1 service implementation (`lang/go/native/native_service.go`)
+The phase-1 service implementation (`praxis/go/process/service.go`)
 separates exactly what a live reload wants separated:
 
 - **state** is a flex map that mutates in place through every alias (the
@@ -287,7 +287,7 @@ The recommended shape — all pieces exist except the words:
 3. **Handler-stack hygiene** — a way to *replace* a pattern's handler
    stack rather than only push (`add {pattern} [h] svc {replace: true}`,
    or `clear-handlers {pattern} svc`). Otherwise every reload deepens
-   the `prior` chain (`serviceState.stacks`, `native_service.go`).
+   the `prior` chain (`serviceState.stacks`, `praxis/go/process/service.go`).
 4. **Persistent sub-engine (`Vm.open`)** — `Vm.open {policy} -> Engine`,
    `Vm.load code eng`, `Vm.call req eng`, `Vm.close eng`; reload of an
    untrusted plugin = `close` + `open` + `load`, with state held on the

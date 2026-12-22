@@ -675,8 +675,8 @@ var checkCodeSeverity = map[string]CheckSeverity{
 	"fold_error":            SeverityError,
 	"foldaxis_error":        SeverityError, // the empty-lane mirror (staticEmptyLaneDetail), fold_error's one-rank-down twin
 	// A typed Patrun (`patrun T`) whose `add` stores a CONCRETE value the
-	// checker can prove is not a T (native_patrun.go — the static mirror of
-	// the runtime add guard).
+	// checker can prove is not a T (praxis/go/process/patrun.go — the static
+	// mirror of the runtime add guard).
 	"patrun_error": SeverityError,
 	// Advisory (non-gating): a readability nudge, not a defect.
 	"forward_strands_operand": SeverityInfo,

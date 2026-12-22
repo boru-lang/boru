@@ -94,29 +94,16 @@ type (
 	intervalFormatBehavior    = content.IntervalFormatBehavior
 )
 
-// The opaque-handle content types (Patrun / Pid / Service) live in
-// basic's content package; the matcher and service state stay here with
-// the words and implement its delegation interfaces.
+// The opaque-handle content types (Pid / Service) live in basic's content
+// package; the words over them, with the matcher and the service state that
+// implement its delegation interfaces, are praxis's (praxis/go/process).
+// These are the names lang's modules still read.
 var (
-	TPatrun  = content.TPatrun
 	TPid     = content.TPid
 	TService = content.TService
 
 	NewPid     = content.NewPid
 	PidProcess = content.PidProcess
-	asPid      = content.AsPid
-
-	registerPatrunType  = content.RegisterPatrunType
-	registerPidType     = content.RegisterPidType
-	registerServiceType = content.RegisterServiceType
-)
-
-// Behavior structs of the moved handle types — the coverage suites
-// construct them directly.
-type (
-	patrunBehavior  = content.PatrunBehavior
-	pidBehavior     = content.PidBehavior
-	serviceBehavior = content.ServiceBehavior
 )
 
 // The Scalar/Time family lives in basic's content package (its owning

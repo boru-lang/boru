@@ -246,7 +246,7 @@ spawn**, …) go here too").
 ## 8. Overlap
 
 - **BEAM actors (core `spawn`/`send`/`receive`/`register`,
-  `lang/go/native/native_process.go` — LIVE core words, not a
+  `praxis/go/process/process.go` — LIVE core words, not a
   proposal).** In-VM concurrency: goroutines with mailboxes. Totally
   distinct from OS processes — which is why this module's word is
   **`Exec.run`, never `spawn`**, and this note's prose always says

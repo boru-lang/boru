@@ -61,7 +61,7 @@ how the CLI's **existing** servers fold into the same model (§5).
 ### Why this is mostly already in boru
 
 A service is **pattern-matching on requests + owned state**, and the matcher is
-already core: patrun (`lang/go/native/native_patrun.go`). `add {pattern} value
+already core: patrun (`praxis/go/process/patrun.go`). `add {pattern} value
 patrun` already registers most-specific-wins rules; `find {subject} patrun`
 already routes a request (`{op:"inc" n:1}` matches a handler for `{op:"inc"}`,
 extra keys are payload) — the *same* matcher `receive` uses for selective receive.
@@ -71,9 +71,9 @@ This began as a **design RFC only**; that is no longer the whole truth:
 
 > **Status (2026-08-14).** The executable slice has landed — the process
 > substrate (`spawn`/`self`/`send`/`receive`/registry,
-> `lang/go/native/native_process.go`, `core/go/process.go`), the phase-1
+> `praxis/go/process/process.go`, `core/go/process.go`), the phase-1
 > in-process service model (`service`/`add`/`call`/`send`/`state-of`/
-> `wrap`/`prior`, `lang/go/native/native_service.go`), and `boru:net`
+> `wrap`/`prior`, `praxis/go/process/service.go`), and `boru:net`
 > tiers 1–2 (raw sockets incl. TLS, codecs, `listen {tcp codec} <svc>`,
 > `connect → Endpoint` where an Endpoint IS a `Service`,
 > `lang/go/modules/net_socket.go` / `net_codec.go`) — with divergences
@@ -224,7 +224,7 @@ power.
 **Layering — `add` stacks, the handler receives `prior`.** Adding a handler for a
 pattern that already has one does **not** overwrite it; it **pushes** onto a stack
 for that exact pattern signature (raw patrun overwrites — `patrunAddHandler` in
-`lang/go/native/native_patrun.go` replaces `m.side[sig]` on a duplicate pattern —
+`praxis/go/process/patrun.go` replaces `m.side[sig]` on a duplicate pattern —
 so the per-pattern handler stack must live in the **`Service` layer**, not in
 patrun), newest outermost. A layering handler opts into the third, optional
 argument — the continuation **`prior`** — and chooses whether and how to invoke

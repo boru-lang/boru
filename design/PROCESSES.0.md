@@ -26,8 +26,8 @@ BEAM-like runtime:
   flow-control — while sharing the read-only infrastructure (type lattice,
   ideals, capabilities, modules, native registrations, parser). This is the
   direct analog of a BEAM **per-process heap**.
-- **patrun** (`lang/go/native/internal/patrun/`, wired up in
-  `lang/go/native/native_patrun.go`) is a trie pattern matcher that is a natural
+- **patrun** (`praxis/go/process/internal/patrun/`, wired up in
+  `praxis/go/process/patrun.go`) is a trie pattern matcher that is a natural
   engine for **pattern-matched message dispatch** (and, opt-in, selective receive).
 - boru values are **immutability-first** (`core/go/clone.go`): scalars, plain
   `List`, plain `Map`, and type/function values are never mutated in place. Only
@@ -44,7 +44,7 @@ designed first (`STREAM-WORDS.0.md`, `legacy/PERMISSIONS-PLAN.10.ignore`). **Sta
 `register`/`whereis`/`unregister`, the opaque `Pid`, bounded mailboxes with
 `"block"`/`"fail"`/`"drop"` overflow, patrun dispatch with `name:Type`
 binding slots, and `process`-scope gating
-(`lang/go/native/native_process.go`, `core/go/process.go`) — with the
+(`praxis/go/process/process.go`, `core/go/process.go`) — with the
 executable-slice decisions recorded in `legacy/NETWORK-IMPLEMENTATION-PLAN.0.ignore`.
 Links/monitors, supervision, and distribution remain design-only.
 
@@ -229,9 +229,10 @@ an optional `after <ms>` body. The primary semantics are **consume-front +
 dispatch** (not selective):
 
 1. Build a patrun matcher from the **scalar-tag** part of each clause pattern
-   (reusing `native_patrun.go`'s `coercePattern` and the `internal/patrun` trie —
-   see "clause matching" below for what is and is not handed to patrun). The
-   matcher maps a message's scalar fields to the most-specific clause.
+   (reusing `praxis/go/process/patrun.go`'s `coercePattern` and the
+   `internal/patrun` trie — see "clause matching" below for what is and is not
+   handed to patrun). The matcher maps a message's scalar fields to the
+   most-specific clause.
 2. Lock the mailbox. Take the **front** (oldest) message and match it. If it
    matches a clause, remove it, **bind the clause's typed field slots** from the
    message (see "clause matching"), run that clause body (on the process's own
@@ -250,11 +251,11 @@ catch-all clause (`{}` matches anything in patrun).
 ### clause matching: routing vs. binding (two layers)
 
 A `receive` clause pattern is **not** raw patrun. patrun does neither type-
-matching nor field binding (`coercePattern`, `native_patrun.go`, requires every
-pattern *value* to be a **concrete Scalar** and matches by `ValToString` string-
-equality; `Find` returns the stored handle and binds nothing). The clause surface
-in §4/§10 therefore needs two cooperating layers, and the RFC pins the split
-explicitly:
+matching nor field binding (`coercePattern`, `praxis/go/process/patrun.go`,
+requires every pattern *value* to be a **concrete Scalar** and matches by
+`ValToString` string-equality; `Find` returns the stored handle and binds
+nothing). The clause surface in §4/§10 therefore needs two cooperating layers,
+and the RFC pins the split explicitly:
 
 1. **Scalar-tag routing — patrun.** Only the clause's **concrete-Scalar** fields
    are coerced into the patrun key/value match: `{cmd: "inc"}`, `{cmd: "get"}`,
@@ -293,9 +294,10 @@ extended and both already exist.
 The routing layer inherits patrun's matching constraints, which authors must
 treat as a hard contract:
 
-- **Top-level scalar fields only.** `coerceSubject` (`native_patrun.go`) silently
-  **drops** non-scalar subject fields, so only top-level `String`/`Integer`/
-  `Float`/`Boolean`/`Atom` tags participate in routing.
+- **Top-level scalar fields only.** `coerceSubject`
+  (`praxis/go/process/patrun.go`) silently **drops** non-scalar subject fields,
+  so only top-level `String`/`Integer`/`Float`/`Boolean`/`Atom` tags
+  participate in routing.
 - **No nested / list / absence matching.** Nested discrimination such as
   `{user: {role: "admin"}}` is **not** supported by the router — a nested map is a
   non-scalar value and is dropped. Flatten the discriminating field to a top-level

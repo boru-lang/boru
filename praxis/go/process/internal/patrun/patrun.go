@@ -2,7 +2,7 @@
 // MODIFIED for boru: the optional gex-glob MatchValue is removed — boru has its own
 // gex (pure/query/go/modules/gex.go, unexported there), which this package does not
 // import. The core trie and the stdlib interval matcher are unchanged. Scalar-equality matching is
-// applied by the caller (lang/go/native/native_patrun.go) coercing Scalar values
+// applied by the caller (praxis/go/process/patrun.go) coercing Scalar values
 // to strings before Add/Find.
 
 // Package patrun provides a fast pattern matcher on map[string]string properties.
@@ -304,7 +304,7 @@ func (p *Patrun) find(pat map[string]string, exact bool, collect bool) (*string,
 		}
 	} else {
 		// Root data catch-all
-		if data == nil && p.top.d != nil { //covergate:allow native handler defensive error-propagation / same-assertion guard (§native)
+		if data == nil && p.top.d != nil { //covergate:allow outside exact mode data starts as p.top.d and the walk only replaces it with a rule's non-nil data, so it is nil here only when p.top.d is (§native)
 			data = p.top.d
 		}
 	}
