@@ -22,7 +22,7 @@ import (
 	"net/http"
 	"sync"
 
-	"github.com/boru-lang/boru/lang/go/debugserve"
+	"github.com/boru-lang/boru/praxis/go/debugserve"
 )
 
 // Remote publishes one Session's pauses over HTTP and accepts actions.

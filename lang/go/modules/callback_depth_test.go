@@ -29,8 +29,8 @@ import (
 
 	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/lang/go/native"
-	"github.com/boru-lang/boru/lang/go/tuikit"
 	parser "github.com/boru-lang/boru/parser/go"
+	"github.com/boru-lang/boru/praxis/go/tuikit"
 )
 
 // cbdLevels are the depths each test runs at: at the bound, where the

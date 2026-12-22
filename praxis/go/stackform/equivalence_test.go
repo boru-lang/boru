@@ -1,31 +1,53 @@
-// Equivalence tests for the kernel-level eng/go/stackform package
-// against the language-layer registry. The contract under test:
+// Equivalence tests for the stackform package against a registry with
+// real words. The contract under test:
 //
-//	stackform.Eval(reg, stackform.Compile(reg, src)) == native.Engine.Run(src)
+//	stackform.Eval(reg, stackform.Compile(reg, src)) == core.NewTop(reg).Run(src)
 //
-// for representative boru programs. Lives here in lang/go/test rather
-// than eng/go/stackform_test because the stackform package can't
-// import the language layer (upward dependency) but the test needs
-// real native words (math, comparison, etc.) to exercise.
-package test
+// for representative boru programs. They lived in lang/go/test while the
+// only registry with words was lang's; the language they need — arithmetic,
+// comparison, the stack shuffles, def and fn, get and apply, the string
+// words — is the kernel's, basic's and pure's, so they run here, beside the
+// package, on the module's own dependencies.
+package stackform_test
 
 import (
 	"errors"
 	"testing"
 
+	basic "github.com/boru-lang/boru/basic/go"
 	core "github.com/boru-lang/boru/core/go"
-	"github.com/boru-lang/boru/lang/go/native"
-	"github.com/boru-lang/boru/lang/go/stackform"
 	parser "github.com/boru-lang/boru/parser/go"
+	"github.com/boru-lang/boru/praxis/go/stackform"
+	pure "github.com/boru-lang/boru/pure/go"
+	puremods "github.com/boru-lang/boru/pure/go/modules"
 )
 
-func stackformReg(t *testing.T) *native.Registry {
+// stackformReg builds the registry every test here runs on: the kernel's
+// words, basic's and pure's, with pure's string words (upper, lower, …)
+// at the root, the parser wired, and the `=>` lambda sugar bound to
+// basic's afn — the one binding of lang's sugar table
+// (lang/go/native/register.go, bindSugarWords) these programs use.
+func stackformReg(t *testing.T) *core.Registry {
 	t.Helper()
-	r, err := native.DefaultRegistry()
+	r, err := core.NewRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
-	registerIOWords(r)
+	if err := basic.Register(r); err != nil {
+		t.Fatal(err)
+	}
+	if err := pure.Register(r); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range puremods.StringModuleNatives(nil) {
+		r.RegisterNativeFunc(n)
+	}
+	if err := r.Err(); err != nil {
+		t.Fatal(err)
+	}
+	r.InitRootContext()
+	r.BindSugarWord(core.SugarLambda, "afn")
+	r.MarkReady()
 	r.SetParseFunc(parser.Parse)
 	return r
 }
@@ -48,7 +70,7 @@ func equivalentRun(t *testing.T, src string) {
 
 	// Direct run on a fresh engine for the baseline.
 	directReg := stackformReg(t)
-	direct, err := native.NewTop(directReg).Run(append([]core.Value(nil), tokens...))
+	direct, err := core.NewTop(directReg).Run(append([]core.Value(nil), tokens...))
 	if err != nil {
 		t.Fatalf("direct run %q: %v", src, err)
 	}

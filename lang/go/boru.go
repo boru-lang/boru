@@ -284,7 +284,7 @@ func (a *Boru) Options() Options {
 
 // NativeRegistry returns the live *native.Registry backing this instance.
 // Intended for tooling that needs to introspect or serve the running
-// runtime's state — notably the debug-attach server (lang/go/debugserve),
+// runtime's state — notably the debug-attach server (praxis/go/debugserve),
 // which wraps a registry behind authenticated HTTP introspection. Most
 // callers should use the higher-level Run/Check API instead; this is the
 // escape hatch for host-level inspection tools.

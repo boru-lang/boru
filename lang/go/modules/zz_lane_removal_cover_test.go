@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/boru-lang/boru/lang/go/native"
-	"github.com/boru-lang/boru/lang/go/stackform"
 	parser "github.com/boru-lang/boru/parser/go"
+	"github.com/boru-lang/boru/praxis/go/stackform"
 )
 
 // Coverage the compiler lane's suites carried for this package

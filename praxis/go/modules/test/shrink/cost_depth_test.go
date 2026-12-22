@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	core "github.com/boru-lang/boru/core/go"
-	"github.com/boru-lang/boru/lang/go/stackform"
+	"github.com/boru-lang/boru/praxis/go/stackform"
 )
 
 // nestedList is the integer 1 inside n lists, each holding the next.

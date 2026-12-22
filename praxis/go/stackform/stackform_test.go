@@ -9,8 +9,8 @@ import (
 // Unit tests for stackform — structural operations on StackForm
 // values (Append, Len, Equal, Walk, Cost) that don't need a live
 // engine. Compile-Eval round-trip and equivalence-with-direct-run
-// tests live in lang/go/test/stackform_equivalence_test.go where
-// the language-layer registry is available.
+// tests live in equivalence_test.go, beside this file, on a registry
+// of the kernel's, basic's and pure's words.
 
 func TestStackFormAppendAndLen(t *testing.T) {
 	f := &StackForm{}

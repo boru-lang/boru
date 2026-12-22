@@ -8,7 +8,7 @@
 // is the pragmatic implementation on the substrate that DOES exist: Go's
 // net/http, the same bearer-token + discovery-file pattern the api service
 // already uses (cmd/go/internal/api), and vault capability tokens for auth.
-// It wraps a *native.Registry behind authenticated HTTP introspection so a
+// It wraps a *core.Registry behind authenticated HTTP introspection so a
 // separate process can attach and interrogate a running boru runtime:
 //
 //	GET  /debug/healthz          liveness
@@ -45,13 +45,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/boru-lang/boru/lang/go/native"
+	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/pure/go/help"
 )
 
 // Server exposes a registry's debug introspection over HTTP.
 type Server struct {
-	reg   *native.Registry
+	reg   *core.Registry
 	token string // when non-empty, a required Bearer token
 
 	mu     sync.Mutex
@@ -68,7 +68,7 @@ type Event struct {
 }
 
 // NewServer wraps reg. token (optional) gates every request via Bearer auth.
-func NewServer(reg *native.Registry, token string) *Server {
+func NewServer(reg *core.Registry, token string) *Server {
 	return &Server{
 		reg:    reg,
 		token:  token,
@@ -153,7 +153,7 @@ func (s *Server) handleDefs(w http.ResponseWriter, _ *http.Request) {
 	defs := make(map[string]string, len(names))
 	for _, n := range names {
 		if v, ok := s.reg.Defs.Top(n); ok {
-			defs[n] = native.FormatForPrint(v)
+			defs[n] = core.FormatForPrint(v)
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"defs": defs})
@@ -192,14 +192,14 @@ func (s *Server) eval(src string) (string, error) {
 	if perr != nil {
 		return "", fmt.Errorf("parse: %w", perr)
 	}
-	res, rerr := native.New(s.reg).Run(tokens)
+	res, rerr := core.New(s.reg).Run(tokens)
 	if rerr != nil {
 		return "", rerr
 	}
 	if len(res) == 0 {
-		return native.FormatForPrint(native.NewNone()), nil
+		return core.FormatForPrint(core.NewNone()), nil
 	}
-	return native.FormatForPrint(res[len(res)-1]), nil
+	return core.FormatForPrint(res[len(res)-1]), nil
 }
 
 func (s *Server) handleEmit(w http.ResponseWriter, r *http.Request) {
