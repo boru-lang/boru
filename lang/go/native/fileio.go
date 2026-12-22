@@ -241,6 +241,7 @@ func doRead(r *Registry, path, enc, format, nl string, opts map[string]any, pos 
 	if !ok {
 		return nil, r.BoruError("read_error", fmt.Sprintf("read: unknown format: %s", format), "read")
 	}
+	f = readingFormat(r, f) // a jsonic include is read as this document was
 
 	var result []Value
 	if d, ok := f.(DecodeOpter); ok && len(opts) > 0 {

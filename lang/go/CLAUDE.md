@@ -141,8 +141,9 @@ Language-agnostic content stays at the top of each component:
     words). The formats themselves — the readers, the writers and
     the format registry's defaults — are `pure/format/go`'s:
     `format.go` is the host's side of them (the formats capability,
-    `RegisterFormat`, the jsonic reader's resolver through the file
-    capability), and `format_shim.go` aliases their names.
+    `RegisterFormat`, and the jsonic reader's resolver, which each
+    read binds over the reading run's file access: `readingFormat`),
+    and `format_shim.go` aliases their names.
   - `native_help.go`, `describe.go` — the `help` and `describe`
     words, and the examples computed on the describing engine for a
     word defined after startup; the documentation they render is the

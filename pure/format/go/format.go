@@ -127,9 +127,9 @@ func (f *JSONFormat) Encode(v core.Value) (string, error) {
 // When a Resolver is set, the multisource plugin is enabled so that
 // @"path" references in .jsonic files are resolved and merged. The
 // resolver is the host's: it reads what the host lets a program read
-// (lang's resolves through its file capability), and with none an
-// @"path" reference is not resolved at all, so the format reads nothing
-// but the text it is given.
+// (lang gives each read one over the file access of the run that reads),
+// and with none an @"path" reference is not resolved at all, so the
+// format reads nothing but the text it is given.
 type JsonicFormat struct {
 	Resolver multisource.Resolver
 }

@@ -30,8 +30,8 @@ here opens a file or a stream. What reaches outside the run is the
 host's: a jsonic document's `@"path"` references go to the
 `JsonicFormat.Resolver` the host gives, and with none, nothing is
 resolved. lang keeps the host's side — `lang/go/native/format.go` (the
-formats capability, `RegisterFormat`, the resolver through the file
-capability) — and `lang/go/native/format_shim.go` aliases this package's
+formats capability, `RegisterFormat`, and the resolver each read binds
+over the reading run's file access) — and `lang/go/native/format_shim.go` aliases this package's
 names under lang's spellings. The `aontu` parse kind is lang's for the
 same reason: aontu reads an include from the disk itself, so lang adds it
 to `boru:parselang` as a host kind (`ParseLangWith`;

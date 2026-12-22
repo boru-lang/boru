@@ -269,7 +269,7 @@ var unflaggedPins = map[string]int{
 	// (IO.exit 126 / 200). The two rows the checker DOES flag — the String
 	// code and the non-String env name — are signature errors, which is
 	// exactly the line between the two: shape is static, value is not.
-	"module-io.tsv":        30,
+	"module-io.tsv":        31, // 30 -> 31 (2026-12-18, NUR561): a jsonic include that names no in-memory file is refused when the read runs; which files exist is a run-time fact, and the check pass reads no document
 	"module-log.tsv":       6,
 	"module-matrix.tsv":    9,  // 0 -> 2 (2026-12-04, NUR535): make refuses a list that holds itself, and convert a list view past the bound, as each walks the value at run time. 2 -> 9 (2026-12-16): a size, index or shape is tested as the Integer it is against its bounds or the element cap, a nested list's shape against the cap and each sub-tensor's length against its level's — all values the run has, not the checker
 	"module-minilang.tsv":  25, // 20 -> 25 (2026-12-04, NUR535): jq, jp, sp and xp refuse a subject that holds itself, and jq data built past the bound, as they convert it at run time

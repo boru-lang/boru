@@ -3241,6 +3241,15 @@ mount and no `__sys.fs` `mem` or `overlay` — `permission_denied`, or
 inside an aontu string or comment too; inside a string, write it as
 `\u0040`. `boru check` folds no `parse aontu` source with one.
 
+**A jsonic include is read as the document that names it was.** An
+include in a jsonic document `IO.read` reads, `@"path"`, from a file or
+a stream, goes through the run's own file access: its policy, a mount,
+the `__sys.fs` `mem` or `overlay` file system, and under `boru check`
+the overlay that holds a module body's writes. An include the run may
+not read reads as one that is not there: `read_error`, with jsonic's
+`multisource_not_found` in its message. A document cannot reach a file
+its run could not read itself.
+
 
 ## CLI reference
 

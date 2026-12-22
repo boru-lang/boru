@@ -64,13 +64,11 @@ func DefaultRegistryWithPolicy(p policy.Policy, providers ...func(*Registry)) (*
 	ops := capabilities.NewDefault()
 	SetHostFileOps(r, ops)
 
-	// Default format registry, with the jsonic resolver pointed at
-	// the active fileops so @"path" references resolve.
-	formats := DefaultFormats()
-	if jf, ok := formats["jsonic"].(*JsonicFormat); ok {
-		jf.Resolver = MakeFileOpsResolver(ops)
-	}
-	SetHostFormats(r, formats)
+	// Default format registry. Its jsonic format holds no resolver: a read
+	// gives it one over the reading registry's effective file access, for
+	// that read (readingFormat), so an @"path" include is read as the
+	// document that names it was.
+	SetHostFormats(r, DefaultFormats())
 	SetHostExtensions(r, DefaultExtensions())
 
 	// The shared stdin reader is installed EAGERLY, and both reasons matter.

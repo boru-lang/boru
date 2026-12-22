@@ -1265,6 +1265,29 @@ outside, a refused transport and the virtual terminal's cursor, which
 only `cmd`'s tests reached, have tests here now. The module's own
 coverage is 100% (3,570 statements; 2 allowlisted).
 
+Found by the inventory for `praxis`' third slice, and fixed on its own: a
+jsonic include read past the run's file access (NUR561). A jsonic
+document's include, `@"path"`, is read by the resolver its format holds,
+and the registry's jsonic format held one over the operating system's
+file operations: `setup` built it from them before the policy wrapped
+them, and the rewire `SetHostFileOps` ran had nothing to rewire, as the
+formats did not exist yet. Under a policy that let a run read only
+`allowed/**`, a document there came back with the secret it included,
+though reading the secret itself was refused; under `sandbox`, a
+document read from stdin did the same; under `__sys.fs` `mem`, an include
+read the disk, not memory; and a module body, which shares its
+importer's format table, read through the same resolver. Now nothing on
+the table holds file access: a read gives a jsonic format with no
+resolver one over the reading registry's `EffectiveFileOps`, for that
+read alone (`native.readingFormat`) — the policy-wrapped file
+operations, a mount, `__sys.fs` `mem` or `overlay`, the overlay in which
+`boru check` models a module body's writes — and a refused include reads
+as not found (`multisource_not_found`). A format a host installed with a
+resolver of its own keeps it. The binding is per read, not per registry,
+because module bodies and forks share the table. It also takes the
+formats out of `SetHostFileOps`, which the third slice moves to
+`praxis`.
+
 Three things stand in the way, all inside `lang/go/native`:
 
 - **It is one package** — 115 of its 125 files depend on its alias
@@ -1902,7 +1925,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | `pure-format`, `pure-query` | The two effect-free families as modules (done: the formats, `boru:emitlang`, the normaliser, `boru:parselang` and `boru:parse`, whose ABNF reader only a host that offers it links; `boru:minilang`); `aontu`'s include refused unless the run's file access is unrestricted (ruling 17; done, with what remains in NUR560), its kind the language's until aontu takes an include's resolver from its caller | each passes the gate; `lang.New()` unchanged |
 | `struct-removal` | `boru:struct-util` removed from boru (ruling 16; done) | no word, error code or test of the module is left; the graph's ids are unchanged |
 | `flat-install` | A module's words installed only through `import` (ruling 18; done: the flat install was never built, and the plan no longer describes it) | no host can install a module's table flat into the registry |
-| `praxis` | `praxis/go`, cut by slices; the capability implementations and `policy` move with it. In slices: the module, with `policy` and the capability implementations moved whole (done); the machinery of the terminal, the shrinker and the debug server — `tuikit`, `stackform`, `modules/test/shrink` and `debugserve` — moved whole (done) | `lang.New()` unchanged by the signature comparison and the corpus |
+| `praxis` | `praxis/go`, cut by slices; the capability implementations and `policy` move with it. In slices: the module, with `policy` and the capability implementations moved whole (done); the machinery of the terminal, the shrinker and the debug server — `tuikit`, `stackform`, `modules/test/shrink` and `debugserve` — moved whole (done); a jsonic include read through the reading run's own file access, a fix the third slice's inventory found (NUR561, done) | `lang.New()` unchanged by the signature comparison and the corpus |
 | `praxis-sqlite`, `praxis-sdk` | The two heavy families as modules; the SQLite store opened on first use | a host without them links neither; `lang.New()` unchanged |
 | `umbrella` | `lang` as the umbrella over the sets; the module resolver from a list | `lang/go/native` holds no word of its own |
 | `tiers` | Tier examples and a builder's guide ("Building a CLI on boru") | built by CI for every supported platform |

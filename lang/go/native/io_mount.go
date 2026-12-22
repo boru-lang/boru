@@ -553,11 +553,10 @@ func doMountZipWord(args []Value, r *Registry, opts Value) ([]Value, error) {
 }
 
 // doUnmountWord implements IO.unmount: pop the most recent mount's saved
-// predecessor off the stack and restore it. The restore goes back through
-// the SetHostFileOps rewire path (not a bare slot Set) so the JsonicFormat
-// multisource resolver follows the restored backend — otherwise a later
-// host-backed `.jsonic` include would still resolve through the unmounted
-// filesystem.
+// predecessor off the stack and restore it. A later `.jsonic` include
+// resolves through the restored backend with nothing to rewire: each read
+// resolves its includes through the registry's effective file access at
+// the time of the read (readingFormat).
 func doUnmountWord(_ []Value, r *Registry) ([]Value, error) {
 	stack, ok, _ := core.Cap[*mountStack](r, mountPrevKey)
 	if !ok || stack == nil || len(stack.entries) == 0 {
@@ -570,9 +569,6 @@ func doUnmountWord(_ []Value, r *Registry) ([]Value, error) {
 	} else {
 		_, _ = r.Capabilities.Delete(CapFileOps)
 	}
-	// Rewire the jsonic resolver to whatever is now effective (the restored
-	// backend, or the not-installed stub when the slot was emptied).
-	rewireFileOpsResolver(r, HostFileOps(r))
 	if len(stack.entries) == 0 {
 		_, _ = r.Capabilities.Delete(mountPrevKey)
 	}

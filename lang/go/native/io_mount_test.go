@@ -52,37 +52,41 @@ func TestNestedMountUnwindsLIFO(t *testing.T) {
 	}
 }
 
-// TestUnmountRewiresJsonicResolver pins the PR-review fix: IO.unmount restores
-// the previous FileOps THROUGH the resolver-rewire path, so a later jsonic
-// include resolves against the restored backend rather than the unmounted one.
-func TestUnmountRewiresJsonicResolver(t *testing.T) {
+// TestJsonicIncludeFollowsMountAndUnmount pins a jsonic include across a
+// mount: while it is in place the include reads the mounted backend, and
+// after IO.unmount the restored one. Nothing is rewired either way: each
+// read binds the effective file access of its time (readingFormat, NUR561).
+func TestJsonicIncludeFollowsMountAndUnmount(t *testing.T) {
 	r, err := DefaultRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
-	SetHostFormats(r, map[string]Format{"jsonic": &JsonicFormat{}})
-	// Base backend A holds the include; a "mounted" backend B does not.
+	// Base backend A holds the document and its include; the "mounted"
+	// backend B holds a document whose include it does not hold.
 	memA := capabilities.NewMem()
-	if err := memA.WriteFile("inc.jsonic", []byte(`{v:1}`), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	memA.Files["doc.jsonic"] = []byte(`{@"inc.jsonic", w:2}`)
+	memA.Files["inc.jsonic"] = []byte(`{v:1}`)
+	memB := capabilities.NewMem()
+	memB.Files["doc.jsonic"] = []byte(`{@"inc.jsonic", w:3}`)
 	SetHostFileOps(r, memA)
 	pushMountPrev(r)
-	SetHostFileOps(r, capabilities.NewMem())
+	SetHostFileOps(r, memB)
+	if err := runBoruError(t, r, []Value{NewWord("read"), pathV("doc.jsonic")}); err == nil ||
+		!strings.Contains(err.Error(), "inc.jsonic") {
+		t.Errorf("while mounted, the include read past the mount: %v", err)
+	}
 	if _, err := doUnmountWord(nil, r); err != nil {
 		t.Fatal(err)
 	}
-	// After unmount the include must resolve — through A, the restored backend.
-	jf, _ := HostFormats(r)["jsonic"].(*JsonicFormat)
-	res, derr := jf.Decode(`{@"inc.jsonic", w:2}`)
-	if derr != nil {
-		t.Fatalf("include did not resolve after unmount (resolver not rewired): %v", derr)
-	}
+	res := runBoru(t, r, []Value{NewWord("read"), pathV("doc.jsonic")})
 	m, _ := AsMap(res[0])
 	if v, ok := m.Get("v"); !ok {
 		t.Errorf("resolved map missing the included key: %v", res[0])
 	} else if iv, _ := AsInteger(v); iv != 1 {
 		t.Errorf("included v = %v, want 1", v)
+	}
+	if w, ok := m.Get("w"); !ok || w.String() != "2" {
+		t.Errorf("read the document of %v, want the restored backend's (w 2)", w)
 	}
 }
 

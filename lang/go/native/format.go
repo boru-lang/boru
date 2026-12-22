@@ -13,8 +13,9 @@ import (
 // The formats themselves — the readers, the writers and the format
 // registry's defaults — are the pure/format module's (format_shim.go). What
 // stays here is the host's side of them: the jsonic reader's resolver,
-// which reads through the file capability, and RegisterFormat, which
-// installs a format in the registry's capability store.
+// which reads through the file capability, the format a read decodes with
+// (readingFormat), and RegisterFormat, which installs a format in the
+// registry's capability store.
 
 // MakeFileOpsResolver creates a multisource.Resolver backed by a FileOps
 // implementation. This bridges the boru file abstraction to multisource's
@@ -57,6 +58,38 @@ func MakeFileOpsResolver(ops capabilities.FileOps) multisource.Resolver {
 		}
 		return res
 	}
+}
+
+// readingFormat is the format a read decodes with: f itself, or, when f is
+// a jsonic format with no resolver of its own, a jsonic format whose
+// resolver reads through r's effective file access for this read alone.
+//
+// A jsonic document's @"path" include is a read the program makes, so it
+// is made as the read of the document that names it was: through the
+// policy wrapped round the host's file capability, the in-memory or
+// overlay file system a program puts over it (`__sys.fs`), a mount
+// (`IO.mount`) and, under `boru check`, the overlay that models a module
+// body's writes — whatever EffectiveFileOps answers for the reading
+// registry at the time of the read. A refused include reads as one that is
+// not there (multisource_not_found): multisource has no word for a refusal,
+// and a program learns nothing of the paths outside what it may read.
+//
+// The binding is made per read because the format table is shared: a
+// module body takes its importer's formats, and a fork reads on a
+// goroutine of its own. A resolver installed on the table holds the file
+// access it was given when it was installed, and the table's jsonic held
+// the operating system's (NUR561): a policy that refused a path let a
+// document read it through an include, a sandbox that refused every read
+// let a document on stdin do the same, and an include under `__sys.fs`
+// `mem` read the disk rather than memory. A format a host installed with
+// a resolver of its own keeps it: what that resolver reads is the host's
+// decision, as the format's documentation says.
+func readingFormat(r *Registry, f Format) Format {
+	jf, ok := f.(*JsonicFormat)
+	if !ok || jf.Resolver != nil {
+		return f
+	}
+	return &JsonicFormat{Resolver: MakeFileOpsResolver(EffectiveFileOps(r))}
 }
 
 // RegisterFormat installs f under name on r's format registry and maps each
