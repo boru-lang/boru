@@ -1,20 +1,20 @@
 package native
 
-// The language layer's other walkers count their depth (NUR535): `write`,
-// `xml-text`, the reach write, `send`'s test of a value, and the query
-// builder's clause lists and set operations. (The scalar ops over a
-// Micron's fields, `unify`'s fold test, the array words and the generic
-// `walk` are pure's, and so are their tests: pure/go/scalar_ops_test.go,
-// unify_test.go, array_depth_test.go, walk_test.go; the emit encoders are
-// the format module's, tested in pure/format/go/depth_test.go; `await`'s
-// test of a value is boru:time-util's, tested in
-// praxis/go/modules/timeutil/await_depth_test.go.) Before the
-// count each recursed as deep as its input went, and a flex container
+// The query builder's walkers count their depth (NUR535): its clause
+// lists and its set operations. (The other walkers that count their depth
+// are tested where their words are: `write` in
+// praxis/go/modules/io/depth_test.go; `send`'s test of a message in
+// praxis/go/process/send_depth_test.go; `await`'s test of a value in
+// praxis/go/modules/timeutil/await_depth_test.go; `xml-text` in
+// pure/go/xml_test.go; the scalar ops over a Micron's fields, `unify`'s
+// fold test, the array words and the generic `walk` in
+// pure/go/scalar_ops_test.go, unify_test.go, array_depth_test.go and
+// walk_test.go; the emit encoders in pure/format/go/depth_test.go.) Before
+// the count each recursed as deep as its input went, and a flex container
 // written into itself has no end: one deep enough ran the Go stack out,
 // which ends the process. A walk whose answer is the walk raises the
 // refusal, `evaluation_limit`, counted once, and answers nothing it made
-// from part of the value; a test that answers a yes or a no answers the
-// careful way.
+// from part of the value.
 
 import (
 	"strings"
@@ -32,40 +32,11 @@ func leafList(n int, leaf Value) Value {
 	return v
 }
 
-// selfMap is a flex map that holds itself under "self".
-func selfMap() Value {
-	om := NewOrderedMap()
-	om.Set("a", NewInteger(1))
-	m := NewFlexMap(om)
-	om.Set("self", m)
-	return m
-}
-
 // refusedWith runs f and reports whether it raised the refusal, counted
 // once.
 func refusedWith(f func() error) bool {
 	var err error
 	return refusedOnce(func() { err = f() }) && core.IsValueTooDeep(err)
-}
-
-// ---- write ----
-
-// ---- the reach write ----
-
-// send's test of a message reads a flex map as a plain map (the copy at the
-// boundary makes it safe), so a flex map that holds itself had no end: it
-// is refused.
-func TestSendSelfHoldingMap(t *testing.T) {
-	r := seam5Reg(t)
-	rt := core.NewProcessRuntime()
-	defer rt.Shutdown()
-	p := core.NewProcess(rt, 4, core.OverflowFail)
-	if !refusedWith(func() error { _, err := sendHandler([]Value{selfMap(), NewPid(p)}, nil, nil, r); return err }) {
-		t.Error("send of a flex map that holds itself: want the refusal, counted once")
-	}
-	if bad, err := sendableViolation(depthList(core.MaxValueDepth)); err != nil || bad != "" {
-		t.Errorf("a plain list at the bound = %q, %v; want sendable", bad, err)
-	}
 }
 
 // ---- the query builder ----
@@ -156,5 +127,3 @@ func TestQuerySetOpDepth(t *testing.T) {
 		t.Error("running set operations past the bound with columns: want the refusal, counted once")
 	}
 }
-
-// ---- the directory walks ----

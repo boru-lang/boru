@@ -10,7 +10,9 @@
 // praxis/go/modules/timeutil and praxis/go/modules/log). This package
 // links the capability implementations, and with them the network code.
 // boru:io (praxis/go/modules/io) reaches the file system, the environment
-// and the terminal through this package's slots, so it imports it.
+// and the terminal through this package's slots, so it imports it; so do
+// the process model's words (praxis/go/process), whose spawn asks the
+// policy through it.
 //
 // What this package holds is how a word reaches the effects its host
 // allows: the capability slots of a registry and the accessors over

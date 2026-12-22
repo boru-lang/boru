@@ -16,7 +16,7 @@ need to port Seneca's basic engine?**
 ## TL;DR — no engine port is needed
 
 boru's `SERVICES.0.md` is **already a re-derivation of Seneca's core**, built on the
-*same* vendored patrun (`rjrodger/patrun`, `lang/go/native/internal/patrun/`). The
+*same* vendored patrun (`rjrodger/patrun`, `praxis/go/process/internal/patrun/`). The
 engine Seneca's entity layer depends on already exists in the boru design:
 
 | Seneca core (the "basic engine") | boru equivalent | Status |

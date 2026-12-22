@@ -5,7 +5,8 @@ world outside a run: output, files, the environment, the clock,
 randomness, processes, the network, logging and the terminal, and what
 the words that do so act through. So far the module holds its first
 words, `print` and the source-location words, its first native modules,
-`boru:rand`, `boru:time-util`, `boru:log` and `boru:io`, and the latter:
+`boru:rand`, `boru:time-util`, `boru:log` and `boru:io`, the words of
+processes, services and the Patrun table, and the latter:
 the capability implementations, which a host hands its runs, with the
 slots on a registry it hands them through, and the permissions model,
 which confines what a run may do with them; and the
@@ -21,7 +22,7 @@ go get github.com/boru-lang/boru/praxis/go
 ```
 
 The import path ends in `/go`, like the repository's other modules. It
-has thirteen packages so far:
+has fourteen packages so far:
 
 - **`output`** (`github.com/boru-lang/boru/praxis/go/output`), the
   words that write to a run's output: `InstallPrint` installs `print`,
@@ -96,6 +97,23 @@ has thirteen packages so far:
   and is for the hosts that link it. A read that decodes a table hands
   it to the host's table store, when there is one, so a query reaches it
   by the file's name.
+- **`process`** (`github.com/boru-lang/boru/praxis/go/process`), the
+  process model's words, as three sets. `InstallProcess` installs
+  `spawn`, `self`, `send`, `receive`, `register`, `whereis` and
+  `unregister`: lightweight processes, each running a function on a
+  registry of its own with a mailbox, which share nothing and talk by
+  message. `InstallService` installs `service`, `call`, `state-of`,
+  `wrap` and the `add` and `send` a service takes: a service owns its
+  state and answers a request with the handler of its most specific
+  pattern, which may call the one it was layered over with `prior`.
+  `InstallPatrun` installs `patrun`, `find`, `patterns` and the `add`
+  and `remove` a Patrun takes: the most-specific-wins pattern table
+  both route through, on rjrodger/patrun's trie. A message crosses to
+  another process as a copy, and one that holds a mutable container is
+  refused. `spawn` asks the policy's `process` scope, so the package
+  imports the root package; the handle types are basic's content
+  types. A service may be remote: `NewRemoteServiceValue` wraps a
+  dispatch the host supplies, as `boru:net` does for an endpoint.
 
 - **`praxis`** (`github.com/boru-lang/boru/praxis/go`), the slots on a
   registry that hold what a host hands a run, with the functions a host
@@ -194,7 +212,8 @@ kernel alone, `modules/rand` the kernel and pure, `modules/timeutil` the
 kernel, the checker, basic's content types and pure, and `modules/log`
 the kernel, `policy`, basic's content types and pure; `modules/io`
 imports the root package, `capabilities` and `policy`, the checker,
-basic, pure and pure/format. The root package
+basic, pure and pure/format; and `process` the root package and
+`policy`, the checker, basic and its content types. The root package
 links the capability implementations, and with them the network code, so
 a set or a module a lower tier may take does not live there.
 
@@ -244,6 +263,27 @@ a write encodes with:
 praxis.SetHostFileOps(r, capabilities.NewMem())     // or NewDefault(), the process's own
 io.SetHostFormats(r, format.DefaultFormats())       // pure/format's readers and writers
 io.SetHostExtensions(r, format.DefaultExtensions()) // which format a file's extension names
+```
+
+The process model's words are three sets. A host installs them after
+basic's fundamental words (`def`, `fn` and the rest a program is written
+with), since what a process or a service runs is a function:
+
+```go
+r, err := core.NewRegistry()
+if err != nil {
+	return err
+}
+for _, install := range []func(*core.Registry) error{
+	basic.Register, pure.Register,
+	process.InstallPatrun, process.InstallProcess, process.InstallService,
+} {
+	if err := install(r); err != nil {
+		return err
+	}
+}
+r.InitRootContext()
+r.MarkReady()
 ```
 
 A host that runs programs it did not write gives the run a policy. With

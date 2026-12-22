@@ -97,7 +97,7 @@ func fnScopeCases() []fnScopeCase {
 			wrong: "an `undefined word: acc` error",
 		},
 		{
-			// A service handler — native/native_service.go, the seam that
+			// A service handler — praxis/go/process/service.go, the seam that
 			// InvokeCallbackFn replaced. Module H's handler calls H-private
 			// `bonus` (n+1); the caller binds its own `bonus` (n*100).
 			name: "service handler",

@@ -57,7 +57,7 @@ by the cited file):
 - **Closed state sets as types**: `enum [a/q b/q c/q]` mints a closed atom
   union; `class` mints sealed nominal records; `const` mints singletons;
   `refine` mints newtypes with a nominal coverage boundary.
-- **patrun** most-specific-wins routing (`lang/go/native/native_patrun.go`) —
+- **patrun** most-specific-wins routing (`praxis/go/process/patrun.go`) —
   the dispatch engine under services and `receive`.
 - **Code as data**: quoted lists, `do`, `canon` round-tripping data values,
   and the spec-map-driven-library precedent (`boru:cli`: one spec map drives
@@ -78,7 +78,7 @@ by the cited file):
   cost-model correction against that RFC's zero-copy stance: the shipped
   `send` **deep-copies** even immutable payloads at the process boundary
   ("Deep-copy at the boundary so the receiver can never observe the sender
-  mutating a shared container", `lang/go/native/native_process.go`), so a
+  mutating a shared container", `praxis/go/process/process.go`), so a
   snapshot crossing a process is copied today, not shared by reference.
 
 This is a **design RFC only — no implementation code yet**, matching how other

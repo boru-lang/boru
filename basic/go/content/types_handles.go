@@ -12,10 +12,10 @@ import (
 // (ADR-013 staged follow-up; audit §4 "weak-coupling tier"). The type
 // identity, registration, and Behavior shell live here, in the types'
 // owning component; the domain machinery (the patrun matcher/side
-// table, the service handler state) stays with the words in lang and
-// is reached through the small delegation interfaces below — never by
-// an upward import. Pid needs no interface: its handle is the kernel's
-// own *core.Process.
+// table, the service handler state) stays with the words in praxis
+// (praxis/go/process) and is reached through the small delegation
+// interfaces below — never by an upward import. Pid needs no interface:
+// its handle is the kernel's own *core.Process.
 
 // TPatrun is Ideal/Patrun — the pattern-matching dispatch table.
 var TPatrun = RegisterPatrunType()
@@ -28,9 +28,9 @@ var TService = RegisterServiceType()
 
 // RegisterPatrunType / RegisterPidType / RegisterServiceType register
 // the handle types with their wire-stable FixedIDs. Exported (rather
-// than one shared helper) so the language layer's coverage tests can
-// drive each duplicate-registration error arm individually, exactly as
-// they did when the registrations lived there.
+// than one shared helper) so the words' coverage tests (praxis/go/process)
+// can drive each duplicate-registration error arm individually, as the
+// language layer's did when the registrations lived there.
 func RegisterPatrunType() *core.Type {
 	return registerHandleType("Ideal/Patrun", 5004, PatrunBehavior{})
 }
@@ -53,15 +53,15 @@ func registerHandleType(path string, fixedID int, b core.TypeBehavior) *core.Typ
 }
 
 // PatrunFormatter is the delegation seam PatrunBehavior renders
-// through: the language layer's matcher (the ExtensionPayload body of
-// every concrete Patrun value) implements it. A rule's value is any
+// through: praxis's matcher (praxis/go/process; the ExtensionPayload body
+// of every concrete Patrun value) implements it. A rule's value is any
 // value, the Patrun itself among them (through a flex map), so the
 // matcher renders each as a step of the walk it is handed, a level below
 // the Patrun (core.WalkFormatter).
 type PatrunFormatter interface{ FormatPatrun(w *ValueWalk) string }
 
-// ServiceFormatter is the same seam for Service values; the language
-// layer's service state implements it (rendering "Service(…)" or
+// ServiceFormatter is the same seam for Service values; praxis's service
+// state (praxis/go/process) implements it (rendering "Service(…)" or
 // "Endpoint(…)" for a connected remote).
 type ServiceFormatter interface{ FormatService() string }
 

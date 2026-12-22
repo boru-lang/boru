@@ -1,7 +1,6 @@
-package native
+package process
 
-// Coverage for lang/go/native/native_process.go (design/TEST-SEAMS.10.md
-// discipline): direct handler calls with crafted args drive the error arms
+// Coverage for process.go (design/TEST-SEAMS.10.md discipline): direct handler calls with crafted args drive the error arms
 // the boru surface cannot reach deterministically (runtime shutdown, full
 // mailboxes, crafted payloads), and seam5Run drives the clause-parsing and
 // routing arms from source. Per lang/go/CLAUDE.md every negative case is
@@ -15,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	basic "github.com/boru-lang/boru/basic/go"
+	content "github.com/boru-lang/boru/basic/go/content"
 	core "github.com/boru-lang/boru/core/go"
 	parser "github.com/boru-lang/boru/parser/go"
 )
@@ -28,21 +29,21 @@ func wantProcErr(t *testing.T, err error, sub string) {
 
 // procCoverClauses builds a well-formed `receive` clause list —
 // [{cmd:"x"} [1]] — for driving receiveHandler past the parse phase.
-func procCoverClauses() Value {
-	om := NewOrderedMap()
-	om.Set("cmd", NewString("x"))
-	return NewList([]Value{NewMap(om), NewList([]Value{NewInteger(1)})})
+func procCoverClauses() core.Value {
+	om := core.NewOrderedMap()
+	om.Set("cmd", core.NewString("x"))
+	return core.NewList([]core.Value{core.NewMap(om), core.NewList([]core.Value{core.NewInteger(1)})})
 }
 
 // ---- Pid type registration + behavior ----
 
 func TestProcessCoverRegisterPidTypeDuplicate(t *testing.T) {
-	saved := SwapTypeInitErrs(nil)
-	t.Cleanup(func() { SwapTypeInitErrs(saved) })
-	if tt := registerPidType(); tt != nil {
+	saved := basic.SwapTypeInitErrs(nil)
+	t.Cleanup(func() { basic.SwapTypeInitErrs(saved) })
+	if tt := content.RegisterPidType(); tt != nil {
 		t.Fatalf("duplicate Ideal/Pid registration must return nil, got %v", tt)
 	}
-	err := TypeInitError()
+	err := basic.TypeInitError()
 	if err == nil || !strings.Contains(err.Error(), "already registered") {
 		t.Fatalf("expected already-registered init error, got %v", err)
 	}
@@ -52,24 +53,24 @@ func TestProcessCoverPidBehaviorFormatEqual(t *testing.T) {
 	rt := core.NewProcessRuntime()
 	p1 := core.NewProcess(rt, 4, core.OverflowBlock)
 	p2 := core.NewProcess(rt, 4, core.OverflowBlock)
-	b := pidBehavior{}
+	b := content.PidBehavior{}
 
-	if got := b.Format(NewPid(p1)); !strings.HasPrefix(got, "Pid<P_") {
+	if got := b.Format(content.NewPid(p1)); !strings.HasPrefix(got, "Pid<P_") {
 		t.Errorf("Format(pid) = %q, want a Pid<P_…> rendering", got)
 	}
 	// A Pid-typed value with no process handle (the bare type literal)
 	// falls back to the plain type name.
-	if got := b.Format(NewTypeLiteral(TPid)); got != "Pid" {
+	if got := b.Format(core.NewTypeLiteral(content.TPid)); got != "Pid" {
 		t.Errorf("Format(type literal) = %q, want \"Pid\"", got)
 	}
 
-	if !b.Equal(NewPid(p1), NewPid(p1)) {
+	if !b.Equal(content.NewPid(p1), content.NewPid(p1)) {
 		t.Error("two handles to the same process must be Equal")
 	}
-	if b.Equal(NewPid(p1), NewPid(p2)) {
+	if b.Equal(content.NewPid(p1), content.NewPid(p2)) {
 		t.Error("handles to distinct processes must not be Equal")
 	}
-	if b.Equal(NewPid(p1), NewInteger(1)) {
+	if b.Equal(content.NewPid(p1), core.NewInteger(1)) {
 		t.Error("pid vs non-pid must fall to the default Equal (false)")
 	}
 }
@@ -83,7 +84,7 @@ func TestProcessCoverPolicyNilRegistry(t *testing.T) {
 }
 
 func TestProcessCoverProcRuntimeLazyCreate(t *testing.T) {
-	r := &Registry{} // not built by core.NewRegistry: Procs starts nil
+	r := &core.Registry{} // not built by core.NewRegistry: Procs starts nil
 	rt := procRuntime(r)
 	if rt == nil || r.Procs != rt {
 		t.Fatalf("procRuntime must create and pin a runtime, got %v (Procs %v)", rt, r.Procs)
@@ -100,7 +101,7 @@ func TestProcessCoverSelfLazyMainAndShutdown(t *testing.T) {
 	if err != nil || len(out) != 1 {
 		t.Fatalf("self: %v / %v", out, err)
 	}
-	p, ok := asPid(out[0])
+	p, ok := content.AsPid(out[0])
 	if !ok || r.Proc != p {
 		t.Fatalf("self must return the registry's own process, got %v", out[0])
 	}
@@ -108,7 +109,7 @@ func TestProcessCoverSelfLazyMainAndShutdown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p2, _ := asPid(out2[0]); p2 != p {
+	if p2, _ := content.AsPid(out2[0]); p2 != p {
 		t.Error("repeated self must return the same process")
 	}
 
@@ -122,17 +123,17 @@ func TestProcessCoverSelfLazyMainAndShutdown(t *testing.T) {
 // ---- spawn ----
 
 func TestProcessCoverSpawnDeniedByPolicy(t *testing.T) {
-	r, err := DefaultRegistryWithPolicy(loadPolicy(t, "sandbox"))
+	r, err := defaultRegistryWithPolicy(loadPolicy(t, "sandbox"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = spawnHandler([]Value{NewList([]Value{NewInteger(0)})}, nil, nil, r)
+	_, err = spawnHandler([]core.Value{core.NewList([]core.Value{core.NewInteger(0)})}, nil, nil, r)
 	if err == nil {
 		t.Fatal("sandbox policy must deny spawn")
 	}
 	// The gate codes the refusal (praxis/go/policy_error.go), so what escapes
 	// is a dispatchable BoruError rather than the internal *policy.Denied.
-	var ae *BoruError
+	var ae *core.BoruError
 	if !errors.As(err, &ae) {
 		t.Fatalf("expected a coded BoruError, got %T (%v)", err, err)
 	}
@@ -140,7 +141,7 @@ func TestProcessCoverSpawnDeniedByPolicy(t *testing.T) {
 
 func TestProcessCoverSpawnNonConcreteBody(t *testing.T) {
 	r := seam5Reg(t)
-	_, err := spawnHandler([]Value{NewTypeLiteral(TList)}, nil, nil, r)
+	_, err := spawnHandler([]core.Value{core.NewTypeLiteral(core.TList)}, nil, nil, r)
 	wantProcErr(t, err, "expected a concrete list")
 }
 
@@ -148,14 +149,14 @@ func TestProcessCoverSpawnValidOpts(t *testing.T) {
 	// The positive twin of TestProcessSpawnBadOptsRejected: in-range
 	// mailbox and overflow opts are accepted and the body runs.
 	r := seam5Reg(t)
-	opts := NewOrderedMap()
-	opts.Set("mailbox", NewInteger(2))
-	opts.Set("overflow", NewString(core.OverflowDrop))
-	out, err := spawnHandler([]Value{NewList([]Value{NewInteger(0)}), NewMap(opts)}, nil, nil, r)
+	opts := core.NewOrderedMap()
+	opts.Set("mailbox", core.NewInteger(2))
+	opts.Set("overflow", core.NewString(core.OverflowDrop))
+	out, err := spawnHandler([]core.Value{core.NewList([]core.Value{core.NewInteger(0)}), core.NewMap(opts)}, nil, nil, r)
 	if err != nil {
 		t.Fatalf("spawn with valid opts: %v", err)
 	}
-	p, ok := asPid(out[0])
+	p, ok := content.AsPid(out[0])
 	if !ok {
 		t.Fatalf("spawn must return a Pid, got %v", out)
 	}
@@ -169,7 +170,7 @@ func TestProcessCoverSpawnValidOpts(t *testing.T) {
 func TestProcessCoverSpawnAfterShutdown(t *testing.T) {
 	r := seam5Reg(t)
 	r.Procs.Shutdown()
-	_, err := spawnHandler([]Value{NewList([]Value{NewInteger(0)})}, nil, nil, r)
+	_, err := spawnHandler([]core.Value{core.NewList([]core.Value{core.NewInteger(0)})}, nil, nil, r)
 	wantProcErr(t, err, "shut down")
 }
 
@@ -179,22 +180,22 @@ func TestProcessCoverSpawnCrashIsolation(t *testing.T) {
 	r := seam5Reg(t)
 	var buf bytes.Buffer
 	r.ErrOutput = &buf
-	r.RegisterNativeFunc(NativeFunc{
+	r.RegisterNativeFunc(core.NativeFunc{
 		Name: "cover-proc-boom",
-		Signatures: []Signature{{
-			Args: []*Type{},
-			Impl: Go(func([]Value, map[string]Value, []Value, *Registry) ([]Value, error) {
+		Signatures: []core.Signature{{
+			Args: []*core.Type{},
+			Impl: core.Go(func([]core.Value, map[string]core.Value, []core.Value, *core.Registry) ([]core.Value, error) {
 				panic("cover-proc-boom detonated")
 			}),
-			Returns:    []*Type{},
+			Returns:    []*core.Type{},
 			BarrierPos: -1,
 		}},
 	})
-	out, err := spawnHandler([]Value{NewList([]Value{NewWord("cover-proc-boom")})}, nil, nil, r)
+	out, err := spawnHandler([]core.Value{core.NewList([]core.Value{core.NewWord("cover-proc-boom")})}, nil, nil, r)
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, ok := asPid(out[0])
+	p, ok := content.AsPid(out[0])
 	if !ok {
 		t.Fatalf("spawn must return a Pid, got %v", out)
 	}
@@ -212,11 +213,11 @@ func TestProcessCoverSpawnBodyErrorReported(t *testing.T) {
 	r := seam5Reg(t)
 	var buf bytes.Buffer
 	r.ErrOutput = &buf
-	out, err := spawnHandler([]Value{NewList([]Value{NewWord("cover-no-such-word")})}, nil, nil, r)
+	out, err := spawnHandler([]core.Value{core.NewList([]core.Value{core.NewWord("cover-no-such-word")})}, nil, nil, r)
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, ok := asPid(out[0])
+	p, ok := content.AsPid(out[0])
 	if !ok {
 		t.Fatalf("spawn must return a Pid, got %v", out)
 	}
@@ -235,17 +236,17 @@ func TestProcessCoverSpawnBodyErrorReported(t *testing.T) {
 func TestProcessCoverSendableViolations(t *testing.T) {
 	cases := []struct {
 		name string
-		v    Value
+		v    core.Value
 		want string
 	}{
-		{"object", core.ValueOf(&core.Datum{Parent: TMap, Data: core.ClassInstanceInfo{}}), "Object"},
-		{"table", core.ValueOf(&core.Datum{Parent: TMap, Data: core.TableData{}}), "Table"},
-		{"flex", core.ValueOf(&core.Datum{Parent: TList, Data: &core.FlexListData{}}), "Flex"},
-		{"store-in-list", NewList([]Value{
-			NewInteger(1),
-			core.ValueOf(&core.Datum{Parent: TStore, Data: &core.StoreInstanceInfo{}}),
+		{"object", core.ValueOf(&core.Datum{Parent: core.TMap, Data: core.ClassInstanceInfo{}}), "Object"},
+		{"table", core.ValueOf(&core.Datum{Parent: core.TMap, Data: core.TableData{}}), "Table"},
+		{"flex", core.ValueOf(&core.Datum{Parent: core.TList, Data: &core.FlexListData{}}), "Flex"},
+		{"store-in-list", core.NewList([]core.Value{
+			core.NewInteger(1),
+			core.ValueOf(&core.Datum{Parent: core.TStore, Data: &core.StoreInstanceInfo{}}),
 		}), "Store"},
-		{"clean-list", NewList([]Value{NewInteger(1), NewString("a")}), ""},
+		{"clean-list", core.NewList([]core.Value{core.NewInteger(1), core.NewString("a")}), ""},
 	}
 	for _, c := range cases {
 		if got, err := sendableViolation(c.v); err != nil || got != c.want {
@@ -260,20 +261,20 @@ func TestProcessCoverSendOverloadAndShutdown(t *testing.T) {
 
 	// "fail" policy on a full mailbox surfaces as the overload error.
 	full := core.NewProcess(rt, 1, core.OverflowFail)
-	if err := full.Send(NewInteger(1)); err != nil {
+	if err := full.Send(core.NewInteger(1)); err != nil {
 		t.Fatal(err)
 	}
-	_, err := sendHandler([]Value{NewInteger(2), NewPid(full)}, nil, nil, r)
+	_, err := sendHandler([]core.Value{core.NewInteger(2), content.NewPid(full)}, nil, nil, r)
 	wantProcErr(t, err, "mailbox is full")
 
 	// A blocked send that cannot make progress after runtime shutdown
 	// surfaces as a generic process_error.
 	blocked := core.NewProcess(rt, 1, core.OverflowBlock)
-	if err := blocked.Send(NewInteger(1)); err != nil {
+	if err := blocked.Send(core.NewInteger(1)); err != nil {
 		t.Fatal(err)
 	}
 	rt.Shutdown()
-	_, err = sendHandler([]Value{NewInteger(2), NewPid(blocked)}, nil, nil, r)
+	_, err = sendHandler([]core.Value{core.NewInteger(2), content.NewPid(blocked)}, nil, nil, r)
 	wantProcErr(t, err, "shut down")
 }
 
@@ -291,34 +292,34 @@ func TestProcessCoverSendEndsWithTheRun(t *testing.T) {
 	rt := core.NewProcessRuntime()
 	defer rt.Shutdown()
 	full := core.NewProcess(rt, 1, core.OverflowBlock)
-	if err := full.Send(NewInteger(1)); err != nil {
+	if err := full.Send(core.NewInteger(1)); err != nil {
 		t.Fatal(err)
 	}
-	r.Defs.Push("target", NewPid(full))
+	r.Defs.Push("target", content.NewPid(full))
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	trapped := 0
-	r.Register("testcancel", Signature{
-		Args: []*Type{},
-		Impl: Go(func(_ []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
+	r.Register("testcancel", core.Signature{
+		Args: []*core.Type{},
+		Impl: core.Go(func(_ []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
 			cancel()
 			return nil, nil
 		}), BarrierPos: 0,
 	})
-	r.Register("testtrapped", Signature{
-		Args: []*Type{},
-		Impl: Go(func(_ []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
+	r.Register("testtrapped", core.Signature{
+		Args: []*core.Type{},
+		Impl: core.Go(func(_ []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
 			trapped++
 			return nil, nil
 		}), BarrierPos: 0,
 	})
-	run := func(ctx context.Context, src string) ([]Value, error) {
+	run := func(ctx context.Context, src string) ([]core.Value, error) {
 		t.Helper()
 		toks, err := parser.Parse(src)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return NewTop(r).RunContext(ctx, toks)
+		return core.NewTop(r).RunContext(ctx, toks)
 	}
 
 	// The run looks at its context every 1024 steps, and the few between
@@ -364,22 +365,22 @@ func TestProcessCoverRegisterErrors(t *testing.T) {
 	r := seam5Reg(t)
 
 	// A Pid-typed value with no process handle (the bare literal) is refused.
-	_, err := registerHandler([]Value{NewString("cover-name"), NewTypeLiteral(TPid)}, nil, nil, r)
+	_, err := registerHandler([]core.Value{core.NewString("cover-name"), core.NewTypeLiteral(content.TPid)}, nil, nil, r)
 	wantProcErr(t, err, "expected a Pid")
 
 	p := core.NewProcess(procRuntime(r), 4, core.OverflowBlock)
-	_, err = registerHandler([]Value{NewString(""), NewPid(p)}, nil, nil, r)
+	_, err = registerHandler([]core.Value{core.NewString(""), content.NewPid(p)}, nil, nil, r)
 	wantProcErr(t, err, "non-empty")
 
 	// Positive twin: a valid registration resolves via whereis.
-	if _, err := registerHandler([]Value{NewString("cover-reg"), NewPid(p)}, nil, nil, r); err != nil {
+	if _, err := registerHandler([]core.Value{core.NewString("cover-reg"), content.NewPid(p)}, nil, nil, r); err != nil {
 		t.Fatalf("valid register: %v", err)
 	}
-	out, err := whereisHandler([]Value{NewString("cover-reg")}, nil, nil, r)
+	out, err := whereisHandler([]core.Value{core.NewString("cover-reg")}, nil, nil, r)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, ok := asPid(out[0]); !ok || got != p {
+	if got, ok := content.AsPid(out[0]); !ok || got != p {
 		t.Fatalf("whereis must return the registered pid, got %v", out)
 	}
 
@@ -387,7 +388,7 @@ func TestProcessCoverRegisterErrors(t *testing.T) {
 	r2 := seam5Reg(t)
 	p2 := core.NewProcess(procRuntime(r2), 4, core.OverflowBlock)
 	r2.Procs.Shutdown()
-	_, err = registerHandler([]Value{NewString("late"), NewPid(p2)}, nil, nil, r2)
+	_, err = registerHandler([]core.Value{core.NewString("late"), content.NewPid(p2)}, nil, nil, r2)
 	wantProcErr(t, err, "shut down")
 }
 
@@ -415,7 +416,7 @@ func TestProcessCoverReceiveClauseParseErrors(t *testing.T) {
 
 func TestProcessCoverReceiveNonConcreteClauseList(t *testing.T) {
 	r := seam5Reg(t)
-	_, err := receiveHandler([]Value{NewTypeLiteral(TList)}, nil, nil, r)
+	_, err := receiveHandler([]core.Value{core.NewTypeLiteral(core.TList)}, nil, nil, r)
 	wantProcErr(t, err, "expected a concrete list")
 }
 
@@ -423,15 +424,15 @@ func TestProcessCoverSplitClausePattern(t *testing.T) {
 	r := seam5Reg(t)
 
 	// Non-concrete pattern map is refused.
-	if _, err := splitClausePattern(r, NewTypeLiteral(TMap), "receive", "receive_error"); err == nil {
+	if _, err := splitClausePattern(r, core.NewTypeLiteral(core.TMap), "receive", "receive_error"); err == nil {
 		t.Fatal("type-literal pattern must be refused")
 	}
 
 	// Positive twin: scalar tags route, type literals bind.
-	om := NewOrderedMap()
-	om.Set("cmd", NewString("go"))
-	om.Set("reply", NewTypeLiteral(TPid))
-	c, err := splitClausePattern(r, NewMap(om), "receive", "receive_error")
+	om := core.NewOrderedMap()
+	om.Set("cmd", core.NewString("go"))
+	om.Set("reply", core.NewTypeLiteral(content.TPid))
+	c, err := splitClausePattern(r, core.NewMap(om), "receive", "receive_error")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -457,7 +458,7 @@ func TestProcessCoverReceiveDuplicateRouteFirstWins(t *testing.T) {
 	if len(out) != 1 {
 		t.Fatalf("expected 1 result, got %v", out)
 	}
-	s, sErr := AsString(out[0])
+	s, sErr := core.AsString(out[0])
 	if sErr != nil || s != "one" {
 		t.Errorf("first clause with identical tags must win, got %v (%v)", out[0], sErr)
 	}
@@ -477,39 +478,39 @@ func TestProcessCoverReceiveBindFailureFallsToCatchAll(t *testing.T) {
 	if len(out) != 1 {
 		t.Fatalf("expected 1 result, got %v", out)
 	}
-	s, sErr := AsString(out[0])
+	s, sErr := core.AsString(out[0])
 	if sErr != nil || s != "fallback" {
 		t.Errorf("binding failure must fall to the catch-all, got %v (%v)", out[0], sErr)
 	}
 }
 
 func TestProcessCoverBindClauseRefusals(t *testing.T) {
-	c := recvClause{binds: []recvBind{{name: "n", t: TInteger}}}
+	c := recvClause{binds: []recvBind{{name: "n", t: core.TInteger}}}
 
 	// A non-map message cannot satisfy binding slots.
-	if _, ok := bindSlots(c.binds, NewInteger(7)); ok {
+	if _, ok := bindSlots(c.binds, core.NewInteger(7)); ok {
 		t.Error("non-map message must refuse binding slots")
 	}
 	// Map-conforming value with no OrderedMap payload (AsMap returns nil).
-	if _, ok := bindSlots(c.binds, core.ValueOf(&core.Datum{Parent: TMap, Data: core.TableData{}})); ok {
+	if _, ok := bindSlots(c.binds, core.ValueOf(&core.Datum{Parent: core.TMap, Data: core.TableData{}})); ok {
 		t.Error("map-typed value without an OrderedMap payload must refuse")
 	}
 	// Field missing.
-	missing := NewOrderedMap()
-	missing.Set("other", NewInteger(1))
-	if _, ok := bindSlots(c.binds, NewMap(missing)); ok {
+	missing := core.NewOrderedMap()
+	missing.Set("other", core.NewInteger(1))
+	if _, ok := bindSlots(c.binds, core.NewMap(missing)); ok {
 		t.Error("message missing the bound field must refuse")
 	}
 	// Field present with the wrong type.
-	wrong := NewOrderedMap()
-	wrong.Set("n", NewString("x"))
-	if _, ok := bindSlots(c.binds, NewMap(wrong)); ok {
+	wrong := core.NewOrderedMap()
+	wrong.Set("n", core.NewString("x"))
+	if _, ok := bindSlots(c.binds, core.NewMap(wrong)); ok {
 		t.Error("field of the wrong type must refuse")
 	}
 	// Positive twin: matching message binds the field.
-	good := NewOrderedMap()
-	good.Set("n", NewInteger(3))
-	binds, ok := bindSlots(c.binds, NewMap(good))
+	good := core.NewOrderedMap()
+	good.Set("n", core.NewInteger(3))
+	binds, ok := bindSlots(c.binds, core.NewMap(good))
 	if !ok || len(binds) != 1 || binds[0].name != "n" {
 		t.Fatalf("matching message must bind, got %v ok=%v", binds, ok)
 	}
@@ -521,7 +522,7 @@ func TestProcessCoverReceiveRuntimeErrors(t *testing.T) {
 	// ensureSelfProc failure: runtime already down, no main process yet.
 	r1 := seam5Reg(t)
 	r1.Procs.Shutdown()
-	_, err := receiveHandler([]Value{procCoverClauses()}, nil, nil, r1)
+	_, err := receiveHandler([]core.Value{procCoverClauses()}, nil, nil, r1)
 	wantProcErr(t, err, "shut down")
 
 	// PopFront failure: live process, but the runtime shuts down under it.
@@ -532,6 +533,6 @@ func TestProcessCoverReceiveRuntimeErrors(t *testing.T) {
 	}
 	r2.Proc = p
 	r2.Procs.Shutdown()
-	_, err = receiveHandler([]Value{procCoverClauses()}, nil, nil, r2)
+	_, err = receiveHandler([]core.Value{procCoverClauses()}, nil, nil, r2)
 	wantProcErr(t, err, "receive: ")
 }

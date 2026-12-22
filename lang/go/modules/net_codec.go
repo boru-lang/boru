@@ -15,6 +15,7 @@ import (
 	"time"
 
 	core "github.com/boru-lang/boru/core/go"
+	"github.com/boru-lang/boru/praxis/go/process"
 
 	"github.com/boru-lang/boru/lang/go/native"
 )
@@ -330,7 +331,7 @@ func runConnSession(r *native.Registry, conn net.Conn, cf codecFuncs, svc native
 // (no_match → the protocol's not-found shape).
 func dispatchDecoded(r *native.Registry, svc native.Value, msg native.Value, peer native.Value) native.Value {
 	req := withMeta(msg, peer, nil)
-	res, err := native.DispatchServiceValue(r, svc, req)
+	res, err := process.DispatchServiceValue(r, svc, req)
 	if err != nil && isNoMatch(err) {
 		// HTTP router: retry against `:param` / `*rest` path templates.
 		if method, path, ok := httpShape(msg); ok {
@@ -339,7 +340,7 @@ func dispatchDecoded(r *native.Registry, svc native.Value, msg native.Value, pee
 					"path":   native.NewString(tmpl),
 					"params": params,
 				})
-				res, err = native.DispatchServiceValue(r, svc, req)
+				res, err = process.DispatchServiceValue(r, svc, req)
 			}
 		}
 	}
@@ -425,7 +426,7 @@ func httpShape(msg native.Value) (string, string, bool) {
 // path (same method). First registered match wins; exact patrun routes
 // have already had their chance.
 func matchRouteTemplate(svc native.Value, method, path string) (string, native.Value, bool) {
-	for _, pat := range native.ServiceRoutePatterns(svc) {
+	for _, pat := range process.ServiceRoutePatterns(svc) {
 		mp, _ := native.AsMap(pat)
 		if mp == nil { //covergate:allow route patterns are stored only via serviceAddHandler, which gates them through RequireConcreteMap — a nil-AsMap pattern cannot be stored (§native)
 			continue
@@ -554,7 +555,7 @@ func connectHandler(args []native.Value, _ map[string]native.Value, _ []native.V
 	}
 	sc, _ := asSocket(sv[0])
 	tr := &endpointTransport{sc: sc, cf: cf}
-	ep := native.NewRemoteServiceValue(tr.dispatch, func() error { return sc.close() })
+	ep := process.NewRemoteServiceValue(tr.dispatch, func() error { return sc.close() })
 	return []native.Value{ep}, nil
 }
 

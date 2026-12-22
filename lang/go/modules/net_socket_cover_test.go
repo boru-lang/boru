@@ -13,6 +13,7 @@ import (
 	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/lang/go/native"
 	"github.com/boru-lang/boru/praxis/go/policy"
+	"github.com/boru-lang/boru/praxis/go/process"
 )
 
 // Unit coverage for the net_socket.go handler arms the end-to-end suite
@@ -687,7 +688,7 @@ func TestNSCCloseArms(t *testing.T) {
 	reg := nscReg(t)
 
 	// A Service that is not a network endpoint (nil closer) is refused.
-	svc := native.NewRemoteServiceValue(nil, nil)
+	svc := process.NewRemoteServiceValue(nil, nil)
 	_, err := closeHandler([]native.Value{svc}, nil, nil, reg)
 	nscErrContains(t, err, "not a network endpoint")
 

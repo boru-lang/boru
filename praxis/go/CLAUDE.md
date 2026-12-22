@@ -14,10 +14,11 @@ from slice 4, its first words, each set in a leaf package of its own:
 `print` (`output`) and the source-location words `__folder` and `__file`
 (`fileinfo`); from slice 5, its first native module, `boru:rand`
 (`modules/rand`); from slice 6, `boru:time-util` (`modules/timeutil`);
-from slice 7, `boru:log` (`modules/log`); and, from slice 8, `boru:io`,
-with the file, stream and environment words (`modules/io`). The other
-words follow from `lang` by slices. It sits
-below `lang`:
+from slice 7, `boru:log` (`modules/log`); from slice 8, `boru:io`, with
+the file, stream and environment words (`modules/io`); and, from slice
+9, the words of the process model — processes, services and the Patrun
+table they route through (`process`). The other words follow from
+`lang` by slices. It sits below `lang`:
 
 ```
 core/go  ←  parser/go  ←  pure/go  ←  praxis/go  ←  lang/go  ←  cmd/go
@@ -43,7 +44,10 @@ record's timestamp is a DateTime), the permissions model (its gates
 read the policy slot themselves) and pure's kit, and `modules/io` the
 kernel, the checker (its words' check-mode return models), basic, the
 root package with `capabilities` and `policy`, pure's kit and
-`pure/format` (the formats a read decodes with).
+`pure/format` (the formats a read decodes with), and `process` the
+kernel, the checker (a typed Patrun's check models read a store's
+shape, `check.StoreShapeOf`), basic and its content package (the handle
+types), and the root package with `policy` (`spawn`'s gate).
 
 ## What lives here
 
@@ -147,6 +151,30 @@ root package with `capabilities` and `policy`, pure's kit and
   or else its `BaseDir`, and answer an empty Path and String where
   neither is set; never an error. A Path is absolute when the file's
   path is.
+- `process/` — the process model's words, three sets: `InstallProcess`
+  (`process.go`, the set `praxis/process`: `spawn`, `self`, `send`,
+  `receive`, `register`, `whereis`, `unregister`), `InstallService`
+  (`service.go`, `praxis/service`: `service`, `call`, `state-of`,
+  `wrap` and the `add` and `send` a service takes, with `prior` bound in
+  a layered handler) and `InstallPatrun` (`patrun.go`, `praxis/patrun`:
+  `patrun`, `find`, `patterns` and the `add` and `remove` a Patrun
+  takes). The trie under a Patrun is rjrodger/patrun's, vendored with
+  its licence (`internal/patrun`). The handle types — Patrun, Pid and
+  Service — are basic's content package's (`content/types_handles.go`):
+  the matcher and the service state here implement its
+  `PatrunFormatter` and `ServiceFormatter`, and a Pid is the kernel's
+  `*core.Process`, whose runtime is the kernel's (`core/go/process.go`).
+  `send` refuses a message that holds a mutable container and
+  deep-copies the rest at the boundary (`core.CloneValue`), so a
+  receiver never sees its sender's writes. `spawn` asks the policy's
+  `process` scope through the root package (`HostPolicy`,
+  `PolicyRefusal`), so the package imports it. A service may be remote:
+  `NewRemoteServiceValue` wraps a dispatch the host supplies, as
+  boru:net's codecs do, and `DispatchServiceValue`, `ServiceStateOf`,
+  `ServiceRoutePatterns` and `ServiceCloser` are how boru:net and
+  boru:tui reach a service. Every row of `lang/spec/patrun.tsv` runs in
+  its own tests, plainly and in check mode, on the kernel, `basic`,
+  `pure`, praxis's `print` and the three sets.
 - The root package, `praxis` — a registry's capability slots and their
   accessors (`capabilities.go`): the keys (`CapFileOps`, `CapPolicy`,
   `CapClock`, `CapEnv`, `CapStreamProbe`, `CapHTTPOps`, `CapDebugOps`,
@@ -238,7 +266,8 @@ root package with `capabilities` and `policy`, pure's kit and
   praxis's root; `test/go/tiergate`'s `withpraxis` program holds them
   there, statically linked with cgo on. A set whose words read a
   capability slot imports the root, and is not for those tiers —
-  `boru:io` is one, and is no leaf; nor is a
+  `boru:io` is one, and is no leaf; the process model's words, whose
+  `spawn` asks the policy through the root, are no leaf either; nor is a
   module whose host hook needs one — boru:rand takes its seed and
   boru:time-util and boru:log their clock as a function, so the host
   that reads a clock slot is `lang`, not the module. (A module's gate
@@ -299,8 +328,8 @@ words, and move here with them.
 
 The words come here from `lang` by slices (design/CLI-BASE-LAYER.0.md
 §3.6 and §11). `print`, the source-location words, `boru:rand`,
-`boru:time-util`, `boru:log` and `boru:io`, with the file and
-environment words, are here; next are processes and services; fetch,
+`boru:time-util`, `boru:log`, `boru:io`, with the file and environment
+words, and the process model's words are here; next are fetch,
 `boru:net` and TLS; `boru:tui`; `boru:vault`; `boru:debug`, `vm`, `repl` and
 `test`; and `help`, `describe` and `referent` with the file loader of
 modules. Each slice leaves `lang.New()` as it was — the signature

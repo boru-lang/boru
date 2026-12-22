@@ -6,6 +6,7 @@ import (
 
 	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/lang/go/native"
+	"github.com/boru-lang/boru/praxis/go/process"
 	"github.com/boru-lang/boru/praxis/go/tuikit"
 )
 
@@ -107,7 +108,7 @@ func parseTuiApp(cfgV native.Value, word string, r *native.Registry) (*tuiApp, e
 		if _, hasInit := cfg.Get("init"); hasInit {
 			return nil, r.BoruError("tui_error", word+": service: and init: are exclusive — the service owns the state", word)
 		}
-		state, isSvc := native.ServiceStateOf(sv)
+		state, isSvc := process.ServiceStateOf(sv)
 		if !isSvc {
 			return nil, r.BoruError("tui_error", word+": service: must be a Service", word)
 		}
@@ -410,11 +411,11 @@ func (d *tuiDriver) applyUpdate(state, msg native.Value) (native.Value, bool, er
 // done. An event NO handler matches is ignored — resize/mouse noise
 // must not error a pattern-routed app.
 func (d *tuiDriver) applyServiceUpdate(msg native.Value) (native.Value, bool, error) {
-	out, err := native.DispatchServiceValue(d.reg, d.app.service, msg)
+	out, err := process.DispatchServiceValue(d.reg, d.app.service, msg)
 	if err != nil {
 		var ae *core.BoruError
 		if errors.As(err, &ae) && ae.Code == "no_match" {
-			state, _ := native.ServiceStateOf(d.app.service)
+			state, _ := process.ServiceStateOf(d.app.service)
 			return state, false, nil
 		}
 		return native.Value{}, false, err
@@ -424,7 +425,7 @@ func (d *tuiDriver) applyServiceUpdate(msg native.Value) (native.Value, bool, er
 			return payload, true, nil
 		}
 	}
-	state, _ := native.ServiceStateOf(d.app.service)
+	state, _ := process.ServiceStateOf(d.app.service)
 	return state, false, nil
 }
 
