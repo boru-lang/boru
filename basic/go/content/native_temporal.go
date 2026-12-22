@@ -20,8 +20,8 @@ import (
 //   - boru:time-util (per-import module mints, no FixedIDs): TimeOfDay,
 //     Duration and its CalendarDuration / ClockDuration leaves, and Timezone.
 //     The module (praxis/go/modules/timeutil) mints them per import via
-//     MintTemporalModuleTypes below — the StreamKind pattern
-//     (io_stream.go) — so a program that never imports the module
+//     MintTemporalModuleTypes below — boru:io's StreamKind pattern
+//     (praxis/go/modules/io) — so a program that never imports the module
 //     doesn't see the types at all. They are reachable as
 //     `TimeUtil.CalendarDuration` etc. The temporal add/sub overloads ride
 //     the module's word-extension exports (its arith.go), and the
@@ -46,7 +46,7 @@ var (
 // `TimeUtil.days 3` result is a CalendarDuration), so the mints draw IDs
 // from the importing tree's counter — the module adopts the parent's
 // sequence before minting (see eng TypeTable.mintID and the
-// BuildIOModule / StreamKind precedent).
+// precedent of boru:io's build and its StreamKind).
 type TemporalModuleTypes struct {
 	TimeOfDay        *Type
 	Duration         *Type

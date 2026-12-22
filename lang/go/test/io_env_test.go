@@ -250,7 +250,7 @@ func TestOSEnvOpsMatchesProcess(t *testing.T) {
 }
 
 // A MODULE BODY sees the same environment and the same argument vector the
-// top level sees. Both ride in through ModuleInheritedCaps (modules/io.go),
+// top level sees. Both ride in through ModuleInheritedCaps (native_module_module.go),
 // alongside the shared stdin reader.
 //
 // Without the inheritance the failure was silent and asymmetric: a library

@@ -1,8 +1,10 @@
 package native
 
 import (
+	"strings"
 	"time"
 
+	iomod "github.com/boru-lang/boru/praxis/go/modules/io"
 	"github.com/boru-lang/boru/praxis/go/modules/timeutil"
 	"github.com/boru-lang/boru/pure/format/go/normalize"
 	pure "github.com/boru-lang/boru/pure/go"
@@ -23,9 +25,8 @@ func registerIOWords(r *Registry) {
 	if r == nil || r.Lookup("read") != nil {
 		return
 	}
-	fileType := MintFileType(r)
 	moved := [][]NativeFunc{
-		IOModuleNativeFuncs(IOModuleTypes{StreamKind: MintStreamKind(r), FileType: fileType, Watcher: MintWatcherType(r), File: MintFileHandleType(r), Lock: MintLockType(r), Mmap: MintMmapType(r)}),
+		iomod.Natives(r.Types),
 		NetModuleNatives(MintFetchTypes(r)),
 		puremods.BitwiseModuleNatives(),
 		pure.TPartialNatives(),
@@ -39,11 +40,36 @@ func registerIOWords(r *Registry) {
 		}
 	}
 	// list / remove are exported as word extensions, not namespaced natives:
-	// transplant their Pathon overloads onto the core list / remove words so
-	// the bare-word behaviour tests can call `list`/`remove` on a Pathon.
-	for _, ext := range IOWordExtensions(fileType) {
-		if err := TransplantExtension(r, ext, "boru:io", "boru:io"); err != nil {
-			panic(err)
+	// transplant boru:io's Pathon overloads onto the language's list /
+	// remove words, as an import of the module does, so the bare-word
+	// behaviour tests can call `list`/`remove` on a Pathon.
+	desc, err := iomod.Module().Build(r)
+	if err != nil {
+		panic(err)
+	}
+	for _, exportMap := range desc.Exports {
+		for _, key := range exportMap.Keys() {
+			v, _ := exportMap.Get(key)
+			if ext, ok := IsWordExtension(v); ok {
+				if err := TransplantExtension(r, ext, "boru:io", "boru:io"); err != nil {
+					panic(err)
+				}
+			}
 		}
 	}
+}
+
+// pathV builds a Pathon from a slash-separated string, matching the
+// engine's `make Pathon "s"` parse (segments split on "/", absolute iff it
+// begins with "/"). The io words are Pathon-only, so tests pass every file
+// target through this rather than a bare string.
+func pathV(s string) Value {
+	abs := strings.HasPrefix(s, "/")
+	var parts []string
+	for _, p := range strings.Split(s, "/") {
+		if p != "" {
+			parts = append(parts, p)
+		}
+	}
+	return NewPathon(parts, abs)
 }

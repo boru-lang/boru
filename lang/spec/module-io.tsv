@@ -63,8 +63,8 @@ import "boru:io"  context dot __sys dot fs set mem true  IO.write (make Pathon "
 #
 # §6  writing NON-STRING data needs no options map, reading a stream that is
 #     not stdin errors, and StreamKind-tagged write returns the handle — all
-#     runtime behaviours exercised in lang/go/native/io_stream_test.go and
-#     fileio_test.go (they return Any / raise runtime-only errors, which do
+#     runtime behaviours exercised in praxis/go/modules/io/stream_test.go
+#     and fileio_test.go (they return Any / raise runtime-only errors, which do
 #     not belong on the static-checker spec surface).
 #
 # §8  stat — describe a Pathon, returning a FileInfo record (name/path/type/
@@ -247,7 +247,7 @@ import "boru:io"  context dot __sys dot fs set mem true  IO.mmap (make Pathon "m
 #      `IO.unmount` restores the previous filesystem. A mounted row is
 #      hermetic by construction — every operation lands in boru state. The
 #      full handler contract and a database-backed example live in
-#      lang/go/native/io_mount.go and io_mount_test.go.
+#      praxis/go/modules/io/mount.go and mount_test.go.
 import "boru:io"  IO.mount {read: (p:Pathon => ["from-boru"])}  IO.read (make Pathon "anything.txt")	'from-boru'	a mounted read handler serves IO.read
 import "boru:io"  def files (flex {})  IO.mount {read: (p:Pathon => [files get `${p}`]) write: ([p:Pathon data:Any] => [files set `${p}` data drop])}  IO.write (make Pathon "n/a.txt") "hello mounted" drop  IO.read (make Pathon "n/a.txt")	'hello mounted'	a flex-map-backed boru filesystem round-trips through the io words
 import "boru:io"  IO.mount {read: (p:Pathon => [none])}  IO.stat (make Pathon "x")	ERROR:stat	an operation with no mounted handler declines cleanly
@@ -263,7 +263,7 @@ import "boru:io"  IO.unmount	ERROR:unmount	unmount with nothing mounted is decli
 #       (with per-entry CRCs) and cannot be spelled as a TSV literal, so the
 #       positive read/list/stat/open path and the read-only compile failure are pinned
 #       with real archives in praxis/go/capabilities/zipfs_test.go and
-#       lang/go/native/io_mount_zip_test.go; the deterministic spec surface is
+#       praxis/go/modules/io/mount_zip_test.go; the deterministic spec surface is
 #       the intent-required compile failure below.
 import "boru:io"  IO.mount (make Pathon "plain.txt")	ERROR:mount	a Pathon mount needs a .zip path or {zip:true} — a bare non-archive path is declined
 #
@@ -277,7 +277,7 @@ import "boru:io"  IO.mount (make Pathon "plain.txt")	ERROR:mount	a Pathon mount 
 #      asynchronous (a concurrent fork), so the deterministic spec surface is
 #      the handle's identity and the error cases — delivery order/content and
 #      the {recursive}/{match}/overflow behaviour are pinned in
-#      lang/go/native/io_watch_test.go and capabilities/watch_test.go (mem,
+#      praxis/go/modules/io/watch_test.go and praxis/go/capabilities/watch_test.go (mem,
 #      fsnotify, and overlay backends).
 import "boru:io"  context dot __sys dot fs set mem true  IO.write (make Pathon "mem://w.txt") "x" drop  typeof (IO.watch (make Pathon "mem://w.txt") [drop])	Watcher	watch returns a Watcher handle
 import "boru:io"  context dot __sys dot fs set mem true  IO.write (make Pathon "mem://w.txt") "x" drop  (IO.watch (make Pathon "mem://w.txt") [drop]) is IO.Watcher	true	the handle inhabits the exported IO.Watcher type
@@ -304,7 +304,7 @@ import "boru:io"  size (IO.args)	0	and the uninstalled default has no elements
 #      yields the value or none ("" is a real value, distinct from
 #      unset); `IO.env-all` yields a Map of everything visible. They are
 #      two WORDS, not two overloads of one — see the note on the `env`
-#      native in native/io_module.go and NUR035. The spec runner installs
+#      native in praxis/go/modules/io/words.go and NUR035. The spec runner installs
 #      NO EnvOps, so the deterministic surface is "nothing is set": the
 #      runtime never reaches for the real process environment the host did
 #      not hand it, which is exactly what makes these rows reproducible on
@@ -378,7 +378,7 @@ import "boru:io"  IO.exit "3"	ERROR:signature	the code is an Integer; a String i
 #      whiteouts — the partially-in-memory unit-test configuration. The
 #      rows below exercise the hermetic (upper-write) surface; the
 #      fall-through and whiteout behaviour over a REAL lower is pinned in
-#      lang/go/native/io_overlay_test.go and capabilities/overlay_test.go.
+#      praxis/go/modules/io/overlay_test.go and praxis/go/capabilities/overlay_test.go.
 import "boru:io"  context dot __sys dot fs set overlay true  IO.write (make Pathon "mem://ov.txt") "shadowed" drop  IO.read (make Pathon "mem://ov.txt")	'shadowed'	an overlay write lands in the mem upper and reads back
 import "boru:io"  context dot __sys dot fs set overlay true  IO.write (make Pathon "mem://ow.txt") "x" drop  remove (make Pathon "mem://ow.txt")	mem:/ow.txt	remove of an upper-only file behaves as usual under the overlay
 import "boru:io"  context dot __sys dot fs set overlay true  IO.write (make Pathon "mem://ovi.jsonic") "{v: 2}" drop  IO.write (make Pathon "mem://ovd.jsonic") '{x: @"mem:/ovi.jsonic"}' drop  IO.read (make Pathon "mem://ovd.jsonic") get 'x' get 'v'	2	a jsonic include under the overlay reads the upper file (NUR561)

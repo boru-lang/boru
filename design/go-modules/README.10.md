@@ -153,9 +153,11 @@ name in `modules.go` (`MathUtil`) and added to `All` there; its
 `Resolve` stamps each export with its provenance, docs and examples.
 It builds its tables in functions, never in package variables, so a
 host links only the modules it offers (`TestNoPackageVariables`). A
-module with effects stays lang's: `io.go`
-(`BuildIOModule`, the capability-backed variant) is the reference, and
-its builder goes in the `modules` map in `lang/go/modules/modules.go`.
+module with effects is praxis's: `praxis/go/modules/io` (`Module`, a
+`pure.NativeModule` whose words reach the host through praxis's slots)
+is the capability-backed reference, and `lang/go/modules/modules.go`
+offers it from `layerModules`. The effectful modules still in `lang`
+keep their builders in the `modules` map there.
 
 ### Argument order & dispatch (CRITICAL)
 
@@ -192,7 +194,8 @@ its builder goes in the `modules` map in `lang/go/modules/modules.go`.
   via `RegisterExternalBuiltin` with a `FixedID` from the documented
   `10000+` host/third-party range (`core/go/CLAUDE.md` "FixedID
   Allocation"; add it to `lang/go/test/fixedid_stability_test.go`). The
-  module-owned `IO.StreamKind` (minted per import, `io.go`) is the
+  module-owned `IO.StreamKind` (minted per import,
+  `praxis/go/modules/io/io.go`) is the
   in-tree reference for an opaque, module-scoped handle type. A note
   introduces such a type only when a value genuinely cannot be a plain
   Map/String — most of these packages need none.
@@ -219,7 +222,7 @@ its builder goes in the `modules` map in `lang/go/modules/modules.go`.
   words on `process`, and `boru:runtime`/host-info on the `system-info`
   global cap. Host-backed effects (entropy for `crypto/rand`, any file
   read) go through a capability seam like `FileOps`, not direct OS calls
-  — see `io.go`.
+  — see `praxis/go/modules/io`.
 
 ### Docs, spec, and naming plumbing
 
@@ -258,5 +261,5 @@ Each `<PKG>.10.md` follows this structure:
 10. **Open questions / out of scope**.
 11. **Implementation sketch** — builder + `docs_<id>.go` + `modules` map
     entry + `lang/spec/module-<id>.tsv`, pointing at `math.go` (pure) or
-    `io.go` (capability-backed) as the reference. No code, just the
-    wiring checklist.
+    `praxis/go/modules/io` (capability-backed) as the reference. No
+    code, just the wiring checklist.

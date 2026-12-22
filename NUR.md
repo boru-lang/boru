@@ -668,8 +668,8 @@ A second unqualified IO word would need its own NUR.
 **Evidence:** `praxis/go/output/print.go` (the word, a set of its own
 since 2026-12-22) and `lang/go/native/register.go`, which installs it
 unqualified in every default registry (the single core IO registration);
-`lang/go/native/io_module.go` (everything else).
-`lang/go/CLAUDE.md` §"Package layout" ("only `print` stays in core");
+`praxis/go/modules/io` (everything else).
+`lang/go/CLAUDE.md` §"Package layout" ("only `print` stays unqualified");
 ADR-004 §Consequences argues `print`'s forwardness, a separate question.
 `boru -e 'print "Hello, World"'` runs with no import; HOWTO.md uses it
 unqualified throughout.

@@ -5,7 +5,7 @@ world outside a run: output, files, the environment, the clock,
 randomness, processes, the network, logging and the terminal, and what
 the words that do so act through. So far the module holds its first
 words, `print` and the source-location words, its first native modules,
-`boru:rand`, `boru:time-util` and `boru:log`, and the latter:
+`boru:rand`, `boru:time-util`, `boru:log` and `boru:io`, and the latter:
 the capability implementations, which a host hands its runs, with the
 slots on a registry it hands them through, and the permissions model,
 which confines what a run may do with them; and the
@@ -21,7 +21,7 @@ go get github.com/boru-lang/boru/praxis/go
 ```
 
 The import path ends in `/go`, like the repository's other modules. It
-has twelve packages so far:
+has thirteen packages so far:
 
 - **`output`** (`github.com/boru-lang/boru/praxis/go/output`), the
   words that write to a run's output: `InstallPrint` installs `print`,
@@ -79,6 +79,23 @@ has twelve packages so far:
   praxis's `policy`, basic's content types and pure's kit, and nothing of
   praxis's root; it links `net` as `modules/timeutil` does, for the same
   reason.
+- **`modules/io`** (`github.com/boru-lang/boru/praxis/go/modules/io`),
+  `boru:io`, a program's files, streams and environment: `IO.read` and
+  `IO.write` over a path or a stream, decoding and encoding through the
+  formats the host installed (`SetHostFormats`, `SetHostExtensions`,
+  `RegisterFormat`; the formats themselves are
+  [pure/format](https://pkg.go.dev/github.com/boru-lang/boru/pure/format/go)'s);
+  `stat`, `move`, `copy`, `link`, `touch`, `temp`, `folder` and the
+  other file-system words; open files, advisory locks, memory maps,
+  mounts of a boru-written file system or a ZIP archive, and watches;
+  the standard streams, `read-line` and `is-tty`; and `env`, `env-all`
+  and the script's arguments. Every word reaches the world through what
+  the host installed on the registry — the file system, under the
+  policy and under a program's switch to memory or an overlay, the
+  environment, the terminal probe — so the module imports praxis's root
+  and is for the hosts that link it. A read that decodes a table hands
+  it to the host's table store, when there is one, so a query reaches it
+  by the file's name.
 
 - **`praxis`** (`github.com/boru-lang/boru/praxis/go`), the slots on a
   registry that hold what a host hands a run, with the functions a host
@@ -164,11 +181,20 @@ which the debug server lists the words from; and on
 [fsnotify](https://pkg.go.dev/github.com/fsnotify/fsnotify) for watches
 on the file system, [x/sys](https://pkg.go.dev/golang.org/x/sys) for
 locks, memory maps, extended attributes and file-system information, and
-[x/term](https://pkg.go.dev/golang.org/x/term) for the terminal probe.
+[x/term](https://pkg.go.dev/golang.org/x/term) for the terminal probe;
+and, for `boru:io`, on pure/format's readers and writers,
+[x/text](https://pkg.go.dev/golang.org/x/text) for the text encodings a
+read or a write may name, and tabnas's
+[jsonic](https://pkg.go.dev/github.com/tabnas/jsonic/go) and
+[multisource](https://pkg.go.dev/github.com/tabnas/multisource/go) for
+the `@"path"` include a jsonic document makes, which resolves through the
+reading run's file access.
 `tuikit` uses the standard library alone; `output` and `fileinfo` the
 kernel alone, `modules/rand` the kernel and pure, `modules/timeutil` the
 kernel, the checker, basic's content types and pure, and `modules/log`
-the kernel, `policy`, basic's content types and pure. The root package
+the kernel, `policy`, basic's content types and pure; `modules/io`
+imports the root package, `capabilities` and `policy`, the checker,
+basic, pure and pure/format. The root package
 links the capability implementations, and with them the network code, so
 a set or a module a lower tier may take does not live there.
 
@@ -195,17 +221,29 @@ r.InitRootContext()
 r.MarkReady()
 ```
 
-A host offers `boru:rand`, `boru:time-util` and `boru:log` the way it
-offers pure's native modules, with a resolver; `import "boru:rand"` then
-binds `Rand`, `import "boru:time-util"` binds `TimeUtil`, and
-`import "boru:log"` binds `Log`:
+A host offers `boru:rand`, `boru:time-util`, `boru:log` and `boru:io`
+the way it offers pure's native modules, with a resolver; `import
+"boru:rand"` then binds `Rand`, `import "boru:time-util"` binds
+`TimeUtil`, `import "boru:log"` binds `Log`, and `import "boru:io"`
+binds `IO`:
 
 ```go
 r.Modules.Resolver = pure.NativeResolver(
 	rand.Module(),     // or rand.ModuleWith(seed)
 	timeutil.Module(), // or timeutil.ModuleWith(now)
 	log.Module(),      // or log.ModuleWith(now)
+	io.Module(),
 )
+```
+
+`boru:io` reads and writes through what the host installs before the
+program runs — a file system, and the formats a read decodes with and
+a write encodes with:
+
+```go
+praxis.SetHostFileOps(r, capabilities.NewMem())     // or NewDefault(), the process's own
+io.SetHostFormats(r, format.DefaultFormats())       // pure/format's readers and writers
+io.SetHostExtensions(r, format.DefaultExtensions()) // which format a file's extension names
 ```
 
 A host that runs programs it did not write gives the run a policy. With

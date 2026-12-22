@@ -462,7 +462,8 @@ lang/spec/debug.tsv               # executable spec rows (positive + negative)
 design/DEBUG-MODULE.0.md          # this file
 ```
 
-`BuildDebugModule` follows the `BuildIOModule` shape: a sub-registry,
+`BuildDebugModule` follows the shape boru:io's builder had in `lang`
+(`BuildIOModule`, before the module moved to praxis): a sub-registry,
 inner natives with `BarrierPos: -1`, FnDef wrappers via the
 `makeModuleFnDef` helper, module-scoped types via a `Mint…` call,
 exported under the `"Debug"` namespace; registered in the `modules` map

@@ -322,8 +322,8 @@ Exec.parse df                          # runs ["df" "-P"]; returns the parsed Ta
 
 ## 11. Implementation sketch (wiring checklist — no code)
 
-Follow `io.go` (the capability-backed reference) and `OS.10.md` §11's
-worked checklist:
+Follow `praxis/go/modules/io` (the capability-backed reference) and
+`OS.10.md` §11's worked checklist:
 
 1. **Seam.** `ExecOps` + `OSExecOps` + `ScriptExecOps` in
    `lang/go/capabilities/capabilities.go` (the package doc already

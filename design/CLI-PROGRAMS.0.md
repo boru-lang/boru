@@ -130,9 +130,9 @@ shape.
 
 `IO.args → List` returns the installed vector as Strings; **empty list
 when none is installed** — never `none`, never an error, so programs
-iterate unconditionally. The inner native is `script-args` (the core
-fn-arguments word `args` shares the module sub-registry; BuildIOModule
-renames on export — the log/debug rename pattern).
+iterate unconditionally. The inner native is `script-args` (named apart
+from the core fn-arguments word `args`; boru:io's build renames it on
+export — the log/debug rename pattern).
 
 Remaining work (C1): thread argv through `buildrt.Config` so `Main`
 installs `os.Args[1:]` before running the embedded program, with a
@@ -403,7 +403,8 @@ normative:
 - **ADR-008**: every stage lands at 100% statement coverage; the
   capability fakes exist precisely so no path needs an allowlist entry.
 - **Docs**: `describe` summaries at word-registration time (the
-  `docs_io.go` map — the catalog-sync test enforces completeness);
+  `praxis/go/modules/io/docs.go` map — the catalog-sync test enforces
+  completeness);
   REFERENCE.md sections per word; a new HOWTO chapter **"Write a
   command-line tool"** walking one tool from `IO.args` through
   `Cli.main`, exit codes, NO_COLOR, and a `Proc.run` step; CLI.md notes

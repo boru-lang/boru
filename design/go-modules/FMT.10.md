@@ -12,7 +12,7 @@ note covers only the **string-producing** functions — `Sprintf`,
 `Sprint`, `Sprintln`, and `Errorf` (as a format-then-error helper). The
 `Print` / `Fprint` family that writes to `os.Stdout` / an `io.Writer` is
 **out of scope**: side-effecting output belongs to `boru:io` (`IO.print`
-/ `IO.printstr`, see `lang/go/native/io_module.go`). Nothing is
+/ `IO.printstr`, see `praxis/go/modules/io`). Nothing is
 implemented yet.
 
 ## 2. Why curated
@@ -107,7 +107,7 @@ them — it sits alongside as the printf escape hatch:
 - **Template strings** `` `...${x}...` `` (parser-level `InterpString`,
   see `lang/go/CLAUDE.md` "Template string interpolation") are the
   **idiomatic default** for interpolation. Reach for them first.
-- The **core `format` word** (`lang/go/native/format.go`) renders boru
+- The **core `canon` word** (`pure/go/inspect.go`) renders boru
   values to canonical text.
 
 **Dividing line:** `Fmt.format` exposes *Go printf semantics* — width,

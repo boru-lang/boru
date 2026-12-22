@@ -143,29 +143,6 @@ func TestIsPredicateRefusesPastBound(t *testing.T) {
 	}
 }
 
-// A mounted filesystem's handler is chosen as a call would choose it, and
-// its refused test is the operation's error.
-func TestMountHandlerSignatureRefusesPastBound(t *testing.T) {
-	handler := func(r *Registry) *boruFileOps {
-		t.Helper()
-		out, err := seam5Run(r, `fn [[p:Deep] [String] ['deny'] [p:Any] [String] ['allow']]`)
-		if err != nil || len(out) != 1 {
-			t.Fatalf("handler: %v, %v", out, err)
-		}
-		om := NewOrderedMap()
-		om.Set("read", out[0])
-		return &boruFileOps{r: r, handlers: om}
-	}
-	path := []Value{NewPathonFromString("x")}
-	res, err := handler(cbDepthReg(t, core.MaxValueDepth-1)).call("read", path)
-	if s, sErr := res.AsConcreteString(); err != nil || sErr != nil || s != "deny" {
-		t.Errorf("at the bound: %v, %v; want deny", res, err)
-	}
-	if res, err := handler(cbDepthReg(t, core.MaxValueDepth+1)).call("read", path); !core.IsValueTooDeep(err) {
-		t.Errorf("past the bound: %v, %v; want the refusal", res, err)
-	}
-}
-
 // goHandler is the Go handler of word's signature over exactly args, as r
 // holds it: a word another module defines is called from Go as the engine
 // calls it.

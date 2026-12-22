@@ -360,35 +360,6 @@ func TestMiscCovReadOptsRev(t *testing.T) {
 
 // ---- writable-format gate -----------------------------------------------------
 
-func TestMiscCovCheckWritableFormat(t *testing.T) {
-	r, err := DefaultRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Implicit or unknown formats pass the gate.
-	if err := checkWritableFormat(r, "ini", false); err != nil {
-		t.Errorf("implicit format must pass: %v", err)
-	}
-	if err := checkWritableFormat(r, "zz-not-a-format", true); err != nil {
-		t.Errorf("unknown format must pass (doWrite's concern): %v", err)
-	}
-	// An explicit parser-backed (read-only) format is rejected.
-	rejected := false
-	for name, f := range HostFormats(r) {
-		if ro, ok := f.(ReadOnlyFormat); ok && ro.ReadOnly() {
-			if err := checkWritableFormat(r, name, true); err == nil ||
-				!strings.Contains(err.Error(), "read-only") {
-				t.Errorf("read-only format %q: err = %v, want 'read-only'", name, err)
-			}
-			rejected = true
-			break
-		}
-	}
-	if !rejected {
-		t.Skip("no read-only format registered in the default host formats")
-	}
-}
-
 // ---- Timeout / Interval behaviors ----------------------------------------------
 
 func TestMiscCovTimerBehaviors(t *testing.T) {
@@ -521,47 +492,5 @@ func TestMiscCovReferentQuoteSnapshot(t *testing.T) {
 	}
 	if got != "5" {
 		t.Errorf("referent (quote xv) = %q, want 5", got)
-	}
-}
-
-// write with an explicitly read-only format is declined; an unknown format
-// surfaces doWrite's error.
-func TestMiscCovWriteFormatGates(t *testing.T) {
-	r, err := DefaultRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
-	mem := capabilities.NewMem()
-	SetHostFileOps(r, mem)
-	registerIOWords(r)
-
-	var roName string
-	for name, f := range HostFormats(r) {
-		if ro, ok := f.(ReadOnlyFormat); ok && ro.ReadOnly() {
-			roName = name
-			break
-		}
-	}
-	if roName != "" {
-		opts := NewOrderedMap()
-		opts.Set("fmt", NewString(roName))
-		_, herr := writeOptsHandler([]Value{NewString("o.dat"), NewString("data"), NewMap(opts)}, nil, nil, r)
-		if herr == nil || !strings.Contains(herr.Error(), "read-only") {
-			t.Errorf("writeOptsHandler(read-only fmt %q) err = %v", roName, herr)
-		}
-		_, herr = writeAnyOptsHandler([]Value{NewString("o.dat"), NewInteger(5), NewMap(opts)}, nil, nil, r)
-		if herr == nil || !strings.Contains(herr.Error(), "read-only") {
-			t.Errorf("writeAnyOptsHandler(read-only fmt %q) err = %v", roName, herr)
-		}
-	}
-
-	// The happy path through writeAnyOptsHandler upgrades text to jsonic.
-	opts2 := NewOrderedMap()
-	out, herr := writeAnyOptsHandler([]Value{pathV("o.j"), NewInteger(5), NewMap(opts2)}, nil, nil, r)
-	if herr != nil || len(out) != 1 {
-		t.Fatalf("writeAnyOptsHandler happy path = %v, %v", out, herr)
-	}
-	if _, ok := mem.Files["o.j"]; !ok {
-		t.Error("writeAnyOptsHandler must write the file")
 	}
 }

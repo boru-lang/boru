@@ -96,8 +96,8 @@ func langSets() []func(*Registry) error {
 		// binary frames.
 		pure.InstallBytes,
 		// help, describe and referent. printstr, read, write, stdin,
-		// stdout, stderr and trace are the boru:io module's (io_module.go),
-		// and print is praxis's (below).
+		// stdout, stderr and trace are the boru:io module's
+		// (praxis/go/modules/io), and print is praxis's (below).
 		nativeSet("lang/misc", miscNatives),
 		// The module words (module / import / export). A module body runs
 		// on newModuleBody's registry, and a file's module is fileLoader's.

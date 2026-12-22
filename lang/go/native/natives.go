@@ -1,9 +1,5 @@
 package native
 
-import (
-	"fmt"
-)
-
 // Natives holds the SDK entity words — list, create, load, update and
 // remove over an SDK resource entity, an API map, or a table or record of
 // plain data — which lang installs as the set lang/natives. The
@@ -100,56 +96,4 @@ func apiPatternValue() Value {
 	apiPattern := NewOrderedMap()
 	apiPattern.Set("kind", NewString("api"))
 	return NewMap(apiPattern)
-}
-
-// ---- handlers extracted from per-word RegisterFoo closures ----
-
-// folderOptsHandler implements `folder` with a leading {parents:bool} options map.
-func folderOptsHandler(args []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
-	optsVal := args[0]
-	pathVal := args[1]
-	if !IsPathon(pathVal) {
-		return nil, fmt.Errorf("folder: expected Path, got %s", pathVal.Parent().String())
-	}
-	parents := true
-	if optsMap, _ := AsMap(optsVal); optsMap != nil {
-		if v, ok := optsMap.Get("parents"); ok && v.Parent().ConformsTo(TBoolean) {
-			parents, _ = AsBoolean(v)
-		}
-	}
-	_as0, _ := AsPathon(pathVal)
-	return doFolder(_as0, parents, reg)
-}
-
-// folderHandler implements `folder` with a single Path arg (parents=true).
-func folderHandler(args []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
-	pathVal := args[0]
-	if !IsPathon(pathVal) {
-		return nil, fmt.Errorf("folder: expected Path, got %s", pathVal.Parent().String())
-	}
-	_as1, _ := AsPathon(pathVal)
-	return doFolder(_as1, true, reg)
-}
-
-// doFolder is the shared body for both folder signatures; resolves and
-// creates a directory via the configured FileOps.
-func doFolder(p PathonInfo, parents bool, reg *Registry) ([]Value, error) {
-	ops := EffectiveFileOps(reg)
-	pathStr := p.String()
-
-	if parents {
-		if err := ops.MkdirAll(pathStr, 0755); err != nil {
-			return []Value{NewError(fmt.Errorf("folder: %w", err))}, nil
-		}
-	} else {
-		resolved, err := ops.ResolvePath(pathStr)
-		if err != nil {
-			return []Value{NewError(fmt.Errorf("folder: %w", err))}, nil
-		}
-		if err := ops.MkdirAll(resolved, 0755); err != nil {
-			return []Value{NewError(fmt.Errorf("folder: %w", err))}, nil
-		}
-	}
-
-	return []Value{NewPathonVol(p.Volume, p.Parts, p.Abs)}, nil
 }

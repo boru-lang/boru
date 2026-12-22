@@ -9,6 +9,7 @@ import (
 	"github.com/boru-lang/boru/lang/go/native"
 	parser "github.com/boru-lang/boru/parser/go"
 	"github.com/boru-lang/boru/praxis/go/capabilities"
+	iomod "github.com/boru-lang/boru/praxis/go/modules/io"
 	"github.com/boru-lang/boru/praxis/go/modules/timeutil"
 	"github.com/boru-lang/boru/pure/format/go/normalize"
 	pure "github.com/boru-lang/boru/pure/go"
@@ -27,7 +28,7 @@ func registerIOWords(reg *native.Registry) {
 		return
 	}
 	moved := [][]native.NativeFunc{
-		native.IOModuleNativeFuncs(native.IOModuleTypes{StreamKind: native.MintStreamKind(reg), FileType: native.MintFileType(reg), Watcher: native.MintWatcherType(reg), File: native.MintFileHandleType(reg), Lock: native.MintLockType(reg), Mmap: native.MintMmapType(reg)}),
+		iomod.Natives(reg.Types),
 		native.NetModuleNatives(native.MintFetchTypes(reg)),
 		puremods.BitwiseModuleNatives(),
 		pure.TPartialNatives(),

@@ -14,8 +14,9 @@ from slice 4, its first words, each set in a leaf package of its own:
 `print` (`output`) and the source-location words `__folder` and `__file`
 (`fileinfo`); from slice 5, its first native module, `boru:rand`
 (`modules/rand`); from slice 6, `boru:time-util` (`modules/timeutil`);
-and, from slice 7, `boru:log` (`modules/log`). The other words follow
-from `lang` by slices. It sits
+from slice 7, `boru:log` (`modules/log`); and, from slice 8, `boru:io`,
+with the file, stream and environment words (`modules/io`). The other
+words follow from `lang` by slices. It sits
 below `lang`:
 
 ```
@@ -37,9 +38,12 @@ with the kernel's values and registry; `tuikit` needs only the standard
 library, `output` and `fileinfo` only the kernel, `modules/rand` the
 kernel and pure's native-module kit, `modules/timeutil` the kernel,
 the checker (`await`'s check-mode model), basic's content types and
-pure's kit, and `modules/log` the kernel, basic's content types (a
+pure's kit, `modules/log` the kernel, basic's content types (a
 record's timestamp is a DateTime), the permissions model (its gates
-read the policy slot themselves) and pure's kit.
+read the policy slot themselves) and pure's kit, and `modules/io` the
+kernel, the checker (its words' check-mode return models), basic, the
+root package with `capabilities` and `policy`, pure's kit and
+`pure/format` (the formats a read decodes with).
 
 ## What lives here
 
@@ -96,13 +100,47 @@ read the policy slot themselves) and pure's kit.
   by `lang`. Every row of `lang/spec/module-log.tsv` runs in its own
   tests, on the kernel, `basic`, `pure` and the module, and so does every
   example its describe pages give.
+- `modules/io/` — `boru:io` (`io.go`'s package comment is the module
+  in brief; design/go-modules/IO.10.md and design/FILE-ACCESS.10.md the
+  whole): `IO.read` and `IO.write` over a path or a stream, decoding and
+  encoding through the host's formats (`readwrite.go`, `fileio.go`,
+  `encoding.go`, `binary.go`); `stat`, `space`, `move`, `copy`, `link`,
+  `touch`, `temp`, `folder` and the Pathon `list` and `remove` an import
+  adds to the bare words (`fs.go`, `folder.go`, `temp.go`); File handles
+  (`handle.go`, `close.go`), advisory locks (`lock.go`), memory maps
+  (`mmap.go`), mounts (`mount.go`, `mount_handle.go`) and watches
+  (`watch.go`); the standard streams, `read-line` and `is-tty`
+  (`stream.go`, `lines.go`); and `env`, `env-all`, the script's
+  arguments, `exit` and `trace` (`words.go`, which holds every native).
+  It is built on pure's kit as `modules/rand` is: its home is
+  natives-only, and its six types (StreamKind, FileType, Watcher, File,
+  Lock and Mmap) are minted there at each import from the importing
+  registry's counter. Unlike the leaves it imports the root package: a
+  word reaches the file system through `EffectiveFileOps`, the
+  environment through `HostEnvOps`, the script's arguments through
+  `HostScriptArgs` and a stream's terminal check through
+  `HostStreamProbe`. It owns three slots, under the keys they had in
+  `lang` (`slots.go`, `lines.go`): the format registry (`CapFormats`,
+  `SetHostFormats`, `RegisterFormat`; the formats are `pure/format`'s),
+  the map from an extension to a format (`CapExtensions`), and the one
+  buffered reader over a registry's input that `read-line` and a read
+  of stdin share (`CapStdinLines`, `InstallStdinLines`). A read that
+  decodes a table hands it to the host's table store, the root's
+  `CapSQLite`, through an interface of one method, so the package links
+  no SQLite. A jsonic read's `@"path"` include resolves through the
+  reading run's file access (`formats.go`: `readingFormat`,
+  `MakeFileOpsResolver`). `newHome` is its seam; its error codes are
+  registered by `lang`. Every row of `lang/spec/module-io.tsv` runs in
+  its own tests, on the kernel, `basic`, `pure`, praxis's print and
+  file-info words and the module, and so does every example its
+  describe pages give.
 - `output/` — `print` (`print.go`): `InstallPrint` installs the set
   `praxis/print`, whose one word writes a value's print form
   (`core.FormatForPrintStrict`) and a newline to the registry's
   `Output`, and refuses a value past the depth bound before it writes
   anything. The handler is the kernel's (`core.PrintHandler`). A
   registry a host builds writes nowhere (`io.Discard`) until the host
-  gives it a stream. `printstr` is `boru:io`'s, in `lang`.
+  gives it a stream. `printstr` is `boru:io`'s (`modules/io`).
 - `fileinfo/` — `__folder` and `__file` (`fileinfo.go`): `Install`
   installs the set `praxis/file-info`. They read the registry's
   `BaseFile`, which the module loader sets to the loaded file's path,
@@ -112,7 +150,8 @@ read the policy slot themselves) and pure's kit.
 - The root package, `praxis` — a registry's capability slots and their
   accessors (`capabilities.go`): the keys (`CapFileOps`, `CapPolicy`,
   `CapClock`, `CapEnv`, `CapStreamProbe`, `CapHTTPOps`, `CapDebugOps`,
-  `CapScriptArgs` and the file system's three lazily made layers), the
+  `CapScriptArgs`, `CapSQLite` and the file system's three lazily made
+  layers), the
   installers a host calls (`SetHostFileOps`, `SetHostPolicy`, …) and
   what a word asks for (`EffectiveFileOps`, `EffectiveClock`,
   `HostEnvOps`, …). Under a policy `SetHostFileOps` installs the file
@@ -128,9 +167,11 @@ read the policy slot themselves) and pure's kit.
   the file operations is allowed on. `PolicyRefusalCoded`
   (`policy_error.go`) gives a gate's refusal its code; the codes are
   registered by `lang`, which owns them. A slot whose family is still in
-  `lang` keeps its key there (`lang/go/native/capabilities.go`: formats,
-  SQLite, TLS identities and transports, buffered standard input) and
-  comes here with the family, as boru:log's sinks have.
+  `lang` keeps its key there (`lang/go/native/capabilities.go`: the TLS
+  identities and transports) and comes here with the family, as
+  boru:log's sinks and boru:io's formats, extensions and buffered
+  standard input have. The SQLite store's key is here, because boru:io
+  stores a table in it, and its accessors stay in `lang` with the store.
 - `policy/` — the permissions model; `doc.go` is the design in brief and
   `design/PERMISSIONS.10.md` the whole of it. A profile (`profile.go`;
   read by `load.go`) compiles to a `*Compiled` (`resolve.go`), which
@@ -196,7 +237,8 @@ read the policy slot themselves) and pure's kit.
   that imports the kernel, and pure where it needs it, and nothing of
   praxis's root; `test/go/tiergate`'s `withpraxis` program holds them
   there, statically linked with cgo on. A set whose words read a
-  capability slot imports the root, and is not for those tiers; nor is a
+  capability slot imports the root, and is not for those tiers —
+  `boru:io` is one, and is no leaf; nor is a
   module whose host hook needs one — boru:rand takes its seed and
   boru:time-util and boru:log their clock as a function, so the host
   that reads a clock slot is `lang`, not the module. (A module's gate
@@ -235,7 +277,8 @@ read the policy slot themselves) and pure's kit.
   `lang.Clock`, `lang.HTTPOps`, …); every other importer names the
   praxis path. The one set of old names kept is the root package's in
   `lang/go/native` (`praxis_shim.go`), as `native` keeps pure's
-  (`pure_shim.go`): the words there and the hosts built on `native` name
+  (`pure_shim.go`) and boru:io's slots and format functions
+  (`io_shim.go`): the words there and the hosts built on `native` name
   them. They are one-line functions and constants, not variables, so
   nothing can reassign one. New code names the praxis path.
 
@@ -256,9 +299,9 @@ words, and move here with them.
 
 The words come here from `lang` by slices (design/CLI-BASE-LAYER.0.md
 §3.6 and §11). `print`, the source-location words, `boru:rand`,
-`boru:time-util` and `boru:log` are here; next are `boru:io` and the
-file words; the environment; processes and services; fetch, `boru:net`
-and TLS; `boru:tui`; `boru:vault`; `boru:debug`, `vm`, `repl` and
+`boru:time-util`, `boru:log` and `boru:io`, with the file and
+environment words, are here; next are processes and services; fetch,
+`boru:net` and TLS; `boru:tui`; `boru:vault`; `boru:debug`, `vm`, `repl` and
 `test`; and `help`, `describe` and `referent` with the file loader of
 modules. Each slice leaves `lang.New()` as it was — the signature
 comparison and the corpus are main's — and is recorded in the plan.

@@ -83,9 +83,10 @@ parsed `*template.Template` has **no boru counterpart**, so it is held in
 an `ExtensionPayload` and surfaced as a registered external type, the
 `Template` handle.
 
-This follows the in-tree precedent of **`IO.StreamKind`** (`io.go`):
-`MintStreamKind(subReg)` mints a module-owned type into the sub-registry
-per import and exports it as a type literal via `NewTypeLiteral`, so
+This follows the in-tree precedent of **`IO.StreamKind`**
+(`praxis/go/modules/io/io.go`): `mintTypes` mints the module's own types
+into its home per import, and the module exports each as a type literal
+via `NewTypeLiteral`, so
 `x is IO.StreamKind` works after import. `boru:template` mirrors that:
 
 - Register the type with **`RegisterExternalBuiltin`** using a **`FixedID`
@@ -198,10 +199,10 @@ t Template.exec {n:"b" v:2}                          # → "b: 2"
 
 ## 11. Implementation sketch
 
-Wiring checklist — no Go code here. Reference: `lang/go/modules/io.go`
-(`BuildIOModule` — the module-owned external-type pattern via
-`MintStreamKind` / `NewTypeLiteral`), with `math.go` for the plain pure
-words.
+Wiring checklist — no Go code here. Reference: `praxis/go/modules/io/io.go`
+(`Module` and `mintTypes` — the module-owned external-type pattern: the
+module's types minted per import into its own home), with
+`pure/go/modules/math.go` for the plain pure words.
 
 - `lang/go/modules/template.go` — `BuildTemplateModule(parent *native.Registry)
   (native.ModuleDesc, error)`: isolated `native.DefaultRegistry()`
@@ -210,7 +211,7 @@ words.
   range; register a `TemplateNatives []native.NativeFunc` slice (each
   inner sig `BarrierPos: -1`); wrap each word as an `FnDef` export into an
   `*OrderedMap`; also export the type literal (`exports.Set("Kind",
-  native.NewTypeLiteral(templateKind))`, mirroring io.go's
+  native.NewTypeLiteral(templateKind))`, mirroring boru:io's
   `StreamKind` export); return `ModuleDesc{ID: parent.Modules.NextID(),
   Exports: {"Template": …}}`.
 - `render` / `exec` execute to an internal `bytes.Buffer` and return its

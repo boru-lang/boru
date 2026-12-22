@@ -12,6 +12,7 @@ package modules
 
 import (
 	"github.com/boru-lang/boru/lang/go/native"
+	iomod "github.com/boru-lang/boru/praxis/go/modules/io"
 	"github.com/boru-lang/boru/praxis/go/policy"
 	"github.com/boru-lang/boru/pure/format/go/grammar"
 	fmtmods "github.com/boru-lang/boru/pure/format/go/modules"
@@ -29,16 +30,15 @@ import (
 // and parselang are the format family's (pure/format/go/modules), and
 // parse is its too, in a package of its own (pure/format/go/grammar);
 // minilang is the query family's (pure/query/go/modules); rand,
-// time-util and log are praxis's (praxis/go/modules/rand,
-// praxis/go/modules/timeutil and praxis/go/modules/log); find answers all
-// of them.
+// time-util, log and io are praxis's (praxis/go/modules/rand,
+// praxis/go/modules/timeutil, praxis/go/modules/log and
+// praxis/go/modules/io); find answers all of them.
 var modules = map[string]func(parent *native.Registry) (native.ModuleDesc, error){
 	"tui":       BuildTuiModule,
 	"vm":        BuildVMModule,
 	"report":    BuildReportModule,
 	"test":      BuildTestModule,
 	"query":     BuildQueryModule,
-	"io":        BuildIOModule,
 	"net":       BuildNetModule,
 	"sift":      BuildSiftModule,
 	"cli":       BuildCliModule,
@@ -110,7 +110,8 @@ func find(name string) (pure.NativeModule, bool) {
 // pure's (pure/go/modules), the format family's (pure/format/go/modules,
 // and boru:parse from pure/format/go/grammar), the query family's
 // (pure/query/go/modules) and praxis's (praxis/go/modules/rand,
-// praxis/go/modules/timeutil and praxis/go/modules/log). The language
+// praxis/go/modules/timeutil, praxis/go/modules/log and
+// praxis/go/modules/io). The language
 // offers them all, so it makes them once. Its boru:string-util
 // normalises Unicode, with x/text's normaliser (normalize.Unicode), which
 // pure does not link; its boru:minilang reads Micron literals and answers
@@ -122,7 +123,7 @@ func find(name string) (pure.NativeModule, bool) {
 // (logModule).
 var layerModules = func() map[string]pure.NativeModule {
 	byName := map[string]pure.NativeModule{}
-	for _, m := range append(append(puremods.All(), fmtmods.All()...), grammar.Parse()) {
+	for _, m := range append(append(puremods.All(), fmtmods.All()...), grammar.Parse(), iomod.Module()) {
 		byName[m.Name] = m
 	}
 	str := puremods.StringUtilWith(normalize.Unicode)
@@ -186,7 +187,7 @@ func InstallMatrixExports(r *native.Registry) error {
 // and host shim for `import "boru:<m.Name>"`.
 func installModuleExports(r *native.Registry, m pure.NativeModule) error {
 	desc, err := m.Build(r)
-	if err != nil { //covergate:allow called only with MathUtil, ArrayUtil, MatrixUtil, boru:rand, boru:time-util and boru:log, whose builds fail only where pure.ModuleHome does — on a native name core.ValidateWordName refuses, and their natives' names are fixed literals it accepts, or where core.NewRegistry does, which ModuleHome's own guard proves unreachable
+	if err != nil { //covergate:allow called only with MathUtil, ArrayUtil, MatrixUtil, boru:rand, boru:time-util, boru:log and boru:io, whose builds fail only where pure.ModuleHome does — on a native name core.ValidateWordName refuses, and their natives' names are fixed literals it accepts, or where core.NewRegistry does, which ModuleHome's own guard proves unreachable
 		return err
 	}
 	for name, exportMap := range desc.Exports {
@@ -224,18 +225,13 @@ func InstallTestExports(r *native.Registry) error {
 	return nil
 }
 
-// InstallIOExports builds the io module and installs its exports as defs —
-// the convenience equivalent of running `import "boru:io"` in test setup, so
-// `IO.read` etc. resolve without wiring the full resolver.
+// InstallIOExports builds the io module (praxis/go/modules/io) and
+// installs its exports as defs, with its word extensions (the Pathon list
+// and remove) — the convenience equivalent of running `import "boru:io"`
+// in test setup, so `IO.read` etc. resolve without wiring the full
+// resolver.
 func InstallIOExports(r *native.Registry) error {
-	desc, err := BuildIOModule(r)
-	if err != nil {
-		return err
-	}
-	for name, exportMap := range desc.Exports {
-		r.Defs.Push(name, native.NewMap(exportMap))
-	}
-	return nil
+	return installModuleExports(r, iomod.Module())
 }
 
 // InstallNetExports builds the net module and installs its exports as defs —

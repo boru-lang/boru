@@ -29,7 +29,7 @@ A reader takes the document's text and a writer answers text. Nothing
 here opens a file or a stream. What reaches outside the run is the
 host's: a jsonic document's `@"path"` references go to the
 `JsonicFormat.Resolver` the host gives, and with none, nothing is
-resolved. lang keeps the host's side — `lang/go/native/format.go` (the
+resolved. The host's side is boru:io's — `praxis/go/modules/io` (the
 formats capability, `RegisterFormat`, and the resolver each read binds
 over the reading run's file access) — and `lang/go/native/format_shim.go` aliases this package's
 names under lang's spellings. The `aontu` parse kind is lang's for the

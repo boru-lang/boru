@@ -14,13 +14,10 @@ require (
 	github.com/creack/pty v1.1.24
 	github.com/itchyny/gojq v0.12.20
 	github.com/rjrodger/aontu/go v0.1.6
-	github.com/tabnas/jsonic/go v0.7.12
-	github.com/tabnas/multisource/go v0.7.0
 	github.com/voxgig/model/go v0.1.3-0.20260622172642-ee04212555c1
 	github.com/voxgig/udk/go v0.1.2
 	golang.org/x/sys v0.50.0
 	golang.org/x/term v0.48.0
-	golang.org/x/text v0.44.0
 	modernc.org/sqlite v1.46.1
 )
 
@@ -46,7 +43,9 @@ require (
 	github.com/tabnas/json/go v0.5.21 // indirect
 	github.com/tabnas/json5/go v0.5.20 // indirect
 	github.com/tabnas/jsonc/go v0.5.18 // indirect
+	github.com/tabnas/jsonic/go v0.7.12 // indirect
 	github.com/tabnas/markdown/go v0.7.15 // indirect
+	github.com/tabnas/multisource/go v0.7.0 // indirect
 	github.com/tabnas/parser/go v0.12.22 // indirect
 	github.com/tabnas/path/go v0.3.13 // indirect
 	github.com/tabnas/toml/go v0.5.23 // indirect
@@ -55,6 +54,7 @@ require (
 	github.com/tabnas/zon/go v0.5.20 // indirect
 	github.com/voxgig/struct/go v0.1.2 // indirect
 	golang.org/x/exp v0.0.0-20251023183803-a4bb9ffd2546 // indirect
+	golang.org/x/text v0.44.0 // indirect
 	modernc.org/libc v1.67.6 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.11.0 // indirect

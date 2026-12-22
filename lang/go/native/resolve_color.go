@@ -55,6 +55,19 @@ func noColor(r *Registry) bool {
 	return os.Getenv("NO_COLOR") != ""
 }
 
+// unwrapWriter peels engine-side writer wrappers (core.SyncWriter, which
+// every concurrency fork wraps the output writers in) down to the
+// destination. boru:io peels them the same way for IO.is-tty.
+func unwrapWriter(w io.Writer) io.Writer {
+	for {
+		u, ok := w.(interface{ Unwrap() io.Writer })
+		if !ok {
+			return w
+		}
+		w = u.Unwrap()
+	}
+}
+
 // isCharDevice reports whether w is a terminal, by the same character-device
 // test the boru:io `is-tty` word uses (capabilities.OSStreamProbe), so a word
 // and the renderer can never disagree about a stream. Engine-side writer

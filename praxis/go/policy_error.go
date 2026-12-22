@@ -19,7 +19,7 @@ import (
 // handled: `permission_denied` says widen the policy, `net_error` says the
 // network is broken, and `None` says neither.
 //
-// The fileops half was written first (fileOpError, lang/go/native/fileio.go)
+// The fileops half was written first (fileOpError, modules/io/fileio.go)
 // because REFERENCE.md's codes table is mostly about it. This is the general
 // form, and the reason it is one shared adapter rather than five copies is
 // recorded in design/verse-report-defects-investigation.0.md §E: the note's

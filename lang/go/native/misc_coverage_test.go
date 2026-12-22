@@ -10,57 +10,6 @@ import (
 
 // ── valueToJsonic coverage ───────────────────────────────────────────
 
-func TestValueToJsonicNone(t *testing.T) {
-	v := NewTypeLiteral(TNone)
-	s, _ := valueToJsonic(v)
-	if s != "null" {
-		t.Errorf("expected null, got %s", s)
-	}
-}
-
-func TestValueToJsonicAtom(t *testing.T) {
-	v := NewAtom("test")
-	s, _ := valueToJsonic(v)
-	if s != `"test"` {
-		t.Errorf("expected quoted test, got %s", s)
-	}
-}
-
-func TestValueToJsonicListCov(t *testing.T) {
-	v := NewList([]Value{NewInteger(1), NewString("two")})
-	s, _ := valueToJsonic(v)
-	if !strings.Contains(s, "1") || !strings.Contains(s, `"two"`) {
-		t.Errorf("expected list encoding, got %s", s)
-	}
-}
-
-func TestValueToJsonicMapCov(t *testing.T) {
-	om := NewOrderedMap()
-	om.Set("key", NewInteger(42))
-	v := NewMap(om)
-	s, _ := valueToJsonic(v)
-	if !strings.Contains(s, "key") || !strings.Contains(s, "42") {
-		t.Errorf("expected map encoding, got %s", s)
-	}
-}
-
-func TestValueToJsonicFloat(t *testing.T) {
-	v := NewFloat(3.14)
-	s, _ := valueToJsonic(v)
-	if s != "3.14" {
-		t.Errorf("expected 3.14, got %s", s)
-	}
-}
-
-func TestValueToJsonicBoolean(t *testing.T) {
-	if s, err := valueToJsonic(NewBoolean(true)); err != nil || s != "true" {
-		t.Error("expected true")
-	}
-	if s, err := valueToJsonic(NewBoolean(false)); err != nil || s != "false" {
-		t.Error("expected false")
-	}
-}
-
 // ── Trace coverage ───────────────────────────────────────────────────
 
 func TestTraceCoverage(t *testing.T) {

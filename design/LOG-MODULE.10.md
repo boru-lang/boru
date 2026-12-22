@@ -83,7 +83,7 @@ Where the shipped surface differs from the design sketch below:
 
 boru today has exactly one output path: `print` / `IO.printstr` write a
 value's formatted form to `Registry.Output`, and `IO.stderr` to
-`Registry.ErrOutput` (`praxis/go/output/print.go`, `lang/go/native/io_module.go`).
+`Registry.ErrOutput` (`praxis/go/output/print.go`, `praxis/go/modules/io/words.go`).
 That is fine for REPL results; it is not logging. There is no severity, no
 structured fields, no logger names, no way to fan a record out to more than
 one destination, and no way for an embedding host to route boru diagnostics
@@ -487,7 +487,7 @@ it. Default (no policy) = allow-everything, the established opt-in posture.
 
 Standard native-module wiring (`NATIVE-MODULES.10.md` §"Adding a New
 Native Module"), structured like `praxis/go/modules/rand` (stateful instances)
-crossed with `modules/io.go` (host capability reach-through):
+crossed with `praxis/go/modules/io` (host capability reach-through):
 
 As built, and as it stands since it moved to praxis:
 
