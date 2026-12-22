@@ -665,8 +665,10 @@ That outweighs family symmetry for exactly one word; everything programmatic
 (`printstr`, streams, `read`/`write`, `trace`) still demands the import.
 A second unqualified IO word would need its own NUR.
 
-**Evidence:** `lang/go/native/native_print.go` and `register.go` (the
-single core IO registration); `io_module.go` (everything else).
+**Evidence:** `praxis/go/output/print.go` (the word, a set of its own
+since 2026-12-22) and `lang/go/native/register.go`, which installs it
+unqualified in every default registry (the single core IO registration);
+`lang/go/native/io_module.go` (everything else).
 `lang/go/CLAUDE.md` §"Package layout" ("only `print` stays in core");
 ADR-004 §Consequences argues `print`'s forwardness, a separate question.
 `boru -e 'print "Hello, World"'` runs with no import; HOWTO.md uses it

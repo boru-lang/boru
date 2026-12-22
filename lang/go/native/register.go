@@ -3,20 +3,21 @@ package native
 import (
 	basic "github.com/boru-lang/boru/basic/go"
 	"github.com/boru-lang/boru/basic/go/content"
+	"github.com/boru-lang/boru/praxis/go/fileinfo"
+	"github.com/boru-lang/boru/praxis/go/output"
 	pure "github.com/boru-lang/boru/pure/go"
 )
 
 // Register installs every built-in word on the given registry: each of the
-// language's sets (langSets), once. Called from DefaultRegistry. Word
-// definitions live in the various native_*.go and feature files alongside
-// their handlers; the fundamental words are the base language's sets
-// (basic/go), and its content types one more (basic/go/content), installed
-// here among the language's own.
+// language's sets (langSets), once. Called from DefaultRegistry. A set is
+// defined where its words are: the base language's (basic/go) and its
+// content types (basic/go/content), the pure words (pure/go), praxis's
+// (praxis/go), and the rest here, in the native_*.go and feature files
+// beside their handlers.
 //
-// Lang owns every word name. The core kernel exposes algorithm
-// primitives (CoerceBoolean, TandValues, TorHandler, ...) that the
-// registrations below wire into the dispatch; core does not register
-// any word of its own.
+// The core kernel registers no word of its own. It exposes algorithm
+// primitives (CoerceBoolean, TandValues, TorHandler, ...) that the sets
+// wire into the dispatch.
 //
 // A word may get signatures from more than one set (add, get, dot, …), and
 // a set may be installed in any order: the kernel keeps each word's list
@@ -75,8 +76,8 @@ func langSets() []func(*Registry) error {
 		pure.InstallUnpack,
 		// valof / apply: the first-class function value pipeline.
 		pure.InstallValof,
-		// __folder / __file: source-location words.
-		nativeSet("lang/file-info", fileInfoNatives),
+		// __folder / __file: source-location words (praxis/go/fileinfo).
+		fileinfo.Install,
 		basic.InstallGenerics,
 		// The type words and behave, with the type-level constructors of the
 		// kernel's Object, Record and Table Ideals that refine reaches.
@@ -94,14 +95,15 @@ func langSets() []func(*Registry) error {
 		// The bytes words: conversion, slicing, concatenation and the
 		// binary frames.
 		pure.InstallBytes,
-		// help, describe and referent. printstr / read / write / stdin /
-		// stdout / stderr / trace moved to the boru:io module (see
-		// io_module.go); only `print` stays here.
+		// help, describe and referent. printstr, read, write, stdin,
+		// stdout, stderr and trace are the boru:io module's (io_module.go),
+		// and print is praxis's (below).
 		nativeSet("lang/misc", miscNatives),
 		// The module words (module / import / export). A module body runs
 		// on newModuleBody's registry, and a file's module is fileLoader's.
 		pure.InstallModule,
-		nativeSet("lang/print", printNatives),
+		// print, which writes to the run's output (praxis/go/output).
+		output.InstallPrint,
 		pure.InstallUnify,
 		// Arrays, core and higher-order.
 		pure.InstallArray,

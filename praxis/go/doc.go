@@ -2,9 +2,15 @@
 // change anything outside the engine, and what they act through.
 //
 // The words come here from the language layer (lang/go) a family at a
-// time. What this package holds so far is how a word reaches the effects
-// its host allows: the capability slots of a registry and the accessors
-// over them. A host installs a capability — the file system, the policy,
+// time. The first are each in a package of its own that imports only the
+// kernel, so a host takes the set without the rest of praxis: print
+// (praxis/go/output) and the source-location words __folder and __file
+// (praxis/go/fileinfo). This package links the capability
+// implementations, and with them the network code.
+//
+// What this package holds is how a word reaches the effects its host
+// allows: the capability slots of a registry and the accessors over
+// them. A host installs a capability — the file system, the policy,
 // the clock, the environment, the terminal probe, the HTTP transport, the
 // debugger's hooks, the script's arguments — with a SetHost function, and
 // a word reads it back with the matching Host or Effective function:
