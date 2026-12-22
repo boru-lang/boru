@@ -1504,10 +1504,11 @@ reported by the check as the coded error the run raises
 
 Imports are gated per module. `modules.import` is checked with
 `{module, kind}`: a native module is `module: "boru:<name>", kind:
-"native"`; a file module is keyed by the ref the import names (`module:
-"./lib.boru"`, `kind: "file"`), so `modules.scopes."./lib.boru"` names one
-module for the import gate and its per-export gates alike. The
-restrictive built-ins (`sandbox` and the profiles that extend it,
+"native"`; a file module is keyed by the ref the import names, in clean
+form (`module: "./lib.boru"`, `kind: "file"`; `./vetted/../evil.boru` is
+`./evil.boru`), so `modules.scopes."./lib.boru"` names one module for the
+import gate and its per-export gates alike, however an import spells it.
+The restrictive built-ins (`sandbox` and the profiles that extend it,
 `compute`, `gen`) admit file modules with `{ allow: ["import"], where: {
 kind: ["file"] } }` — a module body runs under the importer's profile, so
 the import widens nothing its body could do, and reading the file is still
@@ -1523,6 +1524,15 @@ a run and reads its includes as before. A jsonic include — `@"path"` in a
 document `IO.read` reads, from a file or from stdin — is read through the
 run's `fileops` scope, as the document was: an include the profile
 refuses reads as not found (`read_error`).
+
+A `fileops` rule over paths is matched against the path in clean form —
+`.` and `..` resolved, repeated separators collapsed, written with `/`,
+on Windows too — and the operation uses that same path: `path:
+["/srv/data/**"]` refuses `/srv/data/../../etc/passwd`, which is
+`/etc/passwd`, and admits `/srv//data/./x`. `boru policy explain` matches
+the same way, and when the path it matched is not the one given, prints
+it on a `matched:` line. The cleaning is lexical, so a symbolic link
+under an allowed directory still leads where it points.
 
 Examples:
 

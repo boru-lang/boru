@@ -1261,6 +1261,11 @@ boru exec --perms-inline='{
 }'
 ```
 
+A path is matched in clean form, `..` resolved: the rule above refuses
+`/srv/data/../../etc/passwd`, which is `/etc/passwd`. Write rules with
+`/`, on Windows too. A symbolic link inside `/srv/data` still leads where
+it points.
+
 ### Debug a denial
 
 `boru policy explain` prints why a check would be allowed or denied:

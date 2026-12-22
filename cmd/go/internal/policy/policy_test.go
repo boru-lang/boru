@@ -273,6 +273,32 @@ func TestExplainDeny(t *testing.T) {
 	}
 }
 
+// TestExplainShowsTheCleanPath pins explain on a path that is not clean: a
+// rule sees `allowed/../secret` as `secret` (NUR562), so the decision is the
+// one on `secret`, and the output says which path was matched. A clean path
+// prints no second line.
+func TestExplainShowsTheCleanPath(t *testing.T) {
+	prof := writeProfile(t, `{ version: 1, name: "allowed", scopes: { fileops: { words: {
+  default: "deny", rules: [{ allow: ["read"], where: { path: ["allowed/**"] } }] } } } }`)
+	code, out, _ := runPolicy(t, "explain", prof, "fileops.read", "path=allowed/../secret")
+	if code != 1 {
+		t.Fatalf("exit = %d, want 1:\n%s", code, out)
+	}
+	for _, want := range []string{"args:     map[path:allowed/../secret]", "matched:  map[path:secret]", "decision: DENY"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("explain output missing %q:\n%s", want, out)
+		}
+	}
+	code, out, _ = runPolicy(t, "explain", prof, "fileops.read", "path=./allowed/x")
+	if code != 0 || !strings.Contains(out, "matched:  map[path:allowed/x]") {
+		t.Errorf("./allowed/x: exit %d, want 0 with the clean path shown:\n%s", code, out)
+	}
+	code, out, _ = runPolicy(t, "explain", prof, "fileops.read", "path=allowed/x")
+	if code != 0 || strings.Contains(out, "matched:") {
+		t.Errorf("allowed/x: exit %d, want 0 with no matched line:\n%s", code, out)
+	}
+}
+
 func TestSplitScopeOp(t *testing.T) {
 	cases := []struct {
 		raw       string
