@@ -17,7 +17,7 @@ what makes high-concurrency network code both efficient and easy to reason about
 
 boru today is a concatenative data/query language with only **fork-join**
 concurrency (`await`, `timeout`, `interval` in
-`lang/go/native/native_temporal_await.go`). It has no long-lived process, no
+`praxis/go/modules/timeutil`). It has no long-lived process, no
 mailbox, and no message passing. But it already owns the *hardest* piece of a
 BEAM-like runtime:
 
@@ -218,8 +218,8 @@ a dedicated per-call channel (so a caller never scans its own mailbox for a repl
 5. Return the `Pid` value to the caller.
 
 This deliberately mirrors the existing goroutine/fork patterns in
-`lang/go/native/native_temporal_await.go` (`makeBranchForks`,
-`runParallelBranch`) and the timer-fork pattern in `native_misc.go`
+`praxis/go/modules/timeutil/await.go` (`makeBranchForks`,
+`runParallelBranch`) and the timer-fork pattern in its `async.go`
 (`doTimeout` forks on the dispatcher goroutine before scheduling).
 
 ### mailbox + dispatch (the core algorithm)

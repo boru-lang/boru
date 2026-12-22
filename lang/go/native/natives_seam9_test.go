@@ -137,17 +137,3 @@ func TestW9DoFolderResolvePathError(t *testing.T) {
 		t.Fatalf("folderOpts ResolvePath-fail: expected Error value, got %v / %v", out, err)
 	}
 }
-
-func TestW9CancelHandlersWrongType(t *testing.T) {
-	r := seam5Reg(t)
-	// cancelTimeoutHandler: non-Timeout (678.9,680.3).
-	if _, err := cancelTimeoutHandler([]Value{NewInteger(1)}, nil, nil, r); err == nil ||
-		!strings.Contains(err.Error(), "not a Timeout") {
-		t.Fatalf("cancelTimeoutHandler wrong type: %v", err)
-	}
-	// cancelIntervalofHandler: non-Interval (692.9,694.3).
-	if _, err := cancelIntervalofHandler([]Value{NewInteger(1)}, nil, nil, r); err == nil ||
-		!strings.Contains(err.Error(), "not an Interval") {
-		t.Fatalf("cancelIntervalofHandler wrong type: %v", err)
-	}
-}

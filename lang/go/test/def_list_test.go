@@ -9,6 +9,7 @@ import (
 	"github.com/boru-lang/boru/lang/go/native"
 	parser "github.com/boru-lang/boru/parser/go"
 	"github.com/boru-lang/boru/praxis/go/capabilities"
+	"github.com/boru-lang/boru/praxis/go/modules/timeutil"
 	"github.com/boru-lang/boru/pure/format/go/normalize"
 	pure "github.com/boru-lang/boru/pure/go"
 	puremods "github.com/boru-lang/boru/pure/go/modules"
@@ -30,7 +31,7 @@ func registerIOWords(reg *native.Registry) {
 		native.NetModuleNatives(native.MintFetchTypes(reg)),
 		puremods.BitwiseModuleNatives(),
 		pure.TPartialNatives(),
-		native.TimeAsyncModuleNatives(native.MintTemporalModuleTypes(reg)),
+		timeutil.AsyncNatives(native.MintTemporalModuleTypes(reg), runClock),
 		puremods.LogicModuleNatives(),
 		puremods.StringModuleNatives(normalize.Unicode),
 	}

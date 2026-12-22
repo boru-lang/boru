@@ -274,7 +274,7 @@ denied by policy would make cleanup *less* reliable, defeating the purpose.
 ## 8. Interaction with concurrency
 
 - **`await` branches** each run on an isolated `ForkConcurrent` sub-engine
-  (`native_temporal_await.go`). An `ensure`/`bracket` inside a branch runs its cleanup
+  (`praxis/go/modules/timeutil/await.go`). An `ensure`/`bracket` inside a branch runs its cleanup
   within that fork, on that fork's registry — correct and self-contained. Resources
   acquired in a branch should be released in the same branch (cross-branch sharing is
   already discouraged: messages are immutable, mutable state does not propagate back).

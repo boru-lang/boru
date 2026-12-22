@@ -537,11 +537,3 @@ func TestModelWave4MapReaders(t *testing.T) {
 		t.Error("mapStrList on an Integer should be false")
 	}
 }
-
-// TestModelWave4ExtractTimeZero pins extractTime's zero fall-through for a
-// non-time payload (shared helper used by the temporal words).
-func TestModelWave4ExtractTimeZero(t *testing.T) {
-	if got := extractTime(native.NewInteger(1)); !got.IsZero() {
-		t.Errorf("extractTime(Integer) = %v, want zero time", got)
-	}
-}

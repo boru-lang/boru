@@ -1,7 +1,8 @@
-package modules
+package timeutil
 
-func init() {
-	registerDocs("boru:time-util", map[string]string{
+// docs returns boru:time-util's one-line export docs, keyed by export name.
+func docs() map[string]string {
+	return map[string]string{
 		// unix epoch <-> Instant
 		"unix":       "Unix seconds to an Instant.",
 		"unix-ms":    "Unix milliseconds to an Instant.",
@@ -68,7 +69,7 @@ func init() {
 		"until":   "Calendar span from one Date to another.",
 		"since":   "Calendar span between two Dates (later, earlier).",
 		"diff":    "Clock duration between two Instants.",
-		"elapsed": "Clock duration elapsed since a past Instant.",
+		"elapsed": "Clock duration from an Instant to now, on the clock TimeUtil.now reads.",
 
 		// comparison & ordering
 		"compare":    "Order two Dates as -1/0/1.",
@@ -111,14 +112,19 @@ func init() {
 		"interval": "Schedule a body to run repeatedly.",
 		"cancel":   "Cancel a scheduled timer or interval.",
 		"await":    "Run bodies in parallel and collect results.",
-	})
+	}
+}
 
-	// Two things trip callers here and neither shows in a signature: the
-	// INSTANT vs DATE split (a point on the timeline vs a calendar day —
-	// most calendar words take a Date, so an Instant needs `to-date`
-	// first), and the boru handler convention on the comparison words. Every
-	// line below was run to get its result.
-	registerExamples("boru:time-util", map[string][]string{
+// Two things trip callers here and neither shows in a signature: the
+// INSTANT vs DATE split (a point on the timeline vs a calendar day — most
+// calendar words take a Date, so an Instant needs `to-date` first), and
+// the boru handler convention on the comparison words. Every line below
+// was run to get its result.
+//
+// examples returns boru:time-util's `describe` examples, keyed by export
+// name.
+func examples() map[string][]string {
+	return map[string][]string{
 		"now":       {`TimeUtil.now                                    ;# an Instant — a point on the timeline, always UTC`},
 		"today-utc": {`TimeUtil.today-utc                              ;# a Date — a calendar day, no time of day`},
 		"unix":      {`TimeUtil.unix 1700000000                        ;# 2023-11-14T22:13:20Z — seconds to an Instant`},
@@ -175,5 +181,5 @@ func init() {
 		"sleep":    {`TimeUtil.sleep 250                               ;# block this actor for 250ms`},
 		"timeout":  {`def t (TimeUtil.timeout 1000 [print "late"])     ;# a Timer; TimeUtil.cancel t stops it`},
 		"interval": {`def i (TimeUtil.interval 1000 [print "tick"])     ;# repeats until TimeUtil.cancel i`},
-	})
+	}
 }

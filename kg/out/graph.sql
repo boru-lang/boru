@@ -14,10 +14,10 @@ CREATE TABLE schema_proposals (id TEXT PRIMARY KEY, term_kind TEXT NOT NULL, ter
 INSERT INTO bundle_meta VALUES ('schema_version', 'boru-kg/1');
 INSERT INTO bundle_meta VALUES ('generated_at', '2026-08-07T00:00:00Z');
 INSERT INTO bundle_meta VALUES ('input_digest_algorithm', 'fnv64');
-INSERT INTO bundle_meta VALUES ('input_digest_combined', '7889357403448643010');
-INSERT INTO input_files VALUES ('../AGENTS.md', '3950558155405911565', 22794);
+INSERT INTO bundle_meta VALUES ('input_digest_combined', '4501136702000833998');
+INSERT INTO input_files VALUES ('../AGENTS.md', '7760663488302271843', 22978);
 INSERT INTO input_files VALUES ('../CLI.md', '3226875869477718332', 84031);
-INSERT INTO input_files VALUES ('../README.md', '6214065312328244865', 16580);
+INSERT INTO input_files VALUES ('../README.md', '1003357451336773595', 16623);
 INSERT INTO input_files VALUES ('../STYLE-GUIDE.md', '8760304484427580303', 16194);
 INSERT INTO input_files VALUES ('../basic/go/go.mod', '3539251681839917968', 461);
 INSERT INTO input_files VALUES ('../calc/go/go.mod', '7685713435073953192', 546);
@@ -29,7 +29,7 @@ INSERT INTO input_files VALUES ('../design/BORU-INFOVIEW.0.md', '209086989370126
 INSERT INTO input_files VALUES ('../design/BORU-SCRY.0.md', '1008421750714157651', 17431);
 INSERT INTO input_files VALUES ('../design/BORU-VIZ.0.md', '5263645459376735237', 25779);
 INSERT INTO input_files VALUES ('../design/CANON-ROUNDTRIP.0.md', '1353161920241380593', 7262);
-INSERT INTO input_files VALUES ('../design/CLI-BASE-LAYER.0.md', '8358933021746896979', 145021);
+INSERT INTO input_files VALUES ('../design/CLI-BASE-LAYER.0.md', '2872835072147674659', 149340);
 INSERT INTO input_files VALUES ('../design/COMPILER-LANE-REMOVAL.0.md', '4421532214787615649', 16131);
 INSERT INTO input_files VALUES ('../design/CONTENT-ADDRESSING.0.md', '164439942193108923', 19058);
 INSERT INTO input_files VALUES ('../design/CORE-TS-DIVERGENCES.1.md', '6728885229572724599', 22881);
@@ -40,7 +40,7 @@ INSERT INTO input_files VALUES ('../design/FUNCTION-VALUE-SCOPE.0.md', '59656315
 INSERT INTO input_files VALUES ('../design/GO-TS-PARITY.0.md', '8569249688411132336', 39327);
 INSERT INTO input_files VALUES ('../design/HOT-CODE-LOADING.0.md', '2545066544999347557', 19077);
 INSERT INTO input_files VALUES ('../design/INTERPRETER-PERF-HANDOVER.0.md', '1560819766753754988', 26350);
-INSERT INTO input_files VALUES ('../design/MODULE-VIEWS.0.md', '7732805872198815409', 22343);
+INSERT INTO input_files VALUES ('../design/MODULE-VIEWS.0.md', '2153632775930777075', 22339);
 INSERT INTO input_files VALUES ('../design/NUR-ARCHIVE.0.md', '5938844961613532961', 183904);
 INSERT INTO input_files VALUES ('../design/PAREN-RESTEP-RULE.0.md', '6362463872929681453', 16140);
 INSERT INTO input_files VALUES ('../design/RELOAD-INVALIDATION.0.md', '7166314409603904128', 25023);
@@ -75,7 +75,7 @@ INSERT INTO input_files VALUES ('../editors/tree-sitter/bindings/go/go.mod', '83
 INSERT INTO input_files VALUES ('../go.work', '5520029497647297585', 600);
 INSERT INTO input_files VALUES ('../lang/go/go.mod', '7954702715894790837', 2937);
 INSERT INTO input_files VALUES ('../parser/go/go.mod', '8981407798068607887', 354);
-INSERT INTO input_files VALUES ('../praxis/go/go.mod', '4095651813285787870', 901);
+INSERT INTO input_files VALUES ('../praxis/go/go.mod', '9090493554415929086', 889);
 INSERT INTO input_files VALUES ('../pure/format/go/go.mod', '26529068108804278', 1275);
 INSERT INTO input_files VALUES ('../pure/go/go.mod', '3329213193564948557', 565);
 INSERT INTO input_files VALUES ('../pure/query/go/go.mod', '1243758434116708196', 881);
@@ -1215,6 +1215,8 @@ INSERT INTO assertions VALUES ('ast:8989313594377163134', 'ent:SoftwareModule:22
 INSERT INTO assertion_evidence VALUES ('ast:8989313594377163134', 'src:go-tree', 'lang/go/test', NULL, 'rule', 'kg-gomod');
 INSERT INTO assertions VALUES ('ast:9005985559159230451', 'ent:SoftwareModule:6209305093772670448', 'part_of', 'entity', 'ent:SoftwareModule:5973499514960272820', NULL, NULL, NULL, NULL, 1.0, 'asserted', NULL, NULL, '2026-08-07T00:00:00Z', NULL);
 INSERT INTO assertion_evidence VALUES ('ast:9005985559159230451', 'src:go-tree', 'pure/format/go/modules', NULL, 'rule', 'kg-gomod');
+INSERT INTO assertions VALUES ('ast:9058516104194385041', 'ent:SoftwareModule:4818611538248276434', 'depends_on', 'entity', 'ent:SoftwareModule:559301050642427014', NULL, NULL, NULL, NULL, 1.0, 'asserted', NULL, NULL, '2026-08-07T00:00:00Z', NULL);
+INSERT INTO assertion_evidence VALUES ('ast:9058516104194385041', 'src:gomod:praxis-go', 'require block', 'github.com/boru-lang/boru/check/go v0.0.0', 'rule', 'kg-gomod');
 INSERT INTO assertions VALUES ('ast:9059850742711593788', 'ent:SoftwareModule:6706536563979604982', 'has_attribute', 'literal', NULL, '"github.com/boru-lang/boru/parser/go"', 'String', 'go-module-path', NULL, 1.0, 'asserted', NULL, NULL, '2026-08-07T00:00:00Z', NULL);
 INSERT INTO assertion_evidence VALUES ('ast:9059850742711593788', 'src:gomod:parser-go', 'module directive', 'module github.com/boru-lang/boru/parser/go', 'rule', 'kg-gomod');
 INSERT INTO assertions VALUES ('ast:9094837459500650416', 'ent:Document:6399157315994008191', 'supports', 'entity', 'ent:Product:9122085017676103232', NULL, NULL, NULL, NULL, 0.95, 'asserted', NULL, NULL, '2026-08-07T00:00:00Z', NULL);

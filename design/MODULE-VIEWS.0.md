@@ -54,7 +54,7 @@ already has (each claim verified in-tree at design time):
   type the module owns** (rule R1, `requireOwnedAnchor`); `import`
   transplants them onto the importer's word. In production use by
   `boru:time-util` and `boru:matrix-util` extending core `add`/`sub`/`mul`
-  (`lang/go/native/native_temporal_arith.go:198`,
+  (`praxis/go/modules/timeutil/arith.go:200`,
   `pure/go/modules/matrix.go:891`).
 - **The anti-registry verdict.** The `emit` kind namespace is frozen and
   `EmitLang.register` is a tombstone raising `emit_registry_frozen`

@@ -1,12 +1,14 @@
 package native
 
 // The language layer's other walkers count their depth (NUR535): `write`,
-// `xml-text`, the reach write, `send`'s and `await`'s tests of a value, and
-// the query builder's clause lists and set operations. (The scalar ops over
-// a Micron's fields, `unify`'s fold test, the array words and the generic
+// `xml-text`, the reach write, `send`'s test of a value, and the query
+// builder's clause lists and set operations. (The scalar ops over a
+// Micron's fields, `unify`'s fold test, the array words and the generic
 // `walk` are pure's, and so are their tests: pure/go/scalar_ops_test.go,
 // unify_test.go, array_depth_test.go, walk_test.go; the emit encoders are
-// the format module's, tested in pure/format/go/depth_test.go.) Before the
+// the format module's, tested in pure/format/go/depth_test.go; `await`'s
+// test of a value is boru:time-util's, tested in
+// praxis/go/modules/timeutil/await_depth_test.go.) Before the
 // count each recursed as deep as its input went, and a flex container
 // written into itself has no end: one deep enough ran the Go stack out,
 // which ends the process. A walk whose answer is the walk raises the
@@ -91,47 +93,6 @@ func TestSendSelfHoldingMap(t *testing.T) {
 	}
 	if bad, err := sendableViolation(depthList(core.MaxValueDepth)); err != nil || bad != "" {
 		t.Errorf("a plain list at the bound = %q, %v; want sendable", bad, err)
-	}
-}
-
-// await reads a binding's value to its end or refuses: "nothing mutable" in
-// the part it read would let a container below it be shared.
-func TestAwaitSharingDepth(t *testing.T) {
-	hidden := func(levels int) Value {
-		v := NewFlexMap(NewOrderedMap())
-		for i := 0; i < levels; i++ {
-			v = NewList([]Value{v})
-		}
-		return v
-	}
-	if kind, err := sharedMutableKind(hidden(core.MaxValueDepth)); err != nil || kind != "FlexMap" {
-		t.Errorf("a flex map at the bound = %q, %v; want FlexMap", kind, err)
-	}
-	if !refusedWith(func() error { _, err := sharedMutableKind(hidden(core.MaxValueDepth + 1)); return err }) {
-		t.Error("a flex map past the bound: want the refusal, counted once")
-	}
-	// A flex map answers at its own level: one that holds itself is
-	// declined before the walk goes into it.
-	if kind, err := sharedMutableKind(NewList([]Value{selfMap()})); err != nil || kind != "FlexMap" {
-		t.Errorf("a flex map that holds itself = %q, %v; want FlexMap", kind, err)
-	}
-
-	// A branch that names the binding.
-	r := seam5Reg(t)
-	r.Defs.Push("deep", hidden(core.MaxValueDepth+1))
-	branch := NewList([]Value{NewWord("deep"), NewWord("drop")})
-	if _, err := makeBranchForks(r, []Value{branch}); !core.IsValueTooDeep(err) {
-		t.Errorf("a branch that names a binding past the bound: %v; want the refusal", err)
-	}
-	// A branch whose reference goes opaque falls back to the whole scope.
-	opaque := NewList([]Value{NewWord("nowhere"), NewWord("drop")})
-	if _, _, err := branchSharingViolation(r, []Value{opaque}); !core.IsValueTooDeep(err) {
-		t.Errorf("an opaque branch over a scope with a binding past the bound: %v; want the refusal", err)
-	}
-	r.Defs.Pop("deep")
-	r.Defs.Push("deep", hidden(core.MaxValueDepth))
-	if name, kind, err := branchSharingViolation(r, []Value{opaque}); err != nil || name != "deep" || kind != "FlexMap" {
-		t.Errorf("an opaque branch over a binding at the bound = %q, %q, %v; want deep, FlexMap", name, kind, err)
 	}
 }
 

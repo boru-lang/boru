@@ -4,7 +4,6 @@ import (
 	"errors"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/boru-lang/boru/lang/go/native"
 	parser "github.com/boru-lang/boru/parser/go"
@@ -99,7 +98,6 @@ func TestSeam6DInstallExportsRegistryInitError(t *testing.T) {
 	}
 	seam6dFailRegistryAfter(t, 0)
 	installers := map[string]func(*native.Registry) error{
-		"time":  InstallTimeExports,
 		"test":  InstallTestExports,
 		"io":    InstallIOExports,
 		"net":   InstallNetExports,
@@ -214,16 +212,5 @@ func TestSeam6DMapStrListAtomElements(t *testing.T) {
 	got, ok := mapStrList(m, "order")
 	if !ok || len(got) != 2 || got[0] != "s" || got[1] != "a" {
 		t.Errorf("mapStrList = %v (ok=%v), want [s a]", got, ok)
-	}
-}
-
-// TestSeam6DWeekdaySunday pins the ISO weekday mapping for Sunday (Go's
-// weekday 0 → ISO 7). 2024-03-17 is a Sunday.
-func TestSeam6DWeekdaySunday(t *testing.T) {
-	r := timeRegistry(t)
-	res := runBoru(t, r, callTimeDot("weekday", native.NewDate(time.Date(2024, 3, 17, 0, 0, 0, 0, time.UTC))))
-	got, err := res[len(res)-1].AsConcreteInteger()
-	if err != nil || got != 7 {
-		t.Errorf("weekday(2024-03-17) = %v (err %v), want 7", res[len(res)-1], err)
 	}
 }

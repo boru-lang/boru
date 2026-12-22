@@ -1,25 +1,28 @@
-package native
+package timeutil
 
 import (
+	content "github.com/boru-lang/boru/basic/go/content"
+	core "github.com/boru-lang/boru/core/go"
+
 	"strings"
 	"testing"
 	"time"
 )
 
-// The affine temporal arithmetic handlers (native_temporal_arith.go). The
+// The affine temporal arithmetic handlers (arith.go). The
 // end-to-end word behaviour is pinned by lang/spec/module-time.tsv §23;
 // these Go tests reach what the frozen-clock UTC spec harness cannot:
 // the civil-day Date subtraction across a DST transition, the pre-epoch
 // arm of civilDayNumber, and the checked ClockDuration overflow
 // (PR #292 review findings).
 
-func affineTT(t *testing.T) (*Registry, TemporalModuleTypes) {
+func affineTT(t *testing.T) (*core.Registry, content.TemporalModuleTypes) {
 	t.Helper()
-	r, err := DefaultRegistry()
+	r, err := defaultRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
-	return r, MintTemporalModuleTypes(r)
+	return r, content.MintTemporalModuleTypes(r)
 }
 
 func TestCivilDayNumber(t *testing.T) {
@@ -44,20 +47,20 @@ func TestDateSubCivilDaysAcrossDST(t *testing.T) {
 	// 2024-03-10 is the US spring-forward date: the local midnights of
 	// Mar 10 and Mar 11 are 23 hours apart. A duration/24h computation
 	// truncates that to 0; the civil-day difference is exactly 1.
-	d0 := NewDate(time.Date(2024, 3, 10, 0, 0, 0, 0, loc))
-	d1 := NewDate(time.Date(2024, 3, 11, 0, 0, 0, 0, loc))
+	d0 := content.NewDate(time.Date(2024, 3, 10, 0, 0, 0, 0, loc))
+	d1 := content.NewDate(time.Date(2024, 3, 11, 0, 0, 0, 0, loc))
 	h := dateSubHandler(tt)
-	out, herr := h([]Value{d1, d0}, nil, nil, r)
+	out, herr := h([]core.Value{d1, d0}, nil, nil, r)
 	if herr != nil {
 		t.Fatal(herr)
 	}
-	cd, ok := AsCalendarDuration(out[0])
+	cd, ok := content.AsCalendarDuration(out[0])
 	if !ok || cd.Days != 1 || cd.Years != 0 || cd.Months != 0 {
 		t.Errorf("DST-spanning Date sub = %+v, want 1 day", cd)
 	}
 	// And the reverse direction is exactly -1, not a truncated 0.
-	out, _ = h([]Value{d0, d1}, nil, nil, r)
-	if cd, _ := AsCalendarDuration(out[0]); cd.Days != -1 {
+	out, _ = h([]core.Value{d0, d1}, nil, nil, r)
+	if cd, _ := content.AsCalendarDuration(out[0]); cd.Days != -1 {
 		t.Errorf("reverse DST-spanning Date sub = %+v, want -1 day", cd)
 	}
 }
@@ -67,21 +70,21 @@ func TestClockDurArithChecked(t *testing.T) {
 	addH := clockDurArith(tt, false)
 	subH := clockDurArith(tt, true)
 	// Plain arithmetic stays exact.
-	out, err := addH([]Value{tt.NewClockDuration(2 * time.Hour), tt.NewClockDuration(30 * time.Minute)}, nil, nil, r)
+	out, err := addH([]core.Value{tt.NewClockDuration(2 * time.Hour), tt.NewClockDuration(30 * time.Minute)}, nil, nil, r)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d, _ := AsClockDuration(out[0]); d != 2*time.Hour+30*time.Minute {
+	if d, _ := content.AsClockDuration(out[0]); d != 2*time.Hour+30*time.Minute {
 		t.Errorf("clock add = %v", d)
 	}
 	// Overflow raises instead of wrapping (WAT Exhibit K policy).
 	maxD := tt.NewClockDuration(time.Duration(1<<63 - 1))
-	if _, err := addH([]Value{maxD, tt.NewClockDuration(time.Hour)}, nil, nil, r); err == nil ||
+	if _, err := addH([]core.Value{maxD, tt.NewClockDuration(time.Hour)}, nil, nil, r); err == nil ||
 		!strings.Contains(err.Error(), "overflow") {
 		t.Errorf("clock add overflow: got %v, want overflow error", err)
 	}
 	minD := tt.NewClockDuration(time.Duration(-1 << 63))
-	if _, err := subH([]Value{minD, tt.NewClockDuration(time.Hour)}, nil, nil, r); err == nil ||
+	if _, err := subH([]core.Value{minD, tt.NewClockDuration(time.Hour)}, nil, nil, r); err == nil ||
 		!strings.Contains(err.Error(), "overflow") {
 		t.Errorf("clock sub overflow: got %v, want overflow error", err)
 	}

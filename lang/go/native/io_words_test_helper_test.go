@@ -1,6 +1,9 @@
 package native
 
 import (
+	"time"
+
+	"github.com/boru-lang/boru/praxis/go/modules/timeutil"
 	"github.com/boru-lang/boru/pure/format/go/normalize"
 	pure "github.com/boru-lang/boru/pure/go"
 	puremods "github.com/boru-lang/boru/pure/go/modules"
@@ -26,7 +29,7 @@ func registerIOWords(r *Registry) {
 		NetModuleNatives(MintFetchTypes(r)),
 		puremods.BitwiseModuleNatives(),
 		pure.TPartialNatives(),
-		TimeAsyncModuleNatives(MintTemporalModuleTypes(r)),
+		timeutil.AsyncNatives(MintTemporalModuleTypes(r), func(r *Registry) time.Time { return EffectiveClock(r).Now() }),
 		puremods.LogicModuleNatives(),
 		puremods.StringModuleNatives(normalize.Unicode),
 	}

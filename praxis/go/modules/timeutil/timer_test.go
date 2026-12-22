@@ -1,6 +1,9 @@
-package native
+package timeutil
 
 import (
+	content "github.com/boru-lang/boru/basic/go/content"
+	core "github.com/boru-lang/boru/core/go"
+
 	"sync/atomic"
 	"testing"
 	"time"
@@ -11,15 +14,15 @@ import (
 // =============================================================================
 
 func TestSleepBasic(t *testing.T) {
-	reg, err := DefaultRegistry()
-	registerIOWords(reg)
+	reg, err := defaultRegistry()
+	registerTimeWords(reg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := NewTop(reg)
+	e := core.NewTop(reg)
 	start := time.Now()
-	result, err := e.Run([]Value{
-		NewInteger(50), NewWord("sleep"),
+	result, err := e.Run([]core.Value{
+		core.NewInteger(50), core.NewWord("sleep"),
 	})
 	elapsed := time.Since(start)
 	if err != nil {
@@ -34,11 +37,11 @@ func TestSleepBasic(t *testing.T) {
 }
 
 func TestSleepNegativeErrors(t *testing.T) {
-	reg, _ := DefaultRegistry()
-	registerIOWords(reg)
-	e := NewTop(reg)
-	_, err := e.Run([]Value{
-		NewInteger(-1), NewWord("sleep"),
+	reg, _ := defaultRegistry()
+	registerTimeWords(reg)
+	e := core.NewTop(reg)
+	_, err := e.Run([]core.Value{
+		core.NewInteger(-1), core.NewWord("sleep"),
 	})
 	if err == nil {
 		t.Fatal("expected error for negative milliseconds")
@@ -46,11 +49,11 @@ func TestSleepNegativeErrors(t *testing.T) {
 }
 
 func TestSleepZero(t *testing.T) {
-	reg, _ := DefaultRegistry()
-	registerIOWords(reg)
-	e := NewTop(reg)
-	result, err := e.Run([]Value{
-		NewInteger(0), NewWord("sleep"),
+	reg, _ := defaultRegistry()
+	registerTimeWords(reg)
+	e := core.NewTop(reg)
+	result, err := e.Run([]core.Value{
+		core.NewInteger(0), core.NewWord("sleep"),
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -65,13 +68,13 @@ func TestSleepZero(t *testing.T) {
 // =============================================================================
 
 func TestTimeoutReturnType(t *testing.T) {
-	reg, _ := DefaultRegistry()
-	registerIOWords(reg)
-	e := NewTop(reg)
-	body := NewList([]Value{NewInteger(1), NewWord("add"), NewInteger(2)})
-	SetQuoted(&body, true)
-	result, err := e.Run([]Value{
-		NewWord("timeout"), NewInteger(100), body,
+	reg, _ := defaultRegistry()
+	registerTimeWords(reg)
+	e := core.NewTop(reg)
+	body := core.NewList([]core.Value{core.NewInteger(1), core.NewWord("add"), core.NewInteger(2)})
+	core.SetQuoted(&body, true)
+	result, err := e.Run([]core.Value{
+		core.NewWord("timeout"), core.NewInteger(100), body,
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -82,31 +85,31 @@ func TestTimeoutReturnType(t *testing.T) {
 	if result[0].Parent().Name() != "Timeout" {
 		t.Fatalf("expected Timeout, got %s", result[0].Parent())
 	}
-	ti, _ := result[0].Data().(*TimeoutInfo), true
+	ti, _ := result[0].Data().(*core.TimeoutInfo), true
 	if ti.Timer != nil {
 		ti.Timer.Stop()
 	}
 }
 
 func TestTimeoutCallbackExecutes(t *testing.T) {
-	reg, _ := DefaultRegistry()
-	registerIOWords(reg)
+	reg, _ := defaultRegistry()
+	registerTimeWords(reg)
 
 	// Register a custom word that sets an atomic flag when called.
 	var flag atomic.Int32
-	reg.Register("testflag", Signature{
-		Args: []*Type{},
-		Impl: Go(func(_ []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
+	reg.Register("testflag", core.Signature{
+		Args: []*core.Type{},
+		Impl: core.Go(func(_ []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
 			flag.Store(1)
 			return nil, nil
 		}), BarrierPos: 0,
 	})
 
-	e := NewTop(reg)
-	body := NewList([]Value{NewWord("testflag")})
-	SetQuoted(&body, true)
-	result, err := e.Run([]Value{
-		NewWord("timeout"), NewInteger(20), body,
+	e := core.NewTop(reg)
+	body := core.NewList([]core.Value{core.NewWord("testflag")})
+	core.SetQuoted(&body, true)
+	result, err := e.Run([]core.Value{
+		core.NewWord("timeout"), core.NewInteger(20), body,
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -124,22 +127,22 @@ func TestTimeoutCallbackExecutes(t *testing.T) {
 }
 
 func TestTimeoutWithWordCallback(t *testing.T) {
-	reg, _ := DefaultRegistry()
-	registerIOWords(reg)
+	reg, _ := defaultRegistry()
+	registerTimeWords(reg)
 
 	var flag atomic.Int32
-	reg.Register("testflag", Signature{
-		Args: []*Type{},
-		Impl: Go(func(_ []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
+	reg.Register("testflag", core.Signature{
+		Args: []*core.Type{},
+		Impl: core.Go(func(_ []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
 			flag.Store(1)
 			return nil, nil
 		}), BarrierPos: 0,
 	})
 
-	e := NewTop(reg)
+	e := core.NewTop(reg)
 	// timeout 20 testflag — word callback (quoted to atom)
-	result, err := e.Run([]Value{
-		NewWord("timeout"), NewInteger(20), NewAtom("testflag"),
+	result, err := e.Run([]core.Value{
+		core.NewWord("timeout"), core.NewInteger(20), core.NewAtom("testflag"),
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -155,13 +158,13 @@ func TestTimeoutWithWordCallback(t *testing.T) {
 }
 
 func TestTimeoutNegativeErrors(t *testing.T) {
-	reg, _ := DefaultRegistry()
-	registerIOWords(reg)
-	e := NewTop(reg)
-	body := NewList([]Value{NewInteger(1)})
-	SetQuoted(&body, true)
-	_, err := e.Run([]Value{
-		NewWord("timeout"), NewInteger(-1), body,
+	reg, _ := defaultRegistry()
+	registerTimeWords(reg)
+	e := core.NewTop(reg)
+	body := core.NewList([]core.Value{core.NewInteger(1)})
+	core.SetQuoted(&body, true)
+	_, err := e.Run([]core.Value{
+		core.NewWord("timeout"), core.NewInteger(-1), body,
 	})
 	if err == nil {
 		t.Fatal("expected error for negative milliseconds")
@@ -173,13 +176,13 @@ func TestTimeoutNegativeErrors(t *testing.T) {
 // =============================================================================
 
 func TestIntervalReturnType(t *testing.T) {
-	reg, _ := DefaultRegistry()
-	registerIOWords(reg)
-	e := NewTop(reg)
-	body := NewList([]Value{NewInteger(1)})
-	SetQuoted(&body, true)
-	result, err := e.Run([]Value{
-		NewWord("interval"), NewInteger(100), body,
+	reg, _ := defaultRegistry()
+	registerTimeWords(reg)
+	e := core.NewTop(reg)
+	body := core.NewList([]core.Value{core.NewInteger(1)})
+	core.SetQuoted(&body, true)
+	result, err := e.Run([]core.Value{
+		core.NewWord("interval"), core.NewInteger(100), body,
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -190,7 +193,7 @@ func TestIntervalReturnType(t *testing.T) {
 	if result[0].Parent().Name() != "Interval" {
 		t.Fatalf("expected Interval, got %s", result[0].Parent())
 	}
-	ii, _ := result[0].Data().(*IntervalInfo), true
+	ii, _ := result[0].Data().(*core.IntervalInfo), true
 	if ii.Ticker != nil {
 		ii.Ticker.Stop()
 		close(ii.Done)
@@ -198,23 +201,23 @@ func TestIntervalReturnType(t *testing.T) {
 }
 
 func TestIntervalCallbackRepeats(t *testing.T) {
-	reg, _ := DefaultRegistry()
-	registerIOWords(reg)
+	reg, _ := defaultRegistry()
+	registerTimeWords(reg)
 
 	var counter atomic.Int32
-	reg.Register("testinc", Signature{
-		Args: []*Type{},
-		Impl: Go(func(_ []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
+	reg.Register("testinc", core.Signature{
+		Args: []*core.Type{},
+		Impl: core.Go(func(_ []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
 			counter.Add(1)
 			return nil, nil
 		}), BarrierPos: 0,
 	})
 
-	e := NewTop(reg)
-	body := NewList([]Value{NewWord("testinc")})
-	SetQuoted(&body, true)
-	result, err := e.Run([]Value{
-		NewWord("interval"), NewInteger(20), body,
+	e := core.NewTop(reg)
+	body := core.NewList([]core.Value{core.NewWord("testinc")})
+	core.SetQuoted(&body, true)
+	result, err := e.Run([]core.Value{
+		core.NewWord("interval"), core.NewInteger(20), body,
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -224,7 +227,7 @@ func TestIntervalCallbackRepeats(t *testing.T) {
 	time.Sleep(120 * time.Millisecond)
 
 	// Cancel.
-	ii, _ := result[0].Data().(*IntervalInfo), true
+	ii, _ := result[0].Data().(*core.IntervalInfo), true
 	ii.Ticker.Stop()
 	close(ii.Done)
 
@@ -248,22 +251,22 @@ func TestIntervalCallbackRepeats(t *testing.T) {
 // test, and would have vanished the moment anyone changed how examples
 // are generated.
 func TestIntervalWithWordCallback(t *testing.T) {
-	reg, _ := DefaultRegistry()
-	registerIOWords(reg)
+	reg, _ := defaultRegistry()
+	registerTimeWords(reg)
 
 	var counter atomic.Int32
-	reg.Register("testtick", Signature{
-		Args: []*Type{},
-		Impl: Go(func(_ []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
+	reg.Register("testtick", core.Signature{
+		Args: []*core.Type{},
+		Impl: core.Go(func(_ []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
 			counter.Add(1)
 			return nil, nil
 		}), BarrierPos: 0,
 	})
 
-	e := NewTop(reg)
+	e := core.NewTop(reg)
 	// interval 20 testtick — word callback (quoted to atom)
-	result, err := e.Run([]Value{
-		NewWord("interval"), NewInteger(20), NewAtom("testtick"),
+	result, err := e.Run([]core.Value{
+		core.NewWord("interval"), core.NewInteger(20), core.NewAtom("testtick"),
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -277,7 +280,7 @@ func TestIntervalWithWordCallback(t *testing.T) {
 	// Cancel BEFORE asserting: an uncancelled ticker outlives the test and
 	// races every later one — which is exactly how this handler's previous
 	// "coverage" was obtained.
-	ii, _ := result[0].Data().(*IntervalInfo), true
+	ii, _ := result[0].Data().(*core.IntervalInfo), true
 	ii.Ticker.Stop()
 	close(ii.Done)
 
@@ -287,13 +290,13 @@ func TestIntervalWithWordCallback(t *testing.T) {
 }
 
 func TestIntervalZeroErrors(t *testing.T) {
-	reg, _ := DefaultRegistry()
-	registerIOWords(reg)
-	e := NewTop(reg)
-	body := NewList([]Value{NewInteger(1)})
-	SetQuoted(&body, true)
-	_, err := e.Run([]Value{
-		NewWord("interval"), NewInteger(0), body,
+	reg, _ := defaultRegistry()
+	registerTimeWords(reg)
+	e := core.NewTop(reg)
+	body := core.NewList([]core.Value{core.NewInteger(1)})
+	core.SetQuoted(&body, true)
+	_, err := e.Run([]core.Value{
+		core.NewWord("interval"), core.NewInteger(0), body,
 	})
 	if err == nil {
 		t.Fatal("expected error for zero milliseconds")
@@ -305,31 +308,31 @@ func TestIntervalZeroErrors(t *testing.T) {
 // =============================================================================
 
 func TestCancelTimeout(t *testing.T) {
-	reg, _ := DefaultRegistry()
-	registerIOWords(reg)
+	reg, _ := defaultRegistry()
+	registerTimeWords(reg)
 
 	var flag atomic.Int32
-	reg.Register("testflag", Signature{
-		Args: []*Type{},
-		Impl: Go(func(_ []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
+	reg.Register("testflag", core.Signature{
+		Args: []*core.Type{},
+		Impl: core.Go(func(_ []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
 			flag.Store(1)
 			return nil, nil
 		}), BarrierPos: 0,
 	})
 
-	e := NewTop(reg)
-	body := NewList([]Value{NewWord("testflag")})
-	SetQuoted(&body, true)
-	result, err := e.Run([]Value{
-		NewWord("timeout"), NewInteger(50), body,
+	e := core.NewTop(reg)
+	body := core.NewList([]core.Value{core.NewWord("testflag")})
+	core.SetQuoted(&body, true)
+	result, err := e.Run([]core.Value{
+		core.NewWord("timeout"), core.NewInteger(50), body,
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
 	// Cancel immediately.
-	e2 := NewTop(reg)
-	_, err = e2.Run([]Value{result[0], NewWord("cancel")})
+	e2 := core.NewTop(reg)
+	_, err = e2.Run([]core.Value{result[0], core.NewWord("cancel")})
 	if err != nil {
 		t.Fatalf("cancel error: %v", err)
 	}
@@ -342,23 +345,23 @@ func TestCancelTimeout(t *testing.T) {
 }
 
 func TestCancelInterval(t *testing.T) {
-	reg, _ := DefaultRegistry()
-	registerIOWords(reg)
+	reg, _ := defaultRegistry()
+	registerTimeWords(reg)
 
 	var counter atomic.Int32
-	reg.Register("testinc", Signature{
-		Args: []*Type{},
-		Impl: Go(func(_ []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
+	reg.Register("testinc", core.Signature{
+		Args: []*core.Type{},
+		Impl: core.Go(func(_ []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
 			counter.Add(1)
 			return nil, nil
 		}), BarrierPos: 0,
 	})
 
-	e := NewTop(reg)
-	body := NewList([]Value{NewWord("testinc")})
-	SetQuoted(&body, true)
-	result, err := e.Run([]Value{
-		NewWord("interval"), NewInteger(20), body,
+	e := core.NewTop(reg)
+	body := core.NewList([]core.Value{core.NewWord("testinc")})
+	core.SetQuoted(&body, true)
+	result, err := e.Run([]core.Value{
+		core.NewWord("interval"), core.NewInteger(20), body,
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -368,8 +371,8 @@ func TestCancelInterval(t *testing.T) {
 	time.Sleep(80 * time.Millisecond)
 
 	// Cancel.
-	e2 := NewTop(reg)
-	_, err = e2.Run([]Value{result[0], NewWord("cancel")})
+	e2 := core.NewTop(reg)
+	_, err = e2.Run([]core.Value{result[0], core.NewWord("cancel")})
 	if err != nil {
 		t.Fatalf("cancel error: %v", err)
 	}
@@ -391,13 +394,13 @@ func TestCancelInterval(t *testing.T) {
 }
 
 func TestCancelIdempotent(t *testing.T) {
-	reg, _ := DefaultRegistry()
-	registerIOWords(reg)
-	e := NewTop(reg)
-	body := NewList([]Value{NewInteger(1)})
-	SetQuoted(&body, true)
-	result, err := e.Run([]Value{
-		NewWord("timeout"), NewInteger(1000), body,
+	reg, _ := defaultRegistry()
+	registerTimeWords(reg)
+	e := core.NewTop(reg)
+	body := core.NewList([]core.Value{core.NewInteger(1)})
+	core.SetQuoted(&body, true)
+	result, err := e.Run([]core.Value{
+		core.NewWord("timeout"), core.NewInteger(1000), body,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -405,8 +408,8 @@ func TestCancelIdempotent(t *testing.T) {
 
 	// Cancel twice should not panic.
 	for i := 0; i < 2; i++ {
-		e2 := NewTop(reg)
-		_, err = e2.Run([]Value{result[0], NewWord("cancel")})
+		e2 := core.NewTop(reg)
+		_, err = e2.Run([]core.Value{result[0], core.NewWord("cancel")})
 		if err != nil {
 			t.Fatalf("cancel #%d error: %v", i+1, err)
 		}
@@ -418,12 +421,12 @@ func TestCancelIdempotent(t *testing.T) {
 // =============================================================================
 
 func TestTimeoutString(t *testing.T) {
-	treg, err := DefaultRegistry()
+	treg, err := defaultRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
-	info := &TimeoutInfo{ID: "T_test12345678", Ms: 100}
-	v := MintTemporalModuleTypes(treg).NewTimeout(info)
+	info := &core.TimeoutInfo{ID: "T_test12345678", Ms: 100}
+	v := content.MintTemporalModuleTypes(treg).NewTimeout(info)
 	s := v.String()
 	if s != "Timeout(T_test12345678,100ms)" {
 		t.Errorf("got %q", s)
@@ -431,12 +434,12 @@ func TestTimeoutString(t *testing.T) {
 }
 
 func TestIntervalString(t *testing.T) {
-	treg, err := DefaultRegistry()
+	treg, err := defaultRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
-	info := &IntervalInfo{ID: "T_test12345678", Ms: 50}
-	v := MintTemporalModuleTypes(treg).NewInterval(info)
+	info := &core.IntervalInfo{ID: "T_test12345678", Ms: 50}
+	v := content.MintTemporalModuleTypes(treg).NewInterval(info)
 	s := v.String()
 	if s != "Interval(T_test12345678,50ms)" {
 		t.Errorf("got %q", s)
@@ -448,8 +451,8 @@ func TestIntervalString(t *testing.T) {
 // =============================================================================
 
 func TestTimerTypeLiteralNoPanic(t *testing.T) {
-	reg, _ := DefaultRegistry()
-	registerIOWords(reg)
+	reg, _ := defaultRegistry()
+	registerTimeWords(reg)
 	for _, word := range []string{"cancel"} {
 		t.Run(word, func(t *testing.T) {
 			defer func() {
@@ -457,8 +460,8 @@ func TestTimerTypeLiteralNoPanic(t *testing.T) {
 					t.Fatalf("panic in %s: %v", word, r)
 				}
 			}()
-			e := NewTop(reg)
-			_, _ = e.Run([]Value{NewTypeLiteral(MintTemporalModuleTypes(reg).Timeout), NewWord(word)})
+			e := core.NewTop(reg)
+			_, _ = e.Run([]core.Value{core.NewTypeLiteral(content.MintTemporalModuleTypes(reg).Timeout), core.NewWord(word)})
 		})
 	}
 }

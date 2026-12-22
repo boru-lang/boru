@@ -331,58 +331,6 @@ func TestMiscCovImportNativeModule(t *testing.T) {
 	}
 }
 
-// ---- await options parsing -------------------------------------------------
-
-func TestMiscCovAwaitOpts(t *testing.T) {
-	r, err := DefaultRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
-	empty := NewList([]Value{})
-
-	// Options value with a String mode.
-	fields := NewOrderedMap()
-	fields.Set("mode", NewString("all"))
-	out, herr := awaitWithOptsHandler([]Value{NewOptionsType(fields), empty}, nil, nil, r)
-	if herr != nil || len(out) != 1 {
-		t.Fatalf("await opts(String mode) = %v, %v", out, herr)
-	}
-
-	// Plain map with an Atom mode.
-	om := NewOrderedMap()
-	om.Set("mode", NewAtom("first"))
-	if _, herr = awaitWithOptsHandler([]Value{NewMap(om), empty}, nil, nil, r); herr != nil {
-		t.Fatalf("await opts(map Atom mode): %v", herr)
-	}
-
-	// Plain map with a String mode.
-	om2 := NewOrderedMap()
-	om2.Set("mode", NewString("any"))
-	if _, herr = awaitWithOptsHandler([]Value{NewMap(om2), empty}, nil, nil, r); herr != nil {
-		t.Fatalf("await opts(map String mode): %v", herr)
-	}
-
-	// A map without a mode defaults to "all".
-	if _, herr = awaitWithOptsHandler([]Value{NewMap(NewOrderedMap()), empty}, nil, nil, r); herr != nil {
-		t.Fatalf("await opts(no mode): %v", herr)
-	}
-
-	// An unknown mode with work to do is an error.
-	om3 := NewOrderedMap()
-	om3.Set("mode", NewString("bogus"))
-	one := NewList([]Value{NewInteger(1)})
-	if _, herr = awaitWithOptsHandler([]Value{NewMap(om3), one}, nil, nil, r); herr == nil ||
-		!strings.Contains(herr.Error(), "unknown mode") {
-		t.Errorf("await bogus mode err = %v, want 'unknown mode'", herr)
-	}
-
-	// A type-literal parallels list is rejected.
-	if _, herr = doAwait(r, "all", NewTypeLiteral(TList)); herr == nil ||
-		!strings.Contains(herr.Error(), "concrete list") {
-		t.Errorf("doAwait(type literal) err = %v, want 'concrete list'", herr)
-	}
-}
-
 // ---- stack-first read form ----------------------------------------------------
 
 func TestMiscCovReadOptsRev(t *testing.T) {

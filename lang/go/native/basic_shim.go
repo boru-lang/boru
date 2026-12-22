@@ -57,7 +57,6 @@ var (
 	doListHandler           = basic.DoListHandler
 	doListReturnsFn         = basic.DoListReturnsFn
 	doMapHandler            = basic.DoMapHandler
-	durationFromValue       = content.DurationFromValue
 	errorHandler            = basic.ErrorHandler
 	extendsHandler          = basic.ExtendsHandler
 	fnHandler               = basic.FnHandler
@@ -76,7 +75,6 @@ var (
 	parseRange              = basic.ParseRange
 	pickCheckFullStack      = basic.PickCheckFullStack
 	popArgsHandler          = basic.PopArgsHandler
-	registerTemporalType    = content.RegisterTemporalType
 	resolveResourceTypeInfo = basic.ResolveResourceTypeInfo
 	resourceDefKey          = content.ResourceDefKey
 	rollCheckFullStack      = basic.RollCheckFullStack
@@ -89,12 +87,7 @@ var (
 // Behavior structs of the moved Scalar/Time family and timer handles —
 // the test suites construct them directly.
 type (
-	timeCompareBehavior       = content.TimeCompareBehavior
-	dateFormatBehavior        = content.DateFormatBehavior
-	dateTimeFormatBehavior    = content.DateTimeFormatBehavior
-	instantFormatBehavior     = content.InstantFormatBehavior
 	timeOfDayFormatBehavior   = content.TimeOfDayFormatBehavior
-	calDurationFormatBehavior = content.CalDurationFormatBehavior
 	clkDurationFormatBehavior = content.ClkDurationFormatBehavior
 	timezoneFormatBehavior    = content.TimezoneFormatBehavior
 	timeoutFormatBehavior     = content.TimeoutFormatBehavior
@@ -126,11 +119,9 @@ type (
 	serviceBehavior = content.ServiceBehavior
 )
 
-// The Scalar/Time family — types, constructors, accessors and the
-// module-mint surface — lives in basic's content package (its owning
-// component).
-type TemporalModuleTypes = content.TemporalModuleTypes
-
+// The Scalar/Time family lives in basic's content package (its owning
+// component); boru:time-util, its module, is praxis's
+// (praxis/go/modules/timeutil). These are the names lang still reads.
 var (
 	TTime     = content.TTime
 	TDate     = content.TDate
@@ -141,13 +132,7 @@ var (
 	NewDate                 = content.NewDate
 	NewDateTime             = content.NewDateTime
 	NewInstant              = content.NewInstant
-	AsDate                  = content.AsDate
-	AsDateTime              = content.AsDateTime
 	AsInstant               = content.AsInstant
-	AsTimeOfDay             = content.AsTimeOfDay
-	AsCalendarDuration      = content.AsCalendarDuration
-	AsClockDuration         = content.AsClockDuration
-	AsTimezone              = content.AsTimezone
 )
 
 // Re-exports of functions that read a Value through a pointer. They are

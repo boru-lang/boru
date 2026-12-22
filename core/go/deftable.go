@@ -627,7 +627,7 @@ func (dt *DefTable) Restore(snap map[string]int) {
 // point of a mutable container is that everyone holding it sees the
 // writes). For CONCURRENT forks it is not — `await` therefore DECLINES a
 // reachable mutable container at the branch boundary rather than relying
-// on this copy (lang/go/native/native_temporal_await.go).
+// on this copy (praxis/go/modules/timeutil/await.go).
 func (dt *DefTable) Clone() *DefTable {
 	if dt == nil {
 		return NewDefTable()

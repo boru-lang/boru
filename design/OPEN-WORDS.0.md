@@ -476,7 +476,8 @@ TYPES. Both are DONE this way:
   (former FixedIDs 1004-1008) into boru:time-util as per-import mints
   (`MintTemporalModuleTypes`, the StreamKind pattern), and the
   temporal add/sub overloads ride the module's exported word-extension
-  clones (`TemporalArithmeticExtensions` + `NewWordExtension`). Only
+  clones (`arithmeticExtensions` in `praxis/go/modules/timeutil` +
+  `NewWordExtension`). Only
   Date / DateTime / Instant (and the Scalar/Time root) remain core.
 - Migration 2: the Tensor family (Tensor / Matrix / Vector, former
   FixedIDs 2000-2002) moved into boru:matrix-util the same way

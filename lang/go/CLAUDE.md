@@ -129,8 +129,10 @@ Language-agnostic content stays at the top of each component:
     and map words, the list, quote and walk words, and the macro words
     live in `pure/go` and arrive as its sets (`pure_shim.go`
     re-exports the Bytes type and the type words' helper help uses
-    (`renderSpec`) under its historical spelling; the calendar arithmetic boru:time-util
-    exports is `native_temporal_arith.go`).
+    (`renderSpec`) under its historical spelling). boru:time-util, with
+    the calendar arithmetic it exports, is praxis's
+    (`praxis/go/modules/timeutil`); `modules/time_host.go` offers it with
+    the run's clock.
   - `natives.go` and the per-feature files (`fetch.go`, …) —
     data-manipulation words historically owned
     by the `native` sub-package and merged into this consolidated
