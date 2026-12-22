@@ -13,11 +13,13 @@
 // through two words of the host's own, the boru:emitlang, boru:parselang
 // and boru:parse modules, and boru:string-util with the family's Unicode
 // normaliser — and the query family (pure/query/go), boru:minilang with
-// nothing from its host. withprint adds to tier2 the two sets of praxis
-// that need only the kernel, print (praxis/go/output) and __folder and
-// __file (praxis/go/fileinfo): print is not pure, so tier 2 leaves it out
-// (§3.3), and a host that wants its scripts to print installs that one set
-// and links nothing else of praxis. withcontent adds basic's content types
+// nothing from its host. withpraxis adds to tier2 the parts of praxis that
+// need no more than the kernel and pure: the print set
+// (praxis/go/output), __folder and __file (praxis/go/fileinfo) and the
+// boru:rand module (praxis/go/modules/rand). None of them is pure, so tier
+// 2 leaves them out (§3.3), and a host that wants its scripts to print or
+// to draw random values offers those and links nothing else of praxis.
+// withcontent adds basic's content types
 // to tier1, whose structured scalars validate what they hold with net,
 // net/mail and net/url. withcontent is the gate's negative half: it shows
 // the gate sees the network code it is there to keep out.
@@ -59,6 +61,7 @@ import (
 	core "github.com/boru-lang/boru/core/go"
 	parser "github.com/boru-lang/boru/parser/go"
 	"github.com/boru-lang/boru/praxis/go/fileinfo"
+	"github.com/boru-lang/boru/praxis/go/modules/rand"
 	"github.com/boru-lang/boru/praxis/go/output"
 	format "github.com/boru-lang/boru/pure/format/go"
 	"github.com/boru-lang/boru/pure/format/go/grammar"
@@ -89,6 +92,7 @@ var (
 	_ = querymods.All
 	_ = output.InstallPrint
 	_ = fileinfo.Install
+	_ = rand.Module
 )
 
 // tier is one program the gate builds.
@@ -103,7 +107,7 @@ var tiers = []tier{
 	{"tier1", true, `if true [greet "world"] ["no"]`},
 	{"tier2", true, `import "boru:math-util"  import "boru:logic-util"  def twice (macro [[e] [quote [unquote e add unquote e]]])  unpack [w] {w: "ld"}  import module [export "M" {x: 1}]  if (all [((2 add 3) lt 6) ("b" gt "a") ((sort [3 1 2]) deq [1 2 3]) (false not/v apply) ((make Integer "5") eq 5) (5 is Integer) ((canon [1 2]) eq "[1 2]") ((node (append 3 (flex [1 2]))) deq [1 2 3]) ((xml-text <p>ld</p>) eq w) ((({a:1} set "b" 2) get "b") eq 2) ({a:1} has "a") (({a:1} getr "a") eq 1) (({a:1 b:2} del "a") deq {b:2}) ((fold [add] [1 2 3] 0) eq 6) ((each [mul 2] (iota 3)) deq [0 2 4]) ((reverse (range 1 4)) deq [3 2 1]) ((keys {a:1 b:2}) deq ["a" "b"]) ((size [1 2 3]) eq 3) ((flatten [[1] [2 3]]) deq [1 2 3]) ((join "-" ["a" "b"]) eq "a-b") ((filter [0 gt] [1 -2 3]) deq [1 3]) ((push 3 [1 2]) deq [1 2 3]) ((walk {} [1 2] [drop]) deq [1 2]) ((quote x) eq x/q) (istype Integer) ((twice 3) eq 6) ((gensym) is Atom) (M.x eq 1) ((MathUtil.sqrt 16.0) eq 4.0) (LogicUtil.nand true false)]) [greet (convert String (convert Bytes ("wor" add w)))] ["no"]`},
 	{"tier3", true, `import "boru:emitlang"  import "boru:string-util"  import "boru:minilang"  import "boru:parselang"  import "boru:parse"  def g Parse.grammar  def seven fn [[nd:Any] [Any] [7]]  Parse.action g '@op:o:INC' seven/v  Parse.abnf g 'op = "inc" / "dec"' {start:'op'}  def op (Parse.parser g)  if (all [((parse json '{"a":[1,2]}') deq {a: [1 2]}) ((parse op 'inc') eq 7) (((decode "toml" "x = 1") get "x") eq 1) (((decode "yaml" "b: c") get "b") eq "c") ((encode "json" {a: [1 2]}) eq '{"a":[1,2]}') ((emit json [1 2]) eq "[1,2]") ((StringUtil.normalize "e\u0301") eq "\u00e9") (('a1b22c333' mini re '[0-9]+').lst.m eq '333') (('report.txt' +gex/*.txt/) eq 'report.txt') ((mini math 'x * 2 + 1' {x:20}) eq 41) (([1 2 3] mini jq 'map(. * 10)') deq [[10 20 30]])]) [greet "world"] ["no"]`},
-	{"withprint", true, `if ((__file) eq "") [print (greet "world")] ["no"]`},
+	{"withpraxis", true, `import "boru:rand"  def r (Rand.with-seed 42)  if (all [((__file) eq "") ((r.int 0 100) eq 75) ((Rand.int 0 10) lt 10)]) [print (greet "world")] ["no"]`},
 	{"withcontent", false, `if true [greet "world"] ["no"]`},
 }
 

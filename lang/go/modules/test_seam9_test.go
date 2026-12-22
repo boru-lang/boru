@@ -45,7 +45,7 @@ func TestW9BuildTestModulePreambleErrors(t *testing.T) {
 }
 
 // TestW9RunCheckPropRandInstanceError drives runCheckProp's per-iteration
-// BuildSeededRandInstance failure arm (test.go:746, 4 stmts) via the seam.
+// seeded-instance failure arm (boru:rand's Instance, 4 stmts) via the seam.
 func TestW9RunCheckPropRandInstanceError(t *testing.T) {
 	r := testRegistry(t)
 	orig := w9BuildSeededRandInstance

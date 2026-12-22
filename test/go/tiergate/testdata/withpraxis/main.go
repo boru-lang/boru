@@ -1,11 +1,13 @@
-// Command withprint is tier 2 (design/CLI-BASE-LAYER.0.md §3.4) with the
-// two sets of praxis that need only the kernel: print (praxis/go/output),
-// which writes to the stream the host gives it, here its standard output,
-// and __folder and __file (praxis/go/fileinfo). print is not pure (§3.3),
-// so tier 2 leaves it out; a host that wants its scripts to print installs
-// that one set, and links nothing else of praxis. Apart from the two sets
-// and the stream it is the tier-2 program. It runs the program in its first
-// argument and prints what the program leaves.
+// Command withpraxis is tier 2 (design/CLI-BASE-LAYER.0.md §3.4) with the
+// parts of praxis that need no more than the kernel and pure: the print
+// set (praxis/go/output), which writes to the stream the host gives it,
+// here its standard output, the file-info set, __folder and __file
+// (praxis/go/fileinfo), and the boru:rand module (praxis/go/modules/rand),
+// its generator seeded from the wall clock. None of them is pure (§3.3),
+// so tier 2 leaves them out; a host that wants its scripts to print, or to
+// draw random values, offers those, and links nothing else of praxis.
+// Apart from them and the stream it is the tier-2 program. It runs the
+// program in its first argument and prints what the program leaves.
 package main
 
 import (
@@ -16,6 +18,7 @@ import (
 	core "github.com/boru-lang/boru/core/go"
 	parser "github.com/boru-lang/boru/parser/go"
 	"github.com/boru-lang/boru/praxis/go/fileinfo"
+	"github.com/boru-lang/boru/praxis/go/modules/rand"
 	"github.com/boru-lang/boru/praxis/go/output"
 	pure "github.com/boru-lang/boru/pure/go"
 	puremods "github.com/boru-lang/boru/pure/go/modules"
@@ -31,8 +34,8 @@ func main() {
 
 // newRegistry is the registry the program runs on, and each module body
 // the program runs on (Modules.NewBody): tier 2's words, the print and
-// file-info sets, and a word of the host's own. print writes to the
-// process's standard output.
+// file-info sets, and a word of the host's own, with boru:rand beside
+// tier 2's modules. print writes to the process's standard output.
 func newRegistry() (*core.Registry, error) {
 	r, err := core.NewRegistry()
 	if err != nil {
@@ -58,7 +61,7 @@ func newRegistry() (*core.Registry, error) {
 		return nil, err
 	}
 	r.Output = os.Stdout
-	r.Modules.Resolver = pure.NativeResolver(puremods.MathUtil(), puremods.LogicUtil())
+	r.Modules.Resolver = pure.NativeResolver(puremods.MathUtil(), puremods.LogicUtil(), rand.Module())
 	r.Modules.NewBody = func(*core.Registry) (*core.Registry, error) { return newRegistry() }
 	r.InitRootContext()
 	r.MarkReady()

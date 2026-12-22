@@ -279,7 +279,7 @@ import), and a project prelude can import it once.
 ## 6. Registering a minilang — native Go
 
 Registration follows the existing native-module sub-registry pattern
-(`BuildRandModule` is the model): an inner native per kind, plus an
+(boru:rand's builder, `praxis/go/modules/rand`, is the model): an inner native per kind, plus an
 FnDef wrapper exported under `lang_<name>`. The module centralizes
 this in one helper so a kind is a single declaration:
 

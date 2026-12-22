@@ -9,10 +9,11 @@ whole from `lang/go` (item `praxis`, slice 1): the permissions model
 to follow — the terminal toolkit (`tuikit`), the strict stack form and
 the shrinker (`stackform`, `modules/test/shrink`), and the debug server
 (`debugserve`); from slice 3, the slots a registry holds the
-capabilities in, with their accessors (the root package, `praxis`); and,
+capabilities in, with their accessors (the root package, `praxis`);
 from slice 4, its first words, each set in a leaf package of its own:
 `print` (`output`) and the source-location words `__folder` and `__file`
-(`fileinfo`). The other words follow from `lang` by slices. It sits
+(`fileinfo`); and, from slice 5, its first native module, `boru:rand`
+(`modules/rand`). The other words follow from `lang` by slices. It sits
 below `lang`:
 
 ```
@@ -31,10 +32,25 @@ on the pure modules, and does: `debugserve` lists the words from
 `pure/go/help`'s index. `policy` reads a profile with the parser
 (`parser.SafeParse`); `stackform`, the shrinker and `debugserve` work
 with the kernel's values and registry; `tuikit` needs only the standard
-library, and `output` and `fileinfo` only the kernel.
+library, `output` and `fileinfo` only the kernel, and `modules/rand` the
+kernel and pure's native-module kit.
 
 ## What lives here
 
+- `modules/rand/` — `boru:rand` (`rand.go`, `docs.go`), the first of
+  praxis's native modules, built on pure's kit (`pure.NativeModule`,
+  `pure.ModuleHome`, `pure.Wrap`). `Module` seeds the generator a
+  registry's import builds from the wall clock; `ModuleWith` takes the
+  seed from the host, and `lang` gives it the run's clock
+  (`lang/go/modules/rand_host.go`), so a fixed clock — the spec runner's —
+  fixes what an unseeded program draws. A registry builds the module at
+  its first import and a later import there binds the same generator;
+  `Rand.with-seed N` makes a generator of its own over a home of its own.
+  `Instance` and `Natives` are boru:test's: the seeded map check-prop
+  binds to `r`, and the words its shrinker replays a generator's stack
+  form with, under their dispatch names (`rand-int`, …). It imports the
+  kernel and pure only; `newHome` is its seam. Its error code,
+  `rand_error`, is registered by `lang`.
 - `output/` — `print` (`print.go`): `InstallPrint` installs the set
   `praxis/print`, whose one word writes a value's print form
   (`core.FormatForPrintStrict`) and a newline to the registry's
@@ -129,13 +145,16 @@ library, and `output` and `fileinfo` only the kernel.
 
 - **A light set lives in a leaf.** The root package links
   `capabilities`, and with it `net`, `net/http`, `crypto/tls` and, on a
-  cgo build, `runtime/cgo` and the C library. A set a host of tier 2 or
-  3 may take (design/CLI-BASE-LAYER.0.md §3.4), such as `print` and the
-  source-location words, goes in a package of its own that imports the
-  kernel and nothing of praxis's root; `test/go/tiergate`'s `withprint`
-  program holds it there, statically linked with cgo on. A set whose
-  words read a capability slot imports the root, and is not for those
-  tiers.
+  cgo build, `runtime/cgo` and the C library. A set or a module a host of
+  tier 2 or 3 may take (design/CLI-BASE-LAYER.0.md §3.4), such as `print`,
+  the source-location words and `boru:rand`, goes in a package of its own
+  that imports the kernel, and pure where it needs it, and nothing of
+  praxis's root; `test/go/tiergate`'s `withpraxis` program holds them
+  there, statically linked with cgo on. A set whose words read a
+  capability slot imports the root, and is not for those tiers; nor is a
+  module whose host hook needs one — boru:rand takes its seed as a
+  function, so the host that reads a clock slot is `lang`, not the
+  module.
 - **A file per platform.** An OS call goes in files with build tags —
   `_unix`, `_windows`, `_darwin`, `_linux` — and an `_other` fallback
   that refuses with an error: never a panic, never an emulation. The one
@@ -185,9 +204,9 @@ words, and move here with them.
 ## What comes next
 
 The words come here from `lang` by slices (design/CLI-BASE-LAYER.0.md
-§3.6 and §11). `print` and the source-location words are here; next are
-`boru:rand`; `boru:io` and the file words; the environment;
-`boru:time-util`; processes and services; fetch, `boru:net` and TLS;
+§3.6 and §11). `print`, the source-location words and `boru:rand` are
+here; next are `boru:time-util`; `boru:io` and the file words; the
+environment; processes and services; fetch, `boru:net` and TLS;
 `boru:log`; `boru:tui`; `boru:vault`; `boru:debug`, `vm`, `repl` and
 `test`; and `help`, `describe` and `referent` with the file loader of
 modules. Each slice leaves `lang.New()` as it was — the signature

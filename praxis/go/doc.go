@@ -2,10 +2,11 @@
 // change anything outside the engine, and what they act through.
 //
 // The words come here from the language layer (lang/go) a family at a
-// time. The first are each in a package of its own that imports only the
-// kernel, so a host takes the set without the rest of praxis: print
-// (praxis/go/output) and the source-location words __folder and __file
-// (praxis/go/fileinfo). This package links the capability
+// time. The first are each in a package of its own that imports the
+// kernel, and pure where it needs it, so a host takes the set without the
+// rest of praxis: print (praxis/go/output), the source-location words
+// __folder and __file (praxis/go/fileinfo) and the boru:rand module
+// (praxis/go/modules/rand). This package links the capability
 // implementations, and with them the network code.
 //
 // What this package holds is how a word reaches the effects its host
