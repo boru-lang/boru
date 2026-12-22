@@ -21,10 +21,11 @@ picture.
 The through-line of the design: **invocation context is host-injected
 capability state, delivered through the same seams every other host
 resource uses** (the `CapX` slots + `SetHostX` installers of
-`lang/go/native/capabilities.go`), and **anything asynchronous arrives as
-actor mailbox messages** — the substrate `PROCESSES.0.md` built and
-`boru:tui` proved out. Nothing here invents a new mechanism; each section
-is a new tenant on an existing floor.
+`praxis/go/capabilities.go` and `lang/go/native/capabilities.go`), and
+**anything asynchronous arrives as actor mailbox messages** — the
+substrate `PROCESSES.0.md` built and `boru:tui` proved out. Nothing here
+invents a new mechanism; each section is a new tenant on an existing
+floor.
 
 This is a **design RFC** in the house style (`TUI.0.md`,
 `PROCESSES.0.md`): sections are the spec, §11 is the staged plan. One

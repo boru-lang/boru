@@ -29,7 +29,7 @@ func TestSpawnPolicyDeniedBySandbox(t *testing.T) {
 		t.Fatal("expected sandbox to deny spawn")
 	}
 	// Coded by the gate, so `do [spawn ...] error [dot code]` can dispatch —
-	// see policy_error.go. The raw *policy.Denied no longer escapes.
+	// see praxis/go/policy_error.go. The raw *policy.Denied no longer escapes.
 	var ae *BoruError
 	if !errors.As(err, &ae) {
 		t.Fatalf("expected a coded BoruError, got %T (%v)", err, err)

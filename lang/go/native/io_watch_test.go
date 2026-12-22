@@ -7,8 +7,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/boru-lang/boru/praxis/go/capabilities"
 )
 
 // watchReg builds a registry with the io words, a mem FS, and a `snoop`
@@ -227,9 +225,5 @@ func TestWatchCoverageArms(t *testing.T) {
 	h := NewValueRaw(wt, ExtensionPayload{Body: wi})
 	if _, err := doUnwatchWord([]Value{h}, r); err == nil || !strings.Contains(err.Error(), "unwatch") {
 		t.Errorf("failing stop through unwatch = %v", err)
-	}
-	// The not-installed stub declines Watch.
-	if _, _, err := (notInstalledFileOps{}).Watch("p", capabilities.WatchOpts{}); err == nil {
-		t.Error("not-installed Watch must decline")
 	}
 }

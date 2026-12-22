@@ -38,61 +38,6 @@ func (s stubHTTPOps) Transport(_ capabilities.TLSProfile, _ capabilities.ClientI
 	return s.rt, s.err
 }
 
-// With no HTTPOps installed the default is served, and it yields
-// http.DefaultTransport — the transport an *http.Client with a nil
-// Transport field would itself have used, so installing nothing
-// preserves the pre-seam behaviour.
-func TestEffectiveHTTPOpsDefault(t *testing.T) {
-	r, err := DefaultRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
-	ops := EffectiveHTTPOps(r)
-	if _, isDefault := ops.(capabilities.DefaultHTTPOps); !isDefault {
-		t.Fatalf("expected DefaultHTTPOps with none installed, got %T", ops)
-	}
-	rt, tErr := ops.Transport(capabilities.TLSProfile{}, nil)
-	if tErr != nil {
-		t.Fatalf("default Transport: %v", tErr)
-	}
-	if rt != http.DefaultTransport {
-		t.Errorf("expected http.DefaultTransport, got %#v", rt)
-	}
-}
-
-// An installed HTTPOps displaces the default.
-func TestEffectiveHTTPOpsInstalled(t *testing.T) {
-	r, err := DefaultRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := stubHTTPOps{rt: &stubTransport{status: 200}}
-	SetHostHTTPOps(r, want)
-	got := EffectiveHTTPOps(r)
-	if _, isDefault := got.(capabilities.DefaultHTTPOps); isDefault {
-		t.Fatal("installed HTTPOps was not returned")
-	}
-	if _, ok := got.(stubHTTPOps); !ok {
-		t.Fatalf("expected stubHTTPOps, got %T", got)
-	}
-}
-
-// Negative: a nil registry or nil ops installs nothing, and the default
-// still resolves. The nil-ops case must not overwrite the slot with a
-// nil that EffectiveHTTPOps would then have to defend against.
-func TestSetHostHTTPOpsNilGuards(t *testing.T) {
-	SetHostHTTPOps(nil, stubHTTPOps{}) // must not panic
-
-	r, err := DefaultRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
-	SetHostHTTPOps(r, nil)
-	if _, isDefault := EffectiveHTTPOps(r).(capabilities.DefaultHTTPOps); !isDefault {
-		t.Error("nil ops should leave the default in place")
-	}
-}
-
 // fetch routes through the installed transport: the request never
 // reaches the network, and the canned response is what comes back.
 func TestFetchUsesInstalledTransport(t *testing.T) {

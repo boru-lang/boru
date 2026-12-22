@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	praxis "github.com/boru-lang/boru/praxis/go"
 	"github.com/boru-lang/boru/praxis/go/capabilities"
 	"github.com/boru-lang/boru/praxis/go/policy"
 )
@@ -147,7 +148,7 @@ func TestStatXattrErrorBranches(t *testing.T) {
 		t.Fatal(err)
 	}
 	registerIOWords(r)
-	SetHostFileOps(r, notInstalledFileOps{})
+	SetHostFileOps(r, praxis.NotInstalledFileOps{})
 	if err := runBoruError(t, r, []Value{
 		NewWord("stat"), pathV("x"),
 		wrapMap(func(om *OrderedMap) { om.Set("xattr", NewBoolean(true)) }),

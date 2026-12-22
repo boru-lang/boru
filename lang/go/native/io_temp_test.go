@@ -182,19 +182,6 @@ func TestAtomicWriteFailureArms(t *testing.T) {
 	}
 }
 
-func TestNotInstalledTempStatfs(t *testing.T) {
-	var ops capabilities.FileOps = notInstalledFileOps{}
-	if _, err := ops.TempFile("", "x-*"); err == nil {
-		t.Error("temp-file stub should error")
-	}
-	if _, err := ops.TempDir("", "x-*"); err == nil {
-		t.Error("temp-dir stub should error")
-	}
-	if _, err := ops.Statfs("x"); err == nil {
-		t.Error("statfs stub should error")
-	}
-}
-
 func TestPermissionedTempStatfs(t *testing.T) {
 	r, err := DefaultRegistryWithPolicy(loadPolicy(t, "sandbox"))
 	if err != nil {

@@ -85,8 +85,8 @@ import (
 // boru:emitlang raises; `pure/query/go` carries the mini-languages'
 // codes (`mini_parse_error`, `mini_eval_error` and the rest), which
 // boru:minilang raises; `praxis/go` carries the capabilities and the
-// policy, whose refusals lang codes today (policy's `Denied` names its
-// code; lang/go/native/policy_error.go attaches it).
+// policy, and codes the policy's refusals (policy's `Denied` names its
+// code; praxis/go/policy_error.go attaches it, and lang registers it).
 //
 // This list is COUPLED TO THE MODULE LAYOUT. Extracting a module without
 // adding it here does not fail at the extraction — it fails later as

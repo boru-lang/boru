@@ -4,14 +4,11 @@ import (
 	"errors"
 	"strings"
 	"testing"
-
-	"github.com/boru-lang/boru/praxis/go/capabilities"
-	"github.com/boru-lang/boru/praxis/go/policy"
 )
 
-// Seam-7 coverage for log_logger.go (sub-registry init-error arms),
-// notinstalled_fileops.go and permissioned_fileops.go
-// (design/TEST-SEAMS.10.md).
+// Seam-7 coverage for log_logger.go (sub-registry init-error arms)
+// (design/TEST-SEAMS.10.md). The file system's stub and policy wrapper
+// moved to praxis with their tests.
 
 func TestSeam7BuildLoggerInstanceInitError(t *testing.T) {
 	r := seam5Reg(t)
@@ -63,65 +60,5 @@ func TestSeam7BuildLoggerInstanceInitError(t *testing.T) {
 	got := loggerShapeReturns(lsr)(nil, r)
 	if len(got) != 1 || !got[0].Parent().ConformsTo(TMap) {
 		t.Fatalf("loggerShapeReturns fallback: %v", got)
-	}
-}
-
-func TestSeam7NotInstalledFileOps(t *testing.T) {
-	ni := notInstalledFileOps{}
-
-	if _, err := ni.ReadFile("/x"); err == nil ||
-		!strings.Contains(err.Error(), "not installed") {
-		t.Fatalf("expected read denial, got %v", err)
-	}
-	if err := ni.WriteFile("/x", []byte("y"), 0); err == nil ||
-		!strings.Contains(err.Error(), "not installed") {
-		t.Fatalf("expected write denial, got %v", err)
-	}
-	if err := ni.MkdirAll("/x", 0); err == nil ||
-		!strings.Contains(err.Error(), "not installed") {
-		t.Fatalf("expected mkdir denial, got %v", err)
-	}
-	// ResolvePath is pure and returns the input unchanged.
-	if p, err := ni.ResolvePath("/x"); err != nil || p != "/x" {
-		t.Fatalf("ResolvePath: %q / %v", p, err)
-	}
-}
-
-func TestSeam7PermissionedFileOps(t *testing.T) {
-	mem := capabilities.NewMem()
-
-	// nil policy returns the input unchanged.
-	if got := NewPermissionedFileOps(mem, nil); got != mem {
-		t.Fatal("nil policy must return the inner ops unchanged")
-	}
-
-	allow, err := policy.LoadInline(`{name:"allow"}`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	wrapped := NewPermissionedFileOps(mem, allow)
-
-	// Allow paths delegate to the inner mem ops.
-	if err := wrapped.WriteFile("/f", []byte("data"), 0o644); err != nil {
-		t.Fatalf("WriteFile allow: %v", err)
-	}
-	if b, err := wrapped.ReadFile("/f"); err != nil || string(b) != "data" {
-		t.Fatalf("ReadFile allow: %q / %v", b, err)
-	}
-	if err := wrapped.MkdirAll("/d", 0o755); err != nil {
-		t.Fatalf("MkdirAll allow: %v", err)
-	}
-	if p, err := wrapped.ResolvePath("/f"); err != nil || p == "" {
-		t.Fatalf("ResolvePath: %q / %v", p, err)
-	}
-
-	// A structurally-uninstalled fileops scope denies MkdirAll.
-	deny, err := policy.LoadInline(`{name:"deny" scopes:{fileops:{install:false}}}`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	denied := NewPermissionedFileOps(mem, deny)
-	if err := denied.MkdirAll("/d2", 0o755); err == nil {
-		t.Fatal("expected mkdir denial under uninstalled fileops")
 	}
 }

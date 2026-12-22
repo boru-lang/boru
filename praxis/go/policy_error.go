@@ -1,8 +1,9 @@
-package native
+package praxis
 
 import (
 	"errors"
 
+	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/praxis/go/policy"
 )
 
@@ -18,24 +19,18 @@ import (
 // handled: `permission_denied` says widen the policy, `net_error` says the
 // network is broken, and `None` says neither.
 //
-// The fileops half was written first (fileOpError, fileio.go) because
-// REFERENCE.md's codes table is mostly about it. This is the general form,
-// and the reason it is one shared adapter rather than five copies is recorded
-// in design/verse-report-defects-investigation.0.md §E: the note's own
-// alternative to a global `Denied.Unwrap` was "repeat fileOpError's trick at
-// each remaining wrap site … but it has to be redone for every future gated
-// capability." One adapter removes that objection without taking on the other
-// option's risk.
+// The fileops half was written first (fileOpError, lang/go/native/fileio.go)
+// because REFERENCE.md's codes table is mostly about it. This is the general
+// form, and the reason it is one shared adapter rather than five copies is
+// recorded in design/verse-report-defects-investigation.0.md §E: the note's
+// own alternative to a global `Denied.Unwrap` was "repeat fileOpError's trick
+// at each remaining wrap site … but it has to be redone for every future
+// gated capability." One adapter removes that objection without taking on
+// the other option's risk.
 //
 // What this deliberately does NOT do is give `*policy.Denied` an
 // `Unwrap() error` returning a BoruError. That would code every refusal
-// everywhere at a stroke — and would also flip `runtimeShouldFallback`
-// (lang/go/boru.go) from "foreign error, re-run on the interpreter" to "boru
-// error, surface" for every denial in compiled mode, including denials from
-// sites nobody has audited. That is a semantic call about the fallback fence.
-// Coding a refusal at a site whose effect has already been refused carries
-// none of it: nothing was executed, so there is nothing for a re-run to
-// double.
+// everywhere at a stroke, including refusals from sites nobody has audited.
 //
 // THE CODE LITERALS MUST STAY AT THE ATTACHING CALL, and that is not a style
 // preference. test/go/docexamples/errorcodes_test.go builds its truth set by
@@ -49,7 +44,7 @@ import (
 // invisible to the one check that keeps REFERENCE.md honest. Hence the switch
 // below sits directly on top of `r.BoruError("…", …)`.
 
-// policyRefusalCoded converts a policy refusal into a dispatchable BoruError
+// PolicyRefusalCoded converts a policy refusal into a dispatchable BoruError
 // carrying the code the refusal identifies itself by. ok is false when err is
 // not a refusal, or is a refusal whose code no capability GATE can produce —
 // in which case the caller keeps whatever error it already had.
@@ -64,11 +59,12 @@ import (
 // them would be worse than passing the original error through: the caller's
 // own code is at least true.
 //
-// detail is passed in rather than taken from err because the two callers want
+// detail is passed in rather than taken from err because callers want
 // different text. A file operation has already built "read: <path>: …", which
 // names the thing the reader has to look at; a bare capability gate has only
-// the refusal itself, whose text is policy.Denied's blame trail.
-func policyRefusalCoded(r *Registry, word, detail string, err error) (error, bool) {
+// the refusal itself, whose text is policy.Denied's blame trail
+// (PolicyRefusal).
+func PolicyRefusalCoded(r *core.Registry, word, detail string, err error) (error, bool) {
 	var denied *policy.Denied
 	if !errors.As(err, &denied) {
 		return nil, false
@@ -97,11 +93,11 @@ func policyRefusalCoded(r *Registry, word, detail string, err error) (error, boo
 // The detail is the refusal's own text, so the blame trail policy.Denied
 // builds ("network.words default=deny, args=…") still reaches the user: the
 // code makes the failure dispatchable, the detail keeps it diagnosable.
-func PolicyRefusal(r *Registry, word string, err error) error {
+func PolicyRefusal(r *core.Registry, word string, err error) error {
 	if err == nil {
 		return nil
 	}
-	if coded, ok := policyRefusalCoded(r, word, err.Error(), err); ok {
+	if coded, ok := PolicyRefusalCoded(r, word, err.Error(), err); ok {
 		return coded
 	}
 	return err

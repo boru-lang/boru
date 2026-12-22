@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	core "github.com/boru-lang/boru/core/go"
+	praxis "github.com/boru-lang/boru/praxis/go"
 	"github.com/boru-lang/boru/praxis/go/capabilities"
 	format "github.com/boru-lang/boru/pure/format/go"
 )
@@ -22,23 +23,23 @@ const (
 // fileOpError codes a FileOps failure, preferring the code the failure
 // ALREADY identifies itself by.
 //
-// A policy compile failure is not a read failure: the remedy is to change the
+// A policy refusal is not a read failure: the remedy is to change the
 // policy, not the path, and the code is the only part of an Error a
 // `case` arm can dispatch on. policy.Denied has carried that code
 // (`permission_denied`, `capability_not_installed`, …) all along, and
 // `praxis/go/policy/error.go` says an engine adapter copies it onto the
 // produced BoruError — this was the fileops half of that adapter, written
 // first because REFERENCE.md's codes table is mostly about fileops. The
-// general form now lives in policy_error.go and covers network, process,
-// vault and terminal too; this function is the one site that wants a
-// different DETAIL, so it keeps its own shape and shares the classifier.
+// general form now lives in praxis/go/policy_error.go and covers network,
+// process, vault and terminal too; this function is the one site that wants
+// a different DETAIL, so it keeps its own shape and shares the classifier.
 //
 // def is the word's own code (`read_error` / `write_error`), used when the
 // failure is an ordinary I/O error with nothing more specific to say.
 //
 // The uninstalled-capability arm stays local rather than moving to the
 // shared classifier because it is a different error TYPE: fileops signals
-// an uninstalled capability with `notInstalledError`, not with a
+// an uninstalled capability with `*praxis.NotInstalledError`, not with a
 // `*policy.Denied`, since the FileOps wrapper is swapped out wholesale
 // rather than consulted and declined.
 //
@@ -51,21 +52,22 @@ func fileOpError(r *Registry, def, word, detail string, err error, pos SrcPos) e
 	if core.IsValueTooDeep(err) {
 		return err
 	}
-	var missing *notInstalledError
+	var missing *praxis.NotInstalledError
 	if errors.As(err, &missing) {
 		return r.BoruErrorAt("capability_not_installed", detail, word, pos)
 	}
-	// The shared adapter (policy_error.go), so fileops and every other gated
-	// capability answer a compile failure with the same code. This site passes its OWN
-	// detail: a file op has already built a "read: …" / "write: …" message
-	// naming the path, which is more use to the reader than the blame trail.
+	// The shared adapter (praxis.PolicyRefusalCoded), so fileops and every
+	// other gated capability answer a refusal with the same code. This site
+	// passes its OWN detail: a file op has already built a "read: …" /
+	// "write: …" message naming the path, which is more use to the reader
+	// than the blame trail.
 	//
-	// A policy compile failure keeps the adapter's UNPOSITIONED error: the adapter is
+	// A policy refusal keeps the adapter's UNPOSITIONED error: the adapter is
 	// shared by every gated capability, and threading a position through it is
 	// the rest of the positionless-error work (design note: the boru:io pilot
 	// covers this word's OWN failures, not the policy layer's). The two arms
 	// either side of it do carry the call's position.
-	if coded, ok := policyRefusalCoded(r, word, detail, err); ok {
+	if coded, ok := praxis.PolicyRefusalCoded(r, word, detail, err); ok {
 		return coded
 	}
 	return r.BoruErrorAt(def, detail, word, pos)
@@ -203,10 +205,7 @@ func doRead(r *Registry, path, enc, format, nl string, opts map[string]any, pos 
 	// a missing path and an unreadable stream — so `do [IO.read p] error
 	// [dot code]` answered `None` for exactly the cases a handler wants to
 	// branch on, while the word's own decode/format failures below were
-	// already `read_error`. It also stops a compiled-mode read failure
-	// re-running the whole program on the interpreter: runtimeShouldFallback
-	// treats a FOREIGN error as "retry", a BoruError as "surface" — the
-	// same reasoning the {exclusive} write path documents below.
+	// already `read_error`.
 	if path == pathStdin {
 		// Through the SHARED buffered reader, not r.Input directly. IO.read-line
 		// reads ahead by necessity, so a whole-stream read that went straight to

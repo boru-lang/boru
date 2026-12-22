@@ -4,8 +4,9 @@ The part of [boru](https://github.com/boru-lang/boru) that acts on the
 world outside a run: output, files, the environment, the clock,
 randomness, processes, the network, logging and the terminal, and what
 the words that do so act through. So far the module holds the latter:
-the capability implementations, which a host hands its runs, and the
-permissions model, which confines what a run may do with them; and the
+the capability implementations, which a host hands its runs, with the
+slots on a registry it hands them through, and the permissions model,
+which confines what a run may do with them; and the
 machinery of three modules that are to follow them here — the terminal
 toolkit `boru:tui` draws with, the strict stack form and the shrinker
 `boru:test` reduces a failing property with, and the server and client
@@ -18,8 +19,25 @@ go get github.com/boru-lang/boru/praxis/go
 ```
 
 The import path ends in `/go`, like the repository's other modules. It
-has six packages so far:
+has seven packages so far:
 
+- **`praxis`** (`github.com/boru-lang/boru/praxis/go`), the slots on a
+  registry that hold what a host hands a run, with the functions a host
+  installs them by and a word reaches them through: `SetHostFileOps`
+  with `HostFileOps` and `EffectiveFileOps`, `SetHostPolicy` and
+  `HostPolicy`, `SetHostClock` and `EffectiveClock`, `SetHostEnvOps` and
+  `HostEnvOps`, `SetHostStreamProbe` and `HostStreamProbe`,
+  `SetHostHTTPOps` and `EffectiveHTTPOps`, `SetHostDebugOps`, and the
+  script's arguments. Under a policy the file system is installed behind
+  the policy's checks (`NewPermissionedFileOps`) and the environment
+  shows only the names the policy allows; a capability the policy
+  uninstalls is not installed at all, and the file system then answers
+  every operation with a `*NotInstalledError`. `EffectiveFileOps`
+  follows a program's own switch to a file system in memory or an
+  overlay, and `FileAccessUnrestricted` says whether a run's reads reach
+  the operating system's file system with nothing between them.
+  `PolicyRefusalCoded` gives a refusal the error code a program
+  dispatches on.
 - **`policy`** (`github.com/boru-lang/boru/praxis/go/policy`), the
   permissions model. A profile holds scopes — `engine`, `modules`,
   `fileops`, `network`, `sqlite`, `formats`, `env`, `process`, `clock`,

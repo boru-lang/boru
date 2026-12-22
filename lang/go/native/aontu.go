@@ -5,7 +5,7 @@ import (
 
 	aontu "github.com/rjrodger/aontu/go"
 
-	"github.com/boru-lang/boru/praxis/go/capabilities"
+	praxis "github.com/boru-lang/boru/praxis/go"
 )
 
 // The aontu parser is the upstream Go port of rjrodger's aontu
@@ -63,25 +63,6 @@ func AontuIncludes(src string) bool {
 	return strings.IndexByte(src, '@') >= 0
 }
 
-// FileAccessUnrestricted reports whether r's file reads go to the real file
-// system with nothing between: the host's file operations are the
-// operating system's own (*capabilities.OSFileOps, the default), with no
-// policy wrapped round them, and the program has not put an in-memory file
-// system over them (`__sys.fs` with mem or overlay set). A host that
-// installs file operations of its own, a mount (IO.mount), a policy, or no
-// file capability restricts file access.
-//
-// The overlay a module body runs under during `boru check` is not a
-// restriction: it models the body's writes, and the body's reads go to the
-// host's file operations (core.CheckState.ModelEffects).
-func FileAccessUnrestricted(r *Registry) bool {
-	if fsStore := sysFsStore(r); fsStore != nil && (fsFlag(fsStore, "mem") || fsFlag(fsStore, "overlay")) {
-		return false
-	}
-	_, isOS := HostFileOps(r).(*capabilities.OSFileOps)
-	return isOS
-}
-
 // AontuIncludesRefused returns the refusal an aontu include meets on r, or
 // nil when r's file access is unrestricted and aontu may read the file
 // itself. word names the word refusing, as an error's word does.
@@ -103,7 +84,7 @@ func AontuIncludesRefused(r *Registry, word string) error {
 		return r.BoruErrorHint("permission_denied",
 			"aontu: the source contains @, the mark of a file include, and a check reads no file", word, hint)
 	}
-	if _, absent := HostFileOps(r).(notInstalledFileOps); absent {
+	if _, absent := HostFileOps(r).(praxis.NotInstalledFileOps); absent {
 		return r.BoruErrorHint("capability_not_installed",
 			"aontu: the source contains @, the mark of a file include, and the file capability is not installed", word, hint)
 	}

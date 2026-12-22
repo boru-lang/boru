@@ -8,23 +8,6 @@ import (
 	"github.com/boru-lang/boru/praxis/go/capabilities"
 )
 
-// TestEffectiveClockDefault: with no clock installed, EffectiveClock
-// returns a wall clock (never nil) whose Now is close to real time.
-func TestEffectiveClockDefault(t *testing.T) {
-	r, err := DefaultRegistry()
-	if err != nil {
-		t.Fatalf("registry: %v", err)
-	}
-	registerIOWords(r)
-	clk := EffectiveClock(r)
-	if clk == nil {
-		t.Fatal("EffectiveClock returned nil")
-	}
-	if d := time.Since(clk.Now()); d < -time.Minute || d > time.Minute {
-		t.Errorf("default clock not near wall time: now=%v", clk.Now())
-	}
-}
-
 // TestEffectiveClockFixed: an installed FixedClock is honored, so `now`
 // becomes deterministic.
 func TestEffectiveClockFixed(t *testing.T) {
