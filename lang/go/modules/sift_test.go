@@ -7,7 +7,8 @@ import (
 	parser "github.com/boru-lang/boru/parser/go"
 )
 
-// boru:sift is implemented in boru (sift.boru, embedded + run by BuildSiftModule).
+// boru:sift is implemented in boru (praxis/go/modules/sift: sift.boru, run on
+// the language through praxis/go/bodymod).
 // Its behaviour is pinned by the executable spec suite in
 // lang/spec/module-sift.tsv; these Go tests only assert that the boru module
 // LOADS and exposes the Sift namespace, plus a couple of end-to-end smokes.
@@ -36,9 +37,9 @@ func TestSiftModuleLoads(t *testing.T) {
 	}
 	r.SetParseFunc(parser.Parse)
 	InstallResolver(r)
-	desc, err := BuildSiftModule(r)
+	desc, err := Resolve("sift", r)
 	if err != nil {
-		t.Fatalf("BuildSiftModule: %v", err)
+		t.Fatalf("Resolve sift: %v", err)
 	}
 	sift, ok := desc.Exports["Sift"]
 	if !ok {

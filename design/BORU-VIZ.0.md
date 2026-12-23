@@ -336,9 +336,11 @@ asserts about is byte-for-byte the graph the documentation draws.
 
 **What already exists (reuse, don't rebuild):**
 
-- The embedded-boru module pattern: `cli.boru` / `sift.boru` —
-  `//go:embed`, parse-once, fresh sub-registry, collect
-  `export "Viz" {…}` (`lang/go/modules/cli.go:44-70`).
+- The embedded-boru module pattern, now a scaffold: `cli.boru` /
+  `sift.boru` are `//go:embed`-ed bodies, and a `bodymod.Module`
+  (`praxis/go/bodymod`) parses one once, runs it on a fresh home the
+  host builds, and collects `export "Viz" {…}`
+  (`praxis/go/modules/cli/cli.go` is the smallest user).
 - The emitter signature + Options-schema conventions
   (`pure/format/go/modules/emitlang.go`).
 - String/List/Map machinery in core plus `boru:string-util` /
@@ -354,9 +356,9 @@ asserts about is byte-for-byte the graph the documentation draws.
 
 - `lang/go/modules/viz.boru` — the module body: contract validation,
   transforms, and the per-format serialisers (all string building).
-- `lang/go/modules/viz.go` — `BuildVizModule` scaffold on the
-  `cli.go` pattern; registration in the `modules` map
-  (`modules.go:23`).
+- `lang/go/modules/viz.go` — a `bodymod.Module` and its `Module(h)`,
+  on the `boru:cli` pattern (`praxis/go/modules/cli/cli.go`), offered
+  with the others in `lang/go/modules/body_host.go`'s `bodyModules`.
 - `lang/go/modules/docs_viz.go`, catalog row, `lang/spec/module-viz.tsv`,
   `viz_test.boru` + Go golden tests (§10).
 
@@ -435,7 +437,8 @@ Ordered value-per-effort; each phase is shippable alone.
   Options-schema rejection), unsupported view×format combinations.
 - Coverage: the Go scaffold meets ADR-008 via `make cover-gate`; the
   boru body is exercised via `boru test -coverage` with the source
-  registered for attribution (the `cli.go` coverage-tagging pattern).
+  registered for attribution (`bodymod.Module`'s `Cover`, as `boru:cli`
+  sets it).
 
 ## 11. Prior art (research notes, 2026-08)
 

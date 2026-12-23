@@ -6,9 +6,10 @@ randomness, processes, the network, logging and the terminal, and what
 the words that do so act through. So far the module holds its first
 words, `print` and the source-location words, its first native modules,
 `boru:rand`, `boru:time-util`, `boru:log`, `boru:io`, `boru:net`,
-`boru:tui` and `boru:vault`, the words of processes, services and the
-Patrun table, the loader of the modules a file holds, `help` and
-`describe`, and the latter:
+`boru:tui` and `boru:vault`, the first written in boru, `boru:cli`,
+`boru:sift` and `boru:vault-tui`, with the scaffold they are built on,
+the words of processes, services and the Patrun table, the loader of the
+modules a file holds, `help` and `describe`, and the latter:
 the capability implementations, which a
 host hands its runs, with the slots on a registry it hands them through,
 and the permissions model, which confines what a run may do with them;
@@ -24,7 +25,7 @@ go get github.com/boru-lang/boru/praxis/go
 ```
 
 The import path ends in `/go`, like the repository's other modules. It
-has nineteen packages so far:
+has twenty-three packages so far:
 
 - **`output`** (`github.com/boru-lang/boru/praxis/go/output`), the
   words that write to a run's output: `InstallPrint` installs `print`,
@@ -184,6 +185,40 @@ has nineteen packages so far:
   lists what may follow a value of a type after a `.`, for an editor's
   completion. (`referent`, which only reads the bindings, is one of
   pure's quote words.)
+- **`bodymod`** (`github.com/boru-lang/boru/praxis/go/bodymod`), the
+  scaffold of a native module written in boru. A `Module` carries its
+  body, boru source that an import runs on a registry of its own — its
+  home, built by the host (`Host.NewRegistry`), with the importer's
+  streams, parser, base directory and module configuration and the
+  language the host installs. The body's `export` calls make the
+  module's namespaces, and each function they export runs on the home
+  when it is called. A body is parsed once and run for each registry
+  that imports it. A module may ask to be a coverage source (`Cover`),
+  to take the importer's capability slots the host names (`Inherit`,
+  with `Host.Inherited`), and for words written in Go beside the
+  language (`Natives`).
+- **`modules/cli`** (`github.com/boru-lang/boru/praxis/go/modules/cli`),
+  `boru:cli`, conventional command-line argument parsing, written in
+  boru: `Cli.parse` and `Cli.dispatch` turn a spec map and an argument
+  vector into data, `Cli.usage` renders the help text, `Cli.term-opts`
+  sizes and colours it for the terminal, and `Cli.main` is the shell
+  that prints, exits or calls the program's handler. Its body imports
+  `boru:io` and `boru:string-util`, and its home takes the importer's
+  slots the host names, so `Cli.main` reads the program's environment.
+- **`modules/sift`** (`github.com/boru-lang/boru/praxis/go/modules/sift`),
+  `boru:sift`, the parser of semi-structured text, written in boru: a
+  source parses by its format family — `kv`, `blocks`, `columns`, `dsv`,
+  `fixed` or `pattern` — and an options map, or by a kind `Sift.define`
+  registered, and `Sift.detect` names the kind for a path or a command
+  line. Its body imports `boru:string-util`, `boru:array-util` and
+  `boru:minilang`, whose `mini re` the pattern family matches with.
+- **`modules/vaulttui`**
+  (`github.com/boru-lang/boru/praxis/go/modules/vaulttui`),
+  `boru:vault-tui`, the vault manager as a terminal app, written in boru
+  on `boru:tui` and `boru:vault`: `VaultTui.app` is the app map
+  `Tui.run` takes, and `VaultTui.run` runs it on the terminal and the
+  vault the host registered, whose slots its home takes from the
+  importer.
 
 - **`praxis`** (`github.com/boru-lang/boru/praxis/go`), the slots on a
   registry that hold what a host hands a run, with the functions a host
@@ -290,8 +325,10 @@ its content types, and pure; `modules/tui` the root package, `policy`,
 types, and pure; `modules/vault` the root package, `capabilities`,
 `policy` and `modules/net`, the checker, basic and pure; `loader` the
 root package, `capabilities`, `policy` and `modules/io`, pure and
-pure/format; and `describe` the root package, `capabilities` and
-`loader`, pure and its `help`. The root package
+pure/format; `describe` the root package, `capabilities` and `loader`,
+pure and its `help`; `bodymod` the kernel alone; and `modules/cli`,
+`modules/sift` and `modules/vaulttui` the kernel, `bodymod` and pure,
+the modules their bodies import being the host's to offer. The root package
 links the capability implementations, and with them the network code, so
 a set or a module a lower tier may take does not live there.
 
@@ -389,6 +426,26 @@ loader.Install(r, loader.Host{
 	NewRegistry: newRegistry, // func() (*core.Registry, error)
 })
 // import "./lib/math.boru" runs the file; import "./config.json" reads it
+```
+
+The modules written in boru take the same: a host lends them its
+language, and offers each with the modules its body imports —
+`boru:cli`'s imports `boru:io` and `boru:string-util`, `boru:sift`'s
+`boru:string-util`, `boru:array-util` and `boru:minilang`, and
+`boru:vault-tui`'s `boru:tui`, `boru:vault`, `boru:math-util` and
+`boru:string-util`:
+
+```go
+h := bodymod.Host{
+	NewRegistry: newRegistry,                                     // a module's home
+	Inherited:   func() []string { return []string{tui.CapHost} }, // slots a home may take
+}
+r.Modules.Resolver = pure.NativeResolver(
+	cli.Module(h), sift.Module(h), vaulttui.Module(h),
+	io.Module(), tui.Module(), vault.Module(),
+	puremods.StringUtil(), puremods.ArrayUtil(), puremods.MathUtil(), // pure/go/modules
+	querymods.MiniLang(),                                             // pure/query/go/modules
+)
 ```
 
 The process model's words are three sets. A host installs them after

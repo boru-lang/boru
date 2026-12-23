@@ -15,8 +15,8 @@ package core
 //     untouched, identity and all.
 //
 // The bool is false when v is not a fn value at all, so a caller can fall
-// through to its name / type resolution. resolveModuleExport and the Test
-// module's twin both call this; the rule lives here once.
+// through to its name / type resolution. pure's resolveModuleExport and
+// praxis/go/bodymod's resolve both call this; the rule lives here once.
 func HomeExportedFn(v Value, modReg *Registry) (Value, bool) {
 	fd, ok := FnDefOf(v.Data())
 	if !ok {

@@ -169,7 +169,7 @@ def r fn [[n:Integer][Integer][if (n lte 0) [0] [do [(r (n sub 1)) add n]]]] end
 def pad fn [[s:String n:Integer][String][if ((size s) gte n) [s] [def r (pad (join '' [s '-']) n) r]]] end pad 'ab' 4	'ab--'	the real-code shape: a def inside a recursive `if` arm
 def get-or fn [[m:Map k:String d:Any][Any][def v (m get k) if (v is None) [d] [v]]] end get-or {a:1} 'z' 0	0	kg/util.boru's `get-or` — local, then a two-arm `if`
 def list-at fn [[m:Map k:String][List][def v (m get k) if (v is None) [[]] [v]]] end list-at {a:[1 2]} 'a'	[1 2]	…and its List-typed twin
-def step fn [[e:Any acc:List][List][push e acc]] end def cat fn [[a:List b:List][List][def r (fold [step] b a) r]] end cat [1] [2 3]	[1 2 3]	lang/go/modules/cli.boru's list-concat: a fold body naming a user word
+def step fn [[e:Any acc:List][List][push e acc]] end def cat fn [[a:List b:List][List][def r (fold [step] b a) r]] end cat [1] [2 3]	[1 2 3]	praxis/go/modules/cli/cli.boru's list-concat: a fold body naming a user word
 def f fn [[d:Map][Integer][unpack [a b] d end a add b]] end f {a:1 b:2}	3	`unpack` destructuring inside a fn body — DOES NOT COMPILE: "check-mode suppressed a runtime error (uncompilable)"
 def f fn [[a:Integer b:Integer][List][args]] end f 1 2	[1 2]	`args` — the frame's own argument list as a body result — DOES NOT COMPILE: "fn f: body result of unknown provenance"
 #

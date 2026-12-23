@@ -30,7 +30,7 @@ var siftCoverAllow = map[int]string{
 // and asserts (1) every case passes and (2) every executable row of sift.boru is
 // covered, save the allowlisted unreachable guards.
 func TestSiftBoruCoverage(t *testing.T) {
-	assertBoruCoverage(t, "boru:sift", siftSource, siftTestBoru, siftCoverAllow)
+	assertBoruCoverage(t, "boru:sift", siftTestBoru, siftCoverAllow)
 }
 
 func itoa(n int) string {

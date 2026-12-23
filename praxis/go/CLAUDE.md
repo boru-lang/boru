@@ -22,9 +22,12 @@ fetch, the sockets, the codecs and TLS (`modules/net`); from slice 11,
 `boru:tui` and `boru:vault` (`modules/tui`, `modules/vault`), whose
 terminal and vault are the host's to give; from slice 12, the loader of
 the modules a file holds (`loader`), the two hooks the module words
-leave to the host; and, from slice 13, the `help` and `describe` words,
-with the members a value of a type answers (`describe`). The other
-words follow from `lang` by slices.
+leave to the host; from slice 13, the `help` and `describe` words,
+with the members a value of a type answers (`describe`); and, from
+slice 14, the scaffold of a native module written in boru (`bodymod`)
+and the first three built on it, `boru:cli`, `boru:sift` and
+`boru:vault-tui` (`modules/cli`, `modules/sift`, `modules/vaulttui`).
+The other words follow from `lang` by slices.
 It sits below `lang`:
 
 ```
@@ -77,7 +80,13 @@ default extensions); and `describe` the kernel, the root package with
 `capabilities` (the file system an example is lent), `loader` (a module
 a page names loads as `import` loads it), pure (the returns it infers
 for a word, the specs it renders, a module's exports) and
-`pure/go/help` (the documentation it renders).
+`pure/go/help` (the documentation it renders); `bodymod` the kernel
+alone (what a body needs of the language is the host's to install); and
+`modules/cli`, `modules/sift` and `modules/vaulttui` the kernel,
+`bodymod` and pure's kit — the modules their bodies import (`boru:io`,
+`boru:tui`, `boru:vault`, pure's utilities, pure/query's
+`boru:minilang`) are reached through the host's resolver at import, not
+linked.
 
 ## What lives here
 
@@ -283,6 +292,46 @@ for a word, the specs it renders, a module's exports) and
   a type after a `.`, for the language server's completion, and
   `MicronLeafNames` the micron leaves it has a table for (`lang`'s
   `TestMicronLeafTableSync` checks the table against the kernel's).
+- `bodymod/` — the scaffold of a native module written in boru
+  (`bodymod.go`). A `Module` is a body of boru source with its `Name`;
+  `Build(h, parent)` builds it for an importing registry: it parses the
+  body once (a `sync.Once` holding the parse, or its refusal, with the
+  first importer's parser), builds the module's home with
+  `Host.NewRegistry`, gives the home the importer's streams, observe
+  hooks, parser, base directory and module configuration
+  (`Modules.InheritConfig`), with `Cover` makes it a coverage source
+  under `boru:<name>`, with `Inherit` copies the capability slots
+  `Host.Inherited` names — before the home's `InitFunc` runs, so a word
+  installed there sees them — then installs the language (the home's
+  `InitFunc`, else `Host.Install`) and the module's `Natives`, and runs
+  the body with an `export` of its own: `export "Name" {...}` (a String
+  or an Atom) collects a namespace, each exported word resolved on the
+  home (`resolve`: a word, String or Atom names a binding, a type body
+  first; a function is homed there). The descriptor's `Src` is the
+  home, its `ID` the parent's next. The error texts carry the module's
+  name: `<name>: parser not configured`, `<name>: parse preamble: …`,
+  `<name>: init: …` (the host's refusal, wrapped), `<name>: run
+  preamble: …`, and `<name>/export: value must be a concrete map`.
+  `lang` hosts it (`lang/go/modules/body_host.go`: its default registry,
+  `native.Register`, `native.ModuleInheritedCaps`), and builds
+  `boru:test` (with its natives in Go) and `boru:repl` on it too.
+- `modules/cli/`, `modules/sift/`, `modules/vaulttui/` — `boru:cli`,
+  `boru:sift` and `boru:vault-tui`, each a body (`cli.boru`,
+  `sift.boru`, `vault_tui.boru`, embedded) on `bodymod`, with its docs
+  (`docs.go`; sift and vault-tui have examples). `Module(h)` gives the
+  `pure.NativeModule` on a host. All three are coverage sources; cli and
+  vault-tui take the importer's slots the host names (the environment
+  for `Cli.main`, the terminal and vault backends for `VaultTui.run`),
+  and sift takes none. Their tests build a praxis-only language
+  (`helpers_test.go`): basic, content, pure and `print`, with the
+  modules a body imports offered by the parent's resolver — sift's
+  `boru:minilang` there is a stand-in, since pure/query is not one of
+  praxis's requirements, and `lang`'s tests run sift's pattern family
+  on the real one. The corpus rows (`lang/spec/module-cli.tsv`,
+  `module-sift.tsv`, `module-vault-tui.tsv`) and the boru-level
+  coverage gates (`lang/go/modules/cli_coverage_test.go`,
+  `sift_coverage_test.go`) stay in `lang`, which has every module a
+  body imports.
 - `output/` — `print` (`print.go`): `InstallPrint` installs the set
   `praxis/print`, whose one word writes a value's print form
   (`core.FormatForPrintStrict`) and a newline to the registry's
@@ -425,7 +474,16 @@ for a word, the specs it renders, a module's exports) and
   from the root by the tier gate's leaf check
   (`TestPraxisLeavesImportNoRoot`); `withpraxis` offers neither, because
   the temporal types they are built on are basic's content package's,
-  which links `net` — the gate's `withcontent` case.
+  which links `net` — the gate's `withcontent` case. `bodymod` and
+  `modules/sift` are leaves too: sift's body imports only pure modules,
+  so a host of tier 2 or 3 that lends the language takes it without
+  praxis's effects. (It is praxis's and not pure's because its tests
+  run its body, which is written with basic's `def` and `fn`, and the
+  purity gate lets a pure module require only the kernel, other pure
+  modules and the third-party code `tools/puritygate/families.tsv`
+  lists.) `modules/cli` and `modules/vaulttui` import no root package
+  either, but their bodies import `boru:io`, `boru:tui` and
+  `boru:vault`, which do, so the check leaves them out.
 - **A file per platform.** An OS call goes in files with build tags —
   `_unix`, `_windows`, `_darwin`, `_linux` — and an `_other` fallback
   that refuses with an error: never a panic, never an emulation. The one
@@ -480,8 +538,9 @@ The words come here from `lang` by slices (design/CLI-BASE-LAYER.0.md
 `boru:time-util`, `boru:log`, `boru:io`, with the file and environment
 words, the process model's words, fetch, `boru:net` and TLS,
 `boru:tui` and `boru:vault`, the loader of the modules a file holds,
-and `help` and `describe` are here (`referent` went to pure's quote
-set); next are `boru:debug`, `vm`, `repl` and `test`, with
-`boru:vault-tui`. Each slice leaves `lang.New()`
+`help` and `describe` (`referent` went to pure's quote set), and the
+scaffold of the modules written in boru with `boru:cli`, `boru:sift`
+and `boru:vault-tui` are here; next are `test`, then `vm` and `repl`,
+then `boru:debug` and `scry`. Each slice leaves `lang.New()`
 as it was — the signature comparison and the corpus are main's — and is
 recorded in the plan.

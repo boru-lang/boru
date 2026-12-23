@@ -19,41 +19,6 @@ func w8TestErr(t *testing.T, r *native.Registry, src string) error {
 	return rerr
 }
 
-// TestW8ResolveTestExportTypeBody drives resolveTestExport's TopTypeBody
-// FnDef/Function arms (test.go:185/187-188/190): an export naming a TYPE whose
-// body is a registry-less FnDef / Function value.
-func TestW8ResolveTestExportTypeBody(t *testing.T) {
-	modReg := mcovReg(t)
-
-	// FnDef-typed body → NewFnDef (187/188).
-	defA := modReg.Types.MintType("WTypeFn", native.TIdeal)
-	modReg.Defs.PushType("WTypeFn", defA, native.NewFunction(native.FnDefInfo{Name: "wtf"}))
-	outA := resolveTestExport(modReg, native.NewWord("WTypeFn"))
-	if _, ok := outA.Data().(*native.FnDefInfo); !ok {
-		t.Errorf("resolveTestExport(type→FnDef) = %v, want an FnDef value", outA)
-	}
-
-	// Function-typed body → NewFunction (190).
-	defB := modReg.Types.MintType("WTypeFunc", native.TIdeal)
-	modReg.Defs.PushType("WTypeFunc", defB, native.NewFunction(native.FnDefInfo{Name: "wtf2"}))
-	outB := resolveTestExport(modReg, native.NewWord("WTypeFunc"))
-	if outB.Parent() == nil || !outB.Parent().Equal(native.TFunction) {
-		t.Errorf("resolveTestExport(type→Function) parent = %v, want Function", outB.Parent())
-	}
-}
-
-// TestW8ResolveTestExportValueFnDef drives resolveTestExport's Defs.Top FnDef
-// arm (test.go:197/198): an export naming a value bound to a registry-less
-// FnDef value.
-func TestW8ResolveTestExportValueFnDef(t *testing.T) {
-	modReg := mcovReg(t)
-	modReg.Defs.Push("wvfd", native.NewFunction(native.FnDefInfo{Name: "vf"}))
-	out := resolveTestExport(modReg, native.NewWord("wvfd"))
-	if _, ok := out.Data().(*native.FnDefInfo); !ok {
-		t.Errorf("resolveTestExport(value FnDef) = %v, want an FnDef value", out)
-	}
-}
-
 // TestW8RunCheckPropBadBodies drives runCheckProp's gen/property
 // RequireConcreteList compile failures (test.go:717/721).
 func TestW8RunCheckPropBadBodies(t *testing.T) {

@@ -1,7 +1,6 @@
 package modules
 
 import (
-	"github.com/boru-lang/boru/lang/go/native"
 	randmod "github.com/boru-lang/boru/praxis/go/modules/rand"
 	"github.com/boru-lang/boru/praxis/go/stackform"
 )
@@ -10,8 +9,8 @@ import (
 // to the real implementation and is swapped only by *_seam9_test.go (with a
 // t.Cleanup restore, never in parallel) to drive an otherwise-unreachable
 // error arm — the PBT shrink machinery's rand-instance / registry builders and
-// StackForm evaluator whose failures never occur on well-formed input, and the
-// test-module preamble parse whose fixed source always parses/runs cleanly.
+// StackForm evaluator whose failures never occur on well-formed input. (The
+// boru:test body's parse and run arms are praxis/go/bodymod's, tested there.)
 // W9-prefixed to avoid collision with the shared seams.go and the other
 // coverage agents' identifiers.
 var (
@@ -31,18 +30,4 @@ var (
 	// materialise evaluations (test.go:932 / 976 / 1026 / 1062). A
 	// PushLit-shaped form never fails to evaluate.
 	w9StackformEval = stackform.Eval
-
-	// w9ParsePreamble seams the boru:test preamble parse in BuildTestModule
-	// (test.go:57-61 parse-error arm, and the run-error arm at 128 when the
-	// returned tokens run-fail). Defaults to the sync.Once-guarded parse.
-	w9ParsePreamble = w9ParsePreambleReal
 )
-
-// w9ParsePreambleReal is the production preamble parse: the sync.Once-guarded
-// single parse of testBoruPreamble, returning the cached tokens/error.
-func w9ParsePreambleReal(parent *native.Registry) ([]native.Value, error) {
-	testParseOnce.Do(func() {
-		testParsed, testParseErr = parent.ParseFunc(testBoruPreamble)
-	})
-	return testParsed, testParseErr
-}

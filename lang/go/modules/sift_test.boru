@@ -1,7 +1,7 @@
 # ============================================================================
 # boru:sift — boru unit-test suite (boru:test framework).
 #
-# Goal: exercise every code path of lang/go/modules/sift.boru for 100% line
+# Goal: exercise every code path of praxis/go/modules/sift/sift.boru for 100% line
 # coverage. Run under Test.cover so the interpreter coverage hook records the
 # module-under-test's executed rows.
 #

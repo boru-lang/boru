@@ -9,6 +9,7 @@ import (
 	core "github.com/boru-lang/boru/core/go"
 
 	"github.com/boru-lang/boru/lang/go/native"
+	"github.com/boru-lang/boru/praxis/go/bodymod"
 	"github.com/boru-lang/boru/praxis/go/modules/test/shrink"
 	"github.com/boru-lang/boru/praxis/go/stackform"
 )
@@ -82,16 +83,6 @@ type testRun struct {
 
 const capTestRun = "Test.run.active"
 
-// testParseOnce caches the parsed boru preamble that defines the
-// TestCase / TestSet / TestSpec / TestResult record types plus the
-// pure-Boru spec runner. The preamble is parsed once per process and
-// reused for every BuildTestModule call.
-var (
-	testParseOnce sync.Once
-	testParsed    []native.Value
-	testParseErr  error
-)
-
 // BuildTestModule creates the "boru:test" native module. The module
 // is intentionally hybrid:
 //
@@ -105,151 +96,24 @@ var (
 // Both are folded into the `test` and `assert` exports so callers
 // get one import and two dotted namespaces.
 func BuildTestModule(parent *native.Registry) (native.ModuleDesc, error) {
-	if parent.ParseFunc == nil {
-		return native.ModuleDesc{}, fmt.Errorf("test: parser not configured")
-	}
-
-	// The boru:test preamble parse is routed through a seam
-	// (design/TEST-SEAMS.10.md) so its parse/run error arms are drivable.
-	parsed, perr := w9ParsePreamble(parent)
-	if perr != nil {
-		return native.ModuleDesc{}, fmt.Errorf("test: parse preamble: %w", perr)
-	}
-
-	// Build the module sub-registry, register the Go-implemented test
-	// natives into it, then run the boru preamble so record types and
-	// spec-runner fns are defined alongside them. The preamble's
-	// `export` call assembles the final export map.
-	modReg, err := newDefaultRegistry()
-	if err != nil {
-		return native.ModuleDesc{}, fmt.Errorf("test: init: %w", err)
-	}
-	modReg.Output = parent.Output
-	modReg.ErrOutput = parent.ErrOutput
-	modReg.Input = parent.Input
-	// The observability hooks ride with the writers.
-	modReg.InheritObserveHooks(parent)
-	modReg.ParseFunc = parent.ParseFunc
-	modReg.BaseDir = parent.BaseDir
-
-	// Inherit the module CONFIG (InitFunc + Resolver) as a unit so the
-	// test preamble can itself `import "boru:<name>"` — the same
-	// field-by-field copy that dropped the Resolver in RunModuleBody was
-	// latent here too. Then seed native words via InitFunc, falling back
-	// to a direct Register when the host installed no InitFunc.
-	modReg.Modules.InheritConfig(parent.Modules)
-	if modReg.Modules.InitFunc != nil {
-		modReg.Modules.InitFunc(modReg)
-	} else {
-		native.Register(modReg)
-	}
-
-	for _, n := range testNatives(parent) {
-		modReg.RegisterNativeFunc(n)
-	}
-	for _, n := range coverNatives(parent) {
-		modReg.RegisterNativeFunc(n)
-	}
-
-	// Run the preamble. We reuse RunModuleBody's machinery via a
-	// minimal local exporter (we cannot use RunModuleBody itself —
-	// it builds a fresh modReg that doesn't see our natives).
-	exports := map[string]*native.OrderedMap{}
-	// Drop the inherited top-level no-op `export` (registered in the
-	// default registry by pure's module set — see pure/go/module.go)
-	// before installing this module's collecting handler.
-	// RegisterNativeFunc APPENDS sigs to an existing word, so without this
-	// the no-op's (Atom|String, Map) sigs would shadow the collector and the
-	// preamble's exports — including the whole `test` namespace — would be
-	// silently discarded.
-	modReg.Defs.Delete("export")
-	modReg.RegisterNativeFunc(native.NativeFunc{
-		Name: "export",
-		Signatures: []native.Signature{
-			{
-				Args: []*native.Type{native.TAtom, native.TMap},
-				Impl: native.Go(func(eargs []native.Value, _ map[string]native.Value, _ []native.Value, _ *native.Registry) ([]native.Value, error) {
-					name, _ := eargs[0].AsConcreteAtom()
-					return resolveExport(modReg, exports, name, eargs[1])
-				}),
-				Returns: []*native.Type{}, BarrierPos: -1,
-			},
-			{
-				Args: []*native.Type{native.TString, native.TMap},
-				Impl: native.Go(func(eargs []native.Value, _ map[string]native.Value, _ []native.Value, _ *native.Registry) ([]native.Value, error) {
-					name, _ := eargs[0].AsConcreteString()
-					return resolveExport(modReg, exports, name, eargs[1])
-				}),
-				Returns: []*native.Type{}, BarrierPos: -1,
-			},
-		},
-	})
-
-	sub := native.New(modReg)
-	_, runErr := sub.Run(parsed)
-	if runErr != nil {
-		return native.ModuleDesc{}, fmt.Errorf("test: run preamble: %w", runErr)
-	}
-
-	return native.ModuleDesc{
-		// Src lets import transport escaped type machinery — the
-		// preamble-minted record/table type NODES the exports now carry
-		// (TestSet, TestCase, …) are adopted into the importing
-		// registry's TypeTable (adoptEscapedTypes).
-		Src:     modReg,
-		ID:      parent.Modules.NextID(),
-		Exports: exports,
-	}, nil
+	return testBody.Build(bodyHost(), parent)
 }
 
-// resolveExport collects exports from an `export "name" {...}` call,
-// resolving each value through the module registry so word references
-// pick up the actual bound type / fn / Go-native FnDef. This mirrors
-// what RunModuleBody does internally but is duplicated here because
-// BuildTestModule manages its own modReg.
-func resolveExport(modReg *native.Registry, exports map[string]*native.OrderedMap, name string, mapArg native.Value) ([]native.Value, error) {
-	if !native.IsConcrete(&mapArg) {
-		return nil, fmt.Errorf("test/export: value must be a concrete map")
-	}
-	rawMap, _ := native.AsMap(mapArg)
-	resolved := native.NewOrderedMap()
-	for _, key := range rawMap.Keys() {
-		val, _ := rawMap.Get(key)
-		resolved.Set(key, resolveTestExport(modReg, val))
-	}
-	exports[name] = resolved
-	return nil, nil
-}
-
-// resolveTestExport mirrors native.resolveModuleExport but is local
-// to this package — the kernel helper is unexported.
-func resolveTestExport(modReg *native.Registry, v native.Value) native.Value {
-	// A function value (from `name/v`) must carry the module registry
-	// so it executes in module scope when called after import.
-	if homed, isFn := native.HomeExportedFn(v, modReg); isFn {
-		return homed
-	}
-	var name string
-	switch {
-	case native.IsWord(&v):
-		w, _ := native.AsWord(&v)
-		name = w.Name
-	case v.Parent().ConformsTo(native.TString):
-		name, _ = native.AsString(v)
-	case native.IsAtom(v):
-		name, _ = native.AsAtom(v)
-	default:
-		return v
-	}
-	if tv, ok := modReg.TopTypeBody(name); ok {
-		homed, _ := native.HomeExportedFn(tv, modReg)
-		return homed
-	}
-	if val, ok := modReg.Defs.Top(name); ok {
-		homed, _ := native.HomeExportedFn(val, modReg)
-		return homed
-	}
-	return v
+// testBody is boru:test's body (testBoruPreamble), which defines the
+// TestCase / TestSet / TestSpec / TestResult record types and the
+// pure-boru spec runner, and exports the `Test` and `Assert` namespaces.
+// It runs on the language (bodyHost, praxis/go/bodymod), with the test
+// API written in Go — testNatives and coverNatives, which reach the
+// active testRun through the importing registry — registered before it,
+// so its exports name them. Its home is the descriptor's Src, so an
+// import adopts the record and table types the exports carry (TestSet,
+// TestCase, …).
+var testBody = &bodymod.Module{
+	Name: "test",
+	Body: testBoruPreamble,
+	Natives: func(parent *native.Registry) []native.NativeFunc {
+		return append(testNatives(parent), coverNatives(parent)...)
+	},
 }
 
 // activeRun returns the testRun associated with the parent registry,

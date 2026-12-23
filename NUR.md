@@ -806,9 +806,9 @@ shipped code relies on. Optional improvement: a check advisory when a
 bare word in a quoting slot is also a live binding.
 
 **Evidence:** the three calls above. Avoiders: `utils/` (`(quote k)`
-at all 117 literal keys) and `lang/go/modules/cli.boru` (`(quote …)` at
+at all 117 literal keys) and `praxis/go/modules/cli/cli.boru` (`(quote …)` at
 75 sites, `set (nm) …` at 8; house rule at cli.boru:53-54). Reliers:
-`lang/go/modules/vault_tui.boru` (shipped, `//go:embed`-ed; 77
+`praxis/go/modules/vaulttui/vault_tui.boru` (shipped, `//go:embed`-ed; 77
 bare-word key sites, e.g. `state set screens …`), `kg/report.boru:334`,
 `design/examples/apps/todo-tui.boru:52` and the linguist samples.
 lang/go/CLAUDE.md:303-316 (the "**`dot` / `dotr` vs `get` / `getr`
@@ -868,7 +868,7 @@ no-op, with a non-canonical fixture.
 
 **Evidence:** the repro above; the 2026-08-02 sweep — 19 of 122 `.boru`
 files non-idempotent (all 12 `utils/*.boru`, shipped
-`lang/go/modules/cli.boru`, `sift.boru`, `vault_tui.boru`, two
+`cli.boru`, `sift.boru`, `vault_tui.boru` — then in `lang/go/modules`, now in `praxis/go/modules` — two
 `design/examples`, two `editors/linguist/samples`), while all 11
 `utils/tests/*_test.boru` sit at their fixed point. `utils/Makefile` keeps `fmt` out of `all`, citing
 this record. `kg/Makefile:11,25-28` puts `fmt` in `all` and claims

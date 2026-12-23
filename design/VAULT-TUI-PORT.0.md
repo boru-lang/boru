@@ -60,7 +60,7 @@ So the port splits exactly where the Go TUI already splits:
 
 | Layer | Go TUI today | boru port |
 | --- | --- | --- |
-| Screens, navigation, keys, forms, chrome | bubbletea (`tui_model.go`, `tui_screens.go`, `tui_build.go`) | **boru** (`lang/go/modules/vault_tui.boru`) on `boru:tui` |
+| Screens, navigation, keys, forms, chrome | bubbletea (`tui_model.go`, `tui_screens.go`, `tui_build.go`) | **boru** (`praxis/go/modules/vaulttui/vault_tui.boru`) on `boru:tui` |
 | Command layer (all reads + mutations) | `tuiController` → `vault.Run()` | **unchanged Go**, exposed as the `boru:vault` bridge (§3) |
 | Crypto / keyring / storage | Go (`keyring.go`, `keyslot.go`, `store.go`) | unchanged Go, behind the bridge |
 

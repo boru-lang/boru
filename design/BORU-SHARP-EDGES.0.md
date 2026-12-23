@@ -15,7 +15,7 @@ author does not re-derive it — and so the genuine bugs get fixed.
 
 All findings come from the **vault-TUI port** (`design/VAULT-TUI-PORT.0.md`) —
 the first large application built on the `boru:tui` runtime
-(`lang/go/modules/vault_tui.boru`, ~700 lines, ~80 functions). The port ran the
+(`praxis/go/modules/vaulttui/vault_tui.boru`, ~700 lines, ~80 functions). The port ran the
 full test + coverage gate green, so every workaround below is load-bearing:
 without it the app does not run (or does not compile).
 
@@ -260,7 +260,7 @@ The evidence:
   `lang/go/boru.go:754`, `RunInterp` "executes on the tree-walking interpreter,
   unconditionally." Runtime fn-stamping is therefore never armed.
 - **The module preamble is loaded on the interpreter.**
-  `lang/go/modules/vault_tui.go:99` does `native.New(modReg).Run(tokens)` — the
+  `lang/go/modules/vault_tui.go:99` (now `praxis/go/bodymod`'s `Build`) does `native.New(modReg).Run(tokens)` — the
   tree-walking engine. Every `def vt-* fn` is *installed* as an `FnDefInfo`;
   no body is compiled at import (identical to `sift.boru`, `repl.boru`).
 - **`Tui.run` dispatches every `update`/`view` callback through the

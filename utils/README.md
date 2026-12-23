@@ -2,7 +2,7 @@
 
 These are real programs, not examples. Each one is a boru source file that
 `boru build` turns into a standalone executable, parses its own arguments with
-[`boru:cli`](../lang/go/modules/cli.boru), reads stdin or files, writes stdout,
+[`boru:cli`](../praxis/go/modules/cli/cli.boru), reads stdin or files, writes stdout,
 and chooses an exit code. They exist to answer a question the language could
 not answer before: *can you actually write a command-line tool in boru?*
 

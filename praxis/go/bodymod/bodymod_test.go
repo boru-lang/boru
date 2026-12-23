@@ -1,0 +1,472 @@
+package bodymod
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+
+	core "github.com/boru-lang/boru/core/go"
+	parser "github.com/boru-lang/boru/parser/go"
+	pure "github.com/boru-lang/boru/pure/go"
+)
+
+// A module's exported function runs on its home: it reads a definition
+// the body made, which the importing program has not got, and the
+// program calls it as Namespace.word.
+func TestBuildExportsFunctionsThatRunOnTheHome(t *testing.T) {
+	h, _ := testHost()
+	m := &Module{Name: "m", Body: `
+		def secret 41
+		def next fn [[] [Integer] [secret add 1]]
+		export "M" {next: next/v}
+	`}
+	parent := newParent(t, native(m, h))
+	if got := mustRun(t, parent, `import "boru:m"  M.next`); got != "42" {
+		t.Errorf("M.next = %s, want 42", got)
+	}
+	if _, _, err := run(parent, `secret`); err == nil {
+		t.Error("the body's definition reached the importing program")
+	}
+}
+
+// The descriptor names the home as the module's own registry, draws its
+// id from the importer's counter, and carries each namespace the body
+// exported, whether named by a string or an atom.
+func TestBuildDescriptor(t *testing.T) {
+	h, l := testHost()
+	m := &Module{Name: "m", Body: `export "S" {a: 1}  export A/q {b: 2}`}
+	parent := newParent(t)
+	desc, err := m.Build(h, parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(l.homes) != 1 || desc.Src != l.homes[0] {
+		t.Errorf("Src is not the home the host built (%d built)", len(l.homes))
+	}
+	if desc.ID == "" {
+		t.Error("the descriptor has no id")
+	}
+	again, err := m.Build(h, parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.ID == desc.ID {
+		t.Errorf("two imports share the id %q", desc.ID)
+	}
+	if again.Src == desc.Src {
+		t.Error("two imports share a home")
+	}
+	for ns, key := range map[string]string{"S": "a", "A": "b"} {
+		exp, ok := desc.Exports[ns]
+		if !ok {
+			t.Errorf("no namespace %s: %v", ns, desc.Exports)
+			continue
+		}
+		if _, ok := exp.Get(key); !ok {
+			t.Errorf("%s has no %s", ns, key)
+		}
+	}
+}
+
+// A body runs as a program does on a home with the importer's streams,
+// base directory, parser and module configuration: what it prints is the
+// importer's output, and it imports what the importer may import.
+func TestBuildHomeTakesTheImportersSetting(t *testing.T) {
+	h, l := testHost()
+	base := h.NewRegistry
+	h.NewRegistry = func() (*core.Registry, error) {
+		r, err := base()
+		if err == nil {
+			r.ParseFunc = nil // the home parses with the importer's parser
+			r.BaseDir = "/elsewhere"
+		}
+		return r, err
+	}
+	inner := &Module{Name: "inner", Body: `export "In" {v: 7}`}
+	outer := &Module{Name: "outer", Body: `
+		print "hello from the body"
+		import "boru:inner"
+		export "Out" {v: In.v}
+	`}
+	parent := newParent(t, native(inner, h), native(outer, h))
+	parent.BaseDir = "/the/program"
+	res, out, err := run(parent, `import "boru:outer"  Out.v`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res != "7" {
+		t.Errorf("Out.v = %s, want 7", res)
+	}
+	if !strings.Contains(out, "hello from the body") {
+		t.Errorf("the body's print did not reach the importer's output: %q", out)
+	}
+	// l.homes[0] is outer's home (its import is the program's), [1] inner's.
+	if len(l.homes) != 2 {
+		t.Fatalf("%d homes built, want 2", len(l.homes))
+	}
+	for _, home := range l.homes {
+		if home.ParseFunc == nil {
+			t.Error("a home has no parser")
+		}
+		if home.BaseDir != "/the/program" {
+			t.Errorf("a home's base directory is %q, want the importer's", home.BaseDir)
+		}
+	}
+}
+
+// A body is parsed once, with the parser of the first registry that
+// imports its module; later imports run what it parsed.
+func TestBuildParsesTheBodyOnce(t *testing.T) {
+	h, _ := testHost()
+	m := &Module{Name: "m", Body: `export "M" {v: 1}`}
+	count := func(r *core.Registry) *int {
+		n := 0
+		r.ParseFunc = func(src string) ([]core.Value, error) {
+			if src == m.Body {
+				n++
+			}
+			return parser.Parse(src)
+		}
+		return &n
+	}
+	first, second := newParent(t), newParent(t)
+	n1, n2 := count(first), count(second)
+	for _, parent := range []*core.Registry{first, first, second} {
+		if _, err := m.Build(h, parent); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if *n1 != 1 || *n2 != 0 {
+		t.Errorf("the body was parsed %d times by the first importer and %d by the second, want 1 and 0", *n1, *n2)
+	}
+}
+
+// Build refuses an importer with no parser, a body that does not parse
+// (every time, from the one parse), a home the host cannot build and a
+// body that fails as it runs; each refusal names the module.
+func TestBuildRefusals(t *testing.T) {
+	h, _ := testHost()
+
+	noParser := newParent(t)
+	noParser.ParseFunc = nil
+	m := &Module{Name: "m", Body: `export "M" {v: 1}`}
+	if _, err := m.Build(h, noParser); err == nil || err.Error() != "m: parser not configured" {
+		t.Errorf("no parser: %v", err)
+	}
+
+	bad := &Module{Name: "bad", Body: `[1 2`}
+	for range 2 {
+		if _, err := bad.Build(h, newParent(t)); err == nil || !strings.HasPrefix(err.Error(), "bad: parse preamble: ") {
+			t.Errorf("unparseable body: %v", err)
+		}
+	}
+
+	if _, err := m.Build(failingHost(), newParent(t)); !errors.Is(err, errNoHome) ||
+		!strings.HasPrefix(err.Error(), "m: init: ") {
+		t.Errorf("no home: %v", err)
+	}
+
+	failing := &Module{Name: "failing", Body: `no-such-word-anywhere`}
+	if _, err := failing.Build(h, newParent(t)); err == nil || !strings.HasPrefix(err.Error(), "failing: run preamble: ") {
+		t.Errorf("failing body: %v", err)
+	}
+
+	// The importer sees the refusal as its import's.
+	parent := newParent(t, native(failing, h))
+	if _, _, err := run(parent, `import "boru:failing"`); err == nil || !strings.Contains(err.Error(), "failing: run preamble") {
+		t.Errorf("import of a failing body: %v", err)
+	}
+}
+
+// The language a home gets: the importer's module InitFunc when it has
+// one, the host's Install when not, and neither when the host has none.
+func TestBuildInstallsTheLanguage(t *testing.T) {
+	m := &Module{Name: "m", Body: `export "M" {v: 1}`}
+
+	h, l := testHost()
+	parent := newParent(t)
+	var inited []*core.Registry
+	parent.Modules.InitFunc = func(r *core.Registry) { inited = append(inited, r) }
+	if _, err := m.Build(h, parent); err != nil {
+		t.Fatal(err)
+	}
+	if len(inited) != 1 || inited[0] != l.homes[0] || len(l.installed) != 0 {
+		t.Errorf("with an InitFunc: %d inits (on the home: %v), %d installs; want the InitFunc alone",
+			len(inited), len(inited) == 1 && inited[0] == l.homes[0], len(l.installed))
+	}
+
+	h, l = testHost()
+	if _, err := m.Build(h, newParent(t)); err != nil {
+		t.Fatal(err)
+	}
+	if len(l.installed) != 1 || l.installed[0] != l.homes[0] {
+		t.Errorf("with no InitFunc: %d installs, want the host's one on the home", len(l.installed))
+	}
+
+	h, _ = testHost()
+	h.Install = nil
+	if _, err := m.Build(h, newParent(t)); err != nil {
+		t.Errorf("with neither: %v", err)
+	}
+}
+
+// A module that inherits takes the importer's capability slots the host
+// names, before the language is installed; one that does not, or a host
+// that names none, takes none; a missing slot and an importer with no
+// capability store give nothing.
+func TestBuildInheritsTheNamedSlots(t *testing.T) {
+	type slot struct{ name string }
+	a, b, c := &slot{"a"}, &slot{"b"}, &slot{"c"}
+	parent := func(t *testing.T) *core.Registry {
+		r := newParent(t)
+		for name, v := range map[string]any{"slot-a": a, "slot-b": b, "slot-c": c} {
+			if err := r.Capabilities.Set(name, v); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return r
+	}
+	held := func(home *core.Registry) []string {
+		var names []string
+		for _, name := range []string{"slot-a", "slot-b", "slot-c"} {
+			if _, ok, _ := home.Capabilities.Get(name); ok {
+				names = append(names, name)
+			}
+		}
+		return names
+	}
+	body := `export "M" {v: 1}`
+
+	h, l := testHost("slot-a", "slot-b", "slot-missing")
+	p := parent(t)
+	var atInit []string
+	p.Modules.InitFunc = func(r *core.Registry) { atInit = held(r) }
+	if _, err := (&Module{Name: "m", Body: body, Inherit: true}).Build(h, p); err != nil {
+		t.Fatal(err)
+	}
+	if got := held(l.homes[0]); !slices.Equal(got, []string{"slot-a", "slot-b"}) {
+		t.Errorf("inherited %v, want slot-a and slot-b", got)
+	}
+	if v, _, _ := l.homes[0].Capabilities.Get("slot-a"); v != a {
+		t.Error("the slot is not the importer's own")
+	}
+	if !slices.Equal(atInit, []string{"slot-a", "slot-b"}) {
+		t.Errorf("at the InitFunc the home held %v, want the inherited slots", atInit)
+	}
+
+	h, l = testHost("slot-a")
+	if _, err := (&Module{Name: "m", Body: body}).Build(h, parent(t)); err != nil {
+		t.Fatal(err)
+	}
+	if got := held(l.homes[0]); len(got) != 0 {
+		t.Errorf("a module that does not inherit took %v", got)
+	}
+
+	h, l = testHost()
+	h.Inherited = nil
+	if _, err := (&Module{Name: "m", Body: body, Inherit: true}).Build(h, parent(t)); err != nil {
+		t.Fatal(err)
+	}
+	if got := held(l.homes[0]); len(got) != 0 {
+		t.Errorf("a host that names no slots gave %v", got)
+	}
+
+	h, l = testHost("slot-a")
+	bare := parent(t)
+	bare.Capabilities = nil
+	if _, err := (&Module{Name: "m", Body: body, Inherit: true}).Build(h, bare); err != nil {
+		t.Fatal(err)
+	}
+	if got := held(l.homes[0]); len(got) != 0 {
+		t.Errorf("an importer with no capability store gave %v", got)
+	}
+}
+
+// A covered module tags its home as the coverage source boru:<Name> and
+// registers its body as that source's text on the importer; one that is
+// not covered does neither.
+func TestBuildCover(t *testing.T) {
+	h, l := testHost()
+	body := `export "M" {v: 1}`
+	parent := newParent(t)
+	if _, err := (&Module{Name: "cov", Body: body, Cover: true}).Build(h, parent); err != nil {
+		t.Fatal(err)
+	}
+	if id := l.homes[0].CoverID(); id != "boru:cov" {
+		t.Errorf("the home's coverage id is %q, want boru:cov", id)
+	}
+	if src, ok := parent.CoverSource("boru:cov"); !ok || src != body {
+		t.Errorf("the importer's source for boru:cov is %q (%v), want the body", src, ok)
+	}
+
+	h, l = testHost()
+	parent = newParent(t)
+	if _, err := (&Module{Name: "plain", Body: body}).Build(h, parent); err != nil {
+		t.Fatal(err)
+	}
+	if id := l.homes[0].CoverID(); id != "" {
+		t.Errorf("an uncovered home's coverage id is %q", id)
+	}
+	if _, ok := parent.CoverSource("boru:plain"); ok {
+		t.Error("an uncovered module registered its source")
+	}
+}
+
+// A coverage run armed on the importer sees a covered module's rows, as
+// its body runs and as its exported functions run, under boru:<Name>.
+func TestBuildCoverageRunSeesTheBodysRows(t *testing.T) {
+	h, _ := testHost()
+	m := &Module{Name: "rows", Cover: true, Body: "def one 1\n" +
+		"def two fn [[] [Integer] [one add 1]]\n" +
+		"export \"R\" {two: two/v}\n"}
+	parent := newParent(t, native(m, h))
+	rows := map[int]bool{}
+	disarm := parent.ArmCoverageHook(func(id string, row int) {
+		if id == "boru:rows" {
+			rows[row] = true
+		}
+	})
+	defer disarm()
+	if got := mustRun(t, parent, `import "boru:rows"  R.two`); got != "2" {
+		t.Errorf("R.two = %s, want 2", got)
+	}
+	for _, row := range []int{1, 2, 3} {
+		if !rows[row] {
+			t.Errorf("row %d of the body was not seen (saw %v)", row, rows)
+		}
+	}
+}
+
+// A module's own words, written in Go, are on its home beside the
+// language when its body runs; Natives is given the importer.
+func TestBuildNatives(t *testing.T) {
+	h, _ := testHost()
+	var given *core.Registry
+	m := &Module{
+		Name: "nat",
+		Body: `def twice fn [[] [Integer] [nat-answer mul 2]]  export "N" {twice: twice/v}`,
+		Natives: func(parent *core.Registry) []core.NativeFunc {
+			given = parent
+			return []core.NativeFunc{{
+				Name: "nat-answer",
+				Signatures: []core.Signature{{
+					Args: []*core.Type{},
+					Impl: core.Go(func([]core.Value, map[string]core.Value, []core.Value, *core.Registry) ([]core.Value, error) {
+						return []core.Value{core.NewInteger(21)}, nil
+					}),
+					Returns: []*core.Type{core.TInteger}, BarrierPos: -1,
+				}},
+			}}
+		},
+	}
+	parent := newParent(t, native(m, h))
+	if got := mustRun(t, parent, `import "boru:nat"  N.twice`); got != "42" {
+		t.Errorf("N.twice = %s, want 42", got)
+	}
+	if given != parent {
+		t.Error("Natives was not given the importer")
+	}
+}
+
+// The home's export collects; a value that is not a concrete map is
+// refused, naming the module's export.
+func TestCollectRefusesANonConcreteMap(t *testing.T) {
+	home, err := language()
+	if err != nil {
+		t.Fatal(err)
+	}
+	exports := map[string]*core.OrderedMap{}
+	err = collect("m", home, exports, "X", core.NewTypeLiteral(core.TMap))
+	if err == nil || err.Error() != "m/export: value must be a concrete map" {
+		t.Errorf("collect of a type literal: %v", err)
+	}
+	if _, ok := exports["X"]; ok {
+		t.Error("a refused namespace was recorded")
+	}
+}
+
+// What an exported value names on the home: a function value homed
+// there; for a word, a string or an atom, the type body or the value the
+// home binds to that name (a function homed there); an unbound name, and
+// anything else, as it is.
+func TestResolve(t *testing.T) {
+	home, err := language()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := run(home, `
+		def Count Integer
+		def bump fn [[n:Integer] [Integer] [n add 1]]
+		def seven 7
+	`); err != nil {
+		t.Fatal(err)
+	}
+	homed := func(v core.Value) bool {
+		fd, ok := core.FnDefOf(v.Data())
+		return ok && fd.Registry.SameHome(home)
+	}
+
+	// A function value without a home is homed on the home.
+	if out := resolve(home, core.NewFunction(core.FnDefInfo{Name: "f"})); !homed(out) {
+		t.Errorf("a function value resolved to %s, not homed", out.String())
+	}
+
+	// A function value homed elsewhere passes through.
+	other, err := language()
+	if err != nil {
+		t.Fatal(err)
+	}
+	away := core.NewFunction(core.FnDefInfo{Name: "g", Registry: other})
+	if out := resolve(home, away); homed(out) {
+		t.Error("a function homed elsewhere was rehomed")
+	}
+
+	// A name bound to a function value: word, string and atom alike.
+	for _, name := range []core.Value{core.NewWord("bump"), core.NewString("bump"), core.NewAtom("bump")} {
+		if out := resolve(home, name); !homed(out) {
+			t.Errorf("%s resolved to %s, not the homed function", name.String(), out.String())
+		}
+	}
+
+	// A name bound to a plain value answers the value.
+	if out := resolve(home, core.NewWord("seven")); out.String() != "7" {
+		t.Errorf("seven resolved to %s", out.String())
+	}
+
+	// A name bound to a type answers its type body.
+	if out := resolve(home, core.NewWord("Count")); !core.IsBareTypeNode(&out) {
+		t.Errorf("Count resolved to %s, not a type body", out.String())
+	}
+
+	// A type whose body is a function value answers the function homed.
+	def := home.Types.MintType("FnType", core.TIdeal)
+	home.Defs.PushType("FnType", def, core.NewFunction(core.FnDefInfo{Name: "ft"}))
+	if out := resolve(home, core.NewWord("FnType")); !homed(out) {
+		t.Errorf("FnType resolved to %s, not the homed function", out.String())
+	}
+
+	// Unbound names and other values pass through.
+	for _, v := range []core.Value{
+		core.NewWord("nope-w"), core.NewString("nope-s"), core.NewAtom("nope-a"), core.NewInteger(5),
+	} {
+		if out := resolve(home, v); out.String() != v.String() {
+			t.Errorf("%s resolved to %s, want it as it is", v.String(), out.String())
+		}
+	}
+}
+
+// The module is a pure.NativeModule as a host offers one, resolved by
+// name like any other.
+func TestModuleResolvesThroughANativeResolver(t *testing.T) {
+	h, _ := testHost()
+	m := &Module{Name: "via", Body: `export "Via" {v: 3}`}
+	resolver := pure.NativeResolver(native(m, h))
+	desc, err := resolver("via", newParent(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := desc.Exports["Via"]; !ok {
+		t.Errorf("exports %v, want Via", desc.Exports)
+	}
+}
