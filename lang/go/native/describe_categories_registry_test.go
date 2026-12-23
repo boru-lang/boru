@@ -3,6 +3,7 @@ package native
 import (
 	"testing"
 
+	"github.com/boru-lang/boru/praxis/go/describe"
 	"github.com/boru-lang/boru/pure/go/help"
 )
 
@@ -16,9 +17,9 @@ import (
 // program, and two (`math-pi`, `math-e`) named no word that exists under
 // any spelling — the real exports are MathUtil.pi / MathUtil.e.
 //
-// This guard lives in package native rather than package help because
-// native imports help (describe.go, native_help.go, native_misc.go), so a
-// test inside help that imported native would be an import cycle.
+// This guard lives in package native rather than package help because it
+// needs the whole language's registry (DefaultRegistry), and help, below
+// the language, cannot import it.
 //
 // The rule it enforces: a word in Category.Words must be callable bare,
 // and a word in Category.Module must NOT be — that is precisely what makes
@@ -32,7 +33,7 @@ func TestCategoryWordsMatchEngineRegistry(t *testing.T) {
 
 	for _, c := range help.Categories() {
 		for _, w := range c.Words {
-			if BuildFuncInfo(reg, w) == nil {
+			if describe.BuildFuncInfo(reg, w) == nil {
 				t.Errorf("category %q lists %q as a CORE word, but it is not in the engine registry — "+
 					"it errors as undefined_word in a bare program. Move it under Category.Module "+
 					"with the module id that exports it.", c.Name, w)
@@ -40,7 +41,7 @@ func TestCategoryWordsMatchEngineRegistry(t *testing.T) {
 		}
 		for id, words := range c.Module {
 			for _, w := range words {
-				if BuildFuncInfo(reg, w) != nil {
+				if describe.BuildFuncInfo(reg, w) != nil {
 					t.Errorf("category %q lists %q under module %q, but it IS a core registry word — "+
 						"move it back into Category.Words.", c.Name, w, id)
 				}

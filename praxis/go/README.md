@@ -7,7 +7,8 @@ the words that do so act through. So far the module holds its first
 words, `print` and the source-location words, its first native modules,
 `boru:rand`, `boru:time-util`, `boru:log`, `boru:io`, `boru:net`,
 `boru:tui` and `boru:vault`, the words of processes, services and the
-Patrun table, the loader of the modules a file holds, and the latter:
+Patrun table, the loader of the modules a file holds, `help` and
+`describe`, and the latter:
 the capability implementations, which a
 host hands its runs, with the slots on a registry it hands them through,
 and the permissions model, which confines what a run may do with them;
@@ -23,7 +24,7 @@ go get github.com/boru-lang/boru/praxis/go
 ```
 
 The import path ends in `/go`, like the repository's other modules. It
-has eighteen packages so far:
+has nineteen packages so far:
 
 - **`output`** (`github.com/boru-lang/boru/praxis/go/output`), the
   words that write to a run's output: `InstallPrint` installs `print`,
@@ -169,6 +170,20 @@ has eighteen packages so far:
   file still being imported is refused (`import_cycle`), as is one past
   `MaxImportDepth` and one the policy refuses. `Resolve` loads a module
   without binding its exports, so a tool can describe it.
+- **`describe`** (`github.com/boru-lang/boru/praxis/go/describe`), the
+  language's documentation for a program and for a tool: `Install`
+  installs `help`, which writes the overview to the registry's `Output`,
+  and `describe`, which writes the guide to the words by category and
+  the modules, or the page of a word, a category or a module it is
+  given. `Index` and `Name` write the same pages to a writer of the
+  host's, as `boru describe` and the REPL's `/describe` do; a module a
+  page names loads as `import` loads it. With `EnableDynamicHelp`, a
+  word a program defines gets examples computed when its page is first
+  asked for, run with the output going nowhere, an empty input and a
+  file system of its own, and kept on the registry. `MembersOfType`
+  lists what may follow a value of a type after a `.`, for an editor's
+  completion. (`referent`, which only reads the bindings, is one of
+  pure's quote words.)
 
 - **`praxis`** (`github.com/boru-lang/boru/praxis/go`), the slots on a
   registry that hold what a host hands a run, with the functions a host
@@ -273,9 +288,10 @@ package, `capabilities`, `policy` and `process`, the checker, basic and
 its content types, and pure; `modules/tui` the root package, `policy`,
 `process`, `modules/net` and `tuikit`, the checker, basic and its content
 types, and pure; `modules/vault` the root package, `capabilities`,
-`policy` and `modules/net`, the checker, basic and pure; and `loader`
-the root package, `capabilities`, `policy` and `modules/io`, pure and
-pure/format. The root package
+`policy` and `modules/net`, the checker, basic and pure; `loader` the
+root package, `capabilities`, `policy` and `modules/io`, pure and
+pure/format; and `describe` the root package, `capabilities` and
+`loader`, pure and its `help`. The root package
 links the capability implementations, and with them the network code, so
 a set or a module a lower tier may take does not live there.
 

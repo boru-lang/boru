@@ -7,6 +7,7 @@ import (
 
 	"github.com/boru-lang/boru/lang/go/native"
 	parser "github.com/boru-lang/boru/parser/go"
+	"github.com/boru-lang/boru/praxis/go/describe"
 )
 
 // TestModuleExportDocs asserts that every native-module FUNCTION export has a
@@ -44,7 +45,7 @@ func TestModuleExportDocs(t *testing.T) {
 			om := desc.Exports[ns]
 			for _, key := range om.Keys() {
 				v, _ := om.Get(key)
-				fn, ok := native.FnDefFromValue(v)
+				fn, ok := describe.FnDefFromValue(v)
 				if !ok {
 					continue // type export or non-function value
 				}
@@ -101,7 +102,7 @@ func TestModuleExamples(t *testing.T) {
 		for _, om := range desc.Exports {
 			for _, key := range om.Keys() {
 				v, _ := om.Get(key)
-				if fn, ok := native.FnDefFromValue(v); ok {
+				if fn, ok := describe.FnDefFromValue(v); ok {
 					byWord[key] = fn
 				}
 			}
@@ -181,7 +182,7 @@ func TestDescribeUsesAuthoredExamples(t *testing.T) {
 	InstallResolver(reg)
 
 	var b strings.Builder
-	native.DescribeName(reg, &b, "boru:net:fetch")
+	describe.Name(reg, &b, "boru:net:fetch")
 	out := b.String()
 	if !strings.Contains(out, `Net.fetch "https://api.example.com/v1/orders"`) {
 		t.Errorf("describe did not show the authored fetch examples:\n%s", out)
@@ -195,7 +196,7 @@ func TestDescribeUsesAuthoredExamples(t *testing.T) {
 	// An export with no authored examples keeps the generated ones —
 	// opt-in, not a silent loss of the existing output.
 	b.Reset()
-	native.DescribeName(reg, &b, "boru:array-util:reshape")
+	describe.Name(reg, &b, "boru:array-util:reshape")
 	if got := b.String(); !strings.Contains(got, ";#") {
 		t.Errorf("an export without authored examples lost its generated ones:\n%s", got)
 	}

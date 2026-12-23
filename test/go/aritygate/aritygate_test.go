@@ -281,8 +281,10 @@ var pinnedAritySites = map[string]int{
 	// changed meaning.
 	"pure/go/macro.go": 4,
 	// 3 -> 2: the return-type inference's site moved to pure/go/sigreturns.go
-	// with inspect, unchanged; no site changed meaning.
-	"lang/go/native/native_help.go": 2,
+	// with inspect, unchanged; no site changed meaning. The file moved here
+	// from lang/go/native/native_help.go with help and describe (praxis,
+	// slice 13); no site changed meaning.
+	"praxis/go/describe/help.go": 2,
 	// The codec's site moved here from lang/go/modules/net_codec.go with
 	// boru:net (praxis, slice 10); no site changed meaning.
 	"praxis/go/modules/net/codec.go": 1,

@@ -126,10 +126,10 @@ Language-agnostic content stays at the top of each component:
     structural `unpack`, the type words (`refine`, `class`, `is`,
     `as`, `convert`, `behave` and their kin), `inspect` and `canon`,
     the flex and XML words, the storage and accessor words, the array
-    and map words, the list, quote and walk words, and the macro words
-    live in `pure/go` and arrive as its sets (`pure_shim.go`
-    re-exports the Bytes type and the type words' helper help uses
-    (`renderSpec`) under its historical spelling). boru:time-util, with
+    and map words, the list, quote and walk words (`referent` among the
+    quote words), and the macro words live in `pure/go` and arrive as its
+    sets (`pure_shim.go` names what this package uses of them, the Bytes
+    type under its historical spelling among them). boru:time-util, with
     the calendar arithmetic it exports, is praxis's
     (`praxis/go/modules/timeutil`); `modules/time_host.go` offers it with
     the run's clock. So is boru:log, with its sinks and the slot that
@@ -152,7 +152,12 @@ Language-agnostic content stays at the top of each component:
     `modules/vault_host.go` add their slots to those a module body
     inherits (`native.ModuleInheritedCaps`). `boru:vault-tui`, the vault's
     app written in boru, stays here (`modules/vault_tui.go`,
-    `vault_tui.boru`): its body runs on the language.
+    `vault_tui.boru`): its body runs on the language. So are the `help`
+    and `describe` words, with the examples computed on the describing
+    engine for a word defined after startup and the members a value of a
+    type answers (`praxis/go/describe`); `native/register.go` installs
+    their set (`describe.Install`), and the documentation they render is
+    the package `pure/go/help`.
   - `natives.go` and the per-feature files (`prepare.go`, `sqlite.go`, …) —
     data-manipulation words historically owned
     by the `native` sub-package and merged into this consolidated
@@ -166,10 +171,6 @@ Language-agnostic content stays at the top of each component:
     binds over the reading run's file access: `readingFormat`) is
     boru:io's (`praxis/go/modules/io`); `format_shim.go` aliases the
     formats' names and `io_shim.go` boru:io's.
-  - `native_help.go`, `describe.go` — the `help` and `describe`
-    words, and the examples computed on the describing engine for a
-    word defined after startup; the documentation they render is the
-    package `pure/go/help`.
 - The capability implementations (`FileOps` and its OS-backed,
   in-memory, overlay and ZIP forms; `EnvOps`, `StreamProbe`, `Clock`,
   `HTTPOps`) and the permissions model are `praxis/go`'s

@@ -13,6 +13,7 @@ import (
 	"github.com/boru-lang/boru/lang/go/modules"
 	"github.com/boru-lang/boru/lang/go/native"
 	"github.com/boru-lang/boru/praxis/go/capabilities"
+	"github.com/boru-lang/boru/praxis/go/describe"
 	netmod "github.com/boru-lang/boru/praxis/go/modules/net"
 	"github.com/boru-lang/boru/praxis/go/policy"
 	fmtmods "github.com/boru-lang/boru/pure/format/go/modules"
@@ -260,7 +261,7 @@ func New(opts ...Options) (*Boru, error) {
 	reg.Manager = um
 
 	// Enable dynamic help generation for functions registered after this point.
-	native.EnableDynamicHelp(reg)
+	describe.EnableDynamicHelp(reg)
 	reg.MarkReady()
 
 	return &Boru{registry: reg, options: o, manager: um}, nil

@@ -1,7 +1,6 @@
 package native
 
 import (
-	"bytes"
 	"fmt"
 	"strings"
 	"testing"
@@ -15,8 +14,8 @@ import (
 // Wave-4 coverage for native_query.go (the boru:query DSL handlers), the
 // module words through lang's registry (file / native / data-file module
 // loading — the loader is praxis/go/loader's — export installation,
-// renames), describe.go (module describe paths), and module unpack
-// (pure/go: unpack.go) through the module loader.
+// renames), and module unpack (pure/go: unpack.go) through the module
+// loader. Describing a module is praxis/go/describe's, and tested there.
 
 // ---------------------------------------------------------------------------
 // Query DSL (native_query.go)
@@ -505,80 +504,6 @@ func TestW4LoaderResolve(t *testing.T) {
 	if _, err := loader.Resolve(r2, "boru:x"); err == nil ||
 		!strings.Contains(err.Error(), "not configured") {
 		t.Errorf("no-resolver ref: %v", err)
-	}
-}
-
-func TestW4DescribeModules(t *testing.T) {
-	r, _ := w4ModEnv(t)
-	run := func(name string) string {
-		var buf bytes.Buffer
-		DescribeName(r, &buf, name)
-		return buf.String()
-	}
-
-	// A file module: bare path (fallthrough) and colon-form word lookup.
-	if out := run("/mods/util/index.boru"); !strings.Contains(out, "Util.twice") ||
-		!strings.Contains(out, "Words (call as <export>.<word>):") {
-		t.Errorf("describe file module:\n%s", out)
-	}
-	if out := run("/mods/util/index.boru:twice"); !strings.Contains(out, "Util.twice — ") &&
-		!strings.Contains(out, "Util.twice") {
-		t.Errorf("describe module word:\n%s", out)
-	}
-	if out := run("/mods/util/index.boru:nope"); !strings.Contains(out, `no exported word "nope"`) ||
-		!strings.Contains(out, "Exported words:") {
-		t.Errorf("describe missing module word:\n%s", out)
-	}
-
-	// Native module through the resolver, with and without the boru: prefix.
-	if out := run("boru:fake"); !strings.Contains(out, "Fk.v") {
-		t.Errorf("describe boru:fake:\n%s", out)
-	}
-	// A *built-in-catalog* name routes through the canonical boru: id even
-	// when spelled bare, and shows the catalog summary line.
-	if out := run("type-util:tpartial"); !strings.Contains(out, "TypeUtil.tpartial") {
-		t.Errorf("describe type-util:tpartial:\n%s", out)
-	}
-	if out := run("type-util"); !strings.Contains(out, "boru:type-util — ") {
-		t.Errorf("describe bare builtin module name:\n%s", out)
-	}
-	// Unresolvable module reference.
-	if out := run("boru:zzz"); !strings.Contains(out, "cannot load module") {
-		t.Errorf("describe unknown module:\n%s", out)
-	}
-	// Unknown plain name falls to the terminal hint.
-	if out := run("w4-no-such-name"); !strings.Contains(out, "no description available") {
-		t.Errorf("describe unknown name:\n%s", out)
-	}
-	// An imported namespace's dotted export renders dynamic help.
-	if _, err := w3Run(t, r, `import "boru:fake"`); err != nil {
-		t.Fatal(err)
-	}
-	if out := run("Fk.fnx"); !strings.Contains(out, "Fk.fnx") {
-		t.Errorf("describe imported dotted word:\n%s", out)
-	}
-}
-
-func TestW4WriteModuleDescBuiltinSummary(t *testing.T) {
-	// The summary line renders when the ref names a catalogued built-in.
-	desc := ModuleDesc{Exports: map[string]*OrderedMap{}}
-	em := NewOrderedMap()
-	em.Set("info", NewInteger(1))
-	desc.Exports["Log"] = em
-	var buf bytes.Buffer
-	writeModuleDesc(&buf, "boru:log", desc)
-	out := buf.String()
-	if !strings.Contains(out, "boru:log — ") || !strings.Contains(out, "Log.info") {
-		t.Errorf("writeModuleDesc builtin:\n%s", out)
-	}
-	// exportInfoFromDesc skips non-function exports and nil maps.
-	desc.Exports["Nil"] = nil
-	if info := exportInfoFromDesc(desc, "info"); info != nil {
-		t.Error("a non-fn export should not produce FuncInfo")
-	}
-	names := exportWordNames(desc)
-	if len(names) != 1 || names[0] != "Log.info" {
-		t.Errorf("exportWordNames = %v", names)
 	}
 }
 

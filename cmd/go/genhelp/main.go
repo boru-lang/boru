@@ -18,6 +18,7 @@ import (
 	"github.com/boru-lang/boru/lang/go/native"
 	"github.com/boru-lang/boru/parser/go"
 	"github.com/boru-lang/boru/praxis/go/capabilities"
+	"github.com/boru-lang/boru/praxis/go/describe"
 	"github.com/boru-lang/boru/pure/go/help"
 )
 
@@ -76,7 +77,7 @@ func run(outPath string, errw io.Writer) error {
 	sort.Strings(words)
 
 	for _, word := range words {
-		info := native.BuildFuncInfo(reg, word)
+		info := describe.BuildFuncInfo(reg, word)
 		if info == nil {
 			continue
 		}

@@ -7,7 +7,7 @@
 //      buffer's `import "boru:…"` statements; no type-check needed).
 //   2. static type       — truncate the buffer right before the dot, run the
 //      checker, and read the receiver's type off the residual stack; then ask
-//      native.MembersOfType for that type's Micron properties / class /
+//      describe.MembersOfType for that type's Micron properties / class /
 //      record / user-Micron-kind fields.
 //   3. map keys (v2)     — when the type erases to a bare Map, recover the keys
 //      from the nearest `def <recv> { … }` literal in the source.
@@ -22,7 +22,7 @@ import (
 
 	lang "github.com/boru-lang/boru/lang/go"
 	"github.com/boru-lang/boru/lang/go/modules"
-	"github.com/boru-lang/boru/lang/go/native"
+	"github.com/boru-lang/boru/praxis/go/describe"
 )
 
 // completionItemsAt returns member completions when the cursor follows a
@@ -118,7 +118,7 @@ func (s *server) memberItems(src string, recv receiverInfo) []CompletionItem {
 	if a, err := newCompletionBoru(); err == nil {
 		res, _ := a.Check(src[:recv.dotOffset])
 		typeName := lastStackType(res.Stack)
-		if members := native.MembersOfType(typeName, a.NativeRegistry()); len(members) > 0 {
+		if members := describe.MembersOfType(typeName, a.NativeRegistry()); len(members) > 0 {
 			return membersToItems(members)
 		}
 		// 3. v2 — the type erased to a bare Map; recover keys from a
@@ -193,8 +193,8 @@ func (s *server) moduleMemberItems(src, word string) []CompletionItem {
 	return nil
 }
 
-// membersToItems converts native.Member values to completion items.
-func membersToItems(members []native.Member) []CompletionItem {
+// membersToItems converts describe.Member values to completion items.
+func membersToItems(members []describe.Member) []CompletionItem {
 	items := make([]CompletionItem, 0, len(members))
 	for _, m := range members {
 		kind := completionKindProperty

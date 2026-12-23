@@ -124,8 +124,8 @@ read parent context at load time), but real.
 ## 4. Edge cases to handle
 
 1. **Check-mode vs run-mode passes.** `import` runs in check mode too
-   (every `import` signature is `RunInCheckMode: true`,
-   `native_misc.go:187`). A cache on a long-lived registry must not let
+   (every `import` signature runs in check mode, `core.RunInCheck()` in
+   `pure/go/module.go`). A cache on a long-lived registry must not let
    a `ModuleDesc` produced during the check pass leak into the run pass.
    Mitigation: key/scope the cache per pass, or clear it between passes.
 

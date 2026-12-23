@@ -48,7 +48,7 @@ var sets = []wordSet{
 	{"pure/module", pure.InstallModule,
 		[]string{"export", "import", "module"}},
 	{"pure/quote", pure.InstallQuote,
-		[]string{"codequote", "quote", "reach", "word"}},
+		[]string{"codequote", "quote", "reach", "referent", "word"}},
 	{"pure/sort", pure.InstallSort,
 		[]string{"sort"}},
 	{"pure/storage", pure.InstallStorage,

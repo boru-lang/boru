@@ -311,13 +311,10 @@ var (
 	TandValues                = core.TandValues
 	ValidateWordName          = core.ValidateWordName
 	TypeOf                    = core.TypeOf
-	TypeNameOf                = core.TypeNameOf
 	TypePathOf                = core.TypePathOf
 	ValueType                 = core.ValueType
 	NewNone                   = core.NewNone
 	NewNegation               = core.NewNegation
-	IsNegation                = core.IsNegation
-	AsNegation                = core.AsNegation
 	FormatFloat               = core.FormatFloat
 	NewTypedListWithElements  = core.NewTypedListWithElements
 	NewTypedMapWithEntries    = core.NewTypedMapWithEntries
@@ -338,8 +335,6 @@ var (
 	PushGenBindings           = core.PushGenBindings
 	PopGenBindings            = core.PopGenBindings
 	InstantiateSchema         = core.InstantiateSchema
-	AsSurfaceType             = core.AsSurfaceType
-	IsSurfaceType             = core.IsSurfaceType
 	FnDefsOverlap             = core.FnDefsOverlap
 	FnSigMatchesSpec          = core.FnSigMatchesSpec
 	FnSigSatisfiesSpec        = core.FnSigSatisfiesSpec
@@ -425,7 +420,6 @@ var (
 	FormatValueJSON          = core.FormatValueJSON
 	FormatValueJSONStrict    = core.FormatValueJSONStrict
 	NewAtom                  = core.NewAtom
-	AtomReferent             = core.AtomReferent
 	NewBoolean               = core.NewBoolean
 	// NewCalendarDuration moved to lang/go/engine/native_temporal.go (Step 8).
 	StampModuleCallGates     = core.StampModuleCallGates
@@ -590,7 +584,6 @@ func IsSplice(v *core.Value) bool                            { return core.IsSpl
 func AsSplice(v *core.Value) (core.SpliceInfo, error)        { return core.AsSplice(v) }
 func IsMove(v *core.Value) bool                              { return core.IsMove(v) }
 func IsNone(v *core.Value) bool                              { return core.IsNone(v) }
-func IsClassType(v *core.Value) bool                         { return core.IsClassType(v) }
 func IsOpenParen(v *core.Value) bool                         { return core.IsOpenParen(v) }
 func IsParenExpr(v *core.Value) bool                         { return core.IsParenExpr(v) }
 func IsReturnCheck(v *core.Value) bool                       { return core.IsReturnCheck(v) }

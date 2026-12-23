@@ -395,8 +395,9 @@ These take the `r *Registry` the handler already gets and call existing
 algorithms: `Debug.parse` → `r.ParseFunc(src)` (the `Vm.parse` path);
 `Debug.disasm` → `runUnderHook` variant with `sub.SetRecorder(rec)`,
 return the StackForm ops as a list; `Debug.sig`/`body`/`explain` →
-`native.FnDefFromValue` + the `describe` formatter; `Debug.deps` →
-`native.WalkBodyWords` (the closure-capture walker).
+`describe.FnDefFromValue` (`praxis/go/describe`) + the `describe`
+formatter; `Debug.deps` → `native.WalkBodyWords` (the closure-capture
+walker).
 
 **(D) System structure — read the registry off the handler arg.**
 `Debug.words` → `r.Defs.Names()` ∪ native table; `Debug.defs` →

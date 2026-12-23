@@ -364,7 +364,8 @@ summaries and examples.
   tag (`{cmd: "get"}`) and bind a typed field (`reply: Pid`) into its body. Blocks
   when the mailbox is empty. Returns the chosen clause's result. The optional
   `after <ms>` clause's deadline reuses the existing `TTimeout` machinery
-  (`lang/go/native/native_misc.go`) rather than a fresh timer; `after 0` polls once
+  (boru:time-util's, `praxis/go/modules/timeutil`) rather than a fresh
+  timer; `after 0` polls once
   and otherwise fires immediately. An optional `{select: true}` restores bounded
   selective receive (§3) for the rare out-of-order case.
 - **`register <name> <pid>`** — bind a name to a pid in the shared registry.

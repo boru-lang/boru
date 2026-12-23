@@ -1,13 +1,14 @@
-package native
+package describe
 
 import (
 	"strings"
 	"testing"
 
+	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/pure/go/help"
 )
 
-// native_help_returns_test.go pins two things `describe` promises about a
+// returns_test.go pins two things `describe` promises about a
 // word it renders from live registry data: WHAT IT RETURNS, and what the
 // synthetic example under it may say when the engine refuses to run it.
 //
@@ -25,17 +26,17 @@ import (
 // per-leaf Integer/Float overloads), and the shape a host registering such
 // a word through the public API gets. The handler is never called: describe
 // reads signatures, it does not run the word.
-func unaryMathReg(t *testing.T, name string, args ...*Type) *Registry {
+func unaryMathReg(t *testing.T, name string, args ...*core.Type) *core.Registry {
 	t.Helper()
-	r := seam5Reg(t)
-	r.RegisterNativeFunc(NativeFunc{
+	r := reg(t)
+	r.RegisterNativeFunc(core.NativeFunc{
 		Name: name,
-		Signatures: []Signature{{
+		Signatures: []core.Signature{{
 			Args: args,
-			Impl: Go(func(_ []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
-				return []Value{NewInteger(0)}, nil
+			Impl: core.Go(func(_ []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
+				return []core.Value{core.NewInteger(0)}, nil
 			}),
-			Returns:    []*Type{TNumber},
+			Returns:    []*core.Type{core.TNumber},
 			BarrierPos: -1,
 		}},
 	})
@@ -61,33 +62,33 @@ func unaryMathReg(t *testing.T, name string, args ...*Type) *Registry {
 func TestUnaryMathReturnsPerWord(t *testing.T) {
 	cases := []struct {
 		word string
-		args []*Type
+		args []*core.Type
 		want string
 		why  string
 	}{
 		// abs/negate: the argument's own type, per overload.
-		{"abs", []*Type{TInteger}, "Integer", "abs of an Integer stays an Integer"},
-		{"abs", []*Type{TFloat}, "Float", "abs of a Float stays a Float — not the Integer its sibling overload gives"},
-		{"negate", []*Type{TInteger}, "Integer", "negate preserves its argument's type"},
-		{"negate", []*Type{TFloat}, "Float", "negate preserves its argument's type"},
+		{"abs", []*core.Type{core.TInteger}, "Integer", "abs of an Integer stays an Integer"},
+		{"abs", []*core.Type{core.TFloat}, "Float", "abs of a Float stays a Float — not the Integer its sibling overload gives"},
+		{"negate", []*core.Type{core.TInteger}, "Integer", "negate preserves its argument's type"},
+		{"negate", []*core.Type{core.TFloat}, "Float", "negate preserves its argument's type"},
 
 		// sign and the rounding family: Integer, whatever came in.
-		{"sign", []*Type{TInteger}, "Scalar/Number/Integer", "sign yields -1/0/1"},
-		{"sign", []*Type{TFloat}, "Scalar/Number/Integer", "sign of a Float is still one of -1/0/1, NOT a Float"},
-		{"ceil", []*Type{TFloat}, "Scalar/Number/Integer", "ceil lands on a whole number"},
-		{"floor", []*Type{TFloat}, "Scalar/Number/Integer", "floor lands on a whole number"},
-		{"round", []*Type{TFloat}, "Scalar/Number/Integer", "round lands on a whole number"},
-		{"trunc", []*Type{TFloat}, "Scalar/Number/Integer", "trunc lands on a whole number"},
+		{"sign", []*core.Type{core.TInteger}, "Scalar/Number/Integer", "sign yields -1/0/1"},
+		{"sign", []*core.Type{core.TFloat}, "Scalar/Number/Integer", "sign of a Float is still one of -1/0/1, NOT a Float"},
+		{"ceil", []*core.Type{core.TFloat}, "Scalar/Number/Integer", "ceil lands on a whole number"},
+		{"floor", []*core.Type{core.TFloat}, "Scalar/Number/Integer", "floor lands on a whole number"},
+		{"round", []*core.Type{core.TFloat}, "Scalar/Number/Integer", "round lands on a whole number"},
+		{"trunc", []*core.Type{core.TFloat}, "Scalar/Number/Integer", "trunc lands on a whole number"},
 
 		// The default arm: everything else on the unary-math list.
-		{"sqrt", []*Type{TInteger}, "Scalar/Number/Float", "sqrt of an Integer is a Float — the default arm does NOT echo its argument"},
-		{"log", []*Type{TFloat}, "Scalar/Number/Float", "the logarithms are Float-valued"},
-		{"sin", []*Type{TInteger}, "Scalar/Number/Float", "trig is Float-valued even over an Integer angle"},
-		{"atan", []*Type{TFloat}, "Scalar/Number/Float", "the inverse trig words are on the list too"},
+		{"sqrt", []*core.Type{core.TInteger}, "Scalar/Number/Float", "sqrt of an Integer is a Float — the default arm does NOT echo its argument"},
+		{"log", []*core.Type{core.TFloat}, "Scalar/Number/Float", "the logarithms are Float-valued"},
+		{"sin", []*core.Type{core.TInteger}, "Scalar/Number/Float", "trig is Float-valued even over an Integer angle"},
+		{"atan", []*core.Type{core.TFloat}, "Scalar/Number/Float", "the inverse trig words are on the list too"},
 
 		// Negatives: what the table must NOT answer for.
-		{"root", []*Type{TFloat}, "Number", "the list is closed — a host word that merely looks like unary math keeps its own declared return"},
-		{"abs", []*Type{TFloat, TFloat}, "Number", "the rule is one-argument only; a two-argument abs is not the abs the table knows"},
+		{"root", []*core.Type{core.TFloat}, "Number", "the list is closed — a host word that merely looks like unary math keeps its own declared return"},
+		{"abs", []*core.Type{core.TFloat, core.TFloat}, "Number", "the rule is one-argument only; a two-argument abs is not the abs the table knows"},
 	}
 
 	for _, tc := range cases {
@@ -126,10 +127,10 @@ func describedLine(t *testing.T, out, prefix string) string {
 
 // describeRegisteredWord renders one word from a registry that holds it
 // as a native.
-func describeRegisteredWord(t *testing.T, word string, args ...*Type) string {
+func describeRegisteredWord(t *testing.T, word string, args ...*core.Type) string {
 	t.Helper()
 	var out strings.Builder
-	DescribeName(unaryMathReg(t, word, args...), &out, word)
+	Name(unaryMathReg(t, word, args...), &out, word)
 	return out.String()
 }
 
@@ -139,20 +140,20 @@ func describeRegisteredWord(t *testing.T, word string, args ...*Type) string {
 // sentence a user is told, and the pair below is the one they would notice
 // was wrong.
 func TestDescribeRendersInferredUnaryMathReturn(t *testing.T) {
-	if got := describedLine(t, describeRegisteredWord(t, "abs", TFloat), "[ "); got != "[ [Float] Float ]" {
+	if got := describedLine(t, describeRegisteredWord(t, "abs", core.TFloat), "[ "); got != "[ [Float] Float ]" {
 		t.Errorf("describe abs over a Float renders %q, want a Float return", got)
 	}
 
 	// The pair: same argument type, different answer. If the sign arm were
 	// lost to the default, this line would read `[ [Float] Float ]` too and
 	// the two words would become indistinguishable in the docs.
-	if got := describedLine(t, describeRegisteredWord(t, "sign", TFloat), "[ "); got != "[ [Float] Integer ]" {
+	if got := describedLine(t, describeRegisteredWord(t, "sign", core.TFloat), "[ "); got != "[ [Float] Integer ]" {
 		t.Errorf("describe sign over a Float renders %q, want an Integer return", got)
 	}
 
 	// Negative: an off-list word is rendered from its own declaration, so
 	// the table cannot invent a narrower promise than the word made.
-	if got := describedLine(t, describeRegisteredWord(t, "root", TFloat), "[ "); got != "[ [Float] Number ]" {
+	if got := describedLine(t, describeRegisteredWord(t, "root", core.TFloat), "[ "); got != "[ [Float] Number ]" {
 		t.Errorf("describe root renders %q, want its declared Number return", got)
 	}
 }
@@ -163,8 +164,8 @@ func TestDescribeRendersInferredUnaryMathReturn(t *testing.T) {
 // so reporting the type alone — Integer for a word that only ever yields 22
 // — names a contract wider than the one the checker enforces.
 func TestSigReturnNamesPrefersReturnPattern(t *testing.T) {
-	r := seam5Reg(t)
-	if _, err := seam5Run(r, `def only22 fn x:String 22 [22]`); err != nil {
+	r := reg(t)
+	if _, err := runSrc(r, `def only22 fn x:String 22 [22]`); err != nil {
 		t.Fatalf("def only22: %v", err)
 	}
 	info := BuildFuncInfo(r, "only22")
@@ -178,7 +179,7 @@ func TestSigReturnNamesPrefersReturnPattern(t *testing.T) {
 	// Negative: where the declaration names a plain type there IS no
 	// pattern to prefer, and the type must still be reported. A pattern
 	// branch that fired unconditionally would render something else here.
-	if _, err := seam5Run(r, `def anyint fn x:String Integer [22]`); err != nil {
+	if _, err := runSrc(r, `def anyint fn x:String Integer [22]`); err != nil {
 		t.Fatalf("def anyint: %v", err)
 	}
 	info = BuildFuncInfo(r, "anyint")
@@ -193,8 +194,8 @@ func TestSigReturnNamesPrefersReturnPattern(t *testing.T) {
 // builtin's spelling — `def sign fn x:Float Float [x]` reported
 // Scalar/Number/Integer, a contract that function does not have.
 func TestDefinedWordKeepsItsOwnReturns(t *testing.T) {
-	r := seam5Reg(t)
-	if _, err := seam5Run(r, `def sign fn x:Float Float [x]`); err != nil {
+	r := reg(t)
+	if _, err := runSrc(r, `def sign fn x:Float Float [x]`); err != nil {
 		t.Fatalf("def sign: %v", err)
 	}
 	info := BuildFuncInfo(r, "sign")
@@ -218,23 +219,23 @@ func TestDefinedWordKeepsItsOwnReturns(t *testing.T) {
 // nobody imported keeps its `;# ...` placeholder), so nothing is recorded
 // and the placeholder survives.
 func TestSyntheticExampleDocumentsRefusal(t *testing.T) {
-	r := seam5Reg(t)
+	r := reg(t)
 	EnableDynamicHelp(r)
 	r.MarkReady()
-	r.RegisterNativeFunc(NativeFunc{
+	r.RegisterNativeFunc(core.NativeFunc{
 		Name: "zzhelp-refuse",
-		Signatures: []Signature{{
-			Args: []*Type{TBoolean},
-			Impl: Go(func(_ []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
-				return nil, &BoruError{Code: "type_error", Detail: "zzhelp-refuse: not on a Boolean"}
+		Signatures: []core.Signature{{
+			Args: []*core.Type{core.TBoolean},
+			Impl: core.Go(func(_ []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
+				return nil, &core.BoruError{Code: "type_error", Detail: "zzhelp-refuse: not on a Boolean"}
 			}),
-			Returns:    []*Type{TBoolean},
+			Returns:    []*core.Type{core.TBoolean},
 			BarrierPos: -1,
 		}},
 	})
 
 	var out strings.Builder
-	DescribeName(r, &out, "zzhelp-refuse")
+	Name(r, &out, "zzhelp-refuse")
 	if got := describedLine(t, out.String(), "zzhelp-refuse true"); got != "zzhelp-refuse true ;# error [boru/type_error]" {
 		t.Errorf("the example line reads %q, want the refusal documented as itself", got)
 	}

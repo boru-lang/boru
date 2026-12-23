@@ -232,7 +232,7 @@ is the same conservative stance anonymous lambdas take (`Returns=[Any]`,
 see `lang/go/CLAUDE.md` "Lambda Syntax").
 
 `describe` integrates through the **live registry path**
-(`lang/go/native/describe.go` — `BuildQualifiedFuncInfo` / dynamic help),
+(`praxis/go/describe` — `BuildQualifiedFuncInfo` / dynamic help),
 not static help entries. The signature line is synthesized from the func's
 `reflect.Type` (param/return Go types shown for orientation) plus a generated
 one-line summary noting the backing Go symbol:
@@ -307,7 +307,7 @@ registered; behaviour is deterministic across runs.
 6. `lang/go/boru.go` — `(*Boru).RegisterGoPackage` (or an `Options` field) and
    wiring of the new resolver, parallel to `modules.InstallResolver`.
 7. `lang/go/policy/` — a `go`/`go-modules` scope gating the import op.
-8. `lang/go/native/describe.go` — synthesize help from `reflect.Type` for
+8. `praxis/go/describe/describe.go` — synthesize help from `reflect.Type` for
    `go:` namespaces.
 9. Tests: positive **and** negative (per `lang/go/CLAUDE.md` "Test discipline")
    — inconvertible args, unregistered package, policy-denied import,

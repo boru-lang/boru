@@ -119,16 +119,16 @@ func TestSeam6C2AsModuleDescNonModule(t *testing.T) {
 
 func TestSeam6C2ModuleExportGetArms(t *testing.T) {
 	// A facet-less value answers nothing.
-	if _, ok := moduleExportGet(NewInteger(1), "$name"); ok {
+	if _, ok := pure.ModuleExportGet(NewInteger(1), "$name"); ok {
 		t.Fatal("a facet-less value must answer no keys")
 	}
 	// A facet-carrying non-map answers synthetics but no fields.
 	odd := core.WithModuleNS(NewInteger(1), "E", Value{})
-	if _, ok := moduleExportGet(odd, "missing"); ok {
+	if _, ok := pure.ModuleExportGet(odd, "missing"); ok {
 		t.Fatal("nil fields must answer no keys")
 	}
 	// The synthetic keys resolve from the facet.
-	if name, ok := moduleExportGet(odd, "$name"); !ok {
+	if name, ok := pure.ModuleExportGet(odd, "$name"); !ok {
 		t.Fatal("$name must resolve")
 	} else if s, _ := AsString(name); s != "E" {
 		t.Fatalf("expected export name E, got %v", name)
@@ -137,15 +137,15 @@ func TestSeam6C2ModuleExportGetArms(t *testing.T) {
 	fields := NewOrderedMap()
 	fields.Set("a", NewInteger(1))
 	ns := pure.NewModuleNamespace("E", fields, mod)
-	if got, ok := moduleExportGet(ns, "$module"); !ok || !got.Parent().Equal(TModuleInst) {
+	if got, ok := pure.ModuleExportGet(ns, "$module"); !ok || !got.Parent().Equal(TModuleInst) {
 		t.Fatalf("$module must resolve to the Module descriptor, got %v", got)
 	}
-	if got, ok := moduleExportGet(ns, "a"); !ok {
+	if got, ok := pure.ModuleExportGet(ns, "a"); !ok {
 		t.Fatal("field a must resolve")
 	} else if n, _ := AsInteger(got); n != 1 {
 		t.Fatalf("expected 1, got %v", got)
 	}
-	if _, ok := moduleExportGet(ns, "missing"); ok {
+	if _, ok := pure.ModuleExportGet(ns, "missing"); ok {
 		t.Fatal("missing field must not resolve")
 	}
 }

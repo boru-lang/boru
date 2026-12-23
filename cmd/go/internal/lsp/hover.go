@@ -5,7 +5,7 @@ package lsp
 import (
 	"strings"
 
-	"github.com/boru-lang/boru/lang/go/native"
+	"github.com/boru-lang/boru/praxis/go/describe"
 	helppkg "github.com/boru-lang/boru/pure/go/help"
 )
 
@@ -21,8 +21,8 @@ func (s *server) buildHover(src string, pos Position) *Hover {
 
 	var body string
 	if reg := s.ensureRegistry(); reg != nil {
-		if info := native.BuildFuncInfo(reg, word); info != nil {
-			body = native.FormatWordHelp(reg, *info)
+		if info := describe.BuildFuncInfo(reg, word); info != nil {
+			body = describe.FormatWordHelp(reg, *info)
 		}
 	}
 	if body == "" {

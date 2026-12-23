@@ -10,12 +10,13 @@ import (
 	"github.com/boru-lang/boru/praxis/go/capabilities"
 )
 
-// Coverage tests for native_misc.go: help/describe, referent, imports
-// through lang's file loader (file, data and bare-module imports, in a run
-// and in check mode, and native imports through the resolver), await
-// options parsing, the stack-first read form, and the Timeout/Interval
-// format behaviors. Positive and negative shapes are paired throughout.
-// The module words' own tests are pure's (pure/go/module_test.go).
+// Coverage tests for imports through lang's file loader (file, data and
+// bare-module imports, in a run and in check mode, and native imports
+// through the resolver), the stack-first read form, and the
+// Timeout/Interval format behaviors. Positive and negative shapes are
+// paired throughout. The module words' own tests are pure's
+// (pure/go/module_test.go); help and describe's are praxis's
+// (praxis/go/describe), and referent's pure's (pure/go/quote_test.go).
 
 // runMiscCovWith parses and runs src on a pre-configured registry, returning
 // the canonical stack render, whatever was printed to r.Output, and any error.
@@ -30,135 +31,6 @@ func runMiscCovWith(t *testing.T, r *Registry, src string) (string, string, erro
 	}
 	out, runErr := NewTop(r).Run(toks)
 	return Canon(out), buf.String(), runErr
-}
-
-func runMiscCov(t *testing.T, src string) (string, string, error) {
-	t.Helper()
-	r, err := DefaultRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return runMiscCovWith(t, r, src)
-}
-
-// ---- help / describe --------------------------------------------------------
-
-func TestMiscCovHelpOverview(t *testing.T) {
-	_, printed, err := runMiscCov(t, `help`)
-	if err != nil {
-		t.Fatalf("help: %v", err)
-	}
-	if !strings.Contains(printed, "boru") {
-		t.Errorf("help output should mention boru, got %q", printed)
-	}
-}
-
-func TestMiscCovDescribeIndex(t *testing.T) {
-	_, printed, err := runMiscCov(t, `describe`)
-	if err != nil {
-		t.Fatalf("describe: %v", err)
-	}
-	if !strings.Contains(printed, "boru language reference") {
-		t.Errorf("describe index missing header, got %q", printed[:min(len(printed), 120)])
-	}
-}
-
-func TestMiscCovDescribeWord(t *testing.T) {
-	_, printed, err := runMiscCov(t, `describe 'add'`)
-	if err != nil {
-		t.Fatalf("describe 'add': %v", err)
-	}
-	if !strings.Contains(printed, "add") {
-		t.Errorf("describe 'add' output missing the word, got %q", printed)
-	}
-
-	// An unknown name reports, it does not error.
-	_, printed, err = runMiscCov(t, `describe 'zz-no-such-word-zz'`)
-	if err != nil {
-		t.Fatalf("describe unknown: %v", err)
-	}
-	if !strings.Contains(printed, "no description available") {
-		t.Errorf("describe unknown should say so, got %q", printed)
-	}
-}
-
-// describe on a class-bound name renders the schema view (formatTypeSchema).
-func TestMiscCovDescribeClassSchema(t *testing.T) {
-	_, printed, err := runMiscCov(t, `def Point class {x:Integer y:0} describe 'Point'`)
-	if err != nil {
-		t.Fatalf("describe class: %v", err)
-	}
-	for _, frag := range []string{"class", "Fields:", "(required)", "(default)", "make Point"} {
-		if !strings.Contains(printed, frag) {
-			t.Errorf("class schema missing %q, got %q", frag, printed)
-		}
-	}
-
-	// The refine chain marks inherited fields and names the parent.
-	_, printed, err = runMiscCov(t,
-		`def Point class {x:Integer y:0} def Point3 refine Point {z:3} describe 'Point3'`)
-	if err != nil {
-		t.Fatalf("describe refined class: %v", err)
-	}
-	for _, frag := range []string{"Refines:", "(inherited)"} {
-		if !strings.Contains(printed, frag) {
-			t.Errorf("refined schema missing %q, got %q", frag, printed)
-		}
-	}
-}
-
-// describe on a surface-bound name renders the contract view
-// (formatSurfaceSchema), including the fn-shape rendering.
-func TestMiscCovDescribeSurfaceSchema(t *testing.T) {
-	_, printed, err := runMiscCov(t,
-		`def Shape surface {area: (fnsig [[Self] [Float]])} describe 'Shape'`)
-	if err != nil {
-		t.Fatalf("describe surface: %v", err)
-	}
-	for _, frag := range []string{"surface", "Required operations", "area", "Conformance"} {
-		if !strings.Contains(printed, frag) {
-			t.Errorf("surface schema missing %q, got %q", frag, printed)
-		}
-	}
-}
-
-// formatSurfaceSchema declines a non-surface value.
-func TestMiscCovFormatSurfaceSchemaNonSurface(t *testing.T) {
-	if got := formatSurfaceSchema("X", NewInteger(1)); got != "" {
-		t.Errorf("formatSurfaceSchema(non-surface) = %q, want empty", got)
-	}
-}
-
-// ---- referent ----------------------------------------------------------------
-
-func TestMiscCovReferent(t *testing.T) {
-	got, _, err := runMiscCov(t, `def xv 5 referent xv/q`)
-	if err != nil {
-		t.Fatalf("referent bound: %v", err)
-	}
-	if got != "5" {
-		t.Errorf("referent xv/q = %q, want 5", got)
-	}
-
-	_, _, err = runMiscCov(t, `referent zz-unbound-name-zz/q`)
-	if err == nil || !strings.Contains(err.Error(), "no referent") {
-		t.Errorf("referent of unbound atom: err = %v, want 'no referent'", err)
-	}
-}
-
-func TestMiscCovReferentTypeLiteral(t *testing.T) {
-	r, err := DefaultRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		if rec := recover(); rec != nil {
-			t.Fatalf("panic: %v", rec)
-		}
-	}()
-	if _, herr := referentHandler([]Value{NewTypeLiteral(TAtom)}, nil, nil, r); herr == nil {
-		t.Error("referent of a bare Atom literal must error")
-	}
 }
 
 // ---- file / data / bare / native imports ---------------------------------------
@@ -480,17 +352,4 @@ func mustCovInt(t *testing.T, v Value) int64 {
 		t.Fatalf("not an integer: %v", v)
 	}
 	return n
-}
-
-// ---- second wave: handler branches dispatch cannot deliver ---------------------
-
-// A quoted atom captured via `quote` carries a referent snapshot.
-func TestMiscCovReferentQuoteSnapshot(t *testing.T) {
-	got, _, err := runMiscCov(t, `def xv 5 referent (quote xv)`)
-	if err != nil {
-		t.Fatalf("referent (quote xv): %v", err)
-	}
-	if got != "5" {
-		t.Errorf("referent (quote xv) = %q, want 5", got)
-	}
 }

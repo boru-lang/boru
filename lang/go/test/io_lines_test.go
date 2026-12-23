@@ -137,8 +137,9 @@ func TestReadLineReaderError(t *testing.T) {
 }
 
 // A swapped r.Input must not be served from the old reader's buffer. Live
-// code does swap it (native_help.go, around the example runner), so the
-// holder records which reader it wrapped and rebuilds on a mismatch.
+// code does swap it (praxis/go/describe's help.go, around the example
+// runner), so the holder records which reader it wrapped and rebuilds on a
+// mismatch.
 func TestReadLineRebuildsOnInputSwap(t *testing.T) {
 	a, err := lang.New()
 	if err != nil {

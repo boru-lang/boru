@@ -9,7 +9,7 @@ import (
 )
 
 // Direct arm coverage for the io read/write check-mode models
-// (readReturns / writeReturns in native_misc.go). The corpus drives the
+// (readReturns / writeReturns in readwrite.go). The corpus drives the
 // mainline shapes end to end (a made Pathon routing text / bytes /
 // positioned reads); these tests pin the decline arms and the format
 // table the rows cannot reach.

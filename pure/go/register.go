@@ -202,9 +202,10 @@ func InstallModule(r *core.Registry) error {
 
 // InstallQuote installs the quote words: quote and codequote, which hold a
 // value back from evaluation (a word as an Atom, a list as data, and for
-// codequote a paren as code); reach, which builds a lens over a receiver
-// from a list of keys; and word, which binds a value that splices where it
-// is referenced.
+// codequote a paren as code); referent, which answers what an Atom's name
+// refers to (what quote recorded, or else what the name is bound to now);
+// reach, which builds a lens over a receiver from a list of keys; and word,
+// which binds a value that splices where it is referenced.
 func InstallQuote(r *core.Registry) error {
 	return installNatives(r, "pure/quote", quoteNatives)
 }

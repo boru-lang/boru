@@ -9,6 +9,7 @@ import (
 
 	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/lang/go/native"
+	"github.com/boru-lang/boru/praxis/go/describe"
 	"github.com/boru-lang/boru/praxis/go/stackform"
 	pure "github.com/boru-lang/boru/pure/go"
 )
@@ -216,7 +217,7 @@ func debugNatives() []native.NativeFunc {
 						return nil, err
 					}
 					var sb strings.Builder
-					native.DescribeName(r, &sb, name)
+					describe.Name(r, &sb, name)
 					return []native.Value{native.NewString(strings.TrimRight(sb.String(), "\n"))}, nil
 				}),
 			}},

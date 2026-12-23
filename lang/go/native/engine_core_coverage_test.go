@@ -3,6 +3,8 @@ package native
 import (
 	"strings"
 	"testing"
+
+	pure "github.com/boru-lang/boru/pure/go"
 )
 
 // =============================================================================
@@ -656,7 +658,7 @@ func TestEngineCoreModuleImportAll(t *testing.T) {
 	if len(result) != 1 || ModuleNSOf(result[0]) == nil {
 		t.Fatalf("coreExp should be a module namespace, got %v", result)
 	}
-	v, ok := moduleExportGet(result[0], "v")
+	v, ok := pure.ModuleExportGet(result[0], "v")
 	_as31, _ := AsInteger(v)
 	if !ok || _as31 != 88 {
 		t.Errorf("coreExp.v = %v, want 88", v)
