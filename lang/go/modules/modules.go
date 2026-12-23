@@ -36,13 +36,13 @@ import (
 // (praxis/go/modules/rand, praxis/go/modules/timeutil,
 // praxis/go/modules/log, praxis/go/modules/io, praxis/go/modules/net,
 // praxis/go/modules/tui and praxis/go/modules/vault), and so are cli,
-// sift and vault-tui, which are written in boru (praxis/go/modules/cli,
-// praxis/go/modules/sift and praxis/go/modules/vaulttui, on
+// sift, vault-tui and test, which are written in boru
+// (praxis/go/modules/cli, praxis/go/modules/sift,
+// praxis/go/modules/vaulttui and praxis/go/modules/test, on
 // praxis/go/bodymod); find answers all of them.
 var modules = map[string]func(parent *native.Registry) (native.ModuleDesc, error){
 	"vm":     BuildVMModule,
 	"report": BuildReportModule,
-	"test":   BuildTestModule,
 	"query":  BuildQueryModule,
 	"model":  BuildModelModule,
 	"repl":   BuildReplModule,
@@ -113,8 +113,9 @@ func find(name string) (pure.NativeModule, bool) {
 // praxis/go/modules/timeutil, praxis/go/modules/log, praxis/go/modules/io,
 // praxis/go/modules/net, praxis/go/modules/tui and
 // praxis/go/modules/vault, and the modules written in boru:
-// praxis/go/modules/cli, praxis/go/modules/sift and
-// praxis/go/modules/vaulttui). The language offers them all, so it makes
+// praxis/go/modules/cli, praxis/go/modules/sift,
+// praxis/go/modules/vaulttui and praxis/go/modules/test). The language
+// offers them all, so it makes
 // them once. Its boru:string-util normalises Unicode, with x/text's
 // normaliser (normalize.Unicode), which pure does not link; its
 // boru:minilang reads Micron literals and answers jq's clock and
@@ -124,7 +125,7 @@ func find(name string) (pure.NativeModule, bool) {
 // (randModule), its boru:time-util reads the time from that clock
 // (timeModule), its boru:log stamps its records from it (logModule), and
 // its boru:net has the API words after fetch (netModule); the bodies of
-// boru:cli, boru:sift and boru:vault-tui run on the language
+// boru:cli, boru:sift, boru:vault-tui and boru:test run on the language
 // (bodyModules).
 var layerModules = func() map[string]pure.NativeModule {
 	byName := map[string]pure.NativeModule{}
@@ -220,9 +221,10 @@ func InstallRandExports(r *native.Registry) error {
 	return installModuleExports(r, randModule())
 }
 
-// InstallTestExports builds the test module and installs its exports as defs.
+// InstallTestExports builds the test module (praxis/go/modules/test, on
+// the language: bodyModules) and installs its exports as defs.
 func InstallTestExports(r *native.Registry) error {
-	desc, err := BuildTestModule(r)
+	desc, err := layerModules["test"].Build(r)
 	if err != nil {
 		return err
 	}

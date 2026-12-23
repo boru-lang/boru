@@ -16,22 +16,3 @@ func randModule() pure.NativeModule {
 		return native.EffectiveClock(parent).Now().UnixNano()
 	})
 }
-
-// BuildSeededRandRegistry returns a fresh registry of the whole language
-// whose word table also holds boru:rand's words, bound to a generator of
-// their own seeded with seed, under the names its methods dispatch to
-// (rand-int, rand-bool, …; randmod.Natives). boru:test's shrinker replays
-// a generator body's stack form on it: the form calls the rand words by
-// those names, which a registry without them could not dispatch, and the
-// language's other words (arithmetic, comparison, the stack words), which
-// a gen body may mix with them.
-func BuildSeededRandRegistry(seed int64) (*native.Registry, error) {
-	r, err := newDefaultRegistry()
-	if err != nil {
-		return nil, err
-	}
-	for _, n := range randmod.Natives(seed) {
-		r.RegisterNativeFunc(n)
-	}
-	return r, nil
-}

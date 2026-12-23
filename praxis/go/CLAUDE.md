@@ -23,10 +23,12 @@ fetch, the sockets, the codecs and TLS (`modules/net`); from slice 11,
 terminal and vault are the host's to give; from slice 12, the loader of
 the modules a file holds (`loader`), the two hooks the module words
 leave to the host; from slice 13, the `help` and `describe` words,
-with the members a value of a type answers (`describe`); and, from
+with the members a value of a type answers (`describe`); from
 slice 14, the scaffold of a native module written in boru (`bodymod`)
 and the first three built on it, `boru:cli`, `boru:sift` and
-`boru:vault-tui` (`modules/cli`, `modules/sift`, `modules/vaulttui`).
+`boru:vault-tui` (`modules/cli`, `modules/sift`, `modules/vaulttui`);
+and, from slice 15, `boru:test` (`modules/test`), a body on the same
+scaffold with its test words in Go.
 The other words follow from `lang` by slices.
 It sits below `lang`:
 
@@ -81,12 +83,14 @@ default extensions); and `describe` the kernel, the root package with
 a page names loads as `import` loads it), pure (the returns it infers
 for a word, the specs it renders, a module's exports) and
 `pure/go/help` (the documentation it renders); `bodymod` the kernel
-alone (what a body needs of the language is the host's to install); and
+alone (what a body needs of the language is the host's to install);
 `modules/cli`, `modules/sift` and `modules/vaulttui` the kernel,
 `bodymod` and pure's kit — the modules their bodies import (`boru:io`,
 `boru:tui`, `boru:vault`, pure's utilities, pure/query's
 `boru:minilang`) are reached through the host's resolver at import, not
-linked.
+linked; and `modules/test` the kernel, the checker (its assertions'
+check-mode models), `bodymod`, pure's kit, `modules/rand` (the words a
+replayed generator calls), `stackform` and `modules/test/shrink`.
 
 ## What lives here
 
@@ -314,7 +318,7 @@ linked.
   preamble: …`, and `<name>/export: value must be a concrete map`.
   `lang` hosts it (`lang/go/modules/body_host.go`: its default registry,
   `native.Register`, `native.ModuleInheritedCaps`), and builds
-  `boru:test` (with its natives in Go) and `boru:repl` on it too.
+  `boru:repl` on it too.
 - `modules/cli/`, `modules/sift/`, `modules/vaulttui/` — `boru:cli`,
   `boru:sift` and `boru:vault-tui`, each a body (`cli.boru`,
   `sift.boru`, `vault_tui.boru`, embedded) on `bodymod`, with its docs
@@ -332,6 +336,29 @@ linked.
   coverage gates (`lang/go/modules/cli_coverage_test.go`,
   `sift_coverage_test.go`) stay in `lang`, which has every module a
   body imports.
+- `modules/test/` — `boru:test` (`test.go`, `coverage.go`, `docs.go`,
+  `seams.go`): a body (`testBoruPreamble` — the record types a test is
+  described by, and the spec runner) on `bodymod`, with the words that
+  keep the active run, catch a failure, time a case, check a property
+  and measure coverage written in Go and registered on the home before
+  the body runs, so its `export` names them. `Module(h)` gives the
+  `pure.NativeModule` on a host, with its docs and examples. A failing
+  property is shrunk in strict stack form (`stackform`,
+  `modules/test/shrink`): first its generator's program, replayed on a
+  registry of the host's language with `boru:rand`'s words seeded
+  (`seededRegistry`: `Host.NewRegistry`, then `modules/rand`'s
+  `Natives`), so a replay has the words the program's generator had;
+  then the value it drew. `ArmCoverageCollector` and `CoverageFor` are
+  `boru test --coverage`'s (`cmd/go/internal/test`). Its seams
+  (`seams.go`) are the generator's `boru:rand` instance and the
+  stack-form evaluator; the replay registry needs none, being a
+  parameter. Its codes (`assertion_failure`, `check_prop_error`,
+  `test_cover_no_source`, `test_cover_bad_source`) are registered by
+  `lang`. Its tests build a praxis-only language (`helpers_test.go`)
+  and run every row of `lang/spec/module-test.tsv` on it, plainly and
+  in check mode; the rows stay in `lang`, whose own tests check the
+  module on its language (`modules/body_host_test.go`: the replay;
+  `modules/report_test.go`: results through `boru:report`).
 - `output/` — `print` (`print.go`): `InstallPrint` installs the set
   `praxis/print`, whose one word writes a value's print form
   (`core.FormatForPrintStrict`) and a newline to the registry's
@@ -474,10 +501,10 @@ linked.
   from the root by the tier gate's leaf check
   (`TestPraxisLeavesImportNoRoot`); `withpraxis` offers neither, because
   the temporal types they are built on are basic's content package's,
-  which links `net` — the gate's `withcontent` case. `bodymod` and
-  `modules/sift` are leaves too: sift's body imports only pure modules,
-  so a host of tier 2 or 3 that lends the language takes it without
-  praxis's effects. (It is praxis's and not pure's because its tests
+  which links `net` — the gate's `withcontent` case. `bodymod`,
+  `modules/sift` and `modules/test` are leaves too: sift's body imports
+  only pure modules and test's imports none, so a host of tier 2 or 3
+  that lends the language takes either without praxis's effects. (It is praxis's and not pure's because its tests
   run its body, which is written with basic's `def` and `fn`, and the
   purity gate lets a pure module require only the kernel, other pure
   modules and the third-party code `tools/puritygate/families.tsv`

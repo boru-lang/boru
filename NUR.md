@@ -1103,9 +1103,10 @@ import, the first three are `teq` to `Test.TestSet`, `Test.PropertySpec`
 and `Test.TestResult` in turn and the fourth to none of the six; `A teq
 B` is `false`.
 
-`BuildTestModule` (`lang/go/modules/test.go`) builds its sub-registry
-with `newDefaultRegistry()` and never calls
-`modReg.Types.AdoptSeqFrom(parent.Types)`, so the record types its
+`boru:test` (`praxis/go/modules/test`) builds its home on the scaffold
+`praxis/go/bodymod` from the registry its host makes (in lang,
+`newDefaultRegistry()`), and neither calls
+`home.Types.AdoptSeqFrom(parent.Types)`, so the record types its
 preamble mints and exports (`Test.TestCase`, `TestSet`, `TestSpec`,
 `TestResult`, `PropertySpec`, `PropertyResult`) draw IDs from a fresh
 counter, and the importing program's own mints repeat them. e69b9ac35
@@ -1113,7 +1114,7 @@ counter, and the importing program's own mints repeat them. e69b9ac35
 call to the module-body path and to `parse`, `model`, `matrix-util`,
 `time-util`, `io`, `net` and `minilang`, not to `boru:test`.
 
-**Proposed verdict:** resolve by fix — `BuildTestModule` adopts the
+**Proposed verdict:** resolve by fix — `boru:test`'s home adopts the
 parent's type-ID sequence like its siblings.
 
 ---

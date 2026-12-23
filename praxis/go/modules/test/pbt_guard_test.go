@@ -1,10 +1,10 @@
-package modules
+package test
 
 import (
 	"strings"
 	"testing"
 
-	"github.com/boru-lang/boru/lang/go/native"
+	core "github.com/boru-lang/boru/core/go"
 	parser "github.com/boru-lang/boru/parser/go"
 )
 
@@ -18,13 +18,13 @@ import (
 
 // runTestBoruErr runs boru source expecting a raise, and returns the
 // error. The counterpart of runTestBoru, which fails on any error.
-func runTestBoruErr(t *testing.T, r *native.Registry, src string) error {
+func runTestBoruErr(t *testing.T, r *core.Registry, src string) error {
 	t.Helper()
 	values, err := parser.Parse(src)
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
-	out, err := native.NewTop(r).Run(values)
+	out, err := core.NewTop(r).Run(values)
 	if err == nil {
 		t.Fatalf("expected an error, got out=%v\n--- src ---\n%s", out, src)
 	}

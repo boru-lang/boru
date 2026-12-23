@@ -83,3 +83,22 @@ func TestReportListNumbered(t *testing.T) {
 		}
 	}
 }
+
+// boru:test's results table renders through boru:report: the two modules
+// meet in lang's language, which offers both (boru:test from
+// praxis/go/modules/test, InstallTestExports).
+func TestResultsThroughReport(t *testing.T) {
+	r := reportRegistry(t)
+	if err := InstallTestExports(r); err != nil {
+		t.Fatal(err)
+	}
+	runReportBoru(t, r, `
+		Test.test "ok" [1 1 Assert.equal]
+		Test.test "bad" [1 2 Assert.equal]
+	`)
+	result := runReportBoru(t, r, `Test.results Report.value`)
+	s, _ := native.AsString(result[0])
+	if !strings.Contains(s, "name") || !strings.Contains(s, "ok") || !strings.Contains(s, "bad") {
+		t.Errorf("results table missing expected columns or rows:\n%s", s)
+	}
+}

@@ -33,14 +33,6 @@ func depthNestList(levels int) native.Value {
 	return v
 }
 
-// depthSelfList is a flex list that holds itself as its one element.
-func depthSelfList() native.Value {
-	self := native.NewFlexList(nil)
-	fd, _ := native.AsFlexList(self)
-	fd.Elems = append(fd.Elems, self)
-	return self
-}
-
 // refusedOnce asserts err is the refusal of a value past the bound,
 // unwrapped, and that the walk that met it counted it once since before.
 func refusedOnce(t *testing.T, what string, err error, before uint64) {

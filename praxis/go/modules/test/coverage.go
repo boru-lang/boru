@@ -1,11 +1,10 @@
-package modules
+package test
 
 import (
 	"sort"
 	"sync"
 
 	core "github.com/boru-lang/boru/core/go"
-	"github.com/boru-lang/boru/lang/go/native"
 )
 
 // boru:test line-coverage feature. `Test.cover [body]` runs a test body with the
@@ -62,7 +61,7 @@ func (c *testCover) coveredRows(id string) map[int]bool {
 // activeCover returns the testCover on the parent registry, lazily creating
 // it: one however many of the registry's forks reach for it first at once
 // (core.CapOrStore).
-func activeCover(parent *native.Registry) *testCover {
+func activeCover(parent *core.Registry) *testCover {
 	c, _ := core.CapOrStore(parent, capTestCover, func() *testCover { return &testCover{} })
 	return c
 }
@@ -75,7 +74,7 @@ func activeCover(parent *native.Registry) *testCover {
 // source (feature C) — and (b) the module's executed rows accumulate for
 // CoverageFor to report. It is the external twin of what Test.cover arms
 // around its own body.
-func ArmCoverageCollector(reg *native.Registry) func() {
+func ArmCoverageCollector(reg *core.Registry) func() {
 	return reg.ArmCoverageHook(activeCover(reg).record)
 }
 
@@ -87,7 +86,7 @@ func ArmCoverageCollector(reg *native.Registry) func() {
 // count is len(covered) and the total is len(covered)+len(uncovered). ok is
 // false when no source is registered for id; both slices are nil when the
 // registered source parses to no executable rows.
-func CoverageFor(reg *native.Registry, id string) (covered, uncovered []int, ok bool) {
+func CoverageFor(reg *core.Registry, id string) (covered, uncovered []int, ok bool) {
 	src, has := reg.CoverSource(id)
 	if !has {
 		return nil, nil, false
@@ -109,7 +108,7 @@ func CoverageFor(reg *native.Registry, id string) (covered, uncovered []int, ok 
 // coverDenominator parses src and returns the set of EXECUTABLE rows: every
 // token's row, with fn param/return signature declarations excluded (they are
 // never stepped, so they are not coverable). Returns nil on a parse failure.
-func coverDenominator(parent *native.Registry, src string) map[int]bool {
+func coverDenominator(parent *core.Registry, src string) map[int]bool {
 	if parent.ParseFunc == nil {
 		return nil
 	}
@@ -129,16 +128,16 @@ func coverDenominator(parent *native.Registry, src string) map[int]bool {
 // reads only the tokens coverDenominator parsed, and parsed source nests no
 // deeper than the parser's bound on lists, maps and parentheses (10000
 // levels, core.MaxValueDepth).
-func coverWalkSeq(seq []native.Value, rows map[int]bool) {
+func coverWalkSeq(seq []core.Value, rows map[int]bool) {
 	for i := 0; i < len(seq); i++ {
 		v := seq[i]
-		if native.IsWord(&v) {
+		if core.IsWord(&v) {
 			if r := v.Pos().Row; r != 0 {
 				rows[r] = true
 			}
-			w, _ := native.AsWord(&v)
+			w, _ := core.AsWord(&v)
 			if (w.Name == "fn" || w.Name == "afn") && i+1 < len(seq) {
-				if lst, err := native.AsList(seq[i+1]); err == nil && !lst.IsNil() {
+				if lst, err := core.AsList(seq[i+1]); err == nil && !lst.IsNil() {
 					coverWalkFnSig(lst.Elems(), rows)
 					i++
 				}
@@ -151,28 +150,28 @@ func coverWalkSeq(seq []native.Value, rows map[int]bool) {
 
 // coverWalkFnSig walks a fn signature [[params][returns][body] ...]: only the
 // body (index 2 mod 3) is executable.
-func coverWalkFnSig(sig []native.Value, rows map[int]bool) {
+func coverWalkFnSig(sig []core.Value, rows map[int]bool) {
 	for i := 0; i < len(sig); i++ {
 		if i%3 != 2 {
 			continue
 		}
-		if body, err := native.AsList(sig[i]); err == nil && !body.IsNil() {
+		if body, err := core.AsList(sig[i]); err == nil && !body.IsNil() {
 			coverWalkSeq(body.Elems(), rows)
 		}
 	}
 }
 
-func coverWalkValue(v native.Value, rows map[int]bool) {
-	if native.IsParenExpr(&v) {
-		toks, _ := native.AsParenExpr(&v)
+func coverWalkValue(v core.Value, rows map[int]bool) {
+	if core.IsParenExpr(&v) {
+		toks, _ := core.AsParenExpr(&v)
 		coverWalkSeq(toks, rows)
 		return
 	}
-	if lst, err := native.AsList(v); err == nil && !lst.IsNil() {
+	if lst, err := core.AsList(v); err == nil && !lst.IsNil() {
 		coverWalkSeq(lst.Elems(), rows)
 		return
 	}
-	if m, err := native.AsMap(v); err == nil && native.IsConcrete(&v) {
+	if m, err := core.AsMap(v); err == nil && core.IsConcrete(&v) {
 		for _, k := range m.Keys() {
 			val, _ := m.Get(k)
 			coverWalkValue(val, rows)
@@ -187,8 +186,8 @@ func coverWalkValue(v native.Value, rows map[int]bool) {
 // coverNatives builds the Go-implemented coverage words. `parent` is the
 // importing registry, whose shared hook holder every module sub-registry
 // inherits — so arming it captures the module-under-test's executed rows.
-func coverNatives(parent *native.Registry) []native.NativeFunc {
-	return []native.NativeFunc{
+func coverNatives(parent *core.Registry) []core.NativeFunc {
+	return []core.NativeFunc{
 		{
 			// Test.cover [body] — run body with the coverage hook armed, recording
 			// every source row the module-under-test executes IN WHATEVER MODE the
@@ -205,19 +204,19 @@ func coverNatives(parent *native.Registry) []native.NativeFunc {
 			// default, so a `Test.test` case body's module calls record on the VM
 			// (add --no-compile for the interpreter's line-granular coverage).
 			Name: "test-cover",
-			Signatures: []native.Signature{{
-				Args:       []*native.Type{native.TList},
+			Signatures: []core.Signature{{
+				Args:       []*core.Type{core.TList},
 				NoEvalArgs: map[int]bool{0: true},
-				Returns:    []*native.Type{}, BarrierPos: -1,
-				Impl: native.Go(func(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
-					body, err := native.RequireConcreteList(args[0], "Test.cover")
+				Returns:    []*core.Type{}, BarrierPos: -1,
+				Impl: core.Go(func(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
+					body, err := core.RequireConcreteList(args[0], "Test.cover")
 					if err != nil {
 						return nil, err
 					}
 					cover := activeCover(parent)
 					disarm := parent.ArmCoverageHook(cover.record)
 					defer disarm()
-					_, e := native.New(r).Run(body.Elems())
+					_, e := core.New(r).Run(body.Elems())
 					return nil, e
 				}),
 			}},
@@ -226,10 +225,10 @@ func coverNatives(parent *native.Registry) []native.NativeFunc {
 			// Test.coverage <id> — report {covered,total,percent,uncovered} for the
 			// registered source id against the rows a prior Test.cover recorded.
 			Name: "test-coverage",
-			Signatures: []native.Signature{{
-				Args:    []*native.Type{native.TString},
-				Returns: []*native.Type{native.TMap}, BarrierPos: -1,
-				Impl: native.Go(func(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
+			Signatures: []core.Signature{{
+				Args:    []*core.Type{core.TString},
+				Returns: []*core.Type{core.TMap}, BarrierPos: -1,
+				Impl: core.Go(func(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 					id, err := args[0].AsConcreteString()
 					if err != nil {
 						return nil, err
@@ -258,16 +257,16 @@ func coverNatives(parent *native.Registry) []native.NativeFunc {
 					if total > 0 {
 						pct = float64(hit) / float64(total) * 100.0
 					}
-					uncov := make([]native.Value, len(uncovered))
+					uncov := make([]core.Value, len(uncovered))
 					for i, row := range uncovered {
-						uncov[i] = native.NewInteger(int64(row))
+						uncov[i] = core.NewInteger(int64(row))
 					}
-					out := native.NewOrderedMap()
-					out.Set("covered", native.NewInteger(int64(hit)))
-					out.Set("total", native.NewInteger(int64(total)))
-					out.Set("percent", native.NewFloat(pct))
-					out.Set("uncovered", native.NewList(uncov))
-					return []native.Value{native.NewMap(out)}, nil
+					out := core.NewOrderedMap()
+					out.Set("covered", core.NewInteger(int64(hit)))
+					out.Set("total", core.NewInteger(int64(total)))
+					out.Set("percent", core.NewFloat(pct))
+					out.Set("uncovered", core.NewList(uncov))
+					return []core.Value{core.NewMap(out)}, nil
 				}),
 			}},
 		},

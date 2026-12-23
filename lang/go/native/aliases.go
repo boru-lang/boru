@@ -284,7 +284,6 @@ var (
 	IsTypeValue               = core.IsTypeValue
 	IsTypeValueStrict         = core.IsTypeValueStrict
 	IsFlexMap                 = core.IsFlexMap
-	IsFlexList                = core.IsFlexList
 	IsFlexNode                = core.IsFlexNode
 	IsValueOfType             = core.IsValueOfType
 	IsValueOfTypeStrict       = core.IsValueOfTypeStrict
@@ -390,7 +389,6 @@ var (
 	RunPooled                = core.RunPooled
 	RunPooledTop             = core.RunPooledTop
 	RunResolved              = core.RunResolved
-	InvokeBody               = core.InvokeBody
 	BodyEscaped              = core.BodyEscaped
 	InvokeCallbackFn         = core.InvokeCallbackFn
 	FnValueOnlyZeroArgSigs   = core.FnValueOnlyZeroArgSigs
@@ -453,7 +451,6 @@ var (
 	NewInterpString   = core.NewInterpString
 	// NewInterval moved to lang/go/engine/native_misc.go (Step 8).
 	NewList             = core.NewList
-	NewFlexList         = core.NewFlexList
 	NewMap              = core.NewMap
 	MarkShapeModel      = core.MarkShapeModel
 	NewFlexMap          = core.NewFlexMap
@@ -538,7 +535,6 @@ var (
 	ValToStringStrict      = core.ValToStringStrict
 	ValidateTypeNameParts  = core.ValidateTypeNameParts
 	ValuesEqual            = core.ValuesEqual
-	ValuesEqualStrict      = core.ValuesEqualStrict
 	WithPos                = core.WithPos
 	// `make` helpers, ported alongside the make word in core/go/core_make.go.
 	makeFieldValue   = core.MakeFieldValue
@@ -570,7 +566,6 @@ const (
 // call through a function variable would move every &v to the heap).
 func AsMark(v *core.Value) (core.MarkInfo, error)            { return core.AsMark(v) }
 func AsMove(v *core.Value) (core.MoveInfo, error)            { return core.AsMove(v) }
-func AsParenExpr(v *core.Value) ([]core.Value, error)        { return core.AsParenExpr(v) }
 func IsBoolean(v *core.Value) bool                           { return core.IsBoolean(v) }
 func IsCloseParen(v *core.Value) bool                        { return core.IsCloseParen(v) }
 func IsDefCleanup(v *core.Value) bool                        { return core.IsDefCleanup(v) }
@@ -583,7 +578,6 @@ func IsMark(v *core.Value) bool                              { return core.IsMar
 func IsSplice(v *core.Value) bool                            { return core.IsSplice(v) }
 func AsSplice(v *core.Value) (core.SpliceInfo, error)        { return core.AsSplice(v) }
 func IsMove(v *core.Value) bool                              { return core.IsMove(v) }
-func IsNone(v *core.Value) bool                              { return core.IsNone(v) }
 func IsOpenParen(v *core.Value) bool                         { return core.IsOpenParen(v) }
 func IsParenExpr(v *core.Value) bool                         { return core.IsParenExpr(v) }
 func IsReturnCheck(v *core.Value) bool                       { return core.IsReturnCheck(v) }

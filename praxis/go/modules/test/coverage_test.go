@@ -1,27 +1,50 @@
-package modules
+package test
 
 import (
 	"testing"
 
-	"github.com/boru-lang/boru/lang/go/native"
+	core "github.com/boru-lang/boru/core/go"
 	parser "github.com/boru-lang/boru/parser/go"
+	"github.com/boru-lang/boru/praxis/go/bodymod"
+	pure "github.com/boru-lang/boru/pure/go"
 )
 
-// coverRun loads boru:test + boru:sift and runs src on a fresh registry in
-// INTERPRETER mode (coverage is a tree-walk measurement).
-func coverRun(t *testing.T, src string) ([]native.Value, error) {
+// calc is a module written in boru whose home is a coverage source
+// (bodymod.Module.Cover): a coverage run reports its body's rows as the
+// importing program executes them. Its executable rows are 2, 3, 4, 5, 7,
+// 8 and 10 — a row of `]]` holds no word, and a list of numbers (primes)
+// holds none either. minus is defined and never called, so its body's row,
+// 8, is the one a run that calls plus leaves uncovered.
+var calc = &bodymod.Module{
+	Name:  "calc",
+	Cover: true,
+	Body: `
+def offset 40
+def primes [2 3 5]
+def plus fn [[n:Integer] [Integer] [
+  offset add n
+]]
+def minus fn [[n:Integer] [Integer] [
+  offset sub n
+]]
+export "Calc" {plus: plus/v minus: minus/v primes: primes}
+`,
+}
+
+// coverRun runs src on a registry of the language that offers boru:test
+// and boru:calc to import.
+func coverRun(t *testing.T, src string) ([]core.Value, error) {
 	t.Helper()
-	r, err := native.DefaultRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
-	r.SetParseFunc(parser.Parse)
-	InstallResolver(r)
+	r := newLanguage(t)
+	r.Modules.Resolver = pure.NativeResolver(testModule, pure.NativeModule{
+		Name:  calc.Name,
+		Build: func(parent *core.Registry) (core.ModuleDesc, error) { return calc.Build(host(), parent) },
+	})
 	vals, perr := parser.Parse(src)
 	if perr != nil {
 		t.Fatalf("parse: %v", perr)
 	}
-	return native.NewTop(r).Run(vals)
+	return core.NewTop(r).Run(vals)
 }
 
 // Test.cover [body] records the rows the module-under-test executes; Test.coverage
@@ -32,46 +55,34 @@ func TestCoverAPIEndToEnd(t *testing.T) {
 	out, err := coverRun(t, `
 import "boru:test"
 Test.cover [
-  import "boru:sift"
-  Sift.families
-  Sift.parse kv/q {sep:':'} "a: 1"
+  import "boru:calc"
+  Calc.plus 2 drop
 ]
-Test.coverage "boru:sift"`)
+Test.coverage "boru:calc"`)
 	if err != nil {
 		t.Fatalf("run: %v", err)
 	}
 	if len(out) != 1 {
 		t.Fatalf("expected 1 result (the report), got %d: %v", len(out), out)
 	}
-	rep, rerr := native.AsMap(out[0])
-	if rerr != nil || !native.IsConcrete(&out[0]) {
+	rep, rerr := core.AsMap(out[0])
+	if rerr != nil || !core.IsConcrete(&out[0]) {
 		t.Fatalf("report is not a map: %v", out[0])
 	}
-	get := func(k string) native.Value { v, _ := rep.Get(k); return v }
+	get := func(k string) core.Value { v, _ := rep.Get(k); return v }
 	total, _ := addrOf(get("total")).AsConcreteInteger()
 	covered, _ := addrOf(get("covered")).AsConcreteInteger()
 	pct, _ := addrOf(get("percent")).AsConcreteFloat()
-	if total <= 0 {
-		t.Fatalf("total denominator rows = %d, want > 0", total)
+	if total != 7 || covered != 6 {
+		t.Fatalf("covered %d of %d rows, want 6 of 7 (rows 2-5, 7 and 10 run; 8 does not)", covered, total)
 	}
-	if covered <= 0 {
-		t.Fatalf("covered rows = %d, want > 0 (the hook must fire for sift)", covered)
+	if want := 600.0 / 7; pct != want {
+		t.Fatalf("percent = %v, want %v", pct, want)
 	}
-	if covered > total {
-		t.Fatalf("covered %d exceeds total %d", covered, total)
+	// uncovered lists the rows that did not run: minus's body.
+	if got := core.Canon([]core.Value{get("uncovered")}); got != "[8]" {
+		t.Fatalf("uncovered = %s, want [8]", got)
 	}
-	if pct <= 0 || pct > 100 {
-		t.Fatalf("percent = %v, want (0,100]", pct)
-	}
-	// uncovered is a list; its length is total-covered.
-	uncov, uerr := native.AsList(get("uncovered"))
-	if uerr != nil {
-		t.Fatalf("uncovered is not a list: %v", get("uncovered"))
-	}
-	if int64(uncov.Len()) != total-covered {
-		t.Fatalf("uncovered len %d != total-covered %d", uncov.Len(), total-covered)
-	}
-	t.Logf("sift coverage from a 2-op exercise: %d/%d rows (%.1f%%)", covered, total, pct)
 }
 
 // Test.coverage on an unregistered id raises test_cover_no_source.
@@ -89,7 +100,7 @@ func TestCoverAPINoSource(t *testing.T) {
 // runner uses: an unregistered id reports ok=false; a registered source reports
 // covered/total against the rows the armed collector recorded.
 func TestCoverageForAPI(t *testing.T) {
-	r, err := native.DefaultRegistry()
+	r, err := language()
 	if err != nil {
 		t.Fatal(err)
 	}

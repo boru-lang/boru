@@ -51,9 +51,50 @@ func TestBodyModulesRunOnTheLanguage(t *testing.T) {
 			t.Errorf("boru:vault-tui's home has not got the program's %s", slot)
 		}
 	}
-	for _, name := range []string{"cli", "sift", "vault-tui"} {
+	for _, name := range []string{"cli", "sift", "vault-tui", "test"} {
 		if _, ok := modules[name]; ok {
 			t.Errorf("boru:%s is still lang's own", name)
 		}
+	}
+}
+
+// boru:test's shrinker replays a failing generator on a registry its host
+// builds: in lang, the language itself (bodyHost, on the construction
+// seam) with boru:rand's words seeded, so a replayed generator has the
+// words the program's had. Each replay is a registry of its own; the
+// shrink lands on 50, the least number not under 50.
+func TestTestModuleReplaysOnTheLanguage(t *testing.T) {
+	reg, err := native.DefaultRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg.SetParseFunc(parser.Parse)
+	InstallResolver(reg)
+	run := func(src string) []native.Value {
+		t.Helper()
+		program, err := parser.Parse(src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := native.NewTop(reg).Run(program)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	run(`import "boru:test"`) // the home is built once, here
+	orig := newDefaultRegistry
+	built := 0
+	newDefaultRegistry = func(providers ...func(*native.Registry)) (*native.Registry, error) {
+		built++
+		return orig(providers...)
+	}
+	t.Cleanup(func() { newDefaultRegistry = orig })
+	out := run(`import "boru:test"  (Test.check-prop "under 50" [r.int 0 100] [50 lt] 20 7 200) get "shrunk-input"`)
+	if got := native.Canon(out); got != "50" {
+		t.Errorf("shrunk-input = %s, want 50", got)
+	}
+	if built == 0 {
+		t.Error("the shrinker replayed on no registry lang's host built")
 	}
 }

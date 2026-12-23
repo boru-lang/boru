@@ -7,16 +7,17 @@ the words that do so act through. So far the module holds its first
 words, `print` and the source-location words, its first native modules,
 `boru:rand`, `boru:time-util`, `boru:log`, `boru:io`, `boru:net`,
 `boru:tui` and `boru:vault`, the first written in boru, `boru:cli`,
-`boru:sift` and `boru:vault-tui`, with the scaffold they are built on,
+`boru:sift`, `boru:vault-tui` and `boru:test`, with the scaffold they
+are built on,
 the words of processes, services and the Patrun table, the loader of the
 modules a file holds, `help` and `describe`, and the latter:
 the capability implementations, which a
 host hands its runs, with the slots on a registry it hands them through,
 and the permissions model, which confines what a run may do with them;
 the terminal toolkit `boru:tui` draws with; and the machinery of two
-modules that are to follow them here — the strict stack form and the
-shrinker `boru:test` reduces a failing property with, and the server and
-client `boru debug` attaches through. The words themselves come here from
+modules — the strict stack form and the shrinker `boru:test` reduces a
+failing property with, and the server and client `boru debug` attaches
+through, whose words are to follow them here. The words themselves come here from
 [lang](https://pkg.go.dev/github.com/boru-lang/boru/lang/go) a family at
 a time.
 
@@ -25,7 +26,7 @@ go get github.com/boru-lang/boru/praxis/go
 ```
 
 The import path ends in `/go`, like the repository's other modules. It
-has twenty-three packages so far:
+has twenty-four packages so far:
 
 - **`output`** (`github.com/boru-lang/boru/praxis/go/output`), the
   words that write to a run's output: `InstallPrint` installs `print`,
@@ -219,6 +220,16 @@ has twenty-three packages so far:
   `Tui.run` takes, and `VaultTui.run` runs it on the terminal and the
   vault the host registered, whose slots its home takes from the
   importer.
+- **`modules/test`** (`github.com/boru-lang/boru/praxis/go/modules/test`),
+  `boru:test`, unit tests, specs and property tests, with their
+  assertions and the line coverage a program measures of a module. Its
+  body, in boru, holds the record types a test is described by and the
+  spec runner; the words that keep the run, catch a failure, check a
+  property and measure coverage are Go. A failing property is shrunk:
+  its generator's program is replayed on a registry of the host's
+  language with `boru:rand`'s words seeded, then the value it drew is
+  reduced. `ArmCoverageCollector` and `CoverageFor` are for a runner,
+  as `boru test --coverage` uses them. Its body imports nothing.
 
 - **`praxis`** (`github.com/boru-lang/boru/praxis/go`), the slots on a
   registry that hold what a host hands a run, with the functions a host
@@ -326,9 +337,11 @@ types, and pure; `modules/vault` the root package, `capabilities`,
 `policy` and `modules/net`, the checker, basic and pure; `loader` the
 root package, `capabilities`, `policy` and `modules/io`, pure and
 pure/format; `describe` the root package, `capabilities` and `loader`,
-pure and its `help`; `bodymod` the kernel alone; and `modules/cli`,
+pure and its `help`; `bodymod` the kernel alone; `modules/cli`,
 `modules/sift` and `modules/vaulttui` the kernel, `bodymod` and pure,
-the modules their bodies import being the host's to offer. The root package
+the modules their bodies import being the host's to offer; and
+`modules/test` the kernel, the checker, `bodymod`, pure, `modules/rand`,
+`stackform` and `modules/test/shrink`. The root package
 links the capability implementations, and with them the network code, so
 a set or a module a lower tier may take does not live there.
 
@@ -433,7 +446,8 @@ language, and offers each with the modules its body imports —
 `boru:cli`'s imports `boru:io` and `boru:string-util`, `boru:sift`'s
 `boru:string-util`, `boru:array-util` and `boru:minilang`, and
 `boru:vault-tui`'s `boru:tui`, `boru:vault`, `boru:math-util` and
-`boru:string-util`:
+`boru:string-util`; `boru:test`'s imports none (a property check binds a
+seeded `boru:rand` generator to `r` itself):
 
 ```go
 h := bodymod.Host{
@@ -441,7 +455,7 @@ h := bodymod.Host{
 	Inherited:   func() []string { return []string{tui.CapHost} }, // slots a home may take
 }
 r.Modules.Resolver = pure.NativeResolver(
-	cli.Module(h), sift.Module(h), vaulttui.Module(h),
+	cli.Module(h), sift.Module(h), vaulttui.Module(h), test.Module(h),
 	io.Module(), tui.Module(), vault.Module(),
 	puremods.StringUtil(), puremods.ArrayUtil(), puremods.MathUtil(), // pure/go/modules
 	querymods.MiniLang(),                                             // pure/query/go/modules

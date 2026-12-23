@@ -25,8 +25,8 @@ import (
 	"github.com/boru-lang/boru/cmd/go/internal/permsflags"
 	"github.com/boru-lang/boru/cmd/go/internal/run"
 	lang "github.com/boru-lang/boru/lang/go"
-	"github.com/boru-lang/boru/lang/go/modules"
 	"github.com/boru-lang/boru/lang/go/native"
+	testmod "github.com/boru-lang/boru/praxis/go/modules/test"
 )
 
 // walkDir and newBoru are test seams (design/TEST-SEAMS.10.md): filepath.WalkDir
@@ -186,7 +186,7 @@ func runFile(stdout, stderr io.Writer, path string, o lang.Options, accum *covAc
 	a.SetOutput(stdout)
 	a.NativeRegistry().ErrOutput = stderr
 	if accum != nil {
-		disarm := modules.ArmCoverageCollector(a.NativeRegistry())
+		disarm := testmod.ArmCoverageCollector(a.NativeRegistry())
 		defer disarm()
 	}
 	fmt.Fprintf(stdout, "# %s\n", path)

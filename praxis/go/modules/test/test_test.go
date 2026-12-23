@@ -1,44 +1,11 @@
-package modules
+package test
 
 import (
-	"strings"
 	"testing"
 
-	"github.com/boru-lang/boru/lang/go/native"
+	core "github.com/boru-lang/boru/core/go"
 	parser "github.com/boru-lang/boru/parser/go"
 )
-
-// testRegistry returns a registry with the boru:test module installed
-// as defs (mirrors what `import "boru:test"` would do).
-func testRegistry(t *testing.T) *native.Registry {
-	t.Helper()
-	r, err := native.DefaultRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
-	r.SetParseFunc(parser.Parse)
-	desc, err := BuildTestModule(r)
-	if err != nil {
-		t.Fatalf("BuildTestModule: %v", err)
-	}
-	for name, exp := range desc.Exports {
-		r.Defs.Push(name, native.NewMap(exp))
-	}
-	return r
-}
-
-func runTestBoru(t *testing.T, r *native.Registry, src string) []native.Value {
-	t.Helper()
-	values, err := parser.Parse(src)
-	if err != nil {
-		t.Fatalf("parse: %v", err)
-	}
-	out, err := native.NewTop(r).Run(values)
-	if err != nil {
-		t.Fatalf("run: %v\n--- src ---\n%s", err, src)
-	}
-	return out
-}
 
 // Test.skip "name" [body] parks a CASE: the body is NEVER run (a raise inside
 // it must not fire), and it records ok=true + skipped=true without failing the
@@ -57,7 +24,7 @@ func TestSkipCase(t *testing.T) {
 	if run.failures != 0 {
 		t.Errorf("a skipped case must not count as a failure; failures=%d", run.failures)
 	}
-	m, err := native.AsMap(run.results[0])
+	m, err := core.AsMap(run.results[0])
 	if err != nil {
 		t.Fatalf("result is not a map: %v", err)
 	}
@@ -76,7 +43,7 @@ func TestSkipCase(t *testing.T) {
 	// The recorded path carries the enclosing describe group — this exercises
 	// skipCase's path-copy loop (empty at top level, one entry here).
 	pathV, _ := m.Get("path")
-	pathL, err := native.AsList(pathV)
+	pathL, err := core.AsList(pathV)
 	if err != nil {
 		t.Fatalf("path is not a list: %v", err)
 	}
@@ -90,14 +57,14 @@ func TestSkipCase(t *testing.T) {
 }
 
 func TestTestModuleExports(t *testing.T) {
-	r, err := native.DefaultRegistry()
+	r, err := language()
 	if err != nil {
 		t.Fatal(err)
 	}
 	r.SetParseFunc(parser.Parse)
-	desc, err := BuildTestModule(r)
+	desc, err := buildTestModule(r)
 	if err != nil {
-		t.Fatalf("BuildTestModule: %v", err)
+		t.Fatalf("build boru:test: %v", err)
 	}
 	testExp, ok := desc.Exports["Test"]
 	if !ok {
@@ -125,13 +92,13 @@ func TestImperativePass(t *testing.T) {
 		Test.test "math works" [(3 4 add) 7 Assert.equal]
 	`)
 	result := runTestBoru(t, r, `Test.summary`)
-	m, _ := native.AsMap(result[0])
+	m, _ := core.AsMap(result[0])
 	total, _ := m.Get("total")
 	passed, _ := m.Get("passed")
 	failed, _ := m.Get("failed")
-	tn, _ := native.AsInteger(total)
-	pn, _ := native.AsInteger(passed)
-	fn, _ := native.AsInteger(failed)
+	tn, _ := core.AsInteger(total)
+	pn, _ := core.AsInteger(passed)
+	fn, _ := core.AsInteger(failed)
 	if tn != 1 || pn != 1 || fn != 0 {
 		t.Errorf("summary: total=%d passed=%d failed=%d, want 1/1/0", tn, pn, fn)
 	}
@@ -143,7 +110,7 @@ func TestImperativeFail(t *testing.T) {
 		Test.test "math is wrong" [(3 4 add) 8 Assert.equal]
 	`)
 	result := runTestBoru(t, r, `Test.fail-count`)
-	n, _ := native.AsInteger(result[0])
+	n, _ := core.AsInteger(result[0])
 	if n != 1 {
 		t.Errorf("fail-count = %d, want 1", n)
 	}
@@ -160,7 +127,7 @@ func TestImperativeDescribeNesting(t *testing.T) {
 		]
 	`)
 	result := runTestBoru(t, r, `Test.results`)
-	td, ok := result[0].Data().(native.TableData)
+	td, ok := result[0].Data().(core.TableData)
 	if !ok {
 		t.Fatalf("results not a TableData: %T", result[0].Data())
 	}
@@ -168,9 +135,9 @@ func TestImperativeDescribeNesting(t *testing.T) {
 		t.Fatalf("expected 2 rows, got %d", len(td.Rows))
 	}
 	// Second row should have path = ["outer", "inner"]
-	m, _ := native.AsMap(td.Rows[1])
+	m, _ := core.AsMap(td.Rows[1])
 	pathV, _ := m.Get("path")
-	pathL, _ := native.AsList(pathV)
+	pathL, _ := core.AsList(pathV)
 	if pathL.Len() != 2 {
 		t.Errorf("inner path length = %d, want 2", pathL.Len())
 	}
@@ -182,29 +149,9 @@ func TestAssertThrows(t *testing.T) {
 		Test.test "div by zero" [[1 0 div] Assert.throws]
 	`)
 	result := runTestBoru(t, r, `Test.fail-count`)
-	n, _ := native.AsInteger(result[0])
+	n, _ := core.AsInteger(result[0])
 	if n != 0 {
 		t.Errorf("Assert.throws should pass; fail-count = %d", n)
-	}
-}
-
-func TestResultsThroughReport(t *testing.T) {
-	r := testRegistry(t)
-	desc, err := BuildReportModule(r)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for name, exp := range desc.Exports {
-		r.Defs.Push(name, native.NewMap(exp))
-	}
-	runTestBoru(t, r, `
-		Test.test "ok" [1 1 Assert.equal]
-		Test.test "bad" [1 2 Assert.equal]
-	`)
-	result := runTestBoru(t, r, `Test.results Report.value`)
-	s, _ := native.AsString(result[0])
-	if !strings.Contains(s, "name") || !strings.Contains(s, "ok") {
-		t.Errorf("results table missing expected columns:\n%s", s)
 	}
 }
 
@@ -225,11 +172,11 @@ func TestSpecRunnerHappyPath(t *testing.T) {
 		my-spec Test.run-spec
 	`)
 	result := runTestBoru(t, r, `Test.summary`)
-	m, _ := native.AsMap(result[0])
+	m, _ := core.AsMap(result[0])
 	total, _ := m.Get("total")
 	failed, _ := m.Get("failed")
-	tn, _ := native.AsInteger(total)
-	fn, _ := native.AsInteger(failed)
+	tn, _ := core.AsInteger(total)
+	fn, _ := core.AsInteger(failed)
 	if tn != 3 || fn != 0 {
 		t.Errorf("spec summary: total=%d failed=%d, want 3/0", tn, fn)
 	}
@@ -251,9 +198,9 @@ func TestSpecRunnerDetectsFailures(t *testing.T) {
 		bad-spec Test.run-spec
 	`)
 	result := runTestBoru(t, r, `Test.summary`)
-	m, _ := native.AsMap(result[0])
+	m, _ := core.AsMap(result[0])
 	failed, _ := m.Get("failed")
-	fn, _ := native.AsInteger(failed)
+	fn, _ := core.AsInteger(failed)
 	if fn != 1 {
 		t.Errorf("spec summary: failed=%d, want 1", fn)
 	}
