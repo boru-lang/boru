@@ -212,6 +212,50 @@ func TestCapOrStore(t *testing.T) {
 			t.Error("mk's value is not the one stored")
 		}
 	})
+	t.Run("a slot holding T's nil is filled over, as a nil check would", func(t *testing.T) {
+		r := newStoreRegistry(t)
+		_ = r.Capabilities.Set("test.slot", (*int)(nil))
+		v, err := core.CapOrStore(r, "test.slot", mkInt(5))
+		if err != nil || v == nil || *v != 5 {
+			t.Fatalf("got %v, %v; want mk's value", v, err)
+		}
+		if stored, _, _ := core.Cap[*int](r, "test.slot"); stored != v {
+			t.Error("mk's value is not the one stored")
+		}
+		_ = r.Capabilities.Set("test.map", map[string]int(nil))
+		m, err := core.CapOrStore(r, "test.map", func() map[string]int { return map[string]int{"k": 1} })
+		if err != nil || m["k"] != 1 {
+			t.Errorf("got %v, %v; want mk's map for a nil map", m, err)
+		}
+	})
+	t.Run("an interface slot holding a nil pointer answers it, as a nil check would", func(t *testing.T) {
+		r := newStoreRegistry(t)
+		_ = r.Capabilities.Set("test.slot", (*nilStringer)(nil))
+		v, err := core.CapOrStore(r, "test.slot", func() fmt.Stringer {
+			t.Error("mk ran for an interface slot that holds a value")
+			return nil
+		})
+		if err != nil || v == nil {
+			t.Errorf("got %v, %v; want the held value", v, err)
+		}
+		if _, isNilPtr := v.(*nilStringer); !isNilPtr {
+			t.Errorf("got %T, want the held *nilStringer", v)
+		}
+	})
+	t.Run("a slot another caller fills with T's nil while mk runs takes mk's value", func(t *testing.T) {
+		r := newStoreRegistry(t)
+		v, err := core.CapOrStore(r, "test.slot", func() *int {
+			_ = r.Capabilities.Set("test.slot", (*int)(nil))
+			n := 9
+			return &n
+		})
+		if err != nil || v == nil || *v != 9 {
+			t.Fatalf("got %v, %v; want mk's value", v, err)
+		}
+		if stored, _, _ := core.Cap[*int](r, "test.slot"); stored != v {
+			t.Error("the nil stored while mk ran was kept")
+		}
+	})
 	t.Run("a slot another caller fills while mk runs keeps that caller's value", func(t *testing.T) {
 		r := newStoreRegistry(t)
 		first := new(int)
@@ -240,6 +284,12 @@ func TestCapOrStore(t *testing.T) {
 		}
 	})
 }
+
+// nilStringer is a fmt.Stringer whose nil pointer is a value an
+// interface slot can hold.
+type nilStringer struct{}
+
+func (*nilStringer) String() string { return "nilStringer" }
 
 // newStoreRegistry is a kernel registry, for its capability store.
 func newStoreRegistry(t *testing.T) *core.Registry {

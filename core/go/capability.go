@@ -3,6 +3,7 @@ package core
 import (
 	"errors"
 	"maps"
+	"reflect"
 	"sync"
 	"sync/atomic"
 )
@@ -183,24 +184,38 @@ func Cap[T any](r *Registry, name string) (T, bool, error) {
 // the one value stored, whichever stored it. mk may run in more than one
 // of them, the values not stored are dropped, and it runs outside the
 // lock, so it may read or write the store. A slot holding a value of
-// another type is filled over, as a test with Cap and a Set would. A
-// registry without a store (a misconfigured one) keeps nothing: the value
-// mk makes is returned, with the error.
+// another type, or T's nil, is filled over, as a test with Cap, a nil
+// check and a Set would: a nil holder is no holder, so a host that
+// installs a nil pointer (SetHostSinks(r, nil), say) leaves the slot to be
+// made on first use. A registry without a store (a misconfigured one)
+// keeps nothing: the value mk makes is returned, with the error.
 func CapOrStore[T any](r *Registry, name string, mk func() T) (T, error) {
 	if r == nil || r.Capabilities == nil {
 		return mk(), errCapabilityNil
 	}
 	c := r.Capabilities
-	if v, ok := c.published()[name].(T); ok {
+	if v, ok := c.published()[name].(T); ok && !isNil(v) {
 		return v, nil
 	}
 	made := mk()
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	cur := c.published()
-	if v, ok := cur[name].(T); ok {
+	if v, ok := cur[name].(T); ok && !isNil(v) {
 		return v, nil
 	}
 	c.publishWith(cur, name, made)
 	return made, nil
+}
+
+// isNil reports whether v is T's nil, as v == nil would were T known to
+// be a pointer, map, slice, channel or function. An interface T is never
+// nil here: a slot's value asserted to one holds a dynamic value, which
+// counts even if it is a nil pointer, as it does for v == nil.
+func isNil[T any](v T) bool {
+	switch reflect.TypeFor[T]().Kind() {
+	case reflect.Pointer, reflect.Map, reflect.Slice, reflect.Chan, reflect.Func, reflect.UnsafePointer:
+		return reflect.ValueOf(v).IsNil()
+	}
+	return false
 }

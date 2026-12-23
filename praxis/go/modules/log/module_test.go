@@ -169,6 +169,37 @@ func TestLogHostPreattachedSink(t *testing.T) {
 	}
 }
 
+// TestLogHostNilSinkRegistry: a host that installs a nil registry
+// (SetHostSinks(reg, nil)) has installed none, as HostSinks says: a host
+// sink registered after it, and an import, get a registry made on first
+// use, not the nil.
+func TestLogHostNilSinkRegistry(t *testing.T) {
+	reg, _ := newLogReg(t)
+	SetHostSinks(reg, nil)
+	var got []Record
+	if err := RegisterHostSink(reg, SinkSpec{
+		Name:     "capture",
+		MinLevel: LevelTrace,
+		OnRecord: func(rec Record) error { got = append(got, rec); return nil },
+	}); err != nil {
+		t.Fatalf("RegisterHostSink after a nil registry: %v", err)
+	}
+	runLog(t, reg, `import "boru:log" ; Log.info "hello"`)
+	if len(got) != 1 {
+		t.Errorf("host sink received %d records, want 1", len(got))
+	}
+
+	reg, _ = newLogReg(t)
+	SetHostSinks(reg, nil)
+	out := runLog(t, reg, `import "boru:log" ; Log.set-level warn/q ; Log.get-level`)
+	if len(out) != 1 || core.FormatForPrint(out[0]) != "warn" {
+		t.Errorf("import after a nil registry: got %v, want warn", out)
+	}
+	if HostSinks(reg) == nil {
+		t.Error("the import installed no registry")
+	}
+}
+
 // TestLogNoPanicTypeLiterals passes bare type literals to every word
 // that reads a scalar arg, asserting an error (or clean result) rather
 // than a panic — the CLAUDE.md Panic-Prevention discipline.
