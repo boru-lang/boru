@@ -1,4 +1,4 @@
-package native
+package sdk
 
 import (
 	"encoding/json"
@@ -15,7 +15,7 @@ import (
 	udk "github.com/voxgig/udk/go"
 )
 
-// The SDKs the language makes are bound to the run (NUR565).
+// The SDKs the words make are bound to the run (NUR565).
 //
 // The API words (list create load update remove prepare direct) reach an
 // API through a UDK SDK made for the descriptor's spec. Left to itself, udk
@@ -35,7 +35,7 @@ import (
 // boundEntity) answers with it: a refusal, a cancelled run or a failed
 // exchange reaches the program coded, as fetch's would.
 //
-// An SDK a host plants with Boru.SetSDK is the host's and is not bound: it
+// An SDK a host plants with SetSDK is the host's and is not bound: it
 // sends through whatever transport the host gave it.
 
 // readSDKModel reads spec's model where udk's manager would look for it,
@@ -47,7 +47,7 @@ import (
 // handler goes up as it is (NUR535). A model that is absent or unreadable
 // for any other reason, or is not a JSON object, is an empty model, as udk
 // had it.
-func readSDKModel(r *Registry, mgr *udk.UniversalManager, spec, word string) (map[string]any, error) {
+func readSDKModel(r *core.Registry, mgr *udk.UniversalManager, spec, word string) (map[string]any, error) {
 	registry, _ := mgr.Options()["registry"].(string)
 	path := filepath.Join(registry, "local", spec+".json")
 	data, err := praxis.EffectiveFileOps(r).ReadFile(path)
@@ -76,7 +76,7 @@ func readSDKModel(r *Registry, mgr *udk.UniversalManager, spec, word string) (ma
 // would make it, with the model readSDKModel read and a fetch bound to r.
 // Unlike Make it does not record the model in the manager, which every
 // fork of the registry shares and udk does not lock.
-func newBoundSDK(r *Registry, mgr *udk.UniversalManager, spec string, model map[string]any) *boundSDK {
+func newBoundSDK(r *core.Registry, mgr *udk.UniversalManager, spec string, model map[string]any) *boundSDK {
 	call := &sdkCall{r: r}
 	sdk := udk.NewUniversalSDK(mgr, map[string]any{
 		"ref":    spec,
@@ -92,7 +92,7 @@ func newBoundSDK(r *Registry, mgr *udk.UniversalManager, spec string, model map[
 // getSDK sets at each call. err is the error the current call's last request
 // met.
 type sdkCall struct {
-	r    *Registry
+	r    *core.Registry
 	word string
 	err  error
 }
@@ -156,7 +156,7 @@ func (c *sdkCall) answer(res any, err error) (any, error) {
 	return res, err
 }
 
-// boundSDK is an SDK the language made (newBoundSDK). It is an sdkClient
+// boundSDK is an SDK the words made (newBoundSDK). It is an sdkClient
 // (seams.go) whose calls answer with the error their requests met.
 // Prepare sends nothing, so it is udk's as it is.
 type boundSDK struct {
@@ -219,7 +219,7 @@ func (e *boundEntity) Remove(reqmatch, ctrl map[string]any) (any, error) {
 // error as the program's only when it is a *BoruError itself, not one
 // wrapped. Any other error is the word's, wrapped with what it was doing.
 func sdkOpErr(err error, doing string) error {
-	var be *BoruError
+	var be *core.BoruError
 	if errors.As(err, &be) {
 		return be
 	}

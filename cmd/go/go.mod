@@ -7,6 +7,7 @@ require (
 	github.com/boru-lang/boru/lang/go v0.0.0
 	github.com/boru-lang/boru/parser/go v0.0.0
 	github.com/boru-lang/boru/praxis/go v0.0.0
+	github.com/boru-lang/boru/praxis/sdk/go v0.0.0
 	github.com/boru-lang/boru/pure/go v0.0.0
 	github.com/charmbracelet/bubbles v0.21.0
 	github.com/charmbracelet/bubbletea v1.3.10
@@ -16,7 +17,6 @@ require (
 	github.com/chzyer/readline v1.5.1
 	github.com/tabnas/jsonic/go v0.7.12
 	github.com/voxgig/model/go v0.1.3-0.20260622172642-ee04212555c1
-	github.com/voxgig/udk/go v0.1.2
 	golang.org/x/crypto v0.59.0
 	golang.org/x/sys v0.50.0
 	golang.org/x/term v0.48.0
@@ -80,6 +80,7 @@ require (
 	github.com/tabnas/yaml/go v0.5.34 // indirect
 	github.com/tabnas/zon/go v0.5.20 // indirect
 	github.com/voxgig/struct/go v0.1.2 // indirect
+	github.com/voxgig/udk/go v0.1.2 // indirect
 	github.com/xo/terminfo v0.0.0-20220910002029-abceb7e1c41e // indirect
 	golang.org/x/exp v0.0.0-20251023183803-a4bb9ffd2546 // indirect
 	golang.org/x/text v0.44.0 // indirect
@@ -106,5 +107,7 @@ replace github.com/boru-lang/boru/pure/format/go => ../../pure/format/go
 replace github.com/boru-lang/boru/pure/query/go => ../../pure/query/go
 
 replace github.com/boru-lang/boru/praxis/go => ../../praxis/go
+
+replace github.com/boru-lang/boru/praxis/sdk/go => ../../praxis/sdk/go
 
 replace github.com/boru-lang/boru/praxis/sqlite/go => ../../praxis/sqlite/go

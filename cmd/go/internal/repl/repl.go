@@ -29,8 +29,8 @@ import (
 	"github.com/boru-lang/boru/parser/go"
 	"github.com/boru-lang/boru/praxis/go/capabilities"
 	"github.com/boru-lang/boru/praxis/go/modules/tui"
+	sdk "github.com/boru-lang/boru/praxis/sdk/go"
 	"github.com/chzyer/readline"
-	udk "github.com/voxgig/udk/go"
 )
 
 // PROMPT is the REPL prompt string.
@@ -112,10 +112,8 @@ func startWithPauseGate(in io.Reader, out io.Writer, registryPath string, paused
 	}
 	registry.SetParseFunc(parser.Parse)
 
-	um := udk.NewUniversalManager(map[string]any{
-		"registry": registryPath,
-	})
-	registry.Manager = um
+	// The SDK words find a spec's model under registryPath.
+	sdk.SetRegistry(registry, registryPath)
 
 	registry.Output = out
 

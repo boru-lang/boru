@@ -218,9 +218,10 @@ modules it lists and the registry it disassembles on are the host's.
   word asks the policy's `network` scope, and a fetch's transport is the
   root's `EffectiveHTTPOps`, so the package imports the root. `ModuleWith`
   takes words of the host's own after fetch (`HostWords`): `lang` adds
-  `prepare` and `direct` (`lang/go/native/api_natives.go`,
-  `lang/go/modules/net_host.go`), whose API SDK is its dependency, not
-  the module's. `newHome` is its seam; its error codes are registered by
+  `prepare` and `direct` (`lang/go/modules/net_host.go`), which
+  `praxis/sdk/go` gives (`sdk.NetWords`). Their SDK library, voxgig/udk,
+  is that module's dependency, not this one's, and the tier gate holds
+  that no package here links it (`TestPraxisLinksNoUDK`). `newHome` is its seam; its error codes are registered by
   `lang`. Every row of `lang/spec/module-net.tsv` runs in its own tests
   but the rows that call the host's words, which the whole language runs
   (`spec_test.go`), and so does every example its describe pages give.
@@ -661,7 +662,9 @@ and `boru:vault-tui`, `boru:test`, `boru:vm`, `boru:repl` and
 `boru:debug` are here (`boru:scry` and `boru:report`, which have no
 effect, went to pure's package `modules`): every group §3.6 gives
 praxis. The SQLite table store and `boru:query`, the words that query
-it, are a module of their own, `praxis/sqlite/go` (`praxis-sqlite`);
-the SDK words with `boru:model` follow (`praxis-sdk`, `praxis/sdk/go`).
+it, are a module of their own, `praxis/sqlite/go` (`praxis-sqlite`),
+and the API words — the entity words, `prepare` and `direct` — are
+another, `praxis/sdk/go` (`praxis-sdk`'s first slice), which
+`boru:model` follows.
 Each slice leaves `lang.New()` as it was — the signature comparison and
 the corpus are main's — and is recorded in the plan.

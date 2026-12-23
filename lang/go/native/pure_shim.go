@@ -19,15 +19,12 @@ var AnalyseMultiRunBody = pure.AnalyseMultiRunBody
 
 // The conversions between a value and Go data are pure's (pure/go/godata.go):
 // a value to Go data (pure.ValueToAnyStrict), decoded data to a value
-// (pure.AnyToValue, pure.AnyToValueStrict), a Go library's result to a
-// value (pure.AnyToValueExact: the SDK's), and a decoder diagnostic's
-// headline (pure.FirstCleanLine). The SDK words, the readers and the
-// modules call them through these names.
+// (pure.AnyToValue, pure.AnyToValueStrict), and a decoder diagnostic's
+// headline (pure.FirstCleanLine). boru:model and the aontu kind call them
+// through these names; the API words (praxis/sdk/go) call pure's.
 var (
 	ValueToAnyStrict = pure.ValueToAnyStrict
 	AnyToValue       = pure.AnyToValue
 	AnyToValueStrict = pure.AnyToValueStrict
 	FirstCleanLine   = pure.FirstCleanLine
-	valueToAnyStrict = pure.ValueToAnyStrict
-	anyToValue       = pure.AnyToValueExact
 )

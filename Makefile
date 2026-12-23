@@ -36,6 +36,11 @@
 #                    boru:io's table reads go to, and boru:query, the words
 #                    that query it; over the kernel, pure/go, praxis/go and
 #                    modernc.org/sqlite (no C toolchain)
+#   praxis/sdk/go  — the API words: list, create, load, update and remove
+#                    over an SDK entity (and a table or record type), and
+#                    boru:net's prepare and direct, on voxgig/udk SDKs made
+#                    from the models a host points it at; over the kernel,
+#                    pure/go, praxis/go and voxgig/udk
 #   lang/go        — the language layer (native_* words, modules, the Boru API)
 #   cmd/go         — the boru CLI command
 #   calc/go        — small calculator built directly on core (learning example)
@@ -50,12 +55,12 @@
 
 # Order matters for `make test`: core must build before basic, basic
 # before lang, etc.
-MODULES := core/go check/go parser/go basic/go pure/go pure/format/go pure/query/go praxis/go praxis/sqlite/go lang/go cmd/go calc/go wpg test/go test/specfix test/solardemo
+MODULES := core/go check/go parser/go basic/go pure/go pure/format/go pure/query/go praxis/go praxis/sqlite/go praxis/sdk/go lang/go cmd/go calc/go wpg test/go test/specfix test/solardemo
 
 # The modules a release tags, each after the ones it requires. Their tests
 # must pass where a consumer has the module — from a module cache, with
 # nothing of the repository around it (`make test-modcache`).
-PUBLISHED_MODULES := core/go parser/go check/go basic/go pure/go pure/format/go pure/query/go praxis/go praxis/sqlite/go lang/go cmd/go
+PUBLISHED_MODULES := core/go parser/go check/go basic/go pure/go pure/format/go pure/query/go praxis/go praxis/sqlite/go praxis/sdk/go lang/go cmd/go
 
 all: test
 
@@ -226,7 +231,7 @@ commit-gate:
 # let the ForkConcurrent cf.Reg race reach CI). test/go/langspec is left out:
 # its corpus walks are single-threaded per row (race adds no value) and time
 # out under the detector.
-RACE_MODULES := core/go check/go parser/go basic/go pure/go pure/format/go pure/query/go praxis/go praxis/sqlite/go lang/go
+RACE_MODULES := core/go check/go parser/go basic/go pure/go pure/format/go pure/query/go praxis/go praxis/sqlite/go praxis/sdk/go lang/go
 test-race:
 	@set -e; for m in $(RACE_MODULES); do \
 	  echo "==> test-race $$m"; \
@@ -238,9 +243,10 @@ test-race:
 # them), and run as linux/386 binaries, which an amd64 Linux host runs as
 # they are. A program answers the same on every platform, and an int of 32
 # bits is where it would not: a count, an index or a size past 2^31. The
-# two architectures vet side by side, then the tests run. lang/go joins
-# once its dependencies build for 32 bits (voxgig/struct's clamp does not,
-# and voxgig/udk, behind the sdk words, still reaches it).
+# two architectures vet side by side, then the tests run. praxis/sdk/go,
+# and lang/go with it, joins once its dependencies build for 32 bits:
+# voxgig/udk, behind the API words, reaches voxgig/struct's clamp, which
+# does not.
 KERNEL_32_MODULES := core/go parser/go check/go basic/go pure/go pure/format/go pure/query/go praxis/go praxis/sqlite/go calc/go
 test-32bit:
 	@set -e; for m in $(KERNEL_32_MODULES); do \
@@ -635,16 +641,16 @@ clean:
 # The coordinated release is `make release` (scripts/release.sh, RELEASING.md):
 # it runs the full test suite, auto-bumps the PATCH of core/go, parser/go,
 # check/go, basic/go, pure/go, pure/format/go, pure/query/go, praxis/go,
-# praxis/sqlite/go, lang/go and cmd/go, strips the local sibling `replace` directives, pins real
+# praxis/sqlite/go, praxis/sdk/go, lang/go and cmd/go, strips the local sibling `replace` directives, pins real
 # versions, and tags/pushes each in dependency order so `go install
 # …@latest` works. `DRY_RUN=1 make release` previews it.
 #
 # Per-module publish (independent versions, via each module's own
 # Makefile; the kernel pieces core/go, parser/go and check/go, and pure/go,
-# pure/format/go, pure/query/go, praxis/go and praxis/sqlite/go, are tagged by the release
+# pure/format/go, pure/query/go, praxis/go, praxis/sqlite/go and praxis/sdk/go, are tagged by the release
 # script and have no per-module form):
 #   make publish-basic V=0.2.0 CORE=0.1.0 PARSER=0.1.0
-#   make publish-lang  V=0.2.0 CORE=0.1.0 CHECK=0.1.0 PARSER=0.1.0 BASIC=0.2.0 PURE=0.1.0 FORMAT=0.1.0 QUERY=0.1.0 PRAXIS=0.1.0 SQLITE=0.1.0
+#   make publish-lang  V=0.2.0 CORE=0.1.0 CHECK=0.1.0 PARSER=0.1.0 BASIC=0.2.0 PURE=0.1.0 FORMAT=0.1.0 QUERY=0.1.0 PRAXIS=0.1.0 SQLITE=0.1.0 SDK=0.1.0
 #   make publish-cmd   V=0.2.0 LANG=0.2.0 PARSER=0.1.0
 #
 # After publishing, consumers install with:
@@ -656,6 +662,7 @@ clean:
 #   go get     github.com/boru-lang/boru/pure/query/go@v0.2.0   # query languages
 #   go get     github.com/boru-lang/boru/praxis/go@v0.2.0       # effects: policy, capabilities
 #   go get     github.com/boru-lang/boru/praxis/sqlite/go@v0.2.0  # the SQLite table store
+#   go get     github.com/boru-lang/boru/praxis/sdk/go@v0.2.0     # the API words
 #   go get     github.com/boru-lang/boru/core/go@v0.2.0  # interpreter kernel
 
 publish:
@@ -668,14 +675,14 @@ publish-basic:
 	$(MAKE) -C basic/go publish V=$(V) CORE=$(CORE) PARSER=$(PARSER)
 
 publish-lang:
-	$(MAKE) -C lang/go publish V=$(V) CORE=$(CORE) CHECK=$(CHECK) PARSER=$(PARSER) BASIC=$(BASIC) PURE=$(PURE) FORMAT=$(FORMAT) QUERY=$(QUERY) PRAXIS=$(PRAXIS) SQLITE=$(SQLITE)
+	$(MAKE) -C lang/go publish V=$(V) CORE=$(CORE) CHECK=$(CHECK) PARSER=$(PARSER) BASIC=$(BASIC) PURE=$(PURE) FORMAT=$(FORMAT) QUERY=$(QUERY) PRAXIS=$(PRAXIS) SQLITE=$(SQLITE) SDK=$(SDK)
 
 publish-cmd:
 	$(MAKE) -C cmd/go publish V=$(V) LANG=$(LANG) PARSER=$(PARSER)
 
 # Show recent tags for every published module (newest first).
 tags:
-	@for m in core/go parser/go check/go basic/go pure/go pure/format/go pure/query/go praxis/go praxis/sqlite/go lang/go cmd/go; do \
+	@for m in core/go parser/go check/go basic/go pure/go pure/format/go pure/query/go praxis/go praxis/sqlite/go praxis/sdk/go lang/go cmd/go; do \
 	  echo "==> $$m"; git tag -l "$$m/v*" --sort=-version:refname | head; \
 	done
 

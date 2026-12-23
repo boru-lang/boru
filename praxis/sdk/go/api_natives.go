@@ -1,11 +1,15 @@
-package native
+package sdk
 
-// APINatives returns the API words the language adds to boru:net after
-// fetch (lang/go/modules, netModule): prepare builds a request from an API
-// descriptor without sending it, and direct builds and sends it. They are
-// the language's, not the module's (praxis/go/modules/net), because their
-// handlers reach the host's API SDK (getSDK, sdk_helper.go), which the
-// module does not link.
+import (
+	check "github.com/boru-lang/boru/check/go"
+	core "github.com/boru-lang/boru/core/go"
+)
+
+// APINatives returns the API words a host adds to boru:net after fetch
+// (NetWords): prepare builds a request from an API descriptor without
+// sending it, and direct builds and sends it. They are this package's, not
+// the module's (praxis/go/modules/net), because their handlers reach the
+// SDKs (getSDK, sdk_helper.go), which the module does not link.
 //
 // At dispatch the module's wrapper runs the inner word's handler on the
 // registry of the program that called it, not on the module's home — so
@@ -15,20 +19,20 @@ package native
 // Both carry the shared API-descriptor pattern on arg 0 (the inner
 // native's signature drives dot-access dispatch, so the pattern is
 // preserved even though the wrapper FnSig does not copy it).
-func APINatives() []NativeFunc {
-	return []NativeFunc{
+func APINatives() []core.NativeFunc {
+	return []core.NativeFunc{
 		{
 			Name: "prepare",
-			Signatures: []Signature{
+			Signatures: []core.Signature{
 				// The SDK's prepared fetch definition (anyToValue): Any.
-				{Args: []*Type{TMap}, Impl: Go(prepareAPIHandler), Patterns: map[int]Value{0: apiPatternValue()}, Returns: []*Type{TAny}, ReturnsFn: apiDescriptorMirror("prepare"), BarrierPos: -1},
+				{Args: []*core.Type{core.TMap}, Impl: core.Go(prepareAPIHandler), Patterns: map[int]core.Value{0: apiPatternValue()}, Returns: []*core.Type{core.TAny}, ReturnsFn: apiDescriptorMirror("prepare"), BarrierPos: -1},
 			},
 		},
 		{
 			Name: "direct",
-			Signatures: []Signature{
+			Signatures: []core.Signature{
 				// The SDK's raw response (anyToValue): Any.
-				{Args: []*Type{TMap}, Impl: Go(directAPIHandler), Patterns: map[int]Value{0: apiPatternValue()}, Returns: []*Type{TAny}, ReturnsFn: apiDescriptorMirror("direct"), BarrierPos: -1},
+				{Args: []*core.Type{core.TMap}, Impl: core.Go(directAPIHandler), Patterns: map[int]core.Value{0: apiPatternValue()}, Returns: []*core.Type{core.TAny}, ReturnsFn: apiDescriptorMirror("direct"), BarrierPos: -1},
 			},
 		},
 	}
@@ -47,15 +51,15 @@ func APINatives() []NativeFunc {
 // (`{kind:"api" spec:(join …)}`) is a concrete Map with a carrier field,
 // and reading that field as a missing/malformed spec would flag a
 // correct program. The residual is the declared Any either way.
-func apiDescriptorMirror(word string) ReturnsFunc {
-	return MirrorReturns(word, DeepConcreteOptions,
-		func(args []Value, _ *Registry) error {
-			m, err := RequireConcreteMap(args[0], word)
+func apiDescriptorMirror(word string) core.ReturnsFunc {
+	return check.MirrorReturns(word, check.DeepConcreteOptions,
+		func(args []core.Value, _ *core.Registry) error {
+			m, err := core.RequireConcreteMap(args[0], word)
 			if err != nil {
 				return nil // not a readable map: dispatch owns the compile failure
 			}
 			_, _, vErr := ValidateAPIDescriptor(m, word)
 			return vErr
 		},
-		ReturnsStatic(TAny))
+		check.ReturnsStatic(core.TAny))
 }

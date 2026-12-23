@@ -8,6 +8,7 @@ import (
 	"github.com/boru-lang/boru/praxis/go/loader"
 	"github.com/boru-lang/boru/praxis/go/output"
 	"github.com/boru-lang/boru/praxis/go/process"
+	sdk "github.com/boru-lang/boru/praxis/sdk/go"
 	pure "github.com/boru-lang/boru/pure/go"
 )
 
@@ -127,8 +128,9 @@ func langSets() []func(*Registry) error {
 		pure.InstallList,
 		pure.InstallQuote,
 		pure.InstallWalk,
-		// The SDK entity words (list / create / load / update / remove).
-		nativeSet("lang/natives", Natives),
+		// The entity words (list / create / load / update / remove) over an
+		// SDK entity, a table or a record type (praxis/sdk/go).
+		sdk.Install,
 		// The Patrun pattern-matching dispatch table (patrun / find /
 		// patterns, and add / remove over a Patrun).
 		process.InstallPatrun,

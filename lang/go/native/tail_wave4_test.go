@@ -6,9 +6,10 @@ import (
 
 // Wave-4 coverage for the wide tail: filter in its three forms, raise and
 // the Error value's fields as programs of the whole language (the words
-// are pure's, pure/go/filter.go and raise.go), and the small helpers (the
-// StreamKind type, valueToMap). __folder and __file are praxis's; their
-// tests are praxis/go/fileinfo's.
+// are pure's, pure/go/filter.go and raise.go). __folder and __file are
+// praxis's; their tests are praxis/go/fileinfo's. valueToMap, the SDK
+// words' conversion of an options map, is praxis/sdk/go's, and so is its
+// test (value_map_test.go).
 
 func TestW4FilterBodyForm(t *testing.T) {
 	w3MiscWant(t, `filter [2 gt] [1 2 3 4]`, `[3 4]`)
@@ -62,22 +63,4 @@ func TestW4ErrorFieldAccess(t *testing.T) {
 	// String-key get on an Error value.
 	w3MiscWant(t, `def e (do [raise "x"]) e "message" get`, `'x'`)
 	w3MiscWant(t, `def e (do [raise "x"]) e "code" get`, `user_error/q`)
-}
-
-// ---- small ReturnsFns and helpers -------------------------------------------------
-
-func TestW4ValueToMap(t *testing.T) {
-	m := NewOrderedMap()
-	m.Set("a", NewInteger(1))
-	m.Set("b", NewString("x"))
-	got, _ := valueToMap(NewMap(m), "test")
-	if len(got) != 2 || got["a"] == nil || got["b"] != "x" {
-		t.Errorf("valueToMap = %v", got)
-	}
-	if got, _ := valueToMap(NewTypeLiteral(TMap), "test"); got != nil {
-		t.Error("valueToMap of a type literal should be nil")
-	}
-	if got, _ := valueToMap(NewInteger(1), "test"); got != nil {
-		t.Error("valueToMap of a scalar should be nil")
-	}
 }

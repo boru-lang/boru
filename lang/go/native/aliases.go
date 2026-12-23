@@ -598,9 +598,6 @@ func NewDynamicCarrier(t *core.Type) core.Value              { return core.NewDy
 func NewClassInstance(t *core.Type, info core.ClassInstanceInfo) core.Value {
 	return core.NewClassInstance(t, info)
 }
-func NewResourceInstance(t *core.Type, info core.ResourceInstanceInfo) core.Value {
-	return core.NewResourceInstance(t, info)
-}
 func NewStore(t *core.Type) core.Value { return core.NewStore(t) }
 func NewStoreValue(t *core.Type, si *core.StoreInstanceInfo) core.Value {
 	return core.NewStoreValue(t, si)

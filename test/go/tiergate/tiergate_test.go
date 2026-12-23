@@ -49,12 +49,14 @@
 //     either links net, and neither is for the static tiers until those
 //     types leave content.
 //   - No package of praxis may reach modernc.org/sqlite, the driver of
-//     the table store, read for the same platforms: the store is a module
-//     of its own (praxis/sqlite/go), and a host that does not offer it
-//     links none of the driver (§3.6). That module must reach the driver,
-//     so the gate is seen to look for it. The check reads the sources of
-//     the packages it reads the imports of, since go test's cache sees
-//     the files a test reads and not what `go list` reads.
+//     the table store, or github.com/voxgig/udk/go, the SDK library the
+//     API words are built on, read for the same platforms: the store and
+//     the API words are modules of their own (praxis/sqlite/go,
+//     praxis/sdk/go), and a host that does not offer one links none of
+//     its library (§3.6). Each module must reach its library, so the gate
+//     is seen to look for it. The check reads the sources of the packages
+//     it reads the imports of, since go test's cache sees the files a test
+//     reads and not what `go list` reads.
 //
 // If it fails on a package you changed: the static tiers must not import
 // net, or a package that does. A word that needs the network belongs in
@@ -63,7 +65,10 @@
 // package of praxis may import the SQLite driver, or a package that does:
 // code that needs the store belongs in praxis/sqlite/go. praxis reaches
 // a store only through its root's slot, praxis.CapSQLite, which boru:io
-// reads through an interface of one method that links no SQLite.
+// reads through an interface of one method that links no SQLite. Nor may
+// one import udk: code that makes or drives an SDK belongs in
+// praxis/sdk/go, which adds its words to boru:net through the HostWords
+// boru:net takes from its host.
 package tiergate
 
 import (
@@ -310,7 +315,24 @@ const (
 	praxisSQLite = "github.com/boru-lang/boru/praxis/sqlite/go"
 )
 
-func TestPraxisLinksNoSQLite(t *testing.T) {
+func TestPraxisLinksNoSQLite(t *testing.T) { praxisLinksNo(t, sqliteDriver, praxisSQLite) }
+
+// udkSDK is the SDK library the API words make their SDKs with, which
+// brings voxgig/struct, and praxisSDK the module that holds the words. A
+// host that offers praxis without praxisSDK links neither.
+const (
+	udkSDK    = "github.com/voxgig/udk/go"
+	praxisSDK = "github.com/boru-lang/boru/praxis/sdk/go"
+)
+
+func TestPraxisLinksNoUDK(t *testing.T) { praxisLinksNo(t, udkSDK, praxisSDK) }
+
+// praxisLinksNo holds lib, the library one of praxis's family modules is
+// built on, out of every package of praxis, for each platform, and checks
+// that module, which is to reach it, still does: a gate that no longer
+// saw the library would pass whatever praxis linked.
+func praxisLinksNo(t *testing.T, lib, module string) {
+	t.Helper()
 	for _, platform := range platforms {
 		name, tag := platform, strings.ReplaceAll(platform, "/", "_")
 		if platform == "" {
@@ -325,16 +347,17 @@ func TestPraxisLinksNoSQLite(t *testing.T) {
 					continue
 				}
 				seen++
-				if chain := importChain(graph, pkg, sqliteDriver); chain != nil {
-					t.Errorf("%s reaches %s for %s: %s", pkg, sqliteDriver, name, strings.Join(chain, " → "))
+				if chain := importChain(graph, pkg, lib); chain != nil {
+					t.Errorf("%s reaches %s for %s: %s", pkg, lib, name, strings.Join(chain, " → "))
 				}
 			}
 			if seen == 0 {
 				t.Fatalf("go list found no package of %s for %s", praxisRoot, name)
 			}
-			graph, root := packageGraph(t, praxisSQLite, platform)
-			if importChain(graph, root, sqliteDriver) == nil {
-				t.Errorf("%s does not reach %s for %s; the gate no longer sees the driver it keeps out of praxis", praxisSQLite, sqliteDriver, name)
+			readBoruSources(t, module, platform)
+			graph, root := packageGraph(t, module, platform)
+			if importChain(graph, root, lib) == nil {
+				t.Errorf("%s does not reach %s for %s; the gate no longer sees the library it keeps out of praxis", module, lib, name)
 			}
 		})
 	}

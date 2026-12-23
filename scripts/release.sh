@@ -3,7 +3,7 @@
 # release.sh — publish the boru modules so `go install …@latest` works.
 #
 # Releases core/go, parser/go, check/go, basic/go, pure/go, pure/format/go,
-# pure/query/go, praxis/go, praxis/sqlite/go, lang/go and cmd/go in
+# pure/query/go, praxis/go, praxis/sqlite/go, praxis/sdk/go, lang/go and cmd/go in
 # DEPENDENCY ORDER (the kernel pieces first — design/legacy/ENG-FOUR-PIECE.0.ignore;
 # the compiler lane's modules left with design/COMPILER-LANE-REMOVAL.0.md).
 # For each module it:
@@ -83,11 +83,12 @@ CHECKV=$(next_patch check/go)
 BASICV=$(next_patch basic/go); PUREV=$(next_patch pure/go)
 FORMATV=$(next_patch pure/format/go); QUERYV=$(next_patch pure/query/go)
 PRAXISV=$(next_patch praxis/go); SQLITEV=$(next_patch praxis/sqlite/go)
+SDKV=$(next_patch praxis/sdk/go)
 LANGV=$(next_patch lang/go); CMDV=$(next_patch cmd/go)
 echo "==> Releasing  core/go v$COREV  ·  parser/go v$PARSERV  ·  check/go v$CHECKV"
 echo "==>            basic/go v$BASICV  ·  pure/go v$PUREV  ·  pure/format/go v$FORMATV"
 echo "==>            pure/query/go v$QUERYV  ·  praxis/go v$PRAXISV  ·  praxis/sqlite/go v$SQLITEV"
-echo "==>            lang/go v$LANGV  ·  cmd/go v$CMDV"
+echo "==>            praxis/sdk/go v$SDKV  ·  lang/go v$LANGV  ·  cmd/go v$CMDV"
 
 # sibling_version maps a module path to the version just computed for it.
 # Every pin below goes through this, so adding a module means adding ONE
@@ -103,6 +104,7 @@ sibling_version() {
     pure/query/go) echo "$QUERYV" ;;
     praxis/go)   echo "$PRAXISV" ;;
     praxis/sqlite/go) echo "$SQLITEV" ;;
+    praxis/sdk/go) echo "$SDKV" ;;
     lang/go)     echo "$LANGV" ;;
     cmd/go)      echo "$CMDV" ;;
     *) echo "ERROR: no release version for sibling $1" >&2; return 1 ;;
@@ -180,6 +182,7 @@ format_pin()   { pin_siblings pure/format/go; }
 query_pin()    { pin_siblings pure/query/go; }
 praxis_pin()   { pin_siblings praxis/go; }
 sqlite_pin()   { pin_siblings praxis/sqlite/go; }
+sdk_pin()      { pin_siblings praxis/sdk/go; }
 lang_pin()     { pin_siblings lang/go; }
 cmd_pin()      { ( pin_siblings cmd/go
   # Version lives in cmd/go/main.go (boru/main.go is a thin entrypoint).
@@ -268,13 +271,23 @@ run "git commit -m 'praxis/sqlite/go: v$SQLITEV (core/go v$COREV, pure/go v$PURE
 run "git tag praxis/sqlite/go/v$SQLITEV"
 run "git push origin praxis/sqlite/go/v$SQLITEV"
 
+# ---- praxis/sdk/go (requires core/go, check/go, pure/go, praxis/go and
+# voxgig/udk; basic/go and parser/go for its tests) ----
+echo "==> praxis/sdk/go v$SDKV"
+edit_module "cd praxis/sdk/go: drop sibling replaces, pin core@v$COREV check@v$CHECKV parser@v$PARSERV basic@v$BASICV pure@v$PUREV praxis@v$PRAXISV, go mod tidy" sdk_pin
+[ "$DRY_RUN" = 1 ] || assert_publishable praxis/sdk/go
+run "git add praxis/sdk/go/go.mod praxis/sdk/go/go.sum"
+run "git commit -m 'praxis/sdk/go: v$SDKV (core/go v$COREV, check/go v$CHECKV, pure/go v$PUREV, praxis/go v$PRAXISV)'"
+run "git tag praxis/sdk/go/v$SDKV"
+run "git push origin praxis/sdk/go/v$SDKV"
+
 # ---- lang/go (requires basic/go, pure/go, pure/format/go, pure/query/go,
-# praxis/go, praxis/sqlite/go and the kernel pieces) ----
+# praxis/go, praxis/sqlite/go, praxis/sdk/go and the kernel pieces) ----
 echo "==> lang/go v$LANGV"
-edit_module "cd lang/go: drop sibling replaces, pin core/check/parser/basic/pure/pure-format/pure-query/praxis/praxis-sqlite, go mod tidy" lang_pin
+edit_module "cd lang/go: drop sibling replaces, pin core/check/parser/basic/pure/pure-format/pure-query/praxis/praxis-sqlite/praxis-sdk, go mod tidy" lang_pin
 [ "$DRY_RUN" = 1 ] || assert_publishable lang/go
 run "git add lang/go/go.mod lang/go/go.sum"
-run "git commit -m 'lang/go: v$LANGV (core/go v$COREV, check/go v$CHECKV, parser/go v$PARSERV, basic/go v$BASICV, pure/go v$PUREV, pure/format/go v$FORMATV, pure/query/go v$QUERYV, praxis/go v$PRAXISV, praxis/sqlite/go v$SQLITEV)'"
+run "git commit -m 'lang/go: v$LANGV (core/go v$COREV, check/go v$CHECKV, parser/go v$PARSERV, basic/go v$BASICV, pure/go v$PUREV, pure/format/go v$FORMATV, pure/query/go v$QUERYV, praxis/go v$PRAXISV, praxis/sqlite/go v$SQLITEV, praxis/sdk/go v$SDKV)'"
 run "git tag lang/go/v$LANGV"
 run "git push origin lang/go/v$LANGV"
 

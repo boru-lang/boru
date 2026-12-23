@@ -20,6 +20,14 @@ import (
 	core "github.com/boru-lang/boru/core/go"
 )
 
+// refusedOnce runs f and reports whether the process counted exactly one
+// refusal while it ran.
+func refusedOnce(f func()) bool {
+	before := core.ValueDepthRefusals()
+	f()
+	return core.ValueDepthRefusals()-before == 1
+}
+
 // leafList is leaf inside n lists.
 func leafList(n int, leaf Value) Value {
 	v := leaf
