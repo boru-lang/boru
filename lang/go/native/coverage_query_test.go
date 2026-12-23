@@ -176,9 +176,29 @@ func TestBoruTypenameToSQLType(t *testing.T) {
 		"Boolean": "INTEGER", "bool": "INTEGER",
 	}
 	for input, expected := range tests {
-		if got := boruTypenameToSQLType(input); got != expected {
-			t.Errorf("boruTypenameToSQLType(%q) = %q, want %q", input, got, expected)
+		if got, ok := boruTypenameToSQLType(input); !ok || got != expected {
+			t.Errorf("boruTypenameToSQLType(%q) = %q, %v, want %q, true", input, got, ok, expected)
 		}
+	}
+	// Any other name is refused, never passed on: it is the program's text,
+	// and the SQL runs as written (NUR564).
+	for _, input := range []string{"blob", "numeric", "varchar(10)", "", "text) as a from t; attach database 'x.db' as p; select (1"} {
+		if got, ok := boruTypenameToSQLType(input); ok || got != "" {
+			t.Errorf("boruTypenameToSQLType(%q) = %q, %v, want \"\", false", input, got, ok)
+		}
+	}
+}
+
+func TestParseColumnSpecCastUnknownType(t *testing.T) {
+	// [cast age "text) as a from t; attach database 'x.db' as p; select (1"]
+	typ := "text) as a from t; attach database 'x.db' as p; select (1"
+	cast := NewList([]Value{NewAtom("cast"), NewAtom("age"), NewString(typ)})
+	specs, err := parseColumnSpec(NewList([]Value{cast}))
+	if err == nil || !strings.Contains(err.Error(), "cast: unknown type") {
+		t.Fatalf("want the unknown-type refusal, got specs %v, error %v", specs, err)
+	}
+	if specs != nil {
+		t.Errorf("want no specs with the refusal, got %v", specs)
 	}
 }
 

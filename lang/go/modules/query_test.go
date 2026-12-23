@@ -1,6 +1,9 @@
 package modules
 
 import (
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -547,5 +550,38 @@ func TestQueryUnpackRename(t *testing.T) {
 	}
 	if got := len(materialize(t, result[0]).Rows); got != 2 {
 		t.Errorf("expected 2 rows, got %d", got)
+	}
+}
+
+// TestQueryCastTypeIsNotSQL pins NUR564: a cast's type is one of the few
+// the store knows, never the program's text. The type name went into the
+// SQL as written, so a program ran statements of its own on the table
+// store, ATTACH among them, which creates a database file that the run's
+// file operations never see.
+func TestQueryCastTypeIsNotSQL(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "attached.db")
+	// The name was upper-cased on its way into the SQL, so the path is
+	// spelled with char(), which upper-casing leaves alone.
+	codes := make([]string, len(path))
+	for i := range len(path) {
+		codes[i] = strconv.Itoa(int(path[i]))
+	}
+	// The first statement reads no table of the store's; the last closes
+	// the cast the query goes on to write.
+	typ := "text) from (select 1 as age); attach database char(" + strings.Join(codes, ",") +
+		") as p; create table p.t(x); select cast(1 as text"
+	r := queryRegistry(t)
+	result, err := runQuerySrc(t, r, `Query.select [[cast age "`+typ+`"]] Query.from people`)
+	if err == nil && len(result) == 1 {
+		// The query is lazy: its SQL runs when it is materialized.
+		if mp, ok := result[0].Data().(native.MaterializerPayload); ok {
+			_, err = mp.M.Materialize()
+		}
+	}
+	if _, statErr := os.Stat(path); statErr == nil {
+		t.Fatalf("the cast's type ran as SQL: %s was created", path)
+	}
+	if err == nil || !strings.Contains(err.Error(), "cast: unknown type") {
+		t.Fatalf("a cast to %q: want the unknown-type refusal, got %v", typ, err)
 	}
 }

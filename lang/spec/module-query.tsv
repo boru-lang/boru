@@ -45,6 +45,10 @@ import "boru:query"  Query.unionall (Query.select [name]) (Query.select [name])	
 import "boru:query"  Query.intersect (Query.select [name]) (Query.select [name])	[]	INTERSECT of two queries
 import "boru:query"  Query.except (Query.select [name]) (Query.select [name])	[]	EXCEPT (set difference)
 #
-# §6  from + negatives
+# §6  cast
+import "boru:query"  Query.select [[cast age integer]]	[]	a cast to a type the store knows seeds the query
+import "boru:query"  Query.select [[cast age "text) as a from t; attach database 'x.db' as p; select (1"]]	ERROR:cast: unknown type	a cast's type is one of the few the store knows, never the program's text (NUR564)
+#
+# §7  from + negatives
 import "boru:query"  Query.select [] Query.from people	ERROR:unknown table	FROM resolves the source by name; absent table errors
 Query.select []	ERROR:undefined_word	`Query` is unbound without `import`

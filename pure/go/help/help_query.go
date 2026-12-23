@@ -12,7 +12,8 @@ var queryEntries = []*Entry{
 		Summary: "Start a query, projecting columns (boru:query).",
 		Description: "The SQL-order entry word: `select [name age] from people …`. Seeds a new " +
 			"lazy query with the projection columns; an empty list [] selects every column. " +
-			"Supports renaming ([col alias]), casting ([cast col type]), and aggregate functions " +
+			"Supports renaming ([col alias]), casting ([cast col type], the type one of integer, " +
+			"float, string or boolean; any other is refused), and aggregate functions " +
 			"(sum, avg, min, max, count). The query runs only when its result is printed, " +
 			"iterated, or otherwise needs rows. Imported from boru:query; call as Query.select.",
 	},
