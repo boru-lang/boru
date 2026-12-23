@@ -13,11 +13,17 @@ import (
 
 // No database may be attached to the store's: ATTACH opens the file it
 // names, creating it if need be, and VACUUM writes through a database it
-// attaches, either past the run's file operations. Each is refused, alone
-// or after another statement, no file is made, and the store's own
-// tables are still there after each refusal.
+// attaches, either past the run's file operations. One store refuses each
+// in turn, alone or after another statement, no file is made, and the
+// store's own table is still there after each refusal. The VACUUMs come
+// after the refused second statement on purpose: a statement a failed
+// query left active would make them fail for that instead (modernc before
+// v1.48.1 left one).
 func TestAStoreAttachesNoDatabase(t *testing.T) {
 	dir := t.TempDir()
+	s := NewStore()
+	defer s.Close()
+	mustStore(t, s, "people", people())
 	for _, q := range []string{
 		"ATTACH DATABASE '" + filepath.Join(dir, "a.db") + "' AS a",
 		"ATTACH DATABASE ':memory:' AS m",
@@ -25,15 +31,12 @@ func TestAStoreAttachesNoDatabase(t *testing.T) {
 		"VACUUM INTO '" + filepath.Join(dir, "v.db") + "'",
 		"VACUUM",
 	} {
-		s := NewStore()
-		mustStore(t, s, "people", people())
 		if _, err := s.Query(q, nil); err == nil || !strings.Contains(err.Error(), "too many attached databases") {
 			t.Errorf("%s: Query = %v, want the refusal of an attached database", q, err)
 		}
 		if got := mustQuery(t, s, "SELECT `name` FROM `people`", nil); len(got.Rows) != 3 {
 			t.Errorf("after %s: the store's table has %d rows, want 3", q, len(got.Rows))
 		}
-		_ = s.Close()
 	}
 	ents, err := os.ReadDir(dir)
 	if err != nil {

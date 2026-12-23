@@ -90,12 +90,14 @@ forwards to `HostStore`.
   quoted literals, formatted numbers and keywords from fixed lists, and
   a new word must do the same: a program's text never goes into SQL as
   written (NUR564).
-- **A failed multi-statement query.** When a later statement of a
-  multi-statement query fails, modernc v1.46.1 leaves an earlier one
-  active on the connection, and a `VACUUM` after it then fails with
-  `cannot VACUUM - SQL statements in progress` instead of reaching the
-  limit. `attach_test.go` gives each statement a fresh store for that
-  reason. The query words write one statement at a time.
+- **The driver pins its libc.** `modernc.org/sqlite` is built against
+  the one `modernc.org/libc` its `go.mod` names, and every module that
+  links the driver pins that version: this one, `lang`, `cmd`, `test`
+  and `wpg`. Move the two together, never libc alone. After a bump,
+  `attach_test.go` also checks that a failed statement leaves nothing
+  active: it refuses its five statements on one store, and a driver
+  that left a failed query's earlier statement active (modernc before
+  v1.48.1) fails it.
 - **Each failing step answers its own error,** named for the step:
   `sqlite:` while opening, then `sqlite create`, `begin`, `prepare`,
   `insert`, `commit`, `query` and `rows`. `fault_test.go` reaches each

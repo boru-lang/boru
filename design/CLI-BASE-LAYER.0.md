@@ -2906,9 +2906,11 @@ no SQLite: for each of its platforms the tier gate reads the imports of
 every praxis package and finds none that reaches `modernc.org/sqlite`,
 while the store's module does (`TestPraxisLinksNoSQLite`). On
 linux/amd64, added to a host that holds the kernel and praxis's root,
-the store costs 3,473,408 bytes of a stripped binary and 0.12 ms of its
-start (the median of seven runs, 1.16 ms against 1.28 ms), most of both
-modernc's C library compiled to Go.
+the store costs 3,817,472 bytes of a stripped binary and about 0.3 ms
+of its start (0.29 ms, the median difference of 101 paired runs). Its
+own code is 57,344 bytes of that; the rest is the driver and what it
+links, most of it SQLite compiled to Go, and modernc's init functions
+take about half the start.
 
 Three exported names leave `lang`: `SQLiteStore`, `NewSQLiteStore` and
 `SetHostSQLite`, which are the module's `Store`, `NewStore` and
@@ -2958,7 +2960,7 @@ with them in part 2. `TestAFieldTypeIsReadAsTheFieldValuesParent` holds
 the store as it is, and the module's README, package comment and guide
 say so.
 
-The tests are the module's own: 31 tests and two examples. They stand
+The tests are the module's own: 32 tests and two examples. They stand
 for the 31 that `lang` loses: two files whole (`sqlite_coverage_test.go`
 and `sqlite_seam8_test.go`, 22 tests) and 9 from four others, one of
 which drove the error arm `DefaultRegistryWithPolicy` no longer has. New
@@ -2966,10 +2968,11 @@ ones cover:
 - the open on first use, the connection held, `Close` and `ErrClosed`,
   and the cleanup when the store is collected;
 - the policy that empties the slot;
-- the limit: five statements that would attach a database, each refused
-  on a store of its own, with no file made; and an open that fails after
-  the database has opened, which leaves the store unopened and the
-  database closed.
+- the limit: five statements that would attach a database, refused one
+  after another on one store, with no file made; and an open that fails
+  after the database has opened, which leaves the store unopened and the
+  database closed;
+- an empty BLOB, which reads as the empty text: only NULL is None.
 
 A `database/sql` driver that fails at a chosen step reaches each step's
 error. Of 26 mutations of the module's code, 25 fail a test. The
@@ -2979,11 +2982,23 @@ table (`io_table_store_test.go`), and gains the one that counts
 goroutines. With `sqlite_coverage_test.go` gone, `lang/go/native`'s
 tests build for a browser again (`GOOS=js GOARCH=wasm go vet ./native`).
 
-modernc v1.46.1 leaves an earlier statement of a query active when a
-later statement of the same query fails. A `VACUUM` after that fails
-with `SQL statements in progress` instead of reaching the limit. The
-query words write one statement at a time, and the attach test gives
-each statement a fresh store. The bump to v1.64.0 (§9) checks it again.
+The driver moves from modernc v1.46.1 to v1.64.0 (§9), SQLite with it
+from 3.51.2 to 3.54.1, and every module that links it pins the libc it
+names, v1.80.1. v1.46.1 left an earlier statement of a query active
+when a later statement of the same query failed, and a `VACUUM` after
+that failed with `SQL statements in progress` instead of reaching the
+limit. v1.48.1 fixed it, with leaks and double frees on the same
+multi-statement path, which the query words never take: they write one
+statement at a time. The attach test now refuses its five statements on
+one store, and on v1.46.1 it fails. v1.48.2 fixed the leaks of an open
+that fails. v1.63.0 answers an empty BLOB as an empty `[]byte` rather
+than a nil one; the store reads both as the empty text. Since v1.49.0
+SQLite's `sqlite_dbpage` table, which reads and writes the database's
+pages, is compiled in. The query words cannot name it, as they name only
+tables the store created and `CREATE TABLE` refuses a name that starts
+`sqlite_`; a host's own SQL can, as it can run any statement. The bump
+adds 348,160 bytes to the store's cost, and its effect on the start is
+inside the runs' spread (0.19 ms at v1.46.1, measured the same way).
 
 The module's own coverage is 100%: 236 statements, two allowlisted
 (`rows.Columns` and `rows.Scan`, each with its proof). The tree has 32
@@ -3556,10 +3571,10 @@ versions. In the order the plan takes them:
 
    One defect stays upstream: two yaml parses at once race (NUR556).
 3. **With their modules:** `modernc.org/sqlite` v1.46.1 → v1.64.0 as
-   `praxis/sqlite` is cut; the voxgig family (`aontu` v0.1.6 → v0.76.3,
-   `model`, `udk`, and `struct` v0.1.2 → v0.3.1 with `udk`, which alone
-   requires it now), whose version distance says API change, as their
-   modules are cut.
+   `praxis/sqlite` is cut (done, `praxis-sqlite`); the voxgig family
+   (`aontu` v0.1.6 → v0.76.3, `model`, `udk`, and `struct` v0.1.2 →
+   v0.3.1 with `udk`, which alone requires it now), whose version
+   distance says API change, as their modules are cut.
 4. **After the release, `cmd` only:** the charmbracelet libraries are
    deprecated in favour of `charm.land/*/v2` — a migration, not a bump.
 

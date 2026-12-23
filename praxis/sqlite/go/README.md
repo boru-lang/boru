@@ -114,9 +114,9 @@ and `SetHostStore` ask the policy that is installed when they run.
 - **Linking.** The package imports praxis's root, which links `net`,
   `crypto/tls` and `net/http`, so with cgo on a binary built on the store
   is linked dynamically. Added to a host that already holds the kernel
-  and praxis's root (linux/amd64), the store adds about 3.5 MB to a
-  stripped binary and about 0.1 ms to its start, most of it modernc's C
-  library in Go.
+  and praxis's root (linux/amd64), the store adds about 3.8 MB to a
+  stripped binary, most of it SQLite compiled to Go, and about 0.3 ms to
+  its start.
 
 ## Status
 

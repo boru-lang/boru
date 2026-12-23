@@ -131,6 +131,25 @@ func TestNullsAndRowsThatAreNotMaps(t *testing.T) {
 	}
 }
 
+// Only NULL reads as None. An empty BLOB, which a host's own SQL can make
+// and the query words cannot, reads as the empty text. modernc v1.63.0
+// changed what the driver answers for one, from a nil []byte to an empty
+// one, and the store reads either the same.
+func TestOnlyNullReadsAsNone(t *testing.T) {
+	s := NewStore()
+	defer s.Close()
+	got := mustQuery(t, s, "SELECT x'' AS `b`, NULL AS `n`", nil)
+	if len(got.Rows) != 1 {
+		t.Fatalf("%d rows, want 1", len(got.Rows))
+	}
+	if v := cell(t, got.Rows[0], "b"); !v.Parent().ConformsTo(core.TString) || core.ValToString(v) != "" {
+		t.Errorf("the empty BLOB reads as %v (%s), want the empty String", v, v.Parent())
+	}
+	if v := cell(t, got.Rows[0], "n"); !v.Parent().Equal(core.TNone) {
+		t.Errorf("NULL reads as %v, want None", v)
+	}
+}
+
 // A table with no fields is not stored, and storing it opens nothing.
 func TestATableWithNoFieldsIsNotStored(t *testing.T) {
 	s := NewStore()
