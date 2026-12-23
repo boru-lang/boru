@@ -34,7 +34,7 @@ already has (each claim verified in-tree at design time):
   attach` json-lines, and in the browser (`wpg/wasm/tuiweb.go` renders frames
   as styled HTML; `wpg/e2e/tui-e2e.js` proves interactive apps in the page).
 - **A shipped module-contribution contract, in miniature.**
-  `Debug.dashboard` (`lang/go/modules/debug_dashboard.go`) renders widgets
+  `Debug.dashboard` (`praxis/go/modules/debug/dashboard.go`) renders widgets
   that are plain `{title: String  sample: String}` Maps, and its file header
   states the convention this note generalises: "any module can contribute
   widgets simply by exporting a function that returns a list of these maps".
@@ -280,7 +280,7 @@ minting a rival —
 - **discovery is an export-name convention** (a module exports a
   conventional word returning its widget list; `Debug.discover-widgets`
   scans imported modules) — zero-config, no registry, exactly the
-  `debug_dashboard.go` file-header contract already shipped in miniature.
+  `dashboard.go` file-header contract already shipped in miniature.
 
 This note adds only the alignment rule: a cell's `data` may be a display
 bundle (§4), so the same producer feeds the one-shot dashboard, the live

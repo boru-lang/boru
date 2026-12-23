@@ -616,7 +616,7 @@ func FnDefOf(d any) (*core.FnDefInfo, bool)  { return core.FnDefOf(d) }
 func FnDefCopy(d any) (core.FnDefInfo, bool) { return core.FnDefCopy(d) }
 
 // The occurrence state (core/go/occurrence.go): the identity and the flags,
-// read and written through the holder, never as fields of the value.
-func IDOf(v *core.Value) string        { return core.IDOf(v) }
-func SetQuoted(v *core.Value, on bool) { core.SetQuoted(v, on) }
-func IsDynamic(v *core.Value) bool     { return core.IsDynamic(v) }
+// read through the holder, never as fields of the value. (Its writer,
+// core.SetQuoted, lost its last caller here when boru:debug moved to praxis.)
+func IDOf(v *core.Value) string    { return core.IDOf(v) }
+func IsDynamic(v *core.Value) bool { return core.IsDynamic(v) }

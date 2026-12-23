@@ -54,9 +54,9 @@ possible (the `boru:debug` design principle, `DEBUG-MODULE.0.md` §2.4).
 
 | Self-knowledge | Where it lives today | Gap scry closes |
 |---|---|---|
-| Dispatchable words, defs, importable modules | `Debug.words` / `Debug.defs` / `Debug.modules` (`lang/go/modules/debug.go`) | scattered in a debugging module; no graph form |
-| Word signatures as data | `Debug.sig` (`debug.go:485-510`) | — (adopted) |
-| Word bodies; per-body reference edges | `Debug.body`; `Debug.deps` over `native.WalkBodyWords` (`debug.go:198-222`) | per-body only — no whole-system word graph |
+| Dispatchable words, defs, importable modules | `Debug.words` / `Debug.defs` / `Debug.modules` (`praxis/go/modules/debug/debug.go`) | scattered in a debugging module; no graph form |
+| Word signatures as data | `Debug.sig` (`SelfKnowledge`, `pure/go/modules/scry.go`) | — (adopted) |
+| Word bodies; per-body reference edges | `Debug.body`; `Debug.deps` over `core.WalkBodyWordsStrict` (`SelfKnowledge`) | per-body only — no whole-system word graph |
 | Word/type schema data | `inspect` (`pure/go/inspect.go`) | shapes are ad-hoc; scry pins stable ones |
 | Type lattice navigation | `boru:type-util` (`parent`, `root`, `lca`, `alts`, `paramsof`, `returnsof`) | navigation, not enumeration; no catalog of what exists |
 | Word docs / categories / module catalog | `pure/go/help` (categories table, `moduleCatalog`, `FuncInfo`) | **text-only** — the taxonomy is not exposed as data to boru at all |

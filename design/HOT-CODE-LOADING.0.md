@@ -191,7 +191,7 @@ fresh `service` construction (adoption — §5.2).
   `legacy/NETWORK-IMPLEMENTATION-PLAN.0.ignore` §1.5) — i.e. remote live code
   injection into a running process already ships, policy-gated.
 - `Debug.watch` reports every change to a binding
-  (`lang/go/modules/docs_debug.go`) — binding mutation is an observable
+  (`praxis/go/modules/debug/docs.go`) — binding mutation is an observable
   event, which a reload UI can hook.
 
 ### 2.8 The trigger and the precedent: watch + re-anchor (aless)

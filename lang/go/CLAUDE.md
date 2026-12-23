@@ -166,7 +166,10 @@ Language-agnostic content stays at the top of each component:
     `praxis/go/modules/vm`; `modules/vm_host.go` lends it the registry each
     sandbox runs on (`vmSandbox`: the default registry under the sandbox's
     policy, offering lang's modules through `Resolve`, which holds a
-    sandbox's imports to that policy). So are the `help`
+    sandbox's imports to that policy). `boru:debug` is
+    `praxis/go/modules/debug`; `modules/debug_host.go` lends it the
+    language's module names, which `Debug.modules` lists, and the default
+    registry `Debug.disasm` compiles on. So are the `help`
     and `describe` words, with the examples computed on the describing
     engine for a word defined after startup and the members a value of a
     type answers (`praxis/go/describe`); `native/register.go` installs
@@ -209,8 +212,8 @@ Language-agnostic content stays at the top of each component:
   and `boru:type-util` — are package `pure/go/modules`' (each a
   `pure.NativeModule` carrying its own docs and examples; lang's
   `boru:scry` lists the language's modules, `modules/scry_host.go`, and
-  `boru:debug`'s deprecated copies of its words are made by the same
-  `puremods.SelfKnowledge`), `boru:emitlang` and `boru:parselang` are the
+  praxis's `boru:debug` makes its deprecated copies of the words with the
+  same `puremods.SelfKnowledge`), `boru:emitlang` and `boru:parselang` are the
   format family's (`pure/format/go/modules`; lang builds its
   `boru:parselang` with its own aontu kind, `modules/parselang_aontu.go`),
   as is `boru:parse` (`pure/format/go/grammar`), and `boru:minilang` the
@@ -1433,7 +1436,7 @@ Key patterns to follow:
   data on its way to becoming one, counts on the kernel's bound as a
   method of `valueWalk` (`native/value_depth.go`; core/go/CLAUDE.md
   "Walking a value") — a module's own walk counts on `core.ValueWalk`
-  itself (`modules/debug.go`), and hands its count on to a conversion it
+  itself (`praxis/go/modules/debug/debug.go`), and hands its count on to a conversion it
   calls with `pure.ValueToAnyOn` (the query family's
   `pure/query/go/modules/query.go`) — and a
   word whose answer is the walk takes the strict form —

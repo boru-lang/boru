@@ -33,11 +33,11 @@ import (
 // and parselang are the format family's (pure/format/go/modules), and
 // parse is its too, in a package of its own (pure/format/go/grammar);
 // minilang is the query family's (pure/query/go/modules); rand,
-// time-util, log, io, net, tui, vault and vm are praxis's
+// time-util, log, io, net, tui, vault, vm and debug are praxis's
 // (praxis/go/modules/rand, praxis/go/modules/timeutil,
 // praxis/go/modules/log, praxis/go/modules/io, praxis/go/modules/net,
-// praxis/go/modules/tui, praxis/go/modules/vault and
-// praxis/go/modules/vm), and so are cli, sift, vault-tui, test and repl,
+// praxis/go/modules/tui, praxis/go/modules/vault, praxis/go/modules/vm
+// and praxis/go/modules/debug), and so are cli, sift, vault-tui, test and repl,
 // which are written in boru (praxis/go/modules/cli,
 // praxis/go/modules/sift, praxis/go/modules/vaulttui,
 // praxis/go/modules/test and praxis/go/modules/repl, on
@@ -45,7 +45,6 @@ import (
 var modules = map[string]func(parent *native.Registry) (native.ModuleDesc, error){
 	"query": BuildQueryModule,
 	"model": BuildModelModule,
-	"debug": BuildDebugModule,
 }
 
 // Resolve resolves a native module name and returns a ModuleDesc.
@@ -109,8 +108,9 @@ func find(name string) (pure.NativeModule, bool) {
 // and boru:parse from pure/format/go/grammar), the query family's
 // (pure/query/go/modules) and praxis's (praxis/go/modules/rand,
 // praxis/go/modules/timeutil, praxis/go/modules/log, praxis/go/modules/io,
-// praxis/go/modules/net, praxis/go/modules/tui, praxis/go/modules/vault
-// and praxis/go/modules/vm, and the modules written in boru:
+// praxis/go/modules/net, praxis/go/modules/tui, praxis/go/modules/vault,
+// praxis/go/modules/vm and praxis/go/modules/debug, and the modules
+// written in boru:
 // praxis/go/modules/cli, praxis/go/modules/sift,
 // praxis/go/modules/vaulttui, praxis/go/modules/test and
 // praxis/go/modules/repl). The language offers them all, so it makes them
@@ -123,8 +123,10 @@ func find(name string) (pure.NativeModule, bool) {
 // (randModule), its boru:time-util reads the time from that clock
 // (timeModule), its boru:log stamps its records from it (logModule), its
 // boru:net has the API words after fetch (netModule), its boru:vm runs
-// each sandbox on the language under the sandbox's policy (vmModule), and
-// its boru:scry lists the language's modules (scryModule); the bodies of
+// each sandbox on the language under the sandbox's policy (vmModule), its
+// boru:scry lists the language's modules (scryModule), and its boru:debug
+// lists them too and compiles Debug.disasm's body on the language
+// (debugModule); the bodies of
 // boru:cli, boru:sift, boru:vault-tui, boru:test and boru:repl run on the
 // language (bodyModules).
 var layerModules = func() map[string]pure.NativeModule {
@@ -146,6 +148,8 @@ var layerModules = func() map[string]pure.NativeModule {
 	byName[vm.Name] = vm
 	sc := scryModule()
 	byName[sc.Name] = sc
+	dbg := debugModule()
+	byName[dbg.Name] = dbg
 	lg := logModule()
 	byName[lg.Name] = lg
 	nt := netModule()
@@ -199,7 +203,7 @@ func InstallMatrixExports(r *native.Registry) error {
 // and host shim for `import "boru:<m.Name>"`.
 func installModuleExports(r *native.Registry, m pure.NativeModule) error {
 	desc, err := m.Build(r)
-	if err != nil { //covergate:allow called only with MathUtil, ArrayUtil, MatrixUtil, boru:rand, boru:time-util, boru:log, boru:io and boru:net, whose builds fail only where pure.ModuleHome or pure.RegisterNatives does — on a native name core.ValidateWordName refuses, and their natives' names (boru:net's API words, prepare and direct, among them) are fixed literals it accepts, or where core.NewRegistry does, which ModuleHome's own guard proves unreachable
+	if err != nil { //covergate:allow called only with MathUtil, ArrayUtil, MatrixUtil, boru:rand, boru:time-util, boru:log, boru:io, boru:net and boru:debug, whose builds fail only where pure.ModuleHome or pure.RegisterNatives does — on a native name core.ValidateWordName refuses, and their natives' names (boru:net's API words, prepare and direct, among them) are fixed literals it accepts, or where core.NewRegistry does, which ModuleHome's own guard proves unreachable
 		return err
 	}
 	for name, exportMap := range desc.Exports {
@@ -264,18 +268,12 @@ func InstallLogExports(r *native.Registry) error {
 	return installModuleExports(r, logModule())
 }
 
-// InstallDebugExports builds the debug module and installs its exports as
-// defs — the convenience equivalent of running `import "boru:debug"` in test
-// setup, so `Debug.tap` etc. resolve without wiring the full resolver.
+// InstallDebugExports builds the debug module (debugModule) and installs
+// its exports as defs — the convenience equivalent of running
+// `import "boru:debug"` in test setup, so `Debug.tap` etc. resolve without
+// wiring the full resolver.
 func InstallDebugExports(r *native.Registry) error {
-	desc, err := BuildDebugModule(r)
-	if err != nil {
-		return err
-	}
-	for name, exportMap := range desc.Exports {
-		r.Defs.Push(name, native.NewMap(exportMap))
-	}
-	return nil
+	return installModuleExports(r, debugModule())
 }
 
 // Names returns the list of available native module names: lang's own and

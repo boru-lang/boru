@@ -159,7 +159,7 @@ type DebugOps interface        { Controller() StepController }
 
 ### 2.3 The reference driver
 
-`lang/go/modules/debug_step.go::runStepped(parent, tokens)` is a *complete*
+`praxis/go/modules/debug/step.go::runStepped(parent, tokens)` is a *complete*
 working stepper the CLI debugger generalises:
 
 ```go

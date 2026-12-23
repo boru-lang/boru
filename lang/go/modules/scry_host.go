@@ -7,7 +7,7 @@ import (
 
 // moduleNamesFn is Names, set in init. Scry.modules and Debug.modules list
 // the language's native modules, and both modules are among them
-// (layerModules, modules), so naming Names where they are built would
+// (layerModules), so naming Names where they are built would
 // make those tables' initialisers depend on themselves; an init func is
 // outside the variables' initialisation order.
 var moduleNamesFn func() []string
