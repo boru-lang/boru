@@ -12,7 +12,8 @@
 # query canonicalise to the empty table `[]` — proving each word parses,
 # dispatches through its module wrapper, accepts its declared argument
 # shape, and composes into the pipeline. The `from`-with-a-real-table
-# path is exercised by the Go suite (modules/query_test.go); here it is
+# path is exercised by the Go suite (praxis/sqlite/go/query/module_test.go,
+# and the type each answer reads back as in types_test.go); here it is
 # pinned by its negative (unknown-table) contract.
 #
 # ─────────────────────────────────────────────────────────────────────

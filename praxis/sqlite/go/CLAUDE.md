@@ -3,18 +3,20 @@
 The `sqlite` module (`github.com/boru-lang/boru/praxis/sqlite/go`,
 package `sqlite`) is boru's table store: a SQLite database held in
 memory, where a program's tables are stored (`boru:io` stores each table
-it reads) and queried (`boru:query`'s words). It is a module of the
-praxis family beside `praxis/go`, whose root package it imports for the
-slot's key (`praxis.CapSQLite`) and the host's policy, and it sits below
-`lang`:
+it reads) and queried (`boru:query`'s words, its package `query`). It
+is a module of the praxis family beside `praxis/go`, whose root package
+it imports for the slot's key (`praxis.CapSQLite`) and the host's
+policy, and it sits below `lang`:
 
 ```
 core/go  ←  praxis/go  ←  praxis/sqlite/go  ←  lang/go  ←  cmd/go
 ```
 
-It came from `lang/go/native` in item `praxis-sqlite`'s first slice
-(design/CLI-BASE-LAYER.0.md §3.6). `boru:query` is still lang's and
-comes here in the next slice.
+The store came from `lang/go/native` in item `praxis-sqlite`'s first
+slice, and `boru:query`, from `lang/go/native` and `lang/go/modules`, in
+its second (design/CLI-BASE-LAYER.0.md §3.6). The query package also
+imports `pure/go` for the native-module kit its exports are built with;
+a praxis host links pure already.
 
 ## A leaf a host may leave out
 
@@ -26,8 +28,8 @@ platform it builds for. So nothing in `praxis/go` may import this
 module, and nothing here may grow a dependency a praxis host would then
 link: what the store needs from praxis is the root package's slot and
 policy, nothing more. `lang` installs the store in every registry it
-builds (`native/setup.go` calls `sqlite.Install`), and `HostSQLite`
-forwards to `HostStore`.
+builds (`native/setup.go` calls `sqlite.Install`) and offers
+`boru:query` (`modules/modules.go`).
 
 ## What lives here
 
@@ -36,7 +38,8 @@ forwards to `HostStore`.
   `praxis.CapSQLite`, emptied by a nil store or by a policy that
   uninstalls the scope `sqlite`.
 - `sql.go` — what both builds share: `ErrClosed`, `columnType` (a
-  field's type to its column's), `quoteIdent` (backticks, and why),
+  field's type to its column's), `QuoteIdent` (backticks, and why;
+  exported because the query words quote every name with it),
   `joinQuoted` and `placeholders`.
 - `store.go` (`!js`) — the store over modernc: `open` (on first use, one
   connection held for the store's life, the attach limit, the cleanup),
@@ -50,6 +53,13 @@ forwards to `HostStore`.
   `fault_test.go` (a `database/sql` driver that fails at a chosen step),
   `convert_test.go`, `host_test.go` (the slot, the policy, goroutines and
   the cleanup), `helpers_test.go` and `example_test.go`.
+- `query/` — package `query`, `boru:query`: `doc.go`; `module.go`
+  (`Module`, and `build`, which wraps each word as an export); `words.go`
+  (the words and their handlers); `query.go` (the query builder, the SQL
+  it writes, and how it runs on the store); `walk.go` (the depth count a
+  clause's walkers share); `docs.go` (each export's page and examples).
+  Its tests run programs on a registry with basic's and pure's words and
+  a store (`helpers_test.go`'s `newRegistry`).
 
 ## Rules that bite
 
@@ -73,18 +83,22 @@ forwards to `HostStore`.
 - **Functions are registered at init.** `regexp` is registered for the
   whole process before any database opens: registering one later would
   race with a database another goroutine is opening.
-- **The parent, not the type — a known defect, kept on purpose.** A
+- **A field's type is the type it names, read with `FieldType`.** A
   record holds each field's type as a type literal (`core.NewTypeLiteral`,
-  a copy of the type's node), and `StoreTable` and `Query` read
-  `fieldVal.Parent()`, the node's parent: an Integer field makes a `REAL`
-  column and reads back as a Float, a Number or Boolean field a `TEXT`
-  one that reads back as a String. The type it names is
-  `core.TypeNodeOf(fieldVal)`. lang's store always did this, and
-  `boru:query`'s words are written against it: a count, declared
-  Integer, answers a Float, and a Boolean in a condition is written as
-  the text `'true'`. Fixing the store alone changes what those words
-  answer, so the fix comes with their move here, their spec rows with
-  it. Do not fix one site alone: both builds have the same three.
+  a copy of the type's node). The type it names is
+  `core.TypeNodeOf(fieldVal)`, not `fieldVal.Parent()`, the node's
+  parent: Integer's parent is Number. `FieldType` reads it, and
+  `StoreTable`, `Query` (both builds) and `boru:query`'s aggregate types
+  all go through it. Until `praxis-sqlite`'s part 2 the store read the
+  parent: an Integer field made a `REAL` column that read back Floats,
+  and a Boolean field a `TEXT` column of `'true'` and `'false'`
+  (`TestAFieldIsTypedForTheTypeItDeclares`).
+- **A Boolean is stored as 1 or 0.** A Boolean field makes an `INTEGER`
+  column, and `boru:query` writes a Boolean in a condition as `1` or
+  `0`, so the two agree. Change one and change the other.
+- **NULL is `none`.** A NULL cell reads back as `core.NewNone()`, the
+  value `none`, which prints and reads back as `none`. A bare
+  `core.NewValueRaw(core.TNone, nil)` has no canon spelling.
 - **The SQL is the caller's.** `Query` runs what it is given, every
   statement of it. The query words build their SQL from quoted names,
   quoted literals, formatted numbers and keywords from fixed lists, and

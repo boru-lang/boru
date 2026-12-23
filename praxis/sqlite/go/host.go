@@ -28,8 +28,9 @@ func HostStore(r *core.Registry) *Store {
 
 // SetHostStore puts s in r's slot for the table store. A nil s, or a
 // policy on r that uninstalls the scope "sqlite", empties the slot
-// instead: boru:query's words then refuse with capability_not_installed,
-// and a read (boru:io) answers the table it decodes without storing it.
+// instead: a read (boru:io) then answers the table it decodes without
+// storing it, and a query (boru:query) answers an error value when its
+// rows are read.
 // (A read finds the store through an interface, where a nil *Store would
 // read as a store, so the slot never holds one.) Install the policy
 // first: this asks the policy that is installed when it runs.

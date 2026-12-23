@@ -54,31 +54,43 @@ func TestStoreTableAndQuery(t *testing.T) {
 	}
 }
 
-// A field's type is read as the field value's Parent. For a type
-// literal, which is what the decoders and boru:query give a table, that
-// is the type's supertype: an Integer field is a REAL column that reads
-// back as a Float, and a Boolean field a TEXT column holding 'true' or
-// 'false' that reads back as a String. This pins the store as it moved
-// out of lang; boru:query's literals and aggregate types lean on it, and
-// the three are put right together.
-func TestAFieldTypeIsReadAsTheFieldValuesParent(t *testing.T) {
+// A field's column is typed for the type the field declares (FieldType),
+// and reads back as it: an Integer field is an INTEGER column that reads
+// back Integers, a Float field a REAL column of Floats, and a Boolean
+// field an INTEGER column of 1 and 0 that reads back Booleans. The store
+// once read a type literal's Parent, its supertype, which made an Integer
+// field a REAL column of Floats and a Boolean field a TEXT column of
+// Strings.
+func TestAFieldIsTypedForTheTypeItDeclares(t *testing.T) {
 	s := NewStore()
 	defer s.Close()
 	td := people()
 	mustStore(t, s, "people", td)
-	got := mustQuery(t, s, "SELECT `age`, `ok`, typeof(`age`) AS ta, typeof(`ok`) AS tb FROM `people` WHERE `name` = 'bo'", &td.Record)
+	got := mustQuery(t, s, "SELECT `age`, `score`, `ok`, typeof(`age`) AS ta, typeof(`score`) AS ts, typeof(`ok`) AS tb FROM `people` WHERE `name` = 'bo'", &td.Record)
 	r := got.Rows[0]
-	if f, err := core.AsFloat(cell(t, r, "age")); err != nil || f != 27 {
-		t.Errorf("an Integer field read back %v (%v), want the Float 27", cell(t, r, "age"), err)
+	if n, err := core.AsInteger(cell(t, r, "age")); err != nil || n != 27 {
+		t.Errorf("an Integer field read back %v (%v), want the Integer 27", cell(t, r, "age"), err)
 	}
-	if b, err := core.AsString(cell(t, r, "ok")); err != nil || b != "false" {
-		t.Errorf("a Boolean field read back %v (%v), want the String false", cell(t, r, "ok"), err)
+	if f, err := core.AsFloat(cell(t, r, "score")); err != nil || f != 7.25 {
+		t.Errorf("a Float field read back %v (%v), want the Float 7.25", cell(t, r, "score"), err)
 	}
-	if ta, _ := core.AsString(cell(t, r, "ta")); ta != "real" {
-		t.Errorf("an Integer field is a %s column, want real", ta)
+	if b, err := core.AsBoolean(cell(t, r, "ok")); err != nil || b {
+		t.Errorf("a Boolean field read back %v (%v), want the Boolean false", cell(t, r, "ok"), err)
 	}
-	if tb, _ := core.AsString(cell(t, r, "tb")); tb != "text" {
-		t.Errorf("a Boolean field is a %s column, want text", tb)
+	for _, c := range []struct{ col, field, want string }{
+		{"ta", "an Integer", "integer"},
+		{"ts", "a Float", "real"},
+		{"tb", "a Boolean", "integer"},
+	} {
+		if got, _ := core.AsString(cell(t, r, c.col)); got != c.want {
+			t.Errorf("%s field is a %s column, want %s", c.field, got, c.want)
+		}
+	}
+	// The Boolean column holds the 1 and 0 a query's Boolean literal
+	// matches (boru:query writes true as 1).
+	trues := mustQuery(t, s, "SELECT `name` FROM `people` WHERE `ok` = 1 ORDER BY `name`", &td.Record)
+	if len(trues.Rows) != 2 {
+		t.Errorf("%d rows hold true, want 2 (ann and cy)", len(trues.Rows))
 	}
 }
 
@@ -125,8 +137,8 @@ func TestNullsAndRowsThatAreNotMaps(t *testing.T) {
 		t.Fatalf("%d rows, want 2: the row that is not a map is skipped", len(got.Rows))
 	}
 	for _, r := range got.Rows {
-		if v := cell(t, r, "score"); !v.Parent().Equal(core.TNone) {
-			t.Errorf("score %v, want None", v)
+		if v := cell(t, r, "score"); !core.IsNone(&v) {
+			t.Errorf("score %v, want none", v)
 		}
 	}
 }
@@ -145,8 +157,8 @@ func TestOnlyNullReadsAsNone(t *testing.T) {
 	if v := cell(t, got.Rows[0], "b"); !v.Parent().ConformsTo(core.TString) || core.ValToString(v) != "" {
 		t.Errorf("the empty BLOB reads as %v (%s), want the empty String", v, v.Parent())
 	}
-	if v := cell(t, got.Rows[0], "n"); !v.Parent().Equal(core.TNone) {
-		t.Errorf("NULL reads as %v, want None", v)
+	if v := cell(t, got.Rows[0], "n"); !core.IsNone(&v) || core.CanonValue(v) != "none" {
+		t.Errorf("NULL reads as %v (canon %q), want none", v, core.CanonValue(v))
 	}
 }
 

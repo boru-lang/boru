@@ -1,10 +1,11 @@
-package native
+package query
 
 import (
 	"strings"
 	"testing"
 
-	format "github.com/boru-lang/boru/pure/format/go"
+	core "github.com/boru-lang/boru/core/go"
+	sqlite "github.com/boru-lang/boru/praxis/sqlite/go"
 )
 
 // Coverage tests for query.go: the QueryBuilder SQL assembly, its
@@ -13,72 +14,72 @@ import (
 // are pinned as rejections alongside every accepted form.
 
 // covEmitMap builds a concrete map value preserving insertion order.
-func covEmitMap(pairs ...any) Value {
-	om := NewOrderedMap()
+func covEmitMap(pairs ...any) core.Value {
+	om := core.NewOrderedMap()
 	for i := 0; i+1 < len(pairs); i += 2 {
-		om.Set(pairs[i].(string), pairs[i+1].(Value))
+		om.Set(pairs[i].(string), pairs[i+1].(core.Value))
 	}
-	return NewMap(om)
+	return core.NewMap(om)
 }
 
 // covTable bundles a TableData fixture.
-type covTable struct{ td TableData }
+type covTable struct{ td core.TableData }
 
 // covTableNameAge is a small people table: (name String, age Integer).
 func covTableNameAge() covTable {
-	fields := NewOrderedMap()
-	fields.Set("name", NewTypeLiteral(TString))
-	fields.Set("age", NewTypeLiteral(TInteger))
-	rows := []Value{
-		covEmitMap("name", NewString("alice"), "age", NewInteger(30)),
-		covEmitMap("name", NewString("bob"), "age", NewInteger(20)),
-		covEmitMap("name", NewString("carol"), "age", NewInteger(25)),
-		covEmitMap("name", NewString("dave"), "age", NewInteger(20)),
+	fields := core.NewOrderedMap()
+	fields.Set("name", core.NewTypeLiteral(core.TString))
+	fields.Set("age", core.NewTypeLiteral(core.TInteger))
+	rows := []core.Value{
+		covEmitMap("name", core.NewString("alice"), "age", core.NewInteger(30)),
+		covEmitMap("name", core.NewString("bob"), "age", core.NewInteger(20)),
+		covEmitMap("name", core.NewString("carol"), "age", core.NewInteger(25)),
+		covEmitMap("name", core.NewString("dave"), "age", core.NewInteger(20)),
 	}
-	return covTable{td: TableData{Record: RecordTypeInfo{Fields: fields}, Rows: rows}}
+	return covTable{td: core.TableData{Record: core.RecordTypeInfo{Fields: fields}, Rows: rows}}
 }
 
 // covPetsTable is a companion table: (owner String, pet String).
-func covPetsTable() TableData {
-	fields := NewOrderedMap()
-	fields.Set("owner", NewTypeLiteral(TString))
-	fields.Set("pet", NewTypeLiteral(TString))
-	rows := []Value{
-		covEmitMap("owner", NewString("alice"), "pet", NewString("rex")),
-		covEmitMap("owner", NewString("alice"), "pet", NewString("tom")),
-		covEmitMap("owner", NewString("bob"), "pet", NewString("fifi")),
+func covPetsTable() core.TableData {
+	fields := core.NewOrderedMap()
+	fields.Set("owner", core.NewTypeLiteral(core.TString))
+	fields.Set("pet", core.NewTypeLiteral(core.TString))
+	rows := []core.Value{
+		covEmitMap("owner", core.NewString("alice"), "pet", core.NewString("rex")),
+		covEmitMap("owner", core.NewString("alice"), "pet", core.NewString("tom")),
+		covEmitMap("owner", core.NewString("bob"), "pet", core.NewString("fifi")),
 	}
-	return TableData{Record: RecordTypeInfo{Fields: fields}, Rows: rows}
+	return core.TableData{Record: core.RecordTypeInfo{Fields: fields}, Rows: rows}
 }
 
 // covOneRowTable holds a single scalar cell (x = val).
-func covOneRowTable(val Value) TableData {
-	fields := NewOrderedMap()
-	fields.Set("x", NewTypeLiteral(TInteger))
-	return TableData{
-		Record: RecordTypeInfo{Fields: fields},
-		Rows:   []Value{covEmitMap("x", val)},
+func covOneRowTable(val core.Value) core.TableData {
+	fields := core.NewOrderedMap()
+	fields.Set("x", core.NewTypeLiteral(core.TInteger))
+	return core.TableData{
+		Record: core.RecordTypeInfo{Fields: fields},
+		Rows:   []core.Value{covEmitMap("x", val)},
 	}
 }
 
 // covOneRowStrTable holds a single string cell (s = val). String-typed
 // columns round-trip SQLite as TEXT, so materialized cells stay strings.
-func covOneRowStrTable(val string) TableData {
-	fields := NewOrderedMap()
-	fields.Set("s", NewTypeLiteral(TString))
-	return TableData{
-		Record: RecordTypeInfo{Fields: fields},
-		Rows:   []Value{covEmitMap("s", NewString(val))},
+func covOneRowStrTable(val string) core.TableData {
+	fields := core.NewOrderedMap()
+	fields.Set("s", core.NewTypeLiteral(core.TString))
+	return core.TableData{
+		Record: core.RecordTypeInfo{Fields: fields},
+		Rows:   []core.Value{covEmitMap("s", core.NewString(val))},
 	}
 }
 
-func covCond(elems ...Value) Value { return NewList(elems) }
+func covCond(elems ...core.Value) core.Value { return core.NewList(elems) }
 
 // ---- buildSQL ----
 
 func TestBuildSQLAllClauses(t *testing.T) {
 	right := QueryBuilder{
-		Source:    TableData{SQLite: true, TableName: "rt"},
+		Source:    core.TableData{SQLite: true, TableName: "rt"},
 		HasSource: true,
 		Limit:     -1,
 		Offset:    -1,
@@ -129,7 +130,7 @@ func TestBuildSQLOffsetWithoutLimit(t *testing.T) {
 	qb2 := QueryBuilder{
 		Limit: -1, Offset: -1,
 		SetOps: []SetOp{{Op: "EXCEPT", Right: QueryBuilder{
-			Source: TableData{}, HasSource: true, Limit: -1, Offset: -1,
+			Source: core.TableData{}, HasSource: true, Limit: -1, Offset: -1,
 		}}},
 	}
 	sql = qb2.buildSQL(new(valueWalk), "t", "*")
@@ -156,9 +157,9 @@ func TestBuilderConstructors(t *testing.T) {
 // must decline it.
 type covFakeMat struct{}
 
-func (covFakeMat) Materialize() (TableData, error) { return TableData{}, nil }
-func (covFakeMat) SourceRecord() RecordTypeInfo {
-	return RecordTypeInfo{Fields: NewOrderedMap()}
+func (covFakeMat) Materialize() (core.TableData, error) { return core.TableData{}, nil }
+func (covFakeMat) SourceRecord() core.RecordTypeInfo {
+	return core.RecordTypeInfo{Fields: core.NewOrderedMap()}
 }
 
 func TestWrapUnwrapAndToQueryBuilder(t *testing.T) {
@@ -171,11 +172,11 @@ func TestWrapUnwrapAndToQueryBuilder(t *testing.T) {
 	}
 
 	// A Materializer that is not a QueryBuilder is declined.
-	if _, ok := unwrapQB(ValueOf(&Datum{Parent: TList, Data: MaterializerPayload{M: covFakeMat{}}})); ok {
+	if _, ok := unwrapQB(core.ValueOf(&core.Datum{Parent: core.TList, Data: core.MaterializerPayload{M: covFakeMat{}}})); ok {
 		t.Error("unwrapQB accepted a non-QueryBuilder materializer")
 	}
 	// The legacy ExtensionPayload wrapping still unwraps.
-	if _, ok := unwrapQB(ValueOf(&Datum{Parent: TList, Data: ExtensionPayload{Body: qb}})); !ok {
+	if _, ok := unwrapQB(core.ValueOf(&core.Datum{Parent: core.TList, Data: core.ExtensionPayload{Body: qb}})); !ok {
 		t.Error("unwrapQB declined the legacy ExtensionPayload form")
 	}
 
@@ -183,10 +184,10 @@ func TestWrapUnwrapAndToQueryBuilder(t *testing.T) {
 	if got, err := toQueryBuilder(nil, wrapped); err != nil || !got.HasSource {
 		t.Errorf("toQueryBuilder(wrapped) = (%+v,%v)", got, err)
 	}
-	if got, err := toQueryBuilder(nil, ValueOf(&Datum{Parent: TList, Data: tbl.td})); err != nil || !got.HasSource {
+	if got, err := toQueryBuilder(nil, core.ValueOf(&core.Datum{Parent: core.TList, Data: tbl.td})); err != nil || !got.HasSource {
 		t.Errorf("toQueryBuilder(table) = (%+v,%v)", got, err)
 	}
-	if _, err := toQueryBuilder(nil, NewInteger(42)); err == nil {
+	if _, err := toQueryBuilder(nil, core.NewInteger(42)); err == nil {
 		t.Error("toQueryBuilder(42): expected error, got nil")
 	}
 }
@@ -213,7 +214,7 @@ func TestMaterializeRequiresSourceAndStore(t *testing.T) {
 		t.Error("no source: expected error, got nil")
 	}
 	// A registry without a SQLite store cannot load the source.
-	bare, err := NewRegistry()
+	bare, err := core.NewRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -224,17 +225,17 @@ func TestMaterializeRequiresSourceAndStore(t *testing.T) {
 }
 
 func TestQueryMaterializeEndToEnd(t *testing.T) {
-	r, err := DefaultRegistry()
+	r, err := newRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
 	tbl := covTableNameAge()
 
 	qb := NewQueryBuilder(r, tbl.td)
-	if qb.Where, err = buildWhereClause(covCond(NewAtom("age"), NewAtom("gt"), NewInteger(21)), "where"); err != nil {
+	if qb.Where, err = buildWhereClause(covCond(core.NewAtom("age"), core.NewAtom("gt"), core.NewInteger(21)), "where"); err != nil {
 		t.Fatal(err)
 	}
-	if qb.OrderBy, err = buildOrderClause(covCond(NewAtom("age"), NewAtom("desc"))); err != nil {
+	if qb.OrderBy, err = buildOrderClause(covCond(core.NewAtom("age"), core.NewAtom("desc"))); err != nil {
 		t.Fatal(err)
 	}
 	qb.Limit = 2
@@ -245,16 +246,16 @@ func TestQueryMaterializeEndToEnd(t *testing.T) {
 	if len(out.Rows) != 2 {
 		t.Fatalf("expected 2 rows, got %d", len(out.Rows))
 	}
-	m, _ := AsMap(out.Rows[0])
+	m, _ := core.AsMap(out.Rows[0])
 	name, _ := m.Get("name")
-	if s, _ := AsString(name); s != "alice" {
+	if s, _ := core.AsString(name); s != "alice" {
 		t.Errorf("first row = %v, want alice", name)
 	}
 
 	// Offset without limit, plus DISTINCT.
 	qb2 := NewQueryBuilder(r, tbl.td)
 	qb2.Distinct = true
-	if qb2.OrderBy, err = buildOrderClause(covCond(NewAtom("age"), NewAtom("asc"))); err != nil {
+	if qb2.OrderBy, err = buildOrderClause(covCond(core.NewAtom("age"), core.NewAtom("asc"))); err != nil {
 		t.Fatal(err)
 	}
 	qb2.Offset = 1
@@ -268,17 +269,17 @@ func TestQueryMaterializeEndToEnd(t *testing.T) {
 }
 
 func TestMaterializeWithColumnsEndToEnd(t *testing.T) {
-	r, err := DefaultRegistry()
+	r, err := newRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
 	tbl := covTableNameAge()
 
 	// Projection with alias + cast.
-	cols, err := parseColumnSpec(NewList([]Value{
-		NewAtom("name"),
-		NewList([]Value{NewAtom("age"), NewAtom("years")}),
-		NewList([]Value{NewAtom("cast"), NewAtom("age"), NewAtom("text"), NewAtom("age_s")}),
+	cols, err := parseColumnSpec(core.NewList([]core.Value{
+		core.NewAtom("name"),
+		core.NewList([]core.Value{core.NewAtom("age"), core.NewAtom("years")}),
+		core.NewList([]core.Value{core.NewAtom("cast"), core.NewAtom("age"), core.NewAtom("text"), core.NewAtom("age_s")}),
 	}))
 	if err != nil {
 		t.Fatal(err)
@@ -295,19 +296,19 @@ func TestMaterializeWithColumnsEndToEnd(t *testing.T) {
 	}
 
 	// Aggregate + GROUP BY + HAVING.
-	aggCols, err := parseColumnSpec(NewList([]Value{
-		NewAtom("age"),
-		NewList([]Value{NewAtom("count"), NewAtom("*"), NewAtom("cnt")}),
+	aggCols, err := parseColumnSpec(core.NewList([]core.Value{
+		core.NewAtom("age"),
+		core.NewList([]core.Value{core.NewAtom("count"), core.NewAtom("*"), core.NewAtom("cnt")}),
 	}))
 	if err != nil {
 		t.Fatal(err)
 	}
 	qb2 := NewQueryBuilder(r, tbl.td)
 	qb2.Cols = aggCols
-	if qb2.GroupBy, err = buildGroupByClause(covCond(NewAtom("age"))); err != nil {
+	if qb2.GroupBy, err = buildGroupByClause(covCond(core.NewAtom("age"))); err != nil {
 		t.Fatal(err)
 	}
-	if qb2.Having, err = buildWhereClause(covCond(NewAtom("cnt"), NewAtom("gt"), NewInteger(1)), "where"); err != nil {
+	if qb2.Having, err = buildWhereClause(covCond(core.NewAtom("cnt"), core.NewAtom("gt"), core.NewInteger(1)), "where"); err != nil {
 		t.Fatal(err)
 	}
 	out, err = qb2.Materialize()
@@ -317,20 +318,20 @@ func TestMaterializeWithColumnsEndToEnd(t *testing.T) {
 	if len(out.Rows) != 1 {
 		t.Fatalf("grouped rows = %d, want 1 (only age 20 repeats)", len(out.Rows))
 	}
-	// Aggregate cells come back through the Number column mapping.
-	m, _ := AsMap(out.Rows[0])
+	// A count reads back as the Integer SQLite answers.
+	m, _ := core.AsMap(out.Rows[0])
 	cnt, _ := m.Get("cnt")
-	if f, _ := AsFloat(cnt); f != 2 {
-		t.Errorf("cnt = %v, want 2", cnt)
+	if n, err := core.AsInteger(cnt); err != nil || n != 2 {
+		t.Errorf("cnt = %v (%v), want the Integer 2", cnt, err)
 	}
 }
 
 func TestQueryJoinsEndToEnd(t *testing.T) {
-	r, err := DefaultRegistry()
+	r, err := newRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
-	store := HostSQLite(r)
+	store := sqlite.HostStore(r)
 	people := covTableNameAge().td
 	pets := covPetsTable()
 	if err := store.StoreTable("cov_people", people); err != nil {
@@ -339,7 +340,7 @@ func TestQueryJoinsEndToEnd(t *testing.T) {
 	if err := store.StoreTable("cov_pets", pets); err != nil {
 		t.Fatal(err)
 	}
-	r.ContextSet("cov_pets", ValueOf(&Datum{Parent: TList, Data: pets}))
+	r.ContextSet("cov_pets", core.ValueOf(&core.Datum{Parent: core.TList, Data: pets}))
 
 	src := people
 	src.SQLite = true
@@ -348,7 +349,7 @@ func TestQueryJoinsEndToEnd(t *testing.T) {
 	// ON join against a table already in SQLite (ensureJoinSources skip).
 	qb := NewQueryBuilder(r, src)
 	on, err := buildJoinCondition(covCond(
-		NewAtom("cov_people.name"), NewAtom("eq"), NewAtom("cov_pets.owner")))
+		core.NewAtom("cov_people.name"), core.NewAtom("eq"), core.NewAtom("cov_pets.owner")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -370,8 +371,8 @@ func TestQueryJoinsEndToEnd(t *testing.T) {
 	sqliteBacked := pets
 	sqliteBacked.SQLite = true
 	sqliteBacked.TableName = "cov_pets"
-	r.ContextSet("cov_alias", ValueOf(&Datum{Parent: TList, Data: sqliteBacked}))
-	r.ContextSet("cov_mem", ValueOf(&Datum{Parent: TList, Data: covPetsTable()}))
+	r.ContextSet("cov_alias", core.ValueOf(&core.Datum{Parent: core.TList, Data: sqliteBacked}))
+	r.ContextSet("cov_mem", core.ValueOf(&core.Datum{Parent: core.TList, Data: covPetsTable()}))
 
 	qb2 := NewQueryBuilder(r, src)
 	qb2.Joins = []JoinClause{
@@ -388,11 +389,11 @@ func TestQueryJoinsEndToEnd(t *testing.T) {
 }
 
 func TestQueryJoinErrors(t *testing.T) {
-	r, err := DefaultRegistry()
+	r, err := newRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
-	r.ContextSet("cov_badtbl", NewInteger(1))
+	r.ContextSet("cov_badtbl", core.NewInteger(1))
 	src := covTableNameAge().td
 
 	qb := NewQueryBuilder(r, src)
@@ -409,7 +410,7 @@ func TestQueryJoinErrors(t *testing.T) {
 }
 
 func TestQuerySetOpsEndToEnd(t *testing.T) {
-	r, err := DefaultRegistry()
+	r, err := newRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -426,7 +427,7 @@ func TestQuerySetOpsEndToEnd(t *testing.T) {
 	}
 
 	// A right side already in SQLite skips the temp-table load.
-	store := HostSQLite(r)
+	store := sqlite.HostStore(r)
 	if err := store.StoreTable("cov_setop", covTableNameAge().td); err != nil {
 		t.Fatal(err)
 	}
@@ -450,7 +451,7 @@ func TestSourceRecordShapes(t *testing.T) {
 		t.Errorf("no-source record = %v", rec.Fields.Keys())
 	}
 
-	bare, err := NewRegistry()
+	bare, err := core.NewRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -461,7 +462,7 @@ func TestSourceRecordShapes(t *testing.T) {
 
 	qb.Cols = []columnSpec{
 		{Name: "name", Alias: "who"},
-		{Raw: "COUNT(*)", Alias: "cnt", ResultType: TInteger},
+		{Raw: "COUNT(*)", Alias: "cnt", ResultType: core.TInteger},
 		{Name: "ghost"},
 	}
 	rec := qb.SourceRecord()
@@ -470,7 +471,7 @@ func TestSourceRecordShapes(t *testing.T) {
 	}
 	// The unknown column falls back to String.
 	ghost, _ := rec.Fields.Get("ghost")
-	if !(&ghost).Equal(TString) {
+	if !(&ghost).Equal(core.TString) {
 		t.Errorf("ghost column type = %s, want String", ghost.String())
 	}
 }
@@ -478,52 +479,52 @@ func TestSourceRecordShapes(t *testing.T) {
 // ---- resolveParenSubExprs ----
 
 func TestResolveParenSubExprs(t *testing.T) {
-	r, err := DefaultRegistry()
+	r, err := newRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	// Non-list passes through.
-	got, err := resolveParenSubExprs(r, NewInteger(7), "where")
+	got, err := resolveParenSubExprs(r, core.NewInteger(7), "where")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n, _ := AsInteger(got); n != 7 {
+	if n, _ := core.AsInteger(got); n != 7 {
 		t.Errorf("non-list passthrough = %v", got)
 	}
 
 	// No parens: unchanged element count.
-	got, err = resolveParenSubExprs(r, covCond(NewAtom("a"), NewInteger(1)), "where")
+	got, err = resolveParenSubExprs(r, covCond(core.NewAtom("a"), core.NewInteger(1)), "where")
 	if err != nil {
 		t.Fatal(err)
 	}
-	lst, _ := AsList(got)
+	lst, _ := core.AsList(got)
 	if lst.Len() != 2 {
 		t.Errorf("no-paren list len = %d, want 2", lst.Len())
 	}
 
 	// A paren group evaluates in a sub-engine (also inside a nested list).
-	inner := covCond(NewOpenParen(), NewInteger(1), NewWord("add"), NewInteger(2), NewCloseParen())
-	got, err = resolveParenSubExprs(r, covCond(NewAtom("a"), inner), "where")
+	inner := covCond(core.NewOpenParen(), core.NewInteger(1), core.NewWord("add"), core.NewInteger(2), core.NewCloseParen())
+	got, err = resolveParenSubExprs(r, covCond(core.NewAtom("a"), inner), "where")
 	if err != nil {
 		t.Fatal(err)
 	}
-	lst, _ = AsList(got)
-	innerLst, _ := AsList(lst.Slice()[1])
+	lst, _ = core.AsList(got)
+	innerLst, _ := core.AsList(lst.Slice()[1])
 	if innerLst.Len() != 1 {
 		t.Fatalf("nested paren result = %v", lst.Slice()[1])
 	}
-	if n, _ := AsInteger(innerLst.Slice()[0]); n != 3 {
+	if n, _ := core.AsInteger(innerLst.Slice()[0]); n != 3 {
 		t.Errorf("paren eval = %v, want 3", innerLst.Slice()[0])
 	}
 
 	// Unmatched paren is rejected.
-	if _, err = resolveParenSubExprs(r, covCond(NewOpenParen(), NewInteger(1)), "where"); err == nil {
+	if _, err = resolveParenSubExprs(r, covCond(core.NewOpenParen(), core.NewInteger(1)), "where"); err == nil {
 		t.Error("unmatched paren: expected error, got nil")
 	}
 
 	// A failing sub-expression is rejected.
-	bad := covCond(NewOpenParen(), NewWord("cov_definitely_undefined"), NewCloseParen())
+	bad := covCond(core.NewOpenParen(), core.NewWord("cov_definitely_undefined"), core.NewCloseParen())
 	if _, err = resolveParenSubExprs(r, bad, "where"); err == nil {
 		t.Error("failing subexpression: expected error, got nil")
 	}
@@ -533,15 +534,15 @@ func TestResolveParenSubExprs(t *testing.T) {
 
 func TestParseColumnSpecMoreForms(t *testing.T) {
 	// A word element is a column name.
-	specs, err := parseColumnSpec(NewList([]Value{NewWord("age")}))
+	specs, err := parseColumnSpec(core.NewList([]core.Value{core.NewWord("age")}))
 	if err != nil || specs[0].Name != "age" {
 		t.Errorf("word column = (%+v,%v)", specs, err)
 	}
 
 	// Scalar subquery [<table> alias] becomes a raw SQL cell.
-	oneRow := ValueOf(&Datum{Parent: TList, Data: covOneRowTable(NewInteger(42))})
-	specs, err = parseColumnSpec(NewList([]Value{
-		NewList([]Value{oneRow, NewAtom("answer")}),
+	oneRow := core.ValueOf(&core.Datum{Parent: core.TList, Data: covOneRowTable(core.NewInteger(42))})
+	specs, err = parseColumnSpec(core.NewList([]core.Value{
+		core.NewList([]core.Value{oneRow, core.NewAtom("answer")}),
 	}))
 	if err != nil {
 		t.Fatal(err)
@@ -553,8 +554,8 @@ func TestParseColumnSpecMoreForms(t *testing.T) {
 	// A cast to a type name it does not map is refused, not written into
 	// the SQL: the name is the program's, and the SQL runs as written
 	// (NUR564).
-	specs, err = parseColumnSpec(NewList([]Value{
-		NewList([]Value{NewAtom("cast"), NewAtom("age"), NewAtom("blob")}),
+	specs, err = parseColumnSpec(core.NewList([]core.Value{
+		core.NewList([]core.Value{core.NewAtom("cast"), core.NewAtom("age"), core.NewAtom("blob")}),
 	}))
 	if err == nil || specs != nil || !strings.Contains(err.Error(), `cast: unknown type "blob"`) {
 		t.Errorf("blob cast = (%+v,%v), want the unknown-type refusal", specs, err)
@@ -562,28 +563,28 @@ func TestParseColumnSpecMoreForms(t *testing.T) {
 }
 
 func TestParseColumnSpecRejections(t *testing.T) {
-	twoRow := TableData{
-		Record: covOneRowTable(NewInteger(1)).Record,
-		Rows: []Value{
-			covEmitMap("x", NewInteger(1)),
-			covEmitMap("x", NewInteger(2)),
+	twoRow := core.TableData{
+		Record: covOneRowTable(core.NewInteger(1)).Record,
+		Rows: []core.Value{
+			covEmitMap("x", core.NewInteger(1)),
+			covEmitMap("x", core.NewInteger(2)),
 		},
 	}
 	cases := []struct {
 		name string
-		cols Value
+		cols core.Value
 	}{
-		{"short sub-list", NewList([]Value{NewList([]Value{NewAtom("a")})})},
-		{"three-element alias", NewList([]Value{NewList([]Value{NewAtom("a"), NewAtom("b"), NewAtom("c")})})},
-		{"non-name alias pair", NewList([]Value{NewList([]Value{NewInteger(1), NewInteger(2)})})},
-		{"unsupported element", NewList([]Value{NewInteger(5)})},
-		{"aggregate too many args", NewList([]Value{NewList([]Value{NewAtom("count"), NewAtom("a"), NewAtom("b"), NewAtom("c")})})},
-		{"aggregate bad column", NewList([]Value{NewList([]Value{NewAtom("count"), NewInteger(5)})})},
-		{"cast too short", NewList([]Value{NewList([]Value{NewAtom("cast"), NewAtom("age")})})},
-		{"cast too long", NewList([]Value{NewList([]Value{NewAtom("cast"), NewAtom("age"), NewAtom("text"), NewAtom("a"), NewAtom("b")})})},
-		{"cast bad column", NewList([]Value{NewList([]Value{NewAtom("cast"), NewInteger(5), NewAtom("text")})})},
-		{"multi-row scalar subquery", NewList([]Value{NewList([]Value{
-			ValueOf(&Datum{Parent: TList, Data: twoRow}), NewAtom("a"),
+		{"short sub-list", core.NewList([]core.Value{core.NewList([]core.Value{core.NewAtom("a")})})},
+		{"three-element alias", core.NewList([]core.Value{core.NewList([]core.Value{core.NewAtom("a"), core.NewAtom("b"), core.NewAtom("c")})})},
+		{"non-name alias pair", core.NewList([]core.Value{core.NewList([]core.Value{core.NewInteger(1), core.NewInteger(2)})})},
+		{"unsupported element", core.NewList([]core.Value{core.NewInteger(5)})},
+		{"aggregate too many args", core.NewList([]core.Value{core.NewList([]core.Value{core.NewAtom("count"), core.NewAtom("a"), core.NewAtom("b"), core.NewAtom("c")})})},
+		{"aggregate bad column", core.NewList([]core.Value{core.NewList([]core.Value{core.NewAtom("count"), core.NewInteger(5)})})},
+		{"cast too short", core.NewList([]core.Value{core.NewList([]core.Value{core.NewAtom("cast"), core.NewAtom("age")})})},
+		{"cast too long", core.NewList([]core.Value{core.NewList([]core.Value{core.NewAtom("cast"), core.NewAtom("age"), core.NewAtom("text"), core.NewAtom("a"), core.NewAtom("b")})})},
+		{"cast bad column", core.NewList([]core.Value{core.NewList([]core.Value{core.NewAtom("cast"), core.NewInteger(5), core.NewAtom("text")})})},
+		{"multi-row scalar subquery", core.NewList([]core.Value{core.NewList([]core.Value{
+			core.ValueOf(&core.Datum{Parent: core.TList, Data: twoRow}), core.NewAtom("a"),
 		})})},
 	}
 	for _, c := range cases {
@@ -596,46 +597,46 @@ func TestParseColumnSpecRejections(t *testing.T) {
 // ---- buildWhereClause ----
 
 func TestBuildWhereClauseForms(t *testing.T) {
-	oneRow := ValueOf(&Datum{Parent: TList, Data: covOneRowTable(NewInteger(25))})
+	oneRow := core.ValueOf(&core.Datum{Parent: core.TList, Data: covOneRowTable(core.NewInteger(25))})
 	cases := []struct {
 		name string
-		cond Value
+		cond core.Value
 		want string
 	}{
 		{"empty", covCond(), "1=1"},
-		{"simple", covCond(NewAtom("age"), NewAtom("gt"), NewInteger(18)), "`age` > 18"},
-		{"and", covCond(NewAtom("age"), NewAtom("gt"), NewInteger(18),
-			NewAtom("and"), NewAtom("name"), NewAtom("eq"), NewString("x")),
+		{"simple", covCond(core.NewAtom("age"), core.NewAtom("gt"), core.NewInteger(18)), "`age` > 18"},
+		{"and", covCond(core.NewAtom("age"), core.NewAtom("gt"), core.NewInteger(18),
+			core.NewAtom("and"), core.NewAtom("name"), core.NewAtom("eq"), core.NewString("x")),
 			"`age` > 18 AND `name` = 'x'"},
-		{"not single", covCond(NewAtom("not"), NewAtom("age"), NewAtom("gt"), NewInteger(18)),
+		{"not single", covCond(core.NewAtom("not"), core.NewAtom("age"), core.NewAtom("gt"), core.NewInteger(18)),
 			"NOT (`age` > 18)"},
-		{"not single then or", covCond(NewAtom("not"), NewAtom("age"), NewAtom("gt"), NewInteger(18),
-			NewAtom("or"), NewAtom("age"), NewAtom("lt"), NewInteger(5)),
+		{"not single then or", covCond(core.NewAtom("not"), core.NewAtom("age"), core.NewAtom("gt"), core.NewInteger(18),
+			core.NewAtom("or"), core.NewAtom("age"), core.NewAtom("lt"), core.NewInteger(5)),
 			"NOT (`age` > 18) OR `age` < 5"},
-		{"not group", covCond(NewAtom("not"),
-			covCond(NewAtom("age"), NewAtom("gt"), NewInteger(18)),
-			NewAtom("and"), NewAtom("age"), NewAtom("lt"), NewInteger(99)),
+		{"not group", covCond(core.NewAtom("not"),
+			covCond(core.NewAtom("age"), core.NewAtom("gt"), core.NewInteger(18)),
+			core.NewAtom("and"), core.NewAtom("age"), core.NewAtom("lt"), core.NewInteger(99)),
 			"NOT (`age` > 18) AND `age` < 99"},
 		{"group", covCond(
-			covCond(NewAtom("a"), NewAtom("eq"), NewInteger(1),
-				NewAtom("or"), NewAtom("a"), NewAtom("eq"), NewInteger(2)),
-			NewAtom("and"), NewAtom("b"), NewAtom("eq"), NewInteger(3)),
+			covCond(core.NewAtom("a"), core.NewAtom("eq"), core.NewInteger(1),
+				core.NewAtom("or"), core.NewAtom("a"), core.NewAtom("eq"), core.NewInteger(2)),
+			core.NewAtom("and"), core.NewAtom("b"), core.NewAtom("eq"), core.NewInteger(3)),
 			"(`a` = 1 OR `a` = 2) AND `b` = 3"},
-		{"is null", covCond(NewAtom("a"), NewAtom("is"), NewAtom("null")), "`a` IS NULL"},
-		{"is not null", covCond(NewAtom("a"), NewAtom("is"), NewAtom("not"), NewAtom("null")),
+		{"is null", covCond(core.NewAtom("a"), core.NewAtom("is"), core.NewAtom("null")), "`a` IS NULL"},
+		{"is not null", covCond(core.NewAtom("a"), core.NewAtom("is"), core.NewAtom("not"), core.NewAtom("null")),
 			"`a` IS NOT NULL"},
-		{"between", covCond(NewAtom("a"), NewAtom("between"), NewInteger(1), NewInteger(10)),
+		{"between", covCond(core.NewAtom("a"), core.NewAtom("between"), core.NewInteger(1), core.NewInteger(10)),
 			"`a` BETWEEN 1 AND 10"},
-		{"not between", covCond(NewAtom("a"), NewAtom("not"), NewAtom("between"), NewInteger(1), NewInteger(10)),
+		{"not between", covCond(core.NewAtom("a"), core.NewAtom("not"), core.NewAtom("between"), core.NewInteger(1), core.NewInteger(10)),
 			"`a` NOT BETWEEN 1 AND 10"},
-		{"in", covCond(NewAtom("a"), NewAtom("in"), NewList([]Value{NewInteger(1), NewInteger(2)})),
+		{"in", covCond(core.NewAtom("a"), core.NewAtom("in"), core.NewList([]core.Value{core.NewInteger(1), core.NewInteger(2)})),
 			"`a` IN (1, 2)"},
-		{"not in", covCond(NewAtom("a"), NewAtom("not"), NewAtom("in"), NewList([]Value{NewInteger(1)})),
+		{"not in", covCond(core.NewAtom("a"), core.NewAtom("not"), core.NewAtom("in"), core.NewList([]core.Value{core.NewInteger(1)})),
 			"`a` NOT IN (1)"},
-		{"like", covCond(NewAtom("name"), NewAtom("like"), NewString("%a%")), "`name` LIKE '%a%'"},
-		{"collate", covCond(NewAtom("name"), NewAtom("eq"), NewString("x"), NewAtom("collate"), NewAtom("nocase")),
+		{"like", covCond(core.NewAtom("name"), core.NewAtom("like"), core.NewString("%a%")), "`name` LIKE '%a%'"},
+		{"collate", covCond(core.NewAtom("name"), core.NewAtom("eq"), core.NewString("x"), core.NewAtom("collate"), core.NewAtom("nocase")),
 			"`name` = 'x' COLLATE NOCASE"},
-		{"scalar subquery value", covCond(NewAtom("age"), NewAtom("eq"), oneRow), "`age` = 25"},
+		{"scalar subquery value", covCond(core.NewAtom("age"), core.NewAtom("eq"), oneRow), "`age` = 25"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -651,33 +652,33 @@ func TestBuildWhereClauseForms(t *testing.T) {
 }
 
 func TestBuildWhereClauseRejections(t *testing.T) {
-	twoRow := ValueOf(&Datum{Parent: TList, Data: TableData{
-		Record: covOneRowTable(NewInteger(1)).Record,
-		Rows:   []Value{covEmitMap("x", NewInteger(1)), covEmitMap("x", NewInteger(2))},
+	twoRow := core.ValueOf(&core.Datum{Parent: core.TList, Data: core.TableData{
+		Record: covOneRowTable(core.NewInteger(1)).Record,
+		Rows:   []core.Value{covEmitMap("x", core.NewInteger(1)), covEmitMap("x", core.NewInteger(2))},
 	}})
 	cases := []struct {
 		name string
-		cond Value
+		cond core.Value
 	}{
-		{"dangling not", covCond(NewAtom("not"))},
-		{"column only", covCond(NewAtom("a"))},
-		{"is dangling", covCond(NewAtom("a"), NewAtom("is"))},
-		{"is not dangling", covCond(NewAtom("a"), NewAtom("is"), NewAtom("not"))},
-		{"is not bogus", covCond(NewAtom("a"), NewAtom("is"), NewAtom("not"), NewAtom("bogus"))},
-		{"is bogus", covCond(NewAtom("a"), NewAtom("is"), NewAtom("bogus"))},
-		{"between one value", covCond(NewAtom("a"), NewAtom("between"), NewInteger(1))},
-		{"in dangling", covCond(NewAtom("a"), NewAtom("in"))},
-		{"not dangling after col", covCond(NewAtom("a"), NewAtom("not"))},
-		{"not bogus", covCond(NewAtom("a"), NewAtom("not"), NewAtom("bogus"), NewInteger(1))},
-		{"not between one value", covCond(NewAtom("a"), NewAtom("not"), NewAtom("between"), NewInteger(1))},
-		{"not in dangling", covCond(NewAtom("a"), NewAtom("not"), NewAtom("in"))},
-		{"unknown op", covCond(NewAtom("a"), NewAtom("bogus"), NewInteger(1))},
-		{"missing value", covCond(NewAtom("a"), NewAtom("eq"))},
-		{"float value", covCond(NewAtom("a"), NewAtom("eq"), NewFloat(1.5))},
-		{"non-name column", covCond(NewInteger(5), NewAtom("eq"), NewInteger(1))},
-		{"collate dangling", covCond(NewAtom("a"), NewAtom("eq"), NewString("x"), NewAtom("collate"))},
-		{"collate bogus", covCond(NewAtom("a"), NewAtom("eq"), NewString("x"), NewAtom("collate"), NewAtom("bogus"))},
-		{"multi-row scalar subquery", covCond(NewAtom("a"), NewAtom("eq"), twoRow)},
+		{"dangling not", covCond(core.NewAtom("not"))},
+		{"column only", covCond(core.NewAtom("a"))},
+		{"is dangling", covCond(core.NewAtom("a"), core.NewAtom("is"))},
+		{"is not dangling", covCond(core.NewAtom("a"), core.NewAtom("is"), core.NewAtom("not"))},
+		{"is not bogus", covCond(core.NewAtom("a"), core.NewAtom("is"), core.NewAtom("not"), core.NewAtom("bogus"))},
+		{"is bogus", covCond(core.NewAtom("a"), core.NewAtom("is"), core.NewAtom("bogus"))},
+		{"between one value", covCond(core.NewAtom("a"), core.NewAtom("between"), core.NewInteger(1))},
+		{"in dangling", covCond(core.NewAtom("a"), core.NewAtom("in"))},
+		{"not dangling after col", covCond(core.NewAtom("a"), core.NewAtom("not"))},
+		{"not bogus", covCond(core.NewAtom("a"), core.NewAtom("not"), core.NewAtom("bogus"), core.NewInteger(1))},
+		{"not between one value", covCond(core.NewAtom("a"), core.NewAtom("not"), core.NewAtom("between"), core.NewInteger(1))},
+		{"not in dangling", covCond(core.NewAtom("a"), core.NewAtom("not"), core.NewAtom("in"))},
+		{"unknown op", covCond(core.NewAtom("a"), core.NewAtom("bogus"), core.NewInteger(1))},
+		{"missing value", covCond(core.NewAtom("a"), core.NewAtom("eq"))},
+		{"float value", covCond(core.NewAtom("a"), core.NewAtom("eq"), core.NewFloat(1.5))},
+		{"non-name column", covCond(core.NewInteger(5), core.NewAtom("eq"), core.NewInteger(1))},
+		{"collate dangling", covCond(core.NewAtom("a"), core.NewAtom("eq"), core.NewString("x"), core.NewAtom("collate"))},
+		{"collate bogus", covCond(core.NewAtom("a"), core.NewAtom("eq"), core.NewString("x"), core.NewAtom("collate"), core.NewAtom("bogus"))},
+		{"multi-row scalar subquery", covCond(core.NewAtom("a"), core.NewAtom("eq"), twoRow)},
 	}
 	for _, c := range cases {
 		if _, err := buildWhereClause(c.cond, "where"); err == nil {
@@ -689,14 +690,14 @@ func TestBuildWhereClauseRejections(t *testing.T) {
 // ---- buildInList / scalar helpers ----
 
 func TestBuildInListMore(t *testing.T) {
-	if _, err := buildInList(NewList([]Value{})); err == nil {
+	if _, err := buildInList(core.NewList([]core.Value{})); err == nil {
 		t.Error("empty IN list: expected error, got nil")
 	}
-	if _, err := buildInList(NewList([]Value{NewFloat(1.5)})); err == nil {
+	if _, err := buildInList(core.NewList([]core.Value{core.NewFloat(1.5)})); err == nil {
 		t.Error("float IN value: expected error, got nil")
 	}
 
-	r, err := DefaultRegistry()
+	r, err := newRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -712,18 +713,18 @@ func TestBuildInListMore(t *testing.T) {
 }
 
 func TestBuildInListFromTableMore(t *testing.T) {
-	if _, err := buildInListFromTable(TableData{Record: RecordTypeInfo{Fields: NewOrderedMap()}}); err == nil {
+	if _, err := buildInListFromTable(core.TableData{Record: core.RecordTypeInfo{Fields: core.NewOrderedMap()}}); err == nil {
 		t.Error("no columns: expected error, got nil")
 	}
 	// A row value that has no SQL form is rejected.
-	bad := covOneRowTable(NewFloat(1.5))
+	bad := covOneRowTable(core.NewFloat(1.5))
 	if _, err := buildInListFromTable(bad); err == nil {
 		t.Error("float cell: expected error, got nil")
 	}
 	// Rows missing the first column collapse to NULL.
-	missing := TableData{
-		Record: covOneRowTable(NewInteger(1)).Record,
-		Rows:   []Value{covEmitMap("other", NewInteger(1))},
+	missing := core.TableData{
+		Record: covOneRowTable(core.NewInteger(1)).Record,
+		Rows:   []core.Value{covEmitMap("other", core.NewInteger(1))},
 	}
 	got, err := buildInListFromTable(missing)
 	if err != nil || got != "NULL" {
@@ -732,7 +733,7 @@ func TestBuildInListFromTableMore(t *testing.T) {
 }
 
 func TestResolveScalarValueQueryBuilder(t *testing.T) {
-	r, err := DefaultRegistry()
+	r, err := newRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -740,7 +741,7 @@ func TestResolveScalarValueQueryBuilder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s, _ := AsString(got); s != "s7" {
+	if s, _ := core.AsString(got); s != "s7" {
 		t.Errorf("scalar from query = %v, want s7", got)
 	}
 	if _, err := resolveScalarValue(wrapQB(newSelectBuilder(r, nil))); err == nil {
@@ -749,13 +750,13 @@ func TestResolveScalarValueQueryBuilder(t *testing.T) {
 }
 
 func TestValueToSQLFloatRejected(t *testing.T) {
-	if _, err := valueToSQL(NewFloat(1.5)); err == nil {
+	if _, err := valueToSQL(core.NewFloat(1.5)); err == nil {
 		t.Error("float: expected error, got nil")
 	}
 }
 
 func TestScalarFromTableNoColumns(t *testing.T) {
-	if _, err := scalarFromTable(TableData{Record: RecordTypeInfo{Fields: NewOrderedMap()}}); err == nil {
+	if _, err := scalarFromTable(core.TableData{Record: core.RecordTypeInfo{Fields: core.NewOrderedMap()}}); err == nil {
 		t.Error("no columns: expected error, got nil")
 	}
 }
@@ -764,8 +765,8 @@ func TestScalarFromTableNoColumns(t *testing.T) {
 
 func TestBuildJoinConditionForms(t *testing.T) {
 	got, err := buildJoinCondition(covCond(
-		NewAtom("a.id"), NewAtom("eq"), NewAtom("b.id"),
-		NewAtom("and"), NewAtom("x"), NewAtom("lt"), NewAtom("b.y")))
+		core.NewAtom("a.id"), core.NewAtom("eq"), core.NewAtom("b.id"),
+		core.NewAtom("and"), core.NewAtom("x"), core.NewAtom("lt"), core.NewAtom("b.y")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -779,13 +780,13 @@ func TestBuildJoinConditionForms(t *testing.T) {
 
 	cases := []struct {
 		name string
-		cond Value
+		cond core.Value
 	}{
-		{"non-name lhs", covCond(NewInteger(5), NewAtom("eq"), NewAtom("b"))},
-		{"incomplete", covCond(NewAtom("a"))},
-		{"unknown op", covCond(NewAtom("a"), NewAtom("bogus"), NewAtom("b"))},
-		{"missing rhs", covCond(NewAtom("a"), NewAtom("eq"))},
-		{"non-name rhs", covCond(NewAtom("a"), NewAtom("eq"), NewInteger(5))},
+		{"non-name lhs", covCond(core.NewInteger(5), core.NewAtom("eq"), core.NewAtom("b"))},
+		{"incomplete", covCond(core.NewAtom("a"))},
+		{"unknown op", covCond(core.NewAtom("a"), core.NewAtom("bogus"), core.NewAtom("b"))},
+		{"missing rhs", covCond(core.NewAtom("a"), core.NewAtom("eq"))},
+		{"non-name rhs", covCond(core.NewAtom("a"), core.NewAtom("eq"), core.NewInteger(5))},
 	}
 	for _, c := range cases {
 		if _, err := buildJoinCondition(c.cond); err == nil {
@@ -799,17 +800,17 @@ func TestBuildJoinConditionForms(t *testing.T) {
 func TestBuildOrderClauseForms(t *testing.T) {
 	cases := []struct {
 		name string
-		cols Value
+		cols core.Value
 		want string
 	}{
-		{"positional", covCond(NewInteger(1), NewInteger(2), NewAtom("desc")), "1, 2 DESC"},
-		{"asc nulls first", covCond(NewAtom("name"), NewAtom("asc"), NewAtom("nulls"), NewAtom("first")),
+		{"positional", covCond(core.NewInteger(1), core.NewInteger(2), core.NewAtom("desc")), "1, 2 DESC"},
+		{"asc nulls first", covCond(core.NewAtom("name"), core.NewAtom("asc"), core.NewAtom("nulls"), core.NewAtom("first")),
 			"`name` ASC NULLS FIRST"},
-		{"desc nulls last", covCond(NewAtom("name"), NewAtom("desc"), NewAtom("nulls"), NewAtom("last")),
+		{"desc nulls last", covCond(core.NewAtom("name"), core.NewAtom("desc"), core.NewAtom("nulls"), core.NewAtom("last")),
 			"`name` DESC NULLS LAST"},
-		{"collate", covCond(NewAtom("name"), NewAtom("collate"), NewAtom("nocase")),
+		{"collate", covCond(core.NewAtom("name"), core.NewAtom("collate"), core.NewAtom("nocase")),
 			"`name` COLLATE NOCASE"},
-		{"multi", covCond(NewAtom("a"), NewAtom("b"), NewAtom("desc")), "`a`, `b` DESC"},
+		{"multi", covCond(core.NewAtom("a"), core.NewAtom("b"), core.NewAtom("desc")), "`a`, `b` DESC"},
 	}
 	for _, c := range cases {
 		got, err := buildOrderClause(c.cols)
@@ -823,15 +824,15 @@ func TestBuildOrderClauseForms(t *testing.T) {
 
 	rejects := []struct {
 		name string
-		cols Value
+		cols core.Value
 	}{
 		{"empty", covCond()},
-		{"modifier first", covCond(NewAtom("asc"))},
-		{"nulls dangling", covCond(NewAtom("name"), NewAtom("nulls"))},
-		{"nulls bogus", covCond(NewAtom("name"), NewAtom("nulls"), NewAtom("bogus"))},
-		{"collate dangling", covCond(NewAtom("name"), NewAtom("collate"))},
-		{"collate bogus", covCond(NewAtom("name"), NewAtom("collate"), NewAtom("bogus"))},
-		{"bad element", covCond(NewFloat(1.5))},
+		{"modifier first", covCond(core.NewAtom("asc"))},
+		{"nulls dangling", covCond(core.NewAtom("name"), core.NewAtom("nulls"))},
+		{"nulls bogus", covCond(core.NewAtom("name"), core.NewAtom("nulls"), core.NewAtom("bogus"))},
+		{"collate dangling", covCond(core.NewAtom("name"), core.NewAtom("collate"))},
+		{"collate bogus", covCond(core.NewAtom("name"), core.NewAtom("collate"), core.NewAtom("bogus"))},
+		{"bad element", covCond(core.NewFloat(1.5))},
 	}
 	for _, c := range rejects {
 		if _, err := buildOrderClause(c.cols); err == nil {
@@ -843,7 +844,7 @@ func TestBuildOrderClauseForms(t *testing.T) {
 // ---- buildGroupByClause ----
 
 func TestBuildGroupByBadElement(t *testing.T) {
-	if _, err := buildGroupByClause(covCond(NewFloat(1.5))); err == nil {
+	if _, err := buildGroupByClause(covCond(core.NewFloat(1.5))); err == nil {
 		t.Error("non-name group column: expected error, got nil")
 	}
 }
@@ -851,7 +852,7 @@ func TestBuildGroupByBadElement(t *testing.T) {
 // ---- residual edge branches ----
 
 func TestQueryMaterializeSQLErrors(t *testing.T) {
-	r, err := DefaultRegistry()
+	r, err := newRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -873,11 +874,11 @@ func TestQueryMaterializeSQLErrors(t *testing.T) {
 }
 
 func TestQueryClosedStoreErrors(t *testing.T) {
-	r, err := DefaultRegistry()
+	r, err := newRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
-	store := HostSQLite(r)
+	store := sqlite.HostStore(r)
 	people := covTableNameAge().td
 	if err := store.StoreTable("cov_closed", people); err != nil {
 		t.Fatal(err)
@@ -885,7 +886,7 @@ func TestQueryClosedStoreErrors(t *testing.T) {
 	src := people
 	src.SQLite = true
 	src.TableName = "cov_closed"
-	r.ContextSet("cov_closed_mem", ValueOf(&Datum{Parent: TList, Data: covPetsTable()}))
+	r.ContextSet("cov_closed_mem", core.ValueOf(&core.Datum{Parent: core.TList, Data: covPetsTable()}))
 	if err := store.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -935,7 +936,7 @@ func TestQueryClosedStoreErrors(t *testing.T) {
 }
 
 func TestMaterializeWithColumnsRawAndTemps(t *testing.T) {
-	r, err := DefaultRegistry()
+	r, err := newRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -952,14 +953,14 @@ func TestMaterializeWithColumnsRawAndTemps(t *testing.T) {
 	if len(out.Rows) != 4 {
 		t.Fatalf("raw column rows = %d, want 4", len(out.Rows))
 	}
-	m, _ := AsMap(out.Rows[0])
+	m, _ := core.AsMap(out.Rows[0])
 	cell, _ := m.Get("41+1")
-	if s, _ := AsString(cell); s != "42" {
+	if s, _ := core.AsString(cell); s != "42" {
 		t.Errorf("raw cell = %v, want 42", cell)
 	}
 
 	// Joins and set-ops load temp tables through the column path too.
-	r.ContextSet("cov_mem2", ValueOf(&Datum{Parent: TList, Data: covOneRowStrTable("z")}))
+	r.ContextSet("cov_mem2", core.ValueOf(&core.Datum{Parent: core.TList, Data: covOneRowStrTable("z")}))
 	qb2 := NewQueryBuilder(r, people)
 	qb2.Cols = []columnSpec{{Name: "name"}}
 	qb2.Joins = []JoinClause{{Type: "CROSS JOIN", Table: "cov_mem2"}}
@@ -974,11 +975,11 @@ func TestMaterializeWithColumnsRawAndTemps(t *testing.T) {
 }
 
 func TestMergedSchemaSkipsNonTableEntries(t *testing.T) {
-	r, err := DefaultRegistry()
+	r, err := newRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
-	store := HostSQLite(r)
+	store := sqlite.HostStore(r)
 	people := covTableNameAge().td
 	if err := store.StoreTable("cov_people3", people); err != nil {
 		t.Fatal(err)
@@ -988,7 +989,7 @@ func TestMergedSchemaSkipsNonTableEntries(t *testing.T) {
 	}
 	// The context entry for the joined name is NOT table data, so the
 	// merged schema keeps only the source columns.
-	r.ContextSet("cov_weird", NewInteger(1))
+	r.ContextSet("cov_weird", core.NewInteger(1))
 	src := people
 	src.SQLite = true
 	src.TableName = "cov_people3"
@@ -1004,75 +1005,75 @@ func TestMergedSchemaSkipsNonTableEntries(t *testing.T) {
 }
 
 func TestResolveParenSubExprsEdges(t *testing.T) {
-	r, err := DefaultRegistry()
+	r, err := newRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	// A list-typed value with no readable elements passes through.
-	odd := ValueOf(&Datum{Parent: TList, Data: StrPayload{S: "x"}})
+	odd := core.ValueOf(&core.Datum{Parent: core.TList, Data: core.StrPayload{S: "x"}})
 	if _, err := resolveParenSubExprs(r, odd, "where"); err != nil {
 		t.Errorf("odd list payload: unexpected error %v", err)
 	}
 	// An empty list passes through.
-	if _, err := resolveParenSubExprs(r, NewList([]Value{}), "where"); err != nil {
+	if _, err := resolveParenSubExprs(r, core.NewList([]core.Value{}), "where"); err != nil {
 		t.Errorf("empty list: unexpected error %v", err)
 	}
 
 	// A paren group mixed with plain elements at the same level.
 	got, err := resolveParenSubExprs(r, covCond(
-		NewAtom("a"),
-		NewOpenParen(), NewInteger(1), NewWord("add"), NewInteger(2), NewCloseParen()), "where")
+		core.NewAtom("a"),
+		core.NewOpenParen(), core.NewInteger(1), core.NewWord("add"), core.NewInteger(2), core.NewCloseParen()), "where")
 	if err != nil {
 		t.Fatal(err)
 	}
-	lst, _ := AsList(got)
+	lst, _ := core.AsList(got)
 	if lst.Len() != 2 {
 		t.Fatalf("mixed list = %v", got)
 	}
-	if n, _ := AsInteger(lst.Slice()[1]); n != 3 {
+	if n, _ := core.AsInteger(lst.Slice()[1]); n != 3 {
 		t.Errorf("paren value = %v, want 3", lst.Slice()[1])
 	}
 
 	// Nested parens are depth-counted as one outer group.
 	got, err = resolveParenSubExprs(r, covCond(
-		NewOpenParen(),
-		NewOpenParen(), NewInteger(1), NewWord("add"), NewInteger(2), NewCloseParen(),
-		NewWord("mul"), NewInteger(2),
-		NewCloseParen()), "where")
+		core.NewOpenParen(),
+		core.NewOpenParen(), core.NewInteger(1), core.NewWord("add"), core.NewInteger(2), core.NewCloseParen(),
+		core.NewWord("mul"), core.NewInteger(2),
+		core.NewCloseParen()), "where")
 	if err != nil {
 		t.Fatal(err)
 	}
-	lst, _ = AsList(got)
+	lst, _ = core.AsList(got)
 	if lst.Len() != 1 {
 		t.Fatalf("nested paren list = %v", got)
 	}
-	if n, _ := AsInteger(lst.Slice()[0]); n != 6 {
+	if n, _ := core.AsInteger(lst.Slice()[0]); n != 6 {
 		t.Errorf("nested paren value = %v, want 6", lst.Slice()[0])
 	}
 
 	// A nested list carrying a broken group propagates the error.
 	if _, err = resolveParenSubExprs(r, covCond(
-		covCond(NewOpenParen(), NewInteger(1))), "where"); err == nil {
+		covCond(core.NewOpenParen(), core.NewInteger(1))), "where"); err == nil {
 		t.Error("nested unmatched paren: expected error, got nil")
 	}
 }
 
 func TestBuildWhereClauseNestedErrors(t *testing.T) {
-	fl := NewFloat(1.5)
+	fl := core.NewFloat(1.5)
 	cases := []struct {
 		name string
-		cond Value
+		cond core.Value
 	}{
-		{"not group inner error", covCond(NewAtom("not"), covCond(NewAtom("a")))},
-		{"not single inner error", covCond(NewAtom("not"), NewAtom("a"))},
-		{"group inner error", covCond(covCond(NewAtom("a")), NewAtom("and"), NewAtom("b"), NewAtom("eq"), NewInteger(1))},
-		{"between bad lo", covCond(NewAtom("a"), NewAtom("between"), fl, NewInteger(2))},
-		{"between bad hi", covCond(NewAtom("a"), NewAtom("between"), NewInteger(1), fl)},
-		{"in bad element", covCond(NewAtom("a"), NewAtom("in"), NewList([]Value{fl}))},
-		{"not between bad lo", covCond(NewAtom("a"), NewAtom("not"), NewAtom("between"), fl, NewInteger(2))},
-		{"not between bad hi", covCond(NewAtom("a"), NewAtom("not"), NewAtom("between"), NewInteger(1), fl)},
-		{"not in bad element", covCond(NewAtom("a"), NewAtom("not"), NewAtom("in"), NewList([]Value{fl}))},
+		{"not group inner error", covCond(core.NewAtom("not"), covCond(core.NewAtom("a")))},
+		{"not single inner error", covCond(core.NewAtom("not"), core.NewAtom("a"))},
+		{"group inner error", covCond(covCond(core.NewAtom("a")), core.NewAtom("and"), core.NewAtom("b"), core.NewAtom("eq"), core.NewInteger(1))},
+		{"between bad lo", covCond(core.NewAtom("a"), core.NewAtom("between"), fl, core.NewInteger(2))},
+		{"between bad hi", covCond(core.NewAtom("a"), core.NewAtom("between"), core.NewInteger(1), fl)},
+		{"in bad element", covCond(core.NewAtom("a"), core.NewAtom("in"), core.NewList([]core.Value{fl}))},
+		{"not between bad lo", covCond(core.NewAtom("a"), core.NewAtom("not"), core.NewAtom("between"), fl, core.NewInteger(2))},
+		{"not between bad hi", covCond(core.NewAtom("a"), core.NewAtom("not"), core.NewAtom("between"), core.NewInteger(1), fl)},
+		{"not in bad element", covCond(core.NewAtom("a"), core.NewAtom("not"), core.NewAtom("in"), core.NewList([]core.Value{fl}))},
 	}
 	for _, c := range cases {
 		if _, err := buildWhereClause(c.cond, "where"); err == nil {
@@ -1083,45 +1084,45 @@ func TestBuildWhereClauseNestedErrors(t *testing.T) {
 
 func TestQueryScalarAndOrderResiduals(t *testing.T) {
 	// A scalar subquery row lacking the column resolves to None.
-	missing := TableData{
-		Record: covOneRowTable(NewInteger(1)).Record,
-		Rows:   []Value{covEmitMap("other", NewInteger(1))},
+	missing := core.TableData{
+		Record: covOneRowTable(core.NewInteger(1)).Record,
+		Rows:   []core.Value{covEmitMap("other", core.NewInteger(1))},
 	}
 	v, err := scalarFromTable(missing)
-	if err != nil || !IsNoneShape(v) {
+	if err != nil || !core.IsNoneShape(v) {
 		t.Errorf("missing scalar column = (%v,%v), want None", v, err)
 	}
 
-	// A false boolean has a SQL form.
-	got, err := valueToSQL(NewBoolean(false))
-	if err != nil || got != "'false'" {
-		t.Errorf("false = (%q,%v), want 'false'", got, err)
+	// A false boolean has a SQL form: the 0 the store keeps it as.
+	got, err := valueToSQL(core.NewBoolean(false))
+	if err != nil || got != "0" {
+		t.Errorf("false = (%q,%v), want 0", got, err)
 	}
 
 	// A bare non-list IN value with no SQL form is rejected.
-	if _, err := buildInList(NewFloat(1.5)); err == nil {
+	if _, err := buildInList(core.NewFloat(1.5)); err == nil {
 		t.Error("float IN scalar: expected error, got nil")
 	}
 
 	// A subquery column with a cell valueToSQL rejects is declined.
-	if _, err := parseColumnSpec(NewList([]Value{NewList([]Value{
-		ValueOf(&Datum{Parent: TList, Data: covOneRowTable(NewFloat(1.5))}), NewAtom("a"),
+	if _, err := parseColumnSpec(core.NewList([]core.Value{core.NewList([]core.Value{
+		core.ValueOf(&core.Datum{Parent: core.TList, Data: covOneRowTable(core.NewFloat(1.5))}), core.NewAtom("a"),
 	})})); err == nil {
 		t.Error("float subquery cell: expected error, got nil")
 	}
 
 	// Word elements resolve as column names.
-	clause, err := buildOrderClause(covCond(NewWord("age")))
+	clause, err := buildOrderClause(covCond(core.NewWord("age")))
 	if err != nil || clause != "`age`" {
 		t.Errorf("word order column = (%q,%v)", clause, err)
 	}
 
 	// Bare first/last modifiers attach to the preceding column.
-	clause, err = buildOrderClause(covCond(NewAtom("name"), NewAtom("first")))
+	clause, err = buildOrderClause(covCond(core.NewAtom("name"), core.NewAtom("first")))
 	if err != nil || clause != "`name` FIRST" {
 		t.Errorf("bare first = (%q,%v)", clause, err)
 	}
-	clause, err = buildOrderClause(covCond(NewAtom("name"), NewAtom("last")))
+	clause, err = buildOrderClause(covCond(core.NewAtom("name"), core.NewAtom("last")))
 	if err != nil || clause != "`name` LAST" {
 		t.Errorf("bare last = (%q,%v)", clause, err)
 	}
@@ -1130,7 +1131,7 @@ func TestQueryScalarAndOrderResiduals(t *testing.T) {
 func TestMaterializeWithColumnsNilCols(t *testing.T) {
 	// Direct callers may pass nil columns: the projection falls back
 	// to SELECT * (the Materialize entry point routes nil elsewhere).
-	r, err := DefaultRegistry()
+	r, err := newRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1145,38 +1146,53 @@ func TestMaterializeWithColumnsNilCols(t *testing.T) {
 	}
 }
 
-// emitCSV encodes v with the format module's csv emit kind, the encoder
-// emit runs for a query builder held in a value.
-func emitCSV(t *testing.T, v Value) (string, error) {
-	t.Helper()
-	for _, k := range format.EmitKinds() {
-		if k.Name == "csv" {
-			return k.Encode(v, nil)
-		}
+// TestQueryBuilderIsAMaterializer: a query builder rides in a
+// MaterializerPayload, the lazy table every encoder and printer
+// materializes when it needs rows, and gives the rows of its query; a
+// query with no source refuses when it is materialized. (How an encoder
+// treats a lazy table is pure/format's to test: its own
+// TestEncodeTabularMaterializer.)
+func TestQueryBuilderIsAMaterializer(t *testing.T) {
+	r, err := newRegistry()
+	if err != nil {
+		t.Fatal(err)
 	}
-	t.Fatal("the format module has no csv emit kind")
-	return "", nil
+	payload := func(v core.Value) core.MaterializerPayload {
+		t.Helper()
+		mp, ok := v.Data().(core.MaterializerPayload)
+		if !ok {
+			t.Fatalf("a wrapped query holds %T, not a MaterializerPayload", v.Data())
+		}
+		return mp
+	}
+	td, err := payload(wrapQB(NewQueryBuilder(r, covTableNameAge().td))).M.Materialize()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if keys := strings.Join(td.Record.Fields.Keys(), ","); keys != "name,age" || len(td.Rows) != 4 {
+		t.Fatalf("materialized %d rows of %s; want the 4 rows of name,age", len(td.Rows), keys)
+	}
+	if name := cellText(t, td.Rows[1], "name"); name != "bob" {
+		t.Errorf("row 1's name = %q, want bob", name)
+	}
+
+	// A query with no FROM refuses.
+	if _, err := payload(wrapQB(newSelectBuilder(r, nil))).M.Materialize(); err == nil || !strings.Contains(err.Error(), "no FROM table") {
+		t.Errorf("no-source query: %v; want its refusal", err)
+	}
 }
 
-// TestEncodeTabularMaterializer: a query builder is a lazy table the csv
-// encoder materializes; a query with no source fails inside the encoder.
-func TestEncodeTabularMaterializer(t *testing.T) {
-	r, err := DefaultRegistry()
+// cellText is the String under key in the row v.
+func cellText(t *testing.T, v core.Value, key string) string {
+	t.Helper()
+	m, err := core.AsMap(v)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("row %v is not a map: %v", v, err)
 	}
-	tbl := covTableNameAge()
-	got, err := emitCSV(t, wrapQB(NewQueryBuilder(r, tbl.td)))
+	c, _ := m.Get(key)
+	s, err := core.AsString(c)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("%s = %v, not a String: %v", key, c, err)
 	}
-	if !strings.HasPrefix(got, "name,age\n") || !strings.Contains(got, "bob") {
-		t.Errorf("materializer csv = %q", got)
-	}
-
-	// A query with no FROM errors through the encode wrapper.
-	_, err = emitCSV(t, wrapQB(newSelectBuilder(r, nil)))
-	if err == nil || !strings.Contains(err.Error(), "encode:") {
-		t.Errorf("no-source query: expected encode error, got %v", err)
-	}
+	return s
 }

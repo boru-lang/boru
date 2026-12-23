@@ -143,11 +143,10 @@ func (s *Store) Close() error {
 }
 
 // StoreTable stores td under name: it drops a table of that name, then
-// creates one with a column for each of td's fields, typed for the
-// parent of the field's type (the package comment's known defect), and
-// inserts td's rows. A row that is not a map is
-// skipped, and a field a row lacks is NULL. A table with no fields is
-// not stored.
+// creates one with a column for each of td's fields, typed for the type
+// the field declares ([FieldType]), and inserts td's rows. A row that is
+// not a map is skipped, and a field a row lacks is NULL. A table with no
+// fields is not stored.
 func (s *Store) StoreTable(name string, td core.TableData) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -163,17 +162,17 @@ func (s *Store) StoreTable(name string, td core.TableData) error {
 	ctx := context.Background()
 
 	// Drop the table it replaces, if there is one.
-	_, _ = conn.ExecContext(ctx, fmt.Sprintf("DROP TABLE IF EXISTS %s", quoteIdent(name)))
+	_, _ = conn.ExecContext(ctx, fmt.Sprintf("DROP TABLE IF EXISTS %s", QuoteIdent(name)))
 
 	// Create the table, a typed column per field.
 	colDefs := make([]string, len(columns))
 	colTypes := make([]*core.Type, len(columns))
 	for i, col := range columns {
 		fieldVal, _ := td.Record.Fields.Get(col)
-		colTypes[i] = fieldVal.Parent()
-		colDefs[i] = quoteIdent(col) + " " + columnType(fieldVal.Parent())
+		colTypes[i] = FieldType(fieldVal)
+		colDefs[i] = QuoteIdent(col) + " " + columnType(colTypes[i])
 	}
-	createSQL := fmt.Sprintf("CREATE TABLE %s (%s)", quoteIdent(name), strings.Join(colDefs, ", "))
+	createSQL := fmt.Sprintf("CREATE TABLE %s (%s)", QuoteIdent(name), strings.Join(colDefs, ", "))
 	if _, err := conn.ExecContext(ctx, createSQL); err != nil {
 		return fmt.Errorf("sqlite create: %w", err)
 	}
@@ -181,7 +180,7 @@ func (s *Store) StoreTable(name string, td core.TableData) error {
 	// Insert the rows, each value as its column's type takes it.
 	if len(td.Rows) > 0 {
 		insertSQL := fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s)",
-			quoteIdent(name), joinQuoted(columns), placeholders(len(columns)))
+			QuoteIdent(name), joinQuoted(columns), placeholders(len(columns)))
 
 		tx, err := conn.BeginTx(ctx, nil)
 		if err != nil {
@@ -234,9 +233,9 @@ func (s *Store) StoreTempTable(td core.TableData) (string, error) {
 }
 
 // Query runs querySQL and answers its rows as a table. A column reads
-// back by schema's field of the same name, as the parent of the field's
-// type (the package comment's known defect); a column schema does not
-// name, or every column when schema is nil, reads back as a String.
+// back as the type schema's field of the same name declares
+// ([FieldType]); a column schema does not name, or every column when
+// schema is nil, reads back as a String. NULL reads back as none.
 //
 // The store runs the SQL it is given as written, every statement of it:
 // a host builds it from names it quotes and values it binds or quotes,
@@ -268,7 +267,7 @@ func (s *Store) Query(querySQL string, schema *core.RecordTypeInfo) (core.TableD
 		colTypes[i] = core.TString
 		if schema != nil {
 			if fieldVal, ok := schema.Fields.Get(col); ok {
-				colTypes[i] = fieldVal.Parent()
+				colTypes[i] = FieldType(fieldVal)
 			}
 		}
 	}
@@ -317,7 +316,7 @@ func (s *Store) DropTable(name string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.conn != nil {
-		_, _ = s.conn.ExecContext(context.Background(), fmt.Sprintf("DROP TABLE IF EXISTS %s", quoteIdent(name)))
+		_, _ = s.conn.ExecContext(context.Background(), fmt.Sprintf("DROP TABLE IF EXISTS %s", QuoteIdent(name)))
 	}
 	delete(s.tables, name)
 }
@@ -396,10 +395,10 @@ func sqlParam(v core.Value, colType *core.Type) any {
 }
 
 // boruValue converts a value the driver answered to a value of the
-// column's type. NULL is None.
+// column's type. NULL is none.
 func boruValue(raw any, colType *core.Type) core.Value {
 	if raw == nil {
-		return core.NewValueRaw(core.TNone, nil)
+		return core.NewNone()
 	}
 
 	switch {

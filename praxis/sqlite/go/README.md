@@ -11,10 +11,12 @@ go get github.com/boru-lang/boru/praxis/sqlite/go
 ```
 
 The import path ends in `/go`, like the repository's other modules; its
-package is `sqlite`. It depends on
-[core](https://pkg.go.dev/github.com/boru-lang/boru/core/go), on
-[praxis](https://pkg.go.dev/github.com/boru-lang/boru/praxis/go)'s root
-package for the store's slot and the host's policy, and on
+package is `sqlite`, and `boru:query` is its package `query`. It
+depends on [core](https://pkg.go.dev/github.com/boru-lang/boru/core/go),
+on [praxis](https://pkg.go.dev/github.com/boru-lang/boru/praxis/go)'s
+root package for the store's slot and the host's policy, on
+[pure](https://pkg.go.dev/github.com/boru-lang/boru/pure/go) for the
+kit `boru:query` is built with, and on
 [modernc.org/sqlite](https://pkg.go.dev/modernc.org/sqlite), which is
 SQLite compiled to Go, so a program that links the store needs no C
 toolchain.
@@ -47,9 +49,13 @@ stored. `StoreTempTable` stores a table under a name of the store's
 choosing.
 
 `Query` runs SQL over the stored tables and answers its rows as a table.
-A column reads back by the schema's field of the same name, and a column
-the schema does not name reads back as a String. Which type a field
-gives its column is the known defect below. `HasTable` asks the store's
+A field's column is typed for the type the field declares
+(`FieldType`): an Integer or a Boolean field makes an `INTEGER` column,
+a Float or another Number field a `REAL` one, and any other field a
+`TEXT` one. A column reads back as the schema's field of the same name
+declares, a Boolean as true for a value that is not 0, and a column the
+schema does not name reads back as a String. NULL reads back as `none`.
+`HasTable` asks the store's
 record of what it stored, and `DropTable` removes a table. Every database has the SQL function
 `regexp(pattern, value)`, so a query can say `value REGEXP pattern`.
 
@@ -60,10 +66,30 @@ A host hands a store to its runs through a registry's slot for it,
 the host's own, and `HostStore` reads it back.
 
 A policy that uninstalls the scope `sqlite` (`scopes: {sqlite: {install:
-false}}`) leaves the slot empty, and so does a nil store. `boru:query`'s
-words then refuse with `capability_not_installed`, and a read answers the
-table it decodes without storing it. Install the policy first: `Install`
-and `SetHostStore` ask the policy that is installed when they run.
+false}}`) leaves the slot empty, and so does a nil store. A read then
+answers the table it decodes without storing it, and a query answers an
+error value, `query(error:SQLite store not initialized)`, when its rows
+are read. The CLI's profiles that leave the store out (`sandbox`,
+`compute` and `gen`) refuse `import "boru:query"` too. Install the
+policy first: `Install` and `SetHostStore` ask the policy that is
+installed when they run.
+
+### boru:query
+
+`boru:query`, the package `query`, holds the words a program queries
+the store with. A host offers it with a resolver:
+
+```go
+sqlite.Install(r)
+r.Modules.Resolver = pure.NativeResolver(query.Module())
+```
+
+after which `import "boru:query"` binds `Query`. `Query.select [name]
+Query.from people Query.where [age gt 30]` queries the table the
+program's context holds as `people`. A query is lazy: it runs, as one
+SQL statement over the store's database, when the program first reads
+its rows. The package's `Example` shows a host that hands its program a
+table.
 
 ## What a host should know
 
@@ -96,16 +122,6 @@ and `SetHostStore` ask the policy that is installed when they run.
   run as given. For example, `PRAGMA temp_store_directory`, which SQLite
   deprecates, sets where the temporary files of every connection in the
   process go.
-- **A known defect: a column takes its field type's parent.** A record
-  holds each field's type as a type literal, and the store types the
-  column, and reads it back, by the literal's parent instead of the type
-  it names. An Integer field makes a `REAL` column and reads back as a
-  Float (`31.0`). A Number or a Boolean field makes a `TEXT` column and
-  reads back as a String (`true`). Only Float and String fields come back
-  as they went in. `boru:query`'s words are written against this: a count
-  reads back as a Float, and a Boolean in a condition is written as the
-  text `'true'`. So the store keeps it until those words move here, and
-  the fix comes with them.
 - **In a browser.** Under `GOOS=js` the store drives
   [sql.js](https://sql.js.org) instead. The page loads it, as
   `window.__sqlJS`, before the program starts; without it, `Install`
@@ -120,10 +136,10 @@ and `SetHostStore` ask the policy that is installed when they run.
 
 ## Status
 
-The module holds the store, which came from lang's native package. lang
-installs it in every registry it builds, as it always has. `boru:query`,
-whose words read the store, is still lang's, and it comes here next
-(design/CLI-BASE-LAYER.0.md §3.6). The module is at major version zero,
-and a release may change its API. It needs Go 1.27 or newer.
+The module holds the store and `boru:query`, which came from lang
+(design/CLI-BASE-LAYER.0.md §3.6). lang installs the store in every
+registry it builds and offers `boru:query`, as it always has. The module
+is at major version zero, and a release may change its API. It needs Go
+1.27 or newer.
 
 MIT licensed; see [LICENSE](https://github.com/boru-lang/boru/blob/main/LICENSE).

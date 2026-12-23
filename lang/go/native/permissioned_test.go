@@ -9,6 +9,7 @@ import (
 	praxis "github.com/boru-lang/boru/praxis/go"
 	"github.com/boru-lang/boru/praxis/go/capabilities"
 	"github.com/boru-lang/boru/praxis/go/policy"
+	sqlite "github.com/boru-lang/boru/praxis/sqlite/go"
 )
 
 func loadPolicy(t *testing.T, name string) policy.Policy {
@@ -103,7 +104,7 @@ func TestComputeUninstallsCapabilities(t *testing.T) {
 	if err := ops.WriteFile("/tmp/x", []byte("hi"), 0644); err == nil {
 		t.Error("stub WriteFile should return capability_not_installed")
 	}
-	if HostSQLite(r) != nil {
+	if sqlite.HostStore(r) != nil {
 		t.Error("compute should uninstall sqlite")
 	}
 	if HostFormats(r) == nil {

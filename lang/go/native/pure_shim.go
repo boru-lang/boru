@@ -14,14 +14,8 @@ var TBytes = pure.TBytes
 
 // The array and map words are pure's sets (pure.InstallArray,
 // pure.InstallMap). What lang keeps of them: boru:rand's check pass
-// analyses a body each runs as each's own does (pure.AnalyseMultiRunBody);
-// and the words that run a body name the entry it failed on as the map
-// forms do, with a value past the depth bound's refusal passed up as it is
-// (pure.WordErr).
-var (
-	AnalyseMultiRunBody = pure.AnalyseMultiRunBody
-	wordErr             = pure.WordErr
-)
+// analyses a body each runs as each's own does (pure.AnalyseMultiRunBody).
+var AnalyseMultiRunBody = pure.AnalyseMultiRunBody
 
 // The conversions between a value and Go data are pure's (pure/go/godata.go):
 // a value to Go data (pure.ValueToAnyStrict), decoded data to a value

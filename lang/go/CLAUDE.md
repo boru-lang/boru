@@ -175,15 +175,15 @@ Language-agnostic content stays at the top of each component:
     type answers (`praxis/go/describe`); `native/register.go` installs
     their set (`describe.Install`), and the documentation they render is
     the package `pure/go/help`.
-  - `natives.go` and the per-feature files (`prepare.go`, `query.go`, …) —
+  - `natives.go` and the per-feature files (`prepare.go`, …) —
     data-manipulation words historically owned
     by the `native` sub-package and merged into this consolidated
-    package in May 2026.
-  - `query.go` — the query words' helpers, over the table store
-    (`praxis/sqlite/go`) until they go there themselves
-    (`conditional.go` / `forloop.go` / `case_exhaustive.go` moved to
-    `basic/go` with the control words). The formats themselves — the
-    readers, the writers and the format registry's defaults — are
+    package in May 2026 (`conditional.go` / `forloop.go` /
+    `case_exhaustive.go` moved to `basic/go` with the control words, and
+    the query words, `query.go` and `native_query.go`, to `boru:query`
+    beside the table store they read, `praxis/sqlite/go/query`). The
+    formats themselves — the readers, the writers and the format
+    registry's defaults — are
     `pure/format/go`'s, and their host's side (the formats capability,
     `RegisterFormat`, and the jsonic reader's resolver, which each read
     binds over the reading run's file access: `readingFormat`) is
@@ -198,16 +198,16 @@ Language-agnostic content stays at the top of each component:
   by and a word reaches them through (the package `praxis`:
   `SetHostFileOps`, `EffectiveFileOps`, `SetHostPolicy`, `EffectiveClock`,
   `HostEnvOps`, …). `native/` names those in `praxis_shim.go`; lang
-  re-exports the types a host names in its root package. The table store
-  a read of a table fills and the query words read is `praxis/sqlite/go`'s,
-  with the accessors of its slot (`sqlite.Install`, `HostStore`,
-  `SetHostStore`): `native/setup.go` installs it, it opens its database
-  on first use, and `native/capabilities.go` keeps `HostSQLite`, which
-  forwards to `HostStore` for the query words. So are the terminal
+  re-exports the types a host names in its root package. So are the terminal
   toolkit's core that `boru:tui` draws with (`praxis/go/tuikit`), the
   strict stack form and the shrinker that `boru:test` reduces a failing
   property with (`praxis/go/stackform`, `praxis/go/modules/test/shrink`),
-  and the debug server (`praxis/go/debugserve`).
+  and the debug server (`praxis/go/debugserve`). The table store a read
+  of a table fills is `praxis/sqlite/go`'s, with the accessors of its
+  slot (`sqlite.Install`, `HostStore`, `SetHostStore`):
+  `native/setup.go` installs it, and it opens its database on first
+  use. `boru:query`, the words that query it, is that module's too
+  (`praxis/sqlite/go/query`), and `modules/modules.go` offers it.
 - `modules/` — loadable modules. Import binds a CamelCase namespace
   (`import "boru:math-util"` → `MathUtil.sqrt`). The eleven pure
   ones — `boru:array-util`, `boru:bin-util`, `boru:fmt`,
@@ -1450,7 +1450,7 @@ Key patterns to follow:
   `parse_error`: test it with `core.IsValueTooDeep`).
   The engine reads a native's error as a boru error only when it is one,
   unwrapped, so a word that names itself in its errors wraps with
-  `wordErr(word, err)`, which passes the refusal through and names the word
+  `pure.WordErr(word, err)`, which passes the refusal through and names the word
   as a level of the fault's attribution (`core.Attribute`), as a driven loop
   names its iteration and a callback form its element: a fault that leaves a
   recursion keeps its outermost 63 levels, where errors wrapping errors

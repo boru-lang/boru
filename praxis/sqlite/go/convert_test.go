@@ -29,11 +29,35 @@ func TestColumnType(t *testing.T) {
 	}
 }
 
+// A field declares the type it holds: a type literal the type itself, not
+// its supertype (Integer's Parent is Number), a carrier the type it
+// carries, and a value its own type.
+func TestFieldType(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		field core.Value
+		want  *core.Type
+	}{
+		{"Integer literal", core.NewTypeLiteral(core.TInteger), core.TInteger},
+		{"Float literal", core.NewTypeLiteral(core.TFloat), core.TFloat},
+		{"Boolean literal", core.NewTypeLiteral(core.TBoolean), core.TBoolean},
+		{"String literal", core.NewTypeLiteral(core.TString), core.TString},
+		{"Number literal", core.NewTypeLiteral(core.TNumber), core.TNumber},
+		{"Integer value", core.NewInteger(5), core.TInteger},
+		{"Float value", core.NewFloat(1.5), core.TFloat},
+		{"Boolean value", core.NewBoolean(true), core.TBoolean},
+	} {
+		if got := FieldType(c.field); !got.Equal(c.want) {
+			t.Errorf("FieldType(%s) = %s, want %s", c.name, got, c.want)
+		}
+	}
+}
+
 // A name is quoted with backticks, a backtick in it doubled, so a name is
 // always an identifier, never a string literal.
 func TestQuoteIdent(t *testing.T) {
-	if got := quoteIdent("a`b"); got != "`a``b`" {
-		t.Errorf("quoteIdent(a`b) = %s", got)
+	if got := QuoteIdent("a`b"); got != "`a``b`" {
+		t.Errorf("QuoteIdent(a`b) = %s", got)
 	}
 	if got := joinQuoted([]string{"x", "y z"}); got != "`x`, `y z`" {
 		t.Errorf("joinQuoted = %s", got)
@@ -137,8 +161,8 @@ func TestSQLParam(t *testing.T) {
 
 // What a value the driver answers reads back as, for each column type.
 func TestBoruValue(t *testing.T) {
-	if v := boruValue(nil, core.TString); !v.Parent().Equal(core.TNone) {
-		t.Errorf("NULL read back as %s, want None", v.Parent())
+	if v := boruValue(nil, core.TString); !core.IsNone(&v) || core.CanonValue(v) != "none" {
+		t.Errorf("NULL read back as %v (canon %q), want none", v, core.CanonValue(v))
 	}
 	if n, _ := core.AsInteger(boruValue(int64(42), core.TInteger)); n != 42 {
 		t.Errorf("an INTEGER read back as %d, want 42", n)

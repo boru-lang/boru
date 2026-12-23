@@ -20,7 +20,7 @@ func TestIOReadStoresATableInTheLanguagesStore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store := HostSQLite(r)
+	store := sqlite.HostStore(r)
 	if store == nil {
 		t.Fatal("the default registry has no table store")
 	}

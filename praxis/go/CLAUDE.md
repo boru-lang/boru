@@ -660,8 +660,8 @@ scaffold of the modules written in boru with `boru:cli`, `boru:sift`
 and `boru:vault-tui`, `boru:test`, `boru:vm`, `boru:repl` and
 `boru:debug` are here (`boru:scry` and `boru:report`, which have no
 effect, went to pure's package `modules`): every group §3.6 gives
-praxis. The SQLite table store is a module of its own,
-`praxis/sqlite/go` (`praxis-sqlite`), and `boru:query` goes there next;
+praxis. The SQLite table store and `boru:query`, the words that query
+it, are a module of their own, `praxis/sqlite/go` (`praxis-sqlite`);
 the SDK words with `boru:model` follow (`praxis-sdk`, `praxis/sdk/go`).
 Each slice leaves `lang.New()` as it was — the signature comparison and
 the corpus are main's — and is recorded in the plan.

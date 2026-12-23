@@ -33,14 +33,13 @@
 // host's other databases keep theirs. In a browser the database lives
 // in the page's memory, and the limit is not set.
 //
-// A known defect: a record holds each field's type as a type literal,
-// and the store types a field's column, and reads the column back, by
-// the literal's parent instead of the type it names. An Integer field
-// makes a REAL column and reads back as a Float; a Number or a Boolean
-// field makes a TEXT column and reads back as a String; Float and String
-// fields come back as they went in. boru:query's words are written
-// against this, so the store keeps it until they move here, and the fix
-// comes with them.
+// A field's column is typed for the type the field declares
+// ([FieldType]): an Integer or a Boolean field makes an INTEGER column, a
+// Float or another Number field a REAL one, and any other field a TEXT
+// one. A column reads back as its field declares: an Integer field as
+// Integers, another Number field as Floats, a Boolean field as true for
+// a value that is not 0, and any other field as Strings. NULL reads back
+// as none.
 //
 // A Store is safe for concurrent use: each method holds the store's lock
 // while it runs.

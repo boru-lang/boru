@@ -15,8 +15,8 @@ import (
 // Both were walked incidentally until help-example generation became lazy.
 // The register-time hook used to call BuildFuncInfo — and evaluate a real
 // example — for every word registered after MarkReady, so boru:math-util's
-// own sub-registry (newModuleRegistry registers `abs`, `sign`, `ceil`, … as
-// plain Go natives) dragged the return-type table through on the way past.
+// own sub-registry (it registers `abs`, `sign`, `ceil`, … as plain Go
+// natives) dragged the return-type table through on the way past.
 // Nothing walks it now unless someone asks the question it answers, so the
 // questions are asked here.
 

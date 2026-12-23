@@ -90,8 +90,9 @@ add control structure, not effects, so they need no capability of their own (§7
    the body's error propagates; the cleanup error is attached as suppressed data, not
    lost and not promoted over the original (§5).
 6. **Names verified collision-free.** `ensure`, `bracket`, `scoped`, `finally` are
-   unregistered. `guard` (`native_type.go:193`, the conditional-value word) and
-   `using` (`native_query.go:154`, a query word) are taken and **not** reused.
+   unregistered. `guard` (`pure/go/types.go:205`, the conditional-value word) and
+   `using` (`praxis/sqlite/go/query/words.go:153`, a query word) are taken and
+   **not** reused.
 
 ## 2. Motivation & the gap
 

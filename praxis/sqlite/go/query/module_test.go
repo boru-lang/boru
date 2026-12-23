@@ -1,4 +1,4 @@
-package modules
+package query
 
 import (
 	"os"
@@ -7,21 +7,21 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/boru-lang/boru/lang/go/native"
+	core "github.com/boru-lang/boru/core/go"
 	parser "github.com/boru-lang/boru/parser/go"
 )
 
 // queryRegistry returns a registry with the boru:query module installed
 // and a parse func wired, plus an in-memory "people" table registered in
 // the context store.
-func queryRegistry(t *testing.T) *native.Registry {
+func queryRegistry(t *testing.T) *core.Registry {
 	t.Helper()
-	r, err := native.DefaultRegistry()
+	r, err := newRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
 	r.SetParseFunc(parser.Parse)
-	if err := InstallQueryExports(r); err != nil {
+	if err := installExports(r); err != nil {
 		t.Fatal(err)
 	}
 	makePeopleTable(r)
@@ -29,84 +29,84 @@ func queryRegistry(t *testing.T) *native.Registry {
 }
 
 // makePeopleTable registers a "people" table: name, age, city.
-func makePeopleTable(r *native.Registry) {
-	fields := native.NewOrderedMap()
-	fields.Set("name", native.NewTypeLiteral(native.TString))
-	fields.Set("age", native.NewTypeLiteral(native.TInteger))
-	fields.Set("city", native.NewTypeLiteral(native.TString))
-	rec := native.RecordTypeInfo{Fields: fields}
+func makePeopleTable(r *core.Registry) {
+	fields := core.NewOrderedMap()
+	fields.Set("name", core.NewTypeLiteral(core.TString))
+	fields.Set("age", core.NewTypeLiteral(core.TInteger))
+	fields.Set("city", core.NewTypeLiteral(core.TString))
+	rec := core.RecordTypeInfo{Fields: fields}
 
-	mkRow := func(name string, age int64, city string) native.Value {
-		om := native.NewOrderedMap()
-		om.Set("name", native.NewString(name))
-		om.Set("age", native.NewInteger(age))
-		om.Set("city", native.NewString(city))
-		return native.NewMap(om)
+	mkRow := func(name string, age int64, city string) core.Value {
+		om := core.NewOrderedMap()
+		om.Set("name", core.NewString(name))
+		om.Set("age", core.NewInteger(age))
+		om.Set("city", core.NewString(city))
+		return core.NewMap(om)
 	}
 
-	td := native.TableData{
+	td := core.TableData{
 		Record: rec,
-		Rows: []native.Value{
+		Rows: []core.Value{
 			mkRow("Alice", 30, "London"),
 			mkRow("Bob", 25, "Paris"),
 			mkRow("Carol", 40, "London"),
 			mkRow("Dave", 18, "Berlin"),
 		},
 	}
-	r.ContextSet("people", native.NewValueRaw(native.TList, td))
+	r.ContextSet("people", core.NewValueRaw(core.TList, td))
 }
 
 // makeVisitsTable registers a "visits" table: who, place.
-func makeVisitsTable(r *native.Registry) {
-	fields := native.NewOrderedMap()
-	fields.Set("who", native.NewTypeLiteral(native.TString))
-	fields.Set("place", native.NewTypeLiteral(native.TString))
-	rec := native.RecordTypeInfo{Fields: fields}
+func makeVisitsTable(r *core.Registry) {
+	fields := core.NewOrderedMap()
+	fields.Set("who", core.NewTypeLiteral(core.TString))
+	fields.Set("place", core.NewTypeLiteral(core.TString))
+	rec := core.RecordTypeInfo{Fields: fields}
 
-	mkRow := func(who, place string) native.Value {
-		om := native.NewOrderedMap()
-		om.Set("who", native.NewString(who))
-		om.Set("place", native.NewString(place))
-		return native.NewMap(om)
+	mkRow := func(who, place string) core.Value {
+		om := core.NewOrderedMap()
+		om.Set("who", core.NewString(who))
+		om.Set("place", core.NewString(place))
+		return core.NewMap(om)
 	}
 
-	td := native.TableData{
+	td := core.TableData{
 		Record: rec,
-		Rows: []native.Value{
+		Rows: []core.Value{
 			mkRow("Alice", "Museum"),
 			mkRow("Bob", "Park"),
 			mkRow("Zoe", "Cafe"), // no matching person
 		},
 	}
-	r.ContextSet("visits", native.NewValueRaw(native.TList, td))
+	r.ContextSet("visits", core.NewValueRaw(core.TList, td))
 }
 
-func runQuerySrc(t *testing.T, r *native.Registry, src string) ([]native.Value, error) {
+func runQuerySrc(t *testing.T, r *core.Registry, src string) ([]core.Value, error) {
 	t.Helper()
 	values, err := parser.Parse(src)
 	if err != nil {
 		t.Fatalf("parse error: %v", err)
 	}
-	return native.NewTop(r).Run(values)
+	return core.NewTop(r).Run(values)
 }
 
 // materialize forces a query result Value to concrete TableData. The
-// query is lazy (a MaterializerPayload), so it runs here; an already
+// query is lazy (a core.MaterializerPayload), so it runs here; an already
 // concrete TableData is returned directly.
-func materialize(t *testing.T, v native.Value) native.TableData {
+func materialize(t *testing.T, v core.Value) core.TableData {
 	t.Helper()
-	if mp, ok := v.Data().(native.MaterializerPayload); ok {
+	if mp, ok := v.Data().(core.MaterializerPayload); ok {
 		td, err := mp.M.Materialize()
 		if err != nil {
 			t.Fatalf("materialize: %v", err)
 		}
 		return td
 	}
-	if td, ok := v.Data().(native.TableData); ok {
+	if td, ok := v.Data().(core.TableData); ok {
 		return td
 	}
 	t.Fatalf("expected a lazy query or TableData, got %T", v.Data())
-	return native.TableData{}
+	return core.TableData{}
 }
 
 func rowCount(t *testing.T, src string) int {
@@ -125,11 +125,11 @@ func rowCount(t *testing.T, src string) int {
 // --- Module structure ---
 
 func TestQueryModuleExports(t *testing.T) {
-	r, err := native.DefaultRegistry()
+	r, err := newRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
-	desc, err := BuildQueryModule(r)
+	desc, err := build(r)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,9 +187,9 @@ func TestQueryOrderLimit(t *testing.T) {
 	if len(td.Rows) != 2 {
 		t.Fatalf("expected 2 rows, got %d", len(td.Rows))
 	}
-	first, _ := native.AsMap(td.Rows[0])
+	first, _ := core.AsMap(td.Rows[0])
 	nameVal, _ := first.Get("name")
-	if got, _ := native.AsString(nameVal); got != "Carol" {
+	if got, _ := core.AsString(nameVal); got != "Carol" {
 		t.Errorf("expected top row Carol (age 40), got %q", got)
 	}
 }
@@ -271,7 +271,7 @@ func TestQueryUnknownTable(t *testing.T) {
 
 func TestQueryFromNonTable(t *testing.T) {
 	r := queryRegistry(t)
-	r.ContextSet("notable", native.NewInteger(42))
+	r.ContextSet("notable", core.NewInteger(42))
 	_, err := runQuerySrc(t, r, `Query.select [] Query.from notable`)
 	if err == nil {
 		t.Fatal("expected error when source is not a table")
@@ -289,8 +289,8 @@ func TestQueryLazyPrintsAsTable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := result[0].Data().(native.MaterializerPayload); !ok {
-		t.Fatalf("expected a lazy MaterializerPayload, got %T", result[0].Data())
+	if _, ok := result[0].Data().(core.MaterializerPayload); !ok {
+		t.Fatalf("expected a lazy core.MaterializerPayload, got %T", result[0].Data())
 	}
 	rendered := result[0].String()
 	if !strings.Contains(rendered, "Carol") {
@@ -306,7 +306,7 @@ func TestQueryNoFromErrors(t *testing.T) {
 	if err != nil {
 		t.Fatalf("seeding select should not error eagerly: %v", err)
 	}
-	mp, ok := result[0].Data().(native.MaterializerPayload)
+	mp, ok := result[0].Data().(core.MaterializerPayload)
 	if !ok {
 		t.Fatalf("expected a lazy query, got %T", result[0].Data())
 	}
@@ -406,7 +406,7 @@ func TestQueryWhereUnknownColumn(t *testing.T) {
 	if err != nil {
 		t.Fatalf("building the query should not error eagerly: %v", err)
 	}
-	mp, ok := result[0].Data().(native.MaterializerPayload)
+	mp, ok := result[0].Data().(core.MaterializerPayload)
 	if !ok {
 		t.Fatalf("expected a lazy query, got %T", result[0].Data())
 	}
@@ -427,9 +427,9 @@ func TestQueryOrderAscending(t *testing.T) {
 	if len(td.Rows) != 4 {
 		t.Fatalf("expected all 4 rows, got %d", len(td.Rows))
 	}
-	first, _ := native.AsMap(td.Rows[0])
+	first, _ := core.AsMap(td.Rows[0])
 	nameVal, _ := first.Get("name")
-	if got, _ := native.AsString(nameVal); got != "Dave" {
+	if got, _ := core.AsString(nameVal); got != "Dave" {
 		t.Errorf("ascending order: expected youngest (Dave, 18) first, got %q", got)
 	}
 }
@@ -455,9 +455,9 @@ func TestQueryLimitOffsetPagination(t *testing.T) {
 	if len(td.Rows) != 2 {
 		t.Fatalf("limit 2 offset 1: expected 2 rows, got %d", len(td.Rows))
 	}
-	first, _ := native.AsMap(td.Rows[0])
+	first, _ := core.AsMap(td.Rows[0])
 	nameVal, _ := first.Get("name")
-	if got, _ := native.AsString(nameVal); got != "Alice" {
+	if got, _ := core.AsString(nameVal); got != "Alice" {
 		t.Errorf("expected page to start at Alice (2nd by age desc), got %q", got)
 	}
 }
@@ -467,21 +467,21 @@ func TestQueryLimitOffsetPagination(t *testing.T) {
 func TestQueryJoinUsing(t *testing.T) {
 	r := queryRegistry(t)
 	// scores shares the `name` column with people.
-	fields := native.NewOrderedMap()
-	fields.Set("name", native.NewTypeLiteral(native.TString))
-	fields.Set("score", native.NewTypeLiteral(native.TInteger))
-	rec := native.RecordTypeInfo{Fields: fields}
-	mkRow := func(name string, score int64) native.Value {
-		om := native.NewOrderedMap()
-		om.Set("name", native.NewString(name))
-		om.Set("score", native.NewInteger(score))
-		return native.NewMap(om)
+	fields := core.NewOrderedMap()
+	fields.Set("name", core.NewTypeLiteral(core.TString))
+	fields.Set("score", core.NewTypeLiteral(core.TInteger))
+	rec := core.RecordTypeInfo{Fields: fields}
+	mkRow := func(name string, score int64) core.Value {
+		om := core.NewOrderedMap()
+		om.Set("name", core.NewString(name))
+		om.Set("score", core.NewInteger(score))
+		return core.NewMap(om)
 	}
-	td := native.TableData{Record: rec, Rows: []native.Value{
+	td := core.TableData{Record: rec, Rows: []core.Value{
 		mkRow("Alice", 95),
 		mkRow("Bob", 88),
 	}}
-	r.ContextSet("scores", native.NewValueRaw(native.TList, td))
+	r.ContextSet("scores", core.NewValueRaw(core.TList, td))
 
 	src := `Query.select [name score] Query.from people Query.join scores Query.using [name]`
 	result, err := runQuerySrc(t, r, src)
@@ -502,7 +502,7 @@ func TestQueryAsListMaterializes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	lst, lerr := native.AsList(result[0])
+	lst, lerr := core.AsList(result[0])
 	if lerr != nil {
 		t.Fatalf("AsList did not accept a lazy query value: %v", lerr)
 	}
@@ -574,7 +574,7 @@ func TestQueryCastTypeIsNotSQL(t *testing.T) {
 	result, err := runQuerySrc(t, r, `Query.select [[cast age "`+typ+`"]] Query.from people`)
 	if err == nil && len(result) == 1 {
 		// The query is lazy: its SQL runs when it is materialized.
-		if mp, ok := result[0].Data().(native.MaterializerPayload); ok {
+		if mp, ok := result[0].Data().(core.MaterializerPayload); ok {
 			_, err = mp.M.Materialize()
 		}
 	}
