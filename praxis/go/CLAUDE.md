@@ -17,9 +17,11 @@ from slice 4, its first words, each set in a leaf package of its own:
 from slice 7, `boru:log` (`modules/log`); from slice 8, `boru:io`, with
 the file, stream and environment words (`modules/io`); from slice 9,
 the words of the process model — processes, services and the Patrun
-table they route through (`process`); and, from slice 10, `boru:net`,
-with fetch, the sockets, the codecs and TLS (`modules/net`). The other
-words follow from `lang` by slices. It sits below `lang`:
+table they route through (`process`); from slice 10, `boru:net`, with
+fetch, the sockets, the codecs and TLS (`modules/net`); and, from slice
+11, `boru:tui` and `boru:vault` (`modules/tui`, `modules/vault`), whose
+terminal and vault are the host's to give. The other words follow from
+`lang` by slices. It sits below `lang`:
 
 ```
 core/go  ←  parser/go  ←  pure/go  ←  praxis/go  ←  lang/go  ←  cmd/go
@@ -53,7 +55,16 @@ types), and the root package with `policy` (`spawn`'s gate), and
 the mirrors of its option checks), basic and its content package, the
 root package with `capabilities` and `policy` (a fetch's transport, the
 network gate), `process` (a connected endpoint is a remote Service) and
-pure's kit.
+pure's kit; `modules/tui` the kernel, the checker (its words' check-mode
+models), basic and its content package (an app's Pid), the root package
+with `policy` (the `terminal` gate), `process` (an app may be a service,
+which owns its state), `modules/net` (`Tui.serve` listens under the
+network gate, gives a failed listen boru:net's codes and encodes what it
+sends as boru:net's JSON codec does), `tuikit` and pure's kit; and
+`modules/vault` the kernel, the checker, basic, the root package with
+`capabilities` and `policy` (a credential's request, the `vault` gate),
+`modules/net` (a vault identity is a TLS client identity) and pure's
+kit.
 
 ## What lives here
 
@@ -171,6 +182,44 @@ pure's kit.
   `lang`. Every row of `lang/spec/module-net.tsv` runs in its own tests
   but the rows that call the host's words, which the whole language runs
   (`spec_test.go`), and so does every example its describe pages give.
+- `modules/tui/` — `boru:tui` (`tui.go`'s package comment is the module
+  in brief; design/TUI.0.md the whole): the raw-terminal words over the
+  Terminal handle, FixedID 5011 (`tui.go`); the widget words, which build
+  a view as plain data (`widgets.go`); the app runtime, `Tui.run`, which
+  folds an app's events through its `update` and renders its pure `view`
+  with `tuikit` (`run.go`); `Tui.serve`, which runs the same app for
+  viewers on the wire (`serve.go`); the check-mode models (`mirror.go`);
+  and the pure text helpers (`utils.go`). The terminal is the host's: a
+  host registers a backend on a registry (`RegisterHost`, a `Spec` whose
+  `Open` makes a `tuikit.Backend`) into a slot the package owns
+  (`CapHost`, `engine.tui.host`), and with none every word that needs a
+  terminal raises `no_backend`. The CLI's backend is
+  `cmd/go/internal/termback`'s; the playground's is `wpg/wasm`'s.
+- `modules/vault/` — `boru:vault` (`vault.go`'s package comment is the
+  module in brief; design/VAULT-TUI-PORT.0.md §3 the whole): the vault
+  words, each a validated op the host's backend executes, its answer
+  converted to a value (`vault.go`), and `Vault.identity`, an opaque
+  handle, FixedID 5012, to a vault-held TLS client credential that a
+  connection's `tls: {identity: …}` accepts and nothing else reads
+  (`identity.go`, whose `init` teaches boru:net the handle through
+  `TLSIdentityHandles`). The vault is the host's: a host registers a
+  backend (`RegisterHost`, a `Spec` whose `Do` executes one op) into a
+  slot the package owns (`CapHost`, `engine.vault.host`); with none every
+  word raises `no_backend`. The CLI's backend is
+  `cmd/go/internal/vault`'s bridge (`borubridge.go`).
+
+  Both gate their words on the policy through the root (`terminal`,
+  `vault`), and `lang` adds both slots to the capabilities a module body
+  inherits (`native.ModuleInheritedCaps`; `lang/go/modules/tui_host.go`,
+  `vault_host.go`), so a file module reaches its importer's terminal and
+  vault. `newHome` is each one's seam; their error codes are registered
+  by `lang`. Every row of `lang/spec/module-tui.tsv` and
+  `module-vault.tsv` runs in the package's own tests (`spec_test.go`).
+  Their describe pages' examples are checked, not run: each must parse
+  and name a real export (`docs_test.go`), because most reach a terminal
+  or a vault, which only a host gives. `boru:vault-tui`, the vault's app
+  written in boru, stays in `lang` until the whole-language modules move:
+  its body runs on the language.
 - `output/` — `print` (`print.go`): `InstallPrint` installs the set
   `praxis/print`, whose one word writes a value's print form
   (`core.FormatForPrintStrict`) and a newline to the registry's
@@ -229,9 +278,10 @@ pure's kit.
   (`policy_error.go`) gives a gate's refusal its code; the codes are
   registered by `lang`, which owns them. A slot's key goes with the
   family that owns it, as boru:log's sinks, boru:io's formats,
-  extensions and buffered standard input, and boru:net's TLS identities
-  and transports have. The SQLite store's key is here, because boru:io
-  stores a table in it, and its accessors stay in `lang` with the store
+  extensions and buffered standard input, boru:net's TLS identities and
+  transports, and the backends of boru:tui and boru:vault have. The
+  SQLite store's key is here, because boru:io stores a table in it, and
+  its accessors stay in `lang` with the store
   (`lang/go/native/capabilities.go`).
 - `policy/` — the permissions model; `doc.go` is the design in brief and
   `design/PERMISSIONS.10.md` the whole of it. A profile (`profile.go`;
@@ -266,8 +316,8 @@ pure's kit.
   display widths (`width.go`), and `VirtualBackend` (`virtual.go`), whose
   `*Err` fields are test knobs. A leaf on the standard library, so `lang`
   links no terminal code: the TTY is `cmd/go/internal/termback`'s, and
-  `boru:tui` (`lang/go/modules`), the CLI's attach and vault and the
-  wasm playground draw through it.
+  `boru:tui` (`modules/tui`), the CLI's attach and vault and the wasm
+  playground draw through it.
 - `stackform/` — a program as the kernel ran it, in strict stack order:
   `Op`s (`stackform.go`) recorded by `Compile` through the engine's
   recorder hooks (`compile.go`; the kernel's side is `core.Recorder`),
@@ -301,17 +351,18 @@ pure's kit.
   capability slot imports the root, and is not for those tiers —
   `boru:io` is one, and is no leaf; the process model's words, whose
   `spawn` asks the policy through the root, are no leaf either, nor is
-  `boru:net`, whose fetch reaches the host's HTTP access through it; nor
-  is a
-  module whose host hook needs one — boru:rand takes its seed and
-  boru:time-util and boru:log their clock as a function, so the host
-  that reads a clock slot is `lang`, not the module. (A module's gate
-  reads the kernel's policy slot itself, as boru:log's do: the slot and
-  the `policy` package are not the root.) Every leaf, `modules/timeutil`
-  and `modules/log` among them, is held from the root by the tier gate's
-  leaf check (`TestPraxisLeavesImportNoRoot`); `withpraxis` offers
-  neither, because the temporal types they are built on are basic's
-  content package's, which links `net` — the gate's `withcontent` case.
+  `boru:net`, whose fetch reaches the host's HTTP access through it, nor
+  are `boru:tui` and `boru:vault`, whose gates ask the policy through it
+  and which import `boru:net`; nor is a module whose host hook needs
+  one — boru:rand takes its seed and boru:time-util and boru:log their
+  clock as a function, so the host that reads a clock slot is `lang`, not
+  the module. (A module's gate reads the kernel's policy slot itself, as
+  boru:log's do: the slot and the `policy` package are not the root.)
+  Every leaf, `modules/timeutil` and `modules/log` among them, is held
+  from the root by the tier gate's leaf check
+  (`TestPraxisLeavesImportNoRoot`); `withpraxis` offers neither, because
+  the temporal types they are built on are basic's content package's,
+  which links `net` — the gate's `withcontent` case.
 - **A file per platform.** An OS call goes in files with build tags —
   `_unix`, `_windows`, `_darwin`, `_linux` — and an `_other` fallback
   that refuses with an error: never a panic, never an emulation. The one
@@ -364,8 +415,9 @@ words, and move here with them.
 The words come here from `lang` by slices (design/CLI-BASE-LAYER.0.md
 §3.6 and §11). `print`, the source-location words, `boru:rand`,
 `boru:time-util`, `boru:log`, `boru:io`, with the file and environment
-words, the process model's words, and fetch, `boru:net` and TLS are
-here; next are `boru:tui` and `boru:vault`; `boru:debug`, `vm`, `repl` and
-`test`; and `help`, `describe` and `referent` with the file loader of
-modules. Each slice leaves `lang.New()` as it was — the signature
-comparison and the corpus are main's — and is recorded in the plan.
+words, the process model's words, fetch, `boru:net` and TLS, and
+`boru:tui` and `boru:vault` are here; next are `help`, `describe` and
+`referent` with the file loader of modules; then `boru:debug`, `vm`,
+`repl` and `test`, with `boru:vault-tui`. Each slice leaves `lang.New()`
+as it was — the signature comparison and the corpus are main's — and is
+recorded in the plan.

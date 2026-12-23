@@ -24,7 +24,7 @@ updated to as-built at the end.
 > (2) the boru app ships **side-by-side opt-in** — `boru vault -i --boru`; the
 > bubbletea TUI stays the default until parity is proven (§1.3);
 > (3) the bridge host seam is **one generic `Do(op, params)` closure**
-> injected from `cmd/go`, mirroring `RegisterHostTui` (§3.1);
+> injected from `cmd/go`, mirroring `tui.RegisterHost` (§3.1);
 > (4) the adapter — not boru — owns the **session secrets**: active vault,
 > cached passphrase, authed flag. boru sees `authed: Bool` (§5.1);
 > (5) screens are **data on a stack in app state**, folded by per-kind pure
@@ -83,9 +83,9 @@ core modules cannot do today?* Each gap carries a disposition.
 
 | # | Gap | Evidence | Disposition |
 | --- | --- | --- | --- |
-| G1 | **No vault surface in boru.** The entire command layer is Go-only under `cmd/go/internal/vault/`. | no `vault` module in `lang/go/modules/modules.go` | New **`boru:vault` bridge module** (§3), host-injected — `lang/go` cannot import `cmd/go`, so the backend arrives via a `RegisterHostVault` seam exactly like `RegisterHostTui`. |
+| G1 | **No vault surface in boru.** The entire command layer is Go-only under `cmd/go/internal/vault/`. | no `vault` module in `lang/go/modules/modules.go` | New **`boru:vault` bridge module** (§3), host-injected — `lang/go` cannot import `cmd/go`, so the backend arrives via a `vault.RegisterHost` seam exactly like `tui.RegisterHost`. |
 | G2 | **No clipboard word.** The Go TUI's `c` (copy exec recipe) and token copy use `clipboard.go` (pbcopy/xclip/…), Go-only. | no clipboard word in any module | `Vault.copy` rides the vault host spec; the adapter reuses `detectClipboard`. A general-purpose clipboard module is deferred (§7.4). |
-| G3 | **No masked text input.** `tuikit`'s input widget paints `value` verbatim (`render.go` `paintInput`); a passphrase form would echo the passphrase. | `lang/go/tuikit/render.go` | Add a **`mask: true` option** honored by the renderer (§2.2). `Tui.input` already passes unknown option keys into the widget map, so only the renderer (and its measure path) changes. |
+| G3 | **No masked text input.** `tuikit`'s input widget paints `value` verbatim (`render.go` `paintInput`); a passphrase form would echo the passphrase. | `praxis/go/tuikit/render.go` | Add a **`mask: true` option** honored by the renderer (§2.2). `Tui.input` already passes unknown option keys into the widget map, so only the renderer (and its measure path) changes. |
 
 ### 2.2 Gaps closed at the app layer (no new native surface)
 
@@ -160,31 +160,39 @@ language layer:
 
 ### 3.1 Host seam (decision 3)
 
-`lang/go` stays free of vault (and OS) dependencies. The module ships the
-words and their validation; the backend arrives from the host:
+`lang/go` and the module stay free of vault (and OS) dependencies. The
+module ships the words and their validation; the backend arrives from the
+host:
 
 ```go
-// lang/go/modules/vault.go
-type VaultSpec struct {
+// praxis/go/modules/vault/vault.go
+type Spec struct {
     Name string                                            // diagnostics ("cli", "fake")
     Do   func(op string, params map[string]any) (any, error)
 }
-func RegisterHostVault(reg *native.Registry, spec VaultSpec) error
+func RegisterHost(reg *core.Registry, spec Spec) error
 ```
 
-Mechanics mirror `RegisterHostTui` (`lang/go/modules/tui.go`): a
-per-registry capability slot (`capVaultHost`), appended to
-`native.ModuleInheritedCaps` so file/inline module sub-registries inherit
-it, one backend per registry, resolution at dispatch time. With no host
+Mechanics mirror `tui.RegisterHost` (`praxis/go/modules/tui/tui.go`): a
+per-registry capability slot (`CapHost`, key `engine.vault.host`), which
+`lang` appends to `native.ModuleInheritedCaps`
+(`lang/go/modules/vault_host.go`) so file/inline module sub-registries
+inherit it, one backend per registry, resolution at dispatch time. With no host
 registered every word raises `no_backend` — the natural state of the spec
 harness, wasm, and CI.
 
-**One generic `Do`** instead of ~35 typed closures: the lang side owns
+**One generic `Do`** instead of ~35 typed closures: the module owns
 argument validation and value conversion (maps/lists/strings via the
 existing any↔Value converters); the adapter returns plain
 `map[string]any` / `[]any` / `string`. This minimizes the host API surface,
-keeps the cover-gate cost of the bridge in table-driven code, and lets lang
-tests inject a trivial scripted fake.
+keeps the cover-gate cost of the bridge in table-driven code, and lets the
+module's tests inject a trivial scripted fake.
+
+The Go names lost the module's name when the module moved to its own
+package (praxis slice 11 of [CLI-BASE-LAYER.0.md](CLI-BASE-LAYER.0.md);
+they were in `lang/go/modules/vault.go`): `VaultSpec` → `Spec`,
+`RegisterHostVault` → `RegisterHost`, and the slot `capVaultHost` →
+`CapHost`, under the same key.
 
 ### 3.2 Word surface
 
@@ -224,7 +232,7 @@ mirrors the tui module's `terminal` scope check.
 
 ### 3.4 The cmd-side adapter
 
-`cmd/go/internal/vault/borubridge.go` implements `VaultSpec.Do` as an
+`cmd/go/internal/vault/borubridge.go` implements `vault.Spec`'s `Do` as an
 op-switch over the existing `tuiController` methods (and `Store` loads for
 reads), plus clipboard, recipes, prefs, and launch-vault resolution.
 
@@ -417,10 +425,11 @@ Palette words (from `runPalette`): `secrets|secret|s`,
 
 ### 6.2 Testing
 
-1. **Lang unit tests** (ADR-008, positives paired with negatives):
-   `modules/vault_test.go` drives every word against a scripted fake
-   `VaultSpec` — validation, conversion, error mapping, `no_backend`,
-   policy denial, infix-form wrapper dispatch. tuikit mask rendering tests.
+1. **Unit tests** (ADR-008, positives paired with negatives):
+   `praxis/go/modules/vault/vault_test.go` drives every word against a
+   scripted fake `vault.Spec` — validation, conversion, error mapping,
+   `no_backend`, policy denial, infix-form wrapper dispatch. tuikit mask
+   rendering tests.
 2. **TSV specs**: `lang/spec/module-vault.tsv` (usage + `no_backend`
    negatives, headless-safe because validation precedes backend lookup);
    `module-tui.tsv` mask rows.
@@ -442,7 +451,7 @@ full `make fmt && make vet && make lint && make test && make cover-gate`
 gate:
 
 0. this RFC + kg catalog entries.
-1a. `boru:vault` bridge — 43 words, one op table, `RegisterHostVault` seam,
+1a. `boru:vault` bridge — 43 words, one op table, `vault.RegisterHost` seam,
 `vault` policy scope, fake-backend suite.
 1b. tuikit `mask` option on the input widget.
 1c. cmd adapter (`borubridge.go`, mutex-serialized over `tuiController`) +

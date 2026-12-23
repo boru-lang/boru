@@ -23,9 +23,12 @@ subsystem**: `Tui.serve` ships widget trees down and events up over the
 layout engine. Local and remote are the same app, differing only in where
 frames are painted.
 
-This is a **design RFC only — no implementation code yet**, matching how the
-adjacent subsystems were designed first (`PROCESSES.0.md`, `SERVICES.0.md`,
-`NETWORK-SERVERS.0.md`, `STREAM-WORDS.0.md`).
+This began as a **design RFC only — no implementation code yet**, matching
+how the adjacent subsystems were designed first (`PROCESSES.0.md`,
+`SERVICES.0.md`, `NETWORK-SERVERS.0.md`, `STREAM-WORDS.0.md`). It has since
+shipped, and since praxis slice 11 of
+[CLI-BASE-LAYER.0.md](CLI-BASE-LAYER.0.md) the module is the package
+`praxis/go/modules/tui` (§8.3), over the toolkit `praxis/go/tuikit` (§4.2).
 
 > **Decisions proposed at design time** (the forks this RFC closes; a
 > reviewer ratifies or reopens them):
@@ -58,7 +61,7 @@ settles most of the model; this file adds the terminal-specific pieces.
 | Immutable-only, zero-copy messages (`not_sendable`) | `PROCESSES.0.md` §6 | the reason widget trees and events are **plain data** — sendable to the UI and serializable to the wire for free (§3, §6) |
 | `service`/`add` patrun handlers, `call`/`send` | `SERVICES.0.md` §1 (shipped) | **deferred** — v1 has a single `update` function; a patrun-clause variant is an open question (§11.1) |
 | Listener/codec plumbing, `json-lines`, deadline & error vocabulary (`closed`/`timeout`/`transport`), token auth | `NETWORK-SERVERS.0.md` §4/§6, `NETWORK-CLIENTS.0.md`; shipped in `praxis/go/modules/net/socket.go`, `codec.go` | reused for `Tui.serve`/`boru attach` (§6); the `Service`/`RemoteDispatch` layer is deliberately **not** used (§6.2) |
-| Host-registration seam for pluggable capability backends (Spec + `RegisterHostX` + registry state) | `EXTENSION-MODULES.10.md` §2; shipped as `RegisterHostParser` (then in `lang/go/modules/parselang.go`; since removed, and the parse framework is now the format family's, `pure/format/go/modules/parselang.go`) | instantiated as `RegisterHostTui` — the terminal backend is host-injected; `lang/go` stays terminal-dependency-free (§4.3) |
+| Host-registration seam for pluggable capability backends (Spec + `RegisterHostX` + registry state) | `EXTENSION-MODULES.10.md` §2; shipped as `RegisterHostParser` (then in `lang/go/modules/parselang.go`; since removed, and the parse framework is now the format family's, `pure/format/go/modules/parselang.go`) | instantiated as `tui.RegisterHost` — the terminal backend is host-injected; the module links no TTY backend (§4.3) |
 | Module build/registration/docs/spec/coverage house rules | `NATIVE-MODULES.10.md`; ADR-001/003/005/008 | followed throughout; word surface pre-audited against core words (§7.2) |
 | Timers (`timeout`/`interval`/`await`) | shipped, `boru:time-util` | reused: a tick is an `interval` whose body `send`s to the UI's pid — **no native tick machinery** (§2.4, §11.2) |
 | Streams / channels | `STREAM-WORDS.0.md` (design only) | out of scope; noted for future media/log-follow widgets (§9) |
@@ -400,19 +403,27 @@ and the **`VirtualBackend`** (§8.1). `Present` takes the *full* frame — the
 seam stays minimal and a dumb backend is trivially correct; smart backends
 diff internally with the shared helper.
 
-### 4.3 Host registration — `RegisterHostTui`
+### 4.3 Host registration — `tui.RegisterHost`
 
 Exactly the `EXTENSION-MODULES.10.md` §2 shape, template the
 (since-removed) `RegisterHostParser` — the frozen kind namespaces retired
-the parse-side original, but RegisterHostTui keeps the recipe:
+the parse-side original, but `tui.RegisterHost` keeps the recipe:
 
 ```go
-type TuiSpec struct {
+type Spec struct {
     Name string                        // diagnostics: "tty", "virtual", …
     Open func() (tuikit.Backend, error)
 }
-func RegisterHostTui(reg *native.Registry, spec TuiSpec) error
+func RegisterHost(reg *core.Registry, spec Spec) error
 ```
+
+The Go names lost the module's name when the module moved to its own
+package (praxis slice 11): `RegisterHostTui` → `RegisterHost`, `TuiSpec`
+→ `Spec`, and the slot `capTuiHost` → `CapHost`, under the same key. The
+package cannot reach `lang`, so `lang` adds the slot to the capabilities a
+module body inherits (`native.ModuleInheritedCaps`, in
+`lang/go/modules/tui_host.go`): an app loaded as a file module draws on
+its importer's terminal.
 
 State lives on the registry under capability key `engine.tui.host`
 (mutex-guarded; registration works before **or** after `import "boru:tui"`;
@@ -747,21 +758,22 @@ exact-equality one-liners:
 
 ### 8.3 Registration checklist (from `NATIVE-MODULES.10.md`)
 
-`lang/go/modules/tui.go` (`BuildTuiModule`, sub-registry +
-trivial-delegation wrappers, **inner sigs `BarrierPos:-1`**) · row in the
-`modules.go` map · catalog row in `pure/go/help/help_render.go`
+`praxis/go/modules/tui/tui.go` (`Module()`, built on pure's native-module
+kit: a home of its own + trivial-delegation wrappers, **inner sigs
+`BarrierPos:-1`**) · offered by `lang`'s `layerModules`
+(`lang/go/modules/modules.go`) · catalog row in `pure/go/help/help_render.go`
 (`tui  Terminal UIs: full-screen apps, declarative widget trees, remote attach.`)
-· `docs_tui.go` via `registerDocs` (every export documented —
-`docs_test.go` enforces) · FixedID 5011 row in
-`fixedid_stability_test.go`.
+· `docs.go` (every export documented — the package's `docs_test.go` and
+`lang/go/modules/docs_test.go` enforce) · FixedID 5011 row in
+`lang/go/test/fixedid_stability_test.go`.
 
 ## 9. Gap analysis
 
 - **Added (Tier 1)**: `Terminal` handle (FixedID 5011), raw-mode/alt-screen
   lifecycle, double-buffered cell drawing, decoded input events, the
   `terminal` capability scope.
-- **Added (seam)**: `lang/go/tuikit` (Backend/Frame/Cell/Style, layout
-  solver, width tables, `DiffFrames`, `VirtualBackend`), `RegisterHostTui`,
+- **Added (seam)**: `praxis/go/tuikit` (Backend/Frame/Cell/Style, layout
+  solver, width tables, `DiffFrames`, `VirtualBackend`), `tui.RegisterHost`,
   the `cmd/go/internal/termback` tty backend (x/term + x/ansi + x/cellbuf).
 - **Added (Tier 2)**: the app runtime on a real `Pid`/mailbox, the §2.4
   event vocabulary, nine widget constructors, constraint layout, style
@@ -796,10 +808,11 @@ slice lands first (the `legacy/NETWORK-IMPLEMENTATION-PLAN.0.ignore` discipline;
 starts):
 
 - **Phase A — `tuikit` + seam + Tier 1.** The leaf package (types, widths,
-  diff, `VirtualBackend`), `RegisterHostTui`, `modules/tui.go` with the nine
-  Tier-1 words + `Terminal` + the `terminal` scope, docs/TSV/catalog
-  skeleton. Deliverable: the §1 low-level counter against the virtual
-  backend in tests, and against a real TTY via a provisional `termback`.
+  diff, `VirtualBackend`), `tui.RegisterHost`,
+  `praxis/go/modules/tui/tui.go` with the nine Tier-1 words + `Terminal` +
+  the `terminal` scope, docs/TSV/catalog skeleton. Deliverable: the §1
+  low-level counter against the virtual backend in tests, and against a
+  real TTY via a provisional `termback`.
 - **Phase B — layout/render core.** Constraint solver, widget
   measure/paint, style inheritance/degradation, tree→Frame goldens (CJK/
   emoji included). Pure Go; no engine involvement.

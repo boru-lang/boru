@@ -264,7 +264,7 @@ The evidence:
   tree-walking engine. Every `def vt-* fn` is *installed* as an `FnDefInfo`;
   no body is compiled at import (identical to `sift.boru`, `repl.boru`).
 - **`Tui.run` dispatches every `update`/`view` callback through the
-  interpreter.** `lang/go/modules/tui_run.go:371,414` call
+  interpreter.** `praxis/go/modules/tui/run.go:396,442` call
   `eng.InvokeCallback`, which (`core/go/invoke.go:66,106`) runs the VM only if
   the callback has a stamped `CompiledRef`; with none, it falls to `CallBoru` —
   the interpreter — on every keystroke and every frame.

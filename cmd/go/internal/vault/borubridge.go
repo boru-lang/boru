@@ -1,6 +1,6 @@
 package vault
 
-// borubridge.go — the modules.VaultSpec adapter that lets the boru vault
+// borubridge.go — the vaultmod.Spec adapter that lets the boru vault
 // TUI (the boru:vault-tui module) drive this package's command layer
 // through the boru:vault bridge words (design/VAULT-TUI-PORT.0.md §3.4),
 // plus the `boru vault -i --boru` launcher.
@@ -19,8 +19,9 @@ import (
 
 	"github.com/boru-lang/boru/cmd/go/internal/termback"
 	lang "github.com/boru-lang/boru/lang/go"
-	"github.com/boru-lang/boru/lang/go/modules"
 	"github.com/boru-lang/boru/lang/go/native"
+	"github.com/boru-lang/boru/praxis/go/modules/tui"
+	vaultmod "github.com/boru-lang/boru/praxis/go/modules/vault"
 	"github.com/charmbracelet/lipgloss"
 )
 
@@ -31,9 +32,9 @@ type boruBridge struct {
 
 func newBoruBridge(ctl *tuiController) *boruBridge { return &boruBridge{ctl: ctl} }
 
-// spec is the host seam handed to modules.RegisterHostVault.
-func (b *boruBridge) spec() modules.VaultSpec {
-	return modules.VaultSpec{Name: "cli", Do: b.do}
+// spec is the host seam handed to vaultmod.RegisterHost.
+func (b *boruBridge) spec() vaultmod.Spec {
+	return vaultmod.Spec{Name: "cli", Do: b.do}
 }
 
 // --- param readers (the lang side validated shapes; these just read) ---
@@ -400,6 +401,6 @@ func runInteractiveBoru(homeDir string, stdin io.Reader, stdout, stderr io.Write
 // os.Stdout), matching the bubbletea launcher's tea.WithInput/WithOutput
 // so a programmatic invocation drives the terminal it was handed.
 func registerBoruTuiBackends(reg *native.Registry, ctl *tuiController, stdin io.Reader, stdout io.Writer) {
-	_ = modules.RegisterHostTui(reg, b8termbackSpec(stdin, stdout))
-	_ = modules.RegisterHostVault(reg, newBoruBridge(ctl).spec())
+	_ = tui.RegisterHost(reg, b8termbackSpec(stdin, stdout))
+	_ = vaultmod.RegisterHost(reg, newBoruBridge(ctl).spec())
 }

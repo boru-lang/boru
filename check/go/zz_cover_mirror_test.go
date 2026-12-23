@@ -19,6 +19,35 @@ func optsMapOf(k string, v core.Value) core.Value {
 	return core.NewMap(m)
 }
 
+// TestDeepKnownArgsGate owns DeepKnownArgs' arms: the declared arity,
+// a dynamic operand, an operand not known all the way down, and the
+// known shapes — a bare type node among them — that open it.
+func TestDeepKnownArgsGate(t *testing.T) {
+	known := optsMapOf("alias", core.NewString("stripe"))
+	two := DeepKnownArgs(2)
+	if !two([]core.Value{known, core.NewString("x")}) {
+		t.Error("two known operands must pass a two-operand gate")
+	}
+	if !two([]core.Value{optsMapOf("value", core.NewTypeLiteral(core.TNone)), known}) {
+		t.Error("a bare type node is known: it must not close the gate")
+	}
+	if two([]core.Value{known}) {
+		t.Error("a short operand list must close the gate")
+	}
+	if two([]core.Value{known, known, known}) {
+		t.Error("a long operand list must close the gate")
+	}
+	if two([]core.Value{known, core.NewDynamicCarrier(core.TAny)}) {
+		t.Error("a dynamic operand must close the gate")
+	}
+	if two([]core.Value{known, optsMapOf("alias", core.NewCarrier(core.TString))}) {
+		t.Error("an operand with a computed field must close the gate")
+	}
+	if !DeepKnownArgs(0)(nil) {
+		t.Error("a word with no operands has nothing unknown")
+	}
+}
+
 func TestDeepConcreteOptionsGate(t *testing.T) {
 	concrete := optsMapOf("tcp", core.NewInteger(8080))
 

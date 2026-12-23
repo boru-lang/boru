@@ -8,7 +8,7 @@
 >   (one module: `TodoTui.run` / `TodoTui.serve` over the same app map),
 >   driven by `TestAppTodoTUI` (`lang/go/test/app_todo_tui_test.go`, a
 >   scripted virtual terminal) and `TestTuiServeGraduatedTodoApp`
->   (`lang/go/modules/tui_serve_app_test.go`, a real wire viewer).
+>   (`praxis/go/modules/tui/serve_app_test.go`, a real wire viewer).
 > - `todo-tui-client.boru` → **`../apps/todo-tui-client.boru`** (the
 >   REST-backed client against the real `todo-api.boru`), driven by
 >   `TestAppTodoTUIClient` end to end over loopback HTTP.

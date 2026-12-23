@@ -5,15 +5,15 @@ world outside a run: output, files, the environment, the clock,
 randomness, processes, the network, logging and the terminal, and what
 the words that do so act through. So far the module holds its first
 words, `print` and the source-location words, its first native modules,
-`boru:rand`, `boru:time-util`, `boru:log` and `boru:io`, the words of
-processes, services and the Patrun table, and the latter:
-the capability implementations, which a host hands its runs, with the
-slots on a registry it hands them through, and the permissions model,
-which confines what a run may do with them; and the
-machinery of three modules that are to follow them here — the terminal
-toolkit `boru:tui` draws with, the strict stack form and the shrinker
-`boru:test` reduces a failing property with, and the server and client
-`boru debug` attaches through. The words themselves come here from
+`boru:rand`, `boru:time-util`, `boru:log`, `boru:io`, `boru:net`,
+`boru:tui` and `boru:vault`, the words of processes, services and the
+Patrun table, and the latter: the capability implementations, which a
+host hands its runs, with the slots on a registry it hands them through,
+and the permissions model, which confines what a run may do with them;
+the terminal toolkit `boru:tui` draws with; and the machinery of two
+modules that are to follow them here — the strict stack form and the
+shrinker `boru:test` reduces a failing property with, and the server and
+client `boru debug` attaches through. The words themselves come here from
 [lang](https://pkg.go.dev/github.com/boru-lang/boru/lang/go) a family at
 a time.
 
@@ -22,7 +22,7 @@ go get github.com/boru-lang/boru/praxis/go
 ```
 
 The import path ends in `/go`, like the repository's other modules. It
-has fourteen packages so far:
+has seventeen packages so far:
 
 - **`output`** (`github.com/boru-lang/boru/praxis/go/output`), the
   words that write to a run's output: `InstallPrint` installs `print`,
@@ -132,6 +132,30 @@ has fourteen packages so far:
   host's own after `fetch`: the language adds `prepare` and `direct`,
   which send a request through its API SDK, a dependency of the
   language's and not of this module's.
+- **`modules/tui`** (`github.com/boru-lang/boru/praxis/go/modules/tui`),
+  `boru:tui`, a program's terminal: the raw words over a Terminal handle
+  — `open`, `close`, `dims`, `read-event`, `deliver-events`, `print-at`,
+  `clear`, `show`, `title`, `bell`; the widget words that build a view as
+  plain data — `text`, `rows`, `cols`, `box`, `list-view`, `table`,
+  `input`, `viewport`, `spacer`, `style`, `edit`, `focusable`; the app
+  runtime — `run`, which folds an app's events through its `update` and
+  renders its pure `view`, `serve`, which runs the same app for viewers
+  on the wire, and `quit`; and the text helpers `colorize`, `strip-ansi`
+  and `text-width`. The terminal is the host's: it registers a backend
+  (`RegisterHost`, with a `Spec` whose `Open` makes a `tuikit.Backend`),
+  and with none every word that needs a terminal is refused. A word that
+  takes the terminal over answers to the policy's `terminal` scope, and
+  `serve` to its `network` scope as well.
+- **`modules/vault`** (`github.com/boru-lang/boru/praxis/go/modules/vault`),
+  `boru:vault`, a program's view of the host's secret vault: its status,
+  the secrets list, `reveal`, and the changes the vault's own command
+  line offers, each an operation the host's backend executes; and
+  `identity`, which hands a program an opaque handle to a vault-held TLS
+  client credential that a connection's `tls: {identity: …}` accepts and
+  nothing else reads. The vault is the host's: it registers a backend
+  (`RegisterHost`, with a `Spec` whose `Do` executes one operation), and
+  with none every word is refused. Every word answers to the policy's
+  `vault` scope before the backend is asked.
 
 - **`praxis`** (`github.com/boru-lang/boru/praxis/go`), the slots on a
   registry that hold what a host hands a run, with the functions a host
@@ -231,9 +255,12 @@ kernel, the checker, basic's content types and pure, and `modules/log`
 the kernel, `policy`, basic's content types and pure; `modules/io`
 imports the root package, `capabilities` and `policy`, the checker,
 basic, pure and pure/format; `process` the root package and `policy`,
-the checker, basic and its content types; and `modules/net` the root
+the checker, basic and its content types; `modules/net` the root
 package, `capabilities`, `policy` and `process`, the checker, basic and
-its content types, and pure. The root package
+its content types, and pure; `modules/tui` the root package, `policy`,
+`process`, `modules/net` and `tuikit`, the checker, basic and its content
+types, and pure; and `modules/vault` the root package, `capabilities`,
+`policy` and `modules/net`, the checker, basic and pure. The root package
 links the capability implementations, and with them the network code, so
 a set or a module a lower tier may take does not live there.
 
@@ -260,11 +287,13 @@ r.InitRootContext()
 r.MarkReady()
 ```
 
-A host offers `boru:rand`, `boru:time-util`, `boru:log`, `boru:io` and
-`boru:net` the way it offers pure's native modules, with a resolver;
-`import "boru:rand"` then binds `Rand`, `import "boru:time-util"` binds
-`TimeUtil`, `import "boru:log"` binds `Log`, `import "boru:io"` binds
-`IO`, and `import "boru:net"` binds `Net`:
+A host offers `boru:rand`, `boru:time-util`, `boru:log`, `boru:io`,
+`boru:net`, `boru:tui` and `boru:vault` the way it offers pure's native
+modules, with a resolver; `import "boru:rand"` then binds `Rand`,
+`import "boru:time-util"` binds `TimeUtil`, `import "boru:log"` binds
+`Log`, `import "boru:io"` binds `IO`, `import "boru:net"` binds `Net`,
+`import "boru:tui"` binds `Tui`, and `import "boru:vault"` binds
+`Vault`:
 
 ```go
 r.Modules.Resolver = pure.NativeResolver(
@@ -273,7 +302,29 @@ r.Modules.Resolver = pure.NativeResolver(
 	log.Module(),      // or log.ModuleWith(now)
 	io.Module(),
 	net.Module(), // or net.ModuleWith(words of the host's own)
+	tui.Module(),
+	vault.Module(),
 )
+```
+
+`boru:tui` and `boru:vault` reach a terminal and a vault only through
+the backends a host registers; without one, a program that asks for
+either is refused:
+
+```go
+screen := tuikit.NewVirtualBackend(80, 24) // a terminal in memory
+if err := tui.RegisterHost(r, tui.Spec{
+	Name: "virtual",
+	Open: func() (tuikit.Backend, error) { return screen, nil },
+}); err != nil {
+	return err
+}
+if err := vault.RegisterHost(r, vault.Spec{
+	Name: "cli",
+	Do:   hostVault.Do, // func(op string, params map[string]any) (any, error)
+}); err != nil {
+	return err
+}
 ```
 
 A program's TLS client identity is the host's to register before the

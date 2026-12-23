@@ -7,6 +7,8 @@ import (
 
 	"github.com/boru-lang/boru/lang/go/native"
 	parser "github.com/boru-lang/boru/parser/go"
+	tuimod "github.com/boru-lang/boru/praxis/go/modules/tui"
+	vaultmod "github.com/boru-lang/boru/praxis/go/modules/vault"
 	"github.com/boru-lang/boru/praxis/go/tuikit"
 )
 
@@ -38,13 +40,13 @@ func TestBuildVaultTuiModuleLoadsAndInheritsCaps(t *testing.T) {
 	}
 	reg.SetParseFunc(parser.Parse)
 	InstallResolver(reg)
-	if rErr := RegisterHostTui(reg, TuiSpec{
+	if rErr := tuimod.RegisterHost(reg, tuimod.Spec{
 		Name: "virtual",
 		Open: func() (tuikit.Backend, error) { return tuikit.NewVirtualBackend(4, 2), nil },
 	}); rErr != nil {
 		t.Fatal(rErr)
 	}
-	if rErr := RegisterHostVault(reg, VaultSpec{
+	if rErr := vaultmod.RegisterHost(reg, vaultmod.Spec{
 		Name: "fake",
 		Do:   func(string, map[string]any) (any, error) { return nil, nil },
 	}); rErr != nil {

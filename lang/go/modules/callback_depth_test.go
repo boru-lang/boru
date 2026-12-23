@@ -1,15 +1,16 @@
 package modules
 
 // A module word that applies a function value — a mounted file system's
-// handler, a model action, a TUI app's update and view — chooses
-// the signature it runs as a call would, and a test of a signature tried
-// before the first that admits the arguments, refused past
-// core.MaxValueDepth, is the word's error (NUR535). Before, the refusal
-// read as no, and a catch-all after the refused signature took the value.
-// FnUtil's combinators, a grammar's actions and matchers, and boru:net's
-// codecs and serve-raw handlers do the same; their tests live with their
+// handler, a model action — chooses the signature it runs as a call
+// would, and a test of a signature tried before the first that admits the
+// arguments, refused past core.MaxValueDepth, is the word's error
+// (NUR535). Before, the refusal read as no, and a catch-all after the
+// refused signature took the value. FnUtil's combinators, a grammar's
+// actions and matchers, boru:net's codecs and serve-raw handlers, and a
+// TUI app's update and view do the same; their tests live with their
 // modules, in pure/go/modules (fn_words_test.go), pure/format/go/grammar
-// (parse_depth_test.go) and praxis/go/modules/net (depth_test.go).
+// (parse_depth_test.go), praxis/go/modules/net (depth_test.go) and
+// praxis/go/modules/tui (depth_test.go).
 //
 // Each test declares a predicate type, Deep, whose body canonicalizes x, a
 // list nested to the depth the registry was built with: at the bound a
@@ -25,7 +26,6 @@ import (
 	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/lang/go/native"
 	parser "github.com/boru-lang/boru/parser/go"
-	"github.com/boru-lang/boru/praxis/go/tuikit"
 )
 
 // cbdLevels are the depths each test runs at: at the bound, where the
@@ -97,40 +97,6 @@ func TestModelActionRefusesPastBound(t *testing.T) {
 		refused := strings.Contains(native.ValToString(errsV), "action: [boru/evaluation_limit]")
 		if ok || refused != (levels > core.MaxValueDepth) {
 			t.Errorf("at %d levels: ok %v, errs %s", levels, ok, native.ValToString(errsV))
-		}
-	}
-}
-
-// A TUI app's update and view are applied as a call would apply them: a
-// refused test is run's error.
-func TestTuiCallbackRefusesPastBound(t *testing.T) {
-	for _, c := range []struct {
-		name, src string
-		atBound   int64
-	}{
-		{"update", `Tui.run {init: 0  view: ([s:Any] => [Tui.spacer])  ` +
-			`update: (fn [[s:Deep e:Map] [Any] [Tui.quit 1] [s:Any e:Map] [Any] [Tui.quit 2]])}`, 1},
-		{"view", `Tui.run {init: 5  update: ([s:Any e:Map] => [ case e.key [ "q" [ drop Tui.quit s ] s ] ])  ` +
-			`view: (fn [[s:Deep] [Any] [Tui.spacer] [s:Any] [Any] [raise "the catch-all"]])}`, 5},
-	} {
-		for _, levels := range cbdLevels {
-			vb := tuikit.NewVirtualBackend(4, 2)
-			vb.Inject(tuikit.Event{Tag: "key", Key: "q", Char: "q"})
-			reg := cbdSetup(t, trcRegWithBackend(t, vb), levels)
-			out, err := runTuiStepsOn(t, reg, []string{`import "boru:tui"`, c.src})
-			if levels > core.MaxValueDepth {
-				if !core.IsValueTooDeep(err) {
-					t.Errorf("%s past the bound: %v, %v; want the refusal", c.name, out, err)
-				}
-				continue
-			}
-			if err != nil || len(out) == 0 {
-				t.Errorf("%s at the bound: %v, %v", c.name, out, err)
-				continue
-			}
-			if n, nErr := out[len(out)-1].AsConcreteInteger(); nErr != nil || n != c.atBound {
-				t.Errorf("%s at the bound: %v; want %d", c.name, out, c.atBound)
-			}
 		}
 	}
 }

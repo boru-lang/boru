@@ -94,18 +94,6 @@ type (
 	intervalFormatBehavior    = content.IntervalFormatBehavior
 )
 
-// The opaque-handle content types (Pid / Service) live in basic's content
-// package; the words over them, with the matcher and the service state that
-// implement its delegation interfaces, are praxis's (praxis/go/process).
-// These are the names lang's modules still read.
-var (
-	TPid     = content.TPid
-	TService = content.TService
-
-	NewPid     = content.NewPid
-	PidProcess = content.PidProcess
-)
-
 // The Scalar/Time family lives in basic's content package (its owning
 // component); boru:time-util, its module, is praxis's
 // (praxis/go/modules/timeutil). These are the names lang still reads.

@@ -622,7 +622,7 @@ model.
 speculative — it happened in this codebase, twice, before it was a
 requirement:
 
-- **`Tui.serve` + `boru attach`** (`lang/go/modules/tui_serve.go`,
+- **`Tui.serve` + `boru attach`** (`praxis/go/modules/tui/serve.go`,
   `cmd/go/internal/attach/`): a boru TUI app `serve`d over TCP runs the
   *same driver loop* as local `Tui.run` against the remote half of the
   renderer seam; widget trees stream down as json-lines, input events

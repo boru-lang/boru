@@ -9,7 +9,7 @@ against the RFCs before implementation), everything here **runs today**
 and is exercised over real loopback sockets by
 `lang/go/test/apps_test.go` — the TUI apps over a scripted virtual
 terminal by `lang/go/test/app_todo_tui_test.go` and over a real wire by
-`lang/go/modules/tui_serve_app_test.go` (plus `boru:repl`, which
+`praxis/go/modules/tui/serve_app_test.go` (plus `boru:repl`, which
 ships as a native module implemented in boru — `lang/go/modules/repl.go`).
 
 | File | Tier | What it proves |

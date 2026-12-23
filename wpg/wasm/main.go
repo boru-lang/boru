@@ -12,7 +12,7 @@ import (
 	"syscall/js"
 
 	"github.com/boru-lang/boru/lang/go"
-	"github.com/boru-lang/boru/lang/go/modules"
+	"github.com/boru-lang/boru/praxis/go/modules/tui"
 	"github.com/boru-lang/boru/praxis/go/tuikit"
 	"github.com/boru-lang/boru/pure/go/formatter"
 )
@@ -27,7 +27,7 @@ func main() {
 
 	// boru:tui renders into the page (tuiweb.go): the playground IS a
 	// terminal-shaped surface, so full-screen apps run in the browser.
-	if err := modules.RegisterHostTui(instance.NativeRegistry(), modules.TuiSpec{
+	if err := tui.RegisterHost(instance.NativeRegistry(), tui.Spec{
 		Name: "web",
 		Open: func() (tuikit.Backend, error) { return newWebBackend(), nil },
 	}); err != nil {

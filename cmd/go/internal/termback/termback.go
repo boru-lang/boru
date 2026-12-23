@@ -18,10 +18,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"golang.org/x/term"
-
-	"github.com/boru-lang/boru/lang/go/modules"
+	"github.com/boru-lang/boru/praxis/go/modules/tui"
 	"github.com/boru-lang/boru/praxis/go/tuikit"
+	"golang.org/x/term"
 )
 
 // Test seams — each defaults to the real implementation.
@@ -54,8 +53,8 @@ var ttyBusy atomic.Bool
 
 // Spec is what the CLI registers on every registry it builds
 // (buildrt / the REPL): the words resolve it at dispatch time.
-func Spec() modules.TuiSpec {
-	return modules.TuiSpec{Name: "tty", Open: func() (tuikit.Backend, error) { return New(), nil }}
+func Spec() tui.Spec {
+	return tui.Spec{Name: "tty", Open: func() (tuikit.Backend, error) { return New(), nil }}
 }
 
 // Backend drives one real terminal.
@@ -111,8 +110,8 @@ func NewFor(in io.Reader, out io.Writer) *Backend {
 
 // SpecFor is Spec bound to caller-supplied streams — the launch path for
 // callers whose terminal is not the process stdin/stdout.
-func SpecFor(in io.Reader, out io.Writer) modules.TuiSpec {
-	return modules.TuiSpec{Name: "tty", Open: func() (tuikit.Backend, error) { return NewFor(in, out), nil }}
+func SpecFor(in io.Reader, out io.Writer) tui.Spec {
+	return tui.Spec{Name: "tty", Open: func() (tuikit.Backend, error) { return NewFor(in, out), nil }}
 }
 
 const (

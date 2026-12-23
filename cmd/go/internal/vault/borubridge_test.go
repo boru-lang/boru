@@ -1,6 +1,6 @@
 package vault
 
-// ADR-008 coverage for borubridge.go — the modules.VaultSpec adapter and
+// ADR-008 coverage for borubridge.go — the vaultmod.Spec adapter and
 // the `boru vault -i --boru` launcher. Ops run against REAL temp vaults
 // (file backend, the newTestController harness), so the bridge is
 // exercised over the same command layer the bubbletea TUI drives;
@@ -15,7 +15,8 @@ import (
 	"testing"
 
 	lang "github.com/boru-lang/boru/lang/go"
-	"github.com/boru-lang/boru/lang/go/modules"
+	"github.com/boru-lang/boru/praxis/go/modules/tui"
+	vaultmod "github.com/boru-lang/boru/praxis/go/modules/vault"
 	"github.com/boru-lang/boru/praxis/go/tuikit"
 )
 
@@ -23,13 +24,13 @@ import (
 // program: a second registration of either backend must be refused as
 // already registered.
 func probeBackendsRegistered(a *lang.Boru) error {
-	vErr := modules.RegisterHostVault(a.NativeRegistry(), modules.VaultSpec{
+	vErr := vaultmod.RegisterHost(a.NativeRegistry(), vaultmod.Spec{
 		Name: "probe", Do: func(string, map[string]any) (any, error) { return nil, nil },
 	})
 	if vErr == nil || !strings.Contains(vErr.Error(), "already registered") {
 		return fmt.Errorf("vault backend not registered before run: %v", vErr)
 	}
-	tErr := modules.RegisterHostTui(a.NativeRegistry(), modules.TuiSpec{
+	tErr := tui.RegisterHost(a.NativeRegistry(), tui.Spec{
 		Name: "probe",
 		Open: func() (tuikit.Backend, error) { return tuikit.NewVirtualBackend(1, 1), nil },
 	})

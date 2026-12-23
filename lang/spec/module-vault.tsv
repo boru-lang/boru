@@ -16,7 +16,7 @@
 # so every reachable word pins the first-class no_backend error, and the
 # usage contract is pinned BEFORE the backend lookup — malformed
 # arguments raise vault_usage headlessly. Live happy paths run in Go
-# against a scripted fake (lang/go/modules/vault_test.go), exactly how
+# against a scripted fake (praxis/go/modules/vault/vault_test.go), exactly how
 # module-tui.tsv leaves live terminals to Go.
 #
 # ─────────────────────────────────────────────────────────────────────

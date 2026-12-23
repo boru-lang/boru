@@ -10,6 +10,8 @@ import (
 	"github.com/boru-lang/boru/lang/go/modules"
 	"github.com/boru-lang/boru/lang/go/native"
 	parser "github.com/boru-lang/boru/parser/go"
+	"github.com/boru-lang/boru/praxis/go/modules/tui"
+	"github.com/boru-lang/boru/praxis/go/modules/vault"
 	"github.com/boru-lang/boru/praxis/go/tuikit"
 )
 
@@ -34,7 +36,7 @@ func runVaultTuiSteps(t *testing.T, vb *tuikit.VirtualBackend,
 	reg.ParseFunc = parser.Parse
 	modules.InstallResolver(reg)
 	if vb != nil {
-		if rErr := modules.RegisterHostTui(reg, modules.TuiSpec{
+		if rErr := tui.RegisterHost(reg, tui.Spec{
 			Name: "virtual",
 			Open: func() (tuikit.Backend, error) { return vb, nil },
 		}); rErr != nil {
@@ -42,7 +44,7 @@ func runVaultTuiSteps(t *testing.T, vb *tuikit.VirtualBackend,
 		}
 	}
 	if do != nil {
-		if rErr := modules.RegisterHostVault(reg, modules.VaultSpec{Name: "fake", Do: do}); rErr != nil {
+		if rErr := vault.RegisterHost(reg, vault.Spec{Name: "fake", Do: do}); rErr != nil {
 			t.Fatal(rErr)
 		}
 	}
