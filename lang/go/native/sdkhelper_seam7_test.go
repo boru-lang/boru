@@ -44,15 +44,16 @@ func TestB3GetSDKManagerArms(t *testing.T) {
 		!strings.Contains(err.Error(), "no manager configured") {
 		t.Fatalf("getSDK: expected no-manager error, got %v", err)
 	}
-	// Manager configured -> mgr.Make caches an SDK instance.
+	// Manager configured -> getSDK makes an SDK bound to the run, in the
+	// name of the word asking, and caches it (sdk_bound.go).
 	r2 := seam5Reg(t)
 	r2.Manager = udk.NewUniversalManager(map[string]any{})
 	sdk, ent, err := getSDK(b3ReadMap(t, "spec", NewString("spec.json"), "entity", NewString("thing")), "op", r2)
 	if err != nil || sdk == nil || ent != "thing" {
 		t.Fatalf("getSDK with manager: unexpected sdk=%v ent=%q err=%v", sdk, ent, err)
 	}
-	if _, ok := r2.SDKCache["spec"]; !ok {
-		t.Fatalf("expected SDK cached under stripped spec name")
+	if bound, ok := r2.SDKCache["spec"].(*boundSDK); !ok || bound != sdk || bound.call.word != "op" {
+		t.Fatalf("expected a bound SDK for op cached under stripped spec name, got %v", r2.SDKCache["spec"])
 	}
 }
 

@@ -17,18 +17,17 @@ import (
 	"github.com/boru-lang/boru/praxis/go/policy"
 )
 
-// checkFetchPolicy consults the registry's host policy (if any)
-// before fetch issues an outbound request. The check sequence runs
-// global.network → network install → network.connect{host, port};
-// any denial returns the policy error so no HTTP request is built.
+// CheckFetchPolicy consults the registry's host policy (if any) before
+// word sends an HTTP request to urlStr on the program's behalf — fetch's
+// own, and any other word's whose request goes out the way fetch's does
+// (Send). The check sequence runs global.network → network install →
+// network.connect{url, host, port}; a denial comes back coded
+// (permission_denied, capability_not_installed) and names word, so no
+// request is built.
 //
 // When r is nil or no policy is installed the function is a no-op
 // (the historical "no permissions configured" default).
-//
-// Errors are returned in *policy.Denied shape when the policy
-// declines; URL-parse failures are returned as ordinary errors so
-// callers can distinguish "bad URL" from "policy denied".
-func checkFetchPolicy(r *core.Registry, urlStr string) error {
+func CheckFetchPolicy(r *core.Registry, word, urlStr string) error {
 	if r == nil {
 		return nil
 	}
@@ -49,7 +48,7 @@ func checkFetchPolicy(r *core.Registry, urlStr string) error {
 	// via Check; install:false on the network scope produces
 	// capability_not_installed.
 	if !pol.Installed("network") {
-		return praxis.PolicyRefusal(r, "fetch", &policy.Denied{
+		return praxis.PolicyRefusal(r, word, &policy.Denied{
 			Code:    policy.CodeCapabilityNotInstalled,
 			Scope:   "network",
 			Op:      "connect",
@@ -58,7 +57,93 @@ func checkFetchPolicy(r *core.Registry, urlStr string) error {
 			Args:    args,
 		})
 	}
-	return praxis.PolicyRefusal(r, "fetch", pol.Check("network", "connect", args))
+	return praxis.PolicyRefusal(r, word, pol.Check("network", "connect", args))
+}
+
+// Send makes one HTTP exchange on a program's behalf the way fetch makes
+// its own, for a word whose request is built elsewhere: the SDK words,
+// whose requests udk builds (NUR565). The run's network policy is asked
+// first, on req's URL (CheckFetchPolicy); the request then goes through
+// the host's HTTP transport with no TLS options of its own, bounded by
+// fetch's default timeout and ended by the run's context, and the whole
+// response is read. Every failure comes back coded as fetch's would: a
+// refusal (permission_denied, capability_not_installed), a cancelled run
+// (cancelled), a failed exchange (closed, timeout, transport).
+//
+// req's own context is replaced by the run's. The response is read whole
+// and its body closed before Send answers.
+func Send(r *core.Registry, word string, req *http.Request) (*Reply, error) {
+	if err := CheckFetchPolicy(r, word, req.URL.String()); err != nil {
+		return nil, err
+	}
+	transport, err := transportFor(r, capabilities.TLSProfile{}, word)
+	if err != nil {
+		return nil, err
+	}
+	return exchange(r, word, req.WithContext(r.RunContext()), transport, defaultFetchTimeout)
+}
+
+// Reply is a response read whole, as fetch and Send answer one: its body is
+// read and closed, so its holder has bytes, not a stream to close.
+type Reply struct {
+	StatusCode int         // e.g. 200
+	Status     string      // the status line's code and text, e.g. "200 OK"
+	Header     http.Header // as the response carried them
+	URL        *url.URL    // the URL that answered, after any redirect
+	Body       []byte
+}
+
+// transportFor resolves the transport for a request word sends under the
+// TLS profile p. The code is `transport` per NETWORK-CLIENTS.0.md §8.2 so a
+// guest can discriminate it in `do […] error [case …]`. An already-coded
+// error (an unknown identity, a bad CA) passes through with ITS code —
+// re-wrapping would both bury the specific code under `transport` and
+// print the rendered inner error inside the outer one.
+func transportFor(r *core.Registry, p capabilities.TLSProfile, word string) (http.RoundTripper, error) {
+	transport, err := ResolveTransport(r, p, word)
+	if err != nil {
+		var coded *core.BoruError
+		if errors.As(err, &coded) {
+			return nil, err
+		}
+		return nil, r.BoruError("transport", word+": tls: "+err.Error(), word)
+	}
+	return transport, nil
+}
+
+// exchange sends req through transport within timeout and reads the whole
+// response. Once the client runs, the request may have reached the peer
+// even when it returns an error (sent, response lost); everything before
+// this point (a policy denial, a malformed request) provably sent nothing.
+func exchange(r *core.Registry, word string, req *http.Request, transport http.RoundTripper, timeout time.Duration) (*Reply, error) {
+	client := &http.Client{Timeout: timeout, Transport: transport}
+	resp, err := client.Do(req)
+	if err != nil {
+		// The run's context ended the request: the run ends, `cancelled`.
+		if cErr := r.RunCancelled(); cErr != nil {
+			return nil, cErr
+		}
+		// The wire failed: classify into closed/timeout/transport so a
+		// guest can retry a timeout and fail fast on the rest.
+		return nil, MapTransportErr(r, word, err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		if cErr := r.RunCancelled(); cErr != nil {
+			return nil, cErr
+		}
+		return nil, MapTransportErrAs(r, word, word+": reading body", err)
+	}
+	// The client records the request that answered — the last of any
+	// redirects — only when the transport does: net/http's does, but a
+	// host's transport may answer with no Request, and the URL asked is
+	// then the one that answered.
+	answered := req.URL
+	if resp.Request != nil {
+		answered = resp.Request.URL
+	}
+	return &Reply{StatusCode: resp.StatusCode, Status: resp.Status, Header: resp.Header, URL: answered, Body: body}, nil
 }
 
 // hostPortFromURL extracts (host, port) from a URL. port is
@@ -213,7 +298,7 @@ func (ft FetchModuleTypes) doFetch(reqOM core.ReadMap, r *core.Registry) ([]core
 	}
 
 	// Policy gate: consult host policy before opening any socket.
-	if err := checkFetchPolicy(r, urlStr); err != nil {
+	if err := CheckFetchPolicy(r, "fetch", urlStr); err != nil {
 		return nil, err
 	}
 
@@ -282,67 +367,33 @@ func (ft FetchModuleTypes) doFetch(reqOM core.ReadMap, r *core.Registry) ([]core
 		}
 	}
 
-	// The code is `transport` per NETWORK-CLIENTS.0.md §8.2 so a guest
-	// can discriminate it in `do […] error [case …]`. The surrounding
-	// legacy paths still return bare fmt.Errorf (and so surface as
-	// internal_error); new paths do not inherit that.
-	transport, err := ResolveTransport(r, tlsProfile, "fetch")
+	transport, err := transportFor(r, tlsProfile, "fetch")
 	if err != nil {
-		// An already-coded error (an unknown identity, a bad CA) passes
-		// through with ITS code — re-wrapping would both bury the
-		// specific code under `transport` and print the rendered inner
-		// error inside the outer one.
-		var coded *core.BoruError
-		if errors.As(err, &coded) {
-			return nil, err
-		}
-		return nil, r.BoruError("transport",
-			"fetch: tls: "+err.Error(), "fetch")
+		return nil, err
 	}
-
-	// Execute request. Once Do runs, the request may have reached the peer
-	// even when it returns an error (sent, response lost); everything before
-	// this point (policy denial, a malformed request) provably sent nothing.
-	client := &http.Client{Timeout: timeout, Transport: transport}
-	resp, err := client.Do(req)
+	reply, err := exchange(r, "fetch", req, transport, timeout)
 	if err != nil {
-		// The run's context ended the request: the run ends, `cancelled`.
-		if cErr := r.RunCancelled(); cErr != nil {
-			return nil, cErr
-		}
-		// The wire failed: classify into closed/timeout/transport so a
-		// guest can retry a timeout and fail fast on the rest.
-		return nil, MapTransportErr(r, "fetch", err)
-	}
-	defer resp.Body.Close()
-
-	// Read response body.
-	bodyBytes, err := io.ReadAll(resp.Body)
-	if err != nil {
-		if cErr := r.RunCancelled(); cErr != nil {
-			return nil, cErr
-		}
-		return nil, MapTransportErrAs(r, "fetch", "fetch: reading body", err)
+		return nil, err
 	}
 
 	// Build response headers map with lowercase keys in sorted order.
 	headersOM := core.NewOrderedMap()
-	headerKeys := make([]string, 0, len(resp.Header))
-	for k := range resp.Header {
+	headerKeys := make([]string, 0, len(reply.Header))
+	for k := range reply.Header {
 		headerKeys = append(headerKeys, k)
 	}
 	sort.Strings(headerKeys)
 	for _, k := range headerKeys {
-		headersOM.Set(strings.ToLower(k), core.NewString(strings.Join(resp.Header[k], ", ")))
+		headersOM.Set(strings.ToLower(k), core.NewString(strings.Join(reply.Header[k], ", ")))
 	}
 
 	// Build response map.
 	respOM := core.NewOrderedMap()
-	respOM.Set("ok", core.NewBoolean(resp.StatusCode >= 200 && resp.StatusCode <= 299))
-	respOM.Set("status", core.NewInteger(int64(resp.StatusCode)))
+	respOM.Set("ok", core.NewBoolean(reply.StatusCode >= 200 && reply.StatusCode <= 299))
+	respOM.Set("status", core.NewInteger(int64(reply.StatusCode)))
 	respOM.Set("headers", core.NewMap(headersOM))
-	respOM.Set("body", core.NewString(string(bodyBytes)))
-	respOM.Set("url", core.NewString(resp.Request.URL.String()))
+	respOM.Set("body", core.NewString(string(reply.Body)))
+	respOM.Set("url", core.NewString(reply.URL.String()))
 
 	return []core.Value{core.ValueOf(&core.Datum{Parent: ft.Response, Data: core.MapPayload{M: respOM}})}, nil
 }

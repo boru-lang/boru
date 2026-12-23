@@ -47,7 +47,7 @@ func updateAPIHandler(args []Value, ctx map[string]Value, stack []Value, r *Regi
 	}
 	result, err := ent.Update(data, nil)
 	if err != nil {
-		return nil, fmt.Errorf("update: entity %q: %w", entityName, err)
+		return nil, sdkOpErr(err, fmt.Sprintf("update: entity %q", entityName))
 	}
 
 	v, err := convertResultItem(result, "update")

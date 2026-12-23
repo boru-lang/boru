@@ -51,7 +51,7 @@ func listAPIHandler(args []Value, ctx map[string]Value, stack []Value, r *Regist
 	}
 	result, err := ent.List(query, nil)
 	if err != nil {
-		return nil, fmt.Errorf("list: entity %q: %w", entityName, err)
+		return nil, sdkOpErr(err, fmt.Sprintf("list: entity %q", entityName))
 	}
 
 	items, _ := result.([]any)

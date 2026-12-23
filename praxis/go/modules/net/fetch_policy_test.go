@@ -14,7 +14,7 @@ func TestFetchPolicyAllowsWithFull(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := checkFetchPolicy(r, "https://example.com/foo"); err != nil {
+	if err := CheckFetchPolicy(r, "fetch", "https://example.com/foo"); err != nil {
 		t.Errorf("full should permit fetch: %v", err)
 	}
 }
@@ -25,7 +25,7 @@ func TestFetchPolicyDeniedBySandbox(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = checkFetchPolicy(r, "https://example.com/foo")
+	err = CheckFetchPolicy(r, "fetch", "https://example.com/foo")
 	if err == nil {
 		t.Fatal("expected sandbox to deny fetch")
 	}
@@ -62,7 +62,7 @@ func TestFetchPolicyDeniedByGlobalCap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = checkFetchPolicy(r, "https://example.com/foo")
+	err = CheckFetchPolicy(r, "fetch", "https://example.com/foo")
 	if err == nil {
 		t.Fatal("expected global cap to deny fetch")
 	}
@@ -92,10 +92,10 @@ func TestFetchPolicyHostAllowlist(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := checkFetchPolicy(r, "https://api.example.com/x"); err != nil {
+	if err := CheckFetchPolicy(r, "fetch", "https://api.example.com/x"); err != nil {
 		t.Errorf("api.example.com should be allowed: %v", err)
 	}
-	if err := checkFetchPolicy(r, "https://evil.example.com/x"); err == nil {
+	if err := CheckFetchPolicy(r, "fetch", "https://evil.example.com/x"); err == nil {
 		t.Error("evil.example.com should be denied")
 	}
 }
@@ -105,7 +105,7 @@ func TestFetchPolicyNoPolicyAllowsAll(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := checkFetchPolicy(r, "https://anywhere.example/x"); err != nil {
+	if err := CheckFetchPolicy(r, "fetch", "https://anywhere.example/x"); err != nil {
 		t.Errorf("no policy should allow: %v", err)
 	}
 }

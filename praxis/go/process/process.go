@@ -141,7 +141,7 @@ var processNatives = []core.NativeFunc{
 }
 
 // checkProcessPolicy gates `spawn` behind the `process` capability scope
-// (PROCESSES.0.md §7), mirroring fetch.go::checkFetchPolicy. No policy
+// (PROCESSES.0.md §7), mirroring fetch.go::CheckFetchPolicy. No policy
 // installed → allow (the historical default).
 func checkProcessPolicy(r *core.Registry) error {
 	if r == nil {

@@ -1018,7 +1018,7 @@ receives `CapPolicy`**:
   a policy only when one is passed (`if p != nil { SetHostPolicy(r, p) }`).
   So `HostPolicy(childReg)` is `nil`.
 - A `nil` policy means **allow-all** everywhere: `checkVaultPolicy`,
-  `checkNetPolicy`, `checkFetchPolicy`, `checkProcessPolicy`,
+  `checkNetPolicy`, `CheckFetchPolicy`, `checkProcessPolicy`,
   `checkTuiPolicy`, and the log checks all `return nil` when
   `pol == nil`, and `policyGateWord` no-ops when
   `LookupWordChecker(e.registry)` is nil.
