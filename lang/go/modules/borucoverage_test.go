@@ -22,7 +22,11 @@ import (
 // row of the module source is covered by it, save rows the module's allowlist
 // names. Every allowlist entry must be genuinely uncovered, so the list cannot
 // rot into a claim nobody re-checks.
-func assertBoruCoverage(t *testing.T, coverID, moduleSource, testSource string, allow map[int]string) {
+//
+// The module's source is the one its import registered on the registry as the
+// coverage source coverID (praxis/go/bodymod, Module.Cover) — the text whose
+// rows the report counts — so the gate reads exactly what ran.
+func assertBoruCoverage(t *testing.T, coverID, testSource string, allow map[int]string) {
 	t.Helper()
 	r, err := native.DefaultRegistry()
 	if err != nil {
@@ -70,6 +74,10 @@ func assertBoruCoverage(t *testing.T, coverID, moduleSource, testSource string, 
 	}
 	t.Logf("%s coverage: %d/%d rows (%.1f%%), %d uncovered", coverID, covered, total, pct, len(uncovered))
 
+	moduleSource, ok := r.CoverSource(coverID)
+	if !ok {
+		t.Fatalf("%s: the suite's import registered no coverage source", coverID)
+	}
 	srcLines := strings.Split(moduleSource, "\n")
 	line := func(n int) string {
 		if n >= 1 && n <= len(srcLines) {

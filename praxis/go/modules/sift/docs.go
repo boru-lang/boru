@@ -1,7 +1,8 @@
-package modules
+package sift
 
-func init() {
-	registerDocs("boru:sift", map[string]string{
+// docs returns boru:sift's one-line export docs, keyed by export name.
+func docs() map[string]string {
+	return map[string]string{
 		"define":   "Register a spec-map as a named parse kind: define NAME SPEC.",
 		"parse":    "Parse a source with an inline spec-map or a registered kind name.",
 		"kinds":    "List the atoms of every sift-registered kind (families, presets, user defines).",
@@ -9,13 +10,17 @@ func init() {
 		"spec":     "The registered spec-map for a kind name (introspection): spec NAME.",
 		"detect":   "The kind a path or argv resolves to via the detection table, or None.",
 		"check":    "Validate a spec-map without registering; a list of {code detail} issues, empty when valid.",
-	})
+	}
+}
 
-	// Sift parses semi-structured text by FAMILY plus an options map, and
-	// the family atom is the whole API — a signature of [Atom Map String]
-	// names it without saying what may go there. Results are from verified
-	// lang/spec/module-sift.tsv rows.
-	registerExamples("boru:sift", map[string][]string{
+// examples returns boru:sift's `describe` examples, keyed by export name.
+//
+// Sift parses semi-structured text by FAMILY plus an options map, and the
+// family atom is the whole API — a signature of [Atom Map String] names it
+// without saying what may go there. Results are from verified
+// lang/spec/module-sift.tsv rows.
+func examples() map[string][]string {
+	return map[string][]string{
 		"families": {`Sift.families                                    ;# [kv/q blocks/q columns/q dsv/q fixed/q pattern/q]`},
 		"kinds":    {`Sift.kinds                                       ;# the families plus any Sift.define'd names`},
 		"parse": {
@@ -44,5 +49,5 @@ func init() {
 			`Sift.check {family:'kv'}                         ;# [] — no problems`,
 			`(Sift.check {family:'bogus'}) dot 0 dot code     ;# sift_spec_error/q — validate BEFORE parsing`,
 		},
-	})
+	}
 }

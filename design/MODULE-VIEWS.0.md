@@ -196,7 +196,7 @@ State.panel <machine> <snap> (opts) ~> Map    # box/rows/table tree: states as r
 
 The composition idiom is shipped: the boru-written vault TUI builds every
 screen from pure component fns over the nine kinds
-(`lang/go/modules/vault_tui.boru`), interaction state lives in app state
+(`praxis/go/modules/vaulttui/vault_tui.boru`), interaction state lives in app state
 and folds through pure words (`Tui.edit` is the precedent for a
 module-exported widget-state fold).
 

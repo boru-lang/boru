@@ -1,15 +1,13 @@
 package modules
 
 import (
-	"fmt"
-	"sync"
-
 	"github.com/boru-lang/boru/lang/go/native"
+	"github.com/boru-lang/boru/praxis/go/bodymod"
 )
 
 // BuildReplModule creates the "boru:repl" native module — a socket REPL
 // server and client whose implementation is WRITTEN IN boru (the
-// replBoruPreamble below), following the boru:test hybrid pattern. It is
+// replBoruPreamble below), on the language (praxis/go/bodymod). It is
 // the first verification app of the networking stack
 // (design/legacy/NETWORK-IMPLEMENTATION-PLAN.0.ignore §1.5): a service over the
 // `lines` codec whose handler evaluates each received line and replies
@@ -27,72 +25,12 @@ import (
 // is a deliberately basic REPL: one shared session per server, pure
 // sandboxed evaluation (no I/O or network inside evaluated code).
 func BuildReplModule(parent *native.Registry) (native.ModuleDesc, error) {
-	if parent.ParseFunc == nil {
-		return native.ModuleDesc{}, fmt.Errorf("repl: parser not configured")
-	}
-	replParseOnce.Do(func() {
-		replParsed, replParseErr = parent.ParseFunc(replBoruPreamble)
-	})
-	if replParseErr != nil {
-		return native.ModuleDesc{}, fmt.Errorf("repl: parse preamble: %w", replParseErr)
-	}
-
-	modReg, err := newDefaultRegistry()
-	if err != nil {
-		return native.ModuleDesc{}, fmt.Errorf("repl: init: %w", err)
-	}
-	modReg.Output = parent.Output
-	modReg.ErrOutput = parent.ErrOutput
-	modReg.Input = parent.Input
-	// The observability hooks ride with the writers.
-	modReg.InheritObserveHooks(parent)
-	modReg.ParseFunc = parent.ParseFunc
-	modReg.BaseDir = parent.BaseDir
-	modReg.Modules.InheritConfig(parent.Modules)
-	if modReg.Modules.InitFunc != nil {
-		modReg.Modules.InitFunc(modReg)
-	} else {
-		native.Register(modReg)
-	}
-
-	// Collect `export "Repl" {…}` from the preamble (the boru:test-style
-	// local exporter; see modules/test.go for why RunModuleBody cannot
-	// be reused directly).
-	exports := map[string]*native.OrderedMap{}
-	modReg.Defs.Delete("export")
-	modReg.RegisterNativeFunc(native.NativeFunc{
-		Name: "export",
-		Signatures: []native.Signature{
-			// The preamble's exporter is always the String form
-			// (`export "Repl" {…}`); no Atom overload is needed.
-			{
-				Args: []*native.Type{native.TString, native.TMap},
-				Impl: native.Go(func(eargs []native.Value, _ map[string]native.Value, _ []native.Value, _ *native.Registry) ([]native.Value, error) {
-					name, _ := eargs[0].AsConcreteString()
-					return resolveExport(modReg, exports, name, eargs[1])
-				}),
-				Returns: []*native.Type{}, BarrierPos: -1,
-			},
-		},
-	})
-
-	sub := native.New(modReg)
-	_, runErr := sub.Run(replParsed)
-	if runErr != nil {
-		return native.ModuleDesc{}, fmt.Errorf("repl: run preamble: %w", runErr)
-	}
-
-	return native.ModuleDesc{
-		ID:      parent.Modules.NextID(),
-		Exports: exports,
-	}, nil
+	return replBody.Build(bodyHost(), parent)
 }
 
-var (
-	replParseOnce sync.Once
-	replParsed    []native.Value
-	replParseErr  error
-)
+// replBody is boru:repl's body (replBoruPreamble), run on the language
+// (bodyHost, praxis/go/bodymod). It imports boru:net and boru:vm itself.
+var replBody = &bodymod.Module{Name: "repl", Body: replBoruPreamble}
 
 // replBoruPreamble is the module's implementation — plain boru over the
 // boru:net codec tier and the core service words.

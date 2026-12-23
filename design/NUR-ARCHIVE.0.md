@@ -106,7 +106,7 @@ not `\s` — exactly as it already had to be in a quoted string.
 
 The tree's own sources were the proof: a repo-wide scan for templates
 whose meaning changes found **two lines, both in
-`lang/go/modules/sift.boru`** — the size-suffix matcher (`\s`) and the
+`lang/go/modules/sift.boru`** (now `praxis/go/modules/sift/sift.boru`) — the size-suffix matcher (`\s`) and the
 pattern tokenizer (`\[`, `\(`, `\?`, `\]`) — and both broke loudly
 (`TestSiftBoruCoverage`: 13 failures, `error parsing regexp`) rather
 than silently. Both are migrated in the same commit. The loudness is

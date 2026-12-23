@@ -396,10 +396,10 @@ the native modules in `lang/go/modules`:
 | `pure/format/go` | the format words and their registry, the tabnas readers and writers, `boru:parse` (in a package of its own), `parselang` and `emitlang`, `normalize`; `aontu`'s kind once aontu takes an include's resolver from its caller (until then it stays the language's, ruling 17) |
 | `pure/query/go` | `boru:minilang` |
 | removed (ruling 16) | `boru:struct-util` and the struct-backed words |
-| `praxis/go` | `print`, with `help` and `describe`; `boru:io`, file I/O, file info and the capability implementations; environment; `boru:time-util`; `boru:rand`; processes, services and patrun; fetch, `boru:net` and TLS; `boru:log`; `boru:tui` and `vault-tui`; `boru:vault`; `boru:debug`, `vm`, `repl`, `test`; the file loader of modules; `policy` |
+| `praxis/go` | `print`, with `help` and `describe`; `boru:io`, file I/O, file info and the capability implementations; environment; `boru:time-util`; `boru:rand`; processes, services and patrun; fetch, `boru:net` and TLS; `boru:log`; `boru:tui` and `vault-tui`; `boru:vault`; `boru:debug`, `vm`, `repl`, `test`; the file loader of modules; `policy`; `boru:cli` and `sift`, decided at slice 14, with the scaffold of the modules written in boru (`bodymod`) |
 | `praxis/sqlite/go` | the SQLite store and its query words, `boru:query` |
 | `praxis/sdk/go` | the SDK entity words, which today sit in the default registry beside the list words; `prepare` and `direct`, the API words the language adds to `boru:net` (`HostWords`); and `boru:model` |
-| decided at the slice | `boru:cli`, `report`, `scry`, `sift`: `pure` if they pass the gate |
+| decided at the slice | `report`, `scry`: `pure` if they pass the gate (`boru:cli` and `sift` went to praxis: cli acts on the world, and sift's tests run a body written with basic's words) |
 
 Done for `basic` (`basic-sets`). The words are four sets
 (`InstallStack`, `InstallDefinitions`, `InstallGenerics`,
@@ -2273,6 +2273,145 @@ The citations of the moved code name the new package, in:
 - comments in the kernel, `boru:io`, `boru:time-util` and `lang`, and
   the arity gate's key.
 
+Done for `praxis`, slice 14. The modules written in boru moved to
+praxis, each a package of `praxis/go/modules` that carries its body, on
+a scaffold of their own, the package `bodymod`:
+- `bodymod` (`Module.Build`) builds a native module whose words are
+  written in boru. The body is parsed once, with the parser of the first
+  registry that imports the module, and run for each import on a
+  registry of its own, its home, which takes the importer's streams, the
+  hooks that observe its run, its parser, its base directory and its
+  module configuration. The body's `export` calls make the module's
+  namespaces, named by a String or an Atom; each value is resolved on
+  the home, so a function the body exports runs there when it is
+  called. The descriptor carries the home (`Src`), from which an import
+  adopts the types the exports carry. A module may ask for three things
+  more: `Cover` tags the home as the coverage source `boru:<name>` and
+  registers the body as its text on the importer; `Inherit` gives the
+  home the importer's capability slots the host names, before the
+  language is installed, as the loader gives a file module's body; and
+  `Natives` are words written in Go that the home has beside the
+  language. The scaffold builds no language: the host lends one
+  (`Host`) — the registry it builds for a program, the words it
+  installs when the importer's module configuration has no `InitFunc`,
+  and the slots a body may inherit. It imports only the kernel;
+- `modules/cli`: `cli.boru`, with `cli.go` and `docs_cli.go`, from
+  `lang/go/modules`; it asks for `Cover` and `Inherit`;
+- `modules/sift`: `sift.boru`, with `sift.go` and `docs_sift.go`; it
+  asks for `Cover`;
+- `modules/vaulttui`: `vault_tui.boru`, with `vault_tui.go` and
+  `docs_vault_tui.go`; it asks for `Cover` and `Inherit`.
+
+Each package answers `Module(h bodymod.Host)`, a `pure.NativeModule`
+with its documentation and examples, as pure's and praxis's native
+modules do. `lang` lends the language (`modules/body_host.go`:
+`bodyHost`, its default registry, `native.Register` and
+`native.ModuleInheritedCaps`) and offers the three among its layer
+modules, so `BuildCliModule`, `BuildSiftModule` and
+`BuildVaultTuiModule` leave it. `boru:test` and `boru:repl` stay in
+`lang` until their slices, but they are built on the scaffold now, on
+the same host: `boru:test`'s body with its test API, written in Go, as
+`Natives`, and `boru:repl`'s with nothing more. Five copies of the same
+forty lines are one, and with them go `resolveExport` and
+`resolveTestExport` (the scaffold's `resolve`, on the kernel's
+`HomeExportedFn`), the seam `w9ParsePreamble`, and 28 of `lang`'s tests,
+which drove each copy's arms; the scaffold's tests drive them once.
+
+Four things differ from the copies, none of which a program sees:
+- every descriptor carries the module's home, as `boru:test`'s did. The
+  three modules and `boru:repl` export functions alone, which carry
+  their home already, so an import has no type to adopt from it;
+- every module's `export` takes an Atom namespace as well as a String,
+  as `boru:test`'s did. The bodies name theirs with Strings;
+- `boru:vault-tui`'s slots are inherited before the language is
+  installed, as `boru:cli`'s were, not after. The language's `InitFunc`
+  installs words on a home that has them already, and reads and writes
+  no slot;
+- `boru:cli`'s guard against a registry with no capability store is
+  gone. Every registry the kernel builds has one.
+
+`sift`'s words are pure: its body imports only `boru:string-util`,
+`boru:array-util` and `boru:minilang`, and its package imports only the
+kernel, pure and the scaffold. So the table above would put it in pure
+(`pure` if it passes the gate). It is praxis's all the same. Its tests
+run its body, which is written with basic's `def` and `fn`, as are the
+scaffold's tests, and the purity gate lets a pure module require only
+the kernel, other pure modules and the third-party code
+`tools/puritygate/families.tsv` lists — not basic. `boru:cli` and
+`boru:vault-tui` act on the world: their bodies import `boru:io`,
+`boru:tui` and `boru:vault`. `bodymod` and `modules/sift` import no root
+package, and the tier gate's leaf check now holds both from it on every
+platform it builds for; `modules/cli` and `modules/vaulttui` import none
+either, but a host offers them with the modules their bodies import,
+which do.
+
+No tier program links the moved packages, and all six are main's byte
+for byte. The CLI is 2,897 bytes smaller, and 8,192 stripped. The
+signature comparison is main's (709 lines), and `genhelp`'s output is
+unchanged. The CLI was run beside main's on 856 programs and pages: the
+index; the five modules built on the scaffold — the three, `boru:test`
+and `boru:repl` — and their 48 exports, under both spellings; the 225
+spec rows that import one of the five, each run, run unchecked
+(`-no-check`) and checked alone (`boru check`); the twelve `utils`
+programs, which are built on `boru:cli`, each checked, asked for
+`--help`, given an unknown flag and run on a standard input, and nine
+more runs with arguments; the eleven `utils` suites through `boru test`,
+one by one and all at once with `-coverage`; and five REPL sessions,
+each importing one of the five and describing it. All answer as main's.
+
+The tests are the packages' own, on a language praxis assembles without
+`lang` — the kernel, basic with content's kinds, pure and praxis's
+`print`, with the parser:
+- `bodymod`: 13 tests and an example, with a host that lends that
+  language and one that cannot build a home. A function a module
+  exports runs on its home; the descriptor; the importer's settings; the
+  one parse; each refusal; the language from an `InitFunc`, from the
+  host's `Install` or from neither; the inherited slots; `Cover`, and a
+  coverage run that sees the body's rows as the body runs and as its
+  functions run; `Natives`; the collector's refusal; `resolve`; and the
+  module resolved by name like any other. The example builds a module
+  `boru:calc` and calls `Calc.plus`. Each of 20 mutations of
+  `bodymod.go` fails one of them;
+- `modules/cli`, `modules/sift` and `modules/vaulttui`: 4 tests each.
+  The module exports what its documentation names, each export carrying
+  its provenance, its summary and its examples, each example parsing; a
+  word or two answer as they do in `lang` (`Cli.parse` and
+  `Cli.usage`, `Sift.families` and `Sift.parse`, `VaultTui.app`); its
+  settings — `Cover`, and whether its home takes the importer's slots,
+  `boru:vault-tui`'s the very terminal and vault the importer
+  registered; and with no home to run in, the module is refused, naming
+  itself. sift's tests stand in a small `boru:minilang` for
+  `pure/query`'s, a module praxis does not require.
+
+`lang` keeps the modules' corpus rows (`module-cli.tsv`,
+`module-sift.tsv`, `module-vault-tui.tsv`), the vault app's tests,
+`boru:cli`'s and `boru:sift`'s suites written in boru (`cli_test.boru`,
+`sift_test.boru`) and their coverage gates, which now read the body
+from the source the import registered (`CoverSource`), so they check
+the text that ran. One new test, `TestBodyModulesRunOnTheLanguage`, checks that `lang` offers
+the three on its host and that `boru:vault-tui`'s home reaches the
+terminal and the vault the program registered.
+
+The packages' own coverage is 100%: the scaffold's 66 statements, and
+3, 4 and 4 in the three modules', none allowlisted. CI's coverage path
+counts 69,563 statements in the tree, every one covered with 239
+allowlisted as before: 111 fewer than main's 69,674. `lang/go` has 188
+fewer (3,777): `cli.go` 35, `sift.go` 31, `vault_tui.go` 34, `repl.go`
+28, `test.go` 57 and the seam's 3, and the documentation's 5, which
+moved, less `body_host.go`'s 5. `praxis/go` has 77 more (11,476): the
+scaffold's 66, the documentation's 5, and 2 for each `Module`.
+
+The citations of the moved code name the new packages, in:
+- five design notes, `BORU-VIZ.0.md`, `MODULE-VIEWS.0.md`,
+  `VAULT-TUI-PORT.0.md`, `BORU-SHARP-EDGES.0.md` and `NUR-ARCHIVE.0.md`,
+  and `NUR.md`;
+- the guides of `lang` and praxis;
+- `AGENTS.md`, the root README and praxis's, and `utils`' README;
+- the headers of the three modules' spec files and of `sift_test.boru`,
+  a row's description in `code-bodies.tsv`, a comment in the kernel and
+  two in `lang`'s tests, and the list of
+  the formatter's idempotent sources.
+
 Three things stand in the way, all inside `lang/go/native`:
 
 - **It is one package** — 115 of its 125 files depend on its alias
@@ -2934,7 +3073,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | `pure-format`, `pure-query` | The two effect-free families as modules (done: the formats, `boru:emitlang`, the normaliser, `boru:parselang` and `boru:parse`, whose ABNF reader only a host that offers it links; `boru:minilang`); `aontu`'s include refused unless the run's file access is unrestricted (ruling 17; done, with what remains in NUR560), its kind the language's until aontu takes an include's resolver from its caller | each passes the gate; `lang.New()` unchanged |
 | `struct-removal` | `boru:struct-util` removed from boru (ruling 16; done) | no word, error code or test of the module is left; the graph's ids are unchanged |
 | `flat-install` | A module's words installed only through `import` (ruling 18; done: the flat install was never built, and the plan no longer describes it) | no host can install a module's table flat into the registry |
-| `praxis` | `praxis/go`, cut by slices; the capability implementations and `policy` move with it. In slices: the module, with `policy` and the capability implementations moved whole (done); the machinery of the terminal, the shrinker and the debug server — `tuikit`, `stackform`, `modules/test/shrink` and `debugserve` — moved whole (done); a jsonic include read through the reading run's own file access, a fix the third slice's inventory found (NUR561, done); a rule over paths matched against the clean path, and a file module named by its clean ref (NUR562, done); the capability slots and their accessors, the file system's policy wrapper and not-installed stub, and the refusal adapter, in the root package `praxis` (done); `print` and the source-location words, each a set in a leaf package that imports only the kernel — `output` and `fileinfo` — held static by the tier gate's `withpraxis` program (done); `boru:rand`, the first native module, in the leaf package `modules/rand` on pure's kit, its seed the host's, held static by the same program (done); `boru:time-util` and the elapsed fix, in the leaf package `modules/timeutil`, its clock the host's, held from the root by the tier gate's leaf check — static once its temporal types leave `basic/go/content`, which links `net` (done); `boru:log`, in the leaf package `modules/log`, its clock and its sinks the host's, its homes natives-only, held from the root by the same check (done); `boru:io`, with the file, stream and environment words, in `modules/io`, which reaches the file system, the environment and the terminal through the root's slots and owns the slots of the formats, their extensions and the buffered standard input, its home natives-only (done); the process model's words — processes, services and patrun, which went with them because its type is basic's content package's — in `process`, `spawn` asking the policy through the root (done); fetch, `boru:net` and TLS in `modules/net`, which reaches the network through the root's HTTP access and policy and owns the slots of the client identities and the transports, its home natives-only, the language's API words added through `HostWords` (done); `boru:tui` and `boru:vault` in `modules/tui` and `modules/vault`, their backends the host's in slots the packages own, `lang` adding the slots to those a module body inherits, their homes natives-only, `boru:vault-tui` left in `lang` until the whole-language modules move (done); the loader of the modules a file holds in `loader`, the registry a module body runs on and the slots it inherits the host's (done); `help` and `describe`, with the examples computed for a word defined after startup and the members a value of a type answers, in `describe`, and `referent`, which only reads the bindings, in pure's quote set (done) | `lang.New()` unchanged by the signature comparison and the corpus |
+| `praxis` | `praxis/go`, cut by slices; the capability implementations and `policy` move with it. In slices: the module, with `policy` and the capability implementations moved whole (done); the machinery of the terminal, the shrinker and the debug server — `tuikit`, `stackform`, `modules/test/shrink` and `debugserve` — moved whole (done); a jsonic include read through the reading run's own file access, a fix the third slice's inventory found (NUR561, done); a rule over paths matched against the clean path, and a file module named by its clean ref (NUR562, done); the capability slots and their accessors, the file system's policy wrapper and not-installed stub, and the refusal adapter, in the root package `praxis` (done); `print` and the source-location words, each a set in a leaf package that imports only the kernel — `output` and `fileinfo` — held static by the tier gate's `withpraxis` program (done); `boru:rand`, the first native module, in the leaf package `modules/rand` on pure's kit, its seed the host's, held static by the same program (done); `boru:time-util` and the elapsed fix, in the leaf package `modules/timeutil`, its clock the host's, held from the root by the tier gate's leaf check — static once its temporal types leave `basic/go/content`, which links `net` (done); `boru:log`, in the leaf package `modules/log`, its clock and its sinks the host's, its homes natives-only, held from the root by the same check (done); `boru:io`, with the file, stream and environment words, in `modules/io`, which reaches the file system, the environment and the terminal through the root's slots and owns the slots of the formats, their extensions and the buffered standard input, its home natives-only (done); the process model's words — processes, services and patrun, which went with them because its type is basic's content package's — in `process`, `spawn` asking the policy through the root (done); fetch, `boru:net` and TLS in `modules/net`, which reaches the network through the root's HTTP access and policy and owns the slots of the client identities and the transports, its home natives-only, the language's API words added through `HostWords` (done); `boru:tui` and `boru:vault` in `modules/tui` and `modules/vault`, their backends the host's in slots the packages own, `lang` adding the slots to those a module body inherits, their homes natives-only, `boru:vault-tui` left in `lang` until the whole-language modules move (done); the loader of the modules a file holds in `loader`, the registry a module body runs on and the slots it inherits the host's (done); `help` and `describe`, with the examples computed for a word defined after startup and the members a value of a type answers, in `describe`, and `referent`, which only reads the bindings, in pure's quote set (done); the scaffold of a module written in boru in `bodymod`, its language the host's, and `boru:cli`, `boru:sift` and `boru:vault-tui` on it in `modules/cli`, `modules/sift` and `modules/vaulttui` — sift's words are pure, but its tests run a body written with basic's words, which a pure module may not require (done) | `lang.New()` unchanged by the signature comparison and the corpus |
 | `praxis-sqlite`, `praxis-sdk` | The two heavy families as modules; the SQLite store opened on first use | a host without them links neither; `lang.New()` unchanged |
 | `umbrella` | `lang` as the umbrella over the sets; the module resolver from a list | `lang/go/native` holds no word of its own |
 | `tiers` | Tier examples and a builder's guide ("Building a CLI on boru") | built by CI for every supported platform |

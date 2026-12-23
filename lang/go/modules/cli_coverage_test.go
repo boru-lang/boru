@@ -31,5 +31,5 @@ var cliCoverAllow = map[int]string{}
 // and asserts every case passes and every executable row of cli.boru is covered
 // — with an EMPTY allowlist.
 func TestCliBoruCoverage(t *testing.T) {
-	assertBoruCoverage(t, "boru:cli", cliSource, cliTestBoru, cliCoverAllow)
+	assertBoruCoverage(t, "boru:cli", cliTestBoru, cliCoverAllow)
 }

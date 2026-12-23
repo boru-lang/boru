@@ -262,8 +262,12 @@ func TestTierImportsNoNetwork(t *testing.T) {
 const praxisRoot = "github.com/boru-lang/boru/praxis/go"
 
 // praxisLeaves are praxis's packages that a host takes without its root,
-// relative to it.
-var praxisLeaves = []string{"output", "fileinfo", "modules/rand", "modules/timeutil", "modules/log"}
+// relative to it. bodymod, the scaffold of a module written in boru, and
+// boru:sift, whose body imports only pure modules, are among them: a host
+// of tier 2 or 3 lends the language and takes either without praxis's
+// effects. (boru:cli and boru:vault-tui import no root package either,
+// but their bodies import boru:io, boru:tui and boru:vault, which do.)
+var praxisLeaves = []string{"output", "fileinfo", "modules/rand", "modules/timeutil", "modules/log", "bodymod", "modules/sift"}
 
 func TestPraxisLeavesImportNoRoot(t *testing.T) {
 	for _, platform := range platforms {

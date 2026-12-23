@@ -581,7 +581,7 @@
     { key: "lean-spec", type: "Product", label: "spec Lean kernel specification"
       attributes: { path: "spec", language: "lean" } }
     { key: "boru-cli", type: "Product", label: "boru:cli module"
-      attributes: { path: "lang/go/modules/cli.boru", language: "boru" } }
+      attributes: { path: "praxis/go/modules/cli/cli.boru", language: "boru" } }
     { key: "readme", type: "Document", label: "README.md" }
     { key: "agents-md", type: "Document", label: "AGENTS.md" }
     { key: "tutorial", type: "Document", label: "TUTORIAL.md" }
@@ -756,10 +756,10 @@
         quote: "utils/ | A coreutils subset written in boru (cat, wc, head, grep, …) — real programs, built with boru build." }]
       confidence: 0.95 }
     { subject: "boru-cli", predicate: "part_of"
-      object: { kind: "entity", entity: "lang-go" }
-      evidence: [{ source: "src:agents", locator: "Repository layout",
-        quote: "utils/ | A coreutils subset written in boru — real programs that prove the CLI story (argv, exit codes, streams, baked permissions)." }]
-      confidence: 0.9 }
+      object: { kind: "entity", entity: "praxis-go" }
+      evidence: [{ source: "src:cli-base-layer", locator: "3.6 What moves where",
+        quote: "Done for `praxis`, slice 14. The modules written in boru moved to" }]
+      confidence: 0.95 }
     { subject: "utils", predicate: "related_to"
       object: { kind: "entity", entity: "binary" }
       evidence: [{ source: "src:readme", locator: "Repository layout",

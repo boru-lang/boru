@@ -35,20 +35,19 @@ import (
 // time-util, log, io, net, tui and vault are praxis's
 // (praxis/go/modules/rand, praxis/go/modules/timeutil,
 // praxis/go/modules/log, praxis/go/modules/io, praxis/go/modules/net,
-// praxis/go/modules/tui and praxis/go/modules/vault); find answers all of
-// them.
+// praxis/go/modules/tui and praxis/go/modules/vault), and so are cli,
+// sift and vault-tui, which are written in boru (praxis/go/modules/cli,
+// praxis/go/modules/sift and praxis/go/modules/vaulttui, on
+// praxis/go/bodymod); find answers all of them.
 var modules = map[string]func(parent *native.Registry) (native.ModuleDesc, error){
-	"vm":        BuildVMModule,
-	"report":    BuildReportModule,
-	"test":      BuildTestModule,
-	"query":     BuildQueryModule,
-	"sift":      BuildSiftModule,
-	"cli":       BuildCliModule,
-	"model":     BuildModelModule,
-	"repl":      BuildReplModule,
-	"debug":     BuildDebugModule,
-	"scry":      BuildScryModule,
-	"vault-tui": BuildVaultTuiModule,
+	"vm":     BuildVMModule,
+	"report": BuildReportModule,
+	"test":   BuildTestModule,
+	"query":  BuildQueryModule,
+	"model":  BuildModelModule,
+	"repl":   BuildReplModule,
+	"debug":  BuildDebugModule,
+	"scry":   BuildScryModule,
 }
 
 // Resolve resolves a native module name and returns a ModuleDesc.
@@ -113,7 +112,9 @@ func find(name string) (pure.NativeModule, bool) {
 // (pure/query/go/modules) and praxis's (praxis/go/modules/rand,
 // praxis/go/modules/timeutil, praxis/go/modules/log, praxis/go/modules/io,
 // praxis/go/modules/net, praxis/go/modules/tui and
-// praxis/go/modules/vault). The language offers them all, so it makes
+// praxis/go/modules/vault, and the modules written in boru:
+// praxis/go/modules/cli, praxis/go/modules/sift and
+// praxis/go/modules/vaulttui). The language offers them all, so it makes
 // them once. Its boru:string-util normalises Unicode, with x/text's
 // normaliser (normalize.Unicode), which pure does not link; its
 // boru:minilang reads Micron literals and answers jq's clock and
@@ -122,10 +123,12 @@ func find(name string) (pure.NativeModule, bool) {
 // boru:rand seeds each import's generator from the run's clock
 // (randModule), its boru:time-util reads the time from that clock
 // (timeModule), its boru:log stamps its records from it (logModule), and
-// its boru:net has the API words after fetch (netModule).
+// its boru:net has the API words after fetch (netModule); the bodies of
+// boru:cli, boru:sift and boru:vault-tui run on the language
+// (bodyModules).
 var layerModules = func() map[string]pure.NativeModule {
 	byName := map[string]pure.NativeModule{}
-	for _, m := range append(append(puremods.All(), fmtmods.All()...), grammar.Parse(), iomod.Module(), tuimod.Module(), vaultmod.Module()) {
+	for _, m := range append(append(append(puremods.All(), fmtmods.All()...), grammar.Parse(), iomod.Module(), tuimod.Module(), vaultmod.Module()), bodyModules()...) {
 		byName[m.Name] = m
 	}
 	str := puremods.StringUtilWith(normalize.Unicode)

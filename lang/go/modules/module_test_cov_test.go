@@ -261,71 +261,6 @@ func TestTestCovShapeReturnsDirect(t *testing.T) {
 	}
 }
 
-// TestTestCovResolveTestExportDirect walks resolveTestExport's arms:
-// fnDef values (registry nil vs set, Function vs FnDef parent), word /
-// string / atom names (bound and unbound), and pass-through values.
-func TestTestCovResolveTestExportDirect(t *testing.T) {
-	r, err := native.DefaultRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	// A plain value passes through untouched.
-	if v := resolveTestExport(r, native.NewInteger(5)); func() bool {
-		n, _ := native.AsInteger(v)
-		return n != 5
-	}() {
-		t.Errorf("plain value should pass through, got %v", v)
-	}
-
-	// A Function value without a registry gains one.
-	fn := native.NewFunction(native.FnDefInfo{Name: "f"})
-	got := resolveTestExport(r, fn)
-	if info, ok := got.Data().(*native.FnDefInfo); !ok || info.Registry != r {
-		t.Errorf("Function without registry should be stamped with modReg")
-	}
-
-	// An FnDef-parented value keeps its parent.
-	fd := native.NewFunction(native.FnDefInfo{Name: "g"})
-	got2 := resolveTestExport(r, fd)
-	if !got2.Parent().Equal(native.TFunction) {
-		t.Errorf("FnDef parent should be preserved, got %s", got2.Parent().String())
-	}
-
-	// A Function that already carries a registry is returned as-is.
-	fn3 := native.NewFunction(native.FnDefInfo{Name: "h", Registry: r})
-	got3 := resolveTestExport(r, fn3)
-	if info, ok := got3.Data().(*native.FnDefInfo); !ok || info.Registry != r {
-		t.Errorf("already-stamped Function should keep its registry")
-	}
-
-	// A bound word name resolves through the def stack.
-	r.Defs.Push("bound-x", native.NewInteger(9))
-	res := resolveTestExport(r, native.NewWord("bound-x"))
-	if n, _ := native.AsInteger(res); n != 9 {
-		t.Errorf("bound word should resolve to its def, got %v", res)
-	}
-
-	// A bound def holding a registry-less Function gets stamped too.
-	r.Defs.Push("bound-fn", native.NewFunction(native.FnDefInfo{Name: "bf"}))
-	res2 := resolveTestExport(r, native.NewWord("bound-fn"))
-	if info, ok := res2.Data().(*native.FnDefInfo); !ok || info.Registry != r {
-		t.Errorf("bound Function should be stamped with modReg")
-	}
-
-	// Unbound word / string / atom names fall through unchanged.
-	for _, v := range []native.Value{
-		native.NewWord("nope-w"),
-		native.NewString("nope-s"),
-		native.NewAtom("nope-a"),
-	} {
-		out := resolveTestExport(r, v)
-		if out.String() != v.String() {
-			t.Errorf("unbound name %s should pass through, got %s", v.String(), out.String())
-		}
-	}
-}
-
 // TestTestCovBuildModuleNoParser pins BuildTestModule's compile failure when the
 // parent registry carries no parser.
 func TestTestCovBuildModuleNoParser(t *testing.T) {
@@ -336,40 +271,6 @@ func TestTestCovBuildModuleNoParser(t *testing.T) {
 	if _, err := BuildTestModule(r); err == nil ||
 		!strings.Contains(err.Error(), "parser not configured") {
 		t.Errorf("BuildTestModule without a parser should decline, got %v", err)
-	}
-}
-
-// TestTestCovResolveExportNonConcrete pins resolveExport's compile failure of a
-// non-concrete export map.
-func TestTestCovResolveExportNonConcrete(t *testing.T) {
-	r, err := native.DefaultRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
-	exports := map[string]*native.OrderedMap{}
-	if _, err := resolveExport(r, exports, "X", native.NewTypeLiteral(native.TMap)); err == nil {
-		t.Error("a type-literal export map must be declined")
-	}
-}
-
-// TestTestCovResolveTestExportTypeBinding covers the type-binding arm of
-// resolveTestExport: a capitalised def resolves through TopTypeBody.
-func TestTestCovResolveTestExportTypeBinding(t *testing.T) {
-	r, err := native.DefaultRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
-	r.SetParseFunc(parser.Parse)
-	vals, err := parser.Parse(`def CovT Integer`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := native.NewTop(r).Run(vals); err != nil {
-		t.Fatal(err)
-	}
-	res := resolveTestExport(r, native.NewWord("CovT"))
-	if !native.IsBareTypeNode(&res) {
-		t.Errorf("a type binding should resolve to its type body, got %s", res.String())
 	}
 }
 

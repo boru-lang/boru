@@ -3,7 +3,7 @@
 #
 # boru:cli — conventional command-line argument parsing (design/CLI-PROGRAMS.0.md
 # §8, design/CLI-PROGRAMS.1.md §2-3), implemented in boru
-# (lang/go/modules/cli.boru). A spec map drives four words:
+# (praxis/go/modules/cli/cli.boru). A spec map drives four words:
 #
 #   Cli.parse    (spec) (argv)  -> {ok flags args command} | {ok:false err usage}
 #   Cli.dispatch (spec) (argv)  -> {action code out err flags args command}
