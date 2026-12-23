@@ -16,10 +16,9 @@ import (
 	"github.com/boru-lang/boru/praxis/go/describe"
 	netmod "github.com/boru-lang/boru/praxis/go/modules/net"
 	"github.com/boru-lang/boru/praxis/go/policy"
+	sdk "github.com/boru-lang/boru/praxis/sdk/go"
 	fmtmods "github.com/boru-lang/boru/pure/format/go/modules"
 	querymods "github.com/boru-lang/boru/pure/query/go/modules"
-
-	udk "github.com/voxgig/udk/go"
 )
 
 // Policy is the public alias for the permissions policy interface.
@@ -114,7 +113,9 @@ func (a *Boru) HostFileOps() FileOps {
 
 // Options configures a boru instance.
 type Options struct {
-	// Registry is a string identifier for the registry to use.
+	// Registry is the directory the SDK words find their models under: the
+	// model of the spec a word names is <Registry>/local/<spec>.json
+	// (praxis/sdk/go, sdk.SetRegistry). Empty is the current directory.
 	Registry string
 	// Seed, when non-zero, gives the instance's registry an ID stream of
 	// its own started at Seed (core.Registry.SeedIDs): the IDs a program
@@ -210,7 +211,6 @@ type TapeOptions = native.TapeConfig
 type Boru struct {
 	registry *native.Registry
 	options  Options
-	manager  *udk.UniversalManager
 }
 
 // New creates a new boru instance with built-in functions.
@@ -254,24 +254,22 @@ func New(opts ...Options) (*Boru, error) {
 	reg.SetParseFunc(parser.Parse)
 	modules.InstallResolver(reg)
 
-	um := udk.NewUniversalManager(map[string]any{
-		"registry": o.Registry,
-	})
-
-	reg.Manager = um
+	// The SDK words find a spec's model under o.Registry (praxis/sdk/go).
+	sdk.SetRegistry(reg, o.Registry)
 
 	// Enable dynamic help generation for functions registered after this point.
 	describe.EnableDynamicHelp(reg)
 	reg.MarkReady()
 
-	return &Boru{registry: reg, options: o, manager: um}, nil
+	return &Boru{registry: reg, options: o}, nil
 }
 
 // NewFromRegistry wraps an ALREADY-WIRED registry in a *Boru instance so a
 // host with a long-lived registry of its own — the REPL, a service — can use
 // the Run / Check entry points over it. The caller owns the wiring (parse
-// func, module resolver, Manager, Output, policy): nothing is installed or
-// re-installed here, and the zero Options apply.
+// func, module resolver, the SDK words' model directory (sdk.SetRegistry),
+// Output, policy): nothing is installed or re-installed here, and the zero
+// Options apply.
 func NewFromRegistry(reg *native.Registry) (*Boru, error) {
 	if reg == nil {
 		return nil, fmt.Errorf("NewFromRegistry: nil registry")
@@ -691,9 +689,9 @@ func (a *Boru) DefineValue(name string, v Value) error {
 // however the host built it, past the run's file and network policy and
 // its context. The SDKs the language makes itself read their model through
 // the run's file operations and send each request through boru:net's Send
-// (lang/go/native/sdk_bound.go).
-func (a *Boru) SetSDK(spec string, sdk any) {
-	a.registry.SDKCache[spec] = sdk
+// (praxis/sdk/go/sdk_bound.go).
+func (a *Boru) SetSDK(spec string, s any) {
+	sdk.SetSDK(a.registry, spec, s)
 }
 
 // Run parses and executes a boru source string.

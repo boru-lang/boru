@@ -1015,10 +1015,12 @@ and the marker of where it stopped, never `ValueTooDeep` by name, which
 would rename a refusal it carries), and a refusal there is counted with the
 kernel's: the check pass's walks do (`check/go/value_depth.go`), `do`
 over a map does (`basic/go/native_control.go`), and so does every walk of
-a value in the language layer's `native` package — the conversions
-between a value and Go data, the encoders, the array words, `walk`, the
-tests a value is shared or may be sent, the query builder
-(`lang/go/native/value_depth.go`). A walk above the kernel that falls to
+a value in the layers above — the conversions between a value and Go data
+(`pure/go/godata.go`), the readers and the writers
+(`pure/format/go/walk.go`), the array words and `walk` (`pure/go`), the
+tests a value is shared or may be sent
+(`praxis/go/modules/timeutil/await.go`, `praxis/go/process/process.go`),
+the query builder (`praxis/sqlite/go/query/walk.go`). A walk above the kernel that falls to
 a value's print — a conversion with no other spelling for it — takes it
 as a step of the walk (`ValueWalk.Text`, which renders from the depth the
 walk has reached and stops the walk with a render that stopped), never

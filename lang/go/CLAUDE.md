@@ -144,8 +144,8 @@ Language-agnostic content stays at the top of each component:
     the package's exported functions (`DispatchServiceValue` and its kin).
     So is boru:net — fetch, the sockets, the codecs and TLS, with the slots
     of the client identities and the transports (`praxis/go/modules/net`);
-    `modules/net_host.go` offers it with the language's API words `prepare`
-    and `direct` (`native/api_natives.go`). So are boru:tui and
+    `modules/net_host.go` offers it with the API words `prepare` and
+    `direct`, which `praxis/sdk/go` gives it (`sdk.NetWords`). So are boru:tui and
     boru:vault, with the slots of the terminal and the vault a host
     registers (`praxis/go/modules/tui`, `praxis/go/modules/vault`);
     `modules/modules.go` offers them, and `modules/tui_host.go` and
@@ -175,14 +175,19 @@ Language-agnostic content stays at the top of each component:
     type answers (`praxis/go/describe`); `native/register.go` installs
     their set (`describe.Install`), and the documentation they render is
     the package `pure/go/help`.
-  - `natives.go` and the per-feature files (`prepare.go`, …) —
-    data-manipulation words historically owned
-    by the `native` sub-package and merged into this consolidated
-    package in May 2026 (`conditional.go` / `forloop.go` /
-    `case_exhaustive.go` moved to `basic/go` with the control words, and
-    the query words, `query.go` and `native_query.go`, to `boru:query`
-    beside the table store they read, `praxis/sqlite/go/query`). The
-    formats themselves — the readers, the writers and the format
+  - The entity words — `list`, `create`, `load`, `update` and `remove`
+    over an SDK entity, an API descriptor, a table or a record type —
+    and `prepare` and `direct` are `praxis/sdk/go`'s, with the SDKs they
+    make from a service's model (voxgig/udk), bound to the run:
+    `native/register.go` installs their set (`sdk.Install`), `boru.go`
+    points their SDKs at the registry directory (`sdk.SetRegistry`) and
+    forwards `SetSDK`, and `modules/net_host.go` gives `boru:net` the API
+    words. They were this package's data-manipulation words (`natives.go`
+    and the per-feature files), which also held the control words
+    (`conditional.go`, `forloop.go`, `case_exhaustive.go`, now
+    `basic/go`'s) and the query words (`query.go`, `native_query.go`, now
+    `boru:query`, beside the table store they read,
+    `praxis/sqlite/go/query`). The formats themselves — the readers, the writers and the format
     registry's defaults — are
     `pure/format/go`'s, and their host's side (the formats capability,
     `RegisterFormat`, and the jsonic reader's resolver, which each read
@@ -252,7 +257,7 @@ Language-agnostic content stays at the top of each component:
   `boru:net` (`Net.` namespace) holds the network words — `fetch`, the
   sockets and the codecs — also moved out of core (see
   `praxis/go/modules/net`); the language adds the API words `prepare` and
-  `direct` to it (`native/api_natives.go`, `modules/net_host.go`).
+  `direct` to it (`praxis/sdk/go`'s `NetWords`, in `modules/net_host.go`).
   Further moves out of core: bitwise `band`/`bor`/`bxor`/`bnot`/`bsl`/`bsr`/
   `busr` → `boru:bin-util` (`BinUtil.`); clock/async `now`/`sleep`/`timeout`/`interval`/
   `await`/`cancel` → `boru:time-util` (`TimeUtil.`); `tpartial` → `boru:type-util`
@@ -364,10 +369,13 @@ crashes: assert the bad input is handled, not just the good one.
 
 ## Dependencies
 
-lang requires `github.com/voxgig/udk/go` (the SDK words), which requires
-`github.com/voxgig/struct/go`: voxgig/struct is an indirect dependency, and
-the reason lang does not build for 32-bit targets (its clamp overflows an
-`int` there). Both are required by their canonical paths, with no replace.
+lang requires `praxis/sdk/go` (the API words), which requires
+`github.com/voxgig/udk/go`, which requires `github.com/voxgig/struct/go`:
+voxgig/struct is an indirect dependency, and the reason neither
+`praxis/sdk/go` nor lang builds for 32-bit targets (its clamp overflows an
+`int` there). lang's own tests make udk SDKs, so lang requires udk
+directly too. Both are required by their canonical paths, with no
+replace.
 
 If `go build` or `go test` fails downloading `modernc.org/sqlite` (or
 other large modules) with a timeout from `storage.googleapis.com`, run:
@@ -1428,21 +1436,21 @@ Key patterns to follow:
   `IsOptionsType(v)`, `IsTypedMap(v)` to discriminate, and guard
   `AsMap(v)` calls — it returns nil for non-OrderedMap data.
 - **Guard conversion functions.** pure's `ValueToAny`
-  (`pure/go/godata.go`) and `valueToMap()` in `native/value_map.go` have
-  nil-Data guards. If you add new conversion helpers, include the same
-  guard. The conversions between a value and Go data that the struct
-  words, the readers and the modules share are pure's — `ValueToAny`,
-  `AnyToValue`, `JsonicToValue` and their forms — and `native` names them
-  in `pure_shim.go`; its own walks take them as steps (`toAny`,
-  `fromDecoded` in `native/value_depth.go`).
+  (`pure/go/godata.go`) and the API words' `valueToMap()`
+  (`praxis/sdk/go/value_map.go`) have nil-Data guards. If you add new conversion helpers, include the same
+  guard. The conversions between a value and Go data that the readers and
+  the modules share are pure's — `ValueToAny`, `AnyToValue`,
+  `JsonicToValue` and their forms — and `native` names the ones lang's
+  modules call in `pure_shim.go`; a walk takes them as steps (`toAny`,
+  `fromDecoded` in `pure/go/godata.go`).
 - **Count a walk's depth.** A Go stack overflow is not a panic `recover()`
   can catch: it ends the process. A recursive walk of a value, or of Go
-  data on its way to becoming one, counts on the kernel's bound as a
-  method of `valueWalk` (`native/value_depth.go`; core/go/CLAUDE.md
-  "Walking a value") — a module's own walk counts on `core.ValueWalk`
-  itself (`praxis/go/modules/debug/debug.go`), and hands its count on to a conversion it
-  calls with `pure.ValueToAnyOn` (the query family's
-  `pure/query/go/modules/query.go`) — and a
+  data on its way to becoming one, counts on the kernel's bound
+  (core/go/CLAUDE.md "Walking a value") — pure's walks as methods of its
+  `valueWalk` (`pure/go/scalar_ops.go`), a module's own walk on
+  `core.ValueWalk` itself (`praxis/go/modules/debug/debug.go`), handing its
+  count on to a conversion it calls with `pure.ValueToAnyOn` (the query
+  family's `pure/query/go/modules/query.go`) — and a
   word whose answer is the walk takes the strict form —
   `ValueToAnyStrict`, `valueToMap(v, word)`, `AnyToValueStrict`,
   `OptsToMap(v, word)`, the encoders, `computeShape` —

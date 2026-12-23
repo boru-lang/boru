@@ -1,4 +1,4 @@
-package native
+package sdk
 
 import (
 	"context"
@@ -72,11 +72,11 @@ func (o sdkHTTPOps) Transport(capabilities.TLSProfile, capabilities.ClientIdenti
 
 // sdkReg is a registry under pol (none if nil) whose files are files, a
 // memory file system holding the model under reg/local/probe.json unless
-// model is empty, whose HTTP goes through rt, and whose SDK manager looks
-// for models under reg.
-func sdkReg(t *testing.T, pol policy.Policy, model string, rt http.RoundTripper) *Registry {
+// model is empty, whose HTTP goes through rt, and whose SDK words look for
+// their models under reg (SetRegistry).
+func sdkReg(t *testing.T, pol policy.Policy, model string, rt http.RoundTripper) *core.Registry {
 	t.Helper()
-	r, err := DefaultRegistryWithPolicy(pol)
+	r, err := defaultRegistryWithPolicy(pol)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +89,7 @@ func sdkReg(t *testing.T, pol policy.Policy, model string, rt http.RoundTripper)
 	}
 	praxis.SetHostFileOps(r, mem)
 	praxis.SetHostHTTPOps(r, sdkHTTPOps{rt: rt})
-	r.Manager = udk.NewUniversalManager(map[string]any{"registry": "reg"})
+	SetRegistry(r, "reg")
 	return r
 }
 
@@ -107,7 +107,7 @@ func sdkPolicy(t *testing.T, src string) policy.Policy {
 // program's error.
 func sdkCode(t *testing.T, err error) (string, string) {
 	t.Helper()
-	be, ok := err.(*BoruError)
+	be, ok := err.(*core.BoruError)
 	if !ok {
 		t.Fatalf("err = %v (%T), want a *BoruError", err, err)
 	}
@@ -125,15 +125,15 @@ var sdkWords = []struct{ word, src string }{
 
 // directMap is the descriptor direct and prepare take: {kind:"api"
 // spec:"probe" path:path} and the extra keys kv.
-func directMap(path string, kv ...any) Value {
-	om := NewOrderedMap()
-	om.Set("kind", NewString("api"))
-	om.Set("spec", NewString("probe"))
-	om.Set("path", NewString(path))
+func directMap(path string, kv ...any) core.Value {
+	om := core.NewOrderedMap()
+	om.Set("kind", core.NewString("api"))
+	om.Set("spec", core.NewString("probe"))
+	om.Set("path", core.NewString(path))
 	for i := 0; i+1 < len(kv); i += 2 {
-		om.Set(kv[i].(string), kv[i+1].(Value))
+		om.Set(kv[i].(string), kv[i+1].(core.Value))
 	}
-	return NewMap(om)
+	return core.NewMap(om)
 }
 
 // Each entity word sends its request through the host's transport, and a
@@ -156,7 +156,7 @@ func TestSDKWordsSendThroughTheRunsPolicy(t *testing.T) {
 	if got := rt.requests(); strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("the transport saw\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
-	if _, err := directAPIHandler([]Value{directMap("/d")}, nil, nil, open); err != nil {
+	if _, err := directAPIHandler([]core.Value{directMap("/d")}, nil, nil, open); err != nil {
 		t.Fatalf("direct: %v", err)
 	}
 
@@ -169,12 +169,12 @@ func TestSDKWordsSendThroughTheRunsPolicy(t *testing.T) {
 			t.Errorf("%s answered %s naming %q, want permission_denied naming %q", w.word, code, word, w.word)
 		}
 	}
-	_, err := directAPIHandler([]Value{directMap("/d")}, nil, nil, noNet)
+	_, err := directAPIHandler([]core.Value{directMap("/d")}, nil, nil, noNet)
 	if code, word := sdkCode(t, err); code != "permission_denied" || word != "direct" {
 		t.Errorf("direct answered %s naming %q, want permission_denied naming direct", code, word)
 	}
 	// prepare sends nothing: the policy has nothing to refuse.
-	if _, err := prepareAPIHandler([]Value{directMap("/d")}, nil, nil, noNet); err != nil {
+	if _, err := prepareAPIHandler([]core.Value{directMap("/d")}, nil, nil, noNet); err != nil {
 		t.Errorf("prepare under a network refusal: %v", err)
 	}
 	if n := len(refused.requests()); n != 0 {
@@ -183,7 +183,7 @@ func TestSDKWordsSendThroughTheRunsPolicy(t *testing.T) {
 	// A program can catch the refusal by its code.
 	out, err := seam5Run(noNet, `do [list {kind:"api" spec:"probe" entity:"probe"}] error [dot code]`)
 	if err != nil || len(out) != 1 || out[0].String() != "permission_denied" {
-		t.Fatalf("caught = %s, %v; want the code", Canon(out), err)
+		t.Fatalf("caught = %s, %v; want the code", core.Canon(out), err)
 	}
 }
 
@@ -351,7 +351,7 @@ func TestDirectAnswersUDKsFailureAsAnError(t *testing.T) {
 	r := seam5Reg(t)
 	sdk := plantSDK6(t, r)
 	sdk.directRes = map[string]any{"ok": false, "err": errors.New("no auth")}
-	if _, err := directAPIHandler([]Value{apiMap6()}, nil, nil, r); err == nil || err.Error() != "direct: no auth" {
+	if _, err := directAPIHandler([]core.Value{apiMap6()}, nil, nil, r); err == nil || err.Error() != "direct: no auth" {
 		t.Fatalf("direct answered %v, want its failure", err)
 	}
 }

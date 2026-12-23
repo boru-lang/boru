@@ -535,7 +535,7 @@ func registerEngSpecDefinition(r *core.Registry) {
 	// word VALUE — wrap the (unevaluated) arg in an __SP splice marker (the
 	// kernel splice mechanism). `def name word value` binds the marker so a
 	// reference splices its payload. Production registration lives in
-	// lang/go/native/natives.go; engspec ships its own fixture so eng/spec
+	// pure/go/quote.go; engspec ships its own fixture so eng/spec
 	// rows (forth.tsv etc.) can express splices after the def-list flip.
 	r.RegisterNativeFunc(core.NativeFunc{
 		Name: "word",

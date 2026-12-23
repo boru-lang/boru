@@ -1,9 +1,5 @@
 package native
 
-import (
-	udk "github.com/voxgig/udk/go"
-)
-
 // Shared test seams (design/TEST-SEAMS.10.md). Every var here defaults
 // to the real implementation and is unexported — a seam is not API.
 // Production code never checks "is the seam set"; tests that swap one
@@ -26,15 +22,3 @@ func init() { newSubRegistry = DefaultRegistry }
 // DefaultRegistryWithPolicy (setup.go) — core.NewRegistry fails only on
 // an init-time builtin-table error, which is unreachable from here.
 var newEngRegistry = NewRegistry
-
-// sdkClient is the narrow surface the API-word handlers (create / load /
-// list / update / remove / prepare / direct) consume from the host SDK
-// (seam shape 3, design/TEST-SEAMS.10.md). The SDKs getSDK (sdk_helper.go)
-// makes are *boundSDK (sdk_bound.go); *udk.UniversalSDK satisfies it
-// structurally, for an SDK a host plants with Boru.SetSDK; tests plant a
-// fake into r.SDKCache, which getSDK consults before making one.
-type sdkClient interface {
-	Entity(name string, entopts map[string]any) udk.UniversalEntity
-	Prepare(fetchargs map[string]any) (map[string]any, error)
-	Direct(fetchargs map[string]any) (map[string]any, error)
-}

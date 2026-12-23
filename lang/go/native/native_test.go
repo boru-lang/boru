@@ -4,16 +4,6 @@ import (
 	"testing"
 )
 
-// --- helpers ---
-
-func newMap(kvs ...any) Value {
-	m := NewOrderedMap()
-	for i := 0; i < len(kvs); i += 2 {
-		m.Set(kvs[i].(string), kvs[i+1].(Value))
-	}
-	return NewMap(m)
-}
-
 // --- Register ---
 
 func TestRegister(t *testing.T) {
@@ -58,95 +48,6 @@ func TestRegisterFunctions(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-// --- record handlers ---
-
-func TestListRecordAllHandler(t *testing.T) {
-	recType := newMap()
-	result, err := listRecordAllHandler([]Value{recType}, nil, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_lst, _ := AsList(result[0])
-	list := _lst.Slice()
-	if len(list) != 0 {
-		t.Errorf("expected 0 rows, got %d", len(list))
-	}
-}
-
-func TestListRecordFilterHandler(t *testing.T) {
-	recType := newMap()
-	filter := newMap("city", NewString("paris"))
-	result, err := listRecordFilterHandler([]Value{recType, filter}, nil, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_lst, _ := AsList(result[0])
-	list := _lst.Slice()
-	if len(list) != 0 {
-		t.Errorf("expected 0 rows, got %d", len(list))
-	}
-}
-
-func TestCreateRecordHandler(t *testing.T) {
-	recType := newMap()
-	table := makeEntityTable(nil)
-	rec := newMap("id", NewString("1"), "name", NewString("Alice"))
-	result, err := createRecordHandler([]Value{recType, table, rec}, nil, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_lst, _ := AsList(result[0])
-	list := _lst.Slice()
-	if len(list) != 0 {
-		t.Errorf("expected 0 rows, got %d", len(list))
-	}
-}
-
-func TestLoadRecordHandler(t *testing.T) {
-	recType := newMap()
-	table := makeEntityTable(nil)
-	filter := newMap("id", NewString("1"))
-	result, err := loadRecordHandler([]Value{recType, table, filter}, nil, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Returns an empty map
-	m, _ := AsMap(result[0])
-	if m.Len() != 0 {
-		t.Errorf("expected empty map, got %d keys", m.Len())
-	}
-}
-
-func TestUpdateRecordHandler(t *testing.T) {
-	recType := newMap()
-	table := makeEntityTable(nil)
-	patch := newMap("id", NewString("1"), "city", NewString("Berlin"))
-	result, err := updateRecordHandler([]Value{recType, table, patch}, nil, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_lst, _ := AsList(result[0])
-	list := _lst.Slice()
-	if len(list) != 0 {
-		t.Errorf("expected 0 rows, got %d", len(list))
-	}
-}
-
-func TestRemoveRecordHandler(t *testing.T) {
-	recType := newMap()
-	table := makeEntityTable(nil)
-	filter := newMap("id", NewString("1"))
-	result, err := removeRecordHandler([]Value{recType, table, filter}, nil, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_lst, _ := AsList(result[0])
-	list := _lst.Slice()
-	if len(list) != 0 {
-		t.Errorf("expected 0 rows, got %d", len(list))
 	}
 }
 

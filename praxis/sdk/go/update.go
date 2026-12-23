@@ -1,39 +1,40 @@
-package native
+package sdk
 
 import (
 	"fmt"
+
+	core "github.com/boru-lang/boru/core/go"
 )
 
-// The "update" word is registered via the consolidated Natives slice in
-// natives.go.
+// The "update" word is one of natives (natives.go).
 //
 // updateEntityHandler handles update with an Entity object instance.
-func updateEntityHandler(args []Value, ctx map[string]Value, stack []Value, r *Registry) ([]Value, error) {
+func updateEntityHandler(args []core.Value, ctx map[string]core.Value, stack []core.Value, r *core.Registry) ([]core.Value, error) {
 	apiMap := entityToAPIMap(args[0])
-	return updateAPIHandler([]Value{NewMap(apiMap)}, ctx, stack, r)
+	return updateAPIHandler([]core.Value{core.NewMap(apiMap)}, ctx, stack, r)
 }
 
 // updateEntityOptsHandler handles update with an Entity object instance and a data map.
 // Sig is opts-first: args[0]=data, args[1]=entity.
-func updateEntityOptsHandler(args []Value, ctx map[string]Value, stack []Value, r *Registry) ([]Value, error) {
-	_m, _ := AsMap(args[0])
+func updateEntityOptsHandler(args []core.Value, ctx map[string]core.Value, stack []core.Value, r *core.Registry) ([]core.Value, error) {
+	_m, _ := core.AsMap(args[0])
 	merged := entityToAPIMapWithOpts(args[1], _m, "data")
-	return updateAPIHandler([]Value{NewMap(merged)}, ctx, stack, r)
+	return updateAPIHandler([]core.Value{core.NewMap(merged)}, ctx, stack, r)
 }
 
 // updateAPIOptsHandler handles update with {kind:"api",...} and an extra data map.
 // The options map is merged into the data field of the API map.
 // Sig is opts-first: args[0]=data, args[1]=apiMap (pattern-matched).
-func updateAPIOptsHandler(args []Value, ctx map[string]Value, stack []Value, r *Registry) ([]Value, error) {
-	_m1, _ := AsMap(args[1])
-	_m0, _ := AsMap(args[0])
+func updateAPIOptsHandler(args []core.Value, ctx map[string]core.Value, stack []core.Value, r *core.Registry) ([]core.Value, error) {
+	_m1, _ := core.AsMap(args[1])
+	_m0, _ := core.AsMap(args[0])
 	merged := mergeAPIOptions(_m1, _m0, "data")
-	return updateAPIHandler([]Value{NewMap(merged)}, ctx, stack, r)
+	return updateAPIHandler([]core.Value{core.NewMap(merged)}, ctx, stack, r)
 }
 
 // updateAPIHandler handles update with {kind:"api", spec:String, entity:String, data:{...}}.
-func updateAPIHandler(args []Value, ctx map[string]Value, stack []Value, r *Registry) ([]Value, error) {
-	apiMap, _ := AsMap(args[0])
+func updateAPIHandler(args []core.Value, ctx map[string]core.Value, stack []core.Value, r *core.Registry) ([]core.Value, error) {
+	apiMap, _ := core.AsMap(args[0])
 
 	sdkInst, entityName, err := getSDK(apiMap, "update", r)
 	if err != nil {
@@ -55,52 +56,52 @@ func updateAPIHandler(args []Value, ctx map[string]Value, stack []Value, r *Regi
 		return nil, err
 	}
 
-	return []Value{v}, nil
+	return []core.Value{v}, nil
 }
 
 // updateRecordHandler handles update on a record type (not a table).
 // Returns an empty table.
-func updateRecordHandler(args []Value, ctx map[string]Value, stack []Value, r *Registry) ([]Value, error) {
-	return []Value{NewList([]Value{})}, nil
+func updateRecordHandler(args []core.Value, ctx map[string]core.Value, stack []core.Value, r *core.Registry) ([]core.Value, error) {
+	return []core.Value{core.NewList([]core.Value{})}, nil
 }
 
 // updateHandler finds a record by its "id" field and merges the provided
 // fields into it. Returns the updated table. The map must contain an "id" field.
-func updateHandler(args []Value, ctx map[string]Value, stack []Value, r *Registry) ([]Value, error) {
-	patch, _ := AsMap(args[0])
-	_lst, _ := AsList(args[1])
+func updateHandler(args []core.Value, ctx map[string]core.Value, stack []core.Value, r *core.Registry) ([]core.Value, error) {
+	patch, _ := core.AsMap(args[0])
+	_lst, _ := core.AsList(args[1])
 	rows := _lst.Elems()
 
 	idVal, ok := patch.Get("id")
 	if !ok {
 		return nil, fmt.Errorf("update: record must contain an \"id\" field")
 	}
-	id, err := AsString(idVal)
+	id, err := core.AsString(idVal)
 	if err != nil {
 		return nil, fmt.Errorf("update: id: %w", err)
 	}
 
 	found := false
-	result := make([]Value, len(rows))
+	result := make([]core.Value, len(rows))
 	for i, row := range rows {
-		if !row.Parent().ConformsTo(TMap) {
+		if !row.Parent().ConformsTo(core.TMap) {
 			result[i] = row
 			continue
 		}
-		rec, _ := AsMap(row)
+		rec, _ := core.AsMap(row)
 		existing, ok := rec.Get("id")
 		if !ok {
 			result[i] = row
 			continue
 		}
-		existingStr, _ := AsString(existing)
+		existingStr, _ := core.AsString(existing)
 		if existingStr != id {
 			result[i] = row
 			continue
 		}
 
 		// Merge: copy existing fields, then overlay patch fields.
-		merged := NewOrderedMap()
+		merged := core.NewOrderedMap()
 		for _, key := range rec.Keys() {
 			v, _ := rec.Get(key)
 			merged.Set(key, v)
@@ -109,7 +110,7 @@ func updateHandler(args []Value, ctx map[string]Value, stack []Value, r *Registr
 			v, _ := patch.Get(key)
 			merged.Set(key, v)
 		}
-		result[i] = NewMap(merged)
+		result[i] = core.NewMap(merged)
 		found = true
 	}
 
@@ -117,5 +118,5 @@ func updateHandler(args []Value, ctx map[string]Value, stack []Value, r *Registr
 		return nil, r.BoruError("update_error", fmt.Sprintf("update: no record found with id %q", id), "update")
 	}
 
-	return []Value{NewList(result)}, nil
+	return []core.Value{core.NewList(result)}, nil
 }
