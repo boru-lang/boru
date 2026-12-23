@@ -79,10 +79,11 @@ type stdinLines struct {
 // InstallStdinLines puts the one buffered reader over r's input in its
 // slot (CapStdinLines), for IO.read-line and a read of IO.stdin to share.
 // A host calls it once as it builds a registry, before the registry runs
-// a program, imports a module or forks: the slot is written here and only
-// read after, since the capability store is not synchronised and a fork
-// shares it, and a module body takes the importer's reader only if the
-// slot is filled when it is imported. The language does it in
+// a program, imports a module or forks, so there is one holder: forks
+// share the capability store, and two that each made a holder on first
+// read would put two buffers over one input, each taking bytes meant for
+// the other's reads; and a module body takes the importer's reader only if
+// the slot is filled when it is imported. The language does it in
 // DefaultRegistryWithPolicy. A registry without one reads stdin unbuffered,
 // so a whole-stream read is still correct, but line reads do not share it.
 func InstallStdinLines(r *core.Registry) {
@@ -96,13 +97,14 @@ func InstallStdinLines(r *core.Registry) {
 // buffer on first use and rebuilding it if r.Input has since been swapped.
 //
 // The holder itself is never created here — InstallStdinLines did that at
-// construction, so this function only ever READS the capability map. That is
-// deliberate: the map is unsynchronised and shared across concurrency forks,
-// so a write from here would be a race. A registry assembled without the
-// standard setup has no holder and falls back to an unbuffered read, which
-// keeps the whole-stream read correct (it consumes everything anyway) at the
-// cost of line reads not sharing — the only shape that cannot happen through
-// any production path.
+// construction, so this function only ever READS the capability store. That
+// is deliberate: the store is shared across concurrency forks, so two forks
+// reading at once could each create a holder here — two buffers over one
+// input, each taking bytes meant for the other. A registry assembled
+// without the standard setup has no holder and falls back to an unbuffered
+// read, which keeps the whole-stream read correct (it consumes everything
+// anyway) at the cost of line reads not sharing — the only shape that
+// cannot happen through any production path.
 //
 // A rebuild after an Input swap DISCARDS whatever the old reader had
 // buffered. That is the right call — the host replaced the source, so bytes

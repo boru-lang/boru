@@ -1825,6 +1825,10 @@ Two citations were already stale on main:
 - `VALUE-NO-COPY-EXCEPTIONS.0.md`'s A2 row named a line four lines from
   `send`'s clone; it now names the clone's line in the new file.
 
+Found by a race test written for `praxis`' tenth slice, and fixed on its
+own: a program's forks that wrote the capability store while the engine
+read it ended the process (NUR563; §6.2 has the fix).
+
 Three things stand in the way, all inside `lang/go/native`:
 
 - **It is one package** — 115 of its 125 files depend on its alias
@@ -2126,6 +2130,30 @@ registry, and the HOWTO is corrected.
   wrote ran for a minute or more, or did not finish — and each is linear
   now: an abandon unwinds its group alone, and the mark is found back
   from the loop's move.
+- NUR563 (done), found by a race test written for `praxis`' tenth
+  slice: a program's forks — an `await` branch, a timer's body, a
+  server's handler for a connection — share their maker's capability
+  store, the engine reads the store at every word step (the policy
+  gate), and words write it while the program runs. `IO.mount` and
+  `IO.unmount` replace the file access; a first fetch with TLS options
+  caches its transport; a holder made on first use — the in-memory file
+  system, the test runner's records, the log's sinks — is stored by the
+  first word to find its slot empty. The store was a plain Go map, so a
+  fork that mounted while another stepped ended the process with
+  `concurrent map read and map write`, which no `recover` catches; an
+  eleven-line program did it on every run. The store copies on write
+  now (`core/go/capability.go`): a writer takes a lock, changes a copy
+  and publishes it whole, and a reader loads the map published last and
+  takes no lock. The kernel's step-loop benchmark moved by 1.5% or less,
+  inside the machine's noise. A holder made on first use is made with
+  `core.CapOrStore`, which tests the slot and fills it in one step, so
+  forks that ask at once share one holder, where each could have
+  written into one of its own that the store then dropped. The two
+  values those words change in place have locks of their own: the mount
+  stack, under which a mount or an unmount is one step, and the
+  transport cache. A fork still sees its maker's writes and its maker
+  its own: a mount in one fork is a mount for its siblings too, as it
+  was.
 - A **survival lane** in the daily fuzz (done): generators aimed at
   what the known cases share — a recursion through one to three words
   that run a body, a type whose `behave` slots run an operation that runs
@@ -2436,7 +2464,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | `deps-1` | Dependency pass 1 (§9) | `govulncheck` on the `boru` binary: 0 reachable |
 | `corpus-skip` | Tests that read beyond their module skip outside the repository; the lane that tests each module from a module cache (§8) | `go test` of each module from a module cache passes |
 | `bridge` | The Go bridge (NUR532) | the record's table gives lists, maps and numbers, or an error; 200 calls, one key order |
-| `no-crash` | The process-ending programs — NUR528, NUR498, NUR527, and NUR535–537, which probing around the first found — and the survival lane. In slices: nested evaluation (NUR528, done); the store (NUR527, done); the bound (NUR498, done); sandboxes, imports and `await` branches (NUR536, NUR537, done); the value walkers (NUR535: the kernel's renderers, equalities, order and copiers, done; the unifier, done; the kernel's other walkers a first audit found, done; the kernel's cycles a sharper audit found, done; the check pass's, and the kernel's closure walks a third audit found, done; the base layer's and the language layer's conversions between a value and Go data, done; the language layer's other walkers, done; the Behaviors outside the kernel that read what a value holds — the Micron family and the Patrun, done; the modules' conversions of a value to the Go data they act on, a sandbox's policy among them, done; the modules' walkers, done; the formatter, done; the words whose answer is an order or an equality, done; the words whose answer is a union, done; a store's key a host hands the kernel, done; the sites where a unification is one test among others — a declared return, a typed container's write, a child class's field, `TypeUtil.merge` — and `is` over a container that holds itself, done; a dispatch's match, done; the engine's probes on the matcher, done; a callback's choice of its signature, done; the sweep of every word over such a value, done); a group's re-run at its close (NUR528's count, done); a fault's attribution, which the lane's first runs found (done); a break or a continue raised deep in a recursion, which they found too (done); the lane (done) | each is a boru error; the lane runs daily |
+| `no-crash` | The process-ending programs — NUR528, NUR498, NUR527, and NUR535–537, which probing around the first found — and the survival lane. In slices: nested evaluation (NUR528, done); the store (NUR527, done); the bound (NUR498, done); sandboxes, imports and `await` branches (NUR536, NUR537, done); the value walkers (NUR535: the kernel's renderers, equalities, order and copiers, done; the unifier, done; the kernel's other walkers a first audit found, done; the kernel's cycles a sharper audit found, done; the check pass's, and the kernel's closure walks a third audit found, done; the base layer's and the language layer's conversions between a value and Go data, done; the language layer's other walkers, done; the Behaviors outside the kernel that read what a value holds — the Micron family and the Patrun, done; the modules' conversions of a value to the Go data they act on, a sandbox's policy among them, done; the modules' walkers, done; the formatter, done; the words whose answer is an order or an equality, done; the words whose answer is a union, done; a store's key a host hands the kernel, done; the sites where a unification is one test among others — a declared return, a typed container's write, a child class's field, `TypeUtil.merge` — and `is` over a container that holds itself, done; a dispatch's match, done; the engine's probes on the matcher, done; a callback's choice of its signature, done; the sweep of every word over such a value, done); a group's re-run at its close (NUR528's count, done); a fault's attribution, which the lane's first runs found (done); a break or a continue raised deep in a recursion, which they found too (done); forks that write the capability store while the engine reads it, which a race test of `praxis`' tenth slice found (NUR563, done); the lane (done) | each is a boru error; the lane runs daily |
 | `lib-docs` | Package comments, module READMEs, `Example` tests, the concurrency paragraph — for the modules that exist (done), and with each new module as it lands | pkg.go.dev would render each module; examples run in CI |
 
 **The kernel**

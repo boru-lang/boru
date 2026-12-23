@@ -22,6 +22,12 @@ import (
 // own value-binding, context, args, and flow-control scopes. Concurrent
 // branches then never touch each other's mutable stacks.
 //
+// Of the shared pieces, the capability store is the one a word writes
+// while its forks run — IO.mount replaces the file access, a first fetch
+// caches its transport — and the engine reads it at every step, so the
+// store is safe for concurrent use (CapabilityRegistry). A slot's value
+// that a word changes in place is its owner's to guard with a lock.
+//
 // Caller contract: ForkConcurrent reads the parent's def table, context
 // stack, and dynamic type table to seed the clone, so it must be called
 // while the parent is NOT concurrently mutating those — i.e. on the

@@ -73,10 +73,10 @@ func DefaultRegistryWithPolicy(p policy.Policy, providers ...func(*Registry)) (*
 
 	// The shared stdin reader is installed EAGERLY, and both reasons matter.
 	//
-	// It cannot be created lazily on first IO.read-line: the capability store
-	// is an unsynchronised Go map (core/go/capability.go:54-71) whose pointer
-	// ForkConcurrent shares across goroutines, so a lazy Set would race a
-	// concurrent Get — a fatal "concurrent map writes", not a recoverable one.
+	// It cannot be created lazily on first IO.read-line: ForkConcurrent shares
+	// the capability store across goroutines, so two forks reading at once
+	// could each create a holder — two buffers over one input, each taking
+	// bytes meant for the other's reads.
 	//
 	// And it must exist before any `import`: newModuleBody snapshots the
 	// ModuleInheritedCaps slots at IMPORT time (native_module_module.go), so a

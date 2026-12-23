@@ -39,6 +39,10 @@ func Cap[T any](r *Registry, name string) (T, bool, error) {
 	return zero, false, nil
 }
 
+func CapOrStore[T any](r *Registry, name string, mk func() T) (T, error) {
+	return mk(), nil
+}
+
 const CapPolicy = "engine.policy"
 
 func PrintHandler(r *Registry) {}

@@ -205,7 +205,9 @@ func SetHostScriptArgs(r *core.Registry, args []string) {
 //     isolation).
 //
 // Each variant is cached as a capability on first use so state persists
-// across invocations; otherwise the regular host fileops is returned.
+// across invocations — one per registry and its forks, however many of
+// them reach for it first at once (core.CapOrStore); otherwise the regular
+// host fileops is returned.
 //
 // Never returns nil: if the policy has uninstalled the fileops
 // capability, HostFileOps returns NotInstalledFileOps so consumers
@@ -223,19 +225,15 @@ func EffectiveFileOps(r *core.Registry) capabilities.FileOps {
 		return hostOrModelled(r)
 	}
 	if fsFlag(fsStore, "mem") {
-		if mem, _, _ := core.Cap[capabilities.FileOps](r, CapMemFileOps); mem != nil {
-			return mem
-		}
-		mem := capabilities.NewMem()
-		_ = r.Capabilities.Set(CapMemFileOps, mem)
+		mem, _ := core.CapOrStore(r, CapMemFileOps, func() capabilities.FileOps {
+			return capabilities.NewMem()
+		})
 		return mem
 	}
 	if fsFlag(fsStore, "overlay") {
-		if ov, _, _ := core.Cap[capabilities.FileOps](r, CapOverlayFileOps); ov != nil {
-			return ov
-		}
-		ov := capabilities.NewOverlay(capabilities.NewMem(), HostFileOps(r))
-		_ = r.Capabilities.Set(CapOverlayFileOps, ov)
+		ov, _ := core.CapOrStore(r, CapOverlayFileOps, func() capabilities.FileOps {
+			return capabilities.NewOverlay(capabilities.NewMem(), HostFileOps(r))
+		})
 		return ov
 	}
 	return hostOrModelled(r)
@@ -272,17 +270,15 @@ func hostOrModelled(r *core.Registry) capabilities.FileOps {
 	if !r.Check.ModelsEffects() {
 		return host
 	}
-	if ov, _, _ := core.Cap[capabilities.FileOps](r, CapModelledFileOps); ov != nil {
-		return ov
-	}
-	mem := capabilities.NewMem()
-	// A resolution failure is not worth a branch: the zero Cwd is exactly the
-	// state a fresh MemFileOps ships with, and a FileOps that cannot resolve
-	// "." could not have supported a bare import anyway.
-	cwd, _ := host.ResolvePath(".")
-	mem.Cwd = cwd
-	ov := capabilities.NewOverlay(mem, host)
-	_ = r.Capabilities.Set(CapModelledFileOps, ov)
+	ov, _ := core.CapOrStore(r, CapModelledFileOps, func() capabilities.FileOps {
+		mem := capabilities.NewMem()
+		// A resolution failure is not worth a branch: the zero Cwd is exactly
+		// the state a fresh MemFileOps ships with, and a FileOps that cannot
+		// resolve "." could not have supported a bare import anyway.
+		cwd, _ := host.ResolvePath(".")
+		mem.Cwd = cwd
+		return capabilities.NewOverlay(mem, host)
+	})
 	return ov
 }
 

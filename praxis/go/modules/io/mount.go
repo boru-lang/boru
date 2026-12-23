@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -471,15 +472,28 @@ type mountedPrev struct {
 	hadOps bool
 }
 
-// mountStack is the LIFO of saved predecessors, one per live mount.
+// mountStack is the LIFO of saved predecessors, one per live mount. It is
+// read and written only under mountMu.
 type mountStack struct {
 	entries []mountedPrev
 }
 
-// pushMountPrev records the CURRENT host FileOps on the mount stack before a
-// new backend is installed, so IO.unmount can restore it — supporting nested
+// mountMu makes each mount and each unmount one step: its read of the
+// current file access, its push or pop on the mount stack, and its install.
+// The stack and the file access are slots of the registry's capability
+// store, which a program's forks share — a connection handler, a timer's
+// body, an await branch — so two forks mounting at once would otherwise
+// append to one stack from two goroutines (NUR563). Mounts are rare, so one
+// lock for the process serves every registry. It never covers boru code:
+// a zip mount reads its archive, through a handler perhaps, before it.
+var mountMu sync.Mutex
+
+// mountOps installs ops as the host FileOps, first recording the CURRENT
+// one on the mount stack, so IO.unmount can restore it — supporting nested
 // mounts rather than clobbering a single saved slot.
-func pushMountPrev(r *core.Registry) {
+func mountOps(r *core.Registry, ops capabilities.FileOps) {
+	mountMu.Lock()
+	defer mountMu.Unlock()
 	prevOps, hadOps, _ := core.Cap[capabilities.FileOps](r, praxis.CapFileOps)
 	stack, ok, _ := core.Cap[*mountStack](r, mountPrevKey)
 	if !ok || stack == nil {
@@ -487,6 +501,7 @@ func pushMountPrev(r *core.Registry) {
 		_ = r.Capabilities.Set(mountPrevKey, stack)
 	}
 	stack.entries = append(stack.entries, mountedPrev{ops: prevOps, hadOps: hadOps})
+	praxis.SetHostFileOps(r, ops)
 }
 
 // doMountWord implements IO.mount: validate the handler map, save the
@@ -510,8 +525,7 @@ func doMountWord(args []core.Value, r *core.Registry) ([]core.Value, error) {
 		return nil, r.BoruErrorHint("mount_error", "mount: a mounted filesystem needs at least a `read` handler", "mount",
 			"supply {read: ([p] => [...]), ...}; unhandled operations decline cleanly")
 	}
-	pushMountPrev(r)
-	praxis.SetHostFileOps(r, &boruFileOps{r: r, handlers: handlers})
+	mountOps(r, &boruFileOps{r: r, handlers: handlers})
 	return nil, nil
 }
 
@@ -550,8 +564,7 @@ func doMountZipWord(args []core.Value, r *core.Registry, opts core.Value) ([]cor
 	if writable {
 		ops = capabilities.NewOverlay(capabilities.NewMem(), zfs)
 	}
-	pushMountPrev(r)
-	praxis.SetHostFileOps(r, ops)
+	mountOps(r, ops)
 	return nil, nil
 }
 
@@ -561,6 +574,8 @@ func doMountZipWord(args []core.Value, r *core.Registry, opts core.Value) ([]cor
 // resolves its includes through the registry's effective file access at
 // the time of the read (readingFormat).
 func doUnmountWord(_ []core.Value, r *core.Registry) ([]core.Value, error) {
+	mountMu.Lock()
+	defer mountMu.Unlock()
 	stack, ok, _ := core.Cap[*mountStack](r, mountPrevKey)
 	if !ok || stack == nil || len(stack.entries) == 0 {
 		return nil, r.BoruError("unmount_error", "unmount: no mounted filesystem to unmount", "unmount")

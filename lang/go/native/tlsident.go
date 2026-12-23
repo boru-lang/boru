@@ -3,6 +3,7 @@ package native
 import (
 	"crypto/tls"
 	"net/http"
+	"sync"
 
 	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/praxis/go/capabilities"
@@ -97,6 +98,47 @@ func TLSServerConfigForProfile(r *Registry, p capabilities.ServerTLSProfile, wor
 // connection reuse for the overflow profiles.
 const transportCacheMax = 64
 
+// transportCache is a registry's profile→transport cache. It sits in the
+// registry's capability store, which the program's forks share — a
+// connection handler, a timer's body, an await branch — and any of them
+// may fetch at once, so its map is behind a lock of its own (NUR563).
+type transportCache struct {
+	mu sync.Mutex
+	m  map[capabilities.TLSProfile]http.RoundTripper
+}
+
+// get returns the transport cached for p, if any.
+func (c *transportCache) get(p capabilities.TLSProfile) (http.RoundTripper, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	rt, ok := c.m[p]
+	return rt, ok
+}
+
+// put caches rt for p while the cache has room, and returns the transport
+// to use: the one another fetch cached for p meanwhile, if it did, so a
+// profile keeps one transport and its connections.
+func (c *transportCache) put(p capabilities.TLSProfile, rt http.RoundTripper) http.RoundTripper {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if cached, ok := c.m[p]; ok {
+		return cached
+	}
+	if len(c.m) < transportCacheMax {
+		c.m[p] = rt
+	}
+	return rt
+}
+
+// transportCacheOf returns r's transport cache, making it on first use:
+// one cache however many forks fetch first at once (core.CapOrStore).
+func transportCacheOf(r *Registry) *transportCache {
+	c, _ := core.CapOrStore(r, CapHTTPTransports, func() *transportCache {
+		return &transportCache{m: map[capabilities.TLSProfile]http.RoundTripper{}}
+	})
+	return c
+}
+
 // ResolveTransport resolves a profile to a transport, caching per
 // REGISTRY rather than per process. The cache cannot be global: a
 // profile names its identity, and two registries may bind the same name
@@ -108,27 +150,20 @@ func ResolveTransport(r *Registry, p capabilities.TLSProfile, word string) (http
 	if err != nil {
 		return nil, err
 	}
-	cache, _, _ := core.Cap[map[capabilities.TLSProfile]http.RoundTripper](r, CapHTTPTransports)
-	if rt, ok := cache[p]; ok {
+	if r == nil {
+		// The cache lives on the registry; without one there is nowhere
+		// to put it. Handlers are reachable with a nil registry from
+		// direct-call tests, so this returns the transport uncached
+		// rather than dereferencing nil.
+		return EffectiveHTTPOps(r).Transport(p, id)
+	}
+	cache := transportCacheOf(r)
+	if rt, ok := cache.get(p); ok {
 		return rt, nil
 	}
 	rt, err := EffectiveHTTPOps(r).Transport(p, id)
 	if err != nil {
 		return nil, err
 	}
-	if r == nil {
-		// The cache lives on the registry; without one there is nowhere
-		// to put it. Handlers are reachable with a nil registry from
-		// direct-call tests, so this returns the transport uncached
-		// rather than dereferencing nil.
-		return rt, nil
-	}
-	if cache == nil {
-		cache = map[capabilities.TLSProfile]http.RoundTripper{}
-		_ = r.Capabilities.Set(CapHTTPTransports, cache)
-	}
-	if len(cache) < transportCacheMax {
-		cache[p] = rt
-	}
-	return rt, nil
+	return cache.put(p, rt), nil
 }

@@ -25,6 +25,7 @@ func registry(r *core.Registry, w io.Writer) {
 	_ = core.NewCapabilityRegistry()      // want `core.NewCapabilityRegistry makes a capability store`
 	var _ *core.CapabilityRegistry        // want `core.CapabilityRegistry is the host's capability store`
 	_, _, _ = core.Cap[int](r, "x")       // want `core.Cap reads a capability the host installed`
+	_, _ = core.CapOrStore(r, "x", mkInt) // want `core.CapOrStore reads a capability the host installed, or installs one`
 	_ = core.CapPolicy                    // want `core.CapPolicy names the host's policy capability`
 	core.PrintHandler(r)                  // want `core.PrintHandler writes to the program's output stream`
 	r.InheritObserveHooks(r)              // want `core.Registry.InheritObserveHooks shares the host's hooks into another registry`
@@ -76,3 +77,5 @@ func clock(ctx context.Context) {
 	defer cancel()
 	<-inner.Done()
 }
+
+func mkInt() int { return 0 }

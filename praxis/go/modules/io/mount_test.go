@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -72,8 +73,7 @@ func TestJsonicIncludeFollowsMountAndUnmount(t *testing.T) {
 	memB := capabilities.NewMem()
 	memB.Files["doc.jsonic"] = []byte(`{@"inc.jsonic", w:3}`)
 	praxis.SetHostFileOps(r, memA)
-	pushMountPrev(r)
-	praxis.SetHostFileOps(r, memB)
+	mountOps(r, memB)
 	if err := runBoruError(t, r, []core.Value{core.NewWord("read"), pathV("doc.jsonic")}); err == nil ||
 		!strings.Contains(err.Error(), "inc.jsonic") {
 		t.Errorf("while mounted, the include read past the mount: %v", err)
@@ -449,5 +449,46 @@ func TestMountRemainingArms(t *testing.T) {
 	noRead := core.NewOrderedMap()
 	if _, err := doMountWord([]core.Value{core.NewMap(noRead)}, r3); err == nil || !strings.Contains(err.Error(), "needs at least a `read` handler") {
 		t.Errorf("missing read handler = %v", err)
+	}
+}
+
+// A program's forks share its capability store — a connection handler, a
+// timer's body, an await branch — and with it the file access and the mount
+// stack. Forks that mount and unmount at once neither race (the race lane
+// runs this under the detector) nor tear the stack, since each mount and
+// each unmount is one step (mountMu, NUR563). However they interleave, no
+// unmount finds the stack empty, and once every mount is unmounted the file
+// access the registry started with is back and the stack is gone.
+func TestForksMountAndUnmountAtOnce(t *testing.T) {
+	r, err := defaultRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	registerIOWords(r)
+	base := capabilities.NewMem()
+	base.Files["x"] = []byte("base")
+	praxis.SetHostFileOps(r, base)
+	program, err := parser.Parse(`for [0 25] [ mount {read: (p:Pathon => ["m"])}; unmount; ]`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	forks := make([]*core.Registry, 4)
+	for i := range forks {
+		forks[i] = r.ForkConcurrent()
+	}
+	var wg sync.WaitGroup
+	for _, fork := range forks {
+		wg.Go(func() {
+			if _, err := core.NewTop(fork).Run(program); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	if b, err := praxis.HostFileOps(r).ReadFile("x"); err != nil || string(b) != "base" {
+		t.Errorf("after every unmount the file access reads %q (%v), want the registry's own, base", b, err)
+	}
+	if _, ok, _ := core.Cap[*mountStack](r, mountPrevKey); ok {
+		t.Error("the mount stack outlived its last unmount")
 	}
 }
