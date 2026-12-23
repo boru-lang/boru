@@ -7,8 +7,8 @@ import (
 	core "github.com/boru-lang/boru/core/go"
 )
 
-// Tests for the quote words (quote.go): quote and codequote, reach and
-// word, which moved here from lang/go/native.
+// Tests for the quote words (quote.go): quote and codequote, referent,
+// reach and word, which moved here from lang/go/native.
 
 func TestQuoteWordsAnswers(t *testing.T) {
 	wantAnswers(t, opsReg(t), [][2]string{
@@ -56,6 +56,47 @@ func TestQuoteCapturesTheReferent(t *testing.T) {
 	}
 	n := core.NewInteger(1)
 	captureAtomReferent(&n, r)
+}
+
+// referent is quote's inverse: what an atom's name refers to. That is what
+// quote recorded for the atom, which outlives a binding of the name made
+// since, or else what the name is bound to now. An unbound name is refused
+// with referent_error, and so is a value the Atom slot admits that holds no
+// atom (a type literal of Atom), rather than read as a name it has not got.
+func TestReferent(t *testing.T) {
+	r := opsReg(t)
+	r.Defs.Push("xv", core.NewInteger(5))
+	wantAnswers(t, r, [][2]string{
+		{`referent xv/q`, `5`},
+		{`referent (quote xv)`, `5`},
+		{`referent zz-unbound-name-zz/q`, `ERROR:referent: atom "zz-unbound-name-zz" has no referent (name is unbound)`},
+	})
+	_, err := runSrc(t, r, `referent zz-unbound-name-zz/q`)
+	wantCode(t, "referent of an unbound name", err, "referent_error", "referent")
+
+	quoted, err := runSrc(t, r, `quote xv`)
+	if err != nil || len(quoted) != 1 {
+		t.Fatalf("quote xv = %v, %v", quoted, err)
+	}
+	r.Defs.Push("xv", core.NewInteger(9))
+	if out, err := referentHandler(quoted, nil, nil, r); err != nil || len(out) != 1 || out[0].String() != "5" {
+		t.Errorf("referent of what quote recorded = %v, %v; want 5", out, err)
+	}
+	if out, err := runSrc(t, r, `referent xv/q`); err != nil || len(out) != 1 || out[0].String() != "9" {
+		t.Errorf("referent of a name quote did not record = %v, %v; want the binding now, 9", out, err)
+	}
+	// An atom that carries no referent at all (one a host builds, as here;
+	// a program's atoms are given theirs when it loads) is resolved against
+	// the bindings when referent runs.
+	if out, err := referentHandler([]core.Value{core.NewAtom("xv")}, nil, nil, r); err != nil || len(out) != 1 || out[0].String() != "9" {
+		t.Errorf("referent of an atom with no referent = %v, %v; want the binding now, 9", out, err)
+	}
+
+	_, err = referentHandler([]core.Value{core.NewTypeLiteral(core.TAtom)}, nil, nil, r)
+	wantCode(t, "referent of a type literal", err, "referent_error", "referent")
+	if err == nil || !strings.Contains(err.Error(), "referent: expected an atom") {
+		t.Errorf("referent of a type literal: %v; want \"expected an atom\"", err)
+	}
 }
 
 // reach's key list: a word, atom, string or number is a lenient get; a `!`

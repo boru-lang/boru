@@ -9,8 +9,8 @@ import (
 	core "github.com/boru-lang/boru/core/go"
 )
 
-// The "await" word lives in miscNatives (native_misc.go). Below
-// are the parallel-branch helpers used by the dispatcher.
+// The "await" word is one of AsyncNatives (async.go). Below are the
+// parallel-branch helpers used by the dispatcher.
 
 // parallelResult holds the outcome of one parallel branch.
 type parallelResult struct {

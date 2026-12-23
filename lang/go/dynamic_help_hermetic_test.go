@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/boru-lang/boru/lang/go/native"
+	"github.com/boru-lang/boru/praxis/go/describe"
 	"github.com/boru-lang/boru/pure/go/help"
 )
 
@@ -199,7 +199,7 @@ func TestCheckEvaluatesNoHelpExample(t *testing.T) {
 		t.Fatalf("check: %v", cerr)
 	}
 	reg := a.NativeRegistry()
-	info := native.BuildFuncInfo(reg, "zlazy9")
+	info := describe.BuildFuncInfo(reg, "zlazy9")
 	if info == nil {
 		t.Fatal("the checked program's own fn must be describable")
 	}
@@ -212,7 +212,7 @@ func TestCheckEvaluatesNoHelpExample(t *testing.T) {
 		t.Errorf("a check must not evaluate the word's help example:\n%s", got)
 	}
 	// Describing it does evaluate, on demand.
-	if got := native.FormatWordHelp(reg, *info); !strings.Contains(got, ";# 2") {
+	if got := describe.FormatWordHelp(reg, *info); !strings.Contains(got, ";# 2") {
 		t.Errorf("describing the word must generate its example on demand:\n%s", got)
 	}
 }

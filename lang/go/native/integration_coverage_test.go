@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/boru-lang/boru/praxis/go/capabilities"
+	pure "github.com/boru-lang/boru/pure/go"
 )
 
 // === 1. var word ===
@@ -371,7 +372,7 @@ func TestIntegModuleImportAll(t *testing.T) {
 	if len(result) != 1 || ModuleNSOf(result[0]) == nil {
 		t.Fatalf("stuff should be a module namespace, got %v", result)
 	}
-	v, ok := moduleExportGet(result[0], "val")
+	v, ok := pure.ModuleExportGet(result[0], "val")
 	_as9, _ := AsInteger(v)
 	if !ok || _as9 != 99 {
 		t.Errorf("stuff.val = %v, want 99", v)

@@ -1,19 +1,20 @@
-package native
-
-import (
-	"fmt"
-	"io"
-	"sort"
-	"strings"
-
-	"github.com/boru-lang/boru/praxis/go/loader"
-	"github.com/boru-lang/boru/pure/go/help"
-)
-
-// This file holds the shared implementation of the `describe` language word so
-// the REPL word (describeWordHandler / describeSelfHandler in native_misc.go)
-// and the REPL `/describe` meta-command render identically — and the same way
-// the CLI `boru describe` does. The forms mirror the CLI:
+// Package describe holds the words that write the language's documentation,
+// help and describe, and the library under them: what a word, a category,
+// a module or a module's word is, rendered from a live registry, with the
+// examples of a word defined after startup evaluated when it is described.
+// The CLI's describe and the language server's hover use the same library,
+// and the language server's member completion reads MembersOfType.
+//
+// They are not pure (design/CLI-BASE-LAYER.0.md §3.3). help and describe
+// write to the registry's Output; describe loads a module to describe it,
+// through the loader (github.com/boru-lang/boru/praxis/go/loader) and the
+// registry's file access; and a described word's examples are run on the
+// registry itself, each behind a fresh in-memory file system and an empty
+// input, with the registry's definitions, step budget and diagnostics put
+// back afterwards (FormatWordHelp).
+//
+// The forms the describe word takes, the REPL's /describe and the CLI's
+// boru describe, are the same:
 //
 //	describe                       a categorised guide to words and modules
 //	describe add                   full docs for one word
@@ -23,13 +24,33 @@ import (
 //
 // Module references carry a ':' so they must be quoted in source; the index
 // hints show the quoted form. Unlike the CLI (which has nothing imported and
-// scans the module set for a dotted Namespace.word), this runs in a live engine
-// and consults the imported namespace bindings first.
+// scans the module set for a dotted Namespace.word), the word runs in a live
+// engine and consults the imported namespace bindings first.
+//
+// # Use
+//
+//	if err := describe.Install(r); err != nil { // help and describe
+//		return err
+//	}
+//	describe.EnableDynamicHelp(r) // examples of the words defined from now on
+package describe
 
-// DescribeIndex writes the categorised guide: every built-in word grouped by
+import (
+	"errors"
+	"fmt"
+	"io"
+	"sort"
+	"strings"
+
+	core "github.com/boru-lang/boru/core/go"
+	"github.com/boru-lang/boru/praxis/go/loader"
+	"github.com/boru-lang/boru/pure/go/help"
+)
+
+// Index writes the categorised guide: every built-in word grouped by
 // category, the loadable modules, then how to drill into each. It is the body
 // of the no-argument `describe`.
-func DescribeIndex(w io.Writer) {
+func Index(w io.Writer) {
 	fmt.Fprint(w, "boru language reference — built-in words by category, and loadable modules.\n\n")
 	fmt.Fprint(w, "Words:\n")
 	help.WriteWordsByCategory(w)
@@ -43,11 +64,13 @@ func DescribeIndex(w io.Writer) {
 	fmt.Fprint(w, "Docs: "+help.ReferenceURL+"\n")
 }
 
-// DescribeName writes documentation for a word, category, module, or module
-// word. It resolves live registry state (imported modules, user-defined
+// Name writes documentation for a word, category, module, or module word.
+// It resolves live registry state (imported modules, user-defined
 // class/surface types) and, for an unrecognised name, tries to load it as a
-// module. r may be nil — static word lookups still work.
-func DescribeName(r *Registry, w io.Writer, name string) {
+// module. r may be nil: the categories and the static entries of the
+// language's words still answer, and a module, which only a registry can
+// load, does not.
+func Name(r *core.Registry, w io.Writer, name string) {
 	// A ':' marks a module reference: "boru:type-util", "boru:type-util:foo",
 	// or "type-util:foo". No word or def name carries a colon.
 	if strings.Contains(name, ":") {
@@ -74,14 +97,14 @@ func DescribeName(r *Registry, w io.Writer, name string) {
 		if bound, ok := r.Defs.Top(name); ok {
 			// A type name denotes its node (the Stage 2 flip); the
 			// schema/contract to show is the node's recorded content.
-			if body, bok := TypeContentOf(bound); bok {
+			if body, bok := core.TypeContentOf(bound); bok {
 				bound = body
 			}
-			if IsClassType(&bound) {
+			if core.IsClassType(&bound) {
 				fmt.Fprint(w, formatTypeSchema(name, bound))
 				return
 			}
-			if IsSurfaceType(bound) {
+			if core.IsSurfaceType(bound) {
 				fmt.Fprint(w, formatSurfaceSchema(name, bound))
 				return
 			}
@@ -101,18 +124,16 @@ func DescribeName(r *Registry, w io.Writer, name string) {
 
 	// A bare built-in module name (math-util, string-util, …).
 	if help.ModuleSummary(name) != "" {
-		if desc, err := loader.Resolve(r, "boru:"+name); err == nil {
+		if desc, err := resolveModule(r, "boru:"+name); err == nil {
 			writeModuleDesc(w, "boru:"+name, desc)
 			return
 		}
 	}
 
 	// Unknown: give it one more chance as a loadable module (installed/file).
-	if r != nil {
-		if desc, err := loader.Resolve(r, name); err == nil {
-			writeModuleDesc(w, name, desc)
-			return
-		}
+	if desc, err := resolveModule(r, name); err == nil {
+		writeModuleDesc(w, name, desc)
+		return
 	}
 
 	fmt.Fprintf(w, "describe: no description available for %q\n", name)
@@ -122,7 +143,7 @@ func DescribeName(r *Registry, w io.Writer, name string) {
 // describeModulePathTo renders a module, or one word within it, for a
 // colon-form name. Built-in modules resolve through the native resolver;
 // anything else is loaded on demand.
-func describeModulePathTo(r *Registry, w io.Writer, name string) {
+func describeModulePathTo(r *core.Registry, w io.Writer, name string) {
 	modRef, word := splitModulePath(name)
 	resolveRef := modRef
 	displayRef := modRef
@@ -132,7 +153,7 @@ func describeModulePathTo(r *Registry, w io.Writer, name string) {
 		displayRef = "boru:" + short
 	}
 
-	desc, err := loader.Resolve(r, resolveRef)
+	desc, err := resolveModule(r, resolveRef)
 	if err != nil {
 		fmt.Fprintf(w, "describe: cannot load module %q: %s\n", modRef, err)
 		fmt.Fprintln(w, "Run `describe` (no argument) to list words and modules.")
@@ -155,6 +176,19 @@ func describeModulePathTo(r *Registry, w io.Writer, name string) {
 	}
 }
 
+// errNoRegistry is resolveModule's answer for a nil registry.
+var errNoRegistry = errors.New("no registry to load it with")
+
+// resolveModule resolves the module ref on r through the loader (Resolve):
+// a "boru:" name through the registry's native resolver, anything else as
+// a file or folder module. A nil registry has none of them.
+func resolveModule(r *core.Registry, ref string) (core.ModuleDesc, error) {
+	if r == nil {
+		return core.ModuleDesc{}, errNoRegistry
+	}
+	return loader.Resolve(r, ref)
+}
+
 // splitModulePath separates a colon-form name into a module reference and an
 // optional word. "boru:type-util:foo" → ("boru:type-util", "foo");
 // "boru:type-util" → ("boru:type-util", ""); "type-util:foo" → ("type-util",
@@ -174,7 +208,7 @@ func splitModulePath(name string) (modRef, word string) {
 
 // writeModuleDesc prints a module's summary (when built-in) and the words it
 // exports, plus how to import and drill into them.
-func writeModuleDesc(w io.Writer, ref string, desc ModuleDesc) {
+func writeModuleDesc(w io.Writer, ref string, desc core.ModuleDesc) {
 	if summary := help.ModuleSummary(strings.TrimPrefix(ref, "boru:")); summary != "" {
 		fmt.Fprintf(w, "%s — %s\n", ref, summary)
 	} else {
@@ -205,7 +239,7 @@ func writeModuleDesc(w io.Writer, ref string, desc ModuleDesc) {
 
 // exportInfoFromDesc resolves a single word across a descriptor's export
 // namespaces (walked sorted, for determinism) and builds its help.FuncInfo.
-func exportInfoFromDesc(desc ModuleDesc, word string) *help.FuncInfo {
+func exportInfoFromDesc(desc core.ModuleDesc, word string) *help.FuncInfo {
 	nss := make([]string, 0, len(desc.Exports))
 	for ns := range desc.Exports {
 		nss = append(nss, ns)
@@ -231,7 +265,7 @@ func exportInfoFromDesc(desc ModuleDesc, word string) *help.FuncInfo {
 
 // exportWordNames returns every exported word (dotted with its namespace),
 // sorted — used to hint after a missing-word error.
-func exportWordNames(desc ModuleDesc) []string {
+func exportWordNames(desc core.ModuleDesc) []string {
 	var out []string
 	for ns, om := range desc.Exports {
 		if om == nil {

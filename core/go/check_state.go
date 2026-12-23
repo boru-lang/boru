@@ -1121,7 +1121,7 @@ func (c *CheckState) IsolateBudget() func() {
 
 // IsolateFnAnalysis snapshots the fn-body ANALYSIS MEMO family and returns a
 // restore func — the seventh leak channel of the synthetic help-example
-// evaluation (lang/go/native/native_help.go's makeDynamicEval, whose header
+// evaluation (praxis/go/describe/help.go's makeDynamicEval, whose header
 // enumerates all seven).
 //
 // WHY THIS IS A LEAK AT ALL. The help hook fires from installFnDef on EVERY fn

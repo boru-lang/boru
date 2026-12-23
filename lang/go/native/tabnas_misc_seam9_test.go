@@ -4,9 +4,9 @@ import (
 	"testing"
 )
 
-// Seam-9 coverage (W9_nativeC) for native_misc.go (write handler error
-// propagation) and the file loader's error on a missing file. The format
-// module's tests hold the rest of this wave (OptsToMap).
+// Seam-9 coverage (W9_nativeC) for the file loader's error on a missing
+// file. The format module's tests hold the rest of this wave (OptsToMap),
+// and boru:io's (praxis/go/modules/io) the write handler's error.
 
 func TestW9ImportMissingFile(t *testing.T) {
 	r := seam5Reg(t)

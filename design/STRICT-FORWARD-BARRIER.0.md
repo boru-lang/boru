@@ -272,9 +272,9 @@ Against:
 - ~~Surface keyword slots in `boru describe`~~ — `help.SigInfo.Keywords`
   renders a keyword slot as `fn/q` / `gen/q` / `<ctor>/q` instead of a
   bare `Atom`, so `boru describe def` distinguishes every overload
-  (`native_help.go::sigKeywordSlots`, `help.go::writeSigs`). A
-  capture-any `/q` slot (no pattern, e.g. `quote`'s `[Atom]`) stays
-  bare.
+  (`praxis/go/describe/help.go::sigKeywordSlots`,
+  `pure/go/help/help.go::writeSigs`). A capture-any `/q` slot (no
+  pattern, e.g. `quote`'s `[Atom]`) stays bare.
 - ~~The boru-authored surface~~ — a `/q` param whose atom names no type
   is a KEYWORD slot: `def between fn [[a:Integer in/q b:Integer] …]`
   matches only the literal word `in` (`fn_params.go::keywordParam`,

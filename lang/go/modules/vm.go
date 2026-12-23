@@ -5,6 +5,7 @@ import (
 
 	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/lang/go/native"
+	"github.com/boru-lang/boru/praxis/go/describe"
 	"github.com/boru-lang/boru/praxis/go/policy"
 	pure "github.com/boru-lang/boru/pure/go"
 )
@@ -362,7 +363,7 @@ func newSubEngineRegistry(parent, caller *native.Registry, pol policy.Policy) (*
 	if resolveFn != nil {
 		subReg.Modules.Resolver = resolveFn
 	}
-	native.EnableDynamicHelp(subReg)
+	describe.EnableDynamicHelp(subReg)
 	subReg.MarkReady()
 	return subReg, nil
 }

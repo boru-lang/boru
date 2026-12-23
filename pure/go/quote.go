@@ -1,12 +1,17 @@
 package pure
 
-import core "github.com/boru-lang/boru/core/go"
+import (
+	"fmt"
+
+	core "github.com/boru-lang/boru/core/go"
+)
 
 // The quote words (InstallQuote, the set pure/quote): quote and codequote,
 // which hold a value back from evaluation — a word as an Atom that records
 // what its name was bound to, a list as data, and for codequote a paren as
-// code; reach, which builds a lens over a receiver from a key list; and
-// word, which binds a value that splices where it is referenced.
+// code; referent, which answers what an Atom's name refers to; reach, which
+// builds a lens over a receiver from a key list; and word, which binds a
+// value that splices where it is referenced.
 
 var quoteNatives = []core.NativeFunc{
 	{
@@ -109,6 +114,16 @@ var quoteNatives = []core.NativeFunc{
 			},
 		},
 	},
+
+	// `referent <atom>` is quote's inverse: what the atom's name refers to
+	// (referentHandler).
+	{
+		Name: "referent",
+
+		Signatures: []core.Signature{
+			{Args: []*core.Type{core.TAtom}, Impl: core.Go(referentHandler), Returns: []*core.Type{core.TAny}, BarrierPos: -1},
+		},
+	},
 }
 
 // quoteWordHandler marks the captured atom (already converted from the
@@ -146,6 +161,27 @@ func captureAtomReferent(v *core.Value, r *core.Registry) {
 	if bound, ok := r.Defs.TopValue(name); ok {
 		core.SetAtomReferent(v, bound)
 	}
+}
+
+// referentHandler implements `referent`: given an atom, return what its name
+// refers to. A captured snapshot (from `quote` or the load-time resolution
+// pass) is returned as-is; otherwise the atom's name is resolved against the
+// current bindings (the lazy fallback, which covers a bare `name/q` whose
+// binding was made at runtime). An atom whose name is unbound is an error.
+func referentHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
+	v := args[0]
+	if ref, ok := core.AtomReferent(v); ok {
+		return []core.Value{ref}, nil
+	}
+	name, err := core.AsAtom(v)
+	if err != nil {
+		return nil, r.BoruError("referent_error", "referent: expected an atom", "referent")
+	}
+	if bound, ok := r.Defs.Top(name); ok {
+		return []core.Value{bound}, nil
+	}
+	return nil, r.BoruError("referent_error",
+		fmt.Sprintf("referent: atom %q has no referent (name is unbound)", name), "referent")
 }
 
 // reachHandler builds an inert Reach over a receiver value (args[0]) and a

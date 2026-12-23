@@ -9,9 +9,9 @@ values (`valof`, `apply` and their kin), `make`, the structural
 `behave` and their kin), `inspect` and `canon`, the flex and XML words,
 the storage and accessor words (`get`, `set`, `has` and their kin), the
 array and map words (`each`, `fold`, `keys` and their kin), the list
-words (`size`, `filter`, `join` and their kin), `quote`, `word` and
-`walk`, and, for a host that opts in to them, the macro words (`macro`,
-`gensym`, `mini`, `parse`, `emit` and their kin). Its package
+words (`size`, `filter`, `join` and their kin), `quote`, `referent`,
+`word` and `walk`, and, for a host that opts in to them, the macro words
+(`macro`, `gensym`, `mini`, `parse`, `emit` and their kin). Its package
 [help](https://pkg.go.dev/github.com/boru-lang/boru/pure/go/help) is
 the documentation the words carry: each word's entry, the categories,
 the module catalog and the renderers behind the language's `describe`;
@@ -90,7 +90,7 @@ Bytes, and the binary frames: `Binary`, `BinarySpec`, `unpack`,
 (`slice`, `stack`, `size`, `flatten`, `filter`, `join`, `push`, `pop`,
 `unshift`, `shift`), `InstallMake` (`make`), `InstallMap` (`keys`,
 `vals`), `InstallModule` (`module`, `import`, `export`), `InstallQuote`
-(`quote`, `codequote`, `reach`, `word`),
+(`quote`, `codequote`, `reach`, `referent`, `word`),
 `InstallSort` (`sort`), `InstallStorage` (`get`, `dot`, `set`, `del`,
 `context`), `InstallTypes` (`refine`, `class`, `enum`, `surface`,
 `exposes`, `typeof`, `is`, `as`, `convert`, `tor`, `tand`, `tnot`,
@@ -140,7 +140,7 @@ them.
 - **inspect and canon.** `inspect` describes a word, a value or a type
   as a map — a word's kind and each signature's argument and return
   types, a value's type, a type's kind and its fields, alternatives,
-  child, bounds or function shape: the data behind lang's `describe`.
+  child, bounds or function shape: the data behind praxis's `describe`.
   `canon` writes a value as the boru source that reads back as it:
   `canon [1 'x']` is the String `[1 'x']`, and a value nested past the
   depth bound is refused. A value whose identity is a live container — a
@@ -294,7 +294,9 @@ import: here `boru:string-util` has no `normalize` word and refuses a
 it one (`modules.StringUtilWith`), as
 [lang](https://pkg.go.dev/github.com/boru-lang/boru/lang/go) does with
 the [format module](https://pkg.go.dev/github.com/boru-lang/boru/pure/format/go/normalize)'s. The
-words `help` and `describe`, which print, are lang's. The module is at major version zero, and a
+words `help` and `describe`, which print, are
+[praxis](https://pkg.go.dev/github.com/boru-lang/boru/praxis/go/describe)'s.
+The module is at major version zero, and a
 release may change its API. It needs Go 1.27 or newer.
 
 MIT licensed; see [LICENSE](https://github.com/boru-lang/boru/blob/main/LICENSE).

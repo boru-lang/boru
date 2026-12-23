@@ -3,6 +3,7 @@ package native
 import (
 	basic "github.com/boru-lang/boru/basic/go"
 	"github.com/boru-lang/boru/basic/go/content"
+	"github.com/boru-lang/boru/praxis/go/describe"
 	"github.com/boru-lang/boru/praxis/go/fileinfo"
 	"github.com/boru-lang/boru/praxis/go/loader"
 	"github.com/boru-lang/boru/praxis/go/output"
@@ -59,8 +60,7 @@ func initModuleRegistry(child *Registry) {
 }
 
 // langSets returns the language's sets of words, in the order Register
-// installs them. It is built when called, not at package initialisation:
-// miscNatives is assigned in an init function.
+// installs them. It is built when called, not at package initialisation.
 func langSets() []func(*Registry) error {
 	return []func(*Registry) error{
 		pure.InstallMake,
@@ -96,10 +96,12 @@ func langSets() []func(*Registry) error {
 		// The bytes words: conversion, slicing, concatenation and the
 		// binary frames.
 		pure.InstallBytes,
-		// help, describe and referent. printstr, read, write, stdin,
-		// stdout, stderr and trace are the boru:io module's
-		// (praxis/go/modules/io), and print is praxis's (below).
-		nativeSet("lang/misc", miscNatives),
+		// help and describe, which write the language's documentation
+		// (praxis/go/describe). referent is pure's quote set's (below);
+		// printstr, read, write, stdin, stdout, stderr and trace are the
+		// boru:io module's (praxis/go/modules/io), and print is praxis's
+		// (below).
+		describe.Install,
 		// The module words (module / import / export). A module body runs
 		// on a default registry of its own, and the modules a file holds are
 		// the loader's (praxis/go/loader); Register installs both.
@@ -120,7 +122,8 @@ func langSets() []func(*Registry) error {
 		// mini / parse / emit), which pure.Register leaves out.
 		pure.InstallMacro,
 		// The list words (slice / stack / size / flatten / filter / join and
-		// the list mutators), quote and its siblings, and walk.
+		// the list mutators), quote and its siblings (referent among them),
+		// and walk.
 		pure.InstallList,
 		pure.InstallQuote,
 		pure.InstallWalk,

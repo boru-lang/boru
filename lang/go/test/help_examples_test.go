@@ -10,6 +10,7 @@ import (
 	"github.com/boru-lang/boru/lang/go/native"
 	parser "github.com/boru-lang/boru/parser/go"
 	"github.com/boru-lang/boru/praxis/go/capabilities"
+	"github.com/boru-lang/boru/praxis/go/describe"
 	"github.com/boru-lang/boru/pure/go/help"
 )
 
@@ -34,7 +35,7 @@ func TestHandAuthoredExamplesWin(t *testing.T) {
 		{"fold", `0 fold [add] [1 2 3 4]`, ``},
 	}
 	for _, c := range cases {
-		info := native.BuildFuncInfo(reg, c.word)
+		info := describe.BuildFuncInfo(reg, c.word)
 		if info == nil {
 			t.Errorf("%s: no FuncInfo", c.word)
 			continue
@@ -65,7 +66,7 @@ func TestHelpAllWords(t *testing.T) {
 
 	for _, word := range words {
 		t.Run(word, func(t *testing.T) {
-			info := native.BuildFuncInfo(reg, word)
+			info := describe.BuildFuncInfo(reg, word)
 			if info == nil {
 				t.Skipf("no func info for %q (simple def)", word)
 				return
@@ -158,7 +159,7 @@ func TestHelpExamplesCorrect(t *testing.T) {
 		if e := help.Lookup(word); e != nil && len(e.Examples) > 0 {
 			continue
 		}
-		info := native.BuildFuncInfo(reg, word)
+		info := describe.BuildFuncInfo(reg, word)
 		if info == nil {
 			continue
 		}

@@ -20,9 +20,11 @@ the words of the process model — processes, services and the Patrun
 table they route through (`process`); from slice 10, `boru:net`, with
 fetch, the sockets, the codecs and TLS (`modules/net`); from slice 11,
 `boru:tui` and `boru:vault` (`modules/tui`, `modules/vault`), whose
-terminal and vault are the host's to give; and, from slice 12, the
-loader of the modules a file holds (`loader`), the two hooks the module
-words leave to the host. The other words follow from `lang` by slices.
+terminal and vault are the host's to give; from slice 12, the loader of
+the modules a file holds (`loader`), the two hooks the module words
+leave to the host; and, from slice 13, the `help` and `describe` words,
+with the members a value of a type answers (`describe`). The other
+words follow from `lang` by slices.
 It sits below `lang`:
 
 ```
@@ -71,7 +73,11 @@ kit; and `loader` the kernel, the root package with `capabilities` and
 `modules/io` (a data file reads as boru:io's `read` does, and a body
 takes the slots of its importer's formats), pure (a body runs as the
 module words run one, `RunModuleBodyCover`) and `pure/format` (the
-default extensions).
+default extensions); and `describe` the kernel, the root package with
+`capabilities` (the file system an example is lent), `loader` (a module
+a page names loads as `import` loads it), pure (the returns it infers
+for a word, the specs it renders, a module's exports) and
+`pure/go/help` (the documentation it renders).
 
 ## What lives here
 
@@ -250,6 +256,33 @@ default extensions).
   exports, for `describe`. `lang` installs the loader on every registry
   it builds (`lang/go/native/module_host.go`); its tests of the module
   words through `lang.New()` stay there.
+- `describe/` — the `help` and `describe` words (`words.go`) and what
+  they render with (`describe.go`, `help.go`), and the members a value
+  of a type answers (`members.go`). `Install` installs the set
+  `praxis/describe`: `help` writes the overview to the registry's
+  `Output`; `describe` with no argument writes the guide to the words by
+  category and the modules, and with a name (a String or an Atom; a bare
+  word is quoted) what `Name` writes for it. `Index` and `Name` write
+  the same pages to a writer the host gives (the CLI's `boru describe`,
+  the REPL's `/describe`, `Debug.explain`); `Name` takes a nil registry,
+  where the categories and the language's static entries still answer.
+  A name that is no word or category loads as a module, as `import`
+  loads it (`loader.Resolve`): with the writing, the reason these words
+  are praxis's and not pure's (plan §3.3). `referent`, which only reads
+  the bindings, is pure's (`pure/go/quote.go`). `EnableDynamicHelp`
+  asks the kernel to note each word defined after startup, and
+  `FormatWordHelp` computes such a word's examples when its page is
+  first asked for (`makeDynamicEval`), hermetically: the output goes
+  nowhere, the input is empty, and a fresh in-memory file system holding
+  the files `a` to `e` is lent for the example and taken back after it.
+  The results are the registry's (`NoteHelpExamples`), so a second page
+  does not run the example again. `BuildFuncInfo`,
+  `BuildQualifiedFuncInfo`, `FnDefFromValue` and `FnDefFuncInfo` read a
+  word's signatures into `pure/go/help`'s `FuncInfo`, which that package
+  formats. `MembersOfType` lists the members that may follow a value of
+  a type after a `.`, for the language server's completion, and
+  `MicronLeafNames` the micron leaves it has a table for (`lang`'s
+  `TestMicronLeafTableSync` checks the table against the kernel's).
 - `output/` — `print` (`print.go`): `InstallPrint` installs the set
   `praxis/print`, whose one word writes a value's print form
   (`core.FormatForPrintStrict`) and a newline to the registry's
@@ -446,8 +479,9 @@ The words come here from `lang` by slices (design/CLI-BASE-LAYER.0.md
 §3.6 and §11). `print`, the source-location words, `boru:rand`,
 `boru:time-util`, `boru:log`, `boru:io`, with the file and environment
 words, the process model's words, fetch, `boru:net` and TLS,
-`boru:tui` and `boru:vault`, and the loader of the modules a file holds
-are here; next are `help`, `describe` and `referent`; then
-`boru:debug`, `vm`, `repl` and `test`, with `boru:vault-tui`. Each slice leaves `lang.New()`
+`boru:tui` and `boru:vault`, the loader of the modules a file holds,
+and `help` and `describe` are here (`referent` went to pure's quote
+set); next are `boru:debug`, `vm`, `repl` and `test`, with
+`boru:vault-tui`. Each slice leaves `lang.New()`
 as it was — the signature comparison and the corpus are main's — and is
 recorded in the plan.

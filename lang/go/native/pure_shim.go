@@ -12,24 +12,6 @@ import pure "github.com/boru-lang/boru/pure/go"
 // are the bytes words and the binary frames.
 var TBytes = pure.TBytes
 
-// What stays here of the type words: help on a surface renders each
-// required operation's shape as the type set's surface_unsatisfied listing
-// does (pure.RenderSpec).
-var renderSpec = pure.RenderSpec
-
-// help names a signature's return types as inspect does
-// (pure.SigReturnNames, pure.InferReturns), so the two cannot disagree.
-var (
-	SigReturnNames = pure.SigReturnNames
-	inferReturns   = pure.InferReturns
-)
-
-// The storage and accessor words are pure's sets (pure.InstallStorage,
-// pure.InstallAccessor); lang adds their rows for a Micron (micronNatives).
-// What lang shares with them: help reads a module namespace's exports
-// (pure.ModuleExportGet).
-var moduleExportGet = pure.ModuleExportGet
-
 // The array and map words are pure's sets (pure.InstallArray,
 // pure.InstallMap). What lang keeps of them: boru:rand's check pass
 // analyses a body each runs as each's own does (pure.AnalyseMultiRunBody);

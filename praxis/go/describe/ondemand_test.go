@@ -1,13 +1,14 @@
-package native
+package describe
 
 import (
 	"strings"
 	"testing"
 
+	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/pure/go/help"
 )
 
-// help_on_demand_test.go pins the two halves of on-demand help example
+// ondemand_test.go pins the two halves of on-demand help example
 // generation: the register-time hook RECORDS, and FormatWordHelp EVALUATES,
 // and nothing happens in between.
 //
@@ -24,7 +25,7 @@ import (
 
 // hodArms builds a registry whose ParseFunc is unset, so makeDynamicEval
 // declines — the arm that makes FormatWordHelp a plain render.
-func hodArms() *Registry { return &Registry{} }
+func hodArms() *core.Registry { return &core.Registry{} }
 
 // TestFormatWordHelpDeclines pins the two arms that must NOT evaluate: a word
 // nobody recorded (it has a build-time snapshot, or is not a word at all), and

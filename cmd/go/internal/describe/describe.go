@@ -25,6 +25,7 @@ import (
 	"github.com/boru-lang/boru/lang/go/modules"
 	"github.com/boru-lang/boru/lang/go/native"
 	parse "github.com/boru-lang/boru/parser/go"
+	pdescribe "github.com/boru-lang/boru/praxis/go/describe"
 	"github.com/boru-lang/boru/praxis/go/loader"
 	helppkg "github.com/boru-lang/boru/pure/go/help"
 )
@@ -98,15 +99,15 @@ func describeName(w io.Writer, name string) int {
 	}
 
 	// A registered word (or simple def) renders from live signature data.
-	if info := native.BuildFuncInfo(reg, name); info != nil {
-		fmt.Fprint(w, native.FormatWordHelp(reg, *info))
+	if info := pdescribe.BuildFuncInfo(reg, name); info != nil {
+		fmt.Fprint(w, pdescribe.FormatWordHelp(reg, *info))
 		return 0
 	}
 
 	// A dotted name (ArrayUtil.indices) names a single module export.
 	if strings.Contains(name, ".") {
 		if info := qualifiedExportInfo(reg, name); info != nil {
-			fmt.Fprint(w, native.FormatWordHelp(reg, *info))
+			fmt.Fprint(w, pdescribe.FormatWordHelp(reg, *info))
 			return 0
 		}
 	}
@@ -160,7 +161,7 @@ func describeModulePath(w io.Writer, name string) int {
 	}
 
 	if info := exportInfoFromDesc(desc, word); info != nil {
-		fmt.Fprint(w, native.FormatWordHelp(reg, *info))
+		fmt.Fprint(w, pdescribe.FormatWordHelp(reg, *info))
 		return 0
 	}
 
@@ -297,11 +298,11 @@ func exportInfoFromDesc(desc native.ModuleDesc, word string) *helppkg.FuncInfo {
 		if !ok {
 			continue
 		}
-		fn, ok := native.FnDefFromValue(v)
+		fn, ok := pdescribe.FnDefFromValue(v)
 		if !ok {
 			continue
 		}
-		return native.FnDefFuncInfo(ns+"."+word, fn)
+		return pdescribe.FnDefFuncInfo(ns+"."+word, fn)
 	}
 	return nil
 }
@@ -346,11 +347,11 @@ func qualifiedExportInfo(reg *native.Registry, name string) *helppkg.FuncInfo {
 		if !ok {
 			return nil // namespace matched but no such word
 		}
-		fn, ok := native.FnDefFromValue(ev)
+		fn, ok := pdescribe.FnDefFromValue(ev)
 		if !ok {
 			return nil
 		}
-		return native.FnDefFuncInfo(name, fn)
+		return pdescribe.FnDefFuncInfo(name, fn)
 	}
 	return nil
 }

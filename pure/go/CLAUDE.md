@@ -143,11 +143,11 @@ belongs in `praxis`, not in an exemption.
   describes a word (its kind — native, defined or unknown — and each
   signature's argument and return type names), a value (its type) or a
   type (its kind and, by kind, its fields, alternatives, child, bounds
-  or function shape): the machine-readable counterpart of lang's
+  or function shape): the machine-readable counterpart of praxis's
   `describe`. `canon` writes a value as the boru source that reads back
   as it (`core.CanonValueStrict`).
 - `sigreturns.go` — `SigReturnNames`, a signature's return type names
-  as `inspect` and lang's `describe` show them: for a native,
+  as `inspect` and praxis's `describe` show them: for a native,
   `InferReturns`' guess from the word's name and argument types (the
   per-word table `inferExact`, then the arithmetic, unary-math,
   comparison and boolean families) where it has one; otherwise the
@@ -307,8 +307,12 @@ belongs in `praxis`, not in an exemption.
   run on each (its LoopDriver, `filterDriver`, is here too).
 - `quote.go` — the quote set (`quoteNatives`): `quote` and `codequote`
   (a value held back from evaluation; a quoted word records what its
-  name was bound to), `reach` (a lens over a receiver from a key list)
-  and `word` (a value that splices where it is referenced).
+  name was bound to), `reach` (a lens over a receiver from a key list),
+  `referent` (what a quoted word's name was bound to when it was
+  quoted, or, for an atom that recorded nothing, what it is bound to
+  now: it only reads the bindings, so it is pure, where `describe`,
+  which writes, is praxis's) and `word` (a value that splices where it
+  is referenced).
 - `walk.go` — the walk set (`walkNatives`): `walk`, an iterative,
   visit-only traversal of any value, its hooks run on every node.
   `ChildrenOf` and `WalkEntry` are the node enumeration lang's emit
@@ -332,15 +336,16 @@ belongs in `praxis`, not in an exemption.
   entry, one list per `help_*.go` file (`entrySets`, indexed into
   `registry` as the package initialises), the categories, the module
   catalog, the overview, and `Format` and `FormatDynamic`, the renderers
-  lang's `describe`, the CLI and the language server use.
+  praxis's `describe`, the CLI and the language server use.
   `examples_gen.go` is `cmd/go/genhelp`'s output: each generated
   example's result, computed on the default registry at build time. A
-  word defined after startup has no row there; lang computes its
-  examples on the describing engine and the registry keeps them
-  (`core.Registry.HelpExamples`), handing them to `FormatDynamic` in
+  word defined after startup has no row there; praxis's `describe`
+  computes its examples on the describing engine and the registry keeps
+  them (`core.Registry.HelpExamples`), handing them to `FormatDynamic` in
   `FuncInfo.Results`. An example whose result documents nothing (an
   `undefined_word`, say) is not kept, so the next describe evaluates it
-  again. The words `help` and `describe` are lang's: they print.
+  again. The words `help` and `describe` are praxis's
+  (`praxis/go/describe`): they print, and `describe` loads a module.
 - `module.go` — the module set (`moduleNatives`): `module`, `import`'s
   signatures and the top-level `export`. `RunModuleBody` runs a body as
   a module, on the registry the host's `Modules.NewBody` builds (a

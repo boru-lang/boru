@@ -1,44 +1,13 @@
-package native
+package describe
 
 import (
+	"slices"
 	"testing"
 
 	core "github.com/boru-lang/boru/core/go"
 )
 
-// TestMicronLeafTableSync guards the property table in members.go against
-// drift from the real property resolver: every property the table lists for a
-// leaf must be one getMicronReturns recognises (not a None miss), and an
-// invented key must miss. If a leaf gains/loses a property, this fails until
-// the table is updated.
-func TestMicronLeafTableSync(t *testing.T) {
-	r := seam5Reg(t)
-	for _, leaf := range MicronLeafNames() {
-		lt := core.Builtin.Lookup("Scalar/Micron/" + leaf)
-		if lt == nil {
-			t.Fatalf("leaf type Scalar/Micron/%s not registered", leaf)
-			continue
-		}
-		carrier := NewCarrier(lt)
-		for _, m := range micronLeafMembers[leaf] {
-			out := getMicronReturns([]Value{NewString(m.Name), carrier}, r)
-			if len(out) != 1 {
-				t.Fatalf("%s.%s: getMicronReturns arity %d", leaf, m.Name, len(out))
-			}
-			// A real property narrows to a typed OR dynamic carrier; only an
-			// unknown key returns a None carrier.
-			if out[0].Parent() != nil && out[0].Parent().Equal(TNone) {
-				t.Errorf("%s.%s is in the table but getMicronReturns reports it unknown (None)", leaf, m.Name)
-			}
-		}
-		// An invented member must miss (→ None), proving the leaf case exists.
-		out := getMicronReturns([]Value{NewString("zzNotAProp"), carrier}, r)
-		if !(out[0].Parent() != nil && out[0].Parent().Equal(TNone)) {
-			t.Errorf("%s: unknown key did not return a None carrier (got %v)", leaf, out[0])
-		}
-	}
-}
-
+// names is the set of the members' names.
 func names(ms []Member) map[string]bool {
 	m := map[string]bool{}
 	for _, x := range ms {
@@ -48,7 +17,7 @@ func names(ms []Member) map[string]bool {
 }
 
 func TestMembersOfTypeMicronLeaf(t *testing.T) {
-	r := seam5Reg(t)
+	r := reg(t)
 	got := names(MembersOfType("Semveron", r))
 	for _, want := range []string{"major", "minor", "patch", "prerelease", "prereleaseParts", "release", "stable", "version"} {
 		if !got[want] {
@@ -67,7 +36,7 @@ func TestMembersOfTypeMicronLeaf(t *testing.T) {
 }
 
 func TestMembersOfTypeUserKinds(t *testing.T) {
-	r := seam5Reg(t)
+	r := reg(t)
 	cases := []struct {
 		src, typ string
 		want     []string
@@ -78,7 +47,7 @@ func TestMembersOfTypeUserKinds(t *testing.T) {
 		{"def Baron refine Micron {foo:String bar:Integer}\nBaron", "Baron", []string{"foo", "bar"}, "property"},
 	}
 	for _, c := range cases {
-		if _, err := seam5Run(r, c.src); err != nil {
+		if _, err := runSrc(r, c.src); err != nil {
 			t.Fatalf("define %s: %v", c.typ, err)
 		}
 		ms := MembersOfType(c.typ, r)
@@ -103,9 +72,9 @@ func TestMembersOfTypeUserKinds(t *testing.T) {
 }
 
 func TestMembersOfTypeTableAndNewtype(t *testing.T) {
-	r := seam5Reg(t)
+	r := reg(t)
 	// Table type — members are its row-record fields.
-	if _, err := seam5Run(r, "def R refine Record [a:Integer b:String]\ndef T refine Table R\nT"); err != nil {
+	if _, err := runSrc(r, "def R refine Record [a:Integer b:String]\ndef T refine Table R\nT"); err != nil {
 		t.Fatalf("define table: %v", err)
 	}
 	if got := names(MembersOfType("T", r)); !got["a"] || !got["b"] {
@@ -113,7 +82,7 @@ func TestMembersOfTypeTableAndNewtype(t *testing.T) {
 	}
 	// A newtype of a user Micron kind still carries the inherited schema on its
 	// bound body, so its properties resolve.
-	if _, err := seam5Run(r, "def Baron refine Micron {foo:String}\ndef Subon refine Baron\nSubon"); err != nil {
+	if _, err := runSrc(r, "def Baron refine Micron {foo:String}\ndef Subon refine Baron\nSubon"); err != nil {
 		t.Fatalf("define micron newtype: %v", err)
 	}
 	if got := names(MembersOfType("Subon", r)); !got["foo"] {
@@ -121,7 +90,7 @@ func TestMembersOfTypeTableAndNewtype(t *testing.T) {
 	}
 	// A plain alias binds a non-schema body → no members (membersOfTypeBody
 	// falls through).
-	if _, err := seam5Run(r, "def MyAlias Integer\nMyAlias"); err != nil {
+	if _, err := runSrc(r, "def MyAlias Integer\nMyAlias"); err != nil {
 		t.Fatalf("define alias: %v", err)
 	}
 	if ms := MembersOfType("MyAlias", r); ms != nil {
@@ -141,5 +110,26 @@ func TestMembersOfTypeDefensive(t *testing.T) {
 	// fieldsToMembers tolerates a nil schema map.
 	if fieldsToMembers(nil, "field") != nil {
 		t.Error("nil field map should yield nil members")
+	}
+}
+
+// MicronLeafNames lists the builtin Micron leaves that have a property
+// table: each is a builtin type, and MembersOfType answers each without a
+// registry. (Whether a table's properties are the ones the language
+// resolves is lang's TestMicronLeafTableSync.)
+func TestMicronLeafNames(t *testing.T) {
+	leaves := MicronLeafNames()
+	for _, want := range []string{"Emailon", "Semveron"} {
+		if !slices.Contains(leaves, want) {
+			t.Errorf("MicronLeafNames() = %v, missing %s", leaves, want)
+		}
+	}
+	for _, leaf := range leaves {
+		if core.Builtin.Lookup("Scalar/Micron/"+leaf) == nil {
+			t.Errorf("%s is listed but is no builtin Micron leaf", leaf)
+		}
+		if len(MembersOfType(leaf, nil)) == 0 {
+			t.Errorf("%s is listed but has no members", leaf)
+		}
 	}
 }

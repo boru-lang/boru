@@ -58,9 +58,9 @@ import (
 // # Correctness details that are not obvious
 //
 //   - The holder records WHICH reader it wrapped. r.Input is a mutable field
-//     that live code swaps and restores (native_help.go does, around the
-//     example runner), and a buffer holding bytes from the old reader must
-//     not serve them after the swap. A mismatch rebuilds.
+//     that live code swaps and restores (praxis/go/describe's help.go does,
+//     around the example runner), and a buffer holding bytes from the old
+//     reader must not serve them after the swap. A mismatch rebuilds.
 //   - The mutex is not decoration: the race lane runs the tests under
 //     -race, ForkConcurrent shares the registry pointer, and a bufio.Reader
 //     is not safe for concurrent use.

@@ -10,6 +10,7 @@ import (
 
 	"github.com/boru-lang/boru/lang/go/native"
 	"github.com/boru-lang/boru/parser/go"
+	"github.com/boru-lang/boru/praxis/go/describe"
 	"github.com/boru-lang/boru/pure/go/help"
 )
 
@@ -191,10 +192,10 @@ func metaDescribe(_ []any, ctx *MetaContext) error {
 	// like "boru:type-util:tpartial" must reach describe verbatim.
 	fields := strings.Fields(ctx.RawArgs)
 	if len(fields) == 0 {
-		native.DescribeIndex(ctx.Out)
+		describe.Index(ctx.Out)
 		return nil
 	}
-	native.DescribeName(ctx.Registry, ctx.Out, fields[0])
+	describe.Name(ctx.Registry, ctx.Out, fields[0])
 	return nil
 }
 

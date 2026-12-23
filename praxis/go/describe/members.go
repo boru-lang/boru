@@ -1,14 +1,14 @@
-package native
+package describe
 
 // Member enumeration for editor tooling (LSP member completion): given the
 // static type of a receiver — the token to the left of a `.` — list the
 // dot-accessible members that may follow. This is the data behind
 // `RECV.<TAB>` completion in the language server.
 //
-// The module-namespace case (`Rand.` → its exports) lives in the LSP layer
-// because lang/go/modules imports this package; here we cover the type-shaped
-// members: Micron properties, class/record/table/resource fields, and
-// user-defined Micron kinds.
+// The module-namespace case (`Rand.` → its exports) lives in the LSP layer,
+// which sees lang's modules (this package, below lang, does not); here we
+// cover the type-shaped members: Micron properties, class/record/table/
+// resource fields, and user-defined Micron kinds.
 
 import (
 	core "github.com/boru-lang/boru/core/go"
@@ -26,7 +26,7 @@ type Member struct {
 // user-defined named types through r. It returns nil when the type carries no
 // statically-known members — e.g. a bare Map (whose keys are recovered
 // separately by the caller) or an unknown name.
-func MembersOfType(typeName string, r *Registry) []Member {
+func MembersOfType(typeName string, r *core.Registry) []Member {
 	if typeName == "" {
 		return nil
 	}
@@ -50,7 +50,7 @@ func MembersOfType(typeName string, r *Registry) []Member {
 // the schema-bearing Ideals are covered — Class, Record, Table and user Micron
 // kinds; dynamic-key kinds (Store, Resource, Options) carry no static member
 // list and fall to the caller's map-key recovery instead.
-func membersOfTypeBody(body Value) []Member {
+func membersOfTypeBody(body core.Value) []Member {
 	switch d := body.Data().(type) {
 	case core.ClassTypeInfo:
 		return fieldsToMembers(d.AllFields(), "field")
@@ -73,7 +73,7 @@ func fieldsToMembers(m *core.OrderedMap, kind string) []Member {
 	out := make([]Member, 0, m.Len())
 	for _, k := range m.Keys() {
 		v, _ := m.Get(k)
-		out = append(out, Member{Name: k, Detail: TypeNameOf(v), Kind: kind})
+		out = append(out, Member{Name: k, Detail: core.TypeNameOf(v), Kind: kind})
 	}
 	return out
 }

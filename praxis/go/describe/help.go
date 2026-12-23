@@ -1,11 +1,14 @@
-package native
+package describe
 
 import (
 	"io"
 	"maps"
 	"strings"
 
+	core "github.com/boru-lang/boru/core/go"
+	praxis "github.com/boru-lang/boru/praxis/go"
 	"github.com/boru-lang/boru/praxis/go/capabilities"
+	pure "github.com/boru-lang/boru/pure/go"
 	"github.com/boru-lang/boru/pure/go/help"
 )
 
@@ -20,7 +23,7 @@ import (
 // the word — because a note is taken on every fn installation, including the
 // user's own `def f fn […]` mid-check, and evaluating a synthesised example
 // there put a documentation feature inside a user's analysis pass.
-func EnableDynamicHelp(r *Registry) {
+func EnableDynamicHelp(r *core.Registry) {
 	r.EnableHelpNotes()
 }
 
@@ -41,7 +44,7 @@ func EnableDynamicHelp(r *Registry) {
 // now runs inside the user's RUN rather than their CHECK, so it must not
 // disturb the def stack, the budget, the recording or the diagnostics of the
 // program that called `describe`.
-func FormatWordHelp(r *Registry, info help.FuncInfo) string {
+func FormatWordHelp(r *core.Registry, info help.FuncInfo) string {
 	if r.IsHelpWord(info.Name) {
 		results, _ := r.HelpExamples(info.Name)
 		if eval := makeDynamicEval(r); eval != nil {
@@ -59,7 +62,7 @@ func FormatWordHelp(r *Registry, info help.FuncInfo) string {
 // makeDynamicEval returns a function that parses and evaluates a boru
 // expression, returning the formatted result. Returns nil if ParseFunc
 // is not set.
-func makeDynamicEval(r *Registry) func(string) (string, error) {
+func makeDynamicEval(r *core.Registry) func(string) (string, error) {
 	if r.ParseFunc == nil {
 		return nil
 	}
@@ -125,14 +128,14 @@ func makeDynamicEval(r *Registry) func(string) (string, error) {
 		defsSnap := r.Defs.SnapshotEntries()
 		defer r.Defs.RestoreEntriesSnapshot(defsSnap)
 
-		prevOps, hadOps, _ := r.Capabilities.Get(CapFileOps)
-		prevMem, hadMem, _ := r.Capabilities.Get(CapMemFileOps)
+		prevOps, hadOps, _ := r.Capabilities.Get(praxis.CapFileOps)
+		prevMem, hadMem, _ := r.Capabilities.Get(praxis.CapMemFileOps)
 		mem := capabilities.NewMem()
 		for _, name := range []string{"a", "b", "c", "d", "e"} {
 			mem.Files[name] = []byte("file-" + name + "-content")
 		}
-		_ = r.Capabilities.Set(CapFileOps, capabilities.FileOps(mem))
-		_ = r.Capabilities.Set(CapMemFileOps, capabilities.FileOps(mem))
+		_ = r.Capabilities.Set(praxis.CapFileOps, capabilities.FileOps(mem))
+		_ = r.Capabilities.Set(praxis.CapMemFileOps, capabilities.FileOps(mem))
 		restoreCap := func(key string, prev any, had bool) {
 			if had {
 				_ = r.Capabilities.Set(key, prev)
@@ -140,13 +143,13 @@ func makeDynamicEval(r *Registry) func(string) (string, error) {
 				_, _ = r.Capabilities.Delete(key)
 			}
 		}
-		defer restoreCap(CapFileOps, prevOps, hadOps)
-		defer restoreCap(CapMemFileOps, prevMem, hadMem)
+		defer restoreCap(praxis.CapFileOps, prevOps, hadOps)
+		defer restoreCap(praxis.CapMemFileOps, prevMem, hadMem)
 		savedIn := r.Input
 		r.Input = strings.NewReader("")
 		defer func() { r.Input = savedIn }()
 
-		eng := NewTop(r)
+		eng := core.NewTop(r)
 		result, err := eng.Run(vals)
 		if err != nil {
 			return "", err
@@ -167,7 +170,7 @@ func makeDynamicEval(r *Registry) func(string) (string, error) {
 // is not an exported function. This is the runtime `describe` path; it needs
 // no access to the modules package because the namespace value is already a
 // facet-carrying namespace Map bound in r.Defs.
-func BuildQualifiedFuncInfo(r *Registry, name string) *help.FuncInfo {
+func BuildQualifiedFuncInfo(r *core.Registry, name string) *help.FuncInfo {
 	dot := strings.IndexByte(name, '.')
 	if dot <= 0 || dot >= len(name)-1 {
 		return nil
@@ -177,11 +180,11 @@ func BuildQualifiedFuncInfo(r *Registry, name string) *help.FuncInfo {
 	if !ok {
 		return nil
 	}
-	exp, ok := moduleExportGet(binding, word)
+	exp, ok := pure.ModuleExportGet(binding, word)
 	if !ok {
 		return nil
 	}
-	fnDef, ok := exp.Data().(*FnDefInfo)
+	fnDef, ok := exp.Data().(*core.FnDefInfo)
 	if !ok {
 		return nil
 	}
@@ -191,8 +194,8 @@ func BuildQualifiedFuncInfo(r *Registry, name string) *help.FuncInfo {
 // FnDefFromValue unwraps an FnDefInfo carried by a function Value (e.g. a
 // module export's wrapper), for callers outside the engine package that hold
 // the Value but not the payload. ok=false when v is not an FnDef.
-func FnDefFromValue(v Value) (*FnDefInfo, bool) {
-	src, ok := FnDefOf(v.Data())
+func FnDefFromValue(v core.Value) (*core.FnDefInfo, bool) {
+	src, ok := core.FnDefOf(v.Data())
 	if !ok {
 		return nil, false
 	}
@@ -206,17 +209,17 @@ func FnDefFromValue(v Value) (*FnDefInfo, bool) {
 // def's `def name fn [...]` form shows position 1 as `fn/q`). Nil when
 // the signature has no keyword slots. Shared by the two SigInfo
 // builders so describe/help render both def-form paths identically.
-func sigKeywordSlots(sig Signature) map[int]string {
+func sigKeywordSlots(sig core.Signature) map[int]string {
 	var kw map[int]string
 	for i, pat := range sig.Patterns {
 		// A keyword slot is a /q position with a CONCRETE Atom pattern.
 		// IsConcrete filters bare atom nodes / type literals, so the
 		// AsAtom below always yields the name (err path is a plain skip,
 		// no separate branch).
-		if !sig.QuoteArgs[i] || !IsConcrete(&pat) || !pat.Parent().ConformsTo(TAtom) {
+		if !sig.QuoteArgs[i] || !core.IsConcrete(&pat) || !pat.Parent().ConformsTo(core.TAtom) {
 			continue
 		}
-		if name, err := AsAtom(pat); err == nil {
+		if name, err := core.AsAtom(pat); err == nil {
 			if kw == nil {
 				kw = map[int]string{}
 			}
@@ -232,7 +235,7 @@ func sigKeywordSlots(sig Signature) map[int]string {
 // module wrappers declare them explicitly — falling back to inferReturns for
 // core words whose Returns are derived. Shared by the qualified-name path
 // above and any caller that already holds an FnDefInfo (e.g. the CLI).
-func FnDefFuncInfo(display string, fn *FnDefInfo) *help.FuncInfo {
+func FnDefFuncInfo(display string, fn *core.FnDefInfo) *help.FuncInfo {
 	info := &help.FuncInfo{
 		Name:        display,
 		ForwardArgs: fnDefForwardEligible(fn),
@@ -258,7 +261,7 @@ func FnDefFuncInfo(display string, fn *FnDefInfo) *help.FuncInfo {
 				si.Returns = append(si.Returns, t.String())
 			}
 		} else {
-			si.Returns = inferReturns(fn.Name, sig)
+			si.Returns = pure.InferReturns(fn.Name, sig)
 		}
 		info.Sigs = append(info.Sigs, si)
 	}
@@ -271,14 +274,14 @@ func FnDefFuncInfo(display string, fn *FnDefInfo) *help.FuncInfo {
 // dispatch-visible contract, so it displays as `(tnot List)` instead of
 // the bare slot type. All other patterns keep the historical bare-type
 // rendering.
-func sigArgDisplay(sig *Signature, i int, t *Type) string {
+func sigArgDisplay(sig *core.Signature, i int, t *core.Type) string {
 	pat, ok := sigDisplayPattern(sig, i)
-	if !ok || !IsNegation(pat) {
+	if !ok || !core.IsNegation(pat) {
 		return t.String()
 	}
-	ni, _ := AsNegation(pat) // payload presence guaranteed by IsNegation
+	ni, _ := core.AsNegation(pat) // payload presence guaranteed by IsNegation
 	inner := ni.Inner
-	if IsBareTypeNode(&inner) {
+	if core.IsBareTypeNode(&inner) {
 		return "(tnot " + (&inner).Leaf() + ")"
 	}
 	return "(tnot " + inner.String() + ")"
@@ -288,7 +291,7 @@ func sigArgDisplay(sig *Signature, i int, t *Type) string {
 // consulting Params first (the normalized store) and falling back to
 // the positional Patterns mirror for a sig that has not been
 // normalized (mirrors eng's unexported sigPattern).
-func sigDisplayPattern(sig *Signature, i int) (Value, bool) {
+func sigDisplayPattern(sig *core.Signature, i int) (core.Value, bool) {
 	if i < len(sig.Params) && sig.Params[i].Pattern != nil {
 		return *sig.Params[i].Pattern, true
 	}
@@ -296,7 +299,7 @@ func sigDisplayPattern(sig *Signature, i int) (Value, bool) {
 		p, ok := sig.Patterns[i]
 		return p, ok
 	}
-	return Value{}, false
+	return core.Value{}, false
 }
 
 // fnDefForwardEligible reports whether any signature can collect forward
@@ -305,7 +308,7 @@ func sigDisplayPattern(sig *Signature, i int) (Value, bool) {
 // module wrappers carry BarrierPos: -1 and are called in forward form, so
 // describe should show forward precedence for them. Only a sig pinned to 0
 // (pure stack) is non-forward.
-func fnDefForwardEligible(fn *FnDefInfo) bool {
+func fnDefForwardEligible(fn *core.FnDefInfo) bool {
 	for i := range fn.Signatures {
 		if fn.Signatures[i].BarrierPos != 0 {
 			return true
@@ -315,7 +318,7 @@ func fnDefForwardEligible(fn *FnDefInfo) bool {
 }
 
 // BuildFuncInfo extracts dynamic signature data from the registry for a word.
-func BuildFuncInfo(r *Registry, name string) *help.FuncInfo {
+func BuildFuncInfo(r *core.Registry, name string) *help.FuncInfo {
 	fn := r.Lookup(name)
 	if fn == nil {
 		// Check if it's a simple def (not a function)
@@ -342,7 +345,7 @@ func BuildFuncInfo(r *Registry, name string) *help.FuncInfo {
 		for j, t := range sig.ArgTypes() {
 			si.Args = append(si.Args, sigArgDisplay(&sig, j, t))
 		}
-		si.Returns = SigReturnNames(fn.Name, sig)
+		si.Returns = pure.SigReturnNames(fn.Name, sig)
 		info.Sigs = append(info.Sigs, si)
 	}
 
