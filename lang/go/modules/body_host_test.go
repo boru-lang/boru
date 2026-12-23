@@ -51,7 +51,7 @@ func TestBodyModulesRunOnTheLanguage(t *testing.T) {
 			t.Errorf("boru:vault-tui's home has not got the program's %s", slot)
 		}
 	}
-	for _, name := range []string{"cli", "sift", "vault-tui", "test"} {
+	for _, name := range []string{"cli", "sift", "vault-tui", "test", "repl"} {
 		if _, ok := modules[name]; ok {
 			t.Errorf("boru:%s is still lang's own", name)
 		}

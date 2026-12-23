@@ -219,7 +219,7 @@ for *live reload without dropping state*, at the data level:
 ### 2.9 Isolation for untrusted plugins: `boru:vm`
 
 `Vm.run`/`run-with`/`run-sandbox`/`run-compute`
-(`lang/go/modules/vm.go`) construct a **fresh registry under an
+(`praxis/go/modules/vm`, on the registry its host lends) construct a **fresh registry under an
 attenuated policy** (child ⊆ parent, enforced) per call. As shipped it is
 one-shot — run to completion, return the last value — which is the right
 *trust* boundary for a plugin but the wrong *lifetime*: a plugin engine

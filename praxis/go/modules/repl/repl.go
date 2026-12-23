@@ -1,36 +1,46 @@
-package modules
-
-import (
-	"github.com/boru-lang/boru/lang/go/native"
-	"github.com/boru-lang/boru/praxis/go/bodymod"
-)
-
-// BuildReplModule creates the "boru:repl" native module — a socket REPL
-// server and client whose implementation is WRITTEN IN boru (the
-// replBoruPreamble below), on the language (praxis/go/bodymod). It is
-// the first verification app of the networking stack
-// (design/legacy/NETWORK-IMPLEMENTATION-PLAN.0.ignore §1.5): a service over the
-// `lines` codec whose handler evaluates each received line and replies
-// with the rendered result.
+// Package repl is boru:repl, the Repl namespace: a socket REPL — a
+// server that evaluates the lines it is sent and a client that sends
+// them.
 //
 //	import "boru:repl"
 //	def ln (Repl.serve {port: 4004})            # server: evaluate lines
 //	def ep (Repl.connect "127.0.0.1:4004")      # client: an Endpoint
 //	Repl.eval ep "def x 21 x mul 2"             # → "42"
 //
-// Evaluation uses Vm.run (a fresh sandboxed sub-engine per line), so
-// the session replays its accumulated history each line to give the
-// illusion of persistent definitions — `def x 5` on line 1 is visible
-// to `x` on line 2. `Repl.eval ep "/reset"` clears the history. This
-// is a deliberately basic REPL: one shared session per server, pure
-// sandboxed evaluation (no I/O or network inside evaluated code).
-func BuildReplModule(parent *native.Registry) (native.ModuleDesc, error) {
-	return replBody.Build(bodyHost(), parent)
-}
+// The module is written in boru: its body (replBoruPreamble) runs on the
+// language a host lends (praxis/go/bodymod), and [Module] is the module.
+// The server is a service over boru:net's `lines` codec whose handler
+// evaluates each line it receives with Vm.run — a fresh sandbox per line
+// (praxis/go/modules/vm) — and replies with the rendered result; it was
+// the first program written on the networking stack
+// (design/legacy/NETWORK-IMPLEMENTATION-PLAN.0.ignore §1.5). The session
+// replays its accumulated history each line to give the illusion of
+// persistent definitions — `def x 5` on line 1 is visible to `x` on line
+// 2 — and `Repl.eval ep "/reset"` clears the history. It is a deliberately
+// basic REPL: one shared session per server, and evaluation in a sandbox
+// (no I/O or network inside evaluated code).
+//
+// Its body imports boru:net and boru:vm, which the language must offer.
+package repl
 
-// replBody is boru:repl's body (replBoruPreamble), run on the language
-// (bodyHost, praxis/go/bodymod). It imports boru:net and boru:vm itself.
-var replBody = &bodymod.Module{Name: "repl", Body: replBoruPreamble}
+import (
+	core "github.com/boru-lang/boru/core/go"
+	"github.com/boru-lang/boru/praxis/go/bodymod"
+	pure "github.com/boru-lang/boru/pure/go"
+)
+
+// body is the module's body, parsed at the first import.
+var body = &bodymod.Module{Name: "repl", Body: replBoruPreamble}
+
+// Module returns boru:repl, its body run on the language h lends.
+func Module(h bodymod.Host) pure.NativeModule {
+	return pure.NativeModule{
+		Name:     body.Name,
+		Build:    func(parent *core.Registry) (core.ModuleDesc, error) { return body.Build(h, parent) },
+		Docs:     docs(),
+		Examples: examples(),
+	}
+}
 
 // replBoruPreamble is the module's implementation — plain boru over the
 // boru:net codec tier and the core service words.

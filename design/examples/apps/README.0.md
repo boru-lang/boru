@@ -10,7 +10,7 @@ and is exercised over real loopback sockets by
 `lang/go/test/apps_test.go` — the TUI apps over a scripted virtual
 terminal by `lang/go/test/app_todo_tui_test.go` and over a real wire by
 `praxis/go/modules/tui/serve_app_test.go` (plus `boru:repl`, which
-ships as a native module implemented in boru — `lang/go/modules/repl.go`).
+ships as a native module implemented in boru — `praxis/go/modules/repl`).
 
 | File | Tier | What it proves |
 | --- | --- | --- |

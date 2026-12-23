@@ -1,18 +1,22 @@
-package modules
+package repl
 
-func init() {
-	registerDocs("boru:repl", map[string]string{
+// docs returns boru:repl's one-line export docs, keyed by export name.
+func docs() map[string]string {
+	return map[string]string{
 		"serve":   "Start a line-protocol REPL server on {port: N}; returns the Listener.",
 		"connect": "Dial a REPL server (\"host:port\"); returns an Endpoint.",
 		"eval":    "Evaluate one source line against a connected REPL; returns the reply text.",
 		"close":   "Close a REPL Listener or Endpoint.",
-	})
+	}
+}
 
-	// A REPL server is only useful as a PAIR of ends, and the flow —
-	// serve, connect, eval, close both — is what the four signatures
-	// cannot show. Results are from verified lang/spec/module-repl.tsv
-	// rows.
-	registerExamples("boru:repl", map[string][]string{
+// examples returns boru:repl's `describe` examples, keyed by export name.
+//
+// A REPL server is only useful as a PAIR of ends, and the flow — serve,
+// connect, eval, close both — is what the four signatures cannot show.
+// Results are from verified lang/spec/module-repl.tsv rows.
+func examples() map[string][]string {
+	return map[string][]string{
 		"serve": {
 			`import "boru:net"`,
 			`def l (Repl.serve {port: 0})                     ;# 0 = an ephemeral port`,
@@ -29,5 +33,5 @@ func init() {
 			`;# An error comes back as text beginning "error:", not as a raise.`,
 		},
 		"close": {`Repl.close e                                     ;# closes an endpoint or a listener`},
-	})
+	}
 }

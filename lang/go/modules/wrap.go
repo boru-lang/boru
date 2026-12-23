@@ -18,9 +18,11 @@ import (
 //
 // What differs from pure's modules is the home. pure.ModuleHome holds the
 // module's natives and nothing else; a lang module's home is a whole
-// default registry (newDefaultRegistry), because some of lang's modules
-// run boru code on their home — boru:vm's sandbox, boru:test's runner,
-// boru:repl and boru:debug.
+// default registry (newDefaultRegistry), because boru:debug, the one of
+// lang's own modules that does, runs boru code on its home. (The modules
+// written in boru, boru:test's runner among them, run on the language
+// bodyHost lends, and boru:vm's sandboxes on the registries vmSandbox
+// builds.)
 
 // --- Build*Module scaffold pieces ---
 

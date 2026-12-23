@@ -413,7 +413,7 @@ tested; the *consumer* is missing. §8 closes this.
 `MaxSubEngineDepth` is the one that is enforced (2026-12-04, retiring
 NUR536): a sandbox is counted while its program runs, on the stack that runs
 it, and the one past the composed limit is refused with `evaluation_limit`
-(`modules/vm.go::enterSandbox`, over the kernel's
+(`enterSandbox` in `praxis/go/modules/vm`, over the kernel's
 `core/go/nesting_levels.go`). Until then it was read nowhere, and a program
 that ran itself in a sandbox was 2,366 sandboxes deep and held 5.9 GB when it
 was stopped by hand.
@@ -893,16 +893,17 @@ not even an AST to walk: the code is opaque *by construction*, strictly less
 analyzable than `do`'s list or `apply`'s Function value.
 
 But `Vm.run` is the only one of the three hatches that **carries its own
-capability boundary**. `runInSubEngine` (`modules/vm.go`) does not run the
-string in the current registry — it builds a **fresh** registry under
-`effective = Compose(parentPolicy, childProfile)` and runs the code there:
+capability boundary**. `runInSubEngine` (`praxis/go/modules/vm`) does not run
+the string in the current registry — it has its host build a **fresh**
+registry under `effective = Compose(parentPolicy, childProfile)` and runs the
+code there:
 
 ```go
 effective := pol                                   // pol = built-in "sandbox" for Vm.run
-if parentPol := native.HostPolicy(parent); parentPol != nil {
+if parentPol := praxis.HostPolicy(parent); parentPol != nil {
     effective = policy.Compose(parentPol, pol)     // ⊆ parent, structurally
 }
-subReg, _ := newSubEngineRegistry(parent, effective)
+subReg, _ := sandbox(h, parent, caller, effective) // the host's Host.Sandbox(effective), wired to the caller
 ```
 
 So the site's capability footprint is a function of the **policy** (data the
@@ -936,11 +937,21 @@ Two further points close it:
   drives I/O) generally has to be obtained via `read`/`fetch` — separate,
   analyzable, gated capabilities. The content is opaque; the provenance of a
   *harmful* string is not free.
+- **A sandbox's imports are its resolver's to admit.** The kernel holds the
+  words a sandbox runs to its policy, but the `modules` scope is checked by
+  the module resolver: lang's `Resolve` checks it, so the CLI's sandboxes
+  (`vmSandbox`, `lang/go/modules/vm_host.go`) import only what their policy
+  allows. Since boru:vm moved to `praxis/go/modules/vm` (2026-12-23), the
+  registry a sandbox runs on is its host's to build (`Host.Sandbox`), and a
+  host whose sandboxes resolve with `pure.NativeResolver`, which reads no
+  policy, admits every module it offers them; their words are then held only
+  by the checks they make themselves.
 
 **Residual risk (honest).** The sub-engine inherits the kernel governors (step
 limit, tape ceiling), so a runaway body is bounded, and nested `Vm.run` is
-bounded at `MaxSubEngineDepth` (§3.6) — but `newSubEngineRegistry` reads
-nothing else of `pol.Limits()`, so a `Vm.run-with {limits:…}` declares step,
+bounded at `MaxSubEngineDepth` (§3.6) — but nothing reads anything else of
+`pol.Limits()` (not the module, nor the registry the CLI's host builds for a
+sandbox, `vmSandbox` in `lang/go/modules/vm_host.go`), so a `Vm.run-with {limits:…}` declares step,
 time, memory and output budgets that do not bite. Closing this is the
 limits-wiring work of §6.1/§8.2. The per-group step budget
 recorded above is another instance of the same shape — a declared bound that
@@ -1099,7 +1110,7 @@ enforced**. Closing it, per field:
 
 | Field | Enforcement path (proposed) | Difficulty |
 |---|---|---|
-| `MaxStepBudget` | production setter on `Engine.stepLimit`, applied per sub-engine at `newSubEngineRegistry`; the Run loop already meters steps | **low** — the loop exists |
+| `MaxStepBudget` | production setter on `Engine.stepLimit`, applied per sub-engine where boru:vm wires the registry its host builds (`sandbox` in `praxis/go/modules/vm`); the Run loop already meters steps | **low** — the loop exists |
 | **tape ceiling** (`MaxMemoryBytes`) | `reg.TapeConfig` is already per-registry; give a child a stricter `TapeConfig` derived from the composed limit. Bytes→entries needs a `÷160` translation against the entry ceiling | **low–med** — knob exists, needs translation |
 | `MaxSubEngineDepth` | **done** — sandboxes in progress are counted on the stack that runs them (`core/go/nesting_levels.go`) and checked against the composed value (default 8) where one is entered (`enterSandbox`); an `await` branch counts on from its maker | — |
 | `MaxOutputBytes` | meter `r.Output`/`r.ErrOutput` writers (output is unscoped today) | **med** — new metering |

@@ -6,9 +6,9 @@ randomness, processes, the network, logging and the terminal, and what
 the words that do so act through. So far the module holds its first
 words, `print` and the source-location words, its first native modules,
 `boru:rand`, `boru:time-util`, `boru:log`, `boru:io`, `boru:net`,
-`boru:tui` and `boru:vault`, the first written in boru, `boru:cli`,
-`boru:sift`, `boru:vault-tui` and `boru:test`, with the scaffold they
-are built on,
+`boru:tui`, `boru:vault` and `boru:vm`, the first written in boru,
+`boru:cli`, `boru:sift`, `boru:vault-tui`, `boru:test` and `boru:repl`,
+with the scaffold they are built on,
 the words of processes, services and the Patrun table, the loader of the
 modules a file holds, `help` and `describe`, and the latter:
 the capability implementations, which a
@@ -26,7 +26,7 @@ go get github.com/boru-lang/boru/praxis/go
 ```
 
 The import path ends in `/go`, like the repository's other modules. It
-has twenty-four packages so far:
+has twenty-six packages so far:
 
 - **`output`** (`github.com/boru-lang/boru/praxis/go/output`), the
   words that write to a run's output: `InstallPrint` installs `print`,
@@ -230,6 +230,27 @@ has twenty-four packages so far:
   language with `boru:rand`'s words seeded, then the value it drew is
   reduced. `ArmCoverageCollector` and `CoverageFor` are for a runner,
   as `boru test --coverage` uses them. Its body imports nothing.
+- **`modules/vm`** (`github.com/boru-lang/boru/praxis/go/modules/vm`),
+  `boru:vm`, a program's source run in a sandbox — a registry of its
+  own, under a policy — or parsed or checked without running it:
+  `Vm.run` and `Vm.run-sandbox` under the built-in `sandbox` profile,
+  `Vm.run-compute` under `compute`, `Vm.run-with` under a policy given
+  as data, and `Vm.parse` and `Vm.check`, which answer the token list
+  and the checker's findings. The registry a sandbox runs on is the
+  host's to build (`Host.Sandbox`), under the sandbox's policy composed
+  with its importer's, so a sandbox cannot grant what its importer is
+  denied; the module gives it the importer's parser and the hooks that
+  observe the importer's run, and refuses a sandbox nested past the
+  composed `limits.maxSubEngineDepth`. The kernel holds the words a
+  sandbox runs to its policy; its imports are its resolver's to admit,
+  and a resolver that does not read the registry's policy, as
+  `pure.NativeResolver` does not, admits every module it offers.
+- **`modules/repl`** (`github.com/boru-lang/boru/praxis/go/modules/repl`),
+  `boru:repl`, a socket REPL, written in boru: `Repl.serve` evaluates
+  each line it is sent in a fresh sandbox, against the session's
+  history, and replies with the result; `Repl.connect` and `Repl.eval`
+  are its client, and `Repl.close` stops either. Its body imports
+  `boru:net` and `boru:vm`.
 
 - **`praxis`** (`github.com/boru-lang/boru/praxis/go`), the slots on a
   registry that hold what a host hands a run, with the functions a host
@@ -341,7 +362,9 @@ pure and its `help`; `bodymod` the kernel alone; `modules/cli`,
 `modules/sift` and `modules/vaulttui` the kernel, `bodymod` and pure,
 the modules their bodies import being the host's to offer; and
 `modules/test` the kernel, the checker, `bodymod`, pure, `modules/rand`,
-`stackform` and `modules/test/shrink`. The root package
+`stackform` and `modules/test/shrink`; `modules/vm` the root package and
+`policy`, the checker and pure; and `modules/repl` the kernel, `bodymod`
+and pure. The root package
 links the capability implementations, and with them the network code, so
 a set or a module a lower tier may take does not live there.
 
@@ -460,6 +483,31 @@ r.Modules.Resolver = pure.NativeResolver(
 	puremods.StringUtil(), puremods.ArrayUtil(), puremods.MathUtil(), // pure/go/modules
 	querymods.MiniLang(),                                             // pure/query/go/modules
 )
+```
+
+`boru:vm` runs each sandbox on a registry its host builds under the
+policy it is handed — a run's, already composed with the importer's, or
+for `Vm.check` the importer's own — in the host's language, offering the
+modules a sandbox may import. The policy goes in
+before the capabilities it guards, since a file system installed under a
+policy is installed behind its checks. `boru:repl`, written in boru,
+takes the host's language as the others do and imports `boru:net` and
+`boru:vm`:
+
+```go
+sandboxes := vm.Host{Sandbox: func(pol policy.Policy) (*core.Registry, error) {
+	r, err := newRegistryUnder(pol) // the language, praxis.SetHostPolicy(r, pol) before its capabilities
+	if err != nil {
+		return nil, err
+	}
+	r.Modules.Resolver = pure.NativeResolver(puremods.MathUtil()) // what a sandbox may import
+	return r, nil
+}}
+r.Modules.Resolver = pure.NativeResolver(
+	vm.Module(sandboxes),
+	repl.Module(h), net.Module(),
+)
+// Vm.run "1 add 2" is 3, run under the 'sandbox' profile and r's own policy
 ```
 
 The process model's words are three sets. A host installs them after

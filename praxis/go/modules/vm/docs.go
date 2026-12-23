@@ -1,19 +1,24 @@
-package modules
+package vm
 
-func init() {
-	registerDocs("boru:vm", map[string]string{
+// docs returns boru:vm's one-line export docs, keyed by export name.
+func docs() map[string]string {
+	return map[string]string{
 		"run":         "Run code in a sandboxed sub-engine, returning the result.",
 		"run-sandbox": "Run code under the 'sandbox' profile (pure computation).",
 		"run-compute": "Run code under the 'compute' profile (arithmetic).",
 		"run-with":    "Run code under an explicit policy supplied as a data map.",
 		"parse":       "Parse boru source to a quoted token list without running it (loud parse_error on malformed source).",
 		"check":       "Static type-check source without running it, returning a { ok errors warnings diagnostics } report.",
-	})
+	}
+}
 
-	// The four run variants differ only in the POLICY they run under,
-	// which no signature of [String] can show — and picking the wrong one
-	// is the mistake that matters here.
-	registerExamples("boru:vm", map[string][]string{
+// examples returns boru:vm's `describe` examples, keyed by export name.
+//
+// The four run variants differ only in the POLICY they run under, which no
+// signature of [String] can show — and picking the wrong one is the
+// mistake that matters here.
+func examples() map[string][]string {
+	return map[string][]string{
 		"run":         {`Vm.run "1 add 2"                                ;# 3 — the 'sandbox' profile, inside the caller's policy`},
 		"run-sandbox": {`Vm.run-sandbox "5 mul 7"                        ;# 35 — the same profile, by name`},
 		"run-compute": {`Vm.run-compute "1 add 2"                        ;# 3 — arithmetic, no I/O`},
@@ -32,5 +37,5 @@ func init() {
 		"parse": {
 			`size (Vm.parse "1 add 2")                        ;# 3 — the token list, unevaluated`,
 		},
-	})
+	}
 }

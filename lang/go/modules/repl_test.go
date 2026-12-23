@@ -1,109 +1,30 @@
 package modules
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/boru-lang/boru/lang/go/native"
 	parser "github.com/boru-lang/boru/parser/go"
 )
 
-// runReplSteps runs each step in turn on one engine over a default
-// registry with the parser and the module resolver wired, and answers the
-// last step's stack or the first error.
-func runReplSteps(t *testing.T, steps []string) ([]native.Value, error) {
-	t.Helper()
+// boru:repl is praxis's (praxis/go/modules/repl), and its tests are there,
+// a session end to end among them. Its body imports boru:net and boru:vm;
+// lang offers it on the language its body host lends (body_host.go), and
+// those two among its own modules. A program that imports boru:repl alone
+// serves on lang's language and closes.
+func TestReplOnLangsModules(t *testing.T) {
 	reg, err := native.DefaultRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
 	reg.SetParseFunc(parser.Parse)
 	InstallResolver(reg)
-	engine := native.NewTop(reg)
-	var result []native.Value
-	for _, step := range steps {
-		vals, pErr := parser.Parse(step)
-		if pErr != nil {
-			return nil, pErr
-		}
-		if result, err = engine.Run(vals); err != nil {
-			return nil, err
-		}
-	}
-	return result, nil
-}
-
-// lastReplString is the String on top of vals, a failure failing the test.
-func lastReplString(t *testing.T, vals []native.Value) string {
-	t.Helper()
-	if len(vals) == 0 {
-		t.Fatal("no result")
-	}
-	s, err := native.AsString(vals[len(vals)-1])
+	program, err := parser.Parse(`import "boru:repl" def ln (Repl.serve {port: 0}) Repl.close ln; "ok"`)
 	if err != nil {
-		t.Fatalf("expected String result, got %v", vals)
+		t.Fatal(err)
 	}
-	return s
-}
-
-// boru:repl — the socket REPL written in boru (repl.go's preamble) —
-// exercised end to end over a real loopback socket: evaluation,
-// session-history persistence across sandboxed one-shot evals, error
-// replies, and /reset.
-func TestReplModuleEndToEnd(t *testing.T) {
-	out, err := runReplSteps(t, []string{
-		`import "boru:repl"`,
-		`import "boru:net"`,
-		`def ln (Repl.serve {port: 0})`,
-		`def lna (Net.addr ln)`,
-		`def port lna.port`,
-		`def ep (Repl.connect (join "" ["127.0.0.1:" (convert String port)]))`,
-		`def r1 (Repl.eval ep "1 add 2")`,
-		`Repl.eval ep "def x 21" drop`,
-		`def r2 (Repl.eval ep "x mul 2")`,
-		`def r3 (Repl.eval ep "no-such-word")`,
-		`def r4 (Repl.eval ep "/reset")`,
-		`def r5 (Repl.eval ep "x")`,
-		`Repl.close ep;`,
-		`Repl.close ln;`,
-		`join "|" [r1 r2 r3 r4 r5]`,
-	})
-	if err != nil {
-		t.Fatalf("run: %v", err)
-	}
-	got := lastReplString(t, out)
-	parts := strings.Split(got, "|")
-	if len(parts) != 5 {
-		t.Fatalf("expected 5 replies, got %q", got)
-	}
-	if parts[0] != "3" {
-		t.Errorf("eval '1 add 2' = %q, want 3", parts[0])
-	}
-	if parts[1] != "42" {
-		t.Errorf("history replay 'x mul 2' = %q, want 42 (def x 21 must persist)", parts[1])
-	}
-	if !strings.Contains(parts[2], "error") || !strings.Contains(parts[2], "no-such-word") {
-		t.Errorf("bad input reply = %q, want an error line naming the word", parts[2])
-	}
-	if !strings.Contains(parts[3], "reset") {
-		t.Errorf("/reset reply = %q", parts[3])
-	}
-	if !strings.Contains(parts[4], "error") {
-		t.Errorf("post-reset 'x' = %q, want an undefined-word error (history cleared)", parts[4])
-	}
-}
-
-// Repl.serve on a boru:net-visible port also needs `import "boru:repl"`
-// alone (Net words are used inside the module, not by the caller):
-// the module preamble's own imports must not leak requirements out.
-func TestReplModuleSelfContainedImports(t *testing.T) {
-	_, err := runReplSteps(t, []string{
-		`import "boru:repl"`,
-		`def ln (Repl.serve {port: 0})`,
-		`Repl.close ln;`,
-		`"ok"`,
-	})
-	if err != nil {
-		t.Fatalf("boru:repl must work without the caller importing boru:net/boru:vm: %v", err)
+	out, err := native.NewTop(reg).Run(program)
+	if err != nil || native.Canon(out) != "'ok'" {
+		t.Errorf("serve and close with boru:repl alone: %s, %v", native.Canon(out), err)
 	}
 }
