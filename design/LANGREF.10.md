@@ -3064,6 +3064,12 @@ select [[sum amount total], region] from sales group by [region]
 select [[cast age integer]] from people
 ```
 
+A cast's type is one of `integer` (or `int`), `float` (or `real`,
+`number`, `decimal`), `string` (or `text`) and `boolean` (or `bool`),
+in any case, each written as the SQL type it maps to; `select` refuses
+any other name (`cast: unknown type`). The name is the program's, and
+the query runs the SQL as written (NUR564).
+
 #### `star`
 
 Push the wildcard column selector (`*`). Stack-only.

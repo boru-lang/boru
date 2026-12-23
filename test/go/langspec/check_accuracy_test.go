@@ -276,7 +276,7 @@ var unflaggedPins = map[string]int{
 	"module-net.tsv":       2,
 	"module-parse.tsv":     8,  // 4 -> 5 (2026-12-04, NUR535): a custom matcher's token value that holds itself is refused when the parser RUNS; the check pass runs no parser, and writes no container. 5 -> 8 (2026-12-04, NUR535): an option, and an alt's custom and propagated props, holding a map that holds itself are refused as the grammar is built, at run time
 	"module-parselang.tsv": 15, // 13 -> 15 (2026-12-17, NUR560): an aontu include is refused where the program put an in-memory file system over its file access, which it does at run time; the check pass refuses the include too, and folds to the dynamic type
-	"module-query.tsv":     1,
+	"module-query.tsv":     2,  // 1 -> 2 (2026-12-23, NUR564): a cast's type is refused when select reads it, unless it is one of the few the store knows; the type is a string's content, which the check pass does not read
 	// module-rand.tsv: 0 -> 1. `Rand.list-of [] 2` — an EMPTY generator
 	// body with a positive count. The emptiness is visible statically, but
 	// whether it is an error depends on the COUNT, which is a plain Integer

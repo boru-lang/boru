@@ -550,12 +550,14 @@ func TestParseColumnSpecMoreForms(t *testing.T) {
 		t.Errorf("subquery column = %+v", specs[0])
 	}
 
-	// cast to an unmapped type name upper-cases it.
+	// A cast to a type name it does not map is refused, not written into
+	// the SQL: the name is the program's, and the SQL runs as written
+	// (NUR564).
 	specs, err = parseColumnSpec(NewList([]Value{
 		NewList([]Value{NewAtom("cast"), NewAtom("age"), NewAtom("blob")}),
 	}))
-	if err != nil || !strings.Contains(specs[0].Raw, "AS BLOB") {
-		t.Errorf("blob cast = (%+v,%v)", specs, err)
+	if err == nil || specs != nil || !strings.Contains(err.Error(), `cast: unknown type "blob"`) {
+		t.Errorf("blob cast = (%+v,%v), want the unknown-type refusal", specs, err)
 	}
 }
 

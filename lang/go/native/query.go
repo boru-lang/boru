@@ -750,7 +750,10 @@ func parseCastSpec(elems []Value) (columnSpec, error) {
 		return columnSpec{}, fmt.Errorf("cast: column and type must be atoms or strings")
 	}
 
-	sqlType := boruTypenameToSQLType(typeName)
+	sqlType, ok := boruTypenameToSQLType(typeName)
+	if !ok {
+		return columnSpec{}, fmt.Errorf("cast: unknown type %q (want integer, float, string or boolean)", typeName)
+	}
 	raw := "CAST(" + quoteIdent(col) + " AS " + sqlType + ")"
 
 	alias := col
@@ -765,19 +768,22 @@ func parseCastSpec(elems []Value) (columnSpec, error) {
 	}, nil
 }
 
-// boruTypenameToSQLType maps a boru type name string to a SQL type.
-func boruTypenameToSQLType(name string) string {
+// boruTypenameToSQLType maps a boru type name to the SQL type a cast
+// names, and reports false for a name it does not know. The answer is
+// always one of these few, never the name: the name is the program's,
+// and the SQL runs as written (NUR564).
+func boruTypenameToSQLType(name string) (string, bool) {
 	switch strings.ToLower(name) {
 	case "integer", "int":
-		return "INTEGER"
+		return "INTEGER", true
 	case "real", "float", "number", "decimal":
-		return "REAL"
+		return "REAL", true
 	case "text", "string":
-		return "TEXT"
+		return "TEXT", true
 	case "boolean", "bool":
-		return "INTEGER" // SQLite stores booleans as integers
+		return "INTEGER", true // SQLite stores booleans as integers
 	default:
-		return strings.ToUpper(name)
+		return "", false
 	}
 }
 
