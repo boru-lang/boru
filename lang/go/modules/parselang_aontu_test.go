@@ -4,11 +4,15 @@ package modules
 // format family's boru:parselang takes it as a host kind
 // (fmtmods.ParseLangWith). Its decodes and its include refusal are tested
 // through the language in lang/go/test (parselang_aontu_test.go,
-// parselang_aontu_include_test.go) and in lang/go/native
+// parselang_aontu_include_test.go), and the include guard in praxis/go
 // (aontu_include_test.go); these are its page, the kind reaching the
-// language, and its handler's arms a program cannot reach.
+// language, where its decoder reads an include, and its handler's arms a
+// program cannot reach.
 
 import (
+	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -54,6 +58,31 @@ func TestAontuKindReachesTheLanguage(t *testing.T) {
 	}
 	if got := run(`parse aontu 'a: 1'`); got != "{a:1}" {
 		t.Errorf("parse aontu 'a: 1' = %s, want {a:1}", got)
+	}
+}
+
+// The decoder reads a relative include against the process's working
+// directory, as the default file operations read a relative path: found
+// from the directory that holds it, and not from another. (boru:model reads
+// one against the model's own directory instead; praxis/sdk/go/model.)
+func TestAontuParseIncludeAgainstTheWorkingDirectory(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "inc.aontu"), []byte("b: 2"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	out, err := aontuParse(`x: @"inc.aontu"`, nil)
+	if err != nil {
+		t.Fatalf("the include from its directory: %v", err)
+	}
+	m, _ := out.(map[string]any)
+	x, _ := m["x"].(map[string]any)
+	if fmt.Sprint(x["b"]) != "2" {
+		t.Errorf("the include from its directory: x = %#v", m["x"])
+	}
+	t.Chdir(t.TempDir())
+	if _, err := aontuParse(`x: @"inc.aontu"`, nil); err == nil {
+		t.Error("the include was found from a directory that does not hold it")
 	}
 }
 

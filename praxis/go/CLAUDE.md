@@ -500,7 +500,10 @@ modules it lists and the registry it disassembles on are the host's.
   a program's `__sys.fs` switches (in memory, an overlay) and a check's
   modelled writes (`core.CheckState.ModelEffects`);
   `FileAccessUnrestricted` is the condition an include that reads past
-  the file operations is allowed on. `PolicyRefusalCoded`
+  the file operations is allowed on, and `aontu_include.go` holds the
+  guard that applies it to an aontu source (`AontuIncludes`,
+  `AontuIncludesRefused`, `AontuIncludeRefusal`; NUR560), which the
+  language's `parse aontu` and the SDK's `boru:model` share. `PolicyRefusalCoded`
   (`policy_error.go`) gives a gate's refusal its code; the codes are
   registered by `lang`, which owns them. A slot's key goes with the
   family that owns it, as boru:log's sinks, boru:io's formats,
@@ -663,8 +666,7 @@ and `boru:vault-tui`, `boru:test`, `boru:vm`, `boru:repl` and
 effect, went to pure's package `modules`): every group §3.6 gives
 praxis. The SQLite table store and `boru:query`, the words that query
 it, are a module of their own, `praxis/sqlite/go` (`praxis-sqlite`),
-and the API words — the entity words, `prepare` and `direct` — are
-another, `praxis/sdk/go` (`praxis-sdk`'s first slice), which
-`boru:model` follows.
+and the API words — the entity words, `prepare` and `direct` — and
+`boru:model` are another, `praxis/sdk/go` (`praxis-sdk`).
 Each slice leaves `lang.New()` as it was — the signature comparison and
 the corpus are main's — and is recorded in the plan.

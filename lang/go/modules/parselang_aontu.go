@@ -1,7 +1,10 @@
 package modules
 
 import (
+	aontu "github.com/rjrodger/aontu/go"
+
 	"github.com/boru-lang/boru/lang/go/native"
+	praxis "github.com/boru-lang/boru/praxis/go"
 	fmtmods "github.com/boru-lang/boru/pure/format/go/modules"
 )
 
@@ -9,8 +12,29 @@ import (
 // CUE-inspired unification config dialect, through its upstream Go port).
 // boru:parselang is the format family's (pure/format/go/modules); the
 // language builds it with this kind after the tabnas kinds
-// (fmtmods.ParseLangWith), because aontu's parser lives in lang/go/native,
-// which reads an include from the disk, and the family links neither.
+// (fmtmods.ParseLangWith), because aontu reads an include from the disk
+// itself, and the family links no file access. The include guard is
+// praxis's (praxis.AontuIncludeRefusal), and boru:model, the SDK's
+// (praxis/sdk/go/model), resolves a model's source with aontu and the same
+// guard.
+
+// aontuParse parses, unifies, and generates aontu source into generic Go
+// data (map[string]any, []any, and scalars), or an error. opts is accepted
+// for uniformity with the tabnas parser family (pure/format/go's
+// TabnasParser); aontu's `parse`/`read` options are not yet surfaced, so it
+// is ignored.
+//
+// Generate runs the full aontu pipeline (parse → unify → generate), so a
+// conflict, an unresolvable reference, or a value that does not fully
+// resolve to concrete data surfaces as an error.
+//
+// A relative include (@"file") is read against the process's working
+// directory, as the default file operations read a relative path. The
+// handler refuses an include first where the run's file access is
+// restricted (praxis.AontuIncludeRefusal).
+func aontuParse(src string, _ map[string]any) (any, error) {
+	return aontu.New().Generate(src)
+}
 
 // aontuConvert seams the conversion of aontu's output for its refusal arm
 // (design/TEST-SEAMS.10.md). The conversion counts its depth and refuses
@@ -20,19 +44,19 @@ import (
 var aontuConvert = native.AnyToValueStrict
 
 // aontuKind is the aontu parse kind, with its describe page. Its handler
-// decodes the resolved source via native.AontuParse and converts the
+// decodes the resolved source via aontuParse and converts the
 // generic result (map[string]any / []any / scalars) to a boru Node of Maps
 // and Lists; a decode or unification failure raises
 // [boru/parse_syntax_error]. A source that may include a file (@"path") is
 // refused unless the run's file access is unrestricted, because aontu reads
 // an include itself, past the run's file operations
-// (native.AontuIncludeRefusal; NUR560).
+// (praxis.AontuIncludeRefusal; NUR560).
 func aontuKind() fmtmods.ParseKind {
 	return fmtmods.ParseKind{
 		Spec: fmtmods.ParseLangSpec{
 			Name:    "aontu",
 			Returns: []*native.Type{native.TAny},
-			// AontuParse is a pure decode + unification over the source
+			// aontuParse is a pure decode + unification over the source
 			// text — same fold contract as the tabnas family — for a source
 			// with no include. One with an include is refused at check
 			// time, so its fold falls back to the dynamic type and reads no
@@ -66,10 +90,10 @@ func aontuParseHandler(args []native.Value, _ map[string]native.Value, _ []nativ
 	if oerr != nil {
 		return nil, oerr
 	}
-	if ierr := native.AontuIncludeRefusal(r, src, "parse_aontu"); ierr != nil {
+	if ierr := praxis.AontuIncludeRefusal(r, src, "parse_aontu"); ierr != nil {
 		return nil, ierr
 	}
-	v, perr := native.AontuParse(src, opts)
+	v, perr := aontuParse(src, opts)
 	if perr != nil {
 		return nil, r.BoruErrorHint("parse_syntax_error",
 			native.FirstCleanLine(perr.Error()), "parse_aontu",

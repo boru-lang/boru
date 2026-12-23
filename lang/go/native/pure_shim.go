@@ -17,14 +17,12 @@ var TBytes = pure.TBytes
 // analyses a body each runs as each's own does (pure.AnalyseMultiRunBody).
 var AnalyseMultiRunBody = pure.AnalyseMultiRunBody
 
-// The conversions between a value and Go data are pure's (pure/go/godata.go):
-// a value to Go data (pure.ValueToAnyStrict), decoded data to a value
-// (pure.AnyToValue, pure.AnyToValueStrict), and a decoder diagnostic's
-// headline (pure.FirstCleanLine). boru:model and the aontu kind call them
-// through these names; the API words (praxis/sdk/go) call pure's.
+// The conversions between a value and Go data are pure's (pure/go/godata.go).
+// The aontu kind calls two of them through these names: decoded data to a
+// value (pure.AnyToValueStrict) and a decoder diagnostic's headline
+// (pure.FirstCleanLine). boru:model (praxis/sdk/go/model) and the API words
+// (praxis/sdk/go) call pure's.
 var (
-	ValueToAnyStrict = pure.ValueToAnyStrict
-	AnyToValue       = pure.AnyToValue
 	AnyToValueStrict = pure.AnyToValueStrict
 	FirstCleanLine   = pure.FirstCleanLine
 )

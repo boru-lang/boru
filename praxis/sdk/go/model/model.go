@@ -1,38 +1,34 @@
-package modules
-
-import (
-	"errors"
-	"fmt"
-	"os"
-	"path/filepath"
-	"sync"
-	"sync/atomic"
-	"time"
-
-	core "github.com/boru-lang/boru/core/go"
-
-	"github.com/boru-lang/boru/lang/go/native"
-	"github.com/boru-lang/boru/praxis/go/capabilities"
-	model "github.com/voxgig/model/go"
-)
-
-// The boru:model module — the Model namespace, a thin boru surface over the
-// upstream Go implementation of @voxgig/model (github.com/voxgig/model, the
-// repo's go/ module). voxgig/model unifies .jsonic source into a single
-// system model (via aontu — see native/aontu.go) and runs generator
-// "actions" over it, once or in a rebuild-on-change watch loop.
+// Package model is boru:model, the Model namespace: a thin boru surface
+// over the upstream Go implementation of @voxgig/model
+// (github.com/voxgig/model, the repo's go/ module). voxgig/model unifies
+// .jsonic source into a single system model, with aontu
+// (github.com/rjrodger/aontu), and runs generator "actions" over it, once
+// or in a rebuild-on-change watch loop.
 //
-// This module does not re-implement that pipeline: it assembles a model
-// Build/Watch from the library's own exported building blocks (NewBuild,
-// NewWatch, ModelProducer, LocalProducer) — exactly what model.New does
-// internally — and drives Run / Start / Stop. The one thing it changes is
-// the filesystem seam: every file read and write goes through boru's boru:io
-// FileOps capability (native.EffectiveFileOps), so a test that installs an
-// in-memory FileOps (capabilities.NewMem, via Boru.SetFileOps) runs the whole
-// model — source reads, the <base>/<name>.json write, inline source — entirely
-// in memory, touching no disk. model.New itself cannot do this: its ModelSpec
-// exposes no FS seam (only BuildSpec does), which is why the module assembles
-// the Build directly.
+// A host offers the module with a resolver:
+//
+//	r.Modules.Resolver = pure.NativeResolver(model.Module())
+//
+// after which `import "boru:model"` binds Model. A registry builds the
+// module at its first import, over a home registry of its own that holds
+// the module's words and nothing else (pure.ModuleHome), with the Model
+// type minted there from the importing registry's counter. Its words run
+// on the registry of the program that calls them.
+//
+// This package does not re-implement voxgig's pipeline: it assembles a
+// model Build and Watch from the library's own exported building blocks
+// (NewBuild, NewWatch, ModelProducer, LocalProducer) — exactly what
+// vxmodel.New does internally — and drives Run, Start and Stop. The one
+// thing it changes is the file system seam: every file read and write goes
+// through the run's file operations (praxis.EffectiveFileOps), so a host
+// or a test that installs an in-memory file system (capabilities.NewMem)
+// runs the whole model — source reads, the <base>/<name>.json write, inline
+// source — in memory, touching no disk. vxmodel.New itself cannot do this:
+// its ModelSpec exposes no file system seam (only BuildSpec does), which is
+// why the module assembles the Build directly. The exception is an aontu
+// include, which aontu reads from the disk itself; a model whose source
+// may include a file fails to build unless the run's file access is
+// unrestricted (praxis.AontuIncludesRefused, NUR560).
 //
 // Word surface (mirrors voxgig New / Run / Start / Stop):
 //
@@ -45,19 +41,57 @@ import (
 // Spec Map keys (all optional unless noted):
 //
 //	src     String   inline .jsonic source (one of src / path is required)
-//	path    String   .jsonic file path (read through FileOps)
+//	path    String   .jsonic file path (read through the file operations)
 //	base    String   base directory for @"..." imports and JSON output
 //	args    Map       build args passed through to the model
-//	dryrun  Boolean   keep writes in an overlay (no FileOps writes)
+//	dryrun  Boolean   keep writes in an overlay (no file operations writes)
 //	order   List      action names, in run order
 //	watch   Map       {mod,add,rem} filesystem events that trigger a rebuild
 //	actions Map        name -> Function, or name -> {run:Function, step:'pre'|'post'|'all'}
+package model
 
-// The Model carrier type — the inert wrapper around a *modelHandle in
-// an ExtensionPayload the kernel never inspects — is a per-import
-// module mint (former global FixedID 5006, retired): BuildModelModule
-// mints it into the sub-registry and threads it to the constructor.
-// See MintTemporalModuleTypes / MintTensorTypes for the pattern.
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	basic "github.com/boru-lang/boru/basic/go"
+	core "github.com/boru-lang/boru/core/go"
+	praxis "github.com/boru-lang/boru/praxis/go"
+	"github.com/boru-lang/boru/praxis/go/capabilities"
+	pure "github.com/boru-lang/boru/pure/go"
+	aontu "github.com/rjrodger/aontu/go"
+	vxmodel "github.com/voxgig/model/go"
+)
+
+// owner is the module's reference: the mint owner of its home, so the
+// Model type is the module's own.
+const owner = "boru:model"
+
+// newHome makes the module's home: a registry that holds the given natives
+// and nothing else. A variable so a test can make it fail
+// (design/TEST-SEAMS.10.md).
+var newHome = pure.ModuleHome
+
+// Module returns boru:model.
+func Module() pure.NativeModule {
+	return pure.NativeModule{
+		Name:     "model",
+		Build:    build,
+		Docs:     docs(),
+		Examples: examples(),
+	}
+}
+
+// The Model carrier type — the inert wrapper around a *modelHandle in an
+// ExtensionPayload the kernel never inspects — is minted per import into
+// the module's home, from the importing registry's counter (Model handles
+// escape to the importer), and threaded to the constructor.
 
 // inlineSeq names inline-source scratch directories uniquely (within the
 // active FileOps — disk for the OS backend, memory for a test backend).
@@ -66,7 +100,7 @@ var inlineSeq atomic.Int64
 // modelHandle is the Go state behind a Model value: the assembled Build and
 // Watch, the registry actions call back into (actionReg), action errors
 // collected during a build (CallBoru errors cannot flow through the
-// model.Action signature, so they are stashed here and merged into the
+// vxmodel.Action signature, so they are stashed here and merged into the
 // result), and a mutex serialising action callbacks.
 //
 // actionReg is the registry an action's CallBoru runs on. For Model.run it is
@@ -77,82 +111,69 @@ var inlineSeq atomic.Int64
 // that can never race the main interpreter — the same pattern timeout /
 // interval / await use (see core/go/fork.go).
 type modelHandle struct {
-	build     *model.Build
-	watch     *model.Watch
-	reg       *native.Registry
-	actionReg *native.Registry
+	build     *vxmodel.Build
+	watch     *vxmodel.Watch
+	reg       *core.Registry
+	actionReg *core.Registry
 	mu        sync.Mutex
 	actErrs   []error
 }
 
-// BuildModelModule creates the "boru:model" native module.
-func BuildModelModule(parent *native.Registry) (native.ModuleDesc, error) {
-	subReg, err := newDefaultRegistry()
-	if err != nil {
-		return native.ModuleDesc{}, err
+// natives are the module's words, which a build registers on its home:
+// Model.new makes a Model from a spec Map, Model.run, Model.start and
+// Model.model take a Model and answer a Map, and Model.stop takes a Model
+// and answers nothing. Each inner name is the export's with a `model-`
+// prefix.
+func natives(tModel *core.Type) []core.NativeFunc {
+	word := func(name string, arg *core.Type, returns []*core.Type, h core.Handler) core.NativeFunc {
+		return core.NativeFunc{
+			Name: "model-" + name,
+			Signatures: []core.Signature{{
+				Args:       []*core.Type{arg},
+				Returns:    returns,
+				BarrierPos: -1,
+				Impl:       core.Go(h),
+			}},
+		}
 	}
-	// Model handles escape to the importer, so the mint draws its ID
-	// from the importing tree's counter.
-	subReg.Types.AdoptSeqFrom(parent.Types)
-	tModel := subReg.Types.MintType("Model", native.TIdeal)
-	exports := native.NewOrderedMap()
-
-	// Model.new <spec:Map> -> Model
-	subReg.RegisterNativeFunc(native.NativeFunc{
-		Name: "model-new",
-		Signatures: []native.Signature{{
-			Args:       []*native.Type{native.TMap},
-			Returns:    []*native.Type{tModel},
-			BarrierPos: -1,
-			Impl:       native.Go(modelNewHandlerFor(tModel)),
-		}},
-	})
-	exports.Set("new", wrapMiniFnDef("model-new", [][]native.FnParam{{{Type: native.TMap}}},
-		[]*native.Type{tModel}, nil, subReg))
-
-	registerModelWord(tModel, subReg, exports, "run", modelRunHandler)
-	registerModelWord(tModel, subReg, exports, "start", modelStartHandler)
-	registerModelWord(tModel, subReg, exports, "model", modelModelHandler)
-
-	// Model.stop <Model> -> (nothing)
-	subReg.RegisterNativeFunc(native.NativeFunc{
-		Name: "model-stop",
-		Signatures: []native.Signature{{
-			Args:       []*native.Type{tModel},
-			Returns:    []*native.Type{},
-			BarrierPos: -1,
-			Impl:       native.Go(modelStopHandler),
-		}},
-	})
-	exports.Set("stop", wrapMiniFnDef("model-stop", [][]native.FnParam{{{Type: tModel}}},
-		[]*native.Type{}, nil, subReg))
-
-	return native.ModuleDesc{
-		Src:     subReg,
-		ID:      parent.Modules.NextID(),
-		Exports: map[string]*native.OrderedMap{"Model": exports},
-	}, nil
+	return []core.NativeFunc{
+		word("new", core.TMap, []*core.Type{tModel}, modelNewHandlerFor(tModel)),
+		word("run", tModel, []*core.Type{core.TMap}, modelRunHandler),
+		word("start", tModel, []*core.Type{core.TMap}, modelStartHandler),
+		word("model", tModel, []*core.Type{core.TMap}, modelModelHandler),
+		word("stop", tModel, []*core.Type{}, modelStopHandler),
+	}
 }
 
-// registerModelWord registers a [Model] -> [Map] word under both the inner
-// sub-registry and the export map.
-func registerModelWord(tModel *native.Type, subReg *native.Registry, exports *native.OrderedMap, name string, h native.Handler) {
-	inner := "model-" + name
-	subReg.RegisterNativeFunc(native.NativeFunc{
-		Name: inner,
-		Signatures: []native.Signature{{
-			Args:       []*native.Type{tModel},
-			Returns:    []*native.Type{native.TMap},
-			BarrierPos: -1,
-			Impl:       native.Go(h),
-		}},
-	})
-	exports.Set(name, wrapMiniFnDef(inner, [][]native.FnParam{{{Type: tModel}}},
-		[]*native.Type{native.TMap}, nil, subReg))
+// build makes boru:model for parent: its words on a home of their own,
+// exported under Model by trivial-delegation wrappers (pure.Wrap) of the
+// same signatures. Model.stop's wrapper declares no results, as its word
+// does — an empty list, which the check pass reads as "answers nothing",
+// where a nil one would read as unknown.
+func build(parent *core.Registry) (core.ModuleDesc, error) {
+	home, err := newHome(owner)
+	if err != nil {
+		return core.ModuleDesc{}, err
+	}
+	home.Types.AdoptSeqFrom(parent.Types)
+	tModel := home.Types.MintType("Model", core.TIdeal)
+	ns := natives(tModel)
+	if err := pure.RegisterNatives(home, ns...); err != nil { //covergate:allow the natives' names are fixed literals that core.ValidateWordName accepts, the only refusal RegisterNativeFunc records
+		return core.ModuleDesc{}, err
+	}
+	exports := core.NewOrderedMap()
+	for _, n := range ns {
+		s := n.Signatures[0]
+		exports.Set(n.Name[len("model-"):], pure.Wrap(n.Name, home, pure.WrapSig{
+			Params:  []core.FnParam{{Type: s.Args[0]}},
+			Returns: slices.Clone(s.Returns),
+		}))
+	}
+	return pure.NativeDesc(parent, "Model", home, exports), nil
 }
 
 // asModelHandle unwraps a Model value's *modelHandle.
-func asModelHandle(v native.Value) (*modelHandle, bool) {
+func asModelHandle(v core.Value) (*modelHandle, bool) {
 	ep, ok := v.Data().(core.ExtensionPayload)
 	if !ok {
 		return nil, false
@@ -170,18 +191,18 @@ type parsedSpec struct {
 	args      map[string]any
 	dryrun    bool
 	order     []string
-	watch     model.WatchModes
-	actions   map[string]model.ActionDef
+	watch     vxmodel.WatchModes
+	actions   map[string]vxmodel.ActionDef
 }
 
-// modelNewHandler decodes the spec Map, wires a FileOps-backed model.FS, and
+// modelNewHandler decodes the spec Map, wires a FileOps-backed vxmodel.FS, and
 // assembles the model Build/Watch.
-func modelNewHandlerFor(tModel *native.Type) native.Handler {
-	return func(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
-		if !native.IsConcrete(&args[0]) {
+func modelNewHandlerFor(tModel *core.Type) core.Handler {
+	return func(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
+		if !core.IsConcrete(&args[0]) {
 			return nil, r.BoruError("model_bad_spec", "new: spec must be a concrete Map", "new")
 		}
-		specMap, merr := native.AsMap(args[0])
+		specMap, merr := core.AsMap(args[0])
 		if merr != nil {
 			return nil, r.BoruError("model_bad_spec", "new: spec must be a Map", "new")
 		}
@@ -194,7 +215,7 @@ func modelNewHandlerFor(tModel *native.Type) native.Handler {
 
 		// Every file operation goes through the active boru:io FileOps so a test
 		// can run the model on an in-memory FS (capabilities.NewMem).
-		fs := &fileOpsFS{ops: native.EffectiveFileOps(r), dry: ps.dryrun, mem: map[string][]byte{}}
+		fs := &fileOpsFS{ops: praxis.EffectiveFileOps(r), dry: ps.dryrun, mem: map[string][]byte{}}
 
 		path, base := ps.path, ps.base
 		if ps.hasInline {
@@ -210,7 +231,7 @@ func modelNewHandlerFor(tModel *native.Type) native.Handler {
 			base = filepath.Dir(path)
 		}
 
-		build := model.NewBuild(model.BuildSpec{
+		build := vxmodel.NewBuild(vxmodel.BuildSpec{
 			Name:     "model",
 			Path:     path,
 			Base:     base,
@@ -218,19 +239,19 @@ func modelNewHandlerFor(tModel *native.Type) native.Handler {
 			Dryrun:   ps.dryrun,
 			Actions:  ps.actions,
 			Order:    ps.order,
-			Idle:     model.DefaultIdle,
+			Idle:     vxmodel.DefaultIdle,
 			Watch:    ps.watch,
 			FS:       fs,
-			Resolver: newModelResolver(base, native.AontuIncludesRefused(r, "new")),
-			Res: []model.ProducerDef{
-				{Path: "/", Build: model.ModelProducer},
-				{Path: "/", Build: model.LocalProducer},
+			Resolver: newModelResolver(base, praxis.AontuIncludesRefused(r, "new")),
+			Res: []vxmodel.ProducerDef{
+				{Path: "/", Build: vxmodel.ModelProducer},
+				{Path: "/", Build: vxmodel.LocalProducer},
 			},
 		})
 		h.build = build
-		h.watch = model.NewWatch(build, "model", model.DefaultIdle)
+		h.watch = vxmodel.NewWatch(build, "model", vxmodel.DefaultIdle)
 
-		return []native.Value{core.NewExtension(tModel, h)}, nil
+		return []core.Value{core.NewExtension(tModel, h)}, nil
 	}
 }
 
@@ -238,7 +259,7 @@ func modelNewHandlerFor(tModel *native.Type) native.Handler {
 // resolver (AontuResolver) does, with two differences.
 //
 // It reads a relative include against the model's base directory by
-// telling aontu the base (native.AontuGenerate), where voxgig's resolver
+// telling aontu the base (aontuGenerate), where voxgig's resolver
 // changes the whole process's working directory for the duration — every
 // goroutine of a host's, its other runs included, then resolves a relative
 // path against the model's directory. A base that is not a directory on the
@@ -261,17 +282,26 @@ type modelResolver struct {
 
 func newModelResolver(base string, refused error) modelResolver {
 	if refused != nil {
-		refused = errors.New(native.FirstCleanLine(refused.Error()))
+		refused = errors.New(pure.FirstCleanLine(refused.Error()))
 	}
 	return modelResolver{base: base, refused: refused}
 }
 
-// Resolve implements model.Resolver.
+// aontuGenerate parses, unifies and generates aontu source into generic Go
+// data (map[string]any, []any and scalars), reading a relative include
+// against base, a directory, rather than the process's working directory:
+// the model's own directory is where its includes are found, without the
+// process changing directory to get there.
+func aontuGenerate(base, src string) (any, error) {
+	return aontu.NewWithBase(base).Generate(src)
+}
+
+// Resolve implements vxmodel.Resolver.
 func (m modelResolver) Resolve(src string) (map[string]any, []error) {
-	if m.refused != nil && native.AontuIncludes(src) {
+	if m.refused != nil && praxis.AontuIncludes(src) {
 		return nil, []error{m.refused}
 	}
-	out, err := native.AontuGenerate(m.base, src)
+	out, err := aontuGenerate(m.base, src)
 	if err != nil {
 		return nil, []error{err}
 	}
@@ -288,7 +318,7 @@ func (m modelResolver) Resolve(src string) (map[string]any, []error) {
 // parseSpec decodes the spec Map, wiring boru-function actions through
 // makeAction. Its args nested past core.MaxValueDepth, or args that hold
 // themselves, are refused (`evaluation_limit`), never dropped.
-func parseSpec(specMap native.ReadMap, h *modelHandle, r *native.Registry) (parsedSpec, error) {
+func parseSpec(specMap core.ReadMap, h *modelHandle, r *core.Registry) (parsedSpec, error) {
 	var ps parsedSpec
 
 	path, hasPath := mapStr(specMap, "path")
@@ -308,8 +338,8 @@ func parseSpec(specMap native.ReadMap, h *modelHandle, r *native.Registry) (pars
 			"e.g. Model.new {src:'service: name: \"orders\"'}")
 	}
 
-	if v, ok := specMap.Get("args"); ok && native.IsConcrete(&v) {
-		a, err := native.ValueToAnyStrict(v, "Model.new")
+	if v, ok := specMap.Get("args"); ok && core.IsConcrete(&v) {
+		a, err := pure.ValueToAnyStrict(v, "Model.new")
 		if err != nil {
 			return ps, err
 		}
@@ -323,12 +353,12 @@ func parseSpec(specMap native.ReadMap, h *modelHandle, r *native.Registry) (pars
 	if order, ok := mapStrList(specMap, "order"); ok {
 		ps.order = order
 	}
-	if w, ok := specMap.Get("watch"); ok && native.IsConcrete(&w) {
-		if wm, werr := native.AsMap(w); werr == nil {
+	if w, ok := specMap.Get("watch"); ok && core.IsConcrete(&w) {
+		if wm, werr := core.AsMap(w); werr == nil {
 			mod, _ := mapBool(wm, "mod")
 			add, _ := mapBool(wm, "add")
 			rem, _ := mapBool(wm, "rem")
-			ps.watch = model.WatchModes{Mod: mod, Add: add, Rem: rem}
+			ps.watch = vxmodel.WatchModes{Mod: mod, Add: add, Rem: rem}
 		}
 	}
 
@@ -340,21 +370,21 @@ func parseSpec(specMap native.ReadMap, h *modelHandle, r *native.Registry) (pars
 	return ps, nil
 }
 
-// buildActions reads the `actions` spec field into a map of model.ActionDef,
+// buildActions reads the `actions` spec field into a map of vxmodel.ActionDef,
 // each wrapping a boru Function.
-func buildActions(specMap native.ReadMap, h *modelHandle, r *native.Registry) (map[string]model.ActionDef, error) {
+func buildActions(specMap core.ReadMap, h *modelHandle, r *core.Registry) (map[string]vxmodel.ActionDef, error) {
 	av, ok := specMap.Get("actions")
 	if !ok {
 		return nil, nil
 	}
-	if !native.IsConcrete(&av) {
+	if !core.IsConcrete(&av) {
 		return nil, r.BoruError("model_bad_action", "new: actions must be a Map", "new")
 	}
-	am, aerr := native.AsMap(av)
+	am, aerr := core.AsMap(av)
 	if aerr != nil {
 		return nil, r.BoruError("model_bad_action", "new: actions must be a Map", "new")
 	}
-	out := make(map[string]model.ActionDef, len(am.Keys()))
+	out := make(map[string]vxmodel.ActionDef, len(am.Keys()))
 	for _, name := range am.Keys() {
 		entry, _ := am.Get(name)
 		fnVal, step, err := actionFnAndStep(name, entry, r)
@@ -370,8 +400,8 @@ func buildActions(specMap native.ReadMap, h *modelHandle, r *native.Registry) (m
 // of the value takes the ACTION name (core.SetFnName — the holder's, never
 // written into the definition) — spec lambdas are anonymous, and the name is
 // what labels the action. The user's spec value stays plain.
-func stampActionFn(name string, fnVal native.Value) native.Value {
-	if _, ok := native.FnDefOf(fnVal.Data()); ok && core.FnNameOf(&fnVal) == "" {
+func stampActionFn(name string, fnVal core.Value) core.Value {
+	if _, ok := core.FnDefOf(fnVal.Data()); ok && core.FnNameOf(&fnVal) == "" {
 		core.SetFnName(&fnVal, name)
 	}
 	return fnVal
@@ -380,80 +410,80 @@ func stampActionFn(name string, fnVal native.Value) native.Value {
 // actionFnAndStep resolves one action entry to its Function value and step.
 // An entry is either a Function directly (step defaults to post) or a Map
 // {run:Function, step:'pre'|'post'|'all'}.
-func actionFnAndStep(name string, entry native.Value, r *native.Registry) (native.Value, model.Step, error) {
-	if _, ok := entry.Data().(*native.FnDefInfo); ok {
-		return entry, model.StepPost, nil
+func actionFnAndStep(name string, entry core.Value, r *core.Registry) (core.Value, vxmodel.Step, error) {
+	if _, ok := entry.Data().(*core.FnDefInfo); ok {
+		return entry, vxmodel.StepPost, nil
 	}
-	if native.IsConcrete(&entry) {
-		if m, err := native.AsMap(entry); err == nil {
+	if core.IsConcrete(&entry) {
+		if m, err := core.AsMap(entry); err == nil {
 			run, hasRun := m.Get("run")
 			if !hasRun {
-				return native.Value{}, "", r.BoruErrorHint("model_bad_action",
+				return core.Value{}, "", r.BoruErrorHint("model_bad_action",
 					fmt.Sprintf("new: action %q map needs a 'run' Function", name), "new",
 					"e.g. actions:{gen:{run:([m:Any] => [...]), step:'post'}}")
 			}
-			if _, ok := run.Data().(*native.FnDefInfo); !ok {
-				return native.Value{}, "", r.BoruError("model_bad_action",
+			if _, ok := run.Data().(*core.FnDefInfo); !ok {
+				return core.Value{}, "", r.BoruError("model_bad_action",
 					fmt.Sprintf("new: action %q 'run' must be a Function", name), "new")
 			}
-			step := model.StepPost
+			step := vxmodel.StepPost
 			if s, ok := mapStr(m, "step"); ok {
 				step = parseStep(s)
 			}
 			return run, step, nil
 		}
 	}
-	return native.Value{}, "", r.BoruErrorHint("model_bad_action",
+	return core.Value{}, "", r.BoruErrorHint("model_bad_action",
 		fmt.Sprintf("new: action %q must be a Function or {run:Function}", name), "new",
 		"e.g. actions:{summary:([m:Any] => [m size])}")
 }
 
-func parseStep(s string) model.Step {
+func parseStep(s string) vxmodel.Step {
 	switch s {
 	case "pre":
-		return model.StepPre
+		return vxmodel.StepPre
 	case "all":
-		return model.StepAll
+		return vxmodel.StepAll
 	default:
-		return model.StepPost
+		return vxmodel.StepPost
 	}
 }
 
-// makeAction wraps a boru Function as a model.Action. The callback hands the
+// makeAction wraps a boru Function as a vxmodel.Action. The callback hands the
 // unified model (as a boru Map) to the function via core.InvokeCallback on
 // h.actionReg — the foreground registry for Model.run, an isolated fork for
 // Model.start — and reads its result: a Boolean is the OK flag; a Map supplies
 // {ok, reload}; anything else (including no result) is treated as OK. An error
-// is stashed on the handle (the model.Action signature has no error return) and
+// is stashed on the handle (the vxmodel.Action signature has no error return) and
 // surfaces in the build result. InvokeCallback is the uniform seam: the action
 // runs on the VM when its sig carries a compiled unit (stampActionFn stamps at
 // model build), else falls back to the interpreter (CallBoru) — captures and
 // ineligible shapes decline the stamp and interpret unchanged.
-func makeAction(h *modelHandle, fnVal native.Value, step model.Step) model.ActionDef {
+func makeAction(h *modelHandle, fnVal core.Value, step vxmodel.Step) vxmodel.ActionDef {
 	// The fn's own definition is hoisted out of the type-assert so the action
 	// closure can hand it to InvokeCallbackFn: a model action written in another
 	// module must resolve its free words there (design/FUNCTION-VALUE-SCOPE.0.md).
-	fnInfo, _ := fnVal.Data().(*native.FnDefInfo) // read, never written: the payload itself
-	return model.ActionDef{
+	fnInfo, _ := fnVal.Data().(*core.FnDefInfo) // read, never written: the payload itself
+	return vxmodel.ActionDef{
 		Step: step,
-		Run: func(mdl map[string]any, _ *model.Build, _ *model.BuildContext) model.ActionResult {
+		Run: func(mdl map[string]any, _ *vxmodel.Build, _ *vxmodel.BuildContext) vxmodel.ActionResult {
 			h.mu.Lock()
 			defer h.mu.Unlock()
 
-			modelVal := native.AnyToValue(mdl)
-			sig, mErr := native.MatchFnSigStrict(fnVal, []native.Value{modelVal}, "action")
+			modelVal := pure.AnyToValue(mdl)
+			sig, mErr := basic.MatchFnSigStrict(fnVal, []core.Value{modelVal}, "action")
 			if mErr != nil {
 				h.actErrs = append(h.actErrs, fmt.Errorf("action: %w", mErr))
-				return model.ActionResult{OK: false}
+				return vxmodel.ActionResult{OK: false}
 			}
 			if sig == nil {
 				h.actErrs = append(h.actErrs, fmt.Errorf("action: no matching signature (declare one param for the model Map)"))
-				return model.ActionResult{OK: false}
+				return vxmodel.ActionResult{OK: false}
 			}
-			res, err := core.InvokeCallbackFnAs(h.actionReg, fnInfo, core.FnNameOf(&fnVal), sig, []native.Value{modelVal})
+			res, err := core.InvokeCallbackFnAs(h.actionReg, fnInfo, core.FnNameOf(&fnVal), sig, []core.Value{modelVal})
 			if err != nil {
 				h.actErrs = append(h.actErrs, fmt.Errorf("action: %w", err))
-				return model.ActionResult{OK: false}
+				return vxmodel.ActionResult{OK: false}
 			}
 			return interpretActionResult(res)
 		},
@@ -461,16 +491,16 @@ func makeAction(h *modelHandle, fnVal native.Value, step model.Step) model.Actio
 }
 
 // interpretActionResult maps a boru action's result stack to an ActionResult.
-func interpretActionResult(res []native.Value) model.ActionResult {
+func interpretActionResult(res []core.Value) vxmodel.ActionResult {
 	if len(res) == 0 {
-		return model.ActionResult{OK: true}
+		return vxmodel.ActionResult{OK: true}
 	}
 	last := res[len(res)-1]
 	if b, err := last.AsConcreteBoolean(); err == nil {
-		return model.ActionResult{OK: b}
+		return vxmodel.ActionResult{OK: b}
 	}
-	if native.IsConcrete(&last) {
-		if m, err := native.AsMap(last); err == nil {
+	if core.IsConcrete(&last) {
+		if m, err := core.AsMap(last); err == nil {
 			ok := true
 			if v, has := m.Get("ok"); has {
 				if bb, berr := v.AsConcreteBoolean(); berr == nil {
@@ -483,13 +513,13 @@ func interpretActionResult(res []native.Value) model.ActionResult {
 					reload = bb
 				}
 			}
-			return model.ActionResult{OK: ok, Reload: reload}
+			return vxmodel.ActionResult{OK: ok, Reload: reload}
 		}
 	}
-	return model.ActionResult{OK: true}
+	return vxmodel.ActionResult{OK: true}
 }
 
-func modelRunHandler(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
+func modelRunHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	h, ok := asModelHandle(args[0])
 	if !ok {
 		return nil, r.BoruError("model_bad_handle", "run: not a Model", "run")
@@ -502,10 +532,10 @@ func modelRunHandler(args []native.Value, _ map[string]native.Value, _ []native.
 	h.actionReg = r
 	h.mu.Unlock()
 	br := h.watch.Run(false)
-	return []native.Value{buildResultValue(br, h)}, nil
+	return []core.Value{buildResultValue(br, h)}, nil
 }
 
-func modelStartHandler(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
+func modelStartHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	h, ok := asModelHandle(args[0])
 	if !ok {
 		return nil, r.BoruError("model_bad_handle", "start: not a Model", "start")
@@ -517,17 +547,17 @@ func modelStartHandler(args []native.Value, _ map[string]native.Value, _ []nativ
 	// SyncWriter-wrapped so concurrent prints don't interleave with the main
 	// program's. Mirrors timeout / interval (core/go/fork.go).
 	fork := r.ForkConcurrent()
-	fork.Output = native.NewSyncWriter(r.Output)
-	fork.ErrOutput = native.NewSyncWriter(r.ErrOutput)
+	fork.Output = core.NewSyncWriter(r.Output)
+	fork.ErrOutput = core.NewSyncWriter(r.ErrOutput)
 	h.mu.Lock()
 	h.actErrs = nil
 	h.actionReg = fork
 	h.mu.Unlock()
 	br := h.watch.Start()
-	return []native.Value{buildResultValue(br, h)}, nil
+	return []core.Value{buildResultValue(br, h)}, nil
 }
 
-func modelStopHandler(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
+func modelStopHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	h, ok := asModelHandle(args[0])
 	if !ok {
 		return nil, r.BoruError("model_bad_handle", "stop: not a Model", "stop")
@@ -536,7 +566,7 @@ func modelStopHandler(args []native.Value, _ map[string]native.Value, _ []native
 	return nil, nil
 }
 
-func modelModelHandler(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
+func modelModelHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	h, ok := asModelHandle(args[0])
 	if !ok {
 		return nil, r.BoruError("model_bad_handle", "model: not a Model", "model")
@@ -546,44 +576,44 @@ func modelModelHandler(args []native.Value, _ map[string]native.Value, _ []nativ
 			"model: the model has not been built yet", "model",
 			"call Model.run (or Model.start) first")
 	}
-	return []native.Value{native.AnyToValue(h.build.Model)}, nil
+	return []core.Value{pure.AnyToValue(h.build.Model)}, nil
 }
 
-// buildResultValue marshals a *model.BuildResult to a boru Map, merging any
+// buildResultValue marshals a *vxmodel.BuildResult to a boru Map, merging any
 // action errors stashed on the handle during the build.
-func buildResultValue(br *model.BuildResult, h *modelHandle) native.Value {
-	om := native.NewOrderedMap()
+func buildResultValue(br *vxmodel.BuildResult, h *modelHandle) core.Value {
+	om := core.NewOrderedMap()
 	ok := br != nil && br.OK && len(h.actErrs) == 0
-	om.Set("ok", native.NewBoolean(ok))
+	om.Set("ok", core.NewBoolean(ok))
 
-	errs := []native.Value{}
+	errs := []core.Value{}
 	if br != nil {
 		for _, e := range br.Errs {
-			errs = append(errs, native.NewString(e.Error()))
+			errs = append(errs, core.NewString(e.Error()))
 		}
 	}
 	for _, e := range h.actErrs {
-		errs = append(errs, native.NewString(e.Error()))
+		errs = append(errs, core.NewString(e.Error()))
 	}
-	om.Set("errs", native.NewList(errs))
+	om.Set("errs", core.NewList(errs))
 
-	runlog := []native.Value{}
+	runlog := []core.Value{}
 	if br != nil {
 		for _, s := range br.Runlog {
-			runlog = append(runlog, native.NewString(s))
+			runlog = append(runlog, core.NewString(s))
 		}
 	}
-	om.Set("runlog", native.NewList(runlog))
+	om.Set("runlog", core.NewList(runlog))
 
 	if b := br.Build(); b != nil && b.Model != nil {
-		om.Set("model", native.AnyToValue(b.Model))
+		om.Set("model", pure.AnyToValue(b.Model))
 	}
-	return native.NewMap(om)
+	return core.NewMap(om)
 }
 
-// ---- FileOps-backed model.FS ---------------------------------------------
+// ---- FileOps-backed vxmodel.FS ---------------------------------------------
 
-// fileOpsFS adapts boru's boru:io FileOps to the model.FS seam, so the whole
+// fileOpsFS adapts boru's boru:io FileOps to the vxmodel.FS seam, so the whole
 // model pipeline (source reads, the JSON-model write, inline source) runs on
 // whatever FileOps the registry has — disk for the OS backend, memory for a
 // test backend. In dryrun mode writes are kept in an in-memory overlay (and
@@ -667,9 +697,9 @@ func (synthFileInfo) Sys() any           { return nil }
 
 // ---- small Map readers ----------------------------------------------------
 
-func mapStr(m native.ReadMap, key string) (string, bool) {
+func mapStr(m core.ReadMap, key string) (string, bool) {
 	v, ok := m.Get(key)
-	if !ok || !native.IsConcrete(&v) {
+	if !ok || !core.IsConcrete(&v) {
 		return "", false
 	}
 	s, err := v.AsConcreteString()
@@ -679,7 +709,7 @@ func mapStr(m native.ReadMap, key string) (string, bool) {
 	return s, true
 }
 
-func mapBool(m native.ReadMap, key string) (bool, bool) {
+func mapBool(m core.ReadMap, key string) (bool, bool) {
 	v, ok := m.Get(key)
 	if !ok {
 		return false, false
@@ -691,12 +721,12 @@ func mapBool(m native.ReadMap, key string) (bool, bool) {
 	return b, true
 }
 
-func mapStrList(m native.ReadMap, key string) ([]string, bool) {
+func mapStrList(m core.ReadMap, key string) ([]string, bool) {
 	v, ok := m.Get(key)
-	if !ok || !native.IsConcrete(&v) {
+	if !ok || !core.IsConcrete(&v) {
 		return nil, false
 	}
-	lst, err := native.AsList(v)
+	lst, err := core.AsList(v)
 	if err != nil {
 		return nil, false
 	}

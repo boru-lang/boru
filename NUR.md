@@ -8614,7 +8614,7 @@ in-memory file system or no file capability, `parse aontu 'x:
 @"/etc/passwd"'` answered the file, as a `boru:model` source did, and
 `boru check` read the file to fold a literal `parse aontu`. Since then a
 source with an `@` in it is refused unless the run's file access is
-unrestricted (`native.AontuIncludeRefusal`), and the check pass folds
+unrestricted (`praxis.AontuIncludeRefusal`), and the check pass folds
 none. What remains:
 
 - **The check's overlay.** A module body that `boru check` runs reads an

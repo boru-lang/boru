@@ -4,7 +4,10 @@ The `sdk` module (`github.com/boru-lang/boru/praxis/sdk/go`, package
 `sdk`) is boru's API words: the entity words — `list`, `create`, `load`,
 `update` and `remove` — and `prepare` and `direct`, which `boru:net`
 offers when its host adds them. The words reach a service through an SDK
-made from the service's model, voxgig/udk's. It is a module of the praxis
+made from the service's model, voxgig/udk's. Its package `model` is
+`boru:model`, which builds a service's system model with voxgig/model:
+it unifies `.jsonic` source with aontu and runs a program's actions over
+the result, once or in a watch loop. It is a module of the praxis
 family beside `praxis/go`, whose root package it imports for the run's
 file operations and policy, and whose `boru:net` (`modules/net`) its SDKs
 send their requests through. It sits below `lang`:
@@ -13,7 +16,8 @@ send their requests through. It sits below `lang`:
 core/go  ←  praxis/go  ←  praxis/sdk/go  ←  lang/go  ←  cmd/go
 ```
 
-The words came from `lang/go/native` in item `praxis-sdk`'s first slice
+The words came from `lang/go/native` in item `praxis-sdk`'s first slice,
+and `boru:model` from `lang/go/modules` in its second
 (design/CLI-BASE-LAYER.0.md §3.6). The module also imports `check/go`,
 for the check-mode mirror of `prepare` and `direct`, and `pure/go`, for
 the conversions between a value and Go data.
@@ -29,12 +33,19 @@ then link. `boru:net` takes `prepare` and `direct` from its host
 (`net.ModuleWith(sdk.NetWords())`) because of this: the module that
 holds them links udk, and `boru:net` must not.
 
+`boru:model` is a package of its own for the same reason: a host offers
+it with a resolver (`pure.NativeResolver(model.Module())`) or links none
+of it. It links voxgig/model and aontu and not udk, and the root package
+links neither of those, so a host may take the entity words without the
+model builder, or the model builder without udk.
+
 A host that leaves the module out has none of the entity words: not the
 table and record forms either, which are pure computation but are the
 same words. `lang` installs the set in every registry it builds
 (`native/register.go` calls `sdk.Install`), points the SDKs at the
-registry directory (`boru.go` calls `sdk.SetRegistry`), and offers
-`boru:net` with the API words (`modules/net_host.go`).
+registry directory (`boru.go` calls `sdk.SetRegistry`), offers
+`boru:net` with the API words (`modules/net_host.go`), and offers
+`boru:model` among the layers' modules (`modules/modules.go`).
 
 ## What lives here
 
@@ -60,6 +71,20 @@ registry directory (`boru.go` calls `sdk.SetRegistry`), and offers
   SDK, which a planted one must have.
 - `value_map.go` — `valueToMap`, a Map to Go data, refused past
   `core.MaxValueDepth`.
+- `model/` — package `model`, `boru:model`. `model.go`: `Module`, the
+  build (a home of the module's own, `pure.ModuleHome`, where `Model` is
+  minted and the five words' natives are registered and wrapped), the
+  words' handlers, `modelResolver` (aontu over a model's source, its
+  include refused or read against the model's base) and `fileOpsFS`
+  (voxgig's file system seam over the run's file operations). `docs.go`:
+  each word's summary and examples. Its tests: `model_test.go` (the
+  words, on a memory file system), `include_test.go` (the resolver, a
+  refused include, an include read against the base), `depth_test.go`
+  (args and actions past `core.MaxValueDepth`), `module_test.go` (the
+  exports and their signatures, the type's owner, a home that cannot be
+  made), `docs_test.go` (the docs ratchet, and each example run),
+  `example_test.go` and `helpers_test.go` (a registry built without
+  lang).
 - Tests: `programs_test.go` (the words as programs reach them, on a
   registry built as the language builds its own, with an SDK planted
   that records what it is asked), `sdk_bound_test.go` (the bound SDK:
@@ -70,6 +95,27 @@ registry directory (`boru.go` calls `sdk.SetRegistry`), and offers
   (`testRegistry`, `seam5Reg`, `seam5Run`).
 
 ## Rules that bite
+
+- **boru:model's type is its own.** `build` mints `Model` on the
+  module's home, whose mint owner is `boru:model`, after taking the
+  importing registry's id counter (`AdoptSeqFrom`), so the id is one the
+  importer never hands out again. A program cannot extend a core word
+  with a signature on `Model` (`extend_owner`), as it cannot on any
+  module's type.
+- **A model's files are the run's.** Every read and write a model's
+  build makes goes through `fileOpsFS` over `praxis.EffectiveFileOps`,
+  chosen when the model is made: a watched model rebuilds on a goroutine
+  of its own, which must not read the registry. An inline source is
+  written through the same file operations, to a new scratch directory
+  under `os.TempDir()` that nothing removes (a dry run keeps the writes
+  in memory). The one read that does not go through them is an aontu
+  include, which aontu makes itself: a source with an `@` in it is
+  refused unless the run's file access is unrestricted
+  (`praxis.AontuIncludesRefused`, NUR560), and an include that is
+  allowed is read against the model's base directory (`aontuGenerate`),
+  never by changing the process's working directory.
+- **Model.stop answers nothing.** Its wrapper declares an empty list of
+  results, not nil: the check pass reads nil as "unknown".
 
 - **An SDK the words make is the run's.** `getSDK` makes a `boundSDK`
   the first time a word names a spec. It reads the model through the
@@ -111,7 +157,9 @@ registry directory (`boru.go` calls `sdk.SetRegistry`), and offers
   sent (`valueToMap`, `buildFetchArgs`), rather than sent with a marker
   in it.
 - **32 bits.** voxgig/struct v0.1.2, which udk brings, does not build
-  for a 32-bit platform, so neither does this module, nor `lang` with
-  it: neither is in the Makefile's `KERNEL_32_MODULES`.
+  for a 32-bit platform, so neither does this module's root package, nor
+  `lang` with it: neither module is in the Makefile's
+  `KERNEL_32_MODULES`. The `model` package links no udk and builds
+  there.
 - **Coverage.** The module's own tests cover every reachable statement
   (ADR-008); `make cover-gate` checks it.

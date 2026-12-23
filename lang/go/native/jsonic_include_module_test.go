@@ -1,6 +1,7 @@
 package native
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -57,6 +58,19 @@ func allowedOnlyPolicy(t *testing.T) policy.Policy {
 		t.Fatal(err)
 	}
 	return p
+}
+
+// refusalCode is the code of err's BoruError, or "" when err is nil.
+func refusalCode(t *testing.T, err error) string {
+	t.Helper()
+	if err == nil {
+		return ""
+	}
+	var be *BoruError
+	if !errors.As(err, &be) {
+		t.Fatalf("refusal is not a BoruError: %T %v", err, err)
+	}
+	return be.Code
 }
 
 // wantIncludeRefused asserts that err is the refusal of an include of

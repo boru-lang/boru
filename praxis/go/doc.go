@@ -35,7 +35,9 @@
 //     EffectiveFileOps follows the program's own `__sys.fs` switches to an
 //     in-memory file system or one over the host's, and contains a module
 //     body's writes while `boru check` runs it; [FileAccessUnrestricted]
-//     reports whether reads go to the disk with nothing between;
+//     reports whether reads go to the disk with nothing between, and
+//     [AontuIncludeRefusal] refuses an aontu source that may include a
+//     file unless they do, as aontu reads an include itself;
 //   - [SetHostEnvOps] and [HostEnvOps], the environment, each name checked
 //     against the policy's env scope, a refused name reading as unset; and
 //     [SetHostStreamProbe] and [HostStreamProbe], the terminal probe. With

@@ -1,7 +1,9 @@
-package modules
+package model
 
-func init() {
-	registerDocs("boru:model", map[string]string{
+// docs returns boru:model's one-line export docs, keyed by export name:
+// what `describe` shows for each word.
+func docs() map[string]string {
+	return map[string]string{
 		"new": "Construct a system model from a spec Map: `Model.new {src:'…'}` (inline " +
 			".jsonic) or `{path:'model.jsonic', base:'model'}` (file). Other spec keys: `args` " +
 			"(Map), `dryrun` (Boolean), `order` (List of action names), `watch` ({mod,add,rem}), " +
@@ -23,21 +25,22 @@ func init() {
 		"stop": "Stop watching a model started with Model.start: `Model.stop <Model>`.",
 		"model": "The unified model Map after a build: `Model.model <Model>`. Errors if the model " +
 			"has not been built yet (call Model.run or Model.start first).",
-	})
+	}
+}
 
-	// The lifecycle is the API here: define, instantiate, run or
-	// start/stop. Which word to reach for is not visible in signatures
-	// that all take a Map.
-	registerExamples("boru:model", map[string][]string{
-		"model": {
-			`def m (Model.model {                             ;# define the shape`,
-			`  state: {count: 0}`,
-			`  update: ([s:Map e:Map] => [ … ])`,
-			`})`,
+// examples returns boru:model's authored examples, keyed by export name.
+// The lifecycle is the API here — make a model from a spec, then build it
+// once or watch it — and which word to reach for is not visible in
+// signatures that all take a Model, so each word shows its step.
+func examples() map[string][]string {
+	return map[string][]string{
+		"new": {
+			`def m (Model.new {src:'service: name: "orders"'})   ;# a model from inline .jsonic source`,
+			`def f (Model.new {path:'model/model.jsonic'})        ;# or from a file, its includes read against its directory`,
 		},
-		"new":   {`def inst (Model.new m {count: 5})                ;# an instance with initial state`},
-		"run":   {`Model.run inst events                            ;# drive it to completion, return the final state`},
-		"start": {`Model.start inst                                 ;# run it in the background instead`},
-		"stop":  {`Model.stop inst                                  ;# ends a started instance`},
-	})
+		"run":   {`(Model.run m) get 'ok'                              ;# build once: the result is {ok errs runlog model}`},
+		"model": {`(Model.model m) get 'service'                       ;# the unified model, once a build has run`},
+		"start": {`Model.start m                                       ;# build, then rebuild in the background on each change`},
+		"stop":  {`Model.stop m                                        ;# end the watch Model.start began`},
+	}
 }

@@ -39,4 +39,8 @@
 //
 // A Map the words hand to an SDK nested past core.MaxValueDepth is
 // refused with evaluation_limit, rather than sent with a marker in it.
+//
+// boru:model, which builds a service's system model with voxgig/model,
+// is this module's package model (praxis/sdk/go/model), which a host
+// offers on its own and which links no udk.
 package sdk
