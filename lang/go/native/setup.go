@@ -6,6 +6,7 @@ import (
 
 	"github.com/boru-lang/boru/praxis/go/capabilities"
 	"github.com/boru-lang/boru/praxis/go/policy"
+	sqlite "github.com/boru-lang/boru/praxis/sqlite/go"
 )
 
 // DefaultRegistry returns a registry populated with every built-in
@@ -18,7 +19,7 @@ import (
 // variadic surface is preserved for host extensions.
 //
 // This is the entry point that wires the host-side capabilities
-// (FileOps, format registry, SQLite store) onto the bare
+// (FileOps, format registry, table store) onto the bare
 // core.Registry returned by core.NewRegistry. borueng itself knows
 // nothing about these — it just stores them in opaque capability slots
 // for the host's word handlers to retrieve.
@@ -86,12 +87,10 @@ func DefaultRegistryWithPolicy(p policy.Policy, providers ...func(*Registry)) (*
 	// construction makes the snapshot copy the pointer.
 	installStdinLines(r)
 
-	// Default SQLite store.
-	sqlStore, err := newSQLiteStoreFn()
-	if err != nil {
-		return nil, fmt.Errorf("failed to initialize SQLite store: %w", err)
-	}
-	SetHostSQLite(r, sqlStore)
+	// The table store (praxis/sqlite/go). It opens its database on first
+	// use, so a registry whose programs store no table and run no query
+	// opens none and starts no goroutine.
+	sqlite.Install(r)
 
 	// Register engine-bundled words and any caller-supplied providers, then
 	// mark the registry ready, which runs the finishing steps over all of

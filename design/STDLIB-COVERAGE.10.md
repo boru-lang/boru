@@ -100,7 +100,7 @@ effectful, a capability seam + policy scope).
 | **DNS / mail transport** | `net.Lookup*` (DNS), `net/smtp`, `net/textproto` | Sockets ship (bucket A); name resolution and SMTP do not — no `lookup`-family word exists (security-sensitive, capability-gated). |
 | **`boru:mime`** | `mime`, `mime/multipart` | Content-type detection + multipart form uploads (HTTP-adjacent). |
 | html auto-escaping | `html/template` | `text/template` is covered; the *contextual auto-escaping* variant would build on `boru:coding`. |
-| DB drivers | `database/sql` + non-sqlite drivers | boru has native sqlite (`lang/go/native/sqlite.go`); other backends uncovered. |
+| DB drivers | `database/sql` + non-sqlite drivers | boru has native sqlite (`praxis/sqlite/go`); other backends uncovered. |
 | misc text/encoding | `encoding/binary` (struct pack/unpack), `unicode/utf16`, `text/tabwriter`, `os/user`, `hash/adler32` | Small/niche; `encoding/binary` extends `Bytes`; `tabwriter` overlaps `boru:report`. |
 
 ## D. Not yet considered — never ruled on

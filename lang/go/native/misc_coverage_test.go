@@ -39,45 +39,6 @@ func TestTraceCoverage(t *testing.T) {
 	}
 }
 
-// ── SQLite REGEXP coverage ───────────────────────────────────────────
-
-func TestSQLiteRegexp(t *testing.T) {
-	store, err := NewSQLiteStore()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-
-	fields := NewOrderedMap()
-	fields.Set("name", NewTypeLiteral(TString))
-	rec := RecordTypeInfo{Fields: fields}
-
-	row1 := NewOrderedMap()
-	row1.Set("name", NewString("alice"))
-	row2 := NewOrderedMap()
-	row2.Set("name", NewString("bob"))
-	row3 := NewOrderedMap()
-	row3.Set("name", NewString("charlie"))
-
-	td := TableData{
-		Record: rec,
-		Rows:   []Value{NewMap(row1), NewMap(row2), NewMap(row3)},
-	}
-	err = store.StoreTable("people", td)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	// Test REGEXP function
-	result, err := store.Query(`SELECT * FROM "people" WHERE "name" REGEXP '^[ab]'`, &rec)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(result.Rows) != 2 {
-		t.Errorf("expected 2 rows matching regexp, got %d", len(result.Rows))
-	}
-}
-
 // ── fileio read/write integration ────────────────────────────────────
 
 func TestReadWriteJsonic(t *testing.T) {
@@ -254,43 +215,6 @@ func TestPrintListCoverage(t *testing.T) {
 	output := buf.String()
 	if output == "" {
 		t.Error("expected print output")
-	}
-}
-
-// ── SQLite StoreTable with multiple rows ─────────────────────────────
-
-func TestSQLiteStoreMultipleRows(t *testing.T) {
-	store, err := NewSQLiteStore()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-
-	fields := NewOrderedMap()
-	fields.Set("id", NewTypeLiteral(TInteger))
-	fields.Set("name", NewTypeLiteral(TString))
-	rec := RecordTypeInfo{Fields: fields}
-
-	rows := make([]Value, 10)
-	for i := range rows {
-		row := NewOrderedMap()
-		row.Set("id", NewInteger(int64(i)))
-		row.Set("name", NewString("name"))
-		rows[i] = NewMap(row)
-	}
-
-	td := TableData{Record: rec, Rows: rows}
-	err = store.StoreTable("batch", td)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	result, err := store.Query(`SELECT * FROM "batch" ORDER BY "id"`, &rec)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(result.Rows) != 10 {
-		t.Errorf("expected 10 rows, got %d", len(result.Rows))
 	}
 }
 

@@ -8,7 +8,7 @@ go install github.com/boru-lang/boru/cmd/go/boru@latest
 
 ## How the modules fit together
 
-This repo is a **multi-module** monorepo. Ten modules are published:
+This repo is a **multi-module** monorepo. Eleven modules are published:
 
 | Module | Path | Depends on |
 |---|---|---|
@@ -20,7 +20,8 @@ This repo is a **multi-module** monorepo. Ten modules are published:
 | formats | `github.com/boru-lang/boru/pure/format/go` | core/go, parser/go, pure/go |
 | query languages | `github.com/boru-lang/boru/pure/query/go` | core/go, check/go, pure/go (parser/go for its tests) |
 | effects | `github.com/boru-lang/boru/praxis/go` | core/go, parser/go, pure/go (basic/go for its tests) |
-| language | `github.com/boru-lang/boru/lang/go` | core/go, check/go, parser/go, basic/go, pure/go, pure/format/go, pure/query/go, praxis/go |
+| SQLite table store | `github.com/boru-lang/boru/praxis/sqlite/go` | core/go, praxis/go |
+| language | `github.com/boru-lang/boru/lang/go` | core/go, check/go, parser/go, basic/go, pure/go, pure/format/go, pure/query/go, praxis/go, praxis/sqlite/go |
 | CLI | `github.com/boru-lang/boru/cmd/go` | lang/go (and the pieces below it) |
 
 `calc/go`, `wpg`, `test/go`, `test/specfix`, `test/solardemo` and
@@ -70,7 +71,7 @@ gh workflow run release.yml -f dry-run=false   # the release
    (`gh workflow run daily.yml`) and release once it is green.
 2. **The release** (`scripts/release.sh`), on a work branch at that commit. For
    `core/go` → `parser/go` → `check/go` → `basic/go` → `pure/go` → `pure/format/go` →
-   `pure/query/go` → `praxis/go` → `lang/go` → `cmd/go`, in
+   `pure/query/go` → `praxis/go` → `praxis/sqlite/go` → `lang/go` → `cmd/go`, in
    dependency order, it bumps the module's patch from its latest `<module>/vX.Y.Z`
    tag (or `v0.0.1` for a first release), strips the local `replace` directives, pins
    the sibling `require`s to the versions being released, runs `go mod tidy`, commits,

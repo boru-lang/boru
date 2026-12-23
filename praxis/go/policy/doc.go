@@ -10,7 +10,7 @@
 //   - the module resolver, before loading a module;
 //   - the module-export dispatch path, before invoking an export;
 //   - each permissioned capability wrapper, before delegating to
-//     the underlying I/O (FileOps, FormatRegistry, SQLiteStore, …).
+//     the underlying I/O (FileOps, FormatRegistry, the table store, …).
 //
 // The package depends on the parser alone, which reads a profile. The
 // language depends on it, never the reverse, and the kernel not at

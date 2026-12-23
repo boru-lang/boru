@@ -2894,6 +2894,131 @@ built (`cast: unknown type`). Every other part of the SQL the query
 words write is a quoted name, a quoted literal, a formatted integer or
 a keyword from a fixed list.
 
+Done for `praxis-sqlite`, part 1. The table store is a module,
+`praxis/sqlite/go`, whose package `sqlite` holds it, moved from
+`lang/go/native` with its browser copy (`sqlite.go`, `sqlite_stub.go`).
+`lang` installs it in every registry it builds (`sqlite.Install`, in
+`DefaultRegistryWithPolicy`), and `HostSQLite`, which the query words
+still call, forwards to the module's `HostStore`. The module imports the
+kernel, and praxis's root for the slot's key and the policy, so praxis
+requires nothing new. A host that offers praxis without the store links
+no SQLite: for each of its platforms the tier gate reads the imports of
+every praxis package and finds none that reaches `modernc.org/sqlite`,
+while the store's module does (`TestPraxisLinksNoSQLite`). On
+linux/amd64, added to a host that holds the kernel and praxis's root,
+the store costs 3,817,472 bytes of a stripped binary and about 0.3 ms
+of its start (0.29 ms, the median difference of 101 paired runs). Its
+own code is 57,344 bytes of that; the rest is the driver and what it
+links, most of it SQLite compiled to Go, and modernc's init functions
+take about half the start.
+
+Three exported names leave `lang`: `SQLiteStore`, `NewSQLiteStore` and
+`SetHostSQLite`, which are the module's `Store`, `NewStore` and
+`SetHostStore`. `HostSQLite` stays, and answers a `*sqlite.Store`. The
+store changes in four ways as it moves:
+- **It opens on first use.** `NewSQLiteStore` opened its database, and
+  `lang.New()` called it, so every language a host built held a database,
+  and `database/sql`'s goroutine for it, until the process ended: twenty
+  languages, twenty goroutines. `NewStore` opens nothing. The store opens
+  its database when it is first given a table or a query, so a language
+  whose programs do neither opens none (`lang`'s
+  `TestNewStartsNoDatabaseGoroutine`). `DefaultRegistryWithPolicy` can no
+  longer fail on a store that will not open; its error arm, and the seam
+  that reached it, are gone.
+- **One connection, held.** Each connection to `:memory:` is a database
+  of its own, and the store's database was a pool: a statement the pool
+  ran on a second connection would have found none of the tables. The
+  store now takes the database's one connection when it opens, and keeps
+  it.
+- **Closing.** `Close` forgets the tables too, and a closed store refuses
+  every table and every query with `ErrClosed`. A store that nothing
+  holds closes its database when it is collected, so a host that drops a
+  language without closing its store leaves no goroutine behind.
+- **Nothing attaches.** The store sets SQLite's limit on attached
+  databases to 0 on its connection before first use. `ATTACH`, which
+  opens the file it names and creates it if need be, and `VACUUM`, which
+  writes through a database it attaches, fail with `too many attached
+  databases`, whatever SQL reaches the store. NUR564 closed the one hole
+  found in the SQL the query words write; this is the depth behind it,
+  so a hole found later reaches the store's database and no further
+  (`MODULE-SECURITY.0.md` §3.2). The limit is the connection's: modernc's
+  connection hooks act on every connection in the process, a host's own
+  databases among them, so none is used. Other statements run as given:
+  `PRAGMA temp_store_directory`, which SQLite deprecates, still sets
+  where every connection's temporary files go. In a browser, where the
+  database lives in the page's memory, the limit is not set.
+
+One defect moves as it was, on purpose. A record holds each field's type
+as a type literal, and the store types the field's column, and reads it
+back, by the literal's parent instead of the type it names. An Integer
+field makes a `REAL` column and reads back as a Float; a Number or
+Boolean field makes a `TEXT` one and reads back as a String. The query
+words are written against this: a count, declared Integer, answers a
+Float, and a Boolean in a condition is written as the text `'true'`.
+Fixing the store alone would change what they answer, so the fix comes
+with them in part 2. `TestAFieldTypeIsReadAsTheFieldValuesParent` holds
+the store as it is, and the module's README, package comment and guide
+say so.
+
+The tests are the module's own: 32 tests and two examples. They stand
+for the 31 that `lang` loses: two files whole (`sqlite_coverage_test.go`
+and `sqlite_seam8_test.go`, 22 tests) and 9 from four others, one of
+which drove the error arm `DefaultRegistryWithPolicy` no longer has. New
+ones cover:
+- the open on first use, the connection held, `Close` and `ErrClosed`,
+  and the cleanup when the store is collected;
+- the policy that empties the slot;
+- the limit: five statements that would attach a database, refused one
+  after another on one store, with no file made; and an open that fails
+  after the database has opened, which leaves the store unopened and the
+  database closed;
+- an empty BLOB, which reads as the empty text: only NULL is None.
+
+A `database/sql` driver that fails at a chosen step reaches each step's
+error. Of 26 mutations of the module's code, 25 fail a test. The
+survivor tests `s.db` where `DropTable` tests `s.conn`, and the store
+sets the two together. `lang` keeps its test of a read that stores its
+table (`io_table_store_test.go`), and gains the one that counts
+goroutines. With `sqlite_coverage_test.go` gone, `lang/go/native`'s
+tests build for a browser again (`GOOS=js GOARCH=wasm go vet ./native`).
+
+The driver moves from modernc v1.46.1 to v1.64.0 (§9), SQLite with it
+from 3.51.2 to 3.54.1, and every module that links it pins the libc it
+names, v1.80.1. v1.46.1 left an earlier statement of a query active
+when a later statement of the same query failed, and a `VACUUM` after
+that failed with `SQL statements in progress` instead of reaching the
+limit. v1.48.1 fixed it, with leaks and double frees on the same
+multi-statement path, which the query words never take: they write one
+statement at a time. The attach test now refuses its five statements on
+one store, and on v1.46.1 it fails. v1.48.2 fixed the leaks of an open
+that fails. v1.63.0 answers an empty BLOB as an empty `[]byte` rather
+than a nil one; the store reads both as the empty text. Since v1.49.0
+SQLite's `sqlite_dbpage` table, which reads and writes the database's
+pages, is compiled in. The query words cannot name it, as they name only
+tables the store created and `CREATE TABLE` refuses a name that starts
+`sqlite_`; a host's own SQL can, as it can run any statement. The bump
+adds 348,160 bytes to the store's cost, and its effect on the start is
+inside the runs' spread (0.19 ms at v1.46.1, measured the same way).
+
+The module's own coverage is 100%: 236 statements, two allowlisted
+(`rows.Columns` and `rows.Scan`, each with its proof). The tree has 32
+statements more. `lang/go/native` has 204 fewer: `sqlite.go`'s 192, 5 in
+`capabilities.go`, whose two accessors are now one forwarder, 3 in
+`setup.go`, which no longer fails on the store, and 4 in `sqlutil.go`,
+whose `joinQuoted` only the store called.
+
+The citations of the moved code name the new module, in:
+- the module lists: `go.work`, the root and `lang` Makefiles, the CI
+  steps, the commit gate, the release script and workflow,
+  `RELEASING.md` and the copy ceilings;
+- the guides of `lang` and praxis, the root `CLAUDE.md`, `AGENTS.md`,
+  the root README, praxis's package comments and pure/query's README;
+- `MODULE-SECURITY.0.md`, `RESOURCE-SAFETY.0.md`,
+  `STDLIB-ALLOCATION.0.md` and `STDLIB-COVERAGE.10.md`.
+
+The module has a README and a guide of its own. Part 2 moves
+`boru:query` here.
+
 Three things stand in the way, all inside `lang/go/native`:
 
 - **It is one package** — 115 of its 125 files depend on its alias
@@ -3446,10 +3571,10 @@ versions. In the order the plan takes them:
 
    One defect stays upstream: two yaml parses at once race (NUR556).
 3. **With their modules:** `modernc.org/sqlite` v1.46.1 → v1.64.0 as
-   `praxis/sqlite` is cut; the voxgig family (`aontu` v0.1.6 → v0.76.3,
-   `model`, `udk`, and `struct` v0.1.2 → v0.3.1 with `udk`, which alone
-   requires it now), whose version distance says API change, as their
-   modules are cut.
+   `praxis/sqlite` is cut (done, `praxis-sqlite`); the voxgig family
+   (`aontu` v0.1.6 → v0.76.3, `model`, `udk`, and `struct` v0.1.2 →
+   v0.3.1 with `udk`, which alone requires it now), whose version
+   distance says API change, as their modules are cut.
 4. **After the release, `cmd` only:** the charmbracelet libraries are
    deprecated in favour of `charm.land/*/v2` — a migration, not a bump.
 
@@ -3556,7 +3681,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | `struct-removal` | `boru:struct-util` removed from boru (ruling 16; done) | no word, error code or test of the module is left; the graph's ids are unchanged |
 | `flat-install` | A module's words installed only through `import` (ruling 18; done: the flat install was never built, and the plan no longer describes it) | no host can install a module's table flat into the registry |
 | `praxis` | `praxis/go`, cut by slices; the capability implementations and `policy` move with it. In slices: the module, with `policy` and the capability implementations moved whole (done); the machinery of the terminal, the shrinker and the debug server — `tuikit`, `stackform`, `modules/test/shrink` and `debugserve` — moved whole (done); a jsonic include read through the reading run's own file access, a fix the third slice's inventory found (NUR561, done); a rule over paths matched against the clean path, and a file module named by its clean ref (NUR562, done); the capability slots and their accessors, the file system's policy wrapper and not-installed stub, and the refusal adapter, in the root package `praxis` (done); `print` and the source-location words, each a set in a leaf package that imports only the kernel — `output` and `fileinfo` — held static by the tier gate's `withpraxis` program (done); `boru:rand`, the first native module, in the leaf package `modules/rand` on pure's kit, its seed the host's, held static by the same program (done); `boru:time-util` and the elapsed fix, in the leaf package `modules/timeutil`, its clock the host's, held from the root by the tier gate's leaf check — static once its temporal types leave `basic/go/content`, which links `net` (done); `boru:log`, in the leaf package `modules/log`, its clock and its sinks the host's, its homes natives-only, held from the root by the same check (done); `boru:io`, with the file, stream and environment words, in `modules/io`, which reaches the file system, the environment and the terminal through the root's slots and owns the slots of the formats, their extensions and the buffered standard input, its home natives-only (done); the process model's words — processes, services and patrun, which went with them because its type is basic's content package's — in `process`, `spawn` asking the policy through the root (done); fetch, `boru:net` and TLS in `modules/net`, which reaches the network through the root's HTTP access and policy and owns the slots of the client identities and the transports, its home natives-only, the language's API words added through `HostWords` (done); `boru:tui` and `boru:vault` in `modules/tui` and `modules/vault`, their backends the host's in slots the packages own, `lang` adding the slots to those a module body inherits, their homes natives-only, `boru:vault-tui` left in `lang` until the whole-language modules move (done); the loader of the modules a file holds in `loader`, the registry a module body runs on and the slots it inherits the host's (done); `help` and `describe`, with the examples computed for a word defined after startup and the members a value of a type answers, in `describe`, and `referent`, which only reads the bindings, in pure's quote set (done); the scaffold of a module written in boru in `bodymod`, its language the host's, and `boru:cli`, `boru:sift` and `boru:vault-tui` on it in `modules/cli`, `modules/sift` and `modules/vaulttui` — sift's words are pure, but its tests run a body written with basic's words, which a pure module may not require (done); `boru:test` on the scaffold in `modules/test`, the registry its shrinker replays a failing generator on the host's, with `boru:rand`'s words seeded (done); `boru:vm` in `modules/vm`, the registry each sandbox runs on the host's, built under the policy the module gives it, and `boru:repl` on the scaffold in `modules/repl`, its body importing `boru:net` and `boru:vm` (done); `boru:debug` in `modules/debug`, the modules it lists and the registry it disassembles on the host's — the last of the groups §3.6 gives praxis (done) | `lang.New()` unchanged by the signature comparison and the corpus |
-| `praxis-sqlite`, `praxis-sdk` | The two heavy families as modules; the SQLite store opened on first use. Found on the way: a cast's type written into the SQL as the program spelled it, which a check of the store's README found (NUR564, done) | a host without them links neither; `lang.New()` unchanged |
+| `praxis-sqlite`, `praxis-sdk` | The two heavy families as modules; the SQLite store opened on first use. In slices: the store in `praxis/sqlite/go`, opened on first use, its one connection held, its database closed once nothing holds it, and no database attached to it (done); `boru:query`, with the store's reading of a field type's parent, which its words lean on, put right. Found on the way: a cast's type written into the SQL as the program spelled it, which a check of the store's README found (NUR564, done) | a host without them links neither; `lang.New()` unchanged |
 | `umbrella` | `lang` as the umbrella over the sets; the module resolver from a list | `lang/go/native` holds no word of its own |
 | `tiers` | Tier examples and a builder's guide ("Building a CLI on boru") | built by CI for every supported platform |
 

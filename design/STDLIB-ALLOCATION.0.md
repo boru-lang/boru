@@ -249,8 +249,8 @@ Go implementation detail of protocols we already expose. → bucket B.
 ### 6.3 `database/sql` → additional **Store backends**, not a SQL module
 
 The coverage map's "DB drivers" row assumes boru wants a SQL surface. It
-does not, and the code says so: `lang/go/native/sqlite.go` is a
-`SQLiteStore` — a *backend* behind boru's own `Store`/`Table` query words —
+does not, and the code says so: `praxis/sqlite/go` is a table
+`Store` — a *backend* behind boru's own `Store`/`Table` query words —
 not a `Db.query` module. So the correct allocation for other backends
 (Postgres, MySQL, …) is **another implementation of that same seam**,
 host-registered per P5, reusing the `sqlite` policy scope generalised to

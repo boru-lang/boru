@@ -27,11 +27,6 @@ func init() { newSubRegistry = DefaultRegistry }
 // an init-time builtin-table error, which is unreachable from here.
 var newEngRegistry = NewRegistry
 
-// newSQLiteStoreFn seams NewSQLiteStore for the store-init error arm of
-// DefaultRegistryWithPolicy (setup.go) — sql.Open with the compiled-in
-// driver cannot fail in production.
-var newSQLiteStoreFn = NewSQLiteStore
-
 // sdkClient is the narrow surface the API-word handlers (create / load /
 // list / update / remove / prepare / direct) consume from the host SDK
 // (seam shape 3, design/TEST-SEAMS.10.md). *udk.UniversalSDK satisfies

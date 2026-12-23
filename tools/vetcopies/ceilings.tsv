@@ -12,6 +12,7 @@ core/go	0	0
 lang/go	0	0
 parser/go	0	0
 praxis/go	0	0
+praxis/sqlite/go	0	0
 pure/go	0	0
 pure/format/go	0	0
 pure/query/go	0	0

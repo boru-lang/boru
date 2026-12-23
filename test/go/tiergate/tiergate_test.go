@@ -24,8 +24,9 @@
 // net/mail and net/url. withcontent is the gate's negative half: it shows
 // the gate sees the network code it is there to keep out.
 //
-// Two checks, the first on every platform and the second where the
-// binary is ELF, and a third over praxis's leaves:
+// Four checks: the first on every platform, the second where the binary
+// is ELF, the third over praxis's leaves and the fourth over the whole of
+// praxis.
 //
 //   - `go list -deps` with cgo on must not reach net or runtime/cgo from a
 //     static tier, read for this machine and for linux, darwin and windows
@@ -47,11 +48,22 @@
 //     temporal types are basic's content package's, so a host that offers
 //     either links net, and neither is for the static tiers until those
 //     types leave content.
+//   - No package of praxis may reach modernc.org/sqlite, the driver of
+//     the table store, read for the same platforms: the store is a module
+//     of its own (praxis/sqlite/go), and a host that does not offer it
+//     links none of the driver (§3.6). That module must reach the driver,
+//     so the gate is seen to look for it. The check reads the sources of
+//     the packages it reads the imports of, since go test's cache sees
+//     the files a test reads and not what `go list` reads.
 //
 // If it fails on a package you changed: the static tiers must not import
 // net, or a package that does. A word that needs the network belongs in
 // a set a host asks for (praxis, design/CLI-BASE-LAYER.0.md §3.6), and a
-// type that validates with it belongs in basic's content package.
+// type that validates with it belongs in basic's content package. No
+// package of praxis may import the SQLite driver, or a package that does:
+// code that needs the store belongs in praxis/sqlite/go. praxis reaches
+// a store only through its root's slot, praxis.CapSQLite, which boru:io
+// reads through an interface of one method that links no SQLite.
 package tiergate
 
 import (
@@ -285,6 +297,71 @@ func TestPraxisLeavesImportNoRoot(t *testing.T) {
 					}
 				}
 			})
+		}
+	}
+}
+
+// sqliteDriver is the SQLite driver the table store is built on, which
+// brings eight modules more (design/CLI-BASE-LAYER.0.md §2.3), and
+// praxisSQLite the module that holds the store. A host that offers
+// praxis without praxisSQLite links none of the driver.
+const (
+	sqliteDriver = "modernc.org/sqlite"
+	praxisSQLite = "github.com/boru-lang/boru/praxis/sqlite/go"
+)
+
+func TestPraxisLinksNoSQLite(t *testing.T) {
+	for _, platform := range platforms {
+		name, tag := platform, strings.ReplaceAll(platform, "/", "_")
+		if platform == "" {
+			name, tag = "this machine", "host"
+		}
+		t.Run(tag, func(t *testing.T) {
+			readBoruSources(t, praxisRoot+"/...", platform)
+			graph, _ := packageGraph(t, praxisRoot+"/...", platform)
+			var seen int
+			for pkg := range graph {
+				if pkg != praxisRoot && !strings.HasPrefix(pkg, praxisRoot+"/") {
+					continue
+				}
+				seen++
+				if chain := importChain(graph, pkg, sqliteDriver); chain != nil {
+					t.Errorf("%s reaches %s for %s: %s", pkg, sqliteDriver, name, strings.Join(chain, " → "))
+				}
+			}
+			if seen == 0 {
+				t.Fatalf("go list found no package of %s for %s", praxisRoot, name)
+			}
+			graph, root := packageGraph(t, praxisSQLite, platform)
+			if importChain(graph, root, sqliteDriver) == nil {
+				t.Errorf("%s does not reach %s for %s; the gate no longer sees the driver it keeps out of praxis", praxisSQLite, sqliteDriver, name)
+			}
+		})
+	}
+}
+
+// readBoruSources reads the Go files of every package of this repository
+// that pattern reaches for platform. The gate reads their imports through
+// `go list`, which go test's cache does not see; reading the files does,
+// so a change to one runs the gate again.
+func readBoruSources(t *testing.T, pattern, platform string) {
+	t.Helper()
+	out := goTool(t, platform, "list", "-deps", "-f", "{{.ImportPath}}\t{{.Dir}}", pattern)
+	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		path, dir, ok := strings.Cut(line, "\t")
+		if !ok || !strings.HasPrefix(path, "github.com/boru-lang/boru/") {
+			continue
+		}
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatalf("read the sources of %s: %v", path, err)
+		}
+		for _, e := range entries {
+			if strings.HasSuffix(e.Name(), ".go") {
+				if _, err := os.ReadFile(filepath.Join(dir, e.Name())); err != nil {
+					t.Fatalf("read %s: %v", filepath.Join(dir, e.Name()), err)
+				}
+			}
 		}
 	}
 }

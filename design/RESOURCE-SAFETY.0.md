@@ -42,7 +42,7 @@ native handles**:
 | `timeout` / `interval` timers | **Yes** — `Ideal/Timeout`, `Ideal/Interval` | explicit `cancel` (`boru:time-util`) |
 | File I/O (`read`/`write`) | No | implicit — opened-read-closed inside the handler |
 | HTTP (`fetch`) | No | implicit — `defer resp.Body.Close()` inside the handler |
-| SQLite | No | implicit — host-side `*SQLiteStore.Close()`, `defer stmt.Close()` |
+| SQLite | No | implicit — host-side `(*sqlite.Store).Close()` (`praxis/sqlite/go`), or a cleanup once nothing holds the store; `defer stmt.Close()` |
 | `Store` / `Array` / `Object` | Yes (stateful) | garbage collection |
 
 So the *immediate* beneficiaries are narrow: timer `cancel`, and user-orchestrated
