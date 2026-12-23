@@ -1450,7 +1450,7 @@ Key patterns to follow:
   `parse_error`: test it with `core.IsValueTooDeep`).
   The engine reads a native's error as a boru error only when it is one,
   unwrapped, so a word that names itself in its errors wraps with
-  `wordErr(word, err)`, which passes the refusal through and names the word
+  `pure.WordErr(word, err)`, which passes the refusal through and names the word
   as a level of the fault's attribution (`core.Attribute`), as a driven loop
   names its iteration and a callback form its element: a fault that leaves a
   recursion keeps its outermost 63 levels, where errors wrapping errors

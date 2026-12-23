@@ -3019,6 +3019,102 @@ The citations of the moved code name the new module, in:
 The module has a README and a guide of its own. Part 2 moves
 `boru:query` here.
 
+Done for `praxis-sqlite`, part 2. `boru:query`, the words that query the
+table store, is a package of the store's module, `praxis/sqlite/go/query`,
+moved from `lang/go/native` (the words, the query builder and the SQL
+they write) and `lang/go/modules` (the module's build and its pages).
+`Module()` answers it as a native module built with pure's kit, and a
+host offers it with `pure.NativeResolver` once it has installed the store
+(`sqlite.Install`). The store's package does not import it, so a host can
+take the store alone. `lang` offers the module in its list and installs
+its exports as before: every word's signatures are main's (709 lines,
+identical), and so is every page `describe` prints for it. The store
+exports `QuoteIdent`, which the words quote every name with, and
+`HostSQLite`, `lang`'s last forwarder to the store, is removed: a host
+reads the store with `sqlite.HostStore`. `lang` drops `newModuleRegistry`
+and `wordErr`, which only the words used. The store's docs said that a
+query with no store refuses with `capability_not_installed`; it answers
+the error value `query(error:SQLite store not initialized)` when its rows
+are read, on main as here, and the docs now say so.
+
+The defect part 1 moved as it was is put right, with the words that
+leaned on it:
+- **A field's column is typed for the type the field declares.**
+  `sqlite.FieldType` answers that type: a type literal's own, and the
+  parent only of a value that is not a literal. The store types a
+  column, and reads its cells, by it, in both builds. An Integer field
+  makes an `INTEGER` column and reads back Integers, a Float field a
+  `REAL` column, and a Boolean field an `INTEGER` column of 1 and 0 that
+  reads back as Booleans.
+- **NULL reads back as `none`.** It read back as a None with nothing in
+  it, which canon wrote as nothing (`place:`) and the table printer as an
+  empty cell.
+- **An aggregate answers in the type SQLite answers it in:** `count` an
+  Integer, `avg` a Float, `sum` an Integer over Integers or Booleans and
+  a Float over any other column, and `min` and `max` a value of their
+  column's type. Over no rows, every aggregate but `count` answers
+  `none`. Every aggregate was declared an Integer, which the defect read
+  back as a Float.
+- **A cast answers in the type it names,** so a cast to boolean answers
+  Booleans. It answered in its SQL type, read back through the defect, so
+  a cast to integer or to boolean answered Floats. `castType` gives both
+  types from the one name, and the SQL type it writes is still one of its
+  own few (NUR564).
+- **A Boolean in a condition is the 1 or 0 the store keeps,** and so are
+  the words `true` and `false`, which is how a clause list, not
+  evaluated, carries them. Both were written as the text `'true'` or
+  `'false'`, which no stored Boolean equals. A condition that means the
+  text 'true' in a column of Strings names the String `'true'`.
+- The record a query's rows are typed by, and the one `SourceRecord`
+  answers without running the query, come from one function, so they
+  agree.
+
+What a program sees change: of the 417 answers the comparison with main
+reads — the module's spec rows plain, without the check and in check
+mode, its pages, and 50 programs over CSV tables under five policies and
+in check mode — 16 differ, and each is one of these. A NULL cell prints
+`none`; `count` prints 5, not 5.0; `min` and `max` of a CSV column print
+its text, not a Float; a cast to integer prints 31, not 31.0, and a cast
+to boolean `true`, not 31.0. A table read from CSV holds Strings, so its
+columns still compare as text, as on main: `[a gt 28]` matches the text
+`'4'`.
+
+Found while verifying this part, and fixed in it: part 1's goroutine
+tests, the store's and `lang`'s, counted `database/sql`'s goroutines
+before and after building twenty registries. A database closed just
+before the first count ends its goroutine when the scheduler gets to it,
+so the second count could be the lower, and the test failed though
+nothing had started; the store's failed so once under `go test ./...`.
+They now collect the goroutines' ids, and fail on one the first count
+had not seen.
+
+The query package has 138 tests and an example. 128 came from `lang`
+under their names, some changed for the fix; one is renamed
+(`TestEncodeTabularMaterializer`, now `TestQueryBuilderIsAMaterializer`),
+and the tests of the two type tables a cast read are one
+(`TestCastType`), so `lang` has 131 fewer. New ones test the type of
+each answer over tables typed in Go, which a spec row cannot build
+(`types_test.go`), and a build whose home fails. The store's
+`TestAFieldTypeIsReadAsTheFieldValuesParent`, which held the defect, is
+`TestAFieldIsTypedForTheTypeItDeclares` and holds the fix, with
+`TestFieldType` beside it. Of 11 mutations of the fix, 11 fail a test.
+
+The module's own coverage is 100%: 1,141 statements, the query
+package's 902, none allowlisted, and the store's 239, two allowlisted as
+before. `lang/go/native` has 887 statements fewer and `lang/go/modules`
+28; the tree has 10 fewer.
+
+The citations of the moved code name the new package, in:
+- the root Makefile, the release script, `RELEASING.md` and kg's test of
+  the modules' requirements;
+- the guides of `lang`, praxis and the store, and the store's README and
+  package comment;
+- `MODULE-SECURITY.0.md`, `RESOURCE-SAFETY.0.md` and `module-query.tsv`'s
+  header.
+
+With this part the store and its words are a module of their own;
+`praxis-sdk` is next.
+
 Three things stand in the way, all inside `lang/go/native`:
 
 - **It is one package** — 115 of its 125 files depend on its alias
@@ -3681,7 +3777,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | `struct-removal` | `boru:struct-util` removed from boru (ruling 16; done) | no word, error code or test of the module is left; the graph's ids are unchanged |
 | `flat-install` | A module's words installed only through `import` (ruling 18; done: the flat install was never built, and the plan no longer describes it) | no host can install a module's table flat into the registry |
 | `praxis` | `praxis/go`, cut by slices; the capability implementations and `policy` move with it. In slices: the module, with `policy` and the capability implementations moved whole (done); the machinery of the terminal, the shrinker and the debug server — `tuikit`, `stackform`, `modules/test/shrink` and `debugserve` — moved whole (done); a jsonic include read through the reading run's own file access, a fix the third slice's inventory found (NUR561, done); a rule over paths matched against the clean path, and a file module named by its clean ref (NUR562, done); the capability slots and their accessors, the file system's policy wrapper and not-installed stub, and the refusal adapter, in the root package `praxis` (done); `print` and the source-location words, each a set in a leaf package that imports only the kernel — `output` and `fileinfo` — held static by the tier gate's `withpraxis` program (done); `boru:rand`, the first native module, in the leaf package `modules/rand` on pure's kit, its seed the host's, held static by the same program (done); `boru:time-util` and the elapsed fix, in the leaf package `modules/timeutil`, its clock the host's, held from the root by the tier gate's leaf check — static once its temporal types leave `basic/go/content`, which links `net` (done); `boru:log`, in the leaf package `modules/log`, its clock and its sinks the host's, its homes natives-only, held from the root by the same check (done); `boru:io`, with the file, stream and environment words, in `modules/io`, which reaches the file system, the environment and the terminal through the root's slots and owns the slots of the formats, their extensions and the buffered standard input, its home natives-only (done); the process model's words — processes, services and patrun, which went with them because its type is basic's content package's — in `process`, `spawn` asking the policy through the root (done); fetch, `boru:net` and TLS in `modules/net`, which reaches the network through the root's HTTP access and policy and owns the slots of the client identities and the transports, its home natives-only, the language's API words added through `HostWords` (done); `boru:tui` and `boru:vault` in `modules/tui` and `modules/vault`, their backends the host's in slots the packages own, `lang` adding the slots to those a module body inherits, their homes natives-only, `boru:vault-tui` left in `lang` until the whole-language modules move (done); the loader of the modules a file holds in `loader`, the registry a module body runs on and the slots it inherits the host's (done); `help` and `describe`, with the examples computed for a word defined after startup and the members a value of a type answers, in `describe`, and `referent`, which only reads the bindings, in pure's quote set (done); the scaffold of a module written in boru in `bodymod`, its language the host's, and `boru:cli`, `boru:sift` and `boru:vault-tui` on it in `modules/cli`, `modules/sift` and `modules/vaulttui` — sift's words are pure, but its tests run a body written with basic's words, which a pure module may not require (done); `boru:test` on the scaffold in `modules/test`, the registry its shrinker replays a failing generator on the host's, with `boru:rand`'s words seeded (done); `boru:vm` in `modules/vm`, the registry each sandbox runs on the host's, built under the policy the module gives it, and `boru:repl` on the scaffold in `modules/repl`, its body importing `boru:net` and `boru:vm` (done); `boru:debug` in `modules/debug`, the modules it lists and the registry it disassembles on the host's — the last of the groups §3.6 gives praxis (done) | `lang.New()` unchanged by the signature comparison and the corpus |
-| `praxis-sqlite`, `praxis-sdk` | The two heavy families as modules; the SQLite store opened on first use. In slices: the store in `praxis/sqlite/go`, opened on first use, its one connection held, its database closed once nothing holds it, and no database attached to it (done); `boru:query`, with the store's reading of a field type's parent, which its words lean on, put right. Found on the way: a cast's type written into the SQL as the program spelled it, which a check of the store's README found (NUR564, done) | a host without them links neither; `lang.New()` unchanged |
+| `praxis-sqlite`, `praxis-sdk` | The two heavy families as modules; the SQLite store opened on first use. In slices: the store in `praxis/sqlite/go`, opened on first use, its one connection held, its database closed once nothing holds it, and no database attached to it (done); `boru:query` in `praxis/sqlite/go/query`, with the store's reading of a field type's parent, which its words leaned on, put right (done). Found on the way: a cast's type written into the SQL as the program spelled it, which a check of the store's README found (NUR564, done); goroutine tests that failed when a database closed before their count ended its goroutine during it (done) | a host without them links neither; `lang.New()` unchanged |
 | `umbrella` | `lang` as the umbrella over the sets; the module resolver from a list | `lang/go/native` holds no word of its own |
 | `tiers` | Tier examples and a builder's guide ("Building a CLI on boru") | built by CI for every supported platform |
 

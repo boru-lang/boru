@@ -176,7 +176,7 @@ rest, as a unification's failure path does. Written as an error wrapping
 an error with its text, each loop copied the text of every loop inside it,
 so a fault raised under 16,000 nested `each` loops took 3.9 GB and one under
 32,000 ended the process (`TestDrivenLoopFaultDeepKeepsTheOutermostLoops`);
-a callback, and a word that names itself in a fault (`wordErr`), are levels
+a callback, and a word that names itself in a fault (`pure.WordErr`), are levels
 of it the same way. Every
 loop is annotated — `Loop.Word`, `Iter`, `Count`, `Describe()` — and the
 trace notes `loop <state>` / `loop next` / `loop done` (the debugger
