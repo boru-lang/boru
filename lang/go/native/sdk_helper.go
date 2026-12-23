@@ -9,8 +9,9 @@ import (
 
 // getSDK extracts the spec and entity name from an API map ({kind:"api", spec:..., entity:...}),
 // looks up or creates the SDK instance, and returns the SDK and entity name.
-// The return type is the narrow sdkClient seam (seams.go): production
-// instances are always *udk.UniversalSDK, tests plant fakes in r.SDKCache.
+// The return type is the narrow sdkClient seam (seams.go): the instances
+// the language makes are bound SDKs (sdk_bound.go); a host plants its own
+// with Boru.SetSDK, and tests plant fakes in r.SDKCache.
 // ValidateAPIDescriptor is getSDK's PURE prefix: everything decidable
 // from the descriptor MAP alone — a missing "spec", a non-String spec, a
 // non-String entity — returning the .json-trimmed spec and the entity
@@ -45,7 +46,9 @@ func getSDK(apiMap ReadMap, opName string, r *Registry) (sdkClient, string, erro
 		return nil, "", err
 	}
 
-	// Get or create SDK.
+	// Get or create SDK. One the language makes is bound to the run
+	// (sdk_bound.go, NUR565): its model is read, and its requests sent,
+	// through the run's policy, in the name of the word asking.
 	var sdkInst sdkClient
 	if cached, ok := r.SDKCache[spec]; ok {
 		sdkInst, _ = cached.(sdkClient)
@@ -55,8 +58,15 @@ func getSDK(apiMap ReadMap, opName string, r *Registry) (sdkClient, string, erro
 		if !ok || mgr == nil {
 			return nil, "", fmt.Errorf("%s: no manager configured", opName)
 		}
-		sdkInst = mgr.Make(spec)
+		model, err := readSDKModel(r, mgr, spec, opName)
+		if err != nil {
+			return nil, "", err
+		}
+		sdkInst = newBoundSDK(r, mgr, spec, model)
 		r.SDKCache[spec] = sdkInst
+	}
+	if bound, ok := sdkInst.(*boundSDK); ok {
+		bound.call.word = opName
 	}
 
 	return sdkInst, entityName, nil

@@ -25,7 +25,7 @@ func prepareAPIHandler(args []Value, ctx map[string]Value, stack []Value, r *Reg
 
 	fetchdef, err := sdkInst.Prepare(fetchargs)
 	if err != nil {
-		return nil, fmt.Errorf("prepare: %w", err)
+		return nil, sdkOpErr(err, "prepare")
 	}
 
 	v, err := anyToValue(fetchdef)

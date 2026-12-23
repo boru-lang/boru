@@ -267,7 +267,7 @@ func (listenerBehavior) Format(v core.Value) string {
 
 // CheckNetPolicy gates a socket word behind the network capability scope
 // (NETWORK-SERVERS.0.md §9): op is "listen" (bind) or "connect" (dial).
-// Mirrors fetch.go::checkFetchPolicy.
+// Mirrors fetch.go::CheckFetchPolicy.
 func CheckNetPolicy(r *core.Registry, word, op, host string, port int) error {
 	if r == nil {
 		return nil

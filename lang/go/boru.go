@@ -685,8 +685,13 @@ func (a *Boru) DefineValue(name string, v Value) error {
 // canonical encoding of "this sig consumes its args from the prefix
 // stack only.")
 
-// SetSDK injects an SDK instance for the given spec name.
-// Used in tests to provide a pre-configured SDK (e.g. test mode with mock data).
+// SetSDK injects an SDK instance for the given spec name, which the SDK
+// words then use for that spec (e.g. a udk SDK in test mode, with mock
+// data). The SDK is the host's: it reads its model and sends its requests
+// however the host built it, past the run's file and network policy and
+// its context. The SDKs the language makes itself read their model through
+// the run's file operations and send each request through boru:net's Send
+// (lang/go/native/sdk_bound.go).
 func (a *Boru) SetSDK(spec string, sdk any) {
 	a.registry.SDKCache[spec] = sdk
 }

@@ -47,7 +47,7 @@ func createAPIHandler(args []Value, ctx map[string]Value, stack []Value, r *Regi
 	}
 	result, err := ent.Create(data, nil)
 	if err != nil {
-		return nil, fmt.Errorf("create: entity %q: %w", entityName, err)
+		return nil, sdkOpErr(err, fmt.Sprintf("create: entity %q", entityName))
 	}
 
 	v, err := convertResultItem(result, "create")

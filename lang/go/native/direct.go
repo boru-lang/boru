@@ -24,7 +24,13 @@ func directAPIHandler(args []Value, ctx map[string]Value, stack []Value, r *Regi
 
 	result, err := sdkInst.Direct(fetchargs)
 	if err != nil {
-		return nil, fmt.Errorf("direct: %w", err)
+		return nil, sdkOpErr(err, "direct")
+	}
+	// udk answers a request it could not make up as a result, not an
+	// error ({ok:false err:<error>}): that is the word's failure, not a
+	// value the program can hold.
+	if failed, ok := result["err"].(error); ok {
+		return nil, fmt.Errorf("direct: %w", failed)
 	}
 
 	v, err := anyToValue(result)
