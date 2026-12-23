@@ -8,7 +8,7 @@
 # Go tests, where output is captured). The perf words run under the spec's
 # fixed clock, so elapsed timings are deterministic; here we pin the result
 # SHAPE (typeof) and leave exact step counts to the Go tests. Exact-value
-# and no-panic behaviour is in lang/go/modules/debug_test.go.
+# and no-panic behaviour is in praxis/go/modules/debug's Go tests.
 #
 # ─────────────────────────────────────────────────────────────────────
 # §1  printing — return the value (and print as a side effect)

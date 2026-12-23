@@ -395,8 +395,8 @@ belongs in `praxis`, not in an exemption.
   only with the list its host gives it: `Scry()` has no `modules` word,
   and a host offers `ScryWith(names)`, as lang does with its own list
   (`lang/go/modules/scry_host.go`). Its words are made by
-  `SelfKnowledge`, which lang's `boru:debug` uses for its deprecated
-  copies of them.
+  `SelfKnowledge`, which praxis's `boru:debug` (`praxis/go/modules/debug`)
+  uses for its deprecated copies of them.
   `boru:string-util` normalises no Unicode by itself — that needs
   `golang.org/x/text`, which pure may not import (ruling 10):
   `StringUtil()` has no `normalize` word and refuses a `norm` option

@@ -36,13 +36,16 @@ func TestScryExportsTheSelfKnowledgeWords(t *testing.T) {
 	if !slices.Equal(got, scrySeven) {
 		t.Errorf("Scry exports %v, want %v", got, scrySeven)
 	}
-	debug := map[string]bool{}
-	natives := append(debugNatives(), stepNatives()...)
-	for _, n := range natives {
-		debug[debugExportName(n.Name)] = true
+	m, ok := find("debug")
+	if !ok {
+		t.Fatal("the language offers no boru:debug")
+	}
+	desc, err := m.Resolve(pcovReg(t))
+	if err != nil {
+		t.Fatal(err)
 	}
 	for _, w := range scrySeven {
-		if !debug[w] {
+		if _, ok := desc.Exports["Debug"].Get(w); !ok {
 			t.Errorf("Debug.%s must stay exported through its deprecation", w)
 		}
 	}
@@ -91,7 +94,11 @@ func TestDebugSelfKnowledgeIsDeprecatedToScry(t *testing.T) {
 	for _, w := range scrySeven {
 		seven[w] = true
 	}
-	for w, doc := range moduleDocs["boru:debug"] {
+	debug, ok := find("debug")
+	if !ok || len(debug.Docs) == 0 {
+		t.Fatal("the language offers no documented boru:debug")
+	}
+	for w, doc := range debug.Docs {
 		deprecated := strings.Contains(doc, "Deprecated")
 		if seven[w] {
 			if !deprecated || !strings.Contains(doc, "`Scry."+w+"`") || !strings.Contains(doc, "removed in") {

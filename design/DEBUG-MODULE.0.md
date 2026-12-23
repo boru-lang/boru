@@ -9,8 +9,15 @@
 > and removed in the first minor release after the one that ships
 > `boru:scry`. The rest of this note stands.
 
+> **2026-12-23.** The module is praxis's, in `praxis/go/modules/debug`
+> (`debug.go`, `step.go`, `dashboard.go`, `docs.go`; slice 17 of
+> `design/CLI-BASE-LAYER.0.md`). `Module(h Host)` builds it, and the host
+> lends what two words need: the native modules `Debug.modules` lists and
+> a registry of its language for `Debug.disasm` to compile on. `lang`
+> lends its own (`lang/go/modules/debug_host.go`).
+
 Status: **implemented through Phase 3 (every in-process surface).** Built
-and shipping in `lang/go/modules/debug.go` + `debug_step.go`: all of
+and shipping in `praxis/go/modules/debug` (`debug.go` + `step.go`): all of
 printing, structural/system introspection, value sizing, performance
 measurement, **and interactive stepping** — 27 words: `tap`, `label`,
 `dump`, `assert`, `todo`, `parse`, `deps`, `explain`, `sig`, `body`,
@@ -20,7 +27,7 @@ measurement, **and interactive stepping** — 27 words: `tap`, `label`,
 (`Engine.SetTrace` for the step/profile hook, §6.1; `Registry.CurrentStack`
 via a current-engine stack for `Debug.stack`, §6.2; the `DebugOps` /
 `StepController` host capability for stepping, §6 / §7.4-style), with docs
-(`docs_debug.go`), Go tests (`debug_test.go` — incl. a headless scripted
+(`docs.go`), Go tests (the package's own — incl. a headless scripted
 step controller), and an executable spec (`lang/spec/module-debug.tsv`).
 
 The **§7 cross-process features** now have a **working host-level
@@ -454,21 +461,26 @@ state onto the registry for the `args` word.
 ### File layout (mirrors existing modules)
 
 ```
-lang/go/modules/debug.go          # BuildDebugModule + sub-registry wiring
-lang/go/modules/debug_test.go     # word-level tests (incl. negative rows)
-lang/go/modules/docs_debug.go     # registerDocs("boru:debug", {...})
-lang/go/capabilities/debug.go     # DebugOps interface + OS / stub impls
-eng/go/debug_session.go           # DebugSession, StepController, profiling accumulators
-lang/spec/debug.tsv               # executable spec rows (positive + negative)
-design/DEBUG-MODULE.0.md          # this file
+praxis/go/modules/debug/debug.go      # Module(h Host): the words, their home, Debug.disasm's registry
+praxis/go/modules/debug/step.go       # the stepping words, on the host's DebugOps
+praxis/go/modules/debug/dashboard.go  # Debug.widget and Debug.dashboard
+praxis/go/modules/debug/docs.go       # the documentation and examples describe shows
+praxis/go/modules/debug/*_test.go     # word-level tests (incl. negative rows)
+lang/go/modules/debug_host.go         # lang's host: its module names and its default registry
+praxis/go/capabilities/capabilities.go # DebugOps / StepController + OS / stub impls
+lang/spec/module-debug.tsv            # executable spec rows (positive + negative)
+design/DEBUG-MODULE.0.md              # this file
 ```
 
-`BuildDebugModule` follows the shape boru:io's builder had in `lang`
-(`BuildIOModule`, before the module moved to praxis): a sub-registry,
-inner natives with `BarrierPos: -1`, FnDef wrappers via the
-`makeModuleFnDef` helper, module-scoped types via a `Mint…` call,
-exported under the `"Debug"` namespace; registered in the `modules` map
-in `modules.go` as `"debug": BuildDebugModule`; docs in `docs_debug.go`.
+`Module(h Host)` has the shape of praxis's other native modules
+(`modules/io`, `modules/vm`): a `pure.NativeModule` whose inner natives,
+with `BarrierPos: -1`, register on a home of their own
+(`pure.BuildNative`) and are exported, wrapped, under the `"Debug"`
+namespace, with the documentation and examples beside them in `docs.go`;
+`lang` offers it among its layer modules (`debugModule`). Until slice 17
+of `design/CLI-BASE-LAYER.0.md` it was `lang`'s `BuildDebugModule`, on a
+sub-registry of the whole language, registered in `modules.go`'s
+`modules` map.
 
 ### FixedID range
 
@@ -798,7 +810,7 @@ value-per-effort:
 - **Phase 4 — runtime memory** (`DebugOps.MemStats`): `heap`, `gc`.
 
 > **Shipped — all of Phases 1–4 (every in-process word).**
-> `lang/go/modules/debug.go` + `debug_step.go` implement the full 27-word
+> `praxis/go/modules/debug` (`debug.go` + `step.go`) implements the full 27-word
 > surface: `tap`, `label`, `dump`, `watch`, `assert`, `todo`, `parse`,
 > `deps`, `explain`, `sig`, `body`, `disasm`, `words`, `defs`, `modules`,
 > `stack`, `sizeof`, `shape`, `heap`, `gc`, `steps`, `time`, `bench`,
@@ -835,7 +847,7 @@ sequenced after them, not after Phase 4 alone:
   `Debug.discover-widgets` auto-discovery; the richer `DebugCell`/
   `WidgetMeta` typing and the service-shaped widget form arrive with the
   `Service` layer.
-- **Phase 6 — attach.** **Host-level core shipped** (`lang/go/debugserve` +
+- **Phase 6 — attach.** **Host-level core shipped** (`praxis/go/debugserve` +
   `boru debug` CLI): rather than wait for the boru `Service` model and a
   language-level socket, the attach surface is realized directly on Go's
   `net/http` — the substrate that already underpins the `api` service.

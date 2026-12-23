@@ -6,7 +6,7 @@ randomness, processes, the network, logging and the terminal, and what
 the words that do so act through. So far the module holds its first
 words, `print` and the source-location words, its first native modules,
 `boru:rand`, `boru:time-util`, `boru:log`, `boru:io`, `boru:net`,
-`boru:tui`, `boru:vault` and `boru:vm`, the first written in boru,
+`boru:tui`, `boru:vault`, `boru:vm` and `boru:debug`, the first written in boru,
 `boru:cli`, `boru:sift`, `boru:vault-tui`, `boru:test` and `boru:repl`,
 with the scaffold they are built on,
 the words of processes, services and the Patrun table, the loader of the
@@ -15,9 +15,9 @@ the capability implementations, which a
 host hands its runs, with the slots on a registry it hands them through,
 and the permissions model, which confines what a run may do with them;
 the terminal toolkit `boru:tui` draws with; and the machinery of two
-modules — the strict stack form and the shrinker `boru:test` reduces a
-failing property with, and the server and client `boru debug` attaches
-through, whose words are to follow them here. The words themselves come here from
+modules whose words are here too — the strict stack form and the
+shrinker `boru:test` reduces a failing property with, and the server and
+client `boru debug` attaches through. The words themselves come here from
 [lang](https://pkg.go.dev/github.com/boru-lang/boru/lang/go) a family at
 a time.
 
@@ -251,6 +251,22 @@ has twenty-six packages so far:
   history, and replies with the result; `Repl.connect` and `Repl.eval`
   are its client, and `Repl.close` stops either. Its body imports
   `boru:net` and `boru:vm`.
+- **`modules/debug`** (`github.com/boru-lang/boru/praxis/go/modules/debug`),
+  `boru:debug`, the debugging and introspection words: `Debug.tap`,
+  `label` and `dump` print a value as it passes, and `trace` each step
+  of a body; `assert` and `todo`; `parse`, `deps`, `explain`, `sig`,
+  `body` and `disasm` read code; `words`, `defs`, `modules`, `stack` and
+  `watch` the program's state; `sizeof`, `shape`, `heap` and `gc` its
+  values and memory; `steps`, `time`, `bench` and `profile` measure a
+  body; `step`, `break`, `break-when` and `run-stepped` step it; and
+  `widget` and `dashboard` render a snapshot. Two words need what only
+  the host knows, and `Host` lends each: `Debug.modules` lists the
+  modules its `ModuleNames` names, and `Debug.disasm` compiles its body
+  on a registry `NewRegistry` builds, which the module nests under the
+  program's, marks ready and gives its root context. A word the host
+  does not lend is not offered. The stepping words pause at the
+  controller the host installs (`SetHostDebugOps`), and `time` and
+  `bench` read the run's clock.
 
 - **`praxis`** (`github.com/boru-lang/boru/praxis/go`), the slots on a
   registry that hold what a host hands a run, with the functions a host
@@ -363,8 +379,9 @@ pure and its `help`; `bodymod` the kernel alone; `modules/cli`,
 the modules their bodies import being the host's to offer; and
 `modules/test` the kernel, the checker, `bodymod`, pure, `modules/rand`,
 `stackform` and `modules/test/shrink`; `modules/vm` the root package and
-`policy`, the checker and pure; and `modules/repl` the kernel, `bodymod`
-and pure. The root package
+`policy`, the checker and pure; `modules/repl` the kernel, `bodymod`
+and pure; and `modules/debug` the root package, `capabilities`,
+`describe` and `stackform`, the checker and pure. The root package
 links the capability implementations, and with them the network code, so
 a set or a module a lower tier may take does not live there.
 
@@ -581,4 +598,5 @@ Its tests are the packages' own and need nothing of the repository
 around them; those that run programs build their registry from the
 kernel, [basic](https://pkg.go.dev/github.com/boru-lang/boru/basic/go)
 and pure. The language's tests over the capabilities, the policy, the
-terminal and the debugger stay with the words in `lang`.
+terminal and the debugger — those that need the whole language — stay in
+`lang`.

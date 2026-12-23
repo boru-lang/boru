@@ -175,7 +175,7 @@ so a boru loop repaints per keystroke; (b) the raw-mode restore guarantee
 must sit in a single Go `defer`/`recover` wrapping *everything* including
 layout — a boru loop puts engine frames between a panic and the restore;
 (c) the engine has **no mid-`Run` interruption seam**
-(`lang/go/modules/debug_step.go`), so the host side must own the loop to
+(`praxis/go/modules/debug/step.go`), so the host side must own the loop to
 own teardown. The *model* is fully preserved — real pid, real bounded
 mailbox, `send`/`whereis` unchanged — only the pump is native.
 

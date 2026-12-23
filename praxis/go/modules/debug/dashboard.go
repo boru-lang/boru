@@ -1,10 +1,10 @@
-package modules
+package debug
 
 import (
 	"fmt"
 	"strings"
 
-	"github.com/boru-lang/boru/lang/go/native"
+	core "github.com/boru-lang/boru/core/go"
 )
 
 // This file implements the in-process, headless core of the live-dashboard
@@ -24,37 +24,37 @@ import (
 // host (bubbletea, in cmd/go) that polls these widgets on a tick is the
 // follow-on; the data contract here is what it renders.
 
-// dashboardNatives returns the dashboard primitives, appended into
-// debugNatives()'s slice (see debug.go).
-func dashboardNatives() []native.NativeFunc {
-	return []native.NativeFunc{
+// dashboardNatives returns the dashboard primitives, which natives exports
+// last (debug.go).
+func dashboardNatives() []core.NativeFunc {
+	return []core.NativeFunc{
 		{
 			// Render a one-shot snapshot of a list of widget maps.
 			Name: "debug-dashboard",
-			Signatures: []native.Signature{{
-				Args:       []*native.Type{native.TList},
-				Returns:    []*native.Type{native.TString},
+			Signatures: []core.Signature{{
+				Args:       []*core.Type{core.TList},
+				Returns:    []*core.Type{core.TString},
 				BarrierPos: -1,
-				Impl: native.Go(func(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
-					widgets, err := native.RequireConcreteList(args[0], "Debug.dashboard")
+				Impl: core.Go(func(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
+					widgets, err := core.RequireConcreteList(args[0], "Debug.dashboard")
 					if err != nil {
 						return nil, err
 					}
 					rendered := renderDashboard(r, widgets.Slice())
 					fmt.Fprint(r.Output, rendered)
-					return []native.Value{native.NewString(strings.TrimRight(rendered, "\n"))}, nil
+					return []core.Value{core.NewString(strings.TrimRight(rendered, "\n"))}, nil
 				}),
 			}},
 		},
 		{
 			// Construct a widget map from a title and a sample source string.
 			Name: "debug-widget",
-			Signatures: []native.Signature{{
+			Signatures: []core.Signature{{
 				// Canonical forward form: `Debug.widget TITLE SAMPLE-SOURCE`.
-				Args:       []*native.Type{native.TString, native.TString},
-				Returns:    []*native.Type{native.TMap},
+				Args:       []*core.Type{core.TString, core.TString},
+				Returns:    []*core.Type{core.TMap},
 				BarrierPos: -1,
-				Impl: native.Go(func(args []native.Value, _ map[string]native.Value, _ []native.Value, _ *native.Registry) ([]native.Value, error) {
+				Impl: core.Go(func(args []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
 					title, err := args[0].AsConcreteString()
 					if err != nil {
 						return nil, err
@@ -63,10 +63,10 @@ func dashboardNatives() []native.NativeFunc {
 					if err != nil {
 						return nil, err
 					}
-					om := native.NewOrderedMap()
-					om.Set("title", native.NewString(title))
-					om.Set("sample", native.NewString(sample))
-					return []native.Value{native.NewMap(om)}, nil
+					om := core.NewOrderedMap()
+					om.Set("title", core.NewString(title))
+					om.Set("sample", core.NewString(sample))
+					return []core.Value{core.NewMap(om)}, nil
 				}),
 			}},
 		},
@@ -78,7 +78,7 @@ func dashboardNatives() []native.NativeFunc {
 // top-of-stack result is shown under the widget's title. A widget that
 // errors or is malformed renders an inline error line rather than aborting
 // the whole snapshot — a dashboard must survive one bad panel.
-func renderDashboard(parent *native.Registry, widgets []native.Value) string {
+func renderDashboard(parent *core.Registry, widgets []core.Value) string {
 	var b strings.Builder
 	for _, w := range widgets {
 		title, sample := widgetFields(w)
@@ -91,9 +91,9 @@ func renderDashboard(parent *native.Registry, widgets []native.Value) string {
 
 // widgetFields extracts (title, sample) from a widget map, with safe
 // fallbacks for a missing/odd shape.
-func widgetFields(w native.Value) (title, sample string) {
+func widgetFields(w core.Value) (title, sample string) {
 	title, sample = "(untitled)", ""
-	m, err := native.AsMap(w)
+	m, err := core.AsMap(w)
 	if err != nil || m == nil {
 		return title, sample
 	}
@@ -113,7 +113,7 @@ func widgetFields(w native.Value) (title, sample string) {
 // sampleResult parses and runs a widget's sample source in a sub-engine and
 // renders its top-of-stack result. Failures render as a one-line message so
 // one broken widget never takes down the snapshot.
-func sampleResult(parent *native.Registry, sample string) string {
+func sampleResult(parent *core.Registry, sample string) string {
 	if strings.TrimSpace(sample) == "" {
 		return "(empty)"
 	}
@@ -124,12 +124,12 @@ func sampleResult(parent *native.Registry, sample string) string {
 	if perr != nil {
 		return fmt.Sprintf("(parse error: %v)", perr)
 	}
-	res, rerr := native.New(parent).Run(tokens)
+	res, rerr := core.New(parent).Run(tokens)
 	if rerr != nil {
 		return fmt.Sprintf("(error: %v)", rerr)
 	}
 	if len(res) == 0 {
-		return native.FormatForPrint(native.NewNone())
+		return core.FormatForPrint(core.NewNone())
 	}
-	return native.FormatForPrint(res[len(res)-1])
+	return core.FormatForPrint(res[len(res)-1])
 }

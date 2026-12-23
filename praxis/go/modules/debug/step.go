@@ -1,10 +1,11 @@
-package modules
+package debug
 
 import (
 	"fmt"
 	"strings"
 
-	"github.com/boru-lang/boru/lang/go/native"
+	core "github.com/boru-lang/boru/core/go"
+	praxis "github.com/boru-lang/boru/praxis/go"
 	"github.com/boru-lang/boru/praxis/go/capabilities"
 )
 
@@ -23,20 +24,20 @@ import (
 
 const debugBreakWord = "debug-break"
 
-// stepNatives returns the interactive-stepping primitives. They are added
-// to debugNatives()'s slice (see debug.go).
-func stepNatives() []native.NativeFunc {
-	return []native.NativeFunc{
+// stepNatives returns the interactive-stepping primitives, which natives
+// exports after the runtime's words (debug.go).
+func stepNatives() []core.NativeFunc {
+	return []core.NativeFunc{
 		{
 			// Run a quoted body under interactive single-step control.
 			Name: "debug-step",
-			Signatures: []native.Signature{{
-				Args:       []*native.Type{native.TList},
-				Returns:    []*native.Type{native.TAny},
+			Signatures: []core.Signature{{
+				Args:       []*core.Type{core.TList},
+				Returns:    []*core.Type{core.TAny},
 				NoEvalArgs: map[int]bool{0: true},
 				BarrierPos: -1,
-				Impl: native.Go(func(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
-					body, err := native.RequireConcreteList(args[0], "Debug.step")
+				Impl: core.Go(func(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
+					body, err := core.RequireConcreteList(args[0], "Debug.step")
 					if err != nil {
 						return nil, err
 					}
@@ -47,11 +48,11 @@ func stepNatives() []native.NativeFunc {
 		{
 			// A breakpoint: pause here when a controller is attached; else a no-op.
 			Name: debugBreakWord,
-			Signatures: []native.Signature{{
-				Args:       []*native.Type{},
-				Returns:    []*native.Type{},
+			Signatures: []core.Signature{{
+				Args:       []*core.Type{},
+				Returns:    []*core.Type{},
 				BarrierPos: -1,
-				Impl: native.Go(func(_ []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
+				Impl: core.Go(func(_ []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 					pauseAtBreak(r)
 					return nil, nil
 				}),
@@ -60,11 +61,11 @@ func stepNatives() []native.NativeFunc {
 		{
 			// A conditional breakpoint: pause only when the condition is true.
 			Name: "debug-break-when",
-			Signatures: []native.Signature{{
-				Args:       []*native.Type{native.TBoolean},
-				Returns:    []*native.Type{},
+			Signatures: []core.Signature{{
+				Args:       []*core.Type{core.TBoolean},
+				Returns:    []*core.Type{},
 				BarrierPos: -1,
-				Impl: native.Go(func(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
+				Impl: core.Go(func(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 					cond, err := args[0].AsConcreteBoolean()
 					if err != nil {
 						return nil, err
@@ -79,11 +80,11 @@ func stepNatives() []native.NativeFunc {
 		{
 			// Parse a source string and step it (the REPL/CLI entry point).
 			Name: "debug-run-stepped",
-			Signatures: []native.Signature{{
-				Args:       []*native.Type{native.TString},
-				Returns:    []*native.Type{native.TAny},
+			Signatures: []core.Signature{{
+				Args:       []*core.Type{core.TString},
+				Returns:    []*core.Type{core.TAny},
 				BarrierPos: -1,
-				Impl: native.Go(func(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
+				Impl: core.Go(func(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 					src, err := args[0].AsConcreteString()
 					if err != nil {
 						return nil, err
@@ -105,13 +106,13 @@ func stepNatives() []native.NativeFunc {
 // runStepped runs tokens in a sub-engine under single-step control. Each
 // step renders the frame and consults the controller; with no DebugOps it
 // prints the frame and continues (a trace fallback).
-func runStepped(parent *native.Registry, tokens []native.Value) ([]native.Value, error) {
-	ops, hasOps := native.EffectiveDebugOps(parent)
-	sub := native.New(parent)
+func runStepped(parent *core.Registry, tokens []core.Value) ([]core.Value, error) {
+	ops, hasOps := praxis.EffectiveDebugOps(parent)
+	sub := core.New(parent)
 	single := true    // start paused at the first step
 	detached := false // set by StepQuit — stop pausing, let it finish
 
-	sub.SetTrace(func(step int, pointer int, stack []native.Value, _ string) {
+	sub.SetTrace(func(step int, pointer int, stack []core.Value, _ string) {
 		if detached {
 			return
 		}
@@ -152,14 +153,14 @@ func runStepped(parent *native.Registry, tokens []native.Value) ([]native.Value,
 	if err != nil {
 		return nil, err
 	}
-	return []native.Value{lastOrNone(res)}, nil
+	return []core.Value{lastOrNone(res)}, nil
 }
 
 // pauseAtBreak handles a Debug.break / Debug.break-when hit during ordinary
 // execution: if a controller is attached, render the current data stack and
 // consult it (a one-shot pause); otherwise it is a no-op (production-safe).
-func pauseAtBreak(r *native.Registry) {
-	ops, ok := native.EffectiveDebugOps(r)
+func pauseAtBreak(r *core.Registry) {
+	ops, ok := praxis.EffectiveDebugOps(r)
 	if !ok {
 		return
 	}
@@ -177,27 +178,27 @@ func pauseAtBreak(r *native.Registry) {
 
 // isBreakAt reports whether the tape value about to execute is a Debug.break
 // marker word.
-func isBreakAt(stack []native.Value, pointer int) bool {
+func isBreakAt(stack []core.Value, pointer int) bool {
 	if pointer < 0 || pointer >= len(stack) {
 		return false
 	}
 	v := stack[pointer]
-	if !native.IsWord(&v) {
+	if !core.IsWord(&v) {
 		return false
 	}
-	w, err := native.AsWord(&v)
+	w, err := core.AsWord(&v)
 	return err == nil && w.Name == debugBreakWord
 }
 
 // renderTape renders a tape snapshot one entry per slot for a StepFrame.
-func renderTape(stack []native.Value) []string {
+func renderTape(stack []core.Value) []string {
 	return renderValues(stack)
 }
 
-func renderValues(vals []native.Value) []string {
+func renderValues(vals []core.Value) []string {
 	out := make([]string, len(vals))
 	for i, v := range vals {
-		out[i] = native.FormatForPrint(v)
+		out[i] = core.FormatForPrint(v)
 	}
 	return out
 }

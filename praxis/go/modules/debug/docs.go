@@ -1,7 +1,9 @@
-package modules
+package debug
 
-func init() {
-	registerDocs("boru:debug", map[string]string{
+// docs returns boru:debug's one-line export docs, keyed by export name:
+// one for each word h lends what it needs (natives).
+func docs(h Host) map[string]string {
+	d := map[string]string{
 		"tap":         "Print a value (formatted), then return it unchanged — the pipeline tap `print` can't be.",
 		"label":       "The labelled tap: `<value> \"label\" Debug.label` prints \"label: value\" and returns the value.",
 		"dump":        "Print a value with its type, then return it unchanged.",
@@ -33,12 +35,24 @@ func init() {
 		"bench":       "Run a body n times (`body n Debug.bench`), returning timing stats.",
 		"trace":       "Run a body with step-by-step stack tracing printed to output.",
 		"profile":     "Per-word step-count profile of a body, costliest first.",
-	})
+	}
+	if h.ModuleNames == nil {
+		delete(d, "modules")
+	}
+	if h.NewRegistry == nil {
+		delete(d, "disasm")
+	}
+	return d
+}
 
-	// Several of these PASS THEIR VALUE THROUGH, which is what makes them
-	// droppable into a pipeline and is invisible in a [Any] signature.
-	// Results are from verified lang/spec/module-debug.tsv rows.
-	registerExamples("boru:debug", map[string][]string{
+// examples returns boru:debug's `describe` examples, keyed by export name:
+// Debug.disasm's only where h lends the registry it compiles on.
+//
+// Several of these PASS THEIR VALUE THROUGH, which is what makes them
+// droppable into a pipeline and is invisible in a [Any] signature. Results
+// are from verified lang/spec/module-debug.tsv rows.
+func examples(h Host) map[string][]string {
+	e := map[string][]string{
 		"tap": {
 			`42 Debug.tap                                     ;# 42 — prints it AND returns it`,
 			`;# So ` + "`(f x) Debug.tap g`" + ` inspects the middle of a pipeline`,
@@ -56,12 +70,16 @@ func init() {
 		"deps":    {`size ([1 add 2 mul 3] Debug.deps)                ;# 2 — the words a body depends on`},
 		"watch":   {`def k 5   ("k" Debug.watch)                      ;# 5 — report on every change to that binding`},
 		"time":    {`Debug.time [ expensive-thing ]                   ;# the body's result, plus its elapsed time`},
-		"bench":   {`Debug.bench 1000 [ 1 add 2 ]                     ;# run it N times, report the distribution`},
+		"bench":   {`Debug.bench [ 1 add 2 ] 1000                     ;# run it N times, report the distribution`},
 		"profile": {`Debug.profile [ expensive-thing ]                ;# per-word time for the body`},
 		"steps":   {`Debug.steps [1 add 2]                            ;# every engine step, as data`},
 		"stack":   {`(Debug.stack) typeof                            ;# List — the live operand stack`},
 		"words":   {`Debug.words typeof                              ;# List — every registered word`},
 		"defs":    {`Debug.defs typeof                               ;# Map — the live bindings`},
 		"todo":    {`Debug.todo "handle the empty case"              ;# raises; a marker that cannot be forgotten`},
-	})
+	}
+	if h.NewRegistry == nil {
+		delete(e, "disasm")
+	}
+	return e
 }

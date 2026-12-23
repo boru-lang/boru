@@ -2729,6 +2729,152 @@ The citations of the moved code name the new packages, in:
 - `module-repl.tsv`'s header, and comments in `lang`'s module lists, its
   seams and a kernel test.
 
+Done for `praxis`, slice 17. `boru:debug` moved to praxis, in the
+package `modules/debug` — the slice's second half, whose first took
+`boru:report` and `boru:scry` to pure:
+- `debug.go`, `step.go`, `dashboard.go` and `docs.go`, from
+  `lang/go/modules` (`debug.go`, `debug_step.go`, `debug_dashboard.go`
+  and `docs_debug.go`). `Module(h Host)` answers the module, a
+  `pure.NativeModule` with its documentation and examples, its Go words
+  on a home of their own (`pure.BuildNative`); `lang`'s home for them
+  was a whole default registry of its language (`newModuleRegistry`);
+- two of its words need what only the host knows, and `Host` lends
+  each. `Debug.modules` lists the native modules a program may import
+  (`Host.ModuleNames`, asked at each call), as `Scry.modules` does.
+  `Debug.disasm` compiles its body on a registry of the host's language
+  (`Host.NewRegistry`) — the compile runs the body, so what it defines
+  stays there — which the module nests under the registry running the
+  word, marks ready, refusing it if that leaves it with an error, and
+  gives its root context, as boru:vm readies a sandbox's; `lang`'s comes
+  ready and is left as it is. A host that lends neither has a module of
+  the 29 other words: the two are neither offered nor documented, and
+  `Debug.disasm`'s example is not shown, as `boru:scry` built without a
+  list has no `modules`;
+- the stepping words pause at the controller the host installs, and
+  `Debug.time` and `Debug.bench` read the run's clock, through the
+  root's accessors (`praxis.EffectiveDebugOps`,
+  `praxis.EffectiveClock`), which `lang` reached through aliases. Seven
+  of the words are boru:scry's frozen copies (NUR063), made by the
+  constructor boru:scry's are made by (`puremods.SelfKnowledge`), with
+  `boru:debug`'s names and the host's list.
+
+`lang` lends the module its modules' names and its default registry
+(`debug_host.go`: `debugModule`, which reads `newDefaultRegistry` at
+each call, so a test's seam still reaches it), so the default registry
+is unchanged: `Debug.modules` lists what it listed and `Debug.disasm`
+compiles where it compiled. `debug` joins the layer modules
+(`layerModules`, through `debugModule`), `InstallDebugExports` installs
+it as the other praxis modules are installed (`installModuleExports`),
+and `BuildDebugModule` and `debugSelf` leave `lang`. The module's code,
+`debug_error`, stays in `lang`'s list with the others.
+
+`modules/debug` is no leaf: it reads the debugger's hooks and the run's
+clock through the root, and imports `capabilities`, the checker
+(`Debug.parse`'s check-mode model), `describe` (`Debug.explain`),
+`stackform` (`Debug.disasm`) and pure besides the kernel.
+
+One thing a program can see changes: `describe` shows `Debug.bench`'s
+example as `Debug.bench [ 1 add 2 ] 1000`. It was
+`Debug.bench 1000 [ 1 add 2 ]`, which no signature matches — the word
+takes the body, then the count — and the new test that runs every
+example found it. Otherwise the moved code is `lang`'s but for its
+wiring (the host passed in, and the words built in groups so that the
+two a host may not lend can be left out), the names it reaches the
+kernel, the root and the checker by (`core.Value` where `lang` wrote
+its alias `native.Value`, `praxis.EffectiveClock`,
+`check.DryPassReturns`) and its comments.
+
+No tier program links the package, and all six are main's byte for
+byte. The CLI is 2,055 bytes larger, and 4,096 stripped. The signature
+comparison is main's (709 lines). The CLI was run beside main's on 754
+programs and pages: the index; `boru:debug` and its 31 exports, under
+both spellings; `help` on four of the words; the 44 spec rows over the
+module — `module-debug.tsv`'s 41 and the three elsewhere that import
+it — each run, run unchecked (`-no-check`) and checked alone
+(`boru check`); 69 programs over the words — taps, assertions, parses,
+sizes and shapes, values that hold themselves, steps, times, traces,
+profiles, watches, disassemblies (of a body that defines a word, of one
+that names no word, of one that imports a module), stepped runs,
+breakpoints and dashboards — each run, checked alone, run under each of
+the five built-in profiles (`-perms`) and run with `modules.import`
+denied; and a REPL session that imports the module, describes it, lists
+the modules and disassembles a body. All answer as main's but for
+`Debug.bench`'s two pages, which show the new example, and six runs of
+`Debug.time` and `Debug.bench`, which report times.
+
+The tests are the package's own, on a language praxis assembles without
+`lang` — the kernel, basic with content's kinds, pure and praxis's
+`print`, with the parser — and a host that lends its names and that
+language: 68 tests and an example. 57 stand for 56 of `lang`'s and part
+of a 57th, from five files: the 53 of `debug_test.go` and
+`debug_seam6d_test.go`, a test each from two files that held only one,
+and from `value_depth_walkers_test.go` the deps walk's at the bound and
+the walk of `Debug.sizeof`, whose programs `lang` keeps. `lang`'s test
+of the exports named them; the one that stands for it here checks them
+in order, each export's provenance, summary and examples, that the
+documentation names exactly the exports and that each example parses.
+11 are new:
+- each example runs as its commentary says (`Debug.todo`'s raising
+  `not_implemented`), and the module builds its words on a home of its
+  own;
+- each of four hosts — lending both, either or neither — gets the words
+  it lends and no more, in the exports, the documentation and the
+  examples; `Debug.modules` lists the host's names, asking at each call;
+- `Debug.disasm` compiles on the registry the host lends, a new one at
+  each call; gives a registry its root context, which a body that reads
+  `context` needs; takes a registry the host has readied; is refused
+  with the host's error, whether the host cannot build the registry or
+  the registry is left with an error; and counts its nesting with its
+  caller's;
+- every row of `module-debug.tsv` (41) runs as the corpus runs it, and
+  the 33 that answer run in check mode too.
+
+The example makes the module on a host that lends both, taps,
+disassembles, lists the modules and counts steps. `debug.go` took ten
+mutations and nine fail a test; the survivor, `Debug.disasm`'s trim of
+a trailing newline, changes nothing: the stack form's printer ends with
+an op's text — a word's name, a bracket, a quoted string or a literal's
+own text — and no literal prints with one (none of the 74,477 values the
+rows of the 132 spec files parse to, nested lists' elements among them).
+`docs.go` took three, and all fail a test.
+
+`lang` keeps what needs its modules: `Debug.modules` lists the
+language's (`TestScryListsTheLanguagesModules`), and the scry tests
+read the deprecated copies through the language's `boru:debug`. It
+gains one test, `Debug.disasm` on the language, refused when its
+registry cannot be built: `TestSeam6DInstallExportsRegistryInitError`
+drove that failure at install, where the module no longer builds a
+registry, so it comes at the call. `Install*Exports`'s happy-path test
+installs `Debug` too. The helpers whose only callers moved are gone
+(`handler_helpers_test.go`, and three of the depth tests').
+
+The package's own coverage is 100%: 390 statements, none allowlisted.
+The tree has 28 statements more. `lang/go` has 362 fewer: the moved
+files' 361, and 3 in `modules.go`, where `InstallDebugExports` hands its
+work to `installModuleExports` (5 fewer) and `layerModules` adds the
+module (2 more), for `debug_host.go`'s 2. `praxis/go` has 390 more:
+`debug.go` 258, 21 more than in `lang`, the host's two words offered and
+the lent registry readied; `step.go` 74 and `dashboard.go` 48, as they
+were; and the documentation's 10, 8 more, which leave out what the host
+does not lend. The guard `installModuleExports` keeps for a build that
+fails, allowlisted, names boru:debug among the modules it is called
+with: its build fails only where theirs do.
+
+With this slice praxis holds every group §3.6 gives it, and the item is
+done. Of the words `lang` keeps, the next items take the SQLite store
+and `boru:query` (`praxis-sqlite`) and the SDK words, `prepare`,
+`direct` and `boru:model` (`praxis-sdk`); aontu's kind waits on aontu
+(ruling 17), and a Micron's rows of the storage and accessor words stay
+beside pure's (`micronNatives`, pure's slice 9).
+
+The citations of the moved code name the new package, in:
+- the guides of `lang`, pure and praxis, praxis's README, `AGENTS.md`
+  and the root README;
+- `DEBUG-MODULE.0.md`, `BORU-SCRY.0.md`, `MODULE-VIEWS.0.md`,
+  `TUI.0.md`, `BORU-DEBUGGER.0.md` and `HOT-CODE-LOADING.0.md`;
+- `module-debug.tsv`'s header, and comments in `lang`'s module lists
+  and its tests.
+
 Three things stand in the way, all inside `lang/go/native`:
 
 - **It is one package** — 115 of its 125 files depend on its alias
@@ -3390,7 +3536,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | `pure-format`, `pure-query` | The two effect-free families as modules (done: the formats, `boru:emitlang`, the normaliser, `boru:parselang` and `boru:parse`, whose ABNF reader only a host that offers it links; `boru:minilang`); `aontu`'s include refused unless the run's file access is unrestricted (ruling 17; done, with what remains in NUR560), its kind the language's until aontu takes an include's resolver from its caller | each passes the gate; `lang.New()` unchanged |
 | `struct-removal` | `boru:struct-util` removed from boru (ruling 16; done) | no word, error code or test of the module is left; the graph's ids are unchanged |
 | `flat-install` | A module's words installed only through `import` (ruling 18; done: the flat install was never built, and the plan no longer describes it) | no host can install a module's table flat into the registry |
-| `praxis` | `praxis/go`, cut by slices; the capability implementations and `policy` move with it. In slices: the module, with `policy` and the capability implementations moved whole (done); the machinery of the terminal, the shrinker and the debug server — `tuikit`, `stackform`, `modules/test/shrink` and `debugserve` — moved whole (done); a jsonic include read through the reading run's own file access, a fix the third slice's inventory found (NUR561, done); a rule over paths matched against the clean path, and a file module named by its clean ref (NUR562, done); the capability slots and their accessors, the file system's policy wrapper and not-installed stub, and the refusal adapter, in the root package `praxis` (done); `print` and the source-location words, each a set in a leaf package that imports only the kernel — `output` and `fileinfo` — held static by the tier gate's `withpraxis` program (done); `boru:rand`, the first native module, in the leaf package `modules/rand` on pure's kit, its seed the host's, held static by the same program (done); `boru:time-util` and the elapsed fix, in the leaf package `modules/timeutil`, its clock the host's, held from the root by the tier gate's leaf check — static once its temporal types leave `basic/go/content`, which links `net` (done); `boru:log`, in the leaf package `modules/log`, its clock and its sinks the host's, its homes natives-only, held from the root by the same check (done); `boru:io`, with the file, stream and environment words, in `modules/io`, which reaches the file system, the environment and the terminal through the root's slots and owns the slots of the formats, their extensions and the buffered standard input, its home natives-only (done); the process model's words — processes, services and patrun, which went with them because its type is basic's content package's — in `process`, `spawn` asking the policy through the root (done); fetch, `boru:net` and TLS in `modules/net`, which reaches the network through the root's HTTP access and policy and owns the slots of the client identities and the transports, its home natives-only, the language's API words added through `HostWords` (done); `boru:tui` and `boru:vault` in `modules/tui` and `modules/vault`, their backends the host's in slots the packages own, `lang` adding the slots to those a module body inherits, their homes natives-only, `boru:vault-tui` left in `lang` until the whole-language modules move (done); the loader of the modules a file holds in `loader`, the registry a module body runs on and the slots it inherits the host's (done); `help` and `describe`, with the examples computed for a word defined after startup and the members a value of a type answers, in `describe`, and `referent`, which only reads the bindings, in pure's quote set (done); the scaffold of a module written in boru in `bodymod`, its language the host's, and `boru:cli`, `boru:sift` and `boru:vault-tui` on it in `modules/cli`, `modules/sift` and `modules/vaulttui` — sift's words are pure, but its tests run a body written with basic's words, which a pure module may not require (done); `boru:test` on the scaffold in `modules/test`, the registry its shrinker replays a failing generator on the host's, with `boru:rand`'s words seeded (done); `boru:vm` in `modules/vm`, the registry each sandbox runs on the host's, built under the policy the module gives it, and `boru:repl` on the scaffold in `modules/repl`, its body importing `boru:net` and `boru:vm` (done) | `lang.New()` unchanged by the signature comparison and the corpus |
+| `praxis` | `praxis/go`, cut by slices; the capability implementations and `policy` move with it. In slices: the module, with `policy` and the capability implementations moved whole (done); the machinery of the terminal, the shrinker and the debug server — `tuikit`, `stackform`, `modules/test/shrink` and `debugserve` — moved whole (done); a jsonic include read through the reading run's own file access, a fix the third slice's inventory found (NUR561, done); a rule over paths matched against the clean path, and a file module named by its clean ref (NUR562, done); the capability slots and their accessors, the file system's policy wrapper and not-installed stub, and the refusal adapter, in the root package `praxis` (done); `print` and the source-location words, each a set in a leaf package that imports only the kernel — `output` and `fileinfo` — held static by the tier gate's `withpraxis` program (done); `boru:rand`, the first native module, in the leaf package `modules/rand` on pure's kit, its seed the host's, held static by the same program (done); `boru:time-util` and the elapsed fix, in the leaf package `modules/timeutil`, its clock the host's, held from the root by the tier gate's leaf check — static once its temporal types leave `basic/go/content`, which links `net` (done); `boru:log`, in the leaf package `modules/log`, its clock and its sinks the host's, its homes natives-only, held from the root by the same check (done); `boru:io`, with the file, stream and environment words, in `modules/io`, which reaches the file system, the environment and the terminal through the root's slots and owns the slots of the formats, their extensions and the buffered standard input, its home natives-only (done); the process model's words — processes, services and patrun, which went with them because its type is basic's content package's — in `process`, `spawn` asking the policy through the root (done); fetch, `boru:net` and TLS in `modules/net`, which reaches the network through the root's HTTP access and policy and owns the slots of the client identities and the transports, its home natives-only, the language's API words added through `HostWords` (done); `boru:tui` and `boru:vault` in `modules/tui` and `modules/vault`, their backends the host's in slots the packages own, `lang` adding the slots to those a module body inherits, their homes natives-only, `boru:vault-tui` left in `lang` until the whole-language modules move (done); the loader of the modules a file holds in `loader`, the registry a module body runs on and the slots it inherits the host's (done); `help` and `describe`, with the examples computed for a word defined after startup and the members a value of a type answers, in `describe`, and `referent`, which only reads the bindings, in pure's quote set (done); the scaffold of a module written in boru in `bodymod`, its language the host's, and `boru:cli`, `boru:sift` and `boru:vault-tui` on it in `modules/cli`, `modules/sift` and `modules/vaulttui` — sift's words are pure, but its tests run a body written with basic's words, which a pure module may not require (done); `boru:test` on the scaffold in `modules/test`, the registry its shrinker replays a failing generator on the host's, with `boru:rand`'s words seeded (done); `boru:vm` in `modules/vm`, the registry each sandbox runs on the host's, built under the policy the module gives it, and `boru:repl` on the scaffold in `modules/repl`, its body importing `boru:net` and `boru:vm` (done); `boru:debug` in `modules/debug`, the modules it lists and the registry it disassembles on the host's — the last of the groups §3.6 gives praxis (done) | `lang.New()` unchanged by the signature comparison and the corpus |
 | `praxis-sqlite`, `praxis-sdk` | The two heavy families as modules; the SQLite store opened on first use | a host without them links neither; `lang.New()` unchanged |
 | `umbrella` | `lang` as the umbrella over the sets; the module resolver from a list | `lang/go/native` holds no word of its own |
 | `tiers` | Tier examples and a builder's guide ("Building a CLI on boru") | built by CI for every supported platform |

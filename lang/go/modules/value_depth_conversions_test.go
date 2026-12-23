@@ -17,16 +17,7 @@ import (
 	"testing"
 
 	core "github.com/boru-lang/boru/core/go"
-	"github.com/boru-lang/boru/lang/go/native"
 )
-
-// depthSelfMap is a flex map that holds itself under "self".
-func depthSelfMap() native.Value {
-	om := native.NewOrderedMap()
-	self := native.NewFlexMap(om)
-	om.Set("self", self)
-	return self
-}
 
 // isRefusal reports err is the refusal of a value past the bound, as the
 // engine raises it.
