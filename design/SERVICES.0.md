@@ -76,7 +76,7 @@ This began as a **design RFC only**; that is no longer the whole truth:
 > `wrap`/`prior`, `praxis/go/process/service.go`), and `boru:net`
 > tiers 1–2 (raw sockets incl. TLS, codecs, `listen {tcp codec} <svc>`,
 > `connect → Endpoint` where an Endpoint IS a `Service`,
-> `lang/go/modules/net_socket.go` / `net_codec.go`) — with divergences
+> `praxis/go/modules/net/socket.go` / `codec.go`) — with divergences
 > recorded in `legacy/NETWORK-IMPLEMENTATION-PLAN.0.ignore` (notably: services
 > serialize with an internal mutex instead of running as served
 > processes; the state accessor is `state-of`; state is a flex map).
@@ -633,7 +633,7 @@ requirement:
   OpenCode property, from the actor loop's indifference to where its
   renderer lives.
 - **`Endpoint` = `Service`** (`NETWORK-CLIENTS.0.md`; implemented in
-  `net_codec.go`): `connect` returns a value of the *same* `Service` type
+  `praxis/go/modules/net/codec.go`): `connect` returns a value of the *same* `Service` type
   this document defines, so `call`/`send`/`wrap` work identically against
   a remote peer — client-server is the in-process model exposed on a
   wire, which is precisely §4's transport tier doing its job. `boru:repl`

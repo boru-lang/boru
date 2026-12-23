@@ -101,9 +101,10 @@ access lives in `boru:net`, see Overlap.)
 ## 8. Overlap
 
 `boru:net` (`Net.fetch` / `Net.prepare` / `Net.direct`) uses `net/url`
-**internally** — `native/fetch.go` calls `url.Parse(rawURL)` to validate
+**internally** — `praxis/go/modules/net/fetch.go` calls `url.Parse(rawURL)` to validate
 and split the target — but it exposes **no url words to boru users**
-(`docs_net.go` lists only `direct`, `fetch`, `prepare`). So `boru:url` is a
+(its describe text, `praxis/go/modules/net/docs.go` with `lang`'s two API
+words, lists only `direct`, `fetch`, `prepare`). So `boru:url` is a
 **genuinely new user-facing surface**, not a re-spec of anything in
 `boru:net`; it does not move or change any existing word. The dividing
 line: `boru:net` *performs* requests; `boru:url` only *manipulates URL

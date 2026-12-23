@@ -512,7 +512,7 @@ func sealBuiltinTypes() {
 //	  100-999    eng-internal future-builtins
 //	 1000-1999   lang/go/modules/time   (Date, DateTime, Instant, …)
 //	 2000-2999   lang/go/modules/matrix (Matrix)
-//	 3000-3999   lang/go/native/fetch              (Fetch, Request, Response)
+//	 3000-3999   retired: boru:net mints Fetch, Request, Response per build
 //	 4000-4999   lang/go/engine (Timeout, Interval)
 //	 5000-9999   reserved for future kernel use
 //	10000+       host / third-party plugin types

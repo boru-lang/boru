@@ -391,7 +391,7 @@ send {op: "log" line: "hi"} api      # fire-and-forget
 ```
 
 **HTTP/JSON REST — and the relationship to `fetch`.** A REST client is `connect`
-+ `call`; the existing one-shot `fetch` (`lang/go/native/fetch.go`) becomes
++ `call`; the existing one-shot `fetch` (`praxis/go/modules/net/fetch.go`) becomes
 **sugar over a one-shot HTTP `connect`+`call`+close**, so there is one HTTP
 client model with two ergonomic front-ends (persistent endpoint vs. one-liner):
 

@@ -1,4 +1,4 @@
-package native
+package net
 
 import (
 	"context"
@@ -35,7 +35,7 @@ func TestFetchEndsWithTheRun(t *testing.T) {
 	defer ts.Close()
 	defer close(release)
 
-	r, err := DefaultRegistry()
+	r, err := defaultRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,16 +43,16 @@ func TestFetchEndsWithTheRun(t *testing.T) {
 	// calls its handler, inside the run, as Net.fetch does.
 	ft := MintFetchTypes(r)
 	var url string
-	r.RegisterNativeFunc(NativeFunc{Name: "fetchprobe", Signatures: []Signature{{
-		Args: []*Type{},
-		Impl: Go(func(_ []Value, _ map[string]Value, _ []Value, reg *Registry) ([]Value, error) {
-			return ft.fetchStringHandler([]Value{NewString(url)}, nil, nil, reg)
+	r.RegisterNativeFunc(core.NativeFunc{Name: "fetchprobe", Signatures: []core.Signature{{
+		Args: []*core.Type{},
+		Impl: core.Go(func(_ []core.Value, _ map[string]core.Value, _ []core.Value, reg *core.Registry) ([]core.Value, error) {
+			return ft.fetchStringHandler([]core.Value{core.NewString(url)}, nil, nil, reg)
 		}),
-		Returns: []*Type{ft.Response},
+		Returns: []*core.Type{ft.Response},
 	}}})
-	fetch := func(ctx context.Context, path string) ([]Value, error) {
+	fetch := func(ctx context.Context, path string) ([]core.Value, error) {
 		url = ts.URL + path
-		return NewTop(r).RunContext(ctx, []Value{NewWord("fetchprobe")})
+		return core.NewTop(r).RunContext(ctx, []core.Value{core.NewWord("fetchprobe")})
 	}
 	if out, err := fetch(context.Background(), "/ok"); err != nil || len(out) != 1 {
 		t.Fatalf("a fetch under a live context: %v / %v", out, err)

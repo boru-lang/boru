@@ -57,7 +57,7 @@ settles most of the model; this file adds the terminal-specific pieces.
 | Lightweight processes, `spawn`/`self`/`send`/`receive`, `Pid`, bounded mailbox, patrun dispatch | `PROCESSES.0.md` §2–4 (shipped as core words) | reused verbatim; **the UI app *is* such a process** — its mailbox is the event queue (§2) |
 | Immutable-only, zero-copy messages (`not_sendable`) | `PROCESSES.0.md` §6 | the reason widget trees and events are **plain data** — sendable to the UI and serializable to the wire for free (§3, §6) |
 | `service`/`add` patrun handlers, `call`/`send` | `SERVICES.0.md` §1 (shipped) | **deferred** — v1 has a single `update` function; a patrun-clause variant is an open question (§11.1) |
-| Listener/codec plumbing, `json-lines`, deadline & error vocabulary (`closed`/`timeout`/`transport`), token auth | `NETWORK-SERVERS.0.md` §4/§6, `NETWORK-CLIENTS.0.md`; shipped in `lang/go/modules/net_socket.go`, `net_codec.go` | reused for `Tui.serve`/`boru attach` (§6); the `Service`/`RemoteDispatch` layer is deliberately **not** used (§6.2) |
+| Listener/codec plumbing, `json-lines`, deadline & error vocabulary (`closed`/`timeout`/`transport`), token auth | `NETWORK-SERVERS.0.md` §4/§6, `NETWORK-CLIENTS.0.md`; shipped in `praxis/go/modules/net/socket.go`, `codec.go` | reused for `Tui.serve`/`boru attach` (§6); the `Service`/`RemoteDispatch` layer is deliberately **not** used (§6.2) |
 | Host-registration seam for pluggable capability backends (Spec + `RegisterHostX` + registry state) | `EXTENSION-MODULES.10.md` §2; shipped as `RegisterHostParser` (then in `lang/go/modules/parselang.go`; since removed, and the parse framework is now the format family's, `pure/format/go/modules/parselang.go`) | instantiated as `RegisterHostTui` — the terminal backend is host-injected; `lang/go` stays terminal-dependency-free (§4.3) |
 | Module build/registration/docs/spec/coverage house rules | `NATIVE-MODULES.10.md`; ADR-001/003/005/008 | followed throughout; word surface pre-audited against core words (§7.2) |
 | Timers (`timeout`/`interval`/`await`) | shipped, `boru:time-util` | reused: a tick is an `interval` whose body `send`s to the UI's pid — **no native tick machinery** (§2.4, §11.2) |
@@ -156,7 +156,7 @@ runtime — not a private queue that merely resembles one:
   (the call blocks until quit, exactly as a `serve-raw` acceptor owns its
   actor). An **input pump** goroutine reads decoded events from the backend
   and does nothing but `Send` them into the mailbox — the
-  `serveRawHandler` acceptor shape from `lang/go/modules/net_socket.go`,
+  `serveRawHandler` acceptor shape from `praxis/go/modules/net/socket.go`,
   recovered, with a `//covergate:allow` pragma.
 - Loop body: pop the front message → invoke `update` (via
   `eng.InvokeCallback`, the established host-owns-loop pattern) → **drain**:
@@ -235,8 +235,8 @@ its workers, which is the BEAM-correct outcome
   and **`Tui.run` returns the final state** to the caller — an app is an
   expression with a result, which is what makes it composable and testable.
 - **Teardown order** (all paths): stop the input pump → `Backend.Close()`
-  (idempotent, `atomic.Bool` latch — the `net_socket.go` close-latch
-  pattern) → process unregister/close. An error raised by `update`/`view`
+  (idempotent, `atomic.Bool` latch — the close-latch pattern of
+  `praxis/go/modules/net/socket.go`) → process unregister/close. An error raised by `update`/`view`
   tears down **first** (screen restored), then propagates as the `BoruError`.
   A driver-level panic is recovered once, restores the terminal, and
   re-raises as `tui_error internal` — panics never escape (ADR-005).
@@ -593,7 +593,7 @@ Server→client:
 | `{tag:"quit"}` | app ended; client restores its terminal and exits |
 
 The transport is the shipped Tier-1 net plumbing (listener + json-lines
-framing shared with `net_codec.go`) and the shipped **error vocabulary**
+framing shared with `praxis/go/modules/net/codec.go`) and the shipped **error vocabulary**
 (`closed`/`timeout`/`transport`). The `Service`/`RemoteDispatch` layer is
 deliberately **not** used: a TUI session is a long-lived, server-*push*
 stream, and `RemoteDispatch` models client-initiated `call`/`send`
@@ -723,9 +723,9 @@ Go — table-driven tree→Frame tests, no engine involved.
 
 **Coverage (ADR-008)**: exactly three `//covergate:allow`-annotated
 `recover`s are anticipated — the input-pump goroutine, the serve acceptor
-goroutine, and the driver's terminal-restore recover — each carrying the
-`net_socket.go`-style proof comment. Everything else is reachable through
-the virtual backend by construction.
+goroutine, and the driver's terminal-restore recover — each carrying a
+proof comment in the style of `praxis/go/modules/net/socket.go`'s.
+Everything else is reachable through the virtual backend by construction.
 
 ### 8.2 TSV spec (ADR-003) — `lang/spec/module-tui.tsv`
 

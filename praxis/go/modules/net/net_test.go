@@ -1,31 +1,29 @@
-package modules
+package net
 
 import (
 	"strings"
 	"testing"
 
 	core "github.com/boru-lang/boru/core/go"
-	"github.com/boru-lang/boru/lang/go/native"
 	parser "github.com/boru-lang/boru/parser/go"
 	"github.com/boru-lang/boru/praxis/go/policy"
 )
 
-// End-to-end coverage for the boru:net socket tier (net_socket.go) and
-// codec tier (net_codec.go), over real loopback sockets on ephemeral
+// End-to-end coverage for the boru:net socket tier (socket.go) and
+// codec tier (codec.go), over real loopback sockets on ephemeral
 // ports (`{tcp: 0}` + `Net.addr`). Positive paths are paired with the
 // negative contracts (timeout, closed, no codec, policy denial) per
 // lang/go/CLAUDE.md.
 
-func runNetSteps(t *testing.T, steps []string) ([]native.Value, error) {
+func runNetSteps(t *testing.T, steps []string) ([]core.Value, error) {
 	t.Helper()
-	reg, err := native.DefaultRegistry()
+	reg, err := defaultRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
 	reg.ParseFunc = parser.Parse
-	InstallResolver(reg)
-	engine := native.NewTop(reg)
-	var result []native.Value
+	engine := core.NewTop(reg)
+	var result []core.Value
 	for _, step := range steps {
 		vals, pErr := parser.Parse(step)
 		if pErr != nil {
@@ -39,7 +37,7 @@ func runNetSteps(t *testing.T, steps []string) ([]native.Value, error) {
 	return result, nil
 }
 
-func lastString(t *testing.T, vals []native.Value) string {
+func lastString(t *testing.T, vals []core.Value) string {
 	t.Helper()
 	if len(vals) == 0 {
 		t.Fatal("no result")
@@ -219,14 +217,14 @@ func TestNetListenPolicyDeniedBySandbox(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reg, err := native.DefaultRegistryWithPolicy(pol)
+	reg, err := defaultRegistryWithPolicy(pol)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := checkNetPolicy(reg, "listen", "listen", "", 8080); err == nil {
+	if err := CheckNetPolicy(reg, "listen", "listen", "", 8080); err == nil {
 		t.Error("sandbox must deny network.listen")
 	}
-	if err := checkNetPolicy(reg, "connect-raw", "connect", "example.com", 443); err == nil {
+	if err := CheckNetPolicy(reg, "connect-raw", "connect", "example.com", 443); err == nil {
 		t.Error("sandbox must deny network.connect")
 	}
 }
@@ -236,11 +234,11 @@ func TestNetListenPolicyAllowedByFull(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reg, err := native.DefaultRegistryWithPolicy(pol)
+	reg, err := defaultRegistryWithPolicy(pol)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := checkNetPolicy(reg, "listen", "listen", "", 8080); err != nil {
+	if err := CheckNetPolicy(reg, "listen", "listen", "", 8080); err != nil {
 		t.Errorf("full must allow network.listen: %v", err)
 	}
 }

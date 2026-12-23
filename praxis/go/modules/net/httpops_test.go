@@ -1,4 +1,4 @@
-package native
+package net
 
 import (
 	"errors"
@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	core "github.com/boru-lang/boru/core/go"
+	praxis "github.com/boru-lang/boru/praxis/go"
 	"github.com/boru-lang/boru/praxis/go/capabilities"
 )
 
@@ -41,16 +43,16 @@ func (s stubHTTPOps) Transport(_ capabilities.TLSProfile, _ capabilities.ClientI
 // fetch routes through the installed transport: the request never
 // reaches the network, and the canned response is what comes back.
 func TestFetchUsesInstalledTransport(t *testing.T) {
-	r, err := DefaultRegistry()
+	r, err := defaultRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
 	rt := &stubTransport{status: 201, body: "hello from the stub"}
-	SetHostHTTPOps(r, stubHTTPOps{rt: rt})
+	praxis.SetHostHTTPOps(r, stubHTTPOps{rt: rt})
 
 	ft := MintFetchTypes(r)
 	out, fErr := ft.fetchStringHandler(
-		[]Value{NewString("https://stub.invalid/thing")}, nil, nil, r)
+		[]core.Value{core.NewString("https://stub.invalid/thing")}, nil, nil, r)
 	if fErr != nil {
 		t.Fatalf("fetch: %v", fErr)
 	}
@@ -60,16 +62,16 @@ func TestFetchUsesInstalledTransport(t *testing.T) {
 	if got := rt.seen.URL.String(); got != "https://stub.invalid/thing" {
 		t.Errorf("transport saw url %q", got)
 	}
-	m, _ := AsMap(out[0])
+	m, _ := core.AsMap(out[0])
 	if m == nil {
 		t.Fatal("expected a map-backed response")
 	}
 	status, _ := m.Get("status")
-	if n, _ := AsInteger(status); n != 201 {
+	if n, _ := core.AsInteger(status); n != 201 {
 		t.Errorf("status = %v, want 201", status)
 	}
 	body, _ := m.Get("body")
-	if s, _ := AsString(body); s != "hello from the stub" {
+	if s, _ := core.AsString(body); s != "hello from the stub" {
 		t.Errorf("body = %q", s)
 	}
 }
@@ -78,15 +80,15 @@ func TestFetchUsesInstalledTransport(t *testing.T) {
 // error, and — because the transport is resolved BEFORE the C1 effect
 // fence — the attempt is provably unsent and stays off the ledger.
 func TestFetchTransportErrorIsUnsent(t *testing.T) {
-	r, err := DefaultRegistry()
+	r, err := defaultRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
-	SetHostHTTPOps(r, stubHTTPOps{err: errors.New("no transport for you")})
+	praxis.SetHostHTTPOps(r, stubHTTPOps{err: errors.New("no transport for you")})
 
 	ft := MintFetchTypes(r)
 	_, fErr := ft.fetchStringHandler(
-		[]Value{NewString("https://stub.invalid/thing")}, nil, nil, r)
+		[]core.Value{core.NewString("https://stub.invalid/thing")}, nil, nil, r)
 	if fErr == nil {
 		t.Fatal("expected a transport error")
 	}
@@ -97,7 +99,7 @@ func TestFetchTransportErrorIsUnsent(t *testing.T) {
 		!strings.Contains(fErr.Error(), "no transport for you") {
 		t.Errorf("error = %v, want it to name the transport failure", fErr)
 	}
-	var ae *BoruError
+	var ae *core.BoruError
 	if !errors.As(fErr, &ae) {
 		t.Fatalf("error is %T, want a coded *BoruError", fErr)
 	}
@@ -111,41 +113,41 @@ func TestFetchTransportErrorIsUnsent(t *testing.T) {
 // Data"), so an accessor reaching one must read a miss rather than
 // panic — the TestTypeLiteralNoPanic discipline applied to this family.
 func TestFetchAccessorHandlers(t *testing.T) {
-	r, err := DefaultRegistry()
+	r, err := defaultRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
 	ft := MintFetchTypes(r)
 
-	om := NewOrderedMap()
-	om.Set("status", NewInteger(200))
-	resp := NewMap(om)
+	om := core.NewOrderedMap()
+	om.Set("status", core.NewInteger(200))
+	resp := core.NewMap(om)
 	resp.SetParent(ft.Response)
 
 	// getr succeeds on a present field (the miss half is pinned by the
 	// spec rows; this is the half they cannot reach through `do/error`).
-	out, gErr := fetchGetrHandler([]Value{NewAtom("status"), resp}, nil, nil, r)
+	out, gErr := fetchGetrHandler([]core.Value{core.NewAtom("status"), resp}, nil, nil, r)
 	if gErr != nil || len(out) != 1 {
 		t.Fatalf("getr on a present field: %v %v", out, gErr)
 	}
-	if n, _ := AsInteger(out[0]); n != 200 {
+	if n, _ := core.AsInteger(out[0]); n != 200 {
 		t.Errorf("getr = %v, want 200", out[0])
 	}
 
 	// A type literal carries no map: every accessor must degrade, not
 	// panic.
-	lit := NewTypeLiteral(ft.Response)
-	if got, hErr := fetchGetHandler([]Value{NewAtom("status"), lit}, nil, nil, r); hErr != nil ||
-		len(got) != 1 || !IsBareTypeNode(&got[0]) {
+	lit := core.NewTypeLiteral(ft.Response)
+	if got, hErr := fetchGetHandler([]core.Value{core.NewAtom("status"), lit}, nil, nil, r); hErr != nil ||
+		len(got) != 1 || !core.IsBareTypeNode(&got[0]) {
 		t.Errorf("dot on a type literal = %v %v, want none", got, hErr)
 	}
-	if _, sErr := fetchGetrHandler([]Value{NewAtom("status"), lit}, nil, nil, r); sErr == nil {
+	if _, sErr := fetchGetrHandler([]core.Value{core.NewAtom("status"), lit}, nil, nil, r); sErr == nil {
 		t.Error("getr on a type literal must raise, not panic")
 	}
-	if got, hErr := fetchHasHandler([]Value{NewAtom("status"), lit}, nil, nil, r); hErr != nil ||
+	if got, hErr := fetchHasHandler([]core.Value{core.NewAtom("status"), lit}, nil, nil, r); hErr != nil ||
 		len(got) != 1 {
 		t.Fatalf("has on a type literal: %v %v", got, hErr)
-	} else if b, _ := AsBoolean(got[0]); b {
+	} else if b, _ := core.AsBoolean(got[0]); b {
 		t.Error("has on a type literal must be false")
 	}
 }

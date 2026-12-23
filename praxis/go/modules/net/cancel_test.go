@@ -1,4 +1,4 @@
-package modules
+package net
 
 import (
 	"bytes"
@@ -12,8 +12,8 @@ import (
 	"time"
 
 	core "github.com/boru-lang/boru/core/go"
-	"github.com/boru-lang/boru/lang/go/native"
 	parser "github.com/boru-lang/boru/parser/go"
+	pure "github.com/boru-lang/boru/pure/go"
 )
 
 // The network's waits take no step, so the run's own looks at its context
@@ -22,19 +22,18 @@ import (
 // context itself where the wait takes one), and the run ends `cancelled`.
 
 // netReg is the registry runNetSteps runs on.
-func netReg(t *testing.T) *native.Registry {
+func netReg(t *testing.T) *core.Registry {
 	t.Helper()
-	reg, err := native.DefaultRegistry()
+	reg, err := defaultRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
 	reg.ParseFunc = parser.Parse
-	InstallResolver(reg)
 	return reg
 }
 
 // mustRunNet runs steps on reg and fails the test on an error.
-func mustRunNet(t *testing.T, reg *native.Registry, steps ...string) []native.Value {
+func mustRunNet(t *testing.T, reg *core.Registry, steps ...string) []core.Value {
 	t.Helper()
 	out, err := runNetStepsOn(t, reg, steps)
 	if err != nil {
@@ -45,7 +44,7 @@ func mustRunNet(t *testing.T, reg *native.Registry, steps ...string) []native.Va
 
 // runCancelled runs src on reg under a context cancelled 50 ms in, and
 // fails unless the run ends `cancelled` within 500 ms of the cancel.
-func runCancelled(t *testing.T, reg *native.Registry, src string) {
+func runCancelled(t *testing.T, reg *core.Registry, src string) {
 	t.Helper()
 	prog, err := parser.Parse(src)
 	if err != nil {
@@ -59,7 +58,7 @@ func runCancelled(t *testing.T, reg *native.Registry, src string) {
 		cancelled <- time.Now()
 		cancel()
 	}()
-	_, err = native.NewTop(reg).RunContext(ctx, prog)
+	_, err = core.NewTop(reg).RunContext(ctx, prog)
 	after := time.Since(<-cancelled)
 	wantNetCode(t, err, "cancelled")
 	if !errors.Is(err, context.Canceled) {
@@ -126,7 +125,7 @@ func TestNetWaitsEndWithTheRun(t *testing.T) {
 			reg := netReg(t)
 			// More than the loopback's buffers hold, so a send to a peer
 			// that does not read waits.
-			reg.Defs.Push("big", native.NewBytesValue(make([]byte, 64<<20)))
+			reg.Defs.Push("big", pure.NewBytes(make([]byte, 64<<20)))
 			mustRunNet(t, reg, c.setup...)
 			runCancelled(t, reg, c.wait)
 			if c.after != nil {
@@ -157,8 +156,7 @@ func TestNetConnectEndsWithTheRun(t *testing.T) {
 	t.Run("client handshake", func(t *testing.T) {
 		reg, caPEM := tlsListenReg(t)
 		reg.ParseFunc = parser.Parse
-		InstallResolver(reg)
-		reg.Defs.Push("capem", native.NewString(caPEM))
+		reg.Defs.Push("capem", core.NewString(caPEM))
 		// A peer that takes the connection and never answers the hello.
 		mustRunNet(t, reg, netPair[:3]...)
 		runCancelled(t, reg, `Net.connect-raw {tcp: addr  tls: {ca: capem}}`)
@@ -166,7 +164,6 @@ func TestNetConnectEndsWithTheRun(t *testing.T) {
 	t.Run("server handshake", func(t *testing.T) {
 		reg, _ := tlsListenReg(t)
 		reg.ParseFunc = parser.Parse
-		InstallResolver(reg)
 		mustRunNet(t, reg, `import "boru:net"`,
 			`def ln (Net.listen {tcp: 0  host: "127.0.0.1"  tls: {identity: srv/q}})`,
 			`def port (Net.addr ln).port`)
@@ -226,7 +223,7 @@ func TestNetServersEndWithTheRun(t *testing.T) {
 			}
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			out, err := native.NewTop(reg).RunContext(ctx, prog)
+			out, err := core.NewTop(reg).RunContext(ctx, prog)
 			if err != nil || len(out) != 1 {
 				t.Fatalf("starting the server: %v / %v", out, err)
 			}

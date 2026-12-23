@@ -1117,7 +1117,7 @@ with it since the M1 wave.
 - `lang/go/function_value_scope_test.go` — the five callback classes on
   **both** engines, plus a check-clean pass (the defect was invisible to
   `boru check`; the fix must not become a false positive there).
-- `lang/go/modules/net_serveraw_scope_test.go` — `serve-raw` over real
+- `praxis/go/modules/net/serveraw_scope_test.go` — `serve-raw` over real
   loopback sockets, two sequential connections, verified to fail without
   the fix.
 - `core/go/invoke_fnhome_test.go` — `FnHome`'s three arms.

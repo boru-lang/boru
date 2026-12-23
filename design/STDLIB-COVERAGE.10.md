@@ -54,7 +54,7 @@ are listed in §D.
 | `html` (escape), `net/url` (escape), text escapes, `mime/quotedprintable` | `boru:coding` | designed — [EXTENSION-MODULES](EXTENSION-MODULES.10.md) §4 |
 | `net/mail`, message/header micro-formats | `boru:micro-format` | designed — [EXTENSION-MODULES](EXTENSION-MODULES.10.md) §5 |
 | `net/http`, `net/url` (structure) | `boru:net`, `boru:url` | shipped + designed — [NET-URL](go-modules/NET-URL.10.md) |
-| `net` (TCP/UDP sockets) | `boru:net` (`listen`/`accept`/`connect-raw`/`serve-raw`/`recv*`/`send-bytes`/`shutdown`/`peer`) | shipped — `lang/go/modules/net_socket.go`, per [NETWORK-SERVERS](NETWORK-SERVERS.0.md) §4 |
+| `net` (TCP/UDP sockets) | `boru:net` (`listen`/`accept`/`connect-raw`/`serve-raw`/`recv*`/`send-bytes`/`shutdown`/`peer`) | shipped — `praxis/go/modules/net/socket.go`, per [NETWORK-SERVERS](NETWORK-SERVERS.0.md) §4 |
 | `archive/zip` (read) | `boru:io` `mount` (a zip mounts as a read-only `FileOps` backend) | shipped — `lang/go/capabilities/zipfs.go` |
 | `log`, `log/slog` | `boru:log` | shipped — [LOG-MODULE](LOG-MODULE.10.md) (phases 1–5) |
 | `crypto/{aes,cipher,subtle}`, KDFs, `crypto/rand` | `boru:crypto` | designed — [BORU-CRYPTO](BORU-CRYPTO.0.md), [BORU-CRYPTO-EXTRA](BORU-CRYPTO-EXTRA.0.md) |

@@ -229,7 +229,7 @@ different canon specificities (mem for `-/-/tmp`, dynamo for `-/app/-`, …).
 - **Phase 2 — entity bus + `Entity` Ideal type + `prior`/`wrap` middleware**, and
   store-as-service wiring on the SERVICES/PROCESSES substrate.
 - **Phase 3 — real stores (dynamo/postgres).** These need network I/O. boru has
-  `Net.fetch` (HTTP client, `lang/go/native/net_module.go`), and DynamoDB exposes a
+  `Net.fetch` (HTTP client, `praxis/go/modules/net/fetch.go`), and DynamoDB exposes a
   JSON/HTTP API, so a store *can* be written against `Net.fetch`. **Real gaps to
   flag:**
   - **Request signing.** DynamoDB requires AWS SigV4 (HMAC-SHA256 canonical

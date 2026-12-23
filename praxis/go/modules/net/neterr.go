@@ -1,4 +1,4 @@
-package native
+package net
 
 import (
 	"errors"
@@ -6,6 +6,8 @@ import (
 	"net"
 	"os"
 	"strings"
+
+	core "github.com/boru-lang/boru/core/go"
 )
 
 // MapTransportErr classifies a Go network error into boru's transport
@@ -24,7 +26,7 @@ import (
 // Callers must only pass errors that came from an actual wire
 // operation; usage errors (a bad option, a malformed URL) are the
 // caller's own coded error, not a transport failure.
-func MapTransportErr(r *Registry, word string, err error) error {
+func MapTransportErr(r *core.Registry, word string, err error) error {
 	return MapTransportErrAs(r, word, word, err)
 }
 
@@ -32,7 +34,7 @@ func MapTransportErr(r *Registry, word string, err error) error {
 // for callers that want to say WHICH wire operation failed while still
 // raising the shared code. `word` names the boru word for the error;
 // `what` prefixes the detail (e.g. "fetch: reading body").
-func MapTransportErrAs(r *Registry, word, what string, err error) error {
+func MapTransportErrAs(r *core.Registry, word, what string, err error) error {
 	var nerr net.Error
 	switch {
 	case errors.Is(err, io.EOF), errors.Is(err, net.ErrClosed), errors.Is(err, io.ErrClosedPipe):
@@ -46,16 +48,16 @@ func MapTransportErrAs(r *Registry, word, what string, err error) error {
 			return r.BoruError("timeout", what+": deadline exceeded", word)
 		}
 		msg := err.Error()
-		if ContainsAny(msg, "broken pipe", "connection reset", "use of closed network connection") {
+		if containsAny(msg, "broken pipe", "connection reset", "use of closed network connection") {
 			return r.BoruError("closed", what+": "+msg, word)
 		}
 		return r.BoruError("transport", what+": "+msg, word)
 	}
 }
 
-// ContainsAny reports whether s contains any of subs. Empty needles
+// containsAny reports whether s contains any of subs. Empty needles
 // never match.
-func ContainsAny(s string, subs ...string) bool {
+func containsAny(s string, subs ...string) bool {
 	for _, sub := range subs {
 		if sub != "" && strings.Contains(s, sub) {
 			return true

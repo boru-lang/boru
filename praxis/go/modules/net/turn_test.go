@@ -1,4 +1,4 @@
-package modules
+package net
 
 import (
 	"io"
@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/boru-lang/boru/lang/go/native"
+	core "github.com/boru-lang/boru/core/go"
 )
 
 // listenerOf is the netListener of the Listener value name holds on reg.
-func listenerOf(t *testing.T, reg *native.Registry, name string) *netListener {
+func listenerOf(t *testing.T, reg *core.Registry, name string) *netListener {
 	t.Helper()
 	nl, ok := asListener(mustRunNet(t, reg, name)[0])
 	if !ok {
@@ -23,7 +23,7 @@ func listenerOf(t *testing.T, reg *native.Registry, name string) *netListener {
 // holdTurn starts `Net.accept ln` on a fork of reg, in a run with no
 // context, and returns once that accept holds the Listener's turn; its
 // answer comes on the channel.
-func holdTurn(t *testing.T, reg *native.Registry, nl *netListener) <-chan error {
+func holdTurn(t *testing.T, reg *core.Registry, nl *netListener) <-chan error {
 	t.Helper()
 	fork := reg.ForkConcurrent()
 	done := make(chan error, 1)
@@ -137,12 +137,12 @@ func waitTurn(t *testing.T, nl *netListener, want int, what string) {
 // turn meanwhile, and the next connection with it.
 func TestNetTLSHandshakeHoldsNoTurn(t *testing.T) {
 	r, caPEM := tlsListenReg(t)
-	lv, addr := listenTLS(t, r, nscMap("identity", native.NewAtom("srv")))
+	lv, addr := listenTLS(t, r, nscMap("identity", core.NewAtom("srv")))
 	nl, _ := asListener(lv)
 
 	stalled := make(chan error, 1)
 	go func() {
-		_, err := acceptHandler([]native.Value{lv}, nil, nil, r.ForkConcurrent())
+		_, err := acceptHandler([]core.Value{lv}, nil, nil, r.ForkConcurrent())
 		stalled <- err
 	}()
 	waitTurn(t, nl, 1, "the accept never took the Listener's turn")
@@ -156,14 +156,14 @@ func TestNetTLSHandshakeHoldsNoTurn(t *testing.T) {
 	next := make(chan error, 1)
 	go func() {
 		fork := r.ForkConcurrent()
-		out, err := acceptHandler([]native.Value{lv, nscMap("within", native.NewInteger(5000))}, nil, nil, fork)
+		out, err := acceptHandler([]core.Value{lv, nscMap("within", core.NewInteger(5000))}, nil, nil, fork)
 		if err == nil {
 			_, _ = closeHandler(out, nil, nil, fork)
 		}
 		next <- err
 	}()
-	cli, err := connectRawHandler([]native.Value{nscMap("tcp", native.NewString(addr), "within", native.NewInteger(5000),
-		"tls", nscMap("ca", native.NewString(caPEM)))}, nil, nil, r)
+	cli, err := connectRawHandler([]core.Value{nscMap("tcp", core.NewString(addr), "within", core.NewInteger(5000),
+		"tls", nscMap("ca", core.NewString(caPEM)))}, nil, nil, r)
 	if err != nil {
 		t.Fatalf("a client after the stalled one: %v", err)
 	}

@@ -7,6 +7,7 @@ import (
 	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/lang/go/native"
 	"github.com/boru-lang/boru/praxis/go/capabilities"
+	netmod "github.com/boru-lang/boru/praxis/go/modules/net"
 )
 
 // TVaultIdentity is the opaque handle `Vault.identity` returns: a
@@ -68,7 +69,7 @@ func asVaultIdentity(v native.Value) (*vaultIdentityRef, bool) {
 }
 
 // VaultIdentityName returns the registered credential name behind a
-// handle, for ParseTLSOpts. Reports false for any other value.
+// handle, for netmod.ParseTLSOpts. Reports false for any other value.
 func VaultIdentityName(v native.Value) (string, bool) {
 	ref, ok := asVaultIdentity(v)
 	if !ok {
@@ -113,7 +114,7 @@ func vaultIdentityHandler(args []native.Value, _ map[string]native.Value, _ []na
 	}
 	alias, _ := args[0].AsConcreteString()
 	name := "vault:" + alias
-	native.RegisterClientIdentity(r, name, capabilities.IdentityFunc(
+	netmod.RegisterClientIdentity(r, name, capabilities.IdentityFunc(
 		func(capabilities.CertRequest) (*tls.Certificate, error) {
 			return vaultCertificate(r, alias)
 		}))
@@ -148,7 +149,7 @@ func vaultCertificate(r *native.Registry, alias string) (*tls.Certificate, error
 }
 
 func init() {
-	// Teach ParseTLSOpts this handle shape, so `tls: {identity: h}`
+	// Teach netmod.ParseTLSOpts this handle shape, so `tls: {identity: h}`
 	// accepts it alongside an Atom or String name.
-	native.TLSIdentityHandles = append(native.TLSIdentityHandles, VaultIdentityName)
+	netmod.TLSIdentityHandles = append(netmod.TLSIdentityHandles, VaultIdentityName)
 }

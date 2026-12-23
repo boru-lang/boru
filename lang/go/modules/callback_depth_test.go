@@ -1,14 +1,15 @@
 package modules
 
-// A module word that applies a function value — a codec's directions, a
-// serve-raw handler, a model action, a TUI app's update and view — chooses
+// A module word that applies a function value — a mounted file system's
+// handler, a model action, a TUI app's update and view — chooses
 // the signature it runs as a call would, and a test of a signature tried
 // before the first that admits the arguments, refused past
 // core.MaxValueDepth, is the word's error (NUR535). Before, the refusal
 // read as no, and a catch-all after the refused signature took the value.
-// FnUtil's combinators and a grammar's actions and matchers do the same;
-// their tests live with their modules, in pure/go/modules
-// (fn_words_test.go) and pure/format/go/grammar (parse_depth_test.go).
+// FnUtil's combinators, a grammar's actions and matchers, and boru:net's
+// codecs and serve-raw handlers do the same; their tests live with their
+// modules, in pure/go/modules (fn_words_test.go), pure/format/go/grammar
+// (parse_depth_test.go) and praxis/go/modules/net (depth_test.go).
 //
 // Each test declares a predicate type, Deep, whose body canonicalizes x, a
 // list nested to the depth the registry was built with: at the bound a
@@ -18,14 +19,8 @@ package modules
 // the catch-all.
 
 import (
-	"bytes"
-	"io"
-	"net"
-	"strconv"
 	"strings"
-	"sync"
 	"testing"
-	"time"
 
 	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/lang/go/native"
@@ -50,16 +45,6 @@ func cbdSetup(t *testing.T, r *native.Registry, levels int) *native.Registry {
 func cbdReg(t *testing.T, levels int) *native.Registry {
 	t.Helper()
 	return cbdSetup(t, mcovReg(t), levels)
-}
-
-// cbdFn is the one value src builds on r.
-func cbdFn(t *testing.T, r *native.Registry, src string) native.Value {
-	t.Helper()
-	out := mcovRun(t, r, src)
-	if len(out) != 1 {
-		t.Fatalf("%s: %v", src, out)
-	}
-	return out[0]
 }
 
 // cbdExec runs src on r.
@@ -92,114 +77,6 @@ func TestMountedReadRefusesPastBound(t *testing.T) {
 	cbdRun(t, "IO.read", `import "boru:io" `+
 		`def k fn [[p:Deep] [String] ['deny'] [p:Any] [String] ['allow']] `+
 		`IO.mount {read: k/v} size (IO.read (make Pathon "x"))`, "4")
-}
-
-// A codec's directions are applied as a call would apply them (invokeFn).
-// A client's refused test is call's error as it is, not a net_error
-// (codecErr); a server session's is logged and the connection dropped.
-func TestCodecDirectionRefusesPastBound(t *testing.T) {
-	req := codecTestMap("line", native.NewString("q"))
-	okBytes := goFnConst(native.NewBytesValue([]byte("q\n")))
-	// The signature over Deep answers 1, which no direction may return, so
-	// the call fails where it reads the answer: the signature ran.
-	const dir = `fn [[b:Deep] [Any] [1] [b:Any] [Any] [(convert Bytes "q")]]`
-	for _, levels := range cbdLevels {
-		r := cbdReg(t, levels)
-		past := levels > core.MaxValueDepth
-		check := func(name string, err error, atBound string) {
-			t.Helper()
-			if past && !core.IsValueTooDeep(err) {
-				t.Errorf("%s past the bound: %v; want the refusal", name, err)
-			}
-			if !past && (err == nil || !strings.Contains(err.Error(), atBound)) {
-				t.Errorf("%s at the bound: %v; want %q", name, err, atBound)
-			}
-		}
-		enc := newScriptTransport(&scriptConn{}, codecFuncs{encodeReq: cbdFn(t, r, dir)})
-		_, err := enc.dispatch(r, req, native.Value{})
-		check("encode-req", err, "codec encode must return Bytes")
-		dec := newScriptTransport(&scriptConn{reads: [][]byte{[]byte("r\n")}},
-			codecFuncs{encodeReq: okBytes, decodeResp: cbdFn(t, r, dir)})
-		_, err = dec.dispatch(r, req, native.Value{})
-		check("decode-resp", err, "decode must return a {msg rest} or {need} map")
-
-		var log bytes.Buffer
-		r.ErrOutput = &log
-		runConnSession(r, &scriptConn{reads: [][]byte{[]byte("x")}},
-			codecFuncs{decode: cbdFn(t, r, dir)}, emptyService(t))
-		want := "[boru/net] decode must return a {msg rest} or {need} map"
-		if past {
-			want = "[boru/net] codec decode error: [boru/evaluation_limit]"
-		}
-		if !strings.Contains(log.String(), want) {
-			t.Errorf("the session at %d levels logged %q; want %q", levels, log.String(), want)
-		}
-	}
-	// Any other failure of a client's codec is still a net_error.
-	r := newCodecTestRegistry(t)
-	enc := newScriptTransport(&scriptConn{}, codecFuncs{encodeReq: goFnErr("enc-fail")})
-	if _, err := enc.dispatch(r, req, native.Value{}); err == nil || core.IsValueTooDeep(err) ||
-		!strings.Contains(err.Error(), "net_error") {
-		t.Errorf("a failing codec: %v; want a net_error", err)
-	}
-}
-
-// cbdLog is a log a connection's goroutine writes and the test reads.
-type cbdLog struct {
-	mu sync.Mutex
-	b  bytes.Buffer
-}
-
-func (l *cbdLog) Write(p []byte) (int, error) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.b.Write(p)
-}
-
-func (l *cbdLog) String() string {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.b.String()
-}
-
-// A serve-raw handler is chosen as a call would choose it: a refused test
-// is logged and the connection dropped, where the catch-all answered.
-//
-// The handler's signature is matched on the connection's goroutine, and a
-// predicate type's body runs on the registry that defined it, so the test
-// starts the server from Go and leaves that registry alone until the
-// connection is done.
-func TestServeRawHandlerRefusesPastBound(t *testing.T) {
-	for _, levels := range cbdLevels {
-		r := cbdReg(t, levels)
-		mcovRun(t, r, `import "boru:net"`)
-		var log cbdLog
-		r.ErrOutput = &log
-		h := cbdFn(t, r, `fn [[s:Deep] [Any] [Net.send-bytes (convert Bytes "deep") s] `+
-			`[s:Any] [Any] [Net.send-bytes (convert Bytes "any") s]]`)
-		lv, err := serveRawHandler([]native.Value{nscMap("tcp", native.NewInteger(0)), h}, nil, nil, r)
-		if err != nil {
-			t.Fatal(err)
-		}
-		nl, _ := asListener(lv[0])
-		addr, _ := nl.ln.Addr().(*net.TCPAddr)
-		conn, err := net.Dial("tcp", "127.0.0.1:"+strconv.Itoa(addr.Port))
-		if err != nil {
-			t.Fatal(err)
-		}
-		_ = conn.SetDeadline(time.Now().Add(30 * time.Second))
-		got, _ := io.ReadAll(conn)
-		_ = conn.Close()
-		_ = nl.close()
-		want, wantLog := "deep", ""
-		if levels > core.MaxValueDepth {
-			want, wantLog = "", "[boru/net] connection handler error: [boru/evaluation_limit]"
-		}
-		if string(got) != want || !strings.Contains(log.String(), wantLog) {
-			t.Errorf("at %d levels the client read %q and the server logged %q; want %q and %q",
-				levels, got, log.String(), want, wantLog)
-		}
-	}
 }
 
 // A model action is applied as a call would apply it: its refused test is

@@ -1,4 +1,4 @@
-package native
+package net
 
 import (
 	"io"
@@ -8,13 +8,15 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	core "github.com/boru-lang/boru/core/go"
 )
 
 // testFetchTypes mints a standalone Fetch-family set for direct
-// handler calls (production mints per import via BuildNetModule).
+// handler calls (production mints one per import, in the module's build).
 func testFetchTypes(t *testing.T) FetchModuleTypes {
 	t.Helper()
-	r, err := DefaultRegistry()
+	r, err := defaultRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -22,14 +24,10 @@ func testFetchTypes(t *testing.T) FetchModuleTypes {
 }
 
 func TestFetchFunc(t *testing.T) {
-	r, err := NewRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
-	Register(r)
-	// fetch moved to boru:net; register the net-module words and verify the
-	// move preserves its three signatures.
-	for _, n := range NetModuleNatives(MintFetchTypes(r)) {
+	r := testRegistry(t)
+	// fetch is boru:net's: register its natives and check its three
+	// signatures.
+	for _, n := range FetchNatives(MintFetchTypes(r)) {
 		r.RegisterNativeFunc(n)
 	}
 	fn := r.Lookup("fetch")
@@ -51,19 +49,19 @@ func TestFetchSendsOnceAndRejectsBeforeSend(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	r, err := DefaultRegistry()
+	r, err := defaultRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
 	ft := MintFetchTypes(r)
-	if _, err := ft.fetchStringHandler([]Value{NewString(ts.URL)}, nil, nil, r); err != nil {
+	if _, err := ft.fetchStringHandler([]core.Value{core.NewString(ts.URL)}, nil, nil, r); err != nil {
 		t.Fatal(err)
 	}
 	if n := hits.Load(); n != 1 {
 		t.Errorf("the server saw %d request(s), want exactly 1", n)
 	}
 
-	om := NewOrderedMap()
+	om := core.NewOrderedMap()
 	if _, err := ft.doFetch(om, r); err == nil {
 		t.Fatal("missing url must error")
 	}
@@ -81,7 +79,7 @@ func TestFetchStringHandler(t *testing.T) {
 	defer ts.Close()
 
 	result, err := testFetchTypes(t).fetchStringHandler(
-		[]Value{NewString(ts.URL)},
+		[]core.Value{core.NewString(ts.URL)},
 		nil, nil, nil,
 	)
 	if err != nil {
@@ -96,39 +94,39 @@ func TestFetchStringHandler(t *testing.T) {
 		t.Errorf("expected a Fetch Response, got %s", resp.Parent())
 	}
 
-	m, _ := AsMap(resp)
+	m, _ := core.AsMap(resp)
 
 	okVal, _ := m.Get("ok")
-	okb, _ := AsBoolean(okVal)
+	okb, _ := core.AsBoolean(okVal)
 	if !okb {
 		t.Error("expected ok to be true")
 	}
 
 	statusVal, _ := m.Get("status")
-	stati, _ := AsInteger(statusVal)
+	stati, _ := core.AsInteger(statusVal)
 	if stati != 200 {
 		t.Errorf("expected status 200, got %d", stati)
 	}
 
 	bodyVal, _ := m.Get("body")
-	bodys, _ := AsString(bodyVal)
+	bodys, _ := core.AsString(bodyVal)
 	if bodys != `{"hello":"world"}` {
 		t.Errorf("expected body '{\"hello\":\"world\"}', got %q", bodys)
 	}
 
 	urlVal, _ := m.Get("url")
-	urls, _ := AsString(urlVal)
+	urls, _ := core.AsString(urlVal)
 	if urls != ts.URL {
 		t.Errorf("expected url %q, got %q", ts.URL, urls)
 	}
 
 	headersVal, _ := m.Get("headers")
-	hm, _ := AsMap(headersVal)
+	hm, _ := core.AsMap(headersVal)
 	xCustom, ok := hm.Get("x-custom")
 	if !ok {
 		t.Error("expected x-custom header in response")
 	} else {
-		xcs, _ := AsString(xCustom)
+		xcs, _ := core.AsString(xCustom)
 		if xcs != "test-value" {
 			t.Errorf("expected x-custom 'test-value', got %q", xcs)
 		}
@@ -150,17 +148,17 @@ func TestFetchMapHandler(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	headers := NewOrderedMap()
-	headers.Set("Authorization", NewString("Bearer token123"))
+	headers := core.NewOrderedMap()
+	headers.Set("Authorization", core.NewString("Bearer token123"))
 
-	reqMap := NewOrderedMap()
-	reqMap.Set("url", NewString(ts.URL))
-	reqMap.Set("method", NewString("POST"))
-	reqMap.Set("headers", NewMap(headers))
-	reqMap.Set("body", NewString(`{"name":"test"}`))
+	reqMap := core.NewOrderedMap()
+	reqMap.Set("url", core.NewString(ts.URL))
+	reqMap.Set("method", core.NewString("POST"))
+	reqMap.Set("headers", core.NewMap(headers))
+	reqMap.Set("body", core.NewString(`{"name":"test"}`))
 
 	result, err := testFetchTypes(t).fetchMapHandler(
-		[]Value{NewMap(reqMap)},
+		[]core.Value{core.NewMap(reqMap)},
 		nil, nil, nil,
 	)
 	if err != nil {
@@ -177,19 +175,19 @@ func TestFetchMapHandler(t *testing.T) {
 		t.Errorf("expected body '{\"name\":\"test\"}', got %q", receivedBody)
 	}
 
-	resp, _ := AsMap(result[0])
+	resp, _ := core.AsMap(result[0])
 	okVal, _ := resp.Get("ok")
-	okb, _ := AsBoolean(okVal)
+	okb, _ := core.AsBoolean(okVal)
 	if !okb {
 		t.Error("expected ok to be true for 201")
 	}
 	statusVal, _ := resp.Get("status")
-	stati, _ := AsInteger(statusVal)
+	stati, _ := core.AsInteger(statusVal)
 	if stati != 201 {
 		t.Errorf("expected status 201, got %d", stati)
 	}
 	bodyVal, _ := resp.Get("body")
-	bodys, _ := AsString(bodyVal)
+	bodys, _ := core.AsString(bodyVal)
 	if bodys != "created" {
 		t.Errorf("expected body 'created', got %q", bodys)
 	}
@@ -205,11 +203,11 @@ func TestFetchStringMapHandler(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	opts := NewOrderedMap()
-	opts.Set("method", NewString("PUT"))
+	opts := core.NewOrderedMap()
+	opts.Set("method", core.NewString("PUT"))
 
 	result, err := testFetchTypes(t).fetchStringMapHandler(
-		[]Value{NewString(ts.URL), NewMap(opts)},
+		[]core.Value{core.NewString(ts.URL), core.NewMap(opts)},
 		nil, nil, nil,
 	)
 	if err != nil {
@@ -220,20 +218,20 @@ func TestFetchStringMapHandler(t *testing.T) {
 		t.Errorf("expected PUT, got %q", receivedMethod)
 	}
 
-	resp, _ := AsMap(result[0])
+	resp, _ := core.AsMap(result[0])
 	statusVal, _ := resp.Get("status")
-	stati, _ := AsInteger(statusVal)
+	stati, _ := core.AsInteger(statusVal)
 	if stati != 200 {
 		t.Errorf("expected status 200, got %d", stati)
 	}
 }
 
 func TestFetchMissingURL(t *testing.T) {
-	reqMap := NewOrderedMap()
-	reqMap.Set("method", NewString("GET"))
+	reqMap := core.NewOrderedMap()
+	reqMap.Set("method", core.NewString("GET"))
 
 	_, err := testFetchTypes(t).fetchMapHandler(
-		[]Value{NewMap(reqMap)},
+		[]core.Value{core.NewMap(reqMap)},
 		nil, nil, nil,
 	)
 	if err == nil {
@@ -253,11 +251,11 @@ func TestFetchDefaultMethodIsGET(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	reqMap := NewOrderedMap()
-	reqMap.Set("url", NewString(ts.URL))
+	reqMap := core.NewOrderedMap()
+	reqMap.Set("url", core.NewString(ts.URL))
 
 	_, err := testFetchTypes(t).fetchMapHandler(
-		[]Value{NewMap(reqMap)},
+		[]core.Value{core.NewMap(reqMap)},
 		nil, nil, nil,
 	)
 	if err != nil {
@@ -276,26 +274,26 @@ func TestFetchResponseNotOk(t *testing.T) {
 	defer ts.Close()
 
 	result, err := testFetchTypes(t).fetchStringHandler(
-		[]Value{NewString(ts.URL)},
+		[]core.Value{core.NewString(ts.URL)},
 		nil, nil, nil,
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	resp, _ := AsMap(result[0])
+	resp, _ := core.AsMap(result[0])
 	okVal, _ := resp.Get("ok")
-	okb, _ := AsBoolean(okVal)
+	okb, _ := core.AsBoolean(okVal)
 	if okb {
 		t.Error("expected ok to be false for 404")
 	}
 	statusVal, _ := resp.Get("status")
-	stati, _ := AsInteger(statusVal)
+	stati, _ := core.AsInteger(statusVal)
 	if stati != 404 {
 		t.Errorf("expected status 404, got %d", stati)
 	}
 	bodyVal, _ := resp.Get("body")
-	bodys, _ := AsString(bodyVal)
+	bodys, _ := core.AsString(bodyVal)
 	if bodys != "not found" {
 		t.Errorf("expected body 'not found', got %q", bodys)
 	}
@@ -316,21 +314,21 @@ func TestFetchRedirect(t *testing.T) {
 	defer redirect.Close()
 
 	result, err := testFetchTypes(t).fetchStringHandler(
-		[]Value{NewString(redirect.URL)},
+		[]core.Value{core.NewString(redirect.URL)},
 		nil, nil, nil,
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	resp, _ := AsMap(result[0])
+	resp, _ := core.AsMap(result[0])
 	urlVal, _ := resp.Get("url")
-	urls, _ := AsString(urlVal)
+	urls, _ := core.AsString(urlVal)
 	if urls != final.URL {
 		t.Errorf("expected final url %q, got %q", final.URL, urls)
 	}
 	bodyVal, _ := resp.Get("body")
-	bodys, _ := AsString(bodyVal)
+	bodys, _ := core.AsString(bodyVal)
 	if bodys != "final" {
 		t.Errorf("expected body 'final', got %q", bodys)
 	}
@@ -343,12 +341,12 @@ func TestFetchTimeout(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	reqMap := NewOrderedMap()
-	reqMap.Set("url", NewString(ts.URL))
-	reqMap.Set("timeout", NewInteger(1)) // 1ms timeout
+	reqMap := core.NewOrderedMap()
+	reqMap.Set("url", core.NewString(ts.URL))
+	reqMap.Set("timeout", core.NewInteger(1)) // 1ms timeout
 
 	_, err := testFetchTypes(t).fetchMapHandler(
-		[]Value{NewMap(reqMap)},
+		[]core.Value{core.NewMap(reqMap)},
 		nil, nil, nil,
 	)
 	if err == nil {
@@ -366,22 +364,22 @@ func TestFetchResponseHeaders(t *testing.T) {
 	defer ts.Close()
 
 	result, err := testFetchTypes(t).fetchStringHandler(
-		[]Value{NewString(ts.URL)},
+		[]core.Value{core.NewString(ts.URL)},
 		nil, nil, nil,
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	resp, _ := AsMap(result[0])
+	resp, _ := core.AsMap(result[0])
 	headersVal, _ := resp.Get("headers")
-	hm, _ := AsMap(headersVal)
+	hm, _ := core.AsMap(headersVal)
 
 	ct, ok := hm.Get("content-type")
 	if !ok {
 		t.Error("expected content-type header")
 	} else {
-		cts, _ := AsString(ct)
+		cts, _ := core.AsString(ct)
 		if cts != "application/json" {
 			t.Errorf("expected 'application/json', got %q", cts)
 		}
@@ -391,7 +389,7 @@ func TestFetchResponseHeaders(t *testing.T) {
 	if !ok {
 		t.Error("expected x-request-id header")
 	} else {
-		xrids, _ := AsString(xrid)
+		xrids, _ := core.AsString(xrid)
 		if xrids != "abc123" {
 			t.Errorf("expected 'abc123', got %q", xrids)
 		}
@@ -405,7 +403,7 @@ func TestFetchResponseType(t *testing.T) {
 	defer ts.Close()
 
 	result, err := testFetchTypes(t).fetchStringHandler(
-		[]Value{NewString(ts.URL)},
+		[]core.Value{core.NewString(ts.URL)},
 		nil, nil, nil,
 	)
 	if err != nil {
@@ -414,7 +412,7 @@ func TestFetchResponseType(t *testing.T) {
 
 	resp := result[0]
 	// Ideal/Fetch/Response is an Ideal-family kind.
-	if !resp.Parent().ConformsTo(TIdeal) {
+	if !resp.Parent().ConformsTo(core.TIdeal) {
 		t.Errorf("expected response to match Ideal, got %s", resp.Parent())
 	}
 	if resp.Parent().Name() != "Response" {
@@ -430,21 +428,21 @@ func TestFetchServerError(t *testing.T) {
 	defer ts.Close()
 
 	result, err := testFetchTypes(t).fetchStringHandler(
-		[]Value{NewString(ts.URL)},
+		[]core.Value{core.NewString(ts.URL)},
 		nil, nil, nil,
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	resp, _ := AsMap(result[0])
+	resp, _ := core.AsMap(result[0])
 	okVal, _ := resp.Get("ok")
-	okb, _ := AsBoolean(okVal)
+	okb, _ := core.AsBoolean(okVal)
 	if okb {
 		t.Error("expected ok to be false for 500")
 	}
 	statusVal, _ := resp.Get("status")
-	stati, _ := AsInteger(statusVal)
+	stati, _ := core.AsInteger(statusVal)
 	if stati != 500 {
 		t.Errorf("expected status 500, got %d", stati)
 	}

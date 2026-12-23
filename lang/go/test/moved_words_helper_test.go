@@ -7,6 +7,7 @@ import (
 	lang "github.com/boru-lang/boru/lang/go"
 	"github.com/boru-lang/boru/lang/go/native"
 	iomod "github.com/boru-lang/boru/praxis/go/modules/io"
+	netmod "github.com/boru-lang/boru/praxis/go/modules/net"
 	"github.com/boru-lang/boru/praxis/go/modules/timeutil"
 	"github.com/boru-lang/boru/pure/format/go/normalize"
 	pure "github.com/boru-lang/boru/pure/go"
@@ -20,7 +21,8 @@ import (
 func seedBoru(a *lang.Boru) {
 	moved := [][]native.NativeFunc{
 		iomod.Natives(core.NewDynamicTypeTable()),
-		native.NetModuleNatives(native.MintFetchTypes(a.NativeRegistry())),
+		netmod.FetchNatives(netmod.MintFetchTypes(a.NativeRegistry())),
+		native.APINatives(),
 		puremods.BitwiseModuleNatives(),
 		pure.TPartialNatives(),
 		timeutil.AsyncNatives(native.MintTemporalModuleTypes(a.NativeRegistry()), runClock),

@@ -134,9 +134,9 @@ var (
 	TDisjunct   = core.TDisjunct
 	TEnum       = core.TEnum
 	TError      = core.TError
-	// TFetchFunction / TFetchRequest / TFetchResponse moved to
-	// lang/go/native/fetch.go at Step 8. References use native.TFetch*
-	// directly; this aliases block no longer re-exports them.
+	// The Fetch types are boru:net's: each build of the module mints
+	// them (praxis/go/modules/net, MintFetchTypes), so this block has
+	// none.
 	TFnUndef  = core.TFnUndef
 	TForward  = core.TForward
 	TFunction = core.TFunction

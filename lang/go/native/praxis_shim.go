@@ -30,10 +30,6 @@ const (
 	CapSQLite          = praxis.CapSQLite
 )
 
-// EffectiveHTTPOps is praxis.EffectiveHTTPOps: the installed HTTP
-// transport, or the default.
-func EffectiveHTTPOps(r *Registry) capabilities.HTTPOps { return praxis.EffectiveHTTPOps(r) }
-
 // SetHostHTTPOps is praxis.SetHostHTTPOps.
 func SetHostHTTPOps(r *Registry, ops capabilities.HTTPOps) { praxis.SetHostHTTPOps(r, ops) }
 

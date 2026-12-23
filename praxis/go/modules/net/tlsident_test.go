@@ -1,4 +1,4 @@
-package native
+package net
 
 import (
 	"crypto/ecdsa"
@@ -20,6 +20,7 @@ import (
 	"testing"
 	"time"
 
+	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/praxis/go/capabilities"
 	"github.com/boru-lang/boru/praxis/go/policy"
 )
@@ -100,7 +101,7 @@ func TestFetchMutualTLS(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := DefaultRegistry()
+	r, err := defaultRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,27 +110,27 @@ func TestFetchMutualTLS(t *testing.T) {
 	// With the identity: the handshake completes and the server sees
 	// our certificate's subject.
 	out, fErr := tlsFetch(t, r, ts.URL, tlsOpt(
-		"ca", NewString(serverCA),
-		"identity", NewAtom("acme"),
+		"ca", core.NewString(serverCA),
+		"identity", core.NewAtom("acme"),
 	))
 	if fErr != nil {
 		t.Fatalf("mTLS fetch: %v", fErr)
 	}
-	m, _ := AsMap(out[0])
+	m, _ := core.AsMap(out[0])
 	if m == nil {
 		t.Fatal("expected a response map")
 	}
 	status, _ := m.Get("status")
-	if n, _ := AsInteger(status); n != 200 {
+	if n, _ := core.AsInteger(status); n != 200 {
 		t.Fatalf("status = %v, want 200", status)
 	}
 	body, _ := m.Get("body")
-	if s, _ := AsString(body); s != "boru-test-client" {
+	if s, _ := core.AsString(body); s != "boru-test-client" {
 		t.Errorf("server saw subject %q, want boru-test-client", s)
 	}
 
 	// Without the identity: the server declines the handshake.
-	if _, noID := tlsFetch(t, r, ts.URL, tlsOpt("ca", NewString(serverCA))); noID == nil {
+	if _, noID := tlsFetch(t, r, ts.URL, tlsOpt("ca", core.NewString(serverCA))); noID == nil {
 		t.Error("a server requiring a client cert must reject a request without one")
 	}
 }
@@ -138,11 +139,11 @@ func TestFetchMutualTLS(t *testing.T) {
 // silently presenting nothing — a silent miss would surface later as an
 // opaque server-side rejection.
 func TestFetchUnknownIdentity(t *testing.T) {
-	r, err := DefaultRegistry()
+	r, err := defaultRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, fErr := tlsFetch(t, r, "https://stub.invalid/x", tlsOpt("identity", NewAtom("nope")))
+	_, fErr := tlsFetch(t, r, "https://stub.invalid/x", tlsOpt("identity", core.NewAtom("nope")))
 	if fErr == nil || !strings.Contains(fErr.Error(), `no client identity named "nope"`) {
 		t.Fatalf("got %v, want an unknown-identity error", fErr)
 	}
@@ -151,18 +152,18 @@ func TestFetchUnknownIdentity(t *testing.T) {
 // identity: accepts an Atom (idiomatic) or a String (computed), and
 // rejects anything else.
 func TestParseTLSIdentityArg(t *testing.T) {
-	r, err := DefaultRegistry()
+	r, err := defaultRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, v := range []Value{NewAtom("acme"), NewString("acme")} {
-		p, pErr := ParseTLSOpts(r, NewMap(tlsOpt("identity", v)), "fetch")
+	for _, v := range []core.Value{core.NewAtom("acme"), core.NewString("acme")} {
+		p, pErr := ParseTLSOpts(r, core.NewMap(tlsOpt("identity", v)), "fetch")
 		if pErr != nil || p.Identity != "acme" {
 			t.Errorf("identity %v → %q, %v", v, p.Identity, pErr)
 		}
 	}
-	for _, bad := range []Value{NewInteger(1), NewString("")} {
-		if _, pErr := ParseTLSOpts(r, NewMap(tlsOpt("identity", bad)), "fetch"); pErr == nil {
+	for _, bad := range []core.Value{core.NewInteger(1), core.NewString("")} {
+		if _, pErr := ParseTLSOpts(r, core.NewMap(tlsOpt("identity", bad)), "fetch"); pErr == nil {
 			t.Errorf("identity %v must be rejected", bad)
 		}
 	}
@@ -172,7 +173,7 @@ func TestParseTLSIdentityArg(t *testing.T) {
 // policy-uninstall branch — a credential must not stay reachable in a
 // profile that disables networking.
 func TestClientIdentityRegistration(t *testing.T) {
-	r, err := DefaultRegistry()
+	r, err := defaultRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,7 +205,7 @@ func TestClientIdentityRegistration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rNoNet, err := DefaultRegistryWithPolicy(pol)
+	rNoNet, err := defaultRegistryWithPolicy(pol)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -222,7 +223,7 @@ func TestIdentityDeclineAndError(t *testing.T) {
 	_ = certPEM
 	_ = keyPEM
 
-	r, err := DefaultRegistry()
+	r, err := defaultRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -233,7 +234,7 @@ func TestIdentityDeclineAndError(t *testing.T) {
 	// Declining leaves the server with no certificate to verify, so the
 	// handshake fails — but from the SERVER's compile failure, not a nil deref.
 	if _, fErr := tlsFetch(t, r, ts.URL, tlsOpt(
-		"ca", NewString(serverCA), "identity", NewAtom("declines"),
+		"ca", core.NewString(serverCA), "identity", core.NewAtom("declines"),
 	)); fErr == nil {
 		t.Error("declining to present a cert must still fail against a requiring server")
 	}
@@ -248,11 +249,11 @@ func TestResolveTransportCachePerRegistry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r1, err := DefaultRegistry()
+	r1, err := defaultRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
-	r2, err := DefaultRegistry()
+	r2, err := defaultRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -298,7 +299,7 @@ func TestResolveTransportCachePerRegistry(t *testing.T) {
 // is one transport, the registry's after, and a profile one fork resolves
 // is the one the registry gets after.
 func TestResolveTransportFromForksAtOnce(t *testing.T) {
-	r, err := DefaultRegistry()
+	r, err := defaultRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -306,7 +307,7 @@ func TestResolveTransportFromForksAtOnce(t *testing.T) {
 	own := func(i int) capabilities.TLSProfile {
 		return capabilities.TLSProfile{ServerName: fmt.Sprintf("fork%d.example", i)}
 	}
-	forks := make([]*Registry, 32)
+	forks := make([]*core.Registry, 32)
 	for i := range forks {
 		forks[i] = r.ForkConcurrent()
 	}
@@ -374,7 +375,7 @@ func TestClientCertPolicyGate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rDeny, err := DefaultRegistryWithPolicy(denyPol)
+	rDeny, err := defaultRegistryWithPolicy(denyPol)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -403,7 +404,7 @@ func TestClientCertPolicyGate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rAllow, err := DefaultRegistryWithPolicy(allowPol)
+	rAllow, err := defaultRegistryWithPolicy(allowPol)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -453,7 +454,7 @@ func TestIdentityErrorAbortsHandshake(t *testing.T) {
 	_, _, clientCAs := mintClientCert(t)
 	ts, serverCA := mtlsServer(t, clientCAs)
 
-	r, err := DefaultRegistry()
+	r, err := defaultRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -462,7 +463,7 @@ func TestIdentityErrorAbortsHandshake(t *testing.T) {
 			return nil, errors.New("keystore unavailable")
 		}))
 	_, fErr := tlsFetch(t, r, ts.URL, tlsOpt(
-		"ca", NewString(serverCA), "identity", NewAtom("broken"),
+		"ca", core.NewString(serverCA), "identity", core.NewAtom("broken"),
 	))
 	if fErr == nil || !strings.Contains(fErr.Error(), "keystore unavailable") {
 		t.Fatalf("got %v, want the identity's own failure", fErr)
@@ -472,11 +473,11 @@ func TestIdentityErrorAbortsHandshake(t *testing.T) {
 // A malformed tls: map fails inside doFetch, before any transport is
 // resolved or any packet sent.
 func TestFetchRejectsBadTLSMap(t *testing.T) {
-	r, err := DefaultRegistry()
+	r, err := defaultRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, fErr := tlsFetch(t, r, "https://stub.invalid/x", tlsOpt("verifiy", NewBoolean(false)))
+	_, fErr := tlsFetch(t, r, "https://stub.invalid/x", tlsOpt("verifiy", core.NewBoolean(false)))
 	if fErr == nil || !strings.Contains(fErr.Error(), `unknown option "verifiy"`) {
 		t.Fatalf("got %v, want an unknown-option error", fErr)
 	}

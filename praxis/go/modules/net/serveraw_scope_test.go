@@ -1,8 +1,6 @@
-package modules
+package net
 
 import (
-	"os"
-	"path/filepath"
 	"testing"
 )
 
@@ -13,29 +11,29 @@ import (
 // serve-raw is the one seam where the fix is not just a routing choice: each
 // connection runs on its own goroutine, so the handler cannot simply be handed
 // the module's registry — it gets a per-connection ForkConcurrent OF that
-// registry, which clones Defs/Types and takes a private context layer. This
-// test pins both halves at once: the greeting proves the handler read the
-// MODULE's `greet`, and two sequential connections prove the per-connection
-// forks are independent rather than sharing one module registry.
+// registry, which clones Defs/Types and takes a private context layer. The
+// greeting proves the handler read the MODULE's `greet`. The forks are what
+// the race lane sees (make test-race, which runs this package): served from
+// a fork of the caller's registry instead, the handler still greets
+// correctly — a call crosses to the function's home (core.FnHome) — but runs
+// on the module's registry itself, from each connection's goroutine, and the
+// two connections race on it.
 //
 // Before the fix the handler ran on a fork of the CALLER's registry, so this
 // returned the caller's "caller-hello" — silently, on both engines.
 func TestServeRawHandlerResolvesDefiningModule(t *testing.T) {
-	dir := t.TempDir()
-	mod := filepath.Join(dir, "greeter.aql")
-	if err := os.WriteFile(mod, []byte(
-		"import \"boru:net\"\n"+
-			"def greet fn [[n:Integer] [String] [ \"module-hello\\n\" ]]\n"+
-			"def onconn fn [[conn:Any] [Any] [\n"+
-			"  Net.send-bytes (convert Bytes (greet 0)) conn\n"+
-			"]]\n"+
-			"export \"G\" { onconn: onconn/v }\n"), 0o600); err != nil {
-		t.Fatalf("write module: %v", err)
-	}
-
 	out, err := runNetSteps(t, []string{
 		`import "boru:net"`,
-		`import "` + filepath.ToSlash(mod) + `" end`, // a `\` in a boru string is an escape
+		// An inline module: its body runs on a registry of its own, as a
+		// file module's does.
+		`import module [
+		   import "boru:net"
+		   def greet fn [[n:Integer] [String] [ "module-hello\n" ]]
+		   def onconn fn [[conn:Any] [Any] [
+		     Net.send-bytes (convert Bytes (greet 0)) conn
+		   ]]
+		   export "G" { onconn: onconn/v }
+		 ] end`,
 		// The caller binds the SAME name to a different definition. Nothing
 		// type-checks the difference — both are [[Integer] [String]] — so a
 		// wrong answer here is silent.

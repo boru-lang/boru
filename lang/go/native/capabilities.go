@@ -2,22 +2,18 @@ package native
 
 import core "github.com/boru-lang/boru/core/go"
 
-// The capability slots a family still here owns. The keys and accessors of
-// the rest — the file system, the policy, the clock, the environment, the
-// terminal probe, the HTTP transport, the debugger's hooks, the script's
-// arguments and the SQLite store's key — are praxis's
+// The capability accessors a family still here owns. The keys and
+// accessors of the rest — the file system, the policy, the clock, the
+// environment, the terminal probe, the HTTP transport, the debugger's
+// hooks, the script's arguments and the SQLite store's key — are praxis's
 // (praxis/go/capabilities.go), re-exported in praxis_shim.go; the log
-// sinks' are boru:log's (praxis/go/modules/log), and the formats, their
+// sinks' are boru:log's (praxis/go/modules/log), the formats, their
 // extensions and the buffered standard input are boru:io's
-// (praxis/go/modules/io, re-exported in io_shim.go), which went with their
-// modules. A slot whose value or accessors belong to a family that has not
-// moved keeps its key here, beside them, and goes to praxis with that
-// family: the SQLite store's accessors with praxis/sqlite, the TLS
-// identities and transports with the network.
-const (
-	CapClientIdents   = "engine.clientidents"   // map[string]capabilities.ClientIdentity (mTLS)
-	CapHTTPTransports = "engine.httptransports" // *transportCache (per-registry, locked: the forks share it)
-)
+// (praxis/go/modules/io, re-exported in io_shim.go), and the TLS client
+// identities and the transports built for them are boru:net's
+// (praxis/go/modules/net), which went with their modules. The SQLite
+// store's accessors stay here, beside the store, and go to praxis/sqlite
+// with it.
 
 // HostSQLite returns the SQLite store installed on r, or nil if none.
 func HostSQLite(r *Registry) *SQLiteStore {

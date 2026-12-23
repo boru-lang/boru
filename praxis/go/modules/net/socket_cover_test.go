@@ -1,4 +1,4 @@
-package modules
+package net
 
 import (
 	"errors"
@@ -10,13 +10,14 @@ import (
 	"testing"
 	"time"
 
+	basic "github.com/boru-lang/boru/basic/go"
 	core "github.com/boru-lang/boru/core/go"
-	"github.com/boru-lang/boru/lang/go/native"
 	"github.com/boru-lang/boru/praxis/go/policy"
 	"github.com/boru-lang/boru/praxis/go/process"
+	pure "github.com/boru-lang/boru/pure/go"
 )
 
-// Unit coverage for the net_socket.go handler arms the end-to-end suite
+// Unit coverage for the socket.go handler arms the end-to-end suite
 // (net_test.go) cannot reach: type-mismatch guards, option-parsing
 // rejections, the error-vocabulary mapping, deadline plumbing, and the
 // policy-denial arms. Per the wave convention, package-level handlers
@@ -25,9 +26,9 @@ import (
 
 // ---- helpers ----
 
-func nscReg(t *testing.T) *native.Registry {
+func nscReg(t *testing.T) *core.Registry {
 	t.Helper()
-	reg, err := native.DefaultRegistry()
+	reg, err := defaultRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,12 +36,12 @@ func nscReg(t *testing.T) *native.Registry {
 }
 
 // nscMap builds a concrete Map value from alternating key/value pairs.
-func nscMap(pairs ...any) native.Value {
-	om := native.NewOrderedMap()
+func nscMap(pairs ...any) core.Value {
+	om := core.NewOrderedMap()
 	for i := 0; i+1 < len(pairs); i += 2 {
-		om.Set(pairs[i].(string), pairs[i+1].(native.Value))
+		om.Set(pairs[i].(string), pairs[i+1].(core.Value))
 	}
-	return native.NewMap(om)
+	return core.NewMap(om)
 }
 
 // nscTCPPair returns a connected loopback TCP pair (client, server),
@@ -138,15 +139,15 @@ func (nscDeadlineIsErr) Is(target error) bool { return target == os.ErrDeadlineE
 // ---- type registration ----
 
 func TestNSCRegisterNetTypeDuplicateRecorded(t *testing.T) {
-	saved := native.SwapTypeInitErrs(nil)
-	t.Cleanup(func() { native.SwapTypeInitErrs(saved) })
+	saved := basic.SwapTypeInitErrs(nil)
+	t.Cleanup(func() { basic.SwapTypeInitErrs(saved) })
 
 	// Re-registering the already-installed Ideal/Socket path must record
 	// an init error (ADR-005: never panic) and return nil.
 	if tt := registerNetType("Ideal/Socket", 5009, socketBehavior{}); tt != nil {
 		t.Fatalf("duplicate registration must return nil, got %v", tt)
 	}
-	err := native.TypeInitError()
+	err := basic.TypeInitError()
 	if err == nil || !strings.Contains(err.Error(), "net: register Ideal/Socket") {
 		t.Fatalf("expected recorded net init error, got %v", err)
 	}
@@ -155,10 +156,10 @@ func TestNSCRegisterNetTypeDuplicateRecorded(t *testing.T) {
 // ---- handle unwrapping + close latches ----
 
 func TestNSCAsSocketAsListenerMisses(t *testing.T) {
-	if _, ok := asSocket(native.NewInteger(1)); ok {
+	if _, ok := asSocket(core.NewInteger(1)); ok {
 		t.Error("asSocket must reject a non-extension value")
 	}
-	if _, ok := asListener(native.NewInteger(1)); ok {
+	if _, ok := asListener(core.NewInteger(1)); ok {
 		t.Error("asListener must reject a non-extension value")
 	}
 	// Cross-wired extension payloads must miss too.
@@ -203,7 +204,7 @@ func TestNSCSocketBehaviorEqualFormat(t *testing.T) {
 	if beh.Equal(a, b) {
 		t.Error("distinct sockets must not be equal")
 	}
-	if beh.Equal(a, native.NewInteger(1)) {
+	if beh.Equal(a, core.NewInteger(1)) {
 		t.Error("socket vs integer must fall back to DefaultBehavior (false)")
 	}
 	open := beh.Format(a)
@@ -215,7 +216,7 @@ func TestNSCSocketBehaviorEqualFormat(t *testing.T) {
 	if closed := beh.Format(a); !strings.Contains(closed, " closed") {
 		t.Errorf("closed socket format = %q, want ' closed' marker", closed)
 	}
-	if got := beh.Format(native.NewInteger(1)); got != "Socket" {
+	if got := beh.Format(core.NewInteger(1)); got != "Socket" {
 		t.Errorf("non-socket format = %q, want %q", got, "Socket")
 	}
 }
@@ -231,13 +232,13 @@ func TestNSCListenerBehaviorEqualFormat(t *testing.T) {
 	if !beh.Equal(lv, lv) {
 		t.Error("a listener must equal itself")
 	}
-	if beh.Equal(lv, native.NewInteger(1)) {
+	if beh.Equal(lv, core.NewInteger(1)) {
 		t.Error("listener vs integer must fall back to DefaultBehavior (false)")
 	}
 	if got := beh.Format(lv); !strings.HasPrefix(got, "Listener<") {
 		t.Errorf("listener format = %q", got)
 	}
-	if got := beh.Format(native.NewInteger(1)); got != "Listener" {
+	if got := beh.Format(core.NewInteger(1)); got != "Listener" {
 		t.Errorf("non-listener format = %q, want %q", got, "Listener")
 	}
 }
@@ -245,7 +246,7 @@ func TestNSCListenerBehaviorEqualFormat(t *testing.T) {
 // ---- policy ----
 
 func TestNSCCheckNetPolicyNilRegistry(t *testing.T) {
-	if err := checkNetPolicy(nil, "listen", "listen", "", 1); err != nil {
+	if err := CheckNetPolicy(nil, "listen", "listen", "", 1); err != nil {
 		t.Fatalf("nil registry must skip the policy check, got %v", err)
 	}
 }
@@ -255,13 +256,13 @@ func TestNSCListenConnectPolicyDeniedArms(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reg, err := native.DefaultRegistryWithPolicy(pol)
+	reg, err := defaultRegistryWithPolicy(pol)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, lErr := listenHandler([]native.Value{nscMap("tcp", native.NewInteger(0))}, nil, nil, reg)
+	_, lErr := listenHandler([]core.Value{nscMap("tcp", core.NewInteger(0))}, nil, nil, reg)
 	nscErrContains(t, lErr, "network")
-	_, cErr := connectRawHandler([]native.Value{nscMap("tcp", native.NewString("127.0.0.1:9"))}, nil, nil, reg)
+	_, cErr := connectRawHandler([]core.Value{nscMap("tcp", core.NewString("127.0.0.1:9"))}, nil, nil, reg)
 	nscErrContains(t, cErr, "network")
 }
 
@@ -271,18 +272,18 @@ func TestNSCParseNetAddrArms(t *testing.T) {
 	reg := nscReg(t)
 
 	// Non-map options are refused by the concrete-map guard.
-	if _, err := parseNetAddr(reg, native.NewInteger(1), "listen", true); err == nil {
+	if _, err := parseNetAddr(reg, core.NewInteger(1), "listen", true); err == nil {
 		t.Error("non-map options must be rejected")
 	}
 
 	// unix: must be a non-empty String path.
-	for _, bad := range []native.Value{native.NewInteger(7), native.NewString("")} {
+	for _, bad := range []core.Value{core.NewInteger(7), core.NewString("")} {
 		_, err := parseNetAddr(reg, nscMap("unix", bad), "listen", true)
 		nscErrContains(t, err, "unix: must be a socket path")
 	}
 
 	// unix: happy path — network/addr/host all derive from the path.
-	opts, err := parseNetAddr(reg, nscMap("unix", native.NewString("/tmp/nsc.sock")), "listen", true)
+	opts, err := parseNetAddr(reg, nscMap("unix", core.NewString("/tmp/nsc.sock")), "listen", true)
 	if err != nil {
 		t.Fatalf("unix parse: %v", err)
 	}
@@ -292,7 +293,7 @@ func TestNSCParseNetAddrArms(t *testing.T) {
 
 	// listen host: option rides into the bind address and policy host.
 	opts, err = parseNetAddr(reg,
-		nscMap("tcp", native.NewInteger(0), "host", native.NewString("127.0.0.1")),
+		nscMap("tcp", core.NewInteger(0), "host", core.NewString("127.0.0.1")),
 		"listen", true)
 	if err != nil {
 		t.Fatalf("host option parse: %v", err)
@@ -302,7 +303,7 @@ func TestNSCParseNetAddrArms(t *testing.T) {
 	}
 
 	// A dial string without :port keeps the whole string as policy host.
-	opts, err = parseNetAddr(reg, nscMap("tcp", native.NewString("just-a-host")), "connect-raw", false)
+	opts, err = parseNetAddr(reg, nscMap("tcp", core.NewString("just-a-host")), "connect-raw", false)
 	if err != nil {
 		t.Fatalf("portless dial parse: %v", err)
 	}
@@ -315,12 +316,12 @@ func TestNSCParseNetAddrArms(t *testing.T) {
 
 func TestNSCRecvDeadlineArms(t *testing.T) {
 	// A non-map trailing arg means "no deadline".
-	if _, has, err := recvDeadline([]native.Value{native.NewInteger(5)}, 0); has || err != nil {
+	if _, has, err := RecvDeadline([]core.Value{core.NewInteger(5)}, 0); has || err != nil {
 		t.Errorf("non-map options arg: has=%v err=%v", has, err)
 	}
 	// within: must be a non-negative Integer.
-	for _, bad := range []native.Value{native.NewString("x"), native.NewInteger(-1)} {
-		if _, _, err := recvDeadline([]native.Value{nscMap("within", bad)}, 0); err == nil {
+	for _, bad := range []core.Value{core.NewString("x"), core.NewInteger(-1)} {
+		if _, _, err := RecvDeadline([]core.Value{nscMap("within", bad)}, 0); err == nil {
 			t.Errorf("within %v must be rejected", bad)
 		}
 	}
@@ -353,7 +354,7 @@ func TestNSCListenTransportError(t *testing.T) {
 	// Binding a unix socket inside a directory that does not exist fails
 	// in net.Listen — the transport arm.
 	path := filepath.Join(t.TempDir(), "missing", "x.sock")
-	_, err := listenHandler([]native.Value{nscMap("unix", native.NewString(path))}, nil, nil, reg)
+	_, err := listenHandler([]core.Value{nscMap("unix", core.NewString(path))}, nil, nil, reg)
 	if got := nscCode(t, err); got != "transport" {
 		t.Errorf("listen bind failure code = %q, want transport (%v)", got, err)
 	}
@@ -365,7 +366,7 @@ func TestNSCAcceptArms(t *testing.T) {
 	reg := nscReg(t)
 
 	// Not a Listener.
-	_, err := acceptHandler([]native.Value{newSocketValue(nil, nscZeroConn{})}, nil, nil, reg)
+	_, err := acceptHandler([]core.Value{newSocketValue(nil, nscZeroConn{})}, nil, nil, reg)
 	nscErrContains(t, err, "expected a Listener")
 
 	ln, lErr := net.Listen("tcp", "127.0.0.1:0")
@@ -373,18 +374,18 @@ func TestNSCAcceptArms(t *testing.T) {
 		t.Fatal(lErr)
 	}
 	t.Cleanup(func() { _ = ln.Close() })
-	within := nscMap("within", native.NewInteger(50))
+	within := nscMap("within", core.NewInteger(50))
 
 	// Malformed within:.
-	_, err = acceptHandler([]native.Value{newListenerValue(ln), nscMap("within", native.NewInteger(-1))}, nil, nil, reg)
+	_, err = acceptHandler([]core.Value{newListenerValue(ln), nscMap("within", core.NewInteger(-1))}, nil, nil, reg)
 	nscErrContains(t, err, "within: must be a non-negative Integer")
 
 	// A listener without SetDeadline cannot honour {within}.
-	_, err = acceptHandler([]native.Value{newListenerValue(nscNoDeadlineListener{ln}), within}, nil, nil, reg)
+	_, err = acceptHandler([]core.Value{newListenerValue(nscNoDeadlineListener{ln}), within}, nil, nil, reg)
 	nscErrContains(t, err, "does not support {within: ms}")
 
 	// A listener whose SetDeadline fails surfaces via mapNetErr.
-	_, err = acceptHandler([]native.Value{newListenerValue(nscBadDeadlineListener{ln}), within}, nil, nil, reg)
+	_, err = acceptHandler([]core.Value{newListenerValue(nscBadDeadlineListener{ln}), within}, nil, nil, reg)
 	if got := nscCode(t, err); got != "transport" {
 		t.Errorf("SetDeadline failure code = %q, want transport (%v)", got, err)
 	}
@@ -402,14 +403,14 @@ func TestNSCConnectRawArms(t *testing.T) {
 	addr := ln.Addr().String()
 
 	// Malformed within: riding the dial options map.
-	_, cErr := connectRawHandler([]native.Value{
-		nscMap("tcp", native.NewString(addr), "within", native.NewInteger(-1)),
+	_, cErr := connectRawHandler([]core.Value{
+		nscMap("tcp", core.NewString(addr), "within", core.NewInteger(-1)),
 	}, nil, nil, reg)
 	nscErrContains(t, cErr, "within: must be a non-negative Integer")
 
 	// A valid within: becomes the dial timeout on the success path.
-	out, cErr := connectRawHandler([]native.Value{
-		nscMap("tcp", native.NewString(addr), "within", native.NewInteger(2000)),
+	out, cErr := connectRawHandler([]core.Value{
+		nscMap("tcp", core.NewString(addr), "within", core.NewInteger(2000)),
 	}, nil, nil, reg)
 	if cErr != nil {
 		t.Fatalf("dial with within: %v", cErr)
@@ -425,8 +426,8 @@ func TestNSCConnectRawArms(t *testing.T) {
 
 func TestNSCServeRawHandlerNotFn(t *testing.T) {
 	reg := nscReg(t)
-	_, err := serveRawHandler([]native.Value{
-		nscMap("tcp", native.NewInteger(0)), native.NewInteger(42),
+	_, err := serveRawHandler([]core.Value{
+		nscMap("tcp", core.NewInteger(0)), core.NewInteger(42),
 	}, nil, nil, reg)
 	nscErrContains(t, err, "handler must be a function")
 }
@@ -477,13 +478,13 @@ func TestNSCRecvArgArms(t *testing.T) {
 	reg := nscReg(t)
 	sock := newSocketValue(nil, nscZeroConn{})
 
-	_, err := recvHandler([]native.Value{native.NewInteger(1), native.NewInteger(1)}, nil, nil, reg)
+	_, err := recvHandler([]core.Value{core.NewInteger(1), core.NewInteger(1)}, nil, nil, reg)
 	nscErrContains(t, err, "expected a Socket")
 
-	_, err = recvHandler([]native.Value{sock, native.NewInteger(-1)}, nil, nil, reg)
+	_, err = recvHandler([]core.Value{sock, core.NewInteger(-1)}, nil, nil, reg)
 	nscErrContains(t, err, "non-negative Integer")
 
-	_, err = recvHandler([]native.Value{sock, native.NewInteger(1), nscMap("within", native.NewInteger(-1))}, nil, nil, reg)
+	_, err = recvHandler([]core.Value{sock, core.NewInteger(1), nscMap("within", core.NewInteger(-1))}, nil, nil, reg)
 	nscErrContains(t, err, "within: must be a non-negative Integer")
 }
 
@@ -493,7 +494,7 @@ func TestNSCRecvDeadlineSetFailsOnClosedSocket(t *testing.T) {
 	sock := newSocketValue(nil, client)
 	sc, _ := asSocket(sock)
 	_ = sc.close()
-	_, err := recvHandler([]native.Value{sock, native.NewInteger(1), nscMap("within", native.NewInteger(10))}, nil, nil, reg)
+	_, err := recvHandler([]core.Value{sock, core.NewInteger(1), nscMap("within", core.NewInteger(10))}, nil, nil, reg)
 	if got := nscCode(t, err); got != "closed" {
 		t.Errorf("recv on closed socket code = %q, want closed (%v)", got, err)
 	}
@@ -505,11 +506,11 @@ func TestNSCRecvZeroCountReadsAvailable(t *testing.T) {
 	if _, err := server.Write([]byte("abc")); err != nil {
 		t.Fatal(err)
 	}
-	out, err := recvHandler([]native.Value{newSocketValue(nil, client), native.NewInteger(0)}, nil, nil, reg)
+	out, err := recvHandler([]core.Value{newSocketValue(nil, client), core.NewInteger(0)}, nil, nil, reg)
 	if err != nil {
 		t.Fatalf("recv 0: %v", err)
 	}
-	got, _ := native.AsBytesValue(out[0])
+	got, _ := pure.AsBytes(out[0])
 	if string(got) != "abc" {
 		t.Errorf("recv 0 = %q, want %q", got, "abc")
 	}
@@ -519,11 +520,11 @@ func TestNSCRecvZeroByteReadYieldsEmptyBytes(t *testing.T) {
 	reg := nscReg(t)
 	// bufio's large-direct-read path forwards the underlying (0, nil) —
 	// recv maps it to an empty Bytes rather than an error.
-	out, err := recvHandler([]native.Value{newSocketValue(nil, nscZeroConn{}), native.NewInteger(4096)}, nil, nil, reg)
+	out, err := recvHandler([]core.Value{newSocketValue(nil, nscZeroConn{}), core.NewInteger(4096)}, nil, nil, reg)
 	if err != nil {
 		t.Fatalf("recv over zero-reader: %v", err)
 	}
-	if got, ok := native.AsBytesValue(out[0]); !ok || len(got) != 0 {
+	if got, ok := pure.AsBytes(out[0]); !ok || len(got) != 0 {
 		t.Errorf("recv over zero-reader = %v (%v), want empty Bytes", got, ok)
 	}
 }
@@ -534,13 +535,13 @@ func TestNSCRecvBytesArgArms(t *testing.T) {
 	reg := nscReg(t)
 	sock := newSocketValue(nil, nscZeroConn{})
 
-	_, err := recvBytesHandler([]native.Value{native.NewInteger(1), native.NewInteger(1)}, nil, nil, reg)
+	_, err := recvBytesHandler([]core.Value{core.NewInteger(1), core.NewInteger(1)}, nil, nil, reg)
 	nscErrContains(t, err, "expected a Socket")
 
-	_, err = recvBytesHandler([]native.Value{sock, native.NewInteger(-1)}, nil, nil, reg)
+	_, err = recvBytesHandler([]core.Value{sock, core.NewInteger(-1)}, nil, nil, reg)
 	nscErrContains(t, err, "non-negative Integer")
 
-	_, err = recvBytesHandler([]native.Value{sock, native.NewInteger(1), nscMap("within", native.NewInteger(-1))}, nil, nil, reg)
+	_, err = recvBytesHandler([]core.Value{sock, core.NewInteger(1), nscMap("within", core.NewInteger(-1))}, nil, nil, reg)
 	nscErrContains(t, err, "within: must be a non-negative Integer")
 }
 
@@ -552,7 +553,7 @@ func TestNSCRecvBytesClosedArms(t *testing.T) {
 	sock := newSocketValue(nil, client)
 	sc, _ := asSocket(sock)
 	_ = sc.close()
-	_, err := recvBytesHandler([]native.Value{sock, native.NewInteger(1)}, nil, nil, reg)
+	_, err := recvBytesHandler([]core.Value{sock, core.NewInteger(1)}, nil, nil, reg)
 	if got := nscCode(t, err); got != "closed" {
 		t.Errorf("recv-bytes on closed socket code = %q (%v)", got, err)
 	}
@@ -560,7 +561,7 @@ func TestNSCRecvBytesClosedArms(t *testing.T) {
 	// A clean EOF (peer closed, zero bytes) maps through mapNetErr.
 	client2, server2 := nscTCPPair(t)
 	_ = server2.Close()
-	_, err = recvBytesHandler([]native.Value{newSocketValue(nil, client2), native.NewInteger(3)}, nil, nil, reg)
+	_, err = recvBytesHandler([]core.Value{newSocketValue(nil, client2), core.NewInteger(3)}, nil, nil, reg)
 	if got := nscCode(t, err); got != "closed" {
 		t.Errorf("recv-bytes after peer close code = %q (%v)", got, err)
 	}
@@ -574,7 +575,7 @@ func TestNSCRecvBytesClosedArms(t *testing.T) {
 		t.Fatal(wErr)
 	}
 	_ = server3.Close()
-	_, err = recvBytesHandler([]native.Value{newSocketValue(nil, client3), native.NewInteger(5)}, nil, nil, reg)
+	_, err = recvBytesHandler([]core.Value{newSocketValue(nil, client3), core.NewInteger(5)}, nil, nil, reg)
 	nscErrContains(t, err, "connection closed mid-frame")
 }
 
@@ -583,30 +584,30 @@ func TestNSCRecvBytesClosedArms(t *testing.T) {
 func TestNSCRecvUntilArgArms(t *testing.T) {
 	reg := nscReg(t)
 	sock := newSocketValue(nil, nscZeroConn{})
-	nl := native.NewBytesValue([]byte("\n"))
+	nl := pure.NewBytes([]byte("\n"))
 
-	_, err := recvUntilHandler([]native.Value{native.NewInteger(1), nl}, nil, nil, reg)
+	_, err := recvUntilHandler([]core.Value{core.NewInteger(1), nl}, nil, nil, reg)
 	nscErrContains(t, err, "expected a Socket")
 
-	for _, bad := range []native.Value{native.NewInteger(1), native.NewBytesValue(nil)} {
-		_, err = recvUntilHandler([]native.Value{sock, bad}, nil, nil, reg)
+	for _, bad := range []core.Value{core.NewInteger(1), pure.NewBytes(nil)} {
+		_, err = recvUntilHandler([]core.Value{sock, bad}, nil, nil, reg)
 		nscErrContains(t, err, "delimiter must be a non-empty Bytes")
 	}
 
-	_, err = recvUntilHandler([]native.Value{sock, nl, nscMap("within", native.NewInteger(-1))}, nil, nil, reg)
+	_, err = recvUntilHandler([]core.Value{sock, nl, nscMap("within", core.NewInteger(-1))}, nil, nil, reg)
 	nscErrContains(t, err, "within: must be a non-negative Integer")
 }
 
 func TestNSCRecvUntilClosedArms(t *testing.T) {
 	reg := nscReg(t)
-	nl := native.NewBytesValue([]byte("\n"))
+	nl := pure.NewBytes([]byte("\n"))
 
 	// Deadline set fails on an already-closed socket.
 	client, _ := nscTCPPair(t)
 	sock := newSocketValue(nil, client)
 	sc, _ := asSocket(sock)
 	_ = sc.close()
-	_, err := recvUntilHandler([]native.Value{sock, nl}, nil, nil, reg)
+	_, err := recvUntilHandler([]core.Value{sock, nl}, nil, nil, reg)
 	if got := nscCode(t, err); got != "closed" {
 		t.Errorf("recv-until on closed socket code = %q (%v)", got, err)
 	}
@@ -618,7 +619,7 @@ func TestNSCRecvUntilClosedArms(t *testing.T) {
 		t.Fatal(wErr)
 	}
 	_ = server2.Close()
-	_, err = recvUntilHandler([]native.Value{newSocketValue(nil, client2), nl}, nil, nil, reg)
+	_, err = recvUntilHandler([]core.Value{newSocketValue(nil, client2), nl}, nil, nil, reg)
 	nscErrContains(t, err, "closed before delimiter")
 }
 
@@ -626,12 +627,12 @@ func TestNSCRecvUntilClosedArms(t *testing.T) {
 
 func TestNSCSendBytesArms(t *testing.T) {
 	reg := nscReg(t)
-	data := native.NewBytesValue([]byte("x"))
+	data := pure.NewBytes([]byte("x"))
 
-	_, err := sendBytesHandler([]native.Value{native.NewInteger(1), newSocketValue(nil, nscZeroConn{})}, nil, nil, reg)
+	_, err := sendBytesHandler([]core.Value{core.NewInteger(1), newSocketValue(nil, nscZeroConn{})}, nil, nil, reg)
 	nscErrContains(t, err, "expected Bytes")
 
-	_, err = sendBytesHandler([]native.Value{data, native.NewInteger(1)}, nil, nil, reg)
+	_, err = sendBytesHandler([]core.Value{data, core.NewInteger(1)}, nil, nil, reg)
 	nscErrContains(t, err, "expected a Socket")
 
 	// Writing to a closed socket maps through mapNetErr.
@@ -639,7 +640,7 @@ func TestNSCSendBytesArms(t *testing.T) {
 	sock := newSocketValue(nil, client)
 	sc, _ := asSocket(sock)
 	_ = sc.close()
-	_, err = sendBytesHandler([]native.Value{data, sock}, nil, nil, reg)
+	_, err = sendBytesHandler([]core.Value{data, sock}, nil, nil, reg)
 	if got := nscCode(t, err); got != "closed" {
 		t.Errorf("send-bytes on closed socket code = %q (%v)", got, err)
 	}
@@ -650,16 +651,16 @@ func TestNSCSendBytesArms(t *testing.T) {
 func TestNSCShutdownArms(t *testing.T) {
 	reg := nscReg(t)
 
-	_, err := shutdownHandler([]native.Value{native.NewInteger(1), native.NewString("read")}, nil, nil, reg)
+	_, err := shutdownHandler([]core.Value{core.NewInteger(1), core.NewString("read")}, nil, nil, reg)
 	nscErrContains(t, err, "expected a Socket")
 
 	// Half-close needs a TCP socket.
-	_, err = shutdownHandler([]native.Value{newSocketValue(nil, nscZeroConn{}), native.NewString("read")}, nil, nil, reg)
+	_, err = shutdownHandler([]core.Value{newSocketValue(nil, nscZeroConn{}), core.NewString("read")}, nil, nil, reg)
 	nscErrContains(t, err, "only supported on TCP")
 
 	for _, half := range []string{"read", "write"} {
 		client, _ := nscTCPPair(t)
-		if _, hErr := shutdownHandler([]native.Value{newSocketValue(nil, client), native.NewString(half)}, nil, nil, reg); hErr != nil {
+		if _, hErr := shutdownHandler([]core.Value{newSocketValue(nil, client), core.NewString(half)}, nil, nil, reg); hErr != nil {
 			t.Errorf("shutdown %q: %v", half, hErr)
 		}
 	}
@@ -668,17 +669,17 @@ func TestNSCShutdownArms(t *testing.T) {
 	// maps through mapNetErr.
 	client, _ := nscTCPPair(t)
 	sock := newSocketValue(nil, client)
-	if _, hErr := shutdownHandler([]native.Value{sock, native.NewString("both")}, nil, nil, reg); hErr != nil {
+	if _, hErr := shutdownHandler([]core.Value{sock, core.NewString("both")}, nil, nil, reg); hErr != nil {
 		t.Fatalf("shutdown both: %v", hErr)
 	}
-	_, err = shutdownHandler([]native.Value{sock, native.NewString("read")}, nil, nil, reg)
+	_, err = shutdownHandler([]core.Value{sock, core.NewString("read")}, nil, nil, reg)
 	if got := nscCode(t, err); got != "closed" {
 		t.Errorf("shutdown after close code = %q (%v)", got, err)
 	}
 
 	// Unknown half.
 	client2, _ := nscTCPPair(t)
-	_, err = shutdownHandler([]native.Value{newSocketValue(nil, client2), native.NewString("sideways")}, nil, nil, reg)
+	_, err = shutdownHandler([]core.Value{newSocketValue(nil, client2), core.NewString("sideways")}, nil, nil, reg)
 	nscErrContains(t, err, `half must be "read", "write" or "both"`)
 }
 
@@ -689,11 +690,11 @@ func TestNSCCloseArms(t *testing.T) {
 
 	// A Service that is not a network endpoint (nil closer) is refused.
 	svc := process.NewRemoteServiceValue(nil, nil)
-	_, err := closeHandler([]native.Value{svc}, nil, nil, reg)
+	_, err := closeHandler([]core.Value{svc}, nil, nil, reg)
 	nscErrContains(t, err, "not a network endpoint")
 
 	// Anything else falls through to the catch-all rejection.
-	_, err = closeHandler([]native.Value{native.NewInteger(1)}, nil, nil, reg)
+	_, err = closeHandler([]core.Value{core.NewInteger(1)}, nil, nil, reg)
 	nscErrContains(t, err, "expected a Socket, Listener or Endpoint")
 }
 
@@ -702,7 +703,7 @@ func TestNSCCloseArms(t *testing.T) {
 func TestNSCAddrArms(t *testing.T) {
 	reg := nscReg(t)
 
-	_, err := addrHandler([]native.Value{newSocketValue(nil, nscZeroConn{})}, nil, nil, reg)
+	_, err := addrHandler([]core.Value{newSocketValue(nil, nscZeroConn{})}, nil, nil, reg)
 	nscErrContains(t, err, "expected a Listener")
 
 	// A unix listener's address has no host:port shape — the whole
@@ -713,11 +714,11 @@ func TestNSCAddrArms(t *testing.T) {
 		t.Fatal(lErr)
 	}
 	t.Cleanup(func() { _ = ln.Close() })
-	out, aErr := addrHandler([]native.Value{newListenerValue(ln)}, nil, nil, reg)
+	out, aErr := addrHandler([]core.Value{newListenerValue(ln)}, nil, nil, reg)
 	if aErr != nil {
 		t.Fatalf("addr on unix listener: %v", aErr)
 	}
-	mp, _ := native.AsMap(out[0])
+	mp, _ := core.AsMap(out[0])
 	hv, _ := mp.Get("host")
 	host, _ := hv.AsConcreteString()
 	pv, _ := mp.Get("port")
@@ -735,15 +736,15 @@ func TestNSCPeerArms(t *testing.T) {
 		t.Fatal(lErr)
 	}
 	t.Cleanup(func() { _ = ln.Close() })
-	_, err := peerHandler([]native.Value{newListenerValue(ln)}, nil, nil, reg)
+	_, err := peerHandler([]core.Value{newListenerValue(ln)}, nil, nil, reg)
 	nscErrContains(t, err, "expected a Socket")
 
 	// A remote address without host:port shape lands whole in host.
-	out, pErr := peerHandler([]native.Value{newSocketValue(nil, nscZeroConn{})}, nil, nil, reg)
+	out, pErr := peerHandler([]core.Value{newSocketValue(nil, nscZeroConn{})}, nil, nil, reg)
 	if pErr != nil {
 		t.Fatalf("peer on portless conn: %v", pErr)
 	}
-	mp, _ := native.AsMap(out[0])
+	mp, _ := core.AsMap(out[0])
 	hv, _ := mp.Get("host")
 	host, _ := hv.AsConcreteString()
 	pv, _ := mp.Get("port")
@@ -754,11 +755,11 @@ func TestNSCPeerArms(t *testing.T) {
 
 	// The positive contract: a TCP peer splits into host + real port.
 	client, server := nscTCPPair(t)
-	out, pErr = peerHandler([]native.Value{newSocketValue(nil, client)}, nil, nil, reg)
+	out, pErr = peerHandler([]core.Value{newSocketValue(nil, client)}, nil, nil, reg)
 	if pErr != nil {
 		t.Fatalf("peer on tcp conn: %v", pErr)
 	}
-	mp, _ = native.AsMap(out[0])
+	mp, _ = core.AsMap(out[0])
 	hv, _ = mp.Get("host")
 	host, _ = hv.AsConcreteString()
 	pv, _ = mp.Get("port")

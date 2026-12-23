@@ -12,6 +12,7 @@ import (
 
 	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/lang/go/native"
+	netmod "github.com/boru-lang/boru/praxis/go/modules/net"
 	"github.com/boru-lang/boru/praxis/go/tuikit"
 )
 
@@ -347,7 +348,7 @@ func tuiServeHandler(args []native.Value, _ map[string]native.Value, _ []native.
 	if err != nil {
 		return nil, err
 	}
-	if err := checkNetPolicy(r, "serve", "listen", "", opts.port); err != nil {
+	if err := netmod.CheckNetPolicy(r, "serve", "listen", "", opts.port); err != nil {
 		return nil, err
 	}
 	if err := checkTuiPolicy(r, "serve", "serve"); err != nil {
@@ -369,7 +370,7 @@ func tuiServeHandler(args []native.Value, _ map[string]native.Value, _ []native.
 
 	ln, lErr := tuiListen("tcp", fmt.Sprintf(":%d", opts.port))
 	if lErr != nil {
-		return nil, mapNetErr(r, "serve", lErr)
+		return nil, netmod.MapTransportErr(r, "serve", lErr)
 	}
 	tuiServeBound(ln.Addr())
 
@@ -455,8 +456,8 @@ func tuiWirePaint(r *native.Registry, hub *tuiViewerHub) func(native.Value, int,
 		if _, rErr := tuikit.Render(t, cols, rows); rErr != nil {
 			return r.BoruError("bad_widget", "serve: "+rErr.Error(), "serve")
 		}
-		data, mErr := json.Marshal(jsonReady(t))
-		if mErr != nil { //covergate:allow json.Marshal cannot fail on the jsonReady-projected tree shapes the renderer accepts; kept as the io seam's defensive twin (§modules)
+		data, mErr := json.Marshal(netmod.JSONReady(t))
+		if mErr != nil { //covergate:allow json.Marshal cannot fail on the JSONReady-projected tree shapes the renderer accepts; kept as the io seam's defensive twin (§modules)
 			return mErr
 		}
 		if !hub.broadcastFrame(data) {

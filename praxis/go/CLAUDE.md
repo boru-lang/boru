@@ -15,10 +15,11 @@ from slice 4, its first words, each set in a leaf package of its own:
 (`fileinfo`); from slice 5, its first native module, `boru:rand`
 (`modules/rand`); from slice 6, `boru:time-util` (`modules/timeutil`);
 from slice 7, `boru:log` (`modules/log`); from slice 8, `boru:io`, with
-the file, stream and environment words (`modules/io`); and, from slice
-9, the words of the process model — processes, services and the Patrun
-table they route through (`process`). The other words follow from
-`lang` by slices. It sits below `lang`:
+the file, stream and environment words (`modules/io`); from slice 9,
+the words of the process model — processes, services and the Patrun
+table they route through (`process`); and, from slice 10, `boru:net`,
+with fetch, the sockets, the codecs and TLS (`modules/net`). The other
+words follow from `lang` by slices. It sits below `lang`:
 
 ```
 core/go  ←  parser/go  ←  pure/go  ←  praxis/go  ←  lang/go  ←  cmd/go
@@ -47,7 +48,12 @@ root package with `capabilities` and `policy`, pure's kit and
 `pure/format` (the formats a read decodes with), and `process` the
 kernel, the checker (a typed Patrun's check models read a store's
 shape, `check.StoreShapeOf`), basic and its content package (the handle
-types), and the root package with `policy` (`spawn`'s gate).
+types), and the root package with `policy` (`spawn`'s gate), and
+`modules/net` the kernel, the checker (its words' check-mode models and
+the mirrors of its option checks), basic and its content package, the
+root package with `capabilities` and `policy` (a fetch's transport, the
+network gate), `process` (a connected endpoint is a remote Service) and
+pure's kit.
 
 ## What lives here
 
@@ -138,6 +144,33 @@ types), and the root package with `policy` (`spawn`'s gate).
   its own tests, on the kernel, `basic`, `pure`, praxis's print and
   file-info words and the module, and so does every example its
   describe pages give.
+- `modules/net/` — `boru:net` (`net.go`'s package comment is the module
+  in brief; design/NETWORK-CLIENTS.0.md and design/NETWORK-SERVERS.0.md
+  the whole): `Net.fetch` and the Fetch, Request and Response types
+  minted at each import, with the accessor overloads it gives the bare
+  `dot`, `get`, `dotr`, `getr` and `has` (`fetch.go`); the sockets over
+  the Socket and Listener handles (`socket.go`); the codecs and the
+  `listen` and `connect` that put a service on the wire, a connected
+  endpoint being a remote Service of `process`'s (`codec.go`); the one
+  classifier that gives the sockets and fetch the same `closed`,
+  `timeout` and `transport` codes for the same wire condition
+  (`neterr.go`); and TLS: the options a fetch, a connect or a listen
+  names (`tlsopts.go`, with `TLSIdentityHandles`, the hook boru:vault
+  teaches its handle through) and the client identities and transports
+  behind them (`tlsident.go`). It owns two slots, under the keys they had
+  in `lang` (`slots.go`): the identities a host registers by name
+  (`CapClientIdents`), a credential a program can name but never create,
+  and the registry's cache of transports (`CapHTTPTransports`), behind a
+  lock of its own because the registry's forks share it (NUR563). Every
+  word asks the policy's `network` scope, and a fetch's transport is the
+  root's `EffectiveHTTPOps`, so the package imports the root. `ModuleWith`
+  takes words of the host's own after fetch (`HostWords`): `lang` adds
+  `prepare` and `direct` (`lang/go/native/api_natives.go`,
+  `lang/go/modules/net_host.go`), whose API SDK is its dependency, not
+  the module's. `newHome` is its seam; its error codes are registered by
+  `lang`. Every row of `lang/spec/module-net.tsv` runs in its own tests
+  but the rows that call the host's words, which the whole language runs
+  (`spec_test.go`), and so does every example its describe pages give.
 - `output/` — `print` (`print.go`): `InstallPrint` installs the set
   `praxis/print`, whose one word writes a value's print form
   (`core.FormatForPrintStrict`) and a newline to the registry's
@@ -194,12 +227,12 @@ types), and the root package with `policy` (`spawn`'s gate).
   `FileAccessUnrestricted` is the condition an include that reads past
   the file operations is allowed on. `PolicyRefusalCoded`
   (`policy_error.go`) gives a gate's refusal its code; the codes are
-  registered by `lang`, which owns them. A slot whose family is still in
-  `lang` keeps its key there (`lang/go/native/capabilities.go`: the TLS
-  identities and transports) and comes here with the family, as
-  boru:log's sinks and boru:io's formats, extensions and buffered
-  standard input have. The SQLite store's key is here, because boru:io
-  stores a table in it, and its accessors stay in `lang` with the store.
+  registered by `lang`, which owns them. A slot's key goes with the
+  family that owns it, as boru:log's sinks, boru:io's formats,
+  extensions and buffered standard input, and boru:net's TLS identities
+  and transports have. The SQLite store's key is here, because boru:io
+  stores a table in it, and its accessors stay in `lang` with the store
+  (`lang/go/native/capabilities.go`).
 - `policy/` — the permissions model; `doc.go` is the design in brief and
   `design/PERMISSIONS.10.md` the whole of it. A profile (`profile.go`;
   read by `load.go`) compiles to a `*Compiled` (`resolve.go`), which
@@ -267,7 +300,9 @@ types), and the root package with `policy` (`spawn`'s gate).
   there, statically linked with cgo on. A set whose words read a
   capability slot imports the root, and is not for those tiers —
   `boru:io` is one, and is no leaf; the process model's words, whose
-  `spawn` asks the policy through the root, are no leaf either; nor is a
+  `spawn` asks the policy through the root, are no leaf either, nor is
+  `boru:net`, whose fetch reaches the host's HTTP access through it; nor
+  is a
   module whose host hook needs one — boru:rand takes its seed and
   boru:time-util and boru:log their clock as a function, so the host
   that reads a clock slot is `lang`, not the module. (A module's gate
@@ -329,8 +364,8 @@ words, and move here with them.
 The words come here from `lang` by slices (design/CLI-BASE-LAYER.0.md
 §3.6 and §11). `print`, the source-location words, `boru:rand`,
 `boru:time-util`, `boru:log`, `boru:io`, with the file and environment
-words, and the process model's words are here; next are fetch,
-`boru:net` and TLS; `boru:tui`; `boru:vault`; `boru:debug`, `vm`, `repl` and
+words, the process model's words, and fetch, `boru:net` and TLS are
+here; next are `boru:tui` and `boru:vault`; `boru:debug`, `vm`, `repl` and
 `test`; and `help`, `describe` and `referent` with the file loader of
 modules. Each slice leaves `lang.New()` as it was — the signature
 comparison and the corpus are main's — and is recorded in the plan.

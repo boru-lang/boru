@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	netmod "github.com/boru-lang/boru/praxis/go/modules/net"
 	pure "github.com/boru-lang/boru/pure/go"
 )
 
@@ -61,8 +62,8 @@ func TestNUR079ModuleBodyInheritsPolicy(t *testing.T) {
 	// The gate that was actually escaping is one that resolves the policy at
 	// dispatch, so assert through such a gate rather than only on the slot:
 	// read-only denies networking, so the body's fetch must now decline.
-	if err := checkFetchPolicy(sub, "https://example.com/foo"); err == nil {
-		t.Error("checkFetchPolicy permitted a fetch inside a module body under " +
+	if err := netmod.CheckNetPolicy(sub, "fetch", "connect", "example.com", 443); err == nil {
+		t.Error("boru:net's policy gate permitted a fetch inside a module body under " +
 			"read-only; the policy is installed but not reaching the gate")
 	} else {
 		var be *BoruError
@@ -94,7 +95,7 @@ func TestNUR079ModuleBodyWithoutPolicyStaysUnrestricted(t *testing.T) {
 	if got := HostPolicy(sub); got != nil {
 		t.Errorf("module body gained a policy its parent never had: %#v", got)
 	}
-	if err := checkFetchPolicy(sub, "https://example.com/foo"); err != nil {
+	if err := netmod.CheckNetPolicy(sub, "fetch", "connect", "example.com", 443); err != nil {
 		t.Errorf("an unconfigured parent must leave the body unrestricted: %v", err)
 	}
 }

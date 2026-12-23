@@ -3,14 +3,55 @@ package modules
 import (
 	"strings"
 	"testing"
+
+	"github.com/boru-lang/boru/lang/go/native"
+	parser "github.com/boru-lang/boru/parser/go"
 )
+
+// runReplSteps runs each step in turn on one engine over a default
+// registry with the parser and the module resolver wired, and answers the
+// last step's stack or the first error.
+func runReplSteps(t *testing.T, steps []string) ([]native.Value, error) {
+	t.Helper()
+	reg, err := native.DefaultRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg.SetParseFunc(parser.Parse)
+	InstallResolver(reg)
+	engine := native.NewTop(reg)
+	var result []native.Value
+	for _, step := range steps {
+		vals, pErr := parser.Parse(step)
+		if pErr != nil {
+			return nil, pErr
+		}
+		if result, err = engine.Run(vals); err != nil {
+			return nil, err
+		}
+	}
+	return result, nil
+}
+
+// lastReplString is the String on top of vals, a failure failing the test.
+func lastReplString(t *testing.T, vals []native.Value) string {
+	t.Helper()
+	if len(vals) == 0 {
+		t.Fatal("no result")
+	}
+	s, err := native.AsString(vals[len(vals)-1])
+	if err != nil {
+		t.Fatalf("expected String result, got %v", vals)
+	}
+	return s
+}
 
 // boru:repl — the socket REPL written in boru (repl.go's preamble) —
 // exercised end to end over a real loopback socket: evaluation,
 // session-history persistence across sandboxed one-shot evals, error
 // replies, and /reset.
 func TestReplModuleEndToEnd(t *testing.T) {
-	out, err := runNetSteps(t, []string{
+	out, err := runReplSteps(t, []string{
 		`import "boru:repl"`,
 		`import "boru:net"`,
 		`def ln (Repl.serve {port: 0})`,
@@ -30,7 +71,7 @@ func TestReplModuleEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run: %v", err)
 	}
-	got := lastString(t, out)
+	got := lastReplString(t, out)
 	parts := strings.Split(got, "|")
 	if len(parts) != 5 {
 		t.Fatalf("expected 5 replies, got %q", got)
@@ -56,7 +97,7 @@ func TestReplModuleEndToEnd(t *testing.T) {
 // alone (Net words are used inside the module, not by the caller):
 // the module preamble's own imports must not leak requirements out.
 func TestReplModuleSelfContainedImports(t *testing.T) {
-	_, err := runNetSteps(t, []string{
+	_, err := runReplSteps(t, []string{
 		`import "boru:repl"`,
 		`def ln (Repl.serve {port: 0})`,
 		`Repl.close ln;`,

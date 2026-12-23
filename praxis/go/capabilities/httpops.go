@@ -24,7 +24,7 @@ import (
 // TLSProfile is the resolved TLS configuration for the request; id is
 // the resolved client identity (nil when the profile names none).
 // Implementations build and return a transport — CACHING IS THE
-// CALLER'S JOB (native.ResolveTransport), because a profile names an
+// CALLER'S JOB (boru:net's ResolveTransport), because a profile names an
 // identity by a registry-scoped name, so a process-wide cache keyed on
 // the profile alone would serve registry A's transport to registry B's
 // identically-named identity.

@@ -1,4 +1,4 @@
-package native
+package net
 
 import (
 	"crypto/tls"
@@ -6,12 +6,13 @@ import (
 	"sync"
 
 	core "github.com/boru-lang/boru/core/go"
+	praxis "github.com/boru-lang/boru/praxis/go"
 	"github.com/boru-lang/boru/praxis/go/capabilities"
 )
 
 // HostClientIdents returns the registry's client-identity registry, or
 // nil when the host registered none.
-func HostClientIdents(r *Registry) map[string]capabilities.ClientIdentity {
+func HostClientIdents(r *core.Registry) map[string]capabilities.ClientIdentity {
 	ids, _, _ := core.Cap[map[string]capabilities.ClientIdentity](r, CapClientIdents)
 	return ids
 }
@@ -21,11 +22,11 @@ func HostClientIdents(r *Registry) map[string]capabilities.ClientIdentity {
 // transport (which is not itself an authority), a client identity IS a
 // credential, so a profile that disables networking must not leave one
 // reachable.
-func SetHostClientIdents(r *Registry, ids map[string]capabilities.ClientIdentity) {
+func SetHostClientIdents(r *core.Registry, ids map[string]capabilities.ClientIdentity) {
 	if r == nil {
 		return
 	}
-	if pol := HostPolicy(r); pol != nil && !pol.Installed("network") {
+	if pol := praxis.HostPolicy(r); pol != nil && !pol.Installed("network") {
 		_, _ = r.Capabilities.Delete(CapClientIdents)
 		return
 	}
@@ -34,7 +35,7 @@ func SetHostClientIdents(r *Registry, ids map[string]capabilities.ClientIdentity
 
 // RegisterClientIdentity adds one named identity, creating the map on
 // first use — the same lazy shape RegisterFormat uses.
-func RegisterClientIdentity(r *Registry, name string, id capabilities.ClientIdentity) {
+func RegisterClientIdentity(r *core.Registry, name string, id capabilities.ClientIdentity) {
 	if r == nil || name == "" || id == nil {
 		return
 	}
@@ -50,7 +51,7 @@ func RegisterClientIdentity(r *Registry, name string, id capabilities.ClientIden
 // name is an error rather than a silent "no certificate": a program
 // that asked to authenticate and silently did not would fail later,
 // somewhere less obvious, as an opaque server-side rejection.
-func resolveIdentity(r *Registry, p capabilities.TLSProfile, word string) (capabilities.ClientIdentity, error) {
+func resolveIdentity(r *core.Registry, p capabilities.TLSProfile, word string) (capabilities.ClientIdentity, error) {
 	if p.Identity == "" {
 		return nil, nil
 	}
@@ -70,7 +71,7 @@ func resolveIdentity(r *Registry, p capabilities.TLSProfile, word string) (capab
 // but must resolve identities and interpret options identically to
 // fetch — so both go through one parser (ParseTLSOpts) and one config
 // builder (capabilities.TLSConfigFor).
-func TLSConfigForProfile(r *Registry, p capabilities.TLSProfile, word string) (*tls.Config, error) {
+func TLSConfigForProfile(r *core.Registry, p capabilities.TLSProfile, word string) (*tls.Config, error) {
 	id, err := resolveIdentity(r, p, word)
 	if err != nil {
 		return nil, err
@@ -83,7 +84,7 @@ func TLSConfigForProfile(r *Registry, p capabilities.TLSProfile, word string) (*
 // builds the server configuration. The identity is REQUIRED here (a
 // server with no certificate cannot handshake), so an unnamed or
 // unregistered one is an error rather than "present none".
-func TLSServerConfigForProfile(r *Registry, p capabilities.ServerTLSProfile, word string) (*tls.Config, error) {
+func TLSServerConfigForProfile(r *core.Registry, p capabilities.ServerTLSProfile, word string) (*tls.Config, error) {
 	id, err := resolveIdentity(r, capabilities.TLSProfile{Identity: p.Identity}, word)
 	if err != nil {
 		return nil, err
@@ -132,7 +133,7 @@ func (c *transportCache) put(p capabilities.TLSProfile, rt http.RoundTripper) ht
 
 // transportCacheOf returns r's transport cache, making it on first use:
 // one cache however many forks fetch first at once (core.CapOrStore).
-func transportCacheOf(r *Registry) *transportCache {
+func transportCacheOf(r *core.Registry) *transportCache {
 	c, _ := core.CapOrStore(r, CapHTTPTransports, func() *transportCache {
 		return &transportCache{m: map[capabilities.TLSProfile]http.RoundTripper{}}
 	})
@@ -145,7 +146,7 @@ func transportCacheOf(r *Registry) *transportCache {
 // to different credentials, so a process-wide cache keyed on the
 // profile would serve one registry's client certificate to another's
 // request.
-func ResolveTransport(r *Registry, p capabilities.TLSProfile, word string) (http.RoundTripper, error) {
+func ResolveTransport(r *core.Registry, p capabilities.TLSProfile, word string) (http.RoundTripper, error) {
 	id, err := resolveIdentity(r, p, word)
 	if err != nil {
 		return nil, err
@@ -155,13 +156,13 @@ func ResolveTransport(r *Registry, p capabilities.TLSProfile, word string) (http
 		// to put it. Handlers are reachable with a nil registry from
 		// direct-call tests, so this returns the transport uncached
 		// rather than dereferencing nil.
-		return EffectiveHTTPOps(r).Transport(p, id)
+		return praxis.EffectiveHTTPOps(r).Transport(p, id)
 	}
 	cache := transportCacheOf(r)
 	if rt, ok := cache.get(p); ok {
 		return rt, nil
 	}
-	rt, err := EffectiveHTTPOps(r).Transport(p, id)
+	rt, err := praxis.EffectiveHTTPOps(r).Transport(p, id)
 	if err != nil {
 		return nil, err
 	}
