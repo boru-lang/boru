@@ -1,4 +1,4 @@
-package modules
+package test
 
 import (
 	"bytes"
@@ -6,18 +6,18 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/boru-lang/boru/lang/go/native"
+	core "github.com/boru-lang/boru/core/go"
 	parser "github.com/boru-lang/boru/parser/go"
 )
 
-// (Uses the testRegistry / runTestBoru helpers from test_test.go and the
-// runTestAndGetField helper from test_pbt_test.go — same package.)
+// (Uses the testRegistry / runTestBoru helpers from helpers_test.go and the
+// runTestAndGetField helper from pbt_test.go — same package.)
 
 // tcovFailCount reads Test.fail-count as an int64.
-func tcovFailCount(t *testing.T, r *native.Registry) int64 {
+func tcovFailCount(t *testing.T, r *core.Registry) int64 {
 	t.Helper()
 	out := runTestBoru(t, r, `Test.fail-count`)
-	n, _ := native.AsInteger(out[len(out)-1])
+	n, _ := core.AsInteger(out[len(out)-1])
 	return n
 }
 
@@ -79,9 +79,9 @@ func TestTestCovReset(t *testing.T) {
 	}
 	runTestBoru(t, r, `Test.reset`)
 	out := runTestBoru(t, r, `Test.summary`)
-	m, _ := native.AsMap(out[0])
+	m, _ := core.AsMap(out[0])
 	totalV, _ := m.Get("total")
-	total, _ := native.AsInteger(totalV)
+	total, _ := core.AsInteger(totalV)
 	if total != 0 {
 		t.Errorf("after reset, total = %d, want 0", total)
 	}
@@ -93,19 +93,19 @@ func TestTestCovReset(t *testing.T) {
 // TestTestCovFailLineOnStderr pins runCase's loud per-case FAIL line —
 // named with the describe path — on the registry's ErrOutput.
 func TestTestCovFailLineOnStderr(t *testing.T) {
-	r, err := native.DefaultRegistry()
+	r, err := language()
 	if err != nil {
 		t.Fatal(err)
 	}
 	var buf bytes.Buffer
 	r.ErrOutput = &buf
 	r.SetParseFunc(parser.Parse)
-	desc, err := BuildTestModule(r)
+	desc, err := buildTestModule(r)
 	if err != nil {
-		t.Fatalf("BuildTestModule: %v", err)
+		t.Fatalf("build boru:test: %v", err)
 	}
 	for name, exp := range desc.Exports {
-		r.Defs.Push(name, native.NewMap(exp))
+		r.Defs.Push(name, core.NewMap(exp))
 	}
 	runTestBoru(t, r, `Test.describe "outer" [Test.test "boom" [1 2 Assert.equal]]`)
 	if !strings.Contains(buf.String(), "FAIL outer / boom") {
@@ -121,7 +121,7 @@ func TestTestCovDescribeBodyError(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, rerr := native.NewTop(r).Run(vals); rerr == nil {
+	if _, rerr := core.NewTop(r).Run(vals); rerr == nil {
 		t.Error("a describe body error should propagate")
 	}
 }
@@ -130,10 +130,9 @@ func TestTestCovDescribeBodyError(t *testing.T) {
 // (dottedWordTokens' multi-segment arm) via a module export.
 func TestTestCovInvokeDotted(t *testing.T) {
 	r := testRegistry(t)
-	InstallResolver(r)
 	runTestBoru(t, r, `import "boru:math-util"`)
 	out := runTestBoru(t, r, `Test.invoke "MathUtil.sqrt" [4.0]`)
-	f, _ := native.AsNumber(out[0])
+	f, _ := core.AsNumber(out[0])
 	if f != 2.0 {
 		t.Errorf("Test.invoke MathUtil.sqrt [4.0] = %v, want 2.0", out[0])
 	}
@@ -145,18 +144,18 @@ func TestTestCovInvokeAtomAndOutcomes(t *testing.T) {
 	r := testRegistry(t)
 	// Atom subject, plain word.
 	out := runTestBoru(t, r, `Test.invoke add/q [1 2]`)
-	n, _ := native.AsInteger(out[0])
+	n, _ := core.AsInteger(out[0])
 	if n != 3 {
 		t.Errorf("Test.invoke add/q [1 2] = %v, want 3", out[0])
 	}
 	// A raising subject becomes an Error VALUE, not a run error.
 	out2 := runTestBoru(t, r, `Test.invoke "no-such-word-zz" [1]`)
-	if !native.IsError(out2[0]) {
+	if !core.IsError(out2[0]) {
 		t.Errorf("invoking an unknown word should return an Error value, got %v", out2[0])
 	}
 	// A subject that leaves nothing returns None.
 	out3 := runTestBoru(t, r, `def noop fn [[] [] []]  Test.invoke noop/q []`)
-	if !native.IsNone(&out3[len(out3)-1]) {
+	if !core.IsNone(&out3[len(out3)-1]) {
 		t.Errorf("empty-stack invoke should return None, got %v", out3[len(out3)-1])
 	}
 }
@@ -165,7 +164,7 @@ func TestTestCovInvokeAtomAndOutcomes(t *testing.T) {
 // non-concrete inputs list (white-box: the type-literal carrier).
 func TestTestCovInvokeNonConcreteList(t *testing.T) {
 	r := testRegistry(t)
-	if _, err := invokeSubject(r, "add", native.NewTypeLiteral(native.TList)); err == nil {
+	if _, err := invokeSubject(r, "add", core.NewTypeLiteral(core.TList)); err == nil {
 		t.Error("a type-literal inputs list must be declined")
 	}
 }
@@ -188,14 +187,14 @@ func TestTestCovCheckPropErrorArms(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			r := testRegistry(t)
 			res := runTestBoru(t, r, c.src)
-			m, _ := native.AsMap(res[0])
+			m, _ := core.AsMap(res[0])
 			okV, _ := m.Get("ok")
 			ok, _ := okV.AsConcreteBoolean()
 			if ok {
 				t.Fatalf("%s should fail the property", c.name)
 			}
 			errV, _ := m.Get("error")
-			if native.IsNone(&errV) {
+			if core.IsNone(&errV) {
 				t.Fatalf("%s should record an error", c.name)
 			}
 			if !strings.Contains(errV.String(), c.errWant) {
@@ -211,7 +210,7 @@ func TestTestCovCheckPropErrorArms(t *testing.T) {
 func TestTestCovCheckPropUnrecordableGen(t *testing.T) {
 	r := testRegistry(t)
 	res := runTestBoru(t, r, `Test.check-prop "cf" [if true [15] [16]] [10 lt] 2 1 50`)
-	m, _ := native.AsMap(res[0])
+	m, _ := core.AsMap(res[0])
 	okV, _ := m.Get("ok")
 	if ok, _ := okV.AsConcreteBoolean(); ok {
 		t.Fatal("15 < 10 is false — the property must fail")
@@ -242,7 +241,7 @@ func TestTestCovCheckPropFlexBodies(t *testing.T) {
 		{`Test.check-prop "fy" (flex (quote [15])) (flex (quote [10 lt])) 2 1 0`, false},
 	} {
 		res := runTestBoru(t, r, c.src)
-		m, _ := native.AsMap(res[0])
+		m, _ := core.AsMap(res[0])
 		okV, _ := m.Get("ok")
 		if ok, _ := okV.AsConcreteBoolean(); ok != c.want {
 			t.Errorf("%s: ok = %v, want %v (%v)", c.src, ok, c.want, res[0])
@@ -261,16 +260,17 @@ func TestTestCovShapeReturnsDirect(t *testing.T) {
 	}
 }
 
-// TestTestCovBuildModuleNoParser pins BuildTestModule's compile failure when the
+// TestTestCovBuildModuleNoParser pins the module's build failure when the
 // parent registry carries no parser.
 func TestTestCovBuildModuleNoParser(t *testing.T) {
-	r, err := native.DefaultRegistry()
+	r, err := language()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := BuildTestModule(r); err == nil ||
+	r.SetParseFunc(nil)
+	if _, err := buildTestModule(r); err == nil ||
 		!strings.Contains(err.Error(), "parser not configured") {
-		t.Errorf("BuildTestModule without a parser should decline, got %v", err)
+		t.Errorf("boru:test without a parser should decline, got %v", err)
 	}
 }
 
@@ -287,10 +287,10 @@ func TestTestCovFirstErrLineDirect(t *testing.T) {
 // TestTestCovResultStringFieldDirect pins resultStringField's arms:
 // absent key, None value, a String, and a non-String rendering.
 func TestTestCovResultStringFieldDirect(t *testing.T) {
-	m := native.NewOrderedMap()
-	m.Set("none", native.NewNone())
-	m.Set("str", native.NewString("hello"))
-	m.Set("num", native.NewInteger(7))
+	m := core.NewOrderedMap()
+	m.Set("none", core.NewNone())
+	m.Set("str", core.NewString("hello"))
+	m.Set("num", core.NewInteger(7))
 	if got := resultStringField(m, "absent"); got != "" {
 		t.Errorf("absent key = %q, want empty", got)
 	}
@@ -308,15 +308,15 @@ func TestTestCovResultStringFieldDirect(t *testing.T) {
 // TestTestCovIsTruthyDirect pins the truthiness table.
 func TestTestCovIsTruthyDirect(t *testing.T) {
 	cases := []struct {
-		v    native.Value
+		v    core.Value
 		want bool
 	}{
-		{native.NewBoolean(true), true},
-		{native.NewBoolean(false), false},
-		{native.NewNone(), false},
-		{native.NewTypeLiteral(native.TInteger), false},
-		{native.NewInteger(0), true},
-		{native.NewString(""), true},
+		{core.NewBoolean(true), true},
+		{core.NewBoolean(false), false},
+		{core.NewNone(), false},
+		{core.NewTypeLiteral(core.TInteger), false},
+		{core.NewInteger(0), true},
+		{core.NewString(""), true},
 	}
 	for _, c := range cases {
 		if got := isTruthy(c.v); got != c.want {
@@ -329,14 +329,14 @@ func TestTestCovIsTruthyDirect(t *testing.T) {
 // and dotted subject names.
 func TestTestCovDottedWordTokensDirect(t *testing.T) {
 	plain := dottedWordTokens("sqrt")
-	if len(plain) != 1 || !native.IsWord(&plain[0]) {
+	if len(plain) != 1 || !core.IsWord(&plain[0]) {
 		t.Fatalf("plain name should expand to one Word, got %v", plain)
 	}
 	dotted := dottedWordTokens("A.b.c")
 	if len(dotted) != 5 {
 		t.Fatalf("A.b.c should expand to 5 tokens, got %v", dotted)
 	}
-	w, _ := native.AsWord(&dotted[1])
+	w, _ := core.AsWord(&dotted[1])
 	if w.Name != "dot" {
 		t.Errorf("second token should be the dot word, got %v", dotted[1])
 	}

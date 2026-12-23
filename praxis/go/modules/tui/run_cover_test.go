@@ -151,23 +151,41 @@ func TestTuiRunUpdateViewContractArms(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "bad widget") {
 		t.Fatalf("late bad view = %v", err)
 	}
-	// update raising on a DRAINED event (the second queued message)
-	vb3 := tuikit.NewVirtualBackend(4, 2)
-	vb3.Inject(tuikit.Event{Tag: "key", Key: "a", Char: "a"})
-	vb3.Inject(tuikit.Event{Tag: "key", Key: "b", Char: "b"})
-	err = run(vb3, `Tui.run {
-	   update: ([s:Map e:Map] => [ case e.key [ "b" [ drop raise "drain-boom" ] s ] ])
+	// What the drain folds is whatever queued behind the message the wait
+	// took. Events the backend injects reach the mailbox through the input
+	// pump, a goroutine of its own, so whether the second of two is queued
+	// by the time the drain looks is the scheduler's to say: these cases
+	// have init's update put their messages on the app's own mailbox
+	// instead — the init event is applied before the loop's first wait, so
+	// every message is there before the wait takes the first.
+	//
+	// update raising on the message the wait took (the only one queued)
+	err = run(tuikit.NewVirtualBackend(4, 2), `Tui.run {
+	   update: ([s:Map e:Map] => [ case e.tag [
+	       "init" [ drop send {tag: "b"} e.ui  s ]
+	       "b"    [ drop raise "wait-boom" ]
+	       s ] ])
+	   view: ([s:Map] => [Tui.spacer])}`)
+	if err == nil || !strings.Contains(err.Error(), "wait-boom") {
+		t.Fatalf("waited raise = %v", err)
+	}
+	// update raising on a DRAINED message (the second queued)
+	err = run(tuikit.NewVirtualBackend(4, 2), `Tui.run {
+	   update: ([s:Map e:Map] => [ case e.tag [
+	       "init" [ drop send {tag: "a"} e.ui  send {tag: "b"} e.ui  s ]
+	       "b"    [ drop raise "drain-boom" ]
+	       s ] ])
 	   view: ([s:Map] => [Tui.spacer])}`)
 	if err == nil || !strings.Contains(err.Error(), "drain-boom") {
 		t.Fatalf("drain raise = %v", err)
 	}
-	// quit arriving via the drain (second message quits)
-	vb4 := tuikit.NewVirtualBackend(4, 2)
-	vb4.Inject(tuikit.Event{Tag: "key", Key: "a", Char: "a"})
-	vb4.Inject(tuikit.Event{Tag: "key", Key: "q", Char: "q"})
-	reg4 := trcRegWithBackend(t, vb4)
+	// quit arriving via the drain (the second queued message quits)
+	reg4 := trcRegWithBackend(t, tuikit.NewVirtualBackend(4, 2))
 	v = trcApp(t, reg4, `Tui.run {init: 1
-	   update: ([s:Any e:Map] => [ case e.key [ "q" [ drop Tui.quit s ] s ] ])
+	   update: ([s:Any e:Map] => [ case e.tag [
+	       "init" [ drop send {tag: "a"} e.ui  send {tag: "q"} e.ui  s ]
+	       "q"    [ drop Tui.quit s ]
+	       s ] ])
 	   view: ([s:Any] => [Tui.spacer])}`)
 	if n, _ := v.AsConcreteInteger(); n != 1 {
 		t.Fatalf("drain quit state = %v", v)

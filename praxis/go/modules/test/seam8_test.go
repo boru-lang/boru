@@ -1,21 +1,21 @@
-package modules
+package test
 
 import (
 	"strings"
 	"testing"
 
-	"github.com/boru-lang/boru/lang/go/native"
+	core "github.com/boru-lang/boru/core/go"
 	parser "github.com/boru-lang/boru/parser/go"
 )
 
 // w8TestErr parses+runs src against r and returns the run error (nil if none).
-func w8TestErr(t *testing.T, r *native.Registry, src string) error {
+func w8TestErr(t *testing.T, r *core.Registry, src string) error {
 	t.Helper()
 	vals, err := parser.Parse(src)
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
-	_, rerr := native.NewTop(r).Run(vals)
+	_, rerr := core.NewTop(r).Run(vals)
 	return rerr
 }
 
@@ -23,16 +23,16 @@ func w8TestErr(t *testing.T, r *native.Registry, src string) error {
 // RequireConcreteList compile failures (test.go:717/721).
 func TestW8RunCheckPropBadBodies(t *testing.T) {
 	r := testRegistry(t)
-	goodList := native.NewList([]native.Value{native.NewInteger(0)})
-	litL := native.NewTypeLiteral(native.TList)
-	one := native.NewInteger(1)
+	goodList := core.NewList([]core.Value{core.NewInteger(0)})
+	litL := core.NewTypeLiteral(core.TList)
+	one := core.NewInteger(1)
 
 	// 717: non-concrete gen body.
-	if _, err := runCheckProp(r, []native.Value{native.NewString("n"), litL, goodList, one, one, one}); err == nil {
+	if _, err := runCheckProp(r, []core.Value{core.NewString("n"), litL, goodList, one, one, one}, seeded); err == nil {
 		t.Error("runCheckProp: non-concrete gen should error")
 	}
 	// 721: non-concrete property body.
-	if _, err := runCheckProp(r, []native.Value{native.NewString("n"), goodList, litL, one, one, one}); err == nil {
+	if _, err := runCheckProp(r, []core.Value{core.NewString("n"), goodList, litL, one, one, one}, seeded); err == nil {
 		t.Error("runCheckProp: non-concrete property should error")
 	}
 }
@@ -69,7 +69,7 @@ func TestW8ReportFailNoDetail(t *testing.T) {
 		bad-spec Test.run-spec
 	`)
 	out := runTestBoru(t, r, `Test.report`)
-	s, _ := native.AsString(out[0])
+	s, _ := core.AsString(out[0])
 	if !strings.Contains(s, "FAIL: wrong") {
 		t.Errorf("report should carry a detail-less FAIL line for the failing case:\n%s", s)
 	}
@@ -90,19 +90,4 @@ func TestW8CheckPropShrinks(t *testing.T) {
 	// candidates: candidates below the threshold pass the property (the
 	// evalFn Pass arm), those at/above it stay failing.
 	runTestBoru(t, r, `Test.check-prop "const" [73] [50 lt] 3 1 200`)
-}
-
-// TestW8BuildTestModuleNoInitFunc drives BuildTestModule's native.Register
-// fallback (test.go:85): a parent registry with no module InitFunc seeds the
-// module sub-registry directly.
-func TestW8BuildTestModuleNoInitFunc(t *testing.T) {
-	r, err := native.DefaultRegistry()
-	if err != nil {
-		t.Fatal(err)
-	}
-	r.SetParseFunc(parser.Parse)
-	r.Modules.InitFunc = nil // force the direct-Register fallback
-	if _, err := BuildTestModule(r); err != nil {
-		t.Fatalf("BuildTestModule with no InitFunc: %v", err)
-	}
 }

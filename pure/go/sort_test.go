@@ -8,8 +8,7 @@ import (
 
 // The sort word, the order it sorts by and the element tag's rule
 // (sort.go). The language's grade and sortby sort by the same order; their
-// answers at the bound are tested in
-// lang/go/native/value_depth_answers_test.go.
+// answers at the bound are tested in array_depth_test.go.
 
 // leafList is leaf inside n lists.
 func leafList(n int, leaf core.Value) core.Value {

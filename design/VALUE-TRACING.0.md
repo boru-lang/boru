@@ -183,7 +183,7 @@ log (`stamp_report.go`), and the registry-level debug trace with its
 
 ### 2.4 Region scoping has an exact precedent
 
-`Test.cover [body]` (`lang/go/modules/test_coverage.go:204-218`) is the shape
+`Test.cover [body]` (`praxis/go/modules/test/coverage.go:206-222`) is the shape
 `Origin.region [body]` should copy verbatim:
 
 ```go

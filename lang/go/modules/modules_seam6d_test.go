@@ -20,8 +20,9 @@ import (
 // The util modules that moved to pure/go/modules (math, array, matrix, …)
 // build their homes there, with no seam; their guards are tested there.
 // boru:rand moved to praxis/go/modules/rand, whose own seam drives its
-// arms; the registry lang builds for its words (BuildSeededRandRegistry)
-// stays here.
+// arms, and boru:test to praxis/go/modules/test: its home, and the
+// registry its shrinker replays a generator on, are the language lang's
+// body host builds on this seam (body_host.go).
 
 // errSeam6D is the sentinel injected through the construction seams.
 var errSeam6D = errors.New("seam6d: registry construction declined")
@@ -60,7 +61,7 @@ func TestSeam6DBuilderRegistryInitError(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	parent.SetParseFunc(parser.Parse) // test/vm require a parser before the seam
+	parent.SetParseFunc(parser.Parse) // vm, and test's body below, require a parser before the seam
 	seam6dFailRegistryAfter(t, 0)
 	for name, build := range modules {
 		if _, berr := build(parent); berr == nil {
@@ -74,12 +75,9 @@ func TestSeam6DBuilderRegistryInitError(t *testing.T) {
 		!strings.Contains(serr.Error(), "vm: init sub-engine") {
 		t.Errorf("newSubEngineRegistry with failing seam: got %v, want 'vm: init sub-engine' error", err)
 	}
-	// The rand generator-replay registry arm.
-	if _, rerr := BuildSeededRandRegistry(42); rerr == nil {
-		t.Error("BuildSeededRandRegistry with failing seam: expected error, got nil")
-	}
-	// Resolve's builder-error propagation arm (the same failure surfaced
-	// through the import resolver).
+	// Resolve's builder-error propagation arm: boru:test's home is built
+	// on the same seam (bodyHost), and the failure surfaces through the
+	// import resolver.
 	if _, rerr := Resolve("test", parent); rerr == nil ||
 		!strings.Contains(rerr.Error(), "seam6d") {
 		t.Errorf("Resolve with failing registry seam: got %v, want the injected cause", rerr)

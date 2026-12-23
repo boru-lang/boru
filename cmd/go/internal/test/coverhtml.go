@@ -9,8 +9,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/boru-lang/boru/lang/go/modules"
 	"github.com/boru-lang/boru/lang/go/native"
+	testmod "github.com/boru-lang/boru/praxis/go/modules/test"
 )
 
 // mkdirAll and writeFile are test seams (design/TEST-SEAMS.10.md) over the os
@@ -44,7 +44,7 @@ func newCovAccum() *covAccum {
 // collect folds one finished suite's registry coverage into the accumulator.
 func (a *covAccum) collect(reg *native.Registry) {
 	for _, id := range reg.CoverSourceIDs() {
-		covered, uncovered, _ := modules.CoverageFor(reg, id)
+		covered, uncovered, _ := testmod.CoverageFor(reg, id)
 		src, _ := reg.CoverSource(id)
 		a.add(id, src, covered, uncovered)
 	}

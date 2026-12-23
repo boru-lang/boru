@@ -1,7 +1,9 @@
-package modules
+package test
 
-func init() {
-	registerDocs("boru:test", map[string]string{
+// docs returns boru:test's one-line export docs, keyed by export name:
+// the Test namespace's words, then the Assert namespace's.
+func docs() map[string]string {
+	return map[string]string{
 		// Test namespace
 		"test":           "Define and run a test case, recording its outcome.",
 		"it":             "Alias for test; define and run a single test case.",
@@ -28,13 +30,18 @@ func init() {
 		"ok":        "Assert that a value is truthy.",
 		"match":     "Assert that a string contains a substring.",
 		"throws":    "Assert that evaluating a body raises an error.",
-	})
+	}
+}
 
-	// The assertion words take their operands in the boru swap order
-	// (actual, then expected), and the runner words take a BODY — neither
-	// of which the generated permutations can show. Results are from
-	// verified lang/spec/module-test.tsv rows.
-	registerExamples("boru:test", map[string][]string{
+// examples returns boru:test's `describe` examples, keyed by export name.
+//
+// The assertion words bind the expected value at position 0 and the
+// actual at position 1, so written on the stack the actual comes first
+// (`(1 add 1) 2 Assert.equal`: 2 is on top and binds position 0); and the
+// runner words take a BODY. The generated permutations can show neither.
+// Results are from verified lang/spec/module-test.tsv rows.
+func examples() map[string][]string {
+	return map[string][]string{
 		"test": {
 			`Test.test "adds" [(1 add 1) 2 Assert.equal]`,
 			`Test.fail-count                                  ;# 0`,
@@ -80,5 +87,5 @@ func init() {
 		"case":     {`(Test.case 6 [3] "d3") get "name"                ;# 'd3' — build one case: out, in, name`},
 		"cover":    {`Test.cover [ … ]                                 ;# record which words the body exercised`},
 		"coverage": {`Test.coverage                                    ;# the accumulated coverage report`},
-	})
+	}
 }

@@ -1,16 +1,19 @@
-package modules
+package test
 
 import (
+	"errors"
 	"testing"
 
-	"github.com/boru-lang/boru/lang/go/native"
+	core "github.com/boru-lang/boru/core/go"
+	parser "github.com/boru-lang/boru/parser/go"
+	"github.com/boru-lang/boru/praxis/go/bodymod"
 )
 
 // w9TestHandler extracts a named test-module native handler (sig 0) for a
 // white-box call that bypasses the compiler so the interpreter arms run.
-func w9TestHandler(t *testing.T, parent *native.Registry, word string) native.Handler {
+func w9TestHandler(t *testing.T, parent *core.Registry, word string) core.Handler {
 	t.Helper()
-	for _, nf := range testNatives(parent) {
+	for _, nf := range testNatives(parent, seeded) {
 		if nf.Name == word {
 			return nf.Signatures[0].DispatchHandler()
 		}
@@ -26,19 +29,19 @@ func w9TestHandler(t *testing.T, parent *native.Registry, word string) native.Ha
 // Assert.throws (447) by invoking the handlers directly with a type-literal
 // List (the compiler never runs, so the closure arm is bypassed).
 func TestW9TestBodyInterpreterRefusals(t *testing.T) {
-	parent := mcovReg(t)
-	litL := native.NewTypeLiteral(native.TList)
+	parent := newLanguage(t)
+	litL := core.NewTypeLiteral(core.TList)
 
 	if _, err := w9TestHandler(t, parent, "test-describe")(
-		[]native.Value{native.NewString("g"), litL}, nil, nil, parent); err == nil {
+		[]core.Value{core.NewString("g"), litL}, nil, nil, parent); err == nil {
 		t.Error("Test.describe interpreter path: non-concrete body should error")
 	}
 	if _, err := w9TestHandler(t, parent, "test-test")(
-		[]native.Value{native.NewString("n"), litL}, nil, nil, parent); err == nil {
+		[]core.Value{core.NewString("n"), litL}, nil, nil, parent); err == nil {
 		t.Error("Test.test interpreter path: non-concrete body should error")
 	}
 	if _, err := w9TestHandler(t, parent, "assert-throws")(
-		[]native.Value{litL}, nil, nil, parent); err == nil {
+		[]core.Value{litL}, nil, nil, parent); err == nil {
 		t.Error("Assert.throws interpreter path: non-concrete body should error")
 	}
 }
@@ -46,12 +49,12 @@ func TestW9TestBodyInterpreterRefusals(t *testing.T) {
 // TestW9TestRecordPathAndSkip drives test-record's path-collection loop
 // (537-540) and its check-mode side-effect suppression (526).
 func TestW9TestRecordPathAndSkip(t *testing.T) {
-	parent := mcovReg(t)
+	parent := newLanguage(t)
 	h := w9TestHandler(t, parent, "test-record")
-	pathList := native.NewList([]native.Value{native.NewString("group"), native.NewString("sub")})
-	args := []native.Value{
-		native.NewString("case"), pathList, native.NewBoolean(false),
-		native.NewNone(), native.NewNone(), native.NewNone(), native.NewInteger(3),
+	pathList := core.NewList([]core.Value{core.NewString("group"), core.NewString("sub")})
+	args := []core.Value{
+		core.NewString("case"), pathList, core.NewBoolean(false),
+		core.NewNone(), core.NewNone(), core.NewNone(), core.NewInteger(3),
 	}
 
 	// 537-540: normal (non-check) record with a two-element path list.
@@ -73,10 +76,41 @@ func TestW9TestRecordPathAndSkip(t *testing.T) {
 // TestW9ReportSkipsNonMapResult drives report()'s non-map result skip
 // (test.go:1176): a value appended to the run.results that AsMap declines.
 func TestW9ReportSkipsNonMapResult(t *testing.T) {
-	parent := mcovReg(t)
+	parent := newLanguage(t)
 	run := activeRun(parent)
 	run.mu.Lock()
-	run.results = append(run.results, native.NewInteger(0)) // not a map
+	run.results = append(run.results, core.NewInteger(0)) // not a map
 	run.mu.Unlock()
 	_ = run.report() // must not panic; the non-map entry is skipped
+}
+
+// The shrinker's replay registry is the host's language with boru:rand's
+// words seeded: a host whose language cannot be built has none to give,
+// and the refusal is its own.
+func TestSeededRegistryAnswersTheHostsRefusal(t *testing.T) {
+	boom := errors.New("no language")
+	h := bodymod.Host{NewRegistry: func() (*core.Registry, error) { return nil, boom }}
+	if r, err := seededRegistry(h)(1); !errors.Is(err, boom) || r != nil {
+		t.Fatalf("seededRegistry of a failing host = %v, %v; want nil and its refusal", r, err)
+	}
+	// A host that builds one: the language, with rand-int seeded, so two
+	// registries of one seed draw alike.
+	draw := func() core.Value {
+		r, err := seeded(7)
+		if err != nil {
+			t.Fatal(err)
+		}
+		program, err := parser.Parse("rand-int 0 1000000")
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := core.NewTop(r).Run(program)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out[len(out)-1]
+	}
+	if a, b := draw(), draw(); !core.DeepEqual(a, b) {
+		t.Fatalf("two replay registries of one seed drew %v and %v", a, b)
+	}
 }

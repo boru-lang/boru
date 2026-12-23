@@ -1,21 +1,21 @@
-package modules
+package test
 
 import (
 	"strings"
 	"testing"
 
-	"github.com/boru-lang/boru/lang/go/native"
+	core "github.com/boru-lang/boru/core/go"
 	parser "github.com/boru-lang/boru/parser/go"
 )
 
 // Helper: run boru source and extract a top-of-stack Map field by key.
-func runTestAndGetField(t *testing.T, r *native.Registry, src, key string) native.Value {
+func runTestAndGetField(t *testing.T, r *core.Registry, src, key string) core.Value {
 	t.Helper()
 	res := runTestBoru(t, r, src)
 	if len(res) == 0 {
 		t.Fatalf("no result for %q", src)
 	}
-	m, _ := native.AsMap(res[len(res)-1])
+	m, _ := core.AsMap(res[len(res)-1])
 	if m == nil {
 		t.Fatalf("top of stack is not a map (was %s)", res[len(res)-1].Parent().String())
 	}
@@ -52,8 +52,7 @@ func TestCheckProp_AlwaysPasses(t *testing.T) {
 // left the module "loaded" but `pkg` unbound from iteration 2 on. The
 // fix re-binds the cached desc's namespace when absent.
 func TestCheckProp_PropertyBodyCanImportNativeModule(t *testing.T) {
-	r := testRegistry(t)
-	InstallResolver(r) // enable `import "boru:math-util"` resolution
+	r := testRegistry(t) // its resolver offers boru:math-util
 
 	// Property body imports boru:math every iteration and uses MathUtil.sqrt;
 	// runs > 1 is the case that regressed.
@@ -84,7 +83,7 @@ func TestSkip_RecordsSkippedWithoutRunning(t *testing.T) {
 	// The skipped [false] property would fail if run; it must not raise
 	// the run's failure count.
 	out := runTestBoru(t, r, `Test.fail-count`)
-	if n, _ := native.AsInteger(out[len(out)-1]); n != 0 {
+	if n, _ := core.AsInteger(out[len(out)-1]); n != 0 {
 		t.Errorf("skipped properties must not count as failures; fail-count = %d, want 0", n)
 	}
 }
@@ -117,7 +116,7 @@ func TestCheckProp_FailsOnSpecificInput(t *testing.T) {
 	r := testRegistry(t)
 	src := `Test.check-prop "positive" [r.int 0 100] [0 gt] 200 1 0`
 	res := runTestBoru(t, r, src)
-	m, _ := native.AsMap(res[0])
+	m, _ := core.AsMap(res[0])
 	okV, _ := m.Get("ok")
 	ok, _ := okV.AsConcreteBoolean()
 	if ok {
@@ -144,7 +143,7 @@ func TestCheckProp_DeterministicAcrossRuns(t *testing.T) {
 		r := testRegistry(t)
 		src := `Test.check-prop "not-seven" [r.int 0 100] [7 neq] 200 42 0`
 		res := runTestBoru(t, r, src)
-		m, _ := native.AsMap(res[0])
+		m, _ := core.AsMap(res[0])
 		v, _ := m.Get("failing-input")
 		n, _ := v.AsConcreteInteger()
 		return n
@@ -163,7 +162,7 @@ func TestCheckProp_RunsCount(t *testing.T) {
 	r := testRegistry(t)
 	src := `Test.check-prop "always-true" [42] [true] 7 1 0`
 	res := runTestBoru(t, r, src)
-	m, _ := native.AsMap(res[0])
+	m, _ := core.AsMap(res[0])
 	v, _ := m.Get("runs")
 	n, _ := v.AsConcreteInteger()
 	if n != 7 {
@@ -178,14 +177,14 @@ func TestCheckProp_RejectsNonBooleanProperty(t *testing.T) {
 	r := testRegistry(t)
 	src := `Test.check-prop "bad-prop" [r.int 0 100] [42] 1 1 0`
 	res := runTestBoru(t, r, src)
-	m, _ := native.AsMap(res[0])
+	m, _ := core.AsMap(res[0])
 	okV, _ := m.Get("ok")
 	ok, _ := okV.AsConcreteBoolean()
 	if ok {
 		t.Fatal("expected non-Boolean property body to fail")
 	}
 	errV, _ := m.Get("error")
-	if native.IsNone(&errV) {
+	if core.IsNone(&errV) {
 		t.Errorf("error field should be populated when property returns non-Boolean")
 	}
 }
@@ -253,7 +252,7 @@ func TestCheckProp_ShrinksFailingInput(t *testing.T) {
 	// down to 10 (smallest violator).
 	src := `Test.check-prop "n-lt-10" [r.int 0 1000] [10 lt] 50 1 200`
 	res := runTestBoru(t, r, src)
-	m, _ := native.AsMap(res[0])
+	m, _ := core.AsMap(res[0])
 	okV, _ := m.Get("ok")
 	if ok, _ := okV.AsConcreteBoolean(); ok {
 		t.Skip("property unexpectedly passed — no shrink to verify")
@@ -283,7 +282,7 @@ func TestCheckProp_ShrinkDisabledByMaxShrinks(t *testing.T) {
 	r := testRegistry(t)
 	src := `Test.check-prop "skip-shrink" [r.int 0 1000] [10 lt] 50 1 0`
 	res := runTestBoru(t, r, src)
-	m, _ := native.AsMap(res[0])
+	m, _ := core.AsMap(res[0])
 	okV, _ := m.Get("ok")
 	if ok, _ := okV.AsConcreteBoolean(); ok {
 		t.Skip("property passed — no failure to skip-shrink")
@@ -310,7 +309,7 @@ func TestCheckProp_GenProgramShrinkingReachesSmallerSource(t *testing.T) {
 	r := testRegistry(t)
 	src := `Test.check-prop "always-fail" [r.int 0 1000] [false] 5 7 200`
 	res := runTestBoru(t, r, src)
-	m, _ := native.AsMap(res[0])
+	m, _ := core.AsMap(res[0])
 	okV, _ := m.Get("ok")
 	if ok, _ := okV.AsConcreteBoolean(); ok {
 		t.Fatal("property `false` should fail every iteration")

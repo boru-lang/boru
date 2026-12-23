@@ -153,11 +153,15 @@ Language-agnostic content stays at the top of each component:
     inherits (`native.ModuleInheritedCaps`). So are the modules written
     in boru — `boru:cli`, `boru:sift` and `boru:vault-tui`
     (`praxis/go/modules/cli`, `sift`, `vaulttui`), each a body on the
-    scaffold `praxis/go/bodymod`; `modules/body_host.go` lends them the
-    language (`bodyHost`: the default registry, `native.Register`,
-    `native.ModuleInheritedCaps`) and offers them, and `boru:test` and
-    `boru:repl` are built on the same scaffold and host
-    (`modules/test.go`, `repl.go`). So are the `help`
+    scaffold `praxis/go/bodymod` — and `boru:test`
+    (`praxis/go/modules/test`), a body on the same scaffold whose
+    property shrinker replays a generator on a registry the host builds,
+    with `boru:rand`'s words seeded; `modules/body_host.go` lends them
+    the language (`bodyHost`: the default registry, `native.Register`,
+    `native.ModuleInheritedCaps`) and offers them, `boru test --coverage`
+    (`cmd/go/internal/test`) arms boru:test's collector itself
+    (`ArmCoverageCollector`, `CoverageFor`), and `boru:repl` is built on
+    the same scaffold and host (`modules/repl.go`). So are the `help`
     and `describe` words, with the examples computed on the describing
     engine for a word defined after startup and the members a value of a
     type answers (`praxis/go/describe`); `native/register.go` installs

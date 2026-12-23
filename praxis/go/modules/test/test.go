@@ -1,4 +1,23 @@
-package modules
+// Package test is boru:test, the Test and Assert namespaces: unit tests
+// and specs, property tests with a shrinker, assertions, and the line
+// coverage a program measures of a module.
+//
+// The module is hybrid. Its body (testBoruPreamble) is boru, built on the
+// language a host lends (praxis/go/bodymod): the record types a test is
+// described by (TestCase, TestSet, TestSpec, TestResult, PropertySpec,
+// PropertyResult) and the spec runner. The words that keep the active
+// run, catch a failure and time a case are Go natives the body exports.
+// [Module] is the module. A failing property is shrunk twice, each time
+// in strict stack form by the reducer (praxis/go/stackform,
+// praxis/go/modules/test/shrink): first its generator's program,
+// replayed on a registry of the host's language with boru:rand's words
+// seeded, then the value it drew. The design is
+// design/legacy/PBT-PLAN.10.ignore.
+//
+// [ArmCoverageCollector] and [CoverageFor] are a runner's (boru test
+// --coverage): they collect the rows a run covers and read them back per
+// source.
+package test
 
 import (
 	"fmt"
@@ -6,59 +25,60 @@ import (
 	"sync"
 	"time"
 
+	check "github.com/boru-lang/boru/check/go"
 	core "github.com/boru-lang/boru/core/go"
-
-	"github.com/boru-lang/boru/lang/go/native"
 	"github.com/boru-lang/boru/praxis/go/bodymod"
+	randmod "github.com/boru-lang/boru/praxis/go/modules/rand"
 	"github.com/boru-lang/boru/praxis/go/modules/test/shrink"
 	"github.com/boru-lang/boru/praxis/go/stackform"
+	pure "github.com/boru-lang/boru/pure/go"
 )
 
 // The pure assertion handlers are NAMED so the sig can wire the same
 // function as both the runtime Impl and the check-mode DryPassReturns
 // mirror (a provably-failing top-level assertion flags statically).
-func assertEqualHandler(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
+func assertEqualHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	// args[0] is the forward / first arg (expected), args[1] is the
 	// second (actual). Print order: "expected X, got Y".
 	expected, actual := args[0], args[1]
-	same, err := native.ValuesEqualStrict(expected, actual)
+	same, err := core.ValuesEqualStrict(expected, actual)
 	if err != nil {
 		return nil, err
 	}
 	if !same {
 		return nil, r.BoruError("assertion_failure",
 			fmt.Sprintf("Assert.equal: expected %s, got %s",
-				native.FormatForPrint(expected),
-				native.FormatForPrint(actual)),
+				core.FormatForPrint(expected),
+				core.FormatForPrint(actual)),
 			"Assert.equal")
 	}
 	return nil, nil
 }
 
-func assertNotEqualHandler(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
-	same, err := native.ValuesEqualStrict(args[0], args[1])
+func assertNotEqualHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
+	same, err := core.ValuesEqualStrict(args[0], args[1])
 	if err != nil {
 		return nil, err
 	}
 	if same {
 		return nil, r.BoruError("assertion_failure",
 			fmt.Sprintf("Assert.not-equal: both sides equal %s",
-				native.FormatForPrint(args[0])),
+				core.FormatForPrint(args[0])),
 			"Assert.not-equal")
 	}
 	return nil, nil
 }
 
-func assertOkHandler(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
+func assertOkHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	if !isTruthy(args[0]) {
 		return nil, r.BoruError("assertion_failure",
-			fmt.Sprintf("Assert.ok: value is falsy: %s", native.FormatForPrint(args[0])),
+			fmt.Sprintf("Assert.ok: value is falsy: %s", core.FormatForPrint(args[0])),
 			"Assert.ok")
 	}
 	return nil, nil
 }
 
-func assertMatchHandler(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
+func assertMatchHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	sub, _ := args[0].AsConcreteString()
 	s, _ := args[1].AsConcreteString()
 	if !strings.Contains(s, sub) {
@@ -76,15 +96,15 @@ func assertMatchHandler(args []native.Value, _ map[string]native.Value, _ []nati
 // `Test.results` returns everything seen so far.
 type testRun struct {
 	mu       sync.Mutex
-	path     []string       // active describe stack
-	results  []native.Value // TestResult records, accumulated in order
-	failures int            // count of failed test cases
+	path     []string     // active describe stack
+	results  []core.Value // TestResult records, accumulated in order
+	failures int          // count of failed test cases
 }
 
 const capTestRun = "Test.run.active"
 
-// BuildTestModule creates the "boru:test" native module. The module
-// is intentionally hybrid:
+// Module returns boru:test on the language h lends. The module is
+// intentionally hybrid:
 //
 //   - The imperative API (test / describe / it / assert.*) is
 //     implemented in Go because it needs to manage the active
@@ -93,61 +113,92 @@ const capTestRun = "Test.run.active"
 //     record types, plus run-spec) live in boru because they are pure
 //     data construction and benefit from reading like a schema.
 //
-// Both are folded into the `test` and `assert` exports so callers
+// Both are folded into the `Test` and `Assert` exports so callers
 // get one import and two dotted namespaces.
-func BuildTestModule(parent *native.Registry) (native.ModuleDesc, error) {
-	return testBody.Build(bodyHost(), parent)
+//
+// The body (testBoruPreamble) defines the record types and the
+// pure-boru spec runner, and exports the two namespaces. It runs on the
+// language h lends (praxis/go/bodymod), with the test API written in Go
+// — testNatives and coverNatives, which reach the active testRun through
+// the importing registry — registered before it, so its exports name
+// them. Its home is the descriptor's Src, so an import adopts the record
+// and table types the exports carry (TestSet, TestCase, …). The shrinker
+// replays a failing generator on a registry of h's language
+// (seededRegistry). The body imports nothing; the language must offer
+// boru:rand's words to a generator that calls them.
+//
+// Each call answers a module of its own, which parses the body at its
+// first import: a host calls Module once and offers what it answers.
+func Module(h bodymod.Host) pure.NativeModule {
+	body := &bodymod.Module{
+		Name: "test",
+		Body: testBoruPreamble,
+		Natives: func(parent *core.Registry) []core.NativeFunc {
+			return append(testNatives(parent, seededRegistry(h)), coverNatives(parent)...)
+		},
+	}
+	return pure.NativeModule{
+		Name:     body.Name,
+		Build:    func(parent *core.Registry) (core.ModuleDesc, error) { return body.Build(h, parent) },
+		Docs:     docs(),
+		Examples: examples(),
+	}
 }
 
-// testBody is boru:test's body (testBoruPreamble), which defines the
-// TestCase / TestSet / TestSpec / TestResult record types and the
-// pure-boru spec runner, and exports the `Test` and `Assert` namespaces.
-// It runs on the language (bodyHost, praxis/go/bodymod), with the test
-// API written in Go — testNatives and coverNatives, which reach the
-// active testRun through the importing registry — registered before it,
-// so its exports name them. Its home is the descriptor's Src, so an
-// import adopts the record and table types the exports carry (TestSet,
-// TestCase, …).
-var testBody = &bodymod.Module{
-	Name: "test",
-	Body: testBoruPreamble,
-	Natives: func(parent *native.Registry) []native.NativeFunc {
-		return append(testNatives(parent), coverNatives(parent)...)
-	},
+// seededRegistry answers the builder of the registry the shrinker replays
+// a failing generator's stack form on: a registry of the whole language,
+// built as h builds a program's, whose word table also holds boru:rand's
+// words, bound to a generator of their own seeded with seed, under the
+// names its methods dispatch to (rand-int, rand-bool, …; randmod.Natives).
+// The form calls the rand words by those names, which a registry without
+// them could not dispatch, and the language's other words (arithmetic,
+// comparison, the stack words), which a gen body may mix with them.
+func seededRegistry(h bodymod.Host) func(seed int64) (*core.Registry, error) {
+	return func(seed int64) (*core.Registry, error) {
+		r, err := h.NewRegistry()
+		if err != nil {
+			return nil, err
+		}
+		for _, n := range randmod.Natives(seed) {
+			r.RegisterNativeFunc(n)
+		}
+		return r, nil
+	}
 }
 
 // activeRun returns the testRun associated with the parent registry,
 // lazily creating it on first access: one run however many of the
 // registry's forks reach for it first at once (core.CapOrStore).
-func activeRun(parent *native.Registry) *testRun {
+func activeRun(parent *core.Registry) *testRun {
 	run, _ := core.CapOrStore(parent, capTestRun, func() *testRun { return &testRun{} })
 	return run
 }
 
 // testNatives builds the Go-implemented imperative test API. Words
 // are registered into the module sub-registry; their handlers reach
-// the active testRun via the captured parent registry.
-func testNatives(parent *native.Registry) []native.NativeFunc {
-	return []native.NativeFunc{
+// the active testRun via the captured parent registry. seeded builds the
+// registry the shrinker replays a failing generator on (seededRegistry).
+func testNatives(parent *core.Registry, seeded func(int64) (*core.Registry, error)) []core.NativeFunc {
+	return []core.NativeFunc{
 		// describe "name" [body] — push name onto the path, run body,
 		// pop. Body errors abort the describe but leave already-
 		// recorded results in place.
 		{
 			Name: "test-describe",
-			Signatures: []native.Signature{{
-				Args:       []*native.Type{native.TString, native.TList},
+			Signatures: []core.Signature{{
+				Args:       []*core.Type{core.TString, core.TList},
 				NoEvalArgs: map[int]bool{1: true},
-				Impl: native.Go(func(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
+				Impl: core.Go(func(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 					name, _ := args[0].AsConcreteString()
 					run := activeRun(parent)
 					// Run the grouping body with the group name pushed on the path:
 					// a sub-engine over the token list.
 					runBody := func() error {
-						body, err := native.RequireConcreteList(args[1], "Test.describe")
+						body, err := core.RequireConcreteList(args[1], "Test.describe")
 						if err != nil {
 							return err
 						}
-						_, e := native.New(r).Run(body.Elems())
+						_, e := core.New(r).Run(body.Elems())
 						return e
 					}
 					run.mu.Lock()
@@ -162,51 +213,51 @@ func testNatives(parent *native.Registry) []native.NativeFunc {
 					}
 					return nil, nil
 				}),
-				Returns: []*native.Type{}, BarrierPos: -1,
+				Returns: []*core.Type{}, BarrierPos: -1,
 			}},
 		},
 		// test "name" [body] — run body, record a TestResult. Catches
 		// assertion errors so other tests continue.
 		{
 			Name: "test-test",
-			Signatures: []native.Signature{{
-				Args:       []*native.Type{native.TString, native.TList},
+			Signatures: []core.Signature{{
+				Args:       []*core.Type{core.TString, core.TList},
 				NoEvalArgs: map[int]bool{1: true},
-				Impl: native.Go(func(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
+				Impl: core.Go(func(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 					name, _ := args[0].AsConcreteString()
 					run := activeRun(parent)
 					// The token list runs in a sub-engine and nets 0 values; an
 					// assertion failure raises, runCase records pass/fail.
-					body, err := native.RequireConcreteList(args[1], "Test.test")
+					body, err := core.RequireConcreteList(args[1], "Test.test")
 					if err != nil {
 						return nil, err
 					}
 					run.runCase(r, name, func() error {
-						_, e := native.New(r).Run(body.Elems())
+						_, e := core.New(r).Run(body.Elems())
 						return e
 					})
 					return nil, nil
 				}),
-				Returns: []*native.Type{}, BarrierPos: -1,
+				Returns: []*core.Type{}, BarrierPos: -1,
 			}},
 		},
 		// Test.results — return the accumulated TestResult Table.
 		{
 			Name: "test-results",
-			Signatures: []native.Signature{{
-				Args: []*native.Type{},
-				Impl: native.Go(func(_ []native.Value, _ map[string]native.Value, _ []native.Value, _ *native.Registry) ([]native.Value, error) {
-					return []native.Value{activeRun(parent).asTable()}, nil
+			Signatures: []core.Signature{{
+				Args: []*core.Type{},
+				Impl: core.Go(func(_ []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
+					return []core.Value{activeRun(parent).asTable()}, nil
 				}),
-				Returns: []*native.Type{native.TList}, BarrierPos: -1,
+				Returns: []*core.Type{core.TList}, BarrierPos: -1,
 			}},
 		},
 		// Test.reset — clear the active TestRun.
 		{
 			Name: "test-reset",
-			Signatures: []native.Signature{{
-				Args: []*native.Type{},
-				Impl: native.Go(func(_ []native.Value, _ map[string]native.Value, _ []native.Value, _ *native.Registry) ([]native.Value, error) {
+			Signatures: []core.Signature{{
+				Args: []*core.Type{},
+				Impl: core.Go(func(_ []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
 					run := activeRun(parent)
 					run.mu.Lock()
 					run.results = nil
@@ -215,18 +266,18 @@ func testNatives(parent *native.Registry) []native.NativeFunc {
 					run.mu.Unlock()
 					return nil, nil
 				}),
-				Returns: []*native.Type{}, BarrierPos: -1,
+				Returns: []*core.Type{}, BarrierPos: -1,
 			}},
 		},
 		// Test.summary — return a Record with pass/fail/total counts.
 		{
 			Name: "test-summary",
-			Signatures: []native.Signature{{
-				Args: []*native.Type{},
-				Impl: native.Go(func(_ []native.Value, _ map[string]native.Value, _ []native.Value, _ *native.Registry) ([]native.Value, error) {
-					return []native.Value{activeRun(parent).summary()}, nil
+			Signatures: []core.Signature{{
+				Args: []*core.Type{},
+				Impl: core.Go(func(_ []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
+					return []core.Value{activeRun(parent).summary()}, nil
 				}),
-				Returns:   []*native.Type{native.TMap},
+				Returns:   []*core.Type{core.TMap},
 				ReturnsFn: testSummaryShapeReturns, BarrierPos: -1,
 			}},
 		},
@@ -235,27 +286,27 @@ func testNatives(parent *native.Registry) []native.NativeFunc {
 		// alternative to the verbose Test.results table.
 		{
 			Name: "test-report",
-			Signatures: []native.Signature{{
-				Args: []*native.Type{},
-				Impl: native.Go(func(_ []native.Value, _ map[string]native.Value, _ []native.Value, _ *native.Registry) ([]native.Value, error) {
-					return []native.Value{activeRun(parent).report()}, nil
+			Signatures: []core.Signature{{
+				Args: []*core.Type{},
+				Impl: core.Go(func(_ []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
+					return []core.Value{activeRun(parent).report()}, nil
 				}),
-				Returns: []*native.Type{native.TString}, BarrierPos: -1,
+				Returns: []*core.Type{core.TString}, BarrierPos: -1,
 			}},
 		},
 		// Test.fail-count — return the failure count as an integer.
 		{
 			Name: "test-fail-count",
-			Signatures: []native.Signature{{
-				Args: []*native.Type{},
-				Impl: native.Go(func(_ []native.Value, _ map[string]native.Value, _ []native.Value, _ *native.Registry) ([]native.Value, error) {
+			Signatures: []core.Signature{{
+				Args: []*core.Type{},
+				Impl: core.Go(func(_ []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
 					run := activeRun(parent)
 					run.mu.Lock()
 					n := run.failures
 					run.mu.Unlock()
-					return []native.Value{native.NewInteger(int64(n))}, nil
+					return []core.Value{core.NewInteger(int64(n))}, nil
 				}),
-				Returns: []*native.Type{native.TInteger}, BarrierPos: -1,
+				Returns: []*core.Type{core.TInteger}, BarrierPos: -1,
 			}},
 		},
 
@@ -270,41 +321,41 @@ func testNatives(parent *native.Registry) []native.NativeFunc {
 		// not pure and keeps the runtime-only contract.
 		{
 			Name: "assert-equal",
-			Signatures: []native.Signature{{
-				Args: []*native.Type{native.TAny, native.TAny},
-				Impl: native.Go(assertEqualHandler), ReturnsFn: native.DryPassReturns(assertEqualHandler),
-				Returns: []*native.Type{}, BarrierPos: -1,
+			Signatures: []core.Signature{{
+				Args: []*core.Type{core.TAny, core.TAny},
+				Impl: core.Go(assertEqualHandler), ReturnsFn: check.DryPassReturns(assertEqualHandler),
+				Returns: []*core.Type{}, BarrierPos: -1,
 			}},
 		},
 		{
 			Name: "assert-not-equal",
-			Signatures: []native.Signature{{
-				Args: []*native.Type{native.TAny, native.TAny},
-				Impl: native.Go(assertNotEqualHandler), ReturnsFn: native.DryPassReturns(assertNotEqualHandler),
-				Returns: []*native.Type{}, BarrierPos: -1,
+			Signatures: []core.Signature{{
+				Args: []*core.Type{core.TAny, core.TAny},
+				Impl: core.Go(assertNotEqualHandler), ReturnsFn: check.DryPassReturns(assertNotEqualHandler),
+				Returns: []*core.Type{}, BarrierPos: -1,
 			}},
 		},
 		{
 			Name: "assert-ok",
-			Signatures: []native.Signature{{
-				Args: []*native.Type{native.TAny},
-				Impl: native.Go(assertOkHandler), ReturnsFn: native.DryPassReturns(assertOkHandler),
-				Returns: []*native.Type{}, BarrierPos: -1,
+			Signatures: []core.Signature{{
+				Args: []*core.Type{core.TAny},
+				Impl: core.Go(assertOkHandler), ReturnsFn: check.DryPassReturns(assertOkHandler),
+				Returns: []*core.Type{}, BarrierPos: -1,
 			}},
 		},
 		{
 			Name: "assert-throws",
-			Signatures: []native.Signature{{
-				Args:       []*native.Type{native.TList},
+			Signatures: []core.Signature{{
+				Args:       []*core.Type{core.TList},
 				NoEvalArgs: map[int]bool{0: true},
-				Impl: native.Go(func(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
+				Impl: core.Go(func(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 					// Validate BEFORE running, so a non-concrete body raises the
 					// shape error before anything runs.
-					body, err := native.RequireConcreteList(args[0], "Assert.throws")
+					body, err := core.RequireConcreteList(args[0], "Assert.throws")
 					if err != nil {
 						return nil, err
 					}
-					_, runErr := native.New(r).Run(body.Elems())
+					_, runErr := core.New(r).Run(body.Elems())
 					if runErr == nil {
 						return nil, r.BoruError("assertion_failure",
 							"Assert.throws: body did not throw",
@@ -312,15 +363,15 @@ func testNatives(parent *native.Registry) []native.NativeFunc {
 					}
 					return nil, nil
 				}),
-				Returns: []*native.Type{}, BarrierPos: -1,
+				Returns: []*core.Type{}, BarrierPos: -1,
 			}},
 		},
 		{
 			Name: "assert-match",
-			Signatures: []native.Signature{{
-				Args: []*native.Type{native.TString, native.TString},
-				Impl: native.Go(assertMatchHandler), ReturnsFn: native.DryPassReturns(assertMatchHandler),
-				Returns: []*native.Type{}, BarrierPos: -1,
+			Signatures: []core.Signature{{
+				Args: []*core.Type{core.TString, core.TString},
+				Impl: core.Go(assertMatchHandler), ReturnsFn: check.DryPassReturns(assertMatchHandler),
+				Returns: []*core.Type{}, BarrierPos: -1,
 			}},
 		},
 		// --- spec runner (Go side) ---
@@ -333,22 +384,22 @@ func testNatives(parent *native.Registry) []native.NativeFunc {
 		// in the caller's scope.
 		{
 			Name: "test-invoke",
-			Signatures: []native.Signature{
+			Signatures: []core.Signature{
 				{
-					Args: []*native.Type{native.TAtom, native.TList},
-					Impl: native.Go(func(args []native.Value, _ map[string]native.Value, _ []native.Value, _ *native.Registry) ([]native.Value, error) {
+					Args: []*core.Type{core.TAtom, core.TList},
+					Impl: core.Go(func(args []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
 						name, _ := args[0].AsConcreteAtom()
 						return invokeSubject(parent, name, args[1])
 					}),
-					Returns: []*native.Type{native.TAny}, BarrierPos: -1,
+					Returns: []*core.Type{core.TAny}, BarrierPos: -1,
 				},
 				{
-					Args: []*native.Type{native.TString, native.TList},
-					Impl: native.Go(func(args []native.Value, _ map[string]native.Value, _ []native.Value, _ *native.Registry) ([]native.Value, error) {
+					Args: []*core.Type{core.TString, core.TList},
+					Impl: core.Go(func(args []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
 						name, _ := args[0].AsConcreteString()
 						return invokeSubject(parent, name, args[1])
 					}),
-					Returns: []*native.Type{native.TAny}, BarrierPos: -1,
+					Returns: []*core.Type{core.TAny}, BarrierPos: -1,
 				},
 			},
 		},
@@ -358,12 +409,12 @@ func testNatives(parent *native.Registry) []native.NativeFunc {
 		//   imperative API.
 		{
 			Name: "test-record",
-			Signatures: []native.Signature{{
-				Args: []*native.Type{
-					native.TString, native.TList, native.TBoolean,
-					native.TAny, native.TAny, native.TAny, native.TInteger,
+			Signatures: []core.Signature{{
+				Args: []*core.Type{
+					core.TString, core.TList, core.TBoolean,
+					core.TAny, core.TAny, core.TAny, core.TInteger,
 				},
-				Impl: native.Go(func(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
+				Impl: core.Go(func(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 					// Side-effect suppression (design/legacy/module-fn-checkstate-ownership.1.ignore
 					// §5c): test-record accumulates pass/fail outcomes into the run. Once
 					// a module-fn body (run-case) runs IN CHECK MODE under the parent pass
@@ -376,7 +427,7 @@ func testNatives(parent *native.Registry) []native.NativeFunc {
 						return nil, nil
 					}
 					name, _ := args[0].AsConcreteString()
-					pathList, _ := native.AsList(args[1])
+					pathList, _ := core.AsList(args[1])
 					ok, _ := args[2].AsConcreteBoolean()
 					duration, _ := args[6].AsConcreteInteger()
 					run := activeRun(parent)
@@ -384,7 +435,7 @@ func testNatives(parent *native.Registry) []native.NativeFunc {
 					defer run.mu.Unlock()
 					path := make([]string, 0, pathList.Len())
 					for _, p := range pathList.Elems() {
-						s, _ := native.AsString(p)
+						s, _ := core.AsString(p)
 						path = append(path, s)
 					}
 					run.results = append(run.results, makeResult(name, path, ok, args[3], args[4], args[5], time.Duration(duration)*time.Millisecond))
@@ -393,7 +444,7 @@ func testNatives(parent *native.Registry) []native.NativeFunc {
 					}
 					return nil, nil
 				}),
-				Returns: []*native.Type{}, BarrierPos: -1,
+				Returns: []*core.Type{}, BarrierPos: -1,
 			}},
 		},
 		// Test.prop name gen property → PropertySpec map.
@@ -405,10 +456,10 @@ func testNatives(parent *native.Registry) []native.NativeFunc {
 		//   bodies intact for the Stage-5 reducer / Stage-3 runner.
 		{
 			Name: "test-prop",
-			Signatures: []native.Signature{{
-				Args:       []*native.Type{native.TString, native.TList, native.TList},
+			Signatures: []core.Signature{{
+				Args:       []*core.Type{core.TString, core.TList, core.TList},
 				NoEvalArgs: map[int]bool{1: true, 2: true},
-				Returns:    []*native.Type{native.TMap},
+				Returns:    []*core.Type{core.TMap},
 				// The shape carrier flows into run-property's
 				// `p:PropertySpec` PARAM as well as field reads: a
 				// record-schema carrier unifies with a record-refine
@@ -418,7 +469,7 @@ func testNatives(parent *native.Registry) []native.NativeFunc {
 				// the constraint that used to keep this sig shapeless.
 				ReturnsFn:  testPropSpecShapeReturns,
 				BarrierPos: -1,
-				Impl: native.Go(func(args []native.Value, _ map[string]native.Value, _ []native.Value, _ *native.Registry) ([]native.Value, error) {
+				Impl: core.Go(func(args []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
 					name, _ := args[0].AsConcreteString()
 					gen := args[1]
 					prop := args[2]
@@ -429,14 +480,14 @@ func testNatives(parent *native.Registry) []native.NativeFunc {
 					core.SetEval(&gen, false)
 					core.SetQuoted(&prop, true)
 					core.SetEval(&prop, false)
-					m := native.NewOrderedMap()
-					m.Set("name", native.NewString(name))
+					m := core.NewOrderedMap()
+					m.Set("name", core.NewString(name))
 					m.Set("gen", gen)
 					m.Set("property", prop)
-					m.Set("runs", native.NewInteger(100))
-					m.Set("seed", native.NewInteger(1))
-					m.Set("max-shrinks", native.NewInteger(200))
-					return []native.Value{native.NewMap(m)}, nil
+					m.Set("runs", core.NewInteger(100))
+					m.Set("seed", core.NewInteger(1))
+					m.Set("max-shrinks", core.NewInteger(200))
+					return []core.Value{core.NewMap(m)}, nil
 				}),
 			}},
 		},
@@ -454,21 +505,21 @@ func testNatives(parent *native.Registry) []native.NativeFunc {
 		// failing input verbatim.
 		{
 			Name: "test-check-prop",
-			Signatures: []native.Signature{{
-				Args: []*native.Type{
-					native.TString,  // name
-					native.TList,    // gen body (quoted)
-					native.TList,    // property body (quoted)
-					native.TInteger, // runs
-					native.TInteger, // seed
-					native.TInteger, // max-shrinks (consumed by both reducers)
+			Signatures: []core.Signature{{
+				Args: []*core.Type{
+					core.TString,  // name
+					core.TList,    // gen body (quoted)
+					core.TList,    // property body (quoted)
+					core.TInteger, // runs
+					core.TInteger, // seed
+					core.TInteger, // max-shrinks (consumed by both reducers)
 				},
 				NoEvalArgs: map[int]bool{1: true, 2: true},
-				Returns:    []*native.Type{native.TMap},
+				Returns:    []*core.Type{core.TMap},
 				ReturnsFn:  testPropResultShapeReturns,
 				BarrierPos: -1,
-				Impl: native.Go(func(args []native.Value, _ map[string]native.Value, _ []native.Value, _ *native.Registry) ([]native.Value, error) {
-					return runCheckProp(parent, args)
+				Impl: core.Go(func(args []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
+					return runCheckProp(parent, args, seeded)
 				}),
 			}},
 		},
@@ -482,13 +533,13 @@ func testNatives(parent *native.Registry) []native.NativeFunc {
 		// case can be parked while iterating instead of commented out (§11b.4).
 		{
 			Name: "test-skip",
-			Signatures: []native.Signature{
+			Signatures: []core.Signature{
 				{
 					// Case form: name + a quoted (never-run) body.
-					Args:       []*native.Type{native.TString, native.TList},
+					Args:       []*core.Type{core.TString, core.TList},
 					NoEvalArgs: map[int]bool{1: true},
-					Returns:    []*native.Type{}, BarrierPos: -1,
-					Impl: native.Go(func(args []native.Value, _ map[string]native.Value, _ []native.Value, _ *native.Registry) ([]native.Value, error) {
+					Returns:    []*core.Type{}, BarrierPos: -1,
+					Impl: core.Go(func(args []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
 						name, _ := args[0].AsConcreteString()
 						activeRun(parent).skipCase(name)
 						return nil, nil
@@ -496,19 +547,19 @@ func testNatives(parent *native.Registry) []native.NativeFunc {
 				},
 				{
 					// Property form: name + gen + property + runs/seed/shrinks.
-					Args: []*native.Type{
-						native.TString,  // name
-						native.TList,    // gen body (quoted, ignored)
-						native.TList,    // property body (quoted, ignored)
-						native.TInteger, // runs (ignored)
-						native.TInteger, // seed (ignored)
-						native.TInteger, // max-shrinks (consumed by both reducers)
+					Args: []*core.Type{
+						core.TString,  // name
+						core.TList,    // gen body (quoted, ignored)
+						core.TList,    // property body (quoted, ignored)
+						core.TInteger, // runs (ignored)
+						core.TInteger, // seed (ignored)
+						core.TInteger, // max-shrinks (consumed by both reducers)
 					},
 					NoEvalArgs: map[int]bool{1: true, 2: true},
-					Returns:    []*native.Type{native.TMap},
+					Returns:    []*core.Type{core.TMap},
 					ReturnsFn:  testPropResultShapeReturns,
 					BarrierPos: -1,
-					Impl: native.Go(func(args []native.Value, _ map[string]native.Value, _ []native.Value, _ *native.Registry) ([]native.Value, error) {
+					Impl: core.Go(func(args []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
 						return runSkipProp(parent, args)
 					}),
 				},
@@ -531,41 +582,41 @@ func testNatives(parent *native.Registry) []native.NativeFunc {
 // handler constructs (name/gen/property with the runs/seed/max-shrinks
 // defaults), field-for-field in the preamble type's order. gen/property
 // are quoted CODE bodies, typed List by the schema.
-func testPropSpecShapeReturns(_ []native.Value, _ *native.Registry) []native.Value {
-	fields := native.NewOrderedMap()
-	fields.Set("name", native.NewTypeLiteral(native.TString))
-	fields.Set("gen", native.NewTypeLiteral(native.TList))
-	fields.Set("property", native.NewTypeLiteral(native.TList))
-	fields.Set("runs", native.NewTypeLiteral(native.TInteger))
-	fields.Set("seed", native.NewTypeLiteral(native.TInteger))
-	fields.Set("max-shrinks", native.NewTypeLiteral(native.TInteger))
-	return []native.Value{native.NewDynamicCarrierValue(native.NewRecordType(fields))}
+func testPropSpecShapeReturns(_ []core.Value, _ *core.Registry) []core.Value {
+	fields := core.NewOrderedMap()
+	fields.Set("name", core.NewTypeLiteral(core.TString))
+	fields.Set("gen", core.NewTypeLiteral(core.TList))
+	fields.Set("property", core.NewTypeLiteral(core.TList))
+	fields.Set("runs", core.NewTypeLiteral(core.TInteger))
+	fields.Set("seed", core.NewTypeLiteral(core.TInteger))
+	fields.Set("max-shrinks", core.NewTypeLiteral(core.TInteger))
+	return []core.Value{core.NewDynamicCarrierValue(core.NewRecordType(fields))}
 }
 
-func testPropResultShapeReturns(_ []native.Value, _ *native.Registry) []native.Value {
-	fields := native.NewOrderedMap()
-	fields.Set("name", native.NewTypeLiteral(native.TString))
-	fields.Set("ok", native.NewTypeLiteral(native.TBoolean))
-	fields.Set("skipped", native.NewTypeLiteral(native.TBoolean))
-	fields.Set("runs", native.NewTypeLiteral(native.TInteger))
-	fields.Set("shrunk-source", native.NewTypeLiteral(native.TString))
-	fields.Set("shrunk-cost", native.NewTypeLiteral(native.TInteger))
-	return []native.Value{native.NewDynamicCarrierValue(native.NewRecordType(fields))}
+func testPropResultShapeReturns(_ []core.Value, _ *core.Registry) []core.Value {
+	fields := core.NewOrderedMap()
+	fields.Set("name", core.NewTypeLiteral(core.TString))
+	fields.Set("ok", core.NewTypeLiteral(core.TBoolean))
+	fields.Set("skipped", core.NewTypeLiteral(core.TBoolean))
+	fields.Set("runs", core.NewTypeLiteral(core.TInteger))
+	fields.Set("shrunk-source", core.NewTypeLiteral(core.TString))
+	fields.Set("shrunk-cost", core.NewTypeLiteral(core.TInteger))
+	return []core.Value{core.NewDynamicCarrierValue(core.NewRecordType(fields))}
 }
 
-func testSummaryShapeReturns(_ []native.Value, _ *native.Registry) []native.Value {
-	fields := native.NewOrderedMap()
-	fields.Set("total", native.NewTypeLiteral(native.TInteger))
-	fields.Set("passed", native.NewTypeLiteral(native.TInteger))
-	fields.Set("failed", native.NewTypeLiteral(native.TInteger))
-	return []native.Value{native.NewDynamicCarrierValue(native.NewRecordType(fields))}
+func testSummaryShapeReturns(_ []core.Value, _ *core.Registry) []core.Value {
+	fields := core.NewOrderedMap()
+	fields.Set("total", core.NewTypeLiteral(core.TInteger))
+	fields.Set("passed", core.NewTypeLiteral(core.TInteger))
+	fields.Set("failed", core.NewTypeLiteral(core.TInteger))
+	return []core.Value{core.NewDynamicCarrierValue(core.NewRecordType(fields))}
 }
 
 // runSkipProp records a skipped property result without running the
 // generator or property bodies. The skipped entry is ok=true and carries
 // a `skipped: true` marker so Test.report renders it as `skip:` and it
 // never counts as a failure. See §11b.4.
-func runSkipProp(parent *native.Registry, args []native.Value) ([]native.Value, error) {
+func runSkipProp(parent *core.Registry, args []core.Value) ([]core.Value, error) {
 	name, _ := args[0].AsConcreteString()
 	// The same argument contract as Test.check-prop: a skipped property is a
 	// drop-in for a checked one, so a count check-prop refuses (`runs < 1`,
@@ -581,23 +632,23 @@ func runSkipProp(parent *native.Registry, args []native.Value) ([]native.Value, 
 			return nil, err
 		}
 	}
-	result := native.NewOrderedMap()
-	result.Set("name", native.NewString(name))
-	result.Set("ok", native.NewBoolean(true))
-	result.Set("skipped", native.NewBoolean(true))
-	result.Set("runs", native.NewInteger(0))
-	resultVal := native.NewMap(result)
+	result := core.NewOrderedMap()
+	result.Set("name", core.NewString(name))
+	result.Set("ok", core.NewBoolean(true))
+	result.Set("skipped", core.NewBoolean(true))
+	result.Set("runs", core.NewInteger(0))
+	resultVal := core.NewMap(result)
 	run := activeRun(parent)
 	run.mu.Lock()
 	run.results = append(run.results, resultVal)
 	run.mu.Unlock()
-	return []native.Value{resultVal}, nil
+	return []core.Value{resultVal}, nil
 }
 
 // storedBodyArg validates a check-prop body arg — a raw list — and yields
 // its tokens; the caller builds the throwaway CallBoru sig over them.
-func storedBodyArg(arg native.Value, what string) ([]native.Value, error) {
-	lst, err := native.RequireConcreteList(arg, what)
+func storedBodyArg(arg core.Value, what string) ([]core.Value, error) {
+	lst, err := core.RequireConcreteList(arg, what)
 	if err != nil {
 		return nil, err
 	}
@@ -609,25 +660,25 @@ func storedBodyArg(arg native.Value, what string) ([]native.Value, error) {
 // the property's one unnamed Any (the generated value on the stack, and
 // `args.0`).
 var (
-	checkPropGenParams  = []native.FnParam{{Name: "r", Type: native.TMap}}
-	checkPropPropParams = []native.FnParam{{Type: native.TAny}}
+	checkPropGenParams  = []core.FnParam{{Name: "r", Type: core.TMap}}
+	checkPropPropParams = []core.FnParam{{Type: core.TAny}}
 )
 
 // checkPropBody dispatches one check-prop body over inputs: the RAW body (the
 // list value the handler received, validated by storedBodyArg; its tokens as
 // InvokeBody reads them) through a throwaway CallBoru frame with the given
 // params. One dispatcher for the driver's loop and both shrinkers.
-func checkPropBody(parent *native.Registry, params []native.FnParam, body native.Value, inputs []native.Value) ([]native.Value, error) {
+func checkPropBody(parent *core.Registry, params []core.FnParam, body core.Value, inputs []core.Value) ([]core.Value, error) {
 	// The body's own tokens: a plain list's array is never written. A flex
 	// body is live, so it keeps a snapshot.
 	toks := core.BodyTokens(body)
-	if native.IsFlexList(body) {
-		toks = append([]native.Value(nil), toks...)
+	if core.IsFlexList(body) {
+		toks = append([]core.Value(nil), toks...)
 	}
-	sig := &native.FnSig{
+	sig := &core.FnSig{
 		Params:     params,
-		Returns:    []*native.Type{native.TAny},
-		Impl:       native.Boru(toks),
+		Returns:    []*core.Type{core.TAny},
+		Impl:       core.Boru(toks),
 		BarrierPos: -1,
 	}
 	return parent.CallBoru(sig, inputs, nil)
@@ -652,13 +703,13 @@ func checkPropBody(parent *native.Registry, params []native.FnParam, body native
 //
 // `seed` is deliberately unconstrained: every integer, negative
 // included, is a legal seed for the per-iteration rand instance.
-func requirePropCount(parent *native.Registry, name string, got, min int64) error {
+func requirePropCount(parent *core.Registry, name string, got, min int64) error {
 	return requirePropCountFor(parent, "Test.check-prop", name, got, min)
 }
 
 // requirePropCountFor is requirePropCount blamed on the word that read the
 // count — check-prop, or its drop-in skip (NUR081).
-func requirePropCountFor(parent *native.Registry, word, name string, got, min int64) error {
+func requirePropCountFor(parent *core.Registry, word, name string, got, min int64) error {
 	if got < min {
 		return parent.BoruError("range_error",
 			fmt.Sprintf("%s: %s must be %d or more (got %d)", word, name, min, got),
@@ -668,8 +719,9 @@ func requirePropCountFor(parent *native.Registry, word, name string, got, min in
 }
 
 // runCheckProp is the PBT inner loop. Extracted for readability —
-// the check-prop native's handler delegates here.
-func runCheckProp(parent *native.Registry, args []native.Value) ([]native.Value, error) {
+// the check-prop native's handler delegates here. seeded builds the
+// registry the gen-program shrinker replays on (shrinkFailingProgram).
+func runCheckProp(parent *core.Registry, args []core.Value, seeded func(int64) (*core.Registry, error)) ([]core.Value, error) {
 	name, _ := args[0].AsConcreteString()
 	genBody, err := storedBodyArg(args[1], "Test.check-prop gen")
 	if err != nil {
@@ -692,8 +744,8 @@ func runCheckProp(parent *native.Registry, args []native.Value) ([]native.Value,
 		failed       bool
 		actualRuns   int64
 		failingIter  int64 = -1
-		failingInput       = native.NewNone()
-		failingError       = native.NewNone()
+		failingInput       = core.NewNone()
+		failingError       = core.NewNone()
 	)
 
 	for i := int64(0); i < runs; i++ {
@@ -702,28 +754,28 @@ func runCheckProp(parent *native.Registry, args []native.Value) ([]native.Value,
 		// Build the per-iteration seeded rand instance. Each
 		// iteration uses (seed + i) so failures replay with a
 		// known-good sub-seed.
-		randMap, err := w9BuildSeededRandInstance(seed + i)
+		randMap, err := seededRandInstance(seed + i)
 		if err != nil {
 			failed = true
 			failingIter = i
-			failingError = native.NewError(err)
+			failingError = core.NewError(err)
 			break
 		}
 
 		// Run the generator body with `r` bound to the iteration's rand
 		// instance. Body must leave exactly one value on the stack — the
 		// generated input.
-		genResults, err := checkPropBody(parent, checkPropGenParams, args[1], []native.Value{native.NewMap(randMap)})
+		genResults, err := checkPropBody(parent, checkPropGenParams, args[1], []core.Value{core.NewMap(randMap)})
 		if err != nil {
 			failed = true
 			failingIter = i
-			failingError = native.NewError(err)
+			failingError = core.NewError(err)
 			break
 		}
 		if len(genResults) == 0 {
 			failed = true
 			failingIter = i
-			failingError = native.NewError(parent.BoruError("check_prop_error",
+			failingError = core.NewError(parent.BoruError("check_prop_error",
 				"generator produced no value", "Test.check-prop"))
 			break
 		}
@@ -734,19 +786,19 @@ func runCheckProp(parent *native.Registry, args []native.Value) ([]native.Value,
 		// the stack (so stack-form bodies like `[0 gte]` work) AND
 		// can reference it via `args.0` (so map-destructuring bodies
 		// work). Body must leave a Boolean; anything else is a failure.
-		propResults, err := checkPropBody(parent, checkPropPropParams, args[2], []native.Value{input})
+		propResults, err := checkPropBody(parent, checkPropPropParams, args[2], []core.Value{input})
 		if err != nil {
 			failed = true
 			failingIter = i
 			failingInput = input
-			failingError = native.NewError(err)
+			failingError = core.NewError(err)
 			break
 		}
 		if len(propResults) == 0 {
 			failed = true
 			failingIter = i
 			failingInput = input
-			failingError = native.NewError(parent.BoruError("check_prop_error",
+			failingError = core.NewError(parent.BoruError("check_prop_error",
 				"property produced no value", "Test.check-prop"))
 			break
 		}
@@ -756,7 +808,7 @@ func runCheckProp(parent *native.Registry, args []native.Value) ([]native.Value,
 			failed = true
 			failingIter = i
 			failingInput = input
-			failingError = native.NewError(parent.BoruError("check_prop_error",
+			failingError = core.NewError(parent.BoruError("check_prop_error",
 				fmt.Sprintf("property returned non-Boolean (%s)", propTop.Parent().String()),
 				"Test.check-prop"))
 			break
@@ -781,9 +833,9 @@ func runCheckProp(parent *native.Registry, args []native.Value) ([]native.Value,
 	shrunkInput := failingInput
 	shrunkSource := ""
 	shrunkCost := int64(0)
-	if failed && !native.IsNone(&failingInput) && failingIter >= 0 {
+	if failed && !core.IsNone(&failingInput) && failingIter >= 0 {
 		genSv, genSrc, genCost, genOK := shrinkFailingProgram(
-			parent, genBody, args[2], seed+failingIter, maxShrinks)
+			parent, seeded, genBody, args[2], seed+failingIter, maxShrinks)
 		if genOK {
 			shrunkInput = genSv
 			shrunkSource = genSrc
@@ -804,19 +856,19 @@ func runCheckProp(parent *native.Registry, args []native.Value) ([]native.Value,
 	}
 
 	// Build the PropertyResult map.
-	result := native.NewOrderedMap()
-	result.Set("name", native.NewString(name))
-	result.Set("ok", native.NewBoolean(!failed))
-	result.Set("runs", native.NewInteger(actualRuns))
+	result := core.NewOrderedMap()
+	result.Set("name", core.NewString(name))
+	result.Set("ok", core.NewBoolean(!failed))
+	result.Set("runs", core.NewInteger(actualRuns))
 	result.Set("failing-input", failingInput)
 	result.Set("shrunk-input", shrunkInput)
-	result.Set("shrunk-source", native.NewString(shrunkSource))
-	result.Set("shrunk-cost", native.NewInteger(shrunkCost))
+	result.Set("shrunk-source", core.NewString(shrunkSource))
+	result.Set("shrunk-cost", core.NewInteger(shrunkCost))
 	result.Set("error", failingError)
 
 	// Append to the active test run so Test.results and
 	// Test.summary pick this up alongside table-driven tests.
-	resultVal := native.NewMap(result)
+	resultVal := core.NewMap(result)
 	run := activeRun(parent)
 	run.mu.Lock()
 	run.results = append(run.results, resultVal)
@@ -825,7 +877,7 @@ func runCheckProp(parent *native.Registry, args []native.Value) ([]native.Value,
 	}
 	run.mu.Unlock()
 
-	return []native.Value{resultVal}, nil
+	return []core.Value{resultVal}, nil
 }
 
 // shrinkFailingProgram runs gen-program shrinking: compile the gen
@@ -845,31 +897,33 @@ func runCheckProp(parent *native.Registry, args []native.Value) ([]native.Value,
 //
 // failingSeed is the per-iteration sub-seed (typically base-seed +
 // iteration-index) that produced the failing input. Every candidate
-// eval rebuilds rand state from this seed so replay is deterministic.
+// eval rebuilds rand state from this seed so replay is deterministic:
+// seeded builds each eval registry (seededRegistry).
 func shrinkFailingProgram(
-	parent *native.Registry,
-	genBody []native.Value,
-	propBody native.Value,
+	parent *core.Registry,
+	seeded func(int64) (*core.Registry, error),
+	genBody []core.Value,
+	propBody core.Value,
 	failingSeed int64,
 	maxShrinks int64,
-) (shrunkValue native.Value, shrunkSource string, shrunkCost int64, ok bool) {
+) (shrunkValue core.Value, shrunkSource string, shrunkCost int64, ok bool) {
 	if maxShrinks <= 0 {
-		return native.NewNone(), "", 0, false
+		return core.NewNone(), "", 0, false
 	}
 
 	// Compile the initial gen-body StackForm. Run the gen body in a
 	// sub-engine where `r` is bound to a freshly-seeded rand instance
 	// (matching what the failing iteration would have done) and a
 	// stackform.Recorder is installed to capture the execution.
-	randMap, err := w9BuildSeededRandInstance(failingSeed)
+	randMap, err := seededRandInstance(failingSeed)
 	if err != nil {
-		return native.NewNone(), "", 0, false
+		return core.NewNone(), "", 0, false
 	}
-	parent.Defs.Push("r", native.NewMap(randMap))
+	parent.Defs.Push("r", core.NewMap(randMap))
 	_, initialForm, err := stackform.Compile(parent, genBody)
 	parent.Defs.Pop("r")
 	if err != nil || initialForm == nil || initialForm.Len() == 0 {
-		return native.NewNone(), "", 0, false
+		return core.NewNone(), "", 0, false
 	}
 
 	policy := shrink.DefaultPolicy()
@@ -882,16 +936,16 @@ func shrinkFailingProgram(
 		if form == nil || form.Len() == 0 {
 			return shrink.Invalid
 		}
-		evalReg, err := w9BuildSeededRandRegistry(failingSeed)
+		evalReg, err := seeded(failingSeed)
 		if err != nil {
 			return shrink.Invalid
 		}
-		vals, err := w9StackformEval(evalReg, form)
+		vals, err := stackformEval(evalReg, form)
 		if err != nil || len(vals) == 0 {
 			return shrink.Invalid
 		}
 		candidateValue := vals[len(vals)-1]
-		res, err := checkPropBody(parent, checkPropPropParams, propBody, []native.Value{candidateValue})
+		res, err := checkPropBody(parent, checkPropPropParams, propBody, []core.Value{candidateValue})
 		if err != nil || len(res) == 0 {
 			return shrink.Invalid
 		}
@@ -916,17 +970,17 @@ func shrinkFailingProgram(
 	if reducedCost >= initialCost {
 		// No improvement. Caller should fall back to value-level
 		// shrinking on the original failing input.
-		return native.NewNone(), "", 0, false
+		return core.NewNone(), "", 0, false
 	}
 
 	// Materialise the shrunk value by re-evaluating the reduced form.
-	evalReg, err := w9BuildSeededRandRegistry(failingSeed)
+	evalReg, err := seeded(failingSeed)
 	if err != nil {
-		return native.NewNone(), "", 0, false
+		return core.NewNone(), "", 0, false
 	}
-	vals, err := w9StackformEval(evalReg, reduced)
+	vals, err := stackformEval(evalReg, reduced)
 	if err != nil || len(vals) == 0 {
-		return native.NewNone(), "", 0, false
+		return core.NewNone(), "", 0, false
 	}
 	return vals[len(vals)-1], stackform.Pretty(reduced), int64(reducedCost), true
 }
@@ -945,11 +999,11 @@ func shrinkFailingProgram(
 // (returns the failing input verbatim). Defaults to 200 when the
 // PropertySpec uses the Test.prop constructor.
 func shrinkFailingInput(
-	parent *native.Registry,
-	failingInput native.Value,
-	propBody native.Value,
+	parent *core.Registry,
+	failingInput core.Value,
+	propBody core.Value,
 	maxShrinks int64,
-) (shrunkInput native.Value, shrunkSource string, shrunkCost int64) {
+) (shrunkInput core.Value, shrunkSource string, shrunkCost int64) {
 	shrunkInput = failingInput
 	shrunkSource = ""
 	shrunkCost = 0
@@ -974,14 +1028,14 @@ func shrinkFailingInput(
 		// are always shape [PushLit(v)] (possibly nested via
 		// shrinkLiteral on a list/map) — Flatten + Run gives the
 		// reconstructed value.
-		vals, err := w9StackformEval(parent, form)
+		vals, err := stackformEval(parent, form)
 		if err != nil || len(vals) == 0 {
 			return shrink.Invalid
 		}
 		candidateValue := vals[len(vals)-1]
 		// The main loop's dispatch: the throwaway frame whose unnamed
 		// Any param makes `args.0` available inside the property body.
-		res, err := checkPropBody(parent, checkPropPropParams, propBody, []native.Value{candidateValue})
+		res, err := checkPropBody(parent, checkPropPropParams, propBody, []core.Value{candidateValue})
 		if err != nil || len(res) == 0 {
 			return shrink.Invalid
 		}
@@ -1004,7 +1058,7 @@ func shrinkFailingInput(
 	// Extract shrunk input from the reduced form. Should be a
 	// single PushLit (or a series that evaluates to one value).
 	if reducedForm != nil && len(reducedForm.Ops) > 0 {
-		if vals, err := w9StackformEval(parent, reducedForm); err == nil && len(vals) > 0 {
+		if vals, err := stackformEval(parent, reducedForm); err == nil && len(vals) > 0 {
 			shrunkInput = vals[len(vals)-1]
 		}
 	}
@@ -1015,7 +1069,7 @@ func shrinkFailingInput(
 
 // runCase executes one test body, catching errors and recording a
 // TestResult under the current describe path.
-func (run *testRun) runCase(r *native.Registry, name string, runBody func() error) {
+func (run *testRun) runCase(r *core.Registry, name string, runBody func() error) {
 	run.mu.Lock()
 	pathCopy := append([]string(nil), run.path...)
 	run.mu.Unlock()
@@ -1025,9 +1079,9 @@ func (run *testRun) runCase(r *native.Registry, name string, runBody func() erro
 	elapsed := time.Since(start)
 
 	ok := err == nil
-	var errVal native.Value
+	var errVal core.Value
 	if err != nil {
-		errVal = native.NewError(err)
+		errVal = core.NewError(err)
 		// Surface the failure loudly and NAMED at the point it happens.
 		// `Test.test` catches the error so later cases still run, which
 		// otherwise leaves the only signal a count (`Test.fail-count`)
@@ -1043,9 +1097,9 @@ func (run *testRun) runCase(r *native.Registry, name string, runBody func() erro
 			fmt.Fprintf(r.ErrOutput, "FAIL %s — %s\n", label, firstErrLine(err))
 		}
 	} else {
-		errVal = native.NewNone()
+		errVal = core.NewNone()
 	}
-	result := makeResult(name, pathCopy, ok, native.NewNone(), native.NewNone(), errVal, elapsed)
+	result := makeResult(name, pathCopy, ok, core.NewNone(), core.NewNone(), errVal, elapsed)
 
 	run.mu.Lock()
 	run.results = append(run.results, result)
@@ -1064,21 +1118,21 @@ func (run *testRun) skipCase(name string) {
 	run.mu.Lock()
 	pathCopy := append([]string(nil), run.path...)
 	run.mu.Unlock()
-	pathVals := make([]native.Value, len(pathCopy))
+	pathVals := make([]core.Value, len(pathCopy))
 	for i, p := range pathCopy {
-		pathVals[i] = native.NewString(p)
+		pathVals[i] = core.NewString(p)
 	}
-	om := native.NewOrderedMap()
-	om.Set("name", native.NewString(name))
-	om.Set("path", native.NewList(pathVals))
-	om.Set("ok", native.NewBoolean(true))
-	om.Set("skipped", native.NewBoolean(true))
-	om.Set("expected", native.NewNone())
-	om.Set("actual", native.NewNone())
-	om.Set("error", native.NewNone())
-	om.Set("duration-ms", native.NewInteger(0))
+	om := core.NewOrderedMap()
+	om.Set("name", core.NewString(name))
+	om.Set("path", core.NewList(pathVals))
+	om.Set("ok", core.NewBoolean(true))
+	om.Set("skipped", core.NewBoolean(true))
+	om.Set("expected", core.NewNone())
+	om.Set("actual", core.NewNone())
+	om.Set("error", core.NewNone())
+	om.Set("duration-ms", core.NewInteger(0))
 	run.mu.Lock()
-	run.results = append(run.results, native.NewMap(om))
+	run.results = append(run.results, core.NewMap(om))
 	run.mu.Unlock()
 }
 
@@ -1095,39 +1149,39 @@ func firstErrLine(err error) string {
 
 // makeResult builds a TestResult Map value matching the schema declared
 // in the boru preamble (testBoruPreamble).
-func makeResult(name string, path []string, ok bool, expected, actual, errVal native.Value, elapsed time.Duration) native.Value {
-	pathVals := make([]native.Value, len(path))
+func makeResult(name string, path []string, ok bool, expected, actual, errVal core.Value, elapsed time.Duration) core.Value {
+	pathVals := make([]core.Value, len(path))
 	for i, p := range path {
-		pathVals[i] = native.NewString(p)
+		pathVals[i] = core.NewString(p)
 	}
-	om := native.NewOrderedMap()
-	om.Set("name", native.NewString(name))
-	om.Set("path", native.NewList(pathVals))
-	om.Set("ok", native.NewBoolean(ok))
+	om := core.NewOrderedMap()
+	om.Set("name", core.NewString(name))
+	om.Set("path", core.NewList(pathVals))
+	om.Set("ok", core.NewBoolean(ok))
 	om.Set("expected", expected)
 	om.Set("actual", actual)
 	om.Set("error", errVal)
-	om.Set("duration-ms", native.NewInteger(elapsed.Milliseconds()))
-	return native.NewMap(om)
+	om.Set("duration-ms", core.NewInteger(elapsed.Milliseconds()))
+	return core.NewMap(om)
 }
 
 // asTable wraps the accumulated results as a TableData value so the
 // caller can pipe them through `Report.table`.
-func (run *testRun) asTable() native.Value {
+func (run *testRun) asTable() core.Value {
 	run.mu.Lock()
 	defer run.mu.Unlock()
-	rec := native.NewOrderedMap()
-	rec.Set("name", native.NewTypeLiteral(native.TString))
-	rec.Set("path", native.NewTypeLiteral(native.TList))
-	rec.Set("ok", native.NewTypeLiteral(native.TBoolean))
-	rec.Set("expected", native.NewTypeLiteral(native.TAny))
-	rec.Set("actual", native.NewTypeLiteral(native.TAny))
-	rec.Set("error", native.NewTypeLiteral(native.TAny))
-	rec.Set("duration-ms", native.NewTypeLiteral(native.TInteger))
-	rows := make([]native.Value, len(run.results))
+	rec := core.NewOrderedMap()
+	rec.Set("name", core.NewTypeLiteral(core.TString))
+	rec.Set("path", core.NewTypeLiteral(core.TList))
+	rec.Set("ok", core.NewTypeLiteral(core.TBoolean))
+	rec.Set("expected", core.NewTypeLiteral(core.TAny))
+	rec.Set("actual", core.NewTypeLiteral(core.TAny))
+	rec.Set("error", core.NewTypeLiteral(core.TAny))
+	rec.Set("duration-ms", core.NewTypeLiteral(core.TInteger))
+	rows := make([]core.Value, len(run.results))
 	copy(rows, run.results)
-	return native.NewValueRaw(native.TList, native.TableData{
-		Record: native.RecordTypeInfo{Fields: rec},
+	return core.NewValueRaw(core.TList, core.TableData{
+		Record: core.RecordTypeInfo{Fields: rec},
 		Rows:   rows,
 	})
 }
@@ -1138,13 +1192,13 @@ func (run *testRun) asTable() native.Value {
 // This is the readable CI summary §11b.5 asks for: `Test.results`
 // returns the full 7-column table + PropertyResult dumps, which is hard
 // to scan in logs.
-func (run *testRun) report() native.Value {
+func (run *testRun) report() core.Value {
 	run.mu.Lock()
 	defer run.mu.Unlock()
 	var b strings.Builder
 	passed, failed, skipped := 0, 0, 0
 	for _, res := range run.results {
-		m, _ := native.AsMap(res)
+		m, _ := core.AsMap(res)
 		if m == nil {
 			continue
 		}
@@ -1160,7 +1214,7 @@ func (run *testRun) report() native.Value {
 			failed++
 			detail := resultStringField(m, "error")
 			if detail == "" || detail == "none" {
-				if fi, ok := m.Get("failing-input"); ok && !native.IsNoneShape(fi) {
+				if fi, ok := m.Get("failing-input"); ok && !core.IsNoneShape(fi) {
 					detail = "failing-input: " + fi.String()
 				}
 			}
@@ -1175,14 +1229,14 @@ func (run *testRun) report() native.Value {
 	if skipped > 0 {
 		fmt.Fprintf(&b, ", %d skipped", skipped)
 	}
-	return native.NewString(b.String())
+	return core.NewString(b.String())
 }
 
 // resultStringField returns the named field rendered as a string, or ""
 // when absent / None.
-func resultStringField(m native.ReadMap, key string) string {
+func resultStringField(m core.ReadMap, key string) string {
 	v, ok := m.Get(key)
-	if !ok || native.IsNoneShape(v) {
+	if !ok || core.IsNoneShape(v) {
 		return ""
 	}
 	if s, err := v.AsConcreteString(); err == nil {
@@ -1192,7 +1246,7 @@ func resultStringField(m native.ReadMap, key string) string {
 }
 
 // resultBoolField returns the named Boolean field, false when absent.
-func resultBoolField(m native.ReadMap, key string) bool {
+func resultBoolField(m core.ReadMap, key string) bool {
 	v, ok := m.Get(key)
 	if !ok {
 		return false
@@ -1202,16 +1256,16 @@ func resultBoolField(m native.ReadMap, key string) bool {
 }
 
 // summary builds a {total, passed, failed} Map for quick reporting.
-func (run *testRun) summary() native.Value {
+func (run *testRun) summary() core.Value {
 	run.mu.Lock()
 	defer run.mu.Unlock()
 	total := len(run.results)
 	failed := run.failures
-	om := native.NewOrderedMap()
-	om.Set("total", native.NewInteger(int64(total)))
-	om.Set("passed", native.NewInteger(int64(total-failed)))
-	om.Set("failed", native.NewInteger(int64(failed)))
-	return native.NewMap(om)
+	om := core.NewOrderedMap()
+	om.Set("total", core.NewInteger(int64(total)))
+	om.Set("passed", core.NewInteger(int64(total-failed)))
+	om.Set("failed", core.NewInteger(int64(failed)))
+	return core.NewMap(om)
 }
 
 // invokeSubject runs a subject word against an input list in the
@@ -1228,20 +1282,20 @@ func (run *testRun) summary() native.Value {
 // word, a body the compiler cannot lower — takes the seam's interpreter path,
 // which raises exactly what the fresh engine raised. Either way an error is
 // the invoke's Error VALUE, never a raise.
-func invokeSubject(parent *native.Registry, name string, inputArg native.Value) ([]native.Value, error) {
-	inputs, err := native.RequireConcreteList(inputArg, "Test.invoke")
+func invokeSubject(parent *core.Registry, name string, inputArg core.Value) ([]core.Value, error) {
+	inputs, err := core.RequireConcreteList(inputArg, "Test.invoke")
 	if err != nil {
 		return nil, err
 	}
-	body := native.NewList(dottedWordTokens(name))
-	stack, runErr := native.InvokeBody(parent, body, inputs.Slice())
+	body := core.NewList(dottedWordTokens(name))
+	stack, runErr := core.InvokeBody(parent, body, inputs.Slice())
 	if runErr != nil {
-		return []native.Value{native.NewError(runErr)}, nil
+		return []core.Value{core.NewError(runErr)}, nil
 	}
 	if len(stack) == 0 {
-		return []native.Value{native.NewNone()}, nil
+		return []core.Value{core.NewNone()}, nil
 	}
-	return []native.Value{stack[len(stack)-1]}, nil
+	return []core.Value{stack[len(stack)-1]}, nil
 }
 
 // dottedWordTokens returns the token sequence the engine would
@@ -1251,15 +1305,15 @@ func invokeSubject(parent *native.Registry, name string, inputArg native.Value) 
 // subject as either `sqrt/q` (when the user has imported the
 // module's words flat) or `MathUtil.sqrt/q` (the more common
 // form, when the user has the bare module import).
-func dottedWordTokens(name string) []native.Value {
+func dottedWordTokens(name string) []core.Value {
 	parts := strings.Split(name, ".")
 	if len(parts) == 1 {
-		return []native.Value{native.NewWord(name)}
+		return []core.Value{core.NewWord(name)}
 	}
-	out := make([]native.Value, 0, 1+2*(len(parts)-1))
-	out = append(out, native.NewWord(parts[0]))
+	out := make([]core.Value, 0, 1+2*(len(parts)-1))
+	out = append(out, core.NewWord(parts[0]))
 	for _, p := range parts[1:] {
-		out = append(out, native.NewWord("dot"), native.NewAtom(p))
+		out = append(out, core.NewWord("dot"), core.NewAtom(p))
 	}
 	return out
 }
@@ -1268,15 +1322,15 @@ func dottedWordTokens(name string) []native.Value {
 // false, none and the None type literal are falsy; everything else is
 // truthy. This keeps `Assert.ok` aligned with the language's other
 // boolean coercion sites without introducing a new rule.
-func isTruthy(v native.Value) bool {
-	if native.IsNone(&v) {
+func isTruthy(v core.Value) bool {
+	if core.IsNone(&v) {
 		return false
 	}
-	if v.Parent().ConformsTo(native.TBoolean) {
-		b, _ := native.AsBoolean(v)
+	if v.Parent().ConformsTo(core.TBoolean) {
+		b, _ := core.AsBoolean(v)
 		return b
 	}
-	if native.IsBareTypeNode(&v) {
+	if core.IsBareTypeNode(&v) {
 		return false
 	}
 	return true
