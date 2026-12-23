@@ -334,10 +334,10 @@ IO.close f
 }
 
 // A MODULE BODY gets the terminal probe too, alongside the environment and the
-// argument vector (ModuleInheritedCaps, native_module_module.go). boru:cli is the library
-// that needs it: its help rendering colours only when stdout is a terminal, and
-// without the inheritance that decision read "never a terminal" one import deep
-// while the importing program read the truth.
+// argument vector (native.ModuleInheritedCaps, module_host.go). boru:cli is the
+// library that needs it: its help rendering colours only when stdout is a
+// terminal, and without the inheritance that decision read "never a terminal"
+// one import deep while the importing program read the truth.
 func TestStreamProbeReachesModuleBodies(t *testing.T) {
 	a, err := lang.New(lang.Options{Streams: capabilities.FixedStreamProbe{
 		Terminal: map[string]bool{"stdout": true},

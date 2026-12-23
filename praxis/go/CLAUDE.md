@@ -18,10 +18,12 @@ from slice 7, `boru:log` (`modules/log`); from slice 8, `boru:io`, with
 the file, stream and environment words (`modules/io`); from slice 9,
 the words of the process model — processes, services and the Patrun
 table they route through (`process`); from slice 10, `boru:net`, with
-fetch, the sockets, the codecs and TLS (`modules/net`); and, from slice
-11, `boru:tui` and `boru:vault` (`modules/tui`, `modules/vault`), whose
-terminal and vault are the host's to give. The other words follow from
-`lang` by slices. It sits below `lang`:
+fetch, the sockets, the codecs and TLS (`modules/net`); from slice 11,
+`boru:tui` and `boru:vault` (`modules/tui`, `modules/vault`), whose
+terminal and vault are the host's to give; and, from slice 12, the
+loader of the modules a file holds (`loader`), the two hooks the module
+words leave to the host. The other words follow from `lang` by slices.
+It sits below `lang`:
 
 ```
 core/go  ←  parser/go  ←  pure/go  ←  praxis/go  ←  lang/go  ←  cmd/go
@@ -64,7 +66,12 @@ sends as boru:net's JSON codec does), `tuikit` and pure's kit; and
 `modules/vault` the kernel, the checker, basic, the root package with
 `capabilities` and `policy` (a credential's request, the `vault` gate),
 `modules/net` (a vault identity is a TLS client identity) and pure's
-kit.
+kit; and `loader` the kernel, the root package with `capabilities` and
+`policy` (a body's file access, the gate of a file module's import),
+`modules/io` (a data file reads as boru:io's `read` does, and a body
+takes the slots of its importer's formats), pure (a body runs as the
+module words run one, `RunModuleBodyCover`) and `pure/format` (the
+default extensions).
 
 ## What lives here
 
@@ -220,6 +227,29 @@ kit.
   or a vault, which only a host gives. `boru:vault-tui`, the vault's app
   written in boru, stays in `lang` until the whole-language modules move:
   its body runs on the language.
+- `loader/` — the loader of the modules a file holds (`loader.go`): the
+  two hooks of the kernel's module registry that the module words
+  (pure's `InstallModule`) leave to the host, since finding and reading
+  a file is an effect. `Install(r, Host)` sets both. `Modules.Loader`
+  finds the module a path or a bare name names (a bare name under
+  `.boru/`, from the working directory up; a folder by the `main` of the
+  `.boru/boru.json` that `boru prep` writes in it, else its
+  `index.boru`), runs a `.boru` file as a module, with the resources
+  that manifest lists, and reads a data file as boru:io's `read` does. `Modules.NewBody` builds the registry a body
+  runs on with the host's `Host.NewRegistry`, and gives it its
+  importer's file access and in-memory overlay, formats, extensions,
+  policy, streams and observe hooks, and the capability slots
+  `Host.Inherited` names, read at each body (`lang` names
+  `native.ModuleInheritedCaps`, which its modules extend at init).
+  Without a `NewRegistry` a module body is refused and only data files
+  are read. An import is refused when its file's import is still in
+  progress (`import_cycle`, NUR537), past `MaxImportDepth` file imports
+  (`evaluation_limit`), and when the policy refuses the file module,
+  named by its clean ref (`modules.import`; NUR079, NUR562).
+  `Resolve(r, ref)` loads a module as `import` does without binding its
+  exports, for `describe`. `lang` installs the loader on every registry
+  it builds (`lang/go/native/module_host.go`); its tests of the module
+  words through `lang.New()` stay there.
 - `output/` — `print` (`print.go`): `InstallPrint` installs the set
   `praxis/print`, whose one word writes a value's print form
   (`core.FormatForPrintStrict`) and a newline to the registry's
@@ -415,9 +445,9 @@ words, and move here with them.
 The words come here from `lang` by slices (design/CLI-BASE-LAYER.0.md
 §3.6 and §11). `print`, the source-location words, `boru:rand`,
 `boru:time-util`, `boru:log`, `boru:io`, with the file and environment
-words, the process model's words, fetch, `boru:net` and TLS, and
-`boru:tui` and `boru:vault` are here; next are `help`, `describe` and
-`referent` with the file loader of modules; then `boru:debug`, `vm`,
-`repl` and `test`, with `boru:vault-tui`. Each slice leaves `lang.New()`
+words, the process model's words, fetch, `boru:net` and TLS,
+`boru:tui` and `boru:vault`, and the loader of the modules a file holds
+are here; next are `help`, `describe` and `referent`; then
+`boru:debug`, `vm`, `repl` and `test`, with `boru:vault-tui`. Each slice leaves `lang.New()`
 as it was — the signature comparison and the corpus are main's — and is
 recorded in the plan.

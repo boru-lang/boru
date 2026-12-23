@@ -179,9 +179,9 @@ failure, matching how native words signal errors.
 
 The `import` word already dispatches on the reference shape in
 `pure/go/module_import.go`: `isNativeModImport` (`boru:`), then the
-host's loader (`Modules.Loader`; lang's `fileLoader` in
-`lang/go/native/native_module_module.go`) for `isDataFile`, `isFilePath`
-and a bare module. The `go:` form adds one parallel branch.
+host's loader (`Modules.Loader`; the one `lang` installs is praxis's, in
+`praxis/go/loader/loader.go`) for `isDataFile`, `isFilePath` and a bare
+module. The `go:` form adds one parallel branch.
 
 | Concern            | Native modules (`boru:`)                          | Go modules (`go:`) — proposed |
 |--------------------|--------------------------------------------------|-------------------------------|
@@ -190,7 +190,7 @@ and a bare module. The `go:` form adds one parallel branch.
 | Builder            | `BuildXxxModule` (static `Natives` slice)        | reflection-generated exports  |
 | Descriptor         | `ModuleDesc` with `Exports` (`core/go/value.go`)  | same `ModuleDesc` shape       |
 | Install            | `installExports` / `MarkLoaded`                  | identical                     |
-| Introspect-only    | `ResolveAnyModule` (for `describe`)              | extend with the `go:` branch  |
+| Introspect-only    | `loader.Resolve` (for `describe`)                | extend with the `go:` branch  |
 
 The reflected builder mirrors boru:math-util's (`buildMath`, `pure/go/modules/math.go`):
 create an isolated sub-registry, register one generated word per Go symbol,
@@ -301,9 +301,9 @@ registered; behaviour is deterministic across runs.
 4. `lang/go/modules/` — a `go:` resolver that builds a `ModuleDesc` from a
    host-registered symbol map (mirror `buildMath`; inner sigs
    `BarrierPos: -1`).
-5. `pure/go/module_import.go` and `lang/go/native/native_module_module.go` —
+5. `pure/go/module_import.go` and `praxis/go/loader/loader.go` —
    `isGoModImport` / `resolveGoMod` branches in `import` and
-   `ResolveAnyModule`.
+   `loader.Resolve`.
 6. `lang/go/boru.go` — `(*Boru).RegisterGoPackage` (or an `Options` field) and
    wiring of the new resolver, parallel to `modules.InstallResolver`.
 7. `lang/go/policy/` — a `go`/`go-modules` scope gating the import op.

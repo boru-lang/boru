@@ -645,7 +645,7 @@ root-finding word in §8.2 is `Origin.root`.
 ### 8.2 The words
 
 Module id `boru:origin` in code, documented as `boru:origin` — the resolver still
-matches `strings.HasPrefix(path, "boru:")` (`native_module_module.go:743`) while
+matches `strings.HasPrefix(path, "boru:")` (`pure/go/module_import.go`) while
 the docs run ahead of the engine, exactly as
 `test/go/docexamples/docexamples_test.go:69-70` already allows for other
 modules.

@@ -12,11 +12,12 @@ import (
 // to their consumer; this file holds only the seams shared by several
 // files of the package.
 
-// newSubRegistry seams DefaultRegistry for the init-error arm of
-// newModuleBody (native_module_module.go), the registry a native module's
-// boru body runs in. It is assigned in init, not by its declaration:
-// Register gives every registry newModuleBody, which calls it, so a
-// declaration naming DefaultRegistry would make an initialisation cycle.
+// newSubRegistry seams DefaultRegistry for the registry a module body runs
+// on (moduleHost's NewRegistry, which the loader of the modules a file
+// holds calls: praxis/go/loader). It is assigned in init, not by its
+// declaration: Register gives every registry the loader, which calls it,
+// so a declaration naming DefaultRegistry would make an initialisation
+// cycle.
 var newSubRegistry func(providers ...func(*Registry)) (*Registry, error)
 
 func init() { newSubRegistry = DefaultRegistry }

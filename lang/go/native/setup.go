@@ -78,11 +78,12 @@ func DefaultRegistryWithPolicy(p policy.Policy, providers ...func(*Registry)) (*
 	// could each create a holder — two buffers over one input, each taking
 	// bytes meant for the other's reads.
 	//
-	// And it must exist before any `import`: newModuleBody snapshots the
-	// ModuleInheritedCaps slots at IMPORT time (native_module_module.go), so a
-	// holder created later is not inherited, and a module body that read stdin
-	// first would open a SECOND buffer over the importer's reader and eat its
-	// bytes. Existing at construction makes the snapshot copy the pointer.
+	// And it must exist before any `import`: the loader of file modules
+	// (praxis/go/loader) copies the ModuleInheritedCaps slots into a body's
+	// registry at IMPORT time (module_host.go), so a holder created later is
+	// not inherited, and a module body that read stdin first would open a
+	// SECOND buffer over the importer's reader and eat its bytes. Existing at
+	// construction makes the snapshot copy the pointer.
 	installStdinLines(r)
 
 	// Default SQLite store.

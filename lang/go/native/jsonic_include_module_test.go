@@ -86,7 +86,7 @@ func TestJsonicIncludeInModuleBodyFollowsPolicy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	body, err := newModuleBody(parent)
+	body, err := parent.Modules.NewBody(parent)
 	if err != nil {
 		t.Fatal(err)
 	}

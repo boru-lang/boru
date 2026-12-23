@@ -284,12 +284,13 @@ func resolveTargets(args []string) ([]Target, error) {
 // that did not come from a file.
 //
 // The result must be ABSOLUTE. It is assigned to the registry's BaseDir,
-// and `resolveBareModule` walks parents from there looking for a `.boru/`
-// package directory; that walk terminates when `filepath.Dir(dir) == dir`,
-// which a relative anchor reaches immediately. A relative anchor therefore
-// truncates the search and the checker reports fabricated `undefined_word`
-// errors against perfectly good code — the worst failure class for a gate
-// people run in CI. `build.go` anchors absolutely for the same reason.
+// and the loader's `resolveBareModule` (praxis/go/loader) walks parents
+// from there looking for a `.boru/` package directory; that walk
+// terminates when `filepath.Dir(dir) == dir`, which a relative anchor
+// reaches immediately. A relative anchor therefore truncates the search
+// and the checker reports fabricated `undefined_word` errors against
+// perfectly good code — the worst failure class for a gate people run in
+// CI. `build.go` anchors absolutely for the same reason.
 //
 // Falling back to the relative directory when Abs fails keeps the previous
 // behaviour rather than dropping the anchor entirely: Abs only fails when

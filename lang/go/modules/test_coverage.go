@@ -71,9 +71,10 @@ func activeCover(parent *native.Registry) *testCover {
 // collector CoverageFor / Test.coverage report from, returning the disarm func.
 // The `boru test --coverage` runner arms it BEFORE running a test file so that
 // (a) reg.CoverageArmed() is true when the file imports a user module — which
-// makes loadFileModule tag the module and register its source (feature C) —
-// and (b) the module's executed rows accumulate for CoverageFor to report. It
-// is the external twin of what Test.cover arms around its own body.
+// makes the file loader (praxis/go/loader) tag the module and register its
+// source (feature C) — and (b) the module's executed rows accumulate for
+// CoverageFor to report. It is the external twin of what Test.cover arms
+// around its own body.
 func ArmCoverageCollector(reg *native.Registry) func() {
 	return reg.ArmCoverageHook(activeCover(reg).record)
 }

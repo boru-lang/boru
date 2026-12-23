@@ -12,6 +12,7 @@ import (
 	"github.com/boru-lang/boru/lang/go"
 	"github.com/boru-lang/boru/lang/go/native"
 	"github.com/boru-lang/boru/praxis/go/capabilities"
+	"github.com/boru-lang/boru/praxis/go/loader"
 )
 
 // The levels the language layer bounds for itself, on what the kernel's
@@ -19,7 +20,7 @@ import (
 //
 //   - a file IMPORT in progress. A file met again while its own import is
 //     still running is refused where the cycle closes (import_cycle), and a
-//     chain of imports at native.MaxImportDepth. Two files that imported
+//     chain of imports at loader.MaxImportDepth. Two files that imported
 //     each other were ten gigabytes and a minute from the count's refusal
 //     (NUR537).
 //   - a SANDBOX in progress, to the depth the policy allows
@@ -268,7 +269,7 @@ func TestImportChainIsBoundedAtMaxImportDepth(t *testing.T) {
 	if testing.Short() {
 		t.Skip("three chains of a hundred imports, each a registry of its own")
 	}
-	max := native.MaxImportDepth
+	max := loader.MaxImportDepth
 
 	// A chain of exactly as many imports as may be in progress is loaded:
 	// m0 … m<max-1>, the last importing nothing.

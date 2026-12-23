@@ -92,8 +92,9 @@ Hot swap usually dies at the compiler; here it already survived it:
   module re-runs the stamp sweep at load (§2.3), the **new** generation
   enters compiled execution immediately either way.
 - The one hard boundary: a **force-compiled program bakes its imports at
-  the compile pass** ("the VM program does not re-import",
-  `lang/go/native/native_module_module.go`, the `!Compiling` comment).
+  the compile pass** ("the VM program does not re-import", then
+  `lang/go/native/native_module_module.go`'s `!Compiling` comment; its
+  successor is in `pure/go/module.go`).
   Hot reload is an interpreter-path feature; a compiled unit re-enters
   the new world only through the fallback above, or by re-stamping at the
   next module load.

@@ -14,11 +14,12 @@ import (
 
 // TestNUR562FileModuleRefIsMatchedClean pins NUR562's half for imports. A
 // file module is named, for the policy, by its ref in clean form, keeping
-// the `./` of a ref relative to its importer (native.fileModuleKey): a rule
-// over refs admitting `./vetted/**` used to admit `./vetted/../evil.boru`,
-// which reads evil.boru beside vetted/. The import check, the module's own
-// subscope and its per-export gates all take the clean ref, so one profile
-// entry names a module however its import spells it.
+// the `./` of a ref relative to its importer (praxis/go/loader's
+// fileModuleKey): a rule over refs admitting `./vetted/**` used to admit
+// `./vetted/../evil.boru`, which reads evil.boru beside vetted/. The import
+// check, the module's own subscope and its per-export gates all take the
+// clean ref, so one profile entry names a module however its import spells
+// it.
 func TestNUR562FileModuleRefIsMatchedClean(t *testing.T) {
 	dir := t.TempDir()
 	for name, body := range map[string]string{

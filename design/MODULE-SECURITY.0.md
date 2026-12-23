@@ -278,7 +278,7 @@ from the code in three material ways.
 | `install:false` structural denial | `SetHostFileOps`/`Formats`/`SQLite` and boru:log's `SetHostSinks` delete the slot; accessor returns a not-installed stub | **live** |
 | An aontu include, `@"path"` (`parse aontu`, `boru:model`) | `native/aontu.go::AontuIncludeRefusal` — aontu reads the file itself, past the file operations, so the include is refused unless the run's file access is unrestricted (the OS file operations with no policy, mount or `__sys.fs` `mem`/`overlay`); `boru check` folds no source with one | **live** (NUR560, 2026-12-17): refused, not gated — no rule allows it until aontu takes a resolver |
 | A jsonic include, `@"path"` (`read` of a jsonic document, from a file or a stream) | `praxis/go/modules/io/formats.go::readingFormat` — each read gives the jsonic format a resolver over the reading registry's `EffectiveFileOps`: its policy-wrapped file operations, a mount, `__sys.fs` `mem`/`overlay`, a check's model; a refused include reads as not found (`multisource_not_found`) | **live** (NUR561, 2026-12-18): the registry's jsonic format used to hold one resolver over the operating system's file operations, built before the policy wrapped them, so an include read past a path rule, the `sandbox` and `compute` profiles and `__sys.fs` |
-| A path a rule is matched against (`fileops` `path` and `to`; a file module's ref, for `modules.import`, its subscope and `modules.call`) | `policy.CleanPath` — the evaluator matches a `fileops` check's `path` and `to` in clean form (`.` and `..` resolved lexically, separators collapsed, `/`); `permissioned_fileops.go` checks that path and hands the operation the same one; a file module is named by its ref cleaned, keeping a leading `./` (`native_module_module.go::fileModuleKey`) | **live** (NUR562, 2026-12-22): a rule was matched against the path as written, where `**` matches `..`, so `allow read where path ["allowed/**"]` read `allowed/../secret` — directly, through an absolute path and through a jsonic include — and refused `./allowed/x`; past a symbolic link the operating system walked `..` from the link's target; `allow import where module ["./vetted/**"]` ran `./vetted/../evil.boru`. Lexical: a link under an allowed directory leads where it points |
+| A path a rule is matched against (`fileops` `path` and `to`; a file module's ref, for `modules.import`, its subscope and `modules.call`) | `policy.CleanPath` — the evaluator matches a `fileops` check's `path` and `to` in clean form (`.` and `..` resolved lexically, separators collapsed, `/`); `permissioned_fileops.go` checks that path and hands the operation the same one; a file module is named by its ref cleaned, keeping a leading `./` (`praxis/go/loader/loader.go::fileModuleKey`) | **live** (NUR562, 2026-12-22): a rule was matched against the path as written, where `**` matches `..`, so `allow read where path ["allowed/**"]` read `allowed/../secret` — directly, through an absolute path and through a jsonic include — and refused `./allowed/x`; past a symbolic link the operating system walked `..` from the link's target; `allow import where module ["./vetted/**"]` ran `./vetted/../evil.boru`. Lexical: a link under an allowed directory leads where it points |
 | Module *export* call | policy evaluator `checkModuleCall` (`Check("modules","call",{module,export})`) | **LIVE (NUR045, 2026-08-02).** The export's policy identity is stamped onto its dispatchable signatures at module-resolution time (`eng.StampModuleCallGates`); every dispatch chokepoint on both engines gates on that stamp, so per-export deny rules (e.g. `boru:time-util deny sleep`) are enforced — including through a parked fn value. Profiles with no per-export rules pay one precomputed boolean. |
 | SQLite / env / process / clock per-op | `GlobalsFor` binds them, but no production `Check("sqlite"/"env"/"process"/"clock",…)` | **inert** (only `Installed(sqlite)` on/off is enforced) |
 | `mutate` / `system-info` hard-caps | in the enum; no `GlobalsFor` binding; no production `CheckGlobal` callers | **inert** |
@@ -303,8 +303,8 @@ the rest of this note builds on.
 ### 3.4 Isolation and marshalling (two more corrections)
 
 - **Imported boru modules do NOT start blank.** `RunModuleBody`
-  (`pure/go/module.go`) runs a file module in a fresh sub-registry — lang's
-  `newModuleBody` (`native_module_module.go`) builds it — but
+  (`pure/go/module.go`) runs a file module in a fresh sub-registry — the
+  module loader's body hook (`praxis/go/loader`) builds it — but
   **inherits the parent's host capabilities into it**:
   `SetHostFileOps(modReg, HostFileOps(parent))` (already the policy-wrapped
   `permissionedFileOps`), plus formats, extensions, streams, and
@@ -621,7 +621,7 @@ scaffolded:
    so `boru:vm` recursion is refused at the composed limit. The import path
    has a bound of its own rather than the policy's: a file whose import is
    still in progress is refused where it is met again (`import_cycle`), and a
-   chain of file imports that is no cycle at `native.MaxImportDepth` (100) —
+   chain of file imports that is no cycle at `loader.MaxImportDepth` (100) —
    a file import is not a grant a policy attenuates by depth, and a hundred
    is what a registry a level costs allows. *(fixes the §3.6 inert-limit gap
    for depth)*

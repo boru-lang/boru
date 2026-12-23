@@ -112,7 +112,7 @@ type Config struct {
 	// EntryDir is the absolute directory of the entry file at build time. It
 	// is the working directory the in-memory file system resolves relative
 	// imports against, so the keys in Files (which are absolute paths) match
-	// what loadFileModule asks for at run time.
+	// what the module loader (praxis/go/loader) asks for at run time.
 	EntryDir string `json:"entryDir,omitempty"`
 	// Files maps absolute path -> file bytes for the entry and every
 	// transitively-imported .boru file. Empty when the program imports only
@@ -256,7 +256,7 @@ func Main(cfg Config, args []string, _ io.Reader, stdout, stderr io.Writer) int 
 		// may do; it does not stop it running. Both cases are pinned below.
 		a.SetFileOps(bundledFirst{FileOps: a.HostFileOps(), mem: mem})
 		// Anchor relative imports to the BUILD-TIME entry directory. Without
-		// this, resolveImportPath leaves `./lib.boru` relative (it only joins
+		// this, the loader leaves `./lib.boru` relative (it only joins
 		// when BaseDir is set), the file layer resolves it against the RUN-TIME
 		// process cwd, and the bundle — keyed by build-machine absolute paths —
 		// is never consulted at all. bundledFirst alone does not fix that: it
