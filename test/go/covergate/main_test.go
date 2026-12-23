@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -214,12 +215,62 @@ func TestRunPassAndFail(t *testing.T) {
 	if !strings.Contains(errb.String(), "below the 100.0% floor") {
 		t.Errorf("fail output = %q, want floor message", errb.String())
 	}
+	// The failure names what is uncovered, file by file, with its weight.
+	eng := strings.Index(errb.String(), "covergate: uncovered eng/go/a.go:3.1,4.2 (2 stmts)\n")
+	lang := strings.Index(errb.String(), "covergate: uncovered lang/go/b.go:1.1,2.2 (5 stmts)\n")
+	if eng < 0 || lang < 0 || eng > lang {
+		t.Errorf("fail output = %q, want eng/go/a.go's uncovered block, then lang/go/b.go's", errb.String())
+	}
 
-	// A lowered threshold admits the same partial profile (3/10 = 30%).
+	// A lowered threshold admits the same partial profile (3/10 = 30%),
+	// and a pass names nothing.
 	out.Reset()
 	errb.Reset()
 	if code := run([]string{"-root", root, "-threshold", "25", partial}, &out, &errb); code != 0 {
 		t.Fatalf("run(-threshold 25) = %d, want 0; stderr %s", code, errb.String())
+	}
+	if strings.Contains(errb.String(), "uncovered") {
+		t.Errorf("pass under a lowered floor named blocks: %q", errb.String())
+	}
+}
+
+// TestRunNamesUncoveredBlocks: a failing gate names the uncovered blocks in
+// source order — line 10 after line 9, not before it as the text sorts — up
+// to maxListed, then says how many more; a block of no statements is not one.
+func TestRunNamesUncoveredBlocks(t *testing.T) {
+	var src, prof strings.Builder
+	src.WriteString("package a\n")
+	prof.WriteString("mode: set\n")
+	n := maxListed + 2
+	for line := n; line >= 1; line-- { // written backwards: the gate sorts
+		fmt.Fprintf(&prof, "github.com/boru-lang/boru/eng/go/a.go:%d.1,%d.9 1 0\n", line+1, line+1)
+	}
+	for line := 1; line <= n+1; line++ {
+		src.WriteString("var _ = 1\n")
+	}
+	prof.WriteString("github.com/boru-lang/boru/eng/go/a.go:1.1,1.9 0 0\n")
+	root := fixtureRoot(t, map[string]string{"eng/go/a.go": src.String()})
+
+	var out, errb bytes.Buffer
+	if code := run([]string{"-root", root, writeProfile(t, "many.out", prof.String())}, &out, &errb); code != 1 {
+		t.Fatalf("run = %d, want 1; stderr %s", code, errb.String())
+	}
+	var named []string
+	for _, l := range strings.Split(errb.String(), "\n") {
+		if rest, ok := strings.CutPrefix(l, "covergate: uncovered "); ok {
+			named = append(named, rest)
+		}
+	}
+	if len(named) != maxListed {
+		t.Fatalf("named %d blocks, want %d: %q", len(named), maxListed, errb.String())
+	}
+	for i, got := range named {
+		if want := fmt.Sprintf("eng/go/a.go:%d.1,%d.9 (1 stmts)", i+2, i+2); got != want {
+			t.Fatalf("block %d named %q, want %q", i, got, want)
+		}
+	}
+	if !strings.Contains(errb.String(), "covergate: … and 2 more uncovered blocks\n") {
+		t.Errorf("fail output = %q, want the count past the cap", errb.String())
 	}
 }
 

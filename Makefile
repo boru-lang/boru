@@ -767,7 +767,7 @@ cover-check:
 	@echo "==> [cover-check] START — analysing the current modules' profiles in $(abspath $(COVER_DIR)) against floor $(GATE_FLOOR)%"
 	@[ -n "$(COVER_XOUTS)" ] || { echo "==> [cover-check] no profile for any current module in $(COVER_DIR) — run make cover-profile first"; exit 1; }
 	@cd test/go && go run ./covergate -threshold $(GATE_FLOOR) -root $(CURDIR) $(abspath $(COVER_XOUTS)) \
-	  || { echo "==> [cover-check] FAILED — below the $(GATE_FLOOR)% floor (see the uncovered count above)"; exit 1; }
+	  || { echo "==> [cover-check] FAILED — below the $(GATE_FLOOR)% floor (see the uncovered blocks named above)"; exit 1; }
 	@echo "==> [cover-check] PASS"
 
 # COVER=1 makes CI's test jobs the merged gate's profile run: test-module and
@@ -785,7 +785,7 @@ cover-check-ci:
 	@ls $(COVER_CI_DIR)/*.xout > /dev/null 2>&1 || { echo "==> [cover-check-ci] no profiles in $(COVER_CI_DIR)"; exit 1; }
 	@echo "==> [cover-check-ci] merging $$(ls $(COVER_CI_DIR)/*.xout | wc -l | tr -d ' ') profiles against floor $(GATE_FLOOR)%"
 	@cd test/go && go run ./covergate -threshold $(GATE_FLOOR) -root $(CURDIR) $(COVER_CI_DIR)/*.xout \
-	  || { echo "==> [cover-check-ci] FAILED — below the $(GATE_FLOOR)% floor (see the uncovered count above)"; exit 1; }
+	  || { echo "==> [cover-check-ci] FAILED — below the $(GATE_FLOOR)% floor (see the uncovered blocks named above)"; exit 1; }
 	@echo "==> [cover-check-ci] PASS"
 
 # cover-gate announces each STAGE's start and finish on its own line, so a

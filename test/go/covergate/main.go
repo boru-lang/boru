@@ -6,7 +6,9 @@
 // tests instrument eng, cmd's instrument both, …); covergate dedupes
 // by source block, taking the maximum hit count, so a statement counts
 // as covered when ANY suite reaches it. It prints a per-module table
-// and fails (exit 1) when total coverage is below the threshold.
+// and fails (exit 1) when total coverage is below the threshold, naming
+// the uncovered blocks — the first maxListed of them, in source order — so
+// a CI log says what is missing without the profiles it merged.
 //
 // Provably-unreachable defensive guards are excluded from the floor by an
 // inline `//covergate:allow <reason>` comment on the guard's OPENING line —
@@ -51,6 +53,10 @@ import (
 var osExit = os.Exit
 
 const modulePrefix = "github.com/boru-lang/boru/"
+
+// maxListed caps how many uncovered blocks a failing gate names; past it the
+// gate says how many more there are.
+const maxListed = 50
 
 // pragmaMarker is the inline comment that excludes the never-entered body
 // opening on its line, and any uncovered block starting on it, from the
@@ -268,12 +274,14 @@ type tally struct{ covered, total int }
 // and the pragma LINES that excluded nothing — because what they mark is
 // covered (the guard became reachable, so remove the pragma), or because
 // they mark no profiled block at all (stale). Both are surfaced so the
-// exclusions cannot silently rot.
+// exclusions cannot silently rot. With them come the blocks the floor still
+// counts that no profile reached, for a failing gate to name.
 type exclusions struct {
 	stmts      int      // statements excluded from the denominator
 	blocks     int      // number of profiled blocks excluded
 	nowCovered []string // pragma lines whose marked code is covered
 	stale      []string // pragma lines that mark no profiled block
+	missed     []string // keys of the counted blocks nothing reached, in source order
 }
 
 // placed is a merged block with its key and the position its range starts at.
@@ -376,9 +384,19 @@ func tallyModules(blocks map[string]block, pragmas map[pragmaKey]*pragma) (map[s
 		if b.count > 0 {
 			t.covered += b.stmts
 			all.covered += b.stmts
+		} else if b.stmts > 0 {
+			ex.missed = append(ex.missed, key)
 		}
 		perModule[m] = t
 	}
+	sort.Slice(ex.missed, func(i, j int) bool {
+		fi, si := blockStart(ex.missed[i])
+		fj, sj := blockStart(ex.missed[j])
+		if fi != fj {
+			return fi < fj
+		}
+		return si.before(sj)
+	})
 	return perModule, all, ex
 }
 
@@ -445,6 +463,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if pct(all) < *threshold {
 		fmt.Fprintf(stderr, "covergate: FAIL — total %.1f%% is below the %.1f%% floor (%d statements uncovered)\n",
 			pct(all), *threshold, all.total-all.covered)
+		for i, key := range ex.missed {
+			if i == maxListed {
+				fmt.Fprintf(stderr, "covergate: … and %d more uncovered blocks\n", len(ex.missed)-maxListed)
+				break
+			}
+			fmt.Fprintf(stderr, "covergate: uncovered %s (%d stmts)\n", strings.TrimPrefix(key, modulePrefix), blocks[key].stmts)
+		}
 		return 1
 	}
 	fmt.Fprintf(stdout, "covergate: PASS (floor %.1f%%, %d statements allowlisted)\n", *threshold, ex.stmts)
