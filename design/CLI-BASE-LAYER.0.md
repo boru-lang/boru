@@ -2765,7 +2765,8 @@ is unchanged: `Debug.modules` lists what it listed and `Debug.disasm`
 compiles where it compiled. `debug` joins the layer modules
 (`layerModules`, through `debugModule`), `InstallDebugExports` installs
 it as the other praxis modules are installed (`installModuleExports`),
-and `BuildDebugModule` and `debugSelf` leave `lang`. The module's code,
+and `BuildDebugModule`, `debugSelf` and the alias `native.SetQuoted`,
+which only `debug.go` called, leave `lang`. The module's code,
 `debug_error`, stays in `lang`'s list with the others.
 
 `modules/debug` is no leaf: it reads the debugger's hooks and the run's
@@ -2849,10 +2850,12 @@ installs `Debug` too. The helpers whose only callers moved are gone
 (`handler_helpers_test.go`, and three of the depth tests').
 
 The package's own coverage is 100%: 390 statements, none allowlisted.
-The tree has 28 statements more. `lang/go` has 362 fewer: the moved
-files' 361, and 3 in `modules.go`, where `InstallDebugExports` hands its
+The tree has 27 statements more. `lang/go` has 363 fewer: the moved
+files' 361; 3 in `modules.go`, where `InstallDebugExports` hands its
 work to `installModuleExports` (5 fewer) and `layerModules` adds the
-module (2 more), for `debug_host.go`'s 2. `praxis/go` has 390 more:
+module (2 more); and the alias `native.SetQuoted`, whose one caller was
+`debug.go`'s and which the coverage gate found without one (1); for
+`debug_host.go`'s 2. `praxis/go` has 390 more:
 `debug.go` 258, 21 more than in `lang`, the host's two words offered and
 the lent registry readied; `step.go` 74 and `dashboard.go` 48, as they
 were; and the documentation's 10, 8 more, which leave out what the host
