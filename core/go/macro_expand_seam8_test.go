@@ -12,7 +12,7 @@ import (
 // produce no value, and the error arms threaded through expandNested /
 // expandAllMacros / expandAllNested. Per the fleet brief these are driven
 // by direct calls to the in-package helpers with hand-built inputs (the
-// same seam vm_seam7_test / emit_seam7_test use).
+// same seam emit_seam7_test uses).
 
 // w8nilMap is a map-typed concrete value whose payload is NOT a MapPayload:
 // IsConcrete is true (a payload is present) yet AsMap returns a nil ReadMap

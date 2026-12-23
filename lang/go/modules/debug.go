@@ -19,7 +19,7 @@ import (
 // initializer depending on BuildDebugModule depending back on `modules`
 // (a static init cycle). Assigned in init() — not a var initializer —
 // because init funcs are outside the var-init dependency graph, mirroring
-// vm.go's resolveFn.
+// vm_host.go's resolveFn.
 var moduleNamesFn func() []string
 
 func init() { moduleNamesFn = Names }

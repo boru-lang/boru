@@ -160,8 +160,13 @@ Language-agnostic content stays at the top of each component:
     the language (`bodyHost`: the default registry, `native.Register`,
     `native.ModuleInheritedCaps`) and offers them, `boru test --coverage`
     (`cmd/go/internal/test`) arms boru:test's collector itself
-    (`ArmCoverageCollector`, `CoverageFor`), and `boru:repl` is built on
-    the same scaffold and host (`modules/repl.go`). So are the `help`
+    (`ArmCoverageCollector`, `CoverageFor`), and `boru:repl`
+    (`praxis/go/modules/repl`) is a body on the same scaffold and host,
+    importing `boru:net` and `boru:vm`. `boru:vm` is
+    `praxis/go/modules/vm`; `modules/vm_host.go` lends it the registry each
+    sandbox runs on (`vmSandbox`: the default registry under the sandbox's
+    policy, offering lang's modules through `Resolve`, which holds a
+    sandbox's imports to that policy). So are the `help`
     and `describe` words, with the examples computed on the describing
     engine for a word defined after startup and the members a value of a
     type answers (`praxis/go/describe`); `native/register.go` installs

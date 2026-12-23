@@ -32,20 +32,19 @@ import (
 // and parselang are the format family's (pure/format/go/modules), and
 // parse is its too, in a package of its own (pure/format/go/grammar);
 // minilang is the query family's (pure/query/go/modules); rand,
-// time-util, log, io, net, tui and vault are praxis's
+// time-util, log, io, net, tui, vault and vm are praxis's
 // (praxis/go/modules/rand, praxis/go/modules/timeutil,
 // praxis/go/modules/log, praxis/go/modules/io, praxis/go/modules/net,
-// praxis/go/modules/tui and praxis/go/modules/vault), and so are cli,
-// sift, vault-tui and test, which are written in boru
-// (praxis/go/modules/cli, praxis/go/modules/sift,
-// praxis/go/modules/vaulttui and praxis/go/modules/test, on
+// praxis/go/modules/tui, praxis/go/modules/vault and
+// praxis/go/modules/vm), and so are cli, sift, vault-tui, test and repl,
+// which are written in boru (praxis/go/modules/cli,
+// praxis/go/modules/sift, praxis/go/modules/vaulttui,
+// praxis/go/modules/test and praxis/go/modules/repl, on
 // praxis/go/bodymod); find answers all of them.
 var modules = map[string]func(parent *native.Registry) (native.ModuleDesc, error){
-	"vm":     BuildVMModule,
 	"report": BuildReportModule,
 	"query":  BuildQueryModule,
 	"model":  BuildModelModule,
-	"repl":   BuildReplModule,
 	"debug":  BuildDebugModule,
 	"scry":   BuildScryModule,
 }
@@ -111,22 +110,23 @@ func find(name string) (pure.NativeModule, bool) {
 // and boru:parse from pure/format/go/grammar), the query family's
 // (pure/query/go/modules) and praxis's (praxis/go/modules/rand,
 // praxis/go/modules/timeutil, praxis/go/modules/log, praxis/go/modules/io,
-// praxis/go/modules/net, praxis/go/modules/tui and
-// praxis/go/modules/vault, and the modules written in boru:
+// praxis/go/modules/net, praxis/go/modules/tui, praxis/go/modules/vault
+// and praxis/go/modules/vm, and the modules written in boru:
 // praxis/go/modules/cli, praxis/go/modules/sift,
-// praxis/go/modules/vaulttui and praxis/go/modules/test). The language
-// offers them all, so it makes
-// them once. Its boru:string-util normalises Unicode, with x/text's
+// praxis/go/modules/vaulttui, praxis/go/modules/test and
+// praxis/go/modules/repl). The language offers them all, so it makes them
+// once. Its boru:string-util normalises Unicode, with x/text's
 // normaliser (normalize.Unicode), which pure does not link; its
 // boru:minilang reads Micron literals and answers jq's clock and
 // time-zone functions with what the language gives it (miniLangHost); its
 // boru:parselang parses aontu too, after the tabnas kinds (aontuKind); its
 // boru:rand seeds each import's generator from the run's clock
 // (randModule), its boru:time-util reads the time from that clock
-// (timeModule), its boru:log stamps its records from it (logModule), and
-// its boru:net has the API words after fetch (netModule); the bodies of
-// boru:cli, boru:sift, boru:vault-tui and boru:test run on the language
-// (bodyModules).
+// (timeModule), its boru:log stamps its records from it (logModule), its
+// boru:net has the API words after fetch (netModule), and its boru:vm runs
+// each sandbox on the language under the sandbox's policy (vmModule); the
+// bodies of boru:cli, boru:sift, boru:vault-tui, boru:test and boru:repl
+// run on the language (bodyModules).
 var layerModules = func() map[string]pure.NativeModule {
 	byName := map[string]pure.NativeModule{}
 	for _, m := range append(append(append(puremods.All(), fmtmods.All()...), grammar.Parse(), iomod.Module(), tuimod.Module(), vaultmod.Module()), bodyModules()...) {
@@ -142,6 +142,8 @@ var layerModules = func() map[string]pure.NativeModule {
 	byName[rnd.Name] = rnd
 	tu := timeModule()
 	byName[tu.Name] = tu
+	vm := vmModule()
+	byName[vm.Name] = vm
 	lg := logModule()
 	byName[lg.Name] = lg
 	nt := netModule()

@@ -1,6 +1,10 @@
 package modules_test
 
 import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -8,6 +12,12 @@ import (
 	"github.com/boru-lang/boru/praxis/go/policy"
 )
 
+// boru:vm is praxis's (praxis/go/modules/vm), and its tests are there; the
+// tests here are of lang's host for it, whose sandboxes import lang's
+// modules: a sandbox that imports boru:io may still not write, and the
+// importer's policy holds the IO words a sandbox's own policy opens.
+
+// newBoru is lang's language under pol (nil for none).
 func newBoru(t *testing.T, pol policy.Policy) *lang.Boru {
 	t.Helper()
 	a, err := lang.New(lang.Options{Policy: pol})
@@ -17,72 +27,33 @@ func newBoru(t *testing.T, pol policy.Policy) *lang.Boru {
 	return a
 }
 
-func TestVMRunReturnsLastValue(t *testing.T) {
-	a := newBoru(t, nil)
-	out, err := a.Run(`(import "boru:vm") "1 add 2" Vm.run`)
-	if err != nil {
-		t.Fatalf("Vm.run: %s", err)
-	}
-	if len(out) == 0 || out[len(out)-1] != int64(3) {
-		t.Errorf("expected 3, got %v", out)
+// inTempDir runs the rest of the test in a directory of its own, so a
+// write a policy failed to refuse lands there, not in the source tree, and
+// answers whether that directory holds name once the test has run.
+func inTempDir(t *testing.T) (holds func(name string) bool) {
+	t.Helper()
+	dir := t.TempDir()
+	t.Chdir(dir)
+	return func(name string) bool {
+		_, err := os.Stat(filepath.Join(dir, name))
+		return !errors.Is(err, fs.ErrNotExist)
 	}
 }
 
 func TestVMRunDefaultSandboxBlocksWrite(t *testing.T) {
+	holds := inTempDir(t)
 	a := newBoru(t, nil)
 	// Default Vm.run uses sandbox. Sandbox allows importing boru:io but
 	// still denies the disk.write capability, so IO.write is blocked.
-	out, err := a.Run(`(import "boru:vm") "import \"boru:io\" IO.write (make Pathon 'data') '/tmp/boru-test'" Vm.run`)
+	out, err := a.Run(`(import "boru:vm") "import \"boru:io\" IO.write (make Pathon 'data') 'written'" Vm.run`)
 	if err == nil {
-		t.Errorf("expected sandbox denial, got %v", out)
+		t.Fatalf("expected sandbox denial, got %v", out)
 	}
-	if !strings.Contains(err.Error(), "permission denied") &&
-		!strings.Contains(err.Error(), "disk.write") &&
-		!strings.Contains(err.Error(), "denied") {
+	if !strings.Contains(err.Error(), "permission denied") {
 		t.Errorf("expected permission-denied error, got: %v", err)
 	}
-}
-
-func TestVMRunSandboxAllowsCompute(t *testing.T) {
-	a := newBoru(t, nil)
-	out, err := a.Run(`(import "boru:vm") "5 mul 7" Vm.run-sandbox`)
-	if err != nil {
-		t.Fatalf("Vm.run-sandbox: %s", err)
-	}
-	if len(out) == 0 || out[len(out)-1] != int64(35) {
-		t.Errorf("expected 35, got %v", out)
-	}
-}
-
-func TestVMRunComputeWorksForArith(t *testing.T) {
-	a := newBoru(t, nil)
-	out, err := a.Run(`(import "boru:vm") "3 add 4" Vm.run-compute`)
-	if err != nil {
-		t.Fatalf("Vm.run-compute: %s", err)
-	}
-	if len(out) == 0 || out[len(out)-1] != int64(7) {
-		t.Errorf("expected 7, got %v", out)
-	}
-}
-
-func TestVMRunWithExplicitPolicy(t *testing.T) {
-	a := newBoru(t, nil)
-	// Inline jsonic policy via a map literal: deny `add`, allow
-	// everything else. Sub-engine should decline 1 add 2.
-	// Stack order for binary dispatch (top=args[0], deeper=args[1]):
-	// push policy-map first, then code string. Then Vm.run-with
-	// resolves to a FnDef and auto-invokes.
-	out, err := a.Run(`
-		(import "boru:vm")
-		{ scopes: { engine: { words: { default: "allow", rules: [ { deny: ["add"] } ] } } } }
-		"1 add 2"
-		Vm.run-with
-	`)
-	if err == nil {
-		t.Fatalf("expected Vm.run-with to decline add, got %v", out)
-	}
-	if !strings.Contains(err.Error(), "denied") && !strings.Contains(err.Error(), "add") {
-		t.Errorf("expected denial mentioning add: %v", err)
+	if holds("data") {
+		t.Error("the sandbox wrote the file it was refused")
 	}
 }
 
@@ -110,6 +81,7 @@ func TestVMAttenuationParentDenyWinsOnGlobal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	holds := inTempDir(t)
 	a := newBoru(t, parentPol)
 	// Sub-engine: tries to write a file. Child policy is fully
 	// permissive (default-allow everything) but the parent's
@@ -117,14 +89,17 @@ func TestVMAttenuationParentDenyWinsOnGlobal(t *testing.T) {
 	_, err = a.Run(`
 		(import "boru:vm")
 		{ scopes: { global: { words: { default: "allow" } }, fileops: { words: { default: "allow" } } } }
-		"import \"boru:io\" 'data' IO.write (make Pathon '/tmp/boru-attenuation-test')"
+		"import \"boru:io\" 'data' IO.write (make Pathon 'boru-attenuation-test')"
 		Vm.run-with
 	`)
 	if err == nil {
 		t.Fatal("expected parent's global.disk.write deny to apply in sub-engine")
 	}
-	if !strings.Contains(err.Error(), "disk.write") && !strings.Contains(err.Error(), "denied") {
+	if !strings.Contains(err.Error(), "permission denied") || !strings.Contains(err.Error(), "disk.write") {
 		t.Errorf("expected disk.write denial bubbled from parent: %v", err)
+	}
+	if holds("boru-attenuation-test") {
+		t.Error("the sandbox wrote the file its importer refused")
 	}
 }
 
@@ -168,86 +143,9 @@ func TestVMAttenuationParentDenyRuleSurvives(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected parent's path-specific deny to survive composition")
 	}
-	if !strings.Contains(err.Error(), "denied") && !strings.Contains(err.Error(), "/secret") {
+	// A read the policy let through would fail too, the file being absent,
+	// so only the policy's own refusal will do.
+	if !strings.Contains(err.Error(), "permission denied") || !strings.Contains(err.Error(), "/secret") {
 		t.Errorf("expected /secret deny bubbled from parent: %v", err)
-	}
-}
-
-func TestVMRunIsolatedFromParent(t *testing.T) {
-	a := newBoru(t, nil)
-	// def x in vm sub-engine should not leak into parent.
-	_, err := a.Run(`(import "boru:vm") "def vm-only 42" Vm.run-sandbox`)
-	if err != nil {
-		t.Fatalf("Vm.run-sandbox def: %s", err)
-	}
-	// Trying to reference vm-only from the parent must fail.
-	_, err = a.Run(`vm-only`)
-	if err == nil {
-		t.Error("vm-only should not leak into parent engine")
-	}
-}
-
-// ---- Vm.check ---------------------------------------------------------
-
-func TestVMCheckCleanSource(t *testing.T) {
-	a := newBoru(t, nil)
-	mustScalar(t, a, `(import "boru:vm") (Vm.check "1 add 2").ok`, "true")
-	mustScalar(t, a, `(import "boru:vm") (Vm.check "1 add 2").errors`, int64(0))
-	mustScalar(t, a, `(import "boru:vm") size (Vm.check "1 add 2").diagnostics`, int64(0))
-}
-
-func TestVMCheckReportsUndefinedWord(t *testing.T) {
-	a := newBoru(t, nil)
-	// Positive: the report flags the error and counts it.
-	mustScalar(t, a, `(import "boru:vm") (Vm.check "totally-undefined-word").ok`, "false")
-	mustScalar(t, a, `(import "boru:vm") (Vm.check "totally-undefined-word").errors`, int64(1))
-	// The diagnostic carries a stable code and severity.
-	mustScalar(t, a, `(import "boru:vm") ((Vm.check "totally-undefined-word").diagnostics.0).code`, "undefined_word")
-	mustScalar(t, a, `(import "boru:vm") ((Vm.check "totally-undefined-word").diagnostics.0).severity`, "error")
-}
-
-func TestVMCheckSeparatesWarningsFromErrors(t *testing.T) {
-	a := newBoru(t, nil)
-	// A non-fatal finding is a warning, not an error: ok stays true.
-	mustScalar(t, a, `(import "boru:vm") (Vm.check "1 add 2  def unused 99").ok`, "true")
-	mustScalar(t, a, `(import "boru:vm") (Vm.check "1 add 2  def unused 99").warnings`, int64(1))
-	mustScalar(t, a, `(import "boru:vm") (Vm.check "1 add 2  def unused 99").errors`, int64(0))
-}
-
-// Negative contract: a SYNTAX error is reported as data, never raised — the
-// whole point of a check word is that the caller inspects findings uniformly.
-func TestVMCheckSyntaxErrorIsDataNotRaised(t *testing.T) {
-	a := newBoru(t, nil)
-	out, err := a.Run(`(import "boru:vm") Vm.check "1 add ((("`)
-	if err != nil {
-		t.Fatalf("Vm.check must not raise on malformed source, got: %v", err)
-	}
-	if len(out) == 0 {
-		t.Fatal("expected a result map")
-	}
-	mustScalar(t, a, `(import "boru:vm") (Vm.check "1 add (((").ok`, "false")
-	mustScalar(t, a, `(import "boru:vm") ((Vm.check "1 add (((").diagnostics.0).code`, "parse_error")
-}
-
-// ---- Vm.compile -------------------------------------------------------
-
-// ---- helpers ----------------------------------------------------------
-
-func runScalar(t *testing.T, a *lang.Boru, src string) any {
-	t.Helper()
-	out, err := a.Run(src)
-	if err != nil {
-		t.Fatalf("run %q: %v", src, err)
-	}
-	if len(out) != 1 {
-		t.Fatalf("run %q: expected one residual value, got %v", src, out)
-	}
-	return out[0]
-}
-
-func mustScalar(t *testing.T, a *lang.Boru, src string, want any) {
-	t.Helper()
-	if got := runScalar(t, a, src); got != want {
-		t.Errorf("run %q: got %v (%T), want %v (%T)", src, got, got, want, want)
 	}
 }

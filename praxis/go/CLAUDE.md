@@ -27,8 +27,11 @@ with the members a value of a type answers (`describe`); from
 slice 14, the scaffold of a native module written in boru (`bodymod`)
 and the first three built on it, `boru:cli`, `boru:sift` and
 `boru:vault-tui` (`modules/cli`, `modules/sift`, `modules/vaulttui`);
-and, from slice 15, `boru:test` (`modules/test`), a body on the same
-scaffold with its test words in Go.
+from slice 15, `boru:test` (`modules/test`), a body on the same
+scaffold with its test words in Go; and, from slice 16, `boru:vm`
+(`modules/vm`), whose sandboxes run on registries the host builds, and
+`boru:repl` (`modules/repl`), a body on the scaffold that imports
+`boru:net` and `boru:vm`.
 The other words follow from `lang` by slices.
 It sits below `lang`:
 
@@ -88,9 +91,15 @@ alone (what a body needs of the language is the host's to install);
 `bodymod` and pure's kit — the modules their bodies import (`boru:io`,
 `boru:tui`, `boru:vault`, pure's utilities, pure/query's
 `boru:minilang`) are reached through the host's resolver at import, not
-linked; and `modules/test` the kernel, the checker (its assertions'
+linked; `modules/test` the kernel, the checker (its assertions'
 check-mode models), `bodymod`, pure's kit, `modules/rand` (the words a
-replayed generator calls), `stackform` and `modules/test/shrink`.
+replayed generator calls), `stackform` and `modules/test/shrink`;
+`modules/vm` the kernel, the checker (`Vm.check`'s analysis), the root
+package (the importer's policy, `HostPolicy`), `policy` (the built-in
+profiles, a policy given as data, `Compose`) and pure's kit — the
+registry a sandbox runs on is the host's to build; and `modules/repl`
+the kernel, `bodymod` and pure's kit, the `boru:net` and `boru:vm` its
+body imports reached through the host's resolver.
 
 ## What lives here
 
@@ -317,8 +326,7 @@ replayed generator calls), `stackform` and `modules/test/shrink`.
   `<name>: init: …` (the host's refusal, wrapped), `<name>: run
   preamble: …`, and `<name>/export: value must be a concrete map`.
   `lang` hosts it (`lang/go/modules/body_host.go`: its default registry,
-  `native.Register`, `native.ModuleInheritedCaps`), and builds
-  `boru:repl` on it too.
+  `native.Register`, `native.ModuleInheritedCaps`).
 - `modules/cli/`, `modules/sift/`, `modules/vaulttui/` — `boru:cli`,
   `boru:sift` and `boru:vault-tui`, each a body (`cli.boru`,
   `sift.boru`, `vault_tui.boru`, embedded) on `bodymod`, with its docs
@@ -359,6 +367,47 @@ replayed generator calls), `stackform` and `modules/test/shrink`.
   in check mode; the rows stay in `lang`, whose own tests check the
   module on its language (`modules/body_host_test.go`: the replay;
   `modules/report_test.go`: results through `boru:report`).
+- `modules/vm/` — `boru:vm` (`vm.go`, `docs.go`, `seams.go`), built on
+  pure's kit: `Vm.run`, `Vm.run-sandbox`, `Vm.run-compute` and
+  `Vm.run-with` run a source in a sandbox, and `Vm.parse` and `Vm.check`
+  read it without running it. `Module(h)` takes a `Host`, whose
+  `Sandbox(pol)` builds the registry a sandbox runs on: the host's
+  language under `pol` — a run's policy composed with the importer's
+  (`policy.Compose` over `praxis.HostPolicy`), or for a check the
+  importer's own — offering the modules a sandbox may import. The module
+  wires what it gets back to the importer (`sandbox`): the importer's
+  parser, `NestUnder` the registry running the word (the count of
+  nested evaluations), the importer's observe hooks
+  (`InheritObserveHooks`, so a debugger or a coverage collector sees a
+  sandbox's steps), then `MarkReady` — refusing a registry left with an
+  error (`Err`) — and `InitRootContext`; a registry the host has readied
+  already is left as it is. `enterSandbox` refuses a sandbox nested past
+  the composed `limits.maxSubEngineDepth` (`evaluation_limit`), and an
+  exit a sandbox's program asks for is an error at the boundary. A run
+  sets the registry's `Source` and the engine's to the sandbox's source,
+  so an error raised by a function that escapes the sandbox renders
+  against the text that defined it. The kernel holds a sandbox's words
+  to its policy; its imports are the resolver's to admit, and only a
+  resolver that reads the registry's policy (`lang`'s `Resolve`) holds
+  them to the policy's modules scope — `pure.NativeResolver` admits
+  every module it offers. Its one seam is `policyLoad` (the built-in
+  profile a profile word loads). `lang` lends the sandboxes
+  (`lang/go/modules/vm_host.go`: `vmSandbox`, its default registry
+  under the policy, with lang's resolver and dynamic help). Its tests
+  build a praxis-only language (`helpers_test.go`) and run every row of
+  `lang/spec/module-vm.tsv`, plainly and in check mode; `lang`'s tests
+  keep what needs its modules (the import gate under a policy,
+  `modules/vm_host_test.go`; the sandbox's refused write,
+  `modules/vm_test.go`).
+- `modules/repl/` — `boru:repl` (`repl.go`, `docs.go`), a body
+  (`replBoruPreamble`) on `bodymod`: `Repl.serve` is a service over
+  `boru:net`'s `lines` codec that evaluates each line it receives with
+  `Vm.run`, against the session's accumulated history, and replies with
+  the rendered result or an `error: …` line; `Repl.connect` and
+  `Repl.eval` are the client, `Repl.close` stops either. `Module(h)`
+  gives the `pure.NativeModule` on a host, which must offer `boru:net`
+  and `boru:vm`. Its tests offer praxis's own `modules/net` and
+  `modules/vm` and run every row of `lang/spec/module-repl.tsv`.
 - `output/` — `print` (`print.go`): `InstallPrint` installs the set
   `praxis/print`, whose one word writes a value's print form
   (`core.FormatForPrintStrict`) and a newline to the registry's
@@ -504,13 +553,16 @@ replayed generator calls), `stackform` and `modules/test/shrink`.
   which links `net` — the gate's `withcontent` case. `bodymod`,
   `modules/sift` and `modules/test` are leaves too: sift's body imports
   only pure modules and test's imports none, so a host of tier 2 or 3
-  that lends the language takes either without praxis's effects. (It is praxis's and not pure's because its tests
+  that lends the language takes either without praxis's effects.
+  `modules/vm` is no leaf: it reads the importer's policy through the
+  root (`HostPolicy`). (It is praxis's and not pure's because its tests
   run its body, which is written with basic's `def` and `fn`, and the
   purity gate lets a pure module require only the kernel, other pure
   modules and the third-party code `tools/puritygate/families.tsv`
-  lists.) `modules/cli` and `modules/vaulttui` import no root package
-  either, but their bodies import `boru:io`, `boru:tui` and
-  `boru:vault`, which do, so the check leaves them out.
+  lists.) `modules/cli`, `modules/vaulttui` and `modules/repl` import
+  no root package either, but their bodies import `boru:io`,
+  `boru:tui`, `boru:vault`, `boru:net` and `boru:vm`, which do, so the
+  check leaves them out.
 - **A file per platform.** An OS call goes in files with build tags —
   `_unix`, `_windows`, `_darwin`, `_linux` — and an `_other` fallback
   that refuses with an error: never a panic, never an emulation. The one

@@ -8,9 +8,9 @@ package modules
 // marker: Vm.run-with read a policy that held such a value as an empty
 // policy, which allows every word (NUR535). (A custom grammar's token,
 // node and result are tested where boru:parse lives,
-// pure/format/go/grammar; a body on the wire, a vault option and a TUI
-// frame where boru:net, boru:vault and boru:tui live, in
-// praxis/go/modules/net, vault and tui.)
+// pure/format/go/grammar; a body on the wire, a vault option, a TUI frame
+// and a sandbox's policy where boru:net, boru:vault, boru:tui and boru:vm
+// live, in praxis/go/modules/net, vault, tui and vm.)
 
 import (
 	"strings"
@@ -32,26 +32,6 @@ func depthSelfMap() native.Value {
 // engine raises it.
 func isRefusal(err error) bool {
 	return err != nil && (core.IsValueTooDeep(err) || strings.Contains(err.Error(), "evaluation_limit"))
-}
-
-// A deny policy refuses the code. The same policy holding a map that holds
-// itself is refused as a policy: before, it ran the code with no rules.
-func TestVmRunWithRefusesAPolicyPastTheBound(t *testing.T) {
-	r := pcovReg(t)
-	err := pcovErr(t, r, `import "boru:vm" {scopes:{engine:{words:{default:'deny'}}}} "10 sub 3" Vm.run-with`)
-	if err == nil || !strings.Contains(err.Error(), "permission denied") {
-		t.Fatalf("a deny policy: %v, want permission denied", err)
-	}
-	err = pcovErr(t, r, `import "boru:vm" def p (flex {}) p set 'self' p drop
-{scopes:{engine:{words:{default:'deny' rules:[{allow:['add'] where:{a:[p]}}]}}}} "10 sub 3" Vm.run-with`)
-	if !isRefusal(err) {
-		t.Fatalf("a deny policy that holds a map that holds itself: %v, want the refusal", err)
-	}
-	pm := native.NewOrderedMap()
-	pm.Set("scopes", depthSelfMap())
-	if _, err := policyFromMapValue(native.NewMap(pm)); !core.IsValueTooDeep(err) {
-		t.Fatalf("policyFromMapValue: %v, want the refusal, unwrapped", err)
-	}
 }
 
 // A model's args are handed to the build as Go data: args that hold

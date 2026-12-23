@@ -4,6 +4,7 @@ import (
 	"github.com/boru-lang/boru/lang/go/native"
 	"github.com/boru-lang/boru/praxis/go/bodymod"
 	climod "github.com/boru-lang/boru/praxis/go/modules/cli"
+	replmod "github.com/boru-lang/boru/praxis/go/modules/repl"
 	siftmod "github.com/boru-lang/boru/praxis/go/modules/sift"
 	testmod "github.com/boru-lang/boru/praxis/go/modules/test"
 	vaulttuimod "github.com/boru-lang/boru/praxis/go/modules/vaulttui"
@@ -27,12 +28,14 @@ func bodyHost() bodymod.Host {
 }
 
 // bodyModules are praxis's modules written in boru — boru:cli, boru:sift,
-// boru:vault-tui and boru:test (praxis/go/modules/cli,
-// praxis/go/modules/sift, praxis/go/modules/vaulttui and
-// praxis/go/modules/test) — on the language (bodyHost). boru:test's
-// shrinker replays a failing generator on a registry the host builds, so
-// it builds the language too, with boru:rand's words added.
+// boru:vault-tui, boru:test and boru:repl (praxis/go/modules/cli,
+// praxis/go/modules/sift, praxis/go/modules/vaulttui,
+// praxis/go/modules/test and praxis/go/modules/repl) — on the language
+// (bodyHost). boru:test's shrinker replays a failing generator on a
+// registry the host builds, so it builds the language too, with boru:rand's
+// words added. boru:repl's body imports boru:net and boru:vm, which the
+// language offers (layerModules).
 func bodyModules() []pure.NativeModule {
 	h := bodyHost()
-	return []pure.NativeModule{climod.Module(h), siftmod.Module(h), vaulttuimod.Module(h), testmod.Module(h)}
+	return []pure.NativeModule{climod.Module(h), siftmod.Module(h), vaulttuimod.Module(h), testmod.Module(h), replmod.Module(h)}
 }

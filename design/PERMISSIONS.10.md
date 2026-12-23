@@ -19,6 +19,15 @@
 > names its functions under their old names (`praxis_shim.go`); the slots
 > of the families still in `lang` (formats, SQLite, log sinks) keep their
 > keys there.
+>
+> **Status (2026-12-23):** `boru:vm`, sketched below in
+> `lang/go/modules/vm.go` (`BuildVMModule`), is `praxis/go/modules/vm` now
+> (`praxis` slice 16). Its `Module(h)` takes a host whose `Sandbox(pol)`
+> builds the registry each sandbox runs on, under the policy the module
+> composes and hands it; the CLI's host is `vmSandbox`
+> (`lang/go/modules/vm_host.go`): the default registry under that policy,
+> resolving with lang's `Resolve`, which holds a sandbox's imports to the
+> policy's `modules` scope.
 
 This document records the design of boru's permissions model: the JSON
 profile shape, the uniform scope structure with hard caps and
@@ -1047,8 +1056,9 @@ Inside a module body (`e.registry` is the policy-free child):
   even though `HostPolicy(child)` is `nil`. Only checks that re-read the
   policy off the registry leak.
 - **`boru:vm` sub-engines are exempt.** `Vm.run` deliberately
-  `policy.Compose`s the parent policy and installs it on the sub-engine
-  (`newSubEngineRegistry` → `newDefaultRegistryWithPolicy(pol)`), so the
+  `policy.Compose`s the parent policy and has its host install it on the
+  sub-engine (`Host.Sandbox`; the CLI's `vmSandbox` →
+  `newDefaultRegistryWithPolicy(pol)`), so the
   [Why this works](#why-this-works-capability-hygiene) reasoning holds
   there — the gap is specific to the `import` path, not sub-engines.
 - **The hybrid boru-app loaders are strictly worse.** `boru:sift`,
