@@ -7,7 +7,8 @@ the words that do so act through. So far the module holds its first
 words, `print` and the source-location words, its first native modules,
 `boru:rand`, `boru:time-util`, `boru:log`, `boru:io`, `boru:net`,
 `boru:tui` and `boru:vault`, the words of processes, services and the
-Patrun table, and the latter: the capability implementations, which a
+Patrun table, the loader of the modules a file holds, and the latter:
+the capability implementations, which a
 host hands its runs, with the slots on a registry it hands them through,
 and the permissions model, which confines what a run may do with them;
 the terminal toolkit `boru:tui` draws with; and the machinery of two
@@ -22,7 +23,7 @@ go get github.com/boru-lang/boru/praxis/go
 ```
 
 The import path ends in `/go`, like the repository's other modules. It
-has seventeen packages so far:
+has eighteen packages so far:
 
 - **`output`** (`github.com/boru-lang/boru/praxis/go/output`), the
   words that write to a run's output: `InstallPrint` installs `print`,
@@ -156,6 +157,18 @@ has seventeen packages so far:
   (`RegisterHost`, with a `Spec` whose `Do` executes one operation), and
   with none every word is refused. Every word answers to the policy's
   `vault` scope before the backend is asked.
+- **`loader`** (`github.com/boru-lang/boru/praxis/go/loader`), how a
+  program reaches the modules a file holds: the two hooks of the
+  kernel's module registry that the module words leave to their host.
+  `Install` gives a registry both: `import` then runs a `.boru` file as a
+  module, finds a bare name under `.boru/` from the working directory
+  up, and reads a data file — JSON, CSV and the rest — as the value it
+  holds, all through the run's own file access; and a module body runs
+  on a registry the host builds (`Host.NewRegistry`), with its
+  importer's file access, formats, policy and streams. An import of a
+  file still being imported is refused (`import_cycle`), as is one past
+  `MaxImportDepth` and one the policy refuses. `Resolve` loads a module
+  without binding its exports, so a tool can describe it.
 
 - **`praxis`** (`github.com/boru-lang/boru/praxis/go`), the slots on a
   registry that hold what a host hands a run, with the functions a host
@@ -259,8 +272,10 @@ the checker, basic and its content types; `modules/net` the root
 package, `capabilities`, `policy` and `process`, the checker, basic and
 its content types, and pure; `modules/tui` the root package, `policy`,
 `process`, `modules/net` and `tuikit`, the checker, basic and its content
-types, and pure; and `modules/vault` the root package, `capabilities`,
-`policy` and `modules/net`, the checker, basic and pure. The root package
+types, and pure; `modules/vault` the root package, `capabilities`,
+`policy` and `modules/net`, the checker, basic and pure; and `loader`
+the root package, `capabilities`, `policy` and `modules/io`, pure and
+pure/format. The root package
 links the capability implementations, and with them the network code, so
 a set or a module a lower tier may take does not live there.
 
@@ -347,6 +362,17 @@ a write encodes with:
 praxis.SetHostFileOps(r, capabilities.NewMem())     // or NewDefault(), the process's own
 io.SetHostFormats(r, format.DefaultFormats())       // pure/format's readers and writers
 io.SetHostExtensions(r, format.DefaultExtensions()) // which format a file's extension names
+```
+
+A host gives a registry the loader of file modules, with the registry
+a module body runs on — the same words its programs have, built as it
+builds theirs:
+
+```go
+loader.Install(r, loader.Host{
+	NewRegistry: newRegistry, // func() (*core.Registry, error)
+})
+// import "./lib/math.boru" runs the file; import "./config.json" reads it
 ```
 
 The process model's words are three sets. A host installs them after

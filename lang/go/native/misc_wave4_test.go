@@ -8,13 +8,15 @@ import (
 
 	parser "github.com/boru-lang/boru/parser/go"
 	"github.com/boru-lang/boru/praxis/go/capabilities"
+	"github.com/boru-lang/boru/praxis/go/loader"
 	pure "github.com/boru-lang/boru/pure/go"
 )
 
-// Wave-4 coverage for native_query.go (the boru:query DSL handlers),
-// native_module_module.go (file / native / data-file module loading,
-// export installation, renames), describe.go (module describe paths),
-// and module unpack (pure/go: unpack.go) through the module loader.
+// Wave-4 coverage for native_query.go (the boru:query DSL handlers), the
+// module words through lang's registry (file / native / data-file module
+// loading — the loader is praxis/go/loader's — export installation,
+// renames), describe.go (module describe paths), and module unpack
+// (pure/go: unpack.go) through the module loader.
 
 // ---------------------------------------------------------------------------
 // Query DSL (native_query.go)
@@ -318,7 +320,7 @@ func TestW4QuerySetOps(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// Modules (native_module_module.go) + describe (describe.go) + unpack
+// Modules (praxis/go/loader) + describe (describe.go) + unpack
 // ---------------------------------------------------------------------------
 
 // w4Want runs src on r and checks its result stack's canonical form.
@@ -470,49 +472,39 @@ func TestW4NativeModuleImport(t *testing.T) {
 	w4Err(t, r2, `import "boru:math-util"`, "resolver not configured")
 }
 
-func TestW4ResolveAnyModule(t *testing.T) {
+// TestW4LoaderResolve: the loader's Resolve (praxis/go/loader), which
+// describe reads a module with, on the language's registries: a native
+// module through lang's resolver, a file module, a bare module, and the
+// refusals — a data file, an unknown bare name, and a registry with no
+// resolver. The loader's own tests are praxis's.
+func TestW4LoaderResolve(t *testing.T) {
 	r, _ := w4ModEnv(t)
-	if _, err := ResolveAnyModule(r, "boru:fake"); err != nil {
-		t.Errorf("ResolveAnyModule(boru:fake): %v", err)
+	if _, err := loader.Resolve(r, "boru:fake"); err != nil {
+		t.Errorf("Resolve(boru:fake): %v", err)
 	}
-	if _, err := ResolveAnyModule(r, "boru:"); err == nil {
+	if _, err := loader.Resolve(r, "boru:"); err == nil {
 		t.Error("empty native name should error")
 	}
-	if _, err := ResolveAnyModule(r, "/data/d.json"); err == nil ||
+	if _, err := loader.Resolve(r, "/data/d.json"); err == nil ||
 		!strings.Contains(err.Error(), "data file") {
 		t.Errorf("data file ref: %v", err)
 	}
-	if _, err := ResolveAnyModule(r, "/mods/util/index.boru"); err != nil {
+	if _, err := loader.Resolve(r, "/mods/util/index.boru"); err != nil {
 		t.Errorf("file ref: %v", err)
 	}
-	if _, err := ResolveAnyModule(r, "mymod"); err != nil {
+	if _, err := loader.Resolve(r, "mymod"); err != nil {
 		t.Errorf("bare ref: %v", err)
 	}
-	if _, err := ResolveAnyModule(r, "nomod"); err == nil {
+	if _, err := loader.Resolve(r, "nomod"); err == nil {
 		t.Error("unknown bare ref should error")
 	}
 	r2, err := DefaultRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ResolveAnyModule(r2, "boru:x"); err == nil ||
+	if _, err := loader.Resolve(r2, "boru:x"); err == nil ||
 		!strings.Contains(err.Error(), "not configured") {
 		t.Errorf("no-resolver ref: %v", err)
-	}
-}
-
-func TestW4LoadDataFileDirect(t *testing.T) {
-	r, _ := w4ModEnv(t)
-	if _, err := loadDataFile(r, "/data/missing.json"); err == nil {
-		t.Error("missing data file should error")
-	}
-	if _, err := loadDataFile(r, "/data/x.zzz"); err == nil ||
-		!strings.Contains(err.Error(), "unknown format") {
-		t.Errorf("unknown format: %v", err)
-	}
-	out, err := loadDataFile(r, "/data/d.json")
-	if err != nil || len(out) != 1 {
-		t.Fatalf("loadDataFile: %v", err)
 	}
 }
 

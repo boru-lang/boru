@@ -260,7 +260,7 @@ func RunModuleBodyCover(parent *core.Registry, elems []core.Value, coverID, cove
 	//     still resolve — a write-then-read-back body sees its own bytes.
 	//   - output — io.Discard in place of the importer's writers, which the
 	//     host's NewBody gives a body whose importer models its effects
-	//     (lang's newModuleBody does; a pure word touches no stream), so a
+	//     (praxis/go/loader's does; a pure word touches no stream), so a
 	//     body that prints at load draws nothing during check. Discarding
 	//     rather than counting is also what keeps the effect ledger
 	//     (core effects.go) honest: nothing escaped during check, so nothing

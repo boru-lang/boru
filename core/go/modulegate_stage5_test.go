@@ -7,9 +7,9 @@ import (
 // Stage-5 coverage for module_gate.go: the StampModuleCallGates
 // stamping walk (export-map sigs, sub-registry stored targets,
 // trivial-delegation targets, the skip arms) plus the StampedModuleCall
-// stamp reader. Mirrors the lang call site
-// (lang/go/native/native_module_module.go: StampModuleCallGates(
-// desc.Exports, desc.Ref)) with hand-built export maps.
+// stamp reader. Mirrors the loader's call site
+// (praxis/go/loader/loader.go: StampModuleCallGates(desc.Exports, key))
+// with hand-built export maps.
 
 func modgateStage5Fn(name string, sigs []Signature) Value {
 	return NewFunction(FnDefInfo{Name: name, Signatures: sigs})

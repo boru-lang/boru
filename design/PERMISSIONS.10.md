@@ -966,8 +966,9 @@ identity, and process-wide-only scope.
 ## Known gap: child module registries do not inherit the policy
 
 **Status update (2026-09-26): CLOSED by NUR079.** A module body now runs
-under the importer's policy (lang's `newModuleBody`, which builds the
-registry the body runs on, installs `HostPolicy(parent)` on the child —
+under the importer's policy (the module loader's body hook, in
+`praxis/go/loader`, which builds the registry the body runs on, installs
+`HostPolicy(parent)` on the child —
 half (i), 2026-08-18), and a FILE
 module import passes the same three checks a native one does, keyed on
 the import's ref with `kind: "file"` (half (ii)): the restrictive built-ins
@@ -999,8 +1000,9 @@ But an imported module runs its body on a **fresh child registry that never
 receives `CapPolicy`**:
 
 - `native.ModuleInheritedCaps` — the allow-list of capability slots copied
-  parent→child at import (`lang/go/native/native_module_module.go`
-  `RunModuleBody`) — contains only the two host seams (`engine.tui.host`,
+  parent→child at import (then `RunModuleBody` in
+  `lang/go/native/native_module_module.go`; now the module loader's body
+  hook in `praxis/go/loader`) — contains only the two host seams (`engine.tui.host`,
   `engine.vault.host`). The policy capability (`CapPolicy = "engine.policy"`)
   is never on it, and no loader calls `SetHostPolicy` on a child.
 - The child is built by `DefaultRegistryWithPolicy(nil, …)`, which installs

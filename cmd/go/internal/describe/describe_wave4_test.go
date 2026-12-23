@@ -318,7 +318,7 @@ func TestW4ResolveModuleFallback(t *testing.T) {
 	if err != nil {
 		t.Fatalf("newRegistry: %s", err)
 	}
-	// Not a built-in: goes through ResolveAnyModule and fails.
+	// Not a built-in: goes through the loader's Resolve and fails.
 	if _, err := resolveModule(reg, "zz-no-such-module"); err == nil {
 		t.Error("resolveModule(zz-no-such-module) succeeded, want error")
 	}

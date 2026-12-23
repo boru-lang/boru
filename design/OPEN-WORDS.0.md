@@ -423,7 +423,7 @@ clone" is an ordinary def-stack entry:
   aggregate has a locked sig AND the body is an fn — §4.1's lean,
   which includes module-wrapper rebindings); `undef` pops a clone but
   still refuses the bare native; `transplantWordExtensions` in
-  `native_module_module.go` runs in every export-install path.
+  `pure/go/module_import.go` runs in every export-install path.
 
 Resolved open questions: **4.1** locked-sig-bearing words only (module
 wrappers count — their rebindings carry locked sigs); **4.3** closures

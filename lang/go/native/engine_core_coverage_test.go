@@ -1518,23 +1518,6 @@ func TestEngineCoreMakeConvertToAtom(t *testing.T) {
 }
 
 // =============================================================================
-// TestEngineCoreImportFileNoParser — loadFileModule error path
-// =============================================================================
-
-func TestEngineCoreImportFileNoParser(t *testing.T) {
-	r, _ := DefaultRegistry()
-	registerIOWords(r)
-	r.ParseFunc = nil
-	_, err := loadFileModule(r, "some.boru")
-	if err == nil {
-		t.Error("expected error when ParseFunc is nil")
-	}
-	if !strings.Contains(err.Error(), "parser not configured") {
-		t.Errorf("error = %v, want 'parser not configured'", err)
-	}
-}
-
-// =============================================================================
 // TestEngineCoreForceStack — force prefix via WordInfo
 // =============================================================================
 

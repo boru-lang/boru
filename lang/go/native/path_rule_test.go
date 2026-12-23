@@ -3,7 +3,6 @@ package native
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -16,8 +15,9 @@ import (
 // `..` as readily as a name: under `allow read where path ["allowed/**"]`,
 // reading `allowed/../secret` read the file beside allowed/, and
 // `./allowed/x` was refused. The wrapper's own tests are praxis's
-// (praxis/go/permissioned_fileops_test.go); these are a program's reads
-// and the key a file module has for the policy.
+// (praxis/go/permissioned_fileops_test.go), and so are those of the key a
+// file module has for the policy (praxis/go/loader); these are a program's
+// reads.
 
 // TestPathRuleMatchesTheCleanPath is the bypass from a program: a run that
 // may read only under allowed/ read the secret beside it by naming
@@ -65,34 +65,6 @@ func TestPathRuleMatchesTheCleanPath(t *testing.T) {
 	} {
 		if out, _, err := runMiscCovWith(t, r, prog); err != nil || out != want {
 			t.Errorf("%s: %s, %v; want %s", prog, out, err, want)
-		}
-	}
-}
-
-// TestFileModuleKey pins the name a file module has for the policy: its
-// ref cleaned as a path, keeping the `./` a ref relative to its importer
-// starts with, so a ref already clean names the module it always did.
-func TestFileModuleKey(t *testing.T) {
-	cases := map[string]string{
-		"./lib.boru":            "./lib.boru",
-		"./vetted/lib.boru":     "./vetted/lib.boru",
-		"./vetted/./lib.boru":   "./vetted/lib.boru",
-		"./vetted/../evil.boru": "./evil.boru",
-		"./vetted//lib.boru":    "./vetted/lib.boru",
-		"./a/../../x.boru":      "../x.boru",
-		"../shared/x.boru":      "../shared/x.boru",
-		"../shared/../x.boru":   "../x.boru",
-		"./x/..":                ".",
-		"./..":                  "..",
-		"/abs/./m/../x.boru":    "/abs/x.boru",
-	}
-	if runtime.GOOS == "windows" {
-		cases[`.\lib.boru`] = "./lib.boru"
-		cases[`.\vetted\..\evil.boru`] = "./evil.boru"
-	}
-	for ref, want := range cases {
-		if got := fileModuleKey(ref); got != want {
-			t.Errorf("fileModuleKey(%q) = %q, want %q", ref, got, want)
 		}
 	}
 }

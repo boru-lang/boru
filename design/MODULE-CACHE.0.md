@@ -24,7 +24,7 @@ There are two import dedup behaviours, and they diverge:
   checks `r.Modules.IsLoaded(name)` and short-circuits; the load set
   lives on `ModuleRegistry.loaded` (`core/go/modules.go`).
 - **File modules** (`./lib.boru`, bare names, …) are **never cached**.
-  `loadFileModule` (`native_module_module.go:248`) re-reads, re-parses,
+  `loadFileModule` (`praxis/go/loader/loader.go`) re-reads, re-parses,
   and re-runs the file body on **every** `import`. Two imports of the
   same file run its body twice and produce independent exports.
 
@@ -59,7 +59,7 @@ type ModuleRegistry struct {
 The **resolved absolute path** already computed inside `loadFileModule`:
 
 ```go
-resolved := resolveImportPath(parent, path)   // native_module_module.go:253
+resolved := resolveImportPath(parent, path)   // praxis/go/loader/loader.go
 ```
 
 The resolved path (not the source string) is the correct key: the same

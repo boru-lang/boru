@@ -10,7 +10,7 @@ import (
 
 func TestW9ImportMissingFile(t *testing.T) {
 	r := seam5Reg(t)
-	// A nonexistent file path fails the file loader's Load (loadFileModule).
+	// A nonexistent file path fails the file loader's Load (praxis/go/loader).
 	if _, err := seam5Run(r, `import "/nonexistent/w9-xyz-999.boru"`); err == nil {
 		t.Fatalf("import of a missing file must error")
 	}

@@ -24,9 +24,9 @@ import (
 // SLOT and on a policy-resolving gate, not on fileops.
 //
 // captureSubRegistry installs a newSubRegistry seam that records the
-// sub-registry newModuleBody builds for the module body (pure's
-// RunModuleBody asks for it through Modules.NewBody), so a test can inspect
-// what the body actually ran under.
+// sub-registry built for the module body (moduleHost's NewRegistry, which
+// the loader's Modules.NewBody calls when pure's RunModuleBody asks for a
+// body), so a test can inspect what the body actually ran under.
 func captureSubRegistry(t *testing.T) func() *Registry {
 	t.Helper()
 	var captured *Registry

@@ -1,4 +1,28 @@
-package native
+// Package loader is how a program reaches the modules a file holds: the
+// two module hooks of the kernel (core.ModuleRegistry) that the module
+// words (pure.InstallModule) leave to the host, because finding and
+// reading a file is an effect.
+//
+//   - Modules.Loader finds and reads what `import` names by a reference
+//     other than `boru:<name>`: a path ("./lib.boru", "/abs/lib.boru"), a
+//     data file (.json, .jsonic, .csv, .tsv), which it reads as a value,
+//     or a bare module name, which it looks for under .boru/ from the
+//     importing file's directory up. It refuses an import cycle
+//     (import_cycle), a chain of imports MaxImportDepth deep
+//     (evaluation_limit), and an import the policy refuses.
+//   - Modules.NewBody makes the registry a module body runs on: one the
+//     host builds as it builds the program's ([Host.NewRegistry]), given
+//     the importer's file operations and formats, the slots the host names
+//     ([Host.Inherited]), its policy, its streams and the hooks that
+//     observe its run.
+//
+// [Install] gives a registry both, and a module body's registry takes
+// them from its importer (core's InheritConfig), so a module imports as
+// the program does. [Resolve] loads a module by its reference, as
+// `import` does, without binding its exports: `describe` reads a module
+// so. The language layer (lang/go) installs the loader on every registry
+// it builds, with a default registry of its own as a body's.
+package loader
 
 import (
 	"encoding/json"
@@ -7,76 +31,83 @@ import (
 	"path/filepath"
 	"strings"
 
+	core "github.com/boru-lang/boru/core/go"
+	praxis "github.com/boru-lang/boru/praxis/go"
 	"github.com/boru-lang/boru/praxis/go/capabilities"
+	iomod "github.com/boru-lang/boru/praxis/go/modules/io"
 	"github.com/boru-lang/boru/praxis/go/policy"
+	format "github.com/boru-lang/boru/pure/format/go"
 	pure "github.com/boru-lang/boru/pure/go"
 )
 
-// The language's half of the module words, which are pure's
-// (pure.InstallModule): the registry a module body runs on (newModuleBody,
-// the kernel's Modules.NewBody), and the loader of the modules a file holds
-// (fileLoader, Modules.Loader) — finding a bare module name, reading and
-// running a file, and reading a data file, all effects. pure runs a body
-// and binds its exports; Register gives every registry both hooks.
+// Host is what the loader takes from the host that installs it.
+type Host struct {
+	// NewRegistry builds the registry a module body runs on: a registry of
+	// its own, with the words a program has, built as the host builds the
+	// program's. Without it a module body is refused (module_error), and
+	// the loader reads only data files.
+	NewRegistry func() (*core.Registry, error)
+	// Inherited names the capability slots a module body takes from its
+	// importer, beside the file operations, formats and policy it always
+	// takes: the backends a body must reach as the importing program does
+	// (the one reader over the input, a terminal, the environment). It is
+	// read for each body, so a slot named after Install is inherited too.
+	// Each slot's value is the policy-wrapped view its installer put
+	// there, so inheriting it widens nothing a policy allows. Nil names
+	// none.
+	Inherited func() []string
+}
 
-// ModuleInheritedCaps lists host-capability slots that module
-// sub-registries inherit by POINTER from their importing parent. A
-// host seam (RegisterHostX) appends its key via init() so file/inline
-// module bodies resolve the same host backends as the top level; the
-// snapshot is taken at import time, so such seams must be registered
-// BEFORE the importing program runs (embedders register at startup).
-//
-// The four slots below are seeded here rather than appended by a module
-// builder, precisely because of that ordering rule: they belong to THIS
-// package, and a program whose first `import "boru:io"` happens inside a
-// module body would otherwise snapshot the list before the io module had
-// added them — the body would then read an empty environment, an empty
-// argument vector, a stream that is never a terminal, and its own second
-// buffer over stdin, while the importing program read the truth.
-//
-//   - CapStdinLines — the ONE buffered reader over r.Input; a second one
-//     would consume the importer's bytes.
-//   - CapEnv, CapScriptArgs — a module body is part of the same program
-//     and sees the same world (boru:cli renders help wrapped to COLUMNS).
-//   - CapStreamProbe — likewise for "is this stream a terminal", which is
-//     half of the colour decision.
-//
-// Each inherited value is the POLICY-WRAPPED view its SetHostX installer
-// put there, so inheritance never widens what a profile allows.
-var ModuleInheritedCaps = []string{CapStdinLines, CapEnv, CapScriptArgs, CapStreamProbe}
+// Install gives r the loader of the modules a file holds
+// (r.Modules.Loader) and, when h has a NewRegistry, the registry a module
+// body runs on (r.Modules.NewBody).
+func Install(r *core.Registry, h Host) {
+	r.Modules.Loader = files{}
+	if h.NewRegistry != nil {
+		r.Modules.NewBody = h.newBody
+	}
+}
 
-// newModuleBody is the registry a module body runs on (the kernel's
-// Modules.NewBody, which pure's module words call): a default registry of
-// its own, with the host capabilities of the registry that runs the body —
-// its file operations and the memory overlay over them, the slots
-// ModuleInheritedCaps lists, its formats and extensions, its policy, its
+// inherited answers the slots h.Inherited names, or none.
+func (h Host) inherited() []string {
+	if h.Inherited == nil {
+		return nil
+	}
+	return h.Inherited()
+}
+
+// newBody is the registry a module body runs on (the kernel's
+// Modules.NewBody, which pure's module words call): the host's registry
+// (h.NewRegistry), with the host capabilities of the registry that runs
+// the body — its file operations and the memory overlay over them, the
+// slots h.Inherited names, its formats and extensions, its policy, its
 // streams and the hooks that observe its run. The module words give it
 // the rest of what a body takes from its importer: the type counter, the
 // parser, the base directory and the module configuration.
-func newModuleBody(parent *Registry) (*Registry, error) {
-	modReg, err := newSubRegistry()
+func (h Host) newBody(parent *core.Registry) (*core.Registry, error) {
+	modReg, err := h.NewRegistry()
 	if err != nil {
 		return nil, fmt.Errorf("module init: %w", err)
 	}
 	// Inherit host-installed capabilities so the module body can read
 	// files, encode/decode formats, and query the SQLite store using
 	// the same backends as the parent registry.
-	if ops := HostFileOps(parent); ops != nil {
-		SetHostFileOps(modReg, ops)
+	if ops := praxis.HostFileOps(parent); ops != nil {
+		praxis.SetHostFileOps(modReg, ops)
 	}
-	mem, ok, err := parent.Capabilities.Get(CapMemFileOps)
+	mem, ok, err := parent.Capabilities.Get(praxis.CapMemFileOps)
 	if err != nil {
 		return nil, err
 	}
 	if ok {
-		if err := modReg.Capabilities.Set(CapMemFileOps, mem); err != nil {
+		if err := modReg.Capabilities.Set(praxis.CapMemFileOps, mem); err != nil {
 			return nil, err
 		}
 	}
-	// Host seams that opted in (ModuleInheritedCaps) ride into the module
+	// The slots the host names (Host.Inherited) ride into the module
 	// sub-registry by POINTER, so a module body resolves the same host
 	// backends as the top level (e.g. the boru:tui terminal backend).
-	for _, capName := range ModuleInheritedCaps {
+	for _, capName := range h.inherited() {
 		if v, capOK, capErr := parent.Capabilities.Get(capName); capErr == nil && capOK {
 			_ = modReg.Capabilities.Set(capName, v)
 		}
@@ -88,21 +119,21 @@ func newModuleBody(parent *Registry) (*Registry, error) {
 	// at top level but silently decodes as text during import. Overlaying
 	// (rather than replacing the map) preserves the child's defaults when the
 	// parent merely added entries.
-	if pf := HostFormats(parent); pf != nil {
-		cf := HostFormats(modReg)
+	if pf := iomod.HostFormats(parent); pf != nil {
+		cf := iomod.HostFormats(modReg)
 		if cf == nil {
-			cf = map[string]Format{}
-			SetHostFormats(modReg, cf)
+			cf = map[string]format.Format{}
+			iomod.SetHostFormats(modReg, cf)
 		}
 		for n, f := range pf {
 			cf[n] = f
 		}
 	}
-	if pe := HostExtensions(parent); pe != nil {
-		ce := HostExtensions(modReg)
+	if pe := iomod.HostExtensions(parent); pe != nil {
+		ce := iomod.HostExtensions(modReg)
 		if ce == nil {
-			ce = DefaultExtensions()
-			SetHostExtensions(modReg, ce)
+			ce = format.DefaultExtensions()
+			iomod.SetHostExtensions(modReg, ce)
 		}
 		for ext, n := range pe {
 			ce[ext] = n
@@ -129,7 +160,7 @@ func newModuleBody(parent *Registry) (*Registry, error) {
 	// auto-wrap with HostPolicy(r) when one is present, so installing the
 	// policy first would wrap the parent's already-permissioned backend a
 	// second time. One wrap, one decision, one compile failure message.
-	SetHostPolicy(modReg, HostPolicy(parent))
+	praxis.SetHostPolicy(modReg, praxis.HostPolicy(parent))
 	// The body writes and reads where its importer does, and the hooks that
 	// observe the run ride with the streams: its rows report to the
 	// importer's coverage run, its warnings to the importer's hook, and its
@@ -148,25 +179,25 @@ func newModuleBody(parent *Registry) (*Registry, error) {
 	return modReg, nil
 }
 
-// fileLoader is the language's loader of the modules `import` reaches by a
-// reference other than `boru:<name>` (the kernel's Modules.Loader): a path
-// (isFilePath), a data file (isDataFile), and a bare module name, found
-// under .boru/ from the importing file's directory up (resolveBareModule).
-type fileLoader struct{}
+// files is the loader of the modules `import` reaches by a reference other
+// than `boru:<name>` (the kernel's Modules.Loader): a path (isFilePath), a
+// data file (isDataFile), and a bare module name, found under .boru/ from
+// the importing file's directory up (resolveBareModule).
+type files struct{}
 
-func (fileLoader) IsPath(ref string) bool { return isFilePath(ref) }
+func (files) IsPath(ref string) bool { return isFilePath(ref) }
 
-func (fileLoader) IsData(r *Registry, ref string) bool { return isDataFile(r, ref) }
+func (files) IsData(r *core.Registry, ref string) bool { return isDataFile(r, ref) }
 
-func (fileLoader) Resolve(r *Registry, name string) (string, error) {
+func (files) Resolve(r *core.Registry, name string) (string, error) {
 	return resolveBareModule(r, name)
 }
 
-func (fileLoader) Load(r *Registry, path string) (ModuleDesc, error) {
+func (files) Load(r *core.Registry, path string) (core.ModuleDesc, error) {
 	return loadFileModule(r, path)
 }
 
-func (fileLoader) Read(r *Registry, path string) ([]Value, error) {
+func (files) Read(r *core.Registry, path string) ([]core.Value, error) {
 	return loadDataFile(r, path)
 }
 
@@ -185,16 +216,16 @@ func isFilePath(path string) bool {
 // (.json, .jsonic, .csv, .tsv) — the formats `import` loads as values.
 // Parser-backed formats (ini/xml/yaml/…) are deliberately excluded: they
 // are read-only and reached via `read`, not `import`.
-func isDataFile(r *Registry, path string) bool {
-	f := formatFromExt(r, path)
+func isDataFile(r *core.Registry, path string) bool {
+	f := iomod.FormatFromExt(r, path)
 	return f == "json" || f == "jsonic" || f == "csv" || f == "tsv"
 }
 
 // resolveModuleMain checks for .boru/boru.json in the given directory and
 // returns the main file specified there. If the file doesn't exist or has
 // no main property, returns "index.boru".
-func resolveModuleMain(r *Registry, dir string) string {
-	data, err := EffectiveFileOps(r).ReadFile(filepath.Join(dir, ".boru", "boru.json"))
+func resolveModuleMain(r *core.Registry, dir string) string {
+	data, err := praxis.EffectiveFileOps(r).ReadFile(filepath.Join(dir, ".boru", "boru.json"))
 	if err != nil {
 		return "index.boru"
 	}
@@ -213,8 +244,8 @@ func resolveModuleMain(r *Registry, dir string) string {
 // resolved against that directory. Otherwise the path is returned as-is
 // (FileOps.ReadFile will resolve it against the process CWD).
 // If the resolved path has no file extension, checks .boru/boru.json for a main
-// property, falling back to index.lang.
-func resolveImportPath(r *Registry, path string) string {
+// property, falling back to index.boru.
+func resolveImportPath(r *core.Registry, path string) string {
 	resolved := path
 	// capabilities.IsAbsPath, not filepath.IsAbs: on Windows a rooted path
 	// (`\proj\.boru\m\index.boru`, what resolveBareModule builds from a
@@ -234,14 +265,14 @@ func resolveImportPath(r *Registry, path string) string {
 // .boru/foo/ starting from the importing module's directory (BaseDir) or the
 // current working directory, and walking up parent directories, following the
 // CommonJS node_modules resolution pattern.
-// Checks .boru/boru.json for a main property, falling back to index.lang.
-func resolveBareModule(r *Registry, name string) (string, error) {
+// Checks .boru/boru.json for a main property, falling back to index.boru.
+func resolveBareModule(r *core.Registry, name string) (string, error) {
 	var startDir string
 	if r.BaseDir != "" {
 		startDir = r.BaseDir
 	} else {
 		var err error
-		startDir, err = EffectiveFileOps(r).ResolvePath(".")
+		startDir, err = praxis.EffectiveFileOps(r).ResolvePath(".")
 		if err != nil {
 			return "", fmt.Errorf("import: cannot resolve working directory: %w", err)
 		}
@@ -252,7 +283,7 @@ func resolveBareModule(r *Registry, name string) (string, error) {
 		modDir := filepath.Join(dir, ".boru", name)
 		main := resolveModuleMain(r, modDir)
 		candidate := filepath.Join(modDir, main)
-		if _, err := EffectiveFileOps(r).ReadFile(candidate); err == nil {
+		if _, err := praxis.EffectiveFileOps(r).ReadFile(candidate); err == nil {
 			return candidate, nil
 		}
 		parent := filepath.Dir(dir)
@@ -265,15 +296,16 @@ func resolveBareModule(r *Registry, name string) (string, error) {
 }
 
 // loadDataFile reads a data file (.json, .jsonic, .csv, .tsv) and returns
-// the result as a boru value on the stack. Uses readFile (boru:io's read)
-// so CSV/TSV files get the same table + SQLite handling as the read word.
-func loadDataFile(parent *Registry, path string) ([]Value, error) {
-	format := formatFromExt(parent, path)
-	if format == "" {
+// the result as a boru value on the stack. It reads as boru:io's read does
+// (iomod.Read), so CSV/TSV files get the same table + SQLite handling as
+// the read word.
+func loadDataFile(parent *core.Registry, path string) ([]core.Value, error) {
+	kind := iomod.FormatFromExt(parent, path)
+	if kind == "" {
 		return nil, parent.BoruError("import_error", fmt.Sprintf("import: unknown format for %s", path), "import")
 	}
 	resolved := resolveImportPath(parent, path)
-	result, err := readFile(parent, resolved, format)
+	result, err := iomod.Read(parent, resolved, kind)
 	if err != nil {
 		return nil, fmt.Errorf("import: %w", err)
 	}
@@ -319,7 +351,7 @@ const MaxImportDepth = 100
 // chain belongs to the stack that is running the importing bodies, is
 // shared by every registry nested on it, starts empty for a timer's body
 // and a process, and is handed on to an await branch.
-func enterFileImport(r *Registry, path, resolved string) error {
+func enterFileImport(r *core.Registry, path, resolved string) error {
 	file := filepath.Clean(resolved)
 	chain := r.ImportsInProgress()
 	for i, inProgress := range chain {
@@ -355,13 +387,13 @@ func importTrail(files []string) string {
 // loadFileModule reads a file, parses it as boru, and runs it as a module.
 // The child module's BaseDir is set to the directory of the loaded file so
 // that relative imports inside it resolve correctly.
-func loadFileModule(parent *Registry, path string) (ModuleDesc, error) {
+func loadFileModule(parent *core.Registry, path string) (core.ModuleDesc, error) {
 	if parent.ParseFunc == nil {
-		return ModuleDesc{}, fmt.Errorf("import: parser not configured for file import")
+		return core.ModuleDesc{}, fmt.Errorf("import: parser not configured for file import")
 	}
 	key := fileModuleKey(path)
 	if err := checkFileModuleImport(parent, key); err != nil {
-		return ModuleDesc{}, err
+		return core.ModuleDesc{}, err
 	}
 
 	resolved := resolveImportPath(parent, path)
@@ -370,18 +402,18 @@ func loadFileModule(parent *Registry, path string) (ModuleDesc, error) {
 	// returns: its body runs below, and what the body imports is loaded
 	// inside it. A file met again on the way is refused before it is read.
 	if err := enterFileImport(parent, path, resolved); err != nil {
-		return ModuleDesc{}, err
+		return core.ModuleDesc{}, err
 	}
 	defer parent.LeaveImport()
 
-	data, err := EffectiveFileOps(parent).ReadFile(resolved)
+	data, err := praxis.EffectiveFileOps(parent).ReadFile(resolved)
 	if err != nil {
-		return ModuleDesc{}, fmt.Errorf("import: %w", err)
+		return core.ModuleDesc{}, fmt.Errorf("import: %w", err)
 	}
 
 	parsed, err := parent.ParseFunc(string(data))
 	if err != nil {
-		return ModuleDesc{}, fmt.Errorf("import: parse %s: %w", resolved, err)
+		return core.ModuleDesc{}, fmt.Errorf("import: parse %s: %w", resolved, err)
 	}
 
 	// Temporarily set parent BaseDir / BaseFile / Source so the child
@@ -401,7 +433,7 @@ func loadFileModule(parent *Registry, path string) (ModuleDesc, error) {
 	desc, err := pure.RunModuleBodyCover(parent, parsed, path, string(data))
 	parent.BaseDir, parent.BaseFile, parent.Source = savedDir, savedFile, savedSrc
 	if err != nil {
-		return ModuleDesc{}, fmt.Errorf("import: %s: %w", resolved, err)
+		return core.ModuleDesc{}, fmt.Errorf("import: %s: %w", resolved, err)
 	}
 	desc.Ref = path
 	desc.Kind = "file"
@@ -411,12 +443,12 @@ func loadFileModule(parent *Registry, path string) (ModuleDesc, error) {
 	// module's addressable id is known (see StampModuleCallGates) — the
 	// key its import was checked under, so one profile entry names the
 	// module for both.
-	StampModuleCallGates(desc.Exports, key)
+	core.StampModuleCallGates(desc.Exports, key)
 
 	// If the module's boru.json declares resources, load them as a
 	// "resource" export so they are available as Module.resource.key.
 	if err := loadModuleResources(parent, modDir, &desc); err != nil {
-		return ModuleDesc{}, fmt.Errorf("import: %s: %w", resolved, err)
+		return core.ModuleDesc{}, fmt.Errorf("import: %s: %w", resolved, err)
 	}
 
 	return desc, nil
@@ -438,32 +470,33 @@ func fileModuleKey(ref string) string {
 	return key
 }
 
-// checkFileModuleImport applies to a FILE module the three policy checks
-// modules.Resolve applies to a native one (NUR079): the modules scope must be
+// checkFileModuleImport applies to a FILE module the three policy checks the
+// language's resolver of native modules (lang/go/modules' Resolve) applies
+// to a native one (NUR079): the modules scope must be
 // installed, the `import` op allowed for this module, and the module's own
 // subscope not `install: false`. The key is the ref the module is loaded
 // under, in clean form (fileModuleKey) — the same one its per-export gates
 // carry (StampModuleCallGates), so `modules.scopes."./lib.boru"` names one
 // module for both. The check also carries `kind: "file"`, so a profile can
 // admit source modules as a class (a module body runs under the importer's
-// policy — newModuleBody — so admitting the import widens nothing the body
+// policy — Host.newBody — so admitting the import widens nothing the body
 // could do). No policy is no gate, as everywhere.
 //
 // A refusal carries its policy code (PolicyRefusal): nothing has run, so the
 // coded error is the whole story, and `do [import …] error [dot code]` can
 // tell a refused import from a broken one. The scope-level install:false is
 // Check's own first step.
-func checkFileModuleImport(r *Registry, ref string) error {
-	pol := HostPolicy(r)
+func checkFileModuleImport(r *core.Registry, ref string) error {
+	pol := praxis.HostPolicy(r)
 	if pol == nil {
 		return nil
 	}
 	args := policy.Args{"module": ref, "kind": "file"}
 	if err := pol.Check("modules", "import", args); err != nil {
-		return PolicyRefusal(r, "import", err)
+		return praxis.PolicyRefusal(r, "import", err)
 	}
 	if !pol.Scope("modules").Scopes[ref].Installed() {
-		return PolicyRefusal(r, "import", &policy.Denied{
+		return praxis.PolicyRefusal(r, "import", &policy.Denied{
 			Code:    policy.CodeCapabilityNotInstalled,
 			Scope:   "modules",
 			Op:      "import",
@@ -478,8 +511,8 @@ func checkFileModuleImport(r *Registry, ref string) error {
 // loadModuleResources checks the module's .boru/boru.json for a "resource"
 // property (map of key→filename). For each entry it loads the data file
 // from the module directory and adds a "resource" export to the descriptor.
-func loadModuleResources(r *Registry, modDir string, desc *ModuleDesc) error {
-	data, err := EffectiveFileOps(r).ReadFile(filepath.Join(modDir, ".boru", "boru.json"))
+func loadModuleResources(r *core.Registry, modDir string, desc *core.ModuleDesc) error {
+	data, err := praxis.EffectiveFileOps(r).ReadFile(filepath.Join(modDir, ".boru", "boru.json"))
 	if err != nil {
 		return nil // no boru.json — nothing to do
 	}
@@ -492,18 +525,18 @@ func loadModuleResources(r *Registry, modDir string, desc *ModuleDesc) error {
 		return nil
 	}
 
-	resources := NewOrderedMap()
+	resources := core.NewOrderedMap()
 	for key, v := range resMap {
 		filename, ok := v.(string)
 		if !ok {
 			return fmt.Errorf("resource %q: value must be a string filename", key)
 		}
-		format := formatFromExt(r, filename)
-		if format == "" {
+		kind := iomod.FormatFromExt(r, filename)
+		if kind == "" {
 			return fmt.Errorf("resource %q: unsupported file format %q", key, filename)
 		}
 		filePath := filepath.Join(modDir, filename)
-		vals, err := readFile(r, filePath, format)
+		vals, err := iomod.Read(r, filePath, kind)
 		if err != nil {
 			return fmt.Errorf("resource %q: %w", key, err)
 		}
@@ -516,31 +549,34 @@ func loadModuleResources(r *Registry, modDir string, desc *ModuleDesc) error {
 	return nil
 }
 
-// ResolveAnyModule resolves a module reference to its descriptor WITHOUT
+// Resolve resolves a module reference to its descriptor WITHOUT
 // installing its exports, mirroring import's native / bare / file dispatch. It
 // lets tooling — notably `boru describe` — load and introspect a module that is
 // not one of the resolver's compiled-in builtins ("attempt to load a module if
 // unknown"). For a "boru:" reference the registry must have a module Resolver
-// installed (modules.InstallResolver). Data-file references are rejected: they
-// have no exports to describe.
-func ResolveAnyModule(r *Registry, ref string) (ModuleDesc, error) {
+// installed (r.Modules.Resolver; the language's is lang/go/modules'
+// InstallResolver). Data-file references are rejected: they have no exports
+// to describe. A path or a bare name is loaded as `import` loads it: the
+// module's body runs on the registry r.Modules.NewBody makes (Install gives
+// r one).
+func Resolve(r *core.Registry, ref string) (core.ModuleDesc, error) {
 	if strings.HasPrefix(ref, "boru:") {
 		name := strings.TrimPrefix(ref, "boru:")
 		if name == "" {
-			return ModuleDesc{}, fmt.Errorf("empty native module name in %q", ref)
+			return core.ModuleDesc{}, fmt.Errorf("empty native module name in %q", ref)
 		}
 		if r.Modules.Resolver == nil {
-			return ModuleDesc{}, fmt.Errorf("native module resolver not configured (cannot resolve %q)", ref)
+			return core.ModuleDesc{}, fmt.Errorf("native module resolver not configured (cannot resolve %q)", ref)
 		}
 		return r.Modules.Resolver(name, r)
 	}
 	if isDataFile(r, ref) {
-		return ModuleDesc{}, fmt.Errorf("%q is a data file, not a module", ref)
+		return core.ModuleDesc{}, fmt.Errorf("%q is a data file, not a module", ref)
 	}
 	if !isFilePath(ref) {
 		resolved, err := resolveBareModule(r, ref)
 		if err != nil {
-			return ModuleDesc{}, err
+			return core.ModuleDesc{}, err
 		}
 		return loadFileModule(r, resolved)
 	}

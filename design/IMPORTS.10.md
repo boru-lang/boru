@@ -3,8 +3,8 @@
 The `import` word brings external definitions into the current boru engine.
 It is `pure`'s (`pure/go/module_import.go`), registered with the related
 `module` and `export` words (`pure/go/module.go`). Finding and reading a
-file is the host's: the whole language's loader is in
-`lang/go/native/native_module_module.go`.
+file is the host's: the loader the whole language installs is praxis's,
+in `praxis/go/loader`.
 
 ## Signatures
 
@@ -124,26 +124,29 @@ name .                         # access a field
 import "./people.csv"         # loads as table
 ```
 
-CSV/TSV imports use the same `doRead` path as the `read` word, so tables are
-stored in SQLite when available.
+CSV/TSV imports read as the `read` word does (boru:io's `Read`), so tables
+are stored in SQLite when available.
 
 ## Implementation
 
 The words are `pure`'s (`pure/go/module.go`, `pure/go/module_import.go`);
 what reaches outside the run is the host's, on the registry's module
-registry (`core.ModuleRegistry`: `NewBody`, `Resolver`, `Loader`), and
-the whole language's is in `lang/go/native/native_module_module.go`:
+registry (`core.ModuleRegistry`: `NewBody`, `Resolver`, `Loader`). The
+loader the whole language installs is praxis's, in
+`praxis/go/loader/loader.go`: `lang` installs it with `loader.Install`
+(`lang/go/native/module_host.go`), giving it the constructor of the
+registry a body runs on and the capability slots a body inherits.
 
 | Function | Where | Role |
 |---|---|---|
 | `InstallModule()` | `pure/go/register.go` | Registers `module`, `export`, and `import` words |
 | `RunModuleBody()` | `pure/go/module.go` | Runs a module body on the registry `Modules.NewBody` builds, collects exports |
-| `newModuleBody()` | `native_module_module.go` | lang's `Modules.NewBody`: the body's registry, with the importer's capabilities and policy |
-| `fileLoader` | `native_module_module.go` | lang's `Modules.Loader` (a `core.ModuleLoader`) |
-| `isFilePath()` | `native_module_module.go` | Validates file path starts with `/`, `./`, or `../` |
-| `isDataFile()` | `native_module_module.go` | Checks extension for data files (json, jsonic, csv, tsv) |
+| `Host.newBody()` | `praxis/go/loader/loader.go` | The `Modules.NewBody` that `loader.Install` sets: the body's registry, from the host's constructor, with the importer's capabilities and policy |
+| `files` | `praxis/go/loader/loader.go` | The `Modules.Loader` (a `core.ModuleLoader`) that `loader.Install` sets |
+| `isFilePath()` | `praxis/go/loader/loader.go` | Validates file path starts with `/`, `./`, or `../` |
+| `isDataFile()` | `praxis/go/loader/loader.go` | Checks extension for data files (json, jsonic, csv, tsv) |
 | `installExports()` | `pure/go/module_import.go` | Installs exports as defs (with optional name filter) |
 | `installRenamedExports()` | `pure/go/module_import.go` | Handles rename lists (single pair or list of pairs) |
-| `loadFileModule()` | `native_module_module.go` | Reads file, parses as boru, runs as module |
-| `loadDataFile()` | `native_module_module.go` | Reads data file via `doRead` (same path as `read` word) |
+| `loadFileModule()` | `praxis/go/loader/loader.go` | Reads file, parses as boru, runs as module |
+| `loadDataFile()` | `praxis/go/loader/loader.go` | Reads a data file as the `read` word does (boru:io's `Read`) |
 | `resolveModuleExport()` | `pure/go/module.go` | Resolves export values through module def stacks |

@@ -405,8 +405,8 @@ func TestRunCLIAnchorsImportsPerFile(t *testing.T) {
 // `.boru/` directory. This is the case every other anchoring test misses:
 // they all use t.TempDir() absolute paths, and the one relative test
 // chdirs so the anchor is ".", the single relative form that happens to
-// work. A relative anchor is assigned to BaseDir, and resolveBareModule
-// walks parents from there until filepath.Dir(dir) == dir — which a
+// work. A relative anchor is assigned to BaseDir, and the loader's
+// resolveBareModule (praxis/go/loader) walks parents from there until filepath.Dir(dir) == dir — which a
 // relative path reaches immediately. The walk truncates and the checker
 // invents `undefined_word` errors against clean code, which is why
 // anchorOf must return an absolute directory.

@@ -4,6 +4,7 @@ import (
 	basic "github.com/boru-lang/boru/basic/go"
 	"github.com/boru-lang/boru/basic/go/content"
 	"github.com/boru-lang/boru/praxis/go/fileinfo"
+	"github.com/boru-lang/boru/praxis/go/loader"
 	"github.com/boru-lang/boru/praxis/go/output"
 	"github.com/boru-lang/boru/praxis/go/process"
 	pure "github.com/boru-lang/boru/pure/go"
@@ -31,8 +32,7 @@ import (
 func Register(r *Registry) {
 	installLanguage(r)
 	r.Modules.InitFunc = initModuleRegistry
-	r.Modules.NewBody = newModuleBody
-	r.Modules.Loader = fileLoader{}
+	loader.Install(r, moduleHost())
 }
 
 // installLanguage installs each of the language's sets on r.
@@ -101,7 +101,8 @@ func langSets() []func(*Registry) error {
 		// (praxis/go/modules/io), and print is praxis's (below).
 		nativeSet("lang/misc", miscNatives),
 		// The module words (module / import / export). A module body runs
-		// on newModuleBody's registry, and a file's module is fileLoader's.
+		// on a default registry of its own, and the modules a file holds are
+		// the loader's (praxis/go/loader); Register installs both.
 		pure.InstallModule,
 		// print, which writes to the run's output (praxis/go/output).
 		output.InstallPrint,

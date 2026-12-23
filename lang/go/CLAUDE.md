@@ -985,7 +985,8 @@ module's namespaces share one **`Ideal/Module`** descriptor
   IDENTITY, per-import-instance, NUR031); `name`/`kind`/`file`/
   `folder`/`exports` are read via `get`. `ModuleDesc.{Ref,Kind,File,
   Folder}` are populated by `pure.NativeModule.Resolve` (native),
-  `loadFileModule` (file), and pure's `RunModuleBody` (inline).
+  praxis's loader (file; `praxis/go/loader`), and pure's
+  `RunModuleBody` (inline).
   FixedID: Module 5000.
 
 `module […]` itself produces an `Ideal/Module` and `import` consumes it —
@@ -993,21 +994,25 @@ so `typeof (module […]) → Module`. `AsModuleDesc` unwraps the
 `ModuleDesc` for hosts.
 
 The words are pure's (`pure/go/module.go`, `module_import.go`); what
-reaches outside the run is lang's, and `Register` installs it on the
-registry's module registry. `newModuleBody`
-(`native/native_module_module.go`) is `Modules.NewBody`: the registry
-a module body runs on — the whole language — with the importer's file
-operations, in-memory overlay, inherited capabilities, formats,
-extensions, policy, streams and observe hooks (`InheritObserveHooks`:
-the coverage hook, the warnings, the ID stream); when the importer
-models its effects (a check pass), the body's output goes to
-`io.Discard`. The streams and the hooks are lang's to give, not
-pure's: a pure word reaches neither (ADR-017), and the purity gate
-refuses one that does. `fileLoader` is `Modules.Loader`: it finds a
-file or a bare module name (`isFilePath`, `resolveBareModule`), runs
-a `.boru` file as a module (`loadFileModule`, which refuses an import
-cycle and nesting past the bound) and reads a data file
-(`isDataFile`, `loadDataFile`).
+reaches outside the run is the host's, and the loader of the modules a
+file holds is praxis's (`praxis/go/loader`). `Register` installs it on
+the registry's module registry with `loader.Install(r, moduleHost())`
+(`native/module_host.go`), which sets both hooks. `Modules.NewBody`
+builds the registry a module body runs on: the whole language, from
+lang's constructor (`moduleHost`'s `NewRegistry`, which is
+`newSubRegistry`), with the importer's file operations, in-memory
+overlay, formats, extensions, policy, streams and observe hooks
+(`InheritObserveHooks`: the coverage hook, the warnings, the ID
+stream), and the capability slots lang names in
+`ModuleInheritedCaps`; when the importer models its effects (a check
+pass), the body's output goes to `io.Discard`. The streams and the
+hooks are the host's to give, not pure's: a pure word reaches neither
+(ADR-017), and the purity gate refuses one that does.
+`Modules.Loader` finds a file or a bare module name, runs a `.boru`
+file as a module (refusing an import cycle and nesting past
+`loader.MaxImportDepth`) and reads a data file. `loader.Resolve` loads
+a module as `import` does without binding its exports, for
+`describe`.
 
 See `lang/spec/module-instance.tsv` + `test/module_instance_test.go`.
 

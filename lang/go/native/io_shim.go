@@ -5,13 +5,12 @@ import (
 	format "github.com/boru-lang/boru/pure/format/go"
 )
 
-// The slots and reads of boru:io (praxis/go/modules/io) that this package
-// still reaches: the format registry, the extension map and the shared
+// The slots of boru:io (praxis/go/modules/io) that this package still
+// reaches: the format registry, the extension map and the shared
 // standard-input reader, which DefaultRegistryWithPolicy fills and the
-// module loader hands a module body, and the read the loader decodes a
-// data file or a module's resource with. The words themselves are the
-// module's; the hosts that build on this package reach its slots through
-// these names.
+// module loader (praxis/go/loader) hands a module body. The words
+// themselves are the module's; the hosts that build on this package reach
+// its slots through these names.
 
 // The keys of boru:io's capability slots.
 const (
@@ -46,8 +45,6 @@ var (
 	// formatFromExt is the format a path's extension maps to ("" when
 	// none).
 	formatFromExt = iomod.FormatFromExt
-	// readFile reads a path with a named format, as IO.read does.
-	readFile = iomod.Read
 	// installStdinLines fills the shared standard-input reader's slot.
 	installStdinLines = iomod.InstallStdinLines
 )

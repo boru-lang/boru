@@ -25,6 +25,7 @@ import (
 	"github.com/boru-lang/boru/lang/go/modules"
 	"github.com/boru-lang/boru/lang/go/native"
 	parse "github.com/boru-lang/boru/parser/go"
+	"github.com/boru-lang/boru/praxis/go/loader"
 	helppkg "github.com/boru-lang/boru/pure/go/help"
 )
 
@@ -127,7 +128,7 @@ func describeName(w io.Writer, name string) int {
 	}
 
 	// Unknown: give it one more chance as a loadable module (installed or file).
-	if desc, lerr := native.ResolveAnyModule(reg, name); lerr == nil {
+	if desc, lerr := loader.Resolve(reg, name); lerr == nil {
 		return renderModuleDesc(w, name, desc)
 	}
 
@@ -211,7 +212,7 @@ func resolveModule(reg *native.Registry, modRef string) (native.ModuleDesc, erro
 	if short := strings.TrimPrefix(modRef, "boru:"); isModule(short) {
 		return modulesResolve(short, reg)
 	}
-	return native.ResolveAnyModule(reg, modRef)
+	return loader.Resolve(reg, modRef)
 }
 
 // writeIndex prints the categorised guide: every word grouped by category,

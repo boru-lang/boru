@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/boru-lang/boru/praxis/go/loader"
 	"github.com/boru-lang/boru/pure/go/help"
 )
 
@@ -100,7 +101,7 @@ func DescribeName(r *Registry, w io.Writer, name string) {
 
 	// A bare built-in module name (math-util, string-util, …).
 	if help.ModuleSummary(name) != "" {
-		if desc, err := ResolveAnyModule(r, "boru:"+name); err == nil {
+		if desc, err := loader.Resolve(r, "boru:"+name); err == nil {
 			writeModuleDesc(w, "boru:"+name, desc)
 			return
 		}
@@ -108,7 +109,7 @@ func DescribeName(r *Registry, w io.Writer, name string) {
 
 	// Unknown: give it one more chance as a loadable module (installed/file).
 	if r != nil {
-		if desc, err := ResolveAnyModule(r, name); err == nil {
+		if desc, err := loader.Resolve(r, name); err == nil {
 			writeModuleDesc(w, name, desc)
 			return
 		}
@@ -131,7 +132,7 @@ func describeModulePathTo(r *Registry, w io.Writer, name string) {
 		displayRef = "boru:" + short
 	}
 
-	desc, err := ResolveAnyModule(r, resolveRef)
+	desc, err := loader.Resolve(r, resolveRef)
 	if err != nil {
 		fmt.Fprintf(w, "describe: cannot load module %q: %s\n", modRef, err)
 		fmt.Fprintln(w, "Run `describe` (no argument) to list words and modules.")
