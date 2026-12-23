@@ -398,7 +398,7 @@ the native modules in `lang/go/modules`:
 | removed (ruling 16) | `boru:struct-util` and the struct-backed words |
 | `praxis/go` | `print`, with `help` and `describe`; `boru:io`, file I/O, file info and the capability implementations; environment; `boru:time-util`; `boru:rand`; processes, services and patrun; fetch, `boru:net` and TLS; `boru:log`; `boru:tui` and `vault-tui`; `boru:vault`; `boru:debug`, `vm`, `repl`, `test`; the file loader of modules; `policy`; `boru:cli` and `sift`, decided at slice 14 (cli acts on the world, and sift's tests run a body written with basic's words), with the scaffold of the modules written in boru (`bodymod`) |
 | `praxis/sqlite/go` | the SQLite store and its query words, `boru:query` |
-| `praxis/sdk/go` | the SDK entity words, with their forms over a table and a record type, and `prepare` and `direct`, the API words the language adds to `boru:net` (`HostWords`), done in `praxis-sdk`'s first slice; and `boru:model` |
+| `praxis/sdk/go` | the SDK entity words, with their forms over a table and a record type, and `prepare` and `direct`, the API words the language adds to `boru:net` (`HostWords`), done in `praxis-sdk`'s first slice; and `boru:model`, its package `model`, done in the second |
 
 Done for `basic` (`basic-sets`). The words are four sets
 (`InstallStack`, `InstallDefinitions`, `InstallGenerics`,
@@ -1131,7 +1131,8 @@ to fold a literal `parse aontu` (NUR560). `parse aontu` and `boru:model`
 now refuse a source with an `@` in it unless the run's file access is
 unrestricted — the operating system's file operations, with no policy,
 no mount and no `__sys.fs` `mem` or `overlay`
-(`native.AontuIncludeRefusal`) — with `permission_denied`, or
+(`native.AontuIncludeRefusal`, praxis's `AontuIncludeRefusal` since
+`praxis-sdk`'s second slice) — with `permission_denied`, or
 `capability_not_installed` when no file capability is installed. Any
 `@` counts, since a test that read the grammar could read it wrong; one
 inside an aontu string can be written `\u0040`. The check pass refuses
@@ -3275,6 +3276,109 @@ did not read the module found no site for them.
 The module has a README and a guide of its own. The next slice moves
 `boru:model` here.
 
+Done for `praxis-sdk`, part 2. `boru:model` is the module's package
+`model` (`praxis/sdk/go/model`), moved from `lang/go/modules`
+(`model.go` and `docs_model.go`). `model.Module()` is a
+`pure.NativeModule` like the other layers' modules: its build makes a
+home of its own (`pure.ModuleHome`), mints `Model` there, registers the
+five words' natives and wraps them, and a host offers it with a
+resolver (`pure.NativeResolver(model.Module())`). `lang` offers it
+among the layers' modules (`layerModules`, `modules/modules.go`) and
+builds no module of its own: the table of its own modules, the docs and
+examples tables beside it (`docs.go`) and the helpers that wrapped
+their words (`wrap.go`) are gone with the last of them.
+
+The package links voxgig/model and aontu and not udk, and the module's
+root package links neither, so a host may take the entity words without
+the model builder or the model builder without udk. `lang`'s `go.mod`
+requires voxgig/model indirectly now, and aontu still directly, for its
+aontu kind. The module's `go.mod` requires aontu and voxgig/model, and
+tabnas's `expr` at v0.6.4, the version the workspace builds with, where
+the module's own requirements alone would choose v0.4.0.
+
+The aontu include guard is praxis's (`praxis/go/aontu_include.go`:
+`AontuIncludes`, `AontuIncludesRefused`, `AontuIncludeRefusal`), moved
+from `lang/go/native` (`aontu.go`), so `parse aontu` and `boru:model`
+share it without either importing the other; `native`'s forwarder of
+`FileAccessUnrestricted` (`praxis_shim.go`), which only the guard
+called, is gone, as are four aliases only `boru:model` used
+(`AnyToValue`, `ValueToAnyStrict`, `MatchFnSigStrict` and
+`NewSyncWriter`). The two calls into aontu that `aontu.go` also held
+moved to their callers: `parse aontu`'s to `lang`'s aontu kind
+(`modules/parselang_aontu.go`), and the model's, which reads an include
+against the model's base, to the package (`aontuGenerate`).
+
+Two things a program can see differ from main. `Model` is the module's
+type, minted on its home, whose owner is `boru:model` where main's was
+`program`, so `extend_owner` refuses extending a built-in word such as
+`size` on it, as it does on `ParseGrammar` (`pure-format`'s part 2b);
+main allowed it, in a run that skips the check, since the check refuses
+the `def` that names the type (`def MT (typeof m)`) in both. And the
+words' examples are new. Main's showed another API — a model defined
+by its shape and an update function, an instance made with a state and
+run over events — which `boru:model` has never had, and none of them
+ran: the check refuses `Model.model {state: …}` with
+`uncalled_function`. The examples now make a model of inline source or
+of a file, build it once and read the result, read the unified model,
+and watch it; a test runs each. Of the 151 answers the comparison with
+main reads, 11 differ: the ten pages that show the five words'
+examples, and the extension. The comparison reads the pages of
+`boru:model`, `Model` and its five words, and 23 programs over a
+fixture's model files — inline and file sources, a base, a dry run,
+includes, actions that pass, fail, raise and run by step, a watch, and
+the refusals — under the default policy, the `sandbox` profile, no
+disk read, no disk write, in check mode and with the check skipped,
+with the files each run writes. The signature comparison is main's (709
+lines).
+
+On linux/amd64, added to a host that holds the kernel, basic, pure and
+praxis's file operations, the package costs 815,104 bytes of a stripped
+binary (10,035,360 to 10,850,464) and 0.37 ms of its start (the medians
+of 300 interleaved runs, 2.68 and 3.06 ms), nearly all of it aontu's
+package initialisation (0.37 to 0.40 ms under `GODEBUG=inittrace=1`).
+The package builds for a 32-bit platform and its tests pass there
+(linux/386); the module, whose root package links udk, stays outside
+the 32-bit lane.
+
+The tests are the package's own: 27 tests and an example. 22 came from
+`lang/go/modules`: the 17 `TestModelWave4…` tests, without `ModelWave4`
+in their names; the include's three; and the two that refuse a value
+past the depth bound, `TestModelNewRefusesArgsPastTheBound` and
+`TestModelActionRefusesPastBound`, without `Model`. They run on a
+registry of the kernel, basic, pure and praxis's file operations, with
+the module offered through its resolver, not on the language. The new
+ones check the exports and their signatures (`TestExports`), the type's
+owner and id (`TestModelTypeIsTheModules`), a build whose home cannot
+be made (`TestBuildFailsWithItsHome`), the docs and examples, the
+ratchet that was `lang`'s `TestModuleExamples` (`TestDocsAndExamples`),
+and that each example runs (`TestExamplesRun`); the example builds a
+model of a file on an in-memory file system. Each of eight mutations of
+the build fails a test. Three of the guard's four tests moved with it
+to praxis; the fourth tested aontu's base directly, which
+`TestModelIncludeAgainstBase` tests through a build. `lang` keeps its
+tests of `boru:model` through the language (`test/model_test.go`), and
+has a new one for its aontu kind: a relative include is read against
+the working directory, and not found from another.
+
+The package's own coverage is 100%: 280 statements, one allowlisted —
+`build`'s check of registering the natives, whose names are fixed
+literals, as boru:io's and boru:time-util's are. praxis's root package
+has 12 statements more, the guard's; `lang/go/modules` has 299 fewer
+and `lang/go/native` 15.
+
+The citations of the moved code name the new package, in:
+- the root README, `AGENTS.md` and `CLAUDE.md`;
+- the guides of `lang`, praxis and the module, their READMEs, and the
+  package comments of the module, of praxis and of `lang/go/modules`,
+  which said it provided modules of "Go-implemented words and boru code
+  definitions";
+- `MODULE-SECURITY.0.md`, `NUR.md` (NUR560) and this plan's record of
+  aontu's include.
+
+With this part the module holds what §3.6 gives it. The next slice
+updates the voxgig family it requires (§9, the third group of
+updates): aontu, voxgig/model, and udk with voxgig/struct.
+
 Three things stand in the way, all inside `lang/go/native`:
 
 - **It is one package** — 115 of its 125 files depend on its alias
@@ -3937,7 +4041,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | `struct-removal` | `boru:struct-util` removed from boru (ruling 16; done) | no word, error code or test of the module is left; the graph's ids are unchanged |
 | `flat-install` | A module's words installed only through `import` (ruling 18; done: the flat install was never built, and the plan no longer describes it) | no host can install a module's table flat into the registry |
 | `praxis` | `praxis/go`, cut by slices; the capability implementations and `policy` move with it. In slices: the module, with `policy` and the capability implementations moved whole (done); the machinery of the terminal, the shrinker and the debug server — `tuikit`, `stackform`, `modules/test/shrink` and `debugserve` — moved whole (done); a jsonic include read through the reading run's own file access, a fix the third slice's inventory found (NUR561, done); a rule over paths matched against the clean path, and a file module named by its clean ref (NUR562, done); the capability slots and their accessors, the file system's policy wrapper and not-installed stub, and the refusal adapter, in the root package `praxis` (done); `print` and the source-location words, each a set in a leaf package that imports only the kernel — `output` and `fileinfo` — held static by the tier gate's `withpraxis` program (done); `boru:rand`, the first native module, in the leaf package `modules/rand` on pure's kit, its seed the host's, held static by the same program (done); `boru:time-util` and the elapsed fix, in the leaf package `modules/timeutil`, its clock the host's, held from the root by the tier gate's leaf check — static once its temporal types leave `basic/go/content`, which links `net` (done); `boru:log`, in the leaf package `modules/log`, its clock and its sinks the host's, its homes natives-only, held from the root by the same check (done); `boru:io`, with the file, stream and environment words, in `modules/io`, which reaches the file system, the environment and the terminal through the root's slots and owns the slots of the formats, their extensions and the buffered standard input, its home natives-only (done); the process model's words — processes, services and patrun, which went with them because its type is basic's content package's — in `process`, `spawn` asking the policy through the root (done); fetch, `boru:net` and TLS in `modules/net`, which reaches the network through the root's HTTP access and policy and owns the slots of the client identities and the transports, its home natives-only, the language's API words added through `HostWords` (done); `boru:tui` and `boru:vault` in `modules/tui` and `modules/vault`, their backends the host's in slots the packages own, `lang` adding the slots to those a module body inherits, their homes natives-only, `boru:vault-tui` left in `lang` until the whole-language modules move (done); the loader of the modules a file holds in `loader`, the registry a module body runs on and the slots it inherits the host's (done); `help` and `describe`, with the examples computed for a word defined after startup and the members a value of a type answers, in `describe`, and `referent`, which only reads the bindings, in pure's quote set (done); the scaffold of a module written in boru in `bodymod`, its language the host's, and `boru:cli`, `boru:sift` and `boru:vault-tui` on it in `modules/cli`, `modules/sift` and `modules/vaulttui` — sift's words are pure, but its tests run a body written with basic's words, which a pure module may not require (done); `boru:test` on the scaffold in `modules/test`, the registry its shrinker replays a failing generator on the host's, with `boru:rand`'s words seeded (done); `boru:vm` in `modules/vm`, the registry each sandbox runs on the host's, built under the policy the module gives it, and `boru:repl` on the scaffold in `modules/repl`, its body importing `boru:net` and `boru:vm` (done); `boru:debug` in `modules/debug`, the modules it lists and the registry it disassembles on the host's — the last of the groups §3.6 gives praxis (done) | `lang.New()` unchanged by the signature comparison and the corpus |
-| `praxis-sqlite`, `praxis-sdk` | The two heavy families as modules; the SQLite store opened on first use. In slices: the store in `praxis/sqlite/go`, opened on first use, its one connection held, its database closed once nothing holds it, and no database attached to it (done); `boru:query` in `praxis/sqlite/go/query`, with the store's reading of a field type's parent, which its words leaned on, put right (done). Found on the way: a cast's type written into the SQL as the program spelled it, which a check of the store's README found (NUR564, done); goroutine tests that failed when a database closed before their count ended its goroutine during it (done); the SDK words' model read and requests, which went past the run's file and network policy and its context, which `praxis-sdk`'s inventory found (NUR565, done); the entity words, `prepare` and `direct` in `praxis/sdk/go`, a host that leaves it out linking no udk (done) | a host without them links neither; `lang.New()` unchanged |
+| `praxis-sqlite`, `praxis-sdk` | The two heavy families as modules; the SQLite store opened on first use. In slices: the store in `praxis/sqlite/go`, opened on first use, its one connection held, its database closed once nothing holds it, and no database attached to it (done); `boru:query` in `praxis/sqlite/go/query`, with the store's reading of a field type's parent, which its words leaned on, put right (done). Found on the way: a cast's type written into the SQL as the program spelled it, which a check of the store's README found (NUR564, done); goroutine tests that failed when a database closed before their count ended its goroutine during it (done); the SDK words' model read and requests, which went past the run's file and network policy and its context, which `praxis-sdk`'s inventory found (NUR565, done); the entity words, `prepare` and `direct` in `praxis/sdk/go`, a host that leaves it out linking no udk (done); `boru:model` in its package `model`, which links no udk, with the aontu include guard moved to praxis, so `lang` builds no module of its own (done) | a host without them links neither; `lang.New()` unchanged |
 | `umbrella` | `lang` as the umbrella over the sets; the module resolver from a list | `lang/go/native` holds no word of its own |
 | `tiers` | Tier examples and a builder's guide ("Building a CLI on boru") | built by CI for every supported platform |
 
