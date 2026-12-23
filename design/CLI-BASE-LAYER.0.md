@@ -3115,6 +3115,32 @@ The citations of the moved code name the new package, in:
 With this part the store and its words are a module of their own;
 `praxis-sdk` is next.
 
+Found after part 2, by running the module's words against tables, and
+fixed on its own: seven wrong answers, each there before the move too.
+- **A query answers the same each time it is read.** A read put the
+  tables the store did not hold into it for the run, and renamed the
+  query's own joins and set operations to the temporary tables it
+  dropped after, so a second read failed; the joined columns, their
+  types looked up under the temporary names, read back as Strings. A
+  read now works on a copy whose tables are named as the store holds
+  them, and drops its temporary tables after it. A table the store
+  holds already is read where it is, whatever name the program gives it.
+- **A set operation reads its right-hand query whole:** its own
+  columns, which it wrote as `*`, so a union of projected queries failed
+  (union's own examples showed it), and its order and limit with it.
+- **`from (query)` reads the query whole.** It took the query's source
+  and dropped its clauses.
+- **A condition takes a Float,** written as a REAL; it was refused. NaN
+  and the infinities, which SQL has no literal for, are refused.
+- **A parenthesised expression in a clause list runs,** as a group, and
+  the clause reads what it leaves, so a subquery is a query in
+  parentheses. None ran, so every subquery was refused.
+- **`[x eq none]` asks IS NULL,** and `[x neq none]` IS NOT NULL. They
+  wrote `= NULL`, which matches nothing.
+
+A new test file reads each answer three times; each of 23 mutations of
+the fixes fails a test.
+
 Three things stand in the way, all inside `lang/go/native`:
 
 - **It is one package** — 115 of its 125 files depend on its alias
