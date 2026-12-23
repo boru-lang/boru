@@ -28,7 +28,8 @@ import (
 // Each builder creates a sub-registry with the module's words and returns
 // a ModuleDesc whose exports contain FnDef wrappers for those words. The
 // pure ones — array-util, bin-util, fmt, fn-util, logic-util, math-util,
-// matrix-util, string-util and type-util — are pure/go/modules'; emitlang
+// matrix-util, report, scry, string-util and type-util — are
+// pure/go/modules'; emitlang
 // and parselang are the format family's (pure/format/go/modules), and
 // parse is its too, in a package of its own (pure/format/go/grammar);
 // minilang is the query family's (pure/query/go/modules); rand,
@@ -42,11 +43,9 @@ import (
 // praxis/go/modules/test and praxis/go/modules/repl, on
 // praxis/go/bodymod); find answers all of them.
 var modules = map[string]func(parent *native.Registry) (native.ModuleDesc, error){
-	"report": BuildReportModule,
-	"query":  BuildQueryModule,
-	"model":  BuildModelModule,
-	"debug":  BuildDebugModule,
-	"scry":   BuildScryModule,
+	"query": BuildQueryModule,
+	"model": BuildModelModule,
+	"debug": BuildDebugModule,
 }
 
 // Resolve resolves a native module name and returns a ModuleDesc.
@@ -123,10 +122,11 @@ func find(name string) (pure.NativeModule, bool) {
 // boru:rand seeds each import's generator from the run's clock
 // (randModule), its boru:time-util reads the time from that clock
 // (timeModule), its boru:log stamps its records from it (logModule), its
-// boru:net has the API words after fetch (netModule), and its boru:vm runs
-// each sandbox on the language under the sandbox's policy (vmModule); the
-// bodies of boru:cli, boru:sift, boru:vault-tui, boru:test and boru:repl
-// run on the language (bodyModules).
+// boru:net has the API words after fetch (netModule), its boru:vm runs
+// each sandbox on the language under the sandbox's policy (vmModule), and
+// its boru:scry lists the language's modules (scryModule); the bodies of
+// boru:cli, boru:sift, boru:vault-tui, boru:test and boru:repl run on the
+// language (bodyModules).
 var layerModules = func() map[string]pure.NativeModule {
 	byName := map[string]pure.NativeModule{}
 	for _, m := range append(append(append(puremods.All(), fmtmods.All()...), grammar.Parse(), iomod.Module(), tuimod.Module(), vaultmod.Module()), bodyModules()...) {
@@ -144,6 +144,8 @@ var layerModules = func() map[string]pure.NativeModule {
 	byName[tu.Name] = tu
 	vm := vmModule()
 	byName[vm.Name] = vm
+	sc := scryModule()
+	byName[sc.Name] = sc
 	lg := logModule()
 	byName[lg.Name] = lg
 	nt := netModule()

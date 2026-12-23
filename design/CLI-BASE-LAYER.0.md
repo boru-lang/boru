@@ -392,14 +392,13 @@ the native modules in `lang/go/modules`:
 | goes to | groups (today's slice and module names) |
 |---|---|
 | `basic` (already there; split into sets) | stack, definition + const + keyword forms, generics, control. **Content types move to their own package and set**, so that `basic`'s root stops importing `net`, `net/mail` and `net/url`: tier 1 becomes static, and the parsers that carry the standard library's advisories are linked only by a host that asks for them. |
-| `pure/go` — nearly closed at file level already† | math and scalar defaults; boolean; comparison; storage (`set del get dot context`); accessor; unpack; valof/apply; type words, `make`, `inspect`, `canon`, `unify`, `behave`; arrays; maps; sort; the list half of `Natives` (`size push pop flatten filter join walk quote word`); bytes; flex and xml nodes; `raise`; macros as an opt-in set (they include run-time `parse`); the documentation the words carry (the `help` sub-package, which imports only core; the words `help` and `describe`, which print it, go with `print`); the module mechanism; and the modules `string-util` (less `normalize`), `logic-util`, `bin-util`, `array-util`, `math-util`, `matrix-util`, `type-util`, `fn-util` and `fmt` |
+| `pure/go` — nearly closed at file level already† | math and scalar defaults; boolean; comparison; storage (`set del get dot context`); accessor; unpack; valof/apply; type words, `make`, `inspect`, `canon`, `unify`, `behave`; arrays; maps; sort; the list half of `Natives` (`size push pop flatten filter join walk quote word`); bytes; flex and xml nodes; `raise`; macros as an opt-in set (they include run-time `parse`); the documentation the words carry (the `help` sub-package, which imports only core; the words `help` and `describe`, which print it, go with `print`); the module mechanism; and the modules `string-util` (less `normalize`), `logic-util`, `bin-util`, `array-util`, `math-util`, `matrix-util`, `type-util`, `fn-util`, `fmt`, `report` and `scry`, these two decided at slice 17 (neither acts on the world; the modules a program may import are the host's, so `scry` lists them only with the list its host gives it) |
 | `pure/format/go` | the format words and their registry, the tabnas readers and writers, `boru:parse` (in a package of its own), `parselang` and `emitlang`, `normalize`; `aontu`'s kind once aontu takes an include's resolver from its caller (until then it stays the language's, ruling 17) |
 | `pure/query/go` | `boru:minilang` |
 | removed (ruling 16) | `boru:struct-util` and the struct-backed words |
-| `praxis/go` | `print`, with `help` and `describe`; `boru:io`, file I/O, file info and the capability implementations; environment; `boru:time-util`; `boru:rand`; processes, services and patrun; fetch, `boru:net` and TLS; `boru:log`; `boru:tui` and `vault-tui`; `boru:vault`; `boru:debug`, `vm`, `repl`, `test`; the file loader of modules; `policy`; `boru:cli` and `sift`, decided at slice 14, with the scaffold of the modules written in boru (`bodymod`) |
+| `praxis/go` | `print`, with `help` and `describe`; `boru:io`, file I/O, file info and the capability implementations; environment; `boru:time-util`; `boru:rand`; processes, services and patrun; fetch, `boru:net` and TLS; `boru:log`; `boru:tui` and `vault-tui`; `boru:vault`; `boru:debug`, `vm`, `repl`, `test`; the file loader of modules; `policy`; `boru:cli` and `sift`, decided at slice 14 (cli acts on the world, and sift's tests run a body written with basic's words), with the scaffold of the modules written in boru (`bodymod`) |
 | `praxis/sqlite/go` | the SQLite store and its query words, `boru:query` |
 | `praxis/sdk/go` | the SDK entity words, which today sit in the default registry beside the list words; `prepare` and `direct`, the API words the language adds to `boru:net` (`HostWords`); and `boru:model` |
-| decided at the slice | `report`, `scry`: `pure` if they pass the gate (`boru:cli` and `sift` went to praxis: cli acts on the world, and sift's tests run a body written with basic's words) |
 
 Done for `basic` (`basic-sets`). The words are four sets
 (`InstallStack`, `InstallDefinitions`, `InstallGenerics`,
@@ -979,6 +978,49 @@ what the measure can tell apart. It runs the same package
 initialisations as main's, and the formatter's, which does nothing. With
 all nine modules, it starts in 3.7–4.1 ms. The tier stays inside §3.8's
 8 ms.
+
+Done for `pure`, slice 17. `boru:report` and `boru:scry` are pure's
+(`modules.Report`, `modules.Scry`), from `lang/go/modules`: the first
+half of praxis's slice 17, whose inventory left the two to the purity
+gate. Neither acts on the world. Report's four words render what they
+are given as the String the caller prints or composes; scry's read the
+registry of the program that calls them. One word was the host's:
+`Scry.modules` lists the native modules a program may import, and only
+the host knows them. So a host gives scry the list —
+`modules.ScryWith(names)`, where `names` answers the bare names — and
+`lang` gives it the names of its own modules
+(`lang/go/modules/scry_host.go`), so the default registry is unchanged:
+`Scry.modules` lists what it listed, and `describe` shows the same
+pages. Built without one (`modules.Scry()`, which `All` holds), the
+module has the six other words, as `boru:string-util` built without a
+normaliser has no `normalize`. The seven words are made by one value,
+`modules.SelfKnowledge` — the prefix of their registered names, the
+namespace their errors name, the code of a word they cannot find, and
+the host's list — and `boru:debug`'s frozen copies (NUR063) are made by
+the same value with `boru:debug`'s names, so the two still cannot fork;
+`boru:debug` itself stays `lang`'s until the slice's second half takes
+it to praxis. The code scry raises for a word it cannot find,
+`scry_unknown_word`, is now in the enumeration of codes (`lang`'s list,
+where pure's other codes are): it never was, because `lang` passed it in
+an unexported field the docexamples gate does not read, and
+`SelfKnowledge`'s field is exported. pure's spec test runs
+`module-report.tsv` and `module-scry.tsv` too, and passes over a row
+that names `Scry.modules` as the host's: 3,309 rows on pure alone,
+against 3,288, four of them rows of `corpus-modules.tsv` that import the
+two modules. pure's own coverage is 100% (11,061 statements; 37
+allowlisted), and the tree has 11 statements more (`lang` 224 fewer,
+pure 235 more). The tier programs link what they linked: tiers 0 and 1
+and the content program are main's byte for byte, and tier 2, tier 3 and
+the praxis program, which import pure's modules package, link main's
+symbols and are main's size stripped; unstripped they are 40, 472 and
+128 bytes smaller, in the debugging information of a package whose files
+changed. `boru:report` costs a host that offers it 51,505 bytes and
+`boru:scry` 43,406 (36,864 and 32,768 stripped), the two 95,975 (69,632
+stripped). So a tier-2 host that offers all eleven of the package's
+modules is 3,826,613 bytes larger than tier 1, 680,885 past §3.8's 3 MB,
+and 2,781,184 stripped, inside it; with main's nine, 3,719,374 and
+2,703,360. The command-line program is 7,735 bytes larger, one page
+(4,096 bytes) stripped.
 
 Begun for `pure-format`, part 1a. The conversions between a value and
 Go data are pure's (`pure/go/godata.go`, from `lang/go/native`):
@@ -3344,7 +3386,7 @@ closes. New modules join the coverage gate (ADR-008), the commit gate,
 | | Change | Done when |
 |---|---|---|
 | `basic-sets` | `basic` as sets; content types in their own package (done: four sets of words, and the content types the package `basic/go/content` with a set of their own; `test/go/tiergate` holds tiers 0 and 1 static) | a tier-1 binary is static with cgo on |
-| `pure` | `pure/go`, cut by slices behind `native` aliases; the five list words on values. The first slice carries the purity gate, the ADR-013 amendment and the purity ADR (ruling 12). In slices: the Boolean and comparison sets, with the gate, the tier-2 program, ADR-017 and the amendment (done); the arithmetic words, their scalar defaults and the Bytes type (done); the Bytes words and the binary frames (done); `raise` with the Error fields, `sort`, `unify` and the function-value words (done); `make` and the structural `unpack`, with the helpers they needed moved into the kernel (done); the type words, `behave` and the Ideals' constructors (done); `inspect` and `canon`, with the return-type inference `describe` shares (done); the flex and XML words, with the write rules of a typed or weak container that the storage words share (done); the storage and accessor words, with what they read over a module namespace (done); the array and map words, with the loop drivers and the array module's table (done); the list, quote and walk words, with four of the five words that reached `voxgig/struct` rewritten on values (done); the macro words, the first set a host opts in to, with the state they keep between calls moved into the kernel (done); the documentation library `help`, with the example results `describe` computes held per registry (done); the module mechanism, with what reaches outside the run — the registry a module body runs on, the loader of the modules a file holds — the host's to give (done); the native-module kit, with seven of the utility modules, each linked only when a host offers it (done); `boru:string-util` and `boru:fmt`, with the source formatter and the last of the five words on values, `pad`, the Unicode normaliser the host's to give (done) | §3.8 |
+| `pure` | `pure/go`, cut by slices behind `native` aliases; the five list words on values. The first slice carries the purity gate, the ADR-013 amendment and the purity ADR (ruling 12). In slices: the Boolean and comparison sets, with the gate, the tier-2 program, ADR-017 and the amendment (done); the arithmetic words, their scalar defaults and the Bytes type (done); the Bytes words and the binary frames (done); `raise` with the Error fields, `sort`, `unify` and the function-value words (done); `make` and the structural `unpack`, with the helpers they needed moved into the kernel (done); the type words, `behave` and the Ideals' constructors (done); `inspect` and `canon`, with the return-type inference `describe` shares (done); the flex and XML words, with the write rules of a typed or weak container that the storage words share (done); the storage and accessor words, with what they read over a module namespace (done); the array and map words, with the loop drivers and the array module's table (done); the list, quote and walk words, with four of the five words that reached `voxgig/struct` rewritten on values (done); the macro words, the first set a host opts in to, with the state they keep between calls moved into the kernel (done); the documentation library `help`, with the example results `describe` computes held per registry (done); the module mechanism, with what reaches outside the run — the registry a module body runs on, the loader of the modules a file holds — the host's to give (done); the native-module kit, with seven of the utility modules, each linked only when a host offers it (done); `boru:string-util` and `boru:fmt`, with the source formatter and the last of the five words on values, `pad`, the Unicode normaliser the host's to give (done); `boru:report` and `boru:scry`, the list of modules a program may import the host's to give (done) | §3.8 |
 | `pure-format`, `pure-query` | The two effect-free families as modules (done: the formats, `boru:emitlang`, the normaliser, `boru:parselang` and `boru:parse`, whose ABNF reader only a host that offers it links; `boru:minilang`); `aontu`'s include refused unless the run's file access is unrestricted (ruling 17; done, with what remains in NUR560), its kind the language's until aontu takes an include's resolver from its caller | each passes the gate; `lang.New()` unchanged |
 | `struct-removal` | `boru:struct-util` removed from boru (ruling 16; done) | no word, error code or test of the module is left; the graph's ids are unchanged |
 | `flat-install` | A module's words installed only through `import` (ruling 18; done: the flat install was never built, and the plan no longer describes it) | no host can install a module's table flat into the registry |

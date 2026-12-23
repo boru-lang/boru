@@ -12,9 +12,10 @@ import (
 // per-argument concrete-value rejection arm (signature dispatch shields
 // them from wrong-typed values, so the handlers are invoked directly, the
 // wave-3/wave-4 precedent), the parser-not-configured and body-error arms
-// of the body-running words, and the small pure helpers (typeLeavesToList,
-// lastOrNone, isBreakAt, sizeOfValue/shapeCensus map walks, dashboard
-// render fallbacks).
+// of the body-running words, and the small pure helpers (lastOrNone,
+// isBreakAt, sizeOfValue's map walk and Debug.shape's, dashboard render
+// fallbacks). The self-knowledge words' own helpers are tested where their
+// constructor lives (pure/go/modules, puremods.SelfKnowledge).
 
 // seam6dDebugNative returns the named inner native from the full debug set.
 func seam6dDebugNative(t *testing.T, name string) native.NativeFunc {
@@ -207,7 +208,7 @@ func TestSeam6DDebugProfileHappy(t *testing.T) {
 }
 
 // TestSeam6DDebugSizeofShapeMaps drives the map branches of sizeOfValue and
-// shapeCensus.walk (with a string leaf inside the map).
+// of Debug.shape's census (with a string leaf inside the map).
 func TestSeam6DDebugSizeofShapeMaps(t *testing.T) {
 	r, _ := debugRegistry(t)
 	res := runDebug(t, r, "{a: 1, b: 'xy'} Debug.sizeof")
@@ -231,16 +232,10 @@ func TestSeam6DDebugSizeofShapeMaps(t *testing.T) {
 	}
 }
 
-// TestSeam6DDebugSmallHelpers pins the pure helpers directly: the nil-type
-// skip of typeLeavesToList, runCounted's non-concrete-body rejection,
-// lastOrNone's empty fallback, and isBreakAt's bounds guard.
+// TestSeam6DDebugSmallHelpers pins the pure helpers directly:
+// runCounted's non-concrete-body rejection, lastOrNone's empty fallback,
+// and isBreakAt's bounds guard.
 func TestSeam6DDebugSmallHelpers(t *testing.T) {
-	lst := typeLeavesToList([]*native.Type{nil, native.TInteger})
-	got, err := native.AsList(lst)
-	if err != nil || got.Len() != 1 {
-		t.Errorf("typeLeavesToList([nil Integer]) = %v, want one leaf", lst)
-	}
-
 	r, _ := debugRegistry(t)
 	if _, _, cerr := runCounted(r, native.NewTypeLiteral(native.TList), "seam6d"); cerr == nil {
 		t.Error("runCounted of a List type literal must be rejected")

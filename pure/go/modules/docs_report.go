@@ -1,17 +1,21 @@
 package modules
 
-func init() {
-	registerDocs("boru:report", map[string]string{
+// reportDocs returns Report's one-line export docs, keyed by export name.
+func reportDocs() map[string]string {
+	return map[string]string{
 		"value":  "Render any value as its single-line print form.",
 		"record": "Render a map as a vertical key:value aligned block.",
 		"table":  "Render a list of maps as an aligned grid.",
 		"list":   "Render a list as indexed one-per-line entries.",
-	})
+	}
+}
 
-	// Each word renders a DIFFERENT shape; the choice is the whole API and
-	// a signature of [Any] cannot express it. Results are from verified
-	// lang/spec/module-report.tsv rows.
-	registerExamples("boru:report", map[string][]string{
+// reportExamples returns Report's examples, keyed by export name. Each
+// word renders a DIFFERENT shape; the choice is the whole API and a
+// signature of [Any] cannot express it. Results are from verified
+// lang/spec/module-report.tsv rows.
+func reportExamples() map[string][]string {
+	return map[string][]string{
 		"value": {`42 Report.value                                  ;# '42' — one value, as text`},
 		"record": {
 			`{age:30} Report.record                           ;# 'age : 30' — a map as aligned key/value lines`,
@@ -25,5 +29,5 @@ func init() {
 			`[42] Report.list                                 ;# '[0] 42' — index-prefixed lines`,
 			`[] Report.list                                   ;# '(empty list)'`,
 		},
-	})
+	}
 }

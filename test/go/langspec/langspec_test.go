@@ -70,10 +70,10 @@ func runSpecProd(t *testing.T, tcoDisabled bool) {
 		// originally written for engspec (object, record, inspect, …)
 		// can run under the production setup too.
 		specfix.RegisterQFixtures(reg)
-		// Wire the parser so the boru-implemented modules (report, test)
-		// can parse their source on import — exactly what lang.New() does
-		// in production. Without this `import "boru:report"` fails with
-		// "parser not configured".
+		// Wire the parser so the modules written in boru (boru:test,
+		// boru:cli, boru:sift, …) can parse their source on import —
+		// exactly what lang.New() does in production. Without this
+		// `import "boru:test"` fails with "parser not configured".
 		reg.SetParseFunc(parser.Parse)
 		// Install the loadable-module resolver so specs can `import
 		// "boru:math-util"` etc. — matching what lang.New() wires up in

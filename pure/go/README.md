@@ -17,10 +17,11 @@ the documentation the words carry: each word's entry, the categories,
 the module catalog and the renderers behind the language's `describe`;
 its package
 [modules](https://pkg.go.dev/github.com/boru-lang/boru/pure/go/modules)
-holds nine of the language's modules — `boru:array-util`,
+holds eleven of the language's modules — `boru:array-util`,
 `boru:bin-util`, `boru:fmt`, `boru:fn-util`, `boru:logic-util`,
-`boru:math-util`, `boru:matrix-util`, `boru:string-util` and
-`boru:type-util` — which a host offers to a program's `import`; and its
+`boru:math-util`, `boru:matrix-util`, `boru:report`, `boru:scry`,
+`boru:string-util` and `boru:type-util` — which a host offers to a
+program's `import`; and its
 package
 [formatter](https://pkg.go.dev/github.com/boru-lang/boru/pure/go/formatter)
 is the source formatter behind `boru fmt` and `boru:fmt`. It also holds
@@ -212,7 +213,7 @@ them.
   with its documentation and examples. `NativeResolver` makes the
   resolver a host installs to offer some: as `r.Modules.Resolver`,
   `pure.NativeResolver(modules.MathUtil(), modules.LogicUtil())`
-  offers two of the package `modules`' nine, and
+  offers two of the package `modules`' eleven, and
   `pure.NativeResolver(modules.All()...)` every one. Then
   `import "boru:math-util"  MathUtil.sqrt 16.0` is `4.0`, and a module
   the resolver does not hold is refused
@@ -285,15 +286,18 @@ the macro words, which a host opts in to, twelfth, the
 documentation library `help` thirteenth, the module mechanism
 fourteenth, the native-module kit with seven of the utility modules
 (package `modules`) fifteenth, and `boru:string-util` and `boru:fmt`,
-with the source formatter (package `formatter`), sixteenth, and the
+with the source formatter (package `formatter`), sixteenth, the
 conversions between a value and Go data, which the format, query and
-struct words share, seventeenth. Unicode
+struct words share, seventeenth, and `boru:report` and `boru:scry`
+eighteenth. Unicode
 normalisation needs `golang.org/x/text`, which this module does not
 import: here `boru:string-util` has no `normalize` word and refuses a
 `norm` option that asks for it, and a host that has a normaliser gives
 it one (`modules.StringUtilWith`), as
 [lang](https://pkg.go.dev/github.com/boru-lang/boru/lang/go) does with
-the [format module](https://pkg.go.dev/github.com/boru-lang/boru/pure/format/go/normalize)'s. The
+the [format module](https://pkg.go.dev/github.com/boru-lang/boru/pure/format/go/normalize)'s.
+Likewise `boru:scry` lists the modules a program may import only with
+the list its host gives it (`modules.ScryWith`). The
 words `help` and `describe`, which print, are
 [praxis](https://pkg.go.dev/github.com/boru-lang/boru/praxis/go/describe)'s.
 The module is at major version zero, and a

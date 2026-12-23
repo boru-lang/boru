@@ -76,6 +76,8 @@ var specFiles = []string{
 	"lang/spec/module-logic-util.tsv",
 	"lang/spec/module-math.tsv",
 	"lang/spec/module-matrix.tsv",
+	"lang/spec/module-report.tsv",
+	"lang/spec/module-scry.tsv",
 	"lang/spec/module-string.tsv",
 	"lang/spec/module-type.tsv",
 	"lang/spec/numeric-cross-product.tsv",
@@ -166,7 +168,7 @@ func TestSpecRows(t *testing.T) {
 					elsewhere++
 				case rowPasses(out, err, expected):
 					ran++
-				case outside(err, own), sharedElsewhere(err, file), namesNormalize(input):
+				case outside(err, own), sharedElsewhere(err, file), namesHostMember(input):
 					elsewhere++
 				default:
 					t.Errorf("%s:%d: %s\n  want %s\n  got  %s", file, line, input, expected, outcome(out, err))
@@ -388,17 +390,19 @@ func normalisedElsewhere(err error) bool {
 		strings.Contains(be.Detail, "asks for Unicode normalisation, which this boru:string-util does not offer")
 }
 
-// namesNormalize reports whether input names StringUtil.normalize, the
-// word a host that offers a Unicode normaliser adds to boru:string-util:
-// here the namespace has no such member, so a row that uses it and does
-// not pass is the host's.
-func namesNormalize(input string) bool {
-	return strings.Contains(input, "StringUtil.normalize")
+// namesHostMember reports whether input names a word a host adds to one of
+// package modules' modules when it gives that module what the word needs:
+// StringUtil.normalize, a host that offers a Unicode normaliser
+// (modules.StringUtilWith), and Scry.modules, a host that gives its list
+// of modules (modules.ScryWith). Here the namespaces have no such member,
+// so a row that uses one and does not pass is the host's.
+func namesHostMember(input string) bool {
+	return strings.Contains(input, "StringUtil.normalize") || strings.Contains(input, "Scry.modules")
 }
 
-// A norm option that asks for normalisation, and normalize itself, are the
-// host's rows; a norm option that asks for none, and string-util's other
-// refusals, are the row's own answer.
+// A norm option that asks for normalisation, normalize itself and
+// Scry.modules are the host's rows; a norm option that asks for none, and
+// string-util's other refusals, are the row's own answer.
 func TestNormalisedElsewhere(t *testing.T) {
 	for input, want := range map[string]bool{
 		`import "boru:string-util" StringUtil.split ',' 'a,b' {norm:true}`:  true,  // NFC
@@ -418,14 +422,20 @@ func TestNormalisedElsewhere(t *testing.T) {
 		`import "boru:string-util" StringUtil.normalize 'a'`: true,
 		`StringUtil.normalize 'a'`:                           true, // named, though the row answers for itself
 		`import "boru:string-util" StringUtil.upper 'a'`:     false,
+		`import "boru:scry" Scry.modules typeof`:             true,
+		`import "boru:scry" Scry.words typeof`:               false,
 	} {
-		if got := namesNormalize(input); got != want {
-			t.Errorf("%s: namesNormalize = %v, want %v", input, got, want)
+		if got := namesHostMember(input); got != want {
+			t.Errorf("%s: namesHostMember = %v, want %v", input, got, want)
 		}
 	}
 	out, err := runRow(t, `import "boru:string-util" StringUtil.normalize 'a'`)
 	if err != nil || core.Canon(out) != "None 'a'" {
 		t.Errorf("StringUtil.normalize here: got %s, want None 'a' (no such member)", outcome(out, err))
+	}
+	out, err = runRow(t, `import "boru:scry" Scry.modules`)
+	if err != nil || core.Canon(out) != "None" {
+		t.Errorf("Scry.modules here: got %s, want None (no such member)", outcome(out, err))
 	}
 }
 

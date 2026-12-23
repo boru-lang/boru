@@ -619,7 +619,8 @@ words, the process model's words, fetch, `boru:net` and TLS,
 `boru:tui` and `boru:vault`, the loader of the modules a file holds,
 `help` and `describe` (`referent` went to pure's quote set), and the
 scaffold of the modules written in boru with `boru:cli`, `boru:sift`
-and `boru:vault-tui` are here; next are `test`, then `vm` and `repl`,
-then `boru:debug` and `scry`. Each slice leaves `lang.New()`
+and `boru:vault-tui`, `boru:test`, `boru:vm` and `boru:repl` are here;
+next is `boru:debug` (`boru:scry` and `boru:report`, which have no
+effect, went to pure's package `modules`). Each slice leaves `lang.New()`
 as it was — the signature comparison and the corpus are main's — and is
 recorded in the plan.

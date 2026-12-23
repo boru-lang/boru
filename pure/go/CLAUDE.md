@@ -383,14 +383,20 @@ belongs in `praxis`, not in an exemption.
   nothing else), `WrapNative`, `WrapNatives`, `Wrap` and `WrapTyped`
   (the exports, whose invariants are stated beside them),
   `NativeDesc`, `BuildNative` and `DelegatingModule`.
-- `modules/` — nine native modules (package `modules`, from
+- `modules/` — eleven native modules (package `modules`, from
   `lang/go/modules` and `lang/go/native`): `boru:array-util`,
   `boru:bin-util`, `boru:fmt`, `boru:fn-util`, `boru:logic-util`,
-  `boru:math-util`, `boru:matrix-util`, `boru:string-util` and
-  `boru:type-util`. Each is made by the function of its namespace's
-  name (`MathUtil` in `modules.go`), its builder and words are in files
-  of its own (`math.go`), and its docs and examples in `docs_*.go`;
-  `All` lists the nine, and lang's resolver answers from it.
+  `boru:math-util`, `boru:matrix-util`, `boru:report`, `boru:scry`,
+  `boru:string-util` and `boru:type-util`. Each is made by the function
+  of its namespace's name (`MathUtil` in `modules.go`), its builder and
+  words are in files of its own (`math.go`), and its docs and examples
+  in `docs_*.go`; `All` lists the eleven, and lang's resolver answers
+  from it. `boru:scry` lists the native modules a program may import
+  only with the list its host gives it: `Scry()` has no `modules` word,
+  and a host offers `ScryWith(names)`, as lang does with its own list
+  (`lang/go/modules/scry_host.go`). Its words are made by
+  `SelfKnowledge`, which lang's `boru:debug` uses for its deprecated
+  copies of them.
   `boru:string-util` normalises no Unicode by itself — that needs
   `golang.org/x/text`, which pure may not import (ruling 10):
   `StringUtil()` has no `normalize` word and refuses a `norm` option
@@ -474,16 +480,17 @@ answers from.
   one that unpacks or imports a native module package `modules` does
   not hold, or imports a file (the language's other modules and the
   loader are the host's; `resolvedElsewhere`). The rows run with
-  `modules.All()` behind the resolver, so the nine modules' own spec
+  `modules.All()` behind the resolver, so the eleven modules' own spec
   files run here too; a row that asks `boru:string-util` for Unicode
-  normalisation — `StringUtil.normalize`, or a `norm` option — is the
-  host's (`normalisedElsewhere`, `namesNormalize`).
+  normalisation — `StringUtil.normalize`, or a `norm` option — or names
+  `Scry.modules` is the host's (`normalisedElsewhere`,
+  `namesHostMember`).
 - A native module builds every table it has — its words, its exports,
   its docs and examples — in a function, never in a package variable:
   a variable built by calls is built at init, which would link every
   module into every host that imports the package, where a host links
   only the modules it names. `TestNoPackageVariables` (`modules/`)
-  refuses one. The modules' tests run on pure's sets with the nine
+  refuses one. The modules' tests run on pure's sets with the eleven
   behind import (`testRegistry`, `moduleRegistry`), bind a name from
   Go where a program would `def` it (`bindSrc`), and
   `TestDocsAndExamples` holds every export to an entry and examples.

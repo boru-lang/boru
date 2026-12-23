@@ -8,8 +8,9 @@ import (
 	parser "github.com/boru-lang/boru/parser/go"
 )
 
-// reportRegistry returns a registry with the boru:report module
-// installed as defs (mirrors what `import "boru:report"` would do).
+// reportRegistry returns a registry with the language's boru:report
+// (pure/go/modules) installed as defs, as `import "boru:report"` would.
+// The module's own words are tested where it lives (pure/go/modules).
 func reportRegistry(t *testing.T) *native.Registry {
 	t.Helper()
 	r, err := native.DefaultRegistry()
@@ -17,7 +18,11 @@ func reportRegistry(t *testing.T) *native.Registry {
 		t.Fatal(err)
 	}
 	r.SetParseFunc(parser.Parse)
-	desc, err := BuildReportModule(r)
+	m, ok := find("report")
+	if !ok {
+		t.Fatal("the language offers no boru:report")
+	}
+	desc, err := m.Build(r)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,53 +45,10 @@ func runReportBoru(t *testing.T, r *native.Registry, src string) []native.Value 
 	return out
 }
 
-func TestReportValueScalar(t *testing.T) {
-	r := reportRegistry(t)
-	result := runReportBoru(t, r, `42 Report.value`)
-	s, _ := native.AsString(result[0])
-	if s != "42" {
-		t.Errorf("Report.value 42 = %q, want %q", s, "42")
-	}
-}
-
-func TestReportRecordVerticalLayout(t *testing.T) {
-	r := reportRegistry(t)
-	result := runReportBoru(t, r, `{name:"alice" age:30} Report.record`)
-	s, _ := native.AsString(result[0])
-	if !strings.Contains(s, "name : alice") {
-		t.Errorf("missing aligned field; got:\n%s", s)
-	}
-	if !strings.Contains(s, "age  : 30") {
-		t.Errorf("alignment broken; got:\n%s", s)
-	}
-}
-
-func TestReportTableFromListOfMaps(t *testing.T) {
-	r := reportRegistry(t)
-	result := runReportBoru(t, r, `[{a:1 b:2} {a:3 b:4}] Report.table`)
-	s, _ := native.AsString(result[0])
-	if !strings.Contains(s, "a | b") {
-		t.Errorf("missing header; got:\n%s", s)
-	}
-	if !strings.Contains(s, "1 | 2") || !strings.Contains(s, "3 | 4") {
-		t.Errorf("missing rows; got:\n%s", s)
-	}
-}
-
-func TestReportListNumbered(t *testing.T) {
-	r := reportRegistry(t)
-	result := runReportBoru(t, r, `[10 20 30] Report.list`)
-	s, _ := native.AsString(result[0])
-	for _, want := range []string{"[0] 10", "[1] 20", "[2] 30"} {
-		if !strings.Contains(s, want) {
-			t.Errorf("missing %q in:\n%s", want, s)
-		}
-	}
-}
-
 // boru:test's results table renders through boru:report: the two modules
 // meet in lang's language, which offers both (boru:test from
-// praxis/go/modules/test, InstallTestExports).
+// praxis/go/modules/test, InstallTestExports; boru:report from
+// pure/go/modules).
 func TestResultsThroughReport(t *testing.T) {
 	r := reportRegistry(t)
 	if err := InstallTestExports(r); err != nil {

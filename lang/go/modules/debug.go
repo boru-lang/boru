@@ -12,17 +12,8 @@ import (
 	"github.com/boru-lang/boru/praxis/go/describe"
 	"github.com/boru-lang/boru/praxis/go/stackform"
 	pure "github.com/boru-lang/boru/pure/go"
+	puremods "github.com/boru-lang/boru/pure/go/modules"
 )
-
-// moduleNamesFn indirects the package-level Names() so the `debug-modules`
-// handler can list available modules without the `modules` map's
-// initializer depending on BuildDebugModule depending back on `modules`
-// (a static init cycle). Assigned in init() — not a var initializer —
-// because init funcs are outside the var-init dependency graph, mirroring
-// vm_host.go's resolveFn.
-var moduleNamesFn func() []string
-
-func init() { moduleNamesFn = Names }
 
 // BuildDebugModule creates the "boru:debug" native module — the curated
 // front door for debugging a boru program: printing taps, structural and
@@ -59,10 +50,11 @@ func BuildDebugModule(parent *native.Registry) (native.ModuleDesc, error) {
 
 // debugSelf builds boru:debug's copies of the seven self-knowledge words
 // (words, defs, modules, sig, body, deps, shape) from the constructor
-// boru:scry — their canonical home — uses, so the two surfaces cannot fork.
-// The copies are frozen at these seven and deprecated (NUR063): new
-// self-knowledge lands in boru:scry only.
-var debugSelf = selfKnowledge{prefix: "debug", ns: "Debug", code: "debug_error"}
+// boru:scry — their canonical home — uses (puremods.SelfKnowledge), so the
+// two surfaces cannot fork; Debug.modules lists the language's modules, as
+// Scry.modules does (moduleNames). The copies are frozen at these seven
+// and deprecated (NUR063): new self-knowledge lands in boru:scry only.
+var debugSelf = puremods.SelfKnowledge{Prefix: "debug", Namespace: "Debug", Code: "debug_error", ModuleNames: moduleNames}
 
 // debugExportName strips the internal "debug-" prefix off an inner native
 // name to produce the dotted export key (debug-tap -> "tap").
@@ -203,7 +195,7 @@ func debugNatives() []native.NativeFunc {
 				Impl:       native.Go(debugParseHandler),
 			}},
 		},
-		debugSelf.deps(),
+		debugSelf.Deps(),
 		{
 			// The full `describe` text for a word, as a String.
 			Name: "debug-explain",
@@ -224,9 +216,9 @@ func debugNatives() []native.NativeFunc {
 		},
 
 		// ── (D) System structural analysis ────────────────────────────
-		debugSelf.words(),
-		debugSelf.defs(),
-		debugSelf.modules(),
+		debugSelf.Words(),
+		debugSelf.Defs(),
+		debugSelf.Modules(),
 
 		// ── (E) Memory analysis ───────────────────────────────────────
 		{
@@ -245,7 +237,7 @@ func debugNatives() []native.NativeFunc {
 				}),
 			}},
 		},
-		debugSelf.shape(),
+		debugSelf.Shape(),
 
 		// ── (F) Performance analysis ──────────────────────────────────
 		{
@@ -400,8 +392,8 @@ func debugNatives() []native.NativeFunc {
 		},
 
 		// ── (C2) Word reflection ──────────────────────────────────────
-		debugSelf.sig(),
-		debugSelf.body(),
+		debugSelf.Sig(),
+		debugSelf.Body(),
 		{
 			// Print a name's current binding and return it (None if unbound).
 			Name: "debug-watch",
@@ -507,18 +499,6 @@ func debugNatives() []native.NativeFunc {
 	}
 }
 
-// typeLeavesToList renders a slice of types as a List of their leaf names.
-func typeLeavesToList(types []*native.Type) native.Value {
-	out := make([]native.Value, 0, len(types))
-	for _, t := range types {
-		if t == nil {
-			continue
-		}
-		out = append(out, native.NewString(t.Leaf()))
-	}
-	return native.NewList(out)
-}
-
 // heapMap renders runtime.MemStats as the Debug.heap result map.
 func heapMap(m *runtime.MemStats) native.Value {
 	om := native.NewOrderedMap()
@@ -575,15 +555,6 @@ func lastOrNone(res []native.Value) native.Value {
 		return native.NewNone()
 	}
 	return res[len(res)-1]
-}
-
-// stringsToList builds a List value from a slice of strings.
-func stringsToList(ss []string) native.Value {
-	out := make([]native.Value, len(ss))
-	for i, s := range ss {
-		out[i] = native.NewString(s)
-	}
-	return native.NewList(out)
 }
 
 // dispatchedName extracts the dispatched word/function name from an engine
@@ -693,52 +664,6 @@ func sizeOfIn(w *core.ValueWalk, v native.Value) int {
 		}
 	}
 	return size
-}
-
-// shapeCensus accumulates a structural census during a value walk. The
-// walk counts its depth (w): a value nested past core.MaxValueDepth, or one
-// that holds itself, stops it, and the census is refused (NUR535).
-type shapeCensus struct {
-	nodes, lists, maps, strings, scalars, maxDepth int
-	w                                              core.ValueWalk
-}
-
-// walk counts v, depth levels down, and what it holds a level below it.
-func (c *shapeCensus) walk(v native.Value, depth int) {
-	c.nodes++
-	if depth > c.maxDepth {
-		c.maxDepth = depth
-	}
-	switch {
-	case isListValue(v):
-		c.lists++
-		if lst, lerr := native.AsList(v); lerr == nil && !lst.IsNil() {
-			for _, e := range lst.Elems() {
-				if !c.w.Enter() {
-					return
-				}
-				c.walk(e, depth+1)
-				c.w.Leave()
-			}
-		}
-	case isMapValue(v):
-		c.maps++
-		if m, merr := native.AsMap(v); merr == nil && m != nil {
-			for _, k := range m.Keys() {
-				if ev, has := m.Get(k); has {
-					if !c.w.Enter() {
-						return
-					}
-					c.walk(ev, depth+1)
-					c.w.Leave()
-				}
-			}
-		}
-	case isStringValue(v):
-		c.strings++
-	default:
-		c.scalars++
-	}
 }
 
 // isStringValue / isListValue / isMapValue classify a CONCRETE value by
