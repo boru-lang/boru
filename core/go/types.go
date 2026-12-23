@@ -88,9 +88,9 @@ var (
 	TReach          = mustType("Ideal/Reach")
 	TResource       = mustType("Ideal/Resource")
 	TResourceEntity = mustType("Ideal/Resource/Entity")
-	// TFetchFunction / TFetchRequest / TFetchResponse moved to
-	// lang/go/native/fetch.go (Step 8 migration); registered via
-	// RegisterType at lang/go/native package init.
+	// The Fetch types are boru:net's: each build of the module mints
+	// them from the importing registry's counter
+	// (praxis/go/modules/net, MintFetchTypes).
 	TError = mustType("Ideal/Error")
 	TType  = mustType("Type")
 	// Scalar/Time and descendants moved to

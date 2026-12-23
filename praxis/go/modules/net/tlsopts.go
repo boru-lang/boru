@@ -1,10 +1,13 @@
-package native
+package net
 
 import (
 	"crypto/tls"
 
+	core "github.com/boru-lang/boru/core/go"
+	praxis "github.com/boru-lang/boru/praxis/go"
 	"github.com/boru-lang/boru/praxis/go/capabilities"
 	"github.com/boru-lang/boru/praxis/go/policy"
+	pure "github.com/boru-lang/boru/pure/go"
 )
 
 // ParseTLSOpts reads a guest `tls: {…}` option map into a resolved
@@ -22,9 +25,9 @@ import (
 // Unknown keys are REJECTED rather than ignored: this is a
 // security-sensitive map, and silently dropping a misspelled `verifiy:`
 // would leave the caller believing they had configured something.
-func ParseTLSOpts(r *Registry, v Value, word string) (capabilities.TLSProfile, error) {
+func ParseTLSOpts(r *core.Registry, v core.Value, word string) (capabilities.TLSProfile, error) {
 	var p capabilities.TLSProfile
-	mp, err := RequireConcreteMap(v, word)
+	mp, err := core.RequireConcreteMap(v, word)
 	if err != nil {
 		return p, err
 	}
@@ -87,7 +90,7 @@ var clientOnlyTLSOpts = map[string]string{
 	"sni":    "a dial option (the server name a client sends)",
 }
 
-func unknownTLSOpt(r *Registry, key, word string, otherSide map[string]string) error {
+func unknownTLSOpt(r *core.Registry, key, word string, otherSide map[string]string) error {
 	if why, ok := otherSide[key]; ok {
 		return r.BoruErrorHint("fetch_error",
 			word+": tls: "+key+": is not available here", word,
@@ -98,7 +101,7 @@ func unknownTLSOpt(r *Registry, key, word string, otherSide map[string]string) e
 
 // tlsMinVersion reads the `min:` option. Shared by both sides so the
 // accepted spellings cannot drift apart.
-func tlsMinVersion(r *Registry, val Value, word string) (uint16, error) {
+func tlsMinVersion(r *core.Registry, val core.Value, word string) (uint16, error) {
 	s, sErr := val.AsConcreteString()
 	if sErr != nil {
 		return 0, r.BoruError("fetch_error",
@@ -127,9 +130,9 @@ func tlsMinVersion(r *Registry, val Value, word string) (uint16, error) {
 // client-only keys are rejected by name rather than falling into the
 // generic unknown-option arm — a `verify: false` silently ignored on a
 // listener would read as configured when it is not.
-func ParseServerTLSOpts(r *Registry, v Value, word string) (capabilities.ServerTLSProfile, error) {
+func ParseServerTLSOpts(r *core.Registry, v core.Value, word string) (capabilities.ServerTLSProfile, error) {
 	var p capabilities.ServerTLSProfile
-	mp, err := RequireConcreteMap(v, word)
+	mp, err := core.RequireConcreteMap(v, word)
 	if err != nil {
 		return p, err
 	}
@@ -176,11 +179,11 @@ func ParseServerTLSOpts(r *Registry, v Value, word string) (capabilities.ServerT
 // It is a hook rather than a direct call because the handle types live
 // in lang/go/modules, which imports this package; the dependency cannot
 // run the other way.
-var TLSIdentityHandles []func(Value) (string, bool)
+var TLSIdentityHandles []func(core.Value) (string, bool)
 
 // tlsIdentityArg accepts an Atom (the idiomatic `acme/q`), a String, or
 // a registered opaque handle.
-func tlsIdentityArg(v Value) (string, bool) {
+func tlsIdentityArg(v core.Value) (string, bool) {
 	for _, h := range TLSIdentityHandles {
 		if name, ok := h(v); ok {
 			return name, true
@@ -197,8 +200,8 @@ func tlsIdentityArg(v Value) (string, bool) {
 
 // tlsPEMArg accepts either a Bytes value (the natural output of reading
 // a .pem through boru:io) or a String holding PEM text.
-func tlsPEMArg(v Value) (string, bool) {
-	if b, ok := AsBytesValue(v); ok {
+func tlsPEMArg(v core.Value) (string, bool) {
+	if b, ok := pure.AsBytes(v); ok {
 		return string(b), true
 	}
 	if s, err := v.AsConcreteString(); err == nil && s != "" {
@@ -215,11 +218,11 @@ func tlsPEMArg(v Value) (string, bool) {
 // the existing `network` scope — a declared scope default-denies ops it
 // does not list, so a profile that gates network at all gates these
 // without further wiring.
-func CheckTLSPolicy(r *Registry, p capabilities.TLSProfile, host string, port int) error {
+func CheckTLSPolicy(r *core.Registry, p capabilities.TLSProfile, host string, port int) error {
 	if r == nil {
 		return nil
 	}
-	pol := HostPolicy(r)
+	pol := praxis.HostPolicy(r)
 	if pol == nil {
 		return nil
 	}
@@ -247,11 +250,11 @@ func CheckTLSPolicy(r *Registry, p capabilities.TLSProfile, host string, port in
 // deployment may well grant one and decline the other. `require-client:`
 // is ungated for the same reason `ca:` is on the dial side: demanding a
 // client certificate narrows who may connect, it never widens it.
-func CheckServerTLSPolicy(r *Registry, p capabilities.ServerTLSProfile, host string, port int) error {
+func CheckServerTLSPolicy(r *core.Registry, p capabilities.ServerTLSProfile, host string, port int) error {
 	if r == nil {
 		return nil
 	}
-	pol := HostPolicy(r)
+	pol := praxis.HostPolicy(r)
 	if pol == nil {
 		return nil
 	}

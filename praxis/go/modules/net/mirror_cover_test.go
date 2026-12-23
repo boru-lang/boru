@@ -1,10 +1,9 @@
-package modules
+package net
 
 import (
 	"testing"
 
 	core "github.com/boru-lang/boru/core/go"
-	"github.com/boru-lang/boru/lang/go/native"
 )
 
 // Direct unit coverage for the boru:net check-mode mirrors
@@ -13,7 +12,7 @@ import (
 // non-map decline, and the address parse that only runs once a codec is
 // present.
 
-func mirrorTestRegistry(t *testing.T) *native.Registry {
+func mirrorTestRegistry(t *testing.T) *core.Registry {
 	t.Helper()
 	reg := newCodecTestRegistry(t)
 	t.Cleanup(reg.Check.Begin())
@@ -24,20 +23,20 @@ func mirrorTestRegistry(t *testing.T) *native.Registry {
 // pass it on: a map carrying decode: and encode:. The entries' own types
 // are not this validator's business — resolveCodec stamps them, and that
 // half deliberately does not run during analysis.
-func codecShapeMap() native.Value {
-	m := native.NewOrderedMap()
-	m.Set("decode", native.NewInteger(1))
-	m.Set("encode", native.NewInteger(1))
-	return native.NewMap(m)
+func codecShapeMap() core.Value {
+	m := core.NewOrderedMap()
+	m.Set("decode", core.NewInteger(1))
+	m.Set("encode", core.NewInteger(1))
+	return core.NewMap(m)
 }
 
-func netOptsMap(kv ...native.Value) native.Value {
-	m := native.NewOrderedMap()
+func netOptsMap(kv ...core.Value) core.Value {
+	m := core.NewOrderedMap()
 	for i := 0; i+1 < len(kv); i += 2 {
 		k, _ := kv[i].AsConcreteString()
 		m.Set(k, kv[i+1])
 	}
-	return native.NewMap(m)
+	return core.NewMap(m)
 }
 
 func TestConnectCodecMirrorArms(t *testing.T) {
@@ -46,7 +45,7 @@ func TestConnectCodecMirrorArms(t *testing.T) {
 	// A codec-less options map is the flagged shape: the runtime refuses
 	// before dialling, so the mirror reports it with the same code.
 	r := mirrorTestRegistry(t)
-	out := rf([]native.Value{netOptsMap(native.NewString("tcp"), native.NewString("127.0.0.1:1"))}, r)
+	out := rf([]core.Value{netOptsMap(core.NewString("tcp"), core.NewString("127.0.0.1:1"))}, r)
 	if len(out) != 1 {
 		t.Fatalf("residual = %v, want one value", out)
 	}
@@ -64,10 +63,10 @@ func TestConnectCodecMirrorArms(t *testing.T) {
 	// prefix — the gap the handler-order audit closed.)
 	r2 := mirrorTestRegistry(t)
 	ok := netOptsMap(
-		native.NewString("tcp"), native.NewString("127.0.0.1:1"),
-		native.NewString("codec"), codecShapeMap(),
+		core.NewString("tcp"), core.NewString("127.0.0.1:1"),
+		core.NewString("codec"), codecShapeMap(),
 	)
-	rf([]native.Value{ok}, r2)
+	rf([]core.Value{ok}, r2)
 	if len(r2.Check.Diagnostics) != 0 {
 		t.Fatalf("a well-formed connect must stay silent, got %+v", r2.Check.Diagnostics)
 	}
@@ -76,10 +75,10 @@ func TestConnectCodecMirrorArms(t *testing.T) {
 	// message, which is the point of reusing the handler's validator.
 	r3 := mirrorTestRegistry(t)
 	bad := netOptsMap(
-		native.NewString("tcp"), native.NewInteger(99), // connect wants "host:port"
-		native.NewString("codec"), codecShapeMap(),
+		core.NewString("tcp"), core.NewInteger(99), // connect wants "host:port"
+		core.NewString("codec"), codecShapeMap(),
 	)
-	rf([]native.Value{bad}, r3)
+	rf([]core.Value{bad}, r3)
 	if len(r3.Check.Diagnostics) != 1 || r3.Check.Diagnostics[0].Code != "net_error" {
 		t.Fatalf("a malformed connect address must flag net_error, got %+v", r3.Check.Diagnostics)
 	}
@@ -89,10 +88,10 @@ func TestConnectCodecMirrorArms(t *testing.T) {
 	// A mirror that parsed the address first named the wrong error.
 	r5 := mirrorTestRegistry(t)
 	bothBad := netOptsMap(
-		native.NewString("tcp"), native.NewInteger(99),
-		native.NewString("codec"), native.NewInteger(5),
+		core.NewString("tcp"), core.NewInteger(99),
+		core.NewString("codec"), core.NewInteger(5),
 	)
-	rf([]native.Value{bothBad}, r5)
+	rf([]core.Value{bothBad}, r5)
 	if len(r5.Check.Diagnostics) != 1 ||
 		r5.Check.Diagnostics[0].Detail != "connect: codec: must be a {decode encode} map" {
 		t.Fatalf("a bad codec must be named before the address, got %+v", r5.Check.Diagnostics)
@@ -100,13 +99,13 @@ func TestConnectCodecMirrorArms(t *testing.T) {
 
 	// A codec map missing encode: is the other half of the shape rule.
 	r6 := mirrorTestRegistry(t)
-	halfCodec := native.NewOrderedMap()
-	halfCodec.Set("decode", native.NewInteger(1))
+	halfCodec := core.NewOrderedMap()
+	halfCodec.Set("decode", core.NewInteger(1))
 	partial := netOptsMap(
-		native.NewString("tcp"), native.NewString("127.0.0.1:1"),
-		native.NewString("codec"), native.NewMap(halfCodec),
+		core.NewString("tcp"), core.NewString("127.0.0.1:1"),
+		core.NewString("codec"), core.NewMap(halfCodec),
 	)
-	rf([]native.Value{partial}, r6)
+	rf([]core.Value{partial}, r6)
 	if len(r6.Check.Diagnostics) != 1 ||
 		r6.Check.Diagnostics[0].Detail != "connect: codec must carry decode: and encode: functions" {
 		t.Fatalf("a half codec must flag the decode/encode rule, got %+v", r6.Check.Diagnostics)
@@ -117,7 +116,7 @@ func TestConnectCodecMirrorArms(t *testing.T) {
 	// declines and leaves the refusal to dispatch, which owns the
 	// signature mismatch.
 	r4 := mirrorTestRegistry(t)
-	rf([]native.Value{native.NewInteger(1)}, r4)
+	rf([]core.Value{core.NewInteger(1)}, r4)
 	if len(r4.Check.Diagnostics) != 0 {
 		t.Fatalf("a non-map operand must be left to dispatch, got %+v", r4.Check.Diagnostics)
 	}
@@ -128,7 +127,7 @@ func TestNetAddrMirrorArms(t *testing.T) {
 
 	// The flagged shape: no tcp: and no unix:.
 	r := mirrorTestRegistry(t)
-	listen([]native.Value{native.NewMap(native.NewOrderedMap())}, r)
+	listen([]core.Value{core.NewMap(core.NewOrderedMap())}, r)
 	if len(r.Check.Diagnostics) != 1 || r.Check.Diagnostics[0].Code != "net_error" {
 		t.Fatalf("an address-less listen must flag net_error, got %+v", r.Check.Diagnostics)
 	}
@@ -136,12 +135,12 @@ func TestNetAddrMirrorArms(t *testing.T) {
 	// A valid port is silent, and a computed field closes the gate before
 	// the validator can misread the carrier as a malformed port.
 	r2 := mirrorTestRegistry(t)
-	listen([]native.Value{netOptsMap(native.NewString("tcp"), native.NewInteger(0))}, r2)
+	listen([]core.Value{netOptsMap(core.NewString("tcp"), core.NewInteger(0))}, r2)
 	if len(r2.Check.Diagnostics) != 0 {
 		t.Fatalf("a valid listen must stay silent, got %+v", r2.Check.Diagnostics)
 	}
 	r3 := mirrorTestRegistry(t)
-	listen([]native.Value{netOptsMap(native.NewString("tcp"), core.NewCarrier(core.TInteger))}, r3)
+	listen([]core.Value{netOptsMap(core.NewString("tcp"), core.NewCarrier(core.TInteger))}, r3)
 	if len(r3.Check.Diagnostics) != 0 {
 		t.Fatalf("a computed port must not be flagged, got %+v", r3.Check.Diagnostics)
 	}

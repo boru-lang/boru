@@ -1,15 +1,16 @@
-package native
+package net
 
 import (
 	"errors"
 	"strings"
 	"testing"
 
+	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/praxis/go/policy"
 )
 
 func TestFetchPolicyAllowsWithFull(t *testing.T) {
-	r, err := DefaultRegistryWithPolicy(loadPolicy(t, "full"))
+	r, err := defaultRegistryWithPolicy(loadPolicy(t, "full"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -20,7 +21,7 @@ func TestFetchPolicyAllowsWithFull(t *testing.T) {
 
 func TestFetchPolicyDeniedBySandbox(t *testing.T) {
 	// sandbox sets network: install:false, plus global.network deny.
-	r, err := DefaultRegistryWithPolicy(loadPolicy(t, "sandbox"))
+	r, err := defaultRegistryWithPolicy(loadPolicy(t, "sandbox"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +34,7 @@ func TestFetchPolicyDeniedBySandbox(t *testing.T) {
 	// reach it through `do [...] error [dot code]`. Asserting the code is
 	// asserting what a user can actually observe; the *Denied is an internal
 	// shape.
-	var ae *BoruError
+	var ae *core.BoruError
 	if !errors.As(err, &ae) {
 		t.Fatalf("expected a coded BoruError, got %T (%v)", err, err)
 	}
@@ -57,7 +58,7 @@ func TestFetchPolicyDeniedByGlobalCap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := DefaultRegistryWithPolicy(pol)
+	r, err := defaultRegistryWithPolicy(pol)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +88,7 @@ func TestFetchPolicyHostAllowlist(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := DefaultRegistryWithPolicy(pol)
+	r, err := defaultRegistryWithPolicy(pol)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,11 +101,10 @@ func TestFetchPolicyHostAllowlist(t *testing.T) {
 }
 
 func TestFetchPolicyNoPolicyAllowsAll(t *testing.T) {
-	r, err := DefaultRegistry()
+	r, err := defaultRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
-	registerIOWords(r)
 	if err := checkFetchPolicy(r, "https://anywhere.example/x"); err != nil {
 		t.Errorf("no policy should allow: %v", err)
 	}

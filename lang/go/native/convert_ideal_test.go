@@ -6,6 +6,7 @@ import (
 
 	core "github.com/boru-lang/boru/core/go"
 	parser "github.com/boru-lang/boru/parser/go"
+	netmod "github.com/boru-lang/boru/praxis/go/modules/net"
 )
 
 // Two user-defined Ideal types registered in NATIVE (Go) code: one with no
@@ -148,7 +149,7 @@ func TestConvertIdealMoreBuiltins(t *testing.T) {
 	// Fetch Response (map-backed) → its map.
 	resp := NewOrderedMap()
 	resp.Set("status", NewInteger(200))
-	fr := core.ValueOf(&core.Datum{Parent: MintFetchTypes(treg).Response, Data: MapPayload{M: resp}})
+	fr := core.ValueOf(&core.Datum{Parent: netmod.MintFetchTypes(treg).Response, Data: MapPayload{M: resp}})
 	if got := runConvert(t, fr, "convert Map thing"); got != "{status:200}" {
 		t.Errorf("Fetch→Map = %s", got)
 	}

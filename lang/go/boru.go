@@ -13,6 +13,7 @@ import (
 	"github.com/boru-lang/boru/lang/go/modules"
 	"github.com/boru-lang/boru/lang/go/native"
 	"github.com/boru-lang/boru/praxis/go/capabilities"
+	netmod "github.com/boru-lang/boru/praxis/go/modules/net"
 	"github.com/boru-lang/boru/praxis/go/policy"
 	fmtmods "github.com/boru-lang/boru/pure/format/go/modules"
 	querymods "github.com/boru-lang/boru/pure/query/go/modules"
@@ -440,7 +441,7 @@ var (
 // identity a program may actually present is a policy decision
 // (network/client-cert), not the program's.
 func (a *Boru) RegisterClientIdentity(name string, id ClientIdentity) {
-	native.RegisterClientIdentity(a.registry, name, id)
+	netmod.RegisterClientIdentity(a.registry, name, id)
 }
 
 // SetOutput replaces the writer used by print, help, and other output words.

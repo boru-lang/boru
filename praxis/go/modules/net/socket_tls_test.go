@@ -1,4 +1,4 @@
-package modules
+package net
 
 import (
 	"crypto/ecdsa"
@@ -14,9 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/boru-lang/boru/lang/go/native"
+	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/praxis/go/capabilities"
 	"github.com/boru-lang/boru/praxis/go/policy"
+	pure "github.com/boru-lang/boru/pure/go"
 )
 
 // tlsEchoServer starts a local TLS listener that echoes one line, and
@@ -24,21 +25,6 @@ import (
 // certificate carries a 127.0.0.1 IP SAN so the dial verifies by
 // address without an sni: override.
 func tlsEchoServer(t *testing.T) (addr, caPEM string) {
-	t.Helper()
-	return tlsEchoServerCAs(t, nil)
-}
-
-// mtlsEchoServer is the same listener with client authentication turned
-// on: only a peer holding a certificate signed by clientCAs gets in.
-func mtlsEchoServer(t *testing.T, clientCAs *x509.CertPool) (addr, caPEM string) {
-	t.Helper()
-	return tlsEchoServerCAs(t, clientCAs)
-}
-
-// tlsEchoServerCAs backs both. A nil clientCAs leaves ClientAuth at its
-// zero value (no client certificate asked for), so the server-auth-only
-// and mutual cases share one implementation.
-func tlsEchoServerCAs(t *testing.T, clientCAs *x509.CertPool) (addr, caPEM string) {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -63,10 +49,6 @@ func tlsEchoServerCAs(t *testing.T, clientCAs *x509.CertPool) (addr, caPEM strin
 	cfg := &tls.Config{
 		Certificates: []tls.Certificate{cert},
 		MinVersion:   tls.VersionTLS12,
-	}
-	if clientCAs != nil {
-		cfg.ClientCAs = clientCAs
-		cfg.ClientAuth = tls.RequireAndVerifyClientCert
 	}
 	ln, err := tls.Listen("tcp", "127.0.0.1:0", cfg)
 	if err != nil {
@@ -102,16 +84,16 @@ func TestConnectRawTLS(t *testing.T) {
 	r := nscReg(t)
 
 	// Without the CA: the handshake is refused.
-	if _, err := connectRawHandler([]native.Value{
-		nscMap("tcp", native.NewString(addr), "tls", nscMap()),
+	if _, err := connectRawHandler([]core.Value{
+		nscMap("tcp", core.NewString(addr), "tls", nscMap()),
 	}, nil, nil, r); err == nil {
 		t.Fatal("an untrusted server must not be accepted")
 	}
 
 	// With it: a plain Socket that recv/send words drive unchanged.
-	out, err := connectRawHandler([]native.Value{
-		nscMap("tcp", native.NewString(addr),
-			"tls", nscMap("ca", native.NewString(caPEM))),
+	out, err := connectRawHandler([]core.Value{
+		nscMap("tcp", core.NewString(addr),
+			"tls", nscMap("ca", core.NewString(caPEM))),
 	}, nil, nil, r)
 	if err != nil {
 		t.Fatalf("TLS connect-raw: %v", err)
@@ -120,22 +102,22 @@ func TestConnectRawTLS(t *testing.T) {
 	if _, ok := asSocket(sock); !ok {
 		t.Fatalf("expected a Socket, got %v", sock)
 	}
-	if _, err = sendBytesHandler([]native.Value{
-		native.NewBytesValue([]byte("ping\n")), sock,
+	if _, err = sendBytesHandler([]core.Value{
+		pure.NewBytes([]byte("ping\n")), sock,
 	}, nil, nil, r); err != nil {
 		t.Fatalf("send over TLS: %v", err)
 	}
-	got, err := recvUntilHandler([]native.Value{
-		sock, native.NewBytesValue([]byte("\n")),
+	got, err := recvUntilHandler([]core.Value{
+		sock, pure.NewBytes([]byte("\n")),
 	}, nil, nil, r)
 	if err != nil {
 		t.Fatalf("recv over TLS: %v", err)
 	}
-	b, _ := native.AsBytesValue(got[0])
+	b, _ := pure.AsBytes(got[0])
 	if string(b) != "ping" {
 		t.Errorf("echoed %q, want \"ping\"", b)
 	}
-	if _, err = closeHandler([]native.Value{sock}, nil, nil, r); err != nil {
+	if _, err = closeHandler([]core.Value{sock}, nil, nil, r); err != nil {
 		t.Errorf("close: %v", err)
 	}
 }
@@ -145,14 +127,14 @@ func TestConnectRawTLS(t *testing.T) {
 func TestConnectRawTLSInsecure(t *testing.T) {
 	addr, _ := tlsEchoServer(t)
 	r := nscReg(t)
-	out, err := connectRawHandler([]native.Value{
-		nscMap("tcp", native.NewString(addr),
-			"tls", nscMap("verify", native.NewBoolean(false))),
+	out, err := connectRawHandler([]core.Value{
+		nscMap("tcp", core.NewString(addr),
+			"tls", nscMap("verify", core.NewBoolean(false))),
 	}, nil, nil, r)
 	if err != nil {
 		t.Fatalf("verify:false connect: %v", err)
 	}
-	_, _ = closeHandler([]native.Value{out[0]}, nil, nil, r)
+	_, _ = closeHandler([]core.Value{out[0]}, nil, nil, r)
 }
 
 // The socket path shares fetch's parser and policy, so a malformed
@@ -161,9 +143,9 @@ func TestConnectRawTLSOptionsAndPolicy(t *testing.T) {
 	addr, _ := tlsEchoServer(t)
 
 	r := nscReg(t)
-	_, err := connectRawHandler([]native.Value{
-		nscMap("tcp", native.NewString(addr),
-			"tls", nscMap("verifiy", native.NewBoolean(false))),
+	_, err := connectRawHandler([]core.Value{
+		nscMap("tcp", core.NewString(addr),
+			"tls", nscMap("verifiy", core.NewBoolean(false))),
 	}, nil, nil, r)
 	if err == nil || !strings.Contains(err.Error(), `unknown option "verifiy"`) {
 		t.Fatalf("got %v, want the shared parser's unknown-option error", err)
@@ -178,13 +160,13 @@ func TestConnectRawTLSOptionsAndPolicy(t *testing.T) {
 	if pErr != nil {
 		t.Fatal(pErr)
 	}
-	rPol, rErr := native.DefaultRegistryWithPolicy(pol)
+	rPol, rErr := defaultRegistryWithPolicy(pol)
 	if rErr != nil {
 		t.Fatal(rErr)
 	}
-	_, dErr := connectRawHandler([]native.Value{
-		nscMap("tcp", native.NewString(addr),
-			"tls", nscMap("verify", native.NewBoolean(false))),
+	_, dErr := connectRawHandler([]core.Value{
+		nscMap("tcp", core.NewString(addr),
+			"tls", nscMap("verify", core.NewBoolean(false))),
 	}, nil, nil, rPol)
 	if dErr == nil {
 		t.Fatal("expected tls-insecure to be denied on connect-raw")
@@ -199,8 +181,8 @@ func TestConnectRawTLSOptionsAndPolicy(t *testing.T) {
 func TestParseNetAddrUnixParsesTLS(t *testing.T) {
 	r := nscReg(t)
 	opts, err := parseNetAddr(r, nscMap(
-		"unix", native.NewString("/tmp/x.sock"),
-		"tls", nscMap("sni", native.NewString("inner.example")),
+		"unix", core.NewString("/tmp/x.sock"),
+		"tls", nscMap("sni", core.NewString("inner.example")),
 	), "connect-raw", false)
 	if err != nil {
 		t.Fatal(err)
@@ -210,8 +192,8 @@ func TestParseNetAddrUnixParsesTLS(t *testing.T) {
 	}
 	// And a malformed one is rejected rather than ignored.
 	if _, bad := parseNetAddr(r, nscMap(
-		"unix", native.NewString("/tmp/x.sock"),
-		"tls", nscMap("nope", native.NewBoolean(true)),
+		"unix", core.NewString("/tmp/x.sock"),
+		"tls", nscMap("nope", core.NewBoolean(true)),
 	), "connect-raw", false); bad == nil {
 		t.Error("a malformed tls: on a unix socket must be rejected")
 	}
@@ -221,10 +203,10 @@ func TestParseNetAddrUnixParsesTLS(t *testing.T) {
 func TestConnectRawTLSUnknownIdentity(t *testing.T) {
 	addr, caPEM := tlsEchoServer(t)
 	r := nscReg(t)
-	_, err := connectRawHandler([]native.Value{
-		nscMap("tcp", native.NewString(addr), "tls", nscMap(
-			"ca", native.NewString(caPEM),
-			"identity", native.NewAtom("absent"),
+	_, err := connectRawHandler([]core.Value{
+		nscMap("tcp", core.NewString(addr), "tls", nscMap(
+			"ca", core.NewString(caPEM),
+			"identity", core.NewAtom("absent"),
 		)),
 	}, nil, nil, r)
 	if err == nil || !strings.Contains(err.Error(), `no client identity named "absent"`) {
@@ -238,10 +220,10 @@ func TestConnectRawTLSUnknownIdentity(t *testing.T) {
 func TestConnectRawTLSWithinDeadline(t *testing.T) {
 	addr, caPEM := tlsEchoServer(t)
 	r := nscReg(t)
-	out, err := connectRawHandler([]native.Value{
-		nscMap("tcp", native.NewString(addr),
-			"within", native.NewInteger(5000),
-			"tls", nscMap("ca", native.NewString(caPEM))),
+	out, err := connectRawHandler([]core.Value{
+		nscMap("tcp", core.NewString(addr),
+			"within", core.NewInteger(5000),
+			"tls", nscMap("ca", core.NewString(caPEM))),
 	}, nil, nil, r)
 	if err != nil {
 		t.Fatalf("TLS connect with within: %v", err)
@@ -250,21 +232,21 @@ func TestConnectRawTLSWithinDeadline(t *testing.T) {
 	// The deadline must be cleared: sleep past a short connect budget
 	// and a read still works.
 	time.Sleep(20 * time.Millisecond)
-	if _, err = sendBytesHandler([]native.Value{
-		native.NewBytesValue([]byte("late\n")), sock,
+	if _, err = sendBytesHandler([]core.Value{
+		pure.NewBytes([]byte("late\n")), sock,
 	}, nil, nil, r); err != nil {
 		t.Fatalf("send after the connect deadline: %v", err)
 	}
-	got, rErr := recvUntilHandler([]native.Value{
-		sock, native.NewBytesValue([]byte("\n")),
+	got, rErr := recvUntilHandler([]core.Value{
+		sock, pure.NewBytes([]byte("\n")),
 	}, nil, nil, r)
 	if rErr != nil {
 		t.Fatalf("recv after the connect deadline: %v", rErr)
 	}
-	if b, _ := native.AsBytesValue(got[0]); string(b) != "late" {
+	if b, _ := pure.AsBytes(got[0]); string(b) != "late" {
 		t.Errorf("echoed %q", b)
 	}
-	_, _ = closeHandler([]native.Value{sock}, nil, nil, r)
+	_, _ = closeHandler([]core.Value{sock}, nil, nil, r)
 }
 
 // An sni: override replaces the name derived from the dial address —
@@ -273,10 +255,10 @@ func TestConnectRawTLSWithinDeadline(t *testing.T) {
 func TestConnectRawTLSSNIOverride(t *testing.T) {
 	addr, caPEM := tlsEchoServer(t)
 	r := nscReg(t)
-	_, err := connectRawHandler([]native.Value{
-		nscMap("tcp", native.NewString(addr), "tls", nscMap(
-			"ca", native.NewString(caPEM),
-			"sni", native.NewString("not-in-the-cert.example"),
+	_, err := connectRawHandler([]core.Value{
+		nscMap("tcp", core.NewString(addr), "tls", nscMap(
+			"ca", core.NewString(caPEM),
+			"sni", core.NewString("not-in-the-cert.example"),
 		)),
 	}, nil, nil, r)
 	if err == nil {
@@ -290,15 +272,15 @@ func TestConnectRawTLSSNIOverride(t *testing.T) {
 func TestParseNetAddrListenRejectsBadTLS(t *testing.T) {
 	r := nscReg(t)
 	if _, err := parseNetAddr(r, nscMap(
-		"tcp", native.NewInteger(0),
-		"tls", nscMap("bogus", native.NewBoolean(true)),
+		"tcp", core.NewInteger(0),
+		"tls", nscMap("bogus", core.NewBoolean(true)),
 	), "listen", true); err == nil {
 		t.Error("a malformed tls: on listen must be rejected")
 	}
 	// And a well-formed one is carried through.
 	opts, err := parseNetAddr(r, nscMap(
-		"tcp", native.NewInteger(0),
-		"tls", nscMap("identity", native.NewAtom("srv"), "min", native.NewString("1.3")),
+		"tcp", core.NewInteger(0),
+		"tls", nscMap("identity", core.NewAtom("srv"), "min", core.NewString("1.3")),
 	), "listen", true)
 	if err != nil {
 		t.Fatal(err)
@@ -310,34 +292,5 @@ func TestParseNetAddrListenRejectsBadTLS(t *testing.T) {
 	// never share a slot, so a listener cannot inherit a dial option.
 	if opts.tlsProfile != (capabilities.TLSProfile{}) {
 		t.Errorf("listen must not populate the dial profile: %+v", opts.tlsProfile)
-	}
-}
-
-// InstallNetExports is the test/host shim for `import "boru:net"`. It
-// must transplant the accessor word extensions exactly as the real
-// import does — otherwise a test using the shim and a guest using
-// import would disagree about whether a Response answers .status.
-func TestInstallNetExportsTransplants(t *testing.T) {
-	r := nscReg(t)
-	if err := InstallNetExports(r); err != nil {
-		t.Fatalf("InstallNetExports: %v", err)
-	}
-	// The bare accessor must now carry the Fetch overloads the module
-	// exported; before the transplant it carried only the core sigs.
-	fn := r.Lookup("dot")
-	if fn == nil {
-		t.Fatal("dot is not registered")
-	}
-	var sawFetch bool
-	for _, sig := range fn.Signatures {
-		for i := 0; i < sig.TotalArgs(); i++ {
-			if len(sig.Args) > i && sig.Args[i] != nil &&
-				strings.Contains(sig.Args[i].String(), "Fetch") {
-				sawFetch = true
-			}
-		}
-	}
-	if !sawFetch {
-		t.Error("InstallNetExports did not transplant the Fetch accessor overloads")
 	}
 }

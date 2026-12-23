@@ -61,8 +61,9 @@ From the invoke-seam audit (`eng/go/compiled_runtime_vm.go:18-24`,
   is the most expensive path.
 - No Go benchmark measures the seam (`InvokeCallback`/`DepsFresh` appear
   in no `*bench*` file); the only recorded VM-vs-interpreter callback
-  number is prose ("~19x", `net_socket.go:596-598`). The work in §6 adds
-  the benchmark first.
+  number is prose ("~19x", a comment `lang/go/modules/net_socket.go`
+  carried until `boru:net` moved to `praxis/go/modules/net`). The work in
+  §6 adds the benchmark first.
 
 This is **pull-based validation**: every call asks "is my world still
 current?" — the cost lands on the hot path, proportional to dep count.

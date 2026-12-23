@@ -1,4 +1,4 @@
-package modules
+package net
 
 import (
 	"bytes"
@@ -9,10 +9,10 @@ import (
 	"time"
 
 	core "github.com/boru-lang/boru/core/go"
-	"github.com/boru-lang/boru/lang/go/native"
+	pure "github.com/boru-lang/boru/pure/go"
 )
 
-// Deterministic coverage for net_codec.go's connection-session loop
+// Deterministic coverage for codec.go's connection-session loop
 // (runConnSession) and the Endpoint transport (endpointTransport.dispatch)
 // using a scripted in-memory net.Conn — every read, write and deadline
 // outcome is fixed up front, so the error arms fire without real sockets
@@ -66,8 +66,8 @@ var errEOFScript = errors.New("script: EOF")
 
 // goFnPanic builds a codec function whose Go handler panics — the session
 // loop's recover guard must contain it to this connection.
-func goFnPanic() native.Value {
-	return goFn("panic-fn", 1, func(_ []native.Value, _ map[string]native.Value, _ []native.Value, _ *native.Registry) ([]native.Value, error) {
+func goFnPanic() core.Value {
+	return goFn("panic-fn", 1, func(_ []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
 		panic("codec-test-panic")
 	})
 }
@@ -113,7 +113,7 @@ func TestRunConnSessionErrorArms(t *testing.T) {
 
 	t.Run("invalid decode shape ends the session", func(t *testing.T) {
 		cf := linesCF(t)
-		cf.decode = goFnConst(native.NewInteger(1))
+		cf.decode = goFnConst(core.NewInteger(1))
 		out := runScriptSession(t, &scriptConn{reads: [][]byte{[]byte("x\n")}}, cf)
 		if !strings.Contains(out, "decode must return") {
 			t.Errorf("invalid decode shape must be logged, got %q", out)
@@ -133,7 +133,7 @@ func TestRunConnSessionErrorArms(t *testing.T) {
 		cf := linesCF(t)
 		// The scalar msg also walks the non-map withMeta/httpShape arms,
 		// and the empty service turns it into an {error} reply.
-		cf.decode = goFnConst(msgRest(native.NewString("m"), nil))
+		cf.decode = goFnConst(msgRest(core.NewString("m"), nil))
 		cf.encode = goFnErr("no-encode")
 		out := runScriptSession(t, &scriptConn{reads: [][]byte{[]byte("x")}}, cf)
 		if !strings.Contains(out, "codec encode error") {
@@ -143,8 +143,8 @@ func TestRunConnSessionErrorArms(t *testing.T) {
 
 	t.Run("non-Bytes encode ends the session", func(t *testing.T) {
 		cf := linesCF(t)
-		cf.decode = goFnConst(msgRest(native.NewString("m"), nil))
-		cf.encode = goFnConst(native.NewInteger(7))
+		cf.decode = goFnConst(msgRest(core.NewString("m"), nil))
+		cf.encode = goFnConst(core.NewInteger(7))
 		out := runScriptSession(t, &scriptConn{reads: [][]byte{[]byte("x")}}, cf)
 		if !strings.Contains(out, "encode must return Bytes") {
 			t.Errorf("non-Bytes encode must be logged, got %q", out)
@@ -153,8 +153,8 @@ func TestRunConnSessionErrorArms(t *testing.T) {
 
 	t.Run("write failure ends the session quietly", func(t *testing.T) {
 		cf := linesCF(t)
-		cf.decode = goFnConst(msgRest(native.NewString("m"), nil))
-		cf.encode = goFnConst(native.NewBytesValue([]byte("r\n")))
+		cf.decode = goFnConst(msgRest(core.NewString("m"), nil))
+		cf.encode = goFnConst(pure.NewBytes([]byte("r\n")))
 		conn := &scriptConn{reads: [][]byte{[]byte("x")}, writeErr: errors.New("wfail")}
 		out := runScriptSession(t, conn, cf)
 		if out != "" {
@@ -167,8 +167,8 @@ func TestRunConnSessionErrorArms(t *testing.T) {
 
 	t.Run("positive: decode-dispatch-encode-write round trip", func(t *testing.T) {
 		cf := linesCF(t)
-		cf.decode = goFnConst(msgRest(native.NewString("m"), nil))
-		cf.encode = goFnConst(native.NewBytesValue([]byte("reply\n")))
+		cf.decode = goFnConst(msgRest(core.NewString("m"), nil))
+		cf.encode = goFnConst(pure.NewBytes([]byte("reply\n")))
 		conn := &scriptConn{reads: [][]byte{[]byte("x")}}
 		out := runScriptSession(t, conn, cf)
 		if out != "" {
@@ -188,14 +188,14 @@ func newScriptTransport(conn net.Conn, cf codecFuncs) *endpointTransport {
 
 func TestEndpointDispatchErrorArms(t *testing.T) {
 	reg := newCodecTestRegistry(t)
-	req := codecTestMap("line", native.NewString("q"))
-	okBytes := goFnConst(native.NewBytesValue([]byte("q\n")))
+	req := codecTestMap("line", core.NewString("q"))
+	okBytes := goFnConst(pure.NewBytes([]byte("q\n")))
 
 	t.Run("timeout option must be a non-negative Integer", func(t *testing.T) {
 		tr := newScriptTransport(&scriptConn{}, codecFuncs{encodeReq: okBytes})
-		for _, opts := range []native.Value{
-			codecTestMap("timeout", native.NewString("soon")),
-			codecTestMap("timeout", native.NewInteger(-5)),
+		for _, opts := range []core.Value{
+			codecTestMap("timeout", core.NewString("soon")),
+			codecTestMap("timeout", core.NewInteger(-5)),
 		} {
 			if _, err := tr.dispatch(reg, req, opts); err == nil ||
 				!strings.Contains(err.Error(), "timeout: must be a non-negative Integer") {
@@ -206,15 +206,15 @@ func TestEndpointDispatchErrorArms(t *testing.T) {
 
 	t.Run("encode-req failure", func(t *testing.T) {
 		tr := newScriptTransport(&scriptConn{}, codecFuncs{encodeReq: goFnErr("enc-req-fail")})
-		if _, err := tr.dispatch(reg, req, native.Value{}); err == nil ||
+		if _, err := tr.dispatch(reg, req, core.Value{}); err == nil ||
 			!strings.Contains(err.Error(), "codec encode failed") {
 			t.Errorf("encode-req failure must surface, got %v", err)
 		}
 	})
 
 	t.Run("encode-req must return Bytes", func(t *testing.T) {
-		tr := newScriptTransport(&scriptConn{}, codecFuncs{encodeReq: goFnConst(native.NewInteger(1))})
-		if _, err := tr.dispatch(reg, req, native.Value{}); err == nil ||
+		tr := newScriptTransport(&scriptConn{}, codecFuncs{encodeReq: goFnConst(core.NewInteger(1))})
+		if _, err := tr.dispatch(reg, req, core.Value{}); err == nil ||
 			!strings.Contains(err.Error(), "must return Bytes") {
 			t.Errorf("non-Bytes encode-req must surface, got %v", err)
 		}
@@ -223,7 +223,7 @@ func TestEndpointDispatchErrorArms(t *testing.T) {
 	t.Run("write failure maps to a net error", func(t *testing.T) {
 		tr := newScriptTransport(&scriptConn{writeErr: errors.New("wfail")},
 			codecFuncs{encodeReq: okBytes})
-		if _, err := tr.dispatch(reg, req, native.Value{}); err == nil ||
+		if _, err := tr.dispatch(reg, req, core.Value{}); err == nil ||
 			!strings.Contains(err.Error(), "wfail") {
 			t.Errorf("write failure must surface, got %v", err)
 		}
@@ -232,7 +232,7 @@ func TestEndpointDispatchErrorArms(t *testing.T) {
 	t.Run("decode-resp failure", func(t *testing.T) {
 		tr := newScriptTransport(&scriptConn{reads: [][]byte{[]byte("r\n")}},
 			codecFuncs{encodeReq: okBytes, decodeResp: goFnErr("dec-resp-fail")})
-		if _, err := tr.dispatch(reg, req, native.Value{}); err == nil ||
+		if _, err := tr.dispatch(reg, req, core.Value{}); err == nil ||
 			!strings.Contains(err.Error(), "codec decode failed") {
 			t.Errorf("decode-resp failure must surface, got %v", err)
 		}
@@ -240,8 +240,8 @@ func TestEndpointDispatchErrorArms(t *testing.T) {
 
 	t.Run("invalid decode-resp shape", func(t *testing.T) {
 		tr := newScriptTransport(&scriptConn{reads: [][]byte{[]byte("r\n")}},
-			codecFuncs{encodeReq: okBytes, decodeResp: goFnConst(native.NewInteger(1))})
-		if _, err := tr.dispatch(reg, req, native.Value{}); err == nil ||
+			codecFuncs{encodeReq: okBytes, decodeResp: goFnConst(core.NewInteger(1))})
+		if _, err := tr.dispatch(reg, req, core.Value{}); err == nil ||
 			!strings.Contains(err.Error(), "decode must return") {
 			t.Errorf("invalid decode-resp shape must surface, got %v", err)
 		}
@@ -250,7 +250,7 @@ func TestEndpointDispatchErrorArms(t *testing.T) {
 	t.Run("deadline set failure with timeout", func(t *testing.T) {
 		tr := newScriptTransport(&scriptConn{deadlineErr: errors.New("dlfail")},
 			codecFuncs{encodeReq: okBytes})
-		if _, err := tr.dispatch(reg, req, codecTestMap("timeout", native.NewInteger(50))); err == nil ||
+		if _, err := tr.dispatch(reg, req, codecTestMap("timeout", core.NewInteger(50))); err == nil ||
 			!strings.Contains(err.Error(), "dlfail") {
 			t.Errorf("deadline failure must surface, got %v", err)
 		}
@@ -259,7 +259,7 @@ func TestEndpointDispatchErrorArms(t *testing.T) {
 	t.Run("deadline clear failure without timeout", func(t *testing.T) {
 		tr := newScriptTransport(&scriptConn{deadlineErr: errors.New("dlfail")},
 			codecFuncs{encodeReq: okBytes})
-		if _, err := tr.dispatch(reg, req, native.Value{}); err == nil ||
+		if _, err := tr.dispatch(reg, req, core.Value{}); err == nil ||
 			!strings.Contains(err.Error(), "dlfail") {
 			t.Errorf("deadline-clear failure must surface, got %v", err)
 		}
@@ -269,9 +269,9 @@ func TestEndpointDispatchErrorArms(t *testing.T) {
 		conn := &scriptConn{reads: [][]byte{[]byte("ok\nleft")}}
 		tr := newScriptTransport(conn, codecFuncs{
 			encodeReq:  okBytes,
-			decodeResp: goFnConst(msgRest(native.NewString("ok"), []byte("left"))),
+			decodeResp: goFnConst(msgRest(core.NewString("ok"), []byte("left"))),
 		})
-		res, err := tr.dispatch(reg, req, native.Value{})
+		res, err := tr.dispatch(reg, req, core.Value{})
 		if err != nil {
 			t.Fatalf("dispatch: %v", err)
 		}
@@ -302,8 +302,8 @@ func TestDispatchDecodedEmptyReplyIsNone(t *testing.T) {
 		t.Fatalf("build service: %v", err)
 	}
 	svc := vals[len(vals)-1]
-	reply := dispatchDecoded(reg, svc, codecTestMap("op", native.NewString("x")), native.Value{})
-	if native.IsConcrete(&reply) || reply.String() != "None" {
+	reply := dispatchDecoded(reg, svc, codecTestMap("op", core.NewString("x")), core.Value{})
+	if core.IsConcrete(&reply) || reply.String() != "None" {
 		t.Errorf("a handler with no reply must yield None, got %v", reply)
 	}
 }
@@ -330,8 +330,8 @@ func TestMatchRouteTemplateMethodFilter(t *testing.T) {
 	if !found || tmpl != "/x/:id" {
 		t.Fatalf("POST /x/9 must match /x/:id, got %q %v", tmpl, found)
 	}
-	mp, _ := native.AsMap(params)
-	if v, _ := mp.Get("id"); native.ValToString(v) != "9" {
+	mp, _ := core.AsMap(params)
+	if v, _ := mp.Get("id"); core.ValToString(v) != "9" {
 		t.Errorf(":id = %v, want 9", v)
 	}
 	// A path that fits no template misses entirely.

@@ -12,16 +12,6 @@ import pure "github.com/boru-lang/boru/pure/go"
 // are the bytes words and the binary frames.
 var TBytes = pure.TBytes
 
-// NewBytesValue wraps an OWNED []byte as a Bytes value without copying
-// (pure.NewBytes: the caller must never retain or mutate the slice).
-// Exported for the boru:net socket words, whose recv path hands over
-// freshly-read buffers, the copy-on-ingest boundary.
-func NewBytesValue(b []byte) Value { return pure.NewBytes(b) }
-
-// AsBytesValue unwraps a Bytes value's backing slice (shared, not copied):
-// ok=false when v is not a concrete Bytes. Exported for boru:net.
-func AsBytesValue(v Value) ([]byte, bool) { return pure.AsBytes(v) }
-
 // What stays here of the type words: help on a surface renders each
 // required operation's shape as the type set's surface_unsatisfied listing
 // does (pure.RenderSpec).

@@ -1,10 +1,12 @@
-package native
+package net
 
 import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	core "github.com/boru-lang/boru/core/go"
 )
 
 // Wave-6 coverage for fetch.go: hostPortFromURL edge arms, the nil-map
@@ -29,7 +31,7 @@ func TestFetchStringMapHandlerArms(t *testing.T) {
 
 	// Options that are a Map type literal (nil data) → fetch_error.
 	_, err := ft.fetchStringMapHandler(
-		[]Value{NewString("http://example.invalid"), NewTypeLiteral(TMap)}, nil, nil, r)
+		[]core.Value{core.NewString("http://example.invalid"), core.NewTypeLiteral(core.TMap)}, nil, nil, r)
 	if err == nil || !strings.Contains(err.Error(), "expected map for options") {
 		t.Fatalf("expected nil-options error, got %v", err)
 	}
@@ -39,17 +41,17 @@ func TestFetchStringMapHandlerArms(t *testing.T) {
 		w.WriteHeader(200)
 	}))
 	defer ts.Close()
-	opts := NewOrderedMap()
-	opts.Set("url", NewString("http://other.invalid"))
-	opts.Set("method", NewString("GET"))
+	opts := core.NewOrderedMap()
+	opts.Set("url", core.NewString("http://other.invalid"))
+	opts.Set("method", core.NewString("GET"))
 	out, err := ft.fetchStringMapHandler(
-		[]Value{NewString(ts.URL), NewMap(opts)}, nil, nil, nil)
+		[]core.Value{core.NewString(ts.URL), core.NewMap(opts)}, nil, nil, nil)
 	if err != nil {
 		t.Fatalf("fetchStringMapHandler: %v", err)
 	}
-	m, _ := AsMap(out[0])
+	m, _ := core.AsMap(out[0])
 	got, _ := m.Get("url")
-	if s, _ := AsString(got); !strings.HasPrefix(s, ts.URL) {
+	if s, _ := core.AsString(got); !strings.HasPrefix(s, ts.URL) {
 		t.Fatalf("first-arg url must win, got %q", s)
 	}
 }
@@ -57,19 +59,19 @@ func TestFetchStringMapHandlerArms(t *testing.T) {
 func TestFetchMapHandlerNilMap(t *testing.T) {
 	ft := testFetchTypes(t)
 	r := seam5Reg(t)
-	_, err := ft.fetchMapHandler([]Value{NewTypeLiteral(TMap)}, nil, nil, r)
+	_, err := ft.fetchMapHandler([]core.Value{core.NewTypeLiteral(core.TMap)}, nil, nil, r)
 	if err == nil || !strings.Contains(err.Error(), "expected map argument") {
 		t.Fatalf("expected nil-map error, got %v", err)
 	}
 }
 
 // fetchReq builds a request map from key/value pairs.
-func fetchReq(kv ...any) ReadMap {
-	om := NewOrderedMap()
+func fetchReq(kv ...any) core.ReadMap {
+	om := core.NewOrderedMap()
 	for i := 0; i+1 < len(kv); i += 2 {
-		om.Set(kv[i].(string), kv[i+1].(Value))
+		om.Set(kv[i].(string), kv[i+1].(core.Value))
 	}
-	m, _ := AsMap(NewMap(om))
+	m, _ := core.AsMap(core.NewMap(om))
 	return m
 }
 
@@ -78,29 +80,29 @@ func TestDoFetchFieldTypeErrorArms(t *testing.T) {
 
 	cases := []struct {
 		name string
-		req  ReadMap
+		req  core.ReadMap
 		want string
 	}{
-		{"url not string", fetchReq("url", NewInteger(1)), "fetch: url:"},
+		{"url not string", fetchReq("url", core.NewInteger(1)), "fetch: url:"},
 		{"method not string", fetchReq(
-			"url", NewString("http://example.invalid"),
-			"method", NewInteger(1)), "fetch: method:"},
+			"url", core.NewString("http://example.invalid"),
+			"method", core.NewInteger(1)), "fetch: method:"},
 		{"body not string", fetchReq(
-			"url", NewString("http://example.invalid"),
-			"body", NewInteger(1)), "fetch: body:"},
+			"url", core.NewString("http://example.invalid"),
+			"body", core.NewInteger(1)), "fetch: body:"},
 		{"invalid method token", fetchReq(
-			"url", NewString("http://example.invalid"),
-			"method", NewString("ba d")), "invalid method"},
-		{"header not string", func() ReadMap {
-			hm := NewOrderedMap()
-			hm.Set("x-a", NewInteger(1))
+			"url", core.NewString("http://example.invalid"),
+			"method", core.NewString("ba d")), "invalid method"},
+		{"header not string", func() core.ReadMap {
+			hm := core.NewOrderedMap()
+			hm.Set("x-a", core.NewInteger(1))
 			return fetchReq(
-				"url", NewString("http://example.invalid"),
-				"headers", NewMap(hm))
+				"url", core.NewString("http://example.invalid"),
+				"headers", core.NewMap(hm))
 		}(), "fetch: header"},
 		{"timeout not integer", fetchReq(
-			"url", NewString("http://example.invalid"),
-			"timeout", NewString("soon")), "fetch: timeout:"},
+			"url", core.NewString("http://example.invalid"),
+			"timeout", core.NewString("soon")), "fetch: timeout:"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -115,12 +117,12 @@ func TestDoFetchFieldTypeErrorArms(t *testing.T) {
 func TestDoFetchPolicyDenied(t *testing.T) {
 	// sandbox uninstalls the network scope: doFetch must decline before
 	// building any request.
-	r, err := DefaultRegistryWithPolicy(loadPolicy(t, "sandbox"))
+	r, err := defaultRegistryWithPolicy(loadPolicy(t, "sandbox"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	ft := testFetchTypes(t)
-	_, err = ft.doFetch(fetchReq("url", NewString("http://example.invalid")), r)
+	_, err = ft.doFetch(fetchReq("url", core.NewString("http://example.invalid")), r)
 	if err == nil || !strings.Contains(err.Error(), "network") {
 		t.Fatalf("expected policy denial, got %v", err)
 	}
@@ -135,7 +137,7 @@ func TestDoFetchBodyReadError(t *testing.T) {
 	}))
 	defer ts.Close()
 	ft := testFetchTypes(t)
-	_, err := ft.doFetch(fetchReq("url", NewString(ts.URL)), nil)
+	_, err := ft.doFetch(fetchReq("url", core.NewString(ts.URL)), nil)
 	if err == nil || !strings.Contains(err.Error(), "reading body") {
 		t.Fatalf("expected body-read error, got %v", err)
 	}
@@ -143,11 +145,11 @@ func TestDoFetchBodyReadError(t *testing.T) {
 
 func TestFetchConvertBehaviorDelegates(t *testing.T) {
 	b := fetchConvertBehavior{}
-	v := NewString("x")
-	if !b.Match(v, TString) {
+	v := core.NewString("x")
+	if !b.Match(v, core.TString) {
 		t.Error("Match must delegate to the default conforms-to check")
 	}
-	if !b.Equal(v, NewString("x")) || b.Equal(v, NewString("y")) {
+	if !b.Equal(v, core.NewString("x")) || b.Equal(v, core.NewString("y")) {
 		t.Error("Equal must delegate to default value equality")
 	}
 	if got := b.Format(v); got != v.String() {

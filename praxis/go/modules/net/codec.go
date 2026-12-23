@@ -1,4 +1,4 @@
-package modules
+package net
 
 import (
 	"bytes"
@@ -14,10 +14,12 @@ import (
 	"sync"
 	"time"
 
+	basic "github.com/boru-lang/boru/basic/go"
+	content "github.com/boru-lang/boru/basic/go/content"
+	check "github.com/boru-lang/boru/check/go"
 	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/praxis/go/process"
-
-	"github.com/boru-lang/boru/lang/go/native"
+	pure "github.com/boru-lang/boru/pure/go"
 )
 
 // Tier-2 high-level networking for boru:net — the executable slice of
@@ -55,18 +57,18 @@ import (
 // direct application. Params are authored (not legacy Args) because a
 // constructed Function value compiles through compileFnDef, which
 // derives the forward barrier from len(Params).
-func goFn(name string, arity int, handler core.Handler) native.Value {
+func goFn(name string, arity int, handler core.Handler) core.Value {
 	params := make([]core.FnParam, arity)
 	for i := range params {
-		params[i] = core.FnParam{Type: native.TAny}
+		params[i] = core.FnParam{Type: core.TAny}
 	}
-	sig := native.Signature{
+	sig := core.Signature{
 		Params:     params,
-		Impl:       native.Go(handler),
-		Returns:    []*native.Type{native.TAny},
+		Impl:       core.Go(handler),
+		Returns:    []*core.Type{core.TAny},
 		BarrierPos: arity,
 	}
-	return native.NewFunction(native.FnDefInfo{Name: name, Signatures: []native.Signature{sig}})
+	return core.NewFunction(core.FnDefInfo{Name: name, Signatures: []core.Signature{sig}})
 }
 
 // invokeFn applies a Function value to args and returns its last result
@@ -74,39 +76,39 @@ func goFn(name string, arity int, handler core.Handler) native.Value {
 // built-in codec) dispatches its handler directly — CallBoru only splices
 // boru bodies; a boru-authored function (a user codec lambda) takes the
 // MatchFnSig + CallBoru path.
-func invokeFn(r *native.Registry, word string, fn native.Value, args ...native.Value) (native.Value, error) {
-	fnInfo, ok := native.FnDefFromValue(fn)
+func invokeFn(r *core.Registry, word string, fn core.Value, args ...core.Value) (core.Value, error) {
+	fnInfo, ok := core.FnDefOf(fn.Data())
 	if !ok {
-		return native.Value{}, fmt.Errorf("codec entry is not a function")
+		return core.Value{}, fmt.Errorf("codec entry is not a function")
 	}
 	for i := range fnInfo.Signatures {
 		s := &fnInfo.Signatures[i]
 		if gi, isGo := s.Impl.(*core.GoImpl); isGo && gi.Handler != nil && len(s.Params) == len(args) {
 			res, err := gi.Handler(args, nil, nil, r)
 			if err != nil {
-				return native.Value{}, err
+				return core.Value{}, err
 			}
 			if len(res) == 0 {
-				return native.NewTypeLiteral(native.TNone), nil
+				return core.NewTypeLiteral(core.TNone), nil
 			}
 			return res[len(res)-1], nil
 		}
 	}
-	sig, err := native.MatchFnSigStrict(fn, args, word)
+	sig, err := basic.MatchFnSigStrict(fn, args, word)
 	if err != nil {
-		return native.Value{}, err
+		return core.Value{}, err
 	}
 	if sig == nil {
-		return native.Value{}, fmt.Errorf("codec function does not accept %d argument(s)", len(args))
+		return core.Value{}, fmt.Errorf("codec function does not accept %d argument(s)", len(args))
 	}
 	// InvokeCallback runs a compiled codec body on the VM (nested in the live run,
 	// or fresh on an idle connection fork) and falls back to CallBoru otherwise.
 	res, err := core.InvokeCallbackFn(r, fnInfo, sig, args)
 	if err != nil {
-		return native.Value{}, err
+		return core.Value{}, err
 	}
 	if len(res) == 0 {
-		return native.NewTypeLiteral(native.TNone), nil
+		return core.NewTypeLiteral(core.TNone), nil
 	}
 	return res[len(res)-1], nil
 }
@@ -114,7 +116,7 @@ func invokeFn(r *native.Registry, word string, fn native.Value, args ...native.V
 // codecErr is a client codec's failure as call's error. The refusal of a
 // value past the bound goes up as it is, not as a net_error (NUR535): the
 // engine reads it only unwrapped, and it is no failure of the codec's.
-func codecErr(r *native.Registry, direction string, err error) error {
+func codecErr(r *core.Registry, direction string, err error) error {
 	if core.IsValueTooDeep(err) {
 		return err
 	}
@@ -124,7 +126,7 @@ func codecErr(r *native.Registry, direction string, err error) error {
 // codecFuncs resolves a codec Map's four directions, defaulting the
 // client-side pair to the server-side pair for symmetric protocols.
 type codecFuncs struct {
-	decode, encode, encodeReq, decodeResp native.Value
+	decode, encode, encodeReq, decodeResp core.Value
 }
 
 // validateCodecShape is resolveCodec's PURE PREFIX: the codec value must
@@ -135,8 +137,8 @@ type codecFuncs struct {
 // that has no business firing on the check pass. The mirror therefore
 // gets the refusals without the stamping, and cannot drift from the
 // handler's wording.
-func validateCodecShape(r *native.Registry, v native.Value, word string) (native.ReadMap, error) {
-	mp, err := native.RequireConcreteMap(v, word)
+func validateCodecShape(r *core.Registry, v core.Value, word string) (core.ReadMap, error) {
+	mp, err := core.RequireConcreteMap(v, word)
 	if err != nil {
 		return nil, r.BoruErrorHint("net_error", word+": codec: must be a {decode encode} map", word,
 			"use a built-in codec (Net.lines, Net.json-lines, Net.http) or supply your own functions")
@@ -150,13 +152,13 @@ func validateCodecShape(r *native.Registry, v native.Value, word string) (native
 	return mp, nil
 }
 
-func resolveCodec(r *native.Registry, v native.Value, word string) (codecFuncs, error) {
+func resolveCodec(r *core.Registry, v core.Value, word string) (codecFuncs, error) {
 	mp, err := validateCodecShape(r, v, word)
 	if err != nil {
 		return codecFuncs{}, err
 	}
 	var cf codecFuncs
-	get := func(key string) (native.Value, bool) { return mp.Get(key) }
+	get := func(key string) (core.Value, bool) { return mp.Get(key) }
 	dec, _ := get("decode")
 	enc, _ := get("encode")
 	cf.decode, cf.encode = dec, enc
@@ -175,19 +177,19 @@ func resolveCodec(r *native.Registry, v native.Value, word string) (codecFuncs, 
 
 // decodeStep interprets a decode result: {msg rest} or {need n}.
 type decodeStep struct {
-	msg     native.Value
+	msg     core.Value
 	rest    []byte
 	need    bool
 	invalid string
 }
 
-func readDecodeStep(res native.Value) decodeStep {
-	mp, _ := native.AsMap(res)
+func readDecodeStep(res core.Value) decodeStep {
+	mp, _ := core.AsMap(res)
 	if mp == nil {
 		return decodeStep{invalid: "decode must return a {msg rest} or {need} map"}
 	}
 	if nv, ok := mp.Get("need"); ok {
-		if !native.IsConcrete(&nv) {
+		if !core.IsConcrete(&nv) {
 			return decodeStep{invalid: "decode {need:} must be an Integer"}
 		}
 		return decodeStep{need: true}
@@ -198,7 +200,7 @@ func readDecodeStep(res native.Value) decodeStep {
 	}
 	rest := []byte{}
 	if rv, ok := mp.Get("rest"); ok {
-		if b, okB := native.AsBytesValue(rv); okB {
+		if b, okB := pure.AsBytes(rv); okB {
 			rest = b
 		}
 	}
@@ -207,12 +209,12 @@ func readDecodeStep(res native.Value) decodeStep {
 
 // ---- listen {codec} service ----
 
-func listenSvcHandler(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
+func listenSvcHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	svc := args[1]
-	if !svc.Parent().ConformsTo(native.TService) {
+	if !svc.Parent().ConformsTo(content.TService) {
 		return nil, r.BoruError("net_error", "listen: second argument must be a Service", "listen")
 	}
-	optsMap, err := native.RequireConcreteMap(args[0], "listen")
+	optsMap, err := core.RequireConcreteMap(args[0], "listen")
 	if err != nil {
 		return nil, err
 	}
@@ -268,7 +270,7 @@ func listenSvcHandler(args []native.Value, _ map[string]native.Value, _ []native
 // encode → write (the RFC §6.1 conn-session, in Go). One goroutine +
 // fork per connection; a crash or protocol error kills only this
 // connection.
-func runConnSession(r *native.Registry, conn net.Conn, cf codecFuncs, svc native.Value) {
+func runConnSession(r *core.Registry, conn net.Conn, cf codecFuncs, svc core.Value) {
 	sc := &socketConn{id: r.GenerateID("SK_"), conn: conn}
 	// The session is the service's run's work too: that run's end closes
 	// the connection, and the read the loop waits in returns.
@@ -286,7 +288,7 @@ func runConnSession(r *native.Registry, conn net.Conn, cf codecFuncs, svc native
 	for {
 		// Decode as many complete messages as the buffer holds.
 		for len(buf) > 0 {
-			res, dErr := invokeFn(r, "listen", cf.decode, native.NewBytesValue(append([]byte(nil), buf...)))
+			res, dErr := invokeFn(r, "listen", cf.decode, pure.NewBytes(append([]byte(nil), buf...)))
 			if dErr != nil {
 				fmt.Fprintf(r.ErrOutput, "[boru/net] codec decode error: %v\n", dErr)
 				return
@@ -306,7 +308,7 @@ func runConnSession(r *native.Registry, conn net.Conn, cf codecFuncs, svc native
 				fmt.Fprintf(r.ErrOutput, "[boru/net] codec encode error: %v\n", eErr)
 				return
 			}
-			data, okB := native.AsBytesValue(out)
+			data, okB := pure.AsBytes(out)
 			if !okB {
 				fmt.Fprintf(r.ErrOutput, "[boru/net] codec encode must return Bytes\n")
 				return
@@ -329,15 +331,15 @@ func runConnSession(r *native.Registry, conn net.Conn, cf codecFuncs, svc native
 // the HTTP path-template router on a patrun miss, and converting
 // dispatch errors into an {error message} reply value the codec encodes
 // (no_match → the protocol's not-found shape).
-func dispatchDecoded(r *native.Registry, svc native.Value, msg native.Value, peer native.Value) native.Value {
+func dispatchDecoded(r *core.Registry, svc core.Value, msg core.Value, peer core.Value) core.Value {
 	req := withMeta(msg, peer, nil)
 	res, err := process.DispatchServiceValue(r, svc, req)
 	if err != nil && isNoMatch(err) {
 		// HTTP router: retry against `:param` / `*rest` path templates.
 		if method, path, ok := httpShape(msg); ok {
 			if tmpl, params, found := matchRouteTemplate(svc, method, path); found {
-				req = withMeta(msg, peer, map[string]native.Value{
-					"path":   native.NewString(tmpl),
+				req = withMeta(msg, peer, map[string]core.Value{
+					"path":   core.NewString(tmpl),
 					"params": params,
 				})
 				res, err = process.DispatchServiceValue(r, svc, req)
@@ -350,13 +352,13 @@ func dispatchDecoded(r *native.Registry, svc native.Value, msg native.Value, pee
 		if errors.As(err, &ae) {
 			code, detail = ae.Code, ae.Detail
 		}
-		m := native.NewOrderedMap()
-		m.Set("error", native.NewString(code))
-		m.Set("message", native.NewString(detail))
-		return native.NewMap(m)
+		m := core.NewOrderedMap()
+		m.Set("error", core.NewString(code))
+		m.Set("message", core.NewString(detail))
+		return core.NewMap(m)
 	}
 	if len(res) == 0 {
-		return native.NewTypeLiteral(native.TNone)
+		return core.NewTypeLiteral(core.TNone)
 	}
 	return res[len(res)-1]
 }
@@ -367,9 +369,9 @@ func isNoMatch(err error) bool {
 }
 
 // withMeta copies a decoded message map, adding @peer and any overrides.
-func withMeta(msg native.Value, peer native.Value, overrides map[string]native.Value) native.Value {
-	out := native.NewOrderedMap()
-	if mp, _ := native.AsMap(msg); mp != nil {
+func withMeta(msg core.Value, peer core.Value, overrides map[string]core.Value) core.Value {
+	out := core.NewOrderedMap()
+	if mp, _ := core.AsMap(msg); mp != nil {
 		for _, k := range mp.Keys() {
 			v, _ := mp.Get(k)
 			out.Set(k, v)
@@ -381,30 +383,30 @@ func withMeta(msg native.Value, peer native.Value, overrides map[string]native.V
 	for k, v := range overrides {
 		out.Set(k, v)
 	}
-	if native.IsConcrete(&peer) {
+	if core.IsConcrete(&peer) {
 		out.Set("@peer", peer)
 	}
-	return native.NewMap(out)
+	return core.NewMap(out)
 }
 
-func peerMapOf(conn net.Conn) native.Value {
-	m := native.NewOrderedMap()
+func peerMapOf(conn net.Conn) core.Value {
+	m := core.NewOrderedMap()
 	host, portStr, err := net.SplitHostPort(conn.RemoteAddr().String())
 	if err != nil {
-		m.Set("host", native.NewString(conn.RemoteAddr().String()))
-		m.Set("port", native.NewInteger(0))
+		m.Set("host", core.NewString(conn.RemoteAddr().String()))
+		m.Set("port", core.NewInteger(0))
 	} else {
 		port, _ := strconv.Atoi(portStr)
-		m.Set("host", native.NewString(host))
-		m.Set("port", native.NewInteger(int64(port)))
+		m.Set("host", core.NewString(host))
+		m.Set("port", core.NewInteger(int64(port)))
 	}
-	return native.NewMap(m)
+	return core.NewMap(m)
 }
 
 // httpShape reports whether a decoded message looks like an HTTP request
 // (string method + path), returning both.
-func httpShape(msg native.Value) (string, string, bool) {
-	mp, _ := native.AsMap(msg)
+func httpShape(msg core.Value) (string, string, bool) {
+	mp, _ := core.AsMap(msg)
 	if mp == nil {
 		return "", "", false
 	}
@@ -425,9 +427,9 @@ func httpShape(msg native.Value) (string, string, bool) {
 // `path` template with `:param` / `*rest` segments matching the request
 // path (same method). First registered match wins; exact patrun routes
 // have already had their chance.
-func matchRouteTemplate(svc native.Value, method, path string) (string, native.Value, bool) {
+func matchRouteTemplate(svc core.Value, method, path string) (string, core.Value, bool) {
 	for _, pat := range process.ServiceRoutePatterns(svc) {
-		mp, _ := native.AsMap(pat)
+		mp, _ := core.AsMap(pat)
 		if mp == nil { //covergate:allow route patterns are stored only via serviceAddHandler, which gates them through RequireConcreteMap — a nil-AsMap pattern cannot be stored (§native)
 			continue
 		}
@@ -448,16 +450,16 @@ func matchRouteTemplate(svc native.Value, method, path string) (string, native.V
 			return tmpl, params, true
 		}
 	}
-	return "", native.Value{}, false
+	return "", core.Value{}, false
 }
 
 // matchPathTemplate matches "/todos/:id" / "/files/*rest" style
 // templates, binding `:name` to one segment and `*name` to the joined
 // remainder.
-func matchPathTemplate(tmpl, path string) (native.Value, bool) {
+func matchPathTemplate(tmpl, path string) (core.Value, bool) {
 	tSegs := splitPath(tmpl)
 	pSegs := splitPath(path)
-	params := native.NewOrderedMap()
+	params := core.NewOrderedMap()
 	for i, t := range tSegs {
 		switch {
 		case strings.HasPrefix(t, "*"):
@@ -466,22 +468,22 @@ func matchPathTemplate(tmpl, path string) (native.Value, bool) {
 				name = "rest"
 			}
 			if i > len(pSegs) { //covergate:allow star-case bounds guard: iteration i is reached only after i-1 passed the i>=len(pSegs) return, so i<=len(pSegs) always; the guard defends the pSegs[i:] slice (§native)
-				return native.Value{}, false
+				return core.Value{}, false
 			}
-			params.Set(name, native.NewString(strings.Join(pSegs[i:], "/")))
-			return native.NewMap(params), true
+			params.Set(name, core.NewString(strings.Join(pSegs[i:], "/")))
+			return core.NewMap(params), true
 		case i >= len(pSegs):
-			return native.Value{}, false
+			return core.Value{}, false
 		case strings.HasPrefix(t, ":"):
-			params.Set(t[1:], native.NewString(pSegs[i]))
+			params.Set(t[1:], core.NewString(pSegs[i]))
 		case t != pSegs[i]:
-			return native.Value{}, false
+			return core.Value{}, false
 		}
 	}
 	if len(pSegs) != len(tSegs) {
-		return native.Value{}, false
+		return core.Value{}, false
 	}
-	return native.NewMap(params), true
+	return core.NewMap(params), true
 }
 
 func splitPath(p string) []string {
@@ -510,10 +512,10 @@ type endpointTransport struct {
 // reported at check time with the byte-identical code, detail and hint.
 // It stops there: resolveCodec may read registry state and the dial
 // itself is an effect, so neither runs during analysis.
-func connectCodecMirror() native.ReturnsFunc {
-	return native.MirrorReturns("connect", native.DeepConcreteOptions,
-		func(args []native.Value, r *native.Registry) error {
-			optsMap, err := native.RequireConcreteMap(args[0], "connect")
+func connectCodecMirror() core.ReturnsFunc {
+	return check.MirrorReturns("connect", check.DeepConcreteOptions,
+		func(args []core.Value, r *core.Registry) error {
+			optsMap, err := core.RequireConcreteMap(args[0], "connect")
 			if err != nil {
 				return nil // not a readable map: dispatch owns the refusal
 			}
@@ -532,11 +534,11 @@ func connectCodecMirror() native.ReturnsFunc {
 			_, aErr := parseNetAddr(r, args[0], "connect", false)
 			return aErr
 		},
-		native.ReturnsStatic(native.TService))
+		check.ReturnsStatic(content.TService))
 }
 
-func connectHandler(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
-	optsMap, err := native.RequireConcreteMap(args[0], "connect")
+func connectHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
+	optsMap, err := core.RequireConcreteMap(args[0], "connect")
 	if err != nil {
 		return nil, err
 	}
@@ -556,17 +558,17 @@ func connectHandler(args []native.Value, _ map[string]native.Value, _ []native.V
 	sc, _ := asSocket(sv[0])
 	tr := &endpointTransport{sc: sc, cf: cf}
 	ep := process.NewRemoteServiceValue(tr.dispatch, func() error { return sc.close() })
-	return []native.Value{ep}, nil
+	return []core.Value{ep}, nil
 }
 
 // dispatch is the Endpoint's RemoteDispatch: encode the request, write,
 // then read/decode exactly one reply (synchronous correlation).
-func (tr *endpointTransport) dispatch(r *native.Registry, req native.Value, opts native.Value) ([]native.Value, error) {
+func (tr *endpointTransport) dispatch(r *core.Registry, req core.Value, opts core.Value) ([]core.Value, error) {
 	tr.mu.Lock()
 	defer tr.mu.Unlock()
 
 	var deadline time.Time
-	if mp, _ := native.AsMap(opts); mp != nil {
+	if mp, _ := core.AsMap(opts); mp != nil {
 		if tv, ok := mp.Get("timeout"); ok {
 			ms, err := tv.AsConcreteInteger()
 			if err != nil || ms < 0 {
@@ -580,7 +582,7 @@ func (tr *endpointTransport) dispatch(r *native.Registry, req native.Value, opts
 	if err != nil {
 		return nil, codecErr(r, "encode", err)
 	}
-	data, okB := native.AsBytesValue(out)
+	data, okB := pure.AsBytes(out)
 	if !okB {
 		return nil, r.BoruError("net_error", "call: codec encode must return Bytes", "call")
 	}
@@ -597,7 +599,7 @@ func (tr *endpointTransport) dispatch(r *native.Registry, req native.Value, opts
 }
 
 // exchange writes one encoded request and reads until one reply decodes.
-func (tr *endpointTransport) exchange(r *native.Registry, data []byte, deadline time.Time) ([]native.Value, error) {
+func (tr *endpointTransport) exchange(r *core.Registry, data []byte, deadline time.Time) ([]core.Value, error) {
 	tr.sc.wmu.Lock()
 	_, wErr := tr.sc.conn.Write(data)
 	tr.sc.wmu.Unlock()
@@ -608,7 +610,7 @@ func (tr *endpointTransport) exchange(r *native.Registry, data []byte, deadline 
 	chunk := make([]byte, 4096)
 	for {
 		if len(tr.buf) > 0 {
-			res, dErr := invokeFn(r, "call", tr.cf.decodeResp, native.NewBytesValue(append([]byte(nil), tr.buf...)))
+			res, dErr := invokeFn(r, "call", tr.cf.decodeResp, pure.NewBytes(append([]byte(nil), tr.buf...)))
 			if dErr != nil {
 				return nil, codecErr(r, "decode", dErr)
 			}
@@ -618,7 +620,7 @@ func (tr *endpointTransport) exchange(r *native.Registry, data []byte, deadline 
 			}
 			if !step.need {
 				tr.buf = append([]byte(nil), step.rest...)
-				return []native.Value{step.msg}, nil
+				return []core.Value{step.msg}, nil
 			}
 		}
 		if !deadline.IsZero() {
@@ -642,33 +644,33 @@ func (tr *endpointTransport) exchange(r *native.Registry, data []byte, deadline 
 
 // makeLinesCodec — newline-delimited text: decode → {line: String},
 // encode a String/Scalar reply as text + "\n".
-func makeLinesCodec() native.Value {
-	decode := func(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
-		buf, _ := native.AsBytesValue(args[0])
+func makeLinesCodec() core.Value {
+	decode := func(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
+		buf, _ := pure.AsBytes(args[0])
 		idx := bytes.IndexByte(buf, '\n')
 		if idx < 0 {
-			return []native.Value{needMap(1)}, nil
+			return []core.Value{needMap(1)}, nil
 		}
 		line := strings.TrimSuffix(string(buf[:idx]), "\r")
-		m := native.NewOrderedMap()
-		m.Set("line", native.NewString(line))
-		return []native.Value{msgRest(native.NewMap(m), buf[idx+1:])}, nil
+		m := core.NewOrderedMap()
+		m.Set("line", core.NewString(line))
+		return []core.Value{msgRest(core.NewMap(m), buf[idx+1:])}, nil
 	}
-	encode := func(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
+	encode := func(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 		var text string
 		v := args[0]
 		if s, err := core.AsString(v); err == nil {
 			text = s
-		} else if mp, _ := native.AsMap(v); mp != nil {
+		} else if mp, _ := core.AsMap(v); mp != nil {
 			if lv, ok := mp.Get("line"); ok {
 				text, _ = lv.AsConcreteString()
 			} else {
-				text = native.ValToString(v)
+				text = core.ValToString(v)
 			}
 		} else {
-			text = native.ValToString(v)
+			text = core.ValToString(v)
 		}
-		return []native.Value{native.NewBytesValue(append([]byte(text), '\n'))}, nil
+		return []core.Value{pure.NewBytes(append([]byte(text), '\n'))}, nil
 	}
 	return codecMap("lines",
 		goFn("lines-decode", 1, decode),
@@ -676,21 +678,21 @@ func makeLinesCodec() native.Value {
 }
 
 // makeJSONLinesCodec — NDJSON: one JSON value per line.
-func makeJSONLinesCodec() native.Value {
-	decode := func(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
-		buf, _ := native.AsBytesValue(args[0])
+func makeJSONLinesCodec() core.Value {
+	decode := func(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
+		buf, _ := pure.AsBytes(args[0])
 		idx := bytes.IndexByte(buf, '\n')
 		if idx < 0 {
-			return []native.Value{needMap(1)}, nil
+			return []core.Value{needMap(1)}, nil
 		}
 		line := bytes.TrimSuffix(buf[:idx], []byte("\r"))
 		msg, err := jsonToValue(line)
 		if err != nil {
 			return nil, r.BoruError("codec_error", "json-lines: malformed JSON frame: "+err.Error(), "decode")
 		}
-		return []native.Value{msgRest(msg, buf[idx+1:])}, nil
+		return []core.Value{msgRest(msg, buf[idx+1:])}, nil
 	}
-	encode := func(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
+	encode := func(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 		data, err := valueToJSON(args[0])
 		if err != nil {
 			if core.IsValueTooDeep(err) {
@@ -698,7 +700,7 @@ func makeJSONLinesCodec() native.Value {
 			}
 			return nil, r.BoruError("codec_error", "json-lines: unencodable reply: "+err.Error(), "encode")
 		}
-		return []native.Value{native.NewBytesValue(append(data, '\n'))}, nil
+		return []core.Value{pure.NewBytes(append(data, '\n'))}, nil
 	}
 	return codecMap("json-lines",
 		goFn("json-lines-decode", 1, decode),
@@ -708,12 +710,12 @@ func makeJSONLinesCodec() native.Value {
 // makeHTTPCodec — HTTP/1.1 with Content-Length bodies. Server side
 // decodes requests / encodes responses; client side (encode-req /
 // decode-resp) mirrors it.
-func makeHTTPCodec() native.Value {
-	decode := func(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
-		buf, _ := native.AsBytesValue(args[0])
+func makeHTTPCodec() core.Value {
+	decode := func(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
+		buf, _ := pure.AsBytes(args[0])
 		head, body, rest, need, err := splitHTTPMessage(buf)
 		if need > 0 {
-			return []native.Value{needMap(need)}, nil
+			return []core.Value{needMap(need)}, nil
 		}
 		if err != nil {
 			return nil, r.BoruError("codec_error", "http: "+err.Error(), "decode")
@@ -728,18 +730,18 @@ func makeHTTPCodec() native.Value {
 		if q := strings.IndexByte(rawPath, '?'); q >= 0 {
 			path, query = rawPath[:q], rawPath[q+1:]
 		}
-		m := native.NewOrderedMap()
-		m.Set("method", native.NewString(method))
-		m.Set("path", native.NewString(path))
+		m := core.NewOrderedMap()
+		m.Set("method", core.NewString(method))
+		m.Set("path", core.NewString(path))
 		m.Set("query", parseQuery(query))
 		headers := headerMap(lines[1:])
 		m.Set("headers", headers)
-		m.Set("body", native.NewBytesValue(body))
+		m.Set("body", pure.NewBytes(body))
 		// JSON convenience (the RFC §6.4 body-parsing wrap, folded into
 		// the codec): a JSON content-type body also arrives decoded as
 		// `req.body-json`. A malformed body just omits the key — the
 		// handler still has the raw bytes.
-		if hm, _ := native.AsMap(headers); hm != nil && len(body) > 0 {
+		if hm, _ := core.AsMap(headers); hm != nil && len(body) > 0 {
 			if ct, ok := hm.Get("content-type"); ok {
 				if cts, err := ct.AsConcreteString(); err == nil && strings.Contains(cts, "json") {
 					if bj, jErr := jsonToValue(body); jErr == nil {
@@ -748,23 +750,23 @@ func makeHTTPCodec() native.Value {
 				}
 			}
 		}
-		return []native.Value{msgRest(native.NewMap(m), rest)}, nil
+		return []core.Value{msgRest(core.NewMap(m), rest)}, nil
 	}
-	encode := func(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
+	encode := func(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 		status, headers, body := 200, map[string]string{}, []byte(nil)
 		contentType := ""
 		var err error
 		v := args[0]
-		if mp, _ := native.AsMap(v); mp != nil {
+		if mp, _ := core.AsMap(v); mp != nil {
 			if sv, ok := mp.Get("status"); ok {
 				if n, err := sv.AsConcreteInteger(); err == nil {
 					status = int(n)
 				}
 				if hv, ok := mp.Get("headers"); ok {
-					if hm, _ := native.AsMap(hv); hm != nil {
+					if hm, _ := core.AsMap(hv); hm != nil {
 						for _, k := range hm.Keys() {
 							hvv, _ := hm.Get(k)
-							headers[strings.ToLower(k)] = native.ValToString(hvv)
+							headers[strings.ToLower(k)] = core.ValToString(hvv)
 						}
 					}
 				}
@@ -802,10 +804,10 @@ func makeHTTPCodec() native.Value {
 		}
 		b.WriteString("\r\n")
 		out := append([]byte(b.String()), body...)
-		return []native.Value{native.NewBytesValue(out)}, nil
+		return []core.Value{pure.NewBytes(out)}, nil
 	}
-	encodeReq := func(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
-		mp, _ := native.AsMap(args[0])
+	encodeReq := func(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
+		mp, _ := core.AsMap(args[0])
 		if mp == nil {
 			return nil, r.BoruError("codec_error", "http: a request must be a {method path …} map", "encode-req")
 		}
@@ -819,10 +821,10 @@ func makeHTTPCodec() native.Value {
 		}
 		headers := map[string]string{"host": "boru"}
 		if hv, ok := mp.Get("headers"); ok {
-			if hm, _ := native.AsMap(hv); hm != nil {
+			if hm, _ := core.AsMap(hv); hm != nil {
 				for _, k := range hm.Keys() {
 					hvv, _ := hm.Get(k)
-					headers[strings.ToLower(k)] = native.ValToString(hvv)
+					headers[strings.ToLower(k)] = core.ValToString(hvv)
 				}
 			}
 		}
@@ -845,13 +847,13 @@ func makeHTTPCodec() native.Value {
 			fmt.Fprintf(&b, "%s: %s\r\n", k, headers[k])
 		}
 		b.WriteString("\r\n")
-		return []native.Value{native.NewBytesValue(append([]byte(b.String()), body...))}, nil
+		return []core.Value{pure.NewBytes(append([]byte(b.String()), body...))}, nil
 	}
-	decodeResp := func(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
-		buf, _ := native.AsBytesValue(args[0])
+	decodeResp := func(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
+		buf, _ := pure.AsBytes(args[0])
 		head, body, rest, need, err := splitHTTPMessage(buf)
 		if need > 0 {
-			return []native.Value{needMap(need)}, nil
+			return []core.Value{needMap(need)}, nil
 		}
 		if err != nil {
 			return nil, r.BoruError("codec_error", "http: "+err.Error(), "decode-resp")
@@ -862,11 +864,11 @@ func makeHTTPCodec() native.Value {
 			return nil, r.BoruError("codec_error", "http: malformed status line", "decode-resp")
 		}
 		status, _ := strconv.Atoi(parts[1])
-		m := native.NewOrderedMap()
-		m.Set("status", native.NewInteger(int64(status)))
+		m := core.NewOrderedMap()
+		m.Set("status", core.NewInteger(int64(status)))
 		m.Set("headers", headerMap(lines[1:]))
-		m.Set("body", native.NewBytesValue(body))
-		return []native.Value{msgRest(native.NewMap(m), rest)}, nil
+		m.Set("body", pure.NewBytes(body))
+		return []core.Value{msgRest(core.NewMap(m), rest)}, nil
 	}
 	return codecMap("http",
 		goFn("http-decode", 1, decode),
@@ -875,13 +877,13 @@ func makeHTTPCodec() native.Value {
 		goFnPtr(goFn("http-decode-resp", 1, decodeResp)))
 }
 
-func goFnPtr(v native.Value) *native.Value { return &v }
+func goFnPtr(v core.Value) *core.Value { return &v }
 
 // codecMap assembles the codec value: a plain Map, so custom codecs and
 // built-ins share one shape.
-func codecMap(name string, decode, encode native.Value, encodeReq, decodeResp *native.Value) native.Value {
-	m := native.NewOrderedMap()
-	m.Set("name", native.NewString(name))
+func codecMap(name string, decode, encode core.Value, encodeReq, decodeResp *core.Value) core.Value {
+	m := core.NewOrderedMap()
+	m.Set("name", core.NewString(name))
 	m.Set("decode", decode)
 	m.Set("encode", encode)
 	if encodeReq != nil {
@@ -890,20 +892,20 @@ func codecMap(name string, decode, encode native.Value, encodeReq, decodeResp *n
 	if decodeResp != nil {
 		m.Set("decode-resp", *decodeResp)
 	}
-	return native.NewMap(m)
+	return core.NewMap(m)
 }
 
-func needMap(n int) native.Value {
-	m := native.NewOrderedMap()
-	m.Set("need", native.NewInteger(int64(n)))
-	return native.NewMap(m)
+func needMap(n int) core.Value {
+	m := core.NewOrderedMap()
+	m.Set("need", core.NewInteger(int64(n)))
+	return core.NewMap(m)
 }
 
-func msgRest(msg native.Value, rest []byte) native.Value {
-	m := native.NewOrderedMap()
+func msgRest(msg core.Value, rest []byte) core.Value {
+	m := core.NewOrderedMap()
 	m.Set("msg", msg)
-	m.Set("rest", native.NewBytesValue(append([]byte(nil), rest...)))
-	return native.NewMap(m)
+	m.Set("rest", pure.NewBytes(append([]byte(nil), rest...)))
+	return core.NewMap(m)
 }
 
 // splitHTTPMessage splits a buffered HTTP message into head, body and
@@ -930,40 +932,40 @@ func splitHTTPMessage(buf []byte) (head string, body, rest []byte, need int, err
 	return head, buf[sep+4 : total], buf[total:], 0, nil
 }
 
-func headerMap(lines []string) native.Value {
-	m := native.NewOrderedMap()
+func headerMap(lines []string) core.Value {
+	m := core.NewOrderedMap()
 	for _, line := range lines {
 		if k, v, ok := strings.Cut(line, ":"); ok {
-			m.Set(strings.ToLower(strings.TrimSpace(k)), native.NewString(strings.TrimSpace(v)))
+			m.Set(strings.ToLower(strings.TrimSpace(k)), core.NewString(strings.TrimSpace(v)))
 		}
 	}
-	return native.NewMap(m)
+	return core.NewMap(m)
 }
 
-func parseQuery(q string) native.Value {
-	m := native.NewOrderedMap()
+func parseQuery(q string) core.Value {
+	m := core.NewOrderedMap()
 	for _, pair := range strings.Split(q, "&") {
 		if pair == "" {
 			continue
 		}
 		k, v, _ := strings.Cut(pair, "=")
-		m.Set(k, native.NewString(v))
+		m.Set(k, core.NewString(v))
 	}
-	return native.NewMap(m)
+	return core.NewMap(m)
 }
 
 // renderHTTPBody turns a reply body value into wire bytes plus the
 // content type it implies: Bytes → raw, String → text, other → JSON. A body
 // nested past core.MaxValueDepth, or one that holds itself, is refused
 // (`evaluation_limit`): it is not sent as the marker.
-func renderHTTPBody(v native.Value) ([]byte, string, error) {
-	if b, ok := native.AsBytesValue(v); ok {
+func renderHTTPBody(v core.Value) ([]byte, string, error) {
+	if b, ok := pure.AsBytes(v); ok {
 		return b, "application/octet-stream", nil
 	}
 	if s, err := core.AsString(v); err == nil {
 		return []byte(s), "text/plain; charset=utf-8", nil
 	}
-	if !native.IsConcrete(&v) {
+	if !core.IsConcrete(&v) {
 		return nil, "", nil
 	}
 	data, err := valueToJSON(v)
@@ -973,7 +975,7 @@ func renderHTTPBody(v native.Value) ([]byte, string, error) {
 	if core.IsValueTooDeep(err) {
 		return nil, "", err
 	}
-	return []byte(native.ValToString(v)), "text/plain; charset=utf-8", nil
+	return []byte(core.ValToString(v)), "text/plain; charset=utf-8", nil
 }
 
 func httpStatusText(code int) string {
@@ -1012,12 +1014,12 @@ func sortedKeys(m map[string]string) []string {
 
 // ---- JSON ⇄ Value (deterministic, integer-preserving) ----
 
-func jsonToValue(data []byte) (native.Value, error) {
+func jsonToValue(data []byte) (core.Value, error) {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.UseNumber()
 	var v any
 	if err := dec.Decode(&v); err != nil {
-		return native.Value{}, err
+		return core.Value{}, err
 	}
 	return anyJSONToValue(v), nil
 }
@@ -1026,70 +1028,70 @@ func jsonToValue(data []byte) (native.Value, error) {
 // the decoder's: encoding/json refuses a document nested past 10000 levels
 // (its maxNestingDepth, core.MaxValueDepth), and decoded data holds no
 // cycle.
-func anyJSONToValue(v any) native.Value {
+func anyJSONToValue(v any) core.Value {
 	switch x := v.(type) {
 	case nil:
-		return native.NewTypeLiteral(native.TNone)
+		return core.NewTypeLiteral(core.TNone)
 	case bool:
-		return native.NewBoolean(x)
+		return core.NewBoolean(x)
 	case json.Number:
 		if i, err := strconv.ParseInt(string(x), 10, 64); err == nil {
-			return native.NewInteger(i)
+			return core.NewInteger(i)
 		}
 		f, _ := x.Float64()
-		return native.NewFloat(f)
+		return core.NewFloat(f)
 	case string:
-		return native.NewString(x)
+		return core.NewString(x)
 	case []any:
-		elems := make([]native.Value, len(x))
+		elems := make([]core.Value, len(x))
 		for i, e := range x {
 			elems[i] = anyJSONToValue(e)
 		}
-		return native.NewList(elems)
+		return core.NewList(elems)
 	case map[string]any:
 		keys := make([]string, 0, len(x))
 		for k := range x {
 			keys = append(keys, k)
 		}
 		sort.Strings(keys)
-		m := native.NewOrderedMap()
+		m := core.NewOrderedMap()
 		for _, k := range keys {
 			m.Set(k, anyJSONToValue(x[k]))
 		}
-		return native.NewMap(m)
+		return core.NewMap(m)
 	default:
-		return native.NewString(fmt.Sprintf("%v", x))
+		return core.NewString(fmt.Sprintf("%v", x))
 	}
 }
 
 // valueToJSON is v's JSON text. A value nested past core.MaxValueDepth, or
 // one that holds itself, is refused (`evaluation_limit`).
-func valueToJSON(v native.Value) ([]byte, error) {
-	if !native.IsConcrete(&v) {
+func valueToJSON(v core.Value) ([]byte, error) {
+	if !core.IsConcrete(&v) {
 		return []byte("null"), nil
 	}
-	a, err := native.ValueToAnyStrict(v, "encode")
+	a, err := pure.ValueToAnyStrict(v, "encode")
 	if err != nil {
 		return nil, err
 	}
-	return json.Marshal(jsonReady(a))
+	return json.Marshal(JSONReady(a))
 }
 
-// jsonReady normalises ValueToAny output for encoding/json (it already
+// JSONReady normalises ValueToAny output for encoding/json (it already
 // returns plain Go types; this guards unexpected leaves). Its walk is
 // bounded by its input: every tree handed to it is the strict conversion's
 // (ValueToAnyStrict), which stopped at core.MaxValueDepth and holds no
 // cycle.
-func jsonReady(v any) any {
+func JSONReady(v any) any {
 	switch x := v.(type) {
 	case map[string]any:
 		for k, e := range x {
-			x[k] = jsonReady(e)
+			x[k] = JSONReady(e)
 		}
 		return x
 	case []any:
 		for i, e := range x {
-			x[i] = jsonReady(e)
+			x[i] = JSONReady(e)
 		}
 		return x
 	case io.Reader:
@@ -1099,19 +1101,19 @@ func jsonReady(v any) any {
 	}
 }
 
-// codecNatives lists the Tier-2 words BuildNetModule registers.
-func codecNatives() []native.NativeFunc {
-	T := func(ts ...*native.Type) []*native.Type { return ts }
-	return []native.NativeFunc{
-		{Name: "listen", Signatures: []native.Signature{
+// codecNatives lists the Tier-2 words build registers.
+func codecNatives() []core.NativeFunc {
+	T := func(ts ...*core.Type) []*core.Type { return ts }
+	return []core.NativeFunc{
+		{Name: "listen", Signatures: []core.Signature{
 			// listen {tcp: port codec: c} <service> — expose a service on
 			// the wire (appends to the Tier-1 listen registration).
-			{Args: T(native.TMap, native.TService), Impl: native.Go(listenSvcHandler), Returns: T(TListener),
+			{Args: T(core.TMap, content.TService), Impl: core.Go(listenSvcHandler), Returns: T(TListener),
 				BarrierPos: -1},
 		}},
-		{Name: "connect", Signatures: []native.Signature{
+		{Name: "connect", Signatures: []core.Signature{
 			// connect {tcp: "host:port" codec: c} -> Endpoint.
-			{Args: T(native.TMap), Impl: native.Go(connectHandler), Returns: T(native.TService),
+			{Args: T(core.TMap), Impl: core.Go(connectHandler), Returns: T(content.TService),
 				ReturnsFn: connectCodecMirror(), BarrierPos: -1},
 		}},
 	}

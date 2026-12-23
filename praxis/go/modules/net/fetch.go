@@ -1,4 +1,4 @@
-package native
+package net
 
 import (
 	"errors"
@@ -12,6 +12,7 @@ import (
 	"time"
 
 	core "github.com/boru-lang/boru/core/go"
+	praxis "github.com/boru-lang/boru/praxis/go"
 	"github.com/boru-lang/boru/praxis/go/capabilities"
 	"github.com/boru-lang/boru/praxis/go/policy"
 )
@@ -27,11 +28,11 @@ import (
 // Errors are returned in *policy.Denied shape when the policy
 // declines; URL-parse failures are returned as ordinary errors so
 // callers can distinguish "bad URL" from "policy denied".
-func checkFetchPolicy(r *Registry, urlStr string) error {
+func checkFetchPolicy(r *core.Registry, urlStr string) error {
 	if r == nil {
 		return nil
 	}
-	pol := HostPolicy(r)
+	pol := praxis.HostPolicy(r)
 	if pol == nil {
 		return nil
 	}
@@ -48,7 +49,7 @@ func checkFetchPolicy(r *Registry, urlStr string) error {
 	// via Check; install:false on the network scope produces
 	// capability_not_installed.
 	if !pol.Installed("network") {
-		return PolicyRefusal(r, "fetch", &policy.Denied{
+		return praxis.PolicyRefusal(r, "fetch", &policy.Denied{
 			Code:    policy.CodeCapabilityNotInstalled,
 			Scope:   "network",
 			Op:      "connect",
@@ -57,7 +58,7 @@ func checkFetchPolicy(r *Registry, urlStr string) error {
 			Args:    args,
 		})
 	}
-	return PolicyRefusal(r, "fetch", pol.Check("network", "connect", args))
+	return praxis.PolicyRefusal(r, "fetch", pol.Check("network", "connect", args))
 }
 
 // hostPortFromURL extracts (host, port) from a URL. port is
@@ -91,21 +92,21 @@ func hostPortFromURL(rawURL string) (string, int) {
 
 // The Fetch family — the Fetch root and its Request / Response leaves
 // — is owned by boru:net as per-import module mints (former global
-// FixedIDs 3000-3002, retired): BuildNetModule mints them via
-// MintFetchTypes and threads them to the fetch handlers, whose
+// FixedIDs 3000-3002, retired): each build of the module mints them
+// (MintFetchTypes) and threads them to the fetch handlers, whose
 // Response values escape to the importer. Reachable after import as
 // Net.Fetch / Net.Request / Net.Response.
 
 // FetchModuleTypes are boru:net's minted types.
 type FetchModuleTypes struct {
-	Fetch    *Type
-	Request  *Type
-	Response *Type
+	Fetch    *core.Type
+	Request  *core.Type
+	Response *core.Type
 }
 
-// MintFetchTypes mints the Fetch family into r's type table (r is
-// boru:net's sub-registry) and returns the nodes.
-func MintFetchTypes(r *Registry) FetchModuleTypes {
+// MintFetchTypes mints the Fetch family into r's type table (r is the
+// module's home) and returns the nodes.
+func MintFetchTypes(r *core.Registry) FetchModuleTypes {
 	fetch := r.Types.MintType("Fetch", core.TIdeal)
 	return FetchModuleTypes{
 		Fetch:    fetch,
@@ -114,10 +115,29 @@ func MintFetchTypes(r *Registry) FetchModuleTypes {
 	}
 }
 
+// FetchNatives returns the fetch word, its Response values typed with
+// ft, for a host that registers it under its bare name rather than
+// offering the module: the language's test harnesses do, to run a
+// program that calls fetch without an import. It takes a URL, an options
+// map, or both.
+func FetchNatives(ft FetchModuleTypes) []core.NativeFunc {
+	return []core.NativeFunc{
+		{
+			Name: "fetch",
+			Signatures: []core.Signature{
+				// Every form returns this import's Fetch/Response value (doFetch).
+				{Args: []*core.Type{core.TString, core.TMap}, Impl: core.Go(ft.fetchStringMapHandler), Returns: []*core.Type{ft.Response}, BarrierPos: -1},
+				{Args: []*core.Type{core.TMap}, Impl: core.Go(ft.fetchMapHandler), Returns: []*core.Type{ft.Response}, BarrierPos: -1},
+				{Args: []*core.Type{core.TString}, Impl: core.Go(ft.fetchStringHandler), Returns: []*core.Type{ft.Response}, BarrierPos: -1},
+			},
+		},
+	}
+}
+
 const defaultFetchTimeout = 30 * time.Second
 
-// The "fetch" word is registered via the consolidated Natives slice in
-// natives.go. Handlers cover [string], [map], and [string, map] forms.
+// The "fetch" word's signatures are FetchNatives'. Handlers cover
+// [string], [map], and [string, map] forms.
 //
 // All entry points consult the registry's policy before issuing the
 // outbound request (or decline if the network capability is
@@ -131,20 +151,20 @@ const defaultFetchTimeout = 30 * time.Second
 //
 // fetchStringHandler handles fetch with a single URL string argument.
 // Performs a GET request to the given URL.
-func (ft FetchModuleTypes) fetchStringHandler(args []Value, ctx map[string]Value, stack []Value, r *Registry) ([]Value, error) {
-	reqOM := NewOrderedMap()
+func (ft FetchModuleTypes) fetchStringHandler(args []core.Value, ctx map[string]core.Value, stack []core.Value, r *core.Registry) ([]core.Value, error) {
+	reqOM := core.NewOrderedMap()
 	reqOM.Set("url", args[0])
 	return ft.doFetch(reqOM, r)
 }
 
 // fetchStringMapHandler handles fetch with a URL string and an options map.
 // The URL is merged into the options map as the "url" field.
-func (ft FetchModuleTypes) fetchStringMapHandler(args []Value, ctx map[string]Value, stack []Value, r *Registry) ([]Value, error) {
-	opts, _ := AsMap(args[1])
+func (ft FetchModuleTypes) fetchStringMapHandler(args []core.Value, ctx map[string]core.Value, stack []core.Value, r *core.Registry) ([]core.Value, error) {
+	opts, _ := core.AsMap(args[1])
 	if opts == nil {
 		return nil, r.BoruError("fetch_error", "fetch: expected map for options, got nil", "fetch")
 	}
-	reqOM := NewOrderedMap()
+	reqOM := core.NewOrderedMap()
 	reqOM.Set("url", args[0])
 	// Copy options into request map (url from first arg takes precedence).
 	for _, key := range opts.Keys() {
@@ -159,8 +179,8 @@ func (ft FetchModuleTypes) fetchStringMapHandler(args []Value, ctx map[string]Va
 
 // fetchMapHandler handles fetch with a full request map.
 // The map must contain a "url" field.
-func (ft FetchModuleTypes) fetchMapHandler(args []Value, ctx map[string]Value, stack []Value, r *Registry) ([]Value, error) {
-	m, _ := AsMap(args[0])
+func (ft FetchModuleTypes) fetchMapHandler(args []core.Value, ctx map[string]core.Value, stack []core.Value, r *core.Registry) ([]core.Value, error) {
+	m, _ := core.AsMap(args[0])
 	if m == nil {
 		return nil, r.BoruError("fetch_error", "fetch: expected map argument, got nil", "fetch")
 	}
@@ -181,13 +201,13 @@ func (ft FetchModuleTypes) fetchMapHandler(args []Value, ctx map[string]Value, s
 //   - headers (map, optional) — request headers
 //   - body    (string, optional) — request body
 //   - timeout (integer, optional, default 30000) — timeout in milliseconds
-func (ft FetchModuleTypes) doFetch(reqOM ReadMap, r *Registry) ([]Value, error) {
+func (ft FetchModuleTypes) doFetch(reqOM core.ReadMap, r *core.Registry) ([]core.Value, error) {
 	// Extract url (required).
 	urlVal, ok := reqOM.Get("url")
 	if !ok {
 		return nil, r.BoruError("fetch_error", "fetch: missing required \"url\" field", "fetch")
 	}
-	urlStr, err := AsString(urlVal)
+	urlStr, err := core.AsString(urlVal)
 	if err != nil {
 		return nil, r.BoruError("fetch_error", "fetch: url: "+err.Error(), "fetch")
 	}
@@ -200,7 +220,7 @@ func (ft FetchModuleTypes) doFetch(reqOM ReadMap, r *Registry) ([]Value, error) 
 	// Extract method (default GET).
 	method := "GET"
 	if mv, ok := reqOM.Get("method"); ok {
-		mvStr, err := AsString(mv)
+		mvStr, err := core.AsString(mv)
 		if err != nil {
 			return nil, r.BoruError("fetch_error", "fetch: method: "+err.Error(), "fetch")
 		}
@@ -210,7 +230,7 @@ func (ft FetchModuleTypes) doFetch(reqOM ReadMap, r *Registry) ([]Value, error) 
 	// Extract body.
 	var bodyReader io.Reader
 	if bv, ok := reqOM.Get("body"); ok {
-		bvStr, err := AsString(bv)
+		bvStr, err := core.AsString(bv)
 		if err != nil {
 			return nil, r.BoruError("fetch_error", "fetch: body: "+err.Error(), "fetch")
 		}
@@ -225,11 +245,11 @@ func (ft FetchModuleTypes) doFetch(reqOM ReadMap, r *Registry) ([]Value, error) 
 	}
 
 	// Set headers.
-	if hv, ok := reqOM.Get("headers"); ok && hv.Parent().ConformsTo(TMap) {
-		hm, _ := AsMap(hv)
+	if hv, ok := reqOM.Get("headers"); ok && hv.Parent().ConformsTo(core.TMap) {
+		hm, _ := core.AsMap(hv)
 		for _, key := range hm.Keys() {
 			val, _ := hm.Get(key)
-			valStr, err := AsString(val)
+			valStr, err := core.AsString(val)
 			if err != nil {
 				return nil, r.BoruError("fetch_error",
 					fmt.Sprintf("fetch: header %q: %v", key, err), "fetch")
@@ -241,7 +261,7 @@ func (ft FetchModuleTypes) doFetch(reqOM ReadMap, r *Registry) ([]Value, error) 
 	// Timeout.
 	timeout := defaultFetchTimeout
 	if tv, ok := reqOM.Get("timeout"); ok {
-		tvInt, err := AsInteger(tv)
+		tvInt, err := core.AsInteger(tv)
 		if err != nil {
 			return nil, r.BoruError("fetch_error", "fetch: timeout: "+err.Error(), "fetch")
 		}
@@ -272,7 +292,7 @@ func (ft FetchModuleTypes) doFetch(reqOM ReadMap, r *Registry) ([]Value, error) 
 		// through with ITS code — re-wrapping would both bury the
 		// specific code under `transport` and print the rendered inner
 		// error inside the outer one.
-		var coded *BoruError
+		var coded *core.BoruError
 		if errors.As(err, &coded) {
 			return nil, err
 		}
@@ -306,65 +326,67 @@ func (ft FetchModuleTypes) doFetch(reqOM ReadMap, r *Registry) ([]Value, error) 
 	}
 
 	// Build response headers map with lowercase keys in sorted order.
-	headersOM := NewOrderedMap()
+	headersOM := core.NewOrderedMap()
 	headerKeys := make([]string, 0, len(resp.Header))
 	for k := range resp.Header {
 		headerKeys = append(headerKeys, k)
 	}
 	sort.Strings(headerKeys)
 	for _, k := range headerKeys {
-		headersOM.Set(strings.ToLower(k), NewString(strings.Join(resp.Header[k], ", ")))
+		headersOM.Set(strings.ToLower(k), core.NewString(strings.Join(resp.Header[k], ", ")))
 	}
 
 	// Build response map.
-	respOM := NewOrderedMap()
-	respOM.Set("ok", NewBoolean(resp.StatusCode >= 200 && resp.StatusCode <= 299))
-	respOM.Set("status", NewInteger(int64(resp.StatusCode)))
-	respOM.Set("headers", NewMap(headersOM))
-	respOM.Set("body", NewString(string(bodyBytes)))
-	respOM.Set("url", NewString(resp.Request.URL.String()))
+	respOM := core.NewOrderedMap()
+	respOM.Set("ok", core.NewBoolean(resp.StatusCode >= 200 && resp.StatusCode <= 299))
+	respOM.Set("status", core.NewInteger(int64(resp.StatusCode)))
+	respOM.Set("headers", core.NewMap(headersOM))
+	respOM.Set("body", core.NewString(string(bodyBytes)))
+	respOM.Set("url", core.NewString(resp.Request.URL.String()))
 
-	return []Value{core.ValueOf(&core.Datum{Parent: ft.Response, Data: MapPayload{M: respOM}})}, nil
+	return []core.Value{core.ValueOf(&core.Datum{Parent: ft.Response, Data: core.MapPayload{M: respOM}})}, nil
 }
 
 // fetchConvertBehavior projects a Fetch Request/Response (map-backed
 // values) to its map via IdealConverter. Format/Match/Equal stay default.
 type fetchConvertBehavior struct{}
 
-func (fetchConvertBehavior) Match(v Value, t *Type) bool { return core.DefaultBehavior.Match(v, t) }
-func (fetchConvertBehavior) Equal(a, b Value) bool       { return core.DefaultBehavior.Equal(a, b) }
-func (fetchConvertBehavior) Format(v Value) string       { return core.DefaultBehavior.Format(v) }
-func (fetchConvertBehavior) ToMap(v Value) (Value, error) {
-	out := NewOrderedMap()
-	if m, err := AsMap(v); err == nil {
+func (fetchConvertBehavior) Match(v core.Value, t *core.Type) bool {
+	return core.DefaultBehavior.Match(v, t)
+}
+func (fetchConvertBehavior) Equal(a, b core.Value) bool { return core.DefaultBehavior.Equal(a, b) }
+func (fetchConvertBehavior) Format(v core.Value) string { return core.DefaultBehavior.Format(v) }
+func (fetchConvertBehavior) ToMap(v core.Value) (core.Value, error) {
+	out := core.NewOrderedMap()
+	if m, err := core.AsMap(v); err == nil {
 		for _, k := range m.Keys() {
 			val, _ := m.Get(k)
 			out.Set(k, val)
 		}
 	}
-	return NewMap(out), nil
+	return core.NewMap(out), nil
 }
-func (fetchConvertBehavior) ToList(v Value) (Value, error) {
-	var vals []Value
-	if m, err := AsMap(v); err == nil {
+func (fetchConvertBehavior) ToList(v core.Value) (core.Value, error) {
+	var vals []core.Value
+	if m, err := core.AsMap(v); err == nil {
 		for _, k := range m.Keys() {
 			val, _ := m.Get(k)
 			vals = append(vals, val)
 		}
 	}
-	return NewList(vals), nil
+	return core.NewList(vals), nil
 }
 
 // fetchFieldAt reads a field from a map-backed Fetch value (Request or
 // Response). Returns the value and whether the key was present.
-func fetchFieldAt(recv Value, key string) (Value, bool) {
-	m, err := AsMap(recv)
+func fetchFieldAt(recv core.Value, key string) (core.Value, bool) {
+	m, err := core.AsMap(recv)
 	if err != nil || m == nil {
-		return NewTypeLiteral(TNone), false
+		return core.NewTypeLiteral(core.TNone), false
 	}
 	v, ok := m.Get(key)
 	if !ok {
-		return NewTypeLiteral(TNone), false
+		return core.NewTypeLiteral(core.TNone), false
 	}
 	return v, true
 }
@@ -376,7 +398,7 @@ func fetchFieldAt(recv Value, key string) (Value, bool) {
 // position, so there is no third shape to reject. An unusable value
 // (a DepScalar constraint in the String slot) yields "", which reads
 // as a miss — the same answer a genuinely absent field gives.
-func fetchFieldKey(v Value) string {
+func fetchFieldKey(v core.Value) string {
 	if a, err := v.AsConcreteAtom(); err == nil && a != "" {
 		return a
 	}
@@ -386,27 +408,27 @@ func fetchFieldKey(v Value) string {
 
 // fetchGetHandler is the lenient read (`dot` / `get`): a missing field
 // reads none, matching how the accessor family treats Maps.
-func fetchGetHandler(args []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
+func fetchGetHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
 	v, _ := fetchFieldAt(args[1], fetchFieldKey(args[0]))
-	return []Value{v}, nil
+	return []core.Value{v}, nil
 }
 
 // fetchGetrHandler is the strict twin (`dotr` / `getr`): a missing field
 // is an error rather than none.
-func fetchGetrHandler(args []Value, _ map[string]Value, _ []Value, r *Registry) ([]Value, error) {
+func fetchGetrHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	key := fetchFieldKey(args[0])
 	v, found := fetchFieldAt(args[1], key)
 	if !found {
 		return nil, r.BoruError("key_error",
 			"getr: no field \""+key+"\" on this Fetch value", "getr")
 	}
-	return []Value{v}, nil
+	return []core.Value{v}, nil
 }
 
 // fetchHasHandler answers whether the field is present.
-func fetchHasHandler(args []Value, _ map[string]Value, _ []Value, _ *Registry) ([]Value, error) {
+func fetchHasHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, _ *core.Registry) ([]core.Value, error) {
 	_, found := fetchFieldAt(args[1], fetchFieldKey(args[0]))
-	return []Value{NewBoolean(found)}, nil
+	return []core.Value{core.NewBoolean(found)}, nil
 }
 
 // FetchAccessorExtensions builds the accessor WORD EXTENSIONS that make
@@ -424,43 +446,43 @@ func fetchHasHandler(args []Value, _ map[string]Value, _ []Value, _ *Registry) (
 //
 // The sigs are anchored on ft.Fetch, the family root, so Request and
 // Response both match via ConformsTo.
-func FetchAccessorExtensions(ft FetchModuleTypes) []FnDefInfo {
-	lenient := func(quote bool) []Signature {
-		atom := Signature{Args: []*Type{TAtom, ft.Fetch}, BarrierPos: 1,
-			Impl: Go(fetchGetHandler), Returns: []*Type{TAny}}
+func FetchAccessorExtensions(ft FetchModuleTypes) []core.FnDefInfo {
+	lenient := func(quote bool) []core.Signature {
+		atom := core.Signature{Args: []*core.Type{core.TAtom, ft.Fetch}, BarrierPos: 1,
+			Impl: core.Go(fetchGetHandler), Returns: []*core.Type{core.TAny}}
 		if quote {
 			atom.QuoteArgs = map[int]bool{0: true}
 		}
-		return []Signature{atom,
-			{Args: []*Type{TString, ft.Fetch}, BarrierPos: 1,
-				Impl: Go(fetchGetHandler), Returns: []*Type{TAny}}}
+		return []core.Signature{atom,
+			{Args: []*core.Type{core.TString, ft.Fetch}, BarrierPos: 1,
+				Impl: core.Go(fetchGetHandler), Returns: []*core.Type{core.TAny}}}
 	}
-	strict := func(quote bool) []Signature {
-		atom := Signature{Args: []*Type{TAtom, ft.Fetch}, BarrierPos: 1,
-			Impl: Go(fetchGetrHandler), Returns: []*Type{TAny}}
+	strict := func(quote bool) []core.Signature {
+		atom := core.Signature{Args: []*core.Type{core.TAtom, ft.Fetch}, BarrierPos: 1,
+			Impl: core.Go(fetchGetrHandler), Returns: []*core.Type{core.TAny}}
 		if quote {
 			atom.QuoteArgs = map[int]bool{0: true}
 		}
-		return []Signature{atom,
-			{Args: []*Type{TString, ft.Fetch}, BarrierPos: 1,
-				Impl: Go(fetchGetrHandler), Returns: []*Type{TAny}}}
+		return []core.Signature{atom,
+			{Args: []*core.Type{core.TString, ft.Fetch}, BarrierPos: 1,
+				Impl: core.Go(fetchGetrHandler), Returns: []*core.Type{core.TAny}}}
 	}
-	hasSigs := []Signature{
+	hasSigs := []core.Signature{
 		// `has` evaluates its key (2026-08-21 get-parity ruling) — the
 		// TAtom overload matches an EVALUATED atom key (`r has status/q`),
 		// aligned with the core accessor's sigs.
-		{Args: []*Type{TAtom, ft.Fetch}, BarrierPos: 1,
-			Impl: Go(fetchHasHandler), Returns: []*Type{TBoolean}},
-		{Args: []*Type{TString, ft.Fetch}, BarrierPos: 1,
-			Impl: Go(fetchHasHandler), Returns: []*Type{TBoolean}},
+		{Args: []*core.Type{core.TAtom, ft.Fetch}, BarrierPos: 1,
+			Impl: core.Go(fetchHasHandler), Returns: []*core.Type{core.TBoolean}},
+		{Args: []*core.Type{core.TString, ft.Fetch}, BarrierPos: 1,
+			Impl: core.Go(fetchHasHandler), Returns: []*core.Type{core.TBoolean}},
 	}
-	return []FnDefInfo{
+	return []core.FnDefInfo{
 		// dot quotes a bare-word key (the `.field` sugar); get evaluates
 		// it — the split documented in lang/go/CLAUDE.md.
-		NewWordExtension("boru:net", "dot", lenient(true)),
-		NewWordExtension("boru:net", "get", lenient(false)),
-		NewWordExtension("boru:net", "dotr", strict(true)),
-		NewWordExtension("boru:net", "getr", strict(false)),
-		NewWordExtension("boru:net", "has", hasSigs),
+		core.NewWordExtension("boru:net", "dot", lenient(true)),
+		core.NewWordExtension("boru:net", "get", lenient(false)),
+		core.NewWordExtension("boru:net", "dotr", strict(true)),
+		core.NewWordExtension("boru:net", "getr", strict(false)),
+		core.NewWordExtension("boru:net", "has", hasSigs),
 	}
 }

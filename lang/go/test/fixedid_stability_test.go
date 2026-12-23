@@ -115,8 +115,8 @@ func TestFixedIDStability(t *testing.T) {
 		"Ideal/Patrun":        5004, // pattern-dispatch table — praxis/go/process/patrun.go
 		"Ideal/Pid":           5007, // process handle — praxis/go/process/process.go
 		"Ideal/Service":       5008, // service/endpoint — praxis/go/process/service.go
-		"Ideal/Socket":        5009, // connection handle — lang/go/modules/net_socket.go
-		"Ideal/Listener":      5010, // listening socket — lang/go/modules/net_socket.go
+		"Ideal/Socket":        5009, // connection handle — praxis/go/modules/net/socket.go
+		"Ideal/Listener":      5010, // listening socket — praxis/go/modules/net/socket.go
 		"Ideal/Terminal":      5011, // terminal handle — lang/go/modules/tui.go
 		"Ideal/VaultIdentity": 5012, // vault TLS credential — lang/go/modules/vault_identity.go
 		"Word/__IS":           51,

@@ -1,10 +1,11 @@
-package modules
+package net
 
-func init() {
-	registerDocs("boru:net", map[string]string{
-		"direct":  "Build and send a request against an API descriptor.",
-		"fetch":   "Perform an HTTP request.",
-		"prepare": "Build a request from an API descriptor without sending.",
+// docs returns boru:net's one-line export docs, keyed by export name:
+// its own words'. The words a host adds after fetch bring theirs
+// (HostWords).
+func docs() map[string]string {
+	return map[string]string{
+		"fetch": "Perform an HTTP request.",
 
 		// Accessor overloads on the Fetch family (word extensions of the
 		// core accessors), so a Response answers `.status` directly.
@@ -14,7 +15,7 @@ func init() {
 		"getr": "Strict `get` on a Fetch value: a missing field raises (word extension of core getr).",
 		"has":  "Whether a Fetch Request/Response carries the named field (word extension of core has).",
 
-		// Tier-1 low-level sockets (net_socket.go).
+		// Tier-1 low-level sockets (socket.go).
 		"listen":      "Bind a listening socket ({tcp: port}); with a codec and a Service, expose the service on the wire.",
 		"accept":      "Block for the next connection on a Listener; returns a Socket. {within: ms} bounds the wait. Accepts on one Listener take turns; on a served Listener, accept waits for the server to stop.",
 		"connect-raw": "Dial a raw connection ({tcp: \"host:port\"}); returns a Socket.",
@@ -29,15 +30,20 @@ func init() {
 		"peer-cert":   "The VERIFIED peer certificate of a TLS Socket as a Map, or None (plain socket, or no client certificate demanded).",
 		"addr":        "The bound {host port} of a Listener.",
 
-		// Tier-2 codecs + endpoints (net_codec.go).
+		// Tier-2 codecs + endpoints (codec.go).
 		"connect": "Dial an Endpoint over a codec: a Service whose call/send reach the remote peer.",
-	})
+	}
+}
 
-	// The generated positional permutations are actively unhelpful for
-	// these words: `Net.fetch 'a' {a:1,b:2}` is well-formed and teaches
-	// nothing, because everything that matters about a capability word
-	// is the shape of its options map. See docs.go.
-	registerExamples("boru:net", map[string][]string{
+// examples returns boru:net's authored examples, keyed by export name:
+// the lines `describe` shows in place of the generated ones.
+//
+// The generated positional permutations are actively unhelpful for these
+// words: `Net.fetch 'a' {a:1,b:2}` is well-formed and teaches nothing,
+// because everything that matters about a capability word is the shape of
+// its options map.
+func examples() map[string][]string {
+	return map[string][]string{
 		"fetch": {
 			`Net.fetch "https://api.example.com/v1/orders"           ;# GET, returns a Response`,
 			`(Net.fetch "https://api.example.com/health").status     ;# 200`,
@@ -52,15 +58,6 @@ func init() {
 			`  tls: {identity: acme/q}                               ;# a HOST-registered credential`,
 			`}`,
 			`Net.fetch "https://private.example.com" {tls: {ca: pem}} ;# a private CA, replacing the system pool`,
-		},
-		"prepare": {
-			`def api {kind: "api" spec: openapi-doc}`,
-			`def req (Net.prepare api {op: "listOrders" params: {limit: 10}})`,
-			`req.url                                                 ;# inspect before sending`,
-		},
-		"direct": {
-			`def api {kind: "api" spec: openapi-doc}`,
-			`Net.direct api {op: "listOrders" params: {limit: 10}}    ;# prepare + send in one step`,
 		},
 
 		// Tier-1 sockets. Every example binds {tcp: 0} — an ephemeral
@@ -133,5 +130,5 @@ func init() {
 			`def e (Net.connect {tcp: "127.0.0.1:9000"  codec: (length-prefixed [len:u32 payload:bytes(len)])})`,
 			`e.call {op: "get"  key: "k"}                            ;# an Endpoint is a Service`,
 		},
-	})
+	}
 }

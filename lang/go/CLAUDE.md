@@ -142,7 +142,11 @@ Language-agnostic content stays at the top of each component:
     table they route through (`praxis/go/process`); `native/register.go`
     installs their sets, and boru:net and boru:tui reach a service through
     the package's exported functions (`DispatchServiceValue` and its kin).
-  - `natives.go` and the per-feature files (`fetch.go`, …) —
+    So is boru:net — fetch, the sockets, the codecs and TLS, with the slots
+    of the client identities and the transports (`praxis/go/modules/net`);
+    `modules/net_host.go` offers it with the language's API words `prepare`
+    and `direct` (`native/api_natives.go`).
+  - `natives.go` and the per-feature files (`prepare.go`, `sqlite.go`, …) —
     data-manipulation words historically owned
     by the `native` sub-package and merged into this consolidated
     package in May 2026.
@@ -213,8 +217,10 @@ Language-agnostic content stays at the top of each component:
   `write`, `stdin`, `stdout`, `stderr`, `trace` — also moved out of core
   (see `praxis/go/modules/io`); only `print` stays unqualified — praxis's
   set (`praxis/go/output`), which every default registry installs (NUR020).
-  `boru:net` (`Net.` namespace) holds the HTTP / API words — `fetch`,
-  `prepare`, `direct` (see `native/net_module.go`).
+  `boru:net` (`Net.` namespace) holds the network words — `fetch`, the
+  sockets and the codecs — also moved out of core (see
+  `praxis/go/modules/net`); the language adds the API words `prepare` and
+  `direct` to it (`native/api_natives.go`, `modules/net_host.go`).
   Further moves out of core: bitwise `band`/`bor`/`bxor`/`bnot`/`bsl`/`bsr`/
   `busr` → `boru:bin-util` (`BinUtil.`); clock/async `now`/`sleep`/`timeout`/`interval`/
   `await`/`cancel` → `boru:time-util` (`TimeUtil.`); `tpartial` → `boru:type-util`

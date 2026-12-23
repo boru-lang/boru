@@ -5,6 +5,7 @@ import (
 	"time"
 
 	iomod "github.com/boru-lang/boru/praxis/go/modules/io"
+	netmod "github.com/boru-lang/boru/praxis/go/modules/net"
 	"github.com/boru-lang/boru/praxis/go/modules/timeutil"
 	"github.com/boru-lang/boru/pure/format/go/normalize"
 	pure "github.com/boru-lang/boru/pure/go"
@@ -27,7 +28,8 @@ func registerIOWords(r *Registry) {
 	}
 	moved := [][]NativeFunc{
 		iomod.Natives(r.Types),
-		NetModuleNatives(MintFetchTypes(r)),
+		netmod.FetchNatives(netmod.MintFetchTypes(r)),
+		APINatives(),
 		puremods.BitwiseModuleNatives(),
 		pure.TPartialNatives(),
 		timeutil.AsyncNatives(MintTemporalModuleTypes(r), func(r *Registry) time.Time { return EffectiveClock(r).Now() }),

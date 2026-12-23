@@ -117,7 +117,7 @@ two consumers.
    extension on owned nominal anchors, and value passing — the emitlang
    verdict and the net-codec precedent ("a Codec is a plain Map of
    functions … custom protocols are ordinary boru values",
-   `lang/go/modules/net_codec.go:28-37`).
+   `praxis/go/modules/net/codec.go:30-39`).
 4. **Text is the universal fallback.** Every surface renders unknown view
    kinds as text (`canon` of the data, or `TypeBehavior.Format`); a view
    can therefore never make a value *less* displayable than today.

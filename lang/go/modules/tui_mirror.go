@@ -2,6 +2,7 @@ package modules
 
 import (
 	"github.com/boru-lang/boru/lang/go/native"
+	netmod "github.com/boru-lang/boru/praxis/go/modules/net"
 )
 
 // Check-mode mirrors for the boru:tui words that validate their option
@@ -115,7 +116,7 @@ func tuiServeMirror() native.ReturnsFunc {
 			if err != nil {
 				return err
 			}
-			if netErr := checkNetPolicy(r, "serve", "listen", "", opts.port); netErr != nil {
+			if netErr := netmod.CheckNetPolicy(r, "serve", "listen", "", opts.port); netErr != nil {
 				return nil
 			}
 			if polErr := checkTuiPolicy(r, "serve", "serve"); polErr != nil {

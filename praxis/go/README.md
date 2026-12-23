@@ -114,6 +114,24 @@ has fourteen packages so far:
   imports the root package; the handle types are basic's content
   types. A service may be remote: `NewRemoteServiceValue` wraps a
   dispatch the host supplies, as `boru:net` does for an endpoint.
+- **`modules/net`** (`github.com/boru-lang/boru/praxis/go/modules/net`),
+  `boru:net`, a program's network: `Net.fetch`, an HTTP request whose
+  answer is a Response, with the accessor overloads an import gives the
+  bare `dot`, `get` and `has`; the sockets — `listen`, `accept`,
+  `connect-raw`, `serve-raw`, the `recv` and `send` words, `shutdown`,
+  `peer` — over the Socket and Listener handles; and the codecs that put
+  a service on the wire with `listen` and `connect`: `Net.lines`,
+  `Net.json-lines`, `Net.http`, or a map of boru functions. Every word
+  answers to the policy's `network` scope before a packet is sent, and a
+  fetch goes through the HTTP access the host installed
+  (`praxis.SetHostHTTPOps`), so the module imports the root package. A
+  fetch, a connect and a listen speak TLS when their options ask; the
+  client identity a profile names is a credential only the host
+  registers (`RegisterClientIdentity`, `SetHostClientIdents`), which a
+  program can name but never create. `ModuleWith` adds words of the
+  host's own after `fetch`: the language adds `prepare` and `direct`,
+  which send a request through its API SDK, a dependency of the
+  language's and not of this module's.
 
 - **`praxis`** (`github.com/boru-lang/boru/praxis/go`), the slots on a
   registry that hold what a host hands a run, with the functions a host
@@ -212,8 +230,10 @@ kernel alone, `modules/rand` the kernel and pure, `modules/timeutil` the
 kernel, the checker, basic's content types and pure, and `modules/log`
 the kernel, `policy`, basic's content types and pure; `modules/io`
 imports the root package, `capabilities` and `policy`, the checker,
-basic, pure and pure/format; and `process` the root package and
-`policy`, the checker, basic and its content types. The root package
+basic, pure and pure/format; `process` the root package and `policy`,
+the checker, basic and its content types; and `modules/net` the root
+package, `capabilities`, `policy` and `process`, the checker, basic and
+its content types, and pure. The root package
 links the capability implementations, and with them the network code, so
 a set or a module a lower tier may take does not live there.
 
@@ -240,11 +260,11 @@ r.InitRootContext()
 r.MarkReady()
 ```
 
-A host offers `boru:rand`, `boru:time-util`, `boru:log` and `boru:io`
-the way it offers pure's native modules, with a resolver; `import
-"boru:rand"` then binds `Rand`, `import "boru:time-util"` binds
-`TimeUtil`, `import "boru:log"` binds `Log`, and `import "boru:io"`
-binds `IO`:
+A host offers `boru:rand`, `boru:time-util`, `boru:log`, `boru:io` and
+`boru:net` the way it offers pure's native modules, with a resolver;
+`import "boru:rand"` then binds `Rand`, `import "boru:time-util"` binds
+`TimeUtil`, `import "boru:log"` binds `Log`, `import "boru:io"` binds
+`IO`, and `import "boru:net"` binds `Net`:
 
 ```go
 r.Modules.Resolver = pure.NativeResolver(
@@ -252,7 +272,20 @@ r.Modules.Resolver = pure.NativeResolver(
 	timeutil.Module(), // or timeutil.ModuleWith(now)
 	log.Module(),      // or log.ModuleWith(now)
 	io.Module(),
+	net.Module(), // or net.ModuleWith(words of the host's own)
 )
+```
+
+A program's TLS client identity is the host's to register before the
+run; the program names it (`tls: {identity: acme/q}`) and never holds
+the key:
+
+```go
+id, err := capabilities.FileIdentity("client.crt", "client.key")
+if err != nil {
+	return err
+}
+net.RegisterClientIdentity(r, "acme", id)
 ```
 
 `boru:io` reads and writes through what the host installs before the

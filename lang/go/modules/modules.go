@@ -30,16 +30,15 @@ import (
 // and parselang are the format family's (pure/format/go/modules), and
 // parse is its too, in a package of its own (pure/format/go/grammar);
 // minilang is the query family's (pure/query/go/modules); rand,
-// time-util, log and io are praxis's (praxis/go/modules/rand,
-// praxis/go/modules/timeutil, praxis/go/modules/log and
-// praxis/go/modules/io); find answers all of them.
+// time-util, log, io and net are praxis's (praxis/go/modules/rand,
+// praxis/go/modules/timeutil, praxis/go/modules/log, praxis/go/modules/io
+// and praxis/go/modules/net); find answers all of them.
 var modules = map[string]func(parent *native.Registry) (native.ModuleDesc, error){
 	"tui":       BuildTuiModule,
 	"vm":        BuildVMModule,
 	"report":    BuildReportModule,
 	"test":      BuildTestModule,
 	"query":     BuildQueryModule,
-	"net":       BuildNetModule,
 	"sift":      BuildSiftModule,
 	"cli":       BuildCliModule,
 	"model":     BuildModelModule,
@@ -110,17 +109,17 @@ func find(name string) (pure.NativeModule, bool) {
 // pure's (pure/go/modules), the format family's (pure/format/go/modules,
 // and boru:parse from pure/format/go/grammar), the query family's
 // (pure/query/go/modules) and praxis's (praxis/go/modules/rand,
-// praxis/go/modules/timeutil, praxis/go/modules/log and
-// praxis/go/modules/io). The language
-// offers them all, so it makes them once. Its boru:string-util
-// normalises Unicode, with x/text's normaliser (normalize.Unicode), which
-// pure does not link; its boru:minilang reads Micron literals and answers
-// jq's clock and time-zone functions with what the language gives it
-// (miniLangHost); its boru:parselang parses aontu too, after the tabnas
-// kinds (aontuKind); its boru:rand seeds each import's generator from the
-// run's clock (randModule), its boru:time-util reads the time from that
-// clock (timeModule), and its boru:log stamps its records from it
-// (logModule).
+// praxis/go/modules/timeutil, praxis/go/modules/log, praxis/go/modules/io
+// and praxis/go/modules/net). The language offers them all, so it makes
+// them once. Its boru:string-util normalises Unicode, with x/text's
+// normaliser (normalize.Unicode), which pure does not link; its
+// boru:minilang reads Micron literals and answers jq's clock and
+// time-zone functions with what the language gives it (miniLangHost); its
+// boru:parselang parses aontu too, after the tabnas kinds (aontuKind); its
+// boru:rand seeds each import's generator from the run's clock
+// (randModule), its boru:time-util reads the time from that clock
+// (timeModule), its boru:log stamps its records from it (logModule), and
+// its boru:net has the API words after fetch (netModule).
 var layerModules = func() map[string]pure.NativeModule {
 	byName := map[string]pure.NativeModule{}
 	for _, m := range append(append(puremods.All(), fmtmods.All()...), grammar.Parse(), iomod.Module()) {
@@ -138,6 +137,8 @@ var layerModules = func() map[string]pure.NativeModule {
 	byName[tu.Name] = tu
 	lg := logModule()
 	byName[lg.Name] = lg
+	nt := netModule()
+	byName[nt.Name] = nt
 	return byName
 }()
 
@@ -187,7 +188,7 @@ func InstallMatrixExports(r *native.Registry) error {
 // and host shim for `import "boru:<m.Name>"`.
 func installModuleExports(r *native.Registry, m pure.NativeModule) error {
 	desc, err := m.Build(r)
-	if err != nil { //covergate:allow called only with MathUtil, ArrayUtil, MatrixUtil, boru:rand, boru:time-util, boru:log and boru:io, whose builds fail only where pure.ModuleHome does — on a native name core.ValidateWordName refuses, and their natives' names are fixed literals it accepts, or where core.NewRegistry does, which ModuleHome's own guard proves unreachable
+	if err != nil { //covergate:allow called only with MathUtil, ArrayUtil, MatrixUtil, boru:rand, boru:time-util, boru:log, boru:io and boru:net, whose builds fail only where pure.ModuleHome or pure.RegisterNatives does — on a native name core.ValidateWordName refuses, and their natives' names (boru:net's API words, prepare and direct, among them) are fixed literals it accepts, or where core.NewRegistry does, which ModuleHome's own guard proves unreachable
 		return err
 	}
 	for name, exportMap := range desc.Exports {
@@ -234,32 +235,13 @@ func InstallIOExports(r *native.Registry) error {
 	return installModuleExports(r, iomod.Module())
 }
 
-// InstallNetExports builds the net module and installs its exports as defs —
-// the convenience equivalent of running `import "boru:net"` in test setup, so
-// `Net.fetch` etc. resolve without wiring the full resolver.
+// InstallNetExports builds the net module (netModule) and installs its
+// exports as defs, with its word extensions (the Fetch accessor
+// overloads, so a Response answers `.status` as under the real import) —
+// the convenience equivalent of running `import "boru:net"` in test
+// setup, so `Net.fetch` etc. resolve without wiring the full resolver.
 func InstallNetExports(r *native.Registry) error {
-	desc, err := BuildNetModule(r)
-	if err != nil {
-		return err
-	}
-	for name, exportMap := range desc.Exports {
-		r.Defs.Push(name, native.NewMap(exportMap))
-	}
-	// Transplant the module's word extensions (the Fetch accessor
-	// overloads) like the real import path does. Without this the shim
-	// and `import "boru:net"` would DISAGREE about whether a Response
-	// answers `.status` — the same reason installModuleExports transplants.
-	for _, exportMap := range desc.Exports {
-		for _, key := range exportMap.Keys() {
-			v, _ := exportMap.Get(key)
-			if ext, ok := native.IsWordExtension(v); ok {
-				if err := transplantExtension(r, ext, "boru:net", "boru:net"); err != nil {
-					return err
-				}
-			}
-		}
-	}
-	return nil
+	return installModuleExports(r, netModule())
 }
 
 // InstallLogExports builds the log module (logModule) and installs its

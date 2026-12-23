@@ -8,6 +8,7 @@ import (
 
 	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/lang/go/native"
+	netmod "github.com/boru-lang/boru/praxis/go/modules/net"
 	"github.com/boru-lang/boru/praxis/go/policy"
 	"github.com/boru-lang/boru/praxis/go/tuikit"
 	pure "github.com/boru-lang/boru/pure/go"
@@ -232,7 +233,7 @@ func tuiAltScreenReserved(mp native.ReadMap, word string, r *native.Registry) er
 }
 
 // mapTuiErr converts a backend failure into the `terminal` error code —
-// the transport analog of mapNetErr's vocabulary.
+// the transport analog of boru:net's MapTransportErr vocabulary.
 func mapTuiErr(r *native.Registry, word string, err error) error {
 	return r.BoruError("terminal", word+": "+err.Error(), word)
 }
@@ -259,7 +260,7 @@ func tuiOpenTerm(args []native.Value, word string, r *native.Registry) (*termSta
 }
 
 // tuiOptString / tuiOptBoolean read an optional key from an options map,
-// erroring on a present-but-wrong-typed value (the recvDeadline
+// erroring on a present-but-wrong-typed value (boru:net's RecvDeadline
 // convention: absent is fine, malformed is a hard error).
 func tuiOptString(mp native.ReadMap, key string) (string, error) {
 	v, ok := mp.Get(key)
@@ -409,7 +410,7 @@ func tuiReadEventHandler(args []native.Value, _ map[string]native.Value, _ []nat
 	if ts.delivering.Load() {
 		return nil, r.BoruError("tui_error", "read-event: events are being delivered to a process (deliver-events owns the stream)", "read-event")
 	}
-	dur, has, dErr := recvDeadline(args, 1)
+	dur, has, dErr := netmod.RecvDeadline(args, 1)
 	if dErr != nil {
 		return nil, r.BoruError("tui_error", "read-event: "+dErr.Error(), "read-event")
 	}

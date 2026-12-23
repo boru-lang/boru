@@ -4,17 +4,21 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
 	"math/big"
+	"net"
 	"strings"
 	"testing"
 	"time"
 
 	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/lang/go/native"
+	parser "github.com/boru-lang/boru/parser/go"
 	"github.com/boru-lang/boru/praxis/go/capabilities"
+	netmod "github.com/boru-lang/boru/praxis/go/modules/net"
 )
 
 // mintTLSClientCert issues a self-signed client certificate that doubles
@@ -64,7 +68,7 @@ func mintTLSClientCert(t *testing.T) (certPEM, keyPEM []byte, pool *x509.CertPoo
 // what proves the credential resolves lazily.
 func vaultIdentReg(t *testing.T, alias, secret string, reveals *int) *native.Registry {
 	t.Helper()
-	r := nscReg(t)
+	r := mcovReg(t)
 	if err := RegisterHostVault(r, VaultSpec{
 		Name: "fake",
 		Do: func(op string, params map[string]any) (any, error) {
@@ -81,6 +85,74 @@ func vaultIdentReg(t *testing.T, alias, secret string, reveals *int) *native.Reg
 		t.Fatal(err)
 	}
 	return r
+}
+
+// vidEchoServer starts a TLS echo server on loopback that requires a
+// client certificate issued under clientCAs, and answers its address and
+// the PEM of the CA a client trusts it by.
+func vidEchoServer(t *testing.T, clientCAs *x509.CertPool) (addr, caPEM string) {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber:          big.NewInt(2),
+		Subject:               pkix.Name{CommonName: "boru-test-server"},
+		NotBefore:             time.Now().Add(-time.Hour),
+		NotAfter:              time.Now().Add(time.Hour),
+		KeyUsage:              x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign,
+		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		IPAddresses:           []net.IP{net.ParseIP("127.0.0.1")},
+		IsCA:                  true,
+		BasicConstraintsValid: true,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ln, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{
+		Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}},
+		MinVersion:   tls.VersionTLS12,
+		ClientCAs:    clientCAs,
+		ClientAuth:   tls.RequireAndVerifyClientCert,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	go func() {
+		for {
+			c, aErr := ln.Accept()
+			if aErr != nil {
+				return
+			}
+			go func(c net.Conn) {
+				defer c.Close()
+				buf := make([]byte, 64)
+				if n, rErr := c.Read(buf); rErr == nil {
+					_, _ = c.Write(buf[:n])
+				}
+			}(c)
+		}
+	}()
+	return ln.Addr().String(), string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
+}
+
+// vidDial dials addr over TLS from a boru program on r, as a guest does:
+// `Net.connect-raw` with the server's CA and the identity id, then closes
+// the socket. It answers the run's error.
+func vidDial(r *native.Registry, addr, caPEM string, id native.Value) error {
+	r.Defs.Push("vid-addr", native.NewString(addr))
+	r.Defs.Push("vid-ca", native.NewString(caPEM))
+	r.Defs.Push("vid-id", id)
+	vals, err := parser.Parse(`import "boru:net" ` +
+		`def s (Net.connect-raw {tcp: vid-addr  tls: {ca: vid-ca  identity: vid-id}}) Net.close s`)
+	if err != nil {
+		return err
+	}
+	_, err = native.NewTop(r).Run(vals)
+	return err
 }
 
 var errFakeVaultMiss = &fakeVaultErr{}
@@ -108,7 +180,7 @@ func TestVaultIdentityRegisterTypeDuplicate(t *testing.T) {
 // and the private key never becomes a boru value at any point.
 func TestVaultIdentityMutualTLS(t *testing.T) {
 	certPEM, keyPEM, clientCAs := mintTLSClientCert(t)
-	addr, serverCA := mtlsEchoServer(t, clientCAs)
+	addr, serverCA := vidEchoServer(t, clientCAs)
 
 	reveals := 0
 	r := vaultIdentReg(t, "acme-mtls", string(certPEM)+string(keyPEM), &reveals)
@@ -126,19 +198,12 @@ func TestVaultIdentityMutualTLS(t *testing.T) {
 		t.Errorf("secret revealed %d times before any handshake", reveals)
 	}
 
-	sock, cErr := connectRawHandler([]native.Value{
-		nscMap("tcp", native.NewString(addr), "tls", nscMap(
-			"ca", native.NewString(serverCA),
-			"identity", handle,
-		)),
-	}, nil, nil, r)
-	if cErr != nil {
+	if cErr := vidDial(r, addr, serverCA, handle); cErr != nil {
 		t.Fatalf("mTLS dial with a vault identity: %v", cErr)
 	}
 	if reveals != 1 {
 		t.Errorf("secret revealed %d times, want exactly 1 (at the handshake)", reveals)
 	}
-	_, _ = closeHandler([]native.Value{sock[0]}, nil, nil, r)
 }
 
 // The handle is opaque: it redacts when formatted, and carries no path
@@ -177,7 +242,7 @@ func TestVaultIdentityIsOpaque(t *testing.T) {
 	if b.Match(native.NewInteger(1), TVaultIdentity) {
 		t.Error("an Integer must not match VaultIdentity")
 	}
-	if b.Match(handle, TSocket) {
+	if b.Match(handle, netmod.TSocket) {
 		t.Error("a handle must not match another module's handle type")
 	}
 }
@@ -197,30 +262,23 @@ func TestVaultIdentityFailures(t *testing.T) {
 
 	// Secret that is not a PEM keypair.
 	_, _, clientCAs := mintTLSClientCert(t)
-	addr, serverCA := mtlsEchoServer(t, clientCAs)
+	addr, serverCA := vidEchoServer(t, clientCAs)
 	rBad := vaultIdentReg(t, "junk", "not a pem", &reveals)
 	h, err := vaultIdentityHandler([]native.Value{native.NewString("junk")}, nil, nil, rBad)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, dErr := connectRawHandler([]native.Value{
-		nscMap("tcp", native.NewString(addr), "tls", nscMap(
-			"ca", native.NewString(serverCA), "identity", h[0])),
-	}, nil, nil, rBad)
-	if dErr == nil {
+	if dErr := vidDial(rBad, addr, serverCA, h[0]); dErr == nil {
 		t.Error("a non-PEM secret must fail the handshake")
 	}
 
 	// No vault backend registered at all.
-	rNone := nscReg(t)
+	rNone := mcovReg(t)
 	hNone, err := vaultIdentityHandler([]native.Value{native.NewString("x")}, nil, nil, rNone)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, nErr := connectRawHandler([]native.Value{
-		nscMap("tcp", native.NewString(addr), "tls", nscMap(
-			"ca", native.NewString(serverCA), "identity", hNone[0])),
-	}, nil, nil, rNone); nErr == nil {
+	if nErr := vidDial(rNone, addr, serverCA, hNone[0]); nErr == nil {
 		t.Error("no vault backend must fail, not silently present nothing")
 	}
 }
@@ -239,7 +297,7 @@ func TestVaultIdentityNameHook(t *testing.T) {
 		t.Errorf("VaultIdentityName = %q %v, want \"vault:acme\" true", name, ok)
 	}
 	for _, other := range []native.Value{
-		native.NewString("acme"), native.NewInteger(1), core.NewExtension(TSocket, nil),
+		native.NewString("acme"), native.NewInteger(1), core.NewExtension(netmod.TSocket, nil),
 	} {
 		if _, ok := VaultIdentityName(other); ok {
 			t.Errorf("VaultIdentityName accepted %v", other)
@@ -268,7 +326,7 @@ func TestVaultIdentityRegistersUnderName(t *testing.T) {
 		[]native.Value{native.NewString("acme")}, nil, nil, r); err != nil {
 		t.Fatal(err)
 	}
-	ids := native.HostClientIdents(r)
+	ids := netmod.HostClientIdents(r)
 	id, ok := ids["vault:acme"]
 	if !ok || id == nil {
 		t.Fatalf("no identity registered under vault:acme (%v)", ids)
@@ -292,7 +350,7 @@ func TestVaultCertificateBackendFailures(t *testing.T) {
 	}
 
 	// The backend answers, but with something that is not secret text.
-	rEmpty := nscReg(t)
+	rEmpty := mcovReg(t)
 	if err := RegisterHostVault(rEmpty, VaultSpec{
 		Name: "empty",
 		Do:   func(string, map[string]any) (any, error) { return "", nil },

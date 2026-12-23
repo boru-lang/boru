@@ -90,44 +90,6 @@ func TestVaultRefusesAnOptionPastTheBound(t *testing.T) {
 	}
 }
 
-// A reply or a request whose body holds itself is refused by the codec, as
-// it is, not as a codec error — and never sent as the marker's text.
-func TestCodecsRefuseABodyPastTheBound(t *testing.T) {
-	reg := newCodecTestRegistry(t)
-	self := depthSelfMap()
-
-	jl, err := resolveCodec(reg, makeJSONLinesCodec(), "t")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, eErr := invokeFn(reg, "call", jl.encode, self); !core.IsValueTooDeep(eErr) {
-		t.Errorf("json-lines reply that holds itself: %v, want the refusal, unwrapped", eErr)
-	}
-
-	cf, err := resolveCodec(reg, makeHTTPCodec(), "t")
-	if err != nil {
-		t.Fatal(err)
-	}
-	fl := native.NewFlexList(nil)
-	fd, _ := core.AsFlexList(fl)
-	fd.Elems = append(fd.Elems, fl)
-	for name, reply := range map[string]native.Value{
-		"a body":                         codecTestMap("status", native.NewInteger(200), "body", self),
-		"an error reply":                 codecTestMap("error", native.NewString("boom"), "data", self),
-		"a map reply":                    codecTestMap("data", self),
-		"a reply that is not a map":      fl,
-		"a reply that is the map itself": self,
-	} {
-		if _, eErr := invokeFn(reg, "call", cf.encode, reply); !core.IsValueTooDeep(eErr) {
-			t.Errorf("http reply, %s that holds itself: %v, want the refusal", name, eErr)
-		}
-	}
-	req := codecTestMap("method", native.NewString("POST"), "path", native.NewString("/"), "body", self)
-	if _, eErr := invokeFn(reg, "call", cf.encodeReq, req); !core.IsValueTooDeep(eErr) {
-		t.Errorf("http request whose body holds itself: %v, want the refusal", eErr)
-	}
-}
-
 // A view tree that holds itself is refused, by the local paint and by the
 // wire's, before it is laid out or sent.
 func TestTuiPaintsRefuseATreePastTheBound(t *testing.T) {

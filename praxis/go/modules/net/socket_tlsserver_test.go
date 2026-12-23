@@ -1,4 +1,4 @@
-package modules
+package net
 
 import (
 	"crypto/ecdsa"
@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"errors"
 	"math/big"
 	"net"
 	"strconv"
@@ -15,10 +16,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/boru-lang/boru/lang/go/native"
+	core "github.com/boru-lang/boru/core/go"
 	parser "github.com/boru-lang/boru/parser/go"
 	"github.com/boru-lang/boru/praxis/go/capabilities"
 	"github.com/boru-lang/boru/praxis/go/policy"
+	pure "github.com/boru-lang/boru/pure/go"
 )
 
 // ---- helpers ----
@@ -57,20 +59,20 @@ func mintServerCert(t *testing.T) (id capabilities.ClientIdentity, caPEM string)
 
 // tlsListenReg returns a registry with "srv" registered as the server
 // credential, plus the CA a client must trust to reach it.
-func tlsListenReg(t *testing.T) (r *native.Registry, caPEM string) {
+func tlsListenReg(t *testing.T) (r *core.Registry, caPEM string) {
 	t.Helper()
 	r = nscReg(t)
 	id, ca := mintServerCert(t)
-	native.RegisterClientIdentity(r, "srv", id)
+	RegisterClientIdentity(r, "srv", id)
 	return r, ca
 }
 
 // listenTLS binds a TLS listener on an ephemeral port and returns the
 // Listener value plus its "host:port".
-func listenTLS(t *testing.T, r *native.Registry, tlsOpts native.Value) (native.Value, string) {
+func listenTLS(t *testing.T, r *core.Registry, tlsOpts core.Value) (core.Value, string) {
 	t.Helper()
-	out, err := listenHandler([]native.Value{
-		nscMap("tcp", native.NewInteger(0), "host", native.NewString("127.0.0.1"),
+	out, err := listenHandler([]core.Value{
+		nscMap("tcp", core.NewInteger(0), "host", core.NewString("127.0.0.1"),
 			"tls", tlsOpts),
 	}, nil, nil, r)
 	if err != nil {
@@ -91,15 +93,15 @@ func listenTLS(t *testing.T, r *native.Registry, tlsOpts native.Value) (native.V
 // Socket every other word already drives.
 func TestListenTLSRoundTrip(t *testing.T) {
 	r, caPEM := tlsListenReg(t)
-	lv, addr := listenTLS(t, r, nscMap("identity", native.NewAtom("srv")))
+	lv, addr := listenTLS(t, r, nscMap("identity", core.NewAtom("srv")))
 
 	type accepted struct {
-		sock native.Value
+		sock core.Value
 		err  error
 	}
 	done := make(chan accepted, 1)
 	go func() {
-		out, aErr := acceptHandler([]native.Value{lv}, nil, nil, r)
+		out, aErr := acceptHandler([]core.Value{lv}, nil, nil, r)
 		if aErr != nil {
 			done <- accepted{err: aErr}
 			return
@@ -107,9 +109,9 @@ func TestListenTLSRoundTrip(t *testing.T) {
 		done <- accepted{sock: out[0]}
 	}()
 
-	cli, err := connectRawHandler([]native.Value{
-		nscMap("tcp", native.NewString(addr),
-			"tls", nscMap("ca", native.NewString(caPEM))),
+	cli, err := connectRawHandler([]core.Value{
+		nscMap("tcp", core.NewString(addr),
+			"tls", nscMap("ca", core.NewString(caPEM))),
 	}, nil, nil, r)
 	if err != nil {
 		t.Fatalf("dial the boru-bound TLS listener: %v", err)
@@ -119,33 +121,33 @@ func TestListenTLSRoundTrip(t *testing.T) {
 		t.Fatalf("accept: %v", got.err)
 	}
 
-	if _, sErr := sendBytesHandler([]native.Value{
-		native.NewBytesValue([]byte("hello\n")), cli[0],
+	if _, sErr := sendBytesHandler([]core.Value{
+		pure.NewBytes([]byte("hello\n")), cli[0],
 	}, nil, nil, r); sErr != nil {
 		t.Fatalf("send: %v", sErr)
 	}
-	echo, rErr := recvUntilHandler([]native.Value{
-		got.sock, native.NewBytesValue([]byte("\n")),
+	echo, rErr := recvUntilHandler([]core.Value{
+		got.sock, pure.NewBytes([]byte("\n")),
 	}, nil, nil, r)
 	if rErr != nil {
 		t.Fatalf("recv on the server Socket: %v", rErr)
 	}
-	if b, _ := native.AsBytesValue(echo[0]); string(b) != "hello" {
+	if b, _ := pure.AsBytes(echo[0]); string(b) != "hello" {
 		t.Errorf("server read %q, want \"hello\"", b)
 	}
 
 	// No client certificate was demanded, so there is no verified peer
 	// identity to report — None, not a half-trusted map.
-	pc, pErr := peerCertHandler([]native.Value{got.sock}, nil, nil, r)
+	pc, pErr := peerCertHandler([]core.Value{got.sock}, nil, nil, r)
 	if pErr != nil {
 		t.Fatalf("peer-cert: %v", pErr)
 	}
-	if !pc[0].Is(native.TNone) {
+	if !pc[0].Is(core.TNone) {
 		t.Errorf("peer-cert = %v, want None when no client cert was required", pc[0])
 	}
 
-	_, _ = closeHandler([]native.Value{cli[0]}, nil, nil, r)
-	_, _ = closeHandler([]native.Value{got.sock}, nil, nil, r)
+	_, _ = closeHandler([]core.Value{cli[0]}, nil, nil, r)
+	_, _ = closeHandler([]core.Value{got.sock}, nil, nil, r)
 }
 
 // Mutual TLS: require-client: makes a client certificate mandatory, the
@@ -161,31 +163,31 @@ func TestListenTLSRequireClient(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	native.RegisterClientIdentity(r, "cli", clientID)
+	RegisterClientIdentity(r, "cli", clientID)
 
 	lv, addr := listenTLS(t, r, nscMap(
-		"identity", native.NewAtom("srv"),
-		"require-client", native.NewString(clientCAPEM),
+		"identity", core.NewAtom("srv"),
+		"require-client", core.NewString(clientCAPEM),
 	))
 
-	dial := func(tlsOpts native.Value) (native.Value, error) {
-		out, dErr := connectRawHandler([]native.Value{
-			nscMap("tcp", native.NewString(addr), "tls", tlsOpts),
+	dial := func(tlsOpts core.Value) (core.Value, error) {
+		out, dErr := connectRawHandler([]core.Value{
+			nscMap("tcp", core.NewString(addr), "tls", tlsOpts),
 		}, nil, nil, r)
 		if dErr != nil {
-			return native.NewNone(), dErr
+			return core.NewNone(), dErr
 		}
 		return out[0], nil
 	}
 
 	// With a client identity: accepted, and the server can read who it is.
 	type accepted struct {
-		sock native.Value
+		sock core.Value
 		err  error
 	}
 	done := make(chan accepted, 1)
 	go func() {
-		out, aErr := acceptHandler([]native.Value{lv}, nil, nil, r)
+		out, aErr := acceptHandler([]core.Value{lv}, nil, nil, r)
 		if aErr != nil {
 			done <- accepted{err: aErr}
 			return
@@ -193,8 +195,8 @@ func TestListenTLSRequireClient(t *testing.T) {
 		done <- accepted{sock: out[0]}
 	}()
 	cli, err := dial(nscMap(
-		"ca", native.NewString(caPEM),
-		"identity", native.NewAtom("cli"),
+		"ca", core.NewString(caPEM),
+		"identity", core.NewAtom("cli"),
 	))
 	if err != nil {
 		t.Fatalf("mutual-TLS dial: %v", err)
@@ -204,11 +206,11 @@ func TestListenTLSRequireClient(t *testing.T) {
 		t.Fatalf("accept a verified client: %v", srv.err)
 	}
 
-	pc, pErr := peerCertHandler([]native.Value{srv.sock}, nil, nil, r)
+	pc, pErr := peerCertHandler([]core.Value{srv.sock}, nil, nil, r)
 	if pErr != nil {
 		t.Fatalf("peer-cert: %v", pErr)
 	}
-	mp, mErr := native.AsMap(pc[0])
+	mp, mErr := core.AsMap(pc[0])
 	if mErr != nil {
 		t.Fatalf("peer-cert must be a Map for a verified client: %v (%v)", pc[0], mErr)
 	}
@@ -223,15 +225,15 @@ func TestListenTLSRequireClient(t *testing.T) {
 	}
 	// The SANs an authorization rule would actually match on.
 	dns, _ := mp.Get("dns-names")
-	if l, lErr := native.AsList(dns); lErr != nil || l.Len() != 1 {
+	if l, lErr := core.AsList(dns); lErr != nil || l.Len() != 1 {
 		t.Errorf("peer-cert dns-names = %v", dns)
 	}
 	emails, _ := mp.Get("emails")
-	if l, lErr := native.AsList(emails); lErr != nil || l.Len() != 1 {
+	if l, lErr := core.AsList(emails); lErr != nil || l.Len() != 1 {
 		t.Errorf("peer-cert emails = %v", emails)
 	}
-	_, _ = closeHandler([]native.Value{cli}, nil, nil, r)
-	_, _ = closeHandler([]native.Value{srv.sock}, nil, nil, r)
+	_, _ = closeHandler([]core.Value{cli}, nil, nil, r)
+	_, _ = closeHandler([]core.Value{srv.sock}, nil, nil, r)
 
 	// Without one: the handshake fails. The rejection may surface on
 	// either side depending on which flight completes first, so accept
@@ -239,16 +241,16 @@ func TestListenTLSRequireClient(t *testing.T) {
 	// and that no usable server Socket comes out.
 	failed := make(chan error, 1)
 	go func() {
-		_, aErr := acceptHandler([]native.Value{lv}, nil, nil, r)
+		_, aErr := acceptHandler([]core.Value{lv}, nil, nil, r)
 		failed <- aErr
 	}()
-	anon, dErr := dial(nscMap("ca", native.NewString(caPEM)))
+	anon, dErr := dial(nscMap("ca", core.NewString(caPEM)))
 	aErr := <-failed
 	if dErr == nil && aErr == nil {
 		t.Error("a client with no certificate must not complete a require-client handshake")
 	}
 	if dErr == nil {
-		_, _ = closeHandler([]native.Value{anon}, nil, nil, r)
+		_, _ = closeHandler([]core.Value{anon}, nil, nil, r)
 	}
 }
 
@@ -260,11 +262,10 @@ func TestListenTLSRequireClient(t *testing.T) {
 func TestServeRawTLS(t *testing.T) {
 	r, caPEM := tlsListenReg(t)
 	r.ParseFunc = parser.Parse
-	InstallResolver(r)
 	// The CA is a host value here for the same reason a credential is:
 	// PEM in source is noise, and binding it proves `ca:` accepts a
 	// computed String, not only a literal.
-	r.Defs.Push("capem", native.NewString(caPEM))
+	r.Defs.Push("capem", core.NewString(caPEM))
 
 	out, err := runNetStepsOn(t, r, []string{
 		`import "boru:net"`,
@@ -288,10 +289,10 @@ func TestServeRawTLS(t *testing.T) {
 
 // runNetStepsOn runs boru steps on a caller-supplied registry, so a test
 // can register a host credential first.
-func runNetStepsOn(t *testing.T, reg *native.Registry, steps []string) ([]native.Value, error) {
+func runNetStepsOn(t *testing.T, reg *core.Registry, steps []string) ([]core.Value, error) {
 	t.Helper()
-	engine := native.NewTop(reg)
-	var result []native.Value
+	engine := core.NewTop(reg)
+	var result []core.Value
 	for _, step := range steps {
 		vals, pErr := parser.Parse(step)
 		if pErr != nil {
@@ -315,33 +316,33 @@ func TestListenTLSOptionRejections(t *testing.T) {
 	r, _ := tlsListenReg(t)
 
 	cases := []struct {
-		opts native.Value
+		opts core.Value
 		want string
 	}{
-		{nscMap("identity", native.NewAtom("srv"), "verify", native.NewBoolean(false)),
+		{nscMap("identity", core.NewAtom("srv"), "verify", core.NewBoolean(false)),
 			"verify: is not available here"},
-		{nscMap("identity", native.NewAtom("srv"), "ca", native.NewString("x")),
+		{nscMap("identity", core.NewAtom("srv"), "ca", core.NewString("x")),
 			"ca: is not available here"},
-		{nscMap("identity", native.NewAtom("srv"), "sni", native.NewString("x")),
+		{nscMap("identity", core.NewAtom("srv"), "sni", core.NewString("x")),
 			"sni: is not available here"},
-		{nscMap("identity", native.NewAtom("srv"), "nope", native.NewBoolean(true)),
+		{nscMap("identity", core.NewAtom("srv"), "nope", core.NewBoolean(true)),
 			`unknown option "nope"`},
 		{nscMap(), "needs identity:"},
-		{nscMap("identity", native.NewInteger(1)), "identity: must be an Atom"},
-		{nscMap("identity", native.NewAtom("srv"), "require-client", native.NewInteger(1)),
+		{nscMap("identity", core.NewInteger(1)), "identity: must be an Atom"},
+		{nscMap("identity", core.NewAtom("srv"), "require-client", core.NewInteger(1)),
 			"require-client: must be Bytes"},
-		{nscMap("identity", native.NewAtom("srv"), "min", native.NewString("1.1")),
+		{nscMap("identity", core.NewAtom("srv"), "min", core.NewString("1.1")),
 			`min: must be "1.2" or "1.3"`},
-		{nscMap("identity", native.NewAtom("srv"), "min", native.NewInteger(12)),
+		{nscMap("identity", core.NewAtom("srv"), "min", core.NewInteger(12)),
 			`min: must be "1.2" or "1.3"`},
-		{nscMap("identity", native.NewAtom("nobody")),
+		{nscMap("identity", core.NewAtom("nobody")),
 			`no client identity named "nobody"`},
-		{nscMap("identity", native.NewAtom("srv"), "require-client", native.NewString("not pem")),
+		{nscMap("identity", core.NewAtom("srv"), "require-client", core.NewString("not pem")),
 			"require-client: contains no usable certificate"},
 	}
 	for _, c := range cases {
-		_, err := listenHandler([]native.Value{
-			nscMap("tcp", native.NewInteger(0), "host", native.NewString("127.0.0.1"),
+		_, err := listenHandler([]core.Value{
+			nscMap("tcp", core.NewInteger(0), "host", core.NewString("127.0.0.1"),
 				"tls", c.opts),
 		}, nil, nil, r)
 		if err == nil || !strings.Contains(err.Error(), c.want) {
@@ -351,16 +352,16 @@ func TestListenTLSOptionRejections(t *testing.T) {
 
 	// `tls:` must be a Map at all — an Integer there is a shape error,
 	// not an unknown option.
-	if _, err := listenHandler([]native.Value{
-		nscMap("tcp", native.NewInteger(0), "host", native.NewString("127.0.0.1"),
-			"tls", native.NewInteger(1)),
+	if _, err := listenHandler([]core.Value{
+		nscMap("tcp", core.NewInteger(0), "host", core.NewString("127.0.0.1"),
+			"tls", core.NewInteger(1)),
 	}, nil, nil, r); err == nil {
 		t.Error("a non-Map tls: must be rejected")
 	}
 
 	// min: is shared with the dial side and does take effect.
 	_, addr := listenTLS(t, r, nscMap(
-		"identity", native.NewAtom("srv"), "min", native.NewString("1.3")))
+		"identity", core.NewAtom("srv"), "min", core.NewString("1.3")))
 	if addr == "" {
 		t.Error("a valid min: must bind")
 	}
@@ -379,16 +380,16 @@ func TestListenTLSPolicyDenied(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, rErr := native.DefaultRegistryWithPolicy(pol)
+	r, rErr := defaultRegistryWithPolicy(pol)
 	if rErr != nil {
 		t.Fatal(rErr)
 	}
 	id, _ := mintServerCert(t)
-	native.RegisterClientIdentity(r, "srv", id)
+	RegisterClientIdentity(r, "srv", id)
 
-	_, dErr := listenHandler([]native.Value{
-		nscMap("tcp", native.NewInteger(0), "host", native.NewString("127.0.0.1"),
-			"tls", nscMap("identity", native.NewAtom("srv"))),
+	_, dErr := listenHandler([]core.Value{
+		nscMap("tcp", core.NewInteger(0), "host", core.NewString("127.0.0.1"),
+			"tls", nscMap("identity", core.NewAtom("srv"))),
 	}, nil, nil, r)
 	if dErr == nil {
 		t.Fatal("expected server-cert to be denied")
@@ -403,8 +404,8 @@ func TestListenTLSPolicyDenied(t *testing.T) {
 
 	// Plain listen (no tls:) on the same profile still works — the gate
 	// is on the credential, not on binding.
-	if _, pErr := listenHandler([]native.Value{
-		nscMap("tcp", native.NewInteger(0), "host", native.NewString("127.0.0.1")),
+	if _, pErr := listenHandler([]core.Value{
+		nscMap("tcp", core.NewInteger(0), "host", core.NewString("127.0.0.1")),
 	}, nil, nil, r); pErr != nil {
 		t.Errorf("plain listen must stay allowed: %v", pErr)
 	}
@@ -416,14 +417,14 @@ func TestPeerCertNonTLS(t *testing.T) {
 	r := nscReg(t)
 	cli, _ := nscTCPPair(t)
 	sock := newSocketValue(nil, cli)
-	out, err := peerCertHandler([]native.Value{sock}, nil, nil, r)
+	out, err := peerCertHandler([]core.Value{sock}, nil, nil, r)
 	if err != nil {
 		t.Fatalf("peer-cert on a plain socket: %v", err)
 	}
-	if !out[0].Is(native.TNone) {
+	if !out[0].Is(core.TNone) {
 		t.Errorf("peer-cert = %v, want None on a plain socket", out[0])
 	}
-	if _, bad := peerCertHandler([]native.Value{native.NewInteger(1)}, nil, nil, r); bad == nil {
+	if _, bad := peerCertHandler([]core.Value{core.NewInteger(1)}, nil, nil, r); bad == nil {
 		t.Error("peer-cert must reject a non-Socket")
 	}
 }
@@ -433,7 +434,7 @@ func TestPeerCertNonTLS(t *testing.T) {
 // connects and says nothing must not pin the acceptor forever.
 func TestAcceptTLSHandshakeDeadline(t *testing.T) {
 	r, _ := tlsListenReg(t)
-	lv, addr := listenTLS(t, r, nscMap("identity", native.NewAtom("srv")))
+	lv, addr := listenTLS(t, r, nscMap("identity", core.NewAtom("srv")))
 
 	// A raw TCP connection that never speaks TLS: the handshake stalls.
 	stalled, dErr := net.Dial("tcp", addr)
@@ -442,8 +443,8 @@ func TestAcceptTLSHandshakeDeadline(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = stalled.Close() })
 
-	_, err := acceptHandler([]native.Value{
-		lv, nscMap("within", native.NewInteger(150)),
+	_, err := acceptHandler([]core.Value{
+		lv, nscMap("within", core.NewInteger(150)),
 	}, nil, nil, r)
 	if err == nil {
 		t.Fatal("a silent peer must time out the handshake, not hang")
@@ -458,13 +459,13 @@ func TestAcceptTLSHandshakeDeadline(t *testing.T) {
 	// a listener accepted with a short budget would start failing reads
 	// the moment that instant passed.
 	type accepted struct {
-		sock native.Value
+		sock core.Value
 		err  error
 	}
 	done := make(chan accepted, 1)
 	go func() {
-		out, aErr := acceptHandler([]native.Value{
-			lv, nscMap("within", native.NewInteger(5000)),
+		out, aErr := acceptHandler([]core.Value{
+			lv, nscMap("within", core.NewInteger(5000)),
 		}, nil, nil, r)
 		if aErr != nil {
 			done <- accepted{err: aErr}
@@ -472,9 +473,9 @@ func TestAcceptTLSHandshakeDeadline(t *testing.T) {
 		}
 		done <- accepted{sock: out[0]}
 	}()
-	cli, dErr := connectRawHandler([]native.Value{
-		nscMap("tcp", native.NewString(addr),
-			"tls", nscMap("verify", native.NewBoolean(false))),
+	cli, dErr := connectRawHandler([]core.Value{
+		nscMap("tcp", core.NewString(addr),
+			"tls", nscMap("verify", core.NewBoolean(false))),
 	}, nil, nil, r)
 	if dErr != nil {
 		t.Fatalf("dial: %v", dErr)
@@ -484,22 +485,22 @@ func TestAcceptTLSHandshakeDeadline(t *testing.T) {
 		t.Fatalf("accept with within: %v", got.err)
 	}
 	time.Sleep(20 * time.Millisecond)
-	if _, sErr := sendBytesHandler([]native.Value{
-		native.NewBytesValue([]byte("late\n")), cli[0],
+	if _, sErr := sendBytesHandler([]core.Value{
+		pure.NewBytes([]byte("late\n")), cli[0],
 	}, nil, nil, r); sErr != nil {
 		t.Fatalf("send: %v", sErr)
 	}
-	echo, rErr := recvUntilHandler([]native.Value{
-		got.sock, native.NewBytesValue([]byte("\n")),
+	echo, rErr := recvUntilHandler([]core.Value{
+		got.sock, pure.NewBytes([]byte("\n")),
 	}, nil, nil, r)
 	if rErr != nil {
 		t.Fatalf("read after the accept deadline: %v", rErr)
 	}
-	if b, _ := native.AsBytesValue(echo[0]); string(b) != "late" {
+	if b, _ := pure.AsBytes(echo[0]); string(b) != "late" {
 		t.Errorf("server read %q", b)
 	}
-	_, _ = closeHandler([]native.Value{cli[0]}, nil, nil, r)
-	_, _ = closeHandler([]native.Value{got.sock}, nil, nil, r)
+	_, _ = closeHandler([]core.Value{cli[0]}, nil, nil, r)
+	_, _ = closeHandler([]core.Value{got.sock}, nil, nil, r)
 }
 
 // A peer that never speaks TLS to a serve-raw TLS listener is logged and
@@ -508,8 +509,7 @@ func TestAcceptTLSHandshakeDeadline(t *testing.T) {
 func TestServeRawTLSHandshakeFailure(t *testing.T) {
 	r, caPEM := tlsListenReg(t)
 	r.ParseFunc = parser.Parse
-	InstallResolver(r)
-	r.Defs.Push("capem", native.NewString(caPEM))
+	r.Defs.Push("capem", core.NewString(caPEM))
 
 	out, err := runNetStepsOn(t, r, []string{
 		`import "boru:net"`,
@@ -594,7 +594,7 @@ func TestTLSServerConfigFor(t *testing.T) {
 	}
 	failing, _ := capabilities.TLSServerConfigFor(capabilities.ServerTLSProfile{},
 		capabilities.IdentityFunc(func(capabilities.CertRequest) (*tls.Certificate, error) {
-			return nil, errFakeVaultMiss
+			return nil, errors.New("no such identity")
 		}))
 	if _, gErr := failing.GetCertificate(&tls.ClientHelloInfo{}); gErr == nil {
 		t.Error("an identity error must fail the server handshake")
@@ -604,11 +604,11 @@ func TestTLSServerConfigFor(t *testing.T) {
 // A nil registry reaches the server-side helpers from direct-call
 // tests; neither may dereference it.
 func TestServerTLSNilRegistry(t *testing.T) {
-	if err := native.CheckServerTLSPolicy(nil, capabilities.ServerTLSProfile{Identity: "x"}, "h", 1); err != nil {
+	if err := CheckServerTLSPolicy(nil, capabilities.ServerTLSProfile{Identity: "x"}, "h", 1); err != nil {
 		t.Errorf("no registry means no policy: %v", err)
 	}
 	r := nscReg(t)
-	if err := native.CheckServerTLSPolicy(r, capabilities.ServerTLSProfile{Identity: "x"}, "h", 1); err != nil {
+	if err := CheckServerTLSPolicy(r, capabilities.ServerTLSProfile{Identity: "x"}, "h", 1); err != nil {
 		t.Errorf("no policy installed means allow: %v", err)
 	}
 }

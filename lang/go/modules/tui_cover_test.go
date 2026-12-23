@@ -13,8 +13,9 @@ import (
 )
 
 // Direct-handler cover tests for tui.go, driving the arms the engine
-// path cannot reach on a terminal-less CI (net_socket_cover_test.go
-// pattern): crafted args, error-code assertions, seam swaps.
+// path cannot reach on a terminal-less CI (the pattern of
+// praxis/go/modules/net/socket_cover_test.go): crafted args, error-code
+// assertions, seam swaps.
 
 func tcReg(t *testing.T) *native.Registry {
 	t.Helper()

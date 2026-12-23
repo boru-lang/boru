@@ -436,7 +436,7 @@ What this RFC adds, and what still blocks the network-server end-goal:
   named process registry; the first use of `context.Context` in the engine (for
   shutdown/cancellation).
 - **Still missing — networking (phase 3):** boru has **no TCP/socket server** —
-  only the HTTP *client* `fetch` (`lang/go/native/fetch.go`,
+  only the HTTP *client* `fetch` (`praxis/go/modules/net/fetch.go`,
   `boru:net`). A listener/acceptor primitive (Go `net`/`net/http`) is required
   for actor-per-connection servers.
 - **Still missing — binary (phase ≥3):** there is **no `Bytes`/binary value

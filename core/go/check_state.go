@@ -575,12 +575,12 @@ var checkCodeSeverity = map[string]CheckSeverity{
 	"convert_error": SeverityError,
 	// A boru:net address / TLS-option compile failure decided from the call's OWN
 	// literal options — a missing tcp:, a port outside 0–65535, a
-	// client-only TLS key on a listener (net_socket.go parseNetAddr,
-	// tlsopts.go). The mirror runs the SAME validator the handler runs and
-	// only on options that are concrete all the way down, so the flagged
-	// program raises this exact code at run time before any socket is
-	// touched. Unclassified, these defaulted to Info and a proven failure
-	// read as a note.
+	// client-only TLS key on a listener (praxis/go/modules/net: socket.go
+	// parseNetAddr, tlsopts.go). The mirror runs the SAME validator the
+	// handler runs and only on options that are concrete all the way down,
+	// so the flagged program raises this exact code at run time before any
+	// socket is touched. Unclassified, these defaulted to Info and a proven
+	// failure read as a note.
 	"net_error":   SeverityError,
 	"fetch_error": SeverityError,
 	// boru:io compile failures decided from the call's OWN literal arguments —

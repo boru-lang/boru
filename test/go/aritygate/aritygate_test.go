@@ -283,7 +283,9 @@ var pinnedAritySites = map[string]int{
 	// 3 -> 2: the return-type inference's site moved to pure/go/sigreturns.go
 	// with inspect, unchanged; no site changed meaning.
 	"lang/go/native/native_help.go": 2,
-	"lang/go/modules/net_codec.go":  1,
+	// The codec's site moved here from lang/go/modules/net_codec.go with
+	// boru:net (praxis, slice 10); no site changed meaning.
+	"praxis/go/modules/net/codec.go": 1,
 	// A StackForm replays a RECORDED call: its Arity is how many operands
 	// the recorder saw the call take, the argument rule as it ran, never a
 	// function's parameter count. walk.go's structural equality compares

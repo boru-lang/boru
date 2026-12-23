@@ -1,4 +1,4 @@
-package modules
+package net
 
 import (
 	"bufio"
@@ -17,11 +17,15 @@ import (
 	"sync/atomic"
 	"time"
 
+	basic "github.com/boru-lang/boru/basic/go"
+	content "github.com/boru-lang/boru/basic/go/content"
+	check "github.com/boru-lang/boru/check/go"
 	core "github.com/boru-lang/boru/core/go"
-	"github.com/boru-lang/boru/lang/go/native"
+	praxis "github.com/boru-lang/boru/praxis/go"
 	"github.com/boru-lang/boru/praxis/go/capabilities"
 	"github.com/boru-lang/boru/praxis/go/policy"
 	"github.com/boru-lang/boru/praxis/go/process"
+	pure "github.com/boru-lang/boru/pure/go"
 )
 
 // Tier-1 low-level sockets for boru:net — the executable slice of
@@ -57,7 +61,7 @@ var (
 func registerNetType(path string, id int, b core.TypeBehavior) *core.Type {
 	t, err := core.Builtin.RegisterType(path, id, "boru:net", b)
 	if err != nil {
-		native.RecordTypeInitError(fmt.Errorf("net: register %s: %w", path, err))
+		basic.RecordTypeInitError(fmt.Errorf("net: register %s: %w", path, err))
 	}
 	return t
 }
@@ -76,7 +80,7 @@ type socketConn struct {
 
 // newSocketValue wraps conn as a Socket for a program on r, its ID — which
 // the program sees (Socket<SK_…>) — from r's stream.
-func newSocketValue(r *native.Registry, conn net.Conn) native.Value {
+func newSocketValue(r *core.Registry, conn net.Conn) core.Value {
 	sc := &socketConn{
 		id:   r.GenerateID("SK_"),
 		conn: conn,
@@ -85,7 +89,7 @@ func newSocketValue(r *native.Registry, conn net.Conn) native.Value {
 	return core.NewExtension(TSocket, sc)
 }
 
-func asSocket(v native.Value) (*socketConn, bool) {
+func asSocket(v core.Value) (*socketConn, bool) {
 	ep, ok := v.Data().(core.ExtensionPayload)
 	if !ok {
 		return nil, false
@@ -122,18 +126,18 @@ type netListener struct {
 	turn chan struct{}
 }
 
-func newListenerValue(ln net.Listener) native.Value {
+func newListenerValue(ln net.Listener) core.Value {
 	return newListenerValueOn(ln, ln)
 }
 
 // newListenerValueOn is newListenerValue for a wrapped listener:
 // `accept` reads from ln and sets deadlines on deadlineOn.
-func newListenerValueOn(ln, deadlineOn net.Listener) native.Value {
-	nl := &netListener{id: native.GenerateID("LS_"), ln: ln, deadlineOn: deadlineOn, turn: make(chan struct{}, 1)}
+func newListenerValueOn(ln, deadlineOn net.Listener) core.Value {
+	nl := &netListener{id: core.GenerateID("LS_"), ln: ln, deadlineOn: deadlineOn, turn: make(chan struct{}, 1)}
 	return core.NewExtension(TListener, nl)
 }
 
-func asListener(v native.Value) (*netListener, bool) {
+func asListener(v core.Value) (*netListener, bool) {
 	ep, ok := v.Data().(core.ExtensionPayload)
 	if !ok {
 		return nil, false
@@ -173,7 +177,7 @@ func (nl *netListener) giveTurn() { <-nl.turn }
 // back as acceptOnTurn returns, and every deadline it set on the Listener
 // is cleared first: a handshake after it is the connection's own, and
 // holds no other accept however long its client takes.
-func (nl *netListener) acceptOnTurn(r *native.Registry, dl interface{ SetDeadline(time.Time) error }, deadline time.Time) (net.Conn, error) {
+func (nl *netListener) acceptOnTurn(r *core.Registry, dl interface{ SetDeadline(time.Time) error }, deadline time.Time) (net.Conn, error) {
 	if tErr := nl.takeTurn(r.RunContext(), deadline); tErr != nil {
 		if cErr := r.RunCancelled(); cErr != nil {
 			return nil, cErr
@@ -219,18 +223,18 @@ func (nl *netListener) close() error {
 
 type socketBehavior struct{}
 
-func (socketBehavior) Match(v native.Value, t *native.Type) bool {
-	return native.DefaultBehavior.Match(v, t)
+func (socketBehavior) Match(v core.Value, t *core.Type) bool {
+	return core.DefaultBehavior.Match(v, t)
 }
-func (socketBehavior) Equal(a, b native.Value) bool {
+func (socketBehavior) Equal(a, b core.Value) bool {
 	sa, oka := asSocket(a)
 	sb, okb := asSocket(b)
 	if !oka || !okb {
-		return native.DefaultBehavior.Equal(a, b)
+		return core.DefaultBehavior.Equal(a, b)
 	}
 	return sa == sb
 }
-func (socketBehavior) Format(v native.Value) string {
+func (socketBehavior) Format(v core.Value) string {
 	if sc, ok := asSocket(v); ok {
 		state := ""
 		if sc.closed.Load() {
@@ -243,38 +247,38 @@ func (socketBehavior) Format(v native.Value) string {
 
 type listenerBehavior struct{}
 
-func (listenerBehavior) Match(v native.Value, t *native.Type) bool {
-	return native.DefaultBehavior.Match(v, t)
+func (listenerBehavior) Match(v core.Value, t *core.Type) bool {
+	return core.DefaultBehavior.Match(v, t)
 }
-func (listenerBehavior) Equal(a, b native.Value) bool {
+func (listenerBehavior) Equal(a, b core.Value) bool {
 	la, oka := asListener(a)
 	lb, okb := asListener(b)
 	if !oka || !okb {
-		return native.DefaultBehavior.Equal(a, b)
+		return core.DefaultBehavior.Equal(a, b)
 	}
 	return la == lb
 }
-func (listenerBehavior) Format(v native.Value) string {
+func (listenerBehavior) Format(v core.Value) string {
 	if nl, ok := asListener(v); ok {
 		return "Listener<" + nl.ln.Addr().String() + ">"
 	}
 	return "Listener"
 }
 
-// checkNetPolicy gates a socket word behind the network capability scope
+// CheckNetPolicy gates a socket word behind the network capability scope
 // (NETWORK-SERVERS.0.md §9): op is "listen" (bind) or "connect" (dial).
 // Mirrors fetch.go::checkFetchPolicy.
-func checkNetPolicy(r *native.Registry, word, op, host string, port int) error {
+func CheckNetPolicy(r *core.Registry, word, op, host string, port int) error {
 	if r == nil {
 		return nil
 	}
-	pol := native.HostPolicy(r)
+	pol := praxis.HostPolicy(r)
 	if pol == nil {
 		return nil
 	}
 	args := policy.Args{"host": host, "port": port}
 	if !pol.Installed("network") {
-		return native.PolicyRefusal(r, word, &policy.Denied{
+		return praxis.PolicyRefusal(r, word, &policy.Denied{
 			Code:    policy.CodeCapabilityNotInstalled,
 			Scope:   "network",
 			Op:      op,
@@ -283,7 +287,7 @@ func checkNetPolicy(r *native.Registry, word, op, host string, port int) error {
 			Args:    args,
 		})
 	}
-	return native.PolicyRefusal(r, word, pol.Check("network", op, args))
+	return praxis.PolicyRefusal(r, word, pol.Check("network", op, args))
 }
 
 // ---- option parsing ----
@@ -310,13 +314,13 @@ type netAddrOpts struct {
 // disagree about what an option means. `listening` picks the side: a
 // listener presents a certificate and may demand one, a dial verifies
 // one and may present one, and each rejects the other's keys by name.
-func parseTLSSubMap(r *native.Registry, mp native.ReadMap, word string, listening bool, out *netAddrOpts) error {
+func parseTLSSubMap(r *core.Registry, mp core.ReadMap, word string, listening bool, out *netAddrOpts) error {
 	tv, ok := mp.Get("tls")
 	if !ok {
 		return nil
 	}
 	if listening {
-		prof, err := native.ParseServerTLSOpts(r, tv, word)
+		prof, err := ParseServerTLSOpts(r, tv, word)
 		if err != nil {
 			return err
 		}
@@ -324,7 +328,7 @@ func parseTLSSubMap(r *native.Registry, mp native.ReadMap, word string, listenin
 		out.hasTLS = true
 		return nil
 	}
-	prof, err := native.ParseTLSOpts(r, tv, word)
+	prof, err := ParseTLSOpts(r, tv, word)
 	if err != nil {
 		return err
 	}
@@ -333,8 +337,8 @@ func parseTLSSubMap(r *native.Registry, mp native.ReadMap, word string, listenin
 	return nil
 }
 
-func parseNetAddr(r *native.Registry, v native.Value, word string, listening bool) (netAddrOpts, error) {
-	mp, err := native.RequireConcreteMap(v, word)
+func parseNetAddr(r *core.Registry, v core.Value, word string, listening bool) (netAddrOpts, error) {
+	mp, err := core.RequireConcreteMap(v, word)
 	if err != nil {
 		return netAddrOpts{}, err
 	}
@@ -394,12 +398,12 @@ func parseNetAddr(r *native.Registry, v native.Value, word string, listening boo
 	return out, nil
 }
 
-// recvDeadline reads an optional trailing `{within: <ms>}` options map.
-func recvDeadline(args []native.Value, at int) (time.Duration, bool, error) {
+// RecvDeadline reads an optional trailing `{within: <ms>}` options map.
+func RecvDeadline(args []core.Value, at int) (time.Duration, bool, error) {
 	if len(args) <= at {
 		return 0, false, nil
 	}
-	mp, _ := native.AsMap(args[at])
+	mp, _ := core.AsMap(args[at])
 	if mp == nil {
 		return 0, false, nil
 	}
@@ -415,22 +419,21 @@ func recvDeadline(args []native.Value, at int) (time.Duration, bool, error) {
 }
 
 // mapNetErr converts a Go network error into the closed/timeout/transport
-// error vocabulary the RFCs specify.
-// mapNetErr delegates to the shared classifier in native so the socket
-// words and fetch raise the SAME code for the same wire condition —
-// see native.MapTransportErr and design/NETWORK-CLIENTS.0.md §8.2.
-func mapNetErr(r *native.Registry, word string, err error) error {
-	return native.MapTransportErr(r, word, err)
+// error vocabulary the RFCs specify. It delegates to MapTransportErr, the
+// classifier fetch uses, so the socket words and fetch raise the SAME code
+// for the same wire condition (design/NETWORK-CLIENTS.0.md §8.2).
+func mapNetErr(r *core.Registry, word string, err error) error {
+	return MapTransportErr(r, word, err)
 }
 
 // ---- handlers ----
 
-func listenHandler(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
+func listenHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	opts, err := parseNetAddr(r, args[0], "listen", true)
 	if err != nil {
 		return nil, err
 	}
-	if err := checkNetPolicy(r, "listen", "listen", opts.host, opts.port); err != nil {
+	if err := CheckNetPolicy(r, "listen", "listen", opts.host, opts.port); err != nil {
 		return nil, err
 	}
 	// Resolve the credential BEFORE binding: a listener bound and then
@@ -438,10 +441,10 @@ func listenHandler(args []native.Value, _ map[string]native.Value, _ []native.Va
 	// held until GC, and the program sees a confusing second failure.
 	var tlsCfg *tls.Config
 	if opts.hasTLS {
-		if pErr := native.CheckServerTLSPolicy(r, opts.serverTLS, opts.host, opts.port); pErr != nil {
+		if pErr := CheckServerTLSPolicy(r, opts.serverTLS, opts.host, opts.port); pErr != nil {
 			return nil, pErr
 		}
-		cfg, cErr := native.TLSServerConfigForProfile(r, opts.serverTLS, "listen")
+		cfg, cErr := TLSServerConfigForProfile(r, opts.serverTLS, "listen")
 		if cErr != nil {
 			return nil, listenTLSErr(r, cErr)
 		}
@@ -457,16 +460,16 @@ func listenHandler(args []native.Value, _ map[string]native.Value, _ []native.Va
 		// works on them unchanged (NETWORK-SERVERS.0.md §4.4). The bound
 		// listener stays reachable so `accept {within:}` keeps working —
 		// the TLS wrapper does not forward SetDeadline.
-		return []native.Value{newListenerValueOn(tls.NewListener(ln, tlsCfg), ln)}, nil
+		return []core.Value{newListenerValueOn(tls.NewListener(ln, tlsCfg), ln)}, nil
 	}
-	return []native.Value{newListenerValue(ln)}, nil
+	return []core.Value{newListenerValue(ln)}, nil
 }
 
 // listenTLSErr codes the server-config failures. A coded error from the
 // identity resolver passes through unchanged; the capabilities-package
 // sentinels describe a malformed option, so they read as net_error
 // rather than as a transport fault nobody wrote.
-func listenTLSErr(r *native.Registry, err error) error {
+func listenTLSErr(r *core.Registry, err error) error {
 	var coded *core.BoruError
 	if errors.As(err, &coded) {
 		return err
@@ -474,12 +477,12 @@ func listenTLSErr(r *native.Registry, err error) error {
 	return r.BoruError("net_error", "listen: "+err.Error(), "listen")
 }
 
-func acceptHandler(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
+func acceptHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	nl, ok := asListener(args[0])
 	if !ok {
 		return nil, r.BoruError("net_error", "accept: expected a Listener, got "+args[0].Parent().String(), "accept")
 	}
-	within, has, dErr := recvDeadline(args, 1)
+	within, has, dErr := RecvDeadline(args, 1)
 	if dErr != nil {
 		return nil, r.BoruError("net_error", "accept: "+dErr.Error(), "accept")
 	}
@@ -508,7 +511,7 @@ func acceptHandler(args []native.Value, _ map[string]native.Value, _ []native.Va
 		}
 		return nil, mapNetErr(r, "accept", hErr)
 	}
-	return []native.Value{newSocketValue(r, conn)}, nil
+	return []core.Value{newSocketValue(r, conn)}, nil
 }
 
 // closeConn closes a connection a word will not hand on, if it has one.
@@ -544,15 +547,15 @@ func tlsServerHandshake(ctx context.Context, conn net.Conn, within time.Duration
 	return nil
 }
 
-func connectRawHandler(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
+func connectRawHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	opts, err := parseNetAddr(r, args[0], "connect-raw", false)
 	if err != nil {
 		return nil, err
 	}
-	if err := checkNetPolicy(r, "connect-raw", "connect", opts.host, opts.port); err != nil {
+	if err := CheckNetPolicy(r, "connect-raw", "connect", opts.host, opts.port); err != nil {
 		return nil, err
 	}
-	within, has, dErr := recvDeadline(args, 0) // within: may ride the same options map
+	within, has, dErr := RecvDeadline(args, 0) // within: may ride the same options map
 	if dErr != nil {
 		return nil, r.BoruError("net_error", "connect-raw: "+dErr.Error(), "connect-raw")
 	}
@@ -561,7 +564,7 @@ func connectRawHandler(args []native.Value, _ map[string]native.Value, _ []nativ
 		dialer.Timeout = within
 	}
 	if opts.hasTLS {
-		if pErr := native.CheckTLSPolicy(r, opts.tlsProfile, opts.host, opts.port); pErr != nil {
+		if pErr := CheckTLSPolicy(r, opts.tlsProfile, opts.host, opts.port); pErr != nil {
 			return nil, pErr
 		}
 	}
@@ -582,7 +585,7 @@ func connectRawHandler(args []native.Value, _ map[string]native.Value, _ []nativ
 		}
 		conn = tconn
 	}
-	return []native.Value{newSocketValue(r, conn)}, nil
+	return []core.Value{newSocketValue(r, conn)}, nil
 }
 
 // netDial makes connect-raw's connection under the run's context. It is a
@@ -597,8 +600,8 @@ var netDial = func(ctx context.Context, d *net.Dialer, network, addr string) (ne
 // plaintext from a connection whose peer was never verified. TLS is a
 // socket OPTION, not a separate API (NETWORK-SERVERS.0.md §4.4): the
 // returned Socket is the same type with the same words.
-func tlsClientConn(ctx context.Context, r *native.Registry, conn net.Conn, opts netAddrOpts, within time.Duration, hasDeadline bool) (net.Conn, error) {
-	cfg, err := native.TLSConfigForProfile(r, opts.tlsProfile, "connect-raw")
+func tlsClientConn(ctx context.Context, r *core.Registry, conn net.Conn, opts netAddrOpts, within time.Duration, hasDeadline bool) (net.Conn, error) {
+	cfg, err := TLSConfigForProfile(r, opts.tlsProfile, "connect-raw")
 	if err != nil {
 		return nil, err
 	}
@@ -637,9 +640,9 @@ func tlsClientConn(ctx context.Context, r *native.Registry, conn net.Conn, opts 
 // accept loop on its own goroutine, spawning one handler invocation per
 // connection, each on its own forked registry, each recovered — one
 // connection crashing dies alone (NETWORK-SERVERS.0.md §4.4).
-func serveRawHandler(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
+func serveRawHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	handler := args[1]
-	fnInfo, ok := native.FnDefFromValue(handler)
+	fnInfo, ok := core.FnDefOf(handler.Data())
 	if !ok {
 		return nil, r.BoruError("net_error", "serve-raw: handler must be a function taking the connection Socket", "serve-raw")
 	}
@@ -718,7 +721,7 @@ func serveRawHandler(args []native.Value, _ map[string]native.Value, _ []native.
 					fmt.Fprintf(connFork.ErrOutput, "[boru/net] TLS handshake failed: %v\n", hErr)
 					return
 				}
-				sig, mErr := native.MatchFnSigStrict(handler, []native.Value{sock}, "serve-raw")
+				sig, mErr := basic.MatchFnSigStrict(handler, []core.Value{sock}, "serve-raw")
 				if mErr != nil {
 					fmt.Fprintf(connFork.ErrOutput, "[boru/net] connection handler error: %v\n", mErr)
 					return
@@ -727,12 +730,10 @@ func serveRawHandler(args []native.Value, _ map[string]native.Value, _ []native.
 					fmt.Fprintf(connFork.ErrOutput, "[boru/net] serve-raw handler does not accept a Socket argument\n")
 					return
 				}
-				// Route through InvokeCallback: when the handler compiled to a
-				// unit (the common capture-free case) and this per-connection fork
-				// is idle, the body runs on the VM (RunUnit) — closing the ~19x
-				// interpreter penalty the networking benchmark measured — else it
-				// falls back to CallBoru, byte-identical.
-				if _, hErr := core.InvokeCallbackFn(connFork, fnInfo, sig, []native.Value{sock}); hErr != nil {
+				// InvokeCallbackFn runs the handler on this connection's fork,
+				// with its captures: the fork is of the handler's own module, so
+				// core.FnHome keeps the call here.
+				if _, hErr := core.InvokeCallbackFn(connFork, fnInfo, sig, []core.Value{sock}); hErr != nil {
 					// `closed` is the normal end of a connection, and
 					// `cancelled` the end of the run that serves it;
 					// anything else is a real handler failure worth logging.
@@ -747,7 +748,7 @@ func serveRawHandler(args []native.Value, _ map[string]native.Value, _ []native.
 	return lv, nil
 }
 
-func recvHandler(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
+func recvHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	sc, ok := asSocket(args[0])
 	if !ok {
 		return nil, r.BoruError("net_error", "recv: expected a Socket, got "+args[0].Parent().String(), "recv")
@@ -756,7 +757,7 @@ func recvHandler(args []native.Value, _ map[string]native.Value, _ []native.Valu
 	if nErr != nil || n < 0 {
 		return nil, r.BoruError("net_error", "recv: byte count must be a non-negative Integer (0 = whatever is available)", "recv")
 	}
-	within, has, dErr := recvDeadline(args, 2)
+	within, has, dErr := RecvDeadline(args, 2)
 	if dErr != nil {
 		return nil, r.BoruError("net_error", "recv: "+dErr.Error(), "recv")
 	}
@@ -776,15 +777,15 @@ func recvHandler(args []native.Value, _ map[string]native.Value, _ []native.Valu
 		return nil, r.RunCancelled()
 	}
 	if read > 0 {
-		return []native.Value{native.NewBytesValue(buf[:read])}, nil
+		return []core.Value{pure.NewBytes(buf[:read])}, nil
 	}
 	if err != nil {
 		return nil, mapNetErr(r, "recv", err)
 	}
-	return []native.Value{native.NewBytesValue(nil)}, nil
+	return []core.Value{pure.NewBytes(nil)}, nil
 }
 
-func recvBytesHandler(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
+func recvBytesHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	sc, ok := asSocket(args[0])
 	if !ok {
 		return nil, r.BoruError("net_error", "recv-bytes: expected a Socket, got "+args[0].Parent().String(), "recv-bytes")
@@ -793,7 +794,7 @@ func recvBytesHandler(args []native.Value, _ map[string]native.Value, _ []native
 	if nErr != nil || n < 0 {
 		return nil, r.BoruError("net_error", "recv-bytes: byte count must be a non-negative Integer", "recv-bytes")
 	}
-	within, has, dErr := recvDeadline(args, 2)
+	within, has, dErr := RecvDeadline(args, 2)
 	if dErr != nil {
 		return nil, r.BoruError("net_error", "recv-bytes: "+dErr.Error(), "recv-bytes")
 	}
@@ -814,19 +815,19 @@ func recvBytesHandler(args []native.Value, _ map[string]native.Value, _ []native
 		}
 		return nil, mapNetErr(r, "recv-bytes", err)
 	}
-	return []native.Value{native.NewBytesValue(buf)}, nil
+	return []core.Value{pure.NewBytes(buf)}, nil
 }
 
-func recvUntilHandler(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
+func recvUntilHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	sc, ok := asSocket(args[0])
 	if !ok {
 		return nil, r.BoruError("net_error", "recv-until: expected a Socket, got "+args[0].Parent().String(), "recv-until")
 	}
-	delim, ok := native.AsBytesValue(args[1])
+	delim, ok := pure.AsBytes(args[1])
 	if !ok || len(delim) == 0 {
 		return nil, r.BoruError("net_error", "recv-until: delimiter must be a non-empty Bytes (e.g. convert Bytes \"\\n\")", "recv-until")
 	}
-	within, has, dErr := recvDeadline(args, 2)
+	within, has, dErr := RecvDeadline(args, 2)
 	if dErr != nil {
 		return nil, r.BoruError("net_error", "recv-until: "+dErr.Error(), "recv-until")
 	}
@@ -841,7 +842,7 @@ func recvUntilHandler(args []native.Value, _ map[string]native.Value, _ []native
 		return nil, r.RunCancelled()
 	}
 	if err == nil {
-		return []native.Value{native.NewBytesValue(out)}, nil
+		return []core.Value{pure.NewBytes(out)}, nil
 	}
 	if errors.Is(err, errClosedMidLine) {
 		// Peer closed mid-line: surface `closed` — a framing loop
@@ -887,8 +888,8 @@ func setReadDeadline(sc *socketConn, within time.Duration, has bool) error {
 	return sc.conn.SetReadDeadline(time.Time{})
 }
 
-func sendBytesHandler(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
-	data, ok := native.AsBytesValue(args[0])
+func sendBytesHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
+	data, ok := pure.AsBytes(args[0])
 	if !ok {
 		return nil, r.BoruError("net_error", "send-bytes: expected Bytes, got "+args[0].Parent().String(), "send-bytes")
 	}
@@ -914,12 +915,12 @@ func sendBytesHandler(args []native.Value, _ map[string]native.Value, _ []native
 	return nil, nil
 }
 
-func shutdownHandler(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
+func shutdownHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	sc, ok := asSocket(args[0])
 	if !ok {
 		return nil, r.BoruError("net_error", "shutdown: expected a Socket, got "+args[0].Parent().String(), "shutdown")
 	}
-	half := native.ValToString(args[1])
+	half := core.ValToString(args[1])
 	tcp, isTCP := sc.conn.(*net.TCPConn)
 	if !isTCP {
 		return nil, r.BoruError("net_error", "shutdown: half-close is only supported on TCP sockets", "shutdown")
@@ -941,7 +942,7 @@ func shutdownHandler(args []native.Value, _ map[string]native.Value, _ []native.
 	return nil, nil
 }
 
-func closeHandler(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
+func closeHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	switch {
 	case args[0].Parent().ConformsTo(TSocket):
 		if sc, ok := asSocket(args[0]); ok {
@@ -953,7 +954,7 @@ func closeHandler(args []native.Value, _ map[string]native.Value, _ []native.Val
 			_ = nl.close()
 			return nil, nil
 		}
-	case args[0].Parent().ConformsTo(native.TService):
+	case args[0].Parent().ConformsTo(content.TService):
 		if closer := process.ServiceCloser(args[0]); closer != nil {
 			_ = closer()
 			return nil, nil
@@ -963,12 +964,12 @@ func closeHandler(args []native.Value, _ map[string]native.Value, _ []native.Val
 	return nil, r.BoruError("net_error", "close: expected a Socket, Listener or Endpoint", "close")
 }
 
-func addrHandler(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
+func addrHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	nl, ok := asListener(args[0])
 	if !ok {
 		return nil, r.BoruError("net_error", "addr: expected a Listener, got "+args[0].Parent().String(), "addr")
 	}
-	return []native.Value{addrMap(nl.ln.Addr())}, nil
+	return []core.Value{addrMap(nl.ln.Addr())}, nil
 }
 
 // addrMap renders a listener's or a peer's address as {host port}. A
@@ -976,7 +977,7 @@ func addrHandler(args []native.Value, _ map[string]native.Value, _ []native.Valu
 // fails on it and the whole path became the host, but a Windows path holds a
 // drive colon (`C:\…\s.sock`), which it split into host "C". So a unix
 // network is never split, on any host.
-func addrMap(a net.Addr) native.Value {
+func addrMap(a net.Addr) core.Value {
 	host, port := a.String(), 0
 	if !strings.HasPrefix(a.Network(), "unix") {
 		if h, p, err := net.SplitHostPort(host); err == nil {
@@ -984,18 +985,18 @@ func addrMap(a net.Addr) native.Value {
 			port, _ = strconv.Atoi(p)
 		}
 	}
-	m := native.NewOrderedMap()
-	m.Set("host", native.NewString(host))
-	m.Set("port", native.NewInteger(int64(port)))
-	return native.NewMap(m)
+	m := core.NewOrderedMap()
+	m.Set("host", core.NewString(host))
+	m.Set("port", core.NewInteger(int64(port)))
+	return core.NewMap(m)
 }
 
-func peerHandler(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
+func peerHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	sc, ok := asSocket(args[0])
 	if !ok {
 		return nil, r.BoruError("net_error", "peer: expected a Socket, got "+args[0].Parent().String(), "peer")
 	}
-	return []native.Value{addrMap(sc.conn.RemoteAddr())}, nil
+	return []core.Value{addrMap(sc.conn.RemoteAddr())}, nil
 }
 
 // peerCertHandler — `peer-cert <Socket>`: the verified peer certificate
@@ -1012,20 +1013,20 @@ func peerHandler(args []native.Value, _ map[string]native.Value, _ []native.Valu
 // is populated even when verification was not required, so reading it
 // unconditionally would hand a program an unauthenticated name that
 // looks exactly like an authenticated one.
-func peerCertHandler(args []native.Value, _ map[string]native.Value, _ []native.Value, r *native.Registry) ([]native.Value, error) {
+func peerCertHandler(args []core.Value, _ map[string]core.Value, _ []core.Value, r *core.Registry) ([]core.Value, error) {
 	sc, ok := asSocket(args[0])
 	if !ok {
 		return nil, r.BoruError("net_error", "peer-cert: expected a Socket, got "+args[0].Parent().String(), "peer-cert")
 	}
 	tconn, isTLS := sc.conn.(*tls.Conn)
 	if !isTLS {
-		return []native.Value{native.NewNone()}, nil
+		return []core.Value{core.NewNone()}, nil
 	}
 	state := tconn.ConnectionState()
 	if len(state.VerifiedChains) == 0 || len(state.VerifiedChains[0]) == 0 {
-		return []native.Value{native.NewNone()}, nil
+		return []core.Value{core.NewNone()}, nil
 	}
-	return []native.Value{certValue(state.VerifiedChains[0][0])}, nil
+	return []core.Value{certValue(state.VerifiedChains[0][0])}, nil
 }
 
 // certValue projects an X.509 leaf onto the fields an authorization
@@ -1034,30 +1035,30 @@ func peerCertHandler(args []native.Value, _ map[string]native.Value, _ []native.
 // parse); validity is Instants so `TimeUtil.now` comparisons work; the
 // serial is a String because it is a 20-octet integer that does not fit
 // an Integer.
-func certValue(cert *x509.Certificate) native.Value {
-	m := native.NewOrderedMap()
-	m.Set("subject", native.NewString(cert.Subject.String()))
-	m.Set("common-name", native.NewString(cert.Subject.CommonName))
-	m.Set("issuer", native.NewString(cert.Issuer.String()))
-	m.Set("serial", native.NewString(cert.SerialNumber.String()))
-	m.Set("not-before", native.NewInstant(cert.NotBefore))
-	m.Set("not-after", native.NewInstant(cert.NotAfter))
-	names := make([]native.Value, 0, len(cert.DNSNames))
+func certValue(cert *x509.Certificate) core.Value {
+	m := core.NewOrderedMap()
+	m.Set("subject", core.NewString(cert.Subject.String()))
+	m.Set("common-name", core.NewString(cert.Subject.CommonName))
+	m.Set("issuer", core.NewString(cert.Issuer.String()))
+	m.Set("serial", core.NewString(cert.SerialNumber.String()))
+	m.Set("not-before", content.NewInstant(cert.NotBefore))
+	m.Set("not-after", content.NewInstant(cert.NotAfter))
+	names := make([]core.Value, 0, len(cert.DNSNames))
 	for _, n := range cert.DNSNames {
-		names = append(names, native.NewString(n))
+		names = append(names, core.NewString(n))
 	}
-	m.Set("dns-names", native.NewList(names))
-	emails := make([]native.Value, 0, len(cert.EmailAddresses))
+	m.Set("dns-names", core.NewList(names))
+	emails := make([]core.Value, 0, len(cert.EmailAddresses))
 	for _, e := range cert.EmailAddresses {
-		emails = append(emails, native.NewString(e))
+		emails = append(emails, core.NewString(e))
 	}
-	m.Set("emails", native.NewList(emails))
-	return native.NewMap(m)
+	m.Set("emails", core.NewList(emails))
+	return core.NewMap(m)
 }
 
 // netNoReturns is the check-mode shape of the statement-form socket
 // words (send-bytes / shutdown / close): they produce no values.
-func netNoReturns(_ []native.Value, _ *native.Registry) []native.Value { return nil }
+func netNoReturns(_ []core.Value, _ *core.Registry) []core.Value { return nil }
 
 // netAddrMirror is the check-mode guaranteed-error mirror for a word
 // whose options map is an ADDRESS: it runs parseNetAddr — the handler's
@@ -1073,71 +1074,71 @@ func netNoReturns(_ []native.Value, _ *native.Registry) []native.Value { return 
 // parseNetAddr would read that carrier as a malformed port and flag a
 // correct program. The corpus is full of such rows (`{tcp: (join …)}`),
 // and so are the shipped example apps.
-func netAddrMirror(word string, listening bool, result *native.Type) native.ReturnsFunc {
-	return native.MirrorReturns(word, native.DeepConcreteOptions,
-		func(args []native.Value, r *native.Registry) error {
+func netAddrMirror(word string, listening bool, result *core.Type) core.ReturnsFunc {
+	return check.MirrorReturns(word, check.DeepConcreteOptions,
+		func(args []core.Value, r *core.Registry) error {
 			_, err := parseNetAddr(r, args[0], word, listening)
 			return err
 		},
-		native.ReturnsStatic(result))
+		check.ReturnsStatic(result))
 }
 
-// socketNatives lists the Tier-1 words BuildNetModule registers.
-func socketNatives() []native.NativeFunc {
-	T := func(ts ...*native.Type) []*native.Type { return ts }
-	return []native.NativeFunc{
-		{Name: "listen", Signatures: []native.Signature{
-			{Args: T(native.TMap), Impl: native.Go(listenHandler), Returns: T(TListener),
+// socketNatives lists the Tier-1 words build registers.
+func socketNatives() []core.NativeFunc {
+	T := func(ts ...*core.Type) []*core.Type { return ts }
+	return []core.NativeFunc{
+		{Name: "listen", Signatures: []core.Signature{
+			{Args: T(core.TMap), Impl: core.Go(listenHandler), Returns: T(TListener),
 				ReturnsFn: netAddrMirror("listen", true, TListener), BarrierPos: -1},
 		}},
-		{Name: "accept", Signatures: []native.Signature{
-			{Args: T(TListener, native.TMap), Impl: native.Go(acceptHandler), Returns: T(TSocket), BarrierPos: -1},
-			{Args: T(TListener), Impl: native.Go(acceptHandler), Returns: T(TSocket), BarrierPos: -1},
+		{Name: "accept", Signatures: []core.Signature{
+			{Args: T(TListener, core.TMap), Impl: core.Go(acceptHandler), Returns: T(TSocket), BarrierPos: -1},
+			{Args: T(TListener), Impl: core.Go(acceptHandler), Returns: T(TSocket), BarrierPos: -1},
 		}},
-		{Name: "connect-raw", Signatures: []native.Signature{
-			{Args: T(native.TMap), Impl: native.Go(connectRawHandler), Returns: T(TSocket),
+		{Name: "connect-raw", Signatures: []core.Signature{
+			{Args: T(core.TMap), Impl: core.Go(connectRawHandler), Returns: T(TSocket),
 				ReturnsFn: netAddrMirror("connect-raw", false, TSocket), BarrierPos: -1},
 		}},
-		{Name: "serve-raw", Signatures: []native.Signature{
-			{Args: T(native.TMap, native.TAny), Impl: native.Go(serveRawHandler), Returns: T(TListener),
+		{Name: "serve-raw", Signatures: []core.Signature{
+			{Args: T(core.TMap, core.TAny), Impl: core.Go(serveRawHandler), Returns: T(TListener),
 				BarrierPos: -1},
 		}},
-		{Name: "recv", Signatures: []native.Signature{
-			{Args: T(TSocket, native.TInteger, native.TMap), Impl: native.Go(recvHandler), Returns: T(native.TBytes), BarrierPos: -1},
-			{Args: T(TSocket, native.TInteger), Impl: native.Go(recvHandler), Returns: T(native.TBytes), BarrierPos: -1},
+		{Name: "recv", Signatures: []core.Signature{
+			{Args: T(TSocket, core.TInteger, core.TMap), Impl: core.Go(recvHandler), Returns: T(pure.TBytes), BarrierPos: -1},
+			{Args: T(TSocket, core.TInteger), Impl: core.Go(recvHandler), Returns: T(pure.TBytes), BarrierPos: -1},
 		}},
-		{Name: "recv-bytes", Signatures: []native.Signature{
-			{Args: T(TSocket, native.TInteger, native.TMap), Impl: native.Go(recvBytesHandler), Returns: T(native.TBytes), BarrierPos: -1},
-			{Args: T(TSocket, native.TInteger), Impl: native.Go(recvBytesHandler), Returns: T(native.TBytes), BarrierPos: -1},
+		{Name: "recv-bytes", Signatures: []core.Signature{
+			{Args: T(TSocket, core.TInteger, core.TMap), Impl: core.Go(recvBytesHandler), Returns: T(pure.TBytes), BarrierPos: -1},
+			{Args: T(TSocket, core.TInteger), Impl: core.Go(recvBytesHandler), Returns: T(pure.TBytes), BarrierPos: -1},
 		}},
-		{Name: "recv-until", Signatures: []native.Signature{
-			{Args: T(TSocket, native.TBytes, native.TMap), Impl: native.Go(recvUntilHandler), Returns: T(native.TBytes), BarrierPos: -1},
-			{Args: T(TSocket, native.TBytes), Impl: native.Go(recvUntilHandler), Returns: T(native.TBytes), BarrierPos: -1},
+		{Name: "recv-until", Signatures: []core.Signature{
+			{Args: T(TSocket, pure.TBytes, core.TMap), Impl: core.Go(recvUntilHandler), Returns: T(pure.TBytes), BarrierPos: -1},
+			{Args: T(TSocket, pure.TBytes), Impl: core.Go(recvUntilHandler), Returns: T(pure.TBytes), BarrierPos: -1},
 		}},
-		{Name: "send-bytes", Signatures: []native.Signature{
-			{Args: T(native.TBytes, TSocket), Impl: native.Go(sendBytesHandler), Returns: T(),
+		{Name: "send-bytes", Signatures: []core.Signature{
+			{Args: T(pure.TBytes, TSocket), Impl: core.Go(sendBytesHandler), Returns: T(),
 				ReturnsFn: netNoReturns, BarrierPos: -1},
 		}},
-		{Name: "shutdown", Signatures: []native.Signature{
-			{Args: T(TSocket, native.TString), Impl: native.Go(shutdownHandler), Returns: T(),
+		{Name: "shutdown", Signatures: []core.Signature{
+			{Args: T(TSocket, core.TString), Impl: core.Go(shutdownHandler), Returns: T(),
 				ReturnsFn: netNoReturns, BarrierPos: -1},
 		}},
-		{Name: "close", Signatures: []native.Signature{
-			{Args: T(native.TAny), Impl: native.Go(closeHandler), Returns: T(),
+		{Name: "close", Signatures: []core.Signature{
+			{Args: T(core.TAny), Impl: core.Go(closeHandler), Returns: T(),
 				ReturnsFn: netNoReturns, BarrierPos: -1},
 		}},
-		{Name: "peer", Signatures: []native.Signature{
-			{Args: T(TSocket), Impl: native.Go(peerHandler), Returns: T(native.TMap), BarrierPos: -1},
+		{Name: "peer", Signatures: []core.Signature{
+			{Args: T(TSocket), Impl: core.Go(peerHandler), Returns: T(core.TMap), BarrierPos: -1},
 		}},
-		{Name: "peer-cert", Signatures: []native.Signature{
+		{Name: "peer-cert", Signatures: []core.Signature{
 			// The verified peer certificate, or None on a plain socket
 			// (hence Any, not Map, in the return position).
-			{Args: T(TSocket), Impl: native.Go(peerCertHandler), Returns: T(native.TAny), BarrierPos: -1},
+			{Args: T(TSocket), Impl: core.Go(peerCertHandler), Returns: T(core.TAny), BarrierPos: -1},
 		}},
-		{Name: "addr", Signatures: []native.Signature{
+		{Name: "addr", Signatures: []core.Signature{
 			// addr <Listener> — the bound {host port} (an ephemeral `tcp: 0`
 			// bind reads its real port here).
-			{Args: T(TListener), Impl: native.Go(addrHandler), Returns: T(native.TMap), BarrierPos: -1},
+			{Args: T(TListener), Impl: core.Go(addrHandler), Returns: T(core.TMap), BarrierPos: -1},
 		}},
 	}
 }
