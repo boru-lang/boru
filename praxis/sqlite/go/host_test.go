@@ -60,13 +60,22 @@ func TestHostStoreOfAnotherKind(t *testing.T) {
 	}
 }
 
-// openers counts the goroutines database/sql keeps for an open database.
-func openers() int {
+// openers answers the ids of the goroutines database/sql keeps for an
+// open database, one per database from its opening to its close. Go gives
+// no two goroutines one id, so a goroutine an opening starts has an id
+// that no earlier goroutine had.
+func openers() map[string]bool {
 	buf := make([]byte, 1<<20)
 	for {
 		n := runtime.Stack(buf, true)
 		if n < len(buf) {
-			return strings.Count(string(buf[:n]), "database/sql.(*DB).connectionOpener")
+			ids := map[string]bool{}
+			for g := range strings.SplitSeq(string(buf[:n]), "\n\n") {
+				if f := strings.Fields(g); len(f) > 1 && strings.Contains(g, "database/sql.(*DB).connectionOpener") {
+					ids[f[1]] = true
+				}
+			}
+			return ids
 		}
 		buf = make([]byte, 2*len(buf))
 	}
@@ -75,13 +84,19 @@ func openers() int {
 // A registry whose programs store no table and run no query starts no
 // goroutine: before the store opened its database on first use, every
 // registry the language built started one, which lived for the process.
+// The test looks for a database goroutine that was not running before,
+// not at how many there are: a database closed earlier ends its goroutine
+// when the scheduler gets to it, which can be during the installs, and a
+// count that went down then failed the test.
 func TestInstallStartsNoGoroutine(t *testing.T) {
 	before := openers()
 	for range 20 {
 		Install(newRegistry(t))
 	}
-	if after := openers(); after != before {
-		t.Fatalf("20 installs: %d database goroutines, want %d", after, before)
+	for id := range openers() {
+		if !before[id] {
+			t.Fatalf("20 installs started a database goroutine (goroutine %s)", id)
+		}
 	}
 }
 
