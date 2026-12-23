@@ -151,11 +151,7 @@ func build(parent *core.Registry, now func(*core.Registry) time.Time) (core.Modu
 	// host that calls RegisterHostSink after the import reaches this same
 	// registry (HostSinks would otherwise answer nil, and the late sink
 	// would land on a second registry the imported words never use).
-	lsr := HostSinks(parent)
-	if lsr == nil {
-		lsr = NewSinkRegistry()
-		SetHostSinks(parent, lsr)
-	}
+	lsr, _ := installedSinks(parent)
 	words := natives(&state{SinkRegistry: lsr, now: now})
 	home, err := newHome(owner, words...)
 	if err != nil {

@@ -16,7 +16,7 @@ import core "github.com/boru-lang/boru/core/go"
 // identities and transports with the network.
 const (
 	CapClientIdents   = "engine.clientidents"   // map[string]capabilities.ClientIdentity (mTLS)
-	CapHTTPTransports = "engine.httptransports" // map[TLSProfile]http.RoundTripper (per-registry cache)
+	CapHTTPTransports = "engine.httptransports" // *transportCache (per-registry, locked: the forks share it)
 )
 
 // HostSQLite returns the SQLite store installed on r, or nil if none.

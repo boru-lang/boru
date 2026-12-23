@@ -91,6 +91,7 @@ var refusedCore = map[string]string{
 	"CapabilityRegistry":           "is the host's capability store",
 	"NewCapabilityRegistry":        "makes a capability store",
 	"Cap":                          "reads a capability the host installed",
+	"CapOrStore":                   "reads a capability the host installed, or installs one",
 	"CapPolicy":                    "names the host's policy capability",
 	"LookupWordChecker":            "reads the host's policy",
 	"LookupModuleCallChecker":      "reads the host's policy",

@@ -252,13 +252,10 @@ func resolveTestExport(modReg *native.Registry, v native.Value) native.Value {
 }
 
 // activeRun returns the testRun associated with the parent registry,
-// lazily creating it on first access.
+// lazily creating it on first access: one run however many of the
+// registry's forks reach for it first at once (core.CapOrStore).
 func activeRun(parent *native.Registry) *testRun {
-	if run, ok, _ := core.Cap[*testRun](parent, capTestRun); ok && run != nil {
-		return run
-	}
-	run := &testRun{}
-	_ = parent.Capabilities.Set(capTestRun, run)
+	run, _ := core.CapOrStore(parent, capTestRun, func() *testRun { return &testRun{} })
 	return run
 }
 

@@ -93,7 +93,9 @@
 // several goroutines with a registry for each; TestOneRegistryPerGoroutine
 // holds the kernel to that under the race detector. The words that run work
 // on goroutines of their own inside a program give each one a registry of
-// its own with [Registry.ForkConcurrent].
+// its own with [Registry.ForkConcurrent]. A fork shares its maker's
+// capability store, which is safe for concurrent use: a word may write a
+// slot while the program's forks read the store ([CapabilityRegistry]).
 //
 // One table is the process's: the global type table, [Builtin], which
 // every registry reads without a lock. A host or a library registers its

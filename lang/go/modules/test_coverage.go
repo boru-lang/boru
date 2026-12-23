@@ -59,13 +59,11 @@ func (c *testCover) coveredRows(id string) map[int]bool {
 	return out
 }
 
-// activeCover returns the testCover on the parent registry, lazily creating it.
+// activeCover returns the testCover on the parent registry, lazily creating
+// it: one however many of the registry's forks reach for it first at once
+// (core.CapOrStore).
 func activeCover(parent *native.Registry) *testCover {
-	if c, ok, _ := core.Cap[*testCover](parent, capTestCover); ok && c != nil {
-		return c
-	}
-	c := &testCover{}
-	_ = parent.Capabilities.Set(capTestCover, c)
+	c, _ := core.CapOrStore(parent, capTestCover, func() *testCover { return &testCover{} })
 	return c
 }
 

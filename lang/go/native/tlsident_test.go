@@ -9,12 +9,14 @@ import (
 	"crypto/x509/pkix"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -284,6 +286,77 @@ func TestResolveTransportCachePerRegistry(t *testing.T) {
 	}
 	if zero != http.DefaultTransport {
 		t.Error("the zero profile must stay on http.DefaultTransport")
+	}
+}
+
+// A registry's forks share its transport cache — a connection handler, a
+// timer's body and an await branch may each fetch — so the cache is made
+// once however many forks fetch first (core.CapOrStore), and its map is
+// behind a lock of its own (NUR563). Forks that resolve profiles at once,
+// with nothing resolved before them, neither race (the race lane runs this
+// under the detector) nor lose a transport: a profile every fork resolves
+// is one transport, the registry's after, and a profile one fork resolves
+// is the one the registry gets after.
+func TestResolveTransportFromForksAtOnce(t *testing.T) {
+	r, err := DefaultRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	shared := capabilities.TLSProfile{ServerName: "shared.example"}
+	own := func(i int) capabilities.TLSProfile {
+		return capabilities.TLSProfile{ServerName: fmt.Sprintf("fork%d.example", i)}
+	}
+	forks := make([]*Registry, 32)
+	for i := range forks {
+		forks[i] = r.ForkConcurrent()
+	}
+	gotShared := make([]http.RoundTripper, len(forks))
+	gotOwn := make([]http.RoundTripper, len(forks))
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for i, fork := range forks {
+		wg.Go(func() {
+			<-start
+			var err error
+			if gotShared[i], err = ResolveTransport(fork, shared, "fetch"); err != nil {
+				t.Error(err)
+			}
+			if gotOwn[i], err = ResolveTransport(fork, own(i), "fetch"); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	close(start)
+	wg.Wait()
+	first, err := ResolveTransport(r, shared, "fetch")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range forks {
+		if gotShared[i] != first {
+			t.Errorf("fork %d: a transport of its own for the profile every fork resolved", i)
+		}
+		if again, err := ResolveTransport(r, own(i), "fetch"); err != nil || again != gotOwn[i] {
+			t.Errorf("fork %d: the registry resolves the fork's profile to another transport (%v)", i, err)
+		}
+	}
+}
+
+// put keeps the transport cached first for a profile: a fetch that built
+// one while another fetch cached the profile is given the cached one, so
+// the profile keeps one transport and its connections.
+func TestTransportCachePutKeepsTheFirst(t *testing.T) {
+	c := &transportCache{m: map[capabilities.TLSProfile]http.RoundTripper{}}
+	p := capabilities.TLSProfile{ServerName: "first.example"}
+	first, second := &http.Transport{}, &http.Transport{}
+	if got := c.put(p, first); got != first {
+		t.Fatal("put into an empty cache did not keep the transport it was given")
+	}
+	if got := c.put(p, second); got != first {
+		t.Error("put replaced the transport cached first")
+	}
+	if got, ok := c.get(p); !ok || got != first {
+		t.Error("the cache does not hold the transport cached first")
 	}
 }
 

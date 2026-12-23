@@ -166,17 +166,28 @@ func hostPolicy(r *core.Registry) policy.Policy {
 // The sink is registered AND attached. Validation errors (bad name, nil
 // OnRecord, name collision) are returned.
 func RegisterHostSink(r *core.Registry, spec SinkSpec) error {
-	lsr := HostSinks(r)
-	if lsr == nil {
-		lsr = NewSinkRegistry()
-		SetHostSinks(r, lsr)
-		// SetHostSinks empties the slot under a policy that does not
-		// install the log scope; then there is nothing to register into.
-		if HostSinks(r) == nil {
-			return fmt.Errorf("log: sink registry not installed (log scope disabled by policy)")
-		}
+	lsr, installed := installedSinks(r)
+	if !installed {
+		return fmt.Errorf("log: sink registry not installed (log scope disabled by policy)")
 	}
 	return lsr.RegisterSink(spec)
+}
+
+// installedSinks returns r's sink registry, installing a new one first if
+// r has none: one registry however many of r's forks import the module at
+// once (core.CapOrStore), as every fork shares r's store. Under a policy
+// that does not install the log scope nothing is installed (SetHostSinks
+// empties the slot there): the registry made is the caller's alone, and
+// installed is false.
+func installedSinks(r *core.Registry) (lsr *SinkRegistry, installed bool) {
+	if lsr := HostSinks(r); lsr != nil {
+		return lsr, true
+	}
+	if pol := hostPolicy(r); pol != nil && !pol.Installed("log") {
+		return NewSinkRegistry(), false
+	}
+	lsr, _ = core.CapOrStore(r, CapSinks, NewSinkRegistry)
+	return lsr, true
 }
 
 // validSinkName rejects empty / non-lowercase / whitespace-bearing
