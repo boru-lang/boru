@@ -1,9 +1,11 @@
 package modules
 
 // The modules' own recursive walkers of a value count its depth on the
-// kernel's bound (core.ValueWalk): Debug.sizeof and the shape census, the
-// formatter's doc and tree, and a tensor's nested lists and its list view
-// (the subjects of the jp / jq / sp / xp queries are tested where
+// kernel's bound (core.ValueWalk): Debug.sizeof, the formatter's doc and
+// tree, and a tensor's nested lists and its list view (the shape census
+// and the deps walk of the self-knowledge words are tested where their
+// constructor lives, pure/go/modules; the subjects of the jp / jq / sp /
+// xp queries where
 // boru:minilang lives, pure/query/go/modules; a grammar's declarative maps
 // where boru:parse lives, pure/format/go/grammar; the check pass's fold
 // test for a pure parser where boru:parselang lives,
@@ -53,17 +55,14 @@ func depthRefused(t *testing.T, src string) {
 	}
 }
 
-// Debug.sizeof and the shape census (Debug.shape, Scry.shape): a value
-// that ends at the bound has a size and a census; one a level deeper, and
-// one that holds itself, are refused.
+// Debug.sizeof: a value that ends at the bound has a size; one a level
+// deeper, and one that holds itself, are refused. The shape census
+// (Debug.shape, Scry.shape) refuses them too, through the whole language;
+// the census itself is tested where it lives (pure/go/modules,
+// TestScryShapeDepth).
 func TestDebugWalksDepth(t *testing.T) {
 	if n, err := sizeOfValue(depthNestList(core.MaxValueDepth)); err != nil || n <= 0 {
 		t.Fatalf("sizeof at the bound: %d, %v", n, err)
-	}
-	var c shapeCensus
-	c.walk(depthNestList(core.MaxValueDepth), 0)
-	if c.w.Over() || c.maxDepth != core.MaxValueDepth {
-		t.Fatalf("shape at the bound: over %v, max depth %d", c.w.Over(), c.maxDepth)
 	}
 	for name, v := range map[string]native.Value{
 		"a list a level past the bound": depthNestList(core.MaxValueDepth + 1),
@@ -72,11 +71,6 @@ func TestDebugWalksDepth(t *testing.T) {
 		before := core.ValueDepthRefusals()
 		_, err := sizeOfValue(v)
 		refusedOnce(t, "sizeof: "+name, err, before)
-		var c shapeCensus
-		c.walk(v, 0)
-		if !c.w.Over() {
-			t.Fatalf("shape: %s: the census must stop", name)
-		}
 	}
 	for _, src := range []string{
 		`import "boru:debug" def m (flex {}) m set 'self' m drop Debug.sizeof m`,
@@ -120,29 +114,25 @@ func depthBody(levels int) native.Value {
 	return v
 }
 
-// Scry.deps and Debug.deps answer the names a body references, so a body
-// nested past the bound, which the walk cannot read to its end, is refused:
-// the names of the part it read are not the body's. One a level shallower is
-// read whole. Debug's copy is built by Scry's constructor (debugSelf), so the
-// two answer alike.
+// Debug.deps answers the names a body references, so a body nested past
+// the bound, which the walk cannot read to its end, is refused: the names
+// of the part it read are not the body's. One a level shallower is read
+// whole. Debug's copy is built by Scry's constructor (debugSelf, a
+// puremods.SelfKnowledge), so the two answer alike; Scry's is tested where
+// boru:scry lives (pure/go/modules, TestScryDepsDepth).
 func TestSelfKnowledgeDepsDepth(t *testing.T) {
 	r, _ := debugRegistry(t)
-	for _, sk := range []selfKnowledge{
-		{prefix: "scry", ns: "Scry", code: "scry_unknown_word"},
-		debugSelf,
-	} {
-		n := sk.deps()
-		// The body's own tokens are at the walk's first level, so a body
-		// whose word is MaxValueDepth lists deep is read to its end.
-		out, err := w4Handler(t, n, 0, r, native.NewList([]native.Value{depthBody(core.MaxValueDepth)}))
-		if err != nil || len(out) != 1 || out[0].String() != "['w']" {
-			t.Fatalf("%s.deps at the bound = %v, %v; want ['w']", sk.ns, out, err)
-		}
-		before := core.ValueDepthRefusals()
-		out, err = w4Handler(t, n, 0, r, native.NewList([]native.Value{depthBody(core.MaxValueDepth + 1)}))
-		if len(out) != 0 {
-			t.Fatalf("%s.deps past the bound answered %v", sk.ns, out)
-		}
-		refusedOnce(t, sk.ns+".deps past the bound", err, before)
+	n := debugSelf.Deps()
+	// The body's own tokens are at the walk's first level, so a body whose
+	// word is MaxValueDepth lists deep is read to its end.
+	out, err := w4Handler(t, n, 0, r, native.NewList([]native.Value{depthBody(core.MaxValueDepth)}))
+	if err != nil || len(out) != 1 || out[0].String() != "['w']" {
+		t.Fatalf("%s.deps at the bound = %v, %v; want ['w']", debugSelf.Namespace, out, err)
 	}
+	before := core.ValueDepthRefusals()
+	out, err = w4Handler(t, n, 0, r, native.NewList([]native.Value{depthBody(core.MaxValueDepth + 1)}))
+	if len(out) != 0 {
+		t.Fatalf("%s.deps past the bound answered %v", debugSelf.Namespace, out)
+	}
+	refusedOnce(t, debugSelf.Namespace+".deps past the bound", err, before)
 }

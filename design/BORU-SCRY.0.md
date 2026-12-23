@@ -1,10 +1,14 @@
 # boru:scry — a boru system's knowledge of itself, as plain data
 
 **Status: design proposal — first slice shipped (2026-09-26, NUR063).**
-`lang/go/modules/scry.go` builds `boru:scry` with the seven words §6
+`pure/go/modules/scry.go` builds `boru:scry` with the seven words §6
 adopts from `boru:debug` (`words`, `defs`, `modules`, `sig`, `body`,
-`deps`, `shape`), from the one constructor both modules use; §6's verdict
-is implemented. Everything else in §4 — the graphs, `types`, `info`,
+`deps`, `shape`), from the one constructor both modules use
+(`SelfKnowledge`); §6's verdict is implemented. The module is pure's
+(design/CLI-BASE-LAYER.0.md, slice 17): its words read only the calling
+program's registry, but the native modules a program may import are the
+host's to list, so a host gives `modules` the list
+(`modules.ScryWith`), and without one the module has the six others. Everything else in §4 — the graphs, `types`, `info`,
 `schema`, `trace` — is unbuilt. Companion note:
 [BORU-VIZ.0.md](BORU-VIZ.0.md) specifies `boru:viz`, the diagram-source
 generator that is this module's first consumer and defines the shared
@@ -243,8 +247,9 @@ wrappers, docs/catalog/spec lattice — as itemised in
   export surface in `pure/go/help` (phase 3, and the part most
   worth maintainer eyes before building).
 
-File layout: `lang/go/modules/scry.go`, `docs_scry.go`,
-`scry_test.go`, `lang/spec/module-scry.tsv`.
+File layout: `pure/go/modules/scry.go`, `docs_scry.go`,
+`scry_test.go`, `lang/spec/module-scry.tsv`; the language's list of
+its modules in `lang/go/modules/scry_host.go`.
 
 ## 8. Policy, safety, phases
 
@@ -253,7 +258,7 @@ same exposure class as `boru:debug` (bodies, defs, and step traces
 reveal loaded code). No new policy scope is needed: per-module import
 allowlists already gate it, and **shipped profiles that deny
 `boru:debug` should deny `boru:scry` identically**
-(`lang/go/policy/profiles/*.jsonic` get one added line each).
+(`praxis/go/policy/profiles/*.jsonic` get one added line each).
 `Scry.trace` runs the given body in-engine exactly as `Debug.steps`
 does today — it inherits, not extends, that execution surface.
 

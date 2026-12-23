@@ -202,12 +202,15 @@ Language-agnostic content stays at the top of each component:
   property with (`praxis/go/stackform`, `praxis/go/modules/test/shrink`),
   and the debug server (`praxis/go/debugserve`).
 - `modules/` — loadable modules. Import binds a CamelCase namespace
-  (`import "boru:math-util"` → `MathUtil.sqrt`). The nine pure
+  (`import "boru:math-util"` → `MathUtil.sqrt`). The eleven pure
   ones — `boru:array-util`, `boru:bin-util`, `boru:fmt`,
   `boru:fn-util`, `boru:logic-util`, `boru:math-util`,
-  `boru:matrix-util`, `boru:string-util` and `boru:type-util` — are
-  package `pure/go/modules`' (each a `pure.NativeModule` carrying its
-  own docs and examples), `boru:emitlang` and `boru:parselang` are the
+  `boru:matrix-util`, `boru:report`, `boru:scry`, `boru:string-util`
+  and `boru:type-util` — are package `pure/go/modules`' (each a
+  `pure.NativeModule` carrying its own docs and examples; lang's
+  `boru:scry` lists the language's modules, `modules/scry_host.go`, and
+  `boru:debug`'s deprecated copies of its words are made by the same
+  `puremods.SelfKnowledge`), `boru:emitlang` and `boru:parselang` are the
   format family's (`pure/format/go/modules`; lang builds its
   `boru:parselang` with its own aontu kind, `modules/parselang_aontu.go`),
   as is `boru:parse` (`pure/format/go/grammar`), and `boru:minilang` the

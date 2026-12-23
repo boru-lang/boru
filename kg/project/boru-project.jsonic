@@ -1347,9 +1347,9 @@
         quote: "boru:scry — a boru system's knowledge of itself, as plain data" }]
       confidence: 0.95 }
     { subject: "boru-scry", predicate: "supports"
-      object: { kind: "entity", entity: "lang-go" }
+      object: { kind: "entity", entity: "pure-go" }
       evidence: [{ source: "src:boru-scry", locator: "Architecture",
-        quote: "File layout: `lang/go/modules/scry.go`, `docs_scry.go`," }]
+        quote: "File layout: `pure/go/modules/scry.go`, `docs_scry.go`," }]
       confidence: 0.95 }
     { subject: "go-module-graph", predicate: "part_of"
       object: { kind: "entity", entity: "design-notes" }

@@ -1,9 +1,11 @@
 // Package modules holds boru's pure native modules: the modules a program
 // imports by name, written in Go, that need nothing but the kernel —
 // `boru:array-util`, `boru:bin-util`, `boru:fmt`, `boru:fn-util`,
-// `boru:logic-util`, `boru:math-util`, `boru:matrix-util`,
-// `boru:string-util` and `boru:type-util`. boru:string-util normalises
-// Unicode only with a normaliser its host gives it ([StringUtilWith]).
+// `boru:logic-util`, `boru:math-util`, `boru:matrix-util`, `boru:report`,
+// `boru:scry`, `boru:string-util` and `boru:type-util`. boru:string-util
+// normalises Unicode only with a normaliser its host gives it
+// ([StringUtilWith]), and boru:scry lists the native modules a program may
+// import only with the list its host gives it ([ScryWith]).
 //
 // Each is a [pure.NativeModule], which the function of its namespace's
 // name makes. A host offers them by installing a resolver over the ones it
@@ -67,6 +69,26 @@ func MatrixUtil() pure.NativeModule {
 	return pure.NativeModule{Name: "matrix-util", Build: buildMatrix, Docs: matrixDocs(), Examples: matrixExamples()}
 }
 
+// Report returns boru:report, the pretty-printers: value, record, table
+// and list, each rendering what it is given as a String the caller prints
+// or composes.
+func Report() pure.NativeModule {
+	return pure.NativeModule{Name: "report", Build: buildReport, Docs: reportDocs(), Examples: reportExamples()}
+}
+
+// Scry returns boru:scry, the running system's knowledge of itself as
+// data: words, defs, sig, body, deps and shape. It has no `modules` word:
+// the native modules a program may import are the host's to list
+// (ScryWith gives it the list).
+func Scry() pure.NativeModule { return ScryWith(nil) }
+
+// ScryWith returns boru:scry with its `modules` word, which lists the
+// native modules names answers (SelfKnowledge.ModuleNames). ScryWith(nil)
+// is Scry.
+func ScryWith(names func() []string) pure.NativeModule {
+	return pure.NativeModule{Name: "scry", Build: scryBuild(names), Docs: scryDocs(names != nil), Examples: scryExamples()}
+}
+
 // StringUtil returns boru:string-util, the string words: upper, lower,
 // concat, split, trim, contains, indexof, replace, changecase, repeat, pad,
 // match and escape. It normalises no Unicode: it has no `normalize` word,
@@ -89,9 +111,10 @@ func TypeUtil() pure.NativeModule {
 }
 
 // All returns the pure native modules, in name order: a host that calls it
-// links all nine. Its boru:string-util is StringUtil(), which normalises no
-// Unicode; a host that has a normaliser offers StringUtilWith's in its
-// place.
+// links all eleven. Its boru:scry is Scry(), which has no `modules` word,
+// and its boru:string-util is StringUtil(), which normalises no Unicode; a
+// host that lists its modules offers ScryWith's in Scry's place, and one
+// that has a normaliser StringUtilWith's in StringUtil's.
 func All() []pure.NativeModule {
-	return []pure.NativeModule{ArrayUtil(), BinUtil(), Fmt(), FnUtil(), LogicUtil(), MathUtil(), MatrixUtil(), StringUtil(), TypeUtil()}
+	return []pure.NativeModule{ArrayUtil(), BinUtil(), Fmt(), FnUtil(), LogicUtil(), MathUtil(), MatrixUtil(), Report(), Scry(), StringUtil(), TypeUtil()}
 }

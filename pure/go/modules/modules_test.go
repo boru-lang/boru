@@ -18,7 +18,7 @@ import (
 	pure "github.com/boru-lang/boru/pure/go"
 )
 
-// All holds the nine pure native modules in name order, each documented
+// All holds the eleven pure native modules in name order, each documented
 // and binding the one namespace its import names; the slice is the
 // caller's to keep.
 func TestAll(t *testing.T) {
@@ -30,6 +30,8 @@ func TestAll(t *testing.T) {
 		{"logic-util", "LogicUtil"},
 		{"math-util", "MathUtil"},
 		{"matrix-util", "MatrixUtil"},
+		{"report", "Report"},
+		{"scry", "Scry"},
 		{"string-util", "StringUtil"},
 		{"type-util", "TypeUtil"},
 	}
@@ -60,7 +62,7 @@ func TestAll(t *testing.T) {
 	if All()[0].Name != "array-util" {
 		t.Error("a write to the slice All returned reached the next call's")
 	}
-	for i, mk := range []func() pure.NativeModule{ArrayUtil, BinUtil, Fmt, FnUtil, LogicUtil, MathUtil, MatrixUtil, StringUtil, TypeUtil} {
+	for i, mk := range []func() pure.NativeModule{ArrayUtil, BinUtil, Fmt, FnUtil, LogicUtil, MathUtil, MatrixUtil, Report, Scry, StringUtil, TypeUtil} {
 		m := mk()
 		if m.Name != want[i].name {
 			t.Errorf("function %d makes %s, want %s", i, m.Name, want[i].name)
