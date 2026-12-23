@@ -566,6 +566,7 @@
     { key: "pure-query-go", type: "SoftwareModule", label: "pure/query/go module" }
     { key: "praxis-go", type: "SoftwareModule", label: "praxis/go module" }
     { key: "praxis-sqlite-go", type: "SoftwareModule", label: "praxis/sqlite/go module" }
+    { key: "praxis-sdk-go", type: "SoftwareModule", label: "praxis/sdk/go module" }
     { key: "core-go", type: "SoftwareModule", label: "core/go module" }
     { key: "check-go", type: "SoftwareModule", label: "check/go module" }
     { key: "calc-go", type: "SoftwareModule", label: "calc/go module" }
@@ -605,6 +606,7 @@
     { key: "pure-query-readme", type: "Document", label: "pure/query/go/README.md" }
     { key: "praxis-readme", type: "Document", label: "praxis/go/README.md" }
     { key: "praxis-sqlite-readme", type: "Document", label: "praxis/sqlite/go/README.md" }
+    { key: "praxis-sdk-readme", type: "Document", label: "praxis/sdk/go/README.md" }
     { key: "check-readme", type: "Document", label: "check/go/README.md" }
     { key: "lang-readme", type: "Document", label: "lang/go/README.md" }
     { key: "cmd-readme", type: "Document", label: "cmd/go/README.md" }
@@ -896,6 +898,11 @@
       object: { kind: "entity", entity: "praxis-sqlite-go" }
       evidence: [{ source: "src:readme", locator: "Use boru from Go",
         quote: "[`sqlite`](praxis/sqlite/go/README.md) | the SQLite table store a read of a table fills and `boru:query` reads" }]
+      confidence: 0.95 }
+    { subject: "praxis-sdk-readme", predicate: "supports"
+      object: { kind: "entity", entity: "praxis-sdk-go" }
+      evidence: [{ source: "src:readme", locator: "Use boru from Go",
+        quote: "[`sdk`](praxis/sdk/go/README.md) | the API words: `list`, `create`, `load`, `update` and `remove` over an entity of a service's API" }]
       confidence: 0.95 }
     { subject: "check-readme", predicate: "supports"
       object: { kind: "entity", entity: "check-go" }
@@ -1237,6 +1244,11 @@
       object: { kind: "entity", entity: "praxis-sqlite-go" }
       evidence: [{ source: "src:cli-base-layer", locator: "3.6 What moves where",
         quote: "Done for `praxis-sqlite`, part 1. The table store is a module," }]
+      confidence: 0.95 }
+    { subject: "cli-base-layer", predicate: "supports"
+      object: { kind: "entity", entity: "praxis-sdk-go" }
+      evidence: [{ source: "src:cli-base-layer", locator: "3.6 What moves where",
+        quote: "Done for `praxis-sdk`, part 1. The API words are a module," }]
       confidence: 0.95 }
     { subject: "cli-base-layer", predicate: "supports"
       object: { kind: "entity", entity: "cmd-go" }
