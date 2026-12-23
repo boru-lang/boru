@@ -47,10 +47,3 @@ func TestSetHostExtensionsPolicyUninstall(t *testing.T) {
 		t.Fatal("formats install:false must leave the extensions slot empty")
 	}
 }
-
-// pushCtx installs si as the top context store for the test's duration.
-func pushCtx(t *testing.T, r *Registry, si *StoreInstanceInfo) {
-	t.Helper()
-	r.Contexts.PushExisting(si)
-	t.Cleanup(func() { r.Contexts.Pop() })
-}

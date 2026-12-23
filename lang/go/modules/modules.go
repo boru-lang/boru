@@ -1,9 +1,13 @@
-// Package modules provides built-in native boru modules that are imported
-// using names of the form "boru:<name>". Each native module contains both
-// Go-implemented words and boru code definitions.
+// Package modules offers the language's native boru modules, those
+// imported by names of the form "boru:<name>". Every one is built by a
+// layer below lang — pure, the format and query families, praxis, the
+// SQLite store or the SDK — and lang builds none of its own: this
+// package resolves a name to one (Resolve, InstallResolver) and gives
+// the modules that need it what the language supplies (its *_host.go
+// files, and the aontu kind of parselang_aontu.go).
 //
-// Native modules produce a ModuleDesc with exports, just like file-based
-// modules. The exported words are accessed via dot notation:
+// A native module produces a ModuleDesc with exports, just like a
+// file-based module. The exported words are accessed via dot notation:
 //
 //	import "boru:math-util"
 //	0.5 MathUtil.sin          # access sin via the math export
@@ -16,6 +20,7 @@ import (
 	tuimod "github.com/boru-lang/boru/praxis/go/modules/tui"
 	vaultmod "github.com/boru-lang/boru/praxis/go/modules/vault"
 	"github.com/boru-lang/boru/praxis/go/policy"
+	modelmod "github.com/boru-lang/boru/praxis/sdk/go/model"
 	sqlquery "github.com/boru-lang/boru/praxis/sqlite/go/query"
 	"github.com/boru-lang/boru/pure/format/go/grammar"
 	fmtmods "github.com/boru-lang/boru/pure/format/go/modules"
@@ -24,29 +29,6 @@ import (
 	puremods "github.com/boru-lang/boru/pure/go/modules"
 	querymods "github.com/boru-lang/boru/pure/query/go/modules"
 )
-
-// modules maps the names of lang's own native modules to their builders.
-// Each builder creates a sub-registry with the module's words and returns
-// a ModuleDesc whose exports contain FnDef wrappers for those words. The
-// pure ones — array-util, bin-util, fmt, fn-util, logic-util, math-util,
-// matrix-util, report, scry, string-util and type-util — are
-// pure/go/modules'; emitlang
-// and parselang are the format family's (pure/format/go/modules), and
-// parse is its too, in a package of its own (pure/format/go/grammar);
-// minilang is the query family's (pure/query/go/modules); query is the
-// SQLite store's (praxis/sqlite/go/query); rand,
-// time-util, log, io, net, tui, vault, vm and debug are praxis's
-// (praxis/go/modules/rand, praxis/go/modules/timeutil,
-// praxis/go/modules/log, praxis/go/modules/io, praxis/go/modules/net,
-// praxis/go/modules/tui, praxis/go/modules/vault, praxis/go/modules/vm
-// and praxis/go/modules/debug), and so are cli, sift, vault-tui, test and repl,
-// which are written in boru (praxis/go/modules/cli,
-// praxis/go/modules/sift, praxis/go/modules/vaulttui,
-// praxis/go/modules/test and praxis/go/modules/repl, on
-// praxis/go/bodymod); find answers all of them.
-var modules = map[string]func(parent *native.Registry) (native.ModuleDesc, error){
-	"model": BuildModelModule,
-}
 
 // Resolve resolves a native module name and returns a ModuleDesc.
 // The parent registry is used to generate module IDs and inherit context.
@@ -88,19 +70,15 @@ func Resolve(name string, parent *native.Registry) (native.ModuleDesc, error) {
 	return m.Resolve(parent)
 }
 
-// find answers the native module name names: one of lang's own, carrying
-// the docs and examples docs.go registers for it, or one of the layers'
-// below lang — pure's (pure/go/modules), the format family's
+// find answers the native module name names: one of the layers' below
+// lang — pure's (pure/go/modules), the format family's
 // (pure/format/go/modules), the query family's (pure/query/go/modules),
-// praxis's (praxis/go/modules) or the SQLite store's
-// (praxis/sqlite/go/query) — which carry their own. Resolving it
-// stamps each exported function with its provenance and docs
-// (pure.NativeModule).
+// praxis's (praxis/go/modules), the SQLite store's
+// (praxis/sqlite/go/query) or the SDK's (praxis/sdk/go/model) — each
+// carrying its own docs and examples. Resolving it stamps each exported
+// function with its provenance and docs (pure.NativeModule). lang builds
+// no module of its own.
 func find(name string) (pure.NativeModule, bool) {
-	if build, ok := modules[name]; ok {
-		ref := "boru:" + name
-		return pure.NativeModule{Name: name, Build: build, Docs: moduleDocs[ref], Examples: moduleExamples[ref]}, true
-	}
 	m, ok := layerModules[name]
 	return m, ok
 }
@@ -109,7 +87,8 @@ func find(name string) (pure.NativeModule, bool) {
 // pure's (pure/go/modules), the format family's (pure/format/go/modules,
 // and boru:parse from pure/format/go/grammar), the query family's
 // (pure/query/go/modules), the SQLite store's boru:query
-// (praxis/sqlite/go/query) and praxis's (praxis/go/modules/rand,
+// (praxis/sqlite/go/query), the SDK's boru:model (praxis/sdk/go/model)
+// and praxis's (praxis/go/modules/rand,
 // praxis/go/modules/timeutil, praxis/go/modules/log, praxis/go/modules/io,
 // praxis/go/modules/net, praxis/go/modules/tui, praxis/go/modules/vault,
 // praxis/go/modules/vm and praxis/go/modules/debug, and the modules
@@ -134,7 +113,7 @@ func find(name string) (pure.NativeModule, bool) {
 // language (bodyModules).
 var layerModules = func() map[string]pure.NativeModule {
 	byName := map[string]pure.NativeModule{}
-	for _, m := range append(append(append(puremods.All(), fmtmods.All()...), grammar.Parse(), iomod.Module(), tuimod.Module(), vaultmod.Module(), sqlquery.Module()), bodyModules()...) {
+	for _, m := range append(append(append(puremods.All(), fmtmods.All()...), grammar.Parse(), iomod.Module(), tuimod.Module(), vaultmod.Module(), sqlquery.Module(), modelmod.Module()), bodyModules()...) {
 		byName[m.Name] = m
 	}
 	str := puremods.StringUtilWith(normalize.Unicode)
@@ -287,13 +266,10 @@ func InstallDebugExports(r *native.Registry) error {
 	return installModuleExports(r, debugModule())
 }
 
-// Names returns the list of available native module names: lang's own and
-// the layers' below it.
+// Names returns the list of available native module names: the layers'
+// below lang.
 func Names() []string {
-	names := make([]string, 0, len(modules)+len(layerModules))
-	for name := range modules {
-		names = append(names, name)
-	}
+	names := make([]string, 0, len(layerModules))
 	for name := range layerModules {
 		names = append(names, name)
 	}

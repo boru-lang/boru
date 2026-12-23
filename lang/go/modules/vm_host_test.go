@@ -20,9 +20,6 @@ import (
 // boru:math-util, a sandbox whose own policy allows every import may not
 // import it either: the two are composed.
 func TestVMHostSandboxImportsLangsModulesUnderItsPolicy(t *testing.T) {
-	if _, ok := modules["vm"]; ok {
-		t.Error("boru:vm is still lang's own")
-	}
 	r := pcovReg(t)
 	if err := pcovErr(t, r, `import "boru:vm" Vm.run "import \"boru:math-util\" 1"`); err != nil {
 		t.Errorf("a sandbox importing a module its profile offers: %v", err)

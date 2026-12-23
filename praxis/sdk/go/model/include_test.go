@@ -1,4 +1,4 @@
-package modules
+package model
 
 import (
 	"errors"
@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/boru-lang/boru/lang/go/native"
+	praxis "github.com/boru-lang/boru/praxis/go"
 	"github.com/boru-lang/boru/praxis/go/capabilities"
 )
 
@@ -52,9 +52,9 @@ func TestModelResolverResolve(t *testing.T) {
 
 	// The refusal is kept as the first line of the error it is made from,
 	// and answers only a source that may include a file.
-	r := mcovReg(t)
-	native.SetHostFileOps(r, capabilities.NewMem())
-	refusal := native.AontuIncludesRefused(r, "new")
+	r := newRegistry(t)
+	praxis.SetHostFileOps(r, capabilities.NewMem())
+	refusal := praxis.AontuIncludesRefused(r, "new")
 	if refusal == nil || !strings.Contains(refusal.Error(), "\n") {
 		t.Fatalf("want a multi-line refusal from a restricted registry, got %v", refusal)
 	}
@@ -71,31 +71,6 @@ func TestModelResolverResolve(t *testing.T) {
 	}
 }
 
-// modelRunResult runs a model program ending in `Model.run m` and returns
-// its ok flag and errs.
-func modelRunResult(t *testing.T, r *native.Registry, src string) (bool, []string) {
-	t.Helper()
-	out := mcovRun(t, r, src)
-	res, err := native.AsMap(out[len(out)-1])
-	if err != nil {
-		t.Fatalf("run result not a Map: %v", err)
-	}
-	okV, _ := res.Get("ok")
-	ok, _ := okV.AsConcreteBoolean()
-	errsV, _ := res.Get("errs")
-	lst, err := native.AsList(errsV)
-	if err != nil {
-		t.Fatalf("errs not a List: %v", err)
-	}
-	var errs []string
-	for i := 0; i < lst.Len(); i++ {
-		v := lst.Get(i)
-		s, _ := v.AsConcreteString()
-		errs = append(errs, s)
-	}
-	return ok, errs
-}
-
 // TestModelIncludeRefused pins a model's include under an in-memory file
 // system: the build fails with the refusal among its errors, and the
 // included file — present on the disk — is not read.
@@ -107,9 +82,9 @@ func TestModelIncludeRefused(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			r, mem := mw4Reg(t)
+			r, mem := memRegistry(t)
 			mem.Files[filepath.FromSlash("/proj/m.jsonic")] = []byte(`svc: @"` + canary + `"`)
-			ok, errs := modelRunResult(t, r, mw4Imp+`def m (Model.new `+c.spec+`) (Model.run m)`)
+			ok, errs := runResult(t, r, imp+`def m (Model.new `+c.spec+`) (Model.run m)`)
 			if ok {
 				t.Fatal("ok = true, want false")
 			}
@@ -146,8 +121,8 @@ func TestModelIncludeAgainstBase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := mcovReg(t)
-	out := mcovRun(t, r, mw4Imp+`def m (Model.new {path:'`+filepath.ToSlash(filepath.Join(dir, "m.jsonic"))+`'}) `+
+	r := newRegistry(t)
+	out := run(t, r, imp+`def m (Model.new {path:'`+filepath.ToSlash(filepath.Join(dir, "m.jsonic"))+`'}) `+
 		`Model.run m drop ((Model.model m) get 'svc') get 'name'`)
 	if s, err := out[len(out)-1].AsConcreteString(); err != nil || s != "orders" {
 		t.Errorf("included name = %v (%v), want orders", out[len(out)-1], err)

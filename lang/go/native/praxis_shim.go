@@ -70,10 +70,6 @@ func SetHostFileOps(r *Registry, ops capabilities.FileOps) { praxis.SetHostFileO
 // on, after the program's `__sys.fs` switches and `boru check`'s model.
 func EffectiveFileOps(r *Registry) capabilities.FileOps { return praxis.EffectiveFileOps(r) }
 
-// FileAccessUnrestricted is praxis.FileAccessUnrestricted: whether r's
-// file reads go to the disk with nothing between.
-func FileAccessUnrestricted(r *Registry) bool { return praxis.FileAccessUnrestricted(r) }
-
 // NewPermissionedFileOps is praxis.NewPermissionedFileOps: ops behind
 // pol's checks.
 func NewPermissionedFileOps(ops capabilities.FileOps, pol policy.Policy) capabilities.FileOps {

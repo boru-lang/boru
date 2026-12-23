@@ -1,16 +1,17 @@
 package modules
 
 // A module word that applies a function value — a mounted file system's
-// handler, a model action — chooses the signature it runs as a call
-// would, and a test of a signature tried before the first that admits the
-// arguments, refused past core.MaxValueDepth, is the word's error
-// (NUR535). Before, the refusal read as no, and a catch-all after the
-// refused signature took the value. FnUtil's combinators, a grammar's
-// actions and matchers, boru:net's codecs and serve-raw handlers, and a
-// TUI app's update and view do the same; their tests live with their
-// modules, in pure/go/modules (fn_words_test.go), pure/format/go/grammar
-// (parse_depth_test.go), praxis/go/modules/net (depth_test.go) and
-// praxis/go/modules/tui (depth_test.go).
+// handler — chooses the signature it runs as a call would, and a test of
+// a signature tried before the first that admits the arguments, refused
+// past core.MaxValueDepth, is the word's error (NUR535). Before, the
+// refusal read as no, and a catch-all after the refused signature took the
+// value. FnUtil's combinators, a grammar's actions and matchers, boru:net's
+// codecs and serve-raw handlers, a TUI app's update and view, and a
+// model's actions do the same; their tests live with their modules, in
+// pure/go/modules (fn_words_test.go), pure/format/go/grammar
+// (parse_depth_test.go), praxis/go/modules/net (depth_test.go),
+// praxis/go/modules/tui (depth_test.go) and praxis/sdk/go/model
+// (depth_test.go).
 //
 // Each test declares a predicate type, Deep, whose body canonicalizes x, a
 // list nested to the depth the registry was built with: at the bound a
@@ -20,7 +21,6 @@ package modules
 // the catch-all.
 
 import (
-	"strings"
 	"testing"
 
 	core "github.com/boru-lang/boru/core/go"
@@ -28,23 +28,14 @@ import (
 	parser "github.com/boru-lang/boru/parser/go"
 )
 
-// cbdLevels are the depths each test runs at: at the bound, where the
-// signature over Deep answers, and past it, where its test is refused.
-var cbdLevels = []int{core.MaxValueDepth - 1, core.MaxValueDepth + 1}
-
-// cbdSetup gives r x, a list levels deep, and Deep, the predicate type
-// over it.
-func cbdSetup(t *testing.T, r *native.Registry, levels int) *native.Registry {
+// cbdReg is a resolver-wired registry that holds x, a list levels deep,
+// and Deep, the predicate type over it.
+func cbdReg(t *testing.T, levels int) *native.Registry {
 	t.Helper()
+	r := mcovReg(t)
 	r.Defs.Push("x", depthNestList(levels))
 	mcovRun(t, r, `def Deep fnpred v:Any [canon x drop v]`)
 	return r
-}
-
-// cbdReg is a resolver-wired registry set up at levels.
-func cbdReg(t *testing.T, levels int) *native.Registry {
-	t.Helper()
-	return cbdSetup(t, mcovReg(t), levels)
 }
 
 // cbdExec runs src on r.
@@ -77,26 +68,4 @@ func TestMountedReadRefusesPastBound(t *testing.T) {
 	cbdRun(t, "IO.read", `import "boru:io" `+
 		`def k fn [[p:Deep] [String] ['deny'] [p:Any] [String] ['allow']] `+
 		`IO.mount {read: k/v} size (IO.read (make Pathon "x"))`, "4")
-}
-
-// A model action is applied as a call would apply it: its refused test is
-// an error of the build's, where the catch-all answered.
-func TestModelActionRefusesPastBound(t *testing.T) {
-	src := mw4Imp + `def m (Model.new {src:'a: 1', ` +
-		`actions:{k:(fn [[p:Deep] [Any] [false] [p:Any] [Any] [true]])}}) (Model.run m)`
-	for _, levels := range cbdLevels {
-		r, _ := mw4Reg(t)
-		out := mcovRun(t, cbdSetup(t, r, levels), src)
-		res, err := native.AsMap(out[len(out)-1])
-		if err != nil {
-			t.Fatalf("run result not a Map: %v", err)
-		}
-		okV, _ := res.Get("ok")
-		errsV, _ := res.Get("errs")
-		ok, _ := okV.AsConcreteBoolean()
-		refused := strings.Contains(native.ValToString(errsV), "action: [boru/evaluation_limit]")
-		if ok || refused != (levels > core.MaxValueDepth) {
-			t.Errorf("at %d levels: ok %v, errs %s", levels, ok, native.ValToString(errsV))
-		}
-	}
 }

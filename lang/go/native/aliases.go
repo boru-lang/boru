@@ -398,7 +398,6 @@ var (
 	ConvertIdealToMap        = core.ConvertIdealToMap
 	ConvertIdealToList       = core.ConvertIdealToList
 	CloneValue               = core.CloneValue
-	NewSyncWriter            = core.NewSyncWriter
 	NewReadList              = core.NewReadList
 	ContextStoreLookup       = core.ContextStoreLookup
 	ExactEqual               = core.ExactEqual

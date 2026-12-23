@@ -11,8 +11,8 @@ import (
 )
 
 // TestModuleExportDocs asserts that every native-module FUNCTION export has a
-// one-line Doc (sourced from the moduleDocs table in docs.go, or a pure
-// module's own Docs, and stamped by pure.NativeModule.Resolve). It also pins
+// one-line Doc (sourced from its module's own Docs, and stamped by
+// pure.NativeModule.Resolve). It also pins
 // the provenance: each function export gets its Module (import id) and
 // Export (namespace) stamped. This keeps the doc table from falling behind
 // the export set — a new export without a doc fails here, the describe-DX
@@ -66,106 +66,9 @@ func TestModuleExportDocs(t *testing.T) {
 	if len(missing) > 0 {
 		sort.Strings(missing)
 		t.Fatalf("%d native-module function export(s) have no Doc summary. "+
-			"Add an entry per word to moduleDocs in lang/go/modules/docs.go "+
-			"(a pure module's: to its Docs, in pure/go/modules):\n  %s",
+			"Add an entry per word to the module's own Docs, where it lives "+
+			"(pure/go/modules, praxis/go/modules, praxis/sdk/go/model, …):\n  %s",
 			len(missing), join(missing))
-	}
-}
-
-// TestModuleExamples is the moduleExamples table's ratchet. Unlike docs,
-// examples are OPT-IN — an export without them keeps the generated
-// positional permutations, which read fine for the pure helpers. So the
-// guard runs the other way: every KEY must name a real function export,
-// so a renamed or removed word cannot leave a stale example behind
-// describing a word that no longer exists. It also pins that whatever is
-// registered actually reaches the FnDefInfo `describe` renders from —
-// a table nothing reads would rot silently. The pure modules' own
-// Examples have the same ratchet with them (pure/go/modules,
-// TestDocsAndExamples).
-func TestModuleExamples(t *testing.T) {
-	reg, err := native.DefaultRegistry()
-	if err != nil {
-		t.Fatalf("DefaultRegistry: %v", err)
-	}
-	reg.SetParseFunc(parser.Parse)
-	InstallResolver(reg)
-
-	// Gather every (import id, export name) the module set actually has,
-	// and the stamped FnDefInfo behind it.
-	stamped := map[string]map[string]*native.FnDefInfo{}
-	for _, name := range Names() {
-		desc, derr := Resolve(name, reg)
-		if derr != nil {
-			t.Fatalf("resolve module %q: %v", name, derr)
-		}
-		byWord := map[string]*native.FnDefInfo{}
-		for _, om := range desc.Exports {
-			for _, key := range om.Keys() {
-				v, _ := om.Get(key)
-				if fn, ok := describe.FnDefFromValue(v); ok {
-					byWord[key] = fn
-				}
-			}
-		}
-		stamped[desc.Ref] = byWord
-	}
-
-	refs := make([]string, 0, len(moduleExamples))
-	for ref := range moduleExamples {
-		refs = append(refs, ref)
-	}
-	sort.Strings(refs)
-
-	total := 0
-	for _, ref := range refs {
-		byWord, ok := stamped[ref]
-		if !ok {
-			t.Errorf("moduleExamples has entries for %q, which is not a native module", ref)
-			continue
-		}
-		words := make([]string, 0, len(moduleExamples[ref]))
-		for w := range moduleExamples[ref] {
-			words = append(words, w)
-		}
-		sort.Strings(words)
-		for _, word := range words {
-			lines := moduleExamples[ref][word]
-			fn, ok := byWord[word]
-			if !ok {
-				t.Errorf("moduleExamples[%q] has examples for %q, which that module does not export",
-					ref, word)
-				continue
-			}
-			if len(lines) == 0 {
-				t.Errorf("%s: an empty example list is worse than none — remove the key", word)
-			}
-			for i, line := range lines {
-				if strings.TrimSpace(line) == "" {
-					t.Errorf("%s.%s example %d is blank", ref, word, i)
-				}
-			}
-			// The point of the table: the lines must reach the value
-			// `describe` renders from.
-			if len(fn.Examples) != len(lines) {
-				t.Errorf("%s.%s: %d examples stamped, %d registered — the export stamp did not apply them",
-					ref, word, len(fn.Examples), len(lines))
-			}
-			// An example is a promise that this is what you type. The
-			// cheap half of that promise is checkable: strip the `;#`
-			// commentary and the block must PARSE. It cannot catch a
-			// wrong result, but it does catch the realistic authoring
-			// error — an unbalanced bracket or quote in a multi-line
-			// options map.
-			if src := exampleSource(lines); src != "" {
-				if _, pErr := parser.Parse(src); pErr != nil {
-					t.Errorf("%s.%s examples do not parse: %v\n%s", ref, word, pErr, src)
-				}
-			}
-			total++
-		}
-	}
-	if total == 0 {
-		t.Error("no examples registered at all — the table is not being loaded")
 	}
 }
 
@@ -200,23 +103,6 @@ func TestDescribeUsesAuthoredExamples(t *testing.T) {
 	if got := b.String(); !strings.Contains(got, ";#") {
 		t.Errorf("an export without authored examples lost its generated ones:\n%s", got)
 	}
-}
-
-// exampleSource reassembles a word's example lines into parseable boru:
-// the `;#` commentary comes off (it is prose, and a multi-line example
-// puts it mid-literal), and lines that were only a comment drop out.
-func exampleSource(lines []string) string {
-	var kept []string
-	for _, line := range lines {
-		if i := strings.Index(line, ";#"); i >= 0 {
-			line = line[:i]
-		}
-		if strings.TrimSpace(line) == "" {
-			continue
-		}
-		kept = append(kept, line)
-	}
-	return strings.Join(kept, "\n")
 }
 
 func join(s []string) string {

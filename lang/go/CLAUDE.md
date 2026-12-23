@@ -228,9 +228,11 @@ Language-agnostic content stays at the top of each component:
   as is `boru:parse` (`pure/format/go/grammar`), and `boru:minilang` the
   query family's
   (`pure/query/go/modules`, offered with what `modules/minilang_host.go`
-  gives it); `Resolve` answers them beside lang's own,
-  whose builders are the `modules` map and whose docs are `docs.go`'s
-  tables (`pureModules` lists the offered ones). lang's
+  gives it); `Resolve` answers them, and praxis's (`praxis/go/modules`),
+  the SQLite store's `boru:query` (`praxis/sqlite/go/query`) and the
+  SDK's `boru:model` (`praxis/sdk/go/model`), from one table,
+  `layerModules` (`modules/modules.go`), each module carrying its own
+  docs and examples. lang builds no module of its own. lang's
   `boru:string-util` is `StringUtilWith(normalize.Unicode)`: its
   `normalize` word and the `norm` options normalise Unicode with
   `golang.org/x/text`, through the format family's `normalize` package
@@ -369,13 +371,16 @@ crashes: assert the bad input is handled, not just the good one.
 
 ## Dependencies
 
-lang requires `praxis/sdk/go` (the API words), which requires
-`github.com/voxgig/udk/go`, which requires `github.com/voxgig/struct/go`:
-voxgig/struct is an indirect dependency, and the reason neither
-`praxis/sdk/go` nor lang builds for 32-bit targets (its clamp overflows an
-`int` there). lang's own tests make udk SDKs, so lang requires udk
-directly too. Both are required by their canonical paths, with no
-replace.
+lang requires `praxis/sdk/go` (the API words, and `boru:model` in its
+`model` package), whose root package requires `github.com/voxgig/udk/go`,
+which requires `github.com/voxgig/struct/go`: voxgig/struct is an
+indirect dependency, and the reason neither `praxis/sdk/go`'s root
+package nor lang builds for 32-bit targets (its clamp overflows an `int`
+there). lang's own tests make udk SDKs, so lang requires udk directly
+too. `boru:model` brings `github.com/voxgig/model/go`, an indirect
+dependency of lang's, and `github.com/rjrodger/aontu/go`, which lang
+requires directly for its aontu kind (`modules/parselang_aontu.go`).
+All are required by their canonical paths, with no replace.
 
 If `go build` or `go test` fails downloading `modernc.org/sqlite` (or
 other large modules) with a timeout from `storage.googleapis.com`, run:
@@ -1051,16 +1056,17 @@ See `lang/spec/module-instance.tsv` + `test/module_instance_test.go`.
 
 ## Module FnDef Wrappers — inner sig BarrierPos (CRITICAL)
 
-Native modules — pure's in `pure/go/modules`, lang's own under
-`lang/go/modules/` — follow a sub-registry pattern: the builder
+Native modules — pure's in `pure/go/modules` and the other layers'
+below lang (the format and query families', praxis's, the SQLite
+store's, the SDK's) — follow a sub-registry pattern: the builder
 creates a fresh home registry (pure's `ModuleHome`, which holds the
-natives and nothing else; a whole default registry for lang's own,
-some of which run boru code on it), registers the inner natives
-there, and exports FnDef wrappers (carrying `Registry: home`) into
-the module's export map. pure's native-module kit
+natives and nothing else; a module written in boru runs its body on a
+home of the whole language, `praxis/go/bodymod`), registers the inner
+natives there, and exports FnDef wrappers (carrying `Registry: home`)
+into the module's export map. pure's native-module kit
 (`pure/go/native_module.go`: `WrapNative`, `Wrap`, `WrapTyped`)
-makes the wrappers for both and states the invariants below beside
-the code that keeps them. When a wrapper is invoked via `pkg.word`
+makes the wrappers for them all and states the invariants below
+beside the code that keeps them. When a wrapper is invoked via `pkg.word`
 dot-access, dispatch flows through
 `core/go/engine.go::execFnDefLiteral`, which calls
 `reg.Lookup(fnDef.Name)` on the home and uses the **looked-up

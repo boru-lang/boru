@@ -11,12 +11,15 @@ import (
 )
 
 // Wave-6 agent-D coverage for the modules package infrastructure: the
-// registry-construction error arm of every Build*Module constructor and
-// Install*Exports helper (driven through the newDefaultRegistry /
+// registry-construction error arm of Resolve and of the Install*Exports
+// helpers (driven through the newDefaultRegistry /
 // newDefaultRegistryWithPolicy seams, design/TEST-SEAMS.10.md), the
 // transplant-failure arms, the per-module install=false policy compile failure,
 // registerCollisionInstall's check-mode re-analysis arm, and assorted small
-// uncovered guards (gex compile seam, mapStrList atoms, Sunday weekday).
+// uncovered guards (gex compile seam, Sunday weekday). lang builds no
+// native module of its own: boru:model, the last, moved to the SDK
+// (praxis/sdk/go/model), which builds its home on pure.ModuleHome and
+// whose own seam drives that arm.
 // The util modules that moved to pure/go/modules (math, array, matrix, …)
 // build their homes there, with no seam; their guards are tested there.
 // boru:rand moved to praxis/go/modules/rand, whose own seam drives its
@@ -54,10 +57,10 @@ func seam6dFailRegistryAfter(t *testing.T, succeed int) {
 	})
 }
 
-// TestSeam6DBuilderRegistryInitError drives the sub-registry construction
-// error arm of every native module builder: when the default registry
-// cannot be built, each Build*Module must decline loudly (never install a
-// half-built module).
+// TestSeam6DBuilderRegistryInitError drives Resolve's builder-error
+// propagation arm: boru:test's home is built on the registry seam
+// (bodyHost), and when the default registry cannot be built the failure
+// surfaces through the import resolver loudly (never a half-built module).
 func TestSeam6DBuilderRegistryInitError(t *testing.T) {
 	parent, err := native.DefaultRegistry()
 	if err != nil {
@@ -65,16 +68,6 @@ func TestSeam6DBuilderRegistryInitError(t *testing.T) {
 	}
 	parent.SetParseFunc(parser.Parse) // test's body, below, requires a parser before the seam
 	seam6dFailRegistryAfter(t, 0)
-	for name, build := range modules {
-		if _, berr := build(parent); berr == nil {
-			t.Errorf("Build for %q with a failing registry seam: expected error, got nil", name)
-		} else if !strings.Contains(berr.Error(), "seam6d") {
-			t.Errorf("Build for %q: error %v does not carry the injected cause", name, berr)
-		}
-	}
-	// Resolve's builder-error propagation arm: boru:test's home is built
-	// on the same seam (bodyHost), and the failure surfaces through the
-	// import resolver.
 	if _, rerr := Resolve("test", parent); rerr == nil ||
 		!strings.Contains(rerr.Error(), "seam6d") {
 		t.Errorf("Resolve with failing registry seam: got %v, want the injected cause", rerr)
@@ -189,22 +182,3 @@ func TestSeam6DResolvePerModuleInstallFalse(t *testing.T) {
 // (The registerCollisionInstall / surfaceRegisterCheckError seams died with
 // register_common.go — the last register word became a tombstone and the
 // shared idempotency machinery was deleted with the frozen namespaces.)
-
-// TestSeam6DMapStrListAtomElements pins mapStrList's atom-element arm:
-// atoms contribute their name, unrecognised elements are skipped.
-func TestSeam6DMapStrListAtomElements(t *testing.T) {
-	inner := native.NewList([]native.Value{
-		native.NewString("s"),
-		native.NewAtom("a"),
-	})
-	om := native.NewOrderedMap()
-	om.Set("order", inner)
-	m, err := native.AsMap(native.NewMap(om))
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, ok := mapStrList(m, "order")
-	if !ok || len(got) != 2 || got[0] != "s" || got[1] != "a" {
-		t.Errorf("mapStrList = %v (ok=%v), want [s a]", got, ok)
-	}
-}

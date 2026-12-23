@@ -10,8 +10,9 @@ import (
 
 // The aontu PARSER ships built-in with boru:parselang. aontu
 // (github.com/rjrodger/aontu) is a CUE-inspired unification config dialect;
-// AontuParse wraps the upstream Go port (the repo's go/ module), wired in as
-// a built-in `parse` kind. Like the tabnas family, no host registration is
+// the language's aontu kind (lang/go/modules/parselang_aontu.go) wraps the
+// upstream Go port (the repo's go/ module), wired in as a built-in `parse`
+// kind. Like the tabnas family, no host registration is
 // needed — importing the module is enough for `parse aontu <text>` to parse,
 // unify and generate a Node of Maps and Lists.
 

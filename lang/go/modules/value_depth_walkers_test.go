@@ -22,8 +22,15 @@ import (
 	"strings"
 	"testing"
 
+	core "github.com/boru-lang/boru/core/go"
 	"github.com/boru-lang/boru/lang/go/native"
 )
+
+// isRefusal reports err is the refusal of a value past the bound, as the
+// engine raises it.
+func isRefusal(err error) bool {
+	return err != nil && (core.IsValueTooDeep(err) || strings.Contains(err.Error(), "evaluation_limit"))
+}
 
 // depthNestList is the integer 1 inside levels lists: a value whose
 // integer is levels deep.

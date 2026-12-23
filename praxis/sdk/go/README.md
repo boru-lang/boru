@@ -6,7 +6,9 @@ API, and `prepare` and `direct`, which `boru:net` offers when its host
 adds them. The words reach the service through an SDK that
 [voxgig/udk](https://github.com/voxgig/udk) makes from the service's
 model. A host that leaves the module out links no udk, and has none of
-these words.
+these words. Its package `model` is `boru:model`, which builds a
+service's system model with [voxgig/model](https://github.com/voxgig/model);
+a host offers it on its own.
 
 ```
 go get github.com/boru-lang/boru/praxis/sdk/go
@@ -23,7 +25,11 @@ conversions between a value and Go data, on
 [check](https://pkg.go.dev/github.com/boru-lang/boru/check/go) for what
 check mode reads of `prepare` and `direct`, and on
 [voxgig/udk](https://pkg.go.dev/github.com/voxgig/udk/go), which brings
-[voxgig/struct](https://pkg.go.dev/github.com/voxgig/struct/go).
+[voxgig/struct](https://pkg.go.dev/github.com/voxgig/struct/go). The
+`model` package depends on
+[voxgig/model](https://pkg.go.dev/github.com/voxgig/model/go) and
+[aontu](https://pkg.go.dev/github.com/rjrodger/aontu/go) instead of
+udk.
 
 ## Use
 
@@ -49,6 +55,21 @@ entity:"order"}`. The SDK the word makes reads the model of the spec
 `shop`, and asks the service for the entity `order`'s list. The
 package's `Example` functions show these programs on a canned service,
 and `go test` runs them.
+
+`boru:model` is offered with a resolver of its own:
+
+```go
+praxis.SetHostFileOps(r, files) // a model's files are the run's
+r.Modules.Resolver = pure.NativeResolver(model.Module())
+```
+
+after which `import "boru:model"` binds `Model`. `Model.new
+{path:'model/model.jsonic'}` makes a model of a file (or `{src:'…'}` of
+inline source), `Model.run` builds it once and answers `{ok errs runlog
+model}`, and `Model.model` answers what the source unified to;
+`Model.start` builds it and rebuilds it as its files change, until
+`Model.stop`. A model's actions are boru functions the build calls with
+the model.
 
 The words take an API descriptor, `{kind:"api" spec:"shop"
 entity:"order"}`, or an entity made from one, `make Entity {kind:"api"
@@ -98,19 +119,34 @@ record type the words answer an empty table, and `load` an empty map.
 - **SDKs belong to a run.** An SDK the words make is cached on the
   registry it was made for. A fork of the registry starts with no SDKs,
   so no run's SDK sends in another's name.
+- **A model's files are the run's.** `boru:model` reads a model's
+  source and writes its `<base>/<name>.json` through the run's file
+  operations. An inline source is written the same way, to a new
+  scratch directory in the system's temp directory, which is its base
+  and which nothing removes; a dry run (`dryrun:true`) keeps every
+  write in memory.
+  An aontu include, `@"path"`, is read by aontu itself, from the disk,
+  so a source that may include a file is refused unless the run's file
+  access is unrestricted (no policy, mount or in-memory file system);
+  an include that is allowed is read against the model's base
+  directory.
 - **No 32-bit build.** voxgig/struct v0.1.2, which udk brings, does not
-  compile for a 32-bit platform, so neither does this module.
+  compile for a 32-bit platform, so neither does this module's root
+  package. The `model` package links no udk and builds there.
 - **Linking.** The package imports praxis's root and `boru:net`, which
   link `net`, `crypto/tls` and `net/http`. Added to a host that already
   offers praxis's files and `boru:net` (linux/amd64), the module adds
-  about 2.0 MB to a stripped binary and under 0.1 ms to its start.
+  about 2.0 MB to a stripped binary and under 0.1 ms to its start. The
+  `model` package, added to a host that offers praxis's files, adds
+  about 0.8 MB and 0.4 ms, nearly all of it aontu's own package
+  initialisation.
 
 ## Status
 
-The module holds the words that came from lang
-(design/CLI-BASE-LAYER.0.md §3.6). lang installs them in every registry
-it builds and offers `boru:net` with `prepare` and `direct`, as it
-always has. The module is at major version zero, and a release may
-change its API. It needs Go 1.27 or newer.
+The module holds the words and `boru:model`, which came from lang
+(design/CLI-BASE-LAYER.0.md §3.6). lang installs the words in every
+registry it builds, offers `boru:net` with `prepare` and `direct`, and
+offers `boru:model`, as it always has. The module is at major version
+zero, and a release may change its API. It needs Go 1.27 or newer.
 
 MIT licensed; see [LICENSE](https://github.com/boru-lang/boru/blob/main/LICENSE).

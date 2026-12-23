@@ -282,7 +282,9 @@ has twenty-six packages so far:
   every operation with a `*NotInstalledError`. `EffectiveFileOps`
   follows a program's own switch to a file system in memory or an
   overlay, and `FileAccessUnrestricted` says whether a run's reads reach
-  the operating system's file system with nothing between them.
+  the operating system's file system with nothing between them; an aontu
+  source that may include a file is refused unless they do
+  (`AontuIncludeRefusal`), because aontu reads an include itself.
   `PolicyRefusalCoded` gives a refusal the error code a program
   dispatches on.
 - **`policy`** (`github.com/boru-lang/boru/praxis/go/policy`), the

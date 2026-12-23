@@ -53,7 +53,7 @@ that module:
 - Pure words (the words that compute and change nothing; the purity gate): [pure/go/CLAUDE.md](pure/go/CLAUDE.md)
 - Effects (the permissions model, the capability implementations and the words that act on the world: output, files, processes, the network, the effectful modules): [praxis/go/CLAUDE.md](praxis/go/CLAUDE.md)
 - The SQLite table store (the store a read of a table fills and `boru:query` reads, opened on first use): [praxis/sqlite/go/CLAUDE.md](praxis/sqlite/go/CLAUDE.md)
-- The API words (`list`, `create`, `load`, `update` and `remove` over an SDK entity, and `boru:net`'s `prepare` and `direct`; the SDKs bound to the run): [praxis/sdk/go/CLAUDE.md](praxis/sdk/go/CLAUDE.md)
+- The API words (`list`, `create`, `load`, `update` and `remove` over an SDK entity, and `boru:net`'s `prepare` and `direct`; the SDKs bound to the run) and `boru:model`: [praxis/sdk/go/CLAUDE.md](praxis/sdk/go/CLAUDE.md)
 - Language layer (native words, modules, registry): [lang/go/CLAUDE.md](lang/go/CLAUDE.md)
 - Knowledge-graph pipeline (schema, ids, resolution, validation): [kg/README.md](kg/README.md)
 
